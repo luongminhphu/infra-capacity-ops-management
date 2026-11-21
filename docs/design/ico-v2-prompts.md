@@ -4,7 +4,7 @@ Dùng cùng `docs/design/ico-v2-plan.md`. Mỗi prompt = **một PR**. Chạy tu
 Dán **Phần chung** ở đầu mọi prompt (hoặc nói "áp dụng Phần chung trong docs/design/ico-v2-prompts.md").
 
 Mức chi tiết: Đợt A (GĐ1–3) viết đầy đủ. Đợt B, C viết đủ để làm, sẽ tinh chỉnh khi tới lượt (phụ thuộc code thực tế của
-các PR trước). Đợt D (GĐ9–10) viết chi tiết ngày 21/11/2026, sau G8; G10c chờ quyết định cho phép GHI vào SDP.
+các PR trước). Đợt D (GĐ9–10) viết chi tiết ngày 21/11/2026, sau G8; G10c đã bỏ (D7: không ghi vào SDP).
 
 ---
 
@@ -556,7 +556,7 @@ Test: báo cáo tháng gửi đúng một lần khi hai pod cùng chạy / chạ
 Nghiệm thu: dry_run tạo đúng danh sách thư; bật thật → mỗi người nhận một thư / tháng.
 ```
 
-## G10c — Ticket ServiceDesk Plus từ sự cố và việc dọn dẹp (CẦN QUYẾT ĐỊNH GHI SDP)
+## G10c — Ticket ServiceDesk Plus từ sự cố và việc dọn dẹp (ĐÃ BỎ — D7: không ghi vào SDP)
 
 ```text
 Điều kiện: chỉ làm khi chủ sản phẩm chốt quyết định D7 "cho phép GHI vào SDP" (ico-v2-plan.md mục 3) và cấp tài khoản technician
