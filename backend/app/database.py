@@ -60,7 +60,7 @@ def ensure_schema() -> None:
                            ("ai_summary", "TEXT"), ("ai_summary_at", "TIMESTAMP"), ("ai_summary_by", "VARCHAR(255)")],
         "proposals": [("quote_request_id", "INTEGER REFERENCES quote_requests(id)")],
         "spend_notify_channels": [("ops_alerts", "BOOLEAN DEFAULT FALSE"), ("ops_min_level", "VARCHAR(8)"), ("chat_id", "VARCHAR(64)")],
-        "budget_plan_lines": [("detail", "VARCHAR(1000)")],
+        "budget_plan_lines": [("detail", "VARCHAR(1000)"), ("asset_serials", "TEXT")],
         "dc_assets": [("disposed_on", "DATE"), ("exit_kind", "VARCHAR(16)")],
         "ops_alert_state": [("source", "VARCHAR(16)"), ("sent_channels", "TEXT")],
         "spend_ai_config": [("tasks_json", "TEXT"), ("mask_names", "BOOLEAN DEFAULT TRUE"), ("budget_usd", "INTEGER DEFAULT 100"),

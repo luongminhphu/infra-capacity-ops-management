@@ -29,6 +29,7 @@ screen and in Excel, so the two can never disagree.
 """
 import calendar
 import datetime as dt
+import json
 from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Dict, List, Optional, Tuple
@@ -174,6 +175,7 @@ def _apply_suggestion(line: BudgetPlanLine, s: Dict[str, Any], plan: BudgetPlan)
     line.title = s["title"][:255]
     line.start_date, line.terms, line.base_net, line.vat_pct = s["startDate"], s["terms"], s["baseNet"], s["vatPct"]
     line.detail = (s.get("detail") or "")[:1000] or None
+    line.asset_serials = json.dumps(s["assetSerials"], ensure_ascii=False) if "assetSerials" in s else None
     line.stale = False
     line_amounts(line, plan)
     if line.amount_mode == "auto" and s.get("grossExact") is not None and line.uplift_pct in (None, 0):
@@ -206,9 +208,11 @@ def refresh(db: Session, plan: BudgetPlan, cfg: SpendSettings, user: User, only:
             db.add(line)
             stats["added"] += 1
         else:
-            before = (line.base_net, line.start_date, line.terms, line.amount_net, line.amount_gross, line.title, line.stale, line.detail)
+            before = (line.base_net, line.start_date, line.terms, line.amount_net, line.amount_gross, line.title, line.stale, line.detail,
+                      line.asset_serials)
             _apply_suggestion(line, s, plan)
-            if before != (line.base_net, line.start_date, line.terms, line.amount_net, line.amount_gross, line.title, line.stale, line.detail):
+            if before != (line.base_net, line.start_date, line.terms, line.amount_net, line.amount_gross, line.title, line.stale, line.detail,
+                          line.asset_serials):
                 line.updated_at, line.updated_by = now, user.username
                 stats["updated"] += 1
     for key, line in by_key.items():
@@ -384,14 +388,13 @@ def apply(db: Session, plan: BudgetPlan, cfg: SpendSettings, user: User, request
                 out["skipped"].append(f"{l.title}: thiếu nhà cung cấp")
                 continue
             assets = []
-            if l.source == "extend" and l.source_id:
-                from .. import dc_assets
-                assets = [{"serial": s, "description": "Thiết bị Data Center dùng tiếp"}
-                          for s in dc_assets.extend_serials(db, l.source_id, ys, _ye)]
-            elif l.source == "warranty":
-                from ..hardware import warranty
-                assets = [{"serial": s, "description": "Máy chủ Dell hết bảo hành (OME)"}
-                          for s in warranty.plan_serials(db, ys, _ye)]
+            if l.source in ("extend", "warranty"):
+                serials = _line_serials(db, l, ys, _ye)
+                if len(serials) > service.MAX_ASSETS:
+                    out["skipped"].append(f"{l.title}: {len(serials)} thiết bị, vượt {service.MAX_ASSETS} của một khoản — tách dòng")
+                    continue
+                what = "Thiết bị Data Center dùng tiếp" if l.source == "extend" else "Máy chủ Dell hết bảo hành (OME)"
+                assets = [{"serial": s, "description": what} for s in serials]
             o = service.create(db, {
                 "categoryId": l.category_id, "title": l.title, "description": "\n".join(x for x in (l.note, l.detail) if x) or None,
                 "vendorId": l.vendor_id, "assets": assets,
@@ -415,6 +418,17 @@ def apply(db: Session, plan: BudgetPlan, cfg: SpendSettings, user: User, request
         out["created"].append(l.applied_code)
     service.audit(db, user, request, "spend.plan.apply", plan=plan_label(plan), created=out["created"], skipped=out["skipped"])
     return out
+
+
+def _line_serials(db: Session, l: BudgetPlanLine, ys: dt.date, ye: dt.date) -> List[str]:
+    """Serials the line was approved with (frozen at refresh); lines saved before that column recompute them."""
+    if l.asset_serials is not None:
+        return json.loads(l.asset_serials)
+    if l.source == "extend":
+        from .. import dc_assets
+        return dc_assets.extend_serials(db, l.source_id, ys, ye) if l.source_id else []
+    from ..hardware import warranty
+    return warranty.plan_serials(db, ys, ye)
 
 
 def _claim_line(db: Session, line: BudgetPlanLine, code: str, user: User) -> None:

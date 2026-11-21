@@ -179,3 +179,18 @@ def test_workflow_apply_actuals_and_revision(app_, admin):
     ap.post(f"/api/spend/plans/{v2['id']}/approve")
     assert viewer.get(f"/api/spend/plans/{pid}").json()["status"] == "superseded"
     assert [p["version"] for p in viewer.get("/api/spend/plans").json()["items"]] == [2, 1]
+
+
+def test_line_serials_frozen_list_wins_over_recompute():
+    """warranty / extend lines use the serials frozen at refresh; lines saved before that column recompute them."""
+    from types import SimpleNamespace
+    from app.spend.budget_plan import _line_serials
+    ys, ye = D(2031, 1, 1), D(2031, 12, 31)
+    db = SessionLocal()
+    try:
+        assert _line_serials(db, SimpleNamespace(source="warranty", asset_serials='["AAA1", "AAA2"]', source_id=None), ys, ye) == ["AAA1", "AAA2"]
+        assert _line_serials(db, SimpleNamespace(source="extend", asset_serials="[]", source_id=7), ys, ye) == []
+        assert _line_serials(db, SimpleNamespace(source="extend", asset_serials=None, source_id=None), ys, ye) == []
+        assert _line_serials(db, SimpleNamespace(source="warranty", asset_serials=None, source_id=None), ys, ye) == []   # no OME source
+    finally:
+        db.close()

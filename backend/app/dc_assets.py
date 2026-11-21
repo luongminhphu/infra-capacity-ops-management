@@ -631,15 +631,15 @@ def plan_suggestions(db: Session, year_start: dt.date, year_end: dt.date,
                     "title": (f"Gia hạn bảo hành {n} thiết bị {CATEGORY_LABELS[cat].lower()} dùng tiếp"
                               + (f" — {business}" if business else ""))[:255],
                     "startDate": year_start, "terms": 1, "baseNet": 0, "vatPct": Decimal(10), "detail": _clip(detail),
-                    "priority": "must"})
+                    "priority": "must", "assetSerials": [a.serial for a in assets if a.serial]})
     out.sort(key=lambda s: (s["source"], s["priority"] != "must", s["startDate"], s["title"]))
     return out
 
 
 def extend_serials(db: Session, asset_id: int, year_start: dt.date, year_end: dt.date) -> List[str]:
-    """Serials of an "extend" plan line (for the Opex created when the plan is applied)."""
+    """Serials of an "extend" plan line saved before asset_serials existed (recomputed at apply time)."""
     return [a.serial for a in group_of(db, asset_id, year_end)
-            if a.serial and a.decision == "extend" and (extended_until(a, year_start) or dt.date.min) >= year_end][:50]
+            if a.serial and a.decision == "extend" and (extended_until(a, year_start) or dt.date.min) >= year_end]
 
 
 # ---------------------------------------------------------------- manual entry (one device at a time)

@@ -401,7 +401,6 @@ def test_stale_ome_device_leaves_inbox_with_its_ci(db, admin):
         db.commit()
 
 
-@pytest.mark.xfail(strict=True, reason="plan_serials() is recomputed at apply time instead of frozen when the plan is approved")
 def test_applied_warranty_opex_lists_the_servers_that_were_approved(db, admin, app_):
     """The "warranty" plan line is approved for N servers; one more Dell warranty runs out before the plan is applied.
     The Opex created by apply() should list the N approved service tags, not the set recomputed at apply time."""

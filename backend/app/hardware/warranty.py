@@ -161,7 +161,6 @@ def reconcile(db: Session, today: dt.date) -> List[Dict[str, Any]]:
 def renewal_candidates(db: Session, year_start: dt.date, year_end: dt.date) -> List[Tuple[HwDeviceState, dt.date, bool]]:
     """Servers still running whose Dell warranty ends before the end of the fiscal year and that no warranty Opex
     covers to the end of it: (device, Dell end, runs critical VMs)."""
-    from .. import dc_assets
     devs = servers(db)
     dell = dell_coverage(db, devs)
     opex = _opex(db, devs)
@@ -205,9 +204,9 @@ def plan_suggestions(db: Session, year_start: dt.date, year_end: dt.date) -> Lis
              "categoryId": cat.id, "vendorId": vendor.id if vendor else None, "costCenterId": None,
              "title": f"Gia hạn bảo hành Dell {len(rows)} máy chủ", "startDate": start, "terms": 1, "baseNet": 0,
              "vatPct": Decimal(10), "detail": detail if len(detail) <= 1000 else detail[:999] + "…",
-             "priority": "must" if must else "should"}]
+             "priority": "must" if must else "should", "assetSerials": [d.service_tag for d, _end, _c in rows]}]
 
 
 def plan_serials(db: Session, year_start: dt.date, year_end: dt.date) -> List[str]:
-    """Service tags of the "warranty" plan line (the Opex created when the plan is applied lists them)."""
-    return [d.service_tag for d, _end, _c in renewal_candidates(db, year_start, year_end)][:200]
+    """Service tags of a "warranty" plan line saved before asset_serials existed (recomputed at apply time)."""
+    return [d.service_tag for d, _end, _c in renewal_candidates(db, year_start, year_end)]

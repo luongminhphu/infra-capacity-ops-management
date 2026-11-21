@@ -587,7 +587,9 @@ tắt rule và thêm / sửa / xoá entitlement chỉ dành cho **quản trị v
   - chọn lý do, ghi chú và *Dùng tiếp đến* (để trống = tới khi đổi quyết định);
   - thiết bị rời dòng Capex; bảo hành được gia hạn ở Opex: Opex bảo hành đang có của SN đó ra dòng *Gia hạn* như thường,
     thiết bị chưa có Opex bảo hành gom thành dòng *Dùng tiếp thiết bị* (Opex, nhập giá dự toán). Khi kế hoạch được duyệt,
-    dòng này tạo Opex *Dự kiến* kèm danh sách SN, nên thiết bị tự ghép bảo hành;
+    dòng này tạo Opex *Dự kiến* kèm danh sách SN, nên thiết bị tự ghép bảo hành. Danh sách SN chốt ở lần *Làm mới* cuối
+    trước khi duyệt (dòng *Gia hạn bảo hành Dell* của OME cũng vậy): đổi quyết định sau khi duyệt không làm đổi Opex được tạo;
+    dòng quá 500 thiết bị bị bỏ qua lúc áp dụng, cần tách dòng;
   - *Dùng tiếp đến* rơi vào giữa năm kế hoạch → thiết bị quay lại dòng *Thay thế* từ ngày hôm sau;
   - thiết bị dùng tiếp còn bảo hành phần cứng hạ xuống THEO DÕI; không có bảo hành vẫn VƯỢT NGƯỠNG. Mọi quyết định ghi nhật ký.
   - **Dùng tiếp, không mua bảo hành**: thiết bị dùng tiếp có chủ đích, không gia hạn bảo hành / license (vd chỉ chạy dữ
