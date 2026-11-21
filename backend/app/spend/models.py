@@ -23,7 +23,7 @@ FILE_MIMES = (
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 )
-CHANNEL_KINDS = ("email", "discord")
+CHANNEL_KINDS = ("email", "discord", "teams", "slack", "telegram")
 REMINDER_STATUSES = ("pending", "sent", "failed", "skipped", "unknown")
 
 
@@ -231,9 +231,10 @@ class OpexAttachment(Base):
 class SpendNotifyChannel(_Audited, Base):
     __tablename__ = "spend_notify_channels"
     __table_args__ = (
-        CheckConstraint(_in("kind", CHANNEL_KINDS), name="ck_notify_kind"),
-        CheckConstraint("(kind = 'discord' AND webhook_enc IS NOT NULL) OR "
-                        "(kind = 'email' AND (recipients IS NOT NULL OR include_owner))", name="ck_notify_target"),
+        CheckConstraint(_in("kind", CHANNEL_KINDS), name="ck_notify_kind_v2"),
+        CheckConstraint("(kind IN ('discord', 'teams', 'slack') AND webhook_enc IS NOT NULL) OR "
+                        "(kind = 'telegram' AND webhook_enc IS NOT NULL AND chat_id IS NOT NULL) OR "
+                        "(kind = 'email' AND (recipients IS NOT NULL OR include_owner))", name="ck_notify_target_v2"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -241,9 +242,11 @@ class SpendNotifyChannel(_Audited, Base):
     name = Column(String(128), nullable=False)
     enabled = Column(Boolean, nullable=False, default=True)
     webhook_enc = Column(Text, nullable=True)          # secrets_box; never returned by the API
+    chat_id = Column(String(64), nullable=True)        # Telegram chat / channel (the bot token sits encrypted in webhook_enc)
     recipients = Column(Text, nullable=True)           # comma separated e-mail addresses
     include_owner = Column(Boolean, nullable=False, default=False)
     ops_alerts = Column(Boolean, nullable=True, default=False)   # also receives operations alerts (capacity / backup ≥ 90 %)
+    ops_min_level = Column(String(8), nullable=True)   # lowest level pushed to this channel (warn / bad / crit); NULL = every level the rules pick
     last_test_at = Column(DateTime, nullable=True)
     last_test_ok = Column(Boolean, nullable=True)
 

@@ -694,6 +694,19 @@
               </div>
               <div class="report-grid">
                 <article class="report-card">
+                  <div class="report-card-icon"><i data-lucide="calendar-check"></i></div>
+                  <div class="report-card-body"><div class="report-card-title">Báo cáo vận hành tháng</div>
+                    <p class="report-card-desc">Điểm sức khoẻ, sự cố và MTTA / MTTR, thay đổi vCenter, việc đang mở theo nguồn, DR, vòng đời và nhu cầu — bản gửi email ngày làm việc đầu tháng.</p>
+                    <details class="rpt-opts"><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
+                      <label class="field"><span>Tháng</span><input type="month" data-opt="monthly.month"></label>
+                      <p class="rpt-opt-note">Để trống: tháng trước.</p>
+                    </details></div>
+                  <div class="report-card-actions">
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="monthly-pdf"><i data-lucide="file-text"></i>PDF</button>
+                    <button class="btn btn-ghost btn-sm" type="button" data-nav-link="set-alerts">Người nhận</button>
+                  </div>
+                </article>
+                <article class="report-card">
                   <div class="report-card-icon"><i data-lucide="hard-drive"></i></div>
                   <div class="report-card-body"><div class="report-card-title">Sức khoẻ hạ tầng</div>
                     <p class="report-card-desc">Datastore đầy / sắp đầy (dự báo 30 ngày), mảng lưu trữ Pure / NetApp, snapshot VM cũ, alarm vCenter, host có cảm biến bất thường — kèm việc cần làm.</p></div>
@@ -1229,7 +1242,7 @@
           <section class="panel panel-wide hidden" id="spendSettingsPanel" data-set-tab="spend">
             <div class="panel-head">
               <div><div class="panel-title" role="heading" aria-level="2">Chi phí &amp; nhắc hạn</div>
-              <p class="panel-sub">Năm tài chính, mốc nhắc hạn, loại chi phí, kênh gửi nhắc (email / Discord) và vai trò người dùng của module Chi phí &amp; Hợp đồng IT.</p></div>
+              <p class="panel-sub">Năm tài chính, mốc nhắc hạn, loại chi phí, kênh gửi nhắc (email / Discord / Teams / Slack / Telegram) và vai trò người dùng của module Chi phí &amp; Hợp đồng IT.</p></div>
             </div>
             <div id="spendSettingsMount"></div>
           </section>
@@ -1260,8 +1273,13 @@
 
           <section class="panel" id="alertRulesPanel" data-set-tab="alerts">
             <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Cảnh báo vận hành <span class="badge-admin">Admin</span></div>
-              <p class="panel-sub">Chọn nguồn nào gửi Discord, từ mức nào và tới kênh nào. Mục cần xử lý luôn hiện ở hộp việc Trang chủ, kể cả khi không gửi Discord.</p></div></div>
+              <p class="panel-sub">Chọn nguồn nào gửi cảnh báo, từ mức nào và tới kênh nào (Discord / Teams / Slack / Telegram / email). Mục cần xử lý luôn hiện ở hộp việc Trang chủ, kể cả khi không gửi.</p></div></div>
             <div id="alertRulesMount"></div>
+          </section>
+          <section class="panel" id="monthlyReportPanel" data-set-tab="alerts">
+            <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Báo cáo tháng <span class="badge-admin">Admin</span></div>
+              <p class="panel-sub">Ngày làm việc đầu mỗi tháng gửi email kèm PDF báo cáo vận hành tháng trước, mỗi người nhận một lần. Chạy thử chỉ lập danh sách, không gửi.</p></div></div>
+            <div id="monthlyReportMount"></div>
           </section>
           <section class="panel hidden" id="aiPanel" data-set-tab="ai">
             <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">AI dùng chung <span class="badge-admin">Admin</span></div>

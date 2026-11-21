@@ -26,6 +26,7 @@ from .routers import contention as contention_router
 from .routers import dr as dr_router
 from .routers import showback as showback_router
 from .routers import health_score as health_score_router
+from .routers import monthly_report as monthly_report_router
 from .routers import itsm as itsm_router
 from .routers import hardware as hardware_router
 from .routers import owner_rules as owner_rules_router
@@ -181,6 +182,7 @@ app.include_router(contention_router.router)
 app.include_router(dr_router.router)
 app.include_router(showback_router.router)
 app.include_router(health_score_router.router)
+app.include_router(monthly_report_router.router)
 app.include_router(incidents_router.changes_router)
 app.include_router(itsm_router.router)
 app.include_router(hardware_router.router)

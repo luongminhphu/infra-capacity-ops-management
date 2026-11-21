@@ -1,4 +1,4 @@
-"""Outbound reminder channels: SMTP e-mail and Discord webhooks.
+"""Outbound reminder channels: SMTP e-mail, Discord, Microsoft Teams, Slack webhooks and Telegram bots.
 
 * Discord URL must be an https Discord webhook (SSRF guard); redirects are not followed;
   user text is markdown-escaped and mentions are disabled (allowed_mentions.parse = []).
@@ -16,7 +16,9 @@ from ..shared import mailer
 from .models import SpendNotifyChannel, SpendSmtpConfig
 from .service import EMAIL_RE
 
-from ..shared.webhook import DISCORD_HOSTS, WebhookError as NotifyError, post_json, validate_discord_url  # noqa: F401,E402
+from ..shared.webhook import (DISCORD_HOSTS, WebhookError as NotifyError, post_json, slack_escape, slack_payload,  # noqa: F401,E402
+                              teams_escape, teams_payload, telegram_payload, validate_discord_url, validate_slack_url,
+                              validate_teams_url, validate_telegram_url)
 DISCORD_LIMIT = 1900          # Discord rejects content over 2000 characters
 TIMEOUT = 15
 USER_AGENT = "ICO-Spend-Reminder/1.0"
@@ -127,6 +129,35 @@ def send_discord(url: str, lines: Sequence[ReminderLine], test: bool = False) ->
             raise (PartialDelivery(f"Đã gửi {i} phần, phần {i + 1} lỗi: {exc}") if i else exc) from None
 
 
+def teams_lines(lines: Sequence[ReminderLine]) -> List[str]:
+    t = teams_escape
+    return [f"{t(ln.code)} — {t(ln.title)} ({t(ln.vendor)}): hết hạn {ln.end_date} ({_days(ln.days_left)}) · {t(ln.amount)} · "
+            f"Phụ trách: {t(ln.owner)}" + (f" — {t(ln.link)}" if ln.link else "") for ln in lines]
+
+
+def send_teams(url: str, lines: Sequence[ReminderLine], test: bool = False) -> None:
+    title = ("[ICO] Thử kênh nhắc hạn — tin thử, không cần xử lý." if test
+             else f"[ICO] Nhắc hạn chi phí IT — {len(lines)} khoản sắp hết hạn, cần quyết định gia hạn:")
+    _post_json(validate_teams_url(url), teams_payload(title, teams_lines(lines)))
+
+
+def send_slack(url: str, lines: Sequence[ReminderLine], test: bool = False) -> None:
+    s = slack_escape
+    head = ("*[ICO] Thử kênh nhắc hạn* — tin thử, không cần xử lý." if test
+            else f"*[ICO] Nhắc hạn chi phí IT* — {len(lines)} khoản sắp hết hạn, cần quyết định gia hạn:")
+    rows = [f"• {s(ln.code)} — {s(ln.title)} ({s(ln.vendor)}): hết hạn {ln.end_date} ({_days(ln.days_left)}) · {s(ln.amount)} · "
+            f"Phụ trách: {s(ln.owner)}" + (f" — {s(ln.link)}" if ln.link else "") for ln in lines]
+    _post_json(validate_slack_url(url), slack_payload("\n".join([head] + rows)))
+
+
+def send_telegram(url: str, lines: Sequence[ReminderLine], test: bool = False, chat_id: str = "") -> None:
+    head = ("[ICO] Thử kênh nhắc hạn — tin thử, không cần xử lý." if test
+            else f"[ICO] Nhắc hạn chi phí IT — {len(lines)} khoản sắp hết hạn, cần quyết định gia hạn:")
+    rows = [f"• {ln.code} — {ln.title} ({ln.vendor}): hết hạn {ln.end_date} ({_days(ln.days_left)}) · {ln.amount} · Phụ trách: {ln.owner}"
+            + (f" — {ln.link}" if ln.link else "") for ln in lines]
+    _post_json(validate_telegram_url(url), telegram_payload(chat_id, "\n".join([head] + rows)[:4000]))
+
+
 def smtp_settings_from(cfg: SpendSmtpConfig, from_name: str = "ICO – Chi phí IT") -> mailer.SmtpSettings:
     try:
         password = secrets_box.decrypt(cfg.password_enc) if cfg.password_enc else ""
@@ -180,15 +211,21 @@ def send_email(cfg: Optional[SpendSmtpConfig], channel: SpendNotifyChannel, line
 
 def send(channel: SpendNotifyChannel, smtp_cfg: Optional[SpendSmtpConfig], lines: Sequence[ReminderLine],
          test: bool = False) -> None:
-    if channel.kind == "discord":
+    if channel.kind == "telegram":
+        try:
+            url = secrets_box.decrypt(channel.webhook_enc)
+        except secrets_box.SecretUnreadable:
+            raise NotifyError("Bot token đã lưu không giải mã được (SECRETS_KEY đổi) — nhập lại.") from None
+        SENDERS["telegram"](url, lines, test, chat_id=channel.chat_id)
+    elif channel.kind in ("discord", "teams", "slack"):
         try:
             url = secrets_box.decrypt(channel.webhook_enc)
         except secrets_box.SecretUnreadable:
             raise NotifyError("Webhook đã lưu không giải mã được (SECRETS_KEY đổi) — nhập lại.") from None
-        SENDERS["discord"](url, lines, test)
+        SENDERS[channel.kind](url, lines, test)
     else:
         SENDERS["email"](smtp_cfg, channel, lines, test)
 
 
 # Indirection so tests can capture deliveries without network access.
-SENDERS = {"discord": send_discord, "email": send_email}
+SENDERS = {"discord": send_discord, "teams": send_teams, "slack": send_slack, "telegram": send_telegram, "email": send_email}

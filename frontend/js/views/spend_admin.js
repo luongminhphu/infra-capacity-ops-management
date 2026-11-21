@@ -94,8 +94,8 @@ async function spRenderAdmin() {
       apiRequest('/spend/admin/reminders?limit=50'), apiRequest('/spend/admin/users')]);
   } catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
   const chRows = channels.map(c => `<tr>
-      <td><b>${esc(c.name)}</b><span class="muted-sub">${c.kind === 'discord' ? 'Discord' : 'Email'}</span></td>
-      <td class="wrap">${c.kind === 'discord' ? (c.webhookReadable === false ? '<span class="tone-crit">Webhook không giải mã được — nhập lại</span>' : 'Webhook đã lưu (ẩn)')
+      <td><b>${esc(c.name)}</b><span class="muted-sub">${SP_CH_KIND[c.kind] || esc(c.kind)}${c.opsAlerts ? ' · cảnh báo vận hành' + (c.opsMinLevel ? ' từ ' + esc(SP_CH_LEVEL[c.opsMinLevel]) : '') : ''}</span></td>
+      <td class="wrap">${c.kind !== 'email' ? (c.webhookReadable === false ? '<span class="tone-crit">Webhook không giải mã được — nhập lại</span>' : 'Webhook đã lưu (ẩn)')
         : `${esc(c.recipients || '—')}${c.includeOwner ? '<span class="muted-sub">+ email người phụ trách</span>' : ''}`}</td>
       <td>${c.lastTestAt ? `<span class="${c.lastTestOk ? 'tone-ok' : 'tone-crit'}">${c.lastTestOk ? 'OK' : 'Lỗi'}</span><span class="muted-sub">${esc(spTime(c.lastTestAt))}</span>` : '—'}</td>
       <td><label class="switch" title="Bật / tắt kênh"><input type="checkbox" role="switch" data-ch-toggle="${esc(c.id)}" ${c.enabled ? 'checked' : ''} aria-label="Bật kênh ${esc(c.name)}"><span class="slider"></span></label></td>
@@ -137,9 +137,12 @@ async function spRenderAdmin() {
       <div>
         <h4 class="sp-h">Kênh nhắc hạn <span class="badge-admin">Admin</span></h4>
         <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Kênh</th><th>Gửi tới</th><th>Thử gần nhất</th><th>Bật</th><th></th></tr></thead>
-          <tbody>${chRows || uiEmptyRow(5, 'Chưa có kênh — thêm email hoặc Discord để bắt đầu nhắc hạn.')}</tbody></table></div>
+          <tbody>${chRows || uiEmptyRow(5, 'Chưa có kênh — thêm email, Discord, Teams, Slack hoặc Telegram để bắt đầu nhắc hạn.')}</tbody></table></div>
         <div class="sim-actions"><button class="btn btn-secondary btn-sm" type="button" data-ch-add="email"><i data-lucide="plus"></i>Email</button>
-          <button class="btn btn-secondary btn-sm" type="button" data-ch-add="discord"><i data-lucide="plus"></i>Discord</button></div>
+          <button class="btn btn-secondary btn-sm" type="button" data-ch-add="discord"><i data-lucide="plus"></i>Discord</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-ch-add="teams"><i data-lucide="plus"></i>Teams</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-ch-add="slack"><i data-lucide="plus"></i>Slack</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-ch-add="telegram"><i data-lucide="plus"></i>Telegram</button></div>
         <h4 class="sp-h">Nhật ký nhắc hạn</h4>
         <p class="panel-sub">Lần chạy gần nhất: ${st.at ? esc(spTime(st.at)) : 'chưa chạy'}
           ${st.at ? ` · gửi ${esc(st.sent)} · lỗi ${esc(st.failed)} · bỏ qua ${esc(st.skipped)}` : ''} · volume file: ${esc(free)}</p>
@@ -201,23 +204,40 @@ async function spRenderAdmin() {
   };
 }
 
+const SP_CH_KIND = { discord: 'Discord', teams: 'Teams', slack: 'Slack', telegram: 'Telegram', email: 'Email' };
+const SP_CH_LEVEL = { warn: 'THEO DÕI', bad: 'CẢNH BÁO', crit: 'VƯỢT NGƯỠNG' };
+
 function spOpenChannel(kind, c) {
   kind = c ? c.kind : kind;
   const v = c || { name: '', enabled: true, recipients: '', includeOwner: false };
-  const body = kind === 'discord'
-    ? `<div class="src-grid"><label class="field"><span>Tên kênh</span><input id="spChName" maxlength="128" value="${esc(v.name)}" placeholder="Discord #ha-tang"></label>
-        <label class="field"><span>Webhook URL</span><input type="password" id="spChHook" autocomplete="off" placeholder="${c ? 'Đã lưu — để trống để giữ' : 'https://discord.com/api/webhooks/…'}"></label></div>
-       <p class="panel-sub">Discord → Cài đặt kênh → Tích hợp → Webhook → Sao chép URL. URL là bí mật: lưu mã hoá, không hiển thị lại.</p>
-       <label class="finding-filter-item"><input type="checkbox" id="spChOps" ${v.opsAlerts ? 'checked' : ''}><span>Nhận cả <b>cảnh báo vận hành</b>: capacity cluster ≥ 90%, backup thành công / độ phủ / RPO dưới 90% (gửi một lần, báo lại khi hết)</span></label>`
+  const hooks = {
+    discord: ['Discord #ha-tang', 'https://discord.com/api/webhooks/…', 'Discord → Cài đặt kênh → Tích hợp → Webhook → Sao chép URL.'],
+    slack: ['Slack #ha-tang', 'https://hooks.slack.com/services/…', 'Slack → Apps → Incoming Webhooks → Add New Webhook to Workspace → chọn kênh → sao chép URL.'],
+    teams: ['Teams Hạ tầng', 'https://….webhook.office.com/… hoặc URL Workflows', 'Teams → kênh → Workflows → “Post to a channel when a webhook request is received” (hoặc Incoming Webhook) → sao chép URL.'],
+  };
+  const ops = `<label class="finding-filter-item"><input type="checkbox" id="spChOps" ${v.opsAlerts ? 'checked' : ''}><span>Nhận cả cảnh báo vận hành (theo Cài đặt → Cảnh báo; gửi một lần, báo lại khi hết)</span></label>
+       <div class="src-grid"><label class="field"><span>Cảnh báo từ mức</span><select id="spChMin"><option value="">Theo quy tắc nguồn</option>${Object.entries(SP_CH_LEVEL).map(([k, t]) => `<option value="${k}"${v.opsMinLevel === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>`;
+  const h = hooks[kind];
+  const body = kind === 'telegram'
+    ? `<div class="src-grid"><label class="field"><span>Tên kênh</span><input id="spChName" maxlength="128" value="${esc(v.name)}" placeholder="Telegram nhóm hạ tầng"></label>
+        <label class="field"><span>Bot token</span><input type="password" id="spChHook" autocomplete="off" placeholder="${c ? 'Đã lưu — để trống để giữ' : '123456789:AA…'}"></label>
+        <label class="field"><span>Chat ID</span><input id="spChChat" maxlength="64" value="${esc(v.chatId || '')}" placeholder="-1001234567890 hoặc @kenh"></label></div>
+       <p class="panel-sub">Tạo bot bằng @BotFather, thêm bot vào nhóm / kênh, rồi lấy Chat ID của nhóm. Token là bí mật: lưu mã hoá, không hiển thị lại.</p>${ops}`
+    : h
+    ? `<div class="src-grid"><label class="field"><span>Tên kênh</span><input id="spChName" maxlength="128" value="${esc(v.name)}" placeholder="${esc(h[0])}"></label>
+        <label class="field"><span>Webhook URL</span><input type="password" id="spChHook" autocomplete="off" placeholder="${c ? 'Đã lưu — để trống để giữ' : esc(h[1])}"></label></div>
+       <p class="panel-sub">${esc(h[2])} URL là bí mật: lưu mã hoá, không hiển thị lại.</p>${ops}`
     : `<div class="src-grid"><label class="field"><span>Tên kênh</span><input id="spChName" maxlength="128" value="${esc(v.name)}" placeholder="Email nhóm hạ tầng"></label>
         <label class="field"><span>Người nhận (cách nhau dấu phẩy)</span><input id="spChTo" value="${esc(v.recipients)}" placeholder="infra@congty.vn, finance@congty.vn"></label></div>
-       <label class="finding-filter-item"><input type="checkbox" id="spChOwner" ${v.includeOwner ? 'checked' : ''}><span>Gửi thêm cho email người phụ trách của từng khoản (chỉ các khoản của họ)</span></label>`;
-  uiPanelDialog(`${c ? 'Sửa' : 'Thêm'} kênh ${kind === 'discord' ? 'Discord' : 'email'}`, body,
+       <label class="finding-filter-item"><input type="checkbox" id="spChOwner" ${v.includeOwner ? 'checked' : ''}><span>Gửi thêm cho email người phụ trách của từng khoản (chỉ nhắc hạn, chỉ các khoản của họ)</span></label>${ops}`;
+  uiPanelDialog(`${c ? 'Sửa' : 'Thêm'} kênh ${SP_CH_KIND[kind] || kind}`, body,
     `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="spChSave">Lưu</button>`);
   spOnce('#spChSave', async () => {
     const p = { kind, name: $('#spChName').value, enabled: v.enabled };
-    if (kind === 'discord') { const h = $('#spChHook').value.trim(); if (h) p.webhookUrl = h; p.opsAlerts = $('#spChOps').checked; }
+    if (kind === 'telegram') { const t = $('#spChHook').value.trim(); if (t) p.botToken = t; p.chatId = $('#spChChat').value.trim(); }
+    else if (h) { const u = $('#spChHook').value.trim(); if (u) p.webhookUrl = u; }
     else { p.recipients = $('#spChTo').value; p.includeOwner = $('#spChOwner').checked; }
+    p.opsAlerts = $('#spChOps').checked; p.opsMinLevel = $('#spChMin').value;
     try {
       await apiRequest(c ? `/spend/admin/channels/${encodeURIComponent(c.id)}` : '/spend/admin/channels', { method: c ? 'PUT' : 'POST', body: JSON.stringify(p) });
       $('#spDialog').close(); spRenderAdmin();

@@ -1,0 +1,303 @@
+"""Báo cáo vận hành tháng (ICO v2 G10b) — one content builder for the PDF (page download, report centre, e-mail) and an
+outbox that sends it once per recipient per month.
+
+* Content: each module's own function (health score, incident stats, change log, open items of the inbox — capacity /
+  backup / hardware…, DR and lifecycle summaries, ITSM demand); nothing is recomputed here. A section that fails is
+  reported as unreadable, the others still go out.
+* Due on the first working day (Mon–Fri, Vietnam time) of month M or later in M; the report covers M − 1.
+  shortcut: public holidays are not skipped — add a holiday list if the report must wait for them.
+* Outbox (like owners/review.py): monthly_report_run UNIQUE month (PDF built once), monthly_report_notice UNIQUE
+  (month, recipient). A row is claimed (pending/failed → sending, its own commit) before the SMTP call; a crash after the
+  claim leaves it "sending" and it is never resent (at most once). dry_run keeps the rows as "preview"."""
+import datetime as dt
+import html
+import logging
+import re
+from collections import Counter
+from typing import Any, Callable, Dict, List, Optional
+
+from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from ..timeutil import to_vn_str
+from .models import MonthlyReportConfig, MonthlyReportNotice, MonthlyReportRun
+
+logger = logging.getLogger(__name__)
+
+MAX_ATTEMPTS = 3
+ARCHIVE_USER = "ICO (báo cáo tháng tự động)"
+PDF_PATH = "/api/monthly-report/report.pdf"
+ITEM_SOURCES = ("capacity", "backup", "dr", "hardware", "lifecycle", "config", "contention", "datastore", "storage")
+_MONTH = re.compile(r"^(20\d\d)-(0[1-9]|1[0-2])$")
+
+
+# ---------------------------------------------------------------- calendar
+def parse_month(month: str) -> str:
+    if not _MONTH.match(month or ""):
+        raise ValueError("Tháng theo dạng YYYY-MM.")
+    return month
+
+
+def previous_month(today: dt.date) -> str:
+    first = today.replace(day=1) - dt.timedelta(days=1)
+    return first.strftime("%Y-%m")
+
+
+def first_working_day(year: int, month: int) -> dt.date:
+    d = dt.date(year, month, 1)
+    while d.weekday() >= 5:
+        d += dt.timedelta(days=1)
+    return d
+
+
+def window(month: str):
+    """[start, end) of a Vietnam month in naive UTC."""
+    y, m = map(int, parse_month(month).split("-"))
+    start = dt.datetime(y, m, 1) - dt.timedelta(hours=7)
+    end = dt.datetime(y + (m == 12), m % 12 + 1, 1) - dt.timedelta(hours=7)
+    return start, end
+
+
+def label(month: str) -> str:
+    y, m = month.split("-")
+    return f"{m}/{y}"
+
+
+# ---------------------------------------------------------------- content
+def _section(fn: Callable[[], Any]) -> Any:
+    try:
+        return fn()
+    except Exception:  # noqa: BLE001 — one module failing must not stop the report
+        logger.exception("Monthly report section failed")
+        return None
+
+
+def build(db: Session, month: str, today: Optional[dt.date] = None) -> Dict[str, Any]:
+    from .. import inbox
+    from ..features import get_features
+    from ..spend.fiscal import today_vn
+    today = today or today_vn()
+    start, end = window(month)
+    last = end - dt.timedelta(seconds=1)
+    features = get_features(db)
+    on = lambda f: features.get(f) is not False  # noqa: E731
+
+    def health():
+        from ..healthscore import service
+        rep = service.report(db)
+        cl = rep["clusters"]
+        return {"clusters": len(cl), "avg": round(sum(c["score"] for c in cl) / len(cl), 1) if cl else None,
+                "worstClusters": cl[:8], "worstSystems": rep["systems"][:8],
+                "levels": Counter(c["level"] for c in cl + rep["systems"])}
+
+    def incidents():
+        from ..events import service
+        st = service.stats(db, months=2, now=last)
+        by = {r["key"]: r for r in st["byMonth"]}
+        prev = (dt.date(int(month[:4]), int(month[5:]), 1) - dt.timedelta(days=1)).strftime("%Y-%m")
+        return {"month": by.get(month), "prev": by.get(prev)}
+
+    def changes():
+        from sqlalchemy import func
+        from ..events.changes import KIND_LABELS
+        from ..events.models import ChangeLog
+        rows = (db.query(ChangeLog.kind, func.count(ChangeLog.id)).filter(ChangeLog.at >= start, ChangeLog.at < end)
+                .group_by(ChangeLog.kind).all())
+        return {"total": sum(n for _k, n in rows),
+                "byKind": sorted(({"kind": k, "label": KIND_LABELS.get(k, k), "count": n} for k, n in rows), key=lambda r: -r["count"])}
+
+    def items():
+        got, errors = inbox._compute(db, today)
+        rank = {"crit": 0, "bad": 1, "warn": 2}
+        out = {}
+        for src in ITEM_SOURCES:
+            rows = sorted((it for it in got if it["source"] == src and it["level"] in rank
+                           and not (it.get("feature") and not on(it["feature"]))), key=lambda it: (rank[it["level"]], it["title"]))
+            out[src] = {"label": inbox.SOURCE_LABELS.get(src, src), "error": src in errors,
+                        "counts": {lv: sum(1 for it in rows if it["level"] == lv) for lv in rank},
+                        "top": [{"level": it["level"], "title": it["title"]} for it in rows[:6]]}
+        return out
+
+    def dr():
+        from ..dr import service
+        return service.report(db, today)["summary"] if on("backup") else None
+
+    def lifecycle():
+        from ..lifecycle import service
+        return service.report(db, today)["summary"]
+
+    def demand():
+        from ..itsm import process
+        st = process.stats(db, months=1, now=last)
+        return next((r for r in st["byMonth"] if r["month"] == month), None) or {}
+
+    d = {"month": month, "label": label(month), "health": _section(health), "incidents": _section(incidents),
+         "changes": _section(changes), "items": _section(items), "dr": _section(dr), "lifecycle": _section(lifecycle),
+         "demand": _section(demand)}
+    d["headline"] = headline(d)
+    return d
+
+
+def headline(d: Dict[str, Any]) -> str:
+    from ..pdf_kit import vn
+    parts = []
+    h = d.get("health") or {}
+    if h.get("avg") is not None:
+        parts.append(f"điểm sức khoẻ cluster trung bình {vn(h['avg'], 1)}")
+    inc = (d.get("incidents") or {}).get("month")
+    parts.append(f"{vn(inc['incidents'])} sự cố ({vn(inc['crit'])} VƯỢT NGƯỠNG)" if inc else "không có sự cố")
+    if d.get("changes"):
+        parts.append(f"{vn(d['changes']['total'])} thay đổi vCenter")
+    crit = sum(s["counts"]["crit"] + s["counts"]["bad"] for s in (d.get("items") or {}).values())
+    parts.append(f"{vn(crit)} mục CẢNH BÁO / VƯỢT NGƯỠNG đang mở")
+    return f"Tháng {d['label']}: " + ", ".join(parts) + "."
+
+
+def pdf(db: Session, month: str) -> bytes:
+    from ..report_monthly import build_pdf
+    return build_pdf(build(db, month), ARCHIVE_USER)
+
+
+# ---------------------------------------------------------------- settings
+def config(db: Session) -> MonthlyReportConfig:
+    return db.get(MonthlyReportConfig, 1) or MonthlyReportConfig(id=1, enabled=False, dry_run=True, recipients=None)
+
+
+def save_config(db: Session, data: Dict[str, Any], user: str) -> MonthlyReportConfig:
+    from ..spend.notify import NotifyError, parse_recipients
+    try:
+        to = parse_recipients(data.get("recipients"))
+    except NotifyError as exc:
+        raise ValueError(str(exc)) from None
+    row = db.get(MonthlyReportConfig, 1)
+    if row is None:
+        row = MonthlyReportConfig(id=1)
+        db.add(row)
+    row.enabled, row.dry_run = bool(data.get("enabled")), bool(data.get("dryRun", True))
+    row.recipients = ", ".join(to) or None
+    row.updated_by, row.updated_at = user, dt.datetime.utcnow()
+    return row
+
+
+def config_out(db: Session, limit: int = 60) -> Dict[str, Any]:
+    c = config(db)
+    rows = db.query(MonthlyReportNotice).order_by(MonthlyReportNotice.month.desc(), MonthlyReportNotice.recipient).limit(limit)
+    return {"enabled": bool(c.enabled), "dryRun": c.dry_run is not False, "recipients": c.recipients or "",
+            "updatedBy": c.updated_by, "updatedAt": to_vn_str(c.updated_at) if c.updated_at else None,
+            "notices": [{"month": n.month, "recipient": n.recipient, "status": n.status, "attempts": n.attempts,
+                         "sentAt": to_vn_str(n.sent_at) if n.sent_at else None, "error": n.error} for n in rows]}
+
+
+# ---------------------------------------------------------------- outbox
+def _ensure_run(db: Session, month: str) -> MonthlyReportRun:
+    run = db.query(MonthlyReportRun).filter(MonthlyReportRun.month == month).first()
+    if run:
+        return run
+    content = build(db, month)
+    from ..report_monthly import build_pdf
+    run = MonthlyReportRun(month=month, pdf=build_pdf(content, ARCHIVE_USER), headline=content["headline"][:500])
+    db.add(run)
+    try:
+        db.commit()
+    except IntegrityError:                  # another pod built it first: use theirs
+        db.rollback()
+        return db.query(MonthlyReportRun).filter(MonthlyReportRun.month == month).one()
+    from .. import report_archive
+    _section(lambda: report_archive.save(ARCHIVE_USER, PDF_PATH, f"month={month}",
+                                         f'attachment; filename="{filename(month)}"', run.pdf))
+    return run
+
+
+def filename(month: str) -> str:
+    return f"ICO_Bao_cao_thang_{month}.pdf"
+
+
+def _queue(db: Session, month: str, recipients: List[str], dry_run: bool) -> None:
+    have = {r for (r,) in db.query(MonthlyReportNotice.recipient).filter(MonthlyReportNotice.month == month)}
+    for to in recipients:
+        if to in have:
+            continue
+        db.add(MonthlyReportNotice(month=month, recipient=to, status="preview" if dry_run else "pending"))
+        try:
+            db.commit()
+        except IntegrityError:              # queued by another sender meanwhile
+            db.rollback()
+    if not dry_run:                          # dry run switched off this month: the previews become real e-mails
+        db.query(MonthlyReportNotice).filter(MonthlyReportNotice.month == month, MonthlyReportNotice.status == "preview") \
+            .update({"status": "pending"}, synchronize_session=False)
+        db.commit()
+
+
+def _deliver(db: Session, run: MonthlyReportRun, send, now: dt.datetime) -> Dict[str, int]:
+    from ..spend.notify import smtp_settings
+    out = {"sent": 0, "failed": 0}
+    ids = [i for (i,) in db.query(MonthlyReportNotice.id).filter(MonthlyReportNotice.month == run.month,
+                                                                  MonthlyReportNotice.status.in_(("pending", "failed")),
+                                                                  MonthlyReportNotice.attempts < MAX_ATTEMPTS)]
+    if not ids:
+        return out
+    cfg = smtp_settings(db, "ICO – Báo cáo tháng")
+    if cfg is None:
+        raise ValueError("Chưa cấu hình máy chủ SMTP (Cài đặt → Chi phí & nhắc hạn).")
+    subject = f"[ICO] Báo cáo vận hành tháng {label(run.month)}"
+    text = (f"{run.headline or ''}\n\nBáo cáo đầy đủ ở file PDF đính kèm (cũng có trong Kho báo cáo của ICO).\n"
+            "Email gửi tự động mỗi tháng — đổi người nhận ở Cài đặt → Cảnh báo → Báo cáo tháng.")
+    body = "".join(f"<p>{html.escape(p)}</p>" for p in text.split("\n") if p)
+    for nid in ids:
+        claimed = db.execute(update(MonthlyReportNotice)
+                             .where(MonthlyReportNotice.id == nid, MonthlyReportNotice.status.in_(("pending", "failed")),
+                                    MonthlyReportNotice.attempts < MAX_ATTEMPTS)
+                             .values(status="sending", claimed_at=now, attempts=MonthlyReportNotice.attempts + 1)
+                             .execution_options(synchronize_session=False)).rowcount
+        db.commit()
+        if not claimed:                      # another sender took it
+            continue
+        n = db.get(MonthlyReportNotice, nid)
+        try:
+            send(cfg, [n.recipient], subject, text, f"<div style='font-family:Arial,sans-serif;font-size:13px'>{body}</div>",
+                 [(filename(run.month), run.pdf, "application/pdf")])
+        except Exception as exc:  # noqa: BLE001 — refused by the server before acceptance: retried next round
+            n.status, n.error = "failed", str(exc)[:300]
+            out["failed"] += 1
+        else:
+            n.status, n.sent_at, n.error = "sent", dt.datetime.utcnow(), None
+            out["sent"] += 1
+        db.commit()
+    return out
+
+
+def tick(db: Session, today: Optional[dt.date] = None, now: Optional[dt.datetime] = None, force: bool = False,
+         send=None) -> Optional[Dict[str, Any]]:
+    """Leader step (and "Chạy ngay"). None when off / not due / nothing left to do."""
+    from ..leader import db_source_lock
+    from ..shared import mailer
+    from ..spend.fiscal import today_vn
+    from ..spend.notify import parse_recipients
+    today, now, send = today or today_vn(), now or dt.datetime.utcnow(), send or mailer.send
+    c = config(db)
+    if not c.enabled:
+        return None
+    if not force and today < first_working_day(today.year, today.month):
+        return None
+    month = previous_month(today)
+    recipients = parse_recipients(c.recipients)
+    dry = c.dry_run is not False
+    open_rows = db.query(MonthlyReportNotice.id).filter(MonthlyReportNotice.month == month,
+                                                        MonthlyReportNotice.status.in_(("pending", "failed")),
+                                                        MonthlyReportNotice.attempts < MAX_ATTEMPTS).first()
+    queued = {r for (r,) in db.query(MonthlyReportNotice.recipient).filter(MonthlyReportNotice.month == month)}
+    has_run = db.query(MonthlyReportRun.id).filter(MonthlyReportRun.month == month).first()
+    preview_left = not dry and db.query(MonthlyReportNotice.id).filter(MonthlyReportNotice.month == month,
+                                                                       MonthlyReportNotice.status == "preview").first()
+    if has_run and not open_rows and not preview_left and set(recipients) <= queued:
+        return None                          # this month is done
+    with db_source_lock("job", "monthly-report") as mine:
+        if not mine:
+            return None
+        run = _ensure_run(db, month)
+        _queue(db, month, recipients, dry)
+        res = {"month": month, "dryRun": dry, "recipients": len(recipients), "sent": 0, "failed": 0}
+        if not dry:
+            res.update(_deliver(db, run, send, now))
+        return res

@@ -264,7 +264,7 @@ function infraRender() {
   mount.innerHTML = `${infraKpis()}
     <section class="panel">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc({ datastores: 'Dung lượng datastore & dự báo đầy', snapshots: 'Snapshot VM tồn lâu', alarms: 'Alarm vCenter đang kích hoạt', hosts: 'Sức khoẻ phần cứng host', storage: 'Mảng lưu trữ (Pure FlashArray · NetApp ONTAP)' }[sub])}</div>
-        <p class="panel-sub">Cập nhật ở mỗi lần đồng bộ vCenter (chỉ đọc). Mục cần xử lý cũng vào hộp việc Trang chủ và cảnh báo Discord theo Cài đặt → Cảnh báo.</p></div>
+        <p class="panel-sub">Cập nhật ở mỗi lần đồng bộ vCenter (chỉ đọc). Mục cần xử lý cũng vào hộp việc Trang chủ và cảnh báo (Discord / Teams / Slack / Telegram / email) theo Cài đặt → Cảnh báo.</p></div>
         <div class="panel-toolbar infra-toolbar">
           <input type="search" data-infra-q placeholder="Tìm tên, cluster…" aria-label="Tìm" value="${esc(infraState.q)}">
           <label class="infra-check"><input type="checkbox" data-infra-issues${infraState.onlyIssues ? ' checked' : ''}> Chỉ mục cần xử lý</label>
@@ -348,6 +348,50 @@ async function infraOpenDatastore(vc, key) {
   });
 }
 
+/* ---------- Cài đặt → Cảnh báo → Báo cáo tháng (admin, G10b) ---------- */
+const MR_STATUS = { preview: 'Chạy thử', pending: 'Chờ gửi', sending: 'Đang gửi', sent: 'Đã gửi', failed: 'Lỗi' };
+
+async function renderMonthlySettings() {
+  const mount = $('#monthlyReportMount');
+  if (!mount) return;
+  if (!uiIsAdmin()) { mount.innerHTML = uiNote('Chỉ quản trị viên xem và sửa người nhận báo cáo tháng.'); return; }
+  mount.innerHTML = uiLoading();
+  let cfg;
+  try { cfg = await apiRequest('/monthly-report/settings'); } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  const draw = (c, note) => {
+    const rows = c.notices.map(n => `<tr><td>${esc(n.month)}</td><td class="wrap">${esc(n.recipient)}</td>
+      <td>${uiTag(MR_STATUS[n.status] || n.status)}</td><td>${esc(n.sentAt || '—')}</td><td class="wrap">${esc(n.error || '')}</td></tr>`).join('');
+    mount.innerHTML = `
+      <div class="src-grid">
+        <label class="finding-filter-item"><input type="checkbox" id="mrOn" ${c.enabled ? 'checked' : ''}><span>Bật gửi báo cáo tháng</span></label>
+        <label class="finding-filter-item"><input type="checkbox" id="mrDry" ${c.dryRun ? 'checked' : ''}><span>Chạy thử (chỉ lập danh sách, không gửi)</span></label>
+      </div>
+      <label class="field"><span>Người nhận (cách nhau dấu phẩy)</span><input id="mrTo" value="${esc(c.recipients)}" placeholder="lanh-dao@congty.vn, ha-tang@congty.vn"></label>
+      <div class="sp-inline"><span class="muted-sub">${c.updatedBy ? `Sửa lần cuối: ${esc(c.updatedBy)} · ${esc(c.updatedAt)}` : ''}</span><span class="src-spacer"></span>
+        <button class="btn btn-secondary btn-sm" type="button" id="mrRun">Chạy ngay</button>
+        <button class="btn btn-primary btn-sm" type="button" id="mrSave">Lưu</button></div>
+      <p class="src-result" id="mrMsg" role="status"></p>
+      <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Tháng</th><th>Người nhận</th><th>Trạng thái</th><th>Gửi lúc</th><th>Lỗi</th></tr></thead>
+        <tbody>${rows || uiEmptyRow(5, 'Chưa có lượt gửi nào.')}</tbody></table></div>`;
+    if (note) uiSetStatus($('#mrMsg'), note[0], note[1]);
+    $('#mrSave').onclick = async () => {
+      try {
+        const out = await apiRequest('/monthly-report/settings', { method: 'PUT', body: JSON.stringify({ enabled: $('#mrOn').checked, dryRun: $('#mrDry').checked, recipients: $('#mrTo').value }) });
+        draw(out, ['Đã lưu.', 'ok']);
+      } catch (err) { uiSetStatus($('#mrMsg'), err.message, 'error'); }
+    };
+    $('#mrRun').onclick = async () => {
+      try {
+        const out = await apiRequest('/monthly-report/run', { method: 'POST' });
+        const r = out.result;
+        draw(out, [r ? (r.dryRun ? `Tháng ${r.month}: đã lập danh sách ${r.recipients} người nhận (chạy thử, không gửi).` : `Tháng ${r.month}: gửi ${r.sent}, lỗi ${r.failed}.`)
+          : 'Tháng trước đã gửi xong — không gửi lại.', r && r.failed ? 'error' : 'ok']);
+      } catch (err) { uiSetStatus($('#mrMsg'), err.message, 'error'); }
+    };
+  };
+  draw(cfg);
+}
+
 /* ---------- Cài đặt → Cảnh báo (admin) ---------- */
 async function renderAlertSettings() {
   const mount = $('#alertRulesMount');
@@ -358,14 +402,14 @@ async function renderAlertSettings() {
   try { cfg = await apiRequest('/settings/alerts'); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const chans = cfg.channels;
   const chanBox = (r) => chans.length
-    ? `<div class="alert-chans">${chans.map(c => `<label class="infra-check"><input type="checkbox" data-al-chan="${esc(r.source)}" value="${esc(c.id)}"${r.channels.includes(c.id) ? ' checked' : ''}> ${esc(c.name)}</label>`).join('')}</div>
+    ? `<div class="alert-chans">${chans.map(c => `<label class="infra-check"><input type="checkbox" data-al-chan="${esc(r.source)}" value="${esc(c.id)}"${r.channels.includes(c.id) ? ' checked' : ''}> ${esc(c.name)} (${esc(({ discord: 'Discord', teams: 'Teams', slack: 'Slack', telegram: 'Telegram', email: 'email' })[c.kind] || c.kind)})</label>`).join('')}</div>
        <span class="field-help">Không chọn kênh nào = gửi tới mọi kênh nhận cảnh báo vận hành.</span>`
     : '<span class="muted-sub">Chưa có kênh</span>';
   mount.innerHTML = `
-    ${chans.length ? '' : uiNote('Chưa có kênh Discord nào bật “Nhận cảnh báo vận hành” — thêm ở Cài đặt → Chi phí & nhắc hạn → Kênh thông báo.', 'warn')}
+    ${chans.length ? '' : uiNote('Chưa có kênh nào (Discord / Teams / Slack / Telegram / email) bật “Nhận cảnh báo vận hành” — thêm ở Cài đặt → Chi phí & nhắc hạn → Kênh thông báo.', 'warn')}
     <div class="table-scroll" role="region" tabindex="0" aria-label="Quy tắc cảnh báo"><table class="data-table alert-rules">
       <caption class="sr-only">Quy tắc gửi cảnh báo vận hành theo nguồn</caption>
-      <thead><tr><th>Nguồn</th><th>Gửi Discord</th><th>Gửi từ mức</th><th>Kênh</th></tr></thead>
+      <thead><tr><th>Nguồn</th><th>Gửi cảnh báo</th><th>Gửi từ mức</th><th>Kênh</th></tr></thead>
       <tbody>${cfg.rules.map(r => `<tr data-al-row="${esc(r.source)}">
         <td><b>${esc(r.label)}</b></td>
         <td><label class="switch"><input type="checkbox" role="switch" data-al-on aria-label="Gửi cảnh báo ${esc(r.label)}"${r.enabled ? ' checked' : ''}><span class="slider"></span></label></td>

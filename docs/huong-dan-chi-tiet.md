@@ -276,7 +276,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | Nhóm | Báo cáo |
 |---|---|
 | Capacity & vận hành | Báo cáo Vận hành / Kỹ thuật (PDF), danh sách host & VM (Excel), dữ liệu tổng hợp (CSV) |
-| **Hạ tầng & phần cứng** | **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bảo mật** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
+| **Hạ tầng & phần cứng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bảo mật** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
 | Quy hoạch & Sizing | Quy hoạch tài nguyên (PDF), Nhu cầu năm & kế hoạch năm sau (PDF, Excel), Sizing (PDF đầy đủ / rút gọn, Excel, mẫu nhập) |
 | License & Inventory | Tổng quan license (PDF), đánh giá license, ESXi & phần cứng, HĐH guest (Excel) |
@@ -1500,6 +1500,29 @@ Cài đặt → Chi phí & nhắc hạn). Mặc định: Datastore và Sức kho
 khi chạm mốc 90 % như trước. **Giờ im lặng** (giờ Việt Nam, vd 22:00 – 07:00): chỉ gửi VƯỢT NGƯỠNG, các tin khác và tin "Đã hết"
 gửi khi hết giờ im lặng. Mỗi cảnh báo gửi một lần cho đến khi hết; thay đổi quy tắc được ghi nhật ký (`settings.alerts`).
 
+**Kênh nhận cảnh báo** (G10b): mọi kênh ở Cài đặt → Chi phí & nhắc hạn có tick *Nhận cả cảnh báo vận hành* — **Discord** (giữ nguyên
+như trước), **Microsoft Teams** (Incoming Webhook `…webhook.office.com` hoặc URL Workflows `…logic.azure.com` /
+`…api.powerplatform.com`, tin dạng Adaptive Card), **Slack** (Incoming Webhook `https://hooks.slack.com/services/…`), **Telegram**
+(bot token từ @BotFather + Chat ID của nhóm / kênh, gửi qua `api.telegram.org`) và **email** (người nhận cố định của kênh, SMTP
+cùng trang; email người phụ trách chỉ dùng cho nhắc hạn). Mỗi kênh chọn thêm **Cảnh báo từ mức** (để trống = theo quy tắc nguồn).
+URL webhook / bot token lưu mã hoá, chỉ nhận đúng host của dịch vụ, không theo redirect; nội dung escape theo từng dịch vụ (Discord /
+Teams markdown, Slack `& < >`, Telegram gửi chữ thường không định dạng), tắt mention / xem trước link. Pod cần ra được host tương ứng
+(`discord.com`, `*.webhook.office.com` / `*.logic.azure.com`, `hooks.slack.com`, `api.telegram.org`) cổng 443.
+
+### Báo cáo vận hành tháng (Cài đặt → Cảnh báo → Báo cáo tháng, admin)
+
+- **Nội dung** (PDF A4, `GET /api/monthly-report/report.pdf?month=YYYY-MM`, mặc định tháng trước; có ở Trung tâm báo cáo nhóm
+  *Hạ tầng & phần cứng*): điểm sức khoẻ cluster / hệ thống thấp nhất, sự cố + MTTA / MTTR (so với tháng trước), thay đổi vCenter theo
+  loại, việc đang mở theo nguồn (capacity, backup, DR, phần cứng, vòng đời, cấu hình, nghẽn, datastore, storage), tóm tắt DR và vòng
+  đời, nhu cầu ServiceDesk của tháng. Số lấy từ hàm của từng module; phần nào lỗi ghi “Không đọc được”, các phần khác vẫn có.
+- **Gửi tự động**: từ **ngày làm việc đầu tháng** (thứ 2 – thứ 6, giờ Việt Nam; chưa tính ngày lễ) pod leader lập PDF tháng trước
+  **một lần** (lưu vào Kho báo cáo với người lập “ICO (báo cáo tháng tự động)”) và gửi email kèm PDF cho danh sách người nhận.
+- **Mỗi người nhận một email mỗi tháng**: hàng đợi UNIQUE (tháng, người nhận); dòng được giành (→ *Đang gửi*) trước khi gọi SMTP,
+  nên hai pod / chạy lại không gửi trùng; dòng kẹt ở *Đang gửi* (pod chết giữa chừng) không gửi lại. Lỗi SMTP thử lại tối đa 3 lần.
+- **Chạy thử** (mặc định bật): chỉ lập danh sách người nhận (trạng thái *Chạy thử*), không gửi. Tắt chạy thử trong tháng thì các
+  dòng đó chuyển sang gửi thật ở vòng kế tiếp. Người nhận thêm giữa tháng nhận bản của tháng đó. Nút **Chạy ngay** chạy cho tháng trước
+  mà không chờ ngày làm việc đầu tháng. Lần chạy ghi ở `job_runs` (job `monthly`).
+
 ### Mã đối soát (ticket code) — dẫn chứng cho từng khuyến nghị
 
 Mỗi compliance finding có một **mã đối soát ổn định** dạng `HRAM-C4C34`, `IDLE-F916A`… (tiền tố
@@ -1624,11 +1647,11 @@ Bật / tắt ở **Cài đặt → Tính năng** (khi tắt, API trả 404).
   dừng giữa lúc gửi thì đánh dấu “Không rõ” và **không** gửi lại (admin bấm “Gửi lại” nếu cần). Mỗi kênh nhận
   một tin tổng hợp: mã, dịch vụ, nhà cung cấp, ngày hết hạn, số tiền, người phụ trách, link về app.
 - **Kênh nhắc** (Cài đặt → Chi phí & nhắc hạn, chỉ admin): máy chủ SMTP (STARTTLS / SSL / relay), kênh email
-  (danh sách người nhận, tuỳ chọn gửi thêm cho người phụ trách — chỉ các khoản của họ), kênh Discord (webhook);
+  (danh sách người nhận, tuỳ chọn gửi thêm cho người phụ trách — chỉ các khoản của họ), kênh Discord / Teams / Slack (webhook), Telegram (bot token + Chat ID);
   bật / tắt từng kênh, nút **Gửi thử**, nhật ký gửi, **Chạy nhắc hạn ngay**. Mật khẩu SMTP và webhook lưu mã hoá
   (`SECRETS_KEY`), không bao giờ trả về API. Webhook chỉ nhận `https://discord.com/api/webhooks/…`;
   nội dung tin nhắn được escape, tắt mention.
-- **Mạng**: pod cần ra được máy chủ SMTP nội bộ và `discord.com:443` (nếu dùng Discord).
+- **Mạng**: pod cần ra được máy chủ SMTP nội bộ và host của kênh webhook đang dùng, cổng 443 (`discord.com`, `*.webhook.office.com`, `hooks.slack.com`, `api.telegram.org`).
 
 **Vai trò** (cột `users.spend_role`; admin hiện có = toàn quyền):
 

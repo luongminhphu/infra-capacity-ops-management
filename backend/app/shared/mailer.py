@@ -10,7 +10,7 @@ import ssl
 from dataclasses import dataclass
 from email.message import EmailMessage
 from email.utils import formataddr
-from typing import Iterable
+from typing import Iterable, Sequence, Tuple
 
 TIMEOUT = 15
 
@@ -34,21 +34,28 @@ def header(text: str, limit: int = 200) -> str:
     return re.sub(r"[\r\n]+", " ", str(text or ""))[:limit]
 
 
-def build_message(cfg: SmtpSettings, to: Iterable[str], subject: str, text: str, body_html: str) -> EmailMessage:
+Attachment = Tuple[str, bytes, str]          # (file name, content, MIME type "maintype/subtype")
+
+
+def build_message(cfg: SmtpSettings, to: Iterable[str], subject: str, text: str, body_html: str,
+                  attachments: Sequence[Attachment] = ()) -> EmailMessage:
     msg = EmailMessage()
     msg["Subject"] = header(subject)
     msg["From"] = formataddr((header(cfg.from_name, 80), cfg.from_addr))
     msg["To"] = ", ".join(header(a, 255) for a in to)
     msg.set_content(text)
     msg.add_alternative(body_html, subtype="html")
+    for name, content, mime in attachments:
+        main, _, sub = mime.partition("/")
+        msg.add_attachment(content, maintype=main, subtype=sub or "octet-stream", filename=header(name, 120))
     return msg
 
 
-def send(cfg: SmtpSettings, to: Iterable[str], subject: str, text: str, body_html: str) -> None:
+def send(cfg: SmtpSettings, to: Iterable[str], subject: str, text: str, body_html: str, attachments: Sequence[Attachment] = ()) -> None:
     to = [a for a in to if a]
     if not to:
         return
-    msg = build_message(cfg, to, subject, text, body_html)
+    msg = build_message(cfg, to, subject, text, body_html, attachments)
     ctx = ssl.create_default_context()
     try:
         if cfg.security == "ssl":
