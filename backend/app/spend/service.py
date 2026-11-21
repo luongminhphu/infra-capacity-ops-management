@@ -165,6 +165,9 @@ def serialize(item: OpexItem, lk: Lookups, today: dt.date, cfg: SpendSettings, c
 
 
 # ---------------------------------------------------------------- input validation
+MAX_ASSETS = 500                       # devices listed on one Opex
+
+
 def _bad(msg: str):
     raise HTTPException(400, msg)
 
@@ -297,8 +300,8 @@ def replace_assets(db: Session, item: OpexItem, assets: Optional[Iterable[Dict[s
     if assets is None:
         return
     assets = list(assets)
-    if len(assets) > 500:
-        _bad("Tối đa 500 thiết bị cho một khoản.")
+    if len(assets) > MAX_ASSETS:
+        _bad(f"Tối đa {MAX_ASSETS} thiết bị cho một khoản.")
     db.query(OpexAsset).filter(OpexAsset.opex_id == item.id).delete(synchronize_session=False)
     for a in assets:
         serial = _text(a.get("serial"), "serial", 128, required=True)

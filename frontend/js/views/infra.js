@@ -107,7 +107,7 @@ async function infraOpenAlarm(vc, key) {
     typeof a.vsphereUrl === 'string' && /^https:\/\//.test(a.vsphereUrl)
       ? `<a class="btn btn-secondary btn-sm" href="${esc(a.vsphereUrl)}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i>Mở trên vSphere Client<span class="sr-only"> (mở tab mới)</span></a>` : '',
     a.entityType === 'datastore' ? `<a class="btn btn-secondary btn-sm" href="#/health?q=${esc(encodeURIComponent(a.entity))}" data-sp-close>Datastore ${esc(a.entity)}</a>` : '',
-    a.entityType === 'host' ? `<a class="btn btn-secondary btn-sm" href="#/health/hosts?host=${esc(encodeURIComponent(a.entity))}" data-sp-close>Sức khoẻ host</a>` : '',
+    a.entityType === 'host' ? `<a class="btn btn-secondary btn-sm" href="#/health/hosts?host=${esc(encodeURIComponent(a.entity))}" data-sp-close>Cảm biến host</a>` : '',
     a.entityType === 'host' || a.entityType === 'vm' ? `<a class="btn btn-secondary btn-sm" href="${esc(uiEntityHref(a.entityType, a.entity, a.vcenterKey))}" data-sp-close>Thẻ ${a.entityType === 'host' ? 'host' : 'VM'}</a>` : ''].join('');
   uiPanelDialog(`Alarm ${esc(a.alarm)}`, body, `${jumps}<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>`);
 }
@@ -130,9 +130,9 @@ function infraKpis() {
       status: sn.crit ? { cls: 'crit', text: `${sn.crit} VƯỢT NGƯỠNG` } : sn.bad ? { cls: 'bad', text: `${sn.bad} CẢNH BÁO` } : { cls: 'ok', text: 'AN TOÀN' } },
     { label: 'Alarm vCenter', valueHtml: `${fmtInt(al.total)}<small>alarm</small>`, subHtml: `${fmtInt(al.red)} đỏ · ${fmtInt(al.unacknowledged)} chưa xác nhận`,
       status: al.red ? { cls: 'crit', text: 'Có alarm đỏ' } : al.total ? { cls: 'bad', text: 'Có alarm vàng' } : { cls: 'ok', text: 'AN TOÀN' } },
-    { label: 'Sức khoẻ host', valueHtml: `${fmtInt(hh.hosts)}<small>host</small>`, subHtml: `${fmtInt(hh.issues)} host có vấn đề phần cứng / kết nối`,
+    { label: 'Cảm biến host', valueHtml: `${fmtInt(hh.hosts)}<small>host</small>`, subHtml: `${fmtInt(hh.issues)} host có vấn đề phần cứng / kết nối`,
       status: hh.issues ? { cls: 'bad', text: `${hh.issues} cần xử lý` } : { cls: 'ok', text: 'AN TOÀN' } },
-    ...(s.storage && s.storage.arrays ? [{ label: 'Storage', valueHtml: `${fmtInt(s.storage.arrays)}<small>mảng</small>`,
+    ...(s.storage && s.storage.arrays ? [{ label: 'Mảng lưu trữ', valueHtml: `${fmtInt(s.storage.arrays)}<small>mảng</small>`,
       subHtml: `${fmtInt(s.storage.alerts)} alert đang mở`,
       status: s.storage.crit ? { cls: 'crit', text: `${s.storage.crit} VƯỢT NGƯỠNG` } : s.storage.issues ? { cls: 'bad', text: `${s.storage.issues} cần xử lý` } : { cls: 'ok', text: 'AN TOÀN' } }] : []),
   ]);
@@ -152,7 +152,9 @@ function infraDatastores(rows) {
   return `<div class="table-scroll" role="region" tabindex="0" aria-label="Datastore"><table class="data-table infra-table">
     <caption class="sr-only">Dung lượng datastore và dự báo ngày đầy</caption>
     <thead><tr><th>Datastore</th><th>Loại</th><th class="num">Dung lượng (GB)</th><th>Đã dùng</th><th class="num">Trống (GB)</th>
-      <th class="num">Cấp phát thin</th><th class="num">Tăng / ngày (GB)</th><th class="num">Đầy sau (ngày)</th><th>Storage</th><th>Trạng thái</th></tr></thead>
+      <th class="num" data-tip="(Đã dùng + phần thin đã cấp nhưng chưa ghi) ÷ dung lượng. Trên 100 % nghĩa là VM có thể ghi nhiều hơn dung lượng thật nếu cùng dùng hết.">Cấp phát thin</th>
+      <th class="num" data-tip="Xu hướng tuyến tính của dung lượng đã dùng trong 30 ngày gần nhất.">Tăng / ngày (GB)</th>
+      <th class="num" data-tip="Số ngày tới khi đầy theo xu hướng 30 ngày. “–” khi chưa đủ lịch sử hoặc dung lượng không tăng.">Đầy sau (ngày)</th><th>Storage</th><th>Trạng thái</th></tr></thead>
     <tbody>${list.map(d => `<tr class="infra-row" tabindex="0" data-infra-ds="${esc(d.vcenterKey)}|${esc(d.key)}" title="Xem xu hướng 30 ngày">
       <td><b>${esc(d.name)}</b><span class="muted-sub">${esc(d.clusters.join(', ') || '—')} · ${esc(d.vcenterKey)}</span></td>
       <td>${uiTag(d.type || '—')}</td>
@@ -208,7 +210,7 @@ function infraAlarms(rows) {
 function infraHosts(rows) {
   const list = infraFilter(rows, r => `${r.host} ${r.cluster || ''} ${r.reasons.join(' ')}`);
   if (!rows.length) return uiEmpty('Chưa có dữ liệu sức khoẻ host — có sau lần đồng bộ vCenter kế tiếp.');
-  return `<div class="table-scroll" role="region" tabindex="0" aria-label="Sức khoẻ host"><table class="data-table infra-table">
+  return `<div class="table-scroll" role="region" tabindex="0" aria-label="Cảm biến host"><table class="data-table infra-table">
     <caption class="sr-only">Sức khoẻ phần cứng host</caption>
     <thead><tr><th>Host</th><th>Cluster</th><th>Kết nối</th><th>Cảm biến bất thường</th><th>Trạng thái</th></tr></thead>
     <tbody>${list.map(h => `<tr>

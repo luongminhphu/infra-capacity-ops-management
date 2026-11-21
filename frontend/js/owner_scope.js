@@ -77,7 +77,7 @@ async function ownerScopeDialog() {
   let systems;
   try { systems = (await apiRequest('/systems?limit=500')).items; } catch (err) { uiAlert(err.message); return; }
   ownerScope.systems = systems;
-  if (!systems.length) { uiAlert('Chưa có hệ thống nào — tạo ở Quản lý thông tin → Hệ thống & Owner.'); return; }
+  if (!systems.length) { uiAlert('Chưa có hệ thống nào — tạo ở Danh mục → Hệ thống & Owner.'); return; }
   const cur = ownerScope.value || {};
   const uniq = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'));
   const lists = {

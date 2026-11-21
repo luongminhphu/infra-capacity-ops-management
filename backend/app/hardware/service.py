@@ -42,6 +42,14 @@ def _keys() -> List[str]:
     return [c.key for c in get_settings().hardware()]
 
 
+def fresh_devices(db: Session, keys: List[str], now: dt.datetime):
+    """Devices of `keys` read within CMDB_RETIRE_DAYS: the window of the CI registry (cmdb/builder._hardware). Older rows
+    (an OME source that stopped syncing) have no active CI, so the inbox (and its events) skip them too."""
+    from ..config import get_settings
+    days = max(1, int(get_settings().cmdb_retire_days))
+    return db.query(HwDeviceState).filter(HwDeviceState.source_key.in_(keys), HwDeviceState.captured_at >= now - dt.timedelta(days=days))
+
+
 def _iso(v) -> Optional[str]:
     if v is None:
         return None

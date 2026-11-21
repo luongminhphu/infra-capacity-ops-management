@@ -374,13 +374,13 @@ def test_infra_report_pdf_excel_and_scope(db, admin, editor):  # noqa: F811
     data = infra.report_data(db)
     html = report_infra.render_html(data, "admin")
     assert "DS-&lt;b&gt;PROD&lt;/b&gt;-01" in html and "<b>PROD</b>" not in html
-    assert "1. Datastore" in html and "5. Sức khoẻ host" in html and "Power Supply 2: Failure" in html
+    assert "1. Datastore" in html and "5. Cảm biến host" in html and "Power Supply 2: Failure" in html
     assert "1 VM có snapshot cũ / lớn" in html and "1 alarm vCenter chưa ai xác nhận" in html
 
     r = editor.get("/api/infra/report.xlsx?clusters=PROD")              # read: any signed-in user, scope by cluster
     assert r.status_code == 200 and "suc-khoe-ha-tang-" in r.headers["content-disposition"]
     wb = load_workbook(io.BytesIO(r.content))
-    assert wb.sheetnames == ["Tổng hợp", "Datastore", "Mảng lưu trữ", "Volume", "Snapshot VM", "Alarm", "Sức khoẻ host"]
+    assert wb.sheetnames == ["Tổng hợp", "Datastore", "Mảng lưu trữ", "Volume", "Snapshot VM", "Alarm", "Cảm biến host"]
     rows = [[c.value for c in row] for row in wb["Datastore"].iter_rows()]
     names = [x[1] for x in rows[4:]]
     assert names == ["DS-<b>PROD</b>-01"]                                 # DEV datastore out of the cluster scope

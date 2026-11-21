@@ -116,8 +116,8 @@ function syncNavState() {
 }
 
 const PAGE_TAB_GROUPS = {
-  settings: [['Đánh giá', ['settings', 'bk-config']], ['Dữ liệu & tính năng', ['set-sources', 'set-features', 'set-ai']],
-    ['Người dùng & bảo mật', ['set-users', 'set-owners', 'set-reviews', 'set-auth']], ['Chi phí & giao diện', ['set-spend', 'set-brand']]],
+  settings: [['Ngưỡng & cảnh báo', ['settings', 'bk-config', 'set-alerts']], ['Dữ liệu', ['set-sources', 'set-features', 'set-ai']],
+    ['Owner', ['set-owners', 'set-reviews']], ['Chi phí', ['set-spend']], ['Truy cập', ['set-users', 'set-auth', 'set-brand']]],
 };
 
 /* In-page tabs of the current menu entry (hidden when the entry has a single page). */
@@ -130,10 +130,12 @@ function renderPageTabs(route) {
       aria-selected="${id === activeNavId}" data-nav-link="${id}">${esc(label)}</button>`;
   const groups = route && PAGE_TAB_GROUPS[route.entry.key];
   bar.classList.toggle('page-tabs-grouped', !!groups && tabs.length >= 2);
-  // Many tabs (Cài đặt: 9) read as labelled groups instead of one overflowing row.
-  bar.innerHTML = groups ? groups.map(([label, ids]) => {
+  // Many tabs (Cài đặt: 12) read as labelled groups instead of one overflowing row.
+  // A tab missing from every group still shows, in a last unlabelled group (the Cảnh báo tab once went missing).
+  const all = groups && [...groups, ['', tabs.map(([id]) => id).filter(id => !groups.some(([, ids]) => ids.includes(id)))]];
+  bar.innerHTML = all ? all.map(([label, ids]) => {
     const inGroup = tabs.filter(([id]) => ids.includes(id));
-    return inGroup.length ? `<div class="tab-group" role="presentation"><span class="tab-group-label">${esc(label)}</span>${inGroup.map(tab).join('')}</div>` : '';
+    return inGroup.length ? `<div class="tab-group" role="presentation">${label ? `<span class="tab-group-label">${esc(label)}</span>` : ''}${inGroup.map(tab).join('')}</div>` : '';
   }).join('') : tabs.map(tab).join('');
 }
 
@@ -169,7 +171,7 @@ function navIdFromHash() {
   const m = /^#\/([a-z0-9/-]+)/.exec(location.hash || '');
   if (!m) return null;
   const raw = m[1].replace(/\/+$/, '');
-  const id = PATH_PAGE[raw] || (NAV_ITEMS[raw] ? raw : null);
+  const id = PATH_PAGE[raw] || PATH_ALIASES[raw] || (NAV_ITEMS[raw] ? raw : null);
   return id && navItemVisible(id) ? id : null;
 }
 
@@ -618,8 +620,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const tabs = $('#pageTabs');
   if (tabs) {
     const mark = () => tabs.classList.toggle('at-end', tabs.scrollLeft + tabs.clientWidth >= tabs.scrollWidth - 4);
+    // Centre the open tab in the bar (a no-op unless the bar scrolls sideways; never scrolls the page).
+    const reveal = () => {
+      const a = tabs.querySelector('.sim-tab.active');
+      if (a) tabs.scrollLeft = a.offsetLeft - (tabs.clientWidth - a.offsetWidth) / 2;
+      mark();
+    };
     tabs.addEventListener('scroll', mark, { passive: true });
-    new MutationObserver(mark).observe(tabs, { childList: true });
-    mark();
+    new MutationObserver(reveal).observe(tabs, { childList: true });
+    reveal();
   }
 });

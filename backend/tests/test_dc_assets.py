@@ -339,10 +339,18 @@ def test_keep_in_use_moves_devices_from_capex_replacement_to_opex_renewal(app_, 
     approver = _login(app_, "approver1")
     assert editor.post(f"/api/spend/plans/{pid}/submit").status_code == 200
     assert approver.post(f"/api/spend/plans/{pid}/approve").status_code == 200
+    # after approval one A300 is switched to "no warranty": the Opex still lists the 2 serials that were approved
+    a1 = {a["deviceId"]: a for a in admin.get("/api/assets/dc").json()["items"]}["SAN3-A300-01"]["id"]
+    assert editor.post("/api/assets/dc/decision", json={"ids": [a1], "decision": "nocover", "reason": "good"}).json() == {"updated": 1}
     out = approver.post(f"/api/spend/plans/{pid}/apply").json()["applied"]
-    assert any(c.startswith("OPX-") for c in out["created"])
+    opx = next(c for c in out["created"] if c.startswith("OPX-"))
+    from app.spend.models import OpexAsset, OpexItem
+    db = SessionLocal()
+    oid = db.query(OpexItem.id).filter_by(code=opx).scalar()
+    assert db.query(OpexAsset).filter_by(opex_id=oid).count() == 2
+    db.close()
     items = {a["deviceId"]: a for a in admin.get("/api/assets/dc").json()["items"]}
-    assert items["SAN3-A300-01"]["hw"]["state"] == "planned" and items["SAN3-A300-02"]["opexCount"] == 1
+    assert items["SAN3-A300-02"]["hw"]["state"] == "planned" and items["SAN3-A300-02"]["opexCount"] == 1
 
 
 def test_no_warranty_decision_silences_the_device_and_stays_out_of_the_plan(app_, admin, editor, clean):

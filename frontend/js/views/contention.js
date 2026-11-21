@@ -53,8 +53,11 @@ function ctRender(mount) {
         <tbody>${clRows || uiEmptyRow(5, 'Chưa có số đo.')}</tbody></table></div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">VM (nghẽn nhiều nhất trước)</div>
       <p class="panel-sub">Bấm một dòng để xem xu hướng 7 / 30 ngày.</p>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>VM</th><th class="num">Ready %</th><th class="num">Co-stop %</th>
-        <th class="num">Balloon MB</th><th class="num">Swap MB</th><th class="num">Độ trễ ms</th><th>Lý do</th></tr></thead>
+      <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>VM</th><th class="num" data-tip="Phần trăm thời gian VM sẵn sàng chạy nhưng phải chờ CPU vật lý của host.">Ready %</th>
+        <th class="num" data-tip="Phần trăm thời gian VM nhiều vCPU phải dừng một số vCPU để chờ các vCPU còn lại được xếp lịch.">Co-stop %</th>
+        <th class="num" data-tip="RAM driver balloon trong VM đang trả lại cho host khi host thiếu RAM.">Balloon MB</th>
+        <th class="num" data-tip="RAM của VM bị host đẩy ra đĩa: chậm hơn balloon nhiều lần.">Swap MB</th>
+        <th class="num" data-tip="Thời gian trung bình một lệnh đọc / ghi đĩa chờ được xử lý.">Độ trễ ms</th><th>Lý do</th></tr></thead>
         <tbody>${vmRows || uiEmptyRow(8, 'Không có VM khớp.')}</tbody></table></div>
       ${vms.length > 200 ? `<p class="muted-sub">Hiện 200 / ${uiNumber(vms.length)} VM — lọc thêm để xem phần còn lại.</p>` : ''}</section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Host</div>

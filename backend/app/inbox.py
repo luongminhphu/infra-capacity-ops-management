@@ -26,7 +26,7 @@ LEVELS = ("crit", "bad", "warn", "task", "info")
 LEVEL_RANK = {k: i for i, k in enumerate(LEVELS)}
 LEVEL_LABELS = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO DÕI", "task": "Chờ xử lý", "info": "Thông tin"}
 SOURCE_LABELS = {"capacity": "Capacity", "backup": "Backup", "datastore": "Datastore", "snapshot": "Snapshot VM",
-                 "alarm": "Alarm vCenter", "health": "Sức khoẻ host", "storage": "Storage", "asset": "Thiết bị Data Center", "license": "License", "spend": "Chi phí & hợp đồng",
+                 "alarm": "Alarm vCenter", "health": "Cảm biến host", "storage": "Mảng lưu trữ", "asset": "Thiết bị Data Center", "license": "License", "spend": "Chi phí & hợp đồng",
                  "system": "Hệ thống", "review": "Rà soát owner", "hardware": "Phần cứng máy chủ", "config": "Lệch cấu hình",
                  "lifecycle": "Vòng đời & bảo mật", "contention": "Nghẽn tài nguyên",
                  "dr": "Khôi phục & DR"}
@@ -608,12 +608,13 @@ def warranty_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
 def hardware_items(db: Session) -> List[Dict[str, Any]]:
     """Dell OME (G4b): servers with a failed / degraded part, disks predicting failure (VƯỢT NGƯỠNG), firmware
     behind the baseline (THEO DÕI, grouped)."""
-    from .hardware.models import HwAlert, HwComponentHealth, HwDeviceState, HwDiskState, HwFirmwareState, HwPartState
+    from .hardware.models import HwAlert, HwComponentHealth, HwDiskState, HwFirmwareState, HwPartState
     from .config import get_settings
+    from .hardware.service import fresh_devices
     keys = [c.key for c in get_settings().hardware()]
     if not keys:
         return []
-    devs = {(d.source_key, d.device_id): d for d in db.query(HwDeviceState).filter(HwDeviceState.source_key.in_(keys))}
+    devs = {(d.source_key, d.device_id): d for d in fresh_devices(db, keys, dt.datetime.utcnow())}
     if not devs:
         return []
 

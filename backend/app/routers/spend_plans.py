@@ -366,7 +366,7 @@ def move_plan(plan_id: int, command: str, request: Request, data: Dict[str, Any]
         db.flush()
         cols = ("source", "source_id", "source_code", "kind", "category_id", "vendor_id", "cost_center_id", "title", "start_date",
                 "terms", "base_net", "uplift_pct", "amount_mode", "amount_net", "vat_pct", "amount_gross", "priority", "included",
-                "note", "stale", "applied_code", "sort_order")
+                "note", "stale", "applied_code", "sort_order", "detail", "plan_assets")
         for l in _lines(db, p):
             db.add(BudgetPlanLine(plan_id=n.id, updated_at=dt.datetime.utcnow(), updated_by=user.username,
                                   **{c: getattr(l, c) for c in cols}))

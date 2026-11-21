@@ -145,15 +145,15 @@ function bkKpis(s) {
   const k = s.kpis, th = s.thresholds, cov = s.coverage;
   const tone = (v, warn, crit, higherBetter = true) => (v === null || v === undefined) ? '' : (higherBetter ? (v < crit ? 'tone-crit' : v < warn ? 'tone-warn' : 'tone-ok') : (v >= crit ? 'tone-crit' : v >= warn ? 'tone-warn' : 'tone-ok'));
   const cards = [
-    ['Tỷ lệ thành công', `<span class="${tone(k.successRate, th.success_target_pct, th.success_crit_pct)}">${bkPct(k.successRate)}</span>`, `${bkNum(k.jobs)} job · ${bkNum(k.failed)} lỗi · ${bkNum(k.partial)} một phần · mục tiêu ${bkNum(th.success_target_pct)}%`],
+    ['Tỷ lệ thành công', `<span class="${tone(k.successRate, th.success_target_pct, th.success_crit_pct)}">${bkPct(k.successRate)}</span>`, `${bkNum(k.jobs)} job · ${bkNum(k.failed)} lỗi · ${bkNum(k.partial)} một phần · mục tiêu ${bkNum(th.success_target_pct)}%`, `Job backup thành công hoặc thành công một phần (mã 0, 1) ÷ mọi job backup đã chạy xong trong ${s.period.days} ngày. Đạt từ ${bkPct(th.success_target_pct, 0)}, VƯỢT NGƯỠNG dưới ${bkPct(th.success_crit_pct, 0)}.`],
     ['24 giờ qua', `<span class="${tone(k.successRate24h, th.success_target_pct, th.success_crit_pct)}">${bkPct(k.successRate24h)}</span>`, `${bkNum(k.jobs24h)} job · ${bkNum(k.dataTB24h, 2)} TB · ${bkNum(k.running)} đang chạy`],
-    ['Client đạt RPO', `<span class="${tone(k.rpoCompliancePct, 95, 85)}">${bkPct(k.rpoCompliancePct)}</span>`, `${bkNum(k.clientsCrit)} cần xử lý · ${bkNum(k.clientsWarn)} theo dõi / ${bkNum(k.clients)} client · RPO ${bkNum(th.rpo_hours)} giờ`],
-    ['Độ phủ backup VM', cov.available ? `<span class="${tone(cov.pct, 95, 90)}">${bkPct(cov.pct)}</span>` : '—', cov.available ? `${bkNum(cov.unprotected)} VM chưa backup · ${bkNum(cov.failing)} lỗi / ${bkNum(cov.total)} VM đang chạy` : 'Chưa có inventory vCenter để đối chiếu'],
+    ['Client đạt RPO', `<span class="${tone(k.rpoCompliancePct, 95, 85)}">${bkPct(k.rpoCompliancePct)}</span>`, `${bkNum(k.clientsCrit)} cần xử lý · ${bkNum(k.clientsWarn)} theo dõi / ${bkNum(k.clients)} client · RPO ${bkNum(th.rpo_hours)} giờ`, 'RPO: thời gian tối đa được phép mất dữ liệu. Client đạt khi bản backup thành công gần nhất còn trong RPO theo mức quan trọng của hệ thống (Cài đặt → Ngưỡng backup).'],
+    ['Độ phủ backup VM', cov.available ? `<span class="${tone(cov.pct, 95, 90)}">${bkPct(cov.pct)}</span>` : '—', cov.available ? `${bkNum(cov.unprotected)} VM chưa backup · ${bkNum(cov.failing)} lỗi / ${bkNum(cov.total)} VM đang chạy` : 'Chưa có inventory vCenter để đối chiếu', `VM đang bật (trong phạm vi backup, trừ tên loại trừ) có bản backup thành công trong ${bkNum(th.coverage_days)} ngày gần nhất ÷ tổng VM đó. Ghép theo tên VM, hostname hoặc IP.`],
     ['Dữ liệu đã backup', `${bkNum(k.dataTB, 2)} TB`, `Trong ${s.period.days} ngày · bản sao DR ${bkPct(k.copyRate)} thành công`],
-    ['Disk pool cao nhất', `<span class="${tone(k.storageMaxPct, th.storage_warn_pct, th.storage_crit_pct, false)}">${bkPct(k.storageMaxPct, 0)}</span>`, esc(k.storageMaxName || 'Chưa có dữ liệu storage')],
+    ['Disk pool cao nhất', `<span class="${tone(k.storageMaxPct, th.storage_warn_pct, th.storage_crit_pct, false)}">${bkPct(k.storageMaxPct, 0)}</span>`, esc(k.storageMaxName || 'Chưa có dữ liệu storage'), `% đã dùng của disk pool đầy nhất. Chạm mức high-water, NetBackup coi pool là đầy và không ghi job mới vào. Cảnh báo từ ${bkPct(th.storage_warn_pct, 0)} hoặc khi dự báo đầy trong ${bkNum(th.storage_days_warn)} ngày.`],
   ];
   // valueHtml / subHtml: the values above already went through bkPct / bkNum / esc.
-  return `<div class="kpi-strip-wrap">${uiKpiStrip(cards.map(([l, v, sub]) => ({ label: l, valueHtml: v, subHtml: sub })))}</div>`;
+  return `<div class="kpi-strip-wrap">${uiKpiStrip(cards.map(([l, v, sub, tip]) => ({ label: l, valueHtml: v, subHtml: sub, tip })))}</div>`;
 }
 
 function bkFindingsTable(findings, limit) {

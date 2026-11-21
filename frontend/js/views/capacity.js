@@ -26,17 +26,20 @@ function renderCapacityKpis() {
     {
       label: 'CPU — Tổng / Đã dùng / Còn trống', value: `${fmtInt(model.usedVcpu)} / ${fmtInt(model.totalLogicalCores)} <span class="mono" style="font-size:.6em;color:var(--text-secondary)">pCPU logic</span>`,
       sub: `Còn trống: ${fmtInt(model.freeLogicalCores)} pCPU (${fmtInt(model.totalCores)} core vật lý × HT${fmtNum(model.htFactor,0)}) · Overcommit ${fmtX(model.cpuOvercommit)}`,
-      pct: model.cpuPct, status: cpuStatus
+      pct: model.cpuPct, status: cpuStatus,
+      tip: `pCPU logic = core vật lý × hệ số Hyperthreading (HT${fmtNum(model.htFactor, 0)}). Overcommit = vCPU đã cấp ÷ pCPU logic. Thanh đo % của ngưỡng ${fmtX(appState.policy.cpuOvercommitMax)}: vạch mảnh 80 % bắt đầu THEO DÕI, vạch đậm 100 % là ngưỡng.`
     },
     {
       label: 'RAM — Tổng / Đã dùng / Còn trống', value: `${fmtNum(model.usedRamGB,0)} / ${fmtNum(model.totalRamGB,0)} <span class="mono" style="font-size:.6em;color:var(--text-secondary)">GB</span>`,
       sub: `Còn trống: ${fmtNum(model.freeRamGB,0)} GB · Overcommit ${fmtX(model.ramOvercommit)}`,
-      pct: model.ramPct, status: ramStatus
+      pct: model.ramPct, status: ramStatus,
+      tip: `Overcommit RAM = RAM đã cấp cho VM ÷ RAM vật lý của host. Thanh đo % của ngưỡng ${fmtX(appState.policy.ramOvercommitMax)} (1,0 = không cấp vượt RAM).`
     },
     appState.policy.includeStorage ? {
       label: 'Storage — Cấp phát / Đã dùng / Còn trống', value: `${fmtNum(model.usedStorageGB,0)} / ${fmtNum(model.provStorageGB,0)} <span class="mono" style="font-size:.6em;color:var(--text-secondary)">GB</span>`,
       sub: `Còn trống: ${fmtNum(model.freeStorageGB,0)} GB`,
-      pct: model.storagePct, status: dsStatus
+      pct: model.storagePct, status: dsStatus,
+      tip: `Đã dùng ÷ dung lượng đã cấp phát. THEO DÕI từ ${fmtNum(appState.policy.dsWarn, 0)} %, CẢNH BÁO từ ${fmtNum(appState.policy.dsHigh, 0)} %, VƯỢT NGƯỠNG khi quá 100 %.`
     } : {
       label: 'Storage — không đánh giá', value: 'Quản lý ở tầng SAN dùng chung',
       sub: 'Thick provisioning làm % usage không phản ánh dung lượng thực. Bật lại trong "Tiêu chí đánh giá".',
@@ -51,7 +54,7 @@ function renderCapacityKpis() {
 
   const box = $('#capacityKpis');
   box.className = 'kpi-strip-wrap';
-  box.innerHTML = uiKpiStrip(cards.map(c => ({ label: c.label, valueHtml: c.value, sub: c.sub, pct: c.pct, status: c.status, muted: c.muted })));
+  box.innerHTML = uiKpiStrip(cards.map(c => ({ label: c.label, valueHtml: c.value, sub: c.sub, pct: c.pct, status: c.status, muted: c.muted, tip: c.tip })));
 }
 
 function renderClusterTable() {

@@ -68,8 +68,8 @@ def build_xlsx(d: Dict[str, Any], scope_label: str = "") -> bytes:
                   "Có" if a["acknowledged"] else "Chưa"] for a in al])
     _widths(w, {"A": 14, "B": 40, "C": 14, "D": 30, "E": 15, "F": 10, "G": 18, "H": 22, "I": 12})
 
-    w = wb.create_sheet("Sức khoẻ host")
-    r = _sheet_title(w, "Sức khoẻ host", "Mọi host: kết nối, bảo trì, cảm biến bất thường", 7)
+    w = wb.create_sheet("Cảm biến host")
+    r = _sheet_title(w, "Cảm biến host", "Mọi host: kết nối, bảo trì, cảm biến bất thường", 7)
     _write_rows(w, r, ["Mức", "Host", "vCenter", "Cluster", "Kết nối", "Bảo trì", "Cảm biến / lý do"],
                 [[WORD[h["level"]], h["host"], h["vcenterKey"], h["cluster"], h["connection"], "Có" if h["maintenance"] else None,
                   "; ".join(h["reasons"])] for h in hh])

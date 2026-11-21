@@ -9,8 +9,9 @@ gian bằng PostgreSQL, và giao diện **điều hướng theo luồng công vi
 
 ### Cấu trúc giao diện (super app — `docs/design/super-app.md`)
 
-Menu chia theo **công việc**, không theo nguồn dữ liệu: **Vận hành** (theo dõi sống, cảnh báo, mô phỏng) và
-**Quản lý thông tin** (danh mục, hồ sơ, hợp đồng, tài liệu), cùng nhóm **Hệ thống**.
+Menu chia theo **công việc**, không theo nguồn dữ liệu (gom lại 21/11/2026): **Vận hành** (theo dõi sống, cảnh báo, sự cố),
+**Quy hoạch** (mô phỏng, nhu cầu, license), **Danh mục** (kiểm kê, hệ thống & owner), **Tài chính** (ngân sách, mua sắm,
+hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính năng giống nhau nằm cùng một mục; không còn mục chỉ có một tab.
 - Mỗi mục menu gom nhiều trang thành **tab trong trang**.
 - Địa chỉ có dạng `#/<mục>/<tab>`, vd `#/backup/jobs`, `#/procure/quotes`, `#/settings/sources`. Địa chỉ giữ được khi
   F5 / chia sẻ link. **Link cũ** (`#/bk-jobs`, `#/spend-opex?code=…` trong email nhắc hạn) vẫn mở đúng trang và tự
@@ -19,20 +20,24 @@ Menu chia theo **công việc**, không theo nguồn dữ liệu: **Vận hành*
 
 | Miền | Mục menu | Tab |
 |---|---|---|
-| — | **Trang chủ** | Hôm nay (hộp việc chung) · Điều hành (tóm tắt, KPI, xu hướng, nhận định & danh mục quyết định) |
-| Vận hành | **Capacity & Compliance** | Capacity · Compliance · Xu hướng & biến động |
-| | **Backup** | Tổng quan · Client & RPO · Job · Lịch & tuân thủ · Độ phủ VM · Dung lượng · Storage & policy |
-| | **Lịch việc & nhắc hạn** | Mọi mốc có ngày của các module |
-| | **Mô phỏng & quy hoạch** | What-if capacity · Quy hoạch tài nguyên · What-if license |
-| | **Sizing máy chủ** | Bàn làm việc tài liệu sizing |
-| Quản lý thông tin | **Tài sản** | Host & VM · ESXi & phần cứng · Hệ điều hành |
-| | **License** | Đánh giá & quyền sử dụng · Snapshot |
-| | **Ngân sách & chi phí** | Tổng quan ngân sách · Opex · Capex |
-| | **Mua sắm** | Nhà cung cấp · So sánh báo giá · Cải tạo văn phòng |
-| | **Chuẩn hoá BOM** | Tải BOM thô → Excel chuyên nghiệp theo đầu mục |
+| — | **Trang chủ** | Hôm nay (hộp việc chung) · Điều hành (tóm tắt, KPI, xu hướng, quyết định) · Lịch hạn (mọi mốc có ngày) |
+| Vận hành | **Capacity** | Tổng quan · Phát hiện (vi phạm ngưỡng, VM idle / tắt lâu / thừa cấu hình) · Xu hướng & biến động · Nghẽn tài nguyên |
+| | **Sức khoẻ hạ tầng** | Datastore · Snapshot VM · Alarm vCenter · Mảng lưu trữ (Pure / NetApp) · Cảm biến host · Máy chủ Dell (OME) |
+| | **Backup & DR** | Tổng quan · Client & RPO · Job backup · Tuân thủ lịch · Độ phủ VM · Dung lượng · Lưu trữ backup (disk pool & policy) · Khôi phục & DR |
+| | **Sự cố & thay đổi** | Sự cố · Nhật ký thay đổi |
+| | **Cấu hình & bản vá** | Lệch cấu hình (baseline) · Vòng đời & bản vá (EoGS, VMSA, chứng chỉ TLS) |
+| Quy hoạch | **Quy hoạch capacity** | Mô phỏng capacity · Dự phóng tăng trưởng · Sizing máy chủ |
+| | **Nhu cầu hạ tầng** | Yêu cầu ServiceDesk · Tổng kết năm · Nhu cầu năm sau |
+| | **License** | Đánh giá & quyền sử dụng · Mô phỏng license · Ảnh chụp đánh giá |
+| Danh mục | **Kiểm kê** | Host & VM · Cấu hình host · HĐH guest · Thiết bị Data Center |
+| | **Hệ thống & Owner** | Hệ thống · VM chưa có owner · Chi phí theo hệ thống (showback) |
+| Tài chính | **Ngân sách** | Tổng quan ngân sách · Opex · Capex · Ngân sách năm sau |
+| | **Mua sắm** | Nhà cung cấp · So sánh báo giá · Chuẩn hoá BOM · Tờ trình · Cải tạo văn phòng |
 | | **Hợp đồng & thanh toán** | Hợp đồng · Đợt thanh toán |
-| | **Tài liệu** | Tờ trình · Báo cáo (Trung tâm báo cáo) |
-| Hệ thống | **Cài đặt** | Tiêu chí & ngưỡng · Nguồn dữ liệu · Backup (nguồn & ngưỡng) · Tính năng · Chi phí & nhắc hạn · AI & MCP · Người dùng & quyền · Đăng nhập & bảo mật · Thương hiệu |
+| Hệ thống | **Báo cáo** | Trung tâm báo cáo · Kho báo cáo |
+| | **Cài đặt** | *Ngưỡng & cảnh báo*: Tiêu chí & ngưỡng · Ngưỡng backup · Cảnh báo — *Dữ liệu*: Nguồn dữ liệu · Tính năng · AI & MCP — *Owner*: Gán owner tự động · Rà soát owner — *Chi phí*: Chi phí & nhắc hạn — *Truy cập*: Người dùng & quyền · Đăng nhập & bảo mật · Thương hiệu |
+
+Nút **ⓘ** cạnh chỉ số, tiêu đề cột hoặc nhãn: bấm / chạm / Enter để xem công thức và ngưỡng, Esc hoặc bấm ra ngoài để đóng.
 
 ### Cách đọc và thao tác trên giao diện
 
@@ -119,7 +124,7 @@ thành ngăn kéo (nút ☰).
   Mục xấu đi (lên mức cao hơn) sẽ hiện lại.
 - Bộ lọc được nhớ phía máy chủ (`/api/me/prefs`).
 
-**Lịch việc & nhắc hạn**: mọi mốc có ngày, gồm cả mốc đã quá hạn trong 90 ngày, nhóm theo *Đã quá hạn / 7 ngày tới /
+**Lịch hạn**: mọi mốc có ngày, gồm cả mốc đã quá hạn trong 90 ngày, nhóm theo *Đã quá hạn / 7 ngày tới /
 Trong 30 ngày / theo tháng*:
 - Opex hết hạn
 - Đợt thanh toán
@@ -129,7 +134,7 @@ Trong 30 ngày / theo tháng*:
 **Hợp đồng & thanh toán → Đợt thanh toán**: mọi đợt của mọi hợp đồng, nhóm theo hạn (Quá hạn · Trong 30 ngày · 31–90 ngày ·
 Sau 90 ngày · Chưa có hạn · Đã thanh toán) kèm tổng tiền từng nhóm, tình trạng hồ sơ và tổng chưa thanh toán. Chọn một đợt là mở
 hợp đồng của đợt đó ở bên phải để tick hồ sơ, nộp hồ sơ, ghi nhận thanh toán.
-**Mô phỏng & quy hoạch → Quy hoạch tài nguyên**: nút **Xem kết quả** hiện ngay trên màn hình đề xuất, bảng theo kịch bản
+**Quy hoạch capacity → Dự phóng tăng trưởng**: nút **Xem kết quả** hiện ngay trên màn hình đề xuất, bảng theo kịch bản
 và theo cluster (cùng engine với PDF).
 
 **Cảnh báo vận hành qua Discord** (mức 90%):
@@ -193,7 +198,7 @@ cơ sở (năm tài chính = năm đặt hàng, đơn giá tuỳ chọn), rồi 
   nguyên; tiêu đề trông như dữ liệu — file không có dòng tiêu đề — cũng bị che). Cách ánh xạ đã xác nhận được **nhớ**
   theo bộ tiêu đề cột (bảng `import_mappings`); lần sau tự áp dụng. Chỉ người lưu hoặc admin sửa được một cách ánh xạ;
   admin xem / xoá qua `GET` / `DELETE /api/import-mappings`.
-- **Tài sản → Hệ điều hành → AI gợi ý VM chưa rõ**: đề xuất họ / phiên bản / edition cho tối đa 60 VM *Other / Unknown*
+- **Kiểm kê → HĐH guest → AI gợi ý VM chưa rõ**: đề xuất họ / phiên bản / edition cho tối đa 60 VM *Other / Unknown*
   chưa ghi đè, kèm độ tin cậy và lý do. Chỉ đề xuất tin cậy cao được tick sẵn. Tick chọn rồi **Ghi đè các VM đã chọn** (dùng ghi đè thủ công sẵn có, ghi chú
   "AI đề xuất").
 - **Capacity → Xu hướng & biến động → AI tóm tắt biến động**: tóm tắt VM thêm / bỏ / đổi cấu hình trong kỳ theo cluster.
@@ -221,7 +226,7 @@ cơ sở (năm tài chính = năm đặt hàng, đơn giá tuỳ chọn), rồi 
   - Tối đa 5 vòng tra cứu mỗi câu; câu trả lời kèm link tới thẻ host / VM.
   - Mỗi câu trả lời có nút **👍 / 👎**: chỉ người hỏi bấm được, bấm lại để bỏ. Tỷ lệ hài lòng theo tác vụ hiện trong
     `ico_ai_usage`, dùng để so trước / sau khi đổi model hay prompt.
-- **Tài liệu → Kho báo cáo**: tick *Lưu vào kho* ở Trung tâm báo cáo, mỗi PDF xuất ra (Capacity, Sức khoẻ hạ tầng, Phần cứng,
+- **Báo cáo → Kho báo cáo**: tick *Lưu vào kho* ở Trung tâm báo cáo, mỗi PDF xuất ra (Capacity, Sức khoẻ hạ tầng, Phần cứng,
   VM theo hệ thống, Rà soát owner, Backup, License, Sizing, Ngân sách, Cải tạo) được lưu một bản trong DB kèm người xuất, thời điểm, tham số. Mỗi người giữ tối đa 100 bản (bản cũ nhất của chính
   người đó bị thay), 400 ngày, 25 MB mỗi bản; cùng nội dung không lưu hai lần. Chỉ các route báo cáo trong danh sách được lưu. Báo cáo chi phí chỉ người có vai trò Chi phí xem được; người lưu hoặc admin xoá được.
 
@@ -269,20 +274,20 @@ VMware Tools báo, lấy theo lần đồng bộ mới nhất):
 | AI | Phân loại hệ điều hành |
 | File CSV | `/api/export/csv` (VM, phát hiện) |
 
-### Trung tâm báo cáo (Tài liệu → Báo cáo)
+### Trung tâm báo cáo (Báo cáo → Trung tâm báo cáo)
 
 Mọi file xuất của app ở một chỗ, chia theo nhóm:
 
 | Nhóm | Báo cáo |
 |---|---|
-| Capacity & vận hành | Báo cáo Vận hành / Kỹ thuật (PDF), danh sách host & VM (Excel), dữ liệu tổng hợp (CSV) |
+| Capacity | Báo cáo Vận hành / Kỹ thuật (PDF), danh sách host & VM (Excel), dữ liệu tổng hợp (CSV) |
 | **Hạ tầng & phần cứng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bảo mật** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
-| Quy hoạch & Sizing | Quy hoạch tài nguyên (PDF), Nhu cầu năm & kế hoạch năm sau (PDF, Excel), Sizing (PDF đầy đủ / rút gọn, Excel, mẫu nhập) |
-| License & Inventory | Tổng quan license (PDF), đánh giá license, ESXi & phần cứng, HĐH guest (Excel) |
-| Backup | Hiện trạng Backup (PDF), thống kê backup (Excel), Khôi phục & DR (PDF + Excel) |
-| **Tuân thủ** (chỉ admin) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói |
-| Chi phí & ngân sách | Kế hoạch ngân sách IT (PDF + Excel); **Báo cáo theo hồ sơ**: lối tắt tới Kế hoạch năm sau, Cải tạo, Báo giá, BOM — mỗi hồ sơ xuất từ trang của nó |
+| Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), Sizing (PDF đầy đủ / rút gọn, Excel, mẫu nhập) |
+| License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel) |
+| Backup & DR | Hiện trạng Backup (PDF), thống kê backup (Excel), Khôi phục & DR (PDF + Excel) |
+| **Bằng chứng ISO 27001** (chỉ admin) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói |
+| Tài chính | Tổng quan ngân sách (PDF + Excel); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau, Cải tạo, Báo giá, BOM — mỗi hồ sơ xuất từ trang của nó |
 
 - **Quy tắc:** tính năng nào có báo cáo (PDF / Excel / CSV) thì báo cáo đó cũng có ở đây. Báo cáo của một hồ sơ (kế hoạch, cải tạo,
   báo giá, BOM) được dẫn tới trang của hồ sơ qua thẻ *Báo cáo theo hồ sơ*. Test tự động chặn file xuất mới chưa gom về trang này.
@@ -501,7 +506,7 @@ team Infra cần đề xuất số lượng và cấu hình máy chủ vật lý
 
 ### License & Inventory — Inventory & License Assessment
 
-Nhóm trang **Inventory / License** (ESXi & phần cứng, Hệ điều hành guest, Đánh giá license, What-if license, Snapshot license) dùng lại kết nối vCenter read-only, collector theo lịch/thủ công
+Nhóm trang **Inventory / License** (ESXi & phần cứng, Hệ điều hành guest, Đánh giá license, Mô phỏng license, Snapshot license) dùng lại kết nối vCenter read-only, collector theo lịch/thủ công
 (mỗi vCenter đồng bộ và báo lỗi độc lập, credential chỉ nằm trong env/Secret), database, đăng nhập và bộ lọc
 vCenter / cluster hiện có. Gồm 5 phần:
 
@@ -544,7 +549,7 @@ vCenter / cluster hiện có. Gồm 5 phần:
     và ngày xác minh. Rule không sửa đè: mỗi thay đổi tạo version mới; seed từ tài liệu công khai của
     Microsoft (core-based licensing, Product Terms, virtualization guidance) và Broadcom (KB 313548, VCF
     licensing model, vSphere Standard SPD) và luôn ở trạng thái "Chưa xác minh" cho tới khi được đối chiếu.
-- **What-if license** — Thêm host / Giảm host / Nâng cấp host / Thêm VM / Chuyển workload: tính lại license
+- **Mô phỏng license** — Thêm host / Giảm host / Nâng cấp host / Thêm VM / Chuyển workload: tính lại license
   (before → after → Δ, kèm chi phí nếu có đơn giá) **và** capacity (overcommit CPU/RAM theo chính sách, khả
   năng chịu lỗi N+1 qua `capacity.evaluate_ha_headroom`). Kịch bản vượt ngưỡng hoặc làm mất N+1 bị gắn
   **Không đề xuất** dù tiết kiệm license.
@@ -559,7 +564,7 @@ tắt rule và thêm / sửa / xoá entitlement chỉ dành cho **quản trị v
 
 ### Thiết bị Data Center — tuổi thiết bị, bảo hành và license theo số serial
 
-**Tài sản → Thiết bị Data Center** (tab đầu tiên của mục Tài sản) quản lý máy chủ, lưu trữ, thiết bị mạng của Data Center:
+**Kiểm kê → Thiết bị Data Center** (tab đầu tiên của mục Tài sản) quản lý máy chủ, lưu trữ, thiết bị mạng của Data Center:
 
 - **Nhập Excel** (quản trị viên): mỗi sheet một nhóm (tên sheet có *Server* / *Storage* / *Network* → Máy chủ / Lưu trữ / Mạng).
   - Dòng tiêu đề cần cột **SN** và vài cột trong số: No., BUSINESS FUNCTION, QTY, Type, Env, ID, BRAND, MODEL, ASSET TAG,
@@ -587,7 +592,9 @@ tắt rule và thêm / sửa / xoá entitlement chỉ dành cho **quản trị v
   - chọn lý do, ghi chú và *Dùng tiếp đến* (để trống = tới khi đổi quyết định);
   - thiết bị rời dòng Capex; bảo hành được gia hạn ở Opex: Opex bảo hành đang có của SN đó ra dòng *Gia hạn* như thường,
     thiết bị chưa có Opex bảo hành gom thành dòng *Dùng tiếp thiết bị* (Opex, nhập giá dự toán). Khi kế hoạch được duyệt,
-    dòng này tạo Opex *Dự kiến* kèm danh sách SN, nên thiết bị tự ghép bảo hành;
+    dòng này tạo Opex *Dự kiến* kèm danh sách SN, nên thiết bị tự ghép bảo hành. Danh sách SN chốt ở lần *Làm mới* cuối
+    trước khi duyệt (dòng *Gia hạn bảo hành Dell* của OME cũng vậy): đổi quyết định sau khi duyệt không làm đổi Opex được tạo;
+    dòng quá 500 thiết bị bị bỏ qua lúc áp dụng, cần tách dòng;
   - *Dùng tiếp đến* rơi vào giữa năm kế hoạch → thiết bị quay lại dòng *Thay thế* từ ngày hôm sau;
   - thiết bị dùng tiếp còn bảo hành phần cứng hạ xuống THEO DÕI; không có bảo hành vẫn VƯỢT NGƯỠNG. Mọi quyết định ghi nhật ký.
   - **Dùng tiếp, không mua bảo hành**: thiết bị dùng tiếp có chủ đích, không gia hạn bảo hành / license (vd chỉ chạy dữ
@@ -685,7 +692,7 @@ Thẻ đối tượng (Ctrl + K → chọn một kết quả) đọc từ sổ C
 
 ### Hệ thống & Owner (ICO v2 G2a)
 
-**Quản lý thông tin → Hệ thống & Owner**: mỗi VM thuộc tối đa một **hệ thống** nghiệp vụ; mỗi hệ thống có **owner** là Team Lead
+**Danh mục → Hệ thống & Owner**: mỗi VM thuộc tối đa một **hệ thống** nghiệp vụ; mỗi hệ thống có **owner** là Team Lead
 đại diện nhóm dự án / phòng ban (email đăng nhập Microsoft Entra, UPN).
 
 - **Hệ thống**: mã `SYS-0001` (tự cấp, không dùng lại), tên (không trùng, không phân biệt hoa thường / dấu cách), dự án, phòng ban,
@@ -795,7 +802,7 @@ Sau mỗi vòng đồng bộ (pod leader, ngay sau bộ dựng sổ CI) ICO gán
 - **Dữ liệu vCenter mới** (cùng phiên đọc, PropertyCollector theo lô — không có lệnh ghi nào): thư mục của VM (`folder_path`, vd
   `/Projects/CoreBanking/App`, bỏ thư mục ẩn `vm` của datacenter), resource pool (`Resources` gốc của cluster → trống), custom attribute
   (`custom_attrs`, tên lấy từ CustomFieldsManager). Proxmox / Nutanix: trống. Lưu ở `vm_snapshots`, đưa vào thuộc tính CI của VM.
-- **Cài đặt → Owner** (admin hoặc Quản trị Hệ thống & Owner):
+- **Cài đặt → Gán owner tự động** (admin hoặc Quản trị Hệ thống & Owner):
   - *Thuộc tính vCenter dùng làm nguồn*: tên custom attribute chứa hệ thống (mặc định `System` — mã SYS-… hoặc tên) và chứa email
     owner (mặc định `Owner` — khớp khi đúng một hệ thống có owner đó). Để trống để không dùng.
   - *Quy tắc* áp dụng từ trên xuống, quy tắc đầu tiên khớp thắng: **Thư mục vCenter** (khớp cả thư mục con, không phân biệt hoa thường),
@@ -874,7 +881,7 @@ Mỗi kỳ (mặc định 6 tháng) ICO lập danh sách **mọi VM có owner** 
   Kỳ chạy thử chỉ lập email để xem trước, như G3a.
 - **Sau khi đóng kỳ**, team hạ tầng (admin hoặc owner admin) quyết định thay owner ở Cài đặt → Rà soát owner (*Còn dùng* /
   *Không xác định được owner*). VM **Chuyển owner** / **Không phải của tôi** vào hàng **Cần gán lại owner**: gán lại ở
-  Quản lý thông tin → Hệ thống & Owner rồi bấm *Đã gán lại*.
+  Danh mục → Hệ thống & Owner rồi bấm *Đã gán lại*.
 - **Kết quả kỳ**: tỷ lệ phản hồi (VM có quyết định / VM có owner), số VM theo quyết định, tài nguyên thu hồi
   (Thu hồi = toàn bộ vCPU / RAM / disk của VM; Giảm cấu hình = phần giảm), quy ra tiền bằng đơn giá `REVIEW_UNIT_COST_VCPU`,
   `REVIEW_UNIT_COST_RAM_GB`, `REVIEW_UNIT_COST_DISK_GB` (VND / đơn vị / tháng; × 12 cho năm — để 0 thì không quy tiền).
@@ -910,7 +917,7 @@ lưu lịch sử vào cùng database và làm báo cáo thống kê theo cùng c
 | **Job backup** | Activity monitor đã lưu: lọc theo kết quả, loại job (backup / nhân bản DR / restore), client, policy, mã lỗi. |
 | **Độ phủ VM** | **Phạm vi cần backup** (chọn nhiều vCenter / cluster / host, ví dụ chỉ production) và đối chiếu VM đang chạy trong phạm vi với client NetBackup (tên VM, hostname guest, IP): VM chưa có backup / có job nhưng lỗi, lọc theo vCenter / cluster. |
 | **Dung lượng** | Top 10 / 20 / 50 máy chủ theo **dung lượng** (bản Full thành công gần nhất trong kỳ — ước tính dữ liệu cần backup; chưa có Full thì lấy job thành công lớn nhất, ghi “Job lớn nhất”) và theo **dữ liệu đã backup trong kỳ** (tổng các job thành công, kèm số job và job lớn nhất). Có cột đĩa VM đã dùng / cấp phát từ vCenter khi khớp tên / IP. Bấm tiêu đề cột để sắp xếp; cột # giữ thứ hạng gốc. Kỳ theo bộ chọn ngày ở đầu trang. Báo cáo PDF có mục 7 (top 10 mỗi bảng), file Excel có sheet “Dung lượng” (top 50, số liệu dạng số, biểu đồ top 10). |
-| **Storage & policy** | Disk pool: % dùng, xu hướng 30 ngày, số ngày tới ngưỡng high-water; policy: bật/tắt, lần chạy gần nhất, tỷ lệ thành công. |
+| **Lưu trữ backup** | Disk pool: % dùng, xu hướng 30 ngày, số ngày tới ngưỡng high-water; policy: bật/tắt, lần chạy gần nhất, tỷ lệ thành công. |
 | **Nguồn & ngưỡng** | Trạng thái kết nối từng primary server, hướng dẫn tài khoản chỉ đọc, ngưỡng giám sát (lưu server, dùng chung). |
 
 Thanh đầu trang chọn **NetBackup server** và **kỳ thống kê** (24 giờ … 90 ngày), có nút
@@ -939,7 +946,7 @@ Thanh đầu trang chọn **NetBackup server** và **kỳ thống kê** (24 gi�
    cluster / vCenter sẽ tự bao gồm host thêm sau này. Nên chọn theo cluster — chọn theo host sẽ bỏ sót
    VM khi DRS / vMotion chuyển VM sang host khác. API: `GET|PUT /api/backup/scope`.
 
-**Lịch backup & tuân thủ** (trang *Backup → Lịch & tuân thủ*): mỗi đêm của mỗi policy được đối chiếu với lịch.
+**Lịch backup & tuân thủ** (trang *Backup → Tuân thủ lịch*): mỗi đêm của mỗi policy được đối chiếu với lịch.
 - **Đêm backup** tính từ 12:00 hôm đó đến trước 12:00 hôm sau (chỉnh được): job 20:00 → 04:00, job lỡ sang sau nửa đêm
   hay bản Full xong sáng thứ 7 đều thuộc đêm bắt đầu.
 - **Nguồn lịch**, theo thứ tự ưu tiên:
@@ -962,7 +969,7 @@ Thanh đầu trang chọn **NetBackup server** và **kỳ thống kê** (24 gi�
 **Báo cáo PDF “Hiện trạng Backup”**: tóm tắt điều hành → 1 kết quả theo đêm → 2 tuân thủ lịch → 3 nguyên nhân lỗi →
 4 client cần xử lý → 5 độ phủ VM → 6 dung lượng lưu trữ → 7 policy → 8 phát hiện & khuyến nghị →
 9 tiêu chí & nguồn dữ liệu → Phụ lục A job lỗi, Phụ lục B VM chưa backup.
-**Excel “Thống kê backup”**: Tổng quan · Theo ngày (biểu đồ) · Lịch & tuân thủ · Nguyên nhân lỗi · Client & RPO · Policy ·
+**Excel “Thống kê backup”**: Tổng quan · Theo ngày (biểu đồ) · Tuân thủ lịch · Nguyên nhân lỗi · Client & RPO · Policy ·
 Storage · Độ phủ VM · Job (toàn bộ job trong kỳ) — mỗi bảng là Excel Table để lọc / pivot.
 
 **Thu thập dữ liệu** (`backend/app/backup/`): mỗi lần đồng bộ đọc job từ lần trước trừ 48 giờ chồng
@@ -992,7 +999,7 @@ theo từng vCenter (thay mới mỗi lần đồng bộ; đọc lỗi thì gi�
 | **Datastore** | Dung lượng, đã dùng (bullet), trống, cấp phát thin, tăng GB / ngày, **đầy sau N ngày** (xu hướng tuyến tính 30 ngày, cần ≥ 3 ngày lịch sử); bấm dòng để xem biểu đồ 30 ngày | ≥ 80% THEO DÕI · ≥ 90% CẢNH BÁO · ≥ 95% VƯỢT NGƯỠNG · đầy ≤ 30 ngày CẢNH BÁO · ≤ 7 ngày VƯỢT NGƯỠNG · thin ≥ 150% THEO DÕI · không truy cập được VƯỢT NGƯỠNG |
 | **Snapshot VM** | VM đang có snapshot: số lượng, tuổi snapshot cũ nhất, dung lượng ước tính (file delta / bộ nhớ), tên snapshot; snapshot của phần mềm backup được gắn nhãn | ≥ 24 giờ THEO DÕI · ≥ 3 ngày CẢNH BÁO · ≥ 7 ngày hoặc ≥ 200 GB VƯỢT NGƯỠNG · chuỗi ≥ 3 CẢNH BÁO |
 | **Alarm vCenter** | Alarm đỏ / vàng đang kích hoạt (mọi đối tượng), thời điểm, đã xác nhận chưa | Đỏ VƯỢT NGƯỠNG · vàng CẢNH BÁO |
-| **Sức khoẻ host** | Cảm biến phần cứng không xanh (nguồn, quạt, nhiệt độ, bộ nhớ, bộ điều khiển đĩa), trạng thái kết nối, chế độ bảo trì | Đỏ / mất kết nối VƯỢT NGƯỠNG · vàng CẢNH BÁO |
+| **Cảm biến host** | Cảm biến phần cứng không xanh (nguồn, quạt, nhiệt độ, bộ nhớ, bộ điều khiển đĩa), trạng thái kết nối, chế độ bảo trì | Đỏ / mất kết nối VƯỢT NGƯỠNG · vàng CẢNH BÁO |
 
 Ngưỡng đổi được bằng biến môi trường (`DS_WATCH_PCT`, `DS_WARN_PCT`, `DS_CRIT_PCT`, `DS_FULL_WARN_DAYS`, `DS_FULL_CRIT_DAYS`,
 `DS_OVERPROV_PCT`, `SNAPSHOT_WATCH_HOURS`, `SNAPSHOT_WARN_DAYS`, `SNAPSHOT_CRIT_DAYS`, `SNAPSHOT_CRIT_GB`, `SNAPSHOT_CHAIN_WARN`).
@@ -1115,9 +1122,10 @@ Cùng phiên đăng nhập OME của vòng poll, ICO đọc thêm (vẫn chỉ G
 - **ổ đĩa dự báo hỏng → VƯỢT NGƯỠNG** (mỗi ổ một mục);
 - máy có firmware lệch baseline → THEO DÕI (gộp một mục).
 
-Mỗi mục mở thẻ Máy chủ vật lý.
+Mỗi mục mở thẻ Máy chủ vật lý. Máy mà OME không đọc mới quá `CMDB_RETIRE_DAYS` (mặc định 7 ngày) không còn hiện ở đây, giống sổ CI
+(CI đã chuyển *retired*); nguồn ngừng đồng bộ thì xem chip trạng thái nguồn trên thanh trên.
 
-**Đối chiếu bảo hành Dell ↔ Opex** (Tài sản → Thiết bị Data Center, khối *Bảo hành Dell ↔ Opex*; hộp việc nguồn *Thiết bị
+**Đối chiếu bảo hành Dell ↔ Opex** (Kiểm kê → Thiết bị Data Center, khối *Bảo hành Dell ↔ Opex*; hộp việc nguồn *Thiết bị
 Data Center*). Ghép service tag của máy trong OME với danh sách SN của Opex nhóm bảo hành phần cứng. Mỗi dòng có mã đối soát ổn định:
 
 | Mã | Chênh lệch | Mức |
@@ -1134,7 +1142,7 @@ Mã Opex chỉ hiện với người có quyền xem Chi phí. **Kế hoạch n�
 
 ### Phần cứng — trang máy chủ vật lý, thẻ đối tượng, báo cáo (ICO v2 G4c)
 
-**Vận hành → Phần cứng** liệt kê máy chủ Dell trong OME.
+**Sức khoẻ hạ tầng → Máy chủ Dell (OME)** liệt kê máy chủ Dell trong OME.
 
 - **Trạng thái tổng** của một máy = mức xấu nhất của:
   - trạng thái OME;
@@ -1249,7 +1257,7 @@ On-Premises qua API v3, **chỉ đọc**: client chỉ gửi GET, không tạo h
 
 ### Nhu cầu hạ tầng — đọc yêu cầu ServiceDesk thành tài nguyên (ICO v2 G7b)
 
-Menu **Quản lý thông tin → Nhu cầu hạ tầng** (`#/demand`).
+Menu **Quy hoạch → Nhu cầu hạ tầng** (`#/demand`).
 
 **Ba loại yêu cầu** nhận theo tên template (rồi tới tiêu đề):
 
@@ -1316,7 +1324,7 @@ API: `GET /api/itsm/projects`, `POST /api/itsm/projects` `{project, systemId}` (
 
 ### Tổng kết năm + kế hoạch năm sau (ICO v2 G8)
 
-Menu **Quản lý thông tin → Nhu cầu hạ tầng**, tab **Tổng kết năm** và **Kế hoạch năm sau** (chọn năm tổng kết; kế hoạch là năm kế tiếp).
+Menu **Quy hoạch → Nhu cầu hạ tầng**, tab **Tổng kết năm** và **Kế hoạch năm sau** (chọn năm tổng kết; kế hoạch là năm kế tiếp).
 Trang, PDF, Excel và dòng ngân sách dùng cùng một bộ số (`itsm/annual.build`, phép tính ở `planning.py`).
 
 **Tổng kết năm** (năm dương lịch giờ Việt Nam, chỉ yêu cầu *Đọc tự động* / *Đã duyệt*)
@@ -1347,7 +1355,7 @@ API: `GET /api/itsm/annual?year=`, `PUT /api/itsm/annual/{năm kế hoạch}/inp
 
 ### Baseline cấu hình ESXi / cluster / VM (ICO v2 G9a)
 
-Menu **Vận hành → Sức khoẻ hạ tầng → Cấu hình** (`#/health/config`). Cấu hình đọc trong cùng phiên kiểm kê vCenter, **chỉ đọc**
+Menu **Vận hành → Cấu hình & bản vá → Lệch cấu hình** (`#/security`). Cấu hình đọc trong cùng phiên kiểm kê vCenter, **chỉ đọc**
 (PropertyCollector; syslog qua `QueryOptions`, cũng là lời gọi đọc). Proxmox / Nutanix không có baseline nên không bao giờ báo lệch
 kiểu VMware. Mục không đọc được (tài khoản thiếu quyền, host cũ) không tính là lệch.
 
@@ -1377,7 +1385,7 @@ API: `GET /api/baseline`, `PUT /api/baseline/rules/{rule}`, `POST /api/baseline/
 
 ### Vòng đời & bảo mật (ICO v2 G9b)
 
-Menu **Vận hành → Sức khoẻ hạ tầng → Vòng đời & bảo mật** (`#/health/lifecycle`). ICO không tải gì từ Internet: hai bảng tham chiếu do admin nhập.
+Menu **Vận hành → Cấu hình & bản vá → Vòng đời & bản vá** (`#/security/lifecycle`). ICO không tải gì từ Internet: hai bảng tham chiếu do admin nhập.
 
 **Bảng EoGS** (hết hỗ trợ chung): mỗi dòng là sản phẩm (ESXi / vCenter) + dòng phiên bản (`8.0`, `7.0`, hoặc chi tiết hơn `8.0.3` — dòng
 dài nhất khớp thắng) + ngày EoGS, EoTG. Thêm tay trên trang hoặc nhập .xlsx theo *File mẫu* (thay cả bảng).
@@ -1432,7 +1440,7 @@ API: `GET /api/contention`, `GET /api/contention/history?kind=vm|host&name=&vc=&
 
 Menu **Vận hành → Backup → Khôi phục & DR** (`#/backup/dr`, cần module Backup). Bằng chứng cho ISO 27001 A.5.30 / A.8.13.
 
-- **RPO theo mức quan trọng**: Cài đặt → Backup, ô *RPO theo mức quan trọng* (mặc định `24,24,48,168` giờ cho mức 1–4). Client backup của
+- **RPO theo mức quan trọng**: Cài đặt → Ngưỡng backup, ô *RPO theo mức quan trọng* (mặc định `24,24,48,168` giờ cho mức 1–4). Client backup của
   VM thuộc một hệ thống lấy RPO nhỏ nhất trong: lịch backup của hệ thống (nếu có) và mức quan trọng. VM chưa thuộc hệ thống giữ *RPO mục tiêu*
   như cũ.
 - **Bản backup khôi phục được**: sau mỗi lần đồng bộ NetBackup, ICO đọc catalog 8 ngày gần nhất (`GET /catalog/images`, chỉ đọc) — bản mới
@@ -1450,7 +1458,7 @@ API: `GET /api/dr`, `POST /api/dr/drills`, `DELETE /api/dr/drills/{id}` (ghi: ad
 
 ### Chi phí hạ tầng theo hệ thống — showback (ICO v2 G9e)
 
-Menu **Quản lý thông tin → Hệ thống & Owner → Chi phí (showback)** (`#/owners/showback`). Showback: cho owner / phòng ban thấy chi phí hạ tầng
+Menu **Danh mục → Hệ thống & Owner → Chi phí (showback)** (`#/owners/showback`). Showback: cho owner / phòng ban thấy chi phí hạ tầng
 mình dùng, **không** thu tiền.
 
 - **Đơn giá nội bộ** theo năm tài chính, đồng / đơn vị / tháng: vCPU, GB RAM, GB disk (mặc định + riêng từng mảng storage đang theo dõi),
@@ -1495,9 +1503,9 @@ API: `GET /api/health-score`, `GET /api/health-score/entity?ci=<id cluster>|syst
 
 ### Cảnh báo vận hành (Cài đặt → Cảnh báo, admin)
 
-Mỗi nguồn (Capacity, Backup, Datastore, Snapshot VM, Alarm vCenter, Sức khoẻ host) có: bật / tắt gửi Discord, **gửi từ mức**
+Mỗi nguồn (Capacity, Backup, Datastore, Snapshot VM, Alarm vCenter, Cảm biến host) có: bật / tắt gửi Discord, **gửi từ mức**
 (VƯỢT NGƯỠNG / CẢNH BÁO trở lên / THEO DÕI trở lên) và **kênh** (để trống = mọi kênh Discord bật "Nhận cảnh báo vận hành" ở
-Cài đặt → Chi phí & nhắc hạn). Mặc định: Datastore và Sức khoẻ host từ CẢNH BÁO, còn lại VƯỢT NGƯỠNG; Capacity / Backup vẫn gửi
+Cài đặt → Chi phí & nhắc hạn). Mặc định: Datastore và Cảm biến host từ CẢNH BÁO, còn lại VƯỢT NGƯỠNG; Capacity / Backup vẫn gửi
 khi chạm mốc 90 % như trước. **Giờ im lặng** (giờ Việt Nam, vd 22:00 – 07:00): chỉ gửi VƯỢT NGƯỠNG, các tin khác và tin "Đã hết"
 gửi khi hết giờ im lặng. Mỗi cảnh báo gửi một lần cho đến khi hết; thay đổi quy tắc được ghi nhật ký (`settings.alerts`).
 
@@ -1510,7 +1518,7 @@ URL webhook / bot token lưu mã hoá, chỉ nhận đúng host của dịch v�
 Teams markdown, Slack `& < >`, Telegram gửi chữ thường không định dạng), tắt mention / xem trước link. Pod cần ra được host tương ứng
 (`discord.com`, `*.webhook.office.com` / `*.logic.azure.com`, `hooks.slack.com`, `api.telegram.org`) cổng 443.
 
-### Gói bằng chứng ISO 27001 (Tài liệu → Báo cáo → Tuân thủ, admin)
+### Gói bằng chứng ISO 27001 (Báo cáo → Trung tâm báo cáo → Bằng chứng ISO 27001, admin)
 
 - Chọn **kỳ** `YYYY-Qn` (quý) hoặc `YYYY` (năm); để trống = quý trước. `GET /api/evidence/iso27001.zip?period=` (chỉ admin) trả
   một file .zip mở được trên máy không có ICO:
@@ -1712,7 +1720,7 @@ hoạch backup) hoặc volume `ico_files` trong docker-compose. File lưu dướ
 **Giai đoạn 3 — Báo cáo kế hoạch ngân sách (đã có)**
 
 - Trang **Tổng quan chi phí** và báo cáo **Kế hoạch ngân sách IT** (PDF / Excel, cũng có ở Trung tâm báo cáo →
-  nhóm *Chi phí & ngân sách*) dùng **cùng một hàm tính** (`backend/app/spend/report.py`), nên số trên web,
+  nhóm *Tài chính*) dùng **cùng một hàm tính** (`backend/app/spend/report.py`), nên số trên web,
   PDF và Excel luôn khớp.
 - **Bộ lọc**: năm tài chính (mặc định năm nay + năm sau), Opex / Capex, loại chi phí, nhà cung cấp, cost center,
   trạng thái Opex (mặc định bỏ “Ngừng”), trạng thái Capex (mặc định bỏ “Nháp” — đề xuất chưa duyệt), khoảng ngày
@@ -1979,7 +1987,7 @@ thể xoá các biến khỏi ConfigMap / Secret.
 Thêm ở **Cài đặt → Kết nối nguồn dữ liệu → + Proxmox VE / + Nutanix**, hộp thoại giống vCenter (tên hiển thị, mã nguồn,
 máy chủ, cổng, tài khoản, kiểm tra TLS + CA, chế độ DEMO, **Kiểm tra kết nối**). Dữ liệu được chuẩn hoá thành host / VM /
 datastore / sức khoẻ host như vCenter và lưu theo mã nguồn, nên Capacity, Compliance, Xu hướng, Host & VM, What-if, Quy
-hoạch, Sức khoẻ hạ tầng (Datastore, Sức khoẻ host) và bộ lọc vCenter dùng chung cho mọi nền tảng. ICO chỉ gọi GET.
+hoạch, Sức khoẻ hạ tầng (Datastore, Cảm biến host) và bộ lọc vCenter dùng chung cho mọi nền tảng. ICO chỉ gọi GET.
 
 - **Mã nguồn** dùng chung một không gian với vCenter (lịch sử lưu theo mã): không đặt trùng mã vCenter.
 - **License**: host Proxmox / Nutanix không tính vào license VMware (cột *VMware core* = 0, cờ `not_vmware`); license

@@ -364,7 +364,7 @@ function agRender() {
     g.items.push(i);
   });
   $('#agendaMount').innerHTML = `<section class="panel">
-    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lịch việc & nhắc hạn</div>
+    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lịch hạn</div>
       <p class="panel-sub">Mọi mốc có ngày: Opex hết hạn, đợt thanh toán, license hết hạn, báo giá hết hiệu lực — kể cả mốc đã quá hạn trong 90 ngày.</p></div>
       <div class="panel-toolbar">
         <select data-ag="kind" aria-label="Loại mốc">${spOptSafe('', 'Tất cả loại', agState.kind)}${Object.entries(AG_KIND).map(([k, t]) => spOptSafe(k, t, agState.kind)).join('')}</select>

@@ -126,3 +126,31 @@ def test_form_labels_and_file_pickers_follow_master_layout_rules():
             if not re.search(r"\bhidden\b|class=\"[^\"]*\b(sr-only|hidden)\b", tag):
                 bad.append(f"{rel}:{src.count(chr(10), 0, m.start()) + 1} visible native file input: {tag[:60]}")
     assert bad == [], "\n".join(bad)
+
+
+def test_menu_groups_follow_master_navigation_rules():
+    """MASTER §6 (21/11/2026): every menu entry has ≥ 2 tabs, no two tabs share a label, PATH_ALIASES point at real pages,
+    every Cài đặt tab sits in a labelled group (the Cảnh báo tab once went missing), and help text is a ⓘ (data-tip),
+    never a `title` on an element that cannot take focus (MASTER §7)."""
+    import re
+    front = os.path.join(os.path.dirname(__file__), "..", "..", "frontend")
+    routes = open(os.path.join(front, "js", "routes.js"), encoding="utf-8").read()
+    app = open(os.path.join(front, "js", "app.js"), encoding="utf-8").read()
+    pages = set(re.findall(r"\{ id: '([a-z0-9-]+)'", routes))
+    menu = routes[routes.index("const MENU = ["):routes.index("const PATH_ALIASES")]
+    entries = re.findall(r"\{ key: '([a-z]+)', label: '([^']+)'.*?tabs: \[(.*?)\] \}", menu, re.S)
+    assert len(entries) == 16
+    labels = []
+    for key, _label, tabs in entries:
+        ids = re.findall(r"\['([a-z0-9-]+)', '[a-z]*', '([^']+)'\]", tabs)
+        assert len(ids) >= 2, f"menu entry {key} has a single tab"
+        assert all(i in pages for i, _ in ids), key
+        labels += [t for _, t in ids]
+    assert {t for t in labels if labels.count(t) > 1} <= {'Tổng quan'}   # the entry name already says which overview
+    aliases = routes[routes.index("const PATH_ALIASES"):routes.index("};", routes.index("const PATH_ALIASES"))]
+    assert all(t in pages for t in re.findall(r": '([a-z0-9-]+)'", aliases))
+    settings = next(t for k, _l, t in entries if k == "settings")
+    grouped = app[app.index("const PAGE_TAB_GROUPS"):app.index("};", app.index("const PAGE_TAB_GROUPS"))]
+    assert set(re.findall(r"\['([a-z0-9-]+)', '[a-z]*', '", settings)) == set(re.findall(r"'([a-z0-9-]+)'", grouped))
+    html = open(INDEX, encoding="utf-8").read()
+    assert not re.findall(r"<(?:th|span|label)\b[^>]*\stitle=", html)
