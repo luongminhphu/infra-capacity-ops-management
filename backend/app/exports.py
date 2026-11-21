@@ -9,9 +9,9 @@ from typing import Any, Dict, List, Optional
 GROUP_LABELS = {"capacity": "Capacity", "backup": "Backup", "license": "License", "sizing": "Sizing máy chủ",
                 "spend": "Ngân sách & chi phí", "renovation": "Cải tạo văn phòng", "bom": "Chuẩn hoá BOM", "inventory": "Tài sản",
                 "owners": "Hệ thống & Owner", "hardware": "Phần cứng",
-                "infra": "Sức khoẻ hạ tầng", "cmdb": "Sổ CI", "demand": "Nhu cầu hạ tầng"}
+                "infra": "Sức khoẻ hạ tầng", "cmdb": "Sổ CI", "demand": "Nhu cầu hạ tầng", "compliance": "Tuân thủ"}
 
-# role: None = any signed-in user · "spend:viewer" = spend role at least viewer
+# role: None = any signed-in user · "spend:viewer" = spend role at least viewer · "admin" = admins only (archive copy too)
 # center: where the export sits in Tài liệu → Báo cáo (Trung tâm báo cáo) — CLAUDE.md rule 10:
 #   "<key>"          = button data-report="<key>" (action RPT_ACTIONS[key] in frontend/js/views/reports.js)
 #   "spend:<fmt>"    = button data-spend-export="<fmt>" (Kế hoạch ngân sách)
@@ -35,6 +35,10 @@ EXPORTS: List[Dict[str, Any]] = [
      "method": "GET", "path": "/api/dr/report.xlsx", "rx": r"^/api/dr/report\.xlsx$", "feature": "backup", "role": None, "archive": False, "center": ["dr-xlsx"]},
     {"id": "monthly-pdf", "group": "infra", "label": "Báo cáo vận hành tháng (PDF)", "format": "pdf",
      "method": "GET", "path": "/api/monthly-report/report.pdf", "rx": r"^/api/monthly-report/report\.pdf$", "feature": None, "role": None, "archive": True, "center": ["monthly-pdf"]},
+    {"id": "evidence-zip", "group": "compliance", "label": "Gói bằng chứng ISO 27001 (.zip)", "format": "zip",
+     "method": "GET", "path": "/api/evidence/iso27001.zip", "rx": r"^/api/evidence/iso27001\.zip$", "feature": None, "role": "admin", "archive": False, "center": ["iso-zip"]},
+    {"id": "evidence-pdf", "group": "compliance", "label": "Tổng hợp bằng chứng ISO 27001 (PDF)", "format": "pdf",
+     "method": "GET", "path": "/api/evidence/iso27001.pdf", "rx": r"^/api/evidence/iso27001\.pdf$", "feature": None, "role": "admin", "archive": True, "center": ["iso-pdf"]},
     {"id": "license-pdf", "group": "license", "label": "Tóm tắt License (PDF)", "format": "pdf",
      "method": "GET", "path": "/api/licensing/report/pdf", "rx": r"^/api/licensing/report/pdf$", "feature": "license", "role": None, "archive": True, "center": ["lic-pdf"]},
     {"id": "sizing-pdf", "group": "sizing", "label": "Đề xuất cấu hình máy chủ (PDF)", "format": "pdf",

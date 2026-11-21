@@ -36,7 +36,7 @@ function applyFeatures(features) {
   renderSidebarNav();
   // Report centre: hide groups whose modules are all off.
   const groupOn = { backup: featureOn('backup'), planning: featureOn('sizing') || featureOn('planning'),
-    spend: featureOn('spend') && spendRoleOk('viewer') && !!currentUser };
+    spend: featureOn('spend') && spendRoleOk('viewer') && !!currentUser, compliance: !!currentUser && uiIsAdmin() };
   Object.entries(groupOn).forEach(([g, on]) => {
     $$(`[data-rpt-group="${g}"]`).forEach(el => el.classList.toggle('feature-off', !on));
   });

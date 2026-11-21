@@ -11,7 +11,6 @@ import re
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import parse_qsl, unquote, urlencode
 
-from sqlalchemy.orm import Session
 
 from .database import SessionLocal
 from .models import ReportArchive, User
@@ -24,10 +23,10 @@ MAX_ROWS = 1000                     # listing cap
 MAX_PER_USER = 100                  # each user's oldest copies are trimmed beyond this (never other users')
 RETENTION_DAYS = 400
 # Only exports declared archivable in exports.EXPORTS are kept. The scope is the minimum right to READ
-# the copy and comes from the export's own role: "spend" = spend viewer.
+# the copy and comes from the export's own role: "spend" = spend viewer, "admin" = admins only.
 from . import exports as _exports  # noqa: E402
 
-KINDS = [(e["rx"], e["group"], _exports.GROUP_LABELS[e["group"]], e["feature"], "spend" if (e["role"] or "").startswith("spend:") else "general")
+KINDS = [(e["rx"], e["group"], _exports.GROUP_LABELS[e["group"]], e["feature"], "spend" if (e["role"] or "").startswith("spend:") else "admin" if e["role"] == "admin" else "general")
          for e in _exports.EXPORTS if e["archive"]]
 _KIND_RX = [(re.compile(rx), k, s) for rx, k, _, _, s in KINDS]
 KIND_LABELS = {k: lbl for _, k, lbl, _, _ in KINDS}
@@ -90,6 +89,9 @@ def can_read(row: ReportArchive, user: User, features: Dict[str, bool]) -> bool:
         return False
     if row.scope == "spend":
         return has_role(user, "viewer")
+    if row.scope == "admin":
+        from .security import is_admin
+        return is_admin(user)
     return True
 
 

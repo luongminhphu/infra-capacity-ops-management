@@ -177,6 +177,13 @@ function rptScopeQuery() {
   return p;
 }
 
+/* Gói bằng chứng ISO 27001: the period typed (YYYY / YYYY-Qn), else the previous quarter. */
+function rptIso(fmt) {
+  const now = new Date(), q = Math.floor(now.getMonth() / 3);
+  const period = (rptOpt('iso.period', '') || '').trim().toUpperCase() || (q ? `${now.getFullYear()}-Q${q}` : `${now.getFullYear() - 1}-Q4`);
+  return rptGet(`/evidence/iso27001.${fmt}`, new URLSearchParams({ period }), `ICO_Bang_chung_ISO27001_${period}.${fmt}`);
+}
+
 function rptGet(path, params, name) {
   const q = params && params.toString();
   return uiDownload(`${API_BASE}${path}${q ? `?${q}` : ''}`, { method: 'GET' }, name);
@@ -235,6 +242,8 @@ const RPT_ACTIONS = {
   'lic-os': { label: 'Hệ điều hành guest (Excel)', run: () => rptLicense(() => licExportOs(), st => st.inv) },
   'bk-pdf': { label: 'Hiện trạng Backup (PDF)', run: () => api.bkReportPdf(rptOpt('bk.server', 'all'), Number(rptOpt('bk.days', 7)) || 7, !!rptOpt('bk.appendix', true)) },
   'bk-xlsx': { label: 'Thống kê backup (Excel)', run: () => api.bkReportXlsx(rptOpt('bk.server', 'all'), Number(rptOpt('bk.days', 7)) || 7) },
+  'iso-zip': { label: 'Gói bằng chứng ISO 27001 (.zip)', run: () => rptIso('zip') },
+  'iso-pdf': { label: 'Tổng hợp bằng chứng ISO 27001 (PDF)', run: () => rptIso('pdf') },
   'monthly-pdf': { label: 'Báo cáo vận hành tháng (PDF)', run: () => {
     const m = rptOpt('monthly.month', '');
     return rptGet('/monthly-report/report.pdf', m ? new URLSearchParams({ month: m }) : null, `ICO_Bao_cao_thang${m ? '_' + m : ''}.pdf`);
