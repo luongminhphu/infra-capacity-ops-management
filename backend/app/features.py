@@ -9,10 +9,10 @@ from .models import AppSetting
 
 FEATURES = {
     "backup": {"label": "Backup", "desc": "Giám sát, tuân thủ lịch và báo cáo backup."},
-    "license": {"label": "License", "desc": "Đánh giá license, What-if license và snapshot license."},
+    "license": {"label": "License", "desc": "Đánh giá license, mô phỏng license và ảnh chụp đánh giá."},
     "sizing": {"label": "Sizing máy chủ", "desc": "Tính số host cần mua cho dự án mới."},
     "planning": {"label": "Quy hoạch tài nguyên", "desc": "Dự phóng tăng trưởng và thời điểm bổ sung node."},
-    "whatif": {"label": "What-if capacity", "desc": "Mô phỏng thêm / nâng cấp host, thêm / resize VM."},
+    "whatif": {"label": "Mô phỏng capacity", "desc": "Mô phỏng thêm / nâng cấp host, thêm / resize VM."},
     "bom": {"label": "Chuẩn hoá BOM", "desc": "Chuẩn hoá BOM Dell / HPE / Cisco thành file Excel trình bày chuyên nghiệp."},
     "spend": {"label": "Chi phí & Hợp đồng IT", "desc": "Opex, nhắc hạn gia hạn, Capex, hợp đồng và tờ trình."},
 }

@@ -47,6 +47,9 @@
 
 ### 2.1 Menu: 30 mục → 14 mục, 2 miền + hệ thống
 
+> **Cập nhật 21/11/2026:** menu gom lại thành 4 miền (Vận hành · Quy hoạch · Danh mục · Tài chính) + Hệ thống, 16 mục,
+> mỗi mục ≥ 2 tab — xem `docs/design/redesign/ia-2026-11-21.md`. Sơ đồ dưới đây là thiết kế gốc.
+
 ```
 ⌂  Trang chủ                      ← hộp việc + bản tin (mới)
 ──────────── VẬN HÀNH ────────────

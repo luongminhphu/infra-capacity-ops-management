@@ -245,7 +245,7 @@
             <table class="data-table" id="clusterTable">
               <thead><tr>
                 <th data-key="name">Cluster</th><th data-key="hosts">Hosts</th><th data-key="vms">VMs</th>
-                <th data-key="cpuPct" title="% ngưỡng overcommit CPU đã dùng = overcommit CPU thực tế ÷ ngưỡng overcommit CPU × 100. Overcommit CPU = vCPU dùng / pCPU logic (pCPU logic = CPU Cores vật lý × hệ số Hyperthreading)">CPU % (theo overcommit)</th><th data-key="ramPct" title="% ngưỡng overcommit RAM đã dùng = overcommit RAM thực tế ÷ ngưỡng overcommit RAM × 100">RAM % (theo overcommit)</th><th data-key="storagePct" class="col-storage">Storage %</th>
+                <th data-key="cpuPct" data-tip="% ngưỡng overcommit CPU đã dùng = overcommit CPU thực tế ÷ ngưỡng overcommit CPU × 100. Overcommit CPU = vCPU dùng / pCPU logic (pCPU logic = CPU Cores vật lý × hệ số Hyperthreading)">CPU % (theo overcommit)</th><th data-key="ramPct" data-tip="% ngưỡng overcommit RAM đã dùng = overcommit RAM thực tế ÷ ngưỡng overcommit RAM × 100">RAM % (theo overcommit)</th><th data-key="storagePct" class="col-storage">Storage %</th>
                 <th data-key="cpuOvercommit">CPU overcommit</th><th data-key="ramOvercommit">RAM overcommit</th><th data-key="status">Trạng thái</th>
               </tr></thead>
               <tbody></tbody>
@@ -316,8 +316,8 @@
             <table class="data-table" id="hostTable">
               <thead><tr>
                 <th data-key="cluster">Cluster</th><th data-key="host">Host</th><th data-key="status">Trạng thái</th><th data-key="cores">CPU cores</th>
-                <th data-key="ramGB">RAM GB</th><th data-key="vcpuUsed">vCPU dùng</th><th data-key="cpuPct" title="% ngưỡng overcommit CPU đã dùng = (vCPU dùng / pCPU logic) ÷ ngưỡng overcommit CPU × 100, pCPU logic = CPU Cores vật lý × hệ số Hyperthreading. Vượt 100% nghĩa là overcommit thực tế của host đã vượt ngưỡng cấu hình">CPU % (theo overcommit)</th>
-                <th data-key="ramUsedGB">RAM dùng</th><th data-key="ramPct" title="% ngưỡng overcommit RAM đã dùng = (RAM dùng / RAM vật lý) ÷ ngưỡng overcommit RAM × 100. Vượt 100% nghĩa là overcommit thực tế của host đã vượt ngưỡng cấu hình">RAM % (theo overcommit)</th><th data-key="vmCount">Số VM</th>
+                <th data-key="ramGB">RAM GB</th><th data-key="vcpuUsed">vCPU dùng</th><th data-key="cpuPct" data-tip="% ngưỡng overcommit CPU đã dùng = (vCPU dùng / pCPU logic) ÷ ngưỡng overcommit CPU × 100, pCPU logic = CPU Cores vật lý × hệ số Hyperthreading. Vượt 100% nghĩa là overcommit thực tế của host đã vượt ngưỡng cấu hình">CPU % (theo overcommit)</th>
+                <th data-key="ramUsedGB">RAM dùng</th><th data-key="ramPct" data-tip="% ngưỡng overcommit RAM đã dùng = (RAM dùng / RAM vật lý) ÷ ngưỡng overcommit RAM × 100. Vượt 100% nghĩa là overcommit thực tế của host đã vượt ngưỡng cấu hình">RAM % (theo overcommit)</th><th data-key="vmCount">Số VM</th>
               </tr></thead>
               <tbody></tbody>
             </table>
@@ -364,7 +364,7 @@
 
         <div class="layout-2col">
           <aside class="side-card">
-            <h3>Cluster mục tiêu</h3>
+            <h3 aria-level="2">Cluster mục tiêu</h3>
             <div class="field">
               <select id="whatifClusterSelect" aria-label="Cluster mô phỏng"></select>
             </div>
@@ -430,38 +430,38 @@
             <h3>Giả định sizing</h3>
             <div class="sizing-params">
               <div class="field"><label for="szEnv">Tên dự án / hệ thống</label><input id="szEnv" placeholder="VD: Core Banking phase 2"></div>
-              <div class="field"><label for="szPlatform" title="Quyết định tên gọi trong báo cáo (hypervisor, HA, lưu trữ HCI, quản trị), quy tắc license và tài nguyên dành cho nền tảng. Chọn 'Trung lập' khi chưa chốt nền tảng.">Nền tảng ảo hoá</label>
+              <div class="field"><label for="szPlatform" data-tip="Quyết định tên gọi trong báo cáo (hypervisor, HA, lưu trữ HCI, quản trị), quy tắc license và tài nguyên dành cho nền tảng. Chọn 'Trung lập' khi chưa chốt nền tảng.">Nền tảng ảo hoá</label>
                 <select id="szPlatform"><option value="vmware" selected>VMware vSphere</option><option value="nutanix">Nutanix AHV</option><option value="hyperv">Microsoft Hyper-V</option><option value="proxmox">Proxmox VE</option><option value="generic">Trung lập (chưa chốt nền tảng)</option></select>
                 <span class="logo-upload-hint" id="szPlatformHint"></span></div>
-              <div class="field"><label for="szCpuRatio" title="Số vCPU cấp phát trên mỗi pCPU logic. Prod thường 2–4x, Dev/Test 4–8x.">Overcommit CPU mục tiêu (vCPU : pCPU logic)</label><input id="szCpuRatio" value="3"></div>
+              <div class="field"><label for="szCpuRatio" data-tip="Số vCPU cấp phát trên mỗi pCPU logic. Prod thường 2–4x, Dev/Test 4–8x.">Overcommit CPU mục tiêu (vCPU : pCPU logic)</label><input id="szCpuRatio" value="3"></div>
               <div class="field"><label for="szHt">Hệ số Hyperthreading</label><input id="szHt" value="2"></div>
-              <div class="field"><label for="szRamRatio" title="1.0 = không overcommit RAM (khuyến nghị cho Prod)">Overcommit RAM mục tiêu</label><input id="szRamRatio" value="1.0"></div>
-              <div class="field"><label for="szUtil" title="Chỉ quy hoạch dùng tới mức này của năng lực host; phần còn lại là headroom cho tải đột biến và vận hành.">Mức dùng tối đa mỗi host (%)</label><input id="szUtil" value="80"></div>
-              <div class="field"><label for="szGrowth" title="Cộng thêm vào yêu cầu của team Dev để không phải mua lại sớm.">Dự phòng tăng trưởng (%)</label><input id="szGrowth" value="20"></div>
+              <div class="field"><label for="szRamRatio" data-tip="1.0 = không overcommit RAM (khuyến nghị cho Prod)">Overcommit RAM mục tiêu</label><input id="szRamRatio" value="1.0"></div>
+              <div class="field"><label for="szUtil" data-tip="Chỉ quy hoạch dùng tới mức này của năng lực host; phần còn lại là headroom cho tải đột biến và vận hành.">Mức dùng tối đa mỗi host (%)</label><input id="szUtil" value="80"></div>
+              <div class="field"><label for="szGrowth" data-tip="Cộng thêm vào yêu cầu của team Dev để không phải mua lại sớm.">Dự phòng tăng trưởng (%)</label><input id="szGrowth" value="20"></div>
               <div class="field"><label for="szRedundancy">Dự phòng hỏng hóc (N + x)</label>
                 <select id="szRedundancy"><option value="0">N (không dự phòng)</option><option value="1" selected>N + 1</option><option value="2">N + 2</option></select></div>
               <div class="field"><label for="szMinHosts">Số host tối thiểu / cluster</label><input id="szMinHosts" value="2"></div>
-              <div class="field"><label for="szReserveCores" title="Hypervisor và các dịch vụ nền tảng (VD: Nutanix CVM, Ceph) chiếm một phần CPU/RAM mỗi host.">Hypervisor chiếm: cores / host</label><input id="szReserveCores" value="2"></div>
+              <div class="field"><label for="szReserveCores" data-tip="Hypervisor và các dịch vụ nền tảng (VD: Nutanix CVM, Ceph) chiếm một phần CPU/RAM mỗi host.">Hypervisor chiếm: cores / host</label><input id="szReserveCores" value="2"></div>
               <div class="field"><label for="szReserveRam">Hypervisor chiếm: RAM GB / host</label><input id="szReserveRam" value="16"></div>
-              <div class="field"><label for="szStorageMode" title="SAN: Pure / NetApp… — HCI: vSAN / Nutanix / S2D / Ceph trên ổ đĩa của host.">Lưu trữ</label>
+              <div class="field"><label for="szStorageMode" data-tip="SAN: Pure / NetApp… — HCI: vSAN / Nutanix / S2D / Ceph trên ổ đĩa của host.">Lưu trữ</label>
                 <select id="szStorageMode"><option value="san" selected title="Pure / NetApp…">SAN dùng chung</option><option value="local" title="vSAN / Nutanix / S2D / Ceph">HCI (ổ đĩa của host)</option></select></div>
-              <div class="field"><label for="szStorageOverhead" title="Snapshot, swap, tăng trưởng vmdk, mức trống tối thiểu của datastore.">Overhead lưu trữ (%)</label><input id="szStorageOverhead" value="25"></div>
-              <div class="field hidden" id="szProtectionField"><label for="szProtection" title="vSAN FTT=1 mirror = 2.0; RAID-5 = 1.33; RAID-6 = 1.5">Hệ số bảo vệ dữ liệu (×)</label><input id="szProtection" value="2.0"></div>
+              <div class="field"><label for="szStorageOverhead" data-tip="Snapshot, swap, tăng trưởng vmdk, mức trống tối thiểu của datastore.">Overhead lưu trữ (%)</label><input id="szStorageOverhead" value="25"></div>
+              <div class="field hidden" id="szProtectionField"><label for="szProtection" data-tip="vSAN FTT=1 mirror = 2.0; RAID-5 = 1.33; RAID-6 = 1.5">Hệ số bảo vệ dữ liệu (×)</label><input id="szProtection" value="2.0"></div>
             </div>
             <h4 class="sz-param-group">Tư vấn &amp; chi phí</h4>
             <div class="sizing-params">
-              <div class="field"><label for="szOptimize" title="Cách chọn phương án đề xuất giữa các cấu hình ứng viên.">Tiêu chí chọn phương án</label>
+              <div class="field"><label for="szOptimize" data-tip="Cách chọn phương án đề xuất giữa các cấu hình ứng viên.">Tiêu chí chọn phương án</label>
                 <select id="szOptimize"><option value="hosts" selected>Ít host nhất, rồi chi phí</option><option value="cost">Chi phí (TCO) thấp nhất</option></select></div>
-              <div class="field"><label for="szAnnualGrowth" title="Tăng trưởng tự nhiên mỗi năm, dùng cho biểu đồ dự báo nhiều năm.">Tăng trưởng hằng năm (%)</label><input id="szAnnualGrowth" value="15"></div>
-              <div class="field"><label for="szHorizon" title="Số năm dự báo nhu cầu host.">Kỳ dự báo (năm)</label><input id="szHorizon" value="3"></div>
-              <div class="field"><label for="szLicPrice" title="Đơn giá license theo core mỗi năm (VD: VMware VCF/VVF). Để trống nếu chưa có báo giá.">Đơn giá license / core / năm</label><input id="szLicPrice" placeholder="VND"></div>
-              <div class="field"><label for="szLicMin" title="Số core tối thiểu tính license cho mỗi CPU (VMware 16, Windows Server 8). 0 = không áp dụng.">License tối thiểu (core / CPU)</label><input id="szLicMin" value="16"></div>
-              <div class="field"><label for="szTcoYears" title="Số năm tính tổng chi phí sở hữu (phần cứng + bảo hành + license).">Kỳ TCO (năm)</label><input id="szTcoYears" value="5"></div>
-              <div class="field"><label for="szWarrantyInc" title="Số năm bảo hành đã gồm trong giá mua phần cứng.">Bảo hành kèm phần cứng (năm)</label><input id="szWarrantyInc" value="3"></div>
-              <div class="field"><label for="szWarrantyMode" title="Cách nhập chi phí gia hạn bảo hành cho các năm sau thời gian bảo hành kèm theo.">Gia hạn bảo hành tính theo</label>
+              <div class="field"><label for="szAnnualGrowth" data-tip="Tăng trưởng tự nhiên mỗi năm, dùng cho biểu đồ dự báo nhiều năm.">Tăng trưởng hằng năm (%)</label><input id="szAnnualGrowth" value="15"></div>
+              <div class="field"><label for="szHorizon" data-tip="Số năm dự báo nhu cầu host.">Kỳ dự báo (năm)</label><input id="szHorizon" value="3"></div>
+              <div class="field"><label for="szLicPrice" data-tip="Đơn giá license theo core mỗi năm (VD: VMware VCF/VVF). Để trống nếu chưa có báo giá.">Đơn giá license / core / năm</label><input id="szLicPrice" placeholder="VND"></div>
+              <div class="field"><label for="szLicMin" data-tip="Số core tối thiểu tính license cho mỗi CPU (VMware 16, Windows Server 8). 0 = không áp dụng.">License tối thiểu (core / CPU)</label><input id="szLicMin" value="16"></div>
+              <div class="field"><label for="szTcoYears" data-tip="Số năm tính tổng chi phí sở hữu (phần cứng + bảo hành + license).">Kỳ TCO (năm)</label><input id="szTcoYears" value="5"></div>
+              <div class="field"><label for="szWarrantyInc" data-tip="Số năm bảo hành đã gồm trong giá mua phần cứng.">Bảo hành kèm phần cứng (năm)</label><input id="szWarrantyInc" value="3"></div>
+              <div class="field"><label for="szWarrantyMode" data-tip="Cách nhập chi phí gia hạn bảo hành cho các năm sau thời gian bảo hành kèm theo.">Gia hạn bảo hành tính theo</label>
                 <select id="szWarrantyMode"><option value="amount" selected>Chi phí / host / năm</option><option value="pct">% giá host / năm</option></select></div>
               <div class="sz-warranty-years" id="szWarrantyYears"></div>
-              <div class="field"><label for="szLicEdition" title="Ghi trên báo cáo; điều kiện cuối cùng theo chính sách của hãng tại thời điểm báo giá.">Loại license</label>
+              <div class="field"><label for="szLicEdition" data-tip="Ghi trên báo cáo; điều kiện cuối cùng theo chính sách của hãng tại thời điểm báo giá.">Loại license</label>
                 <select id="szLicEdition"></select></div>
             </div>
             <details class="sz-adv-thresholds" id="szAdvDetails">
@@ -556,14 +556,14 @@
             <div class="planning-form">
               <label class="planning-field"><span>Thời gian dự phóng</span>
                 <select id="planHorizon"><option value="12">12 tháng</option><option value="24">24 tháng</option><option value="36" selected>36 tháng</option><option value="48">48 tháng</option><option value="60">60 tháng</option></select></label>
-              <label class="planning-field"><span title="Ba kịch bản: thấp, cơ sở, cao — VD 5,10,20">Tăng trưởng %/quý</span><input type="text" id="planGrowth" value="5,10,20" placeholder="thấp,cơ sở,cao"></label>
+              <label class="planning-field"><span data-tip="Ba kịch bản: thấp, cơ sở, cao — VD 5,10,20">Tăng trưởng %/quý</span><input type="text" id="planGrowth" value="5,10,20" placeholder="thấp,cơ sở,cao"></label>
               <div class="planning-row">
                 <label class="planning-field"><span>Node mới: cores</span><input type="number" id="planNodeCores" min="1" placeholder="theo host"></label>
                 <label class="planning-field"><span>Node mới: RAM (GB)</span><input type="number" id="planNodeRam" min="1" placeholder="theo host"></label>
               </div>
               <div class="planning-row">
-                <label class="planning-field"><span title="Thời gian từ lúc đề xuất mua tới khi node mới chạy được">Mua sắm + triển khai</span><input type="number" id="planLead" min="0" max="12" value="3" placeholder="tháng"></label>
-                <label class="planning-field"><span title="% ngưỡng overcommit tối đa sau khi bổ sung">Mục tiêu % ngưỡng</span><input type="number" id="planTarget" min="50" max="100" value="80"></label>
+                <label class="planning-field"><span data-tip="Thời gian từ lúc đề xuất mua tới khi node mới chạy được">Mua sắm + triển khai</span><input type="number" id="planLead" min="0" max="12" value="3" placeholder="tháng"></label>
+                <label class="planning-field"><span data-tip="% ngưỡng overcommit tối đa sau khi bổ sung">Mục tiêu % ngưỡng</span><input type="number" id="planTarget" min="50" max="100" value="80"></label>
               </div>
               <p class="logo-upload-hint">Để trống cores/RAM: node mới lấy theo host lớn nhất của từng cluster. Điều kiện đủ năng lực: ≤ mục tiêu % ngưỡng overcommit và vẫn ≤ 100% khi mất 1 host (N+1). Phạm vi cluster/host lấy theo mục Phạm vi báo cáo trong Trung tâm báo cáo.</p>
               <div class="sim-actions">
@@ -627,21 +627,21 @@
               </div>
               <div class="rpt-filter" id="rptFilter" role="tablist" aria-label="Lọc nhóm báo cáo">
                 <button type="button" class="rpt-chip active" data-rpt-group="all">Tất cả</button>
-                <button type="button" class="rpt-chip" data-rpt-group="capacity"><i data-lucide="layout-dashboard"></i>Capacity &amp; vận hành</button>
+                <button type="button" class="rpt-chip" data-rpt-group="capacity"><i data-lucide="layout-dashboard"></i>Capacity</button>
                 <button type="button" class="rpt-chip" data-rpt-group="infra"><i data-lucide="server-cog"></i>Hạ tầng &amp; phần cứng</button>
                 <button type="button" class="rpt-chip" data-rpt-group="owners"><i data-lucide="users"></i>Hệ thống &amp; Owner</button>
-                <button type="button" class="rpt-chip" data-rpt-group="planning"><i data-lucide="calendar-range"></i>Quy hoạch &amp; Sizing</button>
-                <button type="button" class="rpt-chip" data-rpt-group="license"><i data-lucide="badge-check"></i>License &amp; Inventory</button>
-                <button type="button" class="rpt-chip" data-rpt-group="backup"><i data-lucide="database-backup"></i>Backup</button>
-                <button type="button" class="rpt-chip" data-rpt-group="spend"><i data-lucide="wallet"></i>Chi phí &amp; ngân sách</button>
-                <button type="button" class="rpt-chip" data-rpt-group="compliance"><i data-lucide="shield-check"></i>Tuân thủ</button>
+                <button type="button" class="rpt-chip" data-rpt-group="planning"><i data-lucide="chart-spline"></i>Quy hoạch</button>
+                <button type="button" class="rpt-chip" data-rpt-group="license"><i data-lucide="badge-check"></i>License &amp; kiểm kê</button>
+                <button type="button" class="rpt-chip" data-rpt-group="backup"><i data-lucide="database-backup"></i>Backup &amp; DR</button>
+                <button type="button" class="rpt-chip" data-rpt-group="spend"><i data-lucide="wallet"></i>Tài chính</button>
+                <button type="button" class="rpt-chip" data-rpt-group="compliance"><i data-lucide="shield-check"></i>Bằng chứng ISO 27001</button>
               </div>
             </section>
 
             <!-- Capacity & vận hành -->
             <section class="panel rpt-group" data-rpt-group="capacity">
               <div class="panel-head">
-                <div><div class="panel-title" role="heading" aria-level="2"><i data-lucide="layout-dashboard"></i>Capacity &amp; vận hành</div>
+                <div><div class="panel-title" role="heading" aria-level="2"><i data-lucide="layout-dashboard"></i>Capacity</div>
                   <p class="panel-sub">Phạm vi: vCenter trên thanh lọc phía trên; cluster / host và loại finding theo tuỳ chọn bên phải.</p></div>
               </div>
               <div class="report-grid">
@@ -680,7 +680,7 @@
                 </article>
                 <article class="report-card">
                   <div class="report-card-icon"><i data-lucide="shield-alert"></i></div>
-                  <div class="report-card-body"><div class="report-card-title">Dữ liệu tổng hợp &amp; compliance</div>
+                  <div class="report-card-body"><div class="report-card-title">Dữ liệu tổng hợp &amp; phát hiện</div>
                     <p class="report-card-desc">Một file CSV gồm host, VM và compliance findings (kèm mã đối soát) để xử lý tiếp bằng công cụ khác.</p></div>
                   <div class="report-card-actions"><button class="btn btn-secondary btn-sm" type="button" data-report="cap-csv"><i data-lucide="download"></i>CSV</button></div>
                 </article>
@@ -818,7 +818,7 @@
             <!-- Quy hoạch & Sizing -->
             <section class="panel rpt-group" data-rpt-group="planning">
               <div class="panel-head">
-                <div><div class="panel-title" role="heading" aria-level="2"><i data-lucide="calendar-range"></i>Quy hoạch &amp; Sizing</div>
+                <div><div class="panel-title" role="heading" aria-level="2"><i data-lucide="chart-spline"></i>Quy hoạch</div>
                   <p class="panel-sub">Dùng giả định đã nhập ở trang Quy hoạch tài nguyên và dữ liệu sizing gần nhất (danh sách VM, cấu hình host ứng viên, tuỳ chỉnh báo cáo).</p></div>
               </div>
               <div class="report-grid">
@@ -829,9 +829,9 @@
                   <details class="rpt-opts"><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
                     <div class="rpt-opt-grid">
                       <label class="field"><span>Tầm dự phóng</span><select data-opt="plan.horizon"><option value="12">12 tháng</option><option value="24">24 tháng</option><option value="36" selected>36 tháng</option><option value="48">48 tháng</option><option value="60">60 tháng</option></select></label>
-                      <label class="field"><span title="Ba kịch bản: thấp, cơ sở, cao — VD 5,10,20">Tăng trưởng %/quý</span><input type="text" data-opt="plan.growth" value="5,10,20" placeholder="thấp,cơ sở,cao"/></label>
-                      <label class="field"><span title="Thời gian từ lúc đề xuất mua tới khi node mới chạy được">Mua sắm + triển khai</span><input type="number" min="0" max="12" data-opt="plan.lead" value="3" placeholder="tháng"/></label>
-                      <label class="field"><span title="% ngưỡng overcommit tối đa sau khi bổ sung">Mục tiêu % ngưỡng</span><input type="number" min="50" max="100" data-opt="plan.target" value="80"/></label>
+                      <label class="field"><span data-tip="Ba kịch bản: thấp, cơ sở, cao — VD 5,10,20">Tăng trưởng %/quý</span><input type="text" data-opt="plan.growth" value="5,10,20" placeholder="thấp,cơ sở,cao"/></label>
+                      <label class="field"><span data-tip="Thời gian từ lúc đề xuất mua tới khi node mới chạy được">Mua sắm + triển khai</span><input type="number" min="0" max="12" data-opt="plan.lead" value="3" placeholder="tháng"/></label>
+                      <label class="field"><span data-tip="% ngưỡng overcommit tối đa sau khi bổ sung">Mục tiêu % ngưỡng</span><input type="number" min="50" max="100" data-opt="plan.target" value="80"/></label>
                       <label class="field"><span>Node mới: cores</span><input type="number" min="1" data-opt="plan.nodeCores" placeholder="theo host lớn nhất"/></label>
                       <label class="field"><span>Node mới: RAM (GB)</span><input type="number" min="1" data-opt="plan.nodeRam" placeholder="theo host lớn nhất"/></label>
                     </div>
@@ -886,7 +886,7 @@
             <!-- License & Inventory -->
             <section class="panel rpt-group" data-rpt-group="license">
               <div class="panel-head">
-                <div><div class="panel-title" role="heading" aria-level="2"><i data-lucide="badge-check"></i>License &amp; Inventory</div>
+                <div><div class="panel-title" role="heading" aria-level="2"><i data-lucide="badge-check"></i>License &amp; kiểm kê</div>
                   <p class="panel-sub">Phạm vi: vCenter trên thanh lọc và các cluster đã chọn ở trang Đánh giá license (đợt mua).</p></div>
               </div>
               <div class="report-grid">
@@ -922,7 +922,7 @@
             <!-- Backup -->
             <section class="panel rpt-group" data-rpt-group="backup">
               <div class="panel-head">
-                <div><div class="panel-title" role="heading" aria-level="2"><i data-lucide="database-backup"></i>Backup</div>
+                <div><div class="panel-title" role="heading" aria-level="2"><i data-lucide="database-backup"></i>Backup &amp; DR</div>
                   <p class="panel-sub">Phạm vi cần backup, ngưỡng và lịch kiểm tra theo cấu hình ở các trang Backup.</p></div>
                 <div class="panel-toolbar">
                   <select id="rptBkServer" data-opt="bk.server" title="Máy chủ backup"><option value="all">Tất cả máy chủ backup</option></select>
@@ -970,7 +970,7 @@
             <!-- Chi phí & ngân sách (module spend) -->
             <section class="panel rpt-group" data-rpt-group="compliance">
               <div class="panel-head">
-                <div><div class="panel-title" role="heading" aria-level="2"><i data-lucide="shield-check"></i>Tuân thủ <span class="badge-admin">Admin</span></div>
+                <div><div class="panel-title" role="heading" aria-level="2"><i data-lucide="shield-check"></i>Bằng chứng ISO 27001 <span class="badge-admin">Admin</span></div>
                   <p class="panel-sub">Bằng chứng cho đánh giá ISO/IEC 27001:2022, gom từ các báo cáo sẵn có. Chỉ quản trị viên.</p></div>
               </div>
               <div class="report-grid">
@@ -991,8 +991,8 @@
             </section>
             <section class="panel rpt-group" data-rpt-group="spend">
               <div class="panel-head">
-                <div><div class="panel-title" role="heading" aria-level="2"><i data-lucide="wallet"></i>Chi phí &amp; ngân sách</div>
-                  <p class="panel-sub">Mặc định năm tài chính hiện tại và năm sau, Opex + Capex. Lọc chi tiết và lưu bộ lọc ở trang Tổng quan chi phí.</p></div>
+                <div><div class="panel-title" role="heading" aria-level="2"><i data-lucide="wallet"></i>Tài chính</div>
+                  <p class="panel-sub">Mặc định năm tài chính hiện tại và năm sau, Opex + Capex. Lọc chi tiết và lưu bộ lọc ở trang Tổng quan ngân sách.</p></div>
               </div>
               <div class="report-grid">
                 <article class="report-card">
@@ -1100,8 +1100,8 @@
             <div class="panel-head">
               <div><div class="panel-title" role="heading" aria-level="2">Tiêu chí đánh giá</div><p class="panel-sub">Áp dụng cho dashboard, compliance, báo cáo PDF và quy hoạch.</p></div>
             </div>
-            <label class="finding-filter-item criteria-locked" title="CPU luôn được đánh giá"><input type="checkbox" checked disabled><span>CPU (overcommit vCPU:pCPU)</span></label>
-            <label class="finding-filter-item criteria-locked" title="RAM luôn được đánh giá"><input type="checkbox" checked disabled><span>RAM (overcommit vRAM:pRAM)</span></label>
+            <label class="finding-filter-item criteria-locked" data-tip="CPU luôn được đánh giá"><input type="checkbox" checked disabled><span>CPU (overcommit vCPU:pCPU)</span></label>
+            <label class="finding-filter-item criteria-locked" data-tip="RAM luôn được đánh giá"><input type="checkbox" checked disabled><span>RAM (overcommit vRAM:pRAM)</span></label>
             <label class="finding-filter-item"><input type="checkbox" id="criteriaStorageToggle"><span>Storage (Used / Provisioned theo datastore)</span></label>
             <p class="criteria-hint">Tắt khi dùng SAN dùng chung: VM thick provisioning làm % storage luôn tiệm cận 100% và không phản ánh dung lượng SAN thực còn trống. Khi tắt, mọi KPI, biểu đồ, bảng và nội dung PDF về storage sẽ được loại khỏi đánh giá và báo cáo ghi rõ "Storage: không đánh giá".</p>
             <p class="criteria-status" id="criteriaStatus"></p>
@@ -1121,7 +1121,7 @@
                 <input type="text" id="cpuOvercommitInput" value="6">
               </div>
               <div class="field">
-                <label for="htFactorInput" title="Số pCPU logic dùng để tính overcommit = CPU Cores (vật lý) × hệ số này. Mặc định 2 vì hầu hết host ESXi bật Hyperthreading (mỗi core vật lý = 2 logical thread).">Hệ số Hyperthreading (pCPU logic/core)</label>
+                <label for="htFactorInput" data-tip="Số pCPU logic dùng để tính overcommit = CPU Cores (vật lý) × hệ số này. Mặc định 2 vì hầu hết host ESXi bật Hyperthreading (mỗi core vật lý = 2 logical thread).">Hệ số Hyperthreading (pCPU logic/core)</label>
                 <input type="text" id="htFactorInput" value="2">
               </div>
               <div class="field">

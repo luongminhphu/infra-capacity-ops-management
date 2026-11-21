@@ -25,7 +25,7 @@ function renderLicWhatif() {
   }[w.type];
 
   return `<section class="table-card">
-    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">What-if license gắn với capacity</div><p class="panel-sub">Mỗi kịch bản được tính lại cả license (VMware per-core, Windows Server Standard/Datacenter) lẫn capacity (overcommit CPU/RAM theo chính sách, khả năng chịu lỗi N+1 của cluster). Kịch bản vi phạm capacity/HA sẽ bị đánh dấu ${uiPill('crit', 'Không đề xuất')} dù có tiết kiệm license.</p></div></div>
+    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Mô phỏng license gắn với capacity</div><p class="panel-sub">Mỗi kịch bản được tính lại cả license (VMware per-core, Windows Server Standard/Datacenter) lẫn capacity (overcommit CPU/RAM theo chính sách, khả năng chịu lỗi N+1 của cluster). Kịch bản vi phạm capacity/HA sẽ bị đánh dấu ${uiPill('crit', 'Không đề xuất')} dù có tiết kiệm license.</p></div></div>
     <div class="sim-tabbar">${LIC_SCENARIOS.map(s => `<button class="sim-tab${w.type === s.type ? ' active' : ''}" data-lic-wtype="${s.type}" type="button">${s.label}</button>`).join('')}</div>
     <p class="muted-sub">${hint}</p>
     <div class="sim-form-grid lic-form-5">${fields}</div>

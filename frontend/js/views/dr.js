@@ -42,7 +42,7 @@ function drRender(mount) {
       <td>${esc(x.evidence || '—')}</td><td>${admin ? `<button class="btn btn-ghost btn-sm" type="button" data-dr-del="${esc(x.id)}">Xoá</button>` : ''}</td></tr>`).join('');
   const sysOpt = d.systems.map(x => `<option value="${esc(x.id)}">${esc(`${x.code} — ${x.name}`)}</option>`).join('');
   mount.innerHTML = `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Khôi phục &amp; DR</div>
-      <p class="panel-sub">RPO theo mức quan trọng của hệ thống (${[1, 2, 3, 4].map(k => `mức ${k}: ${uiNumber(d.rpo[k])} giờ`).join(', ')} — sửa ở Cài đặt → Backup),
+      <p class="panel-sub">RPO theo mức quan trọng của hệ thống (${[1, 2, 3, 4].map(k => `mức ${k}: ${uiNumber(d.rpo[k])} giờ`).join(', ')} — sửa ở Cài đặt → Ngưỡng backup),
         bản backup khôi phục được trong catalog NetBackup 8 ngày gần nhất và bản trên storage immutable (WORM), diễn tập khôi phục (mức 1–2: tối thiểu 12 tháng / lần),
         sức khoẻ và backup của VCSA.</p></div>
       <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-dr-dl="pdf"><i data-lucide="file-text"></i>PDF</button>
@@ -54,7 +54,7 @@ function drRender(mount) {
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo hệ thống</div><p class="panel-sub">Bấm một dòng để xem từng VM.</p>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>Hệ thống</th><th class="num">Mức QT</th><th class="num">VM có backup</th>
         <th class="num">Immutable</th><th>Diễn tập gần nhất</th><th>Lý do</th></tr></thead>
-        <tbody>${systems.map(drSystemRow).join('') || uiEmptyRow(7, 'Chưa có hệ thống — tạo ở Quản lý thông tin → Hệ thống & Owner.')}</tbody></table></div></section>
+        <tbody>${systems.map(drSystemRow).join('') || uiEmptyRow(7, 'Chưa có hệ thống — tạo ở Danh mục → Hệ thống & Owner.')}</tbody></table></div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">VCSA — sức khoẻ và backup</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>vCenter</th><th>Sức khoẻ</th><th>Backup gần nhất</th><th>Lý do</th></tr></thead>
         <tbody>${vcsa || uiEmptyRow(5, 'Chưa đọc VCSA nào (mỗi 6 giờ một lần).')}</tbody></table></div></section>

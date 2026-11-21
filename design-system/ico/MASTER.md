@@ -106,8 +106,12 @@ Nguồn: `--domain product` “Status Page” (status green + incident red + mai
 
 ## 6. Bố cục & điều hướng
 
-- **Sidebar 240 px** (2 miền + Hệ thống, nhãn nhóm chữ thường) có **số việc** từng mục; < 1024 px thành drawer.
-  Nguồn: quyết định hướng C (16/11/2026); `--domain ux` “Active State”; `modern-web-guidance` “navigation-drawer”.
+- **Sidebar 240 px** (4 miền *Vận hành* · *Quy hoạch* · *Danh mục* · *Tài chính* + *Hệ thống*, nhãn nhóm chữ thường) có
+  **số việc** từng mục; < 1024 px thành drawer. Mỗi mục ≥ 2 tab (mục một tab gộp vào mục gần nhất); tính năng giống nhau ở
+  cùng một mục; hai tab không trùng tên (trừ “Tổng quan” — tên mục đã nói là tổng quan của gì); tên tiếng Việt, thuật ngữ ngành (Capacity, Backup, License, Opex) giữ nguyên.
+  Đổi vị trí tab thì đường dẫn cũ vào `PATH_ALIASES` (`routes.js`).
+  Nguồn: quyết định hướng C (16/11/2026); quyết định 21/11/2026 (gom nhóm sau critique Impeccable: License ở 3 mục, phần cứng
+  ở 4 chỗ, 3 mục một tab, 2 tab “Kế hoạch năm sau”); `--domain ux` “Active State”, “Consistent Help”; `modern-web-guidance` “navigation-drawer”.
 - **Topbar**: tiêu đề trang + tab trong trang (`#/<mục>/<tab>`), tìm kiếm Ctrl + K, đồng bộ. Phạm vi (vCenter /
   cluster / host) nằm **trong** trang, ngay trên nội dung, không đẩy topbar xuống nhiều dòng.
 - **Khung danh sách → chi tiết**: danh sách trái (`minmax(380px, 44%)`), chi tiết phải; danh sách là
@@ -130,8 +134,8 @@ kiểm: skill `web-layout`.
 - **Ô nhập cùng hàng thẳng hàng** dù nhãn dài ngắn khác nhau: lưới mới dùng `.form-grid-aligned` (subgrid nhãn · ô · trợ
   giúp), lưới cũ `align-items:end`. Nguồn: `--domain ux` “Input Labels” (nhãn luôn ở trên / cạnh ô); quyết định 17/11/2026.
 - **Nhãn một dòng, ~≤ 24 ký tự, chỉ gồm tên trường + đơn vị.** “Tuỳ chọn”, ví dụ, đơn vị tiền đưa vào `placeholder`;
-  giải thích ngắn vào `title`; giải thích người dùng *cần* biết vào dòng trợ giúp `.field-help` (title không hiện trên điện
-  thoại). Placeholder không thay nhãn. Nguồn: `--domain ux` “Input Labels”, “Form Labels”; `search.py` **không có kết quả
+  giải thích ngắn vào nút ⓘ (`data-tip`, §7); giải thích người dùng *cần* biết vào dòng trợ giúp `.field-help` (title không hiện trên
+  điện thoại). Placeholder không thay nhãn. Nguồn: `--domain ux` “Input Labels”, “Form Labels”; `search.py` **không có kết quả
   phù hợp trong dữ liệu** cho “helper text” (hai truy vấn) — theo `design-skills:ux-writing` (nhãn ngắn, giải thích tách riêng).
 - **Chữ tuỳ chọn `<select>` vừa ô**: rút gọn chữ hiển thị, giữ nguyên `value` gửi backend, tên đầy đủ ở `title`.
 - **Tiêu đề panel / thẻ một dòng**; câu giải thích xuống `panel-sub`. Nút một dòng.
@@ -157,6 +161,7 @@ kiểm: skill `web-layout`.
 | Đang tải / lỗi | `uiLoading(text)`; lỗi `uiError(text, retry)` có `role="alert"` + nút Thử lại | `--domain ux` “Error Recovery”, “Error Messages”; vòng 2 PR8 |
 | Trạng thái rỗng | Nói điều gì đang thiếu + một hành động (`uiEmpty`) | `--domain ux` “Empty States” |
 | Pill / tag | Trạng thái: `uiPill(tone, label, title)`; nhãn trung tính: `uiTag(label, title)` (§3) | `--domain ux` “Color Only” |
+| Trợ giúp ngữ cảnh | Nút ⓘ (`uiInfo(text, label)` hoặc `data-tip="…"`) cạnh chỉ số / tiêu đề cột / nhãn cần giải thích: mở bằng bấm, chạm, Enter; đóng bằng Esc, bấm ra ngoài, cuộn (`popover="auto"`); vùng bấm 24 px. Không đặt `title` trên phần tử không nhận focus (`th`, `span`, `label`); `title` chỉ còn cho tên ngắn của nút / ô chọn. Câu giải thích nêu công thức + ngưỡng, khớp backend | WCAG 1.4.13, 2.5.8; `--domain ux` “Hover vs Tap”, “Consistent Help”; quyết định 21/11/2026 |
 | Logo công ty | Khe cao cố định, `width:auto; object-fit:contain` — không bao giờ kéo giãn | quyết định vòng 1 (logo bị kéo giãn trên báo cáo) |
 
 ## 8. Biểu đồ (web + PDF cùng quy tắc)

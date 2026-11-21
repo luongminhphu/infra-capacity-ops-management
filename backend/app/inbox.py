@@ -26,7 +26,7 @@ LEVELS = ("crit", "bad", "warn", "task", "info")
 LEVEL_RANK = {k: i for i, k in enumerate(LEVELS)}
 LEVEL_LABELS = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO DÕI", "task": "Chờ xử lý", "info": "Thông tin"}
 SOURCE_LABELS = {"capacity": "Capacity", "backup": "Backup", "datastore": "Datastore", "snapshot": "Snapshot VM",
-                 "alarm": "Alarm vCenter", "health": "Sức khoẻ host", "storage": "Storage", "asset": "Thiết bị Data Center", "license": "License", "spend": "Chi phí & hợp đồng",
+                 "alarm": "Alarm vCenter", "health": "Cảm biến host", "storage": "Mảng lưu trữ", "asset": "Thiết bị Data Center", "license": "License", "spend": "Chi phí & hợp đồng",
                  "system": "Hệ thống", "review": "Rà soát owner", "hardware": "Phần cứng máy chủ", "config": "Lệch cấu hình",
                  "lifecycle": "Vòng đời & bảo mật", "contention": "Nghẽn tài nguyên",
                  "dr": "Khôi phục & DR"}

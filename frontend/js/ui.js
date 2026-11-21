@@ -470,7 +470,7 @@ function uiBullet(pct, label) {
 /* uiKpiStrip: one joined band of KPIs (label, value, small unit, sub, optional bullet + status pill). */
 function uiKpiStrip(items) {
   return `<div class="kpi-strip">${items.map(k => `<div class="kpi-cell${k.muted ? ' muted' : ''}">
-      <div class="kpi-l">${esc(k.label)}</div>
+      <div class="kpi-l">${esc(k.label)}${k.tip ? uiInfo(k.tip, k.label) : ''}</div>
       <div class="kpi-v">${k.valueHtml !== undefined ? k.valueHtml : esc(k.value)}${k.unit ? `<small>${esc(k.unit)}</small>` : ''}</div>
       ${k.subHtml !== undefined ? `<div class="kpi-s">${k.subHtml}</div>` : k.sub ? `<div class="kpi-s">${esc(k.sub)}</div>` : ''}
       ${k.pct !== undefined && k.pct !== null ? `<div class="kpi-b">${uiBullet(k.pct, k.label)}${k.status ? uiPill(k.status.cls, k.status.text) : ''}</div>`
@@ -526,12 +526,53 @@ function uiAutoLabel(root) {
 }
 (function () {
   let queued = false;
-  const run = () => { queued = false; uiAutoLabel(document); };
+  const run = () => { queued = false; uiAutoLabel(document); uiTipUpgrade(document); };
   const start = () => {
     run();
     new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(run); } }).observe(document.body, { childList: true, subtree: true });
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+
+
+/* ---------- Contextual help: toggletip ⓘ (MASTER §7 “Trợ giúp ngữ cảnh”) ----------
+   A real button next to a metric, column or field; opens on click, tap or Enter / Space, closes on Esc, a click
+   outside or scroll (native popover="auto"). Works on touch and keyboard, unlike `title`. `uiInfo(text, label)` for
+   generated markup; `data-tip="…"` on any element (static HTML too) appends the same button. Text only, escaped. */
+let uiTipSeq = 0;
+// lucide "info", inline: a template rendered by a view that never calls lucide.createIcons() still shows it.
+const UI_INFO_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>';
+function uiInfo(text, label) {
+  const id = `ui-tip-${++uiTipSeq}`;
+  const name = String(label || '').replace(/\s+/g, ' ').trim();
+  return `<button type="button" class="info-tip" popovertarget="${id}" aria-label="${esc(name ? `Giải thích: ${name}` : 'Giải thích')}">`
+    + `${UI_INFO_SVG}</button><span class="info-tip-pop" id="${id}" popover role="note">${esc(text)}</span>`;
+}
+function uiTipUpgrade(root) {
+  const els = (root || document).querySelectorAll('[data-tip]:not([data-tip-on])');
+  if (!els.length) return;
+  els.forEach(el => {
+    el.setAttribute('data-tip-on', '');
+    el.removeAttribute('title');                       // one explanation, reachable by everyone
+    el.insertAdjacentHTML('beforeend', uiInfo(el.dataset.tip, el.dataset.tipLabel || el.textContent));
+  });
+}
+(function () {
+  // Inside a sortable <th> or a clickable row the button must not also sort / open the row.
+  document.addEventListener('click', (e) => { if (e.target.closest('.info-tip')) e.stopPropagation(); }, true);
+  document.addEventListener('toggle', (e) => {
+    const pop = e.target;
+    if (!(pop instanceof HTMLElement) || !pop.classList.contains('info-tip-pop') || e.newState !== 'open') return;
+    const btn = document.querySelector(`[popovertarget="${pop.id}"]`);
+    if (!btn) return;
+    const r = btn.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight, gap = 6;
+    const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
+    const below = r.bottom + gap + h <= window.innerHeight - 8;
+    pop.style.left = `${left}px`;
+    pop.style.top = `${below ? r.bottom + gap : Math.max(8, r.top - gap - h)}px`;
+  }, true);
+  // Fixed position: a scrolled page would leave the tip behind, so close it.
+  window.addEventListener('scroll', () => { document.querySelectorAll('.info-tip-pop:popover-open').forEach(p => p.hidePopover()); }, { capture: true, passive: true });
 })();
 
 

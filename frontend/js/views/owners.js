@@ -147,7 +147,7 @@ function osBulkBar() {
 async function osAssignDialog(ciIds, label, onDone, opts = {}) {
   let systems;
   try { systems = (await apiRequest('/systems?limit=500')).items.filter(x => x.id !== opts.exclude); } catch (err) { uiAlert(err.message); return; }
-  if (!systems.length) { uiAlert(opts.exclude ? 'Chưa có hệ thống khác để chuyển VM sang — tạo hệ thống mới trước.' : 'Chưa có hệ thống nào — tạo hệ thống trước (Quản lý thông tin → Hệ thống & Owner).'); return; }
+  if (!systems.length) { uiAlert(opts.exclude ? 'Chưa có hệ thống khác để chuyển VM sang — tạo hệ thống mới trước.' : 'Chưa có hệ thống nào — tạo hệ thống trước (Danh mục → Hệ thống & Owner).'); return; }
   uiPanelDialog(`Gán hệ thống — ${esc(label)}`, `
     <div class="form-grid-aligned dc-form">
       <label class="field sp-span2"><span>Hệ thống</span><select id="osaSys">${systems.map(s => `<option value="${esc(s.id)}">${esc(`${s.code} — ${s.name}${s.ownerEmail ? ` (${s.ownerEmail})` : ''}`)}</option>`).join('')}</select></label>
@@ -899,7 +899,7 @@ function rvResultsHtml(s) {
 function rvQueueHtml(q) {
   if (!q || !q.items.length) return '';
   return `<div class="sp-h">Cần gán lại owner (${fmtInt(q.items.length)})</div>
-    <p class="muted-sub">Owner báo chuyển owner / không phải của mình. Gán lại ở Quản lý thông tin → Hệ thống &amp; Owner, rồi bấm Đã gán lại.</p>
+    <p class="muted-sub">Owner báo chuyển owner / không phải của mình. Gán lại ở Danh mục → Hệ thống &amp; Owner, rồi bấm Đã gán lại.</p>
     <div class="table-scroll" role="region" tabindex="0" aria-label="Cần gán lại owner"><table class="data-table">
       <thead><tr><th>VM</th><th>IP</th><th>Kỳ</th><th>Owner hiện tại</th><th>Đề xuất</th><th></th></tr></thead>
       <tbody>${q.items.map(i => `<tr><td>${uiEntityLink('vm', i.vm, i.vcenterKey, false)}<span class="muted-sub">${esc(i.systemCode || '—')}</span></td>

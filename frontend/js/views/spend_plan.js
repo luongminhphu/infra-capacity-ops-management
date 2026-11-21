@@ -171,13 +171,13 @@ function bpLineForm(l) {
   const m = spState.meta, isNew = !l || l.source === 'new';
   const v = l || { kind: 'opex', priority: 'should', vatPct: 10, included: true };
   const fixed = isNew ? '' : l.source === 'extend'
-    ? `<div class="insight-box">Thiết bị dùng tiếp, không thay (Tài sản → Thiết bị Data Center), chưa có Opex bảo hành để gia hạn. Nhập “Giá dự toán” gia hạn bảo hành; khi kế hoạch được duyệt, dòng này tạo Opex Dự kiến kèm danh sách SN.${l.detail ? `<br>${esc(l.detail)}` : ''}</div>`
+    ? `<div class="insight-box">Thiết bị dùng tiếp, không thay (Kiểm kê → Thiết bị Data Center), chưa có Opex bảo hành để gia hạn. Nhập “Giá dự toán” gia hạn bảo hành; khi kế hoạch được duyệt, dòng này tạo Opex Dự kiến kèm danh sách SN.${l.detail ? `<br>${esc(l.detail)}` : ''}</div>`
     : l.source === 'warranty'
     ? `<div class="insight-box">Máy chủ Dell còn chạy, bảo hành Dell (OME) hết trước cuối năm và chưa có Opex gia hạn. Nhập “Giá dự toán”; khi kế hoạch được duyệt, dòng này tạo Opex Dự kiến kèm danh sách service tag.${l.detail ? `<br>${esc(l.detail)}` : ''}</div>`
     : l.source === 'lifecycle'
-    ? `<div class="insight-box">Host ESXi / vCenter hết hỗ trợ chung (EoGS) trước cuối năm (Sức khoẻ hạ tầng → Vòng đời &amp; bảo mật). Nhập “Giá dự toán” nâng cấp; khi kế hoạch được duyệt, dòng này tạo dự án Capex nháp.${l.detail ? `<br>${esc(l.detail)}` : ''}</div>`
+    ? `<div class="insight-box">Host ESXi / vCenter hết hỗ trợ chung (EoGS) trước cuối năm (Cấu hình &amp; bản vá → Vòng đời &amp; bản vá). Nhập “Giá dự toán” nâng cấp; khi kế hoạch được duyệt, dòng này tạo dự án Capex nháp.${l.detail ? `<br>${esc(l.detail)}` : ''}</div>`
     : l.source === 'replace'
-    ? `<div class="insight-box">Thay thế thiết bị dùng từ 5 năm (Tài sản → Thiết bị Data Center). Nhập “Giá dự toán”; khi kế hoạch được duyệt, dòng này tạo dự án Capex nháp.${l.detail ? `<br>${esc(l.detail)}` : ''}</div>`
+    ? `<div class="insight-box">Thay thế thiết bị dùng từ 5 năm (Kiểm kê → Thiết bị Data Center). Nhập “Giá dự toán”; khi kế hoạch được duyệt, dòng này tạo dự án Capex nháp.${l.detail ? `<br>${esc(l.detail)}` : ''}</div>`
     : `<div class="insight-box">${esc(BP_SOURCE[l.source])} ${esc(l.sourceCode || '')}: hiện tại ${spMoney(l.baseNet)} trước VAT${l.terms > 1 ? ` (${esc(l.terms)} kỳ)` : ''}. Để trống “Số tiền kế hoạch” để tính theo % tăng.</div>`;
   return `${fixed}<div class="src-grid">
     ${isNew ? `<label class="field"><span>Loại</span><select id="bpKind">${spOpt('opex', 'Opex (chi phí vận hành)', v.kind)}${spOpt('capex', 'Capex (đầu tư)', v.kind)}</select></label>

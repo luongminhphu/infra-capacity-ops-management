@@ -1,6 +1,6 @@
 """PDF "Sức khoẻ hạ tầng" (A4, HSC): datastore đầy / sắp đầy, mảng lưu trữ, snapshot VM, alarm vCenter, sức khoẻ host.
 
-  Tổng kết → 1 Datastore → 2 Mảng lưu trữ → 3 Snapshot VM → 4 Alarm vCenter → 5 Sức khoẻ host
+  Tổng kết → 1 Datastore → 2 Mảng lưu trữ → 3 Snapshot VM → 4 Alarm vCenter → 5 Cảm biến host
 Numbers come from infra.report_data (same rows as the Sức khoẻ hạ tầng pages and the Excel)."""
 from typing import Any, Dict
 
@@ -111,7 +111,7 @@ def render_html(d: Dict[str, Any], username: str, scope_label: str = "") -> str:
   <div class="section breakable"><div class="section-title">3. Snapshot VM</div>
     <div class="section-sub">Snapshot tồn lâu làm đầy datastore và chậm I/O; snapshot của phần mềm backup đánh dấu “Của backup”.</div>{sn_html}</div>
   <div class="section breakable"><div class="section-title">4. Alarm vCenter</div>{al_html}</div>
-  <div class="section breakable"><div class="section-title">5. Sức khoẻ host</div>
+  <div class="section breakable"><div class="section-title">5. Cảm biến host</div>
     <div class="section-sub">Chỉ host có vấn đề (mất kết nối, cảm biến vàng / đỏ).</div>{hh_html}</div>
 </body></html>"""
 
