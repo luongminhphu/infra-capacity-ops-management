@@ -368,3 +368,34 @@ def test_demo_inbox_has_predictive_disk_and_warranty_groups(db, admin):
     assert all(i["source"] == "hardware" for i in hw)
     from app import alert_rules
     assert "hardware" in alert_rules.SOURCES
+
+
+def test_stale_ome_device_leaves_inbox_with_its_ci(db, admin):
+    """OME source still enabled but no fresh data past CMDB_RETIRE_DAYS (7): the CI builder drops the bare-metal server
+    and retires its CI, and hardware_items() drops it too, so no event is left without its CI."""
+    from app.cmdb import builder
+    from app.cmdb.models import Ci
+    from app.events.service import CiResolver
+    from app import inbox, sources
+    assert admin.post("/api/admin/sources", json={"kind": "ome", "key": "ome-st", "name": "OME stale", "host": "", "demo": True}).status_code == 200
+    sources.invalidate_cache()
+    now = dt.datetime.utcnow()
+    dev = HwDeviceState(source_key="ome-st", device_id=1, service_tag="STALE01", name="bm-stale", model="PowerEdge R650",
+                        status="crit", power_state="on", captured_at=now)
+    db.add(dev)
+    db.commit()
+    try:
+        builder.build_all(db, now=now)
+        ci = db.query(Ci).filter_by(type="physical_server", source_key="STALE01").one()
+        hint = next(i for i in inbox.hardware_items(db) if "bm-stale" in i["title"])["ci"]
+        assert ci.status == "active" and CiResolver(db)(hint) == ci.id         # fresh: listed, event lands on the CI
+
+        dev.captured_at = now - dt.timedelta(days=9)                            # last OME read 9 days ago
+        db.commit()
+        builder.build_all(db, now=now + dt.timedelta(days=8))
+        db.refresh(ci)
+        assert ci.status == "retired"
+        assert not [i for i in inbox.hardware_items(db) if "STALE01" in i["title"]]
+    finally:
+        db.query(Ci).filter_by(type="physical_server", source_key="STALE01").delete(synchronize_session=False)
+        db.commit()

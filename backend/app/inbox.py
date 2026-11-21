@@ -610,10 +610,14 @@ def hardware_items(db: Session) -> List[Dict[str, Any]]:
     behind the baseline (THEO DÕI, grouped)."""
     from .hardware.models import HwAlert, HwComponentHealth, HwDeviceState, HwDiskState, HwFirmwareState, HwPartState
     from .config import get_settings
-    keys = [c.key for c in get_settings().hardware()]
+    s = get_settings()
+    keys = [c.key for c in s.hardware()]
     if not keys:
         return []
-    devs = {(d.source_key, d.device_id): d for d in db.query(HwDeviceState).filter(HwDeviceState.source_key.in_(keys))}
+    # Same window as cmdb/builder._hardware: older device rows have no active CI, so their events would lose it.
+    fresh = dt.datetime.utcnow() - dt.timedelta(days=max(1, int(s.cmdb_retire_days)))
+    devs = {(d.source_key, d.device_id): d for d in db.query(HwDeviceState).filter(HwDeviceState.source_key.in_(keys),
+                                                                                     HwDeviceState.captured_at >= fresh)}
     if not devs:
         return []
 

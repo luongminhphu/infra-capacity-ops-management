@@ -1115,7 +1115,8 @@ Cùng phiên đăng nhập OME của vòng poll, ICO đọc thêm (vẫn chỉ G
 - **ổ đĩa dự báo hỏng → VƯỢT NGƯỠNG** (mỗi ổ một mục);
 - máy có firmware lệch baseline → THEO DÕI (gộp một mục).
 
-Mỗi mục mở thẻ Máy chủ vật lý.
+Mỗi mục mở thẻ Máy chủ vật lý. Máy mà OME không đọc mới quá `CMDB_RETIRE_DAYS` (mặc định 7 ngày) không còn hiện ở đây, giống sổ CI
+(CI đã chuyển *retired*); nguồn ngừng đồng bộ thì xem chip trạng thái nguồn trên thanh trên.
 
 **Đối chiếu bảo hành Dell ↔ Opex** (Tài sản → Thiết bị Data Center, khối *Bảo hành Dell ↔ Opex*; hộp việc nguồn *Thiết bị
 Data Center*). Ghép service tag của máy trong OME với danh sách SN của Opex nhóm bảo hành phần cứng. Mỗi dòng có mã đối soát ổn định:
