@@ -1466,6 +1466,32 @@ mình dùng, **không** thu tiền.
 API: `GET /api/showback?year=`, `PUT /api/showback/prices/{năm}` (Chi phí admin), `GET /api/showback/report.pdf|xlsx?year=`,
 `GET /api/owner/showback` (cổng Owner).
 
+### Điểm sức khoẻ theo cluster / hệ thống (ICO v2 G10a)
+
+**Trang chủ → Điều hành**, khối *Điểm sức khoẻ*; thẻ cluster (`#/entity?type=ci&id=`) và hộp thoại hệ thống có phần phân rã.
+
+- Điểm 0–100 tính từ **sự kiện đang mở** của kho sự kiện (mọi nguồn Hộp việc đã gắn CI) và **sự cố đang mở**:
+
+| Thành phần | Trọng số | Nguồn |
+|---|---|---|
+| Capacity & storage | 20 | capacity, datastore, snapshot, storage |
+| Nghẽn tài nguyên | 15 | contention |
+| Lệch cấu hình | 10 | config |
+| Vòng đời & bảo mật | 15 | lifecycle |
+| Backup & DR | 20 | backup, dr |
+| Phần cứng & alarm | 10 | sức khoẻ host, phần cứng Dell, alarm vCenter |
+| Sự cố đang mở | 10 | sự cố G5 |
+
+- Điểm trừ của một thành phần = trọng số × min(1, tổng hệ số), hệ số mỗi sự kiện: VƯỢT NGƯỠNG 0,6 · CẢNH BÁO 0,35 · THEO DÕI 0,1.
+  Điểm = 100 − tổng điểm trừ. Mức: ≥ 85 AN TOÀN, ≥ 70 THEO DÕI, ≥ 50 CẢNH BÁO, còn lại VƯỢT NGƯỠNG.
+- Thành phần không có nguồn (không có vCenter VMware cho nghẽn / cấu hình / vòng đời; module Backup tắt hoặc chưa có NetBackup) bị bỏ, trọng
+  số chia lại cho phần còn lại — trang ghi rõ phần nào không tính.
+- **Cluster** tính sự kiện của chính cluster, các host, VM trên các host đó và datastore các VM dùng. **Hệ thống** tính sự kiện của VM của
+  nó, host đang chạy VM đó và cluster của host.
+- Mỗi điểm trừ liệt kê sự kiện gây ra, bấm để mở trang nguồn. Mỗi ngày lưu một điểm (xu hướng 90 ngày).
+
+API: `GET /api/health-score`, `GET /api/health-score/entity?ci=<id cluster>|system=<id>`.
+
 ### Cảnh báo vận hành (Cài đặt → Cảnh báo, admin)
 
 Mỗi nguồn (Capacity, Backup, Datastore, Snapshot VM, Alarm vCenter, Sức khoẻ host) có: bật / tắt gửi Discord, **gửi từ mức**
