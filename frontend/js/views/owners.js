@@ -284,6 +284,7 @@ async function osOpen(id) {
      <button class="btn btn-secondary btn-sm" type="button" id="osClone"><i data-lucide="copy"></i>Nhân bản</button><button class="btn btn-primary btn-sm" type="button" id="osEdit"><i data-lucide="pencil"></i>Sửa</button>` : ''}`);
   drIntoSystemDialog(id);
   sbIntoSystemDialog(id);
+  hsIntoSystemDialog(id);
   const edit = $('#osEdit');
   if (edit) edit.onclick = () => osForm(s);
   const cln = $('#osClone');

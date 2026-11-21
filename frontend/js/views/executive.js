@@ -219,6 +219,7 @@ function renderExecutiveBrief(brief) {
    brief, history and vmChanges, built server-side by the same functions as the single endpoints.
    The brief scope rule ('import' -> 'all') is applied server-side. */
 async function renderExecutiveView() {
+  renderHealthScores();
   renderExecutiveKpis();
   renderExecutiveTopRisk();
   let d = null, error = null;
