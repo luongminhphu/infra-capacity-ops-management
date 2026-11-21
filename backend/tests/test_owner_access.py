@@ -279,7 +279,7 @@ NOT_FULL_ONLY = {
     "/api/auth/passkey/login/options", "/api/auth/passkey/login/verify",              # sign-in itself
     "/api/auth/passkey/invite", "/api/auth/passkey/register/options", "/api/auth/passkey/register/verify",  # invite link / own passkey
     "/api/auth/me",                                                                   # any scope: picks the shell
-    "/api/owner/systems", "/api/owner/vms",                                           # owner portal (get_owner_user)
+    "/api/owner/systems", "/api/owner/vms", "/api/owner/showback",                    # owner portal (get_owner_user)
     "/api/owner/reviews", "/api/owner/reviews/{cid}", "/api/owner/reviews/{cid}/items",  # owner's review decisions (G3b)
 }
 
@@ -311,3 +311,14 @@ def test_owner_filter_on_executive_aggregate(app_, admin, owners, latest):  # no
     assert "ownerScope" not in plain                                              # contract of the unfiltered response
     a = admin.get(f"/api/dashboard/executive?systems={owners['B']}").json()
     assert a["ownerScope"] == "Đang lọc theo owner — hệ thống: SYS-9002"
+
+
+def test_owner_showback_only_own_systems(app_, admin, owners, latest):  # noqa: F811
+    """G9e: an owner sees the cost of the systems they own / back up, never another owner's (IDOR)."""
+    a, b = _login(app_, "owner.a@corp.example"), _login(app_, "owner.b@corp.example")
+    ra, rb = a.get("/api/owner/showback").json(), b.get("/api/owner/showback").json()
+    assert sorted(g["label"] for g in ra["bySystem"]) == ["SYS-9001 — Hệ thống A", "SYS-9002 — Hệ thống B"]
+    assert [g["label"] for g in rb["bySystem"]] == ["SYS-9002 — Hệ thống B"] and [v["vm"] for v in rb["vms"]] == ["acc-b1"]
+    assert b.get("/api/showback").status_code == 403                    # the full page stays closed to owner accounts
+    full = admin.get("/api/showback").json()
+    assert full["totals"]["vms"] == len(VMS)                            # every VM costed, those of no system included

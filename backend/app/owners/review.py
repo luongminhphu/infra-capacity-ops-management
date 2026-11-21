@@ -553,7 +553,6 @@ def not_cleaned(db: Session, today: dt.date) -> List[ReviewItem]:
 # ================================================================ G3b — results
 def summary(db: Session, c: ReviewCampaign) -> Dict[str, Any]:
     """Results of a campaign (page, PDF, Excel): response rate, VMs per decision, reclaimed resources (+ VND)."""
-    s = get_settings()
     items = db.query(ReviewItem).filter(ReviewItem.campaign_id == c.id).order_by(ReviewItem.owner_email, ReviewItem.vm_name).all()
     owned = [i for i in items if i.owner_email]
     decided = [i for i in owned if i.decision]
@@ -580,7 +579,9 @@ def summary(db: Session, c: ReviewCampaign) -> Dict[str, Any]:
                      "decidedAt": i.decided_at.isoformat() + "Z" if i.decided_at else None,
                      "escalated": i.escalated_at is not None, "verified": i.verified_at is not None,
                      "resolved": i.resolved_at is not None, "vcpu": vcpu, "ramGB": ram, "diskGB": disk, "reclaim": r})
-    costs = (s.review_unit_cost_vcpu, s.review_unit_cost_ram_gb, s.review_unit_cost_disk_gb)
+    from ..showback import service as showback      # unit prices of the fiscal year (G9e); REVIEW_UNIT_COST_* when not set
+    pr = showback.prices(db, showback.fiscal_year(db))
+    costs = (pr["vcpu"], pr["ram_gb"], pr["disk_gb"].get("", 0))
     monthly = round(rec["vcpu"] * costs[0] + rec["ramGB"] * costs[1] + rec["diskGB"] * costs[2]) if any(costs) else None
     per_owner: Dict[str, Dict[str, int]] = {}
     for i in owned:

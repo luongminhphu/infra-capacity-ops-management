@@ -277,7 +277,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 |---|---|
 | Capacity & vận hành | Báo cáo Vận hành / Kỹ thuật (PDF), danh sách host & VM (Excel), dữ liệu tổng hợp (CSV) |
 | **Hạ tầng & phần cứng** | **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bảo mật** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
-| **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
+| **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
 | Quy hoạch & Sizing | Quy hoạch tài nguyên (PDF), Nhu cầu năm & kế hoạch năm sau (PDF, Excel), Sizing (PDF đầy đủ / rút gọn, Excel, mẫu nhập) |
 | License & Inventory | Tổng quan license (PDF), đánh giá license, ESXi & phần cứng, HĐH guest (Excel) |
 | Backup | Hiện trạng Backup (PDF), thống kê backup (Excel), Khôi phục & DR (PDF + Excel) |
@@ -1446,6 +1446,25 @@ Menu **Vận hành → Backup → Khôi phục & DR** (`#/backup/dr`, cần modu
 - DEMO: khi chưa có hệ thống nào, tạo 2 hệ thống mẫu (mức 1, 2) và một lần diễn tập cũ để trang có ví dụ.
 
 API: `GET /api/dr`, `POST /api/dr/drills`, `DELETE /api/dr/drills/{id}` (ghi: admin), `GET /api/dr/report.pdf|xlsx`.
+
+### Chi phí hạ tầng theo hệ thống — showback (ICO v2 G9e)
+
+Menu **Quản lý thông tin → Hệ thống & Owner → Chi phí (showback)** (`#/owners/showback`). Showback: cho owner / phòng ban thấy chi phí hạ tầng
+mình dùng, **không** thu tiền.
+
+- **Đơn giá nội bộ** theo năm tài chính, đồng / đơn vị / tháng: vCPU, GB RAM, GB disk (mặc định + riêng từng mảng storage đang theo dõi),
+  GB backup (front-end), VM Windows (license). Quản trị Chi phí sửa trên trang; *Lưu* thay toàn bộ đơn giá của năm.
+  Năm chưa có đơn giá: vCPU / RAM / disk lấy `REVIEW_UNIT_COST_*` như trước. Tiết kiệm của kỳ rà soát owner (G3b) dùng cùng bảng này.
+- **Gợi ý đơn giá** (chỉ để tham khảo): Opex hạ tầng của năm (nhóm bảo hành phần cứng, license, bảo trì DC) / 12 + Capex 5 năm gần nhất / 60,
+  chia vCPU 50 % · RAM 35 % · disk 15 % theo tài nguyên đang cấp. Đơn giá dùng là số người duyệt nhập.
+- **Chi phí một VM / tháng** = vCPU × giá + RAM × giá (chỉ VM đang bật) + disk cấp phát × giá tầng storage + disk đã dùng × giá backup (nếu VM
+  có bản backup trong catalog) + license Windows (VM Windows đang bật). Mỗi phần làm tròn một lần (đồng).
+- Gom theo **hệ thống**, **phòng ban** (của hệ thống) và **cluster**; VM chưa thuộc hệ thống nằm ở dòng *Chưa có owner* — tổng các nhóm luôn
+  bằng tổng mọi VM.
+- Hộp thoại hệ thống có khối chi phí; **cổng Owner** có cột *Chi phí hạ tầng / tháng* — owner chỉ thấy hệ thống của mình.
+
+API: `GET /api/showback?year=`, `PUT /api/showback/prices/{năm}` (Chi phí admin), `GET /api/showback/report.pdf|xlsx?year=`,
+`GET /api/owner/showback` (cổng Owner).
 
 ### Cảnh báo vận hành (Cài đặt → Cảnh báo, admin)
 

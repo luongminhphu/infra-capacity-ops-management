@@ -38,6 +38,17 @@ def my_systems(p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depend
     return {"items": [service.out(s, counts.get(s.id, 0)) for s in systems], "accessScope": p.user.access_scope or "full"}
 
 
+@router.get("/showback")
+def my_showback(p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depends(get_db)):
+    """Monthly infrastructure cost of the systems this user owns / backs up (showback G9e) — never another owner's."""
+    from ..showback import service as showback
+    ids = [s.id for s in _scope(db, p)]
+    rep = showback.report(db, system_ids=ids, with_basis=False)
+    return {"year": rep["year"], "bySystem": rep["bySystem"], "totals": rep["totals"],
+            "vms": [{k: v[k] for k in ("vm", "ip", "vcenterKey", "poweredOn", "vcpu", "ramGB", "diskGB", "cost")} | {"system": (v["system"] or {}).get("code")}
+                    for v in rep["vms"]]}
+
+
 @router.get("/vms")
 def my_vms(system: Optional[int] = Query(default=None, ge=1), p: OwnerPrincipal = Depends(get_owner_user),
            db: Session = Depends(get_db)):

@@ -15,13 +15,20 @@ function showOwnerShell(user) {
   ownerShellRoute();
 }
 
+/* Monthly infrastructure cost of one of the owner's systems (showback G9e; the server only returns the owner's systems). */
+function opCost(id) {
+  const g = opState.showback && opState.showback.bySystem.find(x => x.key === id);
+  return g ? uiMoney(g.total) : '—';
+}
+
 async function renderOwnerPortal() {
   const mount = $('#ownerMount');
   mount.innerHTML = uiLoading();
   try {
     const q = opState.system ? `?system=${encodeURIComponent(opState.system)}` : '';
-    const [sys, vms, rv] = await Promise.all([apiRequest('/owner/systems'), apiRequest(`/owner/vms${q}`), apiRequest('/owner/reviews')]);
-    opState.systems = sys.items; opState.vms = vms.items; opState.reviews = rv.items;
+    const [sys, vms, rv, sb] = await Promise.all([apiRequest('/owner/systems'), apiRequest(`/owner/vms${q}`), apiRequest('/owner/reviews'),
+      apiRequest('/owner/showback').catch(() => null)]);
+    opState.systems = sys.items; opState.vms = vms.items; opState.reviews = rv.items; opState.showback = sb;
   } catch (err) { mount.innerHTML = uiError(err.message); return; }
   if (!opState.systems.length) {
     mount.innerHTML = `<section class="panel">${uiEmpty('Tài khoản của bạn chưa là owner hay người thay thế của hệ thống nào. Liên hệ nhóm hạ tầng nếu đây là nhầm lẫn.')}</section>`;
@@ -30,7 +37,8 @@ async function renderOwnerPortal() {
   const opt = (v, t) => `<option value="${esc(v)}"${String(v) === String(opState.system) ? ' selected' : ''}>${esc(t)}</option>`;
   const cards = opState.systems.map(s => `<tr><td><b>${esc(s.name)}</b><span class="muted-sub mono">${esc(s.code)}</span></td>
       <td>${esc([s.project, s.department].filter(Boolean).join(' · ') || '—')}</td><td>${uiTag(s.criticalityLabel)}</td>
-      <td>${esc(s.envLabel)}</td><td class="num">${fmtInt(s.vmCount)}</td></tr>`).join('');
+      <td>${esc(s.envLabel)}</td><td class="num">${fmtInt(s.vmCount)}</td>
+      <td class="num">${opCost(s.id)}</td></tr>`).join('');
   const rows = opState.vms.map(v => `<tr><td><b>${esc(v.vm)}</b><span class="muted-sub">${esc(v.vcenterKey)} · ${esc(v.cluster || '—')}</span></td>
       <td class="mono">${esc(v.ip || '—')}</td><td>${esc(v.systemCode)}</td><td>${v.powerOn ? uiPill('ok', 'Bật') : uiPill('na', 'Tắt')}</td>
       <td class="num">${esc(uiNumber(v.vcpu))}</td><td class="num">${esc(uiNumber(v.ramGB))}</td></tr>`).join('');
@@ -43,7 +51,7 @@ async function renderOwnerPortal() {
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Hệ thống của bạn (${fmtInt(opState.systems.length)})</div>
       <p class="panel-sub">Hệ thống bạn là owner hoặc người thay thế. Nhóm hạ tầng dùng danh sách này để hỏi bạn xác nhận VM trong đợt rà soát 6 tháng.</p>
       <div class="table-scroll" role="region" tabindex="0" aria-label="Hệ thống"><table class="data-table">
-        <thead><tr><th>Hệ thống</th><th>Dự án · phòng ban</th><th>Mức quan trọng</th><th>Môi trường</th><th class="num">VM</th></tr></thead>
+        <thead><tr><th>Hệ thống</th><th>Dự án · phòng ban</th><th>Mức quan trọng</th><th>Môi trường</th><th class="num">VM</th><th class="num">Chi phí hạ tầng / tháng</th></tr></thead>
         <tbody>${cards}</tbody></table></div></section>
     <section class="table-card"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">VM (${fmtInt(opState.vms.length)})</div>
       <div class="panel-toolbar"><select id="opSystem" aria-label="Lọc theo hệ thống">${opt('', 'Mọi hệ thống của bạn')}${opState.systems.map(s => opt(s.id, `${s.code} — ${s.name}`)).join('')}</select></div></div>

@@ -1,0 +1,48 @@
+"""Chi phí hạ tầng theo hệ thống (showback, ICO v2 G9e): report (every signed-in user), unit prices (Chi phí admin), PDF / Excel."""
+import json
+from typing import Any, Dict, Optional
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
+
+from ..database import get_db
+from ..downloads import attachment
+from ..features import require_feature
+from ..models import AuditLog, User
+from ..security import get_current_user
+from ..showback import service
+from ..spend.roles import require_spend
+
+router = APIRouter(prefix="/api/showback", tags=["showback"])
+YEAR = Query(default=None, ge=2000, le=2100)
+
+
+@router.get("")
+def report(year: Optional[int] = YEAR, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return service.report(db, year)
+
+
+@router.put("/prices/{year}", dependencies=[Depends(require_feature("spend"))])
+def save_prices(year: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
+    """VND per unit per month of a fiscal year; replaces every price of that year."""
+    try:
+        service.save_prices(db, year, data, user.username)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    db.add(AuditLog(username=user.username, action="showback.prices", detail=json.dumps({"year": year, **data}, ensure_ascii=False, default=str)))
+    db.commit()
+    return service.report(db, year)
+
+
+@router.get("/report.xlsx")
+def report_xlsx(year: Optional[int] = YEAR, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..excel_showback import build_xlsx
+    d = service.report(db, year)
+    return attachment(build_xlsx(d), f"ICO_Showback_{d['year']}.xlsx")
+
+
+@router.get("/report.pdf")
+def report_pdf(year: Optional[int] = YEAR, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..report_showback import build_pdf
+    d = service.report(db, year)
+    return attachment(build_pdf(d, user.display_name or user.username), f"ICO_Showback_{d['year']}.pdf")

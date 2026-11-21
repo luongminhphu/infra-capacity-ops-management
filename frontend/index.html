@@ -148,6 +148,7 @@
       <section id="viewLifecycle" class="view-section hidden"><div id="lifecycleMount"></div></section>
       <section id="viewContention" class="view-section hidden"><div id="contentionMount"></div></section>
       <section id="viewDr" class="view-section hidden"><div id="drMount"></div></section>
+      <section id="viewShowback" class="view-section hidden"><div id="showbackMount"></div></section>
       <section id="viewOwners" class="view-section hidden"><div id="ownersMount"></div></section>
       <section id="viewArchive" class="view-section hidden"><div id="archiveMount"></div></section>
       <section id="viewBom" class="view-section hidden"><div id="bomMount"></div></section>
@@ -755,6 +756,19 @@
               </div>
               <div class="report-grid">
                 <article class="report-card">
+                  <div class="report-card-icon"><i data-lucide="receipt"></i></div>
+                  <div class="report-card-body"><div class="report-card-title">Chi phí hạ tầng theo hệ thống (showback)</div>
+                    <p class="report-card-desc">Chi phí mỗi tháng theo hệ thống, phòng ban, cluster và từng VM theo đơn giá nội bộ của năm tài chính.</p></div>
+                  <details class="rpt-opts"><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
+                    <div class="rpt-opt-grid"><label class="field"><span>Năm tài chính</span><input type="number" min="2020" max="2100" data-opt="sb.year" placeholder="năm nay"/></label></div>
+                  </details>
+                  <div class="report-card-actions">
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="sb-pdf"><i data-lucide="file-text"></i>PDF</button>
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="sb-xlsx"><i data-lucide="sheet"></i>Excel</button>
+                    <button class="btn btn-ghost btn-sm" type="button" data-nav-link="systems-showback">Mở trang</button>
+                  </div>
+                </article>
+                <article class="report-card">
                   <div class="report-card-icon"><i data-lucide="list-tree"></i></div>
                   <div class="report-card-body"><div class="report-card-title">Danh sách VM theo hệ thống</div>
                     <p class="report-card-desc">Từng hệ thống: owner, backup, support, mức quan trọng, VM (cấu hình, HĐH, IP, backup) và VM chưa thuộc hệ thống nào.</p></div>
@@ -1356,6 +1370,7 @@
 <script src="js/views/lifecycle.js?v=__ASSET_V__"></script>
 <script src="js/views/contention.js?v=__ASSET_V__"></script>
 <script src="js/views/dr.js?v=__ASSET_V__"></script>
+<script src="js/views/showback.js?v=__ASSET_V__"></script>
 <script src="js/views/owners.js?v=__ASSET_V__"></script>
 <script src="js/owner_scope.js?v=__ASSET_V__"></script>
 <script src="js/views/owner_portal.js?v=__ASSET_V__"></script>
