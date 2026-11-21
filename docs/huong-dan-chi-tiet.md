@@ -281,6 +281,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | Quy hoạch & Sizing | Quy hoạch tài nguyên (PDF), Nhu cầu năm & kế hoạch năm sau (PDF, Excel), Sizing (PDF đầy đủ / rút gọn, Excel, mẫu nhập) |
 | License & Inventory | Tổng quan license (PDF), đánh giá license, ESXi & phần cứng, HĐH guest (Excel) |
 | Backup | Hiện trạng Backup (PDF), thống kê backup (Excel), Khôi phục & DR (PDF + Excel) |
+| **Tuân thủ** (chỉ admin) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói |
 | Chi phí & ngân sách | Kế hoạch ngân sách IT (PDF + Excel); **Báo cáo theo hồ sơ**: lối tắt tới Kế hoạch năm sau, Cải tạo, Báo giá, BOM — mỗi hồ sơ xuất từ trang của nó |
 
 - **Quy tắc:** tính năng nào có báo cáo (PDF / Excel / CSV) thì báo cáo đó cũng có ở đây. Báo cáo của một hồ sơ (kế hoạch, cải tạo,
@@ -1508,6 +1509,27 @@ cùng trang; email người phụ trách chỉ dùng cho nhắc hạn). Mỗi k�
 URL webhook / bot token lưu mã hoá, chỉ nhận đúng host của dịch vụ, không theo redirect; nội dung escape theo từng dịch vụ (Discord /
 Teams markdown, Slack `& < >`, Telegram gửi chữ thường không định dạng), tắt mention / xem trước link. Pod cần ra được host tương ứng
 (`discord.com`, `*.webhook.office.com` / `*.logic.azure.com`, `hooks.slack.com`, `api.telegram.org`) cổng 443.
+
+### Gói bằng chứng ISO 27001 (Tài liệu → Báo cáo → Tuân thủ, admin)
+
+- Chọn **kỳ** `YYYY-Qn` (quý) hoặc `YYYY` (năm); để trống = quý trước. `GET /api/evidence/iso27001.zip?period=` (chỉ admin) trả
+  một file .zip mở được trên máy không có ICO:
+  - `00_Tong_hop.pdf`: mục lục, từng control với chỉ số chính và danh sách file kèm SHA-256;
+  - mỗi control một thư mục, file lấy từ báo cáo sẵn có (không tính lại):
+    - **A.5.30**: Khôi phục & DR (PDF + Excel);
+    - **A.8.6**: Capacity Vận hành (PDF), Nghẽn tài nguyên, Nhu cầu năm & kế hoạch năm sau (Excel);
+    - **A.8.8**: Vòng đời & bảo mật;
+    - **A.8.9**: Baseline cấu hình (lệch + ngoại lệ đã duyệt);
+    - **A.8.13**: Backup 30 ngày (PDF), bản khôi phục được / immutable (Excel);
+    - **A.8.32**: nhật ký thay đổi vCenter + yêu cầu ServiceDesk ghép VM trong kỳ;
+    - **A.5.9 / A.5.18**: kết quả các kỳ rà soát owner mở trong kỳ;
+  - control không có dữ liệu vẫn có thư mục với `KHONG_CO_DU_LIEU.txt`; phần lỗi ghi “Không lập được phần này”;
+  - `manifest.json` (kỳ, người lập, chỉ số, SHA-256 + dung lượng mọi file) và `SHA256SUMS.txt` — kiểm bằng
+    `sha256sum -c SHA256SUMS.txt`.
+- Diễn tập, thay đổi, yêu cầu ServiceDesk, rà soát owner lọc theo kỳ; capacity, lỗ hổng, cấu hình, độ phủ backup là trạng thái
+  lúc lập gói — nên xuất ngay sau cuối kỳ.
+- Mỗi lần xuất ghi nhật ký (`evidence.iso27001`); PDF tổng hợp vào **Kho báo cáo** (chỉ admin đọc được bản lưu, kho giữ SHA-256
+  của chính PDF).
 
 ### Báo cáo vận hành tháng (Cài đặt → Cảnh báo → Báo cáo tháng, admin)
 

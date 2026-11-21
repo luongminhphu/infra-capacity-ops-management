@@ -644,7 +644,7 @@ class ReportArchive(Base):
 
     id = Column(Integer, primary_key=True)
     kind = Column(String(32), nullable=False, index=True)        # capacity | backup | license | sizing | spend | renovation | other
-    scope = Column(String(8), nullable=False, default="general")  # general | spend (needs a spend role to read)
+    scope = Column(String(8), nullable=False, default="general")  # general | spend (needs a spend role to read) | admin
     title = Column(String(255), nullable=False)
     filename = Column(String(255), nullable=False)
     params = Column(String(1000))                                # query string of the export (without secrets)
