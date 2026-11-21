@@ -1,0 +1,54 @@
+"""PDF "Chi phí hạ tầng theo hệ thống" (showback, A4, HSC) — ICO v2 G9e. Numbers from showback.service.report.
+
+  Tổng kết → 1 Theo hệ thống → 2 Theo phòng ban → 3 Đơn giá và cách tính"""
+from typing import Any, Dict
+
+from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, now_str, stat_tiles_html, vn as _vn
+
+
+def _rows(groups):
+    return [[esc(g["label"]), _vn(g["vms"]), _vn(g["vcpu"]), _vn(g["ramGB"]), _vn(g["diskGB"]), _vn(g["cpu"] + g["ram"]), _vn(g["disk"] + g["backup"]),
+             _vn(g["license"]), f"<b>{_vn(g['total'])}</b>"] for g in groups]
+
+
+def render_html(d: Dict[str, Any], username: str) -> str:
+    generated = now_str()
+    t, pr = d["totals"], d["prices"]
+    head = ["VM", "vCPU", "RAM (GB)", "Disk (GB)", "CPU + RAM", "Disk + backup", "License", "Tổng / tháng"]
+    top = d["bySystem"][:3]
+    headline = f"Hạ tầng ảo hoá: {_vn(t['total'])} đ / tháng cho {_vn(t['vms'])} VM (năm tài chính {d['year']}, đơn giá nội bộ, chưa VAT)."
+    lst = "".join(f'<li class="rec-sum-item"><span class="rec-num">{i}</span><span class="rec-sum-text">{esc(g["label"])}: {_vn(g["total"])} đ / tháng '
+                  f'({_vn(g["vms"])} VM)</span></li>' for i, g in enumerate(top, 1))
+    tiles = stat_tiles_html([
+        {"label": "Tổng / tháng", "value": _vn(t["total"]), "sub": "đồng, chưa VAT", "cls": "na"},
+        {"label": "CPU + RAM", "value": _vn(t["cpu"] + t["ram"]), "sub": "VM đang bật", "cls": "na"},
+        {"label": "Disk + backup", "value": _vn(t["disk"] + t["backup"]), "sub": "", "cls": "na"},
+        {"label": "License Windows", "value": _vn(t["license"]), "sub": "", "cls": "na"}])
+    b = d.get("basis") or {}
+    prices = _table(["Hạng mục", "Đơn giá (đ / tháng)"],
+                    [["vCPU", _vn(pr["vcpu"])], ["GB RAM", _vn(pr["ram_gb"])], ["GB disk (mặc định)", _vn(pr["disk_gb"].get("", 0))],
+                     ["GB backup (front-end)", _vn(pr["backup_gb"])], ["VM Windows (license)", _vn(pr["win_vm"])]], (1,))
+    note = (f"Gợi ý từ chi phí: Opex hạ tầng năm {d['year']} {_vn(b.get('opexYear'))} đ / 12 + Capex 5 năm {_vn(b.get('capex5y'))} đ / 60 = "
+            f"{_vn(b.get('monthly'))} đ / tháng, chia vCPU 50 % · RAM 35 % · disk 15 % theo tài nguyên đang cấp. Đơn giá dùng là số người duyệt nhập.") if b else ""
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Chi phí hạ tầng theo hệ thống', generated)}{exec_visual_css()}</style></head>
+<body>
+  <div class="cover-header"><div>
+    <div class="eyebrow">Infrastructure Capacity Ops · Showback · {esc(generated.split(' ')[-1])}</div>
+    <div class="cover-title" style="margin-bottom:6px;">Chi phí hạ tầng theo hệ thống — năm {d['year']}</div>
+    <div class="meta-row"><span>Showback (không thu tiền)</span><span>Lập bởi: <b>{esc(username)}</b></span></div>
+  </div></div>
+  <div class="exec-brief na">
+    <div class="exec-brief-head"><span class="exec-brief-title">Tổng kết</span></div>
+    <div class="exec-brief-headline">{esc(headline)}</div>
+    {f'<ol class="rec-sum">{lst}</ol>' if lst else ''}
+    <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
+  </div>
+  <div class="section breakable"><div class="section-title">1. Theo hệ thống (đồng / tháng)</div>{_table(['Hệ thống'] + head, _rows(d['bySystem']), tuple(range(1, 9)))}</div>
+  <div class="section breakable"><div class="section-title">2. Theo phòng ban (đồng / tháng)</div>{_table(['Phòng ban'] + head, _rows(d['byDepartment']), tuple(range(1, 9)))}</div>
+  <div class="section"><div class="section-title">3. Đơn giá và cách tính</div>{prices}
+    <div class="small-note">VM tắt chỉ tính disk và backup. Backup tính theo dung lượng đã dùng của VM có bản backup trong catalog. {esc(note)}</div></div>
+</body></html>"""
+
+
+def build_pdf(d: Dict[str, Any], username: str) -> bytes:
+    return html_to_pdf_bytes(render_html(d, username))

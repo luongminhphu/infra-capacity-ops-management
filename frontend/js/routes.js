@@ -61,6 +61,8 @@ const PAGES = [
       desc: 'Danh sách ESXi host và VM đã đồng bộ hoặc import, kèm mức sử dụng; xuất Excel theo bộ lọc.', scope: ['vcenter', 'cluster', 'host', 'footprint', 'owner'] },
     { id: 'systems', view: 'owners', sub: 'systems', icon: 'users', label: 'Hệ thống & Owner', title: 'Hệ thống & Owner',
       desc: 'Hệ thống nghiệp vụ, owner (Team Lead) và VM thuộc từng hệ thống; nhập / xuất Excel.', scope: [] },
+    { id: 'systems-showback', view: 'showback', icon: 'receipt', label: 'Chi phí (showback)', title: 'Hệ thống & Owner — chi phí hạ tầng',
+      desc: 'Chi phí hạ tầng mỗi tháng theo hệ thống / phòng ban / cluster theo đơn giá nội bộ năm tài chính (showback, không thu tiền).', scope: [] },
     { id: 'systems-unowned', view: 'owners', sub: 'unowned', icon: 'user-x', label: 'VM chưa có owner', title: 'VM chưa có owner',
       desc: 'VM trong sổ CI chưa thuộc hệ thống nào và tỷ lệ phủ owner.', scope: [] },
     { id: 'dc-assets', view: 'dcassets', icon: 'server-cog', label: 'Thiết bị Data Center', title: 'Thiết bị Data Center',
@@ -171,7 +173,7 @@ const MENU = [
   { label: 'Quản lý thông tin', entries: [
     { key: 'assets', label: 'Tài sản', icon: 'server', tabs: [
       ['dc-assets', '', 'Thiết bị Data Center'], ['inventory', 'inventory', 'Host & VM'], ['lic-hardware', 'hardware', 'ESXi & phần cứng'], ['lic-os', 'os', 'Hệ điều hành']] },
-    { key: 'owners', label: 'Hệ thống & Owner', icon: 'users', tabs: [['systems', '', 'Hệ thống'], ['systems-unowned', 'unowned', 'VM chưa có owner']] },
+    { key: 'owners', label: 'Hệ thống & Owner', icon: 'users', tabs: [['systems', '', 'Hệ thống'], ['systems-unowned', 'unowned', 'VM chưa có owner'], ['systems-showback', 'showback', 'Chi phí (showback)']] },
     { key: 'license', label: 'License', icon: 'badge-check', tabs: [
       ['lic-assess', '', 'Đánh giá & quyền sử dụng'], ['lic-snapshots', 'snapshots', 'Snapshot']] },
     { key: 'budget', label: 'Ngân sách & chi phí', icon: 'wallet', tabs: [
@@ -243,6 +245,7 @@ const VIEWS = {
   lifecycle: { section: '#viewLifecycle', render: () => callIf('renderLifecycleView') },
   contention: { section: '#viewContention', render: () => callIf('renderContentionView') },
   dr: { section: '#viewDr', render: () => callIf('renderDrView') },
+  showback: { section: '#viewShowback', render: () => callIf('renderShowbackView') },
   incidents: { section: '#viewIncidents', render: () => callIf('renderIncidentsView') },
   changes: { section: '#viewChanges', render: () => callIf('renderChangesView') },
   itsm: { section: '#viewItsm', render: () => callIf('renderItsmView'),

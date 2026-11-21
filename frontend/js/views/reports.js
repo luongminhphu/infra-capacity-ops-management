@@ -201,6 +201,11 @@ function rptAnnual(fmt) {
   return rptGet(`/itsm/annual/report.${fmt}`, y ? new URLSearchParams({ year: y }) : null, `ICO_Nhu_cau_ha_tang.${fmt}`);
 }
 
+function rptShowback(fmt) {
+  const y = rptOpt('sb.year', '');
+  return rptGet(`/showback/report.${fmt}`, y ? new URLSearchParams({ year: y }) : null, `ICO_Showback.${fmt}`);
+}
+
 async function rptLicense(run, ready) {
   await licLoad(false);
   if (!ready(licState())) throw new Error('Chưa tải được dữ liệu license / inventory (cần đồng bộ vCenter trước).');
@@ -238,6 +243,8 @@ const RPT_ACTIONS = {
   'lc-xlsx': { label: 'Vòng đời & bảo mật (Excel)', run: () => rptGet('/lifecycle/report.xlsx', null, 'ICO_Vong_doi_bao_mat.xlsx') },
   'dr-pdf': { label: 'Khôi phục & DR (PDF)', run: () => rptGet('/dr/report.pdf', null, 'ICO_Khoi_phuc_DR.pdf') },
   'dr-xlsx': { label: 'Khôi phục & DR (Excel)', run: () => rptGet('/dr/report.xlsx', null, 'ICO_Khoi_phuc_DR.xlsx') },
+  'sb-pdf': { label: 'Chi phí hạ tầng theo hệ thống (PDF)', run: () => rptShowback('pdf') },
+  'sb-xlsx': { label: 'Chi phí hạ tầng theo hệ thống (Excel)', run: () => rptShowback('xlsx') },
   'hw-pdf': { label: 'Phần cứng máy chủ (PDF)', run: () => rptGet('/hardware/report.pdf', rptHwQuery(), 'ICO_Suc_khoe_phan_cung.pdf') },
   'hw-xlsx': { label: 'Phần cứng máy chủ (Excel)', run: () => rptGet('/hardware/report.xlsx', rptHwQuery(), 'ICO_Suc_khoe_phan_cung.xlsx') },
   'ci-xlsx': { label: 'Sổ CI (Excel)', run: () => {
