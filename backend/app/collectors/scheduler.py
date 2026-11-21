@@ -519,6 +519,13 @@ def _health_scores() -> Optional[Dict[str, Any]]:
         return None
 
 
+def _monthly_report() -> Optional[Dict[str, Any]]:
+    """Báo cáo vận hành tháng (G10b): build + e-mail last month's report once, from the first working day of the month."""
+    from ..monthly import service
+    with SessionLocal() as db:
+        return service.tick(db)
+
+
 def _owner_reviews() -> Optional[Dict[str, Any]]:
     """Open the review campaign of the period (once) and send its pending e-mails (owners/review.py)."""
     from ..owners import review
@@ -610,6 +617,10 @@ async def scheduler_loop(app_settings: Settings):
             from .. import metrics
             rolled = await asyncio.to_thread(jobruns.timed, "metrics", metrics.maybe_rollup, none_is="skipped")
             await asyncio.to_thread(jobruns.timed, "score", _health_scores, none_is="skipped")   # one point per day (G10a)
+            try:       # monthly report e-mail (G10b): recorded in job_runs, never stops the round
+                await asyncio.to_thread(jobruns.timed, "monthly", _monthly_report, none_is="skipped")
+            except Exception:  # noqa: BLE001
+                logger.exception("Monthly report failed")
             from ..lifecycle import tls
             try:       # TLS certificates of every source, once a day (G9b); recorded in job_runs, never stops the round
                 await asyncio.to_thread(jobruns.timed, "tls", tls.maybe_scan, none_is="skipped")

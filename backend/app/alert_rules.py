@@ -1,4 +1,4 @@
-"""Operations alert rules (Cài đặt → Cảnh báo): which inbox items go to Discord, at which level, to which
+"""Operations alert rules (Cài đặt → Cảnh báo): which inbox items go to Discord / Teams / e-mail, at which level, to which
 channels, and quiet hours. Stored in app_settings (value ≤ 255 characters):
   alerts.<source> = "<enabled 0|1>|<min level crit|bad|warn>|<channel ids comma separated, empty = all>"
   alerts.quiet    = "<enabled 0|1>|HH:MM|HH:MM"          (Vietnam time; during it only VƯỢT NGƯỠNG is sent)
@@ -103,7 +103,7 @@ def out(db: Session, channels: List[Any]) -> Dict[str, Any]:
         "rules": [{"source": s, "label": SOURCES[s][0], "enabled": r.enabled, "minLevel": r.min_level,
                    "channels": list(r.channels)} for s, r in rules(db).items()],
         "quiet": {"enabled": q.enabled, "start": q.start, "end": q.end, "activeNow": q.active()},
-        "channels": [{"id": str(c.id), "name": c.name} for c in channels],
+        "channels": [{"id": str(c.id), "name": c.name, "kind": c.kind} for c in channels],
         "levels": [{"key": k, "label": v} for k, v in LEVEL_LABEL.items()],
     }
 

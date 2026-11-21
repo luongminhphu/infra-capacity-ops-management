@@ -947,3 +947,4 @@ from .lifecycle import models as _lifecycle_models  # noqa: E402,F401
 from .contention import models as _contention_models  # noqa: E402,F401
 from .dr import models as _dr_models  # noqa: E402,F401
 from .showback import models as _showback_models  # noqa: E402,F401
+from .monthly import models as _monthly_models  # noqa: E402,F401

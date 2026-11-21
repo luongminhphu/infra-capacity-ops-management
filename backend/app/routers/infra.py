@@ -118,8 +118,9 @@ def health(vcenter: Optional[str] = "all", clusters: Optional[str] = None, hosts
 
 # ---------------------------------------------------------------- alert rules (admin)
 def _ops_channels(db: Session):
+    from ..ops_alerts import OPS_KINDS
     from ..spend.models import SpendNotifyChannel
-    return (db.query(SpendNotifyChannel).filter(SpendNotifyChannel.kind == "discord", SpendNotifyChannel.ops_alerts.is_(True))
+    return (db.query(SpendNotifyChannel).filter(SpendNotifyChannel.kind.in_(OPS_KINDS), SpendNotifyChannel.ops_alerts.is_(True))
             .order_by(SpendNotifyChannel.name).all())
 
 

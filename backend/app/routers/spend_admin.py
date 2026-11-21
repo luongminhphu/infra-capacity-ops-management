@@ -16,8 +16,9 @@ from ..features import require_feature
 from ..models import User
 from ..security import is_admin
 from ..spend import fiscal, files, reminders, service, settings as spend_settings
-from ..spend.models import OpexItem, SpendNotifyChannel, SpendReminderLog, SpendSmtpConfig
-from ..spend.notify import NotifyError, ReminderLine, parse_recipients, send, validate_discord_url
+from ..spend.models import CHANNEL_KINDS, OpexItem, SpendNotifyChannel, SpendReminderLog, SpendSmtpConfig
+from ..spend.notify import NotifyError, ReminderLine, parse_recipients, send, validate_discord_url, validate_slack_url, validate_teams_url
+from ..shared.webhook import telegram_url, validate_telegram_chat
 from ..spend.roles import LABELS, ROLES, effective_role, require_spend
 from ..timeutil import to_iso_utc
 
@@ -84,7 +85,8 @@ def put_smtp(request: Request, data: Dict[str, Any] = Body(...), user: User = De
 # ---------------------------------------------------------------- channels
 def _channel_out(c: SpendNotifyChannel) -> Dict[str, Any]:
     return {"id": c.id, "kind": c.kind, "name": c.name, "enabled": c.enabled, "hasWebhook": bool(c.webhook_enc),
-            "webhookReadable": _readable(c.webhook_enc), "recipients": c.recipients or "", "includeOwner": c.include_owner, "opsAlerts": bool(c.ops_alerts),
+            "webhookReadable": _readable(c.webhook_enc), "recipients": c.recipients or "", "includeOwner": c.include_owner, "opsAlerts": bool(c.ops_alerts), "chatId": c.chat_id or "",
+            "opsMinLevel": c.ops_min_level,
             "lastTestAt": to_iso_utc(c.last_test_at), "lastTestOk": c.last_test_ok,
             "updatedAt": to_iso_utc(c.updated_at or c.created_at), "updatedBy": c.updated_by or c.created_by}
 
@@ -92,6 +94,9 @@ def _channel_out(c: SpendNotifyChannel) -> Dict[str, Any]:
 @router.get("/channels")
 def list_channels(user: User = Depends(admin), db: Session = Depends(get_db)):
     return [_channel_out(c) for c in db.query(SpendNotifyChannel).order_by(SpendNotifyChannel.id)]
+
+
+WEBHOOK_KINDS = {"discord": (validate_discord_url, "Discord"), "teams": (validate_teams_url, "Teams"), "slack": (validate_slack_url, "Slack")}
 
 
 def _apply_channel(row: SpendNotifyChannel, data: Dict[str, Any]) -> bool:
@@ -102,12 +107,18 @@ def _apply_channel(row: SpendNotifyChannel, data: Dict[str, Any]) -> bool:
     row.name, row.enabled = name, bool(data.get("enabled", True))
     changed = False
     try:
-        if row.kind == "discord":
-            if data.get("webhookUrl"):
-                row.webhook_enc, changed = secrets_box.encrypt(validate_discord_url(str(data["webhookUrl"]))), True
+        if row.kind == "telegram":
+            if data.get("botToken"):
+                row.webhook_enc, changed = secrets_box.encrypt(telegram_url(str(data["botToken"]))), True
             if not row.webhook_enc:
-                raise HTTPException(400, "Nhập webhook Discord.")
-            row.ops_alerts = bool(data.get("opsAlerts"))
+                raise HTTPException(400, "Nhập bot token Telegram.")
+            row.chat_id = validate_telegram_chat(str(data.get("chatId") or row.chat_id or ""))
+        elif row.kind in WEBHOOK_KINDS:
+            check, label = WEBHOOK_KINDS[row.kind]
+            if data.get("webhookUrl"):
+                row.webhook_enc, changed = secrets_box.encrypt(check(str(data["webhookUrl"]))), True
+            if not row.webhook_enc:
+                raise HTTPException(400, f"Nhập webhook {label}.")
         else:
             recipients = parse_recipients(data.get("recipients"))
             row.recipients = ", ".join(recipients) or None
@@ -116,14 +127,21 @@ def _apply_channel(row: SpendNotifyChannel, data: Dict[str, Any]) -> bool:
                 raise HTTPException(400, "Nhập ít nhất một email nhận hoặc chọn gửi cho người phụ trách.")
     except NotifyError as exc:
         raise HTTPException(400, str(exc)) from exc
+    if "opsAlerts" in data:              # absent (on / off switch of the list) = keep
+        row.ops_alerts = bool(data["opsAlerts"])
+    if "opsMinLevel" in data:
+        lvl = data["opsMinLevel"] or None
+        if lvl not in (None, "warn", "bad", "crit"):
+            raise HTTPException(400, "Mức tối thiểu phải là THEO DÕI, CẢNH BÁO hoặc VƯỢT NGƯỠNG.")
+        row.ops_min_level = lvl
     return changed
 
 
 @router.post("/channels")
 def create_channel(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(admin), db: Session = Depends(get_db)):
     kind = data.get("kind")
-    if kind not in ("email", "discord"):
-        raise HTTPException(400, "Loại kênh phải là email hoặc discord.")
+    if kind not in CHANNEL_KINDS:
+        raise HTTPException(400, "Loại kênh phải là email, Discord, Teams, Slack hoặc Telegram.")
     row = SpendNotifyChannel(kind=kind, created_by=user.username)
     changed = _apply_channel(row, data)
     db.add(row)

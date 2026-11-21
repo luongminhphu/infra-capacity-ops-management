@@ -235,6 +235,10 @@ const RPT_ACTIONS = {
   'lic-os': { label: 'Hệ điều hành guest (Excel)', run: () => rptLicense(() => licExportOs(), st => st.inv) },
   'bk-pdf': { label: 'Hiện trạng Backup (PDF)', run: () => api.bkReportPdf(rptOpt('bk.server', 'all'), Number(rptOpt('bk.days', 7)) || 7, !!rptOpt('bk.appendix', true)) },
   'bk-xlsx': { label: 'Thống kê backup (Excel)', run: () => api.bkReportXlsx(rptOpt('bk.server', 'all'), Number(rptOpt('bk.days', 7)) || 7) },
+  'monthly-pdf': { label: 'Báo cáo vận hành tháng (PDF)', run: () => {
+    const m = rptOpt('monthly.month', '');
+    return rptGet('/monthly-report/report.pdf', m ? new URLSearchParams({ month: m }) : null, `ICO_Bao_cao_thang${m ? '_' + m : ''}.pdf`);
+  } },
   'infra-pdf': { label: 'Sức khoẻ hạ tầng (PDF)', run: () => rptGet('/infra/report.pdf', rptScopeQuery(), 'suc-khoe-ha-tang.pdf') },
   'infra-xlsx': { label: 'Sức khoẻ hạ tầng (Excel)', run: () => rptGet('/infra/report.xlsx', rptScopeQuery(), 'suc-khoe-ha-tang.xlsx') },
   'cfg-pdf': { label: 'Baseline cấu hình (PDF)', run: () => rptGet('/baseline/report.pdf', null, 'ICO_Baseline_cau_hinh.pdf') },

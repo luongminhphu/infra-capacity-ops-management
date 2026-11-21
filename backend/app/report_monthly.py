@@ -1,0 +1,110 @@
+"""PDF "Báo cáo vận hành tháng" (A4, HSC) — ICO v2 G10b. Numbers from monthly.service.build (each module's own function).
+
+  Tổng kết → 1 Sức khoẻ → 2 Sự cố → 3 Thay đổi → 4 Việc đang mở theo nguồn → 5 Khôi phục & DR, vòng đời → 6 Nhu cầu"""
+from typing import Any, Dict
+
+from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill, now_str, stat_tiles_html, vn as _vn
+from .shared.levels import LEVEL_TEXT, worst as _worst
+
+_NA = '<div class="small-note">Không đọc được dữ liệu của phần này.</div>'
+_EMPTY = '<div class="small-note">Không có.</div>'
+
+
+def _min(v) -> str:
+    return "—" if v is None else f"{_vn(v)} phút"
+
+
+def _health(h) -> str:
+    if h is None:
+        return _NA
+    rows = [[level_pill(x["level"]), esc(x["name"]), _vn(x["score"], 1), _vn(x["vms"])] for x in h["worstClusters"]]
+    srows = [[level_pill(x["level"]), f"<b>{esc(x['code'])}</b> {esc(x['name'])}", _vn(x["score"], 1), _vn(x["vms"])] for x in h["worstSystems"]]
+    return (f"<p>{_vn(h['clusters'])} cluster, điểm trung bình <b>{_vn(h['avg'], 1) if h['avg'] is not None else '—'}</b> / 100.</p>"
+            + ("<div class='small-note'>Cluster điểm thấp nhất</div>" + _table(["Mức", "Cluster", "Điểm", "VM"], rows, (2, 3)) if rows else "")
+            + ("<div class='small-note'>Hệ thống điểm thấp nhất</div>" + _table(["Mức", "Hệ thống", "Điểm", "VM"], srows, (2, 3)) if srows else ""))
+
+
+def _incidents(i) -> str:
+    if i is None:
+        return _NA
+    rows = [[esc(name), _vn(r["incidents"]), _vn(r["crit"]), _vn(r["open"]), _min(r["mttaMin"]), _min(r["mttrMin"])]
+            for name, r in (("Tháng này", i["month"]), ("Tháng trước", i["prev"])) if r]
+    return _table(["Kỳ", "Sự cố", "Vượt ngưỡng", "Còn mở", "MTTA", "MTTR"], rows, (1, 2, 3, 4, 5)) if rows else _EMPTY
+
+
+def _changes(c) -> str:
+    if c is None:
+        return _NA
+    if not c["total"]:
+        return _EMPTY
+    return _table(["Loại thay đổi", "Số lần"], [[esc(r["label"]), _vn(r["count"])] for r in c["byKind"]], (1,))
+
+
+def _items(items) -> str:
+    if items is None:
+        return _NA
+    rows = []
+    for s in items.values():
+        n = s["counts"]
+        top = "<br>".join(f"{level_pill(t['level'])} {esc(t['title'])}" for t in s["top"]) or "—"
+        rows.append([esc(s["label"]), "lỗi đọc" if s["error"] else _vn(n["crit"]), "" if s["error"] else _vn(n["bad"]),
+                     "" if s["error"] else _vn(n["warn"]), top])
+    return _table(["Nguồn", LEVEL_TEXT["crit"], LEVEL_TEXT["bad"], LEVEL_TEXT["warn"], "Mục nặng nhất"], rows, (1, 2, 3))
+
+
+def _dr_lifecycle(dr, lc) -> str:
+    rows = []
+    if dr:
+        rows += [["Hệ thống mức 1–2", _vn(dr["critical"])], ["Thiếu bản immutable", _vn(dr["noImmutable"])],
+                 ["Cần diễn tập khôi phục", _vn(dr["drillDue"])], ["vCenter có vấn đề backup VCSA", _vn(dr["vcsaIssues"])]]
+    if lc:
+        bad = lambda k: _vn(lc[k]["crit"] + lc[k]["bad"])  # noqa: E731
+        rows += [["Phiên bản hết / sắp hết hỗ trợ (mức cao)", bad("lifecycle")], ["Host thiếu bản vá VMSA (mức cao)", bad("vmsa")],
+                 ["Chứng chỉ TLS sắp / đã hết hạn (mức cao)", bad("certs")]]
+    return _table(["Chỉ số", "Số"], rows, (1,)) if rows else _NA
+
+
+def _demand(dm) -> str:
+    if dm is None:
+        return _NA
+    names = {"new_vm": "Cấp mới VM", "resize": "Đổi cấu hình", "decommission": "Thu hồi"}
+    rows = [[names[k], _vn(dm[k]["requests"]), _vn(dm[k]["vms"]), _vn(dm[k]["vcpu"]), _vn(dm[k]["ramGB"]), _vn(dm[k]["diskGB"])]
+            for k in names if k in dm and dm[k]["requests"]]
+    return _table(["Loại yêu cầu", "Yêu cầu", "VM", "vCPU", "RAM (GB)", "Disk (GB)"], rows, (1, 2, 3, 4, 5)) if rows else _EMPTY
+
+
+def render_html(d: Dict[str, Any], username: str) -> str:
+    generated = now_str()
+    items = d.get("items") or {}
+    levels = [lv for s in items.values() for lv in ("crit", "bad", "warn") if s["counts"][lv]]
+    worst = _worst(*levels) if levels else "ok"
+    inc = (d.get("incidents") or {}).get("month") or {}
+    h = d.get("health") or {}
+    tiles = stat_tiles_html([
+        {"label": "Điểm sức khoẻ TB", "value": _vn(h["avg"], 1) if h.get("avg") is not None else "—", "sub": f"{_vn(h.get('clusters') or 0)} cluster", "cls": "na"},
+        {"label": "Sự cố trong tháng", "value": _vn(inc.get("incidents") or 0), "sub": f"MTTR {_min(inc.get('mttrMin'))}", "cls": "na"},
+        {"label": "Thay đổi vCenter", "value": _vn((d.get("changes") or {}).get("total") or 0), "sub": "", "cls": "na"},
+        {"label": "Mục mức cao đang mở", "value": _vn(sum(s["counts"]["crit"] + s["counts"]["bad"] for s in items.values())), "sub": "", "cls": "na"}])
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Báo cáo vận hành tháng', generated)}{exec_visual_css()}</style></head>
+<body>
+  <div class="cover-header"><div>
+    <div class="eyebrow">Infrastructure Capacity Ops · Báo cáo tháng · {esc(generated.split(' ')[-1])}</div>
+    <div class="cover-title" style="margin-bottom:6px;">Báo cáo vận hành tháng {esc(d['label'])}</div>
+    <div class="meta-row"><span>Sự cố, thay đổi, nhu cầu: trong tháng; việc đang mở, DR, vòng đời: lúc lập báo cáo</span><span>Lập bởi: <b>{esc(username)}</b></span></div>
+  </div></div>
+  <div class="exec-brief {worst}">
+    <div class="exec-brief-head"><span class="status-pill {worst}">{esc(LEVEL_TEXT[worst])}</span><span class="exec-brief-title">Tổng kết</span></div>
+    <div class="exec-brief-headline">{esc(d['headline'])}</div>
+    <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
+  </div>
+  <div class="section breakable"><div class="section-title">1. Điểm sức khoẻ</div>{_health(d.get('health'))}</div>
+  <div class="section breakable"><div class="section-title">2. Sự cố (MTTA / MTTR)</div>{_incidents(d.get('incidents'))}</div>
+  <div class="section breakable"><div class="section-title">3. Thay đổi trên vCenter</div>{_changes(d.get('changes'))}</div>
+  <div class="section breakable"><div class="section-title">4. Việc đang mở theo nguồn (capacity, backup, phần cứng…)</div>{_items(d.get('items'))}</div>
+  <div class="section breakable"><div class="section-title">5. Khôi phục &amp; DR, vòng đời &amp; bảo mật</div>{_dr_lifecycle(d.get('dr'), d.get('lifecycle'))}</div>
+  <div class="section breakable"><div class="section-title">6. Nhu cầu hạ tầng (ServiceDesk)</div>{_demand(d.get('demand'))}</div>
+</body></html>"""
+
+
+def build_pdf(d: Dict[str, Any], username: str) -> bytes:
+    return html_to_pdf_bytes(render_html(d, username))

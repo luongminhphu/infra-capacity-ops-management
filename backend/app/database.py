@@ -59,7 +59,7 @@ def ensure_schema() -> None:
         "quote_requests": [("renovation_project_id", "INTEGER REFERENCES renovation_projects(id)"),
                            ("ai_summary", "TEXT"), ("ai_summary_at", "TIMESTAMP"), ("ai_summary_by", "VARCHAR(255)")],
         "proposals": [("quote_request_id", "INTEGER REFERENCES quote_requests(id)")],
-        "spend_notify_channels": [("ops_alerts", "BOOLEAN DEFAULT FALSE")],
+        "spend_notify_channels": [("ops_alerts", "BOOLEAN DEFAULT FALSE"), ("ops_min_level", "VARCHAR(8)"), ("chat_id", "VARCHAR(64)")],
         "budget_plan_lines": [("detail", "VARCHAR(1000)")],
         "dc_assets": [("disposed_on", "DATE"), ("exit_kind", "VARCHAR(16)")],
         "ops_alert_state": [("source", "VARCHAR(16)"), ("sent_channels", "TEXT")],
@@ -171,7 +171,8 @@ def ensure_schema() -> None:
 # dropping the old one never breaks a pod of the previous release, whose values the new one still allows.
 RETIRED_CHECKS = (("budget_plan_lines", "ck_bpl_source"), ("dc_assets", "ck_dc_asset_decision"),
                   ("budget_plan_lines", "ck_bpl_source_v2"), ("budget_plan_lines", "ck_bpl_source_v3"),
-                  ("budget_plan_lines", "ck_bpl_source_v4"))
+                  ("budget_plan_lines", "ck_bpl_source_v4"), ("spend_notify_channels", "ck_notify_kind"),
+                  ("spend_notify_channels", "ck_notify_target"))
 
 
 def _drop_retired_checks() -> None:

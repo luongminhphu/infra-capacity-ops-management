@@ -33,6 +33,8 @@ EXPORTS: List[Dict[str, Any]] = [
      "method": "GET", "path": "/api/dr/report.pdf", "rx": r"^/api/dr/report\.pdf$", "feature": "backup", "role": None, "archive": True, "center": ["dr-pdf"]},
     {"id": "dr-xlsx", "group": "backup", "label": "Khôi phục & DR (Excel)", "format": "xlsx",
      "method": "GET", "path": "/api/dr/report.xlsx", "rx": r"^/api/dr/report\.xlsx$", "feature": "backup", "role": None, "archive": False, "center": ["dr-xlsx"]},
+    {"id": "monthly-pdf", "group": "infra", "label": "Báo cáo vận hành tháng (PDF)", "format": "pdf",
+     "method": "GET", "path": "/api/monthly-report/report.pdf", "rx": r"^/api/monthly-report/report\.pdf$", "feature": None, "role": None, "archive": True, "center": ["monthly-pdf"]},
     {"id": "license-pdf", "group": "license", "label": "Tóm tắt License (PDF)", "format": "pdf",
      "method": "GET", "path": "/api/licensing/report/pdf", "rx": r"^/api/licensing/report/pdf$", "feature": "license", "role": None, "archive": True, "center": ["lic-pdf"]},
     {"id": "sizing-pdf", "group": "sizing", "label": "Đề xuất cấu hình máy chủ (PDF)", "format": "pdf",

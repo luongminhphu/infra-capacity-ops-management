@@ -1,11 +1,12 @@
-"""Operations alerts pushed to Discord (decision 5 of docs/design/super-app.md, extended by the rules of
+"""Operations alerts pushed to Discord / Microsoft Teams / Slack / Telegram / e-mail (decision 5 of docs/design/super-app.md, extended by the rules of
 Cài đặt → Cảnh báo — app/alert_rules.py): capacity / backup at the 90 % level, datastore, snapshot, vCenter
 alarm and host health items at the level chosen per source. Each alert is sent once per channel while it stays active and
 re-armed when it clears, so a flapping metric does not spam the channel. Delivery state is kept
 per channel (`sent_channels`): a channel that failed is retried on the next run.
 
-Channels: Discord channels of Cài đặt → Chi phí & nhắc hạn ticked "Nhận cảnh báo vận hành"
-(webhook encrypted with secrets_box, Discord-only URL check against SSRF)."""
+Channels: channels of Cài đặt → Chi phí & nhắc hạn ticked "Nhận cảnh báo vận hành" — Discord, Teams, Slack and Telegram (webhook / bot token encrypted
+with secrets_box, host allow-list against SSRF, no redirect) and e-mail (the fixed recipients, SMTP of the same page). Each
+channel may set a lowest level (`ops_min_level`); quiet hours apply to every channel. Discord messages are unchanged (G10b)."""
 import datetime as dt
 import threading
 import logging
@@ -21,18 +22,23 @@ logger = logging.getLogger(__name__)
 
 def _channels(db: Session):
     from .spend.models import SpendNotifyChannel
-    return db.query(SpendNotifyChannel).filter(SpendNotifyChannel.kind == "discord", SpendNotifyChannel.enabled.is_(True),
-                                               SpendNotifyChannel.ops_alerts.is_(True)).all()
+    return db.query(SpendNotifyChannel).filter(SpendNotifyChannel.kind.in_(OPS_KINDS),
+                                               SpendNotifyChannel.enabled.is_(True), SpendNotifyChannel.ops_alerts.is_(True)).all()
 
 
-def chunks(new: List[Dict[str, Any]], resolved: List[OpsAlertState], limit: int = 1900):
-    """Discord messages (≤ 2000 characters each) with the alerts each one carries: [(text, new_items, resolved_states)].
-    A long list is split, nothing is dropped; the caller marks each part delivered as soon as it is posted."""
-    from .spend.notify import discord_escape
-    head = "**ICO — cảnh báo vận hành**"
+OPS_KINDS = ("discord", "teams", "slack", "telegram", "email")
+
+
+def chunks(new: List[Dict[str, Any]], resolved: List[OpsAlertState], limit: int = 1900, escape=None,
+           head: str = "**ICO — cảnh báo vận hành**"):
+    """Messages (Discord: ≤ 2000 characters each) with the alerts each one carries: [(text, new_items, resolved_states)].
+    A long list is split, nothing is dropped; the caller marks each part delivered as soon as it is posted.
+    escape: Discord markdown by default; Teams / e-mail pass their own."""
+    if escape is None:
+        from .spend.notify import discord_escape as escape
     src = lambda it: inbox.SOURCE_LABELS.get(it.get("source"), "")  # noqa: E731
-    lines = [(f"• [{inbox.LEVEL_LABELS[it['level']]}] {src(it) + ': ' if src(it) else ''}{discord_escape(it['title'])}", it, None)
-             for it in new] + [(f"• Đã hết: {discord_escape(r.title)}", None, r) for r in resolved]
+    lines = [(f"• [{inbox.LEVEL_LABELS[it['level']]}] {src(it) + ': ' if src(it) else ''}{escape(it['title'])}", it, None)
+             for it in new] + [(f"• Đã hết: {escape(r.title)}", None, r) for r in resolved]
     out, cur, n_items, r_items = [], head, [], []
     for ln, it, r in lines:
         if len(cur) + 1 + len(ln) > limit:
@@ -78,10 +84,63 @@ def _akey(it: Dict[str, Any]) -> str:
     return it.get("alertKey") or it["key"]
 
 
+def _min_ok(ch, it: Dict[str, Any]) -> bool:
+    from .shared.levels import LEVEL_RANK
+    return not ch.ops_min_level or LEVEL_RANK.get(it["level"], 9) <= LEVEL_RANK.get(ch.ops_min_level, 9)
+
+
+SLACK_LIMIT = TELEGRAM_LIMIT = 3500   # Slack truncates long messages, Telegram refuses > 4096 characters           # Slack truncates long messages; split well below
+TEAMS_LIMIT = 12000          # characters per Adaptive Card (Teams refuses payloads over ~28 KB)
+MAIL_LIMIT = 200_000
+
+
+def _deliveries(db: Session, ch, to_new, to_resolve, post, mail):
+    """[(send(), new_items, resolved_states)] for one channel — each send() raises NotifyError / ValueError on failure."""
+    from .shared import mailer
+    from .shared.webhook import (slack_escape, slack_payload, teams_escape, teams_payload, telegram_payload, validate_discord_url,
+                                 validate_slack_url, validate_teams_url, validate_telegram_url)
+    if ch.kind == "discord":
+        url = validate_discord_url(secrets_box.decrypt(ch.webhook_enc))
+        return [(lambda t=text: post(url, {"content": t, "allowed_mentions": {"parse": []}, "username": "ICO cảnh báo"}), n, r)
+                for text, n, r in chunks(to_new, to_resolve)]
+    if ch.kind == "telegram":
+        url = validate_telegram_url(secrets_box.decrypt(ch.webhook_enc))
+        return [(lambda t=text: post(url, telegram_payload(ch.chat_id, t)), n, r)
+                for text, n, r in chunks(to_new, to_resolve, TELEGRAM_LIMIT, str, "ICO — cảnh báo vận hành")]
+    if ch.kind == "slack":
+        url = validate_slack_url(secrets_box.decrypt(ch.webhook_enc))
+        return [(lambda t=text: post(url, slack_payload(t)), n, r)
+                for text, n, r in chunks(to_new, to_resolve, SLACK_LIMIT, slack_escape, "*ICO — cảnh báo vận hành*")]
+    if ch.kind == "teams":
+        url = validate_teams_url(secrets_box.decrypt(ch.webhook_enc))
+        out = []
+        for text, n, r in chunks(to_new, to_resolve, TEAMS_LIMIT, teams_escape, "ICO — cảnh báo vận hành"):
+            head, *lines = text.split("\n")
+            out.append((lambda h=head, ls=lines: post(url, teams_payload(h, ls)), n, r))
+        return out
+    import html
+    from .spend.notify import NotifyError, parse_recipients, smtp_settings
+    to = parse_recipients(ch.recipients)
+    if not to:
+        raise NotifyError("Kênh email chưa có người nhận cố định (email người phụ trách chỉ dùng cho nhắc hạn).")
+    cfg = smtp_settings(db, "ICO – Cảnh báo vận hành")
+    if cfg is None:
+        raise NotifyError("Chưa cấu hình máy chủ SMTP (Cài đặt → Chi phí & nhắc hạn).")
+    subject = f"[ICO] Cảnh báo vận hành: {len(to_new)} mới, {len(to_resolve)} đã hết"
+
+    def send_mail(text):
+        body = "".join(f"<p style='margin:2px 0'>{html.escape(ln)}</p>" for ln in text.split("\n"))
+        try:
+            mail(cfg, to, subject, text, f"<div style='font-family:Arial,sans-serif;font-size:13px'>{body}</div>")
+        except mailer.MailError as exc:
+            raise NotifyError(str(exc)) from None
+    return [(lambda t=text: send_mail(t), n, r) for text, n, r in chunks(to_new, to_resolve, MAIL_LIMIT, str, "ICO — cảnh báo vận hành")]
+
+
 _run_lock = threading.Lock()
 
 
-def check_and_notify(db: Session, post=None, computed=None) -> Dict[str, int]:
+def check_and_notify(db: Session, post=None, computed=None, mail=None) -> Dict[str, int]:
     """Serialised (BEQ-03): the scheduler round and "Chạy ngay" never send the same alert twice —
     the second caller waits, then sees what the first one recorded. computed: (items, errors) of inbox._compute already
     run this round (the leader shares it with the event store)."""
@@ -89,10 +148,10 @@ def check_and_notify(db: Session, post=None, computed=None) -> Dict[str, int]:
     with _run_lock, db_source_lock("job", "ops-alerts") as mine:      # _run_lock: this pod; the DB lock: every pod
         if not mine:                    # the leader's round (or another pod's "Chạy ngay") is sending right now
             return {"new": 0, "resolved": 0, "sent": 0, "failed": 0}
-        return _check_and_notify(db, post, computed)
+        return _check_and_notify(db, post, computed, mail)
 
 
-def _check_and_notify(db: Session, post=None, computed=None) -> Dict[str, int]:
+def _check_and_notify(db: Session, post=None, computed=None, mail=None) -> Dict[str, int]:
     """Compare the current push items with the stored state and tell each channel what it has not
     been told yet: the alerts it has not received, and "Đã hết" for the ones it received that have
     cleared. Delivery is tracked per channel, so a channel that failed gets them on a later run.
@@ -100,8 +159,9 @@ def _check_and_notify(db: Session, post=None, computed=None) -> Dict[str, int]:
     Alerts of a provider that failed this run (DB blip, bug) are left exactly as they are:
     a missing provider is "unknown", not "cleared" — no false "Đã hết" followed by a re-alert.
     Returns counters."""
-    from .shared.webhook import WebhookError as NotifyError, post_json as _post_json, validate_discord_url
-    post = post or _post_json
+    from .shared import mailer
+    from .shared.webhook import WebhookError as NotifyError, post_json as _post_json
+    post, mail = post or _post_json, mail or mailer.send
     from .features import get_features
     items, errors = computed or inbox._compute(db, _today())
     unknown = {e for e in errors if e in PUSH_SOURCES}
@@ -147,7 +207,8 @@ def _check_and_notify(db: Session, post=None, computed=None) -> Dict[str, int]:
     sent = failed = 0
     for ch in channels:
         cid = str(ch.id)
-        to_new = [current[k] for k in current if cid not in _sent(states[k]) and rules[current[k]["source"]].to_channel(cid)]
+        to_new = [current[k] for k in current if cid not in _sent(states[k]) and rules[current[k]["source"]].to_channel(cid)
+                  and _min_ok(ch, current[k])]
         to_resolve = [s for s in states.values() if not s.active and cid in _sent(s)]
         if quiet_now:                 # quiet hours: only VƯỢT NGƯỠNG now, the rest is owed until they end
             to_new = [it for it in to_new if it["level"] == "crit"]
@@ -156,9 +217,8 @@ def _check_and_notify(db: Session, post=None, computed=None) -> Dict[str, int]:
         if not to_new and not to_resolve:
             continue
         try:
-            url = validate_discord_url(secrets_box.decrypt(ch.webhook_enc))
-            for text, part_new, part_resolved in chunks(to_new, to_resolve):
-                post(url, {"content": text, "allowed_mentions": {"parse": []}, "username": "ICO cảnh báo"})
+            for deliver, part_new, part_resolved in _deliveries(db, ch, to_new, to_resolve, post, mail):
+                deliver()
                 for it in part_new:      # delivered now: a later part failing must not send this one again
                     s = states[_akey(it)]
                     _set_sent(s, _sent(s) | {cid})
