@@ -399,3 +399,48 @@ def test_stale_ome_device_leaves_inbox_with_its_ci(db, admin):
     finally:
         db.query(Ci).filter_by(type="physical_server", source_key="STALE01").delete(synchronize_session=False)
         db.commit()
+
+
+@pytest.mark.xfail(strict=True, reason="plan_serials() is recomputed at apply time instead of frozen when the plan is approved")
+def test_applied_warranty_opex_lists_the_servers_that_were_approved(db, admin, app_):
+    """The "warranty" plan line is approved for N servers; one more Dell warranty runs out before the plan is applied.
+    The Opex created by apply() should list the N approved service tags, not the set recomputed at apply time."""
+    from app.spend.models import BudgetPlan, BudgetPlanLine, OpexAsset, OpexItem
+    cis, systems = _setup_reconcile(db, admin)
+    y = 2031                                                       # far year: no other test plans it
+    ed, ap = _login(app_, "editor1"), _login(app_, "approver1")
+    pid, opex_code = None, None
+    try:
+        plan = ed.post("/api/spend/plans", json={"fiscalYear": y}).json()
+        pid = plan["id"]
+        line = next(l for l in plan["lines"] if l["source"] == "warranty")
+        assert line["title"] == "Gia hạn bảo hành Dell 6 máy chủ"
+        vendor = admin.get("/api/spend/meta").json()["vendors"][0]["id"]
+        r = ed.put(f"/api/spend/plans/{pid}/lines/{line['id']}", json={"amountNet": 60_000_000, "vendorId": vendor})
+        assert r.status_code == 200, r.text
+        assert ed.post(f"/api/spend/plans/{pid}/submit").json()["status"] == "submitted"
+        assert ap.post(f"/api/spend/plans/{pid}/approve").json()["status"] == "approved"
+
+        # after approval: a 7th server shows up whose Dell warranty ends inside the year
+        db.add(HwDeviceState(source_key="ome-t", device_id=7, service_tag="AAA0007", name="srv-7", model="PowerEdge R750",
+                             status="ok", power_state="on"))
+        db.add(HwWarranty(source_key="ome-t", service_tag="AAA0007", service_level="ProSupport",
+                          start_date=dt.date(2026, 1, 1), end_date=dt.date(y, 3, 1)))
+        db.commit()
+
+        out = ap.post(f"/api/spend/plans/{pid}/apply").json()
+        opex_code = next(c for c in out["applied"]["created"] if c.startswith("OPX"))
+        o = db.query(OpexItem).filter_by(code=opex_code).one()
+        serials = sorted(a.serial for a in db.query(OpexAsset).filter_by(opex_id=o.id))
+        assert o.title == "Gia hạn bảo hành Dell 6 máy chủ" and o.amount_net == 60_000_000
+        assert len(serials) == 6, serials                          # approved: 6 servers
+    finally:
+        if opex_code:
+            oid = db.query(OpexItem.id).filter_by(code=opex_code).scalar()
+            db.query(OpexAsset).filter_by(opex_id=oid).delete(synchronize_session=False)
+            db.query(OpexItem).filter_by(id=oid).delete(synchronize_session=False)
+        if pid:
+            db.query(BudgetPlanLine).filter_by(plan_id=pid).delete(synchronize_session=False)
+            db.query(BudgetPlan).filter_by(id=pid).delete(synchronize_session=False)
+        db.commit()
+        _cleanup(db, cis, systems)
