@@ -83,7 +83,7 @@ def _members(db: Session) -> Dict[int, List[Dict[str, Any]]]:
     from ..cmdb.models import Ci
     from ..owners.models import SystemMember
     _h, vms, _ = data_access.get_latest_combined(db, None)
-    by = {((v.get("vcenterKey") or ""), v["vm"]): v for v in vms}
+    by = {((v.get("vcenterKey") or ""), v.get("vm")): v for v in vms if v.get("vm")}
     out: Dict[int, List[Dict[str, Any]]] = defaultdict(list)
     for sid, name, attrs in db.query(SystemMember.system_id, Ci.name, Ci.attrs).join(Ci, Ci.id == SystemMember.ci_id).filter(Ci.status == "active"):
         vc = json.loads(attrs or "{}").get("vcenterKey") or ""
