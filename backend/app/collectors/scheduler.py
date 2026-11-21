@@ -489,6 +489,26 @@ def _assign_owners() -> Optional[Dict[str, Any]]:
         return None
 
 
+def _dr_round() -> Optional[Dict[str, Any]]:
+    """Khôi phục & DR (G9d): VCSA health + backup of every VMware vCenter every 6 hours (appliance API, read-only);
+    DEMO: sample systems / drill while no system exists."""
+    from ..dr import service as dr
+    out = {"vcsa": 0}
+    try:
+        with SessionLocal() as db:
+            for cfg in get_settings().vcenters():
+                if getattr(cfg, "platform", "vmware") == "vmware" and dr.maybe_read_vcsa(db, cfg):
+                    out["vcsa"] += 1
+                    db.commit()
+            if any(c.demo for c in get_settings().vcenters()):
+                dr.seed_demo(db)
+                db.commit()
+        return out
+    except Exception:  # noqa: BLE001 — DR facts are optional: never stops the polling loop
+        logger.exception("DR round failed")
+        return None
+
+
 def _owner_reviews() -> Optional[Dict[str, Any]]:
     """Open the review campaign of the period (once) and send its pending e-mails (owners/review.py)."""
     from ..owners import review
@@ -571,6 +591,7 @@ async def scheduler_loop(app_settings: Settings):
             if not cmdb:
                 await asyncio.to_thread(jobruns.skipped, "owners", "Bỏ qua: dựng sổ CI lỗi.")
             _beat(interval)
+            await asyncio.to_thread(jobruns.timed, "dr", _dr_round)
             reviews = await asyncio.to_thread(jobruns.timed, "reviews", _owner_reviews)
             _beat(interval)
             alerts = await asyncio.to_thread(jobruns.timed, "alerts", _ops_alerts)

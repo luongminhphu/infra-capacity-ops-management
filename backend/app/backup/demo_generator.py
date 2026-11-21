@@ -225,6 +225,33 @@ POOLS = [
 ]
 
 
+STORAGE_UNITS = (("stu-msdp-01", False, "msdp-pool-01"), ("stu-msdp-dr-worm", True, "msdp-dr-pool"), ("stu-staging", False, "advdisk-staging"))
+
+
+def storage_units_payload(cfg: NetBackupConfig) -> List[Dict[str, Any]]:
+    return [{"type": "storageUnit", "id": n, "attributes": {"name": n, "useWorm": w, "diskPoolName": p}} for n, w, p in STORAGE_UNITS]
+
+
+def images_payload(cfg: NetBackupConfig, vm_names: List[str], at: Optional[dt.datetime] = None) -> List[Dict[str, Any]]:
+    """Last night's image of most VMs (copy 1 on the normal pool); two out of three also duplicated to the WORM storage unit.
+    The first VM by name always has an image but no WORM copy (the demo systems of dr/service.seed_demo take VMs by name)."""
+    at = at or dt.datetime.utcnow()
+    out = []
+    first = min(vm_names) if vm_names else None
+    for i, vm in enumerate(vm_names):
+        r = _rnd(cfg.key, "img-" + vm)
+        if r.random() < 0.12 and vm != first:
+            continue
+        t = (at - dt.timedelta(hours=r.randint(6, 30))).replace(microsecond=0)
+        copies = [{"copyNumber": 1, "storageUnitName": "stu-msdp-01", "expiration": (t + dt.timedelta(days=14)).isoformat() + "Z"}]
+        if i % 3 != 2 and vm != first:
+            copies.append({"copyNumber": 2, "storageUnitName": "stu-msdp-dr-worm", "expiration": (t + dt.timedelta(days=35)).isoformat() + "Z"})
+        out.append({"type": "image", "id": f"{vm}_{int(t.timestamp())}", "attributes": {
+            "clientName": vm.lower(), "backupTime": t.isoformat() + "Z", "policyName": "VM-DAILY", "scheduleType": "INCR",
+            "expiration": (t + dt.timedelta(days=14)).isoformat() + "Z", "copies": copies}})
+    return out
+
+
 def pools_payload(cfg: NetBackupConfig, at: Optional[dt.datetime] = None) -> List[Dict[str, Any]]:
     at = at or dt.datetime.utcnow()
     day = (at - dt.datetime(2020, 1, 1)).total_seconds() / 86400.0

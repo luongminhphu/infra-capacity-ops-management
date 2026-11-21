@@ -282,6 +282,7 @@ async function osOpen(id) {
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
    ${can ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" id="osDel"${vms.length ? ` title="Còn ${vms.length} VM — chuyển hoặc bỏ gán hết trước"` : ''}><i data-lucide="trash-2"></i>Xoá</button>
      <button class="btn btn-secondary btn-sm" type="button" id="osClone"><i data-lucide="copy"></i>Nhân bản</button><button class="btn btn-primary btn-sm" type="button" id="osEdit"><i data-lucide="pencil"></i>Sửa</button>` : ''}`);
+  drIntoSystemDialog(id);
   const edit = $('#osEdit');
   if (edit) edit.onclick = () => osForm(s);
   const cln = $('#osClone');

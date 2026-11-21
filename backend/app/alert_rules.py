@@ -30,6 +30,7 @@ SOURCES: Dict[str, Tuple[str, bool, str]] = {
     "config": ("Lệch cấu hình (baseline)", False, "bad"),
     "lifecycle": ("Vòng đời, VMSA, chứng chỉ TLS", True, "crit"),
     "contention": ("Nghẽn tài nguyên (CPU ready, swap, độ trễ)", False, "bad"),
+    "dr": ("Khôi phục & DR (VCSA, immutable, diễn tập)", True, "bad"),
 }
 VN_OFFSET = dt.timedelta(hours=7)                   # Asia/Ho_Chi_Minh, no DST
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")

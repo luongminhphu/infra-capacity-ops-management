@@ -1,0 +1,227 @@
+"""Khôi phục & DR — storage (catalog images, VCSA state, drills) and the one report every consumer reads (page, system card,
+Excel / PDF, Hộp việc), plus the client → RPO map that backup/analysis uses for RPO by system criticality."""
+import datetime as dt
+import json
+import logging
+from collections import defaultdict
+from typing import Any, Dict, List, Optional
+
+from sqlalchemy.orm import Session
+
+from . import rules as R
+from .models import DRILL_RESULTS, BackupImageState, RestoreDrill, VcsaState
+
+logger = logging.getLogger(__name__)
+VCSA_EVERY = dt.timedelta(hours=6)
+CATALOG_DAYS = 8
+RESULT_LABELS = {"ok": "Đạt", "partial": "Đạt một phần", "failed": "Không đạt"}
+
+
+# ---------------------------------------------------------------- storage
+def store_images(db: Session, nbu_key: str, images: List[Dict[str, Any]], units: List[Dict[str, Any]],
+                 now: Optional[dt.datetime] = None) -> int:
+    """Newest restorable image per client of one primary server (replaced). Caller commits."""
+    now = now or dt.datetime.utcnow()
+    best = R.newest_restorable(images, {u["name"] for u in units if u.get("worm")}, now)
+    db.query(BackupImageState).filter(BackupImageState.nbu_key == nbu_key).delete(synchronize_session=False)
+    db.bulk_insert_mappings(BackupImageState, [{"nbu_key": nbu_key, "client_key": k[:255], "client": v["client"][:255], "policy": v["policy"],
+                                                "last_backup_at": v["lastBackupAt"], "expires_at": v["expiresAt"], "copies": v["copies"],
+                                                "immutable": v["immutable"], "captured_at": now} for k, v in best.items()])
+    return len(best)
+
+
+def sync_catalog(db: Session, cfg, now: Optional[dt.datetime] = None) -> Optional[int]:
+    """Catalog + storage units of one NetBackup (after its job sync). A read error is logged and keeps the previous state."""
+    from ..backup import client as nbu, demo_generator
+    now = now or dt.datetime.utcnow()
+    since = now - dt.timedelta(days=CATALOG_DAYS)
+    try:
+        if cfg.demo:
+            from ..backup.collector import _known_vm_names
+            names = _known_vm_names(db, None)
+            images = [i for i in (nbu.parse_image(x) for x in demo_generator.images_payload(cfg, names, now)) if i]
+            units = [u for u in (nbu.parse_storage_unit(x) for x in demo_generator.storage_units_payload(cfg)) if u]
+        else:
+            images, units = nbu.collect_dr(cfg, since)
+    except Exception:  # noqa: BLE001 — DR facts are optional: the job sync already succeeded
+        logger.warning("NetBackup catalog not readable for %s", cfg.key, exc_info=True)
+        return None
+    return store_images(db, cfg.key, images, units, now)
+
+
+def maybe_read_vcsa(db: Session, cfg, now: Optional[dt.datetime] = None) -> bool:
+    """Read the appliance of one VMware vCenter every VCSA_EVERY (an error is stored as such, not raised). Caller commits."""
+    from ..storage import StorageError
+    from ..vcenter import appliance
+    now = now or dt.datetime.utcnow()
+    row = db.query(VcsaState).filter(VcsaState.vcenter_key == cfg.key).first()
+    if row is not None and now - row.captured_at < VCSA_EVERY:
+        return False
+    row = row or VcsaState(vcenter_key=cfg.key)
+    try:
+        d, err = (appliance.demo(cfg, now) if cfg.demo else appliance.read(cfg)), None
+    except StorageError as exc:
+        d, err = {}, str(exc)[:500]
+    parse = lambda v: dt.datetime.fromisoformat(v[:-1]) if v else None  # noqa: E731
+    row.health = json.dumps(d.get("health") or {})
+    row.schedules, row.location = d.get("schedules") or 0, d.get("location")
+    row.last_job_at, row.last_job_status, row.last_job_message = parse(d.get("lastJobAt")), d.get("lastJobStatus"), d.get("lastJobMessage")
+    row.last_success_at, row.error, row.captured_at = parse(d.get("lastSuccessAt")), err, now
+    db.add(row)
+    return True
+
+
+# ---------------------------------------------------------------- systems ↔ VMs ↔ backup clients
+def _client_keys(v: Dict[str, Any]) -> List[str]:
+    from ..backup.client import client_key
+    return [k for k in (client_key(v.get("vm")), client_key(v.get("guestHostname")), v.get("ipAddress")) if k]
+
+
+def _members(db: Session) -> Dict[int, List[Dict[str, Any]]]:
+    """system id → latest VM rows of its members (name + vCenter of the VM CI)."""
+    from .. import data_access
+    from ..cmdb.models import Ci
+    from ..owners.models import SystemMember
+    _h, vms, _ = data_access.get_latest_combined(db, None)
+    by = {((v.get("vcenterKey") or ""), v["vm"]): v for v in vms}
+    out: Dict[int, List[Dict[str, Any]]] = defaultdict(list)
+    for sid, name, attrs in db.query(SystemMember.system_id, Ci.name, Ci.attrs).join(Ci, Ci.id == SystemMember.ci_id).filter(Ci.status == "active"):
+        vc = json.loads(attrs or "{}").get("vcenterKey") or ""
+        out[sid].append(by.get((vc, name)) or {"vm": name, "vcenterKey": vc})
+    return out
+
+
+def client_rpo(db: Session, rpo_text: str) -> Dict[str, float]:
+    """backup client key → RPO hours of its system's criticality (smallest when a client serves several). Feeds backup/analysis."""
+    from ..owners.models import System
+    rpo = R.parse_rpo(rpo_text)
+    crit = {s.id: s.criticality for s in db.query(System.id, System.criticality).filter(System.status == "active")}
+    out: Dict[str, float] = {}
+    for sid, vms in _members(db).items():
+        if sid not in crit:
+            continue
+        for v in vms:
+            for k in _client_keys(v):
+                out[k] = min(out.get(k, 1e9), rpo[crit[sid]])
+    return out
+
+
+def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    from ..backup import service as backup_service
+    from ..owners.models import System
+    from ..spend.fiscal import today_vn
+    today, now = today or today_vn(), now or dt.datetime.utcnow()
+    rpo = R.parse_rpo(backup_service.thresholds(db).rpo_by_criticality)
+    images: Dict[str, BackupImageState] = {}
+    for im in db.query(BackupImageState):
+        cur = images.get(im.client_key)
+        if cur is None or im.last_backup_at > cur.last_backup_at:
+            images[im.client_key] = im
+    drills = db.query(RestoreDrill).order_by(RestoreDrill.drilled_on.desc(), RestoreDrill.id.desc()).all()
+    last_drill: Dict[int, RestoreDrill] = {}
+    for d in drills:
+        last_drill.setdefault(d.system_id, d)
+    members = _members(db)
+    systems = []
+    for s in db.query(System).filter(System.status == "active").order_by(System.criticality, System.code):
+        vms = members.get(s.id, [])
+        rows = []
+        for v in vms:
+            im = next((images[k] for k in _client_keys(v) if k in images), None)
+            rows.append({"vm": v["vm"], "vcenterKey": v.get("vcenterKey") or "", "ip": v.get("ipAddress"),
+                         "lastBackupAt": im.last_backup_at.isoformat() + "Z" if im else None,
+                         "hoursSince": round((now - im.last_backup_at).total_seconds() / 3600, 1) if im else None,
+                         "expiresAt": im.expires_at.isoformat() + "Z" if im and im.expires_at else None,
+                         "copies": im.copies if im else 0, "immutable": bool(im and im.immutable)})
+        protected = sum(1 for r in rows if r["lastBackupAt"])
+        imm = sum(1 for r in rows if r["immutable"])
+        ld = last_drill.get(s.id)
+        dl, il = R.drill(s.criticality, ld.drilled_on if ld else None, today), R.immutable(s.criticality, protected, imm)
+        late = [r for r in rows if r["hoursSince"] is not None and r["hoursSince"] > rpo[s.criticality]]
+        systems.append({"id": s.id, "code": s.code, "name": s.name, "criticality": s.criticality, "rpoHours": rpo[s.criticality],
+                        "vms": len(rows), "protected": protected, "immutable": imm, "overRpo": len(late),
+                        "lastDrill": {"on": ld.drilled_on.isoformat(), "result": ld.result, "resultLabel": RESULT_LABELS[ld.result],
+                                      "rtoMinutes": ld.rto_minutes} if ld else None,
+                        "drill": dl, "immutableCheck": il, "level": R.worst([dl["level"], il["level"]]),
+                        "reasons": [x for x in (dl["reason"], il["reason"]) if x], "vmRows": rows})
+    vcsa = []
+    for v in db.query(VcsaState).order_by(VcsaState.vcenter_key):
+        st = {"health": json.loads(v.health or "{}"), "schedules": v.schedules, "lastJobStatus": v.last_job_status,
+              "lastJobMessage": v.last_job_message, "lastSuccessAt": v.last_success_at, "error": v.error}
+        a = R.vcsa(st, now)
+        vcsa.append({"vcenterKey": v.vcenter_key, "health": st["health"], "schedules": v.schedules, "location": v.location,
+                     "lastJobAt": v.last_job_at.isoformat() + "Z" if v.last_job_at else None, "lastJobStatus": v.last_job_status,
+                     "lastSuccessAt": v.last_success_at.isoformat() + "Z" if v.last_success_at else None, "error": v.error,
+                     "checkedAt": v.captured_at.isoformat() + "Z", **a})
+    names = {s["id"]: f"{s['code']} — {s['name']}" for s in systems}
+    return {"systems": systems, "vcsa": vcsa, "rpo": rpo,
+            "drills": [{"id": d.id, "systemId": d.system_id, "system": names.get(d.system_id), "vm": d.vm, "on": d.drilled_on.isoformat(),
+                        "performedBy": d.performed_by, "backupRef": d.backup_ref, "rtoMinutes": d.rto_minutes, "result": d.result,
+                        "resultLabel": RESULT_LABELS[d.result], "evidence": d.evidence, "note": d.note} for d in drills[:500]],
+            "summary": {"systems": len(systems), "critical": sum(1 for s in systems if s["criticality"] in R.CRITICAL),
+                        "noImmutable": sum(1 for s in systems if s["immutableCheck"]["level"] != "ok"),
+                        "drillDue": sum(1 for s in systems if s["drill"]["level"] != "ok"),
+                        "vcsaIssues": sum(1 for v in vcsa if v["level"] in ("crit", "bad", "warn")),
+                        "catalogClients": len(images)}}
+
+
+def for_system(rep: Dict[str, Any], system_id: int) -> Optional[Dict[str, Any]]:
+    return next((s for s in rep["systems"] if s["id"] == system_id), None)
+
+
+# ---------------------------------------------------------------- drills
+def add_drill(db: Session, data: Dict[str, Any], user: str, today: dt.date) -> RestoreDrill:
+    from ..owners.models import System
+    try:
+        sid = int(data.get("systemId"))
+    except (TypeError, ValueError):
+        raise ValueError("Chọn hệ thống.") from None
+    if db.get(System, sid) is None:
+        raise ValueError("Hệ thống không tồn tại.")
+    try:
+        on = dt.date.fromisoformat(str(data.get("on") or ""))
+    except ValueError:
+        raise ValueError("Ngày diễn tập không hợp lệ (yyyy-mm-dd).") from None
+    if on > today or on < today - dt.timedelta(days=3 * 366):
+        raise ValueError("Ngày diễn tập phải trong 3 năm qua và không ở tương lai.")
+    result = data.get("result")
+    if result not in DRILL_RESULTS:
+        raise ValueError("Kết quả phải là Đạt / Đạt một phần / Không đạt.")
+    who = str(data.get("performedBy") or "").strip()[:255]
+    if not who:
+        raise ValueError("Cần người thực hiện.")
+    rto = data.get("rtoMinutes")
+    try:
+        rto = int(rto) if rto not in (None, "") else None
+    except (TypeError, ValueError):
+        raise ValueError("RTO đo được tính bằng phút (số nguyên).") from None
+    if rto is not None and not 0 <= rto <= 60 * 24 * 30:
+        raise ValueError("RTO đo được từ 0 đến 43.200 phút.")
+    txt = lambda k, n: (str(data.get(k) or "").strip()[:n] or None)  # noqa: E731
+    d = RestoreDrill(system_id=sid, vm=txt("vm", 255), drilled_on=on, performed_by=who, backup_ref=txt("backupRef", 255), rto_minutes=rto,
+                     result=result, evidence=txt("evidence", 500), note=txt("note", 1000), created_by=user)
+    db.add(d)
+    return d
+
+
+# ---------------------------------------------------------------- demo
+def seed_demo(db: Session) -> None:
+    """DEMO only, while there is no system at all: two systems (criticality 1 and 2) with a few VMs each, and an old drill for
+    the second — so the DR page and Hộp việc have something to show. Systems typed by people are never touched."""
+    from types import SimpleNamespace as NS
+    from ..cmdb.models import Ci
+    from ..owners import service as owners
+    from ..owners.models import System, SystemMember
+    if db.query(System.id).first():
+        return
+    vms = db.query(Ci.id, Ci.name).filter(Ci.type == "vm", Ci.status == "active").order_by(Ci.name).all()
+    if len(vms) < 8:
+        return
+    who = NS(username="demo", is_admin=True, owner_admin=True, auth_source="local")
+    core = owners.create(db, who, {"name": "Core Banking (demo)", "criticality": 1, "ownerEmail": ""})
+    web = owners.create(db, who, {"name": "Cổng thông tin (demo)", "criticality": 2, "ownerEmail": ""})
+    now = dt.datetime.utcnow()
+    db.add_all([SystemMember(ci_id=cid, system_id=(core if i < 4 else web).id, source="manual", assigned_by="demo", assigned_at=now)
+                for i, (cid, _n) in enumerate(vms[:8])])
+    db.add(RestoreDrill(system_id=web.id, vm=vms[4][1], drilled_on=dt.date.today() - dt.timedelta(days=430), performed_by="demo",
+                        result="ok", rto_minutes=95, evidence="Biên bản DR-2025-07 (mẫu demo)", created_by="demo"))

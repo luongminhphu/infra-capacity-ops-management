@@ -280,7 +280,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
 | Quy hoạch & Sizing | Quy hoạch tài nguyên (PDF), Nhu cầu năm & kế hoạch năm sau (PDF, Excel), Sizing (PDF đầy đủ / rút gọn, Excel, mẫu nhập) |
 | License & Inventory | Tổng quan license (PDF), đánh giá license, ESXi & phần cứng, HĐH guest (Excel) |
-| Backup | Hiện trạng Backup (PDF), thống kê backup (Excel) |
+| Backup | Hiện trạng Backup (PDF), thống kê backup (Excel), Khôi phục & DR (PDF + Excel) |
 | Chi phí & ngân sách | Kế hoạch ngân sách IT (PDF + Excel); **Báo cáo theo hồ sơ**: lối tắt tới Kế hoạch năm sau, Cải tạo, Báo giá, BOM — mỗi hồ sơ xuất từ trang của nó |
 
 - **Quy tắc:** tính năng nào có báo cáo (PDF / Excel / CSV) thì báo cáo đó cũng có ở đây. Báo cáo của một hồ sơ (kế hoạch, cải tạo,
@@ -1426,6 +1426,26 @@ Menu **Vận hành → Capacity & Compliance → Nghẽn tài nguyên** (`#/capa
   cluster đó. Gửi Discord tắt mặc định (Cài đặt → Cảnh báo). Thẻ VM / host có khối *Nghẽn tài nguyên*.
 
 API: `GET /api/contention`, `GET /api/contention/history?kind=vm|host&name=&vc=&days=`.
+
+### Khôi phục & DR (ICO v2 G9d)
+
+Menu **Vận hành → Backup → Khôi phục & DR** (`#/backup/dr`, cần module Backup). Bằng chứng cho ISO 27001 A.5.30 / A.8.13.
+
+- **RPO theo mức quan trọng**: Cài đặt → Backup, ô *RPO theo mức quan trọng* (mặc định `24,24,48,168` giờ cho mức 1–4). Client backup của
+  VM thuộc một hệ thống lấy RPO nhỏ nhất trong: lịch backup của hệ thống (nếu có) và mức quan trọng. VM chưa thuộc hệ thống giữ *RPO mục tiêu*
+  như cũ.
+- **Bản backup khôi phục được**: sau mỗi lần đồng bộ NetBackup, ICO đọc catalog 8 ngày gần nhất (`GET /catalog/images`, chỉ đọc) — bản mới
+  nhất còn hạn của từng client. **Immutable**: một bản còn hạn nằm trên storage unit bật WORM (`GET /storage/storage-units`).
+  Hệ thống mức 1–2 có VM đã backup nhưng không có bản WORM → CẢNH BÁO.
+- **Sổ diễn tập khôi phục**: admin ghi ngày, hệ thống, VM, người thực hiện, bản backup dùng, RTO đo được, kết quả, số biên bản. Hệ thống mức
+  1–2 chưa diễn tập hoặc lần gần nhất quá 12 tháng → CẢNH BÁO.
+- **VCSA**: mỗi 6 giờ đọc sức khoẻ và backup file-based của từng vCenter VMware qua vSphere Automation API (mở / đóng phiên `/api/session`,
+  còn lại chỉ GET; cần vSphere 7.0 U2+). Sức khoẻ đỏ → VƯỢT NGƯỠNG, vàng / cam → THEO DÕI; chưa có lịch, lần gần nhất lỗi hoặc > 7 ngày không
+  có bản thành công → CẢNH BÁO. Không đọc được (quyền) chỉ hiện trên trang.
+- Hộp việc nguồn *Khôi phục & DR* (gửi Discord mặc định từ CẢNH BÁO); hộp thoại hệ thống ở Hệ thống & Owner có khối DR từng VM.
+- DEMO: khi chưa có hệ thống nào, tạo 2 hệ thống mẫu (mức 1, 2) và một lần diễn tập cũ để trang có ví dụ.
+
+API: `GET /api/dr`, `POST /api/dr/drills`, `DELETE /api/dr/drills/{id}` (ghi: admin), `GET /api/dr/report.pdf|xlsx`.
 
 ### Cảnh báo vận hành (Cài đặt → Cảnh báo, admin)
 

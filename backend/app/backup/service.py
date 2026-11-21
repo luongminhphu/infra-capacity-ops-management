@@ -67,8 +67,10 @@ def build_summary(db: Session, server: Optional[str], days: int, check_feature: 
     vms = _vms(db)
     if osc is not None and osc.active:
         vms = osc.filter_vms(db, vms)
-    rep = analysis.build_report(db, keys=_keys(server), days=days, th=thresholds(db), vms=vms, scope=scope_rules(db),
-                                schedules=schedule_rules(db))
+    from ..dr import service as dr
+    th = thresholds(db)
+    rep = analysis.build_report(db, keys=_keys(server), days=days, th=th, vms=vms, scope=scope_rules(db),
+                                schedules=schedule_rules(db), client_rpo=dr.client_rpo(db, th.rpo_by_criticality))
     _client_ips(rep, vms)
     if osc is not None and osc.active:
         from .client import client_key
