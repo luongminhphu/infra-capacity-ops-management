@@ -301,6 +301,35 @@ def parse_disk_pool(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     }
 
 
+def parse_storage_unit(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Storage unit with its WORM (immutable) flags; NetBackup 9.x / 10.x attribute names, defensive."""
+    a = item.get("attributes") or item
+    name = _first(a, "name", "storageUnitName", default=item.get("id"))
+    if not name:
+        return None
+    worm = any(bool(a.get(k)) for k in ("useWorm", "useWORM", "wormEnabled", "immutable")) or \
+        str(_first(a, "wormMode", "wormLockMode", default="")).upper() in ("COMPLIANCE", "ENTERPRISE", "LOCKED")
+    return {"name": str(name), "worm": worm, "diskPool": _first(a, "diskPoolName", "diskPool")}
+
+
+def parse_image(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """One catalog image: client, time, expiration and the storage unit of each copy."""
+    a = item.get("attributes") or item
+    client = _first(a, "clientName", "client")
+    t = parse_time(_first(a, "backupTime", "backupDate"))
+    if not client or t is None:
+        return None
+    copies = []
+    for c in a.get("copies") or a.get("imageCopies") or []:
+        if isinstance(c, dict):
+            copies.append({"copy": _int(_first(c, "copyNumber", "copyNo")) or len(copies) + 1,
+                           "storageUnit": _first(c, "storageUnitName", "stuName", "storageUnit"),
+                           "expiration": parse_time(_first(c, "expiration", "expirationTime"))})
+    return {"client": str(client), "clientKey": client_key(str(client)), "backupTime": t, "policy": _first(a, "policyName"),
+            "scheduleType": _first(a, "scheduleType"), "expiration": parse_time(_first(a, "expiration", "expirationTime")),
+            "copies": copies or [{"copy": 1, "storageUnit": _first(a, "storageUnitName"), "expiration": parse_time(_first(a, "expiration"))}]}
+
+
 # ---------------------------------------------------------------------------
 # HTTP client
 # ---------------------------------------------------------------------------
@@ -453,9 +482,31 @@ class NetBackupClient:
         with ThreadPoolExecutor(max_workers=POLICY_WORKERS) as pool:
             return [p for p in pool.map(detail, items) if p]
 
+    def fetch_images(self, since: dt.datetime) -> List[Dict[str, Any]]:
+        out = []
+        for it in self.paginate("/catalog/images", {"filter": f"backupTime ge {nb_time(since)}", "sort": "-backupTime"}):
+            im = parse_image(it)
+            if im:
+                out.append(im)
+        return out
+
+    def fetch_storage_units(self) -> List[Dict[str, Any]]:
+        res = self.get("/storage/storage-units")
+        return [u for u in (parse_storage_unit(it) for it in ((res or {}).get("data") or [])) if u]
+
     def fetch_disk_pools(self) -> List[Dict[str, Any]]:
         res = self.get("/storage/disk-pools")
         return [p for p in (parse_disk_pool(it) for it in ((res or {}).get("data") or [])) if p]
+
+
+def collect_dr(cfg: NetBackupConfig, since: dt.datetime) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """(catalog images since `since`, storage units) — read-only GETs in their own session (ICO v2 G9d)."""
+    c = NetBackupClient(cfg)
+    c.login()
+    try:
+        return c.fetch_images(since), c.fetch_storage_units()
+    finally:
+        c.logout()
 
 
 def collect(cfg: NetBackupConfig, since: dt.datetime) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], List[str]]:

@@ -37,6 +37,8 @@ const PAGES = [
       desc: 'Cảm biến phần cứng host (nguồn, quạt, nhiệt độ, bộ nhớ) và trạng thái kết nối.', scope: ['vcenter'] },
     { id: 'infra-config', view: 'configaudit', icon: 'list-checks', label: 'Cấu hình', title: 'Sức khoẻ hạ tầng — lệch cấu hình',
       desc: 'Baseline ESXi / cluster / VM: SSH, ESXi Shell, lockdown, NTP, syslog, HA / DRS, build trong cluster, VMware Tools, phiên bản phần cứng VM, ISO gắn.', scope: [] },
+    { id: 'bk-dr', feature: 'backup', view: 'dr', icon: 'life-buoy', label: 'Khôi phục & DR', title: 'Backup — khôi phục & DR',
+      desc: 'RPO theo mức quan trọng hệ thống, bản backup khôi phục được và bản immutable (WORM), sổ diễn tập khôi phục, sức khoẻ và backup VCSA.', scope: [] },
     { id: 'cap-contention', view: 'contention', icon: 'gauge-circle', label: 'Nghẽn tài nguyên', title: 'Capacity — nghẽn tài nguyên',
       desc: 'CPU ready, co-stop, balloon, swap và độ trễ disk của VM / host (QueryPerf, 15 phút gần nhất mỗi lần đồng bộ); cluster có nhiều VM nghẽn.', scope: [] },
     { id: 'infra-lifecycle', view: 'lifecycle', icon: 'shield-alert', label: 'Vòng đời & bảo mật', title: 'Sức khoẻ hạ tầng — vòng đời & bảo mật',
@@ -156,7 +158,7 @@ const MENU = [
       ['dashboard', '', 'Capacity'], ['compliance', 'compliance', 'Compliance'], ['history', 'trends', 'Xu hướng & biến động'], ['cap-contention', 'contention', 'Nghẽn tài nguyên']] },
     { key: 'backup', label: 'Backup', icon: 'database-backup', tabs: [
       ['bk-overview', '', 'Tổng quan'], ['bk-clients', 'clients', 'Client & RPO'], ['bk-jobs', 'jobs', 'Job'],
-      ['bk-schedule', 'schedule', 'Lịch & tuân thủ'], ['bk-coverage', 'coverage', 'Độ phủ VM'], ['bk-size', 'size', 'Dung lượng'], ['bk-storage', 'storage', 'Storage & policy']] },
+      ['bk-schedule', 'schedule', 'Lịch & tuân thủ'], ['bk-coverage', 'coverage', 'Độ phủ VM'], ['bk-size', 'size', 'Dung lượng'], ['bk-storage', 'storage', 'Storage & policy'], ['bk-dr', 'dr', 'Khôi phục & DR']] },
     { key: 'health', label: 'Sức khoẻ hạ tầng', icon: 'activity', tabs: [
       ['infra-ds', '', 'Datastore'], ['infra-snap', 'snapshots', 'Snapshot VM'], ['infra-alarm', 'alarms', 'Alarm vCenter'], ['infra-health', 'hosts', 'Sức khoẻ host'], ['infra-storage', 'storage', 'Storage'], ['infra-config', 'config', 'Cấu hình'], ['infra-lifecycle', 'lifecycle', 'Vòng đời & bảo mật']] },
     { key: 'hardware', label: 'Phần cứng', icon: 'server-cog', tabs: [['hardware', '', 'Máy chủ vật lý']] },
@@ -240,6 +242,7 @@ const VIEWS = {
   configaudit: { section: '#viewConfigAudit', render: () => callIf('renderConfigAuditView') },
   lifecycle: { section: '#viewLifecycle', render: () => callIf('renderLifecycleView') },
   contention: { section: '#viewContention', render: () => callIf('renderContentionView') },
+  dr: { section: '#viewDr', render: () => callIf('renderDrView') },
   incidents: { section: '#viewIncidents', render: () => callIf('renderIncidentsView') },
   changes: { section: '#viewChanges', render: () => callIf('renderChangesView') },
   itsm: { section: '#viewItsm', render: () => callIf('renderItsmView'),

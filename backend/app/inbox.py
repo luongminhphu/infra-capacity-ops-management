@@ -28,7 +28,8 @@ LEVEL_LABELS = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO
 SOURCE_LABELS = {"capacity": "Capacity", "backup": "Backup", "datastore": "Datastore", "snapshot": "Snapshot VM",
                  "alarm": "Alarm vCenter", "health": "Sức khoẻ host", "storage": "Storage", "asset": "Thiết bị Data Center", "license": "License", "spend": "Chi phí & hợp đồng",
                  "system": "Hệ thống", "review": "Rà soát owner", "hardware": "Phần cứng máy chủ", "config": "Lệch cấu hình",
-                 "lifecycle": "Vòng đời & bảo mật", "contention": "Nghẽn tài nguyên"}
+                 "lifecycle": "Vòng đời & bảo mật", "contention": "Nghẽn tài nguyên",
+                 "dr": "Khôi phục & DR"}
 CACHE_SECONDS = 60
 MAX_PER_SOURCE = 60
 PUSH_LEVEL_PCT = 90.0
@@ -496,6 +497,30 @@ def contention_items(db: Session) -> List[Dict[str, Any]]:
     return out
 
 
+def dr_items(db: Session) -> List[Dict[str, Any]]:
+    """G9d: VCSA health / backup problems, and systems of criticality 1–2 without an immutable backup copy or a recent drill."""
+    from .dr import service as dr
+    rep = dr.report(db)
+    out = []
+    for v in rep["vcsa"]:
+        if v["level"] not in ("crit", "bad", "warn"):
+            continue
+        out.append(item("dr", v["level"], _key("dr", "vcsa", v["vcenterKey"], v["level"]), f"VCSA {v['vcenterKey']}: " + "; ".join(v["reasons"][:2]),
+                        "; ".join(v["reasons"]), page="bk-dr", page_label="Xem khôi phục & DR", alert_key=_key("dr", "vcsa", v["vcenterKey"]),
+                        facts=_facts(_fact("Backup gần nhất", v.get("lastJobAt"), "datetime"), _fact("Thành công gần nhất", v.get("lastSuccessAt"), "datetime"),
+                                     _fact("Nơi lưu", v.get("location")))))
+    for s in rep["systems"]:
+        if s["level"] == "ok":
+            continue
+        bad_vms = [r for r in s["vmRows"] if r["lastBackupAt"] and not r["immutable"]]
+        out.append(item("dr", s["level"], _key("dr", "sys", s["id"], s["level"]), f"Hệ thống {s['code']} {s['name']} (mức {s['criticality']}): DR chưa đạt",
+                        "; ".join(s["reasons"]), page="bk-dr", query=f"q={quote(s['code'])}", page_label="Xem khôi phục & DR",
+                        alert_key=_key("dr", "sys", s["id"]),
+                        events=[_event("bad", f"{r['vm']}{' (' + r['ip'] + ')' if r.get('ip') else ''}", "không có bản backup trên storage immutable",
+                                       entity={"type": "vm", "name": r["vm"], "vc": r["vcenterKey"]}) for r in bad_vms]))
+    return out
+
+
 def storage_items(db: Session) -> List[Dict[str, Any]]:
     from . import infra
     out = []
@@ -679,6 +704,7 @@ PROVIDERS: List[Tuple[str, Callable[..., List[Dict[str, Any]]], bool]] = [
     ("license", license_items, True), ("spend", spend_items, True), ("system", system_items, False),
     ("review", review_items, True), ("hardware", hardware_items, False), ("config", config_items, False),
     ("lifecycle", lifecycle_items, False), ("contention", contention_items, False),
+    ("dr", dr_items, False),
 ]
 
 _cache: Dict[str, Any] = {"at": 0.0, "items": None, "errors": []}

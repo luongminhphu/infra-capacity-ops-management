@@ -1,0 +1,130 @@
+"""ICO v2 G9d: RPO by criticality (level 1 VM > 24 h is a violation, VM of no system keeps the global target), newest restorable
+catalog image + immutable copy, VCSA levels and appliance parsing / allow-list, drill > 12 months, demo seed, inbox items."""
+import datetime as dt
+import json
+from types import SimpleNamespace as NS
+
+import pytest
+
+from app.backup import analysis, client as nbu
+from app.dr import rules as R, service
+from app.vcenter import appliance
+from test_cmdb import db  # noqa: F401  (fixture: private SQLite)
+
+NOW = dt.datetime(2026, 11, 21, 3, 0)
+TODAY = dt.date(2026, 11, 21)
+
+
+def test_parse_rpo():
+    assert R.parse_rpo("24,24,48,168") == {1: 24, 2: 24, 3: 48, 4: 168}
+    assert R.parse_rpo("12; x") == {1: 24, 2: 24, 3: 48, 4: 168}           # unreadable → defaults
+    assert R.parse_rpo("12,24") == {1: 12, 2: 24, 3: 48, 4: 168}
+
+
+def _job(client, hours_ago, status=0):
+    t = NOW - dt.timedelta(hours=hours_ago)
+    return {"nbuKey": "nbu", "jobId": hash((client, hours_ago)) % 100000, "parentJobId": None, "jobType": "BACKUP", "category": "backup",
+            "policyName": "VM-DAILY", "policyType": "VMware", "scheduleType": "INCR", "clientName": client, "clientKey": nbu.client_key(client),
+            "state": "DONE", "status": status, "startTime": t, "endTime": t, "elapsedSec": 60, "kbytes": 1000}
+
+
+def test_rpo_by_criticality_in_backup_analysis():
+    jobs = [_job("core-db01", 30), _job("web01", 30)]
+    th = analysis.BackupThresholds()
+    base = {c["client"]: c for c in analysis.analyze(jobs, [], [], [], None, th, NOW)["clients"]}
+    assert (base["core-db01"]["status"], base["core-db01"]["rpoHours"]) == ("warn", 26.0)        # 30 h > global 26 h
+    rep = analysis.analyze(jobs, [], [], [], None, th, NOW, client_rpo={"core-db01": 24.0, "web01": 48.0})
+    by = {c["client"]: c for c in rep["clients"]}
+    assert (by["core-db01"]["status"], by["core-db01"]["statusLabel"], by["core-db01"]["rpoHours"]) == ("warn", "Quá RPO", 24.0)   # level 1
+    assert (by["web01"]["status"], by["web01"]["rpoHours"]) == ("ok", 48.0)                    # level 3: within 48 h
+    assert analysis.analyze([_job("x", 30)], [], [], [], None, th, NOW, client_rpo={"other": 24.0})["clients"][0]["rpoHours"] == 26.0
+
+
+def _img(client, hours_ago, copies):
+    return {"client": client, "clientKey": nbu.client_key(client), "backupTime": NOW - dt.timedelta(hours=hours_ago), "policy": "P",
+            "copies": [{"copy": i + 1, "storageUnit": su, "expiration": NOW + dt.timedelta(days=d)} for i, (su, d) in enumerate(copies)]}
+
+
+def test_newest_restorable_and_immutable():
+    images = [_img("a", 5, [("stu-1", -1)]),                                  # newest but expired: not restorable
+              _img("a", 30, [("stu-1", 10), ("stu-worm", 30)]),
+              _img("b", 6, [("stu-1", 10)]), _img("b", 50, [("stu-worm", 20)]),   # immutable copy on an older image still counts
+              _img("c", 6, [("stu-1", 10)])]
+    best = R.newest_restorable(images, {"stu-worm"}, NOW)
+    assert (best["a"]["lastBackupAt"], best["a"]["copies"], best["a"]["immutable"]) == (NOW - dt.timedelta(hours=30), 2, True)
+    assert (best["b"]["lastBackupAt"], best["b"]["immutable"]) == (NOW - dt.timedelta(hours=6), True)
+    assert best["c"]["immutable"] is False
+
+
+def test_catalog_parsing():
+    im = nbu.parse_image({"attributes": {"clientName": "APP01.corp.local", "backupTime": "2026-11-20T18:00:00Z", "policyName": "P",
+                                         "copies": [{"copyNumber": 2, "storageUnitName": "stu-worm", "expiration": "2026-12-20T18:00:00Z"}]}})
+    assert (im["clientKey"], im["copies"][0]["storageUnit"], im["copies"][0]["expiration"]) == ("app01", "stu-worm", dt.datetime(2026, 12, 20, 18))
+    assert nbu.parse_storage_unit({"attributes": {"name": "s", "useWorm": True}})["worm"]
+    assert not nbu.parse_storage_unit({"attributes": {"name": "s"}})["worm"]
+
+
+def test_vcsa_levels_parse_and_allow_list():
+    ok = {"health": {"system": "green"}, "schedules": 1, "lastJobStatus": "SUCCEEDED", "lastSuccessAt": NOW - dt.timedelta(days=1)}
+    assert R.vcsa(ok, NOW) == {"level": "ok", "reasons": []}
+    failed = {**ok, "lastJobStatus": "FAILED", "lastJobMessage": "SFTP", "lastSuccessAt": NOW - dt.timedelta(days=9), "health": {"storage": "yellow"}}
+    assert R.vcsa(failed, NOW) == {"level": "bad", "reasons": ["storage: vàng", "lần backup gần nhất lỗi: SFTP",
+                                                               "không có bản backup VCSA thành công trong 7 ngày"]}
+    assert R.vcsa({"health": {"database": "red"}, "schedules": 0}, NOW)["level"] == "crit"
+    assert R.vcsa({"error": "403"}, NOW)["level"] == "na"
+    d = appliance.parse({"system": "GREEN"}, {"s1": {"enable": True, "location": "sftp://x"}},
+                        {"a": {"status": "FAILED", "end_time": "2026-11-20T01:00:00Z", "messages": [{"default_message": "disk full"}]},
+                         "b": {"status": "SUCCEEDED", "end_time": "2026-11-19T01:00:00Z"}})
+    assert (d["health"]["system"], d["schedules"], d["lastJobStatus"], d["lastJobMessage"], d["lastSuccessAt"]) == \
+        ("green", 1, "FAILED", "disk full", "2026-11-19T01:00:00Z")
+    assert appliance.allow("POST", "/api/session") and appliance.allow("DELETE", "/api/session")
+    assert not appliance.allow("POST", "/api/appliance/recovery/backup/job") and not appliance.allow("PUT", "/api/session")
+
+
+def test_drill_and_immutable_rules():
+    assert R.drill(1, None, TODAY)["level"] == "bad"
+    assert R.drill(2, TODAY - dt.timedelta(days=365), TODAY)["level"] == "ok"
+    assert R.drill(2, TODAY - dt.timedelta(days=366), TODAY)["reason"] == "diễn tập gần nhất cách đây 366 ngày (> 12 tháng)"
+    assert R.drill(3, None, TODAY)["level"] == "ok"
+    assert R.immutable(1, 4, 3)["reason"] == "1/4 VM có backup nhưng không có bản trên storage immutable (WORM)"
+    assert R.immutable(1, 0, 0)["level"] == "ok" and R.immutable(4, 4, 0)["level"] == "ok"
+
+
+def test_db_demo_seed_report_client_rpo_and_inbox(db, monkeypatch):  # noqa: F811
+    from app import inbox
+    from app.backup import demo_generator
+    from app.cmdb.models import Ci
+    from app.dr.models import RestoreDrill
+    monkeypatch.setattr("app.vm_ip.attach", lambda _db, rows, **_k: rows)
+    names = [f"core-vm{i:02d}" for i in range(10)]
+    db.add_all([Ci(type="vm", name=n, source_kind="vcenter", source_key=f"u-{n}", status="active", first_seen=NOW, last_seen=NOW,
+                   attrs=json.dumps({"vcenterKey": "vc1"})) for n in names])
+    db.commit()
+    service.seed_demo(db)
+    db.commit()
+    service.seed_demo(db)                                     # only while no system exists
+    cfg = NS(key="nbu", demo=True)
+    images = [nbu.parse_image(x) for x in demo_generator.images_payload(cfg, names, NOW)]
+    units = [nbu.parse_storage_unit(x) for x in demo_generator.storage_units_payload(cfg)]
+    assert service.store_images(db, "nbu", images, units, NOW) == len([i for i in images if i])
+    db.commit()
+    vc = NS(key="vc2", demo=True)
+    assert service.maybe_read_vcsa(db, vc, NOW) is True and service.maybe_read_vcsa(db, vc, NOW + dt.timedelta(hours=1)) is False
+    db.commit()
+    rep = service.report(db, TODAY, NOW)
+    by = {s["name"]: s for s in rep["systems"]}
+    core, web = by["Core Banking (demo)"], by["Cổng thông tin (demo)"]
+    assert (core["criticality"], core["rpoHours"], core["vms"]) == (1, 24.0, 4) and web["vms"] == 4
+    assert core["immutableCheck"]["level"] == "bad" or web["immutableCheck"]["level"] == "bad"     # 1 VM in 3 has no WORM copy
+    assert core["drill"]["level"] == "bad" and web["drill"]["reason"].startswith("diễn tập gần nhất cách đây")
+    assert rep["vcsa"][0]["level"] == "bad"                                                     # demo vc2: last job failed
+    rpo = service.client_rpo(db, "24,24,48,168")
+    assert rpo["core-vm00"] == 24.0 and "core-vm09" not in rpo                                  # VM of no system: global target
+    titles = [i["title"] for i in inbox.dr_items(db)]
+    assert any(t.startswith("VCSA vc2:") for t in titles) and any("Core Banking (demo)" in t for t in titles)
+    with pytest.raises(ValueError):
+        service.add_drill(db, {"systemId": core["id"], "on": "2027-01-01", "result": "ok", "performedBy": "x"}, "t", TODAY)
+    d = service.add_drill(db, {"systemId": core["id"], "on": "2026-11-01", "result": "ok", "performedBy": "Nguyễn A", "rtoMinutes": "45"}, "t", TODAY)
+    db.commit()
+    assert d.rto_minutes == 45 and service.report(db, TODAY, NOW)["systems"][0]["drill"]["level"] == "ok"
+    assert db.query(RestoreDrill).count() == 2

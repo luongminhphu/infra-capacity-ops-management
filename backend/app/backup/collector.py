@@ -228,6 +228,9 @@ def _sync_netbackup_locked(db: Session, cfg: NetBackupConfig, settings: Settings
         run.finished_at = dt.datetime.utcnow()
         _purge(db, cfg, settings, now)
         db.commit()
+        from ..dr import service as dr
+        if dr.sync_catalog(db, cfg, now) is not None:     # newest restorable image + immutable copy per client (G9d)
+            db.commit()
         logger.info("Synced NetBackup %s: %d jobs, %d policies, %d pools", cfg.key, run.jobs_fetched, len(policies), len(pools))
         return run
     except Exception as exc:  # noqa: BLE001 — logged, recorded as an error run, re-raised

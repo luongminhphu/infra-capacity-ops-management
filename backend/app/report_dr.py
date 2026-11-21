@@ -1,0 +1,57 @@
+"""PDF "Khôi phục & DR" (A4, HSC) — ICO v2 G9d; evidence for ISO 27001 A.5.30 / A.8.13. Numbers from dr.service.report.
+
+  Tổng kết → 1 Theo hệ thống → 2 VCSA → 3 Sổ diễn tập"""
+from typing import Any, Dict
+
+from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill, now_str, short_date, stat_tiles_html, vn as _vn
+
+
+def _pill(lv: str) -> str:
+    return level_pill(lv) if lv in ("crit", "bad", "warn", "ok") else '<span class="small-note">không xác định</span>'
+
+
+def render_html(d: Dict[str, Any], username: str) -> str:
+    generated = now_str()
+    s = d["summary"]
+    lv = [x["level"] for x in d["systems"] + d["vcsa"] if x["level"] != "na"]
+    worst = next((x for x in ("crit", "bad", "warn") if x in lv), "ok")
+    word = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO DÕI", "ok": "AN TOÀN"}[worst]
+    headline = (f"{_vn(s['critical'])} hệ thống mức 1–2: {_vn(s['noImmutable'])} thiếu bản backup immutable, {_vn(s['drillDue'])} cần diễn tập "
+                f"khôi phục; {_vn(s['vcsaIssues'])} vCenter có vấn đề backup / sức khoẻ VCSA.")
+    tiles = stat_tiles_html([
+        {"label": "Hệ thống mức 1–2", "value": _vn(s["critical"]), "sub": f"trên {_vn(s['systems'])} hệ thống", "cls": "na"},
+        {"label": "Thiếu immutable", "value": _vn(s["noImmutable"]), "sub": "hệ thống mức 1–2", "cls": "na"},
+        {"label": "Cần diễn tập", "value": _vn(s["drillDue"]), "sub": "> 12 tháng hoặc chưa có", "cls": "na"},
+        {"label": "VCSA có vấn đề", "value": _vn(s["vcsaIssues"]), "sub": "", "cls": "na"}])
+    sys_rows = _table(["Mức", "Hệ thống", "Mức QT · RPO", "VM có backup", "Immutable", "Quá RPO", "Diễn tập gần nhất", "Lý do"],
+                      [[_pill(x["level"]), f"<b>{esc(x['code'])}</b><br><span class='small-note'>{esc(x['name'])}</span>",
+                        f"{x['criticality']} · {_vn(x['rpoHours'])} giờ", f"{_vn(x['protected'])} / {_vn(x['vms'])}", _vn(x["immutable"]), _vn(x["overRpo"]),
+                        esc(f"{short_date(x['lastDrill']['on'])} · {x['lastDrill']['resultLabel']}") if x["lastDrill"] else "—",
+                        esc("; ".join(x["reasons"]) or "—")] for x in d["systems"]], (3, 4, 5))
+    vcsa = _table(["Mức", "vCenter", "Lịch", "Thành công gần nhất", "Lý do"],
+                  [[_pill(v["level"]), esc(v["vcenterKey"]), _vn(v["schedules"]), esc(short_date(v["lastSuccessAt"])),
+                    esc("; ".join(v["reasons"]) or "—")] for v in d["vcsa"]], (2,))
+    drills = _table(["Ngày", "Hệ thống", "VM", "Người thực hiện", "RTO (phút)", "Kết quả", "Biên bản"],
+                    [[esc(short_date(x["on"])), esc(x["system"] or "—"), esc(x["vm"] or "—"), esc(x["performedBy"]), _vn(x["rtoMinutes"]),
+                      esc(x["resultLabel"]), esc(x["evidence"] or "—")] for x in d["drills"]], (4,))
+    empty = '<div class="small-note">Không có.</div>'
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Khôi phục & DR', generated)}{exec_visual_css()}</style></head>
+<body>
+  <div class="cover-header"><div>
+    <div class="eyebrow">Infrastructure Capacity Ops · Khôi phục &amp; DR · {esc(generated.split(' ')[-1])}</div>
+    <div class="cover-title" style="margin-bottom:6px;">Khôi phục &amp; DR theo mức quan trọng</div>
+    <div class="meta-row"><span>RPO theo mức: <b>{' / '.join(_vn(d['rpo'][k]) for k in sorted(d['rpo']))} giờ</b></span><span>Lập bởi: <b>{esc(username)}</b></span></div>
+  </div></div>
+  <div class="exec-brief {worst}">
+    <div class="exec-brief-head"><span class="status-pill {worst}">{esc(word)}</span><span class="exec-brief-title">Tổng kết</span></div>
+    <div class="exec-brief-headline">{esc(headline)}</div>
+    <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
+  </div>
+  <div class="section breakable"><div class="section-title">1. Theo hệ thống</div>{sys_rows if d['systems'] else empty}</div>
+  <div class="section breakable"><div class="section-title">2. Backup &amp; sức khoẻ VCSA</div>{vcsa if d['vcsa'] else empty}</div>
+  <div class="section breakable"><div class="section-title">3. Sổ diễn tập khôi phục</div>{drills if d['drills'] else empty}</div>
+</body></html>"""
+
+
+def build_pdf(d: Dict[str, Any], username: str) -> bytes:
+    return html_to_pdf_bytes(render_html(d, username))

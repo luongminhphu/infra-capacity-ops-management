@@ -147,6 +147,7 @@
       <section id="viewConfigAudit" class="view-section hidden"><div id="configMount"></div></section>
       <section id="viewLifecycle" class="view-section hidden"><div id="lifecycleMount"></div></section>
       <section id="viewContention" class="view-section hidden"><div id="contentionMount"></div></section>
+      <section id="viewDr" class="view-section hidden"><div id="drMount"></div></section>
       <section id="viewOwners" class="view-section hidden"><div id="ownersMount"></div></section>
       <section id="viewArchive" class="view-section hidden"><div id="archiveMount"></div></section>
       <section id="viewBom" class="view-section hidden"><div id="bomMount"></div></section>
@@ -923,6 +924,16 @@
                     <p class="report-card-desc">Lưới tuân thủ theo từng đêm (đạt, trễ, sai loại, lỗi, thiếu) — có trong mục 2 của PDF và sheet “Lịch &amp; tuân thủ” của Excel.</p></div>
                   <div class="report-card-actions"><button class="btn btn-ghost btn-sm" type="button" data-nav-link="bk-schedule">Xem lịch &amp; tuân thủ</button></div>
                 </article>
+                <article class="report-card">
+                  <div class="report-card-icon"><i data-lucide="life-buoy"></i></div>
+                  <div class="report-card-body"><div class="report-card-title">Khôi phục &amp; DR</div>
+                    <p class="report-card-desc">Theo hệ thống: RPO theo mức quan trọng, bản immutable, diễn tập khôi phục; backup và sức khoẻ VCSA — bằng chứng A.5.30 / A.8.13.</p></div>
+                  <div class="report-card-actions">
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="dr-pdf"><i data-lucide="file-text"></i>PDF</button>
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="dr-xlsx"><i data-lucide="sheet"></i>Excel</button>
+                    <button class="btn btn-ghost btn-sm" type="button" data-nav-link="bk-dr">Mở trang</button>
+                  </div>
+                </article>
               </div>
             </section>
 
@@ -1344,6 +1355,7 @@
 <script src="js/views/config_audit.js?v=__ASSET_V__"></script>
 <script src="js/views/lifecycle.js?v=__ASSET_V__"></script>
 <script src="js/views/contention.js?v=__ASSET_V__"></script>
+<script src="js/views/dr.js?v=__ASSET_V__"></script>
 <script src="js/views/owners.js?v=__ASSET_V__"></script>
 <script src="js/owner_scope.js?v=__ASSET_V__"></script>
 <script src="js/views/owner_portal.js?v=__ASSET_V__"></script>

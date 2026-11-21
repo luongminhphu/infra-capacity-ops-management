@@ -58,6 +58,7 @@ class BackupThresholds:
     schedule_mode: str = "netbackup"
     fixed_window_start: str = "20:00"
     fixed_window_end: str = "04:00"
+    rpo_by_criticality: str = "24,24,48,168"     # RPO hours of the system criticality 1..4 (G9d); a VM of no system keeps rpo_hours
 
 
 # (key, label, unit, hint). Labels stay short so a row of fields lines up; the explanation goes in the hint
@@ -81,6 +82,7 @@ THRESHOLD_META = [
     ("schedule_mode", "Nguồn lịch kiểm tra", "", "netbackup: đọc schedule của policy (không có thì dùng khung cố định); fixed: khung cố định cho mọi policy."),
     ("fixed_window_start", "Khung cố định — bắt đầu", "", "Dạng HH:MM."),
     ("fixed_window_end", "Khung cố định — kết thúc", "", "Dạng HH:MM; nhỏ hơn giờ bắt đầu là sáng hôm sau."),
+    ("rpo_by_criticality", "RPO theo mức quan trọng", "giờ", "Mức 1, 2, 3, 4 của hệ thống, phân cách dấu phẩy; VM chưa thuộc hệ thống dùng RPO mục tiêu."),
 ]
 
 
@@ -147,8 +149,9 @@ def _linreg_slope(points: List[Tuple[float, float]]) -> Optional[float]:
 def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage: List[Dict[str, Any]],
             storage_history: List[Dict[str, Any]], vms: Optional[List[Dict[str, Any]]], th: BackupThresholds,
             now: dt.datetime, days: int = 7, scope: Optional[List[Dict[str, Any]]] = None,
-            schedules: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
-    """jobs: dicts with nbuKey, jobId, parentJobId, jobType, category, policyName, policyType, scheduleType,
+            schedules: Optional[List[Dict[str, Any]]] = None, client_rpo: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
+    """client_rpo: backup client key → RPO hours of its system's criticality (G9d, dr/service.client_rpo).
+    jobs: dicts with nbuKey, jobId, parentJobId, jobType, category, policyName, policyType, scheduleType,
     clientName, clientKey, state, status, startTime, endTime, elapsedSec, kbytes (≥ LOOKBACK_DAYS of history)."""
     start = now - dt.timedelta(days=days)
     day1 = now - dt.timedelta(hours=24)
@@ -237,7 +240,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
         name = (last or (js[0] if js else None) or {}).get("clientName") or ck
         pols = sorted({j["policyName"] for j in js if j["policyName"]} | set(active_clients.get(ck, [])))
         # RPO follows the schedule of the client's system (daily ≈ 33 h, weekly ≈ 177 h); else the global target
-        sched_rpo = [policy_rpo[p] for p in pols if p in policy_rpo]
+        sched_rpo = [policy_rpo[p] for p in pols if p in policy_rpo] + ([client_rpo[ck]] if client_rpo and ck in client_rpo else [])
         rpo = min(sched_rpo) if sched_rpo else th.rpo_hours
         rpo_crit = rpo + max(0.0, th.rpo_crit_hours - th.rpo_hours)
         if not js_done:
@@ -703,10 +706,11 @@ def _storage_dict(s) -> Dict[str, Any]:
 def build_report(db, keys: Optional[List[str]] = None, days: int = 7, th: Optional[BackupThresholds] = None,
                  vms: Optional[List[Dict[str, Any]]] = None, now: Optional[dt.datetime] = None,
                  scope: Optional[List[Dict[str, Any]]] = None,
-                 schedules: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+                 schedules: Optional[List[Dict[str, Any]]] = None, client_rpo: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
     now = now or dt.datetime.utcnow()
     inp = load_inputs(db, keys, now, days)
-    return analyze(inp["jobs"], inp["policies"], inp["storage"], inp["history"], vms, th or BackupThresholds(), now, days, scope, schedules)
+    return analyze(inp["jobs"], inp["policies"], inp["storage"], inp["history"], vms, th or BackupThresholds(), now, days, scope, schedules,
+                   client_rpo)
 
 
 def iter_jobs(db, keys: Optional[List[str]], since: dt.datetime) -> Iterable[Dict[str, Any]]:
