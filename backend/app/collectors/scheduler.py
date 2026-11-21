@@ -509,6 +509,16 @@ def _dr_round() -> Optional[Dict[str, Any]]:
         return None
 
 
+def _health_scores() -> Optional[Dict[str, Any]]:
+    """Daily point of every cluster / system health score (G10a); None when already done today or on error (logged)."""
+    from ..healthscore import service
+    try:
+        return service.maybe_record()
+    except Exception:  # noqa: BLE001 — the trend is optional: never stops the polling loop
+        logger.exception("Health score history failed")
+        return None
+
+
 def _owner_reviews() -> Optional[Dict[str, Any]]:
     """Open the review campaign of the period (once) and send its pending e-mails (owners/review.py)."""
     from ..owners import review
@@ -599,6 +609,7 @@ async def scheduler_loop(app_settings: Settings):
                                             app_settings.snapshot_retention_months, none_is="skipped")
             from .. import metrics
             rolled = await asyncio.to_thread(jobruns.timed, "metrics", metrics.maybe_rollup, none_is="skipped")
+            await asyncio.to_thread(jobruns.timed, "score", _health_scores, none_is="skipped")   # one point per day (G10a)
             from ..lifecycle import tls
             try:       # TLS certificates of every source, once a day (G9b); recorded in job_runs, never stops the round
                 await asyncio.to_thread(jobruns.timed, "tls", tls.maybe_scan, none_is="skipped")
