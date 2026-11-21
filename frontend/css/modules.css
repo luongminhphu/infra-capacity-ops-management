@@ -562,9 +562,12 @@ details.sp-more>summary::-webkit-details-marker{display:none;}
 .tab-group{flex-wrap:wrap;align-items:center;gap:2px;border-right:1px solid var(--border);}
 .tab-group:last-child{border-right:0;padding-right:0;}
 .tab-group-label{padding:0 var(--space-2) 2px;font-size:var(--fs-caption);color:var(--text-tertiary);font-weight:var(--fw-medium);}
+/* Phone: tabs wrap inside their group, no sideways scroll that hides group labels. */
 @media (max-width:760px){
-  .page-tabs.page-tabs-grouped{flex-wrap:nowrap;overflow-x:auto;}
-  .tab-group{flex-wrap:nowrap;}
+  .page-tabs.page-tabs-grouped{overflow-x:visible;-webkit-mask-image:none;mask-image:none;}
+  .page-tabs-grouped .tab-group{display:flex;flex:1 1 100%;flex-wrap:wrap;min-width:0;border-right:0;padding-right:0;}
+  .page-tabs-grouped .tab-group-label{flex-basis:100%;}
+  .page-tabs-grouped .sim-tab{flex:0 1 auto;}
 }
 .tab-group-label{grid-column:1 / span 9;width:auto;}
 .page-tabs.page-tabs-grouped{flex-wrap:wrap;gap:var(--space-2) var(--space-3);}
@@ -674,10 +677,3 @@ details.sp-more>summary::-webkit-details-marker{display:none;}
 .info-tip:focus-visible{outline:2px solid var(--focus-ring);outline-offset:1px;}
 .info-tip-pop{position:fixed;inset:auto;margin:0;max-width:min(320px,calc(100vw - 16px));padding:var(--space-2) var(--space-3);border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:var(--bg-surface-2);color:var(--text-primary);box-shadow:var(--z400);font-size:var(--fs-caption);line-height:var(--lh-caption);font-weight:var(--fw-regular);text-align:left;text-transform:none;letter-spacing:normal;white-space:normal;overflow-wrap:anywhere;}
 th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
-/* Grouped tabs (Cài đặt) on a phone: tabs wrap inside their group, no sideways scroll that hides group labels. */
-@media (max-width:760px){
-  .page-tabs.page-tabs-grouped{overflow-x:visible;-webkit-mask-image:none;mask-image:none;}
-  .page-tabs-grouped .tab-group{display:flex;flex:1 1 100%;flex-wrap:wrap;min-width:0;border-right:0;padding-right:0;}
-  .page-tabs-grouped .sim-tab{flex:0 1 auto;}
-  .page-tabs-grouped .tab-group-label{flex-basis:100%;}
-}

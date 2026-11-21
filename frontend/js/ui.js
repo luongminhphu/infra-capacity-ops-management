@@ -431,7 +431,8 @@ function applySort(rows, tableKey, valueFn) {
 
 function bindSortableHeaders(tableId, tableKey, renderFn) {
   $$(`#${tableId} th[data-key]`).forEach(th => {
-    th.onclick = () => {
+    th.onclick = (e) => {
+      if (e.target.closest('button')) return;   // ⓘ inside the header explains, it does not sort
       const key = th.dataset.key;
       const current = appState.sort.table[tableKey];
       let dir = 'desc';
@@ -549,20 +550,19 @@ function uiInfo(text, label) {
     + `${UI_INFO_SVG}</button><span class="info-tip-pop" id="${id}" popover role="note">${esc(text)}</span>`;
 }
 function uiTipUpgrade(root) {
-  const els = (root || document).querySelectorAll('[data-tip]:not([data-tip-on])');
-  if (!els.length) return;
-  els.forEach(el => {
+  (root || document).querySelectorAll('[data-tip]:not([data-tip-on])').forEach(el => {
     el.setAttribute('data-tip-on', '');
     el.removeAttribute('title');                       // one explanation, reachable by everyone
     el.insertAdjacentHTML('beforeend', uiInfo(el.dataset.tip, el.dataset.tipLabel || el.textContent));
   });
 }
 (function () {
-  // Inside a sortable <th> or a clickable row the button must not also sort / open the row.
-  document.addEventListener('click', (e) => { if (e.target.closest('.info-tip')) e.stopPropagation(); }, true);
+  let open = null;      // the tip on screen (popover="auto": at most one)
   document.addEventListener('toggle', (e) => {
     const pop = e.target;
-    if (!(pop instanceof HTMLElement) || !pop.classList.contains('info-tip-pop') || e.newState !== 'open') return;
+    if (!(pop instanceof HTMLElement) || !pop.classList.contains('info-tip-pop')) return;
+    if (e.newState !== 'open') { if (open === pop) open = null; return; }
+    open = pop;
     const btn = document.querySelector(`[popovertarget="${pop.id}"]`);
     if (!btn) return;
     const r = btn.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight, gap = 6;
@@ -572,7 +572,7 @@ function uiTipUpgrade(root) {
     pop.style.top = `${below ? r.bottom + gap : Math.max(8, r.top - gap - h)}px`;
   }, true);
   // Fixed position: a scrolled page would leave the tip behind, so close it.
-  window.addEventListener('scroll', () => { document.querySelectorAll('.info-tip-pop:popover-open').forEach(p => p.hidePopover()); }, { capture: true, passive: true });
+  window.addEventListener('scroll', () => { if (open) open.hidePopover(); }, { capture: true, passive: true });
 })();
 
 

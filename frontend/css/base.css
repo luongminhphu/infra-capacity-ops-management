@@ -31,8 +31,8 @@ svg.lucide{width:1em;height:1em;flex:0 0 auto;}
 .brand-sub{font-size:var(--fs-caption);line-height:var(--lh-micro);color:var(--text-secondary);text-transform:uppercase;letter-spacing:.08em;}
 .btn.sidebar-close{display:none;margin-left:auto;}
 .sidebar-nav{flex:1 1 auto;overflow-y:auto;padding:var(--space-3) var(--space-2);}
-.nav-group{padding-bottom:var(--space-3);}
-.nav-group-label{line-height:var(--lh-micro);padding:var(--space-2) var(--space-3) var(--space-1);}
+.nav-group{padding-bottom:var(--space-2);}
+.nav-group-label{line-height:var(--lh-micro);padding:var(--space-1) var(--space-3);}
 .nav-item{position:relative;display:flex;align-items:center;gap:var(--space-3);width:100%;min-height:36px;padding-block:var(--space-1);padding:0 var(--space-3);border-radius:var(--radius-sm);color:var(--text-secondary);font-size:var(--fs-body-sm);font-weight:var(--fw-medium);text-align:left;white-space:nowrap;transition:background-color var(--transition),color var(--transition);}
 .nav-item svg{width:var(--icon-lg);height:var(--icon-lg);color:var(--text-tertiary);transition:color var(--transition);}
 .nav-item:hover{background:var(--overlay-hover);color:var(--text-primary);}

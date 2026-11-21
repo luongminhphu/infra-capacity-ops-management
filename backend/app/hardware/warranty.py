@@ -26,6 +26,7 @@ CASES = {
     "expired_critical": ("WCRT", "Hết bảo hành, đang chạy VM quan trọng (mức 1–2)", "crit"),
 }
 CRITICAL_MAX = 2                      # systems with criticality 1–2
+PLAN_ASSET = "Máy chủ Dell hết bảo hành (OME)"   # description of each server on the Opex of a "warranty" plan line
 
 
 def code(case: str, tag: str) -> str:
@@ -204,9 +205,10 @@ def plan_suggestions(db: Session, year_start: dt.date, year_end: dt.date) -> Lis
              "categoryId": cat.id, "vendorId": vendor.id if vendor else None, "costCenterId": None,
              "title": f"Gia hạn bảo hành Dell {len(rows)} máy chủ", "startDate": start, "terms": 1, "baseNet": 0,
              "vatPct": Decimal(10), "detail": detail if len(detail) <= 1000 else detail[:999] + "…",
-             "priority": "must" if must else "should", "assetSerials": [d.service_tag for d, _end, _c in rows]}]
+             "priority": "must" if must else "should",
+             "planAssets": [{"serial": d.service_tag, "description": PLAN_ASSET} for d, _end, _c in rows]}]
 
 
 def plan_serials(db: Session, year_start: dt.date, year_end: dt.date) -> List[str]:
-    """Service tags of a "warranty" plan line saved before asset_serials existed (recomputed at apply time)."""
+    """Service tags of a "warranty" plan line saved before plan_assets existed (recomputed at apply time)."""
     return [d.service_tag for d, _end, _c in renewal_candidates(db, year_start, year_end)]

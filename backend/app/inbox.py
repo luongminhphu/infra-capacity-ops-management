@@ -608,16 +608,13 @@ def warranty_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
 def hardware_items(db: Session) -> List[Dict[str, Any]]:
     """Dell OME (G4b): servers with a failed / degraded part, disks predicting failure (VƯỢT NGƯỠNG), firmware
     behind the baseline (THEO DÕI, grouped)."""
-    from .hardware.models import HwAlert, HwComponentHealth, HwDeviceState, HwDiskState, HwFirmwareState, HwPartState
+    from .hardware.models import HwAlert, HwComponentHealth, HwDiskState, HwFirmwareState, HwPartState
     from .config import get_settings
-    s = get_settings()
-    keys = [c.key for c in s.hardware()]
+    from .hardware.service import fresh_devices
+    keys = [c.key for c in get_settings().hardware()]
     if not keys:
         return []
-    # Same window as cmdb/builder._hardware: older device rows have no active CI, so their events would lose it.
-    fresh = dt.datetime.utcnow() - dt.timedelta(days=max(1, int(s.cmdb_retire_days)))
-    devs = {(d.source_key, d.device_id): d for d in db.query(HwDeviceState).filter(HwDeviceState.source_key.in_(keys),
-                                                                                     HwDeviceState.captured_at >= fresh)}
+    devs = {(d.source_key, d.device_id): d for d in fresh_devices(db, keys, dt.datetime.utcnow())}
     if not devs:
         return []
 

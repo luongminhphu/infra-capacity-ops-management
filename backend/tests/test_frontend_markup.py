@@ -151,7 +151,6 @@ def test_menu_groups_follow_master_navigation_rules():
     assert all(t in pages for t in re.findall(r": '([a-z0-9-]+)'", aliases))
     settings = next(t for k, _l, t in entries if k == "settings")
     grouped = app[app.index("const PAGE_TAB_GROUPS"):app.index("};", app.index("const PAGE_TAB_GROUPS"))]
-    assert {i for i in re.findall(r"\['([a-z0-9-]+)', '[a-z]*', '", settings)} == set(re.findall(r"'([a-z0-9-]+)'", grouped.split("[", 1)[1])) - {
-        g for g in re.findall(r"\['([^']+)', \[", grouped)}
+    assert set(re.findall(r"\['([a-z0-9-]+)', '[a-z]*', '", settings)) == set(re.findall(r"'([a-z0-9-]+)'", grouped))
     html = open(INDEX, encoding="utf-8").read()
     assert not re.findall(r"<(?:th|span|label)\b[^>]*\stitle=", html)

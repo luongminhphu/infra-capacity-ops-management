@@ -854,7 +854,7 @@ class BudgetPlanLine(Base):
     stale = Column(Boolean, nullable=False, default=False)     # its source no longer suggests it (after a refresh)
     applied_code = Column(String(20), nullable=True)    # OPX / CPX created from a `new` line once the plan is approved
     detail = Column(String(1000), nullable=True)        # what the source says (devices to replace, renewal end …)
-    asset_serials = Column(Text, nullable=True)         # JSON list frozen at refresh: serials of the Opex a warranty / extend line creates
+    plan_assets = Column(Text, nullable=True)           # JSON [{serial, description}] frozen at refresh: devices of the Opex a warranty / extend line creates
     sort_order = Column(Integer, nullable=False, default=0)
     updated_at = Column(DateTime, nullable=False, default=utcnow)
     updated_by = Column(String(255), nullable=True)
@@ -868,4 +868,4 @@ _json(SpendSavedFilter.filters_json, dict, "Bộ lọc đã lưu", nullable=Fals
 _json(ContractVersion.text_content, list, "Nội dung văn bản hợp đồng")
 _json(ProposalTemplate.outline_json, dict, "Cấu trúc mẫu tờ trình", nullable=False)
 _json(SpendAiConfig.tasks_json, dict, "Danh sách tác vụ AI")
-_json(BudgetPlanLine.asset_serials, list, "Danh sách thiết bị của dòng kế hoạch")
+_json(BudgetPlanLine.plan_assets, list, "Danh sách thiết bị của dòng kế hoạch")

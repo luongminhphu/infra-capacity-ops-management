@@ -210,6 +210,3 @@ p.muted-sub,div.muted-sub{white-space:normal;}
 .dc-bulk.active{padding:var(--space-1) var(--space-3);border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-surface);}
 .dc-table td.dc-dev{max-width:230px;overflow-wrap:anywhere;}
 .dc-table td.dc-status{min-width:170px;}
-/* 5 menu groups (21/11/2026): tighter group spacing keeps Cài đặt above the fold at 900 px high. */
-.nav-group{padding-bottom:var(--space-2);}
-.nav-group-label{padding-top:var(--space-1);}

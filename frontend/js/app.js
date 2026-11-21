@@ -131,9 +131,11 @@ function renderPageTabs(route) {
   const groups = route && PAGE_TAB_GROUPS[route.entry.key];
   bar.classList.toggle('page-tabs-grouped', !!groups && tabs.length >= 2);
   // Many tabs (Cài đặt: 12) read as labelled groups instead of one overflowing row.
-  bar.innerHTML = groups ? groups.map(([label, ids]) => {
+  // A tab missing from every group still shows, in a last unlabelled group (the Cảnh báo tab once went missing).
+  const all = groups && [...groups, ['', tabs.map(([id]) => id).filter(id => !groups.some(([, ids]) => ids.includes(id)))]];
+  bar.innerHTML = all ? all.map(([label, ids]) => {
     const inGroup = tabs.filter(([id]) => ids.includes(id));
-    return inGroup.length ? `<div class="tab-group" role="presentation"><span class="tab-group-label">${esc(label)}</span>${inGroup.map(tab).join('')}</div>` : '';
+    return inGroup.length ? `<div class="tab-group" role="presentation">${label ? `<span class="tab-group-label">${esc(label)}</span>` : ''}${inGroup.map(tab).join('')}</div>` : '';
   }).join('') : tabs.map(tab).join('');
 }
 
@@ -618,13 +620,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const tabs = $('#pageTabs');
   if (tabs) {
     const mark = () => tabs.classList.toggle('at-end', tabs.scrollLeft + tabs.clientWidth >= tabs.scrollWidth - 4);
-    // A tab opened by link may sit past the right edge on a phone: bring it into the bar.
+    // Centre the open tab in the bar (a no-op unless the bar scrolls sideways; never scrolls the page).
     const reveal = () => {
       const a = tabs.querySelector('.sim-tab.active');
-      // Scroll the bar itself (not the page): only when it is a sideways scroller and the tab is out of view.
-      if (a && tabs.scrollWidth > tabs.clientWidth && /auto|scroll/.test(getComputedStyle(tabs).overflowX)) {
-        tabs.scrollLeft = a.offsetLeft - (tabs.clientWidth - a.offsetWidth) / 2;
-      }
+      if (a) tabs.scrollLeft = a.offsetLeft - (tabs.clientWidth - a.offsetWidth) / 2;
       mark();
     };
     tabs.addEventListener('scroll', mark, { passive: true });
