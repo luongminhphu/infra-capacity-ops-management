@@ -167,7 +167,7 @@ function spRenderPage() {
               <label class="field"><span title="Cần theo dõi = dự kiến + đang hiệu lực">Trạng thái</span><select data-sp-filter="status">${SP_STATUS_FILTER.map(([v, t]) => spOpt(v, t, f.status)).join('')}</select></label>
               <label class="field"><span>Loại chi phí</span><select data-sp-filter="category">${spOpt('', 'Tất cả', f.category)}${m.categories.map(x => spOpt(x.id, x.name, f.category)).join('')}</select></label>
               <label class="field"><span>Nhà cung cấp</span><select data-sp-filter="vendor">${spOpt('', 'Tất cả', f.vendor)}${m.vendors.map(x => spOpt(x.id, x.name, f.vendor)).join('')}</select></label>
-              <label class="field"><span>Cost center</span><select data-sp-filter="costCenter">${spOpt('', 'Tất cả', f.costCenter)}${m.costCenters.map(x => spOpt(x.id, `${x.code} — ${x.name}`, f.costCenter)).join('')}</select></label>
+              <label class="field"><span>Trung tâm chi phí</span><select data-sp-filter="costCenter">${spOpt('', 'Tất cả', f.costCenter)}${m.costCenters.map(x => spOpt(x.id, `${x.code} — ${x.name}`, f.costCenter)).join('')}</select></label>
             </div></details>
         </div>
         ${spState.error ? `${uiError(spState.error)}` : ''}
@@ -283,7 +283,7 @@ async function spOpenDetail(code) {
       ${dl('Trước VAT', spMoney(it.amountNet))}
       ${dl('Sau VAT', `<b>${spMoney(it.amountGross)}</b> <span class="muted-sub">VAT ${esc(it.vatPct)}%</span>`)}
       ${dl('Mã hợp đồng / PO', `${esc(it.contractRef || '—')} / ${esc(it.poRef || '—')}`)}
-      ${dl('Cost center', esc(it.costCenterName || '—'))}
+      ${dl('Trung tâm chi phí', esc(it.costCenterName || '—'))}
       ${dl('Người phụ trách', `${esc(it.ownerName)}${it.ownerEmail ? `<span class="muted-sub">${esc(it.ownerEmail)}</span>` : ''}`)}
       ${dl('Nguồn gốc', `${esc(it.originLabel)}${it.renewedFromCode ? ` từ ${link(it.renewedFromCode)}` : ''}${it.capexProjectCode ? ` — dự án <button class="btn btn-ghost btn-sm sp-link" type="button" data-cpx-goto="${esc(it.capexProjectCode)}">${esc(it.capexProjectCode)}</button>` : ''}${it.managedByCapex ? '<span class="muted-sub">Tự cập nhật theo Capex cho tới khi được xác nhận hoặc sửa tay</span>' : ''}`)}
       ${it.renewedToCode ? dl('Đã gia hạn sang', link(it.renewedToCode)) : ''}
@@ -421,7 +421,7 @@ async function spOpenForm(it) {
       <label class="field"><span>Số tiền trước VAT (đ) *</span><input type="number" name="amountNet" min="0" step="1" required value="${esc(v.amountNet ?? '')}"></label>
       <label class="field"><span>VAT (%)</span><input type="number" name="vatPct" min="0" max="100" step="0.01" value="${esc(v.vatPct ?? 10)}"></label>
       <label class="field"><span>Số tiền sau VAT (đ)</span><input type="number" name="amountGross" min="0" step="1" value="${it ? esc(v.amountGross) : ''}" placeholder="Tự tính"></label>
-      <label class="field"><span>Cost center</span><select name="costCenterId">${spOpt('', '—', v.costCenterId || '')}${m.costCenters.filter(c => c.active || c.id === v.costCenterId).map(c => spOpt(c.id, `${c.code} — ${c.name}`, v.costCenterId)).join('')}</select></label>
+      <label class="field"><span>Trung tâm chi phí</span><select name="costCenterId">${spOpt('', '—', v.costCenterId || '')}${m.costCenters.filter(c => c.active || c.id === v.costCenterId).map(c => spOpt(c.id, `${c.code} — ${c.name}`, v.costCenterId)).join('')}</select></label>
       <label class="field"><span>Mã hợp đồng</span><input name="contractRef" maxlength="64" value="${esc(v.contractRef || '')}"></label>
       <label class="field"><span>Mã PO</span><input name="poRef" maxlength="64" value="${esc(v.poRef || '')}"></label>
       <label class="field"><span>Người phụ trách *</span><input name="ownerName" required maxlength="128" value="${esc(v.ownerName || '')}"></label>

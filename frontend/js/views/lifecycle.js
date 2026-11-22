@@ -1,5 +1,5 @@
 /* =========================================================
-   Sức khoẻ hạ tầng → Vòng đời & bảo mật (ICO v2 G9b): ESXi / vCenter vs End of General Support, VMSA not patched, TLS
+   Sức khoẻ hạ tầng → Vòng đời & bản vá (ICO v2 G9b): ESXi / vCenter vs End of General Support, VMSA not patched, TLS
    certificates. Data: /api/lifecycle (lifecycle/service.report — same numbers as the Excel / PDF and Hộp việc).
    EoGS / VMSA tables, certificate scan: admin (server-checked). Nothing is fetched from the Internet.
    ========================================================= */
@@ -56,13 +56,13 @@ function lcRender(mount) {
   const tools = (kind, label) => admin ? `<div class="panel-toolbar">
       <button class="btn btn-ghost btn-sm" type="button" data-lc-tpl="${kind}"><i data-lucide="download"></i>File mẫu</button>
       <label class="btn btn-secondary btn-sm"><i data-lucide="upload"></i>Nhập ${label} (.xlsx)<input type="file" accept=".xlsx" data-lc-import="${kind}" hidden></label></div>` : '';
-  mount.innerHTML = `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Vòng đời &amp; bảo mật</div>
+  mount.innerHTML = `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Vòng đời &amp; bản vá</div>
       <p class="panel-sub">Phiên bản ESXi / vCenter so với bảng hết hỗ trợ (EoGS), bản tin bảo mật VMSA chưa vá theo build, và chứng chỉ TLS của mọi nguồn (đọc bằng TLS handshake, mỗi ngày một lần). Hai bảng EoGS / VMSA do admin nhập — ICO không tải gì từ Internet.</p></div>
       <div class="panel-toolbar">${admin ? '<button class="btn btn-ghost btn-sm" type="button" data-lc-scan><i data-lucide="refresh-cw"></i>Đọc lại chứng chỉ</button>' : ''}
         <button class="btn btn-secondary btn-sm" type="button" data-lc-dl="pdf"><i data-lucide="file-text"></i>PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-lc-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></div></div>
-      ${uiKpiStrip([{ label: 'Hết / sắp hết hỗ trợ', value: uiNumber(bad('lifecycle')), sub: `${uiNumber(s.lifecycle.warn)} trong 1 năm · ${uiNumber(s.noLine)} chưa có trong bảng` },
-        { label: 'VMSA chưa vá', value: uiNumber(d.vmsa.length), sub: `${uiNumber(s.vmsaHosts)} đối tượng` },
+      ${uiKpiStrip([{ label: 'Hết / sắp hết hỗ trợ', tip: 'ESXi / vCenter có ngày hết hỗ trợ chung (EoGS) trong 180 ngày tới hoặc đã qua; trong 1 năm là THEO DÕI. Ngày EoGS lấy từ bảng admin nhập theo dòng phiên bản.', value: uiNumber(bad('lifecycle')), sub: `${uiNumber(s.lifecycle.warn)} trong 1 năm · ${uiNumber(s.noLine)} chưa có trong bảng` },
+        { label: 'VMSA chưa vá', tip: 'Bản tin bảo mật VMware (VMSA) mà build hiện tại của host / vCenter còn thấp hơn build đã vá.', value: uiNumber(d.vmsa.length), sub: `${uiNumber(s.vmsaHosts)} đối tượng` },
         { label: 'Chứng chỉ ≤ 60 ngày', value: uiNumber(bad('certs')), sub: `${uiNumber(s.certs.warn)} ≤ 90 ngày` },
         { label: 'Chứng chỉ chưa đọc được', value: uiNumber(s.certs.na), sub: s.certsCheckedAt ? `đọc lúc ${uiDateTime(s.certsCheckedAt, 'short')}` : 'chưa đọc lần nào' }])}
       <div class="form-grid-aligned"><label class="field"><span>Tìm</span><input type="search" data-lc-q value="${esc(lcState.q)}" maxlength="120" placeholder="host, vCenter, VMSA, build"></label></div></section>

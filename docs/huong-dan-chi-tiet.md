@@ -29,13 +29,13 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | Quy hoạch | **Quy hoạch capacity** | Mô phỏng capacity · Dự phóng tăng trưởng · Sizing máy chủ |
 | | **Nhu cầu hạ tầng** | Yêu cầu ServiceDesk · Tổng kết năm · Nhu cầu năm sau |
 | | **License** | Đánh giá & quyền sử dụng · Mô phỏng license · Ảnh chụp đánh giá |
-| Danh mục | **Kiểm kê** | Host & VM · Cấu hình host · HĐH guest · Thiết bị Data Center |
+| Danh mục | **Kiểm kê** | Host & VM · Thông số host · HĐH guest · Thiết bị Data Center |
 | | **Hệ thống & Owner** | Hệ thống · VM chưa có owner · Chi phí theo hệ thống (showback) |
 | Tài chính | **Ngân sách** | Tổng quan ngân sách · Opex · Capex · Ngân sách năm sau |
 | | **Mua sắm** | Nhà cung cấp · So sánh báo giá · Chuẩn hoá BOM · Tờ trình · Cải tạo văn phòng |
 | | **Hợp đồng & thanh toán** | Hợp đồng · Đợt thanh toán |
 | Hệ thống | **Báo cáo** | Trung tâm báo cáo · Kho báo cáo |
-| | **Cài đặt** | *Ngưỡng & cảnh báo*: Tiêu chí & ngưỡng · Ngưỡng backup · Cảnh báo — *Dữ liệu*: Nguồn dữ liệu · Tính năng · AI & MCP — *Owner*: Gán owner tự động · Rà soát owner — *Chi phí*: Chi phí & nhắc hạn — *Truy cập*: Người dùng & quyền · Đăng nhập & bảo mật · Thương hiệu |
+| | **Cài đặt** | *Ngưỡng & thông báo*: Tiêu chí & ngưỡng · Ngưỡng backup · Cảnh báo · Chi phí & nhắc hạn — *Dữ liệu*: Nguồn dữ liệu · Tính năng · AI & MCP — *Owner*: Gán owner tự động · Rà soát owner — *Truy cập*: Người dùng & quyền · Đăng nhập & bảo mật · Thương hiệu |
 
 Nút **ⓘ** cạnh chỉ số, tiêu đề cột hoặc nhãn: bấm / chạm / Enter để xem công thức và ngưỡng, Esc hoặc bấm ra ngoài để đóng.
 
@@ -281,7 +281,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | Nhóm | Báo cáo |
 |---|---|
 | Capacity | Báo cáo Vận hành / Kỹ thuật (PDF), danh sách host & VM (Excel), dữ liệu tổng hợp (CSV) |
-| **Hạ tầng & phần cứng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bảo mật** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
+| **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
 | Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), Sizing (PDF đầy đủ / rút gọn, Excel, mẫu nhập) |
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel) |
@@ -541,7 +541,7 @@ vCenter / cluster hiện có. Gồm 5 phần:
     tính". Lựa chọn lưu theo trình duyệt (`localStorage`); bộ lọc cluster toàn cục (nếu đang chọn) được ưu
     tiên. Snapshot, what-if, Excel và PDF đều ghi phạm vi (`scope.clusterKeys`, `excludedClusterKeys`,
     `partial`).
-  - **Xuất PDF · Executive summary** — `backend/app/report_license.py` dùng cùng kết quả engine để xuất
+  - **Xuất PDF tóm tắt** — `backend/app/report_license.py` dùng cùng kết quả engine để xuất
     2–3 trang: kết luận & quyết định đề nghị, phạm vi, **tổng quan license theo cluster**, nhu cầu ·
     entitlement · thiếu hụt · chi phí, cơ sở tính toán (rule/version/nguồn, công thức, thiếu dữ liệu).
     Xuất từ phạm vi hiện tại (trang Đánh giá license, hoặc trực tiếp từ Trung tâm báo cáo) hoặc từ một snapshot đã lưu (nút PDF ở bảng Snapshot).
@@ -1378,12 +1378,12 @@ kiểu VMware. Mục không đọc được (tài khoản thiếu quyền, host 
 - **Chấp nhận có hạn**: cho một đối tượng hoặc cả cluster, có lý do và ngày hết hạn (tối đa 1 năm). Hết hạn thì lệch hiện lại.
 - Hộp việc nguồn *Lệch cấu hình*: host / cluster mỗi lệch một mục; VM gom theo quy tắc + cluster. Sự kiện / sự cố G5 gắn CI.
   Gửi Discord: tắt mặc định, bật ở Cài đặt → Cảnh báo (nguồn *Lệch cấu hình*).
-- Thẻ host / VM có khối *Cấu hình*. Báo cáo PDF + Excel ở trang và ở Trung tâm báo cáo (nhóm Hạ tầng & phần cứng).
+- Thẻ host / VM có khối *Cấu hình*. Báo cáo PDF + Excel ở trang và ở Trung tâm báo cáo (nhóm Sức khoẻ & cấu hình hạ tầng & phần cứng).
 
 API: `GET /api/baseline`, `PUT /api/baseline/rules/{rule}`, `POST /api/baseline/exceptions`, `DELETE /api/baseline/exceptions/{id}`
 (ghi: admin), `GET /api/baseline/report.pdf|xlsx`.
 
-### Vòng đời & bảo mật (ICO v2 G9b)
+### Vòng đời & bản vá (ICO v2 G9b)
 
 Menu **Vận hành → Cấu hình & bản vá → Vòng đời & bản vá** (`#/security/lifecycle`). ICO không tải gì từ Internet: hai bảng tham chiếu do admin nhập.
 
@@ -1403,7 +1403,7 @@ vCenter (cùng phiên đồng bộ, chỉ đọc).
 - Mức: hết hạn hoặc ≤ 30 ngày → VƯỢT NGƯỠNG, ≤ 60 → CẢNH BÁO, ≤ 90 → THEO DÕI. Không đọc được (chặn mạng, cổng đóng) chỉ hiện trên
   trang, không cảnh báo. Nguồn DEMO dùng chứng chỉ giả.
 
-Hộp việc nguồn *Vòng đời & bảo mật* (EoGS gom theo dòng phiên bản, VMSA theo mã, chứng chỉ theo máy chủ) → sự kiện / sự cố; Discord bật
+Hộp việc nguồn *Vòng đời & bản vá* (EoGS gom theo dòng phiên bản, VMSA theo mã, chứng chỉ theo máy chủ) → sự kiện / sự cố; Discord bật
 mặc định từ mức VƯỢT NGƯỠNG (Cài đặt → Cảnh báo). Chế độ DEMO tự nạp bảng EoGS / VMSA mẫu (ghi “mẫu demo”) khi hai bảng còn trống.
 
 API: `GET /api/lifecycle`, `POST /api/lifecycle/scan`, `POST /api/lifecycle/import/{eogs|vmsa}`, `POST /api/lifecycle/eogs`,
@@ -1486,7 +1486,7 @@ API: `GET /api/showback?year=`, `PUT /api/showback/prices/{năm}` (Chi phí admi
 | Capacity & storage | 20 | capacity, datastore, snapshot, storage |
 | Nghẽn tài nguyên | 15 | contention |
 | Lệch cấu hình | 10 | config |
-| Vòng đời & bảo mật | 15 | lifecycle |
+| Vòng đời & bản vá | 15 | lifecycle |
 | Backup & DR | 20 | backup, dr |
 | Phần cứng & alarm | 10 | sức khoẻ host, phần cứng Dell, alarm vCenter |
 | Sự cố đang mở | 10 | sự cố G5 |
@@ -1526,7 +1526,7 @@ Teams markdown, Slack `& < >`, Telegram gửi chữ thường không định d�
   - mỗi control một thư mục, file lấy từ báo cáo sẵn có (không tính lại):
     - **A.5.30**: Khôi phục & DR (PDF + Excel);
     - **A.8.6**: Capacity Vận hành (PDF), Nghẽn tài nguyên, Nhu cầu năm & kế hoạch năm sau (Excel);
-    - **A.8.8**: Vòng đời & bảo mật;
+    - **A.8.8**: Vòng đời & bản vá;
     - **A.8.9**: Baseline cấu hình (lệch + ngoại lệ đã duyệt);
     - **A.8.13**: Backup 30 ngày (PDF), bản khôi phục được / immutable (Excel);
     - **A.8.32**: nhật ký thay đổi vCenter + yêu cầu ServiceDesk ghép VM trong kỳ;
@@ -1542,7 +1542,7 @@ Teams markdown, Slack `& < >`, Telegram gửi chữ thường không định d�
 ### Báo cáo vận hành tháng (Cài đặt → Cảnh báo → Báo cáo tháng, admin)
 
 - **Nội dung** (PDF A4, `GET /api/monthly-report/report.pdf?month=YYYY-MM`, mặc định tháng trước; có ở Trung tâm báo cáo nhóm
-  *Hạ tầng & phần cứng*): điểm sức khoẻ cluster / hệ thống thấp nhất, sự cố + MTTA / MTTR (so với tháng trước), thay đổi vCenter theo
+  *Sức khoẻ & cấu hình hạ tầng*): điểm sức khoẻ cluster / hệ thống thấp nhất, sự cố + MTTA / MTTR (so với tháng trước), thay đổi vCenter theo
   loại, việc đang mở theo nguồn (capacity, backup, DR, phần cứng, vòng đời, cấu hình, nghẽn, datastore, storage), tóm tắt DR và vòng
   đời, nhu cầu ServiceDesk của tháng. Số lấy từ hàm của từng module; phần nào lỗi ghi “Không đọc được”, các phần khác vẫn có.
 - **Gửi tự động**: từ **ngày làm việc đầu tháng** (thứ 2 – thứ 6, giờ Việt Nam; chưa tính ngày lễ) pod leader lập PDF tháng trước

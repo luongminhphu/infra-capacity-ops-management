@@ -128,7 +128,7 @@
       </div>
     </header>
     <p class="page-desc" id="pageDesc"></p>
-    <div class="sim-tabbar page-tabs hidden" id="pageTabs" role="tablist" aria-label="Trang con"></div>
+    <nav class="sim-tabbar page-tabs hidden" id="pageTabs" aria-label="Trang con"></nav>
 
     <div class="owner-scope-bar hidden" id="ownerScopeBar" role="status"></div>
     <div class="validation-banner" id="validationBanner"></div>
@@ -369,9 +369,10 @@
               <select id="whatifClusterSelect" aria-label="Cluster mô phỏng"></select>
             </div>
             <div class="legend-list">
-              <div class="legend-item"><span class="legend-dot" style="background:var(--status-ok)"></span>An toàn (&lt;80% ngưỡng overcommit)</div>
-              <div class="legend-item"><span class="legend-dot" style="background:var(--status-warn)"></span>Theo dõi (80–100% ngưỡng overcommit)</div>
-              <div class="legend-item"><span class="legend-dot" style="background:var(--status-crit)"></span>Vượt ngưỡng (&gt;100% ngưỡng overcommit)</div>
+              <div class="legend-item"><span class="pill ok">AN TOÀN</span>dưới 80 % ngưỡng overcommit</div>
+              <div class="legend-item"><span class="pill warn">THEO DÕI</span>80 % đến dưới 100 %</div>
+              <div class="legend-item"><span class="pill bad">CẢNH BÁO</span>chạm đúng 100 %</div>
+              <div class="legend-item"><span class="pill crit">VƯỢT NGƯỠNG</span>trên 100 %</div>
             </div>
             <h3 class="side-card-h4-gap">Lịch sử mô phỏng</h3>
             <div class="sim-list" id="simHistoryList"><div class="empty-note">Chưa có lần mô phỏng nào.</div></div>
@@ -386,7 +387,7 @@
                 <button class="sim-tab" data-sim="upgradeAndAdd" type="button">Nâng cấp + thêm host</button>
                 <button class="sim-tab" data-sim="addVm" type="button">Thêm VM</button>
                 <button class="sim-tab" data-sim="resizeVm" type="button">Đổi cấu hình VM</button>
-                <button class="sim-tab" data-sim="decommission" type="button">Decommission VM idle</button>
+                <button class="sim-tab" data-sim="decommission" type="button">Thu hồi VM idle</button>
               </div>
               <div id="simFormArea"></div>
             </div>
@@ -628,7 +629,7 @@
               <div class="rpt-filter" id="rptFilter" role="tablist" aria-label="Lọc nhóm báo cáo">
                 <button type="button" class="rpt-chip active" data-rpt-group="all">Tất cả</button>
                 <button type="button" class="rpt-chip" data-rpt-group="capacity"><i data-lucide="layout-dashboard"></i>Capacity</button>
-                <button type="button" class="rpt-chip" data-rpt-group="infra"><i data-lucide="server-cog"></i>Hạ tầng &amp; phần cứng</button>
+                <button type="button" class="rpt-chip" data-rpt-group="infra"><i data-lucide="server-cog"></i>Sức khoẻ &amp; cấu hình hạ tầng</button>
                 <button type="button" class="rpt-chip" data-rpt-group="owners"><i data-lucide="users"></i>Hệ thống &amp; Owner</button>
                 <button type="button" class="rpt-chip" data-rpt-group="planning"><i data-lucide="chart-spline"></i>Quy hoạch</button>
                 <button type="button" class="rpt-chip" data-rpt-group="license"><i data-lucide="badge-check"></i>License &amp; kiểm kê</button>
@@ -687,10 +688,10 @@
               </div>
             </section>
 
-            <!-- Hạ tầng & phần cứng -->
+            <!-- Sức khoẻ & cấu hình hạ tầng -->
             <section class="panel rpt-group" data-rpt-group="infra">
               <div class="panel-head">
-                <div><div class="panel-title" role="heading" aria-level="2"><i data-lucide="server-cog"></i>Hạ tầng &amp; phần cứng</div>
+                <div><div class="panel-title" role="heading" aria-level="2"><i data-lucide="server-cog"></i>Sức khoẻ &amp; cấu hình hạ tầng</div>
                   <p class="panel-sub">Datastore, storage, snapshot, alarm, sức khoẻ host, máy chủ Dell OME và sổ CI. Phạm vi: vCenter trên thanh lọc, cluster / host ở khung bên phải, bộ lọc Owner.</p></div>
               </div>
               <div class="report-grid">
@@ -729,7 +730,7 @@
                 </article>
                 <article class="report-card">
                   <div class="report-card-icon"><i data-lucide="shield-alert"></i></div>
-                  <div class="report-card-body"><div class="report-card-title">Vòng đời &amp; bảo mật</div>
+                  <div class="report-card-body"><div class="report-card-title">Vòng đời &amp; bản vá</div>
                     <p class="report-card-desc">ESXi / vCenter hết hỗ trợ, VMSA chưa vá theo build và chứng chỉ TLS sắp hết hạn của mọi nguồn.</p></div>
                   <div class="report-card-actions">
                     <button class="btn btn-secondary btn-sm" type="button" data-report="lc-pdf"><i data-lucide="file-text"></i>PDF</button>
@@ -893,7 +894,7 @@
                 <article class="report-card">
                   <div class="report-card-icon"><i data-lucide="badge-check"></i></div>
                   <div class="report-card-body"><div class="report-card-title">Tổng quan license theo cluster</div>
-                    <p class="report-card-desc">Executive summary nhu cầu license VMware per-core và Windows Server, so với entitlement và rule đang áp dụng.</p></div>
+                    <p class="report-card-desc">Tóm tắt nhu cầu license VMware per-core và Windows Server, so với entitlement và rule đang áp dụng.</p></div>
                   <details class="rpt-opts" data-rpt-lic-opts><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
                     <label class="field"><span>Dữ liệu (PDF)</span><select data-opt="lic.snapshot" id="rptLicSnapshot"><option value="">Hiện tại (theo phạm vi đang chọn)</option></select></label>
                     <p class="rpt-opt-note">Snapshot: kết quả đã lưu tại một thời điểm, xuất đúng như lúc lưu để đối chiếu.</p>

@@ -16,7 +16,7 @@ from typing import Any, Dict, Iterable, List
 COMPONENTS = (("capacity", "Capacity & storage", 20, ("capacity", "datastore", "snapshot", "storage")),
               ("contention", "Nghẽn tài nguyên", 15, ("contention",)),
               ("config", "Lệch cấu hình", 10, ("config",)),
-              ("lifecycle", "Vòng đời & bảo mật", 15, ("lifecycle",)),
+              ("lifecycle", "Vòng đời & bản vá", 15, ("lifecycle",)),
               ("backup", "Backup & DR", 20, ("backup", "dr")),
               ("hardware", "Phần cứng & alarm", 10, ("health", "hardware", "alarm")),
               ("incidents", "Sự cố đang mở", 10, ("incident",)))

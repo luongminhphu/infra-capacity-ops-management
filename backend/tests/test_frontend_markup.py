@@ -154,3 +154,27 @@ def test_menu_groups_follow_master_navigation_rules():
     assert set(re.findall(r"\['([a-z0-9-]+)', '[a-z]*', '", settings)) == set(re.findall(r"'([a-z0-9-]+)'", grouped))
     html = open(INDEX, encoding="utf-8").read()
     assert not re.findall(r"<(?:th|span|label)\b[^>]*\stitle=", html)
+
+
+def test_one_name_per_feature_across_menu_pages_and_inbox():
+    """Critique 22/11/2026: a feature keeps one name. A non-first tab's page label is the tab name and its title contains it;
+    inbox sources that have their own tab (home cards, alerts, Hỏi ICO) carry that tab name."""
+    import re
+    from app import inbox
+    routes = open(os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "js", "routes.js"), encoding="utf-8").read()
+    pages = {m.group(1): (m.group(2), m.group(3))
+             for m in re.finditer(r"\{ id: '([a-z0-9-]+)'.*?label: '([^']+)', title: '([^']+)'", routes, re.S)}
+    menu = routes[routes.index("const MENU = ["):routes.index("const PATH_ALIASES")]
+    tabs = {}
+    for _key, entry in re.findall(r"\{ key: '([a-z]+)', label: '[^']+'.*?tabs: \[(.*?)\] \}", menu, re.S):
+        for i, (pid, tab) in enumerate(re.findall(r"\['([a-z0-9-]+)', '[a-z]*', '([^']+)'\]", entry)):
+            tabs[pid] = tab
+            if i:
+                label, title = pages[pid]
+                assert label == tab and tab.lower() in title.lower(), (pid, label, title, tab)
+    own_tab = {"datastore": "infra-ds", "snapshot": "infra-snap", "alarm": "infra-alarm", "health": "infra-health",
+               "storage": "infra-storage", "hardware": "hardware", "config": "infra-config", "lifecycle": "infra-lifecycle",
+               "contention": "cap-contention", "dr": "bk-dr"}
+    assert {s: inbox.SOURCE_LABELS[s] for s in own_tab} == {s: tabs[p] for s, p in own_tab.items()}
+    from app import alert_rules     # Cài đặt → Cảnh báo: the tab name, then optional detail in brackets
+    assert all(alert_rules.SOURCES[s][0].startswith(tabs[p]) for s, p in own_tab.items()), {s: alert_rules.SOURCES[s][0] for s in own_tab}

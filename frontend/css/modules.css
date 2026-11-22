@@ -569,6 +569,14 @@ details.sp-more>summary::-webkit-details-marker{display:none;}
   .page-tabs-grouped .tab-group-label{flex-basis:100%;}
   .page-tabs-grouped .sim-tab{flex:0 1 auto;}
 }
+/* Grouped tabs < 640 px: one "Mục" select replaces the tall block of groups (critique 22/11/2026: 446 px at 390). */
+.page-tabs-pick{display:none;}
+@media (max-width:640px){
+  .page-tabs-grouped .tab-group{display:none;}
+  .page-tabs-grouped .page-tabs-pick{display:flex;align-items:center;gap:var(--space-2);flex:1 1 100%;min-width:0;}
+  .page-tabs-pick span{font-size:var(--fs-caption);color:var(--text-secondary);font-weight:var(--fw-medium);}
+  .page-tabs-pick select{flex:1 1 auto;min-width:0;min-height:var(--control-h-lg);}
+}
 .tab-group-label{grid-column:1 / span 9;width:auto;}
 .page-tabs.page-tabs-grouped{flex-wrap:wrap;gap:var(--space-2) var(--space-3);}
 .tab-group{flex:0 0 auto;display:grid;grid-auto-flow:column;grid-template-rows:auto auto;justify-content:start;padding-right:var(--space-3);}

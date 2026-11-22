@@ -42,7 +42,7 @@ async function spRenderSettings() {
         ${admin ? '<div class="sim-actions"><button class="btn btn-primary btn-sm" type="button" id="spSetSave">Lưu cài đặt</button><span class="criteria-status" id="spSetStatus"></span></div>' : ''}
       </div>
       <div>
-        <h4 class="sp-h">Cost center</h4>
+        <h4 class="sp-h">Trung tâm chi phí</h4>
         <p class="panel-sub">Bộ phận chịu chi phí, dùng để lọc và tổng hợp Opex / Capex.</p>
         <ul class="sp-cc">${ccs}</ul>
         ${spCan('editor') ? `<div class="sp-add-row"><input type="text" id="spCcCode" maxlength="32" placeholder="Mã" aria-label="Mã cost center"><input type="text" id="spCcName" maxlength="128" placeholder="Tên bộ phận" aria-label="Tên cost center"><button class="btn btn-secondary btn-sm" type="button" id="spCcAdd">Thêm</button></div>` : ''}

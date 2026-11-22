@@ -77,7 +77,7 @@ def parse_filters(data: Optional[Dict[str, Any]], cfg: SpendSettings, today: dt.
         "kind": data.get("kind") or "all",
         "categoryIds": _ints(data.get("categoryIds"), "Loại chi phí"),
         "vendorIds": _ints(data.get("vendorIds"), "Nhà cung cấp"),
-        "costCenterIds": _ints(data.get("costCenterIds"), "Cost center"),
+        "costCenterIds": _ints(data.get("costCenterIds"), "Trung tâm chi phí"),
         "opexStatuses": list(data.get("opexStatuses") or DEFAULT_OPEX_STATUSES),
         "capexStatuses": list(data.get("capexStatuses") or DEFAULT_CAPEX_STATUSES),
         "expiryFrom": _date(data.get("expiryFrom"), "Hết hạn từ ngày"),

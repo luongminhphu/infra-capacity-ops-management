@@ -168,7 +168,7 @@ def create_cost_center(request: Request, data: Dict[str, Any] = Body(...), user:
                        db: Session = Depends(get_db)):
     code, name = str(data.get("code") or "").strip()[:32], str(data.get("name") or "").strip()[:128]
     if not code or not name:
-        raise HTTPException(400, "Cost center cần mã và tên.")
+        raise HTTPException(400, "Trung tâm chi phí cần mã và tên.")
     row = SpendCostCenter(code=code, name=name)
     db.add(row)
     service.audit(db, user, request, "spend.costcenter.create", code=code, name=name)
@@ -184,7 +184,7 @@ def update_cost_center(cc_id: int, request: Request, data: Dict[str, Any] = Body
         raise HTTPException(404, "Không tìm thấy cost center.")
     name = str(data.get("name") or "").strip()[:128]
     if not name:
-        raise HTTPException(400, "Cost center cần tên.")
+        raise HTTPException(400, "Trung tâm chi phí cần tên.")
     row.name, row.active = name, bool(data.get("active", True))
     service.audit(db, user, request, "spend.costcenter.update", code=row.code, name=name, active=row.active)
     _commit(db)

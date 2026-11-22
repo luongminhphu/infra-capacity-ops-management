@@ -68,7 +68,7 @@ def _apply_project(db: Session, p: CapexProject, data: Dict[str, Any], cfg: spen
     cc = data.get("costCenterId")
     if cc:
         if not db.get(SpendCostCenter, _id(cc)):
-            _bad("Cost center không tồn tại.")
+            _bad("Trung tâm chi phí không tồn tại.")
         p.cost_center_id = _id(cc)
     else:
         p.cost_center_id = None

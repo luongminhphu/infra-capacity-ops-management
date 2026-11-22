@@ -54,8 +54,9 @@ function hwRender(mount) {
   if (hwState.error) { mount.innerHTML = uiError(hwState.error); return; }
   const d = hwState.data, s = d.summary;
   if (!d.configured) {
-    mount.innerHTML = `<section class="panel">${uiEmpty(uiIsAdmin() ? 'Chưa có nguồn Dell OpenManage Enterprise — thêm ở Cài đặt → Nguồn dữ liệu → “+ Dell OME”.'
-      : 'Chưa có nguồn Dell OpenManage Enterprise — quản trị viên thêm ở Cài đặt → Nguồn dữ liệu.')}</section>`;
+    mount.innerHTML = `<section class="panel">${uiIsAdmin()
+      ? uiEmpty('Chưa có nguồn Dell OpenManage Enterprise — thêm ở Nguồn dữ liệu → “+ Dell OME”.', '<button class="btn btn-secondary btn-sm" type="button" data-nav-link="set-sources">Mở Nguồn dữ liệu</button>')
+      : uiEmpty('Chưa có nguồn Dell OpenManage Enterprise — quản trị viên thêm ở Cài đặt → Nguồn dữ liệu.')}</section>`;
     return;
   }
   const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;

@@ -141,7 +141,7 @@ async function cpxOpenDetail(code) {
       ${dl('Go-live', spDate(p.goLiveDate))}
       ${dl('Giá trị trước VAT', spMoney(p.amountNet))}
       ${dl('Giá trị sau VAT', `<b>${spMoney(p.amountGross)}</b>`)}
-      ${dl('Cost center', esc(p.costCenterName || '—'))}
+      ${dl('Trung tâm chi phí', esc(p.costCenterName || '—'))}
       ${dl('Người phụ trách', esc(p.ownerName || '—'))}
       ${dl('Cập nhật', `${esc(p.updatedBy || p.createdBy)} · ${esc(spTime(p.updatedAt || p.createdAt))}`)}
     </dl>
@@ -249,7 +249,7 @@ async function cpxOpenForm(p) {
       <label class="field sp-span2"><span>Tên dự án *</span><input name="name" maxlength="255" value="${esc(v.name || '')}" placeholder="Vd: Mở rộng cụm PROD 2026"></label>
       <label class="field"><span>Ngày go-live</span><input type="date" name="goLiveDate" value="${esc(v.goLiveDate || '')}"></label>
       <label class="field"><span>Năm tài chính</span><input type="number" name="fiscalYear" min="2000" max="2100" value="${esc(v.fiscalYear || '')}" placeholder="Tự tính từ go-live"></label>
-      <label class="field"><span>Cost center</span><select name="costCenterId">${spOpt('', '—', v.costCenterId || '')}${m.costCenters.filter(c => c.active || c.id === v.costCenterId).map(c => spOpt(c.id, `${c.code} — ${c.name}`, v.costCenterId)).join('')}</select></label>
+      <label class="field"><span>Trung tâm chi phí</span><select name="costCenterId">${spOpt('', '—', v.costCenterId || '')}${m.costCenters.filter(c => c.active || c.id === v.costCenterId).map(c => spOpt(c.id, `${c.code} — ${c.name}`, v.costCenterId)).join('')}</select></label>
       <label class="field"><span>Người phụ trách</span><input name="ownerName" maxlength="128" value="${esc(v.ownerName || '')}"></label>
       <label class="field sp-span2"><span>Mô tả</span><textarea name="description" rows="2" maxlength="5000">${esc(v.description || '')}</textarea></label>
     </div>

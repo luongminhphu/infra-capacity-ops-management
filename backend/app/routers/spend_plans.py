@@ -233,7 +233,7 @@ def _apply_line(db: Session, l: BudgetPlanLine, p: BudgetPlan, data: Dict[str, A
     if "costCenterId" in data:
         cc = data.get("costCenterId")
         if cc and not db.get(SpendCostCenter, int(cc)):
-            raise HTTPException(400, "Cost center không tồn tại.")
+            raise HTTPException(400, "Trung tâm chi phí không tồn tại.")
         l.cost_center_id = int(cc) if cc else None
     if "startDate" in data:
         l.start_date = service._date(data["startDate"], "Ngày bắt đầu") if data["startDate"] else None
