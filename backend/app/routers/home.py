@@ -82,6 +82,10 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
     from ..events.models import OpsEventOpen
     incident_of = {(src, key): iid for src, key, iid in db.query(OpsEventOpen.source, OpsEventOpen.event_key,
                                                                  OpsEventOpen.incident_id).filter(OpsEventOpen.incident_id.isnot(None))}
+    from ..events.models import OpsIncident
+    # the incident an item belongs to, in one query: its detail shows "Sự cố #N · state · who" (one record, two views)
+    inc_rows = {i.id: {"id": i.id, "status": i.status, "assignee": i.assignee}
+                for i in db.query(OpsIncident).filter(OpsIncident.id.in_(set(incident_of.values())))} if incident_of else {}
     out, counts = [], {k: 0 for k in inbox.LEVELS}
     for it in items:
         if not inbox.visible(it, user, features):
@@ -95,7 +99,7 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
         iid = incident_of.get((it["source"], it["alertKey"]))
         links = it["links"] + ([{"label": f"Sự cố #{iid}", "page": "incidents", "query": f"id={iid}"}] if iid else [])
         out.append({**{k: v for k, v in it.items() if k not in ("role", "feature", "push", "ci")}, "links": links,
-                    "due": _iso(it["due"]),
+                    "due": _iso(it["due"]), "incident": inc_rows.get(iid),
                     "levelLabel": inbox.LEVEL_LABELS[it["level"]], "sourceLabel": inbox.SOURCE_LABELS[it["source"]],
                     "ack": {"state": a.state, "until": _iso(a.until)} if a else None,
                     "assignee": assigned.get(it["key"])})

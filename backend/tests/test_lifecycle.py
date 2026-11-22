@@ -126,3 +126,5 @@ def test_db_report_demo_seed_budget_and_inbox(db, monkeypatch):  # noqa: F811
     titles = sorted(i["title"] for i in items)
     assert any(t.startswith("VMSA-2024-0019 (CVSS 9.8)") for t in titles) and any("ESXi 7.0 đã hết hỗ trợ" in t for t in titles)
     assert json.dumps(items, default=str)
+    # slow-burn work is at most CẢNH BÁO in the inbox (the page keeps crit): VƯỢT NGƯỠNG stays "act now"
+    assert {i["level"] for i in items if "VMSA" in i["title"] or "hết hỗ trợ" in i["title"]} <= {"bad", "warn"}

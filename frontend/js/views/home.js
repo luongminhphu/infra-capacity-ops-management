@@ -246,6 +246,9 @@ function homeRenderDetail() {
     <div class="hm-d-meta"><span>${esc(i.sourceLabel)}</span>${i.due ? `<span>Hạn ${esc(spDateSafe(i.due))}</span>` : ''}
       ${i.assignee ? `<span>Ai xử lý: <b>${esc(i.assignee.displayName)}</b> (giao bởi ${esc(i.assignee.assignedBy)})</span>` : '<span>Chưa giao cho ai</span>'}
       ${i.ack ? `<span>${i.ack.state === 'done' ? 'Đã đánh dấu xong' : `Đang ẩn tới ${esc(spDateSafe(i.ack.until))}`}</span>` : ''}</div>
+    ${i.incident ? `<p class="hm-inc"><a href="#/incidents?id=${esc(String(i.incident.id))}">Sự cố #${esc(String(i.incident.id))}</a>
+      · ${esc({ open: 'Đang mở', acked: 'Đã nhận', resolved: 'Đã đóng' }[i.incident.status] || i.incident.status)}
+      · ${i.incident.assignee ? `giao cho <b>${esc(i.incident.assignee)}</b>` : 'chưa ai nhận'}</p>` : ''}
     <div class="hm-d-actions">
       ${i.ack ? `<button class="btn btn-secondary btn-sm" type="button" data-home-ack="undo" data-key="${esc(i.key)}">Hiện lại</button>`
         : `<button class="btn btn-primary btn-sm" type="button" data-home-ack="done" data-key="${esc(i.key)}"><i data-lucide="check"></i>Đánh dấu xong <kbd>E</kbd></button>
@@ -342,7 +345,8 @@ function homeNavBadges(d) {
   const per = homeCounts(d.items).per;
   // "Sự cố & thay đổi": incidents nobody has picked up yet, toned by their worst level
   const inc = d.incidents;
-  if (inc && inc.count) per.incidents = { n: inc.count, hot: ['crit', 'bad'].includes(inc.worst), crit: inc.worst === 'crit', tip: `${inc.count} sự cố chưa ai nhận` };
+  if (per.home) per.home.tip = `${per.home.n} việc trong Hộp việc${inc && inc.count ? ` (sự cố đếm riêng ở mục Sự cố & thay đổi: ${inc.count})` : ''}`;
+  if (inc && inc.count) per.incidents = { n: inc.count, hot: ['crit', 'bad'].includes(inc.worst), crit: inc.worst === 'crit', unit: 'sự cố', tip: `${inc.count} sự cố chưa ai nhận` };
   $$('#mainNav .nav-item').forEach(b => {
     let c = b.querySelector('.nav-count');
     const p = per[b.dataset.entry];
@@ -351,7 +355,7 @@ function homeNavBadges(d) {
     // the count is part of the button's name, read as a phrase ("14 việc, có cảnh báo"), not a bare number
     // neutral count + a small glyph of the worst level: a red badge on every entry stopped meaning anything
     const lv = p.crit ? 'crit' : p.hot ? 'bad' : '';
-    c.innerHTML = `<span class="sr-only">: </span>${lv ? `<span class="hm-lv lv-${lv}" aria-hidden="true"></span>` : ''}${p.n > 99 ? '99+' : String(p.n)}<span class="sr-only"> ${p.tip ? 'sự cố' : 'việc'}${p.crit ? ', có mức vượt ngưỡng' : p.hot ? ', có cảnh báo' : ''}</span>`;
+    c.innerHTML = `<span class="sr-only">: </span>${lv ? `<span class="hm-lv lv-${lv}" aria-hidden="true"></span>` : ''}${p.n > 99 ? '99+' : String(p.n)}<span class="sr-only"> ${p.unit || 'việc'}${p.crit ? ', có mức vượt ngưỡng' : p.hot ? ', có cảnh báo' : ''}</span>`;
     // "Capacity 5" next to an all-safe Capacity page: the tooltip names what the 5 are (e.g. Nghẽn tài nguyên 5)
     c.title = p.tip || (p.by ? Object.entries(p.by).map(([s, n]) => `${s}: ${n} việc`).join(' · ') : '');
   });

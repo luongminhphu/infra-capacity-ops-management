@@ -59,7 +59,8 @@ function incListHtml(list, stats) {
       <td class="num">${esc(incDuration(m.mttrMin))}</td></tr>`).join('');
   const bySource = stats.bySource.map(m => `<tr><td>${esc(m.label)}</td><td class="num">${uiNumber(m.incidents)}</td>
       <td class="num">${esc(incDuration(m.mttaMin))}</td><td class="num">${esc(incDuration(m.mttrMin))}</td></tr>`).join('');
-  const top = stats.topCis.map(t => `<li>${incCi(t.ci)} <span class="muted-sub sr-inline">${uiNumber(t.incidents)} sự cố</span></li>`).join('');
+  const ranked = stats.topCis.some(t => t.incidents > 1);
+  const top = !ranked ? '' : stats.topCis.map(t => `<li>${incCi(t.ci)} <span class="muted-sub sr-inline">${uiNumber(t.incidents)} sự cố</span></li>`).join('');
   const open = list.items.filter(i => i.status !== 'resolved');
   const worstLv = ['crit', 'bad', 'warn'].find(l => open.some(i => i.level === l)) || 'ok';
   const verdict = uiVerdict(worstLv, 'Sự cố chưa đóng', open.length
@@ -80,7 +81,7 @@ function incListHtml(list, stats) {
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Nguồn</th><th class="num">Sự cố</th><th class="num">MTTA</th><th class="num">MTTR</th></tr></thead>
       <tbody>${bySource || uiEmptyRow(4, 'Chưa có dữ liệu.')}</tbody></table></div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">10 đối tượng nhiều sự cố nhất</div>
-      ${top ? `<ol class="en-links">${top}</ol>` : uiEmpty('Chưa có dữ liệu.')}</section>`;
+      ${top ? `<ol class="en-links">${top}</ol>` : uiEmpty(stats.topCis.length ? 'Chưa đối tượng nào có quá 1 sự cố trong kỳ.' : 'Chưa có dữ liệu.')}</section>`;
 }
 
 function incEventsHtml(events) {
@@ -93,7 +94,7 @@ function incEventsHtml(events) {
 function incDetailHtml(i) {
   const act = i.status === 'resolved' ? '' : `<div class="sp-pane-actions">
       ${i.status === 'open' ? '<button class="btn btn-primary btn-sm" type="button" data-inc-act="ack">Nhận xử lý</button>' : ''}
-      <button class="btn btn-secondary btn-sm" type="button" data-inc-act="assign">Giao cho…</button>
+      <button class="btn btn-secondary btn-sm" type="button" data-inc-act="assign">Giao việc</button>
       <button class="btn btn-secondary btn-sm" type="button" data-inc-act="resolve">Đóng sự cố</button></div>`;
   return `<section class="panel"><div class="panel-head"><div><div class="eyebrow">Sự cố #${i.id}</div>
       <div class="panel-title" role="heading" aria-level="2">${esc(i.title)}</div></div>
