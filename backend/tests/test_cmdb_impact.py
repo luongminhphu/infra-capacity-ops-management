@@ -176,6 +176,7 @@ def test_vm_card_backup_through_protected_by(app_, admin, shared):  # noqa: F811
     v = admin.get("/api/entities/vm?name=vm-a&vcenter=vct").json()
     assert v["ci"]["id"] == shared[("vm", "vm-a")]
     assert v["backup"]["client"]["client"].lower() == "vm-a.corp.local" and v["backup"]["matchedBy"] == "vm_name"
+    assert v["backup"]["client"]["key"] == "vm-a"                          # the VM card's restore-point button opens /api/dr/clients/vm-a
     assert {(l["relation"], l["peer"]["name"]) for l in v["ci"]["links"]} >= {("hosted_on", "esx01.corp.local"),
                                                                              ("stored_on", "DS1")}
 

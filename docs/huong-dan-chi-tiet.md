@@ -1458,7 +1458,8 @@ API: `GET /api/dr`, `POST /api/dr/drills`, `DELETE /api/dr/drills/{id}` (ghi: ad
 
 #### Điểm khôi phục của một VM và giả định policy mới
 
-**Backup → Client & RPO** → chọn client → **Điểm khôi phục & giả định**.
+**Backup → Client & RPO** → chọn client → **Điểm khôi phục & giả định**, hoặc nút cùng tên ở khối Backup trên thẻ VM
+(khi VM khớp một client backup).
 
 - **Điểm khôi phục hiện có**: lần đầu ICO đọc catalog 400 ngày (`GET /catalog/images`, chỉ đọc) và lưu mọi image còn hạn (bảng
   `backup_image`). Các lần đồng bộ sau chỉ đọc từ một ngày trước image mới nhất đã lưu (ít nhất 8 ngày), thêm image mới và xoá image hết hạn. Lịch 6 tuần đánh dấu từng bản Full / Incr theo schedule. Bấm một ngày để xem bản khôi phục cần những image nào
