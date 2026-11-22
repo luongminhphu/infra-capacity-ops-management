@@ -32,14 +32,6 @@ kbd{font:inherit;font-size:var(--fs-caption);padding:0 5px;border:1px solid var(
 .hm-verdict-meta .btn{margin-left:auto;}
 .hm-verdict h2{font-size:clamp(22px,2.4vw,28px);line-height:1.25;font-weight:var(--fw-semibold);letter-spacing:-.015em;max-width:40ch;text-wrap:balance;}
 .hm-lead{margin-top:var(--space-2);color:var(--text-secondary);font-size:var(--fs-body);line-height:var(--lh-body);max-width:80ch;}
-.hm-domains{display:grid;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-surface);overflow:hidden;}
-.hm-domain{display:grid;grid-template-columns:1fr auto;grid-template-areas:"name st" "n st";gap:2px var(--space-2);align-items:center;padding:var(--space-3) var(--space-4);text-align:left;border-right:1px solid var(--border);color:var(--text-primary);min-height:56px;}
-.hm-domain:last-child{border-right:0;}
-.hm-domain:hover{background:var(--overlay-hover);}
-.hm-domain.active{background:var(--selected-bg);box-shadow:inset 0 -2px 0 var(--brand);}
-.hm-domain-name{grid-area:name;font-weight:var(--fw-semibold);}
-.hm-domain-n{grid-area:n;font-size:var(--fs-caption);color:var(--text-secondary);}
-.hm-domain .pill{grid-area:st;}
 .hm-split.panel,.hm-split.cp-split{display:grid;grid-template-columns:minmax(340px,44%) minmax(0,1fr);padding:0;overflow:hidden;min-height:520px;}
 .hm-split.cp-split{border:1px solid var(--border);border-radius:var(--radius-md);margin-top:var(--space-3);min-height:420px;}
 .hm-list{display:flex;flex-direction:column;border-right:1px solid var(--border);min-width:0;max-height:calc(100dvh - 180px);}
@@ -109,7 +101,6 @@ a.hm-ev:hover,a.hm-ev:focus-visible{background:var(--overlay-hover);}
   .cp-split .hm-list{max-height:60dvh;}
   .hm-list{border-right:0;max-height:none;}
   .hm-detail{border-top:1px solid var(--border);max-height:none;padding:var(--space-4);}
-  .hm-domain{border-right:0;border-bottom:1px solid var(--border);}
   .hm-assign{margin-left:0;}
 }
 /* Visually hidden, still read by screen readers (labels for glyph-only status, icon buttons). */
