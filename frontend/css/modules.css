@@ -772,3 +772,20 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 .inc-more{margin-top:var(--space-2);}
 /* Touch: keycap hints mean nothing without a keyboard; in the full-screen inbox sheet the actions stay in reach. */
 @media (hover:none),(pointer:coarse){.hm-d-actions kbd,.hm-hint{display:none;}}
+/* Inbox undo toast (after "Đánh dấu xong" / "Ẩn 7 ngày"). */
+.hm-toast{position:fixed;left:50%;bottom:var(--space-5);transform:translateX(-50%);z-index:70;display:flex;align-items:center;gap:var(--space-3);
+  max-width:min(92vw,560px);padding:var(--space-2) var(--space-2) var(--space-2) var(--space-4);border:1px solid var(--border-strong);border-radius:var(--radius-md);
+  background:var(--bg-elevated);color:var(--text-primary);font-size:var(--fs-body-sm);box-shadow:0 8px 24px rgba(0,0,0,.25);}
+.hm-toast span{min-width:0;overflow-wrap:anywhere;}
+.hm-toast[hidden]{display:none;}
+/* Phones: domain filter folded into one line; touch targets ≥ 44 px (MASTER, WCAG 2.5.8). */
+.hm-strip-m summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);}
+.hm-strip-m .hm-strip{margin-top:var(--space-2);}
+@media (max-width:1023px){
+  .hm-chip,.hm-safe summary,.hm-objs summary,.hm-ev-more summary{min-height:44px;}
+  .hm-more .link-btn,.hm-verdict-meta .link-btn{min-height:44px;display:inline-flex;align-items:center;}
+}
+/* Entity card: path back (the card has no menu entry); the open-events pill jumps to the timeline. */
+.en-crumbs{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-3);font-size:var(--fs-body-sm);color:var(--text-secondary);}
+.en-crumbs a{color:var(--text-brand);}
+.link-plain{background:none;border:0;padding:0;cursor:pointer;color:inherit;font:inherit;}

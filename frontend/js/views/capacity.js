@@ -46,7 +46,7 @@ function renderCapacityKpis() {
       pct: null, status: null, muted: true
     },
     {
-      label: 'Hosts / VMs', value: `${fmtInt(model.hostCount)} <span class="mono" style="font-size:.6em;color:var(--text-secondary)">hosts</span>`,
+      label: 'Host / VM', value: `${fmtInt(model.hostCount)} <span class="mono" style="font-size:.6em;color:var(--text-secondary)">host</span>`,
       sub: `${fmtInt(model.vmCount)} VM tổng · ${fmtInt(model.poweredOnCount)} on / ${fmtInt(model.poweredOffCount)} off`,
       pct: null, status: null
     }
@@ -180,7 +180,11 @@ function renderDashboardCharts() {
         { type:'line', label:`Ngưỡng RAM (${fmtNum(ramOcMax,1)}x)`, data: clusterRows.map(() => ramOcMax), borderColor: colors.muted, borderWidth: 1.5, borderDash: [2,3], pointRadius: 0, fill: false }
       ]
     },
-    options: { maintainAspectRatio:false, plugins:{legend:{labels:{color:colors.text}}}, scales:{ x:{ticks:{color:colors.muted},grid:{color:colors.divider}}, y:{beginAtZero:true,ticks:{color:colors.muted},grid:{color:colors.divider}} } }
+    // y scaled to the data (and the RAM limit), not to a far CPU limit (6,0x squashed every bar under 1x);
+    // a limit above the axis stays named in the legend
+    options: { maintainAspectRatio:false, plugins:{legend:{labels:{color:colors.text}}}, scales:{ x:{ticks:{color:colors.muted},grid:{color:colors.divider}}, y:{beginAtZero:true,
+      max: Number((Math.max(ramOcMax, 1.5 * Math.max(1, ...clusterRows.flatMap(c => [c.model.cpuOvercommit || 0, c.model.ramOvercommit || 0]))) * 1.1).toFixed(1)),
+      ticks:{color:colors.muted},grid:{color:colors.divider}} } }
   });
 }
 /* =========================================================

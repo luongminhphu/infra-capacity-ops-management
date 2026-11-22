@@ -308,3 +308,4 @@ def test_inbox_groups_per_object_sources_for_display_only():
     assert titles == sorted(["3 VM có snapshot tồn lâu", "Alarm A — esx01", "Job lỗi"])
     grp = next(i for i in got if i["source"] == "snapshot")
     assert grp["level"] == "crit" and [e["query"] for e in grp["events"]] == ["vm=vm0", "vm=vm1", "vm=vm2"] and grp["page"] == "infra-snap"
+    assert grp["objects"] == 3 and all("objects" not in i for i in got if i is not grp)
