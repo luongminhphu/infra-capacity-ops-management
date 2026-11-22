@@ -217,7 +217,10 @@ p.muted-sub,div.muted-sub{white-space:normal;}
   .hm-split.hm-open .hm-back{display:inline-flex;margin-bottom:var(--space-3);}
 }
 @media (max-width:1023px){
-  .hm-split.hm-open .hm-d-actions{position:sticky;top:0;z-index:1;background:var(--bg-app);padding:var(--space-2) 0;}
+  /* actions sit at the bottom of the sheet, within thumb reach */
+  .hm-split.hm-open .hm-detail{display:flex;flex-direction:column;padding-bottom:0;}   /* the bar meets the screen edge */
+  .hm-split.hm-open .hm-d-actions{order:99;position:sticky;bottom:0;z-index:1;margin-top:auto;background:var(--bg-app);border-top:1px solid var(--border-subtle);
+    padding:var(--space-2) 0 calc(var(--space-2) + env(safe-area-inset-bottom));}
 }
 /* Sidebar count: neutral number with the worst level as a small glyph. */
 .nav-count{display:inline-flex;align-items:center;gap:2px;min-width:0;padding:0 4px;margin-left:auto;}
@@ -229,3 +232,14 @@ p.muted-sub,div.muted-sub{white-space:normal;}
 @media (max-width:1023px){.page-desc{display:none;}}
 /* the glyph widened the count: take the space from the label–count gap only, so labels stay on one line */
 .nav-item > span:not(.nav-count):has(+ .nav-count){margin-right:calc(-1 * var(--space-2));}
+/* Phones: the top bar keeps title + search + sources + sync on one row (sync as an icon; its name stays for screen readers);
+   the inbox queues scroll sideways instead of wrapping under the refresh button. */
+@media (max-width:760px){
+  #btnSyncNow span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
+  .topbar-title{flex:1 1 0;min-width:0;}
+  .topbar-title h1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+}
+@media (max-width:1023px){
+  .hm-views{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;}
+  .hm-views::-webkit-scrollbar{display:none;}
+}

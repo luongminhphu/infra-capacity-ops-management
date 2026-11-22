@@ -2,14 +2,16 @@
    Vận hành → Sự cố (ICO v2 G5): incidents from the event store, list → detail (timeline + nhận / giao / đóng),
    monthly MTTA / MTTR, top CIs. Owner filter added by apiRequest. Data: /api/incidents*, /api/ci/<id>/timeline.
    ========================================================= */
-const incState = { status: 'active', level: '', source: '', days: '' };
-// Workflow state of an incident (not a health level: the level column carries that) → neutral tag.
+const incState = { status: 'active', level: '', source: '', days: '', sel: '' };
+const INC_DEFAULT = { status: 'active', level: '', source: '', days: '' };
+// Workflow state of an incident (not a health level: the level glyph carries that) → plain text / neutral tag.
 const INC_STATUS = { open: 'Đang mở', acked: 'Đã nhận', resolved: 'Đã đóng' };
 const INC_TRANSITION = { open: 'Mở', worse: 'Nặng hơn', better: 'Nhẹ hơn', clear: 'Hết' };
+const INC_RANK = { crit: 0, bad: 1, warn: 2 };
 
-/* Minutes → "1 giờ 30 phút" / "45 phút" / "—". */
+/* Minutes → "1 giờ 30 phút" / "45 phút" / "chưa có". */
 function incDuration(min) {
-  if (min === null || min === undefined) return '—';
+  if (min === null || min === undefined) return 'chưa có';
   const h = Math.floor(min / 60), m = Math.round(min % 60);
   return h ? `${uiNumber(h)} giờ${m ? ` ${m} phút` : ''}` : `${m} phút`;
 }
@@ -24,36 +26,47 @@ async function renderIncidentsView() {
   if (!mount) return;
   incBind(mount);
   const id = new URLSearchParams((location.hash.split('?')[1]) || '').get('id');
+  if (id) incState.sel = id;             // deep link (inbox "Sự cố #N"): open that incident in the detail pane
   mount.innerHTML = uiLoading();
   try {
-    if (id) { mount.innerHTML = incDetailHtml(await apiRequest(`/incidents/${encodeURIComponent(id)}`)); refreshIcons(); return; }
-    const p = new URLSearchParams(Object.entries(incState).filter(([, v]) => v));
+    const p = new URLSearchParams(Object.entries(INC_DEFAULT).map(([k]) => [k, incState[k]]).filter(([, v]) => v));
     const [list, stats] = await Promise.all([apiRequest(`/incidents?${p}`), apiRequest('/incidents/stats?months=6')]);
-    mount.innerHTML = incListHtml(list, stats);
+    const ordered = [...list.items].sort((a, b) => (INC_RANK[a.level] ?? 9) - (INC_RANK[b.level] ?? 9));   // stable: newest first inside a level
+    if (!id && !ordered.some(i => String(i.id) === String(incState.sel))) incState.sel = ordered.length ? String(ordered[0].id) : '';
+    mount.innerHTML = incListHtml(list, ordered, stats);
     refreshIcons();
+    if (incState.sel) incSelect(incState.sel, false, !!id);
   } catch (err) { mount.innerHTML = uiError(err.message); }
 }
 
-function incListHtml(list, stats) {
+function incListHtml(list, ordered, stats) {
   const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
   const sel = (key, label, opts) => `<label class="field"><span>${esc(label)}</span><select data-inc-filter="${key}">${opts.map(([v, t]) => opt(v, t, incState[key])).join('')}</select></label>`;
-  // Two filters in view (MASTER §7: at most 3 selects); source and age fold into "Thêm bộ lọc", open when one is set.
+  const chip = (key, v, t) => `<button class="hm-chip${incState[key] === v ? ' active' : ''}" type="button" data-inc-set="${key}" data-v="${esc(v)}" aria-pressed="${incState[key] === v}">${
+    INC_RANK[v] !== undefined ? `<span class="hm-lv lv-${esc(v)}" aria-hidden="true"></span>` : ''}${esc(t)}</button>`;
+  // Status and level as chips (one tap, state visible); source and age fold into "Thêm bộ lọc", open when one is set.
   const extra = (incState.source ? 1 : 0) + (incState.days ? 1 : 0);
-  const filters = `<div class="form-grid-aligned">
-    ${sel('status', 'Trạng thái', [['active', 'Chưa đóng'], ['open', 'Đang mở'], ['acked', 'Đã nhận'], ['resolved', 'Đã đóng'], ['', 'Tất cả']])}
-    ${sel('level', 'Mức', [['', 'Mọi mức'], ['crit', 'VƯỢT NGƯỠNG'], ['bad', 'CẢNH BÁO'], ['warn', 'THEO DÕI']])}</div>
+  const changed = Object.keys(INC_DEFAULT).some(k => incState[k] !== INC_DEFAULT[k]);
+  const filters = `<div class="inc-filters">
+      <div class="hm-chips" role="group" aria-label="Trạng thái">${[['active', 'Chưa đóng'], ['open', 'Đang mở'], ['acked', 'Đã nhận'], ['resolved', 'Đã đóng'], ['', 'Tất cả']].map(([v, t]) => chip('status', v, t)).join('')}</div>
+      <div class="hm-chips" role="group" aria-label="Mức">${[['', 'Mọi mức'], ['crit', 'VƯỢT NGƯỠNG'], ['bad', 'CẢNH BÁO'], ['warn', 'THEO DÕI']].map(([v, t]) => chip('level', v, t)).join('')}</div>
+      ${changed ? '<button class="link-btn" type="button" data-inc-reset>Xoá bộ lọc</button>' : ''}</div>
     <details class="rpt-opts inc-more"${extra ? ' open' : ''}><summary><i data-lucide="sliders-horizontal"></i>Thêm bộ lọc${extra ? ` (${extra})` : ''}</summary>
       <div class="form-grid-aligned">
       ${sel('source', 'Nguồn', [['', 'Mọi nguồn'], ...list.sources.map(s => [s.key, s.label])])}
       ${sel('days', 'Mở trong', [['', 'Mọi thời gian'], ['1', '24 giờ qua'], ['7', '7 ngày qua'], ['30', '30 ngày qua'], ['90', '90 ngày qua']])}</div></details>`;
-  // Worst level first, then the newest: the list answers "what to handle now" (the API returns newest first).
-  const rank = { crit: 0, bad: 1, warn: 2 };
-  const ordered = [...list.items].sort((a, b) => (rank[a.level] ?? 9) - (rank[b.level] ?? 9));
-  const anyCi = ordered.some(i => i.ci);       // "Không gắn CI" on every row is a column with nothing to say
-  const rows = ordered.map(i => `<tr class="infra-row" tabindex="0" data-inc-open="${i.id}">
-      <td>${uiLevelPill(i.level)}</td><td class="wrap inc-title"><b>${esc(i.title)}</b><span class="muted-sub">#${i.id} · ${esc(i.sourceLabel)}${i.flapping ? ' · chập chờn' : ''}</span></td>
-      ${anyCi ? `<td>${incCi(i.ci)}</td>` : ''}<td>${uiTag(INC_STATUS[i.status] || i.status)}${i.assignee ? `<span class="muted-sub">${esc(i.assignee)}</span>` : ''}</td>
-      <td>${esc(uiDateTime(i.openedAt, 'short'))}</td><td class="num">${uiNumber(i.eventCount)}</td></tr>`).join('');
+  // Same list as the inbox: grouped by level, one line of facts, the object only when the incident has one.
+  const groups = ['crit', 'bad', 'warn'].map(lvl => {
+    const g = ordered.filter(i => i.level === lvl);
+    if (!g.length) return '';
+    return `<li class="hm-group" role="presentation"><span>${esc((UI_LEVELS[lvl] || [])[1] || lvl)}</span><span>${g.length}</span></li>` + g.map(i => `
+      <li class="hm-row" role="option" id="inc-${esc(String(i.id))}" data-inc="${esc(String(i.id))}" aria-selected="${String(i.id) === String(incState.sel)}">
+        <span class="hm-lv lv-${esc(i.level)}" aria-hidden="true"></span>
+        <span class="hm-t">${esc(i.title)}</span>
+        <span class="hm-r"><b>${esc(INC_STATUS[i.status] || i.status)}</b>${esc(uiDateTime(i.openedAt, 'short'))}</span>
+        <span class="hm-m">#${esc(String(i.id))} · ${esc(i.sourceLabel)} · ${esc(fmtInt(i.eventCount))} sự kiện${i.assignee ? ` · ${esc(i.assignee)}` : ''}${i.ci ? ` · ${esc(i.ci.name)}` : ''}${i.flapping ? ' · chập chờn' : ''}</span>
+        <span class="sr-only">Mức ${esc((UI_LEVELS[i.level] || [])[1] || '')}</span></li>`).join('');
+  }).join('');
   const month = stats.byMonth.map(m => `<tr><td>${esc(m.key.split('-').reverse().join('/'))}</td><td class="num">${uiNumber(m.incidents)}</td>
       <td class="num">${uiNumber(m.crit)}</td><td class="num">${uiNumber(m.open)}</td><td class="num">${esc(incDuration(m.mttaMin))}</td>
       <td class="num">${esc(incDuration(m.mttrMin))}</td></tr>`).join('');
@@ -69,9 +82,11 @@ function incListHtml(list, stats) {
   return `${verdict}<section class="panel"><div class="panel-title" role="heading" aria-level="2">Danh sách sự cố</div>
       <p class="panel-sub">Sự cố mở khi một đối tượng chuyển sang THEO DÕI trở lên và tự đóng khi mọi sự kiện của nó hết.</p>
       ${filters}
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>Sự cố</th>${anyCi ? '<th>Đối tượng</th>' : ''}<th>Trạng thái</th><th>Mở lúc</th><th class="num">Sự kiện</th></tr></thead>
-      <tbody>${rows || uiEmptyRow(anyCi ? 6 : 5, 'Không có sự cố khớp bộ lọc.')}</tbody></table></div>
-      ${list.truncated ? '<p class="muted-sub">Chỉ hiện 500 sự cố mới nhất.</p>' : ''}</section>
+      <div class="hm-split cp-split">
+        <div class="hm-list">${groups ? `<ul class="hm-rows" id="incList" role="listbox" tabindex="0" aria-label="Sự cố, sắp theo mức">${groups}</ul>` : uiEmpty('Không có sự cố khớp bộ lọc.')}
+          <p class="hm-hint"><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span><span>${esc(fmtInt(ordered.length))} sự cố${list.truncated ? ' (500 mới nhất)' : ''}</span></p></div>
+        <div class="hm-detail" id="incDetail" aria-live="polite">${uiEmpty('Chọn một sự cố ở danh sách bên trái.')}</div>
+      </div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Thống kê 6 tháng</div>
       <p class="panel-sub">MTTA: từ lúc mở đến lúc có người nhận. MTTR: từ lúc mở đến lúc đóng.</p>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Tháng</th><th class="num">Sự cố</th><th class="num">Vượt ngưỡng</th>
@@ -84,46 +99,65 @@ function incListHtml(list, stats) {
       ${top ? `<ol class="en-links">${top}</ol>` : uiEmpty(stats.topCis.length ? 'Chưa đối tượng nào có quá 1 sự cố trong kỳ.' : 'Chưa có dữ liệu.')}</section>`;
 }
 
+/* Select an incident: mark the row, keep the deep link, load its detail (timeline, changes before it, impact) into the pane. */
+async function incSelect(id, focus, scroll) {
+  incState.sel = String(id);
+  uiListSelect('#incList', 'inc', id, focus);
+  history.replaceState(null, '', `#/incidents?id=${encodeURIComponent(id)}`);
+  const box = $('#incDetail');
+  if (!box) return;
+  box.innerHTML = uiLoading();
+  if (scroll || (!focus && matchMedia('(max-width:1023px)').matches && document.activeElement && document.activeElement.closest('#incList'))) box.scrollIntoView({ block: 'start' });
+  try {
+    const i = await apiRequest(`/incidents/${encodeURIComponent(id)}`);
+    const imp = i.ci && typeof enImpactText === 'function'
+      ? await apiRequest(`/ci/${encodeURIComponent(i.ci.id)}/impact?direction=down`).catch(() => null) : null;
+    if (incState.sel !== String(id)) return;      // another row was picked meanwhile
+    box.innerHTML = incDetailHtml(i, imp);
+    refreshIcons();
+  } catch (err) { if (incState.sel === String(id)) box.innerHTML = uiError(err.message); }
+}
+
 function incEventsHtml(events) {
   if (!events.length) return uiEmpty('Chưa có sự kiện.');
   return `<ul class="home-list">${events.map(e => `<li class="home-item"><div class="home-item-main">
       ${e.level ? uiLevelPill(e.level) : uiPill('ok', 'Hết')} <b>${esc(INC_TRANSITION[e.transition] || e.transition)}</b> · ${esc(e.title)}
-      <p class="home-item-detail">${esc(uiDateTime(e.at, 'short'))} · ${esc(e.sourceLabel)}${e.detail ? ` — ${esc(e.detail)}` : ''}</p></div></li>`).join('')}</ul>`;
+      <p class="home-item-detail">${esc(uiDateTime(e.at, 'short'))} · ${esc(e.sourceLabel)}${e.detail ? `: ${esc(e.detail)}` : ''}</p></div></li>`).join('')}</ul>`;
 }
 
-function incDetailHtml(i) {
-  const act = i.status === 'resolved' ? '' : `<div class="sp-pane-actions">
+function incDetailHtml(i, imp) {
+  const act = i.status === 'resolved' ? '' : `<div class="hm-d-actions">
       ${i.status === 'open' ? '<button class="btn btn-primary btn-sm" type="button" data-inc-act="ack">Nhận xử lý</button>' : ''}
       <button class="btn btn-secondary btn-sm" type="button" data-inc-act="assign">Giao việc</button>
       <button class="btn btn-secondary btn-sm" type="button" data-inc-act="resolve">Đóng sự cố</button></div>`;
-  return `<section class="panel"><div class="panel-head"><div><div class="eyebrow">Sự cố #${i.id}</div>
-      <div class="panel-title" role="heading" aria-level="2">${esc(i.title)}</div></div>
-      <button class="btn btn-ghost btn-sm" type="button" data-inc-back>Danh sách sự cố</button></div>
-      ${act}
-      <dl class="sp-dl">${[['Mức cao nhất', uiLevelPill(i.level)], ['Trạng thái', uiTag(INC_STATUS[i.status] || i.status)],
-        ['Đối tượng', incCi(i.ci)], ...(i.root ? [['Gốc sự cố', incCi(i.root)]] : []), ['Nguồn', esc(i.sourceLabel)], ['Mở lúc', esc(uiDateTime(i.openedAt, 'short'))],
-        ['Nhận', i.ackedAt ? `${esc(uiDateTime(i.ackedAt, 'short'))} · ${esc(i.ackedBy || '')}` : '—'], ['Người xử lý', esc(i.assignee || '—')],
-        ['Đóng', i.resolvedAt ? `${esc(uiDateTime(i.resolvedAt, 'short'))} · ${esc(i.resolvedBy === 'system' ? 'tự động (mọi sự kiện đã hết)' : i.resolvedBy || '')}` : '—'],
-        ['Chập chờn', i.flapping ? uiPill('warn', 'Có') : 'Không'], ['Ghi chú', esc(i.note || '—')]]
-        .map(([k, v]) => `<div class="sp-dl-item"><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl></section>
-    <section class="panel" data-inc-id="${i.id}"><div class="panel-title" role="heading" aria-level="2">Diễn biến</div>${incEventsHtml(i.events)}</section>
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Thay đổi trong 24 giờ trước sự cố</div>
-      <p class="panel-sub">Event vCenter trên các đối tượng của sự cố — ai đổi gì ngay trước khi lỗi.</p>${chgListHtml(i.changesBefore || [])}</section>`;
+  const facts = [['Trạng thái', uiTag(INC_STATUS[i.status] || i.status)], ...(i.ci ? [['Đối tượng', incCi(i.ci)]] : []), ...(i.root ? [['Gốc sự cố', incCi(i.root)]] : []),
+    ['Nhận', i.ackedAt ? `${esc(uiDateTime(i.ackedAt, 'short'))} · ${esc(i.ackedBy || '')}` : 'chưa ai nhận'], ...(i.assignee ? [['Người xử lý', esc(i.assignee)]] : []),
+    ...(i.resolvedAt ? [['Đóng', `${esc(uiDateTime(i.resolvedAt, 'short'))} · ${esc(i.resolvedBy === 'system' ? 'tự động (mọi sự kiện đã hết)' : i.resolvedBy || '')}`]] : []),
+    ...(i.flapping ? [['Chập chờn', 'Có: mở / đóng nhiều lần trong 6 giờ']] : []), ...(i.note ? [['Ghi chú', esc(i.note)]] : [])];
+  return `<div class="hm-d-top">${uiLevelPill(i.level)}<h3>${esc(i.title)}</h3></div>
+    <div class="hm-d-meta"><span>Sự cố #${esc(String(i.id))}</span><span>${esc(i.sourceLabel)}</span><span>Mở ${esc(uiDateTime(i.openedAt, 'short'))}</span></div>
+    ${act}
+    <dl class="sp-dl">${facts.map(([k, v]) => `<div class="sp-dl-item"><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    ${imp ? `<div class="hm-d-sec"><h4>Tác động</h4><p>${esc(enImpactText(imp))}</p></div>` : ''}
+    <div class="hm-d-sec"><h4>Diễn biến</h4>${incEventsHtml(i.events)}</div>
+    <div class="hm-d-sec"><h4>Thay đổi trong 24 giờ trước sự cố</h4><p class="muted-sub">Event vCenter trên các đối tượng của sự cố: ai đổi gì ngay trước khi lỗi.</p>${chgListHtml(i.changesBefore || [])}</div>`;
 }
 
 function incBind(mount) {
   if (mount.dataset.bound) return;
   mount.dataset.bound = '1';
+  const reload = () => { history.replaceState(null, '', '#/incidents'); renderIncidentsView(); };
   mount.addEventListener('change', (e) => {
     const f = e.target.closest('[data-inc-filter]');
-    if (f) { incState[f.dataset.incFilter] = f.value; renderIncidentsView(); }
+    if (f) { incState[f.dataset.incFilter] = f.value; reload(); }
   });
   mount.addEventListener('click', async (e) => {
-    if (e.target.closest('[data-inc-back]')) { location.hash = '#/incidents'; return; }
+    let b;
+    if ((b = e.target.closest('[data-inc-set]'))) { incState[b.dataset.incSet] = b.dataset.v; reload(); return; }
+    if (e.target.closest('[data-inc-reset]')) { Object.assign(incState, INC_DEFAULT); reload(); return; }
     const a = e.target.closest('[data-inc-act]');
     if (a) {
-      const id = new URLSearchParams((location.hash.split('?')[1]) || '').get('id');
-      const action = a.dataset.incAct;
+      const id = incState.sel, action = a.dataset.incAct;
       let body = {};
       if (action === 'assign') {
         const who = await uiPrompt('Giao sự cố cho (tên hoặc email)');
@@ -138,12 +172,11 @@ function incBind(mount) {
       catch (err) { uiAlert(err.message); }
       return;
     }
-    const row = e.target.closest('[data-inc-open]');
-    if (row && !e.target.closest('a')) location.hash = `#/incidents?id=${encodeURIComponent(row.dataset.incOpen)}`;
+    const row = e.target.closest('[data-inc]');
+    if (row && !e.target.closest('a')) incSelect(row.dataset.inc);
   });
   mount.addEventListener('keydown', (e) => {
-    const row = e.target.closest('[data-inc-open]');
-    if (row && e.key === 'Enter') row.click();
+    if (e.target.id === 'incList') uiListKeys(e, 'inc', incState.sel, incSelect, () => uiFocusDetail('#incDetail'));
   });
 }
 

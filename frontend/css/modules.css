@@ -803,3 +803,21 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 .hm-ev-more summary,.hm-objs summary{color:var(--text-brand);text-decoration:underline;text-underline-offset:2px;font-weight:var(--fw-medium);}
 /* Entity card lists (config findings, links): long build / object lists wrap instead of pushing the page sideways at 390 px. */
 .en-links .muted-sub{white-space:normal;overflow-wrap:anywhere;}
+/* Health → datastore: numeric headers wrap and the status cell is narrower, so the table fits a 1440 px screen. */
+.infra-table th.num{white-space:normal;min-width:5.5rem;vertical-align:bottom;}
+.infra-table td.infra-st{min-width:10rem;max-width:16rem;}
+/* Inbox list rows: the context is one line (the detail pane has all of it). */
+#homeMount .hm-row .hm-m{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;}
+/* Reading width of page / panel intros. */
+.page-desc,.rpt-intro .panel-sub,.panel-sub{max-width:75ch;}
+/* Page verdict: the open inbox items of this menu entry (= its sidebar badge). */
+.verdict-inbox{margin:var(--space-2) 0 0;font-size:var(--fs-body-sm);color:var(--text-secondary);}
+.verdict-inbox a{color:var(--text-brand);font-weight:var(--fw-semibold);}
+/* Sự cố: status / level chips over the list → detail split. */
+.inc-filters{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-4);margin:var(--space-3) 0;}
+#incDetail .hm-d-sec{margin-top:var(--space-4);}
+/* Entity card: section index, sticky while the card scrolls. */
+.en-toc{position:sticky;top:0;z-index:3;display:flex;gap:var(--space-2);overflow-x:auto;padding:var(--space-2) 0;margin-bottom:var(--space-3);background:var(--bg-app);scrollbar-width:none;}
+.en-toc::-webkit-scrollbar{display:none;}
+@media (max-width:1023px){.inc-filters .hm-chips{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none;}}
+.en-toc .hm-chip{font-size:var(--fs-caption);}
