@@ -88,19 +88,25 @@ def purge_snapshots(db: Session, months: int, now: Optional[dt.datetime] = None,
     return counts
 
 
+def delete_chunked(db: Session, model, cond, chunk: int = 5000) -> int:
+    """Delete the rows of `model` matching `cond` by id chunks, one commit per chunk: short transactions and locks on
+    PostgreSQL even when a first purge removes millions of rows."""
+    total = 0
+    while True:
+        ids = [i for (i,) in db.query(model.id).filter(cond).order_by(model.id).limit(chunk)]
+        if not ids:
+            return total
+        total += db.execute(delete(model).where(model.id.in_(ids)).execution_options(synchronize_session=False)).rowcount or 0
+        db.commit()
+
+
 def purge_hw_alerts(db: Session, months: int, now: Optional[dt.datetime] = None, chunk: int = 5000) -> int:
     """Delete OME hardware alerts (hw_alert) older than `months` calendar months, in chunks; 0 disables."""
     from ..hardware.models import HwAlert
     if months <= 0:
         return 0
     cutoff = months_ago(now or dt.datetime.utcnow(), months)
-    total = 0
-    while True:
-        ids = [i for (i,) in db.query(HwAlert.id).filter(HwAlert.at < cutoff).order_by(HwAlert.id).limit(chunk)]
-        if not ids:
-            break
-        total += db.execute(delete(HwAlert).where(HwAlert.id.in_(ids)).execution_options(synchronize_session=False)).rowcount or 0
-        db.commit()
+    total = delete_chunked(db, HwAlert, HwAlert.at < cutoff, chunk)
     if total:
         logger.info("Hardware alert retention (%d months, cutoff %s): deleted %d", months, cutoff.date().isoformat(), total)
     return total

@@ -187,6 +187,9 @@ class HostSnapshot(Base):
 
 class VmSnapshot(Base):
     __tablename__ = "vm_snapshots"
+    # History of one VM (itsm/link.appeared, history.get_vm_changes, thẻ VM) without scanning the whole table.
+    __table_args__ = (Index("ix_vm_snapshots_vm_vc_at", "vm", "vcenter_key", "captured_at"),
+                      Index("ix_vm_snapshots_uuid_at", "instance_uuid", "captured_at"))
 
     id = Column(Integer, primary_key=True)
     run_id = Column(Integer, ForeignKey("snapshot_runs.id"), nullable=False, index=True)

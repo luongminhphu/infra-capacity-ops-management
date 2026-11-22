@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 from .. import capacity, data_access, jobruns, observability
 from ..config import Settings, VCenterConfig, get_settings
 from ..database import SessionLocal
-from ..models import ClusterAggregate, ComplianceFindingSnapshot, HostSnapshot, SnapshotRun, VmSnapshot
+from ..models import ClusterAggregate, HostSnapshot, SnapshotRun, VmSnapshot
 from ..vcenter import client as vcenter_client
 from ..vcenter import demo_generator
 from .locks import SourceBusy, source_lock
@@ -217,12 +217,9 @@ def _sync_vcenter_locked(db: Session, cfg: VCenterConfig, settings: Settings) ->
             "ram_pct": _safe(c["model"]["ramPct"]),
         } for c in cluster_rows])
 
+
+        # Count only (run.finding_count): findings are computed on read, the old per-run table had no reader.
         findings = capacity.build_compliance_findings(host_rows, vm_rows, policy)
-        _bulk(db, ComplianceFindingSnapshot, [{
-            **common, "severity": f["severity"], "type": f["type"],
-            "type_label": f.get("typeLabel"), "entity": f.get("entity"), "cluster": f.get("cluster"),
-            "metric": f.get("metric"), "recommendation": f.get("recommendation"),
-        } for f in findings])
 
         from .. import infra
         infra.store(db, cfg.key, extras, now)      # latest state + datastore usage history (metric_points)

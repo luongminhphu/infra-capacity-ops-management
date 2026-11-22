@@ -202,9 +202,30 @@ def _post_migrate() -> None:
                 conn.execute(text("SET lock_timeout = '10s'"))
             _drop_retired_checks(conn)
             _ensure_checks(conn)
+            if pg:
+                _tune_autovacuum(conn)
         finally:
             if pg:
                 conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": MIGRATION_LOCK_KEY})
+
+
+# "Latest state" tables rewritten every poll round: the default 20 % dead-row threshold lets them bloat between vacuums.
+HOT_STATE_TABLES = ("ops_event_open", "contention_state", "cfg_fact_state", "vm_snapshot_states", "datastore_states",
+                    "host_health_states", "hw_device_state", "hw_component_health", "backup_image_state", "cache_entry",
+                    "perf_buckets")
+
+
+def _tune_autovacuum(conn) -> None:
+    import logging
+
+    from sqlalchemy import inspect, text
+    tables = set(inspect(engine).get_table_names())
+    for t in HOT_STATE_TABLES:
+        if t in tables:
+            try:
+                conn.execute(text(f"ALTER TABLE {t} SET (autovacuum_vacuum_scale_factor = 0.02, autovacuum_analyze_scale_factor = 0.05)"))
+            except Exception:  # noqa: BLE001 — tuning only (e.g. lock_timeout while a pod writes): next start retries
+                logging.getLogger(__name__).warning("autovacuum settings not applied to %s", t)
 
 
 # CHECK constraints replaced by a wider one under a new name (the new one is added by _ensure_checks):

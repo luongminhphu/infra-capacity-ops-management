@@ -337,12 +337,10 @@ def run(db: Session, items: List[Dict[str, Any]], errors: Iterable[str], post=No
 
 def purge(db: Session, now: Optional[dt.datetime] = None) -> int:
     """Events older than RETENTION_MONTHS (incidents stay: they are the monthly statistics)."""
-    from ..collectors.retention import months_ago
+    from ..collectors.retention import delete_chunked, months_ago
     from .changes import purge as purge_changes
     cutoff = months_ago(now or dt.datetime.utcnow(), RETENTION_MONTHS)
-    n = db.query(OpsEvent).filter(OpsEvent.at < cutoff).delete(synchronize_session=False)
-    db.commit()
-    return n + purge_changes(db, cutoff)
+    return delete_chunked(db, OpsEvent, OpsEvent.at < cutoff) + purge_changes(db, cutoff)
 
 
 # ---------------------------------------------------------------- reads
