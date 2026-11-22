@@ -71,6 +71,13 @@ def test_inbox_roles_acks_and_snooze(app_, admin, editor):
     assert key not in [i["key"] for i in viewer.get("/api/inbox").json()["items"]]
     assert viewer.post("/api/inbox/ack", json={"key": key, "action": "snooze", "days": 400}).status_code == 400
     assert viewer.post("/api/inbox/ack", json={"key": key, "action": "x"}).status_code == 400
+    # Bulk ("Ẩn / xong cả nhóm"): several keys in one call, undone together; at most 200 keys.
+    keys = [i["key"] for i in viewer.get("/api/inbox").json()["items"][:3]]
+    assert viewer.post("/api/inbox/ack", json={"keys": keys, "action": "done"}).json()["count"] == 3
+    assert not set(keys) & {i["key"] for i in viewer.get("/api/inbox").json()["items"]}
+    viewer.post("/api/inbox/ack", json={"keys": keys, "action": "undo"})
+    assert set(keys) <= {i["key"] for i in viewer.get("/api/inbox").json()["items"]}
+    assert viewer.post("/api/inbox/ack", json={"keys": [f"k{i}" for i in range(201)], "action": "done"}).status_code == 400
 
 
 def test_quote_and_proposal_tasks_follow_roles(app_, editor):

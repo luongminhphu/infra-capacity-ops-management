@@ -131,18 +131,21 @@ def _open_incidents(db: Session) -> Dict[str, Any]:
     return {"count": len(levels), "worst": worst(*levels) if levels else None}
 
 
+MAX_BULK_ACKS = 200
+
+
 @router.post("/inbox/ack")
 def ack_item(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    key = str(data.get("key") or "")[:255]
+    """One item (`key`) or several (`keys`, ≤ MAX_BULK_ACKS: "Ẩn / xong cả nhóm") marked done, snoozed or restored."""
+    raw = data.get("keys") if isinstance(data.get("keys"), list) else [data.get("key")]
+    keys = list(dict.fromkeys(str(k or "")[:255] for k in raw if k))
     action = data.get("action")
-    if not key or action not in ("done", "snooze", "undo"):
+    if not keys or len(keys) > MAX_BULK_ACKS or action not in ("done", "snooze", "undo"):
         raise HTTPException(400, "Thao tác không hợp lệ.")
-    row = db.query(InboxAck).filter_by(username=user.username, item_key=key).first()
     if action == "undo":
-        if row:
-            db.delete(row)
+        db.query(InboxAck).filter(InboxAck.username == user.username, InboxAck.item_key.in_(keys)).delete(synchronize_session=False)
         db.commit()
-        return {"ok": True}
+        return {"ok": True, "count": len(keys)}
     until = None
     if action == "snooze":
         try:
@@ -152,6 +155,13 @@ def ack_item(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_
         if not 1 <= days <= 90:
             raise HTTPException(400, "Tạm ẩn từ 1 đến 90 ngày.")
         until = today_vn() + dt.timedelta(days=days)
+    for key in keys:
+        _ack_one(db, user, key, action, until)
+    return {"ok": True, "until": _iso(until), "count": len(keys)}
+
+
+def _ack_one(db: Session, user: User, key: str, action: str, until: Optional[dt.date]) -> None:
+    row = db.query(InboxAck).filter_by(username=user.username, item_key=key).first()
     if row is None and db.query(InboxAck).filter_by(username=user.username).count() >= MAX_ACKS:
         # keep the table small: forget the oldest marks of this user first
         oldest = db.query(InboxAck).filter_by(username=user.username).order_by(InboxAck.created_at).first()
@@ -166,7 +176,6 @@ def ack_item(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_
         row = db.query(InboxAck).filter_by(username=user.username, item_key=key).first()
         row.state, row.until, row.created_at = action, until, dt.datetime.utcnow()
         db.commit()
-    return {"ok": True, "until": _iso(until)}
 
 
 def _display(u: Optional[User], username: str) -> str:

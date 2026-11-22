@@ -788,3 +788,12 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 .en-crumbs{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-3);font-size:var(--fs-body-sm);color:var(--text-secondary);}
 .en-crumbs a{color:var(--text-brand);}
 .link-plain{background:none;border:0;padding:0;cursor:pointer;color:inherit;font:inherit;}
+/* Home domain strip: one chip per menu entry (count = sidebar badge), modules open on demand. */
+.hm-grp summary.hm-grp-h{display:inline-flex;align-items:center;gap:6px;min-height:var(--control-h-sm);padding:0 var(--space-2);cursor:pointer;
+  border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-primary);font-size:var(--fs-body-sm);}
+.hm-grp summary.hm-grp-h .hm-lv{grid-row:auto;margin:0;}
+.hm-grp[open] summary.hm-grp-h{border-color:var(--brand);}
+.hm-grp .hm-chips{margin-top:var(--space-1);}
+@media (max-width:1023px){.hm-grp summary.hm-grp-h{min-height:44px;}}
+/* Inbox bulk bar: shown only while a domain / level filter is on. */
+.hm-bulk{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;padding:var(--space-2) var(--space-4);border-bottom:1px solid var(--border-subtle);font-size:var(--fs-body-sm);color:var(--text-secondary);}

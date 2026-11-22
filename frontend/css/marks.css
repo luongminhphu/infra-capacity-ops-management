@@ -220,10 +220,12 @@ p.muted-sub,div.muted-sub{white-space:normal;}
   .hm-split.hm-open .hm-d-actions{position:sticky;top:0;z-index:1;background:var(--bg-app);padding:var(--space-2) 0;}
 }
 /* Sidebar count: neutral number with the worst level as a small glyph. */
-.nav-count{display:inline-flex;align-items:center;gap:3px;}
-.nav-count .hm-lv{width:12px;height:12px;margin:0;grid-row:auto;}
-.nav-count .hm-lv::before{width:12px;height:12px;margin:0;}
+.nav-count{display:inline-flex;align-items:center;gap:2px;min-width:0;padding:0 4px;margin-left:auto;}
+.nav-count .hm-lv{width:10px;height:10px;margin:0;grid-row:auto;}
+.nav-count .hm-lv::before{width:10px;height:10px;margin:0;}
 /* Touch: keyboard hints mean nothing without a keyboard (shell.css loads after modules.css, so the rule lives here). */
 @media (hover:none),(pointer:coarse){.hm-d-actions kbd,.hm-hint{display:none;}}
 /* Phones: the page-purpose sentence costs a screen line on every page; the verdict carries the meaning. */
 @media (max-width:1023px){.page-desc{display:none;}}
+/* the glyph widened the count: take the space from the label–count gap only, so labels stay on one line */
+.nav-item > span:not(.nav-count):has(+ .nav-count){margin-right:calc(-1 * var(--space-2));}
