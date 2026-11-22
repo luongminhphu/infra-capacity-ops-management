@@ -196,3 +196,45 @@ def test_line_assets_frozen_list_wins_over_recompute():
         assert _line_assets(db, SimpleNamespace(source="new", plan_assets=None, source_id=None), ys, ye) == []
     finally:
         db.close()
+
+
+def test_apply_skips_a_line_over_the_opex_device_limit(app_, admin):
+    """A warranty / extend line frozen with more devices than one Opex can list (spend.service.MAX_ASSETS = 500) is skipped
+    with its reason; the other lines of the approved plan are still created (no 400 that rolls the whole apply back)."""
+    import json
+    from app.spend import service
+    from app.spend.models import BudgetPlan, BudgetPlanLine, OpexAsset, SpendVendor
+    y = fiscal.fiscal_year(fiscal.today_vn(), 1) + 4               # far year (limit is + 5): no other test plans it
+    ed, ap = _login(app_, "editor1"), _login(app_, "approver1")
+    db = SessionLocal()
+    v = SpendVendor(name="Dell Limit Test", name_norm="dell limit test", active=True)
+    db.add(v)
+    db.commit()
+    plan = ed.post("/api/spend/plans", json={"fiscalYear": y}).json()
+    pid, vendor = plan["id"], v.id
+    created = []
+    try:
+        for title in ("Gia hạn bảo hành 501 máy", "Dịch vụ giám sát"):
+            plan = ed.post(f"/api/spend/plans/{pid}/lines", json={"kind": "opex", "title": title, "categoryId": _cat_id(),
+                                                                  "baseNet": 10_000_000, "vendorId": vendor, "startDate": f"{y}-01-01"}).json()
+        big = db.query(BudgetPlanLine).filter_by(plan_id=pid, title="Gia hạn bảo hành 501 máy").one()
+        big.plan_assets = json.dumps([{"serial": f"SN{i:04d}", "description": "x"} for i in range(service.MAX_ASSETS + 1)])
+        db.commit()
+        assert ed.post(f"/api/spend/plans/{pid}/submit").json()["status"] == "submitted"
+        assert ap.post(f"/api/spend/plans/{pid}/approve").json()["status"] == "approved"
+        out = ap.post(f"/api/spend/plans/{pid}/apply").json()["applied"]
+        created = [c for c in out["created"] if c.startswith("OPX")]
+        assert out["skipped"] == ["Gia hạn bảo hành 501 máy: 501 thiết bị, vượt 500 của một khoản — tách dòng"]
+        assert len(created) == 1
+        o = db.query(OpexItem).filter_by(code=created[0]).one()
+        assert o.title == "Dịch vụ giám sát" and db.query(OpexAsset).filter_by(opex_id=o.id).count() == 0
+        db.expire_all()
+        assert db.query(BudgetPlanLine).filter_by(plan_id=pid, title="Gia hạn bảo hành 501 máy").one().applied_code is None
+    finally:
+        for code in created:
+            db.query(OpexItem).filter_by(code=code).delete(synchronize_session=False)
+        db.query(BudgetPlanLine).filter_by(plan_id=pid).delete(synchronize_session=False)
+        db.query(BudgetPlan).filter_by(id=pid).delete(synchronize_session=False)
+        db.query(SpendVendor).filter_by(id=vendor).delete(synchronize_session=False)
+        db.commit()
+        db.close()
