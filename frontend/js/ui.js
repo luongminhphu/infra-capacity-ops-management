@@ -58,13 +58,23 @@ function uiSheetSet(split, on) {
   if (sel) sel.scrollIntoView({ block: 'center' });
   if (lb) lb.focus();
 }
+document.addEventListener('keydown', (e) => {     // Esc closes a phone sheet, for every list → detail page
+  const open = e.key === 'Escape' && e.target.closest && e.target.closest('.hm-split.hm-open');
+  if (open) { e.preventDefault(); uiSheet(open, false); }
+});
 window.addEventListener('popstate', (e) => {
   const open = document.querySelector('.hm-split.hm-open');
   if (open && !(e.state && e.state.uiSheet)) uiSheetSet(open, false);
 });
-const uiSheetMode = () => matchMedia('(max-width:1023px)').matches;
+const UI_SHEET_MQ = matchMedia('(max-width:1023px)');
+const uiSheetMode = () => UI_SHEET_MQ.matches;
 
-const UI_GROUP_LABEL = { crit: 'Vượt ngưỡng', bad: 'Cảnh báo', warn: 'Theo dõi', ok: 'An toàn', task: 'Chờ xử lý', info: 'Thông tin' };
+const UI_GROUP_LABEL = { crit: 'Vượt ngưỡng', bad: 'Cảnh báo', warn: 'Theo dõi', task: 'Chờ xử lý', info: 'Thông tin' };
+/* Level order (worst first) and the worst of several levels — the frontend twin of backend shared/levels.py. */
+const UI_LEVEL_RANK = { crit: 0, bad: 1, warn: 2, ok: 3, na: 4 };
+const uiWorst = (...levels) => levels.reduce((a, b) => ((UI_LEVEL_RANK[b] ?? 9) < (UI_LEVEL_RANK[a] ?? 9) ? b : a));
+/* Rewrite the hash (selection / tab) without a history step and without dropping the sheet's history state. */
+const uiReplaceHash = (hash) => history.replaceState(history.state, '', hash);
 
 /* The theme button states the current theme (it was a bare "sáng/tối" with no state). */
 function uiThemeToggleState() {

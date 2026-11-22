@@ -197,9 +197,10 @@ def backup_items(db: Session) -> List[Dict[str, Any]]:
             events = [job_event(j) for j in failed]
         elif area == "Storage":
             page = "bk-storage"
-        out.append(item("backup", level, _key("bkf", f.get("area"), f.get("entity"), f.get("title")),
-                        # the entity once: schedule findings already start with it ("WIN-FS-DAILY: 2 đêm …")
-                        f"{f.get('title') or ''}{' — ' + f['entity'] if f.get('entity') and f['entity'] not in (f.get('title') or '') else ''}",
+        title = f.get("title") or ""
+        if ent and ent not in title:        # the entity once: schedule findings already start with it ("WIN-FS-DAILY: 2 đêm …")
+            title = f"{title} — {ent}"
+        out.append(item("backup", level, _key("bkf", f.get("area"), f.get("entity"), f.get("title")), title,
                         f"{f.get('detail') or ''} {('→ ' + f['action']) if f.get('action') else ''}".strip(),
                         page=page, query=query, page_label=page_label, feature="backup",
                         facts=_facts(_fact("Nhóm", area), _fact("Đối tượng", ent)), events=events,

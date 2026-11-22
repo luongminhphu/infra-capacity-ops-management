@@ -235,10 +235,10 @@ p.muted-sub,div.muted-sub{white-space:normal;}
 /* Phones: the top bar keeps title + search + sources + sync on one row (sync as an icon; its name stays for screen readers);
    the inbox queues scroll sideways instead of wrapping under the refresh button. */
 @media (max-width:760px){
-  #btnSyncNow span,#ownerScopeBtnText{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
+  #btnSyncNow span,#ownerScopeBtnText{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;}
   .topbar-title{flex:1 1 0;min-width:0;}
   /* the title wraps (no "…" on essential text, MASTER §6) */
-  .topbar-title h1{white-space:normal;text-overflow:clip;line-height:1.25;overflow-wrap:anywhere;}
+  .topbar-title h1{font-size:var(--fs-body);white-space:normal;text-overflow:clip;line-height:1.25;overflow-wrap:anywhere;}
   /* Owner joins the first row as an icon (its name stays for screen readers); "Phạm vi" keeps the second row, only where the
      page has a scope. The scope box flows its children into the top bar; .scope-label becomes the line break. */
   .topbar-scope{display:contents;}

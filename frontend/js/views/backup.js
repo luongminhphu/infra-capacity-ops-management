@@ -188,11 +188,7 @@ function bkFindingsTable(findings) {
 function bkVerdict(s, r) {
   const parts = String(s.headline || '').split(' · ').map(x => x.trim()).filter(Boolean);
   const head = s.verdict || parts.shift() || '';
-  return `<section class="verdict tone-rule-${esc(r.cls)}" aria-label="Kết luận backup">
-      <div class="verdict-meta">${bkPill(r.cls, r.label)}<span>${esc(s.period ? `${s.period.days} ngày qua` : '')}</span></div>
-      <h2>${esc(head.replace(/\.$/, ''))}.</h2>
-      ${uiVerdictPoints(parts.map(x => x.replace(/\.$/, '')))}
-    </section>`;
+  return uiVerdict(r.cls, s.period ? `${s.period.days} ngày qua` : '', `${head.replace(/\.$/, '')}.`, parts.map(x => x.replace(/\.$/, '')), 'Kết luận backup');
 }
 
 function bkOverview(s) {

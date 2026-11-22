@@ -80,7 +80,6 @@
 .switch input:disabled + .slider{opacity:.5;}
 .login-logo{display:block;max-width:240px;max-height:64px;margin-bottom:var(--space-4);object-fit:contain;}
 .login-logo.hidden,#loginBrandMark.hidden{display:none;}
-.login-logo-preview img{max-height:64px;}
 .badge-admin{display:inline-block;margin-left:var(--space-2);padding:0 6px;border-radius:999px;font-size:11px;line-height:18px;background:var(--btn-primary-bg);color:var(--btn-primary-fg);vertical-align:middle;}
 .mcp-create{display:flex;gap:var(--space-2);flex-wrap:wrap;margin:var(--space-3) 0;}
 .mcp-create input{flex:1 1 200px;min-width:0;}
@@ -91,8 +90,6 @@
 .mcp-audit{margin-top:var(--space-3);}
 .mcp-audit summary{cursor:pointer;color:var(--text-secondary);font-size:var(--fs-caption);}
 .feature-off{display:none !important;}
-#loginLogoPanel .logo-upload-actions .btn{width:auto;}
-#loginLogoPanel .logo-upload-actions.hidden{display:none;}
 #mcpPanel{grid-column:1 / -1;}
 
 /* ---------- Settings: data source connections ---------- */
@@ -420,7 +417,6 @@
 .orv-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:var(--space-2) var(--space-3);align-items:end;}
 .orv-form .field{min-width:0;}
 .orv-extra{display:contents;}
-.orv-extra[hidden]{display:none;}
 .orv-two{display:contents;}
 .orv-bulk{display:flex;flex-direction:column;gap:var(--space-2);margin-top:var(--space-2);}
 .orv-pick{margin-top:3px;}
@@ -574,7 +570,8 @@ details.sp-more>summary::-webkit-details-marker{display:none;}
 .page-tabs-pick{display:none;}
 @media (max-width:640px){
   .page-tabs-grouped .tab-group{display:none;}
-  .page-tabs-grouped .page-tabs-pick{display:flex;align-items:center;gap:var(--space-2);flex:1 1 100%;min-width:0;}
+  .page-tabs-grouped .page-tabs-pick,.page-tabs-many .page-tabs-pick{display:flex;align-items:center;gap:var(--space-2);flex:1 1 100%;min-width:0;}
+  .page-tabs.page-tabs-many > .sim-tab{display:none;}
   .page-tabs-pick span{font-size:var(--fs-caption);color:var(--text-secondary);font-weight:var(--fw-medium);}
   .page-tabs-pick select{flex:1 1 auto;min-width:0;min-height:var(--control-h-lg);}
 }
@@ -757,7 +754,6 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 .hm-grp-h .muted-sub{display:inline;margin-left:var(--space-1);font-weight:var(--fw-regular);}
 /* Wide tables: the status column leads and keeps room for its pill + reasons instead of being squeezed off the edge. */
 .infra-table td.infra-st{min-width:14rem;max-width:22rem;white-space:normal;}
-.data-table td.inc-title{min-width:16rem;max-width:32rem;}
 /* KPI strip of exactly 6 cells: 3 + 3 instead of 5 + one orphan on desktop widths. */
 .kpi-strip[data-n="6"]{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));}
 /* Reports center: report entries are rows of the group panel, not cards inside a card. */
@@ -775,7 +771,6 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
   max-width:min(92vw,560px);padding:var(--space-2) var(--space-2) var(--space-2) var(--space-4);border:1px solid var(--border-strong);border-radius:var(--radius-md);
   background:var(--bg-elevated);color:var(--text-primary);font-size:var(--fs-body-sm);box-shadow:0 8px 24px rgba(0,0,0,.25);}
 .hm-toast span{min-width:0;overflow-wrap:anywhere;}
-.hm-toast[hidden]{display:none;}
 /* Phones: domain filter folded into one line; touch targets ≥ 44 px (MASTER, WCAG 2.5.8). */
 .hm-strip-m summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);}
 .hm-strip-m .hm-strip{margin-top:var(--space-2);}
@@ -805,35 +800,30 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 /* Health → datastore: numeric headers wrap and the status cell is narrower, so the table fits a 1440 px screen. */
 .infra-table th.num{white-space:normal;min-width:5.5rem;vertical-align:bottom;}
 .infra-table td.infra-st{min-width:10rem;max-width:16rem;}
-/* Inbox list rows: the context is one line (the detail pane has all of it). */
-#homeMount .hm-row .hm-m{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;}
-/* Reading width of page / panel intros. */
-.page-desc,.rpt-intro .panel-sub,.panel-sub{max-width:75ch;}
+/* Reading width of panel intros. */
+.rpt-intro .panel-sub,.panel-sub{max-width:75ch;}
+/* Descriptions and hints: no lone word on the last line. */
+.page-desc,.panel-sub,.side-hint,.report-card-desc,.sm-legend,.logo-upload-hint,.hm-lead{text-wrap:pretty;}
 /* Page verdict: the open inbox items of this menu entry (= its sidebar badge). */
-.verdict-inbox{margin:var(--space-2) 0 0;font-size:var(--fs-body-sm);color:var(--text-secondary);}
+.verdict-inbox{margin:var(--space-2) 0 0;font-size:var(--fs-body-sm);color:var(--text-secondary);text-wrap:pretty;}
 .verdict-inbox a{color:var(--text-brand);font-weight:var(--fw-semibold);}
-/* Sự cố: status / level chips over the list → detail split. */
-.inc-filters{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-4);margin:var(--space-3) 0;}
-#incDetail .hm-d-sec{margin-top:var(--space-4);}
 /* Verdict: points past the third fold away. */
 .verdict-more summary{cursor:pointer;color:var(--text-brand);font-size:var(--fs-body-sm);margin-top:var(--space-1);}
-/* Chip rows that scroll sideways on phones fade at the edge, so the hidden ones read as "more". */
-/* Inline text buttons: a 24 px hit area without moving the text (MASTER §6). */
-.link-btn{padding-block:3px;}
-/* Entity card tabs. */
+/* Sự cố: status views + "Thêm bộ lọc" over the list → detail split; the split meets the panel edge (no frame in a frame). */
+.inc-filters{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-4);margin:var(--space-3) 0;}
+.inc-filters .hm-views{flex:0 1 auto;}
+.inc-more .inc-level{margin:var(--space-2) 0 var(--space-3);}
+#incDetail .hm-d-sec{margin-top:var(--space-4);}
+#incidentsMount .panel > .hm-split.cp-split{border-left:0;border-right:0;border-bottom:0;border-radius:0;margin-left:calc(-1 * var(--space-4));margin-right:calc(-1 * var(--space-4));margin-bottom:calc(-1 * var(--space-4));}
+/* Inbox detail: the page jump sits under the action row, so the row keeps one shape. */
+.hm-d-jump{margin:var(--space-2) 0 0;font-size:var(--fs-body-sm);}
+.hm-d-jump a{display:inline-flex;align-items:center;gap:6px;color:var(--text-brand);font-weight:var(--fw-medium);}
+.hm-d-jump svg{width:var(--icon-sm);height:var(--icon-sm);}
+/* Entity card tabs (enTabs hides the other tabs' sections). */
 .en-tabs{margin:0 0 var(--space-3);}
-#entityMount[data-tab="overview"] > section[data-en-tab]:not([data-en-tab="overview"]),
-#entityMount[data-tab="events"] > section:not([data-en-tab="events"]),
-#entityMount[data-tab="config"] > section:not([data-en-tab="config"]),
-#entityMount[data-tab="inventory"] > section:not([data-en-tab="inventory"]){display:none;}
 /* Reports: checkboxes line up with the first line of a two-line label. */
 #viewReports label:has(> input[type="checkbox"]){align-items:flex-start;}
 #viewReports label > input[type="checkbox"]{margin-top:3px;}
-/* Inbox rows: the context gets 2 lines (count first, so the number never falls off). */
-#homeMount .hm-row .hm-m{-webkit-line-clamp:2;}
-/* Descriptions and hints: no lone word on the last line; page sentences stay within reading width. */
-.page-desc,.panel-sub,.side-hint,.report-card-desc,.sm-legend,.logo-upload-hint,.hm-lead{text-wrap:pretty;}
-.page-desc{max-width:62ch;}
 /* Small "nothing found" text is neutral (MASTER §3: status colour is for the level marks, not small labels). */
 .qt-ok{color:var(--text-secondary);}
 /* Small multiples: no empty bordered cell at the end of a row. */
@@ -841,67 +831,35 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 /* Backup: folded findings and the phone head fold. */
 .bk-more summary,.bk-head-fold summary{cursor:pointer;color:var(--text-brand);font-size:var(--fs-body-sm);padding:var(--space-2) 0;}
 @media (min-width:1024px){.bk-head-fold > summary{display:none;}}
-/* Touch: every tappable text is at least 44 px tall below 1024 px (MASTER §5). */
-@media (max-width:1023px){
-  .hm-inc a,.en-crumbs a,.rpt-chip,.inc-more summary,.rpt-opts summary,.bk-more summary,.bk-head-fold summary,
-  .hm-lead .link-btn,.verdict-more summary{display:inline-flex;align-items:center;min-height:44px;}
-}
-/* Phones: the inbox views and the incident chips wrap to a second row, every choice in sight (no hidden "Đã xong"). */
-@media (max-width:1023px){
-  .hm-views{flex-wrap:wrap;row-gap:var(--space-1);}
-  .inc-filters .hm-chips{flex-wrap:wrap;}
-}
-/* Touch targets below 1024 px: source chips, scope segment, links in fact lists, small checkboxes' labels. */
-@media (max-width:1023px){
-  .vcenter-status-row > *,.scope-quick-btn,.en-dl a,.infra-check,.finding-filter-item{min-height:44px;display:inline-flex;align-items:center;}
-  .finding-filter-item{display:flex;}
-}
-/* Phones: a long object name in the top bar steps down a size instead of taking three lines. */
-@media (max-width:760px){.topbar-title h1{font-size:var(--fs-body);}}
 /* Báo cáo: the Capacity options fold; their sections drop the card frame inside the fold. */
 .rpt-side-opts > summary{cursor:pointer;font-weight:var(--fw-semibold);}
 .rpt-side-opts[open] > summary{margin-bottom:var(--space-3);}
 .rpt-side-sec + .rpt-side-sec{margin-top:var(--space-4);padding-top:var(--space-4);border-top:1px solid var(--border-subtle);}
 .rpt-side-sec h2{font-size:var(--fs-body-sm);}
-/* No frame inside a frame: the incident split meets the panel edge; inbox events are a ruled list, not a boxed card. */
-#incidentsMount .panel > .hm-split.cp-split{border-left:0;border-right:0;border-bottom:0;border-radius:0;margin-left:calc(-1 * var(--space-4));margin-right:calc(-1 * var(--space-4));margin-bottom:calc(-1 * var(--space-4));}
-#homeDetail .hm-events{border:0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);border-radius:0;}
 /* Brand settings: one logo slot (fixed preview, drop zone, remove) for the PDF and the login logo. */
 .logo-slot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3);}
 .logo-slot .logo-upload-preview{width:120px;height:64px;}
-.logo-slot .logo-upload-empty{white-space:normal;}
 .logo-slot .logo-upload-actions{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:var(--space-2);flex:1 1 280px;margin:0;}
 .logo-slot .dropzone{flex:1 1 240px;}
-/* Sự cố: the level chips inside "Thêm bộ lọc". */
-.inc-more .inc-level{margin:var(--space-2) 0 var(--space-3);flex-wrap:wrap;}
-/* Entity crumbs on phones: the back arrow without its word, one row with the path. */
-@media (max-width:760px){.en-back-t{display:none;}}
 /* Tables inside a card: the card is the frame ("flat" means no second border). */
 .table-scroll-flat{border:0;border-radius:0;}
-/* Inbox rows: the brief is built from data ("N đối tượng: A, B và M khác"), so no clamp cuts a name. */
-#homeMount .hm-row .hm-m{display:block;-webkit-line-clamp:unset;overflow:visible;}
-/* Sự cố: status views share the inbox's control. */
-.inc-filters .hm-views{flex:0 1 auto;}
-/* Links inside a sentence: a 44 px hit area on phones without opening a gap between the lines. */
-@media (max-width:1023px){.verdict-inbox a{padding-block:12px;}}
-/* Page tabs on phones: more than 4 → the "Mục" select; up to 4 wrap (none hidden off-screen). */
-@media (max-width:640px){
-  .page-tabs.page-tabs-many > .sim-tab{display:none;}
-  .page-tabs-many .page-tabs-pick{display:flex;align-items:center;gap:var(--space-2);flex:1 1 100%;min-width:0;}
-}
-@media (max-width:760px){.page-tabs:not(.page-tabs-grouped){flex-wrap:wrap;overflow:visible;}}
-/* list → detail with a phone sheet: the detail lives only in the sheet below 1024 px (no copy under the list after Back). */
-@media (max-width:1023px){.hm-sheet:not(.hm-open) .hm-detail{display:none;}}
-/* Inbox detail: the page jump sits under the action row, so the row keeps one shape. */
-.hm-d-jump{margin:var(--space-2) 0 0;font-size:var(--fs-body-sm);}
-.hm-d-jump a{display:inline-flex;align-items:center;gap:6px;color:var(--text-brand);font-weight:var(--fw-medium);}
-.hm-d-jump svg{width:var(--icon-sm);height:var(--icon-sm);}
 /* Settings and report pages show no "Dữ liệu cập nhật" line: there is no inventory data on them. */
 body[data-page="settings"] .validation-banner.info,body[data-page^="set-"] .validation-banner.info,
 body[data-page="reports"] .validation-banner.info,body[data-page="report-archive"] .validation-banner.info{display:none;}
-/* Phones: the conclusion reads first; the inbox list is right below, so its jump link is not needed there. */
-@media (max-width:1023px){[data-home-jump]{display:none;}}
-.verdict-inbox{text-wrap:pretty;}
 .kb-sheet dt{display:flex;gap:4px;}
-/* The hidden attribute wins over .btn display (remove-logo appears only with a logo). */
-.logo-slot .btn[hidden]{display:none;}
+/* Below 1024 px: 44 px touch targets (MASTER §5), the list → detail sheet holds the detail, the inbox list is right
+   under the verdict (no jump link). */
+@media (max-width:1023px){
+  .hm-inc a,.en-crumbs a,.rpt-chip,.inc-more summary,.rpt-opts summary,.bk-more summary,.bk-head-fold summary,.hm-lead .link-btn,
+  .verdict-more summary,.vcenter-status-row > *,.scope-quick-btn,.en-dl a,.infra-check{display:inline-flex;align-items:center;min-height:44px;}
+  .finding-filter-item{min-height:44px;}
+  .verdict-inbox a{padding-block:12px;}          /* a link in a sentence: hit area without a gap between the lines */
+  .hm-views{row-gap:var(--space-1);}
+  .hm-sheet:not(.hm-open) .hm-detail{display:none;}
+  [data-home-jump]{display:none;}
+}
+/* Phones: the back arrow without its word; up to 4 page tabs wrap (more → the "Mục" select). */
+@media (max-width:760px){
+  .en-back-t{display:none;}
+  .page-tabs:not(.page-tabs-grouped){flex-wrap:wrap;overflow:visible;}
+}

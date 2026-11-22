@@ -2,12 +2,11 @@
    Vận hành → Sự cố (ICO v2 G5): incidents from the event store, list → detail (timeline + nhận / giao / đóng),
    monthly MTTA / MTTR, top CIs. Owner filter added by apiRequest. Data: /api/incidents*, /api/ci/<id>/timeline.
    ========================================================= */
-const incState = { status: 'active', level: '', source: '', days: '', sel: '' };
 const INC_DEFAULT = { status: 'active', level: '', source: '', days: '' };
+const incState = { ...INC_DEFAULT, sel: '', stats: null, rows: new Map() };   // stats: 6 months, independent of the filters
 // Workflow state of an incident (not a health level: the level glyph carries that) → plain text / neutral tag.
 const INC_STATUS = { open: 'Đang mở', acked: 'Đã nhận', resolved: 'Đã đóng' };
 const INC_TRANSITION = { open: 'Mở', worse: 'Nặng hơn', better: 'Nhẹ hơn', clear: 'Hết' };
-const INC_RANK = { crit: 0, bad: 1, warn: 2 };
 
 /* Minutes → "1 giờ 30 phút" / "45 phút" / "chưa có". */
 function incDuration(min) {
@@ -29,9 +28,11 @@ async function renderIncidentsView() {
   if (id) incState.sel = id;             // deep link (inbox "Sự cố #N"): open that incident in the detail pane
   mount.innerHTML = uiLoading();
   try {
-    const p = new URLSearchParams(Object.entries(INC_DEFAULT).map(([k]) => [k, incState[k]]).filter(([, v]) => v));
-    const [list, stats] = await Promise.all([apiRequest(`/incidents?${p}`), apiRequest('/incidents/stats?months=6')]);
-    const ordered = [...list.items].sort((a, b) => (INC_RANK[a.level] ?? 9) - (INC_RANK[b.level] ?? 9));   // stable: newest first inside a level
+    const p = new URLSearchParams(Object.keys(INC_DEFAULT).map(k => [k, incState[k]]).filter(([, v]) => v));
+    const [list, stats] = await Promise.all([apiRequest(`/incidents?${p}`), incState.stats || apiRequest('/incidents/stats?months=6')]);
+    incState.stats = stats;
+    const ordered = [...list.items].sort((a, b) => (UI_LEVEL_RANK[a.level] ?? 9) - (UI_LEVEL_RANK[b.level] ?? 9));   // stable: newest first inside a level
+    incState.rows = new Map(ordered.map(i => [String(i.id), i]));
     if (!id && !ordered.some(i => String(i.id) === String(incState.sel))) incState.sel = ordered.length ? String(ordered[0].id) : '';
     mount.innerHTML = incListHtml(list, ordered, stats);
     refreshIcons();
@@ -44,7 +45,7 @@ function incListHtml(list, ordered, stats) {
   const sel = (key, label, opts) => `<label class="field"><span>${esc(label)}</span><select data-inc-filter="${key}">${opts.map(([v, t]) => opt(v, t, incState[key])).join('')}</select></label>`;
   const view = (v, t) => `<button class="hm-view" type="button" data-inc-set="status" data-v="${esc(v)}" aria-pressed="${incState.status === v}">${esc(t)}</button>`;
   const chip = (key, v, t) => `<button class="hm-chip${incState[key] === v ? ' active' : ''}" type="button" data-inc-set="${key}" data-v="${esc(v)}" aria-pressed="${incState[key] === v}">${
-    INC_RANK[v] !== undefined ? `<span class="hm-lv lv-${esc(v)}" aria-hidden="true"></span>` : ''}${esc(t)}</button>`;
+    UI_LEVEL_RANK[v] !== undefined && v !== 'ok' ? `<span class="hm-lv lv-${esc(v)}" aria-hidden="true"></span>` : ''}${esc(t)}</button>`;
   // Status as chips (one tap, state visible); level, source and age fold into "Thêm bộ lọc", open when one is set.
   const extra = (incState.level ? 1 : 0) + (incState.source ? 1 : 0) + (incState.days ? 1 : 0);
   const changed = Object.keys(INC_DEFAULT).some(k => incState[k] !== INC_DEFAULT[k]);
@@ -104,16 +105,18 @@ function incListHtml(list, ordered, stats) {
 async function incSelect(id, focus, open) {
   incState.sel = String(id);
   uiListSelect('#incList', 'inc', id, focus);
-  history.replaceState(null, '', `#/incidents?id=${encodeURIComponent(id)}`);
+  uiReplaceHash(`#/incidents?id=${encodeURIComponent(id)}`);
   const box = $('#incDetail');
   if (!box) return;
   box.innerHTML = uiLoading();
   const sheet = uiSheetMode() && open;      // phones: a tapped / linked incident takes the screen, like the inbox
   if (sheet) uiSheet(box.closest('.hm-split'), true);
   try {
-    const i = await apiRequest(`/incidents/${encodeURIComponent(id)}`);
-    const imp = i.ci && typeof enImpactText === 'function'
-      ? await apiRequest(`/ci/${encodeURIComponent(i.ci.id)}/impact?direction=down`).catch(() => null) : null;
+    // the list row already names the CI: detail and impact load together (a deep link outside the list: one after the other)
+    const impact = (ci) => (ci && typeof enImpactText === 'function' ? apiRequest(`/ci/${encodeURIComponent(ci.id)}/impact?direction=down`).catch(() => null) : null);
+    const row = incState.rows.get(String(id));
+    const [i, early] = await Promise.all([apiRequest(`/incidents/${encodeURIComponent(id)}`), row ? impact(row.ci) : null]);
+    const imp = row ? early : await impact(i.ci);
     if (incState.sel !== String(id)) return;      // another row was picked meanwhile
     box.innerHTML = incDetailHtml(i, imp);
     refreshIcons();
@@ -150,7 +153,7 @@ function incDetailHtml(i, imp) {
 function incBind(mount) {
   if (mount.dataset.bound) return;
   mount.dataset.bound = '1';
-  const reload = () => { history.replaceState(null, '', '#/incidents'); renderIncidentsView(); };
+  const reload = () => { uiReplaceHash('#/incidents'); renderIncidentsView(); };
   mount.addEventListener('change', (e) => {
     const f = e.target.closest('[data-inc-filter]');
     if (f) { incState[f.dataset.incFilter] = f.value; reload(); }
@@ -173,7 +176,11 @@ function incBind(mount) {
         if (note === null) return;
         body = { note };
       }
-      try { await apiRequest(`/incidents/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify(body) }); renderIncidentsView(); }
+      try {
+        await apiRequest(`/incidents/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify(body) });
+        if (action !== 'assign') incState.stats = null;        // MTTA / MTTR move on ack and resolve
+        renderIncidentsView();
+      }
       catch (err) { uiAlert(err.message); }
       return;
     }
@@ -181,7 +188,6 @@ function incBind(mount) {
     if (row && !e.target.closest('a')) incSelect(row.dataset.inc, false, true);
   });
   mount.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && e.target.closest('.hm-split.hm-open')) { e.preventDefault(); uiSheet(e.target.closest('.hm-split'), false); return; }
     if (e.target.id === 'incList') uiListKeys(e, 'inc', incState.sel, incSelect, () => uiFocusDetail('#incDetail'));
   });
 }
