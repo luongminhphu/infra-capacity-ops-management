@@ -72,8 +72,8 @@ async function renderEntityView() {
 
 /* A long card in 4 tabs (Tổng quan · Sự kiện & thay đổi · Cấu hình & tuân thủ · Kiểm kê), by panel heading in one table.
    Sections added later (timeline, health score) take their tab through the same call; an unknown heading stays in Tổng quan. */
-const EN_TABS = [['overview', 'Tổng quan'], ['events', 'Sự kiện & thay đổi'], ['config', 'Cấu hình & tuân thủ'], ['inventory', 'Kiểm kê']];
-const EN_TAB_OF = [[/^(Timeline|Thay đổi|Yêu cầu ServiceDesk)/, 'events'], [/^(Cấu hình|Phát hiện compliance|Nghẽn tài nguyên|Dell OME)/, 'config'],
+const EN_TABS = [['overview', 'Tổng quan'], ['events', 'Sự kiện & thay đổi'], ['config', 'Cấu hình & tuân thủ'], ['inventory', 'Tài sản & liên kết']];
+const EN_TAB_OF = [[/^(Timeline|Thay đổi|Yêu cầu ServiceDesk)/, 'events'], [/^(Cấu hình|Phát hiện compliance|Dell OME)/, 'config'],
   [/^(VM trên|Liên kết|Bảo hành|Thiết bị|Host ảo hoá|Host trong|Volume)/, 'inventory']];
 function enTabs(mount, tab) {
   const secs = [...mount.querySelectorAll(':scope > section')];
@@ -90,9 +90,19 @@ function enTabs(mount, tab) {
   mount.dataset.tab = cur;
   const n = (k) => secs.filter(s2 => s2.dataset.enTab === k).length;
   const bar = `<div class="sim-tabbar en-tabs" role="tablist" aria-label="Phần của thẻ">${used.map(([k, t]) => `<button class="sim-tab${k === cur ? ' active' : ''}" type="button" role="tab"
-      aria-selected="${k === cur}" data-en-tab-btn="${k}">${esc(t)}<span class="sr-only">, ${n(k)} mục</span></button>`).join('')}</div>`;
+      aria-selected="${k === cur}" tabindex="${k === cur ? 0 : -1}" data-en-tab-btn="${k}">${esc(t)}<span class="sr-only">, ${n(k)} mục</span></button>`).join('')}</div>`;
   (mount.querySelector('#enVerdict') || mount.querySelector('.en-crumbs')).insertAdjacentHTML('afterend', bar);
-  mount.querySelector('.en-tabs').onclick = (e) => { const b = e.target.closest('[data-en-tab-btn]'); if (b) enTabs(mount, b.dataset.enTabBtn); };
+  const tl = mount.querySelector('.en-tabs');
+  tl.onclick = (e) => { const b = e.target.closest('[data-en-tab-btn]'); if (b) enTabs(mount, b.dataset.enTabBtn); };
+  tl.onkeydown = (e) => {        // ARIA tabs: ← → Home End move and select, focus follows
+    const keys = used.map(([k]) => k), i = keys.indexOf(mount.dataset.tab);
+    const next = { ArrowRight: keys[(i + 1) % keys.length], ArrowLeft: keys[(i - 1 + keys.length) % keys.length], Home: keys[0], End: keys[keys.length - 1] }[e.key];
+    if (!next) return;
+    e.preventDefault();
+    enTabs(mount, next);
+    const b = mount.querySelector(`[data-en-tab-btn="${next}"]`);
+    if (b) b.focus();
+  };
 }
 
 /* Conclusion of a host card (MASTER §1.2): its capacity level, then — once the timeline answers — its open events. */

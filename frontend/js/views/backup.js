@@ -88,7 +88,10 @@ function renderBackupHead() {
     if (s.lastStatus === 'error') return uiPill('crit', `${s.name} · Lỗi`, `${s.lastError}${s.warning ? ' · ' + s.warning : ''}`);
     return uiTag(s.lastSyncAt ? s.name : `${s.name} · chưa đồng bộ`, s.lastSyncAt ? `Đồng bộ ${bkDate(s.lastSyncAt)}${s.warning ? ' · ' + s.warning : ''}` : '');
   }).join(' ');
+  // phones: server / period / exports fold into one line, so the verdict is on the first screen
+  const fold = uiSheetMode();
   head.innerHTML = `
+    <details class="bk-head-fold"${fold ? '' : ' open'}><summary>${esc(st.server === 'all' ? 'Tất cả máy chủ' : st.server)} · ${esc(st.days === 1 ? '24 giờ qua' : `${st.days} ngày qua`)} · xuất báo cáo</summary>
     <div class="lic-head-row">
       <div class="panel-toolbar">
         <select id="bkServer" title="Máy chủ backup">${opts}</select>
@@ -102,7 +105,7 @@ function renderBackupHead() {
         <button class="btn btn-secondary btn-sm" id="bkXlsx" type="button"><i data-lucide="sheet"></i>Xuất Excel</button>
         <button class="btn btn-primary btn-sm" id="bkPdf" type="button"><i data-lucide="file-text"></i>Báo cáo PDF</button>
       </div>
-    </div>
+    </div></details>
     <p class="logo-upload-hint hidden" id="bkStatus" role="status" aria-live="polite"></p>`;
   $('#bkServer').value = st.server;
   refreshIcons();
@@ -161,13 +164,23 @@ function bkKpis(s) {
     status: levelOf[(/class="(tone-\w+)"/.exec(v) || [])[1]] })))}</div>`;
 }
 
-function bkFindingsTable(findings, limit) {
-  const rows = (findings || []).slice(0, limit || 999).map(f => `<tr>
+const BK_FINDING_GROUPS = 5;
+/* Findings with the same level, area and recommendation are one row ("4 phát hiện cùng khuyến nghị"): nine red rows saying
+   the same thing read as noise. The first BK_FINDING_GROUPS rows show; the rest fold under "Xem thêm". */
+function bkFindingsTable(findings) {
+  const groups = new Map();
+  (findings || []).forEach(f => { const k = `${f.severity}|${f.area}|${f.action}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(f); });
+  const row = (g) => { const f = g[0]; return `<tr>
     <td>${bkPill(BK_SEV[f.severity].cls, BK_SEV[f.severity].label)}</td><td>${esc(f.area)}</td>
-    <td class="wrap"><b>${esc(f.title)}</b>${f.detail ? `<span class="muted-sub bk-wrap">${esc(f.detail)}</span>` : ''}</td>
-    <td class="wrap">${esc(f.action)}</td></tr>`).join('');
-  return `<div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Mức độ</th><th>Hạng mục</th><th>Phát hiện</th><th>Khuyến nghị</th></tr></thead>
-    <tbody>${rows || uiEmptyRow(4, 'Không có phát hiện nào.')}</tbody></table></div>`;
+    <td class="wrap">${g.length > 1 ? `<b>${esc(fmtInt(g.length))} phát hiện cùng khuyến nghị</b><span class="muted-sub bk-wrap">${esc(g.map(x => x.title).join(' · '))}</span>`
+      : `<b>${esc(f.title)}</b>${f.detail ? `<span class="muted-sub bk-wrap">${esc(f.detail)}</span>` : ''}`}</td>
+    <td class="wrap">${esc(f.action)}</td></tr>`; };
+  const all = [...groups.values()];
+  const table = (rows) => `<div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Mức độ</th><th>Hạng mục</th><th>Phát hiện</th><th>Khuyến nghị</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>`;
+  const rest = all.slice(BK_FINDING_GROUPS);
+  return table(all.slice(0, BK_FINDING_GROUPS).map(row).join('') || uiEmptyRow(4, 'Không có phát hiện nào.'))
+    + (rest.length ? `<details class="bk-more"><summary>Xem thêm ${esc(fmtInt(rest.length))} nhóm phát hiện</summary>${table(rest.map(row).join(''))}</details>` : '');
 }
 
 /* Conclusion first (MASTER §6): the verdict sentence comes from the backend (backup/analysis.verdict, same as the PDF);
