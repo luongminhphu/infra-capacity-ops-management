@@ -532,12 +532,27 @@ function uiAutoLabel(root) {
     if (name) el.setAttribute('aria-label', name.slice(0, 80));
   });
 }
+/* A table wrapper that actually scrolls must be reachable by keyboard (WCAG 2.1.1, MASTER §7): give it focus, the region
+   role and a name (its caption, else the panel title) unless the view already did. Wrappers that fit need no tab stop. */
+function uiScrollRegions(root) {
+  root.querySelectorAll('.table-scroll:not([tabindex])').forEach(el => {
+    if (el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1) return;
+    el.tabIndex = 0;
+    el.setAttribute('role', 'region');
+    if (!el.hasAttribute('aria-label') && !el.hasAttribute('aria-labelledby')) {
+      const cap = el.querySelector('caption'), panel = el.closest('.panel'), title = panel && panel.querySelector('.panel-title');
+      el.setAttribute('aria-label', ((cap || title || {}).textContent || 'Bảng').replace(/\s+/g, ' ').trim().slice(0, 80));
+    }
+  });
+}
 (function () {
   let queued = false;
-  const run = () => { queued = false; uiAutoLabel(document); uiTipUpgrade(document); };
+  const run = () => { queued = false; uiAutoLabel(document); uiTipUpgrade(document); uiScrollRegions(document); };
+  const later = () => { if (!queued) { queued = true; requestAnimationFrame(run); } };
   const start = () => {
     run();
-    new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(run); } }).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(later).observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('resize', later);
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

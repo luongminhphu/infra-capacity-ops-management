@@ -63,7 +63,7 @@
 }
 
 /* MASTER.md §4: no ALL-CAPS 10 px labels (status pills keep their uppercase words); min 12 px. */
-.brand-sub,.data-table th,.side-card h4,.side-card h3,.compare-col h5,.rec-card-web .rec-label,.sz-section-title,.lic-dist-label,.lic-kv td.lic-sep,.lic-h4,.lic-scope-label,.ct-who{text-transform:none;letter-spacing:0;font-size:var(--fs-caption);line-height:var(--lh-caption);}
+.brand-sub,.data-table th,.side-card h2,.side-card h4,.side-card h3,.compare-col h5,.rec-card-web .rec-label,.sz-section-title,.lic-dist-label,.lic-kv td.lic-sep,.lic-h4,.lic-scope-label,.ct-who{text-transform:none;letter-spacing:0;font-size:var(--fs-caption);line-height:var(--lh-caption);}
 .data-table th{color:var(--text-secondary);font-weight:var(--fw-semibold);}
 /* tone-* on a card colors its border only; text stays ink */
 .rec-card-web.tone-ok,.rec-card-web.tone-opportunity,.rec-card-web.prio-cao,.rec-card-web.prio-tb{color:var(--text-primary);}
