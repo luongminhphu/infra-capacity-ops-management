@@ -41,6 +41,18 @@ function uiPaneOrDialog(paneSel, title, code, body, actions) {
   return $('#spDialogBody');
 }
 
+/* Below 1024 px a list → detail split opens its detail as a full-screen sheet (MASTER §1.3): focus its back button;
+   closing returns focus to the selected row of the list. One mechanism for the inbox and the incident list. */
+function uiSheet(split, on) {
+  if (!split) return;
+  split.classList.toggle('hm-open', on);
+  if (on) { const b = split.querySelector('.hm-back'); if (b) b.focus(); return; }
+  const sel = split.querySelector('.hm-row[aria-selected="true"]'), lb = split.querySelector('.hm-rows');
+  if (sel) sel.scrollIntoView({ block: 'center' });
+  if (lb) lb.focus();
+}
+const uiSheetMode = () => matchMedia('(max-width:1023px)').matches;
+
 /* Keyboard for a list → detail listbox (one model for every page, MASTER §6): J / K / ↑ ↓ / Home / End move,
    Enter / Space open the current item. `open(key, focus)` renders the detail; `onEnter(key)` (optional) replaces
    what Enter does — e.g. move focus into the detail pane with uiFocusDetail. */
@@ -480,12 +492,20 @@ function uiBullet(pct, label) {
 }
 
 /* uiVerdict: conclusion first (MASTER §1.2, §6) — level pill + scope line, one sentence, optional points. */
+/* A verdict carries at most 3 points; the rest fold under "Thêm N ý" (MASTER §1.2: one conclusion, not a report). */
+function uiVerdictPoints(points) {
+  if (!points || !points.length) return '';
+  const li = (p) => `<li>${esc(p)}</li>`;
+  return `<ul class="verdict-points">${points.slice(0, 3).map(li).join('')}</ul>${points.length > 3
+    ? `<details class="verdict-more"><summary>Thêm ${points.length - 3} ý</summary><ul class="verdict-points">${points.slice(3).map(li).join('')}</ul></details>` : ''}`;
+}
+
 function uiVerdict(level, meta, sentence, points, label) {
   const [cls, word] = UI_LEVELS[level] || UI_LEVELS.info;
   return `<section class="verdict tone-rule-${esc(cls)}" aria-label="${esc(label || 'Kết luận')}">
       <div class="verdict-meta">${uiPill(cls, word)}${meta ? `<span>${esc(meta)}</span>` : ''}</div>
       <h2>${esc(sentence)}</h2>
-      ${points && points.length ? `<ul class="verdict-points">${points.map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}</section>`;
+      ${uiVerdictPoints(points)}</section>`;
 }
 
 /* uiKpiStrip: one joined band of KPIs (label, value, small unit, sub, optional bullet + status pill). */

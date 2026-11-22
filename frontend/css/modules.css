@@ -816,8 +816,21 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 /* Sự cố: status / level chips over the list → detail split. */
 .inc-filters{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-4);margin:var(--space-3) 0;}
 #incDetail .hm-d-sec{margin-top:var(--space-4);}
-/* Entity card: section index, sticky while the card scrolls. */
-.en-toc{position:sticky;top:0;z-index:3;display:flex;gap:var(--space-2);overflow-x:auto;padding:var(--space-2) 0;margin-bottom:var(--space-3);background:var(--bg-app);scrollbar-width:none;}
-.en-toc::-webkit-scrollbar{display:none;}
 @media (max-width:1023px){.inc-filters .hm-chips{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none;}}
-.en-toc .hm-chip{font-size:var(--fs-caption);}
+/* Verdict: points past the third fold away. */
+.verdict-more summary{cursor:pointer;color:var(--text-brand);font-size:var(--fs-body-sm);margin-top:var(--space-1);}
+/* Chip rows that scroll sideways on phones fade at the edge, so the hidden ones read as "more". */
+@media (max-width:1023px){
+  .hm-views,.inc-filters .hm-chips{-webkit-mask-image:linear-gradient(to right,#000 85%,transparent);mask-image:linear-gradient(to right,#000 85%,transparent);padding-right:var(--space-6);}
+}
+/* Inline text buttons: a 24 px hit area without moving the text (MASTER §6). */
+.link-btn{padding-block:3px;}
+/* Entity card tabs. */
+.en-tabs{margin:0 0 var(--space-3);}
+#entityMount[data-tab="overview"] > section[data-en-tab]:not([data-en-tab="overview"]),
+#entityMount[data-tab="events"] > section:not([data-en-tab="events"]),
+#entityMount[data-tab="config"] > section:not([data-en-tab="config"]),
+#entityMount[data-tab="inventory"] > section:not([data-en-tab="inventory"]){display:none;}
+/* Reports: checkboxes line up with the first line of a two-line label. */
+#viewReports label:has(> input[type="checkbox"]){align-items:flex-start;}
+#viewReports label > input[type="checkbox"]{margin-top:3px;}

@@ -50,7 +50,7 @@ async function renderEntityView() {
   const back = mount.querySelector('[data-en-back]');
   if (back) back.onclick = () => { if (history.length > 1) history.back(); else location.hash = '#/assets'; };
   refreshIcons();
-  enToc(mount);
+  enTabs(mount, 'overview');
   const ciId = d.ci && d.ci.id;
   if (p.type === 'ci' && d.type === 'cluster') hsIntoEntity(mount, { ci: d.id });
   if (ciId && typeof incEventsHtml === 'function') {         // event timeline (G5) + change log (G6) of this CI
@@ -58,34 +58,41 @@ async function renderEntityView() {
       const head = mount.querySelector('.panel .panel-title');
       if (t.openWorst) enVerdictEvents(mount, d, t.openWorst, t.openCount);
       if (head && t.openWorst) head.insertAdjacentHTML('beforeend', ` <button class="en-open link-plain" type="button" data-en-timeline>${uiLevelPill(t.openWorst)}<span class="muted-sub">${esc(fmtInt(t.openCount))} sự kiện đang mở</span></button>`);
-      // what happened and what changed lead the card, right after its facts; the inventory follows
-      (mount.querySelector('section.panel') || mount.lastElementChild).insertAdjacentHTML('afterend', `<section class="panel" id="enTimeline"><div class="panel-title" role="heading" aria-level="2">Timeline sự kiện</div>
+      mount.insertAdjacentHTML('beforeend', `<section class="panel" id="enTimeline"><div class="panel-title" role="heading" aria-level="2">Timeline sự kiện</div>
         <p class="panel-sub">Lịch sử mở / nặng hơn / hết của sự kiện, gồm cả sự kiện đã đóng. Số "đang mở" ở tiêu đề thẻ chỉ đếm sự kiện còn mở.</p>
         ${incEventsHtml(t.items)}</section>
         <section class="panel"><div class="panel-title" role="heading" aria-level="2">Thay đổi gần đây</div>${chgListHtml(c.items)}</section>`);
       const jump = mount.querySelector('[data-en-timeline]');
-      if (jump) jump.onclick = () => { const tl = document.getElementById('enTimeline'); if (tl) tl.scrollIntoView({ block: 'start' }); };
-      enToc(mount);
+      if (jump) jump.onclick = () => { enTabs(mount, 'events'); const tl = document.getElementById('enTimeline'); if (tl) tl.scrollIntoView({ block: 'start' }); };
+      enTabs(mount);
       refreshIcons();
     }).catch(() => {});
   }
 }
 
-/* Section index of a long card: one button per panel heading (hash links would re-route), sticky at the top. */
-function enToc(mount) {
-  const heads = [...mount.querySelectorAll(':scope > section > .panel-title, :scope > section > .panel-head .panel-title')];
-  const old = mount.querySelector('.en-toc');
+/* A long card in 4 tabs (Tổng quan · Sự kiện & thay đổi · Cấu hình & tuân thủ · Kiểm kê), by panel heading in one table.
+   Sections added later (timeline, health score) take their tab through the same call; an unknown heading stays in Tổng quan. */
+const EN_TABS = [['overview', 'Tổng quan'], ['events', 'Sự kiện & thay đổi'], ['config', 'Cấu hình & tuân thủ'], ['inventory', 'Kiểm kê']];
+const EN_TAB_OF = [[/^(Timeline|Thay đổi|Yêu cầu ServiceDesk)/, 'events'], [/^(Cấu hình|Phát hiện compliance|Nghẽn tài nguyên|Dell OME)/, 'config'],
+  [/^(VM trên|Liên kết|Bảo hành|Thiết bị|Host ảo hoá|Host trong|Volume)/, 'inventory']];
+function enTabs(mount, tab) {
+  const secs = [...mount.querySelectorAll(':scope > section')];
+  secs.forEach(sec => {
+    const h = sec.querySelector('.panel-title');
+    const t = h ? (EN_TAB_OF.find(([re]) => re.test(h.textContent.trim())) || [])[1] : '';
+    sec.dataset.enTab = t || 'overview';
+  });
+  const used = EN_TABS.filter(([k]) => secs.some(s2 => s2.dataset.enTab === k));
+  const old = mount.querySelector('.en-tabs');
   if (old) old.remove();
-  if (heads.length < 4) return;
-  const label = (h) => { const c = h.cloneNode(true); c.querySelectorAll('.pill, .en-open, .sr-only, .tag, button').forEach(x => x.remove()); return c.textContent.replace(/\s+/g, ' ').trim(); };
-  heads.forEach((h, n) => { h.closest('section').id = h.closest('section').id || `enSec${n}`; });
-  const nav = `<nav class="en-toc" aria-label="Mục trong thẻ">${heads.map((h, n) => `<button class="hm-chip" type="button" data-en-jump="${esc(h.closest('section').id)}">${esc(n ? label(h) : 'Tổng quan')}</button>`).join('')}</nav>`;
-  const verdict = mount.querySelector('#enVerdict');
-  (verdict || mount.querySelector('.en-crumbs')).insertAdjacentHTML('afterend', nav);
-  mount.querySelector('.en-toc').onclick = (e) => {
-    const b = e.target.closest('[data-en-jump]'), sec = b && document.getElementById(b.dataset.enJump);
-    if (sec) { sec.scrollIntoView({ block: 'start' }); sec.setAttribute('tabindex', '-1'); sec.focus({ preventScroll: true }); }
-  };
+  if (used.length < 2) { delete mount.dataset.tab; return; }
+  const cur = used.some(([k]) => k === (tab || mount.dataset.tab)) ? (tab || mount.dataset.tab) : 'overview';
+  mount.dataset.tab = cur;
+  const n = (k) => secs.filter(s2 => s2.dataset.enTab === k).length;
+  const bar = `<div class="sim-tabbar en-tabs" role="tablist" aria-label="Phần của thẻ">${used.map(([k, t]) => `<button class="sim-tab${k === cur ? ' active' : ''}" type="button" role="tab"
+      aria-selected="${k === cur}" data-en-tab-btn="${k}">${esc(t)}<span class="sr-only">, ${n(k)} mục</span></button>`).join('')}</div>`;
+  (mount.querySelector('#enVerdict') || mount.querySelector('.en-crumbs')).insertAdjacentHTML('afterend', bar);
+  mount.querySelector('.en-tabs').onclick = (e) => { const b = e.target.closest('[data-en-tab-btn]'); if (b) enTabs(mount, b.dataset.enTabBtn); };
 }
 
 /* Conclusion of a host card (MASTER §1.2): its capacity level, then — once the timeline answers — its open events. */
@@ -96,11 +103,14 @@ function enVerdict(d) {
 }
 function enVerdictEvents(mount, d, worst, n) {
   const box = mount.querySelector('#enVerdict'), c = d.capacity && d.capacity.overall;
+  const cfg = (d.cfgFindings || []).filter(f => !f.exception).length;
   if (!box || !c) return;
   const rank = { crit: 0, bad: 1, warn: 2, ok: 3 };
   const level = (rank[worst] ?? 9) < (rank[c.cls] ?? 9) ? worst : c.cls;
   box.innerHTML = uiVerdict(level, `Host · ${d.vcenterKey || 'import'}`,
-    `${fmtInt(n)} sự kiện đang mở, mức cao nhất ${String((UI_LEVELS[worst] || [])[1] || '').toLowerCase()}; capacity ${String(c.text || '').toLowerCase()}.`, [], 'Kết luận host');
+    `${fmtInt(n)} sự kiện đang mở, mức cao nhất ${String((UI_LEVELS[worst] || [])[1] || '').toLowerCase()}; capacity ${String(c.text || '').toLowerCase()}.`,
+    // an event per rule group vs one row per failed rule: name both so "2 sự kiện" and "4 lệch cấu hình" add up
+    cfg ? [`${fmtInt(cfg)} quy tắc cấu hình chưa đạt (gom trong các sự kiện trên)`] : [], 'Kết luận host');
 }
 
 function enFindings(fs) {

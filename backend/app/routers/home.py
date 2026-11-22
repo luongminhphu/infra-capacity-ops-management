@@ -82,7 +82,11 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
     from ..events.models import OpsEventOpen
     incident_of = {(src, key): iid for src, key, iid in db.query(OpsEventOpen.source, OpsEventOpen.event_key,
                                                                  OpsEventOpen.incident_id).filter(OpsEventOpen.incident_id.isnot(None))}
-    from ..events.models import OpsIncident
+    from ..events.models import OpsEvent, OpsIncident
+    from ..models import utcnow
+    # "new": opened or got worse in the last 24 h (event store) — page verdicts lead with these, the rest is backlog
+    fresh = {(src, key) for src, key in db.query(OpsEvent.source, OpsEvent.event_key).filter(
+        OpsEvent.at >= utcnow() - dt.timedelta(hours=24), OpsEvent.transition.in_(("open", "worse"))).distinct()}
     # the incident an item belongs to, in one query: its detail shows "Sự cố #N · state · who" (one record, two views)
     inc_rows = {i.id: {"id": i.id, "status": i.status, "assignee": i.assignee}
                 for i in db.query(OpsIncident).filter(OpsIncident.id.in_(set(incident_of.values())))} if incident_of else {}
@@ -98,7 +102,9 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
             counts[it["level"]] += 1
         iid = incident_of.get((it["source"], it["alertKey"]))
         links = it["links"] + ([{"label": f"Sự cố #{iid}", "page": "incidents", "query": f"id={iid}"}] if iid else [])
-        out.append({**{k: v for k, v in it.items() if k not in ("role", "feature", "push", "ci")}, "links": links,
+        keys = [it["alertKey"], *it.get("members", [])]
+        out.append({**{k: v for k, v in it.items() if k not in ("role", "feature", "push", "ci", "members")}, "links": links,
+                    "fresh": any((it["source"], k) in fresh for k in keys),
                     "due": _iso(it["due"]), "incident": inc_rows.get(iid),
                     "levelLabel": inbox.LEVEL_LABELS[it["level"]], "sourceLabel": inbox.SOURCE_LABELS[it["source"]],
                     "ack": {"state": a.state, "until": _iso(a.until)} if a else None,

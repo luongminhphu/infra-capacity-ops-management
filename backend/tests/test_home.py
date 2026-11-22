@@ -316,3 +316,32 @@ def test_inbox_groups_per_object_sources_for_display_only():
     grp = next(i for i in got if i["source"] == "snapshot")
     assert grp["level"] == "crit" and [e["query"] for e in grp["events"]] == ["vm=vm0", "vm=vm1", "vm=vm2"] and grp["page"] == "infra-snap"
     assert grp["objects"] == 3 and all("objects" not in i for i in got if i is not grp)
+
+
+def test_inbox_marks_items_new_in_the_last_24_hours(app_, admin, monkeypatch):
+    """`fresh` = the item (or one object of a grouped item) opened / got worse in the event store within 24 h: page
+    verdicts lead with these and call the rest backlog. Internal `members` never reach the API."""
+    from app.events.models import OpsEvent
+    from app.models import utcnow
+    snaps = [inbox.item("snapshot", "crit", f"snap|vc|vm{i}", f"VM vm{i}: snapshot cũ", page="infra-snap") for i in range(2)]
+    old = inbox.item("alarm", "crit", "alarm|vc|a", "Alarm A — esx01", page="infra-alarm")
+    monkeypatch.setattr(inbox, "collect", lambda db, use_cache=True: (inbox._grouped(snaps + [old]), []))
+    with SessionLocal() as db:
+        db.add_all([OpsEvent(source="snapshot", event_key="snap|vc|vm1", level="crit", transition="worse", title="x", at=utcnow()),
+                    OpsEvent(source="alarm", event_key="alarm|vc|a", level="crit", transition="open", title="x",
+                             at=utcnow() - dt.timedelta(days=2))])
+        db.commit()
+    items = {i["source"]: i for i in admin.get("/api/inbox").json()["items"]}
+    assert items["snapshot"]["fresh"] is True and items["snapshot"]["objects"] == 2 and "members" not in items["snapshot"]
+    assert items["alarm"]["fresh"] is False
+
+
+def test_backup_finding_title_names_its_entity_once(monkeypatch):
+    from types import SimpleNamespace as NS
+    from app.backup import service
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings().__class__, "netbackups", lambda self: [NS(key="nbu")])
+    monkeypatch.setattr(service, "build_summary", lambda db, server, days: {"kpis": {}, "findings": [
+        {"severity": "critical", "area": "Lịch", "entity": "WIN-FS", "title": "WIN-FS: 2 đêm backup thiếu / lỗi", "detail": ""},
+        {"severity": "warning", "area": "Storage", "entity": "pool-b", "title": "Disk pool 85%", "detail": ""}]})
+    assert sorted(i["title"] for i in inbox.backup_items(None)) == ["Disk pool 85% — pool-b", "WIN-FS: 2 đêm backup thiếu / lỗi"]

@@ -198,7 +198,8 @@ def backup_items(db: Session) -> List[Dict[str, Any]]:
         elif area == "Storage":
             page = "bk-storage"
         out.append(item("backup", level, _key("bkf", f.get("area"), f.get("entity"), f.get("title")),
-                        f"{f.get('title') or ''}{' — ' + f['entity'] if f.get('entity') else ''}",
+                        # the entity once: schedule findings already start with it ("WIN-FS-DAILY: 2 đêm …")
+                        f"{f.get('title') or ''}{' — ' + f['entity'] if f.get('entity') and f['entity'] not in (f.get('title') or '') else ''}",
                         f"{f.get('detail') or ''} {('→ ' + f['action']) if f.get('action') else ''}".strip(),
                         page=page, query=query, page_label=page_label, feature="backup",
                         facts=_facts(_fact("Nhóm", area), _fact("Đối tượng", ent)), events=events,
@@ -833,6 +834,7 @@ def _grouped(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                         due=min((x["due"] for x in g if x["due"]), default=None),
                         events=[_event(it["level"], x["title"], x["detail"], page=x["page"], query=x["query"]) for x in g])
         grp["objects"] = len(g)        # the domain chips and page headlines count objects (8 VM), not inbox rows
+        grp["members"] = [x["alertKey"] for x in g]     # event-store keys of the grouped items (routers/home: "new in 24 h")
         out.append(grp)
     out.sort(key=lambda x: (LEVEL_RANK.get(x["level"], 9), x["due"] or dt.date.max, x["title"]))
     return out

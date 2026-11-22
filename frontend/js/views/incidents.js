@@ -100,14 +100,15 @@ function incListHtml(list, ordered, stats) {
 }
 
 /* Select an incident: mark the row, keep the deep link, load its detail (timeline, changes before it, impact) into the pane. */
-async function incSelect(id, focus, scroll) {
+async function incSelect(id, focus, open) {
   incState.sel = String(id);
   uiListSelect('#incList', 'inc', id, focus);
   history.replaceState(null, '', `#/incidents?id=${encodeURIComponent(id)}`);
   const box = $('#incDetail');
   if (!box) return;
   box.innerHTML = uiLoading();
-  if (scroll || (!focus && matchMedia('(max-width:1023px)').matches && document.activeElement && document.activeElement.closest('#incList'))) box.scrollIntoView({ block: 'start' });
+  const sheet = uiSheetMode() && open;      // phones: a tapped / linked incident takes the screen, like the inbox
+  if (sheet) uiSheet(box.closest('.hm-split'), true);
   try {
     const i = await apiRequest(`/incidents/${encodeURIComponent(id)}`);
     const imp = i.ci && typeof enImpactText === 'function'
@@ -115,6 +116,7 @@ async function incSelect(id, focus, scroll) {
     if (incState.sel !== String(id)) return;      // another row was picked meanwhile
     box.innerHTML = incDetailHtml(i, imp);
     refreshIcons();
+    if (sheet) uiSheet(box.closest('.hm-split'), true);
   } catch (err) { if (incState.sel === String(id)) box.innerHTML = uiError(err.message); }
 }
 
@@ -134,7 +136,8 @@ function incDetailHtml(i, imp) {
     ['Nhận', i.ackedAt ? `${esc(uiDateTime(i.ackedAt, 'short'))} · ${esc(i.ackedBy || '')}` : 'chưa ai nhận'], ...(i.assignee ? [['Người xử lý', esc(i.assignee)]] : []),
     ...(i.resolvedAt ? [['Đóng', `${esc(uiDateTime(i.resolvedAt, 'short'))} · ${esc(i.resolvedBy === 'system' ? 'tự động (mọi sự kiện đã hết)' : i.resolvedBy || '')}`]] : []),
     ...(i.flapping ? [['Chập chờn', 'Có: mở / đóng nhiều lần trong 6 giờ']] : []), ...(i.note ? [['Ghi chú', esc(i.note)]] : [])];
-  return `<div class="hm-d-top">${uiLevelPill(i.level)}<h3>${esc(i.title)}</h3></div>
+  return `<button class="btn btn-ghost btn-sm hm-back" type="button" data-inc-back><i data-lucide="arrow-left"></i>Về danh sách sự cố</button>
+    <div class="hm-d-top">${uiLevelPill(i.level)}<h3>${esc(i.title)}</h3></div>
     <div class="hm-d-meta"><span>Sự cố #${esc(String(i.id))}</span><span>${esc(i.sourceLabel)}</span><span>Mở ${esc(uiDateTime(i.openedAt, 'short'))}</span></div>
     ${act}
     <dl class="sp-dl">${facts.map(([k, v]) => `<div class="sp-dl-item"><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>
@@ -155,6 +158,7 @@ function incBind(mount) {
     let b;
     if ((b = e.target.closest('[data-inc-set]'))) { incState[b.dataset.incSet] = b.dataset.v; reload(); return; }
     if (e.target.closest('[data-inc-reset]')) { Object.assign(incState, INC_DEFAULT); reload(); return; }
+    if (e.target.closest('[data-inc-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
     const a = e.target.closest('[data-inc-act]');
     if (a) {
       const id = incState.sel, action = a.dataset.incAct;
@@ -173,9 +177,10 @@ function incBind(mount) {
       return;
     }
     const row = e.target.closest('[data-inc]');
-    if (row && !e.target.closest('a')) incSelect(row.dataset.inc);
+    if (row && !e.target.closest('a')) incSelect(row.dataset.inc, false, true);
   });
   mount.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && e.target.closest('.hm-split.hm-open')) { e.preventDefault(); uiSheet(e.target.closest('.hm-split'), false); return; }
     if (e.target.id === 'incList') uiListKeys(e, 'inc', incState.sel, incSelect, () => uiFocusDetail('#incDetail'));
   });
 }
@@ -188,9 +193,9 @@ const chgState = { kind: '', user: '', q: '', days: '7' };
 
 /* One change row: object (+ IP for VMs, rule 9), what, who, when. Shared by the page, the entity card and the incident page. */
 function chgRowHtml(c) {
-  const obj = c.ci ? `<a href="#/entity?type=ci&id=${encodeURIComponent(c.ci.id)}">${esc(c.object || c.ci.name)}</a>` : esc(c.object || '—');
+  const obj = c.ci ? `<a href="#/entity?type=ci&id=${encodeURIComponent(c.ci.id)}">${esc(c.object || c.ci.name)}</a>` : esc(c.object || 'không rõ');
   return `<tr><td>${c.at ? esc(uiDateTime(c.at, 'short')) : uiTag('snapshot')}</td><td>${uiTag(c.kindLabel)}</td>
-    <td>${obj}${c.vcenterKey ? `<span class="muted-sub">${esc(c.vcenterKey)}</span>` : ''}</td><td class="mono">${esc(c.ip || '—')}</td>
+    <td>${obj}${c.vcenterKey ? `<span class="muted-sub">${esc(c.vcenterKey)}</span>` : ''}</td><td class="mono">${c.ip ? esc(c.ip) : '<span class="muted-sub">chưa có</span>'}</td>
     <td>${esc(c.user || (c.source === 'snapshot' ? 'không rõ (so sánh snapshot)' : 'hệ thống'))}</td>
     <td>${esc(c.message || '')}</td></tr>`;
 }
