@@ -42,13 +42,14 @@ async function renderIncidentsView() {
 function incListHtml(list, ordered, stats) {
   const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
   const sel = (key, label, opts) => `<label class="field"><span>${esc(label)}</span><select data-inc-filter="${key}">${opts.map(([v, t]) => opt(v, t, incState[key])).join('')}</select></label>`;
+  const view = (v, t) => `<button class="hm-view" type="button" data-inc-set="status" data-v="${esc(v)}" aria-pressed="${incState.status === v}">${esc(t)}</button>`;
   const chip = (key, v, t) => `<button class="hm-chip${incState[key] === v ? ' active' : ''}" type="button" data-inc-set="${key}" data-v="${esc(v)}" aria-pressed="${incState[key] === v}">${
     INC_RANK[v] !== undefined ? `<span class="hm-lv lv-${esc(v)}" aria-hidden="true"></span>` : ''}${esc(t)}</button>`;
   // Status as chips (one tap, state visible); level, source and age fold into "Thêm bộ lọc", open when one is set.
   const extra = (incState.level ? 1 : 0) + (incState.source ? 1 : 0) + (incState.days ? 1 : 0);
   const changed = Object.keys(INC_DEFAULT).some(k => incState[k] !== INC_DEFAULT[k]);
   const filters = `<div class="inc-filters">
-      <div class="hm-chips" role="group" aria-label="Trạng thái">${[['active', 'Chưa đóng'], ['open', 'Đang mở'], ['acked', 'Đã nhận'], ['resolved', 'Đã đóng'], ['', 'Tất cả']].map(([v, t]) => chip('status', v, t)).join('')}</div>
+      <div class="hm-views" role="group" aria-label="Trạng thái">${[['active', 'Chưa đóng'], ['open', 'Đang mở'], ['acked', 'Đã nhận'], ['resolved', 'Đã đóng'], ['', 'Tất cả']].map(([v, t]) => view(v, t)).join('')}</div>
       ${changed ? '<button class="link-btn" type="button" data-inc-reset>Xoá bộ lọc</button>' : ''}</div>
     <details class="rpt-opts inc-more"${extra ? ' open' : ''}><summary><i data-lucide="sliders-horizontal"></i>Thêm bộ lọc${extra ? ` (${extra})` : ''}</summary>
       <div class="hm-chips inc-level" role="group" aria-label="Mức">${[['', 'Mọi mức'], ['crit', 'VƯỢT NGƯỠNG'], ['bad', 'CẢNH BÁO'], ['warn', 'THEO DÕI']].map(([v, t]) => chip('level', v, t)).join('')}</div>
@@ -59,7 +60,7 @@ function incListHtml(list, ordered, stats) {
   const groups = ['crit', 'bad', 'warn'].map(lvl => {
     const g = ordered.filter(i => i.level === lvl);
     if (!g.length) return '';
-    return `<li class="hm-group" role="presentation"><span>${esc((UI_LEVELS[lvl] || [])[1] || lvl)}</span><span>${g.length}</span></li>` + g.map(i => `
+    return `<li class="hm-group" role="presentation"><span>${esc(UI_GROUP_LABEL[lvl] || lvl)}</span><span>${g.length}</span></li>` + g.map(i => `
       <li class="hm-row" role="option" id="inc-${esc(String(i.id))}" data-inc="${esc(String(i.id))}" aria-selected="${String(i.id) === String(incState.sel)}">
         <span class="hm-lv lv-${esc(i.level)}" aria-hidden="true"></span>
         <span class="hm-t">${esc(i.title)}</span>

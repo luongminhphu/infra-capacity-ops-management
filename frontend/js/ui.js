@@ -45,13 +45,26 @@ function uiPaneOrDialog(paneSel, title, code, body, actions) {
    closing returns focus to the selected row of the list. One mechanism for the inbox and the incident list. */
 function uiSheet(split, on) {
   if (!split) return;
+  // opening pushes one history entry (same URL: no hashchange, no re-render); closing goes back through it, so the phone's
+  // Back gesture and the "Về danh sách" button take the same path (popstate below)
+  if (on && !split.classList.contains('hm-open')) history.pushState({ uiSheet: 1 }, '', location.href);
+  if (!on && history.state && history.state.uiSheet) { history.back(); return; }
+  uiSheetSet(split, on);
+}
+function uiSheetSet(split, on) {
   split.classList.toggle('hm-open', on);
   if (on) { const b = split.querySelector('.hm-back'); if (b) b.focus(); return; }
   const sel = split.querySelector('.hm-row[aria-selected="true"]'), lb = split.querySelector('.hm-rows');
   if (sel) sel.scrollIntoView({ block: 'center' });
   if (lb) lb.focus();
 }
+window.addEventListener('popstate', (e) => {
+  const open = document.querySelector('.hm-split.hm-open');
+  if (open && !(e.state && e.state.uiSheet)) uiSheetSet(open, false);
+});
 const uiSheetMode = () => matchMedia('(max-width:1023px)').matches;
+
+const UI_GROUP_LABEL = { crit: 'Vượt ngưỡng', bad: 'Cảnh báo', warn: 'Theo dõi', ok: 'An toàn', task: 'Chờ xử lý', info: 'Thông tin' };
 
 /* Keyboard for a list → detail listbox (one model for every page, MASTER §6): J / K / ↑ ↓ / Home / End move,
    Enter / Space open the current item. `open(key, focus)` renders the detail; `onEnter(key)` (optional) replaces
@@ -91,7 +104,14 @@ function uiListSelect(listSel, keyAttr, key, focus) {
   if (!lb) return;
   let sel = null;
   lb.querySelectorAll('[role="option"]').forEach(o => { const on = o.dataset[keyAttr] === String(key); o.setAttribute('aria-selected', String(on)); if (on) sel = o; });
-  if (sel) { lb.setAttribute('aria-activedescendant', sel.id); sel.scrollIntoView({ block: 'nearest' }); } else lb.removeAttribute('aria-activedescendant');
+  if (sel) {
+    lb.setAttribute('aria-activedescendant', sel.id);
+    if (focus) sel.scrollIntoView({ block: 'nearest' });
+    else {
+      const box = [lb, lb.parentElement].find(x => x && x.scrollHeight > x.clientHeight + 1);
+      if (box) { const r = sel.getBoundingClientRect(), bx = box.getBoundingClientRect(); if (r.top < bx.top || r.bottom > bx.bottom) box.scrollTop += r.top - bx.top - 8; }
+    }
+  } else lb.removeAttribute('aria-activedescendant');
   if (focus) lb.focus();
 }
 
