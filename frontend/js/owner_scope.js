@@ -6,7 +6,9 @@
    ========================================================= */
 const OWNER_SCOPED_PATHS = [/^\/data\/latest(\?|$)/, /^\/compliance\/findings(\?|$)/, /^\/export\/csv(\?|$)/,
   /^\/reports\/(pdf|brief|planning)(\?|$)/, /^\/dashboard\/executive(\?|$)/, /^\/backup\/(summary|report\/pdf|report\/xlsx)(\?|$)/, /^\/infra\/(snapshots|alarms)(\?|$)/,
-  /^\/incidents(\/stats)?(\?|$)/, /^\/changes(\?|$)/];
+  /^\/incidents(\/stats)?(\?|$)/, /^\/changes(\?|$)/, /^\/hardware(\/report\.(pdf|xlsx))?(\?|$)/, /^\/dr\/clients\/[^/?]+(\?|$)/,
+  /^\/infra\/report\.(pdf|xlsx)(\?|$)/, /^\/systems\/report\.(pdf|xlsx)(\?|$)/, /^\/systems\/mail-drafts(\/(preview|download))?(\?|$)/];
+// tests/test_owner_scope_paths.py: every API route taking scope.owner_scope_query must match one of these
 const OWNER_SCOPE_KEYS = ['systems', 'owners', 'departments', 'projects', 'criticality'];
 const ownerScope = { value: null, systems: null, serverLabel: '' };
 

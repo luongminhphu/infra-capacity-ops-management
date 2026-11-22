@@ -823,11 +823,15 @@ quan trọng (tìm được, chọn nhiều). Nhiều nhóm = VM phải khớp m
 - Lọc ở **server**, trên tập VM trước mọi phép tính: Capacity (cluster / host chỉ còn VM thuộc phạm vi; host của cluster đó giữ
   nguyên để đo trên toàn cluster, cluster không còn VM nào bị ẩn), Compliance, Host & VM, Điều hành (KPI theo vCenter, bản tóm
   tắt), Quy hoạch, Backup (độ phủ VM, danh sách client khớp VM; KPI job vẫn tính toàn server), Sức khoẻ (snapshot VM, alarm của
-  VM — alarm host / cluster ẩn khi lọc), báo cáo PDF / Excel / CSV (dòng phạm vi ghi rõ bộ lọc, có mã SYS). Xu hướng theo thời gian
-  (lịch sử snapshot) chưa lọc theo owner.
+  VM — alarm host / cluster ẩn khi lọc), Máy chủ Dell (OME) (máy chủ chạy VM thuộc phạm vi), VM theo hệ thống, bản nháp email rà
+  soát, điểm khôi phục của một client, báo cáo PDF / Excel / CSV (dòng phạm vi ghi rõ bộ lọc, có mã SYS). Xu hướng theo thời gian
+  (lịch sử snapshot) chưa lọc theo owner. Chưa lọc: Showback, Điểm sức khoẻ, Nghẽn tài nguyên, Vòng đời, báo cáo Khôi phục & DR.
 - API: tham số `systems` (id hoặc mã SYS), `owners`, `departments`, `projects`, `criticality` (phân tách bằng dấu phẩy) trên
   `/api/data/latest`, `/api/compliance/findings`, `/api/dashboard/executive`, `/api/reports/pdf|brief|planning`, `/api/export/csv`,
-  `/api/backup/summary|report/pdf|report/xlsx`, `/api/infra/snapshots|alarms`.
+  `/api/backup/summary|report/pdf|report/xlsx`, `/api/infra/snapshots|alarms|report.pdf|report.xlsx`, `/api/incidents`, `/api/changes`,
+  `/api/hardware`, `/api/hardware/report.pdf|xlsx`, `/api/systems/report.pdf|xlsx`, `/api/systems/mail-drafts*`, `/api/dr/clients/{client}`.
+  Trình duyệt chỉ gửi bộ lọc cho các đường dẫn trong `frontend/js/owner_scope.js` (`OWNER_SCOPED_PATHS`);
+  `tests/test_owner_scope_paths.py` chặn route backend nhận bộ lọc mà danh sách này thiếu.
 
 **Phạm vi truy cập Owner** (`docs/design/ico-v2-plan.md` mục 7):
 
