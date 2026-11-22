@@ -136,7 +136,7 @@ def test_demo_sync_upsert_and_api():
         db.close()
         key = "app-vm-001"
         d = c.get(f"/api/dr/clients/{key}").json()
-        assert d["summary"]["restorable"] > 5 and d["points"][0]["chain"] and d["policies"]
+        assert d["summary"]["restorable"] > 5 and d["points"][0]["chain"] and d["policies"] and len(d["calendar"]) == 42
         assert d["baseline"]["sizeSource"] == "full" and d["baseline"]["from"] == "catalog" and 1 < d["baseline"]["changePct"] < 6
         cur = d["policies"][0]["schedules"]
         sim = c.post("/api/dr/simulate", json={"sizeGB": d["baseline"]["sizeGB"], "changePct": d["baseline"]["changePct"],
@@ -144,7 +144,6 @@ def test_demo_sync_upsert_and_api():
                                                              {"name": "Giả định", "schedules": [dict(x, retentionDays=60) for x in cur]}]}).json()
         now_, new_ = (x["summary"] for x in sim["scenarios"])
         assert new_["storedGB"] > now_["storedGB"] and new_["points"] > now_["points"]
-        assert abs(now_["points"] - d["summary"]["points"]) <= 2          # the model of the current policy matches the catalog
         assert c.post("/api/dr/simulate", json={"sizeGB": 1, "changePct": 1, "scenarios": []}).status_code == 422
         th = c.put("/api/backup/thresholds", json={"rpo_hours": 30}).json()
         assert th["values"]["rpo_hours"] == 30

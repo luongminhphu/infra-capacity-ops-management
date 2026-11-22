@@ -41,15 +41,12 @@ def schedule_rules(db: Session) -> List[Dict[str, Any]]:
 
 def _client_ips(rep: Dict[str, Any], vms: list) -> None:
     """IP of the VM behind each backup client / failed job (same matching as coverage: VM name, guest hostname, IP)."""
-    from .client import client_key
+    from .client import client_key, vm_client_keys
     ips: Dict[str, str] = {}
     for v in vms:
-        ip = v.get("ipAddress")
-        if not ip:
-            continue
-        for k in (client_key(v.get("vm")), client_key(v.get("guestHostname")), ip):
-            if k:
-                ips.setdefault(k, ip)
+        if v.get("ipAddress"):
+            for k in vm_client_keys(v):
+                ips.setdefault(k, v["ipAddress"])
     for c in rep.get("clients") or []:
         c.setdefault("ip", ips.get(c.get("key")) or ips.get(client_key(c.get("client"))))
     for j in rep.get("failedJobs") or []:
@@ -73,8 +70,8 @@ def build_summary(db: Session, server: Optional[str], days: int, check_feature: 
                                 schedules=schedule_rules(db), client_rpo=dr.client_rpo(db, th.rpo_by_criticality))
     _client_ips(rep, vms)
     if osc is not None and osc.active:
-        from .client import client_key
-        keys = {k for v in vms for k in (client_key(v.get("vm")), client_key(v.get("guestHostname")), v.get("ipAddress")) if k}
+        from .client import vm_client_keys
+        keys = {k for v in vms for k in vm_client_keys(v)}
         rep["clients"] = [c for c in rep.get("clients") or [] if c.get("key") in keys]
         rep["ownerScope"] = osc.describe(db)
     return rep

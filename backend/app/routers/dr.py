@@ -34,11 +34,7 @@ def report(user: User = Depends(get_current_user), db: Session = Depends(get_db)
 @router.get("/clients/{key}")
 def client(key: str, osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Restore points of one backup client + the baseline of a what-if (its real Full size and change rate, its policies)."""
-    from ..backup.service import _vms
-    vms = _vms(db)
-    if osc.active:
-        vms = osc.filter_vms(db, vms)
-    res = service.client_detail(db, key[:255], vms)
+    res = service.client_detail(db, key[:255], osc)
     if osc.active and res["vm"] is None:
         raise HTTPException(404, "Client không thuộc hệ thống / owner đang chọn.")
     return iso_tree(res)

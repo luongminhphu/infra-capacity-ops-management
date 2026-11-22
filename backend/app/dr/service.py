@@ -15,8 +15,7 @@ from .models import DRILL_RESULTS, BackupImage, BackupImageState, RestoreDrill, 
 logger = logging.getLogger(__name__)
 VCSA_EVERY = dt.timedelta(hours=6)
 CATALOG_DAYS = 8
-RESTORE_DAYS = 400                     # long catalog window: every unexpired image (monthly fulls kept 1 year)
-RESTORE_EVERY = dt.timedelta(hours=6)  # how often that window is read (the 8-day one runs at each sync)
+RESTORE_DAYS = 400                     # first catalog read: every unexpired image (monthly fulls kept 1 year)
 BASELINE_DAYS = 45                     # backup jobs read for a what-if baseline when the catalog has no Full
 RESULT_LABELS = {"ok": "Đạt", "partial": "Đạt một phần", "failed": "Không đạt"}
 
@@ -35,40 +34,49 @@ def store_images(db: Session, nbu_key: str, images: List[Dict[str, Any]], units:
 
 
 def sync_catalog(db: Session, cfg, now: Optional[dt.datetime] = None) -> Optional[int]:
-    """Catalog + storage units of one NetBackup (after its job sync). A read error is logged and keeps the previous state."""
+    """Catalog + storage units of one NetBackup (after its job sync). The first read takes RESTORE_DAYS (every unexpired
+    image), later ones from a day before the newest stored image (at least CATALOG_DAYS). A read error is logged and keeps
+    the previous state."""
     from ..backup import client as nbu, demo_generator
     now = now or dt.datetime.utcnow()
-    last = db.query(func.max(BackupImage.captured_at)).filter(BackupImage.nbu_key == cfg.key).scalar()
-    full = last is None or now - last >= RESTORE_EVERY
-    since = now - dt.timedelta(days=RESTORE_DAYS if full else CATALOG_DAYS)
+    newest = db.query(func.max(BackupImage.backup_time)).filter(BackupImage.nbu_key == cfg.key).scalar()
+    recent = now - dt.timedelta(days=CATALOG_DAYS)
+    since = now - dt.timedelta(days=RESTORE_DAYS) if newest is None else max(now - dt.timedelta(days=RESTORE_DAYS),
+                                                                              min(recent, newest - dt.timedelta(days=1)))
     try:
         if cfg.demo:
             from ..backup.collector import _known_vm_names
             names = _known_vm_names(db, None)
-            images = [i for i in (nbu.parse_image(x) for x in demo_generator.images_payload(cfg, names, now)) if i]
+            images = [i for i in (nbu.parse_image(x) for x in demo_generator.images_payload(cfg, names, now, since)) if i]
             units = [u for u in (nbu.parse_storage_unit(x) for x in demo_generator.storage_units_payload(cfg)) if u]
         else:
             images, units = nbu.collect_dr(cfg, since)
     except Exception:  # noqa: BLE001 — DR facts are optional: the job sync already succeeded
         logger.warning("NetBackup catalog not readable for %s", cfg.key, exc_info=True)
         return None
-    if full:
-        store_restore_images(db, cfg.key, images, now)
-    return store_images(db, cfg.key, images, units, now)
+    store_restore_images(db, cfg.key, images, now)
+    return store_images(db, cfg.key, [i for i in images if i["backupTime"] >= recent], units, now)
 
 
 def store_restore_images(db: Session, nbu_key: str, images: List[Dict[str, Any]], now: dt.datetime) -> int:
-    """Every unexpired image of one primary server (replaced): the restore points of its clients. Caller commits."""
-    def expires(im):
-        ends = [c["expiration"] for c in im.get("copies") or [] if c.get("expiration")] + ([im["expiration"]] if im.get("expiration") else [])
-        return max(ends) if ends else None
-    rows = [{"nbu_key": nbu_key, "backup_id": (str(im["backupId"])[:255] if im.get("backupId") else None),
-             "client_key": im["clientKey"][:255], "client": im["client"][:255], "policy": im.get("policy"), "schedule": im.get("schedule"),
-             "kind": im.get("kind") or "OTHER", "cumulative": bool(im.get("cumulative")), "backup_time": im["backupTime"],
-             "expires_at": expires(im), "kbytes": im.get("kbytes"), "copies": len(im.get("copies") or []) or 1, "captured_at": now}
-            for im in images if im.get("clientKey")]
-    rows = [r for r in rows if r["expires_at"] is None or r["expires_at"] >= now]
-    db.query(BackupImage).filter(BackupImage.nbu_key == nbu_key).delete(synchronize_session=False)
+    """Adds the images not stored yet (by backupId) and removes the expired ones of one primary server. Caller commits."""
+    seen = set()
+    if images:
+        first = min(im["backupTime"] for im in images)
+        seen = {r[0] for r in db.query(BackupImage.backup_id).filter(BackupImage.nbu_key == nbu_key, BackupImage.backup_time >= first)}
+    rows = []
+    for im in images:
+        bid = str(im.get("backupId") or f"{im['client']}_{int(im['backupTime'].timestamp())}")[:255]
+        live = R.live_copies(im, now)
+        if not im.get("clientKey") or not live or bid in seen:
+            continue
+        seen.add(bid)
+        rows.append({"nbu_key": nbu_key, "backup_id": bid, "client_key": im["clientKey"][:255], "client": im["client"][:255],
+                     "policy": im.get("policy"), "schedule": im.get("schedule"), "kind": im.get("kind") or "OTHER",
+                     "cumulative": bool(im.get("cumulative")), "backup_time": im["backupTime"],
+                     "expires_at": max((c["expiration"] for c in live if c.get("expiration")), default=None),
+                     "kbytes": im.get("kbytes"), "copies": len(live), "captured_at": now})
+    db.query(BackupImage).filter(BackupImage.nbu_key == nbu_key, BackupImage.expires_at <= now).delete(synchronize_session=False)
     db.bulk_insert_mappings(BackupImage, rows)
     return len(rows)
 
@@ -81,34 +89,46 @@ def _catalog(db: Session, keys: List[str]) -> List[Dict[str, Any]]:
 
 def _job_images(db: Session, keys: List[str], since: dt.datetime) -> List[Dict[str, Any]]:
     """Successful backup jobs of the client as images (baseline when the catalog has no Full yet)."""
-    from ..backup.client import backup_kind
+    from ..backup.client import backup_kind, is_cumulative
     from ..models import BackupJob
     rows = (db.query(BackupJob.start_time, BackupJob.schedule_type, BackupJob.kbytes)
             .filter(BackupJob.client_key.in_(keys), BackupJob.category == "backup", BackupJob.status.in_((0, 1)),
                     BackupJob.start_time >= since).all()) if keys else []
-    return [{"backupTime": t, "kind": backup_kind(st), "cumulative": "CUMUL" in str(st or "").upper(), "kbytes": kb}
-            for t, st, kb in rows if t]
+    return [{"backupTime": t, "kind": backup_kind(st), "cumulative": is_cumulative(st), "kbytes": kb} for t, st, kb in rows if t]
 
 
-def client_detail(db: Session, key: str, vms: List[Dict[str, Any]], now: Optional[dt.datetime] = None) -> Dict[str, Any]:
-    """One backup client: its restore points (catalog), the VM behind it (same matching as coverage: VM name, guest
-    hostname, IP), its policies as schedule forms and the baseline of a what-if taken from its real backups — size of the
-    newest Full and daily change rate of its Incrementals (catalog, else the backup jobs of BASELINE_DAYS)."""
+def _long_term(points: List[Dict[str, Any]], before: dt.date) -> List[Dict[str, Any]]:
+    """Newest restorable point of each month before the calendar (Việt Nam days), newest month first."""
+    from ..timeutil import to_vn_date
+    best: Dict[str, Dict[str, Any]] = {}
+    for p in points:                                         # newest first
+        d = to_vn_date(p["at"])
+        if p["restorable"] and d < before:
+            best.setdefault(d.strftime("%Y-%m"), p)
+    return [{"month": m, "at": p["at"], "kind": p["kind"], "readGB": p["readGB"]} for m, p in sorted(best.items(), reverse=True)]
+
+
+def client_detail(db: Session, key: str, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    """One backup client: its restore points (catalog; chains + calendar of the last weeks, one point a month before),
+    the VM behind it (coverage matching: backup.client.vm_client_keys; within the owner scope `osc`), its policies as
+    schedule forms and the baseline of a what-if from its real backups — size of the newest Full and daily change rate of
+    its Incrementals (catalog, else the backup jobs of BASELINE_DAYS)."""
     from ..backup import analysis
-    from ..backup.client import client_key
-    from ..models import BackupSyncRun
+    from ..backup.client import client_key, vm_client_keys
+    from ..backup.service import _vms
     from . import simulate
     now = now or dt.datetime.utcnow()
-    vkeys = lambda v: {k for k in (client_key(v.get("vm")), client_key(v.get("guestHostname")), v.get("ipAddress")) if k}  # noqa: E731
-    vm = next((v for v in vms if key in vkeys(v)), None)
-    keys = sorted({key} | (vkeys(vm) if vm else set()))
+    vms = _vms(db)
+    if osc is not None and osc.active:
+        vms = osc.filter_vms(db, vms)
+    vm = next((v for v in vms if key in vm_client_keys(v)), None)
+    keys = sorted({key, *(vm_client_keys(vm) if vm else [])})
     catalog = _catalog(db, keys)
-    res = simulate.stats(R.restore_points(catalog), now)
-    used = {p["policy"] for p in res["points"]}
-    nbus = [r[0] for r in db.query(BackupSyncRun.nbu_key).distinct().all()]
+    res = simulate.stats(R.restore_points(catalog, chain_since=simulate.chain_since(now)), now)
+    used = {p["policy"] for p in res["points"] if p["policy"]}
     policies = [{"nbuKey": p["nbuKey"], "name": p["name"], "policyType": p["policyType"], "active": p["active"],
                  "schedules": simulate.from_netbackup(p["schedules"])}
-                for p in analysis.latest_policies(db, nbus)
+                for p in analysis.latest_policies(db, names=used, client_like=keys)      # SQL match, then the exact client key
                 if p["name"] in used or any(client_key(str(c)) in keys for c in p["clients"] or [])]
     used_gb = vm.get("diskUsedGB") if vm else None
     base = simulate.baseline(catalog, used_gb)
@@ -119,6 +139,7 @@ def client_detail(db: Session, key: str, vms: List[Dict[str, Any]], now: Optiona
     if base is not None:
         base.setdefault("from", "catalog")
     res.update({"key": key, "policies": policies, "baseline": base, "at": now,
+                "calendar": simulate.calendar(res["points"], [], [], now), "longTerm": _long_term(res["points"], simulate.calendar_start(now)),
                 "capturedAt": max((c["capturedAt"] for c in catalog), default=None),
                 "vm": {"name": vm.get("vm"), "ip": vm.get("ipAddress"), "vcenterKey": vm.get("vcenterKey"), "usedGB": used_gb,
                        "provGB": vm.get("diskProvGB"), "powerState": vm.get("powerState")} if vm else None})

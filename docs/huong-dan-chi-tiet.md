@@ -1460,8 +1460,8 @@ API: `GET /api/dr`, `POST /api/dr/drills`, `DELETE /api/dr/drills/{id}` (ghi: ad
 
 **Backup → Client & RPO** → chọn client → **Điểm khôi phục & giả định**.
 
-- **Điểm khôi phục hiện có**: mỗi 6 giờ ICO đọc catalog dài hạn (400 ngày, `GET /catalog/images`, chỉ đọc) và lưu mọi image còn hạn
-  (bảng `backup_image`). Lịch 6 tuần đánh dấu từng bản Full / Incr theo schedule. Bấm một ngày để xem bản khôi phục cần những image nào
+- **Điểm khôi phục hiện có**: lần đầu ICO đọc catalog 400 ngày (`GET /catalog/images`, chỉ đọc) và lưu mọi image còn hạn (bảng
+  `backup_image`). Các lần đồng bộ sau chỉ đọc từ một ngày trước image mới nhất đã lưu (ít nhất 8 ngày), thêm image mới và xoá image hết hạn. Lịch 6 tuần đánh dấu từng bản Full / Incr theo schedule. Bấm một ngày để xem bản khôi phục cần những image nào
   (Full gốc + các Incremental differential; Cumulative chỉ cần Full) và dung lượng phải đọc. Image trong chuỗi đã hết hạn → *Gãy chuỗi*.
   Các tháng trước lịch hiện ở *Điểm khôi phục dài hạn*. Đầu hộp thoại có dung lượng VM (vCenter), dung lượng backup còn hạn, số điểm
   khôi phục và dung lượng đọc khi restore xấu nhất. VM khớp client theo tên, hostname khách hoặc IP, như ở Độ phủ VM.

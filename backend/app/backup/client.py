@@ -189,6 +189,16 @@ def _iso_duration(v: str) -> Optional[float]:
     return d * 86400 + h * 3600 + mi * 60 + s
 
 
+def is_cumulative(text: Any) -> bool:
+    """'Cumulative Incremental Backup' / 'CUMULATIVE_INCREMENTAL': restoring it needs only the Full before it."""
+    return "CUMUL" in str(text or "").upper()
+
+
+def vm_client_keys(v: Dict[str, Any]) -> List[str]:
+    """Client keys a VM can be backed up under: VM name, guest hostname, IP (coverage, restore points, IP column)."""
+    return [k for k in (client_key(v.get("vm")), client_key(v.get("guestHostname")), v.get("ipAddress")) if k]
+
+
 def backup_kind(text: Any) -> str:
     """'Full Backup' / 'FULL' → FULL; 'Differential Incremental Backup' / 'CUMULATIVE_INCREMENTAL' → INCR; else OTHER."""
     t = str(text or "").upper().replace("_", " ")
@@ -330,7 +340,7 @@ def parse_image(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     stype = _first(a, "scheduleType")
     return {"client": str(client), "clientKey": client_key(str(client)), "backupTime": t, "policy": _first(a, "policyName"),
             "backupId": _first(a, "backupId", default=item.get("id")), "schedule": _first(a, "scheduleName"),
-            "kind": backup_kind(stype), "cumulative": "CUMUL" in str(stype or "").upper(), "kbytes": _int(_first(a, "kilobytes", "kbytes")),
+            "kind": backup_kind(stype), "cumulative": is_cumulative(stype), "kbytes": _int(_first(a, "kilobytes", "kbytes")),
             "scheduleType": stype, "expiration": parse_time(_first(a, "expiration", "expirationTime")),
             "copies": copies or [{"copy": 1, "storageUnit": _first(a, "storageUnitName"), "expiration": parse_time(_first(a, "expiration"))}]}
 

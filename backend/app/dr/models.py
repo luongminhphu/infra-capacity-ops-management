@@ -25,14 +25,15 @@ class BackupImageState(Base):
 
 
 class BackupImage(Base):
-    """Every unexpired NetBackup catalog image (restore points of each client), replaced per primary server when the long
-    catalog window is read (dr/service.RESTORE_EVERY)."""
+    """Every unexpired NetBackup catalog image (restore points of each client): filled once from the long catalog window,
+    then new images of each sync are added and expired ones removed (dr/service.store_restore_images)."""
     __tablename__ = "backup_image"
-    __table_args__ = (Index("ix_backup_image_client", "client_key", "backup_time"), Index("ix_backup_image_nbu", "nbu_key"))
+    __table_args__ = (UniqueConstraint("nbu_key", "backup_id", name="uq_backup_image"), Index("ix_backup_image_client", "client_key", "backup_time"),
+                      Index("ix_backup_image_expires", "nbu_key", "expires_at"))
 
     id = Column(Integer, primary_key=True)
     nbu_key = Column(String(64), nullable=False)
-    backup_id = Column(String(255))
+    backup_id = Column(String(255), nullable=False)               # NetBackup backupId (unique per primary server)
     client_key = Column(String(255), nullable=False)
     client = Column(String(255), nullable=False)
     policy = Column(String(255))

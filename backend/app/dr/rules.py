@@ -59,12 +59,17 @@ def vcsa(state: Dict[str, Any], now: dt.datetime) -> Dict[str, Any]:
     return {"level": worst(lv), "reasons": why}
 
 
+def live_copies(im: Dict[str, Any], now: dt.datetime) -> List[Dict[str, Any]]:
+    """Copies of a catalog image still restorable at `now` (no expiration = kept)."""
+    return [c for c in im.get("copies") or [] if c.get("expiration") is None or c["expiration"] > now]
+
+
 def newest_restorable(images: List[Dict[str, Any]], worm_units: set, now: dt.datetime) -> Dict[str, Dict[str, Any]]:
     """{clientKey: {client, policy, lastBackupAt, expiresAt, copies, immutable}} from catalog images."""
     out: Dict[str, Dict[str, Any]] = {}
     immutable: Dict[str, bool] = {}
     for im in sorted(images, key=lambda i: i["backupTime"], reverse=True):
-        live = [c for c in im["copies"] if c.get("expiration") is None or c["expiration"] > now]
+        live = live_copies(im, now)
         if not live or not im.get("clientKey"):
             continue
         k = im["clientKey"]
@@ -99,42 +104,45 @@ def _gb(kb: Optional[float]) -> float:
     return round((kb or 0) / 1024 ** 2, 2)
 
 
-def restore_points(images: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Restore points of one client from its unexpired catalog images (pure). Each image is a point; restoring it needs a
-    chain inside its policy: the point, back through differential incrementals, a cumulative one jumps to the FULL before
-    it, a FULL ends the chain. No FULL left in the catalog → the point is not restorable (its FULL expired).
-    images: {backupTime, kind FULL|INCR|OTHER, cumulative, kbytes, policy, schedule, expiresAt, expired}. An `expired` image
-    (simulation only: the catalog lists live images) is no point itself and breaks every chain that needs it."""
+def restore_points(images: List[Dict[str, Any]], chain_since: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    """Restore points of one client from its catalog images (pure, one pass per policy). Each image is a point; restoring
+    it needs a chain inside its policy: back through differential incrementals, a cumulative one jumps to the FULL before
+    it, a FULL ends the chain. No FULL left → not restorable. An `expired` image (simulation only: the catalog lists live
+    images) is no point itself and breaks every chain that needs it. The list of images of each chain is returned only
+    for points from `chain_since` on (the page shows the chains of the last weeks).
+    images: {backupTime, kind FULL|INCR|OTHER, cumulative, kbytes, policy, schedule, expiresAt, expired}."""
     by_policy: Dict[Any, List[Dict[str, Any]]] = {}
     for im in sorted(images, key=lambda x: x["backupTime"]):
         by_policy.setdefault(im.get("policy"), []).append(im)
     points = []
     for seq in by_policy.values():
+        link: List[Optional[int]] = []                       # previous image of the chain, None = chain starts here
+        cnt, read, ok = [], [], []
+        prev_full = prev = None
         for i, im in enumerate(seq):
+            gb = _gb(im.get("kbytes"))
+            b = (prev_full if im.get("cumulative") else prev) if im["kind"] == "INCR" else None
+            link.append(b)
+            cnt.append(1 + (cnt[b] if b is not None else 0))
+            read.append(round(gb + (read[b] if b is not None else 0), 2))
+            ok.append(not im.get("expired") and (im["kind"] == "FULL" or (b is not None and ok[b])))
+            if im["kind"] == "FULL":
+                prev_full = i
+            if im["kind"] in ("FULL", "INCR"):
+                prev = i
             if im.get("expired"):
                 continue
-            chain, j, full = [], i, False
-            while j >= 0:
-                cur = seq[j]
-                if cur["kind"] == "FULL":
-                    chain.append(cur)
-                    full = True
-                    break
-                if cur["kind"] != "INCR":                    # OTHER (e.g. a copy of something else): not part of a chain
-                    j -= 1
-                    continue
-                chain.append(cur)
-                if cur.get("cumulative"):                    # changes since the last FULL: skip the incrementals before it
-                    j = max((k for k in range(j) if seq[k]["kind"] == "FULL"), default=-1)
-                    continue
-                j -= 1
-            chain.reverse()
-            full = full and not any(c.get("expired") for c in chain)
-            points.append({"at": im["backupTime"], "policy": im.get("policy"), "schedule": im.get("schedule"), "kind": im["kind"],
-                           "cumulative": bool(im.get("cumulative")), "sizeGB": _gb(im.get("kbytes")), "expiresAt": im.get("expiresAt"),
-                           "restorable": full, "images": len(chain), "readGB": round(sum(_gb(c.get("kbytes")) for c in chain), 2),
-                           "chain": [{"at": c["backupTime"], "kind": c["kind"], "schedule": c.get("schedule"), "sizeGB": _gb(c.get("kbytes"))}
-                                     for c in chain]})
+            p = {"at": im["backupTime"], "policy": im.get("policy"), "schedule": im.get("schedule"), "kind": im["kind"],
+                 "cumulative": bool(im.get("cumulative")), "sizeGB": gb, "expiresAt": im.get("expiresAt"),
+                 "restorable": ok[i], "images": cnt[i], "readGB": read[i]}
+            if chain_since is None or im["backupTime"] >= chain_since:
+                chain, j = [], i
+                while j is not None:
+                    c = seq[j]
+                    chain.append({"at": c["backupTime"], "kind": c["kind"], "schedule": c.get("schedule"), "sizeGB": _gb(c.get("kbytes"))})
+                    j = link[j]
+                p["chain"] = chain[::-1]
+            points.append(p)
     points.sort(key=lambda p: p["at"], reverse=True)
     fulls = [p for p in points if p["kind"] == "FULL"]
     incrs = [p for p in points if p["kind"] == "INCR"]

@@ -8,10 +8,11 @@ FULL wins over an INCR, then the longest retention (a monthly Full replaces that
 Sizes: Full = VM size; differential Incr = size × change rate; cumulative Incr = changes since the last Full (≤ size).
 """
 import datetime as dt
-import re
+import statistics
 from typing import Any, Dict, List, Optional
 
-from ..timeutil import VN_TZ
+from ..timeutil import VN_TZ, to_vn_date
+from ..backup.schedule import parse_hhmm
 from . import rules as R
 
 GB_KB = 1024 ** 2
@@ -19,7 +20,7 @@ MAX_SCHEDULES = 10
 MAX_SCENARIOS = 3
 MAX_RETENTION_DAYS = 3660
 CALENDAR_WEEKS = 6
-_HHMM = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+_REPEAT = {"days": [], "monthDay": None, "nth": None, "weekday": None}     # how a schedule repeats; one of them is set
 
 
 def _runs_on(s: Dict[str, Any], d: dt.date) -> bool:
@@ -30,8 +31,24 @@ def _runs_on(s: Dict[str, Any], d: dt.date) -> bool:
     return d.weekday() in (s.get("days") or [])
 
 
-def _pick(cands: List[Dict[str, Any]]) -> Dict[str, Any]:
-    return min(cands, key=lambda s: (s["type"] != "FULL", -s["retentionDays"]))
+def _slots(schedules: List[Dict[str, Any]], d: dt.date) -> List[tuple]:
+    """(start, schedule) that runs on day d, by start time: of the schedules opening together a FULL wins, then the longest retention."""
+    slots: Dict[str, List[Dict[str, Any]]] = {}
+    for s in schedules:
+        if _runs_on(s, d):
+            slots.setdefault(s["start"], []).append(s)
+    return [(st, min(g, key=lambda s: (s["type"] != "FULL", -s["retentionDays"]))) for st, g in sorted(slots.items())]
+
+
+def calendar_start(at: dt.datetime) -> dt.date:
+    """Monday of the first of the CALENDAR_WEEKS weeks shown up to `at` (Việt Nam days)."""
+    today = to_vn_date(at)
+    return today - dt.timedelta(days=today.weekday() + 7 * (CALENDAR_WEEKS - 1))
+
+
+def chain_since(at: dt.datetime) -> dt.datetime:
+    """Start of the calendar (naive UTC): restore chains are listed for the points from here on."""
+    return _utc(calendar_start(at), "00:00")
 
 
 def _utc(d: dt.date, hhmm: str) -> dt.datetime:
@@ -42,17 +59,12 @@ def _utc(d: dt.date, hhmm: str) -> dt.datetime:
 def images(schedules: List[Dict[str, Any]], size_gb: float, change_pct: float, at: dt.datetime, policy: str = "") -> List[Dict[str, Any]]:
     """Every image written from far enough back that the catalog at `at` (naive UTC) is steady, expired ones flagged."""
     horizon = max([365] + [s["retentionDays"] for s in schedules]) + 7 * CALENDAR_WEEKS
-    today = (at.replace(tzinfo=dt.timezone.utc).astimezone(VN_TZ)).date()
+    today = to_vn_date(at)
     out: List[Dict[str, Any]] = []
     since_full = None
     for n in range(horizon, -1, -1):
         d = today - dt.timedelta(days=n)
-        slots: Dict[str, List[Dict[str, Any]]] = {}
-        for s in schedules:
-            if _runs_on(s, d):
-                slots.setdefault(s["start"], []).append(s)
-        for start in sorted(slots):
-            s = _pick(slots[start])
+        for start, s in _slots(schedules, d):
             t = _utc(d, start)
             if t >= at:
                 continue
@@ -75,32 +87,26 @@ def _image(s: Dict[str, Any], t: dt.datetime, size_gb: float, change_pct: float,
             "policy": policy, "schedule": s["name"], "expiresAt": exp, "expired": exp <= at}
 
 
-def _calendar(points: List[Dict[str, Any]], ims: List[Dict[str, Any]], schedules: List[Dict[str, Any]], at: dt.datetime) -> List[Dict[str, Any]]:
-    """Last CALENDAR_WEEKS weeks, Monday first: per day the runs (schedule, type, state ok | broken | expired | future)."""
-    vn = lambda t: t.replace(tzinfo=dt.timezone.utc).astimezone(VN_TZ).date()  # noqa: E731
-    today = vn(at)
-    start = today - dt.timedelta(days=today.weekday() + 7 * (CALENDAR_WEEKS - 1))
+def calendar(points: List[Dict[str, Any]], ims: List[Dict[str, Any]], schedules: List[Dict[str, Any]], at: dt.datetime) -> List[Dict[str, Any]]:
+    """Last CALENDAR_WEEKS weeks, Monday first, Việt Nam days: per day the runs (schedule, type, state ok | broken |
+    expired | future). The catalog passes its points only (no expired images, no schedules → no future runs)."""
+    today, start = to_vn_date(at), calendar_start(at)
     runs: Dict[dt.date, List[Dict[str, Any]]] = {}
     for p in points:
-        runs.setdefault(vn(p["at"]), []).append({"at": p["at"], "schedule": p["schedule"], "kind": p["kind"],
-                                                 "state": "ok" if p["restorable"] else "broken"})
+        runs.setdefault(to_vn_date(p["at"]), []).append({"at": p["at"], "schedule": p["schedule"], "kind": p["kind"],
+                                                         "state": "ok" if p["restorable"] else "broken"})
     for i in ims:
         if i.get("expired"):
-            runs.setdefault(vn(i["backupTime"]), []).append({"at": i["backupTime"], "schedule": i["schedule"], "kind": i["kind"], "state": "expired"})
+            runs.setdefault(to_vn_date(i["backupTime"]), []).append({"at": i["backupTime"], "schedule": i["schedule"], "kind": i["kind"],
+                                                                     "state": "expired"})
     days = []
     for n in range(7 * CALENDAR_WEEKS):
         d = start + dt.timedelta(days=n)
         got = sorted(runs.get(d, []), key=lambda r: r["at"])
         if d >= today:                                  # what is still to run today and later
             done = {r["at"] for r in got}
-            slots: Dict[str, List[Dict[str, Any]]] = {}
-            for s in schedules:
-                if _runs_on(s, d):
-                    slots.setdefault(s["start"], []).append(s)
-            for st in sorted(slots):
-                if _utc(d, st) not in done:
-                    s = _pick(slots[st])
-                    got.append({"at": _utc(d, st), "schedule": s["name"], "kind": s["type"], "state": "future"})
+            got += [{"at": _utc(d, st), "schedule": s["name"], "kind": s["type"], "state": "future"}
+                    for st, s in _slots(schedules, d) if _utc(d, st) not in done]
         days.append({"date": d.isoformat(), "runs": got})
     return days
 
@@ -122,12 +128,12 @@ def stats(res: Dict[str, Any], at: dt.datetime) -> Dict[str, Any]:
 def run(schedules: List[Dict[str, Any]], size_gb: float, change_pct: float, at: dt.datetime, policy: str = "") -> Dict[str, Any]:
     """Restore points of one VM under `schedules` at `at` + storage and network load once steady."""
     ims = images(schedules, size_gb, change_pct, at, policy)
-    res = stats(R.restore_points(ims), at)
+    res = stats(R.restore_points(ims, chain_since=chain_since(at)), at)
     year = [i for i in ims if i["backupTime"] >= at - dt.timedelta(days=365)]
     res["summary"].update({
         "writtenPerYearGB": round(sum(i["kbytes"] for i in year) / GB_KB, 1),
         "fullsPerYear": sum(1 for i in year if i["kind"] == "FULL"), "incrementalsPerYear": sum(1 for i in year if i["kind"] == "INCR")})
-    res["calendar"] = _calendar(res["points"], ims, schedules, at)
+    res["calendar"] = calendar(res["points"], ims, schedules, at)
     return res
 
 
@@ -170,8 +176,8 @@ def validate(raw: Any) -> List[Dict[str, Any]]:
         typ = str(s.get("type") or "").upper()
         if typ not in ("FULL", "INCR"):
             raise ValueError(f"{name}: loại phải là Full hoặc Incremental.")
-        start = str(s.get("start") or "")
-        if not _HHMM.match(start):
+        start = parse_hhmm(s.get("start"))
+        if not start:
             raise ValueError(f"{name}: giờ bắt đầu theo dạng HH:MM.")
         try:
             ret = int(s.get("retentionDays"))
@@ -180,7 +186,7 @@ def validate(raw: Any) -> List[Dict[str, Any]]:
         if not 1 <= ret <= MAX_RETENTION_DAYS:
             raise ValueError(f"{name}: thời gian giữ từ 1 đến {MAX_RETENTION_DAYS} ngày.")
         clean = {"name": name, "type": typ, "cumulative": typ == "INCR" and bool(s.get("cumulative")), "start": start,
-                 "retentionDays": ret, "days": [], "monthDay": None, "nth": None, "weekday": None}
+                 "retentionDays": ret, **_REPEAT}
         md, nth = s.get("monthDay"), s.get("nth")
         if md not in (None, ""):
             if not (isinstance(md, int) and 1 <= md <= 31):
@@ -202,6 +208,7 @@ def validate(raw: Any) -> List[Dict[str, Any]]:
 def from_netbackup(schedules: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """NetBackup schedules (backup.client.parse_schedule) → schedule form. A schedule this model cannot express
     (no window, no calendar day) is left out."""
+    from ..backup.client import is_cumulative
     from ..backup.schedule import retention_days
     out = []
     for s in schedules or []:
@@ -209,9 +216,9 @@ def from_netbackup(schedules: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             continue
         wins = s.get("windows") or []
         start = min((w["startMin"] for w in wins), default=20 * 60)
-        base = {"name": s.get("name") or s["type"], "type": s["type"], "cumulative": "CUMUL" in str(s.get("backupType") or "").upper(),
+        base = {"name": s.get("name") or s["type"], "type": s["type"], "cumulative": is_cumulative(s.get("backupType")),
                 "start": f"{start // 60:02d}:{start % 60:02d}", "retentionDays": int(round(retention_days(s.get("retention")) or 14)),
-                "days": [], "monthDay": None, "nth": None, "weekday": None}
+                **_REPEAT}
         weeks = [tuple(w) for w in s.get("calendarWeeks") or []]
         if s.get("kind") == "Calendar":
             if s.get("monthDays"):
@@ -248,14 +255,12 @@ def baseline(images: List[Dict[str, Any]], vm_used_gb: Optional[float] = None) -
         elif im["kind"] == "INCR" and last_full:
             days = max(1, round((im["backupTime"] - last_full["backupTime"]).total_seconds() / 86400)) if im.get("cumulative") else 1
             rates.append(im["kbytes"] / last_full["kbytes"] * 100 / days)
-    rates.sort()
     if fulls:
         size, source = fulls[-1]["kbytes"] / GB_KB, "full"
     elif vm_used_gb:
         size, source = float(vm_used_gb), "vm"
     else:
         return None
-    mid = len(rates) // 2
-    change = (rates[mid] if len(rates) % 2 else (rates[mid - 1] + rates[mid]) / 2) if rates else None
+    change = statistics.median(rates) if rates else None
     return {"sizeGB": round(size, 1), "sizeSource": source, "changePct": round(change, 2) if change is not None else None,
             "samples": len(rates), "fullAt": fulls[-1]["backupTime"] if fulls else None}

@@ -232,7 +232,8 @@ def storage_units_payload(cfg: NetBackupConfig) -> List[Dict[str, Any]]:
     return [{"type": "storageUnit", "id": n, "attributes": {"name": n, "useWorm": w, "diskPoolName": p}} for n, w, p in STORAGE_UNITS]
 
 
-def images_payload(cfg: NetBackupConfig, vm_names: List[str], at: Optional[dt.datetime] = None) -> List[Dict[str, Any]]:
+def images_payload(cfg: NetBackupConfig, vm_names: List[str], at: Optional[dt.datetime] = None,
+                   since: Optional[dt.datetime] = None) -> List[Dict[str, Any]]:
     """Unexpired catalog images of most VMs, written by the schedules of their demo policy (dr/simulate, Full = a size in
     the policy's range, Incr 2–5 % of it). Copy 1 on the normal pool; two VMs out of three also on the WORM storage unit.
     The first VM by name always has images but no WORM copy (the demo systems of dr/service.seed_demo take VMs by name)."""
@@ -251,7 +252,7 @@ def images_payload(cfg: NetBackupConfig, vm_names: List[str], at: Optional[dt.da
         pol = policy_of.get(vm) or pols[1]
         worm = i % 3 != 2 and vm != first
         for im in simulate.images(scheds_of[pol["name"]], r.uniform(*pol["gb"]), r.uniform(2, 5), at, pol["name"]):
-            if im["expired"]:
+            if im["expired"] or (since and im["backupTime"] < since):
                 continue
             t, exp = im["backupTime"], im["expiresAt"].isoformat() + "Z"
             copies = [{"copyNumber": 1, "storageUnitName": "stu-msdp-01", "expiration": exp}]

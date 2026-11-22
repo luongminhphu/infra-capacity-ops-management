@@ -168,3 +168,22 @@ def test_restore_points_cumulative_and_missing_full():
     by_day = {p["at"].day: p for p in r["points"]}
     assert [c["at"].day for c in by_day[4]["chain"]] == [1, 3, 4] and by_day[4]["readGB"] == 110.0
     assert by_day[5]["restorable"] is False and r["summary"]["restorable"] == 4
+
+
+def test_catalog_kept_incrementally(db):  # noqa: F811
+    """First read fills every live image; later reads add only new backupIds and drop expired ones."""
+    from app.dr.models import BackupImage
+    from app.dr.service import store_restore_images
+    def im(bid, days_ago, keep):
+        t = NOW - dt.timedelta(days=days_ago)
+        return {"backupId": bid, "client": "vm1", "clientKey": "vm1", "backupTime": t, "kind": "INCR", "kbytes": 1,
+                "copies": [{"storageUnit": "stu", "expiration": t + dt.timedelta(days=keep)}]}
+    assert store_restore_images(db, "nbu", [im("a", 30, 60), im("b", 20, 10), im("c", 2, 14)], NOW) == 2   # b already expired
+    db.commit()
+    later = NOW + dt.timedelta(days=13)
+    assert store_restore_images(db, "nbu", [im("c", 2, 14), im("d", 1, 30)], later) == 1                 # c is stored: only d
+    db.commit()
+    assert sorted(r.backup_id for r in db.query(BackupImage)) == ["a", "d"]                          # c expired at day 12
+    store_restore_images(db, "nbu", [], NOW + dt.timedelta(days=31))                                  # a and d expired
+    db.commit()
+    assert db.query(BackupImage).count() == 0
