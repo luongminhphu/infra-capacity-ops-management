@@ -370,38 +370,46 @@ def test_demo_inbox_has_predictive_disk_and_warranty_groups(db, admin):
     assert "hardware" in alert_rules.SOURCES
 
 
-def test_stale_ome_source_is_unknown_not_healed(db, admin):
-    """OME source still enabled but no fresh data past CMDB_RETIRE_DAYS (7): the CI builder retires the bare-metal server,
-    and the inbox reports the hardware provider as unknown (in `errors`), so the alert channels and the event store keep
-    its fault open instead of announcing "Đã hết" for a server nobody has seen."""
+def test_stale_ome_source_keeps_its_faults_and_others_still_report(db, admin):
+    """Two OME sources; one stops syncing past CMDB_RETIRE_DAYS (7). Its last fault stays in the inbox and its open event
+    keeps its CI (no false "Đã hết" although the CI registry retires the server), and the healthy source still reports."""
     from app.cmdb import builder
     from app.cmdb.models import Ci
-    from app.events.service import CiResolver
+    from app.events import service as events
+    from app.events.models import OpsEventOpen
     from app import inbox, sources
-    assert admin.post("/api/admin/sources", json={"kind": "ome", "key": "ome-st", "name": "OME stale", "host": "", "demo": True}).status_code == 200
+    for key in ("ome-st", "ome-fr"):
+        assert admin.post("/api/admin/sources", json={"kind": "ome", "key": key, "name": key, "host": "", "demo": True}).status_code == 200
     sources.invalidate_cache()
     now = dt.datetime.utcnow()
-    dev = HwDeviceState(source_key="ome-st", device_id=1, service_tag="STALE01", name="bm-stale", model="PowerEdge R650",
-                        status="crit", power_state="on", captured_at=now)
-    db.add(dev)
+    stale = HwDeviceState(source_key="ome-st", device_id=1, service_tag="STALE01", name="bm-stale", model="PowerEdge R650",
+                          status="crit", power_state="on", captured_at=now)
+    db.add(stale)
     db.commit()
+    hw = lambda: [i for i in inbox._compute(db, dt.date.today())[0] if i["source"] == "hardware"]  # noqa: E731
     try:
         builder.build_all(db, now=now)
         ci = db.query(Ci).filter_by(type="physical_server", source_key="STALE01").one()
-        hint = next(i for i in inbox.hardware_items(db) if "bm-stale" in i["title"])["ci"]
-        assert ci.status == "active" and CiResolver(db)(hint) == ci.id         # fresh: listed, event lands on the CI
+        events.run(db, hw(), [])
+        opened = db.query(OpsEventOpen).filter_by(source="hardware", ci_id=ci.id).one()
 
-        dev.captured_at = now - dt.timedelta(days=9)                            # last OME read 9 days ago
+        stale.captured_at = now - dt.timedelta(days=9)                          # ome-st silent for 9 days
+        db.add(HwDeviceState(source_key="ome-fr", device_id=1, service_tag="FRESH01", name="bm-fresh", model="PowerEdge R650",
+                             status="crit", power_state="on", captured_at=now))   # ome-fr: a new fault today
         db.commit()
         builder.build_all(db, now=now + dt.timedelta(days=8))
         db.refresh(ci)
         assert ci.status == "retired"
-        with pytest.raises(inbox.ProviderUnknown, match="ome-st"):
-            inbox.hardware_items(db)
         items, errors = inbox._compute(db, dt.date.today())
-        assert "hardware" in errors and not [i for i in items if "STALE01" in i["title"]]
+        titles = [i["title"] for i in items if i["source"] == "hardware"]
+        assert "hardware" not in errors
+        assert any("STALE01" in t for t in titles) and any("FRESH01" in t for t in titles)
+        events.run(db, hw(), [])
+        db.refresh(opened)
+        assert opened.ci_id == ci.id                                            # still open, still on its CI
     finally:
-        db.query(Ci).filter_by(type="physical_server", source_key="STALE01").delete(synchronize_session=False)
+        db.query(OpsEventOpen).filter_by(source="hardware").delete(synchronize_session=False)
+        db.query(Ci).filter(Ci.type == "physical_server", Ci.source_key.in_(("STALE01", "FRESH01"))).delete(synchronize_session=False)
         db.commit()
 
 

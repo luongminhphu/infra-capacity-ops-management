@@ -42,17 +42,6 @@ def _keys() -> List[str]:
     return [c.key for c in get_settings().hardware()]
 
 
-def fresh_since(now: dt.datetime) -> dt.datetime:
-    """Oldest OME read still current: CMDB_RETIRE_DAYS, the window of the CI registry (cmdb/builder._hardware)."""
-    from ..config import get_settings
-    return now - dt.timedelta(days=max(1, int(get_settings().cmdb_retire_days)))
-
-
-def fresh_devices(db: Session, keys: List[str], now: dt.datetime):
-    """Devices of `keys` read within the window. Older rows = an OME source that stopped syncing (each sync replaces its rows)."""
-    return db.query(HwDeviceState).filter(HwDeviceState.source_key.in_(keys), HwDeviceState.captured_at >= fresh_since(now))
-
-
 def _iso(v) -> Optional[str]:
     if v is None:
         return None

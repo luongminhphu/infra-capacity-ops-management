@@ -238,12 +238,11 @@ def _backup(db: Session, g: Graph, now: dt.datetime, vms: List[Dict[str, Any]], 
                     done.add(client)
 
 
-def _hardware(db: Session, g: Graph, now: dt.datetime) -> None:
+def _hardware(db: Session, g: Graph, now: dt.datetime, days: int) -> None:
     """Dell OME servers (configured sources, synced within the retire window) → physical_server by service tag.
     A device matching no host is still a physical_server (bare-metal). The CI name stays the service tag (cards and
     links address physical servers by it); the OME device name is attrs.omeName."""
-    from ..hardware.models import HwDeviceInventory
-    from ..hardware.service import fresh_devices
+    from ..hardware.models import HwDeviceInventory, HwDeviceState
     keys = [c.key for c in get_settings().hardware()]
     if not keys:
         return
@@ -254,7 +253,8 @@ def _hardware(db: Session, g: Graph, now: dt.datetime) -> None:
             for kind, v in ks:
                 if kind in ("short_name", "fqdn"):
                     hosts_by_name[f"{kind}:{v}"].append(ident)
-    for d in fresh_devices(db, keys, now):
+    for d in db.query(HwDeviceState).filter(HwDeviceState.source_key.in_(keys),
+                                            HwDeviceState.captured_at >= now - dt.timedelta(days=days)):
         ident = _physical(g, d.service_tag, "ome", "Dell Inc.", d.model)
         if ident is None:
             continue
@@ -336,7 +336,7 @@ def collect(db: Session, now: dt.datetime, retire_days: int) -> Graph:
     ds_by_name = _datastores(db, g, vcs)
     vms, host_ci, vm_ci = _inventory(db, g, vcs, ds_by_name)
     _backup(db, g, now, vms, vm_ci)
-    _hardware(db, g, now)
+    _hardware(db, g, now, retire_days)
     _dc_assets(db, g)
     _opex(db, g, host_ci)
     return g
