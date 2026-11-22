@@ -96,6 +96,7 @@ function currentNavId() {
 
 function syncNavState() {
   activeNavId = currentNavId();
+  document.body.dataset.page = activeNavId;                  // CSS: no "Dữ liệu cập nhật" on settings / report pages
   const item = NAV_ITEMS[activeNavId];
   const route = PAGE_ROUTE[activeNavId];
   $$('#mainNav .nav-item').forEach(b => {
@@ -131,6 +132,7 @@ function renderPageTabs(route) {
     return `<button class="sim-tab${on ? ' active' : ''}" type="button"${on ? ' aria-current="page"' : ''} data-nav-link="${id}">${esc(label)}</button>`; };
   const groups = route && PAGE_TAB_GROUPS[route.entry.key];
   bar.classList.toggle('page-tabs-grouped', !!groups && tabs.length >= 2);
+  bar.classList.toggle('page-tabs-many', !groups && tabs.length > 4);     // phones: a select instead of tabs off-screen
   // Many tabs (Cài đặt: 12) read as labelled groups instead of one overflowing row.
   // A tab missing from every group still shows, in a last unlabelled group (the Cảnh báo tab once went missing).
   const all = groups && [...groups, ['', tabs.map(([id]) => id).filter(id => !groups.some(([, ids]) => ids.includes(id)))]]
@@ -140,19 +142,21 @@ function renderPageTabs(route) {
     const opts = inGroup.map(([id, , t]) => `<option value="${esc(id)}"${id === activeNavId ? ' selected' : ''}>${esc(t)}</option>`).join('');
     return label ? `<optgroup label="${esc(label)}">${opts}</optgroup>` : opts;
   }).join('')}</select></label>`;
+  const many = !groups && tabs.length > 4 && `<label class="page-tabs-pick"><span>Mục</span><select data-page-pick>${
+    tabs.map(([id, , t]) => `<option value="${esc(id)}"${id === activeNavId ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
   bar.innerHTML = all ? pick + all.map(([label, inGroup], i) => `<div class="tab-group" role="group"${label ? ` aria-labelledby="ptg-${i}"` : ''}>${
-    label ? `<span class="tab-group-label" id="ptg-${i}">${esc(label)}</span>` : ''}${inGroup.map(tab).join('')}</div>`).join('') : tabs.map(tab).join('');
-  const act = bar.querySelector('.sim-tab.active');
-  if (!all && act && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = Math.max(0, act.offsetLeft - bar.offsetLeft - 16);
-  pageTabsFade();
+    label ? `<span class="tab-group-label" id="ptg-${i}">${esc(label)}</span>` : ''}${inGroup.map(tab).join('')}</div>`).join('') : (many || '') + tabs.map(tab).join('');
 }
-/* "More to the right" fade while a scrolled tab row hides tabs (none once scrolled to the end). */
-function pageTabsFade() {
-  const bar = $('#pageTabs');
-  if (bar) bar.classList.toggle('has-more', bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 2);
-}
-document.addEventListener('scroll', (e) => { if (e.target && e.target.id === 'pageTabs') pageTabsFade(); }, true);
 document.addEventListener('change', (e) => { if (e.target.matches('[data-page-pick]')) navigateTo(e.target.value); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+  if ($('#spDialog').open) return;
+  e.preventDefault();
+  const row = ([k, t]) => `<div class="sp-dl-item"><dt>${k.split(' ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</dt><dd>${esc(t)}</dd></div>`;
+  uiPanelDialog('Phím tắt', `<dl class="sp-dl kb-sheet">${[['Ctrl K', 'Tìm host, VM, datastore, serial'], ['J K', 'Chuyển dòng trong danh sách (cũng ↑ ↓, Home, End)'],
+    ['Enter', 'Vào khung chi tiết'], ['E', 'Hộp việc: đánh dấu xong'], ['H', 'Hộp việc: ẩn 7 ngày'], ['← →', 'Chuyển tab trên thẻ đối tượng'],
+    ['Esc', 'Đóng hộp thoại / chi tiết'], ['?', 'Mở bảng này']].map(row).join('')}</dl>`, '<button class="btn btn-secondary btn-sm" type="button" data-sp-close>Đóng</button>');
+});
 
 /* Show only the global filters that apply to the current page. */
 function updateScopeControls(item) {
@@ -160,6 +164,8 @@ function updateScopeControls(item) {
   $$('#topbarScope [data-scope]').forEach(el => el.classList.toggle('hidden', !scope.has(el.dataset.scope)));
   const bar = $('#topbarScope');
   if (bar) bar.classList.toggle('hidden', scope.size === 0);
+  const lbl = bar && bar.querySelector('.scope-label');        // "Phạm vi" next to an Owner button alone read as a broken filter
+  if (lbl) lbl.classList.toggle('hidden', ![...bar.querySelectorAll('select[data-scope]')].some(el => !el.classList.contains('hidden')));
 }
 
 function closeSidebar() {

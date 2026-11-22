@@ -882,9 +882,26 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 #homeMount .hm-row .hm-m{display:block;-webkit-line-clamp:unset;overflow:visible;}
 /* Sự cố: status views share the inbox's control. */
 .inc-filters .hm-views{flex:0 1 auto;}
-/* Page tabs on phones: a fade only while tabs are hidden to the right. */
-@media (max-width:760px){
-  .page-tabs.has-more:not(.page-tabs-grouped){-webkit-mask-image:linear-gradient(to right,#000 80%,transparent);mask-image:linear-gradient(to right,#000 80%,transparent);}
-}
 /* Links inside a sentence: a 44 px hit area on phones without opening a gap between the lines. */
 @media (max-width:1023px){.verdict-inbox a{padding-block:12px;}}
+/* Page tabs on phones: more than 4 → the "Mục" select; up to 4 wrap (none hidden off-screen). */
+@media (max-width:640px){
+  .page-tabs.page-tabs-many > .sim-tab{display:none;}
+  .page-tabs-many .page-tabs-pick{display:flex;align-items:center;gap:var(--space-2);flex:1 1 100%;min-width:0;}
+}
+@media (max-width:760px){.page-tabs:not(.page-tabs-grouped){flex-wrap:wrap;overflow:visible;}}
+/* list → detail with a phone sheet: the detail lives only in the sheet below 1024 px (no copy under the list after Back). */
+@media (max-width:1023px){.hm-sheet:not(.hm-open) .hm-detail{display:none;}}
+/* Inbox detail: the page jump sits under the action row, so the row keeps one shape. */
+.hm-d-jump{margin:var(--space-2) 0 0;font-size:var(--fs-body-sm);}
+.hm-d-jump a{display:inline-flex;align-items:center;gap:6px;color:var(--text-brand);font-weight:var(--fw-medium);}
+.hm-d-jump svg{width:var(--icon-sm);height:var(--icon-sm);}
+/* Settings and report pages show no "Dữ liệu cập nhật" line: there is no inventory data on them. */
+body[data-page="settings"] .validation-banner.info,body[data-page^="set-"] .validation-banner.info,
+body[data-page="reports"] .validation-banner.info,body[data-page="report-archive"] .validation-banner.info{display:none;}
+/* Phones: the conclusion reads first; the inbox list is right below, so its jump link is not needed there. */
+@media (max-width:1023px){[data-home-jump]{display:none;}}
+.verdict-inbox{text-wrap:pretty;}
+.kb-sheet dt{display:flex;gap:4px;}
+/* The hidden attribute wins over .btn display (remove-logo appears only with a logo). */
+.logo-slot .btn[hidden]{display:none;}

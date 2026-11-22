@@ -76,7 +76,7 @@ function renderLogoPreview(dataUrl) {
   const emptyLabel = $('#logoUploadEmptyLabel');
   if (!img || !emptyLabel) return;
   const rm = $('#btnRemoveLogo');
-  if (rm) rm.disabled = !dataUrl;
+  if (rm) rm.hidden = !dataUrl;
   if (dataUrl) {
     img.src = dataUrl;
     img.classList.remove('hidden');

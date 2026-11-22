@@ -66,6 +66,18 @@ const uiSheetMode = () => matchMedia('(max-width:1023px)').matches;
 
 const UI_GROUP_LABEL = { crit: 'Vượt ngưỡng', bad: 'Cảnh báo', warn: 'Theo dõi', ok: 'An toàn', task: 'Chờ xử lý', info: 'Thông tin' };
 
+/* The theme button states the current theme (it was a bare "sáng/tối" with no state). */
+function uiThemeToggleState() {
+  const b = $('#themeToggle');
+  if (!b) return;
+  const dark = document.documentElement.getAttribute('data-theme') !== 'light';
+  b.setAttribute('aria-pressed', String(dark));
+  b.setAttribute('aria-label', dark ? 'Giao diện tối (bấm để chuyển sáng)' : 'Giao diện sáng (bấm để chuyển tối)');
+  b.title = b.getAttribute('aria-label');
+}
+document.addEventListener('DOMContentLoaded', uiThemeToggleState);
+new MutationObserver(uiThemeToggleState).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
 /* Keyboard for a list → detail listbox (one model for every page, MASTER §6): J / K / ↑ ↓ / Home / End move,
    Enter / Space open the current item. `open(key, focus)` renders the detail; `onEnter(key)` (optional) replaces
    what Enter does — e.g. move focus into the detail pane with uiFocusDetail. */

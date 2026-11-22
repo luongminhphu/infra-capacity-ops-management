@@ -39,13 +39,15 @@ async function renderEntityView() {
   }
   catch (err) { mount.innerHTML = `<section class="panel">${uiEmpty(err.message)}</section>`; return; }
   // the card title and breadcrumb already name the object: the top bar names its kind (no name 3× above the fold)
-  $('#pageTitle').textContent = { host: 'Thẻ host', vm: 'Thẻ VM', server: 'Thẻ máy chủ vật lý', datastore: 'Thẻ datastore', ci: 'Thẻ đối tượng' }[p.type] || 'Thẻ đối tượng';
+  $('#pageTitle').textContent = d.name;
+  const eb = $('#pageGroup');
+  if (eb) { eb.textContent = 'Kiểm kê'; eb.hidden = false; }
   document.title = `${d.name} — Infra Capacity Ops Management`;
   const body = { host: entityHostHtml, vm: entityVmHtml, server: entityServerHtml, datastore: entityDatastoreHtml, ci: entityCiHtml }[p.type](d);
   // Where am I: the card has no menu entry of its own — show the path back and mark Kiểm kê in the sidebar.
   const typeLabel = { host: 'Host', vm: 'VM', server: 'Máy chủ vật lý', datastore: 'Datastore', ci: 'Đối tượng' }[p.type] || 'Đối tượng';
   mount.innerHTML = `<nav class="en-crumbs" aria-label="Vị trí"><button class="btn btn-ghost btn-sm" type="button" data-en-back aria-label="Quay lại"><i data-lucide="arrow-left"></i><span class="en-back-t">Quay lại</span></button>
-      <span><a href="#/assets">Kiểm kê</a> › ${esc(typeLabel)} › <b>${esc(d.name)}</b></span></nav>` + enVerdict(d) + body
+      <span><a href="#/assets">Kiểm kê</a> › ${esc(typeLabel)}</span></nav>` + enVerdict(d) + body
       + enCiHtml(d.ci, { host: 'hosted_on:in', datastore: 'stored_on:in' }[p.type]);   // the card already lists these VMs in a table
   document.querySelectorAll('#mainNav .nav-item').forEach(b => { if (b.dataset.entry === 'assets') b.setAttribute('aria-current', 'page'); });
   const back = mount.querySelector('[data-en-back]');
