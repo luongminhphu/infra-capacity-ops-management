@@ -75,6 +75,8 @@ function renderLogoPreview(dataUrl) {
   const img = $('#logoUploadImg');
   const emptyLabel = $('#logoUploadEmptyLabel');
   if (!img || !emptyLabel) return;
+  const rm = $('#btnRemoveLogo');
+  if (rm) rm.disabled = !dataUrl;
   if (dataUrl) {
     img.src = dataUrl;
     img.classList.remove('hidden');
@@ -128,7 +130,7 @@ async function handleRemoveLogo() {
     renderLogoPreview(null);
     setLogoStatus('Đã xóa logo công ty.', 'ok');
   } catch (err) {
-    setLogoStatus(`Xóa logo thất bại: ${err.message}`, 'error');
+    setLogoStatus(`Xoá logo thất bại: ${err.message}`, 'error');
   }
 }
 
@@ -144,7 +146,7 @@ function applySharedConfigGates() {
     if (!admin) setThresholdStatus(`${ADMIN_ONLY_NOTE} Ngưỡng nhập ở đây chỉ áp dụng trên màn hình của bạn.`, null);
     else if (($('#thresholdStatus') || {}).textContent?.startsWith(ADMIN_ONLY_NOTE)) setThresholdStatus('', null);
   }
-  const pick = document.querySelector('label[for="logoUploadInput"]');
+  const pick = ($('#logoUploadInput') || { closest: () => null }).closest('.dropzone');
   if (pick) pick.classList.toggle('hidden', !admin);
   const removeBtn = $('#btnRemoveLogo');
   if (removeBtn) removeBtn.classList.toggle('hidden', !admin);

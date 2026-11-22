@@ -76,7 +76,8 @@ function bindFeatureSwitches() {
 
 /* ---------- Login-screen logo ---------- */
 function showLoginLogoPreview(dataUrl) {
-  const img = $('#loginLogoImg');
+  const img = $('#loginLogoImg'), rm = $('#btnRemoveLoginLogo');
+  if (rm) rm.disabled = !dataUrl;
   if (dataUrl) { img.src = dataUrl; img.classList.remove('hidden'); $('#loginLogoEmpty').classList.add('hidden'); }
   else { img.classList.add('hidden'); img.removeAttribute('src'); $('#loginLogoEmpty').classList.remove('hidden'); }
   setLoginBrandLogo(dataUrl);

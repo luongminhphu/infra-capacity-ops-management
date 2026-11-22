@@ -618,7 +618,7 @@
           <div class="reports-main">
             <section class="panel rpt-intro">
               <div class="panel-head panel-head-tight">
-                <div><div class="panel-title" role="heading" aria-level="2">Trung tâm báo cáo</div><p class="panel-sub">Mở “Tuỳ chọn” trên từng báo cáo để tinh chỉnh (được ghi nhớ); bật “Chọn nhiều” để xuất nhiều báo cáo một lần.</p></div>
+                <div><div class="panel-title" role="heading" aria-level="2">Nhóm báo cáo</div><p class="panel-sub">Mở “Tuỳ chọn” trên từng báo cáo để tinh chỉnh (được ghi nhớ); bật “Chọn nhiều” để xuất nhiều báo cáo một lần.</p></div>
                 <div class="panel-toolbar rpt-batch" id="rptBatch">
                   <button class="btn btn-secondary btn-sm" type="button" data-rpt-batch="toggle"><i data-lucide="list-checks"></i>Chọn nhiều</button>
                   <span class="rpt-batch-on muted" id="rptBatchCount">Đã chọn 0</span>
@@ -1137,34 +1137,42 @@
 
             <section class="panel" data-set-tab="brand">
               <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Logo báo cáo PDF</div></div></div>
-              <div class="logo-upload-preview-row">
-                <div class="logo-upload-preview" id="logoUploadPreview">
-                  <span class="logo-upload-empty" id="logoUploadEmptyLabel">Chưa có logo</span>
-                  <img id="logoUploadImg" alt="Logo công ty" class="hidden">
-                </div>
-                <div class="logo-upload-actions">
-                  <label class="btn btn-secondary btn-sm" for="logoUploadInput">Chọn ảnh</label>
-                  <input type="file" id="logoUploadInput" accept="image/png,image/jpeg,image/svg+xml,image/webp" class="hidden">
-                  <button type="button" class="btn btn-secondary btn-sm" id="btnRemoveLogo">Xóa logo</button>
-                </div>
+              <div class="logo-slot">
+              <div class="logo-upload-preview" id="logoUploadPreview">
+                <span class="logo-upload-empty" id="logoUploadEmptyLabel">Chưa có logo</span>
+                <img id="logoUploadImg" alt="Logo công ty" class="hidden">
               </div>
-              <p class="logo-upload-hint">Hiển thị ở góc trang bìa mọi báo cáo PDF. Khuyến nghị PNG/SVG nền trong suốt, tối đa 2MB.</p>
+              <div class="logo-upload-actions">
+                <label class="dropzone dropzone-sm" data-ui-drop="Chọn ảnh logo">
+                  <input type="file" id="logoUploadInput" accept="image/png,image/jpeg,image/svg+xml,image/webp" class="sr-only">
+                  <i data-lucide="upload" aria-hidden="true"></i>
+                  <span class="dz-main"><b>Chọn ảnh logo</b> hoặc kéo thả vào đây</span>
+                  <span class="dz-sub">PNG / SVG nền trong suốt, tối đa 2MB</span></label>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnRemoveLogo" disabled>Xoá logo</button>
+              </div>
+            </div>
+              <p class="logo-upload-hint">Hiển thị ở góc trang bìa mọi báo cáo PDF.</p>
               <p class="logo-upload-status" id="logoUploadStatus"></p>
             </section>
           <section class="panel" id="loginLogoPanel" data-set-tab="brand">
             <div class="panel-head">
               <div><div class="panel-title" role="heading" aria-level="2">Logo màn hình đăng nhập</div><p class="panel-sub">Hiển thị trên màn hình đăng nhập (trước khi đăng nhập). Khác với logo trang bìa báo cáo PDF.</p></div>
             </div>
-            <div class="logo-upload-preview login-logo-preview">
-              <span class="logo-upload-empty" id="loginLogoEmpty">Chưa có logo — dùng biểu tượng mặc định</span>
-              <img id="loginLogoImg" alt="Logo màn hình đăng nhập" class="hidden">
+            <div class="logo-slot">
+              <div class="logo-upload-preview">
+                <span class="logo-upload-empty" id="loginLogoEmpty">Chưa có logo</span>
+                <img id="loginLogoImg" alt="Logo màn hình đăng nhập" class="hidden">
+              </div>
+              <div class="logo-upload-actions admin-only">
+                <label class="dropzone dropzone-sm" data-ui-drop="Chọn ảnh logo">
+                  <input type="file" id="loginLogoInput" accept="image/png,image/jpeg,image/svg+xml,image/webp" class="sr-only">
+                  <i data-lucide="upload" aria-hidden="true"></i>
+                  <span class="dz-main"><b>Chọn ảnh logo</b> hoặc kéo thả vào đây</span>
+                  <span class="dz-sub">PNG / SVG nền trong suốt, tối đa 2MB</span></label>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnRemoveLoginLogo" disabled>Xoá logo</button>
+              </div>
             </div>
-            <div class="logo-upload-actions admin-only">
-              <label class="btn btn-secondary btn-sm" for="loginLogoInput">Chọn ảnh</label>
-              <input type="file" id="loginLogoInput" accept="image/png,image/jpeg,image/svg+xml,image/webp" class="hidden">
-              <button type="button" class="btn btn-secondary btn-sm" id="btnRemoveLoginLogo">Xóa logo</button>
-            </div>
-            <p class="logo-upload-hint">PNG/SVG nền trong suốt, ngang tối đa ~240px hiển thị đẹp nhất, dung lượng tối đa 2MB.</p>
+            <p class="logo-upload-hint">Rộng khoảng 240 px hiển thị đẹp nhất. Chưa có logo thì dùng biểu tượng mặc định.</p>
             <p class="logo-upload-status" id="loginLogoStatus"></p>
           </section>
 

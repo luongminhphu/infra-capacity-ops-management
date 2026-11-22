@@ -214,7 +214,7 @@ function homeRender() {
       <h2 id="hmVerdict">${esc(v.text)}</h2>
       ${v.backlog ? `<p class="hm-lead">${esc(v.backlog)}</p>` : ''}
       ${b && b.available ? `<p class="hm-lead">${b.overall ? `Overcommit ${esc(String(b.overall.text || '').toLowerCase())}: ` : ''}${esc(b.headline || '')}${
-        nContention ? ` Riêng ${esc(fmtInt(nContention))} VM / host đang nghẽn tài nguyên (<button class="link-btn" type="button" data-nav-link="cap-contention">Xem nghẽn</button>).` : ''}
+        nContention ? ` Riêng ${esc(fmtInt(nContention))} VM / host đang nghẽn tài nguyên: <button class="link-btn" type="button" data-nav-link="cap-contention">xem nghẽn</button>.` : ''}
         <button class="link-btn" type="button" data-nav-link="executive">Xem điều hành</button></p>` : ''}
     </section>
     <div id="homeAiBrief"></div>
@@ -356,12 +356,11 @@ function homeVerdictInbox(box, onItems) {
     const v = box.matches('.verdict') ? box : box.querySelector('.verdict');
     if (!items.length || !v || v.querySelector('.verdict-inbox')) return;
     const by = new Map();
-    // a grouped row is one item of N objects: say both, so "2 việc" next to a headline's "4 alarm" adds up
-    items.forEach(i => { const s = by.get(i.source) || { label: i.sourceLabel, page: HOME_SOURCE_PAGE[i.source] || i.page, n: 0, obj: 0 }; s.n += 1; s.obj += i.objects || 1; by.set(i.source, s); });
-    const fresh = items.filter(i => i.fresh).length;
-    v.insertAdjacentHTML('beforeend', `<p class="verdict-inbox"><a href="#/home">${esc(fmtInt(items.length))} việc mở trong Hộp việc</a>${
-      fresh ? ` (${esc(fmtInt(fresh))} mới trong 24 giờ)` : ' (đều tồn đọng từ trước)'}: ${[...by.values()]
-      .map(s => `<button class="link-btn" type="button" data-nav-link="${esc(s.page)}">${esc(s.label)} ${esc(fmtInt(s.n))} việc${s.obj > s.n ? ` · ${esc(fmtInt(s.obj))} đối tượng` : ''}</button>`).join(' · ')}</p>`);
+    // one link (the per-source split lives in the page's tabs); "tách thành" ties the badge's unit to the verdict's,
+    // and a grouped row of N objects says so, so "2 việc" next to "4 alarm" adds up
+    const obj = items.reduce((n, i) => n + (i.objects || 1), 0), fresh = items.filter(i => i.fresh).length;
+    v.insertAdjacentHTML('beforeend', `<p class="verdict-inbox">Hộp việc tách thành <a href="#/home">${esc(fmtInt(items.length))} việc mở</a>${
+      obj > items.length ? ` (${esc(fmtInt(obj))} đối tượng)` : ''}; ${fresh ? `${esc(fmtInt(fresh))} mới trong 24 giờ` : 'đều tồn đọng từ trước'}.</p>`);
   }).catch(() => { /* optional line */ });
 }
 
