@@ -816,13 +816,9 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 /* Sự cố: status / level chips over the list → detail split. */
 .inc-filters{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-4);margin:var(--space-3) 0;}
 #incDetail .hm-d-sec{margin-top:var(--space-4);}
-@media (max-width:1023px){.inc-filters .hm-chips{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none;}}
 /* Verdict: points past the third fold away. */
 .verdict-more summary{cursor:pointer;color:var(--text-brand);font-size:var(--fs-body-sm);margin-top:var(--space-1);}
 /* Chip rows that scroll sideways on phones fade at the edge, so the hidden ones read as "more". */
-@media (max-width:1023px){
-  .hm-views,.inc-filters .hm-chips{-webkit-mask-image:linear-gradient(to right,#000 85%,transparent);mask-image:linear-gradient(to right,#000 85%,transparent);padding-right:var(--space-6);}
-}
 /* Inline text buttons: a 24 px hit area without moving the text (MASTER §6). */
 .link-btn{padding-block:3px;}
 /* Entity card tabs. */
@@ -851,3 +847,23 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
   .verdict-inbox .link-btn,.verdict-inbox a,.hm-inc a,.en-crumbs a,.rpt-chip,.inc-more summary,.rpt-opts summary,.bk-more summary,.bk-head-fold summary,
   .hm-lead .link-btn,.verdict-more summary{display:inline-flex;align-items:center;min-height:44px;}
 }
+/* Phones: the inbox views and the incident chips wrap to a second row, every choice in sight (no hidden "Đã xong"). */
+@media (max-width:1023px){
+  .hm-views{flex-wrap:wrap;row-gap:var(--space-1);}
+  .inc-filters .hm-chips{flex-wrap:wrap;}
+}
+/* Touch targets below 1024 px: source chips, scope segment, links in fact lists, small checkboxes' labels. */
+@media (max-width:1023px){
+  .vcenter-status-row > *,.scope-quick-btn,.en-dl a,.infra-check,.finding-filter-item{min-height:44px;display:inline-flex;align-items:center;}
+  .finding-filter-item{display:flex;}
+}
+/* Phones: a long object name in the top bar steps down a size instead of taking three lines. */
+@media (max-width:760px){.topbar-title h1{font-size:var(--fs-body);}}
+/* Báo cáo: the Capacity options fold; their sections drop the card frame inside the fold. */
+.rpt-side-opts > summary{cursor:pointer;font-weight:var(--fw-semibold);}
+.rpt-side-opts[open] > summary{margin-bottom:var(--space-3);}
+.rpt-side-sec + .rpt-side-sec{margin-top:var(--space-4);padding-top:var(--space-4);border-top:1px solid var(--border-subtle);}
+.rpt-side-sec h2{font-size:var(--fs-body-sm);}
+/* No frame inside a frame: the incident split meets the panel edge; inbox events are a ruled list, not a boxed card. */
+#incidentsMount .panel > .hm-split.cp-split{border-left:0;border-right:0;border-bottom:0;border-radius:0;margin-left:calc(-1 * var(--space-4));margin-right:calc(-1 * var(--space-4));margin-bottom:calc(-1 * var(--space-4));}
+#homeDetail .hm-events{border:0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);border-radius:0;}

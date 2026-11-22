@@ -8,7 +8,7 @@ const EN_TYPES = ['host', 'vm', 'server', 'datastore', 'ci'];
 function entityParams() {
   const q = new URLSearchParams((location.hash.split('?')[1]) || '');
   const type = EN_TYPES.includes(q.get('type')) ? q.get('type') : 'host';
-  return { type, name: q.get('name') || '', vc: q.get('vc') || '', id: q.get('id') || '' };
+  return { type, name: q.get('name') || '', vc: q.get('vc') || '', id: q.get('id') || '', tab: q.get('tab') || '' };
 }
 
 function entityUrl(p) {
@@ -18,7 +18,7 @@ function entityUrl(p) {
   return `/entities/${p.type}?${new URLSearchParams({ name: p.name, vcenter: p.vc })}`;
 }
 
-const enPct = (v) => (v === null || v === undefined) ? '—' : `${Math.round(v)}%`;
+const enPct = (v) => (v === null || v === undefined) ? '—' : `${fmtNum(v, 1)}%`;   // one decimal, as on Capacity (MASTER §1.5)
 const enVal = (v, suffix = '') => (v === null || v === undefined || v === '') ? '—' : `${esc(v)}${suffix}`;
 const enDl = (pairs) => `<dl class="sp-dl en-dl">${pairs.map(([l, v]) => `<div class="sp-dl-item"><dt>${esc(l)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 const EN_SEV = { critical: ['crit', 'Nghiêm trọng'], warning: ['warn', 'Cảnh báo'], info: ['na', 'Thông tin'] };
@@ -50,14 +50,14 @@ async function renderEntityView() {
   const back = mount.querySelector('[data-en-back]');
   if (back) back.onclick = () => { if (history.length > 1) history.back(); else location.hash = '#/assets'; };
   refreshIcons();
-  enTabs(mount, 'overview');
+  enTabs(mount, p.tab || 'overview');
   const ciId = d.ci && d.ci.id;
   if (p.type === 'ci' && d.type === 'cluster') hsIntoEntity(mount, { ci: d.id });
   if (ciId && typeof incEventsHtml === 'function') {         // event timeline (G5) + change log (G6) of this CI
     Promise.all([apiRequest(`/ci/${encodeURIComponent(ciId)}/timeline`), apiRequest(`/ci/${encodeURIComponent(ciId)}/changes`)]).then(([t, c]) => {
       const head = mount.querySelector('.panel .panel-title');
       if (t.openWorst) enVerdictEvents(mount, d, t.openWorst, t.openCount);
-      if (head && t.openWorst) head.insertAdjacentHTML('beforeend', ` <button class="en-open link-plain" type="button" data-en-timeline>${uiLevelPill(t.openWorst)}<span class="muted-sub">${esc(fmtInt(t.openCount))} sự kiện đang mở</span></button>`);
+      if (head && t.openWorst) head.insertAdjacentHTML('beforeend', ` <button class="en-open link-plain" type="button" data-en-timeline><span class="muted-sub">Sự kiện</span>${uiLevelPill(t.openWorst)}<span class="muted-sub">${esc(fmtInt(t.openCount))} sự kiện đang mở</span></button>`);
       mount.insertAdjacentHTML('beforeend', `<section class="panel" id="enTimeline"><div class="panel-title" role="heading" aria-level="2">Timeline sự kiện</div>
         <p class="panel-sub">Lịch sử mở / nặng hơn / hết của sự kiện, gồm cả sự kiện đã đóng. Số "đang mở" ở tiêu đề thẻ chỉ đếm sự kiện còn mở.</p>
         ${incEventsHtml(t.items)}</section>
@@ -94,6 +94,10 @@ function enTabs(mount, tab) {
   (mount.querySelector('#enVerdict') || mount.querySelector('.en-crumbs')).insertAdjacentHTML('afterend', bar);
   const tl = mount.querySelector('.en-tabs');
   tl.onclick = (e) => { const b = e.target.closest('[data-en-tab-btn]'); if (b) enTabs(mount, b.dataset.enTabBtn); };
+  // the open tab lives in the URL: a reload or a shared link lands on the same tab (replaceState: no re-render)
+  const q = new URLSearchParams((location.hash.split('?')[1]) || '');
+  if (cur === 'overview') q.delete('tab'); else q.set('tab', cur);
+  history.replaceState(null, '', `${location.hash.split('?')[0]}?${q}`);
   tl.onkeydown = (e) => {        // ARIA tabs: ← → Home End move and select, focus follows
     const keys = used.map(([k]) => k), i = keys.indexOf(mount.dataset.tab);
     const next = { ArrowRight: keys[(i + 1) % keys.length], ArrowLeft: keys[(i - 1 + keys.length) % keys.length], Home: keys[0], End: keys[keys.length - 1] }[e.key];
