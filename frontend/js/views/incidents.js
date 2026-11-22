@@ -37,12 +37,19 @@ async function renderIncidentsView() {
 function incListHtml(list, stats) {
   const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
   const sel = (key, label, opts) => `<label class="field"><span>${esc(label)}</span><select data-inc-filter="${key}">${opts.map(([v, t]) => opt(v, t, incState[key])).join('')}</select></label>`;
+  // Two filters in view (MASTER §7: at most 3 selects); source and age fold into "Thêm bộ lọc", open when one is set.
+  const extra = (incState.source ? 1 : 0) + (incState.days ? 1 : 0);
   const filters = `<div class="form-grid-aligned">
     ${sel('status', 'Trạng thái', [['active', 'Chưa đóng'], ['open', 'Đang mở'], ['acked', 'Đã nhận'], ['resolved', 'Đã đóng'], ['', 'Tất cả']])}
-    ${sel('level', 'Mức', [['', 'Mọi mức'], ['crit', 'VƯỢT NGƯỠNG'], ['bad', 'CẢNH BÁO'], ['warn', 'THEO DÕI']])}
-    ${sel('source', 'Nguồn', [['', 'Mọi nguồn'], ...list.sources.map(s => [s.key, s.label])])}
-    ${sel('days', 'Mở trong', [['', 'Mọi thời gian'], ['1', '24 giờ qua'], ['7', '7 ngày qua'], ['30', '30 ngày qua'], ['90', '90 ngày qua']])}</div>`;
-  const rows = list.items.map(i => `<tr class="infra-row" tabindex="0" data-inc-open="${i.id}">
+    ${sel('level', 'Mức', [['', 'Mọi mức'], ['crit', 'VƯỢT NGƯỠNG'], ['bad', 'CẢNH BÁO'], ['warn', 'THEO DÕI']])}</div>
+    <details class="rpt-opts inc-more"${extra ? ' open' : ''}><summary><i data-lucide="sliders-horizontal"></i>Thêm bộ lọc${extra ? ` (${extra})` : ''}</summary>
+      <div class="form-grid-aligned">
+      ${sel('source', 'Nguồn', [['', 'Mọi nguồn'], ...list.sources.map(s => [s.key, s.label])])}
+      ${sel('days', 'Mở trong', [['', 'Mọi thời gian'], ['1', '24 giờ qua'], ['7', '7 ngày qua'], ['30', '30 ngày qua'], ['90', '90 ngày qua']])}</div></details>`;
+  // Worst level first, then the newest: the list answers "what to handle now" (the API returns newest first).
+  const rank = { crit: 0, bad: 1, warn: 2 };
+  const ordered = [...list.items].sort((a, b) => (rank[a.level] ?? 9) - (rank[b.level] ?? 9));
+  const rows = ordered.map(i => `<tr class="infra-row" tabindex="0" data-inc-open="${i.id}">
       <td>${uiLevelPill(i.level)}</td><td class="wrap inc-title"><b>${esc(i.title)}</b><span class="muted-sub">#${i.id} · ${esc(i.sourceLabel)}${i.flapping ? ' · chập chờn' : ''}</span></td>
       <td>${incCi(i.ci)}</td><td>${uiTag(INC_STATUS[i.status] || i.status)}${i.assignee ? `<span class="muted-sub">${esc(i.assignee)}</span>` : ''}</td>
       <td>${esc(uiDateTime(i.openedAt, 'short'))}</td><td class="num">${uiNumber(i.eventCount)}</td></tr>`).join('');

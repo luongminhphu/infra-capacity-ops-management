@@ -154,7 +154,10 @@ function bkKpis(s) {
     ['Disk pool cao nhất', `<span class="${tone(k.storageMaxPct, th.storage_warn_pct, th.storage_crit_pct, false)}">${bkPct(k.storageMaxPct, 0)}</span>`, esc(k.storageMaxName || 'Chưa có dữ liệu storage'), `% đã dùng của disk pool đầy nhất. Chạm mức high-water, NetBackup coi pool là đầy và không ghi job mới vào. Cảnh báo từ ${bkPct(th.storage_warn_pct, 0)} hoặc khi dự báo đầy trong ${bkNum(th.storage_days_warn)} ngày.`],
   ];
   // valueHtml / subHtml: the values above already went through bkPct / bkNum / esc.
-  return `<div class="kpi-strip-wrap">${uiKpiStrip(cards.map(([l, v, sub, tip]) => ({ label: l, valueHtml: v, subHtml: sub, tip })))}</div>`;
+  // A coloured number also carries its level as a pill: readable without colour (MASTER §3).
+  const levelOf = { 'tone-ok': { cls: 'ok', text: 'AN TOÀN' }, 'tone-warn': { cls: 'warn', text: 'THEO DÕI' }, 'tone-crit': { cls: 'crit', text: 'VƯỢT NGƯỠNG' } };
+  return `<div class="kpi-strip-wrap">${uiKpiStrip(cards.map(([l, v, sub, tip]) => ({ label: l, valueHtml: v, subHtml: sub, tip,
+    status: levelOf[(/class="(tone-\w+)"/.exec(v) || [])[1]] })))}</div>`;
 }
 
 function bkFindingsTable(findings, limit) {
