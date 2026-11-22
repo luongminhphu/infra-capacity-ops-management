@@ -96,6 +96,7 @@
       </div>
       <div class="sidebar-foot-actions">
         <button class="btn icon-btn" id="themeToggle" type="button" aria-label="Chuyển giao diện sáng/tối" title="Giao diện sáng/tối"><i data-lucide="sun-moon"></i></button>
+        <button class="btn icon-btn" id="btnShortcuts" type="button" aria-label="Phím tắt (?)" title="Phím tắt (?)"><i data-lucide="keyboard"></i></button>
         <button class="btn icon-btn" id="btnMyPasskeys" type="button" aria-label="Passkey của tôi" title="Passkey của tôi"><i data-lucide="key-round"></i></button>
         <button class="btn btn-secondary btn-sm" id="btnLogout" type="button"><i data-lucide="log-out"></i>Đăng xuất</button>
       </div>
@@ -241,7 +242,7 @@
           <div class="table-scroll">
             <table class="data-table" id="clusterTable">
               <thead><tr>
-                <th data-key="name">Cluster</th><th data-key="hosts">Hosts</th><th data-key="vms">VMs</th>
+                <th data-key="name">Cluster</th><th data-key="hosts">Host</th><th data-key="vms">VM</th>
                 <th data-key="cpuPct" data-tip="% ngưỡng overcommit CPU đã dùng = overcommit CPU thực tế ÷ ngưỡng overcommit CPU × 100. Overcommit CPU = vCPU dùng / pCPU logic (pCPU logic = CPU Cores vật lý × hệ số Hyperthreading)">CPU % (theo overcommit)</th><th data-key="ramPct" data-tip="% ngưỡng overcommit RAM đã dùng = overcommit RAM thực tế ÷ ngưỡng overcommit RAM × 100">RAM % (theo overcommit)</th><th data-key="storagePct" class="col-storage">Storage %</th>
                 <th data-key="cpuOvercommit">CPU overcommit</th><th data-key="ramOvercommit">RAM overcommit</th><th data-key="status">Trạng thái</th>
               </tr></thead>
@@ -640,7 +641,7 @@
             <section class="panel rpt-group" data-rpt-group="capacity">
               <div class="panel-head">
                 <div><div class="panel-title" role="heading" aria-level="2"><i data-lucide="layout-dashboard"></i>Capacity</div>
-                  <p class="panel-sub">Phạm vi: vCenter trên thanh lọc phía trên; cluster / host và loại finding theo tuỳ chọn bên phải.</p></div>
+                  <p class="panel-sub">Phạm vi: vCenter trên thanh lọc phía trên; cluster / host và loại phát hiện trong khung “Tuỳ chọn báo cáo Capacity”.</p></div>
               </div>
               <div class="report-grid">
                 <article class="report-card">
@@ -656,7 +657,7 @@
                 </article>
                 <article class="report-card">
                   <div class="report-card-body"><div class="report-card-title">Báo cáo Kỹ thuật</div>
-                    <p class="report-card-desc">Chi tiết host, cluster, compliance findings, xu hướng và phụ lục biến động VM để đội vận hành đối soát.</p></div>
+                    <p class="report-card-desc">Chi tiết host, cluster, phát hiện compliance, xu hướng và phụ lục biến động VM để đội vận hành đối soát.</p></div>
 
                   <details class="rpt-opts"><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
                     <label class="field"><span>Tiêu chí Storage</span><select data-opt="tech.storage"><option value="setting">Theo cài đặt hiện tại</option><option value="1">Có đánh giá Storage</option><option value="0">Không đánh giá Storage</option></select></label>
@@ -667,7 +668,7 @@
                 </article>
                 <article class="report-card">
                   <div class="report-card-body"><div class="report-card-title">Danh sách host &amp; VM</div>
-                    <p class="report-card-desc">Inventory host (CPU, RAM, mức dùng) và VM (cấu hình, trạng thái, IP, datastore) theo phạm vi đang chọn.</p></div>
+                    <p class="report-card-desc">Danh sách host (CPU, RAM, mức dùng) và VM (cấu hình, trạng thái, IP, datastore) theo phạm vi đang chọn.</p></div>
                   <div class="report-card-actions">
                     <button class="btn btn-secondary btn-sm" type="button" data-report="inv-hosts"><i data-lucide="sheet"></i>Excel host</button>
                     <button class="btn btn-secondary btn-sm" type="button" data-report="inv-vms"><i data-lucide="sheet"></i>Excel VM</button>
@@ -675,7 +676,7 @@
                 </article>
                 <article class="report-card">
                   <div class="report-card-body"><div class="report-card-title">Dữ liệu tổng hợp &amp; phát hiện</div>
-                    <p class="report-card-desc">Một file CSV gồm host, VM và compliance findings (kèm mã đối soát) để xử lý tiếp bằng công cụ khác.</p></div>
+                    <p class="report-card-desc">Một file CSV gồm host, VM và phát hiện compliance (kèm mã đối soát) để xử lý tiếp bằng công cụ khác.</p></div>
                   <div class="report-card-actions"><button class="btn btn-secondary btn-sm" type="button" data-report="cap-csv"><i data-lucide="download"></i>CSV</button></div>
                 </article>
               </div>

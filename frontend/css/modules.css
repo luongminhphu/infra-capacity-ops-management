@@ -875,3 +875,10 @@ body[data-page="reports"] .validation-banner.info,body[data-page="report-archive
 .hm-split.hm-empty{grid-template-columns:1fr;}
 .hm-split.hm-empty .hm-detail{display:none;}
 .hm-empty-next{display:flex;justify-content:center;margin:0 0 var(--space-5);}
+/* Errors name the cause and the way on. */
+.ui-error p{margin:0;}
+.ui-error-act{display:flex;flex-wrap:wrap;gap:var(--space-2);justify-content:center;margin-top:var(--space-3) !important;}
+/* Entity facts on phones: two columns (the host card was one 2,200 px column). */
+@media (max-width:640px){.en-dl{grid-template-columns:repeat(2,minmax(0,1fr));}}
+/* Inbox detail: air between the page jump and the next heading. */
+.hm-d-jump{margin-bottom:var(--space-3);}

@@ -147,15 +147,19 @@ function renderPageTabs(route) {
     label ? `<span class="tab-group-label" id="ptg-${i}">${esc(label)}</span>` : ''}${inGroup.map(tab).join('')}</div>`).join('') : tabs.map(tab).join(''));
 }
 document.addEventListener('change', (e) => { if (e.target.matches('[data-page-pick]')) navigateTo(e.target.value); });
-document.addEventListener('keydown', (e) => {
-  if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
-  if ($('#spDialog').open) return;
-  e.preventDefault();
+function showShortcuts() {
   const row = ([k, t]) => `<div class="sp-dl-item"><dt>${k.split(' ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</dt><dd>${esc(t)}</dd></div>`;
   uiPanelDialog('Phím tắt', `<dl class="sp-dl kb-sheet">${[['Ctrl K', 'Tìm host, VM, datastore, serial'], ['J K', 'Chuyển dòng trong danh sách (cũng ↑ ↓, Home, End)'],
     ['Enter', 'Vào khung chi tiết'], ['E', 'Hộp việc: đánh dấu xong'], ['H', 'Hộp việc: ẩn 7 ngày'], ['← →', 'Chuyển tab trên thẻ đối tượng'],
     ['Esc', 'Đóng hộp thoại / chi tiết'], ['?', 'Mở bảng này']].map(row).join('')}</dl>`, '<button class="btn btn-secondary btn-sm" type="button" data-sp-close>Đóng</button>');
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+  if ($('#spDialog').open) return;
+  e.preventDefault();
+  showShortcuts();
 });
+document.addEventListener('click', (e) => { if (e.target.closest('#btnShortcuts')) showShortcuts(); });
 
 /* Show only the global filters that apply to the current page. */
 function updateScopeControls(item) {
@@ -200,8 +204,13 @@ function navIdFromHash() {
 }
 
 /* Apply the hash route to state without rendering (used before the first data load). */
+function routeUnknown(asked) {
+  const m = /^#\/([^?]+)/.exec(asked || '');
+  if (m && m[1] && m[1] !== 'home') showValidationBanner([], [`Không có trang “/${m[1]}” hoặc tính năng đó đang tắt; đang mở ${(NAV_ITEMS[activeNavId] || {}).label || 'Trang chủ'}. Dùng menu bên trái hoặc Ctrl K để tìm.`]);
+}
 function applyInitialRoute() {
   const id = navIdFromHash() || DEFAULT_PAGE;
+  if (!navIdFromHash()) { const asked = location.hash; setTimeout(() => routeUnknown(asked), 0); }
   applyPageState(NAV_ITEMS[id]);
   syncViewSections();
 }
@@ -216,7 +225,7 @@ function bindNavigation() {
     const id = navIdFromHash();
     // entity / hardware / any ?query deep link: same page, other object
     if (id && (id !== activeNavId || id === 'entity' || id === 'hardware' || location.hash.includes('?'))) navigateTo(id);
-    else if (!id) syncNavState();   // unknown or switched-off page: restore the current one
+    else if (!id) { const asked = location.hash; syncNavState(); routeUnknown(asked); }   // unknown / switched-off page: keep the current one, say so
   });
   const open = $('#btnSidebarOpen'), close = $('#btnSidebarClose'), scrim = $('#sidebarScrim');
   if (open) open.addEventListener('click', () => {

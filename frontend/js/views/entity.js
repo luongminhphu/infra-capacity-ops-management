@@ -37,7 +37,14 @@ async function renderEntityView() {
       d.ci = { id: d.id, keys: d.keys, links: d.links, linksTruncated: d.linksTruncated, impact: imp };
     }
   }
-  catch (err) { mount.innerHTML = `<section class="panel">${uiEmpty(err.message)}</section>`; return; }
+  catch (err) {        // a stale link (Discord, email, PDF): say so and offer the two ways on
+    mount.innerHTML = `<section class="panel">${uiError(err.message, '', `<button class="btn btn-secondary btn-sm" type="button" data-en-find><i data-lucide="search"></i>Tìm đối tượng (Ctrl K)</button>
+      <a class="btn btn-ghost btn-sm" href="#/assets">Về Kiểm kê</a>`)}</section>`;
+    const f = mount.querySelector('[data-en-find]');
+    if (f) f.onclick = () => openPalette();
+    refreshIcons();
+    return;
+  }
   // the card title and breadcrumb already name the object: the top bar names its kind (no name 3× above the fold)
   $('#pageTitle').textContent = d.name;
   const eb = $('#pageGroup');
