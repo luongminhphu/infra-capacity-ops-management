@@ -123,6 +123,27 @@ function homeVerdict(d) {
     text: `${n} ${what}${top && Object.keys(by).length > 1 ? `, nhiều nhất ở ${top[0]}` : top ? ` ở ${top[0]}` : ''}${rest ? `; thêm ${rest} việc mức thấp hơn.` : '.'}` };
 }
 
+/* Domain filter as one compact strip: only the modules with open work, grouped by menu entry (the group count is the
+   sidebar badge), and the quiet ones folded into one "N mục AN TOÀN" line. Replaces the 17-tile wall above the inbox. */
+function homeDomainStrip(d) {
+  const per = homeCounts(d.items).per, entryOf = {}, groups = new Map(), safe = [];
+  d.items.filter(i => !i.ack).forEach(i => { if (!entryOf[i.source]) entryOf[i.source] = homeEntryOf(i); });
+  const chip = (key, s) => `<button class="hm-chip${homeState.source === key ? ' active' : ''}" type="button" data-home-source="${esc(key)}" aria-pressed="${homeState.source === key}">
+      <span class="hm-lv lv-${esc(s.worst ? HOME_LEVEL_TONE[s.worst] : 'ok')}" aria-hidden="true"></span>${esc(s.label)}${s.count ? ` <b>${esc(fmtInt(s.count))}</b>` : ''}
+      <span class="sr-only">: ${esc(s.worst ? HOME_LEVEL_TEXT[s.worst] : 'AN TOÀN')}${s.count ? `, ${fmtInt(s.count)} việc` : ''}</span></button>`;
+  Object.entries(d.sources).forEach(([key, s]) => {
+    if (!s.count) { safe.push(chip(key, s)); return; }
+    const e = entryOf[key] || '';
+    if (!groups.has(e)) groups.set(e, []);
+    groups.get(e).push(chip(key, s));
+  });
+  const label = (e) => { const r = Object.values(PAGE_ROUTE).find(x => x.entry && x.entry.key === e); return r ? r.entry.label : 'Khác'; };
+  const blocks = [...groups].map(([e, chips]) => `<div class="hm-grp"><span class="hm-grp-h">${esc(label(e))}${per[e] ? ` <span class="muted-sub">${esc(fmtInt(per[e].n))} việc</span>` : ''}</span>
+      <div class="hm-chips">${chips.join('')}</div></div>`).join('');
+  const quiet = safe.length ? `<details class="hm-safe"><summary>${esc(fmtInt(safe.length))} mục AN TOÀN</summary><div class="hm-chips">${safe.join('')}</div></details>` : '';
+  return blocks || quiet ? `<nav class="hm-strip" aria-label="Lọc Hộp việc theo miền">${blocks}${quiet}</nav>` : '';
+}
+
 function homeRender() {
   const d = homeState.data, b = homeState.brief;
   const items = homeVisibleItems();
@@ -130,9 +151,7 @@ function homeRender() {
   const v = homeVerdict(d);
   const mine = currentUser ? d.items.filter(i => !i.ack && i.assignee && i.assignee.username === currentUser.username).length : 0;
   const unassigned = d.items.filter(i => !i.ack && !i.assignee).length;
-  const domains = Object.entries(d.sources).map(([key, s]) => `<button class="hm-domain${homeState.source === key ? ' active' : ''}" type="button" data-home-source="${esc(key)}" aria-pressed="${homeState.source === key}">
-      <span class="hm-domain-name">${esc(s.label)}</span>${s.worst ? uiPill(HOME_LEVEL_TONE[s.worst], HOME_LEVEL_TEXT[s.worst]) : uiPill('ok', 'AN TOÀN')}
-      <span class="hm-domain-n">${s.count ? `${esc(s.count)} việc` : 'Không có việc'}</span></button>`).join('');
+  const domains = homeDomainStrip(d);
   const groups = HOME_GROUPS.map(([lvl, label]) => {
     const g = items.filter(i => i.level === lvl);
     if (!g.length) return '';
@@ -151,12 +170,13 @@ function homeRender() {
   $('#homeMount').innerHTML = `
     <section class="hm-verdict tone-rule-${esc(v.tone)}" aria-labelledby="hmVerdict">
       <div class="hm-verdict-meta">${uiPill(v.tone, v.label)}<span>Mức cao nhất trong việc của bạn</span>
+        <button class="link-btn" type="button" data-home-jump>Đến danh sách việc</button>
         ${homeState.aiOn ? '<button class="btn btn-ghost btn-sm" type="button" data-home-ai><i data-lucide="sparkles"></i>AI tóm tắt hôm nay</button>' : ''}</div>
       <h2 id="hmVerdict">${esc(v.text)}</h2>
       ${b && b.available ? `<p class="hm-lead">${b.overall ? `Capacity ${esc(String(b.overall.text || '').toLowerCase())}: ` : ''}${esc(b.headline || '')} <button class="link-btn" type="button" data-nav-link="executive">Xem điều hành</button></p>` : ''}
     </section>
     <div id="homeAiBrief"></div>
-    <div class="hm-domains" role="group" aria-label="Lọc theo miền">${domains}</div>
+    ${domains}
     ${d.error ? uiError(d.error, 'data-home-refresh') : ''}
     ${d.unavailable.length ? `<p class="criteria-status">Tạm thời không đọc được: ${esc(d.unavailable.join(', '))}.</p>` : ''}
     <section class="hm-split panel" aria-label="Hộp việc">
@@ -287,6 +307,7 @@ function homeBind() {
     const t = (s) => e.target.closest(s);
     let b;
     if (t('[data-home-refresh]')) return renderHomeView(true);
+    if (t('[data-home-jump]')) { const l = $('#homeMount .hm-rows'); if (l) { l.scrollIntoView({ block: 'start' }); l.focus(); } return; }
     if ((b = t('[data-home-ai]'))) return homeAiBrief(b);
     if ((b = t('[data-home-view]'))) {
       const was = homeState.view; homeState.view = b.dataset.homeView;

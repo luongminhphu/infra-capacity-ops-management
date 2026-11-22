@@ -93,7 +93,6 @@ details.sp-more>summary .n{min-width:18px;height:18px;padding:0 5px;border-radiu
 /* Be Vietnam Pro is wider than Inter: give data cells room so numbers never overlap */
 .sm-grid{grid-template-columns:repeat(auto-fill,minmax(270px,1fr));}
 .sm-row{grid-template-columns:40px minmax(0,1fr) 62px;}
-.hm-domains{grid-template-columns:repeat(auto-fit,minmax(230px,1fr));}
 code,.code,.ref-code,td.code-cell{font-family:var(--font-mono);font-size:max(12px,.92em);}   /* never under 12 px (MASTER §4) */
 /* UI 11 (ui-ux-pro-max review): disclosure targets ≥ 24 px, file input kept inside its dropzone */
 summary{min-height:24px;}

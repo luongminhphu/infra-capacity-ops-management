@@ -741,3 +741,19 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 }
 /* Entity card header: status scoped by a label (Capacity / open events), pill + caption on one line. */
 .en-open{display:inline-flex;align-items:center;gap:var(--space-1);margin-left:var(--space-2);font-size:var(--fs-caption);font-weight:var(--fw-regular);vertical-align:middle;}
+/* Home: domain filter strip (groups of modules with open work + folded "N mục AN TOÀN"); after the inbox on narrow screens. */
+.hm-strip{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--space-3) var(--space-5);}
+.hm-grp{display:flex;flex-direction:column;gap:var(--space-1);min-width:0;}
+.hm-grp-h{white-space:nowrap;font-size:var(--fs-caption);font-weight:var(--fw-semibold);color:var(--text-secondary);}
+.hm-chips{display:flex;flex-wrap:wrap;gap:var(--space-1);}
+.hm-chip{display:inline-flex;align-items:center;gap:6px;height:var(--control-h-sm);padding:0 var(--space-2);border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-primary);font-size:var(--fs-body-sm);white-space:nowrap;}
+.hm-chip:hover{background:var(--overlay-hover);}
+.hm-chip.active{background:var(--selected-bg);border-color:var(--brand);}
+.hm-chip .hm-lv{grid-row:auto;margin-top:0;}
+.hm-chip b{font-variant-numeric:var(--numeric-features);}
+.hm-safe{align-self:flex-end;}
+.hm-safe summary{cursor:pointer;font-size:var(--fs-body-sm);color:var(--text-secondary);min-height:var(--control-h-sm);display:flex;align-items:center;}
+.hm-safe[open]{flex-basis:100%;}
+.hm-safe .hm-chips{margin-top:var(--space-1);}
+@media (max-width:1023px){.hm-strip{order:3;}}
+.hm-grp-h .muted-sub{display:inline;margin-left:var(--space-1);font-weight:var(--fw-regular);}
