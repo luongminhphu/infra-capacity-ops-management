@@ -156,8 +156,13 @@ function homeDomainStrip(d) {
     groups.get(e).push(chip(key, s));
   });
   const label = (e) => { const r = Object.values(PAGE_ROUTE).find(x => x.entry && x.entry.key === e); return r ? r.entry.label : 'Khác'; };
-  const blocks = [...groups].map(([e, chips]) => `<div class="hm-grp"><span class="hm-grp-h">${esc(label(e))}${per[e] ? ` <span class="muted-sub">${esc(fmtInt(per[e].n))} việc</span>` : ''}</span>
-      <div class="hm-chips">${chips.join('')}</div></div>`).join('');
+  const blocks = [...groups].map(([e, chips]) => {
+    const lv = per[e] && per[e].crit ? 'crit' : per[e] && per[e].hot ? 'bad' : 'warn';
+    const open = chips.some(c => c.includes(' active"'));
+    return `<details class="hm-grp"${open ? ' open' : ''}><summary class="hm-grp-h"><span class="hm-lv lv-${lv}" aria-hidden="true"></span>${esc(label(e))}${
+      per[e] ? ` <b>${esc(fmtInt(per[e].n))}</b><span class="sr-only"> việc</span>` : ''}</summary>
+      <div class="hm-chips">${chips.join('')}</div></details>`;
+  }).join('');
   const quiet = safe.length ? `<details class="hm-safe"><summary>${esc(fmtInt(safe.length))} miền không có việc</summary><div class="hm-chips">${safe.join('')}</div></details>` : '';
   if (!blocks && !quiet) return '';
   const nav = `<nav class="hm-strip" aria-label="Lọc Hộp việc theo miền">${blocks}${quiet}</nav>`;
@@ -208,6 +213,9 @@ function homeRender() {
       <div class="hm-list">
         <div class="hm-toolbar"><div class="hm-views" role="group" aria-label="Chế độ xem">${views}</div>
           <button class="btn btn-ghost btn-sm" type="button" data-home-refresh title="Đọc lại từ mọi module"><i data-lucide="refresh-cw"></i><span class="sr-only">Làm mới</span></button></div>
+        ${(homeState.level || homeState.source) && homeState.view !== 'done' && items.length ? `<div class="hm-bulk"><span>${esc(fmtInt(Math.min(items.length, HOME_BULK_MAX)))} việc đang lọc:</span>
+          <button class="btn btn-secondary btn-sm" type="button" data-home-bulk="snooze">Ẩn 7 ngày tất cả</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-home-bulk="done">Đánh dấu xong tất cả</button></div>` : ''}
         ${homeState.level || homeState.source ? `<div class="hm-filters">${homeState.level ? `<button class="chip-x" type="button" data-home-level="">Mức: ${esc(HOME_LEVEL_TEXT[homeState.level])} ✕</button>` : ''}${homeState.source ? `<button class="chip-x" type="button" data-home-source="">${esc((d.sources[homeState.source] || {}).label || '')} ✕</button>` : ''}</div>` : ''}
         ${groups ? `<ul class="hm-rows" role="listbox" tabindex="0" aria-label="Việc, sắp theo mức">${groups}</ul>`
           : uiEmpty(homeState.view === 'done' ? 'Chưa có việc nào được đánh dấu xong hay tạm ẩn.' : homeState.view === 'mine' ? 'Chưa có việc nào giao cho bạn.' : 'Không có việc cần xử lý theo bộ lọc này.')}
@@ -286,19 +294,28 @@ async function homeAck(key, action) {
   const next = items[idx + 1] || items[idx - 1];
   homeState.selected = action === 'undo' ? key : next ? next.key : '';
   await renderHomeView();
-  if (action !== 'undo' && it) homeUndoToast(key, `${action === 'done' ? 'Đã đánh dấu xong' : 'Đã ẩn 7 ngày'}: ${homeCleanTitle(it.title)}`);
+  if (action !== 'undo' && it) homeUndoToast([key], `${action === 'done' ? 'Đã đánh dấu xong' : 'Đã ẩn 7 ngày'}: ${homeCleanTitle(it.title)}`);
+}
+
+const HOME_BULK_MAX = 200;      // same cap as the API
+async function homeAckMany(keys, action) {
+  await apiRequest('/inbox/ack', { method: 'POST', body: JSON.stringify({ keys, action, days: 7 }) });
+  homeInboxShared = null;
+  if (action !== 'undo') homeState.selected = '';
+  await renderHomeView();
+  if (action !== 'undo') homeUndoToast(keys, `${action === 'done' ? 'Đã đánh dấu xong' : 'Đã ẩn 7 ngày'} ${fmtInt(keys.length)} việc.`);
 }
 
 /* One key marks an item done: offer "Hoàn tác" for a few seconds (same ack API, action undo). */
 let homeToastTimer = null;
-function homeUndoToast(key, text) {
+function homeUndoToast(keys, text) {
   let t = document.getElementById('homeToast');
   if (!t) { t = document.createElement('div'); t.id = 'homeToast'; t.className = 'hm-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
   t.innerHTML = `<span>${esc(text)}</span><button class="btn btn-secondary btn-sm" type="button">Hoàn tác</button>`;
   t.hidden = false;
   t.querySelector('button').onclick = async () => {
     t.hidden = true;
-    try { await homeAck(key, 'undo'); } catch (err) { uiAlert(err.message); }
+    try { if (keys.length === 1) await homeAck(keys[0], 'undo'); else await homeAckMany(keys, 'undo'); } catch (err) { uiAlert(err.message); }
   };
   clearTimeout(homeToastTimer);
   homeToastTimer = setTimeout(() => { t.hidden = true; }, 8000);
@@ -370,6 +387,14 @@ function homeBind() {
     const t = (s) => e.target.closest(s);
     let b;
     if (t('[data-home-refresh]')) return renderHomeView(true);
+    if ((b = t('[data-home-bulk]'))) {
+      const keys = homeVisibleItems().filter(i => !i.ack).slice(0, HOME_BULK_MAX).map(i => i.key);
+      const what = b.dataset.homeBulk === 'done' ? 'đánh dấu xong' : 'ẩn 7 ngày';
+      if (!keys.length || !(await uiConfirm(`Bạn muốn ${what} ${fmtInt(keys.length)} việc đang lọc? Có thể hoàn tác ngay sau đó.`))) return;
+      b.disabled = true;
+      try { await homeAckMany(keys, b.dataset.homeBulk); } catch (err) { uiAlert(err.message); b.disabled = false; }
+      return;
+    }
     if ((b = t('[data-home-more]'))) { homeState.more[b.dataset.homeMore] = true; return homeRender(); }
     if (t('[data-home-back]')) return homeOpenDetail(false);
     if (t('[data-home-jump]')) { const l = $('#homeMount .hm-rows'); if (l) { l.scrollIntoView({ block: 'start' }); l.focus(); } return; }
