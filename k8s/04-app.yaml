@@ -23,15 +23,15 @@ spec:
       labels:
         app: ico-app
     spec:
-      # PVC ico-files là ReadWriteOnce (Longhorn): chỉ gắn được vào MỘT node, nhiều pod trên cùng node dùng chung
-      # được. Vì vậy các pod ico-app được xếp cùng node — đủ cho deploy không gián đoạn, chưa chịu được hỏng node.
-      # Muốn chịu hỏng node: đổi ico-files sang ReadWriteMany (Longhorn RWX, cần nfs-common trên các node), xoá khối
-      # podAffinity dưới đây và thay bằng podAntiAffinity (preferred) theo kubernetes.io/hostname.
+      # PVC ico-files-rwx là ReadWriteMany: pod ở node nào cũng gắn được. Ưu tiên (không bắt buộc) mỗi pod web một node
+      # để hỏng một node vẫn còn pod phục vụ; HPA vượt số node thì pod được xếp chung, không bị Pending.
       affinity:
-        podAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            - labelSelector: { matchLabels: { app: ico-app } }
-              topologyKey: kubernetes.io/hostname
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector: { matchLabels: { app: ico-app } }
+                topologyKey: kubernetes.io/hostname
       # Đủ thời gian trả lời nốt request (preStop chờ Service gỡ pod khỏi danh sách trước khi tắt).
       terminationGracePeriodSeconds: 30
       # Package GHCR private: kéo image bằng Secret ghcr-pull-secret (PAT classic, quyền read:packages),
@@ -88,7 +88,7 @@ spec:
           # optional: pod vẫn chạy khi chưa tạo ConfigMap (đồng bộ NetBackup sẽ báo thiếu file CA).
           configMap: { name: ico-nbu-ca, optional: true }
         - name: ico-files
-          persistentVolumeClaim: { claimName: ico-files }
+          persistentVolumeClaim: { claimName: ico-files-rwx }
 ---
 # Khi drain node / nâng cấp cụm: luôn còn ít nhất 1 pod phục vụ.
 apiVersion: policy/v1

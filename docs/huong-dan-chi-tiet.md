@@ -1734,7 +1734,7 @@ Tài khoản Entra lấy vai trò từ app role `ICO.Spend.Viewer` / `ICO.Spend.
 nhập sau). Tài khoản cục bộ do admin gán ở Cài đặt → Chi phí & nhắc hạn → Vai trò người dùng. Nếu
 `ENTRA_ALLOWED_ROLES` đang giới hạn người vào app, thêm các role trên vào đó.
 
-**Lưu file**: volume `/data/files` — PVC `ico-files` (`k8s/05-files-pvc.yaml`, Longhorn 10Gi, nhớ đưa vào kế
+**Lưu file**: volume `/data/files` — PVC `ico-files-rwx` (`k8s/05-files-pvc.yaml`, Longhorn RWX 10Gi, nhớ đưa vào kế
 hoạch backup) hoặc volume `ico_files` trong docker-compose. File lưu dưới tên ngẫu nhiên; tên gốc chỉ là metadata.
 
 **Giai đoạn 2 — Capex và tự sinh Opex dự kiến (đã có)**
@@ -2159,7 +2159,8 @@ sẵn của cụm — manifest không tạo namespace). Thư mục `k8s/` khớp
 | `02-secret.example.yaml` | Mẫu `ico-secrets` — Postgres, JWT, admin, mật khẩu vCenter, user/mật khẩu NetBackup. Bản thật `02-secret.yaml` nằm trong `.gitignore`. |
 | `03-postgres.yaml` | StatefulSet + Service headless `ico-postgres` (PVC 20Gi, StorageClass `longhorn` — cụm không có StorageClass mặc định). |
 | `04-app.yaml` | Deployment `ico-app` — pod **web** (`ENABLE_SCHEDULER=false`: chỉ phục vụ giao diện / API), init `wait-postgres`, mount CA NetBackup từ ConfigMap `ico-nbu-ca` + Service NodePort `30080`. |
-| `05-files-pvc.yaml` | PVC file của module Chi phí & Hợp đồng IT. |
+| `05-files-pvc.yaml` | PVC `ico-files-rwx` (Longhorn **ReadWriteMany**) cho file của module Chi phí & Hợp đồng IT, gắn vào mọi pod web và worker. |
+| `migrate-files-rwx.yaml` | Job chạy một lần: chép file từ PVC cũ `ico-files` (RWO) sang `ico-files-rwx`. Không nằm trong kustomization. |
 | `06-worker.yaml` | Deployment `ico-worker` — 1 pod **worker** (`ENABLE_SCHEDULER=true`): lịch poll, dựng sổ CI, gán owner, cảnh báo, nhắc hạn, retention. Chỉ pod này tranh quyền leader. |
 | `nbu-ca.sh` | Lấy CA của NetBackup (gốc `nbatd` + trung gian `broker`), kiểm tra, tạo/cập nhật ConfigMap `ico-nbu-ca`. |
 | `07-hpa.yaml` | HPA `ico-app`: tự thêm / bớt pod web 2–6 theo CPU (70 % của request 500m). Cần metrics-server. |
@@ -2180,8 +2181,9 @@ Thiết kế và số đo: `docs/design/architecture-review-2026-11.md`.
   - Hộp việc dùng chung qua bảng `cache_entry`;
   - đếm đăng nhập sai qua bảng `login_failure`, nên N pod không nới giới hạn dò mật khẩu ra N lần.
 
-  Deployment `ico-app` không khai `replicas` (HPA quyết định). Giới hạn còn lại: PVC `ico-files` RWO nên mọi pod nằm
-  trên một node.
+  Deployment `ico-app` không khai `replicas` (HPA quyết định). PVC file là RWX và pod web ưu tiên mỗi pod một node
+  (`podAntiAffinity` preferred), nên hỏng một node vẫn còn pod phục vụ. Có nhiều pod hơn số node thì pod được xếp
+  chung, không bị treo ở Pending.
 - **Ngân sách kết nối DB**:
   - Pod web: `DB_POOL_SIZE` 6 + `DB_MAX_OVERFLOW` 6.
   - Worker: 10 + 10 (ghi đè trong `06-worker.yaml`).
@@ -2395,16 +2397,51 @@ kubectl diff -k k8s/
   ```
 - Không truyền mật khẩu qua `kubectl run` (lệnh và output được ghi vào log container).
 
+### Chuyển `ico-files` sang RWX (một lần)
+
+Bản trước dùng PVC `ico-files` (ReadWriteOnce): mọi pod phải nằm chung một node. PVC đã có thì không đổi
+`accessModes` được, nên phải tạo PVC mới `ico-files-rwx` và chép dữ liệu sang. Ứng dụng ngừng phục vụ trong lúc chép,
+thường vài phút với 10Gi.
+
+1. Kiểm tra mọi node có NFS client (Longhorn RWX cần), ví dụ trên Ubuntu `dpkg -l nfs-common`. Thiếu thì cài
+   `nfs-common` (hoặc `nfs-utils` trên RHEL) trước.
+2. Backup DB (mục *Backup database*) và tạo snapshot Longhorn cho volume của `ico-files` trên Longhorn UI.
+3. Tạo PVC mới:
+   ```bash
+   kubectl -n $NS apply -f k8s/05-files-pvc.yaml && kubectl -n $NS get pvc ico-files-rwx
+   ```
+4. Dừng mọi pod đang ghi file. Khi `replicas` bằng 0 thì HPA không tự bật lại pod.
+   ```bash
+   kubectl -n $NS scale deploy/ico-app deploy/ico-worker --replicas=0
+   ```
+5. Chép và kiểm tra. Job so md5 từng file hai bên, lệch thì báo lỗi. Job từ chối chạy nếu PVC mới đã có dữ liệu.
+   ```bash
+   kubectl -n $NS apply -f k8s/migrate-files-rwx.yaml && kubectl -n $NS wait --for=condition=complete job/ico-migrate-files-rwx --timeout=1800s; kubectl -n $NS logs job/ico-migrate-files-rwx
+   ```
+6. Áp dụng manifest mới (pod gắn `ico-files-rwx`, đổi sang anti-affinity) rồi bật lại pod:
+   ```bash
+   kubectl -n $NS apply -k k8s/ && kubectl -n $NS scale deploy/ico-app --replicas=2 && kubectl -n $NS scale deploy/ico-worker --replicas=1
+   ```
+7. Mở vài hợp đồng / file đính kèm trên trang Chi phí để kiểm tra. Kiểm `kubectl -n $NS get pods -o wide`: các pod
+   web nằm ở node khác nhau.
+8. Sau vài ngày chạy ổn định, xoá Job và PVC cũ:
+   ```bash
+   kubectl -n $NS delete job/ico-migrate-files-rwx pvc/ico-files
+   ```
+
+Quay lại bản cũ (trước bước 8): scale về 0, áp dụng lại manifest của bản trước (PVC `ico-files` còn nguyên dữ liệu
+cũ). File tải lên sau bước 6 chỉ nằm ở `ico-files-rwx`.
+
 ### Lưu ý
 
-- **`ico-app` chạy 2 replica, `RollingUpdate`** (deploy không gián đoạn). Web chạy trên mọi pod; job nền (poll
-  vCenter / NetBackup, cảnh báo Discord, dọn dữ liệu, nhắc hạn Chi phí) chỉ chạy ở **pod leader** — pod giữ advisory
-  lock trên PostgreSQL (`app/leader.py`). Leader tắt (deploy, lỗi, mất node) thì pod kia nhận việc trong ~15 giây.
-  `/api/health/ready` trả `checks.scheduler.leader` cho biết pod nào đang là leader.
-  - PVC `ico-files` là `ReadWriteOnce` nên hai pod được xếp **cùng node** (`podAffinity`): đủ cho deploy không gián
-    đoạn, chưa chịu được hỏng node. Muốn chịu hỏng node: chuyển `ico-files` sang Longhorn **RWX** (cần `nfs-common`
-    trên các node), bỏ `podAffinity`, thêm `podAntiAffinity` (xem ghi chú trong `04-app.yaml`).
-  - Giới hạn đăng nhập sai và giới hạn yêu cầu MCP tính riêng theo pod (thực tế ≤ 2 × mức cấu hình).
+- **`ico-app` chạy 2–6 pod web (HPA), `RollingUpdate`** (deploy không gián đoạn). Job nền chạy ở `ico-worker`:
+  poll vCenter / NetBackup, cảnh báo Discord, dọn dữ liệu, nhắc hạn Chi phí. Chỉ **pod leader** chạy job nền — pod giữ
+  advisory lock trên PostgreSQL (`app/leader.py`). `/api/health/ready` trả `checks.scheduler.leader` cho biết pod nào
+  đang là leader.
+  - PVC `ico-files-rwx` là Longhorn **RWX** (phục vụ qua NFS), nên pod web và worker chạy được ở node bất kỳ. Pod web
+    ưu tiên mỗi pod một node. Mọi node phải có `nfs-common` / `nfs-utils`, không thì pod mới kẹt ở `ContainerCreating`
+    với lỗi mount.
+  - Giới hạn đăng nhập sai dùng chung mọi pod (bảng `login_failure`). Giới hạn yêu cầu MCP vẫn tính riêng theo pod.
   - PostgreSQL vẫn 1 instance — là điểm đơn còn lại; backup DB theo mục *Backup database*.
 - Sửa ConfigMap / Secret xong phải `kubectl -n $NS rollout restart deploy/ico-app deploy/ico-worker` (env không tự nạp lại).
 - `cattle-monitoring-system` là namespace của Rancher Monitoring: **không gỡ / cài lại Rancher Monitoring**

@@ -23,12 +23,7 @@ spec:
       labels:
         app: ico-worker
     spec:
-      # Dùng chung PVC ico-files (ReadWriteOnce) với pod web → cùng node (xem ghi chú trong 04-app.yaml).
-      affinity:
-        podAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            - labelSelector: { matchLabels: { app: ico-app } }
-              topologyKey: kubernetes.io/hostname
+      # PVC ico-files-rwx (ReadWriteMany) dùng chung với pod web: worker chạy ở node nào cũng được.
       # Đủ để nhả khoá leader và ghi nốt kết quả một bước đang chạy; đồng bộ đang dở được ghi nguyên tử (hoặc không ghi).
       terminationGracePeriodSeconds: 60
       imagePullSecrets:
@@ -73,4 +68,4 @@ spec:
         - name: nbu-ca
           configMap: { name: ico-nbu-ca, optional: true }
         - name: ico-files
-          persistentVolumeClaim: { claimName: ico-files }
+          persistentVolumeClaim: { claimName: ico-files-rwx }

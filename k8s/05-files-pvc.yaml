@@ -1,17 +1,18 @@
-# File của module Chi phí & Hợp đồng IT (file đính kèm Opex, hợp đồng, tờ trình) — gắn vào ico-app tại /data/files.
-# ReadWriteOnce: một node gắn volume, các pod ico-app được xếp cùng node (podAffinity trong 04-app.yaml) nên
-# 2 replica + RollingUpdate vẫn dùng chung được. Muốn các pod ở khác node (chịu hỏng node): ReadWriteMany
-# (Longhorn RWX) — xem ghi chú trong 04-app.yaml. Đổi accessModes của PVC đã có cần tạo PVC mới và chép dữ liệu.
-# Đưa PVC này vào kế hoạch backup (snapshot Longhorn) cùng với database.
+# File của module Chi phí & Hợp đồng IT (file đính kèm Opex, hợp đồng, tờ trình) — gắn vào ico-app và ico-worker tại
+# /data/files. ReadWriteMany (Longhorn RWX, phục vụ qua NFS — mọi node phải có nfs-common / nfs-utils): pod ở nhiều node
+# cùng gắn được, nên HPA trải pod web ra các node và cụm chịu được hỏng một node.
+# PVC cũ `ico-files` (ReadWriteOnce) không đổi accessModes được: chuyển dữ liệu một lần bằng k8s/migrate-files-rwx.yaml
+# theo docs/huong-dan-chi-tiet.md (mục “Chuyển ico-files sang RWX”), rồi mới xoá PVC cũ.
+# Đưa PVC này vào kế hoạch backup (snapshot / backup Longhorn) cùng với database.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: ico-files
+  name: ico-files-rwx
   namespace: cattle-monitoring-system
   labels:
     app: ico-app
 spec:
-  accessModes: ["ReadWriteOnce"]
+  accessModes: ["ReadWriteMany"]
   # Cụm không có StorageClass mặc định — chỉ định rõ như PVC của Postgres.
   storageClassName: longhorn
   resources:

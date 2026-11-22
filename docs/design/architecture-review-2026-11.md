@@ -112,7 +112,7 @@ Chưa làm:
 - `/api/health-score/entity` vẫn tính cả báo cáo (rẻ, chỉ đọc sổ CI + sự kiện mở).
 - `perf_buckets`: lần gộp đụng UNIQUE đã được đưa lại hàng đợi và gộp ở lượt sau, nên giữ nguyên.
 - Bỏ tầng giờ của metric và xoá index thừa: cần `pg_stat_user_indexes` trên dữ liệu thật trước.
-- PVC RWX + anti-affinity: quyết định hạ tầng; worker vẫn cùng node với web vì PVC RWO.
 
 Làm thêm: HPA 2–6 pod web (`k8s/07-hpa.yaml`), ngân sách kết nối DB (web 6 + 6, worker 10 + 10, kiểm bằng
 `tests/test_k8s_budget.py`), đếm đăng nhập sai dùng chung giữa pod (bảng `login_failure`).
+PVC file chuyển sang Longhorn RWX (`ico-files-rwx`) + `podAntiAffinity` ưu tiên cho pod web; Job `k8s/migrate-files-rwx.yaml` chép dữ liệu một lần.
