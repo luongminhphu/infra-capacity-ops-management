@@ -843,7 +843,7 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 @media (min-width:1024px){.bk-head-fold > summary{display:none;}}
 /* Touch: every tappable text is at least 44 px tall below 1024 px (MASTER §5). */
 @media (max-width:1023px){
-  .verdict-inbox .link-btn,.verdict-inbox a,.hm-inc a,.en-crumbs a,.rpt-chip,.inc-more summary,.rpt-opts summary,.bk-more summary,.bk-head-fold summary,
+  .hm-inc a,.en-crumbs a,.rpt-chip,.inc-more summary,.rpt-opts summary,.bk-more summary,.bk-head-fold summary,
   .hm-lead .link-btn,.verdict-more summary{display:inline-flex;align-items:center;min-height:44px;}
 }
 /* Phones: the inbox views and the incident chips wrap to a second row, every choice in sight (no hidden "Đã xong"). */
@@ -878,3 +878,13 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 @media (max-width:760px){.en-back-t{display:none;}}
 /* Tables inside a card: the card is the frame ("flat" means no second border). */
 .table-scroll-flat{border:0;border-radius:0;}
+/* Inbox rows: the brief is built from data ("N đối tượng: A, B và M khác"), so no clamp cuts a name. */
+#homeMount .hm-row .hm-m{display:block;-webkit-line-clamp:unset;overflow:visible;}
+/* Sự cố: status views share the inbox's control. */
+.inc-filters .hm-views{flex:0 1 auto;}
+/* Page tabs on phones: a fade only while tabs are hidden to the right. */
+@media (max-width:760px){
+  .page-tabs.has-more:not(.page-tabs-grouped){-webkit-mask-image:linear-gradient(to right,#000 80%,transparent);mask-image:linear-gradient(to right,#000 80%,transparent);}
+}
+/* Links inside a sentence: a 44 px hit area on phones without opening a gap between the lines. */
+@media (max-width:1023px){.verdict-inbox a{padding-block:12px;}}

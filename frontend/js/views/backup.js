@@ -295,7 +295,7 @@ function bkClientSelect(name, focus) {
   st.clientSel = name;
   const list = $('#bkClientList');
   if (!list) return;
-  uiListSelect('#bkClientList', 'bkClient', name);
+  uiListSelect('#bkClientList', 'bkClient', name, focus);
   const all = st.summary.clients || [];
   const i = all.findIndex(c => c.client === name);
   $('#bkClientDetail').innerHTML = bkClientDetail(i >= 0 ? { ...all[i], _i: i } : null);

@@ -12,7 +12,7 @@ const homeState = { show: 'open', view: 'open', level: '', source: '', data: nul
 const agState = { days: 120, kind: '', data: null, bound: false };
 const HOME_LEVEL_TONE = { crit: 'crit', bad: 'bad', warn: 'warn', task: 'na', info: 'na' };
 const HOME_LEVEL_TEXT = { crit: 'VƯỢT NGƯỠNG', bad: 'CẢNH BÁO', warn: 'THEO DÕI', task: 'Chờ xử lý', info: 'Thông tin' };
-const HOME_GROUPS = [['crit', 'Vượt ngưỡng'], ['bad', 'Cảnh báo'], ['warn', 'Theo dõi'], ['task', 'Chờ xử lý'], ['info', 'Thông tin']];
+const HOME_GROUPS = ['crit', 'bad', 'warn', 'task', 'info'].map(l => [l, UI_GROUP_LABEL[l]]);
 const HOME_VIEWS = [['open', 'Cần xử lý'], ['mine', 'Giao cho tôi'], ['unassigned', 'Chưa giao'], ['done', 'Đã xong']];
 const HOME_SOURCE_PAGE = { capacity: 'dashboard', backup: 'bk-overview', license: 'lic-assess', spend: 'spend-overview' };
 const AG_KIND = { opex: 'Opex hết hạn', payment: 'Đợt thanh toán', license: 'License hết hạn', quote: 'Báo giá hết hiệu lực' };
@@ -107,10 +107,21 @@ function homeListParts(text) {
   return parts.length > 3 && parts.every(p => p.length <= 80 && !/[.:;]\s/.test(p)) ? parts : null;
 }
 const homeListCut = (text) => /…\s*$/.test(String(text || ''));   // the module cut the list: its length is not the count
+/* Object name of an event title: "VM x: 1 snapshot…" → "VM x"; "Alarm A — DS-01" → "DS-01". */
+const homeObjName = (t) => { const s = String(t || ''); return s.includes(' — ') ? s.split(' — ').pop() : s.split(/:\s/)[0]; };
+function homeRowBrief(i, context) {
+  const ev = i.events || [];
+  if ((i.objects || 0) > 1 && ev.length) {
+    const names = [...new Set(ev.map(e => homeObjName(e.title)))].slice(0, 2);   // one datastore can raise two alarms
+    return `${fmtInt(i.objects)} đối tượng: ${names.join(', ')}${i.objects > 2 ? ` và ${fmtInt(i.objects - 2)} khác` : ''}`;
+  }
+  return homeBrief(context);
+}
 function homeBrief(text) {
   const parts = homeListParts(text);
   if (!parts) return text;
-  return `${homeListCut(text) ? 'Nhiều' : fmtInt(parts.length)} đối tượng: ${parts.slice(0, 2).join(', ')}, …`;
+  return homeListCut(text) ? `Nhiều đối tượng: ${parts.slice(0, 2).join(', ')} và các đối tượng khác`
+    : `${fmtInt(parts.length)} đối tượng: ${parts.slice(0, 2).join(', ')} và ${fmtInt(parts.length - 2)} khác`;
 }
 
 /* "context → action" (rule text of the modules) → { context, action }. */
@@ -200,7 +211,7 @@ function homeRender() {
         <span class="hm-lv lv-${esc(HOME_LEVEL_TONE[i.level])}" aria-hidden="true"></span>
         <span class="hm-t">${esc(homeCleanTitle(i.title))}</span>
         <span class="hm-r">${i.assignee ? `<b>${esc(i.assignee.displayName)}</b>` : ''}${esc(i.sourceLabel)}</span>
-        <span class="hm-m">${esc(i.due ? `Hạn ${spDateSafe(i.due)} · ` : '')}${esc(homeBrief(sd.context))}</span>
+        <span class="hm-m">${esc(i.due ? `Hạn ${spDateSafe(i.due)} · ` : '')}${esc(homeRowBrief(i, sd.context))}</span>
         <span class="sr-only">Mức ${esc(i.levelLabel)}</span></li>`;
     }).join('') + (rest > 0 ? `<li class="hm-more" role="presentation"><button class="link-btn" type="button" data-home-more="${esc(lvl)}">Xem thêm ${esc(fmtInt(rest))} việc ${esc(label.toLowerCase())}</button></li>` : '');
   }).join('');

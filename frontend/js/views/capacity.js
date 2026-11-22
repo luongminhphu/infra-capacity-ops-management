@@ -172,25 +172,6 @@ function renderDashboardCharts() {
     options: { maintainAspectRatio:false, plugins:{legend:{labels:{color:colors.text}}}, scales:{ x:{ticks:{color:colors.muted},grid:{color:colors.divider}}, y:{beginAtZero:true,ticks:{color:colors.muted},grid:{color:colors.divider}} } }
   });
 
-  const cpuOcMax = appState.policy.cpuOvercommitMax;
-  const ramOcMax = appState.policy.ramOvercommitMax;
-  // y fits the bars (a far CPU limit, 6,0x, squashed every bar under 1x), on 0,5 steps; a limit above it is named "ngoài trục"
-  const ocTop = Math.max(ramOcMax, 1.5 * Math.max(1, ...clusterRows.flatMap(c => [c.model.cpuOvercommit || 0, c.model.ramOvercommit || 0])));
-  const ocMax = Math.ceil(ocTop * 2) / 2;
-  const limitLabel = (what, v) => `Ngưỡng ${what} (${fmtNum(v, 1)}x${v > ocMax ? ', ngoài trục' : ''})`;
-  appState.charts.overcommit = new Chart($('#chartOvercommit'), {
-    data: {
-      labels: clusterRows.map(c => c.name),
-      datasets: [
-        { type:'bar', label:'CPU overcommit (x)', data: clusterRows.map(c => Number((c.model.cpuOvercommit||0).toFixed(2))), backgroundColor: colors.series[0], borderRadius: 3 },
-        { type:'bar', label:'RAM overcommit (x)', data: clusterRows.map(c => Number((c.model.ramOvercommit||0).toFixed(2))), backgroundColor: colors.series[1], borderRadius: 3 },
-        { type:'line', label: limitLabel('CPU', cpuOcMax), data: clusterRows.map(() => cpuOcMax), borderColor: colors.text, borderWidth: 1.5, borderDash: [6,4], pointRadius: 0, fill: false },  // limits in ink, not status colors
-        { type:'line', label: limitLabel('RAM', ramOcMax), data: clusterRows.map(() => ramOcMax), borderColor: colors.muted, borderWidth: 1.5, borderDash: [2,3], pointRadius: 0, fill: false }
-      ]
-    },
-    options: { maintainAspectRatio:false, plugins:{legend:{labels:{color:colors.text}}}, scales:{ x:{ticks:{color:colors.muted},grid:{color:colors.divider}}, y:{beginAtZero:true,
-      max: ocMax, ticks:{color:colors.muted, stepSize: 0.5},grid:{color:colors.divider}} } }
-  });
 }
 /* =========================================================
    Render: Compliance & Inventory views

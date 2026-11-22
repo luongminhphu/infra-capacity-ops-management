@@ -142,7 +142,16 @@ function renderPageTabs(route) {
   }).join('')}</select></label>`;
   bar.innerHTML = all ? pick + all.map(([label, inGroup], i) => `<div class="tab-group" role="group"${label ? ` aria-labelledby="ptg-${i}"` : ''}>${
     label ? `<span class="tab-group-label" id="ptg-${i}">${esc(label)}</span>` : ''}${inGroup.map(tab).join('')}</div>`).join('') : tabs.map(tab).join('');
+  const act = bar.querySelector('.sim-tab.active');
+  if (!all && act && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = Math.max(0, act.offsetLeft - bar.offsetLeft - 16);
+  pageTabsFade();
 }
+/* "More to the right" fade while a scrolled tab row hides tabs (none once scrolled to the end). */
+function pageTabsFade() {
+  const bar = $('#pageTabs');
+  if (bar) bar.classList.toggle('has-more', bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 2);
+}
+document.addEventListener('scroll', (e) => { if (e.target && e.target.id === 'pageTabs') pageTabsFade(); }, true);
 document.addEventListener('change', (e) => { if (e.target.matches('[data-page-pick]')) navigateTo(e.target.value); });
 
 /* Show only the global filters that apply to the current page. */
