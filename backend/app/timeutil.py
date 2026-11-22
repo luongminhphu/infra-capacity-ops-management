@@ -92,3 +92,13 @@ def to_vn_date(value: dt.datetime) -> dt.date:
     still the same Vietnam day since VN is ahead of UTC) buckets onto the
     correct Vietnam-local day rather than the UTC day."""
     return _as_utc(value).astimezone(VN_TZ).date()
+
+
+def vn_to_utc(d: dt.date, hour: int = 0, minute: int = 0) -> dt.datetime:
+    """A Việt Nam wall-clock time on day `d`, as naive UTC (how datetimes are stored)."""
+    return dt.datetime(d.year, d.month, d.day, hour, minute, tzinfo=VN_TZ).astimezone(dt.timezone.utc).replace(tzinfo=None)
+
+
+def vn_day_start(value: dt.datetime) -> dt.datetime:
+    """Midnight of the Việt Nam day of `value`, as naive UTC (17:00 UTC of the day before) — the bucket for per-day rows."""
+    return vn_to_utc(to_vn_date(value))

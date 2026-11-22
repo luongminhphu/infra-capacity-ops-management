@@ -349,6 +349,8 @@ def check(lines: Sequence[Line], subtotal: Optional[Decimal], discount: Optional
     f: List[Finding] = []
     items = [(i, l) for i, l in enumerate(lines) if l.line_type == "item"]
     seen: Dict[str, int] = {}
+    # rounding slack: 1.000 đ on a VND quote; 1 unit (stated totals are stored whole) on a USD / EUR one, not 1.000 USD
+    tol = Decimal(1000) if (currency or "VND").upper() == "VND" else Decimal(1)
     computed_sum = Decimal(0)
     for i, l in items:
         if l.qty is None or l.unit_price is None or l.amount is None:
@@ -364,7 +366,7 @@ def check(lines: Sequence[Line], subtotal: Optional[Decimal], discount: Optional
         base = base_amount(l)
         if l.vat_pct is not None and l.vat_amount is not None and base is not None:
             exp_line_vat = (base * l.vat_pct / 100).quantize(Decimal(1), ROUND_HALF_UP)
-            if abs(exp_line_vat - l.vat_amount) > Decimal(1000):
+            if abs(exp_line_vat - l.vat_amount) > tol:
                 f.append(Finding("LINEVAT", "warn", f"Dòng “{l.description[:80]}”: VAT {vnd(l.vat_pct)}% của {vnd(base)} = {vnd(exp_line_vat)}, "
                                                     f"báo giá ghi {vnd(l.vat_amount)}.", i, exp_line_vat, l.vat_amount))
         amount = line_total(l)
@@ -374,7 +376,6 @@ def check(lines: Sequence[Line], subtotal: Optional[Decimal], discount: Optional
         if key and key in seen:
             f.append(Finding("DUP", "warn", f"Dòng “{l.description[:80]}” trùng với dòng {seen[key] + 1}.", i))
         seen.setdefault(key, i)
-    tol = Decimal(1000)
     comp: Dict[str, Any] = {"subtotal": computed_sum if items else None}
     if subtotal is not None and items and abs(subtotal - computed_sum) > tol:
         f.append(Finding("SUBTOTAL", "crit", f"Cộng các dòng = {vnd(computed_sum)}, báo giá ghi {vnd(subtotal)} (lệch {vnd(subtotal - computed_sum)})."

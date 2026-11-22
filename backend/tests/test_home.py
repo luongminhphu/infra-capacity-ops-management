@@ -223,6 +223,18 @@ def test_inbox_assignee_set_shown_cleared_and_permission_checked(app_, admin, ed
     assert admin.post("/api/inbox/assign", json={"key": cap["key"], "assignee": "nobody"}).status_code == 400
     assert admin.post("/api/inbox/assign", json={"key": "no-such-item", "assignee": "editor1"}).status_code == 404
     assert admin.post("/api/inbox/assign", json={"key": cap["key"], "assignee": 5}).status_code == 400
+    # An owner-portal account cannot open the inbox: not offered, and an item cannot be parked with it.
+    from app.models import User
+    from app.security import hash_password
+    db = SessionLocal()
+    if not db.query(User).filter_by(username="portal.only@corp.example").first():
+        db.add(User(username="portal.only@corp.example", password_hash=hash_password("x" * 12), email="portal.only@corp.example",
+                    access_scope="owner"))
+        db.commit()
+    db.close()
+    names = {u["username"] for u in admin.get("/api/inbox/assignees", params={"key": cap["key"]}).json()}
+    assert "portal.only@corp.example" not in names
+    assert admin.post("/api/inbox/assign", json={"key": cap["key"], "assignee": "portal.only@corp.example"}).status_code == 400
     r = editor.post("/api/inbox/assign", json={"key": cap["key"], "assignee": None})
     assert r.status_code == 200 and r.json()["assignee"] is None
     assert next(i for i in admin.get("/api/inbox").json()["items"] if i["key"] == cap["key"])["assignee"] is None

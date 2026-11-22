@@ -1767,7 +1767,10 @@ hoạch backup) hoặc volume `ico_files` trong docker-compose. File lưu dướ
 - **Không tạo trùng:** khoản đã có (cùng nội dung + nhà cung cấp + ngày bắt đầu, hoặc trùng mã) và dự án đã có (cùng
   tên + năm tài chính) được bỏ qua. Nhập lại cùng một file là an toàn.
 - **Opex nhiều năm:** các kỳ nối tiếp của cùng dịch vụ được tự liên kết *Đã gia hạn*, nên lịch sử gia hạn và kế hoạch
-  năm sau dùng được ngay.
+  năm sau dùng được ngay. Kỳ đầu của file nối tiếp một khoản đã có trong hệ thống (cùng nội dung + nhà cung cấp) cũng được
+  liên kết, và khoản cũ chuyển *Đã gia hạn*.
+- **Số tiền:** nhập số đầy đủ (vd `1.500.000.000`, có thể kèm `đ` / `VND` / `USD`). Ô viết `1,5 tỷ` hoặc `12 triệu` bị báo lỗi
+  dòng, không tự đổi.
 - **Capex:** mỗi dòng là một hạng mục; các dòng cùng tên dự án gộp thành một dự án. Dự án *Đã duyệt* tự sinh Opex gia
   hạn. Nếu đã nhập các Opex đó từ file Opex, để *Số năm bảo hành* = 0 để tránh trùng.
 

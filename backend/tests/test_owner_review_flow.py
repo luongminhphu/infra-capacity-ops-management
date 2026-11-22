@@ -288,6 +288,9 @@ def test_full_user_who_is_not_owner_admin_cannot_decide_others_items(app_, porta
     viewer = _login(app_, "viewer1")                            # full app scope, spend viewer, no owner admin
     r = viewer.put(f"/api/owner/reviews/{portal['c']}/items", json={"itemIds": [portal["rv-a1"]], "decision": "keep"})
     assert r.status_code == 404
+    # Reading is narrowed the same way: no other owner's decisions, notes or VMs.
+    assert all(c["id"] != portal["c"] for c in viewer.get("/api/owner/reviews").json()["items"])
+    assert viewer.get(f"/api/owner/reviews/{portal['c']}").status_code == 404
 
 
 def test_review_pdf_is_not_archived():

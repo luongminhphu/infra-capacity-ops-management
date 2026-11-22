@@ -648,3 +648,17 @@ def test_verdict_counts_the_worst_findings_and_names_their_areas():
     assert verdict(f, "crit") == "3 vấn đề cần xử lý ngay — Client, Độ phủ VM."
     assert verdict(f[3:], "warn") == "1 vấn đề cần theo dõi — Job."
     assert verdict(f, "ok") is None and verdict([], "crit") is None
+
+
+def test_first_saturday_calendar_is_monthly_not_weekly():
+    """NetBackup Calendar 'recurringDaysOfWeek 1:7' = first Saturday of the month: one expected Full a month (07/11/2026),
+    not every Saturday, and an RPO of about a month."""
+    import datetime as dt
+    from app.backup import client as nbu, schedule as sc
+    monthly = nbu.parse_schedule({"scheduleName": "full-monthly", "backupType": "Full Backup", "scheduleType": "Calendar",
+                                  "includeDates": {"recurringDaysOfWeek": ["1:7"]},
+                                  "startWindow": [{"dayOfWeek": 7, "startSeconds": 22 * 3600, "durationSeconds": 6 * 3600}]}, "1 years")
+    rule = sc.derive_rule({"name": "P-MONTHLY", "active": True, "schedules": [monthly]})
+    nov = [dt.date(2026, 11, 1) + dt.timedelta(days=i) for i in range(30)]
+    assert [d for d in nov if sc.expected_type(rule, d)] == [dt.date(2026, 11, 7)]
+    assert rule["fullDays"] == [] and sc.rule_rpo_hours(rule, 60) == 31 * 24 + 6 + 1

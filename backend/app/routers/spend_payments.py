@@ -144,6 +144,10 @@ def _apply(db: Session, c: Contract, p: ContractPayment, data: Dict[str, Any]) -
         if not value:
             _bad("Hợp đồng chưa có giá trị tham chiếu (Opex / Capex) để tính theo % — nhập số tiền.")
         p.amount = int((Decimal(value) * p.percent / Decimal(100)).quantize(Decimal(1), ROUND_HALF_UP))
+        others = db.query(ContractPayment.percent, ContractPayment.amount).filter(ContractPayment.contract_id == c.id,
+                                                                                  ContractPayment.id != (p.id or -1)).all()
+        if others and all(pc is not None for pc, _ in others) and sum(pc for pc, _ in others) + p.percent == 100:
+            p.amount = value - sum(a for _, a in others)     # the instalment that completes 100 % takes the rounding remainder
     else:
         _bad("Nhập số tiền hoặc tỷ lệ % của đợt.")
     due = data.get("dueDate")

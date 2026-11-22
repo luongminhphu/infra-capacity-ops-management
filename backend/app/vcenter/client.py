@@ -476,8 +476,7 @@ def collect_inventory_full(cfg: VCenterConfig, events_since: Optional[dt.datetim
         until = dt.datetime.utcnow()
         try:
             from . import events as _events
-            extra["events"] = _events.read(content, events_since or until - _events.FIRST_LOOKBACK, until)
-            extra["eventsUntil"] = until
+            extra["events"], extra["eventsUntil"] = _events.read(content, events_since or until - _events.FIRST_LOOKBACK, until)
         except (socket.timeout, TimeoutError, ConnectionError, OSError):
             raise
         except Exception:  # noqa: BLE001 — the change log is optional: the next round reads the same window again

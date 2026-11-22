@@ -162,9 +162,31 @@ def ensure_schema() -> None:
             col = next((c for c in insp.get_columns("users") if c["name"] == "username"), None)
             if col is not None and getattr(col["type"], "length", None) and col["type"].length < 255:
                 conn.execute(text("ALTER TABLE users ALTER COLUMN username TYPE VARCHAR(255)"))
-    _ensure_indexes()
-    _drop_retired_checks()
-    _ensure_checks()
+    _post_migrate()
+
+
+def _post_migrate() -> None:
+    """Index / CHECK steps run outside the startup transaction (CREATE INDEX CONCURRENTLY cannot run inside one), on one
+    autocommit connection that holds the migration lock at session level. Two pods starting together would otherwise both
+    build an index; the second could even drop the first one's build as "invalid" while it is still running. The lock is
+    polled with pg_try_advisory_lock: a waiting statement would keep a snapshot open, and CONCURRENTLY waits for those."""
+    import time
+
+    from sqlalchemy import text
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        pg = engine.dialect.name == "postgresql"
+        if pg:
+            while not conn.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": MIGRATION_LOCK_KEY}).scalar():
+                time.sleep(2)
+        try:
+            _ensure_indexes(conn)               # no lock_timeout: CONCURRENTLY waits for older transactions, by design
+            if pg:
+                conn.execute(text("SET lock_timeout = '10s'"))
+            _drop_retired_checks(conn)
+            _ensure_checks(conn)
+        finally:
+            if pg:
+                conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": MIGRATION_LOCK_KEY})
 
 
 # CHECK constraints replaced by a wider one under a new name (the new one is added by _ensure_checks):
@@ -175,18 +197,16 @@ RETIRED_CHECKS = (("budget_plan_lines", "ck_bpl_source"), ("dc_assets", "ck_dc_a
                   ("spend_notify_channels", "ck_notify_target"))
 
 
-def _drop_retired_checks() -> None:
+def _drop_retired_checks(conn) -> None:
     """PostgreSQL only (SQLite keeps the constraint of the table it created: dev / test databases are
     recreated)."""
     if engine.dialect.name != "postgresql":
         return
     from sqlalchemy import inspect, text
     tables = set(inspect(engine).get_table_names())
-    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        conn.execute(text("SET lock_timeout = '10s'"))
-        for table, name in RETIRED_CHECKS:
-            if table in tables:
-                conn.execute(text(f"ALTER TABLE {table} DROP CONSTRAINT IF EXISTS {name}"))
+    for table, name in RETIRED_CHECKS:
+        if table in tables:
+            conn.execute(text(f"ALTER TABLE {table} DROP CONSTRAINT IF EXISTS {name}"))
 
 
 MIGRATION_LOCK_KEY = 7_410_316                 # arbitrary constant shared by every ICO pod
@@ -202,7 +222,7 @@ BIG_INDEXES = (
 )
 
 
-def _ensure_indexes() -> None:
+def _ensure_indexes(conn) -> None:
     """Indexes declared on the models (Index(...), Column(index=True)) plus BIG_INDEXES, created when
     missing — create_all() never adds them to a table that already exists, so old databases drifted
     from new ones (SCH-04).
@@ -234,23 +254,20 @@ def _ensure_indexes() -> None:
                 ddl = str(CreateIndex(idx, if_not_exists=True).compile(dialect=engine.dialect))
                 wanted.append((idx.name, table.name, ddl.replace("CREATE INDEX ", "CREATE INDEX {c}", 1)
                                .replace("CREATE UNIQUE INDEX ", "CREATE UNIQUE INDEX {c}", 1)))
-    if not wanted:
-        return
-    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        for name, table, sql in wanted:
-            try:
-                if pg:
-                    bad = conn.execute(text("SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid "
-                                            "WHERE c.relname = :n AND NOT i.indisvalid"), {"n": name}).first()
-                    if bad:
-                        conn.execute(text(f"DROP INDEX CONCURRENTLY IF EXISTS {name}"))
-                conn.execute(text(sql.replace("{c}", "CONCURRENTLY " if pg else "")))
-            except Exception as exc:  # noqa: BLE001 — a missing index must not stop the app
-                log.warning("Index %s on %s not created (%s); the app works without it, only slower",
-                            name, table, type(exc).__name__)
+    for name, table, sql in wanted:
+        try:
+            if pg:
+                bad = conn.execute(text("SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid "
+                                        "WHERE c.relname = :n AND NOT i.indisvalid"), {"n": name}).first()
+                if bad:
+                    conn.execute(text(f"DROP INDEX CONCURRENTLY IF EXISTS {name}"))
+            conn.execute(text(sql.replace("{c}", "CONCURRENTLY " if pg else "")))
+        except Exception as exc:  # noqa: BLE001 — a missing index must not stop the app
+            log.warning("Index %s on %s not created (%s); the app works without it, only slower",
+                        name, table, type(exc).__name__)
 
 
-def _ensure_checks() -> None:
+def _ensure_checks(conn) -> None:
     """PostgreSQL only: CHECK constraints declared on the models but missing on a table created by an
     older release (SCH-04). Added NOT VALID (new rows are checked at once, no table scan under lock),
     then VALIDATE; old rows that break it are logged, never fatal. SQLite cannot add constraints to
@@ -263,26 +280,24 @@ def _ensure_checks() -> None:
 
     log = logging.getLogger("vco.database")
     tables = set(inspect(engine).get_table_names())
-    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        conn.execute(text("SET lock_timeout = '10s'"))
-        have = {r[0] for r in conn.execute(text("SELECT conname FROM pg_constraint WHERE contype = 'c'"))}
-        for table in Base.metadata.sorted_tables:
-            if table.name not in tables:
+    have = {r[0] for r in conn.execute(text("SELECT conname FROM pg_constraint WHERE contype = 'c'"))}
+    for table in Base.metadata.sorted_tables:
+        if table.name not in tables:
+            continue
+        for ck in table.constraints:
+            if not isinstance(ck, CheckConstraint) or not ck.name or ck.name in have:
                 continue
-            for ck in table.constraints:
-                if not isinstance(ck, CheckConstraint) or not ck.name or ck.name in have:
-                    continue
-                expr = str(ck.sqltext.compile(dialect=engine.dialect, compile_kwargs={"literal_binds": True}))
-                try:
-                    conn.execute(text(f'ALTER TABLE {table.name} ADD CONSTRAINT {ck.name} CHECK ({expr}) NOT VALID'))
-                except Exception as exc:  # noqa: BLE001
-                    log.warning("CHECK %s on %s not added (%s)", ck.name, table.name, type(exc).__name__)
-                    continue
-                try:
-                    conn.execute(text(f"ALTER TABLE {table.name} VALIDATE CONSTRAINT {ck.name}"))
-                except Exception as exc:  # noqa: BLE001 — existing rows break it: new rows are still checked
-                    log.warning("CHECK %s on %s added but old rows do not satisfy it (%s); fix them, then "
-                                "ALTER TABLE ... VALIDATE CONSTRAINT", ck.name, table.name, type(exc).__name__)
+            expr = str(ck.sqltext.compile(dialect=engine.dialect, compile_kwargs={"literal_binds": True}))
+            try:
+                conn.execute(text(f'ALTER TABLE {table.name} ADD CONSTRAINT {ck.name} CHECK ({expr}) NOT VALID'))
+            except Exception as exc:  # noqa: BLE001
+                log.warning("CHECK %s on %s not added (%s)", ck.name, table.name, type(exc).__name__)
+                continue
+            try:
+                conn.execute(text(f"ALTER TABLE {table.name} VALIDATE CONSTRAINT {ck.name}"))
+            except Exception as exc:  # noqa: BLE001 — existing rows break it: new rows are still checked
+                log.warning("CHECK %s on %s added but old rows do not satisfy it (%s); fix them, then "
+                            "ALTER TABLE ... VALIDATE CONSTRAINT", ck.name, table.name, type(exc).__name__)
 
 
 def get_db():

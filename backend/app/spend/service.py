@@ -348,23 +348,31 @@ def renew(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSettings,
         "contractRef": item.contract_ref, "poRef": item.po_ref, "billingCycle": item.billing_cycle,
         "amountNet": item.amount_net, "vatPct": item.vat_pct, "costCenterId": item.cost_center_id,
         "ownerName": item.owner_name, "ownerEmail": item.owner_email,
+        "amountGross": item.amount_gross,     # a hand-typed after-VAT amount (mixed VAT) is kept unless net / VAT change
     }
     fields = {k: data[k] for k in ("title", "contractRef", "poRef", "amountNet", "vatPct", "amountGross", "fiscalYear", "ownerName")
               if data.get(k) not in (None, "")}
     payload = {**base, **fields, "startDate": start.isoformat(), "endDate": end.isoformat(),
                "status": data.get("status") or "active"}
-    if "amountNet" in fields and "amountGross" not in fields:
+    if ("amountNet" in fields or "vatPct" in fields) and "amountGross" not in fields:
         payload.pop("amountGross", None)
     new = create(db, payload, cfg, user, request, origin="renewal")
-    new.renewed_from_id = item.id
     db.add_all([OpexAsset(opex_id=new.id, serial=a.serial, description=a.description, vcenter_key=a.vcenter_key,
                           host_name=a.host_name) for a in db.query(OpexAsset).filter_by(opex_id=item.id)])
-    before = item.status
-    bump_version(db, item)                     # SCH-01: conditional UPDATE, not `+= 1`
-    item.status = "renewed"
-    item.updated_at, item.updated_by = dt.datetime.utcnow(), user.username
-    audit(db, user, request, "spend.opex.renew", code=item.code, newCode=new.code, status=[before, "renewed"])
+    mark_renewed(db, item, new, user, request)
     return new
+
+
+def mark_renewed(db: Session, item: OpexItem, new: OpexItem, user: User, request: Optional[Request]) -> None:
+    """`new` continues `item` (Gia hạn, or a term imported from Excel): link it, close `item` as renewed (when still
+    planned / active), audit."""
+    new.renewed_from_id = item.id
+    before = item.status
+    if before in ("planned", "active"):
+        bump_version(db, item)                 # SCH-01: conditional UPDATE, not `+= 1`
+        item.status = "renewed"
+        item.updated_at, item.updated_by = dt.datetime.utcnow(), user.username
+    audit(db, user, request, "spend.opex.renew", code=item.code, newCode=new.code, status=[before, item.status])
 
 
 TRANSITIONS = {

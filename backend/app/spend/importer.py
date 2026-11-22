@@ -16,12 +16,14 @@ vendor, starting within 31 days after it ends) is imported as "Đã gia hạn" a
 successor (renewed_from), so renewal chains, the budget plan and plan-vs-actual work on old data.
 """
 import datetime as dt
+import re
 from collections import defaultdict
 from decimal import Decimal
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException, Request
-from sqlalchemy import update
+from sqlalchemy import exists, update
+from sqlalchemy.orm import aliased
 from sqlalchemy.orm import Session
 
 from ..models import User
@@ -143,9 +145,15 @@ def _date(v: Any) -> Optional[dt.date]:
     raise ValueError(f"ngày “{s[:20]}” không đọc được (dùng dd/mm/yyyy)")
 
 
+_CURRENCY_WORDS = re.compile(r"\b(vnđ|vnd|đồng|dong|usd)\b|[đ$₫]", re.IGNORECASE)
+
+
 def _money(v: Any, label: str) -> Optional[int]:
     if v in (None, ""):
         return None
+    # "1,5 tỷ" / "12 triệu": the unit word would be dropped (→ 2 đ); only a currency mark may follow the number
+    if isinstance(v, str) and re.search(r"[^\W\d_]", _CURRENCY_WORDS.sub("", v)):
+        raise ValueError(f"{label} “{v[:20]}” có chữ — nhập số đầy đủ (vd 1.500.000.000), không viết tỷ / triệu")
     d = parse_number(v)
     if d is None or d < 0:
         raise ValueError(f"{label} “{str(v)[:20]}” không phải số tiền")
@@ -335,6 +343,23 @@ def _opex_rows(db: Session, data: bytes, cfg: SpendSettings, user: User, today: 
             gap = (nxt["startDate"] - prev["endDate"]).days
             if 0 < gap <= CHAIN_GAP_DAYS + 1:
                 prev["successorRow"], nxt["predecessorRow"] = nxt["row"], prev["row"]
+    # The first new term of a chain continues an Opex already stored (imported before, or typed in): link it, or both stay
+    # "active" and next year's plan renews the contract twice.
+    vendor_ids = {r["vendorId"] for g in chains.values() for r in g if r["vendorId"]}
+    if vendor_ids:
+        succ = aliased(OpexItem)
+        stored = defaultdict(list)
+        for o in db.query(OpexItem).filter(OpexItem.vendor_id.in_(vendor_ids), OpexItem.status.in_(("planned", "active")),
+                                           ~exists().where(succ.renewed_from_id == OpexItem.id)):
+            stored[(norm_text(o.title), o.vendor_id)].append(o)
+        for group in chains.values():
+            first = group[0]
+            if first.get("predecessorRow") or not first["vendorId"]:
+                continue
+            prev = max((o for o in stored.get((norm_text(first["title"]), first["vendorId"]), [])
+                        if 0 < (first["startDate"] - o.end_date).days <= CHAIN_GAP_DAYS + 1), key=lambda o: o.end_date, default=None)
+            if prev is not None:
+                first["predecessorCode"] = prev.code
     for r in out:
         if r["action"] != "create":
             continue
@@ -358,6 +383,8 @@ def _opex_rows(db: Session, data: bytes, cfg: SpendSettings, user: User, today: 
 
 def _opex_commit(db: Session, rows: List[Dict[str, Any]], cfg: SpendSettings, user: User, request: Optional[Request]) -> List[str]:
     created, by_row = [], {}
+    codes = {r["predecessorCode"] for r in rows if r.get("predecessorCode")}
+    stored = {o.code: o for o in db.query(OpexItem).filter(OpexItem.code.in_(codes))} if codes else {}
     for r in sorted(rows, key=lambda r: r["startDate"]):
         payload = {"categoryId": r["categoryId"], "title": r["title"], "description": r["description"],
                    "vendorName": r["vendorName"], "vendorId": r["vendorId"], "contractRef": r["contractRef"], "poRef": r["poRef"],
@@ -373,8 +400,11 @@ def _opex_commit(db: Session, rows: List[Dict[str, Any]], cfg: SpendSettings, us
         pred = by_row.get(r.get("predecessorRow"))
         if pred is not None:
             o.renewed_from_id = pred.id
-            if r["status"] != "stopped":
-                o.origin = "renewal"
+        elif r.get("predecessorCode") in stored:              # continues an Opex already in the database
+            pred = stored[r["predecessorCode"]]
+            service.mark_renewed(db, pred, o, user, request)
+        if pred is not None and r["status"] != "stopped":
+            o.origin = "renewal"
         by_row[r["row"]] = o
         created.append(o.code)
         db.flush()
@@ -526,7 +556,7 @@ def preview(db: Session, kind: str, data: bytes, cfg: SpendSettings, user: User,
         rows = r["rows"]
         r["summary"] = {"total": len(rows), "create": sum(1 for x in rows if x["action"] == "create"),
                         "skip": sum(1 for x in rows if x["action"] == "skip"), "error": sum(1 for x in rows if x["action"] == "error"),
-                        "renewedLinks": sum(1 for x in rows if x["action"] == "create" and x.get("predecessorRow")),
+                        "renewedLinks": sum(1 for x in rows if x["action"] == "create" and (x.get("predecessorRow") or x.get("predecessorCode"))),
                         "amountGross": sum(service.gross_of(x["amountNet"], x["vatPct"]) if x.get("amountGross") is None else x["amountGross"]
                                            for x in rows if x["action"] == "create")}
         return r

@@ -511,8 +511,14 @@ function runScenarioTemplate(id) {
   } else if (id === 'lostHost') {
     const hosts = appState.hosts.filter(h => h.cluster === cluster);
     if (!hosts.length) return;
-    const biggest = [...hosts].sort((a,b) => b.cores - a.cores)[0];
-    after = modelWithOverrides(cluster, { removeHostNames: [biggest.host] });
+    // Same rule as capacity.evaluate_ha_headroom: CPU against losing the host with most cores, RAM against the one with most
+    // RAM; the scenario shown is the loss that binds (the higher of the two percentages).
+    const bigCpu = [...hosts].sort((a, b) => b.cores - a.cores || b.ramGB - a.ramGB)[0];
+    const bigRam = [...hosts].sort((a, b) => b.ramGB - a.ramGB || b.cores - a.cores)[0];
+    const worstPct = (m) => Math.max(isFinite(m.cpuPct) ? m.cpuPct : Infinity, isFinite(m.ramPct) ? m.ramPct : Infinity);
+    const losses = [...new Set([bigCpu, bigRam])].map(h => ({ h, m: modelWithOverrides(cluster, { removeHostNames: [h.host] }) }));
+    const { h: biggest, m: worst } = losses.reduce((a, b) => worstPct(b.m) > worstPct(a.m) ? b : a);
+    after = worst;
     title = `Kịch bản: Mất 1 host (${esc(biggest.host)})`;
     extra = `<p class="panel-sub" style="margin-top:.5rem;">Kiểm tra N+1: cluster có chịu được mất host lớn nhất (${fmtInt(biggest.cores)} cores, ${fmtNum(biggest.ramGB,0)} GB) không.</p>`;
   } else if (id === 'migration') {

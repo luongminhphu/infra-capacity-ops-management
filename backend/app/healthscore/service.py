@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from .. import metrics
 from . import calc
+from ..timeutil import to_vn_date, vn_day_start
 
 SOURCE_PAGE = {"capacity": "dashboard", "datastore": "infra-ds", "snapshot": "infra-snap", "storage": "infra-storage", "contention": "cap-contention",
                "config": "infra-config", "lifecycle": "infra-lifecycle", "backup": "bk-clients", "dr": "bk-dr", "health": "infra-health",
@@ -114,7 +115,7 @@ def maybe_record(now: Optional[dt.datetime] = None) -> Optional[Dict[str, int]]:
     from ..database import SessionLocal
     from ..models import MetricPoint
     now = now or dt.datetime.utcnow()
-    day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    day = vn_day_start(now)                  # one point per Việt Nam day, not per UTC day (07:00 → 07:00 VN)
     with SessionLocal() as db:
         if db.query(func.count(MetricPoint.id)).filter(MetricPoint.kind == "score", MetricPoint.at >= day).scalar():
             return None
@@ -128,4 +129,4 @@ def maybe_record(now: Optional[dt.datetime] = None) -> Optional[Dict[str, int]]:
 def history(db: Session, entities: List[str], days: int = 90, now: Optional[dt.datetime] = None) -> Dict[str, List[List[Any]]]:
     now = now or dt.datetime.utcnow()
     got = metrics.series(db, "score", entities, "score", now - dt.timedelta(days=days), now)
-    return {e: [[t.date().isoformat(), round(v, 1)] for t, v in pts] for e, pts in got.items()}
+    return {e: [[to_vn_date(t).isoformat(), round(v, 1)] for t, v in pts] for e, pts in got.items()}

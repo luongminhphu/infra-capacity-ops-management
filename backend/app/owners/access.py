@@ -42,3 +42,11 @@ def get_owner_user(user: User = Depends(get_session_user), db: Session = Depends
     if (user.access_scope or "full") == "full":
         return OwnerPrincipal(user, None)
     return OwnerPrincipal(user, owned_system_ids(db, user))
+
+
+def get_reviewer(p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depends(get_db)) -> OwnerPrincipal:
+    """Review items a caller sees and decides: a full app user who is not owner admin gets only the systems they own."""
+    from .service import can_manage
+    if p.system_ids is None and not can_manage(p.user):
+        return OwnerPrincipal(p.user, owned_system_ids(db, p.user))
+    return p

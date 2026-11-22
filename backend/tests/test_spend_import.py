@@ -2,6 +2,8 @@
 import datetime as dt
 import io
 
+import pytest
+
 from openpyxl import Workbook, load_workbook
 
 from app.database import SessionLocal
@@ -72,6 +74,18 @@ def test_opex_preview_commit_chain_and_reimport(app_, admin):
     # Same file again: everything is a duplicate, nothing created
     again = _post(ed, "/api/spend/import/commit?kind=opex&skipErrors=true", data).json()
     assert again["created"] == [] and again["summary"]["skip"] == 5
+    # A later file with the stored term + the next one: the next term continues the stored Opex (one chain, not two "active")
+    nxt = _xlsx([OPEX_FILE[0], OPEX_FILE[2],
+                 [9, "Bảo hành máy chủ", "Bảo hành Dell R750", "Dell Việt Nam", f"01/07/{Y}", f"30/06/{Y + 1}", 500_000_000, 10,
+                  None, None, None, None]])
+    pv = _post(ed, "/api/spend/import/preview?kind=opex", nxt).json()
+    assert (pv["summary"]["create"], pv["summary"]["skip"], pv["summary"]["renewedLinks"]) == (1, 1, 1)
+    _post(ed, "/api/spend/import/commit?kind=opex", nxt)
+    db = SessionLocal()
+    terms = {o.start_date: o for o in db.query(OpexItem).filter(OpexItem.title == "Bảo hành Dell R750")}
+    prev, last = terms[dt.date(Y - 1, 7, 1)], terms[dt.date(Y, 7, 1)]
+    assert (prev.status, last.renewed_from_id, last.origin) == ("renewed", prev.id, "renewal")
+    db.close()
 
 
 def test_capex_grouping_status_and_generated_opex(app_, admin):
@@ -131,3 +145,13 @@ def test_preview_flags_what_the_commit_would_refuse(app_, admin):  # noqa: F811
     errs = {p["name"]: " ".join(e for r in p["rows"] for e in r["errors"]) + " ".join(p.get("errors") or []) for p in pv["projects"]}
     assert "nhỏ hơn trước VAT" in errs["Gross nhỏ"] and "Số lượng" in errs["Số lượng âm"] and "2000" in errs["Năm sai"]
     assert pv["summary"]["create"] == 0
+
+
+def test_money_cell_with_a_unit_word_is_refused_not_misread():
+    """“1,5 tỷ” would become 2 đ: the row is refused with a clear message; a currency mark after the number is fine."""
+    from app.spend import importer
+    assert importer._money("1.500.000.000", "Tiền") == 1_500_000_000
+    assert importer._money("1.500.000 đ", "Tiền") == 1_500_000 and importer._money("2.000 VND", "Tiền") == 2000
+    for bad in ("1,5 tỷ", "12.977 triệu", "abc"):
+        with pytest.raises(ValueError, match="nhập số đầy đủ"):
+            importer._money(bad, "Tiền")

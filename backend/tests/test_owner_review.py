@@ -138,6 +138,28 @@ def test_claimed_rows_are_not_sent_twice_and_stale_claims_retry(db, world):  # n
     assert sorted(t for t, _ in world["sent"]).count("lead.a@corp.example") == 1
 
 
+def test_claim_time_is_when_the_row_was_claimed(db, world, monkeypatch):  # noqa: F811
+    """A slow run (each e-mail 20 minutes) stamps each claim with its own time, so the third row does not look stuck for 40
+    minutes to a second sender starting at the end of the run."""
+    c = review.open_campaign(db, dry_run=False, now=NOW)
+    clock = {"t": dt.datetime(2026, 1, 1)}
+    real = review.dt.datetime
+
+    class Clock(real):
+        @classmethod
+        def utcnow(cls):
+            return clock["t"]
+    monkeypatch.setattr(review.dt, "datetime", Clock)
+    sent = mailer.send
+    def slow(*a, **k):
+        clock["t"] += dt.timedelta(minutes=20)
+        return sent(*a, **k)
+    monkeypatch.setattr(mailer, "send", slow)
+    review.deliver(db, NOW)
+    claims = sorted(n.claimed_at for n in db.query(ReviewNotice).filter_by(campaign_id=c.id))
+    assert [(t - NOW).total_seconds() / 60 for t in claims] == [0, 20, 40]
+
+
 def test_no_smtp_waits_without_spending_attempts(db, world, monkeypatch):  # noqa: F811
     review.open_campaign(db, dry_run=False, now=NOW)
     monkeypatch.setattr(review, "_smtp", lambda db: None)

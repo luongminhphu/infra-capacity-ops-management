@@ -75,6 +75,19 @@ def test_expiring_by_fiscal_quarter_and_decisions(data):
     assert q(dt.date(2027, 4, 1), 4)["label"] == "Q1/FY 2027"
 
 
+def test_expiring_includes_a_term_that_started_last_fiscal_year(data, editor):
+    """FY 2025 item (01/12/2025 → 30/11/2026) expires in 16 days: it is outside the year filter (2026, 2027) but must be
+    in the expiring list and the decisions; the totals by year stay on the filtered years."""
+    editor.post("/api/spend/opex", json=_opex(assets=[], title="Hỗ trợ SAN", vendorName="HPE", startDate="2025-12-01",
+                                              endDate="2026-11-30", amountNet=100_000_000))
+    r = _report()
+    items = [i for g in r["expiringByQuarter"] for i in g["items"]]
+    old = next(i for i in items if i["title"] == "Hỗ trợ SAN")
+    assert old["daysLeft"] == 16
+    assert r["decisions"][0]["cls"] == "bad" and r["decisions"][0]["amount"] == 220_000_000      # 110 + 110 triệu
+    assert r["totals"]["opex"] == 660_000_000                                                   # FY 2025 not counted
+
+
 def test_filters(data):
     assert _report({"kind": "opex"})["totals"]["total"] == 660_000_000
     assert _report({"kind": "capex", "capexStatuses": ["draft", "approved"]})["totals"]["capex"] == 1_758_000_000

@@ -339,3 +339,17 @@ def test_negative_discount_is_subtracted():
     lines = [qm.Line("item", "Máy chủ", qty=D(1), unit_price=D(100_000_000), amount=D(100_000_000))]
     f, comp = qm.check(lines, subtotal=D(100_000_000), discount=D(-5_000_000), vat=D(9_500_000), total=D(104_500_000), vat_pct=D(10))
     assert comp["afterDiscount"] == D(95_000_000) and "TOTAL" not in {x.code for x in f}
+
+
+def test_usd_quote_is_checked_to_the_unit_not_to_1000():
+    """A USD quote whose stated subtotal is 900 USD (≈ 22,5 triệu đ) above its lines is caught; VND keeps its 1.000 đ slack."""
+    from decimal import Decimal as D
+    from app.spend import quotes as qm
+    line = [qm.Line("item", "Switch", qty=D(1), unit_price=D("10000"), amount=D("10000"))]
+    f, _ = qm.check(line, D("10900"), None, None, D("10900"), None, currency="USD", fx_rate=D(25000))
+    assert any(x.code == "SUBTOTAL" for x in f)
+    f, _ = qm.check(line, D("10000"), None, None, D("10000"), None, currency="USD", fx_rate=D(25000))
+    assert not any(x.code in ("SUBTOTAL", "TOTAL") for x in f)
+    vnd = [qm.Line("item", "Switch", qty=D(1), unit_price=D("10000000"), amount=D("10000000"))]
+    f, _ = qm.check(vnd, D("10000900"), None, None, D("10000900"), None)
+    assert not any(x.code == "SUBTOTAL" for x in f)                       # 900 đ: rounding on a VND quote
