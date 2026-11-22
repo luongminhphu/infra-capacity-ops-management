@@ -279,3 +279,17 @@ def test_ops_alerts_skip_while_another_pod_sends(app_, monkeypatch):  # noqa: F8
     finally:
         db.close()
     assert r == {"new": 0, "resolved": 0, "sent": 0, "failed": 0} and posts == []
+
+
+def test_backup_critical_finding_is_vuot_nguong_like_the_backup_page(monkeypatch):
+    """Hộp việc and the Backup page show the same level: a "critical" backup finding is VƯỢT NGƯỠNG (crit), not CẢNH BÁO."""
+    from types import SimpleNamespace as NS
+    from app import inbox
+    from app.backup import service
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings().__class__, "netbackups", lambda self: [NS(key="nbu")])
+    monkeypatch.setattr(service, "build_summary", lambda db, server, days: {"kpis": {}, "findings": [
+        {"severity": "critical", "area": "Storage", "entity": "pool-a", "title": "Disk pool đầy 97%", "detail": ""},
+        {"severity": "warning", "area": "Storage", "entity": "pool-b", "title": "Disk pool 85%", "detail": ""}]})
+    got = {i["title"]: i["level"] for i in inbox.backup_items(None)}
+    assert [lv for t, lv in got.items() if "97%" in t] == ["crit"] and [lv for t, lv in got.items() if "85%" in t] == ["warn"]
