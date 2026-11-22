@@ -151,11 +151,12 @@ function infraDatastores(rows) {
   if (!rows.length) return uiEmpty('Chưa có dữ liệu datastore — dữ liệu có sau lần đồng bộ vCenter kế tiếp.');
   return `<div class="table-scroll" role="region" tabindex="0" aria-label="Datastore"><table class="data-table infra-table">
     <caption class="sr-only">Dung lượng datastore và dự báo ngày đầy</caption>
-    <thead><tr><th>Datastore</th><th>Loại</th><th class="num">Dung lượng (GB)</th><th>Đã dùng</th><th class="num">Trống (GB)</th>
+    <thead><tr><th>Trạng thái</th><th>Datastore</th><th>Loại</th><th class="num">Dung lượng (GB)</th><th>Đã dùng</th><th class="num">Trống (GB)</th>
       <th class="num" data-tip="(Đã dùng + phần thin đã cấp nhưng chưa ghi) ÷ dung lượng. Trên 100 % nghĩa là VM có thể ghi nhiều hơn dung lượng thật nếu cùng dùng hết.">Cấp phát thin</th>
       <th class="num" data-tip="Xu hướng tuyến tính của dung lượng đã dùng trong 30 ngày gần nhất.">Tăng / ngày (GB)</th>
-      <th class="num" data-tip="Số ngày tới khi đầy theo xu hướng 30 ngày. “–” khi chưa đủ lịch sử hoặc dung lượng không tăng.">Đầy sau (ngày)</th><th>Storage</th><th>Trạng thái</th></tr></thead>
+      <th class="num" data-tip="Số ngày tới khi đầy theo xu hướng 30 ngày. “–” khi chưa đủ lịch sử hoặc dung lượng không tăng.">Đầy sau (ngày)</th><th>Storage</th></tr></thead>
     <tbody>${list.map(d => `<tr class="infra-row" tabindex="0" data-infra-ds="${esc(d.vcenterKey)}|${esc(d.key)}" title="Xem xu hướng 30 ngày">
+      <td class="infra-st">${infraPill(d)}${d.reasons.length ? `<span class="muted-sub">${esc(d.reasons.join(' · '))}</span>` : ''}</td>
       <td><b>${esc(d.name)}</b><span class="muted-sub">${esc(d.clusters.join(', ') || '—')} · ${esc(d.vcenterKey)}</span></td>
       <td>${uiTag(d.type || '—')}</td>
       <td class="num">${fmtNum(d.capacityGB, 0)}</td>
@@ -164,8 +165,7 @@ function infraDatastores(rows) {
       <td class="num">${d.provisionedPct === null ? '—' : fmtNum(d.provisionedPct, 0) + '%'}</td>
       <td class="num">${d.growthGBPerDay === null ? '—' : fmtNum(d.growthGBPerDay, 1)}</td>
       <td class="num">${infraDays(d.daysToFull)}${d.fullDate ? `<span class="muted-sub">${esc(d.fullDate.split('-').reverse().join('/'))}</span>` : ''}</td>
-      <td>${d.storage ? `${esc(d.storage.array)}<span class="muted-sub">${esc(d.storage.kind === 'lun' ? 'LUN' : 'Volume')} ${esc(d.storage.volume)}</span>` : '<span class="muted-sub">—</span>'}</td>
-      <td>${infraPill(d)}${d.reasons.length ? `<span class="muted-sub">${esc(d.reasons.join(' · '))}</span>` : ''}</td></tr>`).join('')
+      <td>${d.storage ? `${esc(d.storage.array)}<span class="muted-sub">${esc(d.storage.kind === 'lun' ? 'LUN' : 'Volume')} ${esc(d.storage.volume)}</span>` : '<span class="muted-sub">—</span>'}</td></tr>`).join('')
       || uiEmptyRow(10, 'Không có datastore khớp bộ lọc.')}</tbody></table></div>
     <p class="muted-sub">Ngưỡng: ≥ 80% THEO DÕI · ≥ 90% CẢNH BÁO · ≥ 95% VƯỢT NGƯỠNG; dự báo đầy ≤ 30 ngày CẢNH BÁO, ≤ 7 ngày VƯỢT NGƯỠNG
       (xu hướng tuyến tính 30 ngày, cần ≥ 3 ngày lịch sử). Bấm một dòng để xem biểu đồ.</p>`;
@@ -176,8 +176,9 @@ function infraSnapshots(rows) {
   if (!rows.length) return uiEmpty('Không VM nào đang có snapshot.');
   return `<div class="table-scroll" role="region" tabindex="0" aria-label="Snapshot VM"><table class="data-table infra-table">
     <caption class="sr-only">VM đang có snapshot</caption>
-    <thead><tr><th>VM</th><th>IP</th><th>Cluster · host</th><th class="num">Số snapshot</th><th class="num">Cũ nhất (ngày)</th><th class="num">Dữ liệu (GB)</th><th>Snapshot</th><th>Trạng thái</th></tr></thead>
+    <thead><tr><th>Trạng thái</th><th>VM</th><th>IP</th><th>Cluster · host</th><th class="num">Số snapshot</th><th class="num">Cũ nhất (ngày)</th><th class="num">Dữ liệu (GB)</th><th>Snapshot</th></tr></thead>
     <tbody>${list.map(s => `<tr>
+      <td class="infra-st">${infraPill(s)}${s.reasons.length ? `<span class="muted-sub">${esc(s.reasons.join(' · '))}</span>` : ''}</td>
       <td>${typeof uiEntityLink === 'function' ? uiEntityLink('vm', s.vm) : esc(s.vm)}<span class="muted-sub">${esc(s.vcenterKey)}</span></td>
       <td class="mono">${esc(s.ip || '—')}</td>
       <td>${esc(s.cluster || '—')}<span class="muted-sub">${esc(s.host || '—')}</span></td>
@@ -185,9 +186,8 @@ function infraSnapshots(rows) {
       <td class="num">${s.ageDays === null ? '—' : fmtNum(s.ageDays, 1)}<span class="muted-sub">${uiDateTime(s.oldestAt, 'short')}</span></td>
       <td class="num">${s.sizeGB === null ? '—' : fmtNum(s.sizeGB, 1)}</td>
       <td class="wrap">${s.items.slice(0, 3).map(i => esc(i.name)).join('<br>')}${s.items.length > 3 ? `<span class="muted-sub">+${s.items.length - 3} snapshot</span>` : ''}
-        ${s.backupLike ? uiTag('Snapshot của phần mềm backup') : ''}</td>
-      <td>${infraPill(s)}${s.reasons.length ? `<span class="muted-sub">${esc(s.reasons.join(' · '))}</span>` : ''}</td></tr>`).join('')
-      || uiEmptyRow(7, 'Không có VM khớp bộ lọc.')}</tbody></table></div>
+        ${s.backupLike ? uiTag('Snapshot của phần mềm backup') : ''}</td></tr>`).join('')
+      || uiEmptyRow(8, 'Không có VM khớp bộ lọc.')}</tbody></table></div>
     <p class="muted-sub">“Snapshot của phần mềm backup”: tạo tạm khi backup, thường tự xoá sau job. Ngưỡng: tồn ≥ 24 giờ THEO DÕI · ≥ 3 ngày CẢNH BÁO · ≥ 7 ngày hoặc ≥ 200 GB VƯỢT NGƯỠNG · chuỗi ≥ 3 snapshot CẢNH BÁO.
       Dung lượng ước tính từ file delta / bộ nhớ của snapshot. ICO chỉ đọc — xoá / hợp nhất snapshot trên vCenter sau khi xác nhận với chủ VM.</p>`;
 }
@@ -212,12 +212,12 @@ function infraHosts(rows) {
   if (!rows.length) return uiEmpty('Chưa có dữ liệu sức khoẻ host — có sau lần đồng bộ vCenter kế tiếp.');
   return `<div class="table-scroll" role="region" tabindex="0" aria-label="Cảm biến host"><table class="data-table infra-table">
     <caption class="sr-only">Sức khoẻ phần cứng host</caption>
-    <thead><tr><th>Host</th><th>Cluster</th><th>Kết nối</th><th>Cảm biến bất thường</th><th>Trạng thái</th></tr></thead>
+    <thead><tr><th>Trạng thái</th><th>Host</th><th>Cluster</th><th>Kết nối</th><th>Cảm biến bất thường</th></tr></thead>
     <tbody>${list.map(h => `<tr>
+      <td>${infraPill(h)}</td>
       <td>${typeof uiEntityLink === 'function' ? uiEntityLink('host', h.host) : esc(h.host)}${h.maintenance ? ` ${uiTag('Bảo trì')}` : ''}<span class="muted-sub">${esc(h.vcenterKey)}</span></td>
       <td>${esc(h.cluster || '—')}</td><td>${esc(h.connection)}</td>
-      <td class="wrap">${h.issues.length ? h.issues.slice(0, 6).map(i => `${uiPill(i.state === 'red' ? 'crit' : 'bad', i.state === 'red' ? 'Đỏ' : 'Vàng')} ${esc(i.name)}`).join('<br>') : '<span class="muted-sub">Không</span>'}</td>
-      <td>${infraPill(h)}</td></tr>`).join('') || uiEmptyRow(5, 'Không có host khớp bộ lọc.')}</tbody></table></div>
+      <td class="wrap">${h.issues.length ? h.issues.slice(0, 6).map(i => `${uiPill(i.state === 'red' ? 'crit' : 'bad', i.state === 'red' ? 'Đỏ' : 'Vàng')} ${esc(i.name)}`).join('<br>') : '<span class="muted-sub">Không</span>'}</td></tr>`).join('') || uiEmptyRow(5, 'Không có host khớp bộ lọc.')}</tbody></table></div>
     <p class="muted-sub">Đọc từ cảm biến phần cứng qua vCenter (nguồn, quạt, nhiệt độ, bộ nhớ, bộ điều khiển đĩa). Host đang bảo trì không vào hộp việc.</p>`;
 }
 

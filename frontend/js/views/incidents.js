@@ -42,7 +42,7 @@ function incListHtml(list, stats) {
     ${sel('source', 'Nguồn', [['', 'Mọi nguồn'], ...list.sources.map(s => [s.key, s.label])])}
     ${sel('days', 'Mở trong', [['', 'Mọi thời gian'], ['1', '24 giờ qua'], ['7', '7 ngày qua'], ['30', '30 ngày qua'], ['90', '90 ngày qua']])}</div>`;
   const rows = list.items.map(i => `<tr class="infra-row" tabindex="0" data-inc-open="${i.id}">
-      <td>${uiLevelPill(i.level)}</td><td><b>${esc(i.title)}</b><span class="muted-sub">#${i.id} · ${esc(i.sourceLabel)}${i.flapping ? ' · chập chờn' : ''}</span></td>
+      <td>${uiLevelPill(i.level)}</td><td class="wrap inc-title"><b>${esc(i.title)}</b><span class="muted-sub">#${i.id} · ${esc(i.sourceLabel)}${i.flapping ? ' · chập chờn' : ''}</span></td>
       <td>${incCi(i.ci)}</td><td>${uiPill(...(INC_STATUS[i.status] || ['na', i.status]))}${i.assignee ? `<span class="muted-sub">${esc(i.assignee)}</span>` : ''}</td>
       <td>${esc(uiDateTime(i.openedAt, 'short'))}</td><td class="num">${uiNumber(i.eventCount)}</td></tr>`).join('');
   const month = stats.byMonth.map(m => `<tr><td>${esc(m.key.split('-').reverse().join('/'))}</td><td class="num">${uiNumber(m.incidents)}</td>
