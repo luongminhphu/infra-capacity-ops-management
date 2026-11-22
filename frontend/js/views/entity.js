@@ -21,8 +21,6 @@ function entityUrl(p) {
 const enPct = (v) => (v === null || v === undefined) ? '—' : `${Math.round(v)}%`;
 const enVal = (v, suffix = '') => (v === null || v === undefined || v === '') ? '—' : `${esc(v)}${suffix}`;
 const enDl = (pairs) => `<dl class="sp-dl en-dl">${pairs.map(([l, v]) => `<div class="sp-dl-item"><dt>${esc(l)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
-// vCenter runtime.connectionState, in the words of the operator
-const EN_HOST_STATE = { connected: 'Đã kết nối', disconnected: 'Mất kết nối', notResponding: 'Không phản hồi' };
 const EN_SEV = { critical: ['crit', 'Nghiêm trọng'], warning: ['warn', 'Cảnh báo'], info: ['na', 'Thông tin'] };
 
 async function renderEntityView() {
@@ -68,7 +66,7 @@ function enFindings(fs) {
 
 function entityHostHtml(d) {
   const hw = d.hardware, c = d.capacity, cl = d.clusterStatus;
-  const vms = d.vms.map(v => `<tr><td>${uiEntityLink('vm', v.name, d.vcenterKey, false)}</td><td>${v.powerOn ? uiPill('ok', 'Bật') : uiPill('na', 'Tắt')}</td>
+  const vms = d.vms.map(v => `<tr><td>${uiEntityLink('vm', v.name, d.vcenterKey, false)}</td><td>${uiPower(v.powerOn)}</td>
       <td class="num">${enVal(v.vcpu)}</td><td class="num">${enVal(v.ramGB)}</td><td>${enVal(v.ip)}</td></tr>`).join('');
   const dev = d.devices === null ? '' : `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Bảo hành / hợp đồng (Opex)</div>
       ${d.devices.length ? `<ul class="home-list">${d.devices.map(x => `<li class="home-item"><div class="home-item-main">
@@ -84,7 +82,7 @@ function entityHostHtml(d) {
       ${enDl([['CPU dùng (theo ngưỡng)', enPct(c.cpuPct)], ['RAM dùng (theo ngưỡng)', enPct(c.ramPct)], ['vCPU cấp', enVal(c.vcpuUsed)],
               ['RAM cấp (GB)', enVal(c.ramUsedGB)], ['Hãng / model', `${enVal(hw.vendor)} ${hw.model ? esc(hw.model) : ''}`],
               ['CPU', `${enVal(hw.cpuModel)}`], ['Socket × core', `${enVal(hw.cpuSockets)} × ${enVal(hw.cores)}`], ['RAM (GB)', enVal(hw.ramGB)],
-              ['ESXi', `${enVal(hw.esxiVersion)} ${hw.esxiBuild ? `(build ${esc(hw.esxiBuild)})` : ''}`], ['Service Tag', d.server ? enServerLink(d.server.serial) : enVal(hw.serial)], ['Kết nối vCenter', enVal(EN_HOST_STATE[hw.status] || hw.status)]])}
+              ['ESXi', `${enVal(hw.esxiVersion)} ${hw.esxiBuild ? `(build ${esc(hw.esxiBuild)})` : ''}`], ['Service Tag', d.server ? enServerLink(d.server.serial) : enVal(hw.serial)], ['Kết nối vCenter', enVal(UI_HOST_STATE[hw.status] || hw.status)]])}
     </section>
     ${cl ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Cluster ${esc(cl.name)} ${uiPill(cl.overall.cls, cl.overall.text)}</div>
       ${enDl([['Host', enVal(cl.hosts)], ['VM', enVal(cl.vms)], ['CPU', enPct(cl.cpuPct)], ['RAM', enPct(cl.ramPct)],
@@ -94,7 +92,7 @@ function entityHostHtml(d) {
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Phát hiện compliance</div>${enFindings(d.findings)}</section>
     ${dev}
     <section class="table-card"><div class="panel-title" role="heading" aria-level="2">VM trên host (${esc(d.vms.length)})</div>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>VM</th><th>Nguồn</th><th class="num">vCPU</th><th class="num">RAM (GB)</th><th>IP</th></tr></thead>
+      <div class="table-scroll"><table class="data-table"><thead><tr><th>VM</th><th>Bật / tắt</th><th class="num">vCPU</th><th class="num">RAM (GB)</th><th>IP</th></tr></thead>
       <tbody>${vms || `<tr><td colspan="5">${uiEmpty('Không có VM.')}</td></tr>`}</tbody></table></div></section>`;
 }
 
@@ -111,7 +109,7 @@ function entityVmHtml(d) {
         <button class="btn btn-ghost btn-sm" type="button" data-nav-link="bk-coverage">Độ phủ backup VM</button></div></section>`;
   return `
     <section class="panel"><div class="panel-head"><div><div class="eyebrow">VM · ${esc(d.vcenterKey || 'import')}</div>
-      <div class="panel-title" role="heading" aria-level="2">${esc(d.name)} ${c.isPoweredOn ? uiPill('ok', 'Đang chạy') : uiPill('na', 'Tắt')}</div>
+      <div class="panel-title" role="heading" aria-level="2">${esc(d.name)} ${uiTag(c.isPoweredOn ? 'Đang chạy' : 'Tắt')}</div>
       <p class="panel-sub">Cluster <b>${esc(d.cluster || '—')}</b> · host ${d.host ? uiEntityLink('host', d.host, d.vcenterKey, false) : '—'}</p></div>
       <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-nav-link="history">Xu hướng & biến động</button>
         <button class="btn btn-ghost btn-sm" type="button" data-nav-link="lic-os">Hệ điều hành</button></div></div>
@@ -265,7 +263,7 @@ function entityServerHtml(d) {
 function entityDatastoreHtml(d) {
   const c = d.capacity, st = d.storage;
   const vms = d.vms.map(v => `<tr><td>${uiEntityLink('vm', v.name, v.vcenterKey, false)}</td><td class="mono">${esc(v.ip || '—')}</td>
-      <td>${v.powerOn ? uiPill('ok', 'Bật') : uiPill('na', 'Tắt')}</td></tr>`).join('');
+      <td>${uiPower(v.powerOn)}</td></tr>`).join('');
   return `
     <section class="panel"><div class="panel-head"><div><div class="eyebrow">Datastore · ${esc(d.vcenterKey || '—')}</div>
       <div class="panel-title" role="heading" aria-level="2">${esc(d.name)} ${d.status === 'retired' ? uiTag('không còn thấy') : ''}</div>
@@ -278,7 +276,7 @@ function entityDatastoreHtml(d) {
               ['Volume / LUN', st ? `${enCiLink(st.volumeId, st.volume)}${st.confidence === 'weak' ? ' ' + uiTag('ghép theo tên', EN_MATCH[st.matchedBy] || '') : ''}` : '—']])}
     </section>
     <section class="table-card"><div class="panel-title" role="heading" aria-level="2">VM trên datastore (${esc(d.vms.length)})</div>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>VM</th><th>IP</th><th>Nguồn</th></tr></thead>
+      <div class="table-scroll"><table class="data-table"><thead><tr><th>VM</th><th>IP</th><th>Bật / tắt</th></tr></thead>
       <tbody>${vms || `<tr><td colspan="3">${uiEmpty('Không có VM.')}</td></tr>`}</tbody></table></div></section>`;
 }
 

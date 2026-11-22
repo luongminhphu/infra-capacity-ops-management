@@ -96,7 +96,7 @@ function renderLicOs() {
       <div id="licAiOs" class="ai-out" aria-live="polite"></div>
       <div id="licOverrideEditor"></div>
       <div class="table-scroll"><table class="data-table lic-table" id="licOsTable">
-        <thead><tr><th>VM</th><th>IP address</th><th>Cluster / Host</th><th>Trạng thái</th><th class="num">vCPU</th><th class="num">RAM GB</th><th>Phân loại</th><th>OS version</th><th>Edition</th><th>Nguồn</th><th>Độ tin cậy</th><th>Ghi chú</th><th></th></tr></thead>
+        <thead><tr><th>VM</th><th>IP address</th><th>Cluster / Host</th><th>Bật / tắt</th><th class="num">vCPU</th><th class="num">RAM GB</th><th>Phân loại</th><th>OS version</th><th>Edition</th><th>Nguồn</th><th>Độ tin cậy</th><th>Ghi chú</th><th></th></tr></thead>
         <tbody></tbody></table></div>
       <div class="row-count" id="licOsFoot"></div>
     </section>`;
@@ -131,7 +131,7 @@ function renderLicOsTable() {
       <td><b>${esc(v.vm)}</b>${o.overridden ? ' ' + uiTag('override', 'Override thủ công') : ''}</td>
       <td class="mono"${ev.guestHostname ? ` title="hostname: ${esc(ev.guestHostname)}"` : ''}>${esc(v.ipAddress || '—')}</td>
       <td>${esc(v.cluster || '—')}<div class="muted-sub">${esc(v.host || '—')}</div></td>
-      <td>${v.isPoweredOn ? uiPill('ok', 'Bật') : uiPill('na', 'Tắt')}</td>
+      <td>${uiPower(v.isPoweredOn)}</td>
       <td class="num">${licNum(v.vcpu)}</td><td class="num">${licNum(v.ramGB)}</td>
       <td>${uiTag(o.categoryLabel)}</td>
       <td title="${esc(title)}">${esc(o.osVersion || '—')}</td>

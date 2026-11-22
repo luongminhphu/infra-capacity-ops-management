@@ -137,6 +137,10 @@ function uiDropzone(id, title, sub, accept, extraCls = '') {
 function uiTag(label, title) {
   return `<span class="tag">${esc(label)}</span>${uiTipFor(label, title)}`;
 }
+/* Power state of a VM is a fact, not a health level: a neutral tag, never an AN TOÀN / NA pill (MASTER §3). */
+const uiPower = (on) => uiTag(on ? 'Bật' : 'Tắt');
+/* vCenter runtime.connectionState, in the operator's words. */
+const UI_HOST_STATE = { connected: 'Đã kết nối', disconnected: 'Mất kết nối', notResponding: 'Không phản hồi' };
 
 /* Shared configuration (capacity thresholds, report logo, backup scope / schedules / thresholds,
    license rules and entitlements) is admin-only; the API enforces it, the UI only hides the controls. */

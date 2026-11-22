@@ -40,7 +40,7 @@ async function renderOwnerPortal() {
       <td>${esc(s.envLabel)}</td><td class="num">${fmtInt(s.vmCount)}</td>
       <td class="num">${opCost(s.id)}</td></tr>`).join('');
   const rows = opState.vms.map(v => `<tr><td><b>${esc(v.vm)}</b><span class="muted-sub">${esc(v.vcenterKey)} · ${esc(v.cluster || '—')}</span></td>
-      <td class="mono">${esc(v.ip || '—')}</td><td>${esc(v.systemCode)}</td><td>${v.powerOn ? uiPill('ok', 'Bật') : uiPill('na', 'Tắt')}</td>
+      <td class="mono">${esc(v.ip || '—')}</td><td>${esc(v.systemCode)}</td><td>${uiPower(v.powerOn)}</td>
       <td class="num">${esc(uiNumber(v.vcpu))}</td><td class="num">${esc(uiNumber(v.ramGB))}</td></tr>`).join('');
   const reviews = (opState.reviews || []).map(r => `<li class="home-item"><div class="home-item-main">
       <a class="home-item-title" href="#/owner/review/${esc(r.id)}">Rà soát ${esc(r.periodLabel)} — ${fmtInt(r.decided)} / ${fmtInt(r.items)} VM đã xác nhận</a>
@@ -56,7 +56,7 @@ async function renderOwnerPortal() {
     <section class="table-card"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">VM (${fmtInt(opState.vms.length)})</div>
       <div class="panel-toolbar"><select id="opSystem" aria-label="Lọc theo hệ thống">${opt('', 'Mọi hệ thống của bạn')}${opState.systems.map(s => opt(s.id, `${s.code} — ${s.name}`)).join('')}</select></div></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="VM"><table class="data-table">
-        <thead><tr><th>VM</th><th>IP</th><th>Hệ thống</th><th>Nguồn</th><th class="num">vCPU</th><th class="num">RAM (GB)</th></tr></thead>
+        <thead><tr><th>VM</th><th>IP</th><th>Hệ thống</th><th>Bật / tắt</th><th class="num">vCPU</th><th class="num">RAM (GB)</th></tr></thead>
         <tbody>${rows || uiEmptyRow(6, 'Hệ thống chưa có VM nào được gán.')}</tbody></table></div></section>`;
   $('#opSystem').onchange = (e) => { opState.system = e.target.value; renderOwnerPortal(); };
 }
