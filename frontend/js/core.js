@@ -494,7 +494,7 @@ function populateFilterSelects() {
   appState.filters.host = hosts.includes(prevHost) ? prevHost : 'all';
   hostSel.value = appState.filters.host;
 
-  $('#dataFootprint').textContent = `Hosts: ${appState.hosts.length} | VMs: ${appState.vms.length}`;
+  $('#dataFootprint').textContent = `${fmtInt(appState.hosts.length)} host · ${fmtInt(appState.vms.length)} VM`;
 
   if (typeof populatePdfScopeFilter === 'function') populatePdfScopeFilter();
 }

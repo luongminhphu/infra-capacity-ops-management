@@ -41,18 +41,26 @@ async function renderEntityView() {
   $('#pageTitle').textContent = d.name;
   document.title = `${d.name} — Infra Capacity Ops Management`;
   const body = { host: entityHostHtml, vm: entityVmHtml, server: entityServerHtml, datastore: entityDatastoreHtml, ci: entityCiHtml }[p.type](d);
-  mount.innerHTML = body + enCiHtml(d.ci);
+  // Where am I: the card has no menu entry of its own — show the path back and mark Kiểm kê in the sidebar.
+  const typeLabel = { host: 'Host', vm: 'VM', server: 'Máy chủ vật lý', datastore: 'Datastore', ci: 'Đối tượng' }[p.type] || 'Đối tượng';
+  mount.innerHTML = `<nav class="en-crumbs" aria-label="Vị trí"><button class="btn btn-ghost btn-sm" type="button" data-en-back><i data-lucide="arrow-left"></i>Quay lại</button>
+      <span><a href="#/assets">Kiểm kê</a> › ${esc(typeLabel)} › <b>${esc(d.name)}</b></span></nav>` + body + enCiHtml(d.ci);
+  document.querySelectorAll('#mainNav .nav-item').forEach(b => { if (b.dataset.entry === 'assets') b.setAttribute('aria-current', 'page'); });
+  const back = mount.querySelector('[data-en-back]');
+  if (back) back.onclick = () => { if (history.length > 1) history.back(); else location.hash = '#/assets'; };
   refreshIcons();
   const ciId = d.ci && d.ci.id;
   if (p.type === 'ci' && d.type === 'cluster') hsIntoEntity(mount, { ci: d.id });
   if (ciId && typeof incEventsHtml === 'function') {         // event timeline (G5) + change log (G6) of this CI
     Promise.all([apiRequest(`/ci/${encodeURIComponent(ciId)}/timeline`), apiRequest(`/ci/${encodeURIComponent(ciId)}/changes`)]).then(([t, c]) => {
       const head = mount.querySelector('.panel .panel-title');
-      if (head && t.openWorst) head.insertAdjacentHTML('beforeend', ` <span class="en-open">${uiLevelPill(t.openWorst)}<span class="muted-sub">${esc(fmtInt(t.openCount))} sự kiện đang mở</span></span>`);
-      mount.insertAdjacentHTML('beforeend', `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Timeline sự kiện</div>
+      if (head && t.openWorst) head.insertAdjacentHTML('beforeend', ` <button class="en-open link-plain" type="button" data-en-timeline>${uiLevelPill(t.openWorst)}<span class="muted-sub">${esc(fmtInt(t.openCount))} sự kiện đang mở</span></button>`);
+      mount.insertAdjacentHTML('beforeend', `<section class="panel" id="enTimeline"><div class="panel-title" role="heading" aria-level="2">Timeline sự kiện</div>
         <p class="panel-sub">Lịch sử mở / nặng hơn / hết của sự kiện, gồm cả sự kiện đã đóng. Số "đang mở" ở tiêu đề thẻ chỉ đếm sự kiện còn mở.</p>
         ${incEventsHtml(t.items)}</section>
         <section class="panel"><div class="panel-title" role="heading" aria-level="2">Thay đổi gần đây</div>${chgListHtml(c.items)}</section>`);
+      const jump = mount.querySelector('[data-en-timeline]');
+      if (jump) jump.onclick = () => { const tl = document.getElementById('enTimeline'); if (tl) tl.scrollIntoView({ block: 'start' }); };
       refreshIcons();
     }).catch(() => {});
   }
@@ -78,8 +86,8 @@ function entityHostHtml(d) {
     <section class="panel"><div class="panel-head"><div><div class="eyebrow">Host · ${esc(d.vcenterKey || 'import')}</div>
       <div class="panel-title" role="heading" aria-level="2">${esc(d.name)} ${c.overall ? `<span class="en-open"><span class="muted-sub">Capacity</span>${uiPill(c.overall.cls, c.overall.text)}</span>` : ''}</div>
       <p class="panel-sub">Cluster <b>${esc(d.cluster || '—')}</b> · ${esc(c.vmCount ?? 0)} VM đang chạy</p></div>
-      <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-nav-link="dashboard">Capacity</button>
-        <button class="btn btn-ghost btn-sm" type="button" data-nav-link="lic-hardware">ESXi & phần cứng</button></div></div>
+      <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-nav-link="dashboard">Capacity</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-nav-link="lic-hardware">ESXi & phần cứng</button></div></div>
       ${enDl([['CPU dùng (theo ngưỡng)', enPct(c.cpuPct)], ['RAM dùng (theo ngưỡng)', enPct(c.ramPct)], ['vCPU cấp', enVal(c.vcpuUsed)],
               ['RAM cấp (GB)', enVal(c.ramUsedGB)], ['Hãng / model', `${enVal(hw.vendor)} ${hw.model ? esc(hw.model) : ''}`],
               ['CPU', `${enVal(hw.cpuModel)}`], ['Socket × core', `${enVal(hw.cpuSockets)} × ${enVal(hw.cores)}`], ['RAM (GB)', enVal(hw.ramGB)],
@@ -107,13 +115,13 @@ function entityVmHtml(d) {
                          ['Lỗi liên tiếp', enVal(b.client.consecutiveFail)], ['Kết quả lần cuối', enVal(b.client.lastStatusText)]])
         : '<p class="muted-sub">Không khớp client backup nào (theo tên VM, hostname guest hoặc IP).</p>'}
       <div class="panel-toolbar">${b.client ? `<button class="btn btn-secondary btn-sm" type="button" data-en-restore="${esc(b.client.key)}" data-client="${esc(b.client.client)}"><i data-lucide="history"></i>Điểm khôi phục &amp; giả định</button>` : ''}
-        <button class="btn btn-ghost btn-sm" type="button" data-nav-link="bk-coverage">Độ phủ backup VM</button></div></section>`;
+        <button class="btn btn-secondary btn-sm" type="button" data-nav-link="bk-coverage">Độ phủ backup VM</button></div></section>`;
   return `
     <section class="panel"><div class="panel-head"><div><div class="eyebrow">VM · ${esc(d.vcenterKey || 'import')}</div>
       <div class="panel-title" role="heading" aria-level="2">${esc(d.name)} ${uiTag(c.isPoweredOn ? 'Đang chạy' : 'Tắt')}</div>
       <p class="panel-sub">Cluster <b>${esc(d.cluster || '—')}</b> · host ${d.host ? uiEntityLink('host', d.host, d.vcenterKey, false) : '—'}</p></div>
-      <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-nav-link="history">Xu hướng & biến động</button>
-        <button class="btn btn-ghost btn-sm" type="button" data-nav-link="lic-os">Hệ điều hành</button></div></div>
+      <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-nav-link="history">Xu hướng & biến động</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-nav-link="lic-os">Hệ điều hành</button></div></div>
       ${enDl([['vCPU', enVal(c.vcpu)], ['RAM (GB)', enVal(c.ramGB)], ['Disk cấp / dùng (GB)', `${enVal(c.diskProvGB)} / ${enVal(c.diskUsedGB)}`],
               ['Datastore', enVal(c.datastore)], ['IP', enVal(c.ipAddress)], ['Hostname guest', enVal(c.guestHostname)],
               ['VMware Tools', enVal(c.toolsStatus)], ['Không hoạt động (ngày)', enVal(c.lastActivityDays)], ['Tắt (ngày)', enVal(c.powerOffDays)],
@@ -143,7 +151,7 @@ function enItsmHtml(list) {
       <td class="num">${want[2]}<span class="muted-sub">hiện ${res(now, 'diskGB')}</span></td></tr>`;
   }).join('');
   return `<section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Yêu cầu ServiceDesk</div>
-      <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-nav-link="itsm-requests">Nhu cầu hạ tầng</button></div></div>
+      <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-nav-link="itsm-requests">Nhu cầu hạ tầng</button></div></div>
     <div class="table-scroll"><table class="data-table"><thead><tr><th>Yêu cầu</th><th>Ghép</th><th>vCPU xin</th><th>RAM xin (GB)</th><th>Disk xin (GB)</th></tr></thead>
     <tbody>${rows}</tbody></table></div></section>`;
 }
@@ -161,7 +169,7 @@ function enSystemHtml(d) {
       ['Mức quan trọng', uiTag(s.criticalityLabel)], ['Gán bởi', esc(`${({ manual: 'Gán tay', itsm: 'Yêu cầu ServiceDesk' })[s.source] || s.source}${s.assignedBy ? ' · ' + s.assignedBy : ''}`)]])
     : '<p class="muted-sub">VM chưa thuộc hệ thống nào — chưa có owner.</p>';
   return `<section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Hệ thống & Owner</div>
-      <div class="panel-toolbar">${btn}<button class="btn btn-ghost btn-sm" type="button" data-nav-link="systems">Hệ thống & Owner</button></div></div>${body}</section>`;
+      <div class="panel-toolbar">${btn}<button class="btn btn-secondary btn-sm" type="button" data-nav-link="systems">Hệ thống & Owner</button></div></div>${body}</section>`;
 }
 
 document.addEventListener('click', (e) => {
@@ -240,7 +248,7 @@ function entityServerHtml(d) {
       <th>Vị trí</th><th>Đưa vào dùng</th></tr></thead><tbody>${d.dcAssets.map(a => `<tr><td>${esc(a.deviceId || '—')}</td>
       <td>${esc([a.brand, a.model].filter(Boolean).join(' ') || '—')}</td><td>${esc(a.assetTag || '—')}</td><td>${esc(a.location || '—')}</td>
       <td>${esc(spDateSafe(a.acquiredOn))}</td></tr>`).join('')}</tbody></table></div>
-      <button class="btn btn-ghost btn-sm" type="button" data-nav-link="dc-assets">Thiết bị Data Center</button>`
+      <button class="btn btn-secondary btn-sm" type="button" data-nav-link="dc-assets">Thiết bị Data Center</button>`
     : '<p class="muted-sub">Không có trong danh sách Thiết bị Data Center.</p>';
   const opex = d.opex === null ? '' : `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Bảo hành / hợp đồng (Opex)</div>
       ${d.opex.length ? `<ul class="home-list">${d.opex.map(x => `<li class="home-item"><div class="home-item-main">
@@ -269,7 +277,7 @@ function entityDatastoreHtml(d) {
     <section class="panel"><div class="panel-head"><div><div class="eyebrow">Datastore · ${esc(d.vcenterKey || '—')}</div>
       <div class="panel-title" role="heading" aria-level="2">${esc(d.name)} ${d.status === 'retired' ? uiTag('không còn thấy') : ''}</div>
       <p class="panel-sub">${esc(d.dsType || '—')} · ${esc(uiNumber(d.vms.length))} VM</p></div>
-      <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-nav-link="infra-ds">Datastore</button></div></div>
+      <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-nav-link="infra-ds">Datastore</button></div></div>
       ${enDl([['Dung lượng (GB)', esc(uiNumber(c.capacityGB, 1))], ['Còn trống (GB)', esc(uiNumber(c.freeGB, 1))],
               ['Đã dùng', c.usedPct === null ? '—' : `${esc(uiNumber(c.usedPct, 1))}%`],
               ['Truy cập được', c.accessible === null ? '—' : c.accessible ? 'Có' : 'Không'], ['Cluster', esc((c.clusters || []).join(', ') || '—')],

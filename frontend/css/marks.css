@@ -219,3 +219,5 @@ p.muted-sub,div.muted-sub{white-space:normal;}
 @media (max-width:1023px){
   .hm-split.hm-open .hm-d-actions{position:sticky;top:0;z-index:1;background:var(--bg-app);padding:var(--space-2) 0;}
 }
+/* Sidebar count carries the worst level: solid red when it holds a VƯỢT NGƯỠNG item (overrides shell.css). */
+.nav-count.crit{background:var(--status-crit-solid);color:var(--status-crit-ink);box-shadow:none;}

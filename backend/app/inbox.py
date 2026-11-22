@@ -819,12 +819,14 @@ def _grouped(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             continue
         done.add(gk)
         first = g[0]
-        out.append(item(it["source"], it["level"], _key("grp", it["source"], it["level"], *sorted(x["key"] for x in g)),
+        grp = item(it["source"], it["level"], _key("grp", it["source"], it["level"], *sorted(x["key"] for x in g)),
                         GROUPED[it["source"]].format(n=len(g)),
                         f"Gồm: {', '.join(x['title'] for x in g[:3])}{f' và {len(g) - 3} mục khác' if len(g) > 3 else ''}.",
                         page=first["page"], page_label="Mở trang", feature=first.get("feature"), role=first.get("role"),
                         due=min((x["due"] for x in g if x["due"]), default=None),
-                        events=[_event(it["level"], x["title"], x["detail"], page=x["page"], query=x["query"]) for x in g]))
+                        events=[_event(it["level"], x["title"], x["detail"], page=x["page"], query=x["query"]) for x in g])
+        grp["objects"] = len(g)        # the domain chips and page headlines count objects (8 VM), not inbox rows
+        out.append(grp)
     out.sort(key=lambda x: (LEVEL_RANK.get(x["level"], 9), x["due"] or dt.date.max, x["title"]))
     return out
 

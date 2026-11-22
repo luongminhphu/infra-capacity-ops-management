@@ -146,7 +146,7 @@ function homeDomainStrip(d) {
   d.items.filter(i => !i.ack).forEach(i => { if (!entryOf[i.source]) entryOf[i.source] = homeEntryOf(i); });
   const chip = (key, s) => `<button class="hm-chip${homeState.source === key ? ' active' : ''}" type="button" data-home-source="${esc(key)}" aria-pressed="${homeState.source === key}">
       <span class="hm-lv lv-${esc(s.worst ? HOME_LEVEL_TONE[s.worst] : 'ok')}" aria-hidden="true"></span>${esc(s.label)}${s.count ? ` <b>${esc(fmtInt(s.count))}</b>` : ''}
-      <span class="sr-only">: ${esc(s.worst ? HOME_LEVEL_TEXT[s.worst] : 'AN TOÀN')}${s.count ? `, ${fmtInt(s.count)} việc` : ''}</span></button>`;
+      <span class="sr-only">: ${esc(s.worst ? HOME_LEVEL_TEXT[s.worst] : 'AN TOÀN')}${s.count ? `, ${fmtInt(s.count)} đối tượng` : ''}</span></button>`;
   Object.entries(d.sources).forEach(([key, s]) => {
     if (!s.count) { safe.push(chip(key, s)); return; }
     const e = entryOf[key] || '';
@@ -157,7 +157,10 @@ function homeDomainStrip(d) {
   const blocks = [...groups].map(([e, chips]) => `<div class="hm-grp"><span class="hm-grp-h">${esc(label(e))}${per[e] ? ` <span class="muted-sub">${esc(fmtInt(per[e].n))} việc</span>` : ''}</span>
       <div class="hm-chips">${chips.join('')}</div></div>`).join('');
   const quiet = safe.length ? `<details class="hm-safe"><summary>${esc(fmtInt(safe.length))} miền không có việc</summary><div class="hm-chips">${safe.join('')}</div></details>` : '';
-  return blocks || quiet ? `<nav class="hm-strip" aria-label="Lọc Hộp việc theo miền">${blocks}${quiet}</nav>` : '';
+  if (!blocks && !quiet) return '';
+  const nav = `<nav class="hm-strip" aria-label="Lọc Hộp việc theo miền">${blocks}${quiet}</nav>`;
+  return matchMedia('(max-width:1023px)').matches
+    ? `<details class="hm-strip-m"${homeState.source ? ' open' : ''}><summary>Lọc theo miền · ${esc(fmtInt(groups.size))} miền có việc</summary>${nav}</details>` : nav;
 }
 
 function homeRender() {
@@ -276,10 +279,27 @@ function homeOpenDetail(on) {
 async function homeAck(key, action) {
   await apiRequest('/inbox/ack', { method: 'POST', body: JSON.stringify({ key, action, days: 7 }) });
   homeInboxShared = null;   // the shared copy predates this change
+  const it = homeState.data.items.find(i => i.key === key);
   const items = homeVisibleItems(), idx = items.findIndex(i => i.key === key);
   const next = items[idx + 1] || items[idx - 1];
-  homeState.selected = next ? next.key : '';
+  homeState.selected = action === 'undo' ? key : next ? next.key : '';
   await renderHomeView();
+  if (action !== 'undo' && it) homeUndoToast(key, `${action === 'done' ? 'Đã đánh dấu xong' : 'Đã ẩn 7 ngày'}: ${homeCleanTitle(it.title)}`);
+}
+
+/* One key marks an item done: offer "Hoàn tác" for a few seconds (same ack API, action undo). */
+let homeToastTimer = null;
+function homeUndoToast(key, text) {
+  let t = document.getElementById('homeToast');
+  if (!t) { t = document.createElement('div'); t.id = 'homeToast'; t.className = 'hm-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.innerHTML = `<span>${esc(text)}</span><button class="btn btn-secondary btn-sm" type="button">Hoàn tác</button>`;
+  t.hidden = false;
+  t.querySelector('button').onclick = async () => {
+    t.hidden = true;
+    try { await homeAck(key, 'undo'); } catch (err) { uiAlert(err.message); }
+  };
+  clearTimeout(homeToastTimer);
+  homeToastTimer = setTimeout(() => { t.hidden = true; }, 8000);
 }
 
 /* The one count of open items, shared by the sidebar badges, the "Cần xử lý" tab and the domain strip: per menu
@@ -292,7 +312,7 @@ function homeCounts(items) {
   const per = {}, open = items.filter(i => !i.ack);
   const bump = (entry, lvl) => {
     const p = per[entry] || (per[entry] = { n: 0, hot: false });
-    p.n += 1; if (lvl === 'crit' || lvl === 'bad') p.hot = true;
+    p.n += 1; if (lvl === 'crit' || lvl === 'bad') p.hot = true; if (lvl === 'crit') p.crit = true;
   };
   open.forEach(i => { const e = homeEntryOf(i); if (e) { bump(e, i.level); const by = per[e].by || (per[e].by = {}); by[i.sourceLabel] = (by[i.sourceLabel] || 0) + 1; } bump('home', i.level); });
   return { total: open.length, per };
@@ -307,8 +327,9 @@ function homeNavBadges(d) {
     if (!p) { if (c) c.remove(); return; }
     if (!c) { c = document.createElement('span'); c.className = 'nav-count'; b.appendChild(c); }
     // the count is part of the button's name, read as a phrase ("14 việc, có cảnh báo"), not a bare number
-    c.innerHTML = `${p.n > 99 ? '99+' : String(p.n)}<span class="sr-only"> việc${p.hot ? ', có cảnh báo' : ''}</span>`;
-    c.classList.toggle('hot', p.hot);
+    c.innerHTML = `${p.n > 99 ? '99+' : String(p.n)}<span class="sr-only"> việc${p.crit ? ', có việc vượt ngưỡng' : p.hot ? ', có cảnh báo' : ''}</span>`;
+    c.classList.toggle('hot', p.hot && !p.crit);
+    c.classList.toggle('crit', !!p.crit);
     // "Capacity 5" next to an all-safe Capacity page: the tooltip names what the 5 are (e.g. Nghẽn tài nguyên 5)
     c.title = p.by ? Object.entries(p.by).map(([s, n]) => `${s}: ${n} việc`).join(' · ') : '';
   });
