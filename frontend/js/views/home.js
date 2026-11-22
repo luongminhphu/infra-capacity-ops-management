@@ -147,7 +147,7 @@ function homeRender() {
     }).join('');
   }).join('');
   const views = HOME_VIEWS.map(([k, t]) => `<button class="hm-view" type="button" data-home-view="${k}" aria-pressed="${homeState.view === k}">${esc(t)}${
-    k === 'open' ? ` <span class="n">${esc(d.items.filter(i => !i.ack).length)}</span>` : k === 'mine' ? ` <span class="n">${esc(mine)}</span>` : k === 'unassigned' ? ` <span class="n">${esc(unassigned)}</span>` : ''}</button>`).join('');
+    k === 'open' ? ` <span class="n">${esc(homeCounts(d.items).total)}</span>` : k === 'mine' ? ` <span class="n">${esc(mine)}</span>` : k === 'unassigned' ? ` <span class="n">${esc(unassigned)}</span>` : ''}</button>`).join('');
   $('#homeMount').innerHTML = `
     <section class="hm-verdict tone-rule-${esc(v.tone)}" aria-labelledby="hmVerdict">
       <div class="hm-verdict-meta">${uiPill(v.tone, v.label)}<span>Mức cao nhất trong việc của bạn</span>
@@ -227,19 +227,25 @@ async function homeAck(key, action) {
   await renderHomeView();
 }
 
-/* Sidebar counts: open items per menu entry (worst level drives the badge tone). */
-function homeNavBadges(d) {
-  if (!d || !Array.isArray(d.items) || typeof PAGE_ROUTE === 'undefined') return;
-  const per = {};
+/* The one count of open items, shared by the sidebar badges, the "Cần xử lý" tab and the domain strip: per menu
+   entry (by the item's page, else its source's page) and in total ('home'). Worst level drives the badge tone. */
+function homeEntryOf(i) {
+  const route = typeof PAGE_ROUTE !== 'undefined' ? PAGE_ROUTE[i.page] || PAGE_ROUTE[HOME_SOURCE_PAGE[i.source]] : null;
+  return route && route.entry ? route.entry.key : '';
+}
+function homeCounts(items) {
+  const per = {}, open = items.filter(i => !i.ack);
   const bump = (entry, lvl) => {
     const p = per[entry] || (per[entry] = { n: 0, hot: false });
     p.n += 1; if (lvl === 'crit' || lvl === 'bad') p.hot = true;
   };
-  d.items.filter(i => !i.ack).forEach(i => {
-    const route = PAGE_ROUTE[i.page] || PAGE_ROUTE[HOME_SOURCE_PAGE[i.source]];
-    if (route && route.entry) bump(route.entry.key, i.level);
-    if (i.level === 'crit' || i.level === 'bad' || i.level === 'task') bump('home', i.level);
-  });
+  open.forEach(i => { const e = homeEntryOf(i); if (e) bump(e, i.level); bump('home', i.level); });
+  return { total: open.length, per };
+}
+
+function homeNavBadges(d) {
+  if (!d || !Array.isArray(d.items) || typeof PAGE_ROUTE === 'undefined') return;
+  const per = homeCounts(d.items).per;
   $$('#mainNav .nav-item').forEach(b => {
     let c = b.querySelector('.nav-count');
     const p = per[b.dataset.entry];

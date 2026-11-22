@@ -139,7 +139,9 @@ def test_items_resolve_to_ci_and_api_flow(db, admin):  # noqa: F811
     assert admin.post(f"/api/incidents/{inc.id}/resolve", json={"note": "Đã thay PSU"}).json()["status"] == "resolved"
     assert admin.post(f"/api/incidents/{inc.id}/delete").status_code == 422
     assert db.query(AuditLog).filter(AuditLog.action.like("incident.%")).count() >= 3
-    assert len(admin.get(f"/api/ci/{cid}/timeline").json()["items"]) == 2
+    tl = admin.get(f"/api/ci/{cid}/timeline").json()
+    # the card shows the worst still-open event of the CI (bad + crit open → crit), not only the capacity status
+    assert len(tl["items"]) == 2 and (tl["openWorst"], tl["openCount"]) == ("crit", 2)
     assert admin.get("/api/incidents/999999").status_code == 404
     assert admin.get("/api/incidents/stats?months=2").status_code == 200
 
