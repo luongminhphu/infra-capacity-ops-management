@@ -192,6 +192,8 @@ function homeDomainStrip(d) {
 function homeRender() {
   const d = homeState.data, b = homeState.brief;
   const items = homeVisibleItems();
+  const want = new URLSearchParams(location.hash.split('?')[1] || '').get('item');   // a shared link opens that item
+  if (want && !homeState.selected && items.some(i => i.key === want)) homeState.selected = want;
   if (!items.some(i => i.key === homeState.selected)) homeState.selected = items.length ? items[0].key : '';
   const v = homeVerdict(d);
   const nContention = d.items.filter(i => !i.ack && i.source === 'contention').length;   // same items as the Capacity verdict
@@ -232,7 +234,7 @@ function homeRender() {
     ${domains}
     ${d.error ? uiError(d.error, 'data-home-refresh') : ''}
     ${d.unavailable.length ? `<p class="criteria-status">Tạm thời không đọc được: ${esc(d.unavailable.join(', '))}.</p>` : ''}
-    <section class="hm-split panel" aria-label="Hộp việc">
+    <section class="hm-split hm-sheet panel" aria-label="Hộp việc">
       <div class="hm-list">
         <div class="hm-toolbar"><div class="hm-views" role="group" aria-label="Chế độ xem">${views}</div>
           <button class="btn btn-ghost btn-sm" type="button" data-home-refresh title="Đọc lại từ mọi module"><i data-lucide="refresh-cw"></i><span class="sr-only">Làm mới</span></button></div>
@@ -277,9 +279,9 @@ function homeRenderDetail() {
       ${i.ack ? `<button class="btn btn-secondary btn-sm" type="button" data-home-ack="undo" data-key="${esc(i.key)}">Hiện lại</button>`
         : `<button class="btn btn-primary btn-sm" type="button" data-home-ack="done" data-key="${esc(i.key)}"><i data-lucide="check"></i>Đánh dấu xong <kbd>E</kbd></button>
            <button class="btn btn-secondary btn-sm" type="button" data-home-ack="snooze" data-key="${esc(i.key)}"><i data-lucide="clock"></i>Ẩn 7 ngày <kbd>H</kbd></button>`}
-      ${i.page ? `<a class="btn btn-ghost btn-sm" href="${esc(homeLink(i.page, i.query))}"><i data-lucide="external-link"></i>${esc(i.pageLabel || `Mở trang ${i.sourceLabel}`)}</a>` : ''}
       ${assignSel}
     </div>
+    ${i.page ? `<p class="hm-d-jump"><a href="${esc(homeLink(i.page, i.query))}"><i data-lucide="external-link"></i>${esc(i.pageLabel || `Mở trang ${i.sourceLabel}`)}</a></p>` : ''}
     ${sd.action ? `<div class="hm-d-sec"><h4>Nên làm gì</h4><p>${esc(sd.action)}</p></div>` : ''}
     ${!sd.context ? '' : list ? `<details class="hm-d-sec hm-objs"><summary>${homeListCut(sd.context) ? 'Danh sách đối tượng' : `${esc(fmtInt(list.length))} đối tượng`}</summary><p>${esc(sd.context)}</p></details>`
       : `<div class="hm-d-sec"><h4>Nội dung</h4><p>${esc(sd.context)}</p></div>`}
@@ -290,6 +292,7 @@ function homeRenderDetail() {
 
 function homeSelect(key, focusList) {
   homeState.selected = key;
+  history.replaceState(history.state, '', `#/home?item=${encodeURIComponent(key)}`);
   const lb = $('#homeMount .hm-rows');
   if (!lb) return;
   let selEl = null;
