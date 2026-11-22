@@ -1,4 +1,4 @@
-"""PDF "Vòng đời & bảo mật" (A4, HSC) — ICO v2 G9b. Numbers from lifecycle.service.report (same as the page / Excel).
+"""PDF "Vòng đời & bản vá" (A4, HSC) — ICO v2 G9b. Numbers from lifecycle.service.report (same as the page / Excel).
 
   Tổng kết → 1 Vòng đời ESXi / vCenter → 2 VMSA chưa vá → 3 Chứng chỉ TLS"""
 from typing import Any, Dict
@@ -35,10 +35,10 @@ def render_html(d: Dict[str, Any], username: str) -> str:
                      esc((c["notAfter"] or "")[:10]) or esc(c.get("error") or "—"), _vn(c["daysLeft"]),
                      esc(c.get("issuer") or "—") + (" <span class='small-note'>(tự ký)</span>" if c.get("selfSigned") else "")] for c in d["certs"]], (4,))
     empty = '<div class="small-note">Không có.</div>'
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Vòng đời & bảo mật', generated)}{exec_visual_css()}</style></head>
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Vòng đời & bản vá', generated)}{exec_visual_css()}</style></head>
 <body>
   <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Vòng đời &amp; bảo mật · {esc(generated.split(' ')[-1])}</div>
+    <div class="eyebrow">Infrastructure Capacity Ops · Vòng đời &amp; bản vá · {esc(generated.split(' ')[-1])}</div>
     <div class="cover-title" style="margin-bottom:6px;">Vòng đời, bản vá bảo mật và chứng chỉ TLS</div>
     <div class="meta-row"><span>Lập bởi: <b>{esc(username)}</b></span></div>
   </div></div>

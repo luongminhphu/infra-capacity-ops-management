@@ -278,7 +278,7 @@ def _opex_rows(db: Session, data: bytes, cfg: SpendSettings, user: User, today: 
             cc_raw = get(r, "costCenter")
             cc = refs.cost_center(cc_raw) if cc_raw not in (None, "") else None
             if cc_raw not in (None, "") and cc is None:
-                row["warnings"].append(f"Cost center “{_text(cc_raw, 30)}” không có — bỏ trống")
+                row["warnings"].append(f"Trung tâm chi phí “{_text(cc_raw, 30)}” không có — bỏ trống")
             status_raw = get(r, "status")
             status = _match(status_raw, OPEX_STATUSES) if status_raw not in (None, "") else None
             if status_raw not in (None, "") and status is None:
@@ -465,7 +465,7 @@ def _capex_rows(db: Session, data: bytes, cfg: SpendSettings, user: User, today:
             if cc:
                 p["costCenterId"] = cc.id
             else:
-                p["warnings"].append(f"Cost center “{_text(r['costCenterRaw'], 30)}” không có — bỏ trống")
+                p["warnings"].append(f"Trung tâm chi phí “{_text(r['costCenterRaw'], 30)}” không có — bỏ trống")
     existing = {(norm_text(n), fy) for n, fy in db.query(CapexProject.name, CapexProject.fiscal_year)}
     out = []
     for p in projects.values():

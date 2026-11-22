@@ -13,7 +13,13 @@
 /* Status pill. tone: ok | warn | bad | crit | na (AN TOÀN / THEO DÕI / CẢNH BÁO / VƯỢT NGƯỠNG / không áp dụng). */
 function uiPill(tone, label, title) {
   const t = /^[a-z][a-z0-9-]*$/.test(String(tone || '')) ? tone : 'na';   // ok | warn | bad | crit | na | prio-*
-  return `<span class="pill ${t}"${title ? ` title="${esc(title)}"` : ''}>${esc(label)}</span>`;
+  return `<span class="pill ${t}">${esc(label)}</span>${uiTipFor(label, title)}`;
+}
+
+/* An explanation passed to a pill / tag becomes a ⓘ (MASTER §7: no `title` on what cannot take focus); none when it only
+   repeats the visible text. */
+function uiTipFor(label, title) {
+  return title && !String(label).includes(String(title)) ? uiInfo(title, label) : '';
 }
 
 /* ---------- List → detail (MASTER §6, audit FE-20): one keyboard model and one pane / dialog for every page ---------- */
@@ -129,7 +135,7 @@ function uiDropzone(id, title, sub, accept, extraCls = '') {
 
 /* Neutral label (kind, origin, "Lịch sử", "Demo"…): no status glyph, never one of the 4 levels. */
 function uiTag(label, title) {
-  return `<span class="tag"${title ? ` title="${esc(title)}"` : ''}>${esc(label)}</span>`;
+  return `<span class="tag">${esc(label)}</span>${uiTipFor(label, title)}`;
 }
 
 /* Shared configuration (capacity thresholds, report logo, backup scope / schedules / thresholds,
@@ -249,7 +255,7 @@ function uiDateTime(iso, style = 'full') {
 const spTimeSafe = (iso) => uiDateTime(iso);
 
 /* The 4 standard levels (+ info) as [pill tone, label] — same words on every page and report. */
-const UI_LEVELS = { crit: ['crit', 'Vượt ngưỡng'], bad: ['bad', 'Cảnh báo'], warn: ['warn', 'Theo dõi'], ok: ['ok', 'An toàn'], info: ['na', 'Thông tin'] };
+const UI_LEVELS = { crit: ['crit', 'VƯỢT NGƯỠNG'], bad: ['bad', 'CẢNH BÁO'], warn: ['warn', 'THEO DÕI'], ok: ['ok', 'AN TOÀN'], info: ['na', 'Thông tin'] };   // MASTER §3 words
 const uiLevelPill = (level) => uiPill(...(UI_LEVELS[level] || UI_LEVELS.info));
 
 /* ---------- Files ---------- */
@@ -567,9 +573,10 @@ function uiTipUpgrade(root) {
     if (!btn) return;
     const r = btn.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight, gap = 6;
     const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
-    const below = r.bottom + gap + h <= window.innerHeight - 8;
+    // Above the ⓘ first: the value it explains (KPI number, column cells) sits below the label.
+    const above = r.top - gap - h >= 8;
     pop.style.left = `${left}px`;
-    pop.style.top = `${below ? r.bottom + gap : Math.max(8, r.top - gap - h)}px`;
+    pop.style.top = `${above ? r.top - gap - h : Math.min(r.bottom + gap, window.innerHeight - h - 8)}px`;
   }, true);
   // Fixed position: a scrolled page would leave the tip behind, so close it.
   window.addEventListener('scroll', () => { if (open) open.hidePopover(); }, { capture: true, passive: true });

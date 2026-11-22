@@ -15,11 +15,12 @@ from openpyxl.styles import Alignment, Font
 
 from .excel_style import (BLUE, CRIT, CRIT_BG, MUTED, NAVY, NUM, NUM1, OK, OK_BG, TEAL, WARN, WARN_BG, _fill, _font, _print_setup,
                            _section, _sheet_title, _table, _tile, _widths, _write_rows, ext_cell)
+from .shared.levels import LEVEL_TEXT
 from .shared.text import vn_num
 from .timeutil import VN_TZ
 
-STATUS_TXT = {"ok": "Đạt", "warn": "Cần theo dõi", "crit": "Cần xử lý", "na": "Không hoạt động"}
-SEV_TXT = {"critical": "Nghiêm trọng", "warning": "Cảnh báo", "info": "Lưu ý"}
+STATUS_TXT = {**{k: LEVEL_TEXT[k] for k in ("ok", "warn", "crit")}, "na": "Không hoạt động"}   # MASTER §3, same words as page / PDF
+SEV_TXT = {"critical": LEVEL_TEXT["crit"], "warning": LEVEL_TEXT["warn"], "info": "Thông tin"}
 OUTCOME_TXT = {"success": "Thành công", "partial": "Một phần", "failed": "Lỗi", "running": "Đang chạy"}
 
 
@@ -41,9 +42,9 @@ DATE_FMT = "dd/mm/yyyy hh:mm"
 
 
 def _status_rules(ws, rng: str) -> None:
-    for txt, fg, bg in (("Cần xử lý", CRIT, CRIT_BG), ("Nghiêm trọng", CRIT, CRIT_BG), ("Lỗi", CRIT, CRIT_BG),
-                        ("Cần theo dõi", WARN, WARN_BG), ("Cảnh báo", WARN, WARN_BG), ("Một phần", WARN, WARN_BG),
-                        ("Đạt", OK, OK_BG), ("Thành công", OK, OK_BG)):
+    for txt, fg, bg in ((LEVEL_TEXT["crit"], CRIT, CRIT_BG), ("Lỗi", CRIT, CRIT_BG),
+                        (LEVEL_TEXT["warn"], WARN, WARN_BG), ("Một phần", WARN, WARN_BG),
+                        (LEVEL_TEXT["ok"], OK, OK_BG), ("Thành công", OK, OK_BG)):
         ws.conditional_formatting.add(rng, CellIsRule(operator="equal", formula=[f'"{txt}"'], font=Font(color=fg, bold=True), fill=_fill(bg)))
 
 

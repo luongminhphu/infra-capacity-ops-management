@@ -7,10 +7,11 @@
    ========================================================= */
 
 const BK_TTL_MS = 60 * 1000;
-const BK_STATUS = { ok: 'Đạt', warn: 'Cần theo dõi', crit: 'Cần xử lý', na: 'Không hoạt động' };
-const BK_SEV = { critical: { cls: 'crit', label: 'Nghiêm trọng' }, warning: { cls: 'warn', label: 'Cảnh báo' }, info: { cls: 'na', label: 'Lưu ý' } };
+// The 4 MASTER §3 levels (backup has no CẢNH BÁO step): the specific reason stays in each row's statusLabel.
+const BK_STATUS = { ok: UI_LEVELS.ok[1], warn: UI_LEVELS.warn[1], crit: UI_LEVELS.crit[1], na: 'Không hoạt động' };
+const BK_SEV = { critical: { cls: 'crit', label: BK_STATUS.crit }, warning: { cls: 'warn', label: BK_STATUS.warn }, info: { cls: 'na', label: UI_LEVELS.info[1] } };
 const BK_OUTCOME = { success: { cls: 'ok', label: 'Thành công' }, partial: { cls: 'warn', label: 'Một phần' }, failed: { cls: 'crit', label: 'Lỗi' }, running: { cls: 'na', label: 'Đang chạy' } };
-const BK_READY = { ok: { cls: 'ok', label: 'Đạt' }, warn: { cls: 'warn', label: 'Cần theo dõi' }, crit: { cls: 'crit', label: 'Cần xử lý' } };
+const BK_READY = Object.fromEntries(['ok', 'warn', 'crit'].map(k => [k, { cls: k, label: BK_STATUS[k] }]));
 
 function bkState() {
   if (!appState.backup) {
@@ -165,11 +166,11 @@ function bkFindingsTable(findings, limit) {
     <tbody>${rows || uiEmptyRow(4, 'Không có phát hiện nào.')}</tbody></table></div>`;
 }
 
-/* The rule headline is one run-on line joined with " · " (shared with the PDF): show the first clause as
-   the verdict sentence and the rest as points. Display only — the text is unchanged. */
+/* Conclusion first (MASTER §6): the verdict sentence comes from the backend (backup/analysis.verdict, same as the PDF);
+   the rule headline (" · " clauses) becomes the points. Nothing to act on: the first clause is the sentence. */
 function bkVerdict(s, r) {
   const parts = String(s.headline || '').split(' · ').map(x => x.trim()).filter(Boolean);
-  const head = parts.shift() || '';
+  const head = s.verdict || parts.shift() || '';
   return `<section class="verdict tone-rule-${esc(r.cls)}" aria-label="Kết luận backup">
       <div class="verdict-meta">${bkPill(r.cls, r.label)}<span>${esc(s.period ? `${s.period.days} ngày qua` : '')}</span></div>
       <h2>${esc(head.replace(/\.$/, ''))}.</h2>

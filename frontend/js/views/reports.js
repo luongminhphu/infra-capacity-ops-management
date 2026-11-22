@@ -1,6 +1,6 @@
 /* =========================================================
    Trung tâm báo cáo — every PDF / Excel / CSV export of the app,
-   grouped by function (Capacity & vận hành · Hạ tầng & phần cứng ·
+   grouped by function (Capacity · Sức khoẻ & cấu hình hạ tầng ·
    Hệ thống & Owner · Quy hoạch & Sizing · License & Inventory · Backup ·
    Chi phí & ngân sách).
    - Each report has its own options ("Tuỳ chọn"), remembered per
@@ -252,8 +252,8 @@ const RPT_ACTIONS = {
   'infra-xlsx': { label: 'Sức khoẻ hạ tầng (Excel)', run: () => rptGet('/infra/report.xlsx', rptScopeQuery(), 'suc-khoe-ha-tang.xlsx') },
   'cfg-pdf': { label: 'Baseline cấu hình (PDF)', run: () => rptGet('/baseline/report.pdf', null, 'ICO_Baseline_cau_hinh.pdf') },
   'cfg-xlsx': { label: 'Baseline cấu hình (Excel)', run: () => rptGet('/baseline/report.xlsx', null, 'ICO_Baseline_cau_hinh.xlsx') },
-  'lc-pdf': { label: 'Vòng đời & bảo mật (PDF)', run: () => rptGet('/lifecycle/report.pdf', null, 'ICO_Vong_doi_bao_mat.pdf') },
-  'lc-xlsx': { label: 'Vòng đời & bảo mật (Excel)', run: () => rptGet('/lifecycle/report.xlsx', null, 'ICO_Vong_doi_bao_mat.xlsx') },
+  'lc-pdf': { label: 'Vòng đời & bản vá (PDF)', run: () => rptGet('/lifecycle/report.pdf', null, 'ICO_Vong_doi_bao_mat.pdf') },
+  'lc-xlsx': { label: 'Vòng đời & bản vá (Excel)', run: () => rptGet('/lifecycle/report.xlsx', null, 'ICO_Vong_doi_bao_mat.xlsx') },
   'dr-pdf': { label: 'Khôi phục & DR (PDF)', run: () => rptGet('/dr/report.pdf', null, 'ICO_Khoi_phuc_DR.pdf') },
   'dr-xlsx': { label: 'Khôi phục & DR (Excel)', run: () => rptGet('/dr/report.xlsx', null, 'ICO_Khoi_phuc_DR.xlsx') },
   'sb-pdf': { label: 'Chi phí hạ tầng theo hệ thống (PDF)', run: () => rptShowback('pdf') },

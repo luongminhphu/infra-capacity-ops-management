@@ -116,28 +116,34 @@ function syncNavState() {
 }
 
 const PAGE_TAB_GROUPS = {
-  settings: [['Ngưỡng & cảnh báo', ['settings', 'bk-config', 'set-alerts']], ['Dữ liệu', ['set-sources', 'set-features', 'set-ai']],
-    ['Owner', ['set-owners', 'set-reviews']], ['Chi phí', ['set-spend']], ['Truy cập', ['set-users', 'set-auth', 'set-brand']]],
+  settings: [['Ngưỡng & thông báo', ['settings', 'bk-config', 'set-alerts', 'set-spend']], ['Dữ liệu', ['set-sources', 'set-features', 'set-ai']],
+    ['Owner', ['set-owners', 'set-reviews']], ['Truy cập', ['set-users', 'set-auth', 'set-brand']]],
 };
 
-/* In-page tabs of the current menu entry (hidden when the entry has a single page). */
+/* In-page tabs of the current menu entry (hidden when the entry has a single page): links in a <nav>, the open one
+   aria-current="page" (they change the page, so they are not ARIA tabs). */
 function renderPageTabs(route) {
   const bar = $('#pageTabs');
   if (!bar) return;
   const tabs = route ? route.entry.tabs.filter(([id]) => navItemVisible(id)) : [];
   bar.classList.toggle('hidden', tabs.length < 2);
-  const tab = ([id, , label]) => `<button class="sim-tab${id === activeNavId ? ' active' : ''}" type="button" role="tab"
-      aria-selected="${id === activeNavId}" data-nav-link="${id}">${esc(label)}</button>`;
+  const tab = ([id, , label]) => { const on = id === activeNavId;
+    return `<button class="sim-tab${on ? ' active' : ''}" type="button"${on ? ' aria-current="page"' : ''} data-nav-link="${id}">${esc(label)}</button>`; };
   const groups = route && PAGE_TAB_GROUPS[route.entry.key];
   bar.classList.toggle('page-tabs-grouped', !!groups && tabs.length >= 2);
   // Many tabs (Cài đặt: 12) read as labelled groups instead of one overflowing row.
   // A tab missing from every group still shows, in a last unlabelled group (the Cảnh báo tab once went missing).
-  const all = groups && [...groups, ['', tabs.map(([id]) => id).filter(id => !groups.some(([, ids]) => ids.includes(id)))]];
-  bar.innerHTML = all ? all.map(([label, ids]) => {
-    const inGroup = tabs.filter(([id]) => ids.includes(id));
-    return inGroup.length ? `<div class="tab-group" role="presentation">${label ? `<span class="tab-group-label">${esc(label)}</span>` : ''}${inGroup.map(tab).join('')}</div>` : '';
-  }).join('') : tabs.map(tab).join('');
+  const all = groups && [...groups, ['', tabs.map(([id]) => id).filter(id => !groups.some(([, ids]) => ids.includes(id)))]]
+    .map(([label, ids]) => [label, tabs.filter(([id]) => ids.includes(id))]).filter(([, inGroup]) => inGroup.length);
+  // Phone: one "Mục" select instead of the tall block of groups (CSS shows one or the other).
+  const pick = all && `<label class="page-tabs-pick"><span>Mục</span><select data-page-pick>${all.map(([label, inGroup]) => {
+    const opts = inGroup.map(([id, , t]) => `<option value="${esc(id)}"${id === activeNavId ? ' selected' : ''}>${esc(t)}</option>`).join('');
+    return label ? `<optgroup label="${esc(label)}">${opts}</optgroup>` : opts;
+  }).join('')}</select></label>`;
+  bar.innerHTML = all ? pick + all.map(([label, inGroup], i) => `<div class="tab-group" role="group"${label ? ` aria-labelledby="ptg-${i}"` : ''}>${
+    label ? `<span class="tab-group-label" id="ptg-${i}">${esc(label)}</span>` : ''}${inGroup.map(tab).join('')}</div>`).join('') : tabs.map(tab).join('');
 }
+document.addEventListener('change', (e) => { if (e.target.matches('[data-page-pick]')) navigateTo(e.target.value); });
 
 /* Show only the global filters that apply to the current page. */
 function updateScopeControls(item) {
@@ -147,7 +153,11 @@ function updateScopeControls(item) {
   if (bar) bar.classList.toggle('hidden', scope.size === 0);
 }
 
-function closeSidebar() { document.body.classList.remove('nav-open'); }
+function closeSidebar() {
+  if (!document.body.classList.contains('nav-open')) return;      // desktop: no drawer, nothing to move
+  document.body.classList.remove('nav-open');
+  if (document.activeElement && document.activeElement.closest('#sidebar')) { const b = $('#btnSidebarOpen'); if (b) b.focus(); }
+}
 
 function applyPageState(item) {
   appState.view = item.view;
@@ -195,7 +205,11 @@ function bindNavigation() {
     else if (!id) syncNavState();   // unknown or switched-off page: restore the current one
   });
   const open = $('#btnSidebarOpen'), close = $('#btnSidebarClose'), scrim = $('#sidebarScrim');
-  if (open) open.addEventListener('click', () => document.body.classList.add('nav-open'));
+  if (open) open.addEventListener('click', () => {
+    document.body.classList.add('nav-open');
+    const to = $('#sidebar .nav-item.active') || close;   // keyboard / screen reader land inside the drawer
+    if (to) to.focus();
+  });
   if (close) close.addEventListener('click', closeSidebar);
   if (scrim) scrim.addEventListener('click', closeSidebar);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSidebar(); });

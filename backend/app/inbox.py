@@ -25,11 +25,12 @@ logger = logging.getLogger(__name__)
 LEVELS = ("crit", "bad", "warn", "task", "info")
 LEVEL_RANK = {k: i for i, k in enumerate(LEVELS)}
 LEVEL_LABELS = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO DÕI", "task": "Chờ xử lý", "info": "Thông tin"}
-SOURCE_LABELS = {"capacity": "Capacity", "backup": "Backup", "datastore": "Datastore", "snapshot": "Snapshot VM",
-                 "alarm": "Alarm vCenter", "health": "Cảm biến host", "storage": "Mảng lưu trữ", "asset": "Thiết bị Data Center", "license": "License", "spend": "Chi phí & hợp đồng",
-                 "system": "Hệ thống", "review": "Rà soát owner", "hardware": "Phần cứng máy chủ", "config": "Lệch cấu hình",
-                 "lifecycle": "Vòng đời & bảo mật", "contention": "Nghẽn tài nguyên",
-                 "dr": "Khôi phục & DR"}
+SOURCE_LABELS = {      # sidebar order (Vận hành → Quy hoạch → Danh mục → Tài chính): home cards follow it
+    "capacity": "Capacity", "contention": "Nghẽn tài nguyên",
+    "datastore": "Datastore", "snapshot": "Snapshot VM", "alarm": "Alarm vCenter", "storage": "Mảng lưu trữ", "health": "Cảm biến host",
+    "hardware": "Máy chủ Dell (OME)", "backup": "Backup", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
+    "license": "License", "asset": "Thiết bị Data Center", "system": "Hệ thống & Owner", "review": "Rà soát owner",
+    "spend": "Ngân sách & hợp đồng"}
 CACHE_SECONDS = 60
 MAX_PER_SOURCE = 60
 PUSH_LEVEL_PCT = 90.0

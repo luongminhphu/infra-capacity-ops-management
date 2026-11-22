@@ -65,7 +65,7 @@ function srFiltersHtml() {
       <label class="field"><span>Phạm vi</span><select data-sr="kind">${spOpt('all', 'Opex + Capex', f.kind)}${spOpt('opex', 'Chỉ Opex', f.kind)}${spOpt('capex', 'Chỉ Capex', f.kind)}</select></label>
       ${srMulti('categoryIds', m.categories.map(c => [c.id, c.name]), f.categoryIds, 'Loại chi phí')}
       ${srMulti('vendorIds', m.vendors.map(v => [v.id, v.name]), f.vendorIds, 'Nhà cung cấp')}
-      ${srMulti('costCenterIds', m.costCenters.map(c => [c.id, `${c.code} — ${c.name}`]), f.costCenterIds, 'Cost center')}
+      ${srMulti('costCenterIds', m.costCenters.map(c => [c.id, `${c.code} — ${c.name}`]), f.costCenterIds, 'Trung tâm chi phí')}
       <div class="field"><span>Trạng thái Opex</span>${srChecks('opexStatuses', SR_OPEX_ST, f.opexStatuses)}</div>
       <div class="field"><span>Trạng thái Capex</span>${srChecks('capexStatuses', SR_CAPEX_ST, f.capexStatuses)}</div>
       <div class="field"><span>Hết hạn (Opex)</span>
@@ -123,8 +123,8 @@ function srBodyHtml() {
       <b>${esc(d.title)}</b> (${spMoney(d.amount)}) → ${esc(d.decision)} <span class="muted-sub sr-inline">· ${esc(d.timeframe)}</span></li>`).join('');
   const years = r.byYear.map(y => `<div class="sr-year">
       <div class="sr-year-label">FY ${esc(y.fiscalYear)}</div>
-      <div class="sr-year-bars">
-        <span class="sr-seg sr-opex" style="width:${(y.opex / maxYear * 100).toFixed(2)}%" title="Opex ${esc(spMoney(y.opex))}"></span><span class="sr-seg sr-capex" style="width:${(y.capex / maxYear * 100).toFixed(2)}%" title="Capex ${esc(spMoney(y.capex))}"></span>
+      <div class="sr-year-bars" aria-hidden="true">
+        <span class="sr-seg sr-opex" style="width:${(y.opex / maxYear * 100).toFixed(2)}%"></span><span class="sr-seg sr-capex" style="width:${(y.capex / maxYear * 100).toFixed(2)}%"></span>
       </div>
       <div class="sr-year-val num">${spMoney(y.total)}<span class="muted-sub">Opex ${srShort(y.opex)} · Capex ${srShort(y.capex)}</span></div></div>`).join('');
   const cats = r.byCategory.map(x => `<tr><td>${esc(x.category)}</td><td class="num">${esc(x.count)}</td><td class="num">${spMoney(x.opex)}</td><td class="num">${spMoney(x.capex)}</td><td class="num"><b>${spMoney(x.total)}</b></td><td>${srBar(x.sharePct)}</td></tr>`).join('');

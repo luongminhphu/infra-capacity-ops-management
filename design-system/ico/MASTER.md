@@ -110,6 +110,11 @@ Nguồn: `--domain product` “Status Page” (status green + incident red + mai
   **số việc** từng mục; < 1024 px thành drawer. Mỗi mục ≥ 2 tab (mục một tab gộp vào mục gần nhất); tính năng giống nhau ở
   cùng một mục; hai tab không trùng tên (trừ “Tổng quan” — tên mục đã nói là tổng quan của gì); tên tiếng Việt, thuật ngữ ngành (Capacity, Backup, License, Opex) giữ nguyên.
   Đổi vị trí tab thì đường dẫn cũ vào `PATH_ALIASES` (`routes.js`).
+  Tab trong trang là **link trong `<nav aria-label="Trang con">`** (nút có `aria-current="page"`), không phải ARIA tab: chúng đổi
+  trang. Tab nhiều nhóm (Cài đặt) có nhãn nhóm qua `role="group"` + `aria-labelledby`; dưới 640 px thay bằng một ô chọn *Mục*.
+  Tên tab là tên duy nhất của tính năng: nhãn trang, tiêu đề, thẻ trang chủ (`inbox.SOURCE_LABELS`) dùng đúng tên đó
+  (`test_frontend_markup.py`). Nguồn: critique Impeccable 22/11/2026 (khối tab Cài đặt cao 446 px ở 390 px; tab ARIA không có
+  phím mũi tên; tên lệch giữa trang chủ / menu / Trung tâm báo cáo).
   Nguồn: quyết định hướng C (16/11/2026); quyết định 21/11/2026 (gom nhóm sau critique Impeccable: License ở 3 mục, phần cứng
   ở 4 chỗ, 3 mục một tab, 2 tab “Kế hoạch năm sau”); `--domain ux` “Active State”, “Consistent Help”; `modern-web-guidance` “navigation-drawer”.
 - **Topbar**: tiêu đề trang + tab trong trang (`#/<mục>/<tab>`), tìm kiếm Ctrl + K, đồng bộ. Phạm vi (vCenter /

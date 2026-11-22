@@ -539,7 +539,7 @@ details.lic-scope[open]>summary::after{transform:rotate(-135deg);}
 .sp-li-m{grid-column:2;color:var(--text-secondary);font-size:var(--fs-caption);line-height:var(--lh-caption);overflow-wrap:anywhere;min-width:0;}
 .sp-li-r{grid-row:span 2;text-align:right;color:var(--text-secondary);font-size:var(--fs-caption);white-space:nowrap;}
 .sp-search-row{display:flex;gap:var(--space-2);align-items:flex-start;flex-wrap:wrap;padding:var(--space-2) var(--space-3);border-bottom:1px solid var(--border);}
-.sp-search-row input[type="search"]{flex:1 1 200px;height:var(--control-h-md);padding:0 var(--space-3);border:1px solid var(--field-border);border-radius:var(--radius-sm);background:var(--field-bg);color:var(--field-fg);}
+.sp-search-row input[type="search"]{flex:1 1 200px;}
 details.sp-more{flex:0 0 auto;}
 details.sp-more[open]{flex-basis:100%;order:3;}
 details.sp-more>summary{display:inline-flex;align-items:center;gap:6px;height:var(--control-h-md);padding:0 var(--space-3);border:1px solid var(--border-strong);border-radius:var(--radius-sm);cursor:pointer;list-style:none;font-weight:var(--fw-medium);}
@@ -568,6 +568,14 @@ details.sp-more>summary::-webkit-details-marker{display:none;}
   .page-tabs-grouped .tab-group{display:flex;flex:1 1 100%;flex-wrap:wrap;min-width:0;border-right:0;padding-right:0;}
   .page-tabs-grouped .tab-group-label{flex-basis:100%;}
   .page-tabs-grouped .sim-tab{flex:0 1 auto;}
+}
+/* Grouped tabs < 640 px: one "Mục" select replaces the tall block of groups (critique 22/11/2026: 446 px at 390). */
+.page-tabs-pick{display:none;}
+@media (max-width:640px){
+  .page-tabs-grouped .tab-group{display:none;}
+  .page-tabs-grouped .page-tabs-pick{display:flex;align-items:center;gap:var(--space-2);flex:1 1 100%;min-width:0;}
+  .page-tabs-pick span{font-size:var(--fs-caption);color:var(--text-secondary);font-weight:var(--fw-medium);}
+  .page-tabs-pick select{flex:1 1 auto;min-width:0;min-height:var(--control-h-lg);}
 }
 .tab-group-label{grid-column:1 / span 9;width:auto;}
 .page-tabs.page-tabs-grouped{flex-wrap:wrap;gap:var(--space-2) var(--space-3);}

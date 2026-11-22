@@ -230,11 +230,11 @@ def _cluster_table(res: Dict[str, Any]) -> str:
              f'<td style="text-align:right;">{_rng(ws["standard"]["demandCores"], ws["standard"].get("demandCoresMax"))}</td>'
              f'<td style="text-align:right;">{fmt_int(ws["datacenter"]["demandCores"])}</td><td></td><td></td></tr>')
     return f"""<table class="decision-table lic-table">
-      <thead><tr><th>Cluster</th><th>Host</th><th>Socket</th><th style="text-align:right;">Physical core</th><th>HA / DRS</th>
+      <thead><tr><th>Cluster</th><th>Host</th><th>Socket</th><th style="text-align:right;">Core vật lý</th><th>HA / DRS</th>
       <th>VM tổng / Windows Server / chưa rõ</th><th style="text-align:right;">VMware core</th><th style="text-align:right;">WS Standard core</th>
       <th style="text-align:right;">WS Datacenter core</th><th>Edition ít core hơn</th><th>Ghi chú</th></tr></thead>
       <tbody>{rows}</tbody></table>
-      <div class="small-note">Physical core = core vật lý của CPU (không phải vCPU, không đếm hyper-thread). WS Standard core = Σ core licensable mỗi host × số bộ license (ceil(VM Windows Server trong cluster / 2)); khoảng giá trị xuất hiện khi còn VM chưa rõ OS. WS Datacenter core = core licensable của mọi host tính một lần.</div>"""
+      <div class="small-note">Core vật lý = core vật lý của CPU (không phải vCPU, không đếm hyper-thread). WS Standard core = Σ core licensable mỗi host × số bộ license (ceil(VM Windows Server trong cluster / 2)); khoảng giá trị xuất hiện khi còn VM chưa rõ OS. WS Datacenter core = core licensable của mọi host tính một lần.</div>"""
 
 
 def _entitlement_table(res: Dict[str, Any]) -> str:
@@ -371,7 +371,7 @@ def render_license_html(res: Dict[str, Any], logo_data_url: Optional[str] = None
   <div class="cover-header">
     <div>
       <div class="eyebrow">Infrastructure Capacity Ops · License Assessment · {esc(scope_eyebrow)} · {esc(generated_at.split(' ')[-1])}</div>
-      <div class="cover-title" style="margin-bottom:6px;">Tổng quan license theo cluster — Executive summary</div>
+      <div class="cover-title" style="margin-bottom:6px;">Tổng quan license theo cluster — tóm tắt</div>
     </div>
     {logo_html}
   </div>

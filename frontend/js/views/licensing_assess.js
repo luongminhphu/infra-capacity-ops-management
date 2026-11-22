@@ -47,7 +47,7 @@ function renderLicAssess() {
     <td><b>${esc(c.cluster)}</b><div class="muted-sub">${esc(c.vcenterKey || 'import')}</div></td>
     <td class="num">${c.hostCount}</td><td class="num">${c.sockets}</td><td class="num">${licNum(c.physicalCores)}</td><td class="num">${licNum(c.wsLicensableCores)}</td>
     <td>${c.ha ? '<span class="tag">HA</span>' : ''}${c.drs ? ' <span class="tag">DRS</span>' : ''}${!c.ha && !c.drs ? '—' : ''}</td>
-    <td class="num">${c.wsVms}${c.wsVmsLowConfidence ? ` ${uiPill('warn', `${c.wsVmsLowConfidence} ?`, 'VM chỉ có bằng chứng cấu hình/tên')}` : ''}</td>
+    <td class="num">${c.wsVms}${c.wsVmsLowConfidence ? ` ${uiPill('warn', `${c.wsVmsLowConfidence} ?`)}` : ''}</td>
     <td class="num">${c.unknownVms || 0}</td>
     <td class="num">${c.standard.sets !== null && c.standard.sets !== undefined ? `${c.standard.sets} bộ → ` : ''}<b>${licRange(c.standard.cores, c.standard.coresMax)}</b></td>
     <td class="num"><b>${licNum(c.datacenter.cores)}</b></td>
@@ -66,9 +66,10 @@ function renderLicAssess() {
     </section>
     ${scopeBanner}
     <div class="kpi-strip-wrap">${uiKpiStrip([
-      { label: 'VMware per-core', valueHtml: `${licNum(vm.demandCores)}<small>core</small>`, subHtml: `Có ${licNum(vm.entitledCores)} · thiếu <b>${licNum(vm.shortfallCores)}</b>`, status: pill(vm.status), pct: null },
-      { label: 'Windows Server Standard', valueHtml: `${licRange(ws.standard.demandCores, ws.standard.demandCoresMax)}<small>core</small>`, subHtml: `Có ${licNum(ws.standard.entitledCores)} · thiếu <b>${licRange(ws.standard.shortfallCores, ws.standard.shortfallCoresMax)}</b>`, status: pill(ws.standard.status), pct: null },
-      { label: 'Windows Server Datacenter', valueHtml: `${licNum(ws.datacenter.demandCores)}<small>core</small>`, subHtml: `Có ${licNum(ws.datacenter.entitledCores)} · thiếu <b>${licNum(ws.datacenter.shortfallCores)}</b>`, status: pill(ws.datacenter.status), pct: null },
+      { label: 'VMware per-core', valueHtml: `${licNum(vm.demandCores)}<small>core</small>`, subHtml: `Có ${licNum(vm.entitledCores)} · thiếu <b>${licNum(vm.shortfallCores)}</b>`, status: pill(vm.status), pct: null,
+        tip: 'Core cần license = tổng theo host của max(core vật lý, số core tối thiểu mỗi CPU × socket) theo rule đang áp dụng (mặc định 16 core / CPU). “Có” là quyền sử dụng đã nhập; “thiếu” = cần − có.' },
+      { label: 'Windows Server Standard', valueHtml: `${licRange(ws.standard.demandCores, ws.standard.demandCoresMax)}<small>core</small>`, subHtml: `Có ${licNum(ws.standard.entitledCores)} · thiếu <b>${licRange(ws.standard.shortfallCores, ws.standard.shortfallCoresMax)}</b>`, status: pill(ws.standard.status), pct: null, tip: 'Mỗi host: core tính license × số bộ license; mỗi bộ cho phép một số VM Windows Server (theo rule, mặc định 2 VM / bộ). Hai số khi có VM chưa rõ HĐH: chưa tính và tính cả chúng.' },
+      { label: 'Windows Server Datacenter', tip: 'Mỗi host chỉ cần đủ core tính license một lần, không giới hạn số VM Windows Server chạy trên host.', valueHtml: `${licNum(ws.datacenter.demandCores)}<small>core</small>`, subHtml: `Có ${licNum(ws.datacenter.entitledCores)} · thiếu <b>${licNum(ws.datacenter.shortfallCores)}</b>`, status: pill(ws.datacenter.status), pct: null },
     ])}</div>
     ${ruleWarn.length ? `<p class="note-line">${uiPill('warn', 'Rule chưa xác minh')} ${ruleWarn.map(r => `${esc(r.name)} v${esc(r.version)}`).join('; ')} — kết quả để tham khảo cho tới khi rule được đối chiếu tài liệu nguồn và ghi người / ngày xác minh (mục Rule licensing bên dưới).</p>` : ''}
 
@@ -77,12 +78,12 @@ function renderLicAssess() {
         <div><div class="panel-title" role="heading" aria-level="2">Nhu cầu license theo cluster</div><p class="panel-sub">Windows Server được tính theo cluster vì HA/DRS/vMotion cho phép mọi VM chạy trên mọi host; không đếm theo host hiện tại và không chỉ đếm số VM Windows. Chế độ đếm OSE Standard: <b>${ws.peakMode === 'current_placement' ? 'theo host hiện tại (tham chiếu)' : 'toàn cluster'}</b>.</p></div>
         <div class="panel-toolbar">
           ${st.viewingSnapshot || !uiIsAdmin() ? '' : '<button class="btn btn-primary btn-sm" data-lic-action="snap-save" type="button">Lưu snapshot</button>'}
-          <button class="btn btn-secondary btn-sm" data-lic-action="export-pdf" type="button" title="Executive summary: kết luận, quyết định đề nghị, tổng quan license theo cluster">Xuất PDF · Executive summary</button>
+          <button class="btn btn-secondary btn-sm" data-lic-action="export-pdf" type="button" title="Tóm tắt: kết luận, quyết định đề nghị, tổng quan license theo cluster">Xuất PDF tóm tắt</button>
           <button class="btn btn-secondary btn-sm" data-lic-action="export-assess" type="button">Xuất Excel</button>
         </div>
       </div>
       <div class="table-scroll"><table class="data-table lic-table">
-        <thead><tr><th>Cluster</th><th class="num">Host</th><th class="num">Socket</th><th class="num">Physical core</th><th class="num">Core licensable (WS)</th><th>HA / DRS</th><th class="num">VM Windows Server</th><th class="num">VM chưa rõ</th><th class="num">WS Standard core</th><th class="num">WS Datacenter core</th><th class="num">VMware core</th><th>Edition ít core hơn</th></tr></thead>
+        <thead><tr><th>Cluster</th><th class="num">Host</th><th class="num">Socket</th><th class="num">Core vật lý</th><th class="num" data-tip="max(core vật lý, số core tối thiểu mỗi CPU × socket, số core tối thiểu mỗi host) theo rule Windows Server đang áp dụng.">Core tính license (WS)</th><th>HA / DRS</th><th class="num" data-tip="Ô vàng “N ?”: N VM chỉ có bằng chứng cấu hình / tên, chưa chắc là Windows Server.">VM Windows Server</th><th class="num">VM chưa rõ</th><th class="num">WS Standard core</th><th class="num">WS Datacenter core</th><th class="num">VMware core</th><th>Edition ít core hơn</th></tr></thead>
         <tbody>${clusterRows || uiEmptyRow(12, 'Không có cluster.')}</tbody>
       </table></div>
     </section>
@@ -138,7 +139,7 @@ function renderLicEntitlements() {
       <div class="field"><label>SA / Subscription</label><select id="licEntSa"><option value="0"${!e.hasSa ? ' selected' : ''}>Không</option><option value="1"${e.hasSa ? ' selected' : ''}>Có</option></select></div>
       <div class="field"><label>Phạm vi vCenter</label><select id="licEntVc"><option value="">Tất cả</option>${vcs.map(v => `<option value="${esc(v)}"${e.scopeVcenter === v ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
       <div class="field"><label>Phạm vi cluster</label><select id="licEntCl"><option value="">Tất cả</option>${clusters.map(c => `<option value="${esc(c)}"${e.scopeCluster === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
-      <div class="field"><label title="Tuỳ chọn">Hết hạn</label><input id="licEntValid" type="date" value="${e.validTo ? String(e.validTo).slice(0, 10) : ''}"></div>
+      <div class="field"><label>Hết hạn</label><input id="licEntValid" type="date" value="${e.validTo ? String(e.validTo).slice(0, 10) : ''}"></div>
       <div class="field"><label>Ghi chú (hợp đồng, PO…)</label><input id="licEntNote" value="${esc(e.note || '')}"></div>
     </div>
     <div class="sim-actions">
@@ -172,7 +173,7 @@ function renderLicRules() {
     <td><b>${esc(r.name)}</b><div class="muted-sub">${esc(r.product)} · ${esc(r.key)}</div></td>
     <td class="num">v${r.version}</td>
     <td>${licRulePill(r.status)}${r.isActive ? ' ' + uiPill('ok', 'đang dùng') : ''}</td>
-    <td>${licSafeUrl(r.sourceUrl) ? `<a href="${esc(r.sourceUrl)}" target="_blank" rel="noopener noreferrer">Nguồn</a>` : '—'}<div class="muted-sub lic-note" title="${esc(r.sourceNote || '')}">${esc((r.sourceNote || '').split('\n')[0]).slice(0, 140)}</div></td>
+    <td>${licSafeUrl(r.sourceUrl) ? `<a href="${esc(r.sourceUrl)}" target="_blank" rel="noopener noreferrer">Nguồn</a>` : '—'}${licNote(r.sourceNote)}</td>
     <td>${r.verifiedAt ? `${licDate(r.verifiedAt)}<div class="muted-sub">${esc(r.verifiedBy || '')}</div>` : '<span class="muted-sub">chưa</span>'}</td>
     <td class="lic-actions">
       <button class="btn btn-secondary btn-sm" data-lic-action="rule-edit" data-id="${r.id}" type="button">${admin ? 'Xem / tạo version' : 'Xem'}</button>
@@ -198,4 +199,10 @@ function renderLicRules() {
     ${editor}
     <div class="table-scroll"><table class="data-table lic-table"><thead><tr><th>Rule</th><th class="num">Version</th><th>Trạng thái</th><th>Nguồn</th><th>Xác minh</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
   </section>`;
+}
+
+/* Source note of a rule: first line, 140 characters; the full text in a ⓘ when that cut something. */
+function licNote(note) {
+  const full = note || '', shown = full.split('\n')[0].slice(0, 140);
+  return `<div class="muted-sub lic-note"${shown !== full ? ` data-tip="${esc(full)}" data-tip-label="Nguồn"` : ''}>${esc(shown)}</div>`;
 }

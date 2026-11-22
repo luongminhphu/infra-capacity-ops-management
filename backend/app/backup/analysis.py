@@ -474,7 +474,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
         "longJobs": long_jobs, "coverage": coverage, "schedule": {k: v for k, v in sched.items() if k != "findings"},
         "sizeStats": size_stats(backup, vms),
         "findings": findings, "findingCounts": counts,
-        "readiness": readiness, "headline": _headline(kpis, th, coverage, days),
+        "readiness": readiness, "headline": _headline(kpis, th, coverage, days), "verdict": verdict(findings, readiness),
         "failedJobs": [_job_brief(j) for j in sorted(failed, key=lambda j: j["startTime"], reverse=True)[:500]],
     }
 
@@ -642,6 +642,17 @@ def _fmt(v: Optional[float], d: int = 1) -> str:
     if v is None or (isinstance(v, float) and math.isnan(v)):
         return "—"
     return f"{v:,.{d}f}".replace(",", "§").replace(".", ",").replace("§", ".")
+
+
+def verdict(findings: List[Dict[str, Any]], readiness: str) -> Optional[str]:
+    """Conclusion first (MASTER §6), one sentence for the page and the PDF: how many findings of the worst severity and
+    their areas (in order); None when nothing needs action (the headline then leads)."""
+    sev = {"crit": "critical", "warn": "warning"}.get(readiness)
+    worst = [f for f in findings if f["severity"] == sev] if sev else []
+    if not worst:
+        return None
+    areas = ", ".join(dict.fromkeys(f["area"] for f in worst))
+    return f"{len(worst)} vấn đề cần {'xử lý ngay' if sev == 'critical' else 'theo dõi'} — {areas}."
 
 
 def _headline(k: Dict[str, Any], th: BackupThresholds, cov: Dict[str, Any], days: int) -> str:

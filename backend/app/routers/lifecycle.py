@@ -1,4 +1,4 @@
-"""Vòng đời & bảo mật (ICO v2 G9b): EoGS ESXi / vCenter, VMSA chưa vá, chứng chỉ TLS. Report: everyone; tables, scan: admin."""
+"""Vòng đời & bản vá (ICO v2 G9b): EoGS ESXi / vCenter, VMSA chưa vá, chứng chỉ TLS. Report: everyone; tables, scan: admin."""
 import json
 from typing import Any, Dict
 

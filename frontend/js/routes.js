@@ -67,9 +67,9 @@ const PAGES = [
       desc: 'VM trong sổ CI chưa thuộc hệ thống nào và tỷ lệ phủ owner.', scope: [] },
     { id: 'dc-assets', view: 'dcassets', icon: 'warehouse', label: 'Thiết bị Data Center', title: 'Kiểm kê — thiết bị Data Center',
       desc: 'Danh sách thiết bị nhập từ Excel: tuổi theo chính sách 5 năm, bảo hành phần cứng và license / firmware ghép theo số serial với Opex.', scope: [] },
-    { id: 'lic-hardware', view: 'licensing', sub: 'hardware', icon: 'cpu', label: 'Cấu hình host', title: 'Kiểm kê — cấu hình host',
+    { id: 'lic-hardware', view: 'licensing', sub: 'hardware', icon: 'cpu', label: 'Thông số host', title: 'Kiểm kê — thông số host',
       desc: 'Model, phiên bản hypervisor (ESXi, Proxmox VE, AHV), socket, physical core, logical thread, RAM và số VM của từng host.', scope: ['vcenter', 'cluster'] },
-    { id: 'lic-os', view: 'licensing', sub: 'os', icon: 'app-window', label: 'HĐH guest', title: 'Kiểm kê — hệ điều hành guest',
+    { id: 'lic-os', view: 'licensing', sub: 'os', icon: 'app-window', label: 'HĐH guest', title: 'Kiểm kê — HĐH guest',
       desc: 'Phân loại guest OS (Windows Server, Linux, khác) làm cơ sở tính license Windows Server.', scope: ['vcenter', 'cluster'] },
     { id: 'whatif', feature: 'whatif', view: 'whatif', icon: 'git-branch', label: 'Mô phỏng capacity', title: 'Mô phỏng capacity',
       desc: 'Mô phỏng thêm / nâng cấp host, thêm / resize VM, decommission VM idle và kịch bản mẫu.', scope: ['vcenter'] },
@@ -77,7 +77,7 @@ const PAGES = [
       desc: 'Từ danh sách VM của dự án mới tính số host vật lý cần mua theo từng cấu hình ứng viên.', scope: ['vcenter'] },
     { id: 'planning', feature: 'planning', view: 'planning', icon: 'chart-spline', label: 'Dự phóng tăng trưởng', title: 'Dự phóng tăng trưởng',
       desc: 'Dự phóng tăng trưởng CPU/RAM và thời điểm cần bổ sung node máy chủ cho từng cluster.', scope: ['vcenter', 'owner'] },
-    { id: 'lic-assess', feature: 'license', view: 'licensing', sub: 'assess', icon: 'badge-check', label: 'Đánh giá license', title: 'Đánh giá license',
+    { id: 'lic-assess', feature: 'license', view: 'licensing', sub: 'assess', icon: 'badge-check', label: 'Đánh giá & quyền sử dụng', title: 'License — đánh giá & quyền sử dụng',
       desc: 'Nhu cầu license VMware per-core và Windows Server theo cluster, so với entitlement và rule đang áp dụng.', scope: ['vcenter', 'cluster'] },
     { id: 'lic-whatif', feature: 'license', view: 'licensing', sub: 'whatif', icon: 'sliders-horizontal', label: 'Mô phỏng license', title: 'Mô phỏng license',
       desc: 'Ảnh hưởng license khi thêm / giảm / nâng cấp host, thêm VM hoặc chuyển workload.', scope: ['vcenter', 'cluster'] },
@@ -91,9 +91,9 @@ const PAGES = [
       desc: 'Danh sách job theo kết quả, loại job, client, policy và mã lỗi backup.', scope: [] },
     { id: 'bk-schedule', feature: 'backup', view: 'backup', sub: 'schedule', icon: 'calendar-check', label: 'Tuân thủ lịch', title: 'Backup — tuân thủ lịch',
       desc: 'Đối chiếu từng đêm backup với lịch (đọc từ schedule của policy backup hoặc khai báo / import Excel): đạt, trễ, sai loại, lỗi, thiếu.', scope: [] },
-    { id: 'bk-coverage', feature: 'backup', view: 'backup', sub: 'coverage', icon: 'shield-check', label: 'Độ phủ VM', title: 'Độ phủ backup VM',
+    { id: 'bk-coverage', feature: 'backup', view: 'backup', sub: 'coverage', icon: 'shield-check', label: 'Độ phủ VM', title: 'Backup — độ phủ VM',
       desc: 'Đối chiếu VM trong vCenter với client backup: VM chưa có backup hoặc backup lỗi.', scope: ['owner'] },
-    { id: 'bk-storage', feature: 'backup', view: 'backup', sub: 'storage', icon: 'hard-drive', label: 'Lưu trữ backup', title: 'Backup — disk pool & policy',
+    { id: 'bk-storage', feature: 'backup', view: 'backup', sub: 'storage', icon: 'hard-drive', label: 'Lưu trữ backup', title: 'Backup — lưu trữ backup (disk pool & policy)',
       desc: 'Dung lượng disk pool, xu hướng và số ngày tới ngưỡng high-water; tình trạng từng policy.', scope: [] },
     { id: 'bk-size', feature: 'backup', view: 'backup', sub: 'size', icon: 'chart-bar-big', label: 'Dung lượng', title: 'Dung lượng backup theo máy chủ',
       desc: 'Top máy chủ có dung lượng lớn nhất (bản Full gần nhất) và backup nhiều dữ liệu nhất trong kỳ; sắp xếp theo từng cột.', scope: [] },
@@ -122,7 +122,7 @@ const PAGES = [
     { id: 'report-archive', view: 'archive', icon: 'archive', label: 'Kho báo cáo', title: 'Kho báo cáo',
       desc: 'Bản PDF đã xuất và lưu lại (tick “Lưu vào kho” ở Trung tâm báo cáo): ai xuất, lúc nào, với tham số nào.', scope: [] },
     { id: 'reports', view: 'reports', icon: 'file-text', label: 'Trung tâm báo cáo', title: 'Trung tâm báo cáo',
-      desc: 'Mọi báo cáo PDF và dữ liệu Excel / CSV, nhóm theo chức năng: Capacity, Hạ tầng & phần cứng, Hệ thống & Owner, Quy hoạch, License & kiểm kê, Backup & DR, Tài chính, Bằng chứng ISO 27001.', scope: ['vcenter', 'owner'] },
+      desc: 'Mọi báo cáo PDF và dữ liệu Excel / CSV, nhóm theo chức năng: Capacity, Sức khoẻ & cấu hình hạ tầng, Hệ thống & Owner, Quy hoạch, License & kiểm kê, Backup & DR, Tài chính, Bằng chứng ISO 27001.', scope: ['vcenter', 'owner'] },
     { id: 'settings', view: 'settings', sub: 'criteria', icon: 'settings', label: 'Cài đặt', title: 'Cài đặt — tiêu chí & ngưỡng',
       desc: 'Tiêu chí và ngưỡng đánh giá capacity / compliance, dùng chung cho màn hình, báo cáo PDF và quy hoạch.', scope: [] },
     { id: 'set-sources', view: 'settings', sub: 'sources', icon: 'plug', label: 'Nguồn dữ liệu', title: 'Cài đặt — nguồn dữ liệu',
@@ -176,7 +176,7 @@ const MENU = [
   ] },
   { label: 'Danh mục', entries: [
     { key: 'assets', label: 'Kiểm kê', icon: 'server', tabs: [
-      ['inventory', '', 'Host & VM'], ['lic-hardware', 'hardware', 'Cấu hình host'], ['lic-os', 'os', 'HĐH guest'], ['dc-assets', 'dc', 'Thiết bị Data Center']] },
+      ['inventory', '', 'Host & VM'], ['lic-hardware', 'hardware', 'Thông số host'], ['lic-os', 'os', 'HĐH guest'], ['dc-assets', 'dc', 'Thiết bị Data Center']] },
     { key: 'owners', label: 'Hệ thống & Owner', icon: 'users', tabs: [['systems', '', 'Hệ thống'], ['systems-unowned', 'unowned', 'VM chưa có owner'], ['systems-showback', 'showback', 'Chi phí theo hệ thống']] },
   ] },
   { label: 'Tài chính', entries: [
@@ -190,9 +190,9 @@ const MENU = [
   { label: 'Hệ thống', entries: [
     { key: 'docs', label: 'Báo cáo', icon: 'file-text', tabs: [['reports', '', 'Trung tâm báo cáo'], ['report-archive', 'archive', 'Kho báo cáo']] },
     { key: 'settings', label: 'Cài đặt', icon: 'settings', tabs: [
-      ['settings', '', 'Tiêu chí & ngưỡng'], ['bk-config', 'backup', 'Ngưỡng backup'], ['set-alerts', 'alerts', 'Cảnh báo'],
+      ['settings', '', 'Tiêu chí & ngưỡng'], ['bk-config', 'backup', 'Ngưỡng backup'], ['set-alerts', 'alerts', 'Cảnh báo'], ['set-spend', 'spend', 'Chi phí & nhắc hạn'],
       ['set-sources', 'sources', 'Nguồn dữ liệu'], ['set-features', 'features', 'Tính năng'], ['set-ai', 'ai', 'AI & MCP'],
-      ['set-owners', 'owners', 'Gán owner tự động'], ['set-reviews', 'reviews', 'Rà soát owner'], ['set-spend', 'spend', 'Chi phí & nhắc hạn'],
+      ['set-owners', 'owners', 'Gán owner tự động'], ['set-reviews', 'reviews', 'Rà soát owner'],
       ['set-users', 'users', 'Người dùng & quyền'], ['set-auth', 'auth', 'Đăng nhập & bảo mật'], ['set-brand', 'brand', 'Thương hiệu']] },
   ] },
 ];

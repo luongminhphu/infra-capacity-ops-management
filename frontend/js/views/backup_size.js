@@ -63,7 +63,7 @@ function bkSizeTables(s) {
   const sizeBody = sizeRows.map(r => `<tr>
       <td class="num">${r.rank}</td><td>${bkSizeClient(r)}</td>
       <td class="num bk-size-cell"><b>${bkSize(r.sizeGB)}</b>${bkSizeBar(r.sizeGB, maxSize)}</td>
-      <td>${r.sizeBasis === 'full' ? `Full ${bkDate(r.sizeAt)}` : uiTag('Job lớn nhất', 'Không có bản Full thành công trong kỳ: lấy job thành công lớn nhất')}</td>
+      <td>${r.sizeBasis === 'full' ? `Full ${bkDate(r.sizeAt)}` : uiTag('Job lớn nhất')}</td>
       <td class="num">${r.vmDiskUsedGB !== null && r.vmDiskUsedGB !== undefined ? `${bkSize(r.vmDiskUsedGB)} / ${bkSize(r.vmDiskProvGB)}` : '—'}</td>
       <td class="wrap">${esc((r.policies || []).join(', ') || '—')}</td></tr>`).join('');
   const totalBody = totalRows.map(r => `<tr>

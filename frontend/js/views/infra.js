@@ -185,10 +185,10 @@ function infraSnapshots(rows) {
       <td class="num">${s.ageDays === null ? '—' : fmtNum(s.ageDays, 1)}<span class="muted-sub">${uiDateTime(s.oldestAt, 'short')}</span></td>
       <td class="num">${s.sizeGB === null ? '—' : fmtNum(s.sizeGB, 1)}</td>
       <td class="wrap">${s.items.slice(0, 3).map(i => esc(i.name)).join('<br>')}${s.items.length > 3 ? `<span class="muted-sub">+${s.items.length - 3} snapshot</span>` : ''}
-        ${s.backupLike ? uiTag('Snapshot của phần mềm backup', 'Tạo tạm khi backup — thường tự xoá sau job') : ''}</td>
+        ${s.backupLike ? uiTag('Snapshot của phần mềm backup') : ''}</td>
       <td>${infraPill(s)}${s.reasons.length ? `<span class="muted-sub">${esc(s.reasons.join(' · '))}</span>` : ''}</td></tr>`).join('')
       || uiEmptyRow(7, 'Không có VM khớp bộ lọc.')}</tbody></table></div>
-    <p class="muted-sub">Ngưỡng: tồn ≥ 24 giờ THEO DÕI · ≥ 3 ngày CẢNH BÁO · ≥ 7 ngày hoặc ≥ 200 GB VƯỢT NGƯỠNG · chuỗi ≥ 3 snapshot CẢNH BÁO.
+    <p class="muted-sub">“Snapshot của phần mềm backup”: tạo tạm khi backup, thường tự xoá sau job. Ngưỡng: tồn ≥ 24 giờ THEO DÕI · ≥ 3 ngày CẢNH BÁO · ≥ 7 ngày hoặc ≥ 200 GB VƯỢT NGƯỠNG · chuỗi ≥ 3 snapshot CẢNH BÁO.
       Dung lượng ước tính từ file delta / bộ nhớ của snapshot. ICO chỉ đọc — xoá / hợp nhất snapshot trên vCenter sau khi xác nhận với chủ VM.</p>`;
 }
 

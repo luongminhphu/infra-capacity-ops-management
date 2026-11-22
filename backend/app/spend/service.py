@@ -280,7 +280,7 @@ def apply_fields(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSe
     cc = data.get("costCenterId")
     if cc:
         if not db.get(SpendCostCenter, int(cc)):
-            _bad("Cost center không tồn tại.")
+            _bad("Trung tâm chi phí không tồn tại.")
         item.cost_center_id = int(cc)
     else:
         item.cost_center_id = None

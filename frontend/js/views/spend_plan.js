@@ -185,7 +185,7 @@ function bpLineForm(l) {
       <label class="field"><span>Loại chi phí *</span><select id="bpCat">${spOpt('', '— Chọn —', '')}${m.categories.map(c => spOpt(c.id, c.name, v.categoryId)).join('')}</select></label>
       <label class="field"><span>Số tiền ước tính (trước VAT) *</span><input id="bpBase" type="number" min="0" step="1000" value="${esc(v.baseNet ?? '')}"></label>` : ''}
     <label class="field"><span>Nhà cung cấp</span><select id="bpVendor">${spOpt('', '— Chưa xác định —', '')}${m.vendors.map(x => spOpt(x.id, x.name, v.vendorId)).join('')}</select></label>
-    <label class="field"><span>Cost center</span><select id="bpCc">${spOpt('', '—', '')}${m.costCenters.map(x => spOpt(x.id, `${x.code} — ${x.name}`, v.costCenterId)).join('')}</select></label>
+    <label class="field"><span>Trung tâm chi phí</span><select id="bpCc">${spOpt('', '—', '')}${m.costCenters.map(x => spOpt(x.id, `${x.code} — ${x.name}`, v.costCenterId)).join('')}</select></label>
     <label class="field"><span>Ngày bắt đầu / thanh toán</span><input id="bpStart" type="date" value="${esc(v.startDate || '')}" min="${esc(bpState.plan.fiscalRange[0])}" max="${esc(bpState.plan.fiscalRange[1])}"></label>
     <label class="field"><span>VAT (%)</span><input id="bpVat" type="number" min="0" max="100" step="0.5" value="${esc(v.vatPct)}"></label>
     ${BP_DEVICE(v) ? '' : `<label class="field"><span>% tăng${isNew ? '' : ' (để trống = mặc định của kế hoạch)'}</span><input id="bpUplift" type="number" min="0" max="100" step="0.5" value="${esc(v.upliftPct ?? '')}"></label>`}

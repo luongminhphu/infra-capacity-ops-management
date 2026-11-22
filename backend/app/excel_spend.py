@@ -70,7 +70,7 @@ def build_budget_xlsx(r: Dict[str, Any], scope_label: str) -> bytes:
 
     # ---- Chi tiết (every row)
     ws = wb.create_sheet("Chi tiết")
-    head = ["Loại", "Mã", "Nội dung", "FY", "Loại chi phí", "Nhà cung cấp", "Cost center", "Bắt đầu", "Kết thúc",
+    head = ["Loại", "Mã", "Nội dung", "FY", "Loại chi phí", "Nhà cung cấp", "Trung tâm chi phí", "Bắt đầu", "Kết thúc",
             "Trạng thái", "Nguồn gốc", "Dự án Capex", "Phụ trách", "Trước VAT", "Sau VAT"]
     start = _sheet_title(ws, "Chi tiết ngân sách", subtitle, len(head))
     _widths(ws, dict(zip("ABCDEFGHIJKLMNO", [8, 15, 44, 7, 22, 24, 18, 11, 11, 15, 14, 15, 18, 16, 16])))
