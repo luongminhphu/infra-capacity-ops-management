@@ -428,6 +428,12 @@ def config_items(db: Session) -> List[Dict[str, Any]]:
     return out
 
 
+def _slow_burn(level: str) -> str:
+    """Out-of-support versions and unpatched VMSAs are planned work, not today's fire: at most CẢNH BÁO in the inbox, so
+    VƯỢT NGƯỠNG keeps meaning "act now" (backup failing, host down). The lifecycle page keeps its own levels."""
+    return "bad" if level == "crit" else level
+
+
 def lifecycle_items(db: Session) -> List[Dict[str, Any]]:
     """G9b: versions past / near End of General Support (grouped per product line), open VMSAs (one per advisory), TLS certificates
     expiring (one per endpoint). Unreadable certificates and versions without an EoGS row stay on the page only."""
@@ -440,6 +446,7 @@ def lifecycle_items(db: Session) -> List[Dict[str, Any]]:
             lines.setdefault((r["product"], r["line"], r["level"]), []).append(r)
     for (product, line, lv), rows in lines.items():
         r0 = rows[0]
+        lv = _slow_burn(lv)
         when = "đã hết hỗ trợ" if r0["daysLeft"] < 0 else f"hết hỗ trợ sau {r0['daysLeft']} ngày"
         out.append(item("lifecycle", lv, _key("lc", "eogs", product, line, lv), f"{len(rows)} {r0['productLabel']} {line} {when} ({'/'.join(reversed(r0['eogs'].split('-')))})",
                         ", ".join(x["name"] for x in rows[:10]) + (" …" if len(rows) > 10 else ""), page="infra-lifecycle",
@@ -451,7 +458,7 @@ def lifecycle_items(db: Session) -> List[Dict[str, Any]]:
         adv.setdefault(r["vmsa"], []).append(r)
     for vmsa, rows in adv.items():
         r0 = max(rows, key=lambda x: x["cvss"])
-        out.append(item("lifecycle", r0["level"], _key("lc", "vmsa", vmsa, r0["level"]), f"{vmsa} (CVSS {r0['cvss']:g}) chưa vá trên {len(rows)} đối tượng",
+        out.append(item("lifecycle", _slow_burn(r0["level"]), _key("lc", "vmsa", vmsa, r0["level"]), f"{vmsa} (CVSS {r0['cvss']:g}) chưa vá trên {len(rows)} đối tượng",
                         f"{r0.get('title') or ''} · " + ", ".join(f"{x['name']} (build {x['build']} < {x['fixedBuild']})" for x in rows[:8]),
                         page="infra-lifecycle", query=f"q={quote(vmsa)}", page_label="Xem VMSA", alert_key=_key("lc", "vmsa", vmsa),
                         events=[_event(x["level"], x["name"], f"{x['productLabel']} {x['version']} build {x['build']}, cần ≥ {x['fixedBuild']}") for x in rows]))

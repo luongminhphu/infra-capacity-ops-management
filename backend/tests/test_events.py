@@ -131,6 +131,9 @@ def test_items_resolve_to_ci_and_api_flow(db, admin):  # noqa: F811
 
     # sidebar badge of "Sự cố & thay đổi": incidents nobody picked up yet, with their worst level
     assert admin.get("/api/inbox").json()["incidents"] == {"count": 1, "worst": inc.peak_level}
+    # inbox items of an incident carry it (Sự cố #N · state · assignee): one record, two views
+    linked = [i for i in admin.get("/api/inbox").json()["items"] if i.get("incident")]
+    assert all(i["incident"] == {"id": inc.id, "status": "open", "assignee": None} for i in linked)
     r = admin.get("/api/incidents?status=active").json()
     assert [i["id"] for i in r["items"]] == [inc.id] and r["items"][0]["ci"]["name"] == "esx-g5"
     d = admin.get(f"/api/incidents/{inc.id}").json()

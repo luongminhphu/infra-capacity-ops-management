@@ -797,3 +797,9 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 @media (max-width:1023px){.hm-grp summary.hm-grp-h{min-height:44px;}}
 /* Inbox bulk bar: shown only while a domain / level filter is on. */
 .hm-bulk{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;padding:var(--space-2) var(--space-4);border-bottom:1px solid var(--border-subtle);font-size:var(--fs-body-sm);color:var(--text-secondary);}
+/* Inbox detail: the incident of this item; "Xem thêm" folds look like buttons, not headings. */
+.hm-inc{margin:var(--space-2) 0;font-size:var(--fs-body-sm);color:var(--text-secondary);}
+.hm-inc a{color:var(--text-brand);font-weight:var(--fw-semibold);}
+.hm-ev-more summary,.hm-objs summary{color:var(--text-brand);text-decoration:underline;text-underline-offset:2px;font-weight:var(--fw-medium);}
+/* Entity card lists (config findings, links): long build / object lists wrap instead of pushing the page sideways at 390 px. */
+.en-links .muted-sub{white-space:normal;overflow-wrap:anywhere;}
