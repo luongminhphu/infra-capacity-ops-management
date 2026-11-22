@@ -92,3 +92,57 @@ def immutable(criticality: int, protected: int, immutable_n: int) -> Dict[str, A
     if criticality not in CRITICAL or protected == 0 or immutable_n >= protected:
         return {"level": "ok", "reason": None}
     return {"level": "bad", "reason": f"{protected - immutable_n}/{protected} VM có backup nhưng không có bản trên storage immutable (WORM)"}
+
+
+# ---------------------------------------------------------------- restore points of one client (backup_image rows)
+def _gb(kb: Optional[float]) -> float:
+    return round((kb or 0) / 1024 ** 2, 2)
+
+
+def restore_points(images: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Restore points of one client from its unexpired catalog images (pure). Each image is a point; restoring it needs a
+    chain inside its policy: the point, back through differential incrementals, a cumulative one jumps to the FULL before
+    it, a FULL ends the chain. No FULL left in the catalog → the point is not restorable (its FULL expired).
+    images: {backupTime, kind FULL|INCR|OTHER, cumulative, kbytes, policy, schedule, expiresAt, expired}. An `expired` image
+    (simulation only: the catalog lists live images) is no point itself and breaks every chain that needs it."""
+    by_policy: Dict[Any, List[Dict[str, Any]]] = {}
+    for im in sorted(images, key=lambda x: x["backupTime"]):
+        by_policy.setdefault(im.get("policy"), []).append(im)
+    points = []
+    for seq in by_policy.values():
+        for i, im in enumerate(seq):
+            if im.get("expired"):
+                continue
+            chain, j, full = [], i, False
+            while j >= 0:
+                cur = seq[j]
+                if cur["kind"] == "FULL":
+                    chain.append(cur)
+                    full = True
+                    break
+                if cur["kind"] != "INCR":                    # OTHER (e.g. a copy of something else): not part of a chain
+                    j -= 1
+                    continue
+                chain.append(cur)
+                if cur.get("cumulative"):                    # changes since the last FULL: skip the incrementals before it
+                    j = max((k for k in range(j) if seq[k]["kind"] == "FULL"), default=-1)
+                    continue
+                j -= 1
+            chain.reverse()
+            full = full and not any(c.get("expired") for c in chain)
+            points.append({"at": im["backupTime"], "policy": im.get("policy"), "schedule": im.get("schedule"), "kind": im["kind"],
+                           "cumulative": bool(im.get("cumulative")), "sizeGB": _gb(im.get("kbytes")), "expiresAt": im.get("expiresAt"),
+                           "restorable": full, "images": len(chain), "readGB": round(sum(_gb(c.get("kbytes")) for c in chain), 2),
+                           "chain": [{"at": c["backupTime"], "kind": c["kind"], "schedule": c.get("schedule"), "sizeGB": _gb(c.get("kbytes"))}
+                                     for c in chain]})
+    points.sort(key=lambda p: p["at"], reverse=True)
+    fulls = [p for p in points if p["kind"] == "FULL"]
+    incrs = [p for p in points if p["kind"] == "INCR"]
+    return {"points": points, "summary": {
+        "points": len(points), "restorable": sum(1 for p in points if p["restorable"]),
+        "fulls": len(fulls), "incrementals": len(incrs),
+        "newest": points[0]["at"] if points else None, "oldest": points[-1]["at"] if points else None,
+        "storedGB": round(sum(p["sizeGB"] for p in points), 2),
+        "lastFullGB": fulls[0]["sizeGB"] if fulls else None,
+        "avgIncrGB": round(sum(p["sizeGB"] for p in incrs) / len(incrs), 2) if incrs else None,
+        "maxReadGB": max((p["readGB"] for p in points if p["restorable"]), default=None)}}

@@ -25,7 +25,7 @@ instead of a zoneinfo/tzdata dependency (python:3.12-slim does not ship
 the IANA tz database by default).
 """
 import datetime as dt
-from typing import Optional
+from typing import Any, Optional
 
 VN_TZ = dt.timezone(dt.timedelta(hours=7), name="Asia/Ho_Chi_Minh")
 
@@ -46,6 +46,17 @@ def to_iso_utc(value: Optional[dt.datetime]) -> Optional[str]:
     if value is None:
         return None
     return _as_utc(value).isoformat()
+
+
+def iso_tree(v: Any) -> Any:
+    """Every datetime inside a JSON-ready dict / list → to_iso_utc (naive datetimes are UTC)."""
+    if isinstance(v, dt.datetime):
+        return to_iso_utc(v)
+    if isinstance(v, dict):
+        return {k: iso_tree(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [iso_tree(x) for x in v]
+    return v
 
 
 def to_vn_str(value: Optional[dt.datetime], fmt: str = "%H:%M %d/%m/%Y") -> str:

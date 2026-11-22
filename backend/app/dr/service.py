@@ -6,14 +6,18 @@ import logging
 from collections import defaultdict
 from typing import Any, Dict, List, Optional
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from . import rules as R
-from .models import DRILL_RESULTS, BackupImageState, RestoreDrill, VcsaState
+from .models import DRILL_RESULTS, BackupImage, BackupImageState, RestoreDrill, VcsaState
 
 logger = logging.getLogger(__name__)
 VCSA_EVERY = dt.timedelta(hours=6)
 CATALOG_DAYS = 8
+RESTORE_DAYS = 400                     # long catalog window: every unexpired image (monthly fulls kept 1 year)
+RESTORE_EVERY = dt.timedelta(hours=6)  # how often that window is read (the 8-day one runs at each sync)
+BASELINE_DAYS = 45                     # backup jobs read for a what-if baseline when the catalog has no Full
 RESULT_LABELS = {"ok": "Đạt", "partial": "Đạt một phần", "failed": "Không đạt"}
 
 
@@ -34,7 +38,9 @@ def sync_catalog(db: Session, cfg, now: Optional[dt.datetime] = None) -> Optiona
     """Catalog + storage units of one NetBackup (after its job sync). A read error is logged and keeps the previous state."""
     from ..backup import client as nbu, demo_generator
     now = now or dt.datetime.utcnow()
-    since = now - dt.timedelta(days=CATALOG_DAYS)
+    last = db.query(func.max(BackupImage.captured_at)).filter(BackupImage.nbu_key == cfg.key).scalar()
+    full = last is None or now - last >= RESTORE_EVERY
+    since = now - dt.timedelta(days=RESTORE_DAYS if full else CATALOG_DAYS)
     try:
         if cfg.demo:
             from ..backup.collector import _known_vm_names
@@ -46,7 +52,77 @@ def sync_catalog(db: Session, cfg, now: Optional[dt.datetime] = None) -> Optiona
     except Exception:  # noqa: BLE001 — DR facts are optional: the job sync already succeeded
         logger.warning("NetBackup catalog not readable for %s", cfg.key, exc_info=True)
         return None
+    if full:
+        store_restore_images(db, cfg.key, images, now)
     return store_images(db, cfg.key, images, units, now)
+
+
+def store_restore_images(db: Session, nbu_key: str, images: List[Dict[str, Any]], now: dt.datetime) -> int:
+    """Every unexpired image of one primary server (replaced): the restore points of its clients. Caller commits."""
+    def expires(im):
+        ends = [c["expiration"] for c in im.get("copies") or [] if c.get("expiration")] + ([im["expiration"]] if im.get("expiration") else [])
+        return max(ends) if ends else None
+    rows = [{"nbu_key": nbu_key, "backup_id": (str(im["backupId"])[:255] if im.get("backupId") else None),
+             "client_key": im["clientKey"][:255], "client": im["client"][:255], "policy": im.get("policy"), "schedule": im.get("schedule"),
+             "kind": im.get("kind") or "OTHER", "cumulative": bool(im.get("cumulative")), "backup_time": im["backupTime"],
+             "expires_at": expires(im), "kbytes": im.get("kbytes"), "copies": len(im.get("copies") or []) or 1, "captured_at": now}
+            for im in images if im.get("clientKey")]
+    rows = [r for r in rows if r["expires_at"] is None or r["expires_at"] >= now]
+    db.query(BackupImage).filter(BackupImage.nbu_key == nbu_key).delete(synchronize_session=False)
+    db.bulk_insert_mappings(BackupImage, rows)
+    return len(rows)
+
+
+def _catalog(db: Session, keys: List[str]) -> List[Dict[str, Any]]:
+    rows = db.query(BackupImage).filter(BackupImage.client_key.in_(keys)).all() if keys else []
+    return [{"backupTime": r.backup_time, "kind": r.kind, "cumulative": r.cumulative, "kbytes": r.kbytes, "policy": r.policy,
+             "schedule": r.schedule, "expiresAt": r.expires_at, "capturedAt": r.captured_at} for r in rows]
+
+
+def _job_images(db: Session, keys: List[str], since: dt.datetime) -> List[Dict[str, Any]]:
+    """Successful backup jobs of the client as images (baseline when the catalog has no Full yet)."""
+    from ..backup.client import backup_kind
+    from ..models import BackupJob
+    rows = (db.query(BackupJob.start_time, BackupJob.schedule_type, BackupJob.kbytes)
+            .filter(BackupJob.client_key.in_(keys), BackupJob.category == "backup", BackupJob.status.in_((0, 1)),
+                    BackupJob.start_time >= since).all()) if keys else []
+    return [{"backupTime": t, "kind": backup_kind(st), "cumulative": "CUMUL" in str(st or "").upper(), "kbytes": kb}
+            for t, st, kb in rows if t]
+
+
+def client_detail(db: Session, key: str, vms: List[Dict[str, Any]], now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    """One backup client: its restore points (catalog), the VM behind it (same matching as coverage: VM name, guest
+    hostname, IP), its policies as schedule forms and the baseline of a what-if taken from its real backups — size of the
+    newest Full and daily change rate of its Incrementals (catalog, else the backup jobs of BASELINE_DAYS)."""
+    from ..backup import analysis
+    from ..backup.client import client_key
+    from ..models import BackupSyncRun
+    from . import simulate
+    now = now or dt.datetime.utcnow()
+    vkeys = lambda v: {k for k in (client_key(v.get("vm")), client_key(v.get("guestHostname")), v.get("ipAddress")) if k}  # noqa: E731
+    vm = next((v for v in vms if key in vkeys(v)), None)
+    keys = sorted({key} | (vkeys(vm) if vm else set()))
+    catalog = _catalog(db, keys)
+    res = simulate.stats(R.restore_points(catalog), now)
+    used = {p["policy"] for p in res["points"]}
+    nbus = [r[0] for r in db.query(BackupSyncRun.nbu_key).distinct().all()]
+    policies = [{"nbuKey": p["nbuKey"], "name": p["name"], "policyType": p["policyType"], "active": p["active"],
+                 "schedules": simulate.from_netbackup(p["schedules"])}
+                for p in analysis.latest_policies(db, nbus)
+                if p["name"] in used or any(client_key(str(c)) in keys for c in p["clients"] or [])]
+    used_gb = vm.get("diskUsedGB") if vm else None
+    base = simulate.baseline(catalog, used_gb)
+    if base is None or base["sizeSource"] != "full" or base["changePct"] is None:
+        jobs = simulate.baseline(_job_images(db, keys, now - dt.timedelta(days=BASELINE_DAYS)), used_gb)
+        if jobs and jobs["sizeSource"] == "full":
+            base = {**jobs, "from": "jobs"}
+    if base is not None:
+        base.setdefault("from", "catalog")
+    res.update({"key": key, "policies": policies, "baseline": base, "at": now,
+                "capturedAt": max((c["capturedAt"] for c in catalog), default=None),
+                "vm": {"name": vm.get("vm"), "ip": vm.get("ipAddress"), "vcenterKey": vm.get("vcenterKey"), "usedGB": used_gb,
+                       "provGB": vm.get("diskProvGB"), "powerState": vm.get("powerState")} if vm else None})
+    return res
 
 
 def maybe_read_vcsa(db: Session, cfg, now: Optional[dt.datetime] = None) -> bool:

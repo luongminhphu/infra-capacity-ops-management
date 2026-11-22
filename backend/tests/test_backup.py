@@ -123,6 +123,29 @@ def test_demo_sync_upsert_and_api():
         s = c.get("/api/backup/summary?days=7").json()
         assert s["kpis"]["jobs"] > 0 and s["storage"] and s["policies"] and s["findings"]
         assert c.get("/api/backup/jobs?days=7&outcome=failed").json()["total"] > 0
+        # restore points of a VM client + what-if on its real baseline (catalog Full size, Incr change rate)
+        import datetime as dt
+        from app.backup import client as nbu, demo_generator
+        from app.config import get_settings
+        from app.dr import service as dr
+        cfg = next(x for x in get_settings().netbackups() if x.key == "nbu-test")
+        db = SessionLocal()                                   # no vCenter here: the catalog of the policy's fallback VMs
+        now = dt.datetime.utcnow()
+        dr.store_restore_images(db, cfg.key, [nbu.parse_image(x) for x in demo_generator.images_payload(cfg, ["app-vm-001"], now)], now)
+        db.commit()
+        db.close()
+        key = "app-vm-001"
+        d = c.get(f"/api/dr/clients/{key}").json()
+        assert d["summary"]["restorable"] > 5 and d["points"][0]["chain"] and d["policies"]
+        assert d["baseline"]["sizeSource"] == "full" and d["baseline"]["from"] == "catalog" and 1 < d["baseline"]["changePct"] < 6
+        cur = d["policies"][0]["schedules"]
+        sim = c.post("/api/dr/simulate", json={"sizeGB": d["baseline"]["sizeGB"], "changePct": d["baseline"]["changePct"],
+                                               "scenarios": [{"name": "Hiện tại", "schedules": cur},
+                                                             {"name": "Giả định", "schedules": [dict(x, retentionDays=60) for x in cur]}]}).json()
+        now_, new_ = (x["summary"] for x in sim["scenarios"])
+        assert new_["storedGB"] > now_["storedGB"] and new_["points"] > now_["points"]
+        assert abs(now_["points"] - d["summary"]["points"]) <= 2          # the model of the current policy matches the catalog
+        assert c.post("/api/dr/simulate", json={"sizeGB": 1, "changePct": 1, "scenarios": []}).status_code == 422
         th = c.put("/api/backup/thresholds", json={"rpo_hours": 30}).json()
         assert th["values"]["rpo_hours"] == 30
         pdf = c.get("/api/backup/report/pdf?days=7")

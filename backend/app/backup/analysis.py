@@ -684,22 +684,15 @@ def _job_dict(r) -> Dict[str, Any]:
 
 
 def load_inputs(db, keys: Optional[List[str]], now: dt.datetime, days: int) -> Dict[str, Any]:
-    from ..models import BackupJob, BackupPolicySnapshot, BackupStorageSnapshot, BackupSyncRun
+    from ..models import BackupJob, BackupStorageSnapshot, BackupSyncRun
     since = now - dt.timedelta(days=max(days, LOOKBACK_DAYS))
     q = db.query(BackupJob).filter(BackupJob.start_time >= since)
     if keys is not None:
         q = q.filter(BackupJob.nbu_key.in_(keys))
     jobs = [_job_dict(r) for r in q.all()]
     all_keys = keys if keys is not None else [r[0] for r in db.query(BackupSyncRun.nbu_key).distinct().all()]
-    policies, storage, history = [], [], []
+    policies, storage, history = latest_policies(db, all_keys), [], []
     for k in all_keys:
-        prun = (db.query(BackupSyncRun).filter(BackupSyncRun.nbu_key == k, BackupSyncRun.status == "ok", BackupSyncRun.policy_count > 0)
-                .order_by(BackupSyncRun.started_at.desc()).first())
-        if prun:
-            for p in db.query(BackupPolicySnapshot).filter(BackupPolicySnapshot.run_id == prun.id).all():
-                policies.append({"nbuKey": k, "name": p.name, "policyType": p.policy_type, "active": p.active,
-                                 "clients": json.loads(p.clients_json or "[]"), "schedules": json.loads(p.schedules_json or "[]"),
-                                 "storage": p.storage, "selection": p.selection})
         srun = (db.query(BackupSyncRun).filter(BackupSyncRun.nbu_key == k, BackupSyncRun.status == "ok", BackupSyncRun.pool_count > 0)
                 .order_by(BackupSyncRun.started_at.desc()).first())
         if srun:
@@ -707,6 +700,21 @@ def load_inputs(db, keys: Optional[List[str]], now: dt.datetime, days: int) -> D
         history += [_storage_dict(s) for s in db.query(BackupStorageSnapshot).filter(
             BackupStorageSnapshot.nbu_key == k, BackupStorageSnapshot.captured_at >= now - dt.timedelta(days=31)).all()]
     return {"jobs": jobs, "policies": policies, "storage": storage, "history": history}
+
+
+def latest_policies(db, keys: List[str]) -> List[Dict[str, Any]]:
+    """Policies of the last good policy read of each primary server."""
+    from ..models import BackupPolicySnapshot, BackupSyncRun
+    out = []
+    for k in keys:
+        prun = (db.query(BackupSyncRun).filter(BackupSyncRun.nbu_key == k, BackupSyncRun.status == "ok", BackupSyncRun.policy_count > 0)
+                .order_by(BackupSyncRun.started_at.desc()).first())
+        if prun:
+            out += [{"nbuKey": k, "name": p.name, "policyType": p.policy_type, "active": p.active,
+                     "clients": json.loads(p.clients_json or "[]"), "schedules": json.loads(p.schedules_json or "[]"),
+                     "storage": p.storage, "selection": p.selection}
+                    for p in db.query(BackupPolicySnapshot).filter(BackupPolicySnapshot.run_id == prun.id).all()]
+    return out
 
 
 def _storage_dict(s) -> Dict[str, Any]:

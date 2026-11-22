@@ -233,22 +233,34 @@ def storage_units_payload(cfg: NetBackupConfig) -> List[Dict[str, Any]]:
 
 
 def images_payload(cfg: NetBackupConfig, vm_names: List[str], at: Optional[dt.datetime] = None) -> List[Dict[str, Any]]:
-    """Last night's image of most VMs (copy 1 on the normal pool); two out of three also duplicated to the WORM storage unit.
-    The first VM by name always has an image but no WORM copy (the demo systems of dr/service.seed_demo take VMs by name)."""
-    at = at or dt.datetime.utcnow()
+    """Unexpired catalog images of most VMs, written by the schedules of their demo policy (dr/simulate, Full = a size in
+    the policy's range, Incr 2–5 % of it). Copy 1 on the normal pool; two VMs out of three also on the WORM storage unit.
+    The first VM by name always has images but no WORM copy (the demo systems of dr/service.seed_demo take VMs by name)."""
+    from .client import parse_policy
+    from ..dr import simulate
+    at = (at or dt.datetime.utcnow()).replace(microsecond=0)
+    pols = _policies(cfg, vm_names)
+    scheds_of = {p["name"]: simulate.from_netbackup(p["schedules"]) for p in (parse_policy(x) for x in policies_payload(cfg, vm_names)) if p}
+    policy_of = {c: p for p in pols if p["type"] == "VMware" for c in p["clients"]}
     out = []
     first = min(vm_names) if vm_names else None
     for i, vm in enumerate(vm_names):
         r = _rnd(cfg.key, "img-" + vm)
         if r.random() < 0.12 and vm != first:
             continue
-        t = (at - dt.timedelta(hours=r.randint(6, 30))).replace(microsecond=0)
-        copies = [{"copyNumber": 1, "storageUnitName": "stu-msdp-01", "expiration": (t + dt.timedelta(days=14)).isoformat() + "Z"}]
-        if i % 3 != 2 and vm != first:
-            copies.append({"copyNumber": 2, "storageUnitName": "stu-msdp-dr-worm", "expiration": (t + dt.timedelta(days=35)).isoformat() + "Z"})
-        out.append({"type": "image", "id": f"{vm}_{int(t.timestamp())}", "attributes": {
-            "clientName": vm.lower(), "backupTime": t.isoformat() + "Z", "policyName": "VM-DAILY", "scheduleType": "INCR",
-            "expiration": (t + dt.timedelta(days=14)).isoformat() + "Z", "copies": copies}})
+        pol = policy_of.get(vm) or pols[1]
+        worm = i % 3 != 2 and vm != first
+        for im in simulate.images(scheds_of[pol["name"]], r.uniform(*pol["gb"]), r.uniform(2, 5), at, pol["name"]):
+            if im["expired"]:
+                continue
+            t, exp = im["backupTime"], im["expiresAt"].isoformat() + "Z"
+            copies = [{"copyNumber": 1, "storageUnitName": "stu-msdp-01", "expiration": exp}]
+            if worm:
+                copies.append({"copyNumber": 2, "storageUnitName": "stu-msdp-dr-worm", "expiration": exp})
+            out.append({"type": "image", "id": f"{vm}_{int(t.timestamp())}", "attributes": {
+                "clientName": vm.lower(), "backupTime": t.isoformat() + "Z", "policyName": pol["name"], "scheduleName": im["schedule"],
+                "scheduleType": "FULL" if im["kind"] == "FULL" else "DIFFERENTIAL_INCREMENTAL", "kilobytes": im["kbytes"],
+                "expiration": exp, "copies": copies}})
     return out
 
 

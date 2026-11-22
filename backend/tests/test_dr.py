@@ -103,10 +103,10 @@ def test_db_demo_seed_report_client_rpo_and_inbox(db, monkeypatch):  # noqa: F81
     service.seed_demo(db)
     db.commit()
     service.seed_demo(db)                                     # only while no system exists
-    cfg = NS(key="nbu", demo=True)
+    cfg = NS(key="nbu", demo=True, host="nbu-primary.local")
     images = [nbu.parse_image(x) for x in demo_generator.images_payload(cfg, names, NOW)]
     units = [nbu.parse_storage_unit(x) for x in demo_generator.storage_units_payload(cfg)]
-    assert service.store_images(db, "nbu", images, units, NOW) == len([i for i in images if i])
+    assert service.store_images(db, "nbu", images, units, NOW) == len({i["clientKey"] for i in images})
     db.commit()
     vc = NS(key="vc2", demo=True)
     assert service.maybe_read_vcsa(db, vc, NOW) is True and service.maybe_read_vcsa(db, vc, NOW + dt.timedelta(hours=1)) is False
@@ -128,3 +128,43 @@ def test_db_demo_seed_report_client_rpo_and_inbox(db, monkeypatch):  # noqa: F81
     db.commit()
     assert d.rto_minutes == 45 and service.report(db, TODAY, NOW)["systems"][0]["drill"]["level"] == "ok"
     assert db.query(RestoreDrill).count() == 2
+
+
+def test_restore_points_chain_matches_the_policy_a_sample():
+    """Sample NetBackup_Policy_A_B_VM600GB.xlsx, policy A: Full monthly 07/11 + Full weekly 14/11 (600 GB) and a 12 GB
+    differential incremental each other day. Restore 20/11 = Full-W 14/11 + 6 Incr = 7 images, 672 GB; 14/11 = 1 image."""
+    import datetime as dt
+    from app.dr.rules import restore_points
+    G = 1024 ** 2
+    day = lambda d: dt.datetime(2026, 11, d, 23)  # noqa: E731
+    ims = [{"backupTime": day(7), "kind": "FULL", "kbytes": 600 * G, "policy": "A", "schedule": "full-monthly"},
+           {"backupTime": day(14), "kind": "FULL", "kbytes": 600 * G, "policy": "A", "schedule": "full-weekly"}]
+    ims += [{"backupTime": day(d), "kind": "INCR", "kbytes": 12 * G, "policy": "A", "schedule": "incr-daily"}
+            for d in list(range(8, 14)) + list(range(15, 21))]
+    r = restore_points(ims)
+    by_day = {p["at"].day: p for p in r["points"]}
+    assert (by_day[20]["images"], by_day[20]["readGB"], by_day[20]["restorable"]) == (7, 672.0, True)
+    assert by_day[20]["chain"][0]["schedule"] == "full-weekly"
+    assert (by_day[13]["images"], by_day[13]["readGB"]) == (7, 672.0)             # Full-M 07/11 + 6 Incr
+    assert (by_day[14]["images"], by_day[14]["readGB"]) == (1, 600.0)
+    assert (by_day[15]["images"], by_day[15]["readGB"]) == (2, 612.0)
+    s = r["summary"]
+    assert (s["points"], s["fulls"], s["incrementals"], s["storedGB"]) == (14, 2, 12, 1344.0)   # 2 × 600 + 12 × 12
+    assert (s["lastFullGB"], s["avgIncrGB"], s["maxReadGB"]) == (600.0, 12.0, 672.0)
+    assert r["points"][0]["at"].day == 20                                          # newest first
+
+
+def test_restore_points_cumulative_and_missing_full():
+    """A cumulative incremental needs only the FULL before it; an incremental whose FULL expired is not restorable."""
+    import datetime as dt
+    from app.dr.rules import restore_points
+    G = 1024 ** 2
+    t = lambda d: dt.datetime(2026, 11, d)  # noqa: E731
+    r = restore_points([{"backupTime": t(1), "kind": "FULL", "kbytes": 100 * G, "policy": "P"},
+                        {"backupTime": t(2), "kind": "INCR", "kbytes": 5 * G, "policy": "P"},
+                        {"backupTime": t(3), "kind": "INCR", "cumulative": True, "kbytes": 8 * G, "policy": "P"},
+                        {"backupTime": t(4), "kind": "INCR", "kbytes": 2 * G, "policy": "P"},
+                        {"backupTime": t(5), "kind": "INCR", "kbytes": 3 * G, "policy": "Q"}])   # Q: its FULL is gone
+    by_day = {p["at"].day: p for p in r["points"]}
+    assert [c["at"].day for c in by_day[4]["chain"]] == [1, 3, 4] and by_day[4]["readGB"] == 110.0
+    assert by_day[5]["restorable"] is False and r["summary"]["restorable"] == 4

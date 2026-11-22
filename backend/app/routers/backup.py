@@ -21,22 +21,12 @@ from ..pagination import set_page_headers
 from ..models import AppSetting, BackupPolicySnapshot, BackupScheduleRule, BackupScopeRule, BackupSyncRun, ReportLogo, User
 from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
-from ..timeutil import to_iso_utc
+from ..timeutil import iso_tree, to_iso_utc
 
 from ..backup.service import _csv_days, _keys, _vms, build_summary, schedule_rules, scope_rules, thresholds  # noqa: F401,E402
 from ..features import require_feature
 logger = logging.getLogger("vco.routers.backup")
 router = APIRouter(prefix="/api/backup", tags=["backup"], dependencies=[Depends(require_feature("backup"))])
-
-
-def _jsonable(v: Any) -> Any:
-    if isinstance(v, dt.datetime):
-        return to_iso_utc(v)
-    if isinstance(v, dict):
-        return {k: _jsonable(x) for k, x in v.items()}
-    if isinstance(v, (list, tuple)):
-        return [_jsonable(x) for x in v]
-    return v
 
 
 def _cfg(key: str):
@@ -95,7 +85,7 @@ def summary(server: Optional[str] = Query(default="all"), days: int = Query(defa
             osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     res = build_summary(db, server, days, osc=osc)
     res["failedJobs"] = res["failedJobs"][:200]
-    return _jsonable(res)
+    return iso_tree(res)
 
 
 @router.get("/jobs")
@@ -122,7 +112,7 @@ def jobs(response: Response, server: Optional[str] = Query(default="all"), days:
     set_page_headers(response, total, offset, len(rows))
     from .. import vm_ip                                   # IP of the VM behind each client (by client name / FQDN)
     vm_ip.attach(db, rows, vm_key="clientName", vc_key=None)
-    return _jsonable({"total": total, "rows": rows})
+    return iso_tree({"total": total, "rows": rows})
 
 
 # ---------------------------------------------------------------------------
