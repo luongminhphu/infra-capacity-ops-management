@@ -108,7 +108,7 @@ function osUnownedHtml() {
   const allShown = can && c.items.length > 0 && c.items.every(v => osState.sel.has(v.ciId));
   const rows = c.items.map(v => `<tr>${can ? `<td class="dc-pick"><input type="checkbox" data-os-sel="${esc(v.ciId)}"${osState.sel.has(v.ciId) ? ' checked' : ''} aria-label="Chọn ${esc(v.vm)}"></td>` : ''}
       <td>${uiEntityLink('vm', v.vm, v.vcenterKey, false)}${v.folderPath ? `<span class="muted-sub">${esc(v.folderPath)}</span>` : ''}</td><td class="mono">${esc(v.ip || '—')}</td><td>${esc(v.vcenterKey || '—')}</td><td>${esc(v.cluster || '—')}</td>
-      <td>${v.powerOn ? uiPill('ok', 'Bật') : uiPill('na', 'Tắt')}</td></tr>`).join('');
+      <td>${uiPower(v.powerOn)}</td></tr>`).join('');
   const filters = `<div class="panel-toolbar infra-toolbar dc-filters">
         <input type="search" id="osCovQ" placeholder="Tên VM hoặc IP: a, b hoặc x*" title="Nhiều tên / IP cách nhau dấu phẩy; * thay cho đoạn bất kỳ" value="${esc(osState.covQ)}" aria-label="Tìm VM theo tên hoặc IP">
         ${uiMultiSelect('osCovVc', 'vCenter', fc.vcenters.map(x => ({ value: x.value, label: x.value || '—', count: x.count })), cf.vcenter, osState.msOpen === 'osCovVc')}
@@ -124,7 +124,7 @@ function osUnownedHtml() {
       ${can ? '<div class="dc-bulk" id="osBulk" role="status"></div>' : ''}
       <div class="table-scroll" role="region" tabindex="0" aria-label="VM chưa có owner"><table class="data-table infra-table">
         <caption class="sr-only">VM chưa thuộc hệ thống</caption>
-        <thead><tr>${can ? `<th class="dc-pick"><input type="checkbox" id="osSelShown"${allShown ? ' checked' : ''} aria-label="Chọn mọi VM đang hiện"></th>` : ''}<th>VM · thư mục</th><th>IP</th><th>vCenter</th><th>Cluster</th><th>Nguồn</th></tr></thead>
+        <thead><tr>${can ? `<th class="dc-pick"><input type="checkbox" id="osSelShown"${allShown ? ' checked' : ''} aria-label="Chọn mọi VM đang hiện"></th>` : ''}<th>VM · thư mục</th><th>IP</th><th>vCenter</th><th>Cluster</th><th>Bật / tắt</th></tr></thead>
         <tbody>${rows || uiEmptyRow(can ? 6 : 5, 'Mọi VM đã thuộc một hệ thống.')}</tbody></table></div>
       <p class="muted-sub">${c.itemsTotal > c.items.length ? `Hiện ${fmtInt(c.items.length)} / ${fmtInt(c.itemsTotal)} VM — lọc để thu hẹp hoặc “Chọn cả ${fmtInt(c.itemsTotal)} VM khớp lọc”. ` : ''}Độ phủ owner tính trên VM đang hoạt động của sổ CI.</p></section>`;
 }

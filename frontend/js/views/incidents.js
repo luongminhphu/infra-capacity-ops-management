@@ -3,7 +3,8 @@
    monthly MTTA / MTTR, top CIs. Owner filter added by apiRequest. Data: /api/incidents*, /api/ci/<id>/timeline.
    ========================================================= */
 const incState = { status: 'active', level: '', source: '', days: '' };
-const INC_STATUS = { open: ['bad', 'Đang mở'], acked: ['warn', 'Đã nhận'], resolved: ['ok', 'Đã đóng'] };
+// Workflow state of an incident (not a health level: the level column carries that) → neutral tag.
+const INC_STATUS = { open: 'Đang mở', acked: 'Đã nhận', resolved: 'Đã đóng' };
 const INC_TRANSITION = { open: 'Mở', worse: 'Nặng hơn', better: 'Nhẹ hơn', clear: 'Hết' };
 
 /* Minutes → "1 giờ 30 phút" / "45 phút" / "—". */
@@ -43,7 +44,7 @@ function incListHtml(list, stats) {
     ${sel('days', 'Mở trong', [['', 'Mọi thời gian'], ['1', '24 giờ qua'], ['7', '7 ngày qua'], ['30', '30 ngày qua'], ['90', '90 ngày qua']])}</div>`;
   const rows = list.items.map(i => `<tr class="infra-row" tabindex="0" data-inc-open="${i.id}">
       <td>${uiLevelPill(i.level)}</td><td class="wrap inc-title"><b>${esc(i.title)}</b><span class="muted-sub">#${i.id} · ${esc(i.sourceLabel)}${i.flapping ? ' · chập chờn' : ''}</span></td>
-      <td>${incCi(i.ci)}</td><td>${uiPill(...(INC_STATUS[i.status] || ['na', i.status]))}${i.assignee ? `<span class="muted-sub">${esc(i.assignee)}</span>` : ''}</td>
+      <td>${incCi(i.ci)}</td><td>${uiTag(INC_STATUS[i.status] || i.status)}${i.assignee ? `<span class="muted-sub">${esc(i.assignee)}</span>` : ''}</td>
       <td>${esc(uiDateTime(i.openedAt, 'short'))}</td><td class="num">${uiNumber(i.eventCount)}</td></tr>`).join('');
   const month = stats.byMonth.map(m => `<tr><td>${esc(m.key.split('-').reverse().join('/'))}</td><td class="num">${uiNumber(m.incidents)}</td>
       <td class="num">${uiNumber(m.crit)}</td><td class="num">${uiNumber(m.open)}</td><td class="num">${esc(incDuration(m.mttaMin))}</td>
@@ -85,7 +86,7 @@ function incDetailHtml(i) {
       <div class="panel-title" role="heading" aria-level="2">${esc(i.title)}</div></div>
       <button class="btn btn-ghost btn-sm" type="button" data-inc-back>Danh sách sự cố</button></div>
       ${act}
-      <dl class="sp-dl">${[['Mức cao nhất', uiLevelPill(i.level)], ['Trạng thái', uiPill(...(INC_STATUS[i.status] || ['na', i.status]))],
+      <dl class="sp-dl">${[['Mức cao nhất', uiLevelPill(i.level)], ['Trạng thái', uiTag(INC_STATUS[i.status] || i.status)],
         ['Đối tượng', incCi(i.ci)], ...(i.root ? [['Gốc sự cố', incCi(i.root)]] : []), ['Nguồn', esc(i.sourceLabel)], ['Mở lúc', esc(uiDateTime(i.openedAt, 'short'))],
         ['Nhận', i.ackedAt ? `${esc(uiDateTime(i.ackedAt, 'short'))} · ${esc(i.ackedBy || '')}` : '—'], ['Người xử lý', esc(i.assignee || '—')],
         ['Đóng', i.resolvedAt ? `${esc(uiDateTime(i.resolvedAt, 'short'))} · ${esc(i.resolvedBy === 'system' ? 'tự động (mọi sự kiện đã hết)' : i.resolvedBy || '')}` : '—'],

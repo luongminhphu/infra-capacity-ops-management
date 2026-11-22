@@ -129,12 +129,12 @@ function infraKpis() {
     { label: 'Snapshot VM', valueHtml: `${fmtInt(sn.vms)}<small>VM</small>`, subHtml: `${fmtNum(sn.sizeGB, 0)} GB dữ liệu snapshot`,
       status: sn.crit ? { cls: 'crit', text: `${sn.crit} VƯỢT NGƯỠNG` } : sn.bad ? { cls: 'bad', text: `${sn.bad} CẢNH BÁO` } : { cls: 'ok', text: 'AN TOÀN' } },
     { label: 'Alarm vCenter', valueHtml: `${fmtInt(al.total)}<small>alarm</small>`, subHtml: `${fmtInt(al.red)} đỏ · ${fmtInt(al.unacknowledged)} chưa xác nhận`,
-      status: al.red ? { cls: 'crit', text: 'Có alarm đỏ' } : al.total ? { cls: 'bad', text: 'Có alarm vàng' } : { cls: 'ok', text: 'AN TOÀN' } },
+      status: al.red ? { cls: 'crit', text: `${al.red} VƯỢT NGƯỠNG` } : al.total ? { cls: 'bad', text: `${al.total} CẢNH BÁO` } : { cls: 'ok', text: 'AN TOÀN' } },
     { label: 'Cảm biến host', valueHtml: `${fmtInt(hh.hosts)}<small>host</small>`, subHtml: `${fmtInt(hh.issues)} host có vấn đề phần cứng / kết nối`,
-      status: hh.issues ? { cls: 'bad', text: `${hh.issues} cần xử lý` } : { cls: 'ok', text: 'AN TOÀN' } },
+      status: hh.issues ? { cls: 'bad', text: `${hh.issues} CẢNH BÁO` } : { cls: 'ok', text: 'AN TOÀN' } },
     ...(s.storage && s.storage.arrays ? [{ label: 'Mảng lưu trữ', valueHtml: `${fmtInt(s.storage.arrays)}<small>mảng</small>`,
       subHtml: `${fmtInt(s.storage.alerts)} alert đang mở`,
-      status: s.storage.crit ? { cls: 'crit', text: `${s.storage.crit} VƯỢT NGƯỠNG` } : s.storage.issues ? { cls: 'bad', text: `${s.storage.issues} cần xử lý` } : { cls: 'ok', text: 'AN TOÀN' } }] : []),
+      status: s.storage.crit ? { cls: 'crit', text: `${s.storage.crit} VƯỢT NGƯỠNG` } : s.storage.issues ? { cls: 'bad', text: `${s.storage.issues} CẢNH BÁO` } : { cls: 'ok', text: 'AN TOÀN' } }] : []),
   ]);
 }
 
@@ -216,7 +216,7 @@ function infraHosts(rows) {
     <tbody>${list.map(h => `<tr>
       <td>${infraPill(h)}</td>
       <td>${typeof uiEntityLink === 'function' ? uiEntityLink('host', h.host) : esc(h.host)}${h.maintenance ? ` ${uiTag('Bảo trì')}` : ''}<span class="muted-sub">${esc(h.vcenterKey)}</span></td>
-      <td>${esc(h.cluster || '—')}</td><td>${esc(h.connection)}</td>
+      <td>${esc(h.cluster || '—')}</td><td>${esc(UI_HOST_STATE[h.connection] || h.connection)}</td>
       <td class="wrap">${h.issues.length ? h.issues.slice(0, 6).map(i => `${uiPill(i.state === 'red' ? 'crit' : 'bad', i.state === 'red' ? 'Đỏ' : 'Vàng')} ${esc(i.name)}`).join('<br>') : '<span class="muted-sub">Không</span>'}</td></tr>`).join('') || uiEmptyRow(5, 'Không có host khớp bộ lọc.')}</tbody></table></div>
     <p class="muted-sub">Đọc từ cảm biến phần cứng qua vCenter (nguồn, quạt, nhiệt độ, bộ nhớ, bộ điều khiển đĩa). Host đang bảo trì không vào hộp việc.</p>`;
 }
