@@ -209,33 +209,11 @@ function renderHistoryCharts(mountId, data) {
           },
         },
       },
-      plugins: [historyThresholdPlugin],
+      plugins: [uiThresholdPlugin],
     });
   });
 }
 
-/* Tiny inline Chart.js plugin: dashed 100% threshold line with a label. */
-const historyThresholdPlugin = {
-  id: 'annotationThreshold',
-  afterDraw(chart, _args, opts) {
-    if (!opts || opts.value === undefined) return;
-    const y = chart.scales.y;
-    if (!y || opts.value > y.max) return;
-    const ctx = chart.ctx;
-    const yPx = y.getPixelForValue(opts.value);
-    ctx.save();
-    ctx.setLineDash([5, 4]);
-    ctx.strokeStyle = opts.color || chartPalette().crit;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(chart.chartArea.left, yPx); ctx.lineTo(chart.chartArea.right, yPx); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = opts.color || chartPalette().crit;
-    ctx.font = '600 10px sans-serif';
-    ctx.textAlign = 'right';
-    ctx.fillText(opts.label || '', chart.chartArea.right - 4, yPx - 4);
-    ctx.restore();
-  },
-};
 
 function renderHistoryTable(mountId, data) {
   const tbody = document.querySelector(`#${mountId}Table tbody`);

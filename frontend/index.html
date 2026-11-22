@@ -96,6 +96,7 @@
       </div>
       <div class="sidebar-foot-actions">
         <button class="btn icon-btn" id="themeToggle" type="button" aria-label="Chuyển giao diện sáng/tối" title="Giao diện sáng/tối"><i data-lucide="sun-moon"></i></button>
+        <button class="btn icon-btn" id="btnGuide" type="button" aria-label="Hướng dẫn sử dụng" title="Hướng dẫn sử dụng"><i data-lucide="book-open"></i></button>
         <button class="btn icon-btn" id="btnShortcuts" type="button" aria-label="Phím tắt (?)" title="Phím tắt (?)"><i data-lucide="keyboard"></i></button>
         <button class="btn icon-btn" id="btnMyPasskeys" type="button" aria-label="Passkey của tôi" title="Passkey của tôi"><i data-lucide="key-round"></i></button>
         <button class="btn btn-secondary btn-sm" id="btnLogout" type="button"><i data-lucide="log-out"></i>Đăng xuất</button>
@@ -110,7 +111,7 @@
       <button class="btn icon-btn topbar-menu" id="btnSidebarOpen" type="button" aria-label="Mở menu"><i data-lucide="menu"></i></button>
       <div class="topbar-title">
         <div class="eyebrow" id="pageGroup">Tổng quan</div>
-        <h1 id="pageTitle">Capacity</h1>
+        <div class="topbar-h1"><h1 id="pageTitle">Capacity</h1><span id="pageInfo"></span></div>
       </div>
       <div class="topbar-actions">
         <button class="btn btn-secondary btn-sm topbar-search" id="btnSearch" type="button" title="Tìm kiếm (Ctrl + K)"><i data-lucide="search"></i><span>Tìm</span><kbd>Ctrl K</kbd></button>
@@ -119,7 +120,6 @@
         <button class="btn btn-secondary btn-sm" id="btnSyncNow" type="button"><i data-lucide="refresh-cw"></i><span>Đồng bộ ngay</span></button>
       </div>
     </header>
-    <p class="page-desc" id="pageDesc"></p>
     <nav class="sim-tabbar page-tabs hidden" id="pageTabs" aria-label="Trang con"></nav>
     <!-- Scope ("Phạm vi") of the page: in the page, right above the content (MASTER §6), never in the top bar -->
     <div class="topbar-scope" id="topbarScope" aria-label="Phạm vi dữ liệu">
@@ -129,6 +129,7 @@
       <select id="filterCluster" data-scope="cluster" aria-label="Phạm vi: cluster"><option value="all">Tất cả cluster</option></select>
       <select id="filterHost" data-scope="host" aria-label="Phạm vi: host"><option value="all">Tất cả host</option></select>
       <button class="btn btn-secondary btn-sm owner-scope-btn" id="ownerScopeBtn" type="button" data-scope="owner" title="Lọc theo hệ thống / owner / phòng ban / dự án"><i data-lucide="users"></i><span id="ownerScopeBtnText">Owner</span></button>
+      <div class="scope-extra" id="scopeExtra"></div>
       <span class="pill na" id="dataFootprint" data-scope="footprint">Hosts: 0 | VMs: 0</span>
     </div>
 
@@ -606,7 +607,6 @@
 
       <!-- ================= BACKUP (NETBACKUP) ================= -->
       <section id="viewBackup" class="view-section hidden">
-        <section class="table-card lic-head-card" id="bkHead"></section>
         <div id="bkBody"><div class="empty-note">Đang tải dữ liệu backup…</div></div>
       </section>
 

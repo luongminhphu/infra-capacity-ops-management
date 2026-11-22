@@ -77,10 +77,10 @@ function bkDestroyCharts() {
 /* ---------- Header: server / period / actions ---------- */
 function renderBackupHead() {
   const st = bkState();
-  const head = $('#bkHead');
+  const head = $('#scopeExtra');
   if (!head) return;
   const servers = st.servers || [];
-  const opts = [`<option value="all">Tất cả máy chủ backup (${servers.length})</option>`]
+  const opts = [`<option value="all">Tất cả máy chủ (${servers.length})</option>`]
     .concat(servers.map(s => `<option value="${esc(s.key)}">${esc(s.name)}${s.demo ? ' · demo' : ''}</option>`)).join('');
   const chips = servers.map(s => {
     // The sync time already shows in "Dữ liệu cập nhật" above: a working server is a plain name (time in the tooltip);
@@ -88,10 +88,8 @@ function renderBackupHead() {
     if (s.lastStatus === 'error') return uiPill('crit', `${s.name} · Lỗi`, `${s.lastError}${s.warning ? ' · ' + s.warning : ''}`);
     return uiTag(s.lastSyncAt ? s.name : `${s.name} · chưa đồng bộ`, s.lastSyncAt ? `Đồng bộ ${bkDate(s.lastSyncAt)}${s.warning ? ' · ' + s.warning : ''}` : '');
   }).join(' ');
-  // phones: server / period / exports fold into one line, so the verdict is on the first screen
-  const fold = uiSheetMode();
+  head.dataset.view = 'backup';            // the strip clears it when another page opens
   head.innerHTML = `
-    <details class="bk-head-fold"${fold ? '' : ' open'}><summary>${esc(st.server === 'all' ? 'Tất cả máy chủ' : st.server)} · ${esc(st.days === 1 ? '24 giờ qua' : `${st.days} ngày qua`)} · xuất báo cáo</summary>
     <div class="lic-head-row">
       <div class="panel-toolbar">
         <select id="bkServer" title="Máy chủ backup">${opts}</select>
@@ -105,7 +103,7 @@ function renderBackupHead() {
         <button class="btn btn-secondary btn-sm" id="bkXlsx" type="button"><i data-lucide="sheet"></i>Xuất Excel</button>
         <button class="btn btn-primary btn-sm" id="bkPdf" type="button"><i data-lucide="file-text"></i>Báo cáo PDF</button>
       </div>
-    </div></details>
+    </div>
     <p class="logo-upload-hint hidden" id="bkStatus" role="status" aria-live="polite"></p>`;
   $('#bkServer').value = st.server;
   refreshIcons();
@@ -113,7 +111,7 @@ function renderBackupHead() {
 
 function bindBackupHead() {
   const st = bkState();
-  const head = $('#bkHead');
+  const head = $('#scopeExtra');
   if (!head || st.bound) return;
   st.bound = true;
   head.addEventListener('change', async e => {
@@ -148,20 +146,27 @@ function bindBackupHead() {
 /* ---------- Body ---------- */
 function bkKpis(s) {
   const k = s.kpis, th = s.thresholds, cov = s.coverage;
-  const tone = (v, warn, crit, higherBetter = true) => (v === null || v === undefined) ? '' : (higherBetter ? (v < crit ? 'tone-crit' : v < warn ? 'tone-warn' : 'tone-ok') : (v >= crit ? 'tone-crit' : v >= warn ? 'tone-warn' : 'tone-ok'));
+  // the level of a value: AN TOÀN / THEO DÕI / VƯỢT NGƯỠNG (null = no data, no pill)
+  const level = (v, warn, crit, higherBetter = true) => (v === null || v === undefined) ? null
+    : (higherBetter ? (v < crit ? 'crit' : v < warn ? 'warn' : 'ok') : (v >= crit ? 'crit' : v >= warn ? 'warn' : 'ok'));
+  // Four cells, the number in plain ink and its level as the pill, as on every other page (Capacity, Cấu hình, Nghẽn).
   const cards = [
-    ['Tỷ lệ thành công', `<span class="${tone(k.successRate, th.success_target_pct, th.success_crit_pct)}">${bkPct(k.successRate)}</span>`, `${bkNum(k.jobs)} job · ${bkNum(k.failed)} lỗi · ${bkNum(k.partial)} một phần · mục tiêu ${bkNum(th.success_target_pct)}%`, `Job backup thành công hoặc thành công một phần (mã 0, 1) ÷ mọi job backup đã chạy xong trong ${s.period.days} ngày. Đạt từ ${bkPct(th.success_target_pct, 0)}, VƯỢT NGƯỠNG dưới ${bkPct(th.success_crit_pct, 0)}.`],
-    ['24 giờ qua', `<span class="${tone(k.successRate24h, th.success_target_pct, th.success_crit_pct)}">${bkPct(k.successRate24h)}</span>`, `${bkNum(k.jobs24h)} job · ${bkNum(k.dataTB24h, 2)} TB · ${bkNum(k.running)} đang chạy`],
-    ['Client đạt RPO', `<span class="${tone(k.rpoCompliancePct, 95, 85)}">${bkPct(k.rpoCompliancePct)}</span>`, `${bkNum(k.clientsCrit)} cần xử lý · ${bkNum(k.clientsWarn)} theo dõi / ${bkNum(k.clients)} client · RPO ${bkNum(th.rpo_hours)} giờ`, 'RPO: thời gian tối đa được phép mất dữ liệu. Client đạt khi bản backup thành công gần nhất còn trong RPO theo mức quan trọng của hệ thống (Cài đặt → Ngưỡng backup).'],
-    ['Độ phủ backup VM', cov.available ? `<span class="${tone(cov.pct, 95, 90)}">${bkPct(cov.pct)}</span>` : '—', cov.available ? `${bkNum(cov.unprotected)} VM chưa backup · ${bkNum(cov.failing)} lỗi / ${bkNum(cov.total)} VM đang chạy` : 'Chưa có inventory vCenter để đối chiếu', `VM đang bật (trong phạm vi backup, trừ tên loại trừ) có bản backup thành công trong ${bkNum(th.coverage_days)} ngày gần nhất ÷ tổng VM đó. Ghép theo tên VM, hostname hoặc IP.`],
-    ['Dữ liệu đã backup', `${bkNum(k.dataTB, 2)} TB`, `Trong ${s.period.days} ngày · bản sao DR ${bkPct(k.copyRate)} thành công`],
-    ['Disk pool cao nhất', `<span class="${tone(k.storageMaxPct, th.storage_warn_pct, th.storage_crit_pct, false)}">${bkPct(k.storageMaxPct, 0)}</span>`, esc(k.storageMaxName || 'Chưa có dữ liệu storage'), `% đã dùng của disk pool đầy nhất. Chạm mức high-water, NetBackup coi pool là đầy và không ghi job mới vào. Cảnh báo từ ${bkPct(th.storage_warn_pct, 0)} hoặc khi dự báo đầy trong ${bkNum(th.storage_days_warn)} ngày.`],
+    ['Tỷ lệ thành công', bkPct(k.successRate), level(k.successRate, th.success_target_pct, th.success_crit_pct),
+      `24 giờ qua ${bkPct(k.successRate24h)} · ${bkNum(k.jobs)} job · ${bkNum(k.failed)} lỗi · ${bkNum(k.dataTB, 2)} TB · mục tiêu ${bkNum(th.success_target_pct)}%`,
+      `Job backup thành công hoặc thành công một phần (mã 0, 1) ÷ mọi job backup đã chạy xong trong ${s.period.days} ngày. Đạt từ ${bkPct(th.success_target_pct, 0)}, VƯỢT NGƯỠNG dưới ${bkPct(th.success_crit_pct, 0)}. Bản sao DR ${bkPct(k.copyRate)} thành công; ${bkNum(k.running)} job đang chạy.`],
+    ['Client đạt RPO', bkPct(k.rpoCompliancePct), level(k.rpoCompliancePct, 95, 85),
+      `${bkNum(k.clientsCrit)} cần xử lý · ${bkNum(k.clientsWarn)} theo dõi / ${bkNum(k.clients)} client · RPO ${bkNum(th.rpo_hours)} giờ`,
+      'RPO: thời gian tối đa được phép mất dữ liệu. Client đạt khi bản backup thành công gần nhất còn trong RPO theo mức quan trọng của hệ thống (Cài đặt → Ngưỡng backup).'],
+    ['Độ phủ backup VM', cov.available ? bkPct(cov.pct) : '—', cov.available ? level(cov.pct, 95, 90) : null,
+      cov.available ? `${bkNum(cov.unprotected)} VM chưa backup · ${bkNum(cov.failing)} lỗi / ${bkNum(cov.total)} VM đang chạy` : 'Chưa có inventory vCenter để đối chiếu',
+      `VM đang bật (trong phạm vi backup, trừ tên loại trừ) có bản backup thành công trong ${bkNum(th.coverage_days)} ngày gần nhất ÷ tổng VM đó. Ghép theo tên VM, hostname hoặc IP.`],
+    ['Disk pool cao nhất', bkPct(k.storageMaxPct, 0), level(k.storageMaxPct, th.storage_warn_pct, th.storage_crit_pct, false),
+      esc(k.storageMaxName || 'Chưa có dữ liệu storage'),
+      `% đã dùng của disk pool đầy nhất. Chạm mức high-water, NetBackup coi pool là đầy và không ghi job mới vào. Cảnh báo từ ${bkPct(th.storage_warn_pct, 0)} hoặc khi dự báo đầy trong ${bkNum(th.storage_days_warn)} ngày.`],
   ];
   // valueHtml / subHtml: the values above already went through bkPct / bkNum / esc.
-  // A coloured number also carries its level as a pill: readable without colour (MASTER §3).
-  const levelOf = { 'tone-ok': { cls: 'ok', text: 'AN TOÀN' }, 'tone-warn': { cls: 'warn', text: 'THEO DÕI' }, 'tone-crit': { cls: 'crit', text: 'VƯỢT NGƯỠNG' } };
-  return `<div class="kpi-strip-wrap">${uiKpiStrip(cards.map(([l, v, sub, tip]) => ({ label: l, valueHtml: v, subHtml: sub, tip,
-    status: levelOf[(/class="(tone-\w+)"/.exec(v) || [])[1]] })))}</div>`;
+  return `<div class="kpi-strip-wrap">${uiKpiStrip(cards.map(([label, valueHtml, lv, subHtml, tip]) => ({ label, valueHtml, subHtml, tip,
+    status: lv ? { cls: lv, text: UI_LEVELS[lv][1] } : undefined })))}</div>`;
 }
 
 const BK_FINDING_GROUPS = 5;
@@ -305,7 +310,7 @@ function bkJobs() {
   const f = st.jobFilter, j = st.jobs;
   let body;
   if (!j || j.loading) body = uiNote('Đang tải job…');
-  else if (j.error) body = `<div class="empty-note tone-crit">${esc(j.error)}</div>`;
+  else if (j.error) body = uiError(`Không tải được danh sách job: ${j.error}`);
   else {
     const rows = j.rows.map(r => `<tr>
       <td>${esc(String(r.jobId))}${r.parentJobId ? `<span class="muted-sub">cha ${esc(String(r.parentJobId))}</span>` : ''}</td><td>${esc(r.jobType || '')}</td>
@@ -438,7 +443,7 @@ function renderBackupBody() {
   bkDestroyCharts();
   if (st.sub === 'config') { body.innerHTML = bkConfig(); refreshIcons(); return; }
   if (st.loading && !st.summary) { body.innerHTML = uiNote('Đang tải dữ liệu backup…'); return; }
-  if (st.error) { body.innerHTML = `<section class="table-card"><div class="empty-note tone-crit">Không tải được dữ liệu backup: ${esc(st.error)}</div></section>`; return; }
+  if (st.error) { body.innerHTML = `<section class="table-card">${uiError(`Không tải được dữ liệu backup: ${st.error}`)}</section>`; return; }
   const s = st.summary;
   if (!s) { body.innerHTML = uiNote('Đang tải dữ liệu backup…'); return; }
   if (!(st.servers || []).length) {

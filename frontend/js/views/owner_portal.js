@@ -95,7 +95,7 @@ async function renderOwnerReview(mount, cid) {
   orvState.mount = mount; orvState.cid = cid; orvState.sel = new Set();
   mount.innerHTML = uiLoading();
   try { orvState.data = await apiRequest(`/owner/reviews/${encodeURIComponent(cid)}`); }
-  catch (err) { mount.innerHTML = `<section class="panel">${uiEmpty(err.message)}</section>`; return; }
+  catch (err) { mount.innerHTML = `<section class="panel">${uiError(err.message)}</section>`; return; }
   orvRender();
 }
 

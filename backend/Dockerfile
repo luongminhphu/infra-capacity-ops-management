@@ -40,6 +40,8 @@ COPY backend/app ./app
 # (/app/app/main.py) that resolves to "/frontend" — copy it there so FastAPI
 # can serve it as static files.
 COPY frontend ../frontend
+# the in-app guide (GET /api/help/guide) reads it from /docs
+COPY docs/huong-dan-chi-tiet.md ../docs/huong-dan-chi-tiet.md
 
 EXPOSE 8000
 

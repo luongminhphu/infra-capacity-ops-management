@@ -68,6 +68,10 @@ một khung: danh sách bên trái (nhóm theo mức hoặc theo hạn, mỗi nh
 - **Chế độ xem** (nút tròn trên đầu danh sách) thay cho ô chọn trạng thái, vd Opex: *Cần theo dõi · Sắp hết hạn · Quá hạn · Tất cả*.
 - **Bàn phím**: `J` / `K` (hoặc ↓ / ↑) chuyển dòng, `Enter` mở; Trang chủ có thêm `E` (Đánh dấu xong), `H` (Ẩn 7 ngày).
   `Ctrl + K` tìm host / VM / mã ở mọi trang.
+- **Trợ giúp ngay trong app**: nút ⓘ cạnh tên trang nói trang dùng để làm gì; nút *Hướng dẫn sử dụng* (sách, chân thanh bên
+  hoặc trong bảng `?` phím tắt) mở tài liệu này ở đúng mục của trang đang xem (`GET /api/help/guide`).
+- **Lỗi luôn có lối đi tiếp**: hộp lỗi nêu nguyên nhân (mất kết nối, không có quyền, không còn dữ liệu, máy chủ lỗi kèm
+  *Mã yêu cầu* để quản trị viên tra nhật ký) và có nút *Thử lại* / *Tải lại trang* hoặc nút về danh sách.
 - Màn hình **dưới 1024 px**: danh sách chiếm toàn màn; bấm một dòng thì chi tiết mở bên dưới (Compliance, Client & RPO,
   Trang chủ) hoặc trong hộp thoại (Opex, Hợp đồng).
 

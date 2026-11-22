@@ -142,11 +142,16 @@ function renderDashboardCharts() {
         { label:'RAM % ngưỡng', data: hostRows.map(h => Number((h.ramPct||0).toFixed(1))), backgroundColor: series[1], borderRadius: 3, barPercentage: .8 }
       ]
     },
-    options: uiChartBase(colors, { indexAxis:'y',
+    options: Object.assign(uiChartBase(colors, { indexAxis:'y',
       scales: { x: { beginAtZero:true, suggestedMax: 100, ticks:{color:colors.axis}, grid:{color:colors.grid} },
                 // reserve room for full host names (they were clipped on the left)
-                y: { ticks:{color:colors.text, autoSkip:false}, grid:{display:false}, afterFit: (sc) => { sc.width = Math.max(sc.width, 190); } } } })
+                y: { ticks:{color:colors.text, autoSkip:false}, grid:{display:false}, afterFit: (sc) => { sc.width = Math.max(sc.width, 190); } } } }), {}),
+    plugins: [uiThresholdPlugin]
   });
+  // the bars are % of the overcommit threshold: mark THEO DÕI (80 %) and the threshold itself (100 %), as the cluster bullets do
+  appState.charts.hostUtil.options.plugins.annotationThreshold = { axis: 'x', lines: [
+    { value: 80, label: '80 %', color: colors.axis }, { value: 100, label: 'Ngưỡng', color: chartPalette().crit }] };
+  appState.charts.hostUtil.update('none');
 
   // Powered on / off: a single labelled bar instead of a neon status-green donut (power state is not a status).
   const vms = getFilteredVms();
