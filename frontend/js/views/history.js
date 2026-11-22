@@ -98,7 +98,7 @@ function historyPanelTemplate(mountId, opts) {
             <th>CPU % đầu kỳ → nay</th><th>Δ CPU</th>
             <th>RAM % đầu kỳ → nay</th><th>Δ RAM</th>
             <th>Đỉnh CPU / RAM</th>
-            <th>Hosts</th><th>VMs</th>
+            <th>Host</th><th>VM</th>
           </tr></thead>
           <tbody></tbody>
         </table>

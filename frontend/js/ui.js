@@ -58,6 +58,15 @@ function uiSheetSet(split, on) {
   if (sel) sel.scrollIntoView({ block: 'center' });
   if (lb) lb.focus();
 }
+document.addEventListener('keydown', (e) => {     // list keys typed on the page go to the visible list (the hint row promises it)
+  if (e.ctrlKey || e.metaKey || e.altKey || !/^[jkeh]$/i.test(e.key)) return;
+  if (e.target !== document.body && e.target !== document.documentElement) return;
+  const lb = [...document.querySelectorAll('#mainContent [role="listbox"]')].find(x => x.offsetParent);
+  if (!lb || document.querySelector('dialog[open]')) return;
+  e.preventDefault();
+  lb.focus();
+  lb.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, bubbles: true, cancelable: true }));
+});
 document.addEventListener('keydown', (e) => {     // Esc closes a phone sheet, for every list → detail page
   const open = e.key === 'Escape' && e.target.closest && e.target.closest('.hm-split.hm-open');
   if (open) { e.preventDefault(); uiSheet(open, false); }
@@ -420,8 +429,9 @@ function uiNote(text, tone) {
 function uiLoading(text = 'Đang tải…') {
   return `<div class="empty-note ui-loading" role="status" aria-busy="true">${esc(text)}</div>`;
 }
-function uiError(text, retryAttr) {
-  return `<div class="empty-note tone-crit ui-error" role="alert">${esc(text)}${retryAttr ? ` <button class="btn btn-secondary btn-sm" type="button" ${retryAttr}>Thử lại</button>` : ''}</div>`;
+function uiError(text, retryAttr, actions) {     // actions: trusted HTML (buttons / links built by the caller) — the way forward
+  return `<div class="empty-note tone-crit ui-error" role="alert"><p>${esc(text)}</p>${retryAttr || actions ? `<p class="ui-error-act">${
+    retryAttr ? `<button class="btn btn-secondary btn-sm" type="button" ${retryAttr}>Thử lại</button>` : ''}${actions || ''}</p>` : ''}</div>`;
 }
 /* Empty table body: one full-width row. */
 function uiEmptyRow(colspan, text) {

@@ -241,3 +241,5 @@ p.muted-sub,div.muted-sub{white-space:normal;}
   .topbar-title h1{font-size:var(--fs-body);white-space:normal;text-overflow:clip;line-height:1.25;overflow-wrap:anywhere;}
   .topbar-scope{margin:var(--space-2) var(--space-4) 0;}
 }
+/* Phones: form controls at 16 px (MASTER §4; iOS zooms the page on anything smaller). */
+@media (max-width:640px){select,input:not([type="checkbox"]):not([type="radio"]),textarea{font-size:16px !important;}}   /* beats module-sized controls */

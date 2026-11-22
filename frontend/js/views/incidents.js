@@ -121,7 +121,11 @@ async function incSelect(id, focus, open) {
     box.innerHTML = incDetailHtml(i, imp);
     refreshIcons();
     if (sheet) uiSheet(box.closest('.hm-split'), true);
-  } catch (err) { if (incState.sel === String(id)) box.innerHTML = uiError(err.message); }
+  } catch (err) {
+    if (incState.sel !== String(id)) return;
+    box.innerHTML = uiError(`${err.message} Link có thể đã cũ: sự cố được giữ 13 tháng.`, '',
+      '<button class="btn btn-secondary btn-sm" type="button" data-inc-reset>Về danh sách sự cố</button>');
+  }
 }
 
 function incEventsHtml(events) {

@@ -42,12 +42,12 @@ function renderCapacityKpis() {
       tip: `Đã dùng ÷ dung lượng đã cấp phát. THEO DÕI từ ${fmtNum(appState.policy.dsWarn, 0)} %, CẢNH BÁO từ ${fmtNum(appState.policy.dsHigh, 0)} %, VƯỢT NGƯỠNG khi quá 100 %.`
     } : {
       label: 'Storage — không đánh giá', value: 'Quản lý ở tầng SAN dùng chung',
-      sub: 'Thick provisioning làm % usage không phản ánh dung lượng thực. Bật lại trong "Tiêu chí đánh giá".',
+      sub: 'Cấp phát thick làm % đã dùng không phản ánh dung lượng thực. Bật lại trong "Tiêu chí đánh giá".',
       pct: null, status: null, muted: true
     },
     {
       label: 'Host / VM', value: `${fmtInt(model.hostCount)} <span class="mono" style="font-size:.6em;color:var(--text-secondary)">host</span>`,
-      sub: `${fmtInt(model.vmCount)} VM tổng · ${fmtInt(model.poweredOnCount)} on / ${fmtInt(model.poweredOffCount)} off`,
+      sub: `${fmtInt(model.vmCount)} VM tổng · ${fmtInt(model.poweredOnCount)} bật / ${fmtInt(model.poweredOffCount)} tắt`,
       pct: null, status: null
     }
   ];
