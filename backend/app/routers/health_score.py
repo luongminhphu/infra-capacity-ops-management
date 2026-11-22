@@ -7,15 +7,16 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..healthscore import service
 from ..models import User
+from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user
 
 router = APIRouter(prefix="/api/health-score", tags=["health-score"])
 
 
 @router.get("")
-def report(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Every cluster and system with its score, level and breakdown (component → deduction → open events)."""
-    rep = service.report(db)
+    rep = service.report(db, osc)
     hist = service.history(db, [x["entity"] for x in rep["clusters"] + rep["systems"]], 90)
     for x in rep["clusters"] + rep["systems"]:
         x["trend"] = hist.get(x["entity"], [])

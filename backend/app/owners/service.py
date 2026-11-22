@@ -470,11 +470,10 @@ def resolve_vm_scope(db: Session, sc) -> Dict[str, Any]:
         if hit and now - hit[0] < SCOPE_TTL:
             return hit[1]
     sids = [i for (i,) in scope_systems(db, sc, System.id)]
-    names, uuids, n = set(), set(), 0
+    names, uuids, n, vc_of = set(), set(), 0, {}
     if sids:
         rows = (db.query(Ci.id, Ci.name, Ci.attrs).join(SystemMember, SystemMember.ci_id == Ci.id)
                 .filter(SystemMember.system_id.in_(sids), Ci.type == "vm").all())
-        vc_of = {}
         for cid, name, attrs in rows:
             vc = json.loads(attrs or "{}").get("vcenterKey") or ""
             vc_of[cid] = vc
@@ -484,7 +483,7 @@ def resolve_vm_scope(db: Session, sc) -> Dict[str, Any]:
         for i in range(0, len(ids), 500):
             for cid, val in db.query(CiKey.ci_id, CiKey.value_norm).filter(CiKey.ci_id.in_(ids[i:i + 500]), CiKey.kind == "instance_uuid"):
                 uuids.add((vc_of[cid], val.lower()))
-    out = {"names": names, "uuids": uuids, "vms": n, "systems": len(sids)}
+    out = {"names": names, "uuids": uuids, "vms": n, "systems": len(sids), "systemIds": frozenset(sids), "ciIds": frozenset(vc_of)}
     with _scope_lock:
         _scope_cache[key] = (_time.monotonic(), out)
     return out

@@ -825,11 +825,20 @@ quan trọng (tìm được, chọn nhiều). Nhiều nhóm = VM phải khớp m
   tắt), Quy hoạch, Backup (độ phủ VM, danh sách client khớp VM; KPI job vẫn tính toàn server), Sức khoẻ (snapshot VM, alarm của
   VM — alarm host / cluster ẩn khi lọc), Máy chủ Dell (OME) (máy chủ chạy VM thuộc phạm vi), VM theo hệ thống, bản nháp email rà
   soát, điểm khôi phục của một client, báo cáo PDF / Excel / CSV (dòng phạm vi ghi rõ bộ lọc, có mã SYS). Xu hướng theo thời gian
-  (lịch sử snapshot) chưa lọc theo owner. Chưa lọc: Showback, Điểm sức khoẻ, Nghẽn tài nguyên, Vòng đời, báo cáo Khôi phục & DR.
+  (lịch sử snapshot) chưa lọc theo owner.
+- Trang không tính theo VM giữ phần “dấu chân” của phạm vi (`scope.OwnerScope.footprint`: hệ thống, VM, host / cluster / vCenter
+  mà VM đó chạy trên):
+  - **Chi phí (showback)**: chỉ VM của phạm vi; gợi ý đơn giá vẫn chia trên toàn hạ tầng.
+  - **Điểm sức khoẻ**: hệ thống đã chọn và cluster có VM của chúng (điểm cluster vẫn tính trên cả cluster).
+  - **Nghẽn tài nguyên**: VM của phạm vi, host chạy chúng, nhận định cluster của các cluster đó (vẫn đo trên mọi VM).
+  - **Vòng đời & bản vá**: host ESXi chạy VM của phạm vi và vCenter của chúng; chứng chỉ của nguồn dùng chung
+    (NetBackup, OME, storage…) ẩn khi lọc; bảng EoGS / VMSA giữ nguyên.
+  - **Khôi phục & DR**: hệ thống đã chọn, sổ diễn tập của chúng, VCSA của vCenter có VM của phạm vi.
 - API: tham số `systems` (id hoặc mã SYS), `owners`, `departments`, `projects`, `criticality` (phân tách bằng dấu phẩy) trên
   `/api/data/latest`, `/api/compliance/findings`, `/api/dashboard/executive`, `/api/reports/pdf|brief|planning`, `/api/export/csv`,
   `/api/backup/summary|report/pdf|report/xlsx`, `/api/infra/snapshots|alarms|report.pdf|report.xlsx`, `/api/incidents`, `/api/changes`,
-  `/api/hardware`, `/api/hardware/report.pdf|xlsx`, `/api/systems/report.pdf|xlsx`, `/api/systems/mail-drafts*`, `/api/dr/clients/{client}`.
+  `/api/hardware`, `/api/hardware/report.pdf|xlsx`, `/api/systems/report.pdf|xlsx`, `/api/systems/mail-drafts*`, `/api/dr/clients/{client}`,
+  `/api/showback|lifecycle|dr` (+ `/report.pdf|xlsx`), `/api/health-score`, `/api/contention`.
   Trình duyệt chỉ gửi bộ lọc cho các đường dẫn trong `frontend/js/owner_scope.js` (`OWNER_SCOPED_PATHS`);
   `tests/test_owner_scope_paths.py` chặn route backend nhận bộ lọc mà danh sách này thiếu.
 

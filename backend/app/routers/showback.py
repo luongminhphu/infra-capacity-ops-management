@@ -9,6 +9,7 @@ from ..database import get_db
 from ..downloads import attachment
 from ..features import require_feature
 from ..models import AuditLog, User
+from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user
 from ..showback import service
 from ..spend.roles import require_spend
@@ -18,8 +19,9 @@ YEAR = Query(default=None, ge=2000, le=2100)
 
 
 @router.get("")
-def report(year: Optional[int] = YEAR, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return service.report(db, year)
+def report(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user),
+           db: Session = Depends(get_db)):
+    return service.report(db, year, osc=osc)
 
 
 @router.put("/prices/{year}", dependencies=[Depends(require_feature("spend"))])
@@ -35,14 +37,16 @@ def save_prices(year: int, data: Dict[str, Any] = Body(...), user: User = Depend
 
 
 @router.get("/report.xlsx")
-def report_xlsx(year: Optional[int] = YEAR, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_xlsx(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user),
+                db: Session = Depends(get_db)):
     from ..excel_showback import build_xlsx
-    d = service.report(db, year)
+    d = service.report(db, year, osc=osc)
     return attachment(build_xlsx(d), f"ICO_Showback_{d['year']}.xlsx")
 
 
 @router.get("/report.pdf")
-def report_pdf(year: Optional[int] = YEAR, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_pdf(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user),
+               db: Session = Depends(get_db)):
     from ..report_showback import build_pdf
-    d = service.report(db, year)
+    d = service.report(db, year, osc=osc)
     return attachment(build_pdf(d, user.display_name or user.username), f"ICO_Showback_{d['year']}.pdf")

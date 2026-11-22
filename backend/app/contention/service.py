@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from .. import metrics
 from ..cmdb.models import vc_key
+from ..scope import in_vm_scope
 from . import rules as R
 from .models import ContentionState
 
@@ -52,17 +53,25 @@ def _row(s: ContentionState) -> Dict[str, Any]:
     return r
 
 
-def report(db: Session) -> Dict[str, Any]:
+def report(db: Session, osc=None) -> Dict[str, Any]:
+    """osc (owner filter): the VMs of the selected systems, the hosts they run on, and the cluster findings of their
+    clusters (a cluster finding is still measured on all of its VMs)."""
     from .. import vm_ip
     rows = [_row(s) for s in db.query(ContentionState)]
     vms = [r for r in rows if r["kind"] == "vm"]
     hosts = [r for r in rows if r["kind"] == "host"]
+    clusters = R.clusters(vms)
+    fp = osc.footprint(db) if osc is not None else None
+    if fp is not None:
+        vms = [r for r in vms if in_vm_scope(fp["resolved"], {"vm": r["name"], "vcenterKey": r["vcenterKey"]})]
+        hosts = [r for r in hosts if (r["vcenterKey"] or "", (r["name"] or "").lower()) in fp["hosts"]]
+        clusters = [c for c in clusters if (c["vcenterKey"] or "", c["cluster"]) in fp["clusters"]]
     vm_ip.attach(db, vms, vm_key="name")
     rank = lambda r: (R.RANK[r["level"]], -(r.get("readyPct") or 0), r["name"])  # noqa: E731
     vms.sort(key=rank)
     hosts.sort(key=lambda r: (R.RANK[r["level"]], -(r.get("latencyMs") or 0), r["name"]))
     captured = db.query(func.max(ContentionState.captured_at)).scalar()
-    return {"vms": vms, "hosts": hosts, "clusters": R.clusters(vms),
+    return {"vms": vms, "hosts": hosts, "clusters": clusters, "ownerScope": osc.describe(db) if fp is not None else "",
             "summary": {"vms": len(vms), "hosts": len(hosts), "hotVms": sum(1 for r in vms if r["level"] != "ok"),
                         "badVms": sum(1 for r in vms if r["level"] == "bad"), "hotHosts": sum(1 for r in hosts if r["level"] != "ok"),
                         "capturedAt": captured.isoformat() + "Z" if captured else None},

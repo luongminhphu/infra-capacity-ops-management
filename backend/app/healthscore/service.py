@@ -73,7 +73,8 @@ def _collect(cis: Set[int], events: Dict[int, List[Dict[str, Any]]]) -> List[Dic
     return out
 
 
-def report(db: Session) -> Dict[str, Any]:
+def report(db: Session, osc=None) -> Dict[str, Any]:
+    """osc (owner filter): the systems selected, and the clusters that run one of their VMs (scored whole)."""
     from ..owners.models import System, SystemMember
     av = available(db)
     cis, host_of, cluster_of_host, ds_of = _graph(db)
@@ -104,10 +105,15 @@ def report(db: Session) -> Dict[str, Any]:
         r = calc.score(_collect(ids, events), av)
         systems.append({"id": s.id, "code": s.code, "name": s.name, "criticality": s.criticality, "entity": f"system:{s.id}",
                         "vms": sum(1 for i in ids if cis.get(i, ("",))[0] == "vm"), **r})
+    fp = osc.footprint(db) if osc is not None else None
+    if fp is not None:
+        clusters = [c for c in clusters if members[c["ciId"]] & fp["ciIds"]]
+        systems = [s for s in systems if s["id"] in fp["systemIds"]]
     key = lambda x: (x["score"], x.get("name") or "")  # noqa: E731
     clusters.sort(key=key)
     systems.sort(key=key)
-    return {"clusters": clusters, "systems": systems, "available": av, "weights": {k: w for k, _l, w, _s in calc.COMPONENTS}}
+    return {"clusters": clusters, "systems": systems, "available": av, "weights": {k: w for k, _l, w, _s in calc.COMPONENTS},
+            "ownerScope": osc.describe(db) if fp is not None else ""}
 
 
 def maybe_record(now: Optional[dt.datetime] = None) -> Optional[Dict[str, int]]:

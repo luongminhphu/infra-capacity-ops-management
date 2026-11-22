@@ -108,6 +108,21 @@ class OwnerScope:
         r = self.resolve(db)
         return vms if r is None else [v for v in vms if in_vm_scope(r, v)]
 
+    def footprint(self, db) -> Optional[dict]:
+        """None when inactive, else what the selected systems touch: system ids, VM CI ids, and the vCenters / clusters /
+        hosts (lower-case) their VMs run on (latest snapshot). Pages that are not about VMs (health score, contention,
+        lifecycle, DR, showback) keep the rows of that footprint."""
+        r = self.resolve(db)
+        if r is None:
+            return None
+        from . import data_access
+        _, vms, _ = data_access.get_latest_combined(db, include_import=True)
+        kept = [v for v in vms if in_vm_scope(r, v)]
+        vc = lambda v: v.get("vcenterKey") or ""  # noqa: E731
+        return {"resolved": r, "systemIds": r["systemIds"], "ciIds": r["ciIds"], "vms": kept,
+                "vcenters": {vc(v) for v in kept}, "clusters": {(vc(v), v.get("cluster") or "") for v in kept},
+                "hosts": {(vc(v), str(v.get("host") or "").lower()) for v in kept}}
+
     def filter_rows(self, db, hosts: List[dict], vms: List[dict]):
         """Keep the VMs in scope and the clusters that still have one (their hosts stay: capacity is measured against
         the whole cluster). capacity.py and core.js then run unchanged on the subset, so both keep the same numbers."""

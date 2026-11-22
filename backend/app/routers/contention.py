@@ -6,14 +6,15 @@ from sqlalchemy.orm import Session
 from ..contention import service
 from ..database import get_db
 from ..models import User
+from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user
 
 router = APIRouter(prefix="/api/contention", tags=["contention"])
 
 
 @router.get("")
-def report(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return service.report(db)
+def report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return service.report(db, osc)
 
 
 @router.get("/history")

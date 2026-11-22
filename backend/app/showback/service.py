@@ -100,19 +100,24 @@ def basis(db: Session, year: int, used: Dict[str, float]) -> Dict[str, Any]:
             "suggested": calc.suggest(monthly, used, WEIGHTS)}
 
 
-def report(db: Session, year: Optional[int] = None, system_ids: Optional[Iterable[int]] = None, with_basis: bool = True) -> Dict[str, Any]:
-    """Showback of `year` prices. system_ids: only the VMs of these systems (Owner portal)."""
+def report(db: Session, year: Optional[int] = None, system_ids: Optional[Iterable[int]] = None, with_basis: bool = True,
+           osc=None) -> Dict[str, Any]:
+    """Showback of `year` prices. system_ids: only the VMs of these systems (Owner portal); osc: the app's owner filter
+    (scope.OwnerScope). The suggested unit prices (basis) always divide the whole infrastructure cost by everything used."""
     year = year or fiscal_year(db)
     pr = prices(db, year)
     vms = vm_inputs(db)
+    used = {k: round(sum(v[k] for v in vms if v["poweredOn"] or k == "diskGB"), 1) for k in ("vcpu", "ramGB", "diskGB")}
     if system_ids is not None:
         ids = set(system_ids)
         vms = [v for v in vms if v["system"] and v["system"]["id"] in ids]
+    scoped = osc is not None and osc.active
+    if scoped:
+        vms = osc.filter_vms(db, vms)
     res = calc.showback(vms, pr)
-    used = {k: round(sum(v[k] for v in vms if v["poweredOn"] or k == "diskGB"), 1) for k in ("vcpu", "ramGB", "diskGB")}
     tiers = sorted({(v["tier"], v["tierName"]) for v in vms if v["tier"]}) if with_basis else []
     return {"year": year, "prices": pr, "tiers": [{"key": k, "name": n} for k, n in tiers], **res,
-            **({"basis": basis(db, year, used)} if with_basis else {})}
+            **({"basis": basis(db, year, used)} if with_basis else {}), "ownerScope": osc.describe(db) if scoped else ""}
 
 
 def system_month(db: Session, system_id: int, rep: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:

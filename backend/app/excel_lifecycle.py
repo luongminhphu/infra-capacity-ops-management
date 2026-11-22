@@ -13,7 +13,8 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "Vòng đời"
-    r = _sheet_title(ws, "Vòng đời ESXi / vCenter", "Theo bảng End of General Support do admin nhập", 10)
+    r = _sheet_title(ws, "Vòng đời ESXi / vCenter", "Theo bảng End of General Support do admin nhập"
+                     + (f" · {d['ownerScope']}" if d.get("ownerScope") else ""), 10)
     _write_rows(ws, r, ["Mức", "Sản phẩm", "Đối tượng", "vCenter", "Cluster", "Phiên bản", "Build", "Dòng EoGS", "Hết hỗ trợ (EoGS)", "Còn (ngày)"],
                 [[LV[x["level"]], x["productLabel"], x["name"], x["vcenterKey"], x.get("cluster"), x.get("version"), x.get("build"), x["line"],
                   x["eogs"], x["daysLeft"]] for x in d["lifecycle"]])

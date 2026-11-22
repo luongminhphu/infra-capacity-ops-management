@@ -13,7 +13,8 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "Theo hệ thống"
-    r = _sheet_title(ws, "Khôi phục & DR theo hệ thống", "RPO theo mức quan trọng, bản immutable, diễn tập khôi phục", 12)
+    r = _sheet_title(ws, "Khôi phục & DR theo hệ thống", "RPO theo mức quan trọng, bản immutable, diễn tập khôi phục"
+                     + (f" · {d['ownerScope']}" if d.get("ownerScope") else ""), 12)
     _write_rows(ws, r, ["Mức", "Mã", "Hệ thống", "Mức quan trọng", "RPO (giờ)", "VM", "Có backup", "Có bản immutable", "Quá RPO",
                         "Diễn tập gần nhất", "Kết quả", "Lý do"],
                 [[LV[s["level"]], s["code"], s["name"], s["criticality"], s["rpoHours"], s["vms"], s["protected"], s["immutable"], s["overRpo"],

@@ -35,7 +35,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
   <div class="cover-header"><div>
     <div class="eyebrow">Infrastructure Capacity Ops · Showback · {esc(generated.split(' ')[-1])}</div>
     <div class="cover-title" style="margin-bottom:6px;">Chi phí hạ tầng theo hệ thống — năm {d['year']}</div>
-    <div class="meta-row"><span>Showback (không thu tiền)</span><span>Lập bởi: <b>{esc(username)}</b></span></div>
+    <div class="meta-row"><span>Showback (không thu tiền)</span>{f'<span>Phạm vi: <b>{esc(d["ownerScope"])}</b></span>' if d.get('ownerScope') else ''}<span>Lập bởi: <b>{esc(username)}</b></span></div>
   </div></div>
   <div class="exec-brief na">
     <div class="exec-brief-head"><span class="exec-brief-title">Tổng kết</span></div>

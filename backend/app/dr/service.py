@@ -199,7 +199,8 @@ def client_rpo(db: Session, rpo_text: str) -> Dict[str, float]:
     return out
 
 
-def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.datetime] = None, osc=None) -> Dict[str, Any]:
+    """osc (owner filter): the selected systems, their drills, and the VCSA of the vCenters their VMs run on."""
     from ..backup import service as backup_service
     from ..owners.models import System
     from ..spend.fiscal import today_vn
@@ -215,8 +216,13 @@ def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.dateti
     for d in drills:
         last_drill.setdefault(d.system_id, d)
     members = _members(db)
+    fp = osc.footprint(db) if osc is not None else None
+    sq = db.query(System).filter(System.status == "active")
+    if fp is not None:
+        sq = sq.filter(System.id.in_(fp["systemIds"] or [-1]))
+        drills = [d for d in drills if d.system_id in fp["systemIds"]]
     systems = []
-    for s in db.query(System).filter(System.status == "active").order_by(System.criticality, System.code):
+    for s in sq.order_by(System.criticality, System.code):
         vms = members.get(s.id, [])
         rows = []
         for v in vms:
@@ -238,7 +244,10 @@ def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.dateti
                         "drill": dl, "immutableCheck": il, "level": R.worst([dl["level"], il["level"]]),
                         "reasons": [x for x in (dl["reason"], il["reason"]) if x], "vmRows": rows})
     vcsa = []
-    for v in db.query(VcsaState).order_by(VcsaState.vcenter_key):
+    vq = db.query(VcsaState)
+    if fp is not None:
+        vq = vq.filter(VcsaState.vcenter_key.in_(fp["vcenters"] or [""]))
+    for v in vq.order_by(VcsaState.vcenter_key):
         st = {"health": json.loads(v.health or "{}"), "schedules": v.schedules, "lastJobStatus": v.last_job_status,
               "lastJobMessage": v.last_job_message, "lastSuccessAt": v.last_success_at, "error": v.error}
         a = R.vcsa(st, now)
@@ -247,7 +256,7 @@ def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.dateti
                      "lastSuccessAt": v.last_success_at.isoformat() + "Z" if v.last_success_at else None, "error": v.error,
                      "checkedAt": v.captured_at.isoformat() + "Z", **a})
     names = {s["id"]: f"{s['code']} — {s['name']}" for s in systems}
-    return {"systems": systems, "vcsa": vcsa, "rpo": rpo,
+    return {"systems": systems, "vcsa": vcsa, "rpo": rpo, "ownerScope": osc.describe(db) if fp is not None else "",
             "drills": [{"id": d.id, "systemId": d.system_id, "system": names.get(d.system_id), "vm": d.vm, "on": d.drilled_on.isoformat(),
                         "performedBy": d.performed_by, "backupRef": d.backup_ref, "rtoMinutes": d.rto_minutes, "result": d.result,
                         "resultLabel": RESULT_LABELS[d.result], "evidence": d.evidence, "note": d.note} for d in drills[:500]],
