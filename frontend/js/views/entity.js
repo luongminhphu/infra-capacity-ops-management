@@ -103,7 +103,8 @@ function entityVmHtml(d) {
                          ['Đã qua (giờ)', enVal(b.client.hoursSinceSuccess)], ['RPO (giờ)', enVal(b.client.rpoHours)],
                          ['Lỗi liên tiếp', enVal(b.client.consecutiveFail)], ['Kết quả lần cuối', enVal(b.client.lastStatusText)]])
         : '<p class="muted-sub">Không khớp client backup nào (theo tên VM, hostname guest hoặc IP).</p>'}
-      <button class="btn btn-ghost btn-sm" type="button" data-nav-link="bk-coverage">Độ phủ backup VM</button></section>`;
+      <div class="panel-toolbar">${b.client ? `<button class="btn btn-secondary btn-sm" type="button" data-en-restore="${esc(b.client.key)}" data-client="${esc(b.client.client)}"><i data-lucide="history"></i>Điểm khôi phục &amp; giả định</button>` : ''}
+        <button class="btn btn-ghost btn-sm" type="button" data-nav-link="bk-coverage">Độ phủ backup VM</button></div></section>`;
   return `
     <section class="panel"><div class="panel-head"><div><div class="eyebrow">VM · ${esc(d.vcenterKey || 'import')}</div>
       <div class="panel-title" role="heading" aria-level="2">${esc(d.name)} ${c.isPoweredOn ? uiPill('ok', 'Đang chạy') : uiPill('na', 'Tắt')}</div>
@@ -161,6 +162,8 @@ function enSystemHtml(d) {
 }
 
 document.addEventListener('click', (e) => {
+  const r = e.target.closest('[data-en-restore]');
+  if (r) { bkRestoreOpen(r.dataset.enRestore, r.dataset.client); return; }
   const b = e.target.closest('[data-en-assign]');
   if (!b || typeof osAssignDialog !== 'function') return;
   osAssignDialog([Number(b.dataset.enAssign)], b.dataset.enVm, () => renderEntityView());

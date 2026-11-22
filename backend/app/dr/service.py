@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from ..backup.client import vm_client_keys
 from . import rules as R
 from .models import DRILL_RESULTS, BackupImage, BackupImageState, RestoreDrill, VcsaState
 
@@ -114,7 +115,7 @@ def client_detail(db: Session, key: str, osc=None, now: Optional[dt.datetime] = 
     schedule forms and the baseline of a what-if from its real backups — size of the newest Full and daily change rate of
     its Incrementals (catalog, else the backup jobs of BASELINE_DAYS)."""
     from ..backup import analysis
-    from ..backup.client import client_key, vm_client_keys
+    from ..backup.client import client_key
     from ..backup.service import _vms
     from . import simulate
     now = now or dt.datetime.utcnow()
@@ -169,11 +170,6 @@ def maybe_read_vcsa(db: Session, cfg, now: Optional[dt.datetime] = None) -> bool
 
 
 # ---------------------------------------------------------------- systems ↔ VMs ↔ backup clients
-def _client_keys(v: Dict[str, Any]) -> List[str]:
-    from ..backup.client import client_key
-    return [k for k in (client_key(v.get("vm")), client_key(v.get("guestHostname")), v.get("ipAddress")) if k]
-
-
 def _members(db: Session) -> Dict[int, List[Dict[str, Any]]]:
     """system id → latest VM rows of its members (name + vCenter of the VM CI)."""
     from .. import data_access
@@ -198,7 +194,7 @@ def client_rpo(db: Session, rpo_text: str) -> Dict[str, float]:
         if sid not in crit:
             continue
         for v in vms:
-            for k in _client_keys(v):
+            for k in vm_client_keys(v):
                 out[k] = min(out.get(k, 1e9), rpo[crit[sid]])
     return out
 
@@ -224,7 +220,7 @@ def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.dateti
         vms = members.get(s.id, [])
         rows = []
         for v in vms:
-            im = next((images[k] for k in _client_keys(v) if k in images), None)
+            im = next((images[k] for k in vm_client_keys(v) if k in images), None)
             rows.append({"vm": v["vm"], "vcenterKey": v.get("vcenterKey") or "", "ip": v.get("ipAddress"),
                          "lastBackupAt": im.last_backup_at.isoformat() + "Z" if im else None,
                          "hoursSince": round((now - im.last_backup_at).total_seconds() / 3600, 1) if im else None,

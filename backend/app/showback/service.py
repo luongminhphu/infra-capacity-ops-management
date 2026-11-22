@@ -58,7 +58,7 @@ def vm_inputs(db: Session) -> List[Dict[str, Any]]:
     """Latest VMs with their system, storage tier, protected front-end GB and Windows flag."""
     import json
     from .. import data_access, infra
-    from ..backup.client import client_key
+    from ..backup.client import vm_client_keys
     from ..cmdb.models import Ci
     from ..dr.models import BackupImageState
     from ..licensing import os_classify
@@ -78,7 +78,7 @@ def vm_inputs(db: Session) -> List[Dict[str, Any]]:
             continue
         vc = v.get("vcenterKey") or ""
         b = backing.get((vc, ds_key.get((vc, v.get("datastore")))))
-        keys = {client_key(v.get("vm")), client_key(v.get("guestHostname")), v.get("ipAddress")} - {None, ""}
+        keys = set(vm_client_keys(v))
         out.append({"vm": v["vm"], "vcenterKey": vc, "cluster": v.get("cluster"), "ip": v.get("ipAddress"), "system": member.get((vc, v["vm"])),
                     "poweredOn": bool(v.get("isPoweredOn")), "vcpu": v.get("vcpu") or 0, "ramGB": v.get("ramGB") or 0,
                     "diskGB": v.get("diskProvGB") or 0, "tier": b["sourceKey"] if b else "", "tierName": b["array"] if b else None,

@@ -343,12 +343,12 @@ def _protected_by(db: Session, ci) -> Dict[str, str]:
 def _backup_for_vm(db: Session, v: Dict[str, Any], ci=None) -> Optional[Dict[str, Any]]:
     if not get_settings().netbackups():
         return None
-    from ..backup.client import client_key
+    from ..backup.client import vm_client_keys
     from ..backup.service import build_summary
     rep = _cached("backup", 60, lambda: build_summary(db, "all", 7))
     linked = _protected_by(db, ci) if ci is not None else {}
     # The registry link when there is one; before the first build, the same name / IP rule directly.
-    keys = set(linked) or {k for k in (client_key(v.get("vm")), client_key(v.get("guestHostname")), v.get("ipAddress")) if k}
+    keys = set(linked) or set(vm_client_keys(v))
     client = next((c for c in rep.get("clients") or [] if c.get("key") in keys), None)
     cov = rep.get("coverage") or {}
     state = None
@@ -357,7 +357,7 @@ def _backup_for_vm(db: Session, v: Dict[str, Any], ci=None) -> Optional[Dict[str
             state = st
     if state is None and cov.get("available") and v.get("isPoweredOn"):
         state = "protected" if client else None
-    return {"coverage": state, "client": {k: client.get(k) for k in ("client", "policies", "lastSuccessAt", "hoursSinceSuccess",
+    return {"coverage": state, "client": {k: client.get(k) for k in ("key", "client", "policies", "lastSuccessAt", "hoursSinceSuccess",
                                                                     "rpoHours", "consecutiveFail", "status", "statusLabel",
                                                                     "lastStatusText", "note")} if client else None,
             "matchedBy": linked.get(client.get("key")) if client and linked else None}
