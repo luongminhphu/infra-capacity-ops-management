@@ -251,19 +251,27 @@ function uiAlert(message, opts = {}) {
   return uiConfirm(message, { okLabel: opts.okLabel || 'Đóng', danger: false, single: true });
 }
 
-/* One-line text input (replaces window.prompt). Resolves the text, or null when cancelled. */
+/* One-line text input (replaces window.prompt). Resolves the text (Enter or the primary button), null when cancelled
+   (Huỷ, Esc, ×), or false for opts.altLabel — a second way on that is not a cancel (e.g. "Chỉ đánh dấu xong"). */
 function uiPrompt(message, defaultValue = '', opts = {}) {
   const dlg = uiDialog('uiPrompt', { title: opts.title || '', narrow: true });
+  dlg.el.setAttribute('aria-labelledby', 'uiPromptLabel');      // the question is the name, with or without a title
   dlg.body.innerHTML = `<form method="dialog" class="ui-prompt-form"><label class="field"><span id="uiPromptLabel"></span>
       <input id="uiPromptInput" maxlength="${Number(opts.maxLength) || 500}"></label>
-      <div class="src-dialog-actions"><span class="src-spacer"></span>
-        <button class="btn btn-ghost btn-sm" value="no" type="submit">Huỷ</button>
+      <div class="src-dialog-actions">
+        <button class="btn btn-ghost btn-sm" value="no" type="button" data-prompt="no">Huỷ</button><span class="src-spacer"></span>
+        ${opts.altLabel ? `<button class="btn btn-secondary btn-sm" value="alt" type="button" data-prompt="alt">${esc(opts.altLabel)}</button>` : ''}
         <button class="btn btn-primary btn-sm" value="yes" type="submit">${esc(opts.okLabel || 'Đồng ý')}</button></div></form>`;
   $('#uiPromptLabel', dlg.el).textContent = message;
   const input = $('#uiPromptInput', dlg.el);
   input.value = defaultValue || '';
+  // Enter submits the form with its only submit button (the primary); Huỷ / the other choice close with their own value
+  dlg.body.querySelectorAll('[data-prompt]').forEach(b => { b.onclick = () => dlg.el.close(b.dataset.prompt); });
   return new Promise(resolve => {
-    dlg.el.addEventListener('close', () => resolve(dlg.el.returnValue === 'yes' ? input.value : null), { once: true });
+    dlg.el.addEventListener('close', () => {
+      const v = dlg.el.returnValue;
+      resolve(v === 'yes' ? input.value : v === 'alt' ? false : null);
+    }, { once: true });
     dlg.el.returnValue = '';
     dlg.el.showModal();
     input.focus(); input.select();
@@ -432,10 +440,10 @@ function uiLoading(text = 'Đang tải…') {
 }
 /* An error block: glyph + title + the cause (readable without colour, MASTER §3) + a way on. actions: trusted HTML (buttons /
    links built by the caller); without retry / actions it offers a reload, so an error is never a dead end. */
-function uiError(text, retryAttr, actions, title = 'Không hiển thị được nội dung này') {
+function uiError(text, retryAttr, actions, title = 'Không hiển thị được nội dung này', kind = 'error') {   // kind 'missing': not found
   const retry = retryAttr ? `<button class="btn btn-secondary btn-sm" type="button" ${retryAttr}>Thử lại</button>`
     : actions ? '' : '<button class="btn btn-secondary btn-sm" type="button" data-ui-reload>Tải lại trang</button>';
-  return `<div class="ui-error" role="alert"><p class="ui-error-t">${esc(title)}</p><p class="ui-error-why">${esc(text)}</p>
+  return `<div class="ui-error${kind === 'missing' ? ' ui-missing' : ''}" role="alert"><p class="ui-error-t">${esc(title)}</p><p class="ui-error-why">${esc(text)}</p>
     <p class="ui-error-act">${retry}${actions || ''}</p></div>`;
 }
 document.addEventListener('click', (e) => { if (e.target.closest('[data-ui-reload]')) location.reload(); });

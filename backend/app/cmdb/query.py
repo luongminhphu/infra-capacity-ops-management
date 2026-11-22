@@ -65,11 +65,15 @@ def list_cis(db: Session, user: User, type_: Optional[str], q: Optional[str], st
     return {"items": [_out(c) for c in rows], "total": total}
 
 
+# not found for this user: wrong / old ID, or a type whose feature is off for them (retired CIs are kept, not deleted)
+CI_MISSING = "Không có đối tượng này: ID sai hoặc link cũ, hoặc tính năng chứa nó đang tắt."
+
+
 def get_ci(db: Session, user: User, ci_id: int) -> Dict[str, Any]:
     hidden = hidden_types(db, user)
     c = db.get(Ci, ci_id)
     if c is None or c.type in hidden:
-        raise HTTPException(404, "Không có CI này.")
+        raise HTTPException(404, CI_MISSING)
     keys = [{"kind": k, "value": v} for k, v in
             db.query(CiKey.kind, CiKey.value_norm).filter(CiKey.ci_id == ci_id).order_by(CiKey.kind, CiKey.value_norm)]
     peer = aliased(Ci)
@@ -114,7 +118,7 @@ def stats(db: Session, user: User) -> Dict[str, Any]:
 def visible_ci(db: Session, user: User, ci_id: int) -> Ci:
     c = db.get(Ci, ci_id)
     if c is None or c.type in hidden_types(db, user):
-        raise HTTPException(404, "Không có CI này.")
+        raise HTTPException(404, CI_MISSING)
     return c
 
 

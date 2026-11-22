@@ -41,10 +41,45 @@ function setThresholdStatus(message, kind) {
   if (kind) el.classList.add(kind);
 }
 
+/* Bounds of schemas.SettingsUpdate: a value outside them is refused here, never silently clamped. [min, max, integer, label] */
+const THRESHOLD_LIMITS = {
+  idleThresholdInput: [1, 3650, true, 'Ngưỡng VM idle'], cpuOvercommitInput: [0.1, 100, false, 'Overcommit CPU'],
+  htFactorInput: [1, 4, false, 'Hệ số Hyperthreading'], ramOvercommitInput: [0.1, 100, false, 'Overcommit RAM'],
+};
+/* Checks every threshold field ("1,5" reads as 1.5), marks the bad ones and returns their messages. */
+function checkThresholds() {
+  const bad = [];
+  Object.entries(THRESHOLD_LIMITS).forEach(([id, [min, max, int, label]]) => {
+    const el = $(`#${id}`), raw = String(el.value).trim().replace(',', '.'), n = Number(raw);
+    const ok = raw !== '' && isFinite(n) && n >= min && n <= max && (!int || Number.isInteger(n));
+    el.setAttribute('aria-invalid', String(!ok));
+    if (ok) el.value = raw;
+    else bad.push(`${label} phải là ${int ? 'số nguyên ' : 'số '}từ ${uiNumber(min, 1)} đến ${uiNumber(max, 1)}`);
+  });
+  return bad;
+}
+const thresholdSummary = () => `CPU ${uiNumber(appState.policy.cpuOvercommitMax, 2)} · HT ${uiNumber(appState.policy.htFactor, 2)} · RAM ${
+  uiNumber(appState.policy.ramOvercommitMax, 2)} · VM idle ${uiNumber(appState.policy.idleDays)} ngày`;
+
+/* A field changed: apply on screen only when every value is valid, and say it is not saved yet. */
+function handleThresholdInput() {
+  const bad = checkThresholds();
+  if (bad.length) { setThresholdStatus(`Chưa áp dụng: ${bad.join('; ')}.`, 'error'); return; }
+  rebuildFromRaw();
+  refreshAll();
+  setThresholdStatus(uiIsAdmin() ? `Chưa lưu: ${thresholdSummary()} đang áp dụng trên màn hình của bạn. Bấm Lưu ngưỡng để dùng cho toàn hệ thống.`
+    : `${ADMIN_ONLY_NOTE} Ngưỡng nhập ở đây chỉ áp dụng trên màn hình của bạn.`, null);
+}
+
 async function handleSaveThresholds(e) {
   const btn = e.currentTarget;
+  const bad = checkThresholds();
+  if (bad.length) { setThresholdStatus(`Chưa lưu: ${bad.join('; ')}.`, 'error'); return; }
   rebuildFromRaw(); // normalises the inputs into appState.policy
   refreshAll();
+  // system-wide: every dashboard, alert and PDF moves with it
+  if (!await uiConfirm(`Đổi ngưỡng cho toàn hệ thống thành ${thresholdSummary()}? Mọi trang, cảnh báo và báo cáo PDF sẽ dùng ngưỡng mới.`,
+    { okLabel: 'Lưu cho toàn hệ thống', danger: false })) return;
   btn.disabled = true;
   setThresholdStatus('Đang lưu...', null);
   try {
@@ -54,9 +89,9 @@ async function handleSaveThresholds(e) {
       ram_overcommit_max: appState.policy.ramOvercommitMax,
       ht_factor: appState.policy.htFactor,
     });
-    setThresholdStatus(`Đã lưu ngưỡng cho toàn hệ thống lúc ${new Date().toLocaleTimeString('vi-VN', { hour12: false })}.`, 'ok');
+    setThresholdStatus(`Đã lưu cho toàn hệ thống lúc ${new Date().toLocaleTimeString('vi-VN', { hour12: false })}: ${thresholdSummary()}.`, 'ok');
   } catch (err) {
-    setThresholdStatus(`Đang áp dụng cục bộ; không lưu được lên server: ${err.message}`, 'error');
+    setThresholdStatus(`Chưa lưu (đang áp dụng trên màn hình của bạn): ${err.message}`, 'error');
   } finally {
     btn.disabled = false;
   }

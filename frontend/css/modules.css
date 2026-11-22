@@ -915,3 +915,7 @@ body[data-page="reports"] .validation-banner.info,body[data-page="report-archive
 /* Sự cố: "Thêm bộ lọc" sits in the status row while closed; open, it takes the row below. */
 .inc-filters .inc-more:not([open]){border:0;padding:0;}
 .inc-filters .inc-more[open]{flex:1 1 100%;}
+/* Not found is not VƯỢT NGƯỠNG: the neutral glyph. */
+.ui-error.ui-missing::before{background:var(--text-secondary);-webkit-mask-image:var(--g-na);mask-image:var(--g-na);}
+/* A refused value: the field says so (with the message in its described-by status line). */
+input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px var(--status-crit);}

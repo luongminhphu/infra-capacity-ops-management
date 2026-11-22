@@ -27,7 +27,7 @@ Tài liệu ngắn cho người dùng: mỗi mục là một trang trên menu, v
 2. Hộp việc gom mọi việc cần làm của các trang (capacity, sức khoẻ, backup, cấu hình, chi phí…), nhóm theo mức.
 3. Chọn một việc (`J` / `K`): khung bên phải nói chuyện gì xảy ra, nên làm gì, và nút sang trang chi tiết.
 4. Xong thì bấm *Đánh dấu xong* (`E`). Chưa xử lý được ngay thì *Ẩn 7 ngày* (`H`). Thông báo dưới màn hình có nút *Hoàn tác*.
-5. Việc có *Sự cố #N* đang mở: đánh dấu xong sẽ hỏi đóng luôn sự cố đó cho mọi người. Huỷ thì chỉ việc của bạn được đánh dấu xong.
+5. Việc có *Sự cố #N* đang mở: đánh dấu xong sẽ hỏi trước, với 3 lựa chọn: *Đóng cả sự cố* (Enter, kèm ghi chú nguyên nhân), *Chỉ đánh dấu xong* (sự cố vẫn mở cho người khác) hoặc *Huỷ* (không đổi gì).
 
 **Giao việc.** Bấm *Giao việc* rồi chọn người; người đó thấy việc ở chế độ xem *Giao cho tôi*.
 
@@ -45,7 +45,7 @@ Tài liệu ngắn cho người dùng: mỗi mục là một trang trên menu, v
 - Tab *Nghẽn tài nguyên*: VM chờ CPU (ready, co-stop), độ trễ disk, balloon / swap RAM.
 - Tab *Xu hướng & biến động*: thay đổi theo thời gian, VM mới / bị xoá / đổi cấu hình.
 
-Ngưỡng đổi ở *Cài đặt → Tiêu chí & ngưỡng*.
+Ngưỡng đổi ở *Cài đặt → Tiêu chí & ngưỡng*: ô sai giới hạn được báo ngay tại chỗ; số mới áp dụng trên màn hình của bạn trước, bấm *Lưu ngưỡng* (có hỏi lại) mới dùng cho toàn hệ thống.
 
 ## Sức khoẻ hạ tầng
 

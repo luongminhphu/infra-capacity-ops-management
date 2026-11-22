@@ -65,7 +65,7 @@
 .ref-code{font-family:var(--font-mono);font-weight:var(--fw-semibold);font-size:12px;min-height:24px;display:inline-flex;align-items:center;padding:0 4px;border-radius:var(--radius-xs);background:var(--bg-surface);border:1px solid var(--border);color:var(--text-brand);cursor:pointer;}
 .ref-code:hover{background:var(--btn-primary-bg);color:var(--btn-primary-fg);border-color:var(--btn-primary-bg);}
 .decision-cell .sub.mono{display:block;font-family:var(--font-mono);font-size:11px;}
-.pill.prio-cao{background:var(--status-bad-bg);color:var(--text-primary);box-shadow:inset 3px 0 0 var(--status-bad);}
+.pill.prio-cao{background:var(--status-bad-bg);color:var(--text-primary);}   /* priority is not a status: no CẢNH BÁO bar */
 .pill.prio-tb{background:var(--status-warn-bg);color:var(--text-primary);}
 .pill.prio-thap{background:transparent;box-shadow:inset 0 0 0 1px var(--border);color:var(--text-primary);}
 .pill.prio-info{background:var(--na-bg);color:var(--text-secondary);}

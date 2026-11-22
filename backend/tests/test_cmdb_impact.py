@@ -3,7 +3,7 @@ import datetime as dt
 
 import pytest
 
-from app.cmdb import builder, impact
+from app.cmdb import builder, impact, query
 from app.cmdb.models import Ci, CiKey, CiLink
 from test_cmdb import _ci, _seed, _settings, db  # noqa: F401  (fixture)
 from test_spend_opex import _login, admin, app_  # noqa: F401  (fixtures)
@@ -202,7 +202,7 @@ def test_ask_ico_ci_tools(app_, admin, shared):  # noqa: F811
         imp = box.run("ci_impact", {"id": arr["id"], "direction": "down"})
         assert imp["theo_loai"] == {"storage_volume": 1, "datastore": 1, "vm": 3, "backup_client": 1} and imp["ghep_theo_ten"] == 1
         assert ("vm", "vm-a") in box.seen                                           # answer links for the VMs
-        assert box.run("ci_impact", {"id": 999999}) == {"loi": "Không có CI này."}
+        assert box.run("ci_impact", {"id": 999999}) == {"loi": query.CI_MISSING}
         with pytest.raises(ValueError):
             box.run("ci_impact", {"id": "1"})
     finally:
