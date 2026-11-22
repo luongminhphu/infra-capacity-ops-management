@@ -875,8 +875,15 @@ body[data-page="reports"] .validation-banner.info,body[data-page="report-archive
 .hm-split.hm-empty .hm-detail{display:none;}
 .hm-empty-next{display:flex;justify-content:center;margin:0 0 var(--space-5);}
 /* Errors name the cause and the way on. */
+/* Error block: the crit glyph + a title, the cause in body text, the way on as buttons (left-aligned, near its source). */
+.ui-error{display:grid;grid-template-columns:auto 1fr;column-gap:var(--space-3);row-gap:var(--space-1);align-items:start;
+  max-width:68ch;margin:var(--space-4) auto;padding:var(--space-4);border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-surface);}
+.ui-error::before{content:"";grid-row:1 / span 3;width:20px;height:20px;margin-top:2px;background:var(--status-crit);
+  -webkit-mask:var(--g-crit) center/contain no-repeat;mask:var(--g-crit) center/contain no-repeat;}
 .ui-error p{margin:0;}
-.ui-error-act{display:flex;flex-wrap:wrap;gap:var(--space-2);justify-content:center;margin-top:var(--space-3) !important;}
+.ui-error-t{font-weight:var(--fw-semibold);color:var(--text-primary);}
+.ui-error-why{color:var(--text-secondary);font-size:var(--fs-body-sm);}
+.ui-error-act{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-2) !important;}
 /* Entity facts on phones: two columns (the host card was one 2,200 px column). */
 @media (max-width:640px){.en-dl{grid-template-columns:repeat(2,minmax(0,1fr));}}
 /* Inbox detail: air between the page jump and the next heading. */
@@ -893,7 +900,10 @@ body[data-page="reports"] .validation-banner.info,body[data-page="report-archive
 /* In-app guide. */
 .guide{max-width:78ch;font-size:var(--fs-body-sm);line-height:var(--lh-body-sm);}
 .guide .guide-h{margin:var(--space-5) 0 var(--space-2);scroll-margin-top:var(--space-3);}
-.guide p,.guide ul{margin:0 0 var(--space-2);}
+.guide p,.guide ul,.guide ol{margin:0 0 var(--space-2);}
+.guide li{margin-bottom:var(--space-1);}
+.guide ul{list-style:disc;padding-left:1.25em;}
+.guide ol{list-style:decimal;padding-left:1.4em;}
 .guide .guide-row{color:var(--text-secondary);}
 .guide pre{white-space:pre-wrap;font-size:var(--fs-caption);}
 /* Phones: the detail's actions in one row of three (it took two rows). */
@@ -902,3 +912,6 @@ body[data-page="reports"] .validation-banner.info,body[data-page="report-archive
   .hm-split.hm-open .hm-d-actions > *{width:100%;justify-content:center;white-space:normal;text-align:center;}
   .hm-split.hm-open .hm-d-actions .hm-assign{grid-column:1 / -1;}
 }
+/* Sự cố: "Thêm bộ lọc" sits in the status row while closed; open, it takes the row below. */
+.inc-filters .inc-more:not([open]){border:0;padding:0;}
+.inc-filters .inc-more[open]{flex:1 1 100%;}

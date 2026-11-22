@@ -662,3 +662,17 @@ def test_first_saturday_calendar_is_monthly_not_weekly():
     nov = [dt.date(2026, 11, 1) + dt.timedelta(days=i) for i in range(30)]
     assert [d for d in nov if sc.expected_type(rule, d)] == [dt.date(2026, 11, 7)]
     assert rule["fullDays"] == [] and sc.rule_rpo_hours(rule, 60) == 31 * 24 + 6 + 1
+
+
+def test_demo_clients_match_vms_before_first_vcenter_sync(monkeypatch):
+    """The first poll syncs NetBackup beside vCenter: with no stored inventory yet the demo still names its VMware
+    clients after the demo VMs (it used made-up app-vm-NNN names, so VM backup coverage read 0 %)."""
+    from types import SimpleNamespace
+    from app.backup import collector
+    from app.config import VCenterConfig
+    from app.vcenter import demo_generator as vc_demo
+    monkeypatch.setattr(collector.data_access, "get_latest_combined", lambda db, include_import=True: ([], [], {}))
+    cfg = VCenterConfig("demo-vc", "Demo", "demo-vc", 443, "", "", False, demo=True)
+    names = collector._known_vm_names(None, SimpleNamespace(vcenters=lambda: [cfg]))
+    assert names == [v["vm"] for v in vc_demo.collect_inventory(cfg)[1]] and len(names) > 50
+    assert collector._known_vm_names(None, None) == []          # DR catalog path: no settings, no fallback
