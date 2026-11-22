@@ -1,0 +1,36 @@
+# Chạy MỘT LẦN khi chuyển file module Chi phí từ PVC cũ ico-files (RWO) sang ico-files-rwx (RWX). Không nằm trong
+# kustomization. Trước khi chạy: scale ico-app và ico-worker về 0 (không ai ghi file trong lúc chép, và volume RWO được
+# nhả khỏi node cũ). Các bước đầy đủ: docs/huong-dan-chi-tiet.md, mục “Chuyển ico-files sang RWX”.
+# Chép giữ quyền / thời gian (cp -a), rồi so md5 từng file hai bên: lệch thì Job lỗi.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ico-migrate-files-rwx
+  namespace: cattle-monitoring-system
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: copy
+          image: postgres:16-alpine          # image đã có trên cụm (init wait-postgres); chỉ dùng sh / cp / find / md5sum
+          command:
+            - sh
+            - -ec
+            - |
+              if [ -n "$(ls -A /new)" ]; then echo "ico-files-rwx đã có dữ liệu — dừng để không ghi đè"; exit 1; fi
+              cp -a /old/. /new/
+              (cd /old && find . -type f -exec md5sum {} + | sort) > /tmp/old.md5
+              (cd /new && find . -type f -exec md5sum {} + | sort) > /tmp/new.md5
+              echo "file: cũ $(wc -l < /tmp/old.md5), mới $(wc -l < /tmp/new.md5)"
+              cmp /tmp/old.md5 /tmp/new.md5 && echo "Khớp nội dung từng file."
+          volumeMounts:
+            - { name: old, mountPath: /old, readOnly: true }
+            - { name: new, mountPath: /new }
+      volumes:
+        - name: old
+          persistentVolumeClaim: { claimName: ico-files, readOnly: true }
+        - name: new
+          persistentVolumeClaim: { claimName: ico-files-rwx }
