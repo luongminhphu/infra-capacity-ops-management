@@ -224,7 +224,7 @@ function homeRender() {
         ${homeState.aiOn ? '<button class="btn btn-ghost btn-sm" type="button" data-home-ai><i data-lucide="sparkles"></i>AI tóm tắt hôm nay</button>' : ''}</div>
       <h2 id="hmVerdict">${esc(v.text)}</h2>
       ${v.backlog ? `<p class="hm-lead">${esc(v.backlog)}</p>` : ''}
-      ${b && b.available ? `<p class="hm-lead">${b.overall ? `Overcommit ${esc(String(b.overall.text || '').toLowerCase())}: ` : ''}${esc(b.headline || '')}${
+      ${b && b.available ? `<p class="hm-lead hm-lead-exec">${b.overall ? `Overcommit ${esc(String(b.overall.text || '').toLowerCase())}: ` : ''}${esc(b.headline || '')}${
         nContention ? ` Riêng ${esc(fmtInt(nContention))} VM / host đang nghẽn tài nguyên: <button class="link-btn" type="button" data-nav-link="cap-contention">xem nghẽn</button>.` : ''}
         <button class="link-btn" type="button" data-nav-link="executive">Xem điều hành</button></p>` : ''}
     </section>
@@ -232,7 +232,7 @@ function homeRender() {
     ${domains}
     ${d.error ? uiError(d.error, 'data-home-refresh') : ''}
     ${d.unavailable.length ? `<p class="criteria-status">Tạm thời không đọc được: ${esc(d.unavailable.join(', '))}.</p>` : ''}
-    <section class="hm-split hm-sheet panel" aria-label="Hộp việc">
+    <section class="hm-split hm-sheet panel${groups ? '' : ' hm-empty'}" aria-label="Hộp việc">
       <div class="hm-list">
         <div class="hm-toolbar"><div class="hm-views" role="group" aria-label="Chế độ xem">${views}</div>
           <button class="btn btn-ghost btn-sm" type="button" data-home-refresh title="Đọc lại từ mọi module"><i data-lucide="refresh-cw"></i><span class="sr-only">Làm mới</span></button></div>
@@ -241,7 +241,9 @@ function homeRender() {
           <button class="btn btn-secondary btn-sm" type="button" data-home-bulk="done">Đánh dấu xong tất cả</button></div>` : ''}
         ${homeState.level || homeState.source ? `<div class="hm-filters">${homeState.level ? `<button class="chip-x" type="button" data-home-level="">Mức: ${esc(HOME_LEVEL_TEXT[homeState.level])} ✕</button>` : ''}${homeState.source ? `<button class="chip-x" type="button" data-home-source="">${esc((d.sources[homeState.source] || {}).label || '')} ✕</button>` : ''}</div>` : ''}
         ${groups ? `<ul class="hm-rows" role="listbox" tabindex="0" aria-label="Việc, sắp theo mức">${groups}</ul>`
-          : uiEmpty(homeState.view === 'done' ? 'Chưa có việc nào được đánh dấu xong hay tạm ẩn.' : homeState.view === 'mine' ? 'Chưa có việc nào giao cho bạn.' : 'Không có việc cần xử lý theo bộ lọc này.')}
+          : `${uiEmpty(homeState.view === 'done' ? 'Chưa có việc nào được đánh dấu xong hay tạm ẩn.' : homeState.view === 'mine' ? 'Chưa có việc nào giao cho bạn.' : 'Không có việc cần xử lý theo bộ lọc này.')}
+            ${homeState.view !== 'open' ? `<p class="hm-empty-next"><button class="btn btn-secondary btn-sm" type="button" data-home-view="${homeState.view === 'mine' && unassigned ? 'unassigned' : 'open'}">Xem ${
+              homeState.view === 'mine' && unassigned ? `${esc(fmtInt(unassigned))} việc chưa giao` : 'việc cần xử lý'}</button></p>` : ''}`}
         <p class="hm-hint"><span><kbd>J</kbd> <kbd>K</kbd> chuyển việc</span><span><kbd>E</kbd> xong</span><span><kbd>H</kbd> ẩn 7 ngày</span><span><kbd>Ctrl K</kbd> tìm</span></p>
       </div>
       <div class="hm-detail" id="homeDetail" aria-live="polite"></div>

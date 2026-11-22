@@ -851,7 +851,8 @@ body[data-page="reports"] .validation-banner.info,body[data-page="report-archive
    under the verdict (no jump link). */
 @media (max-width:1023px){
   .hm-inc a,.en-crumbs a,.rpt-chip,.inc-more summary,.rpt-opts summary,.bk-more summary,.bk-head-fold summary,.hm-lead .link-btn,
-  .verdict-more summary,.vcenter-status-row > *,.scope-quick-btn,.en-dl a,.infra-check{display:inline-flex;align-items:center;min-height:44px;}
+  .verdict-more summary,.vcenter-status-row > *,.scope-quick-btn,.en-dl a,.infra-check,.en-open{display:inline-flex;align-items:center;min-height:44px;}
+  .hm-sheet .hm-list,.hm-sheet .hm-rows{max-height:none;overflow:visible;}   /* one scroll: the page's, not a list inside it */
   .finding-filter-item{min-height:44px;}
   .verdict-inbox a{padding-block:12px;}          /* a link in a sentence: hit area without a gap between the lines */
   .hm-views{row-gap:var(--space-1);}
@@ -863,3 +864,14 @@ body[data-page="reports"] .validation-banner.info,body[data-page="report-archive
   .en-back-t{display:none;}
   .page-tabs:not(.page-tabs-grouped){flex-wrap:wrap;overflow:visible;}
 }
+.rpt-group-pick{display:none;}
+/* Phones: the conclusion is its sentence; the executive lead waits on the Điều hành tab, so the work list is on the first screen. */
+@media (max-width:640px){
+  .hm-lead-exec{display:none;}
+  .rpt-filter{display:none;}
+  .rpt-group-pick{display:flex;align-items:center;gap:var(--space-2);margin-top:var(--space-3);}
+}
+/* Empty inbox view: the list takes the width and offers the next view. */
+.hm-split.hm-empty{grid-template-columns:1fr;}
+.hm-split.hm-empty .hm-detail{display:none;}
+.hm-empty-next{display:flex;justify-content:center;margin:0 0 var(--space-5);}

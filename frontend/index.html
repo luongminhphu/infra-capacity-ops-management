@@ -111,15 +111,6 @@
         <div class="eyebrow" id="pageGroup">Tổng quan</div>
         <h1 id="pageTitle">Capacity</h1>
       </div>
-      <div class="topbar-scope" id="topbarScope" aria-label="Phạm vi dữ liệu">
-        <span class="scope-label"><i data-lucide="filter"></i>Phạm vi</span>
-        <button class="btn btn-secondary btn-sm scope-toggle" id="scopeToggle" type="button" aria-expanded="false" aria-controls="topbarScope"><i data-lucide="filter"></i><span id="scopeToggleText">Phạm vi</span></button>
-        <select id="vcenterSelect" title="Chọn vCenter" data-scope="vcenter"></select>
-        <select id="filterCluster" data-scope="cluster" aria-label="Phạm vi: cluster"><option value="all">Tất cả cluster</option></select>
-        <select id="filterHost" data-scope="host" aria-label="Phạm vi: host"><option value="all">Tất cả host</option></select>
-        <button class="btn btn-secondary btn-sm owner-scope-btn" id="ownerScopeBtn" type="button" data-scope="owner" title="Lọc theo hệ thống / owner / phòng ban / dự án"><i data-lucide="users"></i><span id="ownerScopeBtnText">Owner</span></button>
-        <span class="pill na" id="dataFootprint" data-scope="footprint">Hosts: 0 | VMs: 0</span>
-      </div>
       <div class="topbar-actions">
         <button class="btn btn-secondary btn-sm topbar-search" id="btnSearch" type="button" title="Tìm kiếm (Ctrl + K)"><i data-lucide="search"></i><span>Tìm</span><kbd>Ctrl K</kbd></button>
         <button class="btn btn-secondary btn-sm hidden" id="btnAsk" type="button" data-ai-gate="ask_ico" title="Hỏi ICO bằng tiếng Việt"><i data-lucide="message-circle-question"></i><span>Hỏi ICO</span></button>
@@ -129,6 +120,16 @@
     </header>
     <p class="page-desc" id="pageDesc"></p>
     <nav class="sim-tabbar page-tabs hidden" id="pageTabs" aria-label="Trang con"></nav>
+    <!-- Scope ("Phạm vi") of the page: in the page, right above the content (MASTER §6), never in the top bar -->
+    <div class="topbar-scope" id="topbarScope" aria-label="Phạm vi dữ liệu">
+      <span class="scope-label"><i data-lucide="filter"></i>Phạm vi</span>
+      <button class="btn btn-secondary btn-sm scope-toggle" id="scopeToggle" type="button" aria-expanded="false" aria-controls="topbarScope"><i data-lucide="filter"></i><span id="scopeToggleText">Phạm vi</span></button>
+      <select id="vcenterSelect" title="Chọn vCenter" data-scope="vcenter"></select>
+      <select id="filterCluster" data-scope="cluster" aria-label="Phạm vi: cluster"><option value="all">Tất cả cluster</option></select>
+      <select id="filterHost" data-scope="host" aria-label="Phạm vi: host"><option value="all">Tất cả host</option></select>
+      <button class="btn btn-secondary btn-sm owner-scope-btn" id="ownerScopeBtn" type="button" data-scope="owner" title="Lọc theo hệ thống / owner / phòng ban / dự án"><i data-lucide="users"></i><span id="ownerScopeBtnText">Owner</span></button>
+      <span class="pill na" id="dataFootprint" data-scope="footprint">Hosts: 0 | VMs: 0</span>
+    </div>
 
     <div class="owner-scope-bar hidden" id="ownerScopeBar" role="status"></div>
     <div class="validation-banner" id="validationBanner"></div>

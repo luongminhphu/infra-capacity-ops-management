@@ -132,13 +132,13 @@ function renderPageTabs(route) {
     return `<button class="sim-tab${on ? ' active' : ''}" type="button"${on ? ' aria-current="page"' : ''} data-nav-link="${id}">${esc(label)}</button>`; };
   const groups = route && PAGE_TAB_GROUPS[route.entry.key];
   bar.classList.toggle('page-tabs-grouped', !!groups && tabs.length >= 2);
-  bar.classList.toggle('page-tabs-many', !groups && tabs.length > 4);     // phones: a select instead of tabs off-screen
+  bar.classList.toggle('page-tabs-many', !groups && tabs.length > 2);     // phones: one form — a select from 3 tabs up
   // Many tabs (Cài đặt: 12) read as labelled groups instead of one overflowing row.
   // A tab missing from every group still shows, in a last unlabelled group (the Cảnh báo tab once went missing).
   const all = groups && [...groups, ['', tabs.map(([id]) => id).filter(id => !groups.some(([, ids]) => ids.includes(id)))]]
     .map(([label, ids]) => [label, tabs.filter(([id]) => ids.includes(id))]).filter(([, inGroup]) => inGroup.length);
   // Phone: one "Mục" select instead of the tall block of groups (CSS shows one or the other).
-  const sections = all || (tabs.length > 4 ? [['', tabs]] : null);
+  const sections = all || (tabs.length > 2 ? [['', tabs]] : null);
   const pick = sections ? `<label class="page-tabs-pick"><span>Mục</span><select data-page-pick>${sections.map(([label, inGroup]) => {
     const opts = inGroup.map(([id, , t]) => `<option value="${esc(id)}"${id === activeNavId ? ' selected' : ''}>${esc(t)}</option>`).join('');
     return label ? `<optgroup label="${esc(label)}">${opts}</optgroup>` : opts;

@@ -65,7 +65,7 @@ function incListHtml(list, ordered, stats) {
       <li class="hm-row" role="option" id="inc-${esc(String(i.id))}" data-inc="${esc(String(i.id))}" aria-selected="${String(i.id) === String(incState.sel)}">
         <span class="hm-lv lv-${esc(i.level)}" aria-hidden="true"></span>
         <span class="hm-t">${esc(i.title)}</span>
-        <span class="hm-r"><b>${esc(INC_STATUS[i.status] || i.status)}</b>${esc(uiDateTime(i.openedAt, 'short'))}</span>
+        <span class="hm-r">${i.status !== 'open' ? `<b>${esc(INC_STATUS[i.status] || i.status)}</b>` : ''}${esc(uiDateTime(i.openedAt, 'short'))}</span>
         <span class="hm-m">#${esc(String(i.id))} · ${esc(i.sourceLabel)} · ${esc(fmtInt(i.eventCount))} sự kiện${i.assignee ? ` · ${esc(i.assignee)}` : ''}${i.ci ? ` · ${esc(i.ci.name)}` : ''}${i.flapping ? ' · chập chờn' : ''}</span>
         <span class="sr-only">Mức ${esc((UI_LEVELS[i.level] || [])[1] || '')}</span></li>`).join('');
   }).join('');
