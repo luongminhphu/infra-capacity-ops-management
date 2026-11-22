@@ -771,7 +771,6 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 .hm-back{display:none;}
 .inc-more{margin-top:var(--space-2);}
 /* Touch: keycap hints mean nothing without a keyboard; in the full-screen inbox sheet the actions stay in reach. */
-@media (hover:none),(pointer:coarse){.hm-d-actions kbd,.hm-hint{display:none;}}
 /* Inbox undo toast (after "Đánh dấu xong" / "Ẩn 7 ngày"). */
 .hm-toast{position:fixed;left:50%;bottom:var(--space-5);transform:translateX(-50%);z-index:70;display:flex;align-items:center;gap:var(--space-3);
   max-width:min(92vw,560px);padding:var(--space-2) var(--space-2) var(--space-2) var(--space-4);border:1px solid var(--border-strong);border-radius:var(--radius-md);

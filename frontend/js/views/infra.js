@@ -123,11 +123,13 @@ function infraVerdict() {
   const s = infraState.summary;
   if (!s) return '';
   const ds = s.datastores, sn = s.snapshots, al = s.alarms, hh = s.health, st = s.storage || {};
-  const parts = [[ds.crit + ds.bad, 'datastore cần xử lý'], [sn.crit + sn.bad, 'VM có snapshot tồn lâu'], [al.red, 'alarm đỏ'],
-    [hh.issues, 'host có cảm biến bất thường'], [st.crit + st.issues || 0, 'mảng lưu trữ có cảnh báo']].filter(([n]) => n > 0);
+  // same counts as the inbox rows (one per level): "12 VM có snapshot tồn lâu (8 vượt ngưỡng)" = 8 + 4 in Hộp việc
+  const of = (n, crit) => (crit && crit < n ? ` (${fmtInt(crit)} vượt ngưỡng)` : '');
+  const parts = [[ds.crit + ds.bad, 'datastore cần xử lý', of(ds.crit + ds.bad, ds.crit)], [sn.crit + sn.bad, 'VM có snapshot tồn lâu', of(sn.crit + sn.bad, sn.crit)],
+    [al.red, 'alarm đỏ', ''], [hh.issues, 'host có cảm biến bất thường', ''], [st.crit + st.issues || 0, 'mảng lưu trữ có cảnh báo', '']].filter(([n]) => n > 0);
   const level = ds.crit || sn.crit || al.red || st.crit ? 'crit' : parts.length ? 'bad' : 'ok';
   return uiVerdict(level, 'Datastore · snapshot · alarm · cảm biến · mảng lưu trữ',
-    parts.length ? `${parts.map(([n, t]) => `${fmtInt(n)} ${t}`).join(', ')}.` : 'Hạ tầng ổn định: không có mục nào cần xử lý.', [], 'Kết luận sức khoẻ hạ tầng');
+    parts.length ? `${parts.map(([n, t, x]) => `${fmtInt(n)} ${t}${x}`).join(', ')}.` : 'Hạ tầng ổn định: không có mục nào cần xử lý.', [], 'Kết luận sức khoẻ hạ tầng');
 }
 
 function infraKpis() {

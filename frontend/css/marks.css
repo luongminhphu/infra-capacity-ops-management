@@ -219,5 +219,11 @@ p.muted-sub,div.muted-sub{white-space:normal;}
 @media (max-width:1023px){
   .hm-split.hm-open .hm-d-actions{position:sticky;top:0;z-index:1;background:var(--bg-app);padding:var(--space-2) 0;}
 }
-/* Sidebar count carries the worst level: solid red when it holds a VƯỢT NGƯỠNG item (overrides shell.css). */
-.nav-count.crit{background:var(--status-crit-solid);color:var(--status-crit-ink);box-shadow:none;}
+/* Sidebar count: neutral number with the worst level as a small glyph. */
+.nav-count{display:inline-flex;align-items:center;gap:3px;}
+.nav-count .hm-lv{width:12px;height:12px;margin:0;grid-row:auto;}
+.nav-count .hm-lv::before{width:12px;height:12px;margin:0;}
+/* Touch: keyboard hints mean nothing without a keyboard (shell.css loads after modules.css, so the rule lives here). */
+@media (hover:none),(pointer:coarse){.hm-d-actions kbd,.hm-hint{display:none;}}
+/* Phones: the page-purpose sentence costs a screen line on every page; the verdict carries the meaning. */
+@media (max-width:1023px){.page-desc{display:none;}}

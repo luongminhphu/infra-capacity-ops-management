@@ -44,7 +44,7 @@ async function renderEntityView() {
   // Where am I: the card has no menu entry of its own — show the path back and mark Kiểm kê in the sidebar.
   const typeLabel = { host: 'Host', vm: 'VM', server: 'Máy chủ vật lý', datastore: 'Datastore', ci: 'Đối tượng' }[p.type] || 'Đối tượng';
   mount.innerHTML = `<nav class="en-crumbs" aria-label="Vị trí"><button class="btn btn-ghost btn-sm" type="button" data-en-back><i data-lucide="arrow-left"></i>Quay lại</button>
-      <span><a href="#/assets">Kiểm kê</a> › ${esc(typeLabel)} › <b>${esc(d.name)}</b></span></nav>` + body + enCiHtml(d.ci);
+      <span><a href="#/assets">Kiểm kê</a> › ${esc(typeLabel)} › <b>${esc(d.name)}</b></span></nav>` + enVerdict(d) + body + enCiHtml(d.ci);
   document.querySelectorAll('#mainNav .nav-item').forEach(b => { if (b.dataset.entry === 'assets') b.setAttribute('aria-current', 'page'); });
   const back = mount.querySelector('[data-en-back]');
   if (back) back.onclick = () => { if (history.length > 1) history.back(); else location.hash = '#/assets'; };
@@ -54,6 +54,7 @@ async function renderEntityView() {
   if (ciId && typeof incEventsHtml === 'function') {         // event timeline (G5) + change log (G6) of this CI
     Promise.all([apiRequest(`/ci/${encodeURIComponent(ciId)}/timeline`), apiRequest(`/ci/${encodeURIComponent(ciId)}/changes`)]).then(([t, c]) => {
       const head = mount.querySelector('.panel .panel-title');
+      if (t.openWorst) enVerdictEvents(mount, d, t.openWorst, t.openCount);
       if (head && t.openWorst) head.insertAdjacentHTML('beforeend', ` <button class="en-open link-plain" type="button" data-en-timeline>${uiLevelPill(t.openWorst)}<span class="muted-sub">${esc(fmtInt(t.openCount))} sự kiện đang mở</span></button>`);
       mount.insertAdjacentHTML('beforeend', `<section class="panel" id="enTimeline"><div class="panel-title" role="heading" aria-level="2">Timeline sự kiện</div>
         <p class="panel-sub">Lịch sử mở / nặng hơn / hết của sự kiện, gồm cả sự kiện đã đóng. Số "đang mở" ở tiêu đề thẻ chỉ đếm sự kiện còn mở.</p>
@@ -64,6 +65,21 @@ async function renderEntityView() {
       refreshIcons();
     }).catch(() => {});
   }
+}
+
+/* Conclusion of a host card (MASTER §1.2): its capacity level, then — once the timeline answers — its open events. */
+function enVerdict(d) {
+  const c = d.type === 'host' && d.capacity && d.capacity.overall;
+  if (!c) return '';
+  return `<div id="enVerdict">${uiVerdict(c.cls, `Host · ${d.vcenterKey || 'import'}`, `Capacity ${String(c.text || '').toLowerCase()}: CPU ${fmtNum(d.capacity.cpuPct || 0, 0)} %, RAM ${fmtNum(d.capacity.ramPct || 0, 0)} % của ngưỡng.`, [], 'Kết luận host')}</div>`;
+}
+function enVerdictEvents(mount, d, worst, n) {
+  const box = mount.querySelector('#enVerdict'), c = d.capacity && d.capacity.overall;
+  if (!box || !c) return;
+  const rank = { crit: 0, bad: 1, warn: 2, ok: 3 };
+  const level = (rank[worst] ?? 9) < (rank[c.cls] ?? 9) ? worst : c.cls;
+  box.innerHTML = uiVerdict(level, `Host · ${d.vcenterKey || 'import'}`,
+    `${fmtInt(n)} sự kiện đang mở, mức cao nhất ${String((UI_LEVELS[worst] || [])[1] || '').toLowerCase()}; capacity ${String(c.text || '').toLowerCase()}.`, [], 'Kết luận host');
 }
 
 function enFindings(fs) {
