@@ -769,5 +769,6 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 .hm-objs summary,.hm-ev-more summary{cursor:pointer;font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);min-height:var(--control-h-sm);display:flex;align-items:center;}
 .hm-ev-more .hm-events{margin-top:var(--space-2);}
 .hm-back{display:none;}
-@media (pointer:coarse){.hm-hint{display:none;}}
 .inc-more{margin-top:var(--space-2);}
+/* Touch: keycap hints mean nothing without a keyboard; in the full-screen inbox sheet the actions stay in reach. */
+@media (hover:none),(pointer:coarse){.hm-d-actions kbd,.hm-hint{display:none;}}

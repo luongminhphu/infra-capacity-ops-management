@@ -293,3 +293,18 @@ def test_backup_critical_finding_is_vuot_nguong_like_the_backup_page(monkeypatch
         {"severity": "warning", "area": "Storage", "entity": "pool-b", "title": "Disk pool 85%", "detail": ""}]})
     got = {i["title"]: i["level"] for i in inbox.backup_items(None)}
     assert [lv for t, lv in got.items() if "97%" in t] == ["crit"] and [lv for t, lv in got.items() if "85%" in t] == ["warn"]
+
+
+def test_inbox_groups_per_object_sources_for_display_only():
+    """Snapshot / alarm / host-sensor items of one level show as one inbox item (events = each object); a lone item and
+    other sources stay as they are; _compute keeps every object for the event store."""
+    from app import inbox
+    snaps = [inbox.item("snapshot", "crit", f"snap|vc|vm{i}", f"VM vm{i}: 1 snapshot, cũ nhất 9 ngày", "x", page="infra-snap",
+                        query=f"vm=vm{i}") for i in range(3)]
+    lone = inbox.item("alarm", "crit", "alarm|vc|a", "Alarm A — esx01", page="infra-alarm")
+    other = inbox.item("backup", "crit", "bk|1", "Job lỗi", page="bk-jobs")
+    got = inbox._grouped(snaps + [lone, other])
+    titles = sorted(i["title"] for i in got)
+    assert titles == sorted(["3 VM có snapshot tồn lâu", "Alarm A — esx01", "Job lỗi"])
+    grp = next(i for i in got if i["source"] == "snapshot")
+    assert grp["level"] == "crit" and [e["query"] for e in grp["events"]] == ["vm=vm0", "vm=vm1", "vm=vm2"] and grp["page"] == "infra-snap"

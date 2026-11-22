@@ -50,6 +50,7 @@ async function renderEntityView() {
       const head = mount.querySelector('.panel .panel-title');
       if (head && t.openWorst) head.insertAdjacentHTML('beforeend', ` <span class="en-open">${uiLevelPill(t.openWorst)}<span class="muted-sub">${esc(fmtInt(t.openCount))} sự kiện đang mở</span></span>`);
       mount.insertAdjacentHTML('beforeend', `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Timeline sự kiện</div>
+        <p class="panel-sub">Lịch sử mở / nặng hơn / hết của sự kiện, gồm cả sự kiện đã đóng. Số "đang mở" ở tiêu đề thẻ chỉ đếm sự kiện còn mở.</p>
         ${incEventsHtml(t.items)}</section>
         <section class="panel"><div class="panel-title" role="heading" aria-level="2">Thay đổi gần đây</div>${chgListHtml(c.items)}</section>`);
       refreshIcons();

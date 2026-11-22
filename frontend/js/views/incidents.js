@@ -59,7 +59,12 @@ function incListHtml(list, stats) {
   const bySource = stats.bySource.map(m => `<tr><td>${esc(m.label)}</td><td class="num">${uiNumber(m.incidents)}</td>
       <td class="num">${esc(incDuration(m.mttaMin))}</td><td class="num">${esc(incDuration(m.mttrMin))}</td></tr>`).join('');
   const top = stats.topCis.map(t => `<li>${incCi(t.ci)} <span class="muted-sub sr-inline">${uiNumber(t.incidents)} sự cố</span></li>`).join('');
-  return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Sự cố</div>
+  const open = list.items.filter(i => i.status !== 'resolved');
+  const worstLv = ['crit', 'bad', 'warn'].find(l => open.some(i => i.level === l)) || 'ok';
+  const verdict = uiVerdict(worstLv, 'Sự cố chưa đóng', open.length
+    ? `${fmtInt(open.length)} sự cố chưa đóng, ${fmtInt(open.filter(i => i.level === worstLv).length)} ở mức ${String((UI_LEVELS[worstLv] || [])[1] || '').toLowerCase()}; ${fmtInt(open.filter(i => i.status === 'open').length)} chưa ai nhận.`
+    : 'Không có sự cố nào đang mở.', [], 'Kết luận sự cố');
+  return `${verdict}<section class="panel"><div class="panel-title" role="heading" aria-level="2">Danh sách sự cố</div>
       <p class="panel-sub">Sự cố mở khi một đối tượng chuyển sang THEO DÕI trở lên và tự đóng khi mọi sự kiện của nó hết.</p>
       ${filters}
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>Sự cố</th><th>Đối tượng</th><th>Trạng thái</th><th>Mở lúc</th><th class="num">Sự kiện</th></tr></thead>

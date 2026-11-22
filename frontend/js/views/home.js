@@ -5,7 +5,7 @@
    Items come from /api/inbox (filtered by role server-side).
    ========================================================= */
 
-const HOME_ROWS = 20;            // rows per level group before "Xem thêm"
+const homeRows = () => (matchMedia('(max-width:1023px)').matches ? 5 : 20);   // rows per level group before "Xem thêm"
 const HOME_EVENTS = 5;           // related events shown before "Xem thêm"
 const homeState = { show: 'open', view: 'open', level: '', source: '', data: null, brief: null, bound: false, prefsLoaded: false, more: {},
   selected: '', assignees: null };
@@ -172,7 +172,7 @@ function homeRender() {
     const all = items.filter(i => i.level === lvl);
     if (!all.length) return '';
     // A group shows HOME_ROWS rows until "Xem thêm": 100 flat rows are not scannable, least of all on a phone.
-    const g = homeState.more[lvl] ? all : all.slice(0, HOME_ROWS);
+    const g = homeState.more[lvl] ? all : all.slice(0, homeRows());
     if (!g.some(i => i.key === homeState.selected) && all.some(i => i.key === homeState.selected)) g.push(all.find(i => i.key === homeState.selected));
     const rest = all.length - g.length;
     return `<li class="hm-group" role="presentation"><span>${esc(label)}</span><span>${all.length}</span></li>` + g.map(i => {
@@ -294,7 +294,7 @@ function homeCounts(items) {
     const p = per[entry] || (per[entry] = { n: 0, hot: false });
     p.n += 1; if (lvl === 'crit' || lvl === 'bad') p.hot = true;
   };
-  open.forEach(i => { const e = homeEntryOf(i); if (e) bump(e, i.level); bump('home', i.level); });
+  open.forEach(i => { const e = homeEntryOf(i); if (e) { bump(e, i.level); const by = per[e].by || (per[e].by = {}); by[i.sourceLabel] = (by[i.sourceLabel] || 0) + 1; } bump('home', i.level); });
   return { total: open.length, per };
 }
 
@@ -309,6 +309,8 @@ function homeNavBadges(d) {
     // the count is part of the button's name, read as a phrase ("14 việc, có cảnh báo"), not a bare number
     c.innerHTML = `${p.n > 99 ? '99+' : String(p.n)}<span class="sr-only"> việc${p.hot ? ', có cảnh báo' : ''}</span>`;
     c.classList.toggle('hot', p.hot);
+    // "Capacity 5" next to an all-safe Capacity page: the tooltip names what the 5 are (e.g. Nghẽn tài nguyên 5)
+    c.title = p.by ? Object.entries(p.by).map(([s, n]) => `${s}: ${n} việc`).join(' · ') : '';
   });
 }
 
