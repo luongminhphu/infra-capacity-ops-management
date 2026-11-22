@@ -106,9 +106,11 @@ function homeListParts(text) {
   const parts = String(text || '').replace(/\s*…$/, '').split(/,\s*/).filter(Boolean);
   return parts.length > 3 && parts.every(p => p.length <= 80 && !/[.:;]\s/.test(p)) ? parts : null;
 }
+const homeListCut = (text) => /…\s*$/.test(String(text || ''));   // the module cut the list: its length is not the count
 function homeBrief(text) {
   const parts = homeListParts(text);
-  return parts ? `${parts.slice(0, 2).join(', ')} và ${fmtInt(parts.length - 2)} đối tượng khác` : text;
+  if (!parts) return text;
+  return `${parts.slice(0, 2).join(', ')} và ${homeListCut(text) ? 'các' : fmtInt(parts.length - 2)} đối tượng khác`;
 }
 
 /* "context → action" (rule text of the modules) → { context, action }. */
@@ -244,7 +246,7 @@ function homeRenderDetail() {
       ${assignSel}
     </div>
     ${sd.action ? `<div class="hm-d-sec"><h4>Nên làm gì</h4><p>${esc(sd.action)}</p></div>` : ''}
-    ${!sd.context ? '' : list ? `<details class="hm-d-sec hm-objs"><summary>${esc(fmtInt(list.length))} đối tượng</summary><p>${esc(sd.context)}</p></details>`
+    ${!sd.context ? '' : list ? `<details class="hm-d-sec hm-objs"><summary>${homeListCut(sd.context) ? 'Danh sách đối tượng' : `${esc(fmtInt(list.length))} đối tượng`}</summary><p>${esc(sd.context)}</p></details>`
       : `<div class="hm-d-sec"><h4>Nội dung</h4><p>${esc(sd.context)}</p></div>`}
     ${homeDrillHtml(i)}
     <p class="muted-sub" id="homeAssignMsg" role="status"></p>`;
@@ -330,9 +332,9 @@ function homeNavBadges(d) {
     if (!p) { if (c) c.remove(); return; }
     if (!c) { c = document.createElement('span'); c.className = 'nav-count'; b.appendChild(c); }
     // the count is part of the button's name, read as a phrase ("14 việc, có cảnh báo"), not a bare number
-    c.innerHTML = `${p.n > 99 ? '99+' : String(p.n)}<span class="sr-only"> việc${p.crit ? ', có việc vượt ngưỡng' : p.hot ? ', có cảnh báo' : ''}</span>`;
-    c.classList.toggle('hot', p.hot && !p.crit);
-    c.classList.toggle('crit', !!p.crit);
+    // neutral count + a small glyph of the worst level: a red badge on every entry stopped meaning anything
+    const lv = p.crit ? 'crit' : p.hot ? 'bad' : '';
+    c.innerHTML = `<span class="sr-only">: </span>${lv ? `<span class="hm-lv lv-${lv}" aria-hidden="true"></span>` : ''}${p.n > 99 ? '99+' : String(p.n)}<span class="sr-only"> ${p.tip ? 'sự cố' : 'việc'}${p.crit ? ', có mức vượt ngưỡng' : p.hot ? ', có cảnh báo' : ''}</span>`;
     // "Capacity 5" next to an all-safe Capacity page: the tooltip names what the 5 are (e.g. Nghẽn tài nguyên 5)
     c.title = p.tip || (p.by ? Object.entries(p.by).map(([s, n]) => `${s}: ${n} việc`).join(' · ') : '');
   });

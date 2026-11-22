@@ -49,9 +49,10 @@ function incListHtml(list, stats) {
   // Worst level first, then the newest: the list answers "what to handle now" (the API returns newest first).
   const rank = { crit: 0, bad: 1, warn: 2 };
   const ordered = [...list.items].sort((a, b) => (rank[a.level] ?? 9) - (rank[b.level] ?? 9));
+  const anyCi = ordered.some(i => i.ci);       // "Không gắn CI" on every row is a column with nothing to say
   const rows = ordered.map(i => `<tr class="infra-row" tabindex="0" data-inc-open="${i.id}">
       <td>${uiLevelPill(i.level)}</td><td class="wrap inc-title"><b>${esc(i.title)}</b><span class="muted-sub">#${i.id} · ${esc(i.sourceLabel)}${i.flapping ? ' · chập chờn' : ''}</span></td>
-      <td>${incCi(i.ci)}</td><td>${uiTag(INC_STATUS[i.status] || i.status)}${i.assignee ? `<span class="muted-sub">${esc(i.assignee)}</span>` : ''}</td>
+      ${anyCi ? `<td>${incCi(i.ci)}</td>` : ''}<td>${uiTag(INC_STATUS[i.status] || i.status)}${i.assignee ? `<span class="muted-sub">${esc(i.assignee)}</span>` : ''}</td>
       <td>${esc(uiDateTime(i.openedAt, 'short'))}</td><td class="num">${uiNumber(i.eventCount)}</td></tr>`).join('');
   const month = stats.byMonth.map(m => `<tr><td>${esc(m.key.split('-').reverse().join('/'))}</td><td class="num">${uiNumber(m.incidents)}</td>
       <td class="num">${uiNumber(m.crit)}</td><td class="num">${uiNumber(m.open)}</td><td class="num">${esc(incDuration(m.mttaMin))}</td>
@@ -67,8 +68,8 @@ function incListHtml(list, stats) {
   return `${verdict}<section class="panel"><div class="panel-title" role="heading" aria-level="2">Danh sách sự cố</div>
       <p class="panel-sub">Sự cố mở khi một đối tượng chuyển sang THEO DÕI trở lên và tự đóng khi mọi sự kiện của nó hết.</p>
       ${filters}
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>Sự cố</th><th>Đối tượng</th><th>Trạng thái</th><th>Mở lúc</th><th class="num">Sự kiện</th></tr></thead>
-      <tbody>${rows || uiEmptyRow(6, 'Không có sự cố khớp bộ lọc.')}</tbody></table></div>
+      <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>Sự cố</th>${anyCi ? '<th>Đối tượng</th>' : ''}<th>Trạng thái</th><th>Mở lúc</th><th class="num">Sự kiện</th></tr></thead>
+      <tbody>${rows || uiEmptyRow(anyCi ? 6 : 5, 'Không có sự cố khớp bộ lọc.')}</tbody></table></div>
       ${list.truncated ? '<p class="muted-sub">Chỉ hiện 500 sự cố mới nhất.</p>' : ''}</section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Thống kê 6 tháng</div>
       <p class="panel-sub">MTTA: từ lúc mở đến lúc có người nhận. MTTR: từ lúc mở đến lúc đóng.</p>

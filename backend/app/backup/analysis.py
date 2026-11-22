@@ -651,8 +651,12 @@ def verdict(findings: List[Dict[str, Any]], readiness: str) -> Optional[str]:
     worst = [f for f in findings if f["severity"] == sev] if sev else []
     if not worst:
         return None
-    areas = ", ".join(dict.fromkeys(f["area"] for f in worst))
-    return f"{len(worst)} vấn đề cần {'xử lý ngay' if sev == 'critical' else 'theo dõi'} — {areas}."
+    # a sentence, not a list of section names: "3 vấn đề cần xử lý ngay: 2 về client, 1 về độ phủ VM."
+    by: Dict[str, int] = {}
+    for f in worst:
+        by[f["area"]] = by.get(f["area"], 0) + 1
+    parts = ", ".join(f"{n} về {a[:1].lower() + a[1:]}" for a, n in by.items())
+    return f"{len(worst)} vấn đề cần {'xử lý ngay' if sev == 'critical' else 'theo dõi'}: {parts}."
 
 
 def _headline(k: Dict[str, Any], th: BackupThresholds, cov: Dict[str, Any], days: int) -> str:
