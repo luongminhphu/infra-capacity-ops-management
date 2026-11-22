@@ -138,14 +138,13 @@ function renderPageTabs(route) {
   const all = groups && [...groups, ['', tabs.map(([id]) => id).filter(id => !groups.some(([, ids]) => ids.includes(id)))]]
     .map(([label, ids]) => [label, tabs.filter(([id]) => ids.includes(id))]).filter(([, inGroup]) => inGroup.length);
   // Phone: one "Mục" select instead of the tall block of groups (CSS shows one or the other).
-  const pick = all && `<label class="page-tabs-pick"><span>Mục</span><select data-page-pick>${all.map(([label, inGroup]) => {
+  const sections = all || (tabs.length > 4 ? [['', tabs]] : null);
+  const pick = sections ? `<label class="page-tabs-pick"><span>Mục</span><select data-page-pick>${sections.map(([label, inGroup]) => {
     const opts = inGroup.map(([id, , t]) => `<option value="${esc(id)}"${id === activeNavId ? ' selected' : ''}>${esc(t)}</option>`).join('');
     return label ? `<optgroup label="${esc(label)}">${opts}</optgroup>` : opts;
-  }).join('')}</select></label>`;
-  const many = !groups && tabs.length > 4 && `<label class="page-tabs-pick"><span>Mục</span><select data-page-pick>${
-    tabs.map(([id, , t]) => `<option value="${esc(id)}"${id === activeNavId ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
-  bar.innerHTML = all ? pick + all.map(([label, inGroup], i) => `<div class="tab-group" role="group"${label ? ` aria-labelledby="ptg-${i}"` : ''}>${
-    label ? `<span class="tab-group-label" id="ptg-${i}">${esc(label)}</span>` : ''}${inGroup.map(tab).join('')}</div>`).join('') : (many || '') + tabs.map(tab).join('');
+  }).join('')}</select></label>` : '';
+  bar.innerHTML = pick + (all ? all.map(([label, inGroup], i) => `<div class="tab-group" role="group"${label ? ` aria-labelledby="ptg-${i}"` : ''}>${
+    label ? `<span class="tab-group-label" id="ptg-${i}">${esc(label)}</span>` : ''}${inGroup.map(tab).join('')}</div>`).join('') : tabs.map(tab).join(''));
 }
 document.addEventListener('change', (e) => { if (e.target.matches('[data-page-pick]')) navigateTo(e.target.value); });
 document.addEventListener('keydown', (e) => {

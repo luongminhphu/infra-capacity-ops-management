@@ -62,10 +62,9 @@ function renderCapacityKpis() {
   // The sidebar "Capacity N" counts open inbox items (resource contention): they raise the verdict, and the line under it
   // repeats the badge's number, so the page never reads AN TOÀN next to a CẢNH BÁO badge.
   if (typeof homeVerdictInbox === 'function') homeVerdictInbox(box, (items) => {
-    const rank = { crit: 0, bad: 1, warn: 2, ok: 3 };
-    const worse = items.filter(i => i.source === 'contention' && (rank[i.level] ?? 9) < (rank[worst.cls] ?? 9));
+    const worse = items.filter(i => i.source === 'contention' && (UI_LEVEL_RANK[i.level] ?? 9) < (UI_LEVEL_RANK[worst.cls] ?? 9));
     if (!worse.length) return;
-    const lv = worse.reduce((a, i) => (rank[i.level] < rank[a] ? i.level : a), worst.cls);
+    const lv = uiWorst(...worse.map(i => i.level));
     box.querySelector('.verdict').outerHTML = uiVerdict(lv, `Nghẽn: ${(UI_LEVELS[lv] || [])[1] || ''} · Overcommit: ${worst.text} · ${fmtInt(model.hostCount)} host · ${fmtInt(model.vmCount)} VM`,
       `Overcommit ${worst.text.toLowerCase()}, nhưng ${fmtInt(worse.length)} VM / host đang nghẽn tài nguyên (CPU ready, co-stop, độ trễ disk).`, [], 'Kết luận capacity');
   });
@@ -117,7 +116,7 @@ function renderDashboardCharts() {
   const hostRows = buildHostRows().sort((a,b) => Math.max(b.cpuPct||0,b.ramPct||0) - Math.max(a.cpuPct||0,a.ramPct||0)).slice(0, 10);
   const dsRows = buildDatastoreRows().slice(0, 10);
 
-  ['clusterUtil','hostUtil','powerState','datastore','overcommit'].forEach(destroyChart);   // clusterUtil / powerState: legacy keys
+  ['hostUtil','datastore'].forEach(destroyChart);
   const showStorage = !!appState.policy.includeStorage;
   const dsCard = $('#datastoreChartCard');
   const dsGrid = $('#datastoreChartGrid');

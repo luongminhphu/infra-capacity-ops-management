@@ -88,9 +88,10 @@ function enTabs(mount, tab) {
   const used = EN_TABS.filter(([k]) => secs.some(s2 => s2.dataset.enTab === k));
   const old = mount.querySelector('.en-tabs');
   if (old) old.remove();
-  if (used.length < 2) { delete mount.dataset.tab; return; }
+  if (used.length < 2) { delete mount.dataset.tab; secs.forEach(sec => { sec.hidden = false; }); return; }
   const cur = used.some(([k]) => k === (tab || mount.dataset.tab)) ? (tab || mount.dataset.tab) : 'overview';
   mount.dataset.tab = cur;
+  secs.forEach(sec => { sec.hidden = sec.dataset.enTab !== cur; });
   const n = (k) => secs.filter(s2 => s2.dataset.enTab === k).length;
   const bar = `<div class="sim-tabbar en-tabs" role="tablist" aria-label="Phần của thẻ">${used.map(([k, t]) => `<button class="sim-tab${k === cur ? ' active' : ''}" type="button" role="tab"
       aria-selected="${k === cur}" tabindex="${k === cur ? 0 : -1}" data-en-tab-btn="${k}">${esc(t)}<span class="sr-only">, ${n(k)} mục</span></button>`).join('')}</div>`;
@@ -100,7 +101,7 @@ function enTabs(mount, tab) {
   // the open tab lives in the URL: a reload or a shared link lands on the same tab (replaceState: no re-render)
   const q = new URLSearchParams((location.hash.split('?')[1]) || '');
   if (cur === 'overview') q.delete('tab'); else q.set('tab', cur);
-  history.replaceState(null, '', `${location.hash.split('?')[0]}?${q}`);
+  uiReplaceHash(`${location.hash.split('?')[0]}?${q}`);
   tl.onkeydown = (e) => {        // ARIA tabs: ← → Home End move and select, focus follows
     const keys = used.map(([k]) => k), i = keys.indexOf(mount.dataset.tab);
     const next = { ArrowRight: keys[(i + 1) % keys.length], ArrowLeft: keys[(i - 1 + keys.length) % keys.length], Home: keys[0], End: keys[keys.length - 1] }[e.key];
@@ -122,8 +123,7 @@ function enVerdictEvents(mount, d, worst, n) {
   const box = mount.querySelector('#enVerdict'), c = d.capacity && d.capacity.overall;
   const cfg = (d.cfgFindings || []).filter(f => !f.exception).length;
   if (!box || !c) return;
-  const rank = { crit: 0, bad: 1, warn: 2, ok: 3 };
-  const level = (rank[worst] ?? 9) < (rank[c.cls] ?? 9) ? worst : c.cls;
+  const level = uiWorst(c.cls, worst);
   box.innerHTML = uiVerdict(level, `Host · ${d.vcenterKey || 'import'}`,
     `${fmtInt(n)} sự kiện đang mở, mức cao nhất ${String((UI_LEVELS[worst] || [])[1] || '').toLowerCase()}; capacity ${String(c.text || '').toLowerCase()}.`,
     // an event per rule group vs one row per failed rule: name both so "2 sự kiện" and "4 lệch cấu hình" add up

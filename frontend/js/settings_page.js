@@ -146,7 +146,7 @@ function applySharedConfigGates() {
     if (!admin) setThresholdStatus(`${ADMIN_ONLY_NOTE} Ngưỡng nhập ở đây chỉ áp dụng trên màn hình của bạn.`, null);
     else if (($('#thresholdStatus') || {}).textContent?.startsWith(ADMIN_ONLY_NOTE)) setThresholdStatus('', null);
   }
-  const pick = ($('#logoUploadInput') || { closest: () => null }).closest('.dropzone');
+  const pick = $('#logoUploadInput')?.closest('.dropzone');
   if (pick) pick.classList.toggle('hidden', !admin);
   const removeBtn = $('#btnRemoveLogo');
   if (removeBtn) removeBtn.classList.toggle('hidden', !admin);

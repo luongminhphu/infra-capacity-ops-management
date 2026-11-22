@@ -109,19 +109,17 @@ function homeListParts(text) {
 const homeListCut = (text) => /…\s*$/.test(String(text || ''));   // the module cut the list: its length is not the count
 /* Object name of an event title: "VM x: 1 snapshot…" → "VM x"; "Alarm A — DS-01" → "DS-01". */
 const homeObjName = (t) => { const s = String(t || ''); return s.includes(' — ') ? s.split(' — ').pop() : s.split(/:\s/)[0]; };
+/* "N đối tượng: A, B và M khác" (n = 0: the list was cut, the count is unknown). */
+const homeNames = (n, names) => `${n ? fmtInt(n) : 'Nhiều'} đối tượng: ${names.slice(0, 2).join(', ')}${
+  !n ? ' và các đối tượng khác' : n > 2 ? ` và ${fmtInt(n - 2)} khác` : ''}`;
 function homeRowBrief(i, context) {
   const ev = i.events || [];
-  if ((i.objects || 0) > 1 && ev.length) {
-    const names = [...new Set(ev.map(e => homeObjName(e.title)))].slice(0, 2);   // one datastore can raise two alarms
-    return `${fmtInt(i.objects)} đối tượng: ${names.join(', ')}${i.objects > 2 ? ` và ${fmtInt(i.objects - 2)} khác` : ''}`;
-  }
+  if ((i.objects || 0) > 1 && ev.length) return homeNames(i.objects, [...new Set(ev.map(e => homeObjName(e.title)))]);   // one datastore can raise two alarms
   return homeBrief(context);
 }
 function homeBrief(text) {
   const parts = homeListParts(text);
-  if (!parts) return text;
-  return homeListCut(text) ? `Nhiều đối tượng: ${parts.slice(0, 2).join(', ')} và các đối tượng khác`
-    : `${fmtInt(parts.length)} đối tượng: ${parts.slice(0, 2).join(', ')} và ${fmtInt(parts.length - 2)} khác`;
+  return parts ? homeNames(homeListCut(text) ? 0 : parts.length, parts) : text;
 }
 
 /* "context → action" (rule text of the modules) → { context, action }. */
@@ -147,17 +145,17 @@ function homeVerdict(d) {
   if (!worst) return { tone: 'ok', label: 'AN TOÀN', text: 'Không có việc cần xử lý.', backlog: '' };
   const what = { crit: 'vượt ngưỡng', bad: 'cảnh báo', warn: 'cần theo dõi', task: 'chờ bạn xử lý', info: 'thông tin' };
   const fresh = open.filter(i => i.fresh), old = open.filter(i => !i.fresh);
-  const sentence = (list, lead) => {
-    const lv = worstOf(list), by = {};
-    list.filter(i => i.level === lv).forEach(i => { by[i.sourceLabel] = (by[i.sourceLabel] || 0) + 1; });
-    const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0], n = list.filter(i => i.level === lv).length;
-    return `${lead}${n} ${what[lv]}${top && Object.keys(by).length > 1 ? `, nhiều nhất ở ${top[0]}` : top ? ` ở ${top[0]}` : ''}`;
+  const sentence = (list, lv) => {              // "13 vượt ngưỡng, nhiều nhất ở Backup" for the worst level of a list
+    const top = list.filter(i => i.level === lv), by = {};
+    top.forEach(i => { by[i.sourceLabel] = (by[i.sourceLabel] || 0) + 1; });
+    const most = Object.entries(by).sort((a, b) => b[1] - a[1])[0];
+    return `${top.length} ${what[lv]}${most && Object.keys(by).length > 1 ? `, nhiều nhất ở ${most[0]}` : most ? ` ở ${most[0]}` : ''}`;
   };
-  const backlog = old.length ? `Tồn đọng từ trước: ${fmtInt(old.length)} việc (${sentence(old, '')}).` : '';
+  const backlog = old.length ? `Tồn đọng từ trước: ${fmtInt(old.length)} việc (${sentence(old, worstOf(old))}).` : '';
   if (!fresh.length) return { tone: HOME_LEVEL_TONE[worst], label: HOME_LEVEL_TEXT[worst], text: 'Không có việc mới trong 24 giờ qua.', backlog };
   const lv = worstOf(fresh);
   return { tone: HOME_LEVEL_TONE[lv], label: HOME_LEVEL_TEXT[lv],
-    text: `${fmtInt(fresh.length)} việc mới hoặc nặng hơn trong 24 giờ: ${sentence(fresh, '')}.`, backlog };
+    text: `${fmtInt(fresh.length)} việc mới hoặc nặng hơn trong 24 giờ: ${sentence(fresh, lv)}.`, backlog };
 }
 
 /* Domain filter as one compact strip: only the modules with open work, grouped by menu entry (the group count is the
@@ -292,17 +290,14 @@ function homeRenderDetail() {
 
 function homeSelect(key, focusList) {
   homeState.selected = key;
-  history.replaceState(history.state, '', `#/home?item=${encodeURIComponent(key)}`);
+  uiReplaceHash(`#/home?item=${encodeURIComponent(key)}`);
   const lb = $('#homeMount .hm-rows');
   if (!lb) return;
-  let selEl = null;
-  lb.querySelectorAll('[role="option"]').forEach(o => { const on = o.dataset.key === key; o.setAttribute('aria-selected', String(on)); if (on) selEl = o; });
-  if (selEl) { lb.setAttribute('aria-activedescendant', selEl.id); selEl.scrollIntoView({ block: 'nearest' }); }
+  uiListSelect('#homeMount .hm-rows', 'key', key, focusList);
   const sheet = !focusList && uiSheetMode();
   if (sheet) { homeRenderDetail(); homeOpenDetail(true); return; }   // full-screen sheet: no cross-fade, focus its back button
   const swap = () => homeRenderDetail();
   if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(swap); else swap();
-  if (focusList) lb.focus();
 }
 
 /* Below 1024 px the detail is a full-screen sheet over the list (MASTER §1.3), with a way back to the same row. */
@@ -361,21 +356,23 @@ function homeCounts(items) {
 
 /* Under a page verdict: the open inbox items of this page's menu entry (= its sidebar badge), by source.
    `onItems(items)` runs first, so a page can let those items raise its own verdict. */
-function homeVerdictInbox(box, onItems) {
+function homeVerdictInbox(box, onItems) {   // the line under a page verdict: open inbox items of this menu entry
   if (!box) return;
-  homeInboxOpen().then(d => {
+  const fill = (d) => {
     const route = PAGE_ROUTE[activeNavId], e = route && route.entry && route.entry.key;
     const items = e ? (d.items || []).filter(i => !i.ack && homeEntryOf(i) === e) : [];
     if (onItems) onItems(items);
     const v = box.matches('.verdict') ? box : box.querySelector('.verdict');
     if (!items.length || !v || v.querySelector('.verdict-inbox')) return;
-    const by = new Map();
     // one link (the per-source split lives in the page's tabs); "tách thành" ties the badge's unit to the verdict's,
     // and a grouped row of N objects says so, so "2 việc" next to "4 alarm" adds up
     const obj = items.reduce((n, i) => n + (i.objects || 1), 0), fresh = items.filter(i => i.fresh).length;
     v.insertAdjacentHTML('beforeend', `<p class="verdict-inbox">Hộp việc tách thành <a href="#/home">${esc(fmtInt(items.length))} việc mở</a>${
       obj > items.length ? ` (${esc(fmtInt(obj))} đối tượng)` : ''}; ${fresh ? `${esc(fmtInt(fresh))} mới trong 24 giờ` : 'đều tồn đọng từ trước'}.</p>`);
-  }).catch(() => { /* optional line */ });
+  };
+  const s = homeInboxShared;
+  if (s && s.data && Date.now() - s.at <= 30000) fill(s.data);        // same copy as the badges: no request, no flicker
+  else homeInboxOpen().then(fill).catch(() => { /* optional line */ });
 }
 
 function homeNavBadges(d) {
@@ -408,8 +405,8 @@ function homeInboxOpen() {
   const now = Date.now();
   if (!homeInboxShared || now - homeInboxShared.at > 30000) {
     const p = apiRequest('/inbox?show=open');
-    homeInboxShared = { at: now, p };
-    p.catch(() => { if (homeInboxShared && homeInboxShared.p === p) homeInboxShared = null; });
+    const shared = homeInboxShared = { at: now, p, data: null };
+    p.then(d => { shared.data = d; }, () => { if (homeInboxShared === shared) homeInboxShared = null; });
   }
   return homeInboxShared.p;
 }
@@ -476,7 +473,6 @@ function homeBind() {
     } catch (err) { uiSetStatus('#homeAssignMsg', err.message, 'error'); s.disabled = false; }
   });
   mount.addEventListener('keydown', async (e) => {
-    if (e.key === 'Escape' && e.target.closest('.hm-split.hm-open')) { e.preventDefault(); homeOpenDetail(false); return; }
     const lb = e.target.closest('.hm-rows');
     if (!lb || e.ctrlKey || e.metaKey || e.altKey) return;
     const keys = [...lb.querySelectorAll('[role="option"]')].map(o => o.dataset.key);

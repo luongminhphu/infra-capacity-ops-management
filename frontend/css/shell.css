@@ -54,7 +54,6 @@ kbd{font:inherit;font-size:var(--fs-caption);padding:0 5px;border:1px solid var(
 .hm-m{grid-column:2;color:var(--text-secondary);font-size:var(--fs-caption);line-height:var(--lh-caption);overflow-wrap:anywhere;min-width:0;}
 .hm-r{grid-row:span 2;text-align:right;color:var(--text-secondary);font-size:var(--fs-caption);white-space:nowrap;}
 .hm-r b{display:block;color:var(--text-primary);font-weight:var(--fw-medium);font-size:var(--fs-body-sm);}
-.hm-r b.hm-none{color:var(--text-tertiary);font-weight:var(--fw-regular);}
 /* level glyph, same shapes as .pill (mask SVG), so the list reads without color */
 .hm-lv{grid-row:span 2;width:18px;height:18px;margin-top:1px;border-radius:var(--radius-sm);}
 .hm-lv::before{content:"";display:block;width:16px;height:16px;margin:1px;background:var(--glyph-color);-webkit-mask:var(--glyph) center/contain no-repeat;mask:var(--glyph) center/contain no-repeat;}
@@ -82,7 +81,7 @@ kbd{font:inherit;font-size:var(--fs-caption);padding:0 5px;border:1px solid var(
 .hm-d-sec h4 .muted-sub{display:inline;font-weight:var(--fw-regular);margin-left:var(--space-1);}
 .hm-facts{margin:0;}
 .hm-facts dd{overflow-wrap:anywhere;}
-.hm-events{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:var(--radius-sm);max-height:420px;overflow:auto;}
+.hm-events{list-style:none;margin:0;padding:0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);max-height:420px;overflow:auto;}
 .hm-events li+li{border-top:1px solid var(--border);}
 .hm-ev{display:grid;grid-template-columns:18px minmax(0,1fr) auto;column-gap:var(--space-3);row-gap:2px;padding:var(--space-2) var(--space-3);color:var(--text-primary);text-decoration:none;}
 a.hm-ev:hover,a.hm-ev:focus-visible{background:var(--overlay-hover);}
