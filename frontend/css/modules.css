@@ -755,7 +755,6 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 .hm-safe summary{cursor:pointer;font-size:var(--fs-body-sm);color:var(--text-secondary);min-height:var(--control-h-sm);display:flex;align-items:center;}
 .hm-safe[open]{flex-basis:100%;}
 .hm-safe .hm-chips{margin-top:var(--space-1);}
-@media (max-width:1023px){.hm-strip{order:3;}}
 .hm-grp-h .muted-sub{display:inline;margin-left:var(--space-1);font-weight:var(--fw-regular);}
 /* Wide tables: the status column leads and keeps room for its pill + reasons instead of being squeezed off the edge. */
 .infra-table td.infra-st{min-width:14rem;max-width:22rem;white-space:normal;}
@@ -765,3 +764,10 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 /* Reports center: report entries are rows of the group panel, not cards inside a card. */
 .rpt-group .report-grid{gap:0 var(--space-5);}
 .rpt-group .report-card{border:0;border-top:1px solid var(--border-subtle);border-radius:0;background:none;padding:var(--space-3) 0;}
+/* Inbox: "Xem thêm" per level group, folded object list and extra events in the detail. */
+.hm-more{padding:var(--space-2) var(--space-4);border-bottom:1px solid var(--border-subtle);}
+.hm-objs summary,.hm-ev-more summary{cursor:pointer;font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);min-height:var(--control-h-sm);display:flex;align-items:center;}
+.hm-ev-more .hm-events{margin-top:var(--space-2);}
+.hm-back{display:none;}
+@media (pointer:coarse){.hm-hint{display:none;}}
+.inc-more{margin-top:var(--space-2);}

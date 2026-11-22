@@ -162,7 +162,7 @@ def backup_items(db: Session) -> List[Dict[str, Any]]:
         if v is not None and v < PUSH_LEVEL_PCT:
             out.append(item("backup", "bad", _key("bk", metric, "lt90"), f"{label}: {v:.1f}% (dưới 90%)".replace(".", ","),
                             "Mức cảnh báo vận hành — đã gửi Discord nếu có kênh nhận cảnh báo.", page=page, feature="backup", push=True))
-    sev = {"critical": "bad", "warning": "warn"}     # VƯỢT NGƯỠNG is kept for overdue / > 100 % items
+    sev = {"critical": "crit", "warning": "warn"}     # same level as the Backup page (BK_SEV: critical → VƯỢT NGƯỠNG)
     failed = rep.get("failedJobs") or []
     group_key = {g["label"]: g["group"] for g in rep.get("failureGroups") or []}
 

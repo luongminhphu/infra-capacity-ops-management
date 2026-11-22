@@ -127,8 +127,10 @@ async function rptLoadReviews() {
 }
 
 async function renderReportsView() {
-  let group = 'all';
-  try { group = localStorage.getItem(RPT_GROUP_PREF) || 'all'; } catch { /* ignore */ }
+  // One group at a time by default (the whole center is ~30 reports, 4 000 px): the first group this user can see.
+  const first = [...document.querySelectorAll('#rptFilter [data-rpt-group]')].find(b => b.dataset.rptGroup !== 'all' && !b.classList.contains('hidden') && !b.classList.contains('feature-off'));
+  let group = first ? first.dataset.rptGroup : 'all';
+  try { group = localStorage.getItem(RPT_GROUP_PREF) || group; } catch { /* ignore */ }
   rptApplyGroup(group);
   rptApplyOpts();
   rptPlanSync(false);

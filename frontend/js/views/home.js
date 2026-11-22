@@ -5,7 +5,9 @@
    Items come from /api/inbox (filtered by role server-side).
    ========================================================= */
 
-const homeState = { show: 'open', view: 'open', level: '', source: '', data: null, brief: null, bound: false, prefsLoaded: false,
+const HOME_ROWS = 20;            // rows per level group before "Xem thêm"
+const HOME_EVENTS = 5;           // related events shown before "Xem thêm"
+const homeState = { show: 'open', view: 'open', level: '', source: '', data: null, brief: null, bound: false, prefsLoaded: false, more: {},
   selected: '', assignees: null };
 const agState = { days: 120, kind: '', data: null, bound: false };
 const HOME_LEVEL_TONE = { crit: 'crit', bad: 'bad', warn: 'warn', task: 'na', info: 'na' };
@@ -37,14 +39,17 @@ function homeDrillHtml(i) {
   const links = (i.links || []).filter(l => ext(l) || homeJump(l));
   const factHtml = facts.length ? `<div class="hm-d-sec"><h4>Chi tiết</h4><dl class="bk-facts hm-facts">${facts.map(f => `<div><dt>${esc(f.label)}</dt><dd>${
     f.kind === 'datetime' ? uiDateTime(f.value) : typeof f.value === 'number' ? esc(fmtNum(f.value, 0)) : esc(String(f.value))}</dd></div>`).join('')}</dl></div>` : '';
+  const evItem = (e) => {
+    const href = homeJump(e), lv = HOME_EVENT_TEXT[e.level] ? e.level : 'na';
+    const body = `<span class="hm-lv lv-${esc(lv)}" aria-hidden="true"></span><span class="sr-only">${esc(HOME_EVENT_TEXT[lv])}: </span>
+      <span class="hm-ev-t">${esc(e.title)}</span>${e.at ? `<span class="hm-ev-at">${uiDateTime(e.at, 'short')}</span>` : ''}
+      ${e.detail ? `<span class="hm-ev-d">${esc(e.detail)}</span>` : ''}`;
+    return `<li>${href ? `<a class="hm-ev" href="${esc(href)}">${body}</a>` : `<div class="hm-ev">${body}</div>`}</li>`;
+  };
+  const extra = events.slice(HOME_EVENTS);
   const evHtml = events.length ? `<div class="hm-d-sec"><h4>Sự kiện liên quan <span class="muted-sub">${esc(fmtInt(events.length))}</span></h4>
-      <ul class="hm-events">${events.map(e => {
-        const href = homeJump(e), lv = HOME_EVENT_TEXT[e.level] ? e.level : 'na';
-        const body = `<span class="hm-lv lv-${esc(lv)}" aria-hidden="true"></span><span class="sr-only">${esc(HOME_EVENT_TEXT[lv])}: </span>
-          <span class="hm-ev-t">${esc(e.title)}</span>${e.at ? `<span class="hm-ev-at">${uiDateTime(e.at, 'short')}</span>` : ''}
-          ${e.detail ? `<span class="hm-ev-d">${esc(e.detail)}</span>` : ''}`;
-        return `<li>${href ? `<a class="hm-ev" href="${esc(href)}">${body}</a>` : `<div class="hm-ev">${body}</div>`}</li>`;
-      }).join('')}</ul></div>` : '';
+      <ul class="hm-events">${events.slice(0, HOME_EVENTS).map(evItem).join('')}</ul>
+      ${extra.length ? `<details class="hm-ev-more"><summary>Xem thêm ${esc(fmtInt(extra.length))} sự kiện</summary><ul class="hm-events">${extra.map(evItem).join('')}</ul></details>` : ''}</div>` : '';
   const linkHtml = links.length ? `<div class="hm-d-sec"><h4>Đi tới</h4><div class="hm-jumps">${links.map(l => ext(l)
     ? `<a class="btn btn-secondary btn-sm" href="${esc(l.href)}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i>${esc(l.label)}<span class="sr-only"> (mở tab mới)</span></a>`
     : `<a class="btn btn-secondary btn-sm" href="${esc(homeJump(l))}"><i data-lucide="${l.entity || l.page === 'entity' ? 'box' : 'arrow-up-right'}"></i>${esc(l.label)}</a>`).join('')}</div></div>` : '';
@@ -95,6 +100,17 @@ function homeCleanTitle(t) {
   return tail && head.toLowerCase().includes(tail.toLowerCase()) ? head : t;
 }
 
+/* Module texts list their objects as "a, b, c, …" (14 hosts of an EoGS item). A list of more than 3 is shown as a
+   count + the first two in the row, and folded in the detail: the related events already name each one. */
+function homeListParts(text) {
+  const parts = String(text || '').replace(/\s*…$/, '').split(/,\s*/).filter(Boolean);
+  return parts.length > 3 && parts.every(p => p.length <= 80 && !/[.:;]\s/.test(p)) ? parts : null;
+}
+function homeBrief(text) {
+  const parts = homeListParts(text);
+  return parts ? `${parts.slice(0, 2).join(', ')} và ${fmtInt(parts.length - 2)} đối tượng khác` : text;
+}
+
 /* "context → action" (rule text of the modules) → { context, action }. */
 function homeSplitDetail(d) {
   const i = String(d || '').indexOf('→');
@@ -124,7 +140,7 @@ function homeVerdict(d) {
 }
 
 /* Domain filter as one compact strip: only the modules with open work, grouped by menu entry (the group count is the
-   sidebar badge), and the quiet ones folded into one "N mục AN TOÀN" line. Replaces the 17-tile wall above the inbox. */
+   sidebar badge), and the quiet ones folded into one "N miền không có việc" line. Replaces the 17-tile wall above the inbox. */
 function homeDomainStrip(d) {
   const per = homeCounts(d.items).per, entryOf = {}, groups = new Map(), safe = [];
   d.items.filter(i => !i.ack).forEach(i => { if (!entryOf[i.source]) entryOf[i.source] = homeEntryOf(i); });
@@ -140,7 +156,7 @@ function homeDomainStrip(d) {
   const label = (e) => { const r = Object.values(PAGE_ROUTE).find(x => x.entry && x.entry.key === e); return r ? r.entry.label : 'Khác'; };
   const blocks = [...groups].map(([e, chips]) => `<div class="hm-grp"><span class="hm-grp-h">${esc(label(e))}${per[e] ? ` <span class="muted-sub">${esc(fmtInt(per[e].n))} việc</span>` : ''}</span>
       <div class="hm-chips">${chips.join('')}</div></div>`).join('');
-  const quiet = safe.length ? `<details class="hm-safe"><summary>${esc(fmtInt(safe.length))} mục AN TOÀN</summary><div class="hm-chips">${safe.join('')}</div></details>` : '';
+  const quiet = safe.length ? `<details class="hm-safe"><summary>${esc(fmtInt(safe.length))} miền không có việc</summary><div class="hm-chips">${safe.join('')}</div></details>` : '';
   return blocks || quiet ? `<nav class="hm-strip" aria-label="Lọc Hộp việc theo miền">${blocks}${quiet}</nav>` : '';
 }
 
@@ -153,17 +169,21 @@ function homeRender() {
   const unassigned = d.items.filter(i => !i.ack && !i.assignee).length;
   const domains = homeDomainStrip(d);
   const groups = HOME_GROUPS.map(([lvl, label]) => {
-    const g = items.filter(i => i.level === lvl);
-    if (!g.length) return '';
-    return `<li class="hm-group" role="presentation"><span>${esc(label)}</span><span>${g.length}</span></li>` + g.map(i => {
+    const all = items.filter(i => i.level === lvl);
+    if (!all.length) return '';
+    // A group shows HOME_ROWS rows until "Xem thêm": 100 flat rows are not scannable, least of all on a phone.
+    const g = homeState.more[lvl] ? all : all.slice(0, HOME_ROWS);
+    if (!g.some(i => i.key === homeState.selected) && all.some(i => i.key === homeState.selected)) g.push(all.find(i => i.key === homeState.selected));
+    const rest = all.length - g.length;
+    return `<li class="hm-group" role="presentation"><span>${esc(label)}</span><span>${all.length}</span></li>` + g.map(i => {
       const sd = homeSplitDetail(i.detail);
       return `<li class="hm-row${i.ack ? ' is-done' : ''}" role="option" id="hm-${esc(btoa(unescape(encodeURIComponent(i.key))).replace(/[^a-zA-Z0-9]/g, ''))}" data-key="${esc(i.key)}" aria-selected="${i.key === homeState.selected}">
         <span class="hm-lv lv-${esc(HOME_LEVEL_TONE[i.level])}" aria-hidden="true"></span>
         <span class="hm-t">${esc(homeCleanTitle(i.title))}</span>
         <span class="hm-r">${i.assignee ? `<b>${esc(i.assignee.displayName)}</b>` : '<b class="hm-none">Chưa giao</b>'}${esc(i.sourceLabel)}</span>
-        <span class="hm-m">${esc(i.due ? `Hạn ${spDateSafe(i.due)} · ` : '')}${esc(sd.context)}</span>
+        <span class="hm-m">${esc(i.due ? `Hạn ${spDateSafe(i.due)} · ` : '')}${esc(homeBrief(sd.context))}</span>
         <span class="sr-only">Mức ${esc(i.levelLabel)}</span></li>`;
-    }).join('');
+    }).join('') + (rest > 0 ? `<li class="hm-more" role="presentation"><button class="link-btn" type="button" data-home-more="${esc(lvl)}">Xem thêm ${esc(fmtInt(rest))} việc ${esc(label.toLowerCase())}</button></li>` : '');
   }).join('');
   const views = HOME_VIEWS.map(([k, t]) => `<button class="hm-view" type="button" data-home-view="${k}" aria-pressed="${homeState.view === k}">${esc(t)}${
     k === 'open' ? ` <span class="n">${esc(homeCounts(d.items).total)}</span>` : k === 'mine' ? ` <span class="n">${esc(mine)}</span>` : k === 'unassigned' ? ` <span class="n">${esc(unassigned)}</span>` : ''}</button>`).join('');
@@ -206,7 +226,9 @@ function homeRenderDetail() {
   const assignSel = people ? `<label class="field hm-assign"><span>Ai xử lý</span><select data-home-assign>
       <option value="">— Chưa giao —</option>${people.map(p => `<option value="${esc(p.username)}"${i.assignee && i.assignee.username === p.username ? ' selected' : ''}>${esc(p.displayName)}</option>`).join('')}</select></label>`
     : `<button class="btn btn-secondary btn-sm" type="button" data-home-load-people><i data-lucide="user-plus"></i>${i.assignee ? 'Đổi người xử lý' : 'Giao việc'}</button>`;
+  const list = homeListParts(sd.context);
   box.innerHTML = `
+    <button class="btn btn-ghost btn-sm hm-back" type="button" data-home-back><i data-lucide="arrow-left"></i>Về danh sách việc</button>
     <div class="hm-d-top">${uiPill(HOME_LEVEL_TONE[i.level], i.levelLabel)}<h3>${esc(homeCleanTitle(i.title))}</h3></div>
     <div class="hm-d-meta"><span>${esc(i.sourceLabel)}</span>${i.due ? `<span>Hạn ${esc(spDateSafe(i.due))}</span>` : ''}
       ${i.assignee ? `<span>Ai xử lý: <b>${esc(i.assignee.displayName)}</b> (giao bởi ${esc(i.assignee.assignedBy)})</span>` : '<span>Chưa giao cho ai</span>'}
@@ -219,7 +241,8 @@ function homeRenderDetail() {
       ${assignSel}
     </div>
     ${sd.action ? `<div class="hm-d-sec"><h4>Nên làm gì</h4><p>${esc(sd.action)}</p></div>` : ''}
-    ${sd.context ? `<div class="hm-d-sec"><h4>Nội dung</h4><p>${esc(sd.context)}</p></div>` : ''}
+    ${!sd.context ? '' : list ? `<details class="hm-d-sec hm-objs"><summary>${esc(fmtInt(list.length))} đối tượng</summary><p>${esc(sd.context)}</p></details>`
+      : `<div class="hm-d-sec"><h4>Nội dung</h4><p>${esc(sd.context)}</p></div>`}
     ${homeDrillHtml(i)}
     <p class="muted-sub" id="homeAssignMsg" role="status"></p>`;
   refreshIcons();
@@ -232,10 +255,22 @@ function homeSelect(key, focusList) {
   let selEl = null;
   lb.querySelectorAll('[role="option"]').forEach(o => { const on = o.dataset.key === key; o.setAttribute('aria-selected', String(on)); if (on) selEl = o; });
   if (selEl) { lb.setAttribute('aria-activedescendant', selEl.id); selEl.scrollIntoView({ block: 'nearest' }); }
+  const sheet = !focusList && matchMedia('(max-width:1023px)').matches;
+  if (sheet) { homeRenderDetail(); homeOpenDetail(true); return; }   // full-screen sheet: no cross-fade, focus its back button
   const swap = () => homeRenderDetail();
   if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(swap); else swap();
   if (focusList) lb.focus();
-  else if (matchMedia('(max-width:1023px)').matches) { const d = $('#homeDetail'); if (d) d.scrollIntoView({ block: 'start' }); }
+}
+
+/* Below 1024 px the detail is a full-screen sheet over the list (MASTER §1.3), with a way back to the same row. */
+function homeOpenDetail(on) {
+  const split = $('#homeMount .hm-split');
+  if (!split) return;
+  split.classList.toggle('hm-open', on);
+  if (on) { const b = split.querySelector('[data-home-back]'); if (b) b.focus(); return; }
+  const sel = split.querySelector('.hm-row[aria-selected="true"]'), lb = split.querySelector('.hm-rows');
+  if (sel) sel.scrollIntoView({ block: 'center' });
+  if (lb) lb.focus();
 }
 
 async function homeAck(key, action) {
@@ -307,6 +342,8 @@ function homeBind() {
     const t = (s) => e.target.closest(s);
     let b;
     if (t('[data-home-refresh]')) return renderHomeView(true);
+    if ((b = t('[data-home-more]'))) { homeState.more[b.dataset.homeMore] = true; return homeRender(); }
+    if (t('[data-home-back]')) return homeOpenDetail(false);
     if (t('[data-home-jump]')) { const l = $('#homeMount .hm-rows'); if (l) { l.scrollIntoView({ block: 'start' }); l.focus(); } return; }
     if ((b = t('[data-home-ai]'))) return homeAiBrief(b);
     if ((b = t('[data-home-view]'))) {
@@ -344,6 +381,7 @@ function homeBind() {
     } catch (err) { uiSetStatus('#homeAssignMsg', err.message, 'error'); s.disabled = false; }
   });
   mount.addEventListener('keydown', async (e) => {
+    if (e.key === 'Escape' && e.target.closest('.hm-split.hm-open')) { e.preventDefault(); homeOpenDetail(false); return; }
     const lb = e.target.closest('.hm-rows');
     if (!lb || e.ctrlKey || e.metaKey || e.altKey) return;
     const keys = [...lb.querySelectorAll('[role="option"]')].map(o => o.dataset.key);

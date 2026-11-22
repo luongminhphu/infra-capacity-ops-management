@@ -211,3 +211,8 @@ p.muted-sub,div.muted-sub{white-space:normal;}
 .dc-table td.dc-status{min-width:170px;}
 /* Inbox view tabs fit the 44 % list pane on one line (overrides shell.css). */
 .hm-view{padding:0 var(--space-2);}
+/* Inbox below 1024 px: the detail opens as a full-screen sheet over the list, with "Về danh sách việc" (MASTER §1.3). */
+@media (max-width:1023px){
+  .hm-split.hm-open .hm-detail{position:fixed;inset:0;z-index:55;overflow:auto;background:var(--bg-app);border-top:0;padding:var(--space-4);}
+  .hm-split.hm-open .hm-back{display:inline-flex;margin-bottom:var(--space-3);}
+}
