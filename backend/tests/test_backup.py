@@ -646,7 +646,7 @@ def test_verdict_counts_the_worst_findings_and_names_their_areas():
     f = [{"severity": "critical", "area": "Client"}, {"severity": "critical", "area": "Client"},
          {"severity": "critical", "area": "Độ phủ VM"}, {"severity": "warning", "area": "Job"}]
     assert verdict(f, "crit") == "3 nhóm vấn đề cần xử lý ngay: 2 về client, 1 về độ phủ VM."
-    assert verdict(f[3:], "warn") == "1 vấn đề cần theo dõi: 1 về job."
+    assert verdict(f[3:], "warn") == "1 nhóm vấn đề cần theo dõi: 1 về job."
     assert verdict(f, "ok") is None and verdict([], "crit") is None
 
 
