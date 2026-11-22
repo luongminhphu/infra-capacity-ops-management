@@ -110,7 +110,7 @@ const homeListCut = (text) => /…\s*$/.test(String(text || ''));   // the modul
 function homeBrief(text) {
   const parts = homeListParts(text);
   if (!parts) return text;
-  return `${parts.slice(0, 2).join(', ')} và ${homeListCut(text) ? 'các' : fmtInt(parts.length - 2)} đối tượng khác`;
+  return `${homeListCut(text) ? 'Nhiều' : fmtInt(parts.length)} đối tượng: ${parts.slice(0, 2).join(', ')}, …`;
 }
 
 /* "context → action" (rule text of the modules) → { context, action }. */
@@ -183,6 +183,7 @@ function homeRender() {
   const items = homeVisibleItems();
   if (!items.some(i => i.key === homeState.selected)) homeState.selected = items.length ? items[0].key : '';
   const v = homeVerdict(d);
+  const nContention = d.items.filter(i => !i.ack && i.source === 'contention').length;   // same items as the Capacity verdict
   const mine = currentUser ? d.items.filter(i => !i.ack && i.assignee && i.assignee.username === currentUser.username).length : 0;
   const unassigned = d.items.filter(i => !i.ack && !i.assignee).length;
   const domains = homeDomainStrip(d);
@@ -212,7 +213,9 @@ function homeRender() {
         ${homeState.aiOn ? '<button class="btn btn-ghost btn-sm" type="button" data-home-ai><i data-lucide="sparkles"></i>AI tóm tắt hôm nay</button>' : ''}</div>
       <h2 id="hmVerdict">${esc(v.text)}</h2>
       ${v.backlog ? `<p class="hm-lead">${esc(v.backlog)}</p>` : ''}
-      ${b && b.available ? `<p class="hm-lead">${b.overall ? `Capacity ${esc(String(b.overall.text || '').toLowerCase())}: ` : ''}${esc(b.headline || '')} <button class="link-btn" type="button" data-nav-link="executive">Xem điều hành</button></p>` : ''}
+      ${b && b.available ? `<p class="hm-lead">${b.overall ? `Overcommit ${esc(String(b.overall.text || '').toLowerCase())}: ` : ''}${esc(b.headline || '')}${
+        nContention ? ` Riêng ${esc(fmtInt(nContention))} VM / host đang nghẽn tài nguyên (<button class="link-btn" type="button" data-nav-link="cap-contention">Xem nghẽn</button>).` : ''}
+        <button class="link-btn" type="button" data-nav-link="executive">Xem điều hành</button></p>` : ''}
     </section>
     <div id="homeAiBrief"></div>
     ${domains}
@@ -257,7 +260,8 @@ function homeRenderDetail() {
       ${i.ack ? `<span>${i.ack.state === 'done' ? 'Đã đánh dấu xong' : `Đang ẩn tới ${esc(spDateSafe(i.ack.until))}`}</span>` : ''}</div>
     ${i.incident ? `<p class="hm-inc"><a href="#/incidents?id=${esc(String(i.incident.id))}">Sự cố #${esc(String(i.incident.id))}</a>
       · ${esc({ open: 'Đang mở', acked: 'Đã nhận', resolved: 'Đã đóng' }[i.incident.status] || i.incident.status)}
-      · ${i.incident.assignee ? `giao cho <b>${esc(i.incident.assignee)}</b>` : 'chưa ai nhận'}</p>` : ''}
+      · ${i.incident.assignee ? `giao cho <b>${esc(i.incident.assignee)}</b>` : 'chưa ai nhận'}
+      <span class="muted-sub">Đánh dấu xong / ẩn chỉ áp dụng cho Hộp việc của bạn; sự cố vẫn mở tới khi đóng ở trang Sự cố.</span></p>` : ''}
     <div class="hm-d-actions">
       ${i.ack ? `<button class="btn btn-secondary btn-sm" type="button" data-home-ack="undo" data-key="${esc(i.key)}">Hiện lại</button>`
         : `<button class="btn btn-primary btn-sm" type="button" data-home-ack="done" data-key="${esc(i.key)}"><i data-lucide="check"></i>Đánh dấu xong <kbd>E</kbd></button>

@@ -168,7 +168,7 @@ function incBind(mount) {
         if (who === null) return;
         body = { assignee: who };
       } else if (action === 'resolve') {
-        const note = await uiPrompt('Ghi chú khi đóng (nguyên nhân / cách xử lý)');
+        const note = await uiPrompt(`Đóng sự cố #${id} cho mọi người? Ghi nguyên nhân / cách xử lý (bỏ qua để huỷ).`);
         if (note === null) return;
         body = { note };
       }

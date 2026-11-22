@@ -834,3 +834,20 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 /* Reports: checkboxes line up with the first line of a two-line label. */
 #viewReports label:has(> input[type="checkbox"]){align-items:flex-start;}
 #viewReports label > input[type="checkbox"]{margin-top:3px;}
+/* Inbox rows: the context gets 2 lines (count first, so the number never falls off). */
+#homeMount .hm-row .hm-m{-webkit-line-clamp:2;}
+/* Descriptions and hints: no lone word on the last line; page sentences stay within reading width. */
+.page-desc,.panel-sub,.side-hint,.report-card-desc,.sm-legend,.logo-upload-hint,.hm-lead{text-wrap:pretty;}
+.page-desc{max-width:62ch;}
+/* Small "nothing found" text is neutral (MASTER §3: status colour is for the level marks, not small labels). */
+.qt-ok{color:var(--text-secondary);}
+/* Small multiples: no empty bordered cell at the end of a row. */
+.sm-grid{grid-template-columns:repeat(auto-fit,minmax(270px,1fr));}
+/* Backup: folded findings and the phone head fold. */
+.bk-more summary,.bk-head-fold summary{cursor:pointer;color:var(--text-brand);font-size:var(--fs-body-sm);padding:var(--space-2) 0;}
+@media (min-width:1024px){.bk-head-fold > summary{display:none;}}
+/* Touch: every tappable text is at least 44 px tall below 1024 px (MASTER §5). */
+@media (max-width:1023px){
+  .verdict-inbox .link-btn,.verdict-inbox a,.hm-inc a,.en-crumbs a,.rpt-chip,.inc-more summary,.rpt-opts summary,.bk-more summary,.bk-head-fold summary,
+  .hm-lead .link-btn,.verdict-more summary{display:inline-flex;align-items:center;min-height:44px;}
+}
