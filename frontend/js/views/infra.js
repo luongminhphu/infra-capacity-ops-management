@@ -118,6 +118,18 @@ function infraHighlight(sel) {
   if (el) { el.classList.add('is-target'); el.scrollIntoView({ block: 'nearest' }); }
 }
 
+/* One sentence over the whole page (all tabs), from the same summary as the KPI strip. */
+function infraVerdict() {
+  const s = infraState.summary;
+  if (!s) return '';
+  const ds = s.datastores, sn = s.snapshots, al = s.alarms, hh = s.health, st = s.storage || {};
+  const parts = [[ds.crit + ds.bad, 'datastore cần xử lý'], [sn.crit + sn.bad, 'VM có snapshot tồn lâu'], [al.red, 'alarm đỏ'],
+    [hh.issues, 'host có cảm biến bất thường'], [st.crit + st.issues || 0, 'mảng lưu trữ có cảnh báo']].filter(([n]) => n > 0);
+  const level = ds.crit || sn.crit || al.red || st.crit ? 'crit' : parts.length ? 'bad' : 'ok';
+  return uiVerdict(level, 'Datastore · snapshot · alarm · cảm biến · mảng lưu trữ',
+    parts.length ? `${parts.map(([n, t]) => `${fmtInt(n)} ${t}`).join(', ')}.` : 'Hạ tầng ổn định: không có mục nào cần xử lý.', [], 'Kết luận sức khoẻ hạ tầng');
+}
+
 function infraKpis() {
   const s = infraState.summary;
   if (!s) return '';
@@ -263,7 +275,7 @@ function infraRender() {
   const sub = infraState.sub, rows = infraState.data[sub] || [];
   const body = infraState.error ? uiError(infraState.error, 'data-infra-retry')
     : { datastores: infraDatastores, snapshots: infraSnapshots, alarms: infraAlarms, hosts: infraHosts, storage: infraStorage }[sub](rows);
-  mount.innerHTML = `${infraKpis()}
+  mount.innerHTML = `${infraVerdict()}${infraKpis()}
     <section class="panel">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc({ datastores: 'Dung lượng datastore & dự báo đầy', snapshots: 'Snapshot VM tồn lâu', alarms: 'Alarm vCenter đang kích hoạt', hosts: 'Sức khoẻ phần cứng host', storage: 'Mảng lưu trữ (Pure FlashArray · NetApp ONTAP)' }[sub])}</div>
         <p class="panel-sub">Cập nhật ở mỗi lần đồng bộ vCenter (chỉ đọc). Mục cần xử lý cũng vào hộp việc Trang chủ và cảnh báo (Discord / Teams / Slack / Telegram / email) theo Cài đặt → Cảnh báo.</p></div>

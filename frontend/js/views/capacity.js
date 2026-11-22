@@ -54,7 +54,17 @@ function renderCapacityKpis() {
 
   const box = $('#capacityKpis');
   box.className = 'kpi-strip-wrap';
-  box.innerHTML = uiKpiStrip(cards.map(c => ({ label: c.label, valueHtml: c.value, sub: c.sub, pct: c.pct, status: c.status, muted: c.muted, tip: c.tip })));
+  const worst = combineStatus(cpuStatus, ramStatus, ...(appState.policy.includeStorage ? [dsStatus] : []));
+  const sentence = worst.cls === 'ok' ? 'Capacity an toàn: CPU và RAM còn dưới 80 % ngưỡng overcommit.'
+    : `Capacity ${worst.text.toLowerCase()}: CPU ${fmtNum(model.cpuPct, 0)} %, RAM ${fmtNum(model.ramPct, 0)} % của ngưỡng overcommit.`;
+  box.innerHTML = uiVerdict(worst.cls, `${fmtInt(model.hostCount)} host · ${fmtInt(model.vmCount)} VM trong phạm vi`, sentence, [], 'Kết luận capacity')
+    + uiKpiStrip(cards.map(c => ({ label: c.label, valueHtml: c.value, sub: c.sub, pct: c.pct, status: c.status, muted: c.muted, tip: c.tip })));
+  // The sidebar "Capacity N" counts open inbox items of this menu entry (e.g. resource contention), not overcommit:
+  // say so under the verdict, from the same shared /inbox copy as the badge.
+  if (typeof homeInboxOpen === 'function') homeInboxOpen().then(d => {
+    const n = (d.items || []).filter(i => !i.ack && i.source === 'contention').length, v = box.querySelector('.verdict');
+    if (n && v && !v.querySelector('.verdict-points')) v.insertAdjacentHTML('beforeend', `<ul class="verdict-points"><li>${esc(fmtInt(n))} VM / host nghẽn tài nguyên (CPU ready, co-stop, độ trễ disk) — <button class="link-btn" type="button" data-nav-link="cap-contention">Xem Nghẽn tài nguyên</button></li></ul>`);
+  }).catch(() => { /* optional line */ });
 }
 
 function renderClusterTable() {

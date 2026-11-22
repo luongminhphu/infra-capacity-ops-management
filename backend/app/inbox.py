@@ -789,11 +789,44 @@ def _compute(db: Session, today: dt.date) -> Tuple[List[Dict[str, Any]], List[st
             logger.exception("Inbox provider %s failed", name)
             errors.append(name)
     items.sort(key=lambda x: (LEVEL_RANK.get(x["level"], 9), x["due"] or dt.date.max, x["title"]))
-    capped = _capped(items)
+    capped = _capped(_grouped(items))
     with _lock:
         _cache.update(at=time.monotonic(), items=capped, errors=errors)
     _shared_put(capped, errors)
     return items, errors
+
+
+# What people see groups the per-object items of these sources into one item per (source, level), like Backup does:
+# 12 near-identical "VM … snapshot" rows otherwise bury a host power failure. _compute still returns every object, so
+# the event store (one event per CI), incidents and Discord alerts are unchanged.
+GROUPED = {"snapshot": "{n} VM có snapshot tồn lâu", "alarm": "{n} alarm vCenter chưa xác nhận",
+           "health": "{n} host có cảm biến phần cứng bất thường"}
+
+
+def _grouped(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    groups: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+    for it in items:
+        if it["source"] in GROUPED:
+            groups.setdefault((it["source"], it["level"]), []).append(it)
+    out, done = [], set()
+    for it in items:
+        g = groups.get((it["source"], it["level"]))
+        if g is None or len(g) < 2:
+            out.append(it)
+            continue
+        gk = (it["source"], it["level"])
+        if gk in done:
+            continue
+        done.add(gk)
+        first = g[0]
+        out.append(item(it["source"], it["level"], _key("grp", it["source"], it["level"], *sorted(x["key"] for x in g)),
+                        GROUPED[it["source"]].format(n=len(g)),
+                        f"Gồm: {', '.join(x['title'] for x in g[:3])}{f' và {len(g) - 3} mục khác' if len(g) > 3 else ''}.",
+                        page=first["page"], page_label="Mở trang", feature=first.get("feature"), role=first.get("role"),
+                        due=min((x["due"] for x in g if x["due"]), default=None),
+                        events=[_event(it["level"], x["title"], x["detail"], page=x["page"], query=x["query"]) for x in g]))
+    out.sort(key=lambda x: (LEVEL_RANK.get(x["level"], 9), x["due"] or dt.date.max, x["title"]))
+    return out
 
 
 def _capped(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:

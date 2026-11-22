@@ -216,3 +216,6 @@ p.muted-sub,div.muted-sub{white-space:normal;}
   .hm-split.hm-open .hm-detail{position:fixed;inset:0;z-index:55;overflow:auto;background:var(--bg-app);border-top:0;padding:var(--space-4);}
   .hm-split.hm-open .hm-back{display:inline-flex;margin-bottom:var(--space-3);}
 }
+@media (max-width:1023px){
+  .hm-split.hm-open .hm-d-actions{position:sticky;top:0;z-index:1;background:var(--bg-app);padding:var(--space-2) 0;}
+}

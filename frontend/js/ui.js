@@ -479,6 +479,15 @@ function uiBullet(pct, label) {
   return `<span class="bullet${ok && pct > 100 ? ' over' : ''}" role="img" aria-label="${esc(`${label ? `${label}: ` : ''}${text} ngưỡng`)}"><i style="width:${w.toFixed(2)}%"></i></span>`;
 }
 
+/* uiVerdict: conclusion first (MASTER §1.2, §6) — level pill + scope line, one sentence, optional points. */
+function uiVerdict(level, meta, sentence, points, label) {
+  const [cls, word] = UI_LEVELS[level] || UI_LEVELS.info;
+  return `<section class="verdict tone-rule-${esc(cls)}" aria-label="${esc(label || 'Kết luận')}">
+      <div class="verdict-meta">${uiPill(cls, word)}${meta ? `<span>${esc(meta)}</span>` : ''}</div>
+      <h2>${esc(sentence)}</h2>
+      ${points && points.length ? `<ul class="verdict-points">${points.map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}</section>`;
+}
+
 /* uiKpiStrip: one joined band of KPIs (label, value, small unit, sub, optional bullet + status pill). */
 function uiKpiStrip(items) {
   return `<div class="kpi-strip" data-n="${items.length}">${items.map(k => `<div class="kpi-cell${k.muted ? ' muted' : ''}">
