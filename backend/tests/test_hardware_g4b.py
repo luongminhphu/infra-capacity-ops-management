@@ -370,9 +370,10 @@ def test_demo_inbox_has_predictive_disk_and_warranty_groups(db, admin):
     assert "hardware" in alert_rules.SOURCES
 
 
-def test_stale_ome_device_leaves_inbox_with_its_ci(db, admin):
-    """OME source still enabled but no fresh data past CMDB_RETIRE_DAYS (7): the CI builder drops the bare-metal server
-    and retires its CI, and hardware_items() drops it too, so no event is left without its CI."""
+def test_stale_ome_source_is_unknown_not_healed(db, admin):
+    """OME source still enabled but no fresh data past CMDB_RETIRE_DAYS (7): the CI builder retires the bare-metal server,
+    and the inbox reports the hardware provider as unknown (in `errors`), so the alert channels and the event store keep
+    its fault open instead of announcing "Đã hết" for a server nobody has seen."""
     from app.cmdb import builder
     from app.cmdb.models import Ci
     from app.events.service import CiResolver
@@ -395,7 +396,10 @@ def test_stale_ome_device_leaves_inbox_with_its_ci(db, admin):
         builder.build_all(db, now=now + dt.timedelta(days=8))
         db.refresh(ci)
         assert ci.status == "retired"
-        assert not [i for i in inbox.hardware_items(db) if "STALE01" in i["title"]]
+        with pytest.raises(inbox.ProviderUnknown, match="ome-st"):
+            inbox.hardware_items(db)
+        items, errors = inbox._compute(db, dt.date.today())
+        assert "hardware" in errors and not [i for i in items if "STALE01" in i["title"]]
     finally:
         db.query(Ci).filter_by(type="physical_server", source_key="STALE01").delete(synchronize_session=False)
         db.commit()
@@ -406,7 +410,8 @@ def test_applied_warranty_opex_lists_the_servers_that_were_approved(db, admin, a
     The Opex created by apply() should list the N approved service tags, not the set recomputed at apply time."""
     from app.spend.models import BudgetPlan, BudgetPlanLine, OpexAsset, OpexItem
     cis, systems = _setup_reconcile(db, admin)
-    y = 2031                                                       # far year: no other test plans it
+    from app.spend import fiscal
+    y = fiscal.fiscal_year(fiscal.today_vn(), 1) + 5               # far year (the limit): no other test plans it
     ed, ap = _login(app_, "editor1"), _login(app_, "approver1")
     pid, opex_code = None, None
     try:
