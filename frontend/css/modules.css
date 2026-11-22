@@ -91,7 +91,6 @@
 .mcp-audit{margin-top:var(--space-3);}
 .mcp-audit summary{cursor:pointer;color:var(--text-secondary);font-size:var(--fs-caption);}
 .feature-off{display:none !important;}
-#loginLogoPanel .logo-upload-actions{display:flex;flex-direction:row;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-3);}
 #loginLogoPanel .logo-upload-actions .btn{width:auto;}
 #loginLogoPanel .logo-upload-actions.hidden{display:none;}
 #mcpPanel{grid-column:1 / -1;}
@@ -867,3 +866,15 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 /* No frame inside a frame: the incident split meets the panel edge; inbox events are a ruled list, not a boxed card. */
 #incidentsMount .panel > .hm-split.cp-split{border-left:0;border-right:0;border-bottom:0;border-radius:0;margin-left:calc(-1 * var(--space-4));margin-right:calc(-1 * var(--space-4));margin-bottom:calc(-1 * var(--space-4));}
 #homeDetail .hm-events{border:0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);border-radius:0;}
+/* Brand settings: one logo slot (fixed preview, drop zone, remove) for the PDF and the login logo. */
+.logo-slot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3);}
+.logo-slot .logo-upload-preview{width:120px;height:64px;}
+.logo-slot .logo-upload-empty{white-space:normal;}
+.logo-slot .logo-upload-actions{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:var(--space-2);flex:1 1 280px;margin:0;}
+.logo-slot .dropzone{flex:1 1 240px;}
+/* Sự cố: the level chips inside "Thêm bộ lọc". */
+.inc-more .inc-level{margin:var(--space-2) 0 var(--space-3);flex-wrap:wrap;}
+/* Entity crumbs on phones: the back arrow without its word, one row with the path. */
+@media (max-width:760px){.en-back-t{display:none;}}
+/* Tables inside a card: the card is the frame ("flat" means no second border). */
+.table-scroll-flat{border:0;border-radius:0;}

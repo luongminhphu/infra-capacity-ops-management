@@ -144,7 +144,7 @@ const PAGES = [
     { id: 'set-auth', view: 'settings', sub: 'auth', icon: 'shield-check', label: 'Đăng nhập & bảo mật', title: 'Cài đặt — đăng nhập & bảo mật',
       desc: 'SSO Entra ID, passkey cho tài khoản cục bộ, App Proxy (admin).', scope: [] },
     { id: 'set-brand', view: 'settings', sub: 'brand', icon: 'image', label: 'Thương hiệu', title: 'Cài đặt — thương hiệu',
-      desc: 'Logo màn hình đăng nhập.', scope: [] },
+      desc: 'Logo trang bìa báo cáo PDF và logo màn hình đăng nhập.', scope: [] },
 ];
 
 /* ---------- Super-app menu (docs/design/super-app.md §2.1, regrouped 21/11/2026) ----------
