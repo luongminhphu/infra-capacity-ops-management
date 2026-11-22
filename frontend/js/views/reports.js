@@ -52,8 +52,22 @@ function rptPlanSync(force) {
 
 function rptApplyGroup(group) {
   $$('#rptFilter [data-rpt-group]').forEach(b => b.classList.toggle('active', b.dataset.rptGroup === group));
+  rptGroupPick(group);
   $$('#viewReports .rpt-group').forEach(sec => sec.classList.toggle('hidden', group !== 'all' && sec.dataset.rptGroup !== group));
   try { localStorage.setItem(RPT_GROUP_PREF, group); } catch { /* ignore */ }
+}
+
+/* Phones: the nine group chips are one "Nhóm" select (the same form as the page tabs), built from the visible chips. */
+function rptGroupPick(group) {
+  const bar = $('#rptFilter');
+  if (!bar) return;
+  let pick = $('#rptGroupPick');
+  if (!pick) {
+    bar.insertAdjacentHTML('beforebegin', '<label class="page-tabs-pick rpt-group-pick"><span>Nhóm</span><select id="rptGroupPick" data-rpt-pick></select></label>');
+    pick = $('#rptGroupPick');
+  }
+  pick.innerHTML = [...bar.querySelectorAll('[data-rpt-group]')].filter(b => !b.classList.contains('hidden') && !b.classList.contains('feature-off'))
+    .map(b => `<option value="${esc(b.dataset.rptGroup)}"${b.dataset.rptGroup === group ? ' selected' : ''}>${esc(b.textContent.trim())}</option>`).join('');
 }
 
 /* ---------- state lines (Sizing data, NetBackup servers, license snapshots) ---------- */
@@ -319,6 +333,7 @@ function bindReportsView() {
   if (!view || view.dataset.rptBound) return;
   view.dataset.rptBound = '1';
   rptLoadOpts();
+  view.addEventListener('change', e => { if (e.target.matches('[data-rpt-pick]')) rptApplyGroup(e.target.value); });
   view.addEventListener('click', async e => {
     const chip = e.target.closest('#rptFilter [data-rpt-group]');
     if (chip) { rptApplyGroup(chip.dataset.rptGroup); return; }

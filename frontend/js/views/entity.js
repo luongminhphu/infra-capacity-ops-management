@@ -49,7 +49,7 @@ async function renderEntityView() {
   mount.innerHTML = `<nav class="en-crumbs" aria-label="Vị trí"><button class="btn btn-ghost btn-sm" type="button" data-en-back aria-label="Quay lại"><i data-lucide="arrow-left"></i><span class="en-back-t">Quay lại</span></button>
       <span><a href="#/assets">Kiểm kê</a> › ${esc(typeLabel)}</span></nav>` + enVerdict(d) + body
       + enCiHtml(d.ci, { host: 'hosted_on:in', datastore: 'stored_on:in' }[p.type]);   // the card already lists these VMs in a table
-  document.querySelectorAll('#mainNav .nav-item').forEach(b => { if (b.dataset.entry === 'assets') b.setAttribute('aria-current', 'page'); });
+  document.querySelectorAll('#mainNav .nav-item').forEach(b => { if (b.dataset.entry === 'assets') { b.setAttribute('aria-current', 'page'); b.classList.add('active'); } });
   const back = mount.querySelector('[data-en-back]');
   if (back) back.onclick = () => { if (history.length > 1) history.back(); else location.hash = '#/assets'; };
   refreshIcons();
@@ -147,8 +147,8 @@ function entityHostHtml(d) {
         <p class="home-item-detail">Serial ${esc(x.serial)} · hết hạn ${esc(spDateSafe(x.endDate))} · ${esc(x.statusLabel)}${x.matchedBy === 'name' ? ' ' + uiTag('ghép theo tên', 'Host không báo serial: ghép theo tên host khai trong Opex') : ''}</p></div></li>`).join('')}</ul>`
         : '<p class="muted-sub">Chưa có khoản Opex nào khai báo thiết bị này (Opex → Thiết bị liên quan → tên host).</p>'}</section>`;
   return `
-    <section class="panel"><div class="panel-head"><div><div class="eyebrow">Host · ${esc(d.vcenterKey || 'import')}</div>
-      <div class="panel-title" role="heading" aria-level="2">${esc(d.name)} ${c.overall ? `<span class="en-open"><span class="muted-sub">Capacity</span>${uiPill(c.overall.cls, c.overall.text)}</span>` : ''}</div>
+    <section class="panel"><div class="panel-head"><div>
+      <div class="panel-title" role="heading" aria-level="2">Thông tin host ${c.overall ? `<span class="en-open"><span class="muted-sub">Capacity</span>${uiPill(c.overall.cls, c.overall.text)}</span>` : ''}</div>
       <p class="panel-sub">Cluster <b>${esc(d.cluster || '—')}</b> · ${esc(c.vmCount ?? 0)} VM đang chạy</p></div>
       <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-nav-link="dashboard">Capacity</button>
         <button class="btn btn-secondary btn-sm" type="button" data-nav-link="lic-hardware">ESXi & phần cứng</button></div></div>
@@ -181,8 +181,8 @@ function entityVmHtml(d) {
       <div class="panel-toolbar">${b.client ? `<button class="btn btn-secondary btn-sm" type="button" data-en-restore="${esc(b.client.key)}" data-client="${esc(b.client.client)}"><i data-lucide="history"></i>Điểm khôi phục &amp; giả định</button>` : ''}
         <button class="btn btn-secondary btn-sm" type="button" data-nav-link="bk-coverage">Độ phủ backup VM</button></div></section>`;
   return `
-    <section class="panel"><div class="panel-head"><div><div class="eyebrow">VM · ${esc(d.vcenterKey || 'import')}</div>
-      <div class="panel-title" role="heading" aria-level="2">${esc(d.name)} ${uiTag(c.isPoweredOn ? 'Đang chạy' : 'Tắt')}</div>
+    <section class="panel"><div class="panel-head"><div>
+      <div class="panel-title" role="heading" aria-level="2">Thông tin VM ${uiTag(c.isPoweredOn ? 'Đang chạy' : 'Tắt')}</div>
       <p class="panel-sub">Cluster <b>${esc(d.cluster || '—')}</b> · host ${d.host ? uiEntityLink('host', d.host, d.vcenterKey, false) : '—'}</p></div>
       <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-nav-link="history">Xu hướng & biến động</button>
         <button class="btn btn-secondary btn-sm" type="button" data-nav-link="lic-os">Hệ điều hành</button></div></div>

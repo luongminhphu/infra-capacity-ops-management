@@ -12,7 +12,6 @@
 .nav-count{flex:none;margin-left:auto;min-width:22px;height:20px;padding:0 6px;border-radius:var(--radius-pill);background:var(--bg-elevated);color:var(--text-primary);font-size:var(--fs-caption);font-weight:var(--fw-semibold);line-height:20px;text-align:center;font-variant-numeric:var(--numeric-features);}
 /* scope filters get their own row under the title instead of wrapping the bar into 2–3 lines */
 .topbar{flex-wrap:wrap;row-gap:0;}
-.topbar-scope{order:3;flex:1 0 100%;border-left:0;padding:0 0 var(--space-2);min-height:0;}
 .topbar-scope:empty{display:none;}
 .validation-banner.info{display:block;border:0;background:none;padding:0;margin-top:var(--space-2);color:var(--text-tertiary);}
 .validation-banner.info:empty{display:none;}
