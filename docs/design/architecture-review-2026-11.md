@@ -95,3 +95,21 @@ bộ mới nhất) thay vì chỉ theo thời gian, để 2 pod tự đồng b�
 
 Trước khi xoá index / bảng: kiểm `pg_stat_user_indexes.idx_scan`, `pg_stat_user_tables` và `EXPLAIN (ANALYZE, BUFFERS)` trên dữ liệu
 thật. Mọi thay đổi schema theo quy tắc 4 (chỉ thêm, hai pod cũ / mới chạy song song).
+
+## 5. Đã làm (PR P1–P5)
+
+- **P1**: pool / timeout / keepalive cấu hình được; `503` + `Retry-After` khi hết kết nối, giao diện gọi lại GET một lần;
+  PDF trong tiến trình con có giới hạn; `rollback()` trước gọi mạng NBU / OME; leader nhả quyền khi vòng poll đứng;
+  khoá liên pod cho từng bước job leader; cache tĩnh `immutable`.
+- **P2**: dòng host / VM dựng một lần mỗi lần đồng bộ (`data_access._rows_of`); ETag cho `/api/data/latest`;
+  `load_inputs` chọn cột; finding của thẻ đối tượng tính một lần mỗi bản chụp.
+- **P3**: bảng `cache_entry` cho Hộp việc; cache job backup theo lần đồng bộ NetBackup; retry GET một lần (`shared/netretry.py`).
+- **P4**: index `vm_snapshots (vm, vcenter_key, captured_at)` + `(instance_uuid, captured_at)`; ngừng ghi `compliance_findings`
+  (bảng giữ lại cho pod cũ, retention vẫn xoá); xoá chia lô (`retention.delete_chunked`); autovacuum 2 % cho bảng trạng thái.
+- **P5**: Deployment `ico-worker` (job nền) tách khỏi `ico-app` (web); startupProbe, `preStop`, PDB PostgreSQL.
+
+Chưa làm:
+- `/api/health-score/entity` vẫn tính cả báo cáo (rẻ, chỉ đọc sổ CI + sự kiện mở).
+- `perf_buckets`: lần gộp đụng UNIQUE đã được đưa lại hàng đợi và gộp ở lượt sau, nên giữ nguyên.
+- Bỏ tầng giờ của metric và xoá index thừa: cần `pg_stat_user_indexes` trên dữ liệu thật trước.
+- PVC RWX + anti-affinity: quyết định hạ tầng; worker vẫn cùng node với web vì PVC RWO.
