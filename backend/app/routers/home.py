@@ -108,7 +108,7 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
         if it["ack"] and show != "done":
             continue
         s = sources[it["source"]]
-        s["count"] += it.get("objects", 1)     # objects, as the module pages count them (a grouped row = N VM)
+        s["count"] += 1     # open items: the same unit as the sidebar badge and the page verdicts
         if s["worst"] is None or inbox.LEVEL_RANK[it["level"]] < inbox.LEVEL_RANK[s["worst"]]:
             s["worst"] = it["level"]
     if not is_on(features, "backup"):

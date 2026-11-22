@@ -44,11 +44,13 @@ async function renderEntityView() {
   // Where am I: the card has no menu entry of its own — show the path back and mark Kiểm kê in the sidebar.
   const typeLabel = { host: 'Host', vm: 'VM', server: 'Máy chủ vật lý', datastore: 'Datastore', ci: 'Đối tượng' }[p.type] || 'Đối tượng';
   mount.innerHTML = `<nav class="en-crumbs" aria-label="Vị trí"><button class="btn btn-ghost btn-sm" type="button" data-en-back><i data-lucide="arrow-left"></i>Quay lại</button>
-      <span><a href="#/assets">Kiểm kê</a> › ${esc(typeLabel)} › <b>${esc(d.name)}</b></span></nav>` + enVerdict(d) + body + enCiHtml(d.ci);
+      <span><a href="#/assets">Kiểm kê</a> › ${esc(typeLabel)} › <b>${esc(d.name)}</b></span></nav>` + enVerdict(d) + body
+      + enCiHtml(d.ci, { host: 'hosted_on:in', datastore: 'stored_on:in' }[p.type]);   // the card already lists these VMs in a table
   document.querySelectorAll('#mainNav .nav-item').forEach(b => { if (b.dataset.entry === 'assets') b.setAttribute('aria-current', 'page'); });
   const back = mount.querySelector('[data-en-back]');
   if (back) back.onclick = () => { if (history.length > 1) history.back(); else location.hash = '#/assets'; };
   refreshIcons();
+  enToc(mount);
   const ciId = d.ci && d.ci.id;
   if (p.type === 'ci' && d.type === 'cluster') hsIntoEntity(mount, { ci: d.id });
   if (ciId && typeof incEventsHtml === 'function') {         // event timeline (G5) + change log (G6) of this CI
@@ -56,15 +58,34 @@ async function renderEntityView() {
       const head = mount.querySelector('.panel .panel-title');
       if (t.openWorst) enVerdictEvents(mount, d, t.openWorst, t.openCount);
       if (head && t.openWorst) head.insertAdjacentHTML('beforeend', ` <button class="en-open link-plain" type="button" data-en-timeline>${uiLevelPill(t.openWorst)}<span class="muted-sub">${esc(fmtInt(t.openCount))} sự kiện đang mở</span></button>`);
-      mount.insertAdjacentHTML('beforeend', `<section class="panel" id="enTimeline"><div class="panel-title" role="heading" aria-level="2">Timeline sự kiện</div>
+      // what happened and what changed lead the card, right after its facts; the inventory follows
+      (mount.querySelector('section.panel') || mount.lastElementChild).insertAdjacentHTML('afterend', `<section class="panel" id="enTimeline"><div class="panel-title" role="heading" aria-level="2">Timeline sự kiện</div>
         <p class="panel-sub">Lịch sử mở / nặng hơn / hết của sự kiện, gồm cả sự kiện đã đóng. Số "đang mở" ở tiêu đề thẻ chỉ đếm sự kiện còn mở.</p>
         ${incEventsHtml(t.items)}</section>
         <section class="panel"><div class="panel-title" role="heading" aria-level="2">Thay đổi gần đây</div>${chgListHtml(c.items)}</section>`);
       const jump = mount.querySelector('[data-en-timeline]');
       if (jump) jump.onclick = () => { const tl = document.getElementById('enTimeline'); if (tl) tl.scrollIntoView({ block: 'start' }); };
+      enToc(mount);
       refreshIcons();
     }).catch(() => {});
   }
+}
+
+/* Section index of a long card: one button per panel heading (hash links would re-route), sticky at the top. */
+function enToc(mount) {
+  const heads = [...mount.querySelectorAll(':scope > section > .panel-title, :scope > section > .panel-head .panel-title')];
+  const old = mount.querySelector('.en-toc');
+  if (old) old.remove();
+  if (heads.length < 4) return;
+  const label = (h) => { const c = h.cloneNode(true); c.querySelectorAll('.pill, .en-open, .sr-only, .tag, button').forEach(x => x.remove()); return c.textContent.replace(/\s+/g, ' ').trim(); };
+  heads.forEach((h, n) => { h.closest('section').id = h.closest('section').id || `enSec${n}`; });
+  const nav = `<nav class="en-toc" aria-label="Mục trong thẻ">${heads.map((h, n) => `<button class="hm-chip" type="button" data-en-jump="${esc(h.closest('section').id)}">${esc(n ? label(h) : 'Tổng quan')}</button>`).join('')}</nav>`;
+  const verdict = mount.querySelector('#enVerdict');
+  (verdict || mount.querySelector('.en-crumbs')).insertAdjacentHTML('afterend', nav);
+  mount.querySelector('.en-toc').onclick = (e) => {
+    const b = e.target.closest('[data-en-jump]'), sec = b && document.getElementById(b.dataset.enJump);
+    if (sec) { sec.scrollIntoView({ block: 'start' }); sec.setAttribute('tabindex', '-1'); sec.focus({ preventScroll: true }); }
+  };
 }
 
 /* Conclusion of a host card (MASTER §1.2): its capacity level, then — once the timeline answers — its open events. */
@@ -233,11 +254,12 @@ function enImpactText(imp) {
   return `Nếu đối tượng này lỗi: ${parts.join(', ')}${imp.truncated ? ' (đã rút gọn)' : ''}.`;
 }
 
-function enCiHtml(ci) {
+function enCiHtml(ci, skip) {
   if (!ci) return '';
   const groups = new Map();
   ci.links.forEach(l => {
     const key = `${l.relation}:${l.direction}`;
+    if (key === skip) return;
     if (!groups.has(key)) groups.set(key, { label: (EN_REL[l.relation] || [l.relation, l.relation])[l.direction === 'out' ? 0 : 1], items: [] });
     groups.get(key).items.push(l);
   });

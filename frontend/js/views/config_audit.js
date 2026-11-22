@@ -129,6 +129,6 @@ function enConfigHtml(list) {
   if (!list || !list.length) return '';
   return `<section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Cấu hình</div>
       <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-nav-link="infra-config">Lệch cấu hình</button></div></div>
-    <ul class="en-links">${list.map(f => `<li>${f.exception ? uiTag('ngoại lệ') : uiLevelPill(f.level)} <b>${esc(f.label)}</b>${f.scope === 'cluster' ? ` (cluster ${esc(f.entity)})` : ''}
-      <span class="muted-sub">${esc(f.detail)} · ${esc(f.code)}${f.exception ? ` · chấp nhận đến ${esc(f.exception.until.split('-').reverse().join('/'))}` : ''}</span></li>`).join('')}</ul></section>`;
+    <ul class="en-links">${list.map(f => `<li>${f.exception ? uiTag('ngoại lệ') : uiLevelPill(f.level)} <b>${f.exception ? 'Chấp nhận lệch' : 'Chưa đạt'}: ${esc(f.label)}</b>${f.scope === 'cluster' ? ` (cluster ${esc(f.entity)})` : ''}
+      <span class="muted-sub">Hiện tại: ${esc(f.detail)} · ${esc(f.code)}${f.exception ? ` · chấp nhận đến ${esc(f.exception.until.split('-').reverse().join('/'))}` : ''}</span></li>`).join('')}</ul></section>`;
 }

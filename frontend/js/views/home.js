@@ -148,7 +148,7 @@ function homeDomainStrip(d) {
   d.items.filter(i => !i.ack).forEach(i => { if (!entryOf[i.source]) entryOf[i.source] = homeEntryOf(i); });
   const chip = (key, s) => `<button class="hm-chip${homeState.source === key ? ' active' : ''}" type="button" data-home-source="${esc(key)}" aria-pressed="${homeState.source === key}">
       <span class="hm-lv lv-${esc(s.worst ? HOME_LEVEL_TONE[s.worst] : 'ok')}" aria-hidden="true"></span>${esc(s.label)}${s.count ? ` <b>${esc(fmtInt(s.count))}</b>` : ''}
-      <span class="sr-only">: ${esc(s.worst ? HOME_LEVEL_TEXT[s.worst] : 'AN TOÀN')}${s.count ? `, ${fmtInt(s.count)} đối tượng` : ''}</span></button>`;
+      <span class="sr-only">: ${esc(s.worst ? HOME_LEVEL_TEXT[s.worst] : 'AN TOÀN')}${s.count ? `, ${fmtInt(s.count)} việc` : ''}</span></button>`;
   Object.entries(d.sources).forEach(([key, s]) => {
     if (!s.count) { safe.push(chip(key, s)); return; }
     const e = entryOf[key] || '';
@@ -190,7 +190,7 @@ function homeRender() {
       return `<li class="hm-row${i.ack ? ' is-done' : ''}" role="option" id="hm-${esc(btoa(unescape(encodeURIComponent(i.key))).replace(/[^a-zA-Z0-9]/g, ''))}" data-key="${esc(i.key)}" aria-selected="${i.key === homeState.selected}">
         <span class="hm-lv lv-${esc(HOME_LEVEL_TONE[i.level])}" aria-hidden="true"></span>
         <span class="hm-t">${esc(homeCleanTitle(i.title))}</span>
-        <span class="hm-r">${i.assignee ? `<b>${esc(i.assignee.displayName)}</b>` : '<b class="hm-none">Chưa giao</b>'}${esc(i.sourceLabel)}</span>
+        <span class="hm-r">${i.assignee ? `<b>${esc(i.assignee.displayName)}</b>` : ''}${esc(i.sourceLabel)}</span>
         <span class="hm-m">${esc(i.due ? `Hạn ${spDateSafe(i.due)} · ` : '')}${esc(homeBrief(sd.context))}</span>
         <span class="sr-only">Mức ${esc(i.levelLabel)}</span></li>`;
     }).join('') + (rest > 0 ? `<li class="hm-more" role="presentation"><button class="link-btn" type="button" data-home-more="${esc(lvl)}">Xem thêm ${esc(fmtInt(rest))} việc ${esc(label.toLowerCase())}</button></li>` : '');
@@ -338,6 +338,23 @@ function homeCounts(items) {
   };
   open.forEach(i => { const e = homeEntryOf(i); if (e) { bump(e, i.level); const by = per[e].by || (per[e].by = {}); by[i.sourceLabel] = (by[i.sourceLabel] || 0) + 1; } bump('home', i.level); });
   return { total: open.length, per };
+}
+
+/* Under a page verdict: the open inbox items of this page's menu entry (= its sidebar badge), by source.
+   `onItems(items)` runs first, so a page can let those items raise its own verdict. */
+function homeVerdictInbox(box, onItems) {
+  if (!box) return;
+  homeInboxOpen().then(d => {
+    const route = PAGE_ROUTE[activeNavId], e = route && route.entry && route.entry.key;
+    const items = e ? (d.items || []).filter(i => !i.ack && homeEntryOf(i) === e) : [];
+    if (onItems) onItems(items);
+    const v = box.matches('.verdict') ? box : box.querySelector('.verdict');
+    if (!items.length || !v || v.querySelector('.verdict-inbox')) return;
+    const by = new Map();
+    items.forEach(i => { const s = by.get(i.source) || { label: i.sourceLabel, page: HOME_SOURCE_PAGE[i.source] || i.page, n: 0 }; s.n += 1; by.set(i.source, s); });
+    v.insertAdjacentHTML('beforeend', `<p class="verdict-inbox"><a href="#/home">${esc(fmtInt(items.length))} việc mở trong Hộp việc</a>: ${[...by.values()]
+      .map(s => `<button class="link-btn" type="button" data-nav-link="${esc(s.page)}">${esc(s.label)} ${esc(fmtInt(s.n))}</button>`).join(' · ')}</p>`);
+  }).catch(() => { /* optional line */ });
 }
 
 function homeNavBadges(d) {

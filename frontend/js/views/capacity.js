@@ -59,12 +59,16 @@ function renderCapacityKpis() {
     : `Capacity ${worst.text.toLowerCase()}: CPU ${fmtNum(model.cpuPct, 0)} %, RAM ${fmtNum(model.ramPct, 0)} % của ngưỡng overcommit.`;
   box.innerHTML = uiVerdict(worst.cls, `${fmtInt(model.hostCount)} host · ${fmtInt(model.vmCount)} VM trong phạm vi`, sentence, [], 'Kết luận capacity')
     + uiKpiStrip(cards.map(c => ({ label: c.label, valueHtml: c.value, sub: c.sub, pct: c.pct, status: c.status, muted: c.muted, tip: c.tip })));
-  // The sidebar "Capacity N" counts open inbox items of this menu entry (e.g. resource contention), not overcommit:
-  // say so under the verdict, from the same shared /inbox copy as the badge.
-  if (typeof homeInboxOpen === 'function') homeInboxOpen().then(d => {
-    const n = (d.items || []).filter(i => !i.ack && i.source === 'contention').length, v = box.querySelector('.verdict');
-    if (n && v && !v.querySelector('.verdict-points')) v.insertAdjacentHTML('beforeend', `<ul class="verdict-points"><li>${esc(fmtInt(n))} VM / host nghẽn tài nguyên (CPU ready, co-stop, độ trễ disk) — <button class="link-btn" type="button" data-nav-link="cap-contention">Xem Nghẽn tài nguyên</button></li></ul>`);
-  }).catch(() => { /* optional line */ });
+  // The sidebar "Capacity N" counts open inbox items (resource contention): they raise the verdict, and the line under it
+  // repeats the badge's number, so the page never reads AN TOÀN next to a CẢNH BÁO badge.
+  if (typeof homeVerdictInbox === 'function') homeVerdictInbox(box, (items) => {
+    const rank = { crit: 0, bad: 1, warn: 2, ok: 3 };
+    const worse = items.filter(i => i.source === 'contention' && (rank[i.level] ?? 9) < (rank[worst.cls] ?? 9));
+    if (!worse.length) return;
+    const lv = worse.reduce((a, i) => (rank[i.level] < rank[a] ? i.level : a), worst.cls);
+    box.querySelector('.verdict').outerHTML = uiVerdict(lv, `${fmtInt(model.hostCount)} host · ${fmtInt(model.vmCount)} VM trong phạm vi`,
+      `Overcommit ${worst.text.toLowerCase()}, nhưng ${fmtInt(worse.length)} VM / host đang nghẽn tài nguyên (CPU ready, co-stop, độ trễ disk).`, [], 'Kết luận capacity');
+  });
 }
 
 function renderClusterTable() {

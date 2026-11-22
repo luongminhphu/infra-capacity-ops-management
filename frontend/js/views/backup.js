@@ -440,7 +440,7 @@ function renderBackupBody() {
   body.innerHTML = st.sub === 'jobs' ? bkJobs() : html(s);
   body.querySelectorAll('input[data-tri="some"]').forEach(i => { i.indeterminate = true; });
   refreshIcons();
-  if (st.sub === 'overview') { bkChartDaily(s); if (typeof aiGate === 'function') aiGate(body); }
+  if (st.sub === 'overview') { bkChartDaily(s); if (typeof aiGate === 'function') aiGate(body); if (typeof homeVerdictInbox === 'function') homeVerdictInbox(body); }
   if (st.sub === 'storage') bkChartStorage(s);
   if (st.sub === 'size') bkSizeBind(s);
   if (st.sub === 'jobs' && !st.jobs) bkLoadJobs();

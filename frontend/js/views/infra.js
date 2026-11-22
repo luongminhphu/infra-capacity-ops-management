@@ -288,6 +288,7 @@ function infraRender() {
           <button class="btn btn-ghost btn-sm" type="button" data-infra-reload><i data-lucide="refresh-cw"></i>Tải lại</button></div></div>
       <div id="infraBody">${body}</div>
     </section>`;
+  if (typeof homeVerdictInbox === 'function') homeVerdictInbox(mount);
   refreshIcons();
 }
 
