@@ -1,6 +1,7 @@
 """Trang chủ (hộp việc), Lịch việc & nhắc hạn, tuỳ chọn người dùng — super app SA2."""
 import datetime as dt
 import json
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
@@ -17,6 +18,8 @@ from ..spend.roles import has_role
 from ..shared.text import vn_g
 
 router = APIRouter(prefix="/api", tags=["home"])
+# docs/huong-dan-chi-tiet.md: repo root locally, /docs in the image (Dockerfile copies it next to /frontend)
+_GUIDE = Path(__file__).resolve().parents[3] / "docs" / "huong-dan-chi-tiet.md"
 MAX_PREFS_BYTES = 4096
 MAX_ACKS = 500
 
@@ -68,6 +71,15 @@ def _stored_prefs(row: Optional[UserPref]) -> Dict[str, Any]:
 
 def _iso(d: Optional[dt.date]) -> Optional[str]:
     return d.isoformat() if d else None
+
+
+@router.get("/help/guide")
+def help_guide(user: User = Depends(get_current_user)):
+    """The detailed user guide (Markdown) for the in-app help dialog; the client escapes everything it renders."""
+    try:
+        return {"markdown": _GUIDE.read_text(encoding="utf-8")}
+    except OSError:
+        raise HTTPException(status_code=404, detail="Bản cài này chưa kèm tài liệu hướng dẫn.") from None
 
 
 @router.get("/inbox")

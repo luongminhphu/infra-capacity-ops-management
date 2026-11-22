@@ -829,8 +829,7 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 /* Small multiples: no empty bordered cell at the end of a row. */
 .sm-grid{grid-template-columns:repeat(auto-fit,minmax(270px,1fr));}
 /* Backup: folded findings and the phone head fold. */
-.bk-more summary,.bk-head-fold summary{cursor:pointer;color:var(--text-brand);font-size:var(--fs-body-sm);padding:var(--space-2) 0;}
-@media (min-width:1024px){.bk-head-fold > summary{display:none;}}
+.bk-more summary{cursor:pointer;color:var(--text-brand);font-size:var(--fs-body-sm);padding:var(--space-2) 0;}
 /* Báo cáo: the Capacity options fold; their sections drop the card frame inside the fold. */
 .rpt-side-opts > summary{cursor:pointer;font-weight:var(--fw-semibold);}
 .rpt-side-opts[open] > summary{margin-bottom:var(--space-3);}
@@ -850,7 +849,7 @@ body[data-page="reports"] .validation-banner.info,body[data-page="report-archive
 /* Below 1024 px: 44 px touch targets (MASTER §5), the list → detail sheet holds the detail, the inbox list is right
    under the verdict (no jump link). */
 @media (max-width:1023px){
-  .hm-inc a,.en-crumbs a,.rpt-chip,.inc-more summary,.rpt-opts summary,.bk-more summary,.bk-head-fold summary,.hm-lead .link-btn,
+  .hm-inc a,.en-crumbs a,.rpt-chip,.inc-more summary,.rpt-opts summary,.bk-more summary,.hm-lead .link-btn,
   .verdict-more summary,.vcenter-status-row > *,.scope-quick-btn,.en-dl a,.infra-check,.en-open{display:inline-flex;align-items:center;min-height:44px;}
   .hm-sheet .hm-list,.hm-sheet .hm-rows{max-height:none;overflow:visible;}   /* one scroll: the page's, not a list inside it */
   .finding-filter-item{min-height:44px;}
@@ -882,3 +881,24 @@ body[data-page="reports"] .validation-banner.info,body[data-page="report-archive
 @media (max-width:640px){.en-dl{grid-template-columns:repeat(2,minmax(0,1fr));}}
 /* Inbox detail: air between the page jump and the next heading. */
 .hm-d-jump{margin-bottom:var(--space-3);}
+/* Page title + ⓘ (the page sentence on demand, instead of a paragraph under every title). */
+.topbar-h1{display:flex;align-items:center;gap:6px;min-width:0;}
+.topbar-h1 h1{min-width:0;}
+/* Page-owned scope controls in the strip (Backup: server, period, exports). */
+.scope-extra{flex:1 1 auto;min-width:0;}
+.scope-extra:empty{display:none;}
+@media (max-width:640px){.topbar-scope:not(.is-open) .scope-extra .lic-head-row{display:none;}}   /* behind the shared "Phạm vi" button */
+.scope-extra .lic-head-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-2);}
+.scope-extra .panel-toolbar{margin:0;}
+/* In-app guide. */
+.guide{max-width:78ch;font-size:var(--fs-body-sm);line-height:var(--lh-body-sm);}
+.guide .guide-h{margin:var(--space-5) 0 var(--space-2);scroll-margin-top:var(--space-3);}
+.guide p,.guide ul{margin:0 0 var(--space-2);}
+.guide .guide-row{color:var(--text-secondary);}
+.guide pre{white-space:pre-wrap;font-size:var(--fs-caption);}
+/* Phones: the detail's actions in one row of three (it took two rows). */
+@media (max-width:1023px){
+  .hm-split.hm-open .hm-d-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2);}
+  .hm-split.hm-open .hm-d-actions > *{width:100%;justify-content:center;white-space:normal;text-align:center;}
+  .hm-split.hm-open .hm-d-actions .hm-assign{grid-column:1 / -1;}
+}

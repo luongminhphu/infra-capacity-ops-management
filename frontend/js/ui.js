@@ -397,15 +397,16 @@ async function uiDownload(url, options = {}, fallbackName = 'download') {
   if (typeof ownerScopeApply === 'function') url = ownerScopeApply(url);       // PDF / Excel follow the owner filter
   const headers = new Headers(options.headers || undefined);
   if (reportArchiveOn()) headers.set('X-ICO-Archive', '1');
-  const res = await fetch(url, { credentials: 'include', ...options, headers });
+  let res;
+  try { res = await fetch(url, { credentials: 'include', ...options, headers }); } catch (err) { throw apiError(0); }
   if (res.status === 401) {
     if (window.onApiUnauthorized) window.onApiUnauthorized();
     throw new ApiError(401, 'Phiên đăng nhập đã hết hạn.');
   }
   if (!res.ok) {
-    let detail = `Lỗi tải file (${res.status})`;
+    let detail = '';
     try { const data = await res.json(); if (data && data.detail) detail = data.detail; } catch (err) { /* not JSON */ }
-    throw new ApiError(res.status, detail);
+    throw apiError(res.status, detail, res);
   }
   const cd = res.headers.get('Content-Disposition') || '';
   const utf = /filename\*=UTF-8''([^;]+)/i.exec(cd);
@@ -430,9 +431,12 @@ function uiLoading(text = 'Đang tải…') {
   return `<div class="empty-note ui-loading" role="status" aria-busy="true">${esc(text)}</div>`;
 }
 function uiError(text, retryAttr, actions) {     // actions: trusted HTML (buttons / links built by the caller) — the way forward
-  return `<div class="empty-note tone-crit ui-error" role="alert"><p>${esc(text)}</p>${retryAttr || actions ? `<p class="ui-error-act">${
-    retryAttr ? `<button class="btn btn-secondary btn-sm" type="button" ${retryAttr}>Thử lại</button>` : ''}${actions || ''}</p>` : ''}</div>`;
+  // never a dead end: without the caller's retry / actions the box offers a reload of the page
+  const retry = retryAttr ? `<button class="btn btn-secondary btn-sm" type="button" ${retryAttr}>Thử lại</button>`
+    : actions ? '' : '<button class="btn btn-secondary btn-sm" type="button" data-ui-reload>Tải lại trang</button>';
+  return `<div class="empty-note tone-crit ui-error" role="alert"><p>${esc(text)}</p><p class="ui-error-act">${retry}${actions || ''}</p></div>`;
 }
+document.addEventListener('click', (e) => { if (e.target.closest('[data-ui-reload]')) location.reload(); });
 /* Empty table body: one full-width row. */
 function uiEmptyRow(colspan, text) {
   return `<tr><td colspan="${Number(colspan) || 1}" class="empty-note">${esc(text)}</td></tr>`;
@@ -582,6 +586,32 @@ function uiSmallMultiples(rows, opts = {}) {
 }
 
 /* Common Chart.js scales / legend in design tokens (grid, axis ink, product font). */
+/* Chart.js plugin: dashed threshold lines with a label. options.plugins.annotationThreshold =
+   { value, label, color } or { axis: 'x' | 'y', lines: [{ value, label, color }] } (axis 'x' = vertical lines, horizontal bars). */
+const uiThresholdPlugin = {
+  id: 'annotationThreshold',
+  afterDraw(chart, _args, opts) {
+    if (!opts) return;
+    const lines = opts.lines || (opts.value === undefined ? [] : [opts]);
+    const axis = opts.axis || 'y', sc = chart.scales[axis], area = chart.chartArea, ctx = chart.ctx;
+    if (!sc) return;
+    lines.forEach(l => {
+      if (l.value > sc.max) return;
+      const px = sc.getPixelForValue(l.value), color = l.color || chartPalette().crit;
+      ctx.save();
+      ctx.setLineDash([5, 4]); ctx.strokeStyle = color; ctx.lineWidth = 1.2; ctx.beginPath();
+      if (axis === 'x') { ctx.moveTo(px, area.top); ctx.lineTo(px, area.bottom); } else { ctx.moveTo(area.left, px); ctx.lineTo(area.right, px); }
+      ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = color; ctx.font = '600 10px sans-serif';
+      if (axis === 'x') {     // label right of the line, or left of it when it would leave the plot
+        const right = px + 4 + ctx.measureText(l.label || '').width <= area.right;
+        ctx.textAlign = right ? 'left' : 'right'; ctx.fillText(l.label || '', right ? px + 4 : px - 4, area.top + 10);
+      }
+      else { ctx.textAlign = 'right'; ctx.fillText(l.label || '', area.right - 4, px - 4); }
+      ctx.restore();
+    });
+  },
+};
+
 function uiChartBase(colors, extra = {}) {
   return Object.assign({ maintainAspectRatio: false, responsive: true,
     plugins: { legend: { labels: { color: colors.text, boxWidth: 12, boxHeight: 12 } } },

@@ -345,3 +345,10 @@ def test_backup_finding_title_names_its_entity_once(monkeypatch):
         {"severity": "critical", "area": "Lịch", "entity": "WIN-FS", "title": "WIN-FS: 2 đêm backup thiếu / lỗi", "detail": ""},
         {"severity": "warning", "area": "Storage", "entity": "pool-b", "title": "Disk pool 85%", "detail": ""}]})
     assert sorted(i["title"] for i in inbox.backup_items(None)) == ["Disk pool 85% — pool-b", "WIN-FS: 2 đêm backup thiếu / lỗi"]
+
+
+def test_help_guide_served_to_signed_in_users(app_, admin):  # noqa: F811
+    from fastapi.testclient import TestClient
+    r = admin.get("/api/help/guide")
+    assert r.status_code == 200 and r.json()["markdown"].startswith("# ICO")
+    assert TestClient(app_).get("/api/help/guide").status_code == 401

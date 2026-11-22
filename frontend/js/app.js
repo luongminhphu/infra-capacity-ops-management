@@ -107,7 +107,7 @@ function syncNavState() {
   const groupEl = $('#pageGroup'); if (groupEl) { groupEl.textContent = route ? route.group.label : ''; groupEl.hidden = !groupEl.textContent; }
   const title = route ? route.entry.label : item.title;
   const titleEl = $('#pageTitle'); if (titleEl) titleEl.textContent = title;
-  const descEl = $('#pageDesc'); if (descEl) descEl.textContent = item.desc;
+  const info = $('#pageInfo'); if (info) info.innerHTML = item.desc ? uiInfo(item.desc, title) : '';   // the page sentence, on demand
   document.title = `${route && route.entry.tabs.length > 1 ? `${route.tab} — ${title}` : title} — Infra Capacity Ops Management`;
   renderPageTabs(route);
   updateScopeControls(item);
@@ -151,7 +151,8 @@ function showShortcuts() {
   const row = ([k, t]) => `<div class="sp-dl-item"><dt>${k.split(' ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</dt><dd>${esc(t)}</dd></div>`;
   uiPanelDialog('Phím tắt', `<dl class="sp-dl kb-sheet">${[['Ctrl K', 'Tìm host, VM, datastore, serial'], ['J K', 'Chuyển dòng trong danh sách (cũng ↑ ↓, Home, End)'],
     ['Enter', 'Vào khung chi tiết'], ['E', 'Hộp việc: đánh dấu xong'], ['H', 'Hộp việc: ẩn 7 ngày'], ['← →', 'Chuyển tab trên thẻ đối tượng'],
-    ['Esc', 'Đóng hộp thoại / chi tiết'], ['?', 'Mở bảng này']].map(row).join('')}</dl>`, '<button class="btn btn-secondary btn-sm" type="button" data-sp-close>Đóng</button>');
+    ['Esc', 'Đóng hộp thoại / chi tiết'], ['?', 'Mở bảng này']].map(row).join('')}</dl>`,
+    '<button class="btn btn-secondary btn-sm" type="button" data-open-guide><i data-lucide="book-open"></i>Hướng dẫn sử dụng</button><span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>');
 }
 document.addEventListener('keydown', (e) => {
   if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
@@ -159,11 +160,50 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault();
   showShortcuts();
 });
-document.addEventListener('click', (e) => { if (e.target.closest('#btnShortcuts')) showShortcuts(); });
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#btnShortcuts')) showShortcuts();
+  else if (e.target.closest('#btnGuide, [data-open-guide]')) showGuide();
+});
+
+/* In-app guide (docs/huong-dan-chi-tiet.md): Markdown → escaped HTML (headings, lists, tables as text, **bold**, `code`;
+   links keep their text only), opened at the section of the current menu entry. */
+let guideMarkdown = null;
+function guideHtml(md) {
+  const inline = (t) => esc(t).replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
+  const out = []; let list = false, pre = null;
+  const close = () => { if (list) { out.push('</ul>'); list = false; } };
+  md.split('\n').forEach(line => {
+    if (/^\s*```/.test(line)) { if (pre === null) { close(); pre = []; } else { out.push(`<pre>${esc(pre.join('\n'))}</pre>`); pre = null; } return; }
+    if (pre !== null) { pre.push(line); return; }
+    const h = /^(#{1,4})\s+(.*)$/.exec(line);
+    if (h) { close(); const lv = Math.min(4, h[1].length + 1); out.push(`<h${lv} class="guide-h">${inline(h[2])}</h${lv}>`); return; }
+    const li = /^\s*[-*]\s+(.*)$/.exec(line);
+    if (li) { if (!list) { out.push('<ul>'); list = true; } out.push(`<li>${inline(li[1])}</li>`); return; }
+    close();
+    if (/^\s*\|/.test(line)) { out.push(`<p class="guide-row">${inline(line.replace(/^\s*\||\|\s*$/g, '').split('|').map(c => c.trim()).filter(c => !/^-+$/.test(c)).join(' · '))}</p>`); return; }
+    if (line.trim()) out.push(`<p>${inline(line.replace(/^>\s?/, ''))}</p>`);
+  });
+  close();
+  return out.join('');
+}
+async function showGuide() {
+  uiPanelDialog('Hướng dẫn sử dụng', uiLoading(), '<button class="btn btn-secondary btn-sm" type="button" data-sp-close>Đóng</button>');
+  const box = $('#spDialogBody .sp-dialog-body');
+  try {
+    guideMarkdown = guideMarkdown || (await apiRequest('/help/guide')).markdown;
+    box.innerHTML = `<div class="guide">${guideHtml(guideMarkdown)}</div>`;
+    // the section of the open page: a heading that starts with its menu label ("Backup & DR" → "Backup — …"); none → the top
+    const route = PAGE_ROUTE[activeNavId], want = String((route && route.entry.label) || '').toLowerCase().split(' & ')[0].trim();
+    const hit = want && [...box.querySelectorAll('.guide-h')].find(h => h.textContent.toLowerCase().replace(/^[\d.\s]+/, '').startsWith(want));
+    if (hit) hit.scrollIntoView({ block: 'start' });
+  } catch (err) { box.innerHTML = uiError(err.message); }
+}
 
 /* Show only the global filters that apply to the current page. */
 function updateScopeControls(item) {
   const scope = new Set(item.scope || []);
+  const extra = $('#scopeExtra');                 // page-owned scope controls (Backup: server, period, exports) leave with their page
+  if (extra && extra.dataset.view && extra.dataset.view !== item.view) { extra.innerHTML = ''; delete extra.dataset.view; }
   $$('#topbarScope [data-scope]').forEach(el => el.classList.toggle('hidden', !scope.has(el.dataset.scope)));
   const bar = $('#topbarScope');
   if (bar) bar.classList.toggle('hidden', scope.size === 0);

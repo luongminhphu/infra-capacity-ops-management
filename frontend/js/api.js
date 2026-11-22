@@ -13,6 +13,23 @@ class ApiError extends Error {
   }
 }
 
+/* Every failed call says what happened and what to do next (one place for pages, dialogs and downloads):
+   the server's detail when it gave one, otherwise the cause by status; a server fault also carries the request id
+   an admin traces in Hệ thống → Nhật ký. */
+function apiError(status, detail, res) {
+  const rid = res && res.headers.get('X-Request-ID');
+  const why = {
+    0: 'Không kết nối được máy chủ ICO (mạng, VPN hoặc máy chủ đang khởi động lại). Kiểm tra kết nối rồi thử lại.',
+    403: 'Tài khoản của bạn không có quyền với mục này. Cần quyền thì hỏi quản trị viên ICO.',
+    404: 'Không tìm thấy dữ liệu này: có thể đã bị xoá hoặc link đã cũ. Mở lại từ menu hoặc tìm bằng Ctrl K.',
+    409: 'Dữ liệu vừa được người khác sửa. Tải lại trang rồi làm lại.',
+    413: 'File quá lớn. Chọn file nhỏ hơn rồi tải lên lại.',
+    429: 'Gửi quá nhiều yêu cầu. Đợi một phút rồi thử lại.',
+  }[status] || (status >= 500 ? 'Máy chủ ICO gặp lỗi khi xử lý. Thử lại sau ít phút; lặp lại thì báo quản trị viên.' : `Yêu cầu không hợp lệ (${status}).`);
+  const text = typeof detail === 'string' && detail.trim() ? detail.trim() : why;
+  return new ApiError(status, status >= 500 && rid ? `${text} Mã yêu cầu: ${rid}.` : text);
+}
+
 /* One retry for a read (GET) that met a pod restarting during a deploy (network error, 502 / 504) or a busy pod (503 +
    Retry-After): it is safe to repeat, and the user sees the page instead of an error. Writes are never retried. */
 const API_RETRY_STATUS = new Set([502, 503, 504]);
@@ -33,11 +50,14 @@ async function apiFetch(url, init) {
 
 async function apiRequest(path, options = {}) {
   if (typeof ownerScopeApply === 'function') path = ownerScopeApply(path);     // owner filter on scoped pages (G2c)
-  const res = await apiFetch(API_BASE + path, {
-    credentials: 'include',
-    headers: options.body instanceof FormData ? undefined : { 'Content-Type': 'application/json' },
-    ...options,
-  });
+  let res;
+  try {
+    res = await apiFetch(API_BASE + path, {
+      credentials: 'include',
+      headers: options.body instanceof FormData ? undefined : { 'Content-Type': 'application/json' },
+      ...options,
+    });
+  } catch (err) { throw apiError(0); }
 
   if (res.status === 401) {
     // Session expired or not authenticated — bounce back to login screen.
@@ -51,10 +71,7 @@ async function apiRequest(path, options = {}) {
     try { data = JSON.parse(text); } catch { data = text; }
   }
 
-  if (!res.ok) {
-    const message = (data && data.detail) ? data.detail : `Lỗi API (${res.status})`;
-    throw new ApiError(res.status, message);
-  }
+  if (!res.ok) throw apiError(res.status, data && data.detail, res);
   return data;
 }
 
