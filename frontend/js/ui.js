@@ -59,7 +59,7 @@ function uiSheetSet(split, on) {
   if (lb) lb.focus();
 }
 document.addEventListener('keydown', (e) => {     // list keys typed on the page go to the visible list (the hint row promises it)
-  if (e.ctrlKey || e.metaKey || e.altKey || !/^[jkeh]$/i.test(e.key)) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || !/^[jkehn]$/i.test(e.key)) return;
   if (e.target !== document.body && e.target !== document.documentElement) return;
   const lb = [...document.querySelectorAll('#mainContent [role="listbox"]')].find(x => x.offsetParent);
   if (!lb || document.querySelector('dialog[open]')) return;
@@ -430,11 +430,13 @@ function uiNote(text, tone) {
 function uiLoading(text = 'Đang tải…') {
   return `<div class="empty-note ui-loading" role="status" aria-busy="true">${esc(text)}</div>`;
 }
-function uiError(text, retryAttr, actions) {     // actions: trusted HTML (buttons / links built by the caller) — the way forward
-  // never a dead end: without the caller's retry / actions the box offers a reload of the page
+/* An error block: glyph + title + the cause (readable without colour, MASTER §3) + a way on. actions: trusted HTML (buttons /
+   links built by the caller); without retry / actions it offers a reload, so an error is never a dead end. */
+function uiError(text, retryAttr, actions, title = 'Không hiển thị được nội dung này') {
   const retry = retryAttr ? `<button class="btn btn-secondary btn-sm" type="button" ${retryAttr}>Thử lại</button>`
     : actions ? '' : '<button class="btn btn-secondary btn-sm" type="button" data-ui-reload>Tải lại trang</button>';
-  return `<div class="empty-note tone-crit ui-error" role="alert"><p>${esc(text)}</p><p class="ui-error-act">${retry}${actions || ''}</p></div>`;
+  return `<div class="ui-error" role="alert"><p class="ui-error-t">${esc(title)}</p><p class="ui-error-why">${esc(text)}</p>
+    <p class="ui-error-act">${retry}${actions || ''}</p></div>`;
 }
 document.addEventListener('click', (e) => { if (e.target.closest('[data-ui-reload]')) location.reload(); });
 /* Empty table body: one full-width row. */
@@ -611,6 +613,15 @@ const uiThresholdPlugin = {
     });
   },
 };
+
+/* Scroll the menu (not the page) so the open entry is visible: the last entries sit under the footer on short screens. */
+function uiRevealInNav(item) {
+  const nav = item && item.closest('#mainNav');
+  if (!nav) return;
+  const r = item.getBoundingClientRect(), n = nav.getBoundingClientRect();
+  if (r.bottom > n.bottom) nav.scrollTop += r.bottom - n.bottom + 8;
+  else if (r.top < n.top) nav.scrollTop -= n.top - r.top + 8;
+}
 
 function uiChartBase(colors, extra = {}) {
   return Object.assign({ maintainAspectRatio: false, responsive: true,

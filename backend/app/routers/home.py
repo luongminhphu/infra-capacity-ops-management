@@ -18,8 +18,8 @@ from ..spend.roles import has_role
 from ..shared.text import vn_g
 
 router = APIRouter(prefix="/api", tags=["home"])
-# docs/huong-dan-chi-tiet.md: repo root locally, /docs in the image (Dockerfile copies it next to /frontend)
-_GUIDE = Path(__file__).resolve().parents[3] / "docs" / "huong-dan-chi-tiet.md"
+# docs/huong-dan-su-dung.md (the user guide, not the technical one): repo root locally, /docs in the image (Dockerfile copies it next to /frontend)
+_GUIDE = Path(__file__).resolve().parents[3] / "docs" / "huong-dan-su-dung.md"
 MAX_PREFS_BYTES = 4096
 MAX_ACKS = 500
 

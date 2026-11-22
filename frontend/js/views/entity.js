@@ -39,7 +39,7 @@ async function renderEntityView() {
   }
   catch (err) {        // a stale link (Discord, email, PDF): say so and offer the two ways on
     mount.innerHTML = `<section class="panel">${uiError(err.message, '', `<button class="btn btn-secondary btn-sm" type="button" data-en-find><i data-lucide="search"></i>Tìm đối tượng (Ctrl K)</button>
-      <a class="btn btn-ghost btn-sm" href="#/assets">Về Kiểm kê</a>`)}</section>`;
+      <a class="btn btn-ghost btn-sm" href="#/assets">Về Kiểm kê</a>`, 'Không tìm thấy đối tượng')}</section>`;
     const f = mount.querySelector('[data-en-find]');
     if (f) f.onclick = () => openPalette();
     refreshIcons();

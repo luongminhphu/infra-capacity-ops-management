@@ -51,12 +51,12 @@ function incListHtml(list, ordered, stats) {
   const changed = Object.keys(INC_DEFAULT).some(k => incState[k] !== INC_DEFAULT[k]);
   const filters = `<div class="inc-filters">
       <div class="hm-views" role="group" aria-label="Trạng thái">${[['active', 'Chưa đóng'], ['open', 'Đang mở'], ['acked', 'Đã nhận'], ['resolved', 'Đã đóng'], ['', 'Tất cả']].map(([v, t]) => view(v, t)).join('')}</div>
-      ${changed ? '<button class="link-btn" type="button" data-inc-reset>Xoá bộ lọc</button>' : ''}</div>
+      ${changed ? '<button class="link-btn" type="button" data-inc-reset>Xoá bộ lọc</button>' : ''}
     <details class="rpt-opts inc-more"${extra ? ' open' : ''}><summary><i data-lucide="sliders-horizontal"></i>Thêm bộ lọc${extra ? ` (${extra})` : ''}</summary>
       <div class="hm-chips inc-level" role="group" aria-label="Mức">${[['', 'Mọi mức'], ['crit', 'VƯỢT NGƯỠNG'], ['bad', 'CẢNH BÁO'], ['warn', 'THEO DÕI']].map(([v, t]) => chip('level', v, t)).join('')}</div>
       <div class="form-grid-aligned">
       ${sel('source', 'Nguồn', [['', 'Mọi nguồn'], ...list.sources.map(s => [s.key, s.label])])}
-      ${sel('days', 'Mở trong', [['', 'Mọi thời gian'], ['1', '24 giờ qua'], ['7', '7 ngày qua'], ['30', '30 ngày qua'], ['90', '90 ngày qua']])}</div></details>`;
+      ${sel('days', 'Mở trong', [['', 'Mọi thời gian'], ['1', '24 giờ qua'], ['7', '7 ngày qua'], ['30', '30 ngày qua'], ['90', '90 ngày qua']])}</div></details></div>`;
   // Same list as the inbox: grouped by level, one line of facts, the object only when the incident has one.
   const groups = ['crit', 'bad', 'warn'].map(lvl => {
     const g = ordered.filter(i => i.level === lvl);
@@ -82,11 +82,11 @@ function incListHtml(list, ordered, stats) {
     ? `${fmtInt(open.length)} sự cố chưa đóng, ${fmtInt(open.filter(i => i.level === worstLv).length)} ở mức ${String((UI_LEVELS[worstLv] || [])[1] || '').toLowerCase()}; ${fmtInt(open.filter(i => i.status === 'open').length)} chưa ai nhận.`
     : 'Không có sự cố nào đang mở.', [], 'Kết luận sự cố');
   return `${verdict}<section class="panel"><div class="panel-title" role="heading" aria-level="2">Danh sách sự cố</div>
-      <p class="panel-sub">Sự cố mở khi một đối tượng chuyển sang THEO DÕI trở lên và tự đóng khi mọi sự kiện của nó hết.</p>
+      <p class="panel-sub inc-sub">Sự cố mở khi một đối tượng chuyển sang THEO DÕI trở lên và tự đóng khi mọi sự kiện của nó hết.</p>
       ${filters}
       <div class="hm-split hm-sheet cp-split">
         <div class="hm-list">${groups ? `<ul class="hm-rows" id="incList" role="listbox" tabindex="0" aria-label="Sự cố, sắp theo mức">${groups}</ul>` : uiEmpty('Không có sự cố khớp bộ lọc.')}
-          <p class="hm-hint"><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span><span>${esc(fmtInt(ordered.length))} sự cố${list.truncated ? ' (500 mới nhất)' : ''}</span></p></div>
+          <p class="hm-hint"><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span><span><kbd>E</kbd> đóng</span><span><kbd>N</kbd> nhận</span><span>${esc(fmtInt(ordered.length))} sự cố${list.truncated ? ' (500 mới nhất)' : ''}</span></p></div>
         <div class="hm-detail" id="incDetail" aria-live="polite">${uiEmpty('Chọn một sự cố ở danh sách bên trái.')}</div>
       </div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Thống kê 6 tháng</div>
@@ -124,7 +124,7 @@ async function incSelect(id, focus, open) {
   } catch (err) {
     if (incState.sel !== String(id)) return;
     box.innerHTML = uiError(`${err.message} Link có thể đã cũ: sự cố được giữ 13 tháng.`, '',
-      '<button class="btn btn-secondary btn-sm" type="button" data-inc-reset>Về danh sách sự cố</button>');
+      '<button class="btn btn-secondary btn-sm" type="button" data-inc-reset>Về danh sách sự cố</button>', 'Không mở được sự cố này');
   }
 }
 
@@ -137,9 +137,9 @@ function incEventsHtml(events) {
 
 function incDetailHtml(i, imp) {
   const act = i.status === 'resolved' ? '' : `<div class="hm-d-actions">
-      ${i.status === 'open' ? '<button class="btn btn-primary btn-sm" type="button" data-inc-act="ack">Nhận xử lý</button>' : ''}
-      <button class="btn btn-secondary btn-sm" type="button" data-inc-act="assign">Giao việc</button>
-      <button class="btn btn-secondary btn-sm" type="button" data-inc-act="resolve">Đóng sự cố</button></div>`;
+      <button class="btn btn-primary btn-sm" type="button" data-inc-act="resolve"><i data-lucide="check"></i>Đóng sự cố <kbd>E</kbd></button>
+      ${i.status === 'open' ? '<button class="btn btn-secondary btn-sm" type="button" data-inc-act="ack">Nhận xử lý <kbd>N</kbd></button>' : ''}
+      <button class="btn btn-secondary btn-sm" type="button" data-inc-act="assign">Giao việc</button></div>`;
   const facts = [['Trạng thái', uiTag(INC_STATUS[i.status] || i.status)], ...(i.ci ? [['Đối tượng', incCi(i.ci)]] : []), ...(i.root ? [['Gốc sự cố', incCi(i.root)]] : []),
     ['Nhận', i.ackedAt ? `${esc(uiDateTime(i.ackedAt, 'short'))} · ${esc(i.ackedBy || '')}` : 'chưa ai nhận'], ...(i.assignee ? [['Người xử lý', esc(i.assignee)]] : []),
     ...(i.resolvedAt ? [['Đóng', `${esc(uiDateTime(i.resolvedAt, 'short'))} · ${esc(i.resolvedBy === 'system' ? 'tự động (mọi sự kiện đã hết)' : i.resolvedBy || '')}`]] : []),
@@ -176,7 +176,7 @@ function incBind(mount) {
         if (who === null) return;
         body = { assignee: who };
       } else if (action === 'resolve') {
-        const note = await uiPrompt(`Đóng sự cố #${id} cho mọi người? Ghi nguyên nhân / cách xử lý (bỏ qua để huỷ).`);
+        const note = await uiPrompt(`Đóng sự cố #${id} cho mọi người? Ghi nguyên nhân / cách xử lý (có thể để trống).`, '', { okLabel: 'Đóng sự cố' });
         if (note === null) return;
         body = { note };
       }
@@ -192,7 +192,12 @@ function incBind(mount) {
     if (row && !e.target.closest('a')) incSelect(row.dataset.inc, false, true);
   });
   mount.addEventListener('keydown', (e) => {
-    if (e.target.id === 'incList') uiListKeys(e, 'inc', incState.sel, incSelect, () => uiFocusDetail('#incDetail'));
+    if (e.target.id !== 'incList') return;
+    // E closes, N picks up the selected incident: the same keys and order as the inbox (E = xong)
+    const act = !e.ctrlKey && !e.metaKey && !e.altKey && { e: 'resolve', n: 'ack' }[e.key.toLowerCase()];
+    const btn = act && $(`#incDetail [data-inc-act="${act}"]`);
+    if (btn) { e.preventDefault(); btn.click(); return; }
+    uiListKeys(e, 'inc', incState.sel, incSelect, () => uiFocusDetail('#incDetail'));
   });
 }
 

@@ -44,9 +44,15 @@ def _since(db: Session, cfg: NetBackupConfig, settings: Settings, now: dt.dateti
     return since
 
 
-def _known_vm_names(db: Session, settings: Settings) -> List[str]:
+def _known_vm_names(db: Session, settings: Optional[Settings]) -> List[str]:
     _, vms, _ = data_access.get_latest_combined(db, include_import=True)
-    return [v["vm"] for v in vms if v.get("vm")]
+    names = [v["vm"] for v in vms if v.get("vm")]
+    if names or settings is None:
+        return names
+    # The first poll syncs NetBackup beside vCenter, before any inventory is stored: read the demo vCenters directly
+    # (deterministic), or the demo clients get made-up names that match no VM and coverage reads 0 %.
+    from ..vcenter import demo_generator as vc_demo
+    return [v["vm"] for c in settings.vcenters() if c.demo for v in vc_demo.collect_inventory(c)[1] if v.get("vm")]
 
 
 def _job_columns(j: Dict[str, Any]) -> Dict[str, Any]:

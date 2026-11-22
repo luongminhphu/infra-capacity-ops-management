@@ -1,0 +1,139 @@
+# Hướng dẫn sử dụng ICO
+
+Tài liệu ngắn cho người dùng: mỗi mục là một trang trên menu, viết theo việc cần làm. Nút **Hướng dẫn sử dụng** mở đúng mục của trang đang xem.
+
+## Bắt đầu
+
+**Đọc mức trạng thái.** Mọi trang dùng cùng 4 mức, luôn có biểu tượng và chữ:
+
+- **AN TOÀN**: không cần làm gì.
+- **THEO DÕI**: còn dư địa nhưng đang tiến gần ngưỡng; xem lại trong tuần.
+- **CẢNH BÁO**: cần lên kế hoạch xử lý.
+- **VƯỢT NGƯỠNG**: xử lý ngay.
+
+**Đọc một trang.** Đầu trang là khối kết luận: một câu nói tình hình và mức của nó. Bên dưới là số liệu chứng minh. Nút ⓘ cạnh tên trang và cạnh số liệu giải thích cách tính.
+
+**Phạm vi.** Dải *Phạm vi* ngay dưới tab chọn vCenter, cluster, host (Backup: máy chủ backup và kỳ thống kê). Số liệu, báo cáo PDF / Excel đều theo phạm vi đang chọn. Trên điện thoại, bấm nút *Phạm vi* để mở.
+
+**Phím tắt.** `Ctrl K` tìm host, VM, IP, serial hoặc trang. `J` / `K` chuyển dòng trong danh sách, `Enter` mở, `Esc` đóng. Bấm `?` để xem đủ phím.
+
+**Khi gặp lỗi.** Hộp lỗi nói nguyên nhân và có nút đi tiếp (*Thử lại*, *Tải lại trang*, về danh sách). Lỗi máy chủ kèm *Mã yêu cầu*: gửi mã này cho quản trị viên để tra nhật ký.
+
+## Trang chủ
+
+**Xử lý việc buổi sáng.**
+
+1. Mở *Trang chủ → Hôm nay*. Câu kết luận nói có bao nhiêu việc mới hoặc nặng hơn trong 24 giờ.
+2. Hộp việc gom mọi việc cần làm của các trang (capacity, sức khoẻ, backup, cấu hình, chi phí…), nhóm theo mức.
+3. Chọn một việc (`J` / `K`): khung bên phải nói chuyện gì xảy ra, nên làm gì, và nút sang trang chi tiết.
+4. Xong thì bấm *Đánh dấu xong* (`E`). Chưa xử lý được ngay thì *Ẩn 7 ngày* (`H`). Thông báo dưới màn hình có nút *Hoàn tác*.
+5. Việc có *Sự cố #N* đang mở: đánh dấu xong sẽ hỏi đóng luôn sự cố đó cho mọi người. Huỷ thì chỉ việc của bạn được đánh dấu xong.
+
+**Giao việc.** Bấm *Giao việc* rồi chọn người; người đó thấy việc ở chế độ xem *Giao cho tôi*.
+
+**Điều hành.** Tab *Điều hành* tóm tắt cho quản lý: điểm sức khoẻ, dư địa capacity, chi phí, việc nặng nhất.
+
+**Lịch hạn.** Tab *Lịch hạn* liệt kê hạn hợp đồng, thanh toán, bảo hành theo ngày.
+
+## Capacity
+
+**Còn đủ tài nguyên không?** Câu kết luận nói CPU / RAM đang ở mức nào so với ngưỡng overcommit (số vCPU / RAM cấp cho VM chia cho tài nguyên vật lý).
+
+- Thanh ngang: phần tô là mức dùng; vạch mảnh là 80 % ngưỡng (bắt đầu THEO DÕI), vạch đậm là ngưỡng.
+- *Theo cluster*: cluster nào sắp đầy. *10 host dùng nhiều nhất*: host nào nóng nhất.
+- Tab *Phát hiện*: danh sách host / cluster vượt ngưỡng, VM nhàn rỗi, VM tắt lâu, VM cấp dư; mỗi dòng có khuyến nghị.
+- Tab *Nghẽn tài nguyên*: VM chờ CPU (ready, co-stop), độ trễ disk, balloon / swap RAM.
+- Tab *Xu hướng & biến động*: thay đổi theo thời gian, VM mới / bị xoá / đổi cấu hình.
+
+Ngưỡng đổi ở *Cài đặt → Tiêu chí & ngưỡng*.
+
+## Sức khoẻ hạ tầng
+
+Một trang cho datastore, snapshot VM, alarm vCenter, mảng lưu trữ, cảm biến host và máy chủ Dell.
+
+- **Datastore sắp đầy**: cột *Dự báo đầy* tính theo tốc độ tăng gần đây.
+- **Snapshot VM**: snapshot cũ hoặc lớn làm chậm VM và tốn chỗ; xoá trên vCenter sau khi xác nhận với owner.
+- **Máy chủ Dell (OME)**: linh kiện lỗi, firmware lệch baseline, bảo hành sắp hết.
+
+ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
+
+## Backup & DR
+
+**Backup đêm qua có ổn không?** Câu kết luận đếm các nhóm vấn đề; 4 ô số: tỷ lệ thành công, client đạt RPO, độ phủ VM, disk pool đầy nhất.
+
+- *Client & RPO*: client nào quá RPO (thời gian tối đa được phép mất dữ liệu). Mở một client để xem điểm khôi phục.
+- *Job backup*: lọc job lỗi theo mã, xem gợi ý xử lý.
+- *Tuân thủ lịch*: đêm nào thiếu backup theo lịch đã khai.
+- *Độ phủ VM*: VM đang chạy chưa có bản backup thành công.
+- *Khôi phục & DR*: bản khôi phục mới nhất, bản bất biến (WORM), diễn tập khôi phục.
+
+Đổi máy chủ backup và kỳ thống kê ở dải *Phạm vi*; xuất Excel / PDF ở cùng chỗ.
+
+## Sự cố & thay đổi
+
+**Sự cố** gom các cảnh báo liên quan đến cùng một đối tượng thành một mục, tự đóng khi mọi cảnh báo hết.
+
+1. Chọn sự cố (`J` / `K`). Khung chi tiết có diễn biến, đối tượng bị ảnh hưởng, thay đổi trong 24 giờ trước đó.
+2. *Nhận xử lý* (`N`) để mọi người biết đã có người làm.
+3. Xử lý xong: *Đóng sự cố* (`E`), ghi ngắn nguyên nhân.
+
+**Nhật ký thay đổi**: ai làm gì trên vCenter, khi nào (tạo / xoá VM, đổi cấu hình, HA restart…). Dùng để tìm nguyên nhân khi có sự cố.
+
+## Cấu hình & bản vá
+
+- **Lệch cấu hình**: host / VM khác baseline (SSH, NTP, syslog, lockdown, VMware Tools…). Mục được miễn trừ có lý do và hạn.
+- **Vòng đời & bản vá**: phiên bản sắp hết hỗ trợ, bản vá bảo mật còn thiếu, chứng chỉ TLS sắp hết hạn.
+
+## Quy hoạch capacity
+
+- **Mô phỏng capacity**: thử thêm VM hoặc bớt host và xem mức mới trước khi làm thật.
+- **Dự phóng tăng trưởng**: khi nào cluster chạm ngưỡng theo tốc độ tăng hiện tại.
+- **Sizing máy chủ**: số host cần mua cho một nhu cầu, có tính dự phòng N+1.
+
+## Nhu cầu hạ tầng
+
+Yêu cầu cấp / đổi / thu hồi VM đọc từ ServiceDesk. Yêu cầu đọc chưa chắc chắn cần người xác nhận. *Tổng kết năm* và *Nhu cầu năm sau* dùng số này để lập kế hoạch mua sắm.
+
+## License
+
+Đánh giá số license cần theo số core thật, mô phỏng khi thay đổi phần cứng, lưu ảnh chụp kết quả để đối chiếu sau.
+
+## Kiểm kê
+
+Danh sách host, VM (kèm IP), thông số phần cứng, hệ điều hành guest và thiết bị Data Center. `Ctrl K` mở thẳng thẻ của một đối tượng: thông tin, sức khoẻ, sự cố, thay đổi, backup.
+
+## Hệ thống & Owner
+
+**Mỗi VM thuộc một hệ thống, mỗi hệ thống có owner.**
+
+- Tab *VM chưa có owner*: chọn nhiều VM rồi gán vào hệ thống.
+- Mỗi 6 tháng ICO gửi kỳ rà soát: owner xác nhận VM còn dùng hay thu hồi.
+- *Chi phí theo hệ thống*: chi phí hạ tầng ước tính cho từng hệ thống / phòng ban.
+
+## Ngân sách
+
+Theo dõi Opex (chi phí định kỳ), Capex (dự án đầu tư) và lập ngân sách năm sau. Hạn thanh toán và gia hạn tự hiện ở Hộp việc và *Lịch hạn*.
+
+## Mua sắm
+
+Hồ sơ nhà cung cấp, so sánh báo giá, chuẩn hoá BOM từ file cấu hình của hãng, soạn tờ trình.
+
+## Hợp đồng & thanh toán
+
+Hợp đồng, phụ lục, đợt thanh toán và hạn gia hạn. Đợt sắp đến hạn hiện ở Trang chủ.
+
+## Báo cáo
+
+**Xuất báo cáo tháng.**
+
+1. Mở *Báo cáo → Trung tâm báo cáo*, chọn nhóm (Capacity, Backup, Chi phí…).
+2. Chỉnh phạm vi ở dải *Phạm vi* hoặc trong *Tuỳ chọn* của thẻ báo cáo.
+3. Bấm PDF hoặc Excel. Số liệu giống hệt trang của tính năng.
+
+PDF đã xuất được lưu ở *Kho báo cáo* để tải lại sau.
+
+## Cài đặt
+
+Chỉ quản trị viên đổi được: ngưỡng capacity / backup, kênh cảnh báo (email, Teams, Slack, Telegram, Discord), nguồn dữ liệu, tính năng bật / tắt, người dùng và quyền, đăng nhập (SSO, passkey), logo trên báo cáo.
+
+Cần quyền mà không có: hỏi quản trị viên ICO.

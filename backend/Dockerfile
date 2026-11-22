@@ -41,7 +41,7 @@ COPY backend/app ./app
 # can serve it as static files.
 COPY frontend ../frontend
 # the in-app guide (GET /api/help/guide) reads it from /docs
-COPY docs/huong-dan-chi-tiet.md ../docs/huong-dan-chi-tiet.md
+COPY docs/huong-dan-su-dung.md ../docs/huong-dan-su-dung.md
 
 EXPOSE 8000
 

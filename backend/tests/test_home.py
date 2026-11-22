@@ -350,5 +350,16 @@ def test_backup_finding_title_names_its_entity_once(monkeypatch):
 def test_help_guide_served_to_signed_in_users(app_, admin):  # noqa: F811
     from fastapi.testclient import TestClient
     r = admin.get("/api/help/guide")
-    assert r.status_code == 200 and r.json()["markdown"].startswith("# ICO")
+    assert r.status_code == 200 and r.json()["markdown"].startswith("# Hướng dẫn sử dụng ICO")
     assert TestClient(app_).get("/api/help/guide").status_code == 401
+
+
+def test_user_guide_has_a_section_per_menu_entry():
+    """The help dialog opens the section titled like the page's menu entry: every entry needs one."""
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    routes = (root / "frontend" / "js" / "routes.js").read_text(encoding="utf-8")
+    labels = re.findall(r"\{ key: '[\w-]+', label: '([^']+)'", routes)
+    heads = set(re.findall(r"^## (.+)$", (root / "docs" / "huong-dan-su-dung.md").read_text(encoding="utf-8"), re.M))
+    assert len(labels) >= 10 and not [x for x in labels if x not in heads]
