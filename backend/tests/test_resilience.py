@@ -63,3 +63,40 @@ def test_static_files_cache_headers(app_):  # noqa: F811
     assert c.get("/js/app.js").headers["cache-control"] == "no-cache"                 # not fingerprinted: revalidate
     page = c.get("/")
     assert page.headers["cache-control"] == "no-cache" and f"?v={v}" in page.text
+
+
+def test_latest_rows_cached_per_run_and_etag(app_, admin):  # noqa: F811
+    """Rows of a finished run are built once; /api/data/latest answers 304 while no new sync happened."""
+    from app import data_access
+    from app.database import SessionLocal
+    from app.models import SnapshotRun, VmSnapshot
+    import datetime as dt
+    db = SessionLocal()
+    run = SnapshotRun(vcenter_key="vc-cache", source="live", status="ok", started_at=dt.datetime(2026, 11, 1), finished_at=dt.datetime(2026, 11, 1, 0, 5))
+    db.add(run)
+    db.flush()
+    db.add(VmSnapshot(run_id=run.id, vcenter_key="vc-cache", vm="cache-vm1", cluster="C", host="h1", vcpu=2, ram_gb=4,
+                      is_powered_on=True, captured_at=dt.datetime(2026, 11, 1)))
+    db.commit()
+    try:
+        _h, vms, _m = data_access.get_latest_combined(db, ["vc-cache"])
+        vms[0]["ip"] = "mutated"                                                    # a caller adding keys…
+        _h, again, _m = data_access.get_latest_combined(db, ["vc-cache"])
+        assert "ip" not in again[0] and again[0]["vm"] == "cache-vm1"              # …never leaks into the cache
+        r1 = admin.get("/api/data/latest?vcenter=vc-cache")
+        etag = r1.headers["etag"]
+        assert r1.status_code == 200 and [v["vm"] for v in r1.json()["vms"]] == ["cache-vm1"]
+        assert admin.get("/api/data/latest?vcenter=vc-cache", headers={"If-None-Match": etag}).status_code == 304
+        new = SnapshotRun(vcenter_key="vc-cache", source="live", status="ok", started_at=dt.datetime(2026, 11, 2), finished_at=dt.datetime(2026, 11, 2, 0, 5))
+        db.add(new)
+        db.flush()
+        db.add(VmSnapshot(run_id=new.id, vcenter_key="vc-cache", vm="cache-vm2", cluster="C", host="h1", vcpu=2, ram_gb=4,
+                          is_powered_on=True, captured_at=dt.datetime(2026, 11, 2)))
+        db.commit()
+        r2 = admin.get("/api/data/latest?vcenter=vc-cache", headers={"If-None-Match": etag})
+        assert r2.status_code == 200 and [v["vm"] for v in r2.json()["vms"]] == ["cache-vm2"] and r2.headers["etag"] != etag
+    finally:
+        db.query(VmSnapshot).filter(VmSnapshot.vcenter_key == "vc-cache").delete()
+        db.query(SnapshotRun).filter(SnapshotRun.vcenter_key == "vc-cache").delete()
+        db.commit()
+        db.close()

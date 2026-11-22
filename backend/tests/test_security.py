@@ -64,6 +64,8 @@ def test_pdf_render_blocks_http_and_file_in_svg_logo(monkeypatch):
         served.append(url)
         return real_parent(self, url, headers)
 
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "pdf_workers", 0)         # spies live in this process; workers run the same fetcher
     monkeypatch.setattr(URLFetcher, "fetch", spy_parent)
     monkeypatch.setattr(report_pdf.DataOnlyURLFetcher, "fetch", spy_child)
     svg = ('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="10" height="10">'

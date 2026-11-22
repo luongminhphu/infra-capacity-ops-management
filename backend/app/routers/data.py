@@ -1,6 +1,8 @@
+import hashlib
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from .. import data_access
@@ -14,6 +16,7 @@ router = APIRouter(prefix="/api/data", tags=["data"])
 
 @router.get("/latest")
 def latest_data(
+    request: Request,
     vcenter: Optional[str] = Query(default="all"),
     include_import: bool = Query(default=True),
     group_by_vcenter: bool = Query(default=False),
@@ -35,6 +38,15 @@ def latest_data(
             grouped["ownerScope"] = osc.describe(db)
         return grouped
     keys = None if (not vcenter or vcenter == "all") else [vcenter]
+    # Unfiltered data only changes with a new sync: an ETag from the run ids lets the browser reuse its copy (304, no
+    # rebuild, no 2 MB download at 3,000 VMs). With the owner filter the subset also follows system membership: no ETag.
+    etag = None
+    if not osc.active:
+        fp = data_access.latest_fingerprint(db, keys, include_import=include_import)
+        etag = '"' + hashlib.sha1(f"{fp}|{include_import}".encode()).hexdigest()[:20] + '"'
+        if request.headers.get("if-none-match") == etag:
+            return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "private, no-cache"})
     host_rows, vm_rows, run_meta = data_access.get_latest_combined(db, keys, include_import=include_import)
     host_rows, vm_rows = osc.filter_rows(db, host_rows, vm_rows)
-    return {"hosts": host_rows, "vms": vm_rows, "runMeta": run_meta, "ownerScope": osc.describe(db) or None}
+    body = {"hosts": host_rows, "vms": vm_rows, "runMeta": run_meta, "ownerScope": osc.describe(db) or None}
+    return JSONResponse(body, headers={"ETag": etag, "Cache-Control": "private, no-cache"} if etag else None)
