@@ -246,6 +246,7 @@ def _smtp(db: Session) -> Optional[mailer.SmtpSettings]:
 def deliver(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     """Send the pending / failed e-mails of campaigns that are not dry runs. Safe to run from several places at once."""
     now = now or dt.datetime.utcnow()
+    started = dt.datetime.utcnow()
     db.query(ReviewNotice).filter(ReviewNotice.status == "sending", ReviewNotice.claimed_at < now - CLAIM_TIMEOUT) \
         .update({"status": "failed", "error": "Gửi bị gián đoạn — gửi lại."}, synchronize_session=False)
     db.commit()
@@ -268,7 +269,8 @@ def deliver(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     for nid in ids:
         claimed = db.execute(update(ReviewNotice).where(ReviewNotice.id == nid, ReviewNotice.status.in_(("pending", "failed")),
                                                         ReviewNotice.attempts < MAX_ATTEMPTS)
-                             .values(status="sending", claimed_at=now, attempts=ReviewNotice.attempts + 1)
+                             # the time of this claim, not of the loop start: a long run must not look stuck to another sender
+                             .values(status="sending", claimed_at=now + (dt.datetime.utcnow() - started), attempts=ReviewNotice.attempts + 1)
                              .execution_options(synchronize_session=False)).rowcount
         db.commit()
         if not claimed:                       # another sender took it

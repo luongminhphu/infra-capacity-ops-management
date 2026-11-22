@@ -121,8 +121,17 @@ def test_query_events_splits_a_full_window():
             evs = [VmPoweredOnEvent(i, b + dt.timedelta(seconds=i)) for i in range(int((e - b).total_seconds()))]
             return evs[:vce.MAX_PER_QUERY]
     content = type("C", (), {"eventManager": EM()})()
-    got = vce.read(content, T0, T0 + dt.timedelta(seconds=1500))
+    got, until = vce.read(content, T0, T0 + dt.timedelta(seconds=1500))
     assert len(calls) == 3 and len(got) == 1500 and got[0]["kind"] == "vm_powered_on" and got[0]["objectName"] == "vm0"
+    assert until == T0 + dt.timedelta(seconds=1500)
+    # A backlog over MAX_EVENTS: the cursor stops at the end of the last window read, the newer windows come next sync.
+    monkey = vce.MAX_EVENTS
+    vce.MAX_EVENTS = 700
+    try:
+        got, until = vce.read(content, T0, T0 + dt.timedelta(seconds=1500))
+    finally:
+        vce.MAX_EVENTS = monkey
+    assert len(got) == 750 and until == T0 + dt.timedelta(seconds=750)
 
 
 def test_change_log_api(db, graph, admin):  # noqa: F811
@@ -142,3 +151,19 @@ def test_late_read_events_group_by_their_own_time(db, graph):
     ev.record_transitions(db, {s: {} for s in ev.SOURCES}, now=T0, points=ev._points(db))
     inc = db.query(OpsIncident).one()
     assert inc.root_ci_id == graph["H"] and inc.event_count == 2 and inc.opened_at == old
+
+
+def test_incident_of_one_off_events_closes_after_the_correlation_window(db, graph):
+    """An HA restart opens an incident but no open event: it is resolved once later events can no longer join it, so a
+    backup failure weeks later opens a new incident instead of joining the old one."""
+    point = {"source": "vcenter", "key": "ha:g6-app01", "level": "bad", "ciId": graph["VM1"], "title": "HA restart g6-app01", "at": T0}
+    none = {s: {} for s in ev.SOURCES}
+    ev.record_transitions(db, none, now=T0, points=[point])
+    inc = db.query(OpsIncident).one()
+    assert inc.status == "open"
+    ev.record_transitions(db, none, now=T0 + dt.timedelta(minutes=5))          # still inside the window: stays open
+    db.refresh(inc)
+    assert inc.status == "open"
+    ev.record_transitions(db, none, now=T0 + dt.timedelta(hours=2))
+    db.refresh(inc)
+    assert (inc.status, inc.resolved_by) == ("resolved", "system")

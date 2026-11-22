@@ -185,6 +185,14 @@ def test_commands_renew_once_stop_confirm(app_, editor):
     assert approver.post(f"/api/spend/opex/{planned['code']}/reactivate").json()["status"] == "active"
 
 
+def test_renew_unchanged_keeps_a_hand_typed_after_vat_amount(app_, editor):
+    """Net 100 triệu, VAT 10 %, gross typed 105 triệu (half the invoice has no VAT): a plain renewal keeps 105, not 110."""
+    item = editor.post("/api/spend/opex", json=_opex(amountNet=100_000_000, amountGross=105_000_000)).json()
+    assert item["amountGross"] == 105_000_000
+    new = editor.post(f"/api/spend/opex/{item['code']}/renew", json={}).json()
+    assert new["amountGross"] == 105_000_000
+
+
 def test_list_filters_and_derived_status(app_, editor):
     import datetime as dt
     from app.spend.fiscal import today_vn

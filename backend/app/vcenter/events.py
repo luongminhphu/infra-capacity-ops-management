@@ -5,7 +5,7 @@ MAX_PER_QUERY events per call: a full answer means the window may hold more, so 
 read again (down to MIN_WINDOW). Same pyVmomi session as the inventory (client.collect_inventory_full)."""
 import datetime as dt
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +20,7 @@ KIND_OF = {
 MAX_PER_QUERY = 1000
 MIN_WINDOW = dt.timedelta(seconds=10)
 FIRST_LOOKBACK = dt.timedelta(hours=24)        # no cursor yet: read the last day only
-MAX_EVENTS = 20000                              # one sync never stores more (a huge backlog continues next round)
+MAX_EVENTS = 20000                              # one sync never stores more: the cursor stops where reading stopped
 
 
 def _utc(t) -> Optional[dt.datetime]:
@@ -58,12 +58,15 @@ def parse(ev: Any) -> Optional[Dict[str, Any]]:
             "message": (getattr(ev, "fullFormattedMessage", None) or "")[:1000], "detail": detail}
 
 
-def read(content, since: dt.datetime, until: dt.datetime) -> List[Dict[str, Any]]:
-    """Every watched event in (since, until] (naive UTC), oldest first."""
+def read(content, since: dt.datetime, until: dt.datetime) -> Tuple[List[Dict[str, Any]], dt.datetime]:
+    """Watched events in (since, until] (naive UTC), oldest first, and the time up to which every window was read: `until`,
+    or earlier when MAX_EVENTS stopped the read (the next sync continues from there, nothing is skipped)."""
     from pyVmomi import vim
     out: List[Dict[str, Any]] = []
+    reached = since
 
     def window(b: dt.datetime, e: dt.datetime) -> None:
+        nonlocal reached
         if len(out) >= MAX_EVENTS:
             return
         spec = vim.event.EventFilterSpec(eventTypeId=list(KIND_OF),
@@ -75,7 +78,10 @@ def read(content, since: dt.datetime, until: dt.datetime) -> List[Dict[str, Any]
             window(b, mid)
             window(mid, e)
             return
+        if len(got) >= MAX_PER_QUERY:
+            logger.warning("vCenter events %s → %s: %s events in one minimal window, the rest of it is not read", b, e, len(got))
         out.extend(x for x in (parse(ev) for ev in got) if x and x["at"])
+        reached = e
     window(since, until)
     uniq = {(x["id"], x["at"]): x for x in out}                      # the two halves share their boundary second
-    return sorted(uniq.values(), key=lambda x: (x["at"], x["id"]))
+    return sorted(uniq.values(), key=lambda x: (x["at"], x["id"])), reached

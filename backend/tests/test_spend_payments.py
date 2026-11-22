@@ -95,3 +95,14 @@ def test_default_checklist_admin(admin, editor):
     assert admin.put("/api/spend/admin/payment-docs", json={"items": [{"name": "A"}, {"name": "a"}]}).status_code == 400
     from app.spend.service import DEFAULT_PAYMENT_DOCS   # restore for other tests
     admin.put("/api/spend/admin/payment-docs", json={"items": [{"name": n, "required": r} for n, r in DEFAULT_PAYMENT_DOCS]})
+
+
+def test_percent_instalments_add_up_to_the_contract_value(editor):
+    """1.000.000.005 đ split 50 % + 50 %: each rounded alone gives 1.000.000.006 đ; the instalment completing 100 % takes the
+    remainder."""
+    o = editor.post("/api/spend/opex", json=_opex(assets=[], amountNet=909_090_914)).json()
+    c = editor.post("/api/spend/contracts", json={"title": "HĐ lẻ", "opexCode": o["code"]}).json()
+    editor.post(_url(c), json={"title": "Đợt 1", "percent": 50})
+    d = editor.post(_url(c), json={"title": "Đợt 2", "percent": 50}).json()
+    assert d["contractValue"] == 1_000_000_005
+    assert [i["amount"] for i in d["items"]] == [500_000_003, 500_000_002] and d["differenceFromValue"] == 0

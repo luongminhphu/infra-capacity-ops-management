@@ -94,3 +94,8 @@ def test_daily_history_point(db, monkeypatch):  # noqa: F811
     assert db.query(MetricPoint).filter_by(kind="score").one().value == 100.0
     sid = db.query(System.id).scalar()
     assert service.history(db, [f"system:{sid}"], 90, now + dt.timedelta(hours=4))[f"system:{sid}"] == [["2026-11-21", 100.0]]
+    # 18:00 UTC = 01:00 on 22/11 in Việt Nam: a new VN day → a second point, labelled 22/11 (not two points on one VN day)
+    late = dt.datetime(2026, 11, 21, 18)
+    assert service.maybe_record(late) == {"points": 1}
+    assert service.maybe_record(dt.datetime(2026, 11, 22, 0, 5)) is None               # still 22/11 in Việt Nam
+    assert [d for d, _ in service.history(db, [f"system:{sid}"], 90, late)[f"system:{sid}"]] == ["2026-11-21", "2026-11-22"]

@@ -103,6 +103,12 @@ def test_store_forecast_and_levels(db):
     p = ds["DS-PROD-01"]
     assert (p["usedPct"], p["provisionedPct"], p["growthGBPerDay"]) == (90.0, 160.0, 5.0)
     assert round(p["daysToFull"]) == 20 and p["fullDate"] == "2026-12-07"
+    # The date is the Việt Nam day: in the evening (UTC) the forecast already lands on the next VN calendar day.
+    from app.timeutil import to_vn_date
+    late = NOW.replace(hour=20)
+    q = {d["name"]: d for d in infra.datastores(db, now=late)}["DS-PROD-01"]
+    assert q["fullDate"] == to_vn_date(late + dt.timedelta(days=q["daysToFull"])).isoformat() != \
+        (late + dt.timedelta(days=q["daysToFull"])).date().isoformat()
     assert p["level"] == "bad" and p["reasons"][:2] == ["Đã dùng 90,0% (≥ 90%)", "Dự báo đầy sau 20 ngày (≤ 30)"]
     assert ds["DS-DEV-01"]["level"] == "ok" and ds["DS-DEV-01"]["daysToFull"] is None
     sn = {s["vm"]: s for s in infra.snapshots(db, now=NOW)}

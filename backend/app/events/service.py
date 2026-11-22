@@ -83,6 +83,7 @@ def record_transitions(db: Session, current: Dict[str, Current], unknown: Iterab
     open_rows = {(r.source, r.event_key): r for r in db.query(OpsEventOpen)}
     incidents = {i.group_key: i for i in db.query(OpsIncident).filter(OpsIncident.status != "resolved")}
     by_id = {i.id: i for i in incidents.values()}
+    earlier = set(by_id)                       # incidents open before this round (a late-read event must not open + close at once)
     counts = Counter()
     touched: Set[int] = set()
 
@@ -134,10 +135,12 @@ def record_transitions(db: Session, current: Dict[str, Current], unknown: Iterab
         touched.add(row.incident_id)
         db.delete(row)
     db.flush()
-    still_open = {i for (i,) in db.query(OpsEventOpen.incident_id).filter(OpsEventOpen.incident_id.in_(list(touched) or [-1]))}
-    for iid in touched - still_open:
-        inc = by_id.get(iid)
-        if inc is not None:
+    # Resolved: every event of the incident cleared, or it holds only one-off events (HA restart, host failed) and the
+    # correlation window — the time later events could still join it — has passed.
+    with_open = {i for (i,) in db.query(OpsEventOpen.incident_id).distinct()}
+    quiet = now - dt.timedelta(minutes=_correlate_minutes())
+    for inc in list(by_id.values()):
+        if inc.id not in with_open and (inc.id in touched or (inc.id in earlier and inc.opened_at < quiet)):
             inc.status, inc.resolved_at, inc.resolved_by = "resolved", now, "system"
             counts["resolved"] += 1
     db.commit()
@@ -178,6 +181,11 @@ TYPE_RANK = {"physical_server": 0, "storage_array": 0, "storage_volume": 1, "clu
              "datastore": 2, "vm": 3, "backup_client": 4}
 
 
+def _correlate_minutes() -> int:
+    from ..config import get_settings
+    return get_settings().event_correlate_minutes
+
+
 class _Correlator:
     """Joins a new event to an unresolved incident opened within EVENT_CORRELATE_MINUTES on a CI linked to it by STRONG
     dependency links (upstream: what it runs on; downstream: what runs on it). Weak links (name / IP guesses) never group.
@@ -188,9 +196,8 @@ class _Correlator:
                  ci_ids: Iterable[Optional[int]]):
         from ..cmdb.impact import DEPENDS_ON_SOURCE, DEPENDS_ON_TARGET
         from ..cmdb.models import Ci, CiLink
-        from ..config import get_settings
         self.db, self.incidents, self.by_id = db, incidents, by_id
-        self.window = dt.timedelta(minutes=get_settings().event_correlate_minutes)
+        self.window = dt.timedelta(minutes=_correlate_minutes())
         self.up: Dict[int, Set[int]] = defaultdict(set)      # ci → what it depends on
         self.down: Dict[int, Set[int]] = defaultdict(set)
         for f, t, rel in (db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation)

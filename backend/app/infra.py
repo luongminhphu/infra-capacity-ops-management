@@ -16,6 +16,7 @@ from .config import get_settings
 from .models import (DatastoreState, HostHealthState, StorageAlertState, StorageArrayState, StorageVolumeState, VcAlarmState,
                      VmSnapshotState)
 from .scope import Scope
+from .timeutil import to_vn_date
 
 from .shared.levels import LEVEL_RANK, LEVEL_TEXT, worst  # noqa: F401  (re-exported: hardware, reports)
 
@@ -146,7 +147,7 @@ def datastores(db: Session, scope: Optional[Scope] = None, now: Optional[dt.date
             "capacityGB": round(r.capacity_gb, 1), "usedGB": round(used, 1), "freeGB": round(r.free_gb, 1),
             "usedPct": round(pct, 1) if pct is not None else None, "provisionedPct": round(overprov, 1) if overprov is not None else None,
             "growthGBPerDay": round(fc["perDay"], 2) if fc else None, "daysToFull": round(days, 1) if days is not None else None,
-            "fullDate": (now + dt.timedelta(days=days)).date().isoformat() if days is not None else None,
+            "fullDate": to_vn_date(now + dt.timedelta(days=days)).isoformat() if days is not None else None,
             "accessible": r.accessible, "maintenance": r.maintenance, "hostCount": r.host_count, "vmCount": r.vm_count,
             "level": level, "levelText": LEVEL_TEXT[level], "reasons": reasons, "capturedAt": _iso(r.captured_at),
         })

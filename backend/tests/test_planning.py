@@ -161,20 +161,28 @@ def _plan(hosts, vms, growth):
 
 
 def test_ram_upgrade_rounds_up_to_64_gb_steps():
-    # RAM 1400 GB, target 80 %: need 1400/0.8 = 1750 GB vs 1536 -> gap 214 GB / 3 hosts = 71.3 GB
-    # -> rounded up to 2 x 64 = 128 GB per host.
+    # RAM 1400 GB on 3 × 512 GB, target 80 %. Normal use: 1400/0.8 = 1750 GB vs 1536 → 71,3 GB per host.
+    # N+1 (every host grows by x, the largest too): 1400 ≤ 1536 − 512 + 2x → x ≥ 188 GB → 3 × 64 = 192 GB per host.
     assert planning.RAM_STEP_GB == 64
     hosts, vms = _cluster(ram_per_vm=1400)
     row = _plan(hosts, vms, (0.0,))["scenarios"][0]
     assert row["final"]["nodesCpu"] == 0 and row["final"]["nodesRam"] == 1
-    assert row["ramUpgrade"] == {"perHostGB": 128, "totalGB": 384, "hosts": 3}
+    assert row["ramUpgrade"] == {"perHostGB": 192, "totalGB": 576, "hosts": 3}
+    after = 3 * (512 + 192)
+    assert 1400 / after <= 0.8 and 1400 <= after - (512 + 192)          # both tests the replaced node passes
 
 
 def test_ram_upgrade_single_step():
-    # 1300 GB: gap 1625 - 1536 = 89 GB / 3 = 29.7 GB -> 64 GB per host.
+    # 1300 GB: normal 1625 − 1536 = 89 GB / 3 = 29,7 GB; N+1 (1300 − 1024) / 2 = 138 GB → 192 GB per host.
     hosts, vms = _cluster(ram_per_vm=1300)
     row = _plan(hosts, vms, (0.0,))["scenarios"][0]
-    assert row["ramUpgrade"] == {"perHostGB": 64, "totalGB": 192, "hosts": 3}
+    assert row["ramUpgrade"] == {"perHostGB": 192, "totalGB": 576, "hosts": 3}
+
+
+def test_ram_upgrade_not_offered_to_a_single_host():
+    hosts, vms = _cluster(ram_per_vm=400)
+    row = _plan(hosts[:1], vms, (0.0,))["scenarios"][0]
+    assert row["ramUpgrade"] is None                                    # one host never passes N+1: add a node
 
 
 def test_plan_cluster_projects_demand_with_quarterly_compounding():

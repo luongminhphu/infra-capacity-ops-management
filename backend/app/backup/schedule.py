@@ -171,7 +171,7 @@ def _calendar_hit(rule: Dict[str, Any], kind: str, night: dt.date) -> bool:
         return False
     run = night + dt.timedelta(days=1 if cal.get("afterMidnight") else 0)
     return (run.day in (cal.get("monthDays") or []) or (cal.get("lastDayOfMonth") and (run + dt.timedelta(days=1)).month != run.month)
-            or run.isoformat() in (cal.get("dates") or []))
+            or run.isoformat() in (cal.get("dates") or []) or ((run.day - 1) // 7 + 1, run.weekday()) in map(tuple, cal.get("weeks") or []))
 
 
 def rule_rpo_hours(rule: Dict[str, Any], grace_minutes: int) -> Optional[float]:
@@ -225,9 +225,14 @@ def derive_rule(policy: Dict[str, Any], cutoff_hour: int = 12) -> Optional[Dict[
         first_start = min((w["startMin"] for w in sch.get("windows") or []), default=cutoff_hour * 60)
         freq = sch.get("frequencySec") or 0
         if sch.get("kind") == "Calendar":
-            days = {night_of(d, first_start) for d in sch.get("calendarDays") or []}
-            if sch.get("monthDays") or sch.get("lastDayOfMonth") or sch.get("specificDates"):
-                cal = calendar.setdefault("full" if kind == "FULL" else "incr", {"monthDays": [], "lastDayOfMonth": False, "dates": []})
+            # 'week:day' for only some weeks of the month (1:7 = first Saturday) is a monthly date, not every Saturday
+            nth = [tuple(w) for w in sch.get("calendarWeeks") or []]
+            nth = nth if nth and len({w for w, _ in nth}) < 4 else []
+            days = {night_of(d, first_start) for d in sch.get("calendarDays") or [] if not any(d == wd for _, wd in nth)}
+            if sch.get("monthDays") or sch.get("lastDayOfMonth") or sch.get("specificDates") or nth:
+                cal = calendar.setdefault("full" if kind == "FULL" else "incr",
+                                          {"monthDays": [], "lastDayOfMonth": False, "dates": [], "weeks": []})
+                cal["weeks"] = sorted(set(map(tuple, cal.get("weeks") or [])) | set(nth))
                 cal["monthDays"] = sorted(set(cal["monthDays"]) | set(sch.get("monthDays") or []))
                 cal["lastDayOfMonth"] = cal["lastDayOfMonth"] or bool(sch.get("lastDayOfMonth"))
                 cal["dates"] = sorted(set(cal["dates"]) | set(sch.get("specificDates") or []))

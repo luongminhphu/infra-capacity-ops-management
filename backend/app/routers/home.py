@@ -11,7 +11,7 @@ from .. import inbox, ops_alerts
 from ..database import get_db
 from ..features import get_features, is_on
 from ..models import AuditLog, InboxAck, InboxAssignment, User, UserPref
-from ..security import get_current_user, is_admin, require_admin
+from ..security import can_use_app, get_current_user, is_admin, require_admin
 from ..spend.fiscal import today_vn
 from ..spend.roles import has_role
 from ..shared.text import vn_g
@@ -181,9 +181,10 @@ def inbox_assignees(key: str = "", user: User = Depends(get_current_user), db: S
     features = get_features(db)
     if it is None or not inbox.visible(it, user, features):
         raise HTTPException(404, "Không tìm thấy việc này, có thể nó đã được xử lý. Tải lại hộp việc.")
-    users = db.query(User).order_by(User.display_name, User.username).limit(500).all()
+    users = (db.query(User).filter(User.access_scope == "full")            # owner-portal accounts never open the inbox
+             .order_by(User.display_name, User.username).limit(500).all())
     return [{"username": u.username, "displayName": u.display_name or u.username} for u in users
-            if inbox.visible(it, u, features)]
+            if can_use_app(u) and inbox.visible(it, u, features)]
 
 
 @router.post("/inbox/assign")
@@ -212,7 +213,7 @@ def assign_item(request: Request, data: Dict[str, Any] = Body(...), user: User =
     who = db.query(User).filter(User.username == target[:255]).first()
     if who is None:
         raise HTTPException(400, "Không có người dùng này.")
-    if not inbox.visible(it, who, features):
+    if not can_use_app(who) or not inbox.visible(it, who, features):
         raise HTTPException(400, f"{_display(who, who.username)} không có quyền xem việc này nên không giao được.")
     # keep the table small: items resolve and keys change with the level
     db.query(InboxAssignment).filter(InboxAssignment.assigned_at < dt.datetime.utcnow() - dt.timedelta(days=180)).delete()

@@ -11,7 +11,7 @@ import datetime as dt
 import statistics
 from typing import Any, Dict, List, Optional
 
-from ..timeutil import VN_TZ, to_vn_date
+from ..timeutil import to_vn_date, vn_to_utc
 from ..backup.schedule import parse_hhmm
 from . import rules as R
 
@@ -52,8 +52,7 @@ def chain_since(at: dt.datetime) -> dt.datetime:
 
 
 def _utc(d: dt.date, hhmm: str) -> dt.datetime:
-    h, m = (int(x) for x in hhmm.split(":"))
-    return dt.datetime(d.year, d.month, d.day, h, m, tzinfo=VN_TZ).astimezone(dt.timezone.utc).replace(tzinfo=None)
+    return vn_to_utc(d, *(int(x) for x in hhmm.split(":")))
 
 
 def images(schedules: List[Dict[str, Any]], size_gb: float, change_pct: float, at: dt.datetime, policy: str = "") -> List[Dict[str, Any]]:

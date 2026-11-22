@@ -85,7 +85,7 @@ def get_session_user(
     user = session_user(db, vco_session)
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Phiên đăng nhập đã kết thúc — đăng nhập lại")
-    if not local_login_allowed(user) and (user.auth_source or "local") == "local":
+    if not local_ok(user):
         # AUTH_MODE=entra: local sessions issued earlier stop working, except break-glass accounts.
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Tài khoản cục bộ đã bị tắt — đăng nhập bằng Microsoft")
     return user
@@ -105,6 +105,16 @@ def get_current_user(user: User = Depends(get_session_user)) -> User:
 def local_login_allowed(user: User) -> bool:
     s = get_settings()
     return s.local_enabled() or user.username.lower() in s.breakglass()
+
+
+def local_ok(user: User) -> bool:
+    """An Entra account, or a local one that may still sign in (AUTH_MODE=entra turns local ones off but break-glass)."""
+    return (user.auth_source or "local") != "local" or local_login_allowed(user)
+
+
+def can_use_app(user: User) -> bool:
+    """Can open the full app (inbox, pages): signs in and is not an owner-portal-only account (get_current_user)."""
+    return local_ok(user) and (user.access_scope or "full") == "full"
 
 
 def is_admin(user: User) -> bool:

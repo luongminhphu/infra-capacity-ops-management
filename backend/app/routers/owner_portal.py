@@ -15,7 +15,7 @@ from ..cmdb.models import Ci
 from ..database import get_db
 from .. import vm_ip
 from ..owners import service
-from ..owners.access import OwnerPrincipal, get_owner_user
+from ..owners.access import OwnerPrincipal, get_owner_user, get_reviewer
 from ..owners.models import System, SystemMember
 
 router = APIRouter(prefix="/api/owner", tags=["owner-portal"])
@@ -96,7 +96,7 @@ def _campaign_or_404(db: Session, p: OwnerPrincipal, cid: int):
 
 
 @router.get("/reviews")
-def my_reviews(p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depends(get_db)):
+def my_reviews(p: OwnerPrincipal = Depends(get_reviewer), db: Session = Depends(get_db)):
     from ..owners import review
     from ..owners.models import ReviewCampaign
     from sqlalchemy import func
@@ -111,7 +111,7 @@ def my_reviews(p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depend
 
 
 @router.get("/reviews/{cid}")
-def my_review(cid: int, p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depends(get_db)):
+def my_review(cid: int, p: OwnerPrincipal = Depends(get_reviewer), db: Session = Depends(get_db)):
     from ..owners import review
     c = _campaign_or_404(db, p, cid)
     rows = review.visible_items(db, p, c.id).order_by(review.ReviewItem.flagged.desc(), review.ReviewItem.vm_name).limit(MAX_VMS).all()
@@ -121,13 +121,9 @@ def my_review(cid: int, p: OwnerPrincipal = Depends(get_owner_user), db: Session
 
 
 @router.put("/reviews/{cid}/items")
-def decide_mine(cid: int, data: dict = Body(...), p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depends(get_db)):
+def decide_mine(cid: int, data: dict = Body(...), p: OwnerPrincipal = Depends(get_reviewer), db: Session = Depends(get_db)):
     """One decision for several of the caller's items. Any id outside the caller's scope → 404 for the whole request."""
     from ..owners import review
-    from ..owners.access import OwnerPrincipal, owned_system_ids
-    from ..owners.service import can_manage
-    if p.system_ids is None and not can_manage(p.user):      # full app user, not owner admin: only their own systems
-        p = OwnerPrincipal(p.user, owned_system_ids(db, p.user))
     c = _campaign_or_404(db, p, cid)
     ids = data.get("itemIds")
     if not isinstance(ids, list) or not ids or len(ids) > 2000 or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):

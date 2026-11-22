@@ -123,7 +123,9 @@ def _rows(db: Session, f: Dict[str, Any], lk: service.Lookups) -> List[Dict[str,
                 "costCenterId": cc_id, "costCenter": f"{cc.code} — {cc.name}" if cc else "—"}
 
     if f["kind"] in ("all", "opex"):
-        q = db.query(OpexItem).filter(OpexItem.fiscal_year.in_(f["fiscalYears"]), OpexItem.status.in_(f["opexStatuses"]))
+        q = db.query(OpexItem).filter(OpexItem.status.in_(f["opexStatuses"]))
+        if f["fiscalYears"] is not None:                    # None: any year (the expiring list)
+            q = q.filter(OpexItem.fiscal_year.in_(f["fiscalYears"]))
         if f["categoryIds"]:
             q = q.filter(OpexItem.category_id.in_(f["categoryIds"]))
         if f["vendorIds"]:
@@ -211,13 +213,16 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
     compare = {"current": cur_y, "next": next_y, "deltaPct": _pct_change(cur_y["total"], next_y["total"]),
                "inFilter": cur in filters["fiscalYears"] and cur + 1 in filters["fiscalYears"]}
 
-    # Expiring Opex (still to decide: planned / active), grouped by fiscal quarter of the end date.
+    # Expiring Opex (still to decide: planned / active), grouped by fiscal quarter of the end date. Read for any fiscal year:
+    # a yearly term that started last fiscal year still expires inside this one.
     horizon = today + dt.timedelta(days=EXPIRY_HORIZON_DAYS)
+    window = {} if filters["expiryFrom"] or filters["expiryTo"] else {"expiryFrom": today - dt.timedelta(days=90), "expiryTo": horizon}
+    undecided = [s for s in filters["opexStatuses"] if s in ("planned", "active")]
+    exp_rows = (_rows(db, {**filters, **window, "kind": "opex", "fiscalYears": None, "opexStatuses": undecided}, lk)
+                if filters["kind"] in ("all", "opex") else [])
     quarters: Dict[str, Dict[str, Any]] = {}
-    for r in rows:
-        if r["kind"] != "opex" or r["status"] not in ("planned", "active") or r["endDate"] is None:
-            continue
-        if not (filters["expiryFrom"] or filters["expiryTo"]) and not (today - dt.timedelta(days=90) <= r["endDate"] <= horizon):
+    for r in exp_rows:
+        if r["endDate"] is None:
             continue
         fq = fiscal_quarter(r["endDate"], cfg.fiscal_start_month)
         g = quarters.setdefault(fq["key"], {**fq, "count": 0, "total": 0, "items": []})

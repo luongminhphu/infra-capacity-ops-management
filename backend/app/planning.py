@@ -11,7 +11,6 @@ Vocabulary used by callers / the PDF:
                  binding resource, first month a node is needed, order-by month
 """
 import datetime as dt
-import math
 from typing import Any, Dict, List, Optional
 
 from . import capacity
@@ -20,6 +19,7 @@ from .capacity import Policy
 DEFAULT_GROWTH = (5.0, 10.0, 20.0)
 SCENARIO_LABELS = ("Thấp", "Cơ sở", "Cao")
 RAM_STEP_GB = 64  # DIMM upgrade granularity used for the "upgrade RAM" option
+MAX_RAM_UPGRADE_GB = 4096  # per host; beyond it a new node is the answer
 
 
 class PlanningParams:
@@ -118,6 +118,17 @@ def _node_spec_for_cluster(c_hosts: List[Dict[str, Any]], params: PlanningParams
     return {"cores": int(cores), "ramGB": int(ram), "source": src}
 
 
+def _fits(demand: float, total: float, largest: float, hosts: int, oc: float, target_pct: float) -> bool:
+    """Both capacity tests of a cluster: demand / (total × oc_max) ≤ target (normal use), and ≤ 100 % once the largest host
+    is lost (N+1). A single host never passes N+1."""
+    if total <= 0 or oc <= 0 or hosts < 2:
+        return False
+    if demand / (total * oc) > target_pct / 100.0 + 1e-9:
+        return False
+    remaining = total - largest
+    return remaining > 0 and demand / (remaining * oc) <= 1.0 + 1e-9
+
+
 def _nodes_needed(demand_vcpu: float, demand_ram: float, cap_logical: float, cap_ram: float, n_hosts: int,
                   largest_logical: float, largest_ram: float, node_logical: float, node_ram: float,
                   policy: Policy, target_pct: float) -> Dict[str, Any]:
@@ -125,20 +136,9 @@ def _nodes_needed(demand_vcpu: float, demand_ram: float, cap_logical: float, cap
        demand / (capacity * oc_max) <= target   (normal operation)
        demand / ((capacity - largest host) * oc_max) <= 100%   (N+1)
     for both CPU and RAM. Returns k plus which resource binds."""
-    t = target_pct / 100.0
-
     def ok(k: int, demand: float, cap: float, largest: float, node: float, oc: float) -> bool:
-        total = cap + k * node
-        if total <= 0 or oc <= 0:
-            return False
-        if demand / (total * oc) > t + 1e-9:
-            return False
         # N+1: lose the largest host (a new node may itself be the largest)
-        big = max(largest, node) if (k > 0) else largest
-        remaining = total - big
-        if n_hosts + k < 2:
-            return False  # single-node cluster never passes N+1
-        return remaining > 0 and demand / (remaining * oc) <= 1.0 + 1e-9
+        return _fits(demand, cap + k * node, max(largest, node) if k > 0 else largest, n_hosts + k, oc, target_pct)
 
     k_cpu = k_ram = None
     for k in range(0, 200):
@@ -218,10 +218,13 @@ def plan_cluster(name: str, c_hosts: List[Dict[str, Any]], c_vms: List[Dict[str,
         final = points[params.horizon_months]
         # RAM-upgrade alternative: only when RAM alone drives the need
         ram_upgrade = None
-        if final["nodesRam"] > final["nodesCpu"] and final["nodesCpu"] == 0 and n_hosts > 0:
-            gap = final["demandRamGB"] / (policy.ram_overcommit_max * params.target_pct / 100.0) - cap_ram
-            per_host = math.ceil(max(0.0, gap) / n_hosts / RAM_STEP_GB) * RAM_STEP_GB
-            if per_host > 0:
+        # (it must pass the same two tests as the nodes it replaces — _fits: normal use under target, and N+1 — every host
+        # grows by x, so the largest one does too).
+        if final["nodesRam"] > final["nodesCpu"] and final["nodesCpu"] == 0 and n_hosts >= 2:
+            per_host = next((x for x in range(RAM_STEP_GB, MAX_RAM_UPGRADE_GB + 1, RAM_STEP_GB)
+                             if _fits(final["demandRamGB"], cap_ram + n_hosts * x, largest_ram + x, n_hosts,
+                                      policy.ram_overcommit_max, params.target_pct)), None)
+            if per_host:
                 ram_upgrade = {"perHostGB": per_host, "totalGB": per_host * n_hosts, "hosts": n_hosts}
         sc_rows.append({
             "scenario": sc, "growthCpu": g_cpu, "growthRam": g_ram,
