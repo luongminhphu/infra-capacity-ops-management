@@ -235,9 +235,19 @@ p.muted-sub,div.muted-sub{white-space:normal;}
 /* Phones: the top bar keeps title + search + sources + sync on one row (sync as an icon; its name stays for screen readers);
    the inbox queues scroll sideways instead of wrapping under the refresh button. */
 @media (max-width:760px){
-  #btnSyncNow span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
+  #btnSyncNow span,#ownerScopeBtnText{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
   .topbar-title{flex:1 1 0;min-width:0;}
-  .topbar-title h1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  /* the title wraps (no "…" on essential text, MASTER §6) */
+  .topbar-title h1{white-space:normal;text-overflow:clip;line-height:1.25;overflow-wrap:anywhere;}
+  /* Owner joins the first row as an icon (its name stays for screen readers); "Phạm vi" keeps the second row, only where the
+     page has a scope. The scope box flows its children into the top bar; .scope-label becomes the line break. */
+  .topbar-scope{display:contents;}
+  .topbar-scope .scope-label{display:block;order:4;flex:0 0 100%;height:0;overflow:hidden;padding:0;margin:0;}
+  #ownerScopeBtn{order:2;}
+  .topbar-actions{order:3;}
+  #scopeToggle{order:5;margin:0 0 var(--space-2);}
+  .topbar-scope select,#dataFootprint{order:6;}
+  .topbar-scope.is-open select{flex:1 1 100%;margin-bottom:var(--space-2);}
 }
 @media (max-width:1023px){
   .hm-views{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;}

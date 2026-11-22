@@ -163,12 +163,14 @@ const infraDays = (v) => (v === null || v === undefined) ? '—' : fmtInt(v);
 function infraDatastores(rows) {
   const list = infraFilter(rows, r => `${r.name} ${r.clusters.join(' ')} ${r.vcenterKey}`);
   if (!rows.length) return uiEmpty('Chưa có dữ liệu datastore — dữ liệu có sau lần đồng bộ vCenter kế tiếp.');
+  // trend / days-to-full / storage stay empty until history or a storage source exists: no column of dashes
+  const has = { g: list.some(d => d.growthGBPerDay !== null), f: list.some(d => d.daysToFull !== null && d.daysToFull !== undefined), s: list.some(d => d.storage) };
   return `<div class="table-scroll" role="region" tabindex="0" aria-label="Datastore"><table class="data-table infra-table">
     <caption class="sr-only">Dung lượng datastore và dự báo ngày đầy</caption>
     <thead><tr><th>Trạng thái</th><th>Datastore</th><th>Loại</th><th class="num">Dung lượng (GB)</th><th>Đã dùng</th><th class="num">Trống (GB)</th>
       <th class="num" data-tip="(Đã dùng + phần thin đã cấp nhưng chưa ghi) ÷ dung lượng. Trên 100 % nghĩa là VM có thể ghi nhiều hơn dung lượng thật nếu cùng dùng hết.">Cấp phát thin</th>
-      <th class="num" data-tip="Xu hướng tuyến tính của dung lượng đã dùng trong 30 ngày gần nhất.">Tăng / ngày (GB)</th>
-      <th class="num" data-tip="Số ngày tới khi đầy theo xu hướng 30 ngày. “–” khi chưa đủ lịch sử hoặc dung lượng không tăng.">Đầy sau (ngày)</th><th>Storage</th></tr></thead>
+      ${has.g ? '<th class="num" data-tip="Xu hướng tuyến tính của dung lượng đã dùng trong 30 ngày gần nhất.">Tăng / ngày (GB)</th>' : ''}
+      ${has.f ? '<th class="num" data-tip="Số ngày tới khi đầy theo xu hướng 30 ngày. “–” khi chưa đủ lịch sử hoặc dung lượng không tăng.">Đầy sau (ngày)</th>' : ''}${has.s ? '<th>Storage</th>' : ''}</tr></thead>
     <tbody>${list.map(d => `<tr class="infra-row" tabindex="0" data-infra-ds="${esc(d.vcenterKey)}|${esc(d.key)}" title="Xem xu hướng 30 ngày">
       <td class="infra-st">${infraPill(d)}${d.reasons.length ? `<span class="muted-sub">${esc(d.reasons.join(' · '))}</span>` : ''}</td>
       <td><b>${esc(d.name)}</b><span class="muted-sub">${esc(d.clusters.join(', ') || '—')} · ${esc(d.vcenterKey)}</span></td>
@@ -177,10 +179,11 @@ function infraDatastores(rows) {
       <td><span class="infra-use">${uiBullet(d.usedPct, d.name)}<b class="num">${d.usedPct === null ? '—' : fmtNum(d.usedPct, 1) + '%'}</b></span></td>
       <td class="num">${fmtNum(d.freeGB, 0)}</td>
       <td class="num">${d.provisionedPct === null ? '—' : fmtNum(d.provisionedPct, 0) + '%'}</td>
-      <td class="num">${d.growthGBPerDay === null ? '—' : fmtNum(d.growthGBPerDay, 1)}</td>
-      <td class="num">${infraDays(d.daysToFull)}${d.fullDate ? `<span class="muted-sub">${esc(d.fullDate.split('-').reverse().join('/'))}</span>` : ''}</td>
-      <td>${d.storage ? `${esc(d.storage.array)}<span class="muted-sub">${esc(d.storage.kind === 'lun' ? 'LUN' : 'Volume')} ${esc(d.storage.volume)}</span>` : '<span class="muted-sub">—</span>'}</td></tr>`).join('')
-      || uiEmptyRow(10, 'Không có datastore khớp bộ lọc.')}</tbody></table></div>
+      ${has.g ? `<td class="num">${d.growthGBPerDay === null ? '—' : fmtNum(d.growthGBPerDay, 1)}</td>` : ''}
+      ${has.f ? `<td class="num">${infraDays(d.daysToFull)}${d.fullDate ? `<span class="muted-sub">${esc(d.fullDate.split('-').reverse().join('/'))}</span>` : ''}</td>` : ''}
+      ${has.s ? `<td>${d.storage ? `${esc(d.storage.array)}<span class="muted-sub">${esc(d.storage.kind === 'lun' ? 'LUN' : 'Volume')} ${esc(d.storage.volume)}</span>` : '<span class="muted-sub">—</span>'}</td>` : ''}</tr>`).join('')
+      || uiEmptyRow(7 + has.g + has.f + has.s, 'Không có datastore khớp bộ lọc.')}</tbody></table></div>
+    ${has.g && has.f ? '' : '<p class="muted-sub">Cột xu hướng / ngày đầy hiện khi đủ 3 ngày lịch sử.</p>'}
     <p class="muted-sub">Ngưỡng: ≥ 80% THEO DÕI · ≥ 90% CẢNH BÁO · ≥ 95% VƯỢT NGƯỠNG; dự báo đầy ≤ 30 ngày CẢNH BÁO, ≤ 7 ngày VƯỢT NGƯỠNG
       (xu hướng tuyến tính 30 ngày, cần ≥ 3 ngày lịch sử). Bấm một dòng để xem biểu đồ.</p>`;
 }

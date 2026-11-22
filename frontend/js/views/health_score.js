@@ -63,6 +63,7 @@ async function hsIntoEntity(mount, params) {
   try {
     const x = await apiRequest(`/health-score/entity?${new URLSearchParams(params)}`);
     mount.insertAdjacentHTML('beforeend', `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Điểm sức khoẻ</div>${hsBreakdownHtml(x)}</section>`);
+    if (typeof enTabs === 'function') enTabs(mount);
     refreshIcons();
   } catch (err) { /* no score for this object */ }
 }

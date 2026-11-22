@@ -36,7 +36,7 @@ function homeDrillHtml(i) {
   const facts = (i.facts || []).filter(f => f && f.value !== null && f.value !== undefined && f.value !== '');
   const events = i.events || [];
   const ext = (l) => typeof l.href === 'string' && /^https:\/\//.test(l.href);     // external link (vSphere Client)
-  const links = (i.links || []).filter(l => ext(l) || homeJump(l));
+  const links = (i.links || []).filter(l => (ext(l) || homeJump(l)) && !(i.incident && l.page === 'incidents'));
   const factHtml = facts.length ? `<div class="hm-d-sec"><h4>Chi tiết</h4><dl class="bk-facts hm-facts">${facts.map(f => `<div><dt>${esc(f.label)}</dt><dd>${
     f.kind === 'datetime' ? uiDateTime(f.value) : typeof f.value === 'number' ? esc(fmtNum(f.value, 0)) : esc(String(f.value))}</dd></div>`).join('')}</dl></div>` : '';
   const evItem = (e) => {
@@ -127,18 +127,26 @@ function homeVisibleItems() {
 }
 
 /* One sentence for the verdict block, from the counts (rules, not AI). */
+/* The verdict leads with what is new (opened or worse in the last 24 h): today's fire, not the standing backlog,
+   which gets its own line. Nothing new: it says so, then names the backlog. */
 function homeVerdict(d) {
   const open = d.items.filter(i => !i.ack);
-  const worst = HOME_GROUPS.map(g => g[0]).find(l => open.some(i => i.level === l));
-  if (!worst) return { tone: 'ok', label: 'AN TOÀN', text: 'Không có việc cần xử lý.' };
-  const by = {};
-  open.filter(i => i.level === worst).forEach(i => { by[i.sourceLabel] = (by[i.sourceLabel] || 0) + 1; });
-  const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0];
-  const n = open.filter(i => i.level === worst).length;
-  const rest = open.length - n;
-  const what = { crit: 'việc vượt ngưỡng', bad: 'việc cảnh báo', warn: 'việc cần theo dõi', task: 'việc chờ bạn xử lý', info: 'thông tin mới' }[worst];
-  return { tone: HOME_LEVEL_TONE[worst], label: HOME_LEVEL_TEXT[worst],
-    text: `${n} ${what}${top && Object.keys(by).length > 1 ? `, nhiều nhất ở ${top[0]}` : top ? ` ở ${top[0]}` : ''}${rest ? `; thêm ${rest} việc mức thấp hơn.` : '.'}` };
+  const worstOf = (list) => HOME_GROUPS.map(g => g[0]).find(l => list.some(i => i.level === l));
+  const worst = worstOf(open);
+  if (!worst) return { tone: 'ok', label: 'AN TOÀN', text: 'Không có việc cần xử lý.', backlog: '' };
+  const what = { crit: 'vượt ngưỡng', bad: 'cảnh báo', warn: 'cần theo dõi', task: 'chờ bạn xử lý', info: 'thông tin' };
+  const fresh = open.filter(i => i.fresh), old = open.filter(i => !i.fresh);
+  const sentence = (list, lead) => {
+    const lv = worstOf(list), by = {};
+    list.filter(i => i.level === lv).forEach(i => { by[i.sourceLabel] = (by[i.sourceLabel] || 0) + 1; });
+    const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0], n = list.filter(i => i.level === lv).length;
+    return `${lead}${n} ${what[lv]}${top && Object.keys(by).length > 1 ? `, nhiều nhất ở ${top[0]}` : top ? ` ở ${top[0]}` : ''}`;
+  };
+  const backlog = old.length ? `Tồn đọng từ trước: ${fmtInt(old.length)} việc (${sentence(old, '')}).` : '';
+  if (!fresh.length) return { tone: HOME_LEVEL_TONE[worst], label: HOME_LEVEL_TEXT[worst], text: 'Không có việc mới trong 24 giờ qua.', backlog };
+  const lv = worstOf(fresh);
+  return { tone: HOME_LEVEL_TONE[lv], label: HOME_LEVEL_TEXT[lv],
+    text: `${fmtInt(fresh.length)} việc mới hoặc nặng hơn trong 24 giờ: ${sentence(fresh, '')}.`, backlog };
 }
 
 /* Domain filter as one compact strip: only the modules with open work, grouped by menu entry (the group count is the
@@ -199,10 +207,11 @@ function homeRender() {
     k === 'open' ? ` <span class="n">${esc(homeCounts(d.items).total)}</span>` : k === 'mine' ? ` <span class="n">${esc(mine)}</span>` : k === 'unassigned' ? ` <span class="n">${esc(unassigned)}</span>` : ''}</button>`).join('');
   $('#homeMount').innerHTML = `
     <section class="hm-verdict tone-rule-${esc(v.tone)}" aria-labelledby="hmVerdict">
-      <div class="hm-verdict-meta">${uiPill(v.tone, v.label)}<span>Mức cao nhất trong việc của bạn</span>
+      <div class="hm-verdict-meta">${uiPill(v.tone, v.label)}<span>Mức cao nhất trong việc mới</span>
         <button class="link-btn" type="button" data-home-jump>Đến danh sách việc</button>
         ${homeState.aiOn ? '<button class="btn btn-ghost btn-sm" type="button" data-home-ai><i data-lucide="sparkles"></i>AI tóm tắt hôm nay</button>' : ''}</div>
       <h2 id="hmVerdict">${esc(v.text)}</h2>
+      ${v.backlog ? `<p class="hm-lead">${esc(v.backlog)}</p>` : ''}
       ${b && b.available ? `<p class="hm-lead">${b.overall ? `Capacity ${esc(String(b.overall.text || '').toLowerCase())}: ` : ''}${esc(b.headline || '')} <button class="link-btn" type="button" data-nav-link="executive">Xem điều hành</button></p>` : ''}
     </section>
     <div id="homeAiBrief"></div>
@@ -271,7 +280,7 @@ function homeSelect(key, focusList) {
   let selEl = null;
   lb.querySelectorAll('[role="option"]').forEach(o => { const on = o.dataset.key === key; o.setAttribute('aria-selected', String(on)); if (on) selEl = o; });
   if (selEl) { lb.setAttribute('aria-activedescendant', selEl.id); selEl.scrollIntoView({ block: 'nearest' }); }
-  const sheet = !focusList && matchMedia('(max-width:1023px)').matches;
+  const sheet = !focusList && uiSheetMode();
   if (sheet) { homeRenderDetail(); homeOpenDetail(true); return; }   // full-screen sheet: no cross-fade, focus its back button
   const swap = () => homeRenderDetail();
   if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(swap); else swap();
@@ -279,15 +288,7 @@ function homeSelect(key, focusList) {
 }
 
 /* Below 1024 px the detail is a full-screen sheet over the list (MASTER §1.3), with a way back to the same row. */
-function homeOpenDetail(on) {
-  const split = $('#homeMount .hm-split');
-  if (!split) return;
-  split.classList.toggle('hm-open', on);
-  if (on) { const b = split.querySelector('[data-home-back]'); if (b) b.focus(); return; }
-  const sel = split.querySelector('.hm-row[aria-selected="true"]'), lb = split.querySelector('.hm-rows');
-  if (sel) sel.scrollIntoView({ block: 'center' });
-  if (lb) lb.focus();
-}
+const homeOpenDetail = (on) => uiSheet($('#homeMount .hm-split'), on);
 
 async function homeAck(key, action) {
   await apiRequest('/inbox/ack', { method: 'POST', body: JSON.stringify({ key, action, days: 7 }) });
@@ -351,9 +352,12 @@ function homeVerdictInbox(box, onItems) {
     const v = box.matches('.verdict') ? box : box.querySelector('.verdict');
     if (!items.length || !v || v.querySelector('.verdict-inbox')) return;
     const by = new Map();
-    items.forEach(i => { const s = by.get(i.source) || { label: i.sourceLabel, page: HOME_SOURCE_PAGE[i.source] || i.page, n: 0 }; s.n += 1; by.set(i.source, s); });
-    v.insertAdjacentHTML('beforeend', `<p class="verdict-inbox"><a href="#/home">${esc(fmtInt(items.length))} việc mở trong Hộp việc</a>: ${[...by.values()]
-      .map(s => `<button class="link-btn" type="button" data-nav-link="${esc(s.page)}">${esc(s.label)} ${esc(fmtInt(s.n))}</button>`).join(' · ')}</p>`);
+    // a grouped row is one item of N objects: say both, so "2 việc" next to a headline's "4 alarm" adds up
+    items.forEach(i => { const s = by.get(i.source) || { label: i.sourceLabel, page: HOME_SOURCE_PAGE[i.source] || i.page, n: 0, obj: 0 }; s.n += 1; s.obj += i.objects || 1; by.set(i.source, s); });
+    const fresh = items.filter(i => i.fresh).length;
+    v.insertAdjacentHTML('beforeend', `<p class="verdict-inbox"><a href="#/home">${esc(fmtInt(items.length))} việc mở trong Hộp việc</a>${
+      fresh ? ` (${esc(fmtInt(fresh))} mới trong 24 giờ)` : ' (đều tồn đọng từ trước)'}: ${[...by.values()]
+      .map(s => `<button class="link-btn" type="button" data-nav-link="${esc(s.page)}">${esc(s.label)} ${esc(fmtInt(s.n))} việc${s.obj > s.n ? ` · ${esc(fmtInt(s.obj))} đối tượng` : ''}</button>`).join(' · ')}</p>`);
   }).catch(() => { /* optional line */ });
 }
 

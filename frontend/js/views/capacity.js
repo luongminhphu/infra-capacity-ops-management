@@ -66,7 +66,7 @@ function renderCapacityKpis() {
     const worse = items.filter(i => i.source === 'contention' && (rank[i.level] ?? 9) < (rank[worst.cls] ?? 9));
     if (!worse.length) return;
     const lv = worse.reduce((a, i) => (rank[i.level] < rank[a] ? i.level : a), worst.cls);
-    box.querySelector('.verdict').outerHTML = uiVerdict(lv, `${fmtInt(model.hostCount)} host · ${fmtInt(model.vmCount)} VM trong phạm vi`,
+    box.querySelector('.verdict').outerHTML = uiVerdict(lv, `Nghẽn: ${(UI_LEVELS[lv] || [])[1] || ''} · Overcommit: ${worst.text} · ${fmtInt(model.hostCount)} host · ${fmtInt(model.vmCount)} VM`,
       `Overcommit ${worst.text.toLowerCase()}, nhưng ${fmtInt(worse.length)} VM / host đang nghẽn tài nguyên (CPU ready, co-stop, độ trễ disk).`, [], 'Kết luận capacity');
   });
 }
