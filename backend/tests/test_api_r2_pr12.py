@@ -157,10 +157,11 @@ def test_executive_aggregate_equals_single_endpoints(admin, demo_vcenter, vcente
     brief_vc = "all" if vcenter == "import" else vcenter
     assert a["trend"] == admin.get("/api/dashboard/trend?days=90").json()
     assert a["byVcenter"] == admin.get("/api/data/latest?group_by_vcenter=true").json()["byVcenter"]
-    assert a["brief"] == admin.get(f"/api/reports/brief?vcenter={brief_vc}&storage=0").json()
-    # history / vm-changes stamp their window with "now" (since / until): compare everything else.
+    # Pieces stamped with "now" are compared without the stamp: the brief's generated_at is "HH:MM dd/mm/yyyy", so the
+    # two calls straddling a minute boundary differ there (the flaky failure); history / vm-changes carry since / until.
     def body(d):
-        return {k: v for k, v in d.items() if k not in ("since", "until")}
+        return {k: v for k, v in d.items() if k not in ("since", "until", "generated_at")}
+    assert body(a["brief"]) == body(admin.get(f"/api/reports/brief?vcenter={brief_vc}&storage=0").json())
     single = admin.get(f"/api/dashboard/history?vcenter={vcenter}&months=6&group=cluster").json()
     assert body(a["history"]) == body(single) and a["history"]["since"][:10] == single["since"][:10]
     single = admin.get(f"/api/dashboard/vm-changes?vcenter={vcenter}&months=6").json()
