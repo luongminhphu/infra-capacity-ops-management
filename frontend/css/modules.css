@@ -127,7 +127,8 @@
 .sp-filters .field span,.sp-form .field span,.sp-settings-grid .field span{font-size:var(--fs-caption);line-height:var(--lh-caption);color:var(--text-secondary);font-weight:var(--fw-medium);}
 .sp-filters select,.sp-filters input{height:var(--control-h-sm);width:100%;}
 .sp-row{cursor:pointer;}
-.sp-row:focus-visible td{background:var(--overlay-hover);outline:none;}
+.sp-row:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-2px;}
+.sp-row:focus-visible td{background:var(--overlay-hover);}
 .sp-pager{display:flex;gap:var(--space-2);}
 .sp-dialog{width:min(920px,96vw);}
 .sp-dialog-body{max-height:calc(92vh - 160px);overflow:auto;padding-right:var(--space-1);}
@@ -230,7 +231,8 @@
 .pay-summary{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-5);font-size:var(--fs-body-sm);margin-bottom:var(--space-2);font-variant-numeric:var(--numeric-features);}
 .pay-item{border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:var(--space-2);}
 .pay-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.1fr);gap:var(--space-3);align-items:center;padding:var(--space-2) var(--space-3);cursor:pointer;font-size:var(--fs-body-sm);}
-.pay-row:hover,.pay-row:focus-visible{background:var(--overlay-hover);outline:none;}
+.pay-row:hover,.pay-row:focus-visible{background:var(--overlay-hover);}
+.pay-row:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-2px;}
 .pay-row .num{text-align:right;}
 .pay-row > div:nth-child(4){white-space:nowrap;}
 .pay-row .muted-sub{white-space:normal;}
