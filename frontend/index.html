@@ -1000,12 +1000,9 @@
               <label class="finding-filter-item"><input type="checkbox" id="rptArchive"><span>Lưu một bản mỗi PDF xuất ra vào <a href="#/docs/archive">Kho báo cáo</a></span></label>
               <p class="side-hint">Áp dụng cho mọi PDF (Capacity, Sức khoẻ hạ tầng, Phần cứng, VM theo hệ thống, Rà soát owner, Backup, License, Sizing, Ngân sách, Cải tạo). Mỗi người giữ tối đa 100 bản, 400 ngày; báo cáo chi phí chỉ người có vai trò Chi phí xem được.</p>
             </section>
-            <section class="side-card side-card-static" id="rptAiCard">
-              <h2>Tổng kết bằng AI</h2>
-              <label class="finding-filter-item"><input type="checkbox" id="rptAi"><span>Thêm hộp “Tổng kết (AI soạn)” vào PDF Vận hành / Kỹ thuật, Backup và Kế hoạch ngân sách</span></label>
-              <p class="side-hint">AI chỉ viết từ số liệu đã tính, tên host / IP / VM được che. Cần bật tác vụ “Tổng kết báo cáo PDF” ở Cài đặt → AI &amp; MCP; nếu AI tắt hoặc hết hạn mức, PDF vẫn xuất với phần tổng kết theo luật.</p>
-            </section>
-            <section class="side-card side-card-static">
+            <details class="side-card side-card-static rpt-side-opts">
+              <summary>Tuỳ chọn báo cáo Capacity (cluster, host, loại phát hiện)</summary>
+            <section class="rpt-side-sec">
               <h2>Cluster &amp; host (báo cáo Capacity)</h2>
               <p class="side-hint" id="scopeFilterSummary">Toàn bộ cluster</p>
               <div class="scope-quick-group" id="scopeQuickGroup">
@@ -1024,7 +1021,7 @@
               <div id="pdfHostList" class="scope-host-list hidden"></div>
             </section>
 
-            <section class="side-card side-card-static">
+            <section class="rpt-side-sec">
               <h2>Loại phát hiện (PDF Vận hành / Kỹ thuật)</h2>
               <p class="side-hint" id="pdfFindingFilterSummary">Tất cả loại</p>
               <label class="finding-filter-item finding-filter-all">
@@ -1040,23 +1037,9 @@
               <label class="finding-filter-item"><input type="checkbox" class="pdfFindingTypeCb" value="vm_off" checked><span>VM tắt lâu</span></label>
               <label class="finding-filter-item"><input type="checkbox" class="pdfFindingTypeCb" value="vm_overprovision" checked><span>VM over-provision</span></label>
             </section>
+            </details>
+            <p class="side-hint">Logo trang bìa: Cài đặt → Thương hiệu. Tổng kết bằng AI: Cài đặt → AI &amp; MCP.</p>
 
-            <section class="side-card side-card-static">
-              <h2>Logo báo cáo</h2>
-              <div class="logo-upload-preview-row">
-                <div class="logo-upload-preview" id="logoUploadPreview">
-                  <span class="logo-upload-empty" id="logoUploadEmptyLabel">Chưa có logo</span>
-                  <img id="logoUploadImg" alt="Logo công ty" class="hidden">
-                </div>
-                <div class="logo-upload-actions">
-                  <label class="btn btn-secondary btn-sm" for="logoUploadInput">Chọn ảnh</label>
-                  <input type="file" id="logoUploadInput" accept="image/png,image/jpeg,image/svg+xml,image/webp" class="hidden">
-                  <button type="button" class="btn btn-secondary btn-sm" id="btnRemoveLogo">Xóa logo</button>
-                </div>
-              </div>
-              <p class="logo-upload-hint">Hiển thị ở góc trang bìa mọi báo cáo PDF. Khuyến nghị PNG/SVG nền trong suốt, tối đa 2MB.</p>
-              <p class="logo-upload-status" id="logoUploadStatus"></p>
-            </section>
           </aside>
         </div>
       </section>
@@ -1152,6 +1135,22 @@
             <p class="criteria-status" id="featureStatus"></p>
           </section>
 
+            <section class="panel" data-set-tab="brand">
+              <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Logo báo cáo PDF</div></div></div>
+              <div class="logo-upload-preview-row">
+                <div class="logo-upload-preview" id="logoUploadPreview">
+                  <span class="logo-upload-empty" id="logoUploadEmptyLabel">Chưa có logo</span>
+                  <img id="logoUploadImg" alt="Logo công ty" class="hidden">
+                </div>
+                <div class="logo-upload-actions">
+                  <label class="btn btn-secondary btn-sm" for="logoUploadInput">Chọn ảnh</label>
+                  <input type="file" id="logoUploadInput" accept="image/png,image/jpeg,image/svg+xml,image/webp" class="hidden">
+                  <button type="button" class="btn btn-secondary btn-sm" id="btnRemoveLogo">Xóa logo</button>
+                </div>
+              </div>
+              <p class="logo-upload-hint">Hiển thị ở góc trang bìa mọi báo cáo PDF. Khuyến nghị PNG/SVG nền trong suốt, tối đa 2MB.</p>
+              <p class="logo-upload-status" id="logoUploadStatus"></p>
+            </section>
           <section class="panel" id="loginLogoPanel" data-set-tab="brand">
             <div class="panel-head">
               <div><div class="panel-title" role="heading" aria-level="2">Logo màn hình đăng nhập</div><p class="panel-sub">Hiển thị trên màn hình đăng nhập (trước khi đăng nhập). Khác với logo trang bìa báo cáo PDF.</p></div>
@@ -1276,6 +1275,11 @@
               <p class="panel-sub">Ngày làm việc đầu mỗi tháng gửi email kèm PDF báo cáo vận hành tháng trước, mỗi người nhận một lần. Chạy thử chỉ lập danh sách, không gửi.</p></div></div>
             <div id="monthlyReportMount"></div>
           </section>
+            <section class="panel" id="rptAiCard" data-set-tab="ai">
+              <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Tổng kết bằng AI trong PDF</div><p class="panel-sub">Tuỳ chọn của riêng bạn.</p></div></div>
+              <label class="finding-filter-item"><input type="checkbox" id="rptAi"><span>Thêm hộp “Tổng kết (AI soạn)” vào PDF Vận hành / Kỹ thuật, Backup và Kế hoạch ngân sách</span></label>
+              <p class="side-hint">AI chỉ viết từ số liệu đã tính, tên host / IP / VM được che. Cần bật tác vụ “Tổng kết báo cáo PDF” ở Cài đặt → AI &amp; MCP; nếu AI tắt hoặc hết hạn mức, PDF vẫn xuất với phần tổng kết theo luật.</p>
+            </section>
           <section class="panel hidden" id="aiPanel" data-set-tab="ai">
             <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">AI dùng chung <span class="badge-admin">Admin</span></div>
               <p class="panel-sub">Một cấu hình cho mọi tính năng AI: soạn tờ trình, đọc báo giá PDF, tóm tắt khác biệt báo giá, bản tin trang chủ, tổng kết báo cáo PDF. Số liệu luôn do hệ thống tính; AI chỉ viết / tóm tắt và mọi lượt gọi được ghi lại.</p></div></div>

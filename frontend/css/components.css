@@ -12,7 +12,7 @@
 .empty-note{color:var(--text-secondary);font-size:var(--fs-caption);padding:var(--space-4);text-align:center;}
 .empty-state{padding:var(--space-6);text-align:center;color:var(--text-secondary);font-size:var(--fs-body-sm);}
 .muted{color:var(--text-secondary);}
-.muted-sub{display:block;font-size:var(--fs-caption);line-height:var(--lh-micro);color:var(--text-secondary);margin-top:2px;white-space:nowrap;}
+.muted-sub{display:block;font-size:var(--fs-caption);line-height:var(--lh-micro);color:var(--text-secondary);margin-top:2px;}
 
 /* KPI cards */
 .kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-3);margin-bottom:var(--space-4);}

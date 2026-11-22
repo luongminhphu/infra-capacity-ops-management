@@ -249,7 +249,3 @@ p.muted-sub,div.muted-sub{white-space:normal;}
   .topbar-scope select,#dataFootprint{order:6;}
   .topbar-scope.is-open select{flex:1 1 100%;margin-bottom:var(--space-2);}
 }
-@media (max-width:1023px){
-  .hm-views{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;}
-  .hm-views::-webkit-scrollbar{display:none;}
-}
