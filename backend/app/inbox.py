@@ -720,15 +720,13 @@ MIN_REFRESH_SECONDS = 10
 SHARED_SECONDS = 300          # age limit of the shared row (L2): the leader rewrites it every poll round
 
 
-def _shared_get() -> Optional[Tuple[List[Dict[str, Any]], List[str]]]:
-    from .database import SessionLocal
+def _shared_get(db: Session) -> Optional[Tuple[List[Dict[str, Any]], List[str]]]:
     from .models import CacheEntry, utcnow
     try:
-        with SessionLocal() as s:
-            row = s.get(CacheEntry, "inbox")
-            if row is None or utcnow() - row.computed_at > dt.timedelta(seconds=SHARED_SECONDS):
-                return None
-            data = json.loads(row.value)
+        row = db.get(CacheEntry, "inbox")
+        if row is None or utcnow() - row.computed_at > dt.timedelta(seconds=SHARED_SECONDS):
+            return None
+        data = json.loads(row.value)
     except Exception:  # noqa: BLE001 — the shared copy is an optimisation, never a failure
         logger.warning("Inbox shared cache unreadable", exc_info=True)
         return None
@@ -738,7 +736,8 @@ def _shared_get() -> Optional[Tuple[List[Dict[str, Any]], List[str]]]:
 
 
 def _shared_put(items: Optional[List[Dict[str, Any]]], errors: List[str]) -> None:
-    """items None = delete the row (every pod recomputes)."""
+    """Own short session: the caller's may hold uncommitted work (monthly report, alert round) that must not be committed
+    here. Once per recompute, so the extra connection is brief and rare. items None = drop the row (every pod recomputes)."""
     from .database import SessionLocal
     from .models import CacheEntry, utcnow
     try:
@@ -766,7 +765,7 @@ def collect(db: Session, today: Optional[dt.date] = None, use_cache: bool = True
         with _lock:
             if _cache["items"] is not None and time.monotonic() - _cache["at"] < MIN_REFRESH_SECONDS:
                 return _cache["items"], _cache["errors"]
-        shared = _shared_get() if use_cache else None
+        shared = _shared_get(db) if use_cache else None
         if shared is not None:
             with _lock:
                 _cache.update(at=time.monotonic(), items=shared[0], errors=shared[1])

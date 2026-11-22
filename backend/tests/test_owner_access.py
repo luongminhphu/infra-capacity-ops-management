@@ -212,7 +212,7 @@ VMS = [_row("acc-a1", "u-a1", "esx-p1", "PRD"), _row("acc-a2", "u-a2", "esx-p1",
 @pytest.fixture()
 def latest(monkeypatch):
     from app import data_access
-    monkeypatch.setattr(data_access, "get_latest_combined", lambda db, keys=None, include_import=True: (HOSTS, VMS, []))
+    monkeypatch.setattr(data_access, "get_latest_combined", lambda db, keys=None, include_import=True, runs=None: (HOSTS, VMS, []))
 
 
 def test_owner_filter_on_capacity_compliance_inventory_csv(app_, admin, owners, latest):  # noqa: F811

@@ -216,16 +216,18 @@ HOT_STATE_TABLES = ("ops_event_open", "contention_state", "cfg_fact_state", "vm_
 
 
 def _tune_autovacuum(conn) -> None:
+    """Only where the setting is missing: an ALTER on every start would take a lock on the busiest tables."""
     import logging
 
-    from sqlalchemy import inspect, text
-    tables = set(inspect(engine).get_table_names())
-    for t in HOT_STATE_TABLES:
-        if t in tables:
-            try:
-                conn.execute(text(f"ALTER TABLE {t} SET (autovacuum_vacuum_scale_factor = 0.02, autovacuum_analyze_scale_factor = 0.05)"))
-            except Exception:  # noqa: BLE001 — tuning only (e.g. lock_timeout while a pod writes): next start retries
-                logging.getLogger(__name__).warning("autovacuum settings not applied to %s", t)
+    from sqlalchemy import text
+    todo = [t for (t,) in conn.execute(text(
+        "SELECT relname FROM pg_class WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace AND relname = ANY(:t) "
+        "AND NOT coalesce(reloptions, '{}') @> ARRAY['autovacuum_vacuum_scale_factor=0.02']"), {"t": list(HOT_STATE_TABLES)})]
+    for t in todo:
+        try:
+            conn.execute(text(f"ALTER TABLE {t} SET (autovacuum_vacuum_scale_factor = 0.02, autovacuum_analyze_scale_factor = 0.05)"))
+        except Exception:  # noqa: BLE001 — tuning only (e.g. lock_timeout while a pod writes): next start retries
+            logging.getLogger(__name__).warning("autovacuum settings not applied to %s", t)
 
 
 # CHECK constraints replaced by a wider one under a new name (the new one is added by _ensure_checks):

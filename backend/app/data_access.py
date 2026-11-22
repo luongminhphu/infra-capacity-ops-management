@@ -6,8 +6,6 @@ recent manual import, combined).
 """
 import json
 import math
-import threading
-from collections import OrderedDict
 from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
@@ -15,6 +13,7 @@ from sqlalchemy.orm import Session
 from . import capacity
 from .config import Settings
 from .models import AppSetting, HostSnapshot, SnapshotRun, VmSnapshot
+from .shared.lru import LruCache
 from .timeutil import to_iso_utc
 
 
@@ -99,39 +98,29 @@ def known_vcenter_keys(db: Session) -> List[str]:
 
 # ---------------------------------------------------------------- rows of one finished run, cached
 # A successful run never changes once written, so its rows are cached by run identity — no TTL, no invalidation: a
-# new sync is a new run id, which every pod sees with one cheap query (latest_run_for_key). Callers get shallow copies,
-# so a caller adding keys (ip, owner…) never leaks into the cache.
-RUN_CACHE_SIZE = 24                               # a few vCenters × (current + previous run), plus the import run
-_run_rows: "OrderedDict[tuple, Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]]" = OrderedDict()
-_run_lock = threading.Lock()
-
-
-def _run_key(run: SnapshotRun) -> tuple:
-    return (run.id, run.vcenter_key, run.source, run.started_at, run.finished_at)
+# new sync is a new run id, which every pod sees with one cheap query (latest_run_for_key). The key carries the run's
+# times too, so an id reused after a delete (SQLite) never hits. Callers get shallow copies: a caller adding keys
+# (ip, owner…) never leaks into the cache.
+_run_rows = LruCache(24)                          # a few vCenters × (current + previous run), plus the import run
 
 
 def invalidate_run_cache() -> None:
-    """Tests / a run deleted by hand (orphan purge): drop every cached run."""
-    with _run_lock:
-        _run_rows.clear()
+    """Tests: drop every cached run."""
+    _run_rows.clear()
 
 
 def _rows_of(run: SnapshotRun) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
-    key = _run_key(run)
-    with _run_lock:
-        hit = _run_rows.get(key)
-        if hit is not None:
-            _run_rows.move_to_end(key)
+    key = (run.id, run.vcenter_key, run.source, run.started_at, run.finished_at)
+    hit = _run_rows.get(key)
     if hit is None:
         hit = ([_host_to_row(h) for h in run.hosts], [_vm_to_row(v) for v in run.vms])
-        with _run_lock:
-            _run_rows[key] = hit
-            while len(_run_rows) > RUN_CACHE_SIZE:
-                _run_rows.popitem(last=False)
+        _run_rows.put(key, hit)
     return [dict(r) for r in hit[0]], [dict(r) for r in hit[1]]
 
 
-def _latest_runs(db: Session, keys: List[str], include_import: bool) -> List[Tuple[str, str, SnapshotRun]]:
+def latest_runs(db: Session, vcenter_keys: Optional[List[str]] = None, include_import: bool = True) -> List[Tuple[str, str, SnapshotRun]]:
+    """(vcenterKey, source, run) of the latest successful run of each vCenter (default: all known) + the latest import."""
+    keys = vcenter_keys if vcenter_keys is not None else known_vcenter_keys(db)
     out = [(key, "live", run) for key in keys for run in [latest_run_for_key(db, key, source="live")] if run]
     if include_import:
         run = latest_run_for_key(db, None, source="import")
@@ -140,27 +129,26 @@ def _latest_runs(db: Session, keys: List[str], include_import: bool) -> List[Tup
     return out
 
 
-def get_latest_combined(db: Session, vcenter_keys: Optional[List[str]] = None, include_import: bool = True) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
+def fingerprint(runs: List[Tuple[str, str, SnapshotRun]]) -> str:
+    """Identity of the data built from `runs` (ETag of /api/data/latest)."""
+    return ";".join(f"{k}:{r.id}:{to_iso_utc(r.finished_at)}" for k, _s, r in runs)
+
+
+def get_latest_combined(db: Session, vcenter_keys: Optional[List[str]] = None, include_import: bool = True,
+                        runs: Optional[List[Tuple[str, str, SnapshotRun]]] = None) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
     """Returns (host_rows, vm_rows, run_meta) combining the latest successful run
     for each requested vCenter key (default: all known keys) plus, optionally,
     the latest manual import run. run_meta lists each contributing run's
-    {vcenterKey, source, finishedAt} for UI freshness display."""
-    keys = vcenter_keys if vcenter_keys is not None else known_vcenter_keys(db)
+    {vcenterKey, source, finishedAt} for UI freshness display. runs: latest_runs() already read by the caller."""
     host_rows: List[Dict[str, Any]] = []
     vm_rows: List[Dict[str, Any]] = []
     run_meta: List[Dict[str, Any]] = []
-    for key, source, run in _latest_runs(db, keys, include_import):
+    for key, source, run in runs if runs is not None else latest_runs(db, vcenter_keys, include_import):
         h, v = _rows_of(run)
         host_rows.extend(h)
         vm_rows.extend(v)
         run_meta.append({"vcenterKey": key, "source": source, "finishedAt": to_iso_utc(run.finished_at)})
     return host_rows, vm_rows, run_meta
-
-
-def latest_fingerprint(db: Session, vcenter_keys: Optional[List[str]] = None, include_import: bool = True) -> str:
-    """Identity of the data get_latest_combined would return (ETag of /api/data/latest)."""
-    keys = vcenter_keys if vcenter_keys is not None else known_vcenter_keys(db)
-    return ";".join(f"{k}:{r.id}:{to_iso_utc(r.finished_at)}" for k, _s, r in _latest_runs(db, keys, include_import))
 
 
 def get_latest_grouped(db: Session, include_import: bool = True) -> Dict[str, Any]:
@@ -171,7 +159,7 @@ def get_latest_grouped(db: Session, include_import: bool = True) -> Dict[str, An
     vm_rows: List[Dict[str, Any]] = []
     run_meta: List[Dict[str, Any]] = []
     by_vcenter: Dict[str, Any] = {}
-    for key, source, run in _latest_runs(db, known_vcenter_keys(db), include_import):
+    for key, source, run in latest_runs(db, None, include_import):
         h, v = _rows_of(run)
         host_rows.extend(h)
         vm_rows.extend(v)

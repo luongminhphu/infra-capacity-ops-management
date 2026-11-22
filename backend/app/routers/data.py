@@ -40,13 +40,13 @@ def latest_data(
     keys = None if (not vcenter or vcenter == "all") else [vcenter]
     # Unfiltered data only changes with a new sync: an ETag from the run ids lets the browser reuse its copy (304, no
     # rebuild, no 2 MB download at 3,000 VMs). With the owner filter the subset also follows system membership: no ETag.
+    runs = data_access.latest_runs(db, keys, include_import)
     etag = None
     if not osc.active:
-        fp = data_access.latest_fingerprint(db, keys, include_import=include_import)
-        etag = '"' + hashlib.sha1(f"{fp}|{include_import}".encode()).hexdigest()[:20] + '"'
+        etag = '"' + hashlib.sha1(f"{data_access.fingerprint(runs)}|{include_import}".encode()).hexdigest()[:20] + '"'
         if request.headers.get("if-none-match") == etag:
             return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "private, no-cache"})
-    host_rows, vm_rows, run_meta = data_access.get_latest_combined(db, keys, include_import=include_import)
+    host_rows, vm_rows, run_meta = data_access.get_latest_combined(db, runs=runs)
     host_rows, vm_rows = osc.filter_rows(db, host_rows, vm_rows)
     body = {"hosts": host_rows, "vms": vm_rows, "runMeta": run_meta, "ownerScope": osc.describe(db) or None}
     return JSONResponse(body, headers={"ETag": etag, "Cache-Control": "private, no-cache"} if etag else None)

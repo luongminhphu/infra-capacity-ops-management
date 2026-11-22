@@ -217,7 +217,6 @@ def _sync_vcenter_locked(db: Session, cfg: VCenterConfig, settings: Settings) ->
             "ram_pct": _safe(c["model"]["ramPct"]),
         } for c in cluster_rows])
 
-
         # Count only (run.finding_count): findings are computed on read, the old per-run table had no reader.
         findings = capacity.build_compliance_findings(host_rows, vm_rows, policy)
 

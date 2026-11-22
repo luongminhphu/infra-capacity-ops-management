@@ -25,12 +25,11 @@ that reads the database. Criteria, all thresholds configurable
 import datetime as dt
 import json
 import math
-import threading
-import time
-from collections import Counter, OrderedDict, defaultdict
+from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, fields
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from ..shared.lru import LruCache
 from ..timeutil import VN_TZ
 from . import schedule as bs
 from . import status_codes as sc
@@ -685,13 +684,12 @@ def _job_dict(r) -> Dict[str, Any]:
 
 
 JOBS_CACHE_SECONDS = 300
-_jobs_cache: "OrderedDict[tuple, tuple]" = OrderedDict()
-_jobs_lock = threading.Lock()
+# ~58k job dicts per entry at scale (50–70 MB): two entries cover the page's window and one other scope.
+_jobs_cache = LruCache(2, JOBS_CACHE_SECONDS)
 
 
 def invalidate_jobs_cache() -> None:
-    with _jobs_lock:
-        _jobs_cache.clear()
+    _jobs_cache.clear()
 
 
 def _load_jobs(db, keys: Optional[List[str]], since: dt.datetime) -> List[Dict[str, Any]]:
@@ -701,11 +699,9 @@ def _load_jobs(db, keys: Optional[List[str]], since: dt.datetime) -> List[Dict[s
     from ..models import BackupJob, BackupSyncRun
     key = (tuple(keys) if keys is not None else None, since.replace(minute=0, second=0, microsecond=0),
            db.query(func.max(BackupSyncRun.id)).scalar())
-    with _jobs_lock:
-        hit = _jobs_cache.get(key)
-        if hit and time.monotonic() - hit[0] < JOBS_CACHE_SECONDS:
-            _jobs_cache.move_to_end(key)
-            return hit[1]
+    hit = _jobs_cache.get(key)
+    if hit is not None:
+        return hit
     # Plain column rows, not ORM objects: ~58k jobs at scale, no identity map / change tracking needed.
     cols = ("nbu_key", "job_id", "parent_job_id", "job_type", "category", "policy_name", "policy_type", "schedule_type",
             "schedule_name", "client_name", "client_key", "state", "status", "start_time", "end_time", "elapsed_sec", "kbytes")
@@ -713,10 +709,7 @@ def _load_jobs(db, keys: Optional[List[str]], since: dt.datetime) -> List[Dict[s
     if keys is not None:
         q = q.filter(BackupJob.nbu_key.in_(keys))
     jobs = [_job_dict(r) for r in q.all()]
-    with _jobs_lock:
-        _jobs_cache[key] = (time.monotonic(), jobs)
-        while len(_jobs_cache) > 8:
-            _jobs_cache.popitem(last=False)
+    _jobs_cache.put(key, jobs)
     return jobs
 
 

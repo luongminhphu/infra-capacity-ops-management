@@ -242,5 +242,4 @@ def _check_and_notify(db: Session, post=None, computed=None, mail=None) -> Dict[
             continue
         sent += 1
     db.commit()
-    inbox.invalidate()
     return {"new": len(pending), "resolved": len(resolved), "sent": sent, "failed": failed}

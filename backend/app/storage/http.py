@@ -4,13 +4,12 @@ system store / pasted CA), no redirects
 errors that never contain the secret."""
 import json
 import ssl
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any, Callable, Dict, Optional, Tuple
 
-from ..shared.netretry import RETRY_WAIT_SECONDS, transient
+from ..shared import netretry
 from . import StorageConfig, StorageError
 
 MAX_BYTES = 32 * 1024 * 1024
@@ -47,9 +46,9 @@ class JsonClient:
     """`product` / `api_hint` only word the error messages ("mảng lưu trữ" / "Purity / ONTAP" by default)."""
 
     def __init__(self, cfg: StorageConfig, base: str, product: str = "mảng lưu trữ", api_hint: str = "Purity / ONTAP",
-                 allow: Callable[[str, str], bool] = default_allow, retries: int = 1):
-        """`allow(method, path)` decides which non-GET calls may leave (session login / logout only). retries: extra
-        tries of a GET after a short-lived network failure (shared/netretry)."""
+                 allow: Callable[[str, str], bool] = default_allow, retries: bool = True):
+        """`allow(method, path)` decides which non-GET calls may leave (session login / logout only). retries: one more
+        try of a GET after a short-lived network failure (shared/netretry)."""
         self.cfg = cfg
         self.retries = retries
         self.allow = allow
@@ -74,14 +73,10 @@ class JsonClient:
             data = b""
         req = urllib.request.Request(url, method=method, headers=hdrs_out, data=data)
         host = f"{self.cfg.host}:{self.cfg.port}"
-        for attempt in range(self.retries + 1):
-            try:
-                return self._open(req, path)
-            except OSError as exc:                       # URLError / HTTPError / timeouts / resets are all OSError
-                if method == "GET" and attempt < self.retries and transient(exc):
-                    time.sleep(RETRY_WAIT_SECONDS)
-                    continue
-                raise self._error(exc, path, host) from exc
+        try:
+            return netretry.call(lambda: self._open(req, path), method == "GET" and self.retries)
+        except OSError as exc:
+            raise self._error(exc, path, host) from exc
 
     def _open(self, req, path: str) -> Tuple[Any, Dict[str, str]]:
         with self.opener.open(req, timeout=self.cfg.timeout) as resp:

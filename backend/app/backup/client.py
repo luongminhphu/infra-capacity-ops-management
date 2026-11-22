@@ -19,7 +19,6 @@ import logging
 import re
 import os
 import ssl
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -27,7 +26,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from ..config import NetBackupConfig
 from ..shared.identity import nbu_client_key
-from ..shared.netretry import RETRY_WAIT_SECONDS, transient
+from ..shared import netretry
 
 logger = logging.getLogger("vco.netbackup")
 
@@ -400,13 +399,7 @@ class NetBackupClient:
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(url, data=data, method=method, headers=headers)
         try:
-            try:
-                raw = self._read(req)
-            except OSError as exc:
-                if method != "GET" or not transient(exc):
-                    raise
-                time.sleep(RETRY_WAIT_SECONDS)
-                raw = self._read(req)
+            raw = netretry.call(lambda: self._read(req), method == "GET")
             return json.loads(raw) if raw else {}
         except urllib.error.HTTPError as exc:
             detail = _error_detail(exc)

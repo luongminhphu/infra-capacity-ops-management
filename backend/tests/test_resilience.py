@@ -136,7 +136,7 @@ def test_source_get_retried_once_on_reset_never_on_auth(monkeypatch):
     import urllib.error
     from app.shared import netretry
     from app.storage import StorageConfig, StorageError, http
-    monkeypatch.setattr(http.time, "sleep", lambda s: None)
+    monkeypatch.setattr(netretry.time, "sleep", lambda s: None)
     c = http.JsonClient(StorageConfig(key="p", name="p", vendor="pure", host="arr.local"), "https://arr.local")
     calls = []
 
