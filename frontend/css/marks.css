@@ -209,3 +209,5 @@ p.muted-sub,div.muted-sub{white-space:normal;}
 .dc-bulk.active{padding:var(--space-1) var(--space-3);border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-surface);}
 .dc-table td.dc-dev{max-width:230px;overflow-wrap:anywhere;}
 .dc-table td.dc-status{min-width:170px;}
+/* Inbox view tabs fit the 44 % list pane on one line (overrides shell.css). */
+.hm-view{padding:0 var(--space-2);}
