@@ -18,7 +18,8 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "Theo hệ thống"
-    r = _sheet_title(ws, f"Chi phí hạ tầng theo hệ thống — năm tài chính {d['year']}", "Showback, đồng / tháng, chưa VAT", 11)
+    r = _sheet_title(ws, f"Chi phí hạ tầng theo hệ thống — năm tài chính {d['year']}",
+                     "Showback, đồng / tháng, chưa VAT" + (f" · {d['ownerScope']}" if d.get("ownerScope") else ""), 11)
     _write_rows(ws, r, ["Hệ thống"] + HEAD, _group_rows(d["bySystem"]), fmt)
     _widths(ws, {"A": 36})
     for title, key, first in (("Theo phòng ban", "byDepartment", "Phòng ban"), ("Theo cluster", "byCluster", "Cluster")):

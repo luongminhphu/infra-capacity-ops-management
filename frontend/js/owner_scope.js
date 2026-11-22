@@ -7,7 +7,8 @@
 const OWNER_SCOPED_PATHS = [/^\/data\/latest(\?|$)/, /^\/compliance\/findings(\?|$)/, /^\/export\/csv(\?|$)/,
   /^\/reports\/(pdf|brief|planning)(\?|$)/, /^\/dashboard\/executive(\?|$)/, /^\/backup\/(summary|report\/pdf|report\/xlsx)(\?|$)/, /^\/infra\/(snapshots|alarms)(\?|$)/,
   /^\/incidents(\/stats)?(\?|$)/, /^\/changes(\?|$)/, /^\/hardware(\/report\.(pdf|xlsx))?(\?|$)/, /^\/dr\/clients\/[^/?]+(\?|$)/,
-  /^\/infra\/report\.(pdf|xlsx)(\?|$)/, /^\/systems\/report\.(pdf|xlsx)(\?|$)/, /^\/systems\/mail-drafts(\/(preview|download))?(\?|$)/];
+  /^\/infra\/report\.(pdf|xlsx)(\?|$)/, /^\/systems\/report\.(pdf|xlsx)(\?|$)/, /^\/systems\/mail-drafts(\/(preview|download))?(\?|$)/,
+  /^\/(showback|lifecycle|dr)(\/report\.(pdf|xlsx))?(\?|$)/, /^\/(health-score|contention)(\?|$)/];
 // tests/test_owner_scope_paths.py: every API route taking scope.owner_scope_query must match one of these
 const OWNER_SCOPE_KEYS = ['systems', 'owners', 'departments', 'projects', 'criticality'];
 const ownerScope = { value: null, systems: null, serverLabel: '' };
@@ -62,7 +63,7 @@ function ownerScopeRenderControls() {
   if (!bar) return;
   bar.classList.toggle('hidden', !ownerScopeActive());
   bar.innerHTML = ownerScopeActive()
-    ? `<span>${uiTag('Đang lọc theo owner')} ${esc(ownerScopeSummary())} — Capacity, Compliance, Host &amp; VM, Backup, Sức khoẻ và báo cáo chỉ tính VM thuộc phạm vi này.</span>
+    ? `<span>${uiTag('Đang lọc theo owner')} ${esc(ownerScopeSummary())} — các trang và báo cáo chỉ tính VM của phạm vi này (và host / cluster / vCenter chúng chạy trên).</span>
        <button class="btn btn-ghost btn-sm" type="button" data-owner-scope-clear>Bỏ lọc</button>` : '';
 }
 

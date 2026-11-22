@@ -60,15 +60,30 @@ def _iso(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return [{k: (v.isoformat() if isinstance(v, dt.date) else v) for k, v in r.items()} for r in rows]
 
 
-def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+def _in_footprint(fp: Dict[str, Any], kind: str, vc: str, name: str) -> bool:
+    """An ESXi host running a VM of the selected systems, or the vCenter of one; shared services (NetBackup, OME,
+    storage…) belong to no system and are left out while filtering."""
+    if kind == "esxi":
+        return (vc or "", (name or "").lower()) in fp["hosts"]
+    return kind == "vcenter" and (vc or "") in fp["vcenters"]
+
+
+def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.datetime] = None, osc=None) -> Dict[str, Any]:
+    """osc (owner filter): the ESXi hosts that run a VM of the selected systems and their vCenters (products, VMSA,
+    certificates); the admin tables (EoGS, VMSA) are always whole."""
     from ..spend.fiscal import today_vn
     today, now = today or today_vn(), now or dt.datetime.utcnow()
     eogs, vmsa = eogs_rows(db), vmsa_rows(db)
-    res = R.evaluate(products(db), eogs, vmsa, cert_rows(db), today, now)
+    prods, certs = products(db), cert_rows(db)
+    fp = osc.footprint(db) if osc is not None else None
+    if fp is not None:
+        prods = [p for p in prods if _in_footprint(fp, p["product"], p["vcenterKey"], p["name"])]
+        certs = [c for c in certs if _in_footprint(fp, c["kind"], c["vcenterKey"], c["host"] or c["name"])]
+    res = R.evaluate(prods, eogs, vmsa, certs, today, now)
     count = lambda rows: {lv: sum(1 for r in rows if r["level"] == lv) for lv in ("crit", "bad", "warn", "ok", "na")}  # noqa: E731
     for r in res["lifecycle"] + res["vmsa"]:
         r["productLabel"] = PRODUCT_LABELS[r["product"]]
-    return {**res, "eogsTable": _iso(eogs), "vmsaTable": _iso(vmsa),
+    return {**res, "eogsTable": _iso(eogs), "vmsaTable": _iso(vmsa), "ownerScope": osc.describe(db) if fp is not None else "",
             "summary": {"lifecycle": count(res["lifecycle"]), "vmsa": count(res["vmsa"]), "certs": count(res["certs"]),
                         "vmsaHosts": len({(r["vcenterKey"], r["name"]) for r in res["vmsa"]}),
                         "noLine": sum(1 for r in res["lifecycle"] if r["line"] is None),

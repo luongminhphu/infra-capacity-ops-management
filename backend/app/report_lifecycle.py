@@ -40,7 +40,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
   <div class="cover-header"><div>
     <div class="eyebrow">Infrastructure Capacity Ops · Vòng đời &amp; bản vá · {esc(generated.split(' ')[-1])}</div>
     <div class="cover-title" style="margin-bottom:6px;">Vòng đời, bản vá bảo mật và chứng chỉ TLS</div>
-    <div class="meta-row"><span>Lập bởi: <b>{esc(username)}</b></span></div>
+    <div class="meta-row">{f'<span>Phạm vi: <b>{esc(d["ownerScope"])}</b></span>' if d.get('ownerScope') else ''}<span>Lập bởi: <b>{esc(username)}</b></span></div>
   </div></div>
   <div class="exec-brief {worst}">
     <div class="exec-brief-head"><span class="status-pill {worst}">{esc(word)}</span><span class="exec-brief-title">Tổng kết</span></div>

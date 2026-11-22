@@ -27,8 +27,8 @@ def _changed(db: Session, user: User, action: str, detail: Dict[str, Any]) -> Di
 
 
 @router.get("")
-def report(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return service.report(db)
+def report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return service.report(db, osc=osc)
 
 
 @router.get("/clients/{key}")
@@ -71,12 +71,12 @@ def delete_drill(did: int, user: User = Depends(require_admin), db: Session = De
 
 
 @router.get("/report.xlsx")
-def report_xlsx(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..excel_dr import build_xlsx
-    return attachment(build_xlsx(service.report(db)), "ICO_Khoi_phuc_DR.xlsx")
+    return attachment(build_xlsx(service.report(db, osc=osc)), "ICO_Khoi_phuc_DR.xlsx")
 
 
 @router.get("/report.pdf")
-def report_pdf(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_pdf(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..report_dr import build_pdf
-    return attachment(build_pdf(service.report(db), user.display_name or user.username), "ICO_Khoi_phuc_DR.pdf")
+    return attachment(build_pdf(service.report(db, osc=osc), user.display_name or user.username), "ICO_Khoi_phuc_DR.pdf")

@@ -40,7 +40,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
   <div class="cover-header"><div>
     <div class="eyebrow">Infrastructure Capacity Ops · Khôi phục &amp; DR · {esc(generated.split(' ')[-1])}</div>
     <div class="cover-title" style="margin-bottom:6px;">Khôi phục &amp; DR theo mức quan trọng</div>
-    <div class="meta-row"><span>RPO theo mức: <b>{' / '.join(_vn(d['rpo'][k]) for k in sorted(d['rpo']))} giờ</b></span><span>Lập bởi: <b>{esc(username)}</b></span></div>
+    <div class="meta-row"><span>RPO theo mức: <b>{' / '.join(_vn(d['rpo'][k]) for k in sorted(d['rpo']))} giờ</b></span>{f'<span>Phạm vi: <b>{esc(d["ownerScope"])}</b></span>' if d.get('ownerScope') else ''}<span>Lập bởi: <b>{esc(username)}</b></span></div>
   </div></div>
   <div class="exec-brief {worst}">
     <div class="exec-brief-head"><span class="status-pill {worst}">{esc(word)}</span><span class="exec-brief-title">Tổng kết</span></div>

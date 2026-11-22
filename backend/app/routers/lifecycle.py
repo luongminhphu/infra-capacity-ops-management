@@ -11,6 +11,7 @@ from ..downloads import attachment
 from ..lifecycle import service
 from ..lifecycle.models import LifecycleEogs, VmsaAdvisory
 from ..models import AuditLog, User
+from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
 from ..shared.xlsx_io import XlsxError, read_upload
 
@@ -33,8 +34,8 @@ def _kind(kind: str) -> str:
 
 
 @router.get("")
-def report(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return service.report(db)
+def report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return service.report(db, osc=osc)
 
 
 @router.post("/scan")
@@ -91,12 +92,12 @@ def template(kind: str, user: User = Depends(get_current_user)):
 
 
 @router.get("/report.xlsx")
-def report_xlsx(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..excel_lifecycle import build_xlsx
-    return attachment(build_xlsx(service.report(db)), "ICO_Vong_doi_bao_mat.xlsx")
+    return attachment(build_xlsx(service.report(db, osc=osc)), "ICO_Vong_doi_bao_mat.xlsx")
 
 
 @router.get("/report.pdf")
-def report_pdf(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_pdf(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..report_lifecycle import build_pdf
-    return attachment(build_pdf(service.report(db), user.display_name or user.username), "ICO_Vong_doi_bao_mat.pdf")
+    return attachment(build_pdf(service.report(db, osc=osc), user.display_name or user.username), "ICO_Vong_doi_bao_mat.pdf")

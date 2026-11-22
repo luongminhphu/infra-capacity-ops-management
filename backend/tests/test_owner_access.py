@@ -322,3 +322,46 @@ def test_owner_showback_only_own_systems(app_, admin, owners, latest):  # noqa: 
     assert b.get("/api/showback").status_code == 403                    # the full page stays closed to owner accounts
     full = admin.get("/api/showback").json()
     assert full["totals"]["vms"] == len(VMS)                            # every VM costed, those of no system included
+
+
+def test_owner_filter_on_contention_lifecycle_dr_showback_health(app_, admin, owners, latest):  # noqa: F811
+    """System A runs acc-a1 / acc-a2 on esx-p1 (cluster PRD, vCenter vc-acc): every module keeps only that footprint and
+    says so (ownerScope); without the filter nothing changes."""
+    import datetime as dt
+    from app.contention.models import ContentionState
+    from app.dr.models import VcsaState
+    from app.lifecycle.models import TlsCertState
+    s = SessionLocal()
+    s.add_all([ContentionState(vcenter_key="vc-acc", kind="vm", name=n, cluster=c, host=h, vcpu=4, ready_pct=12)
+               for n, c, h in (("acc-a1", "PRD", "esx-p1"), ("acc-c1", "UAT", "esx-u1"), ("acc-free", "DEV", "esx-d1"))]
+              + [ContentionState(vcenter_key="vc-acc", kind="host", name=h, cluster=c, latency_ms=1)
+                 for h, c in (("esx-p1", "PRD"), ("esx-u1", "UAT"))]
+              + [VcsaState(vcenter_key=k, health="{}") for k in ("vc-acc", "vc-other")]
+              + [TlsCertState(target=f"{h}:443", kind=k, name=h, host=h, port=443, vcenter_key=vc, not_after=dt.datetime(2030, 1, 1))
+                 for h, k, vc in (("esx-p1", "esxi", "vc-acc"), ("esx-u1", "esxi", "vc-acc"), ("nbu01", "netbackup", None))])
+    s.commit()
+    try:
+        q = f"systems={owners['A']}"
+        c = admin.get(f"/api/contention?{q}").json()
+        assert [v["name"] for v in c["vms"]] == ["acc-a1"] and [h["name"] for h in c["hosts"]] == ["esx-p1"]
+        assert [x["cluster"] for x in c["clusters"]] == ["PRD"] and c["ownerScope"].endswith("SYS-9001")
+        assert {"acc-a1", "acc-c1", "acc-free"} <= {v["name"] for v in admin.get("/api/contention").json()["vms"]}
+        lc = admin.get(f"/api/lifecycle?{q}").json()
+        assert [x["host"] for x in lc["certs"]] == ["esx-p1"]                                   # no other host, no NetBackup
+        assert {"esx-p1", "esx-u1", "nbu01"} <= {x["host"] for x in admin.get("/api/lifecycle").json()["certs"]}
+        dr = admin.get(f"/api/dr?{q}").json()
+        assert [x["code"] for x in dr["systems"]] == ["SYS-9001"] and [v["vcenterKey"] for v in dr["vcsa"]] == ["vc-acc"]
+        assert {x["code"] for x in admin.get("/api/dr").json()["systems"]} >= {"SYS-9001", "SYS-9002", "SYS-9003"}
+        sb = admin.get(f"/api/showback?{q}").json()
+        assert sorted(v["vm"] for v in sb["vms"]) == ["acc-a1", "acc-a2"] and [g["key"] for g in sb["bySystem"]] == [owners["A"]]
+        assert sb["basis"]["used"] == admin.get("/api/showback").json()["basis"]["used"]   # suggested prices: whole infrastructure
+        hs = admin.get(f"/api/health-score?{q}").json()
+        assert [x["code"] for x in hs["systems"]] == ["SYS-9001"] and hs["ownerScope"]
+        for path in ("/api/dr/report.pdf", "/api/lifecycle/report.pdf", "/api/showback/report.pdf"):
+            r = admin.get(f"{path}?{q}")
+            assert r.status_code == 200 and r.content[:4] == b"%PDF", path
+    finally:
+        for m in (ContentionState, VcsaState, TlsCertState):
+            s.query(m).delete()
+        s.commit()
+        s.close()
