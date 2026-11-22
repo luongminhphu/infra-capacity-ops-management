@@ -6,10 +6,10 @@ metadata:
   labels:
     app: ico-app
 spec:
-  # 2 replica chỉ phục vụ web (ENABLE_SCHEDULER=false). Job nền (poll vCenter / NetBackup, sổ CI, cảnh báo, nhắc hạn,
+  # Pod chỉ phục vụ web (ENABLE_SCHEDULER=false). Job nền (poll vCenter / NetBackup, sổ CI, cảnh báo, nhắc hạn,
   # dọn dữ liệu) chạy ở Deployment riêng ico-worker (06-worker.yaml), nên một vòng poll / dựng sổ CI lớn không làm chậm
-  # request của người dùng.
-  replicas: 2
+  # request của người dùng. Số pod do HPA ico-app (07-hpa.yaml) quyết định, 2–6 theo CPU: không khai `replicas` ở đây,
+  # nếu không mỗi lần `kubectl apply` sẽ kéo số pod về giá trị cố định.
   # RollingUpdate: bật pod mới, đợi readiness, rồi mới tắt pod cũ → deploy không gián đoạn.
   # Migration chạy dưới advisory lock (database.ensure_schema) nên pod cũ / mới khởi động đan xen an toàn.
   strategy:
@@ -81,7 +81,7 @@ spec:
             - { name: ico-files, mountPath: /data/files }
           # PDF chạy trong PDF_WORKERS process riêng (mặc định 2): cộng thêm ~150 MB mỗi process khi đang tạo PDF.
           resources:
-            requests: { cpu: "250m", memory: "512Mi" }
+            requests: { cpu: "500m", memory: "512Mi" }   # HPA tính % CPU theo request: thêm pod khi trung bình > 350m
             limits: { cpu: "2", memory: "1536Mi" }
       volumes:
         - name: nbu-ca

@@ -50,6 +50,8 @@ spec:
             - { name: ENABLE_SCHEDULER, value: "true" }
             - { name: READINESS_REQUIRE_SCHEDULER, value: "true" }
             - { name: PDF_WORKERS, value: "1" }        # báo cáo tháng / bằng chứng ISO tạo PDF ở đây
+            - { name: DB_POOL_SIZE, value: "10" }      # đồng bộ song song nhiều nguồn, mỗi lần giữ 2 kết nối
+            - { name: DB_MAX_OVERFLOW, value: "10" }
           startupProbe:
             httpGet: { path: /api/health, port: 8000 }
             periodSeconds: 10

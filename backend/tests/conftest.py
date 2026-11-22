@@ -34,6 +34,9 @@ def _sqlite_fk_on(dbapi_conn, _record):
 def _reset_login_throttle():
     """Every test starts with a clean failed-login counter (app/login_guard.py)."""
     from app import login_guard
+    from app.database import engine
+    from app.models import LoginFailure
+    LoginFailure.__table__.create(engine, checkfirst=True)      # first test may run before the app created the schema
     login_guard.reset()
     yield
 

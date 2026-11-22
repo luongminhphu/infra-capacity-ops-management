@@ -1,7 +1,7 @@
 """Throttle password guessing (audit SEC-04 / SEC2-01).
 
-In-process counters: each pod limits on its own (k8s/04-app.yaml runs 2 replicas), which still bounds
-guessing to N x the rate.
+Counters live in PostgreSQL (table login_failure), shared by every web pod: scaling out does not multiply the
+allowed guessing rate.
 
 - per (client IP, username): after FREE_FAILURES wrong passwords within WINDOW, each new attempt
   waits an exponentially growing lockout (60 s, 120 s, ... up to MAX_LOCK);
@@ -10,12 +10,13 @@ guessing to N x the rate.
 A success clears the (IP, username) counter. Only failures are counted, so a user who types the
 right password is never slowed down by the throttle itself.
 """
-import threading
 import time
-from collections import defaultdict, deque
-from typing import Deque, Dict, Optional, Tuple
+from typing import Optional
 
 from fastapi import HTTPException, Request
+
+from .database import SessionLocal
+from .models import LoginFailure
 
 WINDOW = 15 * 60
 FREE_FAILURES = 5
@@ -23,9 +24,9 @@ BASE_LOCK = 60
 MAX_LOCK = 15 * 60
 IP_FAILURES = 30
 
-_lock = threading.Lock()
-_pair: Dict[Tuple[str, str], Deque[float]] = defaultdict(deque)
-_ip: Dict[str, Deque[float]] = defaultdict(deque)
+
+def _name(name: str) -> str:
+    return (name or "").strip().lower()[:255]
 
 
 def client_ip(request: Optional[Request]) -> str:
@@ -33,26 +34,21 @@ def client_ip(request: Optional[Request]) -> str:
     return (request.client.host if request is not None and request.client else "")[:64]
 
 
-def _trim(q: Deque[float], now: float) -> None:
-    while q and now - q[0] > WINDOW:
-        q.popleft()
-
-
 def retry_after(ip: str, name: str, now: Optional[float] = None) -> int:
     """Seconds the caller must wait before the next attempt; 0 = allowed."""
     now = time.time() if now is None else now
-    key = (ip, (name or "").strip().lower())
-    with _lock:
-        pq, iq = _pair[key], _ip[ip]
-        _trim(pq, now)
-        _trim(iq, now)
-        wait = 0
-        if len(pq) >= FREE_FAILURES:
-            lock = min(MAX_LOCK, BASE_LOCK * 2 ** (len(pq) - FREE_FAILURES))
-            wait = max(wait, int(pq[-1] + lock - now) + 1)
-        if len(iq) >= IP_FAILURES:
-            wait = max(wait, int(iq[0] + WINDOW - now) + 1)
-        return max(0, wait)
+    with SessionLocal() as db:
+        ip_at = [a for (a,) in db.query(LoginFailure.at).filter(LoginFailure.ip == ip, LoginFailure.at > now - WINDOW)
+                 .order_by(LoginFailure.at)]
+        pair = [a for (a,) in db.query(LoginFailure.at).filter(LoginFailure.ip == ip, LoginFailure.name == _name(name),
+                                                                LoginFailure.at > now - WINDOW).order_by(LoginFailure.at)]
+    wait = 0
+    if len(pair) >= FREE_FAILURES:
+        lock = min(MAX_LOCK, BASE_LOCK * 2 ** (len(pair) - FREE_FAILURES))
+        wait = max(wait, int(pair[-1] + lock - now) + 1)
+    if len(ip_at) >= IP_FAILURES:
+        wait = max(wait, int(ip_at[0] + WINDOW - now) + 1)
+    return max(0, wait)
 
 
 def check(ip: str, name: str) -> None:
@@ -64,18 +60,20 @@ def check(ip: str, name: str) -> None:
 
 def failed(ip: str, name: str, now: Optional[float] = None) -> None:
     now = time.time() if now is None else now
-    with _lock:
-        _pair[(ip, (name or "").strip().lower())].append(now)
-        _ip[ip].append(now)
+    with SessionLocal() as db:
+        db.query(LoginFailure).filter(LoginFailure.ip == ip, LoginFailure.at <= now - WINDOW).delete(synchronize_session=False)
+        db.add(LoginFailure(ip=ip, name=_name(name), at=now))
+        db.commit()
 
 
 def succeeded(ip: str, name: str) -> None:
-    with _lock:
-        _pair.pop((ip, (name or "").strip().lower()), None)
+    with SessionLocal() as db:
+        db.query(LoginFailure).filter(LoginFailure.ip == ip, LoginFailure.name == _name(name)).delete(synchronize_session=False)
+        db.commit()
 
 
 def reset() -> None:
     """Tests only."""
-    with _lock:
-        _pair.clear()
-        _ip.clear()
+    with SessionLocal() as db:
+        db.query(LoginFailure).delete()
+        db.commit()

@@ -555,6 +555,18 @@ class CacheEntry(Base):
     computed_at = Column(DateTime, nullable=False, default=utcnow)
 
 
+class LoginFailure(Base):
+    """A wrong password (login_guard): shared by every pod, so N web pods do not allow N × the guessing rate.
+    Rows live WINDOW seconds (deleted on the next failure from that IP or on success)."""
+    __tablename__ = "login_failure"
+    __table_args__ = (Index("ix_login_failure_ip_at", "ip", "at"), Index("ix_login_failure_pair", "ip", "name"))
+
+    id = Column(Integer, primary_key=True)
+    ip = Column(String(64), nullable=False)
+    name = Column(String(255), nullable=False)
+    at = Column(Float, nullable=False)                  # epoch seconds (time.time())
+
+
 class InboxAck(Base):
     """A user marked an inbox item done or snoozed it (the item key includes its level, so a worse
     level shows again)."""

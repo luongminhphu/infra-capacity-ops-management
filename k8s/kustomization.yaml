@@ -9,4 +9,5 @@ resources:
   - 04-app.yaml
   - 05-files-pvc.yaml   # file của module Chi phí & Hợp đồng IT
   - 06-worker.yaml      # job nền (poll, sổ CI, cảnh báo, nhắc hạn) tách khỏi pod web
+  - 07-hpa.yaml         # 2–6 pod web theo CPU
 # ConfigMap `ico-nbu-ca` (CA của NetBackup) tạo bằng k8s/nbu-ca.sh — không nằm trong kustomize.

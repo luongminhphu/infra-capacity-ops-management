@@ -2162,7 +2162,8 @@ sẵn của cụm — manifest không tạo namespace). Thư mục `k8s/` khớp
 | `05-files-pvc.yaml` | PVC file của module Chi phí & Hợp đồng IT. |
 | `06-worker.yaml` | Deployment `ico-worker` — 1 pod **worker** (`ENABLE_SCHEDULER=true`): lịch poll, dựng sổ CI, gán owner, cảnh báo, nhắc hạn, retention. Chỉ pod này tranh quyền leader. |
 | `nbu-ca.sh` | Lấy CA của NetBackup (gốc `nbatd` + trung gian `broker`), kiểm tra, tạo/cập nhật ConfigMap `ico-nbu-ca`. |
-| `kustomization.yaml` | Áp dụng 01–06 vào `cattle-monitoring-system`. |
+| `07-hpa.yaml` | HPA `ico-app`: tự thêm / bớt pod web 2–6 theo CPU (70 % của request 500m). Cần metrics-server. |
+| `kustomization.yaml` | Áp dụng 01–07 vào `cattle-monitoring-system`. |
 
 ### Chịu tải và chịu lỗi
 
@@ -2172,10 +2173,24 @@ Thiết kế và số đo: `docs/design/architecture-review-2026-11.md`.
   Pod worker hỏng thì giao diện vẫn chạy (dữ liệu dừng ở lần đồng bộ cuối); readiness của worker báo đỏ khi vòng poll
   đứng quá lâu, liveness khởi động lại pod. Leader có vòng poll đứng tự nhả quyền để pod khác nhận.
   Mỗi bước job nền còn giữ khoá riêng trong PostgreSQL: hai pod không cùng chạy một bước.
-- **Kết nối DB**: `DB_POOL_SIZE` (10) + `DB_MAX_OVERFLOW` (10) mỗi pod, chờ tối đa `DB_POOL_TIMEOUT` (10 s).
-  Câu lệnh bị cắt sau `DB_STATEMENT_TIMEOUT_S` (300 s), transaction bỏ dở sau `DB_IDLE_IN_TRANSACTION_TIMEOUT_S` (900 s).
-  Có keepalive TCP để node chết không giữ khoá. Tổng kết nối của mọi pod phải dưới `max_connections` của
-  PostgreSQL (150 trong `03-postgres.yaml`).
+- **Tự scale pod web (HPA).** `07-hpa.yaml` giữ 2–6 pod web theo CPU: thêm tối đa 2 pod mỗi phút, bớt sau 5 phút tải
+  thấp. Pod web không giữ trạng thái riêng nên thêm / bớt pod không gây sai lệch:
+  - phiên đăng nhập là JWT cookie;
+  - cache trong pod khoá theo id lần đồng bộ;
+  - Hộp việc dùng chung qua bảng `cache_entry`;
+  - đếm đăng nhập sai qua bảng `login_failure`, nên N pod không nới giới hạn dò mật khẩu ra N lần.
+
+  Deployment `ico-app` không khai `replicas` (HPA quyết định). Giới hạn còn lại: PVC `ico-files` RWO nên mọi pod nằm
+  trên một node.
+- **Ngân sách kết nối DB**:
+  - Pod web: `DB_POOL_SIZE` 6 + `DB_MAX_OVERFLOW` 6.
+  - Worker: 10 + 10 (ghi đè trong `06-worker.yaml`).
+  - Lúc cao nhất có 7 pod web (6 + 1 khi rollout) và 2 worker: 7 × 12 + 2 × 20 = 124. Con số này dưới `max_connections`
+    150 trừ 13 chỗ dự phòng (superuser, psql, backup).
+  - Tăng `maxReplicas` hay pool thì tính lại; `backend/tests/test_k8s_budget.py` báo lỗi khi vượt.
+
+  Chờ kết nối rảnh tối đa `DB_POOL_TIMEOUT` (10 s). Câu lệnh bị cắt sau `DB_STATEMENT_TIMEOUT_S` (300 s), transaction bỏ
+  dở sau `DB_IDLE_IN_TRANSACTION_TIMEOUT_S` (900 s). Có keepalive TCP để node chết không giữ khoá.
 - **Hết kết nối** → API trả `503` kèm `Retry-After: 2` thay vì lỗi 500. Giao diện tự gọi lại một lần cho request GET
   khi gặp 502 / 503 / 504 hoặc lỗi mạng.
 - **PDF** dựng trong tiến trình con (`PDF_WORKERS`, mặc định 2; `0` = dựng ngay trong request). Quá
