@@ -17,7 +17,7 @@ function uiPill(tone, label, title) {
 }
 
 /* An explanation passed to a pill / tag becomes a ⓘ (MASTER §7: no `title` on what cannot take focus); none when it only
-   repeats the visible text. Function declarations hoist, so uiInfo below is in scope. */
+   repeats the visible text. */
 function uiTipFor(label, title) {
   return title && !String(label).includes(String(title)) ? uiInfo(title, label) : '';
 }

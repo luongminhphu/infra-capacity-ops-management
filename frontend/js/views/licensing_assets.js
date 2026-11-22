@@ -12,7 +12,7 @@ function renderLicHardware() {
     ['CPU socket', licNum(t.sockets), 'Số CPU vật lý — cơ sở mức sàn 16 core/CPU (VMware) và 8 core/CPU (Windows Server)'],
     ['Core vật lý', licNum(t.physicalCores), 'Core vật lý — đơn vị tính license, KHÔNG phải vCPU'],
     ['Logical thread', licNum(t.logicalThreads), 'Hyper-thread — không dùng để tính license'],
-    ['vCPU đã cấp', licNum(t.vcpuAllocated), `Tỷ lệ vCPU : physical core = ${isFinite(ratio) ? licNum(ratio, 2) : '—'}`],
+    ['vCPU đã cấp', licNum(t.vcpuAllocated), `Tỷ lệ vCPU : core vật lý = ${isFinite(ratio) ? licNum(ratio, 2) : '—'}`],
     ['VM', licNum(t.vms), 'Trong phạm vi lọc'],
   ];
   const distChips = (obj, label) => `<div class="lic-dist"><span class="lic-dist-label">${label}</span>${Object.entries(obj).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${uiTag(`${k} · ${v}`)}`).join('')}</div>`;
@@ -52,7 +52,7 @@ function renderLicHardware() {
     <div class="kpi-strip lic-kpi-6">${kpis.map(([l, v, s]) => `<div class="kpi-cell"><div class="kpi-l">${l}</div><div class="kpi-v">${v}</div><div class="kpi-s">${s}</div></div>`).join('')}</div>
     <section class="table-card">
       <div class="panel-head">
-        <div><div class="panel-title" role="heading" aria-level="2">Host theo nguồn / cluster</div><p class="panel-sub">Bấm vào dòng cluster để xem từng host. Core vật lý là số core vật lý của CPU; logical thread là số luồng khi bật Hyper-Threading; vCPU là tài nguyên ảo cấp cho VM — chỉ physical core được dùng để tính license.</p></div>
+        <div><div class="panel-title" role="heading" aria-level="2">Host theo nguồn / cluster</div><p class="panel-sub">Bấm vào dòng cluster để xem từng host. Core vật lý là số core vật lý của CPU; logical thread là số luồng khi bật Hyper-Threading; vCPU là tài nguyên ảo cấp cho VM — chỉ core vật lý được dùng để tính license.</p></div>
         <div class="panel-toolbar">
           <button class="btn btn-secondary btn-sm" data-lic-action="hw-expand" type="button">Mở tất cả</button>
           <button class="btn btn-secondary btn-sm" data-lic-action="hw-collapse" type="button">Thu gọn</button>

@@ -127,8 +127,8 @@ function renderPageTabs(route) {
   if (!bar) return;
   const tabs = route ? route.entry.tabs.filter(([id]) => navItemVisible(id)) : [];
   bar.classList.toggle('hidden', tabs.length < 2);
-  const tab = ([id, , label]) => `<button class="sim-tab${id === activeNavId ? ' active' : ''}" type="button"${id === activeNavId ? ' aria-current="page"' : ''}
-      data-nav-link="${id}">${esc(label)}</button>`;
+  const tab = ([id, , label]) => { const on = id === activeNavId;
+    return `<button class="sim-tab${on ? ' active' : ''}" type="button"${on ? ' aria-current="page"' : ''} data-nav-link="${id}">${esc(label)}</button>`; };
   const groups = route && PAGE_TAB_GROUPS[route.entry.key];
   bar.classList.toggle('page-tabs-grouped', !!groups && tabs.length >= 2);
   // Many tabs (Cài đặt: 12) read as labelled groups instead of one overflowing row.

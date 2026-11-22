@@ -12,26 +12,29 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
+from .inbox import SOURCE_LABELS
 from .models import AppSetting
 
 LEVEL_RANK = {"crit": 0, "bad": 1, "warn": 2}
 LEVEL_LABEL = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO trở lên", "warn": "THEO DÕI trở lên"}
-# source → (label, default enabled, default min level)
-SOURCES: Dict[str, Tuple[str, bool, str]] = {
-    "capacity": ("Capacity (mốc 90 %)", True, "crit"),
-    "backup": ("Backup (mốc 90 %)", True, "crit"),
-    "datastore": ("Datastore", True, "bad"),
-    "snapshot": ("Snapshot VM", True, "crit"),
-    "alarm": ("Alarm vCenter", True, "crit"),
-    "health": ("Cảm biến host", True, "bad"),
-    "storage": ("Mảng lưu trữ (Pure / NetApp)", True, "bad"),
-    "asset": ("Thiết bị Data Center (≥ 5 năm)", True, "crit"),
-    "hardware": ("Máy chủ Dell (OME)", True, "bad"),
-    "config": ("Lệch cấu hình (baseline)", False, "bad"),
-    "lifecycle": ("Vòng đời & bản vá (EoGS, VMSA, chứng chỉ TLS)", True, "crit"),
-    "contention": ("Nghẽn tài nguyên (CPU ready, swap, độ trễ)", False, "bad"),
-    "dr": ("Khôi phục & DR (VCSA, immutable, diễn tập)", True, "bad"),
+# source → (detail after the inbox name, default enabled, default min level); the name itself is inbox.SOURCE_LABELS,
+# so Cài đặt → Cảnh báo, the home cards and the alert messages say the same thing.
+_RULES: Dict[str, Tuple[str, bool, str]] = {
+    "capacity": (" (mốc 90 %)", True, "crit"),
+    "backup": (" (mốc 90 %)", True, "crit"),
+    "datastore": ("", True, "bad"),
+    "snapshot": ("", True, "crit"),
+    "alarm": ("", True, "crit"),
+    "health": ("", True, "bad"),
+    "storage": (" (Pure / NetApp)", True, "bad"),
+    "asset": (" (≥ 5 năm)", True, "crit"),
+    "hardware": ("", True, "bad"),
+    "config": (" (baseline)", False, "bad"),
+    "lifecycle": (" (EoGS, VMSA, chứng chỉ TLS)", True, "crit"),
+    "contention": (" (CPU ready, swap, độ trễ)", False, "bad"),
+    "dr": (" (VCSA, immutable, diễn tập)", True, "bad"),
 }
+SOURCES: Dict[str, Tuple[str, bool, str]] = {s: (SOURCE_LABELS[s] + detail, on, level) for s, (detail, on, level) in _RULES.items()}
 VN_OFFSET = dt.timedelta(hours=7)                   # Asia/Ho_Chi_Minh, no DST
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 

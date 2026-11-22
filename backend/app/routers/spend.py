@@ -181,7 +181,7 @@ def update_cost_center(cc_id: int, request: Request, data: Dict[str, Any] = Body
                        user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     row = db.get(SpendCostCenter, cc_id)
     if not row:
-        raise HTTPException(404, "Không tìm thấy cost center.")
+        raise HTTPException(404, "Không tìm thấy trung tâm chi phí.")
     name = str(data.get("name") or "").strip()[:128]
     if not name:
         raise HTTPException(400, "Trung tâm chi phí cần tên.")

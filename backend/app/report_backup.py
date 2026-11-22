@@ -12,11 +12,12 @@ from typing import Any, Dict, List, Optional
 from .pdf_kit import (COLORS, _base_css, _exec_visual_css, _now_str, esc, html_to_pdf_bytes, svg_donut,
                          svg_line_chart)
 from .report_sizing_charts import FONT, svg_hbars
+from .shared.levels import LEVEL_TEXT
 from .timeutil import to_vn_str, parse_iso_to_vn_str
 
-SEV_LABEL = {"critical": "Nghiêm trọng", "warning": "Cảnh báo", "info": "Lưu ý"}
 SEV_CLS = {"critical": "crit", "warning": "warn", "info": "na"}
-READY = {"ok": ("ok", "ĐẠT"), "warn": ("warn", "CẦN THEO DÕI"), "crit": ("crit", "CẦN XỬ LÝ")}
+SEV_LABEL = {**{s: LEVEL_TEXT[c] for s, c in SEV_CLS.items() if c in LEVEL_TEXT}, "info": "Thông tin"}   # MASTER §3, same words as the page
+READY = {k: (k, LEVEL_TEXT[k]) for k in ("ok", "warn", "crit")}
 OUT_COLORS = {"success": "#21A33B", "partial": "#B89717", "failed": "#B82E37"}  # status meaning: HSC sg40 / sy30 / sr40
 POOL_COLORS = ["#165AB8", "#23A4B8", "#B729FE", "#898C8F", "#074B9B", "#147E8F"]  # HSC series (not status colors)
 
@@ -126,6 +127,8 @@ def _summary(r: Dict[str, Any]) -> str:
         pts.append(f"Disk pool dùng nhiều nhất: {esc(k['storageMaxName'])} {vn(k['storageMaxPct'], 0)}%.")
     if k["copyJobs"]:
         pts.append(f"Bản sao sang DR (duplication/replication): {vn(k['copyRate'])}% thành công ({vn(k['copyFailed'], 0)} job lỗi).")
+    if r.get("verdict"):
+        pts.insert(0, esc(r["headline"]))
     tiles = [
         ("Tỷ lệ thành công", f"{vn(k['successRate'])}%", f"mục tiêu {vn(th['success_target_pct'], 0)}% · {r['period']['days']} ngày"),
         ("24 giờ qua", f"{vn(k['successRate24h'])}%", f"{vn(k['jobs24h'], 0)} job"),
@@ -140,7 +143,7 @@ def _summary(r: Dict[str, Any]) -> str:
     return f"""
   <div class="exec-brief {tone}">
     <div class="exec-brief-head"><span class="exec-brief-title">Tóm tắt điều hành</span>{_pill(label, cls)}</div>
-    <div class="exec-brief-headline">{esc(r['headline'])}</div>
+    <div class="exec-brief-headline">{esc(r.get('verdict') or r['headline'])}</div>
     <ul class="brief-list">{''.join(f'<li>{p}</li>' for p in pts)}</ul>
     <div class="stat-row">{tiles_html}</div>
     {decide}

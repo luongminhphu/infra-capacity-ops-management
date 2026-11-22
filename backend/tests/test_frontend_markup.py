@@ -176,5 +176,3 @@ def test_one_name_per_feature_across_menu_pages_and_inbox():
                "storage": "infra-storage", "hardware": "hardware", "config": "infra-config", "lifecycle": "infra-lifecycle",
                "contention": "cap-contention", "dr": "bk-dr"}
     assert {s: inbox.SOURCE_LABELS[s] for s in own_tab} == {s: tabs[p] for s, p in own_tab.items()}
-    from app import alert_rules     # Cài đặt → Cảnh báo: the tab name, then optional detail in brackets
-    assert all(alert_rules.SOURCES[s][0].startswith(tabs[p]) for s, p in own_tab.items()), {s: alert_rules.SOURCES[s][0] for s in own_tab}

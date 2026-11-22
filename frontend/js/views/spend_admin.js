@@ -45,7 +45,7 @@ async function spRenderSettings() {
         <h4 class="sp-h">Trung tâm chi phí</h4>
         <p class="panel-sub">Bộ phận chịu chi phí, dùng để lọc và tổng hợp Opex / Capex.</p>
         <ul class="sp-cc">${ccs}</ul>
-        ${spCan('editor') ? `<div class="sp-add-row"><input type="text" id="spCcCode" maxlength="32" placeholder="Mã" aria-label="Mã cost center"><input type="text" id="spCcName" maxlength="128" placeholder="Tên bộ phận" aria-label="Tên cost center"><button class="btn btn-secondary btn-sm" type="button" id="spCcAdd">Thêm</button></div>` : ''}
+        ${spCan('editor') ? `<div class="sp-add-row"><input type="text" id="spCcCode" maxlength="32" placeholder="Mã" aria-label="Mã trung tâm chi phí"><input type="text" id="spCcName" maxlength="128" placeholder="Tên bộ phận" aria-label="Tên trung tâm chi phí"><button class="btn btn-secondary btn-sm" type="button" id="spCcAdd">Thêm</button></div>` : ''}
       </div>
       <div class="sp-span-all">
         <h4 class="sp-h">Loại chi phí</h4>

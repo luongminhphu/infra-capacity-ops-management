@@ -9,9 +9,9 @@
 const BK_TTL_MS = 60 * 1000;
 // The 4 MASTER §3 levels (backup has no CẢNH BÁO step): the specific reason stays in each row's statusLabel.
 const BK_STATUS = { ok: UI_LEVELS.ok[1], warn: UI_LEVELS.warn[1], crit: UI_LEVELS.crit[1], na: 'Không hoạt động' };
-const BK_SEV = { critical: { cls: 'crit', label: BK_STATUS.crit }, warning: { cls: 'warn', label: BK_STATUS.warn }, info: { cls: 'na', label: 'Thông tin' } };
+const BK_SEV = { critical: { cls: 'crit', label: BK_STATUS.crit }, warning: { cls: 'warn', label: BK_STATUS.warn }, info: { cls: 'na', label: UI_LEVELS.info[1] } };
 const BK_OUTCOME = { success: { cls: 'ok', label: 'Thành công' }, partial: { cls: 'warn', label: 'Một phần' }, failed: { cls: 'crit', label: 'Lỗi' }, running: { cls: 'na', label: 'Đang chạy' } };
-const BK_READY = { ok: { cls: 'ok', label: BK_STATUS.ok }, warn: { cls: 'warn', label: BK_STATUS.warn }, crit: { cls: 'crit', label: BK_STATUS.crit } };
+const BK_READY = Object.fromEntries(['ok', 'warn', 'crit'].map(k => [k, { cls: k, label: BK_STATUS[k] }]));
 
 function bkState() {
   if (!appState.backup) {
@@ -166,16 +166,11 @@ function bkFindingsTable(findings, limit) {
     <tbody>${rows || uiEmptyRow(4, 'Không có phát hiện nào.')}</tbody></table></div>`;
 }
 
-/* The rule headline is one run-on line joined with " · " (shared with the PDF). Conclusion first (MASTER §6): when something
-   needs action the sentence counts the findings of the worst severity and names their areas, and every headline clause
-   becomes a point; otherwise the first clause is the sentence. Display only — the headline text is unchanged. */
+/* Conclusion first (MASTER §6): the verdict sentence comes from the backend (backup/analysis.verdict, same as the PDF);
+   the rule headline (" · " clauses) becomes the points. Nothing to act on: the first clause is the sentence. */
 function bkVerdict(s, r) {
   const parts = String(s.headline || '').split(' · ').map(x => x.trim()).filter(Boolean);
-  const sev = s.readiness === 'crit' ? 'critical' : 'warning';
-  const worst = s.readiness === 'ok' ? [] : (s.findings || []).filter(f => f.severity === sev);
-  const head = worst.length
-    ? `${worst.length} vấn đề cần ${sev === 'critical' ? 'xử lý ngay' : 'theo dõi'} — ${[...new Set(worst.map(f => f.area))].join(', ')}`
-    : (parts.shift() || '');
+  const head = s.verdict || parts.shift() || '';
   return `<section class="verdict tone-rule-${esc(r.cls)}" aria-label="Kết luận backup">
       <div class="verdict-meta">${bkPill(r.cls, r.label)}<span>${esc(s.period ? `${s.period.days} ngày qua` : '')}</span></div>
       <h2>${esc(head.replace(/\.$/, ''))}.</h2>
