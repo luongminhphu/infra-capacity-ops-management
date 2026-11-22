@@ -1122,9 +1122,8 @@ Cùng phiên đăng nhập OME của vòng poll, ICO đọc thêm (vẫn chỉ G
 - **ổ đĩa dự báo hỏng → VƯỢT NGƯỠNG** (mỗi ổ một mục);
 - máy có firmware lệch baseline → THEO DÕI (gộp một mục).
 
-Mỗi mục mở thẻ Máy chủ vật lý. Nguồn OME không đọc được dữ liệu mới quá `CMDB_RETIRE_DAYS` (mặc định 7 ngày) thì nguồn
-*Phần cứng máy chủ* được coi là **chưa biết**, không phải đã hết lỗi: trang chủ ghi “Tạm thời không đọc được”, cảnh báo đã gửi và
-sự cố đang mở giữ nguyên (không gửi “Đã hết”) cho tới khi OME đồng bộ lại; xem thêm chip trạng thái nguồn trên thanh trên.
+Mỗi mục mở thẻ Máy chủ vật lý. Nguồn OME ngừng đồng bộ thì lỗi cuối cùng của nó vẫn nằm lại ở đây (không gửi “Đã hết”,
+sự cố vẫn mở), các nguồn OME khác vẫn báo lỗi mới; xem chip trạng thái nguồn trên thanh trên để biết nguồn nào đã ngừng.
 
 **Đối chiếu bảo hành Dell ↔ Opex** (Kiểm kê → Thiết bị Data Center, khối *Bảo hành Dell ↔ Opex*; hộp việc nguồn *Thiết bị
 Data Center*). Ghép service tag của máy trong OME với danh sách SN của Opex nhóm bảo hành phần cứng. Mỗi dòng có mã đối soát ổn định:

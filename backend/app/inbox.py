@@ -610,17 +610,12 @@ def hardware_items(db: Session) -> List[Dict[str, Any]]:
     behind the baseline (THEO DÕI, grouped)."""
     from .hardware.models import HwAlert, HwComponentHealth, HwDeviceState, HwDiskState, HwFirmwareState, HwPartState
     from .config import get_settings
-    from .hardware.service import fresh_devices, fresh_since
     keys = [c.key for c in get_settings().hardware()]
     if not keys:
         return []
-    now = dt.datetime.utcnow()
-    # A source that stopped syncing is unknown, not healed: no false "Đã hết", its incidents stay open.
-    stale = sorted(k for (k,) in db.query(HwDeviceState.source_key).filter(
-        HwDeviceState.source_key.in_(keys), HwDeviceState.captured_at < fresh_since(now)).distinct())
-    if stale:
-        raise ProviderUnknown(f"OME chưa đồng bộ được từ hơn CMDB_RETIRE_DAYS: {', '.join(stale)}")
-    devs = {(d.source_key, d.device_id): d for d in fresh_devices(db, keys, now)}
+    # Every device of the enabled sources, stale ones too: a source that stopped syncing keeps its last faults (no false
+    # "Đã hết"), the others still report new ones. Open events keep the CI they were opened with (events.record_transitions).
+    devs = {(d.source_key, d.device_id): d for d in db.query(HwDeviceState).filter(HwDeviceState.source_key.in_(keys))}
     if not devs:
         return []
 
@@ -737,11 +732,6 @@ def collect(db: Session, today: Optional[dt.date] = None, use_cache: bool = True
         return _capped(items), errors
 
 
-class ProviderUnknown(Exception):
-    """A provider cannot tell its current state (e.g. its source stopped syncing): listed in `errors`, so the alert
-    channels and the event store keep its alerts as they are instead of reporting them cleared."""
-
-
 def _compute(db: Session, today: dt.date) -> Tuple[List[Dict[str, Any]], List[str]]:
     items, errors = [], []
     for name, fn, wants_today in PROVIDERS:
@@ -752,10 +742,6 @@ def _compute(db: Session, today: dt.date) -> Tuple[List[Dict[str, Any]], List[st
         try:
             items.extend(fn(db, today) if wants_today else fn(db))
             sp.commit()
-        except ProviderUnknown as e:
-            sp.rollback()
-            logger.warning("Inbox provider %s unknown: %s", name, e)
-            errors.append(name)
         except Exception:  # noqa: BLE001 — one module down must not empty the home page
             sp.rollback()
             logger.exception("Inbox provider %s failed", name)
