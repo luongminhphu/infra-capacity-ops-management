@@ -86,7 +86,7 @@ function incListHtml(list, ordered, stats) {
       ${filters}
       <div class="hm-split hm-sheet cp-split">
         <div class="hm-list">${groups ? `<ul class="hm-rows" id="incList" role="listbox" tabindex="0" aria-label="Sự cố, sắp theo mức">${groups}</ul>` : uiEmpty('Không có sự cố khớp bộ lọc.')}
-          <p class="hm-hint"><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span><span><kbd>E</kbd> đóng</span><span><kbd>N</kbd> nhận</span><span>${esc(fmtInt(ordered.length))} sự cố${list.truncated ? ' (500 mới nhất)' : ''}</span></p></div>
+          <p class="hm-hint"><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span><span><kbd>N</kbd> nhận</span><span><kbd>E</kbd> đóng</span><span>${esc(fmtInt(ordered.length))} sự cố${list.truncated ? ' (500 mới nhất)' : ''}</span></p></div>
         <div class="hm-detail" id="incDetail" aria-live="polite">${uiEmpty('Chọn một sự cố ở danh sách bên trái.')}</div>
       </div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Thống kê 6 tháng</div>
@@ -124,7 +124,7 @@ async function incSelect(id, focus, open) {
   } catch (err) {
     if (incState.sel !== String(id)) return;
     box.innerHTML = uiError(`${err.message} Link có thể đã cũ: sự cố được giữ 13 tháng.`, '',
-      '<button class="btn btn-secondary btn-sm" type="button" data-inc-reset>Về danh sách sự cố</button>', 'Không mở được sự cố này');
+      '<button class="btn btn-secondary btn-sm" type="button" data-inc-reset>Về danh sách sự cố</button>', 'Không mở được sự cố này', 'missing');
   }
 }
 
@@ -137,8 +137,8 @@ function incEventsHtml(events) {
 
 function incDetailHtml(i, imp) {
   const act = i.status === 'resolved' ? '' : `<div class="hm-d-actions">
-      <button class="btn btn-primary btn-sm" type="button" data-inc-act="resolve"><i data-lucide="check"></i>Đóng sự cố <kbd>E</kbd></button>
-      ${i.status === 'open' ? '<button class="btn btn-secondary btn-sm" type="button" data-inc-act="ack">Nhận xử lý <kbd>N</kbd></button>' : ''}
+      ${i.status === 'open' ? '<button class="btn btn-primary btn-sm" type="button" data-inc-act="ack">Nhận xử lý <kbd>N</kbd></button>' : ''}
+      <button class="btn ${i.status === 'open' ? 'btn-secondary' : 'btn-primary'} btn-sm" type="button" data-inc-act="resolve"><i data-lucide="check"></i>Đóng sự cố <kbd>E</kbd></button>
       <button class="btn btn-secondary btn-sm" type="button" data-inc-act="assign">Giao việc</button></div>`;
   const facts = [['Trạng thái', uiTag(INC_STATUS[i.status] || i.status)], ...(i.ci ? [['Đối tượng', incCi(i.ci)]] : []), ...(i.root ? [['Gốc sự cố', incCi(i.root)]] : []),
     ['Nhận', i.ackedAt ? `${esc(uiDateTime(i.ackedAt, 'short'))} · ${esc(i.ackedBy || '')}` : 'chưa ai nhận'], ...(i.assignee ? [['Người xử lý', esc(i.assignee)]] : []),

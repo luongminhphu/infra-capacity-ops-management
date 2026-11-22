@@ -95,6 +95,7 @@ function currentNavId() {
 }
 
 function syncNavState() {
+  if (routeMissing) return;                       // the "Không có trang này" page keeps its title and address
   activeNavId = currentNavId();
   document.body.dataset.page = activeNavId;                  // CSS: no "Dữ liệu cập nhật" on settings / report pages
   const item = NAV_ITEMS[activeNavId];
@@ -151,7 +152,8 @@ document.addEventListener('change', (e) => { if (e.target.matches('[data-page-pi
 function showShortcuts() {
   const row = ([k, t]) => `<div class="sp-dl-item"><dt>${k.split(' ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</dt><dd>${esc(t)}</dd></div>`;
   uiPanelDialog('Phím tắt', `<dl class="sp-dl kb-sheet">${[['Ctrl K', 'Tìm host, VM, datastore, serial'], ['J K', 'Chuyển dòng trong danh sách (cũng ↑ ↓, Home, End)'],
-    ['Enter', 'Vào khung chi tiết'], ['E', 'Hộp việc: đánh dấu xong'], ['H', 'Hộp việc: ẩn 7 ngày'], ['← →', 'Chuyển tab trên thẻ đối tượng'],
+    ['Enter', 'Vào khung chi tiết'], ['E', 'Hộp việc: đánh dấu xong · Sự cố: đóng'], ['H', 'Hộp việc: ẩn 7 ngày'], ['N', 'Sự cố: nhận xử lý'],
+    ['← →', 'Chuyển tab trên thẻ đối tượng'],
     ['Esc', 'Đóng hộp thoại / chi tiết'], ['?', 'Mở bảng này']].map(row).join('')}</dl>`,
     '<button class="btn btn-secondary btn-sm" type="button" data-open-guide><i data-lucide="book-open"></i>Hướng dẫn sử dụng</button><span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>');
 }
@@ -236,6 +238,7 @@ function applyPageState(item) {
 }
 
 function navigateTo(id) {
+  routeMissing = null;
   const item = navItemVisible(id) ? NAV_ITEMS[id] : NAV_ITEMS[DEFAULT_PAGE];
   applyPageState(item);
   closeSidebar();
@@ -243,6 +246,9 @@ function navigateTo(id) {
   renderActiveView();
   const main = $('#mainContent');
   if (main) window.scrollTo({ top: 0, behavior: 'auto' });
+  // keyboard / screen reader: land on the new page's title, unless focus is already on something visible in the page
+  const at = document.activeElement;
+  if (!at || at === document.body || !at.offsetParent || at.closest('#sidebar, dialog')) { const h = $('#pageTitle'); h.tabIndex = -1; h.focus({ preventScroll: true }); }
 }
 
 /* #/backup/jobs (new path) or #/bk-jobs (old page id, kept working). */
@@ -255,15 +261,18 @@ function navIdFromHash() {
 }
 
 /* Apply the hash route to state without rendering (used before the first data load). */
-/* Unknown or switched-off page: a "Không có trang này" page (the link stays in the address bar), never a silent fallback. */
+/* Unknown or switched-off page: a "Không có trang này" page (the link stays in the address bar), never a silent fallback.
+   routeMissing keeps it up through the renders that follow a direct load (data arrives later); navigateTo clears it. */
+let routeMissing = null;
 function routeUnknown(asked) {
   const m = /^#\/([^?]+)/.exec(asked || '');
   if (!m || !m[1] || m[1] === 'home') return;
+  routeMissing = asked;
   $$('.view-section').forEach(sec => sec.classList.add('hidden'));
   const sec = $('#viewNotFound');
   sec.innerHTML = uiError(`Đường dẫn “/${m[1]}” không có trong ICO, hoặc tính năng của nó đang tắt (Cài đặt → Tính năng). Link cũ trong email / bookmark có thể đã đổi.`, '',
     `<a class="btn btn-primary btn-sm" href="#/home">Về Trang chủ</a>
-     <button class="btn btn-secondary btn-sm" type="button" data-nf-find>Tìm trang (Ctrl K)</button>`, 'Không có trang này');
+     <button class="btn btn-secondary btn-sm" type="button" data-nf-find>Tìm trang (Ctrl K)</button>`, 'Không có trang này', 'missing');
   sec.querySelector('[data-nf-find]').onclick = () => openPalette();
   sec.classList.remove('hidden');
   ['#pageTabs', '#topbarScope'].forEach(s => { const el = $(s); if (el) el.classList.add('hidden'); });
@@ -291,7 +300,7 @@ function bindNavigation() {
   window.addEventListener('hashchange', () => {
     const id = navIdFromHash();
     // entity / hardware / any ?query deep link: same page, other object
-    if (id && (id !== activeNavId || id === 'entity' || id === 'hardware' || location.hash.includes('?'))) navigateTo(id);
+    if (id && (routeMissing || id !== activeNavId || id === 'entity' || id === 'hardware' || location.hash.includes('?'))) navigateTo(id);
     else if (!id) { const asked = location.hash; syncNavState(); routeUnknown(asked); }   // unknown / switched-off page: keep the current one, say so
   });
   const open = $('#btnSidebarOpen'), close = $('#btnSidebarClose'), scrim = $('#sidebarScrim');
@@ -643,6 +652,7 @@ function bindTopBarInteractions() {
   if (licSummary) licSummary.addEventListener('click', e => handleExportLicSummaryPdf(e.currentTarget));
   const saveThr = $('#btnSaveThresholds');
   if (saveThr) saveThr.addEventListener('click', handleSaveThresholds);
+  Object.keys(THRESHOLD_LIMITS).forEach(id => $(`#${id}`).addEventListener('change', handleThresholdInput));
   bindPdfFindingFilterDropdown();
   bindPdfScopeFilterDropdown();
   bindLogoUploadDropdown();

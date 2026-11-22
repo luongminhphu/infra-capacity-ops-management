@@ -500,6 +500,7 @@ function populateFilterSelects() {
 }
 
 function syncViewSections() {
+  if (typeof routeMissing === 'string') return;         // the "Không có trang này" page stays until the next navigation
   $$('.view-section').forEach(sec => sec.classList.add('hidden'));
   const view = VIEWS[appState.view] || VIEWS.dashboard;
   const target = $(view.section);
@@ -537,10 +538,6 @@ function bindGlobalInteractions() {
     refreshAll();
   });
 
-  $('#idleThresholdInput').addEventListener('change', () => { rebuildFromRaw(); refreshAll(); });
-  $('#cpuOvercommitInput').addEventListener('change', () => { rebuildFromRaw(); refreshAll(); });
-  $('#ramOvercommitInput').addEventListener('change', () => { rebuildFromRaw(); refreshAll(); });
-  $('#htFactorInput').addEventListener('change', () => { rebuildFromRaw(); refreshAll(); });
 
   $('#filterCluster').addEventListener('change', e => {
     appState.filters.cluster = e.target.value;

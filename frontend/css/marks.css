@@ -250,3 +250,5 @@ p.muted-sub,div.muted-sub{white-space:normal;}
   .inc-sub{display:none;}
   .inc-filters .hm-views{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%;}
 }
+/* The page title takes focus after navigation (tabindex -1): a landing point, not a control, so no ring. */
+#pageTitle:focus{outline:none;}

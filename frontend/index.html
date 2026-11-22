@@ -1069,19 +1069,19 @@
             <div class="settings-form">
               <div class="field">
                 <label for="idleThresholdInput">Ngưỡng VM idle (ngày)</label>
-                <input type="text" id="idleThresholdInput" value="30">
+                <input type="text" inputmode="numeric" id="idleThresholdInput" aria-describedby="thresholdStatus" value="30">
               </div>
               <div class="field">
                 <label for="cpuOvercommitInput">Ngưỡng overcommit CPU (vCPU:pCPU)</label>
-                <input type="text" id="cpuOvercommitInput" value="6">
+                <input type="text" inputmode="decimal" id="cpuOvercommitInput" aria-describedby="thresholdStatus" value="6">
               </div>
               <div class="field">
                 <label for="htFactorInput" data-tip="Số pCPU logic dùng để tính overcommit = CPU Cores (vật lý) × hệ số này. Mặc định 2 vì hầu hết host ESXi bật Hyperthreading (mỗi core vật lý = 2 logical thread).">Hệ số Hyperthreading (pCPU logic/core)</label>
-                <input type="text" id="htFactorInput" value="2">
+                <input type="text" inputmode="decimal" id="htFactorInput" aria-describedby="thresholdStatus" value="2">
               </div>
               <div class="field">
                 <label for="ramOvercommitInput">Ngưỡng overcommit RAM (vRAM:pRAM)</label>
-                <input type="text" id="ramOvercommitInput" value="1.0">
+                <input type="text" inputmode="decimal" id="ramOvercommitInput" aria-describedby="thresholdStatus" value="1.0">
               </div>
             </div>
             <div class="sim-actions">

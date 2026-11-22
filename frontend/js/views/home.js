@@ -274,7 +274,7 @@ function homeRenderDetail() {
     ${i.incident ? `<p class="hm-inc"><a href="#/incidents?id=${esc(String(i.incident.id))}">Sự cố #${esc(String(i.incident.id))}</a>
       · ${esc({ open: 'Đang mở', acked: 'Đã nhận', resolved: 'Đã đóng' }[i.incident.status] || i.incident.status)}
       · ${i.incident.assignee ? `giao cho <b>${esc(i.incident.assignee)}</b>` : 'chưa ai nhận'}
-      ${i.incident.status !== 'resolved' ? '<span class="muted-sub">Đánh dấu xong sẽ hỏi đóng luôn sự cố này cho mọi người.</span>' : ''}</p>` : ''}
+      ${i.incident.status !== 'resolved' ? '<span class="muted-sub">Đánh dấu xong sẽ hỏi có đóng cả sự cố này không.</span>' : ''}</p>` : ''}
     <div class="hm-d-actions">
       ${i.ack ? `<button class="btn btn-secondary btn-sm" type="button" data-home-ack="undo" data-key="${esc(i.key)}">Hiện lại</button>`
         : `<button class="btn btn-primary btn-sm" type="button" data-home-ack="done" data-key="${esc(i.key)}"><i data-lucide="check"></i>Đánh dấu xong <kbd>E</kbd></button>
@@ -309,17 +309,20 @@ function homeSelect(key, focusList) {
 const homeOpenDetail = (on) => uiSheet($('#homeMount .hm-split'), on);
 
 async function homeAck(key, action) {
+  const it = homeState.data.items.find(i => i.key === key);
+  // one model: a done item with an open incident asks first — close the incident for everyone too, only mark done, or cancel
+  const inc = action === 'done' && it && it.incident && it.incident.status !== 'resolved' ? it.incident : null;
+  let note = null;
+  if (inc) {
+    note = await uiPrompt(`Việc này có sự cố #${inc.id} đang mở. Đóng cả sự cố cho mọi người? Ghi nguyên nhân / cách xử lý (có thể để trống).`, '',
+      { okLabel: 'Đóng cả sự cố', altLabel: 'Chỉ đánh dấu xong' });
+    if (note === null) return;                      // Huỷ: nothing changes
+  }
   await apiRequest('/inbox/ack', { method: 'POST', body: JSON.stringify({ key, action, days: 7 }) });
   homeInboxShared = null;   // the shared copy predates this change
-  const it = homeState.data.items.find(i => i.key === key);
-  // one model: a done item with an open incident offers to close that incident too (the same call as the Sự cố page)
-  const inc = action === 'done' && it && it.incident && it.incident.status !== 'resolved' ? it.incident : null;
-  if (inc) {
-    const note = await uiPrompt(`Đóng luôn sự cố #${inc.id} cho mọi người? Ghi nguyên nhân / cách xử lý (có thể để trống). Huỷ = chỉ đánh dấu xong cho bạn.`, '', { okLabel: 'Đóng sự cố' });
-    if (note !== null) {
-      try { await apiRequest(`/incidents/${encodeURIComponent(inc.id)}/resolve`, { method: 'POST', body: JSON.stringify({ note }) }); }
-      catch (err) { uiAlert(`Đã đánh dấu xong, nhưng chưa đóng được sự cố #${inc.id}: ${err.message}`); }
-    }
+  if (inc && note !== false) {
+    try { await apiRequest(`/incidents/${encodeURIComponent(inc.id)}/resolve`, { method: 'POST', body: JSON.stringify({ note }) }); }
+    catch (err) { uiAlert(`Đã đánh dấu xong, nhưng chưa đóng được sự cố #${inc.id}: ${err.message}`); }
   }
   const items = homeVisibleItems(), idx = items.findIndex(i => i.key === key);
   const next = items[idx + 1] || items[idx - 1];
@@ -394,8 +397,8 @@ function homeNavBadges(d) {
   const per = homeCounts(d.items).per;
   // "Sự cố & thay đổi": incidents nobody has picked up yet, toned by their worst level
   const inc = d.incidents;
-  // one problem, one count: the inbox already holds the items behind open incidents, so Sự cố carries no second number
-  if (per.home) per.home.tip = `${per.home.n} việc trong Hộp việc${inc && inc.count ? `, có ${inc.count} sự cố chưa ai nhận` : ''}`;
+  // its own unit: incidents nobody picked up (a queue of its own), not the inbox items again
+  if (inc && inc.count) per.incidents = { n: inc.count, hot: ['crit', 'bad'].includes(inc.worst), crit: inc.worst === 'crit', unit: 'sự cố', tip: `${inc.count} sự cố chưa ai nhận` };
   $$('#mainNav .nav-item').forEach(b => {
     let c = b.querySelector('.nav-count');
     const p = per[b.dataset.entry];
