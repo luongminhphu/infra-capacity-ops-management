@@ -129,6 +129,8 @@ def test_items_resolve_to_ci_and_api_flow(db, admin):  # noqa: F811
     inc = db.query(OpsIncident).one()
     assert inc.ci_id == cid and inc.event_count == 2
 
+    # sidebar badge of "Sự cố & thay đổi": incidents nobody picked up yet, with their worst level
+    assert admin.get("/api/inbox").json()["incidents"] == {"count": 1, "worst": inc.peak_level}
     r = admin.get("/api/incidents?status=active").json()
     assert [i["id"] for i in r["items"]] == [inc.id] and r["items"][0]["ci"]["name"] == "esx-g5"
     d = admin.get(f"/api/incidents/{inc.id}").json()

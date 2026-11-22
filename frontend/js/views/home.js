@@ -321,6 +321,9 @@ function homeCounts(items) {
 function homeNavBadges(d) {
   if (!d || !Array.isArray(d.items) || typeof PAGE_ROUTE === 'undefined') return;
   const per = homeCounts(d.items).per;
+  // "Sự cố & thay đổi": incidents nobody has picked up yet, toned by their worst level
+  const inc = d.incidents;
+  if (inc && inc.count) per.incidents = { n: inc.count, hot: ['crit', 'bad'].includes(inc.worst), crit: inc.worst === 'crit', tip: `${inc.count} sự cố chưa ai nhận` };
   $$('#mainNav .nav-item').forEach(b => {
     let c = b.querySelector('.nav-count');
     const p = per[b.dataset.entry];
@@ -331,7 +334,7 @@ function homeNavBadges(d) {
     c.classList.toggle('hot', p.hot && !p.crit);
     c.classList.toggle('crit', !!p.crit);
     // "Capacity 5" next to an all-safe Capacity page: the tooltip names what the 5 are (e.g. Nghẽn tài nguyên 5)
-    c.title = p.by ? Object.entries(p.by).map(([s, n]) => `${s}: ${n} việc`).join(' · ') : '';
+    c.title = p.tip || (p.by ? Object.entries(p.by).map(([s, n]) => `${s}: ${n} việc`).join(' · ') : '');
   });
 }
 

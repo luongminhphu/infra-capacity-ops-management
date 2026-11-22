@@ -83,9 +83,10 @@ function renderBackupHead() {
   const opts = [`<option value="all">Tất cả máy chủ backup (${servers.length})</option>`]
     .concat(servers.map(s => `<option value="${esc(s.key)}">${esc(s.name)}${s.demo ? ' · demo' : ''}</option>`)).join('');
   const chips = servers.map(s => {
-    const cls = s.lastStatus === 'error' ? 'crit' : (s.lastStatus === 'ok' ? 'ok' : 'na');
-    const t = s.lastStatus === 'error' ? `Lỗi: ${s.lastError}` : (s.lastSyncAt ? `Đồng bộ ${bkDate(s.lastSyncAt)}` : 'Chưa đồng bộ');
-    return `${uiPill(cls, `${s.name} · ${t}`, `${t}${s.warning ? ' · ' + s.warning : ''}`)}`;
+    // The sync time already shows in "Dữ liệu cập nhật" above: a working server is a plain name (time in the tooltip);
+    // only a failed sync is a status pill.
+    if (s.lastStatus === 'error') return uiPill('crit', `${s.name} · Lỗi`, `${s.lastError}${s.warning ? ' · ' + s.warning : ''}`);
+    return uiTag(s.lastSyncAt ? s.name : `${s.name} · chưa đồng bộ`, s.lastSyncAt ? `Đồng bộ ${bkDate(s.lastSyncAt)}${s.warning ? ' · ' + s.warning : ''}` : '');
   }).join(' ');
   head.innerHTML = `
     <div class="lic-head-row">

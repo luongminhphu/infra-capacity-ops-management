@@ -115,7 +115,20 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
         sources.pop("spend")
     if not is_admin(user):
         sources.pop("system")
-    return {"items": out[:300], "counts": counts, "sources": sources, "unavailable": errors}
+    return {"items": out[:300], "counts": counts, "sources": sources, "unavailable": errors, "incidents": _open_incidents(db)}
+
+
+def _open_incidents(db: Session) -> Dict[str, Any]:
+    """Badge of "Sự cố & thay đổi": incidents nobody has picked up yet (status open), worst peak level first."""
+    from ..events import service as events
+    from ..events.models import OpsIncident
+    from ..shared.levels import worst
+    q = db.query(OpsIncident.peak_level).filter(OpsIncident.status == "open")
+    hidden = events._hidden_sources(db)
+    if hidden:
+        q = q.filter(OpsIncident.source.notin_(hidden))
+    levels = [lv for (lv,) in q]
+    return {"count": len(levels), "worst": worst(*levels) if levels else None}
 
 
 @router.post("/inbox/ack")
