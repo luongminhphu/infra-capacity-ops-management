@@ -739,3 +739,5 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
   .bk-rp-sched td[data-l="Schedule"],.bk-rp-sched td[data-l="Ngày chạy"]{grid-column:1 / -1;}
   .bk-rp-sched input[type=number],.bk-rp-sched input[type=text]{width:100%;min-width:0;}
 }
+/* Entity card header: status scoped by a label (Capacity / open events), pill + caption on one line. */
+.en-open{display:inline-flex;align-items:center;gap:var(--space-1);margin-left:var(--space-2);font-size:var(--fs-caption);font-weight:var(--fw-regular);vertical-align:middle;}

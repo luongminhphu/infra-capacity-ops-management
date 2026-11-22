@@ -21,6 +21,8 @@ function entityUrl(p) {
 const enPct = (v) => (v === null || v === undefined) ? '—' : `${Math.round(v)}%`;
 const enVal = (v, suffix = '') => (v === null || v === undefined || v === '') ? '—' : `${esc(v)}${suffix}`;
 const enDl = (pairs) => `<dl class="sp-dl en-dl">${pairs.map(([l, v]) => `<div class="sp-dl-item"><dt>${esc(l)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+// vCenter runtime.connectionState, in the words of the operator
+const EN_HOST_STATE = { connected: 'Đã kết nối', disconnected: 'Mất kết nối', notResponding: 'Không phản hồi' };
 const EN_SEV = { critical: ['crit', 'Nghiêm trọng'], warning: ['warn', 'Cảnh báo'], info: ['na', 'Thông tin'] };
 
 async function renderEntityView() {
@@ -47,6 +49,8 @@ async function renderEntityView() {
   if (p.type === 'ci' && d.type === 'cluster') hsIntoEntity(mount, { ci: d.id });
   if (ciId && typeof incEventsHtml === 'function') {         // event timeline (G5) + change log (G6) of this CI
     Promise.all([apiRequest(`/ci/${encodeURIComponent(ciId)}/timeline`), apiRequest(`/ci/${encodeURIComponent(ciId)}/changes`)]).then(([t, c]) => {
+      const head = mount.querySelector('.panel .panel-title');
+      if (head && t.openWorst) head.insertAdjacentHTML('beforeend', ` <span class="en-open">${uiLevelPill(t.openWorst)}<span class="muted-sub">${esc(fmtInt(t.openCount))} sự kiện đang mở</span></span>`);
       mount.insertAdjacentHTML('beforeend', `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Timeline sự kiện</div>
         ${incEventsHtml(t.items)}</section>
         <section class="panel"><div class="panel-title" role="heading" aria-level="2">Thay đổi gần đây</div>${chgListHtml(c.items)}</section>`);
@@ -73,14 +77,14 @@ function entityHostHtml(d) {
         : '<p class="muted-sub">Chưa có khoản Opex nào khai báo thiết bị này (Opex → Thiết bị liên quan → tên host).</p>'}</section>`;
   return `
     <section class="panel"><div class="panel-head"><div><div class="eyebrow">Host · ${esc(d.vcenterKey || 'import')}</div>
-      <div class="panel-title" role="heading" aria-level="2">${esc(d.name)} ${c.overall ? uiPill(c.overall.cls, c.overall.text) : ''}</div>
+      <div class="panel-title" role="heading" aria-level="2">${esc(d.name)} ${c.overall ? `<span class="en-open"><span class="muted-sub">Capacity</span>${uiPill(c.overall.cls, c.overall.text)}</span>` : ''}</div>
       <p class="panel-sub">Cluster <b>${esc(d.cluster || '—')}</b> · ${esc(c.vmCount ?? 0)} VM đang chạy</p></div>
       <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-nav-link="dashboard">Capacity</button>
         <button class="btn btn-ghost btn-sm" type="button" data-nav-link="lic-hardware">ESXi & phần cứng</button></div></div>
       ${enDl([['CPU dùng (theo ngưỡng)', enPct(c.cpuPct)], ['RAM dùng (theo ngưỡng)', enPct(c.ramPct)], ['vCPU cấp', enVal(c.vcpuUsed)],
               ['RAM cấp (GB)', enVal(c.ramUsedGB)], ['Hãng / model', `${enVal(hw.vendor)} ${hw.model ? esc(hw.model) : ''}`],
               ['CPU', `${enVal(hw.cpuModel)}`], ['Socket × core', `${enVal(hw.cpuSockets)} × ${enVal(hw.cores)}`], ['RAM (GB)', enVal(hw.ramGB)],
-              ['ESXi', `${enVal(hw.esxiVersion)} ${hw.esxiBuild ? `(build ${esc(hw.esxiBuild)})` : ''}`], ['Service Tag', d.server ? enServerLink(d.server.serial) : enVal(hw.serial)], ['Trạng thái host', enVal(hw.status)]])}
+              ['ESXi', `${enVal(hw.esxiVersion)} ${hw.esxiBuild ? `(build ${esc(hw.esxiBuild)})` : ''}`], ['Service Tag', d.server ? enServerLink(d.server.serial) : enVal(hw.serial)], ['Kết nối vCenter', enVal(EN_HOST_STATE[hw.status] || hw.status)]])}
     </section>
     ${cl ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Cluster ${esc(cl.name)} ${uiPill(cl.overall.cls, cl.overall.text)}</div>
       ${enDl([['Host', enVal(cl.hosts)], ['VM', enVal(cl.vms)], ['CPU', enPct(cl.cpuPct)], ['RAM', enPct(cl.ramPct)],

@@ -61,8 +61,15 @@ def ci_impact(ci_id: int, direction: str = Query(default="down", max_length=4), 
 def ci_timeline(ci_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Events of this CI, newest first (G5 event store); 404 like the card when the CI is hidden for the caller."""
     from ..events import service as events
+    from ..events.models import OpsEventOpen
+    from ..shared.levels import worst
     svc.get_ci(db, user, ci_id)
-    return {"items": events.ci_timeline(db, ci_id)}
+    hidden = events._hidden_sources(db)
+    open_levels = [lv for lv, src in db.query(OpsEventOpen.level, OpsEventOpen.source).filter(OpsEventOpen.ci_id == ci_id)
+                   if src not in hidden]
+    # openWorst: the card's own status must not read AN TOÀN while one of its events is still open
+    return {"items": events.ci_timeline(db, ci_id), "openWorst": worst(*open_levels) if open_levels else None,
+            "openCount": len(open_levels)}
 
 
 @router.get("/{ci_id}/changes")
