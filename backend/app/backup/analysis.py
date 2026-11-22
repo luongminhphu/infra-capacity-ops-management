@@ -32,7 +32,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 from ..timeutil import VN_TZ
 from . import schedule as bs
 from . import status_codes as sc
-from .client import client_key
+from .client import client_key, vm_client_keys
 
 SEV_ORDER = {"critical": 0, "warning": 1, "info": 2}
 LOOKBACK_DAYS = 35  # history read for "last successful backup"
@@ -552,9 +552,8 @@ def size_stats(backup: List[Dict[str, Any]], vms: Optional[List[Dict[str, Any]]]
             c["full"] = j
     vm_by_key: Dict[str, Dict[str, Any]] = {}
     for v in vms or []:
-        for k in (client_key(v.get("vm")), client_key(v.get("guestHostname")), v.get("ipAddress")):
-            if k:
-                vm_by_key.setdefault(k, v)
+        for k in vm_client_keys(v):
+            vm_by_key.setdefault(k, v)
     rows = []
     for key, c in per.items():
         basis = c["full"] or c["largest"]
@@ -614,7 +613,7 @@ def _coverage(vms: Optional[List[Dict[str, Any]]], backup_all: List[Dict[str, An
         if not v.get("isPoweredOn"):
             off += 1
             continue
-        keys = [k for k in (client_key(name), client_key(v.get("guestHostname")), v.get("ipAddress")) if k]
+        keys = vm_client_keys(v)
         res = next((seen[k] for k in keys if seen.get(k) == "ok"), None) or next((seen[k] for k in keys if k in seen), None)
         rows.append({"vm": name, "vcenterKey": v.get("vcenterKey"), "cluster": v.get("cluster"), "host": v.get("host"), "ip": v.get("ipAddress"),
                      "vcpu": v.get("vcpu"), "ramGB": v.get("ramGB"), "diskGB": v.get("diskProvGB"),
@@ -684,22 +683,15 @@ def _job_dict(r) -> Dict[str, Any]:
 
 
 def load_inputs(db, keys: Optional[List[str]], now: dt.datetime, days: int) -> Dict[str, Any]:
-    from ..models import BackupJob, BackupPolicySnapshot, BackupStorageSnapshot, BackupSyncRun
+    from ..models import BackupJob, BackupStorageSnapshot, BackupSyncRun
     since = now - dt.timedelta(days=max(days, LOOKBACK_DAYS))
     q = db.query(BackupJob).filter(BackupJob.start_time >= since)
     if keys is not None:
         q = q.filter(BackupJob.nbu_key.in_(keys))
     jobs = [_job_dict(r) for r in q.all()]
     all_keys = keys if keys is not None else [r[0] for r in db.query(BackupSyncRun.nbu_key).distinct().all()]
-    policies, storage, history = [], [], []
+    policies, storage, history = latest_policies(db, all_keys), [], []
     for k in all_keys:
-        prun = (db.query(BackupSyncRun).filter(BackupSyncRun.nbu_key == k, BackupSyncRun.status == "ok", BackupSyncRun.policy_count > 0)
-                .order_by(BackupSyncRun.started_at.desc()).first())
-        if prun:
-            for p in db.query(BackupPolicySnapshot).filter(BackupPolicySnapshot.run_id == prun.id).all():
-                policies.append({"nbuKey": k, "name": p.name, "policyType": p.policy_type, "active": p.active,
-                                 "clients": json.loads(p.clients_json or "[]"), "schedules": json.loads(p.schedules_json or "[]"),
-                                 "storage": p.storage, "selection": p.selection})
         srun = (db.query(BackupSyncRun).filter(BackupSyncRun.nbu_key == k, BackupSyncRun.status == "ok", BackupSyncRun.pool_count > 0)
                 .order_by(BackupSyncRun.started_at.desc()).first())
         if srun:
@@ -707,6 +699,28 @@ def load_inputs(db, keys: Optional[List[str]], now: dt.datetime, days: int) -> D
         history += [_storage_dict(s) for s in db.query(BackupStorageSnapshot).filter(
             BackupStorageSnapshot.nbu_key == k, BackupStorageSnapshot.captured_at >= now - dt.timedelta(days=31)).all()]
     return {"jobs": jobs, "policies": policies, "storage": storage, "history": history}
+
+
+def latest_policies(db, keys: Optional[List[str]] = None, names: Optional[Iterable[str]] = None,
+                    client_like: Optional[Iterable[str]] = None) -> List[Dict[str, Any]]:
+    """Policies of the last good policy read of each primary server (keys None = every server). names / client_like
+    narrow it in SQL to those policies or to policies whose client list contains one of those strings."""
+    from sqlalchemy import func, or_
+    from ..models import BackupPolicySnapshot, BackupSyncRun
+    runs = (db.query(BackupSyncRun.nbu_key, func.max(BackupSyncRun.id))
+            .filter(BackupSyncRun.status == "ok", BackupSyncRun.policy_count > 0).group_by(BackupSyncRun.nbu_key))
+    if keys is not None:
+        runs = runs.filter(BackupSyncRun.nbu_key.in_(keys))
+    run_of = {rid: k for k, rid in runs.all()}
+    if not run_of:
+        return []
+    q = db.query(BackupPolicySnapshot).filter(BackupPolicySnapshot.run_id.in_(run_of))
+    if names is not None or client_like is not None:
+        q = q.filter(or_(BackupPolicySnapshot.name.in_(list(names or [])),
+                         *[BackupPolicySnapshot.clients_json.contains(c) for c in client_like or []]))
+    return [{"nbuKey": run_of[p.run_id], "name": p.name, "policyType": p.policy_type, "active": p.active,
+             "clients": json.loads(p.clients_json or "[]"), "schedules": json.loads(p.schedules_json or "[]"),
+             "storage": p.storage, "selection": p.selection} for p in q.all()]
 
 
 def _storage_dict(s) -> Dict[str, Any]:

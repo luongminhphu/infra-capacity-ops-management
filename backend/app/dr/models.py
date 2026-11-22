@@ -1,5 +1,5 @@
 """Tables of Khôi phục & DR (ICO v2 G9d)."""
-from sqlalchemy import Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 
 from ..models import Base, utcnow
 from ..shared.schema import in_check as _in
@@ -21,6 +21,29 @@ class BackupImageState(Base):
     expires_at = Column(DateTime)
     copies = Column(Integer, nullable=False, default=1)
     immutable = Column(Boolean, nullable=False, default=False)     # a restorable copy sits on a WORM storage unit
+    captured_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class BackupImage(Base):
+    """Every unexpired NetBackup catalog image (restore points of each client): filled once from the long catalog window,
+    then new images of each sync are added and expired ones removed (dr/service.store_restore_images)."""
+    __tablename__ = "backup_image"
+    __table_args__ = (UniqueConstraint("nbu_key", "backup_id", name="uq_backup_image"), Index("ix_backup_image_client", "client_key", "backup_time"),
+                      Index("ix_backup_image_expires", "nbu_key", "expires_at"))
+
+    id = Column(Integer, primary_key=True)
+    nbu_key = Column(String(64), nullable=False)
+    backup_id = Column(String(255), nullable=False)               # NetBackup backupId (unique per primary server)
+    client_key = Column(String(255), nullable=False)
+    client = Column(String(255), nullable=False)
+    policy = Column(String(255))
+    schedule = Column(String(255))
+    kind = Column(String(8), nullable=False)                      # FULL | INCR | OTHER (backup.client.backup_kind)
+    cumulative = Column(Boolean, nullable=False, default=False)   # cumulative incremental: only needs the last FULL
+    backup_time = Column(DateTime, nullable=False)
+    expires_at = Column(DateTime)                                 # the copy that lives longest
+    kbytes = Column(BigInteger)
+    copies = Column(Integer, nullable=False, default=1)
     captured_at = Column(DateTime, nullable=False, default=utcnow)
 
 

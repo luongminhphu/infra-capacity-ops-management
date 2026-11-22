@@ -166,6 +166,8 @@ const api = {
   bkSchedules: () => apiRequest('/backup/schedules'),
   bkSchedulesSave: (rules) => apiRequest('/backup/schedules', { method: 'PUT', body: JSON.stringify({ rules }) }),
   bkSchedulesImport: (file) => { const fd = new FormData(); fd.append('file', file); return apiRequest('/backup/schedules/import', { method: 'POST', body: fd }); },
+  bkRestorePoints: (key) => apiRequest(`/dr/clients/${encodeURIComponent(key)}`),
+  bkSimulate: (body) => apiRequest('/dr/simulate', { method: 'POST', body: JSON.stringify(body) }),
   bkThresholds: () => apiRequest('/backup/thresholds'),
   bkThresholdsSave: (payload) => apiRequest('/backup/thresholds', { method: 'PUT', body: JSON.stringify(payload) }),
   bkReportPdf: (server, days, appendix = true) => api._downloadBlob(`${API_BASE}/backup/report/pdf?${new URLSearchParams({ server: server || 'all', days: days || 7, appendix: appendix ? 'true' : 'false', ...(typeof reportAiOn === 'function' && reportAiOn() ? { ai: '1' } : {}) })}`, { method: 'GET' }, 'ICO_Bao_cao_backup.pdf'),

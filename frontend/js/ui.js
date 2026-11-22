@@ -242,11 +242,12 @@ function uiMoney(v, currency = 'VND', digits) {
   return cur && cur !== 'mixed' ? `${n} ${esc(cur)}` : n;
 }
 
-/* "15/11/2026 09:30:00" (full) or "15/11 09:30" (short). Unparsable input is returned as text. */
+/* "15/11/2026 09:30:00" (full), "15/11 09:30" (short) or "15/11/2026" (date). Unparsable input is returned as text. */
 function uiDateTime(iso, style = 'full') {
   if (!iso) return UI_DASH;
   const d = new Date(iso);
   if (isNaN(d)) return esc(String(iso));          // never hand raw input back into HTML (FE-41)
+  if (style === 'date') return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
   return style === 'short'
     ? d.toLocaleString('vi-VN', { hour12: false, hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
     : d.toLocaleString('vi-VN', { hour12: false });

@@ -189,6 +189,16 @@ def _iso_duration(v: str) -> Optional[float]:
     return d * 86400 + h * 3600 + mi * 60 + s
 
 
+def is_cumulative(text: Any) -> bool:
+    """'Cumulative Incremental Backup' / 'CUMULATIVE_INCREMENTAL': restoring it needs only the Full before it."""
+    return "CUMUL" in str(text or "").upper()
+
+
+def vm_client_keys(v: Dict[str, Any]) -> List[str]:
+    """Client keys a VM can be backed up under: VM name, guest hostname, IP (coverage, restore points, IP column)."""
+    return [k for k in (client_key(v.get("vm")), client_key(v.get("guestHostname")), v.get("ipAddress")) if k]
+
+
 def backup_kind(text: Any) -> str:
     """'Full Backup' / 'FULL' → FULL; 'Differential Incremental Backup' / 'CUMULATIVE_INCREMENTAL' → INCR; else OTHER."""
     t = str(text or "").upper().replace("_", " ")
@@ -217,14 +227,16 @@ def parse_schedule(s: Dict[str, Any], retention: Optional[str] = None) -> Dict[s
             continue
         start = _int(w.get("startSeconds")) or 0
         windows.append({"day": (dow + 5) % 7, "startMin": start // 60, "durationMin": dur // 60})  # Sunday(1) → 6, Monday(2) → 0
-    cal_days = set()
+    cal_days, cal_weeks = set(), set()
     for entry in ((s.get("includeDates") or {}).get("recurringDaysOfWeek") or []):
         try:
-            d = int(str(entry).split(":")[-1])
-            if 1 <= d <= 7:
-                cal_days.add((d + 5) % 7)
+            parts = [int(x) for x in str(entry).split(":")]
         except ValueError:
             continue
+        if 1 <= parts[-1] <= 7:
+            cal_days.add((parts[-1] + 5) % 7)
+            if len(parts) == 2 and 1 <= parts[0] <= 5:          # 'week:day' — 1:7 = first Saturday of the month
+                cal_weeks.add((parts[0], (parts[-1] + 5) % 7))
     inc = s.get("includeDates") or {}
     month_days = sorted({int(x) for x in (inc.get("recurringDaysOfMonth") or []) if str(x).strip().isdigit() and 1 <= int(x) <= 31})
     dates = set()
@@ -235,7 +247,7 @@ def parse_schedule(s: Dict[str, Any], retention: Optional[str] = None) -> Dict[s
             dates.add(m.group(1))
     return {"name": s.get("scheduleName"), "type": backup_kind(raw_type), "backupType": raw_type,
             "kind": "Calendar" if calendar else "Frequency", "frequencySec": _int(s.get("frequencySeconds")),
-            "retention": retention, "windows": windows, "calendarDays": sorted(cal_days),
+            "retention": retention, "windows": windows, "calendarDays": sorted(cal_days), "calendarWeeks": sorted(cal_weeks),
             "monthDays": month_days, "lastDayOfMonth": bool(inc.get("lastDayOfMonth")), "specificDates": sorted(dates)}
 
 
@@ -325,8 +337,11 @@ def parse_image(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             copies.append({"copy": _int(_first(c, "copyNumber", "copyNo")) or len(copies) + 1,
                            "storageUnit": _first(c, "storageUnitName", "stuName", "storageUnit"),
                            "expiration": parse_time(_first(c, "expiration", "expirationTime"))})
+    stype = _first(a, "scheduleType")
     return {"client": str(client), "clientKey": client_key(str(client)), "backupTime": t, "policy": _first(a, "policyName"),
-            "scheduleType": _first(a, "scheduleType"), "expiration": parse_time(_first(a, "expiration", "expirationTime")),
+            "backupId": _first(a, "backupId", default=item.get("id")), "schedule": _first(a, "scheduleName"),
+            "kind": backup_kind(stype), "cumulative": is_cumulative(stype), "kbytes": _int(_first(a, "kilobytes", "kbytes")),
+            "scheduleType": stype, "expiration": parse_time(_first(a, "expiration", "expirationTime")),
             "copies": copies or [{"copy": 1, "storageUnit": _first(a, "storageUnitName"), "expiration": parse_time(_first(a, "expiration"))}]}
 
 

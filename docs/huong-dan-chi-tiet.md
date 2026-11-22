@@ -1456,6 +1456,29 @@ Menu **Vận hành → Backup → Khôi phục & DR** (`#/backup/dr`, cần modu
 
 API: `GET /api/dr`, `POST /api/dr/drills`, `DELETE /api/dr/drills/{id}` (ghi: admin), `GET /api/dr/report.pdf|xlsx`.
 
+#### Điểm khôi phục của một VM và giả định policy mới
+
+**Backup → Client & RPO** → chọn client → **Điểm khôi phục & giả định**.
+
+- **Điểm khôi phục hiện có**: lần đầu ICO đọc catalog 400 ngày (`GET /catalog/images`, chỉ đọc) và lưu mọi image còn hạn (bảng
+  `backup_image`). Các lần đồng bộ sau chỉ đọc từ một ngày trước image mới nhất đã lưu (ít nhất 8 ngày), thêm image mới và xoá image hết hạn. Lịch 6 tuần đánh dấu từng bản Full / Incr theo schedule. Bấm một ngày để xem bản khôi phục cần những image nào
+  (Full gốc + các Incremental differential; Cumulative chỉ cần Full) và dung lượng phải đọc. Image trong chuỗi đã hết hạn → *Gãy chuỗi*.
+  Các tháng trước lịch hiện ở *Điểm khôi phục dài hạn*. Đầu hộp thoại có dung lượng VM (vCenter), dung lượng backup còn hạn, số điểm
+  khôi phục và dung lượng đọc khi restore xấu nhất. VM khớp client theo tên, hostname khách hoặc IP, như ở Độ phủ VM.
+- **Baseline lấy từ backup thật**: dung lượng = bản Full mới nhất trong catalog; tỷ lệ thay đổi mỗi ngày = trung vị các Incremental
+  so với Full trước nó (Cumulative chia số ngày từ Full). Catalog chưa có Full thì lấy job backup thành công 45 ngày gần nhất. Không có
+  bản Full nào thì dùng dung lượng đã dùng của VM.
+- **Giả định policy mới**: sửa schedule (tên, Full / Differential / Cumulative, lặp theo thứ / ngày trong tháng / thứ của tuần N,
+  giờ, số ngày giữ), bấm *So sánh*. Policy hiện tại và policy giả định cùng chạy trên baseline đó. Bảng so sánh có cột *Thực tế (catalog)*
+  để thấy mô hình của policy hiện tại có khớp catalog không. Các tiêu chí: điểm còn hạn, restore được, gãy chuỗi, điểm trong 31 ngày,
+  điểm cũ nhất, RPO tối đa, dữ liệu đọc khi restore, dung lượng lưu, dữ liệu ghi mỗi năm, số Full / Incr mỗi năm. Mỗi policy có lịch
+  6 tuần riêng.
+- Quy tắc mô phỏng: giờ theo giờ Việt Nam. Mỗi ngày và mỗi giờ bắt đầu chỉ chạy một schedule: Full thắng Incr, sau đó schedule giữ lâu
+  hơn thắng (Full tháng thay Full tuần trong cùng ngày). Dung lượng chưa tính dedup / nén. Không lưu gì và không gọi NetBackup.
+
+API: `GET /api/dr/clients/{client}` (điểm khôi phục, VM, policy, baseline; theo bộ lọc Owner), `POST /api/dr/simulate`
+(`{sizeGB, changePct, scenarios: [{name, schedules}]}`, tối đa 3 policy × 10 schedule).
+
 ### Chi phí hạ tầng theo hệ thống — showback (ICO v2 G9e)
 
 Menu **Danh mục → Hệ thống & Owner → Chi phí (showback)** (`#/owners/showback`). Showback: cho owner / phòng ban thấy chi phí hạ tầng

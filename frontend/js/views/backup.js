@@ -269,7 +269,8 @@ function bkClientDetail(c) {
       ${fact('Job trong kỳ', `${bkNum(c.jobs)} · lỗi ${bkNum(c.failed)}`)}
       ${fact('Dung lượng', `${bkNum(c.tb, 2)} TB`)}
     </dl>
-    <div class="hm-d-actions"><button class="btn btn-secondary btn-sm" type="button" data-bk-action="client-jobs" data-client="${esc(c.client)}"><i data-lucide="list-checks"></i>Xem job của client</button></div>`;
+    <div class="hm-d-actions"><button class="btn btn-primary btn-sm" type="button" data-bk-action="client-restore" data-key="${esc(c.key)}" data-client="${esc(c.client)}"><i data-lucide="history"></i>Điểm khôi phục &amp; giả định</button>
+      <button class="btn btn-secondary btn-sm" type="button" data-bk-action="client-jobs" data-client="${esc(c.client)}"><i data-lucide="list-checks"></i>Xem job của client</button></div>`;
 }
 
 function bkClientSelect(name, focus) {
@@ -614,6 +615,7 @@ function bindBackupBody() {
       } catch (err) { bkSetStatus(`Không lưu được phạm vi: ${err.message}`, true); a.disabled = false; }
       return;
     }
+    if (act === 'client-restore') { bkRestoreOpen(a.dataset.key, a.dataset.client); return; }
     if (act === 'client-jobs') {
       st.jobFilter = { outcome: 'all', category: 'all', q: a.dataset.client || '' };
       st.jobs = null;

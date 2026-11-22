@@ -11,7 +11,9 @@ from ..dr import service
 from ..dr.models import RestoreDrill
 from ..features import require_feature
 from ..models import AuditLog, User
+from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
+from ..timeutil import iso_tree
 
 router = APIRouter(prefix="/api/dr", tags=["dr"], dependencies=[Depends(require_feature("backup"))])
 
@@ -27,6 +29,25 @@ def _changed(db: Session, user: User, action: str, detail: Dict[str, Any]) -> Di
 @router.get("")
 def report(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return service.report(db)
+
+
+@router.get("/clients/{key}")
+def client(key: str, osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Restore points of one backup client + the baseline of a what-if (its real Full size and change rate, its policies)."""
+    res = service.client_detail(db, key[:255], osc)
+    if osc.active and res["vm"] is None:
+        raise HTTPException(404, "Client không thuộc hệ thống / owner đang chọn.")
+    return iso_tree(res)
+
+
+@router.post("/simulate")
+def simulate_policies(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user)):
+    """What-if: restore points + storage of one VM under up to 3 policies (pure, nothing stored)."""
+    from ..dr import simulate
+    try:
+        return iso_tree(simulate.compare(data))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @router.post("/drills")
