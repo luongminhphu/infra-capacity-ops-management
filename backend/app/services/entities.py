@@ -5,6 +5,7 @@ One object, one page: a host or a VM gathers what every module knows about it
 (capacity, hardware / ESXi, guest OS, backup, compliance, Opex warranty devices).
 Every part is filtered by the caller's features and roles; reads only."""
 import datetime as dt
+import json
 import math
 import threading
 import time
@@ -202,9 +203,20 @@ def _status(s: Dict[str, str]) -> Dict[str, str]:
 
 
 def _findings_for(hosts, vms, policy, entity: str) -> List[Dict[str, Any]]:
-    fs = capacity.assign_finding_codes(capacity.build_compliance_findings(hosts, vms, policy))
-    return [{"code": f.get("code"), "severity": f["severity"], "typeLabel": f["typeLabel"], "metric": f.get("metric"),
-             "recommendation": f.get("recommendation")} for f in fs if f.get("entity") == entity]
+    """Findings of one entity. Codes need the whole inventory, so they are built once per cached snapshot + policy
+    and indexed by entity, not once per card."""
+    pkey = json.dumps(policy, sort_keys=True, default=str)
+    with _lock:
+        hit = _cache.get("findings")
+    if hit is None or hit[0] is not hosts or hit[1] != pkey:
+        idx: Dict[str, List[Dict[str, Any]]] = {}
+        for f in capacity.assign_finding_codes(capacity.build_compliance_findings(hosts, vms, policy)):
+            idx.setdefault(f.get("entity"), []).append({"code": f.get("code"), "severity": f["severity"], "typeLabel": f["typeLabel"],
+                                                        "metric": f.get("metric"), "recommendation": f.get("recommendation")})
+        hit = (hosts, pkey, idx)
+        with _lock:
+            _cache["findings"] = hit
+    return hit[2].get(entity, [])
 
 
 def _opex_rows(rows) -> List[Dict[str, Any]]:

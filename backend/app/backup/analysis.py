@@ -685,7 +685,10 @@ def _job_dict(r) -> Dict[str, Any]:
 def load_inputs(db, keys: Optional[List[str]], now: dt.datetime, days: int) -> Dict[str, Any]:
     from ..models import BackupJob, BackupStorageSnapshot, BackupSyncRun
     since = now - dt.timedelta(days=max(days, LOOKBACK_DAYS))
-    q = db.query(BackupJob).filter(BackupJob.start_time >= since)
+    # Plain column rows, not ORM objects: ~58k jobs at scale, no identity map / change tracking needed.
+    cols = ("nbu_key", "job_id", "parent_job_id", "job_type", "category", "policy_name", "policy_type", "schedule_type",
+            "schedule_name", "client_name", "client_key", "state", "status", "start_time", "end_time", "elapsed_sec", "kbytes")
+    q = db.query(*(getattr(BackupJob, c) for c in cols)).filter(BackupJob.start_time >= since)
     if keys is not None:
         q = q.filter(BackupJob.nbu_key.in_(keys))
     jobs = [_job_dict(r) for r in q.all()]
