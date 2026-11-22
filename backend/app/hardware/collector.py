@@ -157,6 +157,7 @@ def sync_hardware(db: Session, cfg: HardwareConfig) -> Dict[str, Any]:
     with source_lock("hardware", cfg.key):          # raises SourceBusy while another sync runs (any pod)
         started = dt.datetime.utcnow()
         plan = plan_for(db.query(HwSourceState).filter_by(source_key=cfg.key).first(), started)
+        db.rollback()                             # end the read transaction before minutes of OME calls (no idle-in-transaction)
         try:
             data = read(cfg, plan)
         except Exception as exc:  # noqa: BLE001 — recorded on the source row, then re-raised

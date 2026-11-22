@@ -30,6 +30,10 @@ spec:
       containers:
         - name: postgres
           image: postgres:16-alpine
+          # TCP keepalive: một kết nối của pod đã chết (node hỏng) được phát hiện sau ~1 phút thay vì ~2 giờ, nên khoá
+          # leader / khoá nguồn trên DB được nhả kịp và pod mới nhận việc ngay (docs/design/architecture-review-2026-11.md).
+          args: ["-c", "tcp_keepalives_idle=30", "-c", "tcp_keepalives_interval=10", "-c", "tcp_keepalives_count=3",
+                 "-c", "max_connections=150"]
           ports:
             - containerPort: 5432
           env:
@@ -67,3 +71,15 @@ spec:
         resources:
           requests:
             storage: 20Gi
+---
+# Drain node / nâng cấp cụm: không cho đuổi PostgreSQL (1 bản) khi chưa chủ động — tránh mất DB giữa chừng.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ico-postgres
+  namespace: cattle-monitoring-system
+spec:
+  maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: ico-postgres

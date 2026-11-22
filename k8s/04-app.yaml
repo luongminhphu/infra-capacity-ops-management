@@ -6,9 +6,9 @@ metadata:
   labels:
     app: ico-app
 spec:
-  # 2 replica: web chạy trên cả hai; job nền (poll vCenter / NetBackup, cảnh báo, nhắc hạn, dọn dữ liệu)
-  # chỉ chạy ở pod giữ khoá leader trên PostgreSQL (app/leader.py) — pod kia chờ và nhận việc trong ~15 s
-  # khi leader tắt. Đồng bộ một nguồn giữ khoá theo nguồn trên DB, nên hai pod không bao giờ poll trùng.
+  # 2 replica chỉ phục vụ web (ENABLE_SCHEDULER=false). Job nền (poll vCenter / NetBackup, sổ CI, cảnh báo, nhắc hạn,
+  # dọn dữ liệu) chạy ở Deployment riêng ico-worker (06-worker.yaml), nên một vòng poll / dựng sổ CI lớn không làm chậm
+  # request của người dùng.
   replicas: 2
   # RollingUpdate: bật pod mới, đợi readiness, rồi mới tắt pod cũ → deploy không gián đoạn.
   # Migration chạy dưới advisory lock (database.ensure_schema) nên pod cũ / mới khởi động đan xen an toàn.
@@ -32,7 +32,7 @@ spec:
           requiredDuringSchedulingIgnoredDuringExecution:
             - labelSelector: { matchLabels: { app: ico-app } }
               topologyKey: kubernetes.io/hostname
-      # Đủ thời gian để pod đang tắt nhường khoá leader (leader.release) và trả lời nốt request.
+      # Đủ thời gian trả lời nốt request (preStop chờ Service gỡ pod khỏi danh sách trước khi tắt).
       terminationGracePeriodSeconds: 30
       # Package GHCR private: kéo image bằng Secret ghcr-pull-secret (PAT classic, quyền read:packages),
       # tạo theo docs/huong-dan-chi-tiet.md. Package Public thì Secret không có cũng không sao — kubelet kéo ẩn danh.
@@ -54,25 +54,35 @@ spec:
           envFrom:
             - configMapRef: { name: ico-config }
             - secretRef: { name: ico-secrets }
-          # Readiness: DB trả lời SELECT 1 và vòng poll còn chạy (503 khi DB lỗi / scheduler treo).
-          # Liveness giữ /api/health (không I/O) để sự cố DB không làm pod bị restart oan.
+          env:                                    # ghi đè ConfigMap: pod web không chạy job nền, không tranh khoá leader
+            - { name: ENABLE_SCHEDULER, value: "false" }
+            - { name: READINESS_REQUIRE_SCHEDULER, value: "false" }
+          lifecycle:
+            preStop: { exec: { command: ["sleep", "5"] } }   # Service gỡ pod trước, request đang tới không bị cắt
+          # Khởi động: migration (CREATE INDEX CONCURRENTLY trên bảng lớn) có thể lâu — cho tới 15 phút trước khi
+          # liveness được xét, để pod mới không bị giết giữa chừng và rollout lặp lại mãi.
+          startupProbe:
+            httpGet: { path: /api/health, port: 8000 }
+            periodSeconds: 10
+            failureThreshold: 90
+          # Readiness: DB trả lời SELECT 1 (503 khi DB lỗi). Liveness giữ /api/health (không I/O) để sự cố DB không làm
+          # pod bị restart oan.
           readinessProbe:
             httpGet: { path: /api/health/ready, port: 8000 }
-            initialDelaySeconds: 10
             periodSeconds: 10
             timeoutSeconds: 5
           livenessProbe:
             httpGet: { path: /api/health, port: 8000 }
-            initialDelaySeconds: 20
             periodSeconds: 20
           # CA của NetBackup (ConfigMap ico-nbu-ca, tạo bằng k8s/nbu-ca.sh) cho NETBACKUP_1_CA_CERT.
           volumeMounts:
             - { name: nbu-ca, mountPath: /etc/netbackup-ca, readOnly: true }
             # File đính kèm / hợp đồng / tờ trình của module Chi phí & Hợp đồng IT (SPEND_FILES_DIR).
             - { name: ico-files, mountPath: /data/files }
+          # PDF chạy trong PDF_WORKERS process riêng (mặc định 2): cộng thêm ~150 MB mỗi process khi đang tạo PDF.
           resources:
-            requests: { cpu: "100m", memory: "256Mi" }
-            limits: { cpu: "1", memory: "512Mi" }
+            requests: { cpu: "250m", memory: "512Mi" }
+            limits: { cpu: "2", memory: "1536Mi" }
       volumes:
         - name: nbu-ca
           # optional: pod vẫn chạy khi chưa tạo ConfigMap (đồng bộ NetBackup sẽ báo thiếu file CA).

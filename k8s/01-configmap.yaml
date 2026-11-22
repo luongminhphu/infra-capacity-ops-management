@@ -9,8 +9,14 @@ data:
   ADMIN_USERNAME: "admin"
   COOKIE_SECURE: "false"          # đặt "true" nếu Ingress/NodePort của bạn phục vụ qua HTTPS
   CORS_ORIGINS: ""                # để trống: frontend cùng origin, không cần CORS
-  ENABLE_SCHEDULER: "true"
-  READINESS_REQUIRE_SCHEDULER: "true"   # "false" khi chạy > 1 replica: scheduler chỉ báo trong body, không chặn readiness
+  ENABLE_SCHEDULER: "true"              # pod worker (06-worker.yaml); pod web ghi đè "false" trong 04-app.yaml
+  READINESS_REQUIRE_SCHEDULER: "true"   # pod worker: vòng job nền treo → readiness / liveness báo lỗi → kubelet khởi động lại
+  DB_POOL_SIZE: "10"                    # kết nối DB mỗi pod (+ DB_MAX_OVERFLOW); 3 pod × 20 < max_connections 150 của PostgreSQL
+  DB_MAX_OVERFLOW: "10"
+  DB_POOL_TIMEOUT: "10"                 # chờ kết nối rảnh tối đa 10 s rồi trả 503 "đang bận" (trình duyệt tự thử lại một lần)
+  DB_STATEMENT_TIMEOUT_S: "300"         # cắt câu lệnh chạy quá 5 phút (migration không bị giới hạn)
+  DB_IDLE_IN_TRANSACTION_TIMEOUT_S: "900"
+  PDF_WORKERS: "2"                      # số process tạo PDF song song mỗi pod (WeasyPrint không giữ GIL của web)
   DROP_LEGACY_MONEY_COLUMNS: "false"     # "true" ở lần deploy SAU bản này (hết pod cũ) để xoá 2 cột tiền Float cũ
   POLL_INTERVAL_MINUTES: "60"
   SNAPSHOT_RETENTION_MONTHS: "6"    # giữ lịch sử snapshot vCenter 6 tháng (0 = giữ hết)

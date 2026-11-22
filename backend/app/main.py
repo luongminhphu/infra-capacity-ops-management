@@ -3,12 +3,13 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, TimeoutError as SATimeoutError
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+import functools
 import hashlib
 
 from .collectors.scheduler import scheduler_loop
@@ -96,12 +97,15 @@ async def lifespan(app: FastAPI):
 
     flush_task = asyncio.create_task(observability.flush_loop())
     from . import leader
-    leader_task = asyncio.create_task(leader.leader_loop())   # one pod runs the background jobs
+    # One pod runs the background jobs. Only pods that run them stand for election: a web-only pod
+    # (ENABLE_SCHEDULER=false, k8s Deployment ico-app) must never hold the lock the worker needs.
+    leader_task = asyncio.create_task(leader.leader_loop()) if settings.enable_scheduler else None
 
     yield
 
-    leader_task.cancel()
-    await asyncio.to_thread(leader.release)                    # hand over at once on a rolling update
+    if leader_task:
+        leader_task.cancel()
+        await asyncio.to_thread(leader.release)                # hand over at once on a rolling update
     flush_task.cancel()
     if reminder_task:
         reminder_task.cancel()
@@ -118,6 +122,14 @@ async def _invalid_stored_value(request: Request, exc: InvalidStoredValue):
     """SCH-10: a JSON / CSV text column got a value of the wrong shape — refuse with 422, nothing saved."""
     logger.warning("Rejected write on %s %s: %s", request.method, request.url.path, exc.label)
     return JSONResponse(status_code=422, content={"detail": exc.message})
+
+
+@app.exception_handler(SATimeoutError)
+async def _db_busy(request: Request, exc: SATimeoutError):
+    """Every pooled DB connection is in use: a short 503 the browser can retry, instead of a 500 after 30 s."""
+    logger.warning("DB pool exhausted on %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=503, headers={"Retry-After": "2"},
+                        content={"detail": "Hệ thống đang bận, thử lại sau vài giây."})
 
 settings = get_settings()
 
@@ -252,10 +264,12 @@ def health_ready():
     return JSONResponse({"status": "ok" if ready else "not_ready", "checks": checks}, status_code=200 if ready else 503)
 
 
+@functools.lru_cache(maxsize=1)
 def _asset_version() -> str:
     """Short fingerprint of the frontend JS/CSS. index.html references assets
     as `js/core.js?v=<fingerprint>` so browsers fetch new files after every
-    deploy instead of reusing a heuristically cached copy."""
+    deploy instead of reusing a heuristically cached copy. The files only change
+    with a new image, so it is computed once per process (not per page view)."""
     h = hashlib.sha1()
     for f in sorted(list(FRONTEND_DIR.glob("js/**/*.js")) + list(FRONTEND_DIR.glob("css/*.css"))):
         h.update(f.read_bytes())
@@ -265,10 +279,13 @@ def _asset_version() -> str:
 @app.middleware("http")
 async def _static_no_cache(request: Request, call_next):
     response = await call_next(request)
-    if not request.url.path.startswith("/api/"):
-        # Always revalidate static files (ETag keeps it cheap); versioned
-        # query strings make the actual cache-busting deterministic.
-        response.headers["Cache-Control"] = "no-cache"
+    path = request.url.path
+    if not path.startswith("/api/"):
+        # A fingerprinted URL (?v=<asset version>) or a vendored file (version in its path) never changes: the browser
+        # keeps it a year without asking again (~60 revalidations less per page load). The rest (index.html…) is
+        # revalidated every time (ETag keeps that cheap), so a deploy shows at once.
+        immutable = response.status_code == 200 and ("v" in request.query_params or path.startswith("/vendor/"))
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if immutable else "no-cache"
     return response
 
 

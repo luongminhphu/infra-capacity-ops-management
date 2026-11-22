@@ -212,6 +212,7 @@ def _sync_netbackup_locked(db: Session, cfg: NetBackupConfig, settings: Settings
             pools = [p for p in (nbu_client.parse_disk_pool(x) for x in demo_generator.pools_payload(cfg, now)) if p]
             warnings: List[str] = []
         else:
+            db.rollback()                         # _since() began a read transaction: never hold it open across the network
             jobs, policies, pools, warnings = nbu_client.collect(cfg, since)
         # The run row is written only once NetBackup has answered: no DB transaction (and, on
         # SQLite, no database write lock) stays open while waiting on the network.

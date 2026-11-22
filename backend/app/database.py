@@ -5,7 +5,23 @@ from .config import get_settings
 
 settings = get_settings()
 
-engine = create_engine(settings.database_url, pool_pre_ping=True)
+def _engine_args(s) -> dict:
+    """Pool sized from settings; on PostgreSQL: fail fast when the server is unreachable (connect timeout), notice a
+    dead peer within ~1 minute (TCP keepalive — a dead node no longer keeps the leader lock for hours), and cut runaway
+    statements / transactions left open (statement / idle-in-transaction timeouts). Migrations lift the statement
+    timeout for their own connection (CREATE INDEX CONCURRENTLY can be long)."""
+    if not s.database_url.startswith("postgresql"):
+        return {"pool_pre_ping": True}
+    opts = [f"-c statement_timeout={s.db_statement_timeout_s * 1000}",
+            f"-c idle_in_transaction_session_timeout={s.db_idle_in_transaction_timeout_s * 1000}"]
+    return {"pool_pre_ping": True, "pool_size": s.db_pool_size, "max_overflow": s.db_max_overflow,
+            "pool_timeout": s.db_pool_timeout, "pool_recycle": 1800,
+            "executemany_mode": "values_plus_batch",                 # bulk UPDATE / INSERT in pages, not one round trip per row
+            "connect_args": {"connect_timeout": 5, "keepalives": 1, "keepalives_idle": 30, "keepalives_interval": 10,
+                             "keepalives_count": 3, "options": " ".join(opts)}}
+
+
+engine = create_engine(settings.database_url, **_engine_args(settings))
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()
@@ -93,6 +109,7 @@ def ensure_schema() -> None:
     pg = engine.dialect.name == "postgresql"
     with engine.begin() as conn:
         if pg:
+            conn.execute(text("SET LOCAL statement_timeout = 0"))   # a migration may scan a big table
             # Old and new pod start together during a rollout (rule 4): one migrates at a time (SCH-02),
             # and a DDL waiting behind a long transaction gives up instead of queueing every query
             # behind its lock; the pod then restarts and tries again.
@@ -176,6 +193,7 @@ def _post_migrate() -> None:
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
         pg = engine.dialect.name == "postgresql"
         if pg:
+            conn.execute(text("SET statement_timeout = 0"))       # CREATE INDEX CONCURRENTLY on a big table takes long
             while not conn.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": MIGRATION_LOCK_KEY}).scalar():
                 time.sleep(2)
         try:

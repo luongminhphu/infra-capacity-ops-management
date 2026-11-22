@@ -85,6 +85,12 @@ def _still_held() -> bool:
         return False
 
 
+def _jobs_alive() -> bool:
+    from .collectors.scheduler import heartbeat_status
+    hb = heartbeat_status()
+    return hb.get("reason") == "scheduler_not_started" or bool(hb.get("ok"))
+
+
 def _drop(reason: str) -> None:
     with _state_lock:
         conn, was = _state["conn"], _state["leader"]
@@ -99,13 +105,20 @@ def _drop(reason: str) -> None:
 
 
 def step() -> bool:
-    """One election round (also called by tests): keep or try to take leadership. Returns is_leader()."""
+    """One election round (also called by tests): keep or try to take leadership. Returns is_leader().
+    A leader whose job loop stopped making progress (a step hung: heartbeat stale) gives leadership away, so the
+    standby pod takes over the background jobs instead of them staying dead behind a held lock."""
     if not is_postgres():
         return True
     if is_leader():
         if not _still_held():
             _drop("leader connection lost")
+        elif not _jobs_alive():
+            release()
+            logger.error("Background job loop is stuck on this pod: leadership given away")
         return is_leader()
+    if not _jobs_alive():                      # a stuck loop must not take leadership back from a healthy pod
+        return False
     try:
         _try_acquire()
     except Exception:

@@ -13,9 +13,27 @@ class ApiError extends Error {
   }
 }
 
+/* One retry for a read (GET) that met a pod restarting during a deploy (network error, 502 / 504) or a busy pod (503 +
+   Retry-After): it is safe to repeat, and the user sees the page instead of an error. Writes are never retried. */
+const API_RETRY_STATUS = new Set([502, 503, 504]);
+
+async function apiFetch(url, init) {
+  const read = !init.method || init.method === 'GET';
+  try {
+    const res = await fetch(url, init);
+    if (!read || !API_RETRY_STATUS.has(res.status)) return res;
+    const wait = Math.min(Number(res.headers.get('Retry-After')) || 1, 5) * 1000;
+    await new Promise(r => setTimeout(r, wait));
+  } catch (err) {
+    if (!read) throw err;
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  return fetch(url, init);
+}
+
 async function apiRequest(path, options = {}) {
   if (typeof ownerScopeApply === 'function') path = ownerScopeApply(path);     // owner filter on scoped pages (G2c)
-  const res = await fetch(API_BASE + path, {
+  const res = await apiFetch(API_BASE + path, {
     credentials: 'include',
     headers: options.body instanceof FormData ? undefined : { 'Content-Type': 'application/json' },
     ...options,

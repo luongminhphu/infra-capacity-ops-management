@@ -94,3 +94,12 @@ def test_standby_pod_waits_and_keeps_beating(monkeypatch):
     monkeypatch.setattr(leader, "RETRY_S", 0)
     asyncio.run(leader.wait_until_leader(lambda: beats.append(1)))
     assert len(beats) == 2
+
+
+@pg
+def test_stuck_job_loop_gives_leadership_away_and_does_not_take_it_back(monkeypatch):
+    assert leader.step() is True
+    monkeypatch.setattr(leader, "_jobs_alive", lambda: False)               # a step hung: heartbeat stale
+    assert leader.step() is False                                           # released for the standby pod
+    assert _other_pod_try(leader.LEADER_NS, leader.LEADER_KEY) is True
+    assert leader.step() is False                                           # and not re-taken while still stuck
