@@ -481,7 +481,7 @@ function uiBullet(pct, label) {
 
 /* uiKpiStrip: one joined band of KPIs (label, value, small unit, sub, optional bullet + status pill). */
 function uiKpiStrip(items) {
-  return `<div class="kpi-strip">${items.map(k => `<div class="kpi-cell${k.muted ? ' muted' : ''}">
+  return `<div class="kpi-strip" data-n="${items.length}">${items.map(k => `<div class="kpi-cell${k.muted ? ' muted' : ''}">
       <div class="kpi-l">${esc(k.label)}${k.tip ? uiInfo(k.tip, k.label) : ''}</div>
       <div class="kpi-v">${k.valueHtml !== undefined ? k.valueHtml : esc(k.value)}${k.unit ? `<small>${esc(k.unit)}</small>` : ''}</div>
       ${k.subHtml !== undefined ? `<div class="kpi-s">${k.subHtml}</div>` : k.sub ? `<div class="kpi-s">${esc(k.sub)}</div>` : ''}

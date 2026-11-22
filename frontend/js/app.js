@@ -103,7 +103,7 @@ function syncNavState() {
     b.classList.toggle('active', on);
     if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
-  const groupEl = $('#pageGroup'); if (groupEl) groupEl.textContent = route ? (route.group.label || 'ICO') : '';
+  const groupEl = $('#pageGroup'); if (groupEl) { groupEl.textContent = route ? route.group.label : ''; groupEl.hidden = !groupEl.textContent; }
   const title = route ? route.entry.label : item.title;
   const titleEl = $('#pageTitle'); if (titleEl) titleEl.textContent = title;
   const descEl = $('#pageDesc'); if (descEl) descEl.textContent = item.desc;

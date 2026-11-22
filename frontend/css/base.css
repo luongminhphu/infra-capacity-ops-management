@@ -59,7 +59,7 @@ svg.lucide{width:1em;height:1em;flex:0 0 auto;}
 .scope-label svg{width:var(--icon-sm);height:var(--icon-sm);}
 .topbar-scope select{height:var(--control-h-sm);width:auto;min-width:132px;max-width:190px;}
 .topbar-actions{display:flex;gap:var(--space-2);margin-left:auto;flex:0 0 auto;}
-.page-desc{padding:var(--space-2) var(--space-5) 0;font-size:var(--fs-caption);line-height:var(--lh-caption);color:var(--text-secondary);max-width:120ch;}
+.page-desc{padding:var(--space-2) var(--space-5) 0;font-size:var(--fs-caption);line-height:var(--lh-caption);color:var(--text-secondary);max-width:80ch;}
 .page-desc:empty{display:none;}
 #mainContent{padding:var(--space-4) var(--space-5) var(--space-6);max-width:var(--content);width:100%;}
 .footer-note{margin-top:auto;padding:var(--space-4) var(--space-5);border-top:1px solid var(--border-subtle);color:var(--text-tertiary);font-size:var(--fs-caption);line-height:var(--lh-caption);}

@@ -760,3 +760,8 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 /* Wide tables: the status column leads and keeps room for its pill + reasons instead of being squeezed off the edge. */
 .infra-table td.infra-st{min-width:14rem;max-width:22rem;white-space:normal;}
 .data-table td.inc-title{min-width:16rem;max-width:32rem;}
+/* KPI strip of exactly 6 cells: 3 + 3 instead of 5 + one orphan on desktop widths. */
+.kpi-strip[data-n="6"]{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));}
+/* Reports center: report entries are rows of the group panel, not cards inside a card. */
+.rpt-group .report-grid{gap:0 var(--space-5);}
+.rpt-group .report-card{border:0;border-top:1px solid var(--border-subtle);border-radius:0;background:none;padding:var(--space-3) 0;}

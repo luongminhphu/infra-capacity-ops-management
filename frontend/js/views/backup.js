@@ -97,7 +97,7 @@ function renderBackupHead() {
         <span class="bk-chips">${chips || uiPill('na', 'Chưa cấu hình máy chủ backup')}</span>
       </div>
       <div class="panel-toolbar">
-        ${uiIsAdmin() ? '<button class="btn btn-secondary btn-sm" id="bkSync" type="button"><i data-lucide="refresh-cw"></i>Đồng bộ backup</button>' : ''}
+        ${uiIsAdmin() && st.server !== 'all' ? `<button class="btn btn-secondary btn-sm" id="bkSync" type="button"><i data-lucide="refresh-cw"></i>Đồng bộ ${esc(st.server)}</button>` : ''}
         <button class="btn btn-secondary btn-sm" id="bkXlsx" type="button"><i data-lucide="sheet"></i>Xuất Excel</button>
         <button class="btn btn-primary btn-sm" id="bkPdf" type="button"><i data-lucide="file-text"></i>Báo cáo PDF</button>
       </div>
@@ -125,7 +125,7 @@ function bindBackupHead() {
     if (btn.id === 'bkSync') {
       const orig = btn.innerHTML; btn.disabled = true; btn.textContent = 'Đang đồng bộ...';
       try {
-        const res = st.server === 'all' ? await api.bkSyncAll() : { results: [await api.bkSync(st.server)].map(r => ({ ...r, ok: true })) };
+        const res = { results: [await api.bkSync(st.server)].map(r => ({ ...r, ok: true })) };
         const bad = (res.results || []).filter(r => !r.ok);
         bkSetStatus(bad.length ? `Đồng bộ lỗi: ${bad.map(r => `${r.key}: ${r.error}`).join('; ')}` : `Đã đồng bộ backup lúc ${new Date().toLocaleTimeString('vi-VN')}.`, bad.length > 0);
         await bkLoad(true);
