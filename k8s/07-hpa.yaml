@@ -1,0 +1,26 @@
+# Tự thêm / bớt pod web ico-app theo CPU (cần metrics-server — Rancher có sẵn). Worker (06-worker.yaml) luôn 1 pod.
+# Pod web không giữ trạng thái: phiên là JWT cookie, cache trong pod khoá theo id lần đồng bộ, Hộp việc dùng chung qua
+# bảng cache_entry, đếm đăng nhập sai qua bảng login_failure — thêm pod không gây sai lệch hay chạy trùng job.
+# Giới hạn: PVC ico-files là RWO nên mọi pod nằm cùng một node (xem 04-app.yaml); maxReplicas gắn với ngân sách kết nối
+# DB ở 01-configmap.yaml.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ico-app
+  namespace: cattle-monitoring-system
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: ico-app }
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies: [{ type: Pods, value: 2, periodSeconds: 60 }]        # tối đa +2 pod mỗi phút (pod mới cần ~20 s khởi động)
+    scaleDown:
+      stabilizationWindowSeconds: 300                               # bớt pod sau 5 phút tải thấp, tránh dao động
+      policies: [{ type: Pods, value: 1, periodSeconds: 120 }]

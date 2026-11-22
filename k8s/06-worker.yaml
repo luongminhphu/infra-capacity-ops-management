@@ -1,0 +1,76 @@
+# Pod chạy job nền: poll vCenter / NetBackup / storage / OME / IPAM / ServiceDesk, dựng sổ CI, gán owner, sự kiện & cảnh
+# báo, nhắc hạn, dọn dữ liệu, báo cáo tháng. Tách khỏi pod web (04-app.yaml, ENABLE_SCHEDULER=false) để vòng poll / sổ CI
+# không làm chậm request. Vẫn bầu leader trên PostgreSQL (app/leader.py) nên chạy 2 bản cũng an toàn (bản thứ hai chờ).
+# Không có Service: không nhận request của người dùng.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ico-worker
+  namespace: cattle-monitoring-system
+  labels:
+    app: ico-worker
+spec:
+  replicas: 1
+  # Bản mới bật lên, chờ bản cũ nhả khoá leader (leader.release khi tắt) rồi nhận việc trong ~15 s.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector:
+    matchLabels:
+      app: ico-worker
+  template:
+    metadata:
+      labels:
+        app: ico-worker
+    spec:
+      # Dùng chung PVC ico-files (ReadWriteOnce) với pod web → cùng node (xem ghi chú trong 04-app.yaml).
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector: { matchLabels: { app: ico-app } }
+              topologyKey: kubernetes.io/hostname
+      # Đủ để nhả khoá leader và ghi nốt kết quả một bước đang chạy; đồng bộ đang dở được ghi nguyên tử (hoặc không ghi).
+      terminationGracePeriodSeconds: 60
+      imagePullSecrets:
+        - name: ghcr-pull-secret
+      initContainers:
+        - name: wait-postgres
+          image: postgres:16-alpine
+          command: ["sh", "-c", "until pg_isready -h ico-postgres -p 5432 -q; do echo 'waiting for postgres'; sleep 3; done"]
+      containers:
+        - name: worker
+          image: ghcr.io/luongminhphu/infra-capacity-ops-management-app:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef: { name: ico-config }
+            - secretRef: { name: ico-secrets }
+          env:
+            - { name: ENABLE_SCHEDULER, value: "true" }
+            - { name: READINESS_REQUIRE_SCHEDULER, value: "true" }
+            - { name: PDF_WORKERS, value: "1" }        # báo cáo tháng / bằng chứng ISO tạo PDF ở đây
+            - { name: DB_POOL_SIZE, value: "10" }      # đồng bộ song song nhiều nguồn, mỗi lần giữ 2 kết nối
+            - { name: DB_MAX_OVERFLOW, value: "10" }
+          startupProbe:
+            httpGet: { path: /api/health, port: 8000 }
+            periodSeconds: 10
+            failureThreshold: 90
+          # Vòng job nền treo (heartbeat quá hạn) hoặc DB mất lâu → /api/health/ready = 503 liên tục 5 phút → khởi động lại
+          # (pod web không dùng điều kiện này: sự cố DB không được làm restart web).
+          livenessProbe:
+            httpGet: { path: /api/health/ready, port: 8000 }
+            periodSeconds: 60
+            timeoutSeconds: 10
+            failureThreshold: 5
+          volumeMounts:
+            - { name: nbu-ca, mountPath: /etc/netbackup-ca, readOnly: true }
+            - { name: ico-files, mountPath: /data/files }
+          resources:
+            requests: { cpu: "250m", memory: "512Mi" }
+            limits: { cpu: "2", memory: "1536Mi" }
+      volumes:
+        - name: nbu-ca
+          configMap: { name: ico-nbu-ca, optional: true }
+        - name: ico-files
+          persistentVolumeClaim: { claimName: ico-files }

@@ -135,6 +135,5 @@ def before(db: Session, ci_ids: Iterable[int], at: dt.datetime, limit: int = 100
 
 
 def purge(db: Session, cutoff: dt.datetime) -> int:
-    n = db.query(ChangeLog).filter(ChangeLog.at < cutoff).delete(synchronize_session=False)
-    db.commit()
-    return n
+    from ..collectors.retention import delete_chunked
+    return delete_chunked(db, ChangeLog, ChangeLog.at < cutoff)

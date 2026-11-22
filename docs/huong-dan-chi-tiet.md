@@ -2158,9 +2158,57 @@ sẵn của cụm — manifest không tạo namespace). Thư mục `k8s/` khớp
 | `01-configmap.yaml` | `ico-config` — biến không nhạy cảm: polling, vCenter, NetBackup (`NETBACKUP_1_*` đã cấu hình). |
 | `02-secret.example.yaml` | Mẫu `ico-secrets` — Postgres, JWT, admin, mật khẩu vCenter, user/mật khẩu NetBackup. Bản thật `02-secret.yaml` nằm trong `.gitignore`. |
 | `03-postgres.yaml` | StatefulSet + Service headless `ico-postgres` (PVC 20Gi, StorageClass `longhorn` — cụm không có StorageClass mặc định). |
-| `04-app.yaml` | Deployment `ico-app` (init `wait-postgres`, mount CA NetBackup từ ConfigMap `ico-nbu-ca`) + Service NodePort `30080`. |
+| `04-app.yaml` | Deployment `ico-app` — pod **web** (`ENABLE_SCHEDULER=false`: chỉ phục vụ giao diện / API), init `wait-postgres`, mount CA NetBackup từ ConfigMap `ico-nbu-ca` + Service NodePort `30080`. |
+| `05-files-pvc.yaml` | PVC file của module Chi phí & Hợp đồng IT. |
+| `06-worker.yaml` | Deployment `ico-worker` — 1 pod **worker** (`ENABLE_SCHEDULER=true`): lịch poll, dựng sổ CI, gán owner, cảnh báo, nhắc hạn, retention. Chỉ pod này tranh quyền leader. |
 | `nbu-ca.sh` | Lấy CA của NetBackup (gốc `nbatd` + trung gian `broker`), kiểm tra, tạo/cập nhật ConfigMap `ico-nbu-ca`. |
-| `kustomization.yaml` | Áp dụng 01–04 vào `cattle-monitoring-system`. |
+| `07-hpa.yaml` | HPA `ico-app`: tự thêm / bớt pod web 2–6 theo CPU (70 % của request 500m). Cần metrics-server. |
+| `kustomization.yaml` | Áp dụng 01–07 vào `cattle-monitoring-system`. |
+
+### Chịu tải và chịu lỗi
+
+Thiết kế và số đo: `docs/design/architecture-review-2026-11.md`.
+
+- **Web / worker tách riêng.** Pod web không chạy job nền nên PDF lớn hay một lần poll chậm không làm chậm giao diện.
+  Pod worker hỏng thì giao diện vẫn chạy (dữ liệu dừng ở lần đồng bộ cuối); readiness của worker báo đỏ khi vòng poll
+  đứng quá lâu, liveness khởi động lại pod. Leader có vòng poll đứng tự nhả quyền để pod khác nhận.
+  Mỗi bước job nền còn giữ khoá riêng trong PostgreSQL: hai pod không cùng chạy một bước.
+- **Tự scale pod web (HPA).** `07-hpa.yaml` giữ 2–6 pod web theo CPU: thêm tối đa 2 pod mỗi phút, bớt sau 5 phút tải
+  thấp. Pod web không giữ trạng thái riêng nên thêm / bớt pod không gây sai lệch:
+  - phiên đăng nhập là JWT cookie;
+  - cache trong pod khoá theo id lần đồng bộ;
+  - Hộp việc dùng chung qua bảng `cache_entry`;
+  - đếm đăng nhập sai qua bảng `login_failure`, nên N pod không nới giới hạn dò mật khẩu ra N lần.
+
+  Deployment `ico-app` không khai `replicas` (HPA quyết định). Giới hạn còn lại: PVC `ico-files` RWO nên mọi pod nằm
+  trên một node.
+- **Ngân sách kết nối DB**:
+  - Pod web: `DB_POOL_SIZE` 6 + `DB_MAX_OVERFLOW` 6.
+  - Worker: 10 + 10 (ghi đè trong `06-worker.yaml`).
+  - Lúc cao nhất có 7 pod web (6 + 1 khi rollout) và 2 worker: 7 × 12 + 2 × 20 = 124. Con số này dưới `max_connections`
+    150 trừ 13 chỗ dự phòng (superuser, psql, backup).
+  - Tăng `maxReplicas` hay pool thì tính lại; `backend/tests/test_k8s_budget.py` báo lỗi khi vượt.
+
+  Chờ kết nối rảnh tối đa `DB_POOL_TIMEOUT` (10 s). Câu lệnh bị cắt sau `DB_STATEMENT_TIMEOUT_S` (300 s), transaction bỏ
+  dở sau `DB_IDLE_IN_TRANSACTION_TIMEOUT_S` (900 s). Có keepalive TCP để node chết không giữ khoá.
+- **Hết kết nối** → API trả `503` kèm `Retry-After: 2` thay vì lỗi 500. Giao diện tự gọi lại một lần cho request GET
+  khi gặp 502 / 503 / 504 hoặc lỗi mạng.
+- **PDF** dựng trong tiến trình con (`PDF_WORKERS`, mặc định 2; `0` = dựng ngay trong request). Quá
+  `PDF_WORKERS × 2` báo cáo cùng lúc thì báo cáo sau chờ tối đa `PDF_QUEUE_SECONDS` (60 s), hết thời gian thì
+  nhận `503` “Đang tạo nhiều báo cáo PDF cùng lúc”.
+- **Cache**:
+  - Dòng host / VM của mỗi lần đồng bộ được dựng một lần rồi dùng chung trong pod; khoá là id lần đồng bộ, nên có lần
+    đồng bộ mới là đổi ngay.
+  - `/api/data/latest` có `ETag`: trình duyệt nhận `304` khi chưa có lần đồng bộ mới. Không áp dụng khi bật bộ lọc
+    Owner.
+  - Job backup dùng cho báo cáo được giữ 5 phút hoặc tới lần đồng bộ NetBackup sau.
+  - Hộp việc ghi vào bảng `cache_entry`, dùng chung mọi pod trong 5 phút. Worker ghi lại sau mỗi vòng poll; thao tác
+    làm đổi Hộp việc thì xoá dòng.
+  - File JS / CSS có `?v=` và `vendor/` được cache một năm (`immutable`).
+- **Nguồn dữ liệu**: lời gọi GET tới NetBackup, Pure, NetApp, OME, GestióIP, Proxmox, Nutanix được thử lại một lần
+  sau 2 giây khi kết nối bị ngắt hoặc nhận 502 / 503 / 504. Không thử lại khi hết thời gian chờ hay lỗi 401 / 403 / 404.
+- **PostgreSQL**: PDB `maxUnavailable: 0`, nên `kubectl drain` không tự đẩy pod DB đi; dời nó theo kế hoạch.
+  Các bảng “trạng thái mới nhất” được đặt autovacuum 2 %. Xoá theo hạn giữ chia lô 5.000 dòng mỗi lần commit.
 
 Image được GitHub Action `.github/workflows/build-push.yml` build và đẩy lên GHCR mỗi khi push lên
 `main`: `ghcr.io/luongminhphu/infra-capacity-ops-management-app:latest` (package **Public**, không cần
@@ -2185,7 +2233,7 @@ NS=cattle-monitoring-system
    ```
 3. Kéo image mới và đợi pod sẵn sàng:
    ```bash
-   kubectl -n $NS rollout restart deploy/ico-app && kubectl -n $NS rollout status deploy/ico-app
+   kubectl -n $NS rollout restart deploy/ico-app deploy/ico-worker && kubectl -n $NS rollout status deploy/ico-app && kubectl -n $NS rollout status deploy/ico-worker
    ```
 4. Rollback nếu cần:
    ```bash
@@ -2358,7 +2406,7 @@ kubectl diff -k k8s/
     trên các node), bỏ `podAffinity`, thêm `podAntiAffinity` (xem ghi chú trong `04-app.yaml`).
   - Giới hạn đăng nhập sai và giới hạn yêu cầu MCP tính riêng theo pod (thực tế ≤ 2 × mức cấu hình).
   - PostgreSQL vẫn 1 instance — là điểm đơn còn lại; backup DB theo mục *Backup database*.
-- Sửa ConfigMap / Secret xong phải `kubectl -n $NS rollout restart deploy/ico-app` (env không tự nạp lại).
+- Sửa ConfigMap / Secret xong phải `kubectl -n $NS rollout restart deploy/ico-app deploy/ico-worker` (env không tự nạp lại).
 - `cattle-monitoring-system` là namespace của Rancher Monitoring: **không gỡ / cài lại Rancher Monitoring**
   khi chưa backup DB, vì thao tác đó có thể xoá cả namespace. Khi chuyển app sang namespace riêng, đổi
   `namespace:` trong `kustomization.yaml` và các file 01–04, tạo lại Secret / `ico-nbu-ca` ở namespace mới,

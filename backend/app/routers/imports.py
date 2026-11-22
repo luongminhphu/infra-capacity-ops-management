@@ -9,7 +9,7 @@ from ..collectors.scheduler import _host_inventory_cols, _vm_inventory_cols
 from ..config import get_settings
 from ..database import get_db
 from ..models import (
-    AuditLog, ClusterAggregate, ComplianceFindingSnapshot, HostSnapshot, SnapshotRun, User, VmSnapshot,
+    AuditLog, ClusterAggregate, HostSnapshot, SnapshotRun, User, VmSnapshot,
 )
 from ..schemas import ImportPayload
 from ..security import require_admin
@@ -67,13 +67,7 @@ def import_data(payload: ImportPayload, db: Session = Depends(get_db), user: Use
             cpu_pct=_safe(m["cpuPct"]), ram_pct=_safe(m["ramPct"]),
         ))
 
-    findings = capacity.build_compliance_findings(host_rows, vm_rows, policy)
-    for f in findings:
-        db.add(ComplianceFindingSnapshot(
-            run_id=run.id, vcenter_key=None, severity=f["severity"], type=f["type"],
-            type_label=f.get("typeLabel"), entity=f.get("entity"), cluster=f.get("cluster"),
-            metric=f.get("metric"), recommendation=f.get("recommendation"),
-        ))
+    findings = capacity.build_compliance_findings(host_rows, vm_rows, policy)   # counted only: findings are computed on read
 
     run.finished_at = dt.datetime.utcnow()
     # an import becomes part of the shared dashboard / reports: keep who did it

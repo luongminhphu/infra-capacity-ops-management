@@ -134,7 +134,7 @@ class SdpClient:
             raise ItsmError("Chưa nhập technician key của ServiceDesk Plus.")
         self.cfg = cfg
         self.http = JsonClient(cfg, f"https://{cfg.host}:{cfg.port}", product="ServiceDesk Plus", api_hint="ServiceDesk Plus (API v3)",
-                               allow=_get_only)
+                               allow=_get_only, retries=False)            # retried with backoff below
         self.http.headers.update({"authtoken": cfg.api_key, "Accept": ACCEPT})
         self.sleep, self.clock = sleep, clock
         self.gap = 60.0 / max(1, cfg.rate_per_min)

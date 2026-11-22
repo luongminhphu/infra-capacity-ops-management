@@ -9,6 +9,7 @@ import urllib.parse
 import urllib.request
 from typing import Any, Callable, Dict, Optional, Tuple
 
+from ..shared import netretry
 from . import StorageConfig, StorageError
 
 MAX_BYTES = 32 * 1024 * 1024
@@ -45,9 +46,11 @@ class JsonClient:
     """`product` / `api_hint` only word the error messages ("mảng lưu trữ" / "Purity / ONTAP" by default)."""
 
     def __init__(self, cfg: StorageConfig, base: str, product: str = "mảng lưu trữ", api_hint: str = "Purity / ONTAP",
-                 allow: Callable[[str, str], bool] = default_allow):
-        """`allow(method, path)` decides which non-GET calls may leave (session login / logout only)."""
+                 allow: Callable[[str, str], bool] = default_allow, retries: bool = True):
+        """`allow(method, path)` decides which non-GET calls may leave (session login / logout only). retries: one more
+        try of a GET after a short-lived network failure (shared/netretry)."""
         self.cfg = cfg
+        self.retries = retries
         self.allow = allow
         self.base = base.rstrip("/")
         self.product, self.api_hint = product, api_hint
@@ -71,31 +74,34 @@ class JsonClient:
         req = urllib.request.Request(url, method=method, headers=hdrs_out, data=data)
         host = f"{self.cfg.host}:{self.cfg.port}"
         try:
-            with self.opener.open(req, timeout=self.cfg.timeout) as resp:
-                raw = resp.read(MAX_BYTES + 1)
-                if len(raw) > MAX_BYTES:
-                    raise StorageError(f"Phản hồi của {path} quá lớn (> 32 MB).")
-                hdrs = {k.lower(): v for k, v in resp.headers.items()}
+            return netretry.call(lambda: self._open(req, path), method == "GET" and self.retries)
+        except OSError as exc:
+            raise self._error(exc, path, host) from exc
+
+    def _open(self, req, path: str) -> Tuple[Any, Dict[str, str]]:
+        with self.opener.open(req, timeout=self.cfg.timeout) as resp:
+            raw = resp.read(MAX_BYTES + 1)
+            if len(raw) > MAX_BYTES:
+                raise StorageError(f"Phản hồi của {path} quá lớn (> 32 MB).")
+            hdrs = {k.lower(): v for k, v in resp.headers.items()}
+            try:
                 return (json.loads(raw) if raw.strip() else {}), hdrs
-        except StorageError:
-            raise
-        except urllib.error.HTTPError as exc:
-            if exc.code == 401:
-                raise StorageError(f"{host} từ chối xác thực (401) — kiểm tra API token / user + mật khẩu chỉ đọc.") from exc
-            if exc.code == 403:
-                raise StorageError(f"Tài khoản không có quyền đọc {path.split('?')[0]} (403) — gán role chỉ đọc đủ quyền xem.") from exc
-            if exc.code == 404:
-                raise StorageError(f"Không có API {path.split('?')[0]} (404) — kiểm tra phiên bản {self.api_hint} hỗ trợ REST.") from exc
-            raise StorageError(f"Lỗi API {exc.code} tại {path.split('?')[0]}.") from exc
-        except urllib.error.URLError as exc:
+            except ValueError as exc:
+                raise StorageError(f"{path.split('?')[0]} trả về dữ liệu không phải JSON.") from exc
+
+    def _error(self, exc: OSError, path: str, host: str) -> StorageError:
+        p = path.split("?")[0]
+        if isinstance(exc, urllib.error.HTTPError):
+            return StorageError({401: f"{host} từ chối xác thực (401) — kiểm tra API token / user + mật khẩu chỉ đọc.",
+                                 403: f"Tài khoản không có quyền đọc {p} (403) — gán role chỉ đọc đủ quyền xem.",
+                                 404: f"Không có API {p} (404) — kiểm tra phiên bản {self.api_hint} hỗ trợ REST."}
+                                .get(exc.code, f"Lỗi API {exc.code} tại {p}."))
+        if isinstance(exc, urllib.error.URLError):
             if isinstance(exc.reason, ssl.SSLCertVerificationError):
-                raise StorageError(f"Chứng chỉ của {self.cfg.host} không được tin cậy ({exc.reason.verify_message}) — dán CA, "
-                                   "kiểm tra tên máy trong chứng chỉ, hoặc tắt kiểm tra chứng chỉ.") from exc
-            raise StorageError(f"Không kết nối được {host} — {exc.reason}") from exc
-        except (TimeoutError, OSError) as exc:
-            raise StorageError(f"Hết thời gian chờ / lỗi mạng tới {host} — {exc}") from exc
-        except ValueError as exc:
-            raise StorageError(f"{path.split('?')[0]} trả về dữ liệu không phải JSON.") from exc
+                return StorageError(f"Chứng chỉ của {self.cfg.host} không được tin cậy ({exc.reason.verify_message}) — dán CA, "
+                                    "kiểm tra tên máy trong chứng chỉ, hoặc tắt kiểm tra chứng chỉ.")
+            return StorageError(f"Không kết nối được {host} — {exc.reason}")
+        return StorageError(f"Hết thời gian chờ / lỗi mạng tới {host} — {exc}")
 
     def get(self, path: str, params: Optional[Dict[str, Any]] = None) -> Any:
         return self.request("GET", path, params)[0]

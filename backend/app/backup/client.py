@@ -26,6 +26,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from ..config import NetBackupConfig
 from ..shared.identity import nbu_client_key
+from ..shared import netretry
 
 logger = logging.getLogger("vco.netbackup")
 
@@ -380,6 +381,10 @@ class NetBackupClient:
         self.truncated: List[str] = []
 
     # -- low level -------------------------------------------------------
+    def _read(self, req) -> bytes:
+        with urllib.request.urlopen(req, context=self.ctx, timeout=self.cfg.timeout) as resp:
+            return resp.read()
+
     def _request(self, method: str, path: str, params: Optional[Dict[str, Any]] = None,
                  body: Optional[Dict[str, Any]] = None, extra_headers: Optional[Dict[str, str]] = None) -> Any:
         url = self.base + path
@@ -394,9 +399,8 @@ class NetBackupClient:
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(url, data=data, method=method, headers=headers)
         try:
-            with urllib.request.urlopen(req, context=self.ctx, timeout=self.cfg.timeout) as resp:
-                raw = resp.read()
-                return json.loads(raw) if raw else {}
+            raw = netretry.call(lambda: self._read(req), method == "GET")
+            return json.loads(raw) if raw else {}
         except urllib.error.HTTPError as exc:
             detail = _error_detail(exc)
             if exc.code == 401:

@@ -107,7 +107,21 @@ def record_syncs(results: List[Optional[Dict[str, Any]]], starts: Dict[int, Tupl
 
 def timed(job: str, fn: Callable[..., Any], *args, none_is: str = "error") -> Any:
     """Run fn(*args), record it, return its result. The scheduler's step helpers return None on failure (they log
-    the exception themselves); `none_is` says what None means for this step ("error" or "skipped")."""
+    the exception themselves); `none_is` says what None means for this step ("error" or "skipped").
+    Leader-only work: the step is skipped when this pod lost leadership mid-round, and runs under a cross-pod lock of its
+    own, so a pod that just took over cannot run the same step at the same time (CI registry, events, owners…)."""
+    from . import leader
+    if not leader.is_leader():
+        skipped(job, "Bỏ qua: pod này không còn là leader.")
+        return None
+    with leader.db_source_lock("leader-step", job) as mine:
+        if not mine:
+            skipped(job, "Bỏ qua: bước này đang chạy ở pod khác.")
+            return None
+        return _timed(job, fn, args, none_is)
+
+
+def _timed(job: str, fn: Callable[..., Any], args, none_is: str) -> Any:
     wall, mono = dt.datetime.utcnow(), time.monotonic()
     try:
         res = fn(*args)

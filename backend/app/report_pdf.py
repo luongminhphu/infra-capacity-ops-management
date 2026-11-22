@@ -14,12 +14,14 @@ import html
 import itertools
 import math
 import re
+import threading
 from typing import Any, Dict, List, Optional, Tuple
 
 from weasyprint import HTML
 from weasyprint.urls import URLFetcher
 
 from . import capacity
+from .config import get_settings
 from .shared.text import vn_num
 from .timeutil import now_vn_str, parse_iso_to_vn_str
 
@@ -2361,8 +2363,47 @@ def safe_url_fetcher() -> DataOnlyURLFetcher:
     return DataOnlyURLFetcher(allowed_protocols={"data"}, allow_redirects=False)
 
 
+def _render_pdf(html_str: str) -> bytes:
+    """Runs in a PDF worker process (or inline when pdf_workers = 0)."""
+    return HTML(string=html_str, url_fetcher=safe_url_fetcher()).write_pdf()
+
+
+_pdf = {"pool": None, "slots": None}
+_pdf_lock = threading.Lock()
+
+
+def _pdf_pool():
+    """(process pool, admission semaphore), created on first use. spawn: a clean interpreter, no forked threads / DB
+    connections; max_tasks_per_child returns WeasyPrint's memory to the OS now and then."""
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+    with _pdf_lock:
+        if _pdf["pool"] is None:
+            n = get_settings().pdf_workers
+            _pdf["pool"] = ProcessPoolExecutor(max_workers=n, mp_context=multiprocessing.get_context("spawn"), max_tasks_per_child=50)
+            _pdf["slots"] = threading.BoundedSemaphore(n * 2)
+        return _pdf["pool"], _pdf["slots"]
+
+
 def html_to_pdf_bytes(html_str: str) -> bytes:
-    return HTML(string=_inject_ai_box(html_str), url_fetcher=safe_url_fetcher()).write_pdf()
+    """Every PDF of the app goes through here. CPU-heavy, so it runs in a worker process: a big report no longer slows
+    every other request of the pod (measured: p50 of /api/data/latest 33 ms → 3 s with 4 PDFs rendering in-process)."""
+    from concurrent.futures.process import BrokenProcessPool
+    from fastapi import HTTPException
+    html_str = _inject_ai_box(html_str)                       # request context (ContextVar): before leaving the thread
+    if get_settings().pdf_workers <= 0:
+        return _render_pdf(html_str)
+    pool, slots = _pdf_pool()
+    if not slots.acquire(timeout=get_settings().pdf_queue_seconds):
+        raise HTTPException(503, "Đang tạo nhiều báo cáo PDF cùng lúc — thử lại sau ít phút.")
+    try:
+        return pool.submit(_render_pdf, html_str).result()
+    except BrokenProcessPool:                                  # a worker died (OOM): new pool next time, this one inline
+        with _pdf_lock:
+            _pdf["pool"] = None
+        return _render_pdf(html_str)
+    finally:
+        slots.release()
 
 
 def build_report_pdf(view: str, hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]], policy: capacity.Policy,

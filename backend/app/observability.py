@@ -455,12 +455,11 @@ def purge_old() -> None:
     token = _internal.set(True)
     db = SessionLocal()
     try:
-        db.query(AppLog).filter(AppLog.at < cutoff).delete(synchronize_session=False)
-        db.query(JobRun).filter(JobRun.started_at < dt.datetime.utcnow() - dt.timedelta(days=JOB_RUN_RETENTION_DAYS)) \
-            .delete(synchronize_session=False)
-        db.query(PerfBucket).filter(PerfBucket.bucket_start < cutoff).delete(synchronize_session=False)
-        db.query(AuditLog).filter(AuditLog.at < dt.datetime.utcnow() - dt.timedelta(days=365)).delete(synchronize_session=False)
-        db.commit()
+        from .collectors.retention import delete_chunked
+        now = dt.datetime.utcnow()
+        for model, cond in ((AppLog, AppLog.at < cutoff), (JobRun, JobRun.started_at < now - dt.timedelta(days=JOB_RUN_RETENTION_DAYS)),
+                            (PerfBucket, PerfBucket.bucket_start < cutoff), (AuditLog, AuditLog.at < now - dt.timedelta(days=365))):
+            delete_chunked(db, model, cond)
     finally:
         db.close()
         _internal.reset(token)

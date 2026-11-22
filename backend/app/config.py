@@ -105,6 +105,18 @@ class Settings(BaseSettings):
     environment: str = Field(default="production")
 
     database_url: str = Field(default="postgresql+psycopg2://ico_app:devpassword@localhost:5432/infra_capacity_ops")
+    # Connection pool per process (request threads + scheduler threads share it; each sync holds 2 connections). With
+    # 2–3 pods × (pool + overflow) keep below PostgreSQL max_connections (100 by default).
+    db_pool_size: int = Field(default=10, ge=1, le=100)
+    db_max_overflow: int = Field(default=10, ge=0, le=100)
+    db_pool_timeout: int = Field(default=10, ge=1, le=120)            # seconds to wait for a free connection → then 503
+    # PostgreSQL guards: a statement / an idle open transaction is cut instead of holding locks forever (0 = off).
+    db_statement_timeout_s: int = Field(default=300, ge=0)
+    db_idle_in_transaction_timeout_s: int = Field(default=900, ge=0)
+    # PDF rendering (WeasyPrint, CPU-bound) runs in this many worker processes so it never holds the web process GIL;
+    # 0 = render in the request thread. Requests beyond 2 × workers wait up to pdf_queue_seconds, then get 503.
+    pdf_workers: int = Field(default=2, ge=0, le=8)
+    pdf_queue_seconds: int = Field(default=60, ge=1, le=600)
 
     jwt_secret: str = Field(default=DEFAULT_JWT_SECRET)
     jwt_algorithm: str = "HS256"

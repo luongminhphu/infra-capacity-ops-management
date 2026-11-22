@@ -205,6 +205,7 @@ def _check_and_notify(db: Session, post=None, computed=None, mail=None) -> Dict[
 
     pending = set(activated)
     sent = failed = 0
+    db.commit()                       # no transaction stays open while webhooks / SMTP answer (up to 15 s each)
     for ch in channels:
         cid = str(ch.id)
         to_new = [current[k] for k in current if cid not in _sent(states[k]) and rules[current[k]["source"]].to_channel(cid)
@@ -225,6 +226,7 @@ def _check_and_notify(db: Session, post=None, computed=None, mail=None) -> Dict[
                     s.last_sent_at = now
                 for s in part_resolved:
                     _set_sent(s, _sent(s) - {cid})
+                db.commit()              # delivered is stored at once: a crash later never re-sends this part
         except (NotifyError, secrets_box.SecretUnreadable, ValueError) as exc:
             failed += 1
             logger.warning("Ops alert to channel %s failed: %s", ch.id, exc)
@@ -240,5 +242,4 @@ def _check_and_notify(db: Session, post=None, computed=None, mail=None) -> Dict[
             continue
         sent += 1
     db.commit()
-    inbox.invalidate()
     return {"new": len(pending), "resolved": len(resolved), "sent": sent, "failed": failed}

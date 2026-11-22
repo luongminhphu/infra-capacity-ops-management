@@ -5,7 +5,23 @@ from .config import get_settings
 
 settings = get_settings()
 
-engine = create_engine(settings.database_url, pool_pre_ping=True)
+def _engine_args(s) -> dict:
+    """Pool sized from settings; on PostgreSQL: fail fast when the server is unreachable (connect timeout), notice a
+    dead peer within ~1 minute (TCP keepalive — a dead node no longer keeps the leader lock for hours), and cut runaway
+    statements / transactions left open (statement / idle-in-transaction timeouts). Migrations lift the statement
+    timeout for their own connection (CREATE INDEX CONCURRENTLY can be long)."""
+    if not s.database_url.startswith("postgresql"):
+        return {"pool_pre_ping": True}
+    opts = [f"-c statement_timeout={s.db_statement_timeout_s * 1000}",
+            f"-c idle_in_transaction_session_timeout={s.db_idle_in_transaction_timeout_s * 1000}"]
+    return {"pool_pre_ping": True, "pool_size": s.db_pool_size, "max_overflow": s.db_max_overflow,
+            "pool_timeout": s.db_pool_timeout, "pool_recycle": 1800,
+            "executemany_mode": "values_plus_batch",                 # bulk UPDATE / INSERT in pages, not one round trip per row
+            "connect_args": {"connect_timeout": 5, "keepalives": 1, "keepalives_idle": 30, "keepalives_interval": 10,
+                             "keepalives_count": 3, "options": " ".join(opts)}}
+
+
+engine = create_engine(settings.database_url, **_engine_args(settings))
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()
@@ -93,6 +109,7 @@ def ensure_schema() -> None:
     pg = engine.dialect.name == "postgresql"
     with engine.begin() as conn:
         if pg:
+            conn.execute(text("SET LOCAL statement_timeout = 0"))   # a migration may scan a big table
             # Old and new pod start together during a rollout (rule 4): one migrates at a time (SCH-02),
             # and a DDL waiting behind a long transaction gives up instead of queueing every query
             # behind its lock; the pod then restarts and tries again.
@@ -176,6 +193,7 @@ def _post_migrate() -> None:
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
         pg = engine.dialect.name == "postgresql"
         if pg:
+            conn.execute(text("SET statement_timeout = 0"))       # CREATE INDEX CONCURRENTLY on a big table takes long
             while not conn.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": MIGRATION_LOCK_KEY}).scalar():
                 time.sleep(2)
         try:
@@ -184,9 +202,32 @@ def _post_migrate() -> None:
                 conn.execute(text("SET lock_timeout = '10s'"))
             _drop_retired_checks(conn)
             _ensure_checks(conn)
+            if pg:
+                _tune_autovacuum(conn)
         finally:
             if pg:
                 conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": MIGRATION_LOCK_KEY})
+
+
+# "Latest state" tables rewritten every poll round: the default 20 % dead-row threshold lets them bloat between vacuums.
+HOT_STATE_TABLES = ("ops_event_open", "contention_state", "cfg_fact_state", "vm_snapshot_states", "datastore_states",
+                    "host_health_states", "hw_device_state", "hw_component_health", "backup_image_state", "cache_entry",
+                    "perf_buckets")
+
+
+def _tune_autovacuum(conn) -> None:
+    """Only where the setting is missing: an ALTER on every start would take a lock on the busiest tables."""
+    import logging
+
+    from sqlalchemy import text
+    todo = [t for (t,) in conn.execute(text(
+        "SELECT relname FROM pg_class WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace AND relname = ANY(:t) "
+        "AND NOT coalesce(reloptions, '{}') @> ARRAY['autovacuum_vacuum_scale_factor=0.02']"), {"t": list(HOT_STATE_TABLES)})]
+    for t in todo:
+        try:
+            conn.execute(text(f"ALTER TABLE {t} SET (autovacuum_vacuum_scale_factor = 0.02, autovacuum_analyze_scale_factor = 0.05)"))
+        except Exception:  # noqa: BLE001 — tuning only (e.g. lock_timeout while a pod writes): next start retries
+            logging.getLogger(__name__).warning("autovacuum settings not applied to %s", t)
 
 
 # CHECK constraints replaced by a wider one under a new name (the new one is added by _ensure_checks):

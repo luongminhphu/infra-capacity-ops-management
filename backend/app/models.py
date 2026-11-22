@@ -187,6 +187,9 @@ class HostSnapshot(Base):
 
 class VmSnapshot(Base):
     __tablename__ = "vm_snapshots"
+    # History of one VM (itsm/link.appeared, history.get_vm_changes, thẻ VM) without scanning the whole table.
+    __table_args__ = (Index("ix_vm_snapshots_vm_vc_at", "vm", "vcenter_key", "captured_at"),
+                      Index("ix_vm_snapshots_uuid_at", "instance_uuid", "captured_at"))
 
     id = Column(Integer, primary_key=True)
     run_id = Column(Integer, ForeignKey("snapshot_runs.id"), nullable=False, index=True)
@@ -540,6 +543,28 @@ class InboxAssignment(Base):
     assignee = Column(String(255), nullable=False, index=True)       # User.username
     assigned_by = Column(String(255), nullable=False)
     assigned_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class CacheEntry(Base):
+    """Shared cache of results that are costly to rebuild (Hộp việc): written by the pod that computes, read by every
+    pod; deleting the row invalidates it everywhere."""
+    __tablename__ = "cache_entry"
+
+    key = Column(String(64), primary_key=True)
+    value = Column(Text, nullable=False)                # JSON
+    computed_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class LoginFailure(Base):
+    """A wrong password (login_guard): shared by every pod, so N web pods do not allow N × the guessing rate.
+    Rows live WINDOW seconds (deleted on the next failure from that IP or on success)."""
+    __tablename__ = "login_failure"
+    __table_args__ = (Index("ix_login_failure_ip_at", "ip", "at"), Index("ix_login_failure_pair", "ip", "name"))
+
+    id = Column(Integer, primary_key=True)
+    ip = Column(String(64), nullable=False)
+    name = Column(String(255), nullable=False)
+    at = Column(Float, nullable=False)                  # epoch seconds (time.time())
 
 
 class InboxAck(Base):
@@ -926,6 +951,7 @@ _json(VmSnapshotState.items, list, "Danh sách snapshot", nullable=False)
 _json(VmSnapshot.custom_attrs, dict, "Thuộc tính tuỳ chỉnh của VM")
 _json(HostHealthState.issues, list, "Cảm biến bất thường", nullable=False)
 _json(JobRun.counters, dict, "Bộ đếm lần chạy job")
+_json(CacheEntry.value, dict, "Bộ nhớ đệm dùng chung", nullable=False)
 
 
 # Tables of the Chi phí & Hợp đồng module register on the same metadata (create_all).
