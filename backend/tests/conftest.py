@@ -42,7 +42,9 @@ def _reset_login_throttle():
 
 @pytest.fixture(autouse=True)
 def _fresh_run_cache():
-    """Tests wipe and recreate snapshot runs (SQLite may reuse ids): start each test without cached run rows."""
+    """Tests wipe and recreate snapshot runs / backup jobs (SQLite may reuse ids): start each test without cached rows."""
     from app import data_access
+    from app.backup import analysis
     data_access.invalidate_run_cache()
+    analysis.invalidate_jobs_cache()
     yield

@@ -9,6 +9,7 @@ plus task (việc chờ ai đó xử lý) and info."""
 from urllib.parse import quote
 import datetime as dt
 import hashlib
+import json
 import logging
 import math
 import threading
@@ -716,9 +717,45 @@ _compute_lock = threading.Lock()
 MIN_REFRESH_SECONDS = 10
 
 
+SHARED_SECONDS = 300          # age limit of the shared row (L2): the leader rewrites it every poll round
+
+
+def _shared_get() -> Optional[Tuple[List[Dict[str, Any]], List[str]]]:
+    from .database import SessionLocal
+    from .models import CacheEntry, utcnow
+    try:
+        with SessionLocal() as s:
+            row = s.get(CacheEntry, "inbox")
+            if row is None or utcnow() - row.computed_at > dt.timedelta(seconds=SHARED_SECONDS):
+                return None
+            data = json.loads(row.value)
+    except Exception:  # noqa: BLE001 — the shared copy is an optimisation, never a failure
+        logger.warning("Inbox shared cache unreadable", exc_info=True)
+        return None
+    for it in data["items"]:
+        it["due"] = dt.date.fromisoformat(it["due"]) if it.get("due") else None
+    return data["items"], data["errors"]
+
+
+def _shared_put(items: Optional[List[Dict[str, Any]]], errors: List[str]) -> None:
+    """items None = delete the row (every pod recomputes)."""
+    from .database import SessionLocal
+    from .models import CacheEntry, utcnow
+    try:
+        with SessionLocal() as s:
+            if items is None:
+                s.query(CacheEntry).filter(CacheEntry.key == "inbox").delete()
+            else:
+                s.merge(CacheEntry(key="inbox", computed_at=utcnow(),
+                                   value=json.dumps({"items": items, "errors": errors}, default=str, ensure_ascii=False)))
+            s.commit()
+    except Exception:  # noqa: BLE001 — e.g. two pods writing at once: the next round writes again
+        logger.warning("Inbox shared cache not written", exc_info=True)
+
+
 def collect(db: Session, today: Optional[dt.date] = None, use_cache: bool = True) -> Tuple[List[Dict[str, Any]], List[str]]:
-    """All items of every module (unfiltered), cached for CACHE_SECONDS. A failing provider is
-    reported, never blocks the others."""
+    """All items of every module (unfiltered), cached for CACHE_SECONDS in this process and SHARED_SECONDS in the shared
+    row the other pods (and the leader's poll round) wrote. A failing provider is reported, never blocks the others."""
     from .spend.fiscal import today_vn
     with _lock:
         age = time.monotonic() - _cache["at"]
@@ -729,6 +766,11 @@ def collect(db: Session, today: Optional[dt.date] = None, use_cache: bool = True
         with _lock:
             if _cache["items"] is not None and time.monotonic() - _cache["at"] < MIN_REFRESH_SECONDS:
                 return _cache["items"], _cache["errors"]
+        shared = _shared_get() if use_cache else None
+        if shared is not None:
+            with _lock:
+                _cache.update(at=time.monotonic(), items=shared[0], errors=shared[1])
+            return shared
         items, errors = _compute(db, today or today_vn())
         return _capped(items), errors
 
@@ -748,8 +790,10 @@ def _compute(db: Session, today: dt.date) -> Tuple[List[Dict[str, Any]], List[st
             logger.exception("Inbox provider %s failed", name)
             errors.append(name)
     items.sort(key=lambda x: (LEVEL_RANK.get(x["level"], 9), x["due"] or dt.date.max, x["title"]))
+    capped = _capped(items)
     with _lock:
-        _cache.update(at=time.monotonic(), items=_capped(items), errors=errors)
+        _cache.update(at=time.monotonic(), items=capped, errors=errors)
+    _shared_put(capped, errors)
     return items, errors
 
 
@@ -768,6 +812,7 @@ def _capped(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 def invalidate() -> None:
     with _lock:
         _cache.update(items=None)
+    _shared_put(None, [])
 
 
 def visible(it: Dict[str, Any], user, features: Dict[str, bool]) -> bool:

@@ -100,3 +100,69 @@ def test_latest_rows_cached_per_run_and_etag(app_, admin):  # noqa: F811
         db.query(SnapshotRun).filter(SnapshotRun.vcenter_key == "vc-cache").delete()
         db.commit()
         db.close()
+
+
+def test_inbox_shared_cache_between_pods(app_, monkeypatch):  # noqa: F811
+    """A pod with an empty process cache reads the row another pod wrote; invalidate() clears it for every pod."""
+    import datetime as dt
+    from app import inbox
+    from app.database import SessionLocal
+    from app.models import CacheEntry
+    calls = []
+
+    def fake(db):
+        calls.append(1)
+        return [inbox.item("system", "warn", "k1", "Mục thử", due=dt.date(2026, 12, 1))]
+    monkeypatch.setattr(inbox, "PROVIDERS", [("system", fake, False)])
+    inbox.invalidate()
+    db = SessionLocal()
+    try:
+        items, _ = inbox.collect(db)
+        assert len(calls) == 1 and items[0]["due"] == dt.date(2026, 12, 1)
+        inbox._cache.update(items=None)                       # "another pod": nothing in its process cache
+        again, errors = inbox.collect(db)
+        assert len(calls) == 1 and again[0]["key"] == "k1" and again[0]["due"] == dt.date(2026, 12, 1) and errors == []
+        inbox.invalidate()
+        assert db.get(CacheEntry, "inbox") is None
+        inbox.collect(db)
+        assert len(calls) == 2
+    finally:
+        inbox.invalidate()
+        db.close()
+
+
+def test_source_get_retried_once_on_reset_never_on_auth(monkeypatch):
+    import io
+    import urllib.error
+    from app.shared import netretry
+    from app.storage import StorageConfig, StorageError, http
+    monkeypatch.setattr(http.time, "sleep", lambda s: None)
+    c = http.JsonClient(StorageConfig(key="p", name="p", vendor="pure", host="arr.local"), "https://arr.local")
+    calls = []
+
+    class Resp(io.BytesIO):
+        headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def flaky(req, timeout):
+        calls.append(req.get_method())
+        if len(calls) == 1:
+            raise urllib.error.URLError(ConnectionResetError(104, "reset"))
+        return Resp(b'{"ok": 1}')
+    monkeypatch.setattr(c.opener, "open", flaky)
+    assert c.get("/api/x") == {"ok": 1} and len(calls) == 2
+
+    def denied(req, timeout):
+        calls.append(req.get_method())
+        raise urllib.error.HTTPError(req.full_url, 401, "no", {}, None)
+    calls.clear()
+    monkeypatch.setattr(c.opener, "open", denied)
+    with pytest.raises(StorageError, match="401"):
+        c.get("/api/x")
+    assert len(calls) == 1
+    assert netretry.transient(urllib.error.HTTPError("u", 503, "busy", {}, None)) and not netretry.transient(TimeoutError())

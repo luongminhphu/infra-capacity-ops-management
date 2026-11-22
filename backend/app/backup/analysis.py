@@ -25,7 +25,9 @@ that reads the database. Criteria, all thresholds configurable
 import datetime as dt
 import json
 import math
-from collections import Counter, defaultdict
+import threading
+import time
+from collections import Counter, OrderedDict, defaultdict
 from dataclasses import asdict, dataclass, fields
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
@@ -682,9 +684,28 @@ def _job_dict(r) -> Dict[str, Any]:
             "elapsedSec": r.elapsed_sec, "kbytes": r.kbytes}
 
 
-def load_inputs(db, keys: Optional[List[str]], now: dt.datetime, days: int) -> Dict[str, Any]:
-    from ..models import BackupJob, BackupStorageSnapshot, BackupSyncRun
-    since = now - dt.timedelta(days=max(days, LOOKBACK_DAYS))
+JOBS_CACHE_SECONDS = 300
+_jobs_cache: "OrderedDict[tuple, tuple]" = OrderedDict()
+_jobs_lock = threading.Lock()
+
+
+def invalidate_jobs_cache() -> None:
+    with _jobs_lock:
+        _jobs_cache.clear()
+
+
+def _load_jobs(db, keys: Optional[List[str]], since: dt.datetime) -> List[Dict[str, Any]]:
+    """Job rows since `since`, shared by every report of this process until the next NetBackup sync (newest sync run id
+    in the key) or JOBS_CACHE_SECONDS. Callers must treat the list as read-only."""
+    from sqlalchemy import func
+    from ..models import BackupJob, BackupSyncRun
+    key = (tuple(keys) if keys is not None else None, since.replace(minute=0, second=0, microsecond=0),
+           db.query(func.max(BackupSyncRun.id)).scalar())
+    with _jobs_lock:
+        hit = _jobs_cache.get(key)
+        if hit and time.monotonic() - hit[0] < JOBS_CACHE_SECONDS:
+            _jobs_cache.move_to_end(key)
+            return hit[1]
     # Plain column rows, not ORM objects: ~58k jobs at scale, no identity map / change tracking needed.
     cols = ("nbu_key", "job_id", "parent_job_id", "job_type", "category", "policy_name", "policy_type", "schedule_type",
             "schedule_name", "client_name", "client_key", "state", "status", "start_time", "end_time", "elapsed_sec", "kbytes")
@@ -692,6 +713,16 @@ def load_inputs(db, keys: Optional[List[str]], now: dt.datetime, days: int) -> D
     if keys is not None:
         q = q.filter(BackupJob.nbu_key.in_(keys))
     jobs = [_job_dict(r) for r in q.all()]
+    with _jobs_lock:
+        _jobs_cache[key] = (time.monotonic(), jobs)
+        while len(_jobs_cache) > 8:
+            _jobs_cache.popitem(last=False)
+    return jobs
+
+
+def load_inputs(db, keys: Optional[List[str]], now: dt.datetime, days: int) -> Dict[str, Any]:
+    from ..models import BackupStorageSnapshot, BackupSyncRun
+    jobs = _load_jobs(db, keys, now - dt.timedelta(days=max(days, LOOKBACK_DAYS)))
     all_keys = keys if keys is not None else [r[0] for r in db.query(BackupSyncRun.nbu_key).distinct().all()]
     policies, storage, history = latest_policies(db, all_keys), [], []
     for k in all_keys:

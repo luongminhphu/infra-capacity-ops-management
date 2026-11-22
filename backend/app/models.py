@@ -542,6 +542,16 @@ class InboxAssignment(Base):
     assigned_at = Column(DateTime, nullable=False, default=utcnow)
 
 
+class CacheEntry(Base):
+    """Shared cache of results that are costly to rebuild (Hộp việc): written by the pod that computes, read by every
+    pod; deleting the row invalidates it everywhere."""
+    __tablename__ = "cache_entry"
+
+    key = Column(String(64), primary_key=True)
+    value = Column(Text, nullable=False)                # JSON
+    computed_at = Column(DateTime, nullable=False, default=utcnow)
+
+
 class InboxAck(Base):
     """A user marked an inbox item done or snoozed it (the item key includes its level, so a worse
     level shows again)."""
@@ -926,6 +936,7 @@ _json(VmSnapshotState.items, list, "Danh sách snapshot", nullable=False)
 _json(VmSnapshot.custom_attrs, dict, "Thuộc tính tuỳ chỉnh của VM")
 _json(HostHealthState.issues, list, "Cảm biến bất thường", nullable=False)
 _json(JobRun.counters, dict, "Bộ đếm lần chạy job")
+_json(CacheEntry.value, dict, "Bộ nhớ đệm dùng chung", nullable=False)
 
 
 # Tables of the Chi phí & Hợp đồng module register on the same metadata (create_all).
