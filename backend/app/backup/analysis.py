@@ -29,6 +29,7 @@ from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, fields
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from .. import metrics
 from ..shared.lru import LruCache
 from ..timeutil import VN_TZ
 from . import schedule as bs
@@ -130,18 +131,6 @@ def _finding(sev: str, area: str, entity: str, title: str, detail: str, action: 
 def _leaf_jobs(jobs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     parents = {(j["nbuKey"], j["parentJobId"]) for j in jobs if j.get("parentJobId")}
     return [j for j in jobs if (j["nbuKey"], j["jobId"]) not in parents]
-
-
-def _linreg_slope(points: List[Tuple[float, float]]) -> Optional[float]:
-    if len(points) < 3:
-        return None
-    n = len(points)
-    mx = sum(p[0] for p in points) / n
-    my = sum(p[1] for p in points) / n
-    den = sum((p[0] - mx) ** 2 for p in points)
-    if den <= 0:
-        return None
-    return sum((p[0] - mx) * (p[1] - my) for p in points) / den
 
 
 # ---------------------------------------------------------------------------
@@ -319,10 +308,11 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
         tot, used = s.get("totalBytes"), s.get("usedBytes")
         pct = _pct(used, tot) if tot and used is not None else None
         h = sorted(hist.get((s["nbuKey"], s["name"]), []))
-        recent = [(_hours(h[0][0], t) / 24.0, u) for t, u, _ in h if t >= now - dt.timedelta(days=30)] if h else []
-        slope = _linreg_slope(recent)  # bytes / day
+        recent = [(t, u) for t, u, _ in h if t >= now - dt.timedelta(days=30)]
         hwm = (s.get("highWaterPct") or 98.0) / 100.0
-        dtf = ((tot * hwm - used) / slope) if (slope and slope > 0 and tot and used is not None) else None
+        fc = metrics.linear_forecast(recent, tot * hwm) if tot and used is not None else None
+        slope = fc["perDay"] if fc else None                  # bytes / day
+        dtf = fc["daysToLimit"] if fc else None
         if s.get("state") == "DOWN":
             st, lbl = "crit", "DOWN"
         elif pct is not None and pct >= th.storage_crit_pct:
@@ -338,7 +328,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
             "totalTB": round(tot / 1024 ** 4, 2) if tot else None, "usedTB": round(used / 1024 ** 4, 2) if used is not None else None,
             "freeTB": round((tot - used) / 1024 ** 4, 2) if tot and used is not None else None, "usedPct": pct,
             "highWaterPct": s.get("highWaterPct"), "growthTBPerDay": round(slope / 1024 ** 4, 3) if slope is not None else None,
-            "daysToFull": round(dtf) if dtf is not None and dtf >= 0 else (0 if dtf is not None else None),
+            "daysToFull": round(dtf) if dtf is not None else None,
             "status": st, "statusLabel": lbl,
         })
     storage_rows.sort(key=lambda r: -(r["usedPct"] or 0))

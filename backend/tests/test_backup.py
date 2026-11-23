@@ -98,6 +98,12 @@ def test_storage_forecast_and_thresholds():
     r = analysis.analyze([], [], latest, hist, None, analysis.BackupThresholds(), NOW, days=7)
     s = r["storage"][0]
     assert s["usedPct"] == 80.0 and s["daysToFull"] == 18 and s["status"] == "warn"
+    # shared metrics.linear_forecast: shrinking pool → no full date; history under 3 days → no forecast
+    shrink = [{**h, "usedBytes": 80.0 - d} for d, h in enumerate(hist)]
+    s = analysis.analyze([], [], [{**latest[0], "usedBytes": 70.0}], shrink, None, analysis.BackupThresholds(), NOW, days=7)["storage"][0]
+    assert s["daysToFull"] is None and s["growthTBPerDay"] is not None and s["status"] == "ok"
+    s = analysis.analyze([], [], latest, hist[-2:], None, analysis.BackupThresholds(), NOW, days=7)["storage"][0]
+    assert s["daysToFull"] is None and s["growthTBPerDay"] is None
     th = analysis.thresholds_from({"backup_rpo_hours": "48", "backup_consecutive_fail": "3", "backup_coverage_exclude": "tmp"})
     assert th.rpo_hours == 48.0 and th.consecutive_fail == 3 and th.coverage_exclude == "tmp"
 
