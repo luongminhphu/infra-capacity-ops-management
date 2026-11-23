@@ -223,7 +223,9 @@ Hợp nhất dữ liệu theo serial / service tag và IP (Hồ sơ thiết bị
   khai trong `.claude/settings.json` (commit) — SessionStart, PostToolUse `Edit|Write` (lỗi rõ ràng ngay sau mỗi lần sửa file
   giao diện), Stop (rà đủ luật một lần cuối lượt) — và `hook.enabled` trong `.impeccable/config.json`. Phát hiện của hook là thật
   thì sửa; báo nhầm thì ghi ngoại lệ hẹp nhất qua `/impeccable hooks ignore-value … --reason`, không tắt cả luật / cả file khi
-  chưa hỏi. Tắt: `/impeccable hooks off`. Lần chạy đầu launcher `scripts/impeccable` **tải một engine nhị phân**
+  chưa hỏi. Tắt: `/impeccable hooks off`. Bối cảnh cho Impeccable: `PRODUCT.md` (người dùng, mục đích, nguyên tắc sản phẩm) và
+  `DESIGN.md` + `.impeccable/design.json` (bản đọc được của MASTER + `tokens.css`) ở gốc repo — sửa MASTER / token thì chạy lại
+  `/impeccable document` trong cùng thay đổi. Lần chạy đầu launcher `scripts/impeccable` **tải một engine nhị phân**
   về `~/.impeccable/bin/` (kiểm SHA-256 theo `scripts/engine-checksums.txt`). Với ICO: `design-system/ico/MASTER.md` vẫn là nguồn sự
   thật — kết luận của Impeccable là đề xuất, không tự đổi token / font / bảng màu (quy tắc 6); trang “Vận hành / Đọc” giữ tiết chế.
 - `find-skills` — tìm skill trong hệ sinh thái `npx skills` (`vercel-labs/skills`, MIT, pin trong `skills-lock.json`). **Quy tắc cài skill mới của dự án** (thay Step 6 của skill): không dùng `-g` / `-y`; tải về thư mục tạm, đọc toàn bộ nội dung (script, hook, `allowed-tools`) trước, chỉ cài vào `.claude/skills/` sau khi chủ sản phẩm đồng ý, ghi nguồn + hash vào `skills-lock.json`, kèm giấy phép.
