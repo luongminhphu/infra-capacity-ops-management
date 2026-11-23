@@ -21,6 +21,10 @@ class QuoteError(ValueError):
     """A request the quote cannot take; the message is safe to show."""
 
 
+class QuoteConflict(QuoteError):
+    """The quote changed since the caller read it (row_version)."""
+
+
 def _vendor_guess(parsed: Dict[str, Any]) -> Optional[str]:
     if parsed.get("layout") in VENDOR_BY_LAYOUT:
         return VENDOR_BY_LAYOUT[parsed["layout"]]
@@ -113,11 +117,11 @@ def totals(cfgs: List[tuple]) -> Dict[str, int]:
     return {"total": sum(by.values()), **by}
 
 
-def out(db: Session, q: VendorQuote, with_lines: bool = True) -> Dict[str, Any]:
+def out(db: Session, q: VendorQuote) -> Dict[str, Any]:
     cfgs = _load(db, q)
     cur = q.currency
     t = totals(cfgs)
-    res = {"id": q.id, "title": q.title, "vendor": q.vendor, "distributor": q.distributor, "quoteNo": q.quote_no,
+    return {"id": q.id, "title": q.title, "vendor": q.vendor, "distributor": q.distributor, "quoteNo": q.quote_no,
            "quoteDate": q.quote_date.isoformat() if q.quote_date else None, "validUntil": q.valid_until.isoformat() if q.valid_until else None,
            "currency": cur, "layout": q.layout, "layoutLabel": bom.LAYOUT_LABELS.get(q.layout or "", q.layout), "fileName": q.file_name,
            "note": q.note, "state": q.state, "stateLabel": STATE_LABELS[q.state], "checkedBy": q.checked_by,
@@ -125,10 +129,9 @@ def out(db: Session, q: VendorQuote, with_lines: bool = True) -> Dict[str, Any]:
            "createdBy": q.created_by, "updatedAt": q.updated_at.isoformat() + "Z",
            "total": from_minor(t["total"], cur), "byClass": [{"key": k, "label": lbl, "amount": from_minor(t[k], cur)}
                                                               for k, lbl in bom.COST_CLASSES if t[k]],
-           "findings": findings(q, cfgs)}
-    if with_lines:
-        res["configs"] = [_config_out(c, lines, cur) for c, lines in cfgs]
-    return res
+           "findings": findings(q, cfgs), "configs": [_config_out(c, lines, cur) for c, lines in cfgs],
+           "categories": [{"key": k, "label": lbl} for k, lbl in bom.CATEGORIES],               # the review selects
+           "costClasses": [{"key": k, "label": lbl} for k, lbl in bom.COST_CLASSES]}
 
 
 def _config_out(c: VendorQuoteConfig, lines: List[VendorQuoteLine], cur: str) -> Dict[str, Any]:
@@ -173,7 +176,7 @@ def update(db: Session, q: VendorQuote, data: Dict[str, Any], user: str) -> None
     """Header fields, configuration title / category / quantity / quantity mode, line cost class / term. Any change puts the
     quote back to "Chờ kiểm tra". Summaries are recomputed from the stored lines when the category or quantities change."""
     if data.get("rowVersion") != q.row_version:
-        raise QuoteError("Báo giá vừa được người khác sửa — tải lại rồi sửa tiếp.")
+        raise QuoteConflict("Báo giá vừa được người khác sửa — tải lại rồi sửa tiếp.")
     for key, n in HEADER.items():
         if key in data:
             v = str(data[key] or "").strip()[:n]
@@ -231,7 +234,7 @@ def update(db: Session, q: VendorQuote, data: Dict[str, Any], user: str) -> None
 
 def confirm(q: VendorQuote, row_version: Any, user: str) -> None:
     if row_version != q.row_version:
-        raise QuoteError("Báo giá vừa được người khác sửa — tải lại rồi xác nhận.")
+        raise QuoteConflict("Báo giá vừa được người khác sửa — tải lại rồi xác nhận.")
     q.state, q.checked_by, q.checked_at = "checked", user, dt.datetime.utcnow()
     q.row_version += 1
 

@@ -22,7 +22,7 @@ Menu chia hai miền, mỗi mục gồm các tab trong trang. Địa chỉ trang
 | Quản lý thông tin | **Tài sản / License** | Inventory host / VM, ESXi & phần cứng, hệ điều hành; đánh giá license và quyền sử dụng |
 | | **Ngân sách & chi phí** | Opex có nhắc hạn (email / Discord), Capex, báo cáo ngân sách theo năm tài chính, **kế hoạch năm sau** (tự gợi ý gia hạn + % tăng giá, trần ngân sách, duyệt, theo dõi thực hiện), **nhập Opex / Capex từ file Excel** đang quản lý |
 | | **Mua sắm** | Nhà cung cấp, so sánh báo giá (đọc Excel / Word / PDF, ghi nhớ mẫu báo giá theo NCC), cải tạo văn phòng |
-| | **Giải pháp & báo giá** | **Chuẩn hoá BOM** (Dell / Cisco / HPE → một mẫu Excel); hướng pre-sale / sale SI |
+| | **Giải pháp & báo giá** | **Chuẩn hoá BOM** (Dell / Cisco / HPE → một mẫu Excel) · **Báo giá hãng** (lưu quote chuẩn hoá, loại chi phí — đầu vào TCO) |
 | | **Hợp đồng & thanh toán** | Hợp đồng có version và so sánh, đợt thanh toán, hồ sơ chứng từ |
 | | **Tài liệu** | Tờ trình theo mẫu .docx, Trung tâm báo cáo, Kho báo cáo |
 | Hệ thống | **Cài đặt** | Tiêu chí & ngưỡng, nguồn dữ liệu, tính năng bật / tắt, chi phí & nhắc hạn, AI & MCP, người dùng & quyền, đăng nhập & bảo mật, thương hiệu |

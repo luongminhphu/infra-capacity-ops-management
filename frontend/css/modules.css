@@ -382,6 +382,8 @@
 .bom-mini{min-width:140px;max-width:220px;}
 .bom-total{margin-left:auto;font-weight:700;color:var(--text-primary);white-space:nowrap;}
 .bom-summary th{width:220px;text-align:left;color:var(--text-secondary);font-weight:600;background:var(--bg-elevated);}
+.bom-summary td{white-space:normal;overflow-wrap:anywhere;}
+@media (max-width:640px){.bom-summary th{width:38%;}}
 .bom-summary td input{width:100%;border:1px solid transparent;background:transparent;color:var(--text-primary);padding:2px 4px;}
 .bom-summary td input:hover,.bom-summary td input:focus{border-color:var(--field-border);background:var(--field-bg);}
 .bom-model td{font-weight:600;}
@@ -943,3 +945,14 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .qt-recon-layout>span{display:inline-flex;align-items:center;gap:var(--space-1);white-space:nowrap;}
 .qt-recon-layout select{flex:1 1 auto;min-width:0;height:var(--control-h-sm);}
 @media (max-width:640px){.qt-recon-layout{flex:1 1 100%;}.qt-recon-layout>span{flex-basis:100%;}}
+/* Giải pháp & báo giá → Báo giá hãng (solution.js): list rows open the quote; review selects stay narrow. */
+.sol-upload{margin-bottom:var(--space-3);}
+.sol-list tbody tr{cursor:pointer;}
+.sol-list tbody tr:focus-visible td{background:var(--row-hover);}
+.sol-findings{margin-top:var(--space-3);max-width:110ch;}
+.sol-head{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:var(--space-4);}
+@media (max-width:720px){.sol-head{grid-template-columns:1fr;}}
+.sol-config{margin-top:var(--space-4);}
+.sol-lines select{min-width:150px;}
+.sol-lines input[name="termMonths"]{width:72px;text-align:right;}
+.sol-actions{flex-wrap:wrap;}

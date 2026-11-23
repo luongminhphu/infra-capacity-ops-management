@@ -33,7 +33,7 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | | **Hệ thống & Owner** | Hệ thống · VM chưa có owner · Chi phí theo hệ thống (showback) |
 | Tài chính | **Ngân sách** | Tổng quan ngân sách · Opex · Capex · Ngân sách năm sau |
 | | **Mua sắm** | Nhà cung cấp · So sánh báo giá · Mẫu báo giá đã học · Tờ trình · Cải tạo văn phòng |
-| | **Giải pháp & báo giá** | Chuẩn hoá BOM (pre-sale / sale SI: dựng cấu hình, lập báo giá cho khách — mở rộng dần; mục một tab theo quyết định 23/11/2026) |
+| | **Giải pháp & báo giá** | Chuẩn hoá BOM · Báo giá hãng (pre-sale: quote của hãng ở dạng chuẩn, đầu vào phương án giải pháp và TCO) |
 | | **Hợp đồng & thanh toán** | Hợp đồng · Đợt thanh toán |
 | Hệ thống | **Báo cáo** | Trung tâm báo cáo · Kho báo cáo |
 | | **Cài đặt** | *Ngưỡng & thông báo*: Tiêu chí & ngưỡng · Ngưỡng backup · Cảnh báo · Chi phí & nhắc hạn — *Dữ liệu*: Nguồn dữ liệu · Tính năng · AI & MCP — *Owner*: Gán owner tự động · Rà soát owner — *Truy cập*: Người dùng & quyền · Đăng nhập & bảo mật · Thương hiệu |
@@ -236,7 +236,7 @@ cơ sở (năm tài chính = năm đặt hàng, đơn giá tuỳ chọn), rồi 
   VM theo hệ thống, Rà soát owner, Backup, License, Sizing, Ngân sách, Cải tạo) được lưu một bản trong DB kèm người xuất, thời điểm, tham số. Mỗi người giữ tối đa 100 bản (bản cũ nhất của chính
   người đó bị thay), 400 ngày, 25 MB mỗi bản; cùng nội dung không lưu hai lần. Chỉ các route báo cáo trong danh sách được lưu. Báo cáo chi phí chỉ người có vai trò Chi phí xem được; người lưu hoặc admin xoá được.
 
-**Chuẩn hoá BOM (Quản lý thông tin)** — tải file Excel BOM thô, xuất một file Excel trình bày chuẩn, giống nhau cho mọi hãng:
+**Chuẩn hoá BOM (Giải pháp & báo giá)** — tải file Excel BOM thô, xuất một file Excel trình bày chuẩn, giống nhau cho mọi hãng:
 - Nhận ra **Dell Solutions Configurator** (dòng sản phẩm + option, giá option tính cho 1 máy), **Cisco CCW estimate**
   (danh sách phẳng — thiết bị chính bắt đầu cấu hình mới — hoặc có số dòng 1.0 / 1.1; giá net, thời hạn dịch vụ),
   **HPE Aruba IRIS** (Line# 1.0 / 1.1, dòng "INCLUDED" giá incl. được ẩn), HPE One Config và bảng kê thông thường.
@@ -249,9 +249,29 @@ cơ sở (năm tài chính = năm đặt hàng, đơn giá tuỳ chọn), rồi 
   nguồn, bảo hành); switch (cổng, tốc độ, module quang, license Basic / Advanced / DNA…); firewall (throughput, cổng,
   subscription, HA); storage (bộ điều khiển, ổ đĩa, dung lượng thô, cổng host); SAN switch; load balancer — kèm **giá 1 thiết bị,
   thành tiền theo số lượng và giá niêm yết trên file gốc** để đối chiếu.
-- File xuất: sheet **BOM** (mục La Mã, bảng hàng có công thức Thành tiền, cộng từng cấu hình / đầu mục, tổng, VAT tuỳ chọn),
-  **Tổng hợp** (theo đầu mục và cấu hình, tỷ trọng) và **Dữ liệu gốc**. Dòng "No …" / "NONE" / Factory Integrated giá 0 được ẩn.
-- Không lưu file trên máy chủ. Tính năng bật / tắt ở Cài đặt → Tính năng (`bom`).
+- File xuất: sheet **BOM** (khối thông tin, mục La Mã, bảng hàng có công thức Thành tiền, cộng từng cấu hình / đầu mục, tổng,
+  VAT tuỳ chọn; số không kèm đơn vị, tiền tệ ghi ở tiêu đề cột; số trang ở chân trang), **Tổng hợp** (theo đầu mục, **theo loại
+  chi phí** — đầu vào TCO — và theo cấu hình) và **Dữ liệu gốc** (kèm loại chi phí, số tháng). Dòng "No …" / "NONE" / Factory
+  Integrated giá 0 được ẩn. Quote có giá net thấp hơn giá list (Cisco CCW, HPE IRIS có chiết khấu) thêm cột **Giá list** và
+  **% giảm** (công thức 1 − net / list); trang in khổ ngang.
+- **Loại chi phí** từng dòng (tự gán, sửa được ở Báo giá hãng): *Phần cứng*, *License vĩnh viễn*, *License theo kỳ*
+  (subscription, "3 Year Term"), *Hỗ trợ / bảo hành theo kỳ* (ProSupport, SNTC / `CON-`, Tech Care, Care Pack…), *Dịch vụ một lần*
+  (triển khai, đào tạo). Số tháng đọc từ mô tả ("60 Month(s)", "5Y", "3-year", cột Service Duration của CCW).
+- Trang Chuẩn hoá BOM không lưu file trên máy chủ. Tính năng bật / tắt ở Cài đặt → Tính năng (`bom`, nhãn *Giải pháp & báo giá*).
+
+**Báo giá hãng (Giải pháp & báo giá → Báo giá hãng, `#/solution/quotes`)** — quote của hãng lưu ở dạng chuẩn, làm đầu vào
+cho phương án giải pháp và TCO (thiết kế `docs/design/solution-quotes.md`):
+- Tải file .xlsx (cùng bộ đọc với Chuẩn hoá BOM). Hệ thống đoán **hãng** theo định dạng / model, lưu cấu hình, thông số,
+  dòng hàng với giá list / % giảm / giá net, loại chi phí và số tháng. Tiền lưu theo tiền tệ gốc của quote (USD / VND); tỷ giá
+  đặt ở hồ sơ giải pháp, một tỷ giá cho cả hồ sơ.
+- **Cần xem trước khi xác nhận**: lưu ý của bộ đọc (vd tổng option khác giá 1 máy trên file Dell), dòng không có giá,
+  SL × đơn giá ≠ thành tiền (lệch quá 1.000 đ / 1 cent).
+- Sửa được: tên, hãng, nhà phân phối, số / ngày / hiệu lực báo giá, điều khoản; tên, đầu mục, số lượng, cách ghi SL linh kiện
+  của từng cấu hình (hộp thông số tính lại); loại chi phí và số tháng từng dòng. Giá không sửa ở đây — file của hãng là gốc, sai
+  thì tải lại. Mỗi lần lưu đưa báo giá về *Chờ kiểm tra*; bấm **Xác nhận đã kiểm tra** khi đã đọc lại.
+- Xuất **Excel chuẩn** (cùng định dạng Chuẩn hoá BOM, thêm hãng / số / ngày / hiệu lực báo giá) và **PDF tóm tắt** một trang
+  (tổng, cấu hình, theo loại chi phí, điểm cần kiểm tra). Có lối tắt ở Trung tâm báo cáo → *Báo cáo theo hồ sơ*.
+- Quyền theo vai trò Chi phí (vì có giá net / % giảm của hãng): *Xem* xem và xuất, *Biên tập* tải lên / sửa / xác nhận / xoá.
 
 Mục và tab của module đang tắt (Cài đặt → Tính năng) hoặc không đủ quyền (vai trò Chi phí) sẽ tự ẩn.
 Các thành phần dùng chung (`frontend/js/ui.js`) giúp mọi trang thống nhất: pill 4 trạng thái, dòng trạng thái, hộp xác
@@ -293,7 +313,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel) |
 | Backup & DR | Hiện trạng Backup (PDF), thống kê backup (Excel), Khôi phục & DR (PDF + Excel) |
 | **Bằng chứng ISO 27001** (chỉ admin) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói |
-| Tài chính | Tổng quan ngân sách (PDF + Excel); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau, Cải tạo, Báo giá, BOM — mỗi hồ sơ xuất từ trang của nó |
+| Tài chính | Tổng quan ngân sách (PDF + Excel); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau, Cải tạo, Báo giá, BOM, Báo giá hãng — mỗi hồ sơ xuất từ trang của nó |
 
 - **Quy tắc:** tính năng nào có báo cáo (PDF / Excel / CSV) thì báo cáo đó cũng có ở đây. Báo cáo của một hồ sơ (kế hoạch, cải tạo,
   báo giá, BOM) được dẫn tới trang của hồ sơ qua thẻ *Báo cáo theo hồ sơ*. Test tự động chặn file xuất mới chưa gom về trang này.

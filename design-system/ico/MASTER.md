@@ -110,8 +110,7 @@ Nguồn: `--domain product` “Status Page” (status green + incident red + mai
 ## 6. Bố cục & điều hướng
 
 - **Sidebar 240 px** (4 miền *Vận hành* · *Quy hoạch* · *Danh mục* · *Tài chính* + *Hệ thống*, nhãn nhóm chữ thường) có
-  **số việc** từng mục; < 1024 px thành drawer. Mỗi mục ≥ 2 tab (mục một tab gộp vào mục gần nhất) — ngoại lệ do chủ sản phẩm
-  chỉ định cho mục đang phát triển: *Giải pháp & báo giá* (pre-sale, 23/11/2026; `ONE_TAB_OK` trong `test_frontend_markup.py`); tính năng giống nhau ở
+  **số việc** từng mục; < 1024 px thành drawer. Mỗi mục ≥ 2 tab (mục một tab gộp vào mục gần nhất); tính năng giống nhau ở
   cùng một mục; hai tab không trùng tên (trừ “Tổng quan” — tên mục đã nói là tổng quan của gì); tên tiếng Việt, thuật ngữ ngành (Capacity, Backup, License, Opex) giữ nguyên.
   Đổi vị trí tab thì đường dẫn cũ vào `PATH_ALIASES` (`routes.js`).
   Tab trong trang là **link trong `<nav aria-label="Trang con">`** (nút có `aria-current="page"`), không phải ARIA tab: chúng đổi

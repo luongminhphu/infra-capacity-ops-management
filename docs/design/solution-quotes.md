@@ -48,15 +48,18 @@ Một bản ghi = một file quote của một hãng / nhà phân phối:
 - **Cấu hình** (từ `bom.split`): tiêu đề, số lượng, nhóm (server / network / storage / license / service…), tóm tắt kỹ thuật
   (CPU, socket × core, RAM, disk, port…).
 - **Dòng**: P/N, mô tả, SL (theo 1 thiết bị và tổng — `qtyMode`), **giá list, % giảm, giá net**, thành tiền.
-- **Phân loại chi phí** cho TCO, tự gán theo nhóm của `bom.classify` và người kiểm tra sửa được:
-  - `capex_hw` — phần cứng mua một lần;
-  - `capex_sw` — license vĩnh viễn;
-  - `subscription` — license / support theo năm (có số năm của dòng, vd "5YR");
-  - `service` — triển khai, một lần;
-  - `warranty_ext` — gia hạn bảo hành.
-- **Kiểm tra**: cộng dòng ↔ tổng hãng ghi (dùng `quotes.check`), dòng thiếu giá, tổng option ≠ giá thiết bị (đã có trong BOM).
+- **Phân loại chi phí** cho TCO, tự gán theo mô tả / P/N từng dòng (`bom.cost_class`), người kiểm tra sửa được:
+  - `hw` — phần cứng mua một lần;
+  - `sw` — license vĩnh viễn;
+  - `subscription` — license theo kỳ, kèm số tháng (vd "3 Year Term" → 36);
+  - `support` — hỗ trợ / bảo hành theo kỳ, kèm số tháng (ProSupport 60 Month(s), SNTC, Tech Care 5Y…);
+  - `service` — dịch vụ một lần (triển khai, đào tạo).
+  Số tháng của `subscription` / `support` cho biết năm nào phải gia hạn trong TCO (S3).
+- **Kiểm tra**: SL × đơn giá ↔ thành tiền từng dòng, dòng thiếu giá, tổng option ≠ giá thiết bị (lưu ý của bộ đọc BOM).
+  Bộ đọc BOM bỏ dòng tổng của hãng nên chưa đối chiếu được với tổng hãng ghi.
 - **Xuất**: Excel chuẩn hiện có + cột thương mại. PDF một trang tóm tắt.
-- **Ghi nhớ theo hãng**: dùng lại `spend_quote_layouts` (dạng bảng → cách hiểu) để quote cùng hãng sau tự đọc đúng.
+- **Đầu vào S1: file .xlsx** (Dell Solutions Configurator, Cisco CCW, HPE One Config / IRIS, bảng kê thường). Quote hãng gửi
+  PDF và ghi nhớ cách đọc theo hãng (`spend_quote_layouts`) để lại sau S1 — các công cụ của hãng đều xuất được Excel.
 
 ### 3.2 Phương án giải pháp
 
@@ -102,7 +105,7 @@ Tiền lưu số nguyên VND (`shared/money.py`), ngoại tệ lưu kèm tỷ gi
 
 ## 5. Quyền và tính năng
 
-- Feature flag mới `solution`, ẩn mục khi tắt (`applyFeatures`).
+- Dùng lại cờ `bom` (nhãn "Giải pháp & báo giá"), ẩn cả mục khi tắt.
 - Quyền: dùng `get_current_user` để xem; sửa cần quyền `editor` của module, theo cách `spend/roles.py` làm. Phương án mở
   rộng: tách quyền xem giá net / % giảm của hãng.
 - File upload đi qua `spend/files.py` (kiểm nội dung, giới hạn kích thước) như báo giá mua sắm.

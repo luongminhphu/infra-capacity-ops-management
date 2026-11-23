@@ -51,7 +51,7 @@ def update_quote(qid: int, data: Dict[str, Any] = Body(...), db: Session = Depen
         service.update(db, q, data, user.username)
     except service.QuoteError as exc:
         db.rollback()
-        raise HTTPException(409 if "người khác" in str(exc) else 400, str(exc)) from None
+        raise HTTPException(409 if isinstance(exc, service.QuoteConflict) else 400, str(exc)) from None
     db.commit()
     return service.out(db, q)
 
@@ -61,7 +61,7 @@ def confirm_quote(qid: int, data: Dict[str, Any] = Body(...), db: Session = Depe
     q = _get(db, qid)
     try:
         service.confirm(q, data.get("rowVersion"), user.username)
-    except service.QuoteError as exc:
+    except service.QuoteConflict as exc:
         raise HTTPException(409, str(exc)) from None
     db.commit()
     return service.out(db, q)

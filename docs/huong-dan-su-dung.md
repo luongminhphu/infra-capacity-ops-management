@@ -125,8 +125,10 @@ bấm *Quên*.
 
 ## Giải pháp & báo giá
 
-Khu vực pre-sale / sale SI, sẽ thêm dần tính năng. Hiện có *Chuẩn hoá BOM*: tải file cấu hình của hãng (Dell, Cisco, HPE…),
-xuất một file Excel trình bày chuẩn.
+Khu vực pre-sale: chuẩn hoá quote của hãng, sau đó là phương án giải pháp A / B / C và TCO 3–5 năm.
+- *Chuẩn hoá BOM*: tải file cấu hình của hãng (Dell, Cisco, HPE…), xuất một file Excel trình bày chuẩn. Không lưu.
+- *Báo giá hãng*: tải quote .xlsx và lưu lại ở dạng chuẩn (giá list / % giảm / net, loại chi phí từng dòng). Đọc lại đầu mục,
+  số lượng, loại chi phí rồi bấm *Xác nhận đã kiểm tra*. Xuất Excel chuẩn hoặc PDF tóm tắt. Cần vai trò Chi phí.
 
 ## Hợp đồng & thanh toán
 
