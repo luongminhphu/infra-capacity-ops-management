@@ -10,6 +10,7 @@ from ..models import Base, utcnow
 from ..shared.schema import in_check as _in
 
 STATES = ("read", "checked")
+PLATFORMS = ("vmware", "nutanix", "hyperv", "proxmox", "generic")   # platforms.PLATFORMS keys
 CURRENCIES = ("USD", "VND")                # what bom.parse and excel_bom handle
 
 
@@ -81,7 +82,55 @@ class VendorQuoteLine(Base):
     empty = Column(Boolean, nullable=False, default=False)   # "No OS", "Factory integrated" at 0
 
 
+class SolutionCase(Base):
+    """Hồ sơ giải pháp (S2): one VM demand + sizing assumptions shared by every option A / B / C."""
+    __tablename__ = "sol_case"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(200), nullable=False)
+    customer = Column(String(200), nullable=True)       # khách hàng / dự án, free text
+    note = Column(String(1000), nullable=True)
+    vms = Column(Text, nullable=False, default="[]")    # JSON [{name, qty, vcpu, ramGB, diskGB, note}] (sizing.VmSpec)
+    params = Column(Text, nullable=False, default="{}") # JSON of routers.sizing.ParamsIn (overcommit, HT, headroom, N+x, growth, years)
+    row_version = Column(Integer, nullable=False, default=1)
+    created_by = Column(String(255), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    updated_by = Column(String(255), nullable=True)
+    updated_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class SolutionOption(Base):
+    """Phương án A / B / C of a case: platform, vendor quotes, the host configuration and count it buys.
+    Host fields left NULL come from the host configuration of the quote."""
+    __tablename__ = "sol_option"
+    __table_args__ = (CheckConstraint(_in("platform", PLATFORMS), name="ck_sol_option_platform"),
+                      CheckConstraint("hosts IS NULL OR hosts BETWEEN 1 AND 500", name="ck_sol_option_hosts"))
+
+    id = Column(Integer, primary_key=True)
+    case_id = Column(Integer, ForeignKey("sol_case.id", ondelete="CASCADE"), nullable=False, index=True)
+    seq = Column(Integer, nullable=False)
+    label = Column(String(8), nullable=False)           # A, B, C…
+    name = Column(String(200), nullable=True)
+    platform = Column(String(10), nullable=False, default="vmware")
+    host_config_id = Column(Integer, ForeignKey("sol_vendor_quote_config.id", ondelete="SET NULL"), nullable=True, index=True)
+    sockets = Column(Integer, nullable=True)
+    cores_per_socket = Column(Integer, nullable=True)
+    ram_gb = Column(Integer, nullable=True)
+    hosts = Column(Integer, nullable=True)
+    note = Column(String(1000), nullable=True)
+
+
+class SolutionOptionQuote(Base):
+    """Vendor quotes priced into an option (many – many)."""
+    __tablename__ = "sol_option_quote"
+
+    option_id = Column(Integer, ForeignKey("sol_option.id", ondelete="CASCADE"), primary_key=True)
+    quote_id = Column(Integer, ForeignKey("sol_vendor_quote.id", ondelete="CASCADE"), primary_key=True, index=True)
+
+
 from ..shared.stored_text import json_column as _json  # noqa: E402
 
 _json(VendorQuote.warnings, list, "Lưu ý khi đọc báo giá hãng")
 _json(VendorQuoteConfig.summary, list, "Thông số chính của cấu hình")
+_json(SolutionCase.vms, list, "Danh sách VM của hồ sơ giải pháp", nullable=False)
+_json(SolutionCase.params, dict, "Tham số sizing của hồ sơ giải pháp", nullable=False)

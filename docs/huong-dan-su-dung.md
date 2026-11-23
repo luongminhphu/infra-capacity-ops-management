@@ -129,6 +129,9 @@ Khu vực pre-sale: chuẩn hoá quote của hãng, sau đó là phương án gi
 - *Chuẩn hoá BOM*: tải file cấu hình của hãng (Dell, Cisco, HPE…), xuất một file Excel trình bày chuẩn. Không lưu.
 - *Báo giá hãng*: tải quote .xlsx và lưu lại ở dạng chuẩn (giá list / % giảm / net, loại chi phí từng dòng). Đọc lại đầu mục,
   số lượng, loại chi phí rồi bấm *Xác nhận đã kiểm tra*. Xuất Excel chuẩn hoặc PDF tóm tắt. Cần vai trò Chi phí.
+- *Phương án giải pháp*: tạo hồ sơ, nhập danh sách VM (tay hoặc Excel), thêm phương án A / B / C — chọn nền tảng, tick báo giá
+  hãng, chọn cấu hình host — rồi bấm *Lưu & tính lại*. Mỗi phương án cho biết đủ / thiếu bao nhiêu host, còn đủ khi mất 1 host không
+  và năm nào phải mở rộng.
 
 ## Hợp đồng & thanh toán
 

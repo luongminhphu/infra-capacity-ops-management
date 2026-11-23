@@ -115,7 +115,7 @@ Tiền lưu số nguyên VND (`shared/money.py`), ngoại tệ lưu kèm tỷ gi
 | PR | Nội dung |
 |---|---|
 | S1 | Báo giá hãng: lưu quote đã chuẩn hoá (dùng lại `bom.parse` + engine báo giá), phân loại chi phí, kiểm công thức, xuất Excel / PDF chuẩn, tab mới |
-| S2 | Hồ sơ giải pháp: nhu cầu VM (tay / Excel / cluster đang chạy), phương án A / B / C, profile host từ quote, kiểm đủ / thiếu bằng `size_profile` + `projection` |
+| S2 | Hồ sơ giải pháp: nhu cầu VM (tay / Excel), phương án A / B / C, profile host từ quote, kiểm đủ / thiếu bằng `size_profile` + `projection` — **xong** (`solution/cases.py`; hypervisor reserve theo nền tảng của phương án, kỳ đánh giá = số năm TCO) |
 | S3 | License (`platforms.py`, Windows `_packs`) + TCO 3–5 năm + bảng so sánh + kết luận + biểu đồ + PDF / Excel ở Trung tâm báo cáo |
 
 ## 7. Quyết định của chủ sản phẩm (23/11/2026)

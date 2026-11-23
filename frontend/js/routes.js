@@ -115,6 +115,8 @@ const PAGES = [
       desc: 'Tải BOM thô (Dell Solutions Configurator, Cisco CCW, HPE, Excel thường) → xuất Excel chuyên nghiệp theo đầu mục, có tóm tắt cấu hình và giá.', scope: [] },
     { id: 'sol-quotes', feature: 'bom', spendRole: 'viewer', view: 'solquotes', icon: 'file-badge', label: 'Báo giá hãng', title: 'Báo giá hãng',
       desc: 'Quote của hãng (Dell, Cisco, HPE…) lưu ở dạng chuẩn: cấu hình, giá list / % giảm / net, loại chi phí — đầu vào phương án giải pháp và TCO.', scope: [] },
+    { id: 'sol-cases', feature: 'bom', spendRole: 'viewer', view: 'solcases', icon: 'git-compare', label: 'Phương án giải pháp', title: 'Phương án giải pháp',
+      desc: 'Nhu cầu VM + phương án A / B / C gắn báo giá hãng: đủ / thiếu host, N+x, năm phải mở rộng theo engine sizing.', scope: [] },
     { id: 'spend-quotes', feature: 'spend', spendRole: 'viewer', view: 'spend', sub: 'quotes', icon: 'scale', label: 'So sánh báo giá', title: 'So sánh báo giá',
       desc: 'Gói nhiều báo giá: đọc file Excel / Word / PDF scan, kiểm tra công thức tiền, so sánh từng hạng mục, phiếu đánh giá NCC, chọn NCC.', scope: [] },
     { id: 'spend-quote-layouts', feature: 'spend', spendRole: 'viewer', view: 'spend', sub: 'quote-layouts', icon: 'scan-search', label: 'Mẫu báo giá đã học', title: 'Mẫu báo giá đã học',
@@ -189,7 +191,7 @@ const MENU = [
     { key: 'procure', label: 'Mua sắm', icon: 'shopping-cart', tabs: [
       ['spend-vendors', '', 'Nhà cung cấp'], ['spend-quotes', 'quotes', 'So sánh báo giá'], ['spend-quote-layouts', 'layouts', 'Mẫu báo giá đã học'],
       ['spend-proposals', 'proposals', 'Tờ trình'], ['spend-renovations', 'renovations', 'Cải tạo văn phòng']] },
-    { key: 'solution', label: 'Giải pháp & báo giá', icon: 'briefcase-business', tabs: [['bom', '', 'Chuẩn hoá BOM'], ['sol-quotes', 'quotes', 'Báo giá hãng']] },
+    { key: 'solution', label: 'Giải pháp & báo giá', icon: 'briefcase-business', tabs: [['bom', '', 'Chuẩn hoá BOM'], ['sol-quotes', 'quotes', 'Báo giá hãng'], ['sol-cases', 'cases', 'Phương án giải pháp']] },
     { key: 'contracts', label: 'Hợp đồng & thanh toán', icon: 'scroll-text', tabs: [['spend-contracts', '', 'Hợp đồng'], ['spend-payments', 'payments', 'Đợt thanh toán']] },
   ] },
   { label: 'Hệ thống', domain: 'system', entries: [
@@ -288,6 +290,7 @@ const VIEWS = {
   archive: { section: '#viewArchive', render: () => callIf('renderArchiveView') },
   bom: { section: '#viewBom', module: 'bom', render: () => callIf('renderBomView') },
   solquotes: { section: '#viewSolQuotes', module: 'bom', render: () => callIf('renderSolQuotesView') },
+  solcases: { section: '#viewSolCases', module: 'bom', render: () => callIf('renderSolCasesView') },
   settings: { section: '#viewSettings',
     sub: { get: () => appState.settingsSub || 'criteria', set: (s) => { appState.settingsSub = s || 'criteria'; }, fallback: 'settings' },
     // Settings tabs whose panel is built by a view module when shown.

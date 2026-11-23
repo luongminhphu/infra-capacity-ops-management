@@ -109,3 +109,74 @@ def test_rights_exports_and_delete(app_, admin, editor):
     assert editor.get(f"/api/solution/quotes/{q['id']}").status_code == 404
     assert editor.post("/api/solution/quotes", files={"file": ("a.pdf", b"%PDF-1.7 x")}).status_code == 415
     _clean()
+
+
+# ---------------------------------------------------------------- S2: hồ sơ giải pháp, phương án A / B / C
+def _clean_cases():
+    from app.solution.models import SolutionCase
+    db = SessionLocal()
+    db.query(SolutionCase).delete()
+    db.commit()
+    db.close()
+
+
+def test_host_profile_read_from_a_server_summary():
+    from app.solution.cases import host_profile_of
+    assert host_profile_of([["CPU", "2 × Intel Xeon 6 Performance 6515P 2.3G, 16C/32T"], ["RAM", "256 GB (8 × 32GB RDIMM)"]]) == \
+        {"sockets": 2, "coresPerSocket": 16, "ramGB": 256}
+    assert host_profile_of([["CPU", "2 × Intel Xeon-Gold 6430 2.1GHz 32-core 270W"], ["RAM", "1 TB (16 × 64GB)"]]) == \
+        {"sockets": 2, "coresPerSocket": 32, "ramGB": 1024}
+    assert host_profile_of([["Model", "x"]]) == {"sockets": None, "coresPerSocket": None, "ramGB": None}
+
+
+def test_case_options_capacity_check_against_the_quote(app_, editor):
+    """20 VM × (4 vCPU, 16 GB); host 2×16C / 256 GB (Dell quote, 2 servers); defaults: 3:1, HT 2, RAM 1:1, 80 %, +20 %, N+1,
+    15 % / year over 5 years, VMware reserve 2 cores / 16 GB. Per host: 144 vCPU / 192 GB at 80 % → RAM binds:
+    384 GB / 192 = 2 hosts + 1 = 3 needed. Year 2: 320 × 1.15² = 423 GB → 3 + 1 = 4 hosts."""
+    _clean(); _clean_cases()
+    dell = _upload(editor, dell_configurator())
+    srv = next(c for c in dell["configs"] if c["category"] == "server")
+    c = editor.post("/api/solution/cases", json={"name": "Core Banking 2027", "customer": "Khách A"}).json()
+    assert c["params"]["tco_years"] == 5 and c["options"] == []
+    body = {"rowVersion": c["rowVersion"], "vms": [{"name": "APP", "qty": 20, "vcpu": 4, "ramGB": 16, "diskGB": 100}],
+            "options": [{"name": "Dell R770", "platform": "vmware", "quoteIds": [dell["id"]], "hostConfigId": srv["id"]},
+                        {"name": "Dell R770 × 3", "platform": "vmware", "quoteIds": [dell["id"]], "hostConfigId": srv["id"], "hosts": 3},
+                        {"name": "Dell R770 × 5", "platform": "vmware", "quoteIds": [dell["id"]], "hostConfigId": srv["id"], "hosts": 5}]}
+    r = editor.put(f"/api/solution/cases/{c['id']}", json=body)
+    assert r.status_code == 200, r.text
+    a, b, c5 = r.json()["options"]
+    assert [o["label"] for o in (a, b, c5)] == ["A", "B", "C"]
+    assert a["host"] == {"sockets": 2, "coresPerSocket": 16, "ramGB": 256, "hosts": 2} and a["fromQuote"]["hosts"] == 2
+    assert (a["check"]["hostsNeeded"], a["check"]["gap"], a["check"]["level"], a["check"]["binding"]) == (3, -1, "bad", "RAM")
+    assert a["verdict"].startswith("Thiếu 1 host: cần 3, báo giá có 2")
+    assert (b["check"]["gap"], b["check"]["expandYear"], b["check"]["level"]) == (0, 2, "warn")
+    assert round(b["check"]["ramPct"], 1) == 53.3 and round(b["check"]["failure"]["ramPct"], 1) == 80.0 and b["check"]["failure"]["ok"]
+    assert (c5["check"]["expandYear"], c5["check"]["level"]) == (None, "ok") and c5["verdict"] == "Đủ cho 5 năm, kể cả N+1, dư 2 host."
+    assert a["quotes"][0]["total"] == 34700 and r.json()["demand"]["ramPlannedGB"] == 384
+    # Nutanix reserves 4 cores / 48 GB per host: 208 GB usable → 384 / 166,4 → 3 + 1 = 4 hosts with the same servers
+    r2 = editor.put(f"/api/solution/cases/{c['id']}", json={"rowVersion": r.json()["rowVersion"],
+                    "options": [{"id": b["id"], "platform": "nutanix", "quoteIds": [dell["id"]], "hostConfigId": srv["id"], "hosts": 3}]})
+    (only,) = r2.json()["options"]
+    assert only["id"] == b["id"] and only["label"] == "A" and only["check"]["hostsNeeded"] == 4
+    assert editor.get("/api/solution/cases").json()["items"][0]["options"] == 1
+    _clean(); _clean_cases()
+
+
+def test_case_validation_lock_and_rights(app_, editor):
+    _clean(); _clean_cases()
+    c = editor.post("/api/solution/cases", json={"name": "X"}).json()
+    put = lambda body: editor.put(f"/api/solution/cases/{c['id']}", json={"rowVersion": c["rowVersion"], **body})  # noqa: E731
+    assert put({"params": {"cpu_ratio": 0}}).status_code == 400
+    assert put({"vms": [{"name": "a", "vcpu": -1}]}).status_code == 400
+    assert put({"options": [{"quoteIds": [999999]}]}).json()["detail"] == "Báo giá hãng không tồn tại."
+    assert put({"options": [{}] * 5}).json()["detail"] == "Tối đa 4 phương án."
+    assert put({"options": [{"hosts": 0}]}).json()["detail"] == "Số host phải là số nguyên từ 1 đến 500."
+    ok = put({"name": "Y"})
+    assert ok.status_code == 200 and ok.json()["name"] == "Y"
+    assert put({"name": "Z"}).status_code == 409                                          # stale rowVersion
+    viewer = _login(app_, "viewer1")
+    assert viewer.get(f"/api/solution/cases/{c['id']}").status_code == 200
+    assert viewer.put(f"/api/solution/cases/{c['id']}", json={"rowVersion": 2}).status_code == 403
+    assert editor.post("/api/solution/cases", json={"name": " "}).status_code == 400
+    assert editor.delete(f"/api/solution/cases/{c['id']}").json() == {"ok": True}
+    _clean_cases()

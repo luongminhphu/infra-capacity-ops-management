@@ -33,7 +33,7 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | | **Hệ thống & Owner** | Hệ thống · VM chưa có owner · Chi phí theo hệ thống (showback) |
 | Tài chính | **Ngân sách** | Tổng quan ngân sách · Opex · Capex · Ngân sách năm sau |
 | | **Mua sắm** | Nhà cung cấp · So sánh báo giá · Mẫu báo giá đã học · Tờ trình · Cải tạo văn phòng |
-| | **Giải pháp & báo giá** | Chuẩn hoá BOM · Báo giá hãng (pre-sale: quote của hãng ở dạng chuẩn, đầu vào phương án giải pháp và TCO) |
+| | **Giải pháp & báo giá** | Chuẩn hoá BOM · Báo giá hãng · Phương án giải pháp (pre-sale: quote của hãng ở dạng chuẩn, phương án A / B / C kiểm đủ / thiếu host) |
 | | **Hợp đồng & thanh toán** | Hợp đồng · Đợt thanh toán |
 | Hệ thống | **Báo cáo** | Trung tâm báo cáo · Kho báo cáo |
 | | **Cài đặt** | *Ngưỡng & thông báo*: Tiêu chí & ngưỡng · Ngưỡng backup · Cảnh báo · Chi phí & nhắc hạn — *Dữ liệu*: Nguồn dữ liệu · Tính năng · AI & MCP — *Owner*: Gán owner tự động · Rà soát owner — *Truy cập*: Người dùng & quyền · Đăng nhập & bảo mật · Thương hiệu |
@@ -272,6 +272,25 @@ cho phương án giải pháp và TCO (thiết kế `docs/design/solution-quotes
 - Xuất **Excel chuẩn** (cùng định dạng Chuẩn hoá BOM, thêm hãng / số / ngày / hiệu lực báo giá) và **PDF tóm tắt** một trang
   (tổng, cấu hình, theo loại chi phí, điểm cần kiểm tra). Có lối tắt ở Trung tâm báo cáo → *Báo cáo theo hồ sơ*.
 - Quyền theo vai trò Chi phí (vì có giá net / % giảm của hãng): *Xem* xem và xuất, *Biên tập* tải lên / sửa / xác nhận / xoá.
+
+**Phương án giải pháp (Giải pháp & báo giá → Phương án giải pháp, `#/solution/cases`)** — một hồ sơ = một nhu cầu VM + một bộ giả
+định sizing, chung cho 2–4 phương án A / B / C:
+- **Nhu cầu VM**: nhập tay hoặc tải .xlsx / .csv cùng mẫu trang Sizing (Tên, SL, vCPU, RAM, Disk). Không lấy từ cluster đang chạy
+  (quyết định 23/11/2026).
+- **Giả định**: vCPU : luồng CPU, HT, vRAM : RAM, mức dùng tối đa, dự phòng nhu cầu, N+x, số host tối thiểu, tăng trưởng / năm,
+  kỳ đánh giá 3 hoặc 5 năm — cùng ý nghĩa và giới hạn với trang Sizing. Phần dành cho hypervisor mỗi host lấy theo **nền tảng của
+  từng phương án** (VMware / Hyper-V 2 core · 16 GB, Proxmox 4 core · 32 GB, Nutanix CVM 4 core · 48 GB).
+- **Phương án**: tên, nền tảng, các báo giá hãng (tick ở danh sách Báo giá hãng) và **cấu hình host** chọn từ một cấu hình máy chủ
+  của báo giá đã tick. Socket × core và RAM / host đọc từ hộp thông số của báo giá (vd "2 × … 16C/32T", "256 GB"); số host = số
+  máy trong báo giá. Ô nhập tay thắng giá trị đọc được (để thử "nếu mua 5 máy").
+- **Kiểm đủ / thiếu** (engine sizing, không tính riêng): số host cần (`size_profile`, kể cả N+x, nêu CPU hay RAM là giới hạn), mức
+  dùng CPU / RAM với số host của phương án, mất x host còn gánh được không, số host cần theo từng năm khi tăng trưởng
+  (`projection`) → năm phải mở rộng. Mức: **AN TOÀN** đủ hết kỳ · **THEO DÕI** đủ hiện tại, thiếu trước khi hết kỳ ·
+  **CẢNH BÁO** thiếu ngay hoặc mất x host thì không gánh được.
+- **So sánh phương án**: bảng cạnh nhau (nền tảng, cấu hình, số host / cần, core · RAM, mức dùng, N+x, năm mở rộng, kết luận, tổng
+  báo giá). Kết luận của hồ sơ theo phương án tốt nhất. Giá là tổng báo giá cho số máy trong báo giá — số host nhập tay khác thì ghi
+  "(báo giá N)"; chi phí theo năm và TCO ở bước sau (S3).
+- Quyền như Báo giá hãng (vai trò Chi phí). Lưu một lần bằng *Lưu & tính lại* (có khoá phiên bản).
 
 Mục và tab của module đang tắt (Cài đặt → Tính năng) hoặc không đủ quyền (vai trò Chi phí) sẽ tự ẩn.
 Các thành phần dùng chung (`frontend/js/ui.js`) giúp mọi trang thống nhất: pill 4 trạng thái, dòng trạng thái, hộp xác
