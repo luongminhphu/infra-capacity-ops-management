@@ -32,7 +32,8 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | Danh mục | **Kiểm kê** | Host & VM · Thông số host · HĐH guest · Thiết bị Data Center |
 | | **Hệ thống & Owner** | Hệ thống · VM chưa có owner · Chi phí theo hệ thống (showback) |
 | Tài chính | **Ngân sách** | Tổng quan ngân sách · Opex · Capex · Ngân sách năm sau |
-| | **Mua sắm** | Nhà cung cấp · So sánh báo giá · Chuẩn hoá BOM · Tờ trình · Cải tạo văn phòng |
+| | **Mua sắm** | Nhà cung cấp · So sánh báo giá · Tờ trình · Cải tạo văn phòng |
+| | **Giải pháp & báo giá** | Chuẩn hoá BOM (pre-sale / sale SI: dựng cấu hình, báo giá cho khách hàng — mở rộng dần) |
 | | **Hợp đồng & thanh toán** | Hợp đồng · Đợt thanh toán |
 | Hệ thống | **Báo cáo** | Trung tâm báo cáo · Kho báo cáo |
 | | **Cài đặt** | *Ngưỡng & thông báo*: Tiêu chí & ngưỡng · Ngưỡng backup · Cảnh báo · Chi phí & nhắc hạn — *Dữ liệu*: Nguồn dữ liệu · Tính năng · AI & MCP — *Owner*: Gán owner tự động · Rà soát owner — *Truy cập*: Người dùng & quyền · Đăng nhập & bảo mật · Thương hiệu |

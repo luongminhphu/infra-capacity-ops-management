@@ -183,8 +183,9 @@ const MENU = [
     { key: 'budget', label: 'Ngân sách', icon: 'wallet', tabs: [
       ['spend-overview', '', 'Tổng quan ngân sách'], ['spend-opex', 'opex', 'Opex'], ['spend-capex', 'capex', 'Capex'], ['spend-plan', 'plan', 'Ngân sách năm sau']] },
     { key: 'procure', label: 'Mua sắm', icon: 'shopping-cart', tabs: [
-      ['spend-vendors', '', 'Nhà cung cấp'], ['spend-quotes', 'quotes', 'So sánh báo giá'], ['bom', 'bom', 'Chuẩn hoá BOM'],
+      ['spend-vendors', '', 'Nhà cung cấp'], ['spend-quotes', 'quotes', 'So sánh báo giá'],
       ['spend-proposals', 'proposals', 'Tờ trình'], ['spend-renovations', 'renovations', 'Cải tạo văn phòng']] },
+    { key: 'solution', label: 'Giải pháp & báo giá', icon: 'briefcase-business', tabs: [['bom', '', 'Chuẩn hoá BOM']] },
     { key: 'contracts', label: 'Hợp đồng & thanh toán', icon: 'scroll-text', tabs: [['spend-contracts', '', 'Hợp đồng'], ['spend-payments', 'payments', 'Đợt thanh toán']] },
   ] },
   { label: 'Hệ thống', entries: [
@@ -200,7 +201,7 @@ const MENU = [
 /* Paths of tabs that moved in the 21/11/2026 regrouping (links in e-mails, bookmarks, docs). */
 const PATH_ALIASES = {
   'health/config': 'infra-config', 'health/lifecycle': 'infra-lifecycle',
-  'simulate/license': 'lic-whatif', 'assets/inventory': 'inventory', 'docs/reports': 'reports',
+  'simulate/license': 'lic-whatif', 'assets/inventory': 'inventory', 'docs/reports': 'reports', 'procure/bom': 'bom',
 };
 
 const callIf = (name, ...args) => { if (typeof window[name] === 'function') window[name](...args); };
