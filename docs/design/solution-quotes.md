@@ -1,6 +1,6 @@
 # Thiết kế: Giải pháp & báo giá — báo giá hãng chuẩn hoá, phương án giải pháp, so sánh A / B / C + TCO
 
-Trạng thái: **bản đề xuất 23/11/2026, chờ chủ sản phẩm duyệt.** Phạm vi do chủ sản phẩm chốt cùng ngày:
+Trạng thái: **đã duyệt 23/11/2026** (quyết định ở mục 7). Phạm vi do chủ sản phẩm chốt cùng ngày:
 
 1. **Chuẩn hoá báo giá của hãng** (Cisco, HPE, Dell, …) về một định dạng chuẩn.
 2. **Thiết kế giải pháp kỹ thuật** dựa trên sizing và license calculator **đã có**.
@@ -115,11 +115,14 @@ Tiền lưu số nguyên VND (`shared/money.py`), ngoại tệ lưu kèm tỷ gi
 | S2 | Hồ sơ giải pháp: nhu cầu VM (tay / Excel / cluster đang chạy), phương án A / B / C, profile host từ quote, kiểm đủ / thiếu bằng `size_profile` + `projection` |
 | S3 | License (`platforms.py`, Windows `_packs`) + TCO 3–5 năm + bảng so sánh + kết luận + biểu đồ + PDF / Excel ở Trung tâm báo cáo |
 
-## 7. Câu hỏi cần chủ sản phẩm chốt
+## 7. Quyết định của chủ sản phẩm (23/11/2026)
 
-1. **Nguồn nhu cầu VM**: ngoài nhập tay / Excel, có cần "lấy từ cluster đang chạy trong ICO" ngay ở S2 (bài toán làm mới /
-   mở rộng hạ tầng hiện có) không?
-2. **Định dạng chuẩn**: giữ Excel hiện tại của Chuẩn hoá BOM và thêm cột thương mại (list / % giảm / net, loại chi phí), hay có
-   mẫu báo giá chuẩn của công ty cần theo?
-3. **TCO**: chỉ chi phí từ quote + license + bảo hành, hay thêm điện / rack / vận hành (cần đơn giá do người dùng nhập)?
-4. **Tiền tệ**: quote USD quy đổi một tỷ giá cho cả hồ sơ, hay tỷ giá riêng từng quote?
+1. **Nguồn nhu cầu VM**: nhập tay và file Excel. **Không** lấy từ cluster đang chạy.
+2. **Định dạng chuẩn**: giữ Excel hiện tại của Chuẩn hoá BOM, trau chuốt cho chuẩn chỉnh, chuyên nghiệp. Thêm cột thương mại
+   (giá list, % giảm, loại chi phí) khi quote có số liệu đó.
+3. **TCO**: chỉ chi phí từ quote, license và bảo hành. **Không** tính điện / rack / vận hành.
+4. **Tiền tệ**: **một tỷ giá cho cả hồ sơ** giải pháp (S2 / S3). Báo giá hãng lưu theo tiền tệ gốc, không có tỷ giá riêng.
+
+Ghi chú khi làm S1:
+- Dùng lại cờ tính năng `bom` (đổi nhãn thành "Giải pháp & báo giá"), không thêm cờ `solution`.
+- Quyền đi theo vai trò Chi phí: xem = `viewer`, sửa = `editor`. Lý do: báo giá hãng có giá net / % giảm.
