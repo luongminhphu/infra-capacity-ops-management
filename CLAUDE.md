@@ -10,7 +10,7 @@ Tổng quan + triển khai trong `README.md`; chi tiết nghiệp vụ từng t�
 ## Stack
 
 - **Backend**: Python 3.12, FastAPI, SQLAlchemy 2.0, PostgreSQL 16 (test dùng SQLite),
-  pyVmomi (vCenter), urllib (NetBackup REST), WeasyPrint (PDF), openpyxl (Excel),
+  pyVmomi (vCenter), urllib (NetBackup REST), WeasyPrint (PDF), openpyxl (Excel), pdfplumber (đọc bảng PDF có lớp chữ),
   python-jose + bcrypt (JWT cookie), Microsoft Entra ID OIDC (`auth_entra.py`).
 - **Frontend**: HTML + vanilla JS + CSS, **không có build step** (`frontend/`). FastAPI phục vụ
   luôn file tĩnh trên cùng port với API.

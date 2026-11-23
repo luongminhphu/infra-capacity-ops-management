@@ -206,10 +206,7 @@ PDF_MAX_PAGES = 30
 def read_pdf(data: bytes) -> Extracted:
     """Tables of a PDF with a text layer (exported from Excel / Word) — no AI, numbers exact. A scan has no text
     layer: no lines and a message, the caller falls back to the AI."""
-    try:
-        import pdfplumber
-    except ImportError:                   # optional dependency: without it every PDF goes to the AI
-        return Extracted(message="Máy chủ chưa có thư viện đọc PDF — đọc bằng AI.")
+    import pdfplumber
     try:
         rows: List[List[Any]] = []
         with pdfplumber.open(io.BytesIO(data)) as pdf:

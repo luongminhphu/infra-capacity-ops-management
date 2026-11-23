@@ -1,8 +1,6 @@
 """Quotation table layouts (ICO quote parsing B1–B4): golden set, reconcile, layout switch, vendor memory."""
 from decimal import Decimal as D
 
-import pytest
-
 from app.spend import quote_eval, quote_layout as ql
 from app.spend import quotes as qm
 from test_spend_opex import app_, editor  # noqa: F401  (fixtures)
@@ -97,7 +95,6 @@ def _pdf(rows):
 
 
 def test_pdf_text_layer_is_read_without_ai(editor):
-    pytest.importorskip("pdfplumber")
     rows = [[f"{c:,}".replace(",", ".") if isinstance(c, int) else c for c in r] for r in ROWS]
     ex = qm.read_pdf(_pdf(rows))
     assert ex.subtotal == D(210_000_000) and [l.seq for l in ex.lines][:2] == ["I", None]
