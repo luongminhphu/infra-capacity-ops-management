@@ -301,7 +301,7 @@ class TimingMiddleware:
         rid = request_id_from(scope)
         ctx = {"db_ms": 0.0, "db_queries": 0, "request_id": rid}
         token = _request_ctx.set(ctx)
-        status_holder = {"status": 500}
+        status_holder = {"status": None}            # None until the response starts
         start = time.perf_counter()
 
         async def _send(message):
@@ -313,11 +313,19 @@ class TimingMiddleware:
 
         try:
             await self.app(scope, receive, _send)
+        except Exception:
+            # Unhandled error: log it under this request id (Hệ thống → Nhật ký) and answer the 500 ourselves, so the
+            # response carries X-Request-ID — Starlette's own 500 page is sent outside this middleware without it.
+            logging.getLogger("ico.obs").exception("Unhandled error on %s %s", scope.get("method"), scope["path"])
+            if status_holder["status"] is not None:
+                raise
+            from starlette.responses import JSONResponse
+            await JSONResponse({"detail": None}, status_code=500)(scope, receive, _send)
         finally:
             ms = (time.perf_counter() - start) * 1000
             route = scope.get("route")
             template = getattr(route, "path_format", None) or getattr(route, "path", None) or "(unmatched)"
-            record_request(scope.get("method", "GET"), template, status_holder["status"], ms, ctx["db_ms"], ctx["db_queries"])
+            record_request(scope.get("method", "GET"), template, status_holder["status"] or 500, ms, ctx["db_ms"], ctx["db_queries"])
             _request_ctx.reset(token)
 
 
