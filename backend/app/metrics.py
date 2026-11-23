@@ -144,9 +144,13 @@ def series(db: Session, kind: str, entities: Sequence[str], metric: str, since: 
     return out
 
 
+MAX_FORECAST_DAYS = 3650     # beyond 10 years a "full date" means nothing (and huge values overflow datetime)
+
+
 def linear_forecast(points: Sequence[Tuple[dt.datetime, float]], limit: float, min_days: float = 3.0) -> Optional[Dict[str, float]]:
     """Least-squares trend of a growing value; {"perDay", "daysToLimit"} or None when there is too little
-    history (< min_days) or no growth. daysToLimit is measured from the last point."""
+    history (< min_days) or no growth. daysToLimit is measured from the last point; None when the trend
+    reaches the limit only after MAX_FORECAST_DAYS (a near-flat series)."""
     if len(points) < 3:
         return None
     t0 = points[0][0]
@@ -163,4 +167,5 @@ def linear_forecast(points: Sequence[Tuple[dt.datetime, float]], limit: float, m
     if slope <= 0:
         return {"perDay": slope, "daysToLimit": None}
     last_fit = my + slope * (xs[-1] - mx)
-    return {"perDay": slope, "daysToLimit": max(0.0, (limit - last_fit) / slope)}
+    days = max(0.0, (limit - last_fit) / slope)
+    return {"perDay": slope, "daysToLimit": days if days <= MAX_FORECAST_DAYS else None}

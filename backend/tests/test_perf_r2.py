@@ -36,6 +36,19 @@ def test_request_id_is_generated_echoed_or_replaced(client):
     assert bad != "x\" injected=1 " + "a" * 10 and len(bad) == 16                # never echoes unsafe text
 
 
+def test_unhandled_error_answers_500_with_request_id(caplog):
+    from fastapi import FastAPI
+    app = FastAPI()
+
+    @app.get("/api/boom")
+    def boom():
+        raise RuntimeError("boom")
+    app.add_middleware(observability.TimingMiddleware)
+    r = TestClient(app).get("/api/boom", headers={"X-Request-ID": "trace-abc12345"})
+    assert r.status_code == 500 and r.headers["x-request-id"] == "trace-abc12345" and r.json() == {"detail": None}
+    assert any(rec.exc_info and "Unhandled error on GET /api/boom" in rec.getMessage() for rec in caplog.records)
+
+
 def test_log_filter_tags_records_with_the_job_id():
     rec = logging.LogRecord("t", logging.INFO, __file__, 1, "m", None, None)
     f = observability.RequestIdLogFilter()

@@ -82,3 +82,7 @@ def test_linear_forecast_days_to_full():
     assert metrics.linear_forecast([(NOW, 1), (NOW + dt.timedelta(hours=1), 2), (NOW + dt.timedelta(hours=2), 3)], 10) is None  # < 3 days
     flat = [(NOW + dt.timedelta(days=d), 500 - d) for d in range(10)]
     assert metrics.linear_forecast(flat, 1000)["daysToLimit"] is None         # shrinking: never full
+    # near-flat (Proxmox / Nutanix noise): +1e-7 GB/day would be ~95 billion days → overflowed datetime, now None
+    noise = [(NOW + dt.timedelta(days=d), 500 + d * 1e-7) for d in range(10)]
+    f = metrics.linear_forecast(noise, 10000)
+    assert f["perDay"] > 0 and f["daysToLimit"] is None
