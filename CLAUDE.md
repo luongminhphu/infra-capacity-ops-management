@@ -120,7 +120,10 @@ VCENTER_1_DEMO=true NETBACKUP_1_DEMO=true ...
    Trạng thái luôn là 4 mức AN TOÀN / THEO DÕI / CẢNH BÁO / VƯỢT NGƯỠNG, hiển thị bằng glyph + nhãn (`uiPill`,
    `status_pill`); nhãn trung tính dùng `uiTag`. Số hiển thị kiểu vi-VN (`1.234,5`) qua helper (`fmtNum`, `uiNumber`,
    `vn_num`) — MASTER §4. Web: đọc MASTER; PDF / Excel: skill `hsc-design-system` và `pdf-report`.
-   Quyết định design mới (màu, font, mật độ, thành phần) phải tra `ui-ux-pro-max` trước — xem mục Skill bên dưới.
+   **Bảng màu và font web không ràng buộc** (chủ sản phẩm, 23/11/2026): được đề xuất thay khi đẹp, cân đối, hài hoà hơn với
+   thị giác — điều kiện cứng còn lại: WCAG 2.2 AA, font có subset `vietnamese` tự host, 4 mức trạng thái glyph + nhãn. Đổi
+   thì sửa `tokens.css` + MASTER (ghi lý do) + `DESIGN.md` trong cùng thay đổi; `ui-ux-pro-max` là nguồn tham khảo, không phải
+   bước duyệt. Báo cáo PDF / Excel vẫn giữ HSC.
    Form / nhãn / nút / bố cục web theo MASTER §6 “Form, nhãn và độ dài chữ” (skill `web-layout`): ô cùng hàng thẳng hàng,
    nhãn một dòng (tên + đơn vị, không “(tuỳ chọn)”), không cắt chữ thiết yếu, không cuộn ngang ở 390 px, chọn file qua
    `uiDropzone`. Sửa giao diện thì chạy `ui_audit.js` của skill đó ở 1440 + 390 px.
@@ -219,8 +222,13 @@ Hợp nhất dữ liệu theo serial / service tag và IP (Hồ sơ thiết bị
   `GEMINI_API_KEY`; không đặt thì do chính phiên Claude xử lý.
 - `impeccable` — rà / chấm / đánh bóng giao diện web (`/impeccable audit|critique|polish|harden|typeset|layout …`) + 5 subagent
   `.claude/agents/impeccable-*.md`. Nguồn `pbakaus/impeccable` (Apache-2.0, commit `b49177d`, skill 4.10.0, engine 0.1.27;
-  `LICENSE.txt` / `NOTICE.md` kèm theo), ghim hash trong `skills-lock.json`. **Không** cài hook (SessionStart / PostToolUse / Stop) —
-  bật bằng `/impeccable hooks on` chỉ khi chủ sản phẩm đồng ý. Lần chạy đầu launcher `scripts/impeccable` **tải một engine nhị phân**
+  `LICENSE.txt` / `NOTICE.md` kèm theo), ghim hash trong `skills-lock.json`. **Hook detector đang bật** (chủ sản phẩm duyệt 23/11/2026):
+  khai trong `.claude/settings.json` (commit) — SessionStart, PostToolUse `Edit|Write` (lỗi rõ ràng ngay sau mỗi lần sửa file
+  giao diện), Stop (rà đủ luật một lần cuối lượt) — và `hook.enabled` trong `.impeccable/config.json`. Phát hiện của hook là thật
+  thì sửa; báo nhầm thì ghi ngoại lệ hẹp nhất qua `/impeccable hooks ignore-value … --reason`, không tắt cả luật / cả file khi
+  chưa hỏi. Tắt: `/impeccable hooks off`. Bối cảnh cho Impeccable: `PRODUCT.md` (người dùng, mục đích, nguyên tắc sản phẩm) và
+  `DESIGN.md` + `.impeccable/design.json` (bản đọc được của MASTER + `tokens.css`) ở gốc repo — sửa MASTER / token thì chạy lại
+  `/impeccable document` trong cùng thay đổi. Lần chạy đầu launcher `scripts/impeccable` **tải một engine nhị phân**
   về `~/.impeccable/bin/` (kiểm SHA-256 theo `scripts/engine-checksums.txt`). Với ICO: `design-system/ico/MASTER.md` vẫn là nguồn sự
   thật — kết luận của Impeccable là đề xuất, không tự đổi token / font / bảng màu (quy tắc 6); trang “Vận hành / Đọc” giữ tiết chế.
 - `find-skills` — tìm skill trong hệ sinh thái `npx skills` (`vercel-labs/skills`, MIT, pin trong `skills-lock.json`). **Quy tắc cài skill mới của dự án** (thay Step 6 của skill): không dùng `-g` / `-y`; tải về thư mục tạm, đọc toàn bộ nội dung (script, hook, `allowed-tools`) trước, chỉ cài vào `.claude/skills/` sau khi chủ sản phẩm đồng ý, ghi nguồn + hash vào `skills-lock.json`, kèm giấy phép.

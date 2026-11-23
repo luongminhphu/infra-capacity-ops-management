@@ -14,6 +14,9 @@
      lục / hổ phách / đỏ và font tiếng Việt đều khớp. Nguồn từng quyết định ghi ở cột **Nguồn** bên dưới.
    - **Báo cáo PDF / Excel:** **HSC Design System** (màu HSC, Inter) — xem §9. Không chép màu web sang báo cáo và ngược lại.
    Cả hai đều phải đạt WCAG 2.2 AA.
+   - **Bảng màu và font web không còn là ràng buộc** (chủ sản phẩm, 23/11/2026): “Phòng máy” là lựa chọn hiện tại, được thay
+     bằng đề xuất đẹp, cân đối, hài hoà hơn. Giữ cứng: WCAG 2.2 AA, font có subset `vietnamese` tự host, §3 (4 mức trạng thái
+     glyph + nhãn), §4 số vi-VN. Mỗi lần đổi ghi lý do vào bảng tương ứng; `ui-ux-pro-max` là nguồn tham khảo.
 2. **Kết luận trước, bằng chứng sau.** Trang tổng quan và báo cáo mở bằng một câu kết luận + trạng thái.
 3. **Danh sách → chi tiết, không rời trang.** Mọi đối tượng có thể xử lý (việc, Opex, hợp đồng, báo giá, host, VM)
    mở ở khung chi tiết bên phải; < 1024 px thì chi tiết chiếm toàn màn.
