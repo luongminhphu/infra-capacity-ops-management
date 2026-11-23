@@ -1891,7 +1891,7 @@ hoạch backup) hoặc volume `ico_files` trong docker-compose. File lưu dướ
     - *Bỏ dòng cộng nhóm / cộng trang* — “Cộng mục A”, “Cộng trang / Chuyển sang trang sau” chép như dòng hàng;
     - *Bỏ hạng mục tuỳ chọn* — “Tuỳ chọn / Option” in trong bảng nhưng không cộng vào tổng.
     NCC in tổng mà không cách nào khớp: giữ dòng như bản chép để cảnh báo chỉ đúng chỗ lệch. Thẻ NCC ghi “Cách hiểu bảng: …”;
-    trong **Xem / sửa dòng**, ô **Cách hiểu bảng** liệt kê các cách khác (cộng ra bao nhiêu, khớp mấy số NCC ghi) để đổi
+    trong **Xem / sửa báo giá**, ô **Cách hiểu bảng** liệt kê các cách khác (cộng ra bao nhiêu, khớp mấy số NCC ghi) để đổi
     mà không gọi lại AI; dòng *Cộng dòng hàng · NCC ghi · lệch* tính lại ngay khi sửa. Dòng đã sửa tay thì không đổi cách
     hiểu được nữa (đọc lại file để chọn lại). Báo giá đọc trước bản này: bấm *Đọc PDF bằng AI* / *Đọc lại file* lại.
   - **Ghi nhớ theo NCC**: khi bấm **Đã kiểm tra** và dòng khớp *Trước VAT*, cách hiểu được lưu cho NCC + dạng bảng

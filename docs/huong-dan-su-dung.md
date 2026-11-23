@@ -116,7 +116,7 @@ Theo dõi Opex (chi phí định kỳ), Capex (dự án đầu tư) và lập ng
 
 ## Mua sắm
 
-Hồ sơ nhà cung cấp, so sánh báo giá, soạn tờ trình. Trong *Xem / sửa dòng* của một báo giá, ô *Cách hiểu bảng* đổi cách
+Hồ sơ nhà cung cấp, so sánh báo giá, soạn tờ trình. Trong *Xem / sửa báo giá* của một báo giá, ô *Cách hiểu bảng* đổi cách
 đọc bảng (giá trên dòng nhóm, gói × N…) mà không gọi lại AI; dòng *Cộng dòng hàng* cho biết còn lệch bao nhiêu với số NCC ghi.
 
 ## Giải pháp & báo giá

@@ -16,7 +16,7 @@ def test_golden_set_reads_without_hand_edits():
     by = {x["name"]: x["layout"] for x in r["rows"]}
     assert by["cmc_network_priced_groups"] == "Giá trên dòng nhóm"
     assert by["bundle_and_group_sums"] == "Bỏ dòng cộng nhóm / cộng trang + Gói × N, chi tiết cho 1 bộ"
-    assert by["hpt_vc_multiplied"] == "Như bản chép"
+    assert by["hpt_vc_multiplied"] == "Giữ nguyên các dòng đã đọc"
 
 
 def _opt_lines():

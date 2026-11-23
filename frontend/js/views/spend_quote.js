@@ -11,6 +11,13 @@ const QT_STATUS = { draft: ['na', 'Nháp'], comparing: ['warn', 'Đang so sánh'
 const QT_STATE = { pending: ['na', 'Chưa đọc'], extracted: ['warn', 'Chờ kiểm tra'], verified: ['ok', 'Đã kiểm tra'], failed: ['bad', 'Không đọc được'] };
 const QT_WS = { cabling: 'Cabling (gồm Hub)', network: 'Network', vc: 'Video Conference', other: 'Khác' };
 const QT_LINE = { item: 'Hàng', note: 'Chi tiết', discount: 'Chiết khấu', subtotal: 'Cộng', vat: 'VAT', total: 'Tổng' };   // short: the select column is narrow
+/* Check results from the backend (spend/quotes.check, spend/renovation): the code stays for filtering, people read the label. */
+const QT_FINDING = { MISSING: 'Thiếu số', LINE: 'Sai SL × đơn giá', LINEVAT: 'Lệch VAT dòng', SUBTOTAL: 'Lệch Trước VAT', VAT: 'Lệch VAT',
+  TOTAL: 'Lệch tổng', ZERO: 'Thành tiền 0', DUP: 'Trùng dòng', EMPTY: 'Chưa có dòng hàng', FX: 'Thiếu tỷ giá', LABEL: 'Sai tiêu đề',
+  NODATA: 'Thiếu dữ liệu', ESTIMATE: 'Lệch dự toán' };
+function qtFindingsHtml(list, tone) {
+  return list.length ? `<ul class="qt-findings">${list.map(x => `<li class="${tone || (x.severity === 'crit' ? 'crit' : 'warn')}"><b>${esc(QT_FINDING[x.code] || x.code)}</b> <span>${esc(x.message)}</span></li>`).join('')}</ul>` : '';
+}
 const QT_METHOD = { excel: 'đọc Excel', docx: 'đọc Word', pdf: 'đọc PDF', ai: 'đọc bằng AI', manual: 'nhập tay' };
 const VD_STATUS = { active: ['ok', 'Đang dùng'], paused: ['warn', 'Tạm ngừng'], blocked: ['bad', 'Không hợp tác'] };
 const qtNum = (v, d = 0) => uiNumber(v, d);
@@ -287,10 +294,10 @@ function qtTabQuotes(d) {
         <div class="sp-dl-item"><dt>File</dt><dd>${q.file ? `<a href="/api/spend/files/${encodeURIComponent(q.file.id)}" download>${esc(q.file.name)}</a>` : '—'}</dd></div>
       </dl>
       ${q.message ? `<p class="muted-sub">${esc(q.message)}</p>` : ''}
-      ${q.findings.length ? `<ul class="qt-findings">${q.findings.map(f => `<li class="${f.severity === 'crit' ? 'crit' : 'warn'}"><b>${esc(f.code)}</b> ${esc(f.message)}</li>`).join('')}</ul>`
+      ${q.findings.length ? qtFindingsHtml(q.findings)
         : (q.itemCount ? '<p class="qt-ok">Không phát hiện sai lệch công thức.</p>' : '')}
       <div class="sp-inline">
-        <button class="btn btn-ghost btn-sm" type="button" data-qt-act="lines" data-qid="${esc(q.id)}"><i data-lucide="table"></i>${canEdit ? 'Xem / sửa dòng' : 'Xem dòng'}</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-qt-act="lines" data-qid="${esc(q.id)}"><i data-lucide="table"></i>${canEdit ? 'Xem / sửa báo giá' : 'Xem báo giá'}</button>
         ${canEdit && q.file && (!pdf || q.method === 'pdf') ? `<button class="btn btn-ghost btn-sm" type="button" data-qt-act="extract" data-qid="${esc(q.id)}"><i data-lucide="refresh-cw"></i>Đọc lại file</button>` : ''}
         ${canEdit && pdf && q.method !== 'pdf' ? `<button class="btn btn-ghost btn-sm" type="button" data-qt-act="extract" data-qid="${esc(q.id)}"${d.aiEnabled ? '' : ' disabled title="AI chưa bật (Cài đặt → AI)"'}><i data-lucide="sparkles"></i>Đọc PDF bằng AI</button>` : ''}
         ${canEdit && q.state === 'extracted' ? `<button class="btn btn-primary btn-sm" type="button" data-qt-act="verify" data-qid="${esc(q.id)}"><i data-lucide="check"></i>Đã kiểm tra${crit ? ' (giữ lỗi của NCC)' : ''}</button>` : ''}
@@ -301,7 +308,7 @@ function qtTabQuotes(d) {
   const upload = canEdit ? `<div class="ct-upload"><div class="sp-h">Thêm báo giá</div>
       ${uiDropzone('qtFile', 'Chọn file báo giá', 'Excel, Word hoặc PDF', '.xlsx,.docx,.pdf')}
       <div class="sp-inline"><input type="text" id="qtVendor" list="qtVendorList" maxlength="255" placeholder="Nhà cung cấp (tên, tên viết tắt hoặc tên khác)">
-        <button class="btn btn-primary btn-sm" type="button" data-qt-act="upload"><i data-lucide="upload"></i>Upload</button></div>
+        <button class="btn btn-primary btn-sm" type="button" data-qt-act="upload"><i data-lucide="upload"></i>Tải lên</button></div>
       <p class="muted-sub">Excel / Word và PDF xuất từ Excel / Word được đọc ngay. PDF scan: bấm “Đọc PDF bằng AI” (chỉ khi quản trị đã bật AI) hoặc nhập dòng bằng tay. Mọi số đọc được phải được người kiểm tra trước khi chọn NCC.</p>
       <datalist id="qtVendorList">${vendors.map(v => `<option value="${esc(v.shortName || v.name)}">${esc(v.name)}</option>`).join('')}</datalist></div>` : '';
   return `${cards ? `<div class="qt-cards">${cards}</div>` : '<p class="empty-note">Chưa có báo giá.</p>'}${upload}<p class="src-result" id="qtMsg" role="status"></p>`;
@@ -596,13 +603,13 @@ async function qtOpenLines(qid) {
       ${f('deliveryTerms', 'Giao hàng', q.deliveryTerms, ' maxlength="500"')}${f('warrantyTerms', 'Bảo hành', q.warrantyTerms, ' maxlength="500"')}
       ${f('paymentTerms', 'Thanh toán', q.paymentTerms, ' maxlength="500"')}
     </div></form></details>
-    ${q.findings.length ? `<ul class="qt-findings">${q.findings.map(x => `<li class="${x.severity === 'crit' ? 'crit' : 'warn'}"><b>${esc(x.code)}</b> ${esc(x.message)}</li>`).join('')}</ul>` : ''}
+    ${qtFindingsHtml(q.findings)}
     <div class="table-scroll"><table class="data-table qt-lines${adv ? ' qt-adv' : ''}"><thead><tr><th>Loại</th><th>Mô tả</th><th>Model</th><th>ĐVT</th><th class="num">SL</th><th class="num">Đơn giá</th><th class="num">Thành tiền</th><th class="num ql-adv">VAT %</th><th class="num">Thuế GTGT</th><th class="num ql-adv">Số bộ</th>${ro ? '' : '<th></th>'}</tr></thead>
       <tbody id="qlBody">${(q.lines || []).map(l => qtLineRow(l, ro).replace('<tr data-line>', `<tr data-line${bad.has(l.id) ? ' class="qt-bad"' : ''}>`)).join('')}</tbody></table></div>
     <div class="qt-table-tools">${ro ? '' : '<button class="btn btn-ghost btn-sm" type="button" id="qlAdd"><i data-lucide="plus"></i>Thêm dòng</button>'}
       <label class="infra-check"><input type="checkbox" id="qlAdv"${adv ? ' checked' : ''}> Cột VAT % và Số bộ</label></div>
     <p class="muted-sub">Sửa cho khớp file gốc của NCC — không “sửa hộ” lỗi tính toán của NCC; lỗi đó cần NCC xác nhận lại. Lưu sẽ bỏ dấu “Đã kiểm tra”.</p>`;
-  uiPanelDialog(`Dòng báo giá — ${esc(q.vendorLabel)}`, body, `<div class="qt-recon" id="qlLive" role="status"></div>${layout}
+  uiPanelDialog(`Báo giá — ${esc(q.vendorLabel)}`, body, `<div class="qt-recon" id="qlLive" role="status"></div>${layout}
     <span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
     ${ro ? '' : '<button class="btn btn-primary btn-sm" type="button" id="qlSave">Lưu &amp; kiểm tra lại</button>'}`);
   $('#spDialog').classList.add('qt-wide');
