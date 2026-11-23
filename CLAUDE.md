@@ -120,7 +120,10 @@ VCENTER_1_DEMO=true NETBACKUP_1_DEMO=true ...
    Trạng thái luôn là 4 mức AN TOÀN / THEO DÕI / CẢNH BÁO / VƯỢT NGƯỠNG, hiển thị bằng glyph + nhãn (`uiPill`,
    `status_pill`); nhãn trung tính dùng `uiTag`. Số hiển thị kiểu vi-VN (`1.234,5`) qua helper (`fmtNum`, `uiNumber`,
    `vn_num`) — MASTER §4. Web: đọc MASTER; PDF / Excel: skill `hsc-design-system` và `pdf-report`.
-   Quyết định design mới (màu, font, mật độ, thành phần) phải tra `ui-ux-pro-max` trước — xem mục Skill bên dưới.
+   **Bảng màu và font web không ràng buộc** (chủ sản phẩm, 23/11/2026): được đề xuất thay khi đẹp, cân đối, hài hoà hơn với
+   thị giác — điều kiện cứng còn lại: WCAG 2.2 AA, font có subset `vietnamese` tự host, 4 mức trạng thái glyph + nhãn. Đổi
+   thì sửa `tokens.css` + MASTER (ghi lý do) + `DESIGN.md` trong cùng thay đổi; `ui-ux-pro-max` là nguồn tham khảo, không phải
+   bước duyệt. Báo cáo PDF / Excel vẫn giữ HSC.
    Form / nhãn / nút / bố cục web theo MASTER §6 “Form, nhãn và độ dài chữ” (skill `web-layout`): ô cùng hàng thẳng hàng,
    nhãn một dòng (tên + đơn vị, không “(tuỳ chọn)”), không cắt chữ thiết yếu, không cuộn ngang ở 390 px, chọn file qua
    `uiDropzone`. Sửa giao diện thì chạy `ui_audit.js` của skill đó ở 1440 + 390 px.

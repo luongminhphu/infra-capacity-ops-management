@@ -130,6 +130,9 @@ components:
 > `frontend/css/tokens.css` (CLAUDE.md quy tắc 6). File này là bản đọc được cho Impeccable, tóm từ hai nguồn đó; lệch nhau thì
 > MASTER thắng và file này phải được tạo lại (`/impeccable document`). Chỉ áp dụng cho **app web** — báo cáo PDF / Excel giữ
 > HSC Design System (MASTER §9), không dùng màu ở đây.
+>
+> **Bảng màu và font không ràng buộc** (chủ sản phẩm, 23/11/2026): đây là lựa chọn hiện tại, được thay khi có đề xuất đẹp,
+> cân đối, hài hoà hơn. Giữ cứng: WCAG 2.2 AA, font đủ dấu tiếng Việt, 4 mức trạng thái glyph + nhãn, số vi-VN.
 
 ## Overview
 

@@ -63,6 +63,8 @@ Thành công (cả bốn, chủ sản phẩm xác nhận):
 
 - Tên sản phẩm **ICO — Infra Capacity Ops Management**; giao diện và báo cáo **tiếng Việt có dấu**, văn phong ngắn, nêu vấn đề → quyết định.
 - Nguồn sự thật thiết kế web: `design-system/ico/MASTER.md` (+ `pages/*.md`); báo cáo PDF / Excel theo HSC Design System.
+- **Bảng màu và font web không phải cam kết thương hiệu** (chủ sản phẩm, 23/11/2026): chọn theo đề xuất thiết kế, tiêu chí là
+  đẹp, cân đối, hài hoà với thị giác; vẫn đạt WCAG 2.2 AA và hiển thị đủ dấu tiếng Việt.
 - Hiện dùng nội bộ HSC; sẽ bán cho khách hàng khác sau này — thiết kế mới không gắn cứng vào HSC ở chỗ khách sẽ thấy
   (logo, tên công ty, quy trình riêng) mà đi qua cấu hình (vd logo ở Cài đặt → Thương hiệu).
 
