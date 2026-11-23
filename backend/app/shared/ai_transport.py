@@ -260,6 +260,8 @@ QUOTE_SYSTEM = """Bạn chép lại (transcribe) bảng báo giá trong file PDF
 - Dòng GÓI: nhiều báo giá có một dòng gói ở đầu (vd "Phòng họp Video Conference — SL 2 — Phòng họp — đơn giá — thành tiền"),
   bên dưới là các dòng chi tiết của gói đó. Chép dòng gói như in (giữ SL, đơn giá, thành tiền nếu có) với line_type "note",
   rồi chép từng dòng chi tiết với SL / đơn giá / thành tiền in trên chính dòng đó. KHÔNG nhân hộ, KHÔNG bỏ dòng gói.
+- Dòng NHÓM CÓ GIÁ (vd "II. Cisco Catalyst 9300 — SL 2 — Bộ — đơn giá — thành tiền — VAT") với các dòng mã linh kiện
+  bên dưới chỉ có SL, không có giá: giữ SL / đơn giá / thành tiền / VAT trên dòng nhóm; dòng linh kiện để trống giá.
 - Thuế từng dòng: nếu bảng có cột Thuế GTGT / VAT cho từng dòng, chép vào vat_amount; ô ghi "-", "KCT", "không chịu thuế"
   thì vat_amount = "0". Nếu dòng ghi thuế suất (8%, 10%, KCT) thì chép vào vat_pct (KCT = "0"). Không có thì để "".
 - Ghi chú dưới bảng kiểu "Phần cứng VAT 8%, phần mềm KCT" là thông tin thuế: dòng phần mềm / license khi đó có vat_pct "0".

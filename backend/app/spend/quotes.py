@@ -265,6 +265,43 @@ def _bundle_like(l: Line) -> bool:
             and (l.unit_price is not None or l.amount is not None))
 
 
+def _priced(l: Line) -> bool:
+    return l.unit_price is not None or l.amount is not None
+
+
+def promote_priced_groups(lines: List[Line], stated_subtotal: Optional[Decimal]) -> List[str]:
+    """Network / server quotes (CMC, SVTECH, …) price the GROUP row ("II. Catalyst 9300 — SL 2 — đơn giá — thành
+    tiền") and list its part numbers below with a quantity but no price. The group row becomes the item and the
+    unpriced part lines below it become detail notes. Kept only when it makes the lines agree with the subtotal the
+    vendor printed (or none is printed). Changes `lines` in place; returns one sentence for the person who checks."""
+    if stated_subtotal is not None and _close(items_sum(lines), stated_subtotal):
+        return []
+    saved = [l.line_type for l in lines]
+    groups, parts = [], 0
+    for i, g in enumerate(lines):
+        if g.line_type not in ("item", "note") or not _priced(g):
+            continue
+        seg = []
+        for l in lines[i + 1:]:
+            if l.line_type not in ("item", "note") or _priced(l):
+                break
+            seg.append(l)
+        kids = [l for l in seg if l.line_type == "item"]
+        if not kids:
+            continue
+        g.line_type = "item"
+        for l in kids:
+            l.line_type = "note"
+        groups.append(g)
+        parts += len(kids)
+    if not groups or (stated_subtotal is not None and not _close(items_sum(lines), stated_subtotal)):
+        for l, t in zip(lines, saved):                        # does not explain the vendor's subtotal: undo
+            l.line_type = t
+        return []
+    return [f"{len(groups)} nhóm có giá trên dòng nhóm (vd “{groups[0].description[:60]}”): {parts} dòng mã linh kiện "
+            "không có giá bên dưới được ghi là chi tiết của nhóm."]
+
+
 def normalize_bundles(lines: List[Line], stated_subtotal: Optional[Decimal]) -> List[str]:
     """Vendors quote a room / kit N times in three ways:
       A. a bundle line "Phòng họp — SL 2 — đơn giá X — thành tiền 2X" then the breakdown of ONE room (sum X);

@@ -262,3 +262,54 @@ def test_evaluation_api_returns_suggestion(editor):
     price_cid = str(sg["priceCriteria"][0])
     assert sg["scores"][price_cid][str(cheap["id"])] == 10.0
     assert {v for c, per in sg["scores"].items() if c != price_cid for v in per.values()} == {10.0}
+
+
+# Network FL6 (10/2026): price on the group row (I, II…), part numbers below with SL only. AI output as transcribed:
+# group rows as "note" with their price, part lines as "item" without price.
+def _grouped(rows):
+    out = []
+    for desc, qty, price, vat, parts in rows:              # a group row (with parts) or an unpriced heading → "note"
+        out.append(qm.Line("note" if parts or not price else "item", desc, qty=D(qty) if qty else None,
+                           unit_price=D(price) if price else None, amount=D(qty * price) if price else None,
+                           vat_amount=D(vat) if vat is not None else None))
+        out += [qm.Line("item", p, model=p, qty=D(1)) for p in parts]
+    return out
+
+
+CISCO_AP = ["CW9176I-RTG", "CON-ROB-CW917IRT", "LIC-ENT-5YR"]
+C9300 = ["C9300-48T-E", "CON-SNT-C930048E", "C9300-DNA-E-48", "C9300-NW-E-48", "PWR-C1-350WAC-P", "C9300-NM-8X"]
+CMC_NET = [("Thiết bị phát Wifi 7 - Cisco Wireless 9176I", 5, 72_998_000, 29_199_200, CISCO_AP),
+           ("Cisco Catalyst C9300-48T (50cm)", 2, 361_560_000, 57_849_600, C9300),
+           ("Cisco Catalyst C9300-48T (3m)", 1, 365_158_000, 29_212_640, C9300),
+           ("Mô-đun quang", 8, 32_858_000, 21_029_120, ["SFP-10G-LR-S="]),
+           ("Dây nhảy", None, None, None, []),
+           ("Sợi cáp nhảy quang SC-LC single mode", 16, 520_000, 665_600, []),
+           ("Sợi cáp nhảy quang LC-LC multimode", 16, 480_000, 614_400, []),
+           ("Chi phí bàn giao, cài đặt", 1, 15_000_000, 1_200_000, ["Bàn giao và lắp đặt", "Chuyển giao"])]
+SVT_NET = [("Cisco Wireless 9176I", 5, 69_180_000, 27_672_000, CISCO_AP),
+           ("Core Switch Catalyst 9300 (cable stack 50cm)", 2, 342_650_000, 54_824_000, C9300),
+           ("Core Switch Catalyst 9300 (cable stack 3m)", 1, 346_060_000, 27_684_800, C9300),
+           ("Mô-đun quang & Dây nhảy", None, None, None, []),
+           ("10GBASE-LR SFP Module", 8, 31_140_000, 19_929_600, []),
+           ("Sợi cáp nhảy quang SC-LC single mode", 16, 440_000, 563_200, []),
+           ("Sợi cáp nhảy quang LC-LC multimode", 16, 440_000, 563_200, []),
+           ("Dịch vụ triển khai", 1, 10_000_000, 800_000, ["Kiểm tra hàng hóa", "Lắp đặt thiết bị cơ bản"])]
+
+
+def test_priced_group_rows_with_unpriced_part_numbers():
+    for rows, sub, vat, total in ((CMC_NET, 1_747_132_000, 139_770_560, 1_886_902_560),
+                                  (SVT_NET, 1_650_460_000, 132_036_800, 1_782_496_800)):
+        lines = _grouped(rows)
+        assert qm.items_sum(lines) < D(sub)                    # before: only the priced leaf lines (16 M / 263,2 M)
+        notes = qm.promote_priced_groups(lines, D(sub))
+        assert len(notes) == 1 and "dòng mã linh kiện" in notes[0]
+        assert not any(l.line_type == "item" and l.unit_price is None for l in lines)   # no MISSING for part numbers
+        f, comp = qm.check(lines, D(sub), None, D(vat), D(total), D(8))
+        assert comp["subtotal"] == D(sub) and comp["vat"] == D(vat)
+        assert not {"SUBTOTAL", "VAT", "TOTAL", "MISSING"} & _codes(f)
+
+
+def test_priced_groups_undone_when_they_do_not_explain_the_subtotal():
+    lines = [qm.Line("item", "Switch", qty=D(1), unit_price=D(100), amount=D(100)), qm.Line("item", "Router", qty=D(1))]
+    assert qm.promote_priced_groups(lines, D(500)) == []      # Router's price is really missing: keep it an item
+    assert [l.line_type for l in lines] == ["item", "item"]

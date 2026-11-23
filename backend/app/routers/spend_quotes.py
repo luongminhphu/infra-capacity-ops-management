@@ -486,7 +486,8 @@ def _store_extracted(db: Session, q: Quotation, ex: qm.Extracted) -> None:
         if qm.fit(getattr(ex, attr), "amount") is None and getattr(ex, attr) is not None:
             dropped += 1
             setattr(ex, attr, None)
-    bundles = qm.normalize_bundles(lines, ex.subtotal)        # "Phòng họp × 2" + per-room breakdown
+    bundles = (qm.promote_priced_groups(lines, ex.subtotal)   # priced group row + unpriced part numbers
+               or qm.normalize_bundles(lines, ex.subtotal))   # "Phòng họp × 2" + per-room breakdown
     for i, l in enumerate(lines, 1):
         db.add(QuotationLine(quotation_id=q.id, seq=i, line_type=l.line_type, description=(l.description or "—")[:2000],
                              model=l.model, unit=l.unit, qty=l.qty, unit_price=l.unit_price, amount=l.amount,

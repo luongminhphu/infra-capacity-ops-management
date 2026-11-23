@@ -1883,6 +1883,9 @@ hoạch backup) hoặc volume `ico_files` trong docker-compose. File lưu dướ
     có dòng gói (“Phòng họp — SL 2 — đơn giá X”) và bên dưới là chi tiết cho **1** phòng thì khi đọc file hệ thống tự đổi
     dòng gói thành *Tiêu đề nhóm* và đặt Số bộ = 2 cho các dòng chi tiết — chỉ khi chi tiết cộng đúng bằng đơn giá gói và
     kết quả khớp số *Trước VAT* NCC ghi; thẻ NCC ghi rõ “Đã nhận dạng gói…”. Báo giá đã nhân sẵn SL ở từng dòng giữ nguyên.
+  - **Giá trên dòng nhóm** (báo giá thiết bị mạng / máy chủ: “II. Catalyst 9300 — SL 2 — đơn giá — thành tiền”, bên dưới
+    là các mã linh kiện chỉ có SL): dòng nhóm thành dòng hàng, các mã linh kiện không giá thành *Tiêu đề nhóm* (chi tiết
+    cấu hình) — cũng chỉ khi kết quả khớp *Trước VAT* NCC ghi; báo giá đọc trước bản này: bấm *Đọc PDF bằng AI* lại.
   - **VAT theo từng dòng**: báo giá in thuế từng dòng (phần cứng 8 %, phần mềm / license *KCT* hoặc “-”) thì VAT được
     tính dòng theo dòng (cột **VAT %** / **Thuế GTGT**; KCT = 0), thẻ NCC hiện “VAT KCT / 8%”. Khi cộng dòng hoặc VAT
     vẫn lệch, cảnh báo gợi ý nguyên nhân: báo giá gấp N lần (thiếu Số bộ), một dòng là dòng gói / dòng cộng nhóm bị tính
