@@ -30,7 +30,10 @@ svg.lucide{width:1em;height:1em;flex:0 0 auto;}
 .brand-name{font-size:var(--fs-body-sm);line-height:18px;font-weight:var(--fw-semibold);white-space:nowrap;}
 .brand-sub{font-size:var(--fs-caption);line-height:var(--lh-micro);color:var(--text-secondary);text-transform:uppercase;letter-spacing:.08em;}
 .btn.sidebar-close{display:none;margin-left:auto;}
-.sidebar-nav{flex:1 1 auto;overflow-y:auto;padding:var(--space-3) var(--space-2);}
+.sidebar-nav{flex:1 1 auto;overflow-y:auto;padding:var(--space-3) var(--space-2);
+  /* scroll shadows: a soft edge appears only where more menu is hidden (short screens: Hệ thống under the fold) */
+  background:linear-gradient(var(--bg-surface) 30%,transparent) center top,linear-gradient(transparent,var(--bg-surface) 70%) center bottom,radial-gradient(farthest-side at 50% 0,var(--border-strong),transparent) center top,radial-gradient(farthest-side at 50% 100%,var(--border-strong),transparent) center bottom;
+  background-repeat:no-repeat;background-size:100% 32px,100% 32px,100% 10px,100% 10px;background-attachment:local,local,scroll,scroll;}
 .nav-group{padding-bottom:var(--space-2);}
 .nav-group-label{line-height:var(--lh-micro);padding:var(--space-1) var(--space-3);}
 .nav-item{position:relative;display:flex;align-items:center;gap:var(--space-3);width:100%;min-height:36px;padding-block:var(--space-1);padding:0 var(--space-3);border-radius:var(--radius-sm);color:var(--text-secondary);font-size:var(--fs-body-sm);font-weight:var(--fw-medium);text-align:left;white-space:nowrap;transition:background-color var(--transition),color var(--transition);}

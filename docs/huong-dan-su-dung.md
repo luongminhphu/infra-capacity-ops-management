@@ -119,7 +119,7 @@ Theo dõi Opex (chi phí định kỳ), Capex (dự án đầu tư) và lập ng
 Hồ sơ nhà cung cấp, so sánh báo giá, soạn tờ trình. Trong *Xem / sửa báo giá* của một báo giá, ô *Cách hiểu bảng* đổi cách
 đọc bảng (giá trên dòng nhóm, gói × N…) mà không gọi lại AI; thanh dưới cùng cho biết khớp, lệch bao nhiêu hay còn dòng thiếu số.
 
-*Mẫu báo giá đã học*: mỗi lần bạn bấm *Đã kiểm tra* cho một báo giá đọc từ file, ICO ghi nhớ cách hiểu bảng của nhà cung
+*Mẫu báo giá đã học*: mỗi lần bạn bấm *Xác nhận đã kiểm tra* cho một báo giá đọc từ file, ICO ghi nhớ cách hiểu bảng của nhà cung
 cấp đó; báo giá sau cùng dạng sẽ tự đọc đúng. Trang cho biết tỷ lệ báo giá tự khớp không phải sửa tay. Thấy mẫu học sai thì
 bấm *Quên*.
 

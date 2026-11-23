@@ -1878,7 +1878,7 @@ hoạch backup) hoặc volume `ico_files` trong docker-compose. File lưu dướ
   - **Upload** báo giá từng NCC: Excel / Word và **PDF xuất từ Excel / Word** (có lớp chữ) được đọc ngay bằng code
     (tìm dòng tiêu đề *STT / Hạng mục / SL / Đơn giá / Thành tiền*, dòng Cộng / VAT / Tổng); **PDF scan** đọc bằng AI
     (cùng cấu hình AI của tờ trình, chỉ khi admin đã bật và cho phép gửi ra ngoài). AI chỉ *chép* mọi dòng kèm STT như
-    in, không tính lại và không tự quyết dòng nào được cộng. Sửa dòng cho khớp file gốc, rồi bấm **Đã kiểm tra**.
+    in, không tính lại và không tự quyết dòng nào được cộng. Sửa dòng cho khớp file gốc, rồi bấm **Xác nhận đã kiểm tra**.
   - **Kiểm tra công thức** (bằng code): SL × Đơn giá ≠ Thành tiền, cộng dòng ≠ Cộng NCC ghi, VAT sai tỷ lệ, Tổng sai,
     thiếu số, thành tiền 0, dòng trùng, ngoại tệ thiếu tỷ giá. Cảnh báo khi giá trị báo giá được chọn lệch dự toán > 1%.
   - **Cách hiểu bảng** (`spend/quote_layout.py`): mỗi NCC trình bày bảng một kiểu. Sau khi chép, hệ thống thử mọi tổ hợp
@@ -1894,7 +1894,7 @@ hoạch backup) hoặc volume `ico_files` trong docker-compose. File lưu dướ
     trong **Xem / sửa báo giá**, ô **Cách hiểu bảng** liệt kê các cách khác (cộng ra bao nhiêu, khớp mấy số NCC ghi) để đổi
     mà không gọi lại AI; dòng *Cộng dòng hàng · NCC ghi · lệch* tính lại ngay khi sửa. Dòng đã sửa tay thì không đổi cách
     hiểu được nữa (đọc lại file để chọn lại). Báo giá đọc trước bản này: bấm *Đọc PDF bằng AI* / *Đọc lại file* lại.
-  - **Ghi nhớ theo NCC**: khi bấm **Đã kiểm tra** và dòng khớp *Trước VAT*, cách hiểu được lưu cho NCC + dạng bảng
+  - **Ghi nhớ theo NCC**: khi bấm **Xác nhận đã kiểm tra** và dòng khớp *Trước VAT*, cách hiểu được lưu cho NCC + dạng bảng
     (cách đọc, STT La Mã, dòng chỉ có SL, VAT từng dòng, dòng tổng — bảng `spend_quote_layouts`). Lần sau cùng NCC, cùng
     dạng bảng: cách đó được ưu tiên, kể cả khi báo giá không in tổng. Xem / quên mẫu đã học ở **Mua sắm →
     Mẫu báo giá đã học** (`#/procure/layouts`, kèm tỷ lệ báo giá đã kiểm tra tự khớp không sửa tay, theo cách đọc).
