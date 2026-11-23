@@ -278,7 +278,7 @@ def masker_for(db: Session) -> Masker:
 # ---------------------------------------------------------------- running a task
 PROMPT_VERSION = "2026-11-sa6"
 # Per task, when a task's prompt changes on its own (bump it with the prompt; the cache and ai_runs follow).
-PROMPT_VERSIONS: Dict[str, str] = {"ask_ico": "2026-11-c2"}
+PROMPT_VERSIONS: Dict[str, str] = {"ask_ico": "2026-11-c2", "quote_extract": "2026-11-h"}
 _last = threading.local()
 
 

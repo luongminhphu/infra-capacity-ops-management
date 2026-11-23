@@ -5,6 +5,7 @@ Vendor documents use the vendor SHORT NAME (service.vendor_label) everywhere: co
 headers, evaluation columns, conclusions, exports and tờ trình."""
 import datetime as dt
 import json
+from dataclasses import astuple
 import re
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
@@ -20,10 +21,10 @@ from ..database import get_db
 from ..features import require_feature
 from ..models import User
 from ..pagination import paginate
-from ..spend import ai, codes, files, fiscal, quotes as qm, service, settings as spend_settings
+from ..spend import ai, codes, files, fiscal, quote_eval, quote_layout as ql, quotes as qm, service, settings as spend_settings
 from ..spend.models import (
     WORKSTREAMS, CapexItem, CapexProject, Contract, EvaluationCriterion, EvaluationScore, OpexItem, QuoteRequest, Quotation,
-    QuotationFinding, QuotationLine, RenovationProject, SpendAiConfig, SpendFile, SpendVendor,
+    QuotationFinding, QuotationLine, RenovationProject, SpendAiConfig, SpendFile, SpendQuoteLayout, SpendVendor,
 )
 from ..spend.roles import has_role, require_spend
 from ..timeutil import to_iso_utc
@@ -203,9 +204,31 @@ def _lines(db: Session, q: Quotation) -> List[QuotationLine]:
     return db.query(QuotationLine).filter_by(quotation_id=q.id).order_by(QuotationLine.seq).all()
 
 
-def _as_qm_lines(lines: List[QuotationLine]) -> List[qm.Line]:
-    return [qm.Line(l.line_type, l.description, l.model, l.unit, _dec(l.qty), _dec(l.unit_price), _dec(l.amount),
-                    _dec(l.vat_pct), _dec(l.vat_amount), _dec(l.sets)) for l in lines]
+def _as_qm_lines(lines: List[QuotationLine], raw: bool = False) -> List[qm.Line]:
+    """raw: the lines as transcribed, before the layout changed which ones count (and how many times)."""
+    return [qm.Line((l.raw_type or l.line_type) if raw else l.line_type, l.description, l.model, l.unit, _dec(l.qty),
+                    _dec(l.unit_price), _dec(l.amount), _dec(l.vat_pct), _dec(l.vat_amount), None if raw else _dec(l.sets),
+                    l.seq_label) for l in lines]
+
+
+def _stated(q: Quotation) -> ql.Stated:
+    return ql.Stated(_dec(q.stated_subtotal), _dec(q.stated_discount), _dec(q.stated_vat), _dec(q.stated_total), _dec(q.vat_pct))
+
+
+def _layout_row(db: Session, q: Quotation) -> Optional[SpendQuoteLayout]:
+    """The layout remembered for this vendor + table shape."""
+    return db.query(SpendQuoteLayout).filter_by(vendor_id=q.vendor_id, sig=q.layout_sig).first() if q.layout_sig else None
+
+
+def _prior(db: Session, q: Quotation) -> tuple:
+    m = _layout_row(db, q)
+    return ql.parse_keys(m.layout) if m else ()
+
+
+def _unverify(q: Quotation) -> None:
+    """Lines changed: "Đã kiểm tra" no longer holds."""
+    q.state = "extracted" if q.state in ("verified", "pending", "failed") else q.state
+    q.verified_at = q.verified_by = None
 
 
 def _line_total(l: QuotationLine) -> Optional[Decimal]:
@@ -217,8 +240,7 @@ def _line_total(l: QuotationLine) -> Optional[Decimal]:
 def run_checks(db: Session, r: QuoteRequest, q: Quotation) -> Dict[str, Any]:
     """Recompute findings of one quotation (stored, replaced each time)."""
     lines = _lines(db, q)
-    findings, comp = qm.check(_as_qm_lines(lines), _dec(q.stated_subtotal), _dec(q.stated_discount), _dec(q.stated_vat),
-                              _dec(q.stated_total), _dec(q.vat_pct), q.currency or "VND", _dec(q.fx_rate))
+    findings, comp = qm.check(_as_qm_lines(lines), *astuple(_stated(q)), q.currency or "VND", _dec(q.fx_rate))
     db.query(QuotationFinding).filter_by(quotation_id=q.id).delete(synchronize_session=False)
     for f in findings:
         db.add(QuotationFinding(quotation_id=q.id, line_id=lines[f.line_index].id if f.line_index is not None else None,
@@ -277,6 +299,10 @@ def _quotation_out(db: Session, q: Quotation, vendors: Dict[int, SpendVendor], w
                          "unit": l.unit, "qty": _num(l.qty), "unitPrice": _num(l.unit_price), "amount": _num(l.amount),
                          "vatPct": _num(l.vat_pct), "vatAmount": _num(l.vat_amount), "sets": _num(l.sets),
                          "matchKey": l.match_key} for l in lines]
+        if q.layout is not None:
+            choice = ql.reconcile(_as_qm_lines(lines, raw=True), _stated(q), _prior(db, q))
+            out["layout"] = {"current": q.layout, "label": ql.label(ql.parse_keys(q.layout)),
+                             "candidates": [c.out() for c in choice.candidates]}
     return out
 
 
@@ -474,7 +500,8 @@ def delete_request(code: str, request: Request, user: User = Depends(require_spe
 
 
 # ================================================================ quotations
-def _store_extracted(db: Session, q: Quotation, ex: qm.Extracted) -> None:
+def _store_extracted(db: Session, q: Quotation, ex: qm.Extracted, readings: Optional[List[ql.Candidate]] = None) -> None:
+    """readings: already scored for these lines (PDF text check) — reused unless a number had to be dropped."""
     db.query(QuotationLine).filter_by(quotation_id=q.id).delete(synchronize_session=False)
     lines = ex.lines[:MAX_LINES]
     dropped = sum(qm.fit_line(l) for l in lines)              # out-of-range numbers → empty, never a DB error
@@ -486,13 +513,22 @@ def _store_extracted(db: Session, q: Quotation, ex: qm.Extracted) -> None:
         if qm.fit(getattr(ex, attr), "amount") is None and getattr(ex, attr) is not None:
             dropped += 1
             setattr(ex, attr, None)
-    bundles = qm.normalize_bundles(lines, ex.subtotal)        # "Phòng họp × 2" + per-room breakdown
-    for i, l in enumerate(lines, 1):
+    q.layout_sig = ql.signature(lines, q.extraction_method or "")
+    prior = _prior(db, q)
+    choice = ql.choose(readings if readings and not dropped else ql.readings(lines, ql.Stated.of(ex)), prior)
+    best = choice.best
+    q.layout = ",".join(best.keys)
+    for i, (raw, l) in enumerate(zip(lines, best.lines), 1):
         db.add(QuotationLine(quotation_id=q.id, seq=i, line_type=l.line_type, description=(l.description or "—")[:2000],
                              model=l.model, unit=l.unit, qty=l.qty, unit_price=l.unit_price, amount=l.amount,
-                             vat_pct=l.vat_pct, vat_amount=l.vat_amount, sets=l.sets))
-    if bundles:
-        ex.message = " ".join([ex.message or "", "Đã nhận dạng gói:", *bundles]).strip()
+                             vat_pct=l.vat_pct, vat_amount=l.vat_amount, sets=l.sets, raw_type=raw.line_type, seq_label=raw.seq))
+    said = [*best.notes]
+    if prior and best.keys == prior:
+        said.insert(0, "Dùng cách hiểu bảng đã ghi nhớ cho NCC này.")
+    if choice.ambiguous:
+        said.append("Có cách hiểu bảng khác cũng khớp số NCC ghi — xem “Cách hiểu bảng” trong Xem / sửa dòng.")
+    if said:
+        ex.message = " ".join([ex.message or "", "Cách hiểu bảng:", *said]).strip()
     if dropped:
         ex.message = " ".join([ex.message or "", f"{dropped} ô số đọc được không hợp lý (vd thuế suất là số tiền) nên để trống — "
                                "nhập lại theo file gốc."]).strip()
@@ -518,7 +554,7 @@ async def add_quotation(code: str, request: Request, file: Optional[UploadFile] 
     q = Quotation(request_id=r.id, vendor_id=vid, currency="VND", state="pending", created_by=user.username, row_version=1)
     tmp = final = None
     try:
-        _pending = None
+        _pending = _readings = None
         if file is not None and file.filename:
             data = await files.read_upload(file)
             row, tmp, final = files.store(db, data, file.filename, user.username)
@@ -529,13 +565,17 @@ async def add_quotation(code: str, request: Request, file: Optional[UploadFile] 
             elif row.mime == files.DOCX:
                 q.extraction_method = "docx"
                 _pending = await run_in_threadpool(qm.read_docx, data)
-            # PDF: read with AI on request (may take a minute)
+            else:                                             # PDF with a text layer: read now; a scan waits for the AI
+                ex = await run_in_threadpool(qm.read_pdf, data)
+                _readings = await run_in_threadpool(ql.text_readings, ex, MAX_LINES)
+                if _readings is not None:
+                    q.extraction_method, _pending = "pdf", ex
         else:
             q.extraction_method = "manual"
         db.add(q)
         db.flush()
         if _pending is not None:
-            _store_extracted(db, q, _pending)
+            _store_extracted(db, q, _pending, _readings)
             db.flush()
             run_checks(db, r, q)
         if r.status == "draft":
@@ -560,7 +600,7 @@ def get_quotation(code: str, qid: int, user: User = Depends(require_spend("viewe
 
 @router.post("/quotes/{code}/quotations/{qid}/extract")
 def extract_quotation(code: str, qid: int, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
-    """Read the attached file again: Excel / Word by code, PDF (scan) with the AI."""
+    """Read the attached file again: Excel / Word / PDF with a text layer by code, a scanned PDF with the AI."""
     r = _request(db, code)
     _editable(r)
     q = _quotation(db, r, qid)
@@ -572,6 +612,8 @@ def extract_quotation(code: str, qid: int, request: Request, user: User = Depend
         ex, q.extraction_method = qm.read_xlsx(data), "excel"
     elif f.mime == files.DOCX:
         ex, q.extraction_method = qm.read_docx(data), "docx"
+    elif (readings := ql.text_readings(text := qm.read_pdf(data), MAX_LINES)) is not None:
+        ex, q.extraction_method = text, "pdf"
     else:
         try:
             raw, _ = ai_platform.run(db, user, "quote_extract", lambda: ai.extract_quotation(db.get(SpendAiConfig, 1), data))
@@ -583,7 +625,7 @@ def extract_quotation(code: str, qid: int, request: Request, user: User = Depend
             raise HTTPException(422, str(exc)) from exc
         ex, q.extraction_method = _from_ai(q, raw), "ai"
         service.audit(db, user, request, "spend.quote.ai_extract", code=r.code, quotation=q.id, sha256=f.sha256)
-    _store_extracted(db, q, ex)
+    _store_extracted(db, q, ex, readings)
     db.flush()
     run_checks(db, r, q)
     service.bump_version(db, q)
@@ -610,7 +652,7 @@ def _from_ai(q: Quotation, raw: Dict[str, Any]) -> qm.Extracted:
         t = l.get("line_type") if l.get("line_type") in ("item", "discount", "subtotal", "vat", "total", "note") else "item"
         ex.lines.append(qm.Line(t, str(l.get("description") or "")[:2000], str(l.get("model") or "")[:255] or None,
                                 str(l.get("unit") or "")[:32] or None, _d(l.get("qty")), _d(l.get("unit_price")), _d(l.get("amount")),
-                                _vat_rate(l.get("vat_pct")), _vat_cell(l.get("vat_amount"))))
+                                _vat_rate(l.get("vat_pct")), _vat_cell(l.get("vat_amount")), seq=str(l.get("seq") or "").strip()[:16] or None))
     ex.vat_pct, ex.subtotal, ex.discount = _d(raw.get("vat_pct")), _d(raw.get("subtotal")), _d(raw.get("discount"))
     ex.vat, ex.total = _d(raw.get("vat")), _d(raw.get("total"))
     q.quote_no = str(raw.get("quote_no") or "")[:64] or q.quote_no
@@ -699,8 +741,8 @@ def update_quotation(code: str, qid: int, request: Request, data: Dict[str, Any]
                                  match_key=t(l.get("matchKey"), "khoá ghép", 255)))
         if q.extraction_method is None:
             q.extraction_method = "manual"
-    q.state = "extracted" if q.state in ("verified", "pending", "failed") else q.state
-    q.verified_at = q.verified_by = None
+        q.layout = None                                       # the person's lines are final: no layout to re-apply
+    _unverify(q)
     q.updated_at, q.updated_by = dt.datetime.utcnow(), user.username
     db.flush()
     run_checks(db, r, q)
@@ -720,9 +762,71 @@ def verify_quotation(code: str, qid: int, request: Request, data: Dict[str, Any]
     service.bump_version(db, q, data.get("rowVersion"),
                          "Báo giá vừa được sửa / đọc lại — tải lại và kiểm tra trước khi xác nhận.")
     q.state, q.verified_at, q.verified_by = "verified", dt.datetime.utcnow(), user.username
+    _remember_layout(db, q, user)
     service.audit(db, user, request, "spend.quote.verify", code=r.code, quotation=q.id)
     db.commit()
     return _detail(db, r)
+
+
+def _remember_layout(db: Session, q: Quotation, user: User) -> None:
+    """A verified quotation whose lines land on the vendor's subtotal teaches the layout for this vendor + table shape."""
+    if q.layout is None or not q.layout_sig or db.query(QuotationFinding.id).filter_by(quotation_id=q.id, code="SUBTOTAL").first():
+        return
+    m = _layout_row(db, q)
+    if m is None:
+        db.add(SpendQuoteLayout(vendor_id=q.vendor_id, sig=q.layout_sig, layout=q.layout, updated_by=user.username))
+        return
+    m.layout, m.updated_at, m.updated_by = q.layout, dt.datetime.utcnow(), user.username
+
+
+@router.get("/quote-layouts")
+def list_quote_layouts(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    """What the quotation reader has learned (vendor + table shape → layout) and how often it reads right unaided."""
+    rows = (db.query(SpendQuoteLayout, SpendVendor).join(SpendVendor, SpendVendor.id == SpendQuoteLayout.vendor_id)
+            .order_by(SpendQuoteLayout.updated_at.desc()).all())
+    return {"items": [{"id": m.id, "vendorId": v.id, "vendorLabel": service.vendor_label(v), "shape": ql.describe(m.sig),
+                       "layout": m.layout, "label": ql.label(ql.parse_keys(m.layout)), "updatedAt": to_iso_utc(m.updated_at),
+                       "updatedBy": m.updated_by} for m, v in rows],
+            "stats": quote_eval.db_stats(db)}
+
+
+@router.delete("/quote-layouts/{lid}")
+def forget_quote_layout(lid: int, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+    """Forget a learned layout (learned from a quotation verified with the wrong reading)."""
+    m = db.get(SpendQuoteLayout, lid)
+    if m is None:
+        raise HTTPException(404, "Không tìm thấy mẫu đã học.")
+    service.audit(db, user, request, "spend.quote.layout_forget", vendor=m.vendor_id, sig=m.sig, layout=m.layout)
+    db.delete(m)
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/quotes/{code}/quotations/{qid}/layout")
+def set_layout(code: str, qid: int, request: Request, data: Dict[str, Any] = Body(...),
+               user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+    """Read the transcribed lines with another layout (Cách hiểu bảng) — no new AI call."""
+    r = _request(db, code)
+    _editable(r)
+    q = _quotation(db, r, qid)
+    if q.layout is None:
+        raise HTTPException(409, "Dòng báo giá đã được sửa tay — đọc lại file để chọn cách hiểu bảng.")
+    try:
+        keys = ql.parse_keys(str(data.get("layout") or ""))
+    except ValueError as exc:
+        _bad(str(exc))
+    service.bump_version(db, q, data.get("rowVersion"))
+    rows = _lines(db, q)
+    out, _ = ql.apply(_as_qm_lines(rows, raw=True), keys)
+    for row, l in zip(rows, out):
+        row.line_type, row.sets = l.line_type, l.sets
+    q.layout = ",".join(keys)
+    _unverify(q)
+    db.flush()
+    run_checks(db, r, q)
+    service.audit(db, user, request, "spend.quote.layout", code=r.code, quotation=q.id, layout=q.layout)
+    db.commit()
+    return _quotation_out(db, q, {q.vendor_id: db.get(SpendVendor, q.vendor_id)}, with_lines=True)
 
 
 @router.delete("/quotes/{code}/quotations/{qid}")

@@ -1,0 +1,34 @@
+{
+ "name": "optional_items",
+ "source": "Mẫu tổng hợp — hạng mục tuỳ chọn in trong bảng nhưng không cộng vào tổng",
+ "method": "ai",
+ "stated": {
+  "subtotal": 100000000,
+  "vat": 8000000,
+  "total": 108000000,
+  "vatPct": 8
+ },
+ "expectSubtotal": 100000000,
+ "lines": [
+  [
+   "item",
+   "1",
+   "Firewall FortiGate 200F",
+   null,
+   1,
+   100000000,
+   100000000,
+   null
+  ],
+  [
+   "item",
+   "2",
+   "Tuỳ chọn: gói bảo hành mở rộng 5 năm",
+   null,
+   1,
+   40000000,
+   40000000,
+   null
+  ]
+ ]
+}

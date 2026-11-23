@@ -1,0 +1,54 @@
+{
+ "name": "page_carry_over",
+ "source": "Mẫu tổng hợp — báo giá nhiều trang có dòng “Cộng trang / Chuyển sang trang sau”",
+ "method": "ai",
+ "stated": {
+  "subtotal": 60000000,
+  "vat": 4800000,
+  "total": 64800000,
+  "vatPct": 8
+ },
+ "expectSubtotal": 60000000,
+ "lines": [
+  [
+   "item",
+   "1",
+   "Camera IP",
+   null,
+   10,
+   3000000,
+   30000000,
+   null
+  ],
+  [
+   "item",
+   "",
+   "Cộng trang 1 chuyển sang",
+   null,
+   null,
+   null,
+   30000000,
+   null
+  ],
+  [
+   "item",
+   "2",
+   "Đầu ghi NVR",
+   null,
+   1,
+   20000000,
+   20000000,
+   null
+  ],
+  [
+   "item",
+   "3",
+   "Ổ cứng 8TB",
+   null,
+   2,
+   5000000,
+   10000000,
+   null
+  ]
+ ]
+}

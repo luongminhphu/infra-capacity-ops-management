@@ -1,0 +1,174 @@
+{
+ "name": "hpt_vc_multiplied",
+ "source": "Thật — HPT phòng họp VC FL6 10/2026: tiêu đề gói không giá, từng dòng đã × 2",
+ "method": "ai",
+ "stated": {
+  "subtotal": 1658700000,
+  "vat": 128662400,
+  "total": 1787362400,
+  "vatPct": 8
+ },
+ "expectSubtotal": 1658700000,
+ "lines": [
+  [
+   "note",
+   "I",
+   "Phòng họp smart meeting room — Crestron B70",
+   null,
+   2,
+   null,
+   null,
+   null
+  ],
+  [
+   "item",
+   "1",
+   "AirMedia Receiver 3200",
+   null,
+   2,
+   103410000,
+   206820000,
+   16545600
+  ],
+  [
+   "item",
+   "2",
+   "AirMedia Series 3 Connect Adaptor",
+   null,
+   2,
+   31770000,
+   63540000,
+   5083200
+  ],
+  [
+   "item",
+   "3",
+   "USB 3.0 Switcher",
+   null,
+   2,
+   27730000,
+   55460000,
+   4436800
+  ],
+  [
+   "item",
+   "4",
+   "USB over Category Cable Extender",
+   null,
+   2,
+   40450000,
+   80900000,
+   6472000
+  ],
+  [
+   "item",
+   "5",
+   "Crestron Flex Videobar 70",
+   null,
+   2,
+   386160000,
+   772320000,
+   61785600
+  ],
+  [
+   "item",
+   "6",
+   "FT2 Cable Management System",
+   null,
+   2,
+   34570000,
+   69140000,
+   5531200
+  ],
+  [
+   "item",
+   "7",
+   "Cable Retractor HDMI",
+   null,
+   2,
+   23740000,
+   47480000,
+   3798400
+  ],
+  [
+   "item",
+   "8",
+   "Cable Retractor USB",
+   null,
+   2,
+   21620000,
+   43240000,
+   3459200
+  ],
+  [
+   "item",
+   "9",
+   "AC Power Outlet Module",
+   null,
+   2,
+   9650000,
+   19300000,
+   1544000
+  ],
+  [
+   "item",
+   "10",
+   "Room Scheduling Touch Screen",
+   null,
+   2,
+   60510000,
+   121020000,
+   9681600
+  ],
+  [
+   "item",
+   "11",
+   "Occupancy Sensor",
+   null,
+   2,
+   20260000,
+   40520000,
+   3241600
+  ],
+  [
+   "item",
+   "12",
+   "Microsoft Teams Rooms Pro license",
+   null,
+   2,
+   16810000,
+   33620000,
+   0
+  ],
+  [
+   "item",
+   "13",
+   "XiO Cloud Premium Subscription",
+   null,
+   10,
+   1680000,
+   16800000,
+   0
+  ],
+  [
+   "item",
+   "14",
+   "Vật tư phụ lắp đặt",
+   null,
+   2,
+   14270000,
+   28540000,
+   2283200
+  ],
+  [
+   "item",
+   "15",
+   "Chi phí thi công lắp đặt",
+   null,
+   2,
+   30000000,
+   60000000,
+   4800000
+  ]
+ ]
+}

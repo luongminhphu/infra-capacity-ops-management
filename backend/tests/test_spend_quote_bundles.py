@@ -5,7 +5,15 @@ HPT — heading without price, every line already × 2.
 Software lines are VAT-exempt (KCT / "-"), hardware 8 %. All three must land on the vendor's printed totals."""
 from decimal import Decimal as D
 
+from app.spend import quote_layout as ql
 from app.spend import quotes as qm
+
+
+def _read(lines, sub):
+    """reconcile() on the lines in place (as _store_extracted does); returns its sentences."""
+    best = ql.reconcile(lines, ql.Stated(subtotal=sub)).best
+    lines[:] = best.lines
+    return best.notes
 
 # (description, qty, unit price, VAT printed) for ONE room
 CMC_ROOM = [
@@ -59,7 +67,7 @@ def test_cmc_bundle_line_with_per_room_breakdown():
                      qty=D(2), unit_price=D(815_900_000), amount=D(1_631_800_000))] + _items(CMC_ROOM)
     # Before: bundle and its breakdown were both counted → 2.447.700.000 (1,5 ×)
     assert qm.items_sum(lines) == D(2_447_700_000)
-    notes = qm.normalize_bundles(lines, D(1_631_800_000))
+    notes = _read(lines, D(1_631_800_000))
     assert len(notes) == 1 and "2 × 815.900.000" in notes[0]
     assert lines[0].line_type == "note" and all(l.sets == 2 for l in lines[1:])
     f, comp = qm.check(lines, D(1_631_800_000), None, D(126_446_400), D(1_758_246_400), D(8))
@@ -75,7 +83,7 @@ def test_svt_bundle_heading_with_price():
              qm.Line("note", "Thiết bị và Phần mềm"), qm.Line("note", "Hệ thống trình chiếu không dây", qty=D(1), unit="Bộ")]
     lines += _items(SVT_ROOM)
     assert qm.items_sum(lines) == D(770_490_000)        # before: half of the vendor's subtotal
-    assert qm.normalize_bundles(lines, D(1_540_980_000))
+    assert _read(lines, D(1_540_980_000))
     f, comp = qm.check(lines, D(1_540_980_000), None, D(119_462_400), D(1_660_442_400), D(8))
     assert comp["subtotal"] == D(1_540_980_000)
     assert comp["vat"] == D(119_462_400)
@@ -84,7 +92,7 @@ def test_svt_bundle_heading_with_price():
 
 def test_hpt_lines_already_multiplied_and_per_line_vat():
     lines = [qm.Line("note", "Phòng họp smart meeting room — Crestron B70", unit="Gói", qty=D(2))] + _items(HPT_LINES)
-    assert qm.normalize_bundles(lines, D(1_658_700_000)) == []          # already × 2: untouched
+    assert _read(lines, D(1_658_700_000)) == []          # already × 2: untouched
     assert all(l.sets is None for l in lines)
     f, comp = qm.check(lines, D(1_658_700_000), None, D(128_662_400), D(1_787_362_400), D(8))
     assert comp["subtotal"] == D(1_658_700_000)
@@ -102,7 +110,7 @@ def test_vat_hint_names_exempt_software_lines_when_no_per_line_tax():
 
 def test_subtotal_hint_when_breakdown_is_for_one_room():
     lines = _items(SVT_ROOM)                            # bundle line missing altogether
-    assert qm.normalize_bundles(lines, D(1_540_980_000)) == []
+    assert _read(lines, D(1_540_980_000)) == []
     f, _ = qm.check(lines, D(1_540_980_000), None, None, None, D(8))
     sub = next(x for x in f if x.code == "SUBTOTAL")
     assert "gấp 2 lần" in sub.message and "Số bộ = 2" in sub.message
@@ -125,7 +133,7 @@ def test_subtotal_hint_names_double_counted_group_total():
 
 def test_bundle_not_applied_when_it_does_not_explain_the_vendor_subtotal():
     lines = [qm.Line("item", "Phòng họp", qty=D(2), unit_price=D(815_900_000), amount=D(1_631_800_000))] + _items(CMC_ROOM)
-    assert qm.normalize_bundles(lines, D(2_000_000_000)) == []
+    assert _read(lines, D(2_000_000_000)) == []
     assert lines[0].line_type == "item" and all(l.sets is None for l in lines)
 
 
@@ -134,7 +142,7 @@ def test_regular_items_with_quantity_are_not_taken_for_bundles():
              qm.Line("item", "SFP", qty=D(1), unit_price=D(10_000_000), amount=D(10_000_000)),
              qm.Line("item", "Patch cord", qty=D(1), unit_price=D(20_000_000), amount=D(20_000_000))]
     # 10 + 20 = 30 = the switch unit price, but the switch has a price of its own and the vendor subtotal is 90
-    assert qm.normalize_bundles(lines, D(90_000_000)) == []
+    assert _read(lines, D(90_000_000)) == []
     assert qm.items_sum(lines) == D(90_000_000)
 
 
@@ -178,7 +186,7 @@ def test_ai_read_of_bundle_quote_lands_on_vendor_totals(admin, editor, monkeypat
     assert out["computedSubtotal"] == 1_540_980_000                    # was 770.490.000 (one room)
     assert out["vatRates"] == [0.0, 8.0]
     assert not {f["code"] for f in out["findings"]} & {"SUBTOTAL", "VAT", "TOTAL"}
-    assert "Đã nhận dạng gói" in out["message"]
+    assert "Cách hiểu bảng" in out["message"] and "gói 2 × 770.490.000" in out["message"]
     items = [l for l in out["lines"] if l["lineType"] == "item"]
     assert {l["sets"] for l in items} == {2.0} and items[11]["vatAmount"] == 0
     # The comparison counts the breakdown × 2 rooms, like vendors that print SL 2 on every line.
@@ -262,3 +270,54 @@ def test_evaluation_api_returns_suggestion(editor):
     price_cid = str(sg["priceCriteria"][0])
     assert sg["scores"][price_cid][str(cheap["id"])] == 10.0
     assert {v for c, per in sg["scores"].items() if c != price_cid for v in per.values()} == {10.0}
+
+
+# Network FL6 (10/2026): price on the group row (I, II…), part numbers below with SL only. AI output as transcribed:
+# group rows as "note" with their price, part lines as "item" without price.
+def _grouped(rows):
+    out, roman = [], iter(["I", "II", "III", "IV", "V", "VI", "VII"])
+    for desc, qty, price, vat, parts in rows:              # a group row (with parts) or an unpriced heading → "note"
+        out.append(qm.Line("note" if parts or not price else "item", desc, qty=D(qty) if qty else None,
+                           unit_price=D(price) if price else None, amount=D(qty * price) if price else None,
+                           vat_amount=D(vat) if vat is not None else None, seq=next(roman) if parts or not price else None))
+        out += [qm.Line("item", p, model=p, qty=D(1)) for p in parts]
+    return out
+
+
+CISCO_AP = ["CW9176I-RTG", "CON-ROB-CW917IRT", "LIC-ENT-5YR"]
+C9300 = ["C9300-48T-E", "CON-SNT-C930048E", "C9300-DNA-E-48", "C9300-NW-E-48", "PWR-C1-350WAC-P", "C9300-NM-8X"]
+CMC_NET = [("Thiết bị phát Wifi 7 - Cisco Wireless 9176I", 5, 72_998_000, 29_199_200, CISCO_AP),
+           ("Cisco Catalyst C9300-48T (50cm)", 2, 361_560_000, 57_849_600, C9300),
+           ("Cisco Catalyst C9300-48T (3m)", 1, 365_158_000, 29_212_640, C9300),
+           ("Mô-đun quang", 8, 32_858_000, 21_029_120, ["SFP-10G-LR-S="]),
+           ("Dây nhảy", None, None, None, []),
+           ("Sợi cáp nhảy quang SC-LC single mode", 16, 520_000, 665_600, []),
+           ("Sợi cáp nhảy quang LC-LC multimode", 16, 480_000, 614_400, []),
+           ("Chi phí bàn giao, cài đặt", 1, 15_000_000, 1_200_000, ["Bàn giao và lắp đặt", "Chuyển giao"])]
+SVT_NET = [("Cisco Wireless 9176I", 5, 69_180_000, 27_672_000, CISCO_AP),
+           ("Core Switch Catalyst 9300 (cable stack 50cm)", 2, 342_650_000, 54_824_000, C9300),
+           ("Core Switch Catalyst 9300 (cable stack 3m)", 1, 346_060_000, 27_684_800, C9300),
+           ("Mô-đun quang & Dây nhảy", None, None, None, []),
+           ("10GBASE-LR SFP Module", 8, 31_140_000, 19_929_600, []),
+           ("Sợi cáp nhảy quang SC-LC single mode", 16, 440_000, 563_200, []),
+           ("Sợi cáp nhảy quang LC-LC multimode", 16, 440_000, 563_200, []),
+           ("Dịch vụ triển khai", 1, 10_000_000, 800_000, ["Kiểm tra hàng hóa", "Lắp đặt thiết bị cơ bản"])]
+
+
+def test_priced_group_rows_with_unpriced_part_numbers():
+    for rows, sub, vat, total in ((CMC_NET, 1_747_132_000, 139_770_560, 1_886_902_560),
+                                  (SVT_NET, 1_650_460_000, 132_036_800, 1_782_496_800)):
+        lines = _grouped(rows)
+        assert qm.items_sum(lines) < D(sub)                    # before: only the priced leaf lines (16 M / 263,2 M)
+        notes = _read(lines, D(sub))
+        assert len(notes) == 1 and "dòng mã linh kiện" in notes[0]
+        assert not any(l.line_type == "item" and l.unit_price is None for l in lines)   # no MISSING for part numbers
+        f, comp = qm.check(lines, D(sub), None, D(vat), D(total), D(8))
+        assert comp["subtotal"] == D(sub) and comp["vat"] == D(vat)
+        assert not {"SUBTOTAL", "VAT", "TOTAL", "MISSING"} & _codes(f)
+
+
+def test_priced_groups_undone_when_they_do_not_explain_the_subtotal():
+    lines = [qm.Line("item", "Switch", qty=D(1), unit_price=D(100_000_000), amount=D(100_000_000)), qm.Line("item", "Router", qty=D(1))]
+    assert _read(lines, D(500_000_000)) == []      # Router's price is really missing: keep it an item
+    assert [l.line_type for l in lines] == ["item", "item"]

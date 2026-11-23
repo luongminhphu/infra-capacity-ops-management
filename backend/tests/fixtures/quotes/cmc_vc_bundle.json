@@ -1,0 +1,174 @@
+{
+ "name": "cmc_vc_bundle",
+ "source": "Thật — CMC phòng họp VC FL6 10/2026: dòng gói × 2 có giá + chi tiết cho 1 phòng",
+ "method": "ai",
+ "stated": {
+  "subtotal": 1631800000,
+  "vat": 126446400,
+  "total": 1758246400,
+  "vatPct": 8
+ },
+ "expectSubtotal": 1631800000,
+ "lines": [
+  [
+   "item",
+   "I",
+   "Phòng họp Video Conference: Teams Room + BYOD",
+   null,
+   2,
+   815900000,
+   1631800000,
+   null
+  ],
+  [
+   "item",
+   "1",
+   "AirMedia Receiver 3200",
+   null,
+   1,
+   101860000,
+   101860000,
+   8148800
+  ],
+  [
+   "item",
+   "2",
+   "AirMedia Series 3 Connect Adaptor",
+   null,
+   1,
+   31300000,
+   31300000,
+   2504000
+  ],
+  [
+   "item",
+   "3",
+   "USB 3.0 Switcher",
+   null,
+   1,
+   27310000,
+   27310000,
+   2184800
+  ],
+  [
+   "item",
+   "4",
+   "USB over Category Cable Extender",
+   null,
+   1,
+   39850000,
+   39850000,
+   3188000
+  ],
+  [
+   "item",
+   "5",
+   "FT2 Cable Management System",
+   null,
+   1,
+   33940000,
+   33940000,
+   2715200
+  ],
+  [
+   "item",
+   "6",
+   "Cable Retractor HDMI",
+   null,
+   1,
+   23310000,
+   23310000,
+   1864800
+  ],
+  [
+   "item",
+   "7",
+   "Cable Retractor USB",
+   null,
+   1,
+   21220000,
+   21220000,
+   1697600
+  ],
+  [
+   "item",
+   "8",
+   "AC Power Outlet Module",
+   null,
+   1,
+   9470000,
+   9470000,
+   757600
+  ],
+  [
+   "item",
+   "9",
+   "Crestron Flex Videobar 70",
+   null,
+   1,
+   380400000,
+   380400000,
+   30432000
+  ],
+  [
+   "item",
+   "10",
+   "Room Scheduling Touch Screen",
+   null,
+   1,
+   59600000,
+   59600000,
+   4768000
+  ],
+  [
+   "item",
+   "11",
+   "Occupancy Sensor",
+   null,
+   1,
+   19960000,
+   19960000,
+   1596800
+  ],
+  [
+   "item",
+   "12",
+   "Microsoft Teams Rooms Pro license",
+   null,
+   1,
+   17060000,
+   17060000,
+   0
+  ],
+  [
+   "item",
+   "13",
+   "XiO Cloud Premium Subscription",
+   null,
+   5,
+   1710000,
+   8550000,
+   0
+  ],
+  [
+   "item",
+   "14",
+   "Vật tư phụ lắp đặt",
+   null,
+   1,
+   14070000,
+   14070000,
+   1125600
+  ],
+  [
+   "item",
+   "15",
+   "Phí lắp đặt, cấu hình, triển khai",
+   null,
+   1,
+   28000000,
+   28000000,
+   2240000
+  ]
+ ]
+}

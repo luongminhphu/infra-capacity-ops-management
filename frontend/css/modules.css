@@ -919,3 +919,7 @@ body[data-page="reports"] .validation-banner.info,body[data-page="report-archive
 .ui-error.ui-missing::before{background:var(--text-secondary);-webkit-mask-image:var(--g-na);mask-image:var(--g-na);}
 /* A refused value: the field says so (with the message in its described-by status line). */
 input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px var(--status-crit);}
+/* Dòng báo giá: chọn cách hiểu bảng + cộng dòng sống so với số NCC ghi */
+.qt-layout{max-width:48rem;margin:var(--space-2) 0;}
+.qt-layout select{width:100%;}
+.qt-live{margin:var(--space-2) 0;font-size:var(--fs-caption);font-variant-numeric:tabular-nums;color:var(--text-secondary);}

@@ -32,7 +32,8 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | Danh mục | **Kiểm kê** | Host & VM · Thông số host · HĐH guest · Thiết bị Data Center |
 | | **Hệ thống & Owner** | Hệ thống · VM chưa có owner · Chi phí theo hệ thống (showback) |
 | Tài chính | **Ngân sách** | Tổng quan ngân sách · Opex · Capex · Ngân sách năm sau |
-| | **Mua sắm** | Nhà cung cấp · So sánh báo giá · Chuẩn hoá BOM · Tờ trình · Cải tạo văn phòng |
+| | **Mua sắm** | Nhà cung cấp · So sánh báo giá · Tờ trình · Cải tạo văn phòng |
+| | **Giải pháp & báo giá** | Chuẩn hoá BOM · Mẫu báo giá đã học (pre-sale / sale SI: dựng cấu hình, đọc và lập báo giá — mở rộng dần) |
 | | **Hợp đồng & thanh toán** | Hợp đồng · Đợt thanh toán |
 | Hệ thống | **Báo cáo** | Trung tâm báo cáo · Kho báo cáo |
 | | **Cài đặt** | *Ngưỡng & thông báo*: Tiêu chí & ngưỡng · Ngưỡng backup · Cảnh báo · Chi phí & nhắc hạn — *Dữ liệu*: Nguồn dữ liệu · Tính năng · AI & MCP — *Owner*: Gán owner tự động · Rà soát owner — *Truy cập*: Người dùng & quyền · Đăng nhập & bảo mật · Thương hiệu |
@@ -1874,15 +1875,32 @@ hoạch backup) hoặc volume `ico_files` trong docker-compose. File lưu dướ
   lịch sử báo giá (điểm, được chọn), hợp đồng, Opex, hạng mục Capex.
 - **Gói báo giá** `BG-<năm tài chính>-<số>` (menu *So sánh báo giá*): khối Cabling (gồm Hub) / Network /
   Video Conference / Khác, dự toán trước VAT, dự án Capex, số báo giá tối thiểu (mặc định 3).
-  - **Upload** báo giá từng NCC: Excel / Word được đọc ngay (tìm dòng tiêu đề *Hạng mục / SL / Đơn giá / Thành tiền*,
-    dòng Cộng / VAT / Tổng); **PDF scan** đọc bằng AI (cùng cấu hình AI của tờ trình, chỉ khi admin đã bật và cho phép
-    gửi ra ngoài; AI chỉ *chép* số, không tính lại). Sửa dòng cho khớp file gốc, rồi bấm **Đã kiểm tra**.
+  - **Upload** báo giá từng NCC: Excel / Word và **PDF xuất từ Excel / Word** (có lớp chữ) được đọc ngay bằng code
+    (tìm dòng tiêu đề *STT / Hạng mục / SL / Đơn giá / Thành tiền*, dòng Cộng / VAT / Tổng); **PDF scan** đọc bằng AI
+    (cùng cấu hình AI của tờ trình, chỉ khi admin đã bật và cho phép gửi ra ngoài). AI chỉ *chép* mọi dòng kèm STT như
+    in, không tính lại và không tự quyết dòng nào được cộng. Sửa dòng cho khớp file gốc, rồi bấm **Đã kiểm tra**.
   - **Kiểm tra công thức** (bằng code): SL × Đơn giá ≠ Thành tiền, cộng dòng ≠ Cộng NCC ghi, VAT sai tỷ lệ, Tổng sai,
     thiếu số, thành tiền 0, dòng trùng, ngoại tệ thiếu tỷ giá. Cảnh báo khi giá trị báo giá được chọn lệch dự toán > 1%.
-  - **Gói × N phòng / bộ**: mỗi dòng tính *thành tiền × số bộ* (cột **Số bộ** trong *Dòng báo giá*, trống = 1). Báo giá
-    có dòng gói (“Phòng họp — SL 2 — đơn giá X”) và bên dưới là chi tiết cho **1** phòng thì khi đọc file hệ thống tự đổi
-    dòng gói thành *Tiêu đề nhóm* và đặt Số bộ = 2 cho các dòng chi tiết — chỉ khi chi tiết cộng đúng bằng đơn giá gói và
-    kết quả khớp số *Trước VAT* NCC ghi; thẻ NCC ghi rõ “Đã nhận dạng gói…”. Báo giá đã nhân sẵn SL ở từng dòng giữ nguyên.
+  - **Cách hiểu bảng** (`spend/quote_layout.py`): mỗi NCC trình bày bảng một kiểu. Sau khi chép, hệ thống thử mọi tổ hợp
+    cách hiểu và giữ cách cộng ra đúng *Trước VAT / VAT / Tổng* NCC in:
+    - *Giá trên dòng nhóm* — “II. Catalyst 9300 — SL 2 — đơn giá — thành tiền”, bên dưới là mã linh kiện chỉ có SL: dòng
+      nhóm được cộng, mã linh kiện thành *Tiêu đề / chi tiết* (nhận theo STT: nhóm I, II… hoặc nhóm có STT còn linh kiện
+      không có);
+    - *Gói × N, chi tiết cho 1 bộ* — dòng gói “Phòng họp — SL 2 — đơn giá X” và chi tiết cộng đúng X: chi tiết được nhân
+      N (cột **Số bộ**, trống = 1). Báo giá đã nhân sẵn SL ở từng dòng giữ nguyên;
+    - *Bỏ dòng cộng nhóm / cộng trang* — “Cộng mục A”, “Cộng trang / Chuyển sang trang sau” chép như dòng hàng;
+    - *Bỏ hạng mục tuỳ chọn* — “Tuỳ chọn / Option” in trong bảng nhưng không cộng vào tổng.
+    NCC in tổng mà không cách nào khớp: giữ dòng như bản chép để cảnh báo chỉ đúng chỗ lệch. Thẻ NCC ghi “Cách hiểu bảng: …”;
+    trong **Xem / sửa dòng**, ô **Cách hiểu bảng** liệt kê các cách khác (cộng ra bao nhiêu, khớp mấy số NCC ghi) để đổi
+    mà không gọi lại AI; dòng *Cộng dòng hàng · NCC ghi · lệch* tính lại ngay khi sửa. Dòng đã sửa tay thì không đổi cách
+    hiểu được nữa (đọc lại file để chọn lại). Báo giá đọc trước bản này: bấm *Đọc PDF bằng AI* / *Đọc lại file* lại.
+  - **Ghi nhớ theo NCC**: khi bấm **Đã kiểm tra** và dòng khớp *Trước VAT*, cách hiểu được lưu cho NCC + dạng bảng
+    (cách đọc, STT La Mã, dòng chỉ có SL, VAT từng dòng, dòng tổng — bảng `spend_quote_layouts`). Lần sau cùng NCC, cùng
+    dạng bảng: cách đó được ưu tiên, kể cả khi báo giá không in tổng. Xem / quên mẫu đã học ở **Giải pháp & báo giá →
+    Mẫu báo giá đã học** (`#/solution/layouts`, kèm tỷ lệ báo giá đã kiểm tra tự khớp không sửa tay, theo cách đọc).
+  - **Đo tỷ lệ tự khớp**: `python -m app.spend.quote_eval tests/fixtures/quotes` (bộ mẫu chuẩn: báo giá thật CMC / SVT /
+    HPT + mẫu tổng hợp) hoặc `python -m app.spend.quote_eval --db` trong pod (báo giá đã kiểm tra: tỷ lệ không phải sửa
+    tay, theo cách đọc). Gặp kiểu bảng mới: thêm mẫu vào bộ chuẩn, rồi thêm một cách hiểu ở `quote_layout.LAYOUTS`.
   - **VAT theo từng dòng**: báo giá in thuế từng dòng (phần cứng 8 %, phần mềm / license *KCT* hoặc “-”) thì VAT được
     tính dòng theo dòng (cột **VAT %** / **Thuế GTGT**; KCT = 0), thẻ NCC hiện “VAT KCT / 8%”. Khi cộng dòng hoặc VAT
     vẫn lệch, cảnh báo gợi ý nguyên nhân: báo giá gấp N lần (thiếu Số bộ), một dòng là dòng gói / dòng cộng nhóm bị tính
