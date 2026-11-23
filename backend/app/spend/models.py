@@ -624,12 +624,17 @@ class Quotation(_Audited, Base):
     extraction_message = Column(String(500), nullable=True)
     verified_at = Column(DateTime, nullable=True)
     verified_by = Column(String(255), nullable=True)
+    # How the table was read (spend/quote_layout.py): layout keys applied ("" = as transcribed, NULL = lines edited by
+    # hand) and the table shape they were chosen for — remembered for the vendor once a person verifies the lines.
+    layout = Column(String(120), nullable=True)
+    layout_sig = Column(String(32), nullable=True)
     row_version = Column(Integer, nullable=False, default=1)
 
 
 class QuotationLine(Base):
     __tablename__ = "quotation_lines"
-    __table_args__ = (CheckConstraint(_in("line_type", LINE_TYPES), name="ck_quotation_line_type"),)
+    __table_args__ = (CheckConstraint(_in("line_type", LINE_TYPES), name="ck_quotation_line_type"),
+                      CheckConstraint("raw_type IS NULL OR " + _in("raw_type", LINE_TYPES), name="ck_quotation_line_raw_type"))
 
     id = Column(Integer, primary_key=True)
     quotation_id = Column(Integer, ForeignKey("quotations.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -649,6 +654,22 @@ class QuotationLine(Base):
     sets = Column(Numeric(10, 3), nullable=True)
     match_key = Column(String(255), nullable=True)                # manual alignment across vendors
     cost_group_id = Column(Integer, ForeignKey("renovation_cost_groups.id", ondelete="SET NULL"), nullable=True, index=True)
+    raw_type = Column(String(8), nullable=True)                   # line_type as transcribed, before the layout
+    seq_label = Column(String(16), nullable=True)                 # STT as printed ("II", "1", "a")
+
+
+class SpendQuoteLayout(Base):
+    """The layout a person confirmed for a vendor's table shape (ICO quote parsing B4): tried first next time."""
+    __tablename__ = "spend_quote_layouts"
+    __table_args__ = (UniqueConstraint("vendor_id", "sig", name="uq_quote_layout"),)
+
+    id = Column(Integer, primary_key=True)
+    vendor_id = Column(Integer, ForeignKey("spend_vendors.id", ondelete="CASCADE"), nullable=False, index=True)
+    sig = Column(String(32), nullable=False)                      # quote_layout.signature
+    layout = Column(String(120), nullable=False)                  # comma separated layout keys ("" = as transcribed)
+    uses = Column(Integer, nullable=False, default=1)
+    updated_at = Column(DateTime, nullable=False, default=utcnow)
+    updated_by = Column(String(255), nullable=True)
 
 
 class QuotationFinding(Base):

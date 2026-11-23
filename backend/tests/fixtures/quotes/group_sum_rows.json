@@ -1,0 +1,94 @@
+{
+ "name": "group_sum_rows",
+ "source": "Mẫu tổng hợp — mỗi nhóm có dòng “Cộng mục” bị chép như dòng hàng",
+ "method": "ai",
+ "stated": {
+  "subtotal": 75000000,
+  "vat": 6000000,
+  "total": 81000000,
+  "vatPct": 8
+ },
+ "expectSubtotal": 75000000,
+ "lines": [
+  [
+   "note",
+   "A",
+   "Phần cứng",
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  [
+   "item",
+   "1",
+   "Switch 24 port",
+   null,
+   2,
+   20000000,
+   40000000,
+   null
+  ],
+  [
+   "item",
+   "2",
+   "Module SFP",
+   null,
+   5,
+   2000000,
+   10000000,
+   null
+  ],
+  [
+   "item",
+   "",
+   "Cộng mục A",
+   null,
+   null,
+   null,
+   50000000,
+   null
+  ],
+  [
+   "note",
+   "B",
+   "Dịch vụ",
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  [
+   "item",
+   "1",
+   "Lắp đặt",
+   null,
+   1,
+   15000000,
+   15000000,
+   null
+  ],
+  [
+   "item",
+   "2",
+   "Cấu hình",
+   null,
+   1,
+   10000000,
+   10000000,
+   null
+  ],
+  [
+   "item",
+   "",
+   "Cộng mục B",
+   null,
+   null,
+   null,
+   25000000,
+   null
+  ]
+ ]
+}

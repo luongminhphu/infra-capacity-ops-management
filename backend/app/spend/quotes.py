@@ -46,6 +46,7 @@ class Line:
     vat_pct: Optional[Decimal] = None          # per-line rate as printed (0 = KCT / "-"); None = quotation rate
     vat_amount: Optional[Decimal] = None       # per-line tax as printed
     sets: Optional[Decimal] = None             # bundle multiplier (None = 1)
+    seq: Optional[str] = None                  # STT as printed ("II", "1", "a"): a hint for quote_layout, not a number
 
 
 def base_amount(l: "Line") -> Optional[Decimal]:
@@ -162,7 +163,8 @@ def lines_from_rows(rows: Sequence[Sequence[Any]]) -> Extracted:
         if not desc_s:
             continue
         if amount is None and qty is None and price is None:
-            out.lines.append(Line("note", desc_s))             # group heading ("I. Phần cứng")
+            seq = cell(row, "seq")
+            out.lines.append(Line("note", desc_s, seq=str(seq).strip()[:16] if seq not in (None, "") else None))  # "I. Phần cứng"
             continue
         model = cell(row, "model")
         unit = cell(row, "unit")
@@ -171,9 +173,11 @@ def lines_from_rows(rows: Sequence[Sequence[Any]]) -> Extracted:
         if vat_amt is None and isinstance(vat_cell, str) and (vat_cell.strip() in ("-", "–", "—")
                                                              or norm_text(vat_cell) in ("kct", "khong chiu thue")):
             vat_amt = Decimal(0)
+        seq = cell(row, "seq")
         out.lines.append(Line("item", desc_s[:2000], model=str(model).strip()[:255] if model not in (None, "") else None,
                               unit=str(unit).strip()[:32] if unit not in (None, "") else None,
-                              qty=qty, unit_price=price, amount=amount, vat_amount=vat_amt))
+                              qty=qty, unit_price=price, amount=amount, vat_amount=vat_amt,
+                              seq=str(seq).strip()[:16] if seq not in (None, "") else None))
     if not any(l.line_type == "item" for l in out.lines):
         out.message = "Đã thấy tiêu đề bảng nhưng không đọc được dòng hàng nào."
     return out
@@ -194,6 +198,31 @@ def read_docx(data: bytes) -> Extracted:
         return _read_docx(data)
     except Exception as exc:
         return Extracted(message=f"Không đọc được file Word ({type(exc).__name__}) — nhập dòng bằng tay.")
+
+
+PDF_MAX_PAGES = 30
+
+
+def read_pdf(data: bytes) -> Extracted:
+    """Tables of a PDF with a text layer (exported from Excel / Word) — no AI, numbers exact. A scan has no text
+    layer: no lines and a message, the caller falls back to the AI."""
+    try:
+        import pdfplumber
+    except ImportError:                   # optional dependency: without it every PDF goes to the AI
+        return Extracted(message="Máy chủ chưa có thư viện đọc PDF — đọc bằng AI.")
+    try:
+        rows: List[List[Any]] = []
+        with pdfplumber.open(io.BytesIO(data)) as pdf:
+            if len(pdf.pages) > PDF_MAX_PAGES:
+                return Extracted(message=f"PDF hơn {PDF_MAX_PAGES} trang — đọc bằng AI hoặc nhập tay.")
+            for page in pdf.pages:
+                for table in page.extract_tables():
+                    rows += table
+    except Exception as exc:              # malformed file: report, never 500
+        return Extracted(message=f"Không đọc được PDF ({type(exc).__name__}).")
+    if not rows:
+        return Extracted(message="PDF không có bảng ở dạng chữ (bản scan).")
+    return lines_from_rows(rows)
 
 
 def _read_xlsx(data: bytes) -> Extracted:
@@ -247,7 +276,7 @@ def fit_line(l: "Line") -> int:
     return dropped
 
 
-# ---------------------------------------------------------------- bundles ("Phòng họp × 2" + per-room breakdown)
+# ---------------------------------------------------------------- shared by checks and quote_layout
 SUMMARY_TYPES = ("subtotal", "total", "vat", "discount")
 
 
@@ -257,105 +286,6 @@ def _close(a: Decimal, b: Decimal, tol: Decimal = Decimal(1000)) -> bool:
 
 def items_sum(lines: Sequence[Line]) -> Decimal:
     return sum((line_total(l) or Decimal(0) for l in lines if l.line_type == "item"), Decimal(0))
-
-
-def _bundle_like(l: Line) -> bool:
-    """The next bundle of a multi-bundle quotation ("Phòng loại A × 2", then "Phòng loại B × 3")."""
-    return (l.line_type in ("item", "note") and l.qty is not None and l.qty >= 2 and l.qty == l.qty.to_integral_value()
-            and (l.unit_price is not None or l.amount is not None))
-
-
-def _priced(l: Line) -> bool:
-    return l.unit_price is not None or l.amount is not None
-
-
-def promote_priced_groups(lines: List[Line], stated_subtotal: Optional[Decimal]) -> List[str]:
-    """Network / server quotes (CMC, SVTECH, …) price the GROUP row ("II. Catalyst 9300 — SL 2 — đơn giá — thành
-    tiền") and list its part numbers below with a quantity but no price. The group row becomes the item and the
-    unpriced part lines below it become detail notes. Kept only when it makes the lines agree with the subtotal the
-    vendor printed (or none is printed). Changes `lines` in place; returns one sentence for the person who checks."""
-    if stated_subtotal is not None and _close(items_sum(lines), stated_subtotal):
-        return []
-    saved = [l.line_type for l in lines]
-    groups, parts = [], 0
-    for i, g in enumerate(lines):
-        if g.line_type not in ("item", "note") or not _priced(g):
-            continue
-        seg = []
-        for l in lines[i + 1:]:
-            if l.line_type not in ("item", "note") or _priced(l):
-                break
-            seg.append(l)
-        kids = [l for l in seg if l.line_type == "item"]
-        if not kids:
-            continue
-        g.line_type = "item"
-        for l in kids:
-            l.line_type = "note"
-        groups.append(g)
-        parts += len(kids)
-    if not groups or (stated_subtotal is not None and not _close(items_sum(lines), stated_subtotal)):
-        for l, t in zip(lines, saved):                        # does not explain the vendor's subtotal: undo
-            l.line_type = t
-        return []
-    return [f"{len(groups)} nhóm có giá trên dòng nhóm (vd “{groups[0].description[:60]}”): {parts} dòng mã linh kiện "
-            "không có giá bên dưới được ghi là chi tiết của nhóm."]
-
-
-def normalize_bundles(lines: List[Line], stated_subtotal: Optional[Decimal]) -> List[str]:
-    """Vendors quote a room / kit N times in three ways:
-      A. a bundle line "Phòng họp — SL 2 — đơn giá X — thành tiền 2X" then the breakdown of ONE room (sum X);
-      B. the same bundle as a heading (no amount) and the breakdown of one room;
-      C. the breakdown already multiplied (SL 2 on every line) — nothing to do.
-    A and B are detected only when the breakdown that follows adds up exactly to the bundle's unit price; the
-    bundle becomes a heading ("note") and its breakdown counts × N (Line.sets). Applied only when it makes the
-    lines agree with the subtotal the vendor printed (or no subtotal is printed). Changes `lines` in place and
-    returns one sentence per bundle for the person who checks the quotation."""
-    if stated_subtotal is not None and _close(items_sum(lines), stated_subtotal):
-        return []
-    plan = []                                   # (bundle index, [breakdown indexes], n)
-    for i, b in enumerate(lines):
-        if (b.line_type not in ("item", "note") or b.qty is None or b.qty < 2 or b.qty >= LIMITS["sets"]
-                or b.qty != b.qty.to_integral_value()):
-            continue
-        unit = b.unit_price if b.unit_price is not None else (b.amount / b.qty if b.amount is not None else None)
-        if not unit:
-            continue
-        seg, run = [], Decimal(0)
-        for j in range(i + 1, len(lines)):
-            l = lines[j]
-            if l.line_type in SUMMARY_TYPES:
-                break
-            if l.line_type != "item":
-                continue
-            a = base_amount(l)
-            if a is None:
-                continue
-            seg.append(j)
-            run += a
-            if len(seg) >= 2 and _close(run, unit):
-                nxt = next((lines[k] for k in range(j + 1, len(lines)) if lines[k].line_type != "note"), None)
-                if nxt is None or nxt.line_type in SUMMARY_TYPES or _bundle_like(nxt):
-                    plan.append((i, list(seg), b.qty))
-                break
-            if run > unit + 1000:
-                break
-    if not plan:
-        return []
-    saved = [(l.line_type, l.sets) for l in lines]
-    notes = []
-    for i, seg, n in plan:
-        b = lines[i]
-        b.line_type = "note"
-        for j in seg:
-            lines[j].sets = (lines[j].sets or Decimal(1)) * n
-        notes.append(f"“{b.description[:60]}” là gói {vnd(n)} × {vnd(b.unit_price or (b.amount / n))}; "
-                     f"{len(seg)} dòng chi tiết bên dưới là cho 1 gói nên được nhân {vnd(n)}.")
-    if stated_subtotal is not None and not _close(items_sum(lines), stated_subtotal):
-        for l, (t, st) in zip(lines, saved):             # does not explain the vendor's subtotal: undo
-            l.line_type, l.sets = t, st
-        return []
-    return notes
 
 
 # ---------------------------------------------------------------- checks

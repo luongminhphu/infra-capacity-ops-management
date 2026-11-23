@@ -1,0 +1,59 @@
+{
+ "name": "priced_groups_no_totals",
+ "source": "Mẫu tổng hợp — giá trên dòng nhóm, báo giá không in dòng tổng",
+ "method": "ai",
+ "stated": {},
+ "expectSubtotal": 300000000,
+ "lines": [
+  [
+   "item",
+   "I",
+   "Máy chủ cấu hình A",
+   null,
+   2,
+   120000000,
+   240000000,
+   null
+  ],
+  [
+   "item",
+   "",
+   "R760 chassis",
+   "R760",
+   1,
+   null,
+   null,
+   null
+  ],
+  [
+   "item",
+   "",
+   "Xeon Gold 6430",
+   "6430",
+   2,
+   null,
+   null,
+   null
+  ],
+  [
+   "item",
+   "",
+   "RAM 64GB",
+   "RAM64",
+   8,
+   null,
+   null,
+   null
+  ],
+  [
+   "item",
+   "II",
+   "Dịch vụ triển khai",
+   null,
+   1,
+   60000000,
+   60000000,
+   null
+  ]
+ ]
+}

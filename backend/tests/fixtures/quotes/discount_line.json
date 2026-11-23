@@ -1,0 +1,35 @@
+{
+ "name": "discount_line",
+ "source": "Mẫu tổng hợp — chiết khấu trên toàn báo giá",
+ "method": "ai",
+ "stated": {
+  "subtotal": 200000000,
+  "discount": 20000000,
+  "vat": 14400000,
+  "total": 194400000,
+  "vatPct": 8
+ },
+ "expectSubtotal": 200000000,
+ "lines": [
+  [
+   "item",
+   "1",
+   "Storage array",
+   null,
+   1,
+   200000000,
+   200000000,
+   null
+  ],
+  [
+   "discount",
+   "",
+   "Chiết khấu dự án",
+   null,
+   null,
+   null,
+   20000000,
+   null
+  ]
+ ]
+}

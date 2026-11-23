@@ -10,7 +10,7 @@ const vdState = { list: null, q: '', bound: false, error: null };
 const QT_STATUS = { draft: ['na', 'Nháp'], comparing: ['warn', 'Đang so sánh'], selected: ['ok', 'Đã chọn NCC'], closed: ['na', 'Đóng'] };
 const QT_STATE = { pending: ['na', 'Chưa đọc'], extracted: ['warn', 'Chờ kiểm tra'], verified: ['ok', 'Đã kiểm tra'], failed: ['bad', 'Không đọc được'] };
 const QT_WS = { cabling: 'Cabling (gồm Hub)', network: 'Network', vc: 'Video Conference', other: 'Khác' };
-const QT_LINE = { item: 'Hàng / dịch vụ', note: 'Tiêu đề nhóm', discount: 'Chiết khấu', subtotal: 'Cộng', vat: 'VAT', total: 'Tổng' };
+const QT_LINE = { item: 'Hàng / dịch vụ', note: 'Tiêu đề / chi tiết', discount: 'Chiết khấu', subtotal: 'Cộng', vat: 'VAT', total: 'Tổng' };
 const VD_STATUS = { active: ['ok', 'Đang dùng'], paused: ['warn', 'Tạm ngừng'], blocked: ['bad', 'Không hợp tác'] };
 const qtNum = (v, d = 0) => uiNumber(v, d);
 const qtRaw = (v) => (v === null || v === undefined) ? '' : String(v);
@@ -282,7 +282,7 @@ function qtTabQuotes(d) {
       <dl class="sp-dl">
         <div class="sp-dl-item"><dt>Trước VAT (cộng dòng)</dt><dd>${spMoney(q.subtotalVnd)}</dd></div>
         <div class="sp-dl-item"><dt>Tổng NCC ghi</dt><dd>${spMoney(q.totalVnd)}${qtVatLabel(q) ? ` <span class="muted-sub sr-inline">${esc(qtVatLabel(q))}</span>` : ''}</dd></div>
-        <div class="sp-dl-item"><dt>Dòng hàng</dt><dd>${esc(q.itemCount)}${q.method ? ` <span class="muted-sub sr-inline">${esc({ excel: 'đọc Excel', docx: 'đọc Word', ai: 'đọc bằng AI', manual: 'nhập tay' }[q.method] || q.method)}</span>` : ''}</dd></div>
+        <div class="sp-dl-item"><dt>Dòng hàng</dt><dd>${esc(q.itemCount)}${q.method ? ` <span class="muted-sub sr-inline">${esc({ excel: 'đọc Excel', docx: 'đọc Word', pdf: 'đọc PDF', ai: 'đọc bằng AI', manual: 'nhập tay' }[q.method] || q.method)}</span>` : ''}</dd></div>
         <div class="sp-dl-item"><dt>File</dt><dd>${q.file ? `<a href="/api/spend/files/${encodeURIComponent(q.file.id)}" download>${esc(q.file.name)}</a>` : '—'}</dd></div>
       </dl>
       ${q.message ? `<p class="muted-sub">${esc(q.message)}</p>` : ''}
@@ -291,7 +291,8 @@ function qtTabQuotes(d) {
       <div class="sp-inline">
         <button class="btn btn-ghost btn-sm" type="button" data-qt-act="lines" data-qid="${esc(q.id)}"><i data-lucide="table"></i>${canEdit ? 'Xem / sửa dòng' : 'Xem dòng'}</button>
         ${canEdit && q.file && !pdf ? `<button class="btn btn-ghost btn-sm" type="button" data-qt-act="extract" data-qid="${esc(q.id)}"><i data-lucide="refresh-cw"></i>Đọc lại file</button>` : ''}
-        ${canEdit && pdf ? `<button class="btn btn-ghost btn-sm" type="button" data-qt-act="extract" data-qid="${esc(q.id)}"${d.aiEnabled ? '' : ' disabled title="AI chưa bật (Cài đặt → AI)"'}><i data-lucide="sparkles"></i>Đọc PDF bằng AI</button>` : ''}
+        ${canEdit && pdf && q.method === 'pdf' ? `<button class="btn btn-ghost btn-sm" type="button" data-qt-act="extract" data-qid="${esc(q.id)}"><i data-lucide="refresh-cw"></i>Đọc lại file</button>` : ''}
+        ${canEdit && pdf && q.method !== 'pdf' ? `<button class="btn btn-ghost btn-sm" type="button" data-qt-act="extract" data-qid="${esc(q.id)}"${d.aiEnabled ? '' : ' disabled title="AI chưa bật (Cài đặt → AI)"'}><i data-lucide="sparkles"></i>Đọc PDF bằng AI</button>` : ''}
         ${canEdit && q.state === 'extracted' ? `<button class="btn btn-primary btn-sm" type="button" data-qt-act="verify" data-qid="${esc(q.id)}"><i data-lucide="check"></i>Đã kiểm tra${crit ? ' (giữ lỗi của NCC)' : ''}</button>` : ''}
         ${canEdit ? `<button class="btn btn-ghost btn-sm" type="button" data-qt-act="remove" data-qid="${esc(q.id)}"><i data-lucide="trash-2"></i>Xoá</button>` : ''}
       </div></div>`;
@@ -301,7 +302,7 @@ function qtTabQuotes(d) {
       ${uiDropzone('qtFile', 'Chọn file báo giá', 'Excel, Word hoặc PDF', '.xlsx,.docx,.pdf')}
       <div class="sp-inline"><input type="text" id="qtVendor" list="qtVendorList" maxlength="255" placeholder="Nhà cung cấp (tên, tên viết tắt hoặc tên khác)">
         <button class="btn btn-primary btn-sm" type="button" data-qt-act="upload"><i data-lucide="upload"></i>Upload</button></div>
-      <p class="muted-sub">Excel / Word được đọc ngay. PDF scan: bấm “Đọc PDF bằng AI” (chỉ khi quản trị đã bật AI) hoặc nhập dòng bằng tay. Mọi số đọc được phải được người kiểm tra trước khi chọn NCC.</p>
+      <p class="muted-sub">Excel / Word và PDF xuất từ Excel / Word được đọc ngay. PDF scan: bấm “Đọc PDF bằng AI” (chỉ khi quản trị đã bật AI) hoặc nhập dòng bằng tay. Mọi số đọc được phải được người kiểm tra trước khi chọn NCC.</p>
       <datalist id="qtVendorList">${vendors.map(v => `<option value="${esc(v.shortName || v.name)}">${esc(v.name)}</option>`).join('')}</datalist></div>` : '';
   return `${cards ? `<div class="qt-cards">${cards}</div>` : '<p class="empty-note">Chưa có báo giá.</p>'}${upload}<p class="src-result" id="qtMsg" role="status"></p>`;
 }
@@ -537,6 +538,30 @@ function qtLineRow(l = {}, ro = '') {
     ${ro ? '' : '<td><button class="btn btn-ghost btn-sm" type="button" data-ql-del aria-label="Xoá dòng"><i data-lucide="x"></i></button></td>'}</tr>`;
 }
 
+/* One reading of the table (backend spend/quote_layout.py): what it adds up to and how many printed totals it lands on. */
+function qtLayoutText(c) {
+  const fit = c.printed ? (c.matched === c.printed ? 'khớp NCC' : `khớp ${c.matched}/${c.printed} số NCC`) : 'NCC không in tổng';
+  return `${c.label} · ${fit} · ${uiNumber(c.subtotal)}${c.missing ? ` · ${c.missing} dòng thiếu số` : ''}`;
+}
+
+/* Live sum of the rows as edited, against the vendor's printed subtotal (same rule as quotes.line_total). */
+function qtLinesLive() {
+  const el = $('#qlLive');
+  if (!el) return;
+  let sum = 0;
+  $$('#qlBody [data-line]').forEach(tr => {
+    if (tr.querySelector('.ql-type').value !== 'item') return;
+    const v = (c) => qtParseMoney(tr.querySelector(c).value);
+    const qty = v('.ql-qty'), price = v('.ql-price');
+    const base = v('.ql-amount') ?? (qty !== null && price !== null ? qty * price : null);
+    if (base !== null) sum += base * (v('.ql-sets') ?? 1);
+  });
+  const stated = qtParseMoney($('#qlForm [name="statedSubtotal"]').value);
+  const diff = stated === null ? null : stated - sum;
+  el.textContent = `Cộng dòng hàng: ${uiNumber(sum)}` + (stated === null ? ''
+    : ` · NCC ghi: ${uiNumber(stated)} · ${Math.abs(diff) <= 1000 ? 'khớp' : `lệch ${uiNumber(diff)}`}`);
+}
+
 async function qtOpenLines(qid) {
   const code = qtState.current.code;
   let q;
@@ -553,21 +578,39 @@ async function qtOpenLines(qid) {
       ${f('deliveryTerms', 'Giao hàng', q.deliveryTerms, ' maxlength="500"')}${f('warrantyTerms', 'Bảo hành', q.warrantyTerms, ' maxlength="500"')}
       ${f('paymentTerms', 'Thanh toán', q.paymentTerms, ' maxlength="500"')}
     </div></form>
+    ${q.layout ? (ro ? `<p class="muted-sub">Cách hiểu bảng: ${esc(q.layout.label)}</p>`
+      : `<div class="sp-form qt-layout"><label class="field"><span>Cách hiểu bảng</span><select id="qlLayout">${q.layout.candidates.map(c =>
+          `<option value="${esc(c.layout)}"${c.layout === q.layout.current ? ' selected' : ''}>${esc(qtLayoutText(c))}</option>`).join('')}</select></label></div>`) : ''}
     ${q.findings.length ? `<ul class="qt-findings">${q.findings.map(x => `<li class="${x.severity === 'crit' ? 'crit' : 'warn'}"><b>${esc(x.code)}</b> ${esc(x.message)}</li>`).join('')}</ul>` : ''}
     <div class="table-scroll"><table class="data-table qt-lines"><thead><tr><th>Loại</th><th>Mô tả</th><th>Model</th><th>ĐVT</th><th class="num">SL</th><th class="num">Đơn giá</th><th class="num">Thành tiền</th><th class="num">VAT %</th><th class="num">Thuế GTGT</th><th class="num">Số bộ</th>${ro ? '' : '<th></th>'}</tr></thead>
       <tbody id="qlBody">${(q.lines || []).map(l => qtLineRow(l, ro).replace('<tr data-line>', `<tr data-line${bad.has(l.id) ? ' class="qt-bad"' : ''}>`)).join('')}</tbody></table></div>
+    <p class="qt-live" id="qlLive" role="status"></p>
     ${ro ? '' : '<button class="btn btn-ghost btn-sm" type="button" id="qlAdd"><i data-lucide="plus"></i>Thêm dòng</button>'}
-    <p class="muted-sub">Sửa cho khớp file gốc của NCC — không “sửa hộ” lỗi tính toán của NCC; lỗi đó cần NCC xác nhận lại. Lưu sẽ bỏ dấu “Đã kiểm tra”.</p>`;
+    <p class="muted-sub">Cách hiểu bảng đọc lại các dòng đã chép theo kiểu bảng khác (giá trên dòng nhóm, gói × N…), không gọi lại AI. Sửa cho khớp file gốc của NCC — không “sửa hộ” lỗi tính toán của NCC; lỗi đó cần NCC xác nhận lại. Lưu sẽ bỏ dấu “Đã kiểm tra”.</p>`;
   uiPanelDialog(`Dòng báo giá — ${esc(q.vendorLabel)}`, body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
     ${ro ? '' : '<button class="btn btn-primary btn-sm" type="button" id="qlSave">Lưu &amp; kiểm tra lại</button>'}`);
   $('#spDialog').classList.add('qt-wide');
   $('#spDialog').addEventListener('close', () => $('#spDialog').classList.remove('qt-wide'), { once: true });
-  $('#spDialogBody').onchange = (e) => { if (e.target.matches('input.qt-money')) qtMoneyFix(e.target); };
+  $('#spDialogBody').onchange = async (e) => {
+    if (e.target.matches('input.qt-money')) qtMoneyFix(e.target);
+    if (e.target.id === 'qlLayout') {
+      try {
+        await apiRequest(qtUrl(code, 'quotations', qid, 'layout'), { method: 'POST', body: JSON.stringify({ layout: e.target.value, rowVersion: q.rowVersion }) });
+        $('#spDialog').close();
+        await qtOpen(code);
+        qtOpenLines(qid);
+      } catch (err) { spMsg(err.message); }
+      return;
+    }
+    qtLinesLive();
+  };
+  $('#spDialogBody').oninput = qtLinesLive;
   $('#spDialogBody').onclick = (e) => {
     if (e.target.closest('#qlAdd')) { $('#qlBody').insertAdjacentHTML('beforeend', qtLineRow()); refreshIcons(); }
     const del = e.target.closest('[data-ql-del]');
-    if (del) del.closest('tr').remove();
+    if (del) { del.closest('tr').remove(); qtLinesLive(); }
   };
+  qtLinesLive();
   spOnce('#qlSave', async () => {
     const payload = { ...Object.fromEntries(new FormData($('#qlForm')).entries()), rowVersion: q.rowVersion };
     payload.lines = $$('#qlBody [data-line]').map(tr => ({

@@ -64,7 +64,15 @@ hiệu lực, tiền tệ (VND hoặc ngoại tệ kèm tỷ giá), điều kho�
 |---|---|---|
 | Excel (.xlsx) | Tự tìm dòng tiêu đề bảng theo từ khoá (STT, Hạng mục / Mô tả / Components, Model, ĐVT / Unit, SL / Qty, Đơn giá / Price, Thành tiền / Amount); đọc từng dòng; nhận dòng Cộng / VAT / Tổng / Chiết khấu; giữ cả công thức để đối chiếu | Không |
 | Word (.docx) | Đọc các bảng, cùng quy tắc tiêu đề như Excel | Không |
-| PDF có chữ / PDF scan / ảnh | Gửi file cho AI (Claude đọc PDF, kể cả bản scan), trả về các dòng theo JSON schema cố định | Có — chỉ khi admin bật và cho phép gửi ra ngoài; nếu không thì nhập tay hoặc dán từ Excel |
+| PDF có lớp chữ (xuất từ Excel / Word) | Đọc bảng bằng `pdfplumber` (≤ 30 trang), cùng quy tắc tiêu đề như Excel; dùng khi bảng cộng ra đúng *Trước VAT* NCC in (hoặc NCC không in) | Không |
+| PDF scan / ảnh | Gửi file cho AI (Claude đọc PDF, kể cả bản scan): **chỉ chép** mọi dòng + STT như in theo JSON schema cố định | Có — chỉ khi admin bật và cho phép gửi ra ngoài; nếu không thì nhập tay hoặc dán từ Excel |
+
+**Cách hiểu bảng** (`spend/quote_layout.py`, bổ sung 11/2026): dòng đã chép đi qua bộ đối soát — thử mọi tổ hợp
+cách hiểu (bỏ dòng cộng nhóm / cộng trang, bỏ hạng mục tuỳ chọn, giá trên dòng nhóm, gói × N chi tiết cho 1 bộ), chấm
+bằng chính `check()` theo số NCC in, chọn cách khớp nhiều số nhất → ít dòng thiếu số nhất → cách đã ghi nhớ cho NCC +
+dạng bảng (`spend_quote_layouts`, học khi “Đã kiểm tra”) → cách đơn giản nhất. Có in tổng mà không cách nào khớp thì
+giữ nguyên bản chép. Dòng giữ `raw_type` + `seq_label` nên người dùng đổi cách hiểu không cần gọi lại AI. Bộ mẫu chuẩn
+`backend/tests/fixtures/quotes/` + `python -m app.spend.quote_eval` đo tỷ lệ tự khớp (`--db`: trên báo giá đã kiểm tra).
 
 Kết quả nhận diện **luôn phải qua bước người kiểm tra**: bảng dòng sửa được, bấm "Đã kiểm tra". Báo giá chưa kiểm tra
 vẫn hiện trong so sánh nhưng có nhãn "Chưa kiểm tra" và không được dùng để chốt chọn NCC.

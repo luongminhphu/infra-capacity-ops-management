@@ -1,0 +1,194 @@
+{
+ "name": "svt_vc_bundle",
+ "source": "Thật — SVTECH phòng họp VC FL6 10/2026: dòng gói có giá + tiêu đề + chi tiết cho 1 phòng",
+ "method": "ai",
+ "stated": {
+  "subtotal": 1540980000,
+  "vat": 119462400,
+  "total": 1660442400,
+  "vatPct": 8
+ },
+ "expectSubtotal": 1540980000,
+ "lines": [
+  [
+   "item",
+   "I",
+   "Phòng họp Video Conference — không gồm màn hình",
+   null,
+   2,
+   770490000,
+   1540980000,
+   119462400
+  ],
+  [
+   "note",
+   "1",
+   "Thiết bị và Phần mềm",
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  [
+   "note",
+   "a",
+   "Hệ thống trình chiếu không dây",
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  [
+   "item",
+   "1",
+   "AirMedia Receiver 3200",
+   null,
+   1,
+   96370000,
+   96370000,
+   7709600
+  ],
+  [
+   "item",
+   "2",
+   "AirMedia Series 3 Connect Adaptor",
+   null,
+   1,
+   29610000,
+   29610000,
+   2368800
+  ],
+  [
+   "item",
+   "3",
+   "USB 3.0 Switcher",
+   null,
+   1,
+   25840000,
+   25840000,
+   2067200
+  ],
+  [
+   "item",
+   "4",
+   "USB over Category Cable Extender",
+   null,
+   1,
+   37700000,
+   37700000,
+   3016000
+  ],
+  [
+   "item",
+   "5",
+   "Crestron Flex Videobar 70",
+   null,
+   1,
+   359890000,
+   359890000,
+   28791200
+  ],
+  [
+   "item",
+   "6",
+   "FT2 Cable Management System",
+   null,
+   1,
+   31630000,
+   31630000,
+   2530400
+  ],
+  [
+   "item",
+   "7",
+   "Cable Retractor HDMI",
+   null,
+   1,
+   21720000,
+   21720000,
+   1737600
+  ],
+  [
+   "item",
+   "8",
+   "Cable Retractor USB",
+   null,
+   1,
+   19780000,
+   19780000,
+   1582400
+  ],
+  [
+   "item",
+   "9",
+   "AC Power Outlet Module",
+   null,
+   1,
+   8830000,
+   8830000,
+   706400
+  ],
+  [
+   "item",
+   "10",
+   "Room Scheduling Touch Screen",
+   null,
+   1,
+   56390000,
+   56390000,
+   4511200
+  ],
+  [
+   "item",
+   "11",
+   "Occupancy Sensor",
+   null,
+   1,
+   18880000,
+   18880000,
+   1510400
+  ],
+  [
+   "item",
+   "12",
+   "Microsoft Teams Rooms Pro license",
+   null,
+   1,
+   15900000,
+   15900000,
+   0
+  ],
+  [
+   "item",
+   "13",
+   "XiO Cloud Premium Subscription",
+   null,
+   5,
+   1590000,
+   7950000,
+   0
+  ],
+  [
+   "item",
+   "14",
+   "Vật tư phụ lắp đặt",
+   null,
+   1,
+   13300000,
+   13300000,
+   1064000
+  ],
+  [
+   "item",
+   "15",
+   "Thi công lắp đặt cấu hình",
+   null,
+   1,
+   26700000,
+   26700000,
+   2136000
+  ]
+ ]
+}

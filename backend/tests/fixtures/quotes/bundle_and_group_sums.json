@@ -1,0 +1,54 @@
+{
+ "name": "bundle_and_group_sums",
+ "source": "Mẫu tổng hợp — gói × 3 phòng, chi tiết cho 1 phòng, có dòng “Cộng” sau chi tiết",
+ "method": "ai",
+ "stated": {
+  "subtotal": 90000000,
+  "vat": 7200000,
+  "total": 97200000,
+  "vatPct": 8
+ },
+ "expectSubtotal": 90000000,
+ "lines": [
+  [
+   "item",
+   "I",
+   "Phòng đào tạo",
+   null,
+   3,
+   30000000,
+   90000000,
+   null
+  ],
+  [
+   "item",
+   "1",
+   "Màn hình 86 inch",
+   null,
+   1,
+   20000000,
+   20000000,
+   null
+  ],
+  [
+   "item",
+   "2",
+   "Loa trần",
+   null,
+   4,
+   2500000,
+   10000000,
+   null
+  ],
+  [
+   "item",
+   "",
+   "Cộng 1 phòng",
+   null,
+   null,
+   null,
+   30000000,
+   null
+  ]
+ ]
+}

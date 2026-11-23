@@ -1,0 +1,34 @@
+{
+ "name": "flat_per_line_vat",
+ "source": "Mẫu tổng hợp — bảng phẳng, VAT từng dòng (phần mềm KCT)",
+ "method": "excel",
+ "stated": {
+  "subtotal": 180000000,
+  "vat": 12000000,
+  "total": 192000000,
+  "vatPct": 8
+ },
+ "expectSubtotal": 180000000,
+ "lines": [
+  [
+   "item",
+   "1",
+   "Máy chủ Dell R760",
+   null,
+   1,
+   150000000,
+   150000000,
+   12000000
+  ],
+  [
+   "item",
+   "2",
+   "Windows Server 2022 Standard",
+   null,
+   1,
+   30000000,
+   30000000,
+   0
+  ]
+ ]
+}
