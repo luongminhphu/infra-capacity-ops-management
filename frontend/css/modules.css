@@ -127,7 +127,9 @@
 .sp-row:focus-visible td{background:var(--overlay-hover);}
 .sp-pager{display:flex;gap:var(--space-2);}
 .sp-dialog{width:min(920px,96vw);}
-.sp-dialog-body{max-height:calc(92vh - 160px);overflow:auto;padding-right:var(--space-1);}
+/* head · scrolling body · footer: the body takes what is left, so a footer that wraps (phones) never leaves the screen */
+#spDialogBody{display:flex;flex-direction:column;max-height:calc(92vh - 2 * var(--space-5) - 2px);}
+.sp-dialog-body{flex:1 1 auto;min-height:0;overflow:auto;padding-right:var(--space-1);}
 .sp-span2{grid-column:1 / -1;}
 .sp-detail-head{display:flex;gap:var(--space-2);margin-bottom:var(--space-3);}
 .sp-dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2) var(--space-5);margin:0 0 var(--space-3);}
@@ -271,7 +273,6 @@
 .qt-choice{display:flex;align-items:center;gap:var(--space-2);font-size:var(--fs-body-sm);flex-wrap:wrap;}
 .qt-head-grid{grid-template-columns:repeat(4,minmax(0,1fr));}
 .qt-lines input,.qt-lines select{height:var(--control-h-sm);width:100%;}
-.qt-lines .ql-desc{min-width:240px;}
 .qt-lines .num{text-align:right;min-width:100px;}
 .qt-lines tr.qt-bad td{background:var(--status-crit-bg);}
 .sp-dialog.qt-wide{width:min(1280px,98vw);}
@@ -636,11 +637,11 @@ details.sp-more>summary::-webkit-details-marker{display:none;}
 /* Dòng báo giá: per-line VAT % / Số bộ are short numbers; money columns hold 1.631.800.000. */
 .qt-lines .ql-vat,.qt-lines .ql-sets{min-width:64px;}
 .qt-lines .qt-money{min-width:128px;}
-.qt-lines .ql-type{min-width:156px;}
-.qt-lines .ql-model{min-width:120px;}
-.qt-lines .ql-unit{min-width:80px;}
+.qt-lines .ql-type{min-width:136px;}
+.qt-lines .ql-model{min-width:136px;}
+.qt-lines .ql-unit{min-width:64px;}
 .qt-lines .ql-qty{min-width:64px;}
-.qt-lines .ql-desc{min-width:260px;}
+.qt-lines .ql-desc{min-width:228px;}
 /* Đánh giá NCC: suggested (unsaved) scores / conclusion are italic until the user edits or saves them. */
 .qt-sugg{font-style:italic;color:var(--text-secondary);}
 .qt-sugg-note{margin-top:var(--space-2);}
@@ -919,7 +920,21 @@ body[data-page="reports"] .validation-banner.info,body[data-page="report-archive
 .ui-error.ui-missing::before{background:var(--text-secondary);-webkit-mask-image:var(--g-na);mask-image:var(--g-na);}
 /* A refused value: the field says so (with the message in its described-by status line). */
 input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px var(--status-crit);}
-/* Dòng báo giá: chọn cách hiểu bảng + cộng dòng sống so với số NCC ghi */
-.qt-layout{max-width:48rem;margin:var(--space-2) 0;}
-.qt-layout select{width:100%;}
-.qt-live{margin:var(--space-2) 0;font-size:var(--fs-caption);font-variant-numeric:tabular-nums;color:var(--text-secondary);}
+/* Dòng báo giá: thông tin báo giá gập lại; thanh đối soát ở chân hộp (kết quả + cách hiểu bảng), luôn thấy khi cuộn bảng */
+.qt-info{margin-bottom:var(--space-4);border:1px solid var(--border);border-radius:var(--radius-md);}
+.qt-info>summary{display:flex;align-items:baseline;gap:var(--space-3);flex-wrap:wrap;padding:var(--space-3) var(--space-4);cursor:pointer;font-weight:var(--fw-semibold);}
+.qt-info>summary .muted-sub{font-weight:var(--fw-regular);font-variant-numeric:tabular-nums;}
+.qt-info>form{padding:0 var(--space-4) var(--space-4);}
+.qt-lines:not(.qt-adv) .ql-adv{display:none;}
+.qt-table-tools{display:flex;align-items:center;gap:var(--space-4);flex-wrap:wrap;margin-top:var(--space-2);}
+.qt-recon{position:relative;display:flex;flex-direction:column;gap:2px;flex:1 1 300px;min-width:0;padding-left:26px;}
+.qt-recon::before{content:"";position:absolute;left:0;top:2px;width:18px;height:18px;background:var(--glyph-color,var(--text-secondary));-webkit-mask:var(--glyph,var(--g-na)) center/contain no-repeat;mask:var(--glyph,var(--g-na)) center/contain no-repeat;}
+.qt-recon[data-tone="ok"]{--glyph:var(--g-ok);--glyph-color:var(--status-ok);}
+.qt-recon[data-tone="bad"]{--glyph:var(--g-bad);--glyph-color:var(--status-bad);}
+.qt-recon[data-tone="crit"]{--glyph:var(--g-crit);--glyph-color:var(--status-crit);}
+.qt-recon b{font-weight:var(--fw-semibold);}
+.qt-recon span{font-size:var(--fs-caption);color:var(--text-secondary);font-variant-numeric:var(--numeric-features);}
+.qt-recon-layout{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-1) var(--space-2);flex:0 1 430px;min-width:0;margin:0;font-size:var(--fs-caption);color:var(--text-secondary);}
+.qt-recon-layout>span{display:inline-flex;align-items:center;gap:var(--space-1);white-space:nowrap;}
+.qt-recon-layout select{flex:1 1 auto;min-width:0;height:var(--control-h-sm);}
+@media (max-width:640px){.qt-recon-layout{flex:1 1 100%;}.qt-recon-layout>span{flex-basis:100%;}}

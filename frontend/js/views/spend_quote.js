@@ -10,7 +10,7 @@ const vdState = { list: null, q: '', bound: false, error: null };
 const QT_STATUS = { draft: ['na', 'Nháp'], comparing: ['warn', 'Đang so sánh'], selected: ['ok', 'Đã chọn NCC'], closed: ['na', 'Đóng'] };
 const QT_STATE = { pending: ['na', 'Chưa đọc'], extracted: ['warn', 'Chờ kiểm tra'], verified: ['ok', 'Đã kiểm tra'], failed: ['bad', 'Không đọc được'] };
 const QT_WS = { cabling: 'Cabling (gồm Hub)', network: 'Network', vc: 'Video Conference', other: 'Khác' };
-const QT_LINE = { item: 'Hàng / dịch vụ', note: 'Tiêu đề / chi tiết', discount: 'Chiết khấu', subtotal: 'Cộng', vat: 'VAT', total: 'Tổng' };
+const QT_LINE = { item: 'Hàng', note: 'Chi tiết', discount: 'Chiết khấu', subtotal: 'Cộng', vat: 'VAT', total: 'Tổng' };   // short: the select column is narrow
 const QT_METHOD = { excel: 'đọc Excel', docx: 'đọc Word', pdf: 'đọc PDF', ai: 'đọc bằng AI', manual: 'nhập tay' };
 const VD_STATUS = { active: ['ok', 'Đang dùng'], paused: ['warn', 'Tạm ngừng'], blocked: ['bad', 'Không hợp tác'] };
 const qtNum = (v, d = 0) => uiNumber(v, d);
@@ -532,35 +532,43 @@ function qtLineRow(l = {}, ro = '') {
     <td><input class="ql-qty num" inputmode="decimal" value="${esc(qtRaw(l.qty))}"${ro}></td>
     <td><input class="ql-price num qt-money" inputmode="decimal" value="${esc(qtMoneyIn(l.unitPrice))}"${ro}></td>
     <td><input class="ql-amount num qt-money" inputmode="decimal" value="${esc(qtMoneyIn(l.amount))}"${ro}></td>
-    <td><input class="ql-vat num" inputmode="decimal" value="${esc(qtRaw(l.vatPct))}" placeholder="theo BG" title="Thuế suất dòng: 8, 10… KCT = 0; để trống = VAT % của báo giá"${ro}></td>
+    <td class="ql-adv"><input class="ql-vat num" inputmode="decimal" value="${esc(qtRaw(l.vatPct))}" placeholder="theo BG" title="Thuế suất dòng: 8, 10… KCT = 0; để trống = VAT % của báo giá"${ro}></td>
     <td><input class="ql-vatamt num qt-money" inputmode="decimal" value="${esc(qtMoneyIn(l.vatAmount))}"${ro}></td>
-    <td><input class="ql-sets num" inputmode="decimal" value="${esc(qtRaw(l.sets))}" placeholder="1" title="Dòng là chi tiết cho 1 phòng / bộ của một gói tính N lần: nhập N"${ro}></td>
+    <td class="ql-adv"><input class="ql-sets num" inputmode="decimal" value="${esc(qtRaw(l.sets))}" placeholder="1" title="Dòng là chi tiết cho 1 phòng / bộ của một gói tính N lần: nhập N"${ro}></td>
     ${ro ? '' : '<td><button class="btn btn-ghost btn-sm" type="button" data-ql-del aria-label="Xoá dòng"><i data-lucide="x"></i></button></td>'}</tr>`;
 }
 
 /* One reading of the table (backend spend/quote_layout.py): what it adds up to and how many printed totals it lands on. */
 function qtLayoutText(c) {
-  const fit = c.printed ? (c.matched === c.printed ? 'khớp NCC' : `khớp ${c.matched}/${c.printed} số NCC`) : 'NCC không in tổng';
-  return `${c.label} · ${fit} · ${uiNumber(c.subtotal)}${c.missing ? ` · ${c.missing} dòng thiếu số` : ''}`;
+  const fit = !c.printed ? `cộng ${uiNumber(c.subtotal)}` : c.matched === c.printed ? 'khớp NCC'
+    : `khớp ${c.matched}/${c.printed} · cộng ${uiNumber(c.subtotal)}`;
+  return `${c.label} · ${fit}${c.missing ? ` · ${c.missing} dòng thiếu số` : ''}`;
 }
 
 const QT_ROUNDING = 1000;   // đ of rounding slack, = quotes._close / check() on a VND quote
-/* Live sum of the rows as edited, against the vendor's printed subtotal (same rule as quotes.line_total). */
+/* Reconciliation bar (dialog footer): the rows as edited against the vendor's printed subtotal. Same rules as the backend:
+   a line counts amount (or SL × đơn giá) × số bộ (quotes.line_total); a line missing SL, đơn giá or thành tiền is a MISSING
+   finding, so the bar only says "khớp" when no line lacks a number. */
 function qtLinesLive() {
   const el = $('#qlLive');
   if (!el) return;
-  let sum = 0;
+  let sum = 0, missing = 0;
   $$('#qlBody [data-line]').forEach(tr => {
     if (tr.querySelector('.ql-type').value !== 'item') return;
     const v = (c) => qtParseMoney(tr.querySelector(c).value);
-    const qty = v('.ql-qty'), price = v('.ql-price');
-    const base = v('.ql-amount') ?? (qty !== null && price !== null ? qty * price : null);
+    const qty = v('.ql-qty'), price = v('.ql-price'), amount = v('.ql-amount');
+    if (qty === null || price === null || amount === null) missing += 1;
+    const base = amount ?? (qty !== null && price !== null ? qty * price : null);
     if (base !== null) sum += base * (v('.ql-sets') ?? 1);
   });
   const stated = qtParseMoney($('#qlForm [name="statedSubtotal"]').value);
-  const diff = stated === null ? null : stated - sum;
-  el.textContent = `Cộng dòng hàng: ${uiNumber(sum)}` + (stated === null ? ''
-    : ` · NCC ghi: ${uiNumber(stated)} · ${Math.abs(diff) <= QT_ROUNDING ? 'khớp' : `lệch ${uiNumber(diff)}`}`);
+  const off = stated !== null && Math.abs(stated - sum) > QT_ROUNDING;
+  const [tone, head] = missing ? ['bad', `${uiNumber(missing)} dòng hàng thiếu số lượng, đơn giá hoặc thành tiền`]
+    : stated === null ? ['na', 'NCC không ghi Trước VAT — chưa đối chiếu được']
+    : off ? ['crit', `Lệch ${uiNumber(Math.abs(stated - sum))} so với Trước VAT NCC ghi`]
+    : ['ok', 'Khớp Trước VAT NCC ghi'];
+  el.dataset.tone = tone;
+  el.innerHTML = `<b>${esc(head)}</b><span>Cộng dòng hàng ${uiNumber(sum)}${stated === null ? '' : ` · NCC ghi ${uiNumber(stated)}`}</span>`;
 }
 
 async function qtOpenLines(qid) {
@@ -569,8 +577,17 @@ async function qtOpenLines(qid) {
   try { q = await apiRequest(qtUrl(code, 'quotations', qid)); } catch (err) { uiAlert(err.message); return; }
   const ro = !(spCan('editor') && !qtLocked()) ? ' disabled' : '';
   const bad = new Set(q.findings.filter(f => f.lineId).map(f => f.lineId));
+  const adv = (q.lines || []).some(l => l.vatPct !== null || l.sets !== null);    // VAT % / Số bộ columns only when used
   const f = (name, label, val, attrs = '') => `<label class="field"><span>${label}</span><input name="${name}" value="${esc(/qt-money/.test(attrs) ? qtMoneyIn(val) : qtRaw(val))}"${attrs}${ro}></label>`;
-  const body = `<form id="qlForm" class="sp-form" novalidate><div class="src-grid qt-head-grid">
+  const brief = [q.quoteNo, q.statedSubtotal !== null ? `Trước VAT ${uiNumber(q.statedSubtotal)}` : '', q.statedTotal !== null ? `Tổng ${uiNumber(q.statedTotal)}` : '']
+    .filter(Boolean).join(' · ');
+  const layout = !q.layout ? '' : ro ? `<p class="qt-recon-layout">Cách hiểu bảng: ${esc(q.layout.label)}</p>`
+    : `<div class="qt-recon-layout"><span><label for="qlLayout">Cách hiểu bảng</label>
+        ${uiInfo('Đọc lại các dòng đã chép theo kiểu bảng khác (giá trên dòng nhóm, gói × N, bỏ dòng cộng nhóm…), không gọi lại AI. Mỗi cách ghi cộng ra bao nhiêu và khớp mấy số NCC ghi.', 'Cách hiểu bảng')}</span>
+        <select id="qlLayout">${q.layout.candidates.map(c =>
+        `<option value="${esc(c.layout)}"${c.layout === q.layout.current ? ' selected' : ''}>${esc(qtLayoutText(c))}</option>`).join('')}</select></div>`;
+  const body = `<details class="qt-info"${q.statedSubtotal === null ? ' open' : ''}><summary><span>Thông tin báo giá</span>${brief ? `<span class="muted-sub">${esc(brief)}</span>` : ''}</summary>
+    <form id="qlForm" class="sp-form" novalidate><div class="src-grid qt-head-grid">
       ${f('quoteNo', 'Số báo giá', q.quoteNo, ' maxlength="64"')}${f('quoteDate', 'Ngày báo giá', q.quoteDate, ' type="date"')}
       ${f('validUntil', 'Hiệu lực đến', q.validUntil, ' type="date"')}${f('currency', 'Tiền tệ', q.currency, ' maxlength="3"')}
       ${f('fxRate', 'Tỷ giá (nếu ngoại tệ)', q.fxRate, ' inputmode="decimal" class="qt-money"')}${f('vatPct', 'VAT (%)', q.vatPct, ' inputmode="decimal"')}
@@ -578,22 +595,21 @@ async function qtOpenLines(qid) {
       ${f('statedVat', 'VAT — NCC ghi', q.statedVat, ' inputmode="decimal" class="qt-money"')}${f('statedTotal', 'Tổng — NCC ghi', q.statedTotal, ' inputmode="decimal" class="qt-money"')}
       ${f('deliveryTerms', 'Giao hàng', q.deliveryTerms, ' maxlength="500"')}${f('warrantyTerms', 'Bảo hành', q.warrantyTerms, ' maxlength="500"')}
       ${f('paymentTerms', 'Thanh toán', q.paymentTerms, ' maxlength="500"')}
-    </div></form>
-    ${q.layout ? (ro ? `<p class="muted-sub">Cách hiểu bảng: ${esc(q.layout.label)}</p>`
-      : `<div class="sp-form qt-layout"><label class="field"><span>Cách hiểu bảng</span><select id="qlLayout">${q.layout.candidates.map(c =>
-          `<option value="${esc(c.layout)}"${c.layout === q.layout.current ? ' selected' : ''}>${esc(qtLayoutText(c))}</option>`).join('')}</select></label></div>`) : ''}
+    </div></form></details>
     ${q.findings.length ? `<ul class="qt-findings">${q.findings.map(x => `<li class="${x.severity === 'crit' ? 'crit' : 'warn'}"><b>${esc(x.code)}</b> ${esc(x.message)}</li>`).join('')}</ul>` : ''}
-    <div class="table-scroll"><table class="data-table qt-lines"><thead><tr><th>Loại</th><th>Mô tả</th><th>Model</th><th>ĐVT</th><th class="num">SL</th><th class="num">Đơn giá</th><th class="num">Thành tiền</th><th class="num">VAT %</th><th class="num">Thuế GTGT</th><th class="num">Số bộ</th>${ro ? '' : '<th></th>'}</tr></thead>
+    <div class="table-scroll"><table class="data-table qt-lines${adv ? ' qt-adv' : ''}"><thead><tr><th>Loại</th><th>Mô tả</th><th>Model</th><th>ĐVT</th><th class="num">SL</th><th class="num">Đơn giá</th><th class="num">Thành tiền</th><th class="num ql-adv">VAT %</th><th class="num">Thuế GTGT</th><th class="num ql-adv">Số bộ</th>${ro ? '' : '<th></th>'}</tr></thead>
       <tbody id="qlBody">${(q.lines || []).map(l => qtLineRow(l, ro).replace('<tr data-line>', `<tr data-line${bad.has(l.id) ? ' class="qt-bad"' : ''}>`)).join('')}</tbody></table></div>
-    <p class="qt-live" id="qlLive" role="status"></p>
-    ${ro ? '' : '<button class="btn btn-ghost btn-sm" type="button" id="qlAdd"><i data-lucide="plus"></i>Thêm dòng</button>'}
-    <p class="muted-sub">Cách hiểu bảng đọc lại các dòng đã chép theo kiểu bảng khác (giá trên dòng nhóm, gói × N…), không gọi lại AI. Sửa cho khớp file gốc của NCC — không “sửa hộ” lỗi tính toán của NCC; lỗi đó cần NCC xác nhận lại. Lưu sẽ bỏ dấu “Đã kiểm tra”.</p>`;
-  uiPanelDialog(`Dòng báo giá — ${esc(q.vendorLabel)}`, body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
+    <div class="qt-table-tools">${ro ? '' : '<button class="btn btn-ghost btn-sm" type="button" id="qlAdd"><i data-lucide="plus"></i>Thêm dòng</button>'}
+      <label class="infra-check"><input type="checkbox" id="qlAdv"${adv ? ' checked' : ''}> Cột VAT % và Số bộ</label></div>
+    <p class="muted-sub">Sửa cho khớp file gốc của NCC — không “sửa hộ” lỗi tính toán của NCC; lỗi đó cần NCC xác nhận lại. Lưu sẽ bỏ dấu “Đã kiểm tra”.</p>`;
+  uiPanelDialog(`Dòng báo giá — ${esc(q.vendorLabel)}`, body, `<div class="qt-recon" id="qlLive" role="status"></div>${layout}
+    <span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
     ${ro ? '' : '<button class="btn btn-primary btn-sm" type="button" id="qlSave">Lưu &amp; kiểm tra lại</button>'}`);
   $('#spDialog').classList.add('qt-wide');
   $('#spDialog').addEventListener('close', () => $('#spDialog').classList.remove('qt-wide'), { once: true });
   $('#spDialogBody').onchange = async (e) => {
     if (e.target.matches('input.qt-money')) qtMoneyFix(e.target);
+    if (e.target.id === 'qlAdv') { $('#spDialogBody .qt-lines').classList.toggle('qt-adv', e.target.checked); return; }
     if (e.target.id === 'qlLayout') {
       try {
         await apiRequest(qtUrl(code, 'quotations', qid, 'layout'), { method: 'POST', body: JSON.stringify({ layout: e.target.value, rowVersion: q.rowVersion }) });

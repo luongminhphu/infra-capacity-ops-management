@@ -1884,7 +1884,7 @@ hoạch backup) hoặc volume `ico_files` trong docker-compose. File lưu dướ
   - **Cách hiểu bảng** (`spend/quote_layout.py`): mỗi NCC trình bày bảng một kiểu. Sau khi chép, hệ thống thử mọi tổ hợp
     cách hiểu và giữ cách cộng ra đúng *Trước VAT / VAT / Tổng* NCC in:
     - *Giá trên dòng nhóm* — “II. Catalyst 9300 — SL 2 — đơn giá — thành tiền”, bên dưới là mã linh kiện chỉ có SL: dòng
-      nhóm được cộng, mã linh kiện thành *Tiêu đề / chi tiết* (nhận theo STT: nhóm I, II… hoặc nhóm có STT còn linh kiện
+      nhóm được cộng, mã linh kiện thành loại *Chi tiết* (không tính tiền) (nhận theo STT: nhóm I, II… hoặc nhóm có STT còn linh kiện
       không có);
     - *Gói × N, chi tiết cho 1 bộ* — dòng gói “Phòng họp — SL 2 — đơn giá X” và chi tiết cộng đúng X: chi tiết được nhân
       N (cột **Số bộ**, trống = 1). Báo giá đã nhân sẵn SL ở từng dòng giữ nguyên;
