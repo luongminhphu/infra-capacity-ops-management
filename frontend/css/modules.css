@@ -847,9 +847,12 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 .logo-slot .dropzone{flex:1 1 240px;}
 /* Tables inside a card: the card is the frame ("flat" means no second border). */
 .table-scroll-flat{border:0;border-radius:0;}
-/* Settings and report pages show no "Dữ liệu cập nhật" line: there is no inventory data on them. */
+/* Settings, report and finance pages show no "Dữ liệu cập nhật" line: there is no inventory data on them (finance pages
+   also drop the footer about vCenter / backup data — it describes another domain). */
 body[data-page="settings"] .validation-banner.info,body[data-page^="set-"] .validation-banner.info,
-body[data-page="reports"] .validation-banner.info,body[data-page="report-archive"] .validation-banner.info{display:none;}
+body[data-page="reports"] .validation-banner.info,body[data-page="report-archive"] .validation-banner.info,
+body[data-page^="spend-"] .validation-banner.info,body[data-page="bom"] .validation-banner.info,
+body[data-page^="spend-"] .footer-note,body[data-page="bom"] .footer-note{display:none;}
 .kb-sheet dt{display:flex;gap:4px;}
 /* Below 1024 px: 44 px touch targets (MASTER §5), the list → detail sheet holds the detail, the inbox list is right
    under the verdict (no jump link). */

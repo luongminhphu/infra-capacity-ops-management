@@ -128,6 +128,9 @@ def test_form_labels_and_file_pickers_follow_master_layout_rules():
     assert bad == [], "\n".join(bad)
 
 
+ONE_TAB_OK = {"solution"}   # MASTER §6 exception (23/11/2026): Giải pháp & báo giá, a pre-sale workspace that will grow
+
+
 def test_menu_groups_follow_master_navigation_rules():
     """MASTER §6 (21/11/2026): every menu entry has ≥ 2 tabs, no two tabs share a label, PATH_ALIASES point at real pages,
     every Cài đặt tab sits in a labelled group (the Cảnh báo tab once went missing), and help text is a ⓘ (data-tip),
@@ -143,7 +146,7 @@ def test_menu_groups_follow_master_navigation_rules():
     labels = []
     for key, _label, tabs in entries:
         ids = re.findall(r"\['([a-z0-9-]+)', '[a-z]*', '([^']+)'\]", tabs)
-        assert len(ids) >= 2, f"menu entry {key} has a single tab"
+        assert len(ids) >= 2 or key in ONE_TAB_OK, f"menu entry {key} has a single tab"
         assert all(i in pages for i, _ in ids), key
         labels += [t for _, t in ids]
     assert {t for t in labels if labels.count(t) > 1} <= {'Tổng quan'}   # the entry name already says which overview
