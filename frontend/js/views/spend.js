@@ -103,6 +103,7 @@ async function spRenderSpendSub() {
   if (spState.sub === 'proposals' && typeof renderProposalsPage === 'function') { await renderProposalsPage(); return; }
   if (spState.sub === 'vendors' && typeof renderVendorsPage === 'function') { await renderVendorsPage(); return; }
   if (spState.sub === 'quotes' && typeof renderQuotesPage === 'function') { await renderQuotesPage(); return; }
+  if (spState.sub === 'quote-layouts' && typeof renderQuoteLayoutsPage === 'function') { await renderQuoteLayoutsPage(); return; }
   if (spState.sub === 'renovations' && typeof renderRenovationsPage === 'function') { await renderRenovationsPage(); return; }
   if (spState.sub === 'payments' && typeof renderPaymentsPage === 'function') { await renderPaymentsPage(); return; }
   await spLoadList();

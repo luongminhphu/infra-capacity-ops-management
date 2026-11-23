@@ -11,6 +11,7 @@ const QT_STATUS = { draft: ['na', 'Nháp'], comparing: ['warn', 'Đang so sánh'
 const QT_STATE = { pending: ['na', 'Chưa đọc'], extracted: ['warn', 'Chờ kiểm tra'], verified: ['ok', 'Đã kiểm tra'], failed: ['bad', 'Không đọc được'] };
 const QT_WS = { cabling: 'Cabling (gồm Hub)', network: 'Network', vc: 'Video Conference', other: 'Khác' };
 const QT_LINE = { item: 'Hàng / dịch vụ', note: 'Tiêu đề / chi tiết', discount: 'Chiết khấu', subtotal: 'Cộng', vat: 'VAT', total: 'Tổng' };
+const QT_METHOD = { excel: 'đọc Excel', docx: 'đọc Word', pdf: 'đọc PDF', ai: 'đọc bằng AI', manual: 'nhập tay' };
 const VD_STATUS = { active: ['ok', 'Đang dùng'], paused: ['warn', 'Tạm ngừng'], blocked: ['bad', 'Không hợp tác'] };
 const qtNum = (v, d = 0) => uiNumber(v, d);
 const qtRaw = (v) => (v === null || v === undefined) ? '' : String(v);
@@ -282,7 +283,7 @@ function qtTabQuotes(d) {
       <dl class="sp-dl">
         <div class="sp-dl-item"><dt>Trước VAT (cộng dòng)</dt><dd>${spMoney(q.subtotalVnd)}</dd></div>
         <div class="sp-dl-item"><dt>Tổng NCC ghi</dt><dd>${spMoney(q.totalVnd)}${qtVatLabel(q) ? ` <span class="muted-sub sr-inline">${esc(qtVatLabel(q))}</span>` : ''}</dd></div>
-        <div class="sp-dl-item"><dt>Dòng hàng</dt><dd>${esc(q.itemCount)}${q.method ? ` <span class="muted-sub sr-inline">${esc({ excel: 'đọc Excel', docx: 'đọc Word', pdf: 'đọc PDF', ai: 'đọc bằng AI', manual: 'nhập tay' }[q.method] || q.method)}</span>` : ''}</dd></div>
+        <div class="sp-dl-item"><dt>Dòng hàng</dt><dd>${esc(q.itemCount)}${q.method ? ` <span class="muted-sub sr-inline">${esc(QT_METHOD[q.method] || q.method)}</span>` : ''}</dd></div>
         <div class="sp-dl-item"><dt>File</dt><dd>${q.file ? `<a href="/api/spend/files/${encodeURIComponent(q.file.id)}" download>${esc(q.file.name)}</a>` : '—'}</dd></div>
       </dl>
       ${q.message ? `<p class="muted-sub">${esc(q.message)}</p>` : ''}
@@ -290,8 +291,7 @@ function qtTabQuotes(d) {
         : (q.itemCount ? '<p class="qt-ok">Không phát hiện sai lệch công thức.</p>' : '')}
       <div class="sp-inline">
         <button class="btn btn-ghost btn-sm" type="button" data-qt-act="lines" data-qid="${esc(q.id)}"><i data-lucide="table"></i>${canEdit ? 'Xem / sửa dòng' : 'Xem dòng'}</button>
-        ${canEdit && q.file && !pdf ? `<button class="btn btn-ghost btn-sm" type="button" data-qt-act="extract" data-qid="${esc(q.id)}"><i data-lucide="refresh-cw"></i>Đọc lại file</button>` : ''}
-        ${canEdit && pdf && q.method === 'pdf' ? `<button class="btn btn-ghost btn-sm" type="button" data-qt-act="extract" data-qid="${esc(q.id)}"><i data-lucide="refresh-cw"></i>Đọc lại file</button>` : ''}
+        ${canEdit && q.file && (!pdf || q.method === 'pdf') ? `<button class="btn btn-ghost btn-sm" type="button" data-qt-act="extract" data-qid="${esc(q.id)}"><i data-lucide="refresh-cw"></i>Đọc lại file</button>` : ''}
         ${canEdit && pdf && q.method !== 'pdf' ? `<button class="btn btn-ghost btn-sm" type="button" data-qt-act="extract" data-qid="${esc(q.id)}"${d.aiEnabled ? '' : ' disabled title="AI chưa bật (Cài đặt → AI)"'}><i data-lucide="sparkles"></i>Đọc PDF bằng AI</button>` : ''}
         ${canEdit && q.state === 'extracted' ? `<button class="btn btn-primary btn-sm" type="button" data-qt-act="verify" data-qid="${esc(q.id)}"><i data-lucide="check"></i>Đã kiểm tra${crit ? ' (giữ lỗi của NCC)' : ''}</button>` : ''}
         ${canEdit ? `<button class="btn btn-ghost btn-sm" type="button" data-qt-act="remove" data-qid="${esc(q.id)}"><i data-lucide="trash-2"></i>Xoá</button>` : ''}
@@ -544,6 +544,7 @@ function qtLayoutText(c) {
   return `${c.label} · ${fit} · ${uiNumber(c.subtotal)}${c.missing ? ` · ${c.missing} dòng thiếu số` : ''}`;
 }
 
+const QT_ROUNDING = 1000;   // đ of rounding slack, = quotes._close / check() on a VND quote
 /* Live sum of the rows as edited, against the vendor's printed subtotal (same rule as quotes.line_total). */
 function qtLinesLive() {
   const el = $('#qlLive');
@@ -559,7 +560,7 @@ function qtLinesLive() {
   const stated = qtParseMoney($('#qlForm [name="statedSubtotal"]').value);
   const diff = stated === null ? null : stated - sum;
   el.textContent = `Cộng dòng hàng: ${uiNumber(sum)}` + (stated === null ? ''
-    : ` · NCC ghi: ${uiNumber(stated)} · ${Math.abs(diff) <= 1000 ? 'khớp' : `lệch ${uiNumber(diff)}`}`);
+    : ` · NCC ghi: ${uiNumber(stated)} · ${Math.abs(diff) <= QT_ROUNDING ? 'khớp' : `lệch ${uiNumber(diff)}`}`);
 }
 
 async function qtOpenLines(qid) {
@@ -626,6 +627,37 @@ async function qtOpenLines(qid) {
   });
 }
 
+
+/* ---------- Mẫu báo giá đã học (Giải pháp & báo giá): vendor + table shape → layout, unaided-read rate ---------- */
+async function renderQuoteLayoutsPage() {
+  const mount = $('#spendMount');
+  let d;
+  try { d = await apiRequest('/spend/quote-layouts'); } catch (err) { mount.innerHTML = `<div class="panel">${uiError(err.message)}</div>`; return; }
+  const s = d.stats, canEdit = spCan('editor');
+  const rate = s.total ? `${uiNumber(s.auto)} / ${uiNumber(s.total)} (${uiNumber(s.rate * 100)} %)` : '—';
+  const methods = Object.entries(s.byMethod).map(([m, t]) => `${esc(QT_METHOD[m] || m)} ${uiNumber(t.auto)} / ${uiNumber(t.total)}`).join(' · ');
+  const rows = d.items.map(x => `<tr><td><b>${esc(x.vendorLabel)}</b></td><td class="wrap">${esc(x.shape)}</td><td class="wrap">${esc(x.label)}</td>
+      <td>${esc(uiDateTime(x.updatedAt, 'date'))}<span class="muted-sub">${esc(x.updatedBy || '')}</span></td>
+      ${canEdit ? `<td><button class="btn btn-ghost btn-sm" type="button" data-ql-forget="${esc(x.id)}" aria-label="Quên mẫu của ${esc(x.vendorLabel)}"><i data-lucide="eraser"></i>Quên</button></td>` : ''}</tr>`).join('');
+  mount.innerHTML = `
+    <section class="table-card">
+      <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Mẫu báo giá đã học</div>
+        <p class="panel-sub">Mỗi lần báo giá được bấm “Đã kiểm tra” và khớp Trước VAT, cách hiểu bảng được ghi nhớ cho NCC + dạng bảng; báo giá sau cùng dạng được đọc theo cách đó trước.</p></div></div>
+      <dl class="sp-dl"><div class="sp-dl-item"><dt>Báo giá đã kiểm tra, tự khớp không sửa tay</dt><dd>${rate}</dd></div>
+        ${methods ? `<div class="sp-dl-item"><dt>Theo cách đọc</dt><dd>${methods}</dd></div>` : ''}</dl>
+      <div class="table-scroll"><table class="data-table sp-table">
+        <thead><tr><th>Nhà cung cấp</th><th>Dạng bảng</th><th>Cách hiểu đã học</th><th>Cập nhật</th>${canEdit ? '<th></th>' : ''}</tr></thead>
+        <tbody>${rows || uiEmptyRow(canEdit ? 5 : 4, 'Chưa học mẫu nào — mẫu được ghi nhớ khi một báo giá đọc từ file được bấm “Đã kiểm tra”.')}</tbody>
+      </table></div>
+    </section>`;
+  refreshIcons();
+  mount.onclick = async (e) => {
+    const b = e.target.closest('[data-ql-forget]');
+    if (!b || !(await uiConfirm('Quên mẫu này? Báo giá sau của NCC sẽ được đọc lại từ đầu.'))) return;
+    try { await apiRequest(`/spend/quote-layouts/${encodeURIComponent(b.dataset.qlForget)}`, { method: 'DELETE' }); await renderQuoteLayoutsPage(); }
+    catch (err) { uiAlert(err.message); }
+  };
+}
 
 /* ---------- V3: AI differences, unit price history, follow-up ---------- */
 function qtAiBlock(d) {

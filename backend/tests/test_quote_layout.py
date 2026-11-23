@@ -1,6 +1,8 @@
 """Quotation table layouts (ICO quote parsing B1–B4): golden set, reconcile, layout switch, vendor memory."""
 from decimal import Decimal as D
 
+import pytest
+
 from app.spend import quote_eval, quote_layout as ql
 from app.spend import quotes as qm
 from test_spend_opex import app_, editor  # noqa: F401  (fixtures)
@@ -37,7 +39,7 @@ def test_two_readings_that_both_match_are_flagged():
 
 
 def test_signature_reads_the_table_shape():
-    lines = quote_eval.case_lines(quote_eval.load_dir(GOLDEN)[1])          # cmc_network_priced_groups
+    lines = quote_eval.case_lines(next(c for c in quote_eval.load_dir(GOLDEN) if c["name"] == "cmc_network_priced_groups"))
     assert ql.signature(lines, "ai") == "ai:RPV"
     assert ql.signature([qm.Line("item", "x", qty=D(1), amount=D(1))], "excel") == "excel:"
     assert ql.parse_keys("bundles,priced_groups") == ("priced_groups", "bundles")
@@ -95,7 +97,6 @@ def _pdf(rows):
 
 
 def test_pdf_text_layer_is_read_without_ai(editor):
-    import pytest
     pytest.importorskip("pdfplumber")
     rows = [[f"{c:,}".replace(",", ".") if isinstance(c, int) else c for c in r] for r in ROWS]
     ex = qm.read_pdf(_pdf(rows))
@@ -104,3 +105,17 @@ def test_pdf_text_layer_is_read_without_ai(editor):
     q = _upload(editor, code, "PdfCo", _pdf(rows), name="bao-gia.pdf").json()["quotations"][0]
     assert q["method"] == "pdf" and q["computedSubtotal"] == 210_000_000 and not q["findings"]
     assert qm.read_pdf(b"%PDF-1.7\n% not a real pdf").lines == []
+
+
+def test_learned_layouts_page_lists_and_forgets(editor):
+    code = _new_request(editor)["code"]
+    q = _upload(editor, code, "Learnco", _xlsx(ROWS)).json()["quotations"][0]
+    assert editor.post(f"/api/spend/quotes/{code}/quotations/{q['id']}/verify").status_code == 200
+    d = editor.get("/api/spend/quote-layouts").json()
+    row = next(x for x in d["items"] if x["vendorLabel"] == "Learnco")
+    assert row["shape"] == "Excel · nhóm I, II… · dòng chỉ có SL · VAT từng dòng · có dòng tổng"
+    assert row["label"] == "Giá trên dòng nhóm"
+    assert d["stats"]["total"] >= 1 and d["stats"]["byMethod"]["excel"]["auto"] >= 1
+    assert editor.delete(f"/api/spend/quote-layouts/{row['id']}").json() == {"ok": True}
+    assert all(x["id"] != row["id"] for x in editor.get("/api/spend/quote-layouts").json()["items"])
+    assert editor.delete(f"/api/spend/quote-layouts/{row['id']}").status_code == 404

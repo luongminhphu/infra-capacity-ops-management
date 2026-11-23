@@ -667,7 +667,6 @@ class SpendQuoteLayout(Base):
     vendor_id = Column(Integer, ForeignKey("spend_vendors.id", ondelete="CASCADE"), nullable=False, index=True)
     sig = Column(String(32), nullable=False)                      # quote_layout.signature
     layout = Column(String(120), nullable=False)                  # comma separated layout keys ("" = as transcribed)
-    uses = Column(Integer, nullable=False, default=1)
     updated_at = Column(DateTime, nullable=False, default=utcnow)
     updated_by = Column(String(255), nullable=True)
 

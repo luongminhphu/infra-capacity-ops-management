@@ -5,6 +5,7 @@ Vendor documents use the vendor SHORT NAME (service.vendor_label) everywhere: co
 headers, evaluation columns, conclusions, exports and tờ trình."""
 import datetime as dt
 import json
+from dataclasses import astuple
 import re
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
@@ -20,7 +21,7 @@ from ..database import get_db
 from ..features import require_feature
 from ..models import User
 from ..pagination import paginate
-from ..spend import ai, codes, files, fiscal, quote_layout as ql, quotes as qm, service, settings as spend_settings
+from ..spend import ai, codes, files, fiscal, quote_eval, quote_layout as ql, quotes as qm, service, settings as spend_settings
 from ..spend.models import (
     WORKSTREAMS, CapexItem, CapexProject, Contract, EvaluationCriterion, EvaluationScore, OpexItem, QuoteRequest, Quotation,
     QuotationFinding, QuotationLine, RenovationProject, SpendAiConfig, SpendFile, SpendQuoteLayout, SpendVendor,
@@ -203,24 +204,31 @@ def _lines(db: Session, q: Quotation) -> List[QuotationLine]:
     return db.query(QuotationLine).filter_by(quotation_id=q.id).order_by(QuotationLine.seq).all()
 
 
-def _as_qm_lines(lines: List[QuotationLine]) -> List[qm.Line]:
-    return [qm.Line(l.line_type, l.description, l.model, l.unit, _dec(l.qty), _dec(l.unit_price), _dec(l.amount),
-                    _dec(l.vat_pct), _dec(l.vat_amount), _dec(l.sets)) for l in lines]
-
-
-def _raw_lines(lines: List[QuotationLine]) -> List[qm.Line]:
-    """The lines as transcribed, before the layout changed which ones count."""
-    return [qm.Line(l.raw_type or l.line_type, l.description, l.model, l.unit, _dec(l.qty), _dec(l.unit_price), _dec(l.amount),
-                    _dec(l.vat_pct), _dec(l.vat_amount), seq=l.seq_label) for l in lines]
+def _as_qm_lines(lines: List[QuotationLine], raw: bool = False) -> List[qm.Line]:
+    """raw: the lines as transcribed, before the layout changed which ones count (and how many times)."""
+    return [qm.Line((l.raw_type or l.line_type) if raw else l.line_type, l.description, l.model, l.unit, _dec(l.qty),
+                    _dec(l.unit_price), _dec(l.amount), _dec(l.vat_pct), _dec(l.vat_amount), None if raw else _dec(l.sets),
+                    l.seq_label) for l in lines]
 
 
 def _stated(q: Quotation) -> ql.Stated:
     return ql.Stated(_dec(q.stated_subtotal), _dec(q.stated_discount), _dec(q.stated_vat), _dec(q.stated_total), _dec(q.vat_pct))
 
 
-def _prior(db: Session, q: Quotation, sig: Optional[str]) -> tuple:
-    m = db.query(SpendQuoteLayout).filter_by(vendor_id=q.vendor_id, sig=sig).first() if sig else None
+def _layout_row(db: Session, q: Quotation) -> Optional[SpendQuoteLayout]:
+    """The layout remembered for this vendor + table shape."""
+    return db.query(SpendQuoteLayout).filter_by(vendor_id=q.vendor_id, sig=q.layout_sig).first() if q.layout_sig else None
+
+
+def _prior(db: Session, q: Quotation) -> tuple:
+    m = _layout_row(db, q)
     return ql.parse_keys(m.layout) if m else ()
+
+
+def _unverify(q: Quotation) -> None:
+    """Lines changed: "Đã kiểm tra" no longer holds."""
+    q.state = "extracted" if q.state in ("verified", "pending", "failed") else q.state
+    q.verified_at = q.verified_by = None
 
 
 def _line_total(l: QuotationLine) -> Optional[Decimal]:
@@ -232,8 +240,7 @@ def _line_total(l: QuotationLine) -> Optional[Decimal]:
 def run_checks(db: Session, r: QuoteRequest, q: Quotation) -> Dict[str, Any]:
     """Recompute findings of one quotation (stored, replaced each time)."""
     lines = _lines(db, q)
-    findings, comp = qm.check(_as_qm_lines(lines), _dec(q.stated_subtotal), _dec(q.stated_discount), _dec(q.stated_vat),
-                              _dec(q.stated_total), _dec(q.vat_pct), q.currency or "VND", _dec(q.fx_rate))
+    findings, comp = qm.check(_as_qm_lines(lines), *astuple(_stated(q)), q.currency or "VND", _dec(q.fx_rate))
     db.query(QuotationFinding).filter_by(quotation_id=q.id).delete(synchronize_session=False)
     for f in findings:
         db.add(QuotationFinding(quotation_id=q.id, line_id=lines[f.line_index].id if f.line_index is not None else None,
@@ -293,7 +300,7 @@ def _quotation_out(db: Session, q: Quotation, vendors: Dict[int, SpendVendor], w
                          "vatPct": _num(l.vat_pct), "vatAmount": _num(l.vat_amount), "sets": _num(l.sets),
                          "matchKey": l.match_key} for l in lines]
         if q.layout is not None:
-            choice = ql.reconcile(_raw_lines(lines), _stated(q), _prior(db, q, q.layout_sig))
+            choice = ql.reconcile(_as_qm_lines(lines, raw=True), _stated(q), _prior(db, q))
             out["layout"] = {"current": q.layout, "label": ql.label(ql.parse_keys(q.layout)),
                              "candidates": [c.out() for c in choice.candidates]}
     return out
@@ -493,7 +500,8 @@ def delete_request(code: str, request: Request, user: User = Depends(require_spe
 
 
 # ================================================================ quotations
-def _store_extracted(db: Session, q: Quotation, ex: qm.Extracted) -> None:
+def _store_extracted(db: Session, q: Quotation, ex: qm.Extracted, readings: Optional[List[ql.Candidate]] = None) -> None:
+    """readings: already scored for these lines (PDF text check) — reused unless a number had to be dropped."""
     db.query(QuotationLine).filter_by(quotation_id=q.id).delete(synchronize_session=False)
     lines = ex.lines[:MAX_LINES]
     dropped = sum(qm.fit_line(l) for l in lines)              # out-of-range numbers → empty, never a DB error
@@ -506,8 +514,8 @@ def _store_extracted(db: Session, q: Quotation, ex: qm.Extracted) -> None:
             dropped += 1
             setattr(ex, attr, None)
     q.layout_sig = ql.signature(lines, q.extraction_method or "")
-    prior = _prior(db, q, q.layout_sig)
-    choice = ql.reconcile(lines, ql.Stated(ex.subtotal, ex.discount, ex.vat, ex.total, ex.vat_pct), prior)
+    prior = _prior(db, q)
+    choice = ql.choose(readings if readings and not dropped else ql.readings(lines, ql.Stated.of(ex)), prior)
     best = choice.best
     q.layout = ",".join(best.keys)
     for i, (raw, l) in enumerate(zip(lines, best.lines), 1):
@@ -546,7 +554,7 @@ async def add_quotation(code: str, request: Request, file: Optional[UploadFile] 
     q = Quotation(request_id=r.id, vendor_id=vid, currency="VND", state="pending", created_by=user.username, row_version=1)
     tmp = final = None
     try:
-        _pending = None
+        _pending = _readings = None
         if file is not None and file.filename:
             data = await files.read_upload(file)
             row, tmp, final = files.store(db, data, file.filename, user.username)
@@ -559,14 +567,15 @@ async def add_quotation(code: str, request: Request, file: Optional[UploadFile] 
                 _pending = await run_in_threadpool(qm.read_docx, data)
             else:                                             # PDF with a text layer: read now; a scan waits for the AI
                 ex = await run_in_threadpool(qm.read_pdf, data)
-                if _pdf_text_ok(ex):
+                _readings = await run_in_threadpool(ql.text_readings, ex, MAX_LINES)
+                if _readings is not None:
                     q.extraction_method, _pending = "pdf", ex
         else:
             q.extraction_method = "manual"
         db.add(q)
         db.flush()
         if _pending is not None:
-            _store_extracted(db, q, _pending)
+            _store_extracted(db, q, _pending, _readings)
             db.flush()
             run_checks(db, r, q)
         if r.status == "draft":
@@ -603,7 +612,7 @@ def extract_quotation(code: str, qid: int, request: Request, user: User = Depend
         ex, q.extraction_method = qm.read_xlsx(data), "excel"
     elif f.mime == files.DOCX:
         ex, q.extraction_method = qm.read_docx(data), "docx"
-    elif _pdf_text_ok(text := qm.read_pdf(data)):
+    elif (readings := ql.text_readings(text := qm.read_pdf(data), MAX_LINES)) is not None:
         ex, q.extraction_method = text, "pdf"
     else:
         try:
@@ -616,20 +625,12 @@ def extract_quotation(code: str, qid: int, request: Request, user: User = Depend
             raise HTTPException(422, str(exc)) from exc
         ex, q.extraction_method = _from_ai(q, raw), "ai"
         service.audit(db, user, request, "spend.quote.ai_extract", code=r.code, quotation=q.id, sha256=f.sha256)
-    _store_extracted(db, q, ex)
+    _store_extracted(db, q, ex, readings)
     db.flush()
     run_checks(db, r, q)
     service.bump_version(db, q)
     db.commit()
     return _quotation_out(db, q, {q.vendor_id: db.get(SpendVendor, q.vendor_id)}, with_lines=True)
-
-
-def _pdf_text_ok(ex: qm.Extracted) -> bool:
-    """The text layer of a PDF gave a table that lands on its printed subtotal (or prints none): no AI needed."""
-    if not any(l.line_type == "item" for l in ex.lines):
-        return False
-    st = ql.Stated(ex.subtotal, ex.discount, ex.vat, ex.total, ex.vat_pct)
-    return ex.subtotal is None or ql.reconcile(ex.lines, st).best.matched > 0
 
 
 def _vat_cell(v: Any) -> Optional[Decimal]:
@@ -741,8 +742,7 @@ def update_quotation(code: str, qid: int, request: Request, data: Dict[str, Any]
         if q.extraction_method is None:
             q.extraction_method = "manual"
         q.layout = None                                       # the person's lines are final: no layout to re-apply
-    q.state = "extracted" if q.state in ("verified", "pending", "failed") else q.state
-    q.verified_at = q.verified_by = None
+    _unverify(q)
     q.updated_at, q.updated_by = dt.datetime.utcnow(), user.username
     db.flush()
     run_checks(db, r, q)
@@ -772,12 +772,34 @@ def _remember_layout(db: Session, q: Quotation, user: User) -> None:
     """A verified quotation whose lines land on the vendor's subtotal teaches the layout for this vendor + table shape."""
     if q.layout is None or not q.layout_sig or db.query(QuotationFinding.id).filter_by(quotation_id=q.id, code="SUBTOTAL").first():
         return
-    m = db.query(SpendQuoteLayout).filter_by(vendor_id=q.vendor_id, sig=q.layout_sig).first()
+    m = _layout_row(db, q)
     if m is None:
-        db.add(SpendQuoteLayout(vendor_id=q.vendor_id, sig=q.layout_sig, layout=q.layout, uses=1, updated_by=user.username))
+        db.add(SpendQuoteLayout(vendor_id=q.vendor_id, sig=q.layout_sig, layout=q.layout, updated_by=user.username))
         return
-    m.uses = m.uses + 1 if m.layout == q.layout else 1
     m.layout, m.updated_at, m.updated_by = q.layout, dt.datetime.utcnow(), user.username
+
+
+@router.get("/quote-layouts")
+def list_quote_layouts(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    """What the quotation reader has learned (vendor + table shape → layout) and how often it reads right unaided."""
+    rows = (db.query(SpendQuoteLayout, SpendVendor).join(SpendVendor, SpendVendor.id == SpendQuoteLayout.vendor_id)
+            .order_by(SpendQuoteLayout.updated_at.desc()).all())
+    return {"items": [{"id": m.id, "vendorId": v.id, "vendorLabel": service.vendor_label(v), "shape": ql.describe(m.sig),
+                       "layout": m.layout, "label": ql.label(ql.parse_keys(m.layout)), "updatedAt": to_iso_utc(m.updated_at),
+                       "updatedBy": m.updated_by} for m, v in rows],
+            "stats": quote_eval.db_stats(db)}
+
+
+@router.delete("/quote-layouts/{lid}")
+def forget_quote_layout(lid: int, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+    """Forget a learned layout (learned from a quotation verified with the wrong reading)."""
+    m = db.get(SpendQuoteLayout, lid)
+    if m is None:
+        raise HTTPException(404, "Không tìm thấy mẫu đã học.")
+    service.audit(db, user, request, "spend.quote.layout_forget", vendor=m.vendor_id, sig=m.sig, layout=m.layout)
+    db.delete(m)
+    db.commit()
+    return {"ok": True}
 
 
 @router.post("/quotes/{code}/quotations/{qid}/layout")
@@ -795,12 +817,11 @@ def set_layout(code: str, qid: int, request: Request, data: Dict[str, Any] = Bod
         _bad(str(exc))
     service.bump_version(db, q, data.get("rowVersion"))
     rows = _lines(db, q)
-    out, _ = ql.apply(_raw_lines(rows), keys)
+    out, _ = ql.apply(_as_qm_lines(rows, raw=True), keys)
     for row, l in zip(rows, out):
         row.line_type, row.sets = l.line_type, l.sets
     q.layout = ",".join(keys)
-    q.state = "extracted" if q.state in ("verified", "pending", "failed") else q.state
-    q.verified_at = q.verified_by = None
+    _unverify(q)
     db.flush()
     run_checks(db, r, q)
     service.audit(db, user, request, "spend.quote.layout", code=r.code, quotation=q.id, layout=q.layout)

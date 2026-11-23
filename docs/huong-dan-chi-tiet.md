@@ -33,7 +33,7 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | | **Hệ thống & Owner** | Hệ thống · VM chưa có owner · Chi phí theo hệ thống (showback) |
 | Tài chính | **Ngân sách** | Tổng quan ngân sách · Opex · Capex · Ngân sách năm sau |
 | | **Mua sắm** | Nhà cung cấp · So sánh báo giá · Tờ trình · Cải tạo văn phòng |
-| | **Giải pháp & báo giá** | Chuẩn hoá BOM (pre-sale / sale SI: dựng cấu hình, báo giá cho khách hàng — mở rộng dần) |
+| | **Giải pháp & báo giá** | Chuẩn hoá BOM · Mẫu báo giá đã học (pre-sale / sale SI: dựng cấu hình, đọc và lập báo giá — mở rộng dần) |
 | | **Hợp đồng & thanh toán** | Hợp đồng · Đợt thanh toán |
 | Hệ thống | **Báo cáo** | Trung tâm báo cáo · Kho báo cáo |
 | | **Cài đặt** | *Ngưỡng & thông báo*: Tiêu chí & ngưỡng · Ngưỡng backup · Cảnh báo · Chi phí & nhắc hạn — *Dữ liệu*: Nguồn dữ liệu · Tính năng · AI & MCP — *Owner*: Gán owner tự động · Rà soát owner — *Truy cập*: Người dùng & quyền · Đăng nhập & bảo mật · Thương hiệu |
@@ -1896,7 +1896,8 @@ hoạch backup) hoặc volume `ico_files` trong docker-compose. File lưu dướ
     hiểu được nữa (đọc lại file để chọn lại). Báo giá đọc trước bản này: bấm *Đọc PDF bằng AI* / *Đọc lại file* lại.
   - **Ghi nhớ theo NCC**: khi bấm **Đã kiểm tra** và dòng khớp *Trước VAT*, cách hiểu được lưu cho NCC + dạng bảng
     (cách đọc, STT La Mã, dòng chỉ có SL, VAT từng dòng, dòng tổng — bảng `spend_quote_layouts`). Lần sau cùng NCC, cùng
-    dạng bảng: cách đó được ưu tiên, kể cả khi báo giá không in tổng.
+    dạng bảng: cách đó được ưu tiên, kể cả khi báo giá không in tổng. Xem / quên mẫu đã học ở **Giải pháp & báo giá →
+    Mẫu báo giá đã học** (`#/solution/layouts`, kèm tỷ lệ báo giá đã kiểm tra tự khớp không sửa tay, theo cách đọc).
   - **Đo tỷ lệ tự khớp**: `python -m app.spend.quote_eval tests/fixtures/quotes` (bộ mẫu chuẩn: báo giá thật CMC / SVT /
     HPT + mẫu tổng hợp) hoặc `python -m app.spend.quote_eval --db` trong pod (báo giá đã kiểm tra: tỷ lệ không phải sửa
     tay, theo cách đọc). Gặp kiểu bảng mới: thêm mẫu vào bộ chuẩn, rồi thêm một cách hiểu ở `quote_layout.LAYOUTS`.

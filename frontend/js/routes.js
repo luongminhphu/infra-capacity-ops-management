@@ -115,6 +115,8 @@ const PAGES = [
       desc: 'Tải BOM thô (Dell Solutions Configurator, Cisco CCW, HPE, Excel thường) → xuất Excel chuyên nghiệp theo đầu mục, có tóm tắt cấu hình và giá.', scope: [] },
     { id: 'spend-quotes', feature: 'spend', spendRole: 'viewer', view: 'spend', sub: 'quotes', icon: 'scale', label: 'So sánh báo giá', title: 'So sánh báo giá',
       desc: 'Gói nhiều báo giá: đọc file Excel / Word / PDF scan, kiểm tra công thức tiền, so sánh từng hạng mục, phiếu đánh giá NCC, chọn NCC.', scope: [] },
+    { id: 'spend-quote-layouts', feature: 'spend', spendRole: 'viewer', view: 'spend', sub: 'quote-layouts', icon: 'scan-search', label: 'Mẫu báo giá đã học', title: 'Mẫu báo giá đã học',
+      desc: 'Engine đọc báo giá ghi nhớ cách hiểu bảng của từng nhà cung cấp mỗi lần báo giá được kiểm tra; tỷ lệ báo giá tự khớp không phải sửa tay.', scope: [] },
     { id: 'spend-renovations', feature: 'spend', spendRole: 'viewer', view: 'spend', sub: 'renovations', icon: 'building', label: 'Cải tạo văn phòng', title: 'Cải tạo văn phòng — chi phí IT',
       desc: 'Dự án cải tạo theo tầng: quy mô, cấu hình, 3 khối Cabling / Network / VC; so sánh với các tầng đã làm theo chi phí / node và / phòng họp.', scope: [] },
     { id: 'spend-proposals', feature: 'spend', spendRole: 'viewer', view: 'spend', sub: 'proposals', icon: 'file-pen', label: 'Tờ trình', title: 'Tờ trình',
@@ -185,7 +187,7 @@ const MENU = [
     { key: 'procure', label: 'Mua sắm', icon: 'shopping-cart', tabs: [
       ['spend-vendors', '', 'Nhà cung cấp'], ['spend-quotes', 'quotes', 'So sánh báo giá'],
       ['spend-proposals', 'proposals', 'Tờ trình'], ['spend-renovations', 'renovations', 'Cải tạo văn phòng']] },
-    { key: 'solution', label: 'Giải pháp & báo giá', icon: 'briefcase-business', tabs: [['bom', '', 'Chuẩn hoá BOM']] },
+    { key: 'solution', label: 'Giải pháp & báo giá', icon: 'briefcase-business', tabs: [['bom', '', 'Chuẩn hoá BOM'], ['spend-quote-layouts', 'layouts', 'Mẫu báo giá đã học']] },
     { key: 'contracts', label: 'Hợp đồng & thanh toán', icon: 'scroll-text', tabs: [['spend-contracts', '', 'Hợp đồng'], ['spend-payments', 'payments', 'Đợt thanh toán']] },
   ] },
   { label: 'Hệ thống', entries: [

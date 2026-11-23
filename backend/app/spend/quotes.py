@@ -162,9 +162,10 @@ def lines_from_rows(rows: Sequence[Sequence[Any]]) -> Extracted:
             continue
         if not desc_s:
             continue
+        seq = cell(row, "seq")
+        seq = str(seq).strip()[:16] if seq not in (None, "") else None
         if amount is None and qty is None and price is None:
-            seq = cell(row, "seq")
-            out.lines.append(Line("note", desc_s, seq=str(seq).strip()[:16] if seq not in (None, "") else None))  # "I. Phần cứng"
+            out.lines.append(Line("note", desc_s, seq=seq))       # group heading ("I. Phần cứng")
             continue
         model = cell(row, "model")
         unit = cell(row, "unit")
@@ -173,11 +174,10 @@ def lines_from_rows(rows: Sequence[Sequence[Any]]) -> Extracted:
         if vat_amt is None and isinstance(vat_cell, str) and (vat_cell.strip() in ("-", "–", "—")
                                                              or norm_text(vat_cell) in ("kct", "khong chiu thue")):
             vat_amt = Decimal(0)
-        seq = cell(row, "seq")
         out.lines.append(Line("item", desc_s[:2000], model=str(model).strip()[:255] if model not in (None, "") else None,
                               unit=str(unit).strip()[:32] if unit not in (None, "") else None,
                               qty=qty, unit_price=price, amount=amount, vat_amount=vat_amt,
-                              seq=str(seq).strip()[:16] if seq not in (None, "") else None))
+                              seq=seq))
     if not any(l.line_type == "item" for l in out.lines):
         out.message = "Đã thấy tiêu đề bảng nhưng không đọc được dòng hàng nào."
     return out

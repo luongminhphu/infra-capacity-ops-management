@@ -116,7 +116,17 @@ Theo dõi Opex (chi phí định kỳ), Capex (dự án đầu tư) và lập ng
 
 ## Mua sắm
 
-Hồ sơ nhà cung cấp, so sánh báo giá, chuẩn hoá BOM từ file cấu hình của hãng, soạn tờ trình.
+Hồ sơ nhà cung cấp, so sánh báo giá, soạn tờ trình. Trong *Xem / sửa dòng* của một báo giá, ô *Cách hiểu bảng* đổi cách
+đọc bảng (giá trên dòng nhóm, gói × N…) mà không gọi lại AI; dòng *Cộng dòng hàng* cho biết còn lệch bao nhiêu với số NCC ghi.
+
+## Giải pháp & báo giá
+
+Khu vực pre-sale / sale SI, sẽ thêm dần tính năng.
+
+- *Chuẩn hoá BOM*: tải file cấu hình của hãng (Dell, Cisco, HPE…), xuất một file Excel trình bày chuẩn.
+- *Mẫu báo giá đã học*: mỗi lần bạn bấm *Đã kiểm tra* cho một báo giá đọc từ file, ICO ghi nhớ cách hiểu bảng của nhà
+  cung cấp đó; báo giá sau cùng dạng sẽ tự đọc đúng. Trang cho biết tỷ lệ báo giá tự khớp không phải sửa tay. Thấy mẫu
+  học sai thì bấm *Quên*.
 
 ## Hợp đồng & thanh toán
 

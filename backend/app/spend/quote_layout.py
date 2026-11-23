@@ -9,11 +9,11 @@ for the vendor, then to the simplest. Pure: no DB, no AI.
 """
 import itertools
 import re
-from dataclasses import dataclass, field, replace
+from dataclasses import astuple, dataclass, replace
 from decimal import Decimal
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
-from .quotes import LIMITS, SUMMARY_TYPES, Line, _close, base_amount, check, items_sum, norm_text, vnd
+from .quotes import LIMITS, SUMMARY_TYPES, Line, _close, _summary_type, base_amount, check, items_sum, norm_text, vnd
 
 ROMAN = re.compile(r"^(?=[ivxlc]+$)c{0,3}(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})$")
 
@@ -61,9 +61,9 @@ def priced_groups(lines: List[Line]) -> List[str]:
             "không có giá bên dưới là chi tiết của nhóm."]
 
 
-def _bundle_like(l: Line) -> bool:
-    """The next bundle of a multi-bundle quotation ("Phòng loại A × 2", then "Phòng loại B × 3")."""
-    return (_rows(l) and l.qty is not None and l.qty >= 2 and l.qty == l.qty.to_integral_value() and _priced(l))
+def _multi(l: Line) -> bool:
+    """A row quoted N times (whole N ≥ 2): a bundle candidate."""
+    return _rows(l) and l.qty is not None and 2 <= l.qty < LIMITS["sets"] and l.qty == l.qty.to_integral_value()
 
 
 def bundles(lines: List[Line]) -> List[str]:
@@ -71,7 +71,7 @@ def bundles(lines: List[Line]) -> List[str]:
     that adds up exactly to X: the bundle row becomes a heading and its breakdown counts × N (Line.sets)."""
     notes = []
     for i, b in enumerate(lines):
-        if (not _rows(b) or b.qty is None or b.qty < 2 or b.qty >= LIMITS["sets"] or b.qty != b.qty.to_integral_value()):
+        if not _multi(b):
             continue
         unit = b.unit_price if b.unit_price is not None else (b.amount / b.qty if b.amount is not None else None)
         if not unit:
@@ -81,13 +81,14 @@ def bundles(lines: List[Line]) -> List[str]:
             l = lines[j]
             if l.line_type in SUMMARY_TYPES:
                 break
-            if l.line_type != "item" or base_amount(l) is None:
+            a = base_amount(l) if l.line_type == "item" else None
+            if a is None:
                 continue
             seg.append(l)
-            run += base_amount(l)
+            run += a
             if len(seg) >= 2 and _close(run, unit):
                 nxt = next((x for x in lines[j + 1:] if x.line_type != "note"), None)
-                if nxt is None or nxt.line_type in SUMMARY_TYPES or _bundle_like(nxt):
+                if nxt is None or nxt.line_type in SUMMARY_TYPES or (_multi(nxt) and _priced(nxt)):   # next bundle
                     b.line_type = "note"
                     for x in seg:
                         x.sets = (x.sets or Decimal(1)) * b.qty
@@ -99,8 +100,7 @@ def bundles(lines: List[Line]) -> List[str]:
     return notes
 
 
-SUM_WORDS = ("cong nhom", "cong muc", "cong phan", "tong muc", "tong nhom", "tong phan", "cong trang", "chuyen sang",
-             "mang sang", "chuyen trang", "sub total", "subtotal", "cong", "tong cong", "tong")
+CARRY_WORDS = ("chuyen sang", "mang sang", "chuyen trang")      # page carry-over; "Cộng … / Tổng …": quotes._summary_type
 
 
 def group_sums(lines: List[Line]) -> List[str]:
@@ -111,16 +111,17 @@ def group_sums(lines: List[Line]) -> List[str]:
         if l.line_type == "note":
             run, since = Decimal(0), 0
             continue
-        if l.line_type != "item" or base_amount(l) is None:
+        a = base_amount(l) if l.line_type == "item" else None
+        if a is None:
             continue
-        t = norm_text(l.description)
-        worded = l.qty is None and l.unit_price is None and any(t == w or t.startswith(w + " ") for w in SUM_WORDS)
-        if worded or (since >= 2 and l.qty is None and l.unit_price is None and _close(base_amount(l), run)):
+        worded = (_summary_type(l.description) in ("subtotal", "total")
+                  or norm_text(l.description).startswith(CARRY_WORDS))
+        if l.qty is None and l.unit_price is None and (worded or (since >= 2 and _close(a, run))):
             l.line_type = "note"
             hit.append(l)
             run, since = Decimal(0), 0
             continue
-        run += base_amount(l) * (l.sets or 1)
+        run += a * (l.sets or 1)
         since += 1
     if not hit:
         return []
@@ -188,6 +189,16 @@ def signature(lines: Sequence[Line], method: str) -> str:
     return f"{method}:{''.join(f for f, on in flags if on)}"
 
 
+METHODS = {"ai": "Đọc bằng AI", "excel": "Excel", "docx": "Word", "pdf": "PDF có lớp chữ"}
+SHAPE = {"R": "nhóm I, II…", "P": "dòng chỉ có SL", "V": "VAT từng dòng", "S": "có dòng tổng"}
+
+
+def describe(sig: str) -> str:
+    """"ai:RPV" → "Đọc bằng AI · nhóm I, II… · dòng chỉ có SL · VAT từng dòng"."""
+    method, _, flags = sig.partition(":")
+    return " · ".join([METHODS.get(method, method or "—")] + [SHAPE[f] for f in flags if f in SHAPE])
+
+
 # ---------------------------------------------------------------- reconcile
 @dataclass
 class Stated:
@@ -195,7 +206,12 @@ class Stated:
     discount: Optional[Decimal] = None
     vat: Optional[Decimal] = None
     total: Optional[Decimal] = None
-    vat_pct: Optional[Decimal] = None
+    vat_pct: Optional[Decimal] = None        # field order = quotes.check arguments
+
+    @classmethod
+    def of(cls, ex) -> "Stated":
+        """From quotes.Extracted (or anything with the same five attributes)."""
+        return cls(ex.subtotal, ex.discount, ex.vat, ex.total, ex.vat_pct)
 
 
 @dataclass
@@ -220,12 +236,12 @@ class Candidate:
 @dataclass
 class Choice:
     best: Candidate
-    candidates: List[Candidate] = field(default_factory=list)   # distinct readings, best first
+    candidates: List[Candidate]  # distinct readings, best first
     ambiguous: bool = False      # another reading lands on the printed totals as well, with a different subtotal
 
 
 def _score(lines: List[Line], st: Stated) -> Tuple[int, int, int]:
-    f, _ = check(lines, st.subtotal, st.discount, st.vat, st.total, st.vat_pct)
+    f, _ = check(lines, *astuple(st))
     codes = [x.code for x in f]
     printed = matched = 0
     for code, v in (("SUBTOTAL", st.subtotal), ("VAT", st.vat), ("TOTAL", st.total)):
@@ -235,9 +251,8 @@ def _score(lines: List[Line], st: Stated) -> Tuple[int, int, int]:
     return matched, printed, codes.count("MISSING")
 
 
-def reconcile(lines: Sequence[Line], st: Stated, prior: Sequence[str] = ()) -> Choice:
-    """Try every combination of layouts; keep the reading that matches most printed totals, then has fewest rows
-    without a price, then is the one remembered for the vendor (`prior`), then the simplest."""
+def readings(lines: Sequence[Line], st: Stated) -> List[Candidate]:
+    """Every distinct reading of the table (each combination of layouts that changes something), scored."""
     seen: Dict[Tuple, Candidate] = {}
     for n in range(len(LAYOUTS) + 1):
         for keys in itertools.combinations(LAYOUTS, n):
@@ -249,8 +264,14 @@ def reconcile(lines: Sequence[Line], st: Stated, prior: Sequence[str] = ()) -> C
                 continue
             matched, printed, missing = _score(out, st)
             seen[shape] = Candidate(keys, out, notes, items_sum(out), matched, printed, missing)
+    return list(seen.values())
+
+
+def choose(cands: Sequence[Candidate], prior: Sequence[str] = ()) -> Choice:
+    """Keep the reading that matches most printed totals, then has fewest rows without a price, then is the one
+    remembered for the vendor (`prior`), then the simplest."""
     prior = tuple(prior)
-    ranked = sorted(seen.values(), key=lambda c: (-c.matched, c.missing, c.keys != prior, len(c.keys)))
+    ranked = sorted(cands, key=lambda c: (-c.matched, c.missing, c.keys != prior, len(c.keys)))
     best = ranked[0]
     if best.printed and not best.matched:
         # totals are printed but no reading lands on them: a layout is not proven, keep the remembered one or the rows
@@ -260,3 +281,17 @@ def reconcile(lines: Sequence[Line], st: Stated, prior: Sequence[str] = ()) -> C
     ambiguous = best.printed > 0 and any(c.matched == best.matched and not _close(c.subtotal, best.subtotal)
                                          for c in ranked[1:])
     return Choice(best, ranked, ambiguous)
+
+
+def reconcile(lines: Sequence[Line], st: Stated, prior: Sequence[str] = ()) -> Choice:
+    return choose(readings(lines, st), prior)
+
+
+def text_readings(ex, max_lines: int) -> Optional[List[Candidate]]:
+    """Readings of a table taken from a PDF text layer, or None when it cannot stand in for the AI: no item rows, or
+    the vendor printed a subtotal and no reading lands on any printed total."""
+    lines = ex.lines[:max_lines]
+    if not any(l.line_type == "item" for l in lines):
+        return None
+    cands = readings(lines, Stated.of(ex))
+    return cands if ex.subtotal is None or any(c.matched for c in cands) else None

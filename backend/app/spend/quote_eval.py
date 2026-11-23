@@ -10,6 +10,7 @@ Two sources:
 """
 import json
 import sys
+from dataclasses import astuple
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -34,7 +35,7 @@ def run_case(case: Dict[str, Any]) -> Dict[str, Any]:
     s = case.get("stated") or {}
     st = Stated(_d(s.get("subtotal")), _d(s.get("discount")), _d(s.get("vat")), _d(s.get("total")), _d(s.get("vatPct")))
     best = reconcile(case_lines(case), st).best
-    findings, comp = check(best.lines, st.subtotal, st.discount, st.vat, st.total, st.vat_pct)
+    findings, comp = check(best.lines, *astuple(st))
     codes = sorted({f.code for f in findings} & AUTO_BLOCKERS)
     expect = _d(case.get("expectSubtotal"))
     ok = not codes and (expect is None or (comp["subtotal"] is not None and _close(comp["subtotal"], expect)))
