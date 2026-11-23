@@ -256,7 +256,7 @@
 .qt-card .sp-dl{margin:0;}
 .qt-findings{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-1);font-size:var(--fs-caption);line-height:var(--lh-caption);}
 .qt-findings li{display:flex;align-items:flex-start;gap:var(--space-2);padding:var(--space-1) var(--space-2);border-radius:var(--radius-xs);overflow-wrap:anywhere;}
-.qt-findings li::before{content:"";flex:0 0 14px;height:14px;margin-top:2px;background:currentColor;-webkit-mask:var(--g-bad) center/contain no-repeat;mask:var(--g-bad) center/contain no-repeat;}
+.qt-findings li::before{content:"";flex:0 0 14px;height:14px;margin-top:2px;background:currentColor;-webkit-mask:var(--g-warn) center/contain no-repeat;mask:var(--g-warn) center/contain no-repeat;}
 .qt-findings li.crit::before{-webkit-mask-image:var(--g-crit);mask-image:var(--g-crit);}
 .qt-findings li b{flex:0 0 auto;}
 .qt-findings li span{color:var(--text-primary);}
@@ -523,11 +523,11 @@
 .note-line{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin:0 0 var(--space-4);color:var(--text-secondary);font-size:var(--fs-caption);line-height:var(--lh-caption);}
 .chart-wrap-split{min-height:220px;}
 .chart-wrap-mini{min-height:120px;margin-top:var(--space-2);}
-details.lic-scope{border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-surface);}
-details.lic-scope>summary{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);cursor:pointer;list-style:none;min-height:40px;}
-details.lic-scope>summary::-webkit-details-marker{display:none;}
-details.lic-scope>summary::after{content:"";width:8px;height:8px;margin-left:auto;border-right:2px solid var(--text-secondary);border-bottom:2px solid var(--text-secondary);transform:rotate(45deg);transition:transform var(--transition);}
-details.lic-scope[open]>summary::after{transform:rotate(-135deg);}
+details:is(.lic-scope,.qt-info){border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-surface);}
+details:is(.lic-scope,.qt-info)>summary{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);cursor:pointer;list-style:none;min-height:40px;}
+details:is(.lic-scope,.qt-info)>summary::-webkit-details-marker{display:none;}
+details:is(.lic-scope,.qt-info)>summary::after{content:"";width:8px;height:8px;margin-left:auto;border-right:2px solid var(--text-secondary);border-bottom:2px solid var(--text-secondary);transform:rotate(45deg);transition:transform var(--transition);}
+details:is(.lic-scope,.qt-info)[open]>summary::after{transform:rotate(-135deg);}
 .lic-scope-hint{color:var(--text-brand);font-size:var(--fs-caption);}
 .lic-scope-body{display:flex;flex-wrap:wrap;gap:var(--space-2);padding:0 var(--space-3) var(--space-3);}
 .lic-scope-body .lic-scope-note{flex-basis:100%;margin:var(--space-1) 0 0;}
@@ -849,10 +849,8 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 .table-scroll-flat{border:0;border-radius:0;}
 /* Settings, report and finance pages show no "Dữ liệu cập nhật" line: there is no inventory data on them (finance pages
    also drop the footer about vCenter / backup data — it describes another domain). */
-body[data-page="settings"] .validation-banner.info,body[data-page^="set-"] .validation-banner.info,
-body[data-page="reports"] .validation-banner.info,body[data-page="report-archive"] .validation-banner.info,
-body[data-page^="spend-"] .validation-banner.info,body[data-page="bom"] .validation-banner.info,
-body[data-page^="spend-"] .footer-note,body[data-page="bom"] .footer-note{display:none;}
+body[data-domain="system"] .validation-banner.info,
+body[data-domain="finance"] :is(.validation-banner.info,.footer-note){display:none;}
 .kb-sheet dt{display:flex;gap:4px;}
 /* Below 1024 px: 44 px touch targets (MASTER §5), the list → detail sheet holds the detail, the inbox list is right
    under the verdict (no jump link). */
@@ -928,10 +926,10 @@ body[data-page^="spend-"] .footer-note,body[data-page="bom"] .footer-note{displa
 /* A refused value: the field says so (with the message in its described-by status line). */
 input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px var(--status-crit);}
 /* Dòng báo giá: thông tin báo giá gập lại; thanh đối soát ở chân hộp (kết quả + cách hiểu bảng), luôn thấy khi cuộn bảng */
-.qt-info{margin-bottom:var(--space-4);border:1px solid var(--border);border-radius:var(--radius-md);}
-.qt-info>summary{display:flex;align-items:baseline;gap:var(--space-3);flex-wrap:wrap;padding:var(--space-3) var(--space-4);cursor:pointer;font-weight:var(--fw-semibold);}
+.qt-info{margin-bottom:var(--space-4);}
+.qt-info>summary{flex-wrap:wrap;font-weight:var(--fw-semibold);}
 .qt-info>summary .muted-sub{font-weight:var(--fw-regular);font-variant-numeric:tabular-nums;}
-.qt-info>form{padding:0 var(--space-4) var(--space-4);}
+.qt-info>form{padding:0 var(--space-3) var(--space-3);}
 .qt-lines:not(.qt-adv) .ql-adv{display:none;}
 .qt-table-tools{display:flex;align-items:center;gap:var(--space-4);flex-wrap:wrap;margin-top:var(--space-2);}
 .qt-recon{position:relative;display:flex;flex-direction:column;gap:2px;flex:1 1 300px;min-width:0;padding-left:26px;}

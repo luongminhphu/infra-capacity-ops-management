@@ -11,12 +11,9 @@ const QT_STATUS = { draft: ['na', 'Nháp'], comparing: ['warn', 'Đang so sánh'
 const QT_STATE = { pending: 'Chưa đọc', extracted: 'Chờ kiểm tra', verified: 'Đã kiểm tra', failed: 'Không đọc được' };   // workflow states: neutral tags (MASTER §3)
 const QT_WS = { cabling: 'Cabling (gồm Hub)', network: 'Network', vc: 'Video Conference', other: 'Khác' };
 const QT_LINE = { item: 'Hàng', note: 'Chi tiết', discount: 'Chiết khấu', subtotal: 'Cộng', vat: 'VAT', total: 'Tổng' };   // short: the select column is narrow
-/* Check results from the backend (spend/quotes.check, spend/renovation): the code stays for filtering, people read the label. */
-const QT_FINDING = { MISSING: 'Thiếu số', LINE: 'Sai SL × đơn giá', LINEVAT: 'Lệch VAT dòng', SUBTOTAL: 'Lệch Trước VAT', VAT: 'Lệch VAT',
-  TOTAL: 'Lệch tổng', ZERO: 'Thành tiền 0', DUP: 'Trùng dòng', EMPTY: 'Chưa có dòng hàng', FX: 'Thiếu tỷ giá', LABEL: 'Sai tiêu đề',
-  NODATA: 'Thiếu dữ liệu', ESTIMATE: 'Lệch dự toán' };
+/* Check results from the backend (spend/quotes.check, spend/renovation): `label` comes with each finding (quotes.FINDING_LABELS). */
 function qtFindingsHtml(list, tone) {
-  return list.length ? `<ul class="qt-findings">${list.map(x => `<li class="${tone || (x.severity === 'crit' ? 'crit' : 'warn')}"><b>${esc(QT_FINDING[x.code] || x.code)}</b> <span>${esc(x.message)}</span></li>`).join('')}</ul>` : '';
+  return list.length ? `<ul class="qt-findings">${list.map(x => `<li class="${tone || (x.severity === 'crit' ? 'crit' : 'warn')}"><b>${esc(x.label || x.code)}</b> <span>${esc(x.message)}</span></li>`).join('')}</ul>` : '';
 }
 const QT_METHOD = { excel: 'đọc Excel', docx: 'đọc Word', pdf: 'đọc PDF', ai: 'đọc bằng AI', manual: 'nhập tay' };
 const VD_STATUS = { active: ['ok', 'Đang dùng'], paused: ['warn', 'Tạm ngừng'], blocked: ['bad', 'Không hợp tác'] };
@@ -552,7 +549,6 @@ function qtLayoutText(c) {
   return `${c.label} · ${fit}${c.missing ? ` · ${c.missing} dòng thiếu số` : ''}`;
 }
 
-const QT_ROUNDING = 1000;   // đ of rounding slack, = quotes._close / check() on a VND quote
 /* Reconciliation bar (dialog footer): the rows as edited against the vendor's printed subtotal. Same rules as the backend:
    a line counts amount (or SL × đơn giá) × số bộ (quotes.line_total); a line missing SL, đơn giá or thành tiền is a MISSING
    finding, so the bar only says "khớp" when no line lacks a number. */
@@ -569,19 +565,19 @@ function qtLinesLive() {
     if (base !== null) sum += base * (v('.ql-sets') ?? 1);
   });
   const stated = qtParseMoney($('#qlForm [name="statedSubtotal"]').value);
-  const off = stated !== null && Math.abs(stated - sum) > QT_ROUNDING;
+  const gap = stated === null ? 0 : Math.abs(stated - sum);
+  const slack = ($('#qlForm [name="currency"]').value.trim().toUpperCase() || 'VND') === 'VND' ? 1000 : 1;   // = quotes.check() rounding slack
   const [tone, head] = missing ? ['bad', `${uiNumber(missing)} dòng hàng thiếu số lượng, đơn giá hoặc thành tiền`]
     : stated === null ? ['na', 'NCC không ghi Trước VAT — chưa đối chiếu được']
-    : off ? ['crit', `Lệch ${uiNumber(Math.abs(stated - sum))} so với Trước VAT NCC ghi`]
+    : gap > slack ? ['crit', `Lệch ${uiNumber(gap)} so với Trước VAT NCC ghi`]
     : ['ok', 'Khớp Trước VAT NCC ghi'];
   el.dataset.tone = tone;
   el.innerHTML = `<b>${esc(head)}</b><span>Cộng dòng hàng ${uiNumber(sum)}${stated === null ? '' : ` · NCC ghi ${uiNumber(stated)}`}</span>`;
 }
 
-async function qtOpenLines(qid) {
+async function qtOpenLines(qid, q) {
   const code = qtState.current.code;
-  let q;
-  try { q = await apiRequest(qtUrl(code, 'quotations', qid)); } catch (err) { uiAlert(err.message); return; }
+  if (!q) try { q = await apiRequest(qtUrl(code, 'quotations', qid)); } catch (err) { uiAlert(err.message); return; }
   const ro = !(spCan('editor') && !qtLocked()) ? ' disabled' : '';
   const bad = new Set(q.findings.filter(f => f.lineId).map(f => f.lineId));
   const adv = (q.lines || []).some(l => l.vatPct !== null || l.sets !== null);    // VAT % / Số bộ columns only when used
@@ -619,10 +615,10 @@ async function qtOpenLines(qid) {
     if (e.target.id === 'qlAdv') { $('#spDialogBody .qt-lines').classList.toggle('qt-adv', e.target.checked); return; }
     if (e.target.id === 'qlLayout') {
       try {
-        await apiRequest(qtUrl(code, 'quotations', qid, 'layout'), { method: 'POST', body: JSON.stringify({ layout: e.target.value, rowVersion: q.rowVersion }) });
+        const next = await apiRequest(qtUrl(code, 'quotations', qid, 'layout'), { method: 'POST', body: JSON.stringify({ layout: e.target.value, rowVersion: q.rowVersion }) });
         $('#spDialog').close();
         await qtOpen(code);
-        qtOpenLines(qid);
+        qtOpenLines(qid, next);   // the POST answers with the re-read quotation
       } catch (err) { spMsg(err.message); }
       return;
     }

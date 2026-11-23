@@ -97,9 +97,9 @@ function currentNavId() {
 function syncNavState() {
   if (routeMissing) return;                       // the "Không có trang này" page keeps its title and address
   activeNavId = currentNavId();
-  document.body.dataset.page = activeNavId;                  // CSS: no "Dữ liệu cập nhật" on settings / report pages
   const item = NAV_ITEMS[activeNavId];
   const route = PAGE_ROUTE[activeNavId];
+  document.body.dataset.domain = route ? (route.group.domain || '') : '';   // CSS: finance / system pages drop the ops freshness line
   $$('#mainNav .nav-item').forEach(b => {
     const on = !!route && b.dataset.entry === route.entry.key;
     b.classList.toggle('active', on);

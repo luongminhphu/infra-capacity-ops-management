@@ -528,7 +528,8 @@ def _preview(db: Session, res: rv.SummarizeResult) -> Dict[str, Any]:
         out.append({"floor": ip.floor, "nodes": ip.nodes, "headcount": ip.headcount, "configTags": ip.config,
                     "vcRooms": ip.vc_rooms, "meetingRooms": ip.meeting_rooms, "blocks": blocks,
                     "existing": [{"code": e.code, "year": e.year, "isHistorical": e.is_historical} for e in exist]})
-    return {"projects": out, "findings": res.findings, "message": res.message}
+    return {"projects": out, "findings": [{**f, "label": qm.FINDING_LABELS.get(f["code"], f["code"])} for f in res.findings],
+            "message": res.message}
 
 
 @router.post("/renovations/import")
