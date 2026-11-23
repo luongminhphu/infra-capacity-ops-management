@@ -298,6 +298,8 @@ function bindNavigation() {
     if (link) { e.preventDefault(); navigateTo(link.dataset.navLink); }
   });
   window.addEventListener('hashchange', () => {
+    // a new address is a new page: a dialog left open would sit over the wrong page (critique 23/11/2026)
+    document.querySelectorAll('dialog[open]').forEach(d => d.close());
     const id = navIdFromHash();
     // entity / hardware / any ?query deep link: same page, other object
     if (id && (routeMissing || id !== activeNavId || id === 'entity' || id === 'hardware' || location.hash.includes('?'))) navigateTo(id);
