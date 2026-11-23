@@ -30,8 +30,8 @@ def _cap(request: Request, limit: int) -> None:
         raise HTTPException(413, "Dữ liệu gửi lên quá lớn.")
 
 
-@router.post("/parse")
-async def parse(request: Request, file: UploadFile = File(...), user: User = Depends(get_current_user)):
+async def parse_upload(request: Request, file: UploadFile) -> Dict[str, Any]:
+    """An uploaded vendor BOM / quote (.xlsx, ≤ 15 MB) → bom.parse preview; used by Chuẩn hoá BOM and Báo giá hãng."""
     _cap(request, MAX_UPLOAD + 64 * 1024)
     data = bytearray()
     while chunk := await file.read(1024 * 1024):
@@ -51,6 +51,11 @@ async def parse(request: Request, file: UploadFile = File(...), user: User = Dep
     out["layoutLabel"] = bom.LAYOUT_LABELS.get(out.get("layout"), out.get("layout"))
     out["fileName"] = re.sub(r"[\x00-\x1f]", "", file.filename or "")[:200]
     return out
+
+
+@router.post("/parse")
+async def parse(request: Request, file: UploadFile = File(...), user: User = Depends(get_current_user)):
+    return await parse_upload(request, file)
 
 
 def _clean_configs(raw: Any) -> List[Dict[str, Any]]:

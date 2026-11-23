@@ -1,0 +1,111 @@
+"""Giải pháp & báo giá → Báo giá hãng (S1): store a vendor quote read by bom.parse, totals per cost class, review edits,
+confirm, rights by spend role, standard Excel + PDF summary. Synthetic files only (test_bom fixtures)."""
+import io
+
+from fastapi.testclient import TestClient
+from openpyxl import load_workbook
+
+from app.database import SessionLocal
+from app.solution.models import VendorQuote, VendorQuoteConfig, VendorQuoteLine
+
+from test_bom import cisco_ccw, dell_configurator
+from test_spend_opex import _login, admin, app_, editor  # noqa: F401  (fixtures)
+
+
+def _clean():
+    db = SessionLocal()
+    for m in (VendorQuoteLine, VendorQuoteConfig, VendorQuote):
+        db.query(m).delete()
+    db.commit()
+    db.close()
+
+
+def _upload(c, data, name="quote.xlsx"):
+    r = c.post("/api/solution/quotes", files={"file": (name, data)})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_dell_quote_totals_per_unit_and_cost_classes(app_, editor):
+    _clean()
+    q = _upload(editor, dell_configurator(), "Dell R770.xlsx")
+    assert (q["title"], q["vendor"], q["currency"], q["state"], q["layoutLabel"]) == ("DEMO_DC", "Dell", "USD", "read", "Dell Solutions Configurator")
+    assert q["total"] == 34700                                                        # 17.000 × 2 servers + 700
+    by = {x["key"]: x["amount"] for x in q["byClass"]}
+    assert by == {"hw": 30800, "support": 3200, "subscription": 700}                  # (17.000 − 1.600 ProSupport) × 2; 0 đ base licence left out
+    srv = q["configs"][0]
+    assert (srv["qty"], srv["priceBasis"], srv["total"]) == (2, "per_unit", 34000)
+    ps = next(i for i in srv["items"] if i["desc"].startswith("ProSupport"))
+    assert (ps["costClass"], ps["termMonths"], ps["total"]) == ("support", 60, 1600)
+    assert q["findings"] == []
+    lst = editor.get("/api/solution/quotes").json()["items"]
+    assert [(x["id"], x["total"], x["configs"]) for x in lst] == [(q["id"], 34700, 2)]       # same sum from SQL
+    _clean()
+
+
+def test_review_edits_reset_check_and_lock(app_, editor):
+    _clean()
+    q = _upload(editor, cisco_ccw())
+    assert q["vendor"] == "Cisco" and q["total"] == 56520
+    sw = q["configs"][0]
+    dna = next(i for i in sw["items"] if i["pn"] == "C9300-DNA-A-3Y")
+    assert (dna["listPrice"], dna["price"], dna["discountPct"], dna["costClass"]) == (3000, 1800, 40.0, "subscription")
+    c = editor.post(f"/api/solution/quotes/{q['id']}/confirm", json={"rowVersion": q["rowVersion"]}).json()
+    assert (c["state"], c["checkedBy"]) == ("checked", "editor1")
+    assert editor.post(f"/api/solution/quotes/{q['id']}/confirm", json={"rowVersion": q["rowVersion"]}).status_code == 409   # stale
+    body = {"rowVersion": c["rowVersion"], "vendor": "Cisco Systems", "quoteNo": "EST-77", "validUntil": "2026-12-31",
+            "configs": [{"id": sw["id"], "category": "san_switch", "items": [{"id": dna["id"], "costClass": "sw", "termMonths": None}]}]}
+    u = editor.put(f"/api/solution/quotes/{q['id']}", json=body).json()
+    assert (u["state"], u["vendor"], u["quoteNo"], u["validUntil"]) == ("read", "Cisco Systems", "EST-77", "2026-12-31")
+    cfg = u["configs"][0]
+    assert cfg["category"] == "san_switch" and any(k == "Tốc độ" for k, _ in cfg["summary"])          # summary follows the category
+    assert {x["key"]: x["amount"] for x in u["byClass"]}["sw"] == 3600
+    bad = editor.put(f"/api/solution/quotes/{q['id']}", json={"rowVersion": u["rowVersion"], "quoteDate": "31/12/2026"})
+    assert bad.status_code == 400 and "Ngày báo giá" in bad.json()["detail"]
+    assert editor.put(f"/api/solution/quotes/{q['id']}", json={"rowVersion": 1, "title": "x"}).status_code == 409
+    _clean()
+
+
+def test_findings_line_arithmetic_and_missing_price():
+    from app.solution import service
+    db = SessionLocal()
+    try:
+        q = VendorQuote(title="t", currency="USD", warnings="[]")
+        db.add(q)
+        db.flush()
+        c = VendorQuoteConfig(quote_id=q.id, seq=0, title="Server", category="server", qty=1, qty_mode="per_unit", price_basis="total")
+        db.add(c)
+        db.flush()
+        db.add_all([VendorQuoteLine(config_id=c.id, seq=0, description="CPU", qty=2, price_minor=100000, total_minor=200000),
+                    VendorQuoteLine(config_id=c.id, seq=1, description="RAM", qty=4, price_minor=50000, total_minor=180000),   # 4 × 500 ≠ 1.800
+                    VendorQuoteLine(config_id=c.id, seq=2, description="Rail kit", qty=1),
+                    VendorQuoteLine(config_id=c.id, seq=3, description="No OS", qty=1, empty=True)])
+        db.flush()
+        f = service.findings(q, service._load(db, q))
+        assert [x["code"] for x in f] == ["PRICE", "LINE"]
+        assert "1 dòng không có giá (Rail kit)" in f[0]["message"] and "4 × 500 ≠ 1.800" in f[1]["message"]
+    finally:
+        db.rollback()
+        db.close()
+
+
+def test_rights_exports_and_delete(app_, admin, editor):
+    _clean()
+    q = _upload(editor, cisco_ccw())
+    viewer = _login(app_, "viewer1")
+    assert viewer.get(f"/api/solution/quotes/{q['id']}").status_code == 200
+    assert viewer.post("/api/solution/quotes", files={"file": ("q.xlsx", cisco_ccw())}).status_code == 403
+    assert viewer.delete(f"/api/solution/quotes/{q['id']}").status_code == 403
+    assert _login(app_, "nobody1").get("/api/solution/quotes").status_code == 403
+    assert TestClient(app_).get("/api/solution/quotes").status_code == 401
+    x = viewer.get(f"/api/solution/quotes/{q['id']}/export.xlsx")
+    assert x.status_code == 200 and "bao-gia-hang-Cisco" in x.headers["content-disposition"]
+    wb = load_workbook(io.BytesIO(x.content))
+    texts = {str(c.value) for r in wb["BOM"].iter_rows() for c in r if c.value is not None}
+    assert {"Cisco", "Giá list (USD)", "% giảm"} <= texts
+    p = viewer.get(f"/api/solution/quotes/{q['id']}/report.pdf")
+    assert p.status_code == 200 and p.content[:4] == b"%PDF"
+    assert editor.delete(f"/api/solution/quotes/{q['id']}").json() == {"ok": True}
+    assert editor.get(f"/api/solution/quotes/{q['id']}").status_code == 404
+    assert editor.post("/api/solution/quotes", files={"file": ("a.pdf", b"%PDF-1.7 x")}).status_code == 415
+    _clean()

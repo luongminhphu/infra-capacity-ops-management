@@ -26,6 +26,7 @@ from .routers import lifecycle as lifecycle_router
 from .routers import contention as contention_router
 from .routers import dr as dr_router
 from .routers import showback as showback_router
+from .routers import solution as solution_router
 from .routers import health_score as health_score_router
 from .routers import monthly_report as monthly_report_router
 from .routers import evidence as evidence_router
@@ -186,6 +187,7 @@ app.include_router(ai_data_router.router)
 app.include_router(report_archive_router.router)
 app.include_router(users_admin_router.router)
 app.include_router(bom_router.router)
+app.include_router(solution_router.router)
 app.include_router(dc_assets_router.router)
 app.include_router(cmdb_router.router)
 app.include_router(incidents_router.router)

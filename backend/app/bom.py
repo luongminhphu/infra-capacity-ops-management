@@ -94,6 +94,7 @@ class Item:
     total: Optional[Decimal] = None
     row: int = 0
     module: str = ""                     # component type given by the vendor tool (Dell: "Processor", "Hard Drives"…)
+    list_price: Optional[Decimal] = None # unit list price when the quote also gives a net price (CCW, IRIS with discount)
 
 
 @dataclass
@@ -277,7 +278,9 @@ def _quote_columns(cells: List[str]) -> Dict[str, Optional[int]]:
         unit = col(contains=["unit", "list"])
     if ext is None:
         ext = col(contains=["extended", "list"])
-    return {"line": col("line number", "line no", "line", "line #"), "pn": col("part number", "sku", "product number", contains=["part", "number"]),
+    lst = col(contains=["unit", "list"])
+    return {"line": col("line number", "line no", "line", "line #"), "list": lst if lst != unit else None,
+            "disc": col(contains=["disc"]), "pn": col("part number", "sku", "product number", contains=["part", "number"]),
             "desc": col("description", contains=["description"]), "qty": col("qty", "quantity"), "unit": unit, "ext": ext,
             "duration": col(contains=["duration"]), "vendor": col("manufacturer", "vendor")}
 
@@ -316,6 +319,9 @@ def _line_quote(sheet: str, rows: List[List[Any]]) -> Optional[Dict[str, Any]]:
         ext = parse_number(_cell(r, m["ext"])) if m["ext"] is not None else None
         if ext is None and unit is not None:
             ext = unit * qty
+        lst = parse_number(_cell(r, m["list"])) if m["list"] is not None else None
+        if lst is None and m["disc"] is not None and unit is not None and ext is not None and qty and abs(ext - unit * qty) > Decimal("0.01"):
+            lst, unit = unit, (ext / qty).quantize(Decimal("0.01"))        # IRIS: "Unit Price" is list, "Total" is after discount
         if m["vendor"] is not None and _cell(r, m["vendor"]):
             vendors.add(_text(_cell(r, m["vendor"]), 60))
         dur = _text(_cell(r, m["duration"]), 10) if m["duration"] is not None else ""
@@ -333,7 +339,7 @@ def _line_quote(sheet: str, rows: List[List[Any]]) -> Optional[Dict[str, Any]]:
         if n_items >= MAX_ITEMS:
             warnings.append(f"Quá {MAX_ITEMS} dòng hàng — phần sau bị bỏ.")
             break
-        cur.items.append(Item(pn=pn, desc=desc, qty=qty, price=unit, total=ext, row=rowno))
+        cur.items.append(Item(pn=pn, desc=desc, qty=qty, price=unit, total=ext, row=rowno, list_price=lst))
         n_items += 1
     if found < 2 or not configs:
         return None
@@ -740,8 +746,52 @@ def config_out(c: Config, idx: int, category: Optional[str] = None, qty_mode: Op
     return {"id": idx, "title": c.title, "category": cat, "qty": n, "qtyMode": mode, "priceBasis": c.price_basis,
             "summary": summarise(cat, c, n, mode) + price_rows(c, n, cat),
             "items": [{"pn": i.pn, "desc": i.desc, "module": i.module, "unit": i.unit, "qty": _num(i.qty), "price": _num(i.price),
-                       "total": _num(i.total), "isModel": k == c.model_line, "empty": is_empty(i)} for k, i in enumerate(c.items)],
+                       "total": _num(i.total), "listPrice": _num(i.list_price), "discountPct": discount_pct(i.list_price, i.price),
+                       "isModel": k == c.model_line, "empty": is_empty(i), **dict(zip(("costClass", "termMonths"), cost_class(cat, i.desc, i.pn))),
+                       } for k, i in enumerate(c.items)],
             "total": _num(total)}
+
+
+# ---------------------------------------------------------------- commercial terms (for the TCO of a solution option)
+COST_CLASSES = [("hw", "Phần cứng"), ("sw", "License vĩnh viễn"), ("subscription", "License theo kỳ"),
+                ("support", "Hỗ trợ / bảo hành theo kỳ"), ("service", "Dịch vụ một lần")]
+COST_CLASS_LABELS = dict(COST_CLASSES)
+_SUPPORT = re.compile(r"prosupport|pro support|care ?pack|tech ?care|smart ?net|\bsntc|\bwarranty\b|bao hanh|support service|"
+                      r"\bhw svc\b|\bfc nbd\b|next business day|\bnbd\b.*(service|svc)|mission critical|keep your (hard )?drive|onsite service")
+_SERVICE = re.compile(r"installation|deployment|implementation|professional service|\bps\b|trien khai|lap dat|cau hinh|dao tao|training|"
+                      r"migration|health ?check|\bresident\b|\bconsult")
+_LICENSE = re.compile(r"licen[cs]e|subscription|\bsaas\b|vsphere|vmware|windows server|sql server|\brhel\b|red hat|fortiguard|"
+                      r"\butp\b|threat prevention|dna (advantage|essentials|premier)|central .*foundation|\bvcf\b|\bvvf\b")
+_TERM = re.compile(r"(\d{1,3})\s*(?:-\s*)?(thang|months?|mos?)\b|(\d{1,2})\s*(?:-\s*)?(years?|yrs?|y|nam)\b")
+
+
+def term_months(text: str) -> Optional[int]:
+    """'60 Month(s)' / '(36 tháng)' → 60 / 36; '3 Year' / '5YR' / '3Y' / '3-year' → 36 / 60 / 36. None when no term is written."""
+    m = _TERM.search(norm_text(text))
+    if not m:
+        return None
+    n = int(m.group(1)) if m.group(1) else int(m.group(3)) * 12
+    return n if 0 < n <= 120 else None
+
+
+def cost_class(category: str, desc: str, pn: str = "") -> Tuple[str, Optional[int]]:
+    """How a quote line is paid for, and for how many months it runs (support / subscription). Rule-based, the reviewer can change it."""
+    t = norm_text(f"{desc} {pn}")
+    term = term_months(desc)
+    if _SUPPORT.search(t) or pn.upper().startswith("CON-") or (category == "service" and term and not _SERVICE.search(t)):
+        return "support", term
+    if _SERVICE.search(t) or category == "service":
+        return "service", None
+    if _LICENSE.search(t) or category == "software":
+        return ("subscription", term) if term else ("sw", None)
+    return "hw", None
+
+
+def discount_pct(list_price: Optional[Decimal], net: Optional[Decimal]) -> Optional[float]:
+    """% off the list price, 1 decimal; None without both prices."""
+    if list_price is None or net is None or list_price <= 0:
+        return None
+    return float(((list_price - net) / list_price * 100).quantize(Decimal("0.1")))
 
 
 def money_text(d: Optional[Decimal]) -> str:

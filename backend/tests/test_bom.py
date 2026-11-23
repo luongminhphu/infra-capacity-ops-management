@@ -229,3 +229,57 @@ def test_api_rejects_bad_shapes_and_odd_numbers(app_, editor):
                  ["", "", "", "", "", "", "", "Memory Capacity", "X", "32GB RDIMM", "99999999999999", "370-A", "0.00000000000000000001"],
                  ["", "", "", "", "", "", "", "Base", "X", "PowerEdge R770 Server", 1, "210-A", 1]])
     assert editor.post("/api/bom/parse", files={"file": ("odd.xlsx", odd)}).status_code in (200, 422)
+
+
+def test_commercial_terms_and_cost_classes():
+    d = bom.parse(cisco_ccw())
+    sw = {i["pn"]: i for i in d["configs"][0]["items"]}
+    assert (sw["C9300-48UXM-A"]["listPrice"], sw["C9300-48UXM-A"]["price"], sw["C9300-48UXM-A"]["discountPct"]) == (10000, 6000, 40.0)
+    assert sw["CON-SNT-C930048U"]["discountPct"] == 14.3                                               # 700 → 600
+    assert (sw["C9300-48UXM-A"]["costClass"], sw["C9300-DNA-A-3Y"]["costClass"], sw["C9300-DNA-A-3Y"]["termMonths"]) == ("hw", "subscription", 36)
+    assert (sw["CON-SNT-C930048U"]["costClass"], sw["CON-SNT-C930048U"]["termMonths"]) == ("support", 36)
+    assert bom.term_months("HPE 5Y Tech Care Essential") == 60 and bom.term_months("ProSupport NBD, 60 Month(s)") == 60
+    assert bom.term_months("3-year Subscription") == 36 and bom.term_months("Catalyst 9300 48-port") is None
+    assert bom.cost_class("service", "Triển khai, cấu hình hệ thống") == ("service", None)
+    assert bom.cost_class("software", "VMware vSphere Foundation per core") == ("sw", None)
+    assert bom.cost_class("server", "HPE 5Y Tech Care Essential DL380 Gen11 HW SVC") == ("support", 60)
+    assert bom.discount_pct(None, 5) is None and bom.discount_pct(bom.Decimal(0), bom.Decimal(1)) is None
+
+
+def test_iris_discount_column_gives_list_and_net():
+    rows = [["Line#", "Part Number", "Description", "Manufacturer", "Unit Price", "Quantity", "Sub Total", "Discount", "Total"],
+            ["1.0", "SW-A", "HPE Aruba Networking CX 6300M 24p Switch", "Hewlett Packard Enterprise", 20000, 2, 40000, 10000, 30000],
+            ["1.1", "SVC-A", "Aruba 3Y FC NBD Exch HW 6300M SVC", "Hewlett Packard Enterprise", 1000, 2, 2000, 500, 1500]]
+    (c,) = bom.parse(_xlsx(rows))["configs"]
+    a, b = c["items"]
+    assert (a["listPrice"], a["price"], a["total"], a["discountPct"]) == (20000, 15000, 30000, 25.0)
+    assert (b["costClass"], b["termMonths"]) == ("support", 36) and c["total"] == 31500
+
+
+def test_excel_commercial_columns_and_cost_class_table():
+    d = bom.parse(cisco_ccw())
+    x = excel_bom.build_bom_xlsx({"project": {"name": "Campus", "currency": "USD"}, "quote": {"vendor": "Cisco", "quoteNo": "Q-1"},
+                                  "configs": d["configs"]})
+    wb = load_workbook(io.BytesIO(x))
+    ws = wb["BOM"]
+    heads = [c.value for c in next(r for r in ws.iter_rows() if r[0].value == "STT")]
+    assert heads == ["STT", "Mã hàng (P/N)", "Mô tả", "ĐVT", "SL", "Giá list (USD)", "% giảm", "Đơn giá net (USD)", "Thành tiền (USD)", "Ghi chú"]
+    assert ws.page_setup.orientation == "landscape" and "Trang &P / &N" in ws.oddFooter.right.text
+    texts = [str(c.value) for r in ws.iter_rows() for c in r if c.value is not None]
+    assert "Cisco" in texts and "Q-1" in texts and not any("USD" in t for t in texts if t.replace(".", "").replace(",", "").isdigit())
+    assert any(t.startswith("=IF(AND(ISNUMBER(F") and "1-H" in t for t in texts)                       # % giảm = 1 − net / list
+    raw = wb["Dữ liệu gốc"]
+    classes = [raw.cell(row=r, column=9).value for r in range(2, raw.max_row + 1)]
+    assert classes.count("Phần cứng") == 5 and classes.count("License theo kỳ") == 1 and classes.count("Hỗ trợ / bảo hành theo kỳ") == 1
+    s = wb["Tổng hợp"]
+    f = [c.value for r in s.iter_rows() for c in r if isinstance(c.value, str) and c.value.startswith("=SUMIF(")]
+    assert len(f) == 3 and all("'Dữ liệu gốc'!$K$2:$K$8" in x for x in f)
+
+
+def test_excel_per_unit_cost_class_counts_every_unit():
+    d = bom.parse(dell_configurator())
+    wb = load_workbook(io.BytesIO(excel_bom.build_bom_xlsx({"project": {"currency": "USD"}, "configs": d["configs"]})))
+    raw = wb["Dữ liệu gốc"]
+    support = [r for r in raw.iter_rows(min_row=2, values_only=True) if r[8] == "Hỗ trợ / bảo hành theo kỳ"]
+    assert [(r[7], r[9], r[10]) for r in support] == [(1600, 60, 3200)]                                   # 1 server × 2 units
+    assert wb["BOM"].page_setup.orientation == "portrait"                                             # no list / net split: 8 columns
