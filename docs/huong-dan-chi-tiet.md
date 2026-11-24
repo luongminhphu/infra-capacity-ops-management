@@ -306,6 +306,13 @@ cho phương án giải pháp và TCO (thiết kế `docs/design/solution-quotes
   báo giá, chi phí một lần, TCO, TCO / VM / tháng, % so với phương án chọn) và biểu đồ chi phí luỹ kế theo năm (có *Xem bảng*).
   **Phương án chọn = TCO thấp nhất trong các phương án AN TOÀN** (đủ cả kỳ): phương án CẢNH BÁO thiếu ngay, phương án THEO DÕI phải
   mua thêm host giữa kỳ mà TCO chưa gồm phần đó — không bao giờ là "rẻ nhất".
+- **Trang hồ sơ** đọc theo thứ tự kết luận → biểu đồ chi phí luỹ kế + bảng so sánh → các phương án (mỗi phương án một dòng tóm
+  tắt: mức, số host / cần, TCO, nhận định — bấm để mở form) → nhu cầu & giả định. Kết luận nêu phương án chọn, **đắt / rẻ hơn
+  bao nhiêu so với phương án không đủ** và **khi các phương án không cùng phạm vi chi phí** (license / Windows ở phương án này,
+  không ở phương án kia). Ô socket / core / RAM / số host để trống dùng giá trị *Từ báo giá* (ghi rõ dưới form); nhập số để ghi đè.
+  Ô giá license / Windows chỉ hiện khi chọn tính. Thanh *Lưu & tính lại* bám đáy màn hình và báo *Có thay đổi chưa lưu*; rời trang
+  khi chưa lưu thì hỏi lại; file xuất theo bản đã lưu. Mỗi hồ sơ / báo giá có địa chỉ riêng (`#/solution/cases?id=…`).
+- **Báo giá hãng**: *Xác nhận đã kiểm tra* khi còn thay đổi chưa lưu sẽ **lưu rồi mới xác nhận** (trước đây thay đổi bị bỏ).
 - **Xuất**: *PDF so sánh & TCO* (kết luận, so sánh kỹ thuật, chi phí & TCO + biểu đồ luỹ kế, nhu cầu & giả định, báo giá gắn) và
   *Excel* (So sánh · TCO theo năm có công thức cộng · Nhu cầu VM); có lối tắt ở Trung tâm báo cáo → *Báo cáo theo hồ sơ*.
 - Quyền như Báo giá hãng (vai trò Chi phí). Lưu một lần bằng *Lưu & tính lại* (có khoá phiên bản).

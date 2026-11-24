@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional
 
 from .. import platforms, sizing_advisory
 from ..licensing.rules import WS_DEFAULT_PARAMS
+from ..shared.text import vn_g
 
 ONE_OFF = ("hw", "sw", "service")
 TERMED = ("support", "subscription")
@@ -58,10 +59,17 @@ def schedule(lines: List[Dict[str, Any]], years: int, license_year: float = 0.0,
             "recurring": rows[-1]["total"] if rows else 0.0}                  # the last year: what keeps running
 
 
+def ty(v: float) -> str:
+    """VND amount for a sentence: "3,3 tỷ" / "850 tr"."""
+    return f"{vn_g(round(v / 1e9, 2))} tỷ" if abs(v) >= 1e9 else f"{vn_g(round(v / 1e6, 1))} tr"
+
+
 def compare(options: List[Dict[str, Any]], vm_count: int, vcpu: float, years: int) -> Dict[str, Any]:
-    """options: [{label, level, tco (None = not priced)}] → per-option ratios, the cheapest option among those enough for
-    the whole period (level ok) and the conclusion sentence. A CẢNH BÁO option is short today; a THEO DÕI option needs more
-    hosts before the end and its TCO does not include them — neither is ever "the cheapest"."""
+    """options: [{label, level, tco (None = not priced), why (why it is not enough), scope (what its TCO covers)}] →
+    per-option ratios and gap to the chosen one, the chosen option (cheapest among those enough for the whole period, level
+    ok) and the conclusion. A CẢNH BÁO option is short today; a THEO DÕI option needs more hosts before the end and its TCO
+    does not include them — neither is ever "the cheapest". The sentence says what the choice costs against a cheaper option
+    that is not enough, and when the options do not price the same scope (licence / Windows in one, not in another)."""
     priced = [o for o in options if o.get("tco") is not None]
     able = [o for o in priced if o.get("level") == "ok"]
     best = min(able, key=lambda o: o["tco"]) if able else None
@@ -69,12 +77,23 @@ def compare(options: List[Dict[str, Any]], vm_count: int, vcpu: float, years: in
     for o in priced:
         out[o["label"]] = {"perVmMonth": o["tco"] / vm_count / (12 * years) if vm_count else None,
                            "perVcpu": o["tco"] / vcpu if vcpu else None,
+                           "vsBest": o["tco"] - best["tco"] if best else None,
                            "vsBestPct": (o["tco"] / best["tco"] - 1) * 100 if best and best["tco"] else None}
     if best is None:
         text = (f"Chưa có phương án nào vừa đủ năng lực cả {years} năm vừa có giá — TCO của phương án THEO DÕI chưa gồm host mở rộng."
                 if priced else "Chưa tính được TCO — gắn báo giá hãng (và tỷ giá nếu báo giá bằng USD).")
     else:
-        others = [o for o in able if o is not best]
-        diff = "; ".join(f"{o['label']} cao hơn {out[o['label']]['vsBestPct']:.0f}%".replace(".", ",") for o in others)
-        text = f"Phương án {best['label']} có TCO {years} năm thấp nhất trong các phương án đủ năng lực cả kỳ" + (f" ({diff})." if diff else ".")
-    return {"best": best["label"] if best else None, "byLabel": out, "text": text}
+        b = best["label"]
+        text = (f"Phương án {b} là phương án duy nhất đủ {years} năm" if len(able) == 1
+                else f"Phương án {b} có TCO {years} năm thấp nhất trong {len(able)} phương án đủ cả kỳ")
+        headline = text + f" (TCO {ty(best['tco'])})."
+        cheaper = sorted((o for o in priced if o["tco"] < best["tco"]), key=lambda o: o["tco"])
+        detail = []
+        if cheaper:
+            detail.append("Đắt hơn " + ", ".join(f"{o['label']} {ty(best['tco'] - o['tco'])}" + (f" ({o['why']})" if o.get("why") else "")
+                                                for o in cheaper) + ".")
+        if len({o.get("scope") or "" for o in priced}) > 1:
+            detail.append("Phạm vi chi phí khác nhau: " + "; ".join(f"{o['label']} {o.get('scope') or 'chỉ báo giá'}" for o in priced) + ".")
+        return {"best": best["label"], "byLabel": out, "headline": headline, "detail": " ".join(detail),
+                "text": " ".join([headline, *detail]), "able": len(able), "total": len(options)}
+    return {"best": None, "byLabel": out, "text": text, "headline": text, "detail": "", "able": len(able), "total": len(options)}

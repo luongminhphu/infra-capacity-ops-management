@@ -955,7 +955,6 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .sol-config{margin-top:var(--space-4);}
 .sol-lines select{min-width:150px;}
 .sol-lines input[name="termMonths"]{width:72px;text-align:right;}
-.sol-actions{flex-wrap:wrap;}
 /* Phương án giải pháp (solution.js, S2) */
 .sc-new{grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:end;margin-bottom:var(--space-3);}
 .sc-new-act{display:flex;align-items:flex-end;}
@@ -963,13 +962,38 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .sc-vms td:first-child input{min-width:160px;}
 .sc-params{margin-top:var(--space-4);}
 .sc-param-grid{grid-template-columns:repeat(3,minmax(0,1fr));padding:var(--space-3);}
-.sc-option{margin-top:var(--space-4);}
 .sc-opt-grid{grid-template-columns:repeat(4,minmax(0,1fr));}
 .sc-quotes{border:0;padding:0;margin:var(--space-3) 0;display:grid;gap:var(--space-2);}
 .sc-quotes legend{font-weight:var(--fw-semibold);margin-bottom:var(--space-2);}
 .sc-check th,.sc-compare tbody th{text-align:left;color:var(--text-secondary);font-weight:600;width:200px;}
 .sc-check td,.sc-compare td{white-space:normal;}
-.sc-add{margin-top:var(--space-3);}
 @media (max-width:720px){.sc-new,.sc-param-grid,.sc-opt-grid{grid-template-columns:1fr;}}
 .sc-chart{margin-bottom:var(--space-3);}
 .sc-win{align-self:end;min-height:40px;}
+/* Giải pháp & báo giá (critique 24/11/2026): action bar pinned to the bottom (unsaved marker + message beside the
+   buttons), option = summary row that opens to its form, case inputs after the decision. Flat: a top rule, no shadow. */
+.sol-bar{position:sticky;bottom:0;z-index:5;display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2);
+  margin-top:var(--space-4);padding:var(--space-3) var(--space-4);background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-md);}
+.sol-bar .criteria-status{margin:0;}
+.sol-dirty{display:none;font-weight:var(--fw-semibold);color:var(--status-warn);}
+.sol-bar.is-dirty .sol-dirty{display:inline;}
+.sc-compare-wrap{margin-top:var(--space-4);}
+.sc-chart-title{font-weight:var(--fw-semibold);margin-bottom:var(--space-2);}
+.sc-option{margin-top:var(--space-3);padding:0;}
+.sc-opt-sum{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-3);padding:var(--space-3) var(--space-4);cursor:pointer;list-style:none;min-height:44px;}
+.sc-opt-sum::-webkit-details-marker{display:none;}
+.sc-opt-sum::after{content:"";width:8px;height:8px;margin-left:auto;border-right:2px solid var(--text-secondary);border-bottom:2px solid var(--text-secondary);transform:rotate(45deg);transition:transform var(--transition);}
+.sc-option[open]>.sc-opt-sum::after{transform:rotate(-135deg);}
+.sc-opt-label{font-weight:var(--fw-semibold);}
+.sc-opt-name{color:var(--text-secondary);}
+.sc-opt-fig{font-variant-numeric:tabular-nums;white-space:nowrap;}
+.sc-opt-verdict{flex-basis:100%;color:var(--text-secondary);font-size:var(--fs-caption);}
+.sc-opt-body{padding:0 var(--space-4) var(--space-4);border-top:1px solid var(--border-subtle);}
+.sc-opt-body>.sc-opt-grid:first-child{margin-top:var(--space-3);}
+.sc-cost-grid{margin-top:var(--space-3);}
+.sc-from{margin:var(--space-2) 0 0;color:var(--text-secondary);font-size:var(--fs-caption);}
+.sc-opt-tools{display:flex;justify-content:flex-end;margin-top:var(--space-3);}
+.sc-head{grid-template-columns:repeat(4,minmax(0,1fr));}
+#scOptAdd{margin-top:var(--space-3);}
+@media (max-width:720px){.sc-head{grid-template-columns:1fr;}.sol-bar{padding:var(--space-2) var(--space-3);}.sc-icon-btn{min-width:44px;min-height:44px;}}
+.sc-cost-grid [hidden]{display:none;}

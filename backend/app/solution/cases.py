@@ -192,6 +192,28 @@ def _tco(o: SolutionOption, costs: Dict[str, Any], quotes: Dict[int, Dict[str, A
     return {**res, "scale": scale, "license": lic, "windowsPacks": packs, "windowsCost": win, "missing": None}
 
 
+def _why(row: Dict[str, Any]) -> Optional[str]:
+    """Why an option is not enough for the whole period, in a few words (for the conclusion sentence)."""
+    c = row.get("check")
+    if c is None:
+        return "chưa đủ dữ liệu"
+    if c["level"] == "ok":
+        return None
+    if c["gap"] < 0:
+        return f"thiếu {-c['gap']} host"
+    if not c["failure"]["ok"]:
+        return f"mất {row['redundancy']} host không gánh được"
+    if (row.get("storage") or {}).get("ok") is False:
+        return "thiếu storage"
+    return f"phải thêm host từ năm thứ {c['expandYear']}" if c["expandYear"] is not None else None
+
+
+def _scope(costs: Dict[str, Any]) -> str:
+    """What the TCO of an option covers beyond its quotes: compared across options in the conclusion."""
+    parts = (["license hypervisor theo năm"] if costs.get("hvMode") == "per_core" else []) + (["Windows Server"] if costs.get("windows") else [])
+    return "gồm " + " và ".join(parts) if parts else ""
+
+
 def out(db: Session, case: SolutionCase) -> Dict[str, Any]:
     """The case, every option with its quotes, host configuration, capacity / storage check and TCO, the comparison, and
     the quotes / server configurations the editor can pick from — one source for the page, the PDF and the Excel."""
@@ -230,8 +252,8 @@ def out(db: Session, case: SolutionCase) -> Dict[str, Any]:
                 row["check"]["level"] = "bad"
         row["verdict"] = _verdict(row, years)
         rows.append(row)
-    cmp = tco.compare([{"label": r["label"], "level": r["check"]["level"] if r["check"] else "bad", "tco": r["tco"].get("tco")} for r in rows],
-                      demand["vmCount"], demand["vcpu"], years)
+    cmp = tco.compare([{"label": r["label"], "level": r["check"]["level"] if r["check"] else "bad", "tco": r["tco"].get("tco"),
+                        "why": _why(r), "scope": _scope(r["costs"])} for r in rows], demand["vmCount"], demand["vcpu"], years)
     return {"id": case.id, "name": case.name, "customer": case.customer, "note": case.note, "rowVersion": case.row_version,
             "vms": json.loads(case.vms or "[]"), "params": json.loads(case.params or "{}"), "fxUsdVnd": case.fx_usd_vnd,
             "demand": demand, "options": rows, "compare": cmp, "years": years,

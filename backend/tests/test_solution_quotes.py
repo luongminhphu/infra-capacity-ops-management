@@ -220,7 +220,12 @@ def test_case_tco_storage_and_conclusion(app_, editor):
     assert (cc["tco"]["scale"], cc["tco"]["windowsPacks"], cc["tco"]["license"]["coresTotal"]) == (2.5, 80, 160)
     assert [round(y["total"]) for y in cc["tco"]["yearly"]] == [2_702_500_000] + [497_500_000] * 4
     assert round(cc["tco"]["tco"]) == 4_692_500_000 and round(b["tco"]["tco"]) == 1_362_500_000
-    assert r["compare"]["best"] == "C" and r["compare"]["text"].startswith("Phương án C có TCO 5 năm thấp nhất")
+    assert r["compare"]["best"] == "C" and (r["compare"]["able"], r["compare"]["total"]) == (1, 3)
+    assert r["compare"]["headline"] == "Phương án C là phương án duy nhất đủ 5 năm (TCO 4,69 tỷ)."
+    assert r["compare"]["detail"] == ("Đắt hơn A 3,75 tỷ (thiếu 1 host), B 3,33 tỷ (phải thêm host từ năm thứ 2). Phạm vi chi phí khác nhau: "
+                                      "A chỉ báo giá; B chỉ báo giá; C gồm license hypervisor theo năm và Windows Server.")
+    assert r["compare"]["text"] == r["compare"]["headline"] + " " + r["compare"]["detail"]
+    assert round(r["compare"]["byLabel"]["B"]["vsBest"]) == -3_330_000_000
     assert round(r["compare"]["byLabel"]["C"]["perVmMonth"]) == 3_910_417                      # 4.692,5 tr / 20 VM / 60 tháng
     assert round(r["compare"]["byLabel"]["B"]["vsBestPct"]) == -71
     # SAN storage: need 20 × 100 GB × 1,2 × 1,25 = 3.000 GB; 2 TB usable is short → CẢNH BÁO

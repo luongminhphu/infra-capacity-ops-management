@@ -1,34 +1,87 @@
 /* =========================================================
    Giải pháp & báo giá → Báo giá hãng (docs/design/solution-quotes.md S1).
-   Tải quote của hãng (.xlsx: Dell Solutions Configurator, Cisco CCW, HPE…) → lưu ở dạng chuẩn → người kiểm tra sửa
-   đầu mục / số lượng / loại chi phí → Xác nhận đã kiểm tra → Excel chuẩn / PDF tóm tắt. Số liệu do backend tính
-   (solution/service.py), trang chỉ hiển thị. Quyền theo vai trò Chi phí: xem = Xem, sửa = Biên tập.
+   Tải quote của hãng (.xlsx / PDF có kẻ bảng) → lưu ở dạng chuẩn → người kiểm tra sửa đầu mục / số lượng / loại chi phí →
+   Xác nhận đã kiểm tra → Excel chuẩn / PDF tóm tắt. Số liệu do backend tính (solution/service.py), trang chỉ hiển thị.
+   Quyền theo vai trò Chi phí: xem = Xem, sửa = Biên tập. Mỗi báo giá / hồ sơ có địa chỉ riêng (#/solution/quotes?id=…).
    ========================================================= */
 
-const solState = { list: null, open: null, busy: false };
+const solState = { list: null, open: null, dirty: false };
 const solCanEdit = () => !!currentUser && (uiIsAdmin() || spendRoleOk('editor'));   // = require_spend("editor") on the API
 const solAmount = (v, cur) => uiNumber(v, cur === 'USD' ? 2 : 0, cur === 'USD' ? 2 : 0);   // table cells: the currency is in the header
 const solDate = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
 const solStatus = (text, tone) => uiSetStatus('#solMsg', text, tone || 'ok');
+const SOL_QUOTES = '#/solution/quotes', SOL_CASES = '#/solution/cases';
+
+/* ---------- shared: address of the open record, unsaved-change guard ---------- */
+function solHashId(base) {
+  const h = location.hash;
+  if (!h.startsWith(base)) return null;
+  const id = parseInt(new URLSearchParams(h.split('?')[1] || '').get('id'), 10);
+  return id > 0 ? id : null;
+}
+/* Edits mark the record dirty: the action bar says so, leaving asks first (in-page back, page close). */
+function solTrackDirty(state, mount, barSel, onChange) {
+  state.dirty = false;
+  const mark = () => {
+    if (state.dirty) return;
+    state.dirty = true;
+    const bar = $(barSel);
+    if (bar) bar.classList.add('is-dirty');
+  };
+  mount.oninput = mark;
+  mount.onchange = (e) => { if (e.target.matches('input, select, textarea')) mark(); if (onChange) onChange(e); };   // one handler: the mount outlives re-renders
+  return mark;
+}
+async function solMayLeave(state) {
+  if (!state.dirty) return true;
+  return uiConfirm('Có thay đổi chưa lưu. Bỏ các thay đổi này?', { okLabel: 'Bỏ thay đổi', danger: true });
+}
+window.addEventListener('beforeunload', (e) => { if (solState.dirty || scState.dirty) { e.preventDefault(); e.returnValue = ''; } });
+// Back to a list address (no "?"): the router keeps the page, so the page itself drops the open record.
+window.addEventListener('hashchange', () => {
+  if (location.hash.includes('?')) return;
+  if (location.hash.startsWith(SOL_QUOTES) && solState.open) { solState.open = null; solState.list = null; solState.dirty = false; renderSolQuotesView(); }
+  if (location.hash.startsWith(SOL_CASES) && scState.open) { scState.open = null; scState.list = null; scState.dirty = false; renderSolCasesView(); }
+});
+/* Action bar pinned to the bottom of the viewport: unsaved marker + message next to the buttons (they used to sit
+   ~4.000 px below the top of a long page). */
+function solBar(id, buttons, msgId) {
+  return `<div class="sol-bar" id="${id}" role="region" aria-label="Thao tác">
+      <span class="sol-dirty">Có thay đổi chưa lưu</span><p class="criteria-status" id="${msgId}" role="status"></p>
+      <span class="src-spacer"></span>${buttons}</div>`;
+}
+function solListRows(mount, attr, base) {
+  mount.querySelectorAll(`[${attr}]`).forEach(tr => {
+    const open = () => { location.hash = `${base}?id=${tr.getAttribute(attr)}`; };
+    tr.onclick = open;
+    tr.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+  });
+}
 
 async function renderSolQuotesView() {
   const mount = $('#solMount');
   if (!mount) return;
+  const id = solHashId(SOL_QUOTES);
+  if (id && (!solState.open || solState.open.id !== id)) {
+    mount.innerHTML = uiNote('Đang mở báo giá…');
+    try { solState.open = await apiRequest(`/solution/quotes/${id}`); } catch (err) { mount.innerHTML = uiNote(err.message, 'crit'); return; }
+  }
+  if (!id) solState.open = null;
   if (solState.open) return solRenderDetail();
   if (!solState.list) {
     mount.innerHTML = uiNote('Đang tải danh sách báo giá…');
     try { solState.list = (await apiRequest('/solution/quotes')).items; } catch (err) { mount.innerHTML = uiNote(err.message, 'crit'); return; }
   }
   const items = solState.list;
-  const rows = items.map(q => `<tr data-sol-open="${q.id}" tabindex="0">
+  const rows = items.map(q => `<tr data-sol-open="${q.id}" tabindex="0" role="link" aria-label="Mở báo giá ${esc(q.title)}">
       <td><b>${esc(q.title)}</b><div class="muted-sub">${esc([q.distributor, q.createdBy].filter(Boolean).join(' · '))}</div></td>
       <td>${esc(q.vendor || '—')}</td><td>${esc(q.quoteNo || '—')}</td><td>${esc(solDate(q.validUntil))}</td>
       <td class="num">${uiNumber(q.configs)}</td><td class="num">${esc(uiMoney(q.total, q.currency))}</td><td>${uiTag(q.stateLabel)}</td></tr>`).join('');
   mount.innerHTML = `
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Báo giá hãng</div>
-        <p class="panel-sub">Lưu quote của hãng ở dạng chuẩn: cấu hình, thông số chính, giá list / % giảm / giá net và loại chi phí từng dòng — đầu vào cho phương án giải pháp và TCO.</p></div></div>
-      ${solCanEdit() ? `<div class="sol-upload">${uiDropzone('solFile', 'Chọn file quote .xlsx / .pdf', 'Dell Solutions Configurator, Cisco CCW, HPE (One Config / IRIS) hoặc bảng kê thường; PDF cần có lớp chữ (không phải bản scan).', '.xlsx,.pdf')}</div>` : ''}
+        <p class="panel-sub">Lưu quote của hãng ở dạng chuẩn: cấu hình, thông số, giá list / % giảm / net và loại chi phí từng dòng — đầu vào cho phương án và TCO.</p></div></div>
+      ${solCanEdit() ? `<div class="sol-upload">${uiDropzone('solFile', 'Chọn file quote .xlsx / .pdf', 'Dell Solutions Configurator, Cisco CCW, HPE (One Config / IRIS) hoặc bảng kê thường; PDF cần có kẻ bảng (không phải bản scan).', '.xlsx,.pdf')}</div>` : ''}
       <p class="criteria-status" id="solMsg" role="status"></p>
       ${items.length ? `<div class="table-scroll"><table class="data-table sol-list"><thead><tr><th>Báo giá</th><th>Hãng</th><th>Số báo giá</th><th>Hiệu lực đến</th>
         <th class="num">Cấu hình</th><th class="num">Tổng (chưa VAT)</th><th>Trạng thái</th></tr></thead><tbody>${rows}</tbody></table></div>`
@@ -37,11 +90,7 @@ async function renderSolQuotesView() {
   refreshIcons();
   const file = $('#solFile');
   if (file) file.onchange = () => solUpload(file.files[0]);
-  mount.querySelectorAll('[data-sol-open]').forEach(tr => {
-    const open = () => solOpen(+tr.dataset.solOpen);
-    tr.onclick = open;
-    tr.onkeydown = (e) => { if (e.key === 'Enter') open(); };
-  });
+  solListRows(mount, 'data-sol-open', SOL_QUOTES);
 }
 
 async function solUpload(f) {
@@ -52,14 +101,8 @@ async function solUpload(f) {
   try {
     solState.open = await apiRequest('/solution/quotes', { method: 'POST', body: fd });
     solState.list = null;
-    renderSolQuotesView();
+    location.hash = `${SOL_QUOTES}?id=${solState.open.id}`;
   } catch (err) { solStatus(err.message, 'error'); }
-}
-
-async function solOpen(id) {
-  try { solState.open = await apiRequest(`/solution/quotes/${id}`); } catch (err) { uiAlert(err.message); return; }
-  renderSolQuotesView();
-  window.scrollTo(0, 0);
 }
 
 function solRenderDetail() {
@@ -71,7 +114,8 @@ function solRenderDetail() {
     : q.state === 'checked' ? `${uiPill('ok', 'AN TOÀN')} Đã kiểm tra · ${esc(q.checkedBy || '')} · ${esc(uiDateTime(q.checkedAt))}`
     : `${uiPill('warn', 'THEO DÕI')} Chờ kiểm tra: đọc lại đầu mục, số lượng và loại chi phí rồi xác nhận`;
   const headline = `${q.vendor || 'Báo giá hãng'} · ${q.configs.length} cấu hình · ${uiMoney(q.total, cur)} chưa VAT`;
-  $('#solMount').innerHTML = `
+  const mount = $('#solMount');
+  mount.innerHTML = `
     <section class="table-card">
       <div class="panel-head"><div>
         <button class="btn btn-ghost btn-sm" type="button" id="solBack"><i data-lucide="arrow-left"></i>Danh sách báo giá</button>
@@ -96,12 +140,9 @@ function solRenderDetail() {
       </form>
     </section>
     ${q.configs.map(c => solConfigCard(c, q, ro)).join('')}
-    <div class="sim-actions sol-actions">
-      ${solCanEdit() ? `<button class="btn btn-primary btn-sm" type="button" id="solSave">Lưu thay đổi</button>
-        <button class="btn btn-ghost btn-sm" type="button" id="solConfirm"${q.state === 'checked' ? ' disabled' : ''}>Xác nhận đã kiểm tra</button>
-        <span class="src-spacer"></span><button class="btn btn-ghost btn-sm btn-danger" type="button" id="solDelete">Xoá báo giá</button>` : ''}
-    </div>
-    <p class="criteria-status" id="solMsg" role="status"></p>`;
+    ${solBar('solBar', solCanEdit() ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" id="solDelete">Xoá báo giá</button>
+        <button class="btn btn-ghost btn-sm" type="button" id="solSave">Lưu thay đổi</button>
+        <button class="btn btn-primary btn-sm" type="button" id="solConfirm"${q.state === 'checked' ? ' disabled' : ''}>Xác nhận đã kiểm tra</button>` : '', 'solMsg')}`;
   refreshIcons();
   solBindDetail();
 }
@@ -128,8 +169,8 @@ function solConfigCard(c, q, ro) {
         <td>${esc(it.pn)}</td><td class="wrap">${esc(it.desc)}</td><td class="num">${uiNumber(it.qty, 3)}</td>
         ${list ? `<td class="num">${solAmount(it.listPrice, cur)}</td><td class="num">${it.discountPct === null ? '—' : `${uiNumber(it.discountPct, 1)}%`}</td>` : ''}
         <td class="num">${solAmount(it.price, cur)}</td><td class="num">${solAmount(it.total, cur)}</td>
-        <td><select name="costClass" aria-label="Loại chi phí"${ro}>${opt(q.costClasses, it.costClass)}</select></td>
-        <td class="num"><input name="termMonths" type="number" min="1" max="120" inputmode="numeric" value="${esc(it.termMonths ?? '')}" aria-label="Số tháng"${ro}></td></tr>`).join('')}
+        <td><select name="costClass" aria-label="Loại chi phí — ${esc(it.pn || it.desc.slice(0, 40))}"${ro}>${opt(q.costClasses, it.costClass)}</select></td>
+        <td class="num"><input name="termMonths" type="number" min="1" max="120" inputmode="numeric" value="${esc(it.termMonths ?? '')}" aria-label="Số tháng — ${esc(it.pn || it.desc.slice(0, 40))}"${ro}></td></tr>`).join('')}
     </tbody></table></div>
     ${c.items.length > shown.length ? `<p class="muted-sub">Ẩn ${uiNumber(c.items.length - shown.length)} dòng giá 0 (“No …”, Factory Integrated).</p>` : ''}
   </section>`;
@@ -152,48 +193,65 @@ function solCollect() {
 
 function solBindDetail() {
   const q = solState.open;
-  $('#solBack').onclick = () => { solState.open = null; solState.list = null; renderSolQuotesView(); };
+  $('#solBack').onclick = async () => { if (await solMayLeave(solState)) { solState.dirty = false; location.hash = SOL_QUOTES; } };
   $$('[data-sol-dl]').forEach(b => { b.onclick = async () => {
+    if (solState.dirty) { solStatus('File xuất theo bản đã lưu — lưu trước để có thay đổi mới.', 'error'); return; }
     b.disabled = true;
     try { await uiDownload(`${API_BASE}/solution/quotes/${q.id}/${b.dataset.solDl}`, {}, `bao-gia-hang.${b.dataset.solDl.split('.')[1]}`); }
     catch (err) { solStatus(err.message, 'error'); }
     finally { b.disabled = false; }
   }; });
   if (!solCanEdit()) return;
+  solTrackDirty(solState, $('#solMount'), '#solBar');
+  const valid = () => {
+    const bad = $$('#solMount [name="termMonths"]').find(el => el.value !== '' && uiRangeError(el, 1, 120, 'Số tháng', true));
+    if (bad) { solStatus(uiRangeError(bad, 1, 120, 'Số tháng', true), 'error'); bad.focus(); }
+    return !bad;
+  };
+  const save = () => apiRequest(`/solution/quotes/${q.id}`, { method: 'PUT', body: JSON.stringify(solCollect()) });
   const act = async (btn, fn, done) => {
+    if (!valid()) return;
     btn.disabled = true;
-    try { solState.open = await fn(); renderSolQuotesView(); solStatus(done); }
+    try { solState.open = await fn(); solState.dirty = false; renderSolQuotesView(); solStatus(done); }
     catch (err) { solStatus(err.message, 'error'); btn.disabled = false; }
   };
-  $('#solSave').onclick = (e) => {
-    const bad = $$('#solMount [name="termMonths"]').find(el => el.value !== '' && uiRangeError(el, 1, 120, 'Số tháng', true));
-    if (bad) { solStatus(uiRangeError(bad, 1, 120, 'Số tháng', true), 'error'); bad.focus(); return; }
-    act(e.currentTarget, () => apiRequest(`/solution/quotes/${q.id}`, { method: 'PUT', body: JSON.stringify(solCollect()) }), 'Đã lưu. Báo giá chuyển về “Chờ kiểm tra”.');
-  };
-  $('#solConfirm').onclick = (e) => act(e.currentTarget, () => apiRequest(`/solution/quotes/${q.id}/confirm`, { method: 'POST', body: JSON.stringify({ rowVersion: q.rowVersion }) }),
-    'Đã xác nhận đã kiểm tra.');
+  $('#solSave').onclick = (e) => act(e.currentTarget, save, 'Đã lưu. Báo giá chuyển về “Chờ kiểm tra”.');
+  // Confirming with unsaved edits saves them first, then confirms the saved version (the edits used to be dropped).
+  $('#solConfirm').onclick = (e) => act(e.currentTarget, async () => {
+    const v = solState.dirty ? (await save()).rowVersion : q.rowVersion;
+    return apiRequest(`/solution/quotes/${q.id}/confirm`, { method: 'POST', body: JSON.stringify({ rowVersion: v }) });
+  }, solState.dirty ? 'Đã lưu thay đổi và xác nhận đã kiểm tra.' : 'Đã xác nhận đã kiểm tra.');
   $('#solDelete').onclick = async () => {
     if (!(await uiConfirm(`Xoá báo giá “${q.title}”? Không hoàn tác được.`, { okLabel: 'Xoá', danger: true }))) return;
-    try { await apiRequest(`/solution/quotes/${q.id}`, { method: 'DELETE' }); solState.open = null; solState.list = null; renderSolQuotesView(); }
+    try { await apiRequest(`/solution/quotes/${q.id}`, { method: 'DELETE' }); solState.dirty = false; solState.list = null; location.hash = SOL_QUOTES; }
     catch (err) { solStatus(err.message, 'error'); }
   };
 }
 
 /* =========================================================
-   Giải pháp & báo giá → Phương án giải pháp (S2): nhu cầu VM + giả định sizing chung, phương án A / B / C mỗi phương án
-   gắn báo giá hãng và cấu hình host, kiểm đủ / thiếu bằng engine sizing (solution/cases.py). Trang chỉ hiển thị số
-   backend trả về; mọi thay đổi gửi một lần bằng nút Lưu & tính lại.
+   Giải pháp & báo giá → Phương án giải pháp (S2 / S3): nhu cầu VM + giả định sizing chung, phương án A / B / C mỗi phương án
+   gắn báo giá hãng và cấu hình host, kiểm đủ / thiếu bằng engine sizing, TCO (solution/cases.py, tco.py). Trang chỉ hiển thị
+   số backend trả về; mọi thay đổi gửi một lần bằng nút Lưu & tính lại.
+   Thứ tự đọc (critique 24/11/2026): kết luận → so sánh + biểu đồ → phương án (thu gọn, bấm để sửa) → nhu cầu & giả định.
    ========================================================= */
-const scState = { list: null, open: null };
+const scState = { list: null, open: null, dirty: false };
 const SC_LEVEL = { ok: 'AN TOÀN', warn: 'THEO DÕI', bad: 'CẢNH BÁO' };
+const SC_LABELS = 'ABCD';
 const SC_PARAMS = [['cpu_ratio', 'vCPU : luồng CPU', 0.1, 20], ['ht_factor', 'Luồng / core (HT)', 1, 4], ['ram_ratio', 'vRAM : RAM', 0.1, 4],
   ['max_util_pct', 'Dùng tối đa (%)', 10, 100], ['growth_pct', 'Dự phòng nhu cầu (%)', 0, 500], ['redundancy', 'Host dự phòng (N+x)', 0, 4, true],
   ['min_hosts', 'Số host tối thiểu', 1, 64, true], ['annual_growth_pct', 'Tăng trưởng / năm (%)', 0, 300]];
+const SC_VM_COLS = [['qty', 'SL'], ['vcpu', 'vCPU'], ['ramGB', 'RAM (GB)'], ['diskGB', 'Disk (GB)']];
 const scStatus = (text, tone) => uiSetStatus('#scMsg', text, tone || 'ok');
 
 async function renderSolCasesView() {
   const mount = $('#scMount');
   if (!mount) return;
+  const id = solHashId(SOL_CASES);
+  if (id && (!scState.open || scState.open.id !== id)) {
+    mount.innerHTML = uiNote('Đang mở hồ sơ…');
+    try { scState.open = await apiRequest(`/solution/cases/${id}`); } catch (err) { mount.innerHTML = uiNote(err.message, 'crit'); return; }
+  }
+  if (!id) scState.open = null;
   if (scState.open) return scRenderDetail();
   if (!scState.list) {
     mount.innerHTML = uiNote('Đang tải danh sách hồ sơ…');
@@ -203,7 +261,7 @@ async function renderSolCasesView() {
   mount.innerHTML = `
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Phương án giải pháp</div>
-        <p class="panel-sub">Một hồ sơ = một nhu cầu VM và bộ giả định sizing; mỗi phương án A / B / C gắn báo giá hãng và cấu hình host, hệ thống tính đủ / thiếu host, N+x và năm phải mở rộng.</p></div></div>
+        <p class="panel-sub">Một hồ sơ = một nhu cầu VM và bộ giả định sizing; mỗi phương án A / B / C gắn báo giá hãng, hệ thống tính đủ / thiếu host, storage và TCO.</p></div></div>
       ${solCanEdit() ? `<form id="scNew" class="settings-form sc-new" novalidate>
         <label class="field"><span>Tên hồ sơ</span><input name="name" maxlength="200" required></label>
         <label class="field"><span>Khách hàng / dự án</span><input name="customer" maxlength="200"></label>
@@ -211,7 +269,7 @@ async function renderSolCasesView() {
       <p class="criteria-status" id="scMsg" role="status"></p>
       ${items.length ? `<div class="table-scroll"><table class="data-table sol-list"><thead><tr><th>Hồ sơ</th><th>Khách hàng / dự án</th>
         <th class="num">Số VM</th><th class="num">Phương án</th><th>Cập nhật</th></tr></thead><tbody>
-        ${items.map(c => `<tr data-sc-open="${c.id}" tabindex="0"><td><b>${esc(c.name)}</b><div class="muted-sub">${esc(c.createdBy || '')}</div></td>
+        ${items.map(c => `<tr data-sc-open="${c.id}" tabindex="0" role="link" aria-label="Mở hồ sơ ${esc(c.name)}"><td><b>${esc(c.name)}</b><div class="muted-sub">${esc(c.createdBy || '')}</div></td>
           <td>${esc(c.customer || '—')}</td><td class="num">${uiNumber(c.vmCount)}</td><td class="num">${uiNumber(c.options)}</td>
           <td>${esc(uiDateTime(c.updatedAt))}</td></tr>`).join('')}</tbody></table></div>` : uiEmpty('Chưa có hồ sơ giải pháp nào.')}
     </section>`;
@@ -221,114 +279,125 @@ async function renderSolCasesView() {
     e.preventDefault();
     const fd = new FormData(form);
     if (!String(fd.get('name') || '').trim()) { scStatus('Cần tên hồ sơ.', 'error'); form.name.focus(); return; }
-    try { scState.open = await apiRequest('/solution/cases', { method: 'POST', body: JSON.stringify({ name: fd.get('name'), customer: fd.get('customer') }) }); scState.list = null; renderSolCasesView(); }
-    catch (err) { scStatus(err.message, 'error'); }
+    try {
+      scState.open = await apiRequest('/solution/cases', { method: 'POST', body: JSON.stringify({ name: fd.get('name'), customer: fd.get('customer') }) });
+      scState.list = null;
+      location.hash = `${SOL_CASES}?id=${scState.open.id}`;
+    } catch (err) { scStatus(err.message, 'error'); }
   };
-  mount.querySelectorAll('[data-sc-open]').forEach(tr => {
-    const open = async () => {
-      try { scState.open = await apiRequest(`/solution/cases/${tr.dataset.scOpen}`); } catch (err) { uiAlert(err.message); return; }
-      renderSolCasesView(); window.scrollTo(0, 0);
-    };
-    tr.onclick = open;
-    tr.onkeydown = (e) => { if (e.key === 'Enter') open(); };
-  });
+  solListRows(mount, 'data-sc-open', SOL_CASES);
 }
 
 function scPct(v) { return v === null || v === undefined ? '—' : `${uiNumber(v, 1)}%`; }
 const scVnd = (v) => (v === null || v === undefined ? '—' : uiMoney(v, 'VND'));
+const scTy = (v) => (Math.abs(v) >= 1e9 ? `${uiNumber(Math.abs(v) / 1e9, 2)} tỷ` : `${uiNumber(Math.abs(v) / 1e6, 1)} tr`);
 /* Year the option needs more hosts; 0 = already short today. */
 function scExpand(k) { return k.expandYear === null ? null : k.expandYear === 0 ? 'Thiếu ngay hiện tại' : `Năm thứ ${uiNumber(k.expandYear)}`; }
 /* Hosts of the option, and the quote's own count when the person typed another one (the quote price is for that count). */
 function scHosts(k, o) { return `${uiNumber(k.hosts)}${o.fromQuote.hosts && o.fromQuote.hosts !== k.hosts ? ` (báo giá ${uiNumber(o.fromQuote.hosts)})` : ''}`; }
 
 function scRenderDetail() {
-  const c = scState.open, ro = solCanEdit() ? '' : ' disabled', d = c.demand, years = c.params.tco_years;
+  const c = scState.open, ro = solCanEdit() ? '' : ' disabled', years = c.params.tco_years, cmp = c.compare;
   // The case is judged by its best option: one option that fits is enough to answer the customer.
   const lv = c.options.map(o => (o.check ? o.check.level : 'bad'));
-  const worst = lv.includes('ok') ? 'ok' : lv.includes('warn') ? 'warn' : 'bad';
-  const ok = c.options.filter(o => o.check && o.check.level === 'ok').map(o => o.label);
-  const headline = !c.options.length ? 'Chưa có phương án — thêm phương án A / B / C và gắn báo giá hãng.'
-    : c.compare.best ? c.compare.text
-    : ok.length ? `Phương án ${ok.join(', ')} đủ cho ${years} năm, kể cả N+${c.params.redundancy}. ${c.compare.text}`
-    : `Chưa phương án nào đủ cho ${years} năm.`;
-  const vmRow = (v = {}) => `<tr data-sc-vm><td><input name="name" value="${esc(v.name || '')}" maxlength="120" aria-label="Tên VM"${ro}></td>
-    ${['qty', 'vcpu', 'ramGB', 'diskGB'].map(k => `<td class="num"><input name="${k}" type="number" min="0" step="any" value="${esc(v[k] ?? '')}" aria-label="${k}"${ro}></td>`).join('')}
-    <td><input name="note" value="${esc(v.note || '')}" maxlength="200" aria-label="Ghi chú"${ro}></td>
-    ${ro ? '' : '<td><button class="btn btn-ghost btn-sm" type="button" data-sc-vm-del aria-label="Xoá dòng"><i data-lucide="x"></i></button></td>'}</tr>`;
+  const tone = lv.includes('ok') ? 'ok' : lv.includes('warn') ? 'warn' : 'bad';
+  const headline = !c.options.length ? 'Chưa có phương án — thêm phương án A / B / C và gắn báo giá hãng.' : cmp.headline;
   $('#scMount').innerHTML = `
     <section class="table-card">
       <div class="panel-head"><div>
         <button class="btn btn-ghost btn-sm" type="button" id="scBack"><i data-lucide="arrow-left"></i>Danh sách hồ sơ</button>
         <div class="panel-title" role="heading" aria-level="2">${esc(c.name)}</div>
-        <p class="panel-sub">${esc([c.customer, `${uiNumber(d.vmCount)} VM`, `${years} năm`].filter(Boolean).join(' · '))}</p></div>
+        <p class="panel-sub">${esc([c.customer, `${uiNumber(c.demand.vmCount)} VM`, `${years} năm`].filter(Boolean).join(' · '))}</p></div>
         <div class="panel-toolbar">
           <button class="btn btn-ghost btn-sm" type="button" data-sc-dl="report.pdf"><i data-lucide="file-text"></i>PDF so sánh &amp; TCO</button>
           <button class="btn btn-ghost btn-sm" type="button" data-sc-dl="report.xlsx"><i data-lucide="file-spreadsheet"></i>Excel</button>
         </div></div>
-      <div class="verdict tone-rule-${worst}"><div class="verdict-meta">${uiPill(worst, SC_LEVEL[worst])} Kiểm tra năng lực từng phương án</div><h2>${esc(headline)}</h2>
+      <div class="verdict tone-rule-${tone}"><div class="verdict-meta">${uiPill(tone, SC_LEVEL[tone])} ${uiNumber(cmp.able)} / ${uiNumber(cmp.total)} phương án đủ cả ${uiNumber(years)} năm</div>
+        <h2>${esc(headline)}</h2>${cmp.detail ? `<p class="verdict-decision">${esc(cmp.detail)}</p>` : ''}
         ${c.options.length ? `<ul class="verdict-points">${c.options.map(o => `<li><b>${esc(o.label)}${o.name ? ` · ${esc(o.name)}` : ''}</b>: ${esc(o.verdict)}</li>`).join('')}</ul>` : ''}</div>
-      <form id="scHead" class="settings-form sol-head" novalidate>
+      ${c.options.length ? scCompare(c) : ''}
+    </section>
+    <div id="scOpts">${c.options.map(o => scOptionCard(o, c, ro)).join('')}</div>
+    ${!ro && c.options.length < 4 ? '<button class="btn btn-ghost btn-sm sc-add" type="button" id="scOptAdd"><i data-lucide="plus"></i>Thêm phương án</button>' : ''}
+    ${scDemand(c, ro)}
+    ${solBar('scBar', ro ? '' : `<button class="btn btn-ghost btn-sm btn-danger" type="button" id="scDelete">Xoá hồ sơ</button>
+        <button class="btn btn-primary btn-sm" type="button" id="scSave">Lưu &amp; tính lại</button>`, 'scMsg')}`;
+  refreshIcons();
+  scBind();
+}
+
+function scVmRow(v = {}, ro = '') {
+  const name = v.name || 'dòng mới';
+  return `<tr data-sc-vm><td><input name="name" value="${esc(v.name || '')}" maxlength="120" aria-label="Tên VM"${ro}></td>
+    ${SC_VM_COLS.map(([k, l]) => `<td class="num"><input name="${k}" type="number" min="0" step="any" value="${esc(v[k] ?? '')}" aria-label="${esc(l)} — ${esc(name)}"${ro}></td>`).join('')}
+    <td><input name="note" value="${esc(v.note || '')}" maxlength="200" aria-label="Ghi chú — ${esc(name)}"${ro}></td>
+    ${ro ? '' : `<td><button class="btn btn-ghost btn-sm sc-icon-btn" type="button" data-sc-vm-del aria-label="Xoá dòng ${esc(name)}"><i data-lucide="x"></i></button></td>`}</tr>`;
+}
+
+/* Inputs of the whole case — read once, edited rarely: after the options. */
+function scDemand(c, ro) {
+  const d = c.demand;
+  return `<section class="table-card">
+      <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Nhu cầu &amp; giả định</div>
+        <p class="panel-sub">Chung cho mọi phương án. Danh sách VM nhập tay hoặc tải file Excel / CSV cùng mẫu trang Sizing (Tên, SL, vCPU, RAM, Disk).</p></div></div>
+      <form id="scHead" class="settings-form sc-head" novalidate>
         <label class="field"><span>Tên hồ sơ</span><input name="name" value="${esc(c.name)}" maxlength="200"${ro}></label>
         <label class="field"><span>Khách hàng / dự án</span><input name="customer" value="${esc(c.customer || '')}" maxlength="200"${ro}></label>
-        <label class="field"><span>Ghi chú</span><input name="note" value="${esc(c.note || '')}" maxlength="1000"${ro}></label>
         <label class="field"><span>Tỷ giá (VND / USD)</span><input name="fxUsdVnd" type="number" min="1" max="1000000" step="1" value="${esc(c.fxUsdVnd ?? '')}"${ro}></label>
+        <label class="field"><span>Ghi chú</span><input name="note" value="${esc(c.note || '')}" maxlength="1000"${ro}></label>
       </form>
-    </section>
-    <section class="table-card">
-      <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Nhu cầu VM</div>
-        <p class="panel-sub">Nhập tay hoặc tải file Excel / CSV (cột Tên, SL, vCPU, RAM, Disk — cùng mẫu với trang Sizing).</p></div></div>
       <div class="kpi-strip-wrap">${uiKpiStrip([
         { label: 'VM', value: uiNumber(d.vmCount) }, { label: 'vCPU', value: uiNumber(d.vcpu), sub: `kế hoạch ${uiNumber(d.vcpuPlanned)}` },
         { label: 'RAM', value: `${uiNumber(d.ramGB)} GB`, sub: `kế hoạch ${uiNumber(d.ramPlannedGB)} GB` },
         { label: 'Disk', value: `${uiNumber(d.diskGB)} GB`, sub: `cần ${uiNumber(d.storageNeededGB)} GB kể cả dự phòng` }])}</div>
-      <div class="table-scroll"><table class="data-table sc-vms"><thead><tr><th>Tên VM</th><th class="num">SL</th><th class="num">vCPU</th><th class="num">RAM (GB)</th>
-        <th class="num">Disk (GB)</th><th>Ghi chú</th>${ro ? '' : '<th></th>'}</tr></thead><tbody id="scVms">${c.vms.map(vmRow).join('')}</tbody></table></div>
+      <div class="table-scroll"><table class="data-table sc-vms"><thead><tr><th>Tên VM</th>${SC_VM_COLS.map(([, l]) => `<th class="num">${esc(l)}</th>`).join('')}
+        <th>Ghi chú</th>${ro ? '' : '<th></th>'}</tr></thead><tbody id="scVms">${c.vms.map(v => scVmRow(v, ro)).join('')}</tbody></table></div>
       ${ro ? '' : `<div class="qt-table-tools"><button class="btn btn-ghost btn-sm" type="button" id="scVmAdd"><i data-lucide="plus"></i>Thêm dòng</button></div>
         ${uiDropzone('scVmFile', 'Tải danh sách VM (.xlsx / .csv)', 'Thay toàn bộ danh sách ở trên sau khi đọc.', '.xlsx,.csv')}`}
-      <details class="lic-scope sc-params"><summary><span>Giả định sizing</span><span class="muted-sub">${esc(SC_PARAMS.map(([k, l]) => `${l} ${uiNumber(c.params[k], 1)}`).slice(0, 4).join(' · '))}</span></summary>
+      <details class="lic-scope sc-params"><summary><span>Giả định sizing</span><span class="muted-sub">${esc(`Overcommit vCPU ${uiNumber(c.params.cpu_ratio, 1)}:1 · HT ×${uiNumber(c.params.ht_factor, 1)} · dùng tối đa ${uiNumber(c.params.max_util_pct)}% · N+${uiNumber(c.params.redundancy)} · tăng ${uiNumber(c.params.annual_growth_pct)}% / năm`)}</span></summary>
         <form id="scParams" class="settings-form sc-param-grid" novalidate>
           ${SC_PARAMS.map(([k, l, , , int]) => `<label class="field"><span>${esc(l)}</span><input name="${k}" type="number" step="${int ? 1 : 'any'}" value="${esc(c.params[k])}"${ro}></label>`).join('')}
-          <label class="field"><span>Kỳ đánh giá (năm)</span><select name="tco_years"${ro}>${[3, 5].map(y => `<option value="${y}"${y === years ? ' selected' : ''}>${y} năm</option>`).join('')}</select></label>
+          <label class="field"><span>Kỳ đánh giá (năm)</span><select name="tco_years"${ro}>${[3, 5].map(y => `<option value="${y}"${y === c.params.tco_years ? ' selected' : ''}>${y} năm</option>`).join('')}</select></label>
         </form>
         <p class="muted-sub">Phần dành cho hypervisor mỗi host theo nền tảng của từng phương án (vd Nutanix CVM 4 core / 48 GB).</p></details>
-    </section>
-    <div id="scOpts">${c.options.map(o => scOptionCard(o, c, ro)).join('')}</div>
-    ${!ro && c.options.length < 4 ? '<button class="btn btn-ghost btn-sm sc-add" type="button" id="scOptAdd"><i data-lucide="plus"></i>Thêm phương án</button>' : ''}
-    ${c.options.length > 1 ? scCompare(c) : ''}
-    <div class="sim-actions sol-actions">
-      ${ro ? '' : `<button class="btn btn-primary btn-sm" type="button" id="scSave">Lưu &amp; tính lại</button>
-        <span class="src-spacer"></span><button class="btn btn-ghost btn-sm btn-danger" type="button" id="scDelete">Xoá hồ sơ</button>`}
-    </div>
-    <p class="criteria-status" id="scMsg" role="status"></p>`;
-  refreshIcons();
-  scBind(vmRow);
+    </section>`;
 }
 
+/* One option: a summary row (level, hosts, TCO, verdict) that opens to its form and capacity check. Options without a
+   result (new, incomplete) open by default. */
 function scOptionCard(o, c, ro) {
   const k = o.check, q = new Set(o.quoteIds || []), st = o.storage, cost = o.costs || { hvMode: 'quote' }, t = o.tco || {};
   const unit = o.licenseUnit === 'socket' ? 'socket' : 'core';
   const servers = c.serverChoices.filter(s => q.has(s.quoteId));
+  const fq = o.fromQuote || {}, cfg = c.serverChoices.find(s => s.id === o.hostConfigId);
   const num = (name, label, val, ph, max) => `<label class="field"><span>${label}</span><input name="${name}" type="number" min="1" max="${max}" step="1" value="${esc(val ?? '')}" placeholder="${esc(ph ?? '')}"${ro}></label>`;
-  return `<section class="table-card sc-option" data-sc-opt="${o.id || ''}">
-    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Phương án ${esc(o.label || '')}</div>
-      ${k ? `<p class="panel-sub">${uiPill(k.level, SC_LEVEL[k.level])} ${esc(o.verdict)}</p>` : `<p class="panel-sub">${esc(o.verdict || 'Lưu để tính.')}</p>`}</div>
-      ${ro ? '' : '<div class="panel-toolbar"><button class="btn btn-ghost btn-sm btn-danger" type="button" data-sc-opt-del>Bỏ phương án</button></div>'}</div>
+  const hostTxt = k ? `${uiNumber(k.hosts)} host / cần ${uiNumber(k.hostsNeeded)}` : '';
+  return `<details class="table-card sc-option" data-sc-opt="${o.id || ''}"${k ? '' : ' open'}>
+    <summary class="sc-opt-sum"><span class="sc-opt-label">Phương án ${esc(o.label || '')}</span>${o.name ? `<span class="sc-opt-name">${esc(o.name)}</span>` : ''}
+      ${k ? uiPill(k.level, SC_LEVEL[k.level]) : uiTag('Chưa tính')}
+      <span class="sc-opt-fig">${esc(hostTxt)}</span><span class="sc-opt-fig">${t.tco == null ? '' : `TCO ${esc(scTy(t.tco))}`}</span>
+      <span class="sc-opt-verdict">${esc(o.verdict || 'Lưu để tính.')}</span></summary>
+    <div class="sc-opt-body">
     <div class="settings-form sc-opt-grid">
       <label class="field"><span>Tên phương án</span><input name="name" value="${esc(o.name || '')}" maxlength="200"${ro}></label>
       <label class="field"><span>Nền tảng</span><select name="platform"${ro}>${c.platforms.map(p => `<option value="${p.key}"${p.key === (o.platform || 'vmware') ? ' selected' : ''}>${esc(p.label)}</option>`).join('')}</select></label>
       <label class="field"><span>Cấu hình host (từ báo giá)</span><select name="hostConfigId"${ro}><option value="">— nhập tay bên dưới —</option>
         ${servers.map(s => `<option value="${s.id}"${s.id === o.hostConfigId ? ' selected' : ''}>${esc(s.title)} · ${uiNumber(s.qty)} máy</option>`).join('')}</select></label>
-      ${num('sockets', 'Socket / host', o.set && o.set.sockets, o.fromQuote && o.fromQuote.sockets, 8)}
-      ${num('coresPerSocket', 'Core / socket', o.set && o.set.coresPerSocket, o.fromQuote && o.fromQuote.coresPerSocket, 256)}
-      ${num('ramGB', 'RAM / host (GB)', o.set && o.set.ramGB, o.fromQuote && o.fromQuote.ramGB, 65536)}
-      ${num('hosts', 'Số host', o.set && o.set.hosts, o.fromQuote && o.fromQuote.hosts, 500)}
+      ${num('sockets', 'Socket / host', o.set && o.set.sockets, fq.sockets, 8)}
+      ${num('coresPerSocket', 'Core / socket', o.set && o.set.coresPerSocket, fq.coresPerSocket, 256)}
+      ${num('ramGB', 'RAM / host (GB)', o.set && o.set.ramGB, fq.ramGB, 65536)}
+      ${num('hosts', 'Số host', o.set && o.set.hosts, fq.hosts, 500)}
       ${c.params.storage_mode === 'local' ? '' : `<label class="field"><span>Storage dùng được (TB)</span><input name="usableTB" type="number" min="0" step="any"
         value="${esc(o.set && o.set.usableTB != null ? o.set.usableTB : '')}" placeholder="${st && st.rawGB ? `thô ${uiNumber(st.rawGB / 1000, 1)}` : ''}"${ro}></label>`}
+    </div>
+    ${cfg && (fq.sockets || fq.ramGB || fq.hosts) ? `<p class="sc-from">${uiTag('Từ báo giá')} ${esc(cfg.title)}: ${esc([fq.sockets && fq.coresPerSocket ? `${fq.sockets} socket × ${fq.coresPerSocket} core` : '',
+      fq.ramGB ? `${uiNumber(fq.ramGB)} GB RAM` : '', fq.hosts ? `${uiNumber(fq.hosts)} máy` : ''].filter(Boolean).join(' · '))}. Ô để trống dùng giá trị này; nhập số để ghi đè.</p>` : ''}
+    <div class="settings-form sc-opt-grid sc-cost-grid">
       <label class="field"><span>License hypervisor</span><select name="hvMode"${ro}>${[['quote', 'Đã có trong báo giá'], ['per_core', `Tính theo ${unit} / năm`], ['none', 'Không tính']]
         .map(([k2, l]) => `<option value="${k2}"${k2 === cost.hvMode ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-      <label class="field"><span>Giá license / ${unit} / năm (VND)</span><input name="hvPrice" type="number" min="0" step="any" value="${esc(cost.hvPrice ?? '')}"${ro}></label>
-      <label class="field"><span>Giá pack 2 core Windows DC (VND)</span><input name="winPackPrice" type="number" min="0" step="any" value="${esc(cost.winPackPrice ?? '')}"${ro}></label>
+      <label class="field" data-sc-show="per_core"${cost.hvMode === 'per_core' ? '' : ' hidden'}><span>Giá license / ${unit} / năm (VND)</span><input name="hvPrice" type="number" min="0" step="any" value="${esc(cost.hvPrice ?? '')}"${ro}></label>
       <label class="infra-check sc-win"><input type="checkbox" name="windows"${cost.windows ? ' checked' : ''}${ro}> Tính Windows Server Datacenter cho mọi host</label>
+      <label class="field" data-sc-show="windows"${cost.windows ? '' : ' hidden'}><span>Giá pack 2 core Windows DC (VND)</span><input name="winPackPrice" type="number" min="0" step="any" value="${esc(cost.winPackPrice ?? '')}"${ro}></label>
     </div>
     <fieldset class="sc-quotes"><legend>Báo giá hãng của phương án</legend>
       ${c.quoteChoices.length ? c.quoteChoices.map(x => `<label class="infra-check"><input type="checkbox" name="quote" value="${x.id}"${q.has(x.id) ? ' checked' : ''}${ro}>
@@ -345,30 +414,42 @@ function scOptionCard(o, c, ro) {
       <tr><th scope="row">TCO ${uiNumber(c.years)} năm</th><td>${t.tco === null || t.tco === undefined ? esc(t.missing || '—')
         : `<b>${esc(scVnd(t.tco))}</b> · một lần ${esc(scVnd(t.capex))} · năm cuối ${esc(scVnd(t.recurring))}${t.scale && t.scale !== 1 ? ` · máy chủ × ${uiNumber(t.scale, 2)} theo số host` : ''}${t.windowsPacks ? ` · Windows ${uiNumber(t.windowsPacks)} pack` : ''}${t.license && t.license.yearlyCost ? ` · license ${uiNumber(t.license.coresTotal)} ${esc(t.license.unit)} / năm` : ''}`}</td></tr>
     </tbody></table></div>` : ''}
-  </section>`;
+    ${ro ? '' : '<div class="sc-opt-tools"><button class="btn btn-ghost btn-sm btn-danger" type="button" data-sc-opt-del>Bỏ phương án</button></div>'}
+    </div>
+  </details>`;
 }
 
 function scCompare(c) {
+  const best = c.compare.best;
   const cell = (o, f) => `<td>${o.check ? f(o.check, o) : '—'}</td>`;
-  const rows = [['Nền tảng', o => `<td>${esc(o.platformLabel)}</td>`],
+  const quoteCell = (o) => {
+    const base = o.quotes.map(x => esc(uiMoney(x.total, x.currency))).join('<br>') || '—';
+    return `<td>${base}${o.tco.scale && o.tco.scale !== 1 ? `<div class="muted-sub">máy chủ × ${uiNumber(o.tco.scale, 2)} (${uiNumber(o.host.hosts)} host)</div>` : ''}</td>`;
+  };
+  const gap = (o) => {
+    if (o.label === best) return uiTag('Phương án chọn');
+    const v = (c.compare.byLabel[o.label] || {}).vsBest;
+    return v === null || v === undefined ? '—' : `${v < 0 ? 'Rẻ hơn' : 'Đắt hơn'} ${esc(scTy(v))}`;
+  };
+  const rows = [['Kết luận', o => `<td>${o.check ? uiPill(o.check.level, SC_LEVEL[o.check.level]) : '—'}</td>`],
+    [`TCO ${c.years} năm`, o => `<td>${o.tco.tco == null ? esc(o.tco.missing || '—') : `<b>${esc(scVnd(o.tco.tco))}</b>`}</td>`],
+    [best ? `Chênh với ${best}` : 'Chênh lệch', o => `<td>${gap(o)}</td>`],
+    ['TCO / VM / tháng', o => `<td>${esc(scVnd((c.compare.byLabel[o.label] || {}).perVmMonth))}</td>`],
+    ['Chi phí một lần', o => `<td>${esc(scVnd(o.tco.capex))}</td>`],
+    ['Báo giá gốc (chưa VAT)', quoteCell],
+    ['Nền tảng', o => `<td>${esc(o.platformLabel)}</td>`],
     ['Cấu hình host', o => `<td>${o.host.sockets && o.host.coresPerSocket && o.host.ramGB ? esc(`${o.host.sockets}×${o.host.coresPerSocket}C / ${uiNumber(o.host.ramGB)} GB`) : '—'}</td>`],
     ['Số host / cần', o => cell(o, k => `${scHosts(k, o)} / ${uiNumber(k.hostsNeeded)}`)],
-    ['Tổng core · RAM', o => cell(o, k => `${uiNumber(k.cores)} core · ${uiNumber(k.ramGB)} GB`)],
     ['Mức dùng CPU · RAM', o => cell(o, k => `${scPct(k.cpuPct)} · ${scPct(k.ramPct)}`)],
     [`Mất ${c.params.redundancy} host`, o => cell(o, k => (k.failure.ok ? 'Gánh được' : 'Không gánh được'))],
-    ['Phải mở rộng', o => cell(o, k => scExpand(k) || 'Không trong kỳ')],
-    ['Kết luận', o => `<td>${o.check ? uiPill(o.check.level, SC_LEVEL[o.check.level]) : '—'}</td>`],
-    ['Báo giá (chưa VAT)', o => `<td>${o.quotes.map(x => esc(uiMoney(x.total, x.currency))).join('<br>') || '—'}</td>`],
-    ['Chi phí một lần', o => `<td>${esc(scVnd(o.tco.capex))}</td>`],
-    [`TCO ${c.years} năm`, o => `<td>${o.tco.tco == null ? esc(o.tco.missing || '—') : `<b>${esc(scVnd(o.tco.tco))}</b>`}</td>`],
-    ['TCO / VM / tháng', o => `<td>${esc(scVnd((c.compare.byLabel[o.label] || {}).perVmMonth))}</td>`],
-    ['So với phương án chọn', o => `<td>${o.label === c.compare.best ? uiTag('Phương án chọn') : scPct((c.compare.byLabel[o.label] || {}).vsBestPct)}</td>`]];
-  return `<section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">So sánh phương án</div>
-      <p class="panel-sub">Năng lực theo engine sizing. TCO bằng VND: báo giá (máy chủ theo số host, USD theo tỷ giá hồ sơ), gia hạn hỗ trợ / subscription
-        sau khi hết kỳ, license; không gồm điện, rack, vận hành. Chỉ phương án đủ cả kỳ mới được chọn.</p></div></div>
-    ${c.options.some(o => o.tco.yearly) ? '<div class="chart-wrap sc-chart"><canvas id="scTcoChart" aria-label="Chi phí luỹ kế theo năm (VND)"></canvas></div>' : ''}
+    ['Phải mở rộng', o => cell(o, k => scExpand(k) || 'Không trong kỳ')]];
+  return `<div class="sc-compare-wrap">
+    ${c.options.some(o => o.tco.yearly) ? `<div class="sc-chart-title">Chi phí luỹ kế theo năm</div>
+      <div class="chart-wrap sc-chart"><canvas id="scTcoChart" aria-label="Chi phí luỹ kế theo năm (VND)"></canvas></div>` : ''}
     <div class="table-scroll"><table class="data-table sc-compare"><thead><tr><th></th>${c.options.map(o => `<th>${esc(o.label)}${o.name ? ` · ${esc(o.name)}` : ''}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map(([l, f]) => `<tr><th scope="row">${esc(l)}</th>${c.options.map(f).join('')}</tr>`).join('')}</tbody></table></div></section>`;
+      <tbody>${rows.map(([l, f]) => `<tr><th scope="row">${esc(l)}</th>${c.options.map(f).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="muted-sub">TCO bằng VND: báo giá (máy chủ theo số host, USD theo tỷ giá hồ sơ), gia hạn hỗ trợ / subscription sau khi hết kỳ, license;
+      không gồm điện, rack, vận hành. Chỉ phương án đủ cả kỳ mới được chọn.</p></div>`;
 }
 
 function scCollect() {
@@ -394,10 +475,11 @@ function scCollect() {
     }) };
 }
 
-function scBind(vmRow) {
-  const c = scState.open;
-  $('#scBack').onclick = () => { scState.open = null; scState.list = null; renderSolCasesView(); };
+function scBind() {
+  const c = scState.open, mount = $('#scMount');
+  $('#scBack').onclick = async () => { if (await solMayLeave(scState)) { scState.dirty = false; location.hash = SOL_CASES; } };
   $$('[data-sc-dl]').forEach(b => { b.onclick = async () => {
+    if (scState.dirty) { scStatus('File xuất theo bản đã lưu — bấm Lưu & tính lại trước.', 'error'); return; }
     b.disabled = true;
     try { await uiDownload(`${API_BASE}/solution/cases/${c.id}/${b.dataset.scDl}`, {}, `phuong-an-tco.${b.dataset.scDl.split('.')[1]}`); }
     catch (err) { scStatus(err.message, 'error'); }
@@ -405,27 +487,36 @@ function scBind(vmRow) {
   }; });
   scChart(c);
   if (!solCanEdit()) return;
-  const mount = $('#scMount');
-  $('#scVmAdd').onclick = () => { $('#scVms').insertAdjacentHTML('beforeend', vmRow()); refreshIcons(); };
-  mount.onclick = (e) => {
+  const mark = solTrackDirty(scState, mount, '#scBar', scOnChange);
+  $('#scVmAdd').onclick = () => { $('#scVms').insertAdjacentHTML('beforeend', scVmRow()); refreshIcons(); mark(); $('#scVms tr:last-child input').focus(); };
+  mount.onclick = async (e) => {
     const del = e.target.closest('[data-sc-vm-del]');
-    if (del) del.closest('tr').remove();
+    if (del) { const tr = del.closest('tr'), next = tr.nextElementSibling || tr.previousElementSibling; tr.remove(); mark(); (next ? next.querySelector('input') : $('#scVmAdd')).focus(); }
     const od = e.target.closest('[data-sc-opt-del]');
-    if (od) od.closest('[data-sc-opt]').remove();
+    if (od) {
+      const sec = od.closest('[data-sc-opt]'), label = sec.querySelector('.sc-opt-label').textContent;
+      if (!(await uiConfirm(`Bỏ ${label}? Phương án mất khi bấm Lưu & tính lại; tải lại trang để giữ.`, { okLabel: 'Bỏ phương án', danger: true }))) return;
+      sec.remove(); mark(); scStatus(`Đã bỏ ${label} — bấm Lưu & tính lại để áp dụng.`); $('#scSave').focus();
+    }
   };
-  // Ticking a quote refreshes the host-configuration choices of that option (no round trip).
-  mount.onchange = (e) => {
+  function scOnChange(e) {
+    const sec = e.target.closest('[data-sc-opt]');
+    if (!sec) return;
+    // License / Windows prices only when they are counted; ticking a quote refreshes the host-configuration choices.
+    if (e.target.name === 'hvMode') sec.querySelector('[data-sc-show="per_core"]').hidden = e.target.value !== 'per_core';
+    if (e.target.name === 'windows') sec.querySelector('[data-sc-show="windows"]').hidden = !e.target.checked;
     if (e.target.name !== 'quote') return;
-    const sec = e.target.closest('[data-sc-opt]'), sel = sec.querySelector('[name="hostConfigId"]');
-    const ids = new Set($$('[name="quote"]:checked', sec).map(x => +x.value)), cur = sel.value;
+    const sel = sec.querySelector('[name="hostConfigId"]'), ids = new Set($$('[name="quote"]:checked', sec).map(x => +x.value)), cur = sel.value;
     sel.innerHTML = '<option value="">— nhập tay bên dưới —</option>' + c.serverChoices.filter(s => ids.has(s.quoteId))
       .map(s => `<option value="${s.id}"${String(s.id) === cur ? ' selected' : ''}>${esc(s.title)} · ${uiNumber(s.qty)} máy</option>`).join('');
-  };
+  }
   const add = $('#scOptAdd');
   if (add) add.onclick = () => {
-    if ($$('#scOpts [data-sc-opt]').length >= 4) return;
-    $('#scOpts').insertAdjacentHTML('beforeend', scOptionCard({ label: 'mới', quoteIds: [], verdict: 'Lưu để tính.' }, c, ''));
-    refreshIcons();
+    const n = $$('#scOpts [data-sc-opt]').length;
+    if (n >= 4) return;
+    $('#scOpts').insertAdjacentHTML('beforeend', scOptionCard({ label: SC_LABELS[n], quoteIds: [], verdict: 'Lưu để tính.' }, c, ''));
+    refreshIcons(); mark();
+    $('#scOpts [data-sc-opt]:last-child [name="name"]').focus();
   };
   $('#scVmFile').onchange = async (e) => {
     const f = e.target.files[0];
@@ -434,21 +525,22 @@ function scBind(vmRow) {
     try {
       const r = await apiRequest('/solution/cases/vms/import', { method: 'POST', body: fd });
       if (!r.rows.length) { scStatus(r.warnings.join(' ') || 'File không có dòng VM hợp lệ.', 'error'); return; }
-      $('#scVms').innerHTML = r.rows.map(vmRow).join(''); refreshIcons();
+      $('#scVms').innerHTML = r.rows.map(v => scVmRow(v)).join(''); refreshIcons(); mark();
       scStatus(`Đã đọc ${uiNumber(r.rows.length)} dòng VM${r.warnings.length ? ` — ${r.warnings.join(' ')}` : ''}. Bấm Lưu & tính lại.`);
     } catch (err) { scStatus(err.message, 'error'); }
   };
   $('#scSave').onclick = async (e) => {
-    const bad = SC_PARAMS.map(([k, l, lo, hi, int]) => [$(`#scParams [name="${k}"]`), l, lo, hi, int])
-      .map(([el, l, lo, hi, int]) => [el, uiRangeError(el, lo, hi, l, int)]).find(([, m]) => m);
+    const bad = SC_PARAMS.map(([k, l, lo, hi, int]) => [$(`#scParams [name="${k}"]`), uiRangeError($(`#scParams [name="${k}"]`), lo, hi, l, int)]).find(([, m]) => m);
     if (bad) { $('#scParams').closest('details').open = true; scStatus(bad[1], 'error'); bad[0].focus(); return; }
     const b = e.currentTarget; b.disabled = true;
-    try { scState.open = await apiRequest(`/solution/cases/${c.id}`, { method: 'PUT', body: JSON.stringify(scCollect()) }); renderSolCasesView(); scStatus('Đã lưu và tính lại.'); }
-    catch (err) { scStatus(err.message, 'error'); b.disabled = false; }
+    try {
+      scState.open = await apiRequest(`/solution/cases/${c.id}`, { method: 'PUT', body: JSON.stringify(scCollect()) });
+      scState.dirty = false; renderSolCasesView(); scStatus('Đã lưu và tính lại.'); window.scrollTo(0, 0);
+    } catch (err) { scStatus(err.message, 'error'); b.disabled = false; }
   };
   $('#scDelete').onclick = async () => {
     if (!(await uiConfirm(`Xoá hồ sơ “${c.name}”? Không hoàn tác được.`, { okLabel: 'Xoá', danger: true }))) return;
-    try { await apiRequest(`/solution/cases/${c.id}`, { method: 'DELETE' }); scState.open = null; scState.list = null; renderSolCasesView(); }
+    try { await apiRequest(`/solution/cases/${c.id}`, { method: 'DELETE' }); scState.dirty = false; scState.list = null; location.hash = SOL_CASES; }
     catch (err) { scStatus(err.message, 'error'); }
   };
 }
