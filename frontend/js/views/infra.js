@@ -441,8 +441,8 @@ async function renderAlertSettings() {
       <label class="switch"><input type="checkbox" role="switch" id="alQuietOn" aria-labelledby="alQuietLbl"${cfg.quiet.enabled ? ' checked' : ''}><span class="slider"></span></label>
     </div>
     <div class="form-grid-aligned alert-quiet">
-      <label class="field"><span>Bắt đầu</span><input type="time" id="alQuietStart" value="${esc(cfg.quiet.start)}"></label>
-      <label class="field"><span>Kết thúc</span><input type="time" id="alQuietEnd" value="${esc(cfg.quiet.end)}"></label>
+      <label class="field"><span>Bắt đầu</span><input ${UI_TIME_ATTRS} id="alQuietStart" value="${esc(cfg.quiet.start)}"></label>
+      <label class="field"><span>Kết thúc</span><input ${UI_TIME_ATTRS} id="alQuietEnd" value="${esc(cfg.quiet.end)}"></label>
     </div>
     <div class="sp-inline"><span class="muted-sub">${cfg.quiet.activeNow ? 'Đang trong giờ im lặng.' : ''}</span><span class="src-spacer"></span>
       <button class="btn btn-primary btn-sm" type="button" id="btnAlertSave">Lưu quy tắc</button></div>

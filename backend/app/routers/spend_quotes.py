@@ -291,7 +291,8 @@ def _quotation_out(db: Session, q: Quotation, vendors: Dict[int, SpendVendor], w
         "state": q.state, "stateLabel": STATE_LABELS[q.state], "method": q.extraction_method, "message": q.extraction_message,
         "verifiedBy": q.verified_by, "verifiedAt": to_iso_utc(q.verified_at), "rowVersion": q.row_version,
         "file": service.file_out(f) if f else None, "itemCount": len(items),
-        "findings": [{"id": x.id, "lineId": x.line_id, "code": x.code, "severity": x.severity, "message": x.message,
+        "findings": [{"id": x.id, "lineId": x.line_id, "code": x.code, "label": qm.FINDING_LABELS.get(x.code, x.code),
+                      "severity": x.severity, "message": x.message,
                       "expected": _num(x.expected), "actual": _num(x.actual)} for x in fs],
     }
     if with_lines:

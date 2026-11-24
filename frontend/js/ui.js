@@ -302,6 +302,20 @@ const UI_DASH = '—';
 const uiBlank = (v) => v === null || v === undefined || v === '' || (typeof v === 'number' && !isFinite(v));
 
 /* uiNumber(1234.5, 1) → "1.234,5". digits = max fraction digits; minDigits = fixed digits. */
+/* Time of day as text, 24 h ("23:00"): <input type="time"> follows the browser language and shows "11:00 PM". The value
+   keeps the HH:MM the backend checks (alert_rules _HHMM, backup/schedule.parse_hhmm). */
+const UI_TIME_ATTRS = 'type="text" inputmode="numeric" maxlength="5" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" placeholder="23:00"';
+
+/* A number field checked where it sits: marks it aria-invalid (red border, MASTER §6) and returns the message, or ''.
+   "1,5" reads as 1.5 and is written back normalised. */
+function uiRangeError(el, min, max, label, int = false) {
+  const raw = String(el.value).trim().replace(',', '.'), n = Number(raw);
+  const ok = raw !== '' && isFinite(n) && n >= min && n <= max && (!int || Number.isInteger(n));
+  el.setAttribute('aria-invalid', String(!ok));
+  if (ok) { el.value = raw; return ''; }
+  return `${label} phải là ${int ? 'số nguyên ' : 'số '}từ ${uiNumber(min, 1)} đến ${uiNumber(max, 1)}`;
+}
+
 function uiNumber(v, digits = 0, minDigits = 0) {
   if (uiBlank(v) || !isFinite(Number(v))) return UI_DASH;
   return Number(v).toLocaleString('vi-VN', { maximumFractionDigits: Math.max(digits, minDigits), minimumFractionDigits: minDigits });

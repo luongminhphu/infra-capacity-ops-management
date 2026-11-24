@@ -11,6 +11,7 @@ Pipeline (all rule-based; AI is optional, see bom_ai in routers/bom.py):
 Quantities: vendors list component quantities either per unit (Dell) or for all units (HPE). `qtyMode`
 is guessed ("total" when every component quantity is a multiple of the configuration quantity) and can be
 changed by the user; summaries are always per unit."""
+import io
 import re
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -94,6 +95,7 @@ class Item:
     total: Optional[Decimal] = None
     row: int = 0
     module: str = ""                     # component type given by the vendor tool (Dell: "Processor", "Hard Drives"…)
+    list_price: Optional[Decimal] = None # unit list price when the quote also gives a net price (CCW, IRIS with discount)
 
 
 @dataclass
@@ -160,15 +162,51 @@ def _items_from(rows: List[List[Any]]) -> Tuple[Optional[int], Dict[str, int], L
 
 # ---------------------------------------------------------------- splitting
 def parse(data: bytes) -> Dict[str, Any]:
-    """Raw BOM bytes → structured preview (dict, JSON-ready). Raises ValueError with a safe message."""
+    """Raw BOM bytes (.xlsx) → structured preview (dict, JSON-ready). Raises ValueError with a safe message."""
     try:
         sheets = read_rows(data)
     except Exception as exc:  # noqa: BLE001 — malformed file
         raise BomError(f"Không đọc được file Excel ({type(exc).__name__}).") from None
+    return parse_sheets(sheets)
+
+
+PDF_MAX_PAGES = 30
+
+
+def parse_pdf(data: bytes) -> Dict[str, Any]:
+    """A vendor quote exported to PDF (text layer, ruled table) → the same reader as Excel: the tables of every page, in
+    order, are one sheet. A scan or an unruled table is refused with a message."""
+    import pdfplumber
+    rows: List[List[Any]] = []
+    text = ""
+    try:
+        with pdfplumber.open(io.BytesIO(data)) as pdf:
+            if len(pdf.pages) > PDF_MAX_PAGES:
+                raise BomError(f"PDF hơn {PDF_MAX_PAGES} trang — xuất quote ra Excel từ công cụ của hãng.")
+            for page in pdf.pages:
+                text += " " + (page.extract_text() or "")[:5000]
+                for table in page.extract_tables():
+                    rows += [[None if c in (None, "") else re.sub(r"-\n", "-", str(c)).replace("\n", " ") for c in r[:MAX_COLS]]   # wrapped "CON-SNT-\nC93…"
+                             for r in table]
+                if len(rows) > MAX_ROWS:
+                    break
+    except BomError:
+        raise
+    except Exception as exc:  # noqa: BLE001 — malformed file
+        raise BomError(f"Không đọc được PDF ({type(exc).__name__}).") from None
+    if not rows:   # shortcut: unruled tables are not guessed (wrapped descriptions split into rows); a ruled table or Excel is asked for
+        raise BomError("PDF không kẻ bảng hoặc là bản scan — xuất quote ra Excel (hoặc PDF có kẻ bảng) từ công cụ của hãng.")
+    out = parse_sheets([("PDF", rows[:MAX_ROWS])])
+    if re.search(r"\busd\b|\$", text, re.IGNORECASE) and not re.search(r"\bvnd\b|đồng", text, re.IGNORECASE):
+        out["currency"] = "USD"                       # the currency is often written in the page heading, outside the table
+    return out
+
+
+def parse_sheets(sheets: List[Tuple[str, List[List[Any]]]]) -> Dict[str, Any]:
     for name, rows in sheets:
         conf = _dell_configurator(name, rows) or _line_quote(name, rows)
         if conf is not None:
-            return conf
+            return {**conf, "statedTotal": _num(stated_total(rows))}
     best = None
     for name, rows in sheets:
         h, m, body = _items_from(rows)
@@ -189,9 +227,46 @@ def parse(data: bytes) -> Dict[str, Any]:
         currency = "USD" if re.search(r"\busd\b|\$", header_text, re.IGNORECASE) else "VND"
     alltext = " ".join(c.title + " " + " ".join(i.desc for i in c.items[:20]) for c in configs[:50]).lower()
     vendor = "HPE" if re.search(r"proliant|\bhpe\b|aruba|alletra|synergy", alltext) else ""
+    rows = next(r for n, r in sheets if n == sheet)
     return {"sheet": sheet, "headerRow": h + 1, "layout": "hpe" if vendor == "HPE" else "generic", "projectName": "",
-            "columns": {k: v + 1 for k, v in m.items()}, "currency": currency,
+            "columns": {k: v + 1 for k, v in m.items()}, "currency": currency, "statedTotal": _num(stated_total(rows)),
             "categories": [{"key": k, "label": lbl} for k, lbl in CATEGORIES], "configs": out_configs, "warnings": warnings}
+
+
+_PRE = re.compile(r"^(sub ?total|tong (cong )?(tien )?(truoc|chua) (vat|thue)|cong (tien hang|truoc thue)|total (before|excl|excluding) (vat|tax)|"
+                  r"solution (list )?price)\b")
+_TOTAL = re.compile(r"^(grand total|total price|quote total|total|tong cong|tong gia tri|tong tien|tong)\b")
+_VAT_ROW = re.compile(r"^(vat|thue( gtgt)?|tax)\b")
+
+
+def stated_total(rows: List[List[Any]]) -> Optional[Decimal]:
+    """The vendor's own total before VAT, to check the lines against: the last "Sub total / Tổng trước VAT / Solution
+    List Price" figure, or — when the quote has no VAT line — the last "Total / Quote Total / Tổng cộng". The figure is
+    the last number on the label's row, or written after the label in the same cell ("Solution List Price: $34,700.00")."""
+    pre = total = None
+    has_vat = False
+    for r in rows:
+        for i, c in enumerate(r):
+            if not isinstance(c, str):
+                continue
+            label, _, tail = c.partition(":")
+            t = norm_text(label)
+            if not t or len(t) > 40:
+                continue
+            kind = "pre" if _PRE.match(t) else "vat" if _VAT_ROW.match(t) else "total" if _TOTAL.match(t) else None
+            if kind is None or (kind == "total" and len(t.split()) > 3):     # "Total Care 3Y …" is an item, not a total
+                continue
+            nums = [d for d in (parse_number(x) for x in r[i + 1:] if x not in (None, "")) if d is not None] or \
+                   [d for d in [parse_number(re.sub(r"[^\d.,]", "", tail))] if tail.strip() and d is not None]
+            if kind == "vat":
+                has_vat = True
+            elif nums:
+                if kind == "pre":
+                    pre = nums[-1]
+                else:
+                    total = nums[-1]
+            break
+    return pre if pre is not None else (total if not has_vat else None)
 
 
 # ---------------------------------------------------------------- Dell Solutions Configurator export
@@ -277,7 +352,9 @@ def _quote_columns(cells: List[str]) -> Dict[str, Optional[int]]:
         unit = col(contains=["unit", "list"])
     if ext is None:
         ext = col(contains=["extended", "list"])
-    return {"line": col("line number", "line no", "line", "line #"), "pn": col("part number", "sku", "product number", contains=["part", "number"]),
+    lst = col(contains=["unit", "list"])
+    return {"line": col("line number", "line no", "line", "line #"), "list": lst if lst != unit else None,
+            "disc": col(contains=["disc"]), "pn": col("part number", "sku", "product number", contains=["part", "number"]),
             "desc": col("description", contains=["description"]), "qty": col("qty", "quantity"), "unit": unit, "ext": ext,
             "duration": col(contains=["duration"]), "vendor": col("manufacturer", "vendor")}
 
@@ -316,6 +393,9 @@ def _line_quote(sheet: str, rows: List[List[Any]]) -> Optional[Dict[str, Any]]:
         ext = parse_number(_cell(r, m["ext"])) if m["ext"] is not None else None
         if ext is None and unit is not None:
             ext = unit * qty
+        lst = parse_number(_cell(r, m["list"])) if m["list"] is not None else None
+        if lst is None and m["disc"] is not None and unit is not None and ext is not None and qty and abs(ext - unit * qty) > Decimal("0.01"):
+            lst, unit = unit, (ext / qty).quantize(Decimal("0.01"))        # IRIS: "Unit Price" is list, "Total" is after discount
         if m["vendor"] is not None and _cell(r, m["vendor"]):
             vendors.add(_text(_cell(r, m["vendor"]), 60))
         dur = _text(_cell(r, m["duration"]), 10) if m["duration"] is not None else ""
@@ -333,7 +413,7 @@ def _line_quote(sheet: str, rows: List[List[Any]]) -> Optional[Dict[str, Any]]:
         if n_items >= MAX_ITEMS:
             warnings.append(f"Quá {MAX_ITEMS} dòng hàng — phần sau bị bỏ.")
             break
-        cur.items.append(Item(pn=pn, desc=desc, qty=qty, price=unit, total=ext, row=rowno))
+        cur.items.append(Item(pn=pn, desc=desc, qty=qty, price=unit, total=ext, row=rowno, list_price=lst))
         n_items += 1
     if found < 2 or not configs:
         return None
@@ -740,8 +820,52 @@ def config_out(c: Config, idx: int, category: Optional[str] = None, qty_mode: Op
     return {"id": idx, "title": c.title, "category": cat, "qty": n, "qtyMode": mode, "priceBasis": c.price_basis,
             "summary": summarise(cat, c, n, mode) + price_rows(c, n, cat),
             "items": [{"pn": i.pn, "desc": i.desc, "module": i.module, "unit": i.unit, "qty": _num(i.qty), "price": _num(i.price),
-                       "total": _num(i.total), "isModel": k == c.model_line, "empty": is_empty(i)} for k, i in enumerate(c.items)],
+                       "total": _num(i.total), "listPrice": _num(i.list_price), "discountPct": discount_pct(i.list_price, i.price),
+                       "isModel": k == c.model_line, "empty": is_empty(i), **dict(zip(("costClass", "termMonths"), cost_class(cat, i.desc, i.pn))),
+                       } for k, i in enumerate(c.items)],
             "total": _num(total)}
+
+
+# ---------------------------------------------------------------- commercial terms (for the TCO of a solution option)
+COST_CLASSES = [("hw", "Phần cứng"), ("sw", "License vĩnh viễn"), ("subscription", "License theo kỳ"),
+                ("support", "Hỗ trợ / bảo hành theo kỳ"), ("service", "Dịch vụ một lần")]
+COST_CLASS_LABELS = dict(COST_CLASSES)
+_SUPPORT = re.compile(r"prosupport|pro support|care ?pack|tech ?care|smart ?net|\bsntc|\bwarranty\b|bao hanh|support service|"
+                      r"\bhw svc\b|\bfc nbd\b|next business day|\bnbd\b.*(service|svc)|mission critical|keep your (hard )?drive|onsite service")
+_SERVICE = re.compile(r"installation|deployment|implementation|professional service|\bps\b|trien khai|lap dat|cau hinh|dao tao|training|"
+                      r"migration|health ?check|\bresident\b|\bconsult")
+_LICENSE = re.compile(r"licen[cs]e|subscription|\bsaas\b|vsphere|vmware|windows server|sql server|\brhel\b|red hat|fortiguard|"
+                      r"\butp\b|threat prevention|dna (advantage|essentials|premier)|central .*foundation|\bvcf\b|\bvvf\b")
+_TERM = re.compile(r"(\d{1,3})\s*(?:-\s*)?(thang|months?|mos?)\b|(\d{1,2})\s*(?:-\s*)?(years?|yrs?|y|nam)\b")
+
+
+def term_months(text: str) -> Optional[int]:
+    """'60 Month(s)' / '(36 tháng)' → 60 / 36; '3 Year' / '5YR' / '3Y' / '3-year' → 36 / 60 / 36. None when no term is written."""
+    m = _TERM.search(norm_text(text))
+    if not m:
+        return None
+    n = int(m.group(1)) if m.group(1) else int(m.group(3)) * 12
+    return n if 0 < n <= 120 else None
+
+
+def cost_class(category: str, desc: str, pn: str = "") -> Tuple[str, Optional[int]]:
+    """How a quote line is paid for, and for how many months it runs (support / subscription). Rule-based, the reviewer can change it."""
+    t = norm_text(f"{desc} {pn}")
+    term = term_months(desc)
+    if _SUPPORT.search(t) or pn.upper().startswith("CON-") or (category == "service" and term and not _SERVICE.search(t)):
+        return "support", term
+    if _SERVICE.search(t) or category == "service":
+        return "service", None
+    if _LICENSE.search(t) or category == "software":
+        return ("subscription", term) if term else ("sw", None)
+    return "hw", None
+
+
+def discount_pct(list_price: Optional[Decimal], net: Optional[Decimal]) -> Optional[float]:
+    """% off the list price, 1 decimal; None without both prices."""
+    if list_price is None or net is None or list_price <= 0:
+        return None
+    return float(((list_price - net) / list_price * 100).quantize(Decimal("0.1")))
 
 
 def money_text(d: Optional[Decimal]) -> str:

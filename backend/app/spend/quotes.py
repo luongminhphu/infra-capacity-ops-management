@@ -286,6 +286,14 @@ def items_sum(lines: Sequence[Line]) -> Decimal:
 
 
 # ---------------------------------------------------------------- checks
+# What people read for a finding code (quotes.check + renovation import); the code stays for filters and tests.
+FINDING_LABELS = {
+    "MISSING": "Thiếu số", "LINE": "Sai SL × đơn giá", "LINEVAT": "Lệch VAT dòng", "SUBTOTAL": "Lệch Trước VAT", "VAT": "Lệch VAT",
+    "TOTAL": "Lệch tổng", "ZERO": "Thành tiền 0", "DUP": "Trùng dòng", "EMPTY": "Chưa có dòng hàng", "FX": "Thiếu tỷ giá",
+    "LABEL": "Sai tiêu đề", "NODATA": "Thiếu dữ liệu", "ESTIMATE": "Lệch dự toán",
+}
+
+
 @dataclass
 class Finding:
     code: str

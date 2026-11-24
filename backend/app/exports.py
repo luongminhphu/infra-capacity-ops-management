@@ -7,7 +7,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 GROUP_LABELS = {"capacity": "Capacity", "backup": "Backup", "license": "License", "sizing": "Sizing máy chủ",
-                "spend": "Ngân sách & chi phí", "renovation": "Cải tạo văn phòng", "bom": "Chuẩn hoá BOM", "inventory": "Tài sản",
+                "spend": "Ngân sách & chi phí", "renovation": "Cải tạo văn phòng", "bom": "Giải pháp & báo giá", "inventory": "Tài sản",
                 "owners": "Hệ thống & Owner", "hardware": "Phần cứng",
                 "infra": "Sức khoẻ hạ tầng", "cmdb": "Sổ CI", "demand": "Nhu cầu hạ tầng", "compliance": "Tuân thủ"}
 
@@ -102,6 +102,18 @@ EXPORTS: List[Dict[str, Any]] = [
      "method": "GET", "path": "/api/reviews/{id}/report.xlsx", "rx": r"^/api/reviews/\d+/report\.xlsx$", "feature": None, "role": None, "archive": False, "center": ["rv-xlsx"]},
     {"id": "bom-xlsx", "group": "bom", "label": "BOM chuẩn hoá (Excel)", "format": "xlsx",
      "method": "POST", "path": "/api/bom/export", "rx": r"^/api/bom/export$", "feature": "bom", "role": None, "archive": False, "center": ["record:bom"]},
+    {"id": "sol-quote-xlsx", "group": "bom", "label": "Báo giá hãng chuẩn hoá (Excel)", "format": "xlsx",
+     "method": "GET", "path": "/api/solution/quotes/{id}/export.xlsx", "rx": r"^/api/solution/quotes/\d+/export\.xlsx$",
+     "feature": "bom", "role": "spend:viewer", "archive": False, "center": ["record:sol-quotes"]},
+    {"id": "sol-quote-pdf", "group": "bom", "label": "Báo giá hãng — tóm tắt (PDF)", "format": "pdf",
+     "method": "GET", "path": "/api/solution/quotes/{id}/report.pdf", "rx": r"^/api/solution/quotes/\d+/report\.pdf$",
+     "feature": "bom", "role": "spend:viewer", "archive": True, "center": ["record:sol-quotes"]},
+    {"id": "sol-case-pdf", "group": "bom", "label": "So sánh phương án & TCO (PDF)", "format": "pdf",
+     "method": "GET", "path": "/api/solution/cases/{id}/report.pdf", "rx": r"^/api/solution/cases/\d+/report\.pdf$",
+     "feature": "bom", "role": "spend:viewer", "archive": True, "center": ["record:sol-cases"]},
+    {"id": "sol-case-xlsx", "group": "bom", "label": "So sánh phương án & TCO (Excel)", "format": "xlsx",
+     "method": "GET", "path": "/api/solution/cases/{id}/report.xlsx", "rx": r"^/api/solution/cases/\d+/report\.xlsx$",
+     "feature": "bom", "role": "spend:viewer", "archive": False, "center": ["record:sol-cases"]},
 ]
 _RX = [(re.compile(e["rx"]), e) for e in EXPORTS]
 

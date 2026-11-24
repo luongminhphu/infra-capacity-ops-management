@@ -282,8 +282,8 @@ def sizing_calc(payload: SizingPayload, user: User = Depends(get_current_user)):
     return _build(payload)
 
 
-@router.post("/import")
-async def sizing_import(file: UploadFile = File(...), user: User = Depends(get_current_user)):
+async def read_vm_upload(file: UploadFile) -> Dict[str, Any]:
+    """A VM list (.xlsx / .csv, ≤ 5 MB) → sizing.parse_vm_file; used by Sizing and Giải pháp & báo giá."""
     content = await file.read()
     if len(content) > MAX_UPLOAD:
         raise HTTPException(status_code=413, detail="File vượt quá 5 MB.")
@@ -293,6 +293,11 @@ async def sizing_import(file: UploadFile = File(...), user: User = Depends(get_c
     except Exception as exc:  # noqa: BLE001 — readable message, no internal detail
         raise HTTPException(status_code=400, detail=f"Không đọc được file ({type(exc).__name__}).") from None
     return parsed
+
+
+@router.post("/import")
+async def sizing_import(file: UploadFile = File(...), user: User = Depends(get_current_user)):
+    return await read_vm_upload(file)
 
 
 def _ascii_slug(text: Optional[str], fallback: str = "may_chu", limit: int = 40) -> str:

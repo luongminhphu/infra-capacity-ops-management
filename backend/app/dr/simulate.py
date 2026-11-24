@@ -143,9 +143,9 @@ def compare(body: Dict[str, Any], at: Optional[dt.datetime] = None) -> Dict[str,
     try:
         size, change = float(body.get("sizeGB")), float(body.get("changePct"))
     except (TypeError, ValueError):
-        raise ValueError("Nhập dung lượng VM (GB) và tỷ lệ thay đổi mỗi ngày (%).") from None
+        raise ValueError("Nhập Dung lượng Full (GB) và Thay đổi mỗi ngày (%).") from None
     if not (0 < size <= 1_000_000 and 0 <= change <= 100):
-        raise ValueError("Dung lượng VM từ 0 đến 1.000.000 GB, tỷ lệ thay đổi từ 0 đến 100 %.")
+        raise ValueError("Dung lượng Full từ 0 đến 1.000.000 GB, Thay đổi mỗi ngày từ 0 đến 100 %.")
     scen = body.get("scenarios")
     if not isinstance(scen, list) or not 1 <= len(scen) <= MAX_SCENARIOS:
         raise ValueError(f"So sánh từ 1 đến {MAX_SCENARIOS} policy.")

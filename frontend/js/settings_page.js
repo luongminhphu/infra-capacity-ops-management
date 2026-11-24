@@ -48,15 +48,8 @@ const THRESHOLD_LIMITS = {
 };
 /* Checks every threshold field ("1,5" reads as 1.5), marks the bad ones and returns their messages. */
 function checkThresholds() {
-  const bad = [];
-  Object.entries(THRESHOLD_LIMITS).forEach(([id, [min, max, int, label]]) => {
-    const el = $(`#${id}`), raw = String(el.value).trim().replace(',', '.'), n = Number(raw);
-    const ok = raw !== '' && isFinite(n) && n >= min && n <= max && (!int || Number.isInteger(n));
-    el.setAttribute('aria-invalid', String(!ok));
-    if (ok) el.value = raw;
-    else bad.push(`${label} phải là ${int ? 'số nguyên ' : 'số '}từ ${uiNumber(min, 1)} đến ${uiNumber(max, 1)}`);
-  });
-  return bad;
+  return Object.entries(THRESHOLD_LIMITS).map(([id, [min, max, int, label]]) => uiRangeError($(`#${id}`), min, max, label, int))
+    .filter(Boolean);
 }
 const thresholdSummary = () => `CPU ${uiNumber(appState.policy.cpuOvercommitMax, 2)} · HT ${uiNumber(appState.policy.htFactor, 2)} · RAM ${
   uiNumber(appState.policy.ramOvercommitMax, 2)} · VM idle ${uiNumber(appState.policy.idleDays)} ngày`;

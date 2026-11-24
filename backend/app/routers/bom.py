@@ -30,8 +30,9 @@ def _cap(request: Request, limit: int) -> None:
         raise HTTPException(413, "Dữ liệu gửi lên quá lớn.")
 
 
-@router.post("/parse")
-async def parse(request: Request, file: UploadFile = File(...), user: User = Depends(get_current_user)):
+async def parse_upload(request: Request, file: UploadFile) -> Dict[str, Any]:
+    """An uploaded vendor BOM / quote (.xlsx, or a PDF with a text layer; ≤ 15 MB) → bom preview; used by Chuẩn hoá BOM
+    and Báo giá hãng."""
     _cap(request, MAX_UPLOAD + 64 * 1024)
     data = bytearray()
     while chunk := await file.read(1024 * 1024):
@@ -39,11 +40,11 @@ async def parse(request: Request, file: UploadFile = File(...), user: User = Dep
         if len(data) > MAX_UPLOAD:
             raise HTTPException(413, "File BOM vượt quá 15 MB.")
     try:
-        files.detect_type(bytes(data), allowed=(files.XLSX,))
+        kind = files.detect_type(bytes(data), allowed=(files.XLSX, files.PDF))
     except files.FileRejected:
-        raise HTTPException(415, "Chỉ nhận file Excel .xlsx (lưu lại file .xls / .csv thành .xlsx trước).") from None
+        raise HTTPException(415, "Chỉ nhận file Excel .xlsx hoặc PDF có lớp chữ (lưu lại file .xls / .csv thành .xlsx trước).") from None
     try:
-        out = await run_in_threadpool(bom.parse, bytes(data))      # CPU-bound: keep the event loop free
+        out = await run_in_threadpool(bom.parse_pdf if kind == files.PDF else bom.parse, bytes(data))      # CPU-bound: keep the event loop free
     except bom.BomError as exc:
         raise HTTPException(422, str(exc)) from None
     except (ValueError, ArithmeticError, TypeError):
@@ -51,6 +52,11 @@ async def parse(request: Request, file: UploadFile = File(...), user: User = Dep
     out["layoutLabel"] = bom.LAYOUT_LABELS.get(out.get("layout"), out.get("layout"))
     out["fileName"] = re.sub(r"[\x00-\x1f]", "", file.filename or "")[:200]
     return out
+
+
+@router.post("/parse")
+async def parse(request: Request, file: UploadFile = File(...), user: User = Depends(get_current_user)):
+    return await parse_upload(request, file)
 
 
 def _clean_configs(raw: Any) -> List[Dict[str, Any]]:

@@ -263,7 +263,7 @@ async function rnOpenImport() {
       const r = await send(null);
       const year = new Date().getFullYear();
       $('#rnPrev').innerHTML = `${r.message ? `${uiError(r.message)}` : ''}
-        ${r.findings.length ? `<div class="sp-h">Phát hiện trong file</div><ul class="qt-findings">${r.findings.map(f => `<li class="warn"><b>${esc(f.code)}</b> ${esc(f.message)}</li>`).join('')}</ul>` : ''}
+        ${r.findings.length ? `<div class="sp-h">Phát hiện trong file</div>${qtFindingsHtml(r.findings, 'warn')}` : ''}
         <div class="table-scroll"><table class="data-table"><thead><tr><th>Nhập</th><th>Tầng</th><th>Năm *</th><th>Loại số liệu</th><th>Quy mô / cấu hình</th><th class="num">Cabling</th><th class="num">Network</th><th class="num">VC</th></tr></thead><tbody>
         ${r.projects.map(p => `<tr data-rn-imp="${esc(p.floor)}"><td><input type="checkbox" class="rn-inc" checked></td><td><b>${esc(p.floor)}</b>${p.existing.length ? `<span class="muted-sub">đã có: ${esc(p.existing.map(e => e.year).join(', '))}</span>` : ''}</td>
           <td><input type="number" class="rn-year" min="2000" max="2100" value="${esc((p.existing[0] && p.existing[0].year) || year - 1)}"></td>

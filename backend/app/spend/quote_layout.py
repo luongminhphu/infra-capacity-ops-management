@@ -155,7 +155,7 @@ LAYOUTS: Dict[str, Tuple[str, Callable[[List[Line]], List[str]]]] = {
 
 
 def label(keys: Sequence[str]) -> str:
-    return " + ".join(LAYOUTS[k][0] for k in keys) or "Như bản chép"
+    return " + ".join(LAYOUTS[k][0] for k in keys) or "Giữ nguyên các dòng đã đọc"
 
 
 def parse_keys(text: Optional[str]) -> Tuple[str, ...]:

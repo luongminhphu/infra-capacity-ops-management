@@ -116,17 +116,23 @@ Theo dõi Opex (chi phí định kỳ), Capex (dự án đầu tư) và lập ng
 
 ## Mua sắm
 
-Hồ sơ nhà cung cấp, so sánh báo giá, soạn tờ trình. Trong *Xem / sửa dòng* của một báo giá, ô *Cách hiểu bảng* đổi cách
-đọc bảng (giá trên dòng nhóm, gói × N…) mà không gọi lại AI; dòng *Cộng dòng hàng* cho biết còn lệch bao nhiêu với số NCC ghi.
+Hồ sơ nhà cung cấp, so sánh báo giá, soạn tờ trình. Trong *Xem / sửa báo giá* của một báo giá, ô *Cách hiểu bảng* đổi cách
+đọc bảng (giá trên dòng nhóm, gói × N…) mà không gọi lại AI; thanh dưới cùng cho biết khớp, lệch bao nhiêu hay còn dòng thiếu số.
+
+*Mẫu báo giá đã học*: mỗi lần bạn bấm *Xác nhận đã kiểm tra* cho một báo giá đọc từ file, ICO ghi nhớ cách hiểu bảng của nhà cung
+cấp đó; báo giá sau cùng dạng sẽ tự đọc đúng. Trang cho biết tỷ lệ báo giá tự khớp không phải sửa tay. Thấy mẫu học sai thì
+bấm *Quên*.
 
 ## Giải pháp & báo giá
 
-Khu vực pre-sale / sale SI, sẽ thêm dần tính năng.
-
-- *Chuẩn hoá BOM*: tải file cấu hình của hãng (Dell, Cisco, HPE…), xuất một file Excel trình bày chuẩn.
-- *Mẫu báo giá đã học*: mỗi lần bạn bấm *Đã kiểm tra* cho một báo giá đọc từ file, ICO ghi nhớ cách hiểu bảng của nhà
-  cung cấp đó; báo giá sau cùng dạng sẽ tự đọc đúng. Trang cho biết tỷ lệ báo giá tự khớp không phải sửa tay. Thấy mẫu
-  học sai thì bấm *Quên*.
+Khu vực pre-sale: chuẩn hoá quote của hãng, sau đó là phương án giải pháp A / B / C và TCO 3–5 năm.
+- *Chuẩn hoá BOM*: tải file cấu hình của hãng (Dell, Cisco, HPE…), xuất một file Excel trình bày chuẩn. Không lưu.
+- *Báo giá hãng*: tải quote .xlsx và lưu lại ở dạng chuẩn (giá list / % giảm / net, loại chi phí từng dòng). Đọc lại đầu mục,
+  số lượng, loại chi phí rồi bấm *Xác nhận đã kiểm tra*. Xuất Excel chuẩn hoặc PDF tóm tắt. Cần vai trò Chi phí.
+- *Phương án giải pháp*: tạo hồ sơ, nhập danh sách VM (tay hoặc Excel), thêm phương án A / B / C — chọn nền tảng, tick báo giá
+  hãng, chọn cấu hình host — rồi bấm *Lưu & tính lại*. Mỗi phương án cho biết đủ / thiếu bao nhiêu host, còn đủ khi mất 1 host không,
+  năm nào phải mở rộng, đủ storage không và TCO 3 / 5 năm (nhập tỷ giá nếu báo giá bằng USD). Hệ thống chọn phương án rẻ nhất trong các
+  phương án đủ cả kỳ; xuất PDF / Excel so sánh & TCO. Báo giá hãng nhận cả PDF có kẻ bảng.
 
 ## Hợp đồng & thanh toán
 

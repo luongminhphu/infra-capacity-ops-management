@@ -108,7 +108,7 @@ function bkRpSchedRow(s, i) {
     <td data-l="Lặp"><select data-rp-f="repeat" data-i="${i}" aria-label="Lặp"><option value="weekly" ${rep === 'weekly' ? 'selected' : ''}>Theo thứ</option>
       <option value="monthDay" ${rep === 'monthDay' ? 'selected' : ''}>Ngày trong tháng</option><option value="nth" ${rep === 'nth' ? 'selected' : ''}>Thứ của tuần N</option></select></td>
     <td data-l="Ngày chạy">${when}</td>
-    <td data-l="Giờ"><input type="time" data-rp-f="start" data-i="${i}" value="${esc(s.start)}" aria-label="Giờ bắt đầu"></td>
+    <td data-l="Giờ"><input ${UI_TIME_ATTRS} data-rp-f="start" data-i="${i}" value="${esc(s.start)}" aria-label="Giờ bắt đầu"></td>
     <td data-l="Giữ (ngày)"><input type="number" min="1" max="3660" data-rp-f="retentionDays" data-i="${i}" value="${esc(s.retentionDays)}" aria-label="Giữ (ngày)"></td>
     <td><button type="button" class="btn btn-ghost btn-sm" data-rp-act="del" data-i="${i}" aria-label="Xoá schedule ${esc(s.name)}"><i data-lucide="trash-2"></i></button></td></tr>`;
 }
@@ -178,6 +178,14 @@ function bkRpPart(sel, html) { const el = $(sel, bkRp.dlg.el); el.innerHTML = ht
 async function bkRpRun() {
   const f = bkRp.form, cur = (bkRp.data.policies || []).find(p => p.name === f.current);
   if (!cur) { uiSetStatus('#bkRpMsg', 'Client chưa có policy hiện tại để so sánh.', 'error'); return; }
+  const size = $('[data-rp-f="sizeGB"]', bkRp.dlg.el), change = $('[data-rp-f="changePct"]', bkRp.dlg.el);
+  const bad = [uiRangeError(size, 0.1, 1000000, 'Dung lượng Full (GB)'), uiRangeError(change, 0, 100, 'Thay đổi mỗi ngày (%)')].filter(Boolean);
+  if (bad.length) {
+    const why = !bkRp.data.baseline && size.getAttribute('aria-invalid') === 'true' ? ' — client chưa có bản Full làm baseline, nhập dung lượng ước tính.' : '.';
+    uiSetStatus('#bkRpMsg', bad.join('; ') + why, 'error');
+    $('[aria-invalid="true"]', bkRp.dlg.el).focus();
+    return;
+  }
   uiSetStatus('#bkRpMsg', 'Đang mô phỏng…');
   try {
     bkRp.sim = await api.bkSimulate({ sizeGB: Number(f.sizeGB), changePct: Number(f.changePct),

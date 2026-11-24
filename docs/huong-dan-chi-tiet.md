@@ -32,8 +32,8 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | Danh mục | **Kiểm kê** | Host & VM · Thông số host · HĐH guest · Thiết bị Data Center |
 | | **Hệ thống & Owner** | Hệ thống · VM chưa có owner · Chi phí theo hệ thống (showback) |
 | Tài chính | **Ngân sách** | Tổng quan ngân sách · Opex · Capex · Ngân sách năm sau |
-| | **Mua sắm** | Nhà cung cấp · So sánh báo giá · Tờ trình · Cải tạo văn phòng |
-| | **Giải pháp & báo giá** | Chuẩn hoá BOM · Mẫu báo giá đã học (pre-sale / sale SI: dựng cấu hình, đọc và lập báo giá — mở rộng dần) |
+| | **Mua sắm** | Nhà cung cấp · So sánh báo giá · Mẫu báo giá đã học · Tờ trình · Cải tạo văn phòng |
+| | **Giải pháp & báo giá** | Chuẩn hoá BOM · Báo giá hãng · Phương án giải pháp (pre-sale: quote của hãng ở dạng chuẩn, phương án A / B / C kiểm đủ / thiếu host) |
 | | **Hợp đồng & thanh toán** | Hợp đồng · Đợt thanh toán |
 | Hệ thống | **Báo cáo** | Trung tâm báo cáo · Kho báo cáo |
 | | **Cài đặt** | *Ngưỡng & thông báo*: Tiêu chí & ngưỡng · Ngưỡng backup · Cảnh báo · Chi phí & nhắc hạn — *Dữ liệu*: Nguồn dữ liệu · Tính năng · AI & MCP — *Owner*: Gán owner tự động · Rà soát owner — *Truy cập*: Người dùng & quyền · Đăng nhập & bảo mật · Thương hiệu |
@@ -236,7 +236,7 @@ cơ sở (năm tài chính = năm đặt hàng, đơn giá tuỳ chọn), rồi 
   VM theo hệ thống, Rà soát owner, Backup, License, Sizing, Ngân sách, Cải tạo) được lưu một bản trong DB kèm người xuất, thời điểm, tham số. Mỗi người giữ tối đa 100 bản (bản cũ nhất của chính
   người đó bị thay), 400 ngày, 25 MB mỗi bản; cùng nội dung không lưu hai lần. Chỉ các route báo cáo trong danh sách được lưu. Báo cáo chi phí chỉ người có vai trò Chi phí xem được; người lưu hoặc admin xoá được.
 
-**Chuẩn hoá BOM (Quản lý thông tin)** — tải file Excel BOM thô, xuất một file Excel trình bày chuẩn, giống nhau cho mọi hãng:
+**Chuẩn hoá BOM (Giải pháp & báo giá)** — tải file Excel BOM thô, xuất một file Excel trình bày chuẩn, giống nhau cho mọi hãng:
 - Nhận ra **Dell Solutions Configurator** (dòng sản phẩm + option, giá option tính cho 1 máy), **Cisco CCW estimate**
   (danh sách phẳng — thiết bị chính bắt đầu cấu hình mới — hoặc có số dòng 1.0 / 1.1; giá net, thời hạn dịch vụ),
   **HPE Aruba IRIS** (Line# 1.0 / 1.1, dòng "INCLUDED" giá incl. được ẩn), HPE One Config và bảng kê thông thường.
@@ -249,9 +249,73 @@ cơ sở (năm tài chính = năm đặt hàng, đơn giá tuỳ chọn), rồi 
   nguồn, bảo hành); switch (cổng, tốc độ, module quang, license Basic / Advanced / DNA…); firewall (throughput, cổng,
   subscription, HA); storage (bộ điều khiển, ổ đĩa, dung lượng thô, cổng host); SAN switch; load balancer — kèm **giá 1 thiết bị,
   thành tiền theo số lượng và giá niêm yết trên file gốc** để đối chiếu.
-- File xuất: sheet **BOM** (mục La Mã, bảng hàng có công thức Thành tiền, cộng từng cấu hình / đầu mục, tổng, VAT tuỳ chọn),
-  **Tổng hợp** (theo đầu mục và cấu hình, tỷ trọng) và **Dữ liệu gốc**. Dòng "No …" / "NONE" / Factory Integrated giá 0 được ẩn.
-- Không lưu file trên máy chủ. Tính năng bật / tắt ở Cài đặt → Tính năng (`bom`).
+- File xuất: sheet **BOM** (khối thông tin, mục La Mã, bảng hàng có công thức Thành tiền, cộng từng cấu hình / đầu mục, tổng,
+  VAT tuỳ chọn; số không kèm đơn vị, tiền tệ ghi ở tiêu đề cột; số trang ở chân trang), **Tổng hợp** (theo đầu mục, **theo loại
+  chi phí** — đầu vào TCO — và theo cấu hình) và **Dữ liệu gốc** (kèm loại chi phí, số tháng). Dòng "No …" / "NONE" / Factory
+  Integrated giá 0 được ẩn. Quote có giá net thấp hơn giá list (Cisco CCW, HPE IRIS có chiết khấu) thêm cột **Giá list** và
+  **% giảm** (công thức 1 − net / list); trang in khổ ngang.
+- **Loại chi phí** từng dòng (tự gán, sửa được ở Báo giá hãng): *Phần cứng*, *License vĩnh viễn*, *License theo kỳ*
+  (subscription, "3 Year Term"), *Hỗ trợ / bảo hành theo kỳ* (ProSupport, SNTC / `CON-`, Tech Care, Care Pack…), *Dịch vụ một lần*
+  (triển khai, đào tạo). Số tháng đọc từ mô tả ("60 Month(s)", "5Y", "3-year", cột Service Duration của CCW).
+- Trang Chuẩn hoá BOM không lưu file trên máy chủ. Tính năng bật / tắt ở Cài đặt → Tính năng (`bom`, nhãn *Giải pháp & báo giá*).
+
+**Báo giá hãng (Giải pháp & báo giá → Báo giá hãng, `#/solution/quotes`)** — quote của hãng lưu ở dạng chuẩn, làm đầu vào
+cho phương án giải pháp và TCO (thiết kế `docs/design/solution-quotes.md`):
+- Tải file .xlsx hoặc **PDF có kẻ bảng** (cùng bộ đọc với Chuẩn hoá BOM: bảng của mọi trang PDF ghép thành một sheet; chữ "USD"
+  ở tiêu đề trang được dùng để đoán tiền tệ). PDF không kẻ bảng hoặc bản scan bị từ chối kèm hướng dẫn xuất Excel — không đoán
+  bảng từ căn lề chữ vì mô tả xuống dòng làm lệch số liệu. Hệ thống đoán **hãng** theo định dạng / model, lưu cấu hình, thông số,
+  dòng hàng với giá list / % giảm / giá net, loại chi phí và số tháng. Tiền lưu theo tiền tệ gốc của quote (USD / VND); tỷ giá
+  đặt ở hồ sơ giải pháp, một tỷ giá cho cả hồ sơ.
+- **Tổng hãng ghi**: bộ đọc lấy tổng trước VAT hãng in trên file — "Sub total / Tổng trước VAT / Solution List Price", hoặc
+  "Total / Quote Total / Tổng cộng" khi file không có dòng VAT (mô tả hàng như "Total Care 3Y" không bị nhận nhầm).
+- **Cần xem trước khi xác nhận**: lưu ý của bộ đọc (vd tổng option khác giá 1 máy trên file Dell), **cộng các dòng ≠ tổng hãng
+  ghi**, dòng không có giá, SL × đơn giá ≠ thành tiền (lệch quá 1.000 đ / 1 cent).
+- Sửa được: tên, hãng, nhà phân phối, số / ngày / hiệu lực báo giá, điều khoản; tên, đầu mục, số lượng, cách ghi SL linh kiện
+  của từng cấu hình (hộp thông số tính lại); loại chi phí và số tháng từng dòng. Giá không sửa ở đây — file của hãng là gốc, sai
+  thì tải lại. Mỗi lần lưu đưa báo giá về *Chờ kiểm tra*; bấm **Xác nhận đã kiểm tra** khi đã đọc lại.
+- Xuất **Excel chuẩn** (cùng định dạng Chuẩn hoá BOM, thêm hãng / số / ngày / hiệu lực báo giá) và **PDF tóm tắt** một trang
+  (tổng, cấu hình, theo loại chi phí, điểm cần kiểm tra). Có lối tắt ở Trung tâm báo cáo → *Báo cáo theo hồ sơ*.
+- Quyền theo vai trò Chi phí (vì có giá net / % giảm của hãng): *Xem* xem và xuất, *Biên tập* tải lên / sửa / xác nhận / xoá.
+
+**Phương án giải pháp (Giải pháp & báo giá → Phương án giải pháp, `#/solution/cases`)** — một hồ sơ = một nhu cầu VM + một bộ giả
+định sizing, chung cho 2–4 phương án A / B / C:
+- **Nhu cầu VM**: nhập tay hoặc tải .xlsx / .csv cùng mẫu trang Sizing (Tên, SL, vCPU, RAM, Disk). Không lấy từ cluster đang chạy
+  (quyết định 23/11/2026).
+- **Giả định**: vCPU : luồng CPU, HT, vRAM : RAM, mức dùng tối đa, dự phòng nhu cầu, N+x, số host tối thiểu, tăng trưởng / năm,
+  kỳ đánh giá 3 hoặc 5 năm — cùng ý nghĩa và giới hạn với trang Sizing. Phần dành cho hypervisor mỗi host lấy theo **nền tảng của
+  từng phương án** (VMware / Hyper-V 2 core · 16 GB, Proxmox 4 core · 32 GB, Nutanix CVM 4 core · 48 GB).
+- **Phương án**: tên, nền tảng, các báo giá hãng (tick ở danh sách Báo giá hãng) và **cấu hình host** chọn từ một cấu hình máy chủ
+  của báo giá đã tick. Socket × core và RAM / host đọc từ hộp thông số của báo giá (vd "2 × … 16C/32T", "256 GB"); số host = số
+  máy trong báo giá. Ô nhập tay thắng giá trị đọc được (để thử "nếu mua 5 máy").
+- **Kiểm đủ / thiếu** (engine sizing, không tính riêng): số host cần (`size_profile`, kể cả N+x, nêu CPU hay RAM là giới hạn), mức
+  dùng CPU / RAM với số host của phương án, mất x host còn gánh được không, số host cần theo từng năm khi tăng trưởng
+  (`projection`) → năm phải mở rộng. Mức: **AN TOÀN** đủ hết kỳ · **THEO DÕI** đủ hiện tại, thiếu trước khi hết kỳ ·
+  **CẢNH BÁO** thiếu ngay hoặc mất x host thì không gánh được.
+- **Storage**: SAN — nhập *Storage dùng được (TB)* của phương án (sau RAID / giảm dữ liệu, tuỳ mảng), so với nhu cầu (disk × dự
+  phòng × phần dư storage); dung lượng thô của báo giá storage (hộp thông số "Dung lượng thô") hiện làm gợi ý. HCI (storage
+  local) — cộng ổ đĩa của các host trong báo giá (bỏ M.2 / BOSS) so với nhu cầu đã gồm hệ số bảo vệ. Thiếu storage → CẢNH BÁO.
+- **Chi phí & TCO** (VND, kỳ 3 / 5 năm; quyết định 23/11/2026: không tính điện / rack / vận hành, **một tỷ giá cho cả hồ sơ**):
+  - dòng báo giá trả ở năm 1; báo giá USD × tỷ giá hồ sơ (chưa nhập tỷ giá thì TCO báo thiếu);
+  - cấu hình host **theo số host của phương án** (báo giá 2 máy, phương án 5 host → × 2,5); thiết bị khác giữ nguyên;
+  - hỗ trợ / license theo kỳ: phủ ⌈số tháng / 12⌉ năm, hết kỳ thì gia hạn mỗi năm theo giá năm của dòng (không tăng giá —
+    giá gia hạn thật khác thì sửa số tháng / thêm dòng); dòng không ghi số tháng coi là 12 tháng;
+  - license hypervisor: *Đã có trong báo giá* / *Tính theo core (socket với nền tảng tính theo socket) / năm* (tối thiểu 16 core /
+    CPU theo nền tảng) / *Không tính*;
+  - Windows Server Datacenter (tuỳ chọn): mọi core vật lý của mọi host, ≥ 8 core / CPU, ≥ 16 core / host, pack 2 core, một lần.
+- **So sánh phương án**: bảng cạnh nhau (nền tảng, cấu hình, số host / cần, core · RAM, mức dùng, N+x, năm mở rộng, kết luận, tổng
+  báo giá, chi phí một lần, TCO, TCO / VM / tháng, % so với phương án chọn) và biểu đồ chi phí luỹ kế theo năm (có *Xem bảng*).
+  **Phương án chọn = TCO thấp nhất trong các phương án AN TOÀN** (đủ cả kỳ): phương án CẢNH BÁO thiếu ngay, phương án THEO DÕI phải
+  mua thêm host giữa kỳ mà TCO chưa gồm phần đó — không bao giờ là "rẻ nhất".
+- **Trang hồ sơ** đọc theo thứ tự kết luận → biểu đồ chi phí luỹ kế + bảng so sánh → các phương án (mỗi phương án một dòng tóm
+  tắt: mức, số host / cần, TCO, nhận định — bấm để mở form) → nhu cầu & giả định. Kết luận nêu phương án chọn, **đắt / rẻ hơn
+  bao nhiêu so với phương án không đủ** và **khi các phương án không cùng phạm vi chi phí** (license / Windows ở phương án này,
+  không ở phương án kia). Ô socket / core / RAM / số host để trống dùng giá trị *Từ báo giá* (ghi rõ dưới form); nhập số để ghi đè.
+  Ô giá license / Windows chỉ hiện khi chọn tính. Thanh *Lưu & tính lại* bám đáy màn hình và báo *Có thay đổi chưa lưu*; rời trang
+  khi chưa lưu thì hỏi lại; file xuất theo bản đã lưu. Mỗi hồ sơ / báo giá có địa chỉ riêng (`#/solution/cases?id=…`).
+- **Báo giá hãng**: *Xác nhận đã kiểm tra* khi còn thay đổi chưa lưu sẽ **lưu rồi mới xác nhận** (trước đây thay đổi bị bỏ).
+- **Xuất**: *PDF so sánh & TCO* (kết luận, so sánh kỹ thuật, chi phí & TCO + biểu đồ luỹ kế, nhu cầu & giả định, báo giá gắn) và
+  *Excel* (So sánh · TCO theo năm có công thức cộng · Nhu cầu VM); có lối tắt ở Trung tâm báo cáo → *Báo cáo theo hồ sơ*.
+- Quyền như Báo giá hãng (vai trò Chi phí). Lưu một lần bằng *Lưu & tính lại* (có khoá phiên bản).
 
 Mục và tab của module đang tắt (Cài đặt → Tính năng) hoặc không đủ quyền (vai trò Chi phí) sẽ tự ẩn.
 Các thành phần dùng chung (`frontend/js/ui.js`) giúp mọi trang thống nhất: pill 4 trạng thái, dòng trạng thái, hộp xác
@@ -293,7 +357,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel) |
 | Backup & DR | Hiện trạng Backup (PDF), thống kê backup (Excel), Khôi phục & DR (PDF + Excel) |
 | **Bằng chứng ISO 27001** (chỉ admin) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói |
-| Tài chính | Tổng quan ngân sách (PDF + Excel); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau, Cải tạo, Báo giá, BOM — mỗi hồ sơ xuất từ trang của nó |
+| Tài chính | Tổng quan ngân sách (PDF + Excel); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau, Cải tạo, Báo giá, BOM, Báo giá hãng, Phương án & TCO — mỗi hồ sơ xuất từ trang của nó |
 
 - **Quy tắc:** tính năng nào có báo cáo (PDF / Excel / CSV) thì báo cáo đó cũng có ở đây. Báo cáo của một hồ sơ (kế hoạch, cải tạo,
   báo giá, BOM) được dẫn tới trang của hồ sơ qua thẻ *Báo cáo theo hồ sơ*. Test tự động chặn file xuất mới chưa gom về trang này.
@@ -1878,26 +1942,26 @@ hoạch backup) hoặc volume `ico_files` trong docker-compose. File lưu dướ
   - **Upload** báo giá từng NCC: Excel / Word và **PDF xuất từ Excel / Word** (có lớp chữ) được đọc ngay bằng code
     (tìm dòng tiêu đề *STT / Hạng mục / SL / Đơn giá / Thành tiền*, dòng Cộng / VAT / Tổng); **PDF scan** đọc bằng AI
     (cùng cấu hình AI của tờ trình, chỉ khi admin đã bật và cho phép gửi ra ngoài). AI chỉ *chép* mọi dòng kèm STT như
-    in, không tính lại và không tự quyết dòng nào được cộng. Sửa dòng cho khớp file gốc, rồi bấm **Đã kiểm tra**.
+    in, không tính lại và không tự quyết dòng nào được cộng. Sửa dòng cho khớp file gốc, rồi bấm **Xác nhận đã kiểm tra**.
   - **Kiểm tra công thức** (bằng code): SL × Đơn giá ≠ Thành tiền, cộng dòng ≠ Cộng NCC ghi, VAT sai tỷ lệ, Tổng sai,
     thiếu số, thành tiền 0, dòng trùng, ngoại tệ thiếu tỷ giá. Cảnh báo khi giá trị báo giá được chọn lệch dự toán > 1%.
   - **Cách hiểu bảng** (`spend/quote_layout.py`): mỗi NCC trình bày bảng một kiểu. Sau khi chép, hệ thống thử mọi tổ hợp
     cách hiểu và giữ cách cộng ra đúng *Trước VAT / VAT / Tổng* NCC in:
     - *Giá trên dòng nhóm* — “II. Catalyst 9300 — SL 2 — đơn giá — thành tiền”, bên dưới là mã linh kiện chỉ có SL: dòng
-      nhóm được cộng, mã linh kiện thành *Tiêu đề / chi tiết* (nhận theo STT: nhóm I, II… hoặc nhóm có STT còn linh kiện
+      nhóm được cộng, mã linh kiện thành loại *Chi tiết* (không tính tiền) (nhận theo STT: nhóm I, II… hoặc nhóm có STT còn linh kiện
       không có);
     - *Gói × N, chi tiết cho 1 bộ* — dòng gói “Phòng họp — SL 2 — đơn giá X” và chi tiết cộng đúng X: chi tiết được nhân
       N (cột **Số bộ**, trống = 1). Báo giá đã nhân sẵn SL ở từng dòng giữ nguyên;
     - *Bỏ dòng cộng nhóm / cộng trang* — “Cộng mục A”, “Cộng trang / Chuyển sang trang sau” chép như dòng hàng;
     - *Bỏ hạng mục tuỳ chọn* — “Tuỳ chọn / Option” in trong bảng nhưng không cộng vào tổng.
     NCC in tổng mà không cách nào khớp: giữ dòng như bản chép để cảnh báo chỉ đúng chỗ lệch. Thẻ NCC ghi “Cách hiểu bảng: …”;
-    trong **Xem / sửa dòng**, ô **Cách hiểu bảng** liệt kê các cách khác (cộng ra bao nhiêu, khớp mấy số NCC ghi) để đổi
+    trong **Xem / sửa báo giá**, ô **Cách hiểu bảng** liệt kê các cách khác (cộng ra bao nhiêu, khớp mấy số NCC ghi) để đổi
     mà không gọi lại AI; dòng *Cộng dòng hàng · NCC ghi · lệch* tính lại ngay khi sửa. Dòng đã sửa tay thì không đổi cách
     hiểu được nữa (đọc lại file để chọn lại). Báo giá đọc trước bản này: bấm *Đọc PDF bằng AI* / *Đọc lại file* lại.
-  - **Ghi nhớ theo NCC**: khi bấm **Đã kiểm tra** và dòng khớp *Trước VAT*, cách hiểu được lưu cho NCC + dạng bảng
+  - **Ghi nhớ theo NCC**: khi bấm **Xác nhận đã kiểm tra** và dòng khớp *Trước VAT*, cách hiểu được lưu cho NCC + dạng bảng
     (cách đọc, STT La Mã, dòng chỉ có SL, VAT từng dòng, dòng tổng — bảng `spend_quote_layouts`). Lần sau cùng NCC, cùng
-    dạng bảng: cách đó được ưu tiên, kể cả khi báo giá không in tổng. Xem / quên mẫu đã học ở **Giải pháp & báo giá →
-    Mẫu báo giá đã học** (`#/solution/layouts`, kèm tỷ lệ báo giá đã kiểm tra tự khớp không sửa tay, theo cách đọc).
+    dạng bảng: cách đó được ưu tiên, kể cả khi báo giá không in tổng. Xem / quên mẫu đã học ở **Mua sắm →
+    Mẫu báo giá đã học** (`#/procure/layouts`, kèm tỷ lệ báo giá đã kiểm tra tự khớp không sửa tay, theo cách đọc).
   - **Đo tỷ lệ tự khớp**: `python -m app.spend.quote_eval tests/fixtures/quotes` (bộ mẫu chuẩn: báo giá thật CMC / SVT /
     HPT + mẫu tổng hợp) hoặc `python -m app.spend.quote_eval --db` trong pod (báo giá đã kiểm tra: tỷ lệ không phải sửa
     tay, theo cách đọc). Gặp kiểu bảng mới: thêm mẫu vào bộ chuẩn, rồi thêm một cách hiểu ở `quote_layout.LAYOUTS`.
