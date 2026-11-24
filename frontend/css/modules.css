@@ -971,3 +971,5 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .sc-check td,.sc-compare td{white-space:normal;}
 .sc-add{margin-top:var(--space-3);}
 @media (max-width:720px){.sc-new,.sc-param-grid,.sc-opt-grid{grid-template-columns:1fr;}}
+.sc-chart{margin-bottom:var(--space-3);}
+.sc-win{align-self:end;min-height:40px;}

@@ -150,7 +150,8 @@ def test_api(app_, admin, editor):
     assert r.status_code == 200, r.text
     d = r.json()
     assert d["layoutLabel"] == "Dell Solutions Configurator"
-    assert editor.post("/api/bom/parse", files={"file": ("a.pdf", b"%PDF-1.7 x")}).status_code == 415
+    assert editor.post("/api/bom/parse", files={"file": ("a.pdf", b"%PDF-1.7 x")}).status_code == 422          # PDF accepted, not readable
+    assert editor.post("/api/bom/parse", files={"file": ("a.docx", b"PK\x03\x04x")}).status_code == 415
     cfg = d["configs"][0]
     cfg["category"] = "storage"
     s = editor.post("/api/bom/summary", json=cfg).json()["summary"]
@@ -283,3 +284,39 @@ def test_excel_per_unit_cost_class_counts_every_unit():
     support = [r for r in raw.iter_rows(min_row=2, values_only=True) if r[8] == "Hỗ trợ / bảo hành theo kỳ"]
     assert [(r[7], r[9], r[10]) for r in support] == [(1600, 60, 3200)]                                   # 1 server × 2 units
     assert wb["BOM"].page_setup.orientation == "portrait"                                             # no list / net split: 8 columns
+
+
+def _pdf_quote() -> bytes:
+    """A vendor quote printed to PDF (text layer, ruled table): one table, the vendor's total row, VAT shown separately."""
+    from app.pdf_kit import html_to_pdf_bytes
+    rows = [("C9300-48P-A", "Catalyst 9300 48-port PoE+, Network Advantage", 2, 8000, 16000),
+            ("CON-SNT-C930048P", "SNTC-8X5XNBD Catalyst 9300 48-port PoE+ (36 Month)", 2, 800, 1600),
+            ("SFP-10G-SR", "10GBASE-SR SFP Module", 8, 900, 7200)]
+    body = "".join(f"<tr><td>{a}</td><td>{b}</td><td>{c}</td><td>{d:,}</td><td>{e:,}</td></tr>" for a, b, c, d, e in rows)
+    html = f"""<html><head><style>table{{border-collapse:collapse}} td,th{{border:1px solid #000;padding:2px}}</style></head>
+      <body><h1>Quote Q-77 (USD)</h1><table><tr><th>Part Number</th><th>Description</th><th>Qty</th>
+      <th>Unit Price</th><th>Total</th></tr>{body}<tr><td></td><td>Sub Total</td><td></td><td></td><td>24,800</td></tr>
+      <tr><td></td><td>VAT 8%</td><td></td><td></td><td>1,984</td></tr></table></body></html>"""
+    return html_to_pdf_bytes(html)
+
+
+def test_pdf_quote_goes_through_the_same_reader():
+    d = bom.parse_pdf(_pdf_quote())
+    assert d["sheet"] == "PDF" and d["statedTotal"] == 24800 and d["currency"] == "USD"
+    assert sum(c["total"] for c in d["configs"]) == 24800
+    items = {i["pn"]: i for c in d["configs"] for i in c["items"]}
+    assert items["CON-SNT-C930048P"]["costClass"] == "support" and items["CON-SNT-C930048P"]["termMonths"] == 36
+    with pytest.raises(bom.BomError):
+        bom.parse_pdf(b"%PDF-1.7 not really")
+    from app.pdf_kit import html_to_pdf_bytes
+    with pytest.raises(bom.BomError, match="không kẻ bảng"):                                       # unruled: not guessed
+        bom.parse_pdf(html_to_pdf_bytes("<html><body><table><tr><td>Description</td><td>Qty</td></tr><tr><td>X</td><td>1</td></tr></table></body></html>"))
+
+
+def test_stated_total_rules():
+    assert bom.stated_total([["", "Cộng tiền hàng", None, 100], ["", "Thuế GTGT 10%", 10], ["", "Tổng cộng", 110]]) == 100
+    assert bom.stated_total([["", "", "Total Price:", "", 44000]]) == 44000
+    assert bom.stated_total([["Solution List Price: $34,700.00"]]) == 34700
+    assert bom.stated_total([["", "Tổng cộng", 110], ["", "VAT", 10]]) is None                # with VAT and no pre-VAT line: unknown
+    assert bom.stated_total([["X-1", "Total Care Essential 3Y", 1, 500]]) is None              # an item, not a total
+    assert bom.parse(cisco_flat_estimate())["statedTotal"] == 44000 and bom.parse(dell_configurator())["statedTotal"] == 34700

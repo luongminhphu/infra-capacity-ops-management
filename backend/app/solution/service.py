@@ -43,6 +43,7 @@ def create(db: Session, parsed: Dict[str, Any], *, file_name: str, user: str) ->
     q = VendorQuote(title=(parsed.get("projectName") or stem or "Báo giá hãng")[:200], vendor=_vendor_guess(parsed), currency=cur,
                     layout=str(parsed.get("layout") or "")[:30] or None, file_name=(file_name or "")[:200] or None,
                     sheet=str(parsed.get("sheet") or "")[:60] or None, warnings=json.dumps(parsed.get("warnings") or [], ensure_ascii=False),
+                    stated_total_minor=to_minor(parsed.get("statedTotal"), cur),
                     created_by=user, updated_by=user)
     db.add(q)
     db.flush()
@@ -84,10 +85,15 @@ def _mult(c: VendorQuoteConfig) -> int:
     return c.qty if c.price_basis == "per_unit" else 1
 
 
-def findings(q: VendorQuote, cfgs: List[tuple]) -> List[Dict[str, Any]]:
-    """What the reviewer should look at before confirming: the reader's warnings, lines without a price, SL × đơn giá ≠ thành tiền."""
+def findings(q: VendorQuote, cfgs: List[tuple], total_minor: int) -> List[Dict[str, Any]]:
+    """What the reviewer should look at before confirming: the reader's warnings, the lines against the vendor's own total,
+    lines without a price, SL × đơn giá ≠ thành tiền."""
     out = [{"code": "READ", "label": "Lưu ý khi đọc", "message": w} for w in json.loads(q.warnings or "[]")]
     slack = 1000 if q.currency == "VND" else 1                       # minor units: 1.000 đ / 1 cent, as quotes.check()
+    if q.stated_total_minor is not None and abs(q.stated_total_minor - total_minor) > slack:
+        out.append({"code": "TOTAL", "label": "Lệch tổng hãng ghi",
+                    "message": f"Cộng các dòng {_fmt(total_minor, q.currency)} ≠ tổng hãng ghi {_fmt(q.stated_total_minor, q.currency)} "
+                               f"(lệch {_fmt(abs(q.stated_total_minor - total_minor), q.currency)})."})
     for c, lines in cfgs:
         missing = [ln for ln in lines if ln.total_minor is None and ln.price_minor is None and not ln.empty]
         if missing:
@@ -129,7 +135,8 @@ def out(db: Session, q: VendorQuote) -> Dict[str, Any]:
            "createdBy": q.created_by, "updatedAt": q.updated_at.isoformat() + "Z",
            "total": from_minor(t["total"], cur), "byClass": [{"key": k, "label": lbl, "amount": from_minor(t[k], cur)}
                                                               for k, lbl in bom.COST_CLASSES if t[k]],
-           "findings": findings(q, cfgs), "configs": [_config_out(c, lines, cur) for c, lines in cfgs],
+           "statedTotal": from_minor(q.stated_total_minor, cur),
+           "findings": findings(q, cfgs, t["total"]), "configs": [_config_out(c, lines, cur) for c, lines in cfgs],
            "categories": [{"key": k, "label": lbl} for k, lbl in bom.CATEGORIES],               # the review selects
            "costClasses": [{"key": k, "label": lbl} for k, lbl in bom.COST_CLASSES]}
 

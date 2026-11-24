@@ -81,7 +81,8 @@ def test_findings_line_arithmetic_and_missing_price():
                     VendorQuoteLine(config_id=c.id, seq=2, description="Rail kit", qty=1),
                     VendorQuoteLine(config_id=c.id, seq=3, description="No OS", qty=1, empty=True)])
         db.flush()
-        f = service.findings(q, service._load(db, q))
+        cfgs = service._load(db, q)
+        f = service.findings(q, cfgs, service.totals(cfgs)["total"])
         assert [x["code"] for x in f] == ["PRICE", "LINE"]
         assert "1 dòng không có giá (Rail kit)" in f[0]["message"] and "4 × 500 ≠ 1.800" in f[1]["message"]
     finally:
@@ -107,7 +108,10 @@ def test_rights_exports_and_delete(app_, admin, editor):
     assert p.status_code == 200 and p.content[:4] == b"%PDF"
     assert editor.delete(f"/api/solution/quotes/{q['id']}").json() == {"ok": True}
     assert editor.get(f"/api/solution/quotes/{q['id']}").status_code == 404
-    assert editor.post("/api/solution/quotes", files={"file": ("a.pdf", b"%PDF-1.7 x")}).status_code == 415
+    assert editor.post("/api/solution/quotes", files={"file": ("a.pdf", b"%PDF-1.7 x")}).status_code == 422
+    from test_bom import _pdf_quote
+    pq = _upload(editor, _pdf_quote(), "Q-77.pdf")
+    assert (pq["total"], pq["statedTotal"], pq["findings"]) == (24800, 24800, [])
     _clean()
 
 
@@ -148,7 +152,7 @@ def test_case_options_capacity_check_against_the_quote(app_, editor):
     assert [o["label"] for o in (a, b, c5)] == ["A", "B", "C"]
     assert a["host"] == {"sockets": 2, "coresPerSocket": 16, "ramGB": 256, "hosts": 2} and a["fromQuote"]["hosts"] == 2
     assert (a["check"]["hostsNeeded"], a["check"]["gap"], a["check"]["level"], a["check"]["binding"]) == (3, -1, "bad", "RAM")
-    assert a["verdict"].startswith("Thiếu 1 host: cần 3, báo giá có 2")
+    assert a["verdict"].startswith("Thiếu 1 host: cần 3, phương án có 2")
     assert (b["check"]["gap"], b["check"]["expandYear"], b["check"]["level"]) == (0, 2, "warn")
     assert round(b["check"]["ramPct"], 1) == 53.3 and round(b["check"]["failure"]["ramPct"], 1) == 80.0 and b["check"]["failure"]["ok"]
     assert (c5["check"]["expandYear"], c5["check"]["level"]) == (None, "ok") and c5["verdict"] == "Đủ cho 5 năm, kể cả N+1, dư 2 host."
@@ -180,3 +184,85 @@ def test_case_validation_lock_and_rights(app_, editor):
     assert editor.post("/api/solution/cases", json={"name": " "}).status_code == 400
     assert editor.delete(f"/api/solution/cases/{c['id']}").json() == {"ok": True}
     _clean_cases()
+
+
+# ---------------------------------------------------------------- S3: TCO + storage, S1: tổng hãng ghi
+def test_tco_schedule_renewals_licence_windows():
+    from app.solution import tco
+    lines = [{"amount": 1000.0, "costClass": "hw", "termMonths": None}, {"amount": 300.0, "costClass": "support", "termMonths": 36},
+             {"amount": 120.0, "costClass": "subscription", "termMonths": 12}, {"amount": 50.0, "costClass": "service", "termMonths": None}]
+    s = tco.schedule(lines, 5, license_year=10.0, one_off_extra=5.0)
+    assert [r["total"] for r in s["yearly"]] == [1485.0, 130.0, 130.0, 230.0, 230.0]   # support 300/36×12 = 100 / year from year 4
+    assert (s["capex"], s["tco"]) == (1055.0, 2205.0)
+    assert tco.hypervisor_license("vmware", 2, 12, 3, 100)["coresTotal"] == 96            # 16 cores per CPU minimum
+    assert tco.hypervisor_license("proxmox", 2, 32, 3, 100)["unit"] == "socket"
+    assert tco.windows_datacenter_packs(1, 4, 2) == 16 and tco.windows_datacenter_packs(2, 24, 3) == 72   # ≥ 16 cores / host
+
+
+def test_case_tco_storage_and_conclusion(app_, editor):
+    """Dell quote (per unit: hw 15.400 + ProSupport 60 tháng 1.600 USD; DAP orchestrator 700 USD / 1 năm), rate 25.000.
+    C = 5 hosts (× 2,5 the 2 quoted): Y1 hw 77.000 × 25.000 = 1.925 tr + Windows 80 packs × 1 tr + ProSupport 8.000 + DAP 700
+    (217,5 tr) + VVF 160 cores × 3 tr = 480 tr → 2.702,5 tr; Y2–5: DAP 17,5 tr + 480 tr → TCO 4.692,5 tr.
+    B = 3 hosts, licence in the quote: 1.155 + 120 + 17,5 = 1.292,5 tr, then 17,5 tr / year → 1.362,5 tr — cheaper, but THEO DÕI
+    (short from year 2, expansion not priced), so C is the answer."""
+    _clean(); _clean_cases()
+    dell = _upload(editor, dell_configurator())
+    srv = next(c for c in dell["configs"] if c["category"] == "server")
+    c = editor.post("/api/solution/cases", json={"name": "TCO"}).json()
+    opt = lambda hosts, **kw: {"platform": "vmware", "quoteIds": [dell["id"]], "hostConfigId": srv["id"], "hosts": hosts, **kw}  # noqa: E731
+    body = {"rowVersion": c["rowVersion"], "vms": [{"name": "APP", "qty": 20, "vcpu": 4, "ramGB": 16, "diskGB": 100}],
+            "options": [opt(None), opt(3), opt(5, costs={"hvMode": "per_core", "hvPrice": 3_000_000, "windows": True, "winPackPrice": 1_000_000})]}
+    r = editor.put(f"/api/solution/cases/{c['id']}", json=body).json()
+    a, b, cc = r["options"]
+    assert a["tco"]["missing"] == "Báo giá bằng USD — nhập tỷ giá của hồ sơ." and r["compare"]["best"] is None
+    r = editor.put(f"/api/solution/cases/{c['id']}", json={"rowVersion": r["rowVersion"], "fxUsdVnd": 25000}).json()
+    a, b, cc = r["options"]
+    assert (cc["tco"]["scale"], cc["tco"]["windowsPacks"], cc["tco"]["license"]["coresTotal"]) == (2.5, 80, 160)
+    assert [round(y["total"]) for y in cc["tco"]["yearly"]] == [2_702_500_000] + [497_500_000] * 4
+    assert round(cc["tco"]["tco"]) == 4_692_500_000 and round(b["tco"]["tco"]) == 1_362_500_000
+    assert r["compare"]["best"] == "C" and r["compare"]["text"].startswith("Phương án C có TCO 5 năm thấp nhất")
+    assert round(r["compare"]["byLabel"]["C"]["perVmMonth"]) == 3_910_417                      # 4.692,5 tr / 20 VM / 60 tháng
+    assert round(r["compare"]["byLabel"]["B"]["vsBestPct"]) == -71
+    # SAN storage: need 20 × 100 GB × 1,2 × 1,25 = 3.000 GB; 2 TB usable is short → CẢNH BÁO
+    r = editor.put(f"/api/solution/cases/{c['id']}", json={"rowVersion": r["rowVersion"],
+                   "options": [{**opt(5), "id": cc["id"], "usableTB": 2}]}).json()
+    (only,) = r["options"]
+    assert (only["storage"]["neededGB"], only["storage"]["ok"], only["check"]["level"]) == (3000, False, "bad")
+    assert "Thiếu storage: cần 3 TB, có 2 TB." in only["verdict"]
+    bad = editor.put(f"/api/solution/cases/{c['id']}", json={"rowVersion": r["rowVersion"], "options": [{**opt(5), "costs": {"hvMode": "x"}}]})
+    assert bad.status_code == 400
+    _clean(); _clean_cases()
+
+
+def test_raw_capacity_and_stated_total_finding():
+    from app.solution.cases import raw_gb
+    assert raw_gb([["Dung lượng thô", "92.16 TB"]], "storage") == 92160
+    assert raw_gb([["Ổ đĩa", "4 × 3.84TB SSD SATA; 2 × 960GB M.2 (BOSS)"]], "server") == 15360    # boot drives left out
+    assert raw_gb([["Ổ đĩa", ""]], "server") is None
+
+
+def test_case_reports_pdf_and_excel(app_, editor):
+    _clean(); _clean_cases()
+    dell = _upload(editor, dell_configurator())
+    srv = next(c for c in dell["configs"] if c["category"] == "server")
+    c = editor.post("/api/solution/cases", json={"name": "Báo cáo"}).json()
+    editor.put(f"/api/solution/cases/{c['id']}", json={"rowVersion": c["rowVersion"], "fxUsdVnd": 25000,
+               "vms": [{"name": "APP", "qty": 20, "vcpu": 4, "ramGB": 16, "diskGB": 100}],
+               "options": [{"platform": "vmware", "quoteIds": [dell["id"]], "hostConfigId": srv["id"], "hosts": 5}]})
+    viewer = _login(app_, "viewer1")
+    p = viewer.get(f"/api/solution/cases/{c['id']}/report.pdf")
+    assert p.status_code == 200 and p.content[:4] == b"%PDF"
+    x = viewer.get(f"/api/solution/cases/{c['id']}/report.xlsx")
+    wb = load_workbook(io.BytesIO(x.content))
+    assert wb.sheetnames == ["So sánh", "TCO theo năm", "Nhu cầu VM"]
+    vals = {r[0]: r[1] for r in wb["So sánh"].iter_rows(values_only=True) if r and r[0]}
+    assert vals["Số host cần (N+x)"] == 3 and vals["Kết luận"] == "AN TOÀN" and round(vals["TCO 5 năm (VND)"]) == 2_212_500_000   # 1.925 + 200 + 17,5 tr, then 17,5 tr / year
+    from app.report_solution import case_html
+    from app.solution import cases
+    db = SessionLocal()
+    try:
+        html = case_html(cases.out(db, db.get(cases.SolutionCase, c["id"])), "<script>x</script>")
+    finally:
+        db.close()
+    assert "<script>x</script>" not in html and "&lt;script&gt;" in html                 # names are escaped
+    _clean(); _clean_cases()

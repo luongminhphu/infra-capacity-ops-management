@@ -32,6 +32,7 @@ class VendorQuote(Base):
     sheet = Column(String(60), nullable=True)
     note = Column(String(1000), nullable=True)          # terms: giao hàng, thanh toán, hiệu lực…
     warnings = Column(Text, nullable=True)              # JSON [str] from the reader
+    stated_total_minor = Column(BigInteger, nullable=True)   # the vendor's own total before VAT (bom.stated_total)
     state = Column(String(8), nullable=False, default="read")
     checked_by = Column(String(255), nullable=True)
     checked_at = Column(DateTime, nullable=True)
@@ -92,6 +93,7 @@ class SolutionCase(Base):
     note = Column(String(1000), nullable=True)
     vms = Column(Text, nullable=False, default="[]")    # JSON [{name, qty, vcpu, ramGB, diskGB, note}] (sizing.VmSpec)
     params = Column(Text, nullable=False, default="{}") # JSON of routers.sizing.ParamsIn (overcommit, HT, headroom, N+x, growth, years)
+    fx_usd_vnd = Column(BigInteger, nullable=True)      # one exchange rate for the whole case (owner decision 23/11/2026)
     row_version = Column(Integer, nullable=False, default=1)
     created_by = Column(String(255), nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
@@ -117,6 +119,8 @@ class SolutionOption(Base):
     cores_per_socket = Column(Integer, nullable=True)
     ram_gb = Column(Integer, nullable=True)
     hosts = Column(Integer, nullable=True)
+    usable_tb = Column(Numeric(12, 2), nullable=True)   # usable storage the option buys (SAN: after RAID / data reduction)
+    costs = Column(Text, nullable=True)                 # JSON {hvMode, hvPrice, windows, winPackPrice} — tco.py inputs, VND
     note = Column(String(1000), nullable=True)
 
 
@@ -134,3 +138,4 @@ _json(VendorQuote.warnings, list, "Lưu ý khi đọc báo giá hãng")
 _json(VendorQuoteConfig.summary, list, "Thông số chính của cấu hình")
 _json(SolutionCase.vms, list, "Danh sách VM của hồ sơ giải pháp", nullable=False)
 _json(SolutionCase.params, dict, "Tham số sizing của hồ sơ giải pháp", nullable=False)
+_json(SolutionOption.costs, dict, "Tham số chi phí của phương án")

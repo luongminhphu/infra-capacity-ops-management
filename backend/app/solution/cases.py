@@ -14,8 +14,9 @@ from sqlalchemy.orm import Session
 
 from .. import platforms, sizing, sizing_advisory
 from ..shared.text import vn_g
-from . import service
-from .models import SolutionCase, SolutionOption, SolutionOptionQuote, VendorQuote, VendorQuoteConfig
+from ..shared.money import from_minor
+from . import service, tco
+from .models import SolutionCase, SolutionOption, SolutionOptionQuote, VendorQuote, VendorQuoteConfig, VendorQuoteLine
 
 MAX_OPTIONS = 4
 LABELS = "ABCD"
@@ -93,16 +94,51 @@ def check(vms: List[sizing.VmSpec], params: sizing.SizingParams, profile: sizing
 
 
 def _verdict(o: Dict[str, Any], years: int) -> str:
-    c = o.get("check")
+    c, st = o.get("check"), o.get("storage") or {}
     if c is None:
         return "Chưa đủ dữ liệu: cần cấu hình host (socket × core, RAM) và số host."
+    short_st = (f" Thiếu storage: cần {vn_g(round(st['neededGB'] / 1000, 1))} TB, có {vn_g(round(st['haveGB'] / 1000, 1))} TB."
+                if st.get("ok") is False else "")
     if c["gap"] < 0:
-        return f"Thiếu {-c['gap']} host: cần {c['hostsNeeded']}, báo giá có {c['hosts']} (tính cả N+{o['redundancy']})."
+        return f"Thiếu {-c['gap']} host: cần {c['hostsNeeded']}, phương án có {c['hosts']} (tính cả N+{o['redundancy']})." + short_st
     if not c["failure"]["ok"]:
-        return f"Đủ số host nhưng mất {o['redundancy']} host thì không gánh được tải."
+        return f"Đủ số host nhưng mất {o['redundancy']} host thì không gánh được tải." + short_st
+    if short_st:
+        return short_st.strip()
     if c["expandYear"] is not None:
         return f"Đủ hiện tại, phải thêm host từ năm thứ {c['expandYear']} (tăng trưởng {vn_g(o['growth'])}% / năm)."
     return f"Đủ cho {years} năm, kể cả N+{o['redundancy']}" + (f", dư {c['gap']} host." if c["gap"] else ".")
+
+
+_SIZE = re.compile(r"(\d+(?:[.,]\d+)?)\s*×\s*(\d+(?:[.,]\d+)?)\s*(TB|GB)\b", re.IGNORECASE)
+
+
+def raw_gb(summary: List[List[str]], category: str) -> Optional[float]:
+    """Raw capacity of ONE unit from bom.summarise rows: storage "Dung lượng thô" "92.16 TB"; server "Ổ đĩa" "4 × 3.84TB SSD…"
+    (boot devices M.2 / BOSS left out). Decimal TB, as vendors print them."""
+    rows = {str(k): str(v) for k, v in summary if isinstance(k, str)}
+    if category == "storage":
+        m = _RAM.match(rows.get("Dung lượng thô") or "")
+        return float(m.group(1).replace(",", ".")) * (1000 if m.group(2).upper() == "TB" else 1) if m else None
+    gb = sum(float(q.replace(",", ".")) * float(v.replace(",", ".")) * (1000 if u.upper() == "TB" else 1)
+             for part in (rows.get("Ổ đĩa") or "").split(";") if not re.search(r"m\.2|boss", part, re.IGNORECASE)
+             for q, v, u in _SIZE.findall(part))
+    return gb or None
+
+
+def _storage(params: sizing.SizingParams, demand: Dict[str, Any], o: SolutionOption, cfgs: List[VendorQuoteConfig],
+             host_cfg: Optional[VendorQuoteConfig], hosts: Optional[int]) -> Dict[str, Any]:
+    """SAN: usable TB typed on the option (RAID / data reduction depend on the array) against the need; the raw TB of the
+    option's storage quotes is shown as a hint. HCI (local): the hosts' disks against the need, which already carries the
+    protection factor (sizing.summarize_demand)."""
+    need = demand["storageNeededGB"]
+    if params.storage_mode == "local":
+        per = raw_gb(json.loads(host_cfg.summary or "[]"), "server") if host_cfg else None
+        have = per * hosts if per and hosts else None
+        return {"mode": "local", "neededGB": need, "rawGB": have, "haveGB": have, "ok": (have >= need) if have and need else None}
+    raw = sum((raw_gb(json.loads(c.summary or "[]"), "storage") or 0) * c.qty for c in cfgs if c.category == "storage") or None
+    have = float(o.usable_tb) * 1000 if o.usable_tb is not None else None
+    return {"mode": "san", "neededGB": need, "rawGB": raw, "haveGB": have, "ok": (have >= need) if have is not None and need else None}
 
 
 def _load(db: Session, case: SolutionCase):
@@ -114,37 +150,91 @@ def _load(db: Session, case: SolutionCase):
     return opts, links
 
 
+def _quote_lines(db: Session, quote_ids: List[int]):
+    """{quote_id: [configs]}, {config_id: [lines]} of the linked quotes — two queries for the whole case."""
+    cfgs: Dict[int, List[VendorQuoteConfig]] = {q: [] for q in quote_ids}
+    lines: Dict[int, List[VendorQuoteLine]] = {}
+    for c in (db.query(VendorQuoteConfig).filter(VendorQuoteConfig.quote_id.in_(quote_ids)).all() if quote_ids else []):
+        cfgs[c.quote_id].append(c)
+        lines[c.id] = []
+    for ln in (db.query(VendorQuoteLine).filter(VendorQuoteLine.config_id.in_(list(lines))).all() if lines else []):
+        lines[ln.config_id].append(ln)
+    return cfgs, lines
+
+
+COSTS_DEFAULT = {"hvMode": "quote", "hvPrice": None, "windows": False, "winPackPrice": None}
+
+
+def _tco(o: SolutionOption, costs: Dict[str, Any], quotes: Dict[int, Dict[str, Any]], qids: List[int], cfgs, lines,
+         host_cfg: Optional[VendorQuoteConfig], host: Dict[str, Any], fx: Optional[int], years: int) -> Dict[str, Any]:
+    """VND amounts of the option's quote lines (× units of per-unit configurations, × host count / quoted count for the host
+    configuration, × the case rate for USD) → tco.schedule, with the hypervisor licence and Windows packs."""
+    if not qids:
+        return {"tco": None, "missing": "Chưa gắn báo giá hãng."}
+    if any(quotes[q]["currency"] == "USD" for q in qids) and not fx:
+        return {"tco": None, "missing": "Báo giá bằng USD — nhập tỷ giá của hồ sơ."}
+    scale = (host["hosts"] / host_cfg.qty) if host_cfg and host["hosts"] else 1.0
+    items = []
+    for q in qids:
+        rate = fx if quotes[q]["currency"] == "USD" else 1
+        for c in cfgs[q]:
+            k = service._mult(c) * (scale if host_cfg and c.id == host_cfg.id else 1.0)
+            for ln in lines[c.id]:
+                if ln.total_minor:
+                    items.append({"amount": (from_minor(ln.total_minor, quotes[q]["currency"]) or 0) * k * rate,
+                                  "costClass": ln.cost_class, "termMonths": ln.term_months})
+    full = all(host.get(x) for x in ("sockets", "coresPerSocket", "hosts"))
+    lic = tco.hypervisor_license(o.platform, host["sockets"], host["coresPerSocket"], host["hosts"],
+                                 costs.get("hvPrice") if costs["hvMode"] == "per_core" else None) if full else None
+    packs = tco.windows_datacenter_packs(host["sockets"], host["coresPerSocket"], host["hosts"]) if full and costs["windows"] else 0
+    win = packs * float(costs.get("winPackPrice") or 0)
+    res = tco.schedule(items, years, license_year=(lic or {}).get("yearlyCost") or 0.0, one_off_extra=win)
+    return {**res, "scale": scale, "license": lic, "windowsPacks": packs, "windowsCost": win, "missing": None}
+
+
 def out(db: Session, case: SolutionCase) -> Dict[str, Any]:
-    """The case, every option with its quotes, host configuration and capacity check, and the quotes / server
-    configurations the editor can pick from — one source for the page (and the S3 report)."""
+    """The case, every option with its quotes, host configuration, capacity / storage check and TCO, the comparison, and
+    the quotes / server configurations the editor can pick from — one source for the page, the PDF and the Excel."""
     opts, links = _load(db, case)
     vms = _vms(case)
     base = sizing.SizingParams(**json.loads(case.params or "{}"))
+    years = base.tco_years
+    demand = sizing.summarize_demand(vms, base)
     quotes = {q["id"]: q for q in service.listing(db)}
+    cfgs, lines = _quote_lines(db, sorted({q for ids in links.values() for q in ids}))
     servers = {c.id: c for c in db.query(VendorQuoteConfig).filter(VendorQuoteConfig.category == "server").all()}
     rows = []
     for o in opts:
         cfg = servers.get(o.host_config_id)
+        qids = sorted(q for q in links[o.id] if q in quotes)
         from_quote = host_profile_of(json.loads(cfg.summary or "[]")) if cfg else {"sockets": None, "coresPerSocket": None, "ramGB": None}
         sockets, cores, ram = o.sockets or from_quote["sockets"], o.cores_per_socket or from_quote["coresPerSocket"], o.ram_gb or from_quote["ramGB"]
         hosts = o.hosts or (cfg.qty if cfg else None)
+        host = {"sockets": sockets, "coresPerSocket": cores, "ramGB": ram, "hosts": hosts}
         params = _params(case, o.platform)
+        costs = {**COSTS_DEFAULT, **json.loads(o.costs or "{}")}
         row = {"id": o.id, "label": o.label, "name": o.name, "platform": o.platform, "platformLabel": platforms.PLATFORMS[o.platform]["label"],
-               "note": o.note, "quoteIds": sorted(links[o.id]), "hostConfigId": o.host_config_id,
-               "set": {"sockets": o.sockets, "coresPerSocket": o.cores_per_socket, "ramGB": o.ram_gb, "hosts": o.hosts},
-               "fromQuote": {**from_quote, "hosts": cfg.qty if cfg else None},
-               "host": {"sockets": sockets, "coresPerSocket": cores, "ramGB": ram, "hosts": hosts},
+               "licenseUnit": platforms.PLATFORMS[o.platform]["license_unit"],
+               "note": o.note, "quoteIds": qids, "hostConfigId": o.host_config_id, "costs": costs,
+               "set": {"sockets": o.sockets, "coresPerSocket": o.cores_per_socket, "ramGB": o.ram_gb, "hosts": o.hosts,
+                       "usableTB": float(o.usable_tb) if o.usable_tb is not None else None},
+               "fromQuote": {**from_quote, "hosts": cfg.qty if cfg else None}, "host": host,
                "redundancy": params.redundancy, "growth": params.annual_growth_pct, "check": None,
-               "quotes": [{k: quotes[q][k] for k in ("id", "title", "vendor", "currency", "total", "state", "stateLabel")}
-                          for q in sorted(links[o.id]) if q in quotes]}
+               "storage": _storage(base, demand, o, [c for q in qids for c in cfgs[q]], cfg, hosts),
+               "quotes": [{k: quotes[q][k] for k in ("id", "title", "vendor", "currency", "total", "state", "stateLabel")} for q in qids],
+               "tco": _tco(o, costs, quotes, qids, cfgs, lines, cfg, host, case.fx_usd_vnd, years)}
         if vms and sockets and cores and ram and hosts:
             prof = sizing.HostProfile(name=f"{sockets}×{cores}C / {ram} GB", sockets=sockets, cores_per_socket=cores, ram_gb=ram)
             row["check"] = check(vms, params, prof, hosts)
-        row["verdict"] = _verdict(row, base.tco_years)
+            if row["storage"]["ok"] is False:
+                row["check"]["level"] = "bad"
+        row["verdict"] = _verdict(row, years)
         rows.append(row)
+    cmp = tco.compare([{"label": r["label"], "level": r["check"]["level"] if r["check"] else "bad", "tco": r["tco"].get("tco")} for r in rows],
+                      demand["vmCount"], demand["vcpu"], years)
     return {"id": case.id, "name": case.name, "customer": case.customer, "note": case.note, "rowVersion": case.row_version,
-            "vms": json.loads(case.vms or "[]"), "params": json.loads(case.params or "{}"),
-            "demand": sizing.summarize_demand(vms, base), "options": rows,
+            "vms": json.loads(case.vms or "[]"), "params": json.loads(case.params or "{}"), "fxUsdVnd": case.fx_usd_vnd,
+            "demand": demand, "options": rows, "compare": cmp, "years": years,
             "createdBy": case.created_by, "updatedAt": case.updated_at.isoformat() + "Z",
             "platforms": [{"key": k, "label": v["label"]} for k, v in platforms.PLATFORMS.items()],
             "quoteChoices": list(quotes.values()),
@@ -177,6 +267,8 @@ def save(db: Session, case: SolutionCase, data: Dict[str, Any], user: str) -> No
         case.vms = json.dumps(data["vms"], ensure_ascii=False)
     if "params" in data:
         case.params = json.dumps(data["params"], ensure_ascii=False)
+    if "fxUsdVnd" in data:
+        case.fx_usd_vnd = _int(data["fxUsdVnd"], 1, 1_000_000, "Tỷ giá (VND / USD)")
     if "options" in data:
         _save_options(db, case, data["options"])
     case.row_version += 1
@@ -189,6 +281,23 @@ def _int(v: Any, lo: int, hi: int, label: str) -> Optional[int]:
     if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
         raise CaseError(f"{label} phải là số nguyên từ {lo} đến {hi}.")
     return v
+
+
+def _num(v: Any, lo: float, hi: float, label: str) -> Optional[float]:
+    if v in (None, ""):
+        return None
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
+        raise CaseError(f"{label} phải là số từ {vn_g(lo)} đến {vn_g(hi)}.")
+    return float(v)
+
+
+def _costs(c: Dict[str, Any]) -> Dict[str, Any]:
+    """Cost inputs of an option (tco.py): hypervisor licence from the quote / per core (VND per unit per year) / none;
+    Windows Server Datacenter packs at a VND price per 2-core pack."""
+    if not isinstance(c, dict) or c.get("hvMode", "quote") not in ("quote", "per_core", "none"):
+        raise CaseError("Cách tính license hypervisor không hợp lệ.")
+    return {"hvMode": c.get("hvMode", "quote"), "hvPrice": _num(c.get("hvPrice"), 0, 1e12, "Giá license / đơn vị / năm (VND)"),
+            "windows": bool(c.get("windows")), "winPackPrice": _num(c.get("winPackPrice"), 0, 1e12, "Giá pack 2 core Windows (VND)")}
 
 
 def _save_options(db: Session, case: SolutionCase, items: Any) -> None:
@@ -224,6 +333,8 @@ def _save_options(db: Session, case: SolutionCase, items: Any) -> None:
         o.cores_per_socket = _int(e.get("coresPerSocket"), 1, 256, "Số core / socket")
         o.ram_gb = _int(e.get("ramGB"), 1, 65536, "RAM / host (GB)")
         o.hosts = _int(e.get("hosts"), 1, 500, "Số host")
+        o.usable_tb = _num(e.get("usableTB"), 0, 1_000_000, "Dung lượng dùng được (TB)")
+        o.costs = json.dumps(_costs(e.get("costs") or {}), ensure_ascii=False)
         db.flush()
         keep.add(o.id)
         db.query(SolutionOptionQuote).filter_by(option_id=o.id).delete()

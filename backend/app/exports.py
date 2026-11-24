@@ -108,6 +108,12 @@ EXPORTS: List[Dict[str, Any]] = [
     {"id": "sol-quote-pdf", "group": "bom", "label": "Báo giá hãng — tóm tắt (PDF)", "format": "pdf",
      "method": "GET", "path": "/api/solution/quotes/{id}/report.pdf", "rx": r"^/api/solution/quotes/\d+/report\.pdf$",
      "feature": "bom", "role": "spend:viewer", "archive": True, "center": ["record:sol-quotes"]},
+    {"id": "sol-case-pdf", "group": "bom", "label": "So sánh phương án & TCO (PDF)", "format": "pdf",
+     "method": "GET", "path": "/api/solution/cases/{id}/report.pdf", "rx": r"^/api/solution/cases/\d+/report\.pdf$",
+     "feature": "bom", "role": "spend:viewer", "archive": True, "center": ["record:sol-cases"]},
+    {"id": "sol-case-xlsx", "group": "bom", "label": "So sánh phương án & TCO (Excel)", "format": "xlsx",
+     "method": "GET", "path": "/api/solution/cases/{id}/report.xlsx", "rx": r"^/api/solution/cases/\d+/report\.xlsx$",
+     "feature": "bom", "role": "spend:viewer", "archive": False, "center": ["record:sol-cases"]},
 ]
 _RX = [(re.compile(e["rx"]), e) for e in EXPORTS]
 

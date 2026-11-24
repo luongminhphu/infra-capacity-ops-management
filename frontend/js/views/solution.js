@@ -28,7 +28,7 @@ async function renderSolQuotesView() {
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Báo giá hãng</div>
         <p class="panel-sub">Lưu quote của hãng ở dạng chuẩn: cấu hình, thông số chính, giá list / % giảm / giá net và loại chi phí từng dòng — đầu vào cho phương án giải pháp và TCO.</p></div></div>
-      ${solCanEdit() ? `<div class="sol-upload">${uiDropzone('solFile', 'Chọn file quote .xlsx', 'Dell Solutions Configurator, Cisco CCW, HPE (One Config / IRIS) hoặc bảng kê thường.', '.xlsx')}</div>` : ''}
+      ${solCanEdit() ? `<div class="sol-upload">${uiDropzone('solFile', 'Chọn file quote .xlsx / .pdf', 'Dell Solutions Configurator, Cisco CCW, HPE (One Config / IRIS) hoặc bảng kê thường; PDF cần có lớp chữ (không phải bản scan).', '.xlsx,.pdf')}</div>` : ''}
       <p class="criteria-status" id="solMsg" role="status"></p>
       ${items.length ? `<div class="table-scroll"><table class="data-table sol-list"><thead><tr><th>Báo giá</th><th>Hãng</th><th>Số báo giá</th><th>Hiệu lực đến</th>
         <th class="num">Cấu hình</th><th class="num">Tổng (chưa VAT)</th><th>Trạng thái</th></tr></thead><tbody>${rows}</tbody></table></div>`
@@ -46,7 +46,7 @@ async function renderSolQuotesView() {
 
 async function solUpload(f) {
   if (!f) return;
-  if (!/\.xlsx$/i.test(f.name)) { solStatus('Chỉ nhận file .xlsx.', 'error'); return; }
+  if (!/\.(xlsx|pdf)$/i.test(f.name)) { solStatus('Chỉ nhận file .xlsx hoặc .pdf.', 'error'); return; }
   solStatus('Đang đọc file…');
   const fd = new FormData(); fd.append('file', f);
   try {
@@ -84,7 +84,7 @@ function solRenderDetail() {
       <div class="verdict tone-rule-${tone}"><div class="verdict-meta">${meta}</div><h2>${esc(headline)}</h2>
         ${q.findings.length ? `<ul class="qt-findings sol-findings">${q.findings.map(x => `<li class="warn"><b>${esc(x.label)}</b> <span>${esc(x.message)}</span></li>`).join('')}</ul>` : ''}</div>
       <div class="kpi-strip-wrap">${uiKpiStrip([
-        { label: 'Tổng báo giá', value: uiMoney(q.total, cur), sub: 'chưa VAT' },
+        { label: 'Tổng báo giá', value: uiMoney(q.total, cur), sub: q.statedTotal === null ? 'chưa VAT · file không ghi tổng' : `chưa VAT · hãng ghi ${uiMoney(q.statedTotal, cur)}` },
         { label: 'Cấu hình', value: uiNumber(q.configs.length), sub: `${uiNumber(q.configs.reduce((s, c) => s + c.qty, 0))} thiết bị / gói` },
         ...q.byClass.slice(0, 3).map(x => ({ label: x.label, value: uiMoney(x.amount, cur), sub: `${uiNumber(q.total ? x.amount / q.total * 100 : 0, 1)}% tổng` })),
       ])}</div>
@@ -235,6 +235,7 @@ async function renderSolCasesView() {
 }
 
 function scPct(v) { return v === null || v === undefined ? '—' : `${uiNumber(v, 1)}%`; }
+const scVnd = (v) => (v === null || v === undefined ? '—' : uiMoney(v, 'VND'));
 /* Year the option needs more hosts; 0 = already short today. */
 function scExpand(k) { return k.expandYear === null ? null : k.expandYear === 0 ? 'Thiếu ngay hiện tại' : `Năm thứ ${uiNumber(k.expandYear)}`; }
 /* Hosts of the option, and the quote's own count when the person typed another one (the quote price is for that count). */
@@ -247,7 +248,8 @@ function scRenderDetail() {
   const worst = lv.includes('ok') ? 'ok' : lv.includes('warn') ? 'warn' : 'bad';
   const ok = c.options.filter(o => o.check && o.check.level === 'ok').map(o => o.label);
   const headline = !c.options.length ? 'Chưa có phương án — thêm phương án A / B / C và gắn báo giá hãng.'
-    : ok.length ? `Phương án ${ok.join(', ')} đủ cho ${years} năm, kể cả N+${c.params.redundancy}.`
+    : c.compare.best ? c.compare.text
+    : ok.length ? `Phương án ${ok.join(', ')} đủ cho ${years} năm, kể cả N+${c.params.redundancy}. ${c.compare.text}`
     : `Chưa phương án nào đủ cho ${years} năm.`;
   const vmRow = (v = {}) => `<tr data-sc-vm><td><input name="name" value="${esc(v.name || '')}" maxlength="120" aria-label="Tên VM"${ro}></td>
     ${['qty', 'vcpu', 'ramGB', 'diskGB'].map(k => `<td class="num"><input name="${k}" type="number" min="0" step="any" value="${esc(v[k] ?? '')}" aria-label="${k}"${ro}></td>`).join('')}
@@ -258,13 +260,18 @@ function scRenderDetail() {
       <div class="panel-head"><div>
         <button class="btn btn-ghost btn-sm" type="button" id="scBack"><i data-lucide="arrow-left"></i>Danh sách hồ sơ</button>
         <div class="panel-title" role="heading" aria-level="2">${esc(c.name)}</div>
-        <p class="panel-sub">${esc([c.customer, `${uiNumber(d.vmCount)} VM`, `${years} năm`].filter(Boolean).join(' · '))}</p></div></div>
+        <p class="panel-sub">${esc([c.customer, `${uiNumber(d.vmCount)} VM`, `${years} năm`].filter(Boolean).join(' · '))}</p></div>
+        <div class="panel-toolbar">
+          <button class="btn btn-ghost btn-sm" type="button" data-sc-dl="report.pdf"><i data-lucide="file-text"></i>PDF so sánh &amp; TCO</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-sc-dl="report.xlsx"><i data-lucide="file-spreadsheet"></i>Excel</button>
+        </div></div>
       <div class="verdict tone-rule-${worst}"><div class="verdict-meta">${uiPill(worst, SC_LEVEL[worst])} Kiểm tra năng lực từng phương án</div><h2>${esc(headline)}</h2>
         ${c.options.length ? `<ul class="verdict-points">${c.options.map(o => `<li><b>${esc(o.label)}${o.name ? ` · ${esc(o.name)}` : ''}</b>: ${esc(o.verdict)}</li>`).join('')}</ul>` : ''}</div>
       <form id="scHead" class="settings-form sol-head" novalidate>
         <label class="field"><span>Tên hồ sơ</span><input name="name" value="${esc(c.name)}" maxlength="200"${ro}></label>
         <label class="field"><span>Khách hàng / dự án</span><input name="customer" value="${esc(c.customer || '')}" maxlength="200"${ro}></label>
         <label class="field"><span>Ghi chú</span><input name="note" value="${esc(c.note || '')}" maxlength="1000"${ro}></label>
+        <label class="field"><span>Tỷ giá (VND / USD)</span><input name="fxUsdVnd" type="number" min="1" max="1000000" step="1" value="${esc(c.fxUsdVnd ?? '')}"${ro}></label>
       </form>
     </section>
     <section class="table-card">
@@ -298,7 +305,8 @@ function scRenderDetail() {
 }
 
 function scOptionCard(o, c, ro) {
-  const k = o.check, q = new Set(o.quoteIds || []);
+  const k = o.check, q = new Set(o.quoteIds || []), st = o.storage, cost = o.costs || { hvMode: 'quote' }, t = o.tco || {};
+  const unit = o.licenseUnit === 'socket' ? 'socket' : 'core';
   const servers = c.serverChoices.filter(s => q.has(s.quoteId));
   const num = (name, label, val, ph, max) => `<label class="field"><span>${label}</span><input name="${name}" type="number" min="1" max="${max}" step="1" value="${esc(val ?? '')}" placeholder="${esc(ph ?? '')}"${ro}></label>`;
   return `<section class="table-card sc-option" data-sc-opt="${o.id || ''}">
@@ -314,6 +322,13 @@ function scOptionCard(o, c, ro) {
       ${num('coresPerSocket', 'Core / socket', o.set && o.set.coresPerSocket, o.fromQuote && o.fromQuote.coresPerSocket, 256)}
       ${num('ramGB', 'RAM / host (GB)', o.set && o.set.ramGB, o.fromQuote && o.fromQuote.ramGB, 65536)}
       ${num('hosts', 'Số host', o.set && o.set.hosts, o.fromQuote && o.fromQuote.hosts, 500)}
+      ${c.params.storage_mode === 'local' ? '' : `<label class="field"><span>Storage dùng được (TB)</span><input name="usableTB" type="number" min="0" step="any"
+        value="${esc(o.set && o.set.usableTB != null ? o.set.usableTB : '')}" placeholder="${st && st.rawGB ? `thô ${uiNumber(st.rawGB / 1000, 1)}` : ''}"${ro}></label>`}
+      <label class="field"><span>License hypervisor</span><select name="hvMode"${ro}>${[['quote', 'Đã có trong báo giá'], ['per_core', `Tính theo ${unit} / năm`], ['none', 'Không tính']]
+        .map(([k2, l]) => `<option value="${k2}"${k2 === cost.hvMode ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="field"><span>Giá license / ${unit} / năm (VND)</span><input name="hvPrice" type="number" min="0" step="any" value="${esc(cost.hvPrice ?? '')}"${ro}></label>
+      <label class="field"><span>Giá pack 2 core Windows DC (VND)</span><input name="winPackPrice" type="number" min="0" step="any" value="${esc(cost.winPackPrice ?? '')}"${ro}></label>
+      <label class="infra-check sc-win"><input type="checkbox" name="windows"${cost.windows ? ' checked' : ''}${ro}> Tính Windows Server Datacenter cho mọi host</label>
     </div>
     <fieldset class="sc-quotes"><legend>Báo giá hãng của phương án</legend>
       ${c.quoteChoices.length ? c.quoteChoices.map(x => `<label class="infra-check"><input type="checkbox" name="quote" value="${x.id}"${q.has(x.id) ? ' checked' : ''}${ro}>
@@ -325,6 +340,10 @@ function scOptionCard(o, c, ro) {
       <tr><th scope="row">Mất ${uiNumber(o.redundancy)} host</th><td>${k.failure.ok ? 'Gánh được' : 'Không gánh được'}: CPU ${scPct(k.failure.cpuPct)} · RAM ${scPct(k.failure.ramPct)} trên ${uiNumber(k.failure.hostsLeft)} host còn lại</td></tr>
       <tr><th scope="row">Tăng trưởng ${uiNumber(o.growth, 1)}% / năm</th><td>${k.expandYear === null ? `Đủ tới hết năm thứ ${uiNumber(k.projection ? k.projection.years : 0)}` : k.expandYear === 0 ? 'Thiếu ngay hiện tại' : `Cần thêm host từ năm thứ ${uiNumber(k.expandYear)}`}
         ${k.projection ? `<span class="muted-sub"> · host cần theo năm: ${k.projection.points.map(p => uiNumber(p.hosts)).join(' → ')}</span>` : ''}</td></tr>
+      ${st ? `<tr><th scope="row">Storage</th><td>cần ${uiNumber(st.neededGB / 1000, 1)} TB · ${st.haveGB ? `có ${uiNumber(st.haveGB / 1000, 1)} TB${st.ok === false ? ' — thiếu' : ''}`
+        : st.mode === 'local' ? 'báo giá không ghi ổ đĩa host' : `chưa nhập dung lượng dùng được${st.rawGB ? ` (báo giá: thô ${uiNumber(st.rawGB / 1000, 1)} TB)` : ''}`}</td></tr>` : ''}
+      <tr><th scope="row">TCO ${uiNumber(c.years)} năm</th><td>${t.tco === null || t.tco === undefined ? esc(t.missing || '—')
+        : `<b>${esc(scVnd(t.tco))}</b> · một lần ${esc(scVnd(t.capex))} · năm cuối ${esc(scVnd(t.recurring))}${t.scale && t.scale !== 1 ? ` · máy chủ × ${uiNumber(t.scale, 2)} theo số host` : ''}${t.windowsPacks ? ` · Windows ${uiNumber(t.windowsPacks)} pack` : ''}${t.license && t.license.yearlyCost ? ` · license ${uiNumber(t.license.coresTotal)} ${esc(t.license.unit)} / năm` : ''}`}</td></tr>
     </tbody></table></div>` : ''}
   </section>`;
 }
@@ -339,9 +358,15 @@ function scCompare(c) {
     [`Mất ${c.params.redundancy} host`, o => cell(o, k => (k.failure.ok ? 'Gánh được' : 'Không gánh được'))],
     ['Phải mở rộng', o => cell(o, k => scExpand(k) || 'Không trong kỳ')],
     ['Kết luận', o => `<td>${o.check ? uiPill(o.check.level, SC_LEVEL[o.check.level]) : '—'}</td>`],
-    ['Báo giá (chưa VAT)', o => `<td>${o.quotes.map(x => esc(uiMoney(x.total, x.currency))).join('<br>') || '—'}</td>`]];
+    ['Báo giá (chưa VAT)', o => `<td>${o.quotes.map(x => esc(uiMoney(x.total, x.currency))).join('<br>') || '—'}</td>`],
+    ['Chi phí một lần', o => `<td>${esc(scVnd(o.tco.capex))}</td>`],
+    [`TCO ${c.years} năm`, o => `<td>${o.tco.tco == null ? esc(o.tco.missing || '—') : `<b>${esc(scVnd(o.tco.tco))}</b>`}</td>`],
+    ['TCO / VM / tháng', o => `<td>${esc(scVnd((c.compare.byLabel[o.label] || {}).perVmMonth))}</td>`],
+    ['So với phương án chọn', o => `<td>${o.label === c.compare.best ? uiTag('Phương án chọn') : scPct((c.compare.byLabel[o.label] || {}).vsBestPct)}</td>`]];
   return `<section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">So sánh phương án</div>
-      <p class="panel-sub">Năng lực theo engine sizing; giá là tổng các báo giá hãng gắn với phương án, cho số máy trong báo giá.</p></div></div>
+      <p class="panel-sub">Năng lực theo engine sizing. TCO bằng VND: báo giá (máy chủ theo số host, USD theo tỷ giá hồ sơ), gia hạn hỗ trợ / subscription
+        sau khi hết kỳ, license; không gồm điện, rack, vận hành. Chỉ phương án đủ cả kỳ mới được chọn.</p></div></div>
+    ${c.options.some(o => o.tco.yearly) ? '<div class="chart-wrap sc-chart"><canvas id="scTcoChart" aria-label="Chi phí luỹ kế theo năm (VND)"></canvas></div>' : ''}
     <div class="table-scroll"><table class="data-table sc-compare"><thead><tr><th></th>${c.options.map(o => `<th>${esc(o.label)}${o.name ? ` · ${esc(o.name)}` : ''}</th>`).join('')}</tr></thead>
       <tbody>${rows.map(([l, f]) => `<tr><th scope="row">${esc(l)}</th>${c.options.map(f).join('')}</tr>`).join('')}</tbody></table></div></section>`;
 }
@@ -353,6 +378,7 @@ function scCollect() {
   SC_PARAMS.forEach(([k]) => { params[k] = n(pf.get(k)); });
   params.tco_years = Number(pf.get('tco_years'));
   return { rowVersion: c.rowVersion, name: head.get('name'), customer: head.get('customer'), note: head.get('note'), params,
+    fxUsdVnd: head.get('fxUsdVnd') === '' ? null : parseInt(head.get('fxUsdVnd'), 10),
     vms: $$('#scVms [data-sc-vm]').map(tr => {
       const v = (k) => tr.querySelector(`[name="${k}"]`).value;
       return { name: v('name').trim(), qty: n(v('qty')) ?? 1, vcpu: n(v('vcpu')) ?? 0, ramGB: n(v('ramGB')) ?? 0, diskGB: n(v('diskGB')) ?? 0, note: v('note').trim() };
@@ -362,13 +388,22 @@ function scCollect() {
       const int = (k) => (v(k) === '' ? null : parseInt(v(k), 10));
       return { id: sec.dataset.scOpt ? +sec.dataset.scOpt : undefined, name: v('name'), platform: v('platform'),
         hostConfigId: v('hostConfigId') ? +v('hostConfigId') : null, sockets: int('sockets'), coresPerSocket: int('coresPerSocket'),
-        ramGB: int('ramGB'), hosts: int('hosts'), quoteIds: $$('[name="quote"]:checked', sec).map(x => +x.value) };
+        ramGB: int('ramGB'), hosts: int('hosts'), quoteIds: $$('[name="quote"]:checked', sec).map(x => +x.value),
+        usableTB: sec.querySelector('[name="usableTB"]') ? n(v('usableTB')) : null,
+        costs: { hvMode: v('hvMode'), hvPrice: n(v('hvPrice')), windows: sec.querySelector('[name="windows"]').checked, winPackPrice: n(v('winPackPrice')) } };
     }) };
 }
 
 function scBind(vmRow) {
   const c = scState.open;
   $('#scBack').onclick = () => { scState.open = null; scState.list = null; renderSolCasesView(); };
+  $$('[data-sc-dl]').forEach(b => { b.onclick = async () => {
+    b.disabled = true;
+    try { await uiDownload(`${API_BASE}/solution/cases/${c.id}/${b.dataset.scDl}`, {}, `phuong-an-tco.${b.dataset.scDl.split('.')[1]}`); }
+    catch (err) { scStatus(err.message, 'error'); }
+    finally { b.disabled = false; }
+  }; });
+  scChart(c);
   if (!solCanEdit()) return;
   const mount = $('#scMount');
   $('#scVmAdd').onclick = () => { $('#scVms').insertAdjacentHTML('beforeend', vmRow()); refreshIcons(); };
@@ -416,4 +451,20 @@ function scBind(vmRow) {
     try { await apiRequest(`/solution/cases/${c.id}`, { method: 'DELETE' }); scState.open = null; scState.list = null; renderSolCasesView(); }
     catch (err) { scStatus(err.message, 'error'); }
   };
+}
+
+/* Cumulative cost per year, one line per priced option (≤ 3 colours + grey, MASTER §8; "Xem bảng" added by uiChartTablePlugin). */
+function scChart(c) {
+  const el = $('#scTcoChart');
+  if (appState.charts.scTco) { appState.charts.scTco.destroy(); appState.charts.scTco = null; }
+  if (!el || typeof Chart === 'undefined') return;
+  const pal = chartPalette(), priced = c.options.filter(o => o.tco.yearly);
+  appState.charts.scTco = new Chart(el, { type: 'line',
+    data: { labels: Array.from({ length: c.years }, (_, i) => `Năm ${i + 1}`),
+      datasets: priced.map((o, i) => ({ label: `${o.label}${o.name ? ` · ${o.name}` : ''}`, data: o.tco.yearly.map(y => Math.round(y.cumulative)),
+        borderColor: chartSeriesColor(i, pal), backgroundColor: chartSeriesColor(i, pal), tension: 0, borderWidth: o.label === c.compare.best ? 3 : 2 })) },
+    options: uiChartBase(pal, { plugins: { legend: { labels: { color: pal.text, boxWidth: 12 } },
+      tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${uiMoney(ctx.parsed.y, 'VND')}` } } },
+      scales: { x: { ticks: { color: pal.axis }, grid: { color: pal.grid } },
+        y: { beginAtZero: true, ticks: { color: pal.axis, callback: (v) => `${uiNumber(v / 1e9, 1)} tỷ` }, grid: { color: pal.grid } } } }) });
 }

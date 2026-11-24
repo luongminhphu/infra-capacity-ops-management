@@ -58,8 +58,9 @@ Một bản ghi = một file quote của một hãng / nhà phân phối:
 - **Kiểm tra**: SL × đơn giá ↔ thành tiền từng dòng, dòng thiếu giá, tổng option ≠ giá thiết bị (lưu ý của bộ đọc BOM).
   Bộ đọc BOM bỏ dòng tổng của hãng nên chưa đối chiếu được với tổng hãng ghi.
 - **Xuất**: Excel chuẩn hiện có + cột thương mại. PDF một trang tóm tắt.
-- **Đầu vào S1: file .xlsx** (Dell Solutions Configurator, Cisco CCW, HPE One Config / IRIS, bảng kê thường). Quote hãng gửi
-  PDF và ghi nhớ cách đọc theo hãng (`spend_quote_layouts`) để lại sau S1 — các công cụ của hãng đều xuất được Excel.
+- **Đầu vào: .xlsx** (Dell Solutions Configurator, Cisco CCW, HPE One Config / IRIS, bảng kê thường) **hoặc PDF có kẻ bảng**
+  (cùng bộ đọc). PDF không kẻ bảng / bản scan: từ chối, không đoán. Không cần ghi nhớ cách đọc theo hãng như báo giá mua sắm
+  (`spend_quote_layouts`): định dạng của công cụ hãng được nhận ra theo cột / dòng tiêu đề, không có nhiều cách hiểu bảng.
 
 ### 3.2 Phương án giải pháp
 
@@ -114,9 +115,9 @@ Tiền lưu số nguyên VND (`shared/money.py`), ngoại tệ lưu kèm tỷ gi
 
 | PR | Nội dung |
 |---|---|
-| S1 | Báo giá hãng: lưu quote đã chuẩn hoá (dùng lại `bom.parse` + engine báo giá), phân loại chi phí, kiểm công thức, xuất Excel / PDF chuẩn, tab mới |
+| S1 | Báo giá hãng: lưu quote đã chuẩn hoá (dùng lại `bom.parse` + engine báo giá), phân loại chi phí, kiểm công thức, xuất Excel / PDF chuẩn, tab mới — **xong**; bổ sung: PDF có kẻ bảng (`bom.parse_pdf`, cùng bộ đọc), tổng hãng ghi (`bom.stated_total`) → phát hiện `TOTAL` |
 | S2 | Hồ sơ giải pháp: nhu cầu VM (tay / Excel), phương án A / B / C, profile host từ quote, kiểm đủ / thiếu bằng `size_profile` + `projection` — **xong** (`solution/cases.py`; hypervisor reserve theo nền tảng của phương án, kỳ đánh giá = số năm TCO) |
-| S3 | License (`platforms.py`, Windows `_packs`) + TCO 3–5 năm + bảng so sánh + kết luận + biểu đồ + PDF / Excel ở Trung tâm báo cáo |
+| S3 | License (`platforms.py`, Windows `_packs`) + TCO 3–5 năm + bảng so sánh + kết luận + biểu đồ + PDF / Excel ở Trung tâm báo cáo — **xong** (`solution/tco.py` thuần; giá host theo số host; storage SAN / HCI; chỉ phương án AN TOÀN được chọn) |
 
 ## 7. Quyết định của chủ sản phẩm (23/11/2026)
 

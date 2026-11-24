@@ -11,6 +11,7 @@ Pipeline (all rule-based; AI is optional, see bom_ai in routers/bom.py):
 Quantities: vendors list component quantities either per unit (Dell) or for all units (HPE). `qtyMode`
 is guessed ("total" when every component quantity is a multiple of the configuration quantity) and can be
 changed by the user; summaries are always per unit."""
+import io
 import re
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -161,15 +162,51 @@ def _items_from(rows: List[List[Any]]) -> Tuple[Optional[int], Dict[str, int], L
 
 # ---------------------------------------------------------------- splitting
 def parse(data: bytes) -> Dict[str, Any]:
-    """Raw BOM bytes → structured preview (dict, JSON-ready). Raises ValueError with a safe message."""
+    """Raw BOM bytes (.xlsx) → structured preview (dict, JSON-ready). Raises ValueError with a safe message."""
     try:
         sheets = read_rows(data)
     except Exception as exc:  # noqa: BLE001 — malformed file
         raise BomError(f"Không đọc được file Excel ({type(exc).__name__}).") from None
+    return parse_sheets(sheets)
+
+
+PDF_MAX_PAGES = 30
+
+
+def parse_pdf(data: bytes) -> Dict[str, Any]:
+    """A vendor quote exported to PDF (text layer, ruled table) → the same reader as Excel: the tables of every page, in
+    order, are one sheet. A scan or an unruled table is refused with a message."""
+    import pdfplumber
+    rows: List[List[Any]] = []
+    text = ""
+    try:
+        with pdfplumber.open(io.BytesIO(data)) as pdf:
+            if len(pdf.pages) > PDF_MAX_PAGES:
+                raise BomError(f"PDF hơn {PDF_MAX_PAGES} trang — xuất quote ra Excel từ công cụ của hãng.")
+            for page in pdf.pages:
+                text += " " + (page.extract_text() or "")[:5000]
+                for table in page.extract_tables():
+                    rows += [[None if c in (None, "") else re.sub(r"-\n", "-", str(c)).replace("\n", " ") for c in r[:MAX_COLS]]   # wrapped "CON-SNT-\nC93…"
+                             for r in table]
+                if len(rows) > MAX_ROWS:
+                    break
+    except BomError:
+        raise
+    except Exception as exc:  # noqa: BLE001 — malformed file
+        raise BomError(f"Không đọc được PDF ({type(exc).__name__}).") from None
+    if not rows:   # shortcut: unruled tables are not guessed (wrapped descriptions split into rows); a ruled table or Excel is asked for
+        raise BomError("PDF không kẻ bảng hoặc là bản scan — xuất quote ra Excel (hoặc PDF có kẻ bảng) từ công cụ của hãng.")
+    out = parse_sheets([("PDF", rows[:MAX_ROWS])])
+    if re.search(r"\busd\b|\$", text, re.IGNORECASE) and not re.search(r"\bvnd\b|đồng", text, re.IGNORECASE):
+        out["currency"] = "USD"                       # the currency is often written in the page heading, outside the table
+    return out
+
+
+def parse_sheets(sheets: List[Tuple[str, List[List[Any]]]]) -> Dict[str, Any]:
     for name, rows in sheets:
         conf = _dell_configurator(name, rows) or _line_quote(name, rows)
         if conf is not None:
-            return conf
+            return {**conf, "statedTotal": _num(stated_total(rows))}
     best = None
     for name, rows in sheets:
         h, m, body = _items_from(rows)
@@ -190,9 +227,46 @@ def parse(data: bytes) -> Dict[str, Any]:
         currency = "USD" if re.search(r"\busd\b|\$", header_text, re.IGNORECASE) else "VND"
     alltext = " ".join(c.title + " " + " ".join(i.desc for i in c.items[:20]) for c in configs[:50]).lower()
     vendor = "HPE" if re.search(r"proliant|\bhpe\b|aruba|alletra|synergy", alltext) else ""
+    rows = next(r for n, r in sheets if n == sheet)
     return {"sheet": sheet, "headerRow": h + 1, "layout": "hpe" if vendor == "HPE" else "generic", "projectName": "",
-            "columns": {k: v + 1 for k, v in m.items()}, "currency": currency,
+            "columns": {k: v + 1 for k, v in m.items()}, "currency": currency, "statedTotal": _num(stated_total(rows)),
             "categories": [{"key": k, "label": lbl} for k, lbl in CATEGORIES], "configs": out_configs, "warnings": warnings}
+
+
+_PRE = re.compile(r"^(sub ?total|tong (cong )?(tien )?(truoc|chua) (vat|thue)|cong (tien hang|truoc thue)|total (before|excl|excluding) (vat|tax)|"
+                  r"solution (list )?price)\b")
+_TOTAL = re.compile(r"^(grand total|total price|quote total|total|tong cong|tong gia tri|tong tien|tong)\b")
+_VAT_ROW = re.compile(r"^(vat|thue( gtgt)?|tax)\b")
+
+
+def stated_total(rows: List[List[Any]]) -> Optional[Decimal]:
+    """The vendor's own total before VAT, to check the lines against: the last "Sub total / Tổng trước VAT / Solution
+    List Price" figure, or — when the quote has no VAT line — the last "Total / Quote Total / Tổng cộng". The figure is
+    the last number on the label's row, or written after the label in the same cell ("Solution List Price: $34,700.00")."""
+    pre = total = None
+    has_vat = False
+    for r in rows:
+        for i, c in enumerate(r):
+            if not isinstance(c, str):
+                continue
+            label, _, tail = c.partition(":")
+            t = norm_text(label)
+            if not t or len(t) > 40:
+                continue
+            kind = "pre" if _PRE.match(t) else "vat" if _VAT_ROW.match(t) else "total" if _TOTAL.match(t) else None
+            if kind is None or (kind == "total" and len(t.split()) > 3):     # "Total Care 3Y …" is an item, not a total
+                continue
+            nums = [d for d in (parse_number(x) for x in r[i + 1:] if x not in (None, "")) if d is not None] or \
+                   [d for d in [parse_number(re.sub(r"[^\d.,]", "", tail))] if tail.strip() and d is not None]
+            if kind == "vat":
+                has_vat = True
+            elif nums:
+                if kind == "pre":
+                    pre = nums[-1]
+                else:
+                    total = nums[-1]
+            break
+    return pre if pre is not None else (total if not has_vat else None)
 
 
 # ---------------------------------------------------------------- Dell Solutions Configurator export

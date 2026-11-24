@@ -261,11 +261,15 @@ cơ sở (năm tài chính = năm đặt hàng, đơn giá tuỳ chọn), rồi 
 
 **Báo giá hãng (Giải pháp & báo giá → Báo giá hãng, `#/solution/quotes`)** — quote của hãng lưu ở dạng chuẩn, làm đầu vào
 cho phương án giải pháp và TCO (thiết kế `docs/design/solution-quotes.md`):
-- Tải file .xlsx (cùng bộ đọc với Chuẩn hoá BOM). Hệ thống đoán **hãng** theo định dạng / model, lưu cấu hình, thông số,
+- Tải file .xlsx hoặc **PDF có kẻ bảng** (cùng bộ đọc với Chuẩn hoá BOM: bảng của mọi trang PDF ghép thành một sheet; chữ "USD"
+  ở tiêu đề trang được dùng để đoán tiền tệ). PDF không kẻ bảng hoặc bản scan bị từ chối kèm hướng dẫn xuất Excel — không đoán
+  bảng từ căn lề chữ vì mô tả xuống dòng làm lệch số liệu. Hệ thống đoán **hãng** theo định dạng / model, lưu cấu hình, thông số,
   dòng hàng với giá list / % giảm / giá net, loại chi phí và số tháng. Tiền lưu theo tiền tệ gốc của quote (USD / VND); tỷ giá
   đặt ở hồ sơ giải pháp, một tỷ giá cho cả hồ sơ.
-- **Cần xem trước khi xác nhận**: lưu ý của bộ đọc (vd tổng option khác giá 1 máy trên file Dell), dòng không có giá,
-  SL × đơn giá ≠ thành tiền (lệch quá 1.000 đ / 1 cent).
+- **Tổng hãng ghi**: bộ đọc lấy tổng trước VAT hãng in trên file — "Sub total / Tổng trước VAT / Solution List Price", hoặc
+  "Total / Quote Total / Tổng cộng" khi file không có dòng VAT (mô tả hàng như "Total Care 3Y" không bị nhận nhầm).
+- **Cần xem trước khi xác nhận**: lưu ý của bộ đọc (vd tổng option khác giá 1 máy trên file Dell), **cộng các dòng ≠ tổng hãng
+  ghi**, dòng không có giá, SL × đơn giá ≠ thành tiền (lệch quá 1.000 đ / 1 cent).
 - Sửa được: tên, hãng, nhà phân phối, số / ngày / hiệu lực báo giá, điều khoản; tên, đầu mục, số lượng, cách ghi SL linh kiện
   của từng cấu hình (hộp thông số tính lại); loại chi phí và số tháng từng dòng. Giá không sửa ở đây — file của hãng là gốc, sai
   thì tải lại. Mỗi lần lưu đưa báo giá về *Chờ kiểm tra*; bấm **Xác nhận đã kiểm tra** khi đã đọc lại.
@@ -287,9 +291,23 @@ cho phương án giải pháp và TCO (thiết kế `docs/design/solution-quotes
   dùng CPU / RAM với số host của phương án, mất x host còn gánh được không, số host cần theo từng năm khi tăng trưởng
   (`projection`) → năm phải mở rộng. Mức: **AN TOÀN** đủ hết kỳ · **THEO DÕI** đủ hiện tại, thiếu trước khi hết kỳ ·
   **CẢNH BÁO** thiếu ngay hoặc mất x host thì không gánh được.
+- **Storage**: SAN — nhập *Storage dùng được (TB)* của phương án (sau RAID / giảm dữ liệu, tuỳ mảng), so với nhu cầu (disk × dự
+  phòng × phần dư storage); dung lượng thô của báo giá storage (hộp thông số "Dung lượng thô") hiện làm gợi ý. HCI (storage
+  local) — cộng ổ đĩa của các host trong báo giá (bỏ M.2 / BOSS) so với nhu cầu đã gồm hệ số bảo vệ. Thiếu storage → CẢNH BÁO.
+- **Chi phí & TCO** (VND, kỳ 3 / 5 năm; quyết định 23/11/2026: không tính điện / rack / vận hành, **một tỷ giá cho cả hồ sơ**):
+  - dòng báo giá trả ở năm 1; báo giá USD × tỷ giá hồ sơ (chưa nhập tỷ giá thì TCO báo thiếu);
+  - cấu hình host **theo số host của phương án** (báo giá 2 máy, phương án 5 host → × 2,5); thiết bị khác giữ nguyên;
+  - hỗ trợ / license theo kỳ: phủ ⌈số tháng / 12⌉ năm, hết kỳ thì gia hạn mỗi năm theo giá năm của dòng (không tăng giá —
+    giá gia hạn thật khác thì sửa số tháng / thêm dòng); dòng không ghi số tháng coi là 12 tháng;
+  - license hypervisor: *Đã có trong báo giá* / *Tính theo core (socket với nền tảng tính theo socket) / năm* (tối thiểu 16 core /
+    CPU theo nền tảng) / *Không tính*;
+  - Windows Server Datacenter (tuỳ chọn): mọi core vật lý của mọi host, ≥ 8 core / CPU, ≥ 16 core / host, pack 2 core, một lần.
 - **So sánh phương án**: bảng cạnh nhau (nền tảng, cấu hình, số host / cần, core · RAM, mức dùng, N+x, năm mở rộng, kết luận, tổng
-  báo giá). Kết luận của hồ sơ theo phương án tốt nhất. Giá là tổng báo giá cho số máy trong báo giá — số host nhập tay khác thì ghi
-  "(báo giá N)"; chi phí theo năm và TCO ở bước sau (S3).
+  báo giá, chi phí một lần, TCO, TCO / VM / tháng, % so với phương án chọn) và biểu đồ chi phí luỹ kế theo năm (có *Xem bảng*).
+  **Phương án chọn = TCO thấp nhất trong các phương án AN TOÀN** (đủ cả kỳ): phương án CẢNH BÁO thiếu ngay, phương án THEO DÕI phải
+  mua thêm host giữa kỳ mà TCO chưa gồm phần đó — không bao giờ là "rẻ nhất".
+- **Xuất**: *PDF so sánh & TCO* (kết luận, so sánh kỹ thuật, chi phí & TCO + biểu đồ luỹ kế, nhu cầu & giả định, báo giá gắn) và
+  *Excel* (So sánh · TCO theo năm có công thức cộng · Nhu cầu VM); có lối tắt ở Trung tâm báo cáo → *Báo cáo theo hồ sơ*.
 - Quyền như Báo giá hãng (vai trò Chi phí). Lưu một lần bằng *Lưu & tính lại* (có khoá phiên bản).
 
 Mục và tab của module đang tắt (Cài đặt → Tính năng) hoặc không đủ quyền (vai trò Chi phí) sẽ tự ẩn.
@@ -332,7 +350,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel) |
 | Backup & DR | Hiện trạng Backup (PDF), thống kê backup (Excel), Khôi phục & DR (PDF + Excel) |
 | **Bằng chứng ISO 27001** (chỉ admin) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói |
-| Tài chính | Tổng quan ngân sách (PDF + Excel); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau, Cải tạo, Báo giá, BOM, Báo giá hãng — mỗi hồ sơ xuất từ trang của nó |
+| Tài chính | Tổng quan ngân sách (PDF + Excel); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau, Cải tạo, Báo giá, BOM, Báo giá hãng, Phương án & TCO — mỗi hồ sơ xuất từ trang của nó |
 
 - **Quy tắc:** tính năng nào có báo cáo (PDF / Excel / CSV) thì báo cáo đó cũng có ở đây. Báo cáo của một hồ sơ (kế hoạch, cải tạo,
   báo giá, BOM) được dẫn tới trang của hồ sơ qua thẻ *Báo cáo theo hồ sơ*. Test tự động chặn file xuất mới chưa gom về trang này.

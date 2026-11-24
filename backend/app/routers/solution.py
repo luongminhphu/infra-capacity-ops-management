@@ -8,7 +8,7 @@ from fastapi import APIRouter, Body, Depends, File, HTTPException, Request, Uplo
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy.orm import Session
 
-from .. import excel_bom, report_solution
+from .. import excel_bom, excel_solution, report_solution
 from ..database import get_db
 from ..downloads import attachment, stamp
 from ..features import require_feature
@@ -166,3 +166,15 @@ def delete_case(cid: int, db: Session = Depends(get_db), user: User = Depends(re
     db.delete(_case(db, cid))
     db.commit()
     return {"ok": True}
+
+
+@router.get("/cases/{cid}/report.pdf")
+def case_pdf(cid: int, db: Session = Depends(get_db), user: User = Depends(require_spend("viewer"))):
+    c = _case(db, cid)
+    return attachment(report_solution.build_case_pdf(cases.out(db, c), user.username), f"phuong-an-tco-{c.id}-{stamp()}.pdf")
+
+
+@router.get("/cases/{cid}/report.xlsx")
+def case_xlsx(cid: int, db: Session = Depends(get_db), user: User = Depends(require_spend("viewer"))):
+    c = _case(db, cid)
+    return attachment(excel_solution.build(cases.out(db, c)), f"phuong-an-tco-{c.id}-{stamp()}.xlsx")

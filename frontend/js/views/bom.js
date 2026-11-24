@@ -39,12 +39,12 @@ function renderBomView() {
   mount.innerHTML = `
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Chuẩn hoá BOM</div>
-        <p class="panel-sub">Tải file Excel BOM thô — Dell Solutions Configurator, Cisco CCW, HPE hoặc bảng kê thông thường. Hệ thống gom theo đầu mục, tóm tắt thông số mỗi cấu hình (CPU, RAM, ổ đĩa, cổng mạng, HBA, license…) và xuất file Excel trình bày chuẩn, có công thức tổng.</p></div></div>
+        <p class="panel-sub">Tải file BOM thô (Excel, hoặc PDF có lớp chữ) — Dell Solutions Configurator, Cisco CCW, HPE hoặc bảng kê thông thường. Hệ thống gom theo đầu mục, tóm tắt thông số mỗi cấu hình (CPU, RAM, ổ đĩa, cổng mạng, HBA, license…) và xuất file Excel trình bày chuẩn, có công thức tổng.</p></div></div>
       <div class="settings-form bom-form">
         <label class="dropzone sp-span2" id="bomDrop">
-          <input type="file" id="bomFile" accept=".xlsx" class="sr-only">
+          <input type="file" id="bomFile" accept=".xlsx,.pdf" class="sr-only">
           <i data-lucide="file-spreadsheet" aria-hidden="true"></i>
-          <span class="dz-main">${d ? `<b>${esc(d.fileName)}</b> — chọn file khác` : '<b>Chọn file BOM .xlsx</b> hoặc kéo thả vào đây'}</span>
+          <span class="dz-main">${d ? `<b>${esc(d.fileName)}</b> — chọn file khác` : '<b>Chọn file BOM .xlsx / .pdf</b> hoặc kéo thả vào đây'}</span>
           <span class="dz-sub">Dell Solutions Configurator, Cisco CCW, HPE hoặc bảng kê thường. File chỉ đọc để xem trước, không lưu trên máy chủ.</span>
         </label>
         ${field('bomName', 'Tên dự án', p.name, 'maxlength="120"')}
@@ -103,7 +103,7 @@ function bomBind() {
   const d = bomState.data;
   const readFile = async (f) => {
     if (!f) return;
-    if (!/\.xlsx$/i.test(f.name)) { bomStatus('Chỉ nhận file .xlsx.', 'error'); return; }
+    if (!/\.(xlsx|pdf)$/i.test(f.name)) { bomStatus('Chỉ nhận file .xlsx hoặc .pdf.', 'error'); return; }
     bomReadProject();
     bomStatus('Đang đọc file…');
     const fd = new FormData(); fd.append('file', f);
