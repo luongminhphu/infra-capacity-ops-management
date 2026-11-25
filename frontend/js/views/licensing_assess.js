@@ -60,10 +60,8 @@ function renderLicAssess() {
   const ov = LIC_STATUS[a.overallStatus] || { cls: 'na', label: a.overallStatus };
   const pill = (stt) => { const m = LIC_STATUS[stt] || { cls: 'na', label: stt }; return { cls: m.cls, text: m.label }; };
   return `${snapBanner}
-    <section class="verdict tone-rule-${esc(ov.cls)}" aria-label="Kết luận license">
-      <div class="verdict-meta">${licPill(a.overallStatus)}<span>${esc(a.totals.hosts)} host · ${licNum(a.totals.physicalCores)} core vật lý · ${esc(a.totals.vms)} VM · ${esc(a.totals.windowsServerVms)} Windows Server${a.totals.unknownVms ? ` · ${esc(a.totals.unknownVms)} chưa rõ HĐH` : ''}</span></div>
-      <h2>${esc(licVerdictText(a, ov))}</h2>
-    </section>
+    ${uiVerdictBand(ov.cls, `${licPill(a.overallStatus)}<span>${esc(a.totals.hosts)} host · ${licNum(a.totals.physicalCores)} core vật lý · ${esc(a.totals.vms)} VM · ${esc(a.totals.windowsServerVms)} Windows Server${a.totals.unknownVms ? ` · ${esc(a.totals.unknownVms)} chưa rõ HĐH` : ''}</span>`,
+      esc(licVerdictText(a, ov)), '', 'Kết luận license')}
     ${scopeBanner}
     <div class="kpi-strip-wrap">${uiKpiStrip([
       { label: 'VMware per-core', valueHtml: `${licNum(vm.demandCores)}<small>core</small>`, subHtml: `Có ${licNum(vm.entitledCores)} · thiếu <b>${licNum(vm.shortfallCores)}</b>`, status: pill(vm.status), pct: null,

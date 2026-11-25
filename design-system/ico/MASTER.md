@@ -132,6 +132,11 @@ Nguồn: `--domain product` “Status Page” (status green + incident red + mai
   quá 3 select hiện cùng lúc”; vòng 2 PR8.
 - **Khối kết luận**: vạch trạng thái 4 px + trạng thái + một câu (Be Vietnam Pro 28–36 px trên web, Inter trên PDF,
   `text-wrap:balance`) + câu dẫn. Nguồn: quyết định 16/11/2026 (khối kết luận của hướng B).
+  - **Hai cột từ 1360 px** (critique 25/11/2026: khối dừng ở 44ch, bỏ trống tới 940 px bên phải): trái = trạng thái + câu;
+    phải (vạch mảnh ngăn) = ý bằng chứng + **việc cần làm tiếp** (nút "Xử lý N việc mở", cùng số với badge menu). Hẹp hơn:
+    xếp dọc. Mọi trang dựng qua `uiVerdict` / `uiVerdictBand` (`ui.js`); không viết HTML khối kết luận bằng tay.
+  - **Không nói số hai lần**: ý trong khối kết luận chỉ mang thứ dải KPI ngay dưới chưa có (nguyên nhân, xu hướng, việc cần làm);
+    con số đã có ô KPI thì để ở ô KPI. Cùng một đối tượng đếm theo hai cách thì ghi rõ danh từ ("17 VM có snapshot · 12 tồn lâu").
 - Co giãn theo **container query** cho khối; breakpoint trang chỉ còn 640 và 1024. Nguồn: `modern-web-guidance` “size-aware-styling”.
 
 ### Form, nhãn và độ dài chữ

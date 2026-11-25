@@ -57,7 +57,7 @@ function renderCapacityKpis() {
   const worst = combineStatus(cpuStatus, ramStatus, ...(appState.policy.includeStorage ? [dsStatus] : []));
   const sentence = worst.cls === 'ok' ? 'Capacity an toàn: CPU và RAM còn dưới 80 % ngưỡng overcommit.'
     : `Capacity ${worst.text.toLowerCase()}: CPU ${fmtNum(model.cpuPct, 0)} %, RAM ${fmtNum(model.ramPct, 0)} % của ngưỡng overcommit.`;
-  box.innerHTML = uiVerdict(worst.cls, `${fmtInt(model.hostCount)} host · ${fmtInt(model.vmCount)} VM trong phạm vi`, sentence, [], 'Kết luận capacity')
+  box.innerHTML = uiVerdict(worst.cls, 'Overcommit CPU / RAM trong phạm vi', sentence, [], 'Kết luận capacity')   // host / VM counts: KPI strip
     + uiKpiStrip(cards.map(c => ({ label: c.label, valueHtml: c.value, sub: c.sub, pct: c.pct, status: c.status, muted: c.muted, tip: c.tip })));
   // The sidebar "Capacity N" counts open inbox items (resource contention): they raise the verdict, and the line under it
   // repeats the badge's number, so the page never reads AN TOÀN next to a CẢNH BÁO badge.
@@ -65,7 +65,7 @@ function renderCapacityKpis() {
     const worse = items.filter(i => i.source === 'contention' && (UI_LEVEL_RANK[i.level] ?? 9) < (UI_LEVEL_RANK[worst.cls] ?? 9));
     if (!worse.length) return;
     const lv = uiWorst(...worse.map(i => i.level));
-    box.querySelector('.verdict').outerHTML = uiVerdict(lv, `Nghẽn: ${(UI_LEVELS[lv] || [])[1] || ''} · Overcommit: ${worst.text} · ${fmtInt(model.hostCount)} host · ${fmtInt(model.vmCount)} VM`,
+    box.querySelector('.verdict').outerHTML = uiVerdict(lv, `Nghẽn tài nguyên ${String((UI_LEVELS[lv] || [])[1] || '').toLowerCase()} · overcommit ${worst.text.toLowerCase()}`,
       `Overcommit ${worst.text.toLowerCase()}, nhưng ${fmtInt(worse.length)} VM / host đang nghẽn tài nguyên (CPU ready, co-stop, độ trễ disk).`, [], 'Kết luận capacity');
   });
 }
