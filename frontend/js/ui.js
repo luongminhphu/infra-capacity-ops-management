@@ -580,12 +580,19 @@ function uiVerdictPoints(points) {
     ? `<details class="verdict-more"><summary>Thêm ${points.length - 3} ý</summary><ul class="verdict-points">${points.slice(3).map(li).join('')}</ul></details>` : ''}`;
 }
 
+/* Verdict band (MASTER §1): main = status + one sentence; aside = the evidence the KPI strip does not show and the next step.
+   Two columns from 1360 px — the band used to stop at 44ch and leave up to 940 px empty on the right (critique 25/11/2026);
+   stacked below. HTML arguments are already escaped by the caller. The aside stays empty (no whitespace) when there is
+   nothing to put in it, so the band keeps one column. */
+function uiVerdictInner(metaHtml, h2Html, asideHtml) {
+  return `<div class="verdict-main"><div class="verdict-meta">${metaHtml}</div><h2>${h2Html}</h2></div><div class="verdict-aside">${asideHtml || ''}</div>`;
+}
+function uiVerdictBand(cls, metaHtml, h2Html, asideHtml, label) {
+  return `<section class="verdict tone-rule-${esc(cls)}" aria-label="${esc(label || 'Kết luận')}">${uiVerdictInner(metaHtml, h2Html, asideHtml)}</section>`;
+}
 function uiVerdict(level, meta, sentence, points, label) {
   const [cls, word] = UI_LEVELS[level] || UI_LEVELS.info;
-  return `<section class="verdict tone-rule-${esc(cls)}" aria-label="${esc(label || 'Kết luận')}">
-      <div class="verdict-meta">${uiPill(cls, word)}${meta ? `<span>${esc(meta)}</span>` : ''}</div>
-      <h2>${esc(sentence)}</h2>
-      ${uiVerdictPoints(points)}</section>`;
+  return uiVerdictBand(cls, `${uiPill(cls, word)}${meta ? `<span>${esc(meta)}</span>` : ''}`, esc(sentence), uiVerdictPoints(points), label);
 }
 
 /* uiKpiStrip: one joined band of KPIs (label, value, small unit, sub, optional bullet + status pill). */

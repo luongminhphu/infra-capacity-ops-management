@@ -12,5 +12,6 @@ node_modules/
 graphify-out/
 # Impeccable local state (per-developer consent / config, engine cache)
 .impeccable/config.local.json
+.impeccable/live/
 # Per-developer Claude Code settings (Impeccable hook wiring from /impeccable hooks on)
 .claude/settings.local.json

@@ -140,7 +140,8 @@ function infraKpis() {
   return uiKpiStrip([
     { label: 'Datastore', valueHtml: `${fmtInt(ds.total)}<small>datastore</small>`,
       subHtml: ds.soonestFullDays !== null ? `Đầy sớm nhất sau <b>${fmtInt(ds.soonestFullDays)}</b> ngày` : 'Chưa đủ lịch sử để dự báo', status: dsStatus },
-    { label: 'Snapshot VM', valueHtml: `${fmtInt(sn.vms)}<small>VM</small>`, subHtml: `${fmtNum(sn.sizeGB, 0)} GB dữ liệu snapshot`,
+    // "17 VM có snapshot · 12 tồn lâu": the verdict and the inbox count the old ones, this cell all of them — say which is which
+    { label: 'Snapshot VM', valueHtml: `${fmtInt(sn.vms)}<small>VM có snapshot</small>`, subHtml: `${fmtInt(sn.crit + sn.bad)} tồn lâu · ${fmtNum(sn.sizeGB, 0)} GB dữ liệu snapshot`,
       status: sn.crit ? { cls: 'crit', text: `${sn.crit} VƯỢT NGƯỠNG` } : sn.bad ? { cls: 'bad', text: `${sn.bad} CẢNH BÁO` } : { cls: 'ok', text: 'AN TOÀN' } },
     { label: 'Alarm vCenter', valueHtml: `${fmtInt(al.total)}<small>alarm</small>`, subHtml: `${fmtInt(al.red)} đỏ · ${fmtInt(al.unacknowledged)} chưa xác nhận`,
       status: al.red ? { cls: 'crit', text: `${al.red} VƯỢT NGƯỠNG` } : al.total ? { cls: 'bad', text: `${al.total} CẢNH BÁO` } : { cls: 'ok', text: 'AN TOÀN' } },

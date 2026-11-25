@@ -190,10 +190,13 @@ function bkFindingsTable(findings) {
 
 /* Conclusion first (MASTER §6): the verdict sentence comes from the backend (backup/analysis.verdict, same as the PDF);
    the rule headline (" · " clauses) becomes the points. Nothing to act on: the first clause is the sentence. */
+// Clauses already shown as a KPI cell under the verdict (success rate, client RPO, VM coverage, disk pool): not repeated as points.
+const BK_KPI_CLAUSE = /tỷ lệ backup thành công|client đạt rpo|độ phủ|disk pool/i;
 function bkVerdict(s, r) {
   const parts = String(s.headline || '').split(' · ').map(x => x.trim()).filter(Boolean);
   const head = s.verdict || parts.shift() || '';
-  return uiVerdict(r.cls, s.period ? `${s.period.days} ngày qua` : '', `${head.replace(/\.$/, '')}.`, parts.map(x => x.replace(/\.$/, '')), 'Kết luận backup');
+  return uiVerdict(r.cls, s.period ? `${s.period.days} ngày qua` : '', `${head.replace(/\.$/, '')}.`,
+    parts.filter(x => !BK_KPI_CLAUSE.test(x)).map(x => x.replace(/\.$/, '')), 'Kết luận backup');
 }
 
 function bkOverview(s) {

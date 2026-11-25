@@ -218,16 +218,13 @@ function homeRender() {
   const views = HOME_VIEWS.map(([k, t]) => `<button class="hm-view" type="button" data-home-view="${k}" aria-pressed="${homeState.view === k}">${esc(t)}${
     k === 'open' ? ` <span class="n">${esc(homeCounts(d.items).total)}</span>` : k === 'mine' ? ` <span class="n">${esc(mine)}</span>` : k === 'unassigned' ? ` <span class="n">${esc(unassigned)}</span>` : ''}</button>`).join('');
   $('#homeMount').innerHTML = `
-    <section class="hm-verdict tone-rule-${esc(v.tone)}" aria-labelledby="hmVerdict">
-      <div class="hm-verdict-meta">${uiPill(v.tone, v.label)}<span>Mức cao nhất trong việc mới</span>
+    ${uiVerdictBand(v.tone, `${uiPill(v.tone, v.label)}<span>Mức cao nhất trong việc mới</span>
         <button class="link-btn" type="button" data-home-jump>Đến danh sách việc</button>
-        ${homeState.aiOn ? '<button class="btn btn-ghost btn-sm" type="button" data-home-ai><i data-lucide="sparkles"></i>AI tóm tắt hôm nay</button>' : ''}</div>
-      <h2 id="hmVerdict">${esc(v.text)}</h2>
-      ${v.backlog ? `<p class="hm-lead">${esc(v.backlog)}</p>` : ''}
-      ${b && b.available ? `<p class="hm-lead hm-lead-exec">${b.overall ? `Overcommit ${esc(String(b.overall.text || '').toLowerCase())}: ` : ''}${esc(b.headline || '')}${
+        ${homeState.aiOn ? '<button class="btn btn-ghost btn-sm" type="button" data-home-ai><i data-lucide="sparkles"></i>AI tóm tắt hôm nay</button>' : ''}`,
+      esc(v.text),
+      `${v.backlog ? `<p class="hm-lead">${esc(v.backlog)}</p>` : ''}${b && b.available ? `<p class="hm-lead hm-lead-exec">${b.overall ? `Overcommit ${esc(String(b.overall.text || '').toLowerCase())}: ` : ''}${esc(b.headline || '')}${
         nContention ? ` Riêng ${esc(fmtInt(nContention))} VM / host đang nghẽn tài nguyên: <button class="link-btn" type="button" data-nav-link="cap-contention">xem nghẽn</button>.` : ''}
-        <button class="link-btn" type="button" data-nav-link="executive">Xem điều hành</button></p>` : ''}
-    </section>
+        <button class="link-btn" type="button" data-nav-link="executive">Xem điều hành</button></p>` : ''}`, 'Kết luận hôm nay')}
     <div id="homeAiBrief"></div>
     ${domains}
     ${d.error ? uiError(d.error, 'data-home-refresh') : ''}
@@ -381,11 +378,13 @@ function homeVerdictInbox(box, onItems) {   // the line under a page verdict: op
     if (onItems) onItems(items);
     const v = box.matches('.verdict') ? box : box.querySelector('.verdict');
     if (!items.length || !v || v.querySelector('.verdict-inbox')) return;
-    // one link (the per-source split lives in the page's tabs); "tách thành" ties the badge's unit to the verdict's,
-    // and a grouped row of N objects says so, so "2 việc" next to "4 alarm" adds up
+    // The next step, last in the band's aside (critique 25/11/2026: it was a link at the end of a sentence). Same number as
+    // the sidebar badge; a grouped row of N objects says so, so "2 việc" next to "4 alarm" adds up.
     const obj = items.reduce((n, i) => n + (i.objects || 1), 0), fresh = items.filter(i => i.fresh).length;
-    v.insertAdjacentHTML('beforeend', `<p class="verdict-inbox">Hộp việc tách thành <a href="#/home">${esc(fmtInt(items.length))} việc mở</a>${
-      obj > items.length ? ` (${esc(fmtInt(obj))} đối tượng)` : ''}; ${fresh ? `${esc(fmtInt(fresh))} mới trong 24 giờ` : 'đều tồn đọng từ trước'}.</p>`);
+    (v.querySelector('.verdict-aside') || v).insertAdjacentHTML('beforeend', `<p class="verdict-inbox"><a class="btn btn-ghost btn-sm" href="#/home">Xử lý ${
+      esc(fmtInt(items.length))} việc mở<i data-lucide="arrow-right"></i></a><span>${obj > items.length ? `${esc(fmtInt(obj))} đối tượng · ` : ''}${
+      fresh ? `${esc(fmtInt(fresh))} mới trong 24 giờ` : 'đều tồn đọng từ trước'}</span></p>`);
+    refreshIcons();
   };
   const s = homeInboxShared;
   if (s && s.data && Date.now() - s.at <= 30000) fill(s.data);        // same copy as the badges: no request, no flicker

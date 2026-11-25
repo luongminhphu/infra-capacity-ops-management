@@ -40,6 +40,15 @@ async function renderIncidentsView() {
   } catch (err) { mount.innerHTML = uiError(err.message); }
 }
 
+/* Right of the verdict sentence: how fast incidents are handled this month and where they cluster (the tables below
+   carry the detail). Nothing to say → no points, the band keeps one column. */
+function incVerdictPoints(stats, ranked) {
+  const m = stats.byMonth[stats.byMonth.length - 1], top = ranked && stats.topCis[0];
+  const speed = [m && m.mttaMin != null ? `MTTA ${incDuration(m.mttaMin)}` : '', m && m.mttrMin != null ? `MTTR ${incDuration(m.mttrMin)}` : ''].filter(Boolean);
+  return [m && m.incidents ? `Tháng ${m.key.split('-').reverse().join('/')}: ${fmtInt(m.incidents)} sự cố${speed.length ? `, ${speed.join(', ')}` : ''}` : '',
+    top ? `Nhiều sự cố nhất: ${top.ci.name} (${fmtInt(top.incidents)})` : ''].filter(Boolean);
+}
+
 function incListHtml(list, ordered, stats) {
   const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
   const sel = (key, label, opts) => `<label class="field"><span>${esc(label)}</span><select data-inc-filter="${key}">${opts.map(([v, t]) => opt(v, t, incState[key])).join('')}</select></label>`;
@@ -80,7 +89,7 @@ function incListHtml(list, ordered, stats) {
   const worstLv = ['crit', 'bad', 'warn'].find(l => open.some(i => i.level === l)) || 'ok';
   const verdict = uiVerdict(worstLv, 'Sự cố chưa đóng', open.length
     ? `${fmtInt(open.length)} sự cố chưa đóng, ${fmtInt(open.filter(i => i.level === worstLv).length)} ở mức ${String((UI_LEVELS[worstLv] || [])[1] || '').toLowerCase()}; ${fmtInt(open.filter(i => i.status === 'open').length)} chưa ai nhận.`
-    : 'Không có sự cố nào đang mở.', [], 'Kết luận sự cố');
+    : 'Không có sự cố nào đang mở.', incVerdictPoints(stats, ranked), 'Kết luận sự cố');
   return `${verdict}<section class="panel"><div class="panel-title" role="heading" aria-level="2">Danh sách sự cố</div>
       <p class="panel-sub inc-sub">Sự cố mở khi một đối tượng chuyển sang THEO DÕI trở lên và tự đóng khi mọi sự kiện của nó hết.</p>
       ${filters}

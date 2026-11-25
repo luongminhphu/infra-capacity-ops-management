@@ -240,7 +240,9 @@ def test_quiet_window_crossing_midnight():
 
 # ---------------------------------------------------------------- API
 def test_api_pages_and_alert_settings(db, admin, editor):
-    infra.store(db, "vc1", _extras(), NOW)
+    # the API reads history up to the real clock ("7 days back from now"): store now, not at the fixed NOW (failed once
+    # the calendar passed NOW + 7 days)
+    infra.store(db, "vc1", _extras(), dt.datetime.utcnow())
     db.commit()
     assert {d["name"] for d in editor.get("/api/infra/datastores").json()} == {"DS-PROD-01", "DS-DEV-01"}
     assert [d["name"] for d in editor.get("/api/infra/datastores", params={"clusters": "DEV"}).json()] == ["DS-DEV-01"]

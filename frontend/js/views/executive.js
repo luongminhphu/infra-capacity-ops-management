@@ -146,11 +146,10 @@ function renderExecutiveBriefCard(brief) {
   }
   card.className = `verdict tone-rule-${brief.health_cls || 'na'}`;
   const storageNote = brief.include_storage ? '' : '<span>Storage không đánh giá (SAN dùng chung)</span>';
-  card.innerHTML = `
-    <div class="verdict-meta">${uiPill(brief.health_cls || 'na', brief.health_word || '')}<span>${esc(brief.scope || '')}</span>${storageNote}</div>
-    <h2>${esc(brief.headline || '')}</h2>
-    <ul class="verdict-points">${(brief.points || []).map(p => `<li>${esc(p)}</li>`).join('')}</ul>
-    <p class="verdict-decision"><strong>Quyết định cần phê duyệt:</strong> ${esc(brief.decision_line || '')}</p>`;
+  card.innerHTML = uiVerdictInner(`${uiPill(brief.health_cls || 'na', brief.health_word || '')}<span>${esc(brief.scope || '')}</span>${storageNote}`,
+    esc(brief.headline || ''),
+    `<ul class="verdict-points">${(brief.points || []).map(p => `<li>${esc(p)}</li>`).join('')}</ul>
+    <p class="verdict-decision"><strong>Quyết định cần phê duyệt:</strong> ${esc(brief.decision_line || '')}</p>`);
 }
 
 function renderExecutiveRecommendations(brief) {

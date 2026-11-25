@@ -125,8 +125,8 @@ function solRenderDetail() {
           <button class="btn btn-ghost btn-sm" type="button" data-sol-dl="export.xlsx"><i data-lucide="file-spreadsheet"></i>Excel chuẩn</button>
           <button class="btn btn-ghost btn-sm" type="button" data-sol-dl="report.pdf"><i data-lucide="file-text"></i>PDF tóm tắt</button>
         </div></div>
-      <div class="verdict tone-rule-${tone}"><div class="verdict-meta">${meta}</div><h2>${esc(headline)}</h2>
-        ${q.findings.length ? `<ul class="qt-findings sol-findings">${q.findings.map(x => `<li class="warn"><b>${esc(x.label)}</b> <span>${esc(x.message)}</span></li>`).join('')}</ul>` : ''}</div>
+      ${uiVerdictBand(tone, meta, esc(headline),
+        q.findings.length ? `<ul class="qt-findings sol-findings">${q.findings.map(x => `<li class="warn"><b>${esc(x.label)}</b> <span>${esc(x.message)}</span></li>`).join('')}</ul>` : '', 'Kết luận báo giá')}
       <div class="kpi-strip-wrap">${uiKpiStrip([
         { label: 'Tổng báo giá', value: uiMoney(q.total, cur), sub: q.statedTotal === null ? 'chưa VAT · file không ghi tổng' : `chưa VAT · hãng ghi ${uiMoney(q.statedTotal, cur)}` },
         { label: 'Cấu hình', value: uiNumber(q.configs.length), sub: `${uiNumber(q.configs.reduce((s, c) => s + c.qty, 0))} thiết bị / gói` },
@@ -312,9 +312,9 @@ function scRenderDetail() {
           <button class="btn btn-ghost btn-sm" type="button" data-sc-dl="report.pdf"><i data-lucide="file-text"></i>PDF so sánh &amp; TCO</button>
           <button class="btn btn-ghost btn-sm" type="button" data-sc-dl="report.xlsx"><i data-lucide="file-spreadsheet"></i>Excel</button>
         </div></div>
-      <div class="verdict tone-rule-${tone}"><div class="verdict-meta">${uiPill(tone, SC_LEVEL[tone])} ${uiNumber(cmp.able)} / ${uiNumber(cmp.total)} phương án đủ cả ${uiNumber(years)} năm</div>
-        <h2>${esc(headline)}</h2>${cmp.detail ? `<p class="verdict-decision">${esc(cmp.detail)}</p>` : ''}
-        ${c.options.length ? `<ul class="verdict-points">${c.options.map(o => `<li><b>${esc(o.label)}${o.name ? ` · ${esc(o.name)}` : ''}</b>: ${esc(o.verdict)}</li>`).join('')}</ul>` : ''}</div>
+      ${uiVerdictBand(tone, `${uiPill(tone, SC_LEVEL[tone])}<span>${uiNumber(cmp.able)} / ${uiNumber(cmp.total)} phương án đủ cả ${uiNumber(years)} năm</span>`, esc(headline),
+        `${cmp.detail ? `<p class="verdict-decision">${esc(cmp.detail)}</p>` : ''}${c.options.length ? `<ul class="verdict-points">${c.options.map(o => `<li><b>${esc(o.label)}${o.name ? ` · ${esc(o.name)}` : ''}</b>: ${esc(o.verdict)}</li>`).join('')}</ul>` : ''}`,
+        'Kết luận hồ sơ')}
       ${c.options.length ? scCompare(c) : ''}
     </section>
     <div id="scOpts">${c.options.map(o => scOptionCard(o, c, ro)).join('')}</div>
