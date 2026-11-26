@@ -79,6 +79,12 @@ async function renderHomeView(fresh) {
   if (!mount) return;
   homeBind();
   await homeLoadPrefs();
+  const [path, query] = location.hash.split('?'), q = new URLSearchParams(query || '');
+  if (q.has('source')) {                    // a page verdict's "Xử lý N việc" opens the inbox filtered to its source, once
+    homeState.source = q.get('source');
+    q.delete('source');
+    history.replaceState(null, '', `${path}${q.toString() ? `?${q}` : ''}`);
+  }
   if (!homeState.data) mount.innerHTML = uiNote('Đang tải…');
   homeState.show = homeState.view === 'done' ? 'done' : 'open';
   const inboxReq = homeState.show === 'open' && !fresh ? homeInboxOpen() : apiRequest(`/inbox?show=${homeState.show}${fresh ? '&fresh=true' : ''}`);
@@ -370,18 +376,18 @@ function homeCounts(items) {
 
 /* Under a page verdict: the open inbox items of this page's menu entry (= its sidebar badge), by source.
    `onItems(items)` runs first, so a page can let those items raise its own verdict. */
-function homeVerdictInbox(box, onItems) {   // the line under a page verdict: open inbox items of this menu entry
+function homeVerdictInbox(box, onItems, source) {   // the line under a page verdict: open items of this menu entry (or one source)
   if (!box) return;
   const fill = (d) => {
     const route = PAGE_ROUTE[activeNavId], e = route && route.entry && route.entry.key;
-    const items = e ? (d.items || []).filter(i => !i.ack && homeEntryOf(i) === e) : [];
+    const items = e ? (d.items || []).filter(i => !i.ack && (source ? i.source === source : homeEntryOf(i) === e)) : [];
     if (onItems) onItems(items);
     const v = box.matches('.verdict') ? box : box.querySelector('.verdict');
     if (!items.length || !v || v.querySelector('.verdict-inbox')) return;
     // The next step, last in the band's aside (critique 25/11/2026: it was a link at the end of a sentence). Same number as
     // the sidebar badge; a grouped row of N objects says so, so "2 việc" next to "4 alarm" adds up.
     const obj = items.reduce((n, i) => n + (i.objects || 1), 0), fresh = items.filter(i => i.fresh).length;
-    (v.querySelector('.verdict-aside') || v).insertAdjacentHTML('beforeend', `<p class="verdict-inbox"><a class="btn btn-ghost btn-sm" href="#/home">Xử lý ${
+    (v.querySelector('.verdict-aside') || v).insertAdjacentHTML('beforeend', `<p class="verdict-inbox"><a class="btn btn-ghost btn-sm" href="#/home${source ? `?source=${encodeURIComponent(source)}` : ''}">Xử lý ${
       esc(fmtInt(items.length))} việc mở<i data-lucide="arrow-right"></i></a><span>${obj > items.length ? `${esc(fmtInt(obj))} đối tượng · ` : ''}${
       fresh ? `${esc(fmtInt(fresh))} mới trong 24 giờ` : 'đều tồn đọng từ trước'}</span></p>`);
     refreshIcons();
