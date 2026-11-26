@@ -54,7 +54,8 @@ def _ha(f, _p):
 def _drs(f, _p):
     if f.get("drs") is None:
         return None, ""
-    return bool(f["drs"]) and f.get("drsBehavior") == "fullyAutomated", f"DRS {'bật' if f['drs'] else 'tắt'}, {f.get('drsBehavior') or '—'}"
+    # owner decision 26/11/2026: DRS on is enough; partially automated (placement only, no automatic vMotion) is the stable choice
+    return bool(f["drs"]), f"DRS {'bật' if f['drs'] else 'tắt'}, {f.get('drsBehavior') or '—'}"
 
 
 def _builds(f, _p):
@@ -93,7 +94,7 @@ RULES: Dict[str, Tuple[str, str, str, Any, str, Check]] = {
     "ntp": ("host", "NTP có server và ntpd chạy", "bad", None, "", _ntp),
     "syslog": ("host", "Gửi log tới syslog tập trung", "warn", None, "", _syslog),
     "cluster_ha": ("cluster", "HA bật + admission control", "bad", None, "", _ha),
-    "cluster_drs": ("cluster", "DRS bật, fully automated", "warn", None, "", _drs),
+    "cluster_drs": ("cluster", "DRS bật", "warn", None, "", _drs),
     "build_drift": ("cluster", "Cùng build ESXi trong cluster", "warn", None, "", _builds),
     "vm_tools": ("vm", "VMware Tools cập nhật", "warn", None, "", _tools),
     "vm_hw": ("vm", "Phiên bản phần cứng VM tối thiểu", "warn", 14, "vmx tối thiểu", _hw),
@@ -101,12 +102,15 @@ RULES: Dict[str, Tuple[str, str, str, Any, str, Check]] = {
 }
 
 
+DEFAULT_OFF = {"lockdown"}      # optional hardening (owner decision 26/11/2026): off until an admin turns it on
+
+
 def effective(overrides: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Every rule with the admin override applied (enabled, level, param)."""
     out = []
     for key, (scope, label, level, param, param_label, _c) in RULES.items():
         o = overrides.get(key) or {}
-        out.append({"rule": key, "scope": scope, "label": label, "enabled": o.get("enabled", True), "level": o.get("level") or level,
+        out.append({"rule": key, "scope": scope, "label": label, "enabled": o.get("enabled", key not in DEFAULT_OFF), "level": o.get("level") or level,
                     "defaultLevel": level, "param": o.get("param") if o.get("param") not in (None, "") else param, "paramLabel": param_label})
     return out
 
