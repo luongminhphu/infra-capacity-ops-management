@@ -213,6 +213,7 @@ function openSourceDialog(kind, item) {
   $('.src-ca').classList.toggle('hidden', !v.verifySsl);
   $('#srcDemo').checked = !!v.demo;
   srcSetResult('');
+  $('#btnSrcSave').disabled = false;
   $('#srcDialog').showModal();
   refreshIcons();
   $('#srcName').focus();
@@ -306,7 +307,8 @@ function bindSourcesPanel() {
       await afterSourcesChanged();
       if (r.enabled && r.id) {                // read it at once: no waiting for the next scheduler round
         const b = document.querySelector(`[data-src-sync="${r.id}"]`);
-        if (b) { srcSetStatus(`Đã lưu ${r.name}. Đang đọc nguồn lần đầu…`); await srcSyncOne(b); }
+        // not awaited: a first read (ServiceDesk backfill) can take minutes and must not lock the dialog's Save button
+        if (b) { srcSetStatus(`Đã lưu ${r.name}. Đang đọc nguồn lần đầu…`); srcSyncOne(b); }
       } else {
         srcSetStatus(`Đã lưu ${r.name}.`);
       }
