@@ -206,7 +206,7 @@ const MENU = [
 
 /* Paths of tabs that moved in the 21/11/2026 regrouping (links in e-mails, bookmarks, docs). */
 const PATH_ALIASES = {
-  'health/config': 'infra-config', 'health/lifecycle': 'infra-lifecycle',
+  'health/config': 'infra-config', 'health/lifecycle': 'infra-lifecycle', 'health/datastores': 'infra-ds',
   'simulate/license': 'lic-whatif', 'assets/inventory': 'inventory', 'docs/reports': 'reports', 'procure/bom': 'bom', 'solution/layouts': 'spend-quote-layouts',
 };
 

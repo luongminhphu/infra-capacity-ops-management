@@ -118,39 +118,42 @@ function infraHighlight(sel) {
   if (el) { el.classList.add('is-target'); el.scrollIntoView({ block: 'nearest' }); }
 }
 
-/* One sentence over the whole page (all tabs), from the same summary as the KPI strip. */
-function infraVerdict() {
-  const s = infraState.summary;
-  if (!s) return '';
-  const ds = s.datastores, sn = s.snapshots, al = s.alarms, hh = s.health, st = s.storage || {};
-  // same counts as the inbox rows (one per level): "12 VM có snapshot tồn lâu (8 vượt ngưỡng)" = 8 + 4 in Hộp việc
-  const of = (n, crit) => (crit && crit < n ? ` (${fmtInt(crit)} vượt ngưỡng)` : '');
-  const parts = [[ds.crit + ds.bad, 'datastore cần xử lý', of(ds.crit + ds.bad, ds.crit)], [sn.crit + sn.bad, 'VM có snapshot tồn lâu', of(sn.crit + sn.bad, sn.crit)],
-    [al.red, 'alarm đỏ', ''], [hh.issues, 'host có cảm biến bất thường', ''], [st.crit + st.issues || 0, 'mảng lưu trữ có cảnh báo', '']].filter(([n]) => n > 0);
-  const level = ds.crit || sn.crit || al.red || st.crit ? 'crit' : parts.length ? 'bad' : 'ok';
-  return uiVerdict(level, 'Datastore · snapshot · alarm · cảm biến · mảng lưu trữ',
-    parts.length ? `${parts.map(([n, t, x]) => `${fmtInt(n)} ${t}${x}`).join(', ')}.` : 'Hạ tầng ổn định: không có mục nào cần xử lý.', [], 'Kết luận sức khoẻ hạ tầng');
-}
+/* The verdict of the open tab only (critique 26/11/2026): the cross-domain rollup lives on Trang chủ (domain strip + sidebar
+   badge), so each tab says its own level and at most three numbers, and its numbers are not repeated by a KPI strip. */
+const INFRA_SOURCE = { datastores: 'datastore', snapshots: 'snapshot', alarms: 'alarm', hosts: 'health', storage: 'storage' };
 
-function infraKpis() {
+function infraVerdict(sub) {
   const s = infraState.summary;
   if (!s) return '';
-  const ds = s.datastores, sn = s.snapshots, al = s.alarms, hh = s.health;
-  const dsStatus = ds.crit ? { cls: 'crit', text: `${ds.crit} VƯỢT NGƯỠNG` } : ds.bad ? { cls: 'bad', text: `${ds.bad} CẢNH BÁO` } : { cls: 'ok', text: 'AN TOÀN' };
-  return uiKpiStrip([
-    { label: 'Datastore', valueHtml: `${fmtInt(ds.total)}<small>datastore</small>`,
-      subHtml: ds.soonestFullDays !== null ? `Đầy sớm nhất sau <b>${fmtInt(ds.soonestFullDays)}</b> ngày` : 'Chưa đủ lịch sử để dự báo', status: dsStatus },
-    // "17 VM có snapshot · 12 tồn lâu": the verdict and the inbox count the old ones, this cell all of them — say which is which
-    { label: 'Snapshot VM', valueHtml: `${fmtInt(sn.vms)}<small>VM có snapshot</small>`, subHtml: `${fmtInt(sn.crit + sn.bad)} tồn lâu · ${fmtNum(sn.sizeGB, 0)} GB dữ liệu snapshot`,
-      status: sn.crit ? { cls: 'crit', text: `${sn.crit} VƯỢT NGƯỠNG` } : sn.bad ? { cls: 'bad', text: `${sn.bad} CẢNH BÁO` } : { cls: 'ok', text: 'AN TOÀN' } },
-    { label: 'Alarm vCenter', valueHtml: `${fmtInt(al.total)}<small>alarm</small>`, subHtml: `${fmtInt(al.red)} đỏ · ${fmtInt(al.unacknowledged)} chưa xác nhận`,
-      status: al.red ? { cls: 'crit', text: `${al.red} VƯỢT NGƯỠNG` } : al.total ? { cls: 'bad', text: `${al.total} CẢNH BÁO` } : { cls: 'ok', text: 'AN TOÀN' } },
-    { label: 'Cảm biến host', valueHtml: `${fmtInt(hh.hosts)}<small>host</small>`, subHtml: `${fmtInt(hh.issues)} host có vấn đề phần cứng / kết nối`,
-      status: hh.issues ? { cls: 'bad', text: `${hh.issues} CẢNH BÁO` } : { cls: 'ok', text: 'AN TOÀN' } },
-    ...(s.storage && s.storage.arrays ? [{ label: 'Mảng lưu trữ', valueHtml: `${fmtInt(s.storage.arrays)}<small>mảng</small>`,
-      subHtml: `${fmtInt(s.storage.alerts)} alert đang mở`,
-      status: s.storage.crit ? { cls: 'crit', text: `${s.storage.crit} VƯỢT NGƯỠNG` } : s.storage.issues ? { cls: 'bad', text: `${s.storage.issues} CẢNH BÁO` } : { cls: 'ok', text: 'AN TOÀN' } }] : []),
-  ]);
+  const lv = (crit, bad) => (crit ? 'crit' : bad ? 'bad' : 'ok');
+  const of = (n, crit) => (crit && crit < n ? ` (${fmtInt(crit)} vượt ngưỡng)` : '');
+  if (sub === 'datastores') {
+    const d = s.datastores, n = d.crit + d.bad;
+    const soon = d.soonestFullDays !== null ? `đầy sớm nhất sau ${fmtInt(d.soonestFullDays)} ngày` : 'chưa đủ lịch sử để dự báo ngày đầy';
+    return uiVerdict(lv(d.crit, d.bad), `${fmtInt(d.total)} datastore`,
+      n ? `${fmtInt(n)} datastore cần xử lý${of(n, d.crit)}; ${soon}.` : `Mọi datastore trong ngưỡng; ${soon}.`, [], 'Kết luận datastore');
+  }
+  if (sub === 'snapshots') {
+    const d = s.snapshots, n = d.crit + d.bad;
+    return uiVerdict(lv(d.crit, d.bad), `${fmtInt(d.vms)} VM có snapshot`,
+      n ? `${fmtInt(n)} VM giữ snapshot tồn lâu${of(n, d.crit)}; tổng ${fmtNum(d.sizeGB, 0)} GB dữ liệu snapshot.` : 'Không có snapshot tồn lâu.', [], 'Kết luận snapshot VM');
+  }
+  if (sub === 'alarms') {
+    const d = s.alarms, yellow = d.total - d.red;
+    const parts = [d.red && `${fmtInt(d.red)} alarm đỏ`, yellow && `${fmtInt(yellow)} alarm vàng`].filter(Boolean).join(', ');
+    return uiVerdict(lv(d.red, d.total), 'Alarm vCenter đang kích hoạt',
+      d.total ? `${parts}; ${fmtInt(d.unacknowledged)} chưa xác nhận.` : 'Không có alarm nào đang kích hoạt.', [], 'Kết luận alarm vCenter');
+  }
+  if (sub === 'hosts') {
+    const d = s.health;
+    const rows = infraState.data.hosts || [];                     // the summary has no per-level count: take the worst row
+    return uiVerdict(rows.length ? uiWorst('ok', ...rows.map(r => r.level)) : lv(0, d.issues), `${fmtInt(d.hosts)} host`,
+      d.issues ? `${fmtInt(d.issues)} host có cảm biến phần cứng hoặc kết nối bất thường.` : 'Mọi host có cảm biến và kết nối bình thường.', [], 'Kết luận cảm biến host');
+  }
+  const d = s.storage || {};
+  if (!d.arrays) return '';                                             // the empty state says what to do
+  return uiVerdict(lv(d.crit, d.issues), `${fmtInt(d.arrays)} mảng`,
+    d.issues ? `${fmtInt(d.issues)} mảng có cảnh báo${of(d.issues, d.crit)}; ${fmtInt(d.alerts)} alert đang mở.` : `Mọi mảng bình thường; ${fmtInt(d.alerts)} alert đang mở.`, [], 'Kết luận mảng lưu trữ');
 }
 
 function infraFilter(rows, text) {
@@ -243,7 +246,8 @@ function infraHosts(rows) {
 const infraMs = (v) => (v === null || v === undefined) ? '—' : `${fmtNum(v, 2)} ms`;
 function infraStorage(data) {
   const arrays = (data && data.arrays) || [], vols = (data && data.volumes) || [];
-  if (!arrays.length) return uiEmpty('Chưa có mảng lưu trữ — thêm Pure FlashArray / NetApp ONTAP ở Cài đặt → Nguồn dữ liệu.');
+  if (!arrays.length) return uiEmpty('Chưa có mảng lưu trữ — thêm Pure FlashArray / NetApp ONTAP ở Cài đặt → Nguồn dữ liệu.',
+    uiIsAdmin() ? '<button class="btn btn-secondary btn-sm" type="button" data-nav-link="set-sources">Mở Nguồn dữ liệu</button>' : '');
   const cards = arrays.filter(a => !infraState.onlyIssues || a.level !== 'ok').map(a => `<article class="infra-array" data-infra-array="${esc(a.sourceKey)}">
       <header><div><b>${esc(a.name)}</b><span class="muted-sub">${esc(a.model || (a.vendor === 'pure' ? 'Pure FlashArray' : 'NetApp ONTAP'))} · ${esc(a.version || '—')}</span></div>${infraPill(a)}</header>
       <div class="infra-use">${uiBullet(a.usedPct, a.name)}<b class="num">${a.usedPct === null ? '—' : fmtNum(a.usedPct, 1) + '%'}</b></div>
@@ -281,10 +285,10 @@ function infraRender() {
   const sub = infraState.sub, rows = infraState.data[sub] || [];
   const body = infraState.error ? uiError(infraState.error, 'data-infra-retry')
     : { datastores: infraDatastores, snapshots: infraSnapshots, alarms: infraAlarms, hosts: infraHosts, storage: infraStorage }[sub](rows);
-  mount.innerHTML = `${infraVerdict()}${infraKpis()}
+  mount.innerHTML = `${infraState.error ? '' : infraVerdict(sub)}
     <section class="panel">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc({ datastores: 'Dung lượng datastore & dự báo đầy', snapshots: 'Snapshot VM tồn lâu', alarms: 'Alarm vCenter đang kích hoạt', hosts: 'Sức khoẻ phần cứng host', storage: 'Mảng lưu trữ (Pure FlashArray · NetApp ONTAP)' }[sub])}</div>
-        <p class="panel-sub">Cập nhật ở mỗi lần đồng bộ vCenter (chỉ đọc). Mục cần xử lý cũng vào hộp việc Trang chủ và cảnh báo (Discord / Teams / Slack / Telegram / email) theo Cài đặt → Cảnh báo.</p></div>
+        <p class="panel-sub">Chỉ đọc · cập nhật ở mỗi lần đồng bộ${sub === 'storage' ? ' storage' : ' vCenter'}.</p></div>
         <div class="panel-toolbar infra-toolbar">
           <input type="search" data-infra-q placeholder="Tìm tên, cluster…" aria-label="Tìm" value="${esc(infraState.q)}">
           <label class="infra-check"><input type="checkbox" data-infra-issues${infraState.onlyIssues ? ' checked' : ''}> Chỉ mục cần xử lý</label>
@@ -292,7 +296,7 @@ function infraRender() {
           <button class="btn btn-ghost btn-sm" type="button" data-infra-reload><i data-lucide="refresh-cw"></i>Tải lại</button></div></div>
       <div id="infraBody">${body}</div>
     </section>`;
-  if (typeof homeVerdictInbox === 'function') homeVerdictInbox(mount);
+  if (typeof homeVerdictInbox === 'function') homeVerdictInbox(mount, null, INFRA_SOURCE[sub]);
   refreshIcons();
 }
 

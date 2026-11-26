@@ -1086,6 +1086,8 @@ theo từng vCenter (thay mới mỗi lần đồng bộ; đọc lỗi thì gi�
 
 Ngưỡng đổi được bằng biến môi trường (`DS_WATCH_PCT`, `DS_WARN_PCT`, `DS_CRIT_PCT`, `DS_FULL_WARN_DAYS`, `DS_FULL_CRIT_DAYS`,
 `DS_OVERPROV_PCT`, `SNAPSHOT_WATCH_HOURS`, `SNAPSHOT_WARN_DAYS`, `SNAPSHOT_CRIT_DAYS`, `SNAPSHOT_CRIT_GB`, `SNAPSHOT_CHAIN_WARN`).
+Mỗi tab mở bằng câu kết luận **của riêng tab đó** (mức + tối đa 3 số); nút *Xử lý N việc* mở Hộp việc đã lọc theo đúng mục.
+Bức tranh chung của cả 5 mục nằm ở **Trang chủ** (dải lọc theo miền + badge menu), không lặp lại trên từng tab.
 Mục cần xử lý vào **hộp việc Trang chủ** (alarm đã xác nhận, host đang bảo trì, snapshot mức THEO DÕI thì không). ICO không xoá
 snapshot hay xác nhận alarm — thao tác trên vCenter.
 
