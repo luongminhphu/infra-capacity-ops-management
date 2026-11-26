@@ -1448,11 +1448,11 @@ kiểu VMware. Mục không đọc được (tài khoản thiếu quyền, host 
 |---|---|---|---|
 | SSH trên ESXi tắt | Host | CẢNH BÁO | Dịch vụ TSM-SSH không chạy và không tự khởi động |
 | ESXi Shell tắt | Host | CẢNH BÁO | Dịch vụ TSM không chạy và không tự khởi động |
-| Lockdown mode bật | Host | THEO DÕI | Normal hoặc strict |
+| Lockdown mode bật (tắt mặc định — tuỳ chọn, admin bật nếu cần) | Host | THEO DÕI | Normal hoặc strict |
 | NTP | Host | CẢNH BÁO | Có ít nhất 1 server và ntpd đang chạy |
 | Syslog tập trung | Host | THEO DÕI | `Syslog.global.logHost` có giá trị |
 | HA + admission control | Cluster | CẢNH BÁO | Cả hai bật |
-| DRS | Cluster | THEO DÕI | Bật, fully automated |
+| DRS | Cluster | THEO DÕI | Bật (partially hay fully automated đều đạt) |
 | Cùng build ESXi | Cluster | THEO DÕI | Mọi host trong cluster (cùng vCenter) một build |
 | VMware Tools | VM đang chạy | THEO DÕI | Current / unmanaged (open-vm-tools) |
 | Phiên bản phần cứng VM | VM | THEO DÕI | ≥ vmx tối thiểu (mặc định 14, sửa được) |

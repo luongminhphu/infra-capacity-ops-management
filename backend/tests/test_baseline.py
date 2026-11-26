@@ -36,7 +36,7 @@ def _codes(res):
     ("syslog", {"syslogHost": ""}, "chưa đặt Syslog.global.logHost"),
 ])
 def test_host_rules(rule, bad, detail):
-    res = R.evaluate([_f("host", "esx01", GOOD_HOST), _f("host", "esx02", {**GOOD_HOST, **bad})], _rules(), [], TODAY)
+    res = R.evaluate([_f("host", "esx01", GOOD_HOST), _f("host", "esx02", {**GOOD_HOST, **bad})], _rules(**{rule: {"enabled": True}}), [], TODAY)
     hits = [f for f in res["findings"] if f["rule"] == rule]
     assert [(f["entity"], f["detail"]) for f in hits] == [("esx02", detail)]
     assert hits[0]["code"].startswith("CFG-") and len(hits[0]["code"]) == 9
@@ -51,11 +51,13 @@ def test_unreadable_fact_is_not_a_deviation():
 def test_cluster_rules_and_build_drift():
     facts = [_f("cluster", "PRD", {"ha": True, "admissionControl": False, "drs": True, "drsBehavior": "partiallyAutomated"}),
              _f("cluster", "DEV", {"ha": True, "admissionControl": True, "drs": True, "drsBehavior": "fullyAutomated"}, cluster="DEV"),
+             _f("cluster", "LAB", {"ha": True, "admissionControl": True, "drs": False, "drsBehavior": "partiallyAutomated"}, cluster="LAB"),
              _f("host", "esx01", {**GOOD_HOST, "build": "24022510"}), _f("host", "esx02", {**GOOD_HOST, "build": "24022510"}),
              _f("host", "esx03", {**GOOD_HOST, "build": "22380479"}),
              _f("host", "dev01", {**GOOD_HOST, "build": "22380479"}, cluster="DEV")]
     res = R.evaluate(facts, _rules(), [], TODAY)
-    assert _codes(res) == [("build_drift", "PRD"), ("cluster_drs", "PRD"), ("cluster_ha", "PRD")]
+    assert _codes(res) == [("build_drift", "PRD"), ("cluster_drs", "LAB"), ("cluster_ha", "PRD")]     # DRS partially automated is compliant
+    assert next(f for f in res["findings"] if f["rule"] == "cluster_drs")["detail"] == "DRS tắt, partiallyAutomated"
     drift = next(f for f in res["findings"] if f["rule"] == "build_drift")
     assert drift["detail"] == "build 22380479: 1 host; build 24022510: 2 host"
     assert [f["rule"] for f in res["findings"]][0] == "cluster_ha"           # CẢNH BÁO before THEO DÕI
@@ -92,7 +94,7 @@ def test_store_replace_keep_on_error_and_proxmox_clears(db, monkeypatch):  # noq
     monkeypatch.setattr("app.vm_ip.attach", lambda _db, rows, **_k: rows)
     rep = service.report(db, TODAY)
     got = {(f["rule"], f["entity"]) for f in rep["findings"]}
-    assert {("esxi_ssh", "esx0"), ("esxi_shell", "esx1"), ("lockdown", "esx0"), ("lockdown", "esx2"), ("ntp", "esx3"), ("syslog", "esx4"),
+    assert {("esxi_ssh", "esx0"), ("esxi_shell", "esx1"), ("ntp", "esx3"), ("syslog", "esx4"),
             ("cluster_ha", "PRD"), ("cluster_drs", "DEV"), ("build_drift", "PRD"), ("vm_tools", "vm3"), ("vm_tools", "vm10"),
             ("vm_hw", "vm5"), ("vm_iso", "vm6")} == got
     assert rep["summary"]["findings"] == len(got) and rep["summary"]["hosts"] == 5
@@ -104,8 +106,15 @@ def test_store_replace_keep_on_error_and_proxmox_clears(db, monkeypatch):  # noq
     # cards read one object only
     service.store(db, "vc1", {"config": demo_generator.collect_config(hosts, vms)})
     db.commit()
-    assert {f["rule"] for f in service.for_entity(db, "host", "esx0", "vc1")} == {"esxi_ssh", "lockdown", "build_drift", "cluster_ha"}
+    assert {f["rule"] for f in service.for_entity(db, "host", "esx0", "vc1")} == {"esxi_ssh", "build_drift", "cluster_ha"}
     assert [f["rule"] for f in service.for_entity(db, "vm", "vm6", "vc1")] == ["vm_iso"]
+
+
+def test_lockdown_is_optional_by_default():
+    host = [_f("host", "esx01", {**GOOD_HOST, "lockdown": "lockdownDisabled"})]
+    assert next(r for r in _rules() if r["rule"] == "lockdown")["enabled"] is False
+    assert _codes(R.evaluate(host, _rules(), [], TODAY)) == []
+    assert _codes(R.evaluate(host, _rules(lockdown={"enabled": True}), [], TODAY)) == [("lockdown", "esx01")]
 
 
 def test_settings_validation(db):  # noqa: F811

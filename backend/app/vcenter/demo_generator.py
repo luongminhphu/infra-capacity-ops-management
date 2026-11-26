@@ -308,7 +308,7 @@ def collect_perf(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: L
 
 def collect_config(host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
     """Configuration facts (vcenter/config_facts.py shape) with fixed deviations: SSH on one host, ESXi Shell on another,
-    lockdown off, no NTP, no syslog, one cluster with a different ESXi build, HA admission control off, DRS partial,
+    lockdown off, no NTP, no syslog, one cluster with a different ESXi build, HA admission control off, DRS off,
     old VMware Tools / hardware version and a mounted ISO on a few VMs."""
     hosts = []
     first_cluster = host_rows[0]["cluster"] if host_rows else None
@@ -322,7 +322,7 @@ def collect_config(host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]
             "build": "21424296" if i == last_of_first else str(h.get("esxiBuild") or "24022510"), "version": h.get("esxiVersion")}})
     clusters = []
     for i, c in enumerate(dict.fromkeys(h["cluster"] for h in host_rows)):
-        clusters.append({"cluster": c, "facts": {"ha": True, "admissionControl": i != 0, "drs": True,
+        clusters.append({"cluster": c, "facts": {"ha": True, "admissionControl": i != 0, "drs": i != 1,
                                                  "drsBehavior": "partiallyAutomated" if i == 1 else "fullyAutomated"}})
     vms = []
     for i, v in enumerate(vm_rows):
