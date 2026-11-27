@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from ..correlation import service
 from ..database import get_db
 from ..models import User
+from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
 
 router = APIRouter(prefix="/api/correlation", tags=["correlation"])
@@ -49,3 +50,47 @@ def remove_alias(alias: str = Path(min_length=1, max_length=128), user: User = D
                  db: Session = Depends(get_db)):
     service.remove_alias(db, user, alias)
     return {"ok": True}
+
+
+def _spend_ok(db: Session, user: User) -> bool:
+    from ..features import get_features
+    from ..services.entities import _spend_ok as ok
+    return ok(user, get_features(db))
+
+
+RULE_RX = r"^[SIXP]\d{2}(,[SIXP]\d{2})*$"
+LEVEL_RX = r"^(crit|bad|warn|info)(,(crit|bad|warn|info))*$"
+
+
+@router.get("/findings")
+def findings(rule: Optional[str] = Query(default=None, pattern=RULE_RX), level: Optional[str] = Query(default=None, pattern=LEVEL_RX),
+             state: Optional[str] = Query(default="open", pattern="^(open|resolved|ignored)$"),
+             q: Optional[str] = Query(default=None, max_length=128), offset: int = Query(default=0, ge=0),
+             limit: int = Query(default=500, ge=1, le=500), osc: OwnerScope = Depends(owner_scope_query),
+             user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return service.findings(db, _spend_ok(db, user), osc, offset, limit, rule=rule, level=level, state=state, q=q)
+
+
+class DecisionIn(BaseModel):
+    action: str = Field(pattern="^(ignore|resolve|reopen)$")
+    reason: Optional[str] = Field(default=None, max_length=500)
+    until: Optional[dt.date] = None
+
+
+@router.post("/findings/{code}")
+def decide(body: DecisionIn, code: str = Path(min_length=3, max_length=16), user: User = Depends(get_current_user),
+           db: Session = Depends(get_db)):
+    """Owner admin (or Chi phí editor for the Opex rules) — checked in service.decide."""
+    return service.decide(db, user, code, body.action, body.reason, body.until)
+
+
+@router.get("/rules")
+def rules_get(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..correlation import engine
+    return {"items": service.rules_out(engine.config(db))}
+
+
+@router.put("/rules")
+def rules_put(body: dict, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    from ..correlation import engine
+    return {"items": service.rules_out(engine.save_config(db, body.get("rules") or {}))}

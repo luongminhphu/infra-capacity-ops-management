@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
+from ..shared.codes import fnv_code
 from .models import HwDeviceState, HwWarranty
 
 CASES = {
@@ -30,11 +31,7 @@ PLAN_ASSET = "Máy chủ Dell hết bảo hành (OME)"   # description of each s
 
 
 def code(case: str, tag: str) -> str:
-    h = 0x811C9DC5
-    for b in f"{case}|{tag}".encode("utf-8"):
-        h ^= b
-        h = (h * 0x01000193) & 0xFFFFFFFF
-    return f"{CASES[case][0]}-{h:08X}"[:len(CASES[case][0]) + 6]
+    return fnv_code(CASES[case][0], case, tag)
 
 
 def _sources() -> List[str]:

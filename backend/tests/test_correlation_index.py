@@ -126,3 +126,33 @@ def test_demo_ip_conflict_is_visible(db, monkeypatch):
     assert out["conflict"] is True and len({h["ci"]["id"] for h in out["holders"]}) == 2
     hosts_mgmt = db.query(IpBinding).filter(IpBinding.role == "mgmt").count()
     assert hosts_mgmt == len(_h)
+
+
+def test_demo_engine_run_has_findings_and_inbox(db, monkeypatch):
+    from app import inbox, infra
+    from app.cmdb import builder
+    from app.collectors import scheduler
+    from app.config import VCenterConfig, get_settings
+    from app.correlation import engine
+    from app.correlation.models import XcheckFinding
+    from app.models import DcAsset
+    real = get_settings()
+    scheduler.sync_vcenter(db, VCenterConfig("vc1", "vc1", "demo", 443, "u", "p", False, demo=True), real)
+    db.add(DcAsset(asset_key="DC-X", category="server", device_id="old-srv", serial="ZZZ9999", serial_key="ZZZ9999", removed=True))
+    db.commit()
+    fake = NS(vcenters=lambda: [NS(key="vc1", platform="vmware")], netbackups=lambda: [], storages=lambda: [],
+              hardware=lambda: [], cmdb_retire_days=7, metrics_raw_days=real.metrics_raw_days, poll_interval_minutes=60)
+    for mod in (builder, infra, index, engine):
+        monkeypatch.setattr(mod, "get_settings", lambda: fake)
+    monkeypatch.setattr(index.source_status, "status_all",
+                        lambda _db, _now=None: [{"family": "virtualization", "key": "vc1", "state": "ok"}])
+    builder.build_all(db)
+    out = engine.run(db)
+    rules_seen = {r for (r,) in db.query(XcheckFinding.rule).filter(XcheckFinding.state == "open")}
+    assert {"I01", "S01", "X03"} <= rules_seen, rules_seen            # demo: IP clash, hosts not in the sheet, no owners
+    assert out["new"] == len(rules_seen and db.query(XcheckFinding).all())
+    again = engine.run(db)
+    assert again["new"] == 0 and again["resolved"] == 0
+    items = inbox.xcheck_items(db)
+    assert items and all(i["source"] == "xcheck" and i["level"] != "info" for i in items)
+    assert any(i["query"] == "rule=I01" for i in items)

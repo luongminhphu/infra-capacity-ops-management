@@ -102,7 +102,45 @@ class IpBinding(Base):
     ended_at = Column(DateTime)
 
 
+FINDING_RULES = ("S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09", "S10", "S11", "S12", "S13", "S14", "S15",
+                 "I01", "I02", "I03", "I04", "I05", "I07", "I08", "I09", "I10", "I11", "I12", "X01", "X02", "X03",
+                 "P01", "P02", "P03", "P04", "P05")
+FINDING_LEVELS = ("crit", "bad", "warn", "info")
+FINDING_STATES = ("open", "resolved", "ignored")
+SUBJECT_KINDS = ("serial", "ip", "ci")
+
+
+class XcheckFinding(Base):
+    """One reconciliation finding; `code` is stable across rounds (rule prefix + FNV-1a of rule | subject).
+    Gone → resolved; back again → open with the same code; ignored until a date (then open again)."""
+    __tablename__ = "xcheck_finding"
+    __table_args__ = (CheckConstraint(_in("rule", FINDING_RULES), name="ck_xcheck_rule"),
+                      CheckConstraint(_in("level", FINDING_LEVELS), name="ck_xcheck_level"),
+                      CheckConstraint(_in("state", FINDING_STATES), name="ck_xcheck_state"),
+                      CheckConstraint(_in("subject_kind", SUBJECT_KINDS), name="ck_xcheck_subject"),
+                      Index("ix_xcheck_state_rule", "state", "rule"))
+
+    id = Column(Integer, primary_key=True)
+    code = Column(String(16), nullable=False, unique=True)
+    rule = Column(String(8), nullable=False)
+    subject_kind = Column(String(8), nullable=False)
+    subject = Column(String(255), nullable=False)
+    ci_id = Column(Integer, index=True)
+    level = Column(String(8), nullable=False)
+    title = Column(String(300), nullable=False)
+    detail = Column(Text, nullable=False, default="[]")       # JSON evidence [{source, field, value}]
+    role_hint = Column(String(16))                            # "spend": Opex rules, the Chi phí editor may ignore them
+    state = Column(String(8), nullable=False, default="open")
+    first_seen = Column(DateTime, nullable=False)
+    last_seen = Column(DateTime, nullable=False)
+    resolved_at = Column(DateTime)
+    ignored_by = Column(String(255))
+    ignored_reason = Column(String(500))
+    ignored_until = Column(DateTime)
+
+
 # JSON kept in Text columns is checked on every ORM write (shared/stored_text.py).
 from ..shared.stored_text import json_column as _json  # noqa: E402
 
 _json(SerialIndex.attrs, dict, "Thuộc tính chỉ mục serial", nullable=False)
+_json(XcheckFinding.detail, list, "Bằng chứng phát hiện đối soát", nullable=False)

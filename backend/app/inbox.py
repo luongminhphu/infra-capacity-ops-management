@@ -30,7 +30,7 @@ SOURCE_LABELS = {      # sidebar order (Vận hành → Quy hoạch → Danh m�
     "capacity": "Capacity", "contention": "Nghẽn tài nguyên",
     "datastore": "Datastore", "snapshot": "Snapshot VM", "alarm": "Alarm vCenter", "storage": "Mảng lưu trữ", "health": "Cảm biến host",
     "hardware": "Máy chủ Dell (OME)", "backup": "Backup", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
-    "license": "License", "asset": "Thiết bị Data Center", "system": "Hệ thống & Owner", "review": "Rà soát owner",
+    "license": "License", "xcheck": "Đối soát dữ liệu", "asset": "Thiết bị Data Center", "system": "Hệ thống & Owner", "review": "Rà soát owner",
     "spend": "Ngân sách & hợp đồng"}
 CACHE_SECONDS = 60
 MAX_PER_SOURCE = 60
@@ -604,8 +604,12 @@ def warranty_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
     """Dell warranty (OME) ↔ Opex reconciliation (hardware/warranty.py), one item per case with its codes."""
     from .hardware import warranty
     by_case: Dict[str, List[Dict[str, Any]]] = {}
+    from .correlation.models import XcheckFinding
+    ignored = {c for (c,) in db.query(XcheckFinding.code).filter(XcheckFinding.state == "ignored",
+                                                                  XcheckFinding.rule.in_(("S10", "S11", "S12", "S13")))}
     for f in warranty.reconcile(db, today):
-        by_case.setdefault(f["case"], []).append(f)
+        if f["code"] not in ignored:            # "Bỏ qua" on Đối soát dữ liệu (S10–S13) hides it here too
+            by_case.setdefault(f["case"], []).append(f)
     out = []
     for case, rows in by_case.items():
         level = warranty.CASES[case][2]
@@ -613,6 +617,41 @@ def warranty_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
         out.append(item("asset", level, _key("aw", case, len(rows)), WARRANTY_TITLES[case].format(n=vn_g(len(rows))),
                         f"Đối soát: {refs}. {WARRANTY_ACTIONS[case]}", page="dc-assets", query=f"warranty={case}",
                         alert_key=_key("aw", case)))
+    return out
+
+
+XCHECK_PER_CI = ("S14", "X01", "P01", "P02")       # one item per machine (CI for the event store); other rules grouped
+
+
+def xcheck_items(db: Session) -> List[Dict[str, Any]]:
+    """Đối soát dữ liệu (correlation/, đợt E): open findings except "thông tin" and the 4 warranty cases (source asset)."""
+    from .cmdb.models import Ci
+    from .correlation.models import XcheckFinding
+    from .correlation.rules import RULES
+    rows = (db.query(XcheckFinding).filter(XcheckFinding.state == "open", XcheckFinding.level != "info",
+                                           ~XcheckFinding.rule.in_(("S10", "S11", "S12", "S13")))
+            .order_by(XcheckFinding.rule, XcheckFinding.code).all())
+    cis = {cid: (t, k) for cid, t, k in db.query(Ci.id, Ci.type, Ci.source_key).filter(
+        Ci.id.in_({r.ci_id for r in rows if r.ci_id} or {-1}))}
+    out, groups = [], {}
+    for r in rows:
+        meta = RULES.get(r.rule)
+        role = "spend:viewer" if meta and meta.role == "spend" else None
+        if r.rule in XCHECK_PER_CI:
+            hint = {"type": cis[r.ci_id][0], "key": cis[r.ci_id][1]} if r.ci_id in cis else None
+            out.append(item("xcheck", r.level, _key("xc", r.code, r.level), f"{r.code} · {r.title}", meta.label if meta else "",
+                            page="assets-xcheck", query=f"q={quote(r.code)}", role=role, alert_key=_key("xc", r.code), ci=hint,
+                            facts=_facts(_fact("Mã đối soát", r.code), _fact("Từ", r.first_seen.isoformat() + "Z", "datetime"))))
+        else:
+            groups.setdefault(r.rule, []).append(r)
+    for rid, rs in groups.items():
+        meta = RULES.get(rid)
+        level = min((x.level for x in rs), key=lambda lv: LEVEL_RANK.get(lv, 9))
+        refs = ", ".join(x.code for x in rs[:6]) + (f" và {len(rs) - 6} mã khác" if len(rs) > 6 else "")
+        out.append(item("xcheck", level, _key("xc", rid, len(rs), level), f"{meta.label if meta else rid}: {vn_g(len(rs))} phát hiện",
+                        f"Mã đối soát: {refs}.", page="assets-xcheck", query=f"rule={rid}",
+                        role="spend:viewer" if meta and meta.role == "spend" else None, alert_key=_key("xc", rid),
+                        events=[_event(x.level, f"{x.code} · {x.title}", at=x.first_seen.isoformat() + "Z") for x in rs]))
     return out
 
 
@@ -717,7 +756,7 @@ PROVIDERS: List[Tuple[str, Callable[..., List[Dict[str, Any]]], bool]] = [
     ("license", license_items, True), ("spend", spend_items, True), ("system", system_items, False),
     ("review", review_items, True), ("hardware", hardware_items, False), ("config", config_items, False),
     ("lifecycle", lifecycle_items, False), ("contention", contention_items, False),
-    ("dr", dr_items, False),
+    ("dr", dr_items, False), ("xcheck", xcheck_items, False),
 ]
 
 _cache: Dict[str, Any] = {"at": 0.0, "items": None, "errors": []}

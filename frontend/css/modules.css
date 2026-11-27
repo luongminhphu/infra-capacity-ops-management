@@ -994,3 +994,6 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 #scOptAdd{margin-top:var(--space-3);}
 @media (max-width:720px){.sc-head{grid-template-columns:1fr;}.sol-bar{padding:var(--space-2) var(--space-3);}.sc-icon-btn{min-width:44px;min-height:44px;}}
 .sc-cost-grid [hidden]{display:none;}
+
+/* Đối soát dữ liệu (đợt E) */
+.xc-num{width:80px;text-align:right;}

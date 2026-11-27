@@ -57,6 +57,16 @@ class Ctx:
     serials: List[Dict[str, Any]] = field(default_factory=list)     # filled by build (serial_rows)
     junk: List[Dict[str, Any]] = field(default_factory=list)        # devices reporting a placeholder serial (S08)
     bindings: List[Any] = field(default_factory=list)               # ip_binding rows after build (open + last 13 months)
+    # filled by engine.prepare for the rules
+    db_first: Dict[Tuple[str, str, str], dt.datetime] = field(default_factory=dict)
+    db_running_last: Dict[str, dt.datetime] = field(default_factory=dict)
+    db_components: Dict[str, List[Tuple[Optional[int], dt.datetime]]] = field(default_factory=dict)
+    warranty: List[Dict[str, Any]] = field(default_factory=list)
+    dell: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    critical: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    hw_status: Dict[str, str] = field(default_factory=dict)
+    systems: Dict[int, Dict[str, Any]] = field(default_factory=dict)  # VM CI → {code, name, criticality, hasOwner}
+    guest_names: Dict[int, Set[str]] = field(default_factory=dict)
 
     def source_ok(self, family: str, key: Optional[str]) -> bool:
         return family in ALWAYS_OK or (family, key or "") in self.ok

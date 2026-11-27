@@ -10,6 +10,7 @@ existing frontend rendering functions with zero translation layer.
 """
 import math
 from typing import Any, Dict, List, Optional
+from .shared.codes import fnv_code
 from .shared.text import vn_num
 
 
@@ -190,11 +191,7 @@ def finding_code(ftype: str, cluster: Any, entity: Any, vcenter_key: Any = "") -
     Technical PDF and the web Compliance tab (frontend/js/core.js has the same
     hash). vcenterKey disambiguates identical host/VM names across vCenters;
     cluster-level findings are aggregated by name and carry no vcenterKey."""
-    h = 0x811C9DC5
-    for b in f"{ftype}|{vcenter_key or ''}|{cluster or ''}|{entity or ''}".encode("utf-8"):
-        h ^= b
-        h = (h * 0x01000193) & 0xFFFFFFFF
-    return f"{FINDING_PREFIX.get(ftype, 'FND')}-{h:08X}"[:len(FINDING_PREFIX.get(ftype, 'FND')) + 6]
+    return fnv_code(FINDING_PREFIX.get(ftype, "FND"), ftype, vcenter_key or "", cluster or "", entity or "")
 
 
 def assign_finding_codes(findings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
