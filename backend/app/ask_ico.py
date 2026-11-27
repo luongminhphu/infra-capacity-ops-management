@@ -5,7 +5,7 @@ spend data the user may not see are not reachable. Tool results are masked (host
 tokens) before they leave the server; tool inputs are unmasked before running. Nothing here writes
 to the database, vCenter or NetBackup."""
 import json
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
@@ -254,9 +254,15 @@ class Toolbox:
         counts = owners.member_counts(self.db, (s.id for s in rows))
         keep = ("code", "name", "project", "department", "ownerEmail", "ownerName", "deputyEmail", "deputyName", "supportEmails",
                 "supportName", "supportContact", "managerEmail", "criticality", "env")
-        return {"tong": len(rows[:MAX_LIST]), "rut_gon": len(rows) > MAX_LIST,
-                "he_thong": [{**{k: v for k, v in owners.out(s, counts.get(s.id, 0)).items() if k in keep}, "so_vm": counts.get(s.id, 0)}
-                             for s in rows[:MAX_LIST]]}
+        out = [{**{k: v for k, v in owners.out(s, counts.get(s.id, 0)).items() if k in keep}, "so_vm": counts.get(s.id, 0)}
+               for s in rows[:MAX_LIST]]
+        if len(rows) <= 3:                       # a precise question: add the shared system profile (owners/profile.py)
+            from .owners import profile
+            for o, s in zip(out, rows):
+                p = profile.build(self.db, s.id)
+                o["tinh_trang"] = {"muc": p["level"], "dem": p["counts"],
+                                   "theo_mang": [{"mang": f["label"], "muc": f["level"], "so_muc": f["count"]} for f in p["facets"]]}
+        return {"tong": len(rows[:MAX_LIST]), "rut_gon": len(rows) > MAX_LIST, "he_thong": out}
 
     def trang_thai_nguon(self, a):
         from . import source_status

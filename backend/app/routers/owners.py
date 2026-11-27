@@ -212,6 +212,14 @@ def get_system(system_id: int, user: User = Depends(get_current_user), db: Sessi
     return {**service.out(s, service.member_counts(db, [s.id]).get(s.id, 0)), "canManage": service.can_manage(user)}
 
 
+@router.get("/{system_id}/profile")
+def get_profile(system_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Hồ sơ hệ thống: VM + IP, nơi chạy, trạng thái theo nguồn, sự cố, đối soát (owners/profile.py)."""
+    from ..owners import profile
+    service.get(db, system_id)
+    return profile.build(db, system_id)
+
+
 @router.get("/{system_id}/members")
 def get_members(system_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     service.get(db, system_id)

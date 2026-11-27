@@ -251,6 +251,29 @@ async function osDelete(s) {
   } catch (err) { uiAlert(err.message); await osLoad(); osRender(); }
 }
 
+/* Hồ sơ hệ thống (owners/profile.py): one call — status per module on its VMs and what they run on, placement, incidents. */
+function osProfileHtml(p) {
+  const c = p.counts;
+  const facets = p.facets.length ? `<ul class="home-list">${p.facets.map(f => `<li class="home-item"><div class="home-item-main">
+      <p class="home-item-title">${uiLevelPill(f.level)} ${esc(f.label)} <span class="muted-sub">${esc(fmtInt(f.count))} mục · ${esc(fmtInt(f.objects))} đối tượng</span></p>
+      ${f.top.length ? `<p class="home-item-detail">${f.top.map(t => esc(t)).join(' — ')}</p>` : ''}</div></li>`).join('')}</ul>`
+    : uiEmpty('Không có vấn đề đang mở trên VM và hạ tầng của hệ thống.');
+  const place = (rows, label) => rows.length ? `<div class="sp-dl-item"><dt>${esc(label)}</dt><dd>${rows.slice(0, 6).map(r => `${esc(r.name)} <span class="muted-sub">${esc(fmtInt(r.vms))} VM</span>`).join(' · ')}${rows.length > 6 ? ` <span class="muted-sub">và ${fmtInt(rows.length - 6)} nơi khác</span>` : ''}</dd></div>` : '';
+  return `<div class="sp-h">Tình trạng hệ thống ${uiLevelPill(p.level)}</div>
+    <p class="muted-sub">${fmtInt(c.vms)} VM (${fmtInt(c.on)} đang bật) · ${fmtInt(c.noBackup || 0)} VM bật chưa có backup · ${fmtInt(c.sophos || 0)} VM có agent Sophos ·
+      ${fmtInt(c.incidents || 0)} sự cố mở · ${fmtInt(c.findings || 0)} phát hiện đối soát</p>
+    ${facets}<dl class="sp-dl">${place(p.placement.server, 'Máy chủ vật lý')}${place(p.placement.host, 'Host')}${place(p.placement.datastore, 'Datastore')}</dl>`;
+}
+
+async function osProfileInto(id) {
+  try {
+    const p = await apiRequest(`/systems/${encodeURIComponent(id)}/profile`);
+    const host = $('#spDialogBody .sp-dialog-body');
+    const anchor = host && host.querySelector('.sp-h');
+    if (anchor) anchor.insertAdjacentHTML('beforebegin', osProfileHtml(p));
+  } catch (err) { /* optional block */ }
+}
+
 async function osOpen(id) {
   const s = osState.list.find(x => x.id === id);
   if (!s) return;
@@ -282,6 +305,7 @@ async function osOpen(id) {
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
    ${can ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" id="osDel"${vms.length ? ` title="Còn ${vms.length} VM — chuyển hoặc bỏ gán hết trước"` : ''}><i data-lucide="trash-2"></i>Xoá</button>
      <button class="btn btn-secondary btn-sm" type="button" id="osClone"><i data-lucide="copy"></i>Nhân bản</button><button class="btn btn-primary btn-sm" type="button" id="osEdit"><i data-lucide="pencil"></i>Sửa</button>` : ''}`);
+  osProfileInto(id);
   drIntoSystemDialog(id);
   sbIntoSystemDialog(id);
   hsIntoSystemDialog(id);
