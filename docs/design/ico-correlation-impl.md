@@ -1,11 +1,12 @@
 # Đợt E — Triển khai đối soát C1–C6 (thiết kế chi tiết, 27/11/2026)
 
 Nguồn nghiệp vụ: `docs/design/ico-correlation.md` (đã chốt 20/11/2026, gọi tắt **TK**). Tài liệu này **không lặp lại TK**, mà
-chốt cách làm trên code hiện tại (sau G5, G6, G9, G10). Gồm: điểm khác so với TK, mô hình dữ liệu cuối, thuật toán, sáu PR
-E1–E6 (= C1–C6) với file cần sửa, test có số liệu, nghiệm thu, và prompt cho từng PR.
+chốt cách làm trên code hiện tại (sau G5, G6, G9, G10). Gồm: điểm khác so với TK, mô hình dữ liệu cuối, thuật toán, bảy PR
+E1–E6 (= C1–C6) + **E7 (nguồn Sophos Central, thêm 27/11/2026)** với file cần sửa, test có số liệu, nghiệm thu, và prompt cho từng PR.
 
-Trạng thái: **chờ chủ sản phẩm duyệt mục 9** (câu hỏi mở). Mọi nguồn vẫn **chỉ đọc**. Đợt này **không thêm ngoại lệ ghi nào**
-vào quy tắc 1, chỉ đọc thêm thuộc tính hoặc endpoint GET đang dùng trong cùng phiên.
+Trạng thái: **chờ chủ sản phẩm duyệt mục 9** (câu hỏi mở). Mọi nguồn vẫn **chỉ đọc**. E1–E6 **không thêm ngoại lệ ghi nào**
+vào quy tắc 1, chỉ đọc thêm thuộc tính hoặc endpoint GET đang dùng trong cùng phiên. E7 thêm **một** ngoại lệ:
+`POST https://id.sophos.com/api/v2/oauth2/token` để lấy token (không thay đổi gì trên Sophos), ghi vào quy tắc 1 trong cùng PR.
 
 ---
 
@@ -69,9 +70,9 @@ Phần dùng chung đặt đúng tầng:
 | Cột | Kiểu | Ghi chú |
 |---|---|---|
 | `id` | PK | |
-| `source_kind` | String(16) NOT NULL | `vcenter` \| `ome` \| `storage` \| `netbackup` \| `ipam` (CHECK) |
+| `source_kind` | String(16) NOT NULL | `vcenter` \| `ome` \| `storage` \| `netbackup` \| `ipam` \| `sophos` (E7) (CHECK) |
 | `source_key` | String(64) NOT NULL | |
-| `owner_kind` | String(16) NOT NULL | `vm` \| `host` \| `ome_device` \| `storage_array` \| `backup_client` \| `ipam_host` (CHECK) |
+| `owner_kind` | String(16) NOT NULL | `vm` \| `host` \| `ome_device` \| `storage_array` \| `backup_client` \| `ipam_host` \| `endpoint` (E7) (CHECK) |
 | `owner_ref` | String(255) NOT NULL | vCenter: `instanceUuid` cho VM, `host` name cho host; OME: `device_id`; storage: `source_key`; IPAM: `host_id` |
 | `role` | String(12) NOT NULL | `guest` \| `mgmt` \| `vmotion` \| `vsan` \| `idrac` \| `data` \| `backup` \| `declared` (CHECK) |
 | `ip` | String(64) NULL | `norm_ip`, đã qua `ip_for_identity` |
@@ -122,6 +123,7 @@ Retention trong `collectors/retention.py`:
 | `storage` | Pure / NetApp | S01–S05 (với mảng) |
 | `backup` | NetBackup | I04 |
 | `ipam` | GestióIP | I08–I12 |
+| `endpoint` | Sophos Central (E7) | P01–P05 |
 | `asset` | sổ DC (Excel): luôn `True` khi có ít nhất một dòng `dc_assets` | S01–S03, S09 |
 | `finance` | Opex: luôn `True` khi module `spend` bật | S06, S07, S10–S13 |
 
@@ -216,9 +218,10 @@ diff found vs xcheck_finding (state open/ignored):
 - `/api/search` (Ctrl + K): thêm nhóm **IP** (IP hiện tại trong `ip_binding`, mở Tra IP hoặc thẻ CI) và **serial linh kiện**
   (`serial_index.scope=component` → máy chứa).
 
-## 7. Sáu PR
+## 7. Bảy PR
 
-Mỗi PR chạy được độc lập, test xanh, có DEMO. Mã PR: `E1`… `E6`, branch `claude/ico-v2-e<n>`.
+Mỗi PR chạy được độc lập, test xanh, có DEMO. Mã PR: `E1`… `E7`, branch `claude/ico-v2-e<n>`.
+Thứ tự: E1 → E2 → E3, sau đó E4, E5, E6, E7 làm theo thứ tự nào cũng được (E7 cần `net_iface` của E1 và engine của E3).
 
 ### E1 (C1): Chuẩn hoá + thu thêm khoá ở nguồn
 
@@ -300,6 +303,79 @@ chỉ đọc `guest.net` cho VM bật.
 | Test | Một máy có PSU lỗi (hardware) + S14 + IP đổi chủ → timeline có đủ 3 loại; G6 gộp hardware + S14 thành 1 sự cố (Δ9) |
 | Nghiệm thu | TK mục 13 dòng C6 |
 
+### E7: Nguồn Sophos Central (bảo vệ endpoint)
+
+**Mục tiêu.** Biết VM / máy chủ nào có và không có agent Sophos, agent có khoẻ không, tamper protection có bật không; đưa
+cảnh báo mã độc vào Hộp việc → sự kiện / sự cố gắn đúng CI; có bằng chứng ISO 27001 A.8.7.
+
+**Xác thực (chỉ đọc).** Admin tạo credential trong Sophos Central → *Global Settings → API Credentials Management*, vai trò
+**Service Principal Read-Only**. ICO lưu `client_id` + `client_secret` (`secrets_box.encrypt()`); API chỉ trả `hasApiKey`.
+
+| Bước | Lời gọi | Kiểm soát |
+|---|---|---|
+| Token | `POST https://id.sophos.com/api/v2/oauth2/token` (`grant_type=client_credentials`, `scope=token`) | **Ngoại lệ duy nhất** (`endpoint/sophos.py::allow`); host **cố định trong code**, không lấy từ cấu hình; token giữ trong bộ nhớ đến `expires_in − 60 s`, không log |
+| Tenant | `GET https://api.central.sophos.com/whoami/v1` | `idType` = `tenant` → `X-Tenant-ID`; `organization` / `partner` → `GET /organization/v1/tenants` hoặc `/partner/v1/tenants` rồi đọc từng tenant (cấu hình chọn tenant nào, mặc định mọi tenant) |
+| Dữ liệu | `GET {dataRegion}/endpoint/v1/endpoints?pageSize=500&pageFromKey=…&view=full` | `dataRegion` từ phản hồi **chỉ chấp nhận** `https://api-<vùng>.central.sophos.com` (regex). Khác thì lỗi nguồn: không gửi token tới host lạ (chống SSRF / lộ token) |
+| Cảnh báo | `GET {dataRegion}/common/v1/alerts?from=<con trỏ>&pageSize=100` | Tăng dần theo con trỏ như `hw_source_state.alert_cursor`; lần đầu đọc 7 ngày |
+
+- **Cấm** mọi endpoint hành động: `…/actions`, `…/isolation`, `…/scans`, `…/tamper-protection` (PUT / POST), xử lý alert
+  (`/common/v1/alerts/{id}/actions`). `allow(method, url)` từ chối mọi phương thức khác GET, trừ đúng URL token ở trên.
+- Dùng `storage/http.py::JsonClient` với `allow`, `product="Sophos Central"`, retry GET một lần (`shared/netretry`).
+- Giới hạn tốc độ: 429 → đọc `Retry-After`, dừng lượt này và báo `stale` (không thử dồn).
+- Mạng triển khai phải ra được `id.sophos.com`, `api.central.sophos.com`, `api-<vùng>.central.sophos.com`.
+
+**Schema (gói `backend/app/endpoint/`, bảng mới).**
+
+| Bảng | Cột chính | Ghi |
+|---|---|---|
+| `ep_source_state` | `source_key`, `tenant_id`, `data_region`, `endpoints`, `alert_cursor`, `captured_at`, `last_ok_at`, `last_error`, `last_error_at` | Một dòng / nguồn; `source_status` đọc qua `_states` |
+| `ep_endpoint` | `source_key`, `endpoint_id`, `type` (`server` \| `computer`), `hostname`, `os_name`, `os_platform`, `health` (`good` \| `suspicious` \| `bad` \| `unknown`), `health_services`, `health_threats`, `tamper_protection` Bool, `products` Text JSON, `agent_version`, `last_seen_at`, `isolation`, `captured_at` | Thay theo nguồn mỗi lần đồng bộ ok; UNIQUE (`source_key`, `endpoint_id`); IP / MAC đi vào `net_iface` (`source_kind=sophos`, `owner_kind=endpoint`, `role=guest`) |
+| `ep_alert` | `source_key`, `alert_id`, `raised_at`, `severity` (`high` \| `medium` \| `low`), `category`, `type`, `description`, `endpoint_id`, `hostname` | UNIQUE (`source_key`, `alert_id`); retention `EP_ALERT_RETENTION_MONTHS` = 13 (`collectors/retention.py`) |
+
+**Nối vào app.**
+
+| Phần | Việc |
+|---|---|
+| `sources.py` | Kind `sophos` (`ENDPOINT_KINDS`), `Settings.endpoint()`; form ở Cài đặt → Nguồn dữ liệu: Client ID, Client Secret, tenant (tuỳ chọn), chu kỳ (mặc định 60 phút); nút *Kiểm tra* gọi token + whoami |
+| `source_status.py` | Nhóm `endpoint` = “Endpoint (Sophos)”; chip trên thanh trên |
+| `collectors/scheduler.py` | `_sync_endpoint_task` trong `run_syncs` (khoá theo nguồn, `db.rollback()` trước khi gọi mạng như NBU / OME) |
+| `cmdb/builder.py::_endpoint` | Không tạo CI loại mới: endpoint `server` ghép **VM** theo thứ tự MAC (mạnh) → FQDN / tên ngắn (yếu) → IP (yếu), đúng một ứng viên; ghép được thì gắn thuộc tính `attrs.sophos` = {health, tamper, lastSeen} lên CI VM / host. Không ghép được → danh sách “endpoint mồ côi” (P05) |
+| `correlation/rules.py` | P01–P05 (bảng dưới), cần nhóm `endpoint` + `virtualization` ok |
+| `inbox.py` | Nguồn `endpoint` = “Bảo vệ endpoint”: một mục cho mỗi máy có alert `high` chưa quá 7 ngày (mức VƯỢT NGƯỠNG) hoặc `medium` (CẢNH BÁO), `ci` = VM ghép được; `events.SOURCES += ("endpoint",)`; `alert_rules` `endpoint` mặc định **bật** mức `bad` |
+| Trang | Tab **“Bảo vệ endpoint”** trong *Sức khoẻ hạ tầng* (`#/health/endpoint`): KPI độ phủ, bảng máy (tên VM + **IP** theo quy tắc 9, health, tamper, agent, lần thấy cuối), alert 30 ngày; khối Sophos trên thẻ VM |
+| Báo cáo | PDF / Excel “Độ phủ bảo vệ endpoint” (`report_endpoint.py`, `excel_endpoint.py`), khai `exports.py`, thẻ Trung tâm báo cáo nhóm *Sức khoẻ & cấu hình hạ tầng* (quy tắc 10) |
+| `evidence/service.py` | Control **A.8.7 Chống mã độc**: Excel độ phủ + alert trong kỳ; không có nguồn → `KHONG_CO_DU_LIEU.txt` |
+| `ai_platform` / MCP | Hostname Sophos vào `_source_names` của `Masker`; `mcp_extra.ico_source_status` tự có nhóm mới |
+| `demo_generator.py` | 90 % VM demo có agent, khớp tên / IP / MAC; cố ý: 5 VM bật không có agent (P01), 2 endpoint `bad` (P02), 1 tamper tắt (P03), 1 endpoint 20 ngày không liên lạc (P04), 1 endpoint không có trong vCenter (P05), 3 alert `high` |
+
+**Quy tắc đối soát (mã `P`, đi qua engine E3, Hộp việc nguồn `xcheck`).**
+
+| Mã | Phát hiện | Điều kiện | Mức |
+|---|---|---|---|
+| P01 | VM chưa có bảo vệ endpoint | VM bật > 7 ngày, HĐH Windows / Linux server (`os_classify`), không ghép được endpoint nào. Loại trừ: appliance (VCSA, NSX, OME…) theo danh sách tên / guestId cấu hình được | CẢNH BÁO (VM hệ thống mức 1–2: VƯỢT NGƯỠNG) |
+| P02 | Agent không khoẻ | `health` = `bad` | CẢNH BÁO; `suspicious` → THEO DÕI |
+| P03 | Tamper protection tắt | `tamper_protection` = false | CẢNH BÁO |
+| P04 | Agent mất liên lạc | VM vẫn bật nhưng `last_seen_at` cũ hơn 7 ngày | THEO DÕI |
+| P05 | Endpoint không có trong hạ tầng | endpoint `server` không ghép được VM / host nào quá 30 ngày (máy đã xoá, Sophos chưa dọn hoặc máy ngoài vCenter) | THEO DÕI (info nếu `type=computer`) |
+
+Ngưỡng 7 / 30 ngày và danh sách loại trừ P01 nằm ở khối “Quy tắc đối soát” (Cài đặt → Cảnh báo, E3).
+
+**Test.**
+- `test_sophos_client.py`: `allow` cho POST token, từ chối POST `/endpoint/v1/endpoints/x/isolation` và PUT tamper;
+  `dataRegion = https://evil.example.com` → lỗi nguồn, không gọi; phân trang 2 trang `pageFromKey`; 429 → `stale`;
+  secret không xuất hiện trong log (`caplog`).
+- `test_sophos_parse.py`: fixture `backend/tests/fixtures/sophos_*.json` (endpoint đủ trường / thiếu `ipv4Addresses` / `health` rỗng).
+- `test_endpoint_rules.py`: VM bật 8 ngày không agent → P01 bad; mức 1 → crit; 6 ngày → không; appliance `VCSA` → không;
+  `last_seen` 8 ngày → P04; endpoint không VM 31 ngày → P05; Sophos lỗi → P01–P05 không chạy, phát hiện cũ giữ `open`.
+- `test_builder_endpoint.py`: MAC trùng → ghép mạnh; 2 VM cùng tên ngắn → không ghép (I07).
+- `test_report_center.py`, `test_owner_access` (route mới) xanh.
+
+**Nghiệm thu.** DEMO: trang Bảo vệ endpoint đúng 5 / 2 / 1 / 1 / 1 ca cố ý; PDF đúng số với trang; alert `high` demo thành
+sự cố gắn VM; gói bằng chứng ISO có A.8.7; ui_audit 1440 + 390 px.
+
+**Ngoài phạm vi E7.** Đọc chính sách / loại trừ quét (baseline), luồng SIEM `/siem/v1/*`, Sophos Firewall / XDR query,
+thành phần điểm sức khoẻ G10a. Ghi lại làm bước sau nếu cần.
+
 ## 8. Hiệu năng (ước lượng ở 3.000 VM, 200 host, 20.000 linh kiện, 30.000 IP; poll 60 phút)
 
 | Bước | Ngân sách | Cách giữ |
@@ -317,6 +393,8 @@ chỉ đọc `guest.net` cho VM bật.
 3. **Δ7, Δ8**: đặt cài đặt quy tắc ở Cài đặt → Cảnh báo, và trang Đối soát / Tra IP ở Danh mục → Kiểm kê, có ổn không?
 4. **Discord cho `xcheck`**: mặc định tắt (đề xuất), hay bật từ mức VƯỢT NGƯỠNG (S03, S14, X01)?
 5. **Proxmox guest agent** (`agent/network-get-interfaces`): đây là GET qua API token, không ghi gì. Có thêm vào phạm vi E1 không?
+6. **E7 – tài khoản Sophos** là tenant đơn hay Enterprise / Partner (nhiều tenant)? Danh sách appliance loại trừ khỏi P01
+   (VCSA, NSX, OME, NetBackup appliance…) có cần thêm gì? Discord cho nguồn `endpoint` bật sẵn mức VƯỢT NGƯỠNG (đề xuất) hay tắt?
 
 ## 10. Prompt cho từng PR (dán *Phần chung* của `ico-v2-prompts.md` ở đầu)
 
@@ -353,4 +431,13 @@ nguồn số, Trung tâm báo cáo. ui_audit 1440 + 390 px.
 ```text
 E6 — Đọc impl 7/E6. Thêm "xcheck" vào events.SOURCES, ci_timeline ghép dòng ip_binding (không ghi change_log),
 test timeline + gom sự cố của bảng E6.
+```
+
+```text
+E7 — Đọc impl 7/E7. Nguồn kind "sophos" (gói backend/app/endpoint/): client chỉ GET qua JsonClient + allow, ngoại lệ duy nhất
+POST https://id.sophos.com/api/v2/oauth2/token (thêm vào CLAUDE.md quy tắc 1 trong PR), kiểm dataRegion bằng regex trước khi
+gửi token; bảng ep_source_state / ep_endpoint / ep_alert; net_iface source_kind sophos; ghép VM trong cmdb/builder;
+quy tắc P01–P05; Hộp việc nguồn endpoint + events.SOURCES; tab Sức khoẻ hạ tầng → Bảo vệ endpoint; PDF / Excel + Trung tâm
+báo cáo; control ISO A.8.7; demo có đủ ca cố ý. Cập nhật CLAUDE.md (bản đồ code) và docs/huong-dan-chi-tiet.md.
+Test và nghiệm thu: bảng E7.
 ```
