@@ -204,8 +204,15 @@ function buildClusterRows() {
 }
 
 function buildHostRows() {
+  const onHost = new Map();                 // one pass over the VMs (was hosts × VMs), same order inside a host — capacity.py
+  for (const v of appState.vms) {
+    if (!v.isPoweredOn) continue;
+    const k = `${v.host}\u0000${v.cluster}`;
+    if (!onHost.has(k)) onHost.set(k, []);
+    onHost.get(k).push(v);
+  }
   return appState.hosts.map(h => {
-    const vmsOnHost = appState.vms.filter(v => v.host === h.host && v.cluster === h.cluster && v.isPoweredOn);
+    const vmsOnHost = onHost.get(`${h.host}\u0000${h.cluster}`) || [];
     const vcpuUsed = vmsOnHost.reduce((a, v) => a + v.vcpu, 0);
     const ramUsedGB = vmsOnHost.reduce((a, v) => a + v.ramGB, 0);
     // Overcommit ratio cấp host (vCPU:pCPU logic, vRAM:pRAM) - giống cách tính cấp cluster, pCPU logic = cores × hệ số Hyperthreading.

@@ -327,6 +327,9 @@ def _write_bindings(db: Session, c: Ctx, rows: List[Dict[str, Any]]) -> Dict[str
 def build(db: Session, now: Optional[dt.datetime] = None) -> Tuple[Ctx, Dict[str, Any]]:
     """Rebuild the serial index and the IP history; returns the Ctx (for the rule engine) and counters. Commits."""
     started = time.monotonic()
+    # The Ctx keeps the rows it loaded for the rules: they must not expire on the commits below, or every attribute read
+    # becomes one SELECT per row (8 000 at 3 000 VMs).
+    db.expire_on_commit = False
     c = load(db, now)
     c.serials, c.junk = serial_rows(c)
     counts = _write_serials(db, c, c.serials)
