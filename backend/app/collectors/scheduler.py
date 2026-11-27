@@ -638,6 +638,8 @@ async def scheduler_loop(app_settings: Settings):
             from .. import metrics
             rolled = await asyncio.to_thread(jobruns.timed, "metrics", metrics.maybe_rollup, none_is="skipped")
             await asyncio.to_thread(jobruns.timed, "score", _health_scores, none_is="skipped")   # one point per day (G10a)
+            from .. import kpi
+            await asyncio.to_thread(jobruns.timed, "kpi", kpi.maybe_record, none_is="skipped")  # one point per KPI and day
             try:       # monthly report e-mail (G10b): recorded in job_runs, never stops the round
                 await asyncio.to_thread(jobruns.timed, "monthly", _monthly_report, none_is="skipped")
             except Exception:  # noqa: BLE001

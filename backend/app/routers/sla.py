@@ -44,3 +44,10 @@ def sla_report(month: Optional[str] = Query(default=None, pattern=r"^\d{4}-\d{2}
     out = sla.report(db, month, ids)
     out["ownerScope"] = osc.describe(db) if osc.active else ""
     return out
+
+
+@router.get("/kpi")
+def kpi_history(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """KPI điều hành 12 tháng (kpi.py): tỷ lệ ghi mỗi ngày + MTTA / MTTR + % hệ thống đạt SLA theo tháng."""
+    from .. import kpi
+    return kpi.history(db, osc)

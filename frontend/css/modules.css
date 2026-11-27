@@ -1012,3 +1012,4 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .mw-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;align-items:end;}
 .mw-form .mw-note{grid-column:span 2;}
 @media (max-width:640px){.mw-form .mw-note{grid-column:auto;}}
+.kpi-table td:first-child{min-width:220px;}

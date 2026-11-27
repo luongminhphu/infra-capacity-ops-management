@@ -150,8 +150,10 @@
       <section id="viewEndpoint" class="view-section hidden"><div id="endpointMount"></div></section>
       <section id="viewIncidents" class="view-section hidden"><div id="incidentsMount"></div></section>
       <section id="viewChanges" class="view-section hidden"><div id="changesMount"></div></section>
+      <section id="viewReclaim" class="view-section hidden"><div id="reclaimMount"></div></section>
       <section id="viewMaintenance" class="view-section hidden"><div id="maintMount"></div></section>
       <section id="viewSla" class="view-section hidden"><div id="slaMount"></div></section>
+      <section id="viewKpi" class="view-section hidden"><div id="kpiMount"></div></section>
       <section id="viewItsm" class="view-section hidden"><div id="itsmMount"></div></section>
       <section id="viewConfigAudit" class="view-section hidden"><div id="configMount"></div></section>
       <section id="viewLifecycle" class="view-section hidden"><div id="lifecycleMount"></div></section>
@@ -799,6 +801,14 @@
                     <button class="btn btn-secondary btn-sm" type="button" data-report="sb-pdf"><i data-lucide="file-text"></i>PDF</button>
                     <button class="btn btn-secondary btn-sm" type="button" data-report="sb-xlsx"><i data-lucide="sheet"></i>Excel</button>
                     <button class="btn btn-ghost btn-sm" type="button" data-nav-link="systems-showback">Mở trang</button>
+                  </div>
+                </article>
+                <article class="report-card">
+                  <div class="report-card-body"><div class="report-card-title">Thu hồi tài nguyên</div>
+                    <p class="report-card-desc">VM tắt lâu, VM không dùng, vCPU thừa, snapshot cũ — tiền tiết kiệm mỗi tháng theo đơn giá showback, gom theo hệ thống và owner.</p></div>
+                  <div class="report-card-actions">
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="rc-xlsx"><i data-lucide="sheet"></i>Excel</button>
+                    <button class="btn btn-ghost btn-sm" type="button" data-nav-link="systems-reclaim">Mở trang</button>
                   </div>
                 </article>
                 <article class="report-card">

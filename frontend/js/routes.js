@@ -11,6 +11,8 @@
 const PAGES = [
     { id: 'home', view: 'home', icon: 'house', label: 'Hôm nay', title: 'Trang chủ',
       desc: 'Hôm nay cần làm: bản tin, trạng thái từng miền và hộp việc gom từ mọi module theo quyền của bạn.', scope: [] },
+    { id: 'kpi', view: 'kpi', icon: 'chart-line', label: 'KPI 12 tháng', title: 'Trang chủ — KPI 12 tháng',
+      desc: 'Xu hướng 12 tháng: độ phủ backup / owner / Sophos, thiết bị đủ 3 mảnh, phát hiện đối soát, MTTA / MTTR, % hệ thống đạt SLA, tiền có thể thu hồi.', scope: ['owner'] },
     { id: 'agenda', view: 'agenda', icon: 'calendar-clock', label: 'Lịch hạn', title: 'Lịch hạn',
       desc: 'Mọi mốc có ngày: Opex hết hạn, đợt thanh toán, license hết hạn, báo giá hết hiệu lực.', scope: [] },
     { id: 'owner-review', view: 'ownerreview', icon: 'clipboard-check', label: 'Rà soát của tôi', title: 'Rà soát owner',
@@ -67,6 +69,8 @@ const PAGES = [
       desc: 'Danh sách ESXi host và VM đã đồng bộ hoặc import, kèm mức sử dụng; xuất Excel theo bộ lọc.', scope: ['vcenter', 'cluster', 'host', 'footprint', 'owner'] },
     { id: 'systems', view: 'owners', sub: 'systems', icon: 'users', label: 'Hệ thống & Owner', title: 'Hệ thống & Owner',
       desc: 'Hệ thống nghiệp vụ, owner (Team Lead) và VM thuộc từng hệ thống; nhập / xuất Excel.', scope: [] },
+    { id: 'systems-reclaim', view: 'reclaim', icon: 'recycle', label: 'Thu hồi tài nguyên', title: 'Hệ thống & Owner — thu hồi tài nguyên',
+      desc: 'VM tắt lâu, VM không dùng, vCPU thừa, snapshot cũ — mỗi đề xuất có số tiền tiết kiệm mỗi tháng theo đơn giá showback và owner để xác nhận.', scope: [] },
     { id: 'systems-showback', view: 'showback', icon: 'receipt', label: 'Chi phí theo hệ thống', title: 'Hệ thống & Owner — chi phí theo hệ thống',
       desc: 'Chi phí hạ tầng mỗi tháng theo hệ thống / phòng ban / cluster theo đơn giá nội bộ năm tài chính (showback, không thu tiền).', scope: [] },
     { id: 'systems-unowned', view: 'owners', sub: 'unowned', icon: 'user-x', label: 'VM chưa có owner', title: 'VM chưa có owner',
@@ -169,7 +173,7 @@ const PAGES = [
    (#/backup/jobs). Old ids (#/bk-jobs) and paths of moved tabs (PATH_ALIASES) still work. */
 const MENU = [
   { label: '', entries: [
-    { key: 'home', label: 'Trang chủ', icon: 'house', tabs: [['home', '', 'Hôm nay'], ['executive', 'leader', 'Điều hành'], ['agenda', 'agenda', 'Lịch hạn']] },
+    { key: 'home', label: 'Trang chủ', icon: 'house', tabs: [['home', '', 'Hôm nay'], ['executive', 'leader', 'Điều hành'], ['kpi', 'kpi', 'KPI 12 tháng'], ['agenda', 'agenda', 'Lịch hạn']] },
   ] },
   { label: 'Vận hành', entries: [
     { key: 'capacity', label: 'Capacity', icon: 'gauge', tabs: [
@@ -195,7 +199,8 @@ const MENU = [
     { key: 'assets', label: 'Kiểm kê', icon: 'server', tabs: [
       ['inventory', '', 'Host & VM'], ['lic-hardware', 'hardware', 'Thông số host'], ['lic-os', 'os', 'HĐH guest'], ['dc-assets', 'dc', 'Thiết bị Data Center'],
       ['assets-xcheck', 'xcheck', 'Đối soát dữ liệu'], ['assets-ip', 'ip', 'Tra IP']] },
-    { key: 'owners', label: 'Hệ thống & Owner', icon: 'users', tabs: [['systems', '', 'Hệ thống'], ['systems-unowned', 'unowned', 'VM chưa có owner'], ['systems-showback', 'showback', 'Chi phí theo hệ thống']] },
+    { key: 'owners', label: 'Hệ thống & Owner', icon: 'users', tabs: [['systems', '', 'Hệ thống'], ['systems-unowned', 'unowned', 'VM chưa có owner'], ['systems-showback', 'showback', 'Chi phí theo hệ thống'],
+      ['systems-reclaim', 'reclaim', 'Thu hồi tài nguyên']] },
   ] },
   { label: 'Tài chính', domain: 'finance', entries: [
     { key: 'budget', label: 'Ngân sách', icon: 'wallet', tabs: [
@@ -278,10 +283,12 @@ const VIEWS = {
   contention: { section: '#viewContention', render: () => callIf('renderContentionView') },
   dr: { section: '#viewDr', render: () => callIf('renderDrView') },
   showback: { section: '#viewShowback', render: () => callIf('renderShowbackView') },
+  reclaim: { section: '#viewReclaim', render: () => callIf('renderReclaimView') },
   incidents: { section: '#viewIncidents', render: () => callIf('renderIncidentsView') },
   changes: { section: '#viewChanges', render: () => callIf('renderChangesView') },
   maintenance: { section: '#viewMaintenance', render: () => callIf('renderMaintenanceView') },
   sla: { section: '#viewSla', render: () => callIf('renderSlaView') },
+  kpi: { section: '#viewKpi', render: () => callIf('renderKpiView') },
   itsm: { section: '#viewItsm', render: () => callIf('renderItsmView'),
     sub: { get: () => (typeof itsmState !== 'undefined' && itsmState.sub) || 'requests',
            set: (s) => { if (typeof itsmState !== 'undefined') itsmState.sub = s || 'requests'; }, fallback: 'itsm-requests' } },

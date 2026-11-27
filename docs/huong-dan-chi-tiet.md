@@ -352,7 +352,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 |---|---|
 | Capacity | Báo cáo Vận hành / Kỹ thuật (PDF), danh sách host & VM (Excel), dữ liệu tổng hợp (CSV) |
 | **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
-| **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
+| **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Thu hồi tài nguyên** (Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
 | Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), Sizing (PDF đầy đủ / rút gọn, Excel, mẫu nhập) |
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel) |
 | Backup & DR | Hiện trạng Backup (PDF), thống kê backup (Excel), Khôi phục & DR (PDF + Excel) |
@@ -1194,6 +1194,28 @@ Thiết kế: `docs/design/ico-correlation.md` (nghiệp vụ) và `docs/design/
   - timeline thẻ đối tượng có thêm *Nhận IP / Thôi giữ IP*.
 - **Bí danh serial** (`/api/correlation/aliases`, admin): khi một thiết bị mang hai số ở hai nguồn (Nutanix block ↔ node, lỗi gõ
   Excel đã xác nhận). Áp dụng ở vòng đồng bộ tới.
+
+### Hồ sơ hệ thống, cửa sổ bảo trì, SLA, thu hồi tài nguyên, KPI 12 tháng
+
+- **Hồ sơ hệ thống** (`owners/profile.py`, `GET /api/systems/{id}/profile`): một chỗ gom mọi thứ về một hệ thống — VM + IP, nơi chạy
+  (host → máy chủ vật lý, datastore), trạng thái theo mảng từ các sự kiện đang mở trên VM và hạ tầng bên dưới (capacity, backup, phần
+  cứng, lệch cấu hình, đối soát, Sophos…), VM đang bật chưa có backup, sự cố mở, phát hiện đối soát, SLA tháng này. Hiện trong hộp thoại
+  hệ thống, ở cổng Owner khi chọn một hệ thống (`/api/owner/systems/{id}/profile`, chỉ hệ thống của mình) và trong công cụ `he_thong`
+  của Hỏi ICO.
+- **Cửa sổ bảo trì** (Sự cố & thay đổi → Cửa sổ bảo trì; khai / xoá: admin hoặc quản trị Hệ thống & Owner): phạm vi toàn bộ, một hệ
+  thống (VM + hạ tầng bên dưới) hoặc một đối tượng (host / máy chủ / datastore và những gì chạy trên nó), tối đa 14 ngày. Trong cửa sổ,
+  cảnh báo của đối tượng trong phạm vi được giữ nguyên — không gửi cảnh báo mới, không báo “Đã hết” giả; sự cố vẫn ghi lại.
+- **SLA hệ thống** (Sự cố & thay đổi → SLA hệ thống, theo bộ lọc Owner): độ khả dụng mỗi tháng = 1 − thời gian gián đoạn / thời gian
+  tháng. Gián đoạn = các sự cố VƯỢT NGƯỠNG trên VM của hệ thống hoặc host / máy chủ / datastore bên dưới (gộp chồng thời gian), trừ cửa
+  sổ bảo trì. Mục tiêu theo mức quan trọng: mức 1 99,9 %, mức 2 99,5 %, mức 3 99 %, mức 4 98 %.
+- **Thu hồi tài nguyên** (Hệ thống & Owner → Thu hồi tài nguyên, Excel ở Trung tâm báo cáo): VM tắt lâu và VM không dùng (toàn bộ chi phí
+  VM), vCPU thừa (vCPU vượt ⌈vCPU × usage / ngưỡng⌉, tối thiểu 2), snapshot cũ hơn 7 ngày (dung lượng × đơn giá disk) — tiền tiết kiệm
+  mỗi tháng theo đơn giá showback, gom theo hệ thống và owner để xác nhận ở kỳ rà soát.
+- **Rủi ro đơn điểm** (quy tắc đối soát): X04 mọi VM đang bật của một hệ thống nằm trên cùng một datastore (CẢNH BÁO nếu mức 1–2),
+  X05 hệ thống mức 1–2 chỉ có một VM đang bật; cùng X02 (≥ 50 % VM dồn một máy chủ).
+- **KPI 12 tháng** (Trang chủ → KPI 12 tháng): độ phủ backup / owner / Sophos, thiết bị đủ 3 mảnh, phát hiện đối soát, sự cố mở, tiền
+  có thể thu hồi (ghi mỗi ngày một lần ở pod leader, job `kpi`), cùng số sự cố, MTTA / MTTR, % hệ thống đạt SLA theo tháng (tính từ kho
+  sự cố).
 
 ### Bảo vệ endpoint — nguồn Sophos Central (đợt E7, Sức khoẻ hạ tầng → Bảo vệ endpoint)
 

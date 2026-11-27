@@ -559,6 +559,47 @@ def x03(c, p):
     return out
 
 
+def _systems_on(c) -> Dict[str, List[int]]:
+    """System code → its powered-on VM CIs."""
+    out: Dict[str, List[int]] = defaultdict(list)
+    for vm, s in c.systems.items():
+        if _on(c, vm):
+            out[s["code"]].append(vm)
+    return out
+
+
+@rule("X04", "Hệ thống dồn trên một datastore", "warn", ("virtualization",), group="chain")
+def x04(c, p):
+    ds_of = defaultdict(set)
+    for a, b, rel, _ in c.links:
+        if rel == "stored_on":
+            ds_of[a].add(b)
+    out = []
+    for code, vms in _systems_on(c).items():
+        if len(vms) < 2:
+            continue
+        common = set.intersection(*(ds_of.get(v, set()) for v in vms))
+        if len(common) == 1 and all(len(ds_of.get(v, ())) == 1 for v in vms):
+            ds = next(iter(common))
+            s = c.systems[vms[0]]
+            out.append(Finding("X04", "ci", f"{code}|{ds}", "bad" if (s["criticality"] or 9) <= 2 else "warn",
+                               f"{code} {s['name']}: cả {len(vms)} VM đang bật nằm trên datastore {_ci_name(c, ds)} — một datastore lỗi là dừng cả hệ thống",
+                               [ev("Ảo hoá", "datastore", _ci_name(c, ds)), ev("Hệ thống", "VM đang bật", len(vms))], ds))
+    return out
+
+
+@rule("X05", "Hệ thống quan trọng chỉ có một VM", "warn", ("virtualization",), group="chain")
+def x05(c, p):
+    out = []
+    for code, vms in _systems_on(c).items():
+        s = c.systems[vms[0]]
+        if len(vms) == 1 and s["criticality"] is not None and s["criticality"] <= 2:
+            out.append(Finding("X05", "ci", code, "warn",
+                               f"{code} {s['name']} (mức {s['criticality']}) chỉ có một VM đang bật ({_ci_name(c, vms[0])}) — không có bản dự phòng",
+                               [ev("Hệ thống", "VM đang bật", 1)], vms[0]))
+    return out
+
+
 GROUP_LABELS = {"serial": "Theo serial", "ip": "Theo IP", "chain": "Theo chuỗi liên kết", "endpoint": "Bảo vệ endpoint"}
 
 

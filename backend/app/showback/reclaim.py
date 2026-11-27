@@ -1,0 +1,87 @@
+"""Thu hồi tài nguyên có giá trị tiền: what each capacity finding / old snapshot costs per month at showback prices.
+
+  decommission  VM tắt lâu (vm_off)         — the whole VM cost (disk + backup keep being paid while it is off)
+  idle          VM bật nhưng rảnh (vm_idle)  — the whole VM cost
+  rightsize     thừa vCPU (vm_overprovision) — vCPU above ceil(vCPU × usage % / ngưỡng %), at least 2, × giá vCPU
+  snapshot      snapshot cũ hơn 7 ngày        — size GB × giá disk
+
+Numbers: capacity.build_compliance_findings (the same codes as Capacity → Phát hiện) and showback.report (the same cost as
+Chi phí theo hệ thống). Money in whole VND per month."""
+import datetime as dt
+import math
+import re
+from typing import Any, Dict, List, Optional
+
+from sqlalchemy.orm import Session
+
+SNAPSHOT_DAYS = 7
+KIND_LABELS = {"decommission": "Thu hồi VM tắt lâu", "idle": "Thu hồi VM không dùng", "rightsize": "Giảm vCPU thừa",
+               "snapshot": "Xoá snapshot cũ"}
+_USAGE = re.compile(r"chỉ ([\d.,]+)% \(ngưỡng ([\d.,]+)%")
+
+
+def rightsize_vcpu(vcpu: int, usage_pct: float, threshold_pct: float) -> int:
+    """vCPU that keeps usage under the threshold: ceil(vcpu × usage / threshold), never below 2 nor above today."""
+    if threshold_pct <= 0:
+        return vcpu
+    return max(2, min(vcpu, math.ceil(vcpu * usage_pct / threshold_pct)))
+
+
+def _num(s: str) -> float:
+    return float(s.replace(".", "").replace(",", "."))
+
+
+def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    from .. import capacity, data_access
+    from ..config import get_settings
+    from ..models import VmSnapshotState
+    from . import service as showback
+    now = now or dt.datetime.utcnow()
+    sb = showback.report(db, osc=osc, with_basis=False)
+    cost = {(v.get("vcenterKey") or "", v["vm"]): v for v in sb["vms"]}
+    prices = sb["prices"]
+    hosts, vms, _ = data_access.get_latest_combined(db, None)
+    findings = capacity.build_compliance_findings(hosts, vms, data_access.get_effective_policy(db, get_settings()))
+    rows: List[Dict[str, Any]] = []
+    for f in findings:
+        kind = {"vm_off": "decommission", "vm_idle": "idle", "vm_overprovision": "rightsize"}.get(f["type"])
+        v = cost.get((f.get("vcenterKey") or "", f.get("entity")))
+        if kind is None or v is None:                        # owner filter: VMs outside the scope are not in showback
+            continue
+        saving, after = v["cost"]["total"], None
+        if kind == "rightsize":
+            m = _USAGE.search(f.get("metric") or "")
+            vcpu = int(v.get("vcpu") or 0)
+            after = rightsize_vcpu(vcpu, _num(m.group(1)), _num(m.group(2))) if m else vcpu
+            saving = int(round((vcpu - after) * float(prices.get("vcpu") or 0)))
+            if saving <= 0:
+                continue
+        rows.append({"kind": kind, "kindLabel": KIND_LABELS[kind], "code": f["code"], "vm": v["vm"], "ip": v.get("ip"),
+                     "vcenterKey": v.get("vcenterKey"), "system": v.get("system"), "reason": f.get("metric"),
+                     "vcpu": v.get("vcpu"), "vcpuAfter": after, "saving": saving})
+    disk_price = float(((prices.get("disk_gb") or {}).get("")) or 0)
+    in_scope = {(v.get("vcenterKey") or "", v["vm"]) for v in sb["vms"]}
+    for s in db.query(VmSnapshotState).filter(VmSnapshotState.oldest_at < now - dt.timedelta(days=SNAPSHOT_DAYS),
+                                              VmSnapshotState.size_gb > 0):
+        key = (s.vcenter_key, s.vm)
+        if key not in in_scope:
+            continue
+        v = cost[key]
+        rows.append({"kind": "snapshot", "kindLabel": KIND_LABELS["snapshot"], "code": None, "vm": s.vm, "ip": v.get("ip"),
+                     "vcenterKey": s.vcenter_key, "system": v.get("system"),
+                     "reason": f"{s.snapshot_count} snapshot, cũ nhất {(now - s.oldest_at).days} ngày, {round(s.size_gb or 0, 1)} GB",
+                     "vcpu": None, "vcpuAfter": None, "saving": int(round((s.size_gb or 0) * disk_price))})
+    rows.sort(key=lambda r: (-r["saving"], r["vm"]))
+    by_kind = {k: {"label": lbl, "count": sum(1 for r in rows if r["kind"] == k), "saving": sum(r["saving"] for r in rows if r["kind"] == k)}
+               for k, lbl in KIND_LABELS.items()}
+    by_sys: Dict[Any, Dict[str, Any]] = {}
+    for r in rows:
+        s = r["system"] or {}
+        g = by_sys.setdefault(s.get("id"), {"system": f"{s['code']} — {s['name']}" if s else "Chưa gán hệ thống",
+                                            "owner": s.get("ownerEmail"), "count": 0, "saving": 0})
+        g["count"] += 1
+        g["saving"] += r["saving"]
+    priced = any(float(prices.get(k) or 0) for k in ("vcpu", "ram_gb")) or disk_price > 0
+    return {"year": sb["year"], "items": rows, "byKind": by_kind, "pricesMissing": not priced,
+            "bySystem": sorted(by_sys.values(), key=lambda g: -g["saving"]),
+            "total": {"count": len(rows), "saving": sum(r["saving"] for r in rows)}}

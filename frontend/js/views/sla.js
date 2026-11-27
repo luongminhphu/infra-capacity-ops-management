@@ -82,3 +82,39 @@ async function renderSlaView() {
         <tbody>${rows || uiEmptyRow(7, 'Chưa có hệ thống nào.')}</tbody></table></div></section>`;
   $('#slaMonth').onchange = (e) => { slaState.month = e.target.value === months[0] ? '' : e.target.value; renderSlaView(); };
 }
+
+/* ---------- Trang chủ → KPI 12 tháng (#/home/kpi): kpi.py ---------- */
+function kpiFmt(v, unit) {
+  if (v == null) return '—';
+  if (unit === 'đ') return uiMoney(v);
+  return `${uiNumber(v)}${unit ? ' ' + unit : ''}`;
+}
+
+async function renderKpiView() {
+  const mount = $('#kpiMount');
+  if (!mount) return;
+  mount.innerHTML = uiLoading();
+  let d;
+  try { d = await apiRequest('/kpi'); } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  const mlabel = (m) => `${m.slice(5)}/${m.slice(2, 4)}`;
+  const trend = (vals, better) => {
+    const xs = vals.filter(v => v != null);
+    if (xs.length < 2) return '';
+    const up = xs[xs.length - 1] > xs[0], same = xs[xs.length - 1] === xs[0];
+    return same ? uiTag('không đổi') : uiTag(up === better ? '↗ tốt lên' : '↘ xấu đi');
+  };
+  const rows = [
+    ...Object.entries(d.labels).map(([k, l]) => ({ label: l.label, unit: l.unit, vals: d.series[k], now: d.current[k], better: l.higherIsBetter })),
+    { label: '% hệ thống đạt SLA', unit: '%', vals: d.slaOnTargetPct, now: d.slaOnTargetPct[d.slaOnTargetPct.length - 1], better: true },
+    { label: 'Số sự cố', unit: '', vals: d.incidents, now: d.incidents[d.incidents.length - 1], better: false },
+    { label: 'MTTA (phút)', unit: '', vals: d.mttaMin, now: d.mttaMin[d.mttaMin.length - 1], better: false },
+    { label: 'MTTR (phút)', unit: '', vals: d.mttrMin, now: d.mttrMin[d.mttrMin.length - 1], better: false },
+  ];
+  mount.innerHTML = `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">KPI hạ tầng 12 tháng</div>
+      <p class="panel-sub">Mỗi tỷ lệ là số của chính tính năng đó (Backup, Hệ thống & Owner, Sophos, Đối soát, Sự cố, SLA, Thu hồi), ghi mỗi ngày một lần; cột tháng là giá trị ghi cuối tháng.</p></div></div>
+    <div class="table-scroll" role="region" tabindex="0" aria-label="KPI 12 tháng"><table class="data-table kpi-table">
+      <thead><tr><th>Chỉ số</th><th class="num">Hiện tại</th><th>Xu hướng</th>${d.months.map(m => `<th class="num">${esc(mlabel(m))}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(r => `<tr><td>${esc(r.label)}</td><td class="num"><b>${esc(kpiFmt(r.now, r.unit))}</b></td><td>${trend(r.vals, r.better)}</td>
+        ${r.vals.map(v => `<td class="num">${esc(kpiFmt(v, r.unit))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="muted-sub">Tỷ lệ bắt đầu có lịch sử từ ngày bật tính năng này; MTTA / MTTR / SLA tính lại từ kho sự cố (giữ 13 tháng).</p></section>`;
+}
