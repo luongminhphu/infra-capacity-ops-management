@@ -90,7 +90,8 @@ def store(db: Session, cfg: HardwareConfig, data: Dict[str, Any], now: dt.dateti
         db.query(HwWarranty).filter_by(source_key=cfg.key).delete(synchronize_session=False)
         db.bulk_insert_mappings(HwWarranty, [{
             "source_key": cfg.key, "service_tag": w["serviceTag"][:64], "service_level": (w.get("serviceLevel") or "")[:255] or None,
-            "start_date": _day(w.get("start")), "end_date": _day(w.get("end")), "captured_at": now} for w in data["warranties"]])
+            "start_date": _day(w.get("start")), "end_date": _day(w.get("end")), "ship_date": _day(w.get("shipDate")),
+            "captured_at": now} for w in data["warranties"]])
         row.warranty_at = now
     if "alerts" in data:
         newest = store_alerts(db, cfg.key, data["alerts"], now)

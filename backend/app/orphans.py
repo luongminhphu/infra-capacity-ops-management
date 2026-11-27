@@ -19,6 +19,7 @@ from .models import (
     SnapshotRun, StorageAlertState, StorageArrayState, StorageVolumeState, VcAlarmState, VmOsOverride, VmSnapshot,
     VmSnapshotState,
 )
+from .correlation.models import NetIface
 from .ipam.models import IpamHost, IpamNetwork, IpamSourceState, IpamVlan
 from .itsm.models import ItsmRequest, ItsmSourceState
 from .hardware.models import (
@@ -43,6 +44,7 @@ TABLES: Dict[str, List[Tuple[str, Any, str]]] = {
         ("Snapshot VM", VmSnapshotState, "vcenter_key"), ("Alarm", VcAlarmState, "vcenter_key"),
         ("Sức khoẻ host", HostHealthState, "vcenter_key"), ("Phân loại HĐH sửa tay", VmOsOverride, "vcenter_key"),
         ("Phạm vi backup", BackupScopeRule, "vcenter_key"),
+        ("Card mạng / IP (đối soát)", NetIface, "source_key"),
     ],
     "netbackup": [
         ("Job backup", BackupJob, "nbu_key"), ("Policy (lịch sử)", BackupPolicySnapshot, "nbu_key"),

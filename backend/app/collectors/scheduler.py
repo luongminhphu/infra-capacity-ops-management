@@ -222,6 +222,8 @@ def _sync_vcenter_locked(db: Session, cfg: VCenterConfig, settings: Settings) ->
 
         from .. import infra
         infra.store(db, cfg.key, extras, now)      # latest state + datastore usage history (metric_points)
+        from ..correlation import net
+        net.store(db, "vcenter", cfg.key, net.from_inventory(host_rows, vm_rows), now)   # every NIC / IP (đợt E)
         from ..baseline import service as baseline
         baseline.store(db, cfg.key, extras, now)    # configuration facts (G9a), evaluated on read
         from ..lifecycle import service as lifecycle

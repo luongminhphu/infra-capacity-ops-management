@@ -164,6 +164,7 @@ class HwWarranty(Base):
     service_level = Column(String(255))
     start_date = Column(Date)
     end_date = Column(Date)
+    ship_date = Column(Date)                     # SystemShipDate: compared with dc_assets.acquired_on (correlation S09)
     captured_at = Column(DateTime, nullable=False, default=utcnow)
 
 

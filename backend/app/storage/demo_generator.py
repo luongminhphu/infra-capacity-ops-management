@@ -76,9 +76,12 @@ def collect(cfg: StorageConfig, peers: List[str]) -> Dict[str, Any]:
     model = _model(cfg)
     physical_used = used / (3.0 if cfg.vendor == "pure" else 1.4)
     capacity = max(20480.0, round(physical_used / (0.62 + drift * 0.003) / 1024) * 1024)
-    ctl = ([{"name": "CT0", "model": model, "status": "ready", "mode": "primary", "version": "6.5.8"},
-            {"name": "CT1", "model": model, "status": "ready", "mode": "secondary", "version": "6.5.8"}] if cfg.vendor == "pure"
-           else [{"name": f"{cfg.key}-0{i}", "model": model, "status": "up", "mode": "ha", "version": None} for i in (1, 2)])
+    sn = lambda i: ("PCHFL" if cfg.vendor == "pure" else "7212") + hashlib.sha1(f"{cfg.key}{i}".encode()).hexdigest()[:6].upper()  # noqa: E731
+    ctl = ([{"name": "CT0", "model": model, "status": "ready", "mode": "primary", "version": "6.5.8", "serial": sn(0)},
+            {"name": "CT1", "model": model, "status": "ready", "mode": "secondary", "version": "6.5.8", "serial": sn(1)}]
+           if cfg.vendor == "pure"
+           else [{"name": f"{cfg.key}-0{i}", "model": model, "status": "up", "mode": "ha", "version": None, "serial": sn(i)}
+                 for i in (1, 2)])
     issues, alerts = [], []
     if cfg.vendor == "netapp":
         issues.append({"name": f"{cfg.key}-02", "type": "failed_power_supply", "status": "failed", "details": "1 nguồn hỏng — PSU2 failed"})

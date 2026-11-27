@@ -57,9 +57,11 @@ def test_firmware_compliance_merge():
 
 def test_parse_warranty_and_alerts():
     ws = [w for w in (ome.parse_warranty(r) for r in _fix("ome_warranties.json")["value"]) if w]
-    assert ws == [{"serviceTag": "7FHKZ53", "serviceLevel": "Next Business Day Onsite", "start": "2023-03-01", "end": "2024-03-01"},
-                  {"serviceTag": "7FHKZ53", "serviceLevel": "ProSupport Plus Mission Critical 4 Hour", "start": "2024-03-02",
-                   "end": "2028-03-01"}]
+    assert [{k: v for k, v in w.items() if k != "shipDate"} for w in ws] == [
+        {"serviceTag": "7FHKZ53", "serviceLevel": "Next Business Day Onsite", "start": "2023-03-01", "end": "2024-03-01"},
+        {"serviceTag": "7FHKZ53", "serviceLevel": "ProSupport Plus Mission Critical 4 Hour", "start": "2024-03-02",
+         "end": "2028-03-01"}]
+    assert ws[0]["shipDate"] == "2023-03-01"          # SystemShipDate (correlation S09)
     al = [a for a in (ome.parse_alert(r) for r in _fix("ome_alerts.json")["value"]) if a]
     assert [(a["alertId"], a["severity"], a["category"], a["serviceTag"]) for a in al] == [
         (9001, "crit", "Power Supply", "9QWXY63"), (9002, "bad", "Storage", "4BMDB21")]   # audit + chassis alerts dropped

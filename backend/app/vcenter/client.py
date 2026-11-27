@@ -23,6 +23,7 @@ from pyVim.connect import Disconnect, SmartConnect
 from pyVmomi import vim, vmodl
 
 from ..config import VCenterConfig
+from ..shared.identity import ip_for_identity, norm_mac
 
 
 logger = logging.getLogger("vco.vcenter")
@@ -153,10 +154,12 @@ def _connect(cfg: VCenterConfig, timeout: Optional[int] = None):
 # thousand VMs. The PropertyCollector returns the same properties for every object of a
 # type in a handful of paged calls; references between objects are resolved locally by
 # managed-object id.
-HOST_PROPS = ["name", "summary", "parent", "runtime.healthSystemRuntime"]   # + hardware sensors (extras)
+HOST_PROPS = ["name", "summary", "parent", "runtime.healthSystemRuntime",   # + hardware sensors (extras)
+              "config.network.vnic", "config.virtualNicManagerInfo.netConfig"]   # vmkernel IP + role (correlation)
 COMPUTE_PROPS = ["name", "configurationEx"]        # clusters and standalone compute resources
 VM_PROPS = ["name", "summary", "datastore", "guest.guestFamily", "snapshot",   # + snapshot tree (extras)
-            "parent", "resourcePool", "customValue"]                          # owner sources (ICO v2 G2b)
+            "parent", "resourcePool", "customValue",                         # owner sources (ICO v2 G2b)
+            "guest.net"]                                                      # every NIC: MAC + IPs (correlation)
 FOLDER_PROPS = ["name", "parent"]                  # VM folder path, resolved locally by moId
 POOL_PROPS = ["name"]
 MAX_FOLDER_DEPTH = 32
@@ -336,6 +339,7 @@ def build_rows(hosts: Objs, compute: Objs, vms: Objs, datastores: Objs, folders:
             # Hardware identity (CI registry key) — same summary.hardware object, no extra round-trip.
             "serial": host_serial(hw),
             "hwUuid": (str(_safe_attr(hw, "uuid") or "")[:64] or None),
+            "vnics": host_vnics(props.get("config.network.vnic"), props.get("config.virtualNicManagerInfo.netConfig")),
         })
 
     vm_rows: List[Dict[str, Any]] = []
@@ -387,8 +391,43 @@ def build_rows(hosts: Objs, compute: Objs, vms: Objs, datastores: Objs, folders:
             "folderPath": folder_path(folders, props.get("parent")),
             "resourcePool": _pool_name(pools, props.get("resourcePool")),
             "customAttrs": custom_attrs(props.get("customValue"), field_names),
+            "nics": vm_nics(props.get("guest.net")),
         })
     return host_rows, vm_rows
+
+
+MAX_NICS = 8          # per VM / host: a container host can report hundreds of overlay addresses
+MAX_IPS_PER_NIC = 4
+
+
+def vm_nics(guest_net: Any) -> List[Dict[str, Any]]:
+    """guest.net (VMware Tools) → [{nic, mac, ips}], link-local / loopback dropped, capped at MAX_NICS × MAX_IPS_PER_NIC."""
+    out = []
+    for n in list(guest_net or [])[:MAX_NICS]:
+        ips = [ip_for_identity(_safe_attr(a, "ipAddress")) for a in (_safe_attr(n, "ipConfig", "ipAddress") or [])]
+        if not ips:     # older Tools: plain list of strings
+            ips = [ip_for_identity(a) for a in (_safe_attr(n, "ipAddress") or [])]
+        out.append({"nic": str(_safe_attr(n, "network") or _safe_attr(n, "deviceConfigId") or "")[:64] or None,
+                    "mac": norm_mac(_safe_attr(n, "macAddress")),
+                    "ips": list(dict.fromkeys(i for i in ips if i))[:MAX_IPS_PER_NIC]})
+    return [n for n in out if n["mac"] or n["ips"]]
+
+
+def host_vnics(vnics: Any, net_config: Any) -> List[Dict[str, Any]]:
+    """config.network.vnic + virtualNicManagerInfo.netConfig → [{nic, mac, ip, roles}] (roles: management / vmotion / vsan…)."""
+    roles: Dict[str, List[str]] = {}
+    for cfg in net_config or []:
+        kind = str(_safe_attr(cfg, "nicType") or "")
+        for key in _safe_attr(cfg, "selectedVnic") or []:
+            roles.setdefault(str(key).rsplit("-", 1)[-1], []).append(kind)    # "management.key-vim.host.VirtualNic-vmk0"
+    out = []
+    for v in list(vnics or [])[:MAX_NICS]:
+        dev = str(_safe_attr(v, "device") or "")
+        ip = ip_for_identity(_safe_attr(v, "spec", "ip", "ipAddress"))
+        mac = norm_mac(_safe_attr(v, "spec", "mac"))
+        if ip or mac:
+            out.append({"nic": dev[:64] or None, "mac": mac, "ip": ip, "roles": sorted(set(roles.get(dev, [])))})
+    return out
 
 
 def _pool_name(pools: Objs, ref: Any) -> Optional[str]:

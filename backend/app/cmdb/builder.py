@@ -8,7 +8,7 @@ Types and identities (source_key):
   vm               instanceUuid (fallback "<vcenter>:<name>")          keys instance_uuid, short_name, fqdn, ip
   hypervisor_host  "<vcenter>:<host>"                                  keys fqdn, short_name, ip, serial, hw_uuid
   cluster          "<vcenter>:<cluster>"
-  physical_server  norm_serial(serial)  (host serial / Dell OME device / DC asset server / Opex hardware warranty)
+  physical_server  usable_serial(serial) — placeholder serials never merge devices  (host serial / Dell OME device / DC asset server / Opex hardware warranty)
                                                                        keys serial, idrac_ip (OME)
   datastore        "<vcenter>:<ds_key>"                                keys naa
   storage_array    array source key;  storage_volume "<array>:<container>:<name>"   keys naa
@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 from .. import data_access, metrics
 from ..config import get_settings
 from ..models import utcnow
-from ..shared.identity import nbu_client_key, norm_fqdn, norm_ip, norm_mac, norm_naa, norm_serial, short_name
+from ..shared.identity import nbu_client_key, norm_fqdn, norm_ip, norm_mac, norm_naa, norm_serial, short_name, usable_serial
 from . import registry
 from .models import vc_key
 from .registry import Identity
@@ -75,7 +75,7 @@ class Graph:
 
 
 def _physical(g: Graph, serial: Optional[str], origin: str, vendor: Optional[str] = None, model: Optional[str] = None) -> Optional[Identity]:
-    sk = norm_serial(serial)
+    sk = usable_serial(serial)
     if not sk:
         return None
     ident = g.ci("physical_server", "hardware", sk, sk, {"vendor": vendor, "model": model})
@@ -153,7 +153,7 @@ def _inventory(db: Session, g: Graph, vcs: Dict[str, str], ds_by_name: Dict[Tupl
                      {"vcenterKey": vc, "cluster": h.get("cluster"), "platform": platform, "vendor": h.get("vendor"),
                       "model": h.get("model")})
         _name_keys(g, ident, h["host"])
-        g.key(ident, "serial", norm_serial(h.get("serial")))
+        g.key(ident, "serial", usable_serial(h.get("serial")))
         g.key(ident, "hw_uuid", str(h.get("hwUuid") or "").strip().lower()[:64])
         host_ci[(vc, h["host"])] = ident
         if h.get("cluster"):
@@ -292,7 +292,7 @@ def _dc_assets(db: Session, g: Graph) -> None:
     for a in db.query(DcAsset).filter(DcAsset.removed.is_(False)):
         ident = g.ci("dc_asset", "dc_asset", a.asset_key, a.device_id or a.serial or a.asset_key,
                      {"category": a.category, "brand": a.brand, "model": a.model, "location": a.location, "env": a.env})
-        g.key(ident, "serial", a.serial_key or norm_serial(a.serial))
+        g.key(ident, "serial", usable_serial(a.serial_key or a.serial))
         g.key(ident, "asset_tag", norm_serial(a.asset_tag))
         if a.category == "server":
             phys = _physical(g, a.serial_key or a.serial, "dc_asset", a.brand, a.model)
@@ -314,7 +314,7 @@ def _opex(db: Session, g: Graph, host_ci: Dict[Tuple[str, str], Identity]) -> No
         ident = g.ci("opex_item", "opex", code, title or code,
                      {"code": code, "status": status, "endDate": end.isoformat() if end else None, "group": grp})
         g.key(ident, "opex_code", code)
-        sk = norm_serial(serial)
+        sk = usable_serial(serial)
         phys = ("physical_server", "hardware", sk) if sk else None
         if sk and (phys in g.cis or grp == "hw_warranty"):      # only hardware warranties create a server
             phys = _physical(g, sk, "opex")

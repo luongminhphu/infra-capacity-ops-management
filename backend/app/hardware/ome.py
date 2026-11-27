@@ -275,12 +275,12 @@ def _date(v: Any) -> Optional[str]:
 
 
 def parse_warranty(r: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """WarrantyService/Warranties row → {serviceTag, serviceLevel, start, end} (ISO dates)."""
+    """WarrantyService/Warranties row → {serviceTag, serviceLevel, start, end, shipDate} (ISO dates)."""
     tag = norm_serial(r.get("DeviceIdentifier") or r.get("ServiceTag"))
     if not tag:
         return None
     return {"serviceTag": tag, "serviceLevel": _txt(r.get("ServiceLevelDescription") or r.get("ServiceLevelCode")),
-            "start": _date(r.get("StartDate")), "end": _date(r.get("EndDate"))}
+            "start": _date(r.get("StartDate")), "end": _date(r.get("EndDate")), "shipDate": _date(r.get("SystemShipDate"))}
 
 
 def parse_alert(r: Dict[str, Any]) -> Optional[Dict[str, Any]]:
