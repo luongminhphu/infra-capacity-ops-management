@@ -1,0 +1,218 @@
+"""Cửa sổ bảo trì + SLA theo hệ thống.
+
+Downtime of a system = union of the intervals of its VƯỢT NGƯỠNG incidents (G5, on the system's VMs or on the hosts /
+servers / datastores under them, owners/profile.related_cis), minus the maintenance windows that cover it, clipped to the
+period. Availability = 1 − downtime / period. Target by criticality (TARGETS). Pure interval maths in `availability`.
+"""
+import datetime as dt
+from collections import defaultdict
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
+
+from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
+from ..timeutil import to_iso_utc
+from .models import MaintWindow, OpsIncident
+
+TARGETS = {1: 99.9, 2: 99.5, 3: 99.0, 4: 98.0}        # % per month by system criticality
+VN = dt.timedelta(hours=7)
+Interval = Tuple[dt.datetime, dt.datetime]
+
+
+# ---------------------------------------------------------------- interval maths (pure)
+def merge(intervals: Iterable[Interval]) -> List[Interval]:
+    out: List[Interval] = []
+    for a, b in sorted(i for i in intervals if i[1] > i[0]):
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
+
+
+def subtract(intervals: List[Interval], holes: List[Interval]) -> List[Interval]:
+    out = []
+    for a, b in merge(intervals):
+        cur = a
+        for h0, h1 in merge(holes):
+            if h1 <= cur or h0 >= b:
+                continue
+            if h0 > cur:
+                out.append((cur, h0))
+            cur = max(cur, h1)
+        if cur < b:
+            out.append((cur, b))
+    return out
+
+
+def availability(down: List[Interval], maint: List[Interval], start: dt.datetime, end: dt.datetime) -> Tuple[float, float]:
+    """(availability %, downtime minutes) over [start, end): downtime clipped to the period, maintenance not counted."""
+    clipped = [(max(a, start), min(b, end)) for a, b in down]
+    real = subtract(clipped, [(max(a, start), min(b, end)) for a, b in maint])
+    minutes = sum((b - a).total_seconds() for a, b in real) / 60
+    total = (end - start).total_seconds() / 60
+    return (round(100 * (1 - minutes / total), 3) if total > 0 else 100.0), round(minutes, 1)
+
+
+def month_range(month: Optional[str], today: Optional[dt.date] = None) -> Tuple[str, dt.datetime, dt.datetime]:
+    """'YYYY-MM' (Vietnam calendar) → (label, UTC start, UTC end); default = current month (up to now)."""
+    today = today or (dt.datetime.utcnow() + VN).date()
+    try:
+        y, m = (int(x) for x in (month or f"{today:%Y-%m}").split("-"))
+        first = dt.date(y, m, 1)
+    except ValueError:
+        raise HTTPException(422, "Tháng dạng YYYY-MM.")
+    nxt = dt.date(y + (m == 12), m % 12 + 1, 1)
+    start = dt.datetime.combine(first, dt.time()) - VN
+    end = min(dt.datetime.combine(nxt, dt.time()) - VN, dt.datetime.utcnow())
+    if end <= start:
+        raise HTTPException(422, "Tháng chưa bắt đầu.")
+    return f"{m:02d}/{y}", start, end
+
+
+# ---------------------------------------------------------------- maintenance windows
+def windows(db: Session, start: dt.datetime, end: dt.datetime) -> List[MaintWindow]:
+    return db.query(MaintWindow).filter(MaintWindow.starts_at < end, MaintWindow.ends_at > start).order_by(MaintWindow.starts_at).all()
+
+
+def covered_cis(db: Session, wins: List[MaintWindow]) -> Tuple[bool, Set[int]]:
+    """(an "all" window is among them, CI ids covered by the others): system → its related CIs; ci → that CI and what
+    runs on it / is stored on it (one hop of hosted_on / runs_on / stored_on, upstream to downstream)."""
+    from ..cmdb.models import CiLink
+    from ..owners.profile import related_cis
+    if any(w.scope == "all" for w in wins):
+        return True, set()
+    ids: Set[int] = set()
+    sys_ids = [w.scope_id for w in wins if w.scope == "system" and w.scope_id]
+    for s in related_cis(db, sys_ids).values() if sys_ids else ():
+        ids |= s
+    cis = {w.scope_id for w in wins if w.scope == "ci" and w.scope_id}
+    if cis:
+        ids |= cis
+        below = {f for (f,) in db.query(CiLink.from_ci).filter(CiLink.to_ci.in_(cis), CiLink.relation.in_(("hosted_on", "runs_on", "stored_on")))}
+        ids |= below | {f for (f,) in db.query(CiLink.from_ci).filter(CiLink.to_ci.in_(below or {-1}), CiLink.relation == "hosted_on")}
+    return False, ids
+
+
+def muted_alert_keys(db: Session, items: List[Dict[str, Any]], now: Optional[dt.datetime] = None) -> Set[str]:
+    """Alert keys of inbox items whose CI is under an active maintenance window: ops_alerts keeps them as they are."""
+    now = now or dt.datetime.utcnow()
+    active = windows(db, now, now + dt.timedelta(seconds=1))
+    if not active:
+        return set()
+    every, ids = covered_cis(db, active)
+    if every:
+        return {it.get("alertKey") or it["key"] for it in items}
+    from .service import CiResolver
+    resolve = CiResolver(db)
+    return {it.get("alertKey") or it["key"] for it in items if it.get("ci") and resolve(it["ci"]) in ids}
+
+
+def window_out(w: MaintWindow, names: Dict[Tuple[str, int], str], now: dt.datetime) -> Dict[str, Any]:
+    state = "active" if w.starts_at <= now < w.ends_at else "planned" if w.starts_at > now else "done"
+    return {"id": w.id, "title": w.title, "scope": w.scope, "scopeId": w.scope_id, "scopeName": names.get((w.scope, w.scope_id or 0)),
+            "startsAt": to_iso_utc(w.starts_at), "endsAt": to_iso_utc(w.ends_at), "note": w.note, "createdBy": w.created_by,
+            "state": state}
+
+
+def list_windows(db: Session, days: int = 60) -> List[Dict[str, Any]]:
+    from ..cmdb.models import Ci
+    from ..owners.models import System
+    now = dt.datetime.utcnow()
+    rows = windows(db, now - dt.timedelta(days=days), now + dt.timedelta(days=365))
+    names: Dict[Tuple[str, int], str] = {}
+    sys_ids = {w.scope_id for w in rows if w.scope == "system"}
+    ci_ids = {w.scope_id for w in rows if w.scope == "ci"}
+    for i, code, name in db.query(System.id, System.code, System.name).filter(System.id.in_(sys_ids or {-1})):
+        names[("system", i)] = f"{code} — {name}"
+    for i, typ, name in db.query(Ci.id, Ci.type, Ci.name).filter(Ci.id.in_(ci_ids or {-1})):
+        names[("ci", i)] = name
+    return [window_out(w, names, now) for w in sorted(rows, key=lambda w: w.starts_at, reverse=True)]
+
+
+def save_window(db: Session, user, data: Dict[str, Any]) -> MaintWindow:
+    from ..cmdb.models import Ci
+    from ..owners.models import System
+    from ..owners.service import audit
+    title = str(data.get("title") or "").strip()[:255]
+    scope = data.get("scope")
+    if not title:
+        raise HTTPException(422, "Nhập tên cửa sổ bảo trì.")
+    if scope not in ("all", "system", "ci"):
+        raise HTTPException(422, "Phạm vi: toàn bộ, một hệ thống hoặc một đối tượng.")
+    sid = data.get("scopeId")
+    if scope == "system" and (not isinstance(sid, int) or db.get(System, sid) is None):
+        raise HTTPException(422, "Không có hệ thống này.")
+    if scope == "ci" and (not isinstance(sid, int) or db.get(Ci, sid) is None):
+        raise HTTPException(422, "Không có đối tượng này trong sổ CI.")
+    try:
+        start = dt.datetime.fromisoformat(str(data.get("startsAt")).replace("Z", "+00:00"))
+        end = dt.datetime.fromisoformat(str(data.get("endsAt")).replace("Z", "+00:00"))
+    except ValueError:
+        raise HTTPException(422, "Thời gian bắt đầu / kết thúc không hợp lệ.")
+    start, end = (t.astimezone(dt.timezone.utc).replace(tzinfo=None) if t.tzinfo else t for t in (start, end))
+    if end <= start or end - start > dt.timedelta(days=14):
+        raise HTTPException(422, "Kết thúc phải sau bắt đầu, tối đa 14 ngày.")
+    if end < dt.datetime.utcnow() - dt.timedelta(days=31):
+        raise HTTPException(422, "Không khai cửa sổ đã kết thúc quá 31 ngày (SLA tháng đó đã chốt).")
+    w = MaintWindow(title=title, scope=scope, scope_id=sid if scope != "all" else None, starts_at=start, ends_at=end,
+                    note=str(data.get("note") or "").strip()[:500] or None, created_by=user.username)
+    db.add(w)
+    audit(db, user, "maintenance.create", title=title, scope=scope, scopeId=w.scope_id, startsAt=start, endsAt=end)
+    db.commit()
+    return w
+
+
+def delete_window(db: Session, user, wid: int) -> None:
+    from ..owners.service import audit
+    w = db.get(MaintWindow, wid)
+    if w is None:
+        raise HTTPException(404, "Không có cửa sổ bảo trì này.")
+    audit(db, user, "maintenance.delete", title=w.title, scope=w.scope, scopeId=w.scope_id)
+    db.delete(w)
+    db.commit()
+
+
+# ---------------------------------------------------------------- SLA
+def report(db: Session, month: Optional[str] = None, system_ids: Optional[List[int]] = None) -> Dict[str, Any]:
+    """Availability of every active system (or `system_ids`) over a month. Four queries whatever the number of systems."""
+    from ..owners.models import System
+    from ..owners.profile import related_cis
+    label, start, end = month_range(month)
+    q = db.query(System).filter(System.status == "active")
+    if system_ids is not None:
+        q = q.filter(System.id.in_(system_ids or [-1]))
+    systems = q.order_by(System.criticality, System.code).all()
+    rel = related_cis(db, [s.id for s in systems])
+    incs = db.query(OpsIncident.ci_id, OpsIncident.root_ci_id, OpsIncident.opened_at, OpsIncident.resolved_at).filter(
+        OpsIncident.peak_level == "crit", OpsIncident.opened_at < end,
+        (OpsIncident.resolved_at.is_(None)) | (OpsIncident.resolved_at > start)).all()
+    by_ci: Dict[int, List[Interval]] = defaultdict(list)
+    for ci, root, a, b in incs:
+        for c in {ci, root} - {None}:
+            by_ci[c].append((a, b or end))
+    wins = windows(db, start, end)
+    every = [(w.starts_at, w.ends_at) for w in wins if w.scope == "all"]
+    by_sys_win = defaultdict(list)
+    ci_wins = [w for w in wins if w.scope == "ci"]
+    for w in wins:
+        if w.scope == "system":
+            by_sys_win[w.scope_id].append((w.starts_at, w.ends_at))
+    ci_cover = {w.id: covered_cis(db, [w])[1] for w in ci_wins}
+    rows = []
+    for s in systems:
+        cis = rel.get(s.id, set())
+        down = [i for c in cis for i in by_ci.get(c, [])]
+        maint = every + by_sys_win.get(s.id, []) + [(w.starts_at, w.ends_at) for w in ci_wins if ci_cover[w.id] & cis]
+        pct, minutes = availability(down, maint, start, end)
+        target = TARGETS.get(s.criticality or 3, 99.0)
+        level = "ok" if pct >= target else "warn" if pct >= target - 0.5 else "bad" if pct >= target - 2 else "crit"
+        rows.append({"systemId": s.id, "code": s.code, "name": s.name, "criticality": s.criticality,
+                     "availability": pct, "target": target, "downtimeMinutes": minutes, "level": level,
+                     "incidents": len({(a, b) for a, b in down}), "maintenanceMinutes": round(sum(
+                         (min(b, end) - max(a, start)).total_seconds() for a, b in merge(maint) if b > start and a < end) / 60, 1)})
+    rows.sort(key=lambda r: (r["availability"] - r["target"], r["code"]))
+    breach = [r for r in rows if r["availability"] < r["target"]]
+    return {"month": label, "start": to_iso_utc(start), "end": to_iso_utc(end), "targets": TARGETS, "items": rows,
+            "summary": {"systems": len(rows), "breach": len(breach),
+                        "worst": rows[0] if rows else None}}

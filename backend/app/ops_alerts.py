@@ -171,8 +171,11 @@ def _check_and_notify(db: Session, post=None, computed=None, mail=None) -> Dict[
     features = get_features(db)
     rules = alert_rules.rules(db)
     quiet_now = alert_rules.quiet(db).active()
+    from .events.sla import muted_alert_keys
+    muted = muted_alert_keys(db, items)          # maintenance window: held as they are — neither sent nor "Đã hết"
     current = {it.get("alertKey") or it["key"]: it for it in items if it["source"] in rules and rules[it["source"]].wants(it)
-               and not (it.get("feature") and features.get(it["feature"]) is False)}
+               and not (it.get("feature") and features.get(it["feature"]) is False)
+               and (it.get("alertKey") or it["key"]) not in muted}
     states = {s.key: s for s in db.query(OpsAlertState).all()}
     channels = _channels(db)
     channel_ids = {str(ch.id) for ch in channels}
@@ -195,7 +198,7 @@ def _check_and_notify(db: Session, post=None, computed=None, mail=None) -> Dict[
         s.title, s.source = it["title"][:500], it["source"]
     resolved = []
     for k, s in states.items():
-        if s.active and k not in current and _source_of(s) not in unknown:
+        if s.active and k not in current and _source_of(s) not in unknown and k not in muted:
             s.active, s.resolved_at = False, now
             resolved.append(k)
     # Channels deleted since: nothing owed to them any more.

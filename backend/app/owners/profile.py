@@ -31,6 +31,31 @@ def _attrs(raw: Optional[str]) -> Dict[str, Any]:
         return {}
 
 
+def related_cis(db: Session, system_ids: Optional[List[int]] = None) -> Dict[int, Set[int]]:
+    """System id → its VM CIs + the hosts, physical servers and datastores they run on / are stored on. Three queries for
+    any number of systems (SLA of every system, maintenance windows, the profile)."""
+    from ..cmdb.models import CiLink
+    from .models import SystemMember
+    q = db.query(SystemMember.system_id, SystemMember.ci_id)
+    if system_ids is not None:
+        q = q.filter(SystemMember.system_id.in_(system_ids or [-1]))
+    members = q.all()
+    vms = {c for _s, c in members}
+    down: Dict[int, Set[int]] = defaultdict(set)
+    hosts: Set[int] = set()
+    for f, t, rel in db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation).filter(
+            CiLink.from_ci.in_(vms or {-1}), CiLink.relation.in_(("hosted_on", "stored_on"))):
+        down[f].add(t)
+        if rel == "hosted_on":
+            hosts.add(t)
+    for f, t in db.query(CiLink.from_ci, CiLink.to_ci).filter(CiLink.relation == "runs_on", CiLink.from_ci.in_(hosts or {-1})):
+        down[f].add(t)
+    out: Dict[int, Set[int]] = defaultdict(set)
+    for sid, vm in members:
+        out[sid] |= {vm} | down[vm] | {s for h in down[vm] for s in down.get(h, ())}
+    return out
+
+
 def build(db: Session, system_id: int) -> Dict[str, Any]:
     from ..cmdb.models import Ci, CiLink
     from ..correlation.models import IpBinding, XcheckFinding
@@ -92,7 +117,9 @@ def build(db: Session, system_id: int) -> Dict[str, Any]:
     placement["datastore"] = [{"name": cis[d][1], "vms": c} for d, c in Counter(d for v in on for d in ds_of.get(v["ciId"], [])).most_common()
                               if d in cis]
     level = worst(*(f["level"] for f in facets), *(i.peak_level for i in incidents)) if facets or incidents else "ok"
-    return {"vms": vms, "facets": facets, "level": level, "placement": placement,
+    from ..events import sla
+    slarow = (sla.report(db, None, [system_id])["items"] or [None])[0]
+    return {"vms": vms, "facets": facets, "level": level, "placement": placement, "sla": slarow,
             "counts": {"vms": len(vms), "on": len(on), "noBackup": len(no_backup),
                        "sophos": sum(1 for v in on if v["sophos"]), "incidents": len(incidents), "findings": len(findings)},
             "incidents": [{"id": i.id, "title": i.title, "level": i.peak_level, "status": i.status,

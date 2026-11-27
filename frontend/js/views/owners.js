@@ -259,7 +259,9 @@ function osProfileHtml(p) {
       ${f.top.length ? `<p class="home-item-detail">${f.top.map(t => esc(t)).join(' — ')}</p>` : ''}</div></li>`).join('')}</ul>`
     : uiEmpty('Không có vấn đề đang mở trên VM và hạ tầng của hệ thống.');
   const place = (rows, label) => rows.length ? `<div class="sp-dl-item"><dt>${esc(label)}</dt><dd>${rows.slice(0, 6).map(r => `${esc(r.name)} <span class="muted-sub">${esc(fmtInt(r.vms))} VM</span>`).join(' · ')}${rows.length > 6 ? ` <span class="muted-sub">và ${fmtInt(rows.length - 6)} nơi khác</span>` : ''}</dd></div>` : '';
-  return `<div class="sp-h">Tình trạng hệ thống ${uiLevelPill(p.level)}</div>
+  const sla = p.sla ? `<p class="muted-sub">SLA tháng này: <b>${esc(uiNumber(p.sla.availability))} %</b> (mục tiêu ${esc(uiNumber(p.sla.target))} %,
+      ${esc(uiNumber(p.sla.downtimeMinutes))} phút gián đoạn) ${uiLevelPill(p.sla.level)}</p>` : '';
+  return `<div class="sp-h">Tình trạng hệ thống ${uiLevelPill(p.level)}</div>${sla}
     <p class="muted-sub">${fmtInt(c.vms)} VM (${fmtInt(c.on)} đang bật) · ${fmtInt(c.noBackup || 0)} VM bật chưa có backup · ${fmtInt(c.sophos || 0)} VM có agent Sophos ·
       ${fmtInt(c.incidents || 0)} sự cố mở · ${fmtInt(c.findings || 0)} phát hiện đối soát</p>
     ${facets}<dl class="sp-dl">${place(p.placement.server, 'Máy chủ vật lý')}${place(p.placement.host, 'Host')}${place(p.placement.datastore, 'Datastore')}</dl>`;
