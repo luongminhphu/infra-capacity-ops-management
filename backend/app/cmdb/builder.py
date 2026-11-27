@@ -117,7 +117,9 @@ def _datastores(db: Session, g: Graph, vcs: Dict[str, str]) -> Dict[Tuple[str, s
     by_naa, by_nfs, ips, arrays = infra._correlation(db)       # configured arrays only, same matching as tab Storage
     vol_ci: Dict[Tuple[str, str, str], Identity] = {}
     for src, a in arrays.items():
-        g.ci("storage_array", "storage", src, a.name or src, {"vendor": a.vendor, "model": a.model})
+        arr = g.ci("storage_array", "storage", src, a.name or src, {"vendor": a.vendor, "model": a.model})
+        for ctl in json.loads(getattr(a, "controllers", None) or "[]"):     # controller / node serials (đợt E1)
+            g.key(arr, "serial", usable_serial(ctl.get("serial")))
     for v in db.query(StorageVolumeState).filter(StorageVolumeState.source_key.in_(list(arrays) or [""])):
         ident = g.ci("storage_volume", "storage", f"{v.source_key}:{v.container or ''}:{v.name}", v.name,
                      {"array": arrays[v.source_key].name if v.source_key in arrays else v.source_key, "kind": v.kind,
@@ -289,6 +291,7 @@ def _hardware(db: Session, g: Graph, now: dt.datetime, days: int) -> None:
 
 def _dc_assets(db: Session, g: Graph) -> None:
     from ..models import DcAsset
+    arrays_by_serial = {v: i for i, ks in g.keys.items() if i[0] == "storage_array" for k, v in ks if k == "serial"}
     for a in db.query(DcAsset).filter(DcAsset.removed.is_(False)):
         ident = g.ci("dc_asset", "dc_asset", a.asset_key, a.device_id or a.serial or a.asset_key,
                      {"category": a.category, "brand": a.brand, "model": a.model, "location": a.location, "env": a.env})
@@ -298,6 +301,10 @@ def _dc_assets(db: Session, g: Graph) -> None:
             phys = _physical(g, a.serial_key or a.serial, "dc_asset", a.brand, a.model)
             if phys:
                 g.link(ident, phys, "records", "dc_asset", "strong", {"matchedBy": "serial"})
+        elif a.category == "storage":
+            arr = arrays_by_serial.get(usable_serial(a.serial_key or a.serial))
+            if arr:
+                g.link(ident, arr, "records", "dc_asset", "strong", {"matchedBy": "serial"})
 
 
 def _opex(db: Session, g: Graph, host_ci: Dict[Tuple[str, str], Identity]) -> None:

@@ -1,6 +1,6 @@
 """Tables of the correlation layer. All derived from the sources' stored state except serial_alias (typed by an admin)
 and the decisions on findings (ignore / resolve)."""
-from sqlalchemy import CheckConstraint, Column, DateTime, Index, Integer, String
+from sqlalchemy import CheckConstraint, Column, DateTime, Index, Integer, String, Text, UniqueConstraint, text
 
 from ..models import Base, utcnow
 from ..shared.schema import in_check as _in
@@ -30,3 +30,79 @@ class NetIface(Base):
     ip = Column(String(64), index=True)                   # shared/identity.ip_for_identity
     mac = Column(String(17), index=True)                  # shared/identity.norm_mac
     captured_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+SERIAL_SCOPES = ("device", "component")
+SERIAL_FAMILIES = ("virtualization", "hardware", "storage", "asset", "finance", "ipam")
+SERIAL_REFS = ("host", "ome_device", "ome_disk", "ome_part", "storage_controller", "dc_asset", "opex_asset", "ipam_host")
+IP_SOURCES = ("virtualization", "hardware", "storage", "backup", "ipam", "endpoint")
+IP_ROLES = ("guest", "mgmt", "vmotion", "vsan", "other", "idrac", "data", "backup", "declared")
+
+
+class SerialAlias(Base):
+    """A second number of one device typed by an admin (Nutanix block serial, typo in the asset sheet confirmed…):
+    alias_key is replaced by canonical_key before matching. Audited (correlation.alias.add / remove)."""
+    __tablename__ = "serial_alias"
+    __table_args__ = (CheckConstraint("alias_key <> canonical_key", name="ck_serial_alias_distinct"),)
+
+    alias_key = Column(String(128), primary_key=True)
+    canonical_key = Column(String(128), nullable=False, index=True)
+    reason = Column(String(255), nullable=False)
+    created_by = Column(String(255))
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class SerialIndex(Base):
+    """Where a serial appears (derived, rebuilt every round). last_seen moves only while the source is ok."""
+    __tablename__ = "serial_index"
+    __table_args__ = (UniqueConstraint("serial_key", "ref_type", "ref_id", name="uq_serial_index"),
+                      CheckConstraint(_in("scope", SERIAL_SCOPES), name="ck_serial_index_scope"),
+                      CheckConstraint(_in("family", SERIAL_FAMILIES), name="ck_serial_index_family"),
+                      CheckConstraint(_in("ref_type", SERIAL_REFS), name="ck_serial_index_ref"),
+                      CheckConstraint("last_seen >= first_seen", name="ck_serial_index_seen"))
+
+    id = Column(Integer, primary_key=True)
+    serial_key = Column(String(128), nullable=False, index=True)
+    scope = Column(String(12), nullable=False)
+    family = Column(String(16), nullable=False)
+    source_key = Column(String(64))
+    ref_type = Column(String(24), nullable=False)
+    ref_id = Column(String(255), nullable=False)
+    ci_id = Column(Integer, index=True)                 # no FK: the index outlives a retired CI
+    label = Column(String(255))
+    model = Column(String(128))
+    attrs = Column(Text, nullable=False, default="{}")
+    first_seen = Column(DateTime, nullable=False)
+    last_seen = Column(DateTime, nullable=False, index=True)
+
+
+class IpBinding(Base):
+    """Which object held an IP, from when to when (ended_at NULL = still held). One open row per
+    (ip, scope, source, source_key, ref, role); duplicates across CIs are data (finding I01), not a write error."""
+    __tablename__ = "ip_binding"
+    __table_args__ = (CheckConstraint(_in("source", IP_SOURCES), name="ck_ip_binding_source"),
+                      CheckConstraint(_in("role", IP_ROLES), name="ck_ip_binding_role"),
+                      CheckConstraint("last_seen >= first_seen", name="ck_ip_binding_seen"),
+                      CheckConstraint("ended_at IS NULL OR ended_at >= first_seen", name="ck_ip_binding_end"),
+                      Index("ix_ip_binding_lookup", "ip", "scope", "ended_at"),
+                      Index("uq_ip_binding_open", "ip", "scope", "source", "source_key", "ref", "role", unique=True,
+                            postgresql_where=text("ended_at IS NULL"), sqlite_where=text("ended_at IS NULL")))
+
+    id = Column(Integer, primary_key=True)
+    ip = Column(String(64), nullable=False)
+    scope = Column(String(64), nullable=False, default="default")
+    ci_id = Column(Integer, index=True)                 # NULL: declared in IPAM, no CI matched
+    role = Column(String(12), nullable=False)
+    source = Column(String(16), nullable=False)
+    source_key = Column(String(64), nullable=False)
+    ref = Column(String(255), nullable=False)           # record of the source (VM instanceUuid, host, OME device…)
+    label = Column(String(255))
+    first_seen = Column(DateTime, nullable=False)
+    last_seen = Column(DateTime, nullable=False, index=True)
+    ended_at = Column(DateTime)
+
+
+# JSON kept in Text columns is checked on every ORM write (shared/stored_text.py).
+from ..shared.stored_text import json_column as _json  # noqa: E402
+
+_json(SerialIndex.attrs, dict, "Thuộc tính chỉ mục serial", nullable=False)

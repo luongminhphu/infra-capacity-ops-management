@@ -134,6 +134,8 @@ def maybe_purge(months: int, now: Optional[dt.datetime] = None) -> Optional[Dict
             counts["hw_alert"] = purge_hw_alerts(db, get_settings().hw_alert_retention_months, now)
             from ..events.service import purge as purge_events
             counts["ops_event"] = purge_events(db, now)        # 13 months (G5), change_log too (G6)
+            from ..correlation.engine import purge as purge_correlation
+            counts["ip_binding"] = purge_correlation(db, now)  # 13 months of IP history, unseen serial rows (đợt E)
         if not counts.get("more"):               # finished: next pass tomorrow; otherwise next cycle
             _last_purge = now
         return counts

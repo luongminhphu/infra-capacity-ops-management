@@ -255,7 +255,7 @@ def _run_out(r, kind: str) -> Dict[str, Any]:
 
 
 FAMILIES = ("virtualization", "backup", "storage", "hardware", "ipam", "itsm")
-JOBS = ("sync", "cmdb", "owners", "reviews", "alerts", "retention", "metrics", "poll")
+JOBS = ("sync", "cmdb", "xcheck", "owners", "reviews", "alerts", "retention", "metrics", "poll")
 
 
 def tool_sync_history(db: Session, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -388,7 +388,7 @@ TOOLS: Dict[str, Dict[str, Any]] = {
                        "status, counters, error. runId → ico_trace_request. For totals per job use ico_job_runs.",
         "schema": _obj({
             "source": {"type": "string", "enum": ["all", "virtualization", "backup", "storage", "hardware", "ipam", "itsm", "vcenter",
-                                                  "sync", "cmdb", "owners", "reviews", "alerts", "retention", "metrics", "poll"],
+                                                  "sync", "cmdb", "xcheck", "owners", "reviews", "alerts", "retention", "metrics", "poll"],
                        "default": "all"},
             "status": {"type": "string", "enum": ["ok", "error", "skipped", "timeout"]},
             "key": {**_STR, "description": "Source key, e.g. vc1"},

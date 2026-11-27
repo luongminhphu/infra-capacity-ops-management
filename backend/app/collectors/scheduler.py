@@ -469,6 +469,17 @@ def _build_cmdb() -> Optional[Dict[str, Any]]:
         return None
 
 
+def _correlate() -> Optional[Dict[str, Any]]:
+    """Serial index + IP history + reconciliation findings (correlation/, đợt E), after the CI build. None on failure."""
+    from ..correlation import engine
+    try:
+        with SessionLocal() as db:
+            return engine.run(db)
+    except Exception:  # noqa: BLE001 — derived data: never stops the polling loop
+        logger.exception("Correlation run failed")
+        return None
+
+
 def _assign_owners() -> Optional[Dict[str, Any]]:
     """Automatic system assignment from vCenter attributes / owner rules (owners/rules.py), after the CI build.
     ServiceDesk requests are linked to systems / VM CIs first (itsm/link.py): they feed the lowest source "itsm"."""
@@ -602,8 +613,11 @@ async def scheduler_loop(app_settings: Settings):
             _beat(interval)
             cmdb = await asyncio.to_thread(jobruns.timed, "cmdb", _build_cmdb)      # after every source of the round
             _beat(interval)
+            if cmdb:
+                await asyncio.to_thread(jobruns.timed, "xcheck", _correlate)
             owners = await asyncio.to_thread(jobruns.timed, "owners", _assign_owners) if cmdb else None
             if not cmdb:
+                await asyncio.to_thread(jobruns.skipped, "xcheck", "Bỏ qua: dựng sổ CI lỗi.")
                 await asyncio.to_thread(jobruns.skipped, "owners", "Bỏ qua: dựng sổ CI lỗi.")
             _beat(interval)
             await asyncio.to_thread(jobruns.timed, "dr", _dr_round)
