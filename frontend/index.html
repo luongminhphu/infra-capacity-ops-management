@@ -144,6 +144,8 @@
       <section id="viewAgenda" class="view-section hidden"><div id="agendaMount"></div></section>
       <section id="viewInfra" class="view-section hidden"><div id="infraMount"></div></section>
       <section id="viewDcAssets" class="view-section hidden"><div id="dcAssetsMount"></div></section>
+      <section id="viewXcheck" class="view-section hidden"><div id="xcheckMount"></div></section>
+      <section id="viewIpLookup" class="view-section hidden"><div id="ipLookupMount"></div></section>
       <section id="viewHardware" class="view-section hidden"><div id="hardwareMount"></div></section>
       <section id="viewIncidents" class="view-section hidden"><div id="incidentsMount"></div></section>
       <section id="viewChanges" class="view-section hidden"><div id="changesMount"></div></section>
@@ -742,6 +744,18 @@
                     <button class="btn btn-secondary btn-sm" type="button" data-report="hw-pdf"><i data-lucide="file-text"></i>PDF</button>
                     <button class="btn btn-secondary btn-sm" type="button" data-report="hw-xlsx"><i data-lucide="sheet"></i>Excel</button>
                     <button class="btn btn-ghost btn-sm" type="button" data-nav-link="hardware">Mở trang</button>
+                  </div>
+                </article>
+                <article class="report-card">
+                  <div class="report-card-body"><div class="report-card-title">Đối soát dữ liệu hạ tầng</div>
+                    <p class="report-card-desc">Thiết bị × nguồn (vCenter, OME, storage, sổ thiết bị DC, Opex), phát hiện lệch serial / IP / tài sản có mã đối soát. Excel thêm sheet IP đang dùng.</p></div>
+                  <details class="rpt-opts"><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
+                    <label class="field"><span>Mức</span><select data-opt="xc.level"><option value="">Mọi mức</option><option value="crit">Vượt ngưỡng</option><option value="bad">Cảnh báo</option><option value="warn">Theo dõi</option></select></label>
+                  </details>
+                  <div class="report-card-actions">
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="xc-pdf"><i data-lucide="file-text"></i>PDF</button>
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="xc-xlsx"><i data-lucide="sheet"></i>Excel</button>
+                    <button class="btn btn-ghost btn-sm" type="button" data-nav-link="assets-xcheck">Mở trang</button>
                   </div>
                 </article>
                 <article class="report-card">

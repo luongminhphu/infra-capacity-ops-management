@@ -64,3 +64,18 @@ def test_ip_lookup_and_aliases(seeded, admin):
     assert r.json() == {"alias": "A1B2C3", "canonical": "7FHKZ53"}
     assert admin.post("/api/correlation/aliases", json={"alias": "7FHKZ53", "canonical": "ZZ99", "reason": "vòng"}).status_code == 422
     assert admin.delete("/api/correlation/aliases/A1B2C3").json() == {"ok": True}
+
+
+def test_report_pdf_and_xlsx_match_the_page(seeded, admin):
+    import io
+    import openpyxl
+    import pdfplumber
+    page = admin.get("/api/correlation/findings").json()
+    pdf = admin.get("/api/correlation/report.pdf")
+    assert pdf.status_code == 200 and pdf.headers["content-type"] == "application/pdf"
+    text = " ".join(" ".join((p.extract_text() or "").split()) for p in pdfplumber.open(io.BytesIO(pdf.content)).pages)
+    assert f"{page["total"]} phát hiện đang mở" in text and "I01-AAAAA" in text
+    wb = openpyxl.load_workbook(io.BytesIO(admin.get("/api/correlation/report.xlsx").content))
+    codes = [c.value for c in wb["Phát hiện"]["A"] if c.value and "-" in str(c.value)]
+    assert sorted(codes) == sorted(f["code"] for f in page["items"])
+    assert admin.get("/api/correlation/devices").json()["kpi"]["findingsOpen"] == page["total"]

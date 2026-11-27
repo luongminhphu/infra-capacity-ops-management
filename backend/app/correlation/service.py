@@ -1,6 +1,7 @@
 """Reads of the correlation layer — one source of numbers for the pages, the device card, PDF / Excel and the inbox."""
 import datetime as dt
 import ipaddress
+import json
 from typing import Any, Dict, List, Optional
 
 from fastapi import HTTPException
@@ -21,10 +22,17 @@ MAX_CIDR_ADDRESSES = 1024
 
 
 def _cis(db: Session, ids) -> Dict[int, Dict[str, Any]]:
+    """CI id → {id, type, name, ip} — ip = an IP the CI holds now (VM: its guest IP, CLAUDE.md rule 9)."""
     ids = {i for i in ids if i}
     if not ids:
         return {}
-    return {cid: {"id": cid, "type": t, "name": n} for cid, t, n in db.query(Ci.id, Ci.type, Ci.name).filter(Ci.id.in_(ids))}
+    out = {cid: {"id": cid, "type": t, "name": n, "ip": None} for cid, t, n in db.query(Ci.id, Ci.type, Ci.name).filter(Ci.id.in_(ids))}
+    for cid, ip in (db.query(IpBinding.ci_id, IpBinding.ip).filter(IpBinding.ci_id.in_(list(out)), IpBinding.ended_at.is_(None),
+                                                                  IpBinding.role.in_(("guest", "mgmt", "idrac", "data")))
+                    .order_by(IpBinding.role.desc(), IpBinding.ip)):
+        if out[cid]["ip"] is None:
+            out[cid]["ip"] = ip
+    return out
 
 
 def binding_out(b: IpBinding, cis: Dict[int, Dict[str, Any]]) -> Dict[str, Any]:
@@ -130,7 +138,6 @@ def scope_ci_ids(db: Session, osc) -> Optional[set]:
 
 
 def finding_out(f, cis: Dict[int, Dict[str, Any]]) -> Dict[str, Any]:
-    import json
     from .rules import GROUP_LABELS, RULES
     r = RULES.get(f.rule)
     return {"code": f.code, "rule": f.rule, "ruleLabel": r.label if r else f.rule, "group": r.group if r else "",
@@ -230,7 +237,6 @@ STRONG_KEYS = ("serial", "hw_uuid", "mac", "asset_tag")
 def device(db: Session, ci_id: int, serial: str, host_ids: List[int], spend_ok: bool) -> Dict[str, Any]:
     """Định danh & khoá (who reports each key, last seen, strong / weak), linh kiện, IP theo vai trò + lịch sử, phát hiện
     đối soát of one physical server and the hosts running on it. Five indexed queries."""
-    import json
     from ..cmdb.models import CiKey
     from .models import SerialIndex, XcheckFinding
     rows = (db.query(SerialIndex).filter((SerialIndex.serial_key == serial) | (SerialIndex.ci_id == ci_id))
@@ -255,5 +261,86 @@ def device(db: Session, ci_id: int, serial: str, host_ids: List[int], spend_ok: 
     if not spend_ok:
         fq = fq.filter((XcheckFinding.role_hint.is_(None)) | (XcheckFinding.role_hint != "spend"))
     found = sorted(fq.limit(100).all(), key=lambda f: (LEVEL_ORDER.get(f.level, 9), f.rule))
+    fcis = _cis(db, [f.ci_id for f in found])
     return {"seenBy": seen, "keys": keys, "components": parts, "ips": [binding_out(b, {}) for b in binds],
-            "findings": [finding_out(f, {}) for f in found]}
+            "findings": [finding_out(f, fcis) for f in found]}
+
+
+# ---------------------------------------------------------------- device matrix (Kiểm kê → Đối soát, E5)
+MATRIX_FAMILIES = ("virtualization", "hardware", "storage", "asset", "finance")
+RUNNING_REFS = ("host", "ome_device", "storage_controller")
+
+
+def devices(db: Session, spend_ok: bool, osc=None, q: Optional[str] = None, missing: Optional[str] = None,
+            rule: Optional[str] = None, level: Optional[str] = None, offset: int = 0, limit: int = 500) -> Dict[str, Any]:
+    """Matrix device (serial) × source + KPI. Four queries: serial rows, open findings, Dell warranty ends, CIs in scope."""
+    from ..hardware.models import HwWarranty
+    from .models import SerialIndex, XcheckFinding
+    today = dt.datetime.utcnow().date()
+    by: Dict[str, List[SerialIndex]] = {}
+    for r in db.query(SerialIndex).filter(SerialIndex.scope == "device"):
+        by.setdefault(r.serial_key, []).append(r)
+    fq = db.query(XcheckFinding.code, XcheckFinding.rule, XcheckFinding.level, XcheckFinding.subject, XcheckFinding.ci_id) \
+        .filter(XcheckFinding.state == "open", XcheckFinding.subject_kind == "serial")
+    if not spend_ok:
+        fq = fq.filter((XcheckFinding.role_hint.is_(None)) | (XcheckFinding.role_hint != "spend"))
+    finds: Dict[str, List[Dict[str, Any]]] = {}
+    for code, rid, lv, subject, _ci in fq:
+        finds.setdefault(subject.split("|")[0], []).append({"code": code, "rule": rid, "level": lv})
+    dell: Dict[str, dt.date] = {}
+    for tag, end in db.query(HwWarranty.service_tag, HwWarranty.end_date).filter(HwWarranty.end_date.isnot(None)):
+        dell[tag] = max(end, dell.get(tag, end))
+    scope = scope_ci_ids(db, osc)
+    rows, kpi = [], {"devices": 0, "running": 0, "complete": 0}
+    for sk, rs in by.items():
+        fams = {r.family for r in rs}
+        if not fams & {"virtualization", "hardware", "storage", "asset"}:
+            continue                                   # Opex / IPAM only: shown as finding S06, not as a device row
+        ci = next((r.ci_id for r in rs if r.ci_id and r.ref_type in RUNNING_REFS), None)
+        if scope is not None and ci not in scope:
+            continue
+        running = bool(fams & {"virtualization", "hardware", "storage"})
+        opex = [r for r in rs if r.family == "finance"]
+        attrs = [json.loads(r.attrs or "{}") for r in opex]
+        opex_ok = any(a.get("group") == "hw_warranty" and (a.get("end") or "9999") >= today.isoformat() for a in attrs)
+        warranty_ok = (dell.get(sk) and dell[sk] >= today) or opex_ok
+        kpi["devices"] += 1
+        kpi["running"] += running
+        kpi["complete"] += bool(running and "asset" in fams and warranty_ok)
+        f = sorted(finds.get(sk, []), key=lambda x: (LEVEL_ORDER.get(x["level"], 9), x["rule"]))
+        diff = any(x["rule"] == "S04" for x in f)
+        name = next((r.label for t in ("host", "ome_device", "storage_controller", "dc_asset") for r in rs if r.ref_type == t and r.label), sk)
+        model = next((r.model for t in ("ome_device", "host", "storage_controller", "dc_asset") for r in rs if r.ref_type == t and r.model), None)
+        cells = {fam: ("diff" if diff and fam in fams and fam in ("virtualization", "hardware", "asset") else "yes" if fam in fams else "no")
+                 for fam in MATRIX_FAMILIES}
+        if not spend_ok:
+            cells.pop("finance")
+        row = {"serial": sk, "name": name, "model": model, "ciId": ci, "cells": cells,
+               "dellEnd": dell[sk].isoformat() if sk in dell else None, "findings": f}
+        if missing and cells.get(missing) != "no":
+            continue
+        if rule and not any(x["rule"] in rule.split(",") for x in f):
+            continue
+        if level and not any(x["level"] in level.split(",") for x in f):
+            continue
+        if q and q.strip().lower() not in f"{sk} {name} {model or ''}".lower():
+            continue
+        rows.append(row)
+    rows.sort(key=lambda r: (min((LEVEL_ORDER.get(x["level"], 9) for x in r["findings"]), default=9), r["serial"]))
+    open_q = db.query(XcheckFinding.level, XcheckFinding.rule).filter(XcheckFinding.state == "open")
+    if not spend_ok:
+        open_q = open_q.filter((XcheckFinding.role_hint.is_(None)) | (XcheckFinding.role_hint != "spend"))
+    opened = open_q.all()
+    kpi.update({"completePct": round(kpi["complete"] * 100 / kpi["running"], 1) if kpi["running"] else None,
+                "findingsOpen": len(opened), "findingsCrit": sum(1 for lv, _ in opened if lv == "crit"),
+                "ipConflicts": sum(1 for _, r in opened if r == "I01")})
+    return {"kpi": kpi, "families": [f for f in MATRIX_FAMILIES if spend_ok or f != "finance"],
+            "familyLabels": FAMILY_LABELS, "items": rows[offset:offset + limit], "total": len(rows), "offset": offset,
+            "hasMore": offset + limit < len(rows)}
+
+
+def open_bindings(db: Session, limit: int = 50000) -> List[Dict[str, Any]]:
+    """Every IP held now (Excel sheet "IP đang dùng"), CI names in one query."""
+    rows = db.query(IpBinding).filter(IpBinding.ended_at.is_(None)).order_by(IpBinding.ip, IpBinding.role).limit(limit).all()
+    cis = _cis(db, (b.ci_id for b in rows))
+    return [binding_out(b, cis) for b in rows]

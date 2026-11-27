@@ -65,6 +65,10 @@ const PAGES = [
       desc: 'Chi phí hạ tầng mỗi tháng theo hệ thống / phòng ban / cluster theo đơn giá nội bộ năm tài chính (showback, không thu tiền).', scope: [] },
     { id: 'systems-unowned', view: 'owners', sub: 'unowned', icon: 'user-x', label: 'VM chưa có owner', title: 'VM chưa có owner',
       desc: 'VM trong sổ CI chưa thuộc hệ thống nào và tỷ lệ phủ owner.', scope: [] },
+    { id: 'assets-xcheck', view: 'xcheck', icon: 'git-compare-arrows', label: 'Đối soát dữ liệu', title: 'Kiểm kê — đối soát dữ liệu',
+      desc: 'Thiết bị × nguồn (vCenter, Dell OME, storage, sổ thiết bị DC, Opex) và các chỗ lệch serial / IP / tài sản, có mã đối soát.', scope: [] },
+    { id: 'assets-ip', view: 'iplookup', icon: 'network', label: 'Tra IP', title: 'Kiểm kê — tra IP',
+      desc: 'Ai đang giữ một IP hoặc một dải mạng, từ khi nào, trước đó là máy nào.', scope: [] },
     { id: 'dc-assets', view: 'dcassets', icon: 'warehouse', label: 'Thiết bị Data Center', title: 'Kiểm kê — thiết bị Data Center',
       desc: 'Danh sách thiết bị nhập từ Excel: tuổi theo chính sách 5 năm, bảo hành phần cứng và license / firmware ghép theo số serial với Opex.', scope: [] },
     { id: 'lic-hardware', view: 'licensing', sub: 'hardware', icon: 'cpu', label: 'Thông số host', title: 'Kiểm kê — thông số host',
@@ -182,7 +186,8 @@ const MENU = [
   ] },
   { label: 'Danh mục', entries: [
     { key: 'assets', label: 'Kiểm kê', icon: 'server', tabs: [
-      ['inventory', '', 'Host & VM'], ['lic-hardware', 'hardware', 'Thông số host'], ['lic-os', 'os', 'HĐH guest'], ['dc-assets', 'dc', 'Thiết bị Data Center']] },
+      ['inventory', '', 'Host & VM'], ['lic-hardware', 'hardware', 'Thông số host'], ['lic-os', 'os', 'HĐH guest'], ['dc-assets', 'dc', 'Thiết bị Data Center'],
+      ['assets-xcheck', 'xcheck', 'Đối soát dữ liệu'], ['assets-ip', 'ip', 'Tra IP']] },
     { key: 'owners', label: 'Hệ thống & Owner', icon: 'users', tabs: [['systems', '', 'Hệ thống'], ['systems-unowned', 'unowned', 'VM chưa có owner'], ['systems-showback', 'showback', 'Chi phí theo hệ thống']] },
   ] },
   { label: 'Tài chính', domain: 'finance', entries: [
@@ -257,6 +262,8 @@ const VIEWS = {
   } },
   inventory: { section: '#viewInventory', render: () => renderInventoryView() },
   dcassets: { section: '#viewDcAssets', render: () => callIf('renderDcAssetsView') },
+  xcheck: { section: '#viewXcheck', render: () => callIf('renderXcheckView') },
+  iplookup: { section: '#viewIpLookup', render: () => callIf('renderIpLookupView') },
   hardware: { section: '#viewHardware', render: () => callIf('renderHardwareView') },
   configaudit: { section: '#viewConfigAudit', render: () => callIf('renderConfigAuditView') },
   lifecycle: { section: '#viewLifecycle', render: () => callIf('renderLifecycleView') },

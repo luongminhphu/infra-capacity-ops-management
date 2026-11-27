@@ -426,19 +426,18 @@ async function renderXcheckRules() {
   mount.innerHTML = uiLoading();
   let out;
   try { out = await apiRequest('/correlation/rules'); } catch (err) { mount.innerHTML = uiError(err.message); return; }
-  const rows = out.items.map(r => `<tr data-rule="${esc(r.rule)}">
-      <td><label class="finding-filter-item"><input type="checkbox" data-on ${r.on ? 'checked' : ''} aria-label="Bật ${esc(r.rule)}"><span>${esc(r.rule)}</span></label></td>
-      <td class="wrap">${esc(r.label)}${r.spend ? ' ' + uiTag('Opex') : ''}</td><td>${esc(r.groupLabel)}</td>
-      <td>${r.level === 'info' ? uiTag('Thông tin') : uiPill(r.level)}</td>
-      <td>${Object.entries(r.params).map(([k, v]) => `<label class="sr-only" for="xc-${esc(r.rule)}-${k}">${esc(XC_PARAM[k] || k)}</label>
-        <input id="xc-${esc(r.rule)}-${k}" class="xc-num" type="number" min="1" max="3650" data-param="${k}" value="${Number(v)}"> ${k === 'pct' ? '%' : 'ngày'}`).join(' ') || '—'}</td></tr>`).join('');
-  mount.innerHTML = `<div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Mã</th><th>Quy tắc</th><th>Nhóm</th><th>Mức</th><th>Ngưỡng</th></tr></thead>
-      <tbody>${rows}</tbody></table></div>
+  const rows = out.items.map(r => `<li class="xc-rule" data-rule="${esc(r.rule)}">
+      <label class="finding-filter-item"><input type="checkbox" data-on ${r.on ? 'checked' : ''}><span class="mono">${esc(r.rule)}</span></label>
+      <span class="xc-rule-name">${esc(r.label)}${r.spend ? ' ' + uiTag('Opex') : ''}<span class="muted-sub">${esc(r.groupLabel)}</span></span>
+      <span>${r.level === 'info' ? uiTag('Thông tin') : uiLevelPill(r.level)}</span>
+      <span class="xc-rule-params">${Object.entries(r.params).map(([k, v]) => `<label class="sr-only" for="xc-${esc(r.rule)}-${k}">${esc(XC_PARAM[k] || k)} ${esc(r.rule)}</label>
+        <input id="xc-${esc(r.rule)}-${k}" class="xc-num" type="number" min="1" max="3650" data-param="${k}" value="${Number(v)}"> ${k === 'pct' ? '%' : 'ngày'}`).join(' ')}</span></li>`).join('');
+  mount.innerHTML = `<ul class="xc-rules">${rows}</ul>
     <div class="sp-inline"><span class="src-spacer"></span><button class="btn btn-primary btn-sm" type="button" id="xcSave">Lưu</button></div>
     <p class="src-result" id="xcMsg" role="status"></p>`;
   $('#xcSave').onclick = async () => {
     const rules = {};
-    mount.querySelectorAll('tr[data-rule]').forEach(tr => {
+    mount.querySelectorAll('[data-rule]').forEach(tr => {
       const v = { on: tr.querySelector('[data-on]').checked };
       tr.querySelectorAll('[data-param]').forEach(i => { v[i.dataset.param] = parseInt(i.value, 10); });
       rules[tr.dataset.rule] = v;
