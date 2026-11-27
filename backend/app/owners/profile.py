@@ -50,9 +50,10 @@ def related_cis(db: Session, system_ids: Optional[List[int]] = None) -> Dict[int
     return out
 
 
-def build(db: Session, system_id: int) -> Dict[str, Any]:
+def build(db: Session, system_id: int, spend_ok: bool) -> Dict[str, Any]:
     from ..cmdb.models import Ci, CiLink
     from ..correlation.models import IpBinding, XcheckFinding
+    from ..correlation.service import visible
     from ..events.models import OpsEventOpen, OpsIncident
     from .models import SystemMember
     vm_ids = [c for (c,) in db.query(SystemMember.ci_id).filter(SystemMember.system_id == system_id)]
@@ -79,7 +80,8 @@ def build(db: Session, system_id: int) -> Dict[str, Any]:
     incidents = (db.query(OpsIncident).filter(OpsIncident.status != "resolved",
                                               (OpsIncident.ci_id.in_(related)) | (OpsIncident.root_ci_id.in_(related)))
                  .order_by(OpsIncident.opened_at.desc()).limit(50).all())
-    findings = (db.query(XcheckFinding.code, XcheckFinding.rule, XcheckFinding.level, XcheckFinding.title, XcheckFinding.ci_id)
+    findings = (visible(db.query(XcheckFinding.code, XcheckFinding.rule, XcheckFinding.level, XcheckFinding.title, XcheckFinding.ci_id),
+                        spend_ok)                           # Opex findings only for users who may see Chi phí
                 .filter(XcheckFinding.state == "open", XcheckFinding.ci_id.in_(related), XcheckFinding.level != "info")
                 .order_by(XcheckFinding.level, XcheckFinding.code).limit(100).all())
 

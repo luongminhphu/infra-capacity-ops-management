@@ -57,7 +57,7 @@ def my_system_profile(system_id: int, p: OwnerPrincipal = Depends(get_owner_user
     s = db.get(System, system_id)
     if s is None or s.status != "active" or not p.allows(s.id):
         raise HTTPException(404, "Không có hệ thống này.")
-    return profile.build(db, s.id)
+    return profile.build(db, s.id, False)                  # owner scope never sees Opex
 
 
 @router.get("/vms")

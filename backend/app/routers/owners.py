@@ -215,9 +215,11 @@ def get_system(system_id: int, user: User = Depends(get_current_user), db: Sessi
 @router.get("/{system_id}/profile")
 def get_profile(system_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Hồ sơ hệ thống: VM + IP, nơi chạy, trạng thái theo nguồn, sự cố, đối soát (owners/profile.py)."""
+    from ..features import get_features
     from ..owners import profile
+    from ..services.entities import _spend_ok
     service.get(db, system_id)
-    return profile.build(db, system_id)
+    return profile.build(db, system_id, _spend_ok(user, get_features(db)))
 
 
 @router.get("/{system_id}/members")

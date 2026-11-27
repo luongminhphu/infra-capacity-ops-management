@@ -59,9 +59,13 @@ def test_profile_of_a_system(db):
                 OpsIncident(ci_id=srv, root_ci_id=srv, group_key=f"ci:{srv}", source="hardware", title="PSU 2 hỏng", status="open",
                             peak_level="crit", opened_at=T0, event_count=1),
                 XcheckFinding(code="X02-AAAAA", rule="X02", subject_kind="ci", subject="x", ci_id=srv, level="warn", title="Dồn một máy",
-                              detail="[]", state="open", first_seen=T0, last_seen=T0)])
+                              detail="[]", state="open", first_seen=T0, last_seen=T0),
+                XcheckFinding(code="S07-BBBBB", rule="S07", subject_kind="serial", subject="y", ci_id=srv, level="warn",
+                              title="Opex OPX-1 ghi host khác", detail="[]", role_hint="spend", state="open", first_seen=T0, last_seen=T0)])
     db.commit()
-    p = profile.build(db, s.id)
+    assert [f["code"] for f in profile.build(db, s.id, True)["findings"]] == ["S07-BBBBB", "X02-AAAAA"]
+    p = profile.build(db, s.id, False)                                     # no Chi phí role: Opex finding hidden
+    assert [f["code"] for f in p["findings"]] == ["X02-AAAAA"]
     assert p["level"] == "crit"
     assert p["counts"] == {"vms": 3, "on": 2, "noBackup": 1, "sophos": 1, "incidents": 1, "findings": 1}
     assert [(f["key"], f["level"], f["count"]) for f in p["facets"]] == [
@@ -76,7 +80,7 @@ def test_empty_system_profile(db):
     s = System(code="SYS-0002", name="Trống", name_norm="trong", criticality=3, env="prod", status="active")
     db.add(s)
     db.commit()
-    assert profile.build(db, s.id)["level"] == "ok"
+    assert profile.build(db, s.id, False)["level"] == "ok"
 
 
 def test_profile_api(admin):
