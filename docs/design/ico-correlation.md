@@ -432,6 +432,8 @@ tắc 1. Riêng vSphere Tags (G2d) vẫn là ngoại lệ phiên riêng, không 
 
 ## 13. Lộ trình (mỗi bước một PR, sau G5 hoặc song song nếu chủ sản phẩm muốn)
 
+Thiết kế triển khai (Đợt E, E1–E6 = C1–C6, file / test / prompt từng PR): `docs/design/ico-correlation-impl.md`.
+
 | Bước | Nội dung | Nghiệm thu |
 |---|---|---|
 | C1 | Chuẩn hoá (giá trị rác, IP bỏ qua, MAC ảo); thu thêm khoá: VM mọi IP / MAC, host vmk, serial NetApp / Pure, OME ship date; demo + test | DEMO: mọi host / mảng có serial; VM có ≥ 1 IP mỗi NIC |

@@ -185,7 +185,36 @@ def collect_inventory(cfg: VCenterConfig) -> Tuple[List[Dict[str, Any]], List[Di
                 **demo_owner_sources(cfg.key, vm_name, platform, guest_id == "vmwarePhoton64Guest"),
             })
 
+    demo_net(cfg.key, host_rows, vm_rows)
     return host_rows, vm_rows
+
+
+DEMO_IDRAC_CLASH = "10.30.10.11"        # first demo iDRAC (hardware/demo_generator): also a guest IP → finding I02
+
+
+def _demo_mac(seed: str) -> str:
+    h = hashlib.sha1(seed.encode()).hexdigest()
+    return "00:50:56:" + ":".join(h[i:i + 2] for i in (0, 2, 4))
+
+
+def demo_net(vc_key: str, host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]]) -> None:
+    """NICs the way vcenter/client.vm_nics / host_vnics report them. VM: primary NIC = ipAddress, every 10th VM a
+    second NIC; on purpose (correlation demo): the 2nd powered-on VM also holds the 1st one's IP (I01) and the 3rd
+    holds the first iDRAC address (I02). Host: vmk0 management + vmk1 vMotion."""
+    for i, h in enumerate(host_rows):
+        n = int(hashlib.sha1(f"{vc_key}/{h['host']}".encode()).hexdigest()[:4], 16)
+        h["vnics"] = [{"nic": "vmk0", "mac": _demo_mac(f"{h['host']}/vmk0"), "ip": f"10.10.{n % 200}.{10 + i % 240}", "roles": ["management"]},
+                      {"nic": "vmk1", "mac": _demo_mac(f"{h['host']}/vmk1"), "ip": f"10.11.{n % 200}.{10 + i % 240}", "roles": ["vmotion"]}]
+    on = [v for v in vm_rows if v["isPoweredOn"]]
+    for i, v in enumerate(vm_rows):
+        nics = [{"nic": "VM Network", "mac": _demo_mac(v["instanceUuid"]), "ips": [v["ipAddress"]] if v["isPoweredOn"] else []}]
+        if i % 10 == 9:
+            nics.append({"nic": "Backup Network", "mac": _demo_mac(v["instanceUuid"] + "/2"),
+                         "ips": [f"172.16.{i % 250}.{20 + i % 200}"] if v["isPoweredOn"] else []})
+        v["nics"] = nics
+    if len(on) >= 3 and vc_key == "vc1":
+        on[1]["nics"].append({"nic": "Clone Network", "mac": _demo_mac(on[1]["instanceUuid"] + "/c"), "ips": [on[0]["ipAddress"]]})
+        on[2]["nics"].append({"nic": "Mgmt Network", "mac": _demo_mac(on[2]["instanceUuid"] + "/m"), "ips": [DEMO_IDRAC_CLASH]})
 
 
 # ---------------------------------------------------------------- operational extras (vcenter/extras.py shape)

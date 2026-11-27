@@ -15,6 +15,7 @@ import logging
 from typing import Any, Dict, List, Tuple
 
 from ..storage import StorageError
+from ..shared.identity import ip_for_identity, norm_mac
 from ..storage.http import JsonClient
 from . import GIB, health_row, http_view, num
 
@@ -111,6 +112,8 @@ def parse(cluster: Dict[str, Any], hosts: List[Dict[str, Any]], vms: List[Dict[s
             "cluster": cname, "host": by_uuid.get(v.get("host_uuid")), "vm": v.get("name") or v.get("uuid"),
             "instanceUuid": v.get("uuid"), "powerState": "Powered On" if on else "Powered Off", "isPoweredOn": on,
             "ipAddress": ips[0] if ips else None,
+            "nics": [{"nic": n.get("network_uuid") and str(n.get("network_uuid"))[:64], "mac": norm_mac(n.get("mac_address")),
+                      "ips": [i for i in [ip_for_identity(n.get("ip_address"))] if i]} for n in (v.get("vm_nics") or [])[:8]],
             "vcpu": num(v.get("num_vcpus"), 1) * (num(v.get("num_cores_per_vcpu"), 1) or 1),
             "ramGB": round(num(v.get("memory_mb")) / 1024, 2), "diskProvGB": round(prov, 2), "diskUsedGB": round(prov, 2),
             "datastore": by_container.get(cts[0], "UNKNOWN") if cts else "UNKNOWN",

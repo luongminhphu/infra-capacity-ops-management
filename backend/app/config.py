@@ -355,6 +355,11 @@ class Settings(BaseSettings):
         from .sources import ipam_configs
         return ipam_configs(self)
 
+    def endpoint(self) -> list:
+        """Sophos Central sources (Cài đặt → Nguồn dữ liệu, đợt E7)."""
+        from .sources import endpoint_configs
+        return endpoint_configs(self)
+
     def itsm(self) -> list:
         """ServiceDesk Plus sources (Cài đặt → Nguồn dữ liệu, G7a)."""
         from .sources import itsm_configs

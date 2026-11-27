@@ -25,7 +25,8 @@ from .models import LEVELS, OpsEvent, OpsEventOpen, OpsIncident
 
 logger = logging.getLogger(__name__)
 
-SOURCES = ("capacity", "backup", "datastore", "snapshot", "alarm", "health", "storage", "hardware", "config", "lifecycle", "contention", "dr")
+SOURCES = ("capacity", "backup", "datastore", "snapshot", "alarm", "health", "storage", "hardware", "config", "lifecycle", "contention", "dr",
+           "xcheck", "endpoint")
 SOURCE_FEATURE = {"backup": "backup"}
 # "vcenter" = one-off vCenter events from the change log (G6); not an inbox source
 SOURCE_NAMES = {**SOURCE_LABELS, "vcenter": "Event vCenter"}
@@ -435,7 +436,25 @@ def ci_timeline(db: Session, ci_id: int, limit: int = 300) -> List[Dict[str, Any
     q = db.query(OpsEvent).filter(OpsEvent.ci_id == ci_id)
     if hidden:
         q = q.filter(OpsEvent.source.notin_(hidden))
-    return [event_out(e) for e in q.order_by(OpsEvent.at.desc(), OpsEvent.id.desc()).limit(limit)]
+    out = [event_out(e) for e in q.order_by(OpsEvent.at.desc(), OpsEvent.id.desc()).limit(limit)]
+    out += _ip_points(db, ci_id, limit)              # IP held / released (đợt E6): ip_binding is already the history
+    out.sort(key=lambda e: e["at"] or "", reverse=True)
+    return out[:limit]
+
+
+def _ip_points(db: Session, ci_id: int, limit: int) -> List[Dict[str, Any]]:
+    from ..correlation.models import IpBinding
+    from ..correlation.service import ROLE_LABELS
+    out = []
+    for b in (db.query(IpBinding).filter(IpBinding.ci_id == ci_id, IpBinding.role != "declared")
+              .order_by(IpBinding.first_seen.desc()).limit(limit)):
+        title = f"IP {b.ip} · {ROLE_LABELS.get(b.role, b.role)}"
+        out.append({"id": None, "at": _iso(b.first_seen), "source": "ip", "sourceLabel": "Lịch sử IP", "ciId": ci_id,
+                    "incidentId": None, "level": "info", "transition": "ip_on", "title": title, "detail": b.label})
+        if b.ended_at:
+            out.append({"id": None, "at": _iso(b.ended_at), "source": "ip", "sourceLabel": "Lịch sử IP", "ciId": ci_id,
+                        "incidentId": None, "level": None, "transition": "ip_off", "title": title, "detail": b.label})
+    return out
 
 
 def act(db: Session, user, iid: int, action: str, assignee: Optional[str] = None, note: Optional[str] = None,

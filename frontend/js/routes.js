@@ -11,6 +11,8 @@
 const PAGES = [
     { id: 'home', view: 'home', icon: 'house', label: 'Hôm nay', title: 'Trang chủ',
       desc: 'Hôm nay cần làm: bản tin, trạng thái từng miền và hộp việc gom từ mọi module theo quyền của bạn.', scope: [] },
+    { id: 'kpi', view: 'kpi', icon: 'chart-line', label: 'KPI 12 tháng', title: 'Trang chủ — KPI 12 tháng',
+      desc: 'Xu hướng 12 tháng: độ phủ backup / owner / Sophos, thiết bị đủ 3 mảnh, phát hiện đối soát, MTTA / MTTR, % hệ thống đạt SLA, tiền có thể thu hồi.', scope: ['owner'] },
     { id: 'agenda', view: 'agenda', icon: 'calendar-clock', label: 'Lịch hạn', title: 'Lịch hạn',
       desc: 'Mọi mốc có ngày: Opex hết hạn, đợt thanh toán, license hết hạn, báo giá hết hiệu lực.', scope: [] },
     { id: 'owner-review', view: 'ownerreview', icon: 'clipboard-check', label: 'Rà soát của tôi', title: 'Rà soát owner',
@@ -43,10 +45,16 @@ const PAGES = [
       desc: 'CPU ready, co-stop, balloon, swap và độ trễ disk của VM / host (QueryPerf, 15 phút gần nhất mỗi lần đồng bộ); cluster có nhiều VM nghẽn.', scope: [] },
     { id: 'infra-lifecycle', view: 'lifecycle', icon: 'shield-half', label: 'Vòng đời & bản vá', title: 'Cấu hình & bản vá — vòng đời & bản vá',
       desc: 'ESXi / vCenter hết hỗ trợ (EoGS), bản tin bảo mật VMSA chưa vá theo build, chứng chỉ TLS của mọi nguồn sắp hết hạn.', scope: [] },
+    { id: 'infra-endpoint', view: 'endpoint', icon: 'shield-check', label: 'Bảo vệ endpoint', title: 'Sức khoẻ hạ tầng — bảo vệ endpoint',
+      desc: 'Sophos Central: VM máy chủ có / thiếu agent, sức khoẻ agent, tamper protection, cảnh báo mã độc 30 ngày.', scope: ['owner'] },
     { id: 'hardware', view: 'hardware', icon: 'server-cog', label: 'Máy chủ Dell (OME)', title: 'Sức khoẻ hạ tầng — máy chủ Dell (OME)',
       desc: 'Máy chủ Dell trong OpenManage Enterprise: trạng thái, linh kiện, ổ đĩa dự báo hỏng, firmware so baseline, bảo hành Dell ↔ Opex.', scope: ['owner'] },
     { id: 'incidents', view: 'incidents', icon: 'siren', label: 'Sự cố', title: 'Sự cố',
       desc: 'Sự cố mở / đóng theo sự kiện của datastore, snapshot, alarm, host, storage, phần cứng, capacity, backup; MTTA / MTTR theo tháng.', scope: ['owner'] },
+    { id: 'maintenance', view: 'maintenance', icon: 'wrench', label: 'Cửa sổ bảo trì', title: 'Sự cố & thay đổi — cửa sổ bảo trì',
+      desc: 'Khai thời gian bảo trì có kế hoạch: cảnh báo của đối tượng trong phạm vi được giữ, thời gian đó không tính vào SLA.', scope: [] },
+    { id: 'sla', view: 'sla', icon: 'timer', label: 'SLA hệ thống', title: 'Sự cố & thay đổi — SLA hệ thống',
+      desc: 'Độ khả dụng từng hệ thống theo tháng từ sự cố VƯỢT NGƯỠNG trên VM và hạ tầng bên dưới, trừ cửa sổ bảo trì, so với mục tiêu theo mức quan trọng.', scope: ['owner'] },
     { id: 'changes', view: 'changes', icon: 'history', label: 'Nhật ký thay đổi', title: 'Nhật ký thay đổi',
       desc: 'Ai đổi gì, khi nào trên vCenter: tạo / xoá / đổi cấu hình / di chuyển VM, bật tắt, bảo trì host, HA; kèm thay đổi chỉ thấy qua so sánh snapshot.', scope: ['owner'] },
     { id: 'itsm-annual', view: 'itsm', sub: 'annual', icon: 'calendar-check', label: 'Tổng kết năm', title: 'Nhu cầu hạ tầng — tổng kết năm',
@@ -61,10 +69,16 @@ const PAGES = [
       desc: 'Danh sách ESXi host và VM đã đồng bộ hoặc import, kèm mức sử dụng; xuất Excel theo bộ lọc.', scope: ['vcenter', 'cluster', 'host', 'footprint', 'owner'] },
     { id: 'systems', view: 'owners', sub: 'systems', icon: 'users', label: 'Hệ thống & Owner', title: 'Hệ thống & Owner',
       desc: 'Hệ thống nghiệp vụ, owner (Team Lead) và VM thuộc từng hệ thống; nhập / xuất Excel.', scope: [] },
+    { id: 'systems-reclaim', view: 'reclaim', icon: 'recycle', label: 'Thu hồi tài nguyên', title: 'Hệ thống & Owner — thu hồi tài nguyên',
+      desc: 'VM tắt lâu, VM không dùng, vCPU thừa, snapshot cũ — mỗi đề xuất có số tiền tiết kiệm mỗi tháng theo đơn giá showback và owner để xác nhận.', scope: [] },
     { id: 'systems-showback', view: 'showback', icon: 'receipt', label: 'Chi phí theo hệ thống', title: 'Hệ thống & Owner — chi phí theo hệ thống',
       desc: 'Chi phí hạ tầng mỗi tháng theo hệ thống / phòng ban / cluster theo đơn giá nội bộ năm tài chính (showback, không thu tiền).', scope: [] },
     { id: 'systems-unowned', view: 'owners', sub: 'unowned', icon: 'user-x', label: 'VM chưa có owner', title: 'VM chưa có owner',
       desc: 'VM trong sổ CI chưa thuộc hệ thống nào và tỷ lệ phủ owner.', scope: [] },
+    { id: 'assets-xcheck', view: 'xcheck', icon: 'git-compare-arrows', label: 'Đối soát dữ liệu', title: 'Kiểm kê — đối soát dữ liệu',
+      desc: 'Thiết bị × nguồn (vCenter, Dell OME, storage, sổ thiết bị DC, Opex) và các chỗ lệch serial / IP / tài sản, có mã đối soát.', scope: [] },
+    { id: 'assets-ip', view: 'iplookup', icon: 'network', label: 'Tra IP', title: 'Kiểm kê — tra IP',
+      desc: 'Ai đang giữ một IP hoặc một dải mạng, từ khi nào, trước đó là máy nào.', scope: [] },
     { id: 'dc-assets', view: 'dcassets', icon: 'warehouse', label: 'Thiết bị Data Center', title: 'Kiểm kê — thiết bị Data Center',
       desc: 'Danh sách thiết bị nhập từ Excel: tuổi theo chính sách 5 năm, bảo hành phần cứng và license / firmware ghép theo số serial với Opex.', scope: [] },
     { id: 'lic-hardware', view: 'licensing', sub: 'hardware', icon: 'cpu', label: 'Thông số host', title: 'Kiểm kê — thông số host',
@@ -159,18 +173,19 @@ const PAGES = [
    (#/backup/jobs). Old ids (#/bk-jobs) and paths of moved tabs (PATH_ALIASES) still work. */
 const MENU = [
   { label: '', entries: [
-    { key: 'home', label: 'Trang chủ', icon: 'house', tabs: [['home', '', 'Hôm nay'], ['executive', 'leader', 'Điều hành'], ['agenda', 'agenda', 'Lịch hạn']] },
+    { key: 'home', label: 'Trang chủ', icon: 'house', tabs: [['home', '', 'Hôm nay'], ['executive', 'leader', 'Điều hành'], ['kpi', 'kpi', 'KPI 12 tháng'], ['agenda', 'agenda', 'Lịch hạn']] },
   ] },
   { label: 'Vận hành', entries: [
     { key: 'capacity', label: 'Capacity', icon: 'gauge', tabs: [
       ['dashboard', '', 'Tổng quan'], ['compliance', 'compliance', 'Phát hiện'], ['history', 'trends', 'Xu hướng & biến động'], ['cap-contention', 'contention', 'Nghẽn tài nguyên']] },
     { key: 'health', label: 'Sức khoẻ hạ tầng', icon: 'activity', tabs: [
       ['infra-ds', '', 'Datastore'], ['infra-snap', 'snapshots', 'Snapshot VM'], ['infra-alarm', 'alarms', 'Alarm vCenter'], ['infra-storage', 'storage', 'Mảng lưu trữ'],
-      ['infra-health', 'hosts', 'Cảm biến host'], ['hardware', 'servers', 'Máy chủ Dell (OME)']] },
+      ['infra-health', 'hosts', 'Cảm biến host'], ['hardware', 'servers', 'Máy chủ Dell (OME)'], ['infra-endpoint', 'endpoint', 'Bảo vệ endpoint']] },
     { key: 'backup', label: 'Backup & DR', icon: 'database-backup', tabs: [
       ['bk-overview', '', 'Tổng quan'], ['bk-clients', 'clients', 'Client & RPO'], ['bk-jobs', 'jobs', 'Job backup'], ['bk-schedule', 'schedule', 'Tuân thủ lịch'],
       ['bk-coverage', 'coverage', 'Độ phủ VM'], ['bk-size', 'size', 'Dung lượng'], ['bk-storage', 'storage', 'Lưu trữ backup'], ['bk-dr', 'dr', 'Khôi phục & DR']] },
-    { key: 'incidents', label: 'Sự cố & thay đổi', icon: 'siren', tabs: [['incidents', '', 'Sự cố'], ['changes', 'changes', 'Nhật ký thay đổi']] },
+    { key: 'incidents', label: 'Sự cố & thay đổi', icon: 'siren', tabs: [['incidents', '', 'Sự cố'], ['changes', 'changes', 'Nhật ký thay đổi'],
+      ['maintenance', 'maintenance', 'Cửa sổ bảo trì'], ['sla', 'sla', 'SLA hệ thống']] },
     { key: 'security', label: 'Cấu hình & bản vá', icon: 'shield-half', tabs: [['infra-config', '', 'Lệch cấu hình'], ['infra-lifecycle', 'lifecycle', 'Vòng đời & bản vá']] },
   ] },
   { label: 'Quy hoạch', entries: [
@@ -182,8 +197,10 @@ const MENU = [
   ] },
   { label: 'Danh mục', entries: [
     { key: 'assets', label: 'Kiểm kê', icon: 'server', tabs: [
-      ['inventory', '', 'Host & VM'], ['lic-hardware', 'hardware', 'Thông số host'], ['lic-os', 'os', 'HĐH guest'], ['dc-assets', 'dc', 'Thiết bị Data Center']] },
-    { key: 'owners', label: 'Hệ thống & Owner', icon: 'users', tabs: [['systems', '', 'Hệ thống'], ['systems-unowned', 'unowned', 'VM chưa có owner'], ['systems-showback', 'showback', 'Chi phí theo hệ thống']] },
+      ['inventory', '', 'Host & VM'], ['lic-hardware', 'hardware', 'Thông số host'], ['lic-os', 'os', 'HĐH guest'], ['dc-assets', 'dc', 'Thiết bị Data Center'],
+      ['assets-xcheck', 'xcheck', 'Đối soát dữ liệu'], ['assets-ip', 'ip', 'Tra IP']] },
+    { key: 'owners', label: 'Hệ thống & Owner', icon: 'users', tabs: [['systems', '', 'Hệ thống'], ['systems-unowned', 'unowned', 'VM chưa có owner'], ['systems-showback', 'showback', 'Chi phí theo hệ thống'],
+      ['systems-reclaim', 'reclaim', 'Thu hồi tài nguyên']] },
   ] },
   { label: 'Tài chính', domain: 'finance', entries: [
     { key: 'budget', label: 'Ngân sách', icon: 'wallet', tabs: [
@@ -257,14 +274,21 @@ const VIEWS = {
   } },
   inventory: { section: '#viewInventory', render: () => renderInventoryView() },
   dcassets: { section: '#viewDcAssets', render: () => callIf('renderDcAssetsView') },
+  xcheck: { section: '#viewXcheck', render: () => callIf('renderXcheckView') },
+  iplookup: { section: '#viewIpLookup', render: () => callIf('renderIpLookupView') },
   hardware: { section: '#viewHardware', render: () => callIf('renderHardwareView') },
+  endpoint: { section: '#viewEndpoint', render: () => callIf('renderEndpointView') },
   configaudit: { section: '#viewConfigAudit', render: () => callIf('renderConfigAuditView') },
   lifecycle: { section: '#viewLifecycle', render: () => callIf('renderLifecycleView') },
   contention: { section: '#viewContention', render: () => callIf('renderContentionView') },
   dr: { section: '#viewDr', render: () => callIf('renderDrView') },
   showback: { section: '#viewShowback', render: () => callIf('renderShowbackView') },
+  reclaim: { section: '#viewReclaim', render: () => callIf('renderReclaimView') },
   incidents: { section: '#viewIncidents', render: () => callIf('renderIncidentsView') },
   changes: { section: '#viewChanges', render: () => callIf('renderChangesView') },
+  maintenance: { section: '#viewMaintenance', render: () => callIf('renderMaintenanceView') },
+  sla: { section: '#viewSla', render: () => callIf('renderSlaView') },
+  kpi: { section: '#viewKpi', render: () => callIf('renderKpiView') },
   itsm: { section: '#viewItsm', render: () => callIf('renderItsmView'),
     sub: { get: () => (typeof itsmState !== 'undefined' && itsmState.sub) || 'requests',
            set: (s) => { if (typeof itsmState !== 'undefined') itsmState.sub = s || 'requests'; }, fallback: 'itsm-requests' } },
@@ -294,7 +318,7 @@ const VIEWS = {
   settings: { section: '#viewSettings',
     sub: { get: () => appState.settingsSub || 'criteria', set: (s) => { appState.settingsSub = s || 'criteria'; }, fallback: 'settings' },
     // Settings tabs whose panel is built by a view module when shown.
-    tabRender: { alerts: () => { callIf('renderAlertSettings'); callIf('renderMonthlySettings'); }, ai: () => callIf('renderAiSettings'), auth: () => callIf('renderAuthSettings'), users: () => callIf('renderUsersSettings'), owners: () => callIf('renderOwnerSettings'), reviews: () => callIf('renderReviewSettings'),
+    tabRender: { alerts: () => { callIf('renderAlertSettings'); callIf('renderMonthlySettings'); callIf('renderXcheckRules'); }, ai: () => callIf('renderAiSettings'), auth: () => callIf('renderAuthSettings'), users: () => callIf('renderUsersSettings'), owners: () => callIf('renderOwnerSettings'), reviews: () => callIf('renderReviewSettings'),
       spend: () => { if (currentUser && currentUser.spendRole && currentUser.spendRole !== 'none') uiRequire('spend').then(() => callIf('initSpendSettings', currentUser), (e) => uiAlert(e.message)); } } },
 };
 

@@ -122,7 +122,10 @@ def test_idor_foreign_or_guessed_system_answers_404(app_, owners):  # noqa: F811
     for sid in (owners["A"], owners["C"], 999999):
         r = b.get(f"/api/owner/vms?system={sid}")
         assert r.status_code == 404 and r.json()["detail"] == "Không có hệ thống này."      # foreign = missing: no enumeration
+        p = b.get(f"/api/owner/systems/{sid}/profile")                    # Hồ sơ hệ thống: same rule
+        assert p.status_code == 404 and p.json()["detail"] == "Không có hệ thống này."
     assert [v["vm"] for v in b.get(f"/api/owner/vms?system={owners['B']}").json()["items"]] == ["acc-b1"]
+    assert b.get(f"/api/owner/systems/{owners['B']}/profile").json()["counts"]["vms"] == 1
     # no parameter can widen the scope
     assert b.get(f"/api/owner/vms?system={owners['A']}&systems={owners['A']}").status_code == 404
     assert [v["vm"] for v in b.get(f"/api/owner/vms?owners=owner.a@corp.example").json()["items"]] == ["acc-b1"]
@@ -279,7 +282,7 @@ NOT_FULL_ONLY = {
     "/api/auth/passkey/login/options", "/api/auth/passkey/login/verify",              # sign-in itself
     "/api/auth/passkey/invite", "/api/auth/passkey/register/options", "/api/auth/passkey/register/verify",  # invite link / own passkey
     "/api/auth/me",                                                                   # any scope: picks the shell
-    "/api/owner/systems", "/api/owner/vms", "/api/owner/showback",                    # owner portal (get_owner_user)
+    "/api/owner/systems", "/api/owner/vms", "/api/owner/showback", "/api/owner/systems/{system_id}/profile",                    # owner portal (get_owner_user)
     "/api/owner/reviews", "/api/owner/reviews/{cid}", "/api/owner/reviews/{cid}/items",  # owner's review decisions (G3b)
 }
 

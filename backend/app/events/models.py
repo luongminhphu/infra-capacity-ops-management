@@ -111,3 +111,25 @@ from ..shared.stored_text import csv_column as _csv, json_column as _json  # noq
 
 _csv(OpsIncident.flap_sent_channels, "Kênh Discord đã báo chập chờn", item=r"\d+")
 _json(ChangeLog.detail, dict, "Chi tiết event vCenter")
+
+
+MAINT_SCOPES = ("all", "system", "ci")
+
+
+class MaintWindow(Base):
+    """Planned maintenance: alerts of the objects in scope are held (neither sent nor "Đã hết") and the window does not
+    count as downtime in the SLA. scope system = the system's VMs and what they run on; ci = that CI and what runs on it."""
+    __tablename__ = "maint_window"
+    __table_args__ = (CheckConstraint(_in("scope", MAINT_SCOPES), name="ck_maint_scope"),
+                      CheckConstraint("ends_at > starts_at", name="ck_maint_range"),
+                      Index("ix_maint_range", "starts_at", "ends_at"))
+
+    id = Column(Integer, primary_key=True)
+    title = Column(String(255), nullable=False)
+    scope = Column(String(8), nullable=False)
+    scope_id = Column(Integer)                      # system id / CI id; NULL for "all"
+    starts_at = Column(DateTime, nullable=False)    # UTC
+    ends_at = Column(DateTime, nullable=False)
+    note = Column(String(500))
+    created_by = Column(String(255))
+    created_at = Column(DateTime, nullable=False, default=utcnow)

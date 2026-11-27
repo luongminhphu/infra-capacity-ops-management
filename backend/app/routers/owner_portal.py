@@ -1,6 +1,7 @@
 """Cổng Owner (ICO v2 G2c) — the only API an owner-scope user can call besides /api/auth/me and sign-out.
 
 GET /api/owner/systems            — systems the caller owns / deputises (full users: every active system)
+GET /api/owner/systems/{id}/profile — Hồ sơ hệ thống (status per module, incidents, findings) of one own system
 GET /api/owner/vms?system=<id>    — VMs of those systems; a system outside the caller's scope answers 404, the same
                                     as an unknown id (no way to tell a foreign system from a missing one).
 GET /api/owner/reviews · /api/owner/reviews/{id} · PUT /api/owner/reviews/{id}/items  — the owner's review (G3b):
@@ -47,6 +48,16 @@ def my_showback(p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depen
     return {"year": rep["year"], "bySystem": rep["bySystem"], "totals": rep["totals"],
             "vms": [{k: v[k] for k in ("vm", "ip", "vcenterKey", "poweredOn", "vcpu", "ramGB", "diskGB", "cost")} | {"system": (v["system"] or {}).get("code")}
                     for v in rep["vms"]]}
+
+
+@router.get("/systems/{system_id}/profile")
+def my_system_profile(system_id: int, p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depends(get_db)):
+    """Hồ sơ hệ thống (owners/profile.py) of one system the caller owns / deputises — 404 for any other id."""
+    from ..owners import profile
+    s = db.get(System, system_id)
+    if s is None or s.status != "active" or not p.allows(s.id):
+        raise HTTPException(404, "Không có hệ thống này.")
+    return profile.build(db, s.id)
 
 
 @router.get("/vms")

@@ -29,6 +29,7 @@ async function renderOwnerPortal() {
     const [sys, vms, rv, sb] = await Promise.all([apiRequest('/owner/systems'), apiRequest(`/owner/vms${q}`), apiRequest('/owner/reviews'),
       apiRequest('/owner/showback').catch(() => null)]);
     opState.systems = sys.items; opState.vms = vms.items; opState.reviews = rv.items; opState.showback = sb;
+    opState.profile = opState.system ? await apiRequest(`/owner/systems/${encodeURIComponent(opState.system)}/profile`).catch(() => null) : null;
   } catch (err) { mount.innerHTML = uiError(err.message); return; }
   if (!opState.systems.length) {
     mount.innerHTML = `<section class="panel">${uiEmpty('Tài khoản của bạn chưa là owner hay người thay thế của hệ thống nào. Liên hệ nhóm hạ tầng nếu đây là nhầm lẫn.')}</section>`;
@@ -53,6 +54,7 @@ async function renderOwnerPortal() {
       <div class="table-scroll" role="region" tabindex="0" aria-label="Hệ thống"><table class="data-table">
         <thead><tr><th>Hệ thống</th><th>Dự án · phòng ban</th><th>Mức quan trọng</th><th>Môi trường</th><th class="num">VM</th><th class="num">Chi phí hạ tầng / tháng</th></tr></thead>
         <tbody>${cards}</tbody></table></div></section>
+    ${opState.profile ? `<section class="panel">${osProfileHtml(opState.profile)}</section>` : ''}
     <section class="table-card"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">VM (${fmtInt(opState.vms.length)})</div>
       <div class="panel-toolbar"><select id="opSystem" aria-label="Lọc theo hệ thống">${opt('', 'Mọi hệ thống của bạn')}${opState.systems.map(s => opt(s.id, `${s.code} — ${s.name}`)).join('')}</select></div></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="VM"><table class="data-table">

@@ -6,7 +6,7 @@ const INC_DEFAULT = { status: 'active', level: '', source: '', days: '' };
 const incState = { ...INC_DEFAULT, sel: '', stats: null, rows: new Map() };   // stats: 6 months, independent of the filters
 // Workflow state of an incident (not a health level: the level glyph carries that) → plain text / neutral tag.
 const INC_STATUS = { open: 'Đang mở', acked: 'Đã nhận', resolved: 'Đã đóng' };
-const INC_TRANSITION = { open: 'Mở', worse: 'Nặng hơn', better: 'Nhẹ hơn', clear: 'Hết' };
+const INC_TRANSITION = { open: 'Mở', worse: 'Nặng hơn', better: 'Nhẹ hơn', clear: 'Hết', ip_on: 'Nhận IP', ip_off: 'Thôi giữ IP' };
 
 /* Minutes → "1 giờ 30 phút" / "45 phút" / "chưa có". */
 function incDuration(min) {

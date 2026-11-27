@@ -10,6 +10,7 @@ import math
 import threading
 import time
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 
 from fastapi import HTTPException
 from sqlalchemy import func, or_
@@ -149,11 +150,36 @@ def _ci_hits(db: Session, term: str) -> List[Dict[str, Any]]:
             ome = f" · {a['omeName']}" if a.get("omeName") else ""
             hits.append({"type": "server", "label": c.source_key, "sub": f"Máy chủ vật lý · {model}{ome}",
                          "entity": {"type": "server", "name": c.source_key, "vcenterKey": ""}})
+    hits.extend(_xcheck_hits(db, term, sk))
     for c in (db.query(Ci).filter(Ci.type == "datastore", Ci.status == "active", func.lower(Ci.name).like(_like(term.lower())))
               .order_by(Ci.name).limit(PER_TYPE)):
         a = cq.attrs_of(c)
         hits.append({"type": "datastore", "label": c.name, "sub": f"Datastore · {a.get('dsType') or '—'} · {a.get('vcenterKey') or '—'}",
                      "entity": {"type": "datastore", "name": c.name, "vcenterKey": a.get("vcenterKey") or "", "id": c.id}})
+    return hits
+
+
+def _xcheck_hits(db: Session, term: str, sk: str) -> List[Dict[str, Any]]:
+    """Đối soát (đợt E): an IP → who holds it now (Tra IP); a part serial (disk / PSU / RAM) → the server it sits in."""
+    from ..cmdb.models import Ci
+    from ..correlation.models import IpBinding, SerialIndex
+    from ..correlation.service import ROLE_LABELS
+    from ..shared.identity import norm_ip
+    hits: List[Dict[str, Any]] = []
+    ip = norm_ip(term)
+    if ip:
+        rows = db.query(IpBinding).filter(IpBinding.ip == ip, IpBinding.ended_at.is_(None)).limit(PER_TYPE).all()
+        hits.append({"type": "ip", "label": ip, "page": "assets-ip", "query": f"ip={quote(ip)}",
+                     "sub": "IP · " + (", ".join(f"{ROLE_LABELS.get(b.role, b.role)} {b.label or ''}".strip() for b in rows)
+                                       or "không nguồn nào đang báo — xem lịch sử")})
+    if len(sk) >= 4:
+        rows = (db.query(SerialIndex.serial_key, SerialIndex.label, Ci.source_key)
+                .join(Ci, Ci.id == SerialIndex.ci_id)
+                .filter(SerialIndex.scope == "component", SerialIndex.serial_key.like(sk + "%"), Ci.type == "physical_server")
+                .limit(PER_TYPE).all())
+        for part_sn, label, server in rows:
+            hits.append({"type": "server", "label": f"{part_sn} · {label}", "sub": f"Linh kiện của máy chủ {server}",
+                         "entity": {"type": "server", "name": server, "vcenterKey": ""}})
     return hits
 
 
@@ -396,6 +422,7 @@ def server_card(db: Session, user: User, serial: str) -> Dict[str, Any]:
             assets.append({"id": d.id, "deviceId": d.device_id, "category": d.category, "brand": d.brand, "model": d.model,
                            "serial": d.serial, "assetTag": d.asset_tag, "location": d.location, "env": d.env,
                            "acquiredOn": d.acquired_on.isoformat() if d.acquired_on else None})
+    from ..correlation import service as xc
     from ..hardware import service as hw
     from ..spend.fiscal import today_vn
     spend = _spend_ok(user, get_features(db))
@@ -403,6 +430,7 @@ def server_card(db: Session, user: User, serial: str) -> Dict[str, Any]:
             "origins": a.get("origins") or [], "hosts": sorted(hosts, key=lambda h: (h["vcenterKey"], h["name"])), "dcAssets": assets,
             "opex": _opex_for_server(db, c) if spend else None,
             "ome": hw.card_block(db, c.source_key, today_vn(), spend),
+            "xcheck": xc.device(db, c.id, c.source_key, [p.id for p, rel in peers if rel == "runs_on"], spend),
             "ci": cq.card_extras(db, user, c)}
 
 

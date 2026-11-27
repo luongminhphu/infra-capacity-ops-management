@@ -95,6 +95,7 @@ def ensure_schema() -> None:
                     ("support_contact", "VARCHAR(255)")],
         "hw_source_state": [("inventory_at", "TIMESTAMP"), ("warranty_at", "TIMESTAMP"), ("alert_cursor", "TIMESTAMP"),
                             ("baseline_configured", "BOOLEAN"), ("last_warning", "TEXT")],
+        "hw_warranty": [("ship_date", "DATE")],
         "review_items": [("action_date", "DATE"), ("new_vcpu", "INTEGER"), ("new_ram_gb", "INTEGER"),
                          ("transfer_to", "VARCHAR(255)"), ("resolved_at", "TIMESTAMP"), ("resolved_by", "VARCHAR(255)")],
         "users": [

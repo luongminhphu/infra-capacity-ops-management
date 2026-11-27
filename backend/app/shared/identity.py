@@ -18,6 +18,23 @@ def norm_serial(s: Any) -> str:
     return _NON_ALNUM.sub("", str(s or "").upper())[:128]
 
 
+# Placeholder values firmware / spreadsheets put where a serial is missing: never a device identity.
+JUNK_SERIALS = frozenset({"TOBEFILLEDBYOEM", "DEFAULTSTRING", "NONE", "NULL", "NA", "NOTAPPLICABLE", "UNKNOWN",
+                          "0123456789", "123456789", "SYSTEMSERIALNUMBER", "SERIALNUMBER", "CHASSISSERIALNUMBER", "XXXXXXXX"})
+
+
+def is_junk_serial(sk: Any) -> bool:
+    """True for an empty / placeholder serial (after norm_serial): fewer than 4 characters, all zeros, or JUNK_SERIALS."""
+    k = norm_serial(sk)
+    return len(k) < 4 or set(k) == {"0"} or k in JUNK_SERIALS
+
+
+def usable_serial(s: Any) -> str:
+    """norm_serial, or "" when the value is a placeholder (is_junk_serial)."""
+    k = norm_serial(s)
+    return "" if is_junk_serial(k) else k
+
+
 def norm_fqdn(s: Any) -> str:
     """DNS name: trimmed, lower case, trailing dot dropped ("ESX01.Corp.Local." → "esx01.corp.local")."""
     return str(s if s is not None else "").strip().lower().rstrip(".")[:255]
@@ -56,6 +73,28 @@ def norm_ip(s: Any) -> Optional[str]:
         return str(ipaddress.ip_address(v))
     except ValueError:
         return None
+
+
+def ip_for_identity(s: Any) -> Optional[str]:
+    """norm_ip without addresses that never identify a machine: unspecified, loopback, link-local (169.254/16,
+    fe80::/10), multicast, reserved. None for those and for invalid input."""
+    ip = norm_ip(s)
+    if ip is None:
+        return None
+    a = ipaddress.ip_address(ip)
+    if a.is_unspecified or a.is_loopback or a.is_link_local or a.is_multicast or a.is_reserved:
+        return None
+    return ip
+
+
+# OUI of virtual NICs (VMware, Hyper-V, KVM / QEMU, Xen, VirtualBox): a VM NIC, never a physical port.
+VIRTUAL_MAC_PREFIXES = ("00:50:56", "00:0c:29", "00:05:69", "00:1c:14", "00:15:5d", "52:54:00", "00:16:3e", "08:00:27")
+
+
+def is_virtual_mac(mac: Any) -> bool:
+    """True for a hypervisor-assigned MAC (VIRTUAL_MAC_PREFIXES) or a multicast MAC (low bit of the first octet)."""
+    m = norm_mac(mac)
+    return bool(m) and (m.startswith(VIRTUAL_MAC_PREFIXES) or int(m[:2], 16) & 1 == 1)
 
 
 def nbu_client_key(name: Any) -> Optional[str]:

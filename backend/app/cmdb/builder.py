@@ -8,7 +8,7 @@ Types and identities (source_key):
   vm               instanceUuid (fallback "<vcenter>:<name>")          keys instance_uuid, short_name, fqdn, ip
   hypervisor_host  "<vcenter>:<host>"                                  keys fqdn, short_name, ip, serial, hw_uuid
   cluster          "<vcenter>:<cluster>"
-  physical_server  norm_serial(serial)  (host serial / Dell OME device / DC asset server / Opex hardware warranty)
+  physical_server  usable_serial(serial) — placeholder serials never merge devices  (host serial / Dell OME device / DC asset server / Opex hardware warranty)
                                                                        keys serial, idrac_ip (OME)
   datastore        "<vcenter>:<ds_key>"                                keys naa
   storage_array    array source key;  storage_volume "<array>:<container>:<name>"   keys naa
@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 from .. import data_access, metrics
 from ..config import get_settings
 from ..models import utcnow
-from ..shared.identity import nbu_client_key, norm_fqdn, norm_ip, norm_mac, norm_naa, norm_serial, short_name
+from ..shared.identity import nbu_client_key, norm_fqdn, norm_ip, norm_mac, norm_naa, norm_serial, short_name, usable_serial
 from . import registry
 from .models import vc_key
 from .registry import Identity
@@ -75,7 +75,7 @@ class Graph:
 
 
 def _physical(g: Graph, serial: Optional[str], origin: str, vendor: Optional[str] = None, model: Optional[str] = None) -> Optional[Identity]:
-    sk = norm_serial(serial)
+    sk = usable_serial(serial)
     if not sk:
         return None
     ident = g.ci("physical_server", "hardware", sk, sk, {"vendor": vendor, "model": model})
@@ -117,7 +117,9 @@ def _datastores(db: Session, g: Graph, vcs: Dict[str, str]) -> Dict[Tuple[str, s
     by_naa, by_nfs, ips, arrays = infra._correlation(db)       # configured arrays only, same matching as tab Storage
     vol_ci: Dict[Tuple[str, str, str], Identity] = {}
     for src, a in arrays.items():
-        g.ci("storage_array", "storage", src, a.name or src, {"vendor": a.vendor, "model": a.model})
+        arr = g.ci("storage_array", "storage", src, a.name or src, {"vendor": a.vendor, "model": a.model})
+        for ctl in json.loads(getattr(a, "controllers", None) or "[]"):     # controller / node serials (đợt E1)
+            g.key(arr, "serial", usable_serial(ctl.get("serial")))
     for v in db.query(StorageVolumeState).filter(StorageVolumeState.source_key.in_(list(arrays) or [""])):
         ident = g.ci("storage_volume", "storage", f"{v.source_key}:{v.container or ''}:{v.name}", v.name,
                      {"array": arrays[v.source_key].name if v.source_key in arrays else v.source_key, "kind": v.kind,
@@ -153,7 +155,7 @@ def _inventory(db: Session, g: Graph, vcs: Dict[str, str], ds_by_name: Dict[Tupl
                      {"vcenterKey": vc, "cluster": h.get("cluster"), "platform": platform, "vendor": h.get("vendor"),
                       "model": h.get("model")})
         _name_keys(g, ident, h["host"])
-        g.key(ident, "serial", norm_serial(h.get("serial")))
+        g.key(ident, "serial", usable_serial(h.get("serial")))
         g.key(ident, "hw_uuid", str(h.get("hwUuid") or "").strip().lower()[:64])
         host_ci[(vc, h["host"])] = ident
         if h.get("cluster"):
@@ -287,17 +289,68 @@ def _hardware(db: Session, g: Graph, now: dt.datetime, days: int) -> None:
                     g.link(cands[0], ident, "runs_on", "hardware", "weak", {"matchedBy": "hostname"})
 
 
+def _endpoint(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tuple[str, str], Identity]) -> None:
+    """Sophos Central endpoints (đợt E7) → attrs.sophos on the VM they protect: by MAC (strong), else host name, else IP —
+    only when exactly one VM matches. No CI of their own: an endpoint without a VM is finding P05."""
+    from ..correlation.models import NetIface
+    from ..endpoint.models import EpEndpoint
+    keys = [c.key for c in get_settings().endpoint()]
+    if not keys or not vm_ci:
+        return
+    by_uuid = {str(v.get("instanceUuid") or "").lower(): vm_ci.get((v.get("vcenterKey") or "", v["vm"])) for v in vms}
+    by_mac: Dict[str, Set[Identity]] = defaultdict(set)
+    by_ip: Dict[str, Set[Identity]] = defaultdict(set)
+    ep_net: Dict[str, List[Tuple[Optional[str], Optional[str]]]] = defaultdict(list)
+    for kind, src, ref, ip, mac in db.query(NetIface.source_kind, NetIface.source_key, NetIface.owner_ref, NetIface.ip, NetIface.mac):
+        if kind == "sophos":
+            ep_net[ref].append((ip, mac))
+            continue
+        ident = by_uuid.get(str(ref).lower())
+        if ident is None:
+            continue
+        if mac:
+            by_mac[mac].add(ident)
+        if ip:
+            by_ip[ip].add(ident)
+    by_name: Dict[str, Set[Identity]] = defaultdict(set)
+    for v in vms:
+        ident = vm_ci.get((v.get("vcenterKey") or "", v["vm"]))
+        for n in (v["vm"], v.get("guestHostname")):
+            if n and not norm_ip(n):
+                by_name[short_name(n)].add(ident)
+        if norm_ip(v.get("ipAddress")):
+            by_ip[norm_ip(v["ipAddress"])].add(ident)
+    for e in db.query(EpEndpoint).filter(EpEndpoint.source_key.in_(keys)):
+        net = ep_net.get(e.endpoint_id, [])
+        hit, how = None, None
+        for cands, label in (({i for _ip, m in net if m for i in by_mac.get(m, ())}, "mac"),
+                             (by_name.get(short_name(e.hostname), set()) if e.hostname else set(), "hostname"),
+                             ({i for ip, _m in net if ip for i in by_ip.get(ip, ())}, "ip")):
+            if len(cands) == 1:
+                hit, how = next(iter(cands)), label
+                break
+        if hit is not None and hit in g.cis:
+            g.cis[hit]["attrs"]["sophos"] = {"source": e.source_key, "endpointId": e.endpoint_id, "health": e.health,
+                                             "tamper": e.tamper_protection, "matchedBy": how,
+                                             "lastSeen": e.last_seen_at.isoformat() if e.last_seen_at else None}
+
+
 def _dc_assets(db: Session, g: Graph) -> None:
     from ..models import DcAsset
+    arrays_by_serial = {v: i for i, ks in g.keys.items() if i[0] == "storage_array" for k, v in ks if k == "serial"}
     for a in db.query(DcAsset).filter(DcAsset.removed.is_(False)):
         ident = g.ci("dc_asset", "dc_asset", a.asset_key, a.device_id or a.serial or a.asset_key,
                      {"category": a.category, "brand": a.brand, "model": a.model, "location": a.location, "env": a.env})
-        g.key(ident, "serial", a.serial_key or norm_serial(a.serial))
+        g.key(ident, "serial", usable_serial(a.serial_key or a.serial))
         g.key(ident, "asset_tag", norm_serial(a.asset_tag))
         if a.category == "server":
             phys = _physical(g, a.serial_key or a.serial, "dc_asset", a.brand, a.model)
             if phys:
                 g.link(ident, phys, "records", "dc_asset", "strong", {"matchedBy": "serial"})
+        elif a.category == "storage":
+            arr = arrays_by_serial.get(usable_serial(a.serial_key or a.serial))
+            if arr:
+                g.link(ident, arr, "records", "dc_asset", "strong", {"matchedBy": "serial"})
 
 
 def _opex(db: Session, g: Graph, host_ci: Dict[Tuple[str, str], Identity]) -> None:
@@ -314,7 +367,7 @@ def _opex(db: Session, g: Graph, host_ci: Dict[Tuple[str, str], Identity]) -> No
         ident = g.ci("opex_item", "opex", code, title or code,
                      {"code": code, "status": status, "endDate": end.isoformat() if end else None, "group": grp})
         g.key(ident, "opex_code", code)
-        sk = norm_serial(serial)
+        sk = usable_serial(serial)
         phys = ("physical_server", "hardware", sk) if sk else None
         if sk and (phys in g.cis or grp == "hw_warranty"):      # only hardware warranties create a server
             phys = _physical(g, sk, "opex")
@@ -336,6 +389,7 @@ def collect(db: Session, now: dt.datetime, retire_days: int) -> Graph:
     ds_by_name = _datastores(db, g, vcs)
     vms, host_ci, vm_ci = _inventory(db, g, vcs, ds_by_name)
     _backup(db, g, now, vms, vm_ci)
+    _endpoint(db, g, vms, vm_ci)
     _hardware(db, g, now, retire_days)
     _dc_assets(db, g)
     _opex(db, g, host_ci)

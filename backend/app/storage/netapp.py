@@ -68,7 +68,8 @@ def parse(cluster, nodes, aggregates, volumes, luns, lifs, disks, events) -> Dic
     prov = sum(_get(v, "space", "size", default=0) for v in volumes or [])
     ctl, issues = [], []
     for n in nodes or []:
-        ctl.append({"name": n.get("name"), "model": n.get("model"), "status": n.get("state"), "mode": "ha", "version": None})
+        ctl.append({"name": n.get("name"), "model": n.get("model"), "status": n.get("state"), "mode": "ha", "version": None,
+                    "serial": n.get("serial_number")})
         if n.get("state") not in ("up", None):
             issues.append({"name": n.get("name"), "type": "node", "status": n.get("state"), "details": "Node không ở trạng thái up"})
         for key, label in (("failed_fan", "quạt"), ("failed_power_supply", "nguồn")):

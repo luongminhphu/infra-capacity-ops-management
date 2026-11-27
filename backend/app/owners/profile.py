@@ -1,0 +1,127 @@
+"""Hồ sơ hệ thống — one shared view of a system across every module (one source of numbers for the system dialog, the owner
+portal, the monthly / review emails and Hỏi ICO).
+
+Reads only what the leader already wrote each round — no module is recomputed here:
+  * VMs of the system (system_members → CI attrs: power, size, host) + their current IP (correlation ip_binding);
+  * where they run: host → physical server (ci_link hosted_on / runs_on) and datastore (stored_on);
+  * the CI state = ops_event_open (open events per CI and source, written by events.run) for the VMs and what they run on;
+  * open incidents (G5), reconciliation findings (đợt E), backup client links, Sophos agent (attrs.sophos).
+Eight indexed queries whatever the size of the system.
+"""
+import json
+from collections import Counter, defaultdict
+from typing import Any, Dict, List, Optional, Set
+
+from sqlalchemy.orm import Session
+
+from ..shared.levels import LEVEL_RANK, worst
+
+FACETS = {   # event source → facet of the profile (label shown in the dialog)
+    "capacity": "Capacity", "contention": "Nghẽn tài nguyên", "datastore": "Datastore", "snapshot": "Snapshot VM",
+    "alarm": "Alarm vCenter", "health": "Cảm biến host", "hardware": "Phần cứng", "storage": "Mảng lưu trữ",
+    "backup": "Backup", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
+    "xcheck": "Đối soát dữ liệu", "endpoint": "Bảo vệ endpoint", "vcenter": "Event vCenter",
+}
+
+
+def _attrs(raw: Optional[str]) -> Dict[str, Any]:
+    try:
+        return json.loads(raw or "{}")
+    except ValueError:
+        return {}
+
+
+def related_cis(db: Session, system_ids: Optional[List[int]] = None) -> Dict[int, Set[int]]:
+    """System id → its VM CIs + the hosts, physical servers and datastores they run on / are stored on. Three queries for
+    any number of systems (SLA of every system, maintenance windows, the profile)."""
+    from ..cmdb.models import CiLink
+    from .models import SystemMember
+    q = db.query(SystemMember.system_id, SystemMember.ci_id)
+    if system_ids is not None:
+        q = q.filter(SystemMember.system_id.in_(system_ids or [-1]))
+    members = q.all()
+    vms = {c for _s, c in members}
+    down: Dict[int, Set[int]] = defaultdict(set)
+    hosts: Set[int] = set()
+    for f, t, rel in db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation).filter(
+            CiLink.from_ci.in_(vms or {-1}), CiLink.relation.in_(("hosted_on", "stored_on"))):
+        down[f].add(t)
+        if rel == "hosted_on":
+            hosts.add(t)
+    for f, t in db.query(CiLink.from_ci, CiLink.to_ci).filter(CiLink.relation == "runs_on", CiLink.from_ci.in_(hosts or {-1})):
+        down[f].add(t)
+    out: Dict[int, Set[int]] = defaultdict(set)
+    for sid, vm in members:
+        out[sid] |= {vm} | down[vm] | {s for h in down[vm] for s in down.get(h, ())}
+    return out
+
+
+def build(db: Session, system_id: int) -> Dict[str, Any]:
+    from ..cmdb.models import Ci, CiLink
+    from ..correlation.models import IpBinding, XcheckFinding
+    from ..events.models import OpsEventOpen, OpsIncident
+    from .models import SystemMember
+    vm_ids = [c for (c,) in db.query(SystemMember.ci_id).filter(SystemMember.system_id == system_id)]
+    if not vm_ids:
+        return {"vms": [], "facets": [], "placement": {"host": [], "server": [], "datastore": []}, "level": "ok",
+                "counts": {"vms": 0, "on": 0}, "incidents": [], "findings": []}
+    links = db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation).filter(CiLink.from_ci.in_(vm_ids)).all()
+    host_of = {f: t for f, t, r in links if r == "hosted_on"}
+    ds_of = defaultdict(list)
+    backed = {f for f, _t, r in links if r == "protected_by"}
+    for f, t, r in links:
+        if r == "stored_on":
+            ds_of[f].append(t)
+    server_of = dict(db.query(CiLink.from_ci, CiLink.to_ci).filter(CiLink.relation == "runs_on",
+                                                                     CiLink.from_ci.in_(set(host_of.values()) or {-1})))
+    related: Set[int] = set(vm_ids) | set(host_of.values()) | set(server_of.values()) | {d for v in ds_of.values() for d in v}
+    cis = {cid: (typ, name, _attrs(a)) for cid, typ, name, a in db.query(Ci.id, Ci.type, Ci.name, Ci.attrs).filter(Ci.id.in_(related))}
+    ips: Dict[int, str] = {}
+    for cid, ip in (db.query(IpBinding.ci_id, IpBinding.ip).filter(IpBinding.ci_id.in_(vm_ids), IpBinding.ended_at.is_(None),
+                                                                  IpBinding.role == "guest").order_by(IpBinding.ip)):
+        ips.setdefault(cid, ip)
+    events = db.query(OpsEventOpen.source, OpsEventOpen.ci_id, OpsEventOpen.level, OpsEventOpen.title).filter(
+        OpsEventOpen.ci_id.in_(related)).all()
+    incidents = (db.query(OpsIncident).filter(OpsIncident.status != "resolved",
+                                              (OpsIncident.ci_id.in_(related)) | (OpsIncident.root_ci_id.in_(related)))
+                 .order_by(OpsIncident.opened_at.desc()).limit(50).all())
+    findings = (db.query(XcheckFinding.code, XcheckFinding.rule, XcheckFinding.level, XcheckFinding.title, XcheckFinding.ci_id)
+                .filter(XcheckFinding.state == "open", XcheckFinding.ci_id.in_(related), XcheckFinding.level != "info")
+                .order_by(XcheckFinding.level, XcheckFinding.code).limit(100).all())
+
+    vms: List[Dict[str, Any]] = []
+    for v in vm_ids:
+        typ, name, a = cis.get(v, ("vm", f"#{v}", {}))
+        h = host_of.get(v)
+        vms.append({"ciId": v, "name": name, "ip": ips.get(v), "vcenterKey": a.get("vcenterKey"), "cluster": a.get("cluster"),
+                    "powerOn": bool(a.get("powerOn")), "vcpu": a.get("vcpu"), "ramGB": a.get("ramGB"),
+                    "host": cis[h][1] if h in cis else a.get("host"), "server": cis[server_of[h]][1] if server_of.get(h) in cis else None,
+                    "backup": v in backed, "sophos": (a.get("sophos") or {}).get("health")})
+    vms.sort(key=lambda x: (not x["powerOn"], x["name"] or ""))
+    on = [v for v in vms if v["powerOn"]]
+
+    by_source: Dict[str, List] = defaultdict(list)
+    for src, cid, lv, title in events:
+        by_source[src].append((cid, lv, title))
+    facets = [{"key": src, "label": FACETS.get(src, src), "level": worst(*(lv for _c, lv, _t in rows)), "count": len(rows),
+               "objects": len({c for c, _l, _t in rows}), "top": [t for _c, _l, t in sorted(rows, key=lambda r: LEVEL_RANK.get(r[1], 9))[:3]]}
+              for src, rows in by_source.items()]
+    no_backup = [v for v in on if not v["backup"]]
+    if no_backup:
+        facets.append({"key": "coverage-backup", "label": "VM chưa có backup", "level": "bad", "count": len(no_backup),
+                       "objects": len(no_backup), "top": [f"{v['name']} ({v['ip'] or 'không có IP'})" for v in no_backup[:3]]})
+    facets.sort(key=lambda f: (LEVEL_RANK.get(f["level"], 9), f["label"]))
+
+    placement = {k: [{"name": n, "vms": c} for n, c in Counter(x for x in (v[k] for v in on) if x).most_common()]
+                 for k in ("host", "server")}
+    placement["datastore"] = [{"name": cis[d][1], "vms": c} for d, c in Counter(d for v in on for d in ds_of.get(v["ciId"], [])).most_common()
+                              if d in cis]
+    level = worst(*(f["level"] for f in facets), *(i.peak_level for i in incidents)) if facets or incidents else "ok"
+    from ..events import sla
+    slarow = (sla.report(db, None, [system_id])["items"] or [None])[0]
+    return {"vms": vms, "facets": facets, "level": level, "placement": placement, "sla": slarow,
+            "counts": {"vms": len(vms), "on": len(on), "noBackup": len(no_backup),
+                       "sophos": sum(1 for v in on if v["sophos"]), "incidents": len(incidents), "findings": len(findings)},
+            "incidents": [{"id": i.id, "title": i.title, "level": i.peak_level, "status": i.status,
+                           "openedAt": i.opened_at.isoformat() + "Z"} for i in incidents],
+            "findings": [{"code": c, "rule": r, "level": lv, "title": t, "ciId": ci} for c, r, lv, t, ci in findings]}

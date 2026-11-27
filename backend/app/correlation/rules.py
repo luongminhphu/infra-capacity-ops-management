@@ -1,0 +1,679 @@
+"""Reconciliation rules (docs/design/ico-correlation.md §7, impl §5.4). Each rule is a pure function of the loaded
+Ctx (correlation/index.py + engine.prepare) and the settings: it returns the findings it sees, or None when it cannot
+judge this round (a source it needs is not ok) — the engine then keeps its open findings untouched (D6).
+
+Levels: crit = VƯỢT NGƯỠNG, bad = CẢNH BÁO, warn = THEO DÕI, info = thông tin (never in the inbox).
+"""
+import datetime as dt
+import ipaddress
+import re
+from collections import defaultdict
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from ..shared.codes import fnv_code
+from ..shared.identity import norm_mac, short_name, usable_serial
+
+RUNNING = ("host", "ome_device", "storage_controller")        # serial rows proving a device is running
+TOOLS_OK = ("guestToolsRunning",)
+WARRANTY_RULE = {"no_opex": "S10", "opex_before_dell": "S11", "dell_expired_opex_active": "S12", "expired_critical": "S13"}
+
+
+@dataclass
+class Finding:
+    rule: str
+    subject_kind: str
+    subject: str
+    level: str
+    title: str
+    detail: List[Dict[str, Any]] = field(default_factory=list)
+    ci_id: Optional[int] = None
+    code: str = ""
+
+    def __post_init__(self):
+        self.code = self.code or fnv_code(self.rule, self.rule, self.subject_kind, self.subject)
+        self.detail = self.detail[:10]
+
+
+@dataclass
+class Rule:
+    rid: str
+    label: str
+    level: str
+    needs: Tuple[str, ...]
+    fn: Callable
+    params: Dict[str, int] = field(default_factory=dict)       # thresholds editable in Cài đặt → Cảnh báo
+    role: Optional[str] = None                                 # "spend": Opex data (Chi phí editor may ignore)
+    group: str = "serial"
+
+
+RULES: Dict[str, Rule] = {}
+
+
+def rule(rid, label, level, needs=(), params=None, role=None, group="serial"):
+    def deco(fn):
+        RULES[rid] = Rule(rid, label, level, tuple(needs), fn, dict(params or {}), role, group)
+        return fn
+    return deco
+
+
+def ev(source: str, field_: str, value: Any) -> Dict[str, Any]:
+    return {"source": source, "field": field_, "value": value}
+
+
+SOURCE_NAMES = {"virtualization": "Ảo hoá", "hardware": "Dell OME", "storage": "Storage", "asset": "Sổ thiết bị DC",
+                "finance": "Opex", "ipam": "IPAM", "backup": "NetBackup", "endpoint": "Sophos"}
+REF_NAMES = {"host": "vCenter", "ome_device": "Dell OME", "dc_asset": "sổ thiết bị DC"}
+_MODEL_NOISE = re.compile(r"\b(dell|inc|emc|poweredge|hpe|hp|proliant|lenovo|thinksystem|cisco|ucs|nutanix|server)\b")
+
+
+def norm_model(m: Any) -> str:
+    """Model compared across sources: vendor / product-line words and separators dropped ("PowerEdge R750" → "r750")."""
+    return re.sub(r"[^a-z0-9]", "", _MODEL_NOISE.sub(" ", str(m or "").lower()))
+
+
+# ---------------------------------------------------------------- helpers on the Ctx
+def by_serial(c) -> Dict[str, List[Dict[str, Any]]]:
+    out: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for r in c.serials:
+        out[r["serial_key"]].append(r)
+    return out
+
+
+def _days(p: Dict[str, int], default: int) -> dt.timedelta:
+    return dt.timedelta(days=int(p.get("days", default)))
+
+
+def _ci_name(c, cid: Optional[int]) -> str:
+    ci = c.cis.get(cid) if cid else None
+    return ci["name"] if ci else "—"
+
+
+# ---------------------------------------------------------------- S: by serial
+@rule("S01", "Thiết bị đang chạy chưa có trong sổ thiết bị DC", "warn", ("asset",))
+def s01(c, p):
+    if not c.dc:
+        return None                                     # no asset sheet imported: nothing to compare with
+    out = []
+    for sk, rows in by_serial(c).items():
+        run = [r for r in rows if r["ref_type"] in RUNNING]
+        if run and not any(r["ref_type"] == "dc_asset" for r in rows):
+            r0 = run[0]
+            out.append(Finding("S01", "serial", sk, "warn", f"{r0['label'] or sk} ({sk}) đang chạy nhưng chưa có trong sổ thiết bị DC",
+                               [ev(SOURCE_NAMES[r["family"]], "thấy", r["label"]) for r in run], c.serial_ci.get(sk)))
+    return out
+
+
+@rule("S02", "Tài sản không còn thấy chạy", "warn", ("asset",), {"days": 30})
+def s02(c, p):
+    limit = c.now - _days(p, 30)
+    running_now = {r["serial_key"] for r in c.serials if r["ref_type"] in RUNNING}
+    out = []
+    for r in c.serials:
+        if r["ref_type"] != "dc_asset" or r["attrs"].get("removed") or r["attrs"].get("category") not in ("server", "storage"):
+            continue
+        fams = ("storage",) if r["attrs"]["category"] == "storage" else ("virtualization", "hardware")
+        watched = [f for f in fams if c.configured.get(f)]
+        if not watched or not all(c.fam_ok.get(f) for f in watched) or r["serial_key"] in running_now:
+            continue
+        first = c.db_first.get((r["serial_key"], r["ref_type"], r["ref_id"]), c.now)
+        last_run = c.db_running_last.get(r["serial_key"])
+        if first <= limit and (last_run is None or last_run <= limit):
+            seen = last_run.date().isoformat() if last_run else "chưa từng"
+            out.append(Finding("S02", "serial", r["serial_key"], "warn",
+                               f"{r['label'] or r['serial_key']} ({r['serial_key']}) có trong sổ nhưng không nguồn nào thấy chạy quá {p.get('days', 30)} ngày",
+                               [ev("Sổ thiết bị DC", "dòng", r["ref_id"]), ev("Nguồn", "thấy lần cuối", seen)], r["ci_id"]))
+    return out
+
+
+@rule("S03", "Đã thanh lý / luân chuyển nhưng vẫn chạy", "crit", ("asset",))
+def s03(c, p):
+    out = []
+    for sk, rows in by_serial(c).items():
+        removed = [r for r in rows if r["ref_type"] == "dc_asset" and r["attrs"].get("removed")]
+        run = [r for r in rows if r["ref_type"] in RUNNING]
+        if removed and run and not any(r["ref_type"] == "dc_asset" and not r["attrs"].get("removed") for r in rows):
+            out.append(Finding("S03", "serial", sk, "crit", f"{sk}: sổ ghi đã thanh lý / luân chuyển nhưng vẫn đang chạy ({run[0]['label']})",
+                               [ev("Sổ thiết bị DC", "trạng thái", "đã loại khỏi sổ")] +
+                               [ev(SOURCE_NAMES[r["family"]], "thấy", r["label"]) for r in run], c.serial_ci.get(sk)))
+    return out
+
+
+@rule("S04", "Lệch model giữa các nguồn", "warn")
+def s04(c, p):
+    out = []
+    for sk, rows in by_serial(c).items():
+        models = {}
+        for r in rows:
+            if r["ref_type"] in ("host", "ome_device", "dc_asset") and norm_model(r["model"]):
+                models.setdefault(norm_model(r["model"]), r)
+        if len(models) > 1:
+            vals = list(models.values())
+            out.append(Finding("S04", "serial", sk, "warn",
+                               f"{sk}: model lệch giữa nguồn — " + " / ".join(f"{SOURCE_NAMES[r['family']]} {r['model']}" for r in vals),
+                               [ev(SOURCE_NAMES[r["family"]], "model", r["model"]) for r in vals], c.serial_ci.get(sk)))
+    return out
+
+
+@rule("S05", "Một serial cho nhiều thiết bị", "bad")
+def s05(c, p):
+    out = []
+    for sk, rows in by_serial(c).items():
+        for typ in ("host", "ome_device", "dc_asset"):
+            refs = sorted({r["ref_id"] for r in rows if r["ref_type"] == typ})
+            if len(refs) > 1:
+                out.append(Finding("S05", "serial", sk, "bad", f"{sk} gắn với {len(refs)} thiết bị khác nhau ({REF_NAMES[typ]})",
+                                   [ev(REF_NAMES[typ], "bản ghi", x) for x in refs], c.serial_ci.get(sk)))
+                break
+    return out
+
+
+@rule("S06", "Opex trả bảo hành cho máy không tồn tại", "bad", ("finance",), role="spend")
+def s06(c, p):
+    fams = [f for f in ("virtualization", "hardware", "storage") if c.configured.get(f)]
+    if not fams or not all(c.fam_ok.get(f) for f in fams):
+        return None                                     # a device source down: the machine may exist after all
+    today = c.now.date().isoformat()
+    out = []
+    for sk, rows in by_serial(c).items():
+        paid = [r for r in rows if r["ref_type"] == "opex_asset" and r["attrs"].get("group") == "hw_warranty"
+                and (r["attrs"].get("end") or "9999") >= today]
+        if paid and not any(r["family"] in ("virtualization", "hardware", "storage", "asset") for r in rows):
+            out.append(Finding("S06", "serial", sk, "bad",
+                               f"Opex {', '.join(sorted({r['label'] for r in paid}))} trả bảo hành cho {sk} — không nguồn nào thấy máy này",
+                               [ev("Opex", "hạng mục", r["label"]) for r in paid]))
+    return out
+
+
+@rule("S07", "Opex ghi sai host", "warn", ("finance", "virtualization"), role="spend")
+def s07(c, p):
+    out = []
+    for sk, rows in by_serial(c).items():
+        hosts = {short_name(r["label"]) for r in rows if r["ref_type"] == "host"}
+        if not hosts:
+            continue
+        for r in rows:
+            hn = r["attrs"].get("hostName") if r["ref_type"] == "opex_asset" else None
+            if hn and short_name(hn) not in hosts:
+                out.append(Finding("S07", "serial", f"{sk}|{r['label']}", "warn",
+                                   f"Opex {r['label']} ghi host {hn} cho {sk}, vCenter thấy {', '.join(sorted(hosts))}",
+                                   [ev("Opex", "host", hn), ev("Ảo hoá", "host", ", ".join(sorted(hosts)))], c.serial_ci.get(sk)))
+    return out
+
+
+@rule("S08", "Nguồn không báo serial / serial rác", "warn")
+def s08(c, p):
+    return [Finding("S08", "ci" if j.get("ci_id") else "serial", f"{j['sourceKey']}:{j['ref']}", "warn",
+                    f"{j['label'] or j['ref']}: {SOURCE_NAMES[j['source']]} không báo serial hợp lệ ({j['value'] or 'trống'})",
+                    [ev(SOURCE_NAMES[j["source"]], "serial", j["value"] or "")], j.get("ci_id"))
+            for j in c.junk if c.source_ok(j["source"], j["sourceKey"])]
+
+
+@rule("S09", "Ngày đưa vào dùng lệch ngày giao hàng", "info", ("hardware",), {"days": 90})
+def s09(c, p):
+    lim = int(p.get("days", 90))
+    out = []
+    for sk, rows in by_serial(c).items():
+        ship = next((r["attrs"].get("shipDate") for r in rows if r["ref_type"] == "ome_device" and r["attrs"].get("shipDate")), None)
+        for r in rows:
+            acq = r["attrs"].get("acquiredOn") if r["ref_type"] == "dc_asset" else None
+            if ship and acq:
+                gap = abs((dt.date.fromisoformat(acq) - dt.date.fromisoformat(ship)).days)
+                if gap > lim:
+                    out.append(Finding("S09", "serial", sk, "info", f"{sk}: sổ ghi đưa vào dùng {acq}, Dell giao hàng {ship} (lệch {gap} ngày)",
+                                       [ev("Sổ thiết bị DC", "ngày đưa vào dùng", acq), ev("Dell OME", "ngày giao hàng", ship)],
+                                       c.serial_ci.get(sk)))
+    return out
+
+
+def _warranty(rid):
+    def fn(c, p):
+        return [Finding(rid, "serial", f["serviceTag"], f["level"], f"{f['serviceTag']} ({f['name'] or '—'}): {f['caseLabel']}",
+                        [ev("Dell OME", "hết bảo hành", f["dellEnd"])] +
+                        ([ev("Opex", f["opex"]["code"], f["opex"]["end"])] if f.get("opex") else []), f.get("ciId"), code=f["code"])
+                for f in c.warranty if WARRANTY_RULE[f["case"]] == rid]
+    return fn
+
+
+for _case, _rid in WARRANTY_RULE.items():
+    from ..hardware.warranty import CASES as _CASES
+    rule(_rid, _CASES[_case][1], _CASES[_case][2], ("hardware", "finance"), role="spend")(_warranty(_rid))
+
+
+@rule("S14", "Ổ dự báo hỏng còn bảo hành Dell — mở case RMA", "crit", ("hardware",))
+def s14(c, p):
+    today = c.now.date()
+    out = []
+    for r in c.serials:
+        if r["ref_type"] != "ome_disk" or not r["attrs"].get("predictive"):
+            continue
+        tag = next((k for k, v in c.serial_ci.items() if v == r["ci_id"]), None) if r["ci_id"] else None
+        end = c.dell.get(tag, {}).get("end") if tag else None
+        if end and end >= today:
+            out.append(Finding("S14", "serial", r["serial_key"], "crit",
+                               f"{tag}: {r['label']} (SN {r['serial_key']}) dự báo hỏng — còn bảo hành Dell đến {end.strftime('%d/%m/%Y')}, mở case RMA",
+                               [ev("Dell OME", "service tag", tag), ev("Dell OME", "SN ổ", r["serial_key"]),
+                                ev("Dell OME", "bảo hành đến", end.isoformat())], r["ci_id"]))
+    return out
+
+
+@rule("S15", "Linh kiện chuyển máy", "info", ("hardware",), {"days": 7})
+def s15(c, p):
+    since = c.now - _days(p, 7)
+    out = []
+    for sk, rows in c.db_components.items():
+        cis = {r[0] for r in rows if r[0]}
+        if len(cis) > 1 and max(r[1] for r in rows) >= since:
+            names = ", ".join(sorted(_ci_name(c, x) for x in cis))
+            out.append(Finding("S15", "serial", sk, "info", f"Linh kiện SN {sk} xuất hiện ở {len(cis)} máy: {names}",
+                               [ev("Dell OME", "máy", _ci_name(c, x)) for x in sorted(cis)]))
+    return out
+
+
+# ---------------------------------------------------------------- I: by IP
+CONFLICT_ROLES = ("guest", "mgmt", "vmotion", "vsan", "other", "data")
+
+
+def _open(c):
+    return [b for b in c.bindings if b.ended_at is None]
+
+
+def _by_ip(rows):
+    out = defaultdict(list)
+    for b in rows:
+        out[b.ip].append(b)
+    return out
+
+
+@rule("I01", "Xung đột IP", "bad", ("virtualization",), group="ip")
+def i01(c, p):
+    out = []
+    for ip, rows in _by_ip(b for b in _open(c) if b.role in CONFLICT_ROLES and b.ci_id).items():
+        cis = sorted({b.ci_id for b in rows})
+        if len(cis) > 1:
+            out.append(Finding("I01", "ip", ip, "bad", f"IP {ip} đang ở {len(cis)} máy: " + ", ".join(_ci_name(c, x) for x in cis),
+                               [ev(SOURCE_NAMES.get(b.source, b.source), b.role, b.label) for b in rows], cis[0]))
+    return out
+
+
+@rule("I02", "IP quản lý trùng IP khách", "bad", ("hardware", "virtualization"), group="ip")
+def i02(c, p):
+    rows = _by_ip(b for b in _open(c) if b.ci_id)
+    out = []
+    for ip, bs in rows.items():
+        mg = [b for b in bs if b.role in ("idrac", "mgmt")]
+        gu = [b for b in bs if b.role == "guest"]
+        if mg and gu and {b.ci_id for b in mg} != {b.ci_id for b in gu}:
+            out.append(Finding("I02", "ip", ip, "bad", f"IP {ip} vừa là IP quản lý ({mg[0].label}) vừa là IP của VM {gu[0].label}",
+                               [ev(SOURCE_NAMES.get(b.source, b.source), b.role, b.label) for b in mg + gu], mg[0].ci_id))
+    return out
+
+
+@rule("I03", "IP vừa đổi chủ", "info", (), {"days": 7}, group="ip")
+def i03(c, p):
+    since = c.now - _days(p, 7)
+    cur = {(b.ip, b.ci_id): b for b in _open(c) if b.ci_id and b.role not in ("declared", "backup")}
+    holder = defaultdict(set)
+    for ip, ci in cur:
+        holder[ip].add(ci)
+    out = []
+    for b in c.bindings:
+        if b.ended_at and b.ended_at >= since and b.ci_id and b.role not in ("declared", "backup") and holder.get(b.ip) \
+                and b.ci_id not in holder[b.ip]:
+            new = sorted(holder[b.ip])[0]
+            out.append(Finding("I03", "ip", f"{b.ip}|{b.ci_id}|{new}", "info",
+                               f"IP {b.ip} chuyển từ {_ci_name(c, b.ci_id)} sang {_ci_name(c, new)} ({b.ended_at.strftime('%d/%m/%Y')})",
+                               [ev("Lịch sử IP", "trước", _ci_name(c, b.ci_id)), ev("Lịch sử IP", "nay", _ci_name(c, new))], new))
+    return out
+
+
+@rule("I04", "Client backup theo IP đang trỏ máy khác", "warn", ("backup", "virtualization"), {"days": 30}, group="ip")
+def i04(c, p):
+    since = c.now - _days(p, 30)
+    guests_now = defaultdict(set)
+    for b in _open(c):
+        if b.role == "guest" and b.ci_id:
+            guests_now[b.ip].add(b.ci_id)
+    before = defaultdict(set)
+    for b in c.bindings:
+        if b.role == "guest" and b.ci_id and b.ended_at and b.ended_at >= since:
+            before[b.ip].add(b.ci_id)
+    out = []
+    for b in _open(c):
+        if b.role != "backup":
+            continue
+        old = before.get(b.ip, set()) - guests_now.get(b.ip, set())
+        if old and guests_now.get(b.ip):
+            out.append(Finding("I04", "ip", b.ip, "warn",
+                               f"Client backup {b.ip} trước là {', '.join(_ci_name(c, x) for x in old)}, nay IP thuộc {', '.join(_ci_name(c, x) for x in guests_now[b.ip])}",
+                               [ev("NetBackup", "client", b.label)], b.ci_id))
+    return out
+
+
+@rule("I05", "VM bật không báo IP", "info", ("virtualization",), group="ip")
+def i05(c, p):
+    with_ip = {b.ci_id for b in _open(c) if b.role == "guest"}
+    out = []
+    for v in c.vms:
+        if not v.get("isPoweredOn") or v.get("toolsStatus") not in TOOLS_OK:
+            continue
+        ci = c.uuid_ci.get(str(v.get("instanceUuid") or "").lower())
+        if ci and ci not in with_ip:
+            out.append(Finding("I05", "ci", str(ci), "info", f"VM {v['vm']} đang bật, VMware Tools chạy nhưng không báo IP nào",
+                               [ev("Ảo hoá", "VMware Tools", v.get("toolsStatus"))], ci))
+    return out
+
+
+@rule("I07", "Không ghép được vì mơ hồ", "warn", ("backup",), group="ip")
+def i07(c, p):
+    links = defaultdict(set)
+    for a, b, rel, _conf in c.links:
+        if rel == "protected_by":
+            links[b].add(a)
+    return [Finding("I07", "ci", str(cl), "warn", f"Client backup {_ci_name(c, cl)} khớp {len(vms)} VM — không biết là máy nào",
+                    [ev("NetBackup", "VM khớp", _ci_name(c, v)) for v in sorted(vms)], cl)
+            for cl, vms in links.items() if len(vms) > 1]
+
+
+def _networks(c):
+    nets = []
+    for n in c.ipam_nets:
+        try:
+            nets.append(ipaddress.ip_network(n.cidr, strict=False))
+        except ValueError:
+            continue
+    return nets
+
+
+def _in_any(ip, nets) -> bool:
+    a = ipaddress.ip_address(ip)
+    return any(a.version == n.version and a in n for n in nets)
+
+
+USED_ROLES = ("guest", "mgmt", "idrac", "data")
+
+
+@rule("I08", "IP đang dùng chưa khai trong IPAM", "warn", ("ipam",), group="ip")
+def i08(c, p):
+    if not c.ipam_hosts:
+        return None
+    nets = _networks(c)
+    declared = {b.ip for b in _open(c) if b.role == "declared"}
+    out = []
+    for ip, bs in _by_ip(b for b in _open(c) if b.role in USED_ROLES and c.source_ok(b.source, b.source_key)).items():
+        if ip not in declared and _in_any(ip, nets):
+            out.append(Finding("I08", "ip", ip, "warn", f"IP {ip} ({bs[0].label}) đang dùng nhưng chưa khai trong IPAM",
+                               [ev(SOURCE_NAMES.get(b.source, b.source), b.role, b.label) for b in bs], bs[0].ci_id))
+    return out
+
+
+@rule("I09", "IPAM khai nhưng không còn ai dùng", "warn", ("ipam", "virtualization"), {"days": 30}, group="ip")
+def i09(c, p):
+    fams = [f for f in ("virtualization", "hardware", "storage") if c.configured.get(f)]
+    if not all(c.fam_ok.get(f) for f in fams):
+        return None
+    limit = c.now - _days(p, 30)
+    last_used: Dict[str, dt.datetime] = {}
+    for b in c.bindings:
+        if b.role in USED_ROLES:
+            last_used[b.ip] = max(last_used.get(b.ip, b.last_seen), b.last_seen if b.ended_at else c.now)
+    alive = {h.ip: str(h.alive or "").lower() for h in c.ipam_hosts}
+    out = []
+    for b in _open(c):
+        if b.role != "declared" or b.first_seen > limit or alive.get(b.ip) == "up":
+            continue
+        lu = last_used.get(b.ip)
+        if lu is None or lu <= limit:
+            out.append(Finding("I09", "ip", b.ip, "warn", f"IPAM khai {b.ip} ({b.label or '—'}) nhưng không nguồn nào thấy dùng quá {p.get('days', 30)} ngày",
+                               [ev("IPAM", "hostname", b.label), ev("Nguồn", "thấy lần cuối", lu.date().isoformat() if lu else "chưa từng")]))
+    return out
+
+
+def _names_of(c, ci_id) -> set:
+    ci = c.cis.get(ci_id) or {}
+    names = {short_name(ci.get("name"))}
+    a = ci.get("attrs") or {}
+    for k in ("omeName", "osHostname"):
+        if a.get(k):
+            names.add(short_name(a[k]))
+    names |= c.guest_names.get(ci_id, set())
+    return {n for n in names if n}
+
+
+@rule("I10", "Tên trong IPAM khác tên thực tế", "warn", ("ipam",), group="ip")
+def i10(c, p):
+    held = _by_ip(b for b in _open(c) if b.role in USED_ROLES and b.ci_id)
+    out = []
+    for h in c.ipam_hosts:
+        sn = short_name(h.hostname)
+        bs = held.get(h.ip)
+        if not sn or not bs:
+            continue
+        names = set().union(*(_names_of(c, b.ci_id) for b in bs))
+        if names and sn not in names:
+            out.append(Finding("I10", "ip", h.ip, "warn", f"IPAM ghi {h.ip} là {h.hostname}, thực tế là {', '.join(sorted(names))}",
+                               [ev("IPAM", "hostname", h.hostname)] + [ev(SOURCE_NAMES.get(b.source, b.source), b.role, b.label) for b in bs],
+                               bs[0].ci_id))
+    return out
+
+
+@rule("I11", "Serial / MAC khai trong IPAM sai", "bad", ("ipam",), group="ip")
+def i11(c, p):
+    held = _by_ip(b for b in _open(c) if b.ci_id)
+    macs = defaultdict(set)
+    for n in c.nets:
+        if n.ip and n.mac:
+            macs[n.ip].add(n.mac)
+    tag_of = {v: k for k, v in c.serial_ci.items()}
+    out = []
+    for h in c.ipam_hosts:
+        bs = held.get(h.ip) or []
+        sk = usable_serial(h.serial)
+        real = {tag_of[b.ci_id] for b in bs if b.role == "idrac" and b.ci_id in tag_of}
+        if sk and real and sk not in real:
+            out.append(Finding("I11", "ip", f"{h.ip}|serial", "bad", f"IPAM ghi serial {sk} cho {h.ip}, máy thật là {', '.join(sorted(real))}",
+                               [ev("IPAM", "serial", sk), ev("Dell OME", "service tag", ", ".join(sorted(real)))], bs[0].ci_id))
+        mac = norm_mac(h.mac)
+        if mac and macs.get(h.ip) and mac not in macs[h.ip]:
+            out.append(Finding("I11", "ip", f"{h.ip}|mac", "bad", f"IPAM ghi MAC {mac} cho {h.ip}, card mạng thật là {', '.join(sorted(macs[h.ip]))}",
+                               [ev("IPAM", "MAC", mac), ev("Ảo hoá", "MAC", ", ".join(sorted(macs[h.ip])))], bs[0].ci_id if bs else None))
+    return out
+
+
+@rule("I12", "IP nằm ngoài mọi network IPAM", "info", ("ipam",), group="ip")
+def i12(c, p):
+    nets = _networks(c)
+    if not nets:
+        return None
+    return [Finding("I12", "ip", ip, "info", f"IP {ip} ({bs[0].label}) không thuộc network nào khai trong IPAM",
+                    [ev(SOURCE_NAMES.get(b.source, b.source), b.role, b.label) for b in bs], bs[0].ci_id)
+            for ip, bs in _by_ip(b for b in _open(c) if b.role in USED_ROLES).items() if not _in_any(ip, nets)]
+
+
+# ---------------------------------------------------------------- X: along the CI graph
+def vms_by_server(c) -> Dict[int, List[int]]:
+    """physical_server CI → VM CIs (VM hosted_on host runs_on server)."""
+    host_srv = {a: b for a, b, rel, _ in c.links if rel == "runs_on"}
+    out = defaultdict(list)
+    for a, b, rel, _ in c.links:
+        if rel == "hosted_on" and b in host_srv:
+            out[host_srv[b]].append(a)
+    return out
+
+
+def _on(c, vm) -> bool:
+    return bool((c.cis.get(vm) or {}).get("attrs", {}).get("powerOn"))
+
+
+@rule("X01", "Máy hỏng chạy hệ thống quan trọng", "crit", ("hardware",), group="chain")
+def x01(c, p):
+    out = []
+    for tag, crit in c.critical.items():
+        status = c.hw_status.get(tag)
+        if status == "crit" and crit.get("vms"):
+            ci = c.serial_ci.get(tag)
+            names = ", ".join(f"{s['code']} {s['name']} (mức {s['criticality']})" for s in crit["systems"][:4])
+            out.append(Finding("X01", "serial", tag, "crit", f"{tag} báo lỗi phần cứng nghiêm trọng, đang chạy {crit['vms']} VM của {names}",
+                               [ev("Dell OME", "trạng thái", "VƯỢT NGƯỠNG")] + [ev("Hệ thống", s["code"], s["name"]) for s in crit["systems"]], ci))
+    return out
+
+
+@rule("X02", "Hệ thống quan trọng dồn một máy", "warn", ("virtualization",), {"pct": 50}, group="chain")
+def x02(c, p):
+    pct = int(p.get("pct", 50))
+    srv_of = {}
+    for srv, vms in vms_by_server(c).items():
+        for v in vms:
+            srv_of[v] = srv
+    by_sys = defaultdict(list)
+    for vm, s in c.systems.items():
+        if s["criticality"] is not None and s["criticality"] <= 2 and _on(c, vm):
+            by_sys[s["code"]].append(vm)
+    out = []
+    for code, vms in by_sys.items():
+        if len(vms) < 2:
+            continue
+        cnt = defaultdict(int)
+        for v in vms:
+            if v in srv_of:
+                cnt[srv_of[v]] += 1
+        if not cnt:
+            continue
+        srv, n = max(cnt.items(), key=lambda kv: (kv[1], -kv[0]))
+        if n * 100 >= pct * len(vms):
+            s = c.systems[vms[0]]
+            out.append(Finding("X02", "ci", f"{code}|{srv}", "warn",
+                               f"{code} {s['name']} (mức {s['criticality']}): {n}/{len(vms)} VM đang bật nằm trên máy {_ci_name(c, srv)}",
+                               [ev("Hệ thống", "VM trên máy", f"{n}/{len(vms)}")], srv))
+    return out
+
+
+@rule("X03", "Máy chủ không thuộc owner nào", "warn", ("virtualization",), group="chain")
+def x03(c, p):
+    out = []
+    for srv, vms in vms_by_server(c).items():
+        on = [v for v in vms if _on(c, v)]
+        if on and not any(c.systems.get(v, {}).get("hasOwner") for v in on):
+            out.append(Finding("X03", "ci", str(srv), "warn", f"Máy {_ci_name(c, srv)} chạy {len(on)} VM, không VM nào thuộc hệ thống có owner",
+                               [ev("Ảo hoá", "VM đang bật", len(on))], srv))
+    return out
+
+
+def _systems_on(c) -> Dict[str, List[int]]:
+    """System code → its powered-on VM CIs."""
+    out: Dict[str, List[int]] = defaultdict(list)
+    for vm, s in c.systems.items():
+        if _on(c, vm):
+            out[s["code"]].append(vm)
+    return out
+
+
+@rule("X04", "Hệ thống dồn trên một datastore", "warn", ("virtualization",), group="chain")
+def x04(c, p):
+    ds_of = defaultdict(set)
+    for a, b, rel, _ in c.links:
+        if rel == "stored_on":
+            ds_of[a].add(b)
+    out = []
+    for code, vms in _systems_on(c).items():
+        if len(vms) < 2:
+            continue
+        common = set.intersection(*(ds_of.get(v, set()) for v in vms))
+        if len(common) == 1 and all(len(ds_of.get(v, ())) == 1 for v in vms):
+            ds = next(iter(common))
+            s = c.systems[vms[0]]
+            out.append(Finding("X04", "ci", f"{code}|{ds}", "bad" if (s["criticality"] or 9) <= 2 else "warn",
+                               f"{code} {s['name']}: cả {len(vms)} VM đang bật nằm trên datastore {_ci_name(c, ds)} — một datastore lỗi là dừng cả hệ thống",
+                               [ev("Ảo hoá", "datastore", _ci_name(c, ds)), ev("Hệ thống", "VM đang bật", len(vms))], ds))
+    return out
+
+
+@rule("X05", "Hệ thống quan trọng chỉ có một VM", "warn", ("virtualization",), group="chain")
+def x05(c, p):
+    out = []
+    for code, vms in _systems_on(c).items():
+        s = c.systems[vms[0]]
+        if len(vms) == 1 and s["criticality"] is not None and s["criticality"] <= 2:
+            out.append(Finding("X05", "ci", code, "warn",
+                               f"{code} {s['name']} (mức {s['criticality']}) chỉ có một VM đang bật ({_ci_name(c, vms[0])}) — không có bản dự phòng",
+                               [ev("Hệ thống", "VM đang bật", 1)], vms[0]))
+    return out
+
+
+GROUP_LABELS = {"serial": "Theo serial", "ip": "Theo IP", "chain": "Theo chuỗi liên kết", "endpoint": "Bảo vệ endpoint"}
+
+
+# ---------------------------------------------------------------- P: endpoint protection (Sophos, E7)
+APPLIANCE_WORDS = ("vcsa", "vcenter", "nsx", "vrops", "vrli", "aria", "ome", "netbackup", "nbu-appliance", "esxi")
+SERVER_OS = ("windows", "linux", "rhel", "red hat", "centos", "ubuntu", "debian", "suse", "oracle", "rocky", "alma")
+
+
+def _protected_vm(c, vm) -> bool:
+    """A server VM that should carry an agent: Windows / Linux, not a vendor appliance (Photon OS or a known name)."""
+    name = (vm.get("vm") or "").lower()
+    os_ = " ".join(str(vm.get(k) or "") for k in ("guestFullName", "toolsGuestFullName", "guestId")).lower()
+    if "photon" in os_ or any(w in name for w in APPLIANCE_WORDS):
+        return False
+    return any(w in os_ for w in SERVER_OS)
+
+
+def _ep_vm(c, e):
+    return c.endpoint_ci.get(e.endpoint_id)
+
+
+@rule("P01", "VM chưa có bảo vệ endpoint", "bad", ("endpoint", "virtualization"), {"days": 7}, group="endpoint")
+def p01(c, p):
+    if not c.configured.get("endpoint"):
+        return []
+    limit = c.now - _days(p, 7)
+    covered = set(c.endpoint_ci.values())
+    out = []
+    for v in c.vms:
+        ci = c.uuid_ci.get(str(v.get("instanceUuid") or "").lower())
+        first = (c.cis.get(ci) or {}).get("firstSeen")
+        if not ci or ci in covered or not v.get("isPoweredOn") or not _protected_vm(c, v) or (first and first > limit):
+            continue
+        crit = (c.systems.get(ci) or {}).get("criticality")
+        level = "crit" if crit is not None and crit <= 2 else "bad"
+        out.append(Finding("P01", "ci", str(ci), level, f"VM {v['vm']} ({v.get('ipAddress') or 'không có IP'}) đang chạy nhưng không có agent Sophos",
+                           [ev("Ảo hoá", "HĐH", v.get("guestFullName") or v.get("guestId")),
+                            ev("Hệ thống", "mức", crit if crit is not None else "chưa gán")], ci))
+    return out
+
+
+@rule("P02", "Agent Sophos không khoẻ", "bad", ("endpoint",), group="endpoint")
+def p02(c, p):
+    return [Finding("P02", "ci", e.endpoint_id, "bad" if e.health == "bad" else "warn",
+                    f"{e.hostname or e.endpoint_id}: Sophos báo sức khoẻ {'xấu' if e.health == 'bad' else 'đáng ngờ'}"
+                    f" (dịch vụ {e.health_services or '—'}, mối đe doạ {e.health_threats or '—'})",
+                    [ev("Sophos", "health", e.health), ev("Sophos", "threats", e.health_threats)], _ep_vm(c, e))
+            for e in c.endpoints if e.health in ("bad", "suspicious")]
+
+
+@rule("P03", "Tamper protection tắt", "bad", ("endpoint",), group="endpoint")
+def p03(c, p):
+    return [Finding("P03", "ci", e.endpoint_id, "bad", f"{e.hostname or e.endpoint_id}: tamper protection đang tắt — agent có thể bị gỡ",
+                    [ev("Sophos", "tamperProtectionEnabled", "false")], _ep_vm(c, e))
+            for e in c.endpoints if e.tamper_protection is False]
+
+
+@rule("P04", "Agent Sophos mất liên lạc", "warn", ("endpoint", "virtualization"), {"days": 7}, group="endpoint")
+def p04(c, p):
+    limit = c.now - _days(p, 7)
+    out = []
+    for e in c.endpoints:
+        ci = _ep_vm(c, e)
+        if ci and _on(c, ci) and e.last_seen_at and e.last_seen_at < limit:
+            out.append(Finding("P04", "ci", e.endpoint_id, "warn",
+                               f"{e.hostname}: VM đang bật nhưng agent Sophos không liên lạc từ {e.last_seen_at.strftime('%d/%m/%Y')}",
+                               [ev("Sophos", "lastSeenAt", e.last_seen_at.isoformat())], ci))
+    return out
+
+
+@rule("P05", "Endpoint không có trong hạ tầng", "warn", ("endpoint", "virtualization"), {"days": 30}, group="endpoint")
+def p05(c, p):
+    limit = c.now - _days(p, 30)
+    return [Finding("P05", "ci", e.endpoint_id, "warn" if e.type == "server" else "info",
+                    f"Sophos có {e.hostname or e.endpoint_id} nhưng không VM / host nào khớp quá {p.get('days', 30)} ngày — máy đã xoá hay ngoài ảo hoá?",
+                    [ev("Sophos", "hostname", e.hostname), ev("Sophos", "loại", e.type)])
+            for e in c.endpoints if not _ep_vm(c, e) and e.first_seen and e.first_seen <= limit]

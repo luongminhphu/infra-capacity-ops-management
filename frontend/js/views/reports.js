@@ -205,6 +205,12 @@ function rptGet(path, params, name) {
   return uiDownload(`${API_BASE}${path}${q ? `?${q}` : ''}`, { method: 'GET' }, name);
 }
 
+function rptXcQuery() {
+  const p = new URLSearchParams();
+  if (rptOpt('xc.level', '')) p.set('level', rptOpt('xc.level', ''));
+  return p;
+}
+
 function rptHwQuery() {
   const p = new URLSearchParams();
   if (rptOpt('hw.status', '')) p.set('status', rptOpt('hw.status', ''));
@@ -276,6 +282,11 @@ const RPT_ACTIONS = {
   'sb-xlsx': { label: 'Chi phí hạ tầng theo hệ thống (Excel)', run: () => rptShowback('xlsx') },
   'hw-pdf': { label: 'Phần cứng máy chủ (PDF)', run: () => rptGet('/hardware/report.pdf', rptHwQuery(), 'ICO_Suc_khoe_phan_cung.pdf') },
   'hw-xlsx': { label: 'Phần cứng máy chủ (Excel)', run: () => rptGet('/hardware/report.xlsx', rptHwQuery(), 'ICO_Suc_khoe_phan_cung.xlsx') },
+  'rc-xlsx': { label: 'Thu hồi tài nguyên (Excel)', run: () => rptGet('/showback/reclaim.xlsx', null, 'ICO_Thu_hoi_tai_nguyen.xlsx') },
+  'ep-pdf': { label: 'Bảo vệ endpoint (PDF)', run: () => rptGet('/endpoint/report.pdf', null, 'ICO_Bao_ve_endpoint.pdf') },
+  'ep-xlsx': { label: 'Bảo vệ endpoint (Excel)', run: () => rptGet('/endpoint/report.xlsx', null, 'ICO_Bao_ve_endpoint.xlsx') },
+  'xc-pdf': { label: 'Đối soát dữ liệu hạ tầng (PDF)', run: () => rptGet('/correlation/report.pdf', rptXcQuery(), 'ICO_Doi_soat_du_lieu.pdf') },
+  'xc-xlsx': { label: 'Đối soát dữ liệu hạ tầng (Excel)', run: () => rptGet('/correlation/report.xlsx', rptXcQuery(), 'ICO_Doi_soat_du_lieu.xlsx') },
   'ci-xlsx': { label: 'Sổ CI (Excel)', run: () => {
     const p = new URLSearchParams({ status: rptOpt('ci.status', 'active') });
     if (rptOpt('ci.type', '')) p.set('type', rptOpt('ci.type', ''));

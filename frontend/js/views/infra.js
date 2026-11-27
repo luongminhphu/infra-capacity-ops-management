@@ -417,6 +417,38 @@ async function renderMonthlySettings() {
   draw(cfg);
 }
 
+/* ---------- Cài đặt → Cảnh báo → Quy tắc đối soát (admin, đợt E) ---------- */
+const XC_PARAM = { days: 'Ngưỡng ngày', pct: 'Ngưỡng %' };
+async function renderXcheckRules() {
+  const mount = $('#xcheckRulesMount');
+  if (!mount) return;
+  if (!uiIsAdmin()) { mount.innerHTML = uiNote('Chỉ quản trị viên xem và sửa quy tắc đối soát.'); return; }
+  mount.innerHTML = uiLoading();
+  let out;
+  try { out = await apiRequest('/correlation/rules'); } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  const rows = out.items.map(r => `<li class="xc-rule" data-rule="${esc(r.rule)}">
+      <label class="finding-filter-item"><input type="checkbox" data-on ${r.on ? 'checked' : ''}><span class="mono">${esc(r.rule)}</span></label>
+      <span class="xc-rule-name">${esc(r.label)}${r.spend ? ' ' + uiTag('Opex') : ''}<span class="muted-sub">${esc(r.groupLabel)}</span></span>
+      <span>${r.level === 'info' ? uiTag('Thông tin') : uiLevelPill(r.level)}</span>
+      <span class="xc-rule-params">${Object.entries(r.params).map(([k, v]) => `<label class="sr-only" for="xc-${esc(r.rule)}-${k}">${esc(XC_PARAM[k] || k)} ${esc(r.rule)}</label>
+        <input id="xc-${esc(r.rule)}-${k}" class="xc-num" type="number" min="1" max="3650" data-param="${k}" value="${Number(v)}"> ${k === 'pct' ? '%' : 'ngày'}`).join(' ')}</span></li>`).join('');
+  mount.innerHTML = `<ul class="xc-rules">${rows}</ul>
+    <div class="sp-inline"><span class="src-spacer"></span><button class="btn btn-primary btn-sm" type="button" id="xcSave">Lưu</button></div>
+    <p class="src-result" id="xcMsg" role="status"></p>`;
+  $('#xcSave').onclick = async () => {
+    const rules = {};
+    mount.querySelectorAll('[data-rule]').forEach(tr => {
+      const v = { on: tr.querySelector('[data-on]').checked };
+      tr.querySelectorAll('[data-param]').forEach(i => { v[i.dataset.param] = parseInt(i.value, 10); });
+      rules[tr.dataset.rule] = v;
+    });
+    try {
+      await apiRequest('/correlation/rules', { method: 'PUT', body: JSON.stringify({ rules }) });
+      uiSetStatus($('#xcMsg'), 'Đã lưu. Áp dụng ở lần đồng bộ tới.', 'ok');
+    } catch (err) { uiSetStatus($('#xcMsg'), err.message, 'error'); }
+  };
+}
+
 /* ---------- Cài đặt → Cảnh báo (admin) ---------- */
 async function renderAlertSettings() {
   const mount = $('#alertRulesMount');

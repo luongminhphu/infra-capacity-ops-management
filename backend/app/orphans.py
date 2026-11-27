@@ -19,6 +19,8 @@ from .models import (
     SnapshotRun, StorageAlertState, StorageArrayState, StorageVolumeState, VcAlarmState, VmOsOverride, VmSnapshot,
     VmSnapshotState,
 )
+from .correlation.models import NetIface
+from .endpoint.models import EpAlert, EpEndpoint, EpSourceState
 from .ipam.models import IpamHost, IpamNetwork, IpamSourceState, IpamVlan
 from .itsm.models import ItsmRequest, ItsmSourceState
 from .hardware.models import (
@@ -27,10 +29,11 @@ from .hardware.models import (
 )
 
 FAMILIES = {"vcenter": "Nền tảng ảo hoá", "netbackup": "Máy chủ backup", "storage": "Storage", "hardware": "Phần cứng (Dell OME)",
-            "ipam": "IPAM (GestióIP)", "itsm": "ServiceDesk Plus"}
+            "ipam": "IPAM (GestióIP)", "itsm": "ServiceDesk Plus",
+            "endpoint": "Endpoint (Sophos)"}
 KIND_FAMILY = {"vcenter": "vcenter", "proxmox": "vcenter", "nutanix": "vcenter", "netbackup": "netbackup",
                "pure": "storage", "netapp": "storage", "ome": "hardware",
-               "gestioip": "ipam", "sdp": "itsm"}
+               "gestioip": "ipam", "sdp": "itsm", "sophos": "endpoint"}
 NOT_A_SOURCE = {None, "", "import"}
 CHUNK = 5000
 
@@ -43,6 +46,7 @@ TABLES: Dict[str, List[Tuple[str, Any, str]]] = {
         ("Snapshot VM", VmSnapshotState, "vcenter_key"), ("Alarm", VcAlarmState, "vcenter_key"),
         ("Sức khoẻ host", HostHealthState, "vcenter_key"), ("Phân loại HĐH sửa tay", VmOsOverride, "vcenter_key"),
         ("Phạm vi backup", BackupScopeRule, "vcenter_key"),
+        ("Card mạng / IP (đối soát)", NetIface, "source_key"),
     ],
     "netbackup": [
         ("Job backup", BackupJob, "nbu_key"), ("Policy (lịch sử)", BackupPolicySnapshot, "nbu_key"),
@@ -53,6 +57,8 @@ TABLES: Dict[str, List[Tuple[str, Any, str]]] = {
         ("Mảng", StorageArrayState, "source_key"),
     ],
     "itsm": [("Yêu cầu SDP", ItsmRequest, "source_key"), ("Trạng thái nguồn", ItsmSourceState, "source_key")],
+    "endpoint": [("Endpoint (Sophos)", EpEndpoint, "source_key"), ("Alert Sophos", EpAlert, "source_key"),
+                 ("Trạng thái nguồn", EpSourceState, "source_key")],
     "ipam": [
         ("IP (IPAM)", IpamHost, "source_key"), ("Network (IPAM)", IpamNetwork, "source_key"), ("VLAN (IPAM)", IpamVlan, "source_key"),
         ("Trạng thái nguồn", IpamSourceState, "source_key"),
@@ -98,6 +104,8 @@ def _last_seen(db: Session, family: str, key: str) -> Optional[dt.datetime]:
         return db.query(func.max(BackupSyncRun.started_at)).filter(BackupSyncRun.nbu_key == key).scalar()
     if family == "itsm":
         return db.query(func.max(ItsmSourceState.captured_at)).filter(ItsmSourceState.source_key == key).scalar()
+    if family == "endpoint":
+        return db.query(func.max(EpSourceState.captured_at)).filter(EpSourceState.source_key == key).scalar()
     if family == "ipam":
         return db.query(func.max(IpamSourceState.captured_at)).filter(IpamSourceState.source_key == key).scalar()
     if family == "hardware":

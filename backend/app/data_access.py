@@ -101,7 +101,9 @@ def known_vcenter_keys(db: Session) -> List[str]:
 # new sync is a new run id, which every pod sees with one cheap query (latest_run_for_key). The key carries the run's
 # times too, so an id reused after a delete (SQLite) never hits. Callers get shallow copies: a caller adding keys
 # (ip, owner…) never leaks into the cache.
-_run_rows = LruCache(24)                          # a few vCenters × (current + previous run), plus the import run
+# Sized for (current + previous run) × every vCenter + the import run: at 24 entries, 30 vCenters evicted each other on
+# every call and every round rebuilt all rows (profiled at 3 000 VMs: 0,9 s per inbox round). Only runs in use are kept.
+_run_rows = LruCache(128)
 
 
 def invalidate_run_cache() -> None:

@@ -10,6 +10,7 @@ existing frontend rendering functions with zero translation layer.
 """
 import math
 from typing import Any, Dict, List, Optional
+from .shared.codes import fnv_code
 from .shared.text import vn_num
 
 
@@ -137,9 +138,13 @@ def build_cluster_rows(hosts, vms, policy: Policy) -> List[Dict[str, Any]]:
 
 def build_host_rows(hosts, vms, policy: Policy) -> List[Dict[str, Any]]:
     ht_factor = max(1.0, policy.ht_factor or 2.0)
+    on_host: Dict[Any, List[Dict[str, Any]]] = {}       # one pass over the VMs (was hosts × VMs), same order inside a host
+    for v in vms:
+        if v.get("isPoweredOn"):
+            on_host.setdefault((v.get("host"), v.get("cluster")), []).append(v)
     rows = []
     for h in hosts:
-        vms_on_host = [v for v in vms if v.get("host") == h.get("host") and v.get("cluster") == h.get("cluster") and v.get("isPoweredOn")]
+        vms_on_host = on_host.get((h.get("host"), h.get("cluster")), [])
         vcpu_used = sum(v.get("vcpu", 0) or 0 for v in vms_on_host)
         ram_used_gb = sum(v.get("ramGB", 0) or 0 for v in vms_on_host)
         logical_cores = (h.get("cores", 0) or 0) * ht_factor
@@ -190,11 +195,7 @@ def finding_code(ftype: str, cluster: Any, entity: Any, vcenter_key: Any = "") -
     Technical PDF and the web Compliance tab (frontend/js/core.js has the same
     hash). vcenterKey disambiguates identical host/VM names across vCenters;
     cluster-level findings are aggregated by name and carry no vcenterKey."""
-    h = 0x811C9DC5
-    for b in f"{ftype}|{vcenter_key or ''}|{cluster or ''}|{entity or ''}".encode("utf-8"):
-        h ^= b
-        h = (h * 0x01000193) & 0xFFFFFFFF
-    return f"{FINDING_PREFIX.get(ftype, 'FND')}-{h:08X}"[:len(FINDING_PREFIX.get(ftype, 'FND')) + 6]
+    return fnv_code(FINDING_PREFIX.get(ftype, "FND"), ftype, vcenter_key or "", cluster or "", entity or "")
 
 
 def assign_finding_codes(findings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:

@@ -97,3 +97,38 @@ async function sbIntoSystemDialog(id) {
         <div class="sp-dl-item"><dt>License</dt><dd>${sbMoney(g.license)}</dd></div></dl>`);
   } catch (err) { /* cost block is optional on this dialog */ }
 }
+
+/* ---------- Hệ thống & Owner → Thu hồi tài nguyên (#/owners/reclaim): showback/reclaim.py ---------- */
+const rcState = { kind: '' };
+async function renderReclaimView() {
+  const mount = $('#reclaimMount');
+  if (!mount) return;
+  mount.innerHTML = uiLoading();
+  let d;
+  try { d = await apiRequest('/showback/reclaim'); } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  const list = rcState.kind ? d.items.filter(r => r.kind === rcState.kind) : d.items;
+  const rows = list.slice(0, 1000).map(r => `<tr><td>${uiTag(r.kindLabel)}${r.code ? `<span class="muted-sub mono">${esc(r.code)}</span>` : ''}</td>
+      <td>${uiEntityLink('vm', r.vm, r.vcenterKey, false)}<span class="muted-sub mono">${esc(r.ip || '—')}</span></td>
+      <td>${r.system ? `${esc(r.system.code)} ${esc(r.system.name)}<span class="muted-sub">${esc(r.system.ownerEmail || 'chưa có owner')}</span>` : '<span class="muted-sub">chưa gán hệ thống</span>'}</td>
+      <td class="wrap">${esc(r.reason || '')}${r.vcpuAfter ? ` → ${esc(r.vcpuAfter)} vCPU` : ''}</td><td class="num">${sbMoney(r.saving)}</td></tr>`).join('');
+  const sys = d.bySystem.slice(0, 10).map(g => `<tr><td>${esc(g.system)}<span class="muted-sub">${esc(g.owner || '')}</span></td>
+      <td class="num">${fmtInt(g.count)}</td><td class="num">${sbMoney(g.saving)}</td></tr>`).join('');
+  mount.innerHTML = `${d.pricesMissing ? uiNote(`Chưa có đơn giá showback năm ${d.year}: tiền tiết kiệm đang là 0 đ. Nhập đơn giá ở Chi phí theo hệ thống (quyền Chi phí admin).`) : ''}
+    ${uiKpiStrip([{ label: 'Tiết kiệm được / tháng', value: sbMoney(d.total.saving), sub: `${fmtInt(d.total.count)} đề xuất · đơn giá năm ${d.year}` },
+      ...Object.values(d.byKind).map(k => ({ label: k.label, value: sbMoney(k.saving), sub: `${fmtInt(k.count)} đề xuất` }))])}
+    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Theo hệ thống</div>
+      <p class="panel-sub">Gửi owner xác nhận ở kỳ rà soát; VM chưa gán hệ thống cần gán owner trước.</p></div>
+      <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-rc-dl><i data-lucide="sheet"></i>Excel</button></div></div>
+      <div class="table-scroll" role="region" tabindex="0" aria-label="Tiết kiệm theo hệ thống"><table class="data-table">
+        <thead><tr><th>Hệ thống</th><th class="num">Đề xuất</th><th class="num">Tiết kiệm / tháng</th></tr></thead>
+        <tbody>${sys || uiEmptyRow(3, 'Không có đề xuất thu hồi.')}</tbody></table></div></section>
+    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đề xuất thu hồi</div></div>
+      <div class="panel-toolbar"><select id="rcKind" aria-label="Loại đề xuất"><option value="">Mọi loại</option>${Object.entries(d.byKind).map(([k, v]) => `<option value="${k}"${k === rcState.kind ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</select></div></div>
+      <div class="table-scroll" role="region" tabindex="0" aria-label="Đề xuất thu hồi"><table class="data-table">
+        <thead><tr><th>Đề xuất</th><th>VM</th><th>Hệ thống · owner</th><th>Lý do</th><th class="num">Tiết kiệm / tháng</th></tr></thead>
+        <tbody>${rows || uiEmptyRow(5, 'Không có đề xuất.')}</tbody></table></div>
+      <p class="muted-sub">VM tắt lâu / không dùng: toàn bộ chi phí VM; vCPU thừa: phần vCPU vượt mức đủ dùng (tối thiểu 2); snapshot cũ hơn 7 ngày: dung lượng × đơn giá disk.</p></section>`;
+  $('#rcKind').onchange = (e) => { rcState.kind = e.target.value; renderReclaimView(); };
+  mount.querySelector('[data-rc-dl]').onclick = () => uiDownload(`${API_BASE}/showback/reclaim.xlsx`, { method: 'GET' }, 'ICO_Thu_hoi_tai_nguyen.xlsx');
+  refreshIcons();
+}

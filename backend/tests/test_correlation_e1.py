@@ -1,0 +1,97 @@
+"""Đợt E1: canonical keys (junk serial, identity IP, virtual MAC), every NIC from vCenter, net_iface replace per source."""
+import datetime as dt
+import types
+
+from app.cmdb.builder import Graph, _physical
+from app.correlation import net
+from app.correlation.models import NetIface
+from app.database import SessionLocal
+from app.shared.identity import ip_for_identity, is_junk_serial, is_virtual_mac, usable_serial
+from app.storage import netapp, pure
+from app.vcenter.client import host_vnics, vm_nics
+from test_spend_opex import app_  # noqa: F401  (fixture: app started, schema created)
+
+
+def test_junk_serials():
+    for v in ("To Be Filled By O.E.M.", "Default string", "0000000", "N/A", "123", "", None, "System Serial Number"):
+        assert is_junk_serial(v), v
+    for v in ("7FHKZ53", "CZJ1234567", "PCHFL1A2B3C"):
+        assert not is_junk_serial(v) and usable_serial(v) == v
+    assert usable_serial("  7fhkz53 ") == "7FHKZ53"
+
+
+def test_identity_ip_and_virtual_mac():
+    assert ip_for_identity("10.1.2.3") == "10.1.2.3"
+    assert ip_for_identity("2001:db8::1") == "2001:db8::1"
+    for v in ("169.254.10.1", "fe80::1", "127.0.0.1", "0.0.0.0", "224.0.0.5", "::1", "abc", None):
+        assert ip_for_identity(v) is None, v
+    assert is_virtual_mac("00:50:56:aa:bb:cc") and is_virtual_mac("00-15-5D-01-02-03")
+    assert is_virtual_mac("01:00:5e:00:00:01")             # multicast bit
+    assert not is_virtual_mac("b0:7b:25:01:02:03") and not is_virtual_mac("nonsense")
+
+
+def _o(**kw):
+    return types.SimpleNamespace(**kw)
+
+
+def test_vm_nics_from_guest_net():
+    guest_net = [
+        _o(network="VM Network", macAddress="00:50:56:AA:00:01", deviceConfigId=4000,
+           ipConfig=_o(ipAddress=[_o(ipAddress="10.1.2.3"), _o(ipAddress="fe80::250:56ff:feaa:1")])),
+        _o(network="Backup", macAddress="00:50:56:AA:00:02", deviceConfigId=4001, ipConfig=None, ipAddress=["172.16.0.9"]),
+        _o(network=None, macAddress=None, deviceConfigId=4002, ipConfig=None, ipAddress=[]),        # empty → dropped
+    ]
+    assert vm_nics(guest_net) == [
+        {"nic": "VM Network", "mac": "00:50:56:aa:00:01", "ips": ["10.1.2.3"]},             # link-local dropped
+        {"nic": "Backup", "mac": "00:50:56:aa:00:02", "ips": ["172.16.0.9"]}]
+    many = [_o(network=f"n{i}", macAddress=f"00:50:56:00:00:{i:02x}", ipConfig=None, ipAddress=[]) for i in range(20)]
+    assert len(vm_nics(many)) == 8
+
+
+def test_host_vnics_roles():
+    vnics = [_o(device="vmk0", spec=_o(ip=_o(ipAddress="10.10.0.21"), mac="00:50:56:6a:00:01")),
+             _o(device="vmk1", spec=_o(ip=_o(ipAddress="10.11.0.21"), mac="00:50:56:6a:00:02"))]
+    cfg = [_o(nicType="management", selectedVnic=["management.key-vim.host.VirtualNic-vmk0"]),
+           _o(nicType="vmotion", selectedVnic=["vmotion.key-vim.host.VirtualNic-vmk1"])]
+    assert host_vnics(vnics, cfg) == [
+        {"nic": "vmk0", "mac": "00:50:56:6a:00:01", "ip": "10.10.0.21", "roles": ["management"]},
+        {"nic": "vmk1", "mac": "00:50:56:6a:00:02", "ip": "10.11.0.21", "roles": ["vmotion"]}]
+
+
+def test_junk_serial_never_makes_a_physical_server():
+    g = Graph()
+    assert _physical(g, "To Be Filled By O.E.M.", "host") is None
+    assert _physical(g, "TOBEFILLEDBYOEM", "host") is None
+    assert _physical(g, "7FHKZ53", "host") is not None
+    assert [i for i in g.cis if i[0] == "physical_server"] == [("physical_server", "hardware", "7FHKZ53")]
+
+
+def test_storage_controller_serials():
+    p = pure.parse([{"name": "fa1"}], [], [{"name": "CT0", "model": "FA-X70R3", "mode": "primary"}],
+                   [{"name": "CT0", "type": "controller", "serial": "PCHFL0001"}, {"name": "CH0", "type": "chassis", "serial": "PCHFL9"}],
+                   [], [])
+    assert p["array"]["controllers"][0]["serial"] == "PCHFL0001"
+    n = netapp.parse({}, [{"name": "n1", "model": "AFF-A400", "state": "up", "serial_number": "721234000123"}], [], [], [], [], [], [])
+    assert n["array"]["controllers"][0]["serial"] == "721234000123"
+
+
+def test_net_rows_and_replace_per_source(app_):
+    hosts = [{"host": "esx01", "vnics": [{"nic": "vmk0", "mac": "00:50:56:6a:00:01", "ip": "10.10.0.21", "roles": ["management"]}]}]
+    vms = [{"vm": "app01", "instanceUuid": "u-1", "ipAddress": "10.1.2.3",
+            "nics": [{"nic": "VM Network", "mac": "00:50:56:aa:00:01", "ips": ["10.1.2.3", "10.1.2.4"]}]},
+           {"vm": "old01", "instanceUuid": None, "ipAddress": "10.1.9.9"}]             # no "nics": primary IP only
+    rows = net.from_inventory(hosts, vms)
+    assert [(r["owner_kind"], r["owner_ref"], r["role"], r["ip"]) for r in rows] == [
+        ("host", "esx01", "mgmt", "10.10.0.21"), ("vm", "u-1", "guest", "10.1.2.3"), ("vm", "u-1", "guest", "10.1.2.4"),
+        ("vm", "old01", "guest", "10.1.9.9")]
+    now = dt.datetime(2026, 11, 27, 8, 0)
+    with SessionLocal() as db:
+        db.query(NetIface).filter(NetIface.source_key.in_(["e1a", "e1b"])).delete(synchronize_session=False)
+        net.store(db, "vcenter", "e1a", rows, now)
+        net.store(db, "vcenter", "e1b", rows[:1], now)
+        db.commit()
+        net.store(db, "vcenter", "e1a", rows[:2], now)          # next sync replaces
+        net.store(db, "vcenter", "e1b", None, now)              # source not read: kept
+        db.commit()
+        assert db.query(NetIface).filter_by(source_key="e1a").count() == 2
+        assert db.query(NetIface).filter_by(source_key="e1b").count() == 1

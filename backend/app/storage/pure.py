@@ -88,8 +88,10 @@ def parse(arrays, perf, controllers, hardware, alerts, volumes) -> Dict[str, Any
     pf = (perf or [{}])[0]
     used = space.get("total_used", space.get("total_physical"))
     prov = space.get("total_provisioned", space.get("virtual"))
+    hw_serial = {h.get("name"): h.get("serial") for h in hardware or [] if h.get("serial")}     # CT0 / CT1 (+ CH0 chassis)
     ctl = [{"name": c.get("name"), "model": c.get("model"), "status": c.get("status"), "mode": c.get("mode"),
-            "version": c.get("version")} for c in controllers or [] if c.get("mode") != "not present"]
+            "version": c.get("version"), "serial": hw_serial.get(c.get("name"))}
+           for c in controllers or [] if c.get("mode") != "not present"]
     model = next((c["model"] for c in ctl if c.get("model")), None)
     issues = [{"name": h.get("name"), "type": h.get("type"), "status": h.get("status"), "details": h.get("details") or ""}
               for h in hardware or [] if str(h.get("status") or "ok").lower() not in OK_HW]

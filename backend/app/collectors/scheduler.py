@@ -222,6 +222,8 @@ def _sync_vcenter_locked(db: Session, cfg: VCenterConfig, settings: Settings) ->
 
         from .. import infra
         infra.store(db, cfg.key, extras, now)      # latest state + datastore usage history (metric_points)
+        from ..correlation import net
+        net.store(db, "vcenter", cfg.key, net.from_inventory(host_rows, vm_rows), now)   # every NIC / IP (đợt E)
         from ..baseline import service as baseline
         baseline.store(db, cfg.key, extras, now)    # configuration facts (G9a), evaluated on read
         from ..lifecycle import service as lifecycle
@@ -403,6 +405,13 @@ def _sync_ipam_task(cfg) -> Dict[str, Any]:
         return sync_ipam(db, cfg)
 
 
+def _sync_endpoint_task(cfg) -> Dict[str, Any]:
+    """One Sophos Central source (endpoint/collector.py), under its per-source lock (đợt E7)."""
+    from ..endpoint.collector import sync_endpoint
+    with SessionLocal() as db:
+        return sync_endpoint(db, cfg)
+
+
 def _sync_itsm_task(cfg, force: bool = False) -> Dict[str, Any]:
     """One ServiceDesk Plus source (itsm/collector.py): backfill batches every round, then every interval_minutes."""
     from ..itsm.collector import sync_itsm
@@ -420,16 +429,18 @@ def sync_everything(settings: Settings) -> List[Dict[str, Any]]:
     """All vCenters, backup servers, storage arrays and OME instances concurrently (vCenters first in the queue:
     backup coverage reads the VM inventory, storage correlation reads the datastores)."""
     vcs, nbus, arrays, hws, ipams = settings.vcenters(), settings.netbackups(), settings.storages(), settings.hardware(), settings.ipam()
-    itsms = settings.itsm()
+    itsms, eps = settings.itsm(), settings.endpoint()
     peers = {v: [c.key for c in arrays if c.vendor == v and c.demo] for v in ("pure", "netapp")}
     tasks = [lambda c=c: _sync_vcenter_task(c, settings) for c in vcs] + \
             [lambda c=c: _sync_backup_task(c, settings) for c in nbus] + \
             [lambda c=c: _sync_storage_task(c, peers[c.vendor]) for c in arrays] + \
             [lambda c=c: _sync_ome_task(c) for c in hws] + \
             [lambda c=c: _sync_ipam_task(c) for c in ipams] + \
-            [lambda c=c: _sync_itsm_task(c) for c in itsms]
+            [lambda c=c: _sync_itsm_task(c) for c in itsms] + \
+            [lambda c=c: _sync_endpoint_task(c) for c in eps]
     keys = [{"vcenterKey": c.key} for c in vcs] + [{"key": c.key} for c in nbus] + [{"key": c.key} for c in arrays] + \
-           [{"key": c.key} for c in hws] + [{"key": c.key} for c in ipams] + [{"key": c.key} for c in itsms]
+           [{"key": c.key} for c in hws] + [{"key": c.key} for c in ipams] + [{"key": c.key} for c in itsms] + \
+           [{"key": c.key} for c in eps]
     return run_syncs(tasks, keys, settings.sync_concurrency, deadline_seconds(settings))
 
 
@@ -464,6 +475,17 @@ def _build_cmdb() -> Optional[Dict[str, Any]]:
             return builder.build_all(db)
     except Exception:  # noqa: BLE001 — the registry is derived data: a failure must not stop the polling loop
         logger.exception("CI registry build failed")
+        return None
+
+
+def _correlate() -> Optional[Dict[str, Any]]:
+    """Serial index + IP history + reconciliation findings (correlation/, đợt E), after the CI build. None on failure."""
+    from ..correlation import engine
+    try:
+        with SessionLocal() as db:
+            return engine.run(db)
+    except Exception:  # noqa: BLE001 — derived data: never stops the polling loop
+        logger.exception("Correlation run failed")
         return None
 
 
@@ -600,8 +622,11 @@ async def scheduler_loop(app_settings: Settings):
             _beat(interval)
             cmdb = await asyncio.to_thread(jobruns.timed, "cmdb", _build_cmdb)      # after every source of the round
             _beat(interval)
+            if cmdb:
+                await asyncio.to_thread(jobruns.timed, "xcheck", _correlate)
             owners = await asyncio.to_thread(jobruns.timed, "owners", _assign_owners) if cmdb else None
             if not cmdb:
+                await asyncio.to_thread(jobruns.skipped, "xcheck", "Bỏ qua: dựng sổ CI lỗi.")
                 await asyncio.to_thread(jobruns.skipped, "owners", "Bỏ qua: dựng sổ CI lỗi.")
             _beat(interval)
             await asyncio.to_thread(jobruns.timed, "dr", _dr_round)
@@ -613,6 +638,8 @@ async def scheduler_loop(app_settings: Settings):
             from .. import metrics
             rolled = await asyncio.to_thread(jobruns.timed, "metrics", metrics.maybe_rollup, none_is="skipped")
             await asyncio.to_thread(jobruns.timed, "score", _health_scores, none_is="skipped")   # one point per day (G10a)
+            from .. import kpi
+            await asyncio.to_thread(jobruns.timed, "kpi", kpi.maybe_record, none_is="skipped")  # one point per KPI and day
             try:       # monthly report e-mail (G10b): recorded in job_runs, never stops the round
                 await asyncio.to_thread(jobruns.timed, "monthly", _monthly_report, none_is="skipped")
             except Exception:  # noqa: BLE001

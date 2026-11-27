@@ -96,7 +96,8 @@ def _warranty(spec: Dict[str, Any], today: dt.date) -> List[Dict[str, Any]]:
     end = today + dt.timedelta(days=spec["warrantyDays"])
     start = end - dt.timedelta(days=3 * 365)
     return [{"DeviceIdentifier": spec["tag"], "DeviceType": 1000, "ServiceLevelDescription": "ProSupport Plus Mission Critical 4 Hour",
-             "ServiceLevelEntitlementType": "EXTENDED", "StartDate": f"{start} 00:00:00.000", "EndDate": f"{end} 23:59:59.000"}]
+             "ServiceLevelEntitlementType": "EXTENDED", "StartDate": f"{start} 00:00:00.000", "EndDate": f"{end} 23:59:59.000",
+             "SystemShipDate": f"{start - dt.timedelta(days=12)} 00:00:00.000"}]
 
 
 def _alerts(specs: List[Dict[str, Any]], today: dt.date, device_ids: Dict[str, int]) -> List[Dict[str, Any]]:
