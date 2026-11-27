@@ -60,6 +60,7 @@ async function renderEntityView() {
   const back = mount.querySelector('[data-en-back]');
   if (back) back.onclick = () => { if (history.length > 1) history.back(); else location.hash = '#/assets'; };
   refreshIcons();
+  if (typeof xcBindActions === 'function') xcBindActions(mount, () => renderEntityView());   // Đối soát: Bỏ qua… / Đã xử lý
   enTabs(mount, p.tab || 'overview');
   const ciId = d.ci && d.ci.id;
   if (p.type === 'ci' && d.type === 'cluster') hsIntoEntity(mount, { ci: d.id });
@@ -84,7 +85,7 @@ async function renderEntityView() {
    Sections added later (timeline, health score) take their tab through the same call; an unknown heading stays in Tổng quan. */
 const EN_TABS = [['overview', 'Tổng quan'], ['events', 'Sự kiện & thay đổi'], ['config', 'Cấu hình & tuân thủ'], ['inventory', 'Tài sản & liên kết']];
 const EN_TAB_OF = [[/^(Timeline|Thay đổi|Yêu cầu ServiceDesk)/, 'events'], [/^(Cấu hình|Phát hiện compliance|Dell OME)/, 'config'],
-  [/^(VM trên|Liên kết|Bảo hành|Thiết bị|Host ảo hoá|Host trong|Volume)/, 'inventory']];
+  [/^(VM trên|Liên kết|Bảo hành|Thiết bị|Host ảo hoá|Host trong|Volume|Định danh|Mạng \/ IP|Linh kiện)/, 'inventory']];
 function enTabs(mount, tab) {
   const secs = [...mount.querySelectorAll(':scope > section')];
   secs.forEach(sec => {
@@ -335,6 +336,7 @@ function entityServerHtml(d) {
       ${enDl([['Serial / Service Tag', esc(d.serial)], ['Hãng', enVal(d.vendor)], ['Model', enVal(d.model)],
               ['Nguồn ghi nhận', esc(d.origins.map(o => src[o] || o).join(', ') || '—')]])}
     </section>
+    ${typeof xcDeviceHtml === 'function' ? xcDeviceHtml(d.xcheck) : ''}
     ${enOmeHtml(d.ome)}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Host ảo hoá chạy trên máy (${esc(d.hosts.length)})</div>${hosts}</section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Thiết bị Data Center</div>${assets}</section>
@@ -382,7 +384,7 @@ function entityCiHtml(d) {
 
 /* ---------------------------------------------------------------- command palette (Ctrl + K) */
 const palState = { timer: null, seq: 0, items: [], active: 0 };
-const PAL_TYPE = { page: 'Trang', action: 'Thao tác', host: 'Host', vm: 'VM', server: 'Máy chủ', datastore: 'Datastore', client: 'Client backup', opex: 'Opex', capex: 'Capex',
+const PAL_TYPE = { ip: 'IP', page: 'Trang', action: 'Thao tác', host: 'Host', vm: 'VM', server: 'Máy chủ', datastore: 'Datastore', client: 'Client backup', opex: 'Opex', capex: 'Capex',
   contract: 'Hợp đồng', quote: 'Báo giá', renovation: 'Cải tạo', proposal: 'Tờ trình', vendor: 'NCC' };
 const PAL_ACTIONS = [
   { label: 'Tạo khoản Opex', page: 'spend-opex', run: () => uiRequire('spend').then(() => spOpenForm()), role: 'editor', feature: 'spend' },

@@ -156,3 +156,39 @@ def test_demo_engine_run_has_findings_and_inbox(db, monkeypatch):
     items = inbox.xcheck_items(db)
     assert items and all(i["source"] == "xcheck" and i["level"] != "info" for i in items)
     assert any(i["query"] == "rule=I01" for i in items)
+
+
+def test_device_card_blocks_and_search_hits(db):
+    from app.cmdb.models import Ci, CiKey
+    from app.correlation.models import SerialIndex, XcheckFinding
+    from app.services.entities import _xcheck_hits
+    srv = Ci(type="physical_server", name="7FHKZ53", source_kind="hardware", source_key="7FHKZ53", attrs="{}",
+             first_seen=T0, last_seen=T0, status="active")
+    db.add(srv)
+    db.flush()
+    db.add_all([CiKey(ci_id=srv.id, kind="serial", value_norm="7FHKZ53"), CiKey(ci_id=srv.id, kind="idrac_ip", value_norm="10.30.10.11"),
+                SerialIndex(serial_key="7FHKZ53", scope="device", family="hardware", source_key="ome1", ref_type="ome_device",
+                            ref_id="ome1:1", ci_id=srv.id, label="idrac-7fhkz53", model="PowerEdge R750", attrs="{}", first_seen=T0, last_seen=T0),
+                SerialIndex(serial_key="7FHKZ53", scope="device", family="finance", source_key="opex", ref_type="opex_asset",
+                            ref_id="OPX-1:7FHKZ53", label="OPX-2026-0001", attrs="{}", first_seen=T0, last_seen=T0),
+                SerialIndex(serial_key="WBN0ABCD", scope="component", family="hardware", source_key="ome1", ref_type="ome_disk",
+                            ref_id="ome1:1:0", ci_id=srv.id, label="Ổ 0:1:1", attrs='{"predictive": true}', first_seen=T0, last_seen=T0),
+                IpBinding(ip="10.30.10.11", scope="default", ci_id=srv.id, role="idrac", source="hardware", source_key="ome1",
+                          ref="ome1:1", label="idrac-7fhkz53", first_seen=T0, last_seen=T0),
+                XcheckFinding(code="S14-AAAAA", rule="S14", subject_kind="serial", subject="WBN0ABCD", ci_id=srv.id, level="crit",
+                              title="Ổ dự báo hỏng", detail="[]", state="open", first_seen=T0, last_seen=T0),
+                XcheckFinding(code="S10-BBBBB", rule="S10", subject_kind="serial", subject="7FHKZ53", level="warn", role_hint="spend",
+                              title="Có bảo hành Dell, không có Opex", detail="[]", state="open", first_seen=T0, last_seen=T0)])
+    db.commit()
+    x = service.device(db, srv.id, "7FHKZ53", [], spend_ok=False)
+    assert [s["familyLabel"] for s in x["seenBy"]] == ["Dell OME"]                      # Opex hidden without a spend role
+    assert [f["code"] for f in x["findings"]] == ["S14-AAAAA"]
+    assert x["components"][0]["predictive"] is True and x["ips"][0]["roleLabel"] == "iDRAC"
+    assert {k["kind"]: k["strong"] for k in x["keys"]} == {"idrac_ip": False, "serial": True}
+    full = service.device(db, srv.id, "7FHKZ53", [], spend_ok=True)
+    assert len(full["seenBy"]) == 2 and [f["code"] for f in full["findings"]] == ["S14-AAAAA", "S10-BBBBB"]
+    hits = _xcheck_hits(db, "10.30.10.11", "103010 11")
+    assert hits[0]["type"] == "ip" and "iDRAC" in hits[0]["sub"] and hits[0]["page"] == "assets-ip"
+    part = _xcheck_hits(db, "wbn0ab", "WBN0AB")
+    assert part == [{"type": "server", "label": "WBN0ABCD · Ổ 0:1:1", "sub": "Linh kiện của máy chủ 7FHKZ53",
+                     "entity": {"type": "server", "name": "7FHKZ53", "vcenterKey": ""}}]
