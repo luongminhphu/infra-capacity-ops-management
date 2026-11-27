@@ -248,3 +248,10 @@ Hợp nhất dữ liệu theo serial / service tag và IP (Hồ sơ thiết bị
 
 Quét bảo mật: chạy `/security-review` (thay đổi đang chờ) hoặc `/claude-security`
 (quét sâu cả repo) trong Claude Code trước khi tạo PR.
+
+## Vòng Cowork (Opus · Sonnet · Fable)
+
+Mọi yêu cầu có thay đổi code chạy theo vòng cowork: phiên chính (Opus) lập kế hoạch và điều phối, subagent `sonnet-coder` code,
+subagent `fable-critic` phản biện. Quy tắc bắt buộc ở trên vẫn áp dụng cho cả ba vai. Quy trình đầy đủ:
+
+@.claude/cowork.md
