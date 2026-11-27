@@ -11,11 +11,10 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from ..timeutil import to_iso_utc
+from ..timeutil import to_iso_utc, to_vn_date
 from .models import MaintWindow, OpsIncident
 
 TARGETS = {1: 99.9, 2: 99.5, 3: 99.0, 4: 98.0}        # % per month by system criticality
-VN = dt.timedelta(hours=7)
 Interval = Tuple[dt.datetime, dt.datetime]
 
 
@@ -55,19 +54,17 @@ def availability(down: List[Interval], maint: List[Interval], start: dt.datetime
 
 
 def month_range(month: Optional[str], today: Optional[dt.date] = None) -> Tuple[str, dt.datetime, dt.datetime]:
-    """'YYYY-MM' (Vietnam calendar) → (label, UTC start, UTC end); default = current month (up to now)."""
-    today = today or (dt.datetime.utcnow() + VN).date()
+    """'YYYY-MM' (Vietnam calendar) → (label, UTC start, UTC end); default = current month, which ends now."""
+    from ..monthly import service as monthly
+    m = month or f"{today or to_vn_date(dt.datetime.utcnow()):%Y-%m}"
     try:
-        y, m = (int(x) for x in (month or f"{today:%Y-%m}").split("-"))
-        first = dt.date(y, m, 1)
+        start, end = monthly.window(m)
     except ValueError:
         raise HTTPException(422, "Tháng dạng YYYY-MM.")
-    nxt = dt.date(y + (m == 12), m % 12 + 1, 1)
-    start = dt.datetime.combine(first, dt.time()) - VN
-    end = min(dt.datetime.combine(nxt, dt.time()) - VN, dt.datetime.utcnow())
+    end = min(end, dt.datetime.utcnow())
     if end <= start:
         raise HTTPException(422, "Tháng chưa bắt đầu.")
-    return f"{m:02d}/{y}", start, end
+    return monthly.label(m), start, end
 
 
 # ---------------------------------------------------------------- maintenance windows
@@ -78,7 +75,6 @@ def windows(db: Session, start: dt.datetime, end: dt.datetime) -> List[MaintWind
 def covered_cis(db: Session, wins: List[MaintWindow]) -> Tuple[bool, Set[int]]:
     """(an "all" window is among them, CI ids covered by the others): system → its related CIs; ci → that CI and what
     runs on it / is stored on it (one hop of hosted_on / runs_on / stored_on, upstream to downstream)."""
-    from ..cmdb.models import CiLink
     from ..owners.profile import related_cis
     if any(w.scope == "all" for w in wins):
         return True, set()
@@ -86,12 +82,25 @@ def covered_cis(db: Session, wins: List[MaintWindow]) -> Tuple[bool, Set[int]]:
     sys_ids = [w.scope_id for w in wins if w.scope == "system" and w.scope_id]
     for s in related_cis(db, sys_ids).values() if sys_ids else ():
         ids |= s
-    cis = {w.scope_id for w in wins if w.scope == "ci" and w.scope_id}
-    if cis:
-        ids |= cis
-        below = {f for (f,) in db.query(CiLink.from_ci).filter(CiLink.to_ci.in_(cis), CiLink.relation.in_(("hosted_on", "runs_on", "stored_on")))}
-        ids |= below | {f for (f,) in db.query(CiLink.from_ci).filter(CiLink.to_ci.in_(below or {-1}), CiLink.relation == "hosted_on")}
+    for cover in ci_cover(db, {w.scope_id for w in wins if w.scope == "ci" and w.scope_id}).values():
+        ids |= cover
     return False, ids
+
+
+def ci_cover(db: Session, ci_ids: Set[int]) -> Dict[int, Set[int]]:
+    """CI → itself + what runs on it / is stored on it (server → hosts → their VMs; datastore → VMs). Two queries for all."""
+    from ..cmdb.models import CiLink
+    if not ci_ids:
+        return {}
+    below: Dict[int, Set[int]] = defaultdict(set)
+    for f, t in db.query(CiLink.from_ci, CiLink.to_ci).filter(CiLink.to_ci.in_(ci_ids),
+                                                              CiLink.relation.in_(("hosted_on", "runs_on", "stored_on"))):
+        below[t].add(f)
+    hop = {f for s in below.values() for f in s}
+    second: Dict[int, Set[int]] = defaultdict(set)
+    for f, t in db.query(CiLink.from_ci, CiLink.to_ci).filter(CiLink.to_ci.in_(hop or {-1}), CiLink.relation == "hosted_on"):
+        second[t].add(f)
+    return {c: {c} | below[c] | {v for h in below[c] for v in second[h]} for c in ci_ids}
 
 
 def muted_alert_keys(db: Session, items: List[Dict[str, Any]], now: Optional[dt.datetime] = None) -> Set[str]:
@@ -174,36 +183,44 @@ def delete_window(db: Session, user, wid: int) -> None:
 
 
 # ---------------------------------------------------------------- SLA
-def report(db: Session, month: Optional[str] = None, system_ids: Optional[List[int]] = None) -> Dict[str, Any]:
-    """Availability of every active system (or `system_ids`) over a month. Four queries whatever the number of systems."""
+def _load(db: Session, start: dt.datetime, end: dt.datetime, system_ids: Optional[List[int]],
+          related: Optional[Dict[int, Set[int]]] = None) -> Dict[str, Any]:
+    """Everything the SLA of [start, end) needs, read once: systems, their CIs, VƯỢT NGƯỠNG incidents, windows."""
     from ..owners.models import System
     from ..owners.profile import related_cis
-    label, start, end = month_range(month)
     q = db.query(System).filter(System.status == "active")
     if system_ids is not None:
         q = q.filter(System.id.in_(system_ids or [-1]))
     systems = q.order_by(System.criticality, System.code).all()
-    rel = related_cis(db, [s.id for s in systems])
-    incs = db.query(OpsIncident.ci_id, OpsIncident.root_ci_id, OpsIncident.opened_at, OpsIncident.resolved_at).filter(
+    rel = related if related is not None else related_cis(db, [s.id for s in systems])
+    iq = db.query(OpsIncident.ci_id, OpsIncident.root_ci_id, OpsIncident.opened_at, OpsIncident.resolved_at).filter(
         OpsIncident.peak_level == "crit", OpsIncident.opened_at < end,
-        (OpsIncident.resolved_at.is_(None)) | (OpsIncident.resolved_at > start)).all()
+        (OpsIncident.resolved_at.is_(None)) | (OpsIncident.resolved_at > start))
+    if system_ids is not None:                 # one system's dialog: only the incidents on its CIs
+        cis = set().union(*rel.values()) if rel else set()
+        iq = iq.filter((OpsIncident.ci_id.in_(cis or {-1})) | (OpsIncident.root_ci_id.in_(cis or {-1})))
+    wins = windows(db, start, end)
+    return {"systems": systems, "rel": rel, "incidents": iq.all(), "wins": wins,
+            "cover": ci_cover(db, {w.scope_id for w in wins if w.scope == "ci" and w.scope_id})}
+
+
+def _rows(d: Dict[str, Any], start: dt.datetime, end: dt.datetime) -> List[Dict[str, Any]]:
     by_ci: Dict[int, List[Interval]] = defaultdict(list)
-    for ci, root, a, b in incs:
+    for ci, root, a, b in d["incidents"]:
         for c in {ci, root} - {None}:
             by_ci[c].append((a, b or end))
-    wins = windows(db, start, end)
+    wins = [w for w in d["wins"] if w.starts_at < end and w.ends_at > start]
     every = [(w.starts_at, w.ends_at) for w in wins if w.scope == "all"]
     by_sys_win = defaultdict(list)
-    ci_wins = [w for w in wins if w.scope == "ci"]
     for w in wins:
         if w.scope == "system":
             by_sys_win[w.scope_id].append((w.starts_at, w.ends_at))
-    ci_cover = {w.id: covered_cis(db, [w])[1] for w in ci_wins}
+    ci_wins = [w for w in wins if w.scope == "ci"]
     rows = []
-    for s in systems:
-        cis = rel.get(s.id, set())
+    for s in d["systems"]:
+        cis = d["rel"].get(s.id, set())
         down = [i for c in cis for i in by_ci.get(c, [])]
-        maint = every + by_sys_win.get(s.id, []) + [(w.starts_at, w.ends_at) for w in ci_wins if ci_cover[w.id] & cis]
+        maint = every + by_sys_win.get(s.id, []) + [(w.starts_at, w.ends_at) for w in ci_wins if d["cover"].get(w.scope_id, set()) & cis]
         pct, minutes = availability(down, maint, start, end)
         target = TARGETS.get(s.criticality or 3, 99.0)
         level = "ok" if pct >= target else "warn" if pct >= target - 0.5 else "bad" if pct >= target - 2 else "crit"
@@ -212,7 +229,25 @@ def report(db: Session, month: Optional[str] = None, system_ids: Optional[List[i
                      "incidents": len({(a, b) for a, b in down}), "maintenanceMinutes": round(sum(
                          (min(b, end) - max(a, start)).total_seconds() for a, b in merge(maint) if b > start and a < end) / 60, 1)})
     rows.sort(key=lambda r: (r["availability"] - r["target"], r["code"]))
+    return rows
+
+
+def report(db: Session, month: Optional[str] = None, system_ids: Optional[List[int]] = None,
+           related: Optional[Dict[int, Set[int]]] = None) -> Dict[str, Any]:
+    """Availability of every active system (or `system_ids`) over a month. related: owners/profile.related_cis already read."""
+    label, start, end = month_range(month)
+    rows = _rows(_load(db, start, end, system_ids, related), start, end)
     breach = [r for r in rows if r["availability"] < r["target"]]
     return {"month": label, "start": to_iso_utc(start), "end": to_iso_utc(end), "targets": TARGETS, "items": rows,
-            "summary": {"systems": len(rows), "breach": len(breach),
-                        "worst": rows[0] if rows else None}}
+            "summary": {"systems": len(rows), "breach": len(breach), "worst": rows[0] if rows else None}}
+
+
+def on_target_by_month(db: Session, months: List[str]) -> List[Optional[float]]:
+    """% of systems meeting their target, per month (KPI 12 tháng): the data is read once for the whole span."""
+    ranges = [month_range(m) for m in months]
+    d = _load(db, ranges[0][1], ranges[-1][2], None)
+    out = []
+    for _label, start, end in ranges:
+        rows = _rows(d, start, end)
+        out.append(round(sum(1 for r in rows if r["availability"] >= r["target"]) * 100 / len(rows), 1) if rows else None)
+    return out

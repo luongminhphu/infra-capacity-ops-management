@@ -14,6 +14,8 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
+from ..shared.text import parse_number
+
 SNAPSHOT_DAYS = 7
 KIND_LABELS = {"decommission": "Thu hồi VM tắt lâu", "idle": "Thu hồi VM không dùng", "rightsize": "Giảm vCPU thừa",
                "snapshot": "Xoá snapshot cũ"}
@@ -25,10 +27,6 @@ def rightsize_vcpu(vcpu: int, usage_pct: float, threshold_pct: float) -> int:
     if threshold_pct <= 0:
         return vcpu
     return max(2, min(vcpu, math.ceil(vcpu * usage_pct / threshold_pct)))
-
-
-def _num(s: str) -> float:
-    return float(s.replace(".", "").replace(",", "."))
 
 
 def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
@@ -52,7 +50,7 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
         if kind == "rightsize":
             m = _USAGE.search(f.get("metric") or "")
             vcpu = int(v.get("vcpu") or 0)
-            after = rightsize_vcpu(vcpu, _num(m.group(1)), _num(m.group(2))) if m else vcpu
+            after = rightsize_vcpu(vcpu, float(parse_number(m.group(1))), float(parse_number(m.group(2)))) if m else vcpu
             saving = int(round((vcpu - after) * float(prices.get("vcpu") or 0)))
             if saving <= 0:
                 continue
@@ -60,11 +58,10 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
                      "vcenterKey": v.get("vcenterKey"), "system": v.get("system"), "reason": f.get("metric"),
                      "vcpu": v.get("vcpu"), "vcpuAfter": after, "saving": saving})
     disk_price = float(((prices.get("disk_gb") or {}).get("")) or 0)
-    in_scope = {(v.get("vcenterKey") or "", v["vm"]) for v in sb["vms"]}
     for s in db.query(VmSnapshotState).filter(VmSnapshotState.oldest_at < now - dt.timedelta(days=SNAPSHOT_DAYS),
                                               VmSnapshotState.size_gb > 0):
         key = (s.vcenter_key, s.vm)
-        if key not in in_scope:
+        if key not in cost:                                  # owner filter: not a VM of the selected systems
             continue
         v = cost[key]
         rows.append({"kind": "snapshot", "kindLabel": KIND_LABELS["snapshot"], "code": None, "vm": s.vm, "ip": v.get("ip"),

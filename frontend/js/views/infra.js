@@ -429,7 +429,7 @@ async function renderXcheckRules() {
   const rows = out.items.map(r => `<li class="xc-rule" data-rule="${esc(r.rule)}">
       <label class="finding-filter-item"><input type="checkbox" data-on ${r.on ? 'checked' : ''}><span class="mono">${esc(r.rule)}</span></label>
       <span class="xc-rule-name">${esc(r.label)}${r.spend ? ' ' + uiTag('Opex') : ''}<span class="muted-sub">${esc(r.groupLabel)}</span></span>
-      <span>${r.level === 'info' ? uiTag('Thông tin') : uiLevelPill(r.level)}</span>
+      <span>${xcLevel(r.level)}</span>
       <span class="xc-rule-params">${Object.entries(r.params).map(([k, v]) => `<label class="sr-only" for="xc-${esc(r.rule)}-${k}">${esc(XC_PARAM[k] || k)} ${esc(r.rule)}</label>
         <input id="xc-${esc(r.rule)}-${k}" class="xc-num" type="number" min="1" max="3650" data-param="${k}" value="${Number(v)}"> ${k === 'pct' ? '%' : 'ngày'}`).join(' ')}</span></li>`).join('');
   mount.innerHTML = `<ul class="xc-rules">${rows}</ul>

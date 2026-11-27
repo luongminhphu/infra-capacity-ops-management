@@ -5,17 +5,15 @@ Excel, so they always agree.
   Tổng kết → 1 Phát hiện theo quy tắc → 2 Cần xử lý (VƯỢT NGƯỠNG / CẢNH BÁO) → 3 Thiết bị × nguồn"""
 from typing import Any, Dict
 
-from .pdf_kit import (base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill as _pill, now_str,
-                      stat_tiles_html, vn as _vn)
+from .pdf_kit import (base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill as _pill, name_ip_cell,
+                      now_str, stat_tiles_html, vn as _vn)
 
 CELL = {"yes": "●", "no": "—", "diff": "≠"}
 
 
 def _ci(f: Dict[str, Any]) -> str:
     ci = f.get("ci")
-    if not ci:
-        return "—"
-    return esc(ci["name"]) + (f"<br><span class='small-note'>{esc(ci['ip'])}</span>" if ci.get("ip") else "")
+    return name_ip_cell(ci["name"], ci.get("ip")) if ci else "—"
 
 
 def render_html(d: Dict[str, Any], username: str) -> str:

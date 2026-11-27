@@ -125,15 +125,17 @@ def classify(dell: Optional[Dict[str, Any]], cov: Dict[str, Any], critical: Opti
     return None
 
 
-def reconcile(db: Session, today: dt.date) -> List[Dict[str, Any]]:
+def reconcile(db: Session, today: dt.date, dell: Optional[Dict[str, Dict[str, Any]]] = None,
+              crit: Optional[Dict[str, Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
+    """dell / crit: dell_coverage / critical_systems already computed by the caller (correlation engine) — not re-read."""
     from ..cmdb.models import Ci
     from .. import dc_assets
     devs = servers(db)
     if not devs:
         return []
-    dell = dell_coverage(db, devs)
+    dell = dell_coverage(db, devs) if dell is None else dell
     opex = _opex(db, devs)
-    crit = critical_systems(db, devs)
+    crit = critical_systems(db, devs) if crit is None else crit
     ci_ids = {tag: cid for cid, tag in db.query(Ci.id, Ci.source_key).filter(
         Ci.type == "physical_server", Ci.source_key.in_(list(devs)))}
     out = []

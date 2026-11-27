@@ -8,7 +8,7 @@ import datetime as dt
 import json
 import logging
 import time
-from collections import defaultdict
+from ..cmdb.query import parse_attrs
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -69,6 +69,12 @@ class Ctx:
     hw_status: Dict[str, str] = field(default_factory=dict)
     systems: Dict[int, Dict[str, Any]] = field(default_factory=dict)  # VM CI → {code, name, criticality, hasOwner}
     guest_names: Dict[int, Set[str]] = field(default_factory=dict)
+    memo: Dict[str, Any] = field(default_factory=dict)              # groupings the rules share, built once per round
+
+    def families_ok(self, fams) -> bool:
+        """Every configured family among `fams` synced ok, and at least one is configured."""
+        watched = [f for f in fams if self.configured.get(f)]
+        return bool(watched) and all(self.fam_ok.get(f) for f in watched)
 
     def source_ok(self, family: str, key: Optional[str]) -> bool:
         return family in ALWAYS_OK or (family, key or "") in self.ok
@@ -92,7 +98,7 @@ def load(db: Session, now: Optional[dt.datetime] = None) -> Ctx:
         c.fam_ok[f] = True
     for cid, typ, key, name, attrs, first in db.query(Ci.id, Ci.type, Ci.source_key, Ci.name, Ci.attrs, Ci.first_seen).filter(
             Ci.status == "active"):
-        a = json.loads(attrs or "{}")
+        a = parse_attrs(attrs)
         c.cis[cid] = {"id": cid, "type": typ, "key": key, "name": name, "attrs": a, "firstSeen": first}
         c.ci_by[(typ, key)] = cid
         if typ == "vm":
@@ -325,11 +331,10 @@ def _write_bindings(db: Session, c: Ctx, rows: List[Dict[str, Any]]) -> Dict[str
 
 
 def build(db: Session, now: Optional[dt.datetime] = None) -> Tuple[Ctx, Dict[str, Any]]:
-    """Rebuild the serial index and the IP history; returns the Ctx (for the rule engine) and counters. Commits."""
+    """Rebuild the serial index and the IP history; returns the Ctx (for the rule engine) and counters. Commits.
+    Give it a session with expire_on_commit=False (scheduler._correlate): the Ctx keeps the rows it loaded for the rules,
+    and expired rows would cost one SELECT per attribute read (8 000 at 3 000 VMs)."""
     started = time.monotonic()
-    # The Ctx keeps the rows it loaded for the rules: they must not expire on the commits below, or every attribute read
-    # becomes one SELECT per row (8 000 at 3 000 VMs).
-    db.expire_on_commit = False
     c = load(db, now)
     c.serials, c.junk = serial_rows(c)
     counts = _write_serials(db, c, c.serials)
@@ -340,11 +345,3 @@ def build(db: Session, now: Optional[dt.datetime] = None) -> Tuple[Ctx, Dict[str
     c.bindings = db.query(IpBinding).filter((IpBinding.ended_at.is_(None)) | (IpBinding.ended_at >= since)).all()
     counts.update({"serials": len(c.serials), "ms": round((time.monotonic() - started) * 1000)})
     return c, counts
-
-
-def bindings_by_ci(bindings) -> Dict[int, List[Any]]:
-    out: Dict[int, List[Any]] = defaultdict(list)
-    for b in bindings:
-        if b.ci_id is not None:
-            out[b.ci_id].append(b)
-    return out

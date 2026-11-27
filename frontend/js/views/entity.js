@@ -51,7 +51,7 @@ async function renderEntityView() {
   if (eb) { eb.textContent = 'Kiểm kê'; eb.hidden = false; }
   document.title = `${d.name} — Infra Capacity Ops Management`;
   const body = { host: entityHostHtml, vm: entityVmHtml, server: entityServerHtml, datastore: entityDatastoreHtml, ci: entityCiHtml }[p.type](d)
-    + (p.type === 'vm' && typeof epVmHtml === 'function' ? epVmHtml(d.ci && d.ci.sophos) : '');
+    + (p.type === 'vm' ? epVmHtml(d.ci && d.ci.sophos) : '');
   // Where am I: the card has no menu entry of its own — show the path back and mark Kiểm kê in the sidebar.
   const typeLabel = { host: 'Host', vm: 'VM', server: 'Máy chủ vật lý', datastore: 'Datastore', ci: 'Đối tượng' }[p.type] || 'Đối tượng';
   mount.innerHTML = `<nav class="en-crumbs" aria-label="Vị trí"><button class="btn btn-ghost btn-sm" type="button" data-en-back aria-label="Quay lại"><i data-lucide="arrow-left"></i><span class="en-back-t">Quay lại</span></button>
@@ -61,7 +61,7 @@ async function renderEntityView() {
   const back = mount.querySelector('[data-en-back]');
   if (back) back.onclick = () => { if (history.length > 1) history.back(); else location.hash = '#/assets'; };
   refreshIcons();
-  if (typeof xcBindActions === 'function') xcBindActions(mount, () => renderEntityView());   // Đối soát: Bỏ qua… / Đã xử lý
+  xcBindActions(mount, () => renderEntityView());   // Đối soát: Bỏ qua… / Đã xử lý
   enTabs(mount, p.tab || 'overview');
   const ciId = d.ci && d.ci.id;
   if (p.type === 'ci' && d.type === 'cluster') hsIntoEntity(mount, { ci: d.id });
@@ -86,13 +86,13 @@ async function renderEntityView() {
    Sections added later (timeline, health score) take their tab through the same call; an unknown heading stays in Tổng quan. */
 const EN_TABS = [['overview', 'Tổng quan'], ['events', 'Sự kiện & thay đổi'], ['config', 'Cấu hình & tuân thủ'], ['inventory', 'Tài sản & liên kết']];
 const EN_TAB_OF = [[/^(Timeline|Thay đổi|Yêu cầu ServiceDesk)/, 'events'], [/^(Cấu hình|Phát hiện compliance|Dell OME)/, 'config'],
-  [/^(VM trên|Liên kết|Bảo hành|Thiết bị|Host ảo hoá|Host trong|Volume|Định danh|Mạng \/ IP|Linh kiện)/, 'inventory']];
+  [/^(VM trên|Liên kết|Bảo hành|Thiết bị|Host ảo hoá|Host trong|Volume)/, 'inventory']];
 function enTabs(mount, tab) {
   const secs = [...mount.querySelectorAll(':scope > section')];
   secs.forEach(sec => {
     const h = sec.querySelector('.panel-title');
     const t = h ? (EN_TAB_OF.find(([re]) => re.test(h.textContent.trim())) || [])[1] : '';
-    sec.dataset.enTab = t || 'overview';
+    sec.dataset.enTab = sec.dataset.enTab || t || 'overview';      // a section may declare its tab (data-en-tab)
   });
   const used = EN_TABS.filter(([k]) => secs.some(s2 => s2.dataset.enTab === k));
   const old = mount.querySelector('.en-tabs');
@@ -337,7 +337,7 @@ function entityServerHtml(d) {
       ${enDl([['Serial / Service Tag', esc(d.serial)], ['Hãng', enVal(d.vendor)], ['Model', enVal(d.model)],
               ['Nguồn ghi nhận', esc(d.origins.map(o => src[o] || o).join(', ') || '—')]])}
     </section>
-    ${typeof xcDeviceHtml === 'function' ? xcDeviceHtml(d.xcheck) : ''}
+    ${xcDeviceHtml(d.xcheck)}
     ${enOmeHtml(d.ome)}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Host ảo hoá chạy trên máy (${esc(d.hosts.length)})</div>${hosts}</section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Thiết bị Data Center</div>${assets}</section>

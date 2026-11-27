@@ -257,9 +257,12 @@ class Toolbox:
         out = [{**{k: v for k, v in owners.out(s, counts.get(s.id, 0)).items() if k in keep}, "so_vm": counts.get(s.id, 0)}
                for s in rows[:MAX_LIST]]
         if len(rows) <= 3:                       # a precise question: add the shared system profile (owners/profile.py)
+            from .features import get_features
             from .owners import profile
+            from .services.entities import _spend_ok
+            spend_ok = _spend_ok(self.user, get_features(self.db))
             for o, s in zip(out, rows):
-                p = profile.build(self.db, s.id)
+                p = profile.build(self.db, s.id, spend_ok)
                 o["tinh_trang"] = {"muc": p["level"], "dem": p["counts"],
                                    "theo_mang": [{"mang": f["label"], "muc": f["level"], "so_muc": f["count"]} for f in p["facets"]]}
         return {"tong": len(rows[:MAX_LIST]), "rut_gon": len(rows) > MAX_LIST, "he_thong": out}

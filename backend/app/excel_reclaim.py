@@ -4,6 +4,7 @@ from typing import Any, Dict
 from openpyxl import Workbook
 
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
+from .shared.text import vn_num
 
 
 def build_xlsx(d: Dict[str, Any]) -> bytes:
@@ -11,7 +12,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     ws = wb.active
     ws.title = "Đề xuất"
     row = _sheet_title(ws, "Thu hồi tài nguyên — tiết kiệm mỗi tháng (đ)",
-                       f"{d['total']['count']} đề xuất · {d['total']['saving']:,} đ / tháng theo đơn giá showback năm {d['year']}".replace(",", "."), 10)
+                       f"{d['total']['count']} đề xuất · {vn_num(d['total']['saving'])} đ / tháng theo đơn giá showback năm {d['year']}", 10)
     _write_rows(ws, row, ["Đề xuất", "Mã đối soát", "VM", "IP", "vCenter", "Hệ thống", "Owner", "Lý do", "vCPU sau", "Tiết kiệm / tháng (đ)"],
                 [[r["kindLabel"], r["code"], r["vm"], r["ip"], r["vcenterKey"],
                   f"{r['system']['code']} — {r['system']['name']}" if r["system"] else "", (r["system"] or {}).get("ownerEmail"),

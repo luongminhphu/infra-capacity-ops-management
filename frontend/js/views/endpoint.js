@@ -6,8 +6,7 @@ const EP_HEALTH = { good: 'Tốt', suspicious: 'Đáng ngờ', bad: 'Xấu', unk
 const epState = { q: '' };
 
 function epVm(v) {
-  if (!v) return '<span class="muted-sub">không khớp VM nào</span>';
-  return `<a class="entity-link" href="${esc(uiEntityHref('ci', v.name, '', v.id))}">${esc(v.name)}</a>${v.ip ? ` <span class="muted-sub mono">${esc(v.ip)}</span>` : ''}`;
+  return v ? xcCiLink(v) : '<span class="muted-sub">không khớp VM nào</span>';
 }
 
 async function renderEndpointView() {

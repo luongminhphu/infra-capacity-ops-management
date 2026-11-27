@@ -604,9 +604,9 @@ def warranty_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
     """Dell warranty (OME) ↔ Opex reconciliation (hardware/warranty.py), one item per case with its codes."""
     from .hardware import warranty
     by_case: Dict[str, List[Dict[str, Any]]] = {}
-    from .correlation.models import XcheckFinding
-    ignored = {c for (c,) in db.query(XcheckFinding.code).filter(XcheckFinding.state == "ignored",
-                                                                  XcheckFinding.rule.in_(("S10", "S11", "S12", "S13")))}
+    from .correlation.rules import WARRANTY_RULE
+    from .correlation.service import ignored_codes
+    ignored = ignored_codes(db, WARRANTY_RULE.values())
     for f in warranty.reconcile(db, today):
         if f["code"] not in ignored:            # "Bỏ qua" on Đối soát dữ liệu (S10–S13) hides it here too
             by_case.setdefault(f["case"], []).append(f)
@@ -633,9 +633,9 @@ def xcheck_items(db: Session) -> List[Dict[str, Any]]:
     """Đối soát dữ liệu (correlation/, đợt E): open findings except "thông tin" and the 4 warranty cases (source asset)."""
     from .cmdb.models import Ci
     from .correlation.models import XcheckFinding
-    from .correlation.rules import RULES
+    from .correlation.rules import RULES, WARRANTY_RULE
     rows = (db.query(XcheckFinding).filter(XcheckFinding.state == "open", XcheckFinding.level != "info",
-                                           ~XcheckFinding.rule.in_(("S10", "S11", "S12", "S13")))
+                                           ~XcheckFinding.rule.in_(list(WARRANTY_RULE.values())))
             .order_by(XcheckFinding.rule, XcheckFinding.code).all())
     cis = {cid: (t, k) for cid, t, k in db.query(Ci.id, Ci.type, Ci.source_key).filter(
         Ci.id.in_({r.ci_id for r in rows if r.ci_id} or {-1}))}

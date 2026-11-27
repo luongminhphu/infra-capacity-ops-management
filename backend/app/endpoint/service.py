@@ -1,6 +1,6 @@
 """Sức khoẻ hạ tầng → Bảo vệ endpoint (đợt E7): one source of numbers for the page, PDF, Excel, inbox and ISO A.8.7."""
 import datetime as dt
-import json
+from ..cmdb.query import parse_attrs
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
@@ -15,33 +15,37 @@ STALE_DAYS = 7
 
 
 def _vm_cis(db: Session) -> Dict[str, Dict[str, Any]]:
-    """endpoint id → {id, name, ip} of the VM the CI build matched it to (attrs.sophos), IPs in one query."""
+    """endpoint id → {id, key, name, vcenterKey, ip} of the VM the CI build matched it to (attrs.sophos); IP from vm_ip
+    like every VM list (CLAUDE.md rule 9)."""
+    from .. import vm_ip
     from ..cmdb.models import Ci
-    from ..correlation.service import _cis
     out = {}
-    for cid, name, attrs in db.query(Ci.id, Ci.name, Ci.attrs).filter(Ci.type == "vm", Ci.status == "active",
-                                                                     Ci.attrs.like('%"sophos"%')):
-        s = json.loads(attrs or "{}").get("sophos") or {}
+    for cid, key, name, attrs in db.query(Ci.id, Ci.source_key, Ci.name, Ci.attrs).filter(
+            Ci.type == "vm", Ci.status == "active", Ci.attrs.like('%"sophos"%')):
+        a = parse_attrs(attrs)
+        s = a.get("sophos") or {}
         if s.get("endpointId"):
-            out[s["endpointId"]] = {"id": cid, "name": name, "matchedBy": s.get("matchedBy")}
-    ips = _cis(db, [v["id"] for v in out.values()])
-    for v in out.values():
-        v["ip"] = (ips.get(v["id"]) or {}).get("ip")
+            out[s["endpointId"]] = {"id": cid, "key": key, "name": name, "vcenterKey": a.get("vcenterKey") or "",
+                                    "matchedBy": s.get("matchedBy")}
+    vm_ip.attach(db, list(out.values()), vm_key="name")
     return out
 
 
 def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     from ..correlation.models import XcheckFinding
-    from ..correlation.service import _cis, scope_ci_ids
+    from ..correlation.service import ci_brief, scope_ci_ids
     now = now or dt.datetime.utcnow()
-    keys = [c.key for c in get_settings().endpoint()]
-    states = db.query(EpSourceState).filter(EpSourceState.source_key.in_(keys or [""])).all()
+    keys = [c.key for c in get_settings().endpoint()] or [""]
+    states = db.query(EpSourceState).filter(EpSourceState.source_key.in_(keys)).all()
     vm_of = _vm_cis(db)
     scope = scope_ci_ids(db, osc)
+
+    def shown(vm) -> bool:                         # owner filter: only endpoints of a VM in scope
+        return scope is None or (vm is not None and vm["id"] in scope)
     rows = []
-    for e in db.query(EpEndpoint).filter(EpEndpoint.source_key.in_(keys or [""])).order_by(EpEndpoint.hostname):
+    for e in db.query(EpEndpoint).filter(EpEndpoint.source_key.in_(keys)).order_by(EpEndpoint.hostname):
         vm = vm_of.get(e.endpoint_id)
-        if scope is not None and (vm is None or vm["id"] not in scope):
+        if not shown(vm):
             continue
         stale = bool(e.last_seen_at and e.last_seen_at < now - dt.timedelta(days=STALE_DAYS))
         level = HEALTH_LEVEL.get(e.health, "warn")
@@ -52,14 +56,14 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
                      "lastSeenAt": to_iso_utc(e.last_seen_at), "stale": stale, "vm": vm, "sourceKey": e.source_key})
     since = now - dt.timedelta(days=30)
     alerts = []
-    for a in db.query(EpAlert).filter(EpAlert.source_key.in_(keys or [""]), EpAlert.raised_at >= since).order_by(EpAlert.raised_at.desc()).limit(500):
+    for a in db.query(EpAlert).filter(EpAlert.source_key.in_(keys), EpAlert.raised_at >= since).order_by(EpAlert.raised_at.desc()).limit(500):
         vm = vm_of.get(a.endpoint_id or "")
-        if scope is not None and (vm is None or vm["id"] not in scope):
+        if not shown(vm):
             continue
         alerts.append({"alertId": a.alert_id, "at": to_iso_utc(a.raised_at), "severity": a.severity, "level": SEV_LEVEL[a.severity],
                        "category": a.category, "type": a.type, "description": a.description, "hostname": a.hostname, "vm": vm})
     unprot = db.query(XcheckFinding).filter(XcheckFinding.state == "open", XcheckFinding.rule == "P01").all()
-    cis = _cis(db, [f.ci_id for f in unprot])
+    cis = ci_brief(db, [f.ci_id for f in unprot])
     missing = [{"code": f.code, "level": f.level, "title": f.title, "vm": cis.get(f.ci_id)} for f in unprot
                if scope is None or f.ci_id in scope]
     servers = len([r for r in rows if r["vm"]])
@@ -69,7 +73,7 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
            "tamperOff": sum(1 for r in rows if r["tamper"] is False), "stale": sum(1 for r in rows if r["stale"]),
            "alerts7d": sum(1 for a in alerts if a["at"] and a["at"] >= to_iso_utc(now - dt.timedelta(days=7))),
            "alertsHigh": sum(1 for a in alerts if a["severity"] == "high")}
-    return {"configured": bool(keys), "kpi": kpi, "endpoints": rows, "alerts": alerts, "missing": missing,
+    return {"configured": keys != [""], "kpi": kpi, "endpoints": rows, "alerts": alerts, "missing": missing,
             "sources": [{"key": s.source_key, "name": s.name, "capturedAt": to_iso_utc(s.captured_at), "lastError": s.last_error,
                          "tenants": s.tenants} for s in states]}
 
@@ -81,9 +85,7 @@ def inbox_items(db: Session, now: Optional[dt.datetime] = None) -> List[Dict[str
     keys = [c.key for c in get_settings().endpoint()]
     if not keys:
         return []
-    from ..cmdb.models import Ci
     vm_of = _vm_cis(db)
-    key_of = dict(db.query(Ci.id, Ci.source_key).filter(Ci.id.in_([v["id"] for v in vm_of.values()] or [-1])))
     by_ep: Dict[str, List[EpAlert]] = {}
     for a in db.query(EpAlert).filter(EpAlert.source_key.in_(keys), EpAlert.raised_at >= now - dt.timedelta(days=7),
                                       EpAlert.severity.in_(("high", "medium"))).order_by(EpAlert.raised_at.desc()):
@@ -95,6 +97,6 @@ def inbox_items(db: Session, now: Optional[dt.datetime] = None) -> List[Dict[str
         host = al[0].hostname or ep
         out.append(item("endpoint", worst, _key("ep", ep, worst, len(al)), f"{host}: {len(al)} cảnh báo Sophos trong 7 ngày",
                         al[0].description or "", page="infra-endpoint", query=f"q={host}", alert_key=_key("ep", ep),
-                        ci={"type": "vm", "key": key_of.get(vm["id"])} if vm and key_of.get(vm["id"]) else None,
+                        ci={"type": "vm", "key": vm["key"]} if vm else None,
                         events=[_event(SEV_LEVEL[a.severity], a.description or a.type or "", at=to_iso_utc(a.raised_at)) for a in al]))
     return out

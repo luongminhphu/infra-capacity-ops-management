@@ -350,9 +350,7 @@ def apply_input(row: DataSource, data: Dict[str, Any], creating: bool) -> None:
     elif kind == "sophos":
         from .endpoint import API_HOST
         row.api_key_enc = None
-        if row.host != API_HOST or row.port != 443:      # the secret only ever goes to Sophos (sophos.py fixes the hosts)
-            raise SourceError(f"Sophos Central dùng địa chỉ cố định {API_HOST}, cổng 443.")
-        row.verify_ssl = True
+        row.host, row.port, row.verify_ssl = API_HOST, 443, True     # fixed: the secret only ever goes to Sophos
         try:
             timeout = max(10, min(int(data.get("timeout") or _opts(row).get("timeout") or 60), 300))
         except (TypeError, ValueError):

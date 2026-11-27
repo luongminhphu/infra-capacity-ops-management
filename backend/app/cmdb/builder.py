@@ -118,7 +118,7 @@ def _datastores(db: Session, g: Graph, vcs: Dict[str, str]) -> Dict[Tuple[str, s
     vol_ci: Dict[Tuple[str, str, str], Identity] = {}
     for src, a in arrays.items():
         arr = g.ci("storage_array", "storage", src, a.name or src, {"vendor": a.vendor, "model": a.model})
-        for ctl in json.loads(getattr(a, "controllers", None) or "[]"):     # controller / node serials (đợt E1)
+        for ctl in json.loads(a.controllers or "[]"):     # controller / node serials (đợt E1)
             g.key(arr, "serial", usable_serial(ctl.get("serial")))
     for v in db.query(StorageVolumeState).filter(StorageVolumeState.source_key.in_(list(arrays) or [""])):
         ident = g.ci("storage_volume", "storage", f"{v.source_key}:{v.container or ''}:{v.name}", v.name,
