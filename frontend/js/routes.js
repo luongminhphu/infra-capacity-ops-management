@@ -43,6 +43,8 @@ const PAGES = [
       desc: 'CPU ready, co-stop, balloon, swap và độ trễ disk của VM / host (QueryPerf, 15 phút gần nhất mỗi lần đồng bộ); cluster có nhiều VM nghẽn.', scope: [] },
     { id: 'infra-lifecycle', view: 'lifecycle', icon: 'shield-half', label: 'Vòng đời & bản vá', title: 'Cấu hình & bản vá — vòng đời & bản vá',
       desc: 'ESXi / vCenter hết hỗ trợ (EoGS), bản tin bảo mật VMSA chưa vá theo build, chứng chỉ TLS của mọi nguồn sắp hết hạn.', scope: [] },
+    { id: 'infra-endpoint', view: 'endpoint', icon: 'shield-check', label: 'Bảo vệ endpoint', title: 'Sức khoẻ hạ tầng — bảo vệ endpoint',
+      desc: 'Sophos Central: VM máy chủ có / thiếu agent, sức khoẻ agent, tamper protection, cảnh báo mã độc 30 ngày.', scope: ['owner'] },
     { id: 'hardware', view: 'hardware', icon: 'server-cog', label: 'Máy chủ Dell (OME)', title: 'Sức khoẻ hạ tầng — máy chủ Dell (OME)',
       desc: 'Máy chủ Dell trong OpenManage Enterprise: trạng thái, linh kiện, ổ đĩa dự báo hỏng, firmware so baseline, bảo hành Dell ↔ Opex.', scope: ['owner'] },
     { id: 'incidents', view: 'incidents', icon: 'siren', label: 'Sự cố', title: 'Sự cố',
@@ -170,7 +172,7 @@ const MENU = [
       ['dashboard', '', 'Tổng quan'], ['compliance', 'compliance', 'Phát hiện'], ['history', 'trends', 'Xu hướng & biến động'], ['cap-contention', 'contention', 'Nghẽn tài nguyên']] },
     { key: 'health', label: 'Sức khoẻ hạ tầng', icon: 'activity', tabs: [
       ['infra-ds', '', 'Datastore'], ['infra-snap', 'snapshots', 'Snapshot VM'], ['infra-alarm', 'alarms', 'Alarm vCenter'], ['infra-storage', 'storage', 'Mảng lưu trữ'],
-      ['infra-health', 'hosts', 'Cảm biến host'], ['hardware', 'servers', 'Máy chủ Dell (OME)']] },
+      ['infra-health', 'hosts', 'Cảm biến host'], ['hardware', 'servers', 'Máy chủ Dell (OME)'], ['infra-endpoint', 'endpoint', 'Bảo vệ endpoint']] },
     { key: 'backup', label: 'Backup & DR', icon: 'database-backup', tabs: [
       ['bk-overview', '', 'Tổng quan'], ['bk-clients', 'clients', 'Client & RPO'], ['bk-jobs', 'jobs', 'Job backup'], ['bk-schedule', 'schedule', 'Tuân thủ lịch'],
       ['bk-coverage', 'coverage', 'Độ phủ VM'], ['bk-size', 'size', 'Dung lượng'], ['bk-storage', 'storage', 'Lưu trữ backup'], ['bk-dr', 'dr', 'Khôi phục & DR']] },
@@ -265,6 +267,7 @@ const VIEWS = {
   xcheck: { section: '#viewXcheck', render: () => callIf('renderXcheckView') },
   iplookup: { section: '#viewIpLookup', render: () => callIf('renderIpLookupView') },
   hardware: { section: '#viewHardware', render: () => callIf('renderHardwareView') },
+  endpoint: { section: '#viewEndpoint', render: () => callIf('renderEndpointView') },
   configaudit: { section: '#viewConfigAudit', render: () => callIf('renderConfigAuditView') },
   lifecycle: { section: '#viewLifecycle', render: () => callIf('renderLifecycleView') },
   contention: { section: '#viewContention', render: () => callIf('renderContentionView') },

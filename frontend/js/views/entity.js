@@ -50,7 +50,8 @@ async function renderEntityView() {
   const eb = $('#pageGroup');
   if (eb) { eb.textContent = 'Kiểm kê'; eb.hidden = false; }
   document.title = `${d.name} — Infra Capacity Ops Management`;
-  const body = { host: entityHostHtml, vm: entityVmHtml, server: entityServerHtml, datastore: entityDatastoreHtml, ci: entityCiHtml }[p.type](d);
+  const body = { host: entityHostHtml, vm: entityVmHtml, server: entityServerHtml, datastore: entityDatastoreHtml, ci: entityCiHtml }[p.type](d)
+    + (p.type === 'vm' && typeof epVmHtml === 'function' ? epVmHtml(d.ci && d.ci.sophos) : '');
   // Where am I: the card has no menu entry of its own — show the path back and mark Kiểm kê in the sidebar.
   const typeLabel = { host: 'Host', vm: 'VM', server: 'Máy chủ vật lý', datastore: 'Datastore', ci: 'Đối tượng' }[p.type] || 'Đối tượng';
   mount.innerHTML = `<nav class="en-crumbs" aria-label="Vị trí"><button class="btn btn-ghost btn-sm" type="button" data-en-back aria-label="Quay lại"><i data-lucide="arrow-left"></i><span class="en-back-t">Quay lại</span></button>

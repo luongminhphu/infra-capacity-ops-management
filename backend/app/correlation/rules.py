@@ -560,3 +560,79 @@ def x03(c, p):
 
 
 GROUP_LABELS = {"serial": "Theo serial", "ip": "Theo IP", "chain": "Theo chuỗi liên kết", "endpoint": "Bảo vệ endpoint"}
+
+
+# ---------------------------------------------------------------- P: endpoint protection (Sophos, E7)
+APPLIANCE_WORDS = ("vcsa", "vcenter", "nsx", "vrops", "vrli", "aria", "ome", "netbackup", "nbu-appliance", "esxi")
+SERVER_OS = ("windows", "linux", "rhel", "red hat", "centos", "ubuntu", "debian", "suse", "oracle", "rocky", "alma")
+
+
+def _protected_vm(c, vm) -> bool:
+    """A server VM that should carry an agent: Windows / Linux, not a vendor appliance (Photon OS or a known name)."""
+    name = (vm.get("vm") or "").lower()
+    os_ = " ".join(str(vm.get(k) or "") for k in ("guestFullName", "toolsGuestFullName", "guestId")).lower()
+    if "photon" in os_ or any(w in name for w in APPLIANCE_WORDS):
+        return False
+    return any(w in os_ for w in SERVER_OS)
+
+
+def _ep_vm(c, e):
+    return c.endpoint_ci.get(e.endpoint_id)
+
+
+@rule("P01", "VM chưa có bảo vệ endpoint", "bad", ("endpoint", "virtualization"), {"days": 7}, group="endpoint")
+def p01(c, p):
+    if not c.configured.get("endpoint"):
+        return []
+    limit = c.now - _days(p, 7)
+    covered = set(c.endpoint_ci.values())
+    out = []
+    for v in c.vms:
+        ci = c.uuid_ci.get(str(v.get("instanceUuid") or "").lower())
+        first = (c.cis.get(ci) or {}).get("firstSeen")
+        if not ci or ci in covered or not v.get("isPoweredOn") or not _protected_vm(c, v) or (first and first > limit):
+            continue
+        crit = (c.systems.get(ci) or {}).get("criticality")
+        level = "crit" if crit is not None and crit <= 2 else "bad"
+        out.append(Finding("P01", "ci", str(ci), level, f"VM {v['vm']} ({v.get('ipAddress') or 'không có IP'}) đang chạy nhưng không có agent Sophos",
+                           [ev("Ảo hoá", "HĐH", v.get("guestFullName") or v.get("guestId")),
+                            ev("Hệ thống", "mức", crit if crit is not None else "chưa gán")], ci))
+    return out
+
+
+@rule("P02", "Agent Sophos không khoẻ", "bad", ("endpoint",), group="endpoint")
+def p02(c, p):
+    return [Finding("P02", "ci", e.endpoint_id, "bad" if e.health == "bad" else "warn",
+                    f"{e.hostname or e.endpoint_id}: Sophos báo sức khoẻ {'xấu' if e.health == 'bad' else 'đáng ngờ'}"
+                    f" (dịch vụ {e.health_services or '—'}, mối đe doạ {e.health_threats or '—'})",
+                    [ev("Sophos", "health", e.health), ev("Sophos", "threats", e.health_threats)], _ep_vm(c, e))
+            for e in c.endpoints if e.health in ("bad", "suspicious")]
+
+
+@rule("P03", "Tamper protection tắt", "bad", ("endpoint",), group="endpoint")
+def p03(c, p):
+    return [Finding("P03", "ci", e.endpoint_id, "bad", f"{e.hostname or e.endpoint_id}: tamper protection đang tắt — agent có thể bị gỡ",
+                    [ev("Sophos", "tamperProtectionEnabled", "false")], _ep_vm(c, e))
+            for e in c.endpoints if e.tamper_protection is False]
+
+
+@rule("P04", "Agent Sophos mất liên lạc", "warn", ("endpoint", "virtualization"), {"days": 7}, group="endpoint")
+def p04(c, p):
+    limit = c.now - _days(p, 7)
+    out = []
+    for e in c.endpoints:
+        ci = _ep_vm(c, e)
+        if ci and _on(c, ci) and e.last_seen_at and e.last_seen_at < limit:
+            out.append(Finding("P04", "ci", e.endpoint_id, "warn",
+                               f"{e.hostname}: VM đang bật nhưng agent Sophos không liên lạc từ {e.last_seen_at.strftime('%d/%m/%Y')}",
+                               [ev("Sophos", "lastSeenAt", e.last_seen_at.isoformat())], ci))
+    return out
+
+
+@rule("P05", "Endpoint không có trong hạ tầng", "warn", ("endpoint", "virtualization"), {"days": 30}, group="endpoint")
+def p05(c, p):
+    limit = c.now - _days(p, 30)
+    return [Finding("P05", "ci", e.endpoint_id, "warn" if e.type == "server" else "info",
+                    f"Sophos có {e.hostname or e.endpoint_id} nhưng không VM / host nào khớp quá {p.get('days', 30)} ngày — máy đã xoá hay ngoài ảo hoá?",
+                    [ev("Sophos", "hostname", e.hostname), ev("Sophos", "loại", e.type)])
+            for e in c.endpoints if not _ep_vm(c, e) and e.first_seen and e.first_seen <= limit]

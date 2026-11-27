@@ -28,7 +28,7 @@ LEVEL_RANK = {k: i for i, k in enumerate(LEVELS)}
 LEVEL_LABELS = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO DÕI", "task": "Chờ xử lý", "info": "Thông tin"}
 SOURCE_LABELS = {      # sidebar order (Vận hành → Quy hoạch → Danh mục → Tài chính): home cards follow it
     "capacity": "Capacity", "contention": "Nghẽn tài nguyên",
-    "datastore": "Datastore", "snapshot": "Snapshot VM", "alarm": "Alarm vCenter", "storage": "Mảng lưu trữ", "health": "Cảm biến host",
+    "datastore": "Datastore", "snapshot": "Snapshot VM", "alarm": "Alarm vCenter", "storage": "Mảng lưu trữ", "health": "Cảm biến host", "endpoint": "Bảo vệ endpoint",
     "hardware": "Máy chủ Dell (OME)", "backup": "Backup", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
     "license": "License", "xcheck": "Đối soát dữ liệu", "asset": "Thiết bị Data Center", "system": "Hệ thống & Owner", "review": "Rà soát owner",
     "spend": "Ngân sách & hợp đồng"}
@@ -620,6 +620,12 @@ def warranty_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
     return out
 
 
+def endpoint_items(db: Session) -> List[Dict[str, Any]]:
+    """Bảo vệ endpoint (Sophos Central, đợt E7): endpoint/service.inbox_items."""
+    from .endpoint.service import inbox_items
+    return inbox_items(db)
+
+
 XCHECK_PER_CI = ("S14", "X01", "P01", "P02")       # one item per machine (CI for the event store); other rules grouped
 
 
@@ -756,7 +762,7 @@ PROVIDERS: List[Tuple[str, Callable[..., List[Dict[str, Any]]], bool]] = [
     ("license", license_items, True), ("spend", spend_items, True), ("system", system_items, False),
     ("review", review_items, True), ("hardware", hardware_items, False), ("config", config_items, False),
     ("lifecycle", lifecycle_items, False), ("contention", contention_items, False),
-    ("dr", dr_items, False), ("xcheck", xcheck_items, False),
+    ("dr", dr_items, False), ("xcheck", xcheck_items, False), ("endpoint", endpoint_items, False),
 ]
 
 _cache: Dict[str, Any] = {"at": 0.0, "items": None, "errors": []}

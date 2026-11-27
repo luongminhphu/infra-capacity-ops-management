@@ -8,6 +8,21 @@ Trạng thái: **chờ chủ sản phẩm duyệt mục 9** (câu hỏi mở). M
 vào quy tắc 1, chỉ đọc thêm thuộc tính hoặc endpoint GET đang dùng trong cùng phiên. E7 thêm **một** ngoại lệ:
 `POST https://id.sophos.com/api/v2/oauth2/token` để lấy token (không thay đổi gì trên Sophos), ghi vào quy tắc 1 trong cùng PR.
 
+## Trạng thái triển khai (28/11/2026)
+
+E1–E7 đã làm trên nhánh `claude/sweet-archimedes-gfmwaz` (mỗi PR một commit). Câu hỏi mục 9 lấy theo phương án đề xuất:
+`guest.net` đọc cho mọi VM; giữ mã `W…`; cài đặt ở Cài đặt → Cảnh báo, trang ở Kiểm kê; Discord `xcheck` tắt, `endpoint` bật từ
+VƯỢT NGƯỠNG; Proxmox guest agent **chưa** làm. Chỗ khác so với thiết kế bên dưới:
+
+| Mục | Thiết kế | Đã làm | Lý do |
+|---|---|---|---|
+| Δ3 | CI `storage_controller` | **Không** thêm loại CI: serial controller là khoá `serial` trên CI `storage_array` + dòng `serial_index` `storage_controller`; DC asset loại `storage` ghép mảng theo serial | Tránh sửa CHECK `ci.type`, phân tích tác động, nhãn giao diện cho cùng kết quả |
+| Δ4 | `hw_device_inventory.ship_date` | `hw_warranty.ship_date` | Ngày giao hàng nằm trong cùng dòng Warranties của OME |
+| 4.1 | OME `DeviceManagement` → `net_iface` | Không: IP iDRAC lấy thẳng `hw_device_state.idrac_ip`; IP storage từ `nfs_endpoints`; client backup là IP từ sổ CI | `net_iface` chỉ còn NIC hypervisor + Sophos |
+| 5.4 | JSON cài đặt một khoá | Mỗi quy tắc một dòng `app_settings` `xcheck.rule.<mã>` | `app_settings.value` chỉ 255 ký tự |
+| P01 | VM bật > 7 ngày | VM có CI từ > 7 ngày (không có thời điểm bật thật) | DEMO mới dựng sẽ chưa có P01 trong 7 ngày đầu |
+| E5 | `/devices` phân trang SQL | Lọc trong Python trên chỉ mục serial (vài nghìn dòng) | Ma trận cần gộp nhiều nguồn mỗi serial |
+
 ---
 
 ## 1. Điểm khác so với TK (do code đã thay đổi sau 20/11)

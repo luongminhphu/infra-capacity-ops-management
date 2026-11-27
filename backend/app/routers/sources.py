@@ -22,7 +22,8 @@ router = APIRouter(prefix="/api/admin/sources", tags=["sources"])
 # Status of every source for any signed-in user (top bar) + "Đồng bộ ngay" for every source (admin).
 status_router = APIRouter(prefix="/api/sources", tags=["sources"])
 FAMILY_OF_KIND = {"vcenter": "virtualization", "proxmox": "virtualization", "nutanix": "virtualization", "netbackup": "backup",
-                  "pure": "storage", "netapp": "storage", "ome": "hardware", "gestioip": "ipam", "sdp": "itsm"}
+                  "pure": "storage", "netapp": "storage", "ome": "hardware", "gestioip": "ipam", "sdp": "itsm",
+                  "sophos": "endpoint"}
 
 
 @status_router.get("/status")
@@ -47,6 +48,8 @@ def _sync_task(fam: str, cfg, settings):
         return lambda: scheduler._sync_ipam_task(cfg)
     if fam == "itsm":
         return lambda: scheduler._sync_itsm_task(cfg, force=True)
+    if fam == "endpoint":
+        return lambda: scheduler._sync_endpoint_task(cfg)
     return lambda: scheduler._sync_ome_task(cfg)
 
 

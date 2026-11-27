@@ -174,5 +174,5 @@ def test_one_name_per_feature_across_menu_pages_and_inbox():
                 assert label == tab and tab.lower() in title.lower(), (pid, label, title, tab)
     own_tab = {"datastore": "infra-ds", "snapshot": "infra-snap", "alarm": "infra-alarm", "health": "infra-health",
                "storage": "infra-storage", "hardware": "hardware", "config": "infra-config", "lifecycle": "infra-lifecycle",
-               "contention": "cap-contention", "dr": "bk-dr", "xcheck": "assets-xcheck"}
+               "contention": "cap-contention", "dr": "bk-dr", "xcheck": "assets-xcheck", "endpoint": "infra-endpoint"}
     assert {s: inbox.SOURCE_LABELS[s] for s in own_tab} == {s: tabs[p] for s, p in own_tab.items()}

@@ -142,7 +142,8 @@ def card_extras(db: Session, user: User, c: Optional[Ci]) -> Optional[Dict[str, 
     d = get_ci(db, user, c.id)
     imp = impact(db, user, c.id, "down")
     return {"id": c.id, "status": c.status, "keys": d["keys"], "links": d["links"], "linksTruncated": d["linksTruncated"],
-            "impact": {k: imp[k] for k in ("total", "counts", "weak", "truncated")}}
+            "impact": {k: imp[k] for k in ("total", "counts", "weak", "truncated")},
+            "sophos": attrs_of(c).get("sophos")}                        # VM protected by a Sophos agent (đợt E7)
 
 
 def attrs_of(c: Optional[Ci]) -> Dict[str, Any]:

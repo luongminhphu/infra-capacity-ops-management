@@ -108,7 +108,7 @@ def test_demo_ip_conflict_is_visible(db, monkeypatch):
     run = scheduler.sync_vcenter(db, VCenterConfig("vc1", "vc1", "demo", 443, "u", "p", False, demo=True), real)
     assert run.status == "ok"
     fake = NS(vcenters=lambda: [NS(key="vc1", platform="vmware")], netbackups=lambda: [], storages=lambda: [],
-              hardware=lambda: [], cmdb_retire_days=7, metrics_raw_days=real.metrics_raw_days,
+              hardware=lambda: [], endpoint=lambda: [], cmdb_retire_days=7, metrics_raw_days=real.metrics_raw_days,
               poll_interval_minutes=60)
     for mod in (builder, infra, index):
         monkeypatch.setattr(mod, "get_settings", lambda: fake)
@@ -141,7 +141,7 @@ def test_demo_engine_run_has_findings_and_inbox(db, monkeypatch):
     db.add(DcAsset(asset_key="DC-X", category="server", device_id="old-srv", serial="ZZZ9999", serial_key="ZZZ9999", removed=True))
     db.commit()
     fake = NS(vcenters=lambda: [NS(key="vc1", platform="vmware")], netbackups=lambda: [], storages=lambda: [],
-              hardware=lambda: [], cmdb_retire_days=7, metrics_raw_days=real.metrics_raw_days, poll_interval_minutes=60)
+              hardware=lambda: [], endpoint=lambda: [], cmdb_retire_days=7, metrics_raw_days=real.metrics_raw_days, poll_interval_minutes=60)
     for mod in (builder, infra, index, engine):
         monkeypatch.setattr(mod, "get_settings", lambda: fake)
     monkeypatch.setattr(index.source_status, "status_all",

@@ -351,7 +351,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | Nhóm | Báo cáo |
 |---|---|
 | Capacity | Báo cáo Vận hành / Kỹ thuật (PDF), danh sách host & VM (Excel), dữ liệu tổng hợp (CSV) |
-| **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
+| **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
 | Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), Sizing (PDF đầy đủ / rút gọn, Excel, mẫu nhập) |
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel) |
@@ -1158,6 +1158,63 @@ gần nhất**, không chỉ theo nút *Kiểm tra kết nối*:
   - nguồn vừa thêm được đọc ngay sau khi lưu, không phải chờ vòng poll.
 - Trang **Phần cứng** nói rõ nguồn OME nào chưa đồng bộ hoặc đang lỗi (kèm thông báo lỗi), thay vì chỉ hiện 0 máy.
 
+### Đối soát dữ liệu — serial, IP, tài sản (đợt E, Kiểm kê → Đối soát dữ liệu / Tra IP)
+
+Thiết kế: `docs/design/ico-correlation.md` (nghiệp vụ) và `docs/design/ico-correlation-impl.md` (triển khai E1–E7).
+
+- **Thu thêm khoá (chỉ đọc, cùng phiên đang có)**: mọi card mạng của VM (`guest.net`: MAC + mọi IP, bỏ link-local), vmkernel của host
+  (`config.network.vnic` + vai trò management / vMotion / vSAN), mọi NIC VM Nutanix, serial controller Pure (`/hardware`) / node
+  NetApp, ngày giao hàng Dell (`SystemShipDate`). Serial rác (`To Be Filled By O.E.M.`, `Default string`, toàn số 0…) không bao giờ
+  dùng để ghép: trước đây nhiều máy whitebox báo cùng giá trị này bị gom thành một máy chủ vật lý.
+- **Mỗi vòng poll, ở pod leader, ngay sau dựng sổ CI** (bước `xcheck` trong `job_runs`):
+  - *chỉ mục serial*: serial này xuất hiện ở đâu (vCenter, OME, ổ đĩa / PSU / RAM, controller storage, sổ thiết bị DC, Opex, IPAM);
+  - *lịch sử IP*: IP nào thuộc máy nào, từ khi nào đến khi nào (13 tháng). Nguồn đang lỗi không làm đứt lịch sử của nó; IP mất
+    quá 2 chu kỳ poll mới coi là thôi giữ;
+  - *bộ quy tắc*: sinh phát hiện có **mã đối soát** ổn định (vd `I01-3F2A1`), mở / hết / mở lại cùng mã.
+- **Quy tắc** (bật / tắt, ngưỡng ngày ở Cài đặt → Cảnh báo → *Quy tắc đối soát*):
+  - theo serial — S01 thiết bị đang chạy chưa có trong sổ, S02 tài sản không thấy chạy > 30 ngày, S03 đã thanh lý nhưng vẫn chạy
+    (VƯỢT NGƯỠNG), S04 lệch model, S05 một serial nhiều máy, S06 Opex trả bảo hành cho máy không tồn tại, S07 Opex ghi sai host,
+    S08 serial rác, S09 ngày đưa vào dùng lệch ngày giao hàng > 90 ngày, S10–S13 bốn ca bảo hành Dell ↔ Opex (giữ mã `WNOP` /
+    `WOPE` / `WDLE` / `WCRT`), S14 ổ dự báo hỏng còn bảo hành (mở case RMA), S15 linh kiện chuyển máy;
+  - theo IP — I01 xung đột IP, I02 IP quản lý trùng IP khách, I03 IP vừa đổi chủ, I04 client backup theo IP trỏ máy khác,
+    I05 VM bật không báo IP, I07 client backup khớp nhiều VM, I08–I12 so với GestióIP (chưa khai, khai mà không ai dùng, sai tên,
+    sai serial / MAC, ngoài mọi network);
+  - theo chuỗi liên kết — X01 máy hỏng chạy hệ thống mức 1–2, X02 hệ thống quan trọng dồn ≥ 50 % vào một máy, X03 máy không thuộc
+    owner nào; P01–P05 bảo vệ endpoint (mục Sophos dưới đây).
+  - Quy tắc chỉ chạy khi nguồn nó cần đang *Kết nối tốt*; nguồn lỗi thì phát hiện cũ giữ nguyên, không tự “hết”.
+- **Bỏ qua / Đã xử lý**: admin hoặc owner admin (quy tắc Opex S06, S07, S10–S13: thêm vai trò Chi phí từ editor). Bỏ qua cần lý do,
+  mặc định 90 ngày rồi tự mở lại; *Đã xử lý* đóng tay, vòng sau vẫn thấy thì mở lại cùng mã. Có `audit_log`.
+- **Hiển thị**:
+  - Hộp việc nguồn *Đối soát dữ liệu* (gom theo quy tắc; S14 / X01 / P01 / P02 một mục mỗi máy, gắn CI nên vào kho sự kiện và
+    được gom với cảnh báo phần cứng cùng máy); Discord mặc định tắt;
+  - thẻ máy chủ vật lý: khối *Đối soát*, *Định danh & khoá* (nguồn nào báo, lần thấy cuối, khoá mạnh / yếu), *Mạng / IP* (hiện tại
+    + 13 tháng), *Linh kiện*; Ctrl + K tìm theo IP và serial linh kiện;
+  - Kiểm kê → **Đối soát dữ liệu**: ma trận thiết bị × nguồn (● có · — không · ≠ lệch model), KPI *đủ 3 mảnh* (đang chạy + sổ
+    thiết bị + bảo hành), tab phát hiện; **Tra IP**: một IP (kèm *tại thời điểm*) hoặc một dải ≤ /22;
+  - timeline thẻ đối tượng có thêm *Nhận IP / Thôi giữ IP*.
+- **Bí danh serial** (`/api/correlation/aliases`, admin): khi một thiết bị mang hai số ở hai nguồn (Nutanix block ↔ node, lỗi gõ
+  Excel đã xác nhận). Áp dụng ở vòng đồng bộ tới.
+
+### Bảo vệ endpoint — nguồn Sophos Central (đợt E7, Sức khoẻ hạ tầng → Bảo vệ endpoint)
+
+- **Kết nối**: Sophos Central Admin → *Global Settings → API Credentials Management* → tạo credential vai trò **Service Principal
+  Read-Only**. Ở Cài đặt → Nguồn dữ liệu → *+ Sophos Central*: Client ID, Client Secret (lưu mã hoá, không bao giờ trả về). Địa chỉ cố
+  định `api.central.sophos.com`; tài khoản tenant, organization hoặc partner (đọc mọi tenant).
+- **Chỉ đọc**: lời gọi ghi duy nhất là `POST https://id.sophos.com/api/v2/oauth2/token` để lấy token; còn lại GET `/whoami/v1`,
+  `/endpoint/v1/endpoints`, `/common/v1/alerts`. Token chỉ gửi tới `api.central.sophos.com` và vùng dữ liệu dạng
+  `https://api-<vùng>.central.sophos.com` — Sophos trả vùng khác thì dừng. Không gọi cách ly máy, quét, sửa tamper hay xử lý alert.
+  Pod cần ra được `id.sophos.com`, `api.central.sophos.com`, `api-<vùng>.central.sophos.com` cổng 443.
+- **Ghép VM**: theo MAC (mạnh), rồi tên máy, rồi IP — chỉ khi đúng một VM khớp. Thẻ VM có khối *Bảo vệ endpoint (Sophos)*.
+- **Quy tắc**: P01 VM Windows / Linux đang chạy > 7 ngày, không phải appliance, không có agent (VƯỢT NGƯỠNG nếu hệ thống mức 1–2);
+  P02 agent không khoẻ; P03 tắt tamper protection; P04 VM bật nhưng agent mất liên lạc > 7 ngày; P05 endpoint không khớp VM nào
+  > 30 ngày.
+- **Hộp việc nguồn *Bảo vệ endpoint***: mỗi máy có cảnh báo mức cao / trung bình trong 7 ngày (gắn CI của VM → sự kiện / sự cố);
+  Discord mặc định bật từ VƯỢT NGƯỠNG.
+- **Báo cáo** PDF / Excel (độ phủ, VM thiếu agent, agent cần xử lý, cảnh báo 30 ngày) và control **A.8.7 Chống mã độc** trong gói
+  bằng chứng ISO 27001.
+- DEMO: thêm nguồn Sophos Central với *Chế độ DEMO* — agent khớp VM demo, cố ý có VM thiếu agent, 2 agent xấu, 1 tắt tamper, 1 mất
+  liên lạc, 1 endpoint mồ côi và 3 cảnh báo mức cao.
+
 ### Phần cứng — nguồn Dell OpenManage Enterprise (ICO v2 G4a)
 
 ICO đọc máy chủ Dell và sức khoẻ linh kiện từ **một** OpenManage Enterprise 4.x (kind `ome`). OME là nguồn duy nhất cho
@@ -1635,6 +1692,7 @@ Teams markdown, Slack `& < >`, Telegram gửi chữ thường không định d�
   - mỗi control một thư mục, file lấy từ báo cáo sẵn có (không tính lại):
     - **A.5.30**: Khôi phục & DR (PDF + Excel);
     - **A.8.6**: Capacity Vận hành (PDF), Nghẽn tài nguyên, Nhu cầu năm & kế hoạch năm sau (Excel);
+    - **A.8.7**: Bảo vệ endpoint Sophos (PDF + Excel; trạng thái lúc xuất);
     - **A.8.8**: Vòng đời & bản vá;
     - **A.8.9**: Baseline cấu hình (lệch + ngoại lệ đã duyệt);
     - **A.8.13**: Backup 30 ngày (PDF), bản khôi phục được / immutable (Excel);

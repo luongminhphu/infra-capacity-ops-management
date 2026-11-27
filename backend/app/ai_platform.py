@@ -19,7 +19,7 @@ import logging
 import re
 import threading
 import time
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, Optional, Tuple
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -258,12 +258,14 @@ def _known_names(db: Session) -> set:
 
 def _source_names(db: Session) -> set:
     """Names of the other sources an AI fact can carry: datastores, storage arrays / volumes, Dell OME devices, IPAM
-    hostnames (review C1). Each table is optional (module never synced → empty)."""
+    hostnames (review C1), Sophos endpoint hostnames (đợt E7). Each table is optional (module never synced → empty)."""
+    from .endpoint.models import EpEndpoint
     from .hardware.models import HwDeviceState
     from .ipam.models import IpamHost
     from .models import DatastoreState, StorageArrayState, StorageVolumeState
     out: set = set()
-    for col in (DatastoreState.name, StorageArrayState.name, StorageVolumeState.name, HwDeviceState.name, IpamHost.hostname):
+    for col in (DatastoreState.name, StorageArrayState.name, StorageVolumeState.name, HwDeviceState.name, IpamHost.hostname,
+                EpEndpoint.hostname):
         try:
             out |= {n for (n,) in db.query(col).distinct() if n}
         except Exception:  # noqa: BLE001 — table missing on an old install: mask what we know

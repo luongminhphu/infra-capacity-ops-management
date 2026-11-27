@@ -201,6 +201,18 @@ def a59(c: Ctx) -> Dict[str, Any]:
     return {"empty": not camps, "facts": [("Kỳ rà soát owner mở trong kỳ", len(camps))], "files": files}
 
 
+def a87(c: Ctx) -> Dict[str, Any]:
+    from .. import excel_endpoint, report_endpoint
+    from ..endpoint import service as endpoint
+    d = endpoint.report(c.db)
+    k = d["kpi"]
+    return {"empty": not d["configured"],
+            "facts": [("Độ phủ agent trên VM máy chủ (%)", k["coveragePct"] if k["coveragePct"] is not None else "—"),
+                      ("VM máy chủ chưa có agent", k["vmsMissing"]), ("Agent không khoẻ / tắt tamper", k["unhealthy"] + k["tamperOff"]),
+                      ("Cảnh báo mức cao 30 ngày", k["alertsHigh"])],
+            "files": [("Bao_ve_endpoint.pdf", report_endpoint.build_pdf(d, c.user)), ("Bao_ve_endpoint.xlsx", excel_endpoint.build_xlsx(d))]}
+
+
 def _level_text(lv: str) -> str:
     from ..shared.levels import LEVEL_TEXT
     return LEVEL_TEXT.get(lv, "Không xác định")
@@ -212,6 +224,8 @@ CONTROLS: List[Tuple[str, str, str, str, Callable[[Ctx], Dict[str, Any]]]] = [
      "RPO theo mức quan trọng, bản immutable, diễn tập khôi phục, backup và sức khoẻ VCSA.", a530),
     ("A.8.6", "A.8.6", "Quản lý năng lực (capacity)",
      "Capacity theo cluster (báo cáo Vận hành), nghẽn tài nguyên, nhu cầu năm và kế hoạch năm sau.", a86),
+    ("A.8.7", "A.8.7", "Chống mã độc",
+     "Độ phủ agent Sophos trên VM máy chủ, sức khoẻ agent, tamper protection, cảnh báo mã độc 30 ngày (trạng thái lúc xuất).", a87),
     ("A.8.8", "A.8.8", "Quản lý lỗ hổng kỹ thuật",
      "Phiên bản hết hỗ trợ, bản vá VMSA còn thiếu, chứng chỉ TLS sắp hết hạn.", a88),
     ("A.8.9", "A.8.9", "Quản lý cấu hình",

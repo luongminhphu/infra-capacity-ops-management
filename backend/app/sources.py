@@ -21,11 +21,12 @@ from . import secrets_box
 
 logger = logging.getLogger("vco.sources")
 
-KINDS = ("vcenter", "proxmox", "nutanix", "netbackup", "pure", "netapp", "ome", "gestioip", "sdp")
+KINDS = ("vcenter", "proxmox", "nutanix", "netbackup", "pure", "netapp", "ome", "gestioip", "sdp", "sophos")
 STORAGE_KINDS = ("pure", "netapp")
 HARDWARE_KINDS = ("ome",)        # Dell OpenManage Enterprise (hardware/)
 IPAM_KINDS = ("gestioip",)       # GestióIP IPAM (ipam/)
 ITSM_KINDS = ("sdp",)            # ServiceDesk Plus On-Prem (itsm/, G7a)
+ENDPOINT_KINDS = ("sophos",)     # Sophos Central (endpoint/, đợt E7)
 _TEMPLATE_RE = re.compile(r"^[^\x00-\x1f<>\"]{1,120}$")
 _API_PATH_RE = re.compile(r"^/[A-Za-z0-9._/-]{1,127}$")
 _COLUMN_RE = re.compile(r"^[^\x00-\x1f<>]{1,64}$")
@@ -79,6 +80,11 @@ def to_config(row: DataSource):
                           backfill_from=_dt.date.fromisoformat(o.get("backfillFrom") or "2025-10-01"),
                           rate_per_min=int(o.get("ratePerMin") or 60), interval_minutes=int(o.get("intervalMinutes") or 30),
                           kind=row.kind)
+    if row.kind in ENDPOINT_KINDS:
+        from .endpoint import API_HOST, EndpointConfig
+        return EndpointConfig(key=row.key, name=row.name, host=API_HOST, port=443, username=row.username or "",
+                              password=_secret(row, "password_enc"), verify_ssl=True, demo=bool(row.demo),
+                              timeout=int(_opts(row).get("timeout") or 60), kind=row.kind)
     if row.kind in IPAM_KINDS:
         from .ipam import DEFAULT_API_PATH, IpamConfig
         o = _opts(row)
@@ -173,6 +179,11 @@ def itsm_configs(settings: Settings) -> list:
 def ipam_configs(settings: Settings) -> list:
     """GestióIP IPAM sources (Settings only)."""
     return _merged("gestioip", settings)
+
+
+def endpoint_configs(settings: Settings) -> list:
+    """Sophos Central sources (Settings only, đợt E7)."""
+    return _merged("sophos", settings)
 
 
 def hardware_configs(settings: Settings) -> list:
@@ -336,6 +347,19 @@ def apply_input(row: DataSource, data: Dict[str, Any], creating: bool) -> None:
         row.options = json.dumps({"timeout": timeout, "clientName": client, "apiPath": api_path, **cols})
         if not row.demo and not (row.username and row.password_enc):
             raise SourceError("Cần user + mật khẩu của tài khoản GestióIP (chỉ cần quyền đọc client).")
+    elif kind == "sophos":
+        from .endpoint import API_HOST
+        row.api_key_enc = None
+        if row.host != API_HOST or row.port != 443:      # the secret only ever goes to Sophos (sophos.py fixes the hosts)
+            raise SourceError(f"Sophos Central dùng địa chỉ cố định {API_HOST}, cổng 443.")
+        row.verify_ssl = True
+        try:
+            timeout = max(10, min(int(data.get("timeout") or _opts(row).get("timeout") or 60), 300))
+        except (TypeError, ValueError):
+            raise SourceError("Timeout không hợp lệ.") from None
+        row.options = json.dumps({"timeout": timeout})
+        if not row.demo and not (row.username and row.password_enc):
+            raise SourceError("Cần Client ID + Client Secret của credential Sophos (Service Principal Read-Only).")
     elif kind == "ome":
         row.api_key_enc = None
         try:
@@ -435,6 +459,12 @@ def test_connection(cfg, kind: str) -> str:
         try:
             return sdp.test(cfg)
         except ItsmError as exc:
+            raise SourceError(str(exc)) from exc
+    if kind in ENDPOINT_KINDS:
+        from .endpoint import EndpointError, sophos
+        try:
+            return sophos.test(cfg)
+        except EndpointError as exc:
             raise SourceError(str(exc)) from exc
     if kind in IPAM_KINDS:
         from .ipam import IpamError, gestioip

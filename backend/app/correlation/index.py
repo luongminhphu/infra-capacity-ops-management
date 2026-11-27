@@ -54,6 +54,8 @@ class Ctx:
     nets: List[Any] = field(default_factory=list)
     aliases: Dict[str, str] = field(default_factory=dict)
     platform: Dict[str, str] = field(default_factory=dict)         # vCenter key → vmware | proxmox | nutanix
+    endpoints: List[Any] = field(default_factory=list)              # Sophos (E7)
+    endpoint_ci: Dict[str, int] = field(default_factory=dict)       # endpoint id → VM CI (cmdb builder attrs.sophos)
     serials: List[Dict[str, Any]] = field(default_factory=list)     # filled by build (serial_rows)
     junk: List[Dict[str, Any]] = field(default_factory=list)        # devices reporting a placeholder serial (S08)
     bindings: List[Any] = field(default_factory=list)               # ip_binding rows after build (open + last 13 months)
@@ -88,12 +90,15 @@ def load(db: Session, now: Optional[dt.datetime] = None) -> Ctx:
     c.fam_ok = {f: bool(keys) and all((f, k) in c.ok for k in keys) for f, keys in c.configured.items()}
     for f in ALWAYS_OK:
         c.fam_ok[f] = True
-    for cid, typ, key, name, attrs in db.query(Ci.id, Ci.type, Ci.source_key, Ci.name, Ci.attrs).filter(Ci.status == "active"):
+    for cid, typ, key, name, attrs, first in db.query(Ci.id, Ci.type, Ci.source_key, Ci.name, Ci.attrs, Ci.first_seen).filter(
+            Ci.status == "active"):
         a = json.loads(attrs or "{}")
-        c.cis[cid] = {"id": cid, "type": typ, "key": key, "name": name, "attrs": a}
+        c.cis[cid] = {"id": cid, "type": typ, "key": key, "name": name, "attrs": a, "firstSeen": first}
         c.ci_by[(typ, key)] = cid
         if typ == "vm":
             c.vm_name_ci.setdefault((a.get("vcenterKey") or "", (name or "").lower()), cid)
+            if (a.get("sophos") or {}).get("endpointId"):
+                c.endpoint_ci[a["sophos"]["endpointId"]] = cid
     for cid, kind, value in db.query(CiKey.ci_id, CiKey.kind, CiKey.value_norm).filter(CiKey.kind.in_(("serial", "instance_uuid"))):
         ci = c.cis.get(cid)
         if ci is None:
@@ -125,6 +130,8 @@ def load(db: Session, now: Optional[dt.datetime] = None) -> Ctx:
     c.ipam_hosts = db.query(IpamHost).filter(IpamHost.source_key.in_(ip)).all()
     c.ipam_nets = db.query(IpamNetwork).filter(IpamNetwork.source_key.in_(ip)).all()
     c.nets = db.query(NetIface).all()
+    from ..endpoint.models import EpEndpoint
+    c.endpoints = db.query(EpEndpoint).filter(EpEndpoint.source_key.in_(c.configured.get("endpoint") or [""])).all()
     c.aliases = dict(db.query(SerialAlias.alias_key, SerialAlias.canonical_key))
     return c
 
@@ -243,7 +250,7 @@ def ip_rows(c: Ctx) -> List[Dict[str, Any]]:
         elif n.owner_kind == "host":
             ci = c.ci_by.get(("hypervisor_host", vc_key(n.source_key, n.owner_ref)))
         else:
-            ci = None              # Sophos endpoint: the VM it matched is found by correlation/endpoint rules (E7)
+            ci = c.endpoint_ci.get(n.owner_ref)          # Sophos endpoint → the VM the CI build matched it to
         out.append({"ip": n.ip, "role": n.role, "source": family, "source_key": n.source_key, "ref": n.owner_ref,
                     "ci_id": ci, "label": n.owner_name})
     for d in c.ome:

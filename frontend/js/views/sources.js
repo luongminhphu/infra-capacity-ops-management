@@ -20,9 +20,11 @@ const SRC_DEFAULTS = {
     keyLabel: 'Technician key (tài khoản chỉ xem yêu cầu)', hostHint: 'sdp.corp.local' },
   ome: { port: 443, user: '', title: 'Dell OpenManage Enterprise', label: 'Dell OME', userLabel: 'Tài khoản Viewer (chỉ đọc)',
     userHint: 'ico_ro', hostHint: 'ome01.corp.local' },
+  sophos: { port: 443, user: '', host: 'api.central.sophos.com', title: 'Sophos Central', label: 'Sophos Central', userLabel: 'Client ID',
+    passLabel: 'Client Secret', userHint: 'Service Principal Read-Only', hostHint: 'api.central.sophos.com' },
 };
 /* Which credential fields each kind uses: user + password, API key / token, NetBackup-only fields. */
-const SRC_FIELDS = { vcenter: ['up'], proxmox: ['up'], nutanix: ['up'], netbackup: ['up', 'key', 'nbu'], pure: ['key'], netapp: ['up'], ome: ['up'], gestioip: ['up', 'ipam'], sdp: ['key', 'sdp'] };
+const SRC_FIELDS = { vcenter: ['up'], proxmox: ['up'], nutanix: ['up'], netbackup: ['up', 'key', 'nbu'], pure: ['key'], netapp: ['up'], ome: ['up'], gestioip: ['up', 'ipam'], sdp: ['key', 'sdp'], sophos: ['up'] };
 
 function srcSetStatus(msg, isErr) { uiSetStatus('#srcStatus', msg, isErr ? 'error' : ''); }
 
@@ -190,7 +192,8 @@ function openSourceDialog(kind, item) {
   $('#srcName').value = v.name || '';
   $('#srcKey').value = v.key || '';
   $('#srcKey').disabled = !!item;
-  $('#srcHost').value = v.host || '';
+  $('#srcHost').value = v.host || d.host || '';
+  $('#srcHost').readOnly = !!d.host;                 // Sophos: fixed address, the secret goes nowhere else
   $('#srcPort').value = v.port || d.port;
   $('#srcUser').value = item ? (v.username || '') : d.user;
   $('#srcPassword').value = '';

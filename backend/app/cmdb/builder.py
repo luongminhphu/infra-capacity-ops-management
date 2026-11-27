@@ -289,6 +289,52 @@ def _hardware(db: Session, g: Graph, now: dt.datetime, days: int) -> None:
                     g.link(cands[0], ident, "runs_on", "hardware", "weak", {"matchedBy": "hostname"})
 
 
+def _endpoint(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tuple[str, str], Identity]) -> None:
+    """Sophos Central endpoints (đợt E7) → attrs.sophos on the VM they protect: by MAC (strong), else host name, else IP —
+    only when exactly one VM matches. No CI of their own: an endpoint without a VM is finding P05."""
+    from ..correlation.models import NetIface
+    from ..endpoint.models import EpEndpoint
+    keys = [c.key for c in get_settings().endpoint()]
+    if not keys or not vm_ci:
+        return
+    by_uuid = {str(v.get("instanceUuid") or "").lower(): vm_ci.get((v.get("vcenterKey") or "", v["vm"])) for v in vms}
+    by_mac: Dict[str, Set[Identity]] = defaultdict(set)
+    by_ip: Dict[str, Set[Identity]] = defaultdict(set)
+    ep_net: Dict[str, List[Tuple[Optional[str], Optional[str]]]] = defaultdict(list)
+    for kind, src, ref, ip, mac in db.query(NetIface.source_kind, NetIface.source_key, NetIface.owner_ref, NetIface.ip, NetIface.mac):
+        if kind == "sophos":
+            ep_net[ref].append((ip, mac))
+            continue
+        ident = by_uuid.get(str(ref).lower())
+        if ident is None:
+            continue
+        if mac:
+            by_mac[mac].add(ident)
+        if ip:
+            by_ip[ip].add(ident)
+    by_name: Dict[str, Set[Identity]] = defaultdict(set)
+    for v in vms:
+        ident = vm_ci.get((v.get("vcenterKey") or "", v["vm"]))
+        for n in (v["vm"], v.get("guestHostname")):
+            if n and not norm_ip(n):
+                by_name[short_name(n)].add(ident)
+        if norm_ip(v.get("ipAddress")):
+            by_ip[norm_ip(v["ipAddress"])].add(ident)
+    for e in db.query(EpEndpoint).filter(EpEndpoint.source_key.in_(keys)):
+        net = ep_net.get(e.endpoint_id, [])
+        hit, how = None, None
+        for cands, label in (({i for _ip, m in net if m for i in by_mac.get(m, ())}, "mac"),
+                             (by_name.get(short_name(e.hostname), set()) if e.hostname else set(), "hostname"),
+                             ({i for ip, _m in net if ip for i in by_ip.get(ip, ())}, "ip")):
+            if len(cands) == 1:
+                hit, how = next(iter(cands)), label
+                break
+        if hit is not None and hit in g.cis:
+            g.cis[hit]["attrs"]["sophos"] = {"source": e.source_key, "endpointId": e.endpoint_id, "health": e.health,
+                                             "tamper": e.tamper_protection, "matchedBy": how,
+                                             "lastSeen": e.last_seen_at.isoformat() if e.last_seen_at else None}
+
+
 def _dc_assets(db: Session, g: Graph) -> None:
     from ..models import DcAsset
     arrays_by_serial = {v: i for i, ks in g.keys.items() if i[0] == "storage_array" for k, v in ks if k == "serial"}
@@ -343,6 +389,7 @@ def collect(db: Session, now: dt.datetime, retire_days: int) -> Graph:
     ds_by_name = _datastores(db, g, vcs)
     vms, host_ci, vm_ci = _inventory(db, g, vcs, ds_by_name)
     _backup(db, g, now, vms, vm_ci)
+    _endpoint(db, g, vms, vm_ci)
     _hardware(db, g, now, retire_days)
     _dc_assets(db, g)
     _opex(db, g, host_ci)

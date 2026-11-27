@@ -147,6 +147,7 @@
       <section id="viewXcheck" class="view-section hidden"><div id="xcheckMount"></div></section>
       <section id="viewIpLookup" class="view-section hidden"><div id="ipLookupMount"></div></section>
       <section id="viewHardware" class="view-section hidden"><div id="hardwareMount"></div></section>
+      <section id="viewEndpoint" class="view-section hidden"><div id="endpointMount"></div></section>
       <section id="viewIncidents" class="view-section hidden"><div id="incidentsMount"></div></section>
       <section id="viewChanges" class="view-section hidden"><div id="changesMount"></div></section>
       <section id="viewItsm" class="view-section hidden"><div id="itsmMount"></div></section>
@@ -759,6 +760,15 @@
                   </div>
                 </article>
                 <article class="report-card">
+                  <div class="report-card-body"><div class="report-card-title">Bảo vệ endpoint (Sophos)</div>
+                    <p class="report-card-desc">Độ phủ agent trên VM máy chủ, agent không khoẻ / tắt tamper protection, cảnh báo mã độc 30 ngày.</p></div>
+                  <div class="report-card-actions">
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="ep-pdf"><i data-lucide="file-text"></i>PDF</button>
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="ep-xlsx"><i data-lucide="sheet"></i>Excel</button>
+                    <button class="btn btn-ghost btn-sm" type="button" data-nav-link="infra-endpoint">Mở trang</button>
+                  </div>
+                </article>
+                <article class="report-card">
                   <div class="report-card-body"><div class="report-card-title">Sổ CI</div>
                     <p class="report-card-desc">Mọi đối tượng hạ tầng đã hợp nhất (VM, host, máy chủ vật lý, datastore, storage, client backup…) với khoá chuẩn (serial, IP, NAA) và liên kết giữa chúng.</p></div>
                   <details class="rpt-opts"><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
@@ -1205,6 +1215,7 @@
                 <button class="btn btn-secondary btn-sm" type="button" data-src-add="netapp"><i data-lucide="plus"></i>NetApp ONTAP</button>
                 <button class="btn btn-secondary btn-sm" type="button" data-src-add="ome"><i data-lucide="plus"></i>Dell OME</button>
                 <button class="btn btn-secondary btn-sm" type="button" data-src-add="gestioip"><i data-lucide="plus"></i>GestióIP</button>
+                <button class="btn btn-secondary btn-sm" type="button" data-src-add="sophos"><i data-lucide="plus"></i>Sophos Central</button>
                 <button class="btn btn-secondary btn-sm" type="button" data-src-add="sdp"><i data-lucide="plus"></i>ServiceDesk Plus</button>
                 <button class="btn btn-secondary btn-sm" type="button" data-src-add="netbackup"><i data-lucide="plus"></i>Máy chủ backup</button>
                 <button class="btn btn-primary btn-sm" type="button" data-src-add="vcenter"><i data-lucide="plus"></i>vCenter</button>
@@ -1408,6 +1419,7 @@
 <script src="js/views/planning.js?v=__ASSET_V__"></script>
 <script src="js/views/entity.js?v=__ASSET_V__"></script>
 <script src="js/views/xcheck.js?v=__ASSET_V__"></script>
+<script src="js/views/endpoint.js?v=__ASSET_V__"></script>
 <script src="js/views/ai.js?v=__ASSET_V__"></script>
 <script src="js/views/ai_data.js?v=__ASSET_V__"></script>
 <script src="js/views/ai_assist.js?v=__ASSET_V__"></script>
