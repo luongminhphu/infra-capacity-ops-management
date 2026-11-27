@@ -192,3 +192,27 @@ def test_device_card_blocks_and_search_hits(db):
     part = _xcheck_hits(db, "wbn0ab", "WBN0AB")
     assert part == [{"type": "server", "label": "WBN0ABCD · Ổ 0:1:1", "sub": "Linh kiện của máy chủ 7FHKZ53",
                      "entity": {"type": "server", "name": "7FHKZ53", "vcenterKey": ""}}]
+
+
+def test_xcheck_items_become_events_and_timeline_shows_ip_history(db):
+    from app.cmdb.models import Ci
+    from app.events import service as events
+    from app.inbox import item
+    srv = Ci(type="physical_server", name="7FHKZ53", source_kind="hardware", source_key="7FHKZ53", attrs="{}",
+             first_seen=T0, last_seen=T0, status="active")
+    db.add(srv)
+    db.flush()
+    db.add_all([IpBinding(ip="10.30.10.11", scope="default", ci_id=srv.id, role="idrac", source="hardware", source_key="ome1",
+                          ref="ome1:1", label="idrac-a", first_seen=T0, last_seen=T0 + dt.timedelta(days=2),
+                          ended_at=T0 + dt.timedelta(days=2)),
+                IpBinding(ip="10.30.10.12", scope="default", ci_id=srv.id, role="idrac", source="hardware", source_key="ome1",
+                          ref="ome1:1", label="idrac-a", first_seen=T0 + dt.timedelta(days=3), last_seen=T0 + dt.timedelta(days=3))])
+    db.commit()
+    it = item("xcheck", "crit", "xc|S14-AAAAA", "S14-AAAAA · Ổ dự báo hỏng", ci={"type": "physical_server", "key": "7FHKZ53"})
+    cur = events.current_from_items(db, [it])
+    assert cur["xcheck"]["xc|S14-AAAAA"][:2] == ("crit", srv.id)              # same CI as the OME item: one incident (G6)
+    events.record_transitions(db, cur)
+    db.commit()
+    tl = events.ci_timeline(db, srv.id)
+    assert [(e["transition"], e["title"].split(" · ")[0]) for e in tl] == [          # newest first: the event is from today
+        ("open", "S14-AAAAA"), ("ip_on", "IP 10.30.10.12"), ("ip_off", "IP 10.30.10.11"), ("ip_on", "IP 10.30.10.11")]
