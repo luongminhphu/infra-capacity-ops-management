@@ -482,7 +482,7 @@ def _correlate() -> Optional[Dict[str, Any]]:
     """Serial index + IP history + reconciliation findings (correlation/, đợt E), after the CI build. None on failure."""
     from ..correlation import engine
     try:
-        with SessionLocal() as db:
+        with SessionLocal(expire_on_commit=False) as db:     # the rule context keeps the rows it loaded (index.build)
             return engine.run(db)
     except Exception:  # noqa: BLE001 — derived data: never stops the polling loop
         logger.exception("Correlation run failed")

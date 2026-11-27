@@ -4,14 +4,12 @@ Numbers from endpoint.service.report, the same as the page and the Excel.
   Tổng kết → 1 VM chưa có agent → 2 Agent cần xử lý → 3 Cảnh báo 30 ngày"""
 from typing import Any, Dict
 
-from .pdf_kit import (base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill as _pill, now_str,
-                      stat_tiles_html, vn as _vn)
+from .pdf_kit import (base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill as _pill, name_ip_cell,
+                      now_str, stat_tiles_html, vn as _vn)
 
 
 def _vm(v) -> str:
-    if not v:
-        return "—"
-    return esc(v.get("name") or "—") + (f"<br><span class='small-note'>{esc(v['ip'])}</span>" if v.get("ip") else "")
+    return name_ip_cell(v.get("name"), v.get("ip")) if v else "—"
 
 
 def render_html(d: Dict[str, Any], username: str) -> str:

@@ -55,6 +55,11 @@ def data_table(head, rows, num: tuple = ()) -> str:
     return f'<table class="data-table"><thead><tr>{th}</tr></thead><tbody>{tr}</tbody></table>'
 
 
+def name_ip_cell(name, ip=None) -> str:
+    """A VM / object name with its IP under it (CLAUDE.md rule 9), escaped here."""
+    return esc(name or "—") + (f"<br><span class='small-note'>{esc(ip)}</span>" if ip else "")
+
+
 def level_pill(level: str) -> str:
     """Status mark of one of the four levels (shared/levels.py)."""
     from .shared.levels import LEVEL_TEXT

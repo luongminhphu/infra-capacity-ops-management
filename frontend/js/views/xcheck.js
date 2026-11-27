@@ -75,12 +75,12 @@ function xcDeviceHtml(x) {
       <td>${c.predictive ? uiLevelPill('crit') + ' dự báo hỏng' : ''}</td></tr>`).join('')}</tbody></table></div>` : '';
   return `<section class="panel" id="enXcheck"><div class="panel-title" role="heading" aria-level="2">Đối soát (${esc(fmtInt(x.findings.length))})</div>
       ${xcFindingsHtml(x.findings, { actions: true, ciLink: false, empty: 'Các nguồn khớp nhau: không có phát hiện đối soát.' })}</section>
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Định danh &amp; khoá</div>
+    <section class="panel" data-en-tab="inventory"><div class="panel-title" role="heading" aria-level="2">Định danh &amp; khoá</div>
       <p class="panel-sub">Nguồn nào báo serial này, lần thấy cuối; khoá yếu chỉ dùng để liên kết.</p>${seen}${keys}</section>
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Mạng / IP</div>
+    <section class="panel" data-en-tab="inventory"><div class="panel-title" role="heading" aria-level="2">Mạng / IP</div>
       ${xcIpRowsHtml(cur, { empty: 'Không nguồn nào đang báo IP của máy này.' })}
       ${old.length ? `<details class="rpt-opts"><summary>Lịch sử 13 tháng (${esc(fmtInt(old.length))})</summary>${xcIpRowsHtml(old)}</details>` : ''}</section>
-    ${parts ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Linh kiện (${esc(fmtInt(x.components.length))})</div>${parts}</section>` : ''}`;
+    ${parts ? `<section class="panel" data-en-tab="inventory"><div class="panel-title" role="heading" aria-level="2">Linh kiện (${esc(fmtInt(x.components.length))})</div>${parts}</section>` : ''}`;
 }
 
 /* ---------- Kiểm kê → Đối soát (#/assets/xcheck) ---------- */
@@ -94,17 +94,20 @@ function xcQuery(extra = {}) {
   return p;
 }
 
-async function renderXcheckView() {
+/* only = 'devices' | 'findings': re-read just the list a filter affects (the matrix scans the whole serial index). */
+async function renderXcheckView(only) {
   const mount = $('#xcheckMount');
   if (!mount) return;
   const q = new URLSearchParams((location.hash.split('?')[1]) || '');
   if (q.has('rule') || q.has('q')) {
     xcState.rule = q.get('rule') || ''; xcState.q = q.get('q') || ''; xcState.tab = 'findings';
   }
-  mount.innerHTML = uiLoading();
+  if (!only || !xcState.dev) mount.innerHTML = uiLoading();
   try {
-    const [dev, fnd] = await Promise.all([apiRequest(`/correlation/devices?${xcQuery()}`),
-      apiRequest(`/correlation/findings?${xcQuery({ state: xcState.state })}`)]);
+    const [dev, fnd] = await Promise.all([
+      only === 'findings' && xcState.dev ? xcState.dev : apiRequest(`/correlation/devices?${xcQuery()}`),
+      only === 'devices' && xcState.fnd ? xcState.fnd : apiRequest(`/correlation/findings?${xcQuery({ state: xcState.state })}`)]);
+    xcState.dev = dev; xcState.fnd = fnd;
     xcDraw(mount, dev, fnd);
   } catch (err) { mount.innerHTML = uiError(err.message); }
 }
@@ -157,12 +160,12 @@ function xcDraw(mount, dev, fnd) {
   q.onchange = () => { xcState.q = q.value.trim(); reload(); };
   $('#xcLevel').onchange = (e) => { xcState.level = e.target.value; reload(); };
   $('#xcRule').onchange = (e) => { xcState.rule = e.target.value; reload(); };
-  const ms = $('#xcMissing'); if (ms) ms.onchange = (e) => { xcState.missing = e.target.value; reload(); };
-  const st = $('#xcStateSel'); if (st) st.onchange = (e) => { xcState.state = e.target.value; reload(); };
+  const ms = $('#xcMissing'); if (ms) ms.onchange = (e) => { xcState.missing = e.target.value; renderXcheckView('devices'); };
+  const st = $('#xcStateSel'); if (st) st.onchange = (e) => { xcState.state = e.target.value; renderXcheckView('findings'); };
   mount.querySelectorAll('[data-xc-dl]').forEach(b => {
     b.onclick = () => uiDownload(`${API_BASE}/correlation/report.${b.dataset.xcDl}?${xcQuery()}`, { method: 'GET' }, `ICO_Doi_soat_du_lieu.${b.dataset.xcDl}`);
   });
-  xcBindActions(mount, reload);
+  xcBindActions(mount, () => renderXcheckView('findings'));
   if (location.hash.includes('?')) history.replaceState(null, '', location.hash.split('?')[0]);   // filters now live in the page
   refreshIcons();
 }

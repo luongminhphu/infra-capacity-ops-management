@@ -5,23 +5,25 @@ import json
 from typing import Any, Dict, List, Optional
 
 from fastapi import HTTPException
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from ..cmdb.models import Ci
 from ..models import User
 from ..shared.identity import norm_ip, norm_serial
+from ..shared.levels import LEVEL_RANK
 from ..timeutil import to_iso_utc
-from .models import IpBinding, SerialAlias
+from .models import IpBinding, SerialAlias, XcheckFinding
+from .rules import RUNNING, SOURCE_NAMES
 
 ROLE_LABELS = {"guest": "IP của VM", "mgmt": "Quản lý (vmkernel)", "vmotion": "vMotion", "vsan": "vSAN", "other": "vmkernel khác",
                "idrac": "iDRAC", "data": "LIF dữ liệu storage", "backup": "Client backup", "declared": "Khai trong IPAM"}
-SOURCE_LABELS = {"virtualization": "Ảo hoá", "hardware": "Dell OME", "storage": "Storage", "backup": "NetBackup",
-                 "ipam": "IPAM", "endpoint": "Sophos"}
+SOURCE_LABELS = FAMILY_LABELS = SOURCE_NAMES     # one wording of the source families (correlation/rules.py)
 MAX_HISTORY = 200
 MAX_CIDR_ADDRESSES = 1024
 
 
-def _cis(db: Session, ids) -> Dict[int, Dict[str, Any]]:
+def ci_brief(db: Session, ids) -> Dict[int, Dict[str, Any]]:
     """CI id → {id, type, name, ip} — ip = an IP the CI holds now (VM: its guest IP, CLAUDE.md rule 9)."""
     ids = {i for i in ids if i}
     if not ids:
@@ -54,7 +56,7 @@ def ip_lookup(db: Session, ip: str, at: Optional[dt.datetime] = None) -> Dict[st
     if v is None:
         raise HTTPException(422, "Địa chỉ IP không hợp lệ.")
     rows = (db.query(IpBinding).filter(IpBinding.ip == v).order_by(IpBinding.first_seen.desc()).limit(MAX_HISTORY).all())
-    cis = _cis(db, (b.ci_id for b in rows))
+    cis = ci_brief(db, (b.ci_id for b in rows))
     holders = [binding_out(b, cis) for b in rows if _held_at(b, at)]
     owners = {h["ci"]["id"] for h in holders if h["ci"] and h["role"] != "declared"}
     return {"ip": v, "at": to_iso_utc(at), "holders": holders, "history": [binding_out(b, cis) for b in rows],
@@ -75,7 +77,7 @@ def cidr_lookup(db: Session, cidr: str) -> Dict[str, Any]:
         if fixed:
             q = q.filter(IpBinding.ip.like(".".join(str(net.network_address).split(".")[:fixed]) + ".%"))
     rows = [b for b in q if ipaddress.ip_address(b.ip) in net]
-    cis = _cis(db, (b.ci_id for b in rows))
+    cis = ci_brief(db, (b.ci_id for b in rows))
     rows.sort(key=lambda b: (ipaddress.ip_address(b.ip), b.role))
     return {"cidr": str(net), "rows": [binding_out(b, cis) for b in rows]}
 
@@ -121,7 +123,7 @@ def remove_alias(db: Session, user: User, alias: str) -> None:
 
 
 # ---------------------------------------------------------------- findings
-LEVEL_ORDER = {"crit": 0, "bad": 1, "warn": 2, "info": 3}
+IGNORE_DAYS = 90                    # "Bỏ qua" without a date: hidden this long, then open again
 
 
 def scope_ci_ids(db: Session, osc) -> Optional[set]:
@@ -148,12 +150,24 @@ def finding_out(f, cis: Dict[int, Dict[str, Any]]) -> Dict[str, Any]:
             "ignoredUntil": to_iso_utc(f.ignored_until), "spend": f.role_hint == "spend"}
 
 
+def visible(q, spend_ok: bool):
+    """Findings on Opex data (role_hint "spend") only for users who may see Chi phí."""
+    return q if spend_ok else q.filter((XcheckFinding.role_hint.is_(None)) | (XcheckFinding.role_hint != "spend"))
+
+
+def ignored_codes(db: Session, rules) -> set:
+    """Codes of the findings of `rules` someone chose to "Bỏ qua" — hidden by every page that lists them (inbox, warranty)."""
+    return {c for (c,) in db.query(XcheckFinding.code).filter(XcheckFinding.state == "ignored", XcheckFinding.rule.in_(list(rules)))}
+
+
+def _rank(lv: str) -> int:
+    return LEVEL_RANK.get(lv, 9)                      # info (not a status level) sorts last
+
+
 def findings_query(db: Session, spend_ok: bool, osc=None, rule: Optional[str] = None, level: Optional[str] = None,
                    state: Optional[str] = "open", q: Optional[str] = None, ci_id: Optional[int] = None):
-    from .models import XcheckFinding
-    qry = db.query(XcheckFinding)
-    if not spend_ok:
-        qry = qry.filter((XcheckFinding.role_hint.is_(None)) | (XcheckFinding.role_hint != "spend"))
+    from ..services.entities import _like
+    qry = visible(db.query(XcheckFinding), spend_ok)
     if rule:
         qry = qry.filter(XcheckFinding.rule.in_([r for r in rule.split(",") if r]))
     if level:
@@ -163,7 +177,7 @@ def findings_query(db: Session, spend_ok: bool, osc=None, rule: Optional[str] = 
     if ci_id is not None:
         qry = qry.filter(XcheckFinding.ci_id == ci_id)
     if q:
-        like = "%" + q.strip().replace("%", " ").replace("_", " ") + "%"
+        like = _like(q.strip())
         qry = qry.filter((XcheckFinding.code.ilike(like)) | (XcheckFinding.title.ilike(like)) | (XcheckFinding.subject.ilike(like)))
     scope = scope_ci_ids(db, osc)
     if scope is not None:
@@ -172,18 +186,16 @@ def findings_query(db: Session, spend_ok: bool, osc=None, rule: Optional[str] = 
 
 
 def findings(db: Session, spend_ok: bool, osc=None, offset: int = 0, limit: int = 500, **flt) -> Dict[str, Any]:
+    """Sorted, paged and counted in SQL: only the page is loaded as rows."""
     from .rules import RULES
     qry = findings_query(db, spend_ok, osc, **flt)
-    rows = sorted(qry.all(), key=lambda f: (LEVEL_ORDER.get(f.level, 9), f.rule, f.code))
-    page = rows[offset:offset + limit]
-    cis = _cis(db, (f.ci_id for f in page))
-    counts: Dict[str, int] = {}
-    for f in rows:
-        counts[f.level] = counts.get(f.level, 0) + 1
-    by_rule: Dict[str, int] = {}
-    for f in rows:
-        by_rule[f.rule] = by_rule.get(f.rule, 0) + 1
-    return {"items": [finding_out(f, cis) for f in page], "total": len(rows), "offset": offset, "hasMore": offset + limit < len(rows),
+    counts = dict(qry.with_entities(XcheckFinding.level, func.count()).group_by(XcheckFinding.level).all())
+    by_rule = dict(qry.with_entities(XcheckFinding.rule, func.count()).group_by(XcheckFinding.rule).all())
+    total = sum(counts.values())
+    order = case({lv: r for lv, r in LEVEL_RANK.items()}, value=XcheckFinding.level, else_=9)
+    page = qry.order_by(order, XcheckFinding.rule, XcheckFinding.code).offset(offset).limit(limit).all()
+    cis = ci_brief(db, (f.ci_id for f in page))
+    return {"items": [finding_out(f, cis) for f in page], "total": total, "offset": offset, "hasMore": offset + limit < total,
             "levels": counts, "rules": [{"rule": k, "label": RULES[k].label if k in RULES else k, "count": v}
                                         for k, v in sorted(by_rule.items())]}
 
@@ -192,8 +204,6 @@ def decide(db: Session, user: User, code: str, action: str, reason: Optional[str
     """ignore (reason + until, default 90 days) / resolve (closed by hand; reopens next round if still true) / reopen."""
     from ..owners.service import audit, can_manage
     from ..spend.roles import has_role
-    from .engine import IGNORE_DAYS
-    from .models import XcheckFinding
     f = db.query(XcheckFinding).filter(XcheckFinding.code == code).first()
     if f is None:
         raise HTTPException(404, "Không có phát hiện này.")
@@ -216,7 +226,7 @@ def decide(db: Session, user: User, code: str, action: str, reason: Optional[str
         raise HTTPException(422, "Thao tác không hợp lệ.")
     audit(db, user, f"correlation.finding.{action}", code=code, reason=reason, until=until)
     db.commit()
-    return finding_out(f, _cis(db, [f.ci_id]))
+    return finding_out(f, ci_brief(db, [f.ci_id]))
 
 
 def rules_out(cfg: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -227,8 +237,6 @@ def rules_out(cfg: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 # ---------------------------------------------------------------- device card (Hồ sơ thiết bị, E4)
-FAMILY_LABELS = {"virtualization": "Ảo hoá", "hardware": "Dell OME", "storage": "Storage", "asset": "Sổ thiết bị DC",
-                 "finance": "Opex", "ipam": "IPAM"}
 KEY_LABELS = {"serial": "Serial", "hw_uuid": "BIOS UUID", "idrac_ip": "iDRAC", "mac": "MAC", "fqdn": "FQDN",
               "short_name": "Tên ngắn", "ip": "IP", "asset_tag": "Asset tag"}
 STRONG_KEYS = ("serial", "hw_uuid", "mac", "asset_tag")
@@ -238,7 +246,7 @@ def device(db: Session, ci_id: int, serial: str, host_ids: List[int], spend_ok: 
     """Định danh & khoá (who reports each key, last seen, strong / weak), linh kiện, IP theo vai trò + lịch sử, phát hiện
     đối soát of one physical server and the hosts running on it. Five indexed queries."""
     from ..cmdb.models import CiKey
-    from .models import SerialIndex, XcheckFinding
+    from .models import SerialIndex
     rows = (db.query(SerialIndex).filter((SerialIndex.serial_key == serial) | (SerialIndex.ci_id == ci_id))
             .order_by(SerialIndex.scope, SerialIndex.family, SerialIndex.label).all())
     seen = []
@@ -256,37 +264,33 @@ def device(db: Session, ci_id: int, serial: str, host_ids: List[int], spend_ok: 
     since = dt.datetime.utcnow() - dt.timedelta(days=400)
     binds = (db.query(IpBinding).filter(IpBinding.ci_id.in_(ids), (IpBinding.ended_at.is_(None)) | (IpBinding.ended_at >= since))
              .order_by(IpBinding.ended_at.isnot(None), IpBinding.role, IpBinding.ip).limit(MAX_HISTORY).all())
-    fq = db.query(XcheckFinding).filter(XcheckFinding.state == "open",
-                                        (XcheckFinding.ci_id.in_(ids)) | (XcheckFinding.subject == serial))
-    if not spend_ok:
-        fq = fq.filter((XcheckFinding.role_hint.is_(None)) | (XcheckFinding.role_hint != "spend"))
-    found = sorted(fq.limit(100).all(), key=lambda f: (LEVEL_ORDER.get(f.level, 9), f.rule))
-    fcis = _cis(db, [f.ci_id for f in found])
+    fq = visible(db.query(XcheckFinding).filter(XcheckFinding.state == "open",
+                                                (XcheckFinding.ci_id.in_(ids)) | (XcheckFinding.subject == serial)), spend_ok)
+    found = sorted(fq.limit(100).all(), key=lambda f: (_rank(f.level), f.rule))
+    fcis = ci_brief(db, [f.ci_id for f in found])
     return {"seenBy": seen, "keys": keys, "components": parts, "ips": [binding_out(b, {}) for b in binds],
             "findings": [finding_out(f, fcis) for f in found]}
 
 
 # ---------------------------------------------------------------- device matrix (Kiểm kê → Đối soát, E5)
 MATRIX_FAMILIES = ("virtualization", "hardware", "storage", "asset", "finance")
-RUNNING_REFS = ("host", "ome_device", "storage_controller")
 
 
 def devices(db: Session, spend_ok: bool, osc=None, q: Optional[str] = None, missing: Optional[str] = None,
             rule: Optional[str] = None, level: Optional[str] = None, offset: int = 0, limit: int = 500) -> Dict[str, Any]:
     """Matrix device (serial) × source + KPI. Four queries: serial rows, open findings, Dell warranty ends, CIs in scope."""
     from ..hardware.models import HwWarranty
-    from .models import SerialIndex, XcheckFinding
+    from .models import SerialIndex
     today = dt.datetime.utcnow().date()
     by: Dict[str, List[SerialIndex]] = {}
     for r in db.query(SerialIndex).filter(SerialIndex.scope == "device"):
         by.setdefault(r.serial_key, []).append(r)
-    fq = db.query(XcheckFinding.code, XcheckFinding.rule, XcheckFinding.level, XcheckFinding.subject, XcheckFinding.ci_id) \
-        .filter(XcheckFinding.state == "open", XcheckFinding.subject_kind == "serial")
-    if not spend_ok:
-        fq = fq.filter((XcheckFinding.role_hint.is_(None)) | (XcheckFinding.role_hint != "spend"))
+    opened = visible(db.query(XcheckFinding.code, XcheckFinding.rule, XcheckFinding.level, XcheckFinding.subject,
+                              XcheckFinding.subject_kind).filter(XcheckFinding.state == "open"), spend_ok).all()
     finds: Dict[str, List[Dict[str, Any]]] = {}
-    for code, rid, lv, subject, _ci in fq:
-        finds.setdefault(subject.split("|")[0], []).append({"code": code, "rule": rid, "level": lv})
+    for code, rid, lv, subject, kind in opened:
+        if kind == "serial":
+            finds.setdefault(subject.split("|")[0], []).append({"code": code, "rule": rid, "level": lv})
     dell: Dict[str, dt.date] = {}
     for tag, end in db.query(HwWarranty.service_tag, HwWarranty.end_date).filter(HwWarranty.end_date.isnot(None)):
         dell[tag] = max(end, dell.get(tag, end))
@@ -296,7 +300,7 @@ def devices(db: Session, spend_ok: bool, osc=None, q: Optional[str] = None, miss
         fams = {r.family for r in rs}
         if not fams & {"virtualization", "hardware", "storage", "asset"}:
             continue                                   # Opex / IPAM only: shown as finding S06, not as a device row
-        ci = next((r.ci_id for r in rs if r.ci_id and r.ref_type in RUNNING_REFS), None)
+        ci = next((r.ci_id for r in rs if r.ci_id and r.ref_type in RUNNING), None)
         if scope is not None and ci not in scope:
             continue
         running = bool(fams & {"virtualization", "hardware", "storage"})
@@ -307,7 +311,7 @@ def devices(db: Session, spend_ok: bool, osc=None, q: Optional[str] = None, miss
         kpi["devices"] += 1
         kpi["running"] += running
         kpi["complete"] += bool(running and "asset" in fams and warranty_ok)
-        f = sorted(finds.get(sk, []), key=lambda x: (LEVEL_ORDER.get(x["level"], 9), x["rule"]))
+        f = sorted(finds.get(sk, []), key=lambda x: (_rank(x["level"]), x["rule"]))
         diff = any(x["rule"] == "S04" for x in f)
         name = next((r.label for t in ("host", "ome_device", "storage_controller", "dc_asset") for r in rs if r.ref_type == t and r.label), sk)
         model = next((r.model for t in ("ome_device", "host", "storage_controller", "dc_asset") for r in rs if r.ref_type == t and r.model), None)
@@ -326,14 +330,10 @@ def devices(db: Session, spend_ok: bool, osc=None, q: Optional[str] = None, miss
         if q and q.strip().lower() not in f"{sk} {name} {model or ''}".lower():
             continue
         rows.append(row)
-    rows.sort(key=lambda r: (min((LEVEL_ORDER.get(x["level"], 9) for x in r["findings"]), default=9), r["serial"]))
-    open_q = db.query(XcheckFinding.level, XcheckFinding.rule).filter(XcheckFinding.state == "open")
-    if not spend_ok:
-        open_q = open_q.filter((XcheckFinding.role_hint.is_(None)) | (XcheckFinding.role_hint != "spend"))
-    opened = open_q.all()
+    rows.sort(key=lambda r: (min((_rank(x["level"]) for x in r["findings"]), default=9), r["serial"]))
     kpi.update({"completePct": round(kpi["complete"] * 100 / kpi["running"], 1) if kpi["running"] else None,
-                "findingsOpen": len(opened), "findingsCrit": sum(1 for lv, _ in opened if lv == "crit"),
-                "ipConflicts": sum(1 for _, r in opened if r == "I01")})
+                "findingsOpen": len(opened), "findingsCrit": sum(1 for o in opened if o.level == "crit"),
+                "ipConflicts": sum(1 for o in opened if o.rule == "I01")})
     return {"kpi": kpi, "families": [f for f in MATRIX_FAMILIES if spend_ok or f != "finance"],
             "familyLabels": FAMILY_LABELS, "items": rows[offset:offset + limit], "total": len(rows), "offset": offset,
             "hasMore": offset + limit < len(rows)}
@@ -342,5 +342,5 @@ def devices(db: Session, spend_ok: bool, osc=None, q: Optional[str] = None, miss
 def open_bindings(db: Session, limit: int = 50000) -> List[Dict[str, Any]]:
     """Every IP held now (Excel sheet "IP đang dùng"), CI names in one query."""
     rows = db.query(IpBinding).filter(IpBinding.ended_at.is_(None)).order_by(IpBinding.ip, IpBinding.role).limit(limit).all()
-    cis = _cis(db, (b.ci_id for b in rows))
+    cis = ci_brief(db, (b.ci_id for b in rows))
     return [binding_out(b, cis) for b in rows]

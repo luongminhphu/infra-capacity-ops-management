@@ -49,7 +49,10 @@ def warranty_check(user: User = Depends(get_current_user), db: Session = Depends
     from ..hardware.models import HwSourceState
     keys = [c.key for c in get_settings().hardware()]
     detail = _opex_detail(db, user)
-    items = warranty.reconcile(db, today_vn()) if keys else []
+    from ..correlation.rules import WARRANTY_RULE
+    from ..correlation.service import ignored_codes
+    hidden = ignored_codes(db, WARRANTY_RULE.values())               # "Bỏ qua" on Đối soát dữ liệu hides it here too
+    items = [it for it in warranty.reconcile(db, today_vn()) if it["code"] not in hidden] if keys else []
     if not detail:
         for it in items:
             if it["opex"]:

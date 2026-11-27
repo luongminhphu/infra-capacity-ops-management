@@ -1,5 +1,5 @@
 """Leader step "xcheck": serial index + IP history, then the reconciliation rules → xcheck_finding (set-based diff).
-Settings (Cài đặt → Cảnh báo, khối "Quy tắc đối soát") live in app_settings key "xcheck.rules"."""
+Settings (Cài đặt → Cảnh báo, khối "Quy tắc đối soát"): one app_settings row per rule, key "xcheck.rule.<mã>"."""
 import datetime as dt
 import json
 import logging
@@ -20,7 +20,6 @@ logger = logging.getLogger(__name__)
 
 RETENTION_MONTHS = 13            # IP history and resolved findings (decision 14.3 of ico-correlation.md)
 SETTINGS_PREFIX = "xcheck.rule."     # one app_settings row per rule: {"on": bool, "<param>": int} (value ≤ 255 chars)
-IGNORE_DAYS = 90
 
 
 def _param(v: Any) -> bool:
@@ -83,7 +82,7 @@ def prepare(db: Session, c: index.Ctx) -> None:
         c.critical = warranty.critical_systems(db, tags)
         c.hw_status = {d.service_tag: d.status for d in c.ome if d.service_tag}
         if c.fam_ok.get("hardware"):
-            c.warranty = warranty.reconcile(db, c.now.date())
+            c.warranty = warranty.reconcile(db, c.now.date(), c.dell, c.critical)
     for ci, code, name, crit, owner in (db.query(SystemMember.ci_id, System.code, System.name, System.criticality, System.owner_email)
                                         .join(System, System.id == SystemMember.system_id)):
         c.systems[ci] = {"code": code, "name": name, "criticality": crit, "hasOwner": bool(owner)}
@@ -118,7 +117,11 @@ def evaluate(c: index.Ctx, cfg: Dict[str, Dict[str, Any]]):
 
 
 def store(db: Session, found: Dict[str, rules.Finding], paused: Set[str], now: dt.datetime) -> Dict[str, int]:
-    have = {f.code: f for f in db.query(XcheckFinding)}
+    """Set-based diff. Loads only the live rows (+ resolved ones found again); a row still true is written only when it changed
+    or its last_seen is older than index.TOUCH_MINUTES."""
+    have = {f.code: f for f in db.query(XcheckFinding).filter(
+        (XcheckFinding.state != "resolved") | (XcheckFinding.code.in_(list(found) or [""])))}
+    touch = now - dt.timedelta(minutes=index.TOUCH_MINUTES)
     n = {"new": 0, "reopened": 0, "resolved": 0}
     for code, f in found.items():
         row = have.get(code)
@@ -129,7 +132,8 @@ def store(db: Session, found: Dict[str, rules.Finding], paused: Set[str], now: d
                                  state="open", first_seen=now, last_seen=now))
             n["new"] += 1
             continue
-        row.last_seen, row.level, row.title, row.detail, row.ci_id = now, f.level, f.title[:300], detail, f.ci_id
+        if (row.level, row.title, row.detail, row.ci_id) != (f.level, f.title[:300], detail, f.ci_id) or row.last_seen < touch:
+            row.last_seen, row.level, row.title, row.detail, row.ci_id = now, f.level, f.title[:300], detail, f.ci_id
         if row.state == "resolved" or (row.state == "ignored" and row.ignored_until and row.ignored_until < now):
             row.state, row.resolved_at = "open", None
             n["reopened"] += 1

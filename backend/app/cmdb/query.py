@@ -147,7 +147,12 @@ def card_extras(db: Session, user: User, c: Optional[Ci]) -> Optional[Dict[str, 
 
 
 def attrs_of(c: Optional[Ci]) -> Dict[str, Any]:
+    return parse_attrs(c.attrs) if c is not None else {}
+
+
+def parse_attrs(raw: Optional[str]) -> Dict[str, Any]:
+    """Ci.attrs (JSON text) → dict; {} for empty or malformed text. For queries that select the column only."""
     try:
-        return json.loads(c.attrs or "{}") if c is not None else {}
+        return json.loads(raw or "{}")
     except ValueError:
         return {}

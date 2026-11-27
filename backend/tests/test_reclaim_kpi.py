@@ -58,7 +58,9 @@ def test_reclaim_and_kpi_api(app_, admin):
     with SessionLocal() as db:
         db.query(MetricPoint).filter(MetricPoint.kind == "kpi").delete()
         db.commit()
-    assert kpi.maybe_record()["points"] >= 3
+    assert kpi.maybe_record()["points"] >= 2                             # xcheckOpen + incidentsOpen at least
+    with SessionLocal() as db:                                           # no showback prices: no "0 đ" point recorded
+        assert not db.query(MetricPoint).filter(MetricPoint.kind == "kpi", MetricPoint.metric == "reclaimSaving").count()
     assert kpi.maybe_record() is None                                    # once per Vietnam day
     h = _login(app_, "viewer1").get("/api/kpi").json()
     assert len(h["months"]) == 12 and len(h["mttrMin"]) == 12 and len(h["slaOnTargetPct"]) == 12

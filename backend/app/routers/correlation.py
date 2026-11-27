@@ -97,44 +97,43 @@ def rules_put(body: dict, user: User = Depends(require_admin), db: Session = Dep
     return {"items": service.rules_out(engine.save_config(db, body.get("rules") or {}))}
 
 
-DEVICE_ARGS = dict(q=Query(default=None, max_length=128), missing=Query(default=None, pattern="^(virtualization|hardware|storage|asset|finance)$"),
-                   rule=Query(default=None, pattern=RULE_RX), level=Query(default=None, pattern=LEVEL_RX))
+def device_filter(q: Optional[str] = Query(default=None, max_length=128),
+                  missing: Optional[str] = Query(default=None, pattern="^(virtualization|hardware|storage|asset|finance)$"),
+                  rule: Optional[str] = Query(default=None, pattern=RULE_RX),
+                  level: Optional[str] = Query(default=None, pattern=LEVEL_RX)) -> dict:
+    """Filters of the device matrix, its PDF and Excel (one place for the four query parameters)."""
+    return {"q": q, "missing": missing, "rule": rule, "level": level}
 
 
-def _devices(db: Session, user: User, osc: OwnerScope, q, missing, rule, level, offset: int = 0, limit: int = 500):
-    out = service.devices(db, _spend_ok(db, user), osc, q, missing, rule, level, offset, limit)
+def _devices(db: Session, user: User, osc: OwnerScope, f: dict, offset: int = 0, limit: int = 500):
+    out = service.devices(db, _spend_ok(db, user), osc, f["q"], f["missing"], f["rule"], f["level"], offset, limit)
     out["ownerScope"] = osc.describe(db) if osc.active else ""
-    out["filters"] = {"q": q, "missing": missing, "rule": rule, "level": level}
+    out["filters"] = f
     return out
 
 
 @router.get("/devices")
-def devices(q: Optional[str] = DEVICE_ARGS["q"], missing: Optional[str] = DEVICE_ARGS["missing"],
-            rule: Optional[str] = DEVICE_ARGS["rule"], level: Optional[str] = DEVICE_ARGS["level"],
-            offset: int = Query(default=0, ge=0), limit: int = Query(default=500, ge=1, le=500),
+def devices(f: dict = Depends(device_filter), offset: int = Query(default=0, ge=0), limit: int = Query(default=500, ge=1, le=500),
             osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return _devices(db, user, osc, q, missing, rule, level, offset, limit)
+    return _devices(db, user, osc, f, offset, limit)
 
 
-def _report_data(db: Session, user: User, osc: OwnerScope, q, missing, rule, level):
-    d = _devices(db, user, osc, q, missing, rule, level, 0, 100000)
-    d["findings"] = service.findings(db, _spend_ok(db, user), osc, 0, 100000, rule=rule, level=level, state="open", q=q)
+def _report_data(db: Session, user: User, osc: OwnerScope, f: dict):
+    d = _devices(db, user, osc, f, 0, 100000)
+    d["findings"] = service.findings(db, _spend_ok(db, user), osc, 0, 100000, rule=f["rule"], level=f["level"], state="open", q=f["q"])
     d["ips"] = service.open_bindings(db) if not osc.active else []
     return d
 
 
 @router.get("/report.pdf")
-def report_pdf(q: Optional[str] = DEVICE_ARGS["q"], missing: Optional[str] = DEVICE_ARGS["missing"],
-               rule: Optional[str] = DEVICE_ARGS["rule"], level: Optional[str] = DEVICE_ARGS["level"],
-               osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_pdf(f: dict = Depends(device_filter), osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user),
+               db: Session = Depends(get_db)):
     from ..report_xcheck import build_pdf
-    return attachment(build_pdf(_report_data(db, user, osc, q, missing, rule, level), user.display_name or user.username),
-                      "ICO_Doi_soat_du_lieu.pdf")
+    return attachment(build_pdf(_report_data(db, user, osc, f), user.display_name or user.username), "ICO_Doi_soat_du_lieu.pdf")
 
 
 @router.get("/report.xlsx")
-def report_xlsx(q: Optional[str] = DEVICE_ARGS["q"], missing: Optional[str] = DEVICE_ARGS["missing"],
-                rule: Optional[str] = DEVICE_ARGS["rule"], level: Optional[str] = DEVICE_ARGS["level"],
-                osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_xlsx(f: dict = Depends(device_filter), osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user),
+                db: Session = Depends(get_db)):
     from ..excel_xcheck import build_xlsx
-    return attachment(build_xlsx(_report_data(db, user, osc, q, missing, rule, level)), "ICO_Doi_soat_du_lieu.xlsx")
+    return attachment(build_xlsx(_report_data(db, user, osc, f)), "ICO_Doi_soat_du_lieu.xlsx")

@@ -8,13 +8,14 @@ Reads only what the leader already wrote each round — no module is recomputed 
   * open incidents (G5), reconciliation findings (đợt E), backup client links, Sophos agent (attrs.sophos).
 Eight indexed queries whatever the size of the system.
 """
-import json
 from collections import Counter, defaultdict
 from typing import Any, Dict, List, Optional, Set
 
 from sqlalchemy.orm import Session
 
+from ..cmdb.query import parse_attrs
 from ..shared.levels import LEVEL_RANK, worst
+from ..timeutil import to_iso_utc
 
 FACETS = {   # event source → facet of the profile (label shown in the dialog)
     "capacity": "Capacity", "contention": "Nghẽn tài nguyên", "datastore": "Datastore", "snapshot": "Snapshot VM",
@@ -22,13 +23,6 @@ FACETS = {   # event source → facet of the profile (label shown in the dialog)
     "backup": "Backup", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
     "xcheck": "Đối soát dữ liệu", "endpoint": "Bảo vệ endpoint", "vcenter": "Event vCenter",
 }
-
-
-def _attrs(raw: Optional[str]) -> Dict[str, Any]:
-    try:
-        return json.loads(raw or "{}")
-    except ValueError:
-        return {}
 
 
 def related_cis(db: Session, system_ids: Optional[List[int]] = None) -> Dict[int, Set[int]]:
@@ -75,7 +69,7 @@ def build(db: Session, system_id: int) -> Dict[str, Any]:
     server_of = dict(db.query(CiLink.from_ci, CiLink.to_ci).filter(CiLink.relation == "runs_on",
                                                                      CiLink.from_ci.in_(set(host_of.values()) or {-1})))
     related: Set[int] = set(vm_ids) | set(host_of.values()) | set(server_of.values()) | {d for v in ds_of.values() for d in v}
-    cis = {cid: (typ, name, _attrs(a)) for cid, typ, name, a in db.query(Ci.id, Ci.type, Ci.name, Ci.attrs).filter(Ci.id.in_(related))}
+    cis = {cid: (typ, name, parse_attrs(a)) for cid, typ, name, a in db.query(Ci.id, Ci.type, Ci.name, Ci.attrs).filter(Ci.id.in_(related))}
     ips: Dict[int, str] = {}
     for cid, ip in (db.query(IpBinding.ci_id, IpBinding.ip).filter(IpBinding.ci_id.in_(vm_ids), IpBinding.ended_at.is_(None),
                                                                   IpBinding.role == "guest").order_by(IpBinding.ip)):
@@ -118,10 +112,10 @@ def build(db: Session, system_id: int) -> Dict[str, Any]:
                               if d in cis]
     level = worst(*(f["level"] for f in facets), *(i.peak_level for i in incidents)) if facets or incidents else "ok"
     from ..events import sla
-    slarow = (sla.report(db, None, [system_id])["items"] or [None])[0]
+    slarow = (sla.report(db, None, [system_id], related={system_id: related})["items"] or [None])[0]
     return {"vms": vms, "facets": facets, "level": level, "placement": placement, "sla": slarow,
             "counts": {"vms": len(vms), "on": len(on), "noBackup": len(no_backup),
                        "sophos": sum(1 for v in on if v["sophos"]), "incidents": len(incidents), "findings": len(findings)},
             "incidents": [{"id": i.id, "title": i.title, "level": i.peak_level, "status": i.status,
-                           "openedAt": i.opened_at.isoformat() + "Z"} for i in incidents],
+                           "openedAt": to_iso_utc(i.opened_at)} for i in incidents],
             "findings": [{"code": c, "rule": r, "level": lv, "title": t, "ciId": ci} for c, r, lv, t, ci in findings]}

@@ -191,12 +191,11 @@ def test_builder_matches_by_mac_then_refuses_ambiguous_names(db, monkeypatch):
     assert "sophos" not in g.cis[vm_ci[("vc1", "app01")]]["attrs"]           # e2: name matches two VMs → no link
 
 
-def test_source_must_use_the_sophos_address(app_, admin):
+def test_source_always_uses_the_sophos_address(app_, admin):
     base = {"kind": "sophos", "key": "sophos-t", "name": "Sophos", "port": 443, "username": "cid", "password": "x" * 20}
-    r = admin.post("/api/admin/sources", json={**base, "host": "evil.example.com"})
-    assert r.status_code in (400, 422) and "api.central.sophos.com" in r.text
-    ok = admin.post("/api/admin/sources", json={**base, "host": "api.central.sophos.com"})
+    ok = admin.post("/api/admin/sources", json={**base, "host": "evil.example.com", "port": 8443})
     assert ok.status_code == 200 and ok.json().get("hasPassword") is True and "x" * 20 not in ok.text
+    assert (ok.json()["host"], ok.json()["port"]) == ("api.central.sophos.com", 443)     # fixed: never another host
     admin.delete(f"/api/admin/sources/{ok.json()['id']}")
 
 
