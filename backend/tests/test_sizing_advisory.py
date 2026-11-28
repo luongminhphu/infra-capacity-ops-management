@@ -468,3 +468,11 @@ def test_next_steps_use_tco_years():
     r = sizing.build_sizing(_vms(), params, _profiles())
     step = next(s for s in r["analysis"]["nextSteps"] if s["phase"].startswith("2."))
     assert "TCO 7 năm" in step["what"]
+
+
+def test_no_recommended_mark_when_a_vm_does_not_fit_one_host():
+    from app.report_sizing_full import _row_status
+    base = {"recommended": True, "failure": {"ok": True}, "advisory": {"numa": {"noFit": []}}}
+    assert "Đề xuất" in _row_status(base)
+    bad = {**base, "rank": 2, "advisory": {"numa": {"noFit": ["big-vm"]}}}
+    assert "Đề xuất" not in _row_status(bad)

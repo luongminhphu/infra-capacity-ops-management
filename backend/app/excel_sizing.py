@@ -25,6 +25,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
 from . import sizing_advisory
+from .sizing import no_fit
 from .report_view import customer_view
 
 from .shared.text import vn_g, vn_num
@@ -288,7 +289,7 @@ def _chart_data(wb, result) -> Dict[str, Any]:
     # 1. Hosts per option
     if rows_sorted:
         top = block("Số host theo phương án", ["Cấu hình", "Theo CPU", "Theo RAM", "Tổng (gồm dự phòng)"],
-                    [[r["profile"]["name"] + (" ★" if r["recommended"] else ""), r["hostsForCpu"], r["hostsForRam"], r["hostsTotal"]] for r in rows_sorted])
+                    [[r["profile"]["name"] + (" ★" if r["recommended"] and not no_fit(r) else ""), r["hostsForCpu"], r["hostsForRam"], r["hostsTotal"]] for r in rows_sorted])
         n = len(rows_sorted)
         ch = BarChart()
         ch.type = "col"
@@ -404,7 +405,7 @@ def _chart_data(wb, result) -> Dict[str, Any]:
     priced = [r for r in rows_sorted if _tco_comparable(r, result)]
     if priced:
         top = block("TCO theo phương án", ["Cấu hình", "Phần cứng", "Gia hạn bảo hành", f"License {priced[0]['advisory']['costs']['years']} năm"],
-                    [[r["profile"]["name"] + (" ★" if r["recommended"] else ""), r["advisory"]["costs"]["hardware"] or 0,
+                    [[r["profile"]["name"] + (" ★" if r["recommended"] and not no_fit(r) else ""), r["advisory"]["costs"]["hardware"] or 0,
                       r["advisory"]["costs"]["warranty"] or 0, r["advisory"]["costs"]["license"] or 0] for r in priced])
         ch = BarChart()
         ch.type = "bar"
@@ -529,7 +530,7 @@ def _tco_sheet(wb, result, subtitle: str) -> None:
     row = _section(ws, tot + 20, "So sánh TCO giữa các phương án", 7)
     top2 = row
     opts = [r for r in sorted(result["results"], key=lambda x: (x.get("suggested", False), x["rank"] or 99)) if _tco_comparable(r, result)]
-    rows2 = [[r["profile"]["name"] + (" ★" if r["recommended"] else ""), r["hostsTotal"], r["advisory"]["costs"]["hardware"],
+    rows2 = [[r["profile"]["name"] + (" ★" if r["recommended"] and not no_fit(r) else ""), r["hostsTotal"], r["advisory"]["costs"]["hardware"],
               r["advisory"]["costs"]["warranty"], r["advisory"]["costs"]["license"], r["advisory"]["costs"]["tco"],
               _r(r["advisory"]["costs"]["perVmMonth"], 0)] for r in opts]
     last2 = _write_rows(ws, row, ["Phương án", "Host", "Phần cứng", "Gia hạn bảo hành", f"License {c['years']} năm", f"TCO {c['years']} năm",
@@ -562,7 +563,7 @@ def _options_sheet(wb, result, subtitle: str) -> None:
                      r["spare"]["extraAvgVms"], pr["unitPrice"], r["budget"], adv["license"]["coresTotal"], adv["license"]["yearlyCost"],
                      adv["costs"]["tco"] if _tco_comparable(r, result) else None,
                      _r(adv["costs"]["perVmMonth"], 0) if _tco_comparable(r, result) else None, _r(adv["runway"]["extraGrowthPct"]),
-                     _r(adv.get("scoreTotal"), 0), "★ Đề xuất" if r["recommended"] else ("Tham khảo" if r.get("suggested") else "")])
+                     _r(adv.get("scoreTotal"), 0), "★ Đề xuất" if r["recommended"] and not no_fit(r) else ("Tham khảo" if r.get("suggested") else "")])
     start = _sheet_title(ws, "So sánh phương án cấu hình", subtitle, len(header))
     last = _write_rows(ws, start, header, rows, fmts={4: NUM, 10: NUM, 11: NUM, 12: NUM1, 13: NUM1, 16: MONEY, 17: MONEY, 18: NUM,
                                                        19: MONEY, 20: MONEY, 21: MONEY, 22: NUM1, 23: NUM})
@@ -594,7 +595,7 @@ def _options_sheet(wb, result, subtitle: str) -> None:
         srows = []
         for r in sorted(result["results"], key=lambda x: (x.get("suggested", False), x["rank"] or 99)):
             sc = r["advisory"].get("scores") or {}
-            srows.append([r["profile"]["name"], "★" if r["recommended"] else ""] + [_r(sc.get(ax["key"]), 0) for ax in axes])
+            srows.append([r["profile"]["name"], "★" if r["recommended"] and not no_fit(r) else ""] + [_r(sc.get(ax["key"]), 0) for ax in axes])
         top = row
         lst = _write_rows(ws, row, hdr, srows, fmts={i: NUM for i in range(3, 3 + len(axes))})
         _table(ws, f"A{top}:{get_column_letter(len(hdr))}{lst}", "BangDiem", "TableStyleLight9")

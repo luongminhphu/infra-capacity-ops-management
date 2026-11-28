@@ -9,17 +9,13 @@ Numbers: capacity.build_compliance_findings (the same codes as Capacity → Phá
 Chi phí theo hệ thống). Money in whole VND per month."""
 import datetime as dt
 import math
-import re
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
-from ..shared.text import parse_number
-
 SNAPSHOT_DAYS = 7
 KIND_LABELS = {"decommission": "Thu hồi VM tắt lâu", "idle": "Thu hồi VM không dùng", "rightsize": "Giảm vCPU thừa",
                "snapshot": "Xoá snapshot cũ"}
-_USAGE = re.compile(r"chỉ ([\d.,]+)% \(ngưỡng ([\d.,]+)%")
 
 
 def rightsize_vcpu(vcpu: int, usage_pct: float, threshold_pct: float) -> int:
@@ -27,6 +23,27 @@ def rightsize_vcpu(vcpu: int, usage_pct: float, threshold_pct: float) -> int:
     if threshold_pct <= 0:
         return vcpu
     return max(2, min(vcpu, math.ceil(vcpu * usage_pct / threshold_pct)))
+
+
+def pick(findings: List[Dict[str, Any]], raw: Dict[Any, Dict[str, Any]], threshold: float) -> List[Any]:
+    """(kind, finding, vcpuAfter) one per VM: a VM reclaimed whole (off / idle) is not also listed for vCPU."""
+    out, seen = [], set()
+    for want in (("vm_off", "vm_idle"), ("vm_overprovision",)):
+        for f in findings:
+            key = (f.get("vcenterKey") or "", f.get("entity"))
+            if f["type"] not in want or key in seen:
+                continue
+            kind = {"vm_off": "decommission", "vm_idle": "idle", "vm_overprovision": "rightsize"}[f["type"]]
+            after = None
+            if kind == "rightsize":
+                v = raw.get(key) or {}
+                vcpu = int(v.get("vcpu") or 0)
+                after = rightsize_vcpu(vcpu, float(v.get("cpuUsagePctRaw") or 0), threshold)
+                if after >= vcpu:
+                    continue
+            seen.add(key)
+            out.append((kind, f, after))
+    return out
 
 
 def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
@@ -39,19 +56,18 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
     cost = {(v.get("vcenterKey") or "", v["vm"]): v for v in sb["vms"]}
     prices = sb["prices"]
     hosts, vms, _ = data_access.get_latest_combined(db, None)
-    findings = capacity.build_compliance_findings(hosts, vms, data_access.get_effective_policy(db, get_settings()))
+    policy = data_access.get_effective_policy(db, get_settings())
+    findings = capacity.build_compliance_findings(hosts, vms, policy)
+    raw = {(x.get("vcenterKey") or "", x.get("vm")): x for x in vms}
+    threshold = 100 / policy.cpu_overcommit_max if policy.cpu_overcommit_max > 0 else 15.0   # same as capacity.py / core.js
     rows: List[Dict[str, Any]] = []
-    for f in findings:
-        kind = {"vm_off": "decommission", "vm_idle": "idle", "vm_overprovision": "rightsize"}.get(f["type"])
+    for kind, f, after in pick(findings, raw, threshold):
         v = cost.get((f.get("vcenterKey") or "", f.get("entity")))
-        if kind is None or v is None:                        # owner filter: VMs outside the scope are not in showback
+        if v is None:                                        # owner filter: VMs outside the scope are not in showback
             continue
-        saving, after = v["cost"]["total"], None
+        saving = v["cost"]["total"]
         if kind == "rightsize":
-            m = _USAGE.search(f.get("metric") or "")
-            vcpu = int(v.get("vcpu") or 0)
-            after = rightsize_vcpu(vcpu, float(parse_number(m.group(1))), float(parse_number(m.group(2)))) if m else vcpu
-            saving = int(round((vcpu - after) * float(prices.get("vcpu") or 0)))
+            saving = int(round((int(v.get("vcpu") or 0) - after) * float(prices.get("vcpu") or 0)))
             if saving <= 0:
                 continue
         rows.append({"kind": kind, "kindLabel": KIND_LABELS[kind], "code": f["code"], "vm": v["vm"], "ip": v.get("ip"),
