@@ -69,6 +69,9 @@ class Ctx:
     hw_status: Dict[str, str] = field(default_factory=dict)
     systems: Dict[int, Dict[str, Any]] = field(default_factory=dict)  # VM CI → {code, name, criticality, hasOwner}
     guest_names: Dict[int, Set[str]] = field(default_factory=dict)
+    itsm_backfilled: bool = True                                    # every ServiceDesk source finished its backfill (X06)
+    vm_changes: List[Tuple[int, str, dt.datetime, Optional[str], Optional[str]]] = field(default_factory=list)  # (ci, kind, at, user, name)
+    itsm_links: Dict[int, List[Tuple[str, Optional[dt.datetime], Optional[dt.datetime]]]] = field(default_factory=dict)  # VM CI → strong (kind, created, resolved)
     memo: Dict[str, Any] = field(default_factory=dict)              # groupings the rules share, built once per round
 
     def families_ok(self, fams) -> bool:
@@ -138,8 +141,30 @@ def load(db: Session, now: Optional[dt.datetime] = None) -> Ctx:
     c.nets = db.query(NetIface).all()
     from ..endpoint.models import EpEndpoint
     c.endpoints = db.query(EpEndpoint).filter(EpEndpoint.source_key.in_(c.configured.get("endpoint") or [""])).all()
+    if c.configured.get("itsm"):
+        _load_itsm(db, c)
     c.aliases = dict(db.query(SerialAlias.alias_key, SerialAlias.canonical_key))
     return c
+
+
+CHANGE_DAYS = 90                          # VM created / removed events kept in the Ctx (X06 filters by its own `days`)
+
+
+def _load_itsm(db: Session, c: Ctx) -> None:
+    """X06 inputs, only when ServiceDesk is configured: backfill flags, VM created / removed events, their strong request links."""
+    from ..events.models import ChangeLog
+    from ..itsm.models import ItsmRequest, ItsmRequestCi, ItsmSourceState
+    c.itsm_backfilled = all(d for (d,) in db.query(ItsmSourceState.backfill_done)
+                            .filter(ItsmSourceState.source_key.in_(c.configured["itsm"])))
+    c.vm_changes = [tuple(r) for r in db.query(ChangeLog.ci_id, ChangeLog.kind, ChangeLog.at, ChangeLog.user_name, ChangeLog.object_name)
+                    .filter(ChangeLog.kind.in_(("vm_created", "vm_removed")), ChangeLog.ci_id.isnot(None),
+                            ChangeLog.at >= c.now - dt.timedelta(days=CHANGE_DAYS))]
+    ids = sorted({r[0] for r in c.vm_changes})
+    for i in range(0, len(ids), 500):
+        for ci, kind, created, resolved in (db.query(ItsmRequestCi.ci_id, ItsmRequest.kind, ItsmRequest.created_at, ItsmRequest.resolved_at)
+                                            .join(ItsmRequest, ItsmRequest.id == ItsmRequestCi.request_id)
+                                            .filter(ItsmRequestCi.match == "strong", ItsmRequestCi.ci_id.in_(ids[i:i + 500]))):
+            c.itsm_links.setdefault(ci, []).append((kind, created, resolved))
 
 
 # ---------------------------------------------------------------- serial index

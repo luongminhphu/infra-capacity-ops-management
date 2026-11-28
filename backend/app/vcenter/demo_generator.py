@@ -391,6 +391,10 @@ def collect_events(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
                 ev(n, "ha_vm_restarted", "VmRestartedOnAlternateHostEvent", "vm", v["vm"],
                    msg=f"vSphere HA đã khởi động lại {v['vm']} trên host khác", host=h["host"])
             continue
+        if b % 144 == 97:                                           # once a day: a VM cloned / deployed by a person
+            v = rnd.choice(vm_rows)
+            etype = rnd.choice(("VmClonedEvent", "VmDeployedEvent"))
+            ev(5, "vm_created", etype, "vm", v["vm"], rnd.choice(DEMO_USERS), f"Đã tạo VM {v['vm']} ({etype})")
         for n in range(rnd.choice((0, 0, 1, 1, 2))):
             v, user = rnd.choice(vm_rows), rnd.choice(DEMO_USERS)
             kind = rnd.choice(("vm_powered_off", "vm_powered_on", "vm_reconfigured", "vm_migrated", "vm_migrated"))

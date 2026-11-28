@@ -11,8 +11,10 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from .index import CHANGE_DAYS
 from ..hardware.warranty import CASES as _CASES
 from ..shared.codes import fnv_code
+from ..timeutil import to_vn_str
 from ..shared.identity import norm_mac, short_name, usable_serial
 
 RUNNING = ("host", "ome_device", "storage_controller")        # serial rows proving a device is running
@@ -63,7 +65,7 @@ def ev(source: str, field_: str, value: Any) -> Dict[str, Any]:
 
 
 SOURCE_NAMES = {"virtualization": "Ảo hoá", "hardware": "Dell OME", "storage": "Storage", "asset": "Sổ thiết bị DC",
-                "finance": "Opex", "ipam": "IPAM", "backup": "NetBackup", "endpoint": "Sophos"}
+                "finance": "Opex", "ipam": "IPAM", "backup": "NetBackup", "endpoint": "Sophos", "itsm": "ServiceDesk"}
 REF_NAMES = {"host": "vCenter", "ome_device": "Dell OME", "dc_asset": "sổ thiết bị DC"}
 _MODEL_NOISE = re.compile(r"\b(dell|inc|emc|poweredge|hpe|hp|proliant|lenovo|thinksystem|cisco|ucs|nutanix|server)\b")
 
@@ -608,6 +610,41 @@ def x05(c, p):
             out.append(Finding("X05", "ci", code, "warn",
                                f"{code} {s['name']} (mức {s['criticality']}) chỉ có một VM đang bật ({_ci_name(c, vms[0])}) — không có bản dự phòng",
                                [ev("Hệ thống", "VM đang bật", 1)], vms[0]))
+    return out
+
+
+@rule("X06", "VM tạo / xoá không có phiếu ServiceDesk", "warn", ("itsm", "virtualization"), {"days": 30, "grace_days": 14}, group="chain")
+def x06(c, p):
+    if not c.configured.get("itsm"):
+        return []
+    if not c.itsm_backfilled:
+        return None                                             # requests still being loaded: cannot say "no ticket"
+    limit, grace = c.now - min(_days(p, 30), dt.timedelta(days=CHANGE_DAYS)), dt.timedelta(days=int(p.get("grace_days", 14)))
+    ips = {(v.get("vcenterKey") or "", v["vm"].lower()): v.get("ipAddress") for v in c.vms}
+    present = {k[1] for k in ips}
+    latest: Dict[Tuple[int, str], Tuple[dt.datetime, Optional[str], Optional[str]]] = {}
+    for ci, kind, at, user, name in c.vm_changes:
+        if at < limit or not user or (name or "").startswith("vCLS-"):    # vCLS-* are vSphere-owned; no user = system action
+            continue
+        links = c.itsm_links.get(ci, [])
+        if kind == "vm_created":
+            ok = any(k == "new_vm" for k, _, _ in links)
+        else:
+            ok = any(k == "decommission" and created and created - dt.timedelta(days=1) <= at <= (resolved or c.now) + grace
+                     for k, created, resolved in links)
+        if not ok and at > latest.get((ci, kind), (at - dt.timedelta(seconds=1),))[0]:
+            latest[(ci, kind)] = (at, user, name)
+    out = []
+    for (ci, kind), (at, user, name) in sorted(latest.items()):
+        cur = c.cis.get(ci)
+        ip = ips.get((cur["attrs"].get("vcenterKey") or "", (cur["name"] or "").lower())) if cur else None
+        gone = (name or "").lower() not in present
+        what = "tạo" if kind == "vm_created" else "xoá"
+        out.append(Finding("X06", "ci", f"{ci}|{kind}|{at:%Y-%m-%d}", "warn",
+                           f"VM {name} ({'đã xoá' if gone else ip or 'không có IP'}) bị {what} ngày {to_vn_str(at, '%d/%m/%Y')} không có phiếu ServiceDesk",
+                           [ev("Ảo hoá", "sự kiện", "VM được tạo" if kind == "vm_created" else "VM bị xoá"),
+                            ev("Ảo hoá", "thời điểm (UTC)", f"{at:%Y-%m-%d %H:%M}"), ev("Ảo hoá", "người thực hiện", user),
+                            ev("ServiceDesk", "phiếu", "không có phiếu ServiceDesk đã ghép với VM")], ci))
     return out
 
 

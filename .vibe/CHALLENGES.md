@@ -70,3 +70,14 @@
 ## C-63 [Major] Trùng Rule.channels (Cài đặt → Cảnh báo đã chọn kênh theo nguồn); AND hai bộ lọc → mất cảnh báo im lặng → Opus chọn (a): KHÔNG thêm cột. Form kênh hiển thị "nguồn gửi tới kênh này" (đọc từ quy tắc) + liên kết sang Cài đặt → Cảnh báo. Hết rủi ro schema / rollout (C-66 bỏ).
 ## C-64 [Major] resolve / C-65 flap → không áp lọc mới (không còn lọc mới). Lỗi sẵn có: notify_flapping gọi validate_discord_url cho mọi kênh → kênh không phải Discord làm flap_alerted kẹt → Accepted sửa một dòng (chỉ kind == discord) + test.
 ## C-67 [Major] API nguồn cho form → endpoint `GET /api/spend/admin/channels/options`? Không cần nữa: tóm tắt nguồn trả kèm danh sách kênh (đọc alert_rules.rules(db)).
+# Gate 1 F3 (X06)
+## C-68 [Blocker] vm_reconfigured không có vCPU/RAM trong detail; Q1 configSpec có thể là full spec → Opus quyết: CẮT nhánh resize khỏi T-21 (Deferred, cần kiểm vCenter thật).
+## C-69 [Blocker] engine không tạm dừng khi chưa có SDP; nạp lùi → Accepted: chưa cấu hình itsm → []; còn nguồn chưa backfill_done → None; nạp cờ vào Ctx.
+## C-70 [Major] vm_created thiếu clone / deploy / register; vCLS / user rỗng báo giả → Accepted: thêm VmClonedEvent / VmDeployedEvent / VmRegisteredEvent → vm_created ở vcenter/events.py (chỉ đọc thuộc tính event, thêm vào bộ lọc QueryEvents) + demo; bỏ user rỗng và tên vCLS-. Rủi ro Cao → Gate 2.
+## C-71 [Major] mã finding theo (CI, loại) → subject gồm ngày sự kiện mới nhất.
+## C-72 [Major] tiêu đề lấy ChangeLog.object_name; bằng chứng "không có phiếu đã ghép"; docs ghi phiếu lập bù không khớp.
+## C-73 [Minor] IP cạnh tên VM (rule 9), SOURCE_NAMES thêm itsm, truy vấn chọn cột + lọc SQL.
+# Gate 2 F3
+## C-74 [Major] cờ backfill đọc cả nguồn đã gỡ → lọc theo configured["itsm"]. C-75 [Major] _load_itsm chưa có test DB → thêm.
+## C-76..C-79 [Minor] tiêu đề VM xoá + ngày VN; kẹp days ≤ 90; appeared bỏ VmRegisteredEvent; CLAUDE.md dòng Đối soát thêm X06 → Accepted.
+## Q2 tài khoản dịch vụ tạo / xoá VM → giữ là finding (ghi docs, dùng Bỏ qua). Q3 finding tự đóng sau `days` → chủ ý (ghi docs). Q1 / A1 kiểm vCenter thật → Deferred.
