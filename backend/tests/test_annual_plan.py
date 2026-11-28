@@ -264,6 +264,10 @@ def test_license_amounts_snapshot_and_budget_line(db, monkeypatch):  # noqa: F81
                        json.loads(json.dumps(d["inputs"]["projects"])), "t")
     w = annual.build(db, year, now)["forecast"]["license"]
     assert (w["vmwareAmount"], w["windowsCores"], w["amount"]) == (None, nodes * 32, nodes * 32 * 2_000_000)
+    annual.push(db, annual.build(db, year, now), "t")
+    db.flush()
+    lw = next(x for x in annual.plan_suggestions(db, year + 1, dt.date(year + 1, 1, 1)) if x["source"] == "license")
+    assert lw["title"] == f"License cho host mới {year + 1} (chưa có đơn giá VMware)" and len(lw["sourceCode"]) <= 20
     # no price at all → no line; a snapshot without "license" (old release) → the capacity line only
     annual.save_inputs(db, year + 1, {**prm, "vmwarePricePerCore": None}, json.loads(json.dumps(d["inputs"]["projects"])), "t")
     annual.push(db, annual.build(db, year, now), "t")

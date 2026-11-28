@@ -367,9 +367,12 @@ def plan_suggestions(db: Session, year: int, year_start: dt.date) -> List[Dict[s
              "baseNet": int(snap["amount"] or 0), "vatPct": Decimal(10), "detail": snap["detail"], "priority": "must"}]
     lic = snap.get("license")
     if lic and lic.get("amount") is not None:          # old snapshots have none; no price typed = no 0 đ line
+        gaps = [n for n, miss in (("VMware", lic.get("vmwareAmount") is None),
+                                  ("Windows", lic.get("windowsCores") is not None and lic.get("windowsAmount") is None)) if miss]
+        missing = f" (chưa có đơn giá {' / '.join(gaps)})" if gaps else ""
         lic_cat = next((c for c in cats if c.code == "LIC_VMWARE"), next((c for c in cats if c.grp == "license"), cats[0]))
-        out.append({"kind": "capex", "source": "license", "sourceId": year, "sourceCode": f"{lic['vmwareCores']} core",
-                    "categoryId": lic_cat.id, "vendorId": None, "costCenterId": None, "title": f"License cho host mới {year}",
+        out.append({"kind": "capex", "source": "license", "sourceId": year, "sourceCode": f"{lic['vmwareCores']} core",        # source_code is String(20)
+                    "categoryId": lic_cat.id, "vendorId": None, "costCenterId": None, "title": f"License cho host mới {year}" + missing,
                     "startDate": year_start, "terms": 1, "baseNet": int(lic["amount"]), "vatPct": Decimal(10),
                     "detail": snap.get("licenseDetail") or "", "priority": "must"})
     return out
