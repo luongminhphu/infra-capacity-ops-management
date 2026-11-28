@@ -14,7 +14,8 @@ async function renderItsmView() {
   const mount = $('#itsmMount');
   if (!mount) return;
   itsmBind(mount);
-  const id = new URLSearchParams((location.hash.split('?')[1]) || '').get('id');
+  const hp = uiHashParams(), id = hp.get('id');
+  if (itsmState.sub === 'requests') for (const k of ITSM_FILTERS) if (hp.has(k)) itsmState[k] = hp.get(k);     // ?status= ?kind= ?q=
   mount.innerHTML = uiLoading();
   try {
     if (itsmState.sub !== 'requests') { await itsmAnnualRender(mount); return; }
@@ -104,7 +105,7 @@ function itsmBind(mount) {
     const yr = e.target.closest('[data-itsm-year]');
     if (yr) { itsmState.year = Number(yr.value); renderItsmView(); return; }
     const f = e.target.closest('[data-itsm-filter]');
-    if (f) { itsmState[f.dataset.itsmFilter] = f.value.trim(); renderItsmView(); return; }
+    if (f) { itsmState[f.dataset.itsmFilter] = f.value.trim(); uiSetHashParams(Object.fromEntries(ITSM_FILTERS.map(k => [k, itsmState[k]]))); renderItsmView(); return; }
     const pm = e.target.closest('[data-itsm-project]');
     if (pm) {
       const body = { project: pm.dataset.itsmProject, systemId: pm.value ? Number(pm.value) : null };

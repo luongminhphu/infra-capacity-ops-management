@@ -19,8 +19,8 @@ async function renderShowbackView() {
   } catch (err) { mount.innerHTML = uiError(err.message); }
 }
 
-function sbGroupTable(rows, first) {
-  const body = rows.map(g => `<tr><td><b>${esc(g.label)}</b></td><td class="num">${uiNumber(g.vms)}</td><td class="num">${uiNumber(g.vcpu)}</td>
+function sbGroupTable(rows, first, bySystem = false) {
+  const body = rows.map(g => `<tr><td><b>${bySystem && g.key !== null ? uiSystemLink(g.key, g.label) : esc(g.label)}</b></td><td class="num">${uiNumber(g.vms)}</td><td class="num">${uiNumber(g.vcpu)}</td>
       <td class="num">${uiNumber(g.ramGB)}</td><td class="num">${uiNumber(g.diskGB)}</td><td class="num">${sbMoney(g.cpu + g.ram)}</td>
       <td class="num">${sbMoney(g.disk + g.backup)}</td><td class="num">${sbMoney(g.license)}</td><td class="num"><b>${sbMoney(g.total)}</b></td></tr>`).join('');
   return `<div class="table-scroll"><table class="data-table"><thead><tr><th>${esc(first)}</th><th class="num">VM</th><th class="num">vCPU</th>
@@ -46,7 +46,7 @@ function sbRender(mount) {
     <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Phân bổ</div>
       <div class="panel-toolbar"><label class="field"><span>Gom theo</span><select data-sb-by>${[['system', 'Hệ thống'], ['department', 'Phòng ban'], ['cluster', 'Cluster']]
         .map(([v, l]) => `<option value="${v}"${v === sbState.by ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div></div>
-      ${sbGroupTable(d[by[0]], by[1])}</section>
+      ${sbGroupTable(d[by[0]], by[1], sbState.by === 'system')}</section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Đơn giá nội bộ năm ${esc(d.year)}</div>
       <p class="panel-sub">Đồng / đơn vị / tháng. ${edit ? 'Lưu là thay toàn bộ đơn giá của năm.' : 'Quản trị Chi phí nhập đơn giá.'} Gợi ý từ chi phí:
         Opex hạ tầng năm ${esc(d.year)} ${sbMoney(b.opexYear)} / 12 + Capex 5 năm ${sbMoney(b.capex5y)} / 60 = ${sbMoney(b.monthly)} / tháng, chia vCPU 50 % · RAM 35 % · disk 15 %
@@ -109,9 +109,9 @@ async function renderReclaimView() {
   const list = rcState.kind ? d.items.filter(r => r.kind === rcState.kind) : d.items;
   const rows = list.slice(0, 1000).map(r => `<tr><td>${uiTag(r.kindLabel)}${r.code ? `<span class="muted-sub mono">${esc(r.code)}</span>` : ''}</td>
       <td>${uiEntityLink('vm', r.vm, r.vcenterKey, false)}<span class="muted-sub mono">${esc(r.ip || '—')}</span></td>
-      <td>${r.system ? `${esc(r.system.code)} ${esc(r.system.name)}<span class="muted-sub">${esc(r.system.ownerEmail || 'chưa có owner')}</span>` : '<span class="muted-sub">chưa gán hệ thống</span>'}</td>
+      <td>${r.system ? `${uiSystemLink(r.system.id, `${r.system.code} ${r.system.name}`)}<span class="muted-sub">${esc(r.system.ownerEmail || 'chưa có owner')}</span>` : '<span class="muted-sub">chưa gán hệ thống</span>'}</td>
       <td class="wrap">${esc(r.reason || '')}${r.vcpuAfter ? ` → ${esc(r.vcpuAfter)} vCPU` : ''}</td><td class="num">${sbMoney(r.saving)}</td></tr>`).join('');
-  const sys = d.bySystem.slice(0, 10).map(g => `<tr><td>${esc(g.system)}<span class="muted-sub">${esc(g.owner || '')}</span></td>
+  const sys = d.bySystem.slice(0, 10).map(g => `<tr><td>${uiSystemLink(g.systemId, g.system)}<span class="muted-sub">${esc(g.owner || '')}</span></td>
       <td class="num">${fmtInt(g.count)}</td><td class="num">${sbMoney(g.saving)}</td></tr>`).join('');
   mount.innerHTML = `${d.pricesMissing ? uiNote(`Chưa có đơn giá showback năm ${d.year}: tiền tiết kiệm đang là 0 đ. Nhập đơn giá ở Chi phí theo hệ thống (quyền Chi phí admin).`) : ''}
     ${uiKpiStrip([{ label: 'Tiết kiệm được / tháng', value: sbMoney(d.total.saving), sub: `${fmtInt(d.total.count)} đề xuất · đơn giá năm ${d.year}` },

@@ -84,6 +84,15 @@ const UI_LEVEL_RANK = { crit: 0, bad: 1, warn: 2, ok: 3, na: 4 };
 const uiWorst = (...levels) => levels.reduce((a, b) => ((UI_LEVEL_RANK[b] ?? 9) < (UI_LEVEL_RANK[a] ?? 9) ? b : a));
 /* Rewrite the hash (selection / tab) without a history step and without dropping the sheet's history state. */
 const uiReplaceHash = (hash) => history.replaceState(history.state, '', hash);
+/* Page filters live in the hash (?q=&level=…): read on entry with uiHashParams, write back with uiSetHashParams (empty value drops the key). */
+const uiHashParams = () => new URLSearchParams(location.hash.split('?')[1] || '');
+function uiSetHashParams(obj) {
+  const [path, qs] = location.hash.split('?');
+  const p = new URLSearchParams(qs || '');
+  for (const [k, v] of Object.entries(obj)) { if (v) p.set(k, v); else p.delete(k); }
+  const s = p.toString();
+  uiReplaceHash(path + (s ? `?${s}` : ''));
+}
 
 /* The theme button states the current theme (it was a bare "sáng/tối" with no state). */
 function uiThemeToggleState() {
@@ -475,8 +484,16 @@ function uiEntityHref(type, name, vcenterKey, id) {
 }
 function uiEntityLink(type, name, vcenterKey, strong = true) {
   if (!name) return '—';
+  if (type === 'cluster' && !vcenterKey) return esc(name);   // a cluster is only unique per vCenter
   const label = strong ? `<strong>${esc(name)}</strong>` : esc(name);
-  return `<a class="entity-link" href="${esc(uiEntityHref(type, name, vcenterKey))}" title="Mở trang ${type === 'host' ? 'host' : 'VM'}">${label}</a>`;
+  return `<a class="entity-link" href="${esc(uiEntityHref(type, name, vcenterKey))}" title="Mở trang ${{ host: 'host', cluster: 'cluster' }[type] || 'VM'}">${label}</a>`;
+}
+
+/* System name → its detail dialog (#/systems?id=N). The owner portal has no such page: plain text there. */
+function uiSystemLink(id, label) {
+  if (!label) return '—';
+  if (!id || (typeof currentUser !== 'undefined' && currentUser && currentUser.accessScope === 'owner')) return esc(label);
+  return `<a class="entity-link" href="#/systems?id=${encodeURIComponent(id)}" title="Mở hệ thống">${esc(label)}</a>`;
 }
 
 /* Datastore with no CI id at hand (alarm, volume, VM card): the datastore page, filtered by name. */

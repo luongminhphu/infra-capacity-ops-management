@@ -41,3 +41,14 @@ tự chuyển sang thẻ đầy đủ (frontend, dựa `attrs.vcenterKey` / tên
 |----|-------|--------|------------|
 | T-03 | Frontend: L1 chuyển thẻ, L5 ~15 tên → link, L7 (VM → client backup, thẻ host hiện khối OME + link cảm biến), L10 breadcrumb theo trang đi tới, link thiết bị DC kèm vCenter | TB | done |
 | T-04 | Backend + incidents.js: O3 giao sự cố bằng danh sách người dùng + backend kiểm người nhận; host_card trả `ome`; dc_assets trả `vcenterKey`; test tĩnh link `#/…` ↔ routes.js | TB (auth: endpoint người nhận) | done |
+
+## Đ2 — địa chỉ đối tượng (sau Gate 1, C-22 … C-28)
+Quyết định: D-Đ2a Ctrl+K **không** áp bộ lọc Owner (tìm toàn cục); D-Đ2b bộ lọc giữ trên **URL**, chưa nhớ phía server (O1-pref Deferred, hỏi chủ sản phẩm sau khi dùng thử);
+D-Đ2c phiếu SDP trong tìm kiếm chỉ hiện số phiếu + loại + trạng thái. Thứ tự: T-06 (URL) trước mọi task trỏ tới trang đã lọc.
+| ID | Mô tả | Rủi ro | Phụ thuộc | Trạng thái |
+|----|-------|--------|-----------|------------|
+| T-06 | Tham số lọc trên URL cho Sự cố, Nhật ký thay đổi, Sức khoẻ, Backup, Đối soát, Dell OME, Cấu hình, Sophos, ITSM (đọc khi vào trang, ghi lại bằng uiReplaceHash khi đổi lọc); L6 nút trên thẻ mở trang đã lọc; L9 timeline → sự cố #N | TB | — | done |
+| T-10 | O2 Inbox: chọn mức lọc, chọn nhiều dòng để xong / ẩn, báo khi danh sách bị cắt 300 | TB | — (song song T-06) | done |
+| T-07 | L2 hệ thống `#/systems?id=N`: `osOpen` đọc `GET /api/systems/{id}` (canManage, retired, 404 báo rõ), đóng hộp thoại gỡ `?id=`; `uiSystemLink` trả chữ thường khi accessScope owner; link ở thẻ VM, DR, chi phí, Dell OME, lịch backup (chỉ thêm field id, không đụng phép tính showback) | TB (Cao nếu sửa showback/service.py) | T-06 | done |
+| T-08 | L3 cluster: resolver `GET /api/entities/cluster?name=&vcenter=` → CI id (đúng `vc_key`, thiếu vCenter mà trùng thì không đoán) → thẻ CI sẵn có; link chỉ khi dòng có vcenterKey; không sửa core.js / capacity.py | TB | T-07 | done |
+| T-09 | L4 + L8: Inbox gắn `ciId` trong `collect()` trước `_grouped` (không đụng `_compute`), cả event của nhóm; Ctrl+K thêm loại theo mẫu (#N sự cố, CFG- / mã đối soát, số SDP) + LIKE có limit (cluster, hệ thống, mảng, endpoint), trần theo loại; cổng quyền = `_hidden_sources`, `correlation.service.visible`, `cmdb.query.hidden_types` — cấm viết điều kiện mới | Cao | T-06, T-08 | done |

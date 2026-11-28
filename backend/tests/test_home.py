@@ -425,3 +425,71 @@ def test_search_backup_client_hit_carries_the_client_query(app_, admin, monkeypa
     monkeypatch.setattr(entities, "_backup_clients", lambda db: ["web 01.corp"])
     hit = next(h for h in admin.get("/api/search", params={"q": "web"}).json()["items"] if h["type"] == "client")
     assert hit["query"] == "client=web%2001.corp"
+
+
+def test_inbox_reports_truncation(app_, admin, monkeypatch):
+    from app.routers import home
+    monkeypatch.setattr(inbox, "PROVIDERS", [("capacity", lambda db: [inbox.item("capacity", "warn", f"cap|{i}", f"Cụm {i}")
+                                                                      for i in range(5)], False)])
+    inbox.invalidate()
+    d = admin.get("/api/inbox").json()
+    assert (d["total"], d["truncated"], len(d["items"])) == (5, False, 5)
+    monkeypatch.setattr(home, "INBOX_LIMIT", 3)
+    d = admin.get("/api/inbox").json()
+    assert (d["total"], d["truncated"], len(d["items"])) == (5, True, 3)
+    inbox.invalidate()
+
+
+def test_inbox_items_and_group_events_carry_ci_id_only_when_unambiguous(app_, monkeypatch):
+    """T-09: `ciId` from the item's ci hint (one lookup per rebuild): key = exact, name + vCenter = exact, name alone = only when
+    one CI has it; group events get their own. _compute returns the raw items unchanged."""
+    from app.cmdb.models import Ci, vc_key
+    with SessionLocal() as db:
+        db.add_all([Ci(type="datastore", name="ZqDs", source_kind="vcenter", source_key=vc_key("vcA", "ZqDs"), status="active"),
+                    Ci(type="vm", name="zq-vm", source_kind="vcenter", source_key="vcA:zq-vm", status="active", attrs='{"vcenterKey": "vcA"}'),
+                    Ci(type="vm", name="zq-dup", source_kind="vcenter", source_key="vcA:zq-dup", status="active", attrs='{"vcenterKey": "vcA"}'),
+                    Ci(type="vm", name="zq-dup", source_kind="vcenter", source_key="vcB:zq-dup", status="active", attrs='{"vcenterKey": "vcB"}')])
+        db.commit()
+        ids = {n: i for n, i in db.query(Ci.source_key, Ci.id)}
+    ds = inbox.item("datastore", "crit", "ds|1", "ZqDs đầy", ci={"type": "datastore", "key": vc_key("vcA", "ZqDs")})
+    snaps = [inbox.item("snapshot", "crit", f"snap|{n}", f"{n} snapshot", ci={"type": "vm", "name": n, **({"vc": v} if v else {})})
+             for n, v in (("zq-vm", "vcA"), ("zq-dup", None), ("zq-dup", "vcB"))]
+    monkeypatch.setattr(inbox, "PROVIDERS", [("a", lambda db: [ds] + snaps, False)])
+    db = SessionLocal()
+    try:
+        inbox.invalidate()
+        items, _ = inbox.collect(db, use_cache=False)
+        got = {i["source"]: i for i in items}
+        assert got["datastore"]["ciId"] == ids["vcA:ZqDs"] and "ciId" not in got["snapshot"]          # the group item itself: none
+        assert sorted((e.get("ciId") or 0) for e in got["snapshot"]["events"]) == sorted([0, ids["vcA:zq-vm"], ids["vcB:zq-dup"]])   # 0 = the vCenter-less duplicate
+        assert all("ci" not in e for e in got["snapshot"]["events"])
+        raw, _ = inbox._compute(db, today_vn())
+        assert sorted(i["key"] for i in raw) == ["ds|1", "snap|zq-dup", "snap|zq-dup", "snap|zq-vm"] and all("ciId" not in i for i in raw)
+    finally:
+        db.close()
+        with SessionLocal() as d:
+            d.query(Ci).filter(Ci.name.in_(["ZqDs", "zq-vm", "zq-dup"])).delete(synchronize_session=False)
+            d.commit()
+        inbox._cache["at"] = 0.0
+        inbox.invalidate()
+
+
+def test_attach_ci_failure_keeps_the_items(app_, monkeypatch):
+    """C-29: a failing CI lookup loses only `ciId`, never the items (nor the alerts that reuse _compute)."""
+    ds = inbox.item("datastore", "crit", "ds|9", "ZqX đầy", ci={"type": "datastore", "key": "vcA:ZqX"})
+    monkeypatch.setattr(inbox, "PROVIDERS", [("a", lambda db: [ds], False)])
+
+    def boom(*a, **k):
+        raise RuntimeError("db down")
+    monkeypatch.setattr(inbox, "_resolve_ci", boom)
+    db = SessionLocal()
+    try:
+        inbox.invalidate()
+        items, errors = inbox.collect(db, use_cache=False)
+        assert [i["key"] for i in items] == ["ds|9"] and "ciId" not in items[0] and errors == []
+        raw, _ = inbox._compute(db, today_vn())
+        assert [i["key"] for i in raw] == ["ds|9"]
+    finally:
+        db.close()
+        inbox._cache["at"] = 0.0
+        inbox.invalidate()

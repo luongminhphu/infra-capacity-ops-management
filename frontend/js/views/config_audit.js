@@ -101,11 +101,11 @@ function cfgBind(mount) {
   mount.dataset.bound = '1';
   mount.addEventListener('input', (e) => {
     const f = e.target.closest('[data-cfg-filter="q"]');
-    if (f) { cfgState.q = f.value.trim(); clearTimeout(cfgBind.t); cfgBind.t = setTimeout(() => cfgRender(mount), 250); }
+    if (f) { cfgState.q = f.value.trim(); uiSetHashParams({ q: cfgState.q }); clearTimeout(cfgBind.t); cfgBind.t = setTimeout(() => cfgRender(mount), 250); }
   });
   mount.addEventListener('change', async (e) => {
     const f = e.target.closest('[data-cfg-filter="rule"]');
-    if (f) { cfgState.rule = f.value; cfgRender(mount); return; }
+    if (f) { cfgState.rule = f.value; uiSetHashParams({ rule: cfgState.rule }); cfgRender(mount); return; }
     const r = e.target.closest('[data-cfg-rule]');
     if (r) { try { await cfgSaveRule(r.dataset.cfgRule); } catch (err) { uiAlert(err.message); } }
   });

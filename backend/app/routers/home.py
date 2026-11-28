@@ -82,6 +82,9 @@ def help_guide(user: User = Depends(get_current_user)):
         raise HTTPException(status_code=404, detail="Bản cài này chưa kèm tài liệu hướng dẫn.") from None
 
 
+INBOX_LIMIT = 300
+
+
 @router.get("/inbox")
 def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fresh: bool = False,
               user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -137,7 +140,7 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
         sources.pop("spend")
     if not is_admin(user):
         sources.pop("system")
-    return {"items": out[:300], "counts": counts, "sources": sources, "unavailable": errors, "incidents": _open_incidents(db)}
+    return {"items": out[:INBOX_LIMIT], "total": len(out), "truncated": len(out) > INBOX_LIMIT, "counts": counts, "sources": sources, "unavailable": errors, "incidents": _open_incidents(db)}
 
 
 def _open_incidents(db: Session) -> Dict[str, Any]:

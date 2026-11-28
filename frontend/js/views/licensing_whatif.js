@@ -49,7 +49,7 @@ function renderLicWhatifResult(r) {
     const b = r.capacityBefore[i];
     const pct = (v) => isFinite(v) ? `${Math.round(v)}%` : '—';
     const ha = (c) => !c.haEligible ? uiPill('na', '1 host') : c.haSurvives ? uiPill('ok', 'N+1 đạt') : uiPill('crit', 'N+1 không đạt');
-    return `<tr><td><b>${esc(a.cluster)}</b></td><td class="num">${b.hosts} → ${a.hosts}</td><td class="num">${b.vms} → ${a.vms}</td><td class="num">${pct(b.cpuPct)} → <b>${pct(a.cpuPct)}</b></td><td class="num">${pct(b.ramPct)} → <b>${pct(a.ramPct)}</b></td><td>${ha(b)} → ${ha(a)}</td></tr>`;
+    return `<tr><td>${uiEntityLink('cluster', a.cluster, a.vcenterKey)}</td><td class="num">${b.hosts} → ${a.hosts}</td><td class="num">${b.vms} → ${a.vms}</td><td class="num">${pct(b.cpuPct)} → <b>${pct(a.cpuPct)}</b></td><td class="num">${pct(b.ramPct)} → <b>${pct(a.ramPct)}</b></td><td>${ha(b)} → ${ha(a)}</td></tr>`;
   }).join('');
   const reasons = r.capacityVerdicts.flatMap(v => v.reasons.map(x => `${v.cluster}: ${x}`));
   return `<section class="sim-card sim-result">

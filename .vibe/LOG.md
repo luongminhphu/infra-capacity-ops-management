@@ -12,3 +12,8 @@
 - 2026-11-28: Gate 1 báo cáo: 8 Major + 2 Minor, chấp nhận hết, sửa báo cáo. Người dùng yêu cầu đổi 'Hộp việc' → 'Inbox': Opus sed toàn bộ UI / backend / test / docs hiện hành (bỏ qua docs lịch sử docs/design/*, audit-*), 47 test liên quan pass.
 - 2026-11-28: Đ1a xong. Opus sửa C-12 / C-13. Full pytest 1290 passed / 5 skipped; ui_audit home, health/endpoint, health, assets/dc sạch; thẻ CI VM mở có timeline. Người dùng duyệt commit + merge.
 - 2026-11-28: Đ1b xong (T-03, T-04, T-05). Full pytest 1296 passed / 5 skipped (Sonnet); Opus: 63 test liên quan pass, ui_audit ops / history / backup / assets/dc sạch, thẻ CI VM chuyển đúng. Chờ người dùng duyệt commit + merge.
+- 2026-11-28: Đ1b merge PR #200. Bắt đầu Đ2 (người dùng duyệt commit + merge sau mỗi đợt Đ1b; Đ2 sẽ hỏi lại). Gate 1 cho plan Đ2.
+- 2026-11-28: T-06, T-10 xong (Deferred: Capacity / Xu hướng chưa đọc ?q=; Nhật ký chưa lọc theo CI id). Giao T-07.
+- 2026-11-28: T-07 xong (55 test, ui_audit sạch, Playwright deep link / 404 / list rỗng). Deferred: VM trên máy chủ OME chưa có id hệ thống; retired chưa thử (demo không có). Giao T-08.
+- 2026-11-28: T-08 xong (full pytest 1298 passed / 5 skipped theo Sonnet; ui_audit sạch; Playwright thẻ cluster có điểm sức khoẻ). Giao T-09 (Cao).
+- 2026-11-28: Đ2 xong (T-06…T-11). Full pytest 1304 passed / 5 skipped (Sonnet). Opus: ui_audit home/ops/systems/capacity/xcheck/health sạch; Playwright Inbox 'Thẻ đối tượng', Ctrl+K #4 / SYS- / cluster. Deferred: _like còn ở owners/service.py, mcp_server.py; CFG- single-flight; sự cố xcheck spend; Capacity/Xu hướng chưa đọc ?q=. Chờ người dùng duyệt commit + merge.

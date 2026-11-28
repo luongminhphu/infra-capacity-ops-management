@@ -1020,3 +1020,11 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .as-gaps td{padding-top:0;border-top:0;white-space:normal;}   /* long gap notes must wrap, not push the status columns off-screen (1440 px) */
 .as-gaps .muted-sub{display:block;}
 @media (max-width:900px){.as-grid{grid-template-columns:minmax(0,1fr);}}
+.hm-row.has-pick{grid-template-columns:20px 20px minmax(0,1fr) auto;}
+.hm-row.has-pick .hm-m{grid-column:3;}
+.hm-pick{grid-row:span 2;margin:1px 0 0;cursor:pointer;}
+.hm-bulk label{display:inline-flex;align-items:center;gap:var(--space-2);}
+.hm-lvsel select{min-width:0;max-width:100%;}
+.hm-trunc{margin:0;padding:var(--space-2) var(--space-4);}
+
+.hm-ev-card{display:inline-block;padding:0 var(--space-3) var(--space-2) calc(18px + var(--space-3) * 2);font-size:var(--fs-body-sm);color:var(--text-brand);}

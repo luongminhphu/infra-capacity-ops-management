@@ -87,6 +87,10 @@ function xcDeviceHtml(x) {
 const xcState = { tab: 'devices', q: '', level: '', rule: '', missing: '', state: 'open', rules: [] };
 const XC_CELL = { yes: ['ok', '●', 'Có'], no: ['na', '—', 'Không có'], diff: ['warn', '≠', 'Có nhưng lệch model'] };
 
+const XC_URL = ['tab', 'q', 'level', 'rule', 'missing', 'state'];
+const XC_DEFAULT = { state: 'open' };
+const xcSyncUrl = () => uiSetHashParams(Object.fromEntries(XC_URL.map(k => [k, xcState[k] === (XC_DEFAULT[k] || '') ? '' : xcState[k]])));
+
 function xcQuery(extra = {}) {
   const p = new URLSearchParams();
   for (const k of ['q', 'level', 'rule', 'missing']) if (xcState[k]) p.set(k, xcState[k]);
@@ -98,9 +102,10 @@ function xcQuery(extra = {}) {
 async function renderXcheckView(only) {
   const mount = $('#xcheckMount');
   if (!mount) return;
-  const q = new URLSearchParams((location.hash.split('?')[1]) || '');
-  if (q.has('rule') || q.has('q')) {
-    xcState.rule = q.get('rule') || ''; xcState.q = q.get('q') || ''; xcState.tab = 'findings';
+  if (!only) {
+    const q = uiHashParams();      // filters live in the URL: ?tab= ?q= ?level= ?rule= ?missing= ?state=
+    for (const k of XC_URL) if (q.has(k)) xcState[k] = q.get(k);
+    if (!q.has('tab') && (q.has('rule') || q.has('q'))) xcState.tab = 'findings';      // deep link from the inbox
   }
   if (!only || !xcState.dev) mount.innerHTML = uiLoading();
   try {
@@ -153,20 +158,19 @@ function xcDraw(mount, dev, fnd) {
            <p class="muted-sub">● có · — không có · ≠ có nhưng lệch model. ${fmtInt(dev.items.length)} / ${fmtInt(dev.total)} thiết bị${dev.hasMore ? ' (500 dòng đầu)' : ''}.</p>`
         : xcFindingsHtml(fnd.items, { actions: true })}
     </section>`;
-  mount.querySelectorAll('[data-xc-tab]').forEach(b => { b.onclick = () => { xcState.tab = b.dataset.xcTab; xcDraw(mount, dev, fnd); }; });
-  const reload = () => renderXcheckView();
+  mount.querySelectorAll('[data-xc-tab]').forEach(b => { b.onclick = () => { xcState.tab = b.dataset.xcTab; xcSyncUrl(); xcDraw(mount, dev, fnd); }; });
+  const reload = () => { xcSyncUrl(); renderXcheckView(); };
   const q = $('#xcQ');
   q.onkeydown = (e) => { if (e.key === 'Enter') { xcState.q = q.value.trim(); reload(); } };
   q.onchange = () => { xcState.q = q.value.trim(); reload(); };
   $('#xcLevel').onchange = (e) => { xcState.level = e.target.value; reload(); };
   $('#xcRule').onchange = (e) => { xcState.rule = e.target.value; reload(); };
-  const ms = $('#xcMissing'); if (ms) ms.onchange = (e) => { xcState.missing = e.target.value; renderXcheckView('devices'); };
-  const st = $('#xcStateSel'); if (st) st.onchange = (e) => { xcState.state = e.target.value; renderXcheckView('findings'); };
+  const ms = $('#xcMissing'); if (ms) ms.onchange = (e) => { xcState.missing = e.target.value; xcSyncUrl(); renderXcheckView('devices'); };
+  const st = $('#xcStateSel'); if (st) st.onchange = (e) => { xcState.state = e.target.value; xcSyncUrl(); renderXcheckView('findings'); };
   mount.querySelectorAll('[data-xc-dl]').forEach(b => {
     b.onclick = () => uiDownload(`${API_BASE}/correlation/report.${b.dataset.xcDl}?${xcQuery()}`, { method: 'GET' }, `ICO_Doi_soat_du_lieu.${b.dataset.xcDl}`);
   });
   xcBindActions(mount, () => renderXcheckView('findings'));
-  if (location.hash.includes('?')) history.replaceState(null, '', location.hash.split('?')[0]);   // filters now live in the page
   refreshIcons();
 }
 

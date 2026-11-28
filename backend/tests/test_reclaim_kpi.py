@@ -53,6 +53,7 @@ def test_reclaim_and_kpi_api(app_, admin):
     from app.models import MetricPoint
     r = admin.get("/api/showback/reclaim")
     assert r.status_code == 200 and set(r.json()["byKind"]) == {"decommission", "idle", "rightsize", "snapshot"}
+    assert all("systemId" in g for g in r.json()["bySystem"])             # the page links each group to #/systems?id=
     x = admin.get("/api/showback/reclaim.xlsx")
     assert x.status_code == 200 and x.content[:2] == b"PK"
     with SessionLocal() as db:

@@ -24,7 +24,8 @@ async function renderIncidentsView() {
   const mount = $('#incidentsMount');
   if (!mount) return;
   incBind(mount);
-  const id = new URLSearchParams((location.hash.split('?')[1]) || '').get('id');
+  const hp = uiHashParams(), id = hp.get('id');
+  for (const k of Object.keys(INC_DEFAULT)) if (hp.has(k)) incState[k] = hp.get(k) === 'all' ? '' : hp.get(k);     // filters live in the URL: ?status= (all = tất cả) &level=&source=&days=
   if (id) incState.sel = id;             // deep link (inbox "Sự cố #N"): open that incident in the detail pane
   mount.innerHTML = uiLoading();
   try {
@@ -114,7 +115,7 @@ function incListHtml(list, ordered, stats) {
 async function incSelect(id, focus, open) {
   incState.sel = String(id);
   uiListSelect('#incList', 'inc', id, focus);
-  uiReplaceHash(`#/incidents?id=${encodeURIComponent(id)}`);
+  uiSetHashParams({ id: String(id) });
   const box = $('#incDetail');
   if (!box) return;
   box.innerHTML = uiLoading();
@@ -137,10 +138,10 @@ async function incSelect(id, focus, open) {
   }
 }
 
-function incEventsHtml(events) {
+function incEventsHtml(events, link) {
   if (!events.length) return uiEmpty('Chưa có sự kiện.');
   return `<ul class="home-list">${events.map(e => `<li class="home-item"><div class="home-item-main">
-      ${e.level ? uiLevelPill(e.level) : uiPill('ok', 'Hết')} <b>${esc(INC_TRANSITION[e.transition] || e.transition)}</b> · ${esc(e.title)}
+      ${e.level ? uiLevelPill(e.level) : uiPill('ok', 'Hết')} <b>${esc(INC_TRANSITION[e.transition] || e.transition)}</b> · ${esc(e.title)}${link && e.incidentId ? ` <a href="#/incidents?id=${esc(String(e.incidentId))}">Sự cố #${esc(String(e.incidentId))}</a>` : ''}
       <p class="home-item-detail">${esc(uiDateTime(e.at, 'short'))} · ${esc(e.sourceLabel)}${e.detail ? `: ${esc(e.detail)}` : ''}</p></div></li>`).join('')}</ul>`;
 }
 
@@ -185,7 +186,10 @@ function incDetailHtml(i, imp) {
 function incBind(mount) {
   if (mount.dataset.bound) return;
   mount.dataset.bound = '1';
-  const reload = () => { uiReplaceHash('#/incidents'); renderIncidentsView(); };
+  const reload = () => {
+    uiSetHashParams({ id: '', ...Object.fromEntries(Object.keys(INC_DEFAULT).map(k => [k, incState[k] === INC_DEFAULT[k] ? '' : incState[k] || 'all'])) });
+    renderIncidentsView();
+  };
   mount.addEventListener('change', (e) => {
     const f = e.target.closest('[data-inc-filter]');
     if (f) { incState[f.dataset.incFilter] = f.value; reload(); }
@@ -254,6 +258,8 @@ async function renderChangesView() {
   const mount = $('#changesMount');
   if (!mount) return;
   chgBind(mount);
+  const hp = uiHashParams();
+  for (const k of ['q', 'kind', 'user', 'days']) if (hp.has(k)) chgState[k] = hp.get(k);     // ?q=<tên đối tượng> · kind · user · days
   mount.innerHTML = uiLoading();
   try {
     const d = await apiRequest(`/changes?${new URLSearchParams(Object.entries(chgState).filter(([, v]) => v))}`);
@@ -279,6 +285,6 @@ function chgBind(mount) {
   mount.dataset.bound = '1';
   mount.addEventListener('change', (e) => {
     const f = e.target.closest('[data-chg-filter]');
-    if (f) { chgState[f.dataset.chgFilter] = f.value.trim(); renderChangesView(); }
+    if (f) { chgState[f.dataset.chgFilter] = f.value.trim(); uiSetHashParams(chgState); renderChangesView(); }
   });
 }

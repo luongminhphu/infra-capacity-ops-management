@@ -75,7 +75,7 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
     for r in rows:
         s = r["system"] or {}
         g = by_sys.setdefault(s.get("id"), {"system": f"{s['code']} — {s['name']}" if s else "Chưa gán hệ thống",
-                                            "owner": s.get("ownerEmail"), "count": 0, "saving": 0})
+                                            "owner": s.get("ownerEmail"), "systemId": s.get("id"), "count": 0, "saving": 0})
         g["count"] += 1
         g["saving"] += r["saving"]
     priced = any(float(prices.get(k) or 0) for k in ("vcpu", "ram_gb")) or disk_price > 0

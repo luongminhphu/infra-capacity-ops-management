@@ -70,3 +70,8 @@ def vn_num(v: Any, decimals: int = 0) -> str:
 def vn_g(v: Any) -> str:
     """Short form like format(v, "g") with a Vietnamese decimal comma: 1.5 -> "1,5", 2.0 -> "2"."""
     return format(float(v), "g").replace(".", ",")
+
+
+def like_pattern(q: str) -> str:
+    """`%q%` for `.like(pattern, escape="\\")`: `\\`, `%` and `_` in the query match themselves."""
+    return "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"

@@ -20,3 +20,20 @@
 ## C-17 [Major] uiReplaceHash sau await ghi đè URL khi đã rời trang → Accepted: so hash đầu hàm sau mỗi await.
 ## C-18..C-21 [Minor] assignee cũ bị xoá khi submit; act tải 500 user + chép truy vấn Inbox; VM đã loại link 404; _ome_block lặp + type hint → Accepted hết.
 ## C-16 ghi chú: ẩn nguồn chỉ theo công tắc tính năng toàn cục → danh sách người nhận = mọi user full-scope (giống Inbox). Chấp nhận (app nội bộ); lọc theo vai trò từng người → Deferred.
+# Gate 1 Đ2
+## C-22 [Major] T-08 cổng quyền tìm kiếm mơ hồ → Accepted: bảng hàm visibility cố định trong brief + test tham số hoá; D-Đ2a không áp OwnerScope.
+## C-23 [Major] Trần 60 + LIKE mỗi phím → Accepted: loại theo mẫu so đúng / tiền tố, trần theo loại, test mã Opex vẫn ra.
+## C-24 [Major] Inbox nhóm không có ci, resolver đoán tên, quét bảng mỗi request → Accepted: resolve trong collect() trước _grouped, không đoán khi trùng tên, link type=ci.
+## C-25 [Major] osOpen dính list, link vào cổng Owner → Accepted: GET /{id}, uiSystemLink chữ thường cho owner, không thêm link vào email.
+## C-26 [Major] T-09 quá to, phụ thuộc ngược → Accepted: tách URL (T-06 trước), O2 riêng (T-10), O1-pref Deferred.
+## C-27 [Minor] cluster thẻ riêng → Accepted: resolver → thẻ CI sẵn có.
+## C-28 [Minor] systemId chạm showback → Accepted: chỉ thêm field; sửa showback/service.py thì Gate 2.
+# Gate 2 Đ2
+## C-29 [Major] _attach_ci không bọc lỗi trên đường cảnh báo → Accepted T-11.
+## C-30 [Major] _like thay `_` bằng dấu cách → Accepted T-11 (escape + like(escape=), gộp bản sao cmdb/query.py).
+## C-31 [Minor] tra CI 2 lần → Accepted T-11. Hai resolver lệch (CiResolver đoán) → Deferred.
+## C-32 [Minor] trần mềm âm / cắt lệch → Accepted T-11 (bỏ trần tổng, giữ trần theo loại).
+## C-33 [Minor] CFG- không single-flight → Deferred.
+## C-34 [Minor] mã đối soát không open → trang rỗng → Accepted T-11 (thêm state=).
+## C-35 [Minor] owners deep link mở lại hộp thoại mỗi render → Accepted T-11 (chỉ mở khi id đổi so với hộp thoại đang mở).
+## Q1 sự cố xcheck spend thấy bởi mọi user → Deferred (hành vi sẵn có), báo người dùng.

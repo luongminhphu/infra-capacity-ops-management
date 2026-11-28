@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, aliased
 
 from ..features import get_features, is_on
 from ..models import User
+from ..shared.text import like_pattern
 from ..spend.roles import has_role
 from .models import CI_STATUSES, CI_TYPES, Ci, CiKey, CiLink
 
@@ -24,10 +25,6 @@ def hidden_types(db: Session, user: User) -> Set[str]:
     if not (is_on(features, "spend") and has_role(user, "viewer")):
         hidden.add("opex_item")
     return hidden
-
-
-def _like(q: str) -> str:
-    return "%" + q.replace("\\", " ").replace("%", " ").replace("_", " ").lower() + "%"
 
 
 def _brief(c: Ci) -> Dict[str, Any]:
@@ -57,9 +54,9 @@ def list_cis(db: Session, user: User, type_: Optional[str], q: Optional[str], st
         qry = qry.filter(Ci.status == status)
     term = " ".join((q or "").split())
     if term:
-        pat = _like(term)
-        qry = qry.filter(or_(func.lower(Ci.name).like(pat),
-                             Ci.id.in_(select(CiKey.ci_id).where(func.lower(CiKey.value_norm).like(pat)))))
+        pat = like_pattern(term.lower())
+        qry = qry.filter(or_(func.lower(Ci.name).like(pat, escape="\\"),
+                             Ci.id.in_(select(CiKey.ci_id).where(func.lower(CiKey.value_norm).like(pat, escape="\\")))))
     total = qry.count()
     rows = qry.order_by(Ci.type, Ci.name, Ci.id).limit(max(1, min(int(limit), MAX_LIMIT))).all()
     return {"items": [_out(c) for c in rows], "total": total}
