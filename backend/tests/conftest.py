@@ -50,4 +50,6 @@ def _fresh_run_cache():
     from app.backup import analysis
     data_access.invalidate_run_cache()
     analysis.invalidate_jobs_cache()
+    from app import history
+    history._changes_cache.clear()
     yield

@@ -16,7 +16,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, text
 from sqlalchemy.orm import Session
 from .cmdb.models import vc_key
 from .shared.text import vn_g
@@ -815,7 +815,17 @@ def collect(db: Session, today: Optional[dt.date] = None, use_cache: bool = True
         # A forced refresh is ignored while the cache is younger than MIN_REFRESH_SECONDS.
         if _cache["items"] is not None and (age < MIN_REFRESH_SECONDS or (use_cache and age < CACHE_SECONDS)):
             return _cache["items"], _cache["errors"]
-    with _compute_lock:                  # single flight: concurrent callers wait for one recompute
+    with _lock:
+        # an old copy is served only while it is recent; older than SHARED_SECONDS every caller waits for the rebuild
+        stale = ((_cache["items"], _cache["errors"]) if _cache["items"] is not None
+                 and time.monotonic() - _cache["at"] < SHARED_SECONDS else None)
+    # Expired but a copy exists: one thread rebuilds, every other caller gets the old copy at once (no queue behind it).
+    if stale is not None and use_cache:
+        if not _compute_lock.acquire(blocking=False):
+            return stale
+    else:
+        _compute_lock.acquire()          # nothing to show yet (or forced refresh): wait for the single rebuild
+    try:
         with _lock:
             if _cache["items"] is not None and time.monotonic() - _cache["at"] < MIN_REFRESH_SECONDS:
                 return _cache["items"], _cache["errors"]
@@ -824,8 +834,28 @@ def collect(db: Session, today: Optional[dt.date] = None, use_cache: bool = True
             with _lock:
                 _cache.update(at=time.monotonic(), items=shared[0], errors=shared[1])
             return shared
+        if stale is not None and use_cache and not _pg_try_build_lock(db):
+            return stale                 # another pod is rebuilding; its row reaches us next call
         _, listed, errors = _build(db, today or today_vn())
         return listed, errors   # same list _build cached; not re-read (invalidate() may clear it meanwhile)
+    finally:
+        _compute_lock.release()
+
+
+def _pg_try_build_lock(db: Session) -> bool:
+    """Non-blocking cross-pod lock held to the end of db's transaction; always True off PostgreSQL."""
+    from . import leader
+    if not leader.is_postgres():
+        return True
+    sp = db.begin_nested()          # a failed statement must not abort the request's transaction
+    try:
+        got = bool(db.execute(text("SELECT pg_try_advisory_xact_lock(:ns, :k)"),
+                              {"ns": leader.SOURCE_NS, "k": leader.source_key("inbox", "build")}).scalar())
+        sp.commit()
+        return got
+    except Exception:  # noqa: BLE001 — the lock is an optimisation: build rather than fail
+        sp.rollback()
+        return True
 
 
 def _compute(db: Session, today: dt.date) -> Tuple[List[Dict[str, Any]], List[str]]:

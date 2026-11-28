@@ -8,13 +8,15 @@ same for live vCenter polls and manual imports (vcenter_key = None, shown as
 the Executive / Technical PDF reports so numbers always agree.
 """
 import datetime as dt
+import threading
 from typing import Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from . import capacity
 from .models import ClusterAggregate, SnapshotRun, VmSnapshot
+from .shared.lru import LruCache
 from .timeutil import to_iso_utc, to_vn_date
 
 ALLOWED_MONTHS = (3, 6, 12)
@@ -311,6 +313,30 @@ def _window_runs(db: Session, key: Optional[str], since: dt.datetime) -> Tuple[O
     return first_run, last_run
 
 
+def _window_runs_many(db: Session, scopes: List[Optional[str]], since: dt.datetime
+                      ) -> Dict[Optional[str], Tuple[Optional[SnapshotRun], Optional[SnapshotRun]]]:
+    """`_window_runs` for every scope in two statements (min / max finished_at per scope, then the runs at those times;
+    ties broken by id like `_window_runs`) instead of two per scope."""
+    out: Dict[Optional[str], Tuple[Optional[SnapshotRun], Optional[SnapshotRun]]] = {k: (None, None) for k in scopes}
+    if not scopes:
+        return out
+    ok = and_(SnapshotRun.status == "ok", SnapshotRun.finished_at >= since,
+              or_(*[SnapshotRun.vcenter_key.is_(None) if k is None else SnapshotRun.vcenter_key == k for k in scopes]))
+    bounds = db.query(SnapshotRun.vcenter_key, func.min(SnapshotRun.finished_at), func.max(SnapshotRun.finished_at)) \
+        .filter(ok).group_by(SnapshotRun.vcenter_key).all()
+    if not bounds:
+        return out
+    at = or_(*[and_(SnapshotRun.vcenter_key.is_(None) if k is None else SnapshotRun.vcenter_key == k,
+                    SnapshotRun.finished_at.in_([lo, hi])) for k, lo, hi in bounds])
+    by_key: Dict[Optional[str], List[SnapshotRun]] = {}
+    for r in db.query(SnapshotRun).filter(ok, at).order_by(SnapshotRun.finished_at.asc(), SnapshotRun.id.asc()):
+        by_key.setdefault(r.vcenter_key, []).append(r)
+    for k, rs in by_key.items():
+        lo, hi = min(r.finished_at for r in rs), max(r.finished_at for r in rs)
+        out[k] = (next(r for r in rs if r.finished_at == lo), [r for r in rs if r.finished_at == hi][-1])
+    return out
+
+
 def cluster_aliases_for_window(db: Session, vcenter_keys: Optional[List[str]], since: dt.datetime,
                                include_import: bool = True) -> Dict[Tuple[str, str], str]:
     """(vcenter_key or 'import', old cluster) -> current cluster name for every
@@ -332,10 +358,52 @@ def cluster_aliases_for_window(db: Session, vcenter_keys: Optional[List[str]], s
     return out
 
 
+# Result cache: the key carries the id of the first / last run per scope, so a new sync (or a run leaving the window)
+# is a new key — no TTL. Callers treat the result as read-only. Single-flight per key: parallel requests compute once.
+_changes_cache = LruCache(32)
+_changes_locks: Dict[Any, threading.Lock] = {}
+_changes_locks_guard = threading.Lock()
+
+
 def get_vm_changes(db: Session, vcenter_keys: Optional[List[str]], months: int,
                    include_import: bool = True,
                    clusters: Optional[List[str]] = None,
                    hosts: Optional[List[str]] = None) -> Dict[str, Any]:
+    """Cached `_vm_changes` (see there for the comparison rules)."""
+    months = normalize_months(months)
+    since = window_start(months)
+    clusters, hosts = _norm_clusters(clusters), _norm_clusters(hosts)
+    if vcenter_keys is not None:
+        scopes: List[Optional[str]] = list(vcenter_keys)
+    else:
+        scopes = [r[0] for r in db.query(SnapshotRun.vcenter_key)
+                  .filter(SnapshotRun.vcenter_key.isnot(None)).distinct().all()]
+        if include_import:
+            scopes.append(None)
+    scopes = list(dict.fromkeys(scopes))   # [a, a] and [a] share one cache key: compute each scope once
+    runs = _window_runs_many(db, scopes, since)
+    key = (tuple((k, r[0] and r[0].id, r[1] and r[1].id) for k, r in runs.items()), months,
+           tuple(sorted(clusters)) if clusters is not None else None, tuple(sorted(hosts)) if hosts is not None else None)
+    hit = _changes_cache.get(key)
+    if hit is not None:
+        return hit
+    with _changes_locks_guard:
+        lock = _changes_locks.setdefault(key, threading.Lock())
+    try:
+        with lock:
+            hit = _changes_cache.get(key)
+            if hit is None:
+                hit = _vm_changes(db, scopes, runs, since, months, clusters, hosts)
+                _changes_cache.put(key, hit)
+    finally:
+        with _changes_locks_guard:
+            _changes_locks.pop(key, None)
+    return hit
+
+
+def _vm_changes(db: Session, scopes: List[Optional[str]],
+                runs: Dict[Optional[str], Tuple[Optional[SnapshotRun], Optional[SnapshotRun]]], since: dt.datetime,
+                months: int, clusters: Optional[List[str]], hosts: Optional[List[str]]) -> Dict[str, Any]:
     """VM inventory changes inside the window, compared per cluster (one
     project team) and optionally narrowed to a set of hosts.
 
@@ -355,10 +423,6 @@ def get_vm_changes(db: Session, vcenter_keys: Optional[List[str]], months: int,
     "added", and only one absent from the whole vCenter now is "removed".
     A matched VM whose vCPU/RAM changed is reported separately as ``resized``
     because that *does* change the resource footprint."""
-    months = normalize_months(months)
-    since = window_start(months)
-    clusters = _norm_clusters(clusters)
-    hosts = _norm_clusters(hosts)
     cluster_set = set(clusters) if clusters is not None else None
     host_set = set(hosts) if hosts is not None else None
 
@@ -368,14 +432,6 @@ def get_vm_changes(db: Session, vcenter_keys: Optional[List[str]], months: int,
         if host_set is not None and host not in host_set:
             return False
         return True
-
-    if vcenter_keys is not None:
-        scopes: List[Optional[str]] = list(vcenter_keys)
-    else:
-        scopes = [r[0] for r in db.query(SnapshotRun.vcenter_key)
-                  .filter(SnapshotRun.vcenter_key.isnot(None)).distinct().all()]
-        if include_import:
-            scopes.append(None)
 
     added: List[Dict[str, Any]] = []
     removed: List[Dict[str, Any]] = []
@@ -407,7 +463,7 @@ def get_vm_changes(db: Session, vcenter_keys: Optional[List[str]], months: int,
         })
 
     for key in scopes:
-        first_run, last_run = _window_runs(db, key, since)
+        first_run, last_run = runs[key]
         if not first_run or not last_run or first_run.id == last_run.id:
             per_scope.append({"vcenterKey": key or "import", "vcenterLabel": vcenter_label(key),
                               "available": False, "runs": 1 if first_run else 0})

@@ -60,3 +60,16 @@ Báo cáo §5 F2, F12 + `ticket_ref`.
 | T-12 | Báo cáo Vận hành (một nguồn số): sự cố (stats + danh sách tháng), nhật ký thay đổi tháng, SLA hệ thống tháng, KPI 12 tháng → PDF + Excel; `exports.py` + Trung tâm báo cáo + nút trên trang Sự cố; control ISO A.5.24–A.5.27 (quản lý sự cố) trong gói bằng chứng gọi cùng builder; docs | TB (quy tắc 10, owner filter) | done |
 | T-13 | Lịch nghỉ lễ cho báo cáo tháng: cột `holidays` (CSV ngày, additive + stored_text) trên `monthly_report_config`; `first_working_day` bỏ qua ngày lễ; ô nhập ở Cài đặt → Cảnh báo (renderMonthlySettings) | TB (schema) | done |
 | T-14 | Số phiếu SDP cho sự cố: hành động `ticket` đặt / xoá `ticket_ref` (định dạng số / chữ-số ≤ 32, kiểm), hiển thị + link `itsm.link.sdp_url` khi có nguồn SDP; không gọi ghi vào SDP (quy tắc 1) | Thấp | done |
+
+# Giai đoạn D — Đ3 + Đ5 (người dùng 28/11: làm tuần tự cả hai, mỗi PR qua test + Gate 2 thì tự commit + merge; sau đó /impeccable critique + cowork đánh giá lại UI/UX)
+Quyết định người dùng: F6 (bản tin owner) BỎ; F7 MCP hạ tầng: che tên + IP bằng HMAC khi MCP_MASK_HOSTS bật, tra IP chỉ khi tắt che, chỉ admin token;
+Proxmox guest agent: LÀM, chỉ GET agent info (network-get-interfaces / get-osinfo), thêm ngoại lệ quy tắc 1, token cần VM.Monitor.
+Thứ tự: Đ3 (spike đo → P1, P7, P3, P4, P2, P5, P8 theo số đo) → Đ5: F1 · F4 · F3 · F5 · F7 · F8 · F9 · F10 · F11 · Proxmox.
+
+## Đ3 — hiệu năng (số đo: docs/design/perf-2026-11-28.md)
+Làm: P1, P7, P4. Bỏ: P2, P3, P5 (dưới ngưỡng), P8 phần bỏ bước (~1 s), P6 (C-03). P8 ngủ bù: làm (một dòng) trong T-18.
+Bỏ Gate 1 riêng cho Đ3: các mục đã qua phản biện ở Gate 1 báo cáo (C-08, C-09) và có số đo; Gate 2 bắt buộc (inbox nằm trên đường cảnh báo).
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| T-17 | P1 cache `history.get_vm_changes` theo (phạm vi, id run đầu / cuối từng vCenter, months, include_import, clusters, hosts) — đo lại x10 song song | TB | done |
+| T-18 | P7 Inbox: single-flight liên pod / trả bản cũ trong lúc dựng lại; ack / undo nhiều khoá bằng `IN` + 1 commit; P4 `latest_runs` nhớ theo session; P8 vòng poll ngủ `max(0, interval − elapsed)` | Cao (đường cảnh báo) | done |
