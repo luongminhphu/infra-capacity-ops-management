@@ -214,3 +214,10 @@
 - Quyết định: Accepted → vẫn vẽ bảng khi changes.available.
 ## C-151 [Minor] Nhãn còn sót (szExSev, "Sát ngưỡng" web / Excel, "Chưa đạt" crit)
 - Quyết định: Accepted → Theo dõi / Vượt ngưỡng / bad.
+
+## C-152 [Major] 403 / denied không đánh agentStale
+- Quyết định (Opus): Accepted → denied giữ None như khi tắt công tắc; `extras["agent"].denied` vẫn báo.
+## C-153 [Major] Giữ giá trị cũ: bỏ scheduler, dùng cache trong proxmox.py
+- Quyết định (Opus): Accepted → cache theo (nguồn, instanceUuid), ≤ `PROXMOX_AGENT_KEEP_HOURS` (24), điền trường còn None khi cắt / timeout / đọc dở; xoá VM không còn; scheduler.py về như origin/main.
+## C-154 [Minor] 500 kèm "timeout" mất body
+- Quyết định (Opus): Deferred; ghi giới hạn vào docs.

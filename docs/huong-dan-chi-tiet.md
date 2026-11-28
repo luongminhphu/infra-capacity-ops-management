@@ -2335,9 +2335,11 @@ nguồn. Khi bật, với mỗi VM QEMU đang chạy ICO chỉ gửi ba lệnh `
   ICO không bao giờ gọi lệnh đó, nhưng token có quyền này về mặt kỹ thuật làm được. Chỉ bật khi chấp nhận rủi ro đó.
 
 Giới hạn mỗi lần đồng bộ: `PROXMOX_AGENT_MAX_VMS` (mặc định 500 VM) và `PROXMOX_AGENT_BUDGET_SECONDS` (mặc định 60 giây);
-thứ tự đọc xoay vòng nên phần bị cắt không cố định. VM chưa chạy agent được bỏ qua lặng lẽ; VM bị cắt / quá thời gian
-giữ nguyên IP, HĐH, hostname của lần đồng bộ trước. Thiếu quyền (403) thì dừng đọc agent cả lượt; nút *Kiểm tra kết nối*
-báo “thiếu quyền đọc guest agent”. Kết quả đếm lưu trong `extras["agent"]` (`read` / `missing` / `cut` / `denied`).
+thứ tự đọc xoay vòng nên phần bị cắt không cố định. VM chưa chạy agent được bỏ qua lặng lẽ; VM bị cắt / quá thời gian / đọc dở thì các trường còn trống được điền từ lần đọc
+tốt gần nhất, tối đa `PROXMOX_AGENT_KEEP_HOURS` (mặc định 24 giờ), lưu trong bộ nhớ tiến trình (đổi pod leader hoặc khởi
+động lại thì một lượt mất giá trị giữ). VM không có agent hoặc bị 403 không lấy giá trị cũ. Thiếu quyền (403) thì dừng đọc
+agent cả lượt; nút *Kiểm tra kết nối* báo “thiếu quyền đọc guest agent”. Giới hạn: agent đang bận có thể trả 500 kèm
+“timeout”; ICO không đọc nội dung lỗi nên coi như VM không có agent ở lượt đó. Kết quả đếm lưu trong `extras["agent"]` (`read` / `missing` / `cut` / `denied`).
 
 **Nutanix AHV qua Prism Element** (API v2.0, AOS 5.x – 6.x, cổng 9440, một nguồn cho mỗi cụm — trỏ vào IP ảo của cụm):
 

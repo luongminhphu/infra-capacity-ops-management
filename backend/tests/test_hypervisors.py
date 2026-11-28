@@ -296,10 +296,11 @@ def test_enrich_reads_agent_missing_denied_and_budget():
     # 403: denied, the rest of the QEMU branch is not read (single worker order may race: at most the in-flight ones were sent)
     vms, c = _vms(40), _FakeAgent({"network-get-interfaces": 403})
     st = proxmox.enrich(c, vms, True, 500, 60)
-    assert st["denied"] is True and st["read"] == 0 and len(c.calls) < 40 and st["cut"] == 40 and all(v["agentStale"] for v in vms)
-    # timeout (no status): stale, keeps previous values through agentStale
+    assert st["denied"] is True and st["read"] == 0 and len(c.calls) < 40 and st["cut"] == 40 and all(v["ipAddress"] is None and "agentStale" not in v for v in vms)
+    # timeout (no status): cut, nothing cached → stays None
+    proxmox._LAST.clear()
     vms, c = _vms(1), _FakeAgent({"network-get-interfaces": 0})
-    assert proxmox.enrich(c, vms, True, 500, 60)["cut"] == 1 and vms[0]["agentStale"]
+    assert proxmox.enrich(c, vms, True, 500, 60)["cut"] == 1 and vms[0]["ipAddress"] is None
     # budget 0 → every VM cut, nothing sent; agent switch off → QEMU untouched, LXC read
     vms, c = _vms(5), _FakeAgent()
     assert proxmox.enrich(c, vms, True, 500, 0) == {"read": 0, "missing": 0, "cut": 5, "denied": False} and c.calls == []
@@ -321,26 +322,43 @@ def test_collect_survives_agent_timeout_and_only_gets(monkeypatch):
     monkeypatch.setattr(JsonClient, "request", fake)
     hosts, vms, extras = proxmox.collect(_cfg(agent=True))
     assert len(vms) == 2 and extras["agent"] == {"read": 0, "missing": 0, "cut": 1, "denied": False}
-    assert vms[0]["agentStale"] and {m for m, _ in calls} == {"GET"}
+    assert "agentStale" not in vms[0] and {m for m, _ in calls} == {"GET"}
     _, _, off = proxmox.collect(_cfg())                                      # switch off (default): no agent call at all
     assert off["agent"]["cut"] == 0 and sum("/agent/" in p for _, p in calls) == 1
 
 
-def test_stale_agent_keeps_previous_snapshot_values(client, clean_runs):
-    from app.collectors import scheduler
-    db = SessionLocal()
-    try:
-        run = SnapshotRun(vcenter_key="pve-demo", source="live", status="ok", started_at=__import__("datetime").datetime.utcnow(),
-                          finished_at=__import__("datetime").datetime.utcnow())
-        db.add(run)
-        db.flush()
-        db.add(VmSnapshot(run_id=run.id, vcenter_key="pve-demo", cluster="c", host="h", vm="app01", instance_uuid="qemu/101",
-                          power_state="Powered On", is_powered_on=True, ip_address="10.1.1.1", vcpu=1, ram_gb=1, disk_prov_gb=1,
-                          disk_used_gb=1, datastore="d", guest_hostname="APP01", tools_status="guestToolsRunning",
-                          captured_at=__import__("datetime").datetime.utcnow()))
-        db.commit()
-        rows = [{"vm": "app01", "instanceUuid": "qemu/101", "isPoweredOn": True, "ipAddress": None, "agentStale": True}]
-        scheduler._enrich_activity(db, "pve-demo", rows)
-        assert (rows[0]["ipAddress"], rows[0]["guestHostname"], rows[0]["toolsStatus"]) == ("10.1.1.1", "APP01", "guestToolsRunning")
-    finally:
-        db.close()
+@pytest.fixture(autouse=True)
+def _empty_agent_cache():
+    proxmox._LAST.clear()
+    yield
+    proxmox._LAST.clear()
+
+
+def test_last_good_reading_fills_what_a_round_could_not_read():
+    key = "pve-keep"
+    two = {"result": [{"name": "eth0", "hardware-address": "BC:24:11:AA:BB:CC",
+                       "ip-addresses": [{"ip-address": "10.20.30.40"}, {"ip-address": "10.20.30.41"}]}]}
+
+    class C(_FakeAgent):
+        def get(self, path):
+            if path.endswith("network-get-interfaces") and "network-get-interfaces" not in self.fail:
+                return two
+            return super().get(path)
+
+    def run(fail=None):
+        vms = _vms(1)
+        return vms, proxmox.enrich(C(fail), vms, True, 500, 60, key=key)
+    vms, st = run()                                                           # round 1: complete
+    assert st["read"] == 1 and vms[0]["nics"][0]["ips"] == ["10.20.30.40", "10.20.30.41"]
+    vms, st = run({"network-get-interfaces": 0})                              # round 2: timeout → everything from cache
+    assert st["cut"] == 1 and vms[0]["ipAddress"] == "10.20.30.40" and vms[0]["nics"][0]["mac"] == "bc:24:11:aa:bb:cc"
+    assert len(vms[0]["nics"][0]["ips"]) == 2 and vms[0]["guestHostname"] == "WIN01" and "agentStale" not in vms[0]
+    vms, st = run({"get-osinfo": 500})                                        # partial: fresh IP, OS from cache
+    assert st["read"] == 1 and vms[0]["toolsGuestFullName"] == "Windows Server 2022 Standard"
+    proxmox._LAST[(key, "qemu/100")] = {f: (ts - 25 * 3600, val) for f, (ts, val) in proxmox._LAST[(key, "qemu/100")].items()}
+    vms, st = run({"network-get-interfaces": 0})                              # older than 24 h → not used
+    assert vms[0]["ipAddress"] is None and vms[0].get("nics") is None
+    vms, st = run({"network-get-interfaces": 403})                            # denied: no cache either
+    assert vms[0]["ipAddress"] is None and st["denied"] is True
+    proxmox.enrich(_FakeAgent(), [], True, 500, 60, key=key)                  # the VM left the cluster
+    assert (key, "qemu/100") not in proxmox._LAST

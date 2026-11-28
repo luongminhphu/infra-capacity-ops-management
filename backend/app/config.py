@@ -222,6 +222,7 @@ class Settings(BaseSettings):
     # Proxmox VE guest agent (hypervisors/proxmox.py): VMs read per source and round, time budget of those reads
     proxmox_agent_max_vms: int = Field(default=500)
     proxmox_agent_budget_seconds: float = Field(default=60.0)
+    proxmox_agent_keep_hours: float = Field(default=24.0)    # a VM not read this round keeps its last reading this long
     itsm_base_url: str = Field(default="")                     # SDP web URL for request links; empty = https://<host>:<port> of the source
 
     # ---- Time series (app/metrics.py): raw points → hourly → daily ----

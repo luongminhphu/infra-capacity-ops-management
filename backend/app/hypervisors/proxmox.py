@@ -131,14 +131,14 @@ def _read_vm(c, v: Dict[str, Any], deadline: float, denied: threading.Event) -> 
     kind, vmid = str(v["instanceUuid"]).split("/")
     base = f"/nodes/{v['host']}/{kind}/{int(vmid)}"
     if kind == "qemu" and denied.is_set():
-        return "cut", {}
+        return "denied", {}
     out: Dict[str, Any] = {}
-    cmds = [("/lxc_if", f"{base}/interfaces", parse_lxc_net)] if kind == "lxc" else [
-        (k, f"{base}/agent/{k}", f) for k, f in (("network-get-interfaces", parse_agent_net), ("get-osinfo", parse_agent_os),
-                                                 ("get-host-name", lambda p: {"guestHostname": parse_agent_hostname(p)}))]
-    for i, (_, path, parse_fn) in enumerate(cmds):
+    cmds = [(f"{base}/interfaces", parse_lxc_net)] if kind == "lxc" else [
+        (f"{base}/agent/{k}", f) for k, f in (("network-get-interfaces", parse_agent_net), ("get-osinfo", parse_agent_os),
+                                              ("get-host-name", lambda p: {"guestHostname": parse_agent_hostname(p)}))]
+    for i, (path, parse_fn) in enumerate(cmds):
         if time.monotonic() >= deadline:
-            return ("cut", {}) if i == 0 else ("ok", out)
+            return ("stale", {}) if i == 0 else ("ok", out)
         try:
             out.update(parse_fn(c.get(path)))
         except StorageError as exc:
@@ -150,10 +150,41 @@ def _read_vm(c, v: Dict[str, Any], deadline: float, denied: threading.Event) -> 
     return "ok", out
 
 
-def enrich(c, vms: List[Dict[str, Any]], agent: bool, max_vms: int, budget: float, turn: int = 0) -> Dict[str, Any]:
-    """Fill IP / NICs / OS / hostname of running VMs in place (LXC always, QEMU when `agent`). A VM that could not be
-    read THIS round (budget, timeout, busy agent — not "no agent") gets `agentStale` so the scheduler keeps its previous
-    values. Never raises: any failure of a per-VM call only costs that VM."""
+# Last good reading per VM, in this process only. shortcut: a leader change / restart loses it for one round (accepted).
+FIELDS = ("ipAddress", "nics", "toolsStatus", "toolsGuestFullName", "toolsGuestFamily", "guestHostname")
+_LAST: Dict[Tuple[str, str], Dict[str, Tuple[float, Any]]] = {}      # (source key, instanceUuid) → field → (monotonic, value)
+_LAST_LOCK = threading.Lock()
+
+
+def _remember(key: str, v: Dict[str, Any], fields: Dict[str, Any]) -> None:
+    now = time.monotonic()
+    with _LAST_LOCK:
+        slot = _LAST.setdefault((key, v["instanceUuid"]), {})
+        for f in FIELDS:
+            if fields.get(f):
+                slot[f] = (now, fields[f])
+
+
+def _fill(key: str, v: Dict[str, Any], keep_s: float, only: Optional[set] = None) -> None:
+    """Fill the fields still None from the cache (reading cut / timed out / partial), when not older than keep_s."""
+    now = time.monotonic()
+    with _LAST_LOCK:
+        slot = dict(_LAST.get((key, v["instanceUuid"])) or {})
+    for f, (ts, val) in slot.items():
+        if v.get(f) is None and (only is None or f in only) and now - ts <= keep_s:
+            v[f] = val
+
+
+def enrich(c, vms: List[Dict[str, Any]], agent: bool, max_vms: int, budget: float, turn: int = 0, key: str = "",
+           keep_hours: float = 24) -> Dict[str, Any]:
+    """Fill IP / NICs / OS / hostname of running VMs in place (LXC always, QEMU when `agent`). What a VM could not give
+    THIS round (budget, timeout, busy node, partial read — not "no agent" / denied) is filled from the last good reading
+    if younger than `keep_hours`. Never raises: a failure of a per-VM call only costs that VM."""
+    keep_s = keep_hours * 3600
+    with _LAST_LOCK:                                        # VMs gone from the cluster (or a reused vmid) leave the cache
+        live = {v["instanceUuid"] for v in vms}
+        for k in [k for k in _LAST if k[0] == key and k[1] not in live]:
+            del _LAST[k]
     todo = [v for v in vms if v.get("isPoweredOn") and (agent or str(v["instanceUuid"]).startswith("lxc/"))]
     stats = {"read": 0, "missing": 0, "cut": 0, "denied": False}
     if not todo:
@@ -162,7 +193,7 @@ def enrich(c, vms: List[Dict[str, Any]], agent: bool, max_vms: int, budget: floa
     todo = todo[k:] + todo[:k]                              # rotate: the part a budget cuts off is not always the same
     stats["cut"] = max(0, len(todo) - max_vms)
     for v in todo[max_vms:]:
-        v["agentStale"] = True
+        _fill(key, v, keep_s)
     todo = todo[:max_vms]
     denied = threading.Event()
     deadline = time.monotonic() + budget
@@ -174,11 +205,14 @@ def enrich(c, vms: List[Dict[str, Any]], agent: bool, max_vms: int, budget: floa
         res, fields = f.result() if f in done and not f.exception() else ("stale", {})
         if res == "ok":
             v.update(fields)
+            _remember(key, v, fields)
+            _fill(key, v, keep_s, {f for f in FIELDS if f not in fields})
             stats["read"] += 1
         elif res == "missing":
             stats["missing"] += 1
         else:
-            v["agentStale"] = True
+            if res == "stale":
+                _fill(key, v, keep_s)
             stats["cut"] += 1
     stats["denied"] = denied.is_set()
     if stats["denied"]:
@@ -273,7 +307,8 @@ def collect(cfg) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, 
     hosts, vms, extras = parse(cluster, nodes, status, resources, storages)
     st = get_settings()
     extras["agent"] = enrich(ProxmoxClient(cfg, timeout=AGENT_TIMEOUT), vms, bool(getattr(cfg, "agent", False)),
-                             st.proxmox_agent_max_vms, st.proxmox_agent_budget_seconds, int(time.time() // 60))
+                             st.proxmox_agent_max_vms, st.proxmox_agent_budget_seconds, int(time.time() // 60), cfg.key,
+                             st.proxmox_agent_keep_hours)
     return hosts, vms, extras
 
 
