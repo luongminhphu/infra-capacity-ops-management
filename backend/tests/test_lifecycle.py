@@ -128,3 +128,41 @@ def test_db_report_demo_seed_budget_and_inbox(db, monkeypatch):  # noqa: F811
     assert json.dumps(items, default=str)
     # slow-burn work is at most CẢNH BÁO in the inbox (the page keeps crit): VƯỢT NGƯỠNG stays "act now"
     assert {i["level"] for i in items if "VMSA" in i["title"] or "hết hỗ trợ" in i["title"]} <= {"bad", "warn"}
+
+
+def test_exposure_age_and_patch_sla():
+    today = dt.date(2026, 11, 28)
+    adv = [{"vmsa": "A", "cvss": 9.8, "product": "esxi", "version": "8.0", "fixedBuild": 2, "published": dt.date(2026, 11, 1)},
+           {"vmsa": "B", "cvss": 7.5, "product": "esxi", "version": "8.0", "fixedBuild": 2, "published": dt.date(2026, 11, 10)},
+           {"vmsa": "C", "cvss": 5.0, "product": "esxi", "version": "8.0", "fixedBuild": 2}]
+    res = R.evaluate([_p("h", "8.0.2", "1")], [], adv, [], today, NOW)
+    got = {r["vmsa"]: (r["exposedDays"], r["slaDays"], r["overdue"], r["patchDue"]) for r in res["vmsa"]}
+    assert got == {"A": (27, 14, True, "2026-11-15"), "B": (18, 30, False, "2026-12-10"), "C": (None, 90, False, None)}
+
+
+def test_report_patched_pct_and_firmware_pct(db, monkeypatch):  # noqa: F811
+    from app import kpi
+    from app.config import get_settings
+    from app.hardware.models import HwFirmwareState as F
+    from app.models import HostSnapshot, SnapshotRun
+    from app.lifecycle.models import VmsaAdvisory
+    monkeypatch.setattr(type(get_settings()), "vcenters", lambda _self: [NS(key="vc1", platform="vmware")])
+    monkeypatch.setattr("app.hardware.service._keys", lambda: ["o"])
+    run = SnapshotRun(vcenter_key="vc1", source="live", status="ok", started_at=NOW, finished_at=NOW)
+    db.add(run)
+    db.flush()
+    db.add_all([HostSnapshot(run_id=run.id, vcenter_key="vc1", cluster="PRD", host=h, cores=32, esxi_version="8.0.2", esxi_build=b)
+                for h, b in (("esx-old", "100"), ("esx-new", "999"))]
+               + [HostSnapshot(run_id=run.id, vcenter_key="vc1", cluster="PRD", host="esx-67", cores=32, esxi_version="6.7.0", esxi_build="50")])
+    db.add(VmsaAdvisory(vmsa="VMSA-X", cvss=9.0, product="esxi", version="8.0", fixed_build=500, published=dt.date(2026, 11, 1)))
+    db.add_all([F(source_key="o", device_id=i, component="bios", compliance=c) for i, c in enumerate(["ok", "ok", "ok", "upgrade", None, "unknown"])]
+               + [F(source_key="gone", device_id=9, component="bios", compliance="upgrade")])     # removed OME source: not counted
+    db.commit()
+    s = service.report(db, dt.date(2026, 11, 28), NOW)["summary"]
+    # esx-67: no VMSA row covers 6.7 → not in the patched share
+    assert (s["patchedPct"], s["vmsaOverdue"], s["oldestExposedDays"]) == (50.0, 1, 27)
+    assert kpi._firmware_pct(db) == 75.0
+    # a failing value is skipped, the session stays usable
+    from sqlalchemy import text
+    assert kpi._safe(db, "x", lambda: db.execute(text("SELECT * FROM no_such_table")).all()) is None
+    assert kpi._safe(db, "y", lambda: 1.5) == 1.5 and db.query(F).count() == 7

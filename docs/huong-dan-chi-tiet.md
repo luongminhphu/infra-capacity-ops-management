@@ -1602,6 +1602,14 @@ dài nhất khớp thắng) + ngày EoGS, EoTG. Thêm tay trên trang hoặc nh�
 (bằng là đã vá). Mức theo CVSS: ≥ 9 VƯỢT NGƯỠNG, ≥ 7 CẢNH BÁO, còn lại THEO DÕI. Build ESXi lấy từ kiểm kê; build vCenter từ `about` của
 vCenter (cùng phiên đồng bộ, chỉ đọc).
 
+**Tuổi phơi nhiễm và hạn vá**: mỗi VMSA chưa vá có số ngày phơi nhiễm = hôm nay − ngày công bố (ICO không lưu ngày host bắt đầu thiếu
+bản vá nên đây là mức tối đa; không có ngày công bố thì để trống) và hạn vá = ngày công bố + 14 ngày (CVSS ≥ 9) / 30 ngày (≥ 7) /
+90 ngày (còn lại). Quá hạn hiện pill *Quá hạn* trên trang, chữ “Quá hạn” trên PDF; thẻ *Quá hạn vá* ghi VMSA cũ nhất. Mức cảnh báo ở
+Inbox vẫn theo CVSS (không đổi sự kiện / Discord). KPI 12 tháng thêm *Host / vCenter đã vá hết VMSA* (% đối tượng có build đọc được, thuộc dòng phiên bản có ít nhất một VMSA
+trong bảng, không còn VMSA chưa vá; dòng phiên bản bảng không phủ thì không tính; trống khi chưa có) và *Linh kiện Dell có firmware đạt baseline*
+(% linh kiện của nguồn OME đang cấu hình ở trạng thái ok trên ok + cần nâng + cần hạ; không baseline / không rõ không tính) —
+bằng chứng ISO A.8.8.
+
 **Chứng chỉ TLS**: vCenter, từng host ESXi (443), NetBackup (1556), Dell OME, storage, GestióIP, ServiceDesk Plus và `PUBLIC_URL` của ICO.
 - Đọc bằng TLS handshake, không gửi request nào; mỗi ngày một lần ở pod leader (admin bấm *Đọc lại chứng chỉ* để đọc ngay).
 - Mức: hết hạn hoặc ≤ 30 ngày → VƯỢT NGƯỠNG, ≤ 60 → CẢNH BÁO, ≤ 90 → THEO DÕI. Không đọc được (chặn mạng, cổng đóng) chỉ hiện trên

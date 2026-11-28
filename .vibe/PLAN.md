@@ -103,4 +103,9 @@ Người dùng: che tên + IP khi MCP_MASK_HOSTS bật; tra IP chỉ khi tắt c
 ## Đ5-F9 — thay đổi → sự cố (PR riêng)
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
-| T-25 | `changes.failure_stats`: tỷ lệ thay đổi có sự cố trên cùng CI trong 24 h sau, theo tháng / loại / cluster / giờ VN; `GET /api/changes/stats`; dòng KPI; panel trên Nhật ký thay đổi | TB | doing |
+| T-25 | `changes.failure_stats`: tỷ lệ thay đổi có sự cố trên cùng CI trong 24 h sau, theo tháng / loại / cluster / giờ VN; `GET /api/changes/stats`; dòng KPI; panel trên Nhật ký thay đổi | TB | done (#210) |
+
+## Đ5-F10 — tuổi phơi nhiễm bản vá (PR riêng)
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| T-26 | Tuổi phơi nhiễm VMSA (từ ngày công bố) + hạn vá theo CVSS 14 / 30 / 90 ngày; KPI `patchedPct` / `firmwarePct`; cột mới trang / PDF / Excel | TB | doing |

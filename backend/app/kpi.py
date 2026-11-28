@@ -5,6 +5,7 @@ the sources keep only the current state; MTTA / MTTR come from the event store (
 (events.sla.report per month), both already historical. Nothing here recomputes a module: each value is that module's
 own number."""
 import datetime as dt
+import logging
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import func
@@ -19,10 +20,37 @@ METRICS = {   # key → (label, unit, higher is better)
     "ownerCoveragePct": ("VM đang bật thuộc hệ thống có owner", "%", True),
     "sophosCoveragePct": ("VM đang bật có agent Sophos", "%", True),
     "completePct": ("Thiết bị đủ 3 mảnh (chạy + sổ + bảo hành)", "%", True),
+    "patchedPct": ("Host / vCenter đã vá hết VMSA", "%", True),
+    "firmwarePct": ("Linh kiện Dell có firmware đạt baseline", "%", True),
     "xcheckOpen": ("Phát hiện đối soát đang mở", "", False),
     "incidentsOpen": ("Sự cố đang mở", "", False),
     "reclaimSaving": ("Tiền có thể thu hồi / tháng", "đ", False),
 }
+
+
+log = logging.getLogger(__name__)
+
+
+def _safe(db: Session, key: str, fn) -> Optional[float]:
+    sp = db.begin_nested()           # a failed statement must not abort the transaction on PostgreSQL
+    try:
+        v = fn()
+        sp.commit()
+        return v
+    except Exception as exc:  # noqa: BLE001 — one module failing must not lose the whole day's point
+        sp.rollback()
+        log.warning("kpi value %s skipped: %s", key, exc, exc_info=True)
+        return None
+
+
+def _firmware_pct(db: Session) -> Optional[float]:
+    """Firmware components at their baseline: configured OME sources only; no baseline (NULL) and "unknown" are left out,
+    like the Dell server page (only upgrade / downgrade count as behind)."""
+    from .hardware.models import HwFirmwareState as F
+    from .hardware.service import _keys
+    n = dict(db.query(F.compliance, func.count(F.id)).filter(F.source_key.in_(_keys() or [""]), F.compliance.in_(("ok", "upgrade", "downgrade")))
+             .group_by(F.compliance).all())
+    return _pct(n.get("ok", 0), sum(n.values()))
 
 
 def _pct(n: int, d: int) -> Optional[float]:
@@ -46,8 +74,10 @@ def compute(db: Session) -> Dict[str, Optional[float]]:
     from .showback import reclaim
     rc = reclaim.report(db)
     saving = None if rc["pricesMissing"] else rc["total"]["saving"]           # no showback prices yet: no KPI
+    from .lifecycle import service as lifecycle
     return {"backupCoveragePct": _pct(len(on & backed), len(on)), "ownerCoveragePct": _pct(len(on & owned), len(on)),
             "sophosCoveragePct": _pct(len(on & sophos), len(on)) if get_settings().endpoint() else None,
+            "patchedPct": _safe(db, "patchedPct", lambda: lifecycle.report(db)["summary"]["patchedPct"]), "firmwarePct": _safe(db, "firmwarePct", lambda: _firmware_pct(db)),
             "completePct": xc.devices(db, True)["kpi"]["completePct"],
             "xcheckOpen": db.query(func.count(XcheckFinding.id)).filter(XcheckFinding.state == "open", XcheckFinding.level != "info").scalar(),
             "incidentsOpen": db.query(func.count(OpsIncident.id)).filter(OpsIncident.status != "resolved").scalar(),

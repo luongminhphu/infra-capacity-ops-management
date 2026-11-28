@@ -83,9 +83,18 @@ def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.dateti
     count = lambda rows: {lv: sum(1 for r in rows if r["level"] == lv) for lv in ("crit", "bad", "warn", "ok", "na")}  # noqa: E731
     for r in res["lifecycle"] + res["vmsa"]:
         r["productLabel"] = PRODUCT_LABELS[r["product"]]
+    # Denominator: objects with a readable build AND at least one VMSA row for their product + version line (a line the
+    # table does not cover says nothing about patching).
+    keyed = {(r["product"], r["vcenterKey"], r["name"]) for r in res["lifecycle"] if R.build_no(r.get("build")) is not None
+             and any(a["product"] == r["product"] and R.in_line(r.get("version"), a["version"]) for a in vmsa)}
+    open_keys = {(r["product"], r["vcenterKey"], r["name"]) for r in res["vmsa"]}
+    days = [r["exposedDays"] for r in res["vmsa"] if r["exposedDays"] is not None]
+    patched = round((len(keyed) - len(keyed & open_keys)) * 100 / len(keyed), 1) if keyed else None
     return {**res, "eogsTable": _iso(eogs), "vmsaTable": _iso(vmsa), "ownerScope": osc.describe(db) if fp is not None else "",
             "summary": {"lifecycle": count(res["lifecycle"]), "vmsa": count(res["vmsa"]), "certs": count(res["certs"]),
                         "vmsaHosts": len({(r["vcenterKey"], r["name"]) for r in res["vmsa"]}),
+                        "vmsaOverdue": sum(1 for r in res["vmsa"] if r["overdue"]), "oldestExposedDays": max(days, default=None),
+                        "patchedPct": patched,
                         "noLine": sum(1 for r in res["lifecycle"] if r["line"] is None),
                         "certsCheckedAt": max((c["checkedAt"] for c in res["certs"]), default=None)}}
 
