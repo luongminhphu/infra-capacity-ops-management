@@ -155,6 +155,7 @@ def test_planning_result_on_screen(admin):
     r = admin.get("/api/reports/planning?growth=5,10&horizon=24")
     assert r.status_code == 200, r.text
     d = r.json()
+    assert all(c["label"] and "vcenterKey" in c for c in d["clusters"])
     assert [c["name"] for c in d["clusters"]] == ["DEV", "PRD"]
     prd = d["clusters"][1]
     assert prd["nodes"] >= 1 and prd["firstNeedLabel"] and prd["hosts"] == 2
