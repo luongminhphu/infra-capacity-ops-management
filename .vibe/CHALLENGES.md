@@ -27,3 +27,10 @@
 
 ## C-173 [Major] Nút F4: ReferenceError lúc nạp + không hiện sau mở kịch bản / nạp ví dụ / import
 - Nguồn: Gate 2 T-43 · Quyết định: Accepted → bỏ listener toàn trang, gọi szCaseBtnSync trong renderSizingVmTable; kiểm demo: hiện sau nạp ví dụ, tạo hồ sơ 20 VM, 0 lỗi console.
+
+## C-174..C-178 Gate 2 F2 (T-41)
+- C-174 [Major] ⓘ mới trong ô Opex danh sách Dell kích mở chi tiết → Accepted: handler bỏ qua `a, button`, Enter chỉ khi target = dòng (như dc_assets).
+- C-175 [Major] Test nới loại trừ spend / backup cho cả mẫu cũ → Accepted: loại trừ chỉ áp mẫu map / label mới.
+- C-176 [Minor] `isalpha` quá rộng; `LIC_STATUS.word` thoát test → Accepted: bỏ qua đúng glyph `●` `≠`, thêm mẫu `word:`.
+- C-177 [Minor] EN_SEV warning ⓘ "Cảnh báo" trùng tên mức; AI_RISK low "AN TOÀN" từ nhận định AI → Accepted: bỏ ⓘ; low → tone na "Rủi ro thấp".
+- C-178 [Minor] Nhãn qua biến còn sót (planning.js:20 ưu tiên, dc_assets.js:408 caseLabel, entity.js:242 statusLabel, nhãn backend) → Deferred cùng spPill / bkPill chờ chủ sản phẩm.

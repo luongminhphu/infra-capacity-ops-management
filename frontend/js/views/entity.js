@@ -21,7 +21,7 @@ function entityUrl(p) {
 const enPct = (v) => (v === null || v === undefined) ? '—' : `${fmtNum(v, 1)}%`;   // one decimal, as on Capacity (MASTER §1.5)
 const enVal = (v, suffix = '') => (v === null || v === undefined || v === '') ? '—' : `${esc(v)}${suffix}`;
 const enDl = (pairs) => `<dl class="sp-dl en-dl">${pairs.map(([l, v]) => `<div class="sp-dl-item"><dt>${esc(l)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
-const EN_SEV = { critical: ['crit', 'VƯỢT NGƯỠNG', 'Nghiêm trọng'], warning: ['warn', 'THEO DÕI', 'Cảnh báo'], info: ['na', 'Thông tin'] };
+const EN_SEV = { critical: ['crit', 'VƯỢT NGƯỠNG', 'Nghiêm trọng'], warning: ['warn', 'THEO DÕI'], info: ['na', 'Thông tin'] };
 
 async function renderEntityView() {
   const mount = $('#entityMount');

@@ -210,13 +210,13 @@ function hwBind(mount) {
       return;
     }
     const row = e.target.closest('[data-hw-open]');
-    if (row && !e.target.closest('a')) {
+    if (row && !e.target.closest('a, button')) {
       const [s, dId] = row.dataset.hwOpen.split('|');
       location.hash = `#/hardware?s=${encodeURIComponent(s)}&d=${encodeURIComponent(dId)}`;
     }
   });
   mount.addEventListener('keydown', (e) => {
     const row = e.target.closest('[data-hw-open]');
-    if (row && e.key === 'Enter') row.click();
+    if (row && e.target === row && e.key === 'Enter') row.click();
   });
 }
