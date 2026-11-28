@@ -325,6 +325,12 @@ def agenda(days: int = Query(default=120, ge=7, le=400), user: User = Depends(ge
             if d <= end and (d - today).days >= -90:
                 add(d, "license", f"License {e.product} hết hạn", f"{vn_g(e.quantity)} {e.metric} · {e.scope_cluster or e.scope_vcenter or 'toàn bộ'}",
                     "lic-assess", tone_of(d))
+    if is_on(features, "backup"):
+        from ..dr import service as dr_service
+        for s in dr_service.due_drills(db, today, days):
+            if s["daysLeft"] >= -90:
+                add(s["due"], "drill", f"Diễn tập khôi phục — {s['code']} {s['name']}",
+                    f"lần gần nhất {s['last']:%d/%m/%Y}" if s["last"] else "chưa diễn tập", "bk-dr", tone_of(s["due"]), f"q={s['code']}")
     if is_on(features, "spend") and has_role(user, "viewer"):
         from ..spend import service
         from ..spend.models import Contract, ContractPayment, OpexItem, Quotation, QuoteRequest, SpendVendor

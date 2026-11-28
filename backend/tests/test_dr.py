@@ -187,3 +187,44 @@ def test_catalog_kept_incrementally(db):  # noqa: F811
     store_restore_images(db, "nbu", [], NOW + dt.timedelta(days=31))                                  # a and d expired
     db.commit()
     assert db.query(BackupImage).count() == 0
+
+
+def test_drill_due_dates_and_consistency_with_drill():
+    d = dt.date
+    assert R.drill_due(1, None, d(2026, 11, 28)) == d(2026, 11, 28)
+    assert R.drill_due(2, d(2025, 12, 1), d(2026, 11, 28)) == d(2026, 12, 1)
+    assert R.drill_due(3, None, d(2026, 11, 28)) is None
+    for last in (None, TODAY - dt.timedelta(days=364), TODAY - dt.timedelta(days=365), TODAY - dt.timedelta(days=366)):
+        assert (R.drill(1, last, TODAY)["level"] == "bad") == (R.drill_due(1, last, TODAY) < TODAY or last is None)
+
+
+def test_due_drills_agenda_and_prefill(db, monkeypatch):  # noqa: F811
+    from app.cmdb.models import Ci
+    from app.dr.models import BackupImageState
+    from app.routers import home
+    from app.spend.fiscal import today_vn
+    monkeypatch.setattr("app.vm_ip.attach", lambda _db, rows, **_k: rows)
+    db.add_all([Ci(type="vm", name=f"core-vm{i:02d}", source_kind="vcenter", source_key=f"u{i}", status="active", first_seen=NOW, last_seen=NOW,
+                   attrs=json.dumps({"vcenterKey": "vc1"})) for i in range(10)])
+    db.commit()
+    service.seed_demo(db)
+    db.commit()
+    today = today_vn()
+    rows = {x["code"]: x for x in service.due_drills(db, today, 400)}
+    assert len(rows) == 2 and all(r["daysLeft"] <= 400 for r in rows.values())
+    rep = service.report(db, today, NOW)
+    s = rep["systems"][0]
+    assert s["drillDue"] == rows[s["code"]]["due"].isoformat() and s["drillDaysLeft"] == rows[s["code"]]["daysLeft"]
+    user = NS(username="u", role="admin", auth_source="local", spend_role=None)
+    items = [i for i in home.agenda(days=400, user=user, db=db)["items"] if i["kind"] == "drill"]
+    assert len(items) == len([r for r in rows.values() if r["daysLeft"] >= -90])
+    one = next(i for i in items if i["title"].startswith("Diễn tập khôi phục — "))
+    assert one["page"] == "bk-dr" and one["tone"] == {True: "crit"}.get(one["daysLeft"] < 0, "bad" if one["daysLeft"] <= 30 else "warn" if one["daysLeft"] <= 60 else "ok")
+    # prefill: the member VM with the newest backup, with its IP
+    sid = s["id"]
+    assert service.prefill(db, sid) == {}
+    db.add(BackupImageState(nbu_key="nbu", client_key="core-vm01", client="core-vm01", last_backup_at=NOW, copies=2, immutable=False, captured_at=NOW))
+    db.commit()
+    monkeypatch.setattr(service, "_members", lambda _db, _only=None: {sid: [{"vm": "core-vm01", "vcenterKey": "vc1", "ipAddress": "10.0.0.5"}]})
+    pf = service.prefill(db, sid)
+    assert (pf["vm"], pf["ip"]) == ("core-vm01", "10.0.0.5") and "2 copy" in pf["backupRef"]

@@ -171,15 +171,16 @@ def maybe_read_vcsa(db: Session, cfg, now: Optional[dt.datetime] = None) -> bool
 
 
 # ---------------------------------------------------------------- systems ↔ VMs ↔ backup clients
-def _members(db: Session) -> Dict[int, List[Dict[str, Any]]]:
-    """system id → latest VM rows of its members (name + vCenter of the VM CI)."""
+def _members(db: Session, only: Optional[int] = None) -> Dict[int, List[Dict[str, Any]]]:
+    """system id → latest VM rows of its members (name + vCenter of the VM CI); `only` = one system."""
     from .. import data_access
     from ..cmdb.models import Ci
     from ..owners.models import SystemMember
     _h, vms, _ = data_access.get_latest_combined(db, None)
     by = {((v.get("vcenterKey") or ""), v.get("vm")): v for v in vms if v.get("vm")}
     out: Dict[int, List[Dict[str, Any]]] = defaultdict(list)
-    for sid, name, attrs in db.query(SystemMember.system_id, Ci.name, Ci.attrs).join(Ci, Ci.id == SystemMember.ci_id).filter(Ci.status == "active"):
+    q = db.query(SystemMember.system_id, Ci.name, Ci.attrs).join(Ci, Ci.id == SystemMember.ci_id).filter(Ci.status == "active")
+    for sid, name, attrs in (q.filter(SystemMember.system_id == only) if only is not None else q):
         vc = json.loads(attrs or "{}").get("vcenterKey") or ""
         out[sid].append(by.get((vc, name)) or {"vm": name, "vcenterKey": vc})
     return out
@@ -236,12 +237,14 @@ def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.dateti
         protected = sum(1 for r in rows if r["lastBackupAt"])
         imm = sum(1 for r in rows if r["immutable"])
         ld = last_drill.get(s.id)
+        due = R.drill_due(s.criticality, ld.drilled_on if ld else None, today)
         dl, il = R.drill(s.criticality, ld.drilled_on if ld else None, today), R.immutable(s.criticality, protected, imm)
         late = [r for r in rows if r["hoursSince"] is not None and r["hoursSince"] > rpo[s.criticality]]
         systems.append({"id": s.id, "code": s.code, "name": s.name, "criticality": s.criticality, "rpoHours": rpo[s.criticality],
                         "vms": len(rows), "protected": protected, "immutable": imm, "overRpo": len(late),
                         "lastDrill": {"on": ld.drilled_on.isoformat(), "result": ld.result, "resultLabel": RESULT_LABELS[ld.result],
                                       "rtoMinutes": ld.rto_minutes} if ld else None,
+                        "drillDue": due.isoformat() if due else None, "drillDaysLeft": (due - today).days if due else None,
                         "drill": dl, "immutableCheck": il, "level": R.worst([dl["level"], il["level"]]),
                         "reasons": [x for x in (dl["reason"], il["reason"]) if x], "vmRows": rows})
     vcsa = []
@@ -266,6 +269,36 @@ def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.dateti
                         "drillDue": sum(1 for s in systems if s["drill"]["level"] != "ok"),
                         "vcsaIssues": sum(1 for v in vcsa if v["level"] in ("crit", "bad", "warn")),
                         "catalogClients": len(images)}}
+
+
+def due_drills(db: Session, today: dt.date, days: int) -> List[Dict[str, Any]]:
+    """Criticality 1–2 systems whose next drill is due within `days` (late ones included), soonest first. One query per table."""
+    from ..owners.models import System
+    last = dict(db.query(RestoreDrill.system_id, func.max(RestoreDrill.drilled_on)).group_by(RestoreDrill.system_id))
+    end, out = today + dt.timedelta(days=days), []
+    for s in db.query(System).filter(System.status == "active", System.criticality.in_(R.CRITICAL)):
+        due = R.drill_due(s.criticality, last.get(s.id), today)
+        if due <= end:
+            out.append({"id": s.id, "code": s.code, "name": s.name, "criticality": s.criticality, "last": last.get(s.id), "due": due,
+                        "daysLeft": (due - today).days})
+    return sorted(out, key=lambda x: (x["due"], x["code"]))
+
+
+def prefill(db: Session, system_id: int) -> Dict[str, Any]:
+    """Drill form defaults: the VM of the system with the newest restorable backup ({} when none has one)."""
+    vms = _members(db, system_id).get(system_id, [])
+    wanted = {k for v in vms for k in vm_client_keys(v)}
+    keys = {im.client_key: im for im in db.query(BackupImageState).filter(BackupImageState.client_key.in_(wanted))} if wanted else {}
+    best = None
+    for v in vms:
+        for k in vm_client_keys(v):
+            im = keys.get(k)
+            if im and (best is None or im.last_backup_at > best[1].last_backup_at):
+                best = (v, im)
+    if best is None:
+        return {}
+    return {"vm": best[0]["vm"], "ip": best[0].get("ipAddress"), "backupRef": f"bản {best[1].last_backup_at:%d/%m/%Y %H:%M} ({best[1].copies} copy)",
+            "backupAt": best[1].last_backup_at.isoformat() + "Z"}
 
 
 def for_system(rep: Dict[str, Any], system_id: int) -> Optional[Dict[str, Any]]:

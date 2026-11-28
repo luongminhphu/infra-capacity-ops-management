@@ -106,7 +106,7 @@ def test_agenda_lists_dated_events(app_, editor):
     kinds = [(x["kind"], x["date"], x["tone"]) for x in a["items"]]
     assert ("payment", due.isoformat(), "bad") in kinds and ("opex", end.isoformat(), "warn") in kinds
     assert [x["date"] for x in a["items"]] == sorted(x["date"] for x in a["items"])
-    assert _login(app_, "nobody1").get("/api/agenda").json()["items"] == []
+    assert {i["kind"] for i in _login(app_, "nobody1").get("/api/agenda").json()["items"]} <= {"drill"}   # no spend / license rights; drills follow the backup module
     pays = viewer.get("/api/spend/payments").json()
     assert pays["items"][0]["contractCode"] == c["code"] and pays["openTotal"] == 100_000_000
     assert pays["items"][0]["tone"] == "warn" and pays["items"][0]["docsTotal"] == 5

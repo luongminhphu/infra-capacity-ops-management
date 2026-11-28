@@ -94,3 +94,8 @@ Người dùng: che tên + IP khi MCP_MASK_HOSTS bật; tra IP chỉ khi tắt c
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
 | T-23 | 6–7 tool `ico_*` chỉ đọc dùng lại công cụ của Hỏi ICO (`ask_ico`): tìm kiếm, cluster capacity + sắp chạm ngưỡng, sự cố đang mở, CI lookup / impact, hệ thống, tra IP (chỉ khi tắt che); mọi chuỗi ra qua `mask_infra` (đệ quy), outputSchema / annotation / phân trang theo `mcp-builder`; bộ đánh giá thêm câu hỏi | Cao (dữ liệu hạ tầng ra AI ngoài) | done |
+
+## Đ5-F8 — kế hoạch diễn tập khôi phục (PR riêng)
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| T-24 | Hạn diễn tập = lần gần nhất + DRILL_DAYS (hệ thống mức 1–2; chưa có → hạn hôm nay) — hàm thuần `dr/rules.drill_due`; vào Lịch hạn (`/api/agenda` kind `drill`, module backup); trang DR có khối "Sắp đến hạn diễn tập" (30 / 60 ngày); form thêm diễn tập điền sẵn VM + bản khôi phục mới nhất của hệ thống (`GET /api/dr/drills/prefill?system=`) | TB | todo |

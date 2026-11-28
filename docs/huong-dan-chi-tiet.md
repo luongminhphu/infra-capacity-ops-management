@@ -1652,7 +1652,11 @@ Menu **Vận hành → Backup → Khôi phục & DR** (`#/backup/dr`, cần modu
 - Inbox nguồn *Khôi phục & DR* (gửi Discord mặc định từ CẢNH BÁO); hộp thoại hệ thống ở Hệ thống & Owner có khối DR từng VM.
 - DEMO: khi chưa có hệ thống nào, tạo 2 hệ thống mẫu (mức 1, 2) và một lần diễn tập cũ để trang có ví dụ.
 
-API: `GET /api/dr`, `POST /api/dr/drills`, `DELETE /api/dr/drills/{id}` (ghi: admin), `GET /api/dr/report.pdf|xlsx`.
+Kế hoạch diễn tập: hạn của hệ thống mức 1–2 = lần diễn tập gần nhất + 365 ngày (chưa diễn tập = quá hạn ngay; `dr/rules.drill_due`). Trang có khối
+*Sắp đến hạn diễn tập* (≤ 60 ngày hoặc quá hạn); Trang chủ → Lịch việc có mốc *Diễn tập khôi phục* (quá hạn đỏ, ≤ 30 ngày cam, ≤ 60 ngày vàng; khi module Backup bật).
+Chọn hệ thống trong form ghi diễn tập thì VM và bản backup dùng được điền sẵn từ VM của hệ thống có bản khôi phục mới nhất (sửa được).
+
+API: `GET /api/dr`, `GET /api/dr/drills/prefill?system=`, `POST /api/dr/drills`, `DELETE /api/dr/drills/{id}` (ghi: admin), `GET /api/dr/report.pdf|xlsx`.
 
 #### Điểm khôi phục của một VM và giả định policy mới
 
