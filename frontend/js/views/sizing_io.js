@@ -87,17 +87,25 @@ function refreshSizingPdfOptions() {
   const mode = (document.querySelector('input[name="szPdfMode"]:checked') || {}).value === 'reuse' ? 'reuse' : 'new';
   $('#szPdfReuseOpts').classList.toggle('hidden', mode !== 'reuse');
   $('#szPdfNewOpts').classList.toggle('hidden', mode !== 'new');
-  const prev = sel.value;
-  let rows = [];
-  try {
-    const t = sizingTotals(sizingState().vms);
-    const g = 1 + Math.max(0, cleanNum(sizingState().params.growth_pct)) / 100;
-    rows = sizingAbsorptionRows({ vcpuPlanned: t.vcpu * g, ramPlannedGB: t.ram * g, avgVcpu: t.count ? t.vcpu / t.count : 0, avgRamGB: t.count ? t.ram / t.count : 0 });
-  } catch (_) { rows = []; }
-  const label = a => `${a.name} — ${SIZING_ABSORB_LABEL[a.cls].toLowerCase()}${a.n1 ? (a.n1.ok ? ', N+1 đạt' : ', mất N+1') : ''}`;
-  sel.innerHTML = `<option value="">Tự chọn cluster phù hợp nhất</option>` + rows.map(a => `<option value="${esc(a.name)}">${esc(label(a))}</option>`).join('');
-  if (rows.some(a => a.name === prev)) sel.value = prev;
+  const rows = sizingAbsorptionRowsNow();
+  sel.innerHTML = sizingClusterOptions(rows, 'Tự chọn cluster phù hợp nhất');
+  sel.value = rows.some(a => a.name === sizingState().targetCluster) ? sizingState().targetCluster : '';
   const hint = $('#szPdfClusterHint');
   if (hint) hint.textContent = rows.length ? `${rows.length} cluster trong phạm vi vCenter đang chọn; % tính sau khi cộng toàn bộ nhu cầu dự án.` : 'Chưa có dữ liệu cluster hiện hữu — PDF sẽ ghi rõ không có cluster để đối chiếu.';
 }
 
+
+/* Absorption rows for the project's current demand (same growth factor as the PDF). */
+function sizingAbsorptionRowsNow() {
+  try {
+    const t = sizingTotals(sizingState().vms);
+    const g = 1 + Math.max(0, cleanNum(sizingState().params.growth_pct)) / 100;
+    return sizingAbsorptionRows({ vcpuPlanned: t.vcpu * g, ramPlannedGB: t.ram * g, avgVcpu: t.count ? t.vcpu / t.count : 0, avgRamGB: t.count ? t.ram / t.count : 0 });
+  } catch (_) { return []; }
+}
+
+/* Options shared by the "Cluster đích" select on the result and the PDF's "Cluster tiếp nhận": value = cluster label, which the PDF matches by name. */
+function sizingClusterOptions(rows, emptyLabel) {
+  const label = a => `${a.name} — ${SIZING_ABSORB_LABEL[a.cls].toLowerCase()}${a.n1 ? (a.n1.ok ? ', N+1 đạt' : ', mất N+1') : ''}`;
+  return `<option value="">${esc(emptyLabel)}</option>` + rows.map(a => `<option value="${esc(a.name)}">${esc(label(a))}</option>`).join('');
+}

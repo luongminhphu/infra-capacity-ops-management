@@ -154,3 +154,15 @@
 - Quyết định: Accepted → SEVERITY_LABEL_VI + thẻ / donut / tiêu đề PDF dùng Vượt ngưỡng / Theo dõi; executive.js đổi chữ.
 ## C-126 [Minor] Mọi profile noFit vẫn gắn ★ Đề xuất
 - Quyết định: Deferred — readiness đã crit, headline nói rõ.
+
+## C-127 [Blocker] Stored XSS qua data chia sẻ (data-id không escape)
+- Nguồn: Gate 1 T-34
+- Quyết định: Accepted → kiểm bằng model Pydantic sẵn có + model doc, bỏ khoá lạ; client sinh lại id + esc data-id; test.
+## C-128 [Major] Quyền chưa chốt (403/404, admin, owner)
+- Quyết định: Accepted → shared người khác 403, private 404; admin thấy mọi bản; PUT không đổi owner, có updated_by; owner chữ thường.
+## C-129 [Q] Bản chia sẻ lộ đơn giá / tên khách hàng cho người không có quyền Chi phí
+- Quyết định (Opus): cho phép, ghi rõ ở ô chia sẻ; người lập tự quyết khi bật chia sẻ. Nêu với chủ sản phẩm trong báo cáo.
+## C-130 [Major] Trùng Hồ sơ giải pháp (sol_case)
+- Quyết định: giữ bảng riêng (khác quyền / dữ liệu), dùng chung model kiểm; docs ghi khác nhau; liên kết sang hồ sơ giải pháp Deferred.
+## C-131 [Major] Trần 2.000 dòng lệch MAX_VMS 5.000
+- Quyết định: Accepted → MAX_VMS + trần 1 MB, thông báo rõ.
