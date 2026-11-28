@@ -175,7 +175,7 @@ def cluster_bullets_html(clusters: List[Dict[str, Any]], include_storage: bool =
                         f'<span class="num" style="display:inline-block;min-width:34px;text-align:right">{fmt_pct(c["model"][k]) if _finite(c["model"][k]) else "NA"}</span></td>'
                         for _, k in metrics)
         # status stays in the "Cluster cần quan tâm" table on the same page (this card is half a page wide)
-        rows.append(f'<tr><td class="cb-name"><b>{esc(c["name"])}</b></td>{cells}</tr>')
+        rows.append(f'<tr><td class="cb-name"><b>{esc(c["label"])}</b></td>{cells}</tr>')
     head = "".join(f"<th>{lbl}</th>" for lbl, _ in metrics)
     return (f'<table class="cluster-bullets"><thead><tr><th>Cluster</th>{head}</tr></thead>'
             f'<tbody>{"".join(rows)}</tbody></table>')
@@ -1273,21 +1273,21 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
     # 3) Risky clusters
     risky = [c for c in cluster_rows if c["overall"]["cls"] in ("bad", "crit")]
     if risky:
-        names = ", ".join(c["name"] for c in risky[:5])
+        names = ", ".join(c["label"] for c in risky[:5])
         add("cao" if any(c["overall"]["cls"] == "crit" for c in risky) else "tb",
-            f"{len(risky)} cluster quá tải cục bộ: {', '.join(c['name'] for c in risky[:3])}" + (" …" if len(risky) > 3 else ""),
+            f"{len(risky)} cluster quá tải cục bộ: {', '.join(c['label'] for c in risky[:3])}" + (" …" if len(risky) > 3 else ""),
             f"Cluster {names} ở mức cảnh báo/vượt ngưỡng; các cluster còn lại vẫn trong ngưỡng.",
             "Ưu tiên host mới hoặc điều chuyển VM sang cluster còn dư.",
             "Ứng dụng trên các cluster này chịu rủi ro hiệu năng cao hơn phần còn lại.",
             f"Đồng ý ưu tiên host cho {len(risky)} cluster này.", "Quý này",
             refs=refs_from([f for f in by_type("overcommit_cpu", "overcommit_ram", "host_cpu", "host_ram")
-                            if f.get("cluster") in {c["name"] for c in risky}]),
+                            if (f.get("cluster"), f.get("vcenterKey") or "") in {(c["name"], c["vcenterKey"]) for c in risky}]),
             ref_note="Cluster: " + names)
 
     # 4) HA / N+1
     if ha_eligible and ha_fail:
-        names = ", ".join(r["cluster"] for r in ha_fail[:6])
-        add("cao", f"{len(ha_fail)}/{len(ha_eligible)} cluster không chịu được mất 1 host ({', '.join(r['cluster'] for r in ha_fail[:3])})",
+        names = ", ".join(r["label"] for r in ha_fail[:6])
+        add("cao", f"{len(ha_fail)}/{len(ha_eligible)} cluster không chịu được mất 1 host ({', '.join(r['label'] for r in ha_fail[:3])})",
             f"Nếu một host trong cluster {names} hỏng hoặc bảo trì, các host còn lại không đủ chỗ cho toàn bộ VM.",
             "Thêm 1 host dự phòng/cluster, hoặc giảm tải (thu hồi, điều chuyển VM).",
             "Một sự cố phần cứng đơn lẻ có thể gây gián đoạn dịch vụ.",
@@ -1353,7 +1353,7 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
     points.append(f"Xu hướng: với mức tăng 10%/quý, {binding} chạm ngưỡng sau {_runway_phrase(binding_months)}.")
     if ha_eligible:
         points.append(f"Dự phòng N+1: {len(ha_eligible) - len(ha_fail)}/{len(ha_eligible)} cluster vẫn giữ ngưỡng nếu mất 1 host"
-                      + (f"; {len(ha_fail)} cluster chưa đạt ({', '.join(r['cluster'] for r in ha_fail[:4])})." if ha_fail else "."))
+                      + (f"; {len(ha_fail)} cluster chưa đạt ({', '.join(r['label'] for r in ha_fail[:4])})." if ha_fail else "."))
     if reclaim["count"] >= 3:
         points.append(f"Thu hồi {reclaim['count']} VM không sử dụng giải phóng ~{fmt_int(reclaim['vcpu'])} vCPU / {fmt_int(reclaim['ramGB'])} GB RAM.")
 
@@ -1498,13 +1498,13 @@ def _ha_table_html(ha_rows: List[Dict[str, Any]]) -> str:
     for r in ha_rows:
         if not r.get("eligible"):
             rows.append(f"""
-      <tr><td><b>{esc(r['cluster'])}</b></td><td colspan="3" class="small-note">Ch\u1ec9 c\u00f3 {fmt_int(r['hosts'])} host \u2014 kh\u00f4ng \u0111\u1ee7 \u0111\u1ec3 ki\u1ec3m tra d\u1ef1 ph\u00f2ng N+1.</td></tr>""")
+      <tr><td><b>{esc(r['label'])}</b></td><td colspan="3" class="small-note">Ch\u1ec9 c\u00f3 {fmt_int(r['hosts'])} host \u2014 kh\u00f4ng \u0111\u1ee7 \u0111\u1ec3 ki\u1ec3m tra d\u1ef1 ph\u00f2ng N+1.</td></tr>""")
             continue
         survives = r.get("survives")
         pill = status_pill({"text": "\u0110\u00e1p \u1ee9ng", "cls": "ok"} if survives else {"text": "Kh\u00f4ng \u0111\u00e1p \u1ee9ng", "cls": "crit"})
         rows.append(f"""
       <tr>
-        <td><b>{esc(r['cluster'])}</b></td>
+        <td><b>{esc(r['label'])}</b></td>
         <td>{esc(r.get('largestHost') or '\u2014')}</td>
         <td>{fmt_pct(r.get('cpuPctAfter'))} / {fmt_pct(r.get('ramPctAfter'))}</td>
         <td>{pill}</td>
@@ -1533,7 +1533,7 @@ def _technical_headroom_actions(cluster_rows: List[Dict[str, Any]], policy: capa
             extra_ram_gb = max(0.0, m["usedRamGB"] / policy.ram_overcommit_max - m["totalRamGB"])
         priority = "cao" if worst >= 100 else ("tb" if worst >= 90 else "thap")
         out.append({
-            "cluster": c["name"], "cpuPct": cpu_pct, "ramPct": ram_pct,
+            "cluster": c["label"], "cpuPct": cpu_pct, "ramPct": ram_pct,
             "extraPhysCores": extra_logical_cores / ht_factor, "extraRamGB": extra_ram_gb,
             "priority": priority,
         })
@@ -1986,21 +1986,21 @@ def render_executive_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
     logo_html = f'<img class="cover-logo" src="{esc(logo_data_url)}"/>' if logo_data_url else ''
 
     months_win = (history or {}).get("months", 12)
-    ha_by_cluster = {r["cluster"]: r for r in ha_rows}
+    ha_by_cluster = {(r["vcenterKey"], r["cluster"]): r for r in ha_rows}
 
-    def ha_cell(name: str) -> str:
-        r = ha_by_cluster.get(name)
+    def ha_cell(c: Dict[str, Any]) -> str:
+        r = ha_by_cluster.get((c["vcenterKey"], c["name"]))
         if not r or not r.get("eligible"):
             return '<span class="small-note" style="margin:0;">n/a</span>'
         return status_pill({"text": "Đạt", "cls": "ok"}) if r.get("survives") else status_pill({"text": "Không", "cls": "crit"})
 
     cluster_rows_compact_html = "".join(f"""
       <tr>
-        <td style="white-space:nowrap;"><b>{esc(c['name'][:22])}</b></td>
+        <td style="white-space:nowrap;"><b>{esc(c['label'][:22])}</b></td>
         <td style="white-space:nowrap;">{fmt_int(c['hosts'])} / {fmt_int(c['vms'])}</td>
         <td>{bar_cell(c['model']['cpuPct'], c['cpuStatus']['cls'])}</td>
         <td>{bar_cell(c['model']['ramPct'], c['ramStatus']['cls'])}</td>
-        <td>{ha_cell(c['name'])}</td>
+        <td>{ha_cell(c)}</td>
         <td>{status_pill(c['overall'])}</td>
       </tr>""" for c in top_risk_clusters[:6])
 
@@ -2013,7 +2013,7 @@ def render_executive_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
                    f"~{fmt_int(headroom['cpu']['vmsFit']) if headroom['cpu']['vmsFit'] is not None else '—'} VM theo CPU (VM trung bình {fmt_num(avg['avgVcpu'],1)} vCPU · {fmt_num(avg['avgRamGB'],1)} GB).")
     ha_eligible = [r for r in ha_rows if r.get("eligible")]
     ha_fail = [r for r in ha_eligible if not r.get("survives")]
-    ha_note = (f"N+1: {len(ha_fail)}/{len(ha_eligible)} cluster vượt ngưỡng nếu mất 1 host ({esc(', '.join(r['cluster'] for r in ha_fail[:4]))})."
+    ha_note = (f"N+1: {len(ha_fail)}/{len(ha_eligible)} cluster vượt ngưỡng nếu mất 1 host ({esc(', '.join(r['label'] for r in ha_fail[:4]))})."
                if ha_fail else f"N+1: {len(ha_eligible)}/{len(ha_eligible)} cluster vẫn giữ ngưỡng nếu mất 1 host." if ha_eligible
                else "N+1: chưa đủ dữ liệu (không cluster nào ≥ 2 host).")
 
@@ -2148,13 +2148,13 @@ def render_technical_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
     ha_full_html = _ha_table_html(ha_rows)
     actions_html = _technical_actions_html(expansion_actions)
 
-    top_cluster_names = [c["name"] for c in sorted(
+    top_cluster_names = [c["label"] for c in sorted(
         cluster_rows, key=lambda c: max(
             c["model"]["cpuPct"] if _finite(c["model"]["cpuPct"]) else -1,
             c["model"]["ramPct"] if _finite(c["model"]["ramPct"]) else -1), reverse=True)[:8]]
-    top_clusters_for_chart = [c for c in cluster_rows if c["name"] in top_cluster_names]
+    top_clusters_for_chart = [c for c in cluster_rows if c["label"] in top_cluster_names]
     cluster_comparison_chart = svg_bar_chart(
-        [c["name"] for c in top_clusters_for_chart],
+        [c["label"] for c in top_clusters_for_chart],
         [
             {"name": "CPU", "color": COLORS["primary"],
              "values": [c["model"]["cpuPct"] if _finite(c["model"]["cpuPct"]) else 0 for c in top_clusters_for_chart]},
@@ -2172,7 +2172,7 @@ def render_technical_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
 
     cluster_html = "".join(f"""
       <tr>
-        <td><b>{esc(c['name'])}</b></td><td>{fmt_int(c['hosts'])}</td><td>{fmt_int(c['vms'])}</td>
+        <td><b>{esc(c['label'])}</b></td><td>{fmt_int(c['hosts'])}</td><td>{fmt_int(c['vms'])}</td>
         <td>{fmt_num(c['model']['cpuOvercommit'],2,'x')}</td>
         <td>{bar_cell(c['model']['cpuPct'], c['cpuStatus']['cls'])}</td>
         <td>{fmt_num(c['model']['ramOvercommit'],2,'x')}</td>

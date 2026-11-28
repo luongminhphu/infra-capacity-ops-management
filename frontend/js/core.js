@@ -19,7 +19,7 @@ const appState = {
   cpuOvercommitMax: 6, ramOvercommitMax: 1.0, htFactor: 2, includeStorage: false },
   charts: {},
   simHistory: [],
-  whatif: { cluster: null, tab: 'addHost', drafts: {} },
+  whatif: { cluster: null, vc: '', tab: 'addHost', drafts: {} },
   validation: { errors: [], warnings: [] }
 };
 
@@ -187,11 +187,34 @@ function getHostsForClusters(clusters) {
   return Array.from(set).sort((a, b) => a.localeCompare(b));
 }
 
+// One pass: [{ vcenterKey, name, hosts, vms }] per (vCenter, cluster) pair, sorted by (name, vcenterKey) by code point
+// — same as capacity.py cluster_groups(). Missing vcenterKey -> ''. Same-named clusters on different vCenters never share load.
+function buildClusterGroups() {
+  const groups = new Map();
+  const add = (r, kind) => {
+    if (!r.cluster) return;
+    const vcenterKey = r.vcenterKey || '';
+    const k = `${r.cluster}\u0000${vcenterKey}`;
+    if (!groups.has(k)) groups.set(k, { vcenterKey, name: r.cluster, hosts: [], vms: [] });
+    groups.get(k)[kind].push(r);
+  };
+  appState.hosts.forEach(h => add(h, 'hosts'));
+  appState.vms.forEach(v => add(v, 'vms'));
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  return Array.from(groups.values()).sort((a, b) => cmp(a.name, b.name) || cmp(a.vcenterKey, b.vcenterKey));
+}
+
+// Display name: the bare name, or "name · vcenterKey" when the name repeats across vCenters.
+function clusterLabels(groups) {
+  const count = new Map();
+  groups.forEach(g => count.set(g.name, (count.get(g.name) || 0) + 1));
+  return groups.map(g => (count.get(g.name) > 1 && g.vcenterKey ? `${g.name} · ${g.vcenterKey}` : g.name));
+}
+
 function buildClusterRows() {
-  const clusters = getClusterList();
-  return clusters.map(name => {
-    const hosts = appState.hosts.filter(h => h.cluster === name);
-    const vms = appState.vms.filter(v => v.cluster === name);
+  const groups = buildClusterGroups();
+  const labels = clusterLabels(groups);
+  return groups.map(({ vcenterKey, name, hosts, vms }, i) => {
     const model = buildCapacityModel(hosts, vms);
     // CPU%/RAM% đã được tính theo overcommit ratio / ngưỡng overcommit (xem buildCapacityModel) nên dùng ngưỡng cố định 80%/100% để đánh giá: <80% AN TOÀN, 80-100% THEO DÕI, >100% nghĩa là đã vượt ngưỡng overcommit cấu hình.
     const cpuStatus = getStatusForPct(model.cpuPct, 80, 100);
@@ -199,7 +222,7 @@ function buildClusterRows() {
     const dsStatus = getStatusForPct(model.storagePct, appState.policy.dsWarn, appState.policy.dsHigh);
     // Status tổng chỉ dựa trên CPU/RAM (đã gắn overcommit) — không tính storage (dùng shared SAN, không thuộc phạm vi compliance).
     const overall = combineStatus(cpuStatus, ramStatus);
-    return { name, hosts: hosts.length, vms: vms.length, model, cpuStatus, ramStatus, dsStatus, overall };
+    return { name, vcenterKey, label: labels[i], hosts: hosts.length, vms: vms.length, model, cpuStatus, ramStatus, dsStatus, overall };
   });
 }
 
@@ -260,8 +283,8 @@ const FINDING_PREFIX = {
 
 // Mã đối soát — must match backend/app/capacity.py finding_code() (FNV-1a 32-bit
 // over "type|vcenterKey|cluster|entity", 5 uppercase hex chars) so PDF and web agree.
-// vcenterKey disambiguates identical host/VM names across vCenters; cluster-level
-// findings are aggregated by name, so they carry no vcenterKey.
+// vcenterKey disambiguates identical host/VM names and same-named clusters across vCenters
+// (cluster findings carry the cluster's vcenterKey since the (vCenter, cluster) grouping — CCPU / CRAM codes changed once).
 function findingCode(type, cluster, entity, vcenterKey) {
   const bytes = new TextEncoder().encode(`${type}|${vcenterKey || ''}|${cluster || ''}|${entity || ''}`);
   let h = 0x811c9dc5;
@@ -305,7 +328,7 @@ function buildComplianceFindings() {
         severity: cpuOc > P.cpuOvercommitMax * 1.25 ? 'critical' : 'warning',
         type: 'overcommit_cpu',
         typeLabel: 'Overcommit ratio vượt ngưỡng (CPU)',
-        entity: c.name, cluster: c.name,
+        entity: c.name, cluster: c.name, vcenterKey: c.vcenterKey,
         metric: `CPU overcommit ${fmtX(cpuOc)} (ngưỡng ${fmtNum(P.cpuOvercommitMax,1)}x)`,
         recommendation: 'Tỷ lệ vCPU:pCPU vượt ngưỡng khuyến nghị — cân nhắc bổ sung host hoặc giảm vCPU cấp phát cho VM trong cluster.'
       });
@@ -316,7 +339,7 @@ function buildComplianceFindings() {
         severity: ramOc > P.ramOvercommitMax * 1.25 ? 'critical' : 'warning',
         type: 'overcommit_ram',
         typeLabel: 'Overcommit ratio vượt ngưỡng (RAM)',
-        entity: c.name, cluster: c.name,
+        entity: c.name, cluster: c.name, vcenterKey: c.vcenterKey,
         metric: `RAM overcommit ${fmtX(ramOc)} (ngưỡng ${fmtNum(P.ramOvercommitMax,1)}x)`,
         recommendation: 'Tỷ lệ vRAM:pRAM vượt ngưỡng khuyến nghị — cân nhắc bổ sung RAM vật lý hoặc giảm RAM cấp phát cho VM trong cluster.'
       });
@@ -572,7 +595,7 @@ function bindGlobalInteractions() {
   ['#btnExportHostsXlsx', '#btnExportHostsXlsx2'].forEach(sel => { const b = $(sel); if (b) b.addEventListener('click', e => exportInventoryXlsx('hosts', e.currentTarget)); });
   ['#btnExportVmsXlsx', '#btnExportVmsXlsx2'].forEach(sel => { const b = $(sel); if (b) b.addEventListener('click', e => exportInventoryXlsx('vms', e.currentTarget)); });
 
-  $('#whatifClusterSelect').addEventListener('change', e => { appState.whatif.cluster = e.target.value; renderSimForm(); });
+  $('#whatifClusterSelect').addEventListener('change', e => { const i = e.target.value.indexOf('|'); appState.whatif.vc = e.target.value.slice(0, i); appState.whatif.cluster = e.target.value.slice(i + 1); renderSimForm(); });
   $$('#simTabs .sim-tab').forEach(btn => btn.addEventListener('click', () => {
     appState.whatif.tab = btn.dataset.sim;
     $$('#simTabs .sim-tab').forEach(b => b.classList.toggle('active', b === btn));

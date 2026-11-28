@@ -30,7 +30,7 @@ const src = fs.readFileSync(process.argv[process.argv.length - 1], 'utf8');
 const ctx = vm.createContext({ TextEncoder, console });
 vm.runInContext(src + `
 ;globalThis.__ico = { appState, getStatusForPct, combineStatus, buildCapacityModel,
-  buildHostRows, buildClusterRows, buildDatastoreRows, findingCode };`, ctx, { filename: 'core.js' });
+  buildHostRows, buildClusterRows, buildClusterGroups, buildComplianceFindings, buildDatastoreRows, findingCode };`, ctx, { filename: 'core.js' });
 const api = ctx.__ico;
 const dec = (v) => {
   if (Array.isArray(v)) return v.map(dec);
@@ -266,3 +266,62 @@ def test_datastore_status_matches(js):
     py = {r["name"]: r["status"] for r in capacity.build_datastore_rows(js["ds_vms"])}
     got = {r["name"]: r["status"] for r in js["get"](("datastores",))}
     assert got == py
+
+
+# --- (vCenter, cluster) grouping: same-named clusters on two vCenters are two clusters --------------------------------
+
+def _two_vcenter_fixture():
+    def h(name, vc, cluster="DR-CLUSTER"):
+        row = {"host": name, "cluster": cluster, "cores": 32, "ramGB": 256}
+        if vc is not None:
+            row["vcenterKey"] = vc
+        return row
+
+    def v(name, vc, vcpu, ram, cluster="DR-CLUSTER", **kw):
+        row = {"vm": name, "host": "x", "cluster": cluster, "vcpu": vcpu, "ramGB": ram, "isPoweredOn": True,
+               "diskProvGB": 0, "diskUsedGB": 0, "datastore": "DS", "vcenterKey": vc, **kw}
+        return row
+    hosts = [h(f"a{i}", "vc1") for i in range(3)] + [h(f"b{i}", "vc2") for i in range(3)] \
+        + [h("n1", None, "Cụm Đà Nẵng"), h("n2", "vc1", "Cụm Hà Nội")]
+    vms = [v("big", "vc1", 1000, 400), v("mid", "vc1", 300, 400),
+           v("light", "vc2", 100, 200, lastActivityDays=70, ipAddress="10.0.0.9"),
+           v("dn", None, 8, 16, cluster="Cụm Đà Nẵng")]
+    return hosts, vms
+
+
+def test_cluster_groups_two_vcenters_numbers():
+    hosts, vms = _two_vcenter_fixture()
+    pol = Policy(cpu_overcommit_max=6, ram_overcommit_max=1.0, ht_factor=2)
+    rows = capacity.build_cluster_rows(hosts, vms, pol)
+    assert [(r["name"], r["vcenterKey"], r["label"], r["hosts"]) for r in rows] == [
+        ("Cụm Hà Nội", "vc1", "Cụm Hà Nội", 1), ("Cụm Đà Nẵng", "", "Cụm Đà Nẵng", 1),
+        ("DR-CLUSTER", "vc1", "DR-CLUSTER · vc1", 3), ("DR-CLUSTER", "vc2", "DR-CLUSTER · vc2", 3)]
+    vc1, vc2 = rows[2], rows[3]
+    assert vc1["model"]["cpuOvercommit"] == pytest.approx(1300 / 192)        # 6.7708 (merged 6 hosts would be 3.4)
+    assert vc1["model"]["ramOvercommit"] == pytest.approx(800 / 768)
+    assert vc2["model"]["cpuOvercommit"] == pytest.approx(100 / 192)
+    ha = {r["label"]: r for r in capacity.evaluate_ha_headroom(hosts, vms, pol)}
+    assert ha["DR-CLUSTER · vc1"]["cpuPctAfter"] == pytest.approx(1300 / 128 / 6 * 100)    # 169.27: lose one 32-core host
+    assert ha["DR-CLUSTER · vc1"]["ramPctAfter"] == pytest.approx(800 / 512 * 100)        # 156.25
+    assert not ha["DR-CLUSTER · vc1"]["survives"] and ha["DR-CLUSTER · vc2"]["survives"]
+    codes = {f["code"] for f in capacity.build_compliance_findings(hosts, vms, pol) if f["type"] == "overcommit_cpu"}
+    assert codes == {capacity.finding_code("overcommit_cpu", "DR-CLUSTER", "DR-CLUSTER", "vc1")}
+
+
+def test_cluster_groups_match_js():
+    hosts, vms = _two_vcenter_fixture()
+    pol = {"cpuOvercommitMax": 6, "ramOvercommitMax": 1.0, "htFactor": 2}
+    py_findings = capacity.build_compliance_findings(hosts, vms, _py_policy(pol))
+    base = {"policy": pol, "hosts": hosts, "vms": vms}
+    res = _run_js([{"fn": "buildClusterRows", **base}, {"fn": "buildComplianceFindings", **base},
+                   {"fn": "buildClusterGroups", **base}]
+                  + [{"fn": "findingCode", "args": [f["type"], f["cluster"], f["entity"], f.get("vcenterKey")]} for f in py_findings])
+    js_rows, js_findings, js_groups, js_codes = res[0], res[1], res[2], res[3:]
+    py_rows = capacity.build_cluster_rows(hosts, vms, _py_policy(pol))
+    assert [(r["name"], r["vcenterKey"], r["label"], r["hosts"], r["vms"]) for r in js_rows] == \
+        [(r["name"], r["vcenterKey"], r["label"], r["hosts"], r["vms"]) for r in py_rows]
+    assert [(g["name"], g["vcenterKey"]) for g in js_groups] == [(n, vc) for vc, n, _h, _v in capacity.cluster_groups(hosts, vms)]
+    shape = lambda f: (f["type"], f["severity"], f["entity"], f["cluster"], f.get("vcenterKey") or "", f.get("ip") or "")  # noqa: E731
+    assert [shape(f) for f in js_findings] == [shape(f) for f in py_findings]
+    assert js_codes == [f["code"] for f in py_findings]
+    assert any(f["type"] == "overcommit_cpu" and f["vcenterKey"] == "vc1" for f in js_findings)

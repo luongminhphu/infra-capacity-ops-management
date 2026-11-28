@@ -352,8 +352,8 @@ def host_card(db: Session, user: User, name: str, vcenter: str = "") -> Dict[str
         raise HTTPException(404, f"Không có host “{name}” trong dữ liệu mới nhất.")
     policy = data_access.get_effective_policy(db, get_settings())
     row = next((r for r in capacity.build_host_rows([h], vms, policy)), {})
-    cluster = next((c for c in capacity.build_cluster_rows([x for x in hosts if x.get("cluster") == h.get("cluster")],
-                                                           [v for v in vms if v.get("cluster") == h.get("cluster")], policy)), None)
+    same = lambda x: x.get("cluster") == h.get("cluster") and (x.get("vcenterKey") or "") == (h.get("vcenterKey") or "")  # noqa: E731
+    cluster = next((c for c in capacity.build_cluster_rows([x for x in hosts if same(x)], [v for v in vms if same(v)], policy)), None)
     features = get_features(db)
     on_host = sorted((v for v in vms if v.get("host") == h["host"] and (v.get("vcenterKey") or "") == (h.get("vcenterKey") or "")),
                      key=lambda v: (not v.get("isPoweredOn"), v.get("vm") or ""))

@@ -136,7 +136,7 @@ class Toolbox:
         policy = data_access.get_effective_policy(self.db, get_settings())
         want = _str(a.get("cluster")).lower()
         rows = capacity.build_cluster_rows(hosts, vms, policy)
-        return [{"cluster": r["name"], "host": r["hosts"], "vm": r["vms"], "cpu_pct": round(r["model"]["cpuPct"] or 0, 1),
+        return [{"cluster": r["label"], "host": r["hosts"], "vm": r["vms"], "cpu_pct": round(r["model"]["cpuPct"] or 0, 1),
                  "ram_pct": round(r["model"]["ramPct"] or 0, 1), "trang_thai": (r["overall"] or {}).get("text")}
                 for r in rows if not want or want in str(r["name"]).lower()][:MAX_LIST]
 

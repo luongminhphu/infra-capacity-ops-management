@@ -266,12 +266,12 @@ def build_plan(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]], policy: P
     trend = trend_growth(history)
     scenarios = build_scenarios(params, trend)
     clusters = []
-    for name in capacity.get_cluster_list(hosts, vms):
-        c_hosts = [h for h in hosts if h.get("cluster") == name]
-        c_vms = [v for v in vms if v.get("cluster") == name]
+    labels = {(r["vcenterKey"], r["name"]): r["label"] for r in capacity.build_cluster_rows(hosts, vms, policy)}
+    for vc, name, c_hosts, c_vms in capacity.cluster_groups(hosts, vms):
         if not c_hosts:
             continue  # VMs without hosts in scope: nothing physical to plan
-        clusters.append(plan_cluster(name, c_hosts, c_vms, policy, params, scenarios, trend))
+        clusters.append(dict(plan_cluster(name, c_hosts, c_vms, policy, params, scenarios, trend),
+                             vcenterKey=vc, label=labels[(vc, name)]))
 
     model = capacity.build_capacity_model(hosts, vms, policy)
     checkpoints = params.checkpoints()

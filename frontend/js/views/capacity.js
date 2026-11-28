@@ -79,7 +79,7 @@ function renderClusterTable() {
 
   const sorted = applySort(rows, 'clusterTable', (r, key) => {
     switch (key) {
-      case 'name': return r.name;
+      case 'name': return r.label;
       case 'hosts': return r.hosts;
       case 'vms': return r.vms;
       case 'cpuPct': return r.model.cpuPct;
@@ -94,7 +94,7 @@ function renderClusterTable() {
 
   tbody.innerHTML = sorted.map(r => `
     <tr>
-      <td><strong>${esc(r.name)}</strong></td>
+      <td><strong>${uiEntityLink('cluster', r.name, r.vcenterKey, false)}</strong>${r.label === r.name ? '' : `<span class="muted">${esc(r.label.slice(r.name.length))}</span>`}</td>
       <td>${r.hosts}</td>
       <td>${r.vms}</td>
       <td>${barCellHtml(r.model.cpuPct)}</td>
@@ -128,7 +128,7 @@ function renderDashboardCharts() {
   // Cluster utilization as small multiples (one cell per cluster, CPU / RAM / Storage bullets) —
   // same numbers as the cluster table; replaces a grouped bar chart that hid the 80 / 100 % limits.
   $('#clusterUtilSm').innerHTML = uiSmallMultiples(clusterRows.map(c => ({
-    name: c.name, status: c.overall, sub: `${c.hosts} host · ${c.vms} VM`,
+    name: c.label, status: c.overall, sub: `${c.hosts} host · ${c.vms} VM`,
     metrics: [{ label: 'CPU', pct: c.model.cpuPct }, { label: 'RAM', pct: c.model.ramPct },
       ...(showStorage ? [{ label: 'Storage', pct: c.model.storagePct }] : [])] })), { empty: 'Chưa có dữ liệu cluster.' });
 

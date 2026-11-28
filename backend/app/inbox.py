@@ -113,26 +113,29 @@ def capacity_items(db: Session) -> List[Dict[str, Any]]:
         return []
     policy = data_access.get_effective_policy(db, get_settings())
     out = []
-    host_rows: Dict[str, List[Dict[str, Any]]] = {}
+    host_rows: Dict[tuple, List[Dict[str, Any]]] = {}
     for h in capacity.build_host_rows(hosts, vms, policy):
-        host_rows.setdefault(h.get("cluster") or "", []).append(h)
+        host_rows.setdefault((h.get("vcenterKey") or "", h.get("cluster") or ""), []).append(h)
 
     def _hot(h: Dict[str, Any]) -> float:
         return max([x for x in (h.get("cpuPct"), h.get("ramPct")) if isinstance(x, (int, float)) and math.isfinite(x)] or [0])
-    for r in capacity.build_cluster_rows(hosts, vms, policy):
+    cluster_rows = capacity.build_cluster_rows(hosts, vms, policy)
+    dup = {r["name"] for r in cluster_rows if r["label"] != r["name"]}      # same name on several vCenters
+    for r in cluster_rows:
         cls = r["overall"]["cls"]
         m = r["model"]
+        ckey = (r["vcenterKey"], r["name"]) if r["name"] in dup else (r["name"],)   # C-115: single-vCenter keys unchanged
         cpu, ram = (v if isinstance(v, (int, float)) and math.isfinite(v) else None for v in (m.get("cpuPct"), m.get("ramPct")))
         peak = max([x for x in (cpu, ram) if x is not None] or [0])
         if cls not in ("crit", "bad", "warn") and peak < PUSH_LEVEL_PCT:
             continue
         level = cls if cls in ("crit", "bad", "warn") else "warn"
-        out.append(item("capacity", level, _key("cap", r["name"], level),
-                        f"Cluster {r['name']}: CPU {_pct(cpu)} · RAM {_pct(ram)}",
+        out.append(item("capacity", level, _key("cap", *ckey, level),
+                        f"Cluster {r['label']}: CPU {_pct(cpu)} · RAM {_pct(ram)}",
                         f"{r['hosts']} host, {r['vms']} VM — {r['overall']['text']}. Xem chi tiết và đề xuất ở Capacity.",
                         page="dashboard", push=peak >= PUSH_LEVEL_PCT,
-                        alert_key=_key("cap", r["name"]),      # BEQ-04: one alert per cluster, whatever the level
-                        ci={"type": "cluster", "name": r["name"]},
+                        alert_key=_key("cap", *ckey),      # BEQ-04: one alert per cluster, whatever the level
+                        ci={"type": "cluster", "key": vc_key(r["vcenterKey"], r["name"])},
                         facts=_facts(_fact("CPU (so với ngưỡng)", _pct(cpu)), _fact("RAM (so với ngưỡng)", _pct(ram)),
                                      _fact("Overcommit vCPU : core", _num(m.get("cpuOvercommit"), 2)),
                                      _fact("RAM cấp / RAM vật lý", _num(m.get("ramOvercommit"), 2)),
@@ -141,7 +144,7 @@ def capacity_items(db: Session) -> List[Dict[str, Any]]:
                                        f"Host {h.get('host')}: CPU {_pct(h.get('cpuPct'))} · RAM {_pct(h.get('ramPct'))}",
                                        f"{h.get('vmCount', 0)} VM bật, {_num(h.get('vcpuUsed'), 0)} vCPU, {_num(h.get('ramUsedGB'), 0)} GB RAM cấp.",
                                        entity={"type": "host", "name": h.get("host"), "vc": h.get("vcenterKey") or ""})
-                                for h in sorted(host_rows.get(r["name"], []), key=_hot, reverse=True)[:8]]))
+                                for h in sorted(host_rows.get((r["vcenterKey"], r["name"]), []), key=_hot, reverse=True)[:8]]))
     return out
 
 

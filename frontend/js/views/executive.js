@@ -54,7 +54,7 @@ function renderExecutiveTopRisk() {
     .slice(0, 6);
 
   $('#execTopRisk').innerHTML = uiSmallMultiples(clusters.map(c => ({
-    name: c.name, status: c.overall, sub: `${c.hosts} host · ${c.vms} VM`,
+    name: c.label, status: c.overall, sub: `${c.hosts} host · ${c.vms} VM`,
     metrics: [{ label: 'CPU', pct: c.model.cpuPct }, { label: 'RAM', pct: c.model.ramPct }] })), { empty: 'Chưa có dữ liệu cluster.' });
 }
 

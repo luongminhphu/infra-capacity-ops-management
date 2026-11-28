@@ -89,7 +89,7 @@ def test_ha_headroom_matches_n_plus_one_example():
 def test_ha_headroom_single_host_cluster_is_not_eligible():
     hosts = [_host("esx01")]
     vms = [_vm("a", 1, 1)]
-    assert capacity.evaluate_ha_headroom(hosts, vms, Policy()) == [{"cluster": "CL1", "eligible": False, "hosts": 1}]
+    assert capacity.evaluate_ha_headroom(hosts, vms, Policy()) == [{"cluster": "CL1", "vcenterKey": "vc1", "label": "CL1", "eligible": False, "hosts": 1}]
 
 
 # --- status thresholds -----------------------------------------------------
@@ -318,3 +318,26 @@ def test_effective_policy_has_the_same_floors_as_core_js():
                                             "idle_days": "-5"}), env)
     # core.js: Math.max(0.1, x || 1.0) / Math.max(0.1, x || 6) / Math.max(1, x || 2) / Math.max(1, x || 30)
     assert (p.ram_overcommit_max, p.cpu_overcommit_max, p.ht_factor, p.idle_days) == (1.0, 0.1, 2.0, 1)
+
+
+# --- (vCenter, cluster) grouping: inbox keys (C-115) -----------------------------------------------------------
+
+def _inbox_rows(monkeypatch, hosts, vms):
+    from app import data_access, inbox
+    monkeypatch.setattr(data_access, "get_latest_combined", lambda db, vc: (hosts, vms, None))
+    monkeypatch.setattr(data_access, "get_effective_policy", lambda db, s: Policy(cpu_overcommit_max=1, ram_overcommit_max=1))
+    return inbox.capacity_items(None)
+
+
+def test_inbox_capacity_key_unchanged_with_one_vcenter(monkeypatch):
+    items = _inbox_rows(monkeypatch, [_host("e1"), _host("e2")], [_vm("a", 200, 900)])
+    assert [i["alertKey"] for i in items] == ["cap|CL1"]
+    assert items[0]["title"].startswith("Cluster CL1:")
+
+
+def test_inbox_capacity_two_vcenters_same_name_two_items(monkeypatch):
+    hosts = [_host("e1"), _host("e2"), _host("f1", vc="vc2"), _host("f2", vc="vc2")]
+    vms = [_vm("a", 200, 900), _vm("b", 200, 900, vc="vc2")]
+    items = _inbox_rows(monkeypatch, hosts, vms)
+    assert sorted(i["alertKey"] for i in items) == ["cap|vc1|CL1", "cap|vc2|CL1"]
+    assert sorted(i["title"].split(":")[0] for i in items) == ["Cluster CL1 · vc1", "Cluster CL1 · vc2"]
