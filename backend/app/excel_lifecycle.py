@@ -20,11 +20,11 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
                   x["eogs"], x["daysLeft"]] for x in d["lifecycle"]])
     _widths(ws, {"A": 14, "B": 10, "C": 32, "D": 12, "E": 22, "F": 10, "G": 12, "H": 10, "I": 16, "J": 10})
     wv = wb.create_sheet("VMSA chưa vá")
-    r = _sheet_title(wv, "VMSA chưa vá", "Build hiện tại thấp hơn build đã vá", 9)
-    _write_rows(wv, r, ["Mức", "VMSA", "CVSS", "Tiêu đề", "Sản phẩm", "Đối tượng", "vCenter", "Build hiện tại", "Build đã vá"],
-                [[LV[x["level"]], x["vmsa"], x["cvss"], x.get("title"), x["productLabel"], x["name"], x["vcenterKey"], x.get("build"), x["fixedBuild"]]
-                 for x in d["vmsa"]])
-    _widths(wv, {"A": 14, "B": 16, "C": 8, "D": 34, "E": 10, "F": 32, "G": 12, "H": 14, "I": 14})
+    r = _sheet_title(wv, "VMSA chưa vá", "Build hiện tại thấp hơn build đã vá", 11)
+    _write_rows(wv, r, ["Mức", "VMSA", "CVSS", "Tiêu đề", "Sản phẩm", "Đối tượng", "vCenter", "Build hiện tại", "Build đã vá", "Phơi nhiễm (ngày)", "Hạn vá"],
+                [[LV[x["level"]], x["vmsa"], x["cvss"], x.get("title"), x["productLabel"], x["name"], x["vcenterKey"], x.get("build"), x["fixedBuild"],
+                  x["exposedDays"], (x["patchDue"] or "") + (" (quá hạn)" if x["overdue"] else "")] for x in d["vmsa"]])
+    _widths(wv, {"A": 14, "B": 16, "C": 8, "D": 34, "E": 10, "F": 32, "G": 12, "H": 14, "I": 14, "J": 16, "K": 22})
     wc = wb.create_sheet("Chứng chỉ TLS")
     r = _sheet_title(wc, "Chứng chỉ TLS", "Đọc bằng TLS handshake", 11)
     _write_rows(wc, r, ["Mức", "Loại", "Tên", "Máy chủ", "Cổng", "Hết hạn", "Còn (ngày)", "Tự ký", "Subject", "Issuer", "Lỗi"],

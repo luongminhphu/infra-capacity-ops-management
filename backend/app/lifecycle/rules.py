@@ -9,6 +9,7 @@ import datetime as dt
 from typing import Any, Dict, List, Optional, Sequence
 
 EOGS_DAYS = (180, 365)                 # ≤ 180 days → bad, ≤ 365 → warn, past → crit
+PATCH_SLA_DAYS = {"crit": 14, "bad": 30, "warn": 90}   # patch deadline from the VMSA publish date, by vmsa_level
 CERT_DAYS = (30, 60, 90)               # ≤ 30 days (or expired) → crit, ≤ 60 → bad, ≤ 90 → warn
 
 
@@ -63,8 +64,13 @@ def evaluate(products: List[Dict[str, Any]], eogs: List[Dict[str, Any]], vmsa: L
                "level": eogs_level(e["eogs"], today) if e else "na"}
         life.append(row)
         for a in open_vmsa(p, vmsa):
+            lv, pub = vmsa_level(a["cvss"]), a.get("published")
+            sla = PATCH_SLA_DAYS[lv]
+            days = max(0, (today - pub).days) if pub else None
             exposed.append({**p, "vmsa": a["vmsa"], "title": a.get("title"), "cvss": a["cvss"], "fixedBuild": a["fixedBuild"],
-                            "level": vmsa_level(a["cvss"])})
+                            "level": lv, "published": pub.isoformat() if pub else None, "exposedDays": days, "slaDays": sla,
+                            "patchDue": (pub + dt.timedelta(days=sla)).isoformat() if pub else None,
+                            "overdue": days is not None and days > sla})
     rank = {"crit": 0, "bad": 1, "warn": 2, "ok": 3, "na": 4}
     life.sort(key=lambda r: (rank[r["level"]], r["product"], r["name"]))
     exposed.sort(key=lambda r: (-r["cvss"], r["vmsa"], r["name"]))
