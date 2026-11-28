@@ -162,6 +162,7 @@ const api = {
   getSizingScenario: (id) => apiRequest(`/sizing/scenarios/${Number(id)}`),
   createSizingScenario: (body) => apiRequest('/sizing/scenarios', { method: 'POST', body: JSON.stringify(body) }),
   updateSizingScenario: (id, body) => apiRequest(`/sizing/scenarios/${Number(id)}`, { method: 'PUT', body: JSON.stringify(body) }),
+  createSolutionCase: (body) => apiRequest('/solution/cases', { method: 'POST', body: JSON.stringify(body) }),
   deleteSizingScenario: (id) => apiRequest(`/sizing/scenarios/${Number(id)}`, { method: 'DELETE' }),
   downloadSizingTemplate: () => api._downloadBlob(`${API_BASE}/sizing/template`, { method: 'GET' }, 'ICO_Sizing_mau.xlsx'),
   downloadSizingPdf: (payload) => api._downloadBlob(`${API_BASE}/sizing/pdf`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }, 'ICO_De_xuat_cau_hinh_may_chu.pdf'),

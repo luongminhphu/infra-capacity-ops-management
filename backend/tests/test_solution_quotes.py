@@ -271,3 +271,18 @@ def test_case_reports_pdf_and_excel(app_, editor):
         db.close()
     assert "<script>x</script>" not in html and "&lt;script&gt;" in html                 # names are escaped
     _clean(); _clean_cases()
+
+
+def test_case_created_with_vms_and_params_in_one_request(app_, editor):
+    _clean_cases()
+    body = {"name": "Từ Sizing", "customer": "Khách B",
+            "vms": [{"name": "APP", "qty": 3, "vcpu": 4, "ramGB": 16, "diskGB": 100, "note": ""}],
+            "params": {"cpu_ratio": 4, "pick_profile": "", "host_override": 0, "advisory": {}}}
+    r = editor.post("/api/solution/cases", json=body)
+    assert r.status_code == 200, r.text
+    got = editor.get(f"/api/solution/cases/{r.json()['id']}").json()
+    assert got["vms"][0]["qty"] == 3 and got["vms"][0]["ramGB"] == 16 and got["params"]["cpu_ratio"] == 4
+    assert editor.post("/api/solution/cases", json={"name": "X", "params": {"cpu_ratio": 0}}).status_code == 400
+    assert editor.post("/api/solution/cases", json={"name": "X", "vms": [{"name": "a", "vcpu": -1}]}).status_code == 400
+    assert _login(app_, "viewer1").post("/api/solution/cases", json=body).status_code == 403
+    _clean_cases()

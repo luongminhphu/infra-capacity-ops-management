@@ -140,3 +140,44 @@ async function szOpenDialog() {
 
 $('#btnSzSave').addEventListener('click', szSaveDialog);
 $('#btnSzOpen').addEventListener('click', szOpenDialog);
+
+/* Hồ sơ giải pháp from the open scenario: carries the VM list + sizing assumptions only (no host profiles). */
+function szToCaseDialog() {
+  const st = sizingState();
+  const { vms, params } = sizingPayload();
+  if (!vms.length) { uiAlert('Chưa có dòng VM nào để đưa vào hồ sơ.'); return; }
+  const d = uiDialog('szCaseDlg', { title: 'Tạo hồ sơ giải pháp', narrow: true });
+  d.body.innerHTML = `<form class="ui-prompt-form" id="szCaseForm">
+      <label class="field"><span>Tên hồ sơ</span><input id="szCaseName" maxlength="200" required></label>
+      <label class="field"><span>Khách hàng</span><input id="szCaseCustomer" maxlength="200"></label>
+      <p class="logo-upload-hint">Hồ sơ chỉ mang danh sách VM và giả định sizing; cấu hình host chọn lại trong hồ sơ.</p>
+      <p class="src-result" id="szCaseMsg" role="status"></p>
+      <div class="src-dialog-actions"><span class="src-spacer"></span>
+        <button class="btn btn-ghost btn-sm" type="button" data-ui-close2>Huỷ</button>
+        <button class="btn btn-primary btn-sm" type="submit">Tạo hồ sơ</button></div></form>`;
+  $('#szCaseName', d.el).value = ((szSaved && szSaved.name) || (st.params.environment || '').trim() || 'Hồ sơ từ Sizing').slice(0, 200);
+  $('#szCaseCustomer', d.el).value = String((st.doc && st.doc.customerName) || '').slice(0, 200);
+  d.body.querySelector('[data-ui-close2]').onclick = () => d.close();
+  $('#szCaseForm', d.el).onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = e.submitter;
+    btn.disabled = true;
+    try {
+      const r = await api.createSolutionCase({ name: $('#szCaseName', d.el).value.trim(), customer: $('#szCaseCustomer', d.el).value.trim(), vms, params });
+      $('#szCaseMsg', d.el).innerHTML = `Đã tạo hồ sơ. <a href="#/solution/cases?id=${Number(r.id)}">Mở hồ sơ</a>`;
+      $('#szCaseMsg', d.el).className = 'src-result ok';
+      btn.classList.add('hidden');
+    } catch (err) {
+      uiSetStatus('#szCaseMsg', err.status === 403 ? 'Bạn không có quyền tạo hồ sơ giải pháp.' : err.message, 'error');
+      btn.disabled = false;
+    }
+  };
+  d.open();
+  $('#szCaseName', d.el).focus();
+}
+
+$('#btnSzToCase').addEventListener('click', szToCaseDialog);
+/* Shown only with the BOM module and Chi phí editor rights (the server checks both again); called by renderSizingVmTable. */
+function szCaseBtnSync() {
+  $('#btnSzToCase').classList.toggle('hidden', !(featureOn('bom') && spendRoleOk('editor') && sizingState().vms.length));
+}
