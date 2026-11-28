@@ -558,7 +558,7 @@ def _options_sheet(wb, result, subtitle: str) -> None:
         pr, adv = r["profile"], r["advisory"]
         rows.append([r["rank"] if r["rank"] is not None else "Tham khảo", pr["name"], f"{pr['sockets']}×{pr['coresPerSocket']}", pr["ramGB"], r["hostsForCpu"], r["hostsForRam"],
                      f"N+{r['redundancy']}", r["hostsTotal"], r["binding"], r["totals"]["cores"], r["totals"]["ramGB"],
-                     _r(r["failure"]["cpuPct"]), _r(r["failure"]["ramPct"]), ("Sát ngưỡng" if r["failure"].get("atLimit") else "Đạt") if r["failure"]["ok"] else "Chưa đạt",
+                     _r(r["failure"]["cpuPct"]), _r(r["failure"]["ramPct"]), ("Theo dõi" if r["failure"].get("atLimit") else "Đạt") if r["failure"]["ok"] else "Chưa đạt",
                      r["spare"]["extraAvgVms"], pr["unitPrice"], r["budget"], adv["license"]["coresTotal"], adv["license"]["yearlyCost"],
                      adv["costs"]["tco"] if _tco_comparable(r, result) else None,
                      _r(adv["costs"]["perVmMonth"], 0) if _tco_comparable(r, result) else None, _r(adv["runway"]["extraGrowthPct"]),

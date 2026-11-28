@@ -449,7 +449,7 @@
 
         <div class="layout-2col">
           <aside class="side-card">
-            <h3>Giả định sizing</h3>
+            <h2>Giả định sizing</h2>
             <div class="sizing-params">
               <div class="field"><label for="szEnv">Tên dự án / hệ thống</label><input id="szEnv" placeholder="VD: Core Banking phase 2"></div>
               <div class="field"><label for="szPlatform" data-tip="Quyết định tên gọi trong báo cáo (hypervisor, HA, lưu trữ HCI, quản trị), quy tắc license và tài nguyên dành cho nền tảng. Chọn 'Trung lập' khi chưa chốt nền tảng.">Nền tảng ảo hoá</label>
@@ -465,7 +465,7 @@
               <div class="field hidden" id="szProtectionField"><label for="szProtection" data-tip="vSAN FTT=1 mirror = 2.0; RAID-5 = 1.33; RAID-6 = 1.5">Hệ số bảo vệ dữ liệu (×)</label><input id="szProtection" value="2.0"></div>
             </div>
             <details class="sz-adv-thresholds" id="szDupParams" open>
-              <summary><h4>Giả định nâng cao</h4></summary>
+              <summary><h3>Giả định nâng cao</h3></summary>
               <div class="sizing-params">
               <div class="field"><label for="szCpuRatio" data-tip="Số vCPU cấp phát trên mỗi pCPU logic. Prod thường 2–4x, Dev/Test 4–8x.">Overcommit CPU mục tiêu (vCPU : pCPU logic)</label><input id="szCpuRatio" value="3"></div>
               <div class="field"><label for="szRamRatio" data-tip="1.0 = không overcommit RAM (khuyến nghị cho Prod)">Overcommit RAM mục tiêu</label><input id="szRamRatio" value="1.0"></div>
@@ -476,7 +476,7 @@
               <div class="field"><label for="szAnnualGrowth" data-tip="Tăng trưởng tự nhiên mỗi năm, dùng cho biểu đồ dự báo nhiều năm.">Tăng trưởng hằng năm (%)</label><input id="szAnnualGrowth" value="15"></div>
               </div>
             </details>
-            <h4 class="sz-param-group">Tư vấn &amp; chi phí</h4>
+            <h3 class="sz-param-group">Tư vấn &amp; chi phí</h3>
             <div class="sizing-params">
               <div class="field"><label for="szOptimize" data-tip="Cách chọn phương án đề xuất giữa các cấu hình ứng viên.">Tiêu chí chọn phương án</label>
                 <select id="szOptimize"><option value="hosts" selected>Ít host nhất, rồi chi phí</option><option value="cost">Chi phí (TCO) thấp nhất</option></select></div>
@@ -492,7 +492,7 @@
                 <select id="szLicEdition"></select></div>
             </div>
             <details class="sz-adv-thresholds" id="szAdvDetails">
-              <summary><h4>Ngưỡng tư vấn (nâng cao)</h4></summary>
+              <summary><h3>Ngưỡng tư vấn (nâng cao)</h3></summary>
               <p class="panel-sub">Quyết định cách phân loại workload, các cảnh báo/khuyến nghị và bảng điểm trong báo cáo. Giá trị đã đổi được đánh dấu * trong PDF.</p>
               <div class="sizing-params" id="szAdvFields"></div>
               <button class="btn btn-secondary btn-sm" id="btnSzAdvReset" type="button">Khôi phục mặc định</button>
@@ -567,8 +567,8 @@
               </div>
               <div id="sizingAiOut" class="ai-out" aria-live="polite"></div>
             </div>
-            <div class="sim-card sz-adjust hidden" id="sizingAdjust"></div>
             <div class="sim-card sim-result hidden" id="sizingResult"></div>
+            <div class="sim-card sz-adjust hidden" id="sizingAdjust"></div>
           </div>
         </div>
       </section>

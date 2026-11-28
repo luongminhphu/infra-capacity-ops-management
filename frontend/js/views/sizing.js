@@ -394,7 +394,7 @@ async function runSizing(btn, scroll = true) {
 }
 
 /* ---------- Existing-cluster absorption check ---------- */
-const SIZING_ABSORB_LABEL = { ok: 'Hấp thụ được', warn: 'Sát ngưỡng', bad: 'Cảnh báo', crit: 'Vượt ngưỡng', na: 'Không đủ dữ liệu' };
+const SIZING_ABSORB_LABEL = { ok: 'Hấp thụ được', warn: 'Theo dõi', bad: 'Cảnh báo', crit: 'Vượt ngưỡng', na: 'Không đủ dữ liệu' };
 function sizingAbsorptionRows(demand) {
   if (!appState.hosts || !appState.hosts.length) return [];
   const groups = buildClusterGroups();

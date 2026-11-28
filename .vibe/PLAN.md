@@ -130,4 +130,4 @@ Nguồn: khảo sát chỉ đọc `scratchpad/capsize/REVIEW.md` (demo 2 + 30 vC
 | T-31 | (PR-B) UI/UX: Sizing — kết luận hấp thụ ngay dưới "Kết quả sizing", biểu đồ phân tích gập; giữ khối "Chỉnh nhanh giả định" (tính lại tức thì, C-116) nhưng gập nhóm giả định trùng ở cột trái; Capacity — biểu đồ 10 host bấm được → thẻ host, 390 px dùng danh sách; phát hiện "Thông tin" ẩn mặc định (bật được); class thay style inline | TB | done (#214) |
 | T-32 | (PR-C1) Cột N+1 trên bảng cluster (Tổng quan) từ HA sẵn có; tiềm năng thu hồi theo cluster (gom phát hiện cấp dư / idle → vCPU / RAM, link trang Thu hồi) + cluster đích Sizing (gộp T-33: hấp thụ theo cluster đã có, thêm chọn cluster đích trên trang) | TB | done (#215) |
 | T-33 | (gộp vào T-32) Sizing: kiểm hấp thụ theo cluster đích (chọn cluster thật, N+1 sau khi thêm) | — | merged into T-32 |
-| T-34 | (PR-C) Lưu / mở / chia sẻ kịch bản Sizing trên server (bảng mới, owner + chia sẻ, audit) | Cao (schema, auth) | doing |
+| T-34 | (PR-C) Lưu / mở / chia sẻ kịch bản Sizing trên server (bảng mới, owner + chia sẻ, audit) | Cao (schema, auth) | done (#216) |

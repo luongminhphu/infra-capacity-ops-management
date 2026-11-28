@@ -125,7 +125,6 @@
 .sz-compare tr.sz-best td{background:var(--row-best);}
 .sz-compare tr.sz-suggested td{font-style:italic;color:var(--text-secondary);}
 .sz-compare td.sz-hosts{font-size:var(--fs-body-sm);}
-.sz-headline .sz-detail{margin-top:var(--space-1);color:var(--text-primary);font-weight:var(--fw-regular);}
 .sz-param-group{margin-top:var(--space-4);}
 .sz-warranty-years{grid-column:1 / -1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2);}
 .sz-warranty-years:empty{display:none;}
@@ -165,11 +164,11 @@
 .sz-logo-row{display:flex;align-items:center;gap:var(--space-3);}
 .sz-logo-preview{flex:none;width:140px;height:56px;border:1px dashed var(--border);border-radius:var(--radius-sm);display:grid;place-items:center;background:var(--white);overflow:hidden;padding:4px;}
 .sz-logo-preview img{max-width:100%;max-height:100%;object-fit:contain;}
-.sz-logo-preview .muted-sub{color:#667085;}
+.sz-logo-preview .muted-sub{color:var(--text-secondary);}
 .sz-logo-actions{display:flex;flex-direction:column;gap:var(--space-1);align-items:flex-start;}
 .sz-adv-thresholds{margin-top:var(--space-4);}
 .sz-adv-thresholds summary{cursor:pointer;list-style:revert;}
-.sz-adv-thresholds summary h4{display:inline;}
+.sz-adv-thresholds summary h3{display:inline;}
 .sz-adv-thresholds .field.sz-adv-changed label{color:var(--accent,var(--brand));font-weight:var(--fw-semibold);}
 .sz-adv-thresholds .field.sz-adv-wide{grid-column:1 / -1;}
 .sz-adv-thresholds #btnSzAdvReset{margin-top:var(--space-2);}
