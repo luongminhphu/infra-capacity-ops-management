@@ -50,3 +50,8 @@
 # Gate 2 Đ4
 ## C-44 [Major] Danh sách sự cố không có IP VM; cột Excel sai nhãn → Accepted T-15.
 ## C-45..C-49 [Minor] holidays dạng list bị xoá; #id định dạng vi-VN; MTTA tháng cuối kỳ / 0 → "—"; tháng tương lai 422 + "Còn N" sai khi chạm trần; thiếu test escape → Accepted T-15.
+# Gate 2 Đ3
+## C-50 [Major] _ack_many INSERT ngoài try → 500 khi double click → Accepted, Opus sửa + test race.
+## C-51 [Major] bản cũ Inbox không giới hạn tuổi → Accepted, Opus sửa (chỉ khi < SHARED_SECONDS) + test.
+## C-52 [Minor] _pg_try_build_lock lỗi abort transaction → SAVEPOINT. C-53 history lock rò + scopes trùng → finally + dedupe. C-54 sleep(0) khi vòng dài → sàn min(60, interval). Đã sửa.
+## Deferred: changes.listing 1.000 dòng / 421 KB (x10 vẫn ~3,3 s); nhánh PostgreSQL của khoá build chưa chạy thật; since / nhãn vCenter trong cache history lệch tới lần đồng bộ sau.

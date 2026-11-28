@@ -8,6 +8,7 @@ import json
 import math
 from typing import Any, Dict, List, Optional, Tuple
 
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from . import capacity
@@ -120,15 +121,27 @@ def _rows_of(run: SnapshotRun) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any
     return [dict(r) for r in hit[0]], [dict(r) for r in hit[1]]
 
 
+@event.listens_for(Session, "after_commit")
+@event.listens_for(Session, "after_rollback")
+def _forget_latest_runs(session) -> None:
+    """A commit may have added a run (collectors, tests): the memo only spans one transaction."""
+    session.info.pop("latest_runs", None)
+
+
 def latest_runs(db: Session, vcenter_keys: Optional[List[str]] = None, include_import: bool = True) -> List[Tuple[str, str, SnapshotRun]]:
     """(vcenterKey, source, run) of the latest successful run of each vCenter (default: all known) + the latest import."""
+    memo = db.info.setdefault("latest_runs", {})     # one transaction of one session, never across requests
+    mkey = (tuple(vcenter_keys) if vcenter_keys is not None else None, include_import)
+    if mkey in memo:
+        return list(memo[mkey])
     keys = vcenter_keys if vcenter_keys is not None else known_vcenter_keys(db)
     out = [(key, "live", run) for key in keys for run in [latest_run_for_key(db, key, source="live")] if run]
     if include_import:
         run = latest_run_for_key(db, None, source="import")
         if run:
             out.append(("import", "import", run))
-    return out
+    memo[mkey] = out
+    return list(out)
 
 
 def fingerprint(runs: List[Tuple[str, str, SnapshotRun]]) -> str:

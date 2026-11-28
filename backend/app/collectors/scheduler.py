@@ -606,6 +606,11 @@ def heartbeat_status(settings: Optional[Settings] = None) -> Dict[str, Any]:
     return out
 
 
+def sleep_seconds(interval: float, ran: float) -> float:
+    """Sleep so rounds start `interval` apart (a 10 s round no longer drifts the 60-minute poll by 4 minutes a day)."""
+    return max(min(60.0, interval), interval - ran)   # floor: a round longer than the interval still rests a minute
+
+
 async def scheduler_loop(app_settings: Settings):
     """Poll every source each interval, off the API event loop."""
     from .. import leader
@@ -669,4 +674,4 @@ async def scheduler_loop(app_settings: Settings):
             job.__exit__(None, None, None)
         _heartbeat["rounds"] += 1
         _beat(interval)
-        await asyncio.sleep(interval)
+        await asyncio.sleep(sleep_seconds(interval, time.monotonic() - started))

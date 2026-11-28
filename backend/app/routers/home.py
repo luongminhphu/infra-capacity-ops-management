@@ -180,9 +180,30 @@ def ack_item(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_
         if not 1 <= days <= 90:
             raise HTTPException(400, "Tạm ẩn từ 1 đến 90 ngày.")
         until = today_vn() + dt.timedelta(days=days)
-    for key in keys:
-        _ack_one(db, user, key, action, until)
+    _ack_many(db, user, keys, action, until)
     return {"ok": True, "until": _iso(until), "count": len(keys)}
+
+
+def _ack_many(db: Session, user: User, keys: List[str], action: str, until: Optional[dt.date]) -> None:
+    """Same result as _ack_one per key, in 3 queries + one commit (read marks, count, evict); a race falls back to per key."""
+    rows = {r.item_key: r for r in db.query(InboxAck).filter(InboxAck.username == user.username, InboxAck.item_key.in_(keys))}
+    new = [k for k in keys if k not in rows]
+    over = db.query(InboxAck).filter_by(username=user.username).count() + len(new) - MAX_ACKS if new else 0
+    if over > 0:      # keep the table small: forget the oldest marks of this user first
+        for old in db.query(InboxAck).filter(InboxAck.username == user.username, InboxAck.item_key.notin_(keys)) \
+                .order_by(InboxAck.created_at).limit(over):
+            db.delete(old)
+    now = dt.datetime.utcnow()
+    for row in rows.values():
+        row.state, row.until, row.created_at = action, until, now
+    try:                            # the INSERT is sent here, not at commit: the race must be caught around it
+        db.bulk_insert_mappings(InboxAck, [{"username": user.username, "item_key": k, "state": action, "until": until,
+                                            "created_at": now} for k in new])
+        db.commit()
+    except IntegrityError:          # double click / two tabs inserted a key first (BEQ-09)
+        db.rollback()
+        for key in keys:
+            _ack_one(db, user, key, action, until)
 
 
 def _ack_one(db: Session, user: User, key: str, action: str, until: Optional[dt.date]) -> None:

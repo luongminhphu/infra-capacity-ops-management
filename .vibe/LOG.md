@@ -19,3 +19,5 @@
 - 2026-11-28: Đ2 xong (T-06…T-11). Full pytest 1304 passed / 5 skipped (Sonnet). Opus: ui_audit home/ops/systems/capacity/xcheck/health sạch; Playwright Inbox 'Thẻ đối tượng', Ctrl+K #4 / SYS- / cluster. Deferred: _like còn ở owners/service.py, mcp_server.py; CFG- single-flight; sự cố xcheck spend; Capacity/Xu hướng chưa đọc ?q=. Chờ người dùng duyệt commit + merge.
 - 2026-11-28: Đ2 merge PR #201. Bắt đầu Đ4 (T-12…T-14). Người dùng duyệt sẵn commit + push + merge khi Đ4 xong.
 - 2026-11-28: Đ4 xong (T-12…T-15). Full pytest 1313 passed / 5 skipped (Opus). Merge theo duyệt của người dùng.
+- 2026-11-28: Đ4 merge PR #202. Người dùng duyệt Đ3 + Đ5 tự merge từng PR; bỏ F6; F7 che IP; làm Proxmox guest agent.
+- 2026-11-28: Đ3 xong; Opus sửa C-50…C-54; full pytest 1321 passed / 5 skipped + 2 test mới pass. Tự merge theo duyệt.
