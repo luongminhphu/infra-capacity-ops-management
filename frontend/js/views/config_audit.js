@@ -30,6 +30,19 @@ function cfgEntity(f) {
   return `${name}${f.scope === 'vm' ? ` <span class="muted-sub mono sr-inline">${esc(f.ip || '—')}</span>` : ''}<span class="muted-sub">${esc(CFG_SCOPE[f.scope])} · ${esc(f.cluster || '—')} · ${esc(f.vcenterKey)}</span>`;
 }
 
+/* Verdict: worst level of the open findings, the rule with the most findings, what to do first. */
+function cfgVerdict(d) {
+  const s = d.summary, lv = ['crit', 'bad', 'warn'].find(k => s.byLevel[k]) || 'ok';
+  if (!s.hosts && !s.vms) return uiNote('Chưa đọc được cấu hình — chờ lần đồng bộ vCenter tới.');
+  const meta = `${fmtInt(s.hosts)} host · ${fmtInt(s.vms)} VM đã đọc`;
+  if (!s.findings) return uiVerdict('ok', meta, 'Không lệch cấu hình nào so với baseline.', [], 'Kết luận cấu hình');
+  const by = {};
+  d.findings.forEach(f => { by[f.label] = (by[f.label] || 0) + 1; });
+  const [top, n] = Object.entries(by).sort((a, b) => b[1] - a[1])[0];
+  return uiVerdict(lv, meta, `${fmtInt(s.findings)} lệch cấu hình so với baseline, ${fmtInt(s.byLevel[lv])} ở mức ${UI_LEVELS[lv][1].toLowerCase()}.`,
+    [`Nhiều nhất: ${top} (${fmtInt(n)} mục).`, `Xử lý mục ${UI_LEVELS[lv][1].toLowerCase()} trước: lọc theo quy tắc, sửa trên vCenter hoặc chấp nhận có hạn.`], 'Kết luận cấu hình');
+}
+
 function cfgRender(mount) {
   const d = cfgState.data, s = d.summary, admin = uiIsAdmin();
   const opt = (v, t) => `<option value="${esc(v)}"${v === cfgState.rule ? ' selected' : ''}>${esc(t)}</option>`;
@@ -46,7 +59,7 @@ function cfgRender(mount) {
       <td>${admin ? `<select data-cfg-rule="${esc(r.rule)}" data-k="level" aria-label="Mức của ${esc(r.label)}">${['warn', 'bad', 'crit'].map(l => `<option value="${l}"${l === r.level ? ' selected' : ''}>${esc(UI_LEVELS[l][1])}</option>`).join('')}</select>` : uiLevelPill(r.level)}</td>
       <td>${r.paramLabel ? (admin ? `<input data-cfg-rule="${esc(r.rule)}" data-k="param" value="${esc(r.param ?? '')}" inputmode="numeric" aria-label="${esc(r.paramLabel)}">` : esc(r.param)) : '—'}</td>
       <td class="num">${uiNumber(r.checked)}</td><td class="num">${uiNumber(r.findings)}</td><td class="num">${uiNumber(r.excepted)}</td></tr>`).join('');
-  mount.innerHTML = `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lệch cấu hình</div>
+  mount.innerHTML = `${cfgVerdict(d)}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lệch cấu hình</div>
       <p class="panel-sub">So cấu hình đọc từ vCenter (chỉ đọc) với baseline: SSH / ESXi Shell, lockdown, NTP, syslog, HA / DRS, build trong cluster, VMware Tools, phiên bản phần cứng VM, ISO đang gắn. Mục không đọc được không tính là lệch.</p></div>
       <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-cfg-dl="pdf"><i data-lucide="file-text"></i>PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-cfg-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></div></div>

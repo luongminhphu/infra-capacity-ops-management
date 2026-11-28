@@ -117,6 +117,20 @@ async function renderXcheckView(only) {
   } catch (err) { mount.innerHTML = uiError(err.message); }
 }
 
+/* Verdict from the unfiltered KPI (the list below follows the filters): level by worst open finding, the rule with the most. */
+function xcVerdict(k, ownerScope) {
+  if (!k.devices) return uiNote('Chưa có nguồn để đối soát — khai nguồn ở Cài đặt → Nguồn dữ liệu.');
+  const lv = k.findingsCrit ? 'crit' : k.findingsBad ? 'bad' : k.findingsWarn ? 'warn' : 'ok';
+  const info = k.findingsOpen - k.findingsCrit - k.findingsBad - k.findingsWarn;
+  const meta = `${fmtInt(k.devices)} thiết bị`;
+  const infoPt = info ? [`${fmtInt(info)} mục thông tin.`] : [], ownPt = ownerScope ? ['Số trong khối này là toàn tổ chức, không theo bộ lọc Owner.'] : [];
+  if (lv === 'ok') return uiVerdict('ok', meta, 'Các nguồn khớp nhau, không có phát hiện đối soát nào ở mức theo dõi trở lên.', [...infoPt, ...ownPt], 'Kết luận đối soát');
+  const points = [...(k.topRule ? [`Nhiều nhất: ${k.topRule.label} (${fmtInt(k.topRule.count)} mục) — lọc ở tab Phát hiện.`] : []),
+    ...(k.ipConflicts ? [`${fmtInt(k.ipConflicts)} IP đang trùng giữa các máy (quy tắc I01).`] : []), ...infoPt, ...ownPt];
+  const hi = k.findingsCrit + k.findingsBad;
+  return uiVerdict(lv, meta, `${fmtInt(k.findingsOpen - info)} phát hiện đối soát đang mở${hi ? `, ${fmtInt(hi)} ở mức cảnh báo trở lên` : ''}.`, points, 'Kết luận đối soát');
+}
+
 function xcDraw(mount, dev, fnd) {
   const k = dev.kpi;
   const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
@@ -127,6 +141,7 @@ function xcDraw(mount, dev, fnd) {
       <td class="wrap">${r.findings.slice(0, 4).map(x => `${xcLevel(x.level)} <span class="mono">${esc(x.code)}</span>`).join('<br>') || '—'}</td></tr>`).join('');
   const tabs = [['devices', `Thiết bị (${fmtInt(dev.total)})`], ['findings', `Phát hiện (${fmtInt(fnd.total)})`]];
   mount.innerHTML = `${dev.ownerScope ? uiNote(dev.ownerScope) : ''}
+    ${xcVerdict(k, dev.ownerScope)}
     ${uiKpiStrip([
       { label: 'Thiết bị', value: uiNumber(k.devices), sub: `${uiNumber(k.running)} đang chạy` },
       { label: 'Đủ 3 mảnh', value: k.completePct == null ? '—' : `${uiNumber(k.completePct)} %`,

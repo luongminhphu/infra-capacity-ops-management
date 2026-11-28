@@ -142,7 +142,7 @@ Nguồn: khảo sát chỉ đọc `scratchpad/capsize/REVIEW.md` (demo 2 + 30 vC
 Nguồn: `.vibe/ref/ux-review-2026-11-28.md` (83 trang × 2 khổ: 0 lỗi bố cục; 15 điểm).
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
-| T-37 | (PR-E1) Pill đúng 4 chữ MASTER toàn app + test tĩnh; storage alert map; whatif N+1 | TB | done (map / wrapper: C-155 deferred) |
-| T-38 | (PR-E1) Điều hành nêu nguồn mức; chưa có nguồn ≠ 0 %; bóng cuộn bảng; Nhật ký thay đổi danh sách trước; IP cạnh VM ở Inbox / sự cố; chữ Anh assess; gập quy tắc admin; Xoá vào chi tiết; ui_audit đọc routes | TB | doing |
-| T-39 | (PR-E2) Khối kết luận cho 5 trang vận hành (Lệch cấu hình, Vòng đời, Nghẽn, DR, Đối soát) + cổng Owner | TB | todo |
+| T-37 | (PR-E1) Pill đúng 4 chữ MASTER toàn app + test tĩnh; storage alert map; whatif N+1 | TB | done (#219; map / wrapper: C-155 deferred) |
+| T-38 | (PR-E1) Điều hành nêu nguồn mức; chưa có nguồn ≠ 0 %; bóng cuộn bảng; Nhật ký thay đổi danh sách trước; IP cạnh VM ở Inbox / sự cố; chữ Anh assess; gập quy tắc admin; Xoá vào chi tiết; ui_audit đọc routes | TB | done (#219) |
+| T-39 | (PR-E2) Khối kết luận cho 5 trang vận hành (Lệch cấu hình, Vòng đời, Nghẽn, DR, Đối soát) + cổng Owner | TB | doing |
 | — | Mục 11 (link thẻ cluster ở Điểm sức khoẻ / Lệch cấu hình): Deferred — chờ thẻ cluster L3 | — | deferred |

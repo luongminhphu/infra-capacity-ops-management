@@ -121,3 +121,30 @@ def build(db: Session, system_id: int, spend_ok: bool) -> Dict[str, Any]:
             "incidents": [{"id": i.id, "title": i.title, "level": i.peak_level, "status": i.status,
                            "openedAt": to_iso_utc(i.opened_at)} for i in incidents],
             "findings": [{"code": c, "rule": r, "level": lv, "title": t, "ciId": ci} for c, r, lv, t, ci in findings]}
+
+
+def overview(db: Session, system_ids: List[int]) -> Dict[str, Any]:
+    """The owner portal's "Mọi hệ thống" verdict: the numbers of `build` summed over all the owner's systems, in a fixed number
+    of queries (never `build` per system)."""
+    from ..cmdb.models import Ci, CiLink
+    from ..correlation.models import IpBinding
+    from ..events.models import OpsEventOpen, OpsIncident
+    rel = related_cis(db, system_ids)
+    from .models import SystemMember
+    vm_ids = {c for (c,) in db.query(SystemMember.ci_id).filter(SystemMember.system_id.in_(system_ids or [-1]))}
+    related = {c for s in rel.values() for c in s}
+    on = {cid: name for cid, name, a in db.query(Ci.id, Ci.name, Ci.attrs).filter(Ci.id.in_(vm_ids or {-1}))
+          if parse_attrs(a).get("powerOn")}
+    backed = {f for (f,) in db.query(CiLink.from_ci).filter(CiLink.relation == "protected_by", CiLink.from_ci.in_(on or {-1}))}
+    missing = sorted((n, c) for c, n in on.items() if c not in backed)
+    ips = {}
+    for cid, ip in db.query(IpBinding.ci_id, IpBinding.ip).filter(IpBinding.ci_id.in_([c for _n, c in missing[:3]] or [-1]),
+                                                                 IpBinding.ended_at.is_(None), IpBinding.role == "guest").order_by(IpBinding.ip):
+        ips.setdefault(cid, ip)
+    levels = [lv for (lv,) in db.query(OpsEventOpen.level).filter(OpsEventOpen.ci_id.in_(related or {-1}))]
+    inc = [lv for (lv,) in db.query(OpsIncident.peak_level).filter(
+        OpsIncident.status != "resolved", (OpsIncident.ci_id.in_(related or {-1})) | (OpsIncident.root_ci_id.in_(related or {-1})))]
+    level = worst(*levels, *inc, *(["bad"] if missing else [])) if levels or inc or missing else "ok"
+    return {"systems": len(system_ids), "vms": len(vm_ids), "on": len(on), "noBackup": len(missing), "incidents": len(inc),
+            "openEvents": len(levels), "level": level,
+            "noBackupSample": [{"name": n, "ip": ips.get(c)} for n, c in missing[:3]]}

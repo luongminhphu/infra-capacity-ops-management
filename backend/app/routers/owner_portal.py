@@ -2,6 +2,7 @@
 
 GET /api/owner/systems            — systems the caller owns / deputises (full users: every active system)
 GET /api/owner/systems/{id}/profile — Hồ sơ hệ thống (status per module, incidents, findings) of one own system
+GET /api/owner/overview         — one status block over every system of the caller (counts, worst level)
 GET /api/owner/vms?system=<id>    — VMs of those systems; a system outside the caller's scope answers 404, the same
                                     as an unknown id (no way to tell a foreign system from a missing one).
 GET /api/owner/reviews · /api/owner/reviews/{id} · PUT /api/owner/reviews/{id}/items  — the owner's review (G3b):
@@ -45,7 +46,9 @@ def my_showback(p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depen
     from ..showback import service as showback
     ids = [s.id for s in _scope(db, p)]
     rep = showback.report(db, system_ids=ids, with_basis=False)
-    return {"year": rep["year"], "bySystem": rep["bySystem"], "totals": rep["totals"],
+    pr = rep["prices"]
+    priced = bool(pr["vcpu"] or pr["ram_gb"] or pr["backup_gb"] or pr["win_vm"] or any(pr["disk_gb"].values()))   # no prices → costs are 0 by lack of a price
+    return {"year": rep["year"], "priced": priced, "bySystem": rep["bySystem"], "totals": rep["totals"],
             "vms": [{k: v[k] for k in ("vm", "ip", "vcenterKey", "poweredOn", "vcpu", "ramGB", "diskGB", "cost")} | {"system": (v["system"] or {}).get("code")}
                     for v in rep["vms"]]}
 
@@ -58,6 +61,13 @@ def my_system_profile(system_id: int, p: OwnerPrincipal = Depends(get_owner_user
     if s is None or s.status != "active" or not p.allows(s.id):
         raise HTTPException(404, "Không có hệ thống này.")
     return profile.build(db, s.id, False)                  # owner scope never sees Opex
+
+
+@router.get("/overview")
+def my_overview(p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depends(get_db)):
+    """Status of all the systems the caller owns / deputises in one block (verdict of the portal's "Mọi hệ thống" view)."""
+    from ..owners import profile
+    return profile.overview(db, [s.id for s in _scope(db, p)])
 
 
 @router.get("/vms")
