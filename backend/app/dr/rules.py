@@ -93,6 +93,14 @@ def drill(criticality: int, last: Optional[dt.date], today: dt.date) -> Dict[str
     return {"level": "ok", "reason": None}
 
 
+def drill_due(criticality: int, last: Optional[dt.date], today: dt.date) -> Optional[dt.date]:
+    """Date the next drill is due (criticality 1–2 only): never drilled → today (already late), else last + DRILL_DAYS.
+    `drill()` is bad exactly when this is before today."""
+    if criticality not in CRITICAL:
+        return None
+    return today if last is None else last + dt.timedelta(days=DRILL_DAYS)
+
+
 def immutable(criticality: int, protected: int, immutable_n: int) -> Dict[str, Any]:
     if criticality not in CRITICAL or protected == 0 or immutable_n >= protected:
         return {"level": "ok", "reason": None}

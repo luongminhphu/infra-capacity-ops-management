@@ -187,3 +187,37 @@ def test_catalog_kept_incrementally(db):  # noqa: F811
     store_restore_images(db, "nbu", [], NOW + dt.timedelta(days=31))                                  # a and d expired
     db.commit()
     assert db.query(BackupImage).count() == 0
+
+
+def test_drill_due_dates_and_consistency_with_drill():
+    d = dt.date
+    assert R.drill_due(1, None, d(2026, 11, 28)) == d(2026, 11, 28)
+    assert R.drill_due(2, d(2025, 12, 1), d(2026, 11, 28)) == d(2026, 12, 1)
+    assert R.drill_due(3, None, d(2026, 11, 28)) is None
+    for last in (None, TODAY - dt.timedelta(days=364), TODAY - dt.timedelta(days=365), TODAY - dt.timedelta(days=366)):
+        assert (R.drill(1, last, TODAY)["level"] == "bad") == (R.drill_due(1, last, TODAY) < TODAY or last is None)
+
+
+def test_due_drills_and_agenda(db, monkeypatch):  # noqa: F811
+    from app.cmdb.models import Ci
+    from app.routers import home
+    from app.spend.fiscal import today_vn
+    monkeypatch.setattr("app.vm_ip.attach", lambda _db, rows, **_k: rows)
+    db.add_all([Ci(type="vm", name=f"core-vm{i:02d}", source_kind="vcenter", source_key=f"u{i}", status="active", first_seen=NOW, last_seen=NOW,
+                   attrs=json.dumps({"vcenterKey": "vc1"})) for i in range(10)])
+    db.commit()
+    service.seed_demo(db)
+    db.commit()
+    today = today_vn()
+    rows = {x["code"]: x for x in service.due_drills(db, today, 400)}
+    assert len(rows) == 2 and all(r["daysLeft"] <= 400 for r in rows.values())
+    rep = service.report(db, today, NOW)
+    s = rep["systems"][0]
+    assert s["drillDue"] == rows[s["code"]]["due"].isoformat() and s["drillDaysLeft"] == rows[s["code"]]["daysLeft"]
+    user = NS(username="u", role="admin", auth_source="local", spend_role=None)
+    items = [i for i in home.agenda(days=400, user=user, db=db)["items"] if i["kind"] == "drill"]
+    assert len(items) == len([r for r in rows.values() if r["daysLeft"] >= -90])
+    one = next(i for i in items if i["detail"].startswith("lần gần nhất"))
+    assert one["page"] == "bk-dr" and one["tone"] == {True: "crit"}.get(one["daysLeft"] < 0, "bad" if one["daysLeft"] <= 30 else "warn" if one["daysLeft"] <= 60 else "ok")
+    never = [r for r in rows.values() if r["last"] is None]
+    assert never and all(i["tone"] == "crit" for i in items if any(i["title"].endswith(r["name"]) for r in never))
