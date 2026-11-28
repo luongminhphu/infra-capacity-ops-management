@@ -422,6 +422,15 @@ A4 (in được trực tiếp) từ `GET /api/reports/pdf?view=executive|technic
   theo cluster, chi tiết từng host, từng datastore, và toàn bộ compliance findings (sắp xếp theo
   severity). Dài hơn, dành cho đội kỹ thuật.
 
+### Inbox — Capacity sắp chạm ngưỡng
+
+Nguồn Inbox *Capacity sắp chạm ngưỡng* cảnh báo sớm theo thời gian mua hàng: cluster dự kiến chạm 100 % ngưỡng overcommit
+(CPU hoặc RAM, chiều nào tới trước) trong ≤ 90 ngày là **CẢNH BÁO**, ≤ 180 ngày là **THEO DÕI**.
+
+- Tốc độ tăng lấy từ chính chuỗi % CPU / RAM của cluster trong 3 tháng, nên thêm host thì % không tăng và không báo.
+- Cần lịch sử ≥ 60 ngày; cluster đã ≥ 90 % bỏ qua (đã có mục Capacity và cảnh báo Discord).
+- Chỉ hiện trong Inbox, không gửi Discord, không ghi kho sự kiện.
+
 ### Báo cáo Quy hoạch tài nguyên (Resource Planning)
 
 Nút **Xuất PDF · Quy hoạch** mở bảng giả định rồi tạo `view=planning` (3–4 trang) để làm căn cứ

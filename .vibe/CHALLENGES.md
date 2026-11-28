@@ -55,3 +55,14 @@
 ## C-51 [Major] bản cũ Inbox không giới hạn tuổi → Accepted, Opus sửa (chỉ khi < SHARED_SECONDS) + test.
 ## C-52 [Minor] _pg_try_build_lock lỗi abort transaction → SAVEPOINT. C-53 history lock rò + scopes trùng → finally + dedupe. C-54 sleep(0) khi vòng dài → sàn min(60, interval). Đã sửa.
 ## Deferred: changes.listing 1.000 dòng / 421 KB (x10 vẫn ~3,3 s); nhánh PostgreSQL của khoá build chưa chạy thật; since / nhãn vCenter trong cache history lệch tới lần đồng bộ sau.
+# Gate 1 F1 (runway)
+## C-55 [Blocker] key trend_growth ≠ tên cluster khi nhiều vCenter → Accepted: lặp history["groups"] (key vc::name), growth + pct từ cùng chuỗi, hint ci có vc; test 2 vCenter trùng tên.
+## C-56 [Blocker] mốc 30 / 90 ngày trùng item capacity → Opus quyết: bad ≤ 90 ngày (lead 3 tháng), warn ≤ 180; mốc 100 %; bỏ cluster có peak ≥ PUSH_LEVEL_PCT (đã có item capacity + Discord).
+## C-57 [Major] growth 2 điểm nhiễu, capacity đổi → Accepted: growth trên chuỗi cpuPct / ramPct; ≥ 60 ngày; alert_key không gồm mức; include_import=False.
+## C-58 [Major] get_resource_history mỗi lần dựng → Accepted: memo theo max(SnapshotRun.id) ok.
+## C-59 [Minor] feature="planning", thứ tự SOURCE_LABELS sau capacity, không sửa ask_ico → Accepted.
+## Nợ: plan_cluster (planning.py:195) tra trend theo tên → rơi về xu hướng tổng khi nhiều vCenter (sẵn có) → Deferred.
+# Gate 2 F1
+## C-60 [Major] ngoại suy lũy thừa cho cluster thấp đang nạp tải → Opus sửa: sàn RUNWAY_MIN_PCT 60 % + test.
+## C-61 [Major] chuỗi đã ngừng vẫn báo → Opus sửa: điểm cuối ≤ 3 ngày, ngày dự kiến tính từ điểm cuối + test.
+## C-62 [Minor] memo khoá thêm ngưỡng overcommit → sửa. Còn lại (span theo chiều, test không mock, nhấp nháy mức) → Deferred.

@@ -11,6 +11,7 @@ Vocabulary used by callers / the PDF:
                  binding resource, first month a node is needed, order-by month
 """
 import datetime as dt
+import math
 from typing import Any, Dict, List, Optional
 
 from . import capacity
@@ -63,6 +64,19 @@ def _quarterly_growth_from_series(series: List[Dict[str, Any]], field: str) -> O
     ratio = b / a
     g = ratio ** (91.25 / days) - 1.0
     return round(g * 100.0, 1)
+
+
+def months_to_threshold(pct_now: float, growth_q_pct: float, limit_pct: float = 100.0) -> Optional[float]:
+    """Months until `pct_now` reaches `limit_pct` at a compound `growth_q_pct` per quarter.
+    0 when already at / above the limit; None when it never gets there or inputs are unusable."""
+    vals = (pct_now, growth_q_pct, limit_pct)
+    if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in vals):
+        return None
+    if growth_q_pct <= 0 or pct_now <= 0 or limit_pct <= 0:
+        return None
+    if pct_now >= limit_pct:
+        return 0.0
+    return 3.0 * math.log(limit_pct / pct_now) / math.log(1.0 + growth_q_pct / 100.0)
 
 
 def trend_growth(history: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
