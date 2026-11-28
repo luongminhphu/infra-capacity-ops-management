@@ -94,7 +94,7 @@ async function spRenderAdmin() {
       apiRequest('/spend/admin/reminders?limit=50'), apiRequest('/spend/admin/users')]);
   } catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
   const chRows = channels.map(c => `<tr>
-      <td><b>${esc(c.name)}</b><span class="muted-sub">${SP_CH_KIND[c.kind] || esc(c.kind)}${c.opsAlerts ? ' · cảnh báo vận hành' + (c.opsMinLevel ? ' từ ' + esc(SP_CH_LEVEL[c.opsMinLevel]) : '') : ''}</span></td>
+      <td><b>${esc(c.name)}</b><span class="muted-sub">${SP_CH_KIND[c.kind] || esc(c.kind)}${c.opsAlerts ? ' · cảnh báo vận hành' + (c.opsMinLevel ? ' từ ' + esc(SP_CH_LEVEL[c.opsMinLevel]) : '') + ` · ${(c.opsSources || []).length} nguồn` : ''}</span></td>
       <td class="wrap">${c.kind !== 'email' ? (c.webhookReadable === false ? '<span class="tone-crit">Webhook không giải mã được — nhập lại</span>' : 'Webhook đã lưu (ẩn)')
         : `${esc(c.recipients || '—')}${c.includeOwner ? '<span class="muted-sub">+ email người phụ trách</span>' : ''}`}</td>
       <td>${c.lastTestAt ? `<span class="${c.lastTestOk ? 'tone-ok' : 'tone-crit'}">${c.lastTestOk ? 'OK' : 'Lỗi'}</span><span class="muted-sub">${esc(spTime(c.lastTestAt))}</span>` : '—'}</td>
@@ -215,7 +215,9 @@ function spOpenChannel(kind, c) {
     slack: ['Slack #ha-tang', 'https://hooks.slack.com/services/…', 'Slack → Apps → Incoming Webhooks → Add New Webhook to Workspace → chọn kênh → sao chép URL.'],
     teams: ['Teams Hạ tầng', 'https://….webhook.office.com/… hoặc URL Workflows', 'Teams → kênh → Workflows → “Post to a channel when a webhook request is received” (hoặc Incoming Webhook) → sao chép URL.'],
   };
+  const srcs = (v.opsSources || []).map(s => esc(s.label)).join(', ');
   const ops = `<label class="finding-filter-item"><input type="checkbox" id="spChOps" ${v.opsAlerts ? 'checked' : ''}><span>Nhận cả cảnh báo vận hành (theo Cài đặt → Cảnh báo; gửi một lần, báo lại khi hết)</span></label>
+       ${c ? `<p class="panel-sub">Nguồn đang gửi tới kênh này: ${v.opsAlerts ? (srcs || 'chưa có') : 'chưa bật cảnh báo vận hành'}. Chọn nguồn ở <a href="#/settings/alerts" data-nav-link="set-alerts">Cài đặt → Cảnh báo</a>.</p>` : ''}
        <div class="src-grid"><label class="field"><span>Cảnh báo từ mức</span><select id="spChMin"><option value="">Theo quy tắc nguồn</option>${Object.entries(SP_CH_LEVEL).map(([k, t]) => `<option value="${k}"${v.opsMinLevel === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>`;
   const h = hooks[kind];
   const body = kind === 'telegram'

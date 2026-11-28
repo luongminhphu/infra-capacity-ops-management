@@ -1727,7 +1727,7 @@ gửi khi hết giờ im lặng. Mỗi cảnh báo gửi một lần cho đến 
 như trước), **Microsoft Teams** (Incoming Webhook `…webhook.office.com` hoặc URL Workflows `…logic.azure.com` /
 `…api.powerplatform.com`, tin dạng Adaptive Card), **Slack** (Incoming Webhook `https://hooks.slack.com/services/…`), **Telegram**
 (bot token từ @BotFather + Chat ID của nhóm / kênh, gửi qua `api.telegram.org`) và **email** (người nhận cố định của kênh, SMTP
-cùng trang; email người phụ trách chỉ dùng cho nhắc hạn). Mỗi kênh chọn thêm **Cảnh báo từ mức** (để trống = theo quy tắc nguồn).
+cùng trang; email người phụ trách chỉ dùng cho nhắc hạn). Mỗi kênh chọn thêm **Cảnh báo từ mức** (để trống = theo quy tắc nguồn). Danh sách kênh ghi số nguồn đang gửi tới kênh, form kênh liệt kê tên nguồn (chỉ xem; chọn nguồn ở Cài đặt → Cảnh báo). Sự cố chập chờn hiện chỉ báo qua kênh Discord.
 URL webhook / bot token lưu mã hoá, chỉ nhận đúng host của dịch vụ, không theo redirect; nội dung escape theo từng dịch vụ (Discord /
 Teams markdown, Slack `& < >`, Telegram gửi chữ thường không định dạng), tắt mention / xem trước link. Pod cần ra được host tương ứng
 (`discord.com`, `*.webhook.office.com` / `*.logic.azure.com`, `hooks.slack.com`, `api.telegram.org`) cổng 443.

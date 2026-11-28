@@ -22,3 +22,4 @@
 - 2026-11-28: Đ4 merge PR #202. Người dùng duyệt Đ3 + Đ5 tự merge từng PR; bỏ F6; F7 che IP; làm Proxmox guest agent.
 - 2026-11-28: Đ3 xong; Opus sửa C-50…C-54; full pytest 1321 passed / 5 skipped + 2 test mới pass. Tự merge theo duyệt.
 - 2026-11-28: F1 xong, Opus sửa C-60…C-62.
+- 2026-11-28: F4 (đổi thành hiển thị nguồn theo kênh + sửa flap chỉ Discord) xong; full pytest 1330 passed. Gate 2: Opus tự rà diff (thay đổi nhỏ, không schema).
