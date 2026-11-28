@@ -221,3 +221,6 @@
 - Quyết định (Opus): Accepted → cache theo (nguồn, instanceUuid), ≤ `PROXMOX_AGENT_KEEP_HOURS` (24), điền trường còn None khi cắt / timeout / đọc dở; xoá VM không còn; scheduler.py về như origin/main.
 ## C-154 [Minor] 500 kèm "timeout" mất body
 - Quyết định (Opus): Deferred; ghi giới hạn vào docs.
+## C-155 [Minor] Pill qua map / wrapper (AI_*, LIC_*, ITSM_STATUS_TONE, MW_STATE, EN_SEV, fwTone, bkPill, spPill, licPill…) chưa soát
+- Nguồn: T-37
+- Quyết định: Deferred — task riêng sau PR-E2; test tĩnh chỉ bắt literal.

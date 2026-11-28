@@ -243,7 +243,7 @@ function infraHosts(rows) {
       <td>${infraPill(h)}</td>
       <td>${typeof uiEntityLink === 'function' ? uiEntityLink('host', h.host, h.vcenterKey) : esc(h.host)}${h.maintenance ? ` ${uiTag('Bảo trì')}` : ''}<span class="muted-sub">${esc(h.vcenterKey)}</span></td>
       <td>${uiEntityLink('cluster', h.cluster, h.vcenterKey, false)}</td><td>${esc(UI_HOST_STATE[h.connection] || h.connection)}</td>
-      <td class="wrap">${h.issues.length ? h.issues.slice(0, 6).map(i => `${uiPill(i.state === 'red' ? 'crit' : 'bad', i.state === 'red' ? 'Đỏ' : 'Vàng')} ${esc(i.name)}`).join('<br>') : '<span class="muted-sub">Không</span>'}</td></tr>`).join('') || uiEmptyRow(5, 'Không có host khớp bộ lọc.')}</tbody></table></div>
+      <td class="wrap">${h.issues.length ? h.issues.slice(0, 6).map(i => `${uiPill(i.state === 'red' ? 'crit' : 'bad', i.state === 'red' ? 'VƯỢT NGƯỠNG' : 'CẢNH BÁO', i.state === 'red' ? 'Đỏ' : 'Vàng')} ${esc(i.name)}`).join('<br>') : '<span class="muted-sub">Không</span>'}</td></tr>`).join('') || uiEmptyRow(5, 'Không có host khớp bộ lọc.')}</tbody></table></div>
     <p class="muted-sub">Đọc từ cảm biến phần cứng qua vCenter (nguồn, quạt, nhiệt độ, bộ nhớ, bộ điều khiển đĩa). Host đang bảo trì không vào Inbox.</p>`;
 }
 
@@ -266,9 +266,9 @@ function infraStorage(data) {
       </dl>
       ${a.reasons.length ? `<ul class="infra-reasons">${a.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
       ${a.alerts.length ? `<details class="infra-alerts"><summary>${fmtInt(a.alerts.length)} alert đang mở</summary><ul>${a.alerts.slice(0, 20).map(x =>
-        `<li>${uiPill(x.severity === 'critical' ? 'crit' : x.severity === 'warning' ? 'bad' : 'warn', x.severity === 'critical' ? 'Nghiêm trọng' : x.severity === 'warning' ? 'Cảnh báo' : 'Thông tin')} ${esc(x.summary)}<span class="muted-sub">${esc(x.component || '')} · ${uiDateTime(x.at, 'short')}</span></li>`).join('')}</ul></details>` : ''}
+        `<li>${(x.severity === 'critical' ? uiLevelPill('crit') : x.severity === 'warning' ? uiLevelPill('bad') : uiTag('Thông tin'))} ${esc(x.summary)}<span class="muted-sub">${esc(x.component || '')} · ${uiDateTime(x.at, 'short')}</span></li>`).join('')}</ul></details>` : ''}
     </article>`).join('');
-  const list = infraFilter(vols.map(v => ({ ...v, level: v.datastores.length ? 'warn' : 'ok' })), v => `${v.name} ${v.array} ${v.container || ''} ${v.datastores.map(d => d.datastore).join(' ')}`)
+  const list = infraFilter(vols, v => `${v.name} ${v.array} ${v.container || ''} ${v.datastores.map(d => d.datastore).join(' ')}`)
     .filter(v => !infraState.onlyIssues || v.datastores.length);
   const table = `<div class="table-scroll" role="region" tabindex="0" aria-label="Volume và LUN"><table class="data-table infra-table">
     <caption class="sr-only">Volume / LUN của các mảng và datastore VMware tương ứng</caption>

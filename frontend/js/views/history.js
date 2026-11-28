@@ -241,7 +241,7 @@ function renderHistoryVmChanges(mountId, changes) {
     return;
   }
   const hVm = (name, vc) => uiEntityLink('vm', name, vc === 'import' ? '' : vc);   // rows of an imported snapshot have no vCenter
-  const powerPill = (r) => `${uiPill(r.isPoweredOn ? 'ok' : 'na', r.powerState || '—')}`;
+  const powerPill = (r) => `${uiTag(r.powerState || '—')}`;
   const aiBar = `<div class="sim-actions hidden" data-ai-gate="vm_changes"><button class="btn btn-secondary btn-sm" type="button" data-ai-act="vm-changes" data-ai-mount="${esc(mountId)}">AI tóm tắt biến động</button></div>
     <div id="${esc(mountId)}AiChanges" class="ai-out" aria-live="polite"></div>`;
   const vmRow = (r, dateField, dateLabel, gone) => `<tr>
@@ -266,7 +266,7 @@ function renderHistoryVmChanges(mountId, changes) {
   const card = (title, sub, count, tone, headers, bodyHtml) => `
     <article class="card history-vm-card ${tone}">
       <div class="panel-head">
-        <div><div class="panel-title" role="heading" aria-level="2">${esc(title)} ${uiPill(tone === 'added' ? 'ok' : tone === 'removed' ? 'warn' : 'na', `${count} VM`)}</div><p class="panel-sub">${esc(sub)}</p></div>
+        <div><div class="panel-title" role="heading" aria-level="2">${esc(title)} ${uiTag(`${count} VM`)}</div><p class="panel-sub">${esc(sub)}</p></div>
       </div>
       <div class="table-scroll history-vm-scroll">
         <table class="data-table">
@@ -286,7 +286,7 @@ function renderHistoryVmChanges(mountId, changes) {
   const excluded = changes.excludedFalsePositives || 0;
   const net = (v) => `<span class="delta ${v > 0 ? 'up' : v < 0 ? 'down' : 'flat'}">${v > 0 ? '+' : ''}${v}</span>`;
   const signed = (v, unit) => { const n = Number(v) || 0; return `<span class="delta ${n > 0 ? 'up' : n < 0 ? 'down' : 'flat'}">${n > 0 ? '+' : ''}${fmtInt(n)}${unit ? ` ${unit}` : ''}</span>`; };
-  const clusterCell = (b) => `<strong>${esc(b.cluster)}</strong>${b.renamedFrom ? `<div class="muted" style="font-size:.78em">trước: ${esc(b.renamedFrom)}</div>` : ''}`;
+  const clusterCell = (b) => `<strong>${esc(b.cluster)}</strong>${b.renamedFrom ? `<div class="muted-sub">trước: ${esc(b.renamedFrom)}</div>` : ''}`;
   const summaryRows = (changes.clusterSummary || []).map(b => `<tr>
       <td>${clusterCell(b)}</td><td>${esc(b.vcenterLabel)}</td><td>${fmtInt(b.baselineVmCount)} → ${fmtInt(b.currentVmCount)}</td><td>${net(b.netVm)}</td>
       <td><span class="delta up">+${fmtInt(b.added)}</span> <span class="muted">(${fmtInt(b.addedVcpu)} vCPU · ${fmtInt(b.addedRamGB)} GB)</span></td>

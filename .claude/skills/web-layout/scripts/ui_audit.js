@@ -7,12 +7,14 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 
-const ALL = ['home', 'home/leader', 'capacity', 'capacity/compliance', 'capacity/trends', 'backup', 'backup/clients', 'backup/jobs',
-  'backup/schedule', 'backup/coverage', 'backup/size', 'backup/storage', 'agenda', 'simulate', 'simulate/planning', 'simulate/license',
-  'sizing', 'assets', 'assets/inventory', 'owners', 'owners/unowned', 'assets/hardware', 'assets/os', 'license', 'license/snapshots', 'budget', 'budget/opex', 'budget/capex', 'budget/plan',
-  'procure', 'procure/quotes', 'procure/bom', 'procure/renovations', 'contracts', 'contracts/payments', 'docs', 'docs/reports', 'docs/archive',
-  'settings', 'settings/sources', 'settings/backup', 'settings/features', 'settings/spend', 'settings/ai', 'settings/users', 'settings/auth', 'settings/brand'];
+// Every menu tab of frontend/js/routes.js (MENU), so a new page is audited without editing this list.
+const ALL = (() => {
+  const src = fs.readFileSync(path.join(__dirname, '../../../../frontend/js/routes.js'), 'utf8');
+  const menu = new Function(`${src.slice(src.indexOf('const MENU = ['), src.indexOf('/* Paths of tabs that moved'))}; return MENU;`)();
+  return menu.flatMap(g => g.entries.flatMap(e => e.tabs.map(([, sub]) => (sub ? `${e.key}/${sub}` : e.key))));
+})();
 
+if (process.argv.includes('--help')) { console.log(require('fs').readFileSync(__filename, 'utf8').split('\n').slice(0, 3).join('\n')); process.exit(0); }
 const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
 const BASE = process.env.ICO_URL || 'http://localhost:8765';
 const USER = process.env.ICO_USER || 'admin';

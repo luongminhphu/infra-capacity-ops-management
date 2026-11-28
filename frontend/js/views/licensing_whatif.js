@@ -25,7 +25,7 @@ function renderLicWhatif() {
   }[w.type];
 
   return `<section class="table-card">
-    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Mô phỏng license gắn với capacity</div><p class="panel-sub">Mỗi kịch bản được tính lại cả license (VMware per-core, Windows Server Standard/Datacenter) lẫn capacity (overcommit CPU/RAM theo chính sách, khả năng chịu lỗi N+1 của cluster). Kịch bản vi phạm capacity/HA sẽ bị đánh dấu ${uiPill('crit', 'Không đề xuất')} dù có tiết kiệm license.</p></div></div>
+    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Mô phỏng license gắn với capacity</div><p class="panel-sub">Mỗi kịch bản được tính lại cả license (VMware per-core, Windows Server Standard/Datacenter) lẫn capacity (overcommit CPU/RAM theo chính sách, khả năng chịu lỗi N+1 của cluster). Kịch bản vi phạm capacity/HA sẽ bị đánh dấu ${uiTag('Không đề xuất')} dù có tiết kiệm license.</p></div></div>
     <div class="sim-tabbar">${LIC_SCENARIOS.map(s => `<button class="sim-tab${w.type === s.type ? ' active' : ''}" data-lic-wtype="${s.type}" type="button">${s.label}</button>`).join('')}</div>
     <p class="muted-sub">${hint}</p>
     <div class="sim-form-grid lic-form-5">${fields}</div>
@@ -48,7 +48,7 @@ function renderLicWhatifResult(r) {
   const capRows = r.capacityAfter.map((a, i) => {
     const b = r.capacityBefore[i];
     const pct = (v) => isFinite(v) ? `${Math.round(v)}%` : '—';
-    const ha = (c) => !c.haEligible ? uiPill('na', '1 host') : c.haSurvives ? uiPill('ok', 'N+1 đạt') : uiPill('crit', 'N+1 không đạt');
+    const ha = (c) => !c.haEligible ? uiTag('1 host') : c.haSurvives ? uiPill('ok', 'AN TOÀN', 'N+1 đạt') : uiPill('crit', 'VƯỢT NGƯỠNG', 'N+1 không đạt');
     return `<tr><td>${uiEntityLink('cluster', a.cluster, a.vcenterKey)}</td><td class="num">${b.hosts} → ${a.hosts}</td><td class="num">${b.vms} → ${a.vms}</td><td class="num">${pct(b.cpuPct)} → <b>${pct(a.cpuPct)}</b></td><td class="num">${pct(b.ramPct)} → <b>${pct(a.ramPct)}</b></td><td>${ha(b)} → ${ha(a)}</td></tr>`;
   }).join('');
   const reasons = r.capacityVerdicts.flatMap(v => v.reasons.map(x => `${v.cluster}: ${x}`));
@@ -81,7 +81,7 @@ function renderLicSnapshots() {
     return `<tr>
       <td class="num">#${s.id}</td><td>${licDate(s.createdAt)}<div class="muted-sub">${esc(s.createdBy || '')}</div></td>
       <td><b>${esc(s.title || '')}</b>${s.note ? `<div class="muted-sub">${esc(s.note)}</div>` : ''}</td>
-      <td>${esc((sc.vcenterKeys || ['Tất cả vCenter']).join(', '))}${sc.partial ? ` ${uiPill('warn', 'một phần', `Chưa tính: ${(sc.excludedClusterKeys || []).map(licKeyLabel).join(', ')}`)}` : ''}<div class="muted-sub lic-scope-cell">${sc.clusters ? esc(sc.clusters.join(', ')) : 'tất cả cluster'}</div></td>
+      <td>${esc((sc.vcenterKeys || ['Tất cả vCenter']).join(', '))}${sc.partial ? ` ${uiTag('một phần', `Chưa tính: ${(sc.excludedClusterKeys || []).map(licKeyLabel).join(', ')}`)}` : ''}<div class="muted-sub lic-scope-cell">${sc.clusters ? esc(sc.clusters.join(', ')) : 'tất cả cluster'}</div></td>
       <td>${licPill(sm.overallStatus)}</td>
       <td class="num">${sm.vmware ? `${licNum(sm.vmware.demandCores)} / thiếu ${licNum(sm.vmware.shortfallCores)}` : '—'}</td>
       <td class="num">${sm.windowsServer ? `Std ${licRange(sm.windowsServer.standard.demandCores, sm.windowsServer.standard.demandCoresMax)} · DC ${licNum(sm.windowsServer.datacenter.demandCores)}` : '—'}</td>

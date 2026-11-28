@@ -176,3 +176,33 @@ def test_one_name_per_feature_across_menu_pages_and_inbox():
                "storage": "infra-storage", "hardware": "hardware", "config": "infra-config", "lifecycle": "infra-lifecycle",
                "contention": "cap-contention", "dr": "bk-dr", "xcheck": "assets-xcheck", "endpoint": "infra-endpoint"}
     assert {s: inbox.SOURCE_LABELS[s] for s in own_tab} == {s: tabs[p] for s, p in own_tab.items()}
+
+
+def test_status_pills_use_master_words():
+    """MASTER §3: a pill with a level tone (ok / warn / bad / crit) carries only AN TOÀN / THEO DÕI / CẢNH BÁO / VƯỢT NGƯỠNG.
+    The reason goes to a ⓘ (3rd argument) or a muted line; a non-status label is a uiTag. Scans literal calls
+    `uiPill('<tone>', '<text>'` and `{ cls: '<tone>', text: '<text>' }`; labels passed through variables are not caught."""
+    import pathlib
+    import re
+    js = pathlib.Path(__file__).resolve().parents[2] / "frontend" / "js"
+    words = {"AN TOÀN", "THEO DÕI", "CẢNH BÁO", "VƯỢT NGƯỠNG"}
+    pats = (r"uiPill\('(?:ok|warn|bad|crit)',\s*(['`])(.*?)\1", r"cls:\s*'(?:ok|warn|bad|crit)',\s*text:\s*(['`])(.*?)\1")
+    bad = []
+    for f in sorted(js.rglob("*.js")):
+        src = f.read_text(encoding="utf-8")
+        for pat in pats:
+            for m in re.finditer(pat, src):
+                if m.group(2) not in words:
+                    bad.append(f"{f.relative_to(js)}:{src.count(chr(10), 0, m.start()) + 1} {m.group(2)!r}")
+    assert bad == [], "\n".join(bad)
+
+
+def test_license_engine_texts_stay_hashed_display_is_vietnamese():
+    """assess.py texts are part of result_hash (saved snapshots must recompute to the same hash): only the display changes."""
+    import pathlib
+    from app.licensing.assess import display_text
+    assert display_text("Rule 'WS' v1 chưa được xác minh (needs_verification).") == "Quy tắc 'WS' v1 chưa được xác minh."
+    assert display_text("bằng chứng (confidence medium/low) — xác nhận hoặc override.") == \
+        "bằng chứng (độ tin cậy trung bình / thấp) — xác nhận hoặc ghi đè thủ công."
+    src = (pathlib.Path(__file__).resolve().parents[1] / "app" / "licensing" / "assess.py").read_text(encoding="utf-8")
+    assert "(needs_verification)" in src and "override thủ công" in src

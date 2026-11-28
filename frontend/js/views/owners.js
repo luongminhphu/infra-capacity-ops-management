@@ -82,12 +82,11 @@ function osSystemsHtml() {
   const rows = osState.list.map(s => `<tr class="infra-row" tabindex="0" data-os-id="${esc(s.id)}">
       <td><b>${esc(s.name)}</b><span class="muted-sub mono">${esc(s.code)}</span></td>
       <td>${esc(s.project || '—')}<span class="muted-sub">${esc(s.department || '')}</span></td>
-      <td>${s.ownerEmail ? (s.ownerName ? `${esc(s.ownerName)}<span class="muted-sub">${esc(s.ownerEmail)}</span>` : esc(s.ownerEmail)) : uiPill('warn', 'Chưa có owner')}
+      <td>${s.ownerEmail ? (s.ownerName ? `${esc(s.ownerName)}<span class="muted-sub">${esc(s.ownerEmail)}</span>` : esc(s.ownerEmail)) : uiTag('Chưa có owner')}
         ${s.deputyEmail ? `<span class="muted-sub">Backup: ${esc(s.deputyName || s.deputyEmail)}</span>` : ''}</td>
       <td>${osSupportCell(s)}</td>
       <td>${uiTag(s.criticalityLabel)}</td><td>${esc(s.envLabel)}</td><td class="num">${fmtInt(s.vmCount)}</td>
-      ${osCan() ? `<td class="os-row-actions"><button class="btn btn-ghost btn-sm" type="button" data-os-clone="${esc(s.id)}" title="Nhân bản ${esc(s.code)}: tạo hệ thống mới với cùng thông tin" aria-label="Nhân bản ${esc(s.code)}"><i data-lucide="copy"></i>Nhân bản</button>
-        <button class="btn btn-ghost btn-sm btn-danger" type="button" data-os-del="${esc(s.id)}" title="${s.vmCount ? `Còn ${esc(s.vmCount)} VM — chuyển hoặc bỏ gán hết VM trước khi xoá` : `Xoá ${esc(s.code)}`}" aria-label="Xoá ${esc(s.code)}"><i data-lucide="trash-2"></i>Xoá</button></td>` : ''}</tr>`).join('');
+      ${osCan() ? `<td class="os-row-actions"><button class="btn btn-ghost btn-sm" type="button" data-os-clone="${esc(s.id)}" title="Nhân bản ${esc(s.code)}: tạo hệ thống mới với cùng thông tin" aria-label="Nhân bản ${esc(s.code)}"><i data-lucide="copy"></i>Nhân bản</button></td>` : ''}</tr>`).join('');
   return `<section class="panel">${osHead()}
       <div class="panel-toolbar infra-toolbar dc-filters">
         <input type="search" id="osQ" placeholder="Tìm mã, tên, dự án…" value="${esc(f.q)}" aria-label="Tìm hệ thống">
@@ -305,7 +304,7 @@ async function osOpen(id) {
   const kv = (l, v) => `<div class="sp-dl-item"><dt>${esc(l)}</dt><dd>${v}</dd></div>`;
   uiPanelDialog(`${esc(s.code)} — ${esc(s.name)}`, `
     <dl class="sp-dl">
-      ${kv('Owner', s.ownerEmail ? `${esc(s.ownerName || '')} <span class="mono">${esc(s.ownerEmail)}</span>` : uiPill('warn', 'Chưa có owner'))}
+      ${kv('Owner', s.ownerEmail ? `${esc(s.ownerName || '')} <span class="mono">${esc(s.ownerEmail)}</span>` : uiTag('Chưa có owner'))}
       ${kv('Backup', s.deputyEmail ? `${esc(s.deputyName || '')} <span class="mono">${esc(s.deputyEmail)}</span>` : '—')}${kv('Quản lý trực tiếp', esc(s.managerEmail || '—'))}
       ${kv('Support', (s.supportEmails || []).length || s.supportName ? `${esc(s.supportName || '')}${(s.supportEmails || []).map(e => ` <span class="mono">${esc(e)}</span>`).join(',')}` : '—')}
       ${s.supportContact ? kv('Liên hệ support', esc(s.supportContact)) : ''}
@@ -510,7 +509,7 @@ function osImportDialog() {
 
 function osPreviewHtml(p) {
   const c = p.counts;
-  const act = { new: uiPill('ok', 'Mới'), update: uiPill('warn', 'Cập nhật'), move: uiPill('warn', 'Chuyển hệ thống'), same: '<span class="muted-sub">Không đổi</span>' };
+  const act = { new: uiTag('Mới'), update: uiTag('Cập nhật'), move: uiTag('Chuyển hệ thống'), same: '<span class="muted-sub">Không đổi</span>' };
   return `<dl class="sp-dl">
       <div class="sp-dl-item"><dt>Hệ thống</dt><dd>${fmtInt(c.systemsNew)} mới · ${fmtInt(c.systemsUpdate)} cập nhật · ${fmtInt(c.systemsSame)} không đổi</dd></div>
       <div class="sp-dl-item"><dt>VM</dt><dd>${fmtInt(c.vmsNew)} gán mới · ${fmtInt(c.vmsMove)} chuyển hệ thống · ${fmtInt(c.vmsSame)} không đổi</dd></div>
@@ -595,8 +594,6 @@ function osBind() {
       } catch (err) { uiAlert(err.message); }
       return;
     }
-    const dl = e.target.closest('[data-os-del]');
-    if (dl) { const s = osState.list.find(x => x.id === Number(dl.dataset.osDel)); if (s) osDelete(s); return; }
     const cl = e.target.closest('[data-os-clone]');
     if (cl) { const s = osState.list.find(x => x.id === Number(cl.dataset.osClone)); if (s) osForm(s, { clone: true }); return; }
     if (e.target.closest('[data-os-bulk]')) {
@@ -812,7 +809,7 @@ function rvDetailHtml(d) {
   }).join('');
   const unowned = d.unowned.map(i => `<tr><td>${uiEntityLink('vm', i.vm, i.vcenterKey, false)}<span class="muted-sub">${esc(i.vcenterKey)}</span></td>
       <td class="mono">${esc(i.ip || '—')}</td><td>${esc(i.systemCode ? `${i.systemCode} — ${i.systemName} (chưa có owner)` : 'Chưa thuộc hệ thống')}</td>
-      <td>${i.flagged ? `${uiPill('warn', 'Nên rà')} <span class="muted-sub">${esc(i.reasons.join('; '))}</span>` : '—'}</td></tr>`).join('');
+      <td>${i.flagged ? `${uiLevelPill('warn')} <span class="muted-sub">${esc(i.reasons.join('; '))}</span>` : '—'}</td></tr>`).join('');
   return `<div class="sp-h">Kỳ ${esc(d.periodLabel)} — hạn ${esc(spDateSafe(d.dueAt))}</div>
     ${uiKpiStrip([
       { label: 'VM trong kỳ', valueHtml: `${fmtInt(c.items)}<small>VM</small>`, subHtml: `${fmtInt(c.flagged)} VM nên rà` },

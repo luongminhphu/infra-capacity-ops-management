@@ -45,8 +45,18 @@ async function renderHealthScores() {
       <p class="panel-sub">0–100 từ sự kiện và sự cố đang mở: Capacity & storage 20, Nghẽn 15, Cấu hình 10, Vòng đời 15, Backup & DR 20, Phần cứng 10, Sự cố 10.
         ≥ 85 an toàn · ≥ 70 theo dõi · ≥ 50 cảnh báo. Thấp nhất trước; bấm một dòng để xem từng điểm trừ.</p></div></div>
     ${table(d.clusters, 'cluster')}<div class="sp-h">Theo hệ thống</div>${table(d.systems, 'system')}`;
+  hsVerdictNote();
 }
 const hsState = { data: null };
+
+/* Verdict above is Capacity only; surface cluster scores worse than "ok" so the two readings do not contradict. */
+function hsVerdictNote() {
+  const el = $('#execScoreNote');
+  if (!el || !hsState.data) return;
+  const n = (lv) => hsState.data.clusters.filter(c => c.level === lv).length;
+  const [crit, bad] = [n('crit'), n('bad')];
+  el.innerHTML = crit + bad ? `Điểm sức khoẻ: ${uiNumber(crit)} cluster VƯỢT NGƯỠNG · ${uiNumber(bad)} CẢNH BÁO — <button class="link-btn" type="button" data-scroll-to="execScoreMount">xem bảng điểm</button>` : '';
+}
 
 document.addEventListener('click', (e) => {
   const row = e.target.closest('[data-hs-open]');
@@ -55,6 +65,10 @@ document.addEventListener('click', (e) => {
   const x = hsState.data[kind === 'cluster' ? 'clusters' : 'systems'][Number(i)];
   uiPanelDialog(`Điểm sức khoẻ — ${esc(kind === 'cluster' ? x.name : `${x.code} ${x.name}`)}`, hsBreakdownHtml(x),
     '<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>');
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-scroll-to]');
+  if (b) document.getElementById(b.dataset.scrollTo)?.scrollIntoView({ block: 'start' });
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.closest('[data-hs-open]')) e.target.click(); });
 

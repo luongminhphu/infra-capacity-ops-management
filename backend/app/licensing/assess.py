@@ -507,6 +507,18 @@ def _overall(res: Dict[str, Any]) -> str:
     return sts[0]
 
 
+# Engine texts (assumptions / dataGaps) are part of result_hash, so they stay as computed and are worded for people only at
+# display time (web: licensing.js::licVi — same pairs; PDF: report_license).
+DISPLAY_TEXT = (("(needs_verification)", ""), ("confidence medium/low", "độ tin cậy trung bình / thấp"),
+                ("override thủ công", "ghi đè thủ công"), ("hoặc override.", "hoặc ghi đè thủ công."), ("Rule '", "Quy tắc '"))
+
+
+def display_text(text: str) -> str:
+    for old, new in DISPLAY_TEXT:
+        text = text.replace(old, new)
+    return text.replace("  ", " ").replace(" .", ".")
+
+
 def result_hash(result: Dict[str, Any]) -> str:
     core = {k: result.get(k) for k in ("totals", "windowsServer", "vmware", "clusters")}
     return hashlib.sha256(json.dumps(core, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()[:16]

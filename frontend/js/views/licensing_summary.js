@@ -50,8 +50,9 @@ function asDraw(mount) {
       { label: 'Máy chủ vật lý', value: fmtInt(ps.total), sub: `${fmtInt(ps.virtualization)} chạy ảo hoá · ${fmtInt(ps.bareMetal)} bare-metal` },
       { label: 'Host ảo hoá', value: fmtInt(hostN), sub: Object.entries(hw.hosts).map(([p, v]) => `${AS_PLATFORM[p] || p} ${v.count}`).join(' · ') || '—' },
       { label: 'VM (bật / tổng)', value: `${fmtInt(vt.poweredOn)} / ${fmtInt(vt.total)}`, sub: `${fmtInt(vt.poweredOff)} đang tắt` },
-      { label: 'Độ phủ Sophos', value: ep.coveragePct == null ? '—' : `${uiNumber(ep.coveragePct, 1)} %`, sub: ep.configured ? `${fmtInt(ep.missing.length)} VM máy chủ thiếu agent` : 'Chưa có nguồn Sophos',
-        status: ep.missing.length ? { cls: 'bad', text: 'Cảnh báo' } : undefined },
+      { label: 'Độ phủ Sophos', value: ep.coveragePct == null ? '—' : `${uiNumber(ep.coveragePct, 1)} %`, ...(ep.configured ? { sub: `${fmtInt(ep.missing.length)} VM máy chủ thiếu agent` }
+          : { subHtml: `${uiTag('Chưa có nguồn')} <button class="link-btn" type="button" data-nav-link="set-sources">Nguồn dữ liệu</button>` }),
+        status: ep.configured && ep.missing.length ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined },
     ])}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Nhu cầu license</div>
       <p class="panel-sub">Suy ra từ dữ liệu đã thu thập, toàn tổ chức.${d.licenseOn ? '' : ' Module License đang tắt nên không so với quyền sử dụng.'}</p></div>

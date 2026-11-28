@@ -24,11 +24,11 @@ function renderSizingResult(result, payload, scroll = true) {
     const pr = r.profile;
     const failTxt = r.failure.hostsLeft ? `${szNum(r.failure.cpuPct)}% / ${szNum(r.failure.ramPct)}%` : '—';
     const failPill = r.redundancy === 0 ? uiPill('na', 'N')
-      : (!r.failure.ok ? uiPill('bad', 'Chưa đạt') : (r.failure.atLimit ? uiPill('warn', 'Theo dõi') : `${uiPill('ok', `Đạt N+${r.redundancy}`)}`));
+      : (!r.failure.ok ? uiPill('bad', 'CẢNH BÁO', `Chưa đạt N+${r.redundancy}`) : (r.failure.atLimit ? uiPill('warn', 'THEO DÕI', `Sát ngưỡng N+${r.redundancy}`) : uiPill('ok', 'AN TOÀN', `Đạt N+${r.redundancy}`)));
     const status = r.suggested ? uiPill('na', 'Tham khảo', 'Phương án tham khảo do hệ thống gợi ý')
-      : (r.recommended ? uiPill('ok', 'Đề xuất') : (r.tight ? uiPill('warn', 'Theo dõi') : `<span class="muted-sub">#${r.rank}</span>`));
+      : (r.recommended ? uiTag('Đề xuất') : (r.tight ? uiPill('warn', 'THEO DÕI', 'Phương án sát ngưỡng') : `<span class="muted-sub">#${r.rank}</span>`));
     const storageCell = local
-      ? `${szGB(r.storage.perHostNeededGB)}/host ${r.storage.ok === false ? uiPill('crit', 'thiếu đĩa') : ''}`
+      ? `${szGB(r.storage.perHostNeededGB)}/host ${r.storage.ok === false ? uiPill('crit', 'VƯỢT NGƯỠNG', 'Thiếu đĩa') : ''}`
       : '';
     return `
       <tr class="${r.recommended ? 'sz-best' : ''}${r.suggested ? ' sz-suggested' : ''}">
@@ -154,8 +154,8 @@ function renderSizingAbsorb() {
       <td><b>${esc(a.name)}</b><div class="muted-sub">${a.hostCount} host · ${a.before.poweredOnCount} VM bật</div></td>
       <td class="num">${fmtPct(a.before.cpuPct)} → <b>${fmtPct(a.after.cpuPct)}</b></td>
       <td class="num">${fmtPct(a.before.ramPct)} → <b>${fmtPct(a.after.ramPct)}</b></td>
-      <td class="num">${a.n1 ? `${fmtPct(a.n1.cpuPct)} / ${fmtPct(a.n1.ramPct)} ${a.n1.ok ? uiPill('ok', 'Đạt') : uiPill('bad', 'Không đạt')}` : '—'}</td>
-      <td>${uiPill(a.cls, SIZING_ABSORB_LABEL[a.cls])}</td>
+      <td class="num">${a.n1 ? `${fmtPct(a.n1.cpuPct)} / ${fmtPct(a.n1.ramPct)} ${a.n1.ok ? uiPill('ok', 'AN TOÀN', 'Đạt N+1') : uiPill('bad', 'CẢNH BÁO', 'Không đạt N+1')}` : '—'}</td>
+      <td>${a.cls === 'na' ? uiTag(SIZING_ABSORB_LABEL.na) : `${uiLevelPill(a.cls)}<span class="muted-sub">${esc(SIZING_ABSORB_LABEL[a.cls])}</span>`}</td>
     </tr>`).join('');
   box.innerHTML = `
     <div class="sz-section-title">Hạ tầng hiện hữu có hấp thụ được không?</div>
@@ -236,7 +236,7 @@ function sizingAdvisoryHtml(result) {
 
   return `
     <div class="sz-section-title">Phân tích tư vấn</div>
-    <div class="sz-readiness">${uiPill(rcls, rtxt)}<span class="muted-sub">${fc.critical || 0} vượt ngưỡng · ${fc.warning || 0} theo dõi · ${fc.info || 0} lưu ý · ${fc.ok || 0} đạt</span></div>
+    <div class="sz-readiness">${uiLevelPill(rcls)}<span class="muted-sub">${esc(rtxt)} · ${fc.critical || 0} vượt ngưỡng · ${fc.warning || 0} theo dõi · ${fc.info || 0} lưu ý · ${fc.ok || 0} đạt</span></div>
     ${insightTiles}
     <details class="sz-charts-fold" id="szChartsFold"><summary>Biểu đồ phân tích chi tiết</summary>
     <div class="sz-chart-grid three">
@@ -269,7 +269,7 @@ function sizingTcoHtml(best) {
   const c = best && best.advisory && best.advisory.costs;
   if (!c || !c.tco || !c.yearly || !c.yearly.length) return '';
   const m = v => (v == null ? '—' : szMoneyShort(v));
-  const z = v => (v == null ? uiPill('warn', 'chưa nhập') : (v ? szMoneyShort(v) : '<span class="sz-muted">–</span>'));
+  const z = v => (v == null ? uiTag('chưa nhập') : (v ? szMoneyShort(v) : '<span class="sz-muted">–</span>'));
   const ys = c.yearly;
   const head = `<tr><th>Thành phần</th>${ys.map(y => `<th>Năm ${y.year}</th>`).join('')}<th class="sum">Tổng ${c.years} năm</th></tr>`;
   const row = (label, cells, total, cls = '') => `<tr class="${cls}"><td>${label}</td>${cells.join('')}<td class="sum">${total}</td></tr>`;

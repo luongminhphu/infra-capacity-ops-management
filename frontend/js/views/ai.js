@@ -37,7 +37,7 @@ async function renderAiSettings(force) {
       <div><div class="eyebrow">Chi phí tháng ${esc(u.month.slice(5))}/${esc(u.month.slice(0, 4))}</div>
         <div class="ai-usage-value">${esc(aiUsd(u.costUsd))} <span class="muted-sub sr-inline">/ hạn mức ${esc(u.budgetUsd)} USD · cảnh báo ở ${esc(u.alertUsd)} USD</span></div>
         <div class="ai-bar"><span class="ai-bar-fill tone-${tone}" style="width:${pct.toFixed(1)}%"></span><span class="ai-bar-mark" style="left:${Math.min(100, u.alertUsd * 100 / Math.max(1, u.budgetUsd)).toFixed(1)}%"></span></div></div>
-      ${uiPill(d.enabled ? 'ok' : 'na', d.enabled ? 'AI đang bật' : 'AI đang tắt')}
+      ${uiTag(d.enabled ? 'AI đang bật' : 'AI đang tắt')}
     </div>
     <div class="settings-form ai-grid form-grid-aligned">
       <label class="field"><span>Nhà cung cấp</span><select id="aiProv">${opt('none', 'Không dùng AI', d.provider)}${opt('anthropic', 'Anthropic (Claude)', d.provider)}</select></label>

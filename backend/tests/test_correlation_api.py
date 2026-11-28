@@ -4,7 +4,7 @@ import datetime as dt
 
 import pytest
 
-from app.correlation.models import SerialAlias, XcheckFinding
+from app.correlation.models import SerialAlias, SerialIndex, XcheckFinding
 from app.database import SessionLocal
 from test_spend_opex import _login, admin, app_  # noqa: F401  (fixtures)
 
@@ -79,3 +79,18 @@ def test_report_pdf_and_xlsx_match_the_page(seeded, admin):
     codes = [c.value for c in wb["Phát hiện"]["A"] if c.value and "-" in str(c.value)]
     assert sorted(codes) == sorted(f["code"] for f in page["items"])
     assert admin.get("/api/correlation/devices").json()["kpi"]["findingsOpen"] == page["total"]
+
+
+def test_complete_pct_unknown_without_asset_register(seeded, admin):
+    with SessionLocal() as db:
+        db.query(SerialIndex).delete()
+        db.add(SerialIndex(serial_key="SN1", scope="device", family="virtualization", ref_type="host", ref_id="h1",
+                           first_seen=NOW, last_seen=NOW))
+        db.commit()
+    try:
+        k = admin.get("/api/correlation/devices").json()["kpi"]
+        assert (k["running"], k["completePct"]) == (1, None)      # no sổ DC source: unknown, not 0 %
+    finally:
+        with SessionLocal() as db:
+            db.query(SerialIndex).delete()
+            db.commit()

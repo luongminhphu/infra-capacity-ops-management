@@ -337,3 +337,16 @@ def test_channel_list_shows_ops_sources(app_, admin):  # noqa: F811
         db.query(SpendNotifyChannel).delete()
         db.commit()
         db.close()
+
+
+def test_vm_ip_on_incident_ci_and_inbox_events(db, monkeypatch):
+    from app import inbox
+    monkeypatch.setattr("app.vm_ip.index", lambda _db: {("g5vc", "vm-g5"): "10.5.5.5"})
+    cid = _ci(db, name="vm-g5", typ="vm", key="g5vc:vm-g5")
+    assert ev._ci_names(db, [cid])[cid] == {"id": cid, "type": "vm", "name": "vm-g5", "ip": "10.5.5.5"}
+    host = _ci(db, name="esx-g5b", typ="hypervisor_host", key="g5vc:esx-g5b")
+    assert "ip" not in ev._ci_names(db, [host])[host]
+    items = [{"events": [{"title": "vm-g5", "ci": {"type": "vm", "name": "vm-g5", "vc": "g5vc"}},
+                         {"title": "vm-x", "entity": {"type": "vm", "name": "vm-x", "vc": "g5vc"}}]}]
+    got = inbox._attach_vm_ip(db, items)[0]["events"]
+    assert [e.get("ip") for e in got] == ["10.5.5.5", None]

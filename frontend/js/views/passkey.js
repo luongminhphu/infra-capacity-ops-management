@@ -176,14 +176,14 @@ async function renderAuthSettings(force) {
   mount.innerHTML = `
     <dl class="sp-dl">
       ${kv('Chế độ đăng nhập (AUTH_MODE)', esc(st.authMode))}${kv('Tài khoản cục bộ (AUTH_LOCAL_METHOD)', esc(st.localMethod))}
-      ${kv('Entra ID', uiPill(st.entraEnabled ? 'ok' : 'na', st.entraEnabled ? 'Đang bật' : 'Tắt'))}
+      ${kv('Entra ID', uiTag(st.entraEnabled ? 'Đang bật' : 'Tắt'))}
       ${kv('URL ngoài (PUBLIC_URL)', esc(st.publicUrl || '—'))}${kv('Redirect URI', esc(st.redirectUri || '—'))}
       ${kv('Tên miền passkey (RP ID)', esc(st.rpId || '—'))}${kv('Tài khoản break-glass', esc((st.breakglass || []).join(', ') || '—'))}
       ${kv('Tài khoản & quyền', '<a href="#/settings/users" data-nav-link="set-users">Cài đặt → Người dùng &amp; quyền</a>')}
       ${kv('Request vừa rồi', esc(`${st.request.scheme}://${st.request.host || ''} · IP ${st.request.clientIp || '—'}${st.request.forwardedHost ? ' · X-Forwarded-Host ' + st.request.forwardedHost : ''}`))}
     </dl>
     <div class="sp-h">Kiểm tra cấu hình</div>
-    <ul class="home-list">${st.checks.map(c => `<li class="home-item"><div class="home-item-main">${uiPill(c.ok ? 'ok' : 'warn', c.ok ? 'Đạt' : 'Cần xem')} ${esc(c.text)}${c.fix ? `<span class="muted-sub">${esc(c.fix)}</span>` : ''}</div></li>`).join('')}</ul>
+    <ul class="home-list">${st.checks.map(c => `<li class="home-item"><div class="home-item-main">${uiLevelPill(c.ok ? 'ok' : 'warn')} ${esc(c.text)}${c.fix ? `<span class="muted-sub">${esc(c.fix)}</span>` : ''}</div></li>`).join('')}</ul>
     <details class="sp-history"><summary>Cấu hình Microsoft Entra Application Proxy</summary><div class="ap-guide">
       <ol>
         <li>Entra admin center → <b>Enterprise applications → New application → On-premises application</b>. Internal URL: địa chỉ nội bộ của ICO (vd <code>http://ico.internal:8000/</code>); External URL: <code>https://ico-&lt;tenant&gt;.msappproxy.net/</code> hoặc tên miền riêng + chứng chỉ.</li>
@@ -198,7 +198,7 @@ async function renderAuthSettings(force) {
 let usersSettingsAt = 0;
 /* Một vai trò module: chọn được, trừ tài khoản admin (toàn quyền) và vai trò lấy từ app role Entra. */
 function usersRoleCell(u, roles) {
-  if (u.isAdmin) return uiPill('ok', 'Quản trị — toàn quyền');
+  if (u.isAdmin) return uiTag('Quản trị — toàn quyền');
   const locked = u.spendRoleSource === 'entra';
   const opts = roles.map(r => `<option value="${esc(r.value)}" ${r.value === u.spendRole ? 'selected' : ''}>${esc(r.label)}</option>`).join('');
   return `<select class="select-sm" data-au-role="${esc(u.id)}" ${locked ? 'disabled' : ''} aria-label="Vai trò Chi phí của ${esc(u.username)}">${opts}</select>${locked ? '<span class="muted-sub">Từ app role Entra</span>' : ''}`;

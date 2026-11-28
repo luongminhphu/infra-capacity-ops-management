@@ -50,6 +50,12 @@
 .table-wrap{overflow-x:auto;max-width:100%;}
 .table-scroll{max-width:100%;overflow:auto;border:1px solid var(--border);border-radius:var(--radius-sm);margin-top:var(--space-3);max-height:560px;}
 .table-scroll-flat{margin-top:0;margin-bottom:var(--space-4);}
+/* Scroll shadows (pure CSS): the edge fades only while more columns are hidden on that side. */
+.table-scroll{--ts-edge:color-mix(in srgb,var(--text-primary) 22%,transparent);
+  background:linear-gradient(to right,var(--bg-surface) 30%,transparent) left center/24px 100% no-repeat local,
+    linear-gradient(to left,var(--bg-surface) 30%,transparent) right center/24px 100% no-repeat local,
+    linear-gradient(to right,var(--ts-edge),transparent) left center/10px 100% no-repeat scroll,
+    linear-gradient(to left,var(--ts-edge),transparent) right center/10px 100% no-repeat scroll;}
 .data-table th,.data-table td{border-bottom:1px solid var(--border-subtle);padding:6px var(--space-2);height:32px;text-align:left;font-size:var(--fs-caption);line-height:var(--lh-caption);white-space:nowrap;font-variant-numeric:var(--numeric-features);vertical-align:middle;}
 .data-table th{position:sticky;top:0;background:var(--bg-surface-2);text-transform:uppercase;letter-spacing:.06em;font-size:var(--fs-caption);line-height:var(--lh-micro);cursor:pointer;user-select:none;z-index:2;font-variant-numeric:normal;}
 .data-table th:hover{color:var(--text-primary);}

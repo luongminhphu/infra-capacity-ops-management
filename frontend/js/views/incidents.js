@@ -17,7 +17,7 @@ function incDuration(min) {
 
 function incCi(ci) {
   if (!ci) return '<span class="muted-sub">Không gắn CI</span>';
-  return `<a href="#/entity?type=ci&id=${encodeURIComponent(ci.id)}">${esc(ci.name)}</a>`;
+  return `<a href="#/entity?type=ci&id=${encodeURIComponent(ci.id)}">${esc(ci.name)}</a>${ci.ip ? ` <span class="muted-sub sr-inline">(${esc(ci.ip)})</span>` : ''}`;
 }
 
 async function renderIncidentsView() {
@@ -76,7 +76,7 @@ function incListHtml(list, ordered, stats) {
         <span class="hm-lv lv-${esc(i.level)}" aria-hidden="true"></span>
         <span class="hm-t">${esc(i.title)}</span>
         <span class="hm-r">${i.status !== 'open' ? `<b>${esc(INC_STATUS[i.status] || i.status)}</b>` : ''}${esc(uiDateTime(i.openedAt, 'short'))}</span>
-        <span class="hm-m">#${esc(String(i.id))} · ${esc(i.sourceLabel)} · ${esc(fmtInt(i.eventCount))} sự kiện${i.assignee ? ` · ${esc(i.assigneeName || i.assignee)}` : ''}${i.ticketRef ? ` · phiếu ${esc(i.ticketRef)}` : ''}${i.ci ? ` · ${esc(i.ci.name)}` : ''}${i.flapping ? ' · chập chờn' : ''}</span>
+        <span class="hm-m">#${esc(String(i.id))} · ${esc(i.sourceLabel)} · ${esc(fmtInt(i.eventCount))} sự kiện${i.assignee ? ` · ${esc(i.assigneeName || i.assignee)}` : ''}${i.ticketRef ? ` · phiếu ${esc(i.ticketRef)}` : ''}${i.ci ? ` · ${esc(i.ci.name)}${i.ci.ip ? ` (${esc(i.ci.ip)})` : ''}` : ''}${i.flapping ? ' · chập chờn' : ''}</span>
         <span class="sr-only">Mức ${esc((UI_LEVELS[i.level] || [])[1] || '')}</span></li>`).join('');
   }).join('');
   const month = stats.byMonth.map(m => `<tr><td>${esc(m.key.split('-').reverse().join('/'))}</td><td class="num">${uiNumber(m.incidents)}</td>
@@ -142,7 +142,7 @@ async function incSelect(id, focus, open) {
 function incEventsHtml(events, link) {
   if (!events.length) return uiEmpty('Chưa có sự kiện.');
   return `<ul class="home-list">${events.map(e => `<li class="home-item"><div class="home-item-main">
-      ${e.level ? uiLevelPill(e.level) : uiPill('ok', 'Hết')} <b>${esc(INC_TRANSITION[e.transition] || e.transition)}</b> · ${esc(e.title)}${link && e.incidentId ? ` <a href="#/incidents?id=${esc(String(e.incidentId))}">Sự cố #${esc(String(e.incidentId))}</a>` : ''}
+      ${e.level ? uiLevelPill(e.level) : uiTag('Hết')} <b>${esc(INC_TRANSITION[e.transition] || e.transition)}</b> · ${esc(e.title)}${link && e.incidentId ? ` <a href="#/incidents?id=${esc(String(e.incidentId))}">Sự cố #${esc(String(e.incidentId))}</a>` : ''}
       <p class="home-item-detail">${esc(uiDateTime(e.at, 'short'))} · ${esc(e.sourceLabel)}${e.detail ? `: ${esc(e.detail)}` : ''}</p></div></li>`).join('')}</ul>`;
 }
 
@@ -275,17 +275,17 @@ function chgFailHtml(f) {
   const t = f.total, max = Math.max(1, ...f.byHour.map(h => h.changes));
   const hours = f.byHour.map(h => `<div class="chg-hour" title="${esc(`${h.hour} giờ: ${h.changes} thay đổi, ${h.failed} gây sự cố`)}">
     <span class="chg-bar" style="height:${Math.round(h.changes * 100 / max)}%"><i style="height:${h.changes ? Math.round(h.failed * 100 / h.changes) : 0}%"></i></span><small>${h.hour}</small></div>`).join('');
-  return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Thay đổi dẫn tới sự cố</div>
+  return `<details class="panel"><summary class="panel-title">Thay đổi dẫn tới sự cố — ${uiNumber(t.failed)} / ${uiNumber(t.changes)} trong 12 tháng</summary>
     <p class="panel-sub">Thao tác có người thực hiện được tính là gây sự cố khi nó là thao tác gần nhất trên cùng đối tượng trước một sự cố mở trong ${uiNumber(f.windowHours)} giờ (không tính DRS / HA, không lan sang host / cluster, chưa tính ${uiNumber(f.windowHours)} giờ gần nhất).</p>
     ${uiKpiStrip([{ label: 'Thay đổi 12 tháng', value: uiNumber(t.changes) }, { label: 'Gây sự cố', value: uiNumber(t.failed) },
       { label: 'Tỷ lệ', value: t.pct == null ? UI_DASH : uiNumber(t.pct, 1), unit: t.pct == null ? '' : '%' }])}
     <div class="chg-fail-grid">
-      ${chgFailTable('Theo tháng', 'Tháng', f.byMonth.map(r => ({ ...r, name: `${r.month.slice(5)}/${r.month.slice(0, 4)}` })))}
+      ${chgFailTable('Theo tháng', 'Tháng', f.byMonth.filter(r => r.changes).map(r => ({ ...r, name: `${r.month.slice(5)}/${r.month.slice(0, 4)}` })))}
       ${chgFailTable('Theo loại thay đổi', 'Loại', f.byKind.map(r => ({ ...r, name: r.label })))}
       ${chgFailTable('Theo cluster (10 cao nhất)', 'Cluster', f.byCluster.map(r => ({ ...r, name: r.cluster })))}
     </div>
     <div class="muted-sub"><b>Theo giờ trong ngày (giờ Việt Nam)</b> — chiều cao = số thay đổi, phần đậm = gây sự cố</div>
-    <div class="chg-hours" role="img" aria-label="Số thay đổi theo giờ trong ngày">${hours}</div></section>`;
+    <div class="chg-hours" role="img" aria-label="Số thay đổi theo giờ trong ngày">${hours}</div></details>`;
 }
 
 async function renderChangesView() {
@@ -299,7 +299,7 @@ async function renderChangesView() {
     const [d, fail] = await Promise.all([apiRequest(`/changes?${new URLSearchParams(Object.entries(chgState).filter(([, v]) => v))}`),
       apiRequest('/changes/stats').catch(() => null)]);       // the failure panel is optional: no panel when it fails
     const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
-    mount.innerHTML = `${chgFailHtml(fail)}<section class="panel"><div class="panel-title" role="heading" aria-level="2">Nhật ký thay đổi</div>
+    mount.innerHTML = `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Nhật ký thay đổi</div>
       <p class="panel-sub">Đọc từ event vCenter (chỉ đọc). Người thực hiện là tài khoản vCenter; DRS / HA ghi là hệ thống.</p>
       <div class="form-grid-aligned">
         <label class="field"><span>Thay đổi</span><select data-chg-filter="kind">${opt('', 'Mọi loại', chgState.kind)}${d.kinds.map(k => opt(k.key, k.label, chgState.kind)).join('')}</select></label>
@@ -310,7 +310,7 @@ async function renderChangesView() {
       ${chgListHtml(d.items)}${d.truncated ? '<p class="muted-sub">Chỉ hiện 1.000 thay đổi mới nhất — thu hẹp bộ lọc.</p>' : ''}</section>
     ${d.snapshot.length ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Chỉ thấy qua so sánh snapshot</div>
       <p class="panel-sub">VM thêm / bớt / đổi cấu hình giữa hai lần đồng bộ mà không có event tương ứng (event đã quá hạn lưu của vCenter hoặc chưa đọc).</p>
-      ${chgListHtml(d.snapshot)}</section>` : ''}`;
+      ${chgListHtml(d.snapshot)}</section>` : ''}${chgFailHtml(fail)}`;
     refreshIcons();
   } catch (err) { mount.innerHTML = uiError(err.message); }
 }

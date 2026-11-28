@@ -43,7 +43,7 @@ function homeDrillHtml(i) {
   const evItem = (e) => {
     const href = homeJump(e), lv = HOME_EVENT_TEXT[e.level] ? e.level : 'na';
     const body = `<span class="hm-lv lv-${esc(lv)}" aria-hidden="true"></span><span class="sr-only">${esc(HOME_EVENT_TEXT[lv])}: </span>
-      <span class="hm-ev-t">${esc(e.title)}</span>${e.at ? `<span class="hm-ev-at">${uiDateTime(e.at, 'short')}</span>` : ''}
+      <span class="hm-ev-t">${esc(e.title)}${e.ip ? ` <span class="muted-sub">${esc(e.ip)}</span>` : ''}</span>${e.at ? `<span class="hm-ev-at">${uiDateTime(e.at, 'short')}</span>` : ''}
       ${e.detail ? `<span class="hm-ev-d">${esc(e.detail)}</span>` : ''}`;
     const card = e.ciId ? ` <a class="hm-ev-card" href="${esc(homeJump(ciLink(e.ciId)))}">Thẻ đối tượng</a>` : '';
     return `<li>${href ? `<a class="hm-ev" href="${esc(href)}">${body}</a>` : `<div class="hm-ev">${body}</div>`}${card}</li>`;
@@ -122,7 +122,7 @@ const homeNames = (n, names) => `${n ? fmtInt(n) : 'Nhiều'} đối tượng: $
   !n ? ' và các đối tượng khác' : n > 2 ? ` và ${fmtInt(n - 2)} khác` : ''}`;
 function homeRowBrief(i, context) {
   const ev = i.events || [];
-  if ((i.objects || 0) > 1 && ev.length) return homeNames(i.objects, [...new Set(ev.map(e => homeObjName(e.title)))]);   // one datastore can raise two alarms
+  if ((i.objects || 0) > 1 && ev.length) return homeNames(i.objects, [...new Set(ev.map(e => `${homeObjName(e.title)}${e.ip ? ` (${e.ip})` : ''}`))]);   // one datastore can raise two alarms
   return homeBrief(context);
 }
 function homeBrief(text) {
@@ -567,8 +567,8 @@ function agRender() {
         <select data-ag="kind" aria-label="Loại mốc">${spOptSafe('', 'Tất cả loại', agState.kind)}${Object.entries(AG_KIND).map(([k, t]) => spOptSafe(k, t, agState.kind)).join('')}</select>
         <select data-ag="days" aria-label="Khoảng thời gian">${[30, 60, 120, 180, 365].map(n => spOptSafe(n, `${n} ngày tới`, agState.days)).join('')}</select></div></div>
     ${groups.length ? groups.map(g => `<div class="sp-h">${esc(g.label)}</div><ul class="home-list">${g.items.map(i => `<li class="home-item">
-        <div class="home-item-main">${uiPill(i.tone, i.daysLeft < 0 ? `Quá ${-i.daysLeft} ngày` : i.daysLeft === 0 ? 'Hôm nay' : `Còn ${i.daysLeft} ngày`)}
-          <span class="muted-sub sr-inline">${esc(spDateSafe(i.date))} · ${esc(AG_KIND[i.kind] || i.kind)}</span>
+        <div class="home-item-main">${uiLevelPill(i.tone)}
+          <span class="muted-sub sr-inline">${i.daysLeft < 0 ? `Quá ${-i.daysLeft} ngày` : i.daysLeft === 0 ? 'Hôm nay' : `Còn ${i.daysLeft} ngày`} · ${esc(spDateSafe(i.date))} · ${esc(AG_KIND[i.kind] || i.kind)}</span>
           <a class="home-item-title" href="${esc(homeLink(i.page, i.query))}">${esc(i.title)}</a>
           ${i.detail ? `<p class="home-item-detail">${esc(i.detail)}</p>` : ''}</div></li>`).join('')}</ul>`).join('')
       : uiEmpty('Không có mốc nào trong khoảng này.')}
