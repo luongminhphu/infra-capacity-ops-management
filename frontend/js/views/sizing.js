@@ -146,6 +146,7 @@ const SIZING_PARAM_FIELDS = {
   horizon_years: 'szHorizon', license_price_per_core: 'szLicPrice', license_min_cores_per_socket: 'szLicMin', license_edition: 'szLicEdition',
   platform: 'szPlatform', tco_years: 'szTcoYears', warranty_included_years: 'szWarrantyInc', warranty_ext_mode: 'szWarrantyMode',
 };
+const SZ_QUICK_IDS = new Set(['szCpuRatio', 'szRamRatio', 'szUtil', 'szGrowth', 'szRedundancy', 'szAnnualGrowth']);
 const SIZING_DOC_FIELDS = { customerName: 'szCustomer', customerContact: 'szContact', preparedOrg: 'szPreparedOrg', preparedBy: 'szPreparedBy',
   approvedBy: 'szApprovedBy', documentCode: 'szDocCode', version: 'szVersion', versionNote: 'szVersionNote',
   inputSource: 'szInputSource', inputDate: 'szInputDate', outOfScope: 'szOutOfScope' };
@@ -478,6 +479,7 @@ function bindSizingView() {
     el.addEventListener('change', () => {
       if (id === 'szPlatform') sizingApplyPlatform(el.value);
       sizingParamsFromDom();
+      if (SZ_QUICK_IDS.has(id) && sizingState().result) szRecalcSoon();   // same inputs as "Chỉnh nhanh giả định"
       if (id === 'szWarrantyMode') sizingState().params.warranty_ext_values = [];  // amounts and % are different units
       if (id === 'szTcoYears' || id === 'szWarrantyInc' || id === 'szWarrantyMode') {
         // Let the click that triggered this change land first, then rebuild and give focus back.

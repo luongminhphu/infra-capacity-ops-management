@@ -444,13 +444,7 @@
               <div class="field"><label for="szPlatform" data-tip="Quyết định tên gọi trong báo cáo (hypervisor, HA, lưu trữ HCI, quản trị), quy tắc license và tài nguyên dành cho nền tảng. Chọn 'Trung lập' khi chưa chốt nền tảng.">Nền tảng ảo hoá</label>
                 <select id="szPlatform"><option value="vmware" selected>VMware vSphere</option><option value="nutanix">Nutanix AHV</option><option value="hyperv">Microsoft Hyper-V</option><option value="proxmox">Proxmox VE</option><option value="generic">Trung lập (chưa chốt nền tảng)</option></select>
                 <span class="logo-upload-hint" id="szPlatformHint"></span></div>
-              <div class="field"><label for="szCpuRatio" data-tip="Số vCPU cấp phát trên mỗi pCPU logic. Prod thường 2–4x, Dev/Test 4–8x.">Overcommit CPU mục tiêu (vCPU : pCPU logic)</label><input id="szCpuRatio" value="3"></div>
               <div class="field"><label for="szHt">Hệ số Hyperthreading</label><input id="szHt" value="2"></div>
-              <div class="field"><label for="szRamRatio" data-tip="1.0 = không overcommit RAM (khuyến nghị cho Prod)">Overcommit RAM mục tiêu</label><input id="szRamRatio" value="1.0"></div>
-              <div class="field"><label for="szUtil" data-tip="Chỉ quy hoạch dùng tới mức này của năng lực host; phần còn lại là headroom cho tải đột biến và vận hành.">Mức dùng tối đa mỗi host (%)</label><input id="szUtil" value="80"></div>
-              <div class="field"><label for="szGrowth" data-tip="Cộng thêm vào yêu cầu của team Dev để không phải mua lại sớm.">Dự phòng tăng trưởng (%)</label><input id="szGrowth" value="20"></div>
-              <div class="field"><label for="szRedundancy">Dự phòng hỏng hóc (N + x)</label>
-                <select id="szRedundancy"><option value="0">N (không dự phòng)</option><option value="1" selected>N + 1</option><option value="2">N + 2</option></select></div>
               <div class="field"><label for="szMinHosts">Số host tối thiểu / cluster</label><input id="szMinHosts" value="2"></div>
               <div class="field"><label for="szReserveCores" data-tip="Hypervisor và các dịch vụ nền tảng (VD: Nutanix CVM, Ceph) chiếm một phần CPU/RAM mỗi host.">Hypervisor chiếm: cores / host</label><input id="szReserveCores" value="2"></div>
               <div class="field"><label for="szReserveRam">Hypervisor chiếm: RAM GB / host</label><input id="szReserveRam" value="16"></div>
@@ -459,11 +453,22 @@
               <div class="field"><label for="szStorageOverhead" data-tip="Snapshot, swap, tăng trưởng vmdk, mức trống tối thiểu của datastore.">Overhead lưu trữ (%)</label><input id="szStorageOverhead" value="25"></div>
               <div class="field hidden" id="szProtectionField"><label for="szProtection" data-tip="vSAN FTT=1 mirror = 2.0; RAID-5 = 1.33; RAID-6 = 1.5">Hệ số bảo vệ dữ liệu (×)</label><input id="szProtection" value="2.0"></div>
             </div>
+            <details class="sz-adv-thresholds" id="szDupParams" open>
+              <summary><h4>Giả định nâng cao</h4></summary>
+              <div class="sizing-params">
+              <div class="field"><label for="szCpuRatio" data-tip="Số vCPU cấp phát trên mỗi pCPU logic. Prod thường 2–4x, Dev/Test 4–8x.">Overcommit CPU mục tiêu (vCPU : pCPU logic)</label><input id="szCpuRatio" value="3"></div>
+              <div class="field"><label for="szRamRatio" data-tip="1.0 = không overcommit RAM (khuyến nghị cho Prod)">Overcommit RAM mục tiêu</label><input id="szRamRatio" value="1.0"></div>
+              <div class="field"><label for="szUtil" data-tip="Chỉ quy hoạch dùng tới mức này của năng lực host; phần còn lại là headroom cho tải đột biến và vận hành.">Mức dùng tối đa mỗi host (%)</label><input id="szUtil" value="80"></div>
+              <div class="field"><label for="szGrowth" data-tip="Cộng thêm vào yêu cầu của team Dev để không phải mua lại sớm.">Dự phòng tăng trưởng (%)</label><input id="szGrowth" value="20"></div>
+              <div class="field"><label for="szRedundancy">Dự phòng hỏng hóc (N + x)</label>
+                <select id="szRedundancy"><option value="0">N (không dự phòng)</option><option value="1" selected>N + 1</option><option value="2">N + 2</option></select></div>
+              <div class="field"><label for="szAnnualGrowth" data-tip="Tăng trưởng tự nhiên mỗi năm, dùng cho biểu đồ dự báo nhiều năm.">Tăng trưởng hằng năm (%)</label><input id="szAnnualGrowth" value="15"></div>
+              </div>
+            </details>
             <h4 class="sz-param-group">Tư vấn &amp; chi phí</h4>
             <div class="sizing-params">
               <div class="field"><label for="szOptimize" data-tip="Cách chọn phương án đề xuất giữa các cấu hình ứng viên.">Tiêu chí chọn phương án</label>
                 <select id="szOptimize"><option value="hosts" selected>Ít host nhất, rồi chi phí</option><option value="cost">Chi phí (TCO) thấp nhất</option></select></div>
-              <div class="field"><label for="szAnnualGrowth" data-tip="Tăng trưởng tự nhiên mỗi năm, dùng cho biểu đồ dự báo nhiều năm.">Tăng trưởng hằng năm (%)</label><input id="szAnnualGrowth" value="15"></div>
               <div class="field"><label for="szHorizon" data-tip="Số năm dự báo nhu cầu host.">Kỳ dự báo (năm)</label><input id="szHorizon" value="3"></div>
               <div class="field"><label for="szLicPrice" data-tip="Đơn giá license theo core mỗi năm (VD: VMware VCF/VVF). Để trống nếu chưa có báo giá.">Đơn giá license / core / năm</label><input id="szLicPrice" placeholder="VND"></div>
               <div class="field"><label for="szLicMin" data-tip="Số core tối thiểu tính license cho mỗi CPU (VMware 16, Windows Server 8). 0 = không áp dụng.">License tối thiểu (core / CPU)</label><input id="szLicMin" value="16"></div>

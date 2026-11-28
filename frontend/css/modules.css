@@ -1038,3 +1038,16 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .chg-bar { display: flex; align-items: flex-end; width: 100%; min-height: 2px; background: var(--border-strong); border-radius: 2px 2px 0 0; overflow: hidden; }
 .chg-bar i { display: block; width: 100%; background: var(--status-crit); }
 .chg-hour small { font-size: 10px; line-height: 1.4; color: var(--text-tertiary); }
+
+/* Sizing (T-31): analysis charts fold under the verdict; the summary reads like the section titles above it. */
+.sz-charts-fold{margin:var(--space-4) 0 var(--space-3);}
+.sz-charts-fold>summary{cursor:pointer;list-style:revert;font-weight:var(--fw-semibold);color:var(--text-primary);padding:var(--space-2) 0;}
+.sz-charts-fold[open]>summary{margin-bottom:var(--space-2);}
+
+/* Capacity (T-31): unit suffix in KPI values (was inline style); host list that stands in for the bar chart at <= 480 px. */
+.kpi-unit{font-size:.6em;color:var(--text-secondary);}
+.cp-info-toggle{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-4);font-size:var(--fs-caption);color:var(--text-secondary);cursor:pointer;}
+.hu-list{display:none;list-style:none;margin:0;padding:0;}
+.hu-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-1) var(--space-3);align-items:center;padding:var(--space-2) 0;border-top:1px solid var(--border-subtle);font-size:var(--fs-caption);}
+.hu-list .hu-name{grid-column:1 / -1;overflow-wrap:anywhere;}
+@media (max-width:480px){.chart-card .chart-wrap:has(#chartHostUtil){display:none;}.hu-list{display:block;}}
