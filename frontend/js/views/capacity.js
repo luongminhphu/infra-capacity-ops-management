@@ -202,7 +202,7 @@ function renderComplianceKpis() {
   ]);
 }
 
-const cpState = { selected: '', bound: false };
+const cpState = { selected: '', bound: false, rows: [] };
 const CP_TONE = { critical: 'crit', warning: 'warn', info: 'na' };
 
 /* Findings as a list grouped by severity → detail pane (pages/danh-sach.md). Same rows / filters as before
@@ -212,6 +212,7 @@ function renderComplianceTable() {
   const list = $('#complianceList');
   if (!list) return;
   $('#complianceRowCount').textContent = `${rows.length} phát hiện`;
+  cpState.rows = rows;
   if (!rows.some(r => r.code === cpState.selected)) cpState.selected = rows.length ? rows[0].code : '';
   const groups = ['critical', 'warning', 'info'].map(sev => {
     const g = rows.filter(r => r.severity === sev);
@@ -227,13 +228,13 @@ function renderComplianceTable() {
   list.innerHTML = groups || `<li role="presentation">${uiEmpty('Không có phát hiện nào khớp bộ lọc.')}</li>`;
   const sel = list.querySelector('[aria-selected="true"]');
   if (sel) list.setAttribute('aria-activedescendant', sel.id); else list.removeAttribute('aria-activedescendant');
-  cpRenderDetail(rows);
+  cpRenderDetail();
   cpBind();
 }
 
-function cpRenderDetail(rows) {
+function cpRenderDetail() {
   const box = $('#complianceDetail');
-  const f = (rows || getFilteredCompliance()).find(r => r.code === cpState.selected);
+  const f = cpState.rows.find(r => r.code === cpState.selected);
   if (!box) return;
   if (!f) { box.innerHTML = uiEmpty('Chọn một phát hiện ở danh sách bên trái.'); return; }
   const entity = /^host_/.test(f.type) ? uiEntityLink('host', f.entity, f.vcenterKey) : /^vm_/.test(f.type) ? uiEntityLink('vm', f.entity, f.vcenterKey) : `<b>${esc(f.entity)}</b>`;

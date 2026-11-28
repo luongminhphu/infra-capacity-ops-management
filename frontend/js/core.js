@@ -211,7 +211,22 @@ function clusterLabels(groups) {
   return groups.map(g => (count.get(g.name) > 1 && g.vcenterKey ? `${g.name} · ${g.vcenterKey}` : g.name));
 }
 
+// Memo keyed on the data arrays (replaced on every load) + policy JSON; callers must not mutate the result.
+const _memo = { key: null, ref: null, vms: null, clusters: null, findings: null };
+function _memoFor() {
+  const key = JSON.stringify(appState.policy);
+  if (_memo.ref !== appState.hosts || _memo.vms !== appState.vms || _memo.key !== key) {
+    Object.assign(_memo, { ref: appState.hosts, vms: appState.vms, key, clusters: null, findings: null });
+  }
+  return _memo;
+}
+
 function buildClusterRows() {
+  const m = _memoFor();
+  return m.clusters || (m.clusters = _buildClusterRows());
+}
+
+function _buildClusterRows() {
   const groups = buildClusterGroups();
   const labels = clusterLabels(groups);
   return groups.map(({ vcenterKey, name, hosts, vms }, i) => {
@@ -293,6 +308,11 @@ function findingCode(type, cluster, entity, vcenterKey) {
 }
 
 function buildComplianceFindings() {
+  const m = _memoFor();
+  return m.findings || (m.findings = _buildComplianceFindings());
+}
+
+function _buildComplianceFindings() {
   const findings = [];
   const P = appState.policy;
 
