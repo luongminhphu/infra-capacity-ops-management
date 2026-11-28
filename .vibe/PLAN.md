@@ -114,3 +114,17 @@ Người dùng: che tên + IP khi MCP_MASK_HOSTS bật; tra IP chỉ khi tắt c
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
 | T-27 | `planning.license_need` (VMware 16 core / CPU, Windows DC 8 / CPU · 16 / máy) cho host mới dự báo; đơn giá ở tham số kế hoạch năm; dòng Capex nguồn `license` (CHECK `ck_bpl_source_v6`) | Cao (schema CHECK, tiền) | doing |
+
+# Capacity + Sizing (yêu cầu 28/11: rà UI/UX, số liệu, hiệu năng, tính năng — làm sau F11)
+Nguồn: khảo sát chỉ đọc `scratchpad/capsize/REVIEW.md` (demo 2 + 30 vCenter, parity script, ui_audit 0 lỗi).
+## Quyết định
+- D-C1: cluster định danh theo (vcenterKey, cluster) ở cả `capacity.py` và `core.js` (quy tắc 3) — hai cluster khác vCenter không chia tải. `name` giữ tên cluster (người gọi dùng), thêm `vcenterKey` + `label` ("<cluster> · <vCenter>" chỉ khi trùng tên giữa vCenter). Bộ lọc Phạm vi theo tên cluster giữ nguyên (lọc), chỉ phép gom đổi.
+- D-C2: mã đối soát cluster (CCPU / CRAM) thêm vcenterKey → mã đổi một lần; ghi trong docs + PR.
+- D-C3: mỗi PR một nhóm: A = định danh cluster (Cao), B = sửa đúng + hiệu năng + UI/UX, C = tính năng (người dùng chọn).
+## Task
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| T-28 | (PR-A) Gom cluster theo (vCenter, cluster): `capacity.build_cluster_rows` / `evaluate_ha_headroom` / finding cluster + `core.js` `buildClusterRows` / `getClusterList` / findings / HA; người dùng: inbox, report_pdf, services/entities, ask_ico, imports, sizing.js bảng hấp thụ, capacity.js (nhãn + `uiEntityLink` cluster); test parity cả danh sách phát hiện trên fixture 2 vCenter trùng tên | Cao | todo |
+| T-29 | (PR-B) Sửa đúng: glyph / nhãn mức phát hiện (warning = THEO DÕI, nhãn "sát / vượt ngưỡng"), tìm phát hiện khớp IP, lọc host ở Phát hiện, sắp NaN datastore JS = Python, nhãn KPI "Đã dùng / Tổng", Sizing: chữ TCO đúng `tco_years`, profile có VM không vừa host không được đề xuất, bảng hấp thụ đủ 4 mức theo `getStatusForPct`; test `size_profile` làm tay | TB (quy tắc 3) | todo |
+| T-30 | (PR-B) Hiệu năng: phát hiện tính một lần mỗi lần render + nhớ theo dữ liệu / bộ lọc (J/K không tính lại); `buildClusterRows` gom một lượt O(n) (cả Python); Tổng quan không gọi 2 lần | TB | todo |
+| T-31 | (PR-B) UI/UX: Sizing — kết luận hấp thụ ngay dưới "Kết quả sizing", biểu đồ phân tích gập; bỏ khối "Chỉnh nhanh giả định" trùng cột trái (giữ một nơi nhập); Capacity — biểu đồ 10 host bấm được → thẻ host, 390 px dùng danh sách; phát hiện "Thông tin" ẩn mặc định (bật được); class thay style inline | TB | todo |

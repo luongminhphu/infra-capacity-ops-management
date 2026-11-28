@@ -272,3 +272,8 @@ def test_push_annual_plan_creates_capacity_and_license_lines(app_, admin, monkey
     assert admin.post(f"/api/itsm/annual/{y}/budget").status_code == 200
     again = [l for l in admin.get(f"/api/spend/plans/{plan['id']}").json()["lines"] if l["source"] == "license"]
     assert [l["baseNet"] for l in again] == [96_000_000]
+    from app.itsm.models import ItsmYearPlan       # the frozen result would add lines to every later plan of that year
+    s = SessionLocal()
+    s.query(ItsmYearPlan).delete()
+    s.commit()
+    s.close()
