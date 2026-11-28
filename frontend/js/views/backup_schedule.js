@@ -33,7 +33,7 @@ function bkSchedule(s) {
       + (r.scheduleNotes || []).map(n => `<span class="muted-sub bk-wrap tone-warn">${esc(n)}</span>`).join('')
       + (r.calendar && Object.keys(r.calendar).length ? `<span class="muted-sub">Lịch theo ngày trong tháng: ${Object.entries(r.calendar).map(([k, c]) => `${k === 'full' ? 'Full' : 'Incr'} ngày ${[...(c.monthDays || []), ...(c.lastDayOfMonth ? ['cuối tháng'] : [])].join(', ') || (c.dates || []).join(', ')}`).join(' · ')}</span>` : '');
     const full = r.source === 'fixed' ? 'Mỗi đêm (không xét Full / Incr)' : r.fullEveryDays ? `Full mỗi ${r.fullEveryDays} ngày` : `Full ${bkDaysTxt(r.fullDays)}`;
-    const extra = [r.retentionIssues && r.retentionIssues.length ? `${uiPill('warn', 'Retention lệch', r.retentionIssues.join('; '))}` : ''].join('');
+    const extra = [r.retentionIssues && r.retentionIssues.length ? `${uiPill('warn', 'THEO DÕI', `Retention lệch: ${r.retentionIssues.join('; ')}`)}` : ''].join('');
     return `<tr><td><b>${esc(r.system)}</b> ${src}${pols}</td>
       <td class="wrap">${full}<span class="muted-sub">${r.source === 'fixed' ? '' : 'Incr ' + bkDaysTxt(r.incrDays) + ' · '}${esc(r.startTime)}→${esc(r.endTime)}${r.retentionDays ? ' · giữ Full ' + r.retentionDays + ' ngày' : ''}</span></td>
       ${cells}<td class="num"><b class="${r.compliancePct === null ? '' : r.compliancePct >= 95 ? 'tone-ok' : r.compliancePct >= 80 ? 'tone-warn' : 'tone-crit'}">${bkPct(r.compliancePct)}</b>

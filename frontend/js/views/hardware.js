@@ -78,16 +78,16 @@ function hwRender(mount) {
   /* Sources not synced yet / failing / partly read: one box, each with its state pill, sync button for the admin. */
   const issues = d.sources.filter(x => x.never || x.lastError || x.lastWarning).map(x => x.never
     ? `<li>${uiPill('na', 'Chưa đồng bộ')} <b>${esc(x.name)}</b> — chưa đọc lần nào; dữ liệu có sau vòng đồng bộ kế tiếp${uiIsAdmin() ? ' hoặc khi bấm Đồng bộ ngay' : ''}.</li>`
-    : x.lastError ? `<li>${uiPill('crit', 'Lỗi kết nối')} <b>${esc(x.name)}</b> — ${esc(uiDateTime(x.lastErrorAt, 'short'))}: ${esc(x.lastError)}${x.capturedAt ? ' Đang hiện dữ liệu lần đọc được gần nhất.' : ''}</li>`
-    : `<li>${uiPill('warn', 'Đọc thiếu')} <b>${esc(x.name)}</b> — ${esc(x.lastWarning)}</li>`).join('');
+    : x.lastError ? `<li>${uiPill('crit', 'VƯỢT NGƯỠNG', 'Lỗi kết nối')} <b>${esc(x.name)}</b> — ${esc(uiDateTime(x.lastErrorAt, 'short'))}: ${esc(x.lastError)}${x.capturedAt ? ' Đang hiện dữ liệu lần đọc được gần nhất.' : ''}</li>`
+    : `<li>${uiPill('warn', 'THEO DÕI', 'Đọc thiếu')} <b>${esc(x.name)}</b> — ${esc(x.lastWarning)}</li>`).join('');
   const notes = issues ? `<div class="insight-box hw-src-box"><ul class="hw-src-issues">${issues}</ul>
       ${uiIsAdmin() && d.sources.some(x => x.never || x.lastError) ? '<button class="btn btn-secondary btn-sm" type="button" data-hw-sync><i data-lucide="refresh-cw"></i>Đồng bộ ngay</button>' : ''}</div>` : '';
   mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${notes}
     ${uiKpiStrip([
       { label: 'Máy chủ', value: uiNumber(s.servers), sub: `${uiNumber(s.vmsOn)} VM đang chạy` },
       { label: 'Cần xử lý', value: uiNumber(s.byLevel.crit + s.byLevel.bad + s.byLevel.warn), sub: `${uiNumber(s.byLevel.crit)} vượt ngưỡng · ${uiNumber(s.byLevel.bad)} cảnh báo`,
-        status: s.byLevel.crit ? { cls: 'crit', text: 'Vượt ngưỡng' } : s.byLevel.bad ? { cls: 'bad', text: 'Cảnh báo' } : undefined },
-      { label: 'Ổ dự báo hỏng', value: uiNumber(s.disksPredictive), sub: 'SMART', status: s.disksPredictive ? { cls: 'crit', text: 'Vượt ngưỡng' } : undefined },
+        status: s.byLevel.crit ? { cls: 'crit', text: 'VƯỢT NGƯỠNG' } : s.byLevel.bad ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined },
+      { label: 'Ổ dự báo hỏng', value: uiNumber(s.disksPredictive), sub: 'SMART', status: s.disksPredictive ? { cls: 'crit', text: 'VƯỢT NGƯỠNG' } : undefined },
       { label: 'Firmware lệch', value: uiNumber(s.firmwareBehind), sub: 'so baseline OME' },
       { label: 'Hết bảo hành Dell', value: uiNumber(s.warrantyExpired), sub: `${uiNumber(s.warrantyExpiring90)} hết trong 90 ngày` },
     ])}
@@ -131,7 +131,7 @@ function hwDetailHtml(d) {
   const subs = d.subsystems.map(x => `<tr><td>${esc(x.subsystem)}</td><td>${hwLevel(x.status)}</td><td class="wrap">${esc(x.detail || '—')}</td></tr>`);
   const disks = d.disks.map(x => `<tr><td class="wrap">${esc(x.slot)}</td><td>${esc(x.model || '—')}<span class="muted-sub">${esc(x.serial || '')}</span></td>
       <td>${esc(x.media || '—')}</td><td class="num">${x.sizeGB != null ? `${uiNumber(x.sizeGB, 0)} GB` : '—'}</td>
-      <td>${x.predictiveFailure ? uiPill('crit', 'Dự báo hỏng') : hwLevel(x.status)}</td></tr>`);
+      <td>${x.predictiveFailure ? uiPill('crit', 'VƯỢT NGƯỠNG', 'Dự báo hỏng') : hwLevel(x.status)}</td></tr>`);
   const parts = d.parts.map(x => `<tr><td>${esc(x.kindText)}</td><td>${esc(x.name)}</td><td>${esc(x.model || '—')}<span class="muted-sub">${esc(x.serial || '')}</span></td>
       <td>${esc(x.detail || '—')}</td><td>${hwLevel(x.status)}</td></tr>`);
   const fwTone = { ok: 'ok', upgrade: 'warn', downgrade: 'warn', unknown: 'na' };
@@ -162,7 +162,7 @@ function hwDetailHtml(d) {
       ${table('Firmware', ['Linh kiện', 'Phiên bản', 'Baseline', 'So baseline'], fw, 'Chưa có inventory firmware.')}</section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Bảo hành Dell ↔ Opex</div>
       ${dl([['Bảo hành Dell đến', hwWarrantyCell(w)], ['Opex bảo hành', hwOpexCell(w)],
-            ['Chênh lệch', w.case ? `${uiPill(w.caseLevel === 'crit' ? 'crit' : 'warn', w.caseLabel)}<span class="muted-sub mono">${esc(w.code)}</span>` : 'Không có']])}
+            ['Chênh lệch', w.case ? `${uiLevelPill(w.caseLevel === 'crit' ? 'crit' : 'warn')}<span class="muted-sub">${esc(w.caseLabel)} · <span class="mono">${esc(w.code)}</span></span>` : 'Không có']])}
       ${table('Gói bảo hành Dell', ['Gói', 'Từ', 'Đến'], warr, 'OME chưa có dữ liệu bảo hành Dell của máy này.')}</section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Host, hệ thống và VM chạy trên máy</div>
       ${dl([['Host ảo hoá', d.hosts && d.hosts.length ? d.hosts.map(h => `${uiEntityLink('host', h.name, h.vcenterKey, false)}${h.matchedBy === 'hostname' ? ' ' + uiTag('ghép theo tên') : ''}`).join(', ') : 'Không có (bare-metal)'],

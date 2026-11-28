@@ -46,7 +46,7 @@ async function renderOwnerPortal() {
   const reviews = (opState.reviews || []).map(r => `<li class="home-item"><div class="home-item-main">
       <a class="home-item-title" href="#/owner/review/${esc(r.id)}">Rà soát ${esc(r.periodLabel)} — ${fmtInt(r.decided)} / ${fmtInt(r.items)} VM đã xác nhận</a>
       <p class="home-item-detail">${r.status === 'open' ? `Hạn ${esc(spDateSafe(r.dueAt))}` : 'Đã đóng'}</p></div>
-      ${r.status === 'open' && r.decided < r.items ? uiPill('warn', 'Cần xác nhận') : uiPill('ok', r.status === 'open' ? 'Đã xác nhận đủ' : 'Đã đóng')}</li>`).join('');
+      ${r.status === 'open' && r.decided < r.items ? uiPill('warn', 'THEO DÕI', 'Cần xác nhận') : uiTag(r.status === 'open' ? 'Đã xác nhận đủ' : 'Đã đóng')}</li>`).join('');
   mount.innerHTML = `
     ${reviews ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Rà soát định kỳ</div><ul class="home-list">${reviews}</ul></section>` : ''}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Hệ thống của bạn (${fmtInt(opState.systems.length)})</div>
@@ -122,7 +122,7 @@ function orvRender() {
     return `<article class="orv-card${i.flagged ? ' is-flagged' : ''}" data-orv-item="${esc(i.id)}">
       <div class="orv-head">${edit ? `<input type="checkbox" class="orv-pick" data-orv-sel="${esc(i.id)}"${orvState.sel.has(i.id) ? ' checked' : ''} aria-label="Chọn ${esc(i.vm)}">` : ''}
         <div class="orv-title"><b>${esc(i.vm)}</b><span class="muted-sub">IP ${esc(i.ip || '—')} · ${esc(i.systemCode || '—')} · ${esc(i.vcenterKey)}</span></div>
-        ${i.decision ? uiPill('ok', label[i.decision] || i.decision) : uiPill('warn', 'Chưa xác nhận')}</div>
+        ${i.decision ? uiTag(label[i.decision] || i.decision) : uiPill('warn', 'THEO DÕI', 'Chưa xác nhận')}</div>
       <p class="orv-meta">${esc(uiNumber(s.vcpu))} vCPU · ${esc(uiNumber(s.ramGB))} GB RAM · ${esc(uiNumber(s.diskProvGB))} GB disk${s.poweredOn === false ? ' · đang tắt' : ''}</p>
       ${i.flagged ? `<p class="orv-reason">${uiTag('Nên rà')} ${esc(i.reasons.join('; '))}</p>` : ''}
       ${edit ? `<div class="orv-form">
@@ -136,7 +136,7 @@ function orvRender() {
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Rà soát ${esc(d.periodLabel)}</div>
       <p class="panel-sub">${edit ? `Xác nhận từng VM trước <b>${esc(spDateSafe(d.dueAt))}</b>: còn dùng, thu hồi, giảm cấu hình, chuyển owner hoặc không phải của bạn.`
         : 'Kỳ rà soát đã đóng — quyết định còn thiếu do team hạ tầng xác nhận.'}</p>
-      <p class="orv-progress">${uiPill(done === d.items.length ? 'ok' : 'warn', `${fmtInt(done)} / ${fmtInt(d.items.length)} VM đã xác nhận`)}</p>
+      <p class="orv-progress">${uiTag(`${fmtInt(done)} / ${fmtInt(d.items.length)} VM đã xác nhận`)}</p>
       ${edit ? `<div class="orv-bulk" id="orvBulk"></div>` : ''}
       <p class="criteria-status" id="orvMsg" role="status"></p></section>
     <div class="orv-list">${cards || uiEmpty('Không có VM nào trong kỳ này.')}</div>`;

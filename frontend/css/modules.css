@@ -1072,3 +1072,9 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 
 /* Sizing: scroll / focus target after "Tính sizing" lands below the sticky page header (T-35). */
 #szVerdict{scroll-margin-top:var(--space-8);}
+
+/* What-if: spacing / scroll helpers that replaced inline style (T-37). */
+.wi-note{margin-top:var(--space-2);}
+.wi-time{color:var(--text-tertiary);margin-top:2px;}
+.wi-scroll{margin-top:var(--space-3);max-height:260px;overflow:auto;}
+.wi-scroll-tall{max-height:280px;}

@@ -59,7 +59,7 @@ function bkRpChain(cal) {
   const p = run && bkRpPoints(cal).find(x => x.at === run.at);
   if (!p) return uiNote('Chọn một ngày trên lịch để xem cần những bản backup nào.');
   const chain = (p.chain || []).map(c => `${bkRpKind(c)} ${uiDateTime(c.at, 'date')} (${uiNumber(c.sizeGB, 1)} GB)`).join(' + ');
-  return `${uiPill(p.restorable ? 'ok' : 'crit', p.restorable ? 'Restore được' : 'Không restore được')}
+  return `${uiLevelPill(p.restorable ? 'ok' : 'crit')} <b>${p.restorable ? 'Restore được' : 'Không restore được'}</b>
     <p><b>${uiDateTime(p.at)}</b> · ${esc(p.policy || '—')} / ${esc(p.schedule || '—')}</p>
     <p>${p.restorable ? `Cần ${p.images} image: ${esc(chain)}. Đọc ${uiNumber(p.readGB, 1)} GB.`
       : 'Một bản trong chuỗi (Full gốc hoặc Incremental trước đó) đã hết hạn, nên không ghép được bản khôi phục.'}</p>

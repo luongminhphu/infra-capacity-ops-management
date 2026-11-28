@@ -25,16 +25,16 @@ async function renderEndpointView() {
   }
   epState.data = d;
   const k = d.kpi;
-  const errs = d.sources.filter(s => s.lastError).map(s => `<li>${uiPill('crit', 'Lỗi kết nối')} <b>${esc(s.name)}</b> — ${esc(s.lastError)}</li>`).join('');
+  const errs = d.sources.filter(s => s.lastError).map(s => `<li>${uiPill('crit', 'VƯỢT NGƯỠNG', 'Lỗi kết nối')} <b>${esc(s.name)}</b> — ${esc(s.lastError)}</li>`).join('');
   mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${errs ? `<div class="insight-box"><ul class="hw-src-issues">${errs}</ul></div>` : ''}
     ${uiKpiStrip([
       { label: 'Độ phủ VM máy chủ', value: k.coveragePct == null ? '—' : `${uiNumber(k.coveragePct)} %`, sub: `${uiNumber(k.vmsMissing)} VM thiếu agent`,
-        status: k.vmsMissing ? { cls: 'bad', text: 'Cảnh báo' } : undefined },
+        status: k.vmsMissing ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined },
       { label: 'Agent', value: uiNumber(k.endpoints), sub: `${uiNumber(k.stale)} mất liên lạc > 7 ngày` },
       { label: 'Không khoẻ', value: uiNumber(k.unhealthy), sub: `${uiNumber(k.tamperOff)} tắt tamper protection`,
-        status: k.unhealthy ? { cls: 'bad', text: 'Cảnh báo' } : undefined },
+        status: k.unhealthy ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined },
       { label: 'Cảnh báo 7 ngày', value: uiNumber(k.alerts7d), sub: `${uiNumber(k.alertsHigh)} mức cao / 30 ngày`,
-        status: k.alertsHigh ? { cls: 'crit', text: 'Vượt ngưỡng' } : undefined },
+        status: k.alertsHigh ? { cls: 'crit', text: 'VƯỢT NGƯỠNG' } : undefined },
     ])}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">VM máy chủ chưa có agent (${fmtInt(d.missing.length)})</div>
       <p class="panel-sub">VM Windows / Linux đang chạy quá 7 ngày, không phải appliance, không khớp agent Sophos nào (quy tắc P01).</p></div>

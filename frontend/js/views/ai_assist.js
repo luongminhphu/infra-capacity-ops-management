@@ -52,7 +52,7 @@ async function aiInvoiceRead(btn) {
     return `<div class="home-ai">
       <div class="home-brief-head"><span class="eyebrow">Đối chiếu hoá đơn ${esc(inv.invoiceSerial || '')} ${esc(inv.invoiceNo || '')}</span>
         <span class="muted-sub sr-inline">AI đọc hoá đơn${inv.cached ? ' · dùng lại' : ''}; hệ thống đối chiếu — tick hồ sơ sau khi kiểm tra</span></div>
-      <p>${uiPill(r.ok ? 'ok' : 'warn', r.ok ? 'Không thấy lệch' : 'Có điểm cần xem')} ${esc(inv.sellerName || '')} · MST ${esc(inv.sellerTaxCode || '—')} · ngày ${esc(inv.invoiceDate || '—')}</p>
+      <p>${(r.ok ? uiPill('ok', 'AN TOÀN', 'Không thấy lệch') : uiPill('warn', 'THEO DÕI', 'Có điểm cần xem'))} ${esc(inv.sellerName || '')} · MST ${esc(inv.sellerTaxCode || '—')} · ngày ${esc(inv.invoiceDate || '—')}</p>
       <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Kiểm tra</th><th>Trên hoá đơn</th><th>Hệ thống</th><th>Kết quả</th></tr></thead><tbody>
         ${r.checks.map(c => `<tr><td>${esc(c.label)}</td><td class="num">${val(c.invoice)}</td><td class="num">${val(c.expected)}</td>
           <td>${uiPill(...(AI_CHECK[c.status] || AI_CHECK.na))}<span class="muted-sub">${esc(c.note)}</span></td></tr>`).join('')}</tbody></table></div></div>`;

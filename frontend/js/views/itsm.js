@@ -70,7 +70,7 @@ function itsmDetailHtml(r) {
       <p class="panel-sub">${esc(r.requester || '—')} · ${esc(r.requesterEmail || '')} · ${esc(r.department || '')} · ${esc(r.status || '')}</p></div>
       <div class="panel-toolbar">${r.sdpUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(r.sdpUrl)}" target="_blank" rel="noopener noreferrer">Mở trên ServiceDesk</a>` : ''}
         <button class="btn btn-ghost btn-sm" type="button" data-itsm-back>Danh sách yêu cầu</button></div></div>
-      ${r.project === null ? '' : enDl([['Dự án', esc(r.project)], ['Hệ thống', r.system ? `${esc(r.system.name)} <span class="muted-sub mono">${esc(r.system.code)}</span>` : uiPill('warn', 'Chưa khớp hệ thống')],
+      ${r.project === null ? '' : enDl([['Dự án', esc(r.project)], ['Hệ thống', r.system ? `${esc(r.system.name)} <span class="muted-sub mono">${esc(r.system.code)}</span>` : uiPill('warn', 'THEO DÕI', 'Chưa khớp hệ thống')],
               ['VM', r.vms.length ? r.vms.map(v => `${uiEntityLink('vm', v.vm, v.vcenterKey, false)} <span class="muted-sub mono sr-inline">${esc(v.ip || '—')}</span>${v.match === 'weak' ? ' ' + uiTag('tên ngắn') : ''}${v.retired ? ' ' + uiTag('đã gỡ') : ''}`).join(', ') : '—']])}
       <p>${uiPill(ITSM_STATUS_TONE[r.parseStatus] || 'na', r.reviewedAt ? `Đã duyệt bởi ${r.reviewedBy}` : r.parseLabel)}
         ${r.confidence !== null && r.confidence !== undefined ? `<span class="muted-sub sr-inline">độ tin cậy ${uiNumber(r.confidence * 100)}%</span>` : ''}</p></section>
@@ -161,7 +161,7 @@ function itsmProjectsHtml(d) {
   };
   const rows = d.projects.map(p => `<tr><td><b>${esc(p.project)}</b><span class="muted-sub">${uiNumber(p.requests)} yêu cầu</span></td>
       <td>${uiIsAdmin() ? pick(p) : (p.system ? esc(`${p.system.code} — ${p.system.name}`) : '—')}</td>
-      <td>${p.system ? uiTag(how[p.how]) : p.suggestions.length ? uiPill('warn', 'Có gợi ý') : uiPill('na', 'Chưa khớp')}</td></tr>`).join('');
+      <td>${p.system ? uiTag(how[p.how]) : p.suggestions.length ? uiTag('Có gợi ý') : uiPill('na', 'Chưa khớp')}</td></tr>`).join('');
   return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Dự án → hệ thống</div>
       <p class="panel-sub">Dự án trùng mã / tên hệ thống được ghép tự động. Dự án khác chọn hệ thống một lần, các yêu cầu sau dùng lại. VM tạo theo yêu cầu đã ghép hệ thống được gán owner tự động (ưu tiên thấp nhất, không đè gán tay).</p>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Dự án</th><th>Hệ thống</th><th>Ghép</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;

@@ -142,7 +142,7 @@ async function incSelect(id, focus, open) {
 function incEventsHtml(events, link) {
   if (!events.length) return uiEmpty('Chưa có sự kiện.');
   return `<ul class="home-list">${events.map(e => `<li class="home-item"><div class="home-item-main">
-      ${e.level ? uiLevelPill(e.level) : uiPill('ok', 'Hết')} <b>${esc(INC_TRANSITION[e.transition] || e.transition)}</b> · ${esc(e.title)}${link && e.incidentId ? ` <a href="#/incidents?id=${esc(String(e.incidentId))}">Sự cố #${esc(String(e.incidentId))}</a>` : ''}
+      ${e.level ? uiLevelPill(e.level) : uiTag('Hết')} <b>${esc(INC_TRANSITION[e.transition] || e.transition)}</b> · ${esc(e.title)}${link && e.incidentId ? ` <a href="#/incidents?id=${esc(String(e.incidentId))}">Sự cố #${esc(String(e.incidentId))}</a>` : ''}
       <p class="home-item-detail">${esc(uiDateTime(e.at, 'short'))} · ${esc(e.sourceLabel)}${e.detail ? `: ${esc(e.detail)}` : ''}</p></div></li>`).join('')}</ul>`;
 }
 

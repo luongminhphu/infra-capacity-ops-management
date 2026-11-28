@@ -127,7 +127,7 @@ function renderSimHistory() {
     <div class="sim-log-item">
       <strong>${esc(h.title)}</strong> · ${esc(h.cluster)}<br>
       CPU ${fmtPct(h.before.cpuPct)} → ${fmtPct(h.after.cpuPct)} · RAM ${fmtPct(h.before.ramPct)} → ${fmtPct(h.after.ramPct)}
-      <div style="color:var(--text-tertiary);margin-top:.2rem;">${formatReportTime(h.time)}</div>
+      <div class="wi-time">${formatReportTime(h.time)}</div>
     </div>
   `).join('');
 }
@@ -198,7 +198,7 @@ function renderAddHostForm(cluster, area, opts) {
     const after = modelWithOverrides(cluster, { addHosts });
     const totalCores = addHosts.reduce((a,h)=>a+h.cores,0), totalRam = addHosts.reduce((a,h)=>a+h.ramGB,0);
     const extra = addHosts.length > 1
-      ? `<p class="panel-sub" style="margin-top:.5rem;">Thêm ${addHosts.length} host mới: tổng +${fmtInt(totalCores)} cores, +${fmtNum(totalRam,0)} GB RAM.</p>`
+      ? `<p class="panel-sub wi-note">Thêm ${addHosts.length} host mới: tổng +${fmtInt(totalCores)} cores, +${fmtNum(totalRam,0)} GB RAM.</p>`
       : '';
     renderSimResult(cluster, before, after, extra, addHosts.length > 1 ? `Thêm host (${addHosts.length} host)` : 'Thêm host');
   };
@@ -277,7 +277,7 @@ function renderAddVmForm(cluster, area) {
     const after = modelWithOverrides(cluster, { addVms });
     const totalVcpu = addVms.reduce((a,v)=>a+v.vcpu,0), totalRam = addVms.reduce((a,v)=>a+v.ramGB,0);
     const groupSummary = rows.map(r => `${Math.round(r.count)}× (${fmtNum(r.vcpu,0)} vCPU/${fmtNum(r.ramGB,0)}GB)`).join(', ');
-    const extra = `<p class="panel-sub" style="margin-top:.5rem;">Thêm ${addVms.length} VM mới từ ${rows.length} nhóm [${esc(groupSummary)}], tổng +${fmtInt(totalVcpu)} vCPU, +${fmtNum(totalRam,0)} GB RAM.</p>`;
+    const extra = `<p class="panel-sub wi-note">Thêm ${addVms.length} VM mới từ ${rows.length} nhóm [${esc(groupSummary)}], tổng +${fmtInt(totalVcpu)} vCPU, +${fmtNum(totalRam,0)} GB RAM.</p>`;
     renderSimResult(cluster, before, after, extra, rows.length > 1 ? `Thêm VM (${rows.length} nhóm, ${addVms.length} VM)` : 'Thêm VM');
   };
 }
@@ -341,15 +341,15 @@ function buildUpgradeExtra(cluster, hosts, upgradeHosts, addHosts) {
       <td class="mono">${rc ? (u.ramGB > h.ramGB ? '+' : '') + fmtNum(u.ramGB - h.ramGB, 0) + ' GB' : '—'}</td></tr>`;
   }).join('');
   return `
-    <div class="table-wrap" style="margin-top:.75rem;max-height:260px;overflow:auto;">
+    <div class="table-wrap wi-scroll">
       <table class="data-table">
         <thead><tr><th>Host</th><th>CPU cores</th><th>RAM</th><th>Δ cores</th><th>Δ RAM</th></tr></thead>
         <tbody>${rows}${addRows}</tbody>
       </table>
     </div>
-    <p class="panel-sub" style="margin-top:.5rem;">${combinedLine}Nâng cấp <strong>${changed.length}/${hosts.length}</strong> host hiện hữu: <strong>${dCores >= 0 ? '+' : ''}${fmtInt(dCores)} cores</strong>, <strong>${dRam >= 0 ? '+' : ''}${fmtNum(dRam, 0)} GB RAM</strong>
+    <p class="panel-sub wi-note">${combinedLine}Nâng cấp <strong>${changed.length}/${hosts.length}</strong> host hiện hữu: <strong>${dCores >= 0 ? '+' : ''}${fmtInt(dCores)} cores</strong>, <strong>${dRam >= 0 ? '+' : ''}${fmtNum(dRam, 0)} GB RAM</strong>
       — tương đương ${fmtNum(eqCpu, 1)} host (CPU) / ${fmtNum(eqRam, 1)} host (RAM) so với host trung bình hiện có (${fmtInt(avgCores)} cores / ${fmtInt(avgRam)} GB).
-      N+1 sau thay đổi (mất ${biggest ? esc(biggest.host) : 'host lớn nhất'}): <strong style="color:${n1Ok ? 'var(--status-ok)' : 'var(--status-crit)'}">${n1Ok ? 'Đạt' : 'Không đạt'}</strong>
+      N+1 sau thay đổi (mất ${biggest ? esc(biggest.host) : 'host lớn nhất'}): ${n1Ok ? uiPill('ok', 'AN TOÀN', 'Đạt N+1') : uiPill('crit', 'VƯỢT NGƯỠNG', 'Không đạt N+1')}
       (CPU ${fmtPct(n1.cpuPct)} · RAM ${fmtPct(n1.ramPct)}). ${addHosts.length ? 'Host mới làm tăng số host nên cải thiện dự phòng N+1; phần nâng cấp tại chỗ chỉ tăng năng lực.' : 'Lưu ý: nâng cấp tại chỗ không tăng số host nên không cải thiện dự phòng N+1.'} Cần xác nhận slot DIMM / socket CPU còn trống và downtime bảo trì từng host.</p>`;
 }
 
@@ -384,7 +384,7 @@ function renderUpgradeHostForm(cluster, area, opts) {
       <div class="field"><label>RAM</label><select id="upgRamMode">${modeOpts(u.ramMode, 'GB/host', 'GB/host')}</select></div>
       <div class="field"><label>Giá trị RAM</label><input id="upgRamVal" value="${esc(u.ramVal)}" ${u.ramMode === 'keep' ? 'disabled' : ''}></div>
     </div>
-    <div class="table-wrap" style="margin-top:.75rem;max-height:280px;overflow:auto;">
+    <div class="table-wrap wi-scroll wi-scroll-tall">
       <table class="data-table">
         <thead><tr><th><input type="checkbox" id="upgSelectAll" ${u.selected.size === hosts.length ? 'checked' : ''} title="Chọn tất cả"></th><th>Host</th><th>CPU cores (→ sau)</th><th>RAM (→ sau)</th><th>VM bật</th></tr></thead>
         <tbody>${preview}</tbody>
@@ -496,7 +496,7 @@ function renderSimForm() {
     $('#btnRunDecom').onclick = () => {
       const before = baseModelForCluster(cluster);
       const after = modelWithOverrides(cluster, { removeVmNames: idleVms.map(v => v.vm) });
-      renderSimResult(cluster, before, after, `<p class="panel-sub" style="margin-top:.5rem;">Giải phóng ${fmtNum(idleVms.reduce((a,v)=>a+v.diskProvGB,0),0)} GB storage provisioned.</p>`, 'Decommission Idle VM');
+      renderSimResult(cluster, before, after, `<p class="panel-sub wi-note">Giải phóng ${fmtNum(idleVms.reduce((a,v)=>a+v.diskProvGB,0),0)} GB storage provisioned.</p>`, 'Decommission Idle VM');
     };
   }
 }
@@ -518,7 +518,7 @@ function runScenarioTemplate(id) {
     eff.vms = eff.vms.map(v => (inCluster(v, cluster) && !v.isPoweredOn) ? { ...v, isPoweredOn: true, powerState: 'Powered On' } : v);
     after = buildCapacityModel(eff.hosts.filter(h => inCluster(h, cluster)), eff.vms.filter(v => inCluster(v, cluster)));
     title = 'Kịch bản: Diễn tập DR (bật toàn bộ VM tắt)';
-    extra = `<p class="panel-sub" style="margin-top:.5rem;">Kích hoạt ${offVms.length} VM đang tắt.</p>`;
+    extra = `<p class="panel-sub wi-note">Kích hoạt ${offVms.length} VM đang tắt.</p>`;
   } else if (id === 'lostHost') {
     const hosts = appState.hosts.filter(h => inCluster(h, cluster));
     if (!hosts.length) return;
@@ -531,7 +531,7 @@ function runScenarioTemplate(id) {
     const { h: biggest, m: worst } = losses.reduce((a, b) => worstPct(b.m) > worstPct(a.m) ? b : a);
     after = worst;
     title = `Kịch bản: Mất 1 host (${esc(biggest.host)})`;
-    extra = `<p class="panel-sub" style="margin-top:.5rem;">Kiểm tra N+1: cluster có chịu được mất host lớn nhất (${fmtInt(biggest.cores)} cores, ${fmtNum(biggest.ramGB,0)} GB) không.</p>`;
+    extra = `<p class="panel-sub wi-note">Kiểm tra N+1: cluster có chịu được mất host lớn nhất (${fmtInt(biggest.cores)} cores, ${fmtNum(biggest.ramGB,0)} GB) không.</p>`;
   } else if (id === 'migration') {
     const rows = buildClusterRows();
     const sortedByCpu = [...rows].sort((a,b) => (b.model.cpuPct||0) - (a.model.cpuPct||0));
@@ -547,7 +547,7 @@ function runScenarioTemplate(id) {
     after = buildCapacityModel(eff.hosts.filter(h => same(h, target)), eff.vms.filter(v => same(v, target)));
     const beforeTarget = buildCapacityModel(appState.hosts.filter(h => same(h, target)), appState.vms.filter(v => same(v, target)));
     title = `Kịch bản: di chuyển VM ${esc(highest.label)} → ${esc(lowest.label)}`;
-    extra = `<p class="panel-sub" style="margin-top:.5rem;">Di chuyển ${moveCount} VM từ cluster tải cao nhất (${esc(highest.label)}) sang cluster tải thấp nhất (${esc(lowest.label)}). Kết quả hiển thị cho cluster ${esc(target.label)}.</p>`;
+    extra = `<p class="panel-sub wi-note">Di chuyển ${moveCount} VM từ cluster tải cao nhất (${esc(highest.label)}) sang cluster tải thấp nhất (${esc(lowest.label)}). Kết quả hiển thị cho cluster ${esc(target.label)}.</p>`;
     const targetCluster = target.label;
     renderSimResult(targetCluster, beforeTarget, after, extra, title);
     return;
@@ -556,14 +556,14 @@ function runScenarioTemplate(id) {
     const idleVms = appState.vms.filter(v => inCluster(v, cluster) && ((v.isPoweredOn && isFinite(v.lastActivityDays) && v.lastActivityDays >= P.idleDays) || (!v.isPoweredOn && isFinite(v.powerOffDays) && v.powerOffDays >= P.idleDays)));
     after = modelWithOverrides(cluster, { removeVmNames: idleVms.map(v => v.vm) });
     title = 'Kịch bản: Tối ưu chi phí (decommission idle/off)';
-    extra = `<p class="panel-sub" style="margin-top:.5rem;">Loại bỏ ${idleVms.length} VM idle/tắt lâu, giải phóng ${fmtNum(idleVms.reduce((a,v)=>a+v.diskProvGB,0),0)} GB storage.</p>`;
+    extra = `<p class="panel-sub wi-note">Loại bỏ ${idleVms.length} VM idle/tắt lâu, giải phóng ${fmtNum(idleVms.reduce((a,v)=>a+v.diskProvGB,0),0)} GB storage.</p>`;
   } else if (id === 'expansion') {
     const hosts = appState.hosts.filter(h => inCluster(h, cluster));
     const avgCores = hosts.length ? hosts.reduce((a,h)=>a+h.cores,0)/hosts.length : 32;
     const avgRam = hosts.length ? hosts.reduce((a,h)=>a+h.ramGB,0)/hosts.length : 256;
     after = modelWithOverrides(cluster, { addHosts: [{ cluster, host: 'EXPANSION-HOST', cores: Math.round(avgCores), ramGB: Math.round(avgRam) }] });
     title = 'Kịch bản: Kế hoạch mở rộng (+1 host trung bình)';
-    extra = `<p class="panel-sub" style="margin-top:.5rem;">Host mới: ${fmtInt(avgCores)} cores, ${fmtInt(avgRam)} GB RAM (trung bình hosts hiện có).</p>`;
+    extra = `<p class="panel-sub wi-note">Host mới: ${fmtInt(avgCores)} cores, ${fmtInt(avgRam)} GB RAM (trung bình hosts hiện có).</p>`;
   } else if (id === 'hostUpgrade') {
     const hosts = appState.hosts.filter(h => inCluster(h, cluster));
     if (!hosts.length) return;

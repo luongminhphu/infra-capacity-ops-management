@@ -35,10 +35,10 @@ function renderLicHardware() {
       <td>${esc(models)}</td><td>${esc(versions)}</td>
       <td class="num">${g.hosts.length}</td><td class="num">${licNum(sum('sockets'))}</td><td class="num"><b>${licNum(sum('cores'))}</b></td>
       <td class="num">${licNum(sum('threads'))}</td><td class="num">${licNum(sum('ramGB'))}</td><td class="num">${licNum(sum('vmCount'))}</td>
-      <td>${ha ? uiPill('ok', 'HA') : uiPill('na', 'HA tắt')} ${drs ? uiPill('ok', 'DRS') : uiPill('na', 'DRS tắt')}</td>
+      <td>${ha ? uiTag('HA') : uiTag('HA tắt')} ${drs ? uiTag('DRS') : uiTag('DRS tắt')}</td>
     </tr>`;
     const hostRows = open ? g.hosts.map(h => `<tr class="lic-host-row">
-      <td class="lic-indent">${uiEntityLink('host', h.host, h.vcenterKey, false)}${h.flags?.length ? ` ${uiPill('warn', 'giả định', h.flags.join(', '))}` : ''}</td>
+      <td class="lic-indent">${uiEntityLink('host', h.host, h.vcenterKey, false)}${h.flags?.length ? ` ${uiTag('giả định', h.flags.join(', '))}` : ''}</td>
       <td>${esc(h.vendor || '')} ${esc(h.model || '—')}<div class="muted-sub">${esc(h.cpuModel || '')}</div></td>
       <td>${esc(h.esxiVersion || '—')}${h.esxiBuild ? `<div class="muted-sub">build ${esc(h.esxiBuild)}</div>` : ''}</td>
       <td class="num">1</td><td class="num">${licNum(h.sockets)}</td><td class="num"><b>${licNum(h.cores)}</b></td>

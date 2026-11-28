@@ -35,9 +35,9 @@ function dcKpis(s, d) {
   return uiKpiStrip([
     { label: 'Thiết bị đang dùng', valueHtml: `${fmtInt(active)}<small>thiết bị</small>`, subHtml: `${fmtInt(s.removed - (s.transferred || 0))} đã thanh lý${s.transferred ? ` · ${fmtInt(s.transferred)} luân chuyển HN` : ''} · ${fmtInt(s.linked)} có hợp đồng ghép SN` },
     { label: `Dùng từ ${limit} năm`, valueHtml: `${fmtInt(s.ge5)}<small>thiết bị</small>`, subHtml: `${fmtInt(s.crit)} không còn bảo hành phần cứng`,
-      status: s.crit ? { cls: 'crit', text: `${fmtInt(s.crit)} VƯỢT NGƯỠNG` } : s.ge5 ? { cls: 'bad', text: 'Lập kế hoạch thay thế' } : { cls: 'ok', text: 'AN TOÀN' } },
+      status: s.crit ? { cls: 'crit', text: 'VƯỢT NGƯỠNG' } : s.ge5 ? { cls: 'bad', text: 'CẢNH BÁO' } : { cls: 'ok', text: 'AN TOÀN' } },
     { label: '3 – 5 năm', valueHtml: `${fmtInt(s['3to5'])}<small>thiết bị</small>`, subHtml: `${fmtInt(s.warn)} sắp đủ ${limit} năm hoặc hết bảo hành / license`,
-      status: s.warn ? { cls: 'warn', text: `${fmtInt(s.warn)} THEO DÕI` } : null },
+      status: s.warn ? { cls: 'warn', text: 'THEO DÕI' } : null },
     { label: '≤ 3 năm', valueHtml: `${fmtInt(s.le3)}<small>thiết bị</small>`, subHtml: s.unknown ? `${fmtInt(s.unknown)} thiết bị chưa có ngày đưa vào dùng` : 'Trong vòng đời' },
     { label: 'Bảo hành phần cứng', valueHtml: `${fmtInt(s.hwActive)}<small>/ ${fmtInt(s.hwActive + s.hwExpired + s.hwNone)}</small>`,
       subHtml: `${fmtInt(s.hwExpired)} hết hạn · ${fmtInt(s.hwNone)} chưa ghép Opex${s.noCover ? ` · ${fmtInt(s.noCover)} không mua bảo hành` : ''}` },
@@ -331,7 +331,7 @@ function dcImportDialog() {
 
 function dcPreviewHtml(p) {
   const c = p.counts;
-  const act = { new: uiPill('ok', 'Mới'), update: uiPill('warn', 'Cập nhật'), same: '<span class="muted-sub">Không đổi</span>' };
+  const act = { new: uiTag('Mới'), update: uiTag('Cập nhật'), same: '<span class="muted-sub">Không đổi</span>' };
   const list = (title, arr, fn) => arr.length ? `<details class="dc-issues"><summary>${esc(title)} (${fmtInt(arr.length)})</summary><ul>${arr.map(x => `<li>${fn(x)}</li>`).join('')}</ul></details>` : '';
   return `<dl class="sp-dl">
       <div class="sp-dl-item"><dt>Sheet</dt><dd>${p.sheets.map(s => `${esc(s.name)} (${fmtInt(s.rows)})`).join(' · ')}</dd></div>

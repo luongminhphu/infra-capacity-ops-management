@@ -45,7 +45,7 @@ function lcRender(mount) {
   const vmsa = d.vmsa.filter(lcMatch).slice(0, 500).map(r => `<tr><td>${LC_LV(r.level)}</td><td><b>${esc(r.vmsa)}</b><span class="muted-sub">${esc(r.title || '')}</span></td>
       <td class="num">${uiNumber(r.cvss, 1)}</td><td>${lcObj(r)}</td><td class="num">${esc(r.build)} → ${esc(r.fixedBuild)}</td>
       <td class="num">${r.exposedDays === null ? '—' : uiNumber(r.exposedDays)}</td>
-      <td>${r.patchDue ? lcDate(r.patchDue) : '—'}${r.overdue ? ' ' + uiPill('crit', 'Quá hạn') : ''}</td></tr>`);
+      <td>${r.patchDue ? lcDate(r.patchDue) : '—'}${r.overdue ? ' ' + uiPill('crit', 'VƯỢT NGƯỠNG', 'Quá hạn') : ''}</td></tr>`);
   const certs = d.certs.filter(lcMatch).map(c => `<tr><td>${LC_LV(c.level)}</td><td><b>${esc(c.name)}</b><span class="muted-sub">${esc(c.kindLabel)}</span></td>
       <td class="mono">${esc(c.host)}:${esc(c.port)}</td>
       <td>${c.error ? `<span class="muted-sub">${esc(c.error)}</span>` : `${lcDate(c.notAfter)}<span class="muted-sub">còn ${uiNumber(c.daysLeft)} ngày</span>`}</td>

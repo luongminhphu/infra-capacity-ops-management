@@ -85,7 +85,7 @@ function renderBackupHead() {
   const chips = servers.map(s => {
     // The sync time already shows in "Dữ liệu cập nhật" above: a working server is a plain name (time in the tooltip);
     // only a failed sync is a status pill.
-    if (s.lastStatus === 'error') return uiPill('crit', `${s.name} · Lỗi`, `${s.lastError}${s.warning ? ' · ' + s.warning : ''}`);
+    if (s.lastStatus === 'error') return `${uiPill('crit', 'VƯỢT NGƯỠNG', `Lỗi: ${s.lastError}${s.warning ? ' · ' + s.warning : ''}`)} <b>${esc(s.name)}</b>`;
     return uiTag(s.lastSyncAt ? s.name : `${s.name} · chưa đồng bộ`, s.lastSyncAt ? `Đồng bộ ${bkDate(s.lastSyncAt)}${s.warning ? ' · ' + s.warning : ''}` : '');
   }).join(' ');
   head.dataset.view = 'backup';            // the strip clears it when another page opens

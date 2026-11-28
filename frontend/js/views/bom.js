@@ -28,7 +28,7 @@ function renderBomView() {
         { label: 'Cấu hình', value: String(d.configs.length), sub: `${cats.length} đầu mục` },
         { label: 'Tổng giá trị (theo file)', value: bomMoney(total, cur), sub: 'chưa VAT · tính lại bằng công thức trong Excel' },
       ])}</div>
-      ${d.warnings.length ? `<div class="insight-box">${d.warnings.map(w => `<div>${uiPill('warn', 'Lưu ý')} ${esc(w)}</div>`).join('')}</div>` : ''}
+      ${d.warnings.length ? `<div class="insight-box">${d.warnings.map(w => `<div>${uiLevelPill('warn')} ${esc(w)}</div>`).join('')}</div>` : ''}
       ${cats.map((c, ci) => `
         <section class="table-card bom-cat">
           <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(BOM_ROMAN[ci] || ci + 1)}. ${esc(c.label)}</div></div>

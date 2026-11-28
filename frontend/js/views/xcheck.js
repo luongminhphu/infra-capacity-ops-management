@@ -131,8 +131,8 @@ function xcDraw(mount, dev, fnd) {
       { label: 'Thiết bị', value: uiNumber(k.devices), sub: `${uiNumber(k.running)} đang chạy` },
       { label: 'Đủ 3 mảnh', value: k.completePct == null ? '—' : `${uiNumber(k.completePct)} %`, sub: 'đang chạy + sổ thiết bị + bảo hành' },
       { label: 'Phát hiện mở', value: uiNumber(k.findingsOpen), sub: `${uiNumber(k.findingsCrit)} vượt ngưỡng`,
-        status: k.findingsCrit ? { cls: 'crit', text: 'Vượt ngưỡng' } : undefined },
-      { label: 'IP trùng', value: uiNumber(k.ipConflicts), sub: 'quy tắc I01', status: k.ipConflicts ? { cls: 'bad', text: 'Cảnh báo' } : undefined },
+        status: k.findingsCrit ? { cls: 'crit', text: 'VƯỢT NGƯỠNG' } : undefined },
+      { label: 'IP trùng', value: uiNumber(k.ipConflicts), sub: 'quy tắc I01', status: k.ipConflicts ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined },
     ])}
     <section class="panel">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đối soát dữ liệu</div>

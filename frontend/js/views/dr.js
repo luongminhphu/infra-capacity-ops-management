@@ -42,7 +42,7 @@ function drRender(mount) {
       <td>${esc(x.evidence || '—')}</td><td>${admin ? `<button class="btn btn-ghost btn-sm" type="button" data-dr-del="${esc(x.id)}">Xoá</button>` : ''}</td></tr>`).join('');
   const due = d.systems.filter(x => x.drillDue && x.drillDaysLeft <= 60).sort((a, b) => a.drillDaysLeft - b.drillDaysLeft);
   const late = (x) => !x.lastDrill || x.drillDaysLeft < 0;     // never drilled = late
-  const dueRows = due.map(x => `<tr><td>${uiPill(late(x) ? 'crit' : x.drillDaysLeft <= 30 ? 'bad' : 'warn', !x.lastDrill ? 'Chưa diễn tập' : late(x) ? 'Quá hạn' : 'Sắp đến hạn')}</td>
+  const dueRows = due.map(x => `<tr><td>${uiLevelPill(late(x) ? 'crit' : x.drillDaysLeft <= 30 ? 'bad' : 'warn')}</td>
       <td>${uiSystemLink(x.id, `${x.code} — ${x.name}`)}</td><td class="num">${esc(x.criticality)}</td><td>${x.lastDrill ? drDate(x.lastDrill.on) : 'Chưa diễn tập'}</td>
       <td>${!x.lastDrill ? 'Ngay' : drDate(x.drillDue)}<span class="muted-sub">${!x.lastDrill ? '' : x.drillDaysLeft < 0 ? `quá ${uiNumber(-x.drillDaysLeft)} ngày` : `còn ${uiNumber(x.drillDaysLeft)} ngày`}</span></td></tr>`).join('');
   const sysOpt = d.systems.map(x => `<option value="${esc(x.id)}">${esc(`${x.code} — ${x.name}`)}</option>`).join('');
@@ -94,8 +94,8 @@ function drVmTable(s) {
   return `<p class="muted-sub">Mức quan trọng ${esc(s.criticality)} · RPO ${uiNumber(s.rpoHours)} giờ${s.reasons.length ? ' · ' + esc(s.reasons.join('; ')) : ''}</p>
     <div class="table-scroll"><table class="data-table"><thead><tr><th>VM</th><th>Backup khôi phục được</th><th class="num">Số bản</th><th>Immutable</th></tr></thead>
     <tbody>${s.vmRows.map(v => `<tr><td>${uiEntityLink('vm', v.vm, v.vcenterKey, false)} <span class="muted-sub mono sr-inline">${esc(v.ip || '—')}</span></td>
-      <td>${v.lastBackupAt ? `${uiDateTime(v.lastBackupAt, 'short')}<span class="muted-sub">cách đây ${uiNumber(v.hoursSince, 1)} giờ${v.hoursSince > s.rpoHours ? ' — quá RPO' : ''}</span>` : uiPill('bad', 'Không có trong catalog')}</td>
-      <td class="num">${uiNumber(v.copies)}</td><td>${v.immutable ? uiTag('WORM') : (v.lastBackupAt ? uiPill('warn', 'Không') : '—')}</td></tr>`).join('') || uiEmptyRow(4, 'Hệ thống chưa có VM.')}</tbody></table></div>`;
+      <td>${v.lastBackupAt ? `${uiDateTime(v.lastBackupAt, 'short')}<span class="muted-sub">cách đây ${uiNumber(v.hoursSince, 1)} giờ${v.hoursSince > s.rpoHours ? ' — quá RPO' : ''}</span>` : `${uiLevelPill('bad')}<span class="muted-sub">Không có trong catalog</span>`}</td>
+      <td class="num">${uiNumber(v.copies)}</td><td>${v.immutable ? uiTag('WORM') : (v.lastBackupAt ? uiPill('warn', 'THEO DÕI', 'Không có bản bất biến') : '—')}</td></tr>`).join('') || uiEmptyRow(4, 'Hệ thống chưa có VM.')}</tbody></table></div>`;
 }
 
 /* Hệ thống & Owner → system dialog: the DR block of that system (Backup module on). */
