@@ -22,13 +22,19 @@ def test_summary_routes(app_, admin):  # noqa: F811
 
 def test_summary_closed_to_owner_scope(app_, admin):  # noqa: F811
     from app.models import User
-    db = SessionLocal()
-    db.query(User).filter_by(username="viewer1").update({"access_scope": "owner"})
-    db.commit()
-    db.close()
-    c = _login(app_, "viewer1")
-    for ext in ("", ".pdf", ".xlsx"):
-        assert c.get(f"/api/licensing/summary{ext}").status_code == 403
+
+    def scope(v):
+        db = SessionLocal()
+        db.query(User).filter_by(username="viewer1").update({"access_scope": v})
+        db.commit()
+        db.close()
+    scope("owner")
+    try:
+        c = _login(app_, "viewer1")
+        for ext in ("", ".pdf", ".xlsx"):
+            assert c.get(f"/api/licensing/summary{ext}").status_code == 403
+    finally:
+        scope("full")
 
 
 def test_license_off_hides_entitlement(app_, admin):  # noqa: F811

@@ -18,7 +18,7 @@ const asPanel = (title, sub, body) => `<section class="panel"><div class="panel-
 function asLicenseTable(lics, showEnt) {
   const rows = lics.map(l => {
     const st = AS_STATUS[l.status];
-    return `<tr><td><b>${esc(l.label)}</b><span class="muted-sub">${esc(l.basis || '')}</span></td><td>${esc(l.unit)}</td><td class="num">${asRange(l.demand, l.demandMax)}</td>
+    return `<tr><td class="wrap"><b>${esc(l.label)}</b><span class="muted-sub">${esc(l.basis || '')}</span></td><td>${esc(l.unit)}</td><td class="num">${asRange(l.demand, l.demandMax)}</td>
       ${showEnt ? `<td class="num">${asN(l.entitled)}</td><td class="num">${asRange(l.shortfall, l.shortfallMax)}</td>` : ''}
       <td>${st ? uiPill(st[0], st[1]) : '—'}</td><td>${uiTag(AS_CONF[l.confidence] || l.confidence || '—')}</td></tr>
       ${(l.gaps || []).length ? `<tr class="as-gaps"><td colspan="${showEnt ? 7 : 5}">${l.gaps.map(g => `<span class="muted-sub">${esc(g)}</span>`).join('')}</td></tr>` : ''}`;
@@ -76,7 +76,7 @@ async function renderAssetSummaryView() {
         ['Mảng lưu trữ', fmtInt(hw.storageArrays)], ['Thiết bị Dell OME', hw.ome.configured ? fmtInt(hw.ome.devices) : 'chưa có nguồn'],
         ...Object.entries(hw.dcAssets).map(([c, v]) => [`Sổ DC · ${esc(c)}`, `${fmtInt(v.devices)} thiết bị · ${fmtInt(v.units)} đơn vị`])]))}
       ${asPanel('Ảo hoá & HĐH', 'VM theo loại hệ điều hành guest.', asList([
-        ...Object.entries(vt.byCategory).map(([c, n]) => [esc(AS_CATEGORY[c] || c), fmtInt(n)]),
+        ...Object.entries(vt.byCategory).map(([c, n]) => [esc(AS_CATEGORY[c] || c), fmtInt(n.count)]),
         ...Object.entries(vt.windowsVersions).map(([n, c]) => [`Windows · ${esc(n)}`, fmtInt(c)]), ...vt.linuxVersions.map(x => [`Linux · ${esc(x.name)}`, fmtInt(x.count)])]))}
       ${asPanel('Endpoint (Sophos)', ep.configured ? `${fmtInt(ep.alive)} agent còn hoạt động, ${fmtInt(ep.stale)} mất liên lạc quá 7 ngày.` : '',
         ep.configured ? asList(ep.byTypePlatform.map(x => [`${esc(x.type)} · ${esc(x.platform)}`, `${fmtInt(x.alive)} hoạt động${x.stale ? ` · ${fmtInt(x.stale)} mất liên lạc` : ''}`])) : uiEmpty('Chưa có nguồn Sophos Central.'))}
