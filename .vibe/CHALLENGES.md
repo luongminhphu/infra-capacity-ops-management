@@ -42,3 +42,9 @@
 ## C-22 [Minor] Sync thủ công bị nhịp 24 h chặn → Accepted T-01b: `force` từ nút đồng bộ admin (routers/sources.py fam endpoint, như itsm).
 ## C-23 [Minor] Vặt: LIKE tiền tố 'Microsoft %'; hết MAX_PAGES còn nextKey → lỗi; bỏ SQL_FREE (code chết); region fullmatch; 404 ở status/results ≠ "chưa có XDR"; docstring endpoint/__init__.py → Accepted T-01b.
 ## Q1 (ARP engine khi chỉ cài client tools) / A1–A3 → Deferred: cần tenant thật; ghi vào docs + báo người dùng.
+# Gate 2 T-02 — 2026-11-28
+## C-24 [Major] sophos_server đếm đôi agent chưa ghép VM → Accepted T-02b: demand dạng khoảng min = srvVms + max(0, unmatched − missing), max = srvVms + unmatched; status theo _status(min, max) → insufficient_data; gaps + confidence low khi unmatched > bareMetal. (Q1: demand = mục tiêu phủ 100 % VM máy chủ — đúng yêu cầu người dùng "đạt bao nhiêu %, từ đó tính license cần".) Builder ghi đè attrs.sophos → Deferred (ngoài phạm vi, ghi LOG).
+## C-25 [Major] Không bao giờ insufficient_data → Accepted T-02b: SQL khi chưa có XDR → demand None; sql_phys > 0 hoặc reported < windowsEndpoints → insufficient_data (nếu chưa shortfall).
+## C-26 [Minor] Agent ghép VM ngoài srvVms bị bỏ → Accepted: cộng vào demand (min & max), ghi basis.
+## C-27 [Minor] O(n²) `in` trên list Row → Accepted.
+## C-28 [Minor] Vặt → Accepted: đọc EpSourceState 1 lần; gaps legacy VMware khi có; runs_on bỏ host retired; license_on False lọc gaps nhắc entitlement; gaps bareMetalWindows chỉ từ OME (A1). Deferred: khoá source_key+endpoint_id, host import platform None, valid_to của assess.

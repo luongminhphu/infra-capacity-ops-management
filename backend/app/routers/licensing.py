@@ -502,3 +502,29 @@ def report_pdf(vcenter: Optional[str] = Query(default="all"), cluster: Optional[
     from urllib.parse import quote
     headers = {"Content-Disposition": f"attachment; filename=\"{filename}\"; filename*=UTF-8''{quote(filename)}"}
     return StreamingResponse(iter([pdf_bytes]), media_type="application/pdf", headers=headers)
+
+
+# ---- Kiểm kê → Tổng hợp tài sản: one summary.build() per request for the page, PDF and Excel ----
+def _asset_summary(db: Session) -> Dict[str, Any]:
+    from ..features import get_features, is_on
+    from ..licensing import summary
+    return summary.build(db, is_on(get_features(db), "license"))
+
+
+@router.get("/summary")
+def asset_summary(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return _asset_summary(db)
+
+
+@router.get("/summary.pdf")
+def asset_summary_pdf(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from ..downloads import attachment, stamp
+    from ..report_asset_summary import build_pdf
+    return attachment(build_pdf(_asset_summary(db), user.display_name or user.username), f"ICO_Tong_hop_tai_san_{stamp()}.pdf")
+
+
+@router.get("/summary.xlsx")
+def asset_summary_xlsx(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from ..downloads import attachment, stamp
+    from ..excel_asset_summary import build_xlsx
+    return attachment(build_xlsx(_asset_summary(db)), f"ICO_Tong_hop_tai_san_{stamp()}.xlsx")

@@ -1013,3 +1013,10 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .mw-form .mw-note{grid-column:span 2;}
 @media (max-width:640px){.mw-form .mw-note{grid-column:auto;}}
 .kpi-table td:first-child{min-width:220px;}
+
+/* Tổng hợp tài sản (#/assets/summary): lưới 2 cột các khối số, dòng ghi chú gaps dưới dòng license */
+.as-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-4);}
+.as-grid>.panel{min-width:0;}
+.as-gaps td{padding-top:0;border-top:0;}
+.as-gaps .muted-sub{display:block;}
+@media (max-width:900px){.as-grid{grid-template-columns:minmax(0,1fr);}}

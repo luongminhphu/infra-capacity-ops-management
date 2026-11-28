@@ -262,6 +262,8 @@ const RPT_ACTIONS = {
   'lic-assess': { label: 'Đánh giá license (Excel)', run: () => rptLicense(() => licExportAssess(), st => st.assess || st.viewingSnapshot) },
   'lic-hw': { label: 'ESXi & phần cứng (Excel)', run: () => rptLicense(() => licExportHardware(), st => st.inv) },
   'lic-os': { label: 'Hệ điều hành guest (Excel)', run: () => rptLicense(() => licExportOs(), st => st.inv) },
+  'as-pdf': { label: 'Tổng hợp tài sản & license (PDF)', run: () => rptGet('/licensing/summary.pdf', null, 'ICO_Tong_hop_tai_san.pdf') },
+  'as-xlsx': { label: 'Tổng hợp tài sản & license (Excel)', run: () => rptGet('/licensing/summary.xlsx', null, 'ICO_Tong_hop_tai_san.xlsx') },
   'bk-pdf': { label: 'Hiện trạng Backup (PDF)', run: () => api.bkReportPdf(rptOpt('bk.server', 'all'), Number(rptOpt('bk.days', 7)) || 7, !!rptOpt('bk.appendix', true)) },
   'bk-xlsx': { label: 'Thống kê backup (Excel)', run: () => api.bkReportXlsx(rptOpt('bk.server', 'all'), Number(rptOpt('bk.days', 7)) || 7) },
   'iso-zip': { label: 'Gói bằng chứng ISO 27001 (.zip)', run: () => rptIso('zip') },

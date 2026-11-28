@@ -115,7 +115,9 @@ def test_license_lines_demand_and_gaps(env):
     res = summary.build(env, True, TODAY, NOW)
     assert [r["product"] for r in res["licenses"]] == ["vmware", "ws_std", "ws_dc", "sophos_server", "sophos_computer", "win_client",
                                                        "sql", "office", "visio", "project"]
-    assert _line(res, "sophos_server")["demand"] == 6                    # 5 server VMs + 1 server agent without a VM
+    ss = _line(res, "sophos_server")                                     # 5 server VMs, app01 has no agent, ep-phys1 matches no VM
+    assert (ss["demand"], ss["demandMax"]) == (5, 6) and ss["confidence"] == "medium"
+    assert "1 agent server chưa ghép được VM — có thể trùng VM đang thiếu agent." in ss["gaps"]
     assert _line(res, "sophos_computer")["demand"] == 3                  # pc1, pc2, mac (pc3 is stale)
     wc = _line(res, "win_client")
     assert wc["demand"] == 1 and "1 VM Windows client (VDI) không tính." in wc["gaps"]   # pc1 is matched to a VM
@@ -149,7 +151,7 @@ def test_entitlements_of_new_products(env):
     assert (sql["entitled"], sql["shortfall"], sql["status"]) == (8, 10, "shortfall")
     assert "1 dòng quyền sử dụng đã hết hạn nên không tính." in sql["gaps"]
     ss = _line(res, "sophos_server")
-    assert (ss["entitled"], ss["shortfall"], ss["status"]) == (6, 0, "ok")
+    assert (ss["entitled"], ss["shortfall"], ss["shortfallMax"], ss["status"]) == (6, 0, 0, "ok")
     assert (_line(res, "win_client")["entitled"], _line(res, "win_client")["shortfall"]) == (0, 1)
     assert _line(res, "sophos_computer")["status"] == "no_entitlement"
 
@@ -159,7 +161,9 @@ def test_license_off_hides_entitlement_side(env):
     res = summary.build(env, False, TODAY, NOW)
     for r in res["licenses"]:
         assert (r["entitled"], r["shortfall"], r["status"]) == (None, None, None)
-    assert _line(res, "sophos_server")["demand"] == 6
+    assert _line(res, "sophos_server")["demand"] == 5
+    for r in res["licenses"]:
+        assert not any("entitlement" in g.lower() or "quyền sử dụng" in g for g in r["gaps"])
 
 
 def test_assess_never_receives_extra_products(env):
@@ -167,6 +171,68 @@ def test_assess_never_receives_extra_products(env):
     _ent(env, "vvf", 10, "core")
     assert [e["product"] for e in _entitlements(env, for_assess=True)] == ["vvf"]
     assert {e["product"] for e in _entitlements(env)} == {"vvf", "sophos_server"}
+
+
+def test_sophos_server_range_status(env):
+    _ent(env, "sophos_server", 5)
+    ss = _line(summary.build(env, True, TODAY, NOW), "sophos_server")
+    assert (ss["demand"], ss["demandMax"], ss["shortfall"], ss["shortfallMax"], ss["status"]) == (5, 6, 0, 1, "insufficient_data")
+
+
+def test_sophos_server_agent_on_vm_outside_target_counts_in_both_ends(env):
+    env.add(Ci(type="vm", name="off01", source_kind="vcenter", source_key="vc1:off01",
+               attrs=json.dumps({"vcenterKey": "vc1", "sophos": {"endpointId": "ep-phys1"}})))     # powered-off VM
+    env.commit()
+    ss = _line(summary.build(env, True, TODAY, NOW), "sophos_server")
+    assert (ss["demand"], ss["demandMax"]) == (6, None) and "(1)" in ss["basis"]    # no longer a range
+
+
+def test_sophos_server_low_confidence_when_unmatched_exceeds_bare_metal(env):
+    env.add(_ep("ep-x", "server"))
+    env.commit()
+    ss = _line(summary.build(env, True, TODAY, NOW), "sophos_server")       # 2 unmatched, 1 missing VM, 1 bare-metal server
+    assert (ss["demand"], ss["demandMax"], ss["confidence"]) == (6, 7, "low")
+
+
+def test_sql_without_software_data_and_insufficient_data(env):
+    env.query(EpSoftware).delete()
+    env.commit()
+    _ent(env, "sql_std", 100, "core")
+    sql = _line(summary.build(env, True, TODAY, NOW), "sql")
+    assert (sql["demand"], sql["shortfall"], sql["status"]) == (None, None, None)
+    assert "Chưa có dữ liệu phần mềm (Sophos XDR)." in sql["gaps"]
+
+
+def test_sql_status_insufficient_data_when_coverage_partial(env):
+    _ent(env, "sql_std", 100, "core")                                       # enough cores, but 1 physical SQL machine + 5 of 7 reported
+    assert _line(summary.build(env, True, TODAY, NOW), "sql")["status"] == "insufficient_data"
+    env.query(EpSoftware).filter(EpSoftware.endpoint_id.in_(["ep-phys1", "ep-sql01"]), EpSoftware.product == "sql_server").delete(synchronize_session=False)
+    env.commit()
+    _ent(env, "sql_std", 1, "core")
+    assert _line(summary.build(env, True, TODAY, NOW), "sql")["status"] == "insufficient_data"   # still reported 5 < 7 windows endpoints
+
+
+def test_empty_ci_and_retired_host_and_ws_gap(env):
+    env.query(CiLink).delete()
+    env.query(Ci).delete()
+    env.commit()
+    res = summary.build(env, True, TODAY, NOW)
+    assert res["hardware"]["physicalServers"]["total"] == 0
+    assert res["endpoint"]["unmatchedServers"] == 5 and res["endpoint"]["protected"] == 0
+    ss = _line(res, "sophos_server")
+    assert (ss["demand"], ss["demandMax"]) == (5 + max(0, 5 - 5), 10)      # 5 server VMs all missing an agent, 5 unmatched agents
+
+
+def test_retired_host_does_not_make_server_virtualised(env):
+    env.query(Ci).filter(Ci.name == "esx1").update({"status": "retired"})
+    env.commit()
+    ps = summary.build(env, True, TODAY, NOW)["hardware"]["physicalServers"]
+    assert (ps["virtualization"], ps["bareMetal"]) == (1, 2)
+
+
+def test_ws_gap_mentions_dell_ome_only_when_bare_metal(env):
+    res = summary.build(env, True, TODAY, NOW)
+    assert "Máy chủ vật lý chạy Windows chỉ nhận biết được qua Dell OME." in _line(res, "ws_std")["gaps"]
 
 
 # ---- router validation (global test database) ----

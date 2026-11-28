@@ -190,6 +190,10 @@ function onLicBodyChange(e) {
   const st = licState();
   const f = e.target.dataset.licFilter;
   if (f) { st.filters[f] = e.target.value; renderLicOsTable(); return; }
+  if (e.target.dataset.licEntproduct) {
+    const m = $('#licEntMetric'); if (m) m.innerHTML = licMetricOptions(st.entMeta, e.target.value, m.value);
+    document.querySelectorAll('#licBody [data-lic-scopefield]').forEach(f => { f.hidden = LIC_ORG_WIDE.includes(e.target.value); if (f.hidden) f.querySelector('select').value = ''; });
+  }
   if (e.target.dataset.licEntkind) {
     const none = e.target.value === 'none';
     st.entKindDraft = e.target.value;
