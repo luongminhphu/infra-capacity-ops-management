@@ -136,4 +136,4 @@ Nguồn: khảo sát chỉ đọc `scratchpad/capsize/REVIEW.md` (demo 2 + 30 vC
 ## Proxmox guest agent (PR riêng)
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
-| T-36 | Đọc IP / OS / hostname qua QEMU guest agent (opt-in theo nguồn, mặc định tắt) + IP LXC; whitelist path; ngoại lệ quy tắc 1 | Cao (quy tắc 1) | doing |
+| T-36 | Đọc IP / OS / hostname qua QEMU guest agent (opt-in theo nguồn, mặc định tắt) + IP LXC; whitelist path; ngoại lệ quy tắc 1 | Cao (quy tắc 1) | done (#218) |
