@@ -21,7 +21,7 @@ METRICS = {   # key → (label, unit, higher is better)
     "sophosCoveragePct": ("VM đang bật có agent Sophos", "%", True),
     "completePct": ("Thiết bị đủ 3 mảnh (chạy + sổ + bảo hành)", "%", True),
     "patchedPct": ("Host / vCenter đã vá hết VMSA", "%", True),
-    "firmwarePct": ("Firmware Dell đạt baseline", "%", True),
+    "firmwarePct": ("Linh kiện Dell có firmware đạt baseline", "%", True),
     "xcheckOpen": ("Phát hiện đối soát đang mở", "", False),
     "incidentsOpen": ("Sự cố đang mở", "", False),
     "reclaimSaving": ("Tiền có thể thu hồi / tháng", "đ", False),
@@ -31,7 +31,7 @@ METRICS = {   # key → (label, unit, higher is better)
 log = logging.getLogger(__name__)
 
 
-def _safe(db: Session, fn) -> Optional[float]:
+def _safe(db: Session, key: str, fn) -> Optional[float]:
     sp = db.begin_nested()           # a failed statement must not abort the transaction on PostgreSQL
     try:
         v = fn()
@@ -39,13 +39,17 @@ def _safe(db: Session, fn) -> Optional[float]:
         return v
     except Exception as exc:  # noqa: BLE001 — one module failing must not lose the whole day's point
         sp.rollback()
-        log.warning("kpi value skipped: %s", exc)
+        log.warning("kpi value %s skipped: %s", key, exc, exc_info=True)
         return None
 
 
 def _firmware_pct(db: Session) -> Optional[float]:
+    """Firmware components at their baseline: configured OME sources only; no baseline (NULL) and "unknown" are left out,
+    like the Dell server page (only upgrade / downgrade count as behind)."""
     from .hardware.models import HwFirmwareState as F
-    n = dict(db.query(F.compliance, func.count(F.id)).filter(F.compliance.isnot(None)).group_by(F.compliance).all())
+    from .hardware.service import _keys
+    n = dict(db.query(F.compliance, func.count(F.id)).filter(F.source_key.in_(_keys() or [""]), F.compliance.in_(("ok", "upgrade", "downgrade")))
+             .group_by(F.compliance).all())
     return _pct(n.get("ok", 0), sum(n.values()))
 
 
@@ -73,7 +77,7 @@ def compute(db: Session) -> Dict[str, Optional[float]]:
     from .lifecycle import service as lifecycle
     return {"backupCoveragePct": _pct(len(on & backed), len(on)), "ownerCoveragePct": _pct(len(on & owned), len(on)),
             "sophosCoveragePct": _pct(len(on & sophos), len(on)) if get_settings().endpoint() else None,
-            "patchedPct": _safe(db, lambda: lifecycle.report(db)["summary"]["patchedPct"]), "firmwarePct": _safe(db, lambda: _firmware_pct(db)),
+            "patchedPct": _safe(db, "patchedPct", lambda: lifecycle.report(db)["summary"]["patchedPct"]), "firmwarePct": _safe(db, "firmwarePct", lambda: _firmware_pct(db)),
             "completePct": xc.devices(db, True)["kpi"]["completePct"],
             "xcheckOpen": db.query(func.count(XcheckFinding.id)).filter(XcheckFinding.state == "open", XcheckFinding.level != "info").scalar(),
             "incidentsOpen": db.query(func.count(OpsIncident.id)).filter(OpsIncident.status != "resolved").scalar(),

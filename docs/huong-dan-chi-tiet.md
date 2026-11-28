@@ -1605,8 +1605,9 @@ vCenter (cùng phiên đồng bộ, chỉ đọc).
 **Tuổi phơi nhiễm và hạn vá**: mỗi VMSA chưa vá có số ngày phơi nhiễm = hôm nay − ngày công bố (ICO không lưu ngày host bắt đầu thiếu
 bản vá nên đây là mức tối đa; không có ngày công bố thì để trống) và hạn vá = ngày công bố + 14 ngày (CVSS ≥ 9) / 30 ngày (≥ 7) /
 90 ngày (còn lại). Quá hạn hiện pill *Quá hạn* trên trang, chữ “Quá hạn” trên PDF; thẻ *Quá hạn vá* ghi VMSA cũ nhất. Mức cảnh báo ở
-Inbox vẫn theo CVSS (không đổi sự kiện / Discord). KPI 12 tháng thêm *Host / vCenter đã vá hết VMSA* (% đối tượng có build đọc được và
-không còn VMSA chưa vá; trống khi chưa nhập bảng VMSA) và *Firmware Dell đạt baseline* (% dòng firmware có baseline ở trạng thái ok) —
+Inbox vẫn theo CVSS (không đổi sự kiện / Discord). KPI 12 tháng thêm *Host / vCenter đã vá hết VMSA* (% đối tượng có build đọc được, thuộc dòng phiên bản có ít nhất một VMSA
+trong bảng, không còn VMSA chưa vá; dòng phiên bản bảng không phủ thì không tính; trống khi chưa có) và *Linh kiện Dell có firmware đạt baseline*
+(% linh kiện của nguồn OME đang cấu hình ở trạng thái ok trên ok + cần nâng + cần hạ; không baseline / không rõ không tính) —
 bằng chứng ISO A.8.8.
 
 **Chứng chỉ TLS**: vCenter, từng host ESXi (443), NetBackup (1556), Dell OME, storage, GestióIP, ServiceDesk Plus và `PUBLIC_URL` của ICO.
