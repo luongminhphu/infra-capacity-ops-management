@@ -91,7 +91,7 @@ function renderClusterTable() {
       case 'storagePct': return r.model.storagePct;
       case 'cpuOvercommit': return r.model.cpuOvercommit;
       case 'ramOvercommit': return r.model.ramOvercommit;
-      case 'n1': { const h = haOf(r); return h && h.eligible ? Math.max(h.cpuPctAfter, h.ramPctAfter) : NaN; }
+      case 'n1': { const h = haOf(r); if (!h || !h.eligible) return NaN; const v = Math.max(h.cpuPctAfter, h.ramPctAfter); return isFinite(v) ? v : 1e9; }   // no capacity left sorts as the worst
       case 'reclaim': { const x = reclaimOf(r); return x ? x.vcpu : 0; }
       case 'status': return SEVERITY_RANK(r.overall.cls);
       default: return 0;
@@ -119,7 +119,9 @@ function renderClusterTable() {
 // After losing one host: "CPU x % · RAM y %" + level pill (same bands as the cluster row); one host / no data -> tag.
 function clusterN1Html(h) {
   if (!h || !h.eligible) return `<div class="cl-n1"><span>—</span>${uiTag('chưa đủ host')}</div>`;
-  const st = combineStatus(getStatusForPct(h.cpuPctAfter, 80, 100), getStatusForPct(h.ramPctAfter, 80, 100));
+  // no capacity left after the loss (Infinity) reads as "na" in getStatusForPct: it is the worst case
+  const st = h.survives === false && !(isFinite(h.cpuPctAfter) && isFinite(h.ramPctAfter)) ? { cls: 'crit', text: 'VƯỢT NGƯỠNG' }
+    : combineStatus(getStatusForPct(h.cpuPctAfter, 80, 100), getStatusForPct(h.ramPctAfter, 80, 100));
   return `<div class="cl-n1"><span class="mono"><span class="nowrap">CPU ${fmtPct(h.cpuPctAfter)}</span> · <span class="nowrap">RAM ${fmtPct(h.ramPctAfter)}</span></span>${uiPill(st.cls, st.text)}</div>`;
 }
 

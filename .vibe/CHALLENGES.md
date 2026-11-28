@@ -166,3 +166,13 @@
 - Quyết định: giữ bảng riêng (khác quyền / dữ liệu), dùng chung model kiểm; docs ghi khác nhau; liên kết sang hồ sơ giải pháp Deferred.
 ## C-131 [Major] Trần 2.000 dòng lệch MAX_VMS 5.000
 - Quyết định: Accepted → MAX_VMS + trần 1 MB, thông báo rõ.
+
+## C-132 [Major] Cluster đích không vào payload PDF / AI khi chưa mở menu PDF
+- Nguồn: Gate 2 PR-C1
+- Quyết định: Accepted → payload lấy từ sizingState().targetCluster (còn tồn tại trong rows).
+## C-133 [Minor] Cột N+1: Infinity sắp như tốt nhất, pill "na"
+- Quyết định: Accepted → khoá sắp 1e9, pill VƯỢT NGƯỠNG khi không còn dung lượng.
+## C-134 [Q] "Thu hồi được" gồm VM tắt nhưng % overcommit chỉ tính VM bật
+- Quyết định: giữ, ghi rõ trong ⓘ.
+## C-135 [A] vCPU cấp dư lệch trang Thu hồi (reclaim.py parse số đã làm tròn; đếm idle + cấp dư hai dòng)
+- Quyết định: Deferred — sửa ở reclaim.py (dùng số thô, gộp theo VM) trong task riêng; ghi mô tả PR.

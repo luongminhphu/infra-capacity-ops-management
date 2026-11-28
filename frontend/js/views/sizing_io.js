@@ -56,8 +56,9 @@ function sizingExistingPayload() {
   const policyText = appState.policy ? `${appState.policy.cpuOvercommitMax}x CPU · ${appState.policy.ramOvercommitMax}x RAM` : '';
   // PDF content options from the dropdown (default: buy new servers).
   const mode = (document.querySelector('input[name="szPdfMode"]:checked') || {}).value === 'reuse' ? 'reuse' : 'new';
-  const clusterSel = $('#szPdfCluster');
-  const targetCluster = clusterSel && clusterSel.value ? clusterSel.value : null;
+  // the page state is the source (the PDF menu may never have been opened): keep it only while that cluster still exists
+  const pick = sizingState().targetCluster;
+  const targetCluster = pick && rows.some(a => a.name === pick) ? pick : null;
   const includeNewOption = $('#szPdfIncludeNew') ? $('#szPdfIncludeNew').checked : true;
   const includeExisting = $('#szPdfIncludeExisting') ? $('#szPdfIncludeExisting').checked : true;
   const detail = (document.querySelector('input[name="szPdfDetail"]:checked') || {}).value === 'brief' ? 'brief' : 'full';
