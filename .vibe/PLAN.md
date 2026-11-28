@@ -131,3 +131,9 @@ Nguồn: khảo sát chỉ đọc `scratchpad/capsize/REVIEW.md` (demo 2 + 30 vC
 | T-32 | (PR-C1) Cột N+1 trên bảng cluster (Tổng quan) từ HA sẵn có; tiềm năng thu hồi theo cluster (gom phát hiện cấp dư / idle → vCPU / RAM, link trang Thu hồi) + cluster đích Sizing (gộp T-33: hấp thụ theo cluster đã có, thêm chọn cluster đích trên trang) | TB | done (#215) |
 | T-33 | (gộp vào T-32) Sizing: kiểm hấp thụ theo cluster đích (chọn cluster thật, N+1 sau khi thêm) | — | merged into T-32 |
 | T-34 | (PR-C) Lưu / mở / chia sẻ kịch bản Sizing trên server (bảng mới, owner + chia sẻ, audit) | Cao (schema, auth) | done (#216) |
+
+## PR-D — sửa critique (done #217)
+## Proxmox guest agent (PR riêng)
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| T-36 | Đọc IP / OS / hostname qua QEMU guest agent (opt-in theo nguồn, mặc định tắt) + IP LXC; whitelist path; ngoại lệ quy tắc 1 | Cao (quy tắc 1) | doing |
