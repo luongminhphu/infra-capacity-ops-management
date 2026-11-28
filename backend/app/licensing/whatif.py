@@ -39,6 +39,8 @@ def _template_host(c_hosts: List[Dict[str, Any]]) -> Dict[str, Any]:
 def _capacity_snapshot(hosts, vms, policy, vck, cluster) -> Dict[str, Any]:
     ch, cv = _cluster_hosts(hosts, vck, cluster), _cluster_vms(vms, vck, cluster)
     model = capacity.build_capacity_model(ch, cv, policy)
+    if vck is None:      # no vCenter given: hosts of every vCenter with that name are counted, so is the N+1
+        ch, cv = [{**h, "vcenterKey": ""} for h in ch], [{**v, "vcenterKey": ""} for v in cv]
     ha = capacity.evaluate_ha_headroom(ch, cv, policy)
     ha0 = ha[0] if ha else {"eligible": False, "hosts": len(ch)}
     return {

@@ -195,3 +195,11 @@ def test_plan_cluster_projects_demand_with_quarterly_compounding():
     assert final["cpuPct"] == pytest.approx(726 / 1152 * 100)
     assert row["firstNeedMonth"] is None  # 726/768 = 94.5 % under N+1, 63 % normal
     assert math.isclose(row["series"]["cpuPct"][0], 600 / 1152 * 100)
+
+
+def test_build_plan_keeps_same_named_clusters_of_two_vcenters_apart():
+    hosts = ([{"host": f"a{i}", "cluster": "DR", "vcenterKey": "vc1", "cores": 32, "ramGB": 512} for i in (1, 2, 3)]
+             + [{"host": f"b{i}", "cluster": "DR", "vcenterKey": "vc2", "cores": 32, "ramGB": 512} for i in (1, 2)])
+    plan = planning.build_plan(hosts, [], Policy(), planning.PlanningParams(horizon_months=6, growth=(0.0,)))
+    got = {(c["vcenterKey"], c["label"]): c["model"]["hostCount"] for c in plan["clusters"]}
+    assert got == {("vc1", "DR · vc1"): 3, ("vc2", "DR · vc2"): 2}

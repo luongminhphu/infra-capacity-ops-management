@@ -266,8 +266,9 @@ def build_plan(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]], policy: P
     trend = trend_growth(history)
     scenarios = build_scenarios(params, trend)
     clusters = []
-    labels = {(r["vcenterKey"], r["name"]): r["label"] for r in capacity.build_cluster_rows(hosts, vms, policy)}
-    for vc, name, c_hosts, c_vms in capacity.cluster_groups(hosts, vms):
+    groups = capacity.cluster_groups(hosts, vms)
+    labels = capacity._labels(groups)
+    for vc, name, c_hosts, c_vms in groups:
         if not c_hosts:
             continue  # VMs without hosts in scope: nothing physical to plan
         clusters.append(dict(plan_cluster(name, c_hosts, c_vms, policy, params, scenarios, trend),
@@ -359,7 +360,7 @@ def plan_recommendations(plan: Dict[str, Any]) -> Dict[str, Any]:
             "decision": "Chuẩn bị phương án dự phòng, chưa cần phê duyệt; rà soát lại mỗi quý theo tăng trưởng thực tế",
             "timeframe": "Rà soát hằng quý", "binding": "",
         })
-    no_need = [c["name"] for c in plan["clusters"] if c["scenarios"][base_i]["final"]["nodes"] == 0]
+    no_need = [c["label"] for c in plan["clusters"] if c["scenarios"][base_i]["final"]["nodes"] == 0]
     if no_need:
         recs.append({
             "priority": "info",

@@ -1996,7 +1996,7 @@ def render_executive_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
 
     cluster_rows_compact_html = "".join(f"""
       <tr>
-        <td style="white-space:nowrap;"><b>{esc(c['label'][:22])}</b></td>
+        <td style="white-space:nowrap;"><b>{esc(c['name'][:22] + c['label'][len(c['name']):])}</b></td>
         <td style="white-space:nowrap;">{fmt_int(c['hosts'])} / {fmt_int(c['vms'])}</td>
         <td>{bar_cell(c['model']['cpuPct'], c['cpuStatus']['cls'])}</td>
         <td>{bar_cell(c['model']['ramPct'], c['ramStatus']['cls'])}</td>

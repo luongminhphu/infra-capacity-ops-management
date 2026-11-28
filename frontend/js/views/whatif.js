@@ -285,8 +285,8 @@ function renderAddVmForm(cluster, area) {
 /* ---------- Upgrade existing hosts (CPU / RAM in place) ---------- */
 function ensureUpgradeDraft(cluster) {
   const d = appState.whatif.drafts;
-  if (!d.upgrade || d.upgrade.cluster !== cluster) {
-    d.upgrade = { cluster, selected: null, cpuMode: 'keep', cpuVal: 48, ramMode: 'set', ramVal: 512 };
+  if (!d.upgrade || d.upgrade.cluster !== cluster || d.upgrade.vc !== appState.whatif.vc) {
+    d.upgrade = { cluster, vc: appState.whatif.vc, selected: null, cpuMode: 'keep', cpuVal: 48, ramMode: 'set', ramVal: 512 };
   }
 }
 
