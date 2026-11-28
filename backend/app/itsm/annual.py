@@ -26,7 +26,8 @@ WINDOW = dt.timedelta(days=7)          # usage = average over 7 days from day 90
 HORIZONS = (90, 180)
 MAX_PROJECTS = 200
 DEFAULT_PARAMS = {"useFactor": True, "sockets": 2, "coresPerSocket": 16, "ramGB": 512, "unitPrice": None, "targetPct": 80.0,
-                  "defaultCluster": ""}
+                  "defaultCluster": "", "vmwarePricePerCore": None, "windowsDatacenter": False, "windowsPricePerCore": None}
+PRICE_KEYS = ("unitPrice", "vmwarePricePerCore", "windowsPricePerCore")      # may be cleared (None)
 CLOSED_WORDS = ("cancel", "reject", "huỷ", "hủy", "từ chối")
 
 
@@ -157,11 +158,14 @@ def clean_inputs(data: Dict[str, Any]) -> Tuple[Dict[str, Any], List[Dict[str, A
     raw = data.get("params") or {}
     params = dict(DEFAULT_PARAMS)
     params["useFactor"] = bool(raw.get("useFactor", True))
+    params["windowsDatacenter"] = bool(raw.get("windowsDatacenter", False))
     for key, lo, hi, label, integer in (("sockets", 1, 8, "Số socket", True), ("coresPerSocket", 1, 256, "Core mỗi socket", True),
                                         ("ramGB", 16, 65536, "RAM host (GB)", True), ("targetPct", 50, 100, "Mục tiêu % ngưỡng", False),
-                                        ("unitPrice", 0, 10 ** 13, "Đơn giá host (đ)", True)):
+                                        ("unitPrice", 0, 10 ** 13, "Đơn giá host (đ)", True),
+                                        ("vmwarePricePerCore", 0, 10 ** 13, "Đơn giá VMware (đ / core)", True),
+                                        ("windowsPricePerCore", 0, 10 ** 13, "Đơn giá Windows (đ / core)", True)):
         v = _num(raw.get(key), lo, hi, label, integer)
-        if v is not None or key == "unitPrice":
+        if v is not None or key in PRICE_KEYS:
             params[key] = v
     params["defaultCluster"] = str(raw.get("defaultCluster") or "")[:128]
     projects = []
@@ -263,6 +267,22 @@ def _clusters(db: Session, items: List[Dict[str, Any]], now: dt.datetime):
     return out, policy, {(v.get("vcenterKey") or "", v["vm"]): v for v in vms}
 
 
+def _license(nodes: int, prm: Dict[str, Any]) -> Dict[str, Any]:
+    """Cores (and money, where a price is typed) to license for the new hosts: VMware always, Windows Datacenter when switched on."""
+    need = planning.license_need(nodes, int(prm["sockets"]), int(prm["coresPerSocket"]))
+    win = bool(prm["windowsDatacenter"])
+
+    def money(cores: Optional[int], price: Optional[int]) -> Optional[int]:
+        return cores * int(price) if cores is not None and price is not None else None
+
+    v_amount = money(need["vmwareCores"], prm["vmwarePricePerCore"])
+    w_cores = need["windowsCores"] if win else None
+    w_amount = money(w_cores, prm["windowsPricePerCore"])
+    parts = [a for a in (v_amount, w_amount) if a is not None]
+    return {"vmwareCores": need["vmwareCores"], "vmwareAmount": v_amount, "windowsCores": w_cores, "windowsAmount": w_amount,
+            "amount": sum(parts) if parts else None}
+
+
 def build(db: Session, year: int, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     """Everything of the two tabs, the PDF and the Excel: summary of `year` and the plan of `year` + 1."""
     from .. import vm_ip
@@ -282,6 +302,7 @@ def build(db: Session, year: int, now: Optional[dt.datetime] = None) -> Dict[str
                            factors=fulfil if prm["useFactor"] else None, default_cluster=prm["defaultCluster"] or None)
     for c, src in zip(fc["clusters"], clusters):
         c["organic"] = src["organic"]
+    fc["license"] = _license(fc["totals"]["nodes"], prm)
     vm_rows = [{k: v for k, v in it.items() if k != "appearedAt"} | {"appearedAt": it["appearedAt"].isoformat() + "Z"} for it in year_items]
     vm_ip.attach(db, vm_rows, vm_key="vm")
     return {"year": year, "planYear": year + 1, "generatedAt": now.isoformat() + "Z", "summary": summary,
@@ -301,8 +322,24 @@ def budget_snapshot(d: Dict[str, Any]) -> Dict[str, Any]:
               f"+ nhu cầu đã biết {vn(t['knownVcpu'])} · {vn(t['knownRamGB'])} GB"
               f"{' (× hệ số dùng thật / xin)' if d['forecast']['useFactor'] else ''} − thu hồi {vn(t['reclaimVcpu'])} · {vn(t['reclaimRamGB'])} GB. "
               f"N+1, mục tiêu {vn(d['forecast']['targetPct'])} % ngưỡng overcommit. Nguồn: ICO Nhu cầu hạ tầng → Kế hoạch năm {year}.")
+    lic = d["forecast"]["license"]
     return {"year": year, "nodes": t["nodes"], "amount": t["amount"] or 0, "title": f"Mở rộng hạ tầng ảo hoá {year}",
-            "detail": detail[:1000], "clusters": {c["name"]: c["nodes"] for c in d["forecast"]["clusters"] if c["nodes"]}}
+            "detail": detail[:1000], "clusters": {c["name"]: c["nodes"] for c in d["forecast"]["clusters"] if c["nodes"]},
+            "license": lic, "licenseDetail": _license_detail(lic, d["inputs"]["params"], year)[:1000]}
+
+
+def _license_detail(lic: Dict[str, Any], prm: Dict[str, Any], year: int) -> str:
+    from ..pdf_kit import vn
+
+    def part(label: str, cores: int, price: Optional[int], amount: Optional[int]) -> str:
+        return f"{label}: {vn(cores)} core × {vn(price)} đ = {vn(amount)} đ" if amount is not None else f"{label}: {vn(cores)} core (chưa nhập đơn giá)"
+
+    parts = [part("VMware", lic["vmwareCores"], prm["vmwarePricePerCore"], lic["vmwareAmount"])]
+    if lic["windowsCores"] is not None:
+        parts.append(part("Windows Server Datacenter", lic["windowsCores"], prm["windowsPricePerCore"], lic["windowsAmount"]))
+    return (". ".join(parts) + ". Chưa trừ quyền sử dụng đang dư (xem Kiểm kê → Tổng hợp tài sản). "
+            "Thuê bao VMware các năm sau cần nhập Opex gia hạn. "
+            f"Nguồn: ICO Nhu cầu hạ tầng → Kế hoạch năm {year}.")
 
 
 def push(db: Session, d: Dict[str, Any], user: str) -> Dict[str, Any]:
@@ -325,6 +362,17 @@ def plan_suggestions(db: Session, year: int, year_start: dt.date) -> List[Dict[s
     if not cats:
         return []
     cat = next((c for c in cats if c.code == "HW_SERVER"), cats[0])
-    return [{"kind": "capex", "source": "capacity", "sourceId": year, "sourceCode": f"{snap['nodes']} host", "categoryId": cat.id,
+    out = [{"kind": "capex", "source": "capacity", "sourceId": year, "sourceCode": f"{snap['nodes']} host", "categoryId": cat.id,
              "vendorId": None, "costCenterId": None, "title": snap["title"], "startDate": year_start, "terms": 1,
              "baseNet": int(snap["amount"] or 0), "vatPct": Decimal(10), "detail": snap["detail"], "priority": "must"}]
+    lic = snap.get("license")
+    if lic and lic.get("amount") is not None:          # old snapshots have none; no price typed = no 0 đ line
+        gaps = [n for n, miss in (("VMware", lic.get("vmwareAmount") is None),
+                                  ("Windows", lic.get("windowsCores") is not None and lic.get("windowsAmount") is None)) if miss]
+        missing = f" (chưa có đơn giá {' / '.join(gaps)})" if gaps else ""
+        lic_cat = next((c for c in cats if c.code == "LIC_VMWARE"), next((c for c in cats if c.grp == "license"), cats[0]))
+        out.append({"kind": "capex", "source": "license", "sourceId": year, "sourceCode": f"{lic['vmwareCores']} core",        # source_code is String(20)
+                    "categoryId": lic_cat.id, "vendorId": None, "costCenterId": None, "title": f"License cho host mới {year}" + missing,
+                    "startDate": year_start, "terms": 1, "baseNet": int(lic["amount"]), "vatPct": Decimal(10),
+                    "detail": snap.get("licenseDetail") or "", "priority": "must"})
+    return out

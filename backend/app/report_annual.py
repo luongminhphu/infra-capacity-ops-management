@@ -20,6 +20,16 @@ def _sizes(rows, first: str):
     return [[esc(r[first]), _vn(r["requests"]), _vn(r["vms"]), _vn(r["vcpu"]), _vn(r["ramGB"]), _vn(r["diskGB"])] for r in rows]
 
 
+def _license_point(lic: Dict[str, Any]) -> str:
+    """One line: cores to license for the new hosts (and money where a price is typed)."""
+    def part(label: str, cores: int, amount: Any) -> str:
+        return f"{label} {_vn(cores)} core" + (f" = {_vn(amount)} đ" if amount is not None else " (chưa nhập đơn giá)")
+    parts = [part("VMware", lic["vmwareCores"], lic["vmwareAmount"])]
+    if lic["windowsCores"] is not None:
+        parts.append(part("Windows Datacenter", lic["windowsCores"], lic["windowsAmount"]))
+    return "License cho host mới: " + "; ".join(parts) + "."
+
+
 def render_html(d: Dict[str, Any], username: str) -> str:
     generated = now_str()
     s, f, fc = d["summary"], d["fulfilment"], d["forecast"]
@@ -40,6 +50,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
         f"Nhu cầu ròng {_vn(t['netVcpu'])} vCPU · {_vn(t['netRamGB'])} GB RAM = hiện tại {_vn(t['usedVcpu'])} · {_vn(t['usedRamGB'])} GB"
         f" + tăng tự nhiên {_vn(t['organicVcpu'])} · {_vn(t['organicRamGB'])} GB + đã biết {_vn(t['knownVcpu'])} · {_vn(t['knownRamGB'])} GB"
         f" − thu hồi {_vn(t['reclaimVcpu'])} · {_vn(t['reclaimRamGB'])} GB.",
+        _license_point(fc["license"]),
         f"Host chuẩn {n['name']}; N+1 và mục tiêu {_vn(fc['targetPct'])}% ngưỡng overcommit sau khi bổ sung.",
     ]
     lst = "".join(f'<li class="rec-sum-item"><span class="rec-num">{i}</span><span class="rec-sum-text">{esc(p)}</span></li>'

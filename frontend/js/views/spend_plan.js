@@ -7,7 +7,7 @@
 
 const bpState = { list: null, planId: null, plan: null, error: null, bound: false, group: 'all' };
 const BP_STATUS = { draft: ['na', 'Nháp'], submitted: ['warn', 'Chờ duyệt'], approved: ['ok', 'Đã duyệt'], superseded: ['na', 'Đã thay thế'] };
-const BP_SOURCE = { renewal: 'Gia hạn', committed: 'Đã ghi nhận', capex: 'Dự án Capex', replace: 'Thay thế thiết bị', extend: 'Dùng tiếp thiết bị', warranty: 'Bảo hành Dell', capacity: 'Mở rộng ảo hoá', lifecycle: 'Hết hỗ trợ ESXi / vCenter', new: 'Mới đề xuất' };
+const BP_SOURCE = { renewal: 'Gia hạn', committed: 'Đã ghi nhận', capex: 'Dự án Capex', replace: 'Thay thế thiết bị', extend: 'Dùng tiếp thiết bị', warranty: 'Bảo hành Dell', capacity: 'Mở rộng ảo hoá', license: 'License host mới', lifecycle: 'Hết hỗ trợ ESXi / vCenter', new: 'Mới đề xuất' };
 const BP_DEVICE = (l) => l.source === 'replace' || l.source === 'extend' || l.source === 'warranty' || l.source === 'lifecycle';   /* priced in the plan */
 const BP_DC_DEVICE = (l) => l.source === 'replace' || l.source === 'extend';                          /* DC asset decision */
 const BP_PRIORITY = { must: 'Bắt buộc', should: 'Nên có', could: 'Tuỳ chọn' };
@@ -88,7 +88,7 @@ function bpRender() {
     return `<tr class="sp-row${l.included ? '' : ' bp-out'}" data-bp-line="${esc(l.id)}" tabindex="0">
       <td>${editable ? `<input type="checkbox" data-bp-inc="${esc(l.id)}" ${l.included ? 'checked' : ''} aria-label="Đưa vào kế hoạch">` : (l.included ? '✓' : '—')}</td>
       <td><b>${esc(BP_SOURCE[l.source])}</b><span class="muted-sub">${esc(l.sourceCode || l.kind.toUpperCase())}</span></td>
-      <td class="wrap">${esc(l.title)}<span class="muted-sub">${esc([l.categoryName, l.vendorName].filter(Boolean).join(' · '))}</span>${BP_DEVICE(l) && l.detail ? `<span class="muted-sub bp-detail">${esc(l.detail)}</span>` : ''}${flags ? `<span class="muted-sub">${flags}</span>` : ''}</td>
+      <td class="wrap">${esc(l.title)}<span class="muted-sub">${esc([l.categoryName, l.vendorName].filter(Boolean).join(' · '))}</span>${(BP_DEVICE(l) || l.source === 'license') && l.detail ? `<span class="muted-sub bp-detail">${esc(l.detail)}</span>` : ''}${flags ? `<span class="muted-sub">${flags}</span>` : ''}</td>
       <td>${spDate(l.startDate)}${l.terms > 1 ? `<span class="muted-sub">${esc(l.terms)} kỳ</span>` : ''}</td>
       <td class="num">${l.source === 'new' || BP_DEVICE(l) ? '—' : spMoney(l.baseNet)}</td>
       <td class="num">${l.amountMode === 'manual' ? 'Nhập tay' : bpPct(l.effectiveUpliftPct)}</td>
@@ -176,6 +176,8 @@ function bpLineForm(l) {
     ? `<div class="insight-box">Máy chủ Dell còn chạy, bảo hành Dell (OME) hết trước cuối năm và chưa có Opex gia hạn. Nhập “Giá dự toán”; khi kế hoạch được duyệt, dòng này tạo Opex Dự kiến kèm danh sách service tag.${l.detail ? `<br>${esc(l.detail)}` : ''}</div>`
     : l.source === 'lifecycle'
     ? `<div class="insight-box">Host ESXi / vCenter hết hỗ trợ chung (EoGS) trước cuối năm (Cấu hình &amp; bản vá → Vòng đời &amp; bản vá). Nhập “Giá dự toán” nâng cấp; khi kế hoạch được duyệt, dòng này tạo dự án Capex nháp.${l.detail ? `<br>${esc(l.detail)}` : ''}</div>`
+    : l.source === 'license'
+    ? `<div class="insight-box">License cho host mới dự báo (Quy hoạch → Kế hoạch năm sau): ${spMoney(l.baseNet)} trước VAT.${l.detail ? `<br>${esc(l.detail)}` : ''}</div>`
     : l.source === 'replace'
     ? `<div class="insight-box">Thay thế thiết bị dùng từ 5 năm (Kiểm kê → Thiết bị Data Center). Nhập “Giá dự toán”; khi kế hoạch được duyệt, dòng này tạo dự án Capex nháp.${l.detail ? `<br>${esc(l.detail)}` : ''}</div>`
     : `<div class="insight-box">${esc(BP_SOURCE[l.source])} ${esc(l.sourceCode || '')}: hiện tại ${spMoney(l.baseNet)} trước VAT${l.terms > 1 ? ` (${esc(l.terms)} kỳ)` : ''}. Để trống “Số tiền kế hoạch” để tính theo % tăng.</div>`;

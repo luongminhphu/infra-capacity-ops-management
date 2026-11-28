@@ -10,12 +10,15 @@ NUM = "#,##0.0"
 
 def build_xlsx(d: Dict[str, Any]) -> bytes:
     s, f, fc = d["summary"], d["fulfilment"], d["forecast"]
-    t, n, st = fc["totals"], fc["node"], s["totals"]
+    t, n, st, lic = fc["totals"], fc["node"], s["totals"], fc["license"]
     wb = Workbook()
     ws = wb.active
     ws.title = "Kết luận"
     row = _sheet_title(ws, f"Kế hoạch hạ tầng ảo hoá {d['planYear']}", f"Host chuẩn {n['name']} · mục tiêu {fc['targetPct']:g}% ngưỡng · N+1", 2)
     rows = [["Host cần thêm", t["nodes"]], ["Đơn giá host (đ, chưa VAT)", n["unitPrice"]], ["Ngân sách (đ, chưa VAT)", t["amount"]],
+            ["Core VMware cần license", lic["vmwareCores"]], ["Tiền license VMware (đ)", lic["vmwareAmount"]],
+            ["Core Windows Datacenter cần license", lic["windowsCores"]], ["Tiền license Windows (đ)", lic["windowsAmount"]],
+            ["Tiền license (đ, chưa VAT)", lic["amount"]],
             ["vCPU hiện tại", t["usedVcpu"]], ["RAM hiện tại (GB)", t["usedRamGB"]], ["vCPU tăng tự nhiên", t["organicVcpu"]],
             ["RAM tăng tự nhiên (GB)", t["organicRamGB"]], ["vCPU nhu cầu đã biết", t["knownVcpu"]], ["RAM nhu cầu đã biết (GB)", t["knownRamGB"]],
             ["vCPU thu hồi", t["reclaimVcpu"]], ["RAM thu hồi (GB)", t["reclaimRamGB"]], ["vCPU ròng", t["netVcpu"]], ["RAM ròng (GB)", t["netRamGB"]],

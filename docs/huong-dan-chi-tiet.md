@@ -1554,6 +1554,12 @@ và vẫn ≤ 100 % khi mất host lớn nhất (N+1). Ngân sách = số host �
 cập nhật đúng dòng đó. Năm chưa có kế hoạch nháp: kết quả được giữ và dòng xuất hiện khi tạo kế hoạch. Kế hoạch được duyệt và áp dụng
 thì dòng thành dự án Capex nháp.
 
+**License cho host mới**: từ số host cần thêm, trang tính số core phải license — VMware per-core (sàn 16 core / CPU) và, nếu bật
+*Tính Windows Server Datacenter*, Windows (sàn 8 core / CPU và 16 core / máy). Nhập *Đơn giá VMware* / *Đơn giá Windows* (đ / core) để ra tiền;
+nếu giá host đã gồm license OEM thì để trống đơn giá license. Khi đưa vào Kế hoạch ngân sách có thêm **một** dòng Capex “License cho host mới <năm>”
+(nguồn *License host mới*, danh mục *License VMware*), cập nhật tại chỗ khi bấm lại; chưa nhập đơn giá nào thì không có dòng. Số này **chưa trừ
+quyền sử dụng đang dư** (xem Kiểm kê → Tổng hợp tài sản) và thuê bao VMware các năm sau cần nhập Opex gia hạn.
+
 API: `GET /api/itsm/annual?year=`, `PUT /api/itsm/annual/{năm kế hoạch}/inputs` (admin), `POST /api/itsm/annual/{năm kế hoạch}/budget`
 (Chi phí — Biên tập), `GET /api/itsm/annual/report.pdf|xlsx?year=`.
 

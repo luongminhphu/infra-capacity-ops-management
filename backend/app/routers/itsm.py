@@ -264,7 +264,7 @@ def annual_inputs(plan_year: int, data: Dict[str, Any] = Body(...), user: User =
 
 @router.post("/annual/{plan_year}/budget", dependencies=[Depends(require_feature("spend"))])
 def annual_to_budget(plan_year: int, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
-    """“Đưa vào Kế hoạch ngân sách”: freeze the plan and create / update the Capex line “Mở rộng hạ tầng ảo hoá <năm>” of the
+    """“Đưa vào Kế hoạch ngân sách”: freeze the plan and create / update the Capex lines “Mở rộng hạ tầng ảo hoá <năm>” and “License cho host mới <năm>” of the
     draft budget plan of that fiscal year (one line per year: source "capacity", sourceId = year). Without a draft plan the result
     is kept and the line appears when the plan is created."""
     from ..itsm import annual
@@ -275,8 +275,9 @@ def annual_to_budget(plan_year: int, request: Request, user: User = Depends(requ
     db.flush()
     plan = (db.query(BudgetPlan).filter(BudgetPlan.fiscal_year == d["planYear"], BudgetPlan.status == "draft")
             .order_by(BudgetPlan.version.desc()).first())
-    stats = bp.refresh(db, plan, spend_settings.load(db), user, only="capacity") if plan else None
+    stats = bp.refresh(db, plan, spend_settings.load(db), user, only=("capacity", "license")) if plan else None
     spend_service.audit(db, user, request, "spend.plan.capacity", year=d["planYear"], nodes=snap["nodes"], amount=snap["amount"],
+                        licenseAmount=(snap.get("license") or {}).get("amount"),
                         plan=bp.plan_label(plan) if plan else None, lines=stats)
     db.commit()
     return {"snapshot": snap, "plan": {"id": plan.id, "label": bp.plan_label(plan)} if plan else None, "lines": stats}

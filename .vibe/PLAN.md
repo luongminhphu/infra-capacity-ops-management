@@ -108,4 +108,26 @@ Người dùng: che tên + IP khi MCP_MASK_HOSTS bật; tra IP chỉ khi tắt c
 ## Đ5-F10 — tuổi phơi nhiễm bản vá (PR riêng)
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
-| T-26 | Tuổi phơi nhiễm VMSA (từ ngày công bố) + hạn vá theo CVSS 14 / 30 / 90 ngày; KPI `patchedPct` / `firmwarePct`; cột mới trang / PDF / Excel | TB | doing |
+| T-26 | Tuổi phơi nhiễm VMSA (từ ngày công bố) + hạn vá theo CVSS 14 / 30 / 90 ngày; KPI `patchedPct` / `firmwarePct`; cột mới trang / PDF / Excel | TB | done (#211) |
+
+## Đ5-F11 — license host mới năm sau → Kế hoạch ngân sách (PR riêng)
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| T-27 | `planning.license_need` (VMware 16 core / CPU, Windows DC 8 / CPU · 16 / máy) cho host mới dự báo; đơn giá ở tham số kế hoạch năm; dòng Capex nguồn `license` (CHECK `ck_bpl_source_v6`) | Cao (schema CHECK, tiền) | doing |
+
+# Capacity + Sizing (yêu cầu 28/11: rà UI/UX, số liệu, hiệu năng, tính năng — làm sau F11)
+Nguồn: khảo sát chỉ đọc `scratchpad/capsize/REVIEW.md` (demo 2 + 30 vCenter, parity script, ui_audit 0 lỗi).
+## Quyết định
+- D-C1: cluster định danh theo (vcenterKey, cluster) ở cả `capacity.py` và `core.js` (quy tắc 3) — hai cluster khác vCenter không chia tải. `name` giữ tên cluster (người gọi dùng), thêm `vcenterKey` + `label` ("<cluster> · <vCenter>" chỉ khi trùng tên giữa vCenter). Bộ lọc Phạm vi theo tên cluster giữ nguyên (lọc), chỉ phép gom đổi.
+- D-C2: mã đối soát cluster (CCPU / CRAM) thêm vcenterKey → mã đổi một lần; ghi trong docs + PR.
+- D-C3: mỗi PR một nhóm: A = định danh cluster (Cao), B = sửa đúng + hiệu năng + UI/UX, C = tính năng (người dùng chọn).
+## Task
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| T-28 | (PR-A, sau F11) Gom cluster theo (vCenter, cluster): giữ `getClusterList` / `get_cluster_list` (tên, cho bộ lọc), thêm hàm nhóm theo cặp; `capacity.build_cluster_rows` / `evaluate_ha_headroom` / finding cluster + `core.js` `buildClusterRows` / findings / HA; `vcenterKey` None / undefined → "" ở cả hai bên, sắp theo luật tường minh giống nhau (C-114); người dùng: `planning.build_plan` (C-113), `whatif.js`, `executive.js`, inbox (khoá `cap|<tên>` giữ nguyên khi tên duy nhất, thêm vCenter khi trùng; gợi ý CI theo `vc_key` — C-115), report_pdf, services/entities (lọc thêm vcenterKey), ask_ico (`cluster` = label), imports, sizing.js bảng hấp thụ, capacity.js (nhãn + `uiEntityLink` cluster); test parity cả danh sách phát hiện trên fixture 2 vCenter trùng tên + 1 ca thiếu vcenterKey; test một vCenter → alertKey không đổi | Cao | todo |
+| T-29 | (PR-B) Sửa đúng: glyph / nhãn mức phát hiện (warning = THEO DÕI, nhãn "sát / vượt ngưỡng"), tìm phát hiện khớp IP, lọc host ở Phát hiện, sắp NaN datastore JS = Python, nhãn KPI "Đã dùng / Tổng", Sizing: chữ TCO đúng `tco_years`, profile có VM không vừa host không được đề xuất, bảng hấp thụ đủ 4 mức theo `getStatusForPct`; test `size_profile` làm tay | TB (quy tắc 3) | todo |
+| T-30 | (PR-B) Hiệu năng: phát hiện tính một lần mỗi lần render + nhớ theo dữ liệu / bộ lọc (J/K không tính lại); `buildClusterRows` gom một lượt O(n) (cả Python); Tổng quan không gọi 2 lần | TB | todo |
+| T-31 | (PR-B) UI/UX: Sizing — kết luận hấp thụ ngay dưới "Kết quả sizing", biểu đồ phân tích gập; giữ khối "Chỉnh nhanh giả định" (tính lại tức thì, C-116) nhưng gập nhóm giả định trùng ở cột trái; Capacity — biểu đồ 10 host bấm được → thẻ host, 390 px dùng danh sách; phát hiện "Thông tin" ẩn mặc định (bật được); class thay style inline | TB | todo |
+| T-32 | (PR-C) Cột N+1 trên bảng cluster (Tổng quan) từ HA sẵn có; tiềm năng thu hồi theo cluster (gom phát hiện cấp dư / idle → vCPU / RAM, link trang Thu hồi) | TB | todo |
+| T-33 | (PR-C) Sizing: kiểm hấp thụ theo cluster đích (chọn cluster thật, N+1 sau khi thêm) | TB (quy tắc 3) | todo |
+| T-34 | (PR-C) Lưu / mở / chia sẻ kịch bản Sizing trên server (bảng mới, owner + chia sẻ, audit) | Cao (schema, auth) | todo |

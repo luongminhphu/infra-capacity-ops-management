@@ -110,3 +110,25 @@
 ## C-108 [Major] tên CI vẫn trong title sự cố → Opus sửa: thay tên ci / root (không phải cluster) trong title bằng cùng tag + test.
 ## C-109 [Major] KEEP `name` làm tên hệ thống bỏ qua che IP / email / FQDN bên trong → Opus sửa: name hệ thống qua _free (vẫn đọc được tên) + test.
 ## Deferred: _DOTTED che nhầm số có đơn vị (12.5GB); path URL sau credential; HwDeviceState.service_tag vào _source_names (lợi Hỏi ICO).
+
+## C-110 [Major] Danh mục SW_LICENSE không tồn tại
+- Nguồn: Gate 1 F11
+- Quyết định: Accepted → LIC_VMWARE > grp license > cats[0]
+## C-111 [Major] Gộp VMware (thuê bao) + Windows vào một dòng Capex
+- Nguồn: Gate 1 F11
+- Quyết định: Accepted một phần — giữ 1 dòng Capex (đúng cách hầu hết đơn vị mua gói nhiều năm lúc thêm host); detail + docs ghi rõ thuê bao năm sau cần Opex gia hạn và chưa trừ quyền đang dư. Tách Opex / Capex: Deferred.
+## C-112 [Major] refresh(only="capacity") bỏ qua license
+- Nguồn: Gate 1 F11
+- Quyết định: Accepted → only nhận tập nguồn, gọi một lần.
+
+## C-113 [Major] Quy hoạch / Mô phỏng vẫn gom theo tên
+- Nguồn: Gate 1 Capacity + Sizing
+- Quyết định: Accepted → T-28 gồm planning.build_plan, whatif.js, executive.js; làm sau khi F11 merge (planning.py).
+## C-114 [Minor→Major] vcenterKey None và thứ tự sắp khác nhau Python / JS
+- Quyết định: Accepted → chuẩn hoá "" và sắp tường minh trong T-28.
+## C-115 [Major] Đổi alertKey capacity gây đóng-mở sự kiện hàng loạt
+- Quyết định: Accepted → giữ `cap|<tên>` khi tên duy nhất, chỉ thêm vCenter khi trùng; gợi ý CI theo vc_key.
+## C-116 [Major] Bỏ "Chỉnh nhanh giả định" làm mất tính lại tức thì
+- Quyết định: Accepted → giữ khối, chỉ gập phần trùng ở cột trái.
+## C-117 [Info] Mã CCPU / CRAM không được lưu ở bảng nào
+- Quyết định: đổi một lần an toàn; ghi docs + skill capacity-math.
