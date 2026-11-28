@@ -274,7 +274,7 @@ def notify_flapping(db: Session, post=None, now: Optional[dt.datetime] = None) -
     pending = (db.query(OpsIncident).filter(OpsIncident.flapping.is_(True), OpsIncident.flap_alerted.is_(False),
                                             or_(OpsIncident.status != "resolved", OpsIncident.resolved_at >= recent))
                .order_by(OpsIncident.id).limit(FLAP_PER_MESSAGE).all())
-    channels = ops_alerts._channels(db) if pending else []
+    channels = [c for c in ops_alerts._channels(db) if c.kind == "discord"] if pending else []   # other kinds have no flap message yet
     if not pending or not channels:
         return 0
     sent = {i.id: set(filter(None, (i.flap_sent_channels or "").split(","))) for i in pending}

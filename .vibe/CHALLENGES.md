@@ -66,3 +66,7 @@
 ## C-60 [Major] ngoại suy lũy thừa cho cluster thấp đang nạp tải → Opus sửa: sàn RUNWAY_MIN_PCT 60 % + test.
 ## C-61 [Major] chuỗi đã ngừng vẫn báo → Opus sửa: điểm cuối ≤ 3 ngày, ngày dự kiến tính từ điểm cuối + test.
 ## C-62 [Minor] memo khoá thêm ngưỡng overcommit → sửa. Còn lại (span theo chiều, test không mock, nhấp nháy mức) → Deferred.
+# Gate 1 F4
+## C-63 [Major] Trùng Rule.channels (Cài đặt → Cảnh báo đã chọn kênh theo nguồn); AND hai bộ lọc → mất cảnh báo im lặng → Opus chọn (a): KHÔNG thêm cột. Form kênh hiển thị "nguồn gửi tới kênh này" (đọc từ quy tắc) + liên kết sang Cài đặt → Cảnh báo. Hết rủi ro schema / rollout (C-66 bỏ).
+## C-64 [Major] resolve / C-65 flap → không áp lọc mới (không còn lọc mới). Lỗi sẵn có: notify_flapping gọi validate_discord_url cho mọi kênh → kênh không phải Discord làm flap_alerted kẹt → Accepted sửa một dòng (chỉ kind == discord) + test.
+## C-67 [Major] API nguồn cho form → endpoint `GET /api/spend/admin/channels/options`? Không cần nữa: tóm tắt nguồn trả kèm danh sách kênh (đọc alert_rules.rules(db)).

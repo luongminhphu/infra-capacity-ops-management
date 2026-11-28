@@ -93,7 +93,15 @@ def _channel_out(c: SpendNotifyChannel) -> Dict[str, Any]:
 
 @router.get("/channels")
 def list_channels(user: User = Depends(admin), db: Session = Depends(get_db)):
-    return [_channel_out(c) for c in db.query(SpendNotifyChannel).order_by(SpendNotifyChannel.id)]
+    from .. import alert_rules
+    rules = [r for r in alert_rules.rules(db).values() if r.enabled]      # once for the whole list
+    labels = {s: v[0] for s, v in alert_rules.SOURCES.items()}
+    out = []
+    for c in db.query(SpendNotifyChannel).order_by(SpendNotifyChannel.id):
+        o = _channel_out(c)
+        o["opsSources"] = [{"key": r.source, "label": labels[r.source]} for r in rules if r.to_channel(str(c.id))] if c.ops_alerts else []
+        out.append(o)
+    return out
 
 
 WEBHOOK_KINDS = {"discord": (validate_discord_url, "Discord"), "teams": (validate_teams_url, "Teams"), "slack": (validate_slack_url, "Slack")}

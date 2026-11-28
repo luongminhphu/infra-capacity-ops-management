@@ -86,7 +86,7 @@ def test_flapping_after_four_opens_in_six_hours_alerts_once(db, monkeypatch):
     assert len(flapping) == 1 and db.query(OpsIncident).count() == 4
     from app import ops_alerts, secrets_box
     from types import SimpleNamespace as NS
-    monkeypatch.setattr(ops_alerts, "_channels", lambda _db: [NS(id=1, webhook_enc=secrets_box.encrypt("https://discord.com/api/webhooks/1/abc"))])
+    monkeypatch.setattr(ops_alerts, "_channels", lambda _db: [NS(id=1, kind="discord", webhook_enc=secrets_box.encrypt("https://discord.com/api/webhooks/1/abc"))])
     sent = []
     at = T0 + dt.timedelta(hours=4)
     assert ev.notify_flapping(db, post=lambda url, payload: sent.append(payload), now=at) == 1
@@ -218,7 +218,7 @@ def test_flapping_alert_per_channel_and_not_for_old_incidents(db, monkeypatch):
         _round(db, "bad", minutes=60 * i)
         _round(db, "ok", minutes=60 * i + 30)
     hook = lambda n: secrets_box.encrypt(f"https://discord.com/api/webhooks/{n}/abc")      # noqa: E731
-    monkeypatch.setattr(ops_alerts, "_channels", lambda _db: [NS(id=1, webhook_enc=hook(1)), NS(id=2, webhook_enc=hook(2))])
+    monkeypatch.setattr(ops_alerts, "_channels", lambda _db: [NS(id=1, kind="discord", webhook_enc=hook(1)), NS(id=2, kind="discord", webhook_enc=hook(2))])
     posts, failed_once = [], []
 
     def flaky(url, payload):
@@ -234,6 +234,20 @@ def test_flapping_alert_per_channel_and_not_for_old_incidents(db, monkeypatch):
     inc.flap_alerted, inc.flap_sent_channels = False, None
     db.commit()
     assert ev.notify_flapping(db, post=flaky, now=T0 + dt.timedelta(days=2)) == 0 and len(posts) == 2
+
+
+def test_flapping_goes_to_discord_channels_only(db, monkeypatch):
+    """A Teams channel has no flap message: it must not raise every round nor keep flap_alerted False."""
+    from types import SimpleNamespace as NS
+    from app import ops_alerts, secrets_box
+    for i in range(4):
+        _round(db, "bad", minutes=60 * i)
+        _round(db, "ok", minutes=60 * i + 30)
+    hook = secrets_box.encrypt("https://discord.com/api/webhooks/1/abc")
+    monkeypatch.setattr(ops_alerts, "_channels", lambda _db: [NS(id=1, kind="teams", webhook_enc=hook), NS(id=2, kind="discord", webhook_enc=hook)])
+    posts = []
+    assert ev.notify_flapping(db, post=lambda u, p: posts.append(u), now=T0 + dt.timedelta(hours=4)) == 1
+    assert len(posts) == 1 and db.query(OpsIncident).filter(OpsIncident.flapping.is_(True)).one().flap_alerted is True
 
 
 def test_stats_window_is_in_vietnam_months(db):
@@ -301,3 +315,25 @@ def test_incident_ticket_ref_validation_url_and_merge(db, admin, monkeypatch):  
     c._merge(other, a)
     assert a.ticket_ref == "55"
     assert db.query(AuditLog).filter(AuditLog.action == "incident.ticket").count() >= 3
+
+
+def test_channel_list_shows_ops_sources(app_, admin):  # noqa: F811
+    """Channel -> sources view: a rule limited to channel A lists only on A; an unlimited rule lists on every ops channel."""
+    from app import alert_rules
+    from app.models import AppSetting
+    from app.spend.models import SpendNotifyChannel
+    db = SessionLocal()
+    try:
+        db.query(SpendNotifyChannel).delete()
+        db.add_all([SpendNotifyChannel(id=i, kind="discord", name=n, enabled=True, ops_alerts=o, created_by="t", webhook_enc="x") for i, n, o in ((11, "A", True), (12, "B", True), (13, "C", False))])
+        vals = {src: "0|warn|" for src in alert_rules.SOURCES} | {"backup": "1|warn|11", "capacity": "1|warn|"}
+        for src, v in vals.items():
+            db.merge(AppSetting(key=f"alerts.{src}", value=v))
+        db.commit()
+        got = {c["id"]: {s["key"] for s in c["opsSources"]} for c in admin.get("/api/spend/admin/channels").json()}
+        assert got == {11: {"backup", "capacity"}, 12: {"capacity"}, 13: set()}
+    finally:
+        db.query(AppSetting).filter(AppSetting.key.like("alerts.%")).delete(synchronize_session=False)
+        db.query(SpendNotifyChannel).delete()
+        db.commit()
+        db.close()
