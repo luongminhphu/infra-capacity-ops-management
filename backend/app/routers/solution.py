@@ -132,8 +132,10 @@ def create_case(data: Dict[str, Any] = Body(...), db: Session = Depends(get_db),
     name = str(data.get("name") or "").strip()[:200]
     if not name:
         raise HTTPException(400, "Cần tên hồ sơ.")
-    c = SolutionCase(name=name, customer=str(data.get("customer") or "").strip()[:200] or None, vms="[]",
-                     params=json.dumps(ParamsIn().model_dump(), ensure_ascii=False), created_by=user.username, updated_by=user.username)
+    given = _validated({k: data[k] for k in ("vms", "params") if k in data})  # optional: seeded from a Sizing scenario
+    c = SolutionCase(name=name, customer=str(data.get("customer") or "").strip()[:200] or None,
+                     vms=json.dumps(given.get("vms", []), ensure_ascii=False),
+                     params=json.dumps(given.get("params") or ParamsIn().model_dump(), ensure_ascii=False), created_by=user.username, updated_by=user.username)
     db.add(c)
     db.commit()
     return cases.out(db, c)

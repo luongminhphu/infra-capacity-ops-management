@@ -252,6 +252,7 @@ function sizingTotals(vms) {
 
 function renderSizingVmTable() {
   const st = sizingState();
+  if (typeof szCaseBtnSync === 'function') szCaseBtnSync();      // "Tạo hồ sơ giải pháp" follows the VM list
   const tbody = $('#sizingVmTable tbody');
   if (!st.vms.length) {
     tbody.innerHTML = `<tr><td colspan="11"><div class="empty-note">Chưa có VM nào. Bấm <b>+ Thêm dòng</b> để nhập tay, <b>Import Excel/CSV</b> để đọc file từ team Dev, hoặc <b>Nạp ví dụ</b> để xem thử.</div></td></tr>`;
