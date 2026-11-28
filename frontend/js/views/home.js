@@ -7,7 +7,7 @@
 
 const homeRows = () => (matchMedia('(max-width:1023px)').matches ? 5 : 20);   // rows per level group before "Xem thêm"
 const HOME_EVENTS = 5;           // related events shown before "Xem thêm"
-const homeState = { show: 'open', view: 'open', level: '', source: '', data: null, brief: null, bound: false, prefsLoaded: false, more: {},
+const homeState = { show: 'open', view: 'open', level: '', source: '', data: null, brief: null, bound: false, prefsLoaded: false, more: {}, picked: new Set(),
   selected: '', assignees: null };
 const agState = { days: 120, kind: '', data: null, bound: false };
 const HOME_LEVEL_TONE = { crit: 'crit', bad: 'bad', warn: 'warn', task: 'na', info: 'na' };
@@ -36,7 +36,8 @@ function homeDrillHtml(i) {
   const facts = (i.facts || []).filter(f => f && f.value !== null && f.value !== undefined && f.value !== '');
   const events = i.events || [];
   const ext = (l) => typeof l.href === 'string' && /^https:\/\//.test(l.href);     // external link (vSphere Client)
-  const links = (i.links || []).filter(l => (ext(l) || homeJump(l)) && !(i.incident && l.page === 'incidents'));
+  const ciLink = (id) => ({ label: 'Thẻ đối tượng', page: 'entity', query: `type=ci&id=${encodeURIComponent(id)}` });
+  const links = (i.links || []).concat(i.ciId ? [ciLink(i.ciId)] : []).filter(l => (ext(l) || homeJump(l)) && !(i.incident && l.page === 'incidents'));
   const factHtml = facts.length ? `<div class="hm-d-sec"><h4>Chi tiết</h4><dl class="bk-facts hm-facts">${facts.map(f => `<div><dt>${esc(f.label)}</dt><dd>${
     f.kind === 'datetime' ? uiDateTime(f.value) : typeof f.value === 'number' ? esc(fmtNum(f.value, 0)) : esc(String(f.value))}</dd></div>`).join('')}</dl></div>` : '';
   const evItem = (e) => {
@@ -44,7 +45,8 @@ function homeDrillHtml(i) {
     const body = `<span class="hm-lv lv-${esc(lv)}" aria-hidden="true"></span><span class="sr-only">${esc(HOME_EVENT_TEXT[lv])}: </span>
       <span class="hm-ev-t">${esc(e.title)}</span>${e.at ? `<span class="hm-ev-at">${uiDateTime(e.at, 'short')}</span>` : ''}
       ${e.detail ? `<span class="hm-ev-d">${esc(e.detail)}</span>` : ''}`;
-    return `<li>${href ? `<a class="hm-ev" href="${esc(href)}">${body}</a>` : `<div class="hm-ev">${body}</div>`}</li>`;
+    const card = e.ciId ? ` <a class="hm-ev-card" href="${esc(homeJump(ciLink(e.ciId)))}">Thẻ đối tượng</a>` : '';
+    return `<li>${href ? `<a class="hm-ev" href="${esc(href)}">${body}</a>` : `<div class="hm-ev">${body}</div>`}${card}</li>`;
   };
   const extra = events.slice(HOME_EVENTS);
   const evHtml = events.length ? `<div class="hm-d-sec"><h4>Sự kiện liên quan <span class="muted-sub">${esc(fmtInt(events.length))}</span></h4>
@@ -196,6 +198,9 @@ function homeDomainStrip(d) {
 function homeRender() {
   const d = homeState.data, b = homeState.brief;
   const items = homeVisibleItems();
+  const bulk = items.filter(i => !i.ack);
+  homeState.picked = new Set([...homeState.picked].filter(k => bulk.some(i => i.key === k)));
+  const picked = [...homeState.picked];
   const want = new URLSearchParams(location.hash.split('?')[1] || '').get('item');   // a shared link opens that item
   if (want && !homeState.selected && items.some(i => i.key === want)) homeState.selected = want;
   if (!items.some(i => i.key === homeState.selected)) homeState.selected = items.length ? items[0].key : '';
@@ -213,8 +218,8 @@ function homeRender() {
     const rest = all.length - g.length;
     return `<li class="hm-group" role="presentation"><span>${esc(label)}</span><span>${all.length}</span></li>` + g.map(i => {
       const sd = homeSplitDetail(i.detail);
-      return `<li class="hm-row${i.ack ? ' is-done' : ''}" role="option" id="hm-${esc(btoa(unescape(encodeURIComponent(i.key))).replace(/[^a-zA-Z0-9]/g, ''))}" data-key="${esc(i.key)}" aria-selected="${i.key === homeState.selected}">
-        <span class="hm-lv lv-${esc(HOME_LEVEL_TONE[i.level])}" aria-hidden="true"></span>
+      return `<li class="hm-row${i.ack ? ' is-done' : ' has-pick'}" role="option" id="hm-${esc(btoa(unescape(encodeURIComponent(i.key))).replace(/[^a-zA-Z0-9]/g, ''))}" data-key="${esc(i.key)}" aria-selected="${i.key === homeState.selected}">
+        <span class="hm-lv lv-${esc(HOME_LEVEL_TONE[i.level])}" aria-hidden="true"></span>${i.ack ? '' : `<input type="checkbox" class="hm-pick" data-home-pick="${esc(i.key)}" aria-label="Chọn việc: ${esc(homeCleanTitle(i.title))}"${homeState.picked.has(i.key) ? ' checked' : ''}>`}
         <span class="hm-t">${esc(homeCleanTitle(i.title))}</span>
         <span class="hm-r">${i.assignee ? `<b>${esc(i.assignee.displayName)}</b>` : ''}${esc(i.sourceLabel)}</span>
         <span class="hm-m">${esc(i.due ? `Hạn ${spDateSafe(i.due)} · ` : '')}${esc(homeRowBrief(i, sd.context))}</span>
@@ -239,10 +244,14 @@ function homeRender() {
       <div class="hm-list">
         <div class="hm-toolbar"><div class="hm-views" role="group" aria-label="Chế độ xem">${views}</div>
           <button class="btn btn-ghost btn-sm" type="button" data-home-refresh title="Đọc lại từ mọi module"><i data-lucide="refresh-cw"></i><span class="sr-only">Làm mới</span></button></div>
-        ${(homeState.level || homeState.source) && homeState.view !== 'done' && items.length ? `<div class="hm-bulk"><span>${esc(fmtInt(Math.min(items.length, HOME_BULK_MAX)))} việc đang lọc:</span>
-          <button class="btn btn-secondary btn-sm" type="button" data-home-bulk="snooze">Ẩn 7 ngày tất cả</button>
-          <button class="btn btn-secondary btn-sm" type="button" data-home-bulk="done">Đánh dấu xong tất cả</button></div>` : ''}
-        ${homeState.level || homeState.source ? `<div class="hm-filters">${homeState.level ? `<button class="chip-x" type="button" data-home-level="">Mức: ${esc(HOME_LEVEL_TEXT[homeState.level])} ✕</button>` : ''}${homeState.source ? `<button class="chip-x" type="button" data-home-source="">${esc((d.sources[homeState.source] || {}).label || '')} ✕</button>` : ''}</div>` : ''}
+        <div class="hm-filters"><label class="hm-lvsel"><span class="sr-only">Lọc theo mức</span><select data-home-level-sel>
+          <option value="">Mọi mức</option>${HOME_GROUPS.map(([l, t]) => `<option value="${esc(l)}"${homeState.level === l ? ' selected' : ''}>${esc(HOME_LEVEL_TEXT[l])} (${esc(fmtInt(d.items.filter(i => !i.ack && i.level === l).length))})</option>`).join('')}</select></label>${
+          homeState.level ? `<button class="chip-x" type="button" data-home-level="">Đang lọc: ${esc(HOME_LEVEL_TEXT[homeState.level])} ✕</button>` : ''}${
+          homeState.source ? `<button class="chip-x" type="button" data-home-source="">Đang lọc: ${esc((d.sources[homeState.source] || {}).label || '')} ✕</button>` : ''}</div>
+        ${d.truncated ? `<p class="criteria-status hm-trunc">Hiện ${esc(fmtInt(d.items.length))} / ${esc(fmtInt(d.total))} mục — lọc theo miền để xem hết.</p>` : ''}
+        ${homeState.view !== 'done' && bulk.length ? `<div class="hm-bulk"><label><input type="checkbox" data-home-pickall${picked.length === bulk.length ? ' checked' : ''}> Chọn tất cả đang hiện (${esc(fmtInt(bulk.length))})</label>
+          <button class="btn btn-secondary btn-sm" type="button" data-home-bulk="snooze">Ẩn 7 ngày ${esc(picked.length ? `${fmtInt(picked.length)} việc đã chọn` : `tất cả ${fmtInt(Math.min(bulk.length, HOME_BULK_MAX))} việc đang tải`)}</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-home-bulk="done">Đánh dấu xong ${esc(picked.length ? `${fmtInt(picked.length)} việc đã chọn` : `tất cả ${fmtInt(Math.min(bulk.length, HOME_BULK_MAX))} việc đang tải`)}</button></div>` : ''}
         ${groups ? `<ul class="hm-rows" role="listbox" tabindex="0" aria-label="Việc, sắp theo mức">${groups}</ul>`
           : `${uiEmpty(homeState.view === 'done' ? 'Chưa có việc nào được đánh dấu xong hay tạm ẩn.' : homeState.view === 'mine' ? 'Chưa có việc nào giao cho bạn.' : 'Không có việc cần xử lý theo bộ lọc này.')}
             ${homeState.view !== 'open' ? `<p class="hm-empty-next"><button class="btn btn-secondary btn-sm" type="button" data-home-view="${homeState.view === 'mine' && unassigned ? 'unassigned' : 'open'}">Xem ${
@@ -338,7 +347,7 @@ const HOME_BULK_MAX = 200;      // same cap as the API
 async function homeAckMany(keys, action) {
   await apiRequest('/inbox/ack', { method: 'POST', body: JSON.stringify({ keys, action, days: 7 }) });
   homeInboxShared = null;
-  if (action !== 'undo') homeState.selected = '';
+  if (action !== 'undo') { homeState.selected = ''; homeState.picked.clear(); }
   await renderHomeView();
   if (action !== 'undo') homeUndoToast(keys, `${action === 'done' ? 'Đã đánh dấu xong' : 'Đã ẩn 7 ngày'} ${fmtInt(keys.length)} việc.`);
 }
@@ -449,13 +458,14 @@ function homeBind() {
     let b;
     if (t('[data-home-refresh]')) return renderHomeView(true);
     if ((b = t('[data-home-bulk]'))) {
-      const keys = homeVisibleItems().filter(i => !i.ack).slice(0, HOME_BULK_MAX).map(i => i.key);
+      const keys = (homeState.picked.size ? [...homeState.picked] : homeVisibleItems().filter(i => !i.ack).map(i => i.key)).slice(0, HOME_BULK_MAX);
       const what = b.dataset.homeBulk === 'done' ? 'đánh dấu xong' : 'ẩn 7 ngày';
-      if (!keys.length || !(await uiConfirm(`Bạn muốn ${what} ${fmtInt(keys.length)} việc đang lọc? Có thể hoàn tác ngay sau đó.`))) return;
+      if (!keys.length || !(await uiConfirm(`Bạn muốn ${what} ${fmtInt(keys.length)} việc ${homeState.picked.size ? 'đã chọn' : 'đang tải'}? Có thể hoàn tác ngay sau đó.`))) return;
       b.disabled = true;
       try { await homeAckMany(keys, b.dataset.homeBulk); } catch (err) { uiAlert(err.message); b.disabled = false; }
       return;
     }
+    if (t('[data-home-pick]') || t('[data-home-pickall]')) return;   // handled on change; do not select the row
     if ((b = t('[data-home-more]'))) { homeState.more[b.dataset.homeMore] = true; return homeRender(); }
     if (t('[data-home-back]')) return homeOpenDetail(false);
     if (t('[data-home-jump]')) { const l = $('#homeMount .hm-rows'); if (l) { l.scrollIntoView({ block: 'start' }); l.focus(); } return; }
@@ -482,6 +492,15 @@ function homeBind() {
     }
   });
   mount.addEventListener('change', async (e) => {
+    const pk = e.target.closest('[data-home-pick]'), all = e.target.closest('[data-home-pickall]'), lv = e.target.closest('[data-home-level-sel]');
+    if (pk) {
+      const k = pk.dataset.homePick;
+      homeState.picked[pk.checked ? 'add' : 'delete'](k); homeRender();
+      const n = [...$$('#homeMount [data-home-pick]')].find(x => x.dataset.homePick === k); if (n) n.focus();   // keep keyboard place after the redraw
+      return;
+    }
+    if (all) { homeState.picked = new Set(all.checked ? homeVisibleItems().filter(i => !i.ack).map(i => i.key) : []); return homeRender(); }
+    if (lv) { homeState.level = lv.value; homeSavePrefs(); return homeRender(); }
     const s = e.target.closest('[data-home-assign]');
     if (!s) return;
     const key = homeState.selected;

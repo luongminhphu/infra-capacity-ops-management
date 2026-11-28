@@ -55,7 +55,7 @@ async function renderEndpointView() {
         <p class="home-item-detail">${esc(uiDateTime(a.at, 'short'))} · ${a.vm ? epVm(a.vm) : esc(a.hostname || '—')}</p></div></li>`).join('')}</ul>` : uiEmpty('Không có cảnh báo trong 30 ngày.')}</section>`;
   const qi = $('#epQ');
   epList();
-  qi.oninput = () => { epState.q = qi.value; clearTimeout(epState.t); epState.t = setTimeout(epList, 300); };
+  qi.oninput = () => { epState.q = qi.value; uiSetHashParams({ q: epState.q.trim() }); clearTimeout(epState.t); epState.t = setTimeout(epList, 300); };
   mount.querySelectorAll('[data-ep-dl]').forEach(b => {
     b.onclick = () => uiDownload(`${API_BASE}/endpoint/report.${b.dataset.epDl}`, { method: 'GET' }, `ICO_Bao_ve_endpoint.${b.dataset.epDl}`);
   });
@@ -76,11 +76,11 @@ function epList() {
 }
 
 /* Thẻ VM: agent Sophos (attrs.sophos của CI, do bộ dựng sổ CI ghép). */
-function epVmHtml(s) {
+function epVmHtml(s, vmName) {
   if (!s) return '';
   const lv = s.health === 'good' && s.tamper !== false ? 'ok' : s.health === 'bad' || s.tamper === false ? 'bad' : 'warn';
   return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Bảo vệ endpoint (Sophos) ${uiLevelPill(lv)}</div>
     ${enDl([['Sức khoẻ', esc(EP_HEALTH[s.health] || s.health || '—')], ['Tamper protection', s.tamper === false ? 'Tắt' : 'Bật'],
             ['Liên lạc cuối', esc(uiDateTime(s.lastSeen, 'short'))], ['Ghép theo', esc({ mac: 'MAC', hostname: 'tên máy', ip: 'IP' }[s.matchedBy] || '—')]])}
-    <button class="btn btn-ghost btn-sm" type="button" data-nav-link="infra-endpoint">Bảo vệ endpoint</button></section>`;
+    <a class="btn btn-ghost btn-sm" href="${esc(homeLink('infra-endpoint', `q=${encodeURIComponent(vmName || '')}`))}">Bảo vệ endpoint</a></section>`;
 }

@@ -92,7 +92,7 @@ def owners(app_):  # noqa: F811
 # ---------------------------------------------------------------- deny by default
 OLD_ENDPOINTS = ["/api/data/latest", "/api/compliance/findings", "/api/dashboard/trend", "/api/systems", "/api/systems/coverage",
                  "/api/spend/meta", "/api/ci", "/api/search?q=acc", "/api/admin/users", "/api/backup/summary", "/api/infra/snapshots",
-                 "/api/inbox", "/api/settings", "/api/vcenters", "/api/reports/pdf", "/api/entities/vm?name=acc-a1"]
+                 "/api/inbox", "/api/settings", "/api/vcenters", "/api/reports/pdf", "/api/entities/vm?name=acc-a1", "/api/entities/cluster?name=PRD"]
 
 
 def test_owner_scope_is_refused_everywhere_but_me_and_portal(app_, owners):  # noqa: F811

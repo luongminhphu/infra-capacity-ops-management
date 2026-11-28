@@ -166,7 +166,7 @@ def _rank(lv: str) -> int:
 
 def findings_query(db: Session, spend_ok: bool, osc=None, rule: Optional[str] = None, level: Optional[str] = None,
                    state: Optional[str] = "open", q: Optional[str] = None, ci_id: Optional[int] = None):
-    from ..services.entities import _like
+    from ..shared.text import like_pattern
     qry = visible(db.query(XcheckFinding), spend_ok)
     if rule:
         qry = qry.filter(XcheckFinding.rule.in_([r for r in rule.split(",") if r]))
@@ -177,8 +177,8 @@ def findings_query(db: Session, spend_ok: bool, osc=None, rule: Optional[str] = 
     if ci_id is not None:
         qry = qry.filter(XcheckFinding.ci_id == ci_id)
     if q:
-        like = _like(q.strip())
-        qry = qry.filter((XcheckFinding.code.ilike(like)) | (XcheckFinding.title.ilike(like)) | (XcheckFinding.subject.ilike(like)))
+        like = like_pattern(q.strip())
+        qry = qry.filter((XcheckFinding.code.ilike(like, escape="\\")) | (XcheckFinding.title.ilike(like, escape="\\")) | (XcheckFinding.subject.ilike(like, escape="\\")))
     scope = scope_ci_ids(db, osc)
     if scope is not None:
         qry = qry.filter(XcheckFinding.ci_id.in_(scope or {-1}))

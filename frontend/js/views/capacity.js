@@ -292,7 +292,7 @@ function renderHostTable() {
 
   tbody.innerHTML = rows.map(h => `
     <tr>
-      <td>${esc(h.cluster)}</td>
+      <td>${uiEntityLink('cluster', h.cluster, h.vcenterKey, false)}</td>
       <td>${uiEntityLink('host', h.host, h.vcenterKey)}</td>
       <td>${uiPill(h.overall.cls, h.overall.text)}</td>
       <td class="mono">${fmtInt(h.cores)}</td>
@@ -341,7 +341,7 @@ function renderVmTable() {
 
   tbody.innerHTML = rows.map(v => `
     <tr>
-      <td>${esc(v.cluster)}</td>
+      <td>${uiEntityLink('cluster', v.cluster, v.vcenterKey, false)}</td>
       <td>${esc(v.host || '-')}</td>
       <td>${uiEntityLink('vm', v.vm, v.vcenterKey)}</td>
       <td><span class="tag${v.isPoweredOn ? ' tag-on' : ''}">${esc(v.isPoweredOn ? 'Đang bật' : 'Đang tắt')}</span></td>

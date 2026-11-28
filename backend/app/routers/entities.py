@@ -41,3 +41,10 @@ def server_card(serial: str = Path(min_length=1, max_length=128), user: User = D
 def datastore_card(ci_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Datastore by CI id: capacity, array volume, VMs, impact."""
     return svc.datastore_card(db, user, ci_id)
+
+
+@router.get("/entities/cluster")
+def cluster_ci(name: str = Query(min_length=1, max_length=255), vcenter: str = Query(default="", max_length=64),
+               user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Cluster by name (+ vCenter) → CI id for the generic CI card."""
+    return svc.cluster_ci(db, user, name, vcenter)

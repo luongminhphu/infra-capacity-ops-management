@@ -37,7 +37,7 @@ function drRender(mount) {
       <td>${Object.entries(v.health || {}).map(([k, h]) => `${esc(k)}: ${esc(h || '—')}`).join(' · ') || '—'}</td>
       <td>${v.lastJobAt ? `${uiDateTime(v.lastJobAt, 'short')}<span class="muted-sub">${esc(v.lastJobStatus || '')}</span>` : '—'}</td>
       <td>${esc(v.reasons.join('; ') || '—')}</td></tr>`).join('');
-  const drills = d.drills.map(x => `<tr><td>${drDate(x.on)}</td><td>${esc(x.system || '—')}<span class="muted-sub">${esc(x.vm || '')}</span></td>
+  const drills = d.drills.map(x => `<tr><td>${drDate(x.on)}</td><td>${uiSystemLink(x.systemId, x.system)}<span class="muted-sub">${esc(x.vm || '')}</span></td>
       <td>${esc(x.performedBy)}</td><td class="num">${x.rtoMinutes === null ? '—' : uiNumber(x.rtoMinutes)}</td><td>${uiTag(x.resultLabel)}</td>
       <td>${esc(x.evidence || '—')}</td><td>${admin ? `<button class="btn btn-ghost btn-sm" type="button" data-dr-del="${esc(x.id)}">Xoá</button>` : ''}</td></tr>`).join('');
   const sysOpt = d.systems.map(x => `<option value="${esc(x.id)}">${esc(`${x.code} — ${x.name}`)}</option>`).join('');

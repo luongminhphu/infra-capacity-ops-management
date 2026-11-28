@@ -43,7 +43,7 @@ async function renderInfraView() {
   if (target) infraOpenTarget(target);
 }
 
-/* Deep links from the inbox / alerts (once per hash): ?alarm=vc|key · ?ds=vc|key · ?vm= · ?host= · ?array= · ?q= (search). */
+/* Deep links from the inbox / alerts (once per hash): ?alarm=vc|key · ?ds=vc|key · ?vm= · ?host= · ?array= · ?q= (search) · ?issues=1 (chỉ mục cần xử lý). Filters are written back with infraSyncUrl. */
 function infraTakeQuery() {
   const raw = location.hash.split('?')[1] || '';
   if (!raw || infraState.lastQuery === location.hash) return null;
@@ -54,8 +54,13 @@ function infraTakeQuery() {
   if (t.vm) infraState.q = t.vm;
   if (t.host) infraState.q = t.host;
   if (t.alarm || t.ds || t.array) infraState.q = '';
-  infraState.onlyIssues = false;
+  infraState.onlyIssues = q.get('issues') === '1';
   return t;
+}
+
+function infraSyncUrl() {
+  uiSetHashParams({ q: infraState.q.trim(), issues: infraState.onlyIssues ? '1' : '', alarm: '', ds: '', vm: '', host: '', array: '' });
+  infraState.lastQuery = location.hash;      // our own write is not a new deep link
 }
 
 function infraOpenTarget(t) {
@@ -202,7 +207,7 @@ function infraSnapshots(rows) {
       <td class="infra-st">${infraPill(s)}${s.reasons.length ? `<span class="muted-sub">${esc(s.reasons.join(' · '))}</span>` : ''}</td>
       <td>${typeof uiEntityLink === 'function' ? uiEntityLink('vm', s.vm, s.vcenterKey) : esc(s.vm)}<span class="muted-sub">${esc(s.vcenterKey)}</span></td>
       <td class="mono">${esc(s.ip || '—')}</td>
-      <td>${esc(s.cluster || '—')}<span class="muted-sub">${esc(s.host || '—')}</span></td>
+      <td>${uiEntityLink('cluster', s.cluster, s.vcenterKey, false)}<span class="muted-sub">${esc(s.host || '—')}</span></td>
       <td class="num">${fmtInt(s.count)}</td>
       <td class="num">${s.ageDays === null ? '—' : fmtNum(s.ageDays, 1)}<span class="muted-sub">${uiDateTime(s.oldestAt, 'short')}</span></td>
       <td class="num">${s.sizeGB === null ? '—' : fmtNum(s.sizeGB, 1)}</td>
@@ -237,7 +242,7 @@ function infraHosts(rows) {
     <tbody>${list.map(h => `<tr>
       <td>${infraPill(h)}</td>
       <td>${typeof uiEntityLink === 'function' ? uiEntityLink('host', h.host, h.vcenterKey) : esc(h.host)}${h.maintenance ? ` ${uiTag('Bảo trì')}` : ''}<span class="muted-sub">${esc(h.vcenterKey)}</span></td>
-      <td>${esc(h.cluster || '—')}</td><td>${esc(UI_HOST_STATE[h.connection] || h.connection)}</td>
+      <td>${uiEntityLink('cluster', h.cluster, h.vcenterKey, false)}</td><td>${esc(UI_HOST_STATE[h.connection] || h.connection)}</td>
       <td class="wrap">${h.issues.length ? h.issues.slice(0, 6).map(i => `${uiPill(i.state === 'red' ? 'crit' : 'bad', i.state === 'red' ? 'Đỏ' : 'Vàng')} ${esc(i.name)}`).join('<br>') : '<span class="muted-sub">Không</span>'}</td></tr>`).join('') || uiEmptyRow(5, 'Không có host khớp bộ lọc.')}</tbody></table></div>
     <p class="muted-sub">Đọc từ cảm biến phần cứng qua vCenter (nguồn, quạt, nhiệt độ, bộ nhớ, bộ điều khiển đĩa). Host đang bảo trì không vào Inbox.</p>`;
 }
@@ -307,12 +312,13 @@ function infraBind() {
   mount.addEventListener('input', (e) => {
     if (!e.target.matches('[data-infra-q]')) return;
     infraState.q = e.target.value;
+    infraSyncUrl();
     const pos = e.target.selectionStart;
     infraRender();
     const box = $('[data-infra-q]'); if (box) { box.focus(); box.setSelectionRange(pos, pos); }
   });
   mount.addEventListener('change', (e) => {
-    if (e.target.matches('[data-infra-issues]')) { infraState.onlyIssues = e.target.checked; infraRender(); }
+    if (e.target.matches('[data-infra-issues]')) { infraState.onlyIssues = e.target.checked; infraSyncUrl(); infraRender(); }
   });
   const open = (row) => infraOpenDatastore(...infraSplit(row.dataset.infraDs));
   mount.addEventListener('click', async (e) => {

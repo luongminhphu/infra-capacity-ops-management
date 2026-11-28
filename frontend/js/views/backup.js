@@ -352,7 +352,7 @@ function bkCoverage(s) {
   const clOpts = [...new Set(cov.byCluster.filter(c => f.vc === 'all' || c.vcenterKey === f.vc).map(c => c.cluster))].sort();
   const byCl = cov.byCluster.filter(c => pass({ vcenterKey: c.vcenterKey, cluster: c.cluster })).map(c => `<tr><td>${esc(c.vcenterKey)}</td><td><b>${esc(c.cluster)}</b></td><td class="num">${c.total}</td><td class="num">${c.protected}</td>
     <td class="num">${c.failing || 0}</td><td class="num">${c.unprotected ? `<b class="tone-crit">${c.unprotected}</b>` : 0}</td><td class="num">${bkPct(c.pct)}</td></tr>`).join('');
-  const rows = vms.map(v => `<tr><td>${uiEntityLink('vm', v.vm, v.vcenterKey)}</td><td>${esc(v.vcenterKey || '')}</td><td>${esc(v.cluster || '')}</td><td>${esc(v.host || '—')}</td><td>${esc(v.ip || '—')}</td>
+  const rows = vms.map(v => `<tr><td>${uiEntityLink('vm', v.vm, v.vcenterKey)}</td><td>${esc(v.vcenterKey || '')}</td><td>${uiEntityLink('cluster', v.cluster, v.vcenterKey, false)}</td><td>${esc(v.host || '—')}</td><td>${esc(v.ip || '—')}</td>
     <td class="num">${bkNum(v.vcpu)}</td><td class="num">${bkNum(v.ramGB)}</td><td class="num">${bkNum(v.diskGB)}</td>
     <td>${v.state === 'unprotected' ? bkPill('crit', 'Chưa backup') : bkPill('warn', 'Có job nhưng lỗi')}</td></tr>`).join('');
   const k = [['VM đang chạy' + (cov.scopeActive ? ' (trong phạm vi)' : ''), bkNum(cov.total), `Không tính ${cov.poweredOff} VM tắt · ${cov.excluded} VM loại trừ theo tên${cov.scopeActive ? ` · ${cov.outOfScope} VM ngoài phạm vi` : ''}`],
@@ -457,6 +457,7 @@ function renderBackupBody() {
   }
   const html = { overview: bkOverview, clients: bkClients, coverage: bkCoverage, storage: bkStorage, schedule: bkSchedule, size: bkSizePage }[st.sub];
   body.innerHTML = st.sub === 'jobs' ? bkJobs() : html(s);
+  bkSyncUrl(st);
   body.querySelectorAll('input[data-tri="some"]').forEach(i => { i.indeterminate = true; });
   refreshIcons();
   if (st.sub === 'overview') { bkChartDaily(s); if (typeof aiGate === 'function') aiGate(body); if (typeof homeVerdictInbox === 'function') homeVerdictInbox(body); }
@@ -683,12 +684,28 @@ async function renderBackupView() {
   renderBackupBody();
 }
 
-/* Deep links from the inbox (once per hash): ?client=<name> selects the client, ?q= searches every job (all outcomes). */
+/* Filters in the URL, per tab: [param, state group, field, default]. Read in bkTakeQuery, written back (non-default only) by bkSyncUrl. */
+const BK_URL = {
+  clients: [['status', 'clientFilter', 'status', 'all'], ['cq', 'clientFilter', 'q', '']],
+  coverage: [['state', 'covFilter', 'state', 'unprotected'], ['cq', 'covFilter', 'q', ''], ['vc', 'covFilter', 'vc', 'all'], ['cl', 'covFilter', 'cl', 'all']],
+  jobs: [['outcome', 'jobFilter', 'outcome', 'failed'], ['category', 'jobFilter', 'category', 'backup'], ['q', 'jobFilter', 'q', '']],
+};
+function bkSyncUrl(st) {
+  const m = BK_URL[st.sub];
+  if (!m) return;
+  uiSetHashParams({ client: '', ...Object.fromEntries(m.map(([k, g, f, d]) => [k, st[g][f] === d ? '' : st[g][f]])) });
+  st.lastQuery = location.hash;      // our own write is not a new deep link
+}
+
+/* Deep links from the inbox (once per hash): ?client=<name> selects the client, ?q= searches every job (all outcomes);
+   the filters of BK_URL (?status= ?cq= ?state= ?vc= ?cl= ?outcome= ?category=) restore the tab's filters. */
 function bkTakeQuery(st) {
   const raw = location.hash.split('?')[1] || '';
   if (!raw || st.lastQuery === location.hash) return;
   st.lastQuery = location.hash;
   const q = new URLSearchParams(raw);
+  for (const [k, g, f] of BK_URL[st.sub] || []) if (q.has(k)) st[g][f] = q.get(k);
+  if (st.sub === 'jobs' && BK_URL.jobs.some(([k]) => q.has(k))) st.jobs = null;
   if (q.get('client')) { st.clientFilter = { ...st.clientFilter, status: 'all', q: q.get('client') }; st.clientSel = q.get('client'); }
   if (q.get('q')) { st.jobFilter = { ...st.jobFilter, q: q.get('q') }; st.jobs = null; }
 }

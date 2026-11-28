@@ -7,6 +7,7 @@ Every part is filtered by the caller's features and roles; reads only."""
 import datetime as dt
 import json
 import math
+import re
 import threading
 import time
 from typing import Any, Dict, List, Optional
@@ -24,9 +25,12 @@ from ..contention import service as contention
 from ..cmdb import query as cq
 from ..models import User
 from ..shared.identity import norm_serial
+from ..shared.text import like_pattern
 from ..spend.roles import has_role
 
 PER_TYPE = 8
+INCIDENT_RX = re.compile(r"^#?(\d{1,9})$")
+CODE_RX = re.compile(r"^[a-z][a-z0-9]{1,5}-[0-9a-f]{3,8}$")      # fnv_code / finding_code shape: PREFIX-HEX
 CACHE_SECONDS = 30
 _cache: Dict[str, Any] = {}
 _lock = threading.Lock()
@@ -79,10 +83,6 @@ def _num(v):
     return v if isinstance(v, (int, float)) and math.isfinite(v) else None
 
 
-def _like(q: str) -> str:
-    return "%" + q.replace("\\", " ").replace("%", " ").replace("_", " ") + "%"
-
-
 def _spend_ok(user: User, features: Dict[str, bool]) -> bool:
     return is_on(features, "spend") and has_role(user, "viewer")
 
@@ -124,9 +124,72 @@ def search(db: Session, user: User, q: str) -> Dict[str, Any]:
                 if n >= PER_TYPE:
                     break
     out.extend(_ci_hits(db, term))
-    if _spend_ok(user, features):
-        out.extend(_spend_hits(db, t))
-    return {"q": term, "items": out[:60]}
+    out.extend(_pattern_hits(db, user, term, features))
+    out.extend(_like_hits(db, user, t))
+    # Ctrl + K is global: the Owner filter (OwnerScope) is deliberately not applied (decision D-Đ2a).
+    spend = _spend_hits(db, t) if _spend_ok(user, features) else []
+    return {"q": term, "items": out + spend}
+
+
+def _pattern_hits(db: Session, user: User, term: str, features: Dict[str, bool]) -> List[Dict[str, Any]]:
+    """Hits that exist only for a recognisable shape of the query (exact / prefix, indexed): incident #N, CFG- / reconciliation
+    codes, ServiceDesk request numbers. Visibility: events._hidden_sources, correlation.service.visible; the request hit
+    carries number + kind + status only (D-Đ2c)."""
+    from ..events import service as events
+    from ..events.models import OpsIncident
+    hits: List[Dict[str, Any]] = []
+    m = INCIDENT_RX.match(term)
+    if m:
+        inc = db.query(OpsIncident).filter(OpsIncident.id == int(m.group(1)), OpsIncident.source.notin_(events._hidden_sources(db))).first()
+        if inc:
+            hits.append({"type": "incident", "label": f"Sự cố #{inc.id}", "sub": f"{inc.status} · {inc.title}"[:120], "page": "incidents",
+                         "query": f"id={inc.id}"})
+        if len(m.group(1)) >= 3:
+            from ..itsm.models import ItsmRequest
+            for r in db.query(ItsmRequest).filter(ItsmRequest.req_id.like(m.group(1) + "%")).order_by(ItsmRequest.req_id).limit(PER_TYPE):
+                hits.append({"type": "sdp", "label": f"Phiếu #{r.req_id}", "sub": f"ServiceDesk · {r.kind} · {r.status or '—'}",
+                             "page": "itsm-requests", "query": f"q={quote(r.req_id)}"})
+    t = term.lower()
+    if CODE_RX.match(t):
+        if t.startswith("cfg-"):
+            rep = _cached("cfg_report", CLIENT_CACHE_SECONDS, lambda: baseline.report(db))
+            for f in [f for f in rep["findings"] if f["code"].lower().startswith(t)][:PER_TYPE]:
+                hits.append({"type": "config", "label": f["code"], "sub": f"Lệch cấu hình · {f['label']} · {f['entity']}", "page": "infra-config",
+                             "query": f"q={quote(f['code'])}"})
+        else:
+            from ..correlation.models import XcheckFinding
+            from ..correlation.service import visible
+            for f in visible(db.query(XcheckFinding), _spend_ok(user, features)).filter(func.lower(XcheckFinding.code).like(t + "%")).limit(PER_TYPE):
+                hits.append({"type": "xcheck", "label": f.code, "sub": f"Đối soát · {f.title}"[:120], "page": "assets-xcheck",
+                             "query": f"tab=findings&state={quote(f.state)}&q={quote(f.code)}"})
+    return hits
+
+
+def _like_hits(db: Session, user: User, t: str) -> List[Dict[str, Any]]:
+    """LIKE hits, each type limited to PER_TYPE: clusters and storage arrays / volumes (CI registry, `cmdb.query.hidden_types`),
+    business systems and Sophos endpoints."""
+    from ..cmdb.models import Ci
+    from ..endpoint.models import EpEndpoint
+    from ..owners.models import System
+    like = like_pattern(t)
+    hits: List[Dict[str, Any]] = []
+    for typ, label in (("cluster", "Cluster"), ("storage_array", "Mảng lưu trữ"), ("storage_volume", "Volume lưu trữ")):
+        if typ in cq.hidden_types(db, user):
+            continue
+        for c in (db.query(Ci).filter(Ci.type == typ, Ci.status == "active", func.lower(Ci.name).like(like, escape="\\")).order_by(Ci.name).limit(PER_TYPE)):
+            a = cq.attrs_of(c)
+            ent = ({"type": "cluster", "name": c.name, "vcenterKey": a.get("vcenterKey") or ""} if typ == "cluster"
+                   else {"type": "ci", "name": c.name, "vcenterKey": "", "id": c.id})
+            hits.append({"type": typ, "label": c.name, "sub": f"{label} · {a.get('vcenterKey') or a.get('array') or '—'}", "entity": ent})
+    for s in (db.query(System).filter(System.status == "active", or_(func.lower(System.code).like(like, escape="\\"), func.lower(System.name).like(like, escape="\\"),
+                                                                      func.lower(System.owner_email).like(like, escape="\\")))
+              .order_by(System.code).limit(PER_TYPE)):
+        hits.append({"type": "system", "label": f"{s.code} — {s.name}", "sub": f"Hệ thống · {s.owner_email or 'chưa có owner'}", "page": "systems",
+                     "query": f"id={s.id}"})
+    for e in (db.query(EpEndpoint).filter(func.lower(EpEndpoint.hostname).like(like, escape="\\")).order_by(EpEndpoint.hostname).limit(PER_TYPE)):
+        hits.append({"type": "endpoint", "label": e.hostname, "sub": f"Endpoint Sophos · {e.os_name or e.type or '—'}", "page": "infra-endpoint",
+                     "query": f"q={quote(e.hostname)}"})
+    return hits
 
 
 def _ci_hits(db: Session, term: str) -> List[Dict[str, Any]]:
@@ -152,7 +215,7 @@ def _ci_hits(db: Session, term: str) -> List[Dict[str, Any]]:
             hits.append({"type": "server", "label": c.source_key, "sub": f"Máy chủ vật lý · {model}{ome}",
                          "entity": {"type": "server", "name": c.source_key, "vcenterKey": ""}})
     hits.extend(_xcheck_hits(db, term, sk))
-    for c in (db.query(Ci).filter(Ci.type == "datastore", Ci.status == "active", func.lower(Ci.name).like(_like(term.lower())))
+    for c in (db.query(Ci).filter(Ci.type == "datastore", Ci.status == "active", func.lower(Ci.name).like(like_pattern(term.lower()), escape="\\"))
               .order_by(Ci.name).limit(PER_TYPE)):
         a = cq.attrs_of(c)
         hits.append({"type": "datastore", "label": c.name, "sub": f"Datastore · {a.get('dsType') or '—'} · {a.get('vcenterKey') or '—'}",
@@ -187,30 +250,30 @@ def _xcheck_hits(db: Session, term: str, sk: str) -> List[Dict[str, Any]]:
 def _spend_hits(db: Session, t: str) -> List[Dict[str, Any]]:
     from ..spend import service
     from ..spend.models import CapexProject, Contract, OpexItem, Proposal, QuoteRequest, RenovationProject, SpendVendor
-    like = _like(t)
+    like = like_pattern(t)
     hits: List[Dict[str, Any]] = []
 
     def add(rows, typ, page, label, sub, query=None):
         for r in rows:
             hits.append({"type": typ, "label": label(r), "sub": sub(r), "page": page, "query": query(r) if query else ""})
 
-    add(db.query(OpexItem).filter(or_(func.lower(OpexItem.code).like(like), func.lower(OpexItem.title).like(like))).limit(PER_TYPE),
+    add(db.query(OpexItem).filter(or_(func.lower(OpexItem.code).like(like, escape="\\"), func.lower(OpexItem.title).like(like, escape="\\"))).limit(PER_TYPE),
         "opex", "spend-opex", lambda r: f"{r.code} — {r.title}", lambda r: f"Opex · hết hạn {service.date_vn(r.end_date)}",
         lambda r: f"code={r.code}")
-    add(db.query(CapexProject).filter(or_(func.lower(CapexProject.code).like(like), func.lower(CapexProject.name).like(like))).limit(PER_TYPE),
+    add(db.query(CapexProject).filter(or_(func.lower(CapexProject.code).like(like, escape="\\"), func.lower(CapexProject.name).like(like, escape="\\"))).limit(PER_TYPE),
         "capex", "spend-capex", lambda r: f"{r.code} — {r.name}", lambda r: f"Capex · FY {r.fiscal_year}", lambda r: f"code={r.code}")
-    add(db.query(Contract).filter(or_(func.lower(Contract.code).like(like), func.lower(Contract.title).like(like))).limit(PER_TYPE),
+    add(db.query(Contract).filter(or_(func.lower(Contract.code).like(like, escape="\\"), func.lower(Contract.title).like(like, escape="\\"))).limit(PER_TYPE),
         "contract", "spend-contracts", lambda r: f"{r.code} — {r.title}", lambda r: "Hợp đồng", lambda r: f"code={r.code}")
-    add(db.query(QuoteRequest).filter(or_(func.lower(QuoteRequest.code).like(like), func.lower(QuoteRequest.title).like(like))).limit(PER_TYPE),
+    add(db.query(QuoteRequest).filter(or_(func.lower(QuoteRequest.code).like(like, escape="\\"), func.lower(QuoteRequest.title).like(like, escape="\\"))).limit(PER_TYPE),
         "quote", "spend-quotes", lambda r: f"{r.code} — {r.title}", lambda r: "Gói báo giá", lambda r: f"code={r.code}")
-    add(db.query(RenovationProject).filter(or_(func.lower(RenovationProject.code).like(like), func.lower(RenovationProject.name).like(like),
-                                               func.lower(RenovationProject.floor).like(like))).limit(PER_TYPE),
+    add(db.query(RenovationProject).filter(or_(func.lower(RenovationProject.code).like(like, escape="\\"), func.lower(RenovationProject.name).like(like, escape="\\"),
+                                               func.lower(RenovationProject.floor).like(like, escape="\\"))).limit(PER_TYPE),
         "renovation", "spend-renovations", lambda r: f"{r.floor} ({r.year}) — {r.name}", lambda r: f"Cải tạo văn phòng · {r.code}",
         lambda r: f"code={r.code}")
-    add(db.query(Proposal).filter(or_(func.lower(Proposal.code).like(like), func.lower(Proposal.subject).like(like))).limit(PER_TYPE),
+    add(db.query(Proposal).filter(or_(func.lower(Proposal.code).like(like, escape="\\"), func.lower(Proposal.subject).like(like, escape="\\"))).limit(PER_TYPE),
         "proposal", "spend-proposals", lambda r: f"{r.code} — {r.subject}", lambda r: "Tờ trình", lambda r: f"code={r.code}")
-    vendors = (db.query(SpendVendor).filter(or_(func.lower(SpendVendor.name).like(like), func.lower(SpendVendor.short_name).like(like),
-                                                func.lower(SpendVendor.aliases).like(like))).limit(PER_TYPE).all())
+    vendors = (db.query(SpendVendor).filter(or_(func.lower(SpendVendor.name).like(like, escape="\\"), func.lower(SpendVendor.short_name).like(like, escape="\\"),
+                                                func.lower(SpendVendor.aliases).like(like, escape="\\"))).limit(PER_TYPE).all())
     for v in vendors:
         hits.append({"type": "vendor", "label": service.vendor_label(v), "sub": f"Nhà cung cấp · {v.name}", "page": "spend-vendors",
                      "query": f"vendor={v.id}"})
@@ -448,6 +511,18 @@ def _ds_vms(db: Session, vms) -> List[Dict[str, Any]]:
     from .. import vm_ip
     out = [{"name": v.name, "vcenterKey": cq.attrs_of(v).get("vcenterKey") or "", "powerOn": cq.attrs_of(v).get("powerOn")} for v in vms]
     return vm_ip.attach(db, out, vm_key="name")
+
+
+def cluster_ci(db: Session, user: User, name: str, vcenter: str) -> Dict[str, Any]:
+    """Resolve a cluster (name + vCenter) to its CI id; the page is the generic CI card. Without a vCenter only an unambiguous name resolves."""
+    from ..cmdb.models import Ci, vc_key
+    q = db.query(Ci).filter(Ci.type == "cluster", Ci.status == "active")
+    rows = q.filter(Ci.source_key == vc_key(vcenter, name)[:255]).all() if vcenter else q.filter(Ci.name == name).limit(2).all()
+    if len(rows) > 1:
+        raise HTTPException(404, "Có nhiều cluster cùng tên — cần chọn vCenter.")
+    if not rows:
+        raise HTTPException(404, "Cluster chưa có trong sổ CI.")
+    return {"id": cq.visible_ci(db, user, rows[0].id).id}
 
 
 def datastore_card(db: Session, user: User, ci_id: int) -> Dict[str, Any]:

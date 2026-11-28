@@ -31,8 +31,10 @@ async function renderOwnersView() {
   const mount = $('#ownersMount');
   if (!mount) return;
   osBind();
+  const deep = osState.sub === 'systems' ? Number(uiHashParams().get('id')) : 0;     // #/systems?id=N opens that system
   if (!osState.list) { mount.innerHTML = uiLoading(); await osLoad(); }
   osRender();
+  if (deep && deep !== osOpenId) osOpen(deep);       // not again while that system's dialog is already open (re-render)
 }
 
 function osKpis() {
@@ -276,12 +278,29 @@ async function osProfileInto(id) {
   } catch (err) { /* optional block */ }
 }
 
+/* The dialog keeps ?id= in the URL; closing drops it (only while still on this page — a page change closes the dialog too). */
+let osOpenId = 0;      // system whose dialog is open now (0 = none)
+function osDialogClosed() {
+  osOpenId = 0;
+  if (navIdFromHash() === 'systems' && uiHashParams().get('id')) uiSetHashParams({ id: '' });
+}
+
+/* Open one system by id from GET /systems/{id} (works without the list: deep link, id beyond the first 500 rows). */
 async function osOpen(id) {
-  const s = osState.list.find(x => x.id === id);
-  if (!s) return;
-  let vms = [];
-  try { vms = (await apiRequest(`/systems/${id}/members`)).items; } catch (err) { uiAlert(err.message); return; }
-  const can = osCan();
+  const h0 = location.hash;
+  let s, vms;
+  try {
+    s = await apiRequest(`/systems/${encodeURIComponent(id)}`);
+    if (location.hash !== h0) return;
+    vms = (await apiRequest(`/systems/${encodeURIComponent(id)}/members`)).items;
+  } catch (err) {
+    if (location.hash === h0) { uiSetHashParams({ id: '' }); uiAlert(err.status === 404 ? `Không tìm thấy hệ thống #${id}.` : err.status === 403 ? `Bạn không có quyền xem hệ thống #${id}.` : err.message); }
+    return;
+  }
+  if (location.hash !== h0) return;
+  uiSetHashParams({ id: String(id) });
+  osOpenId = Number(id);
+  const can = !!s.canManage && s.status !== 'retired';
   const src = { manual: 'Gán tay', attribute: 'Thuộc tính vCenter', tag: 'vSphere tag', rule: 'Quy tắc', itsm: 'ServiceDesk' };
   const kv = (l, v) => `<div class="sp-dl-item"><dt>${esc(l)}</dt><dd>${v}</dd></div>`;
   uiPanelDialog(`${esc(s.code)} — ${esc(s.name)}`, `
@@ -293,6 +312,7 @@ async function osOpen(id) {
       ${kv('Dự án · phòng ban', esc([s.project, s.department].filter(Boolean).join(' · ') || '—'))}
       ${kv('Mức quan trọng · môi trường', `${uiTag(s.criticalityLabel)} ${esc(s.envLabel)}`)}
       ${s.costCenter ? kv('Trung tâm chi phí', esc(s.costCenter)) : ''}${s.note ? kv('Ghi chú', esc(s.note)) : ''}
+      ${s.status === 'retired' ? kv('Trạng thái', uiTag('Đã ngừng sử dụng')) : ''}
       ${kv('Cập nhật', esc(`${spTimeSafe(s.updatedAt)}${s.updatedBy ? ' · ' + s.updatedBy : ''}`))}
     </dl>
     <div class="sp-h">VM của hệ thống (${fmtInt(vms.length)})</div>
@@ -307,6 +327,9 @@ async function osOpen(id) {
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
    ${can ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" id="osDel"${vms.length ? ` title="Còn ${vms.length} VM — chuyển hoặc bỏ gán hết trước"` : ''}><i data-lucide="trash-2"></i>Xoá</button>
      <button class="btn btn-secondary btn-sm" type="button" id="osClone"><i data-lucide="copy"></i>Nhân bản</button><button class="btn btn-primary btn-sm" type="button" id="osEdit"><i data-lucide="pencil"></i>Sửa</button>` : ''}`);
+  const dlg = $('#spDialog');
+  dlg.removeEventListener('close', osDialogClosed);
+  dlg.addEventListener('close', osDialogClosed, { once: true });
   osProfileInto(id);
   drIntoSystemDialog(id);
   sbIntoSystemDialog(id);

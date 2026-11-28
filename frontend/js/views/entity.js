@@ -4,7 +4,7 @@
    ========================================================= */
 
 /* ---------------------------------------------------------------- entity page (#/entity?type=host|vm|server|datastore&name=…&vc=…&id=…) */
-const EN_TYPES = ['host', 'vm', 'server', 'datastore', 'ci'];
+const EN_TYPES = ['host', 'vm', 'server', 'datastore', 'ci', 'cluster'];
 function entityParams() {
   const q = new URLSearchParams((location.hash.split('?')[1]) || '');
   const type = EN_TYPES.includes(q.get('type')) ? q.get('type') : 'host';
@@ -27,12 +27,19 @@ async function renderEntityView() {
   const mount = $('#entityMount');
   if (!mount) return;
   let p = entityParams();
-  const hash0 = location.hash;                   // the user may leave while we await: never write into / re-route another page
+  let hash0 = location.hash;                   // the user may leave while we await: never write into / re-route another page
   if (['datastore', 'ci'].includes(p.type) ? !/^\d+$/.test(p.id) : !p.name) { mount.innerHTML = uiEmpty('Chưa chọn đối tượng — tìm bằng Ctrl + K.'); return; }
   mount.innerHTML = uiNote('Đang tải…');
   mount.dataset.enCi = '';                       // enTimeline of the previous card must not draw into this one
   let d;
   try {
+    if (p.type === 'cluster') {                    // name + vCenter → the registry card of that cluster (with its health score)
+      const r = await apiRequest(`/entities/cluster?${new URLSearchParams({ name: p.name, vcenter: p.vc })}`);
+      if (location.hash !== hash0) return;
+      p = { ...p, type: 'ci', id: String(r.id) };
+      uiReplaceHash(`#/entity?type=ci&id=${r.id}`);
+      hash0 = location.hash;
+    }
     d = await apiRequest(entityUrl(p));
     if (location.hash !== hash0) return;
     if (p.type === 'ci') {
@@ -62,7 +69,7 @@ async function renderEntityView() {
   if (eb) { eb.textContent = from.label; eb.hidden = false; }
   document.title = `${d.name} — Infra Capacity Ops Management`;
   const body = { host: entityHostHtml, vm: entityVmHtml, server: entityServerHtml, datastore: entityDatastoreHtml, ci: entityCiHtml }[p.type](d)
-    + (p.type === 'vm' ? epVmHtml(d.ci && d.ci.sophos) : '');
+    + (p.type === 'vm' ? epVmHtml(d.ci && d.ci.sophos, d.name) : '');
   // Where am I: the card has no menu entry of its own — show the path back and mark Kiểm kê in the sidebar.
   const typeLabel = { host: 'Host', vm: 'VM', server: 'Máy chủ vật lý', datastore: 'Datastore', ci: 'Đối tượng' }[p.type] || 'Đối tượng';
   mount.innerHTML = `<nav class="en-crumbs" aria-label="Vị trí"><button class="btn btn-ghost btn-sm" type="button" data-en-back aria-label="Quay lại"><i data-lucide="arrow-left"></i><span class="en-back-t">Quay lại</span></button>
@@ -120,8 +127,9 @@ function enTimeline(mount, d, ciId) {
     if (head && t.openWorst) head.insertAdjacentHTML('beforeend', ` <button class="en-open link-plain" type="button" data-en-timeline><span class="muted-sub">Sự kiện</span>${uiLevelPill(t.openWorst)}<span class="muted-sub">${esc(fmtInt(t.openCount))} sự kiện đang mở</span></button>`);
     mount.insertAdjacentHTML('beforeend', `<section class="panel" id="enTimeline"><div class="panel-title" role="heading" aria-level="2">Timeline sự kiện</div>
       <p class="panel-sub">Lịch sử mở / nặng hơn / hết của sự kiện, gồm cả sự kiện đã đóng. Số "đang mở" ở tiêu đề thẻ chỉ đếm sự kiện còn mở.</p>
-      ${incEventsHtml(t.items)}</section>
-      <section class="panel"><div class="panel-title" role="heading" aria-level="2">Thay đổi gần đây</div>${chgListHtml(c.items)}</section>`);
+      ${incEventsHtml(t.items, true)}</section>
+      <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Thay đổi gần đây</div>
+        <div class="panel-toolbar"><a class="btn btn-secondary btn-sm" href="${esc(homeLink('changes', `q=${encodeURIComponent(d.name)}&days=90`))}">Nhật ký thay đổi</a></div></div>${chgListHtml(c.items)}</section>`);
     const jump = mount.querySelector('[data-en-timeline]');
     if (jump) jump.onclick = () => { enTabs(mount, 'events'); const tl = document.getElementById('enTimeline'); if (tl) tl.scrollIntoView({ block: 'start' }); };
     enTabs(mount);
@@ -205,7 +213,7 @@ function entityHostHtml(d) {
   return `
     <section class="panel"><div class="panel-head"><div>
       <div class="panel-title" role="heading" aria-level="2">Thông tin host ${c.overall ? `<span class="en-open"><span class="muted-sub">Capacity</span>${uiPill(c.overall.cls, c.overall.text)}</span>` : ''}</div>
-      <p class="panel-sub">Cluster <b>${esc(d.cluster || '—')}</b> · ${esc(c.vmCount ?? 0)} VM đang chạy</p></div>
+      <p class="panel-sub">Cluster ${uiEntityLink('cluster', d.cluster, d.vcenterKey)} · ${esc(c.vmCount ?? 0)} VM đang chạy</p></div>
       <div class="panel-toolbar"><a class="btn btn-secondary btn-sm" href="#/health/hosts?host=${esc(encodeURIComponent(d.name))}">Cảm biến host</a>
         <button class="btn btn-secondary btn-sm" type="button" data-nav-link="dashboard">Capacity</button>
         <button class="btn btn-secondary btn-sm" type="button" data-nav-link="lic-hardware">ESXi & phần cứng</button></div></div>
@@ -237,11 +245,11 @@ function entityVmHtml(d) {
                          ['Lỗi liên tiếp', enVal(b.client.consecutiveFail)], ['Kết quả lần cuối', enVal(b.client.lastStatusText)]])
         : '<p class="muted-sub">Không khớp client backup nào (theo tên VM, hostname guest hoặc IP).</p>'}
       <div class="panel-toolbar">${b.client ? `<button class="btn btn-secondary btn-sm" type="button" data-en-restore="${esc(b.client.key)}" data-client="${esc(b.client.client)}"><i data-lucide="history"></i>Điểm khôi phục &amp; giả định</button>` : ''}
-        <button class="btn btn-secondary btn-sm" type="button" data-nav-link="bk-coverage">Độ phủ backup VM</button></div></section>`;
+        <a class="btn btn-secondary btn-sm" href="${esc(homeLink('bk-coverage', `cq=${encodeURIComponent(d.name)}&state=all${d.vcenterKey ? `&vc=${encodeURIComponent(d.vcenterKey)}` : ''}`))}">Độ phủ backup VM</a></div></section>`;
   return `
     <section class="panel"><div class="panel-head"><div>
       <div class="panel-title" role="heading" aria-level="2">Thông tin VM ${uiTag(c.isPoweredOn ? 'Đang chạy' : 'Tắt')}</div>
-      <p class="panel-sub">Cluster <b>${esc(d.cluster || '—')}</b> · host ${d.host ? uiEntityLink('host', d.host, d.vcenterKey, false) : '—'}</p></div>
+      <p class="panel-sub">Cluster ${uiEntityLink('cluster', d.cluster, d.vcenterKey)} · host ${d.host ? uiEntityLink('host', d.host, d.vcenterKey, false) : '—'}</p></div>
       <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-nav-link="history">Xu hướng & biến động</button>
         <button class="btn btn-secondary btn-sm" type="button" data-nav-link="lic-os">Hệ điều hành</button></div></div>
       ${enDl([['vCPU', enVal(c.vcpu)], ['RAM (GB)', enVal(c.ramGB)], ['Disk cấp / dùng (GB)', `${enVal(c.diskProvGB)} / ${enVal(c.diskUsedGB)}`],
@@ -283,7 +291,7 @@ function enSystemHtml(d) {
   if (!d.ci) return '';
   const s = d.system;
   const btn = d.canAssignSystem ? `<button class="btn btn-secondary btn-sm" type="button" data-en-assign="${esc(d.ci.id)}" data-en-vm="${esc(d.name)}">${s ? 'Đổi hệ thống' : 'Gán hệ thống'}</button>` : '';
-  const body = s ? enDl([['Hệ thống', `${esc(s.name)} <span class="muted-sub mono">${esc(s.code)}</span>`],
+  const body = s ? enDl([['Hệ thống', `${uiSystemLink(s.id, s.name)} <span class="muted-sub mono">${esc(s.code)}</span>`],
       ['Owner', s.ownerEmail ? `${esc(s.ownerName || '')} <span class="mono">${esc(s.ownerEmail)}</span>` : uiPill('warn', 'Chưa có owner')],
       ...(s.deputyEmail ? [['Backup', `${esc(s.deputyName || '')} <span class="mono">${esc(s.deputyEmail)}</span>`]] : []),
       ...((s.supportEmails || []).length || s.supportName ? [['Support (đội dự án)', `${esc(s.supportName || '')}${(s.supportEmails || []).map(e => ` <span class="mono">${esc(e)}</span>`).join(',')}${s.supportContact ? `<span class="muted-sub">${esc(s.supportContact)}</span>` : ''}`]] : []),
@@ -291,7 +299,7 @@ function enSystemHtml(d) {
       ['Mức quan trọng', uiTag(s.criticalityLabel)], ['Gán bởi', esc(`${({ manual: 'Gán tay', itsm: 'Yêu cầu ServiceDesk' })[s.source] || s.source}${s.assignedBy ? ' · ' + s.assignedBy : ''}`)]])
     : '<p class="muted-sub">VM chưa thuộc hệ thống nào — chưa có owner.</p>';
   return `<section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Hệ thống & Owner</div>
-      <div class="panel-toolbar">${btn}<button class="btn btn-secondary btn-sm" type="button" data-nav-link="systems">Hệ thống & Owner</button></div></div>${body}</section>`;
+      <div class="panel-toolbar">${btn}${s ? `<a class="btn btn-secondary btn-sm" href="#/systems?id=${encodeURIComponent(s.id)}">Mở hệ thống</a>` : '<button class="btn btn-secondary btn-sm" type="button" data-nav-link="systems">Hệ thống & Owner</button>'}</div></div>${body}</section>`;
 }
 
 document.addEventListener('click', (e) => {
@@ -401,7 +409,7 @@ function entityDatastoreHtml(d) {
     <section class="panel"><div class="panel-head"><div><div class="eyebrow">Datastore · ${esc(d.vcenterKey || '—')}</div>
       <div class="panel-title" role="heading" aria-level="2">${esc(d.name)} ${d.status === 'retired' ? uiTag('không còn thấy') : ''}</div>
       <p class="panel-sub">${esc(d.dsType || '—')} · ${esc(uiNumber(d.vms.length))} VM</p></div>
-      <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-nav-link="infra-ds">Datastore</button></div></div>
+      <div class="panel-toolbar"><a class="btn btn-secondary btn-sm" href="${esc(homeLink('infra-ds', `q=${encodeURIComponent(d.name)}`))}">Datastore</a></div></div>
       ${enDl([['Dung lượng (GB)', esc(uiNumber(c.capacityGB, 1))], ['Còn trống (GB)', esc(uiNumber(c.freeGB, 1))],
               ['Đã dùng', c.usedPct === null ? '—' : `${esc(uiNumber(c.usedPct, 1))}%`],
               ['Truy cập được', c.accessible === null ? '—' : c.accessible ? 'Có' : 'Không'], ['Cluster', esc((c.clusters || []).join(', ') || '—')],
@@ -435,7 +443,8 @@ function entityCiHtml(d) {
 /* ---------------------------------------------------------------- command palette (Ctrl + K) */
 const palState = { timer: null, seq: 0, items: [], active: 0 };
 const PAL_TYPE = { ip: 'IP', page: 'Trang', action: 'Thao tác', host: 'Host', vm: 'VM', server: 'Máy chủ', datastore: 'Datastore', client: 'Client backup', opex: 'Opex', capex: 'Capex',
-  contract: 'Hợp đồng', quote: 'Báo giá', renovation: 'Cải tạo', proposal: 'Tờ trình', vendor: 'NCC' };
+  contract: 'Hợp đồng', incident: 'Sự cố', config: 'Lệch cấu hình', xcheck: 'Đối soát', sdp: 'Phiếu SDP', cluster: 'Cluster',
+  storage_array: 'Mảng', storage_volume: 'Volume', system: 'Hệ thống', endpoint: 'Endpoint', quote: 'Báo giá', renovation: 'Cải tạo', proposal: 'Tờ trình', vendor: 'NCC' };
 const PAL_ACTIONS = [
   { label: 'Tạo khoản Opex', page: 'spend-opex', run: () => uiRequire('spend').then(() => spOpenForm()), role: 'editor', feature: 'spend' },
   { label: 'Tạo gói báo giá', page: 'spend-quotes', run: () => uiRequire('spend').then(() => qtOpenForm()), role: 'editor', feature: 'spend' },

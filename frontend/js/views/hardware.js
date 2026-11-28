@@ -23,12 +23,16 @@ async function hwLoad() {
   catch (err) { hwState.error = err.message; }
 }
 
+const HW_URL = [['status', 'status'], ['model', 'model'], ['days', 'days'], ['q', 'q']];
+const hwSyncUrl = () => uiSetHashParams(Object.fromEntries(HW_URL.map(([k, f]) => [k, String(hwState[f]).trim()])));
+
 async function renderHardwareView() {
   const mount = $('#hardwareMount');
   if (!mount) return;
   hwBind(mount);
   const q = new URLSearchParams((location.hash.split('?')[1]) || '');
   if (q.get('s') && q.get('d')) { await hwOpenDetail(mount, q.get('s'), Number(q.get('d'))); return; }
+  for (const [k, f] of HW_URL) if (q.has(k)) hwState[f] = q.get(k);     // list filters: ?status= ?model= ?days= ?q=
   hwState.detail = null;
   mount.innerHTML = uiLoading();
   await hwLoad();
@@ -68,7 +72,7 @@ function hwRender(mount) {
       <td class="dc-status">${hwLevel(i.level)}${i.reasons.length ? `<span class="muted-sub">${esc(i.reasons.slice(0, 2).join('; '))}</span>` : ''}</td>
       <td>${hwWarrantyCell(i.warranty)}</td>
       <td>${hwOpexCell(i.warranty)}</td>
-      <td>${i.hosts.map(h => uiEntityLink('host', h.name, h.vcenterKey, false)).join(', ') || 'bare-metal'}${i.systems.length ? `<span class="muted-sub">${esc(i.systems.map(x => x.code).join(', '))}</span>` : ''}</td>
+      <td>${i.hosts.map(h => uiEntityLink('host', h.name, h.vcenterKey, false)).join(', ') || 'bare-metal'}${i.systems.length ? `<span class="muted-sub">${i.systems.map(x => uiSystemLink(x.id, x.code)).join(', ')}</span>` : ''}</td>
       <td class="num">${fmtInt(i.vmCount)}</td></tr>`).join('');
   const src = d.sources.filter(x => !x.never).map(x => `${x.name}: ${x.capturedAt ? `đồng bộ ${uiDateTime(x.capturedAt, 'short')}` : 'chưa có dữ liệu'}${x.baselineConfigured === false ? ' · chưa cấu hình baseline firmware' : ''}`).join(' · ');
   /* Sources not synced yet / failing / partly read: one box, each with its state pill, sync button for the admin. */
@@ -162,7 +166,7 @@ function hwDetailHtml(d) {
       ${table('Gói bảo hành Dell', ['Gói', 'Từ', 'Đến'], warr, 'OME chưa có dữ liệu bảo hành Dell của máy này.')}</section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Host, hệ thống và VM chạy trên máy</div>
       ${dl([['Host ảo hoá', d.hosts && d.hosts.length ? d.hosts.map(h => `${uiEntityLink('host', h.name, h.vcenterKey, false)}${h.matchedBy === 'hostname' ? ' ' + uiTag('ghép theo tên') : ''}`).join(', ') : 'Không có (bare-metal)'],
-            ['Hệ thống', d.systems && d.systems.length ? d.systems.map(x => `${esc(x.code)} — ${esc(x.name)} (mức ${esc(x.criticality)})`).join('<br>') : '—']])}
+            ['Hệ thống', d.systems && d.systems.length ? d.systems.map(x => `${uiSystemLink(x.id, `${x.code} — ${x.name}`)} (mức ${esc(x.criticality)})`).join('<br>') : '—']])}
       ${table('VM', ['VM', 'IP', 'Hệ thống', 'Bật / tắt'], vms, 'Không có VM chạy trên máy này.')}
       ${d.vmsTruncated ? '<p class="muted-sub">Danh sách VM đã rút gọn.</p>' : ''}</section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Alert phần cứng gần đây</div>
@@ -176,6 +180,7 @@ function hwBind(mount) {
     const id = e.target.id;
     if (!['hwStatus', 'hwModel', 'hwDays'].includes(id)) return;
     hwState[{ hwStatus: 'status', hwModel: 'model', hwDays: 'days' }[id]] = e.target.value;
+    hwSyncUrl();
     mount.innerHTML = uiLoading();
     await hwLoad();
     hwRender(mount);
@@ -183,6 +188,7 @@ function hwBind(mount) {
   mount.addEventListener('input', (e) => {
     if (e.target.id !== 'hwQ') return;
     hwState.q = e.target.value;
+    hwSyncUrl();
     const pos = e.target.selectionStart;
     hwRender(mount);
     const el = $('#hwQ'); if (el) { el.focus(); el.setSelectionRange(pos, pos); }

@@ -16,7 +16,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 from .cmdb.models import vc_key
 from .shared.text import vn_g
@@ -824,11 +824,17 @@ def collect(db: Session, today: Optional[dt.date] = None, use_cache: bool = True
             with _lock:
                 _cache.update(at=time.monotonic(), items=shared[0], errors=shared[1])
             return shared
-        items, errors = _compute(db, today or today_vn())
-        return _capped(_grouped(items)), errors   # same list _compute cached; not re-read (invalidate() may clear it meanwhile)
+        _, listed, errors = _build(db, today or today_vn())
+        return listed, errors   # same list _build cached; not re-read (invalidate() may clear it meanwhile)
 
 
 def _compute(db: Session, today: dt.date) -> Tuple[List[Dict[str, Any]], List[str]]:
+    items, _, errors = _build(db, today)
+    return items, errors
+
+
+def _build(db: Session, today: dt.date) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[str]]:
+    """(every item, what people see, failed providers); the CI lookup runs once per rebuild."""
     items, errors = [], []
     for name, fn, wants_today in PROVIDERS:
         # Each provider runs in a SAVEPOINT: on PostgreSQL a failed SQL statement aborts the whole
@@ -843,11 +849,64 @@ def _compute(db: Session, today: dt.date) -> Tuple[List[Dict[str, Any]], List[st
             logger.exception("Inbox provider %s failed", name)
             errors.append(name)
     items.sort(key=lambda x: (LEVEL_RANK.get(x["level"], 9), x["due"] or dt.date.max, x["title"]))
-    capped = _capped(_grouped(items))
+    capped = _listed(db, items)
     with _lock:
         _cache.update(at=time.monotonic(), items=capped, errors=errors)
     _shared_put(capped, errors)
-    return items, errors
+    return items, capped, errors
+
+
+def _listed(db: Session, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """What people see: grouped, each item / grouped event given its `ciId` (one lookup per rebuild), capped per source."""
+    return _capped(_attach_ci(db, _grouped(items)))
+
+
+def _attach_ci(db: Session, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """`ciId` for items (and the events of a group) whose `ci` hint names exactly one active CI: a key hint is exact, a name hint
+    needs its vCenter — without one, a name shared by several CIs is not guessed. Items stay unchanged for _compute's callers."""
+    hints = [h for it in items for h in (it.get("ci"), *(e.get("ci") for e in it.get("events", ()))) if h]
+    if not hints:
+        return items
+    sp = db.begin_nested()
+    try:
+        out = _resolve_ci(db, items, hints)
+        sp.commit()
+        return out
+    except Exception:  # noqa: BLE001 — the CI link is a nicety: never lose the items (or the Discord alerts) over it
+        sp.rollback()
+        logger.warning("Inbox CI lookup failed", exc_info=True)
+        return items
+
+
+def _resolve_ci(db: Session, items: List[Dict[str, Any]], hints: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    from .cmdb.models import Ci
+    from .events.service import CI_TYPES
+    keys = {h["key"] for h in hints if h.get("key")}
+    names = {str(h["name"]).lower() for h in hints if not h.get("key") and h.get("name")}
+    by_key: Dict[Tuple[str, str], int] = {}
+    by_name: Dict[Tuple[str, str], List[Tuple[int, str]]] = {}
+    for cid, typ, key, name, attrs in (db.query(Ci.id, Ci.type, Ci.source_key, Ci.name, Ci.attrs)
+                                       .filter(Ci.status == "active", Ci.type.in_(CI_TYPES),
+                                               or_(Ci.source_key.in_(keys), func.lower(Ci.name).in_(names)))):
+        by_key[(typ, key)] = cid
+        by_name.setdefault((typ, (name or "").lower()), []).append((cid, json.loads(attrs or "{}").get("vcenterKey") or ""))
+
+    def resolve(h: Optional[Dict[str, Any]]) -> Optional[int]:
+        if not h:
+            return None
+        if h.get("key"):
+            return by_key.get((h["type"], h["key"]))
+        cands = by_name.get((h["type"], str(h.get("name") or "").lower()), [])
+        if h.get("vc"):
+            cands = [c for c in cands if c[1] == h["vc"]]
+        return cands[0][0] if len(cands) == 1 else None
+
+    out = []
+    for it in items:
+        evs = [{**{k: v for k, v in e.items() if k != "ci"}, **({"ciId": c} if (c := resolve(e.get("ci"))) else {})}
+               for e in it.get("events", ())]
+        out.append({**it, "events": evs, **({"ciId": c} if (c := resolve(it.get("ci"))) else {})})
+    return out
 
 
 # What people see groups the per-object items of these sources into one item per (source, level), like Backup does:
@@ -878,7 +937,7 @@ def _grouped(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                         f"Gồm: {', '.join(x['title'] for x in g[:3])}{f' và {len(g) - 3} mục khác' if len(g) > 3 else ''}.",
                         page=first["page"], page_label="Mở trang", feature=first.get("feature"), role=first.get("role"),
                         due=min((x["due"] for x in g if x["due"]), default=None),
-                        events=[_event(it["level"], x["title"], x["detail"], page=x["page"], query=x["query"]) for x in g])
+                        events=[_event(it["level"], x["title"], x["detail"], page=x["page"], query=x["query"], ci=x.get("ci")) for x in g])
         grp["objects"] = len(g)        # the domain chips and page headlines count objects (8 VM), not inbox rows
         grp["members"] = [x["alertKey"] for x in g]     # event-store keys of the grouped items (routers/home: "new in 24 h")
         out.append(grp)

@@ -44,7 +44,7 @@ function renderLicAssess() {
   const legacy = vm.legacy;
 
   const clusterRows = a.clusters.map(c => `<tr>
-    <td><b>${esc(c.cluster)}</b><div class="muted-sub">${esc(c.vcenterKey || 'import')}</div></td>
+    <td>${uiEntityLink('cluster', c.cluster, c.vcenterKey)}<div class="muted-sub">${esc(c.vcenterKey || 'import')}</div></td>
     <td class="num">${c.hostCount}</td><td class="num">${c.sockets}</td><td class="num">${licNum(c.physicalCores)}</td><td class="num">${licNum(c.wsLicensableCores)}</td>
     <td>${c.ha ? '<span class="tag">HA</span>' : ''}${c.drs ? ' <span class="tag">DRS</span>' : ''}${!c.ha && !c.drs ? '—' : ''}</td>
     <td class="num">${c.wsVms}${c.wsVmsLowConfidence ? ` ${uiPill('warn', `${c.wsVmsLowConfidence} ?`)}` : ''}</td>
