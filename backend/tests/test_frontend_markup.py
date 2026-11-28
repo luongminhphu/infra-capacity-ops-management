@@ -199,6 +199,7 @@ def test_status_pills_use_master_words():
 
 def test_license_engine_texts_stay_hashed_display_is_vietnamese():
     """assess.py texts are part of result_hash (saved snapshots must recompute to the same hash): only the display changes."""
+    import pathlib
     from app.licensing.assess import display_text
     assert display_text("Rule 'WS' v1 chưa được xác minh (needs_verification).") == "Quy tắc 'WS' v1 chưa được xác minh."
     assert display_text("bằng chứng (confidence medium/low) — xác nhận hoặc override.") == \
