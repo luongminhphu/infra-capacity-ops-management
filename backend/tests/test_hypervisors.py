@@ -219,3 +219,146 @@ def test_collector_errors_are_recorded_like_vcenter_failures(client, monkeypatch
         assert db.query(SnapshotRun).filter_by(vcenter_key="pve-demo", status="error").count() == 1
     finally:
         db.close()
+
+
+# ---------------------------------------------------------------- Proxmox guest agent (T-36)
+def _fx(name):
+    import json
+    from pathlib import Path
+    return json.loads((Path(__file__).parent / "fixtures" / name).read_text())["data"]
+
+
+def test_parse_agent_net_os_and_lxc():
+    from app.licensing.os_classify import classify_vm
+    net = proxmox.parse_agent_net(_fx("proxmox_agent_net.json"))
+    assert net["ipAddress"] == "10.20.30.40"
+    assert net["nics"] == [{"nic": "eth0", "mac": "bc:24:11:aa:bb:cc", "ips": ["2001:db8::10", "10.20.30.40"]}]
+    win = proxmox.parse_agent_os(_fx("proxmox_agent_os_windows.json"))
+    assert (win["toolsGuestFullName"], win["toolsGuestFamily"], win["toolsStatus"]) == \
+        ("Windows Server 2022 Standard", "windowsGuest", "guestToolsRunning")
+    assert classify_vm({"vm": "x", **win})["category"] == "windows_server"
+    only_id = proxmox.parse_agent_os({"result": {"id": "mswindows"}})        # no pretty-name: Windows, edition unknown
+    assert "Windows" in classify_vm({"vm": "x", **only_id})["note"]
+    deb = proxmox.parse_agent_os(_fx("proxmox_agent_os_debian.json"))
+    assert classify_vm({"vm": "x", **deb})["category"] == "linux"
+    lxc = proxmox.parse_lxc_net(_fx("proxmox_lxc_interfaces.json"))
+    assert lxc["ipAddress"] == "10.0.0.5" and lxc["nics"][0]["mac"] == "bc:24:11:11:22:33"
+    assert proxmox.parse_agent_hostname({"result": {"host-name": "WIN01"}}) == "WIN01"
+
+
+def test_client_whitelist_refuses_other_agent_commands(monkeypatch):
+    sent = []
+    monkeypatch.setattr(JsonClient, "request", lambda self, m, p, params=None, headers=None: sent.append((m, p)) or ({"data": {}}, {}))
+    c = proxmox.ProxmoxClient(_cfg())
+    for bad in ("/nodes/n/qemu/1/agent/file-read", "/nodes/n/qemu/1/agent/exec", "/nodes/n/qemu/x/agent/get-osinfo",
+                "/nodes/n;x/qemu/1/agent/get-osinfo", "/nodes/n/qemu/1/status/stop"):
+        with pytest.raises(StorageError, match="Chặn"):
+            c.get(bad)
+    assert sent == []
+    c.get("/nodes/pve01/qemu/101/agent/get-osinfo")
+    assert sent == [("GET", "/nodes/pve01/qemu/101/agent/get-osinfo")]
+    assert c.http.allow("POST", "/access/ticket") is False        # no POST at all, not even a login
+
+
+class _FakeAgent:
+    """Records every path; `fail` maps a path suffix to a StorageError status (0 = timeout, no HTTP status)."""
+    def __init__(self, fail=None):
+        self.calls, self.fail = [], fail or {}
+
+    def get(self, path):
+        self.calls.append(path)
+        for suffix, status in self.fail.items():
+            if path.endswith(suffix):
+                raise StorageError("x", status=status or None)
+        if path.endswith("network-get-interfaces"):
+            return _fx("proxmox_agent_net.json")
+        if path.endswith("get-osinfo"):
+            return _fx("proxmox_agent_os_windows.json")
+        if path.endswith("get-host-name"):
+            return {"result": {"host-name": "WIN01"}}
+        return _fx("proxmox_lxc_interfaces.json")
+
+
+def _vms(n=3, lxc=False):
+    return [{"vm": f"v{i}", "host": "pve01", "instanceUuid": f"{'lxc' if lxc else 'qemu'}/{100 + i}", "isPoweredOn": True,
+             "ipAddress": None} for i in range(n)]
+
+
+def test_enrich_reads_agent_missing_denied_and_budget():
+    vms, c = _vms(1), _FakeAgent()
+    st = proxmox.enrich(c, vms, True, 500, 60)
+    assert st == {"read": 1, "missing": 0, "cut": 0, "denied": False}
+    assert (vms[0]["ipAddress"], vms[0]["guestHostname"], vms[0]["toolsGuestFamily"]) == ("10.20.30.40", "WIN01", "windowsGuest")
+    # agent not running (500): silently missing, no further call for that VM
+    vms, c = _vms(1), _FakeAgent({"network-get-interfaces": 500})
+    assert proxmox.enrich(c, vms, True, 500, 60) == {"read": 0, "missing": 1, "cut": 0, "denied": False}
+    assert len(c.calls) == 1 and not vms[0].get("agentStale")
+    # 403: denied, the rest of the QEMU branch is not read (single worker order may race: at most the in-flight ones were sent)
+    vms, c = _vms(40), _FakeAgent({"network-get-interfaces": 403})
+    st = proxmox.enrich(c, vms, True, 500, 60)
+    assert st["denied"] is True and st["read"] == 0 and len(c.calls) < 40 and st["cut"] == 40 and all(v["ipAddress"] is None and "agentStale" not in v for v in vms)
+    # timeout (no status): cut, nothing cached → stays None
+    proxmox._LAST.clear()
+    vms, c = _vms(1), _FakeAgent({"network-get-interfaces": 0})
+    assert proxmox.enrich(c, vms, True, 500, 60)["cut"] == 1 and vms[0]["ipAddress"] is None
+    # budget 0 → every VM cut, nothing sent; agent switch off → QEMU untouched, LXC read
+    vms, c = _vms(5), _FakeAgent()
+    assert proxmox.enrich(c, vms, True, 500, 0) == {"read": 0, "missing": 0, "cut": 5, "denied": False} and c.calls == []
+    vms, c = _vms(2) + _vms(1, lxc=True), _FakeAgent()
+    assert proxmox.enrich(c, vms, False, 500, 60)["read"] == 1 and c.calls == ["/nodes/pve01/lxc/100/interfaces"]
+    # max VMs: the overflow is cut
+    assert proxmox.enrich(_FakeAgent(), _vms(5), True, 2, 60)["cut"] == 3
+
+
+def test_collect_survives_agent_timeout_and_only_gets(monkeypatch):
+    calls = []
+
+    def fake(self, method, path, params=None, headers=None):
+        calls.append((method, path))
+        if "/agent/" in path:
+            raise StorageError("timeout")
+        data = {"/cluster/status": [{"type": "cluster", "name": "P"}], "/nodes": PVE_NODES, "/nodes/pve01/status": PVE_STATUS["pve01"]}
+        return {"data": (PVE_RES if params["type"] == "vm" else PVE_STORAGE) if path == "/cluster/resources" else data[path]}, {}
+    monkeypatch.setattr(JsonClient, "request", fake)
+    hosts, vms, extras = proxmox.collect(_cfg(agent=True))
+    assert len(vms) == 2 and extras["agent"] == {"read": 0, "missing": 0, "cut": 1, "denied": False}
+    assert "agentStale" not in vms[0] and {m for m, _ in calls} == {"GET"}
+    _, _, off = proxmox.collect(_cfg())                                      # switch off (default): no agent call at all
+    assert off["agent"]["cut"] == 0 and sum("/agent/" in p for _, p in calls) == 1
+
+
+@pytest.fixture(autouse=True)
+def _empty_agent_cache():
+    proxmox._LAST.clear()
+    yield
+    proxmox._LAST.clear()
+
+
+def test_last_good_reading_fills_what_a_round_could_not_read():
+    key = "pve-keep"
+    two = {"result": [{"name": "eth0", "hardware-address": "BC:24:11:AA:BB:CC",
+                       "ip-addresses": [{"ip-address": "10.20.30.40"}, {"ip-address": "10.20.30.41"}]}]}
+
+    class C(_FakeAgent):
+        def get(self, path):
+            if path.endswith("network-get-interfaces") and "network-get-interfaces" not in self.fail:
+                return two
+            return super().get(path)
+
+    def run(fail=None):
+        vms = _vms(1)
+        return vms, proxmox.enrich(C(fail), vms, True, 500, 60, key=key)
+    vms, st = run()                                                           # round 1: complete
+    assert st["read"] == 1 and vms[0]["nics"][0]["ips"] == ["10.20.30.40", "10.20.30.41"]
+    vms, st = run({"network-get-interfaces": 0})                              # round 2: timeout → everything from cache
+    assert st["cut"] == 1 and vms[0]["ipAddress"] == "10.20.30.40" and vms[0]["nics"][0]["mac"] == "bc:24:11:aa:bb:cc"
+    assert len(vms[0]["nics"][0]["ips"]) == 2 and vms[0]["guestHostname"] == "WIN01" and "agentStale" not in vms[0]
+    vms, st = run({"get-osinfo": 500})                                        # partial: fresh IP, OS from cache
+    assert st["read"] == 1 and vms[0]["toolsGuestFullName"] == "Windows Server 2022 Standard"
+    proxmox._LAST[(key, "qemu/100")] = {f: (ts - 25 * 3600, val) for f, (ts, val) in proxmox._LAST[(key, "qemu/100")].items()}
+    vms, st = run({"network-get-interfaces": 0})                              # older than 24 h → not used
+    assert vms[0]["ipAddress"] is None and vms[0].get("nics") is None
+    vms, st = run({"network-get-interfaces": 403})                            # denied: no cache either
+    assert vms[0]["ipAddress"] is None and st["denied"] is True
+    proxmox.enrich(_FakeAgent(), [], True, 500, 60, key=key)                  # the VM left the cluster
+    assert (key, "qemu/100") not in proxmox._LAST

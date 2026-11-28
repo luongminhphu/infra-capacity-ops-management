@@ -2321,9 +2321,25 @@ hoạch, Sức khoẻ hạ tầng (Datastore, Cảm biến host) và bộ lọc 
 4. Trên ICO: *Token ID* = `ico@pve!monitor`, *Secret* = chuỗi UUID hiện một lần khi tạo token.
 
 Đọc: `/cluster/status`, `/nodes`, `/nodes/{node}/status`, `/cluster/resources?type=vm` và `?type=storage` (một lần cho
-mọi VM, không gọi từng VM). Giới hạn: Proxmox không trả IP và hệ điều hành của VM khi không gọi riêng từng VM (cần
-guest agent), nên cột IP / HĐH để trống và phân loại license Windows của các VM này cần sửa tay ở *Hệ điều hành*;
-datastore của từng VM để `UNKNOWN`; dung lượng đã dùng của VM QEMU lấy bằng dung lượng cấp phát.
+mọi VM, không gọi từng VM). Container LXC đang chạy được đọc thêm IP bằng `GET /nodes/{node}/lxc/{vmid}/interfaces`
+(chỉ cần `VM.Audit`, đã có trong PVEAuditor). Datastore của từng VM để `UNKNOWN`; dung lượng đã dùng của VM QEMU lấy bằng
+dung lượng cấp phát.
+
+**Đọc guest agent (IP / HĐH của VM QEMU)** — tuỳ chọn theo nguồn, **mặc định tắt**; bật bằng ô *Đọc guest agent* trong form
+nguồn. Khi bật, với mỗi VM QEMU đang chạy ICO chỉ gửi ba lệnh `GET …/qemu/{vmid}/agent/network-get-interfaces`,
+`get-osinfo`, `get-host-name` (mọi lệnh agent khác bị chặn trong code). Kết quả điền IP, NIC, hệ điều hành và hostname
+(phân loại HĐH / license Windows dùng như thông tin của VMware Tools). Token cần thêm quyền trên path `/vms`:
+
+- **PVE 9 trở lên**: `VM.GuestAgent.Audit` (chỉ các lệnh đọc của agent). Thêm vào role của token cùng PVEAuditor.
+- **PVE 8 trở xuống**: chỉ có `VM.Monitor`. **Cảnh báo:** quyền này cũng cho phép chạy lệnh trong guest (`guest-exec`);
+  ICO không bao giờ gọi lệnh đó, nhưng token có quyền này về mặt kỹ thuật làm được. Chỉ bật khi chấp nhận rủi ro đó.
+
+Giới hạn mỗi lần đồng bộ: `PROXMOX_AGENT_MAX_VMS` (mặc định 500 VM) và `PROXMOX_AGENT_BUDGET_SECONDS` (mặc định 60 giây);
+thứ tự đọc xoay vòng nên phần bị cắt không cố định. VM chưa chạy agent được bỏ qua lặng lẽ; VM bị cắt / quá thời gian / đọc dở thì các trường còn trống được điền từ lần đọc
+tốt gần nhất, tối đa `PROXMOX_AGENT_KEEP_HOURS` (mặc định 24 giờ), lưu trong bộ nhớ tiến trình (đổi pod leader hoặc khởi
+động lại thì một lượt mất giá trị giữ). VM không có agent hoặc bị 403 không lấy giá trị cũ. Thiếu quyền (403) thì dừng đọc
+agent cả lượt; nút *Kiểm tra kết nối* báo “thiếu quyền đọc guest agent”. Giới hạn: agent đang bận có thể trả 500 kèm
+“timeout”; ICO không đọc nội dung lỗi nên coi như VM không có agent ở lượt đó. Kết quả đếm lưu trong `extras["agent"]` (`read` / `missing` / `cut` / `denied`).
 
 **Nutanix AHV qua Prism Element** (API v2.0, AOS 5.x – 6.x, cổng 9440, một nguồn cho mỗi cụm — trỏ vào IP ảo của cụm):
 

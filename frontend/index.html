@@ -1307,6 +1307,7 @@
                 <div class="field src-nbu"><label for="srcDomainType">Domain type</label><select id="srcDomainType"></select></div>
                 <div class="field src-nbu"><label for="srcDomainName">Domain name</label><input id="srcDomainName" placeholder="mặc định = tên máy chủ"></div>
               </div>
+              <label class="finding-filter-item src-pve"><input type="checkbox" id="srcGuestAgent"><span>Đọc guest agent (IP / HĐH của VM QEMU) — cần quyền VM.GuestAgent.Audit (PVE 9+) hoặc VM.Monitor (PVE ≤ 8, cho phép cả chạy lệnh trong guest)</span></label>
               <label class="finding-filter-item"><input type="checkbox" id="srcVerify"><span>Kiểm tra chứng chỉ TLS của máy chủ</span></label>
               <div class="field src-ca hidden"><label for="srcCaPem">Chứng chỉ CA (PEM) — để trống nếu CA đã có trong hệ thống</label><textarea id="srcCaPem" rows="4" placeholder="-----BEGIN CERTIFICATE-----"></textarea></div>
               <label class="finding-filter-item"><input type="checkbox" id="srcDemo"><span>Chế độ DEMO (dữ liệu giả lập, không kết nối máy chủ)</span></label>

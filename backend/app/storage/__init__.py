@@ -12,7 +12,11 @@ VENDOR_LABELS = {"pure": "Pure Storage FlashArray", "netapp": "NetApp ONTAP"}
 
 
 class StorageError(RuntimeError):
-    """Connection / API error, message written for the admin (Vietnamese)."""
+    """Connection / API error, message written for the admin (Vietnamese). `status` = HTTP status when the server answered."""
+
+    def __init__(self, *args, status=None):
+        super().__init__(*args)
+        self.status = status
 
 
 @dataclass

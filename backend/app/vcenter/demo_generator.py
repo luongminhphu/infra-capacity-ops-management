@@ -311,7 +311,9 @@ def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
     for i, a in enumerate(alarms):
         a["entityMoid"] = f"{a['entityType']}-{1001 + i}"
         a["vimType"] = vim_type.get(a["entityType"])
-    return {"datastores": datastores, "snapshots": snapshots, "alarms": alarms, "health": health,
+    agent = ({"agent": {"read": sum(1 for v in vm_rows if v["isPoweredOn"]), "missing": 0, "cut": 0, "denied": False}}
+             if getattr(cfg, "platform", "vmware") == "proxmox" else {})
+    return {"datastores": datastores, "snapshots": snapshots, "alarms": alarms, "health": health, **agent,
             "vcenterUuid": str(uuid.uuid5(uuid.NAMESPACE_DNS, f"{cfg.key}/vcenter")), "config": collect_config(host_rows, vm_rows),
             "product": {"version": "7.0.3", "build": "21477706", "fullName": "VMware vCenter Server 7.0.3 build-21477706"},
             "perf": collect_perf(cfg, host_rows, vm_rows)}

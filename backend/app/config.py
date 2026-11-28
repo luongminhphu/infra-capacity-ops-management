@@ -31,8 +31,9 @@ def _positive_int(v) -> Optional[int]:
 class VCenterConfig:
     def __init__(self, key: str, name: str, host: str, port: int, username: str,
                  password: str, verify_ssl: bool, demo: bool = False, ca_pem: str = "", origin: str = "env",
-                 timeout: Optional[int] = None, platform: str = "vmware"):
+                 timeout: Optional[int] = None, platform: str = "vmware", agent: bool = False):
         self.key = key
+        self.agent = agent            # Proxmox only: read the QEMU guest agent (IP / OS of VMs), opt-in per source
         # vmware (vCenter, pyVmomi) | proxmox (Proxmox VE API token) | nutanix (Prism Element v2.0): app/hypervisors/
         self.platform = platform
         self.name = name
@@ -218,6 +219,10 @@ class Settings(BaseSettings):
     # G9c — contention counters (PerformanceManager.QueryPerf, realtime 20 s × 15 min) read at each vCenter sync
     perf_max_vms: int = Field(default=2000)              # powered-on VMs read per vCenter and round, largest vCPU first
     perf_budget_seconds: float = Field(default=90.0)     # time budget of the reads per vCenter and round
+    # Proxmox VE guest agent (hypervisors/proxmox.py): VMs read per source and round, time budget of those reads
+    proxmox_agent_max_vms: int = Field(default=500)
+    proxmox_agent_budget_seconds: float = Field(default=60.0)
+    proxmox_agent_keep_hours: float = Field(default=24.0)    # a VM not read this round keeps its last reading this long
     itsm_base_url: str = Field(default="")                     # SDP web URL for request links; empty = https://<host>:<port> of the source
 
     # ---- Time series (app/metrics.py): raw points → hourly → daily ----
