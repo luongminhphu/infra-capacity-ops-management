@@ -151,7 +151,7 @@ def _current_state_table(plan: Dict[str, Any]) -> str:
         ha = c["ha"]
         ha_txt = ("—" if not ha.get("eligible") else ("Đạt" if ha.get("survives") else "Không đạt"))
         ha_cls = "na" if not ha.get("eligible") else ("ok" if ha.get("survives") else "crit")
-        rows += (f'<tr><td><b>{esc(c["name"])}</b></td><td>{fmt_int(c["hosts"])}</td><td>{fmt_int(c["poweredOn"])}/{fmt_int(c["vms"])}</td>'
+        rows += (f'<tr><td><b>{esc(c["label"])}</b></td><td>{fmt_int(c["hosts"])}</td><td>{fmt_int(c["poweredOn"])}/{fmt_int(c["vms"])}</td>'
                  f'<td>{fmt_int(m["totalCores"])} · {fmt_int(m["totalRamGB"])} GB</td>'
                  f'<td>{fmt_int(m["usedVcpu"])} vCPU · {fmt_int(m["usedRamGB"])} GB</td>'
                  f'<td>{fmt_num(m["cpuOvercommit"], 2, "x")} → {fmt_pct(m["cpuPct"], 0)}</td>'
@@ -200,7 +200,7 @@ def _projection_section(plan: Dict[str, Any]) -> str:
         base = c["scenarios"][plan["baseIndex"]]
         need_txt = (f'cơ sở: +{base["final"]["nodes"]} node, cần từ {base["firstNeedLabel"]}' if base["final"]["nodes"]
                     else "cơ sở: không cần thêm node")
-        per_cluster.append(f'<div class="chart-card keep-together" style="margin-bottom:8px;"><div class="chart-card-title">{esc(c["name"])} · {fmt_int(c["hosts"])} host · <span style="font-weight:400;color:{COLORS["muted"]};">{esc(need_txt)}</span></div>'
+        per_cluster.append(f'<div class="chart-card keep-together" style="margin-bottom:8px;"><div class="chart-card-title">{esc(c["label"])} · {fmt_int(c["hosts"])} host · <span style="font-weight:400;color:{COLORS["muted"]};">{esc(need_txt)}</span></div>'
                            f'<div class="two-col"><div><div class="kpi-label">CPU</div>{ccpu}</div><div><div class="kpi-label">RAM</div>{cram}</div></div></div>')
     return f"""
   <div class="section">
@@ -229,7 +229,7 @@ def _roadmap_section(plan: Dict[str, Any]) -> str:
             cells = "".join(
                 f'<td style="text-align:center;{"font-weight:700;color:" + COLORS["crit"] if cp["nodes"] else ""}">{"+" + str(cp["nodes"]) if cp["nodes"] else "0"}</td>'
                 for cp in r["checkpoints"])
-            first_td = (f'<td>{esc(c["name"])}</td>' if i == 0 else "<td></td>")
+            first_td = (f'<td>{esc(c["label"])}</td>' if i == 0 else "<td></td>")
             base_mark = ' style="background:#DFE9F6;"' if sc.get("base") else ""
             rows += (f'<tr{base_mark}>{first_td}<td><span class="dot" style="display:inline-block;width:7px;height:7px;border-radius:2px;background:{_sc_color(i, sc)};margin-right:4px;"></span>{esc(sc["label"])} +{vn_num(sc["growthPct"], 1)}%</td>'
                      f'{cells}<td>{esc(r["final"]["binding"])}</td><td>{esc(r["firstNeedLabel"] or "—")}</td><td><b>{esc(r["orderByLabel"] or "—")}</b></td></tr>')
@@ -241,7 +241,7 @@ def _roadmap_section(plan: Dict[str, Any]) -> str:
                  f'<td>{fmt_int(t["addCores"])} cores · {fmt_int(t["addRamGB"])} GB</td><td>{esc(t["firstNeedLabel"] or "—")}</td><td>{esc(t["orderByLabel"] or "—")}</td></tr>')
 
     # bar chart: nodes to add at horizon by cluster per scenario
-    labels = [c["name"] for c in plan["clusters"]]
+    labels = [c["label"] for c in plan["clusters"]]
     bar_series = [{"name": f'{sc["label"]} +{sc["growthPct"]:.0f}%', "color": _sc_color(i, sc),
                    "values": [c["scenarios"][i]["final"]["nodes"] for c in plan["clusters"]]} for i, sc in enumerate(scs)]
     chart = svg_bar_chart(labels, bar_series, width=720, height=170, unit="", show_values=True)
@@ -286,7 +286,7 @@ def _proposals_section(plan: Dict[str, Any]) -> str:
                     f'<div>Node đầu tiên cần vận hành từ <b>{esc(r["firstNeedLabel"])}</b> → đặt hàng trước <b>{esc(r["orderByLabel"])}</b>.</div>'
                     f'{alt}')
         cards.append(f'<div class="chart-card keep-together" style="font-size:8.8px;line-height:1.5;">'
-                     f'<div class="chart-card-title">{esc(c["name"])} · {fmt_int(c["hosts"])} host · {fmt_int(m["totalCores"])} cores / {fmt_int(m["totalRamGB"])} GB</div>{body}</div>')
+                     f'<div class="chart-card-title">{esc(c["label"])} · {fmt_int(c["hosts"])} host · {fmt_int(m["totalCores"])} cores / {fmt_int(m["totalRamGB"])} GB</div>{body}</div>')
     return f"""
   <div class="section breakable">
     <div class="section-title">Đề xuất theo cluster (kịch bản cơ sở)</div>

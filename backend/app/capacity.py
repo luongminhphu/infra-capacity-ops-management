@@ -120,17 +120,37 @@ def get_cluster_list(hosts, vms) -> List[str]:
     return sorted(n for n in names if n)
 
 
+def cluster_groups(hosts, vms) -> List[tuple]:
+    """One pass: [(vcenterKey, name, hosts, vms)] per (vCenter, cluster) pair, sorted by (name, vcenterKey)
+    by code point — same as core.js buildClusterGroups(). Missing vcenterKey -> "". Same-named clusters on
+    different vCenters are different clusters and never share load."""
+    groups: Dict[tuple, tuple] = {}
+    for i, rows in enumerate((hosts, vms)):
+        for r in rows:
+            if r.get("cluster"):
+                groups.setdefault((r["cluster"], r.get("vcenterKey") or ""), ([], []))[i].append(r)
+    return [(vc, name, g[0], g[1]) for (name, vc), g in sorted(groups.items())]
+
+
+def _labels(groups) -> Dict[tuple, str]:
+    """Display name per (vcenterKey, name): the bare name, or "name · vcenterKey" when the name repeats across vCenters."""
+    count: Dict[str, int] = {}
+    for _vc, name, _h, _v in groups:
+        count[name] = count.get(name, 0) + 1
+    return {(vc, name): (f"{name} · {vc}" if count[name] > 1 and vc else name) for vc, name, _h, _v in groups}
+
+
 def build_cluster_rows(hosts, vms, policy: Policy) -> List[Dict[str, Any]]:
     rows = []
-    for name in get_cluster_list(hosts, vms):
-        c_hosts = [h for h in hosts if h.get("cluster") == name]
-        c_vms = [v for v in vms if v.get("cluster") == name]
+    groups = cluster_groups(hosts, vms)
+    labels = _labels(groups)
+    for vc, name, c_hosts, c_vms in groups:
         model = build_capacity_model(c_hosts, c_vms, policy)
         cpu_status = get_status_for_pct(model["cpuPct"], 80, 100)
         ram_status = get_status_for_pct(model["ramPct"], 80, 100)
         overall = combine_status(cpu_status, ram_status)
         rows.append({
-            "name": name, "hosts": len(c_hosts), "vms": len(c_vms),
+            "name": name, "vcenterKey": vc, "label": labels[(vc, name)], "hosts": len(c_hosts), "vms": len(c_vms),
             "model": model, "cpuStatus": cpu_status, "ramStatus": ram_status, "overall": overall,
         })
     return rows
@@ -236,7 +256,7 @@ def build_compliance_findings(hosts, vms, policy: Policy) -> List[Dict[str, Any]
             findings.append({
                 "severity": "critical" if cpu_oc > policy.cpu_overcommit_max * 1.25 else "warning",
                 "type": "overcommit_cpu", "typeLabel": "Overcommit ratio vượt ngưỡng (CPU)",
-                "entity": c["name"], "cluster": c["name"],
+                "entity": c["name"], "cluster": c["name"], "vcenterKey": c["vcenterKey"],
                 "metric": f"CPU overcommit {vn_num(cpu_oc, 2)}x (ngưỡng {vn_num(policy.cpu_overcommit_max, 1)}x)",
                 "recommendation": "Tỷ lệ vCPU:pCPU vượt ngưỡng khuyến nghị — cân nhắc bổ sung host hoặc giảm vCPU cấp phát cho VM trong cluster.",
             })
@@ -245,7 +265,7 @@ def build_compliance_findings(hosts, vms, policy: Policy) -> List[Dict[str, Any]
             findings.append({
                 "severity": "critical" if ram_oc > policy.ram_overcommit_max * 1.25 else "warning",
                 "type": "overcommit_ram", "typeLabel": "Overcommit ratio vượt ngưỡng (RAM)",
-                "entity": c["name"], "cluster": c["name"],
+                "entity": c["name"], "cluster": c["name"], "vcenterKey": c["vcenterKey"],
                 "metric": f"RAM overcommit {vn_num(ram_oc, 2)}x (ngưỡng {vn_num(policy.ram_overcommit_max, 1)}x)",
                 "recommendation": "Tỷ lệ vRAM:pRAM vượt ngưỡng khuyến nghị — cân nhắc bổ sung RAM vật lý hoặc giảm RAM cấp phát cho VM trong cluster.",
             })
@@ -367,11 +387,11 @@ def evaluate_ha_headroom(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]],
     redundancy to test and are flagged as such rather than scored."""
     out = []
     ht_factor = max(1.0, policy.ht_factor or 2.0)
-    for name in get_cluster_list(hosts, vms):
-        c_hosts = [h for h in hosts if h.get("cluster") == name]
-        c_vms = [v for v in vms if v.get("cluster") == name]
+    groups = cluster_groups(hosts, vms)
+    labels = _labels(groups)
+    for vc, name, c_hosts, c_vms in groups:
         if len(c_hosts) < 2:
-            out.append({"cluster": name, "eligible": False, "hosts": len(c_hosts)})
+            out.append({"cluster": name, "vcenterKey": vc, "label": labels[(vc, name)], "eligible": False, "hosts": len(c_hosts)})
             continue
         # Each resource against the loss that hurts it most: the host with most cores for CPU, most RAM for RAM
         # (a big-core / small-RAM host is not the worst case for RAM) — same rule as planning._nodes_needed.
@@ -387,7 +407,7 @@ def evaluate_ha_headroom(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]],
         cpu_pct_after = (cpu_oc_after / policy.cpu_overcommit_max * 100) if policy.cpu_overcommit_max > 0 else float("nan")
         ram_pct_after = (ram_oc_after / policy.ram_overcommit_max * 100) if policy.ram_overcommit_max > 0 else float("nan")
         out.append({
-            "cluster": name, "eligible": True, "hosts": len(c_hosts),
+            "cluster": name, "vcenterKey": vc, "label": labels[(vc, name)], "eligible": True, "hosts": len(c_hosts),
             "largestHost": (big_cpu if not _finite(ram_pct_after) or (_finite(cpu_pct_after) and cpu_pct_after >= ram_pct_after)
                             else big_ram).get("host"),          # the loss that binds
             "cpuPctAfter": cpu_pct_after, "ramPctAfter": ram_pct_after,

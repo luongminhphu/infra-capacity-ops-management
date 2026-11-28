@@ -132,3 +132,15 @@
 - Quyết định: Accepted → giữ khối, chỉ gập phần trùng ở cột trái.
 ## C-117 [Info] Mã CCPU / CRAM không được lưu ở bảng nào
 - Quyết định: đổi một lần an toàn; ghi docs + skill capacity-math.
+
+## C-118 [Major] Quy hoạch tách cặp ở backend nhưng hiển thị / nút Capex theo tên
+- Nguồn: Gate 2 T-28
+- Quyết định: Accepted → T-28b.
+## C-119 [Major] licensing/whatif HA chỉ là cặp đầu khi không có vCenter
+- Quyết định: Accepted → Opus sửa: vck None thì HA tính trên tập gộp.
+## C-120 [Minor] Bản nháp nâng cấp host không reset khi đổi giữa hai cluster trùng tên
+- Quyết định: Accepted → Opus sửa (so cả vc).
+## C-121 [Q] itsm/annual.py dự báo năm sau vẫn gom theo tên
+- Quyết định: Deferred — lỗi có từ trước, cần sửa cùng history.get_resource_history (khoá theo nhãn); task riêng sau PR-C.
+## C-122 [A] Dòng import (vcenterKey None) trùng tên cluster với vCenter live → tách thành 2 dòng, alertKey đổi một lần
+- Quyết định: chấp nhận (trước đây bị cộng đôi); ghi trong mô tả PR.

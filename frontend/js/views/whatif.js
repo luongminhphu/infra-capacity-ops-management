@@ -19,21 +19,28 @@ const SCENARIO_TEMPLATES = [
   { id:'upgradeAndExpand', title:'Nâng cấp + mở rộng', desc:'Kết hợp: RAM ×2 cho host hiện hữu và thêm 1 host mới (cấu hình bằng host lớn nhất sau nâng cấp).' }
 ];
 
+// The scenarios work on one (vCenter, cluster) pair: `cluster` below is the cluster name, appState.whatif.vc its vCenter.
 function currentWhatifCluster() {
-  return appState.whatif.cluster || getClusterList()[0] || null;
+  if (!appState.whatif.cluster) {
+    const g = buildClusterGroups()[0];
+    if (g) { appState.whatif.cluster = g.name; appState.whatif.vc = g.vcenterKey; }
+  }
+  return appState.whatif.cluster || null;
+}
+
+function inCluster(r, name, vc = appState.whatif.vc || '') {
+  return r.cluster === name && (r.vcenterKey || '') === vc;
 }
 
 function baseModelForCluster(clusterName) {
-  const hosts = appState.hosts.filter(h => h.cluster === clusterName);
-  const vms = appState.vms.filter(v => v.cluster === clusterName);
-  return buildCapacityModel(hosts, vms);
+  return buildCapacityModel(appState.hosts.filter(h => inCluster(h, clusterName)), appState.vms.filter(v => inCluster(v, clusterName)));
 }
 
 function modelWithOverrides(clusterName, overrides) {
-  const eff = getEffectiveData(overrides);
-  const hosts = eff.hosts.filter(h => h.cluster === clusterName);
-  const vms = eff.vms.filter(v => v.cluster === clusterName);
-  return buildCapacityModel(hosts, vms);
+  const vcenterKey = appState.whatif.vc || '';
+  const stamp = (rows) => rows && rows.map(r => ({ vcenterKey, ...r }));      // simulated rows belong to the chosen vCenter
+  const eff = getEffectiveData({ ...overrides, addHosts: stamp(overrides.addHosts), addVms: stamp(overrides.addVms) });
+  return buildCapacityModel(eff.hosts.filter(h => inCluster(h, clusterName)), eff.vms.filter(v => inCluster(v, clusterName)));
 }
 
 function deltaBadge(before, after, higherIsWorse = true) {
@@ -76,6 +83,10 @@ function buildInsight(clusterName, before, after) {
 }
 
 function renderSimResult(clusterName, before, after, extraRows, title) {
+  if (clusterName === appState.whatif.cluster) {      // show "name · vCenter" when the name repeats
+    const g = buildClusterGroups(), i = g.findIndex(x => inCluster({ cluster: x.name, vcenterKey: x.vcenterKey }, clusterName));
+    if (i >= 0) clusterName = clusterLabels(g)[i];
+  }
   const html = `
     <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(title)}</div><p class="panel-sub">So sánh before/after cho cluster ${esc(clusterName)}.</p></div></div>
     <div class="compare-grid">
@@ -274,8 +285,8 @@ function renderAddVmForm(cluster, area) {
 /* ---------- Upgrade existing hosts (CPU / RAM in place) ---------- */
 function ensureUpgradeDraft(cluster) {
   const d = appState.whatif.drafts;
-  if (!d.upgrade || d.upgrade.cluster !== cluster) {
-    d.upgrade = { cluster, selected: null, cpuMode: 'keep', cpuVal: 48, ramMode: 'set', ramVal: 512 };
+  if (!d.upgrade || d.upgrade.cluster !== cluster || d.upgrade.vc !== appState.whatif.vc) {
+    d.upgrade = { cluster, vc: appState.whatif.vc, selected: null, cpuMode: 'keep', cpuVal: 48, ramMode: 'set', ramVal: 512 };
   }
 }
 
@@ -346,7 +357,7 @@ function renderUpgradeHostForm(cluster, area, opts) {
   opts = opts || {};
   ensureUpgradeDraft(cluster);
   const u = appState.whatif.drafts.upgrade;
-  const hosts = appState.hosts.filter(h => h.cluster === cluster).sort((a, b) => a.host.localeCompare(b.host));
+  const hosts = appState.hosts.filter(h => inCluster(h, cluster)).sort((a, b) => a.host.localeCompare(b.host));
   if (!hosts.length) { area.innerHTML = `<div class="empty-note">Cluster không có host nào.</div>`; return; }
   if (!u.selected) u.selected = new Set(hosts.map(h => h.host));
   const modeOpts = (cur, unitSet, unitAdd) => `
@@ -362,7 +373,7 @@ function renderUpgradeHostForm(cluster, area, opts) {
       <td>${uiEntityLink('host', h.host, h.vcenterKey)}</td>
       <td class="mono">${fmtInt(h.cores)}${sel && after.cores !== h.cores ? ` → <strong>${fmtInt(after.cores)}</strong>` : ''}</td>
       <td class="mono">${fmtNum(h.ramGB, 0)}${sel && after.ramGB !== h.ramGB ? ` → <strong>${fmtNum(after.ramGB, 0)}</strong>` : ''} GB</td>
-      <td class="mono">${fmtInt(appState.vms.filter(v => v.cluster === cluster && v.host === h.host && v.isPoweredOn).length)}</td>
+      <td class="mono">${fmtInt(appState.vms.filter(v => inCluster(v, cluster) && v.host === h.host && v.isPoweredOn).length)}</td>
     </tr>`;
   }).join('');
   area.innerHTML = `
@@ -414,7 +425,7 @@ function collectUpgradeHosts(cluster, hosts, u) {
 function renderUpgradeAndAddForm(cluster, area) {
   ensureUpgradeDraft(cluster);
   ensureHostRows(cluster);
-  const hosts = appState.hosts.filter(h => h.cluster === cluster).sort((a, b) => a.host.localeCompare(b.host));
+  const hosts = appState.hosts.filter(h => inCluster(h, cluster)).sort((a, b) => a.host.localeCompare(b.host));
   if (!hosts.length) { area.innerHTML = `<div class="empty-note">Cluster không có host nào.</div>`; return; }
   area.innerHTML = `
     <p class="panel-sub">Kịch bản kết hợp cho cluster ${esc(cluster)}: nâng cấp tại chỗ các host đang tick <em>và</em> bổ sung host mới. Kết quả tính chung một lần, kể cả kiểm tra N+1.</p>
@@ -460,7 +471,7 @@ function renderSimForm() {
     ensureVmRows(cluster);
     renderAddVmForm(cluster, area);
   } else if (tab === 'resizeVm') {
-    const vmOptions = appState.vms.filter(v => v.cluster === cluster).map(v => `<option value="${esc(v.vm)}">${esc(v.vm)}</option>`).join('');
+    const vmOptions = appState.vms.filter(v => inCluster(v, cluster)).map(v => `<option value="${esc(v.vm)}">${esc(v.vm)}</option>`).join('');
     area.innerHTML = `
       <div class="sim-form-grid">
         <div class="field"><label>Chọn VM</label><select id="simResizeVmName">${vmOptions || '<option value="">Không có VM</option>'}</select></div>
@@ -477,7 +488,7 @@ function renderSimForm() {
       renderSimResult(cluster, before, after, '', `Đổi cấu hình VM — ${esc(name)}`);
     };
   } else if (tab === 'decommission') {
-    const idleVms = appState.vms.filter(v => v.cluster === cluster && ((v.isPoweredOn && isFinite(v.lastActivityDays) && v.lastActivityDays >= appState.policy.idleDays) || (!v.isPoweredOn && isFinite(v.powerOffDays) && v.powerOffDays >= appState.policy.idleDays)));
+    const idleVms = appState.vms.filter(v => inCluster(v, cluster) && ((v.isPoweredOn && isFinite(v.lastActivityDays) && v.lastActivityDays >= appState.policy.idleDays) || (!v.isPoweredOn && isFinite(v.powerOffDays) && v.powerOffDays >= appState.policy.idleDays)));
     area.innerHTML = `
       <p class="panel-sub">Tìm thấy <strong>${idleVms.length}</strong> VM idle/tắt lâu (≥ ${appState.policy.idleDays} ngày) trong cluster ${esc(cluster)}.</p>
       <div class="sim-actions"><button class="btn btn-primary" id="btnRunDecom" type="button" ${idleVms.length ? '' : 'disabled'}>Decommission toàn bộ VM idle</button></div>
@@ -497,19 +508,19 @@ function runScenarioTemplate(id) {
   let after, title, extra = '';
 
   if (id === 'peakSeason') {
-    const vms = appState.vms.filter(v => v.cluster === cluster && v.isPoweredOn);
+    const vms = appState.vms.filter(v => inCluster(v, cluster) && v.isPoweredOn);
     const addVms = vms.map(v => ({ ...v, vm: 'PEAK-' + v.vm, vcpu: Math.round(v.vcpu * 0.3), ramGB: v.ramGB * 0.3, diskProvGB: 0, diskUsedGB: 0 }));
     after = modelWithOverrides(cluster, { addVms });
     title = 'Kịch bản: Mùa cao điểm (+30% tải)';
   } else if (id === 'drDrill') {
-    const offVms = appState.vms.filter(v => v.cluster === cluster && !v.isPoweredOn);
+    const offVms = appState.vms.filter(v => inCluster(v, cluster) && !v.isPoweredOn);
     const eff = getEffectiveData({});
-    eff.vms = eff.vms.map(v => (v.cluster === cluster && !v.isPoweredOn) ? { ...v, isPoweredOn: true, powerState: 'Powered On' } : v);
-    after = buildCapacityModel(eff.hosts.filter(h => h.cluster === cluster), eff.vms.filter(v => v.cluster === cluster));
+    eff.vms = eff.vms.map(v => (inCluster(v, cluster) && !v.isPoweredOn) ? { ...v, isPoweredOn: true, powerState: 'Powered On' } : v);
+    after = buildCapacityModel(eff.hosts.filter(h => inCluster(h, cluster)), eff.vms.filter(v => inCluster(v, cluster)));
     title = 'Kịch bản: Diễn tập DR (bật toàn bộ VM tắt)';
     extra = `<p class="panel-sub" style="margin-top:.5rem;">Kích hoạt ${offVms.length} VM đang tắt.</p>`;
   } else if (id === 'lostHost') {
-    const hosts = appState.hosts.filter(h => h.cluster === cluster);
+    const hosts = appState.hosts.filter(h => inCluster(h, cluster));
     if (!hosts.length) return;
     // Same rule as capacity.evaluate_ha_headroom: CPU against losing the host with most cores, RAM against the one with most
     // RAM; the scenario shown is the loss that binds (the higher of the two percentages).
@@ -525,41 +536,43 @@ function runScenarioTemplate(id) {
     const rows = buildClusterRows();
     const sortedByCpu = [...rows].sort((a,b) => (b.model.cpuPct||0) - (a.model.cpuPct||0));
     const highest = sortedByCpu[0], lowest = sortedByCpu[sortedByCpu.length - 1];
-    if (!highest || !lowest || highest.name === lowest.name) return;
-    const vmsToMove = appState.vms.filter(v => v.cluster === highest.name);
+    if (!highest || !lowest || highest === lowest) return;
+    const same = (r, row) => inCluster(r, row.name, row.vcenterKey);
+    const vmsToMove = appState.vms.filter(v => same(v, highest));
     const moveCount = Math.max(1, Math.round(vmsToMove.length * 0.3));
-    const moving = vmsToMove.slice(0, moveCount);
+    const moving = new Set(vmsToMove.slice(0, moveCount).map(v => v.vm));
     const eff = getEffectiveData({});
-    eff.vms = eff.vms.map(v => moving.some(m => m.vm === v.vm && m.cluster === v.cluster) ? { ...v, cluster: lowest.name } : v);
-    const targetCluster = cluster === highest.name ? highest.name : (cluster === lowest.name ? lowest.name : highest.name);
-    after = buildCapacityModel(eff.hosts.filter(h => h.cluster === targetCluster), eff.vms.filter(v => v.cluster === targetCluster));
-    const beforeTarget = baseModelForCluster(targetCluster);
-    title = `Kịch bản: di chuyển VM ${esc(highest.name)} → ${esc(lowest.name)}`;
-    extra = `<p class="panel-sub" style="margin-top:.5rem;">Di chuyển ${moveCount} VM từ cluster tải cao nhất (${esc(highest.name)}) sang cluster tải thấp nhất (${esc(lowest.name)}). Kết quả hiển thị cho cluster ${esc(targetCluster)}.</p>`;
+    eff.vms = eff.vms.map(v => (same(v, highest) && moving.has(v.vm)) ? { ...v, cluster: lowest.name, vcenterKey: lowest.vcenterKey } : v);
+    const target = inCluster({ cluster: lowest.name, vcenterKey: lowest.vcenterKey }, cluster) ? lowest : highest;   // selected cluster, else the busiest
+    after = buildCapacityModel(eff.hosts.filter(h => same(h, target)), eff.vms.filter(v => same(v, target)));
+    const beforeTarget = buildCapacityModel(appState.hosts.filter(h => same(h, target)), appState.vms.filter(v => same(v, target)));
+    title = `Kịch bản: di chuyển VM ${esc(highest.label)} → ${esc(lowest.label)}`;
+    extra = `<p class="panel-sub" style="margin-top:.5rem;">Di chuyển ${moveCount} VM từ cluster tải cao nhất (${esc(highest.label)}) sang cluster tải thấp nhất (${esc(lowest.label)}). Kết quả hiển thị cho cluster ${esc(target.label)}.</p>`;
+    const targetCluster = target.label;
     renderSimResult(targetCluster, beforeTarget, after, extra, title);
     return;
   } else if (id === 'costOpt') {
     const P = appState.policy;
-    const idleVms = appState.vms.filter(v => v.cluster === cluster && ((v.isPoweredOn && isFinite(v.lastActivityDays) && v.lastActivityDays >= P.idleDays) || (!v.isPoweredOn && isFinite(v.powerOffDays) && v.powerOffDays >= P.idleDays)));
+    const idleVms = appState.vms.filter(v => inCluster(v, cluster) && ((v.isPoweredOn && isFinite(v.lastActivityDays) && v.lastActivityDays >= P.idleDays) || (!v.isPoweredOn && isFinite(v.powerOffDays) && v.powerOffDays >= P.idleDays)));
     after = modelWithOverrides(cluster, { removeVmNames: idleVms.map(v => v.vm) });
     title = 'Kịch bản: Tối ưu chi phí (decommission idle/off)';
     extra = `<p class="panel-sub" style="margin-top:.5rem;">Loại bỏ ${idleVms.length} VM idle/tắt lâu, giải phóng ${fmtNum(idleVms.reduce((a,v)=>a+v.diskProvGB,0),0)} GB storage.</p>`;
   } else if (id === 'expansion') {
-    const hosts = appState.hosts.filter(h => h.cluster === cluster);
+    const hosts = appState.hosts.filter(h => inCluster(h, cluster));
     const avgCores = hosts.length ? hosts.reduce((a,h)=>a+h.cores,0)/hosts.length : 32;
     const avgRam = hosts.length ? hosts.reduce((a,h)=>a+h.ramGB,0)/hosts.length : 256;
     after = modelWithOverrides(cluster, { addHosts: [{ cluster, host: 'EXPANSION-HOST', cores: Math.round(avgCores), ramGB: Math.round(avgRam) }] });
     title = 'Kịch bản: Kế hoạch mở rộng (+1 host trung bình)';
     extra = `<p class="panel-sub" style="margin-top:.5rem;">Host mới: ${fmtInt(avgCores)} cores, ${fmtInt(avgRam)} GB RAM (trung bình hosts hiện có).</p>`;
   } else if (id === 'hostUpgrade') {
-    const hosts = appState.hosts.filter(h => h.cluster === cluster);
+    const hosts = appState.hosts.filter(h => inCluster(h, cluster));
     if (!hosts.length) return;
     const upgradeHosts = hosts.map(h => ({ cluster, host: h.host, cores: h.cores, ramGB: h.ramGB * 2 }));
     after = modelWithOverrides(cluster, { upgradeHosts });
     title = 'Kịch bản: Nâng cấp host (RAM ×2 toàn bộ host)';
     extra = buildUpgradeExtra(cluster, hosts, upgradeHosts);
   } else if (id === 'upgradeAndExpand') {
-    const hosts = appState.hosts.filter(h => h.cluster === cluster);
+    const hosts = appState.hosts.filter(h => inCluster(h, cluster));
     if (!hosts.length) return;
     const upgradeHosts = hosts.map(h => ({ cluster, host: h.host, cores: h.cores, ramGB: h.ramGB * 2 }));
     const maxCores = Math.max(...hosts.map(h => h.cores)), maxRam = Math.max(...upgradeHosts.map(h => h.ramGB));
@@ -584,11 +597,14 @@ function renderScenarioTemplates() {
 
 function renderWhatifClusterSelect() {
   const sel = $('#whatifClusterSelect');
-  const clusters = getClusterList();
-  if (!clusters.length) { sel.innerHTML = `<option value="">Không có cluster</option>`; return; }
-  sel.innerHTML = clusters.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
-  if (!appState.whatif.cluster || !clusters.includes(appState.whatif.cluster)) appState.whatif.cluster = clusters[0];
-  sel.value = appState.whatif.cluster;
+  const groups = buildClusterGroups();
+  if (!groups.length) { sel.innerHTML = `<option value="">Không có cluster</option>`; return; }
+  const labels = clusterLabels(groups);
+  const val = (g) => `${g.vcenterKey}|${g.name}`;
+  sel.innerHTML = groups.map((g, i) => `<option value="${esc(val(g))}">${esc(labels[i])}</option>`).join('');
+  const cur = groups.find(g => g.name === appState.whatif.cluster && g.vcenterKey === (appState.whatif.vc || '')) || groups[0];
+  appState.whatif.cluster = cur.name; appState.whatif.vc = cur.vcenterKey;
+  sel.value = val(cur);
 }
 
 function renderWhatifView() {

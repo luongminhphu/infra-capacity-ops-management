@@ -1840,6 +1840,10 @@ Kỹ thuật, trang Compliance và file CSV export; mã không đổi giữa cá
   cáo Kỹ thuật có cùng cột Mã và đủ mọi severity.
 - Trên web, bấm vào mã trong trang Điều hành sẽ chuyển sang trang Compliance và lọc theo
   mã đó; ô tìm kiếm Compliance cũng nhận mã đối soát.
+- **Cluster theo (vCenter, cluster).** Hai cluster cùng tên ở hai vCenter (vd `DR-CLUSTER` ở vc1 và vc2) là hai dòng riêng ở mọi
+  phép gom capacity (Tổng quan, Phát hiện, N+1, Inbox, PDF, bảng hấp thụ Sizing, Quy hoạch, Mô phỏng, Điều hành); tên trùng hiện
+  dạng “DR-CLUSTER · vc1”. Bộ lọc Phạm vi vẫn chọn theo tên (lấy cả hai vCenter). Mã `CCPU` / `CRAM` của cluster đổi một lần
+  (thêm vCenter vào chuỗi băm) từ bản này; khoá cảnh báo Inbox `cap|<tên>` giữ nguyên khi tên cluster duy nhất.
 - API: `GET /api/reports/brief` trả `recommendations[].refs {total, items[{code, entity, cluster,
   vcenterKey, typeLabel, metric, severity}]}` và `refNote`; findings có trường `code`.
 

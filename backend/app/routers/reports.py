@@ -204,7 +204,7 @@ def planning_result(
     return jsonable_encoder({
         "scope": _scope_label(vcenter), "params": plan["params"], "scenarios": plan["scenarios"], "baseIndex": base,
         "totals": [{k: t[k] for k in ("scenario", "finalNodes", "addCores", "addRamGB", "firstNeedLabel", "orderByLabel")} for t in plan["totals"]],
-        "clusters": [{"name": c["name"], "nodeSpec": c["nodeSpec"], "hosts": c["model"]["hostCount"],
+        "clusters": [{"name": c["name"], "label": c["label"], "vcenterKey": c["vcenterKey"], "nodeSpec": c["nodeSpec"], "hosts": c["model"]["hostCount"],
                       "cpuPct": _finite_or_none(c["model"]["cpuPct"]), "ramPct": _finite_or_none(c["model"]["ramPct"]),
                       **{k: c["scenarios"][base].get(k) for k in ("firstNeedLabel", "orderByLabel", "ramUpgrade")},
                       "nodes": c["scenarios"][base]["final"]["nodes"], "binding": c["scenarios"][base]["final"].get("binding")}

@@ -395,10 +395,9 @@ async function runSizing(btn, scroll = true) {
 /* ---------- Existing-cluster absorption check ---------- */
 function sizingAbsorptionRows(demand) {
   if (!appState.hosts || !appState.hosts.length) return [];
-  const clusters = getClusterList();
-  return clusters.map(name => {
-    const hosts = appState.hosts.filter(h => h.cluster === name);
-    const vms = appState.vms.filter(v => v.cluster === name);
+  const groups = buildClusterGroups();
+  const labels = clusterLabels(groups);
+  return groups.map(({ name, vcenterKey, hosts, vms }, i) => {
     const before = buildCapacityModel(hosts, vms);
     const synthetic = { vm: '__sizing__', cluster: name, isPoweredOn: true, vcpu: demand.vcpuPlanned, ramGB: demand.ramPlannedGB, diskProvGB: 0, diskUsedGB: 0 };
     const after = buildCapacityModel(hosts, vms.concat([synthetic]));
@@ -420,7 +419,7 @@ function sizingAbsorptionRows(demand) {
       const capRam = after.totalRamGB * appState.policy.ramOvercommitMax * 0.8;
       extraAvgVms = Math.max(0, Math.floor(Math.min((capVcpu - after.usedVcpu) / demand.avgVcpu, (capRam - after.usedRamGB) / demand.avgRamGB)));
     }
-    return { name, hostCount: hosts.length, before, after, n1, cls, extraAvgVms };
+    return { name: labels[i], vcenterKey, hostCount: hosts.length, before, after, n1, cls, extraAvgVms };
   });
 }
 
