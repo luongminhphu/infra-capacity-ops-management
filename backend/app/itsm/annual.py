@@ -245,10 +245,20 @@ def _to_label(name: Optional[str], vc: Optional[str], labels: Dict[Tuple[str, st
     name stays as typed, which the forecast sends to the default cluster (callers flag it with `_matched`)."""
     if not name:
         return None
-    if vc:
-        return labels.get((vc, name), name)
+    if vc:      # a saved pair that is gone never falls onto the same name at another vCenter: unmatched → default + flag
+        return labels.get((vc, name), f"{name} · {vc}")
     found = [lb for (_v, n), lb in labels.items() if n == name]
     return found[0] if len(found) == 1 else name
+
+
+def unmatched_note(k: Dict[str, Any], fc: Dict[str, Any]) -> str:
+    """Cluster-cell note for a known-demand row (page / PDF / Excel): its own saved cluster lost, or it went to a default
+    cluster that is itself lost."""
+    if k.get("clusterUnmatched"):
+        return " (chưa khớp cluster — chọn lại)"
+    if fc.get("defaultClusterUnmatched") and k.get("cluster") == fc.get("defaultCluster"):
+        return " (cluster mặc định chưa khớp — chọn lại)"
+    return ""
 
 
 def _matched(label: Optional[str], labels: Dict[Tuple[str, str], str]) -> bool:

@@ -19,3 +19,8 @@
 - Quyết định: Accepted → StorageError.reason; _outcome soi reason + detail; test HTTPError thật.
 ## C-170 [Minor] PDF Sizing đầy đủ vẫn tô dòng recommended khi noFit
 - Quyết định: Deferred (pill đã bỏ; nền tô là phụ).
+
+## C-171 [Major] _to_label: cặp đã lưu biến mất rơi sang cluster cùng tên ở vCenter khác
+- Nguồn: Gate 2 T-42 · Quyết định: Accepted → trả 'tên · vc' (không khớp) → default + cờ; test.
+## C-172 [Major] defaultClusterUnmatched không có trong PDF / Excel
+- Quyết định: Accepted → annual.unmatched_note dùng chung trang-khác / PDF / Excel.

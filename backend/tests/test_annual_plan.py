@@ -383,3 +383,15 @@ def test_clean_inputs_keeps_vcenter_pair():
                                    "projects": [{"name": "x", "cluster": "PROD", "vcenterKey": "vc2"}, {"name": "y", "vcenterKey": "vc1"}]})
     assert (p["defaultCluster"], p["defaultClusterVc"]) == ("PROD", "vc2")
     assert [(r["cluster"], r["vcenterKey"]) for r in rows] == [("PROD", "vc2"), (None, "")]
+
+
+def test_saved_pair_gone_does_not_fall_onto_same_name_elsewhere():
+    """("PROD", vc2) saved, vc2's PROD gone, PROD still at vc1: unmatched (→ default + flag), never vc1's PROD."""
+    from app.itsm import annual
+    labels = {("vc1", "PROD"): "PROD", ("vc1", "A"): "A"}
+    lb = annual._to_label("PROD", "vc2", labels)
+    assert lb == "PROD · vc2" and not annual._matched(lb, labels)
+    assert annual._to_label("PROD", "vc1", labels) == "PROD" and annual._to_label("A", None, labels) == "A"
+    fc = {"defaultCluster": "PROD", "defaultClusterUnmatched": True}
+    assert annual.unmatched_note({"cluster": "PROD"}, fc) == " (cluster mặc định chưa khớp — chọn lại)"
+    assert annual.unmatched_note({"cluster": "X", "clusterUnmatched": True}, fc) == " (chưa khớp cluster — chọn lại)"

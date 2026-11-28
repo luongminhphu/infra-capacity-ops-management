@@ -4,6 +4,7 @@ from typing import Any, Dict
 from openpyxl import Workbook
 
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
+from .itsm.annual import unmatched_note
 
 NUM = "#,##0.0"
 
@@ -64,7 +65,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     src = {"approved": "Yêu cầu đã duyệt, chưa cấp", "manual": "Dự án năm sau"}
     r = _write_rows(wk, r, ["Nhu cầu", "Nguồn", "Phòng ban", "Cluster", "vCPU", "Hệ số vCPU", "vCPU tính", "RAM (GB)", "Hệ số RAM", "RAM tính"],
                     [[k["label"], src.get(k["source"], k["source"]), k.get("department"),
-                      (k["cluster"] or "") + (" (chưa khớp cluster — chọn lại)" if k.get("clusterUnmatched") else ""), k.get("vcpu"), k["factorVcpu"],
+                      (k["cluster"] or "") + unmatched_note(k, fc), k.get("vcpu"), k["factorVcpu"],
                       k["vcpuNet"], k.get("ramGB"), k["factorRamGB"], k["ramGBNet"]] for k in fc["known"]], {5: NUM, 7: NUM, 8: NUM, 10: NUM}) + 2
     _write_rows(wk, r, ["Thu hồi đã cam kết (VM)", "Quyết định", "Hệ thống", "Cluster", "vCPU", "RAM (GB)"],
                 [[x["label"], "Thu hồi" if x["decision"] == "decommission" else "Giảm cấu hình", x.get("systemCode"), x["cluster"], x["vcpu"],

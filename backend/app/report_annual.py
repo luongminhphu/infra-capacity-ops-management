@@ -5,6 +5,7 @@
 Numbers come from itsm.annual.build (the same dict as the web page and the Excel)."""
 from typing import Any, Dict
 
+from .itsm.annual import unmatched_note
 from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, now_str, stat_tiles_html, vn as _vn
 
 
@@ -83,7 +84,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
                        f"{_vn(c['organicVcpu'])} / {_vn(c['organicRamGB'])}"] for c in fc["clusters"]], (1, 2, 3, 4))
     src = {"approved": "Yêu cầu đã duyệt, chưa cấp", "manual": "Dự án năm sau"}
     known = _table(["Nhu cầu", "Nguồn", "Phòng ban", "Cluster", "vCPU × hệ số", "RAM × hệ số (GB)"],
-                   [[esc(k["label"]), esc(src.get(k["source"], k["source"])), esc(k.get("department") or "—"), esc(k["cluster"] or "—") + (" (chưa khớp cluster — chọn lại)" if k.get("clusterUnmatched") else ""),
+                   [[esc(k["label"]), esc(src.get(k["source"], k["source"])), esc(k.get("department") or "—"), esc(k["cluster"] or "—") + unmatched_note(k, fc),
                      f"{_vn(k.get('vcpu'))} × {_vn(k['factorVcpu'], 2)} = {_vn(k['vcpuNet'], 1)}",
                      f"{_vn(k.get('ramGB'))} × {_vn(k['factorRamGB'], 2)} = {_vn(k['ramGBNet'], 1)}"] for k in fc["known"]], (4, 5))
     reclaims = _table(["VM", "Quyết định", "Hệ thống", "Cluster", "vCPU", "RAM (GB)"],
