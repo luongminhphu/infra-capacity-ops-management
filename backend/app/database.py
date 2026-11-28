@@ -50,6 +50,7 @@ def ensure_schema() -> None:
                 raise
             time.sleep(2)
     additive = {
+        "monthly_report_config": [("holidays", "TEXT")],
         "vm_snapshots": [
             ("instance_uuid", "VARCHAR(64)"),
             ("guest_id", "VARCHAR(64)"), ("guest_full_name", "VARCHAR(255)"),

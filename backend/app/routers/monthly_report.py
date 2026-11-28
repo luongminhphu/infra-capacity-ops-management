@@ -38,7 +38,7 @@ def put_settings(data: Dict[str, Any] = Body(...), user: User = Depends(require_
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
     db.add(AuditLog(username=user.username, action="monthly_report.settings",
-                    detail=json.dumps({"enabled": row.enabled, "dryRun": row.dry_run, "recipients": row.recipients}, ensure_ascii=False)))
+                    detail=json.dumps({"enabled": row.enabled, "dryRun": row.dry_run, "recipients": row.recipients, "holidays": row.holidays}, ensure_ascii=False)))
     db.commit()
     return service.config_out(db)
 

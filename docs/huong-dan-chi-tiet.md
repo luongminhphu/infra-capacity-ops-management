@@ -351,7 +351,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | Nhóm | Báo cáo |
 |---|---|
 | Capacity | Báo cáo Vận hành / Kỹ thuật (PDF), danh sách host & VM (Excel), dữ liệu tổng hợp (CSV) |
-| **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
+| **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sự cố & SLA tháng** (PDF + Excel; chọn tháng), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Thu hồi tài nguyên** (Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
 | Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), Sizing (PDF đầy đủ / rút gọn, Excel, mẫu nhập) |
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới) |
@@ -1729,6 +1729,7 @@ Teams markdown, Slack `& < >`, Telegram gửi chữ thường không định d�
   một file .zip mở được trên máy không có ICO:
   - `00_Tong_hop.pdf`: mục lục, từng control với chỉ số chính và danh sách file kèm SHA-256;
   - mỗi control một thư mục, file lấy từ báo cáo sẵn có (không tính lại):
+    - **A.5.24 – A.5.27**: Sự cố hạ tầng mở trong kỳ + thay đổi vCenter (Excel; MTTA / MTTR theo tháng, không có SLA); trạng thái sự cố lúc xuất;
     - **A.5.30**: Khôi phục & DR (PDF + Excel);
     - **A.8.6**: Capacity Vận hành (PDF), Nghẽn tài nguyên, Nhu cầu năm & kế hoạch năm sau (Excel);
     - **A.8.7**: Bảo vệ endpoint Sophos (PDF + Excel; trạng thái lúc xuất);
@@ -1745,13 +1746,22 @@ Teams markdown, Slack `& < >`, Telegram gửi chữ thường không định d�
 - Mỗi lần xuất ghi nhật ký (`evidence.iso27001`); PDF tổng hợp vào **Kho báo cáo** (chỉ admin đọc được bản lưu, kho giữ SHA-256
   của chính PDF).
 
+### Sự cố & SLA tháng (Trung tâm báo cáo → Sức khoẻ & cấu hình hạ tầng; nút trên Vận hành → Sự cố)
+
+- `GET /api/incidents/report.pdf|xlsx?month=YYYY-MM` (mặc định tháng trước; sai định dạng → 400), mọi người dùng app đầy đủ, theo bộ lọc Owner.
+  Khác *Báo cáo vận hành tháng*: có **danh sách sự cố** mở trong tháng (kèm số phiếu SDP), **thay đổi vCenter** từng dòng và **SLA từng hệ thống**.
+- PDF: thẻ số (sự cố, vượt ngưỡng, MTTA, MTTR, thay đổi, % hệ thống đạt SLA), bảng theo nguồn / hệ thống / đối tượng, tối đa 200 sự cố và 200
+  thay đổi (phần còn lại ghi “xem Excel”). Excel: Tóm tắt, Sự cố, Thay đổi, SLA (trần 2.000 dòng mỗi sheet, có dòng báo khi cắt).
+- Trạng thái sự cố là trạng thái **lúc xuất**, không phải cuối tháng. Một nguồn số `events/report.py` cho PDF, Excel và ISO A.5.24 – A.5.27
+  (kỳ quý / năm: không có SLA). Nguồn bị tắt module không có trong báo cáo.
+
 ### Báo cáo vận hành tháng (Cài đặt → Cảnh báo → Báo cáo tháng, admin)
 
 - **Nội dung** (PDF A4, `GET /api/monthly-report/report.pdf?month=YYYY-MM`, mặc định tháng trước; có ở Trung tâm báo cáo nhóm
   *Sức khoẻ & cấu hình hạ tầng*): điểm sức khoẻ cluster / hệ thống thấp nhất, sự cố + MTTA / MTTR (so với tháng trước), thay đổi vCenter theo
   loại, việc đang mở theo nguồn (capacity, backup, DR, phần cứng, vòng đời, cấu hình, nghẽn, datastore, storage), tóm tắt DR và vòng
   đời, nhu cầu ServiceDesk của tháng. Số lấy từ hàm của từng module; phần nào lỗi ghi “Không đọc được”, các phần khác vẫn có.
-- **Gửi tự động**: từ **ngày làm việc đầu tháng** (thứ 2 – thứ 6, giờ Việt Nam; chưa tính ngày lễ) pod leader lập PDF tháng trước
+- **Gửi tự động**: từ **ngày làm việc đầu tháng** (thứ 2 – thứ 6, giờ Việt Nam, bỏ qua **Ngày nghỉ lễ** khai ở cùng khung — mỗi dòng / dấu phẩy một ngày YYYY-MM-DD, tối đa 60, nhập lại mỗi năm; lưu mà không gửi khoá này thì giữ danh sách cũ) pod leader lập PDF tháng trước
   **một lần** (lưu vào Kho báo cáo với người lập “ICO (báo cáo tháng tự động)”) và gửi email kèm PDF cho danh sách người nhận.
 - **Mỗi người nhận một email mỗi tháng**: hàng đợi UNIQUE (tháng, người nhận); dòng được giành (→ *Đang gửi*) trước khi gọi SMTP,
   nên hai pod / chạy lại không gửi trùng; dòng kẹt ở *Đang gửi* (pod chết giữa chừng) không gửi lại. Lỗi SMTP thử lại tối đa 3 lần.

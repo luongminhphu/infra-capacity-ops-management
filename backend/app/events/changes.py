@@ -126,6 +126,25 @@ def _unexplained(db: Session, days: int, events: List[ChangeLog]) -> List[Dict[s
     return out_rows[:MAX_LIST]
 
 
+def _period(db: Session, lo: dt.datetime, hi: dt.datetime, osc=None):
+    from .service import scope_ci_ids
+    q = db.query(ChangeLog).filter(ChangeLog.at >= lo, ChangeLog.at < hi)
+    ids = scope_ci_ids(db, osc)
+    return q if ids is None else q.filter(ChangeLog.ci_id.in_(list(ids) or [-1]))
+
+
+def between(db: Session, lo: dt.datetime, hi: dt.datetime, osc=None, limit: Optional[int] = None) -> List[Dict[str, Any]]:
+    """Changes in [lo, hi), newest first, with the IP next to a VM (period reports, ISO A.8.32)."""
+    q = _period(db, lo, hi, osc).order_by(ChangeLog.at.desc(), ChangeLog.id.desc())
+    return _rows(db, (q.limit(limit) if limit else q).all())
+
+
+def count_by_kind(db: Session, lo: dt.datetime, hi: dt.datetime, osc=None) -> List[Dict[str, Any]]:
+    from sqlalchemy import func
+    rows = _period(db, lo, hi, osc).with_entities(ChangeLog.kind, func.count(ChangeLog.id)).group_by(ChangeLog.kind).all()
+    return sorted(({"kind": k, "label": KIND_LABELS.get(k, k), "count": n} for k, n in rows), key=lambda r: -r["count"])
+
+
 def for_ci(db: Session, ci_id: int, limit: int = 200) -> List[Dict[str, Any]]:
     rows = db.query(ChangeLog).filter(ChangeLog.ci_id == ci_id).order_by(ChangeLog.at.desc(), ChangeLog.id.desc()).limit(limit).all()
     return _rows(db, rows)

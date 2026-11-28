@@ -259,3 +259,45 @@ def test_inbox_item_links_its_open_incident(db, admin, monkeypatch):  # noqa: F8
     finally:
         inbox.invalidate()
     assert {"label": f"Sự cố #{iid}", "page": "incidents", "query": f"id={iid}"} in got["links"] and "ci" not in got
+
+
+def test_incident_ticket_ref_validation_url_and_merge(db, admin, monkeypatch):  # noqa: F811
+    from types import SimpleNamespace as NS
+    from urllib import request as urlrequest
+    from app import config
+    monkeypatch.setattr(urlrequest, "urlopen", lambda *a, **k: (_ for _ in ()).throw(AssertionError("network call")))
+    _ci(db)
+    ev.run(db, [{"source": "health", "level": "bad", "alertKey": "hh|vc1|esx-g5", "title": "Host", "detail": "",
+                 "ci": {"type": "hypervisor_host", "key": "g5vc:esx-g5"}}], errors=[])
+    iid = db.query(OpsIncident).one().id
+    cfg = NS(itsm_base_url="", itsm=lambda: [])
+    monkeypatch.setattr(config, "get_settings", lambda: cfg)
+    post = lambda ref: admin.post(f"/api/incidents/{iid}/ticket", json={"note": ref})      # noqa: E731
+    assert post("<script>").status_code == 400
+    r = post(" INC-2026 ").json()
+    assert (r["ticketRef"], r["ticketUrl"], r["note"]) == ("INC-2026", None, None)
+    r = post("1234").json()                                  # number but no base and no source: no link
+    assert (r["ticketRef"], r["ticketUrl"]) == ("1234", None)
+    cfg.itsm_base_url = "https://sdp.corp.local:8080/"
+    assert post("1234").json()["ticketUrl"] == "https://sdp.corp.local:8080/WorkOrder.do?woMode=viewWO&woID=1234"
+    assert post("INC-2026").json()["ticketUrl"] is None      # letters: never a woID
+    cfg.itsm_base_url = ""
+    cfg.itsm = lambda: [NS(key="a", host="sdp01", port=8443, demo=False)]
+    assert admin.get(f"/api/incidents/{iid}").json()["ticketUrl"] is None
+    post("77")
+    assert admin.get("/api/incidents").json()["items"][0]["ticketUrl"] == "https://sdp01:8443/WorkOrder.do?woMode=viewWO&woID=77"
+    cfg.itsm = lambda: [NS(key="a", host="s1", port=1, demo=False), NS(key="b", host="s2", port=1, demo=False)]
+    assert admin.get("/api/incidents").json()["items"][0]["ticketUrl"] is None   # several sources: no guessing
+    admin.post(f"/api/incidents/{iid}/resolve")
+    assert post("88").json()["ticketRef"] == "88"            # allowed on a closed incident
+    assert post("").json()["ticketRef"] is None
+    a = db.get(OpsIncident, iid)
+    other = OpsIncident(source="health", group_key="g2", title="x", status="open", peak_level="bad", opened_at=a.opened_at, ticket_ref="55", event_count=1)
+    db.add(other)
+    db.flush()
+    c = ev._Correlator.__new__(ev._Correlator)
+    c.db, c.incidents, c.by_id = db, {}, {}
+    a.ticket_ref = None
+    c._merge(other, a)
+    assert a.ticket_ref == "55"
+    assert db.query(AuditLog).filter(AuditLog.action == "incident.ticket").count() >= 3

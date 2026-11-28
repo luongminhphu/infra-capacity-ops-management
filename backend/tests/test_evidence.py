@@ -33,8 +33,9 @@ def test_pack_every_control_hashes_match_and_failures_kept(db, monkeypatch):  # 
     monkeypatch.setattr("app.lifecycle.service.report", lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("boom")))
     d = service.build(db, "2026-Q3", "admin", today=dt.date(2026, 11, 21))
     by = {c["control"]: c for c in d["controls"]}
-    assert list(by) == ["A.5.30", "A.8.6", "A.8.7", "A.8.8", "A.8.9", "A.8.13", "A.8.32", "A.5.9 / A.5.18"]
+    assert list(by) == ["A.5.24 – A.5.27", "A.5.30", "A.8.6", "A.8.7", "A.8.8", "A.8.9", "A.8.13", "A.8.32", "A.5.9 / A.5.18"]
     assert by["A.8.32"]["empty"] is False and by["A.8.32"]["facts"][0] == ["Thay đổi ghi nhận trên vCenter", 1]
+    assert by["A.5.24 – A.5.27"]["files"][0]["path"] == "A.5.24-A.5.27/Su_co_ATTT.xlsx" and by["A.5.24 – A.5.27"]["error"] is None
     assert by["A.8.8"]["error"] and [f["path"] for f in by["A.8.8"]["files"]] == ["A.8.8/KHONG_CO_DU_LIEU.txt"]
     assert by["A.5.9 / A.5.18"]["empty"] and by["A.5.9 / A.5.18"]["files"][0]["path"].endswith("KHONG_CO_DU_LIEU.txt")
     assert all(c["files"] for c in d["controls"])                                       # no control dropped
@@ -42,9 +43,9 @@ def test_pack_every_control_hashes_match_and_failures_kept(db, monkeypatch):  # 
     assert "Không có dữ liệu trong kỳ" in html and "Không lập được phần này" in html and "sha256sum -c SHA256SUMS.txt" in html
     z = zipfile.ZipFile(io.BytesIO(service.pack(d, b"%PDF-summary")))
     names = set(z.namelist())
-    assert {"00_Tong_hop.pdf", "manifest.json", "SHA256SUMS.txt", "A.8.32/Nhat_ky_thay_doi.xlsx"} <= names
+    assert {"00_Tong_hop.pdf", "manifest.json", "SHA256SUMS.txt", "A.8.32/Nhat_ky_thay_doi.xlsx", "A.5.24-A.5.27/Su_co_ATTT.xlsx"} <= names
     man = json.loads(z.read("manifest.json"))
-    assert man["period"] == "2026-Q3" and len(man["controls"]) == 8
+    assert man["period"] == "2026-Q3" and len(man["controls"]) == 9
     assert {f["path"] for f in man["files"]} == names - {"manifest.json", "SHA256SUMS.txt"}
     for f in man["files"]:
         assert hashlib.sha256(z.read(f["path"])).hexdigest() == f["sha256"] and len(z.read(f["path"])) == f["bytes"]

@@ -242,6 +242,15 @@ def report(db: Session, month: Optional[str] = None, system_ids: Optional[List[i
             "summary": {"systems": len(rows), "breach": len(breach), "worst": rows[0] if rows else None}}
 
 
+def scope_system_ids(db: Session, osc) -> Optional[List[int]]:
+    """Systems of the owner filter (None = all) — what report(system_ids=) takes."""
+    if osc is None or not osc.active:
+        return None
+    from ..owners.models import System
+    from ..owners.service import scope_systems
+    return [i for (i,) in scope_systems(db, osc, System.id)]
+
+
 def on_target_by_month(db: Session, months: List[str]) -> List[Optional[float]]:
     """% of systems meeting their target, per month (KPI 12 tháng): the data is read once for the whole span."""
     ranges = [month_range(m) for m in months]

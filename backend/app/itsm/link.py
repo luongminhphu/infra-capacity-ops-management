@@ -175,19 +175,26 @@ def owner_sources(db: Session) -> Dict[int, Tuple[int, str]]:
     return out
 
 
-def sdp_url(source_key: str, req_id: str) -> Optional[str]:
-    """Link to the request in ServiceDesk Plus: ITSM_BASE_URL, else https://<host>:<port> of the source; http(s) only."""
-    from urllib.parse import quote, urlparse
+def sdp_base(source_key: Optional[str] = None) -> Optional[str]:
+    """ServiceDesk Plus base URL: ITSM_BASE_URL, else https://<host>:<port> of the source (the given one, or the only
+    non-demo one — never guessed among several); http(s) only."""
+    from urllib.parse import urlparse
     from ..config import get_settings
     st = get_settings()
     base = (st.itsm_base_url or "").strip().rstrip("/")
     if not base:
-        cfg = next((c for c in st.itsm() if c.key == source_key), None)
+        cfgs = [c for c in st.itsm() if c.key == source_key] if source_key else [c for c in st.itsm() if not c.demo]
+        cfg = cfgs[0] if len(cfgs) == 1 else None
         base = f"https://{cfg.host}:{cfg.port}" if cfg and cfg.host and not cfg.demo else ""
     u = urlparse(base)
-    if u.scheme not in ("http", "https") or not u.netloc:
-        return None
-    return f"{base}/WorkOrder.do?woMode=viewWO&woID={quote(str(req_id), safe='')}"
+    return base if u.scheme in ("http", "https") and u.netloc else None
+
+
+def sdp_url(source_key: Optional[str], req_id: str, base: Optional[str] = None) -> Optional[str]:
+    """Link to the request in ServiceDesk Plus (`base` from sdp_base when computed once for a list)."""
+    from urllib.parse import quote
+    base = base or sdp_base(source_key)
+    return f"{base}/WorkOrder.do?woMode=viewWO&woID={quote(str(req_id), safe='')}" if base else None
 
 
 def vm_requests(db: Session, ci_id: int, current: Dict[str, Any]) -> List[Dict[str, Any]]:

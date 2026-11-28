@@ -37,3 +37,16 @@
 ## C-34 [Minor] mã đối soát không open → trang rỗng → Accepted T-11 (thêm state=).
 ## C-35 [Minor] owners deep link mở lại hộp thoại mỗi render → Accepted T-11 (chỉ mở khi id đổi so với hộp thoại đang mở).
 ## Q1 sự cố xcheck spend thấy bởi mọi user → Deferred (hành vi sẵn có), báo người dùng.
+# Gate 1 Đ4
+## C-36 [Major] stats() không có cận trên → Accepted T-12: `until=` (mặc định hành vi cũ) + test.
+## C-37 [Major] Builder theo tháng không khớp kỳ ISO → Accepted: builder nhận (start, end, label, osc); ISO chỉ phần sự cố.
+## C-38 [Major] Danh sách sự cố / thay đổi theo khoảng → Accepted: since/until cho list_incidents; changes.between dùng chung (a832 dùng luôn); PDF tóm tắt + 200 dòng, Excel đủ có trần.
+## C-39 [Major] KPI không lọc owner → Accepted (a): bỏ phần KPI khỏi báo cáo này (KPI Deferred) → cũng loại reclaimSaving (Q2) và hết tính trùng (C-41).
+## C-40 [Minor] sla._load không lọc nguồn ẩn → Deferred (sẵn có). Escape qua pdf_kit / esc.
+## C-41 [Minor] tính trùng → giải bởi C-39 + sla.report(related=).
+## C-42 [Major] T-13 PUT cũ xoá holidays; vòng lặp ngày lễ → Accepted T-13 (chỉ đổi khi có khoá, chặn cuối tháng, validate fromisoformat, ≤ 60, csv_column).
+## C-43 [Major] T-14 sdp_url cần source; chữ-số → link hỏng → Accepted T-14 (link khi ITSM_BASE_URL hoặc đúng một nguồn SDP; chỉ số mới có link; backend trả ticketUrl; merge giữ ticket_ref; base tính một lần).
+## Q1 tháng mặc định = tháng trước, parse_month. Q3 báo cáo riêng "Sự cố & SLA tháng", test byMonth khớp monthly.build.
+# Gate 2 Đ4
+## C-44 [Major] Danh sách sự cố không có IP VM; cột Excel sai nhãn → Accepted T-15.
+## C-45..C-49 [Minor] holidays dạng list bị xoá; #id định dạng vi-VN; MTTA tháng cuối kỳ / 0 → "—"; tháng tương lai 422 + "Còn N" sai khi chạm trần; thiếu test escape → Accepted T-15.
