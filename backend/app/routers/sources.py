@@ -49,7 +49,7 @@ def _sync_task(fam: str, cfg, settings):
     if fam == "itsm":
         return lambda: scheduler._sync_itsm_task(cfg, force=True)
     if fam == "endpoint":
-        return lambda: scheduler._sync_endpoint_task(cfg)
+        return lambda: scheduler._sync_endpoint_task(cfg, force=True)
     return lambda: scheduler._sync_ome_task(cfg)
 
 

@@ -354,7 +354,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Thu hồi tài nguyên** (Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
 | Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), Sizing (PDF đầy đủ / rút gọn, Excel, mẫu nhập) |
-| License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel) |
+| License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới) |
 | Backup & DR | Hiện trạng Backup (PDF), thống kê backup (Excel), Khôi phục & DR (PDF + Excel) |
 | **Bằng chứng ISO 27001** (chỉ admin) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói |
 | Tài chính | Tổng quan ngân sách (PDF + Excel); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau, Cải tạo, Báo giá, BOM, Báo giá hãng, Phương án & TCO — mỗi hồ sơ xuất từ trang của nó |
@@ -1216,6 +1216,23 @@ Thiết kế: `docs/design/ico-correlation.md` (nghiệp vụ) và `docs/design/
 - **KPI 12 tháng** (Trang chủ → KPI 12 tháng): độ phủ backup / owner / Sophos, thiết bị đủ 3 mảnh, phát hiện đối soát, sự cố mở, tiền
   có thể thu hồi (ghi mỗi ngày một lần ở pod leader, job `kpi`), cùng số sự cố, MTTA / MTTR, % hệ thống đạt SLA theo tháng (tính từ kho
   sự cố).
+
+### Tổng hợp tài sản & license (Kiểm kê → Tổng hợp tài sản)
+
+Một màn hình cho cả tổ chức (không lọc vCenter / Owner): máy chủ vật lý (chạy ảo hoá / bare-metal / bare-metal Windows), host theo nền tảng,
+VM theo HĐH, độ phủ Sophos (VM máy chủ có / thiếu agent, có IP), phần mềm có license và bảng **Nhu cầu license** — VMware per-core,
+Windows Server Standard / Datacenter, Sophos server / máy trạm, Windows client, SQL Server (chẵn lên(max(4, vCPU)) core / VM), Office / Visio / Project (chỉ đếm máy).
+Mỗi dòng có độ tin cậy và ghi chú dữ liệu còn thiếu. Cột *Đang có* / *Thiếu* chỉ hiện khi module License bật và đã khai quyền sử dụng
+(Đánh giá & quyền sử dụng → sản phẩm `Sophos`, `Windows client`, `SQL Server`; đơn vị tự lọc theo sản phẩm, sản phẩm theo thiết bị không đặt phạm vi cluster).
+PDF / Excel ở trang và ở Trung tâm báo cáo → License & kiểm kê dùng chung số liệu.
+
+- **Phần mềm cài đặt** đọc qua **Sophos XDR Data Lake** (truy vấn `windows_programs`, mỗi ngày một lần, chỉ giữ SQL Server / Office / Visio / Project).
+  Ngoại lệ chỉ đọc: `POST` chạy truy vấn Data Lake (không chạm máy) — ngoài `POST` lấy token.
+- **Yêu cầu**: tenant có license XDR và credential Sophos Central đủ quyền chạy truy vấn Data Lake; thiếu thì trang ghi chú lý do
+  (không làm hỏng đồng bộ endpoint) và dòng phần mềm hiện *chưa đủ dữ liệu*.
+- **Chưa đối chiếu tài liệu API Sophos** (không truy cập được trong lúc phát triển): đường dẫn và tên cột gom ở hằng số, cần thử trên tenant thật.
+- **Giới hạn**: SQL Server không rõ edition được tính Standard và so với tổng quyền SQL Standard + Enterprise; SQL Server trên Linux và máy
+  vật lý chưa ghép VM (chưa có số core) chưa tính; edition Express / Developer bỏ qua.
 
 ### Bảo vệ endpoint — nguồn Sophos Central (đợt E7, Sức khoẻ hạ tầng → Bảo vệ endpoint)
 

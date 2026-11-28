@@ -23,8 +23,15 @@ WS_PRODUCTS = {"ws_std": "Windows Server Standard", "ws_dc": "Windows Server Dat
 VMWARE_CORE_PRODUCTS = {"vsphere_std": "vSphere Standard", "vsphere_ent_plus": "vSphere Enterprise Plus",
                         "vvf": "VMware vSphere Foundation (VVF)", "vcf": "VMware Cloud Foundation (VCF)"}
 VMWARE_LEGACY_PRODUCT = {"vmware_cpu_legacy": "VMware per-CPU (perpetual)"}
-PRODUCT_LABEL = {**WS_PRODUCTS, **VMWARE_CORE_PRODUCTS, **VMWARE_LEGACY_PRODUCT}
+# Products the entitlement form accepts but assess() ignores (licensing/summary.py compares them): organisation-wide only.
+EXTRA_PRODUCTS = {"sophos_server": "Sophos Intercept X for Server", "sophos_computer": "Sophos Intercept X (máy trạm)",
+                  "win_client": "Windows client (máy trạm)", "sql_std": "SQL Server Standard (per core)",
+                  "sql_ent": "SQL Server Enterprise (per core)"}
+PRODUCT_LABEL = {**WS_PRODUCTS, **VMWARE_CORE_PRODUCTS, **VMWARE_LEGACY_PRODUCT, **EXTRA_PRODUCTS}
 METRIC_CORES = {"core": 1, "pack2": 2, "pack16": 16}
+ALLOWED_METRICS = {**{p: ("core", "pack2", "pack16") for p in (*WS_PRODUCTS, *VMWARE_CORE_PRODUCTS)},
+                   "vmware_cpu_legacy": ("cpu",), "sophos_server": ("device",), "sophos_computer": ("device",),
+                   "win_client": ("device",), "sql_std": ("core", "pack2"), "sql_ent": ("core", "pack2")}
 
 
 def _i(v, default=0) -> int:
@@ -308,7 +315,7 @@ def assess(hosts: List[Dict[str, Any]], vms_classified: List[Dict[str, Any]], ru
         })
 
     present_clusters = sorted({c["cluster"] for c in cluster_rows})
-    ents_in_scope = [e for e in entitlements if _ent_matches_scope(e, vcenter_keys, present_clusters)]
+    ents_in_scope = [e for e in entitlements if e["product"] not in EXTRA_PRODUCTS and _ent_matches_scope(e, vcenter_keys, present_clusters)]
 
     # ---- Windows Server totals ----
     std_cores = sum(c["standard"]["cores"] for c in cluster_rows)

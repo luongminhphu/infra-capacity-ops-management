@@ -3,11 +3,15 @@
 Flow: POST id.sophos.com token (the only non-GET call) → GET /whoami/v1 (tenant / organization / partner + data region)
 → GET {region}/endpoint/v1/endpoints (pages of 500, pageFromKey) + GET {region}/common/v1/alerts?from=<cursor>.
 The token never goes to a host outside TOKEN_URL / GLOBAL_URL / a region matching REGION_RE (SSRF / token leak).
+Installed software (once a day): POST {region}/xdr-query/v1/queries/runs runs a read-only XDR Data Lake query
+(`windows_programs`), then GET status / results. Paths, body shape and column names are gathered in the XDR_* constants
+below — chưa đối chiếu tài liệu Sophos (developer.sophos.com không tải được); chỉnh ở đây nếu tenant thật trả khác.
 """
 import datetime as dt
 import json
 import logging
 import re
+import time
 import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
@@ -25,22 +29,67 @@ PAGE_SIZE = 500
 ALERT_PAGE = 100
 MAX_PAGES = 200                       # 100 000 endpoints / tenant: stop rather than loop on a broken nextKey
 FIRST_ALERT_DAYS = 7
+XDR_RUNS_PATH = "/xdr-query/v1/queries/runs"      # POST starts a query; GET {path}/{id} status; GET {path}/{id}/results
+XDR_WINDOW_DAYS = 7
+XDR_POLL_SECONDS = 3
+XDR_PAGE_SIZE = 1000
+# Constant SQL: nothing from data or configuration is interpolated into it.
+XDR_SQL_PROGRAMS = ("SELECT DISTINCT meta_endpoint_id, meta_hostname, name, version, publisher FROM xdr_data "
+                    "WHERE query_name = 'windows_programs' AND (name LIKE 'Microsoft SQL Server%' OR name LIKE 'Microsoft Office%' "
+                    "OR name LIKE 'Microsoft 365%' OR name LIKE 'Microsoft Visio%' OR name LIKE 'Microsoft Project%')")
+XDR_SQL_REPORTED = "SELECT DISTINCT meta_endpoint_id, meta_hostname FROM xdr_data WHERE query_name = 'windows_programs'"
+XDR_FORBIDDEN_NOTE = "Tenant chưa có Sophos XDR hoặc credential chưa có quyền truy vấn Data Lake."
+XDR_GONE_NOTE = "Run XDR không còn trên Sophos (404) — sẽ chạy lại ở lần đồng bộ sau."
+XDR_ERROR_MAX = 300
+XDR_TIMEOUT_NOTE = "Hết thời gian đọc phần mềm từ Sophos XDR."
 HEALTH = {"good": "good", "suspicious": "suspicious", "bad": "bad"}
 
 
 def allow(method: str, url: str) -> bool:
-    """The only write-shaped call: the OAuth token request."""
-    return method == "POST" and url == TOKEN_URL
+    """Write-shaped calls: the OAuth token request and starting an XDR Data Lake query (reads data, touches no device)."""
+    if method != "POST":
+        return False
+    if url == TOKEN_URL:
+        return True
+    u = urllib.parse.urlsplit(url)
+    return u.scheme == "https" and region_ok("https://" + u.netloc) and u.path == XDR_RUNS_PATH and not u.query and not u.fragment
 
 
 def region_ok(url: Any) -> bool:
-    return isinstance(url, str) and bool(REGION_RE.match(url.rstrip("/")))
+    return isinstance(url, str) and bool(REGION_RE.fullmatch(url.rstrip("/")))
+
+
+def _error_text(body: Any) -> str:
+    """Sophos' own error text from a response / status document, <= XDR_ERROR_MAX chars."""
+    if not isinstance(body, dict):
+        return ""
+    for k in ("error", "message", "errors"):
+        v = body.get(k)
+        if v:
+            return re.sub(r"\s+", " ", v if isinstance(v, str) else json.dumps(v, ensure_ascii=False))[:XDR_ERROR_MAX]
+    return ""
+
+
+def _http_error_text(exc: BaseException) -> str:
+    cause = exc.__cause__
+    if not hasattr(cause, "read"):
+        return ""
+    try:
+        return _error_text(json.loads(cause.read(4096) or b"{}"))
+    except (OSError, ValueError):
+        return ""
+
+
+def _check_deadline(deadline: Optional[float]) -> None:
+    if deadline is not None and time.monotonic() >= deadline:
+        raise EndpointError(XDR_TIMEOUT_NOTE)
 
 
 class Client:
     def __init__(self, cfg: EndpointConfig):
         self.cfg = cfg
         self.http = JsonClient(cfg, GLOBAL_URL, product="Sophos Central", api_hint="Sophos Central API", allow=allow)
+        self.sleep = time.sleep                       # replaced in tests
 
     def login(self) -> None:
         if not allow("POST", TOKEN_URL):            # pragma: no cover — documents the rule at the call site
@@ -92,15 +141,20 @@ class Client:
             page += 1
         return out
 
-    def _pages(self, url: str, tenant: str, params: Dict[str, Any]) -> List[Dict[str, Any]]:
+    def _pages(self, url: str, tenant: str, params: Dict[str, Any], strict: bool = False,
+               deadline: Optional[float] = None) -> List[Dict[str, Any]]:
+        """strict (XDR): a deadline hit or MAX_PAGES with a nextKey left raises, so partial data is never stored."""
         items, key = [], None
         for _ in range(MAX_PAGES):
+            _check_deadline(deadline)
             p = dict(params, **({"pageFromKey": key} if key else {}))
             r = self.get(url, p, {"X-Tenant-ID": tenant})
             items += r.get("items") or []
             key = (r.get("pages") or {}).get("nextKey")
             if not key:
-                break
+                return items
+        if strict:
+            raise EndpointError("Kết quả Sophos XDR quá nhiều trang — dừng, không lưu dữ liệu thiếu.")
         return items
 
     def endpoints(self, tenant: str, region: str) -> List[Dict[str, Any]]:
@@ -109,6 +163,48 @@ class Client:
     def alerts(self, tenant: str, region: str, since: dt.datetime) -> List[Dict[str, Any]]:
         return self._pages(region + "/common/v1/alerts", tenant,
                            {"pageSize": ALERT_PAGE, "from": since.replace(microsecond=0).isoformat() + "Z"})
+
+    def _xdr(self, tenant: str, region: str, sql: str, deadline: float) -> List[Dict[str, Any]]:
+        """Run one Data Lake query and return its rows; `deadline` is a time.monotonic() value."""
+        _check_deadline(deadline)
+        hdr = {"X-Tenant-ID": tenant}
+        now = dt.datetime.utcnow().replace(microsecond=0)
+        body = {"adHocQuery": {"template": sql}, "from": (now - dt.timedelta(days=XDR_WINDOW_DAYS)).isoformat() + "Z",
+                "to": now.isoformat() + "Z"}
+        try:
+            run = self.http.request("POST", region + XDR_RUNS_PATH, None, hdr, body)[0]
+        except EndpointError as exc:
+            if getattr(exc.__cause__, "code", None) in (403, 404):
+                raise EndpointError(XDR_FORBIDDEN_NOTE) from exc
+            detail = _http_error_text(exc)
+            logger.warning("Sophos XDR query rejected: %s", detail or exc)
+            raise EndpointError(f"Sophos từ chối truy vấn XDR: {detail or exc}") from exc
+        rid = urllib.parse.quote(str(run.get("id") or ""), safe="")
+        if not rid:
+            raise EndpointError("Sophos XDR không trả mã truy vấn.")
+        base = f"{region}{XDR_RUNS_PATH}/{rid}"
+        try:
+            while True:
+                self.sleep(XDR_POLL_SECONDS)             # a query is never finished the instant it starts
+                st = self.get(base, None, hdr)
+                if st.get("status") == "finished":
+                    break
+                if time.monotonic() >= deadline:
+                    raise EndpointError("Truy vấn Sophos XDR quá thời gian chờ.")
+            if st.get("result") != "succeeded":
+                detail = _error_text(st)
+                logger.warning("Sophos XDR query %s: %s", st.get("result") or "unknown", detail)
+                raise EndpointError(f"Truy vấn Sophos XDR không thành công ({st.get('result') or 'không rõ'})"
+                                    + (f": {detail}" if detail else "."))
+            return self._pages(base + "/results", tenant, {"pageSize": XDR_PAGE_SIZE}, strict=True, deadline=deadline)
+        except EndpointError as exc:
+            if getattr(exc.__cause__, "code", None) == 404:
+                raise EndpointError(XDR_GONE_NOTE) from exc
+            raise
+
+    def software(self, tenant: str, region: str, deadline: float) -> List[Dict[str, Any]]:
+        """Licensed programs (parsed) + one `_reported` row per endpoint that returned any windows_programs row."""
+        return parse_software(self._xdr(tenant, region, XDR_SQL_PROGRAMS, deadline), self._xdr(tenant, region, XDR_SQL_REPORTED, deadline))
 
 
 # ---------------------------------------------------------------- parsers (pure)
@@ -154,6 +250,75 @@ def parse_alert(a: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     return {"alertId": str(a["id"])[:64], "raisedAt": at, "severity": sev, "category": _txt(a.get("category"), 64),
             "type": _txt(a.get("type"), 128), "description": _txt(a.get("description"), 2000),
             "endpointId": _txt(agent.get("id"), 64), "hostname": _txt(agent.get("name"))}
+
+
+def _pick(row: Dict[str, Any], keys: Tuple[str, ...]) -> Any:
+    return next((row[k] for k in keys if row.get(k) not in (None, "")), None)
+
+
+SQL_ENGINE = re.compile(r"^Microsoft SQL Server (19|20)\d\d( R2)?( \((64|32)-bit\))?$", re.I)
+# Suites only: components (Interop, MUI, Proofing, Viewer, runtimes, servers …) are free or licensed elsewhere.
+OFFICE_SUITE = re.compile(r"^Microsoft (Office (Standard|Professional( Plus)?|ProPlus|Home and Business|LTSC|Mondo|365)\b"
+                          r"|365 Apps for (enterprise|business)\b|365 - [a-z]{2}-[a-z]{2}\b)", re.I)
+VP_SUITE = re.compile(r"^Microsoft (Visio|Project) (Standard|Professional|Plan|Online|- [a-z]{2}-[a-z]{2})\b", re.I)
+NOT_A_SUITE = re.compile(r"\b(database engine|Interop|Viewer|MUI|Proof\w*|Language Pack|Validation|Compatibility|Web Apps|Server|"
+                         r"Live Meeting|Communicator|Click-to-Run|Shared|OSM|Access Runtime)\b", re.I)
+
+
+def classify_program(name: str) -> Optional[str]:
+    """sql_server | office | visio | project for a licensed product, else None (SSMS, drivers, Express, components …)."""
+    n = (name or "").strip()
+    if SQL_ENGINE.match(n):
+        return "sql_server"
+    if NOT_A_SUITE.search(n):
+        return None
+    if OFFICE_SUITE.match(n):
+        return "office"
+    m = VP_SUITE.match(n)
+    return m.group(1).lower() if m else None
+
+
+def _endpoint_ref(row: Dict[str, Any]) -> Optional[Tuple[str, Optional[str]]]:
+    eid = _txt(_pick(row, ("meta_endpoint_id", "endpoint_id", "ep_id")), 64)
+    return (eid, _txt(_pick(row, ("meta_hostname", "hostname")))) if eid else None
+
+
+def parse_program(row: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    ref, name = _endpoint_ref(row), _txt(row.get("name"))
+    product = classify_program(name or "")
+    if not ref or not product:
+        return None
+    return {"endpointId": ref[0], "hostname": ref[1], "name": name, "version": _txt(row.get("version"), 64),
+            "publisher": _txt(row.get("publisher")), "product": product}
+
+
+def parse_reported(row: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    ref = _endpoint_ref(row)
+    return {"endpointId": ref[0], "hostname": ref[1], "name": None, "version": None, "publisher": None, "product": "_reported"} if ref else None
+
+
+def parse_software(prog_rows: List[Dict[str, Any]], reported_rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Raw XDR rows → licensed programs + one `_reported` row per endpoint that returned any windows_programs row."""
+    return [x for x in (parse_program(r) for r in prog_rows) if x] + [x for x in (parse_reported(r) for r in reported_rows) if x]
+
+
+def collect_software(cfg: EndpointConfig, budget: float = 120.0, ages: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """{"tenants": {tenant id: rows}, "errors": [message]} — a failing tenant is left out so its old rows stay.
+    `ages` = {tenant id: captured_at of its stored rows}: the stalest tenant is read first, so a tight budget rotates."""
+    deadline = time.monotonic() + budget
+    c = Client(cfg)
+    c.login()
+    out: Dict[str, List[Dict[str, Any]]] = {}
+    errors: List[str] = []
+    ages = ages or {}
+    for tid, region in sorted(c.tenants(), key=lambda t: ages.get(t[0]) or dt.datetime.min):
+        try:
+            out[tid] = c.software(tid, region, deadline)
+        except EndpointError as exc:
+            errors.append(str(exc))
+        except Exception as exc:  # noqa: BLE001 — one tenant must not stop the others
+            errors.append(f"Lỗi đọc Sophos XDR: {type(exc).__name__}")
+    return {"tenants": out, "errors": list(dict.fromkeys(errors))}
 
 
 def collect(cfg: EndpointConfig, alerts_since: Optional[dt.datetime] = None) -> Dict[str, Any]:

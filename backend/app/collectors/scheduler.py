@@ -405,11 +405,11 @@ def _sync_ipam_task(cfg) -> Dict[str, Any]:
         return sync_ipam(db, cfg)
 
 
-def _sync_endpoint_task(cfg) -> Dict[str, Any]:
+def _sync_endpoint_task(cfg, force: bool = False) -> Dict[str, Any]:
     """One Sophos Central source (endpoint/collector.py), under its per-source lock (đợt E7)."""
     from ..endpoint.collector import sync_endpoint
     with SessionLocal() as db:
-        return sync_endpoint(db, cfg)
+        return sync_endpoint(db, cfg, force=force)
 
 
 def _sync_itsm_task(cfg, force: bool = False) -> Dict[str, Any]:

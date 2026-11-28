@@ -5,11 +5,12 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 
 from .. import data_access
-from ..models import VmOsOverride
+from ..models import LicenseEntitlement, VmOsOverride
 from ..scope import scope_keys as _scope_keys
+from ..shared.money import from_minor
 from ..timeutil import to_iso_utc
 from . import assess as assess_mod
-from . import os_classify
+from . import os_classify, rules as rules_mod
 
 
 def _parse_clusters(cluster: Optional[str], clusters: Optional[Any]) -> Dict[str, Any]:
@@ -74,3 +75,20 @@ def _load_inventory(db: Session, vcenter: Optional[str], cluster: Optional[str] 
     return hosts, classified, {"runs": run_meta, "allClusterKeys": all_clusters}
 
 
+def _ent_dict(e: LicenseEntitlement) -> Dict[str, Any]:
+    minor = int(e.unit_price_minor) if e.unit_price_minor is not None else None      # DAT-10: integer minor units only
+    return {"id": e.id, "product": e.product, "label": assess_mod.PRODUCT_LABEL.get(e.product, e.product),
+            "metric": e.metric, "quantity": e.quantity, "kind": e.kind or "owned",
+            "unitPrice": from_minor(minor, e.currency), "unitPriceMinor": minor, "currency": e.currency,
+            "hasSa": bool(e.has_sa), "scopeVcenter": e.scope_vcenter, "scopeCluster": e.scope_cluster,
+            "validTo": to_iso_utc(e.valid_to) if e.valid_to else None, "note": e.note,
+            "updatedBy": e.updated_by, "updatedAt": to_iso_utc(e.updated_at)}
+
+
+def _entitlements(db: Session) -> List[Dict[str, Any]]:
+    return [_ent_dict(e) for e in db.query(LicenseEntitlement).order_by(LicenseEntitlement.product, LicenseEntitlement.id).all()]
+
+
+def _rules(db: Session) -> Dict[str, Dict[str, Any]]:
+    rules_mod.seed_rule_sets(db)
+    return rules_mod.active_rules(db)

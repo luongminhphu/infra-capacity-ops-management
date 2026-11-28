@@ -20,7 +20,7 @@ from .models import (
     VmSnapshotState,
 )
 from .correlation.models import NetIface
-from .endpoint.models import EpAlert, EpEndpoint, EpSourceState
+from .endpoint.models import EpAlert, EpEndpoint, EpSoftware, EpSourceState
 from .ipam.models import IpamHost, IpamNetwork, IpamSourceState, IpamVlan
 from .itsm.models import ItsmRequest, ItsmSourceState
 from .hardware.models import (
@@ -57,7 +57,7 @@ TABLES: Dict[str, List[Tuple[str, Any, str]]] = {
         ("Mảng", StorageArrayState, "source_key"),
     ],
     "itsm": [("Yêu cầu SDP", ItsmRequest, "source_key"), ("Trạng thái nguồn", ItsmSourceState, "source_key")],
-    "endpoint": [("Endpoint (Sophos)", EpEndpoint, "source_key"), ("Alert Sophos", EpAlert, "source_key"),
+    "endpoint": [("Endpoint (Sophos)", EpEndpoint, "source_key"), ("Alert Sophos", EpAlert, "source_key"), ("Phần mềm (Sophos XDR)", EpSoftware, "source_key"),
                  ("Trạng thái nguồn", EpSourceState, "source_key")],
     "ipam": [
         ("IP (IPAM)", IpamHost, "source_key"), ("Network (IPAM)", IpamNetwork, "source_key"), ("VLAN (IPAM)", IpamVlan, "source_key"),

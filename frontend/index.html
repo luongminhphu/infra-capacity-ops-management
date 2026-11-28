@@ -147,6 +147,7 @@
       <section id="viewXcheck" class="view-section hidden"><div id="xcheckMount"></div></section>
       <section id="viewIpLookup" class="view-section hidden"><div id="ipLookupMount"></div></section>
       <section id="viewHardware" class="view-section hidden"><div id="hardwareMount"></div></section>
+      <section id="viewAssetSummary" class="view-section hidden"><div id="assetSummaryMount"></div></section>
       <section id="viewEndpoint" class="view-section hidden"><div id="endpointMount"></div></section>
       <section id="viewIncidents" class="view-section hidden"><div id="incidentsMount"></div></section>
       <section id="viewChanges" class="view-section hidden"><div id="changesMount"></div></section>
@@ -924,6 +925,15 @@
                   </div>
                 </article>
                 <article class="report-card">
+                  <div class="report-card-body"><div class="report-card-title">Tổng hợp tài sản &amp; license</div>
+                    <p class="report-card-desc">Máy chủ vật lý, host, VM theo HĐH, độ phủ Sophos, phần mềm có license và nhu cầu license toàn tổ chức.</p></div>
+                  <div class="report-card-actions">
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="as-pdf"><i data-lucide="file-text"></i>PDF</button>
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="as-xlsx"><i data-lucide="sheet"></i>Excel</button>
+                    <button class="btn btn-ghost btn-sm" type="button" data-nav-link="assets-summary">Mở trang</button>
+                  </div>
+                </article>
+                <article class="report-card">
                   <div class="report-card-body"><div class="report-card-title">ESXi &amp; phần cứng</div>
                     <p class="report-card-desc">Model, phiên bản ESXi, socket, physical core, logical thread, RAM, HA / DRS và số core tính license của từng host.</p></div>
                   <div class="report-card-actions"><button class="btn btn-secondary btn-sm" type="button" data-report="lic-hw"><i data-lucide="sheet"></i>Excel</button></div>
@@ -1431,6 +1441,7 @@
 <script src="js/views/planning.js?v=__ASSET_V__"></script>
 <script src="js/views/entity.js?v=__ASSET_V__"></script>
 <script src="js/views/xcheck.js?v=__ASSET_V__"></script>
+<script src="js/views/licensing_summary.js?v=__ASSET_V__"></script>
 <script src="js/views/endpoint.js?v=__ASSET_V__"></script>
 <script src="js/views/sla.js?v=__ASSET_V__"></script>
 <script src="js/views/ai.js?v=__ASSET_V__"></script>

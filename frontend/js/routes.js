@@ -67,6 +67,8 @@ const PAGES = [
       desc: 'Biến động CPU/RAM so với ngưỡng overcommit giữa các snapshot và danh sách VM thêm / bớt / đổi cấu hình.', scope: ['vcenter', 'cluster', 'host'] },
     { id: 'inventory', view: 'inventory', icon: 'server', label: 'Host & VM', title: 'Kiểm kê — host & VM',
       desc: 'Danh sách ESXi host và VM đã đồng bộ hoặc import, kèm mức sử dụng; xuất Excel theo bộ lọc.', scope: ['vcenter', 'cluster', 'host', 'footprint', 'owner'] },
+    { id: 'assets-summary', view: 'assetsummary', icon: 'clipboard-list', label: 'Tổng hợp tài sản', title: 'Kiểm kê — tổng hợp tài sản & license',
+      desc: 'Toàn tổ chức: máy chủ vật lý, host, VM theo HĐH, độ phủ Sophos, phần mềm có license và nhu cầu license VMware / Windows / Sophos / SQL Server.', scope: [] },
     { id: 'systems', view: 'owners', sub: 'systems', icon: 'users', label: 'Hệ thống & Owner', title: 'Hệ thống & Owner',
       desc: 'Hệ thống nghiệp vụ, owner (Team Lead) và VM thuộc từng hệ thống; nhập / xuất Excel.', scope: [] },
     { id: 'systems-reclaim', view: 'reclaim', icon: 'recycle', label: 'Thu hồi tài nguyên', title: 'Hệ thống & Owner — thu hồi tài nguyên',
@@ -197,7 +199,7 @@ const MENU = [
   ] },
   { label: 'Danh mục', entries: [
     { key: 'assets', label: 'Kiểm kê', icon: 'server', tabs: [
-      ['inventory', '', 'Host & VM'], ['lic-hardware', 'hardware', 'Thông số host'], ['lic-os', 'os', 'HĐH guest'], ['dc-assets', 'dc', 'Thiết bị Data Center'],
+      ['inventory', '', 'Host & VM'], ['assets-summary', 'summary', 'Tổng hợp tài sản'], ['lic-hardware', 'hardware', 'Thông số host'], ['lic-os', 'os', 'HĐH guest'], ['dc-assets', 'dc', 'Thiết bị Data Center'],
       ['assets-xcheck', 'xcheck', 'Đối soát dữ liệu'], ['assets-ip', 'ip', 'Tra IP']] },
     { key: 'owners', label: 'Hệ thống & Owner', icon: 'users', tabs: [['systems', '', 'Hệ thống'], ['systems-unowned', 'unowned', 'VM chưa có owner'], ['systems-showback', 'showback', 'Chi phí theo hệ thống'],
       ['systems-reclaim', 'reclaim', 'Thu hồi tài nguyên']] },
@@ -273,6 +275,7 @@ const VIEWS = {
     if (typeof renderHistoryPanel === 'function' && typeof api !== 'undefined') renderHistoryPanel('techHistoryMount', { showVmChanges: true, followClusterFilter: true });
   } },
   inventory: { section: '#viewInventory', render: () => renderInventoryView() },
+  assetsummary: { section: '#viewAssetSummary', render: () => callIf('renderAssetSummaryView') },
   dcassets: { section: '#viewDcAssets', render: () => callIf('renderDcAssetsView') },
   xcheck: { section: '#viewXcheck', render: () => callIf('renderXcheckView') },
   iplookup: { section: '#viewIpLookup', render: () => callIf('renderIpLookupView') },
