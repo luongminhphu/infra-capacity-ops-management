@@ -3,7 +3,7 @@
    Số liệu từ /api/maintenance, /api/sla (events/sla.py) — SLA cũng hiện trong Hồ sơ hệ thống.
    ========================================================= */
 const MW_SCOPE = { all: 'Toàn bộ hạ tầng', system: 'Một hệ thống', ci: 'Một đối tượng (host, máy chủ, datastore…)' };
-const MW_STATE = { active: ['warn', 'Đang bảo trì'], planned: ['na', 'Sắp tới'], done: ['ok', 'Đã xong'] };
+const MW_STATE = { active: 'Đang bảo trì', planned: 'Sắp tới', done: 'Đã xong' };
 
 async function renderMaintenanceView() {
   const mount = $('#maintMount');
@@ -17,7 +17,7 @@ async function renderMaintenanceView() {
   const rows = d.items.map(w => `<tr><td><b>${esc(w.title)}</b>${w.note ? `<span class="muted-sub">${esc(w.note)}</span>` : ''}</td>
       <td>${esc(MW_SCOPE[w.scope])}${w.scopeName ? `<span class="muted-sub">${esc(w.scopeName)}</span>` : ''}</td>
       <td>${esc(uiDateTime(w.startsAt, 'short'))} → ${esc(uiDateTime(w.endsAt, 'short'))}</td>
-      <td>${uiPill(...MW_STATE[w.state])}</td><td>${esc(w.createdBy || '')}</td>
+      <td>${uiTag(MW_STATE[w.state])}</td><td>${esc(w.createdBy || '')}</td>
       ${d.canManage ? `<td><button class="btn btn-ghost btn-sm" type="button" data-mw-del="${esc(w.id)}">Xoá</button></td>` : ''}</tr>`).join('');
   const local = (offsetH) => { const t = new Date(Date.now() + offsetH * 3600e3 - new Date().getTimezoneOffset() * 60e3); return t.toISOString().slice(0, 16); };
   mount.innerHTML = `${d.canManage ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Khai cửa sổ bảo trì</div>

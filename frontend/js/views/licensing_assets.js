@@ -122,7 +122,6 @@ function renderLicOsTable() {
   const tb = $('#licOsTable tbody');
   if (!tb) return;
   const rows = licFilteredVms();
-  const confCls = { confirmed: 'ok', high: 'ok', medium: 'warn', low: 'bad', none: 'na' };
   tb.innerHTML = rows.slice(0, 1500).map((v, i) => {
     const o = v.os;
     const ev = o.evidence || {};
@@ -137,7 +136,7 @@ function renderLicOsTable() {
       <td title="${esc(title)}">${esc(o.osVersion || '—')}</td>
       <td>${esc(o.osEdition || '—')}</td>
       <td>${esc(LIC_SOURCE_LABEL[o.source] || o.source)}</td>
-      <td>${uiPill(confCls[o.confidence] || 'na', LIC_CONF_LABEL[o.confidence] || o.confidence)}</td>
+      <td>${uiTag(LIC_CONF_LABEL[o.confidence] || o.confidence)}</td>
       <td class="lic-note">${esc(o.note || '')}</td>
       <td>${uiIsAdmin() ? `<button class="btn btn-secondary btn-sm" data-lic-action="override" data-idx="${st_idx(v)}" type="button">Ghi đè</button>` : ''}</td>
     </tr>`;

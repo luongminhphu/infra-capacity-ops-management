@@ -107,7 +107,7 @@ function renderSizingVerdict(result, target, canAbsorb, hasClusters) {
   } else {
     sentence = rec.headline;                                      // no inventory to compare with: the buy recommendation alone
   }
-  if (ready !== 'ok' && buy) points.push(`Phương án mua host: ${SZ_READY[ready][1].toLowerCase()}.`);
+  if (ready !== 'ok' && buy) points.push(`Phương án mua host: ${SZ_READY[ready][2].toLowerCase()}.`);
   if (rec.detail) points.push(rec.detail);
   if (rec.why) points.push(rec.why);
   const p = result.params;
@@ -183,7 +183,7 @@ function setSizingTargetCluster(name) {
 /* ---------- Advisory: findings, charts, roadmap ---------- */
 const SZ_SEV = { critical: ['crit', 'VƯỢT NGƯỠNG'], warning: ['warn', 'THEO DÕI'], ok: ['ok', 'AN TOÀN'] };   // MASTER §3; info = neutral tag
 const szSevPill = (sev) => (SZ_SEV[sev] ? uiPill(...SZ_SEV[sev]) : uiTag('Lưu ý'));
-const SZ_READY = { ok: ['ok', 'Sẵn sàng triển khai'], warn: ['warn', 'Triển khai được · cần lưu ý'], crit: ['crit', 'Cần xử lý rủi ro trước'] };
+const SZ_READY = { ok: ['ok', 'AN TOÀN', 'Sẵn sàng triển khai'], warn: ['warn', 'THEO DÕI', 'Triển khai được · cần lưu ý'], crit: ['crit', 'VƯỢT NGƯỠNG', 'Cần xử lý rủi ro trước'] };
 const szMoneyShort = (v) => {
   if (v === null || v === undefined || !isFinite(v)) return '—';
   if (Math.abs(v) >= 1e9) return `${(v / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} tỷ`;
@@ -211,7 +211,7 @@ function sizingAdvisoryHtml(result) {
   const best = result.recommendedIndex != null ? result.results[result.recommendedIndex] : null;
   const wl = a.workload;
   const anyCost = result.results.some(r => r.advisory && r.advisory.costs && r.advisory.costs.tco);
-  const [rcls, rtxt] = SZ_READY[a.readiness] || SZ_READY.ok;
+  const [rcls, , rtxt] = SZ_READY[a.readiness] || SZ_READY.ok;
   const fc = a.findingCounts || {};
   const costTiles = best && best.advisory.costs.tco ? `
       <div class="kpi-cell"><div class="kpi-l">TCO ${best.advisory.costs.years} năm (đề xuất)</div><div class="kpi-v">${szMoneyShort(best.advisory.costs.tco)}</div><div class="kpi-s">phần cứng ${szMoneyShort(best.advisory.costs.hardware)} · bảo hành ${szMoneyShort(best.advisory.costs.warranty)} · license ${szMoneyShort(best.advisory.costs.license)}</div></div>

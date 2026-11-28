@@ -7,7 +7,7 @@
    ========================================================= */
 const hwState = { data: null, error: null, status: '', model: '', days: '', q: '', detail: null };
 const HW_DAYS = [['', 'Mọi hạn bảo hành'], ['30', 'Hết trong 30 ngày'], ['90', 'Hết trong 90 ngày'], ['180', 'Hết trong 180 ngày'], ['365', 'Hết trong 1 năm']];
-const HW_OPEX = { active: ['ok', 'Còn hiệu lực'], planned: ['warn', 'Chưa bắt đầu'], expired: ['bad', 'Đã hết hạn'], none: ['na', 'Chưa có Opex'] };
+const HW_OPEX = { active: ['ok', 'AN TOÀN', 'Còn hiệu lực'], planned: ['warn', 'THEO DÕI', 'Chưa bắt đầu'], expired: ['bad', 'CẢNH BÁO', 'Đã hết hạn'], none: ['na', 'Chưa có Opex'] };
 const hwDate = (iso) => iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—';
 
 function hwQuery() {
@@ -50,8 +50,8 @@ function hwWarrantyCell(w) {
 
 function hwOpexCell(w) {
   if (!w) return '—';
-  const [tone, text] = HW_OPEX[w.opexState] || HW_OPEX.none;
-  return `${w.opexCode ? `<span class="mono">${esc(w.opexCode)}</span>` : uiPill(tone, text)}${w.opexEnd ? `<span class="muted-sub">hết ${esc(hwDate(w.opexEnd))}</span>` : ''}`;
+  const [tone, word, text] = HW_OPEX[w.opexState] || HW_OPEX.none;
+  return `${w.opexCode ? `<span class="mono">${esc(w.opexCode)}</span>` : uiPill(tone, word, text)}${w.opexEnd ? `<span class="muted-sub">hết ${esc(hwDate(w.opexEnd))}</span>` : ''}`;
 }
 
 function hwRender(mount) {
@@ -134,9 +134,9 @@ function hwDetailHtml(d) {
       <td>${x.predictiveFailure ? uiPill('crit', 'VƯỢT NGƯỠNG', 'Dự báo hỏng') : hwLevel(x.status)}</td></tr>`);
   const parts = d.parts.map(x => `<tr><td>${esc(x.kindText)}</td><td>${esc(x.name)}</td><td>${esc(x.model || '—')}<span class="muted-sub">${esc(x.serial || '')}</span></td>
       <td>${esc(x.detail || '—')}</td><td>${hwLevel(x.status)}</td></tr>`);
-  const fwTone = { ok: 'ok', upgrade: 'warn', downgrade: 'warn', unknown: 'na' };
+  const fwTone = { ok: ['ok', 'AN TOÀN'], upgrade: ['warn', 'THEO DÕI'], downgrade: ['warn', 'THEO DÕI'] };
   const fw = d.firmwareRows.map(x => `<tr><td class="wrap">${esc(x.component)}</td><td class="mono">${esc(x.version || '—')}</td>
-      <td class="mono">${esc(x.baselineVersion || '—')}</td><td>${x.compliance ? uiPill(fwTone[x.compliance] || 'na', x.complianceText) : uiTag(x.complianceText)}</td></tr>`);
+      <td class="mono">${esc(x.baselineVersion || '—')}</td><td>${fwTone[x.compliance] ? uiPill(fwTone[x.compliance][0], fwTone[x.compliance][1], x.complianceText) : uiTag(x.complianceText)}</td></tr>`);
   const warr = d.warranties.map(x => `<tr><td>${esc(x.serviceLevel || '—')}</td><td>${esc(hwDate(x.start))}</td><td>${esc(hwDate(x.end))}</td></tr>`);
   const vms = d.vms.map(v => `<tr><td>${uiEntityLink('vm', v.name, v.vcenterKey, false)}</td><td class="mono">${esc(v.ip || '—')}</td><td>${esc(v.system || '—')}</td>
       <td>${uiPower(v.powerOn)}</td></tr>`);
@@ -210,13 +210,13 @@ function hwBind(mount) {
       return;
     }
     const row = e.target.closest('[data-hw-open]');
-    if (row && !e.target.closest('a')) {
+    if (row && !e.target.closest('a, button')) {
       const [s, dId] = row.dataset.hwOpen.split('|');
       location.hash = `#/hardware?s=${encodeURIComponent(s)}&d=${encodeURIComponent(dId)}`;
     }
   });
   mount.addEventListener('keydown', (e) => {
     const row = e.target.closest('[data-hw-open]');
-    if (row && e.key === 'Enter') row.click();
+    if (row && e.target === row && e.key === 'Enter') row.click();
   });
 }

@@ -21,7 +21,7 @@ function entityUrl(p) {
 const enPct = (v) => (v === null || v === undefined) ? '—' : `${fmtNum(v, 1)}%`;   // one decimal, as on Capacity (MASTER §1.5)
 const enVal = (v, suffix = '') => (v === null || v === undefined || v === '') ? '—' : `${esc(v)}${suffix}`;
 const enDl = (pairs) => `<dl class="sp-dl en-dl">${pairs.map(([l, v]) => `<div class="sp-dl-item"><dt>${esc(l)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
-const EN_SEV = { critical: ['crit', 'Nghiêm trọng'], warning: ['warn', 'Cảnh báo'], info: ['na', 'Thông tin'] };
+const EN_SEV = { critical: ['crit', 'VƯỢT NGƯỠNG', 'Nghiêm trọng'], warning: ['warn', 'THEO DÕI'], info: ['na', 'Thông tin'] };
 
 async function renderEntityView() {
   const mount = $('#entityMount');
@@ -237,7 +237,7 @@ function entityHostHtml(d) {
 
 function entityVmHtml(d) {
   const c = d.config, os = d.os, b = d.backup;
-  const cov = b ? { protected: ['ok', 'Có backup'], failing: ['warn', 'Có job nhưng lỗi'], unprotected: ['crit', 'Chưa backup'] }[b.coverage] : null;
+  const cov = b ? { protected: ['ok', 'AN TOÀN', 'Có backup'], failing: ['warn', 'THEO DÕI', 'Có job nhưng lỗi'], unprotected: ['crit', 'VƯỢT NGƯỠNG', 'Chưa backup'] }[b.coverage] : null;
   const backup = b === null ? '' : `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Backup ${cov ? uiPill(...cov) : uiPill('na', 'Không xác định')}</div>
       ${b.client ? enDl([['Client', `<a class="entity-link" href="#/backup/clients?client=${encodeURIComponent(b.client.client)}" title="Mở client trong Client &amp; RPO">${esc(b.client.client)}</a>${b.matchedBy ? ' ' + uiTag('ghép theo tên', EN_MATCH[b.matchedBy] || '') : ''}`], ['Đánh giá', uiPill(({ ok: 'ok', warn: 'warn', crit: 'crit' })[b.client.status] || 'na', b.client.statusLabel)],
                          ['Policy', enVal((b.client.policies || []).join(', '))], ['Thành công gần nhất', b.client.lastSuccessAt ? esc(spTimeSafe(b.client.lastSuccessAt)) : '—'],

@@ -9,7 +9,7 @@ const DC_REASONS = { budget: 'Vượt ngân sách', good: 'Thiết bị còn t�
 const DC_SPEND_RANK = { none: 0, viewer: 1, editor: 2, approver: 3, admin: 4 };
 /* Lifecycle decisions: admin or a spend editor (budget planners). */
 const dcCanDecide = () => uiIsAdmin() || (typeof currentUser !== 'undefined' && currentUser && (DC_SPEND_RANK[currentUser.spendRole] || 0) >= 2);
-const DC_COV = { active: ['ok', 'Còn hiệu lực'], planned: ['warn', 'Chưa bắt đầu'], expired: ['bad', 'Đã hết hạn'], none: ['', 'Chưa ghép'] };
+const DC_COV = { active: ['ok', 'AN TOÀN', 'Còn hiệu lực'], planned: ['warn', 'THEO DÕI', 'Chưa bắt đầu'], expired: ['bad', 'CẢNH BÁO', 'Đã hết hạn'], none: ['', 'Chưa ghép', 'Chưa ghép'] };
 
 async function dcLoad() {
   try {
@@ -45,10 +45,10 @@ function dcKpis(s, d) {
 }
 
 function dcCov(c, d) {
-  const [tone, text] = DC_COV[c.state] || DC_COV.none;
+  const [tone, word, text] = DC_COV[c.state] || DC_COV.none;
   const date = c.endDate ? `đến ${dcDate(c.endDate)}` : '';
   const ref = d.opexDetail && c.code ? `<a href="${esc(dcLink('spend-opex', 'code=' + encodeURIComponent(c.code)))}">${esc(c.code)}</a>` : '';
-  return `${tone ? uiPill(tone, text) : `<span class="muted-sub">${esc(text)}</span>`}${date || ref ? `<span class="muted-sub">${[ref, esc(date)].filter(Boolean).join(' · ')}</span>` : ''}`;
+  return `${tone ? uiPill(tone, word, text) : `<span class="muted-sub">${esc(text)}</span>`}${date || ref ? `<span class="muted-sub">${[ref, esc(date)].filter(Boolean).join(' · ')}</span>` : ''}`;
 }
 
 const dcDate = (iso) => iso ? iso.split('-').reverse().join('/') : '—';
@@ -398,7 +398,7 @@ function dcWarrantyHtml(w) {
   const count = (c) => w.items.filter(i => i.case === c).length;
   const list = w.items.filter(i => !dcState.wCase || i.case === dcState.wCase);
   const opex = (o) => !o ? '<span class="muted-sub">Chưa có Opex</span>'
-    : `${o.code ? `<span class="mono">${esc(o.code)}</span>` : esc(DC_COV[o.state] ? DC_COV[o.state][1] : o.state)}<span class="muted-sub">${o.title ? esc(o.title) + ' · ' : ''}hết ${dcDate(o.end)}</span>`;
+    : `${o.code ? `<span class="mono">${esc(o.code)}</span>` : esc(DC_COV[o.state] ? DC_COV[o.state][2] : o.state)}<span class="muted-sub">${o.title ? esc(o.title) + ' · ' : ''}hết ${dcDate(o.end)}</span>`;
   const rows = list.slice(0, 500).map(i => `<tr>
       <td class="mono">${esc(i.code)}</td>
       <td><a class="entity-link" href="${esc(uiEntityHref('server', i.serviceTag))}"><strong>${esc(i.name)}</strong></a><span class="muted-sub">${esc([i.serviceTag, i.model].filter(Boolean).join(' · '))}</span></td>

@@ -14,7 +14,7 @@ async function aiStatus(force) {
 }
 
 const aiUsd = (v) => uiMoney(Number(v || 0), 'USD', 2);
-const AI_RUN = { ok: ['ok', 'Đã gọi'], cached: ['na', 'Dùng lại'], blocked: ['warn', 'Bị chặn'], error: ['bad', 'Lỗi'] };
+const AI_RUN = { ok: 'Đã gọi', cached: 'Dùng lại', blocked: 'Bị chặn', error: 'Lỗi' };
 
 let aiSettingsAt = 0;
 async function renderAiSettings(force) {
@@ -65,7 +65,7 @@ async function renderAiSettings(force) {
     <details class="sp-history"><summary>30 lượt gần nhất</summary>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Lúc</th><th>Tác vụ</th><th>Người</th><th>Kết quả</th><th>Model</th><th class="num">Token vào / ra</th><th class="num">Chi phí</th><th>Ghi chú</th></tr></thead><tbody>
       ${u.recent.map(r => `<tr><td>${esc(spTimeSafe(r.at))}</td><td>${esc((d.tasks.find(t => t.key === r.task) || { label: r.task }).label)}</td><td>${esc(r.user || '—')}</td>
-        <td>${uiPill(...(AI_RUN[r.status] || ['na', r.status]))}</td><td>${esc(r.model || '—')}</td>
+        <td>${uiTag(AI_RUN[r.status] || r.status)}</td><td>${esc(r.model || '—')}</td>
         <td class="num">${esc(r.inputTokens ?? '—')} / ${esc(r.outputTokens ?? '—')}</td><td class="num">${esc(aiUsd(r.costUsd))}</td><td class="wrap">${esc(r.message || '')}</td></tr>`).join('') || `<tr><td colspan="8">${uiEmpty('Chưa có lượt gọi AI.')}</td></tr>`}
       </tbody></table></div></details>`;
   const msg = (t, ok) => uiSetStatus('#aiMsg', t, ok ? 'ok' : 'error');
