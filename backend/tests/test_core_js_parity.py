@@ -30,7 +30,7 @@ const src = fs.readFileSync(process.argv[process.argv.length - 1], 'utf8');
 const ctx = vm.createContext({ TextEncoder, console });
 vm.runInContext(src + `
 ;globalThis.__ico = { appState, getStatusForPct, combineStatus, buildCapacityModel,
-  buildHostRows, buildClusterRows, buildClusterGroups, buildComplianceFindings, buildDatastoreRows, findingCode };`, ctx, { filename: 'core.js' });
+  buildHostRows, buildClusterRows, buildClusterGroups, buildComplianceFindings, getFilteredCompliance, buildDatastoreRows, findingCode };`, ctx, { filename: 'core.js' });
 const api = ctx.__ico;
 const dec = (v) => {
   if (Array.isArray(v)) return v.map(dec);
@@ -47,7 +47,9 @@ const enc = (v) => {
   return v;
 };
 const calls = dec(JSON.parse(fs.readFileSync(0, 'utf8')));
-const out = calls.map(({ fn, args, policy, hosts, vms }) => {
+const out = calls.map(({ fn, args, policy, hosts, vms, filters, compliance }) => {
+  if (filters) Object.assign(api.appState.filters, filters);
+  if (compliance) Object.assign(api.appState.compliance, compliance);
   if (policy) Object.assign(api.appState.policy, policy);
   if (hosts) api.appState.hosts = hosts;
   if (vms) api.appState.vms = vms;
@@ -325,3 +327,38 @@ def test_cluster_groups_match_js():
     assert [shape(f) for f in js_findings] == [shape(f) for f in py_findings]
     assert js_codes == [f["code"] for f in py_findings]
     assert any(f["type"] == "overcommit_cpu" and f["vcenterKey"] == "vc1" for f in js_findings)
+
+
+# --- T-29: labels, IP search, host filter, NaN datastore order -------------------------------------------------------
+
+def _finding_fixture():
+    hosts = [{"host": "h1", "cluster": "C1", "cores": 8, "ramGB": 100, "vcenterKey": "vc1"},
+             {"host": "h2", "cluster": "C2", "cores": 8, "ramGB": 100, "vcenterKey": "vc1"}]
+    vms = [{"vm": "hot1", "host": "h1", "cluster": "C1", "vcpu": 100, "ramGB": 10, "isPoweredOn": True, "diskProvGB": 0,
+            "diskUsedGB": 0, "datastore": "D", "vcenterKey": "vc1", "ipAddress": "10.9.8.7", "lastActivityDays": 200},
+           {"vm": "hot2", "host": "h2", "cluster": "C2", "vcpu": 100, "ramGB": 10, "isPoweredOn": True, "diskProvGB": 0,
+            "diskUsedGB": 0, "datastore": "D", "vcenterKey": "vc1", "ipAddress": "10.1.1.1", "lastActivityDays": 200}]
+    return hosts, vms, {"cpuOvercommitMax": 6, "ramOvercommitMax": 1.0, "htFactor": 2}
+
+
+def test_finding_labels_ip_search_and_host_filter_match():
+    hosts, vms, pol = _finding_fixture()
+    py = capacity.build_compliance_findings(hosts, vms, _py_policy(pol))
+    base = {"policy": pol, "hosts": hosts, "vms": vms}
+    reset = {"filters": {"cluster": "all", "host": "all"}, "compliance": {"severity": "all", "type": "all", "search": ""}}
+    res = _run_js([{"fn": "buildComplianceFindings", **base},
+                   {"fn": "getFilteredCompliance", **base, **reset, "compliance": {**reset["compliance"], "search": "10.9.8"}},
+                   {"fn": "getFilteredCompliance", **base, "filters": {"cluster": "all", "host": "h1"}, "compliance": reset["compliance"]}])
+    js_all, js_ip, js_host = res
+    assert {f["typeLabel"] for f in py if f["type"].startswith("host_")} == {"Host CPU sát / vượt ngưỡng"}
+    assert [f["typeLabel"] for f in js_all] == [f["typeLabel"] for f in py]
+    assert [(f["code"], f["host"]) for f in js_all if f["type"] == "vm_idle"] == [(f["code"], f["host"]) for f in py if f["type"] == "vm_idle"]
+    assert {f["entity"] for f in js_ip} == {"hot1"}
+    assert {f["entity"] for f in js_host} == {"h1", "hot1"} | {f["entity"] for f in js_all if f["cluster"] == "C1" and f["type"].startswith("overcommit")}
+
+
+def test_datastore_nan_sorts_last_like_python():
+    ds_vms = [_vm("n", "h", "C", 1, 1, prov=0, used=0, ds="DS-NAN"), _vm("a", "h", "C", 1, 1, prov=100, used=0, ds="DS-0"),
+              _vm("b", "h", "C", 1, 1, prov=100, used=50, ds="DS-50")]
+    got = _run_js([{"fn": "buildDatastoreRows", "hosts": [], "vms": ds_vms}])[0]
+    assert [r["name"] for r in got] == [r["name"] for r in capacity.build_datastore_rows(ds_vms)] == ["DS-50", "DS-0", "DS-NAN"]

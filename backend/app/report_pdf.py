@@ -73,7 +73,7 @@ STATUS_COLOR = {"ok": ("ok", "ok_bg"), "warn": ("warn", "warn_bg"), "bad": ("bad
                 "crit": ("crit", "crit_bg"), "na": ("na", "na_bg")}
 
 SEVERITY_COLOR = {"critical": ("crit", "crit_bg"), "warning": ("warn", "warn_bg"), "info": ("primary", "surface2")}
-SEVERITY_LABEL_VI = {"critical": "Nghiêm trọng", "warning": "Cảnh báo", "info": "Thông tin"}
+SEVERITY_LABEL_VI = {"critical": "Vượt ngưỡng", "warning": "Theo dõi", "info": "Thông tin"}   # words of the 4-level glyphs (rule 6)
 
 # Canonical list of compliance-finding types, mirrored from capacity.build_compliance_findings().
 # Used to validate/label the optional report-export type filter (?types=... on /api/reports/pdf).
@@ -1384,8 +1384,8 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
                       "sub": "giữ ngưỡng nếu mất 1 host", "cls": "crit" if ha_fail else "ok"})
     stats.append({"label": "Thu hồi được", "value": f"{fmt_int(reclaim['count'])} VM",
                   "sub": f"{fmt_int(reclaim['vcpu'])} vCPU · {fmt_int(reclaim['ramGB'])} GB RAM", "cls": "ok" if reclaim["count"] >= 3 else "na"})
-    stats.append({"label": "Nghiêm trọng", "value": fmt_int(sev["critical"]),
-                  "sub": f"{fmt_int(sev['warning'])} cảnh báo · {fmt_int(sev['info'])} thông tin", "cls": "crit" if sev["critical"] else "ok"})
+    stats.append({"label": "Vượt ngưỡng", "value": fmt_int(sev["critical"]),
+                  "sub": f"{fmt_int(sev['warning'])} theo dõi · {fmt_int(sev['info'])} thông tin", "cls": "crit" if sev["critical"] else "ok"})
 
     return {"health_cls": health_cls, "health_word": health_word, "headline": headline, "points": points,
             "decision_line": decision_line, "recommendations": recs, "binding": binding, "stats": stats}
@@ -1851,15 +1851,15 @@ def _exec_findings_html(findings: List[Dict[str, Any]], limit: int = 6) -> str:
     sev = _severity_counts(findings)
     total = sum(sev.values())
     donut = svg_donut([
-        {"label": "Nghiêm trọng", "value": sev["critical"], "color": COLORS["crit"]},
-        {"label": "Cảnh báo", "value": sev["warning"], "color": COLORS["warn"]},
+        {"label": "Vượt ngưỡng", "value": sev["critical"], "color": COLORS["crit"]},
+        {"label": "Theo dõi", "value": sev["warning"], "color": COLORS["warn"]},
         {"label": "Thông tin", "value": sev["info"], "color": COLORS["primary"]},
     ], size=92, hole=0.64, center_label=fmt_int(total), center_sub="finding")
     def leg(color, n, label):
         return (f'<div class="donut-leg"><span class="dot" style="background:{color};"></span>'
                 f'<b>{fmt_int(n)}</b> {label}</div>')
-    legend = ('<div class="donut-legend">' + leg(COLORS["crit"], sev["critical"], "nghiêm trọng")
-              + leg(COLORS["warn"], sev["warning"], "cảnh báo") + leg(COLORS["primary"], sev["info"], "thông tin") + '</div>')
+    legend = ('<div class="donut-legend">' + leg(COLORS["crit"], sev["critical"], "vượt ngưỡng")
+              + leg(COLORS["warn"], sev["warning"], "theo dõi") + leg(COLORS["primary"], sev["info"], "thông tin") + '</div>')
     crit = [f for f in findings if f.get("severity") == "critical"]
     by_cluster: Dict[str, int] = {}
     by_type: Dict[str, int] = {}
@@ -1871,8 +1871,8 @@ def _exec_findings_html(findings: List[Dict[str, Any]], limit: int = 6) -> str:
     charts = (
         '<div class="chart-row" style="gap:8px;align-items:stretch;">'
         f'<div class="chart-card soft" style="flex:0 0 190px;padding:5px 8px;display:flex;gap:8px;align-items:center;">{donut}{legend}</div>'
-        f'<div class="chart-card soft" style="padding:5px 8px;"><div class="chart-card-title">Nghiêm trọng theo cluster</div>{cl_chart}</div>'
-        f'<div class="chart-card soft" style="padding:5px 8px;"><div class="chart-card-title">Nghiêm trọng theo loại</div>{ty_chart}</div>'
+        f'<div class="chart-card soft" style="padding:5px 8px;"><div class="chart-card-title">Vượt ngưỡng theo cluster</div>{cl_chart}</div>'
+        f'<div class="chart-card soft" style="padding:5px 8px;"><div class="chart-card-title">Vượt ngưỡng theo loại</div>{ty_chart}</div>'
         '</div>')
     if not crit:
         table = '<div class="insight-box" style="margin-top:6px;"><b>Không có điểm nghiêm trọng.</b> Cảnh báo/thông tin: xem Báo cáo Kỹ thuật.</div>'

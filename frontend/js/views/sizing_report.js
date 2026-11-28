@@ -87,6 +87,7 @@ function renderSizingAdjust(result) {
             <input id="szExAction" class="full" placeholder="Khuyến nghị">
             <button class="btn btn-secondary btn-sm" type="button" id="btnSzExAdd">Thêm</button></div></details></details>
     </div>`;
+  if (box.classList.contains('hidden')) { const dup = $('#szDupParams'); if (dup) dup.open = false; }   // first result: "Chỉnh nhanh giả định" takes over
   box.classList.remove('hidden');
 }
 

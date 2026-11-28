@@ -2,6 +2,7 @@
    Loaded right after views/sizing.js (state, params, VM table, profiles, run, view bindings). */
 
 /* ---------- Result rendering ---------- */
+let szChartsOpen = false;   // the chart fold survives a recalculation (the result is re-rendered each time)
 function renderSizingResult(result, payload, scroll = true) {
   const area = $('#sizingResult');
   const d = result.demand;
@@ -57,7 +58,7 @@ function renderSizingResult(result, payload, scroll = true) {
         <td class="num">${fmtPct(a.before.cpuPct)} → <b>${fmtPct(a.after.cpuPct)}</b></td>
         <td class="num">${fmtPct(a.before.ramPct)} → <b>${fmtPct(a.after.ramPct)}</b></td>
         <td class="num">${a.n1 ? `${fmtPct(a.n1.cpuPct)} / ${fmtPct(a.n1.ramPct)} ${a.n1.ok ? uiPill('ok', 'Đạt') : uiPill('crit', 'Không')}` : '—'}</td>
-        <td>${uiPill(a.cls, a.cls === 'ok' ? 'Hấp thụ được' : a.cls === 'warn' ? 'Sát ngưỡng' : 'Vượt ngưỡng')}</td>
+        <td>${uiPill(a.cls, SIZING_ABSORB_LABEL[a.cls])}</td>
       </tr>`).join('');
     absorbHtml = `
       <div class="sz-section-title">Hạ tầng hiện hữu có hấp thụ được không?</div>
@@ -73,6 +74,7 @@ function renderSizingResult(result, payload, scroll = true) {
 
   area.innerHTML = `
     <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Kết quả sizing${p.environment ? ` — ${esc(p.environment)}` : ''}</div><p class="panel-sub">Số host vật lý cần cho ${szNum(d.vmCount)} VM theo từng cấu hình ứng viên; phương án đề xuất: ít host nhất → không sát ngưỡng → chi phí thấp nhất → điểm tổng hợp cao nhất. Dòng in nghiêng là phương án tham khảo do hệ thống gợi ý.</p></div></div>
+    ${absorbHtml}
     ${best ? `<div class="insight-box sz-headline"><strong>${esc(result.recommendation.headline)}</strong><div class="sz-detail">${esc(result.recommendation.detail)}</div>${result.recommendation.why ? `<div class="sz-detail"><b>${esc(result.recommendation.why)}</b></div>` : ''}</div>` : ''}
     ${tiles}
     <div class="sz-section-title">So sánh cấu hình host</div>
@@ -86,9 +88,10 @@ function renderSizingResult(result, payload, scroll = true) {
     </table></div>
     ${sizingAdvisoryHtml(result)}
     <div class="sz-assumptions"><b>Giả định:</b> ${result.assumptions.map(esc).join(' ')}</div>
-    ${absorbHtml}
   `;
   area.classList.remove('hidden');
+  const fold = $('#szChartsFold');
+  if (fold) { fold.open = szChartsOpen; fold.addEventListener('toggle', () => { szChartsOpen = fold.open; }); }
   renderSizingCharts(result);
   if (scroll) area.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -151,6 +154,7 @@ function sizingAdvisoryHtml(result) {
     <div class="sz-section-title">Phân tích tư vấn</div>
     <div class="sz-readiness">${uiPill(rcls, rtxt)}<span class="muted-sub">${fc.critical || 0} nghiêm trọng · ${fc.warning || 0} cảnh báo · ${fc.info || 0} lưu ý · ${fc.ok || 0} đạt</span></div>
     ${insightTiles}
+    <details class="sz-charts-fold" id="szChartsFold"><summary>Biểu đồ phân tích chi tiết</summary>
     <div class="sz-chart-grid three">
       <div class="sz-chart"><div class="sz-chart-title">Phân bố kích thước VM</div><div class="sz-chart-sub">Số VM theo nhóm T-shirt size.</div><div class="chart-wrap"><canvas id="szChartSizes"></canvas></div></div>
       <div class="sz-chart"><div class="sz-chart-title">Nhóm VM chiếm tài nguyên lớn nhất</div><div class="sz-chart-sub">% tổng vCPU / RAM của dự án; ${wl.paretoLines} nhóm chiếm 80% RAM.</div><div class="chart-wrap"><canvas id="szChartTop"></canvas></div></div>
@@ -170,6 +174,7 @@ function sizingAdvisoryHtml(result) {
       ${anyCost ? `<div class="sz-chart"><div class="sz-chart-title">TCO ${best.advisory.costs.years} năm theo phương án</div><div class="sz-chart-sub">Phần cứng + gia hạn bảo hành + license.</div><div class="chart-wrap"><canvas id="szChartCost"></canvas></div></div>`
         : `<div class="sz-chart"><div class="sz-chart-title">Chi phí</div><div class="sz-chart-sub">Nhập đơn giá host và/hoặc đơn giá license / core để xem TCO, chi phí / VM / tháng và so sánh chi phí giữa các phương án.</div></div>`}
     </div>` : ''}
+    </details>
     ${sizingTcoHtml(best)}
     <div class="sz-section-title">Rủi ro &amp; khuyến nghị</div>
     <div class="sz-findings">${findings || uiNote('Không có nhận định.')}</div>

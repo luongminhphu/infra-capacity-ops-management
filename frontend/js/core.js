@@ -211,7 +211,22 @@ function clusterLabels(groups) {
   return groups.map(g => (count.get(g.name) > 1 && g.vcenterKey ? `${g.name} · ${g.vcenterKey}` : g.name));
 }
 
+// Memo keyed on the data arrays (replaced on every load) + policy JSON; callers must not mutate the result.
+const _memo = { key: null, ref: null, vms: null, clusters: null, findings: null };
+function _memoFor() {
+  const key = JSON.stringify(appState.policy);
+  if (_memo.ref !== appState.hosts || _memo.vms !== appState.vms || _memo.key !== key) {
+    Object.assign(_memo, { ref: appState.hosts, vms: appState.vms, key, clusters: null, findings: null });
+  }
+  return _memo;
+}
+
 function buildClusterRows() {
+  const m = _memoFor();
+  return m.clusters || (m.clusters = _buildClusterRows());
+}
+
+function _buildClusterRows() {
   const groups = buildClusterGroups();
   const labels = clusterLabels(groups);
   return groups.map(({ vcenterKey, name, hosts, vms }, i) => {
@@ -270,7 +285,7 @@ function buildDatastoreRows() {
   return Array.from(map.values()).map(d => {
     const pct = d.provGB > 0 ? (d.usedGB / d.provGB) * 100 : NaN;
     return { ...d, pct, status: getStatusForPct(pct, appState.policy.dsWarn, appState.policy.dsHigh) };
-  }).sort((a, b) => (b.pct || 0) - (a.pct || 0));
+  }).sort((a, b) => (isFinite(b.pct) ? b.pct : -Infinity) - (isFinite(a.pct) ? a.pct : -Infinity) || 0);
 }
 /* =========================================================
    Compliance checks
@@ -293,6 +308,11 @@ function findingCode(type, cluster, entity, vcenterKey) {
 }
 
 function buildComplianceFindings() {
+  const m = _memoFor();
+  return m.findings || (m.findings = _buildComplianceFindings());
+}
+
+function _buildComplianceFindings() {
   const findings = [];
   const P = appState.policy;
 
@@ -302,7 +322,7 @@ function buildComplianceFindings() {
       findings.push({
         severity: h.cpuPct > 100 ? 'critical' : 'warning',
         type: 'host_cpu',
-        typeLabel: 'Host CPU vượt ngưỡng',
+        typeLabel: 'Host CPU sát / vượt ngưỡng',
         entity: h.host, cluster: h.cluster, vcenterKey: h.vcenterKey || '',
         metric: `CPU overcommit ${fmtNum(h.cpuOvercommit,2)}x (ngưỡng ${fmtNum(P.cpuOvercommitMax,1)}x) — ${fmtInt(h.vcpuUsed)}/${fmtInt(h.cores * (P.htFactor||2))} pCPU logic (${fmtInt(h.cores)} core vật lý × HT${fmtNum(P.htFactor||2,0)}), ${fmtPct(h.cpuPct)} ngưỡng`,
         recommendation: h.cpuPct > 100 ? 'Overcommit CPU đã vượt ngưỡng cấu hình — cần di dời VM hoặc bổ sung host ngay.' : 'Overcommit CPU đang tiến gần ngưỡng — cân nhắc vMotion VM sang host khác hoặc lên kế hoạch bổ sung năng lực CPU.'
@@ -312,7 +332,7 @@ function buildComplianceFindings() {
       findings.push({
         severity: h.ramPct > 100 ? 'critical' : 'warning',
         type: 'host_ram',
-        typeLabel: 'Host RAM vượt ngưỡng',
+        typeLabel: 'Host RAM sát / vượt ngưỡng',
         entity: h.host, cluster: h.cluster, vcenterKey: h.vcenterKey || '',
         metric: `RAM overcommit ${fmtNum(h.ramOvercommit,2)}x (ngưỡng ${fmtNum(P.ramOvercommitMax,1)}x) — ${fmtNum(h.ramUsedGB)}/${fmtNum(h.ramGB)} GB, ${fmtPct(h.ramPct)} ngưỡng`,
         recommendation: h.ramPct > 100 ? 'Overcommit RAM đã vượt ngưỡng cấu hình — rủi ro cao, cần hành động ngay.' : 'Overcommit RAM đang tiến gần ngưỡng — theo dõi sát, cân nhắc bổ sung RAM hoặc cân bằng lại workload.'
@@ -354,7 +374,7 @@ function buildComplianceFindings() {
         severity: v.lastActivityDays >= P.idleDays * 2 ? 'critical' : 'warning',
         type: 'vm_idle',
         typeLabel: 'VM idle lâu',
-        entity: v.vm, cluster: v.cluster, vcenterKey: v.vcenterKey || '', ip: v.ipAddress || '',
+        entity: v.vm, cluster: v.cluster, vcenterKey: v.vcenterKey || '', ip: v.ipAddress || '', host: v.host || '',
         metric: `Không hoạt động ${fmtInt(v.lastActivityDays)} ngày`,
         recommendation: 'Xác nhận với owner; cân nhắc decommission hoặc thu hồi tài nguyên nếu không còn dùng.'
       });
@@ -364,7 +384,7 @@ function buildComplianceFindings() {
         severity: v.powerOffDays >= P.idleDays * 3 ? 'critical' : 'warning',
         type: 'vm_off',
         typeLabel: 'VM tắt lâu',
-        entity: v.vm, cluster: v.cluster, vcenterKey: v.vcenterKey || '', ip: v.ipAddress || '',
+        entity: v.vm, cluster: v.cluster, vcenterKey: v.vcenterKey || '', ip: v.ipAddress || '', host: v.host || '',
         metric: `Đã tắt ${fmtInt(v.powerOffDays)} ngày`,
         recommendation: 'VM tắt lâu ngày vẫn giữ reservation vCPU/RAM — cân nhắc decommission để thu hồi tài nguyên.'
       });
@@ -377,7 +397,7 @@ function buildComplianceFindings() {
         severity: 'info',
         type: 'vm_overprovision',
         typeLabel: 'VM over-provision (vCPU)',
-        entity: v.vm, cluster: v.cluster, vcenterKey: v.vcenterKey || '', ip: v.ipAddress || '',
+        entity: v.vm, cluster: v.cluster, vcenterKey: v.vcenterKey || '', ip: v.ipAddress || '', host: v.host || '',
         metric: `${fmtInt(v.vcpu)} vCPU cấp phát, CPU usage chỉ ${fmtPct(v.cpuUsagePctRaw)} (ngưỡng ${fmtPct(vmOverprovisionUsageThreshold)} theo overcommit ${fmtNum(P.cpuOvercommitMax,1)}x)`,
         recommendation: 'vCPU cấp phát dư nhiều so với usage thực tế và ngưỡng overcommit CPU cấu hình; cân nhắc resize giảm vCPU.'
       });
@@ -397,6 +417,12 @@ function getFilteredCompliance() {
   // apply cluster/host global filters
   findings = findings.filter(f => {
     if (appState.filters.cluster !== 'all' && f.cluster !== '—' && f.cluster !== appState.filters.cluster) return false;
+    const hf = appState.filters.host;
+    if (hf !== 'all') {   // host filter: host findings by host, VM findings by the VM's host, cluster findings if the cluster holds it
+      if (/^host_/.test(f.type)) return f.entity === hf;
+      if (/^vm_/.test(f.type)) return f.host === hf;
+      return appState.hosts.some(h => h.host === hf && h.cluster === f.cluster && (h.vcenterKey || '') === (f.vcenterKey || ''));
+    }
     return true;
   });
 
@@ -404,7 +430,7 @@ function getFilteredCompliance() {
   if (P.type !== 'all') findings = findings.filter(f => f.type === P.type);
   if (P.search.trim()) {
     const q = P.search.trim().toLowerCase();
-    findings = findings.filter(f => (f.code + ' ' + f.entity + ' ' + f.cluster + ' ' + f.typeLabel).toLowerCase().includes(q));
+    findings = findings.filter(f => (f.code + ' ' + f.entity + ' ' + f.cluster + ' ' + f.typeLabel + ' ' + (f.ip || '')).toLowerCase().includes(q));
   }
 
   findings.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);

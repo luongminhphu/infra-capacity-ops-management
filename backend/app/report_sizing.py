@@ -166,7 +166,7 @@ def _existing_table(existing: List[Dict[str, Any]], policy_txt: str, highlight: 
     show_spare = any(e.get("extraAvgVms") is not None for e in existing)
     for e in existing:
         cls = e.get("cls") or "na"
-        label = {"ok": "Hấp thụ được", "warn": "Sát ngưỡng", "crit": "Vượt ngưỡng"}.get(cls, "—")
+        label = {"ok": "Hấp thụ được", "warn": "Sát ngưỡng", "bad": "Cảnh báo", "crit": "Vượt ngưỡng"}.get(cls, "—")
         n1 = e.get("n1CpuPct")
         n1_txt = (f"{fmt_pct(e.get('n1CpuPct'), 0)} / {fmt_pct(e.get('n1RamPct'), 0)} " + (_pill("Đạt", "ok") if e.get("n1Ok") else _pill("Không", "crit"))) if n1 is not None else "—"
         is_target = bool(highlight) and e["name"] == highlight
@@ -205,7 +205,7 @@ def _reuse_summary_box(result: Dict[str, Any], best: Optional[Dict[str, Any]], e
                     + (f"cần bổ sung host cho cluster hoặc chọn phương án B ({n_new} host mới)." if include_new and best else "cần bổ sung host cho cluster trước khi triển khai."))
     elif target:
         status_cls, status_label = "warn", "CẦN CÂN NHẮC"
-        why = "sát ngưỡng" if target.get("cls") == "warn" else "không giữ được N+1"
+        why = {"warn": "sát ngưỡng", "bad": "chạm ngưỡng"}.get(target.get("cls"), "không giữ được N+1")
         headline = (f"Cluster {target['name']} tiếp nhận được {fmt_int(d['vmCount'])} VM nhưng {why} "
                     f"(CPU {fmt_pct(target.get('cpuAfter'), 0)} · RAM {fmt_pct(target.get('ramAfter'), 0)} ngưỡng sau tiếp nhận) — "
                     + (f"nên kết hợp bổ sung host hoặc chọn phương án B ({n_new} host mới)." if include_new and best else "cần bổ sung host dự phòng."))

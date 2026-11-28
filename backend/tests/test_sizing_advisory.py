@@ -430,3 +430,41 @@ def test_profile_with_no_usable_cpu_is_not_a_candidate():
     rows = {x["profile"]["name"]: x for x in r["results"]}
     assert rows["tiny"]["hostsTotal"] == 0 and rows["tiny"]["recommended"] is False
     assert rows["2x16C"]["recommended"] is True
+
+
+# --- T-29: hand-worked size_profile, no-fit profiles, TCO wording --------------------------------------------------
+
+def test_size_profile_hand_worked():
+    # 40 VM x 8 vCPU / 32 GB, +20 % growth -> 384 vCPU / 1536 GB planned. Host 2x16C / 512 GB, reserve 2 cores + 16 GB, HT 2,
+    # cpu_ratio 3, util 80 %: 30 cores x 2 x 3 x 0.8 = 144 vCPU / host; 496 GB x 1 x 0.8 = 396.8 GB / host.
+    vms = [sizing.VmSpec(name="app", qty=40, vcpu=8, ram_gb=32, disk_gb=100)]
+    params = sizing.SizingParams()
+    demand = sizing.summarize_demand(vms, params)
+    r = sizing.size_profile(sizing.HostProfile(name="2x16C", sockets=2, cores_per_socket=16, ram_gb=512), demand, params)
+    assert demand["vcpuPlanned"] == 384 and demand["ramPlannedGB"] == 1536
+    assert (r["hostsForCpu"], r["hostsForRam"], r["hostsBase"], r["hostsTotal"], r["binding"]) == (3, 4, 4, 5, "RAM")
+
+
+def test_profile_that_cannot_hold_biggest_vm_is_not_recommended():
+    vms = [sizing.VmSpec(name="small", qty=10, vcpu=4, ram_gb=16, disk_gb=50),
+           sizing.VmSpec(name="HUGE", qty=1, vcpu=96, ram_gb=1536, disk_gb=500)]
+    small_host = sizing.HostProfile(name="small-host", sockets=2, cores_per_socket=16, ram_gb=512, unit_price=100e6)
+    big_host = sizing.HostProfile(name="big-host", sockets=2, cores_per_socket=32, ram_gb=2048, unit_price=900e6)
+    r = sizing.build_sizing(vms, sizing.SizingParams(), [small_host, big_host])
+    byname = {x["profile"]["name"]: x for x in r["results"]}
+    assert byname["small-host"]["advisory"]["numa"]["noFit"] == ["HUGE"]
+    assert byname["big-host"]["recommended"] and not byname["small-host"]["recommended"]
+    # every profile too small: still ranked, but the headline says so
+    r2 = sizing.build_sizing(vms, sizing.SizingParams(), [small_host])
+    assert r2["recommendation"]["headline"].startswith("Không profile nào chứa được VM lớn nhất")
+    # a hand-picked profile that does not fit while another does: say it is the chosen one
+    key = next(x["key"] for x in r["results"] if x["profile"]["name"] == "small-host")
+    r3 = sizing.build_sizing(vms, sizing.SizingParams(pick_profile=key), [small_host, big_host])
+    assert r3["recommendation"]["headline"].startswith("Cấu hình đã chọn không chứa được VM lớn nhất")
+
+
+def test_next_steps_use_tco_years():
+    params = sizing.SizingParams(tco_years=7, horizon_years=3)
+    r = sizing.build_sizing(_vms(), params, _profiles())
+    step = next(s for s in r["analysis"]["nextSteps"] if s["phase"].startswith("2."))
+    assert "TCO 7 năm" in step["what"]

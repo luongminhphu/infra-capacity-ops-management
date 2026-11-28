@@ -42,8 +42,8 @@ function renderExecutiveKpis() {
       sub: `${fmtNum(model.usedRamGB, 0)} / ${fmtNum(model.totalRamGB, 0)} GB`, pct: model.ramPct, status: getStatusForPct(model.ramPct, 80, 100) },
     { label: 'Cluster cần đầu tư / mở rộng', value: String(overCount), unit: `/ ${clusters.length} cluster`,
       sub: overCount ? 'CẢNH BÁO hoặc VƯỢT NGƯỠNG' : 'Không cluster nào cần mở rộng' },
-    { label: 'Phát hiện nghiêm trọng (compliance)', value: String(critCount), unit: `/ ${findings.length} phát hiện`,
-      sub: critCount ? 'Xem tab Compliance' : 'Không có mục nghiêm trọng' },
+    { label: 'Phát hiện vượt ngưỡng (compliance)', value: String(critCount), unit: `/ ${findings.length} phát hiện`,
+      sub: critCount ? 'Xem tab Compliance' : 'Không có mục vượt ngưỡng' },
   ]);
 }
 
