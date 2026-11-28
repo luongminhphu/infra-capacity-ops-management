@@ -1,0 +1,6 @@
+# LOG
+- 2026-11-27: Bắt đầu tính năng Tổng hợp tài sản & license. Viết PLAN, gọi Gate 1.
+- Gate 1: 6 Major + 2 Minor, chấp nhận hết; chờ người dùng quyết SQL Server / Windows client / quyền sử dụng.
+- 2026-11-28: người dùng trả lời 3 câu; SQL Server còn chờ quyết định nguồn (Sophos XDR Data Lake cần ngoại lệ POST).
+- 2026-11-28: Gate 1 vòng 2: 1 Blocker (edition SQL) + 5 Major + 3 Minor, chấp nhận hết. Giao T-01; viết sẵn T-02.
+- 2026-11-28: T-01 xong, Opus kiểm: 55 test endpoint/sophos pass, pyflakes sạch; Opus thêm EpSoftware vào orphans.py. Gate 2 T-01 đang chạy; giao T-02 song song (khác file).

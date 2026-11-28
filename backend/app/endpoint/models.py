@@ -6,6 +6,7 @@ from ..shared.schema import in_check as _in
 
 HEALTH = ("good", "suspicious", "bad", "unknown")
 SEVERITIES = ("high", "medium", "low")
+PRODUCTS = ("sql_server", "office", "visio", "project", "_reported")     # _reported = endpoint that returned any program row
 
 
 class EpSourceState(Base):
@@ -23,6 +24,8 @@ class EpSourceState(Base):
     last_ok_at = Column(DateTime)
     last_error = Column(Text)
     last_error_at = Column(DateTime)
+    software_at = Column(DateTime)                  # last ATTEMPT of the daily XDR read (also after a failure)
+    software_note = Column(Text)                    # why the last read was partial / failed; None = all tenants ok
 
 
 class EpEndpoint(Base):
@@ -68,6 +71,24 @@ class EpAlert(Base):
     description = Column(Text)
     endpoint_id = Column(String(64), index=True)
     hostname = Column(String(255))
+    captured_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class EpSoftware(Base):
+    """Licensed program found on an endpoint by the Sophos XDR Data Lake query; replaced per tenant. No FK to ep_endpoint."""
+    __tablename__ = "ep_software"
+    __table_args__ = (CheckConstraint(_in("product", PRODUCTS), name="ck_ep_software_product"),
+                      Index("ix_ep_software_endpoint", "source_key", "endpoint_id"))
+
+    id = Column(Integer, primary_key=True)
+    source_key = Column(String(64), nullable=False)
+    tenant_id = Column(String(64))
+    endpoint_id = Column(String(64), nullable=False)
+    hostname = Column(String(255))
+    product = Column(String(16), nullable=False)
+    name = Column(String(255))
+    version = Column(String(64))
+    publisher = Column(String(255))
     captured_at = Column(DateTime, nullable=False, default=utcnow)
 
 

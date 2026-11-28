@@ -46,8 +46,45 @@ def collect(cfg: EndpointConfig, alerts_since: Optional[dt.datetime] = None, vms
                 "healthThreats": "good", "tamper": True, "products": ["endpointProtection"], "agentVersion": "2023.1.0.1",
                 "isolation": None, "lastSeenAt": (now - dt.timedelta(days=2)).isoformat(), "ips": ["10.99.0.15"], "macs": [],
                 "firstSeen": (now - dt.timedelta(days=40)).isoformat()})   # P05: in Sophos for 40 days, no VM
+    eps += [{"endpointId": f"ep-demo-pc-{n}", "tenantId": "demo-tenant", "type": "computer", "hostname": host, "osName": os_name,
+             "osPlatform": plat, "health": "good", "healthServices": "good", "healthThreats": "good", "tamper": True,
+             "products": ["endpointProtection"], "agentVersion": "2024.3.1.2", "isolation": None,
+             "lastSeenAt": (now - dt.timedelta(minutes=30 * (i + 1))).isoformat(), "ips": [f"10.50.1.{11 + i}"],
+             "macs": [f"00:1b:21:aa:00:{11 + i:02x}"]}                      # workstations: no VM behind them
+            for i, (n, host, os_name, plat) in enumerate([("win11", "hsc-pc-011", "Windows 11 Pro", "windows"),
+                                                          ("win10", "hsc-pc-012", "Windows 10 Pro", "windows"),
+                                                          ("mac", "hsc-mac-013", "macOS Sonoma", "macOS")])]
     alerts = [{"alertId": f"demo-{now:%Y%m%d}-{i}", "raisedAt": (now - dt.timedelta(hours=3 + i)).isoformat(), "severity": "high",
                "category": "malware", "type": "Event::Endpoint::Threat::Detected",
                "description": f"Phát hiện mã độc 'Troj/Agent-{i}' tại C:\\Users\\Public\\tmp{i}.exe — đã chặn",
                "endpointId": e["endpointId"], "hostname": e["hostname"]} for i, e in enumerate(eps[:3])]
     return {"tenants": 1, "endpoints": eps, "alerts": alerts}
+
+
+def software(cfg: EndpointConfig, eps: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+    """Same shape as sophos.collect_software. Raw XDR rows go through the real parser, so the negative cases (SSMS, ODBC,
+    Express) are dropped exactly as in production. Every Windows endpoint reports, except the legacy server."""
+    eps = collect(cfg)["endpoints"] if eps is None else eps
+    from . import sophos
+    win = [e for e in eps if e["osPlatform"] == "windows"]
+    servers = [e for e in win if e["type"] == "server" and e["endpointId"] != "ep-legacy-0001"]
+    raw: List[Dict[str, Any]] = []
+
+    def row(e, name, version="", publisher="Microsoft Corporation"):
+        raw.append({"meta_endpoint_id": e["endpointId"], "meta_hostname": e["hostname"], "name": name, "version": version, "publisher": publisher})
+    for i, e in enumerate(servers[:5]):
+        if i < 3:
+            row(e, "Microsoft SQL Server 2019 (64-bit)", "15.0.2000.5")
+            row(e, "SQL Server Management Studio", "18.9.1")
+            row(e, "Microsoft ODBC Driver 17 for SQL Server", "17.10.1.1")
+        elif i == 3:
+            row(e, "Microsoft SQL Server 2017 (64-bit)", "14.0.1000.169")
+            row(e, "SQL Server 2017 Express", "14.0.1000.169")
+        else:
+            row(e, "SQL Server Management Studio", "19.1")          # SSMS alone is not a licensed engine
+    for e in win:
+        if e["type"] == "computer":
+            row(e, "Microsoft 365 Apps for enterprise - en-us", "16.0.17328.20162")
+    reported = [{"meta_endpoint_id": e["endpointId"], "meta_hostname": e["hostname"]} for e in win if e["endpointId"] != "ep-legacy-0001"]
+    rows = [x for x in (sophos.parse_program(r) for r in raw) if x] + [x for x in (sophos.parse_reported(r) for r in reported) if x]
+    return {"tenants": {"demo-tenant": rows}, "errors": []}

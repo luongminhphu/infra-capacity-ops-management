@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from .. import data_access, report_license
 from ..config import get_settings
 from ..database import get_db
-from ..shared.money import from_minor, to_minor
+from ..shared.money import to_minor
 from ..licensing import assess as assess_mod
 from ..licensing import os_classify, rules as rules_mod, whatif as whatif_mod
 from ..models import LicenseAssessment, LicenseEntitlement, LicenseRuleSet, ReportLogo, User, VmOsOverride
@@ -28,7 +28,7 @@ from ..security import get_current_user, require_admin
 from ..timeutil import to_iso_utc
 
 from ..scope import scope_keys as _scope_keys
-from ..licensing.inventory import _load_inventory, _override_dict, _overrides_map, _filter_scope, _parse_clusters  # noqa: F401,E402
+from ..licensing.inventory import _ent_dict, _entitlements, _load_inventory, _override_dict, _parse_clusters, _rules  # noqa: E402
 
 logger = logging.getLogger("vco.routers.licensing")
 router = APIRouter(prefix="/api/licensing", tags=["licensing"])
@@ -40,32 +40,6 @@ license_router = APIRouter(prefix="/api/licensing", tags=["licensing"], dependen
 # ---------------------------------------------------------------------------
 # helpers
 # ---------------------------------------------------------------------------
-
-
-
-def _ent_minor(e: LicenseEntitlement) -> Optional[int]:
-    """DAT-10: the price is stored only as integer minor units."""
-    return int(e.unit_price_minor) if e.unit_price_minor is not None else None
-
-
-def _ent_dict(e: LicenseEntitlement) -> Dict[str, Any]:
-    minor = _ent_minor(e)
-    return {"id": e.id, "product": e.product, "label": assess_mod.PRODUCT_LABEL.get(e.product, e.product),
-            "metric": e.metric, "quantity": e.quantity, "kind": e.kind or "owned",
-            "unitPrice": from_minor(minor, e.currency), "unitPriceMinor": minor, "currency": e.currency,
-            "hasSa": bool(e.has_sa), "scopeVcenter": e.scope_vcenter, "scopeCluster": e.scope_cluster,
-            "validTo": to_iso_utc(e.valid_to) if e.valid_to else None, "note": e.note,
-            "updatedBy": e.updated_by, "updatedAt": to_iso_utc(e.updated_at)}
-
-
-def _entitlements(db: Session) -> List[Dict[str, Any]]:
-    return [_ent_dict(e) for e in db.query(LicenseEntitlement).order_by(LicenseEntitlement.product, LicenseEntitlement.id).all()]
-
-
-def _rules(db: Session) -> Dict[str, Dict[str, Any]]:
-    rules_mod.seed_rule_sets(db)
-    return rules_mod.active_rules(db)
-
 
 def _scope(vcenter: Optional[str], cluster: Optional[str], run_meta, clusters: Optional[Any] = None) -> Dict[str, Any]:
     sc = _parse_clusters(cluster, clusters)
@@ -305,19 +279,18 @@ class EntitlementIn(BaseModel):
 @license_router.get("/entitlements")
 def list_entitlements(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return {"items": _entitlements(db), "products": assess_mod.PRODUCT_LABEL,
-            "metrics": {"core": "core", "pack2": "pack 2 core", "pack16": "pack 16 core", "cpu": "CPU (legacy)"},
+            "metrics": {"core": "core", "pack2": "pack 2 core", "pack16": "pack 16 core", "cpu": "CPU (legacy)", "device": "thiết bị"},
+            "allowedMetrics": {p: list(m) for p, m in assess_mod.ALLOWED_METRICS.items()},
             "kinds": {"owned": "Đang sở hữu", "none": "Chưa có (chưa mua)"}}
 
 
 def _apply_ent(row: LicenseEntitlement, p: EntitlementIn, user: User):
     if p.product not in assess_mod.PRODUCT_LABEL:
         raise HTTPException(400, f"product phải thuộc {list(assess_mod.PRODUCT_LABEL)}")
-    if p.metric not in ("core", "pack2", "pack16", "cpu"):
-        raise HTTPException(400, "metric không hợp lệ")
-    if p.product == "vmware_cpu_legacy" and p.metric != "cpu":
-        raise HTTPException(400, "VMware per-CPU legacy phải dùng metric 'cpu'")
-    if p.product != "vmware_cpu_legacy" and p.metric == "cpu":
-        raise HTTPException(400, "Metric 'cpu' chỉ dùng cho VMware per-CPU legacy")
+    if p.metric not in assess_mod.ALLOWED_METRICS[p.product]:
+        raise HTTPException(400, f"Metric của {assess_mod.PRODUCT_LABEL[p.product]} phải thuộc {list(assess_mod.ALLOWED_METRICS[p.product])}")
+    if p.product in assess_mod.EXTRA_PRODUCTS and (p.scopeVcenter or p.scopeCluster):
+        raise HTTPException(400, f"{assess_mod.PRODUCT_LABEL[p.product]} áp dụng toàn tổ chức, không đặt phạm vi vCenter / cluster")
     if p.kind not in ("owned", "none"):
         raise HTTPException(400, "kind phải là 'owned' hoặc 'none'")
     if p.kind == "owned" and not (p.quantity > 0):
@@ -371,7 +344,7 @@ def delete_entitlement(ent_id: int, db: Session = Depends(get_db), user: User = 
 def _run_assess(db: Session, vcenter: Optional[str], cluster: Optional[str], clusters: Optional[Any] = None):
     hosts, classified, run_meta = _load_inventory(db, vcenter, cluster, clusters)
     rules = _rules(db)
-    ents = _entitlements(db)
+    ents = _entitlements(db, for_assess=True)
     scope = _scope(vcenter, cluster, run_meta, clusters)
     result = assess_mod.assess(hosts, classified, rules, ents, scope)
     result["generatedAt"] = datetime.utcnow().isoformat() + "Z"
@@ -479,7 +452,7 @@ def whatif(payload: WhatifIn, db: Session = Depends(get_db), user: User = Depend
         raise HTTPException(400, f"scenario.type phải thuộc {whatif_mod.SCENARIO_TYPES}")
     hosts, classified, run_meta = _load_inventory(db, payload.vcenter, None)   # capacity needs every cluster
     rules = _rules(db)
-    ents = _entitlements(db)
+    ents = _entitlements(db, for_assess=True)
     scope = _scope(payload.vcenter, payload.cluster, run_meta, payload.clusters)   # license totals follow purchase scope
     policy = data_access.get_effective_policy(db, get_settings())
     try:

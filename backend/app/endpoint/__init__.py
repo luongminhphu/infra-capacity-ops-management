@@ -3,8 +3,9 @@
 Sources are added in Cài đặt → Nguồn dữ liệu (data_sources, kind "sophos"): Client ID (username) + Client Secret
 (password, secrets_box). The Sophos credential needs the role "Service Principal Read-Only".
 
-Read-only rule (CLAUDE.md rule 1): every call is GET, except the one token request
-POST https://id.sophos.com/api/v2/oauth2/token (sophos.allow). Hosts are fixed in code: the token goes only to
+Read-only rule (CLAUDE.md rule 1): every call is GET, except (sophos.allow) the token request
+POST https://id.sophos.com/api/v2/oauth2/token and POST {data region}/xdr-query/v1/queries/runs (starts a read-only
+XDR Data Lake query; no Live Discover, no cancel, touches no device). Hosts are fixed in code: the token goes only to
 id.sophos.com, api.central.sophos.com and the data region Sophos returns, accepted only when it matches
 https://api-<region>.central.sophos.com (sophos.REGION_RE).
 """

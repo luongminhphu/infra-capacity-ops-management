@@ -66,7 +66,7 @@ class JsonClient:
             url += ("&" if "?" in url else "?") + urllib.parse.urlencode(params, safe="=',|:<>*", quote_via=urllib.parse.quote)
         hdrs_out = {**self.headers, **(headers or {})}
         data = None
-        if body is not None:                 # session login only (credentials): never logged nor echoed in errors
+        if body is not None:                 # session login / Sophos XDR query body: never logged nor echoed in errors
             data = json.dumps(body).encode()
             hdrs_out["Content-Type"] = "application/json"
         elif method == "POST":
