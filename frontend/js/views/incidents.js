@@ -262,6 +262,32 @@ function chgListHtml(items) {
     <th>Người thực hiện</th><th>Chi tiết</th></tr></thead><tbody>${items.map(chgRowHtml).join('')}</tbody></table></div>`;
 }
 
+function chgFailTable(title, head, rows) {
+  const pct = (r) => (r.pct == null ? UI_DASH : `${uiNumber(r.pct, 1)} %`);
+  return `<div><div class="muted-sub"><b>${esc(title)}</b></div><div class="table-scroll" role="region" tabindex="0" aria-label="${esc(title)}">
+    <table class="data-table"><thead><tr><th>${esc(head)}</th><th class="num">Thay đổi</th><th class="num">Gây sự cố</th><th class="num">Tỷ lệ</th></tr></thead>
+    <tbody>${rows.map(r => `<tr><td>${esc(r.name)}</td><td class="num">${uiNumber(r.changes)}</td><td class="num">${uiNumber(r.failed)}</td><td class="num">${pct(r)}</td></tr>`).join('')
+      || `<tr><td colspan="4">${UI_DASH}</td></tr>`}</tbody></table></div></div>`;
+}
+
+function chgFailHtml(f) {
+  if (!f) return '';
+  const t = f.total, max = Math.max(1, ...f.byHour.map(h => h.changes));
+  const hours = f.byHour.map(h => `<div class="chg-hour" title="${esc(`${h.hour} giờ: ${h.changes} thay đổi, ${h.failed} gây sự cố`)}">
+    <span class="chg-bar" style="height:${Math.round(h.changes * 100 / max)}%"><i style="height:${h.changes ? Math.round(h.failed * 100 / h.changes) : 0}%"></i></span><small>${h.hour}</small></div>`).join('');
+  return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Thay đổi dẫn tới sự cố</div>
+    <p class="panel-sub">Thao tác có người thực hiện được tính là gây sự cố khi nó là thao tác gần nhất trên cùng đối tượng trước một sự cố mở trong ${uiNumber(f.windowHours)} giờ (không tính DRS / HA, không lan sang host / cluster, chưa tính ${uiNumber(f.windowHours)} giờ gần nhất).</p>
+    ${uiKpiStrip([{ label: 'Thay đổi 12 tháng', value: uiNumber(t.changes) }, { label: 'Gây sự cố', value: uiNumber(t.failed) },
+      { label: 'Tỷ lệ', value: t.pct == null ? UI_DASH : uiNumber(t.pct, 1), unit: t.pct == null ? '' : '%' }])}
+    <div class="chg-fail-grid">
+      ${chgFailTable('Theo tháng', 'Tháng', f.byMonth.map(r => ({ ...r, name: `${r.month.slice(5)}/${r.month.slice(0, 4)}` })))}
+      ${chgFailTable('Theo loại thay đổi', 'Loại', f.byKind.map(r => ({ ...r, name: r.label })))}
+      ${chgFailTable('Theo cluster (10 cao nhất)', 'Cluster', f.byCluster.map(r => ({ ...r, name: r.cluster })))}
+    </div>
+    <div class="muted-sub"><b>Theo giờ trong ngày (giờ Việt Nam)</b> — chiều cao = số thay đổi, phần đậm = gây sự cố</div>
+    <div class="chg-hours" role="img" aria-label="Số thay đổi theo giờ trong ngày">${hours}</div></section>`;
+}
+
 async function renderChangesView() {
   const mount = $('#changesMount');
   if (!mount) return;
@@ -270,9 +296,10 @@ async function renderChangesView() {
   for (const k of ['q', 'kind', 'user', 'days']) if (hp.has(k)) chgState[k] = hp.get(k);     // ?q=<tên đối tượng> · kind · user · days
   mount.innerHTML = uiLoading();
   try {
-    const d = await apiRequest(`/changes?${new URLSearchParams(Object.entries(chgState).filter(([, v]) => v))}`);
+    const [d, fail] = await Promise.all([apiRequest(`/changes?${new URLSearchParams(Object.entries(chgState).filter(([, v]) => v))}`),
+      apiRequest('/changes/stats').catch(() => null)]);       // the failure panel is optional: no panel when it fails
     const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
-    mount.innerHTML = `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Nhật ký thay đổi</div>
+    mount.innerHTML = `${chgFailHtml(fail)}<section class="panel"><div class="panel-title" role="heading" aria-level="2">Nhật ký thay đổi</div>
       <p class="panel-sub">Đọc từ event vCenter (chỉ đọc). Người thực hiện là tài khoản vCenter; DRS / HA ghi là hệ thống.</p>
       <div class="form-grid-aligned">
         <label class="field"><span>Thay đổi</span><select data-chg-filter="kind">${opt('', 'Mọi loại', chgState.kind)}${d.kinds.map(k => opt(k.key, k.label, chgState.kind)).join('')}</select></label>

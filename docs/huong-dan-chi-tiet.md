@@ -1424,7 +1424,13 @@ Menu **Vận hành → Sự cố & thay đổi → Nhật ký thay đổi** (`#/
   - Chúng mở hoặc gộp vào sự cố, nhưng không có trạng thái *hết*.
   - Sự cố chỉ có loại sự kiện này đóng khi người dùng bấm *Đóng sự cố*.
 - `change_log` giữ 13 tháng như `ops_event`.
-- API: `GET /api/changes?kind=&user=&q=&days=`, `GET /api/ci/{id}/changes`.
+- **Thay đổi dẫn tới sự cố** (khối đầu trang): một thao tác **có người thực hiện** (tạo / xoá / đổi cấu hình / di chuyển / bật / tắt VM,
+  host vào / ra bảo trì; DRS / HA không có user nên không tính) được tính là *gây sự cố* khi nó là thao tác **gần nhất** trên cùng đối tượng
+  trước một sự cố mở trong vòng 24 giờ — một sự cố chỉ quy cho một thay đổi. Thao tác của 24 giờ gần nhất chưa tính (cửa sổ chưa đóng).
+  - Chỉ khớp trực tiếp theo CI (đổi VM → sự cố trên chính VM đó), không lan sang host / cluster; sự kiện một lần (HA, host mất kết nối) và alarm không tính là thay đổi.
+  - Thống kê 12 tháng theo tháng, loại thay đổi, cluster (10 cao nhất; VM → host → cluster theo vị trí hiện tại, VM đã xoá không thuộc cluster nào; tên trùng giữa hai vCenter ghi kèm vCenter) và giờ trong ngày (giờ Việt Nam); theo bộ lọc Owner.
+  - Tỷ lệ theo tháng cũng nằm ở dòng *Thay đổi gây sự cố (24 giờ)* của KPI 12 tháng.
+- API: `GET /api/changes?kind=&user=&q=&days=`, `GET /api/changes/stats?months=` (1–13, mặc định 12), `GET /api/ci/{id}/changes`.
 
 ### ServiceDesk Plus — nguồn yêu cầu VM (ICO v2 G7a)
 
