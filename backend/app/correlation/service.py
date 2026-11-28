@@ -165,11 +165,15 @@ def _rank(lv: str) -> int:
 
 
 def _top_rule(opened) -> Optional[Dict[str, Any]]:
-    """Rule with the most open findings (verdict sentence of the page)."""
+    """Rule with the most open findings (verdict sentence of the page); info rows only when nothing has a level; ties by rule code."""
     from collections import Counter
     from .rules import RULES
-    top = Counter(o.rule for o in opened).most_common(1)
-    return {"rule": top[0][0], "label": RULES[top[0][0]].label if top[0][0] in RULES else top[0][0], "count": top[0][1]} if top else None
+    rows = [o for o in opened if o.level != "info"] or list(opened)
+    counts = Counter(o.rule for o in rows)
+    if not counts:
+        return None
+    rule, n = min(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    return {"rule": rule, "label": RULES[rule].label if rule in RULES else rule, "count": n}
 
 
 def findings_query(db: Session, spend_ok: bool, osc=None, rule: Optional[str] = None, level: Optional[str] = None,
@@ -343,7 +347,7 @@ def devices(db: Session, spend_ok: bool, osc=None, q: Optional[str] = None, miss
     rows.sort(key=lambda r: (min((_rank(x["level"]) for x in r["findings"]), default=9), r["serial"]))
     kpi.update({"completePct": round(kpi["complete"] * 100 / kpi["running"], 1) if kpi["running"] and has_asset else None,
                 "findingsOpen": len(opened), "findingsCrit": sum(1 for o in opened if o.level == "crit"),
-                "findingsBad": sum(1 for o in opened if o.level == "bad"),
+                "findingsBad": sum(1 for o in opened if o.level == "bad"), "findingsWarn": sum(1 for o in opened if o.level == "warn"),
                 "ipConflicts": sum(1 for o in opened if o.rule == "I01"), "topRule": _top_rule(opened)})
     return {"kpi": kpi, "families": [f for f in MATRIX_FAMILIES if spend_ok or f != "finance"],
             "familyLabels": FAMILY_LABELS, "items": rows[offset:offset + limit], "total": len(rows), "offset": offset,

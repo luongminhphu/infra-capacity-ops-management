@@ -17,8 +17,10 @@ function showOwnerShell(user) {
 
 /* Monthly infrastructure cost of one of the owner's systems (showback G9e; the server only returns the owner's systems). */
 function opCost(id) {
-  const g = opState.showback && opState.showback.bySystem.find(x => x.key === id);
-  return g && g.total ? uiMoney(g.total) : `—${uiInfo('Chưa có đơn giá showback cho hệ thống này.', 'Chi phí hạ tầng')}`;
+  const sb = opState.showback, g = sb && sb.bySystem.find(x => x.key === id);
+  if (!sb) return `—${uiInfo('Không tải được chi phí.', 'Chi phí hạ tầng')}`;
+  if (!sb.priced) return `—${uiInfo('Chưa có đơn giá showback.', 'Chi phí hạ tầng')}`;
+  return g ? uiMoney(g.total) : '—';
 }
 
 /* Verdict of the "Mọi hệ thống" view: what needs the owner's attention across all their systems (GET /owner/overview). */

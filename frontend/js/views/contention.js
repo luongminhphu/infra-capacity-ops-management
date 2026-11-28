@@ -27,16 +27,18 @@ function ctMatch(r) {
 
 /* Verdict: VMs / hosts over a threshold, the worst cluster and the highest CPU ready. */
 function ctVerdict(d) {
-  const s = d.summary, hot = s.hotVms + s.hotHosts;
+  const s = d.summary, t = d.thresholds;
+  if (!s.vms && !s.hosts) return uiNote('Chưa có số đo nghẽn (chỉ vCenter có số đo) — chờ lần đồng bộ vCenter tới.');
   const lv = d.vms.concat(d.hosts, d.clusters).reduce((w, r) => uiWorst(w, r.level), 'ok');
   const meta = `${fmtInt(s.vms)} VM · ${fmtInt(s.hosts)} host đã đo`;
-  if (!hot && lv === 'ok') return uiVerdict('ok', meta, 'Không VM hay host nào đang nghẽn.', [], 'Kết luận nghẽn tài nguyên');
+  if (lv === 'ok') return uiVerdict('ok', meta, 'Không VM hay host nào đang nghẽn.', [], 'Kết luận nghẽn tài nguyên');
+  const hotCl = d.clusters.filter(c => c.level !== 'ok').sort((a, b) => b.sharePct - a.sharePct);
   const top = d.vms.filter(r => r.readyPct !== null).sort((a, b) => b.readyPct - a.readyPct)[0];
-  const cl = d.clusters.filter(c => c.level !== 'ok').sort((a, b) => b.sharePct - a.sharePct)[0];
+  const parts = [[s.hotVms, 'VM nghẽn'], [s.hotHosts, 'host nghẽn'], [hotCl.length, 'cluster có nhiều VM nghẽn']].filter(([n]) => n).map(([n, w]) => `${fmtInt(n)} ${w}`);
   const points = [];
-  if (top) points.push(`CPU ready cao nhất ${ctN(top.readyPct)}% ở ${top.name} (${top.ip || 'không có IP'}), cluster ${top.cluster || '—'}.`);
-  if (cl) points.push(`Cluster ${cl.cluster}: ${fmtInt(cl.hot)} / ${fmtInt(cl.vms)} VM nghẽn (${ctN(cl.sharePct)}%).`);
-  return uiVerdict(lv, meta, `${fmtInt(s.hotVms)} VM và ${fmtInt(s.hotHosts)} host đang nghẽn — xem cluster có tỷ lệ VM nghẽn cao nhất trước.`, points, 'Kết luận nghẽn tài nguyên');
+  if (top && top.readyPct >= t.ready[0]) points.push(`CPU ready cao nhất ${ctN(top.readyPct)}% ở ${top.name} (${top.ip || 'không có IP'}), cluster ${top.cluster || '—'}.`);
+  if (hotCl[0]) points.push(`Cluster ${hotCl[0].cluster}: ${fmtInt(hotCl[0].hot)} / ${fmtInt(hotCl[0].vms)} VM nghẽn (${ctN(hotCl[0].sharePct)}%).`);
+  return uiVerdict(lv, meta, parts.length ? `${parts.join(', ')}.` : 'Có balloon, swap hoặc độ trễ disk vượt ngưỡng — xem bảng bên dưới.', points, 'Kết luận nghẽn tài nguyên');
 }
 
 function ctRender(mount) {

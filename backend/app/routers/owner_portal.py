@@ -46,7 +46,9 @@ def my_showback(p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depen
     from ..showback import service as showback
     ids = [s.id for s in _scope(db, p)]
     rep = showback.report(db, system_ids=ids, with_basis=False)
-    return {"year": rep["year"], "bySystem": rep["bySystem"], "totals": rep["totals"],
+    pr = rep["prices"]
+    priced = bool(pr["vcpu"] or pr["ram_gb"] or pr["backup_gb"] or pr["win_vm"] or any(pr["disk_gb"].values()))   # no prices → costs are 0 by lack of a price
+    return {"year": rep["year"], "priced": priced, "bySystem": rep["bySystem"], "totals": rep["totals"],
             "vms": [{k: v[k] for k in ("vm", "ip", "vcenterKey", "poweredOn", "vcpu", "ramGB", "diskGB", "cost")} | {"system": (v["system"] or {}).get("code")}
                     for v in rep["vms"]]}
 

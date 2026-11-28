@@ -33,6 +33,7 @@ function cfgEntity(f) {
 /* Verdict: worst level of the open findings, the rule with the most findings, what to do first. */
 function cfgVerdict(d) {
   const s = d.summary, lv = ['crit', 'bad', 'warn'].find(k => s.byLevel[k]) || 'ok';
+  if (!s.hosts && !s.vms) return uiNote('Chưa đọc được cấu hình — chờ lần đồng bộ vCenter tới.');
   const meta = `${fmtInt(s.hosts)} host · ${fmtInt(s.vms)} VM đã đọc`;
   if (!s.findings) return uiVerdict('ok', meta, 'Không lệch cấu hình nào so với baseline.', [], 'Kết luận cấu hình');
   const by = {};

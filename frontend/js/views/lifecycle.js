@@ -38,15 +38,18 @@ function lcObj(r) {
 /* Verdict: worst of the three blocks; the sentence names the biggest problems (EoGS, overdue VMSA, certificates). */
 function lcVerdict(s) {
   const bad = (k) => s[k].crit + s[k].bad;
-  const lv = ['crit', 'bad', 'warn'].find(l => s.lifecycle[l] || s.vmsa[l] || s.certs[l]) || 'ok';
-  const parts = [[bad('lifecycle'), 'host / vCenter hết hoặc sắp hết hỗ trợ chung'], [s.vmsaOverdue, 'VMSA quá hạn vá'], [bad('certs'), 'chứng chỉ hết hạn trong 60 ngày']]
-    .filter(([n]) => n).map(([n, t]) => `${fmtInt(n)} ${t}`);
-  if (lv === 'ok') return uiVerdict('ok', 'Phiên bản · VMSA · chứng chỉ', 'Không có phiên bản hết hỗ trợ hay VMSA quá hạn.', [], 'Kết luận vòng đời');
+  const blocks = [s.lifecycle, s.vmsa, s.certs];
+  if (!blocks.some(b => Object.values(b).some(Boolean)) && !s.noLine) return uiNote('Chưa nhập bảng EoGS / VMSA — nhập ở bảng bên dưới; chứng chỉ được đọc mỗi ngày.');
+  const lv = ['crit', 'bad', 'warn'].find(l => blocks.some(b => b[l])) || 'ok';
   const points = [];
   if (s.oldestExposedDays !== null && s.vmsaOverdue) points.push(`VMSA cũ nhất đã phơi nhiễm ${fmtInt(s.oldestExposedDays)} ngày.`);
   if (s.noLine) points.push(`${fmtInt(s.noLine)} đối tượng chưa có dòng phiên bản trong bảng EoGS — bổ sung bảng để tính hạn.`);
   if (s.certs.na) points.push(`${fmtInt(s.certs.na)} chứng chỉ chưa đọc được.`);
-  return uiVerdict(lv, 'Phiên bản · VMSA · chứng chỉ', parts.length ? `${parts.join(', ')}.` : 'Có mục cần theo dõi: hỗ trợ sắp hết hoặc chứng chỉ sắp hết hạn trong 90 ngày.', points, 'Kết luận vòng đời');
+  const meta = 'Phiên bản · VMSA · chứng chỉ';
+  if (lv === 'ok') return uiVerdict('ok', meta, 'Không có phiên bản hết hỗ trợ hay VMSA quá hạn.', points, 'Kết luận vòng đời');
+  const parts = [[bad('lifecycle'), 'host / vCenter hết hoặc sắp hết hỗ trợ chung'], [s.vmsaOverdue, 'VMSA quá hạn vá'], [bad('certs'), 'chứng chỉ hết hạn trong 60 ngày']]
+    .filter(([n]) => n).map(([n, t]) => `${fmtInt(n)} ${t}`);
+  return uiVerdict(lv, meta, parts.length ? `${parts.join(', ')}.` : 'Có mục cần theo dõi: hỗ trợ sắp hết hoặc chứng chỉ sắp hết hạn trong 90 ngày.', points, 'Kết luận vòng đời');
 }
 
 function lcRender(mount) {

@@ -47,6 +47,9 @@ Mọi trang theo cùng ba quy ước (chi tiết thiết kế: `design-system/ic
 **1. Kết luận trước, bằng chứng sau.** Trang chủ và Điều hành mở bằng **khối kết luận**: vạch màu trạng thái, nhãn
 trạng thái, một câu kết luận và câu dẫn. Câu ở tab Điều hành trùng với hộp “Tổng kết — vấn đề & quyết định” của PDF Vận hành.
 Dưới đó là dải KPI có **bullet bar** (vạch mảnh 80 % = bắt đầu THEO DÕI, vạch đậm 100 % = ngưỡng).
+Các trang vận hành cũng mở bằng khối kết luận: Lệch cấu hình, Vòng đời & bản vá, Nghẽn tài nguyên, Khôi phục & DR, Đối soát
+dữ liệu và cổng Owner (chế độ "Mọi hệ thống"). Mức của khối là mức của chính trang; trang **chưa có dữ liệu** để kết luận
+(chưa đồng bộ, chưa nhập bảng EoGS / VMSA, chưa có số đo, chưa có nguồn) không vẽ khối mà hiện một dòng nói thiếu gì.
 
 ![Trang chủ — khối kết luận, tóm tắt 5 miền, Inbox dạng danh sách → chi tiết](images/ui/trang-chu.png)
 

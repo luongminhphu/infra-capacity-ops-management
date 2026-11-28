@@ -32,15 +32,18 @@ function drSystemRow(s) {
 
 /* Verdict: worst level over systems and VCSA; the sentence counts what the KPI strip does not say together. */
 function drVerdict(d) {
-  const s = d.summary, lv = d.systems.concat(d.vcsa).reduce((w, r) => uiWorst(w, r.level), 'ok');
+  const s = d.summary;
+  if (!d.systems.length) return uiNote('Chưa có hệ thống mức 1–2 để đánh giá — tạo ở Danh mục → Hệ thống & Owner.');
+  const lv = d.systems.concat(d.vcsa).reduce((w, r) => uiWorst(w, r.level), 'ok');
   const meta = `${fmtInt(s.systems)} hệ thống · ${fmtInt(s.critical)} mức 1–2`;
-  if (lv === 'ok') return uiVerdict('ok', meta, 'Mọi hệ thống mức 1–2 đủ bản khôi phục, bản immutable và diễn tập còn hạn.', [], 'Kết luận khôi phục và DR');
+  const overRpo = d.systems.reduce((n, x) => n + (x.overRpo || 0), 0);
+  const noBackup = d.systems.reduce((n, x) => n + Math.max(0, x.vms - x.protected), 0);
+  const extra = [...(overRpo ? [`${fmtInt(overRpo)} VM quá RPO.`] : []), ...(noBackup ? [`${fmtInt(noBackup)} VM chưa có bản backup.`] : [])];
+  if (lv === 'ok') return uiVerdict('ok', meta, 'Diễn tập còn hạn; VM có backup đều có bản immutable.', extra, 'Kết luận khôi phục và DR');
   const parts = [[s.drillDue, 'hệ thống mức 1–2 quá hạn hoặc chưa diễn tập khôi phục'], [s.noImmutable, 'hệ thống thiếu bản immutable'], [s.vcsaIssues, 'VCSA có vấn đề']]
     .filter(([n]) => n).map(([n, t]) => `${fmtInt(n)} ${t}`);
   const worst = d.systems.filter(x => x.level === lv).slice(0, 3).map(x => `${x.code}: ${x.reasons[0] || 'cần rà soát'}`);
-  const overRpo = d.systems.reduce((n, x) => n + (x.overRpo || 0), 0);
-  const points = [...worst, ...(overRpo ? [`${fmtInt(overRpo)} VM quá RPO.`] : [])];
-  return uiVerdict(lv, meta, parts.length ? `${parts.join(', ')}.` : 'Có hệ thống chưa đạt RPO hoặc bản khôi phục — xem bảng theo hệ thống.', points, 'Kết luận khôi phục và DR');
+  return uiVerdict(lv, meta, parts.length ? `${parts.join(', ')}.` : 'Có hệ thống chưa đạt RPO hoặc bản khôi phục — xem bảng theo hệ thống.', [...worst, ...extra], 'Kết luận khôi phục và DR');
 }
 
 function drRender(mount) {
