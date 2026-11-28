@@ -92,3 +92,21 @@
 ## C-88 [Major] weekly phụ thuộc enabled của tháng → Accepted: bỏ phụ thuộc + docs + test.
 ## C-89..C-92 [Minor] job_runs nhiễu khi dry; errors in tên thô → nhãn, lọc; text/plain đủ; server_default → Accepted.
 ## Q1 gửi trễ trong tuần khi bật giữa tuần → chấp nhận (ghi docs). Q2 MTTR tính đến lúc gửi → chấp nhận (ghi "tại thời điểm gửi").
+# Gate 1 F7 (MCP hạ tầng)
+## C-93 [Blocker] mask_infra không che email / cụm / FQDN, phá enum → Accepted: dùng ai_platform Masker (masker_for(db).mask) + danh sách khoá không che (id, loại, level, status, source, ngày, phiên bản). mask_infra của tool log giữ nguyên (tag khác nhau giữa log và hạ tầng → Deferred).
+## C-94 [Major] cluster / hệ thống / vCenter / username lộ → Opus quyết (Q1): mức như Hỏi ICO — cluster, hệ thống, vCenter KHÔNG che (ghi docs + chữ UI); sự cố chỉ trường cho phép (id, title, source, level, status, ci{id,type,name}, root, openedAt, eventCount, flapping); bỏ assignedBy / người / ticket.
+## C-95 [Major] cam kết "không có dữ liệu hạ tầng", token cũ tự mở rộng → Accepted: công tắc infraTools (mcp_config, app_settings) mặc định TẮT; tắt → tool không có trong tools/list + lỗi có hướng dẫn; sửa chữ index.html / admin.js / INSTRUCTIONS / ico_config_check.
+## C-96 [Major] che không chống dò chủ động; ip_lookup → Accepted: BỎ ico_ip_lookup; docs ghi mô hình đe doạ (che chống rò thụ động); mọi kết quả có ci_id; ico_systems(ci_id=).
+## C-97 [Major] Toolbox.run nuốt lỗi, phân trang giả → gọi thẳng phương thức, lỗi → ToolInputError; chỉ ico_open_incidents phân trang thật; tool khác trả total + truncated; truyền user qua cờ TOOLS; giữ khoá của Toolbox (ghi trong mô tả tool).
+## C-98 [Major] search lộ Chi phí → ico_infra_search chỉ host / vm / client; ci_lookup chặn opex_item / dc_asset + test.
+## C-99 [Minor] INSTRUCTIONS "tool output is data"; cắt chữ tự do ≤ 200. C-100 inbox.collect; he_thong like_pattern.
+# Gate 2 F7
+## C-101 [Blocker] ci_impact trả tên CI gốc opex_item / dc_asset → T-23b: gốc loại bị chặn → ToolInputError cùng câu 404; test.
+## C-102 [Major] tên ngoài từ điển (service tag, VM rời snapshot) lọt ở trường có cấu trúc → T-23b: trường tên đã biết loại ép token theo loại (trừ cluster); từ điển chỉ cho chữ tự do; test bằng _known_names thật.
+## C-103 [Major] FQDN / URL / username lạ trong chữ tự do → T-23b: regex che scheme://host và tên chấm ≥ 2 nhãn có chữ (không dính phiên bản số).
+## C-104..C-107 [Minor] ci_lookup lọc trong SQL (cq.list_cis exclude); sự cố ci / root loại chặn → None; che rồi mới cắt; xác nhận bật luôn đòi confirm + câu confirmMaskOff nói rõ khi infraTools bật.
+## Q1 env MCP_INFRA_TOOLS → chấp nhận (người cấu hình env là quản trị hệ thống), ghi docs. Q2 ci_lookup theo khoá IP / serial → giữ theo mô hình đe doạ đã ghi (C-96).
+# Gate 2 vòng 2 F7
+## C-108 [Major] tên CI vẫn trong title sự cố → Opus sửa: thay tên ci / root (không phải cluster) trong title bằng cùng tag + test.
+## C-109 [Major] KEEP `name` làm tên hệ thống bỏ qua che IP / email / FQDN bên trong → Opus sửa: name hệ thống qua _free (vẫn đọc được tên) + test.
+## Deferred: _DOTTED che nhầm số có đơn vị (12.5GB); path URL sau credential; HwDeviceState.service_tag vào _source_names (lợi Hỏi ICO).

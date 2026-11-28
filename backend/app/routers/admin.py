@@ -48,7 +48,7 @@ def mcp_info(user: User = Depends(require_admin), db: Session = Depends(get_db))
 
 def _config_out(cfg: mcp_config.McpConfig) -> Dict[str, Any]:
     return {"enabled": cfg.enabled, "tokenMaxDays": cfg.token_max_days, "maskHosts": cfg.mask_hosts,
-            "ratePerMinute": cfg.rate_per_minute, "allowedOrigins": list(cfg.allowed_origins)}
+            "infraTools": cfg.infra_tools, "ratePerMinute": cfg.rate_per_minute, "allowedOrigins": list(cfg.allowed_origins)}
 
 
 @router.put("/mcp/config")
@@ -61,7 +61,11 @@ def save_config(request: Request, body: Dict[str, Any] = Body(...), user: User =
         raise HTTPException(400, str(exc)) from None
     before = mcp_config.current(db)
     if values.get("maskHosts") == "false" and before.mask_hosts and body.get("confirmMaskOff") is not True:
-        raise HTTPException(400, "Tắt che host/IP sẽ gửi tên máy chủ / IP nội bộ cho AI — cần xác nhận.")
+        infra_on = before.infra_tools or values.get("infraTools") == "true"
+        raise HTTPException(400, "Tắt che host/IP sẽ gửi tên máy chủ / IP nội bộ cho AI — cần xác nhận."
+                            + (" Tool dữ liệu hạ tầng đang bật: tên VM, tên owner và email cũng lộ nguyên văn." if infra_on else ""))
+    if values.get("infraTools") == "true" and body.get("confirmInfraTools") is not True:
+        raise HTTPException(400, "Bật tool dữ liệu hạ tầng sẽ cho AI client đọc VM, host, sự cố, hệ thống — cần xác nhận.")
     mcp_config.save(db, values)
     db.flush()
     after = mcp_config.current(db)

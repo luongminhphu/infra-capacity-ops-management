@@ -1364,7 +1364,7 @@
           <section class="panel hidden" id="mcpPanel" data-set-tab="ai">
             <div class="panel-head">
               <div><div class="panel-title" role="heading" aria-level="2">AI / MCP server <span class="badge-admin">Admin</span></div>
-              <p class="panel-sub">Cho AI client (vd Claude Code) đọc <b>log và hiệu suất của ứng dụng</b> qua MCP — chỉ đọc, không có dữ liệu hạ tầng; host/IP trong log được che. Đề xuất sửa code đi qua pull request.</p></div>
+              <p class="panel-sub">Cho AI client (vd Claude Code) đọc <b>log và hiệu suất của ứng dụng</b> qua MCP — chỉ đọc. Dữ liệu hạ tầng (VM, host, sự cố, hệ thống) chỉ có khi bật thêm công tắc “Tool dữ liệu hạ tầng” bên dưới (mặc định tắt). Đề xuất sửa code đi qua pull request.</p></div>
             </div>
             <form class="mcp-config" id="mcpConfigForm" novalidate>
               <div class="feature-row">
@@ -1374,6 +1374,10 @@
               <div class="feature-row">
                 <div><div class="feature-name" id="mcpCfgMaskLbl">Che host / IP trong log</div><div class="feature-desc">Tắt thì tên máy chủ và IP nội bộ trong log được gửi cho AI.</div></div>
                 <label class="switch"><input type="checkbox" role="switch" id="mcpCfgMask" aria-labelledby="mcpCfgMaskLbl"><span class="slider"></span></label>
+              </div>
+              <div class="feature-row">
+                <div><div class="feature-name" id="mcpCfgInfraLbl">Tool dữ liệu hạ tầng</div><div class="feature-desc">Cho AI client tra VM, host, cluster, sự cố đang mở, hệ thống &amp; owner. Tên máy / IP / email được che nếu bật “Che host / IP”; tên cluster, hệ thống, vCenter không che. Che chỉ chống lộ thụ động, không chống AI chủ động dò.</div></div>
+                <label class="switch"><input type="checkbox" role="switch" id="mcpCfgInfra" aria-labelledby="mcpCfgInfraLbl"><span class="slider"></span></label>
               </div>
               <div class="form-grid-aligned mcp-config-grid">
                 <label class="field"><span>Hạn token tối đa (ngày)</span><input type="number" id="mcpCfgDays" min="1" max="365" inputmode="numeric"><span class="field-help" data-mcp-def="tokenMaxDays"></span></label>

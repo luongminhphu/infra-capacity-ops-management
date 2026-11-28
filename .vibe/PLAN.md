@@ -88,3 +88,9 @@ Bỏ Gate 1 riêng cho Đ3: các mục đã qua phản biện ở Gate 1 báo c�
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
 | T-22 | Bản tin tuần: nội dung HTML ngắn trong email (không PDF) — sự cố mới / đóng, thay đổi theo loại, Inbox VƯỢT NGƯỠNG / CẢNH BÁO theo nguồn, cluster sắp chạm ngưỡng (runway), backup lỗi; gửi thứ Hai giờ VN tới người nhận của cấu hình Báo cáo tháng (cùng công tắc chạy thử); outbox riêng UNIQUE (tuần, người nhận), claim trước SMTP | Cao (email ra ngoài, outbox, schema) | done |
+
+## Đ5-F7 — tool MCP dữ liệu hạ tầng (PR riêng)
+Người dùng: che tên + IP khi MCP_MASK_HOSTS bật; tra IP chỉ khi tắt che; chỉ token admin (đã có ở `_authenticate`).
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| T-23 | 6–7 tool `ico_*` chỉ đọc dùng lại công cụ của Hỏi ICO (`ask_ico`): tìm kiếm, cluster capacity + sắp chạm ngưỡng, sự cố đang mở, CI lookup / impact, hệ thống, tra IP (chỉ khi tắt che); mọi chuỗi ra qua `mask_infra` (đệ quy), outputSchema / annotation / phân trang theo `mcp-builder`; bộ đánh giá thêm câu hỏi | Cao (dữ liệu hạ tầng ra AI ngoài) | done |
