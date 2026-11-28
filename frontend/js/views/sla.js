@@ -106,6 +106,7 @@ async function renderKpiView() {
   const rows = [
     ...Object.entries(d.labels).map(([k, l]) => ({ label: l.label, unit: l.unit, vals: d.series[k], now: d.current[k], better: l.higherIsBetter })),
     { label: '% hệ thống đạt SLA', unit: '%', vals: d.slaOnTargetPct, now: d.slaOnTargetPct[d.slaOnTargetPct.length - 1], better: true },
+    { label: 'Thay đổi gây sự cố (24 giờ)', unit: '%', vals: d.changeFailPct, now: d.changeFailPct[d.changeFailPct.length - 1], better: false },
     { label: 'Số sự cố', unit: '', vals: d.incidents, now: d.incidents[d.incidents.length - 1], better: false },
     { label: 'MTTA (phút)', unit: '', vals: d.mttaMin, now: d.mttaMin[d.mttaMin.length - 1], better: false },
     { label: 'MTTR (phút)', unit: '', vals: d.mttrMin, now: d.mttrMin[d.mttrMin.length - 1], better: false },

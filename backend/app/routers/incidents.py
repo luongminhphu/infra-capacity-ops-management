@@ -89,3 +89,11 @@ def change_log(kind: Optional[str] = Query(default=None, max_length=32), user_na
     """Nhật ký thay đổi (G6): vCenter events (who, what, when) + snapshot changes no event explains."""
     from ..events import changes
     return changes.listing(db, kind, user_name, days, q, osc)
+
+
+@changes_router.get("/stats")
+def change_failure(months: int = Query(default=12, ge=1, le=13), osc: OwnerScope = Depends(owner_scope_query),
+                   user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Thay đổi → sự cố: share of changes followed by an incident on the same object within 24 h."""
+    from ..events import changes
+    return changes.failure_stats(db, months, osc)

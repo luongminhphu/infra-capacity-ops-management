@@ -3,6 +3,7 @@ the "Nhật ký thay đổi" page, the entity card and the incident page ("thay 
 
 Events carry the person who did it; the snapshot comparison (history.get_vm_changes) only sees the result. The page shows
 the events, then the snapshot changes no event explains (added / removed / resized VMs without a matching event)."""
+import bisect
 import datetime as dt
 import json
 import logging
@@ -23,6 +24,9 @@ KIND_LABELS = {"vm_created": "Tạo VM", "vm_removed": "Xoá VM", "vm_reconfigur
 # Changes that are incidents by themselves (no "cleared" state): turned into ops_event rows by events.service.run.
 POINT_LEVEL = {"ha_host_failed": "crit", "host_connection_lost": "crit", "ha_vm_restarted": "bad"}
 BEFORE_INCIDENT = dt.timedelta(hours=24)
+FAIL_WINDOW = BEFORE_INCIDENT
+# Operator actions (what a change-failure rate is about): not the point-in-time incidents and not alarm noise.
+CHANGE_ACTIONS = tuple(k for k in CHANGE_KINDS if k not in POINT_LEVEL and k != "alarm_status")
 MAX_LIST = 1000
 
 
@@ -163,3 +167,81 @@ def before(db: Session, ci_ids: Iterable[int], at: dt.datetime, limit: int = 100
 def purge(db: Session, cutoff: dt.datetime) -> int:
     from ..collectors.retention import delete_chunked
     return delete_chunked(db, ChangeLog, ChangeLog.at < cutoff)
+
+
+def failure_marks(changes: List[Any], incidents: Dict[int, List[dt.datetime]], window: dt.timedelta = FAIL_WINDOW) -> List[bool]:
+    """changes = [(at, ci_id)], incidents = ci_id → sorted opened_at. True when an incident opened on the same CI in (at, at + window]."""
+    out = []
+    for at, ci in changes:
+        xs = incidents.get(ci) if ci else None
+        i = bisect.bisect_right(xs, at) if xs else 0
+        out.append(bool(xs) and i < len(xs) and xs[i] <= at + window)
+    return out
+
+
+def _pct(failed: int, n: int) -> Optional[float]:
+    return round(failed * 100 / n, 1) if n else None
+
+
+def _cluster_of(db: Session) -> Dict[int, str]:
+    """CI id (vm / host / cluster) → cluster name, from two relations (hosted_on, member_of) — two queries, no per-CI lookup."""
+    from ..cmdb.models import Ci, CiLink
+    hosted, member = {}, {}
+    for f, t, rel in db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation).filter(CiLink.relation.in_(("hosted_on", "member_of"))):
+        (hosted if rel == "hosted_on" else member)[f] = t
+    names = {i: n for i, n in db.query(Ci.id, Ci.name).filter(Ci.id.in_(set(member.values()) or [-1]))}
+    out = {h: names[c] for h, c in member.items() if c in names}
+    out.update({v: out[h] for v, h in hosted.items() if h in out})
+    out.update({c: n for c, n in db.query(Ci.id, Ci.name).filter(Ci.type == "cluster")})
+    return out
+
+
+def failure_stats(db: Session, months: int = 12, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    """Share of change actions followed by an incident on the same CI within FAIL_WINDOW — by month, kind, cluster and
+    Vietnam hour. Direct CI match only (a VM change vs an incident on that VM); no spread to host / cluster."""
+    from ..kpi import _months
+    from ..timeutil import to_vn_date, vn_to_utc
+    from .models import OpsEvent, OpsIncident
+    from .service import _hidden_sources
+    now = now or dt.datetime.utcnow()
+    ms = _months(now, months)
+    since = vn_to_utc(dt.date.fromisoformat(ms[0] + "-01"))
+    rows = _period(db, since, now + dt.timedelta(seconds=1), osc).filter(ChangeLog.kind.in_(CHANGE_ACTIONS)) \
+        .with_entities(ChangeLog.at, ChangeLog.kind, ChangeLog.ci_id).all()
+    iq = db.query(OpsIncident.id, OpsIncident.opened_at, OpsIncident.ci_id, OpsIncident.root_ci_id) \
+        .filter(OpsIncident.opened_at > since, OpsIncident.opened_at <= now + FAIL_WINDOW)
+    hidden = _hidden_sources(db)
+    if hidden:
+        iq = iq.filter(OpsIncident.source.notin_(hidden))
+    incs = iq.all()
+    cis: Dict[int, set] = {i: {c for c in (ci, root) if c} for i, _, ci, root in incs}
+    ids = list(cis)
+    for k in range(0, len(ids), 500):
+        for iid, ci in db.query(OpsEvent.incident_id, OpsEvent.ci_id).filter(OpsEvent.incident_id.in_(ids[k:k + 500]), OpsEvent.ci_id.isnot(None)).distinct():
+            cis[iid].add(ci)
+    by_ci: Dict[int, List[dt.datetime]] = {}
+    for iid, opened, _, _ in incs:
+        for c in cis[iid]:
+            by_ci.setdefault(c, []).append(opened)
+    for xs in by_ci.values():
+        xs.sort()
+    marks = failure_marks([(r[0], r[2]) for r in rows], by_ci)
+    cluster = _cluster_of(db) if rows else {}
+    mon, kind, clu = {m: [0, 0] for m in ms}, {}, {}
+    hour = [[0, 0] for _ in range(24)]
+    for (at, k, ci), bad in zip(rows, marks):
+        buckets = [mon.setdefault(f"{to_vn_date(at):%Y-%m}", [0, 0]), kind.setdefault(k, [0, 0]), hour[(at + dt.timedelta(hours=7)).hour]]
+        if ci in cluster:
+            buckets.append(clu.setdefault(cluster[ci], [0, 0]))
+        for b in buckets:
+            b[0] += 1
+            b[1] += bad
+    row = lambda b: {"changes": b[0], "failed": b[1], "pct": _pct(b[1], b[0])}      # noqa: E731
+    top = sorted(clu.items(), key=lambda kv: (-kv[1][1], -kv[1][0], kv[0]))[:10]
+    n, f = sum(b[0] for b in kind.values()), sum(b[1] for b in kind.values())
+    return {"months": ms, "windowHours": int(FAIL_WINDOW.total_seconds() // 3600),
+            "byMonth": [{"month": m, **row(mon[m])} for m in ms],
+            "byKind": [{"kind": k, "label": KIND_LABELS.get(k, k), **row(b)} for k, b in sorted(kind.items(), key=lambda kv: (-kv[1][1], -kv[1][0]))],
+            "byCluster": [{"cluster": c, **row(b)} for c, b in top],
+            "byHour": [{"hour": h, "changes": b[0], "failed": b[1]} for h, b in enumerate(hour)],
+            "total": {"changes": n, "failed": f, "pct": _pct(f, n)}}

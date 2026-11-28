@@ -81,8 +81,8 @@ def _months(now: dt.datetime, n: int = 12) -> List[str]:
 def history(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     """{months, current, series: {key: [last recorded point of each month]}, mtta, mttr, slaOnTargetPct}. "current" is the
     latest recorded point (the leader records one a day) — the page never recomputes the modules."""
+    from .events import changes, sla
     from .events import service as events
-    from .events import sla
     now = now or dt.datetime.utcnow()
     months = _months(now)
     since = vn_to_utc(dt.date.fromisoformat(months[0] + "-01"))
@@ -94,9 +94,11 @@ def history(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[st
             last[f"{to_vn_date(t):%Y-%m}"] = round(v, 1)
         series[key] = [last.get(m) for m in months]
         current[key] = round(pts[-1][1], 1) if pts else None
+    cf = {r["month"]: r for r in changes.failure_stats(db, 12, osc, now)["byMonth"]}
     st = {r["key"]: r for r in events.stats(db, 12, osc, now)["byMonth"]}
     return {"months": months, "labels": {k: {"label": v[0], "unit": v[1], "higherIsBetter": v[2]} for k, v in METRICS.items()},
             "current": current, "series": series,
             "mttaMin": [(st.get(m) or {}).get("mttaMin") for m in months], "mttrMin": [(st.get(m) or {}).get("mttrMin") for m in months],
             "incidents": [(st.get(m) or {}).get("incidents") or 0 for m in months],
-            "slaOnTargetPct": sla.on_target_by_month(db, months)}
+            "slaOnTargetPct": sla.on_target_by_month(db, months),
+            "changes": [cf[m]["changes"] for m in months], "changeFailPct": [cf[m]["pct"] for m in months]}
