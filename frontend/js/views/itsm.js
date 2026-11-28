@@ -265,7 +265,8 @@ function itsmAnnualHtml(d) {
 
 function itsmPlanHtml(d) {
   const fc = d.forecast, t = fc.totals, n = fc.node, p = d.inputs.params, admin = uiIsAdmin();
-  const names = fc.clusters.map(c => c.name);
+  const clusterOpts = (name, vc) => fc.clusters.map(c => `<option value="${esc(c.cluster)}" data-vc="${esc(c.vcenterKey)}"${name && c.cluster === name && (c.vcenterKey === (vc || '') || !vc && fc.clusters.filter(x => x.cluster === name).length === 1) ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
+  const unmatched = '<span class="muted-sub">chưa khớp cluster — chọn lại</span>';
   const rows = fc.clusters.map(c => `<tr><td><b>${esc(c.name)}</b><span class="muted-sub">${uiNumber(c.hosts)} host</span></td>
       <td class="num">${uiNumber(c.usedVcpu)} / ${uiNumber(c.usedRamGB)}</td>
       <td class="num">${itsmDelta(c.organicVcpu, '+')} / ${itsmDelta(c.organicRamGB, '+')}<span class="muted-sub">${uiNumber(c.organic.spanDays)} ngày lịch sử</span></td>
@@ -277,17 +278,17 @@ function itsmPlanHtml(d) {
       ${num('sockets', p.sockets, 'Socket / host')}${num('coresPerSocket', p.coresPerSocket, 'Core / socket')}${num('ramGB', p.ramGB, 'RAM / host (GB)')}
       ${num('unitPrice', p.unitPrice, `Đơn giá host (đ) ${uiInfo('Nếu giá host đã gồm license OEM thì để trống đơn giá license.', 'Đơn giá host')}`)}${num('targetPct', p.targetPct, 'Mục tiêu % ngưỡng')}
       ${num('vmwarePricePerCore', p.vmwarePricePerCore, 'Đơn giá VMware (đ / core)')}${num('windowsPricePerCore', p.windowsPricePerCore, 'Đơn giá Windows (đ / core)')}
-      <label class="field"><span>Cluster mặc định</span><select data-itsm-param="defaultCluster"${admin ? '' : ' disabled'}><option value="">Cluster lớn nhất</option>${names.map(c => `<option${c === p.defaultCluster ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <label class="field"><span>Cluster mặc định</span><select data-itsm-param="defaultCluster"${admin ? '' : ' disabled'}><option value="">Cluster lớn nhất</option>${clusterOpts(p.defaultCluster, p.defaultClusterVc)}</select>${fc.defaultClusterUnmatched ? unmatched : ''}</label>
       <label class="finding-filter-item"><input type="checkbox" data-itsm-param="windowsDatacenter"${p.windowsDatacenter ? ' checked' : ''}${admin ? '' : ' disabled'}><span>Tính Windows Server Datacenter</span></label>
       <label class="finding-filter-item"><input type="checkbox" data-itsm-param="useFactor"${p.useFactor ? ' checked' : ''}${admin ? '' : ' disabled'}><span>Nhân hệ số dùng thật / xin</span></label></div>`;
   const cell = (r, i, k, label, numeric) => admin
     ? `<input data-itsm-proj="${i}|${k}" value="${esc(r[k] === null || r[k] === undefined ? '' : r[k])}" aria-label="${label} dòng ${i + 1}"${numeric ? ' inputmode="decimal"' : ''}>`
     : esc(r[k] === null || r[k] === undefined ? '—' : String(r[k]));
-  const clusterCell = (r, i) => admin ? `<select data-itsm-proj="${i}|cluster" aria-label="Cluster dòng ${i + 1}"><option value="">Mặc định</option>${names.map(c => `<option${c === r.cluster ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>` : esc(r.cluster || 'Mặc định');
+  const clusterCell = (r, i) => admin ? `<select data-itsm-proj="${i}|cluster" aria-label="Cluster dòng ${i + 1}"><option value="">Mặc định</option>${clusterOpts(r.cluster, r.vcenterKey)}</select>` : esc(r.cluster || 'Mặc định');
   const projects = [...d.inputs.projects, ...(admin ? [{}] : [])];
   const projRows = projects.map((r, i) => `<tr><td>${cell(r, i, 'name', 'Dự án')}</td><td>${cell(r, i, 'department', 'Phòng ban')}</td><td>${clusterCell(r, i)}</td>
       <td>${cell(r, i, 'vms', 'Số VM', true)}</td><td>${cell(r, i, 'vcpu', 'vCPU', true)}</td><td>${cell(r, i, 'ramGB', 'RAM', true)}</td><td>${cell(r, i, 'diskGB', 'Disk', true)}</td></tr>`).join('');
-  const known = fc.known.map(k => `<tr><td>${esc(k.label)}</td><td>${uiTag(ITSM_KNOWN_SRC[k.source] || k.source)}</td><td>${esc(k.department || '—')}</td><td>${esc(k.cluster || '—')}</td>
+  const known = fc.known.map(k => `<tr><td>${esc(k.label)}</td><td>${uiTag(ITSM_KNOWN_SRC[k.source] || k.source)}</td><td>${esc(k.department || '—')}</td><td>${esc(k.cluster || '—')}${k.clusterUnmatched ? unmatched : ''}</td>
       <td class="num">${uiNumber(k.vcpu)} × ${uiNumber(k.factorVcpu, 2)} = ${uiNumber(k.vcpuNet, 1)}</td><td class="num">${uiNumber(k.ramGB)} × ${uiNumber(k.factorRamGB, 2)} = ${uiNumber(k.ramGBNet, 1)}</td></tr>`).join('');
   const recl = fc.reclaims.map(x => `<tr><td>${esc(x.label)}</td><td>${uiTag(x.decision === 'decommission' ? 'Thu hồi' : 'Giảm cấu hình')}</td><td>${esc(x.systemCode || '—')}</td>
       <td>${esc(x.cluster)}</td><td class="num">${uiNumber(x.vcpu)}</td><td class="num">${uiNumber(x.ramGB)}</td></tr>`).join('');
@@ -325,11 +326,14 @@ function itsmPlanHtml(d) {
 function itsmPlanBody(mount) {
   const params = {};
   mount.querySelectorAll('[data-itsm-param]').forEach(el => { params[el.dataset.itsmParam] = el.type === 'checkbox' ? el.checked : el.value.trim(); });
+  const dc = mount.querySelector('select[data-itsm-param="defaultCluster"]');
+  params.defaultClusterVc = dc && dc.value ? dc.selectedOptions[0].dataset.vc || '' : '';
   const rows = [];
   mount.querySelectorAll('[data-itsm-proj]').forEach(el => {
     const [i, k] = el.dataset.itsmProj.split('|');
     rows[i] = rows[i] || {};
     rows[i][k] = el.value.trim();
+    if (k === 'cluster') rows[i].vcenterKey = el.value ? el.selectedOptions[0].dataset.vc || '' : '';
   });
   return { params, projects: rows.filter(r => r && Object.values(r).some(v => v)) };
 }
@@ -344,7 +348,7 @@ async function itsmAnnualClick(e, mount) {
     const tb = e.target.closest('section').querySelector('tbody');
     const i = tb.querySelectorAll('tr').length;
     const tpl = tb.querySelector('tr:last-child');
-    tb.insertAdjacentHTML('beforeend', tpl.outerHTML.replaceAll(/data-itsm-proj="\d+\|/g, `data-itsm-proj="${i}|`).replaceAll(/ value="[^"]*"/g, ''));
+    tb.insertAdjacentHTML('beforeend', tpl.outerHTML.replaceAll(/data-itsm-proj="\d+\|/g, `data-itsm-proj="${i}|`).replaceAll(/(<input[^>]*?) value="[^"]*"/g, '$1'));
     return null;
   }
   if (e.target.closest('[data-itsm-save]')) {

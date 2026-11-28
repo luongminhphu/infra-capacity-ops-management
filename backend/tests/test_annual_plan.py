@@ -288,3 +288,98 @@ def test_license_amounts_snapshot_and_budget_line(db, monkeypatch):  # noqa: F81
     db.commit()
     got = {l.source: l.amount_net for l in db.query(BudgetPlanLine).filter_by(plan_id=plan.id)}
     assert got == {"capacity": nodes * 400_000_000, "license": lic["amount"]}
+
+
+# ---------------------------------------------------------------- forecast per (vCenter, cluster) pair (PR-F3)
+def _seed_clusters(db, now, spec, imported=False):
+    """spec: [(vcenter, cluster, hosts)]. Two ok runs per vCenter (100 days ago, now); used vCPU of every cluster 100 → 300."""
+    from app.models import ClusterAggregate, HostSnapshot, SnapshotRun, VmSnapshot
+    for vc in sorted({s[0] for s in spec}):
+        for days, used in ((100, 100), (0, 300)):
+            at = now - dt.timedelta(days=days, hours=1)
+            r = SnapshotRun(vcenter_key=vc, source="live", status="ok", started_at=at, finished_at=at)
+            db.add(r)
+            db.flush()
+            for _vc, cl, n in (s for s in spec if s[0] == vc):
+                db.add_all([HostSnapshot(run_id=r.id, vcenter_key=vc, cluster=cl, host=f"{cl}-{vc}-{i}", cores=32, ram_gb=512, captured_at=at)
+                            for i in range(n)])
+                db.add(VmSnapshot(run_id=r.id, vcenter_key=vc, cluster=cl, vm=f"vm-{cl}-{vc}", vcpu=used, ram_gb=used, is_powered_on=True, captured_at=at))
+                db.add(ClusterAggregate(run_id=r.id, vcenter_key=vc, cluster=cl, host_count=n, vm_count=1, total_cores=32 * n,
+                                        total_logical_cores=64 * n, total_ram_gb=512 * n, used_vcpu=used, used_ram_gb=used, captured_at=at))
+    if imported:                       # one manual import in the window: history labels change even with one vCenter
+        at = now - dt.timedelta(days=50)
+        r = SnapshotRun(vcenter_key=None, source="import", status="ok", started_at=at, finished_at=at)
+        db.add(r)
+        db.flush()
+        db.add(ClusterAggregate(run_id=r.id, vcenter_key=None, cluster="Legacy", host_count=1, vm_count=1, used_vcpu=5, used_ram_gb=5, captured_at=at))
+    db.commit()
+
+
+def test_forecast_keeps_same_named_clusters_apart(db):
+    from app.itsm import annual
+    now = dt.datetime.utcnow().replace(microsecond=0)
+    _seed_clusters(db, now, [("vc1", "PROD", 2), ("vc2", "PROD", 5)])
+    d = annual.build(db, now.year, now)
+    rows = {c["name"]: c for c in d["forecast"]["clusters"]}
+    assert sorted(rows) == ["PROD · vc1", "PROD · vc2"]
+    assert (rows["PROD · vc1"]["hosts"], rows["PROD · vc2"]["hosts"]) == (2, 5)
+    assert (rows["PROD · vc1"]["cluster"], rows["PROD · vc1"]["vcenterKey"]) == ("PROD", "vc1")
+    assert all(c["organicVcpu"] > 0 for c in rows.values())          # history found for each pair, not summed by name
+
+
+@pytest.mark.parametrize("imported", [False, True])
+def test_organic_growth_found_with_distinct_names(db, imported):
+    """Two vCenters (or one + an import): the history label carries the vCenter, the series must still be found."""
+    from app.itsm import annual
+    now = dt.datetime.utcnow().replace(microsecond=0)
+    _seed_clusters(db, now, [("vc1", "A", 3), ("vc2", "B", 3)] if not imported else [("vc1", "A", 3)], imported=imported)
+    d = annual.build(db, now.year, now)
+    a = next(c for c in d["forecast"]["clusters"] if c["name"] == "A")
+    assert a["organic"]["spanDays"] == 100
+    assert a["organicVcpu"] == pytest.approx(200 * 365 / 100, abs=0.1)       # 100 → 300 vCPU in 100 days, scaled to a year = 730
+
+
+def test_manual_projects_and_defaults_resolve_to_pairs(db):
+    from app.itsm import annual
+    now = dt.datetime.utcnow().replace(microsecond=0)
+    _seed_clusters(db, now, [("vc1", "A", 3), ("vc1", "PROD", 2), ("vc2", "PROD", 6)])
+    proj = lambda n, cl, vc="": {"name": n, "department": None, "cluster": cl, "vcenterKey": vc, "vms": 1, "vcpu": 10, "ramGB": 20, "diskGB": 0}  # noqa: E731
+    params = {**annual.DEFAULT_PARAMS, "useFactor": False, "defaultCluster": "PROD", "defaultClusterVc": "vc2"}
+    annual.save_inputs(db, now.year + 1, params, [proj("p-a", "A"), proj("p-dup", "PROD"), proj("p-pair", "PROD", "vc1"), proj("p-gone", "Z")], "t")
+    db.commit()
+    fc = annual.build(db, now.year, now)["forecast"]
+    by = {k["label"]: k for k in fc["known"]}
+    assert by["p-a"]["cluster"] == "A" and not by["p-a"]["clusterUnmatched"]
+    assert by["p-pair"]["cluster"] == "PROD · vc1" and not by["p-pair"]["clusterUnmatched"]
+    assert by["p-dup"]["cluster"] == "PROD · vc2" and by["p-dup"]["clusterUnmatched"]       # ambiguous name → default cluster, flagged
+    assert by["p-gone"]["cluster"] == "PROD · vc2" and by["p-gone"]["clusterUnmatched"]
+    assert fc["defaultCluster"] == "PROD · vc2" and fc["defaultClusterUnmatched"] is False
+    rows = {c["name"]: c for c in fc["clusters"]}
+    assert (rows["A"]["knownVcpu"], rows["PROD · vc1"]["knownVcpu"], rows["PROD · vc2"]["knownVcpu"]) == (10, 10, 20)
+
+
+def test_reclaim_only_frees_its_own_pair(db):
+    from app.cmdb.models import Ci
+    from app.itsm import annual
+    from app.owners.models import ReviewCampaign, ReviewItem
+    now = dt.datetime.utcnow().replace(microsecond=0)
+    _seed_clusters(db, now, [("vc1", "PROD", 2), ("vc2", "PROD", 2)])
+    ci = Ci(type="vm", name="vm-PROD-vc2", source_kind="vcenter", source_key="u2", status="active", first_seen=now, last_seen=now,
+            attrs=json.dumps({"vcenterKey": "vc2", "cluster": "PROD"}))
+    db.add(ci)
+    db.flush()
+    camp = ReviewCampaign(period_label="2026-H2", due_at=now.date())
+    db.add(camp)
+    db.flush()
+    db.add(ReviewItem(campaign_id=camp.id, ci_id=ci.id, vcenter_key="vc2", vm_name="vm-PROD-vc2", decision="decommission", decided_at=now))
+    db.commit()
+    rows = {c["name"]: c for c in annual.build(db, now.year, now)["forecast"]["clusters"]}
+    assert (rows["PROD · vc1"]["reclaimVcpu"], rows["PROD · vc2"]["reclaimVcpu"]) == (0, 300)
+
+
+def test_clean_inputs_keeps_vcenter_pair():
+    from app.itsm import annual
+    p, rows = annual.clean_inputs({"params": {"defaultCluster": "PROD", "defaultClusterVc": "vc2"},
+                                   "projects": [{"name": "x", "cluster": "PROD", "vcenterKey": "vc2"}, {"name": "y", "vcenterKey": "vc1"}]})
+    assert (p["defaultCluster"], p["defaultClusterVc"]) == ("PROD", "vc2")
+    assert [(r["cluster"], r["vcenterKey"]) for r in rows] == [("PROD", "vc2"), (None, "")]
