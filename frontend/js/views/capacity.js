@@ -24,19 +24,19 @@ function renderCapacityKpis() {
 
   const cards = [
     {
-      label: 'CPU — Tổng / Đã dùng / Còn trống', value: `${fmtInt(model.usedVcpu)} / ${fmtInt(model.totalLogicalCores)} <span class="mono" style="font-size:.6em;color:var(--text-secondary)">pCPU logic</span>`,
+      label: 'CPU — Đã dùng / Tổng', value: `${fmtInt(model.usedVcpu)} / ${fmtInt(model.totalLogicalCores)} <span class="mono" style="font-size:.6em;color:var(--text-secondary)">pCPU logic</span>`,
       sub: `Còn trống: ${fmtInt(model.freeLogicalCores)} pCPU (${fmtInt(model.totalCores)} core vật lý × HT${fmtNum(model.htFactor,0)}) · Overcommit ${fmtX(model.cpuOvercommit)}`,
       pct: model.cpuPct, status: cpuStatus,
       tip: `pCPU logic = core vật lý × hệ số Hyperthreading (HT${fmtNum(model.htFactor, 0)}). Overcommit = vCPU đã cấp ÷ pCPU logic. Thanh đo % của ngưỡng ${fmtX(appState.policy.cpuOvercommitMax)}: vạch mảnh 80 % bắt đầu THEO DÕI, vạch đậm 100 % là ngưỡng.`
     },
     {
-      label: 'RAM — Tổng / Đã dùng / Còn trống', value: `${fmtNum(model.usedRamGB,0)} / ${fmtNum(model.totalRamGB,0)} <span class="mono" style="font-size:.6em;color:var(--text-secondary)">GB</span>`,
+      label: 'RAM — Đã dùng / Tổng', value: `${fmtNum(model.usedRamGB,0)} / ${fmtNum(model.totalRamGB,0)} <span class="mono" style="font-size:.6em;color:var(--text-secondary)">GB</span>`,
       sub: `Còn trống: ${fmtNum(model.freeRamGB,0)} GB · Overcommit ${fmtX(model.ramOvercommit)}`,
       pct: model.ramPct, status: ramStatus,
       tip: `Overcommit RAM = RAM đã cấp cho VM ÷ RAM vật lý của host. Thanh đo % của ngưỡng ${fmtX(appState.policy.ramOvercommitMax)} (1,0 = không cấp vượt RAM).`
     },
     appState.policy.includeStorage ? {
-      label: 'Storage — Cấp phát / Đã dùng / Còn trống', value: `${fmtNum(model.usedStorageGB,0)} / ${fmtNum(model.provStorageGB,0)} <span class="mono" style="font-size:.6em;color:var(--text-secondary)">GB</span>`,
+      label: 'Storage — Đã dùng / Cấp phát', value: `${fmtNum(model.usedStorageGB,0)} / ${fmtNum(model.provStorageGB,0)} <span class="mono" style="font-size:.6em;color:var(--text-secondary)">GB</span>`,
       sub: `Còn trống: ${fmtNum(model.freeStorageGB,0)} GB`,
       pct: model.storagePct, status: dsStatus,
       tip: `Đã dùng ÷ dung lượng đã cấp phát. THEO DÕI từ ${fmtNum(appState.policy.dsWarn, 0)} %, CẢNH BÁO từ ${fmtNum(appState.policy.dsHigh, 0)} %, VƯỢT NGƯỠNG khi quá 100 %.`
@@ -182,7 +182,7 @@ function renderDashboardCharts() {
    ========================================================= */
 
 /* ---------- Compliance ---------- */
-const SEVERITY_LABEL = { critical:'Nghiêm trọng', warning:'Cảnh báo', info:'Thông tin' };   // same words as the PDF (SEVERITY_LABEL_VI)
+const SEVERITY_LABEL = { critical:'VƯỢT NGƯỠNG', warning:'THEO DÕI', info:'Thông tin' };   // web uses the 4-level words; info is a neutral tag
 
 function renderComplianceKpis() {
   const findings = buildComplianceFindings();
@@ -195,7 +195,7 @@ function renderComplianceKpis() {
   const box = $('#complianceKpis');
   box.className = 'kpi-strip-wrap';
   box.innerHTML = uiKpiStrip([
-    { label: 'Tổng phát hiện', valueHtml: `<span class="${crit ? 'tone-crit' : warn ? 'tone-warn' : ''}">${fmtInt(findings.length)}</span>`, sub: `Nghiêm trọng ${crit} · Cảnh báo ${warn} · Thông tin ${info}` },
+    { label: 'Tổng phát hiện', valueHtml: `<span class="${crit ? 'tone-crit' : warn ? 'tone-warn' : ''}">${fmtInt(findings.length)}</span>`, sub: `Vượt ngưỡng ${crit} · Theo dõi ${warn} · Thông tin ${info}` },
     { label: 'Host CPU / RAM vượt ngưỡng', value: String((byType.host_cpu || 0) + (byType.host_ram || 0)), sub: 'Mức dùng của host vượt ngưỡng cấu hình' },
     { label: 'Cluster vượt ngưỡng overcommit', value: String((byType.overcommit_cpu || 0) + (byType.overcommit_ram || 0)), sub: 'vCPU:pCPU hoặc vRAM:pRAM vượt ngưỡng' },
     { label: 'VM cần rà soát', value: String((byType.vm_idle || 0) + (byType.vm_off || 0) + (byType.vm_overprovision || 0)), sub: 'Idle lâu, tắt lâu hoặc cấp dư vCPU' },
@@ -238,7 +238,7 @@ function cpRenderDetail(rows) {
   if (!f) { box.innerHTML = uiEmpty('Chọn một phát hiện ở danh sách bên trái.'); return; }
   const entity = /^host_/.test(f.type) ? uiEntityLink('host', f.entity, f.vcenterKey) : /^vm_/.test(f.type) ? uiEntityLink('vm', f.entity, f.vcenterKey) : `<b>${esc(f.entity)}</b>`;
   box.innerHTML = `
-    <div class="hm-d-top">${uiPill(CP_TONE[f.severity], SEVERITY_LABEL[f.severity])}<h3>${esc(f.typeLabel)}: ${esc(f.entity)}</h3></div>
+    <div class="hm-d-top">${f.severity === 'info' ? uiTag(SEVERITY_LABEL.info) : uiPill(CP_TONE[f.severity], SEVERITY_LABEL[f.severity])}<h3>${esc(f.typeLabel)}: ${esc(f.entity)}</h3></div>
     <div class="hm-d-meta"><span>Mã đối soát <code>${esc(f.code)}</code></span>${/^vm_/.test(f.type) ? `<span class="mono">IP ${esc(f.ip || '—')}</span>` : ''}<span>Cluster ${esc(f.cluster || '—')}</span>${f.vcenterKey ? `<span>${esc(f.vcenterKey)}</span>` : ''}</div>
     <div class="hm-d-sec"><h4>Nên làm gì</h4><p>${esc(f.recommendation)}</p></div>
     <div class="hm-d-sec"><h4>Chỉ số</h4><p class="mono">${esc(f.metric)}</p></div>

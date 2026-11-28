@@ -393,6 +393,7 @@ async function runSizing(btn, scroll = true) {
 }
 
 /* ---------- Existing-cluster absorption check ---------- */
+const SIZING_ABSORB_LABEL = { ok: 'Hấp thụ được', warn: 'Sát ngưỡng', bad: 'Cảnh báo', crit: 'Vượt ngưỡng', na: 'Không đủ dữ liệu' };
 function sizingAbsorptionRows(demand) {
   if (!appState.hosts || !appState.hosts.length) return [];
   const groups = buildClusterGroups();
@@ -410,8 +411,7 @@ function sizingAbsorptionRows(demand) {
       const cpuPct = without(h => h.cores).cpuPct, ramPct = without(h => h.ramGB).ramPct;
       n1 = { cpuPct, ramPct, ok: cpuPct <= 100 && ramPct <= 100 };
     }
-    const worst = Math.max(after.cpuPct || 0, after.ramPct || 0);
-    const cls = worst > 100 ? 'crit' : worst > 80 ? 'warn' : 'ok';
+    const cls = combineStatus(getStatusForPct(after.cpuPct, 80, 100), getStatusForPct(after.ramPct, 80, 100)).cls;
     // Headroom left after absorbing: how many more project-average VMs fit under 80% of the policy ceiling.
     let extraAvgVms = null;
     if (demand.avgVcpu > 0 && demand.avgRamGB > 0 && isFinite(after.cpuPct) && isFinite(after.ramPct)) {

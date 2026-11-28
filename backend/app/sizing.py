@@ -266,6 +266,10 @@ def _cost_of(r: Dict[str, Any], basis: str) -> float:
     return float((r.get("advisory") or {}).get("license", {}).get("coresTotal") or 0)
 
 
+def _no_fit(r: Dict[str, Any]) -> bool:
+    return bool(((r.get("advisory") or {}).get("numa") or {}).get("noFit"))
+
+
 def _is_tight(r: Dict[str, Any], params: "SizingParams") -> bool:
     run = ((r.get("advisory") or {}).get("runway") or {}).get("extraGrowthPct")
     low = getattr(params.advisory, "low_runway_pct", 10.0)
@@ -280,11 +284,13 @@ def _rank_key(r: Dict[str, Any], params: "SizingParams", basis: str):
     cost = _cost_of(r, basis) if r["hostsTotal"] else float("inf")
     tight = 1 if _is_tight(r, params) else 0
     score = -((r.get("advisory") or {}).get("scoreTotal") or 0)
+    # A profile that cannot hold the largest VM on one host is never preferred over one that can.
+    no_fit = 1 if _no_fit(r) else 0
     if params.optimize_for == "cost":
-        return (cost, hosts, tight, score)
+        return (no_fit, cost, hosts, tight, score)
     # Safety before price: among options with the same host count, one that sits at the limit
     # (no headroom after losing a host) is never preferred just because it is cheaper.
-    return (hosts, tight, cost, score)
+    return (no_fit, hosts, tight, cost, score)
 
 
 STD_CORES = [8, 12, 16, 24, 32, 48, 64, 96, 128]
@@ -296,7 +302,7 @@ def _ram_label(gb: float) -> str:
 
 
 def _suggest_variants(best_profile: HostProfile, best: Dict[str, Any], profiles: List[HostProfile],
-                      demand: Dict[str, Any], params: "SizingParams") -> List[Dict[str, Any]]:
+                      demand: Dict[str, Any], params: "SizingParams", vms: List[VmSpec]) -> List[Dict[str, Any]]:
     """Reference options the customer usually asks about: fewer cores per CPU when CPU is
     largely idle (licence is per core), and more RAM per host when the pick has no headroom."""
     out: List[Dict[str, Any]] = []
@@ -308,6 +314,9 @@ def _suggest_variants(best_profile: HostProfile, best: Dict[str, Any], profiles:
             return
         r = size_profile(prof, demand, params)
         if not r["hostsTotal"] or not r["failure"]["ok"] or r["failure"].get("atLimit"):
+            return
+        from . import sizing_advisory
+        if sizing_advisory._numa(r["profile"], vms, params)["noFit"]:
             return
         if must_keep_hosts and r["hostsTotal"] > best["hostsTotal"]:
             return
@@ -357,7 +366,7 @@ def build_sizing(vms: List[VmSpec], params: SizingParams, profiles: List[HostPro
 
     best = results[best_idx] if best_idx is not None else None
     if best is not None and params.suggest_variants:
-        variants = _suggest_variants(profiles[best_idx], best, profiles, demand, params)
+        variants = _suggest_variants(profiles[best_idx], best, profiles, demand, params, vms)
         if variants:
             sizing_advisory.annotate_results(variants, vms, params, demand, ref_rows=results)
             for v in variants:
@@ -482,6 +491,10 @@ def _recommendation_text(demand: Dict[str, Any], params: SizingParams, best: Opt
     if not best or not demand["vmCount"]:
         return {"headline": "Chưa có VM nào trong danh sách yêu cầu.", "detail": "", "why": ""}
     p = best["profile"]
+    if _no_fit(best):
+        return {"headline": "Không profile nào chứa được VM lớn nhất trên một host.",
+                "detail": f"Cấu hình gần nhất ({p['name']}) vẫn có VM vượt dung lượng khả dụng của một host: "
+                          f"{', '.join(best['advisory']['numa']['noFit'][:3])}. Chọn host lớn hơn hoặc giảm cấu hình VM.", "why": ""}
     headline = (
         f"Đề xuất {_fmt_int(best['hostsTotal'])} host {p['name']} ({_fmt_int(p['cores'])} core · {_fmt_int(p['ramGB'])} GB RAM mỗi host) "
         f"cho {_fmt_int(demand['vmCount'])} VM ({_fmt_int(demand['vcpu'])} vCPU · {_fmt_int(demand['ramGB'])} GB RAM · {_tib(demand['diskGB'])} dữ liệu)."

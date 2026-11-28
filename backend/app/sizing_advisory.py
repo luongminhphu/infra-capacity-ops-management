@@ -723,7 +723,7 @@ def next_steps(demand, params, best, n_findings_crit: int) -> List[Dict[str, str
         {"phase": "1. Thống nhất yêu cầu", "when": "Tuần 1",
          "what": f"Rà soát danh sách {vn_num(demand['vmCount'])} VM và các giả định (tỷ lệ chia sẻ, tăng trưởng {vn_g(params.growth_pct)}%, dự phòng N+{params.redundancy}) với khách hàng."},
         {"phase": "2. Chốt cấu hình & báo giá", "when": "Tuần 2",
-         "what": f"Hoàn thiện cấu hình {best['hostsTotal']} host {p['name']}, gửi báo giá gồm phần cứng, license, bảo hành, dịch vụ triển khai và TCO {params.horizon_years} năm."},
+         "what": f"Hoàn thiện cấu hình {best['hostsTotal']} host {p['name']}, gửi báo giá gồm phần cứng, license, bảo hành, dịch vụ triển khai và TCO {best['advisory']['costs']['years']} năm."},
         {"phase": "3. Phê duyệt", "when": "Tuần 3–4", "what": "Khách hàng phê duyệt phương án và ngân sách; báo cáo này dùng làm thuyết minh kỹ thuật."},
         {"phase": "4. Triển khai", "when": "Sau khi giao thiết bị",
          "what": f"Lắp đặt, cấu hình cụm {pf['label']}: {pf['ha']}, {pf['balancer']} (kèm {pf['anti_affinity']}), {pf['cpu_compat']}, "

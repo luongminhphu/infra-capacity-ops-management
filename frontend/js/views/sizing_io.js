@@ -94,7 +94,7 @@ function refreshSizingPdfOptions() {
     const g = 1 + Math.max(0, cleanNum(sizingState().params.growth_pct)) / 100;
     rows = sizingAbsorptionRows({ vcpuPlanned: t.vcpu * g, ramPlannedGB: t.ram * g, avgVcpu: t.count ? t.vcpu / t.count : 0, avgRamGB: t.count ? t.ram / t.count : 0 });
   } catch (_) { rows = []; }
-  const label = a => `${a.name} — ${a.cls === 'ok' ? 'hấp thụ được' : a.cls === 'warn' ? 'sát ngưỡng' : 'vượt ngưỡng'}${a.n1 ? (a.n1.ok ? ', N+1 đạt' : ', mất N+1') : ''}`;
+  const label = a => `${a.name} — ${SIZING_ABSORB_LABEL[a.cls].toLowerCase()}${a.n1 ? (a.n1.ok ? ', N+1 đạt' : ', mất N+1') : ''}`;
   sel.innerHTML = `<option value="">Tự chọn cluster phù hợp nhất</option>` + rows.map(a => `<option value="${esc(a.name)}">${esc(label(a))}</option>`).join('');
   if (rows.some(a => a.name === prev)) sel.value = prev;
   const hint = $('#szPdfClusterHint');

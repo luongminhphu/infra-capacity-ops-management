@@ -166,7 +166,7 @@ def _existing_table(existing: List[Dict[str, Any]], policy_txt: str, highlight: 
     show_spare = any(e.get("extraAvgVms") is not None for e in existing)
     for e in existing:
         cls = e.get("cls") or "na"
-        label = {"ok": "Hấp thụ được", "warn": "Sát ngưỡng", "crit": "Vượt ngưỡng"}.get(cls, "—")
+        label = {"ok": "Hấp thụ được", "warn": "Sát ngưỡng", "bad": "Cảnh báo", "crit": "Vượt ngưỡng"}.get(cls, "—")
         n1 = e.get("n1CpuPct")
         n1_txt = (f"{fmt_pct(e.get('n1CpuPct'), 0)} / {fmt_pct(e.get('n1RamPct'), 0)} " + (_pill("Đạt", "ok") if e.get("n1Ok") else _pill("Không", "crit"))) if n1 is not None else "—"
         is_target = bool(highlight) and e["name"] == highlight

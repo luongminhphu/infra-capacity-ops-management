@@ -57,7 +57,7 @@ function renderSizingResult(result, payload, scroll = true) {
         <td class="num">${fmtPct(a.before.cpuPct)} → <b>${fmtPct(a.after.cpuPct)}</b></td>
         <td class="num">${fmtPct(a.before.ramPct)} → <b>${fmtPct(a.after.ramPct)}</b></td>
         <td class="num">${a.n1 ? `${fmtPct(a.n1.cpuPct)} / ${fmtPct(a.n1.ramPct)} ${a.n1.ok ? uiPill('ok', 'Đạt') : uiPill('crit', 'Không')}` : '—'}</td>
-        <td>${uiPill(a.cls, a.cls === 'ok' ? 'Hấp thụ được' : a.cls === 'warn' ? 'Sát ngưỡng' : 'Vượt ngưỡng')}</td>
+        <td>${uiPill(a.cls, SIZING_ABSORB_LABEL[a.cls])}</td>
       </tr>`).join('');
     absorbHtml = `
       <div class="sz-section-title">Hạ tầng hiện hữu có hấp thụ được không?</div>

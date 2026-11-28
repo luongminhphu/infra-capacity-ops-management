@@ -492,7 +492,9 @@ team Infra cần đề xuất số lượng và cấu hình máy chủ vật lý
   → hiệu suất dùng cao nhất. Ô số liệu nêu nhu cầu trước/sau tăng trưởng và **dung lượng SAN cần cấp**
   (đã gồm overhead). Khối **Hạ tầng hiện hữu có hấp thụ được không?** đưa toàn bộ nhu cầu vào từng
   cluster đang có (dữ liệu vCenter hiện tại), tính % ngưỡng trước → sau và N+1, kết luận có thể chưa
-  cần mua host hay bắt buộc bổ sung.
+  cần mua host hay bắt buộc bổ sung. Mức từng cluster theo 4 mức như nơi khác (≥ 80 % THEO DÕI, ≥ 100 % CẢNH BÁO, > 100 % VƯỢT NGƯỠNG).
+  Profile có VM không vừa một host (vượt core / RAM khả dụng) không bao giờ là phương án **Đề xuất**; nếu mọi profile đều không vừa,
+  kết luận ghi “Không profile nào chứa được VM lớn nhất”. Chữ “TCO N năm” theo đúng số năm TCO của bảng chi phí.
 - **Phân tích tư vấn** (`backend/app/sizing_advisory.py`, trả về trong khối `analysis` của `/api/sizing/calc`):
   - *Workload*: phân bố VM theo T-shirt size (S/M/L/XL/XXL), tỷ lệ GB RAM / vCPU → đặc tính compute /
     cân bằng / memory-intensive, nhóm VM chiếm tài nguyên lớn nhất (Pareto 80% RAM), VM lớn nhất, nhận diện
@@ -1839,7 +1841,10 @@ Kỹ thuật, trang Compliance và file CSV export; mã không đổi giữa cá
   severity critical (tối đa 8, phần còn lại ghi "+n"); bảng "Compliance Findings đầy đủ" của Báo
   cáo Kỹ thuật có cùng cột Mã và đủ mọi severity.
 - Trên web, bấm vào mã trong trang Điều hành sẽ chuyển sang trang Compliance và lọc theo
-  mã đó; ô tìm kiếm Compliance cũng nhận mã đối soát.
+  mã đó; ô tìm kiếm Compliance cũng nhận mã đối soát, tên, cluster, loại và **IP của VM**.
+- **Mức của phát hiện trên web** theo 4 mức: nghiêm trọng = VƯỢT NGƯỠNG, cảnh báo = THEO DÕI, thông tin = nhãn trung tính (PDF giữ
+  chữ Nghiêm trọng / Cảnh báo / Thông tin). Loại host đọc “Host CPU / RAM sát / vượt ngưỡng”. Bộ lọc **Host** của thanh Phạm vi áp cho
+  Phát hiện: phát hiện host theo host, phát hiện VM theo host đang chạy VM, phát hiện cluster khi cluster chứa host đó.
 - **Cluster theo (vCenter, cluster).** Hai cluster cùng tên ở hai vCenter (vd `DR-CLUSTER` ở vc1 và vc2) là hai dòng riêng ở mọi
   phép gom capacity (Tổng quan, Phát hiện, N+1, Inbox, PDF, bảng hấp thụ Sizing, Quy hoạch, Mô phỏng, Điều hành); tên trùng hiện
   dạng “DR-CLUSTER · vc1”. Bộ lọc Phạm vi vẫn chọn theo tên (lấy cả hai vCenter). Mã `CCPU` / `CRAM` của cluster đổi một lần
