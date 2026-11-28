@@ -166,6 +166,7 @@ class Settings(BaseSettings):
     # ---- MCP server (read-only app logs & performance for an AI client) ----
     mcp_enabled: bool = Field(default=False)
     mcp_token_max_days: int = Field(default=180)
+    mcp_infra_tools: bool = Field(default=False)    # infrastructure data tools (ico_infra_*, …): off until an admin turns them on
     mcp_mask_hosts: bool = Field(default=True)      # mask IPs / FQDNs in logs returned to the AI
     mcp_allowed_origins: str = Field(default="")    # browser Origins allowed to call /mcp (none by default)
     mcp_rate_per_minute: int = Field(default=120)

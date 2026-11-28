@@ -65,7 +65,8 @@ TOOLS += [
     {"name": "he_thong", "description": "Hệ thống nghiệp vụ & owner: tìm theo tên / mã / dự án / phòng ban, hoặc theo tên VM (owner của VM). "
                                        "Trả owner, backup, support, mức quan trọng, môi trường, số VM.",
      "input_schema": {"type": "object", "properties": {"q": {"type": "string", "description": "Tên / mã hệ thống, dự án hoặc phòng ban"},
-                                                       "vm": {"type": "string", "description": "Tên VM cần biết thuộc hệ thống nào"}}}},
+                                                       "vm": {"type": "string", "description": "Tên VM cần biết thuộc hệ thống nào"},
+                                                       "ci_id": {"type": "integer", "description": "Id CI của VM (từ ci_lookup)"}}}},
     {"name": "trang_thai_nguon", "description": "Trạng thái kết nối của mọi nguồn dữ liệu (vCenter / Proxmox / Nutanix, NetBackup, storage, "
                                                "Dell OME, IPAM): ok / dữ liệu cũ / lỗi / chưa đồng bộ, lần thành công gần nhất.",
      "input_schema": {"type": "object", "properties": {}}},
@@ -197,12 +198,13 @@ class Toolbox:
         ci_id = a.get("id")
         if not isinstance(ci_id, int) or isinstance(ci_id, bool):
             raise ValueError("id phải là số nguyên")
-        r = cq.impact(self.db, self.user, ci_id, "up" if a.get("direction") == "up" else "down")
+        depth = a.get("depth") if isinstance(a.get("depth"), int) and not isinstance(a.get("depth"), bool) else 4
+        r = cq.impact(self.db, self.user, ci_id, "up" if a.get("direction") == "up" else "down", depth)
         for it in r["items"][:MAX_LIST]:
             self._note_ci(it)
         return {"goc": {"loai": r["root"]["type"], "ten": r["root"]["name"]}, "huong": r["direction"], "tong": r["total"],
                 "theo_loai": r["counts"], "ghep_theo_ten": r["weak"],
-                "doi_tuong": [{"loai": it["type"], "ten": it["name"], "tang": it["level"], "ghep_theo_ten": it["weak"]}
+                "doi_tuong": [{"id": it["id"], "loai": it["type"], "ten": it["name"], "tang": it["level"], "ghep_theo_ten": it["weak"]}
                               for it in r["items"][:MAX_LIST]], "rut_gon": r["truncated"] or r["total"] > MAX_LIST}
 
     def viec_can_lam(self, a):
@@ -238,16 +240,19 @@ class Toolbox:
 
     def he_thong(self, a):
         from .owners import service as owners
-        vm = _str(a.get("vm"), 255)
-        if vm:
+        vm, ci_id = _str(a.get("vm"), 255), a.get("ci_id")
+        if vm or (isinstance(ci_id, int) and not isinstance(ci_id, bool)):
             from .cmdb.models import Ci
-            cis = self.db.query(Ci).filter(Ci.type == "vm", Ci.status == "active", Ci.name.ilike(vm)).limit(5).all()
+            from .shared.text import like_pattern
+            qry = self.db.query(Ci).filter(Ci.type == "vm", Ci.status == "active")
+            qry = qry.filter(Ci.id == ci_id) if vm == "" else qry.filter(Ci.name.ilike(like_pattern(vm)[1:-1], escape="\\"))
+            cis = qry.limit(5).all()
             if not cis:
-                return {"loi": f"Không có VM tên {vm} trong sổ CI."}
+                return {"loi": f"Không có VM {vm or ci_id} trong sổ CI."}
             out = []
             for c in cis:
                 self._note("vm", c.name)
-                out.append({"vm": c.name, "he_thong": owners.system_of_vm(self.db, c.id)})
+                out.append({"ci_id": c.id, "vm": c.name, "he_thong": owners.system_of_vm(self.db, c.id)})
             return {"vm": out}
         q = _str(a.get("q"), 80)
         rows = owners.listing(self.db, q).limit(MAX_LIST + 1).all()

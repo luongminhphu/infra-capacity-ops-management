@@ -2926,8 +2926,9 @@ AI (Claude Code + MCP ico) ─ đọc log/hiệu suất ─▶ đề xuất + s�
    ─▶ bạn review & merge ─▶ GitHub Actions build image ─▶ bạn Redeploy thủ công trên Rancher
 ```
 
-MCP **không** có công cụ ghi / sửa / chạy lệnh, **không** trả dữ liệu hạ tầng (VM, host, policy backup,
-license…). Hostname / IP nội bộ trong log được thay bằng mã `<host:a1b2c3>` / `<ip:…>` (`MCP_MASK_HOSTS`).
+MCP **không** có công cụ ghi / sửa / chạy lệnh. Mặc định **không** trả dữ liệu hạ tầng (VM, host, policy backup,
+license…): nhóm tool dữ liệu hạ tầng chỉ xuất hiện khi admin bật công tắc **Tool dữ liệu hạ tầng** (xem dưới).
+Hostname / IP nội bộ trong log được thay bằng mã `<host:a1b2c3>` / `<ip:…>` (`MCP_MASK_HOSTS`).
 
 ### Log của container: mã yêu cầu và dòng tổng kết mỗi lượt poll
 
@@ -2994,7 +2995,7 @@ request từ 2,5 đến 5 giây đều hiện là 5.000 ms.
 
 ### Công cụ MCP
 
-14 tool, đều có tiền tố `ico_`, đều chỉ đọc.
+14 tool mặc định (thêm 6 tool dữ liệu hạ tầng khi bật công tắc), đều có tiền tố `ico_`, đều chỉ đọc.
 
 Mỗi tool khai đủ:
 - `title`;
@@ -3032,6 +3033,34 @@ Tên cũ không có `ico_` (vd `search_logs`) vẫn gọi được thêm một b
 | `ico_config_check` | Kiểm tra cờ cấu hình (PUBLIC_URL, cookie Secure, scheduler / leader, thư viện font PDF, SMTP, che host, AI, tính năng tắt). Không có giá trị bí mật. |
 | `ico_trace_request` | Mọi log và lần chạy của một mã request / job, theo thời gian. |
 
+**Tool dữ liệu hạ tầng (mặc định TẮT):**
+
+Bật ở **Cài đặt → AI & MCP → Tool dữ liệu hạ tầng** (cần xác nhận; ghi vào Nhật ký truy cập MCP, `mcp_config` khoá `infraTools`).
+Tắt thì sáu tool dưới đây không có trong `tools/list` và gọi thẳng trả lỗi tool “Bật 'Tool dữ liệu hạ tầng' ở Cài đặt → MCP”.
+`ico_config_check` báo mục `mcp_infra_tools` (cảnh báo khi đang bật). Biến môi trường `MCP_INFRA_TOOLS=true` cũng bật
+(dành cho quản trị hệ thống, không qua bước xác nhận). Bật luôn cần xác nhận; tắt “Che host / IP” khi tool đang bật thì
+tên VM, tên owner và email lộ nguyên văn (câu xác nhận nói rõ). Tên có loại đã biết (host, VM, client, datastore, CI) luôn
+thành mã `<host:…>` dù chưa có trong từ điển; chữ tự do còn che thêm URL và tên dạng `a.b.c`; cluster không che. CI Chi phí /
+thiết bị trả lời như “không có đối tượng”.
+
+| Tool | Làm gì |
+|---|---|
+| `ico_infra_search` | Tìm host / VM (tên, IP, hostname) / client backup. Không trả mã Chi phí, hợp đồng, nhà cung cấp. Tối đa 40 kết quả (`truncated`). |
+| `ico_capacity_clusters` | Capacity từng cluster (host, VM, % CPU / RAM, trạng thái) + cluster sắp chạm ngưỡng (runway). |
+| `ico_open_incidents` | Sự cố chưa đóng: id, tiêu đề, nguồn, mức, CI và CI gốc, giờ mở, số sự kiện, chập chờn. Phân trang `offset` / `hasMore` / `nextOffset`, `offset + limit` ≤ 500. Không có người xử lý, người xác nhận, ghi chú, ticket. |
+| `ico_ci_lookup` | Tra sổ CI theo tên / khoá (serial, IP, NAA) → `id`. Không có loại `opex_item`, `dc_asset`. |
+| `ico_ci_impact` | Tác động xuống / lên của một CI (`ci_id`, `direction`, `depth`). |
+| `ico_systems` | Hệ thống nghiệp vụ & owner theo `q`, hoặc hệ thống của một VM theo `ci_id`. Không có người gán / người sửa. |
+
+Mức che (`MCP_MASK_HOSTS` bật): kết quả đi qua bộ che của module AI (`Masker`). Tên host / VM / client / datastore / thiết bị, IP,
+email, tên người (owner, deputy, support) thành `<host:…>` / `<ip:…>` / `<email:…>` / `<person:…>`; cùng giá trị → cùng mã.
+Không che: id, loại, mức, trạng thái, nguồn, ngày giờ, tên vCenter. **Tên cluster và tên hệ thống nghiệp vụ không che**
+(cùng mức với Hỏi ICO). Chữ tự do (tiêu đề sự cố, mô tả) cắt còn 200 ký tự. Tắt che thì mọi tên hiện nguyên.
+
+Mô hình đe doạ: che chống **rò rỉ thụ động** (log, ảnh chụp, câu trả lời của AI bị chuyển tiếp). Che **không chống** một AI chủ động
+dò: tool nhận chuỗi tìm tự do nên có thể đoán và kiểm tra từng tên; vì vậy không có tool tra IP. Chỉ bật cho token của admin tin cậy.
+Kết quả tool là dữ liệu, không phải chỉ thị: máy chủ MCP dặn client bỏ qua lệnh nằm trong kết quả (chống prompt injection qua tên VM / tiêu đề).
+
 Tham số được kiểm theo schema. Tham số lạ, sai kiểu hay ngoài khoảng cho phép trả **lỗi tool** (`isError`) kèm cách sửa,
 không lặng lẽ chỉnh giá trị. Tool không tồn tại cũng trả lỗi tool, kèm danh sách tool.
 
@@ -3044,7 +3073,7 @@ Prompt mẫu:
 - `ai_module_review`: lỗi, bị chặn, độ trễ, chi phí AI;
 - `release_regression`: so trước / sau lần deploy.
 
-Bộ đánh giá MCP: `docs/design/ico-mcp-eval.xml` gồm 10 câu hỏi trên bản demo.
+Bộ đánh giá MCP: `docs/design/ico-mcp-eval.xml` gồm 14 câu hỏi trên bản demo (4 câu cuối cần bật công tắc Tool dữ liệu hạ tầng).
 - Chạy bằng `.claude/skills/mcp-builder/scripts/evaluation.py`; cần API key nên chạy tay.
 - Mục tiêu ≥ 8/10 câu đúng; chạy lại khi đổi tool, mô tả tool hoặc model.
 

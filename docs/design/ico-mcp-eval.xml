@@ -1,5 +1,5 @@
 <!--
-  Evaluation of the ICO MCP server (skill mcp-builder, Phase 4) — 10 read-only questions that need several ico_* tools.
+  Evaluation of the ICO MCP server (skill mcp-builder, Phase 4) — 14 read-only questions (the last 4 need the infrastructure data tools switched on) that need several ico_* tools.
   Data: the demo started by .claude/skills/web-layout/scripts/run_demo.sh (2 demo vCenters vc1 / vc2, 1 demo NetBackup
   "demo", poll every 60 min), after its first poll round. Answers are deterministic for that demo.
   Run (needs an Anthropic API key and an MCP token of the demo, see docs/huong-dan-chi-tiet.md "AI / MCP server"):
@@ -48,5 +48,22 @@
   <qa_pair>
     <question>Every scheduler round stores one record per step. How many sources did the most recent poll round attempt?</question>
     <answer>3</answer>
+  </qa_pair>
+  <!-- The next four need the infrastructure data tools: Settings → MCP → "Tool dữ liệu hạ tầng" on (host masking on is fine: answers are numbers / cluster names). -->
+  <qa_pair>
+    <question>How many clusters does the capacity overview of ICO list?</question>
+    <answer>3</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Which cluster holds the most VMs according to the capacity overview? Answer with the cluster name only.</question>
+    <answer>PROD-CLUSTER-A</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>How many open (not resolved) incidents have the level bad? Give the number only.</question>
+    <answer>11</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>How many VMs belong to the business system with code SYS-0001?</question>
+    <answer>4</answer>
   </qa_pair>
 </evaluation>

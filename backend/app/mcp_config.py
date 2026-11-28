@@ -23,12 +23,14 @@ FIELDS: Dict[str, Tuple[str, str, int, int]] = {
     "enabled": ("mcp_enabled", "bool", 0, 1),
     "tokenMaxDays": ("mcp_token_max_days", "int", 1, 365),
     "maskHosts": ("mcp_mask_hosts", "bool", 0, 1),
+    "infraTools": ("mcp_infra_tools", "bool", 0, 1),
     "ratePerMinute": ("mcp_rate_per_minute", "int", 10, 1000),
     "allowedOrigins": ("mcp_allowed_origins", "origins", 0, 0),
 }
 _ORIGIN = re.compile(r"^https?://[a-z0-9.-]+(:\d{1,5})?$", re.I)
 MAX_ORIGINS = 10
 LABELS = {"enabled": "Bật MCP", "tokenMaxDays": "Hạn token tối đa", "maskHosts": "Che host / IP",
+          "infraTools": "Tool dữ liệu hạ tầng",
           "ratePerMinute": "Giới hạn yêu cầu / phút", "allowedOrigins": "Origin"}
 
 
@@ -37,6 +39,7 @@ class McpConfig:
     enabled: bool
     token_max_days: int
     mask_hosts: bool
+    infra_tools: bool
     rate_per_minute: int
     allowed_origins: Tuple[str, ...]
     saved: Tuple[str, ...]          # keys whose value comes from the UI (the others: environment)
@@ -108,6 +111,7 @@ def current(db: Optional[Session] = None) -> McpConfig:
                 pass
         vals[key] = _env(key)
     return McpConfig(enabled=bool(vals["enabled"]), token_max_days=int(vals["tokenMaxDays"]), mask_hosts=bool(vals["maskHosts"]),
+                     infra_tools=bool(vals["infraTools"]),
                      rate_per_minute=int(vals["ratePerMinute"]), allowed_origins=tuple(vals["allowedOrigins"]), saved=tuple(saved))
 
 

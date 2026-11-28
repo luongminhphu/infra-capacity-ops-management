@@ -1,7 +1,7 @@
 """MCP tools added by review phase B (docs/design/ico-ai-mcp-review.md §4.1): the state of the whole app for an
 admin's AI client — sources, background runs, data freshness, the AI module, configuration, one request end to end.
 
-Same rules as mcp_server: read only, aggregated numbers, no infrastructure inventory, no secrets, no user names
+Same rules as mcp_server: read only, aggregated numbers, no infrastructure inventory (that is mcp_infra.py, opt-in), no secrets, no user names
 (AI runs show a short hash per user), host names / IPs masked (MCP_MASK_HOSTS)."""
 import ctypes.util
 import datetime as dt
@@ -219,6 +219,10 @@ def tool_config_check(db: Session, args: Dict[str, Any]) -> Dict[str, Any]:
     m = mcp_config.current(db)
     checks.append(_check("mcp_mask_hosts", m.mask_hosts, "host names / IPs masked in MCP output" if m.mask_hosts
                          else "MCP_MASK_HOSTS off: internal names reach the AI client"))
+    checks.append(_check("mcp_infra_tools", not m.infra_tools,
+                         "infrastructure data tools are off" if not m.infra_tools else
+                         "infrastructure data tools are ON: VM / host / incident / system data reaches the AI client"
+                         + (" (names masked)" if m.mask_hosts else " (NOT masked)")))
     from . import ai_platform
     from .shared import ai_transport
     cfg = ai_platform.config(db)

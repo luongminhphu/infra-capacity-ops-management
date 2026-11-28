@@ -198,6 +198,10 @@ class Masker:
         self.back[tok] = value
         return tok
 
+    def token(self, kind: str, value: str) -> str:
+        """Public form of the stable tag for one value (a name whose type the caller already knows)."""
+        return self._token(kind, value)
+
     def _mask_str(self, s: str) -> str:
         s = _EMAIL.sub(lambda m: self._token("email", m.group(0)), s)        # owners / support contacts: personal data
         s = _IPV4.sub(lambda m: self._token("ip", m.group(0)), s)

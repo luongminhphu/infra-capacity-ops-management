@@ -1,7 +1,7 @@
 """Read side of the CI registry for the API and (later) Hỏi ICO — always with the caller's features and roles:
 backup clients need the Backup feature, Opex items need the Chi phí feature and a spend role (like services/entities.py)."""
 import json
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Sequence, Set
 
 from fastapi import HTTPException
 from sqlalchemy import func, or_, select, true
@@ -39,7 +39,8 @@ def _out(c: Ci) -> Dict[str, Any]:
             "attrs": json.loads(c.attrs or "{}")}
 
 
-def list_cis(db: Session, user: User, type_: Optional[str], q: Optional[str], status: str, limit: int) -> Dict[str, Any]:
+def list_cis(db: Session, user: User, type_: Optional[str], q: Optional[str], status: str, limit: int,
+             exclude_types: Sequence[str] = ()) -> Dict[str, Any]:
     if type_ and type_ not in CI_TYPES:
         raise HTTPException(422, "Loại CI không hợp lệ.")
     if status not in CI_STATUSES + ("all",):
@@ -48,6 +49,8 @@ def list_cis(db: Session, user: User, type_: Optional[str], q: Optional[str], st
     if type_ in hidden:
         return {"items": [], "total": 0}
     qry = db.query(Ci).filter(Ci.type.notin_(hidden) if hidden else true())
+    if exclude_types:
+        qry = qry.filter(Ci.type.notin_(list(exclude_types)))
     if type_:
         qry = qry.filter(Ci.type == type_)
     if status != "all":

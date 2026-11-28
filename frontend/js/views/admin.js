@@ -121,7 +121,7 @@ async function loadMcpPanel() {
   try { info = await apiRequest('/admin/mcp'); } catch (err) { $('#mcpState').textContent = err.message; return; }
   mcpFillConfig(info);
   $('#mcpState').innerHTML = info.enabled
-    ? `MCP đang <b>bật</b>. Token tối đa ${esc(info.maxDays)} ngày; ${info.maskHosts ? 'host / IP trong log được che.' : '<b>host / IP KHÔNG được che</b>.'}`
+    ? `MCP đang <b>bật</b>. Token tối đa ${esc(info.maxDays)} ngày; ${info.maskHosts ? 'host / IP trong log được che.' : '<b>host / IP KHÔNG được che</b>.'} Tool dữ liệu hạ tầng: <b>${info.config && info.config.infraTools ? 'bật' : 'tắt'}</b>.`
     : 'MCP đang <b>tắt</b> — bật bằng công tắc phía trên rồi bấm Lưu cấu hình (không cần redeploy).';
   $('#mcpCreate').classList.toggle('hidden', !info.enabled);
   const tbody = $('#mcpTokenTable tbody');
@@ -142,7 +142,7 @@ async function loadMcpPanel() {
 }
 
 /* Settings → AI / MCP server: values saved here win over ConfigMap ico-config; every pod reads them within 15 s. */
-const MCP_FIELD_LABEL = { enabled: 'Bật MCP', maskHosts: 'Che host / IP', tokenMaxDays: 'Hạn token', ratePerMinute: 'Giới hạn / phút', allowedOrigins: 'Origin' };
+const MCP_FIELD_LABEL = { enabled: 'Bật MCP', maskHosts: 'Che host / IP', infraTools: 'Tool dữ liệu hạ tầng', tokenMaxDays: 'Hạn token', ratePerMinute: 'Giới hạn / phút', allowedOrigins: 'Origin' };
 let mcpLoaded = null;
 function mcpFillConfig(info) {
   mcpLoaded = info;
@@ -150,6 +150,7 @@ function mcpFillConfig(info) {
   $('#mcpUrl').textContent = `${location.origin}/mcp`;
   $('#mcpCfgEnabled').checked = !!c.enabled;
   $('#mcpCfgMask').checked = !!c.maskHosts;
+  $('#mcpCfgInfra').checked = !!c.infraTools;
   $('#mcpCfgDays').value = c.tokenMaxDays ?? '';
   $('#mcpCfgRate').value = c.ratePerMinute ?? '';
   $('#mcpCfgOrigins').value = (c.allowedOrigins || []).join(', ');
@@ -165,7 +166,7 @@ function mcpFillConfig(info) {
 }
 
 async function mcpSaveConfig() {
-  const form = { enabled: $('#mcpCfgEnabled').checked, maskHosts: $('#mcpCfgMask').checked,
+  const form = { enabled: $('#mcpCfgEnabled').checked, maskHosts: $('#mcpCfgMask').checked, infraTools: $('#mcpCfgInfra').checked,
     tokenMaxDays: $('#mcpCfgDays').value.trim(), ratePerMinute: $('#mcpCfgRate').value.trim(), allowedOrigins: $('#mcpCfgOrigins').value };
   // Only what the admin changed: an untouched field keeps following the ConfigMap.
   const was = (mcpLoaded && mcpLoaded.config) || {};
@@ -178,8 +179,9 @@ async function mcpSaveConfig() {
     try { await send(); }
     catch (err) {
       if (!/xác nhận/.test(err.message)) throw err;
-      if (!await uiConfirm('Tắt che host / IP: tên máy chủ và IP nội bộ trong log sẽ được gửi cho AI client. Tiếp tục?')) return;
-      body.confirmMaskOff = true;
+      if (body.maskHosts === false && !await uiConfirm('Tắt che host / IP: tên máy chủ và IP nội bộ trong log sẽ được gửi cho AI client.' + (was.infraTools || body.infraTools === true ? ' Tool dữ liệu hạ tầng đang bật: tên VM, tên owner và email cũng lộ nguyên văn.' : '') + ' Tiếp tục?')) return;
+      if (body.infraTools === true && !await uiConfirm('Bật tool dữ liệu hạ tầng: AI client đọc được VM, host, sự cố, hệ thống và owner (tên máy / IP / email được che nếu bật “Che host / IP”; tên cluster, hệ thống, vCenter không che). Tiếp tục?')) return;
+      Object.assign(body, body.maskHosts === false ? { confirmMaskOff: true } : {}, body.infraTools === true ? { confirmInfraTools: true } : {});
       await send();
     }
     uiSetStatus(msg, 'Đã lưu — các pod áp dụng trong khoảng 15 giây.', 'ok');

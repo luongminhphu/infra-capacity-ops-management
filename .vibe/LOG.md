@@ -25,3 +25,4 @@
 - 2026-11-28: F4 (đổi thành hiển thị nguồn theo kênh + sửa flap chỉ Discord) xong; full pytest 1330 passed. Gate 2: Opus tự rà diff (thay đổi nhỏ, không schema).
 - 2026-11-28: F3 (X06) xong, Gate 2 sửa C-74…C-79; full pytest 1340 passed (Sonnet), Opus chạy lại test liên quan.
 - 2026-11-28: F5 bản tin tuần xong (Gate 2 sửa C-87…C-92, kể cả lỗi sẵn có của tháng gửi cho người nhận đã gỡ). Full pytest 1353 passed (Sonnet).
+- 2026-11-28: F7 xong sau 2 vòng Gate 2 (vòng 2 Opus tự sửa C-108 / C-109); full pytest 1364 passed.
