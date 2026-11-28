@@ -569,7 +569,7 @@ def _options_sheet(wb, result, subtitle: str) -> None:
                                                        19: MONEY, 20: MONEY, 21: MONEY, 22: NUM1, 23: NUM})
     _table(ws, f"A{start}:{get_column_letter(len(header))}{last}", "SoSanhPhuongAn")
     for i, r in enumerate(sorted(result["results"], key=lambda x: (x.get("suggested", False), x["rank"] or 99))):
-        if r["recommended"]:
+        if r["recommended"] and not no_fit(r):
             for c in range(1, len(header) + 1):
                 cell = ws.cell(row=start + 1 + i, column=c)
                 cell.fill = _fill(OK_BG)
