@@ -11,11 +11,11 @@ const LIC_CATEGORY_LABEL = { windows_server: 'Windows Server', windows_client: '
 const LIC_CONF_LABEL = { confirmed: 'Đã xác nhận', high: 'Cao', medium: 'Trung bình', low: 'Thấp', none: 'Không có' };
 const LIC_SOURCE_LABEL = { manual: 'Override thủ công', tools: 'VMware Tools', config: 'Cấu hình VM', name: 'Tên VM', none: '—' };
 const LIC_STATUS = {
-  ok: { cls: 'ok', label: 'Đủ license' }, shortfall: { cls: 'crit', label: 'Thiếu hụt' },
-  insufficient_data: { cls: 'warn', label: 'Chưa đủ dữ liệu' }, no_entitlement: { cls: 'na', label: 'Chưa nhập entitlement' },
+  ok: { cls: 'ok', word: 'AN TOÀN', label: 'Đủ license' }, shortfall: { cls: 'crit', word: 'VƯỢT NGƯỠNG', label: 'Thiếu hụt' },
+  insufficient_data: { cls: 'warn', word: 'THEO DÕI', label: 'Chưa đủ dữ liệu' }, no_entitlement: { cls: 'na', label: 'Chưa nhập entitlement' },
 };
 const LIC_KIND_LABEL = { owned: 'Đang sở hữu', none: 'Chưa có (chưa mua)' };
-const LIC_RULE_STATUS = { needs_verification: { cls: 'warn', label: 'Chưa xác minh' }, verified: { cls: 'ok', label: 'Đã xác minh' }, retired: { cls: 'na', label: 'Ngừng dùng' } };
+const LIC_RULE_STATUS = { needs_verification: 'Chưa xác minh', verified: 'Đã xác minh', retired: 'Ngừng dùng' };
 const LIC_SCENARIOS = [
   { type: 'add_host', label: 'Thêm host' }, { type: 'remove_host', label: 'Giảm host' }, { type: 'resize_host', label: 'Nâng cấp host' },
   { type: 'add_vms', label: 'Thêm VM' }, { type: 'move_vms', label: 'Chuyển workload' },
@@ -37,8 +37,8 @@ function licState() {
 
 const licNum = (v, d = 0) => (v === null || v === undefined || !isFinite(v)) ? '—' : Number(v).toLocaleString('vi-VN', { maximumFractionDigits: d, minimumFractionDigits: d });
 const licMoney = (v, cur) => uiMoney(v, cur && cur !== 'mixed' ? cur : '', 0);
-const licPill = (status) => { const s = LIC_STATUS[status] || { cls: 'na', label: status || '—' }; return uiPill(s.cls, s.label); };
-const licRulePill = (status) => { const s = LIC_RULE_STATUS[status] || { cls: 'na', label: status }; return `${uiPill(s.cls, s.label)}`; };
+const licPill = (status) => { const s = LIC_STATUS[status] || { cls: 'na', label: status || '—' }; return s.word ? uiPill(s.cls, s.word, s.label) : uiTag(s.label); };
+const licRulePill = (status) => uiTag(LIC_RULE_STATUS[status] || status);
 const licDate = (iso) => { if (!iso) return '—'; const d = new Date(iso); return isNaN(d) ? esc(iso) : d.toLocaleString('vi-VN', { hour12: false }); };
 const licBool = (v) => v === true ? 'Bật' : v === false ? 'Tắt' : '—';
 const licRange = (a, b) => (a === b || b === null || b === undefined) ? licNum(a) : `${licNum(a)} – ${licNum(b)}`;

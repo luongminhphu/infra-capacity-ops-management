@@ -5,7 +5,7 @@
    ========================================================= */
 
 const AI_LEVEL = UI_LEVELS;   // the 4 standard levels (+ info), same words as every page
-const AI_CONF = { high: ['ok', 'Cao'], medium: ['warn', 'Trung bình'], low: ['bad', 'Thấp'] };
+const AI_CONF = { high: 'Cao', medium: 'Trung bình', low: 'Thấp' };
 
 /* Show the AI buttons of `root` whose task is on (hidden by default, so nothing flashes when AI is off). */
 async function aiGate(root) {
@@ -65,7 +65,7 @@ async function aiOsClassify(btn) {
       <td><b>${esc(s.vm)}</b><span class="muted-sub">${esc(s.cluster || '')}</span></td><td class="mono">${esc(s.ip || '—')}</td>
       <td class="wrap">${esc(s.evidence.toolsGuestFullName || s.evidence.guestFullName || s.evidence.guestId || '—')}</td>
       <td>${esc(LIC_CATEGORY_LABEL[s.category] || s.category)}</td><td>${esc(s.osVersion || '—')}</td><td>${esc(s.osEdition || '—')}</td>
-      <td>${uiPill(...(AI_CONF[s.confidence] || AI_CONF.low))}</td><td class="wrap">${esc(s.reason)}</td></tr>`).join('');
+      <td>${uiTag(AI_CONF[s.confidence] || AI_CONF.low)}</td><td class="wrap">${esc(s.reason)}</td></tr>`).join('');
     return `<div class="home-ai">
       <div class="home-brief-head"><span class="eyebrow">Đề xuất phân loại HĐH (${esc(r.items.length)} / ${esc(r.total)} VM chưa rõ${r.sent < r.total ? ` — gửi ${esc(r.sent)} VM đầu, chạy lại sau khi ghi đè để xem tiếp` : ''})</span>${aiNote(r.cached)}</div>
       <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th></th><th>VM</th><th>IP</th><th>Bằng chứng</th><th>Phân loại</th><th>Phiên bản</th><th>Edition</th><th>Tin cậy</th><th>Lý do</th></tr></thead><tbody>${rows || `<tr><td colspan="9">${uiEmpty('AI không đưa ra đề xuất nào.')}</td></tr>`}</tbody></table></div>
@@ -85,7 +85,7 @@ async function aiOsApply(btn) {
   for (const s of picks) {
     try {
       await apiRequest('/licensing/overrides', { method: 'PUT', body: JSON.stringify({ vcenterKey: s.vcenterKey, instanceUuid: s.instanceUuid, vm: s.vm,
-        category: s.category, osVersion: s.osVersion, osEdition: s.osEdition, note: `AI đề xuất (tin cậy ${(AI_CONF[s.confidence] || AI_CONF.low)[1].toLowerCase()}): ${s.reason}`.slice(0, 480) }) });
+        category: s.category, osVersion: s.osVersion, osEdition: s.osEdition, note: `AI đề xuất (tin cậy ${(AI_CONF[s.confidence] || AI_CONF.low).toLowerCase()}): ${s.reason}`.slice(0, 480) }) });
       ok += 1;
     } catch (err) { errs.push(`${s.vm}: ${err.message}`); }
   }

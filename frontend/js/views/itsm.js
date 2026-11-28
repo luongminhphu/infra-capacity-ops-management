@@ -6,7 +6,6 @@
    ========================================================= */
 const itsmState = { status: 'review', kind: '', q: '', sub: 'requests', year: 0 };
 const ITSM_FILTERS = ['status', 'kind', 'q'];
-const ITSM_STATUS_TONE = { parsed: 'ok', review: 'warn', failed: 'na' };
 
 function itsmNum(v) { return v === null || v === undefined ? '' : String(v); }
 
@@ -31,7 +30,7 @@ function itsmListHtml(d) {
   const s = d.summary;
   const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
   const rows = d.items.map(r => `<tr class="infra-row" tabindex="0" data-itsm-open="${r.id}">
-      <td>${uiPill(ITSM_STATUS_TONE[r.parseStatus] || 'na', r.reviewedAt ? 'Đã duyệt' : r.parseLabel)}</td>
+      <td>${uiTag(r.reviewedAt ? 'Đã duyệt' : r.parseLabel)}</td>
       <td><b>${esc(r.subject || '—')}</b><span class="muted-sub">#${esc(r.reqId)} · ${esc(r.template || '—')}</span></td>
       <td>${uiTag(r.kindLabel)}</td><td>${esc(r.requester || '—')}<span class="muted-sub">${esc(r.department || '')}</span></td>
       <td>${r.createdAt ? esc(uiDateTime(r.createdAt, 'short')) : '—'}</td></tr>`).join('');
@@ -72,7 +71,7 @@ function itsmDetailHtml(r) {
         <button class="btn btn-ghost btn-sm" type="button" data-itsm-back>Danh sách yêu cầu</button></div></div>
       ${r.project === null ? '' : enDl([['Dự án', esc(r.project)], ['Hệ thống', r.system ? `${esc(r.system.name)} <span class="muted-sub mono">${esc(r.system.code)}</span>` : uiPill('warn', 'THEO DÕI', 'Chưa khớp hệ thống')],
               ['VM', r.vms.length ? r.vms.map(v => `${uiEntityLink('vm', v.vm, v.vcenterKey, false)} <span class="muted-sub mono sr-inline">${esc(v.ip || '—')}</span>${v.match === 'weak' ? ' ' + uiTag('tên ngắn') : ''}${v.retired ? ' ' + uiTag('đã gỡ') : ''}`).join(', ') : '—']])}
-      <p>${uiPill(ITSM_STATUS_TONE[r.parseStatus] || 'na', r.reviewedAt ? `Đã duyệt bởi ${r.reviewedBy}` : r.parseLabel)}
+      <p>${uiTag(r.reviewedAt ? `Đã duyệt bởi ${r.reviewedBy}` : r.parseLabel)}
         ${r.confidence !== null && r.confidence !== undefined ? `<span class="muted-sub sr-inline">độ tin cậy ${uiNumber(r.confidence * 100)}%</span>` : ''}</p></section>
     <div class="sr-two">
       <section class="panel"><div class="panel-title" role="heading" aria-level="2">Nội dung gốc</div>

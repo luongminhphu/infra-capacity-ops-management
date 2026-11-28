@@ -58,7 +58,7 @@ function renderLicAssess() {
   const list = (arr) => arr && arr.length ? `<ul class="lic-list">${arr.map(x => `<li>${esc(licVi(x))}</li>`).join('')}</ul>` : '<div class="muted-sub">—</div>';
 
   const ov = LIC_STATUS[a.overallStatus] || { cls: 'na', label: a.overallStatus };
-  const pill = (stt) => { const m = LIC_STATUS[stt] || { cls: 'na', label: stt }; return { cls: m.cls, text: m.label }; };
+  const pill = (stt) => { const m = LIC_STATUS[stt] || { cls: 'na', label: stt }; return { cls: m.cls, text: m.word || m.label }; };
   return `${snapBanner}
     ${uiVerdictBand(ov.cls, `${licPill(a.overallStatus)}<span>${esc(a.totals.hosts)} host · ${licNum(a.totals.physicalCores)} core vật lý · ${esc(a.totals.vms)} VM · ${esc(a.totals.windowsServerVms)} Windows Server${a.totals.unknownVms ? ` · ${esc(a.totals.unknownVms)} chưa rõ HĐH` : ''}</span>`,
       esc(licVerdictText(a, ov)), '', 'Kết luận license')}

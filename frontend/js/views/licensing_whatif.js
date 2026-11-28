@@ -36,7 +36,7 @@ function renderLicWhatif() {
 }
 
 function renderLicWhatifResult(r) {
-  const verdict = { ok: ['ok', 'Đạt capacity/HA'], warn: ['warn', 'Vùng cảnh báo capacity'], violation: ['crit', 'Không đề xuất — vi phạm capacity/HA'] }[r.capacityVerdict] || ['na', r.capacityVerdict];
+  const verdict = { ok: ['ok', 'AN TOÀN', 'Đạt capacity/HA'], warn: ['warn', 'THEO DÕI', 'Vùng cảnh báo capacity'], violation: ['crit', 'VƯỢT NGƯỠNG', 'Không đề xuất — vi phạm capacity/HA'] }[r.capacityVerdict] || ['na', r.capacityVerdict];
   const d = r.delta;
   const dRow = (label, x, unit = 'core', money = false) => {
     if (!x || x.before === null || x.before === undefined) return '';
@@ -53,7 +53,7 @@ function renderLicWhatifResult(r) {
   }).join('');
   const reasons = r.capacityVerdicts.flatMap(v => v.reasons.map(x => `${v.cluster}: ${x}`));
   return `<section class="sim-card sim-result">
-    <div class="lic-opt-head"><b>${esc(r.description)}</b> ${uiPill(verdict[0], verdict[1])}</div>
+    <div class="lic-opt-head"><b>${esc(r.description)}</b> ${uiPill(...verdict)}</div>
     <div class="insight-box">${r.insights.map(x => `<div>• ${esc(x)}</div>`).join('')}${reasons.length ? `<div class="lic-reasons">${reasons.map(x => `<div>⚠ ${esc(x)}</div>`).join('')}</div>` : ''}</div>
     <div class="lic-2col">
       <div><h3 class="lic-h4">License trước → sau</h3><table class="data-table lic-table"><thead><tr><th>Chỉ số</th><th class="num">Trước</th><th class="num">Sau</th><th class="num">Δ</th></tr></thead><tbody>

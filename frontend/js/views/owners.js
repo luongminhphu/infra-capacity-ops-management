@@ -760,8 +760,7 @@ function orAcceptDialog(p) {
 
 /* ---------------------------------------------------------------- Cài đặt → Rà soát owner (G3a) */
 const rvState = { list: null, sel: null, detail: null };
-const RV_NOTICE = { preview: ['na', 'Chạy thử — chưa gửi'], pending: ['warn', 'Chờ gửi'], sending: ['warn', 'Đang gửi'],
-  sent: ['ok', 'Đã gửi'], failed: ['crit', 'Gửi lỗi'] };
+const RV_NOTICE = { preview: 'Chạy thử — chưa gửi', pending: 'Chờ gửi', sending: 'Đang gửi', sent: 'Đã gửi', failed: 'Gửi lỗi' };
 
 async function renderReviewSettings() {
   const mount = $('#reviewSettingsMount');
@@ -802,8 +801,7 @@ function rvRender() {
 function rvDetailHtml(d) {
   const c = d.counts, admin = uiIsAdmin();
   const notices = d.notices.map(n => {
-    const [tone, label] = RV_NOTICE[n.status] || ['na', n.status];
-    return `<tr><td class="mono">${esc(n.recipient)}</td><td class="num">${fmtInt(n.vmCount)}</td><td>${uiPill(tone, label)}${n.error ? `<span class="muted-sub">${esc(n.error)}</span>` : ''}</td>
+    return `<tr><td class="mono">${esc(n.recipient)}</td><td class="num">${fmtInt(n.vmCount)}</td><td>${uiTag(RV_NOTICE[n.status] || n.status)}${n.error ? `<span class="muted-sub">${esc(n.error)}</span>` : ''}</td>
       <td class="num">${fmtInt(n.attempts)}</td><td>${n.sentAt ? esc(spTimeSafe(n.sentAt)) : '—'}</td>
       <td><button class="btn btn-ghost btn-sm" type="button" data-rv-preview="${esc(n.id)}">Xem trước</button></td></tr>`;
   }).join('');

@@ -3,8 +3,8 @@
    A9 đọc hoá đơn (đối chiếu do hệ thống làm) · A10 Hỏi ICO · Kho báo cáo PDF.
    ========================================================= */
 
-const AI_RISK = { high: ['crit', 'Rủi ro cao'], medium: ['warn', 'Trung bình'], low: ['ok', 'Thấp'] };
-const AI_CHECK = { ok: ['ok', 'Khớp'], bad: ['crit', 'Lệch'], warn: ['warn', 'Cần xem'], na: ['na', 'Không đối chiếu'] };
+const AI_RISK = { high: ['crit', 'VƯỢT NGƯỠNG', 'Rủi ro cao'], medium: ['warn', 'THEO DÕI', 'Rủi ro trung bình'], low: ['ok', 'AN TOÀN', 'Rủi ro thấp'] };
+const AI_CHECK = { ok: ['ok', 'AN TOÀN', 'Khớp'], bad: ['crit', 'VƯỢT NGƯỠNG', 'Lệch'], warn: ['warn', 'THEO DÕI', 'Cần xem'], na: ['na', 'Không đối chiếu'] };
 
 /* ---------------------------------------------------------------- A7 Sizing */
 async function aiSizingNarrative(btn) {
