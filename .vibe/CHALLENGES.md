@@ -24,3 +24,6 @@
 - Nguồn: Gate 2 T-42 · Quyết định: Accepted → trả 'tên · vc' (không khớp) → default + cờ; test.
 ## C-172 [Major] defaultClusterUnmatched không có trong PDF / Excel
 - Quyết định: Accepted → annual.unmatched_note dùng chung trang-khác / PDF / Excel.
+
+## C-173 [Major] Nút F4: ReferenceError lúc nạp + không hiện sau mở kịch bản / nạp ví dụ / import
+- Nguồn: Gate 2 T-43 · Quyết định: Accepted → bỏ listener toàn trang, gọi szCaseBtnSync trong renderSizingVmTable; kiểm demo: hiện sau nạp ví dụ, tạo hồ sơ 20 VM, 0 lỗi console.
