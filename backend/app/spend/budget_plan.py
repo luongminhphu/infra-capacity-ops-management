@@ -18,6 +18,8 @@ A plan for fiscal year Y is built from what the module already knows, then adjus
               once approved it becomes a planned Opex listing their service tags.
 * capacity  — "Mở rộng hạ tầng ảo hoá <năm>": the hosts to add and their price as last sent from Nhu cầu hạ tầng → Kế hoạch năm sau
               (itsm/annual.py, frozen in itsm_year_plan.pushed; sourceId = the year). Once applied it becomes a draft Capex.
+* license   — "License cho host mới <năm>": VMware per-core (+ Windows Datacenter) of those hosts, from the same frozen result
+              (sourceId = the year). Once applied it becomes a draft Capex.
 * lifecycle — "Nâng cấp ESXi / vCenter hết hỗ trợ <năm>": hosts / vCenters whose End of General Support falls before the end of
               the year (lifecycle/service.plan_suggestions, sourceId = the year); amount typed in the plan, becomes a draft Capex.
 * new       — a line typed in the plan (new service, new project), applied to the real
@@ -32,7 +34,7 @@ import datetime as dt
 import json
 from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
 
 from fastapi import HTTPException, Request
 from sqlalchemy import update
@@ -49,8 +51,9 @@ from .settings import SpendSettings
 STATUS_LABELS = {"draft": "Nháp", "submitted": "Chờ duyệt", "approved": "Đã duyệt", "superseded": "Đã thay thế"}
 SOURCE_LABELS = {"renewal": "Gia hạn", "committed": "Đã ghi nhận", "capex": "Dự án Capex", "replace": "Thay thế thiết bị",
                  "extend": "Dùng tiếp thiết bị", "warranty": "Bảo hành Dell", "capacity": "Mở rộng ảo hoá",
+                 "license": "License host mới",
                  "lifecycle": "Hết hỗ trợ ESXi / vCenter", "new": "Mới đề xuất"}
-APPLIED_SOURCES = ("new", "replace", "extend", "warranty", "capacity", "lifecycle")            # lines that become a real Opex / Capex once the plan is approved
+APPLIED_SOURCES = ("new", "replace", "extend", "warranty", "capacity", "license", "lifecycle")            # lines that become a real Opex / Capex once the plan is approved
 PRIORITY_LABELS = {"must": "Bắt buộc", "should": "Nên có", "could": "Tuỳ chọn"}
 PRIORITY_RANK = {"must": 0, "should": 1, "could": 2}
 CAPEX_SPENT = ("approved", "in_progress", "closed")
@@ -182,13 +185,15 @@ def _apply_suggestion(line: BudgetPlanLine, s: Dict[str, Any], plan: BudgetPlan)
         line.amount_gross = s["grossExact"]          # several VAT rates in one project: keep the exact sum
 
 
-def refresh(db: Session, plan: BudgetPlan, cfg: SpendSettings, user: User, only: Optional[str] = None) -> Dict[str, int]:
+def refresh(db: Session, plan: BudgetPlan, cfg: SpendSettings, user: User,
+            only: Optional[Union[str, Iterable[str]]] = None) -> Dict[str, int]:
     """Merge the current suggestions into `plan` (draft only). Lines people touched keep their
     amount / decision; their reference data (base, dates, names) still follows the source.
-    `only` = one source (e.g. "capacity" from Nhu cầu hạ tầng): the other lines are left as they are."""
-    sugg = {(s["source"], s["sourceId"]): s for s in suggest(db, plan.fiscal_year, cfg) if only in (None, s["source"])}
+    `only` = one source or a set of them (e.g. "capacity" + "license" from Nhu cầu hạ tầng): the other lines are left as they are."""
+    only = {only} if isinstance(only, str) else (set(only) if only is not None else None)
+    sugg = {(s["source"], s["sourceId"]): s for s in suggest(db, plan.fiscal_year, cfg) if only is None or s["source"] in only}
     lines = db.query(BudgetPlanLine).filter(BudgetPlanLine.plan_id == plan.id).all()
-    by_key = {(l.source, l.source_id): l for l in lines if l.source != "new" and only in (None, l.source)}
+    by_key = {(l.source, l.source_id): l for l in lines if l.source != "new" and (only is None or l.source in only)}
     stats = {"added": 0, "updated": 0, "removed": 0, "stale": 0}
     now = dt.datetime.utcnow()
     order = max([l.sort_order for l in lines] or [0])

@@ -508,6 +508,20 @@ def organic_growth(series: List[Dict[str, Any]], from_requests: Dict[str, float]
     return out
 
 
+def license_need(nodes: int, sockets: int, cores_per_socket: int, vmware_min_per_socket: Optional[int] = None,
+                 windows_min_per_socket: Optional[int] = None, windows_min_per_server: Optional[int] = None) -> Dict[str, int]:
+    """Cores to license for `nodes` new hosts: VMware per-core (floor per CPU) and Windows Server Datacenter (floor per CPU and per
+    server). Floors default to the licensing rules (the same ones Kiểm kê → Tổng hợp tài sản applies)."""
+    from .licensing.rules import VMWARE_CORE_PARAMS, WS_DEFAULT_PARAMS
+    v_cpu = VMWARE_CORE_PARAMS["min_cores_per_cpu"] if vmware_min_per_socket is None else vmware_min_per_socket
+    w_cpu = WS_DEFAULT_PARAMS["min_cores_per_proc"] if windows_min_per_socket is None else windows_min_per_socket
+    w_srv = WS_DEFAULT_PARAMS["min_cores_per_host"] if windows_min_per_server is None else windows_min_per_server
+    if nodes <= 0:
+        return {"vmwareCores": 0, "windowsCores": 0}
+    return {"vmwareCores": nodes * sockets * max(cores_per_socket, v_cpu),
+            "windowsCores": nodes * max(sockets * max(cores_per_socket, w_cpu), w_srv)}
+
+
 def forecast(clusters: List[Dict[str, Any]], known: List[Dict[str, Any]], reclaims: List[Dict[str, Any]], node: Any,
              policy: Policy, target_pct: float = 80.0, factors: Optional[Dict[str, Any]] = None,
              default_cluster: Optional[str] = None) -> Dict[str, Any]:

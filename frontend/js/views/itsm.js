@@ -275,8 +275,10 @@ function itsmPlanHtml(d) {
   const num = (k, v, label, extra = '') => `<label class="field"><span>${label}</span><input data-itsm-param="${k}" value="${esc(v === null || v === undefined ? '' : v)}" inputmode="decimal"${admin ? '' : ' disabled'}${extra}></label>`;
   const params = `<div class="form-grid-aligned">
       ${num('sockets', p.sockets, 'Socket / host')}${num('coresPerSocket', p.coresPerSocket, 'Core / socket')}${num('ramGB', p.ramGB, 'RAM / host (GB)')}
-      ${num('unitPrice', p.unitPrice, 'Đơn giá host (đ)')}${num('targetPct', p.targetPct, 'Mục tiêu % ngưỡng')}
+      ${num('unitPrice', p.unitPrice, `Đơn giá host (đ) ${uiInfo('Nếu giá host đã gồm license OEM thì để trống đơn giá license.', 'Đơn giá host')}`)}${num('targetPct', p.targetPct, 'Mục tiêu % ngưỡng')}
+      ${num('vmwarePricePerCore', p.vmwarePricePerCore, 'Đơn giá VMware (đ / core)')}${num('windowsPricePerCore', p.windowsPricePerCore, 'Đơn giá Windows (đ / core)')}
       <label class="field"><span>Cluster mặc định</span><select data-itsm-param="defaultCluster"${admin ? '' : ' disabled'}><option value="">Cluster lớn nhất</option>${names.map(c => `<option${c === p.defaultCluster ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <label class="finding-filter-item"><input type="checkbox" data-itsm-param="windowsDatacenter"${p.windowsDatacenter ? ' checked' : ''}${admin ? '' : ' disabled'}><span>Tính Windows Server Datacenter</span></label>
       <label class="finding-filter-item"><input type="checkbox" data-itsm-param="useFactor"${p.useFactor ? ' checked' : ''}${admin ? '' : ' disabled'}><span>Nhân hệ số dùng thật / xin</span></label></div>`;
   const cell = (r, i, k, label, numeric) => admin
     ? `<input data-itsm-proj="${i}|${k}" value="${esc(r[k] === null || r[k] === undefined ? '' : r[k])}" aria-label="${label} dòng ${i + 1}"${numeric ? ' inputmode="decimal"' : ''}>`
@@ -290,11 +292,15 @@ function itsmPlanHtml(d) {
   const recl = fc.reclaims.map(x => `<tr><td>${esc(x.label)}</td><td>${uiTag(x.decision === 'decommission' ? 'Thu hồi' : 'Giảm cấu hình')}</td><td>${esc(x.systemCode || '—')}</td>
       <td>${esc(x.cluster)}</td><td class="num">${uiNumber(x.vcpu)}</td><td class="num">${uiNumber(x.ramGB)}</td></tr>`).join('');
   const pushed = d.inputs.pushedAt ? `Đã đưa vào Kế hoạch ngân sách lúc ${esc(uiDateTime(d.inputs.pushedAt, 'short'))} bởi ${esc(d.inputs.pushedBy || '—')}: ${uiNumber(d.inputs.pushed.nodes)} host · ${uiMoney(d.inputs.pushed.amount)}.` : 'Chưa đưa vào Kế hoạch ngân sách.';
+  const lic = fc.license;
+  const licPart = (name, cores, amount) => `${name} ${uiNumber(cores)} core${amount === null ? ' (chưa nhập đơn giá)' : ` = ${uiMoney(amount)}`}`;
+  const licenseLine = `License cho host mới: ${[licPart('VMware', lic.vmwareCores, lic.vmwareAmount), ...(lic.windowsCores === null ? [] : [licPart('Windows Datacenter', lic.windowsCores, lic.windowsAmount)])].join(' · ')}${lic.amount === null ? '' : ` · tổng ${uiMoney(lic.amount)} (chưa VAT)`}. Chưa trừ quyền sử dụng đang dư.`;
   return `<section class="panel"><div class="kpi-strip">
       <div class="kpi-cell"><div class="kpi-l">Host cần thêm</div><div class="kpi-v">${uiNumber(t.nodes)}</div><div class="kpi-s">${esc(n.name)}</div></div>
       <div class="kpi-cell"><div class="kpi-l">Ngân sách (chưa VAT)</div><div class="kpi-v">${t.amount === null ? '—' : uiMoney(t.amount)}</div><div class="kpi-s">${n.unitPrice === null ? 'chưa nhập đơn giá' : `${uiMoney(n.unitPrice)} / host`}</div></div>
       <div class="kpi-cell"><div class="kpi-l">vCPU ròng</div><div class="kpi-v">${uiNumber(t.netVcpu)}</div><div class="kpi-s">hiện tại ${uiNumber(t.usedVcpu)}</div></div>
       <div class="kpi-cell"><div class="kpi-l">RAM ròng</div><div class="kpi-v">${itsmGB(t.netRamGB)}</div><div class="kpi-s">hiện tại ${itsmGB(t.usedRamGB)}</div></div></div>
+      <p class="panel-sub">${licenseLine}</p>
       <p class="panel-sub">${pushed}</p>
       ${featureOn('spend') ? '<div class="sp-pane-actions"><button class="btn btn-primary btn-sm" type="button" data-itsm-push>Đưa vào Kế hoạch ngân sách</button></div>' : ''}</section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Nhu cầu ròng theo cluster</div>
@@ -350,10 +356,11 @@ async function itsmAnnualClick(e, mount) {
   }
   if (e.target.closest('[data-itsm-push]')) {
     const y = itsmState.annual.planYear;
-    if (!await uiConfirm(`Tạo / cập nhật dòng Capex “Mở rộng hạ tầng ảo hoá ${y}” trong Kế hoạch ngân sách năm ${y} theo số trên trang?`)) return null;
+    if (!await uiConfirm(`Tạo / cập nhật dòng Capex “Mở rộng hạ tầng ảo hoá ${y}” và “License cho host mới ${y}” trong Kế hoạch ngân sách năm ${y} theo số trên trang?`)) return null;
     const r = await apiRequest(`/itsm/annual/${encodeURIComponent(y)}/budget`, { method: 'POST' });
-    await uiAlert(r.plan ? `Đã cập nhật ${r.plan.label}: ${uiNumber(r.snapshot.nodes)} host · ${uiMoney(r.snapshot.amount)}.`
-      : `Đã lưu ${uiNumber(r.snapshot.nodes)} host · ${uiMoney(r.snapshot.amount)}. Năm ${y} chưa có kế hoạch ngân sách nháp — dòng sẽ có khi tạo kế hoạch.`);
+    const lic = r.snapshot.license && r.snapshot.license.amount !== null ? ` · license ${uiMoney(r.snapshot.license.amount)}` : '';
+    await uiAlert(r.plan ? `Đã cập nhật ${r.plan.label}: ${uiNumber(r.snapshot.nodes)} host · ${uiMoney(r.snapshot.amount)}${lic}.`
+      : `Đã lưu ${uiNumber(r.snapshot.nodes)} host · ${uiMoney(r.snapshot.amount)}${lic}. Năm ${y} chưa có kế hoạch ngân sách nháp — dòng sẽ có khi tạo kế hoạch.`);
     renderItsmView();
   }
   return null;

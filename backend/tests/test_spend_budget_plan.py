@@ -238,3 +238,37 @@ def test_apply_skips_a_line_over_the_opex_device_limit(app_, admin):
         db.query(SpendVendor).filter_by(id=vendor).delete(synchronize_session=False)
         db.commit()
         db.close()
+
+
+def test_push_annual_plan_creates_capacity_and_license_lines(app_, admin, monkeypatch):
+    """One call refreshes both lines of the draft plan; the existing renewal line stays; a second push updates in place."""
+    from app.itsm import annual
+    y = _year()
+    _seed(admin, y)
+    plan = admin.post("/api/spend/plans", json={"fiscalYear": y}).json()
+    before = {l["sourceCode"]: l["amountNet"] for l in admin.get(f"/api/spend/plans/{plan['id']}").json()["lines"] if l["source"] == "renewal"}
+    assert before
+
+    def canned(price):
+        def fake(db, year, now=None):
+            lic = {"vmwareCores": 64, "vmwareAmount": 64 * price, "windowsCores": None, "windowsAmount": None, "amount": 64 * price}
+            t = {k: 0 for k in ("netVcpu", "netRamGB", "usedVcpu", "usedRamGB", "organicVcpu", "organicRamGB", "knownVcpu", "knownRamGB",
+                                "reclaimVcpu", "reclaimRamGB")}
+            fc = {"totals": {**t, "nodes": 2, "amount": 800_000_000}, "node": {"name": "2×16 core", "unitPrice": 400_000_000},
+                  "useFactor": False, "targetPct": 80.0, "clusters": [{"name": "PRD", "nodes": 2}], "license": lic}
+            return {"planYear": y, "forecast": fc, "inputs": {"params": {"vmwarePricePerCore": price, "windowsPricePerCore": None}}}
+        return fake
+
+    monkeypatch.setattr(annual, "build", canned(1_000_000))
+    r = admin.post(f"/api/itsm/annual/{y}/budget")
+    assert r.status_code == 200, r.text
+    lines = {l["source"]: l for l in admin.get(f"/api/spend/plans/{plan['id']}").json()["lines"] if l["source"] in ("capacity", "license")}
+    assert lines["capacity"]["baseNet"] == 800_000_000
+    assert (lines["license"]["baseNet"], lines["license"]["title"], lines["license"]["categoryName"]) == (64_000_000, f"License cho host mới {y}", "License VMware")
+    assert lines["license"]["sourceLabel"] == "License host mới"
+    after = {l["sourceCode"]: l["amountNet"] for l in admin.get(f"/api/spend/plans/{plan['id']}").json()["lines"] if l["source"] == "renewal"}
+    assert after == before
+    monkeypatch.setattr(annual, "build", canned(1_500_000))
+    assert admin.post(f"/api/itsm/annual/{y}/budget").status_code == 200
+    again = [l for l in admin.get(f"/api/spend/plans/{plan['id']}").json()["lines"] if l["source"] == "license"]
+    assert [l["baseNet"] for l in again] == [96_000_000]

@@ -214,3 +214,73 @@ def test_clean_inputs_validates():
     for bad in ({"params": {"targetPct": 120}}, {"projects": [{"vcpu": 4}]}, {"projects": [{"name": "x", "vcpu": -1}]}):
         with pytest.raises(ValueError):
             annual.clean_inputs(bad)
+
+
+# ---------------------------------------------------------------- license of the new hosts (F11)
+def test_license_need_floors():
+    assert planning.license_need(3, 2, 12) == {"vmwareCores": 96, "windowsCores": 72}      # VMware 16 × 2 × 3 · Windows 24 ≥ 16 → 24 × 3
+    assert planning.license_need(2, 1, 4) == {"vmwareCores": 32, "windowsCores": 32}       # Windows max(8, 16) = 16 × 2
+    assert planning.license_need(0, 2, 16) == {"vmwareCores": 0, "windowsCores": 0}
+
+
+def test_clean_inputs_license_params_can_be_cleared():
+    from app.itsm import annual
+    params, _ = annual.clean_inputs({"params": {"vmwarePricePerCore": "1.000.000", "windowsDatacenter": True, "windowsPricePerCore": ""}})
+    assert (params["vmwarePricePerCore"], params["windowsDatacenter"], params["windowsPricePerCore"]) == (1_000_000, True, None)
+    assert annual.clean_inputs({"params": {}})[0]["windowsDatacenter"] is False
+    with pytest.raises(ValueError):
+        annual.clean_inputs({"params": {"vmwarePricePerCore": -1}})
+
+
+def test_license_amounts_snapshot_and_budget_line(db, monkeypatch):  # noqa: F811
+    from types import SimpleNamespace as NS
+    from app.itsm import annual
+    from app.spend import budget_plan as bp
+    from app.spend.models import BudgetPlan, BudgetPlanLine, SpendCategory
+    now = dt.datetime.utcnow().replace(microsecond=0)
+    _seed(db, now)
+    db.add(SpendCategory(code="LIC_VMWARE", name="License VMware", grp="license", active=True))
+    year = (now + dt.timedelta(hours=7) - dt.timedelta(days=200)).year
+    prm = {**annual.DEFAULT_PARAMS, "unitPrice": 400_000_000, "vmwarePricePerCore": 1_000_000}
+    annual.save_inputs(db, year + 1, prm, [{"name": "Mobile v3", "department": "Khối Ngân hàng số", "cluster": "PRD", "vms": 4,
+                                            "vcpu": 2000, "ramGB": 900, "diskGB": 0}], "t")
+    db.commit()
+    d = annual.build(db, year, now)
+    nodes = d["forecast"]["totals"]["nodes"]
+    lic = d["forecast"]["license"]
+    assert nodes >= 1 and lic["vmwareCores"] == nodes * 2 * 16             # 2 × 16 core host: floor not reached
+    assert (lic["windowsCores"], lic["windowsAmount"]) == (None, None)
+    assert lic["vmwareAmount"] == lic["amount"] == nodes * 32 * 1_000_000
+    snap = annual.push(db, d, "t")
+    assert snap["license"] == lic and "Chưa trừ quyền sử dụng đang dư" in snap["licenseDetail"] and "Opex gia hạn" in snap["licenseDetail"]
+    db.commit()
+    lines = annual.plan_suggestions(db, year + 1, dt.date(year + 1, 1, 1))
+    assert [(x["source"], x["baseNet"]) for x in lines] == [("capacity", nodes * 400_000_000), ("license", lic["amount"])]
+    lic_line = lines[1]
+    assert (lic_line["title"], lic_line["sourceCode"], lic_line["sourceId"]) == (f"License cho host mới {year + 1}", f"{lic['vmwareCores']} core", year + 1)
+    assert lic_line["categoryId"] == db.query(SpendCategory.id).filter_by(code="LIC_VMWARE").scalar()
+    # Windows on, only its price typed: amount = Windows part
+    annual.save_inputs(db, year + 1, {**prm, "vmwarePricePerCore": None, "windowsDatacenter": True, "windowsPricePerCore": 2_000_000},
+                       json.loads(json.dumps(d["inputs"]["projects"])), "t")
+    w = annual.build(db, year, now)["forecast"]["license"]
+    assert (w["vmwareAmount"], w["windowsCores"], w["amount"]) == (None, nodes * 32, nodes * 32 * 2_000_000)
+    # no price at all → no line; a snapshot without "license" (old release) → the capacity line only
+    annual.save_inputs(db, year + 1, {**prm, "vmwarePricePerCore": None}, json.loads(json.dumps(d["inputs"]["projects"])), "t")
+    annual.push(db, annual.build(db, year, now), "t")
+    db.flush()
+    assert [x["source"] for x in annual.plan_suggestions(db, year + 1, dt.date(year + 1, 1, 1))] == ["capacity"]
+    old = {k: v for k, v in snap.items() if k not in ("license", "licenseDetail")}
+    annual._year_plan(db, year + 1).pushed = json.dumps(old)
+    db.flush()
+    assert [x["source"] for x in annual.plan_suggestions(db, year + 1, dt.date(year + 1, 1, 1))] == ["capacity"]
+    # refresh adds the line next to the capacity one; the CHECK lets "license" in
+    annual._year_plan(db, year + 1).pushed = json.dumps(snap)
+    plan = BudgetPlan(fiscal_year=year + 1, version=1, status="draft", name="KH", created_by="t", row_version=1, uplift_pct=5)
+    db.add(plan)
+    db.flush()
+    monkeypatch.setattr("app.dc_assets.plan_suggestions", lambda *_a: [])
+    monkeypatch.setattr("app.hardware.warranty.plan_suggestions", lambda *_a: [])
+    assert bp.refresh(db, plan, NS(fiscal_start_month=1), NS(username="t"), only=("capacity", "license"))["added"] == 2
+    db.commit()
+    got = {l.source: l.amount_net for l in db.query(BudgetPlanLine).filter_by(plan_id=plan.id)}
+    assert got == {"capacity": nodes * 400_000_000, "license": lic["amount"]}

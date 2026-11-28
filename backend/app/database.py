@@ -240,7 +240,8 @@ def _tune_autovacuum(conn) -> None:
 # dropping the old one never breaks a pod of the previous release, whose values the new one still allows.
 RETIRED_CHECKS = (("budget_plan_lines", "ck_bpl_source"), ("dc_assets", "ck_dc_asset_decision"),
                   ("budget_plan_lines", "ck_bpl_source_v2"), ("budget_plan_lines", "ck_bpl_source_v3"),
-                  ("budget_plan_lines", "ck_bpl_source_v4"), ("spend_notify_channels", "ck_notify_kind"),
+                  ("budget_plan_lines", "ck_bpl_source_v4"), ("budget_plan_lines", "ck_bpl_source_v5"),
+                  ("spend_notify_channels", "ck_notify_kind"),
                   ("spend_notify_channels", "ck_notify_target"))
 
 
