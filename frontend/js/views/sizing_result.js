@@ -49,9 +49,9 @@ function renderSizingResult(result, payload, scroll = true) {
   }).join('');
 
   area.innerHTML = `
+    <div id="szVerdict" tabindex="-1"></div>
     <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Kết quả sizing${p.environment ? ` — ${esc(p.environment)}` : ''}</div><p class="panel-sub">Số host vật lý cần cho ${szNum(d.vmCount)} VM theo từng cấu hình ứng viên; phương án đề xuất: ít host nhất → không sát ngưỡng → chi phí thấp nhất → điểm tổng hợp cao nhất. Dòng in nghiêng là phương án tham khảo do hệ thống gợi ý.</p></div></div>
     <div id="szAbsorb"></div>
-    ${best ? `<div class="insight-box sz-headline"><strong>${esc(result.recommendation.headline)}</strong><div class="sz-detail">${esc(result.recommendation.detail)}</div>${result.recommendation.why ? `<div class="sz-detail"><b>${esc(result.recommendation.why)}</b></div>` : ''}</div>` : ''}
     ${tiles}
     <div class="sz-section-title">So sánh cấu hình host</div>
     <div class="table-scroll"><table class="data-table sz-compare">
@@ -70,31 +70,55 @@ function renderSizingResult(result, payload, scroll = true) {
   const fold = $('#szChartsFold');
   if (fold) { fold.open = szChartsOpen; fold.addEventListener('toggle', () => { szChartsOpen = fold.open; }); }
   renderSizingCharts(result);
-  if (scroll) area.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (scroll) {   // jump to the answer and announce it to keyboard / screen-reader users
+    const v = $('#szVerdict');
+    v.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    v.focus({ preventScroll: true });
+  }
 }
 
 /* "Hạ tầng hiện hữu có hấp thụ được không?" — one row per cluster; the chosen "Cluster đích" is highlighted and gets its own verdict. */
+/* One conclusion for the whole result: absorb check + host recommendation, level = worst of readiness and the target cluster. */
+function renderSizingVerdict(result, target, canAbsorb) {
+  const el = $('#szVerdict');
+  if (!el) return;
+  const rows = result.results, best = result.recommendedIndex != null ? rows[result.recommendedIndex] : null;
+  const buy = best ? `${best.hostsTotal} host ${best.profile.name}` : '';
+  const split = buy ? `nếu tách riêng: ${buy}.` : '';
+  let level = (result.analysis || {}).readiness || 'ok', sentence, points = [];
+  if (target) {
+    const fits = target.cls === 'ok' && (!target.n1 || target.n1.ok);
+    level = uiWorst(level, target.cls === 'na' ? 'ok' : target.cls, target.n1 && !target.n1.ok ? 'bad' : 'ok');
+    sentence = `Cluster ${target.name} ${fits ? 'hấp thụ được toàn bộ nhu cầu' : SIZING_ABSORB_LABEL[target.cls].toLowerCase()}${target.n1 && !target.n1.ok ? ', mất N+1' : ''}${split ? '; ' + split : '.'}`;
+    points = [`CPU ${fmtPct(target.before.cpuPct)} → ${fmtPct(target.after.cpuPct)}, RAM ${fmtPct(target.before.ramPct)} → ${fmtPct(target.after.ramPct)} ngưỡng${target.n1 ? `; khi mất 1 host: CPU ${fmtPct(target.n1.cpuPct)}, RAM ${fmtPct(target.n1.ramPct)}` : ''}.`];
+  } else if (canAbsorb.length) {
+    sentence = `Có thể đặt vào ${canAbsorb.map(a => a.name).join(', ')} (dưới 80 % ngưỡng, giữ N+1)${split ? '; ' + split : '.'}`;
+  } else {
+    sentence = buy ? `Không cluster nào hấp thụ được mà vẫn an toàn: cần ${buy}.` : result.recommendation.headline;
+  }
+  if (result.recommendation.why) points.push(result.recommendation.why);
+  const p = result.params;
+  el.innerHTML = uiVerdict(level, `Sizing${p.environment ? ' · ' + p.environment : ''} · ${szNum(result.demand.vmCount)} VM`, sentence, points, 'Kết luận sizing');
+}
+
+/* "Hạ tầng hiện hữu có hấp thụ được không?" — one row per cluster; the chosen "Cluster đích" is highlighted and drives the verdict. */
 function renderSizingAbsorb() {
   const box = $('#szAbsorb'), result = sizingState().result;
   if (!box || !result) return;
   const absorption = sizingAbsorptionRows(result.demand);
-  if (!absorption.length) { box.innerHTML = ''; return; }
   const st = sizingState();
   const target = absorption.find(a => a.name === st.targetCluster) || null;
   const canAbsorb = absorption.filter(a => a.cls === 'ok' && (!a.n1 || a.n1.ok));
+  renderSizingVerdict(result, target, canAbsorb);
+  if (!absorption.length) { box.innerHTML = ''; return; }
   const absorbRows = absorption.map(a => `
     <tr${a === target ? ' class="sz-target"' : ''}>
       <td><b>${esc(a.name)}</b><div class="muted-sub">${a.hostCount} host · ${a.before.poweredOnCount} VM bật</div></td>
       <td class="num">${fmtPct(a.before.cpuPct)} → <b>${fmtPct(a.after.cpuPct)}</b></td>
       <td class="num">${fmtPct(a.before.ramPct)} → <b>${fmtPct(a.after.ramPct)}</b></td>
-      <td class="num">${a.n1 ? `${fmtPct(a.n1.cpuPct)} / ${fmtPct(a.n1.ramPct)} ${a.n1.ok ? uiPill('ok', 'Đạt') : uiPill('crit', 'Không')}` : '—'}</td>
+      <td class="num">${a.n1 ? `${fmtPct(a.n1.cpuPct)} / ${fmtPct(a.n1.ramPct)} ${a.n1.ok ? uiPill('ok', 'Đạt') : uiPill('bad', 'Không đạt')}` : '—'}</td>
       <td>${uiPill(a.cls, SIZING_ABSORB_LABEL[a.cls])}</td>
     </tr>`).join('');
-  const insight = target
-    ? `<strong>Cluster ${esc(target.name)} ${target.cls === 'ok' && (!target.n1 || target.n1.ok) ? 'hấp thụ được toàn bộ nhu cầu' : `${esc(SIZING_ABSORB_LABEL[target.cls].toLowerCase())}`}:</strong> CPU ${fmtPct(target.before.cpuPct)} → ${fmtPct(target.after.cpuPct)}, RAM ${fmtPct(target.before.ramPct)} → ${fmtPct(target.after.ramPct)} ngưỡng; ${target.n1 ? (target.n1.ok ? `giữ N+1 (khi mất 1 host: CPU ${fmtPct(target.n1.cpuPct)}, RAM ${fmtPct(target.n1.ramPct)}).` : `mất N+1 (khi mất 1 host: CPU ${fmtPct(target.n1.cpuPct)}, RAM ${fmtPct(target.n1.ramPct)}).`) : 'chưa đủ host để kiểm N+1.'}`
-    : canAbsorb.length
-      ? `<strong>Có thể chưa cần mua host mới:</strong> cluster ${canAbsorb.map(a => esc(a.name)).join(', ')} hấp thụ được toàn bộ nhu cầu mà vẫn dưới 80% ngưỡng và giữ N+1. Phương án mua host bên dưới là để tách riêng dự án hoặc để dành dư địa.`
-      : `<strong>Không cluster nào hấp thụ được toàn bộ nhu cầu</strong> mà vẫn an toàn — cần bổ sung host theo đề xuất bên dưới (hoặc chia nhỏ dự án vào nhiều cluster).`;
   box.innerHTML = `
     <div class="sz-section-title">Hạ tầng hiện hữu có hấp thụ được không?</div>
     <p class="panel-sub">Giả định đưa toàn bộ nhu cầu (sau tăng trưởng) vào từng cluster đang có; % tính theo ngưỡng overcommit của chính sách hiện hành (${appState.policy.cpuOvercommitMax}x CPU · ${appState.policy.ramOvercommitMax}x RAM).</p>
@@ -104,8 +128,7 @@ function renderSizingAbsorb() {
     <div class="table-scroll"><table class="data-table sz-compare">
       <thead><tr><th>Cluster</th><th>CPU % ngưỡng (trước → sau)</th><th>RAM % ngưỡng (trước → sau)</th><th>Khi mất 1 host (CPU / RAM)</th><th>Kết luận</th></tr></thead>
       <tbody>${absorbRows}</tbody>
-    </table></div>
-    <div class="insight-box">${insight}</div>`;
+    </table></div>`;
   const sel = $('#szTargetCluster');
   sel.value = target ? target.name : '';
   sel.addEventListener('change', e => setSizingTargetCluster(e.target.value));
@@ -120,7 +143,8 @@ function setSizingTargetCluster(name) {
 }
 
 /* ---------- Advisory: findings, charts, roadmap ---------- */
-const SZ_SEV = { critical: ['crit', 'Nghiêm trọng'], warning: ['warn', 'Cảnh báo'], info: ['na', 'Lưu ý'], ok: ['ok', 'Đạt'] };
+const SZ_SEV = { critical: ['crit', 'VƯỢT NGƯỠNG'], warning: ['warn', 'THEO DÕI'], ok: ['ok', 'AN TOÀN'] };   // MASTER §3; info = neutral tag
+const szSevPill = (sev) => (SZ_SEV[sev] ? uiPill(...SZ_SEV[sev]) : uiTag('Lưu ý'));
 const SZ_READY = { ok: ['ok', 'Sẵn sàng triển khai'], warn: ['warn', 'Triển khai được · cần lưu ý'], crit: ['crit', 'Cần xử lý rủi ro trước'] };
 const szMoneyShort = (v) => {
   if (v === null || v === undefined || !isFinite(v)) return '—';
@@ -164,8 +188,7 @@ function sizingAdvisoryHtml(result) {
     </div>` : '';
 
   const findings = (a.findings || []).map(f => {
-    const [cls, lbl] = SZ_SEV[f.severity] || SZ_SEV.info;
-    return `<div class="sz-finding ${f.severity}"><div>${uiPill(cls, lbl)}<div class="sz-f-area">${esc(f.area)}</div></div>
+    return `<div class="sz-finding ${f.severity}"><div>${szSevPill(f.severity)}<div class="sz-f-area">${esc(f.area)}</div></div>
       <div><div class="sz-f-title">${esc(f.title)}</div><div class="sz-f-detail">${esc(f.detail)}</div></div>
       <div><b>Khuyến nghị:</b> ${esc(f.action)}</div></div>`;
   }).join('');
@@ -175,7 +198,7 @@ function sizingAdvisoryHtml(result) {
 
   return `
     <div class="sz-section-title">Phân tích tư vấn</div>
-    <div class="sz-readiness">${uiPill(rcls, rtxt)}<span class="muted-sub">${fc.critical || 0} nghiêm trọng · ${fc.warning || 0} cảnh báo · ${fc.info || 0} lưu ý · ${fc.ok || 0} đạt</span></div>
+    <div class="sz-readiness">${uiPill(rcls, rtxt)}<span class="muted-sub">${fc.critical || 0} vượt ngưỡng · ${fc.warning || 0} theo dõi · ${fc.info || 0} lưu ý · ${fc.ok || 0} đạt</span></div>
     ${insightTiles}
     <details class="sz-charts-fold" id="szChartsFold"><summary>Biểu đồ phân tích chi tiết</summary>
     <div class="sz-chart-grid three">

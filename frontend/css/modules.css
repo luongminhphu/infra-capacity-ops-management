@@ -1045,7 +1045,7 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .sz-charts-fold[open]>summary{margin-bottom:var(--space-2);}
 
 /* Capacity (T-31): unit suffix in KPI values (was inline style); host list that stands in for the bar chart at <= 480 px. */
-.kpi-unit{font-size:.6em;color:var(--text-secondary);}
+.kpi-unit{font-size:max(.6em,var(--fs-caption));color:var(--text-secondary);}
 .cp-info-toggle{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-4);font-size:var(--fs-caption);color:var(--text-secondary);cursor:pointer;}
 .hu-list{display:none;list-style:none;margin:0;padding:0;}
 .hu-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-1) var(--space-3);align-items:center;padding:var(--space-2) 0;border-top:1px solid var(--border-subtle);font-size:var(--fs-caption);}
@@ -1065,3 +1065,7 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 /* Sizing: kịch bản đã lưu */
 .sz-open-dlg{width:min(900px,94vw);}
 .sz-open-actions{white-space:nowrap;text-align:right;}
+
+/* Capacity verdict raised by resource contention: the evidence link sits under the sentence like the inbox line (T-35). */
+.verdict-evidence{margin-top:var(--space-3);}
+@media (max-width:860px){.verdict-evidence .btn{min-height:44px;}}

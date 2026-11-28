@@ -51,10 +51,9 @@ function renderSizingAdjust(result) {
   const checks = SZ_SECTIONS.filter(x => !x[2]).map(([k, label]) =>
     `<div class="sz-adj-group">${cb(k, label)}${SZ_SECTIONS.filter(x => x[2] === k).map(([ck, cl]) => cb(ck, cl, true)).join('')}</div>`).join('');
   const hidden = new Set(rep.hiddenFindings || []);
-  const SEV = { critical: ['crit', 'Nghiêm trọng'], warning: ['warn', 'Cảnh báo'], info: ['na', 'Lưu ý'], ok: ['ok', 'Đạt'] };
   const fl = ((result.analysis || {}).findings || []).map(f => `<label class="${hidden.has(f.id) ? 'off' : ''}"><input type="checkbox" data-finding="${esc(f.id)}" ${hidden.has(f.id) ? '' : 'checked'}>
-      ${uiPill(SEV[f.severity][0], SEV[f.severity][1])}<span class="t">${esc(f.title)}</span></label>`).join('');
-  const extras = (rep.extraFindings || []).map((x, i) => `<label>${uiPill((SEV[x.severity] || SEV.info)[0], (SEV[x.severity] || SEV.info)[1])}
+      ${szSevPill(f.severity)}<span class="t">${esc(f.title)}</span></label>`).join('');
+  const extras = (rep.extraFindings || []).map((x, i) => `<label>${szSevPill(x.severity)}
       <span class="t">${esc(x.title)}</span><button class="btn btn-ghost btn-sm" type="button" data-del-extra="${i}" title="Xoá">✕</button></label>`).join('');
   const changed = rep.pick || rep.hosts || rep.headline || rep.note || (rep.hiddenFindings || []).length || (rep.extraFindings || []).length
     || Object.values(rep.sections || {}).some(v => v === false);
