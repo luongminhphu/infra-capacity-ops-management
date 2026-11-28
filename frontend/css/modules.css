@@ -1069,3 +1069,6 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 /* Capacity verdict raised by resource contention: the evidence link sits under the sentence like the inbox line (T-35). */
 .verdict-evidence{margin-top:var(--space-3);}
 @media (max-width:860px){.verdict-evidence .btn{min-height:44px;}}
+
+/* Sizing: scroll / focus target after "Tính sizing" lands below the sticky page header (T-35). */
+#szVerdict{scroll-margin-top:var(--space-8);}

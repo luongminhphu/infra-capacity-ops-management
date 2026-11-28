@@ -186,3 +186,17 @@
 - Quyết định: Accepted → MAX_PER_OWNER = 200.
 ## C-139 [Minor] storage_protection_factor bị ép 1.0 khi lưu ở chế độ không local
 - Quyết định: Deferred (ô nhập hiện giá trị).
+
+## C-140 [Blocker] VM.Monitor (PVE ≤ 8) cho cả guest-exec
+- Nguồn: Gate 1 T-36; đã kiểm pve-devel 7/2025 (PVE 9 tách VM.GuestAgent.*, bỏ VM.Monitor)
+- Quyết định (chủ sản phẩm): opt-in theo nguồn, mặc định tắt; LXC IP bật sẵn; docs cảnh báo PVE ≤ 8.
+## C-141 [Major] allow của JsonClient không áp cho GET
+- Quyết định: whitelist path trong ProxmoxClient.get, allow luôn False, không đổi JsonClient.
+## C-142 [Major] Không phân biệt 403 / 500 / timeout
+- Quyết định: StorageError.status tuỳ chọn; lỗi theo VM bị nuốt.
+## C-143 [Major] Trường dữ liệu agent cho os_classify / I05
+- Quyết định: toolsStatus / toolsGuestFullName / toolsGuestFamily; guestId giữ nguyên.
+## C-144 [Major] IP nhấp nháy khi đọc thiếu một lượt
+- Quyết định: giữ giá trị snapshot trước cho VM bị cắt / timeout; xoay vòng thứ tự; test() báo thiếu quyền.
+## C-145 [Major] Ngân sách 60 s không giữ được
+- Quyết định: client agent timeout 10 s, kiểm hạn mỗi lời gọi, huỷ future, bỏ lệnh sau khi net lỗi.

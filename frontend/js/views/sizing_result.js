@@ -92,7 +92,8 @@ function renderSizingVerdict(result, target, canAbsorb) {
     sentence = `Cluster ${target.name} ${fits ? 'hấp thụ được toàn bộ nhu cầu' : SIZING_ABSORB_LABEL[target.cls].toLowerCase()}${target.n1 && !target.n1.ok ? ', mất N+1' : ''}${split ? '; ' + split : '.'}`;
     points = [`CPU ${fmtPct(target.before.cpuPct)} → ${fmtPct(target.after.cpuPct)}, RAM ${fmtPct(target.before.ramPct)} → ${fmtPct(target.after.ramPct)} ngưỡng${target.n1 ? `; khi mất 1 host: CPU ${fmtPct(target.n1.cpuPct)}, RAM ${fmtPct(target.n1.ramPct)}` : ''}.`];
   } else if (canAbsorb.length) {
-    sentence = `Có thể đặt vào ${canAbsorb.map(a => a.name).join(', ')} (dưới 80 % ngưỡng, giữ N+1)${split ? '; ' + split : '.'}`;
+    sentence = `Có thể đặt vào ${canAbsorb[0].name}${canAbsorb.length > 1 ? ` và ${canAbsorb.length - 1} cluster khác` : ''}${split ? '; ' + split : '.'}`;
+    points = [`Dưới 80 % ngưỡng, giữ N+1: ${canAbsorb.map(a => a.name).join(', ')}.`];
   } else {
     sentence = buy ? `Không cluster nào hấp thụ được mà vẫn an toàn: cần ${buy}.` : result.recommendation.headline;
   }

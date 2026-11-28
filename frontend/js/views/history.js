@@ -110,7 +110,7 @@ function historyPanelTemplate(mountId, opts) {
 
 function historyEmpty(mountId, message) {
   const kpis = document.getElementById(`${mountId}Kpis`);
-  if (kpis) kpis.innerHTML = uiEmpty(message);
+  if (kpis) kpis.innerHTML = `<div class="empty-state history-empty">${esc(message)}</div>`;
   ['Cpu', 'Ram'].forEach(k => destroyChart(`${mountId}${k}`));
   // One line instead of empty charts, an empty table and an empty insight strip (critique 28/11/2026).
   document.querySelectorAll(`#${mountId}Panel .history-chart-grid, #${mountId}Panel .history-insights, #${mountId}Panel .table-scroll`)
