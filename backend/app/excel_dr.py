@@ -1,4 +1,4 @@
-"""Excel "Khôi phục & DR" — same numbers as dr.service.report (page, PDF, Hộp việc). ICO v2 G9d."""
+"""Excel "Khôi phục & DR" — same numbers as dr.service.report (page, PDF, Inbox). ICO v2 G9d."""
 from typing import Any, Dict
 
 from openpyxl import Workbook

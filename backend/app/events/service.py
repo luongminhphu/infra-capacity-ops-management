@@ -2,7 +2,7 @@
 
 record_transitions() compares what is wrong now with ops_event_open and appends open / worse / better / clear rows to ops_event.
 The watched items are the inbox items of the infrastructure sources (inbox.PROVIDERS, computed once per leader round and shared with
-the Discord alerts), keyed by their alertKey — so the Hộp việc, the Discord alerts and the event store see the same objects.
+the Discord alerts), keyed by their alertKey — so the Inbox, the Discord alerts and the event store see the same objects.
 A source that failed this round is "unknown": its open events stay open (no false clear).
 
 Incidents: an event that opens on a CI without an unresolved incident opens one; other events of the same CI join it; when every

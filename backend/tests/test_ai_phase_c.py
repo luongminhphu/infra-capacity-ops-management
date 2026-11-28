@@ -82,7 +82,7 @@ def test_run_records_request_id_prompt_version_and_releases(app_, admin):  # noq
 
 
 def test_ask_tools_for_newer_modules(app_, admin):  # noqa: F811
-    assert set(ask_ico.SOURCES) == set(inbox.SOURCE_LABELS)        # viec_can_lam enum follows the hộp việc sources
+    assert set(ask_ico.SOURCES) == set(inbox.SOURCE_LABELS)        # viec_can_lam enum follows the Inbox sources
     enum = next(t for t in ask_ico.TOOLS if t["name"] == "viec_can_lam")["input_schema"]["properties"]["source"]["enum"]
     assert set(enum) == {"all", *inbox.SOURCE_LABELS}
     db = SessionLocal()

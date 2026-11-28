@@ -45,7 +45,7 @@ async function renderAiSettings(force) {
       <label class="field"><span>Mức suy luận</span><select id="aiEffort2">${['low', 'medium', 'high'].map(x => opt(x, x, d.effort)).join('')}</select></label>
       <label class="field"><span>API key</span><input type="password" id="aiKey2" autocomplete="off" aria-describedby="aiKeyH" placeholder="${d.hasApiKey ? '••••••••' : 'sk-ant-…'}"><span class="muted-sub field-help" id="aiKeyH">${d.hasApiKey ? 'Đã lưu; để trống để giữ.' : 'Chưa lưu key.'}</span></label>
       <label class="field"><span>Hạn mức tháng (USD)</span><input id="aiBudget" type="number" min="1" max="10000" value="${esc(d.budgetUsd)}" aria-describedby="aiBudgetH"><span class="muted-sub field-help" id="aiBudgetH">Chạm hạn mức thì AI tạm dừng.</span></label>
-      <label class="field"><span>Ngưỡng cảnh báo (USD)</span><input id="aiAlert" type="number" min="1" max="10000" value="${esc(d.alertUsd)}" aria-describedby="aiAlertH"><span class="muted-sub field-help" id="aiAlertH">Báo Discord và hộp việc admin.</span></label>
+      <label class="field"><span>Ngưỡng cảnh báo (USD)</span><input id="aiAlert" type="number" min="1" max="10000" value="${esc(d.alertUsd)}" aria-describedby="aiAlertH"><span class="muted-sub field-help" id="aiAlertH">Báo Discord và Inbox admin.</span></label>
       <label class="field"><span>Lượt gọi / người / giờ</span><input id="aiRate" type="number" min="1" max="1000" value="${esc(d.ratePerHour)}"></label>
     </div>
     <div class="ai-checks">
@@ -97,7 +97,7 @@ async function homeAiBrief(btn) {
   try {
     const s = await apiRequest('/ai/home-brief', { method: 'POST' });
     out.innerHTML = `<div class="home-ai">
-      <div class="home-brief-head"><span class="eyebrow">Bản tin AI${s.cached ? ' · dùng lại' : ''}</span><span class="muted-sub sr-inline">AI soạn từ hộp việc của bạn — đối chiếu trước khi quyết định</span></div>
+      <div class="home-brief-head"><span class="eyebrow">Bản tin AI${s.cached ? ' · dùng lại' : ''}</span><span class="muted-sub sr-inline">AI soạn từ Inbox của bạn — đối chiếu trước khi quyết định</span></div>
       <p class="home-brief-text">${esc(s.headline)}</p>
       ${s.points.length ? `<ul class="home-list">${s.points.map(p => `<li class="home-item"><div class="home-item-main">${uiLevelPill(p.level)} ${esc(p.text)}</div></li>`).join('')}</ul>` : ''}
       ${s.decisions.length ? `<div class="sp-h">Việc nên làm</div><ol class="home-ai-dec">${s.decisions.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}</div>`;

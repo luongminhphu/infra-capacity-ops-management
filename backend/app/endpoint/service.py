@@ -84,7 +84,7 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
 
 
 def inbox_items(db: Session, now: Optional[dt.datetime] = None) -> List[Dict[str, Any]]:
-    """Hộp việc nguồn "endpoint": one item per endpoint with a high / medium alert in the last 7 days (CI = its VM)."""
+    """Inbox nguồn "endpoint": one item per endpoint with a high / medium alert in the last 7 days (CI = its VM)."""
     from ..inbox import _event, _key, item
     now = now or dt.datetime.utcnow()
     keys = [c.key for c in get_settings().endpoint()]

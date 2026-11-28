@@ -8,3 +8,6 @@
 - 2026-11-28: /simplify 4 agent → T-05 (11 mục, 3 sửa lỗi nhãn / retry / giờ in). Deferred: xem T-05.
 - 2026-11-28: T-03, T-05 xong. Kiểm: full pytest 1286 passed / 5 skipped (sau T-05, theo Sonnet; Opus chạy lại 120 test liên quan pass), ui_audit 1440 + 390 sạch, security review không có lỗi chặn. Người dùng duyệt merge.
 - Deferred (ghi PR): valid_to cho VMware/WS trong assess; đổi tên helper bỏ gạch dưới; coverage theo P01; chạy song song 2 truy vấn XDR; seed_rule_sets mỗi lần đọc; gaps license tắt lọc theo chuỗi; builder ghi đè attrs.sophos khi 2 agent / VM; XDR chưa đối chiếu tài liệu Sophos + role Read-Only.
+- 2026-11-28: Mở vòng mới 'review tổng thể'. Lưu trữ vòng trước vào archive/2026-11-28-tong-hop-tai-san. Giai đoạn A chỉ đọc: bỏ Gate 1 cho bước review (không đổi code), Gate 1 áp cho báo cáo + task đề xuất.
+- 2026-11-28: Gate 1 báo cáo: 8 Major + 2 Minor, chấp nhận hết, sửa báo cáo. Người dùng yêu cầu đổi 'Hộp việc' → 'Inbox': Opus sed toàn bộ UI / backend / test / docs hiện hành (bỏ qua docs lịch sử docs/design/*, audit-*), 47 test liên quan pass.
+- 2026-11-28: Đ1a xong. Opus sửa C-12 / C-13. Full pytest 1290 passed / 5 skipped; ui_audit home, health/endpoint, health, assets/dc sạch; thẻ CI VM mở có timeline. Người dùng duyệt commit + merge.

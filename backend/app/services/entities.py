@@ -118,7 +118,8 @@ def search(db: Session, user: User, q: str) -> Dict[str, Any]:
         n = 0
         for c in _backup_clients(db):
             if t in c.lower() and c.lower() not in known_vms:
-                out.append({"type": "client", "label": c, "sub": "Client backup", "page": "bk-clients"})
+                out.append({"type": "client", "label": c, "sub": "Client backup", "page": "bk-clients",
+                            "query": f"client={quote(c)}"})
                 n += 1
                 if n >= PER_TYPE:
                     break

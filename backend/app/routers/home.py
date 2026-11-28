@@ -1,4 +1,4 @@
-"""Trang chủ (hộp việc), Lịch việc & nhắc hạn, tuỳ chọn người dùng — super app SA2."""
+"""Trang chủ (Inbox), Lịch việc & nhắc hạn, tuỳ chọn người dùng — super app SA2."""
 import datetime as dt
 import json
 from pathlib import Path
@@ -224,7 +224,7 @@ def inbox_assignees(key: str = "", user: User = Depends(get_current_user), db: S
     it = next((x for x in items if x["key"] == key[:255]), None) if key else None
     features = get_features(db)
     if it is None or not inbox.visible(it, user, features):
-        raise HTTPException(404, "Không tìm thấy việc này, có thể nó đã được xử lý. Tải lại hộp việc.")
+        raise HTTPException(404, "Không tìm thấy việc này, có thể nó đã được xử lý. Tải lại Inbox.")
     users = (db.query(User).filter(User.access_scope == "full")            # owner-portal accounts never open the inbox
              .order_by(User.display_name, User.username).limit(500).all())
     return [{"username": u.username, "displayName": u.display_name or u.username} for u in users
@@ -244,7 +244,7 @@ def assign_item(request: Request, data: Dict[str, Any] = Body(...), user: User =
     it = next((x for x in items if x["key"] == key), None)
     features = get_features(db)
     if it is None or not inbox.visible(it, user, features):
-        raise HTTPException(404, "Không tìm thấy việc này, có thể nó đã được xử lý. Tải lại hộp việc.")
+        raise HTTPException(404, "Không tìm thấy việc này, có thể nó đã được xử lý. Tải lại Inbox.")
     row = db.query(InboxAssignment).filter_by(item_key=key).first()
     if not target:
         if row:

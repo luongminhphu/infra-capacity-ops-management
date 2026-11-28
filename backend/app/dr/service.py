@@ -1,5 +1,5 @@
 """Khôi phục & DR — storage (catalog images, VCSA state, drills) and the one report every consumer reads (page, system card,
-Excel / PDF, Hộp việc), plus the client → RPO map that backup/analysis uses for RPO by system criticality."""
+Excel / PDF, Inbox), plus the client → RPO map that backup/analysis uses for RPO by system criticality."""
 import datetime as dt
 import json
 import logging
@@ -148,7 +148,7 @@ def client_detail(db: Session, key: str, osc=None, now: Optional[dt.datetime] = 
 
 
 def maybe_read_vcsa(db: Session, cfg, now: Optional[dt.datetime] = None) -> bool:
-    """Read the appliance of one VMware vCenter every VCSA_EVERY (an error is stored as such, not raised). Caller commits."""
+    """Read the appliance of one VMware vCenter every VCSA_EVERY (an error is stored as such, not raised). Commits before the network call (no transaction held while the appliance answers); the caller commits the row."""
     from ..storage import StorageError
     from ..vcenter import appliance
     now = now or dt.datetime.utcnow()
@@ -156,6 +156,7 @@ def maybe_read_vcsa(db: Session, cfg, now: Optional[dt.datetime] = None) -> bool
     if row is not None and now - row.captured_at < VCSA_EVERY:
         return False
     row = row or VcsaState(vcenter_key=cfg.key)
+    db.commit()  # release the transaction before the network read; commit (not rollback) keeps any pending write of the caller
     try:
         d, err = (appliance.demo(cfg, now) if cfg.demo else appliance.read(cfg)), None
     except StorageError as exc:
@@ -309,7 +310,7 @@ def add_drill(db: Session, data: Dict[str, Any], user: str, today: dt.date) -> R
 # ---------------------------------------------------------------- demo
 def seed_demo(db: Session) -> None:
     """DEMO only, while there is no system at all: two systems (criticality 1 and 2) with a few VMs each, and an old drill for
-    the second — so the DR page and Hộp việc have something to show. Systems typed by people are never touched."""
+    the second — so the DR page and Inbox have something to show. Systems typed by people are never touched."""
     from types import SimpleNamespace as NS
     from ..cmdb.models import Ci
     from ..owners import service as owners

@@ -525,7 +525,7 @@ def advance(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:
             if infra:
                 title = f"[ICO] Đóng kỳ rà soát {c.period_label} — {len(open_items)} VM chờ team hạ tầng xác nhận"
                 intro = (f"Kỳ rà soát {c.period_label} đã đóng. {len(open_items)} VM chưa có quyết định của owner, "
-                         f"chờ team hạ tầng xác nhận (Trang chủ → hộp việc, nguồn Rà soát owner).")
+                         f"chờ team hạ tầng xác nhận (Trang chủ → Inbox, nguồn Rà soát owner).")
                 _add_notice(db, c, infra, "closing", _mail(title, intro, open_items, c), len(open_items), now)
             db.add(AuditLog(username="system", action="owners.review.close",
                             detail=json.dumps({"period": c.period_label, "undecided": len(open_items)})))

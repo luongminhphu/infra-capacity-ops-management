@@ -546,7 +546,7 @@ class InboxAssignment(Base):
 
 
 class CacheEntry(Base):
-    """Shared cache of results that are costly to rebuild (Hộp việc): written by the pod that computes, read by every
+    """Shared cache of results that are costly to rebuild (Inbox): written by the pod that computes, read by every
     pod; deleting the row invalidates it everywhere."""
     __tablename__ = "cache_entry"
 

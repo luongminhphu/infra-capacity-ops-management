@@ -1,6 +1,6 @@
 /* =========================================================
    Sức khoẻ hạ tầng → Bảo vệ endpoint (Sophos Central, đợt E7) + khối Sophos trên thẻ VM.
-   Số liệu từ /api/endpoint (endpoint/service.report) — cùng nguồn với PDF / Excel và Hộp việc.
+   Số liệu từ /api/endpoint (endpoint/service.report) — cùng nguồn với PDF / Excel và Inbox.
    ========================================================= */
 const EP_HEALTH = { good: 'Tốt', suspicious: 'Đáng ngờ', bad: 'Xấu', unknown: 'Chưa rõ' };
 const epState = { q: '' };
@@ -23,12 +23,8 @@ async function renderEndpointView() {
       : uiEmpty('Chưa có nguồn Sophos Central — quản trị viên thêm ở Cài đặt → Nguồn dữ liệu.')}</section>`;
     return;
   }
+  epState.data = d;
   const k = d.kpi;
-  const t = epState.q.trim().toLowerCase();
-  const list = t ? d.endpoints.filter(e => [e.hostname, e.os, e.vm && e.vm.name, e.vm && e.vm.ip].some(x => String(x || '').toLowerCase().includes(t))) : d.endpoints;
-  const rows = list.slice(0, 1000).map(e => `<tr><td><b>${esc(e.hostname || e.endpointId)}</b><span class="muted-sub">${esc(e.os || '—')}</span></td>
-      <td>${epVm(e.vm)}</td><td>${uiLevelPill(e.level)} <span class="muted-sub">${esc(EP_HEALTH[e.health] || e.health)}${e.stale ? ' · mất liên lạc' : ''}</span></td>
-      <td>${e.tamper === false ? uiLevelPill('bad') + ' tắt' : 'Bật'}</td><td>${esc(uiDateTime(e.lastSeenAt, 'short'))}</td></tr>`).join('');
   const errs = d.sources.filter(s => s.lastError).map(s => `<li>${uiPill('crit', 'Lỗi kết nối')} <b>${esc(s.name)}</b> — ${esc(s.lastError)}</li>`).join('');
   mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${errs ? `<div class="insight-box"><ul class="hw-src-issues">${errs}</ul></div>` : ''}
     ${uiKpiStrip([
@@ -52,17 +48,31 @@ async function renderEndpointView() {
       <div class="table-scroll" role="region" tabindex="0" aria-label="Agent Sophos"><table class="data-table infra-table">
         <caption class="sr-only">Agent Sophos, VM khớp và trạng thái</caption>
         <thead><tr><th>Endpoint</th><th>VM</th><th>Trạng thái</th><th>Tamper</th><th>Liên lạc cuối</th></tr></thead>
-        <tbody>${rows || uiEmptyRow(5, 'Không có agent khớp bộ lọc.')}</tbody></table></div>
-      <p class="muted-sub">${fmtInt(list.length)} / ${fmtInt(d.endpoints.length)} agent${list.length > 1000 ? ' (hiện 1.000 dòng đầu)' : ''}.</p></section>
+        <tbody id="epRows"></tbody></table></div>
+      <p class="muted-sub" id="epCount"></p></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Cảnh báo 30 ngày (${fmtInt(d.alerts.length)})</div>
       ${d.alerts.length ? `<ul class="home-list">${d.alerts.slice(0, 200).map(a => `<li class="home-item"><div class="home-item-main"><p class="home-item-title">${uiLevelPill(a.level)} ${esc(a.description || a.type || '')}</p>
         <p class="home-item-detail">${esc(uiDateTime(a.at, 'short'))} · ${a.vm ? epVm(a.vm) : esc(a.hostname || '—')}</p></div></li>`).join('')}</ul>` : uiEmpty('Không có cảnh báo trong 30 ngày.')}</section>`;
   const qi = $('#epQ');
-  qi.oninput = () => { epState.q = qi.value; clearTimeout(epState.t); epState.t = setTimeout(renderEndpointView, 300); };
+  epList();
+  qi.oninput = () => { epState.q = qi.value; clearTimeout(epState.t); epState.t = setTimeout(epList, 300); };
   mount.querySelectorAll('[data-ep-dl]').forEach(b => {
     b.onclick = () => uiDownload(`${API_BASE}/endpoint/report.${b.dataset.epDl}`, { method: 'GET' }, `ICO_Bao_ve_endpoint.${b.dataset.epDl}`);
   });
   refreshIcons();
+}
+
+/* Filter the already loaded agents locally and redraw only the list (the search box keeps focus and caret). */
+function epList() {
+  const d = epState.data, tb = $('#epRows');
+  if (!d || !tb) return;
+  const t = epState.q.trim().toLowerCase();
+  const list = t ? d.endpoints.filter(e => [e.hostname, e.os, e.vm && e.vm.name, e.vm && e.vm.ip].some(x => String(x || '').toLowerCase().includes(t))) : d.endpoints;
+  const rows = list.slice(0, 1000).map(e => `<tr><td><b>${esc(e.hostname || e.endpointId)}</b><span class="muted-sub">${esc(e.os || '—')}</span></td>
+      <td>${epVm(e.vm)}</td><td>${uiLevelPill(e.level)} <span class="muted-sub">${esc(EP_HEALTH[e.health] || e.health)}${e.stale ? ' · mất liên lạc' : ''}</span></td>
+      <td>${e.tamper === false ? uiLevelPill('bad') + ' tắt' : 'Bật'}</td><td>${esc(uiDateTime(e.lastSeenAt, 'short'))}</td></tr>`).join('');
+  tb.innerHTML = rows || uiEmptyRow(5, 'Không có agent khớp bộ lọc.');
+  $('#epCount').textContent = `${fmtInt(list.length)} / ${fmtInt(d.endpoints.length)} agent${list.length > 1000 ? ' (hiện 1.000 dòng đầu)' : ''}.`;
 }
 
 /* Thẻ VM: agent Sophos (attrs.sophos của CI, do bộ dựng sổ CI ghép). */

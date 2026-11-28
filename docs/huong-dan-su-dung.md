@@ -24,7 +24,7 @@ Tài liệu ngắn cho người dùng: mỗi mục là một trang trên menu, v
 **Xử lý việc buổi sáng.**
 
 1. Mở *Trang chủ → Hôm nay*. Câu kết luận nói có bao nhiêu việc mới hoặc nặng hơn trong 24 giờ.
-2. Hộp việc gom mọi việc cần làm của các trang (capacity, sức khoẻ, backup, cấu hình, chi phí…), nhóm theo mức.
+2. Inbox gom mọi việc cần làm của các trang (capacity, sức khoẻ, backup, cấu hình, chi phí…), nhóm theo mức.
 3. Chọn một việc (`J` / `K`): khung bên phải nói chuyện gì xảy ra, nên làm gì, và nút sang trang chi tiết.
 4. Xong thì bấm *Đánh dấu xong* (`E`). Chưa xử lý được ngay thì *Ẩn 7 ngày* (`H`). Thông báo dưới màn hình có nút *Hoàn tác*.
 5. Việc có *Sự cố #N* đang mở: đánh dấu xong sẽ hỏi trước, với 3 lựa chọn: *Đóng cả sự cố* (Enter, kèm ghi chú nguyên nhân), *Chỉ đánh dấu xong* (sự cố vẫn mở cho người khác) hoặc *Huỷ* (không đổi gì).
@@ -112,7 +112,7 @@ Danh sách host, VM (kèm IP), thông số phần cứng, hệ điều hành gue
 
 ## Ngân sách
 
-Theo dõi Opex (chi phí định kỳ), Capex (dự án đầu tư) và lập ngân sách năm sau. Hạn thanh toán và gia hạn tự hiện ở Hộp việc và *Lịch hạn*.
+Theo dõi Opex (chi phí định kỳ), Capex (dự án đầu tư) và lập ngân sách năm sau. Hạn thanh toán và gia hạn tự hiện ở Inbox và *Lịch hạn*.
 
 ## Mua sắm
 

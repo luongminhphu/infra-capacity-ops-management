@@ -29,6 +29,7 @@ async function renderEntityView() {
   const p = entityParams();
   if (['datastore', 'ci'].includes(p.type) ? !/^\d+$/.test(p.id) : !p.name) { mount.innerHTML = uiEmpty('Chưa chọn đối tượng — tìm bằng Ctrl + K.'); return; }
   mount.innerHTML = uiNote('Đang tải…');
+  mount.dataset.enCi = '';                       // enTimeline of the previous card must not draw into this one
   let d;
   try {
     d = await apiRequest(entityUrl(p));
@@ -65,21 +66,37 @@ async function renderEntityView() {
   enTabs(mount, p.tab || 'overview');
   const ciId = d.ci && d.ci.id;
   if (p.type === 'ci' && d.type === 'cluster') hsIntoEntity(mount, { ci: d.id });
-  if (ciId && typeof incEventsHtml === 'function') {         // event timeline (G5) + change log (G6) of this CI
-    Promise.all([apiRequest(`/ci/${encodeURIComponent(ciId)}/timeline`), apiRequest(`/ci/${encodeURIComponent(ciId)}/changes`)]).then(([t, c]) => {
-      const head = mount.querySelector('.panel .panel-title');
-      if (t.openWorst) enVerdictEvents(mount, d, t.openWorst, t.openCount);
-      if (head && t.openWorst) head.insertAdjacentHTML('beforeend', ` <button class="en-open link-plain" type="button" data-en-timeline><span class="muted-sub">Sự kiện</span>${uiLevelPill(t.openWorst)}<span class="muted-sub">${esc(fmtInt(t.openCount))} sự kiện đang mở</span></button>`);
-      mount.insertAdjacentHTML('beforeend', `<section class="panel" id="enTimeline"><div class="panel-title" role="heading" aria-level="2">Timeline sự kiện</div>
-        <p class="panel-sub">Lịch sử mở / nặng hơn / hết của sự kiện, gồm cả sự kiện đã đóng. Số "đang mở" ở tiêu đề thẻ chỉ đếm sự kiện còn mở.</p>
-        ${incEventsHtml(t.items)}</section>
-        <section class="panel"><div class="panel-title" role="heading" aria-level="2">Thay đổi gần đây</div>${chgListHtml(c.items)}</section>`);
-      const jump = mount.querySelector('[data-en-timeline]');
-      if (jump) jump.onclick = () => { enTabs(mount, 'events'); const tl = document.getElementById('enTimeline'); if (tl) tl.scrollIntoView({ block: 'start' }); };
-      enTabs(mount);
-      refreshIcons();
-    }).catch(() => {});
-  }
+  if (ciId && typeof incEventsHtml === 'function') enTimeline(mount, d, ciId);
+}
+
+/* Event timeline (G5) + change log (G6) of this CI; a failed load shows an error panel with a retry. */
+function enTimeline(mount, d, ciId) {
+  mount.dataset.enCi = String(ciId);
+  const fail = (err) => {
+    if (mount.dataset.enCi !== String(ciId)) return;
+    const sec = document.createElement('section');
+    sec.className = 'panel'; sec.id = 'enTimelineErr';
+    sec.innerHTML = `<div class="panel-title" role="heading" aria-level="2">Timeline sự kiện</div>${uiError(err.message || '', 'data-en-retry', '', 'Không tải được timeline và thay đổi')}`;
+    const old = mount.querySelector('#enTimelineErr');
+    if (old) old.remove();
+    mount.appendChild(sec);
+    sec.querySelector('[data-en-retry]').onclick = () => { sec.remove(); enTimeline(mount, d, ciId); };
+    enTabs(mount);
+  };
+  Promise.all([apiRequest(`/ci/${encodeURIComponent(ciId)}/timeline`), apiRequest(`/ci/${encodeURIComponent(ciId)}/changes`)]).then(([t, c]) => {
+    if (mount.dataset.enCi !== String(ciId)) return;   // the user moved to another card meanwhile
+    const head = mount.querySelector('.panel .panel-title');
+    if (t.openWorst) enVerdictEvents(mount, d, t.openWorst, t.openCount);
+    if (head && t.openWorst) head.insertAdjacentHTML('beforeend', ` <button class="en-open link-plain" type="button" data-en-timeline><span class="muted-sub">Sự kiện</span>${uiLevelPill(t.openWorst)}<span class="muted-sub">${esc(fmtInt(t.openCount))} sự kiện đang mở</span></button>`);
+    mount.insertAdjacentHTML('beforeend', `<section class="panel" id="enTimeline"><div class="panel-title" role="heading" aria-level="2">Timeline sự kiện</div>
+      <p class="panel-sub">Lịch sử mở / nặng hơn / hết của sự kiện, gồm cả sự kiện đã đóng. Số "đang mở" ở tiêu đề thẻ chỉ đếm sự kiện còn mở.</p>
+      ${incEventsHtml(t.items)}</section>
+      <section class="panel"><div class="panel-title" role="heading" aria-level="2">Thay đổi gần đây</div>${chgListHtml(c.items)}</section>`);
+    const jump = mount.querySelector('[data-en-timeline]');
+    if (jump) jump.onclick = () => { enTabs(mount, 'events'); const tl = document.getElementById('enTimeline'); if (tl) tl.scrollIntoView({ block: 'start' }); };
+    enTabs(mount);
+    refreshIcons();
+  }, fail);   // a render error is a bug, not "could not load" — Thử lại would add the header button twice
 }
 
 /* A long card in 4 tabs (Tổng quan · Sự kiện & thay đổi · Cấu hình & tuân thủ · Kiểm kê), by panel heading in one table.
@@ -432,11 +449,11 @@ function openPalette() {
   $('#palInput').focus();
 }
 
-function palShow(items) {
+function palShow(items, emptyText = 'Không tìm thấy.') {
   palState.items = items; palState.active = 0;
   $('#palList').innerHTML = items.map((it, i) => `<li class="pal-item${i === 0 ? ' active' : ''}" role="option" data-pal="${i}" aria-selected="${i === 0}">
       <span class="pal-type">${esc(PAL_TYPE[it.type] || it.type)}</span><span class="pal-label">${esc(it.label)}</span><span class="pal-sub">${esc(it.sub || '')}</span></li>`).join('')
-    || '<li class="pal-empty">Không tìm thấy.</li>';
+    || `<li class="pal-empty">${esc(emptyText)}</li>`;
 }
 
 function palQuery() {
@@ -452,7 +469,7 @@ function palQuery() {
       const r = await apiRequest(`/search?q=${encodeURIComponent(raw)}`);
       if (seq !== palState.seq) return;
       palShow(r.items.concat(local).slice(0, 40));
-    } catch (err) { /* keep local results */ }
+    } catch (err) { if (seq === palState.seq && !local.length) palShow([], 'Không tải được kết quả — thử lại.'); }
   }, 250);
 }
 

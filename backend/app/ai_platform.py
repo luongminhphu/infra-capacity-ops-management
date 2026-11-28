@@ -8,7 +8,7 @@ Every AI task of the app goes through `run()`:
   3. cache — same task + same facts ⇒ stored answer, no new call;
   4. the call itself (spend/ai.py transport, structured JSON output);
   5. accounting — `ai_runs` row (task, user, model, tokens, cost; never the content) and the
-     50 USD alert to admins (Discord ops channels + hộp việc), once per month.
+     50 USD alert to admins (Discord ops channels + Inbox), once per month.
 
 Numbers are always computed by code; the AI writes, summarises, classifies. When the AI is off,
 blocked or failing, callers fall back to the rule-based text they already have."""
@@ -34,7 +34,7 @@ TASKS: Dict[str, Tuple[str, str, bool]] = {
     "proposal_draft": ("Soạn tờ trình", "Viết nội dung các mục của tờ trình Mẫu A / B theo dữ liệu Opex / Capex / so sánh báo giá.", True),
     "quote_extract": ("Đọc báo giá PDF scan", "Chép bảng báo giá trong file PDF (thường là scan) thành dòng hàng để kiểm tra.", True),
     "quote_compare": ("Tóm tắt khác biệt báo giá", "Chỉ ra khác biệt nội dung / cấu hình giữa các báo giá, rủi ro và câu hỏi cho NCC.", True),
-    "home_brief": ("Bản tin trang chủ", "Tóm tắt việc cần làm hôm nay từ hộp việc và bản tin capacity.", True),
+    "home_brief": ("Bản tin trang chủ", "Tóm tắt việc cần làm hôm nay từ Inbox và bản tin capacity.", True),
     "report_summary": ("Tổng kết báo cáo PDF", "Viết phần “Tổng kết — vấn đề & quyết định” của báo cáo PDF từ số liệu đã tính.", True),
     "backup_analysis": ("Phân tích lỗi backup", "Gom job lỗi theo nguyên nhân gốc, giải thích mã lỗi lạ, đề xuất thứ tự xử lý (mức độ vẫn theo luật).", True),
     "column_mapping": ("Ánh xạ cột file nhập", "Đề xuất cột nào là tên / CPU / RAM… cho file host / VM bố cục lạ (chỉ gửi tiêu đề cột và dạng dữ liệu mẫu).", True),
@@ -412,7 +412,7 @@ def _run_reserved(db, user, task, call, h, cache, started, AiError):
 
 def alert_if_needed(db: Session, post=None) -> bool:
     """Once per month, when the month's cost reaches the alert threshold (default 50 USD), tell
-    the admins: Discord ops channels (the hộp việc shows it too, see inbox.system_items)."""
+    the admins: Discord ops channels (the Inbox shows it too, see inbox.system_items)."""
     from sqlalchemy import or_, update
     from .spend.models import SpendAiConfig
     cfg = config(db)

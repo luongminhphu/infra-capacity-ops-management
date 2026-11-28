@@ -1,4 +1,4 @@
-"""Super app SA2: hộp việc (inbox), lịch việc, tuỳ chọn người dùng, cảnh báo Discord ở mức 90 %,
+"""Super app SA2: Inbox (inbox), lịch việc, tuỳ chọn người dùng, cảnh báo Discord ở mức 90 %,
 danh sách đợt thanh toán, kết quả quy hoạch trên màn hình."""
 import datetime as dt
 import json
@@ -251,15 +251,10 @@ def test_inbox_assign_refuses_people_who_cannot_see_the_item(app_, admin, editor
     # admin-only items (role 'admin') cannot be given to a non-admin
     from app import inbox as ib
     key = "test|admin-only"
-    real = ib._compute
     ib.invalidate()
-
-    def fake(db, today):
-        items, errs = real(db, today)
-        return items + [ib.item("system", "warn", key, "Chỉ admin", role="admin")], errs
     import pytest as _pt
     mp = _pt.MonkeyPatch()
-    mp.setattr(ib, "_compute", fake)
+    mp.setattr(ib, "PROVIDERS", [("system", lambda db: [ib.item("system", "warn", key, "Chỉ admin", role="admin")], False)])
     try:
         r = admin.post("/api/inbox/assign", json={"key": key, "assignee": "editor1"})
         assert r.status_code == 400 and "không có quyền" in r.json()["detail"]
@@ -289,7 +284,7 @@ def test_ops_alerts_skip_while_another_pod_sends(app_, monkeypatch):  # noqa: F8
 
 
 def test_backup_critical_finding_is_vuot_nguong_like_the_backup_page(monkeypatch):
-    """Hộp việc and the Backup page show the same level: a "critical" backup finding is VƯỢT NGƯỠNG (crit), not CẢNH BÁO."""
+    """Inbox and the Backup page show the same level: a "critical" backup finding is VƯỢT NGƯỠNG (crit), not CẢNH BÁO."""
     from types import SimpleNamespace as NS
     from app import inbox
     from app.backup import service
@@ -363,3 +358,70 @@ def test_user_guide_has_a_section_per_menu_entry():
     labels = re.findall(r"\{ key: '[\w-]+', label: '([^']+)'", routes)
     heads = set(re.findall(r"^## (.+)$", (root / "docs" / "huong-dan-su-dung.md").read_text(encoding="utf-8"), re.M))
     assert len(labels) >= 10 and not [x for x in labels if x not in heads]
+
+
+def test_inbox_collect_returns_the_cached_grouped_list_on_every_call(app_, admin, monkeypatch):
+    """B1: the request that recomputes sees the same grouped + capped list as the ones served from cache, so a `grp|` key
+    shown to the user can be assigned; _compute still returns every object (alerts, event store)."""
+    snaps = [inbox.item("snapshot", "crit", f"snap|vc|vm{i}", f"VM vm{i}: snapshot cũ", page="infra-snap") for i in range(3)]
+    monkeypatch.setattr(inbox, "PROVIDERS", [("snapshot", lambda db: snaps, False)])
+    db = SessionLocal()
+    try:
+        inbox.invalidate()
+        first, _ = inbox.collect(db, use_cache=False)
+        inbox._cache["at"] = 0.0
+        second, _ = inbox.collect(db, use_cache=False)
+        assert [i["key"] for i in first] == [i["key"] for i in second] and first[0]["key"].startswith("grp|") and len(first) == 1
+        raw, _ = inbox._compute(db, today_vn())
+        assert [i["key"] for i in raw] == [f"snap|vc|vm{i}" for i in range(3)]
+    finally:
+        db.close()
+    inbox._cache["at"] = 0.0
+    inbox.invalidate()
+    r = admin.post("/api/inbox/assign", json={"key": first[0]["key"], "assignee": "admin"})
+    assert r.status_code == 200
+
+
+def test_savepoint_wrappers_roll_back_and_swallow_errors(monkeypatch):
+    """B2: a failing comparison / inventory read returns the empty result and leaves the session usable."""
+    from sqlalchemy import text
+    from app import dc_assets, history
+    from app.events import changes
+    from app.services import entities
+
+    def boom(*a, **k):
+        raise RuntimeError("x")
+    monkeypatch.setattr(history, "get_vm_changes", boom)
+    monkeypatch.setattr(entities, "_latest", boom)
+    with SessionLocal() as db:
+        assert changes._unexplained(db, 7, []) == []
+        assert dc_assets._host_names(db) == {}
+        assert db.execute(text("select 1")).scalar() == 1
+
+
+def test_leader_jobs_release_the_transaction_before_network_calls(monkeypatch):
+    """B3: no DB transaction is held open while the appliance read / TLS handshakes run."""
+    from types import SimpleNamespace
+    from app.dr import service as dr
+    from app.lifecycle import tls
+    from app.vcenter import appliance
+    seen = []
+    with SessionLocal() as db:
+        monkeypatch.setattr(appliance, "read", lambda cfg: seen.append(db.in_transaction()) or {})
+        dr.maybe_read_vcsa(db, SimpleNamespace(key="vc-b3", demo=False))
+        db.rollback()
+    assert seen == [False]
+    seen.clear()
+    monkeypatch.setattr(tls, "targets", lambda settings, hosts: [])
+    real_scan = tls.scan
+    monkeypatch.setattr(tls, "scan", lambda db, *a, **k: seen.append(db.in_transaction()) or real_scan(db, *a, **k))
+    tls.maybe_scan()
+    assert seen == [False]
+
+
+def test_search_backup_client_hit_carries_the_client_query(app_, admin, monkeypatch):
+    """B4: Ctrl + K opens the backup client page filtered to the client."""
+    from app.services import entities
+    monkeypatch.setattr(entities, "_backup_clients", lambda db: ["web 01.corp"])
+    hit = next(h for h in admin.get("/api/search", params={"q": "web"}).json()["items"] if h["type"] == "client")
+    assert hit["query"] == "client=web%2001.corp"

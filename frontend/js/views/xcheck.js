@@ -2,7 +2,7 @@
    Đối soát dữ liệu (đợt E): serial / IP / tài sản.
    - Hồ sơ thiết bị: khối Đối soát · Định danh & khoá · Mạng / IP · Linh kiện trên thẻ máy chủ (entity.js gọi xcDeviceHtml).
    - Trang Kiểm kê → Đối soát (#/assets/xcheck) và Tra IP (#/assets/ip).
-   Mọi số lấy từ /api/correlation/* (correlation/service.py) — cùng nguồn với PDF / Excel và Hộp việc.
+   Mọi số lấy từ /api/correlation/* (correlation/service.py) — cùng nguồn với PDF / Excel và Inbox.
    ========================================================= */
 
 function xcLevel(lv) {

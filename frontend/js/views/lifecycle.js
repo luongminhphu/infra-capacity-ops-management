@@ -1,6 +1,6 @@
 /* =========================================================
    Sức khoẻ hạ tầng → Vòng đời & bản vá (ICO v2 G9b): ESXi / vCenter vs End of General Support, VMSA not patched, TLS
-   certificates. Data: /api/lifecycle (lifecycle/service.report — same numbers as the Excel / PDF and Hộp việc).
+   certificates. Data: /api/lifecycle (lifecycle/service.report — same numbers as the Excel / PDF and Inbox).
    EoGS / VMSA tables, certificate scan: admin (server-checked). Nothing is fetched from the Internet.
    ========================================================= */
 const lcState = { q: '', data: null };

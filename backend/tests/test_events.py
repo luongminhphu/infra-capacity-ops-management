@@ -162,7 +162,7 @@ def test_ensure_schema_adds_ai_runs_cost_column(app_):  # noqa: F811
 
 
 def test_inbox_cap_only_limits_what_people_see(monkeypatch):
-    """Audit: the 60-per-source cap of the Hộp việc made items past #60 look cleared to Discord and the event store."""
+    """Audit: the 60-per-source cap of the Inbox made items past #60 look cleared to Discord and the event store."""
     from app import inbox
     many = [inbox.item("datastore", "bad", f"ds|{i}", f"Datastore {i:03d}") for i in range(75)]
     monkeypatch.setattr(inbox, "PROVIDERS", [("datastore", lambda db: many, False)])

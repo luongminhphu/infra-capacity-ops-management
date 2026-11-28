@@ -11,7 +11,7 @@ web
 Theo thứ tự quan trọng (chủ sản phẩm xác nhận 23/11/2026):
 
 1. **Kỹ sư hạ tầng trực vận hành**: người dùng hằng ngày. Mở ICO đầu ca để biết việc gì gấp nhất trên VMware / Proxmox / Nutanix,
-   storage, backup, phần cứng Dell; xử lý hộp việc, sự cố, lệch cấu hình; tra một VM / host / IP / serial bằng Ctrl K.
+   storage, backup, phần cứng Dell; xử lý Inbox, sự cố, lệch cấu hình; tra một VM / host / IP / serial bằng Ctrl K.
 2. **Trưởng nhóm / lãnh đạo IT**: xem trang Điều hành, điểm sức khoẻ, báo cáo tháng; cần kết luận một câu, không cần dữ liệu thô.
 3. **Nhân sự chi phí & mua sắm IT**: ngân sách Opex / Capex, kế hoạch năm sau, nhà cung cấp, so sánh báo giá, tờ trình,
    hợp đồng và đợt thanh toán; hướng pre-sale / sale SI ở mục *Giải pháp & báo giá*.
@@ -56,7 +56,7 @@ Thành công (cả bốn, chủ sản phẩm xác nhận):
 - Mô hình capacity ở backend (`capacity.py`) và trình duyệt (`core.js`) phải cho cùng số.
 - Báo cáo mới phải có mặt ở Trung tâm báo cáo.
 - AI (Anthropic) chỉ chạy khi admin bật và cho phép gửi ra ngoài; che tên host / người trước khi gửi; mọi tác vụ qua `ai_platform.run()`.
-- Thuật ngữ: *Hộp việc*, *Sự cố*, *Sổ CI*, *Hệ thống & Owner*, *Rà soát owner*, *Gói báo giá*, *Tờ trình*, *Kho báo cáo*.
+- Thuật ngữ: *Inbox*, *Sự cố*, *Sổ CI*, *Hệ thống & Owner*, *Rà soát owner*, *Gói báo giá*, *Tờ trình*, *Kho báo cáo*.
 - Chưa quyết: đa tổ chức (multi-tenant), đổi thương hiệu theo khách hàng và đóng gói bán cho khách khi chuyển sang thương mại.
 
 ## Brand Commitments

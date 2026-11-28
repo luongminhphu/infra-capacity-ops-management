@@ -10,7 +10,7 @@
 /* `scope` lists the global filters that make sense on the page. */
 const PAGES = [
     { id: 'home', view: 'home', icon: 'house', label: 'Hôm nay', title: 'Trang chủ',
-      desc: 'Hôm nay cần làm: bản tin, trạng thái từng miền và hộp việc gom từ mọi module theo quyền của bạn.', scope: [] },
+      desc: 'Hôm nay cần làm: bản tin, trạng thái từng miền và Inbox gom từ mọi module theo quyền của bạn.', scope: [] },
     { id: 'kpi', view: 'kpi', icon: 'chart-line', label: 'KPI 12 tháng', title: 'Trang chủ — KPI 12 tháng',
       desc: 'Xu hướng 12 tháng: độ phủ backup / owner / Sophos, thiết bị đủ 3 mảnh, phát hiện đối soát, MTTA / MTTR, % hệ thống đạt SLA, tiền có thể thu hồi.', scope: ['owner'] },
     { id: 'agenda', view: 'agenda', icon: 'calendar-clock', label: 'Lịch hạn', title: 'Lịch hạn',
