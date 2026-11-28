@@ -169,7 +169,7 @@
 .sz-logo-actions{display:flex;flex-direction:column;gap:var(--space-1);align-items:flex-start;}
 .sz-adv-thresholds{margin-top:var(--space-4);}
 .sz-adv-thresholds summary{cursor:pointer;list-style:revert;}
-.sz-adv-thresholds summary h4{display:inline;}
+.sz-adv-thresholds summary h3{display:inline;}
 .sz-adv-thresholds .field.sz-adv-changed label{color:var(--accent,var(--brand));font-weight:var(--fw-semibold);}
 .sz-adv-thresholds .field.sz-adv-wide{grid-column:1 / -1;}
 .sz-adv-thresholds #btnSzAdvReset{margin-top:var(--space-2);}
