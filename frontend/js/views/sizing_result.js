@@ -24,9 +24,9 @@ function renderSizingResult(result, payload, scroll = true) {
     const pr = r.profile;
     const failTxt = r.failure.hostsLeft ? `${szNum(r.failure.cpuPct)}% / ${szNum(r.failure.ramPct)}%` : '—';
     const failPill = r.redundancy === 0 ? uiPill('na', 'N')
-      : (!r.failure.ok ? uiPill('crit', 'Chưa đạt') : (r.failure.atLimit ? uiPill('warn', 'Sát ngưỡng') : `${uiPill('ok', `Đạt N+${r.redundancy}`)}`));
+      : (!r.failure.ok ? uiPill('bad', 'Chưa đạt') : (r.failure.atLimit ? uiPill('warn', 'Theo dõi') : `${uiPill('ok', `Đạt N+${r.redundancy}`)}`));
     const status = r.suggested ? uiPill('na', 'Tham khảo', 'Phương án tham khảo do hệ thống gợi ý')
-      : (r.recommended ? uiPill('ok', 'Đề xuất') : (r.tight ? uiPill('warn', 'Sát ngưỡng') : `<span class="muted-sub">#${r.rank}</span>`));
+      : (r.recommended ? uiPill('ok', 'Đề xuất') : (r.tight ? uiPill('warn', 'Theo dõi') : `<span class="muted-sub">#${r.rank}</span>`));
     const storageCell = local
       ? `${szGB(r.storage.perHostNeededGB)}/host ${r.storage.ok === false ? uiPill('crit', 'thiếu đĩa') : ''}`
       : '';
@@ -79,6 +79,43 @@ function renderSizingResult(result, payload, scroll = true) {
 
 /* "Hạ tầng hiện hữu có hấp thụ được không?" — one row per cluster; the chosen "Cluster đích" is highlighted and gets its own verdict. */
 /* One conclusion for the whole result: absorb check + host recommendation, level = worst of readiness and the target cluster. */
+function renderSizingVerdict(result, target, canAbsorb, hasClusters) {
+  const el = $('#szVerdict');
+  if (!el) return;
+  const rows = result.results, best = result.recommendedIndex != null ? rows[result.recommendedIndex] : null;
+  const rec = result.recommendation || {};
+  // A profile that cannot hold the largest VM is never offered as "buy N hosts" (C-123): the backend headline says so.
+  const noFit = !!(best && best.advisory && best.advisory.numa && (best.advisory.numa.noFit || []).length);
+  const buy = best && !noFit ? `${best.hostsTotal} host ${best.profile.name}` : '';
+  const split = buy ? `nếu tách riêng: ${buy}.` : '';
+  const ready = (result.analysis || {}).readiness || 'ok';
+  // Level = worst of the buy option (readiness) and the chosen / absorbing cluster; a point names where it comes from.
+  let level = ready, sentence, points = [];
+  if (target && target.cls === 'na') target = null;            // no data for that cluster: speak about the rest
+  if (noFit) {
+    sentence = rec.headline;
+  } else if (target) {
+    const fits = target.cls === 'ok' && (!target.n1 || target.n1.ok);
+    level = uiWorst(level, target.cls, target.n1 && !target.n1.ok ? 'bad' : 'ok');
+    sentence = `Cluster ${target.name} ${fits ? 'hấp thụ được toàn bộ nhu cầu' : SIZING_ABSORB_LABEL[target.cls].toLowerCase()}${target.n1 && !target.n1.ok ? ', mất N+1' : ''}${split ? '; ' + split : '.'}`;
+    points = [`CPU ${fmtPct(target.before.cpuPct)} → ${fmtPct(target.after.cpuPct)}, RAM ${fmtPct(target.before.ramPct)} → ${fmtPct(target.after.ramPct)} ngưỡng${target.n1 ? `; khi mất 1 host: CPU ${fmtPct(target.n1.cpuPct)}, RAM ${fmtPct(target.n1.ramPct)}` : ''}.`];
+  } else if (canAbsorb.length) {
+    sentence = `Có thể đặt vào ${canAbsorb[0].name}${canAbsorb.length > 1 ? ` và ${canAbsorb.length - 1} cluster khác` : ''}${split ? '; ' + split : '.'}`;
+    points = [`Dưới 80 % ngưỡng, giữ N+1: ${canAbsorb.map(a => a.name).join(', ')}.`];
+  } else if (hasClusters && buy) {
+    sentence = `Không cluster nào hấp thụ được mà vẫn an toàn: cần ${buy}.`;
+  } else {
+    sentence = rec.headline;                                      // no inventory to compare with: the buy recommendation alone
+  }
+  if (ready !== 'ok' && buy) points.push(`Phương án mua host: ${SZ_READY[ready][1].toLowerCase()}.`);
+  if (rec.detail) points.push(rec.detail);
+  if (rec.why) points.push(rec.why);
+  const p = result.params;
+  el.innerHTML = uiVerdict(level, `Sizing${p.environment ? ' · ' + p.environment : ''} · ${szNum(result.demand.vmCount)} VM`, sentence, points, 'Kết luận sizing');
+}
+
+/* "Hạ tầng hiện hữu có hấp thụ được không?" — one row per cluster; the chosen "Cluster đích" is highlighted and gets its own verdict. */
+/* One conclusion for the whole result: absorb check + host recommendation, level = worst of readiness and the target cluster. */
 function renderSizingVerdict(result, target, canAbsorb) {
   const el = $('#szVerdict');
   if (!el) return;
@@ -110,7 +147,7 @@ function renderSizingAbsorb() {
   const st = sizingState();
   const target = absorption.find(a => a.name === st.targetCluster) || null;
   const canAbsorb = absorption.filter(a => a.cls === 'ok' && (!a.n1 || a.n1.ok));
-  renderSizingVerdict(result, target, canAbsorb);
+  renderSizingVerdict(result, target, canAbsorb, absorption.length > 0);
   if (!absorption.length) { box.innerHTML = ''; return; }
   const absorbRows = absorption.map(a => `
     <tr${a === target ? ' class="sz-target"' : ''}>

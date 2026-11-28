@@ -446,6 +446,12 @@ async function renderHistoryPanel(mountId, opts = {}, preload = null) {
     historyEmpty(mountId, data.pointCount === 1
       ? 'Chưa đủ lịch sử: mới có 1 ngày snapshot — cần ít nhất 2 lần đồng bộ ở 2 ngày khác nhau (polling tự động theo lịch) thì biểu đồ biến động mới xuất hiện.'
       : 'Chưa đủ lịch sử: chưa có snapshot nào trong khoảng này — hãy đồng bộ vCenter hoặc chờ polling tự động.');
+    // Two syncs on the same day: no daily trend yet, but the VM added / removed list already has two runs to compare.
+    if (opts.showVmChanges && changes && changes.available) {
+      renderHistoryVmChanges(mountId, changes);
+      const box = document.getElementById(`${mountId}VmChanges`);
+      if (box) { const wrap = box.closest('.table-scroll'); if (wrap) wrap.classList.remove('hidden'); }
+    }
     return;
   }
   renderHistoryKpis(mountId, data, changes);

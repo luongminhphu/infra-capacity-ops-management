@@ -79,7 +79,7 @@ function renderSizingAdjust(result) {
         <div class="sz-adj-findings">${fl}${extras}</div>
         <details><summary class="muted-sub">+ Thêm khuyến nghị riêng</summary>
           <div class="sz-adj-extra" style="margin-top:6px;">
-            <select id="szExSev"><option value="warning">Cảnh báo</option><option value="info" selected>Lưu ý</option><option value="critical">Nghiêm trọng</option><option value="ok">Đạt</option></select>
+            <select id="szExSev"><option value="warning">Theo dõi</option><option value="info" selected>Lưu ý</option><option value="critical">Vượt ngưỡng</option><option value="ok">Đạt</option></select>
             <input id="szExArea" placeholder="Lĩnh vực (VD: Mạng)">
             <input id="szExTitle" class="full" placeholder="Nhận định (bắt buộc)">
             <input id="szExDetail" class="full" placeholder="Chi tiết">

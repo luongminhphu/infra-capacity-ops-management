@@ -200,3 +200,17 @@
 - Quyết định: giữ giá trị snapshot trước cho VM bị cắt / timeout; xoay vòng thứ tự; test() báo thiếu quyền.
 ## C-145 [Major] Ngân sách 60 s không giữ được
 - Quyết định: client agent timeout 10 s, kiểm hạn mỗi lời gọi, huỷ future, bỏ lệnh sau khi net lỗi.
+
+## C-146 [Major] Verdict Sizing khuyên mua host không chứa nổi VM (lùi C-123)
+- Nguồn: Gate 2 PR-D
+- Quyết định: Accepted → noFit thì câu = headline backend; luôn đưa recommendation.detail vào ý phụ (C-147).
+## C-147 [Major] recommendation.detail mất khỏi web
+- Quyết định: Accepted → ý phụ của verdict.
+## C-148 [Major] "Không cluster nào hấp thụ được" khi chưa có kiểm kê; target na
+- Quyết định: Accepted → không có cluster thì chỉ câu đề xuất; target na coi như không chọn.
+## C-149 [Major] Mức verdict là của cái gì
+- Quyết định (Opus): xấu nhất của phương án mua host (readiness) và cluster đích; khi readiness ≠ ok thêm ý "Phương án mua host: …".
+## C-150 [Major] Xu hướng mất bảng VM thêm / bỏ khi 2 lần đồng bộ cùng ngày
+- Quyết định: Accepted → vẫn vẽ bảng khi changes.available.
+## C-151 [Minor] Nhãn còn sót (szExSev, "Sát ngưỡng" web / Excel, "Chưa đạt" crit)
+- Quyết định: Accepted → Theo dõi / Vượt ngưỡng / bad.
