@@ -224,3 +224,6 @@
 ## C-155 [Minor] Pill qua map / wrapper (AI_*, LIC_*, ITSM_STATUS_TONE, MW_STATE, EN_SEV, fwTone, bkPill, spPill, licPill…) chưa soát
 - Nguồn: T-37
 - Quyết định: Deferred — task riêng sau PR-E2; test tĩnh chỉ bắt literal.
+## C-156 [Major] Đổi chữ assess.py làm đổi result_hash
+- Nguồn: Gate 2 PR-E1
+- Quyết định: Accepted → giữ chữ engine, dịch lúc hiển thị (display_text / licVi), test.
