@@ -1,6 +1,6 @@
 /* =========================================================
    Capacity → Nghẽn tài nguyên (ICO v2 G9c): CPU ready / co-stop, balloon, swap, disk latency read with QueryPerf
-   (realtime, 15 minutes averaged at each sync). Data: /api/contention (contention/service.report — same as Hộp việc).
+   (realtime, 15 minutes averaged at each sync). Data: /api/contention (contention/service.report — same as Inbox).
    Separate from the overcommit % of the Capacity tab (allocation vs threshold).
    ========================================================= */
 const ctnState = { q: '', data: null, chart: null };

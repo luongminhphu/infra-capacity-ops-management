@@ -1,6 +1,6 @@
 # Trang chủ (ghi đè MASTER cho `#/home`)
 
-- Bố cục: **khối kết luận** (mức xấu nhất trong việc của người dùng + một câu) → **hộp việc dạng danh sách → chi tiết**.
+- Bố cục: **khối kết luận** (mức xấu nhất trong việc của người dùng + một câu) → **Inbox dạng danh sách → chi tiết**.
 - Danh sách nhóm theo mức (VƯỢT NGƯỠNG → CẢNH BÁO → THEO DÕI → Chờ tôi), mỗi dòng 2 hàng: tiêu đề ngắn + ngữ cảnh.
   Tiêu đề không lặp đối tượng (“47 VM đang chạy chưa có backup”, không thêm “— 47 VM”).
 - Cột phải mỗi dòng: **Ai xử lý** (nếu có) và module.

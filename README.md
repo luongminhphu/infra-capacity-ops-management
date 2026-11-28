@@ -13,7 +13,7 @@ Menu chia hai miền, mỗi mục gồm các tab trong trang. Địa chỉ trang
 
 | Miền | Mục | Nội dung |
 |---|---|---|
-| — | **Trang chủ** | Hộp việc chung của mọi module, lọc theo quyền; bản tin điều hành; tab Điều hành (KPI, xu hướng, quyết định) |
+| — | **Trang chủ** | Inbox chung của mọi module, lọc theo quyền; bản tin điều hành; tab Điều hành (KPI, xu hướng, quyết định) |
 | Vận hành | **Capacity & Compliance** | CPU / RAM / storage theo overcommit, 4 mức AN TOÀN · THEO DÕI · CẢNH BÁO · VƯỢT NGƯỠNG, kiểm tra N+1, phát hiện có mã đối soát, xu hướng snapshot |
 | | **Backup** | Job, client & RPO, lịch & tuân thủ, độ phủ VM so với vCenter, storage & policy, phân tích lỗi |
 | | **Lịch việc & nhắc hạn** | Mọi mốc có ngày: Opex, license, đợt thanh toán, báo giá |

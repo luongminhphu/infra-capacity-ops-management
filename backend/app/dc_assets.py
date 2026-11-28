@@ -9,6 +9,7 @@ function marks the device and the rows under it as removed. Uptime columns are r
 acquisition date, never read.
 """
 import datetime as dt
+import logging
 import re
 from collections import defaultdict
 from decimal import Decimal
@@ -20,6 +21,8 @@ from .models import DcAsset
 from .shared.identity import norm_serial
 from .shared.text import norm_text
 from .shared.xlsx_io import XlsxError, read_rows
+
+logger = logging.getLogger(__name__)
 
 CATEGORIES = ("server", "storage", "network", "other")
 CATEGORY_LABELS = {"server": "Máy chủ", "storage": "Lưu trữ", "network": "Mạng", "other": "Khác"}
@@ -401,10 +404,14 @@ def evaluate(a: DcAsset, links: List[Dict[str, Any]], today: dt.date, limit: int
 
 def _host_names(db: Session) -> Dict[str, str]:
     """short host name (lower) → host name as collected, for a link to the host card."""
+    sp = db.begin_nested()
     try:
         from .services.entities import _latest
         hosts, _ = _latest(db)
+        sp.commit()
     except Exception:  # noqa: BLE001 — inventory unavailable: no links, the list still works
+        sp.rollback()
+        logger.warning("Host names unavailable", exc_info=True)
         return {}
     return {str(h.get("host") or "").split(".")[0].lower(): h.get("host") for h in hosts if h.get("host")}
 

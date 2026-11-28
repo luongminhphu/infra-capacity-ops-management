@@ -1,6 +1,6 @@
 /* =========================================================
    Backup → Khôi phục & DR (ICO v2 G9d): per system (criticality → RPO, immutable copy, last restore drill), VCSA health and
-   file-based backup, restore drill log. Data: /api/dr (dr/service.report — same as the PDF / Excel and Hộp việc).
+   file-based backup, restore drill log. Data: /api/dr (dr/service.report — same as the PDF / Excel and Inbox).
    Drills: admin (server-checked).
    ========================================================= */
 const drState = { q: '', data: null };

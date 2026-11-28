@@ -1,4 +1,4 @@
-"""Excel "Baseline cấu hình" — same numbers as baseline.service.report (page, PDF, Hộp việc). ICO v2 G9a."""
+"""Excel "Baseline cấu hình" — same numbers as baseline.service.report (page, PDF, Inbox). ICO v2 G9a."""
 from typing import Any, Dict
 
 from openpyxl import Workbook

@@ -40,7 +40,7 @@ TOOLS = [
                                                        "status": {"type": "string", "enum": ["all", "ok", "warn", "crit"]}}}},
     {"name": "vm_chua_backup", "description": "VM trong phạm vi backup nhưng chưa được bảo vệ / đang lỗi, lọc theo cluster.",
      "input_schema": {"type": "object", "properties": {"cluster": {"type": "string"}}}},
-    {"name": "viec_can_lam", "description": "Hộp việc của người hỏi: cảnh báo capacity / backup / phần cứng / license / hạn Opex / rà soát owner… (đã lọc theo quyền).",
+    {"name": "viec_can_lam", "description": "Inbox của người hỏi: cảnh báo capacity / backup / phần cứng / license / hạn Opex / rà soát owner… (đã lọc theo quyền).",
      "input_schema": {"type": "object", "properties": {"source": {"type": "string", "enum": ["all", *SOURCES]}}}},
 ]
 TOOLS += [

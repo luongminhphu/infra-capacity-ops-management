@@ -1,4 +1,4 @@
-"""Contention — storage (latest state + metrics history) and the one report every consumer reads (page, cards, Hộp việc)."""
+"""Contention — storage (latest state + metrics history) and the one report every consumer reads (page, cards, Inbox)."""
 import datetime as dt
 from typing import Any, Dict, Optional
 

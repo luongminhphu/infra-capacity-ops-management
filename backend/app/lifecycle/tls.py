@@ -132,6 +132,7 @@ def maybe_scan() -> Optional[Dict[str, int]]:
         if last is not None and dt.datetime.utcnow() - last < EVERY:
             return None
         hosts, _vms, _ = data_access.get_latest_combined(db, None)
+        db.rollback()  # read-only so far: release the transaction before the handshakes in scan()
         res = scan(db, get_settings(), hosts)
         db.commit()
         return res

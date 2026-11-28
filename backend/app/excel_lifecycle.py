@@ -1,4 +1,4 @@
-"""Excel "Vòng đời & bản vá" — same numbers as lifecycle.service.report (page, PDF, Hộp việc). ICO v2 G9b."""
+"""Excel "Vòng đời & bản vá" — same numbers as lifecycle.service.report (page, PDF, Inbox). ICO v2 G9b."""
 from typing import Any, Dict
 
 from openpyxl import Workbook

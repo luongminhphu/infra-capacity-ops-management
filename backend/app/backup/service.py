@@ -1,4 +1,4 @@
-"""Backup report as a service: the one entry point every module uses (page, Trang chủ / hộp việc,
+"""Backup report as a service: the one entry point every module uses (page, Trang chủ / Inbox,
 thẻ VM, AI phân tích lỗi, Hỏi ICO) instead of importing the router."""
 from typing import Any, Dict, List, Optional
 

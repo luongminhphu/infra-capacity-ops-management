@@ -1,5 +1,5 @@
 # Tự thêm / bớt pod web ico-app theo CPU (cần metrics-server — Rancher có sẵn). Worker (06-worker.yaml) luôn 1 pod.
-# Pod web không giữ trạng thái: phiên là JWT cookie, cache trong pod khoá theo id lần đồng bộ, Hộp việc dùng chung qua
+# Pod web không giữ trạng thái: phiên là JWT cookie, cache trong pod khoá theo id lần đồng bộ, Inbox dùng chung qua
 # bảng cache_entry, đếm đăng nhập sai qua bảng login_failure — thêm pod không gây sai lệch hay chạy trùng job.
 # PVC file là RWX và pod web ưu tiên mỗi pod một node (04-app.yaml). maxReplicas gắn với ngân sách kết nối DB ở
 # 01-configmap.yaml.

@@ -1,4 +1,4 @@
-"""Configuration baseline — storage, settings and the one report every consumer reads (page, Excel, PDF, Hộp việc, cards)."""
+"""Configuration baseline — storage, settings and the one report every consumer reads (page, Excel, PDF, Inbox, cards)."""
 import datetime as dt
 import json
 from collections import defaultdict
@@ -40,7 +40,7 @@ def exceptions(db: Session) -> List[Dict[str, Any]]:
 
 
 def report(db: Session, today: Optional[dt.date] = None) -> Dict[str, Any]:
-    """Findings, accepted deviations, rule list with counts — the same dict for the page, the Excel / PDF and Hộp việc."""
+    """Findings, accepted deviations, rule list with counts — the same dict for the page, the Excel / PDF and Inbox."""
     from .. import vm_ip
     from ..spend.fiscal import today_vn
     today = today or today_vn()

@@ -152,7 +152,7 @@ document.addEventListener('change', (e) => { if (e.target.matches('[data-page-pi
 function showShortcuts() {
   const row = ([k, t]) => `<div class="sp-dl-item"><dt>${k.split(' ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</dt><dd>${esc(t)}</dd></div>`;
   uiPanelDialog('Phím tắt', `<dl class="sp-dl kb-sheet">${[['Ctrl K', 'Tìm host, VM, datastore, serial'], ['J K', 'Chuyển dòng trong danh sách (cũng ↑ ↓, Home, End)'],
-    ['Enter', 'Vào khung chi tiết'], ['E', 'Hộp việc: đánh dấu xong · Sự cố: đóng'], ['H', 'Hộp việc: ẩn 7 ngày'], ['N', 'Sự cố: nhận xử lý'],
+    ['Enter', 'Vào khung chi tiết'], ['E', 'Inbox: đánh dấu xong · Sự cố: đóng'], ['H', 'Inbox: ẩn 7 ngày'], ['N', 'Sự cố: nhận xử lý'],
     ['← →', 'Chuyển tab trên thẻ đối tượng'],
     ['Esc', 'Đóng hộp thoại / chi tiết'], ['?', 'Mở bảng này']].map(row).join('')}</dl>`,
     '<button class="btn btn-secondary btn-sm" type="button" data-open-guide><i data-lucide="book-open"></i>Hướng dẫn sử dụng</button><span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>');

@@ -200,7 +200,7 @@ function infraSnapshots(rows) {
     <thead><tr><th>Trạng thái</th><th>VM</th><th>IP</th><th>Cluster · host</th><th class="num">Số snapshot</th><th class="num">Cũ nhất (ngày)</th><th class="num">Dữ liệu (GB)</th><th>Snapshot</th></tr></thead>
     <tbody>${list.map(s => `<tr>
       <td class="infra-st">${infraPill(s)}${s.reasons.length ? `<span class="muted-sub">${esc(s.reasons.join(' · '))}</span>` : ''}</td>
-      <td>${typeof uiEntityLink === 'function' ? uiEntityLink('vm', s.vm) : esc(s.vm)}<span class="muted-sub">${esc(s.vcenterKey)}</span></td>
+      <td>${typeof uiEntityLink === 'function' ? uiEntityLink('vm', s.vm, s.vcenterKey) : esc(s.vm)}<span class="muted-sub">${esc(s.vcenterKey)}</span></td>
       <td class="mono">${esc(s.ip || '—')}</td>
       <td>${esc(s.cluster || '—')}<span class="muted-sub">${esc(s.host || '—')}</span></td>
       <td class="num">${fmtInt(s.count)}</td>
@@ -221,11 +221,11 @@ function infraAlarms(rows) {
     <thead><tr><th>Trạng thái</th><th>Alarm</th><th>Đối tượng</th><th>IP (VM)</th><th>Cluster</th><th>Kích hoạt lúc</th><th>Xác nhận</th></tr></thead>
     <tbody>${list.map(a => `<tr class="infra-row" tabindex="0" data-infra-alarm="${esc(a.vcenterKey)}|${esc(a.key)}" title="Xem chi tiết alarm">
       <td>${infraPill(a)}</td><td><b>${esc(a.alarm)}</b><span class="muted-sub">${esc(a.vcenterKey)}</span></td>
-      <td>${uiTag(INFRA_ENTITY[a.entityType] || a.entityType)} ${a.entityType === 'host' || a.entityType === 'vm' ? (typeof uiEntityLink === 'function' ? uiEntityLink(a.entityType, a.entity) : esc(a.entity)) : esc(a.entity)}</td>
+      <td>${uiTag(INFRA_ENTITY[a.entityType] || a.entityType)} ${a.entityType === 'host' || a.entityType === 'vm' ? (typeof uiEntityLink === 'function' ? uiEntityLink(a.entityType, a.entity, a.vcenterKey) : esc(a.entity)) : esc(a.entity)}</td>
       <td class="mono">${a.entityType === 'vm' ? esc(a.ip || '—') : ''}</td><td>${esc(a.cluster || '—')}</td><td>${uiDateTime(a.at, 'short')}</td>
       <td>${a.acknowledged ? uiTag('Đã xác nhận') : '<span class="muted-sub">Chưa</span>'}</td></tr>`).join('')
       || uiEmptyRow(7, 'Không có alarm khớp bộ lọc.')}</tbody></table></div>
-    <p class="muted-sub">Đỏ = VƯỢT NGƯỠNG, vàng = CẢNH BÁO. Alarm đã xác nhận trên vCenter không vào hộp việc Trang chủ. Bấm một dòng để xem alarm cùng đối tượng và cảm biến.</p>`;
+    <p class="muted-sub">Đỏ = VƯỢT NGƯỠNG, vàng = CẢNH BÁO. Alarm đã xác nhận trên vCenter không vào Inbox Trang chủ. Bấm một dòng để xem alarm cùng đối tượng và cảm biến.</p>`;
 }
 
 function infraHosts(rows) {
@@ -236,10 +236,10 @@ function infraHosts(rows) {
     <thead><tr><th>Trạng thái</th><th>Host</th><th>Cluster</th><th>Kết nối</th><th>Cảm biến bất thường</th></tr></thead>
     <tbody>${list.map(h => `<tr>
       <td>${infraPill(h)}</td>
-      <td>${typeof uiEntityLink === 'function' ? uiEntityLink('host', h.host) : esc(h.host)}${h.maintenance ? ` ${uiTag('Bảo trì')}` : ''}<span class="muted-sub">${esc(h.vcenterKey)}</span></td>
+      <td>${typeof uiEntityLink === 'function' ? uiEntityLink('host', h.host, h.vcenterKey) : esc(h.host)}${h.maintenance ? ` ${uiTag('Bảo trì')}` : ''}<span class="muted-sub">${esc(h.vcenterKey)}</span></td>
       <td>${esc(h.cluster || '—')}</td><td>${esc(UI_HOST_STATE[h.connection] || h.connection)}</td>
       <td class="wrap">${h.issues.length ? h.issues.slice(0, 6).map(i => `${uiPill(i.state === 'red' ? 'crit' : 'bad', i.state === 'red' ? 'Đỏ' : 'Vàng')} ${esc(i.name)}`).join('<br>') : '<span class="muted-sub">Không</span>'}</td></tr>`).join('') || uiEmptyRow(5, 'Không có host khớp bộ lọc.')}</tbody></table></div>
-    <p class="muted-sub">Đọc từ cảm biến phần cứng qua vCenter (nguồn, quạt, nhiệt độ, bộ nhớ, bộ điều khiển đĩa). Host đang bảo trì không vào hộp việc.</p>`;
+    <p class="muted-sub">Đọc từ cảm biến phần cứng qua vCenter (nguồn, quạt, nhiệt độ, bộ nhớ, bộ điều khiển đĩa). Host đang bảo trì không vào Inbox.</p>`;
 }
 
 /* ---------- Storage arrays (Pure FlashArray / NetApp ONTAP) ---------- */

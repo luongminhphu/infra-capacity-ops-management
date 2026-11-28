@@ -5,6 +5,7 @@ Events carry the person who did it; the snapshot comparison (history.get_vm_chan
 the events, then the snapshot changes no event explains (added / removed / resized VMs without a matching event)."""
 import datetime as dt
 import json
+import logging
 from typing import Any, Dict, Iterable, List, Optional, Set
 
 from sqlalchemy.orm import Session
@@ -12,6 +13,8 @@ from sqlalchemy.orm import Session
 from ..cmdb.models import vc_key
 from ..timeutil import to_iso_utc as _iso
 from .models import CHANGE_KINDS, ChangeCursor, ChangeLog
+
+logger = logging.getLogger(__name__)
 
 KIND_LABELS = {"vm_created": "Tạo VM", "vm_removed": "Xoá VM", "vm_reconfigured": "Đổi cấu hình VM", "vm_migrated": "Di chuyển VM",
                "vm_powered_on": "Bật VM", "vm_powered_off": "Tắt VM", "host_connection_lost": "Host mất kết nối",
@@ -102,9 +105,13 @@ def _unexplained(db: Session, days: int, events: List[ChangeLog]) -> List[Dict[s
     """VMs added / removed / resized between snapshots in the window that no create / remove / reconfigure event covers
     (changes made while the event read was off, or older than the first event window)."""
     from .. import history
+    sp = db.begin_nested()  # a failed statement must not abort the request's transaction on PostgreSQL
     try:
         diff = history.get_vm_changes(db, None, max(1, round(days / 30)) if days >= 30 else 1)
+        sp.commit()
     except Exception:  # noqa: BLE001 — the comparison is a complement; the events still show
+        sp.rollback()
+        logger.warning("Snapshot comparison failed", exc_info=True)
         return []
     seen = {(r.kind, (r.object_name or "").lower()) for r in events}
     want = (("added", "vm_created", "Thêm VM (so sánh snapshot)"), ("removed", "vm_removed", "Bớt VM (so sánh snapshot)"),

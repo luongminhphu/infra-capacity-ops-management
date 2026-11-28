@@ -1,5 +1,5 @@
 /* =========================================================
-   Trang chủ "Hôm nay cần làm" (bản tin + thẻ miền + hộp việc),
+   Trang chủ "Hôm nay cần làm" (bản tin + thẻ miền + Inbox),
    Lịch việc & nhắc hạn, Đợt thanh toán, kết quả Quy hoạch
    trên màn hình — super app SA2 (docs/design/super-app.md §2.2).
    Items come from /api/inbox (filtered by role server-side).
@@ -188,7 +188,7 @@ function homeDomainStrip(d) {
   }).join('');
   const quiet = safe.length ? `<details class="hm-safe"><summary>${esc(fmtInt(safe.length))} miền không có việc</summary><div class="hm-chips">${safe.join('')}</div></details>` : '';
   if (!blocks && !quiet) return '';
-  const nav = `<nav class="hm-strip" aria-label="Lọc Hộp việc theo miền">${blocks}${quiet}</nav>`;
+  const nav = `<nav class="hm-strip" aria-label="Lọc Inbox theo miền">${blocks}${quiet}</nav>`;
   return matchMedia('(max-width:1023px)').matches
     ? `<details class="hm-strip-m"${homeState.source ? ' open' : ''}><summary>Lọc theo miền · ${esc(fmtInt(groups.size))} miền có việc</summary>${nav}</details>` : nav;
 }
@@ -235,7 +235,7 @@ function homeRender() {
     ${domains}
     ${d.error ? uiError(d.error, 'data-home-refresh') : ''}
     ${d.unavailable.length ? `<p class="criteria-status">Tạm thời không đọc được: ${esc(d.unavailable.join(', '))}.</p>` : ''}
-    <section class="hm-split hm-sheet panel${groups ? '' : ' hm-empty'}" aria-label="Hộp việc">
+    <section class="hm-split hm-sheet panel${groups ? '' : ' hm-empty'}" aria-label="Inbox">
       <div class="hm-list">
         <div class="hm-toolbar"><div class="hm-views" role="group" aria-label="Chế độ xem">${views}</div>
           <button class="btn btn-ghost btn-sm" type="button" data-home-refresh title="Đọc lại từ mọi module"><i data-lucide="refresh-cw"></i><span class="sr-only">Làm mới</span></button></div>

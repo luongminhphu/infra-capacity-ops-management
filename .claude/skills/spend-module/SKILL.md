@@ -36,7 +36,7 @@ phải qua `uiRequire('spend').then(...)`.
    `start_month` không được dịch dữ liệu cũ. Ngày nghiệp vụ dùng `Date`, "hôm nay" dùng `fiscal.today_vn()`.
 3. **Trạng thái suy ra không lưu**: "Sắp hết hạn" / "Quá hạn" và tone 4 mức tính trong
    `service.derived_status` (crit = quá hạn, bad ≤ mốc nhỏ nhất, warn ≤ mốc lớn nhất). Web / PDF / Excel /
-   hộp việc dùng chung kết quả này, không tự tính lại.
+   Inbox dùng chung kết quả này, không tự tính lại.
 4. **Đổi trạng thái chỉ bằng lệnh** (`confirm`, `renew`, `stop`, `reactivate`, `negotiate`, `finalize`,
    `sign`, `submit`, `paid`…), không qua PUT chung. Schema tạo / sửa không nhận `code`, `status`,
    `origin`, `confirmed_*` (chống mass-assignment).

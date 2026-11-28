@@ -1,4 +1,4 @@
-"""Hộp việc chung (trang chủ) and Lịch việc & nhắc hạn — docs/design/super-app.md §2.2.
+"""Inbox chung (trang chủ) and Lịch việc & nhắc hạn — docs/design/super-app.md §2.2.
 
 Each module contributes items from data already in the database (snapshots, backup jobs,
 spend tables): no call to vCenter / NetBackup here. Items carry the minimum role / feature
@@ -825,7 +825,7 @@ def collect(db: Session, today: Optional[dt.date] = None, use_cache: bool = True
                 _cache.update(at=time.monotonic(), items=shared[0], errors=shared[1])
             return shared
         items, errors = _compute(db, today or today_vn())
-        return _capped(items), errors
+        return _capped(_grouped(items)), errors   # same list _compute cached; not re-read (invalidate() may clear it meanwhile)
 
 
 def _compute(db: Session, today: dt.date) -> Tuple[List[Dict[str, Any]], List[str]]:

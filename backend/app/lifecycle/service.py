@@ -1,4 +1,4 @@
-"""Lifecycle & security — storage, admin tables (EoGS, VMSA) and the one report every consumer reads (page, Excel, PDF, Hộp việc,
+"""Lifecycle & security — storage, admin tables (EoGS, VMSA) and the one report every consumer reads (page, Excel, PDF, Inbox,
 budget plan suggestion)."""
 import datetime as dt
 import json

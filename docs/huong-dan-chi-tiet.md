@@ -20,7 +20,7 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 
 | Miền | Mục menu | Tab |
 |---|---|---|
-| — | **Trang chủ** | Hôm nay (hộp việc chung) · Điều hành (tóm tắt, KPI, xu hướng, quyết định) · Lịch hạn (mọi mốc có ngày) |
+| — | **Trang chủ** | Hôm nay (Inbox chung) · Điều hành (tóm tắt, KPI, xu hướng, quyết định) · Lịch hạn (mọi mốc có ngày) |
 | Vận hành | **Capacity** | Tổng quan · Phát hiện (vi phạm ngưỡng, VM idle / tắt lâu / thừa cấu hình) · Xu hướng & biến động · Nghẽn tài nguyên |
 | | **Sức khoẻ hạ tầng** | Datastore · Snapshot VM · Alarm vCenter · Mảng lưu trữ (Pure / NetApp) · Cảm biến host · Máy chủ Dell (OME) |
 | | **Backup & DR** | Tổng quan · Client & RPO · Job backup · Tuân thủ lịch · Độ phủ VM · Dung lượng · Lưu trữ backup (disk pool & policy) · Khôi phục & DR |
@@ -48,7 +48,7 @@ Mọi trang theo cùng ba quy ước (chi tiết thiết kế: `design-system/ic
 trạng thái, một câu kết luận và câu dẫn. Câu ở tab Điều hành trùng với hộp “Tổng kết — vấn đề & quyết định” của PDF Vận hành.
 Dưới đó là dải KPI có **bullet bar** (vạch mảnh 80 % = bắt đầu THEO DÕI, vạch đậm 100 % = ngưỡng).
 
-![Trang chủ — khối kết luận, tóm tắt 5 miền, hộp việc dạng danh sách → chi tiết](images/ui/trang-chu.png)
+![Trang chủ — khối kết luận, tóm tắt 5 miền, Inbox dạng danh sách → chi tiết](images/ui/trang-chu.png)
 
 ![Điều hành (giao diện sáng) — kết luận, danh mục quyết định, dải KPI](images/ui/dieu-hanh.png)
 
@@ -64,7 +64,7 @@ Dưới đó là dải KPI có **bullet bar** (vạch mảnh 80 % = bắt đầu
 Ở danh sách, biểu tượng nằm đầu dòng. Trình đọc màn hình đọc kèm nhãn. Thẻ xám (vd “Đang bật”, “Từ policy”) là
 **loại / thuộc tính**, không phải trạng thái.
 
-**3. Danh sách → chi tiết, không rời trang.** Hộp việc, Compliance, Client & RPO, Opex, Hợp đồng, Đợt thanh toán dùng cùng
+**3. Danh sách → chi tiết, không rời trang.** Inbox, Compliance, Client & RPO, Opex, Hợp đồng, Đợt thanh toán dùng cùng
 một khung: danh sách bên trái (nhóm theo mức hoặc theo hạn, mỗi nhóm có tổng), chi tiết bên phải.
 - **Chế độ xem** (nút tròn trên đầu danh sách) thay cho ô chọn trạng thái, vd Opex: *Cần theo dõi · Sắp hết hạn · Quá hạn · Tất cả*.
 - **Bàn phím**: `J` / `K` (hoặc ↓ / ↑) chuyển dòng, `Enter` mở; Trang chủ có thêm `E` (Đánh dấu xong), `H` (Ẩn 7 ngày).
@@ -100,7 +100,7 @@ thành ngăn kéo (nút ☰).
 
 **Trang chủ "Hôm nay cần làm"** (chung cho mọi người, lọc theo quyền):
 - **Bản tin capacity** và **thẻ trạng thái từng miền** (Capacity, Backup, License, Chi phí & hợp đồng).
-- **Hộp việc** gom từ mọi module:
+- **Inbox** gom từ mọi module:
   - cluster vượt ngưỡng / ≥ 90%;
   - phát hiện backup, tỷ lệ thành công / độ phủ / RPO dưới 90%;
   - license và Opex sắp hết hạn;
@@ -182,14 +182,14 @@ cơ sở (năm tài chính = năm đặt hàng, đơn giá tuỳ chọn), rồi 
   nhiều pod cùng gọi cũng không vượt hạn mức. Phần giữ chỗ được trả lại sau lượt gọi; phần còn sót do pod chết tự hết
   sau 15 phút.
 - **Hạn mức 100 USD / tháng**: chạm hạn mức thì AI tạm dừng, các chức năng quay về văn bản theo luật.
-  **Cảnh báo ở 50 USD**: gửi Discord (kênh có tick *Nhận cả cảnh báo vận hành*) và hiện trong hộp việc của admin,
+  **Cảnh báo ở 50 USD**: gửi Discord (kênh có tick *Nhận cả cảnh báo vận hành*) và hiện trong Inbox của admin,
   mỗi tháng một lần. Có giới hạn số lượt gọi mỗi người mỗi giờ.
 - **Nhật ký và thống kê**: mỗi lượt (tác vụ, người, model, token, chi phí, thời gian, mã request, phiên bản prompt,
   phản hồi 👍 / 👎; không lưu nội dung) vào `ai_runs`. Admin xem qua MCP `ico_ai_usage`.
   Thống kê theo tác vụ và 30 lượt gần nhất.
   - Chi phí tính theo giá niêm yết của model đã trả lời; model lạ tính theo giá cao nhất.
   - Cùng dữ kiện thì dùng lại kết quả trong 6 giờ, không tính phí lần sau.
-- **Trang chủ → AI tóm tắt hôm nay**: tóm tắt hộp việc của chính người bấm (theo quyền) cùng bản tin capacity.
+- **Trang chủ → AI tóm tắt hôm nay**: tóm tắt Inbox của chính người bấm (theo quyền) cùng bản tin capacity.
 - **Trung tâm báo cáo → Tổng kết bằng AI**: thêm hộp "Tổng kết (AI soạn)" vào PDF Vận hành / Kỹ thuật, Backup và Kế hoạch
   ngân sách. AI chỉ viết từ số liệu đã tính. Phần tổng kết theo luật vẫn giữ nguyên bên dưới để đối chiếu; AI lỗi
   hoặc tắt thì PDF ghi một dòng lý do.
@@ -222,7 +222,7 @@ cơ sở (năm tài chính = năm đặt hàng, đơn giá tuỳ chọn), rồi 
   - Công cụ có sẵn:
     - tìm kiếm, thẻ host / VM, capacity cluster;
     - client backup, VM chưa backup;
-    - hộp việc (đủ mọi nguồn, kể cả Phần cứng và Rà soát owner);
+    - Inbox (đủ mọi nguồn, kể cả Phần cứng và Rà soát owner);
     - sổ CI và tác động;
     - **phần cứng Dell OME**: trạng thái, ổ dự báo hỏng, firmware, bảo hành;
     - **hệ thống & owner**: tìm hệ thống, hoặc VM thuộc hệ thống nào;
@@ -653,7 +653,7 @@ tắt rule và thêm / sửa / xoá entitlement chỉ dành cho **quản trị v
   không phân biệt hoa thường). Opex loại *Bảo hành* → cột Bảo hành HW; loại *License* → cột License / FW. Hiện trạng thái
   (còn hiệu lực / chưa bắt đầu / hết hạn / chưa ghép), ngày hết hạn, mã Opex, số hợp đồng. Chi tiết Opex chỉ hiện với
   người có quyền xem Chi phí.
-- Mức CẢNH BÁO trở lên vào hộp việc Trang chủ (gộp theo mức) và cảnh báo Discord (nguồn "Thiết bị Data Center",
+- Mức CẢNH BÁO trở lên vào Inbox Trang chủ (gộp theo mức) và cảnh báo Discord (nguồn "Thiết bị Data Center",
   mặc định chỉ VƯỢT NGƯỠNG).
 - **Kế hoạch thay thế**: thiết bị đủ 5 năm trong năm kế hoạch được gợi ý ở Kế hoạch năm sau, nhóm *Thay thế thiết bị* (Capex).
 - **Quyết định vòng đời — Thay thế / Dùng tiếp** (quản trị viên hoặc Biên tập Chi phí; ở thẻ thiết bị hoặc nút
@@ -668,9 +668,9 @@ tắt rule và thêm / sửa / xoá entitlement chỉ dành cho **quản trị v
   - *Dùng tiếp đến* rơi vào giữa năm kế hoạch → thiết bị quay lại dòng *Thay thế* từ ngày hôm sau;
   - thiết bị dùng tiếp còn bảo hành phần cứng hạ xuống THEO DÕI; không có bảo hành vẫn VƯỢT NGƯỠNG. Mọi quyết định ghi nhật ký.
   - **Dùng tiếp, không mua bảo hành**: thiết bị dùng tiếp có chủ đích, không gia hạn bảo hành / license (vd chỉ chạy dữ
-    liệu lạnh, chờ thanh lý). Tới *Dùng tiếp đến*: mức AN TOÀN, không vào hộp việc / Discord, không có dòng Capex hay Opex
+    liệu lạnh, chờ thanh lý). Tới *Dùng tiếp đến*: mức AN TOÀN, không vào Inbox / Discord, không có dòng Capex hay Opex
     trong kế hoạch. Qua ngày đó thiết bị được đánh giá lại như thường (quay lại cảnh báo và dòng *Thay thế*).
-  - **Thanh lý**: thiết bị chuyển sang *Đã thanh lý* từ *Ngày thanh lý* (mặc định hôm nay), rời cảnh báo, hộp việc và
+  - **Thanh lý**: thiết bị chuyển sang *Đã thanh lý* từ *Ngày thanh lý* (mặc định hôm nay), rời cảnh báo, Inbox và
     kế hoạch. Lần nhập Excel sau (file cũ vẫn còn thiết bị đó) không đưa nó trở lại; chọn quyết định khác (hoặc *Chưa
     quyết định*) để đưa lại vào dùng.
   - **Luân chuyển cho HN**: như Thanh lý (rời DC từ *Ngày luân chuyển*, rời cảnh báo và kế hoạch, giữ qua lần nhập Excel)
@@ -970,7 +970,7 @@ Mỗi kỳ (mặc định 6 tháng) ICO lập danh sách **mọi VM có owner** 
   `REVIEW_UNIT_COST_RAM_GB`, `REVIEW_UNIT_COST_DISK_GB` (VND / đơn vị / tháng; × 12 cho năm — để 0 thì không quy tiền).
   Xuất **PDF** (HSC, lưu vào Kho báo cáo) và **Excel** (Tổng kết, Theo owner, Chi tiết VM).
 - **Đối chiếu kỳ sau**: VM *Thu hồi* mà CI đã chuyển `retired` (không còn thấy trong vCenter) được đánh dấu **đã xác minh**;
-  quá ngày thu hồi mà VM vẫn còn → hộp việc Trang chủ nguồn **Rà soát owner** (mức xấu). Hộp việc cũng nhắc VM chờ team hạ tầng
+  quá ngày thu hồi mà VM vẫn còn → Inbox Trang chủ nguồn **Rà soát owner** (mức xấu). Inbox cũng nhắc VM chờ team hạ tầng
   xác nhận và hàng cần gán lại owner.
 
 ### Inventory — lọc VM theo cluster & xuất Excel
@@ -1086,9 +1086,9 @@ theo từng vCenter (thay mới mỗi lần đồng bộ; đọc lỗi thì gi�
 
 Ngưỡng đổi được bằng biến môi trường (`DS_WATCH_PCT`, `DS_WARN_PCT`, `DS_CRIT_PCT`, `DS_FULL_WARN_DAYS`, `DS_FULL_CRIT_DAYS`,
 `DS_OVERPROV_PCT`, `SNAPSHOT_WATCH_HOURS`, `SNAPSHOT_WARN_DAYS`, `SNAPSHOT_CRIT_DAYS`, `SNAPSHOT_CRIT_GB`, `SNAPSHOT_CHAIN_WARN`).
-Mỗi tab mở bằng câu kết luận **của riêng tab đó** (mức + tối đa 3 số); nút *Xử lý N việc* mở Hộp việc đã lọc theo đúng mục.
+Mỗi tab mở bằng câu kết luận **của riêng tab đó** (mức + tối đa 3 số); nút *Xử lý N việc* mở Inbox đã lọc theo đúng mục.
 Bức tranh chung của cả 5 mục nằm ở **Trang chủ** (dải lọc theo miền + badge menu), không lặp lại trên từng tab.
-Mục cần xử lý vào **hộp việc Trang chủ** (alarm đã xác nhận, host đang bảo trì, snapshot mức THEO DÕI thì không). ICO không xoá
+Mục cần xử lý vào **Inbox Trang chủ** (alarm đã xác nhận, host đang bảo trì, snapshot mức THEO DÕI thì không). ICO không xoá
 snapshot hay xác nhận alarm — thao tác trên vCenter.
 
 ### Storage — Pure FlashArray và NetApp ONTAP (tab Storage)
@@ -1108,7 +1108,7 @@ snapshot hay xác nhận alarm — thao tác trên vCenter.
   - NFS: IP data LIF (theo SVM) + đường dẫn export của volume ONTAP; mount bằng tên host thì ghép theo đường
     dẫn khi chỉ có một volume khớp.
 - Tab **Datastore** thêm cột **Storage** (mảng + LUN / volume phía sau từng datastore).
-- Mảng ở mức CẢNH BÁO trở lên vào hộp việc Trang chủ và cảnh báo Discord (nguồn "Storage" ở Cài đặt → Cảnh báo).
+- Mảng ở mức CẢNH BÁO trở lên vào Inbox Trang chủ và cảnh báo Discord (nguồn "Storage" ở Cài đặt → Cảnh báo).
 - Đồng bộ chạy cùng chu kỳ vCenter; admin bấm **Đồng bộ storage** để đọc ngay. Chuỗi dung lượng / độ trễ / IOPS
   lưu theo tầng thời gian như các chỉ số khác (`GET /api/infra/storage/{mã}/history`).
 - Đã kiểm với FlashArray//X20R3, FlashArray//RC20 (dòng Refurbished, Purity REST 2.x giống //C) và NetApp
@@ -1185,7 +1185,7 @@ Thiết kế: `docs/design/ico-correlation.md` (nghiệp vụ) và `docs/design/
 - **Bỏ qua / Đã xử lý**: admin hoặc owner admin (quy tắc Opex S06, S07, S10–S13: thêm vai trò Chi phí từ editor). Bỏ qua cần lý do,
   mặc định 90 ngày rồi tự mở lại; *Đã xử lý* đóng tay, vòng sau vẫn thấy thì mở lại cùng mã. Có `audit_log`.
 - **Hiển thị**:
-  - Hộp việc nguồn *Đối soát dữ liệu* (gom theo quy tắc; S14 / X01 / P01 / P02 một mục mỗi máy, gắn CI nên vào kho sự kiện và
+  - Inbox nguồn *Đối soát dữ liệu* (gom theo quy tắc; S14 / X01 / P01 / P02 một mục mỗi máy, gắn CI nên vào kho sự kiện và
     được gom với cảnh báo phần cứng cùng máy); Discord mặc định tắt;
   - thẻ máy chủ vật lý: khối *Đối soát*, *Định danh & khoá* (nguồn nào báo, lần thấy cuối, khoá mạnh / yếu), *Mạng / IP* (hiện tại
     + 13 tháng), *Linh kiện*; Ctrl + K tìm theo IP và serial linh kiện;
@@ -1247,7 +1247,7 @@ PDF / Excel ở trang và ở Trung tâm báo cáo → License & kiểm kê dùn
 - **Quy tắc**: P01 VM Windows / Linux đang chạy > 7 ngày, không phải appliance, không có agent (VƯỢT NGƯỠNG nếu hệ thống mức 1–2);
   P02 agent không khoẻ; P03 tắt tamper protection; P04 VM bật nhưng agent mất liên lạc > 7 ngày; P05 endpoint không khớp VM nào
   > 30 ngày.
-- **Hộp việc nguồn *Bảo vệ endpoint***: mỗi máy có cảnh báo mức cao / trung bình trong 7 ngày (gắn CI của VM → sự kiện / sự cố);
+- **Inbox nguồn *Bảo vệ endpoint***: mỗi máy có cảnh báo mức cao / trung bình trong 7 ngày (gắn CI của VM → sự kiện / sự cố);
   Discord mặc định bật từ VƯỢT NGƯỠNG.
 - **Báo cáo** PDF / Excel (độ phủ, VM thiếu agent, agent cần xử lý, cảnh báo 30 ngày) và control **A.8.7 Chống mã độc** trong gói
   bằng chứng ISO 27001.
@@ -1298,7 +1298,7 @@ Cùng phiên đăng nhập OME của vòng poll, ICO đọc thêm (vẫn chỉ G
 - Một phần đọc lỗi (vd bảo hành khi OME không ra được Internet) được ghi chú lại và đọc lại vòng sau. Danh sách máy và
   sức khoẻ vẫn cập nhật bình thường.
 
-**Hộp việc nguồn Phần cứng máy chủ** (Cài đặt → Cảnh báo có nguồn *Phần cứng máy chủ (Dell OME)*, mặc định gửi từ CẢNH BÁO):
+**Inbox nguồn Phần cứng máy chủ** (Cài đặt → Cảnh báo có nguồn *Phần cứng máy chủ (Dell OME)*, mặc định gửi từ CẢNH BÁO):
 - máy có linh kiện hỏng → VƯỢT NGƯỠNG, linh kiện cảnh báo → CẢNH BÁO;
 - **ổ đĩa dự báo hỏng → VƯỢT NGƯỠNG** (mỗi ổ một mục);
 - máy có firmware lệch baseline → THEO DÕI (gộp một mục).
@@ -1306,7 +1306,7 @@ Cùng phiên đăng nhập OME của vòng poll, ICO đọc thêm (vẫn chỉ G
 Mỗi mục mở thẻ Máy chủ vật lý. Nguồn OME ngừng đồng bộ thì lỗi cuối cùng của nó vẫn nằm lại ở đây (không gửi “Đã hết”,
 sự cố vẫn mở), các nguồn OME khác vẫn báo lỗi mới; xem chip trạng thái nguồn trên thanh trên để biết nguồn nào đã ngừng.
 
-**Đối chiếu bảo hành Dell ↔ Opex** (Kiểm kê → Thiết bị Data Center, khối *Bảo hành Dell ↔ Opex*; hộp việc nguồn *Thiết bị
+**Đối chiếu bảo hành Dell ↔ Opex** (Kiểm kê → Thiết bị Data Center, khối *Bảo hành Dell ↔ Opex*; Inbox nguồn *Thiết bị
 Data Center*). Ghép service tag của máy trong OME với danh sách SN của Opex nhóm bảo hành phần cứng. Mỗi dòng có mã đối soát ổn định:
 
 | Mã | Chênh lệch | Mức |
@@ -1357,9 +1357,9 @@ Mã Opex chỉ hiện với người có quyền xem Chi phí. **Kế hoạch n�
 
 Menu **Vận hành → Sự cố** (`#/incidents`, chi tiết `#/incidents?id=<số>`). Mọi người dùng app đầy đủ đều xem và thao tác được.
 
-- **Sự kiện** lấy từ đúng các mục của Hộp việc thuộc 8 nguồn hạ tầng: capacity, backup, datastore, snapshot VM, alarm vCenter,
+- **Sự kiện** lấy từ đúng các mục của Inbox thuộc 8 nguồn hạ tầng: capacity, backup, datastore, snapshot VM, alarm vCenter,
   sức khoẻ host, storage, phần cứng Dell OME.
-  - Hộp việc tính một lần mỗi vòng ở pod leader; cùng kết quả đó đi vào kho sự kiện và cảnh báo Discord, nên ba nơi luôn thấy cùng
+  - Inbox tính một lần mỗi vòng ở pod leader; cùng kết quả đó đi vào kho sự kiện và cảnh báo Discord, nên ba nơi luôn thấy cùng
     đối tượng, cùng khoá.
   - Mỗi lần một đối tượng đổi mức ghi một dòng vào `ops_event` (chỉ thêm, không sửa): *Mở*, *Nặng hơn*, *Nhẹ hơn*, *Hết*.
   - Nguồn đọc lỗi trong vòng đó: sự kiện của nguồn giữ nguyên, không bị coi là hết.
@@ -1371,7 +1371,7 @@ Menu **Vận hành → Sự cố** (`#/incidents`, chi tiết `#/incidents?id=<s
   - Đóng tay khi còn sự kiện mở: sự kiện mới trên đối tượng đó mở sự cố mới.
 - **Chập chờn**: một sự kiện mở ≥ 4 lần trong 6 giờ → sự cố đánh dấu *chập chờn*, báo **một lần cho mỗi kênh** Discord nhận cảnh báo
   vận hành (kênh lỗi được gửi lại ở vòng sau, kênh đã nhận không bị gửi trùng). Sự cố đã đóng quá 6 giờ không được báo nữa.
-- **Hộp việc**: mục có sự kiện đang mở thêm nút *Sự cố #N* mở thẳng sự cố đó; nội dung và cách hiện của Hộp việc không đổi.
+- **Inbox**: mục có sự kiện đang mở thêm nút *Sự cố #N* mở thẳng sự cố đó; nội dung và cách hiện của Inbox không đổi.
 - **Thống kê 6 tháng** (theo tháng giờ Việt Nam, theo nguồn, theo hệ thống của VM): số sự cố, số vượt ngưỡng, chưa đóng,
   **MTTA** (mở → nhận) và **MTTR** (mở → đóng); 10 đối tượng nhiều sự cố nhất.
 - **Bộ lọc**: trạng thái, mức, nguồn, thời gian mở; bộ lọc Owner giữ sự cố của VM thuộc hệ thống đã chọn và của host / datastore /
@@ -1557,7 +1557,7 @@ kiểu VMware. Mục không đọc được (tài khoản thiếu quyền, host 
 - Mỗi lệch có **mã đối soát** `CFG-XXXXX` ổn định (FNV-1a của quy tắc + vCenter + cluster + đối tượng).
 - **Admin** bật / tắt quy tắc, đổi mức và tham số ngay trên trang — áp dụng ngay vì quy tắc được đánh giá khi đọc.
 - **Chấp nhận có hạn**: cho một đối tượng hoặc cả cluster, có lý do và ngày hết hạn (tối đa 1 năm). Hết hạn thì lệch hiện lại.
-- Hộp việc nguồn *Lệch cấu hình*: host / cluster mỗi lệch một mục; VM gom theo quy tắc + cluster. Sự kiện / sự cố G5 gắn CI.
+- Inbox nguồn *Lệch cấu hình*: host / cluster mỗi lệch một mục; VM gom theo quy tắc + cluster. Sự kiện / sự cố G5 gắn CI.
   Gửi Discord: tắt mặc định, bật ở Cài đặt → Cảnh báo (nguồn *Lệch cấu hình*).
 - Thẻ host / VM có khối *Cấu hình*. Báo cáo PDF + Excel ở trang và ở Trung tâm báo cáo (nhóm Sức khoẻ & cấu hình hạ tầng & phần cứng).
 
@@ -1584,7 +1584,7 @@ vCenter (cùng phiên đồng bộ, chỉ đọc).
 - Mức: hết hạn hoặc ≤ 30 ngày → VƯỢT NGƯỠNG, ≤ 60 → CẢNH BÁO, ≤ 90 → THEO DÕI. Không đọc được (chặn mạng, cổng đóng) chỉ hiện trên
   trang, không cảnh báo. Nguồn DEMO dùng chứng chỉ giả.
 
-Hộp việc nguồn *Vòng đời & bản vá* (EoGS gom theo dòng phiên bản, VMSA theo mã, chứng chỉ theo máy chủ) → sự kiện / sự cố; Discord bật
+Inbox nguồn *Vòng đời & bản vá* (EoGS gom theo dòng phiên bản, VMSA theo mã, chứng chỉ theo máy chủ) → sự kiện / sự cố; Discord bật
 mặc định từ mức VƯỢT NGƯỠNG (Cài đặt → Cảnh báo). Chế độ DEMO tự nạp bảng EoGS / VMSA mẫu (ghi “mẫu demo”) khi hai bảng còn trống.
 
 API: `GET /api/lifecycle`, `POST /api/lifecycle/scan`, `POST /api/lifecycle/import/{eogs|vmsa}`, `POST /api/lifecycle/eogs`,
@@ -1612,7 +1612,7 @@ Menu **Vận hành → Capacity & Compliance → Nghẽn tài nguyên** (`#/capa
 
 - Lịch sử lưu trong `metrics` (CPU ready, co-stop, độ trễ mỗi VM; độ trễ, balloon mỗi host), tự gộp theo giờ / ngày: bấm một dòng để xem
   xu hướng 7 / 30 ngày.
-- Hộp việc nguồn *Nghẽn tài nguyên*: mỗi cluster cảnh báo một mục (VM nghẽn là sự kiện bên trong), cộng VM / host mức CẢNH BÁO ngoài các
+- Inbox nguồn *Nghẽn tài nguyên*: mỗi cluster cảnh báo một mục (VM nghẽn là sự kiện bên trong), cộng VM / host mức CẢNH BÁO ngoài các
   cluster đó. Gửi Discord tắt mặc định (Cài đặt → Cảnh báo). Thẻ VM / host có khối *Nghẽn tài nguyên*.
 
 API: `GET /api/contention`, `GET /api/contention/history?kind=vm|host&name=&vc=&days=`.
@@ -1632,7 +1632,7 @@ Menu **Vận hành → Backup → Khôi phục & DR** (`#/backup/dr`, cần modu
 - **VCSA**: mỗi 6 giờ đọc sức khoẻ và backup file-based của từng vCenter VMware qua vSphere Automation API (mở / đóng phiên `/api/session`,
   còn lại chỉ GET; cần vSphere 7.0 U2+). Sức khoẻ đỏ → VƯỢT NGƯỠNG, vàng / cam → THEO DÕI; chưa có lịch, lần gần nhất lỗi hoặc > 7 ngày không
   có bản thành công → CẢNH BÁO. Không đọc được (quyền) chỉ hiện trên trang.
-- Hộp việc nguồn *Khôi phục & DR* (gửi Discord mặc định từ CẢNH BÁO); hộp thoại hệ thống ở Hệ thống & Owner có khối DR từng VM.
+- Inbox nguồn *Khôi phục & DR* (gửi Discord mặc định từ CẢNH BÁO); hộp thoại hệ thống ở Hệ thống & Owner có khối DR từng VM.
 - DEMO: khi chưa có hệ thống nào, tạo 2 hệ thống mẫu (mức 1, 2) và một lần diễn tập cũ để trang có ví dụ.
 
 API: `GET /api/dr`, `POST /api/dr/drills`, `DELETE /api/dr/drills/{id}` (ghi: admin), `GET /api/dr/report.pdf|xlsx`.
@@ -1684,7 +1684,7 @@ API: `GET /api/showback?year=`, `PUT /api/showback/prices/{năm}` (Chi phí admi
 
 **Trang chủ → Điều hành**, khối *Điểm sức khoẻ*; thẻ cluster (`#/entity?type=ci&id=`) và hộp thoại hệ thống có phần phân rã.
 
-- Điểm 0–100 tính từ **sự kiện đang mở** của kho sự kiện (mọi nguồn Hộp việc đã gắn CI) và **sự cố đang mở**:
+- Điểm 0–100 tính từ **sự kiện đang mở** của kho sự kiện (mọi nguồn Inbox đã gắn CI) và **sự cố đang mở**:
 
 | Thành phần | Trọng số | Nguồn |
 |---|---|---|
@@ -1975,7 +1975,7 @@ hoạch backup) hoặc volume `ico_files` trong docker-compose. File lưu dướ
 - **Làm mới gợi ý**: cập nhật theo dữ liệu mới nhất, không mất phần đã sửa. Nguồn đã đổi thì dòng được đánh dấu để
   xem lại.
 - **Duyệt và áp dụng:**
-  - Gửi duyệt → Duyệt (quyền Duyệt). Người duyệt thấy việc này trong hộp việc.
+  - Gửi duyệt → Duyệt (quyền Duyệt). Người duyệt thấy việc này trong Inbox.
   - Sau khi duyệt, có thể *Tạo Opex / Capex từ đề xuất mới*: tạo Opex *Dự kiến* / Capex *Nháp* (dòng *Thay thế thiết
     bị* thành dự án Capex nháp, mô tả gồm danh sách thiết bị).
   - Muốn đổi kế hoạch đã duyệt thì dùng *Sửa đổi* để tạo bản v2. Duyệt v2 thì v1 thành "Đã thay thế".
@@ -2364,7 +2364,7 @@ Thiết kế và số đo: `docs/design/architecture-review-2026-11.md`.
   thấp. Pod web không giữ trạng thái riêng nên thêm / bớt pod không gây sai lệch:
   - phiên đăng nhập là JWT cookie;
   - cache trong pod khoá theo id lần đồng bộ;
-  - Hộp việc dùng chung qua bảng `cache_entry`;
+  - Inbox dùng chung qua bảng `cache_entry`;
   - đếm đăng nhập sai qua bảng `login_failure`, nên N pod không nới giới hạn dò mật khẩu ra N lần.
 
   Deployment `ico-app` không khai `replicas` (HPA quyết định). PVC file là RWX và pod web ưu tiên mỗi pod một node
@@ -2390,8 +2390,8 @@ Thiết kế và số đo: `docs/design/architecture-review-2026-11.md`.
   - `/api/data/latest` có `ETag`: trình duyệt nhận `304` khi chưa có lần đồng bộ mới. Không áp dụng khi bật bộ lọc
     Owner.
   - Job backup dùng cho báo cáo được giữ 5 phút hoặc tới lần đồng bộ NetBackup sau.
-  - Hộp việc ghi vào bảng `cache_entry`, dùng chung mọi pod trong 5 phút. Worker ghi lại sau mỗi vòng poll; thao tác
-    làm đổi Hộp việc thì xoá dòng.
+  - Inbox ghi vào bảng `cache_entry`, dùng chung mọi pod trong 5 phút. Worker ghi lại sau mỗi vòng poll; thao tác
+    làm đổi Inbox thì xoá dòng.
   - File JS / CSS có `?v=` và `vendor/` được cache một năm (`immutable`).
 - **Nguồn dữ liệu**: lời gọi GET tới NetBackup, Pure, NetApp, OME, GestióIP, Proxmox, Nutanix được thử lại một lần
   sau 2 giây khi kết nối bị ngắt hoặc nhận 502 / 503 / 504. Không thử lại khi hết thời gian chờ hay lỗi 401 / 403 / 404.
