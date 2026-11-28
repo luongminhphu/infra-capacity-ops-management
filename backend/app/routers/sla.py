@@ -36,12 +36,7 @@ def delete_window(wid: int, user: User = Depends(require_owner_admin), db: Sessi
 @router.get("/sla")
 def sla_report(month: Optional[str] = Query(default=None, pattern=r"^\d{4}-\d{2}$"), osc: OwnerScope = Depends(owner_scope_query),
                user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    ids = None
-    if osc.active:
-        from ..owners.models import System
-        from ..owners.service import scope_systems
-        ids = [i for (i,) in scope_systems(db, osc, System.id)]
-    out = sla.report(db, month, ids)
+    out = sla.report(db, month, sla.scope_system_ids(db, osc))
     out["ownerScope"] = osc.describe(db) if osc.active else ""
     return out
 

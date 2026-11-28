@@ -52,3 +52,11 @@ D-Đ2c phiếu SDP trong tìm kiếm chỉ hiện số phiếu + loại + trạn
 | T-07 | L2 hệ thống `#/systems?id=N`: `osOpen` đọc `GET /api/systems/{id}` (canManage, retired, 404 báo rõ), đóng hộp thoại gỡ `?id=`; `uiSystemLink` trả chữ thường khi accessScope owner; link ở thẻ VM, DR, chi phí, Dell OME, lịch backup (chỉ thêm field id, không đụng phép tính showback) | TB (Cao nếu sửa showback/service.py) | T-06 | done |
 | T-08 | L3 cluster: resolver `GET /api/entities/cluster?name=&vcenter=` → CI id (đúng `vc_key`, thiếu vCenter mà trùng thì không đoán) → thẻ CI sẵn có; link chỉ khi dòng có vcenterKey; không sửa core.js / capacity.py | TB | T-07 | done |
 | T-09 | L4 + L8: Inbox gắn `ciId` trong `collect()` trước `_grouped` (không đụng `_compute`), cả event của nhóm; Ctrl+K thêm loại theo mẫu (#N sự cố, CFG- / mã đối soát, số SDP) + LIKE có limit (cluster, hệ thống, mảng, endpoint), trần theo loại; cổng quyền = `_hidden_sources`, `correlation.service.visible`, `cmdb.query.hidden_types` — cấm viết điều kiện mới | Cao | T-06, T-08 | done |
+
+## Đ4 — tính năng nhỏ (sau Đ2, PR #201 đã merge; người dùng duyệt commit + push + merge khi xong)
+Báo cáo §5 F2, F12 + `ticket_ref`.
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| T-12 | Báo cáo Vận hành (một nguồn số): sự cố (stats + danh sách tháng), nhật ký thay đổi tháng, SLA hệ thống tháng, KPI 12 tháng → PDF + Excel; `exports.py` + Trung tâm báo cáo + nút trên trang Sự cố; control ISO A.5.24–A.5.27 (quản lý sự cố) trong gói bằng chứng gọi cùng builder; docs | TB (quy tắc 10, owner filter) | done |
+| T-13 | Lịch nghỉ lễ cho báo cáo tháng: cột `holidays` (CSV ngày, additive + stored_text) trên `monthly_report_config`; `first_working_day` bỏ qua ngày lễ; ô nhập ở Cài đặt → Cảnh báo (renderMonthlySettings) | TB (schema) | done |
+| T-14 | Số phiếu SDP cho sự cố: hành động `ticket` đặt / xoá `ticket_ref` (định dạng số / chữ-số ≤ 32, kiểm), hiển thị + link `itsm.link.sdp_url` khi có nguồn SDP; không gọi ghi vào SDP (quy tắc 1) | Thấp | done |

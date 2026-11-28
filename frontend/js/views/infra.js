@@ -398,6 +398,8 @@ async function renderMonthlySettings() {
         <label class="finding-filter-item"><input type="checkbox" id="mrDry" ${c.dryRun ? 'checked' : ''}><span>Chạy thử (chỉ lập danh sách, không gửi)</span></label>
       </div>
       <label class="field"><span>Người nhận (cách nhau dấu phẩy)</span><input id="mrTo" value="${esc(c.recipients)}" placeholder="lanh-dao@congty.vn, ha-tang@congty.vn"></label>
+      <label class="field"><span>Ngày nghỉ lễ (YYYY-MM-DD)</span><textarea id="mrHol" rows="3" placeholder="2027-01-01&#10;2027-02-08">${esc(c.holidays.join('\n'))}</textarea>
+        <small class="muted-sub">Nhập lại mỗi năm; báo cáo gửi vào ngày làm việc đầu tiên không trùng ngày lễ.</small></label>
       <div class="sp-inline"><span class="muted-sub">${c.updatedBy ? `Sửa lần cuối: ${esc(c.updatedBy)} · ${esc(c.updatedAt)}` : ''}</span><span class="src-spacer"></span>
         <button class="btn btn-secondary btn-sm" type="button" id="mrRun">Chạy ngay</button>
         <button class="btn btn-primary btn-sm" type="button" id="mrSave">Lưu</button></div>
@@ -407,7 +409,7 @@ async function renderMonthlySettings() {
     if (note) uiSetStatus($('#mrMsg'), note[0], note[1]);
     $('#mrSave').onclick = async () => {
       try {
-        const out = await apiRequest('/monthly-report/settings', { method: 'PUT', body: JSON.stringify({ enabled: $('#mrOn').checked, dryRun: $('#mrDry').checked, recipients: $('#mrTo').value }) });
+        const out = await apiRequest('/monthly-report/settings', { method: 'PUT', body: JSON.stringify({ enabled: $('#mrOn').checked, dryRun: $('#mrDry').checked, recipients: $('#mrTo').value, holidays: $('#mrHol').value }) });
         draw(out, ['Đã lưu.', 'ok']);
       } catch (err) { uiSetStatus($('#mrMsg'), err.message, 'error'); }
     };

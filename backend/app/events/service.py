@@ -11,6 +11,7 @@ announced once on the operations Discord channels."""
 import datetime as dt
 import json
 import logging
+import re
 from collections import Counter, defaultdict
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
@@ -19,6 +20,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..inbox import SOURCE_LABELS
+from ..itsm.link import sdp_base, sdp_url
 from ..shared.levels import LEVEL_RANK, worst
 from ..timeutil import to_iso_utc as _iso, to_vn_str
 from .models import LEVELS, OpsEvent, OpsEventOpen, OpsIncident
@@ -252,6 +254,7 @@ class _Correlator:
         if other.acked_at and not target.acked_at:
             target.acked_at, target.acked_by = other.acked_at, other.acked_by
         target.assignee = target.assignee or other.assignee
+        target.ticket_ref = target.ticket_ref or other.ticket_ref
         for k in [k for k, v in self.incidents.items() if v is other]:
             self.incidents[k] = target
         self.by_id.pop(other.id, None)
@@ -377,8 +380,10 @@ def _ci_names(db: Session, ids: Iterable[int]) -> Dict[int, Dict[str, Any]]:
     return out
 
 
-def incident_out(i: OpsIncident, cis: Dict[int, Dict[str, Any]], names: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-    return {"id": i.id, "title": i.title, "source": i.source, "sourceLabel": SOURCE_NAMES.get(i.source, i.source), "status": i.status, "level": i.peak_level, "ci": cis.get(i.ci_id),
+def incident_out(i: OpsIncident, cis: Dict[int, Dict[str, Any]], names: Optional[Dict[str, str]] = None,
+                 base: Optional[str] = None) -> Dict[str, Any]:
+    numeric = bool(i.ticket_ref and re.fullmatch(r"\d{1,20}", i.ticket_ref))          # only a number is a SDP woID
+    return {"id": i.id, "ticketRef": i.ticket_ref, "ticketUrl": sdp_url(None, i.ticket_ref, base) if numeric and base else None, "title": i.title, "source": i.source, "sourceLabel": SOURCE_NAMES.get(i.source, i.source), "status": i.status, "level": i.peak_level, "ci": cis.get(i.ci_id),
             "root": cis.get(i.root_ci_id) if i.root_ci_id and i.root_ci_id != i.ci_id else None,
             "openedAt": _iso(i.opened_at), "ackedAt": _iso(i.acked_at), "ackedBy": i.acked_by, "resolvedAt": _iso(i.resolved_at),
             "resolvedBy": i.resolved_by, "assignee": i.assignee, "assigneeName": names.get(i.assignee) if names else None, "eventCount": i.event_count, "flapping": bool(i.flapping),
@@ -398,7 +403,9 @@ def event_out(e: OpsEvent) -> Dict[str, Any]:
 
 
 def list_incidents(db: Session, status: Optional[str] = None, level: Optional[str] = None, source: Optional[str] = None,
-                   days: Optional[int] = None, osc=None, limit: int = 500) -> Dict[str, Any]:
+                   days: Optional[int] = None, osc=None, limit: int = 500, since: Optional[dt.datetime] = None,
+                   until: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    """since / until = opened_at in [since, until) (the period reports); days = the last N days."""
     q = db.query(OpsIncident)
     hidden = _hidden_sources(db)
     if hidden:
@@ -413,13 +420,18 @@ def list_incidents(db: Session, status: Optional[str] = None, level: Optional[st
         q = q.filter(OpsIncident.source == source)
     if days:
         q = q.filter(OpsIncident.opened_at >= dt.datetime.utcnow() - dt.timedelta(days=days))
+    if since:
+        q = q.filter(OpsIncident.opened_at >= since)
+    if until:
+        q = q.filter(OpsIncident.opened_at < until)
     ids = scope_ci_ids(db, osc)
     if ids is not None:
         q = q.filter(OpsIncident.ci_id.in_(list(ids) or [-1]))
     rows = q.order_by(OpsIncident.opened_at.desc(), OpsIncident.id.desc()).limit(limit + 1).all()
     cis = _ci_names(db, [x for r in rows[:limit] for x in (r.ci_id, r.root_ci_id)])
     names = _assignee_names(db, rows[:limit])
-    return {"items": [incident_out(r, cis, names) for r in rows[:limit]], "truncated": len(rows) > limit,
+    base = sdp_base() if any(r.ticket_ref for r in rows[:limit]) else None
+    return {"items": [incident_out(r, cis, names, base) for r in rows[:limit]], "truncated": len(rows) > limit,
             "sources": [{"key": k, "label": SOURCE_NAMES[k]} for k in (*SOURCES, "vcenter") if k not in hidden]}
 
 
@@ -435,7 +447,7 @@ def incident_detail(db: Session, iid: int) -> Dict[str, Any]:
     from . import changes
     evs = db.query(OpsEvent).filter(OpsEvent.incident_id == iid).order_by(OpsEvent.at, OpsEvent.id).limit(1000).all()
     cis = {inc.ci_id, inc.root_ci_id} | {e.ci_id for e in evs}
-    return {**incident_out(inc, _ci_names(db, [inc.ci_id, inc.root_ci_id]), _assignee_names(db, [inc])), "events": [event_out(e) for e in evs],
+    return {**incident_out(inc, _ci_names(db, [inc.ci_id, inc.root_ci_id]), _assignee_names(db, [inc]), sdp_base()), "events": [event_out(e) for e in evs],
             "changesBefore": changes.before(db, cis, inc.opened_at)}        # G6: what changed on these CIs in the 24 h before
 
 
@@ -484,7 +496,7 @@ def assignees(db: Session, iid: int) -> List[Dict[str, str]]:
 
 def act(db: Session, user, iid: int, action: str, assignee: Optional[str] = None, note: Optional[str] = None,
         ip: Optional[str] = None) -> Dict[str, Any]:
-    """ack / assign / resolve by a person (audit_log). Resolving with events still open is allowed: a new event opens a new incident."""
+    """ack / assign / ticket (note = SDP number, empty clears) / resolve by a person (audit_log). Resolving with events still open is allowed: a new event opens a new incident."""
     from ..owners.service import audit
     inc = get_incident(db, iid)
     now = dt.datetime.utcnow()
@@ -498,6 +510,11 @@ def act(db: Session, user, iid: int, action: str, assignee: Optional[str] = None
         if who_to and not app_users(db, who_to):
             raise HTTPException(400, "Người được giao không tồn tại hoặc không dùng được ứng dụng. Chọn trong danh sách.")
         inc.assignee = who_to or None
+    elif action == "ticket":
+        ref = (note or "").strip()
+        if ref and not re.fullmatch(r"[A-Za-z0-9#._-]{1,32}", ref):
+            raise HTTPException(400, "Số phiếu chỉ gồm chữ, số và # . _ - (tối đa 32 ký tự).")
+        inc.ticket_ref, note = ref or None, None
     elif action == "resolve":
         if inc.status == "resolved":
             raise HTTPException(409, "Sự cố đã đóng.")
@@ -507,9 +524,9 @@ def act(db: Session, user, iid: int, action: str, assignee: Optional[str] = None
         raise HTTPException(400, "Thao tác không hợp lệ.")
     if note is not None:
         inc.note = note.strip()[:2000] or None
-    audit(db, user, f"incident.{action}", ip, id=iid, assignee=inc.assignee)
+    audit(db, user, f"incident.{action}", ip, id=iid, assignee=inc.assignee, ticket=inc.ticket_ref)
     db.commit()
-    return incident_out(inc, _ci_names(db, [inc.ci_id]), _assignee_names(db, [inc]))
+    return incident_out(inc, _ci_names(db, [inc.ci_id]), _assignee_names(db, [inc]), sdp_base())
 
 
 # ---------------------------------------------------------------- statistics
@@ -517,14 +534,17 @@ def _avg_min(vals: List[float]) -> Optional[float]:
     return round(sum(vals) / len(vals), 1) if vals else None
 
 
-def stats(db: Session, months: int = 6, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
-    """MTTA (open → ack) and MTTR (open → resolved) in minutes per Vietnam month, per source and per system; top 10 CIs."""
+def stats(db: Session, months: int = 6, osc=None, now: Optional[dt.datetime] = None, until: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    """MTTA (open → ack) and MTTR (open → resolved) in minutes per Vietnam month, per source and per system; top 10 CIs.
+    until: only incidents opened before it (a past period); default = no upper bound."""
     from ..collectors.retention import months_ago
     from ..owners.models import System, SystemMember
     now = now or dt.datetime.utcnow()
     vn_now = now + dt.timedelta(hours=7)                     # the window is Vietnam months, like _vn_month
     since = months_ago(vn_now, months - 1).replace(day=1, hour=0, minute=0, second=0, microsecond=0) - dt.timedelta(hours=7)
     q = db.query(OpsIncident).filter(OpsIncident.opened_at >= since)
+    if until:
+        q = q.filter(OpsIncident.opened_at < until)
     hidden = _hidden_sources(db)
     if hidden:
         q = q.filter(OpsIncident.source.notin_(hidden))

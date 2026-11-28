@@ -16,6 +16,7 @@ class MonthlyReportConfig(Base):
     enabled = Column(Boolean, nullable=False, default=False)
     dry_run = Column(Boolean, nullable=False, default=True)       # build the mail list, never send
     recipients = Column(Text)                                     # comma separated e-mail addresses
+    holidays = Column(Text)                                       # comma separated YYYY-MM-DD, the report skips them
     updated_by = Column(String(255))
     updated_at = Column(DateTime)
 
@@ -49,3 +50,9 @@ class MonthlyReportNotice(Base):
     claimed_at = Column(DateTime)
     sent_at = Column(DateTime)
     error = Column(String(300))
+
+
+# CSV kept in a Text column is checked on every ORM write (shared/stored_text.py).
+from ..shared.stored_text import csv_column as _csv  # noqa: E402
+
+_csv(MonthlyReportConfig.holidays, "Ngày nghỉ lễ", r"\d{4}-\d{2}-\d{2}")

@@ -4,8 +4,8 @@ outbox that sends it once per recipient per month.
 * Content: each module's own function (health score, incident stats, change log, open items of the inbox — capacity /
   backup / hardware…, DR and lifecycle summaries, ITSM demand); nothing is recomputed here. A section that fails is
   reported as unreadable, the others still go out.
-* Due on the first working day (Mon–Fri, Vietnam time) of month M or later in M; the report covers M − 1.
-  shortcut: public holidays are not skipped — add a holiday list if the report must wait for them.
+* Due on the first working day (Mon–Fri, not a configured holiday, Vietnam time) of month M or later in M; the report
+  covers M − 1.
 * Outbox (like owners/review.py): monthly_report_run UNIQUE month (PDF built once), monthly_report_notice UNIQUE
   (month, recipient). A row is claimed (pending/failed → sending, its own commit) before the SMTP call; a crash after the
   claim leaves it "sending" and it is never resent (at most once). dry_run keeps the rows as "preview"."""
@@ -44,11 +44,37 @@ def previous_month(today: dt.date) -> str:
     return first.strftime("%Y-%m")
 
 
-def first_working_day(year: int, month: int) -> dt.date:
+def first_working_day(year: int, month: int, holidays=frozenset()) -> dt.date:
+    """First Mon–Fri of the month that is not a holiday; a month of holidays only falls back to its first Mon–Fri."""
     d = dt.date(year, month, 1)
-    while d.weekday() >= 5:
+    days = []
+    while d.month == month:
+        if d.weekday() < 5:
+            if d not in holidays:
+                return d
+            days.append(d)
         d += dt.timedelta(days=1)
-    return d
+    return days[0]
+
+
+MAX_HOLIDAYS = 60
+
+
+def parse_holidays(raw: Any) -> List[str]:
+    if isinstance(raw, (list, tuple)) and all(isinstance(x, str) for x in raw):
+        raw = ",".join(raw)
+    if raw is not None and not isinstance(raw, str):
+        raise ValueError("Ngày nghỉ lễ phải là chuỗi hoặc danh sách ngày YYYY-MM-DD.")
+    out = set()
+    for item in re.split(r"[,\s;]+", raw or ""):
+        if item:
+            try:
+                out.add(dt.date.fromisoformat(item).isoformat())
+            except ValueError:
+                raise ValueError(f"Ngày nghỉ lễ “{item[:20]}” không hợp lệ — nhập dạng YYYY-MM-DD.") from None
+    if len(out) > MAX_HOLIDAYS:
+        raise ValueError(f"Tối đa {MAX_HOLIDAYS} ngày nghỉ lễ.")
+    return sorted(out)
 
 
 def window(month: str):
@@ -99,13 +125,9 @@ def build(db: Session, month: str, today: Optional[dt.date] = None) -> Dict[str,
         return {"month": by.get(month), "prev": by.get(prev)}
 
     def changes():
-        from sqlalchemy import func
-        from ..events.changes import KIND_LABELS
-        from ..events.models import ChangeLog
-        rows = (db.query(ChangeLog.kind, func.count(ChangeLog.id)).filter(ChangeLog.at >= start, ChangeLog.at < end)
-                .group_by(ChangeLog.kind).all())
-        return {"total": sum(n for _k, n in rows),
-                "byKind": sorted(({"kind": k, "label": KIND_LABELS.get(k, k), "count": n} for k, n in rows), key=lambda r: -r["count"])}
+        from ..events.changes import count_by_kind
+        by = count_by_kind(db, start, end)
+        return {"total": sum(r["count"] for r in by), "byKind": by}
 
     def items():
         got, errors = inbox._compute(db, today)
@@ -176,6 +198,8 @@ def save_config(db: Session, data: Dict[str, Any], user: str) -> MonthlyReportCo
         db.add(row)
     row.enabled, row.dry_run = bool(data.get("enabled")), bool(data.get("dryRun", True))
     row.recipients = ", ".join(to) or None
+    if "holidays" in data:                   # a PUT without the key keeps the list
+        row.holidays = ", ".join(parse_holidays(data["holidays"])) or None
     row.updated_by, row.updated_at = user, dt.datetime.utcnow()
     return row
 
@@ -184,6 +208,7 @@ def config_out(db: Session, limit: int = 60) -> Dict[str, Any]:
     c = config(db)
     rows = db.query(MonthlyReportNotice).order_by(MonthlyReportNotice.month.desc(), MonthlyReportNotice.recipient).limit(limit)
     return {"enabled": bool(c.enabled), "dryRun": c.dry_run is not False, "recipients": c.recipients or "",
+            "holidays": parse_holidays(c.holidays),
             "updatedBy": c.updated_by, "updatedAt": to_vn_str(c.updated_at) if c.updated_at else None,
             "notices": [{"month": n.month, "recipient": n.recipient, "status": n.status, "attempts": n.attempts,
                          "sentAt": to_vn_str(n.sent_at) if n.sent_at else None, "error": n.error} for n in rows]}
@@ -278,7 +303,7 @@ def tick(db: Session, today: Optional[dt.date] = None, now: Optional[dt.datetime
     c = config(db)
     if not c.enabled:
         return None
-    if not force and today < first_working_day(today.year, today.month):
+    if not force and today < first_working_day(today.year, today.month, frozenset(map(dt.date.fromisoformat, parse_holidays(c.holidays)))):
         return None
     month = previous_month(today)
     recipients = parse_recipients(c.recipients)

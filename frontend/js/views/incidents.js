@@ -76,7 +76,7 @@ function incListHtml(list, ordered, stats) {
         <span class="hm-lv lv-${esc(i.level)}" aria-hidden="true"></span>
         <span class="hm-t">${esc(i.title)}</span>
         <span class="hm-r">${i.status !== 'open' ? `<b>${esc(INC_STATUS[i.status] || i.status)}</b>` : ''}${esc(uiDateTime(i.openedAt, 'short'))}</span>
-        <span class="hm-m">#${esc(String(i.id))} · ${esc(i.sourceLabel)} · ${esc(fmtInt(i.eventCount))} sự kiện${i.assignee ? ` · ${esc(i.assigneeName || i.assignee)}` : ''}${i.ci ? ` · ${esc(i.ci.name)}` : ''}${i.flapping ? ' · chập chờn' : ''}</span>
+        <span class="hm-m">#${esc(String(i.id))} · ${esc(i.sourceLabel)} · ${esc(fmtInt(i.eventCount))} sự kiện${i.assignee ? ` · ${esc(i.assigneeName || i.assignee)}` : ''}${i.ticketRef ? ` · phiếu ${esc(i.ticketRef)}` : ''}${i.ci ? ` · ${esc(i.ci.name)}` : ''}${i.flapping ? ' · chập chờn' : ''}</span>
         <span class="sr-only">Mức ${esc((UI_LEVELS[i.level] || [])[1] || '')}</span></li>`).join('');
   }).join('');
   const month = stats.byMonth.map(m => `<tr><td>${esc(m.key.split('-').reverse().join('/'))}</td><td class="num">${uiNumber(m.incidents)}</td>
@@ -100,7 +100,8 @@ function incListHtml(list, ordered, stats) {
         <div class="hm-detail" id="incDetail" aria-live="polite">${uiEmpty('Chọn một sự cố ở danh sách bên trái.')}</div>
       </div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Thống kê 6 tháng</div>
-      <p class="panel-sub">MTTA: từ lúc mở đến lúc có người nhận. MTTR: từ lúc mở đến lúc đóng.</p>
+      <p class="panel-sub">MTTA: từ lúc mở đến lúc có người nhận. MTTR: từ lúc mở đến lúc đóng. Báo cáo tháng trước (sự cố, thay đổi, SLA):
+        <button class="link-btn" type="button" data-inc-dl="pdf">PDF</button> · <button class="link-btn" type="button" data-inc-dl="xlsx">Excel</button></p>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Tháng</th><th class="num">Sự cố</th><th class="num">Vượt ngưỡng</th>
       <th class="num">Chưa đóng</th><th class="num">MTTA</th><th class="num">MTTR</th></tr></thead>
       <tbody>${month || uiEmptyRow(6, 'Chưa có sự cố trong 6 tháng.')}</tbody></table></div></section>
@@ -165,13 +166,15 @@ async function incPickAssignee(id, current, currentName) {
 }
 
 function incDetailHtml(i, imp) {
-  const act = i.status === 'resolved' ? '' : `<div class="hm-d-actions">
+  const tk = '<button class="btn btn-secondary btn-sm" type="button" data-inc-act="ticket">Số phiếu SDP</button>';
+  const act = i.status === 'resolved' ? `<div class="hm-d-actions">${tk}</div>` : `<div class="hm-d-actions">
       ${i.status === 'open' ? '<button class="btn btn-primary btn-sm" type="button" data-inc-act="ack">Nhận xử lý <kbd>N</kbd></button>' : ''}
       <button class="btn ${i.status === 'open' ? 'btn-secondary' : 'btn-primary'} btn-sm" type="button" data-inc-act="resolve"><i data-lucide="check"></i>Đóng sự cố <kbd>E</kbd></button>
-      <button class="btn btn-secondary btn-sm" type="button" data-inc-act="assign">Giao việc</button></div>`;
+      <button class="btn btn-secondary btn-sm" type="button" data-inc-act="assign">Giao việc</button>${tk}</div>`;
   const facts = [['Trạng thái', uiTag(INC_STATUS[i.status] || i.status)], ...(i.ci ? [['Đối tượng', incCi(i.ci)]] : []), ...(i.root ? [['Gốc sự cố', incCi(i.root)]] : []),
     ['Nhận', i.ackedAt ? `${esc(uiDateTime(i.ackedAt, 'short'))} · ${esc(i.ackedBy || '')}` : 'chưa ai nhận'], ...(i.assignee ? [['Người xử lý', esc(i.assigneeName || i.assignee)]] : []),
     ...(i.resolvedAt ? [['Đóng', `${esc(uiDateTime(i.resolvedAt, 'short'))} · ${esc(i.resolvedBy === 'system' ? 'tự động (mọi sự kiện đã hết)' : i.resolvedBy || '')}`]] : []),
+    ...(i.ticketRef ? [['Phiếu SDP', i.ticketUrl ? `<a href="${esc(i.ticketUrl)}" target="_blank" rel="noopener noreferrer">${esc(i.ticketRef)}</a>` : esc(i.ticketRef)]] : []),
     ...(i.flapping ? [['Chập chờn', 'Có: mở / đóng nhiều lần trong 6 giờ']] : []), ...(i.note ? [['Ghi chú', esc(i.note)]] : [])];
   return `<button class="btn btn-ghost btn-sm hm-back" type="button" data-inc-back><i data-lucide="arrow-left"></i>Về danh sách sự cố</button>
     <div class="hm-d-top">${uiLevelPill(i.level)}<h3>${esc(i.title)}</h3></div>
@@ -197,6 +200,7 @@ function incBind(mount) {
   mount.addEventListener('click', async (e) => {
     let b;
     if ((b = e.target.closest('[data-inc-set]'))) { incState[b.dataset.incSet] = b.dataset.v; reload(); return; }
+    if ((b = e.target.closest('[data-inc-dl]'))) { uiDownload(`${API_BASE}/incidents/report.${b.dataset.incDl}`, { method: 'GET' }, `ICO_Su_co_SLA.${b.dataset.incDl}`); return; }
     if (e.target.closest('[data-inc-reset]')) { Object.assign(incState, INC_DEFAULT); reload(); return; }
     if (e.target.closest('[data-inc-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
     const a = e.target.closest('[data-inc-act]');
@@ -207,6 +211,10 @@ function incBind(mount) {
         const who = await (() => { const r = incState.rows.get(String(id)) || {}; return incPickAssignee(id, r.assignee, r.assigneeName); })();
         if (who === null) return;
         body = { assignee: who };
+      } else if (action === 'ticket') {
+        const ref = await uiPrompt(`Số phiếu ServiceDesk của sự cố #${id} (chữ, số, # . _ - ; để trống = xoá).`, (incState.rows.get(String(id)) || {}).ticketRef || '', { okLabel: 'Lưu' });
+        if (ref === null) return;
+        body = { note: ref };
       } else if (action === 'resolve') {
         const note = await uiPrompt(`Đóng sự cố #${id} cho mọi người? Ghi nguyên nhân / cách xử lý (có thể để trống).`, '', { okLabel: 'Đóng sự cố' });
         if (note === null) return;
@@ -214,7 +222,7 @@ function incBind(mount) {
       }
       try {
         await apiRequest(`/incidents/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify(body) });
-        if (action !== 'assign') incState.stats = null;        // MTTA / MTTR move on ack and resolve
+        if (action === 'ack' || action === 'resolve') incState.stats = null;        // MTTA / MTTR move on ack and resolve
         renderIncidentsView();
       }
       catch (err) { uiAlert(err.message); }

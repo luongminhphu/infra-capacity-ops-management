@@ -107,6 +107,27 @@ def test_calendar():
     assert service.window("2026-10") == (dt.datetime(2026, 9, 30, 17), dt.datetime(2026, 10, 31, 17))
 
 
+def test_holidays(db):  # noqa: F811
+    h = lambda *d: frozenset(dt.date.fromisoformat(x) for x in d)  # noqa: E731
+    assert service.first_working_day(2027, 1) == dt.date(2027, 1, 1)
+    assert service.first_working_day(2027, 1, h("2027-01-01")) == dt.date(2027, 1, 4)
+    assert service.first_working_day(2027, 2, h(*(f"2027-02-0{i}" for i in range(1, 6)))) == dt.date(2027, 2, 8)
+    every = h(*(f"2027-03-{i:02d}" for i in range(1, 32)))
+    assert service.first_working_day(2027, 3, every) == dt.date(2027, 3, 1)       # whole month off: no endless loop
+    service.save_config(db, {"enabled": True, "holidays": "2027-02-01,\n2027-01-01 2027-01-01"}, "admin")
+    assert service.config_out(db)["holidays"] == ["2027-01-01", "2027-02-01"]
+    service.save_config(db, {"enabled": True, "recipients": "a@example.com"}, "admin")   # no key: kept
+    assert service.config_out(db)["holidays"] == ["2027-01-01", "2027-02-01"]
+    with pytest.raises(ValueError, match="2026-02-30"):
+        service.save_config(db, {"holidays": "2026-02-30"}, "admin")
+    service.save_config(db, {"holidays": ""}, "admin")
+    assert service.config_out(db)["holidays"] == []
+    service.save_config(db, {"holidays": ["2027-02-01", "2027-01-01"]}, "admin")             # a JSON list is accepted, not wiped
+    assert service.config_out(db)["holidays"] == ["2027-01-01", "2027-02-01"]
+    with pytest.raises(ValueError):
+        service.save_config(db, {"holidays": 5}, "admin")
+
+
 def test_monthly_report_dry_run_then_once_per_recipient(db, monkeypatch):  # noqa: F811
     monkeypatch.setattr("app.report_archive.save", lambda *a, **k: None)
     db.add(SpendSmtpConfig(id=1, host="smtp.example.com", port=25, security="none", from_addr="ico@example.com", updated_by="t"))

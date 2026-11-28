@@ -160,13 +160,12 @@ def a813(c: Ctx) -> Dict[str, Any]:
 
 
 def a832(c: Ctx) -> Dict[str, Any]:
-    from ..events.changes import _rows
-    from ..events.models import ChangeLog
+    from ..events import changes as change_log
     from ..itsm.link import KIND_LABELS as REQ_LABELS
     from ..itsm.models import ItsmRequest, ItsmRequestCi
     from ..cmdb.models import Ci
     lo, hi = _utc(c.start), _utc(c.end)
-    changes = _rows(c.db, c.db.query(ChangeLog).filter(ChangeLog.at >= lo, ChangeLog.at < hi).order_by(ChangeLog.at).all())
+    changes = change_log.between(c.db, lo, hi)[::-1]
     reqs = c.db.query(ItsmRequest).filter(ItsmRequest.created_at >= lo, ItsmRequest.created_at < hi).order_by(ItsmRequest.created_at).all()
     vms: Dict[int, List[str]] = {}
     for rid, name in (c.db.query(ItsmRequestCi.request_id, Ci.name).join(Ci, Ci.id == ItsmRequestCi.ci_id)
@@ -185,6 +184,20 @@ def a832(c: Ctx) -> Dict[str, Any]:
             "facts": [("Thay đổi ghi nhận trên vCenter", len(changes)), ("Yêu cầu ServiceDesk", len(reqs)),
                       ("Yêu cầu đã ghép được VM", sum(1 for r in reqs if vms.get(r.id)))],
             "files": [("Nhat_ky_thay_doi.xlsx", book)]}
+
+
+def a524(c: Ctx) -> Dict[str, Any]:
+    from .. import excel_incidents
+    from ..events import report
+    d = report.build(c.db, _utc(c.start), _utc(c.end), c.label)         # no SLA: the period is a quarter / year
+    st = d["stats"]
+    month = st["byMonth"][-1] if st["byMonth"] else {}
+    tag = f" {month['key']}" if len(st["byMonth"]) > 1 else ""            # multi-month period: say which month the MTTA / MTTR is
+    val = lambda k: "—" if month.get(k) is None else month[k]  # noqa: E731
+    return {"empty": not st["total"] and not d["changes"]["total"],
+            "facts": [("Sự cố mở trong kỳ", st["total"]), ("Sự cố chưa đóng (lúc xuất)", st["open"]), (f"MTTA tháng cuối kỳ{tag} (phút)", val("mttaMin")),
+                      (f"MTTR tháng cuối kỳ{tag} (phút)", val("mttrMin"))],
+            "files": [("Su_co_ATTT.xlsx", excel_incidents.build_xlsx(d))]}
 
 
 def a59(c: Ctx) -> Dict[str, Any]:
@@ -220,6 +233,8 @@ def _level_text(lv: str) -> str:
 
 # (folder, control, title, what it shows, builder)
 CONTROLS: List[Tuple[str, str, str, str, Callable[[Ctx], Dict[str, Any]]]] = [
+    ("A.5.24-A.5.27", "A.5.24 – A.5.27", "Quản lý sự cố an toàn thông tin",
+     "Sự cố hạ tầng mở trong kỳ (MTTA / MTTR theo tháng, theo nguồn, đối tượng nhiều sự cố) và thay đổi vCenter; trạng thái sự cố lúc xuất.", a524),
     ("A.5.30", "A.5.30", "Sẵn sàng ICT cho liên tục kinh doanh",
      "RPO theo mức quan trọng, bản immutable, diễn tập khôi phục, backup và sức khoẻ VCSA.", a530),
     ("A.8.6", "A.8.6", "Quản lý năng lực (capacity)",

@@ -1,10 +1,11 @@
 """Vận hành → Sự cố (ICO v2 G5): incidents from the event store, their timeline, ack / assign / resolve, MTTA / MTTR."""
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
-from fastapi import APIRouter, Body, Depends, Path, Query, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, Request
 from sqlalchemy.orm import Session
 
 from ..database import get_db
+from ..downloads import attachment
 from ..events import service
 from ..models import User
 from ..scope import OwnerScope, owner_scope_query
@@ -27,6 +28,37 @@ def incident_stats(months: int = Query(default=6, ge=1, le=13), osc: OwnerScope 
     return service.stats(db, months, osc)
 
 
+def _report(month: Optional[str], osc: OwnerScope, db: Session) -> Tuple[Dict[str, Any], str]:
+    from ..events import report
+    from ..monthly import service as monthly
+    from ..spend.fiscal import today_vn
+    try:
+        m = monthly.parse_month(month) if month else monthly.previous_month(today_vn())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    if m > today_vn().strftime("%Y-%m"):
+        raise HTTPException(400, "Không có báo cáo cho tháng chưa đến.")
+    start, end = monthly.window(m)
+    return report.build(db, start, end, monthly.label(m), osc, month=m), m
+
+
+@router.get("/report.pdf")
+def report_pdf(month: Optional[str] = Query(default=None), osc: OwnerScope = Depends(owner_scope_query),
+               user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Sự cố & SLA of a month (default: last month); follows the owner filter."""
+    from ..report_incidents import build_pdf
+    d, m = _report(month, osc, db)
+    return attachment(build_pdf(d, user.display_name or user.username), f"ICO_Su_co_SLA_{m}.pdf")
+
+
+@router.get("/report.xlsx")
+def report_xlsx(month: Optional[str] = Query(default=None), osc: OwnerScope = Depends(owner_scope_query),
+                user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..excel_incidents import build_xlsx
+    d, m = _report(month, osc, db)
+    return attachment(build_xlsx(d), f"ICO_Su_co_SLA_{m}.xlsx")
+
+
 @router.get("/{iid}")
 def incident(iid: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return service.incident_detail(db, iid)
@@ -39,9 +71,9 @@ def incident_assignees(iid: int, user: User = Depends(get_current_user), db: Ses
 
 
 @router.post("/{iid}/{action}")
-def incident_action(iid: int, request: Request, action: str = Path(pattern="^(ack|assign|resolve)$"),
+def incident_action(iid: int, request: Request, action: str = Path(pattern="^(ack|assign|ticket|resolve)$"),
                     data: Dict[str, Any] = Body(default={}), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """ack / assign {assignee} / resolve {note?} — audit_log records who did it."""
+    """ack / assign {assignee} / ticket {note} / resolve {note?} — audit_log records who did it."""
     text = lambda k: str(data[k]) if isinstance(data.get(k), (str, int)) else None      # noqa: E731
     return service.act(db, user, iid, action, assignee=text("assignee"), note=text("note"),
                        ip=request.client.host if request.client else None)

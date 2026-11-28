@@ -205,6 +205,11 @@ function rptGet(path, params, name) {
   return uiDownload(`${API_BASE}${path}${q ? `?${q}` : ''}`, { method: 'GET' }, name);
 }
 
+function rptIncidents(ext) {
+  const m = rptOpt('incidents.month', '');
+  return rptGet(`/incidents/report.${ext}`, m ? new URLSearchParams({ month: m }) : null, `ICO_Su_co_SLA${m ? '_' + m : ''}.${ext}`);
+}
+
 function rptXcQuery() {
   const p = new URLSearchParams();
   if (rptOpt('xc.level', '')) p.set('level', rptOpt('xc.level', ''));
@@ -272,6 +277,8 @@ const RPT_ACTIONS = {
     const m = rptOpt('monthly.month', '');
     return rptGet('/monthly-report/report.pdf', m ? new URLSearchParams({ month: m }) : null, `ICO_Bao_cao_thang${m ? '_' + m : ''}.pdf`);
   } },
+  'inc-pdf': { label: 'Sự cố & SLA tháng (PDF)', run: () => rptIncidents('pdf') },
+  'inc-xlsx': { label: 'Sự cố & SLA tháng (Excel)', run: () => rptIncidents('xlsx') },
   'infra-pdf': { label: 'Sức khoẻ hạ tầng (PDF)', run: () => rptGet('/infra/report.pdf', rptScopeQuery(), 'suc-khoe-ha-tang.pdf') },
   'infra-xlsx': { label: 'Sức khoẻ hạ tầng (Excel)', run: () => rptGet('/infra/report.xlsx', rptScopeQuery(), 'suc-khoe-ha-tang.xlsx') },
   'cfg-pdf': { label: 'Baseline cấu hình (PDF)', run: () => rptGet('/baseline/report.pdf', null, 'ICO_Baseline_cau_hinh.pdf') },
