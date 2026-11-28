@@ -63,7 +63,7 @@ def _pill(text: str, cls: str) -> str:
     return _status_mark({"text": text, "cls": cls})
 
 
-SEV_PILL = {"critical": ("crit", "Nghiêm trọng"), "warning": ("warn", "Cảnh báo"), "info": ("na", "Lưu ý"), "ok": ("ok", "Đạt")}
+SEV_PILL = {"critical": ("crit", "Vượt ngưỡng"), "warning": ("warn", "Theo dõi"), "info": ("na", "Lưu ý"), "ok": ("ok", "Đạt")}
 READINESS_TXT = {"ok": ("ok", "SẴN SÀNG TRIỂN KHAI"), "warn": ("warn", "TRIỂN KHAI ĐƯỢC · CẦN LƯU Ý"), "crit": ("crit", "CẦN XỬ LÝ RỦI RO")}
 
 DEFAULT_OUT_OF_SCOPE = [
@@ -316,9 +316,9 @@ def _row_status(r: Dict[str, Any]) -> str:
     if r["recommended"]:
         return _pill("Đề xuất", "ok")
     if not r["failure"]["ok"]:
-        return _pill("Chưa đạt N+1", "crit")
+        return _pill("Chưa đạt N+1", "bad")
     if r.get("tight"):
-        return _pill("Sát ngưỡng", "warn")
+        return _pill("Theo dõi", "warn")
     return f'<span class="muted">#{r["rank"]}</span>'
 
 
