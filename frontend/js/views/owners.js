@@ -86,8 +86,7 @@ function osSystemsHtml() {
         ${s.deputyEmail ? `<span class="muted-sub">Backup: ${esc(s.deputyName || s.deputyEmail)}</span>` : ''}</td>
       <td>${osSupportCell(s)}</td>
       <td>${uiTag(s.criticalityLabel)}</td><td>${esc(s.envLabel)}</td><td class="num">${fmtInt(s.vmCount)}</td>
-      ${osCan() ? `<td class="os-row-actions"><button class="btn btn-ghost btn-sm" type="button" data-os-clone="${esc(s.id)}" title="Nhân bản ${esc(s.code)}: tạo hệ thống mới với cùng thông tin" aria-label="Nhân bản ${esc(s.code)}"><i data-lucide="copy"></i>Nhân bản</button>
-        <button class="btn btn-ghost btn-sm btn-danger" type="button" data-os-del="${esc(s.id)}" title="${s.vmCount ? `Còn ${esc(s.vmCount)} VM — chuyển hoặc bỏ gán hết VM trước khi xoá` : `Xoá ${esc(s.code)}`}" aria-label="Xoá ${esc(s.code)}"><i data-lucide="trash-2"></i>Xoá</button></td>` : ''}</tr>`).join('');
+      ${osCan() ? `<td class="os-row-actions"><button class="btn btn-ghost btn-sm" type="button" data-os-clone="${esc(s.id)}" title="Nhân bản ${esc(s.code)}: tạo hệ thống mới với cùng thông tin" aria-label="Nhân bản ${esc(s.code)}"><i data-lucide="copy"></i>Nhân bản</button></td>` : ''}</tr>`).join('');
   return `<section class="panel">${osHead()}
       <div class="panel-toolbar infra-toolbar dc-filters">
         <input type="search" id="osQ" placeholder="Tìm mã, tên, dự án…" value="${esc(f.q)}" aria-label="Tìm hệ thống">
@@ -595,8 +594,6 @@ function osBind() {
       } catch (err) { uiAlert(err.message); }
       return;
     }
-    const dl = e.target.closest('[data-os-del]');
-    if (dl) { const s = osState.list.find(x => x.id === Number(dl.dataset.osDel)); if (s) osDelete(s); return; }
     const cl = e.target.closest('[data-os-clone]');
     if (cl) { const s = osState.list.find(x => x.id === Number(cl.dataset.osClone)); if (s) osForm(s, { clone: true }); return; }
     if (e.target.closest('[data-os-bulk]')) {

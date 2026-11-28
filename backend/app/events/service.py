@@ -19,6 +19,7 @@ from fastapi import HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from .. import vm_ip
 from ..inbox import SOURCE_LABELS
 from ..itsm.link import sdp_base, sdp_url
 from ..shared.levels import LEVEL_RANK, worst
@@ -382,8 +383,16 @@ def _ci_names(db: Session, ids: Iterable[int]) -> Dict[int, Dict[str, Any]]:
     ids = [i for i in set(ids) if i]
     out = {}
     for i in range(0, len(ids), 500):
-        for cid, typ, name in db.query(Ci.id, Ci.type, Ci.name).filter(Ci.id.in_(ids[i:i + 500])):
+        for cid, typ, name, attrs in db.query(Ci.id, Ci.type, Ci.name, Ci.attrs).filter(Ci.id.in_(ids[i:i + 500])):
             out[cid] = {"id": cid, "type": typ, "name": name}
+            if typ == "vm":
+                out[cid]["vcenterKey"] = json.loads(attrs or "{}").get("vcenterKey")
+    vms = [c for c in out.values() if c["type"] == "vm"]
+    vm_ip.attach(db, vms, vm_key="name")                                        # rule 9: a VM never without its IP
+    for c in vms:
+        c.pop("vcenterKey", None)
+        if not c.get("ip"):
+            c.pop("ip", None)
     return out
 
 

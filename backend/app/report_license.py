@@ -357,7 +357,7 @@ def render_license_html(res: Dict[str, Any], logo_data_url: Optional[str] = None
   <div class="section breakable">
     <div class="section-title">Cơ sở tính toán</div>
     {_basis_html(res)}
-    <div class="small-note">{snap_txt}. Báo cáo chỉ dựa trên inventory vCenter, override thủ công, entitlement và rule đã khai báo trong hệ thống; không thay thế tư vấn licensing của hãng/đối tác. Số lượng và chi phí cuối cùng cần đối chiếu hợp đồng, Product Terms hiện hành và báo giá nhà cung cấp.{(' Người lập: ' + esc(prepared_by) + '.') if prepared_by else ''}</div>
+    <div class="small-note">{snap_txt}. Báo cáo chỉ dựa trên inventory vCenter, ghi đè thủ công, entitlement và rule đã khai báo trong hệ thống; không thay thế tư vấn licensing của hãng/đối tác. Số lượng và chi phí cuối cùng cần đối chiếu hợp đồng, Product Terms hiện hành và báo giá nhà cung cấp.{(' Người lập: ' + esc(prepared_by) + '.') if prepared_by else ''}</div>
   </div>"""
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Tổng quan license theo cluster', generated_at)}{_exec_visual_css()}{_planning_css()}
 .two-col {{ display:flex; gap:6px; }}

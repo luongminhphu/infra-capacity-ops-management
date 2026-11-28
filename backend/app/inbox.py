@@ -18,6 +18,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from sqlalchemy import func, or_, text
 from sqlalchemy.orm import Session
+from . import vm_ip
 from .cmdb.models import vc_key
 from .shared.text import vn_g
 
@@ -964,7 +965,22 @@ def _build(db: Session, today: dt.date) -> Tuple[List[Dict[str, Any]], List[Dict
 
 def _listed(db: Session, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """What people see: grouped, each item / grouped event given its `ciId` (one lookup per rebuild), capped per source."""
-    return _capped(_attach_ci(db, _grouped(items)))
+    return _capped(_attach_ci(db, _attach_vm_ip(db, _grouped(items))))
+
+
+def _attach_vm_ip(db: Session, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Rule 9: events about a VM carry its `ip` (one index read for the whole list)."""
+    pairs = []
+    for it in items:
+        for e in it.get("events", ()):
+            h = e.get("entity") or e.get("ci") or {}
+            if h.get("type") == "vm" and h.get("name"):
+                pairs.append((e, {"vm": h["name"], "vc": h.get("vc") or ""}))
+    vm_ip.attach(db, [r for _, r in pairs], vm_key="vm", vc_key="vc")
+    for e, r in pairs:
+        if r.get("ip"):
+            e["ip"] = r["ip"]
+    return items
 
 
 def _attach_ci(db: Session, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:

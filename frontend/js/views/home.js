@@ -122,7 +122,7 @@ const homeNames = (n, names) => `${n ? fmtInt(n) : 'Nhiều'} đối tượng: $
   !n ? ' và các đối tượng khác' : n > 2 ? ` và ${fmtInt(n - 2)} khác` : ''}`;
 function homeRowBrief(i, context) {
   const ev = i.events || [];
-  if ((i.objects || 0) > 1 && ev.length) return homeNames(i.objects, [...new Set(ev.map(e => homeObjName(e.title)))]);   // one datastore can raise two alarms
+  if ((i.objects || 0) > 1 && ev.length) return homeNames(i.objects, [...new Set(ev.map(e => `${homeObjName(e.title)}${e.ip ? ` (${e.ip})` : ''}`))]);   // one datastore can raise two alarms
   return homeBrief(context);
 }
 function homeBrief(text) {

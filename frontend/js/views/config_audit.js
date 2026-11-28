@@ -60,10 +60,10 @@ function cfgRender(mount) {
       ${rows.length > 500 ? `<p class="muted-sub">Hiện 500 / ${uiNumber(rows.length)} dòng — lọc thêm hoặc xuất Excel.</p>` : ''}</section>
     ${excRows ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Lệch đã chấp nhận</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mã</th><th>Quy tắc</th><th>Đối tượng</th><th>Lý do</th><th></th></tr></thead><tbody>${excRows}</tbody></table></div></section>` : ''}
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Quy tắc</div>
-      ${admin ? '<p class="panel-sub">Đổi bật / tắt, mức hoặc tham số thì lưu ngay; Inbox cập nhật ở lần làm mới tiếp theo.</p>' : ''}
+    ${admin ? `<details class="panel"><summary class="panel-title">Quy tắc (quản trị)</summary>
+      <p class="panel-sub">Đổi bật / tắt, mức hoặc tham số thì lưu ngay; Inbox cập nhật ở lần làm mới tiếp theo.</p>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Quy tắc</th><th>Bật</th><th>Mức</th><th>Tham số</th><th class="num">Đã kiểm</th><th class="num">Lệch</th><th class="num">Ngoại lệ</th></tr></thead>
-        <tbody>${ruleRows}</tbody></table></div></section>`;
+        <tbody>${ruleRows}</tbody></table></div></details>` : ''}`;
   refreshIcons();
 }
 

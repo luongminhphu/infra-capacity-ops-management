@@ -286,7 +286,7 @@ function renderHistoryVmChanges(mountId, changes) {
   const excluded = changes.excludedFalsePositives || 0;
   const net = (v) => `<span class="delta ${v > 0 ? 'up' : v < 0 ? 'down' : 'flat'}">${v > 0 ? '+' : ''}${v}</span>`;
   const signed = (v, unit) => { const n = Number(v) || 0; return `<span class="delta ${n > 0 ? 'up' : n < 0 ? 'down' : 'flat'}">${n > 0 ? '+' : ''}${fmtInt(n)}${unit ? ` ${unit}` : ''}</span>`; };
-  const clusterCell = (b) => `<strong>${esc(b.cluster)}</strong>${b.renamedFrom ? `<div class="muted" style="font-size:.78em">trước: ${esc(b.renamedFrom)}</div>` : ''}`;
+  const clusterCell = (b) => `<strong>${esc(b.cluster)}</strong>${b.renamedFrom ? `<div class="muted-sub">trước: ${esc(b.renamedFrom)}</div>` : ''}`;
   const summaryRows = (changes.clusterSummary || []).map(b => `<tr>
       <td>${clusterCell(b)}</td><td>${esc(b.vcenterLabel)}</td><td>${fmtInt(b.baselineVmCount)} → ${fmtInt(b.currentVmCount)}</td><td>${net(b.netVm)}</td>
       <td><span class="delta up">+${fmtInt(b.added)}</span> <span class="muted">(${fmtInt(b.addedVcpu)} vCPU · ${fmtInt(b.addedRamGB)} GB)</span></td>

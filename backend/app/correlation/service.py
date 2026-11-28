@@ -296,6 +296,7 @@ def devices(db: Session, spend_ok: bool, osc=None, q: Optional[str] = None, miss
         dell[tag] = max(end, dell.get(tag, end))
     scope = scope_ci_ids(db, osc)
     rows, kpi = [], {"devices": 0, "running": 0, "complete": 0}
+    has_asset = False                                  # no asset-register source at all -> "complete" is not 0 %, it is unknown
     for sk, rs in by.items():
         fams = {r.family for r in rs}
         if not fams & {"virtualization", "hardware", "storage", "asset"}:
@@ -308,6 +309,7 @@ def devices(db: Session, spend_ok: bool, osc=None, q: Optional[str] = None, miss
         attrs = [json.loads(r.attrs or "{}") for r in opex]
         opex_ok = any(a.get("group") == "hw_warranty" and (a.get("end") or "9999") >= today.isoformat() for a in attrs)
         warranty_ok = (dell.get(sk) and dell[sk] >= today) or opex_ok
+        has_asset = has_asset or "asset" in fams
         kpi["devices"] += 1
         kpi["running"] += running
         kpi["complete"] += bool(running and "asset" in fams and warranty_ok)
@@ -331,7 +333,7 @@ def devices(db: Session, spend_ok: bool, osc=None, q: Optional[str] = None, miss
             continue
         rows.append(row)
     rows.sort(key=lambda r: (min((_rank(x["level"]) for x in r["findings"]), default=9), r["serial"]))
-    kpi.update({"completePct": round(kpi["complete"] * 100 / kpi["running"], 1) if kpi["running"] else None,
+    kpi.update({"completePct": round(kpi["complete"] * 100 / kpi["running"], 1) if kpi["running"] and has_asset else None,
                 "findingsOpen": len(opened), "findingsCrit": sum(1 for o in opened if o.level == "crit"),
                 "ipConflicts": sum(1 for o in opened if o.rule == "I01")})
     return {"kpi": kpi, "families": [f for f in MATRIX_FAMILIES if spend_ok or f != "finance"],

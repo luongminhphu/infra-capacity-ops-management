@@ -27,7 +27,7 @@ function drSystemRow(s) {
     <td class="num">${uiNumber(s.protected)} / ${uiNumber(s.vms)}${s.overRpo ? `<span class="muted-sub">${uiNumber(s.overRpo)} quá RPO</span>` : ''}</td>
     <td class="num">${uiNumber(s.immutable)}</td>
     <td>${s.lastDrill ? `${drDate(s.lastDrill.on)}<span class="muted-sub">${esc(s.lastDrill.resultLabel)}${s.lastDrill.rtoMinutes !== null ? ` · RTO ${uiNumber(s.lastDrill.rtoMinutes)} phút` : ''}</span>` : '—'}</td>
-    <td>${esc(s.reasons.join('; ') || '—')}</td></tr>`;
+    <td class="wrap">${esc(s.reasons.join('; ') || '—')}</td></tr>`;
 }
 
 function drRender(mount) {
@@ -36,7 +36,7 @@ function drRender(mount) {
   const vcsa = d.vcsa.map(v => `<tr><td>${DR_LV(v.level)}</td><td><b>${esc(v.vcenterKey)}</b><span class="muted-sub">${esc(v.location || '')}</span></td>
       <td>${Object.entries(v.health || {}).map(([k, h]) => `${esc(k)}: ${esc(h || '—')}`).join(' · ') || '—'}</td>
       <td>${v.lastJobAt ? `${uiDateTime(v.lastJobAt, 'short')}<span class="muted-sub">${esc(v.lastJobStatus || '')}</span>` : '—'}</td>
-      <td>${esc(v.reasons.join('; ') || '—')}</td></tr>`).join('');
+      <td class="wrap">${esc(v.reasons.join('; ') || '—')}</td></tr>`).join('');
   const drills = d.drills.map(x => `<tr><td>${drDate(x.on)}</td><td>${uiSystemLink(x.systemId, x.system)}<span class="muted-sub">${esc(x.vm || '')}</span></td>
       <td>${esc(x.performedBy)}</td><td class="num">${x.rtoMinutes === null ? '—' : uiNumber(x.rtoMinutes)}</td><td>${uiTag(x.resultLabel)}</td>
       <td>${esc(x.evidence || '—')}</td><td>${admin ? `<button class="btn btn-ghost btn-sm" type="button" data-dr-del="${esc(x.id)}">Xoá</button>` : ''}</td></tr>`).join('');
