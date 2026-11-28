@@ -205,7 +205,7 @@ def _reuse_summary_box(result: Dict[str, Any], best: Optional[Dict[str, Any]], e
                     + (f"cần bổ sung host cho cluster hoặc chọn phương án B ({n_new} host mới)." if include_new and best else "cần bổ sung host cho cluster trước khi triển khai."))
     elif target:
         status_cls, status_label = "warn", "CẦN CÂN NHẮC"
-        why = "sát ngưỡng" if target.get("cls") == "warn" else "không giữ được N+1"
+        why = {"warn": "sát ngưỡng", "bad": "chạm ngưỡng"}.get(target.get("cls"), "không giữ được N+1")
         headline = (f"Cluster {target['name']} tiếp nhận được {fmt_int(d['vmCount'])} VM nhưng {why} "
                     f"(CPU {fmt_pct(target.get('cpuAfter'), 0)} · RAM {fmt_pct(target.get('ramAfter'), 0)} ngưỡng sau tiếp nhận) — "
                     + (f"nên kết hợp bổ sung host hoặc chọn phương án B ({n_new} host mới)." if include_new and best else "cần bổ sung host dự phòng."))

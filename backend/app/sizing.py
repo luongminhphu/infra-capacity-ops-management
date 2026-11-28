@@ -492,7 +492,10 @@ def _recommendation_text(demand: Dict[str, Any], params: SizingParams, best: Opt
         return {"headline": "Chưa có VM nào trong danh sách yêu cầu.", "detail": "", "why": ""}
     p = best["profile"]
     if _no_fit(best):
-        return {"headline": "Không profile nào chứa được VM lớn nhất trên một host.",
+        others = [r for r in (results or []) if r is not best and not r.get("suggested")]
+        every = all(_no_fit(r) for r in others)       # a hand-picked profile that does not fit is not "no profile"
+        return {"headline": "Không profile nào chứa được VM lớn nhất trên một host." if every
+                else "Cấu hình đã chọn không chứa được VM lớn nhất trên một host.",
                 "detail": f"Cấu hình gần nhất ({p['name']}) vẫn có VM vượt dung lượng khả dụng của một host: "
                           f"{', '.join(best['advisory']['numa']['noFit'][:3])}. Chọn host lớn hơn hoặc giảm cấu hình VM.", "why": ""}
     headline = (

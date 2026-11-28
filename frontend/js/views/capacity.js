@@ -219,7 +219,8 @@ function renderComplianceTable() {
   const all = getFilteredCompliance();
   const infoN = all.filter(r => r.severity === 'info').length;
   cpInfoToggle(infoN);
-  const rows = all.filter(r => cpState.showInfo || r.severity !== 'info').slice().sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || String(a.cluster).localeCompare(String(b.cluster)) || String(a.entity).localeCompare(String(b.entity)));
+  const askedInfo = appState.compliance.severity === 'info' || all.every(r => r.severity === 'info');   // filtering for them shows them
+  const rows = all.filter(r => cpState.showInfo || askedInfo || r.severity !== 'info').slice().sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || String(a.cluster).localeCompare(String(b.cluster)) || String(a.entity).localeCompare(String(b.entity)));
   const list = $('#complianceList');
   if (!list) return;
   $('#complianceRowCount').textContent = `${rows.length} phát hiện`;

@@ -457,6 +457,10 @@ def test_profile_that_cannot_hold_biggest_vm_is_not_recommended():
     # every profile too small: still ranked, but the headline says so
     r2 = sizing.build_sizing(vms, sizing.SizingParams(), [small_host])
     assert r2["recommendation"]["headline"].startswith("Không profile nào chứa được VM lớn nhất")
+    # a hand-picked profile that does not fit while another does: say it is the chosen one
+    key = next(x["key"] for x in r["results"] if x["profile"]["name"] == "small-host")
+    r3 = sizing.build_sizing(vms, sizing.SizingParams(pick_profile=key), [small_host, big_host])
+    assert r3["recommendation"]["headline"].startswith("Cấu hình đã chọn không chứa được VM lớn nhất")
 
 
 def test_next_steps_use_tco_years():

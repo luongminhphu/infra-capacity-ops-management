@@ -144,3 +144,13 @@
 - Quyết định: Deferred — lỗi có từ trước, cần sửa cùng history.get_resource_history (khoá theo nhãn); task riêng sau PR-C.
 ## C-122 [A] Dòng import (vcenterKey None) trùng tên cluster với vCenter live → tách thành 2 dòng, alertKey đổi một lần
 - Quyết định: chấp nhận (trước đây bị cộng đôi); ghi trong mô tả PR.
+
+## C-123 [Major] Headline "Không profile nào" sai khi chọn tay profile không vừa
+- Nguồn: Gate 2 PR-B
+- Quyết định: Accepted → câu riêng cho cấu hình chọn tay; test.
+## C-124 [Major] Lọc mức "Thông tin" ra danh sách rỗng
+- Quyết định: Accepted → không ẩn khi lọc đúng mức info hoặc mọi dòng đều info; option lọc đổi chữ Vượt ngưỡng / Theo dõi.
+## C-125 [Major] PDF gắn chữ "Cảnh báo" lên glyph THEO DÕI
+- Quyết định: Accepted → SEVERITY_LABEL_VI + thẻ / donut / tiêu đề PDF dùng Vượt ngưỡng / Theo dõi; executive.js đổi chữ.
+## C-126 [Minor] Mọi profile noFit vẫn gắn ★ Đề xuất
+- Quyết định: Deferred — readiness đã crit, headline nói rõ.
