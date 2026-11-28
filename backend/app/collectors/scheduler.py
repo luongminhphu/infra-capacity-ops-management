@@ -544,6 +544,13 @@ def _monthly_report() -> Optional[Dict[str, Any]]:
         return service.tick(db)
 
 
+def _weekly_digest() -> Optional[Dict[str, Any]]:
+    """Bản tin vận hành tuần (Đ5-F5): queue / e-mail last week's digest on the first working day of the week."""
+    from ..monthly import weekly
+    with SessionLocal() as db:
+        return weekly.tick_weekly(db)
+
+
 def _owner_reviews() -> Optional[Dict[str, Any]]:
     """Open the review campaign of the period (once) and send its pending e-mails (owners/review.py)."""
     from ..owners import review
@@ -649,6 +656,10 @@ async def scheduler_loop(app_settings: Settings):
                 await asyncio.to_thread(jobruns.timed, "monthly", _monthly_report, none_is="skipped")
             except Exception:  # noqa: BLE001
                 logger.exception("Monthly report failed")
+            try:       # weekly digest e-mail (Đ5-F5): its own step, a failure never stops the monthly one or the round
+                await asyncio.to_thread(jobruns.timed, "weekly-digest", _weekly_digest, none_is="skipped")
+            except Exception:  # noqa: BLE001
+                logger.exception("Weekly digest failed")
             from ..lifecycle import tls
             try:       # TLS certificates of every source, once a day (G9b); recorded in job_runs, never stops the round
                 await asyncio.to_thread(jobruns.timed, "tls", tls.maybe_scan, none_is="skipped")

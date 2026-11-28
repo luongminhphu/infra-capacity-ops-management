@@ -81,3 +81,14 @@
 ## C-74 [Major] cờ backfill đọc cả nguồn đã gỡ → lọc theo configured["itsm"]. C-75 [Major] _load_itsm chưa có test DB → thêm.
 ## C-76..C-79 [Minor] tiêu đề VM xoá + ngày VN; kẹp days ≤ 90; appeared bỏ VmRegisteredEvent; CLAUDE.md dòng Đối soát thêm X06 → Accepted.
 ## Q2 tài khoản dịch vụ tạo / xoá VM → giữ là finding (ghi docs, dùng Bỏ qua). Q3 finding tự đóng sau `days` → chủ ý (ghi docs). Q1 / A1 kiểm vCenter thật → Deferred.
+# Gate 1 F5 (bản tin tuần)
+## C-80 [Major] rò Chi phí / mục theo quyền → Opus quyết: email CHỈ số đếm theo nguồn (ITEM_SOURCES + runway, bỏ mục có role / feature tắt) + tên cluster của runway + link; KHÔNG in tiêu đề mục (hết rò, hết vấn đề quy tắc 9) — Q1.
+## C-81 [Major] số theo tuần → stats(since=) + đếm resolved trong khoảng (events/service, _hidden_sources) + count_by_kind; không gọi events.report.build.
+## C-82 [Major] tick mỗi vòng dựng lại → kiểm rẻ trước; chạy thử chỉ xếp preview, không dựng nội dung; test _compute không gọi lần 2.
+## C-83 [Major] công tắc chung tháng → (b) cột weekly_enabled + weekly_dry_run (DEFAULT TRUE), chỉ đổi khi có khoá; độc lập `enabled` của tháng.
+## C-84..C-86 [Minor] bảng mới weekly_digest_notice + tách vòng claim-gửi dùng chung với tháng; %G-W%V, today_vn, tuần nghỉ trọn → bỏ qua; preview JSON + iframe sandbox; link chỉ PUBLIC_URL; try riêng trong scheduler; config_out trả notice tuần.
+# Gate 2 F5
+## C-87 [Major] preview của người nhận đã gỡ thành mail thật (cả tháng) → Accepted T-22b: chỉ chuyển / gửi dòng có recipient trong danh sách hiện tại, sửa ở hàm dùng chung + test.
+## C-88 [Major] weekly phụ thuộc enabled của tháng → Accepted: bỏ phụ thuộc + docs + test.
+## C-89..C-92 [Minor] job_runs nhiễu khi dry; errors in tên thô → nhãn, lọc; text/plain đủ; server_default → Accepted.
+## Q1 gửi trễ trong tuần khi bật giữa tuần → chấp nhận (ghi docs). Q2 MTTR tính đến lúc gửi → chấp nhận (ghi "tại thời điểm gửi").

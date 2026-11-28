@@ -392,24 +392,33 @@ async function renderMonthlySettings() {
   const draw = (c, note) => {
     const rows = c.notices.map(n => `<tr><td>${esc(n.month)}</td><td class="wrap">${esc(n.recipient)}</td>
       <td>${uiTag(MR_STATUS[n.status] || n.status)}</td><td>${esc(n.sentAt || '—')}</td><td class="wrap">${esc(n.error || '')}</td></tr>`).join('');
+    const wkRows = c.weeklyNotices.map(n => `<tr><td>${esc(n.week)}</td><td class="wrap">${esc(n.recipient)}</td>
+      <td>${uiTag(MR_STATUS[n.status] || n.status)}</td><td>${esc(n.sentAt || '—')}</td><td class="wrap">${esc(n.error || '')}</td></tr>`).join('');
     mount.innerHTML = `
       <div class="src-grid">
         <label class="finding-filter-item"><input type="checkbox" id="mrOn" ${c.enabled ? 'checked' : ''}><span>Bật gửi báo cáo tháng</span></label>
         <label class="finding-filter-item"><input type="checkbox" id="mrDry" ${c.dryRun ? 'checked' : ''}><span>Chạy thử (chỉ lập danh sách, không gửi)</span></label>
+        <label class="finding-filter-item"><input type="checkbox" id="mrWkOn" ${c.weeklyEnabled ? 'checked' : ''}><span>Bật bản tin vận hành tuần</span></label>
+        <label class="finding-filter-item"><input type="checkbox" id="mrWkDry" ${c.weeklyDryRun ? 'checked' : ''}><span>Bản tin tuần: chạy thử (không gửi)</span></label>
       </div>
       <label class="field"><span>Người nhận (cách nhau dấu phẩy)</span><input id="mrTo" value="${esc(c.recipients)}" placeholder="lanh-dao@congty.vn, ha-tang@congty.vn"></label>
       <label class="field"><span>Ngày nghỉ lễ (YYYY-MM-DD)</span><textarea id="mrHol" rows="3" placeholder="2027-01-01&#10;2027-02-08">${esc(c.holidays.join('\n'))}</textarea>
         <small class="muted-sub">Nhập lại mỗi năm; báo cáo gửi vào ngày làm việc đầu tiên không trùng ngày lễ.</small></label>
       <div class="sp-inline"><span class="muted-sub">${c.updatedBy ? `Sửa lần cuối: ${esc(c.updatedBy)} · ${esc(c.updatedAt)}` : ''}</span><span class="src-spacer"></span>
+        <button class="btn btn-secondary btn-sm" type="button" id="mrWkView">Xem trước bản tin tuần</button>
+        <button class="btn btn-secondary btn-sm" type="button" id="mrWkRun">Chạy bản tin tuần</button>
         <button class="btn btn-secondary btn-sm" type="button" id="mrRun">Chạy ngay</button>
         <button class="btn btn-primary btn-sm" type="button" id="mrSave">Lưu</button></div>
       <p class="src-result" id="mrMsg" role="status"></p>
+      <div id="mrWkPreview"></div>
       <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Tháng</th><th>Người nhận</th><th>Trạng thái</th><th>Gửi lúc</th><th>Lỗi</th></tr></thead>
-        <tbody>${rows || uiEmptyRow(5, 'Chưa có lượt gửi nào.')}</tbody></table></div>`;
+        <tbody>${rows || uiEmptyRow(5, 'Chưa có lượt gửi nào.')}</tbody></table></div>
+      <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Tuần</th><th>Người nhận</th><th>Trạng thái</th><th>Gửi lúc</th><th>Lỗi</th></tr></thead>
+        <tbody>${wkRows || uiEmptyRow(5, 'Chưa có bản tin tuần nào.')}</tbody></table></div>`;
     if (note) uiSetStatus($('#mrMsg'), note[0], note[1]);
     $('#mrSave').onclick = async () => {
       try {
-        const out = await apiRequest('/monthly-report/settings', { method: 'PUT', body: JSON.stringify({ enabled: $('#mrOn').checked, dryRun: $('#mrDry').checked, recipients: $('#mrTo').value, holidays: $('#mrHol').value }) });
+        const out = await apiRequest('/monthly-report/settings', { method: 'PUT', body: JSON.stringify({ enabled: $('#mrOn').checked, dryRun: $('#mrDry').checked, recipients: $('#mrTo').value, holidays: $('#mrHol').value, weeklyEnabled: $('#mrWkOn').checked, weeklyDryRun: $('#mrWkDry').checked }) });
         draw(out, ['Đã lưu.', 'ok']);
       } catch (err) { uiSetStatus($('#mrMsg'), err.message, 'error'); }
     };
@@ -419,6 +428,20 @@ async function renderMonthlySettings() {
         const r = out.result;
         draw(out, [r ? (r.dryRun ? `Tháng ${r.month}: đã lập danh sách ${r.recipients} người nhận (chạy thử, không gửi).` : `Tháng ${r.month}: gửi ${r.sent}, lỗi ${r.failed}.`)
           : 'Tháng trước đã gửi xong — không gửi lại.', r && r.failed ? 'error' : 'ok']);
+      } catch (err) { uiSetStatus($('#mrMsg'), err.message, 'error'); }
+    };
+    $('#mrWkRun').onclick = async () => {
+      try {
+        const out = await apiRequest('/monthly-report/run-weekly', { method: 'POST' });
+        const r = out.result;
+        draw(out, [r ? (r.dryRun ? `Tuần ${r.week}: đã lập danh sách ${r.recipients} người nhận (chạy thử, không gửi).` : `Tuần ${r.week}: gửi ${r.sent}, lỗi ${r.failed}.`)
+          : 'Tuần trước đã gửi xong — không gửi lại.', r && r.failed ? 'error' : 'ok']);
+      } catch (err) { uiSetStatus($('#mrMsg'), err.message, 'error'); }
+    };
+    $('#mrWkView').onclick = async () => {
+      try {
+        const p = await apiRequest('/monthly-report/weekly/preview');
+        $('#mrWkPreview').innerHTML = `<p class="muted-sub">${esc(p.subject)}</p><iframe sandbox="" title="Xem trước bản tin tuần" class="mr-preview" srcdoc="${esc(p.html)}"></iframe>`;
       } catch (err) { uiSetStatus($('#mrMsg'), err.message, 'error'); }
     };
   };
