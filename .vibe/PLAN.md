@@ -39,5 +39,5 @@ Quyết định Q1 (C-11): giữ địa chỉ thẻ hiện có; `#/entity?type=c
 tự chuyển sang thẻ đầy đủ (frontend, dựa `attrs.vcenterKey` / tên / id); CI retired hoặc thẻ đầy đủ lỗi → giữ thẻ CI.
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
-| T-03 | Frontend: L1 chuyển thẻ, L5 ~15 tên → link, L7 (VM → client backup, thẻ host hiện khối OME + link cảm biến), L10 breadcrumb theo trang đi tới, link thiết bị DC kèm vCenter | TB | todo |
-| T-04 | Backend + incidents.js: O3 giao sự cố bằng danh sách người dùng + backend kiểm người nhận; host_card trả `ome`; dc_assets trả `vcenterKey`; test tĩnh link `#/…` ↔ routes.js | TB (auth: endpoint người nhận) | todo |
+| T-03 | Frontend: L1 chuyển thẻ, L5 ~15 tên → link, L7 (VM → client backup, thẻ host hiện khối OME + link cảm biến), L10 breadcrumb theo trang đi tới, link thiết bị DC kèm vCenter | TB | done |
+| T-04 | Backend + incidents.js: O3 giao sự cố bằng danh sách người dùng + backend kiểm người nhận; host_card trả `ome`; dc_assets trả `vcenterKey`; test tĩnh link `#/…` ↔ routes.js | TB (auth: endpoint người nhận) | done |

@@ -127,6 +127,16 @@ def test_server_card_ome_block_and_search_by_service_tag(demo, admin):
     assert "backup-media-01" in hit["sub"] and hit["entity"]["name"] == bare_tag
 
 
+def test_host_card_ome_block_and_dc_asset_host_link(demo, admin):
+    from app import dc_assets
+    from app.services import entities
+    entities._cache.clear()                                   # 60 s cache of the latest snapshot may hold another test's hosts
+    name = "vcd-PROD-CLUSTER-A-esx03"
+    card = admin.get("/api/entities/host", params={"name": name, "vcenter": "vcd"}).json()
+    assert card["ome"]["level"] == "crit" and card["ome"]["idracUrl"].startswith("https://")
+    assert dc_assets._host_names(demo)[name.lower()] == (name, "vcd")
+
+
 def test_pdf_and_excel_match_the_page(demo, admin):
     from openpyxl import load_workbook
     from app import exports

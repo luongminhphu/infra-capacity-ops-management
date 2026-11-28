@@ -68,7 +68,7 @@ function hwRender(mount) {
       <td class="dc-status">${hwLevel(i.level)}${i.reasons.length ? `<span class="muted-sub">${esc(i.reasons.slice(0, 2).join('; '))}</span>` : ''}</td>
       <td>${hwWarrantyCell(i.warranty)}</td>
       <td>${hwOpexCell(i.warranty)}</td>
-      <td>${esc(i.hosts.map(h => h.name).join(', ') || 'bare-metal')}${i.systems.length ? `<span class="muted-sub">${esc(i.systems.map(x => x.code).join(', '))}</span>` : ''}</td>
+      <td>${i.hosts.map(h => uiEntityLink('host', h.name, h.vcenterKey, false)).join(', ') || 'bare-metal'}${i.systems.length ? `<span class="muted-sub">${esc(i.systems.map(x => x.code).join(', '))}</span>` : ''}</td>
       <td class="num">${fmtInt(i.vmCount)}</td></tr>`).join('');
   const src = d.sources.filter(x => !x.never).map(x => `${x.name}: ${x.capturedAt ? `đồng bộ ${uiDateTime(x.capturedAt, 'short')}` : 'chưa có dữ liệu'}${x.baselineConfigured === false ? ' · chưa cấu hình baseline firmware' : ''}`).join(' · ');
   /* Sources not synced yet / failing / partly read: one box, each with its state pill, sync button for the admin. */

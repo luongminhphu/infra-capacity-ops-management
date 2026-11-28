@@ -309,11 +309,21 @@ def host_card(db: Session, user: User, name: str, vcenter: str = "") -> Dict[str
         "findings": _findings_for(hosts, vms, policy, h["host"]),
         "devices": _devices_for_host(db, h["host"], h.get("serial")) if _spend_ok(user, features) else None,
         "server": _server_ref(db, h.get("serial")),
+        "ome": _ome_block(db, h.get("serial"), user, features),
         "ci": cq.card_extras(db, user, cq.find(db, "hypervisor_host", f"{h.get('vcenterKey') or ''}:{h['host']}")),
         "cfgFindings": baseline.for_entity(db, "host", h["host"], h.get("vcenterKey") or ""),
         "contention": contention.for_entity(db, "host", h["host"], h.get("vcenterKey") or ""),
     }
     return out
+
+
+def _ome_block(db: Session, serial: Optional[str], user: User, features: Dict[str, bool]) -> Optional[Dict[str, Any]]:
+    sk = norm_serial(serial)
+    if not sk:
+        return None
+    from ..hardware import service as hw
+    from ..spend.fiscal import today_vn
+    return hw.card_block(db, sk, today_vn(), _spend_ok(user, features))
 
 
 def _server_ref(db: Session, serial: Optional[str]) -> Optional[Dict[str, Any]]:
@@ -424,13 +434,12 @@ def server_card(db: Session, user: User, serial: str) -> Dict[str, Any]:
                            "serial": d.serial, "assetTag": d.asset_tag, "location": d.location, "env": d.env,
                            "acquiredOn": d.acquired_on.isoformat() if d.acquired_on else None})
     from ..correlation import service as xc
-    from ..hardware import service as hw
-    from ..spend.fiscal import today_vn
-    spend = _spend_ok(user, get_features(db))
+    features = get_features(db)
+    spend = _spend_ok(user, features)
     return {"type": "server", "name": c.name, "serial": c.source_key, "status": c.status, "vendor": a.get("vendor"), "model": a.get("model"),
             "origins": a.get("origins") or [], "hosts": sorted(hosts, key=lambda h: (h["vcenterKey"], h["name"])), "dcAssets": assets,
             "opex": _opex_for_server(db, c) if spend else None,
-            "ome": hw.card_block(db, c.source_key, today_vn(), spend),
+            "ome": _ome_block(db, c.source_key, user, features),
             "xcheck": xc.device(db, c.id, c.source_key, [p.id for p, rel in peers if rel == "runs_on"], spend),
             "ci": cq.card_extras(db, user, c)}
 

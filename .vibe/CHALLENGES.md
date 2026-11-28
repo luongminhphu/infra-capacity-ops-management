@@ -15,3 +15,8 @@
 ## C-13 [Minor] enTimeline .catch bắt lỗi vẽ + vẽ vào thẻ đã đổi → Accepted, Opus sửa: .then(render, fail) + mount.dataset.enCi.
 ## C-14 [Minor] maybe_read_vcsa hợp đồng commit → docstring cập nhật. Test nhánh hàng cũ / TLS test xoá bảng → Deferred (full suite pass).
 ## C-15 [Minor] palette lỗi mạng khi có kết quả cục bộ → Deferred. Q1 khoá grp| đổi khi nhóm đổi → Deferred (hành vi sẵn có).
+# Gate 2 Đ1b
+## C-16 [Major] /api/incidents/assignees là danh bạ (UPN = email) → Accepted (b): `/api/incidents/{iid}/assignees`, 404 khi caller không thấy sự cố (`_hidden_sources`), chỉ người thấy được nguồn đó; act(assign) kiểm người nhận thấy được sự cố.
+## C-17 [Major] uiReplaceHash sau await ghi đè URL khi đã rời trang → Accepted: so hash đầu hàm sau mỗi await.
+## C-18..C-21 [Minor] assignee cũ bị xoá khi submit; act tải 500 user + chép truy vấn Inbox; VM đã loại link 404; _ome_block lặp + type hint → Accepted hết.
+## C-16 ghi chú: ẩn nguồn chỉ theo công tắc tính năng toàn cục → danh sách người nhận = mọi user full-scope (giống Inbox). Chấp nhận (app nội bộ); lọc theo vai trò từng người → Deferred.

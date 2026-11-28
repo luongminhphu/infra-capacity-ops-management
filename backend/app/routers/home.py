@@ -225,10 +225,9 @@ def inbox_assignees(key: str = "", user: User = Depends(get_current_user), db: S
     features = get_features(db)
     if it is None or not inbox.visible(it, user, features):
         raise HTTPException(404, "Không tìm thấy việc này, có thể nó đã được xử lý. Tải lại Inbox.")
-    users = (db.query(User).filter(User.access_scope == "full")            # owner-portal accounts never open the inbox
-             .order_by(User.display_name, User.username).limit(500).all())
-    return [{"username": u.username, "displayName": u.display_name or u.username} for u in users
-            if can_use_app(u) and inbox.visible(it, u, features)]
+    from ..events import service as events
+    return [{"username": u.username, "displayName": u.display_name or u.username} for u in events.app_users(db)
+            if inbox.visible(it, u, features)]
 
 
 @router.post("/inbox/assign")

@@ -221,7 +221,7 @@ function infraAlarms(rows) {
     <thead><tr><th>Trạng thái</th><th>Alarm</th><th>Đối tượng</th><th>IP (VM)</th><th>Cluster</th><th>Kích hoạt lúc</th><th>Xác nhận</th></tr></thead>
     <tbody>${list.map(a => `<tr class="infra-row" tabindex="0" data-infra-alarm="${esc(a.vcenterKey)}|${esc(a.key)}" title="Xem chi tiết alarm">
       <td>${infraPill(a)}</td><td><b>${esc(a.alarm)}</b><span class="muted-sub">${esc(a.vcenterKey)}</span></td>
-      <td>${uiTag(INFRA_ENTITY[a.entityType] || a.entityType)} ${a.entityType === 'host' || a.entityType === 'vm' ? (typeof uiEntityLink === 'function' ? uiEntityLink(a.entityType, a.entity, a.vcenterKey) : esc(a.entity)) : esc(a.entity)}</td>
+      <td>${uiTag(INFRA_ENTITY[a.entityType] || a.entityType)} ${a.entityType === 'host' || a.entityType === 'vm' ? uiEntityLink(a.entityType, a.entity, a.vcenterKey) : a.entityType === 'datastore' ? uiDsLink(a.entity) : esc(a.entity)}</td>
       <td class="mono">${a.entityType === 'vm' ? esc(a.ip || '—') : ''}</td><td>${esc(a.cluster || '—')}</td><td>${uiDateTime(a.at, 'short')}</td>
       <td>${a.acknowledged ? uiTag('Đã xác nhận') : '<span class="muted-sub">Chưa</span>'}</td></tr>`).join('')
       || uiEmptyRow(7, 'Không có alarm khớp bộ lọc.')}</tbody></table></div>
@@ -272,7 +272,7 @@ function infraStorage(data) {
       <td><b>${esc(v.name)}</b><span class="muted-sub">${esc(v.kind === 'lun' ? 'LUN' : 'Volume')}${v.container ? ' · ' + esc(v.container) : ''}${v.nfsPath ? ' · NFS ' + esc(v.nfsPath) : ''}</span></td>
       <td>${esc(v.array)}</td><td class="num">${v.sizeGB === null ? '—' : fmtNum(v.sizeGB, 0)}</td>
       <td><span class="infra-use">${uiBullet(v.usedPct, v.name)}<b class="num">${v.usedPct === null ? '—' : fmtNum(v.usedPct, 1) + '%'}</b></span></td>
-      <td>${v.datastores.length ? v.datastores.map(d => `${esc(d.datastore)}<span class="muted-sub">${esc(d.vcenterKey)} · ${esc(d.clusters.join(', ') || '—')}</span>`).join('') : '<span class="muted-sub">Không gắn VMware</span>'}</td>
+      <td>${v.datastores.length ? v.datastores.map(d => `${uiDsLink(d.datastore)}<span class="muted-sub">${esc(d.vcenterKey)} · ${esc(d.clusters.join(', ') || '—')}</span>`).join('') : '<span class="muted-sub">Không gắn VMware</span>'}</td>
       <td class="num">${v.datastores.length ? fmtInt(v.vmCount) : '—'}</td></tr>`).join('') || uiEmptyRow(6, 'Không có volume khớp bộ lọc.')}</tbody></table></div>
     <p class="muted-sub">Ghép volume / LUN với datastore theo mã NAA của extent VMFS (Pure: naa.624a9370 + serial; ONTAP: naa.600a0980 + serial)
       và theo IP LIF + đường dẫn export của datastore NFS. "Chỉ mục cần xử lý" ở bảng này = chỉ volume đang chứa datastore VMware.</p>`;

@@ -377,12 +377,19 @@ def _ci_names(db: Session, ids: Iterable[int]) -> Dict[int, Dict[str, Any]]:
     return out
 
 
-def incident_out(i: OpsIncident, cis: Dict[int, Dict[str, Any]]) -> Dict[str, Any]:
+def incident_out(i: OpsIncident, cis: Dict[int, Dict[str, Any]], names: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     return {"id": i.id, "title": i.title, "source": i.source, "sourceLabel": SOURCE_NAMES.get(i.source, i.source), "status": i.status, "level": i.peak_level, "ci": cis.get(i.ci_id),
             "root": cis.get(i.root_ci_id) if i.root_ci_id and i.root_ci_id != i.ci_id else None,
             "openedAt": _iso(i.opened_at), "ackedAt": _iso(i.acked_at), "ackedBy": i.acked_by, "resolvedAt": _iso(i.resolved_at),
-            "resolvedBy": i.resolved_by, "assignee": i.assignee, "eventCount": i.event_count, "flapping": bool(i.flapping),
+            "resolvedBy": i.resolved_by, "assignee": i.assignee, "assigneeName": names.get(i.assignee) if names else None, "eventCount": i.event_count, "flapping": bool(i.flapping),
             "note": i.note}
+
+
+def _assignee_names(db: Session, rows) -> Dict[str, str]:
+    """username → display name for the assignees of these incidents (one query)."""
+    from ..models import User
+    u = {r.assignee for r in rows if r.assignee}
+    return {x.username: x.display_name for x in db.query(User).filter(User.username.in_(u)) if x.display_name} if u else {}
 
 
 def event_out(e: OpsEvent) -> Dict[str, Any]:
@@ -411,7 +418,8 @@ def list_incidents(db: Session, status: Optional[str] = None, level: Optional[st
         q = q.filter(OpsIncident.ci_id.in_(list(ids) or [-1]))
     rows = q.order_by(OpsIncident.opened_at.desc(), OpsIncident.id.desc()).limit(limit + 1).all()
     cis = _ci_names(db, [x for r in rows[:limit] for x in (r.ci_id, r.root_ci_id)])
-    return {"items": [incident_out(r, cis) for r in rows[:limit]], "truncated": len(rows) > limit,
+    names = _assignee_names(db, rows[:limit])
+    return {"items": [incident_out(r, cis, names) for r in rows[:limit]], "truncated": len(rows) > limit,
             "sources": [{"key": k, "label": SOURCE_NAMES[k]} for k in (*SOURCES, "vcenter") if k not in hidden]}
 
 
@@ -427,7 +435,7 @@ def incident_detail(db: Session, iid: int) -> Dict[str, Any]:
     from . import changes
     evs = db.query(OpsEvent).filter(OpsEvent.incident_id == iid).order_by(OpsEvent.at, OpsEvent.id).limit(1000).all()
     cis = {inc.ci_id, inc.root_ci_id} | {e.ci_id for e in evs}
-    return {**incident_out(inc, _ci_names(db, [inc.ci_id, inc.root_ci_id])), "events": [event_out(e) for e in evs],
+    return {**incident_out(inc, _ci_names(db, [inc.ci_id, inc.root_ci_id]), _assignee_names(db, [inc])), "events": [event_out(e) for e in evs],
             "changesBefore": changes.before(db, cis, inc.opened_at)}        # G6: what changed on these CIs in the 24 h before
 
 
@@ -457,6 +465,23 @@ def _ip_points(db: Session, ci_id: int, limit: int) -> List[Dict[str, Any]]:
     return out
 
 
+def app_users(db: Session, username: Optional[str] = None) -> List[Any]:
+    """Full-scope users who can open the app (owner-portal accounts never see incidents / the inbox); one username → one-row lookup."""
+    from ..models import User
+    from ..security import can_use_app
+    q = db.query(User).filter(User.access_scope == "full")
+    if username is not None:
+        q = q.filter(User.username == username)
+    return [u for u in q.order_by(User.display_name, User.username).limit(500).all() if can_use_app(u)]
+
+
+def assignees(db: Session, iid: int) -> List[Dict[str, str]]:
+    """People incident `iid` can be given to (name only — no email / role); 404 when the caller cannot see the incident.
+    The only hidden-source rule is the module feature switch, which is the same for every user."""
+    get_incident(db, iid)
+    return [{"username": u.username, "displayName": u.display_name or u.username} for u in app_users(db)]
+
+
 def act(db: Session, user, iid: int, action: str, assignee: Optional[str] = None, note: Optional[str] = None,
         ip: Optional[str] = None) -> Dict[str, Any]:
     """ack / assign / resolve by a person (audit_log). Resolving with events still open is allowed: a new event opens a new incident."""
@@ -469,7 +494,10 @@ def act(db: Session, user, iid: int, action: str, assignee: Optional[str] = None
             raise HTTPException(409, "Chỉ nhận được sự cố đang mở.")
         inc.status, inc.acked_at, inc.acked_by = "acked", now, who
     elif action == "assign":
-        inc.assignee = (assignee or "").strip()[:255] or None
+        who_to = (assignee or "").strip()
+        if who_to and not app_users(db, who_to):
+            raise HTTPException(400, "Người được giao không tồn tại hoặc không dùng được ứng dụng. Chọn trong danh sách.")
+        inc.assignee = who_to or None
     elif action == "resolve":
         if inc.status == "resolved":
             raise HTTPException(409, "Sự cố đã đóng.")
@@ -481,7 +509,7 @@ def act(db: Session, user, iid: int, action: str, assignee: Optional[str] = None
         inc.note = note.strip()[:2000] or None
     audit(db, user, f"incident.{action}", ip, id=iid, assignee=inc.assignee)
     db.commit()
-    return incident_out(inc, _ci_names(db, [inc.ci_id]))
+    return incident_out(inc, _ci_names(db, [inc.ci_id]), _assignee_names(db, [inc]))
 
 
 # ---------------------------------------------------------------- statistics

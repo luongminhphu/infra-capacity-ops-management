@@ -75,7 +75,7 @@ function incListHtml(list, ordered, stats) {
         <span class="hm-lv lv-${esc(i.level)}" aria-hidden="true"></span>
         <span class="hm-t">${esc(i.title)}</span>
         <span class="hm-r">${i.status !== 'open' ? `<b>${esc(INC_STATUS[i.status] || i.status)}</b>` : ''}${esc(uiDateTime(i.openedAt, 'short'))}</span>
-        <span class="hm-m">#${esc(String(i.id))} · ${esc(i.sourceLabel)} · ${esc(fmtInt(i.eventCount))} sự kiện${i.assignee ? ` · ${esc(i.assignee)}` : ''}${i.ci ? ` · ${esc(i.ci.name)}` : ''}${i.flapping ? ' · chập chờn' : ''}</span>
+        <span class="hm-m">#${esc(String(i.id))} · ${esc(i.sourceLabel)} · ${esc(fmtInt(i.eventCount))} sự kiện${i.assignee ? ` · ${esc(i.assigneeName || i.assignee)}` : ''}${i.ci ? ` · ${esc(i.ci.name)}` : ''}${i.flapping ? ' · chập chờn' : ''}</span>
         <span class="sr-only">Mức ${esc((UI_LEVELS[i.level] || [])[1] || '')}</span></li>`).join('');
   }).join('');
   const month = stats.byMonth.map(m => `<tr><td>${esc(m.key.split('-').reverse().join('/'))}</td><td class="num">${uiNumber(m.incidents)}</td>
@@ -144,13 +144,32 @@ function incEventsHtml(events) {
       <p class="home-item-detail">${esc(uiDateTime(e.at, 'short'))} · ${esc(e.sourceLabel)}${e.detail ? `: ${esc(e.detail)}` : ''}</p></div></li>`).join('')}</ul>`;
 }
 
+// Pick from the people who can use the app (name only), like the Inbox "Ai xử lý" select; '' = unassign.
+async function incPickAssignee(id, current, currentName) {
+  let people;
+  try { people = await apiRequest(`/incidents/${encodeURIComponent(id)}/assignees`); } catch (e) { uiAlert(e.message); return null; }
+  // the current assignee may have left the list (account disabled): keep it selectable so a submit does not clear it
+  if (current && !people.some(p => p.username === current)) people.push({ username: current, displayName: `${currentName || current} (không còn trong danh sách)` });
+  const dlg = uiDialog('incAssign', { title: 'Giao sự cố', narrow: true });
+  dlg.body.innerHTML = `<form method="dialog"><label class="field"><span>Người xử lý</span><select id="incAssignSel">
+      <option value="">— Chưa giao —</option>${people.map(p => `<option value="${esc(p.username)}"${p.username === current ? ' selected' : ''}>${esc(p.displayName)}</option>`).join('')}</select></label>
+    <div class="src-dialog-actions"><button class="btn btn-ghost btn-sm" value="no" type="button" data-prompt="no">Huỷ</button><span class="src-spacer"></span>
+      <button class="btn btn-primary btn-sm" value="yes" type="submit">Giao việc</button></div></form>`;
+  dlg.body.querySelectorAll('[data-prompt]').forEach(b => { b.onclick = () => dlg.el.close('no'); });
+  return new Promise(resolve => {
+    dlg.el.addEventListener('close', () => resolve(dlg.el.returnValue === 'yes' ? $('#incAssignSel', dlg.el).value : null), { once: true });
+    dlg.el.returnValue = '';
+    dlg.el.showModal();
+  });
+}
+
 function incDetailHtml(i, imp) {
   const act = i.status === 'resolved' ? '' : `<div class="hm-d-actions">
       ${i.status === 'open' ? '<button class="btn btn-primary btn-sm" type="button" data-inc-act="ack">Nhận xử lý <kbd>N</kbd></button>' : ''}
       <button class="btn ${i.status === 'open' ? 'btn-secondary' : 'btn-primary'} btn-sm" type="button" data-inc-act="resolve"><i data-lucide="check"></i>Đóng sự cố <kbd>E</kbd></button>
       <button class="btn btn-secondary btn-sm" type="button" data-inc-act="assign">Giao việc</button></div>`;
   const facts = [['Trạng thái', uiTag(INC_STATUS[i.status] || i.status)], ...(i.ci ? [['Đối tượng', incCi(i.ci)]] : []), ...(i.root ? [['Gốc sự cố', incCi(i.root)]] : []),
-    ['Nhận', i.ackedAt ? `${esc(uiDateTime(i.ackedAt, 'short'))} · ${esc(i.ackedBy || '')}` : 'chưa ai nhận'], ...(i.assignee ? [['Người xử lý', esc(i.assignee)]] : []),
+    ['Nhận', i.ackedAt ? `${esc(uiDateTime(i.ackedAt, 'short'))} · ${esc(i.ackedBy || '')}` : 'chưa ai nhận'], ...(i.assignee ? [['Người xử lý', esc(i.assigneeName || i.assignee)]] : []),
     ...(i.resolvedAt ? [['Đóng', `${esc(uiDateTime(i.resolvedAt, 'short'))} · ${esc(i.resolvedBy === 'system' ? 'tự động (mọi sự kiện đã hết)' : i.resolvedBy || '')}`]] : []),
     ...(i.flapping ? [['Chập chờn', 'Có: mở / đóng nhiều lần trong 6 giờ']] : []), ...(i.note ? [['Ghi chú', esc(i.note)]] : [])];
   return `<button class="btn btn-ghost btn-sm hm-back" type="button" data-inc-back><i data-lucide="arrow-left"></i>Về danh sách sự cố</button>
@@ -181,7 +200,7 @@ function incBind(mount) {
       const id = incState.sel, action = a.dataset.incAct;
       let body = {};
       if (action === 'assign') {
-        const who = await uiPrompt('Giao sự cố cho (tên hoặc email)');
+        const who = await (() => { const r = incState.rows.get(String(id)) || {}; return incPickAssignee(id, r.assignee, r.assigneeName); })();
         if (who === null) return;
         body = { assignee: who };
       } else if (action === 'resolve') {
