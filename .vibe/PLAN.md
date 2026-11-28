@@ -108,4 +108,9 @@ Người dùng: che tên + IP khi MCP_MASK_HOSTS bật; tra IP chỉ khi tắt c
 ## Đ5-F10 — tuổi phơi nhiễm bản vá (PR riêng)
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
-| T-26 | Tuổi phơi nhiễm VMSA (từ ngày công bố) + hạn vá theo CVSS 14 / 30 / 90 ngày; KPI `patchedPct` / `firmwarePct`; cột mới trang / PDF / Excel | TB | doing |
+| T-26 | Tuổi phơi nhiễm VMSA (từ ngày công bố) + hạn vá theo CVSS 14 / 30 / 90 ngày; KPI `patchedPct` / `firmwarePct`; cột mới trang / PDF / Excel | TB | done (#211) |
+
+## Đ5-F11 — license host mới năm sau → Kế hoạch ngân sách (PR riêng)
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| T-27 | `planning.license_need` (VMware 16 core / CPU, Windows DC 8 / CPU · 16 / máy) cho host mới dự báo; đơn giá ở tham số kế hoạch năm; dòng Capex nguồn `license` (CHECK `ck_bpl_source_v6`) | Cao (schema CHECK, tiền) | doing |
