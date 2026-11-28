@@ -1222,6 +1222,14 @@ Thiết kế: `docs/design/ico-correlation.md` (nghiệp vụ) và `docs/design/
   mỗi tháng theo đơn giá showback, gom theo hệ thống và owner để xác nhận ở kỳ rà soát.
 - **Rủi ro đơn điểm** (quy tắc đối soát): X04 mọi VM đang bật của một hệ thống nằm trên cùng một datastore (CẢNH BÁO nếu mức 1–2),
   X05 hệ thống mức 1–2 chỉ có một VM đang bật; cùng X02 (≥ 50 % VM dồn một máy chủ).
+- **VM tạo / xoá không có phiếu ServiceDesk** (quy tắc đối soát X06, CẢNH BÁO, 30 ngày, dung sai 14 ngày): sự kiện tạo VM (gồm clone /
+  deploy / register) cần liên kết chắc chắn tới yêu cầu *VM provisioning*; sự kiện xoá cần liên kết tới yêu cầu *Decommission* có
+  khoảng thời gian chứa sự kiện. Bỏ qua sự kiện không có người thực hiện và VM `vCLS-*`. Quy tắc tạm dừng khi còn nguồn ServiceDesk
+  đang nạp lùi. Giới hạn: phiếu lập bù sau thay đổi hơn 1 ngày không khớp (dùng *Bỏ qua* kèm lý do); phiếu đang chờ duyệt có bảng chưa
+  ghép được thì VM vẫn báo; đổi cấu hình (resize) chưa được kiểm. Tối đa 90 ngày (lớn hơn được kẹp về 90). Tài khoản dịch vụ
+  (backup instant recovery, SRM…) tạo / xoá VM vẫn thành phát hiện — dùng *Bỏ qua* kèm lý do. Phát hiện tự đóng sau số ngày đã cấu hình
+  (chủ ý). Gỡ VM khỏi inventory rồi đăng ký lại sinh phát hiện xoá + tạo (sự kiện đăng ký lại không được tính là VM “xuất hiện” khi
+  ghép phiếu). Ngày trong tiêu đề theo giờ VN, mã theo ngày UTC.
 - **KPI 12 tháng** (Trang chủ → KPI 12 tháng): độ phủ backup / owner / Sophos, thiết bị đủ 3 mảnh, phát hiện đối soát, sự cố mở, tiền
   có thể thu hồi (ghi mỗi ngày một lần ở pod leader, job `kpi`), cùng số sự cố, MTTA / MTTR, % hệ thống đạt SLA theo tháng (tính từ kho
   sự cố).
@@ -1397,7 +1405,7 @@ Menu **Vận hành → Sự cố & thay đổi → Nhật ký thay đổi** (`#/
   - Mỗi vCenter giữ một con trỏ; lần đầu đọc lùi 24 giờ.
   - Một lần đọc trả đủ 1.000 event thì cửa sổ được chia đôi và đọc lại.
   - Đọc lỗi thì con trỏ không đổi, vòng sau đọc lại đúng cửa sổ đó.
-  - 12 loại event: tạo / xoá / đổi cấu hình / di chuyển VM (vMotion, DRS, relocate), bật / tắt VM, host mất kết nối, host vào /
+  - 12 loại event: tạo (gồm clone / deploy / register) / xoá / đổi cấu hình / di chuyển VM (vMotion, DRS, relocate), bật / tắt VM, host mất kết nối, host vào /
     ra bảo trì, HA khởi động lại VM, HA phát hiện host lỗi, alarm đổi trạng thái.
 - **Người thực hiện** là tài khoản vCenter ghi trong event; DRS / HA không có người nên ghi *hệ thống*. Lọc theo loại, người,
   thời gian, tên đối tượng và bộ lọc Owner. VM luôn kèm IP.

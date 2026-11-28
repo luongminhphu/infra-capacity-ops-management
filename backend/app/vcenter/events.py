@@ -10,7 +10,8 @@ from typing import Any, Dict, List, Optional, Tuple
 logger = logging.getLogger(__name__)
 
 KIND_OF = {
-    "VmCreatedEvent": "vm_created", "VmRemovedEvent": "vm_removed", "VmReconfiguredEvent": "vm_reconfigured",
+    "VmCreatedEvent": "vm_created", "VmClonedEvent": "vm_created", "VmDeployedEvent": "vm_created",
+    "VmRegisteredEvent": "vm_created", "VmRemovedEvent": "vm_removed", "VmReconfiguredEvent": "vm_reconfigured",
     "VmRelocatedEvent": "vm_migrated", "DrsVmMigratedEvent": "vm_migrated", "VmMigratedEvent": "vm_migrated",
     "VmPoweredOffEvent": "vm_powered_off", "VmPoweredOnEvent": "vm_powered_on",
     "HostConnectionLostEvent": "host_connection_lost", "HostEnteringMaintenanceModeEvent": "host_maintenance_enter",

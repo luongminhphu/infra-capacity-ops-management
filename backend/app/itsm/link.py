@@ -15,7 +15,7 @@ import re
 from collections import defaultdict
 from typing import Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ..shared.identity import norm_fqdn, short_name
@@ -81,7 +81,7 @@ def _vm_index(db: Session):
 
 
 def appeared(db: Session, vms: Dict[int, Tuple[str, str]], ci_ids: List[int]) -> Dict[int, dt.datetime]:
-    """When each VM appeared: its vm_created event (change log G6), else its first inventory snapshot."""
+    """When each VM appeared: its vm_created event (change log G6; a re-registration is not an appearance), else its first inventory snapshot."""
     from ..events.models import ChangeLog
     from ..models import VmSnapshot
     out: Dict[int, dt.datetime] = {}
@@ -89,7 +89,8 @@ def appeared(db: Session, vms: Dict[int, Tuple[str, str]], ci_ids: List[int]) ->
     names = sorted({vms[c][1] for c in ci_ids})
     for i in range(0, len(ci_ids), 500):
         out.update(db.query(ChangeLog.ci_id, func.min(ChangeLog.at)).filter(
-            ChangeLog.ci_id.in_(ci_ids[i:i + 500]), ChangeLog.kind == "vm_created").group_by(ChangeLog.ci_id).all())
+            ChangeLog.ci_id.in_(ci_ids[i:i + 500]), ChangeLog.kind == "vm_created",
+            or_(ChangeLog.detail.is_(None), ~ChangeLog.detail.contains("VmRegisteredEvent"))).group_by(ChangeLog.ci_id).all())
     for i in range(0, len(names), 500):
         for vc, vm, at in (db.query(VmSnapshot.vcenter_key, VmSnapshot.vm, func.min(VmSnapshot.captured_at))
                            .filter(VmSnapshot.vm.in_(names[i:i + 500])).group_by(VmSnapshot.vcenter_key, VmSnapshot.vm)):

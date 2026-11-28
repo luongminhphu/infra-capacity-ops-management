@@ -271,3 +271,88 @@ def test_settings_roundtrip(db):
     assert engine.config(db)["S02"]["days"] == 45
     found, paused, off = engine.evaluate(ctx(), engine.config(db))
     assert "S02" in off and "S02" not in paused
+
+
+# ---------------------------------------------------------------- X06 (VM created / removed without a ServiceDesk request)
+def _x06(changes, links=None, backfilled=True, itsm=True, **params):
+    c = ctx(vm_changes=changes, itsm_links=links or {}, itsm_backfilled=backfilled,
+            cis={7: {"id": 7, "type": "vm", "name": "app01", "attrs": {"vcenterKey": "vc1"}}},
+            vms=[{"vm": "app01", "vcenterKey": "vc1", "ipAddress": "10.0.0.7"}])
+    c.configured["itsm"] = ["sdp1"] if itsm else []
+    return run("X06", c, **params)
+
+
+T = NOW - 3 * DAY
+
+
+def test_x06_created_with_and_without_request():
+    assert _x06([(7, "vm_created", T, "ops", "app01")], {7: [("new_vm", T - DAY, None)]}) == []
+    got = _x06([(7, "vm_created", T, "ops", "app01")], {7: [("resize", T - DAY, None)]})
+    assert [(f.subject, f.ci_id) for f in got] == [(f"7|vm_created|{T:%Y-%m-%d}", 7)]
+    assert "10.0.0.7" in got[0].title and "app01" in got[0].title
+    assert len(_x06([(7, "vm_created", T, "ops", "app01")])) == 1                 # weak links are not loaded: no link at all
+
+
+def test_x06_removed_window_and_grace():
+    ok = {7: [("decommission", T - 2 * DAY, T - DAY)]}
+    assert _x06([(7, "vm_removed", T, "ops", "app01")], ok) == []
+    late = {7: [("decommission", T - 40 * DAY, T - 25 * DAY)]}                    # removed 22 days after resolved
+    assert len(_x06([(7, "vm_removed", T, "ops", "app01")], late)) == 1
+    assert "đã xoá" in _x06([(99, "vm_removed", T, "ops", "gone")])[0].title
+
+
+def test_x06_skips_system_and_vcls_and_old():
+    assert _x06([(7, "vm_created", T, None, "app01"), (7, "vm_created", T, "ops", "vCLS-123"),
+                 (7, "vm_created", NOW - 40 * DAY, "ops", "app01")]) == []
+
+
+def test_x06_not_configured_and_backfilling():
+    assert _x06([(7, "vm_created", T, "ops", "app01")], itsm=False) == []
+    assert _x06([(7, "vm_created", T, "ops", "app01")], backfilled=False) is None
+
+
+def test_x06_code_changes_with_newest_day():
+    a = _x06([(7, "vm_created", T, "ops", "app01")])[0]
+    b = _x06([(7, "vm_created", T, "ops", "app01"), (7, "vm_created", T + DAY, "ops", "app01")])[0]
+    assert a.code != b.code and b.subject.endswith((T + DAY).strftime("%Y-%m-%d"))
+
+
+def test_x06_load_itsm_from_db(db):
+    from app.events.models import ChangeLog
+    from app.itsm.models import ItsmRequest, ItsmRequestCi, ItsmSourceState
+    db.add_all([ItsmSourceState(source_key="sdp1", name="SDP", backfill_done=True),
+                ItsmSourceState(source_key="gone", name="Removed", backfill_done=False)])
+    for i, ci in enumerate((1, 2, 3), 1):
+        db.add(ChangeLog(at=T, vcenter_key="vc1", vc_event_id=i, ci_id=ci, kind="vm_created", user_name="ops", object_name=f"vm{ci}"))
+    db.add(ItsmRequest(id=10, source_key="sdp1", req_id="R1", kind="new_vm", created_at=T - DAY))
+    db.add_all([ItsmRequestCi(request_id=10, line_no=1, ci_id=1, match="strong", matched_by="name"),
+                ItsmRequestCi(request_id=10, line_no=2, ci_id=2, match="weak", matched_by="short_name")])
+    db.commit()
+    c = ctx()
+    c.configured["itsm"] = ["sdp1"]
+    index._load_itsm(db, c)
+    assert c.itsm_backfilled is True                         # the removed source is ignored
+    got = run("X06", c)
+    assert sorted(f.ci_id for f in got) == [2, 3]            # strong link covers ci 1; weak does not cover ci 2
+
+
+def test_x06_title_removed_and_vn_date():
+    c = ctx(vm_changes=[(7, "vm_created", dt.datetime(2026, 11, 20, 18, 0), "ops", "app01")], itsm_links={},
+            cis={7: {"id": 7, "type": "vm", "name": "app01", "attrs": {"vcenterKey": "vc1"}}}, vms=[])
+    c.configured["itsm"] = ["sdp1"]
+    t = run("X06", c)[0]
+    assert "đã xoá" in t.title and "21/11/2026" in t.title and t.subject.endswith("2026-11-20")
+
+
+def test_x06_days_clamped():
+    got = _x06([(7, "vm_created", NOW - 120 * DAY, "ops", "app01")], days=365)
+    assert got == []
+
+
+def test_appeared_ignores_reregistration(db):
+    from app.events.models import ChangeLog
+    from app.itsm.link import appeared
+    db.add(ChangeLog(at=T, vcenter_key="vc1", vc_event_id=1, ci_id=1, kind="vm_created", detail='{"eventType": "VmRegisteredEvent"}'))
+    db.add(ChangeLog(at=T + DAY, vcenter_key="vc1", vc_event_id=2, ci_id=1, kind="vm_created", detail='{"eventType": "VmClonedEvent"}'))
+    db.commit()
+    assert appeared(db, {1: ("vc1", "vm1")}, [1]) == {1: T + DAY}

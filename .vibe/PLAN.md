@@ -78,3 +78,8 @@ Bỏ Gate 1 riêng cho Đ3: các mục đã qua phản biện ở Gate 1 báo c�
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
 | T-19 | `planning.months_to_threshold` (thuần, cùng công thức `_grow`) + nguồn Inbox mới `runway` (KHÔNG thuộc `events.SOURCES` → không sinh sự kiện / Discord đợt đầu, C-04) dùng `history.get_resource_history` + `trend_growth` theo cluster; ngưỡng 90 / 30 ngày; cần ≥ 30 ngày lịch sử | TB (rule 11 số liệu) | done |
+
+## Đ5-F3 — thay đổi VM không có phiếu ServiceDesk (PR riêng)
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| T-21 | Quy tắc đối soát X06 "Thay đổi VM không có phiếu ServiceDesk": change_log `vm_created` / `vm_reconfigured` (đổi vCPU / RAM) / `vm_removed` trong cửa sổ, không khớp `itsm_request_ci` strong + loại yêu cầu tương ứng + khoảng thời gian phiếu; tạm dừng khi chưa có nguồn SDP / SDP lỗi | TB | done |
