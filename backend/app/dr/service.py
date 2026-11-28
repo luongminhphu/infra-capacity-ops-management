@@ -171,16 +171,15 @@ def maybe_read_vcsa(db: Session, cfg, now: Optional[dt.datetime] = None) -> bool
 
 
 # ---------------------------------------------------------------- systems ↔ VMs ↔ backup clients
-def _members(db: Session, only: Optional[int] = None) -> Dict[int, List[Dict[str, Any]]]:
-    """system id → latest VM rows of its members (name + vCenter of the VM CI); `only` = one system."""
+def _members(db: Session) -> Dict[int, List[Dict[str, Any]]]:
+    """system id → latest VM rows of its members (name + vCenter of the VM CI)."""
     from .. import data_access
     from ..cmdb.models import Ci
     from ..owners.models import SystemMember
     _h, vms, _ = data_access.get_latest_combined(db, None)
     by = {((v.get("vcenterKey") or ""), v.get("vm")): v for v in vms if v.get("vm")}
     out: Dict[int, List[Dict[str, Any]]] = defaultdict(list)
-    q = db.query(SystemMember.system_id, Ci.name, Ci.attrs).join(Ci, Ci.id == SystemMember.ci_id).filter(Ci.status == "active")
-    for sid, name, attrs in (q.filter(SystemMember.system_id == only) if only is not None else q):
+    for sid, name, attrs in db.query(SystemMember.system_id, Ci.name, Ci.attrs).join(Ci, Ci.id == SystemMember.ci_id).filter(Ci.status == "active"):
         vc = json.loads(attrs or "{}").get("vcenterKey") or ""
         out[sid].append(by.get((vc, name)) or {"vm": name, "vcenterKey": vc})
     return out
@@ -282,23 +281,6 @@ def due_drills(db: Session, today: dt.date, days: int) -> List[Dict[str, Any]]:
             out.append({"id": s.id, "code": s.code, "name": s.name, "criticality": s.criticality, "last": last.get(s.id), "due": due,
                         "daysLeft": (due - today).days})
     return sorted(out, key=lambda x: (x["due"], x["code"]))
-
-
-def prefill(db: Session, system_id: int) -> Dict[str, Any]:
-    """Drill form defaults: the VM of the system with the newest restorable backup ({} when none has one)."""
-    vms = _members(db, system_id).get(system_id, [])
-    wanted = {k for v in vms for k in vm_client_keys(v)}
-    keys = {im.client_key: im for im in db.query(BackupImageState).filter(BackupImageState.client_key.in_(wanted))} if wanted else {}
-    best = None
-    for v in vms:
-        for k in vm_client_keys(v):
-            im = keys.get(k)
-            if im and (best is None or im.last_backup_at > best[1].last_backup_at):
-                best = (v, im)
-    if best is None:
-        return {}
-    return {"vm": best[0]["vm"], "ip": best[0].get("ipAddress"), "backupRef": f"bản {best[1].last_backup_at:%d/%m/%Y %H:%M} ({best[1].copies} copy)",
-            "backupAt": best[1].last_backup_at.isoformat() + "Z"}
 
 
 def for_system(rep: Dict[str, Any], system_id: int) -> Optional[Dict[str, Any]]:

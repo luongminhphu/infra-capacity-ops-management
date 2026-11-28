@@ -41,9 +41,10 @@ function drRender(mount) {
       <td>${esc(x.performedBy)}</td><td class="num">${x.rtoMinutes === null ? '—' : uiNumber(x.rtoMinutes)}</td><td>${uiTag(x.resultLabel)}</td>
       <td>${esc(x.evidence || '—')}</td><td>${admin ? `<button class="btn btn-ghost btn-sm" type="button" data-dr-del="${esc(x.id)}">Xoá</button>` : ''}</td></tr>`).join('');
   const due = d.systems.filter(x => x.drillDue && x.drillDaysLeft <= 60).sort((a, b) => a.drillDaysLeft - b.drillDaysLeft);
-  const dueRows = due.map(x => `<tr><td>${uiPill(x.drillDaysLeft < 0 ? 'crit' : x.drillDaysLeft <= 30 ? 'bad' : 'warn', x.drillDaysLeft < 0 ? 'Quá hạn' : 'Sắp đến hạn')}</td>
+  const late = (x) => !x.lastDrill || x.drillDaysLeft < 0;     // never drilled = late
+  const dueRows = due.map(x => `<tr><td>${uiPill(late(x) ? 'crit' : x.drillDaysLeft <= 30 ? 'bad' : 'warn', !x.lastDrill ? 'Chưa diễn tập' : late(x) ? 'Quá hạn' : 'Sắp đến hạn')}</td>
       <td>${uiSystemLink(x.id, `${x.code} — ${x.name}`)}</td><td class="num">${esc(x.criticality)}</td><td>${x.lastDrill ? drDate(x.lastDrill.on) : 'Chưa diễn tập'}</td>
-      <td>${drDate(x.drillDue)}<span class="muted-sub">${x.drillDaysLeft < 0 ? `quá ${uiNumber(-x.drillDaysLeft)} ngày` : `còn ${uiNumber(x.drillDaysLeft)} ngày`}</span></td></tr>`).join('');
+      <td>${!x.lastDrill ? 'Ngay' : drDate(x.drillDue)}<span class="muted-sub">${!x.lastDrill ? '' : x.drillDaysLeft < 0 ? `quá ${uiNumber(-x.drillDaysLeft)} ngày` : `còn ${uiNumber(x.drillDaysLeft)} ngày`}</span></td></tr>`).join('');
   const sysOpt = d.systems.map(x => `<option value="${esc(x.id)}">${esc(`${x.code} — ${x.name}`)}</option>`).join('');
   mount.innerHTML = `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Khôi phục &amp; DR</div>
       <p class="panel-sub">RPO theo mức quan trọng của hệ thống (${[1, 2, 3, 4].map(k => `mức ${k}: ${uiNumber(d.rpo[k])} giờ`).join(', ')} — sửa ở Cài đặt → Ngưỡng backup),
@@ -80,6 +81,7 @@ function drRender(mount) {
           <label class="field"><span>Biên bản</span><input id="drEv" maxlength="500" placeholder="số biên bản / link tài liệu"></label></div>
         <button class="btn btn-primary btn-sm" type="button" data-dr-add>Lưu lần diễn tập</button>` : ''}</section>`;
   refreshIcons();
+  drFill();
 }
 
 function drSystemDialog(id) {
@@ -107,17 +109,25 @@ async function drIntoSystemDialog(id) {
   } catch (err) { /* DR block is optional on this dialog */ }
 }
 
+/* Drill form defaults from the page data: the member VM with the newest backup. Only fields that are empty or still hold
+   the previous default are replaced, so typed text stays. */
+function drFill() {
+  const sel = $('#drSys');
+  if (!sel || !drState.data) return;
+  const s = drState.data.systems.find(x => String(x.id) === sel.value);
+  const best = ((s && s.vmRows) || []).filter(r => r.lastBackupAt).sort((a, b) => b.lastBackupAt.localeCompare(a.lastBackupAt))[0];
+  const val = { drVm: best ? best.vm : '', drRef: best ? `bản ${drDate(best.lastBackupAt)} (${best.copies} copy)` : '' };
+  for (const [id, v] of Object.entries(val)) {
+    const el = $(`#${id}`);
+    if (el && (!el.value || el.value === el.dataset.auto)) { el.value = v; el.dataset.auto = v; }
+  }
+}
+
 function drBind(mount) {
   if (mount.dataset.bound) return;
   mount.dataset.bound = '1';
   const redraw = (d) => { drState.data = d; drRender(mount); };
-  mount.addEventListener('change', async (e) => {
-    if (!e.target.closest('#drSys')) return;
-    try {
-      const pf = await apiRequest(`/dr/drills/prefill?system=${encodeURIComponent(e.target.value)}`);
-      if (pf.vm) { $('#drVm').value = pf.vm; $('#drRef').value = pf.backupRef || ''; }
-    } catch (err) { /* defaults are optional */ }
-  });
+  mount.addEventListener('change', (e) => { if (e.target.closest('#drSys')) drFill(); });
   mount.addEventListener('input', (e) => {
     if (!e.target.closest('[data-dr-q]')) return;
     drState.q = e.target.value.trim();

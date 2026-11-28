@@ -198,9 +198,8 @@ def test_drill_due_dates_and_consistency_with_drill():
         assert (R.drill(1, last, TODAY)["level"] == "bad") == (R.drill_due(1, last, TODAY) < TODAY or last is None)
 
 
-def test_due_drills_agenda_and_prefill(db, monkeypatch):  # noqa: F811
+def test_due_drills_and_agenda(db, monkeypatch):  # noqa: F811
     from app.cmdb.models import Ci
-    from app.dr.models import BackupImageState
     from app.routers import home
     from app.spend.fiscal import today_vn
     monkeypatch.setattr("app.vm_ip.attach", lambda _db, rows, **_k: rows)
@@ -218,13 +217,7 @@ def test_due_drills_agenda_and_prefill(db, monkeypatch):  # noqa: F811
     user = NS(username="u", role="admin", auth_source="local", spend_role=None)
     items = [i for i in home.agenda(days=400, user=user, db=db)["items"] if i["kind"] == "drill"]
     assert len(items) == len([r for r in rows.values() if r["daysLeft"] >= -90])
-    one = next(i for i in items if i["title"].startswith("Diễn tập khôi phục — "))
+    one = next(i for i in items if i["detail"].startswith("lần gần nhất"))
     assert one["page"] == "bk-dr" and one["tone"] == {True: "crit"}.get(one["daysLeft"] < 0, "bad" if one["daysLeft"] <= 30 else "warn" if one["daysLeft"] <= 60 else "ok")
-    # prefill: the member VM with the newest backup, with its IP
-    sid = s["id"]
-    assert service.prefill(db, sid) == {}
-    db.add(BackupImageState(nbu_key="nbu", client_key="core-vm01", client="core-vm01", last_backup_at=NOW, copies=2, immutable=False, captured_at=NOW))
-    db.commit()
-    monkeypatch.setattr(service, "_members", lambda _db, _only=None: {sid: [{"vm": "core-vm01", "vcenterKey": "vc1", "ipAddress": "10.0.0.5"}]})
-    pf = service.prefill(db, sid)
-    assert (pf["vm"], pf["ip"]) == ("core-vm01", "10.0.0.5") and "2 copy" in pf["backupRef"]
+    never = [r for r in rows.values() if r["last"] is None]
+    assert never and all(i["tone"] == "crit" for i in items if any(i["title"].endswith(r["name"]) for r in never))

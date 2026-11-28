@@ -50,11 +50,6 @@ def simulate_policies(data: Dict[str, Any] = Body(...), user: User = Depends(get
         raise HTTPException(422, str(exc)) from exc
 
 
-@router.get("/drills/prefill")
-def drill_prefill(system: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return service.prefill(db, system)
-
-
 @router.post("/drills")
 def add_drill(data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
     from ..spend.fiscal import today_vn

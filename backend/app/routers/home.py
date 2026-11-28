@@ -330,7 +330,7 @@ def agenda(days: int = Query(default=120, ge=7, le=400), user: User = Depends(ge
         for s in dr_service.due_drills(db, today, days):
             if s["daysLeft"] >= -90:
                 add(s["due"], "drill", f"Diễn tập khôi phục — {s['code']} {s['name']}",
-                    f"lần gần nhất {s['last']:%d/%m/%Y}" if s["last"] else "chưa diễn tập", "bk-dr", tone_of(s["due"]), f"q={s['code']}")
+                    f"lần gần nhất {s['last']:%d/%m/%Y}" if s["last"] else "chưa diễn tập", "bk-dr", tone_of(s["due"]) if s["last"] else "crit", f"q={s['code']}")   # never drilled = late
     if is_on(features, "spend") and has_role(user, "viewer"):
         from ..spend import service
         from ..spend.models import Contract, ContractPayment, OpexItem, Quotation, QuoteRequest, SpendVendor
