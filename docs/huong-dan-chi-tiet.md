@@ -1786,6 +1786,19 @@ Teams markdown, Slack `& < >`, Telegram gửi chữ thường không định d�
   dòng đó chuyển sang gửi thật ở vòng kế tiếp. Người nhận thêm giữa tháng nhận bản của tháng đó. Nút **Chạy ngay** chạy cho tháng trước
   mà không chờ ngày làm việc đầu tháng. Lần chạy ghi ở `job_runs` (job `monthly`).
 
+#### Bản tin vận hành tuần (cùng khung, admin)
+
+- Một email ngắn mỗi **tuần ISO** (thứ Hai 00:00 → thứ Hai 00:00 giờ Việt Nam, nhãn `YYYY-Www`, ví dụ `2026-W53`), gửi vào thứ Hai hoặc
+  ngày làm việc đầu tuần nếu thứ Hai là ngày lễ (dùng cùng danh sách *Ngày nghỉ lễ*; cả 5 ngày là lễ thì bỏ tuần đó). Chỉ cần bật
+  *Bật bản tin vận hành tuần* (không phụ thuộc công tắc báo cáo tháng); người nhận dùng chung danh sách của báo cáo tháng. Bật giữa tuần thì
+  bản tin của tuần trước được gửi ngay ở lần kiểm tra kế tiếp. Chỉ người nhận **hiện tại** được chuyển từ chạy thử sang gửi thật; người đã gỡ khỏi danh sách không nhận gì (áp cho cả báo cáo tháng).
+- **Chạy thử riêng** (`Bản tin tuần: chạy thử`, mặc định bật, độc lập với chạy thử của tháng): chỉ xếp danh sách người nhận
+  (*Chạy thử*), không dựng nội dung, không gửi. Hàng đợi UNIQUE (tuần, người nhận), cùng quy tắc giành dòng như báo cáo tháng.
+- **Nội dung chỉ là số**: sự cố mở / đóng trong tuần / còn mở, MTTA / MTTR của tuần (tính đến lúc gửi), số thay đổi vCenter theo loại, số mục
+  CẢNH BÁO / VƯỢT NGƯỠNG theo nguồn (không in tiêu đề mục, không có mục Chi phí hay mục cần quyền riêng) và tên cluster sắp chạm
+  ngưỡng. Số liệu Inbox là **tại thời điểm gửi**. Nút *Xem trước bản tin tuần* hiện email trong khung cách ly; *Chạy bản tin tuần*
+  xếp / gửi ngay cho tuần trước. Job `weekly-digest` ở `job_runs`.
+
 ### Mã đối soát (ticket code) — dẫn chứng cho từng khuyến nghị
 
 Mỗi compliance finding có một **mã đối soát ổn định** dạng `HRAM-C4C34`, `IDLE-F916A`… (tiền tố

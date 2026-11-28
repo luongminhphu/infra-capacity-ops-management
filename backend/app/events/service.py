@@ -354,6 +354,13 @@ def _hidden_sources(db: Session) -> Set[str]:
     return {s for s, feat in SOURCE_FEATURE.items() if not is_on(f, feat)}
 
 
+def count_incidents(db: Session, *criteria) -> int:
+    """Incidents of the enabled sources matching the criteria (e.g. resolved in [lo, hi), whenever they were opened)."""
+    q = db.query(func.count(OpsIncident.id)).filter(*criteria)
+    hidden = _hidden_sources(db)
+    return (q.filter(OpsIncident.source.notin_(hidden)) if hidden else q).scalar() or 0
+
+
 def scope_ci_ids(db: Session, osc) -> Optional[Set[int]]:
     """CIs of the owner filter: the VMs of the selected systems + what they run on / are stored on (one hop of ci_link)."""
     if osc is None or not osc.active:
@@ -534,14 +541,17 @@ def _avg_min(vals: List[float]) -> Optional[float]:
     return round(sum(vals) / len(vals), 1) if vals else None
 
 
-def stats(db: Session, months: int = 6, osc=None, now: Optional[dt.datetime] = None, until: Optional[dt.datetime] = None) -> Dict[str, Any]:
+def stats(db: Session, months: int = 6, osc=None, now: Optional[dt.datetime] = None, until: Optional[dt.datetime] = None,
+          since: Optional[dt.datetime] = None) -> Dict[str, Any]:
     """MTTA (open → ack) and MTTR (open → resolved) in minutes per Vietnam month, per source and per system; top 10 CIs.
-    until: only incidents opened before it (a past period); default = no upper bound."""
+    until: only incidents opened before it (a past period); default = no upper bound.
+    since: first opening time (a past period, e.g. one week); default = start of the oldest of `months` months.
+    "overall" = MTTA / MTTR over every counted incident (a period may span two months)."""
     from ..collectors.retention import months_ago
     from ..owners.models import System, SystemMember
     now = now or dt.datetime.utcnow()
     vn_now = now + dt.timedelta(hours=7)                     # the window is Vietnam months, like _vn_month
-    since = months_ago(vn_now, months - 1).replace(day=1, hour=0, minute=0, second=0, microsecond=0) - dt.timedelta(hours=7)
+    since = since or months_ago(vn_now, months - 1).replace(day=1, hour=0, minute=0, second=0, microsecond=0) - dt.timedelta(hours=7)
     q = db.query(OpsIncident).filter(OpsIncident.opened_at >= since)
     if until:
         q = q.filter(OpsIncident.opened_at < until)
@@ -571,7 +581,8 @@ def stats(db: Session, months: int = 6, osc=None, now: Optional[dt.datetime] = N
                 for k, v in sorted(g.items())]
     top = Counter(r.ci_id for r in rows if r.ci_id).most_common(10)
     cis = _ci_names(db, [c for c, _ in top])
-    return {"byMonth": group(lambda r: to_vn_str(r.opened_at, "%Y-%m")), "bySource": group(lambda r: r.source),
+    return {"overall": next(iter(group(lambda r: "all")), None),
+            "byMonth": group(lambda r: to_vn_str(r.opened_at, "%Y-%m")), "bySource": group(lambda r: r.source),
             "bySystem": group(lambda r: sys_of.get(r.ci_id)),
             "topCis": [{"ci": cis.get(c), "incidents": n} for c, n in top],
             "open": sum(1 for r in rows if r.status != "resolved"), "total": len(rows), "months": months}

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..downloads import attachment
 from ..models import AuditLog, User
-from ..monthly import service
+from ..monthly import service, weekly
 from ..security import get_current_user, require_admin
 
 router = APIRouter(prefix="/api/monthly-report", tags=["monthly-report"])
@@ -38,7 +38,8 @@ def put_settings(data: Dict[str, Any] = Body(...), user: User = Depends(require_
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
     db.add(AuditLog(username=user.username, action="monthly_report.settings",
-                    detail=json.dumps({"enabled": row.enabled, "dryRun": row.dry_run, "recipients": row.recipients, "holidays": row.holidays}, ensure_ascii=False)))
+                    detail=json.dumps({"enabled": row.enabled, "dryRun": row.dry_run, "recipients": row.recipients, "holidays": row.holidays,
+                                         "weeklyEnabled": row.weekly_enabled, "weeklyDryRun": row.weekly_dry_run}, ensure_ascii=False)))
     db.commit()
     return service.config_out(db)
 
@@ -55,3 +56,26 @@ def run_now(user: User = Depends(require_admin), db: Session = Depends(get_db)):
     db.add(AuditLog(username=user.username, action="monthly_report.run", detail=json.dumps(res or {}, ensure_ascii=False)))
     db.commit()
     return {"result": res, **service.config_out(db)}
+
+
+@router.post("/run-weekly")
+def run_weekly_now(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Queue / send last week's digest now (outside the due day); still one e-mail per recipient per week. A dry run only queues."""
+    c = service.config(db)
+    if not c.weekly_enabled:
+        raise HTTPException(400, "Bản tin tuần đang tắt — bật bản tin tuần và lưu trước.")
+    try:
+        res = weekly.tick_weekly(db, force=True)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    db.add(AuditLog(username=user.username, action="monthly_report.run_weekly", detail=json.dumps(res or {}, ensure_ascii=False)))
+    db.commit()
+    return {"result": res, **service.config_out(db)}
+
+
+@router.get("/weekly/preview")
+def weekly_preview(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Last week's digest as it would be mailed (subject + HTML for a sandboxed iframe); sends nothing."""
+    from ..spend.fiscal import today_vn
+    m = weekly.render(weekly.build_week(db, today_vn()))
+    return {"subject": m["subject"], "html": m["html"]}

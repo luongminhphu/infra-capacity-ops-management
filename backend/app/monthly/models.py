@@ -1,6 +1,8 @@
 """Tables of the monthly operations report (ICO v2 G10b)."""
 from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Integer, LargeBinary, String, Text, UniqueConstraint
 
+from sqlalchemy.sql.expression import false, true
+
 from ..models import Base, utcnow
 from ..shared.schema import in_check as _in
 
@@ -17,6 +19,8 @@ class MonthlyReportConfig(Base):
     dry_run = Column(Boolean, nullable=False, default=True)       # build the mail list, never send
     recipients = Column(Text)                                     # comma separated e-mail addresses
     holidays = Column(Text)                                       # comma separated YYYY-MM-DD, the report skips them
+    weekly_enabled = Column(Boolean, nullable=False, default=False, server_default=false())   # weekly digest, independent of the month
+    weekly_dry_run = Column(Boolean, nullable=False, default=True, server_default=true())
     updated_by = Column(String(255))
     updated_at = Column(DateTime)
 
@@ -43,6 +47,24 @@ class MonthlyReportNotice(Base):
 
     id = Column(Integer, primary_key=True)
     month = Column(String(7), nullable=False)
+    recipient = Column(String(255), nullable=False)
+    status = Column(String(8), nullable=False)
+    attempts = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    claimed_at = Column(DateTime)
+    sent_at = Column(DateTime)
+    error = Column(String(300))
+
+
+class WeeklyDigestNotice(Base):
+    """Outbox of the weekly digest: one e-mail per (ISO week, recipient); same claim rules as MonthlyReportNotice."""
+    __tablename__ = "weekly_digest_notice"
+    __table_args__ = (UniqueConstraint("week", "recipient", name="uq_weekly_digest_notice"),
+                      CheckConstraint(_in("status", NOTICE_STATUSES), name="ck_weekly_notice_status"),
+                      CheckConstraint("attempts >= 0", name="ck_weekly_notice_attempts"))
+
+    id = Column(Integer, primary_key=True)
+    week = Column(String(8), nullable=False)                      # YYYY-Www (ISO)
     recipient = Column(String(255), nullable=False)
     status = Column(String(8), nullable=False)
     attempts = Column(Integer, nullable=False, default=0)

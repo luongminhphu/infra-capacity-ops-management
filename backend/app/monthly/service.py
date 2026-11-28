@@ -183,7 +183,8 @@ def pdf(db: Session, month: str) -> bytes:
 
 # ---------------------------------------------------------------- settings
 def config(db: Session) -> MonthlyReportConfig:
-    return db.get(MonthlyReportConfig, 1) or MonthlyReportConfig(id=1, enabled=False, dry_run=True, recipients=None)
+    return db.get(MonthlyReportConfig, 1) or MonthlyReportConfig(id=1, enabled=False, dry_run=True, recipients=None,
+                                                                 weekly_enabled=False, weekly_dry_run=True)
 
 
 def save_config(db: Session, data: Dict[str, Any], user: str) -> MonthlyReportConfig:
@@ -194,9 +195,13 @@ def save_config(db: Session, data: Dict[str, Any], user: str) -> MonthlyReportCo
         raise ValueError(str(exc)) from None
     row = db.get(MonthlyReportConfig, 1)
     if row is None:
-        row = MonthlyReportConfig(id=1)
+        row = MonthlyReportConfig(id=1, weekly_enabled=False, weekly_dry_run=True)
         db.add(row)
     row.enabled, row.dry_run = bool(data.get("enabled")), bool(data.get("dryRun", True))
+    if "weeklyEnabled" in data:              # a PUT without the key keeps the weekly digest settings
+        row.weekly_enabled = bool(data["weeklyEnabled"])
+    if "weeklyDryRun" in data:
+        row.weekly_dry_run = bool(data["weeklyDryRun"])
     row.recipients = ", ".join(to) or None
     if "holidays" in data:                   # a PUT without the key keeps the list
         row.holidays = ", ".join(parse_holidays(data["holidays"])) or None
@@ -207,7 +212,12 @@ def save_config(db: Session, data: Dict[str, Any], user: str) -> MonthlyReportCo
 def config_out(db: Session, limit: int = 60) -> Dict[str, Any]:
     c = config(db)
     rows = db.query(MonthlyReportNotice).order_by(MonthlyReportNotice.month.desc(), MonthlyReportNotice.recipient).limit(limit)
+    from .models import WeeklyDigestNotice
+    wk = db.query(WeeklyDigestNotice).order_by(WeeklyDigestNotice.week.desc(), WeeklyDigestNotice.recipient).limit(limit)
     return {"enabled": bool(c.enabled), "dryRun": c.dry_run is not False, "recipients": c.recipients or "",
+            "weeklyEnabled": bool(c.weekly_enabled), "weeklyDryRun": c.weekly_dry_run is not False,
+            "weeklyNotices": [{"week": n.week, "recipient": n.recipient, "status": n.status, "attempts": n.attempts,
+                               "sentAt": to_vn_str(n.sent_at) if n.sent_at else None, "error": n.error} for n in wk],
             "holidays": parse_holidays(c.holidays),
             "updatedBy": c.updated_by, "updatedAt": to_vn_str(c.updated_at) if c.updated_at else None,
             "notices": [{"month": n.month, "recipient": n.recipient, "status": n.status, "attempts": n.attempts,
@@ -238,50 +248,57 @@ def filename(month: str) -> str:
     return f"ICO_Bao_cao_thang_{month}.pdf"
 
 
-def _queue(db: Session, month: str, recipients: List[str], dry_run: bool) -> None:
-    have = {r for (r,) in db.query(MonthlyReportNotice.recipient).filter(MonthlyReportNotice.month == month)}
+def queue_notices(db: Session, col, period: str, recipients: List[str], dry_run: bool) -> None:
+    """Outbox rows of one period (col = Model.month / Model.week); shared with the weekly digest."""
+    Model = col.class_
+    have = {r for (r,) in db.query(Model.recipient).filter(col == period)}
     for to in recipients:
         if to in have:
             continue
-        db.add(MonthlyReportNotice(month=month, recipient=to, status="preview" if dry_run else "pending"))
+        db.add(Model(**{col.key: period}, recipient=to, status="preview" if dry_run else "pending"))
         try:
             db.commit()
         except IntegrityError:              # queued by another sender meanwhile
             db.rollback()
-    if not dry_run:                          # dry run switched off this month: the previews become real e-mails
-        db.query(MonthlyReportNotice).filter(MonthlyReportNotice.month == month, MonthlyReportNotice.status == "preview") \
+    if not dry_run:                          # dry run switched off: previews of the CURRENT recipients become real e-mails (C-87)
+        db.query(Model).filter(col == period, Model.status == "preview", Model.recipient.in_(recipients)) \
             .update({"status": "pending"}, synchronize_session=False)
         db.commit()
 
 
-def _deliver(db: Session, run: MonthlyReportRun, send, now: dt.datetime) -> Dict[str, int]:
+def open_notices(db: Session, col, period: str, recipients: List[str]):
+    """Query of the rows still to send (pending, or failed with attempts left) for the current recipients only:
+    rows of a removed recipient stay untouched, never mailed (C-87)."""
+    Model = col.class_
+    return db.query(Model.id).filter(col == period, Model.recipient.in_(recipients), Model.status.in_(("pending", "failed")),
+                                     Model.attempts < MAX_ATTEMPTS)
+
+
+def deliver_notices(db: Session, col, period: str, recipients: List[str], smtp_name: str, make_message: Callable[[], tuple],
+                    send, now: dt.datetime) -> Dict[str, int]:
+    """Claim (pending/failed → sending, own commit) then send each row of the period; make_message() -> (subject, text,
+    html, attachments) runs only when a row is due. A crash after the claim leaves "sending": never resent."""
     from ..spend.notify import smtp_settings
+    Model = col.class_
     out = {"sent": 0, "failed": 0}
-    ids = [i for (i,) in db.query(MonthlyReportNotice.id).filter(MonthlyReportNotice.month == run.month,
-                                                                  MonthlyReportNotice.status.in_(("pending", "failed")),
-                                                                  MonthlyReportNotice.attempts < MAX_ATTEMPTS)]
+    ids = [i for (i,) in open_notices(db, col, period, recipients)]
     if not ids:
         return out
-    cfg = smtp_settings(db, "ICO – Báo cáo tháng")
+    cfg = smtp_settings(db, smtp_name)
     if cfg is None:
         raise ValueError("Chưa cấu hình máy chủ SMTP (Cài đặt → Chi phí & nhắc hạn).")
-    subject = f"[ICO] Báo cáo vận hành tháng {label(run.month)}"
-    text = (f"{run.headline or ''}\n\nBáo cáo đầy đủ ở file PDF đính kèm (cũng có trong Kho báo cáo của ICO).\n"
-            "Email gửi tự động mỗi tháng — đổi người nhận ở Cài đặt → Cảnh báo → Báo cáo tháng.")
-    body = "".join(f"<p>{html.escape(p)}</p>" for p in text.split("\n") if p)
+    subject, text, body, attachments = make_message()
     for nid in ids:
-        claimed = db.execute(update(MonthlyReportNotice)
-                             .where(MonthlyReportNotice.id == nid, MonthlyReportNotice.status.in_(("pending", "failed")),
-                                    MonthlyReportNotice.attempts < MAX_ATTEMPTS)
-                             .values(status="sending", claimed_at=now, attempts=MonthlyReportNotice.attempts + 1)
+        claimed = db.execute(update(Model)
+                             .where(Model.id == nid, Model.status.in_(("pending", "failed")), Model.attempts < MAX_ATTEMPTS)
+                             .values(status="sending", claimed_at=now, attempts=Model.attempts + 1)
                              .execution_options(synchronize_session=False)).rowcount
         db.commit()
         if not claimed:                      # another sender took it
             continue
-        n = db.get(MonthlyReportNotice, nid)
+        n = db.get(Model, nid)
         try:
-            send(cfg, [n.recipient], subject, text, f"<div style='font-family:Arial,sans-serif;font-size:13px'>{body}</div>",
-                 [(filename(run.month), run.pdf, "application/pdf")])
+            send(cfg, [n.recipient], subject, text, body, attachments)
         except Exception as exc:  # noqa: BLE001 — refused by the server before acceptance: retried next round
             n.status, n.error = "failed", str(exc)[:300]
             out["failed"] += 1
@@ -290,6 +307,17 @@ def _deliver(db: Session, run: MonthlyReportRun, send, now: dt.datetime) -> Dict
             out["sent"] += 1
         db.commit()
     return out
+
+
+def _deliver(db: Session, run: MonthlyReportRun, recipients: List[str], send, now: dt.datetime) -> Dict[str, int]:
+    def message():
+        text = (f"{run.headline or ''}\n\nBáo cáo đầy đủ ở file PDF đính kèm (cũng có trong Kho báo cáo của ICO).\n"
+                "Email gửi tự động mỗi tháng — đổi người nhận ở Cài đặt → Cảnh báo → Báo cáo tháng.")
+        body = "".join(f"<p>{html.escape(p)}</p>" for p in text.split("\n") if p)
+        return (f"[ICO] Báo cáo vận hành tháng {label(run.month)}", text,
+                f"<div style='font-family:Arial,sans-serif;font-size:13px'>{body}</div>",
+                [(filename(run.month), run.pdf, "application/pdf")])
+    return deliver_notices(db, MonthlyReportNotice.month, run.month, recipients, "ICO – Báo cáo tháng", message, send, now)
 
 
 def tick(db: Session, today: Optional[dt.date] = None, now: Optional[dt.datetime] = None, force: bool = False,
@@ -308,21 +336,19 @@ def tick(db: Session, today: Optional[dt.date] = None, now: Optional[dt.datetime
     month = previous_month(today)
     recipients = parse_recipients(c.recipients)
     dry = c.dry_run is not False
-    open_rows = db.query(MonthlyReportNotice.id).filter(MonthlyReportNotice.month == month,
-                                                        MonthlyReportNotice.status.in_(("pending", "failed")),
-                                                        MonthlyReportNotice.attempts < MAX_ATTEMPTS).first()
+    open_rows = open_notices(db, MonthlyReportNotice.month, month, recipients).first()
     queued = {r for (r,) in db.query(MonthlyReportNotice.recipient).filter(MonthlyReportNotice.month == month)}
     has_run = db.query(MonthlyReportRun.id).filter(MonthlyReportRun.month == month).first()
-    preview_left = not dry and db.query(MonthlyReportNotice.id).filter(MonthlyReportNotice.month == month,
-                                                                       MonthlyReportNotice.status == "preview").first()
+    preview_left = not dry and db.query(MonthlyReportNotice.id).filter(MonthlyReportNotice.month == month, MonthlyReportNotice.status == "preview",
+                                                                       MonthlyReportNotice.recipient.in_(recipients)).first()
     if has_run and not open_rows and not preview_left and set(recipients) <= queued:
         return None                          # this month is done
     with db_source_lock("job", "monthly-report") as mine:
         if not mine:
             return None
         run = _ensure_run(db, month)
-        _queue(db, month, recipients, dry)
+        queue_notices(db, MonthlyReportNotice.month, month, recipients, dry)
         res = {"month": month, "dryRun": dry, "recipients": len(recipients), "sent": 0, "failed": 0}
         if not dry:
-            res.update(_deliver(db, run, send, now))
+            res.update(_deliver(db, run, recipients, send, now))
         return res

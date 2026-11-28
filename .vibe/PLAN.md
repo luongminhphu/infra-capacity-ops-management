@@ -83,3 +83,8 @@ Bỏ Gate 1 riêng cho Đ3: các mục đã qua phản biện ở Gate 1 báo c�
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
 | T-21 | Quy tắc đối soát X06 "Thay đổi VM không có phiếu ServiceDesk": change_log `vm_created` / `vm_reconfigured` (đổi vCPU / RAM) / `vm_removed` trong cửa sổ, không khớp `itsm_request_ci` strong + loại yêu cầu tương ứng + khoảng thời gian phiếu; tạm dừng khi chưa có nguồn SDP / SDP lỗi | TB | done |
+
+## Đ5-F5 — bản tin tuần (email, PR riêng)
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| T-22 | Bản tin tuần: nội dung HTML ngắn trong email (không PDF) — sự cố mới / đóng, thay đổi theo loại, Inbox VƯỢT NGƯỠNG / CẢNH BÁO theo nguồn, cluster sắp chạm ngưỡng (runway), backup lỗi; gửi thứ Hai giờ VN tới người nhận của cấu hình Báo cáo tháng (cùng công tắc chạy thử); outbox riêng UNIQUE (tuần, người nhận), claim trước SMTP | Cao (email ra ngoài, outbox, schema) | done |
