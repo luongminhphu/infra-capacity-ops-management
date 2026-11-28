@@ -12,3 +12,10 @@
 - Quyết định: Accepted → nút ở sizing_saved.js, chạy sau T-40.
 ## C-167 [Q] T-43 có trùng luồng nhập Excel của hồ sơ
 - Quyết định (Opus): vẫn làm — nhập Excel không mang giả định sizing; nút một bước rẻ.
+
+## C-168 [Major] _error đọc mất body lỗi Sophos dùng
+- Nguồn: Gate 2 PR-F1 · Quyết định: Accepted → đọc body một lần (≤ 4 KB) vào detail, Sophos parse detail; test qua _error thật.
+## C-169 [Major] PVE cũ đặt lỗi ở reason phrase
+- Quyết định: Accepted → StorageError.reason; _outcome soi reason + detail; test HTTPError thật.
+## C-170 [Minor] PDF Sizing đầy đủ vẫn tô dòng recommended khi noFit
+- Quyết định: Deferred (pill đã bỏ; nền tô là phụ).

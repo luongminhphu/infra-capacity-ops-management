@@ -391,3 +391,25 @@ def test_500_busy_agent_is_stale_and_uses_cache_but_not_running_is_missing():
     vms = _vms(1)
     st = proxmox.enrich(c, vms, True, 500, 60, key=key)
     assert st["missing"] == 1 and vms[0]["ipAddress"] is None
+
+
+def test_busy_agent_text_in_reason_phrase_counts_as_stale():
+    """Older PVE put the error in the HTTP reason phrase, body {"data":null}: still read as a busy agent."""
+    import io
+    import urllib.error
+    from types import SimpleNamespace
+    err = urllib.error.HTTPError("https://pve/x", 500, "VM 101 qmp command 'guest-ping' failed - got timeout", {}, io.BytesIO(b'{"data":null}'))
+    exc = JsonClient._error(SimpleNamespace(cfg=SimpleNamespace(host="pve"), api_hint=""), err, "/x", "pve")
+    assert (exc.status, exc.detail) == (500, '{"data":null}') and "got timeout" in exc.reason
+    assert proxmox._outcome(exc) == "stale"
+
+
+def test_sophos_reads_its_error_text_from_the_body_jsonclient_kept():
+    """JsonClient reads the HTTP error body once; Sophos parses it from StorageError.detail (re-reading the stream gives nothing)."""
+    import io
+    import urllib.error
+    from types import SimpleNamespace
+    from app.endpoint import sophos
+    err = urllib.error.HTTPError("https://x/y", 400, "Bad Request", {}, io.BytesIO(b'{"error":"BadRequest","message":"query too wide"}'))
+    exc = JsonClient._error(SimpleNamespace(cfg=SimpleNamespace(host="x"), api_hint=""), err, "/y", "x")
+    assert sophos._http_error_text(exc) == "BadRequest"
