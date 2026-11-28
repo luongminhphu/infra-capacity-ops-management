@@ -259,7 +259,7 @@ function renderSizingVmTable() {
     tbody.innerHTML = st.vms.map((v, i) => {
       const q = Math.max(0, Math.round(cleanNum(v.qty)));
       return `
-      <tr data-id="${v.id}">
+      <tr data-id="${esc(v.id)}">
         <td class="muted">${i + 1}</td>
         <td><input class="sz-cell sz-name" value="${esc(v.name)}" placeholder="VD: APP-WEB"></td>
         <td><input class="sz-cell sz-qty num" value="${esc(v.qty)}"></td>
@@ -321,7 +321,7 @@ function renderSizingProfiles() {
   const list = $('#sizingProfiles');
   const local = st.params.storage_mode === 'local';
   list.innerHTML = st.profiles.map(p => `
-    <div class="multi-row-item sz-profile" data-id="${p.id}">
+    <div class="multi-row-item sz-profile" data-id="${esc(p.id)}">
       <div class="sim-form-grid sz-profile-grid">
         <div class="field"><label>Tên cấu hình</label><input class="pName" value="${esc(p.name)}" placeholder="VD: R760 2×24C"></div>
         <div class="field"><label>Sockets</label><input class="pSockets" value="${esc(p.sockets)}"></div>

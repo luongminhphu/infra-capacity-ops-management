@@ -26,7 +26,7 @@ from .routers import lifecycle as lifecycle_router
 from .routers import contention as contention_router
 from .routers import dr as dr_router
 from .routers import showback as showback_router
-from .routers import solution as solution_router
+from .routers import solution as solution_router, sizing_scenarios as sizing_scenarios_router
 from .routers import health_score as health_score_router
 from .routers import monthly_report as monthly_report_router
 from .routers import evidence as evidence_router
@@ -163,6 +163,7 @@ app.include_router(imports.router)
 app.include_router(export.router)
 app.include_router(reports.router)
 app.include_router(settings_router.router)
+app.include_router(sizing_scenarios_router.router)
 app.include_router(sizing.router)
 app.include_router(licensing.router)
 app.include_router(licensing.license_router)
