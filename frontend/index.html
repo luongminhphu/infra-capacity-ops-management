@@ -416,6 +416,15 @@
       <section id="viewSizing" class="view-section hidden">
         <section class="table-card">
           <div class="panel-head">
+            <div><div class="panel-title" role="heading" aria-level="2">Kịch bản đã lưu</div><p class="panel-sub" id="szSavedInfo">Bản nháp đang nằm trong trình duyệt này. Lưu lên máy chủ để mở lại ở máy khác hoặc chia sẻ cho người dùng khác.</p></div>
+            <div class="panel-toolbar">
+              <button class="btn btn-secondary btn-sm" id="btnSzSave" type="button"><i data-lucide="save"></i>Lưu kịch bản</button>
+              <button class="btn btn-secondary btn-sm" id="btnSzOpen" type="button"><i data-lucide="folder-open"></i>Mở kịch bản</button>
+            </div>
+          </div>
+        </section>
+        <section class="table-card">
+          <div class="panel-head">
             <div><div class="panel-title" role="heading" aria-level="2">Danh sách VM yêu cầu</div><p class="panel-sub">Team Dev cung cấp danh sách máy chủ ảo cho dự án mới (số lượng, vCPU, RAM, Disk). Nhập trực tiếp vào bảng hoặc import file Excel/CSV theo mẫu; từ tổng nhu cầu này hệ thống tính số host vật lý cần mua.</p></div>
             <div class="panel-toolbar">
               <input type="file" id="sizingFile" accept=".xlsx,.xlsm,.csv,.txt" hidden>
@@ -1448,6 +1457,7 @@
 <script src="js/views/sizing_result.js?v=__ASSET_V__"></script>
 <script src="js/views/sizing_report.js?v=__ASSET_V__"></script>
 <script src="js/views/sizing_io.js?v=__ASSET_V__"></script>
+<script src="js/views/sizing_saved.js?v=__ASSET_V__"></script>
 <script src="js/views/licensing.js?v=__ASSET_V__"></script>
 <script src="js/views/licensing_assets.js?v=__ASSET_V__"></script>
 <script src="js/views/licensing_assess.js?v=__ASSET_V__"></script>

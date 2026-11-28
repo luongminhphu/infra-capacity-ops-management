@@ -1061,3 +1061,7 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .cl-n1{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);white-space:normal;max-width:130px;}
 #clusterTable .link-btn{white-space:normal;text-align:left;max-width:110px;}
 #clusterTable th{white-space:normal;vertical-align:bottom;}
+
+/* Sizing: kịch bản đã lưu */
+.sz-open-dlg{width:min(900px,94vw);}
+.sz-open-actions{white-space:nowrap;text-align:right;}

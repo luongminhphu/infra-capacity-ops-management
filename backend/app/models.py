@@ -923,6 +923,23 @@ class DcAsset(Base):
     exit_kind = Column(String(16))                 # dispose (Thanh lý) | transfer (Luân chuyển cho HN); NULL = dispose
 
 
+class SizingScenario(Base):
+    """Saved Sizing scenario (vms / params / profiles / doc / report as validated JSON). Private to the owner unless `shared`."""
+    __tablename__ = "sizing_scenario"
+    __table_args__ = (Index("ix_sizing_scenario_owner", "owner"), Index("ix_sizing_scenario_shared", "shared"))
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(120), nullable=False)
+    owner = Column(String(255), nullable=False)        # lower-case username; never taken from a request body
+    shared = Column(Boolean, nullable=False, default=False)
+    data = Column(Text, nullable=False)
+    vm_count = Column(Integer, nullable=False, default=0)
+    row_version = Column(Integer, nullable=False, default=1)
+    updated_by = Column(String(255))
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    updated_at = Column(DateTime, nullable=False, default=utcnow)
+
+
 # SCH-10: JSON / CSV kept in Text columns are checked on every ORM write (type stays Text, rule 4).
 from .shared.stored_text import csv_column as _csv, json_column as _json  # noqa: E402
 
@@ -952,6 +969,7 @@ _json(VmSnapshot.custom_attrs, dict, "Thuộc tính tuỳ chỉnh của VM")
 _json(HostHealthState.issues, list, "Cảm biến bất thường", nullable=False)
 _json(JobRun.counters, dict, "Bộ đếm lần chạy job")
 _json(CacheEntry.value, dict, "Bộ nhớ đệm dùng chung", nullable=False)
+_json(SizingScenario.data, dict, "Dữ liệu kịch bản Sizing", nullable=False)
 
 
 # Tables of the Chi phí & Hợp đồng module register on the same metadata (create_all).

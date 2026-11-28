@@ -596,6 +596,13 @@ team Infra cần đề xuất số lượng và cấu hình máy chủ vật lý
   Bật/tắt mục trong khung Tuỳ chỉnh báo cáo áp dụng cho cả hai bản. Tên file kết thúc bằng `_rut_gon`. Kết luận BOM cũng có trong
   báo cáo đầy đủ.
 
+#### Kịch bản đã lưu (Sizing)
+
+- Khối **Kịch bản đã lưu** đầu trang Sizing: *Lưu kịch bản* (tên, tuỳ chọn chia sẻ; *Ghi đè bản này* khi đang mở bản của mình, hoặc *Lưu thành bản mới*) và *Mở kịch bản* (danh sách: tên, người tạo, số dòng VM, cập nhật, chia sẻ; Mở / Nhân bản / Xoá). Kịch bản gồm danh sách VM, giả định, cấu hình host, thông tin tài liệu và tuỳ chọn báo cáo; kết quả không lưu, mở xong tính lại nếu trước đó đã có kết quả.
+- **Quyền**: bản riêng chỉ tác giả (và quản trị viên) thấy; người khác mở bằng id thì nhận 404. Bản *chia sẻ cho mọi người dùng app* ai cũng mở được nhưng chỉ đọc (sửa / xoá → 403, muốn sửa thì *Lưu thành bản mới*); tác giả và quản trị viên sửa / xoá được, tác giả luôn giữ nguyên. **Bản chia sẻ lộ danh sách VM, đơn giá host / license và tên khách hàng** cho cả người không có quyền Chi phí — người lập tự quyết khi bật.
+- Sửa cùng lúc ở hai nơi: lần lưu sau bị từ chối (409), mở lại rồi lưu tiếp. Tối đa 1 MB mỗi kịch bản (vượt → 413 kèm thông báo). Dữ liệu được dựng lại từ đúng các mô hình kiểm của trang Sizing: khoá lạ bị bỏ, id dòng luôn sinh lại ở trình duyệt, mọi chuỗi hiển thị đều escape. Tạo / sửa / xoá / đổi chia sẻ vào nhật ký (chỉ id, tên, chia sẻ).
+- Khác **Hồ sơ giải pháp** (Giải pháp & báo giá): hồ sơ giải pháp gắn báo giá hãng, theo quyền Chi phí, dùng chung cho cả nhóm; kịch bản Sizing là bản nháp tính toán của từng người, riêng tư theo người, có cả tuỳ chọn báo cáo. Tạo hồ sơ giải pháp từ kịch bản: chưa làm.
+
 ### License & Inventory — Inventory & License Assessment
 
 Nhóm trang **Inventory / License** (ESXi & phần cứng, Hệ điều hành guest, Đánh giá license, Mô phỏng license, Snapshot license) dùng lại kết nối vCenter read-only, collector theo lịch/thủ công

@@ -26,16 +26,16 @@ MAX_UPLOAD = 5 * 1024 * 1024
 
 
 class VmIn(BaseModel):
-    name: str = ""
+    name: str = Field(default="", max_length=255)
     qty: int = Field(default=1, ge=0, le=100000)
     vcpu: float = Field(default=0, ge=0, le=1024)
     ramGB: float = Field(default=0, ge=0, le=65536)
     diskGB: float = Field(default=0, ge=0)
-    note: str = ""
+    note: str = Field(default="", max_length=1000)
 
 
 class ProfileIn(BaseModel):
-    name: str = ""
+    name: str = Field(default="", max_length=120)
     sockets: int = Field(default=2, ge=1, le=8)
     coresPerSocket: int = Field(default=16, ge=1, le=256)
     ramGB: float = Field(default=512, ge=1, le=65536)

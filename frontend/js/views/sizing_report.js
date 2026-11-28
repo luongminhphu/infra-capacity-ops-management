@@ -68,7 +68,7 @@ function renderSizingAdjust(result) {
       <details class="sz-adj-box" open><summary>Phương án & số host trong báo cáo</summary>
         <div class="field"><label>Phương án đề xuất</label><select id="szAdjPick">${opts}</select></div>
         <div class="field"><label>Số host đề xuất (tối thiểu ${hostsMin} theo tính toán)</label>
-          <input id="szAdjHosts" type="number" min="0" step="1" value="${rep.hosts || ''}" placeholder="${hostsMin} (theo tính toán)"></div>
+          <input id="szAdjHosts" type="number" min="0" step="1" value="${esc(rep.hosts || '')}" placeholder="${hostsMin} (theo tính toán)"></div>
         <div class="field"><label>Lý do điều chỉnh (ghi vào báo cáo)</label><input id="szAdjSelNote" value="${esc(rep.selectionNote || '')}" placeholder="VD: theo hợp đồng khung phần cứng hiện có"></div>
         ${sel.manual ? `<p class="logo-upload-hint"><b>Đang dùng lựa chọn của người lập</b> — tự động là ${esc(sel.autoName || '')} × ${sel.autoHosts} host.</p>` : ''}</details>
       <details class="sz-adj-box" open><summary>Mục in trong báo cáo</summary><div class="sz-adj-checks">${checks}</div>
