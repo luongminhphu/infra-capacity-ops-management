@@ -109,7 +109,8 @@ def to_config(row: DataSource):
         return VCenterConfig(key=row.key, name=row.name, host=row.host, port=row.port, username=row.username or "",
                              password=_secret(row, "password_enc"), verify_ssl=bool(row.verify_ssl), demo=bool(row.demo),
                              ca_pem=row.ca_pem or "", origin="ui",
-                             timeout=_positive_int(_opts(row).get("timeout")), platform=KIND_PLATFORM[row.kind])
+                             timeout=_positive_int(_opts(row).get("timeout")), platform=KIND_PLATFORM[row.kind],
+                             agent=bool(_opts(row).get("guestAgent")))
     o = _opts(row)
     return NetBackupConfig(key=row.key, name=row.name, host=row.host, port=row.port,
                            api_key=_secret(row, "api_key_enc"), username=row.username or "",
@@ -374,6 +375,7 @@ def apply_input(row: DataSource, data: Dict[str, Any], creating: bool) -> None:
             raise SourceError("Token ID dạng user@realm!tên-token, vd ico@pve!monitor.")
         if not row.demo and not (row.username and row.password_enc):
             raise SourceError("Cần Token ID và Secret của API token Proxmox (role PVEAuditor).")
+        row.options = json.dumps({**_opts(row), "guestAgent": bool(data.get("guestAgent"))})
     elif kind == "nutanix":
         row.api_key_enc = None
         if not row.demo and not (row.username and row.password_enc):
@@ -409,7 +411,7 @@ def public(row: DataSource) -> Dict[str, Any]:
         "timeout": o.get("timeout"), "clientName": o.get("clientName"), "apiPath": o.get("apiPath"),
         "serialColumn": o.get("serialColumn"), "macColumn": o.get("macColumn"), "updatedBy": row.updated_by,
         "templates": o.get("templates"), "backfillFrom": o.get("backfillFrom"), "ratePerMin": o.get("ratePerMin"),
-        "intervalMinutes": o.get("intervalMinutes"),
+        "intervalMinutes": o.get("intervalMinutes"), "guestAgent": bool(o.get("guestAgent")),
         "updatedAt": row.updated_at.isoformat() + "Z" if row.updated_at else None,
         "lastTest": {"at": row.last_test_at.isoformat() + "Z", "ok": row.last_test_ok, "message": row.last_test_message}
         if row.last_test_at else None,

@@ -63,7 +63,9 @@ def _enrich_activity(db: Session, vcenter_key: str, vm_rows: List[Dict[str, Any]
     by_name: Dict[str, Any] = {}
     if run_ids:
         rows = (db.query(VmSnapshot.vm, VmSnapshot.instance_uuid, VmSnapshot.captured_at, VmSnapshot.is_powered_on,
-                         VmSnapshot.cpu_usage_pct_raw, VmSnapshot.last_activity_days, VmSnapshot.power_off_days)
+                         VmSnapshot.cpu_usage_pct_raw, VmSnapshot.last_activity_days, VmSnapshot.power_off_days,
+                         VmSnapshot.ip_address, VmSnapshot.tools_guest_full_name, VmSnapshot.tools_guest_family,
+                         VmSnapshot.tools_status, VmSnapshot.guest_hostname)
                 .filter(VmSnapshot.run_id.in_(run_ids)).all())
         for r in rows:
             for index, key in ((by_uuid, r.instance_uuid), (by_name, r.vm)):
@@ -88,6 +90,9 @@ def _enrich_activity(db: Session, vcenter_key: str, vm_rows: List[Dict[str, Any]
 
     for v in vm_rows:
         p = previous_of(v)
+        if v.get("agentStale") and p is not None:       # Proxmox guest agent not read this round: keep the last reading
+            v.update(ipAddress=p.ip_address, toolsGuestFullName=p.tools_guest_full_name, toolsGuestFamily=p.tools_guest_family,
+                     toolsStatus=p.tools_status, guestHostname=p.guest_hostname)
         if v.get("isPoweredOn"):
             cpu = v.get("cpuUsagePctRaw")
             if cpu is not None and cpu >= IDLE_CPU_PCT:

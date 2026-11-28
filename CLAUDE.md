@@ -36,7 +36,7 @@ VCENTER_1_DEMO=true NETBACKUP_1_DEMO=true ...
 | Khu vực | File chính |
 |---|---|
 | Thu thập vCenter | `backend/app/vcenter/client.py`, `vcenter/demo_generator.py` |
-| Proxmox VE / Nutanix AHV | `backend/app/hypervisors/` (`proxmox.py` API token, `nutanix.py` Prism Element v2.0, chỉ GET qua `storage/http.py::JsonClient`); cùng dạng dòng host / VM / extras với vCenter, lưu như vCenter (`VCenterConfig.platform`, kind `proxmox` / `nutanix` trong `sources.py`, rẽ nhánh ở `scheduler._sync_vcenter_locked`); `platform` trên dòng host (`data_access`), license VMware bỏ qua host không phải VMware (`licensing/assess.py`) |
+| Proxmox VE / Nutanix AHV | `backend/app/hypervisors/` (`proxmox.py` API token, `nutanix.py` Prism Element v2.0, chỉ GET qua `storage/http.py::JsonClient`); cùng dạng dòng host / VM / extras với vCenter (Proxmox: IP / HĐH qua guest agent, opt-in `options.guestAgent`, `proxmox.enrich`, giữ giá trị cũ ở `scheduler._enrich_activity`), lưu như vCenter (`VCenterConfig.platform`, kind `proxmox` / `nutanix` trong `sources.py`, rẽ nhánh ở `scheduler._sync_vcenter_locked`); `platform` trên dòng host (`data_access`), license VMware bỏ qua host không phải VMware (`licensing/assess.py`) |
 | Thu thập NetBackup | `backend/app/backup/client.py`, `collector.py`, `status_codes.py`, `analysis.py`, `demo_generator.py` |
 | Lịch poll | `backend/app/collectors/scheduler.py` (thread pool, mỗi nguồn 1 DB session); job nền chỉ chạy ở pod leader (`leader.py`, advisory lock PostgreSQL; khoá theo nguồn giữa các pod) |
 | Sức khoẻ hạ tầng | `backend/app/vcenter/extras.py` (datastore, snapshot, alarm, sức khoẻ host — cùng phiên vCenter), `infra.py` (trạng thái + mức + dự báo đầy), `metrics.py` (chuỗi thời gian thô → giờ → ngày), `alert_rules.py` (Cài đặt → Cảnh báo) + `ops_alerts.py`, `routers/infra.py`, `frontend/js/views/infra.js` |
@@ -90,6 +90,7 @@ VCENTER_1_DEMO=true NETBACKUP_1_DEMO=true ...
 
 1. **vCenter, Proxmox VE, Nutanix, NetBackup, storage (Pure / NetApp), Dell OME, GestióIP, ServiceDesk Plus và Sophos Central chỉ được ĐỌC.** Không bao giờ gọi API làm thay đổi hạ tầng
    (power, reconfigure, snapshot, xoá, POST/PUT/DELETE tới NetBackup / Pure ngoài `/login` `/logout`; ONTAP chỉ GET —
+   Proxmox VE chỉ GET, đọc guest agent chỉ bằng `GET …/qemu/{vmid}/agent/{network-get-interfaces,get-osinfo,get-host-name}` và `GET …/lxc/{vmid}/interfaces` (`hypervisors/proxmox.py::AGENT_PATHS`, whitelist ở `ProxmoxClient.get`); cấm mọi lệnh agent khác (`exec`, `file-read`, `file-write`, `set-user-password`, `shutdown`, `fsfreeze-*`…) và mọi POST / PUT / DELETE;
    `storage/http.py::JsonClient` chặn sẵn; OME chỉ GET, ngoại lệ duy nhất là phiên `POST /api/SessionService/Sessions` và
    `DELETE /api/SessionService/Sessions('<id>')` — `hardware/ome.py::allow`, cấm acknowledge alert / job / firmware / power;
    GestióIP nhận cả lệnh ghi qua GET nên chặn theo `request_type` — chỉ các loại đọc trong `ipam/gestioip.py::READ_REQUEST_TYPES`;

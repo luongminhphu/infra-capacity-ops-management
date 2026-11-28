@@ -95,7 +95,7 @@ class JsonClient:
             return StorageError({401: f"{host} từ chối xác thực (401) — kiểm tra API token / user + mật khẩu chỉ đọc.",
                                  403: f"Tài khoản không có quyền đọc {p} (403) — gán role chỉ đọc đủ quyền xem.",
                                  404: f"Không có API {p} (404) — kiểm tra phiên bản {self.api_hint} hỗ trợ REST."}
-                                .get(exc.code, f"Lỗi API {exc.code} tại {p}."))
+                                .get(exc.code, f"Lỗi API {exc.code} tại {p}."), status=exc.code)
         if isinstance(exc, urllib.error.URLError):
             if isinstance(exc.reason, ssl.SSLCertVerificationError):
                 return StorageError(f"Chứng chỉ của {self.cfg.host} không được tin cậy ({exc.reason.verify_message}) — dán CA, "

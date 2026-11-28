@@ -24,7 +24,7 @@ const SRC_DEFAULTS = {
     passLabel: 'Client Secret', userHint: 'Service Principal Read-Only', hostHint: 'api.central.sophos.com' },
 };
 /* Which credential fields each kind uses: user + password, API key / token, NetBackup-only fields. */
-const SRC_FIELDS = { vcenter: ['up'], proxmox: ['up'], nutanix: ['up'], netbackup: ['up', 'key', 'nbu'], pure: ['key'], netapp: ['up'], ome: ['up'], gestioip: ['up', 'ipam'], sdp: ['key', 'sdp'], sophos: ['up'] };
+const SRC_FIELDS = { vcenter: ['up'], proxmox: ['up', 'pve'], nutanix: ['up'], netbackup: ['up', 'key', 'nbu'], pure: ['key'], netapp: ['up'], ome: ['up'], gestioip: ['up', 'ipam'], sdp: ['key', 'sdp'], sophos: ['up'] };
 
 function srcSetStatus(msg, isErr) { uiSetStatus('#srcStatus', msg, isErr ? 'error' : ''); }
 
@@ -148,6 +148,7 @@ function srcFormPayload() {
     password: $('#srcPassword').value, verifySsl: $('#srcVerify').checked, caPem: $('#srcCaPem').value,
     demo: $('#srcDemo').checked,
   };
+  if (kind === 'proxmox') p.guestAgent = $('#srcGuestAgent').checked;
   if (kind === 'pure') p.apiKey = $('#srcApiKey').value;
   if (kind === 'sdp') {
     Object.assign(p, { apiKey: $('#srcApiKey').value, templates: $('#srcSdpTemplates').value, backfillFrom: $('#srcSdpFrom').value,
@@ -179,6 +180,7 @@ function openSourceDialog(kind, item) {
   const fields = SRC_FIELDS[kind] || ['up'];
   $$('#srcDialog .src-nbu').forEach(el => el.classList.toggle('hidden', !fields.includes('nbu')));
   $$('#srcDialog .src-ipam').forEach(el => el.classList.toggle('hidden', !fields.includes('ipam')));
+  $$('#srcDialog .src-pve').forEach(el => el.classList.toggle('hidden', !fields.includes('pve')));
   $$('#srcDialog .src-sdp').forEach(el => el.classList.toggle('hidden', !fields.includes('sdp')));
   $$('#srcDialog .src-up').forEach(el => el.classList.toggle('hidden', !fields.includes('up')));
   $$('#srcDialog .src-key').forEach(el => el.classList.toggle('hidden', !fields.includes('key')));
@@ -211,6 +213,7 @@ function openSourceDialog(kind, item) {
   $('#srcSdpFrom').value = v.backfillFrom || '2025-10-01';
   $('#srcSdpRate').value = v.ratePerMin || '';
   $('#srcSdpEvery').value = v.intervalMinutes || '';
+  $('#srcGuestAgent').checked = !!v.guestAgent;
   $('#srcVerify').checked = !!v.verifySsl;
   $('#srcCaPem').value = v.caPem || '';
   $('.src-ca').classList.toggle('hidden', !v.verifySsl);

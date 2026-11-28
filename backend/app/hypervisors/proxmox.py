@@ -4,6 +4,13 @@ Authentication: an API token — header `Authorization: PVEAPIToken=<user>@<real
 holds the built-in role **PVEAuditor** on path `/` (read-only); "Privilege Separation" may stay on. No ticket
 login (POST) is ever made: every call is a GET.
 
+Guest agent (opt-in per source, off by default): IP / OS / hostname of running QEMU VMs through
+`GET …/qemu/{vmid}/agent/{network-get-interfaces,get-osinfo,get-host-name}` and, always, the IP of running LXC
+containers through `GET …/lxc/{vmid}/interfaces` (`VM.Audit`). The agent calls need an extra privilege on `/vms`:
+PVE 9+ `VM.GuestAgent.Audit` (read-only agent commands); PVE <= 8 only `VM.Monitor`, which ALSO allows running commands
+inside the guest — grant it knowingly. Every other agent command (exec, file-read / file-write, set-user-password,
+shutdown, fsfreeze…) is refused in `ProxmoxClient.get`, the single choke point that whitelists every path.
+
 Reads, all in one pass per poll:
   /version                              product version (connection test)
   /cluster/status                       cluster name (single-node install: the source name)
@@ -12,28 +19,49 @@ Reads, all in one pass per poll:
   /cluster/resources?type=vm            every QEMU VM and LXC container (one call, no per-VM request)
   /cluster/resources?type=storage       storages (shared ones once, local ones per node)
 """
+import dataclasses
+import ipaddress
 import logging
 import re
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor, wait
 from typing import Any, Dict, List, Optional, Tuple
 
+from ..config import get_settings
+from ..shared.identity import ip_for_identity, norm_mac
 from ..storage import StorageError
 from ..storage.http import JsonClient
+from ..vcenter.client import MAX_IPS_PER_NIC, MAX_NICS
 from . import GIB, health_row, http_view, num
 
 logger = logging.getLogger(__name__)
 TOKEN_ID = re.compile(r"^[^@\s!]+@[^@\s!]+![A-Za-z0-9_.-]+$")
+AGENT_PATHS = ("network-get-interfaces", "get-osinfo", "get-host-name")     # the only QEMU agent commands ever sent
+AGENT_TIMEOUT = 10          # seconds per agent call (the budget is checked before each one)
+AGENT_THREADS = 8
+_N = r"/nodes/[A-Za-z0-9-]+"
+_ALLOWED = tuple(re.compile(x) for x in (
+    r"/version", r"/cluster/status", r"/nodes", r"/cluster/resources", _N + r"/status",
+    _N + r"/qemu/\d+/agent/(?:" + "|".join(AGENT_PATHS) + ")", _N + r"/lxc/\d+/interfaces"))
 
 
 class ProxmoxClient:
-    def __init__(self, cfg):
+    def __init__(self, cfg, timeout: Optional[int] = None):
         token_id = (cfg.username or "").strip()
         if not TOKEN_ID.match(token_id) or not cfg.password:
             raise StorageError("Cần API token Proxmox: Token ID dạng user@realm!tên-token và Secret của token.")
-        self.http = JsonClient(http_view(cfg), f"https://{cfg.host}:{cfg.port}/api2/json", product="Proxmox VE",
-                               api_hint="Proxmox VE (6.2+)")
+        view = http_view(cfg)
+        if timeout:
+            view = dataclasses.replace(view, timeout=timeout)
+        # allow → False: no POST of any kind (the API token needs no login); retries off for the short agent client
+        self.http = JsonClient(view, f"https://{cfg.host}:{cfg.port}/api2/json", product="Proxmox VE",
+                               api_hint="Proxmox VE (6.2+)", allow=lambda m, p: False, retries=not timeout)
         self.http.headers["Authorization"] = f"PVEAPIToken={token_id}={cfg.password}"
 
     def get(self, path: str, params: Optional[Dict[str, Any]] = None) -> Any:
+        if not any(r.fullmatch(path) for r in _ALLOWED):          # rule 1: read-only whitelist, nothing else leaves
+            raise StorageError(f"Chặn lời gọi GET {path.split('?')[0]}: ICO chỉ đọc các đường dẫn đã khai báo của Proxmox VE.")
         body, _ = self.http.request("GET", path, params)
         return (body or {}).get("data")
 
@@ -43,6 +71,119 @@ def _cluster_name(status: List[Dict[str, Any]], fallback: str) -> str:
         if s.get("type") == "cluster" and s.get("name"):
             return str(s["name"])
     return fallback
+
+
+def _skip_nic(name: Any) -> bool:
+    n = str(name or "").lower()
+    return n == "lo" or n.startswith("loopback")
+
+
+def _nics(rows: List[Tuple[Any, Any, List[Any]]]) -> Dict[str, Any]:
+    """[(name, mac, raw ips)] → {ipAddress, nics} like vcenter vm_nics; ipAddress = first IPv4, else first IPv6."""
+    nics = []
+    for name, mac, raw in rows[:MAX_NICS]:
+        if _skip_nic(name):
+            continue
+        ips = list(dict.fromkeys(i for i in (ip_for_identity(str(x).split("/")[0]) for x in raw) if i))[:MAX_IPS_PER_NIC]
+        mac = norm_mac(mac)
+        if mac or ips:
+            nics.append({"nic": str(name or "")[:64] or None, "mac": mac, "ips": ips})
+    ips = [i for n in nics for i in n["ips"]]
+    first = next((i for i in ips if ipaddress.ip_address(i).version == 4), None) or (ips[0] if ips else None)
+    return {"ipAddress": first, "nics": nics}
+
+
+def parse_agent_net(payload: Any) -> Dict[str, Any]:
+    """network-get-interfaces `data` ({"result": [{name, hardware-address, ip-addresses: [{ip-address}]}]})."""
+    res = (payload or {}).get("result") if isinstance(payload, dict) else None
+    return _nics([(i.get("name"), i.get("hardware-address"), [a.get("ip-address") for a in i.get("ip-addresses") or []])
+                  for i in res or [] if isinstance(i, dict)])
+
+
+def parse_lxc_net(payload: Any) -> Dict[str, Any]:
+    """lxc/{vmid}/interfaces `data` ([{name, hwaddr, inet: "10.0.0.5/24", inet6}])."""
+    return _nics([(i.get("name"), i.get("hwaddr"), [i.get("inet"), i.get("inet6")])
+                  for i in payload or [] if isinstance(i, dict)])
+
+
+def parse_agent_os(payload: Any) -> Dict[str, Any]:
+    """get-osinfo `data` → fields os_classify reads (VMware-Tools shaped, C-143); guestId / guestFullName stay as they are."""
+    r = (payload or {}).get("result") if isinstance(payload, dict) else None
+    if not isinstance(r, dict) or not (r.get("id") or r.get("pretty-name") or r.get("name")):
+        return {}
+    name = str(r.get("pretty-name") or " ".join(str(x) for x in (r.get("name"), r.get("version")) if x) or "").strip()
+    return {"toolsStatus": "guestToolsRunning", "toolsGuestFullName": name[:255] or None,
+            "toolsGuestFamily": "windowsGuest" if r.get("id") == "mswindows" else "linuxGuest"}
+
+
+def parse_agent_hostname(payload: Any) -> Optional[str]:
+    r = (payload or {}).get("result") if isinstance(payload, dict) else None
+    return (str(r.get("host-name") or "").strip()[:255] or None) if isinstance(r, dict) else None
+
+
+def _outcome(exc: StorageError) -> str:
+    """denied (403) | missing (agent not running / no such API) | stale (timeout, busy node: keep the last reading)."""
+    return "denied" if exc.status == 403 else "missing" if exc.status in (404, 500, 501, 595) else "stale"
+
+
+def _read_vm(c, v: Dict[str, Any], deadline: float, denied: threading.Event) -> Tuple[str, Dict[str, Any]]:
+    """One running VM → (outcome, fields). The deadline is checked before EACH call; a failed network read skips the rest."""
+    kind, vmid = str(v["instanceUuid"]).split("/")
+    base = f"/nodes/{v['host']}/{kind}/{int(vmid)}"
+    if kind == "qemu" and denied.is_set():
+        return "cut", {}
+    out: Dict[str, Any] = {}
+    cmds = [("/lxc_if", f"{base}/interfaces", parse_lxc_net)] if kind == "lxc" else [
+        (k, f"{base}/agent/{k}", f) for k, f in (("network-get-interfaces", parse_agent_net), ("get-osinfo", parse_agent_os),
+                                                 ("get-host-name", lambda p: {"guestHostname": parse_agent_hostname(p)}))]
+    for i, (_, path, parse_fn) in enumerate(cmds):
+        if time.monotonic() >= deadline:
+            return ("cut", {}) if i == 0 else ("ok", out)
+        try:
+            out.update(parse_fn(c.get(path)))
+        except StorageError as exc:
+            res = _outcome(exc)
+            if i == 0:
+                if res == "denied" and kind == "qemu":
+                    denied.set()
+                return (res if kind == "qemu" or res != "denied" else "stale"), {}
+    return "ok", out
+
+
+def enrich(c, vms: List[Dict[str, Any]], agent: bool, max_vms: int, budget: float, turn: int = 0) -> Dict[str, Any]:
+    """Fill IP / NICs / OS / hostname of running VMs in place (LXC always, QEMU when `agent`). A VM that could not be
+    read THIS round (budget, timeout, busy agent — not "no agent") gets `agentStale` so the scheduler keeps its previous
+    values. Never raises: any failure of a per-VM call only costs that VM."""
+    todo = [v for v in vms if v.get("isPoweredOn") and (agent or str(v["instanceUuid"]).startswith("lxc/"))]
+    stats = {"read": 0, "missing": 0, "cut": 0, "denied": False}
+    if not todo:
+        return stats
+    k = turn % len(todo)
+    todo = todo[k:] + todo[:k]                              # rotate: the part a budget cuts off is not always the same
+    stats["cut"] = max(0, len(todo) - max_vms)
+    for v in todo[max_vms:]:
+        v["agentStale"] = True
+    todo = todo[:max_vms]
+    denied = threading.Event()
+    deadline = time.monotonic() + budget
+    pool = ThreadPoolExecutor(max_workers=AGENT_THREADS)
+    futures = {pool.submit(_read_vm, c, v, deadline, denied): v for v in todo}
+    done, _ = wait(futures, timeout=budget + AGENT_TIMEOUT)
+    pool.shutdown(wait=False, cancel_futures=True)
+    for f, v in futures.items():
+        res, fields = f.result() if f in done and not f.exception() else ("stale", {})
+        if res == "ok":
+            v.update(fields)
+            stats["read"] += 1
+        elif res == "missing":
+            stats["missing"] += 1
+        else:
+            v["agentStale"] = True
+            stats["cut"] += 1
+    stats["denied"] = denied.is_set()
+    if stats["denied"]:
+        logger.warning("Proxmox guest agent: token lacks the agent read privilege (VM.GuestAgent.Audit / VM.Monitor)")
+    return stats
 
 
 def parse(cluster: str, nodes: List[Dict[str, Any]], node_status: Dict[str, Dict[str, Any]],
@@ -129,7 +270,11 @@ def collect(cfg) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, 
                 logger.warning("Proxmox %s: status of node %s unreadable", cfg.key, n.get("node"), exc_info=True)
     resources = c.get("/cluster/resources", {"type": "vm"}) or []
     storages = c.get("/cluster/resources", {"type": "storage"}) or []
-    return parse(cluster, nodes, status, resources, storages)
+    hosts, vms, extras = parse(cluster, nodes, status, resources, storages)
+    st = get_settings()
+    extras["agent"] = enrich(ProxmoxClient(cfg, timeout=AGENT_TIMEOUT), vms, bool(getattr(cfg, "agent", False)),
+                             st.proxmox_agent_max_vms, st.proxmox_agent_budget_seconds, int(time.time() // 60))
+    return hosts, vms, extras
 
 
 def test(cfg) -> str:
@@ -137,5 +282,18 @@ def test(cfg) -> str:
     v = c.get("/version") or {}
     nodes = c.get("/nodes") or []
     cluster = _cluster_name(c.get("/cluster/status") or [], cfg.name)
-    return (f"Kết nối thành công: Proxmox VE {v.get('version', '?')} · cụm {cluster} · "
-            f"{sum(1 for n in nodes if n.get('status') == 'online')}/{len(nodes)} node online.")
+    msg = (f"Kết nối thành công: Proxmox VE {v.get('version', '?')} · cụm {cluster} · "
+           f"{sum(1 for n in nodes if n.get('status') == 'online')}/{len(nodes)} node online.")
+    if not getattr(cfg, "agent", False):
+        return msg
+    sample = next((r for r in c.get("/cluster/resources", {"type": "vm"}) or []
+                   if r.get("type") == "qemu" and r.get("status") == "running" and not int(num(r.get("template")))), None)
+    if sample is None:
+        return msg + " Guest agent: chưa có VM QEMU đang chạy để thử."
+    try:
+        ProxmoxClient(cfg, timeout=AGENT_TIMEOUT).get(f"/nodes/{sample['node']}/qemu/{int(sample['vmid'])}/agent/get-host-name")
+        return msg + " Guest agent: đọc được."
+    except StorageError as exc:
+        why = {"denied": "thiếu quyền đọc guest agent (PVE 9+: VM.GuestAgent.Audit; PVE ≤ 8: VM.Monitor, cho phép cả chạy lệnh trong guest)",
+               "missing": "VM mẫu không chạy QEMU guest agent"}.get(_outcome(exc), "không đọc được VM mẫu")
+        return f"{msg} Guest agent: {why}."
