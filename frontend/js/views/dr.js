@@ -30,6 +30,19 @@ function drSystemRow(s) {
     <td class="wrap">${esc(s.reasons.join('; ') || '—')}</td></tr>`;
 }
 
+/* Verdict: worst level over systems and VCSA; the sentence counts what the KPI strip does not say together. */
+function drVerdict(d) {
+  const s = d.summary, lv = d.systems.concat(d.vcsa).reduce((w, r) => uiWorst(w, r.level), 'ok');
+  const meta = `${fmtInt(s.systems)} hệ thống · ${fmtInt(s.critical)} mức 1–2`;
+  if (lv === 'ok') return uiVerdict('ok', meta, 'Mọi hệ thống mức 1–2 đủ bản khôi phục, bản immutable và diễn tập còn hạn.', [], 'Kết luận khôi phục và DR');
+  const parts = [[s.drillDue, 'hệ thống mức 1–2 quá hạn hoặc chưa diễn tập khôi phục'], [s.noImmutable, 'hệ thống thiếu bản immutable'], [s.vcsaIssues, 'VCSA có vấn đề']]
+    .filter(([n]) => n).map(([n, t]) => `${fmtInt(n)} ${t}`);
+  const worst = d.systems.filter(x => x.level === lv).slice(0, 3).map(x => `${x.code}: ${x.reasons[0] || 'cần rà soát'}`);
+  const overRpo = d.systems.reduce((n, x) => n + (x.overRpo || 0), 0);
+  const points = [...worst, ...(overRpo ? [`${fmtInt(overRpo)} VM quá RPO.`] : [])];
+  return uiVerdict(lv, meta, parts.length ? `${parts.join(', ')}.` : 'Có hệ thống chưa đạt RPO hoặc bản khôi phục — xem bảng theo hệ thống.', points, 'Kết luận khôi phục và DR');
+}
+
 function drRender(mount) {
   const d = drState.data, s = d.summary, admin = uiIsAdmin(), q = drState.q.toLowerCase();
   const systems = d.systems.filter(x => !q || [x.code, x.name].some(v => v.toLowerCase().includes(q)));
@@ -46,7 +59,7 @@ function drRender(mount) {
       <td>${uiSystemLink(x.id, `${x.code} — ${x.name}`)}</td><td class="num">${esc(x.criticality)}</td><td>${x.lastDrill ? drDate(x.lastDrill.on) : 'Chưa diễn tập'}</td>
       <td>${!x.lastDrill ? 'Ngay' : drDate(x.drillDue)}<span class="muted-sub">${!x.lastDrill ? '' : x.drillDaysLeft < 0 ? `quá ${uiNumber(-x.drillDaysLeft)} ngày` : `còn ${uiNumber(x.drillDaysLeft)} ngày`}</span></td></tr>`).join('');
   const sysOpt = d.systems.map(x => `<option value="${esc(x.id)}">${esc(`${x.code} — ${x.name}`)}</option>`).join('');
-  mount.innerHTML = `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Khôi phục &amp; DR</div>
+  mount.innerHTML = `${drVerdict(d)}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Khôi phục &amp; DR</div>
       <p class="panel-sub">RPO theo mức quan trọng của hệ thống (${[1, 2, 3, 4].map(k => `mức ${k}: ${uiNumber(d.rpo[k])} giờ`).join(', ')} — sửa ở Cài đặt → Ngưỡng backup),
         bản backup khôi phục được trong catalog NetBackup 8 ngày gần nhất và bản trên storage immutable (WORM), diễn tập khôi phục (mức 1–2: tối thiểu 12 tháng / lần),
         sức khoẻ và backup của VCSA.</p></div>

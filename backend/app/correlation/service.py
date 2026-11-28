@@ -164,6 +164,14 @@ def _rank(lv: str) -> int:
     return LEVEL_RANK.get(lv, 9)                      # info (not a status level) sorts last
 
 
+def _top_rule(opened) -> Optional[Dict[str, Any]]:
+    """Rule with the most open findings (verdict sentence of the page)."""
+    from collections import Counter
+    from .rules import RULES
+    top = Counter(o.rule for o in opened).most_common(1)
+    return {"rule": top[0][0], "label": RULES[top[0][0]].label if top[0][0] in RULES else top[0][0], "count": top[0][1]} if top else None
+
+
 def findings_query(db: Session, spend_ok: bool, osc=None, rule: Optional[str] = None, level: Optional[str] = None,
                    state: Optional[str] = "open", q: Optional[str] = None, ci_id: Optional[int] = None):
     from ..shared.text import like_pattern
@@ -335,7 +343,8 @@ def devices(db: Session, spend_ok: bool, osc=None, q: Optional[str] = None, miss
     rows.sort(key=lambda r: (min((_rank(x["level"]) for x in r["findings"]), default=9), r["serial"]))
     kpi.update({"completePct": round(kpi["complete"] * 100 / kpi["running"], 1) if kpi["running"] and has_asset else None,
                 "findingsOpen": len(opened), "findingsCrit": sum(1 for o in opened if o.level == "crit"),
-                "ipConflicts": sum(1 for o in opened if o.rule == "I01")})
+                "findingsBad": sum(1 for o in opened if o.level == "bad"),
+                "ipConflicts": sum(1 for o in opened if o.rule == "I01"), "topRule": _top_rule(opened)})
     return {"kpi": kpi, "families": [f for f in MATRIX_FAMILIES if spend_ok or f != "finance"],
             "familyLabels": FAMILY_LABELS, "items": rows[offset:offset + limit], "total": len(rows), "offset": offset,
             "hasMore": offset + limit < len(rows)}

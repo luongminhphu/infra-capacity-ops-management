@@ -25,6 +25,20 @@ function ctMatch(r) {
   return !q || [r.name, r.cluster, r.host, r.ip, r.vcenterKey].some(v => String(v || '').toLowerCase().includes(q));
 }
 
+/* Verdict: VMs / hosts over a threshold, the worst cluster and the highest CPU ready. */
+function ctVerdict(d) {
+  const s = d.summary, hot = s.hotVms + s.hotHosts;
+  const lv = d.vms.concat(d.hosts, d.clusters).reduce((w, r) => uiWorst(w, r.level), 'ok');
+  const meta = `${fmtInt(s.vms)} VM · ${fmtInt(s.hosts)} host đã đo`;
+  if (!hot && lv === 'ok') return uiVerdict('ok', meta, 'Không VM hay host nào đang nghẽn.', [], 'Kết luận nghẽn tài nguyên');
+  const top = d.vms.filter(r => r.readyPct !== null).sort((a, b) => b.readyPct - a.readyPct)[0];
+  const cl = d.clusters.filter(c => c.level !== 'ok').sort((a, b) => b.sharePct - a.sharePct)[0];
+  const points = [];
+  if (top) points.push(`CPU ready cao nhất ${ctN(top.readyPct)}% ở ${top.name} (${top.ip || 'không có IP'}), cluster ${top.cluster || '—'}.`);
+  if (cl) points.push(`Cluster ${cl.cluster}: ${fmtInt(cl.hot)} / ${fmtInt(cl.vms)} VM nghẽn (${ctN(cl.sharePct)}%).`);
+  return uiVerdict(lv, meta, `${fmtInt(s.hotVms)} VM và ${fmtInt(s.hotHosts)} host đang nghẽn — xem cluster có tỷ lệ VM nghẽn cao nhất trước.`, points, 'Kết luận nghẽn tài nguyên');
+}
+
 function ctRender(mount) {
   const d = ctnState.data, s = d.summary, t = d.thresholds;
   const vms = d.vms.filter(ctMatch);
@@ -39,7 +53,7 @@ function ctRender(mount) {
   const clRows = d.clusters.filter(c => !ctnState.q || c.cluster.toLowerCase().includes(ctnState.q.toLowerCase())).map(c => `<tr>
       <td>${CT_LV(c.level)}</td><td>${uiEntityLink('cluster', c.cluster, c.vcenterKey)}<span class="muted-sub">${esc(c.vcenterKey)}</span></td>
       <td class="num">${uiNumber(c.hot)} / ${uiNumber(c.vms)}</td><td class="num">${uiNumber(c.sharePct, 1)}%</td><td class="num">${uiNumber(c.readyAvg, 2)}%</td></tr>`).join('');
-  mount.innerHTML = `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Nghẽn tài nguyên</div>
+  mount.innerHTML = `${ctVerdict(d)}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Nghẽn tài nguyên</div>
       <p class="panel-sub">Đọc từ vCenter mỗi lần đồng bộ (trung bình 15 phút gần nhất, chỉ đọc). Ngưỡng: CPU ready ≥ ${uiNumber(t.ready[0])}% theo dõi, ≥ ${uiNumber(t.ready[1])}% cảnh báo;
         co-stop ≥ ${uiNumber(t.costop[0])}%; độ trễ disk ≥ ${uiNumber(t.latency[0])} / ${uiNumber(t.latency[1])} ms; balloon / swap kéo dài ≥ ${uiNumber(t.sustained)} lần đồng bộ;
         cluster có ≥ ${uiNumber(t.clusterSharePct)}% VM nghẽn là cảnh báo. Khác % ngưỡng overcommit ở tab Capacity (cấp phát).</p></div></div>

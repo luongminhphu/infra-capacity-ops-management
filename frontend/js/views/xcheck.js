@@ -117,6 +117,16 @@ async function renderXcheckView(only) {
   } catch (err) { mount.innerHTML = uiError(err.message); }
 }
 
+/* Verdict from the unfiltered KPI (the list below follows the filters): level by worst open finding, the rule with the most. */
+function xcVerdict(k) {
+  const lv = k.findingsCrit ? 'crit' : k.findingsBad ? 'bad' : k.findingsOpen ? 'warn' : 'ok';
+  if (lv === 'ok') return uiVerdict('ok', `${fmtInt(k.devices)} thiết bị`, 'Các nguồn khớp nhau, không có phát hiện đối soát nào đang mở.', [], 'Kết luận đối soát');
+  const hi = k.findingsCrit + k.findingsBad;
+  return uiVerdict(lv, `${fmtInt(k.devices)} thiết bị`, `${fmtInt(k.findingsOpen)} phát hiện đối soát đang mở${hi ? `, ${fmtInt(hi)} ở mức cảnh báo trở lên` : ''}.`,
+    [...(k.topRule ? [`Nhiều nhất: ${k.topRule.label} (${fmtInt(k.topRule.count)} mục) — lọc ở tab Phát hiện.`] : []),
+    ...(k.ipConflicts ? [`${fmtInt(k.ipConflicts)} IP đang trùng giữa các máy (quy tắc I01).`] : [])], 'Kết luận đối soát');
+}
+
 function xcDraw(mount, dev, fnd) {
   const k = dev.kpi;
   const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
@@ -127,6 +137,7 @@ function xcDraw(mount, dev, fnd) {
       <td class="wrap">${r.findings.slice(0, 4).map(x => `${xcLevel(x.level)} <span class="mono">${esc(x.code)}</span>`).join('<br>') || '—'}</td></tr>`).join('');
   const tabs = [['devices', `Thiết bị (${fmtInt(dev.total)})`], ['findings', `Phát hiện (${fmtInt(fnd.total)})`]];
   mount.innerHTML = `${dev.ownerScope ? uiNote(dev.ownerScope) : ''}
+    ${xcVerdict(k)}
     ${uiKpiStrip([
       { label: 'Thiết bị', value: uiNumber(k.devices), sub: `${uiNumber(k.running)} đang chạy` },
       { label: 'Đủ 3 mảnh', value: k.completePct == null ? '—' : `${uiNumber(k.completePct)} %`,

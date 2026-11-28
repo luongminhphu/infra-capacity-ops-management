@@ -35,6 +35,20 @@ function lcObj(r) {
   return `${link}<span class="muted-sub">${esc(r.productLabel)} · ${esc(r.vcenterKey)}${r.cluster ? ' · ' + esc(r.cluster) : ''}</span>`;
 }
 
+/* Verdict: worst of the three blocks; the sentence names the biggest problems (EoGS, overdue VMSA, certificates). */
+function lcVerdict(s) {
+  const bad = (k) => s[k].crit + s[k].bad;
+  const lv = ['crit', 'bad', 'warn'].find(l => s.lifecycle[l] || s.vmsa[l] || s.certs[l]) || 'ok';
+  const parts = [[bad('lifecycle'), 'host / vCenter hết hoặc sắp hết hỗ trợ chung'], [s.vmsaOverdue, 'VMSA quá hạn vá'], [bad('certs'), 'chứng chỉ hết hạn trong 60 ngày']]
+    .filter(([n]) => n).map(([n, t]) => `${fmtInt(n)} ${t}`);
+  if (lv === 'ok') return uiVerdict('ok', 'Phiên bản · VMSA · chứng chỉ', 'Không có phiên bản hết hỗ trợ hay VMSA quá hạn.', [], 'Kết luận vòng đời');
+  const points = [];
+  if (s.oldestExposedDays !== null && s.vmsaOverdue) points.push(`VMSA cũ nhất đã phơi nhiễm ${fmtInt(s.oldestExposedDays)} ngày.`);
+  if (s.noLine) points.push(`${fmtInt(s.noLine)} đối tượng chưa có dòng phiên bản trong bảng EoGS — bổ sung bảng để tính hạn.`);
+  if (s.certs.na) points.push(`${fmtInt(s.certs.na)} chứng chỉ chưa đọc được.`);
+  return uiVerdict(lv, 'Phiên bản · VMSA · chứng chỉ', parts.length ? `${parts.join(', ')}.` : 'Có mục cần theo dõi: hỗ trợ sắp hết hoặc chứng chỉ sắp hết hạn trong 90 ngày.', points, 'Kết luận vòng đời');
+}
+
 function lcRender(mount) {
   const d = lcState.data, s = d.summary, admin = uiIsAdmin();
   const bad = (k) => s[k].crit + s[k].bad;
@@ -58,7 +72,7 @@ function lcRender(mount) {
   const tools = (kind, label) => admin ? `<div class="panel-toolbar">
       <button class="btn btn-ghost btn-sm" type="button" data-lc-tpl="${kind}"><i data-lucide="download"></i>File mẫu</button>
       <label class="btn btn-secondary btn-sm"><i data-lucide="upload"></i>Nhập ${label} (.xlsx)<input type="file" accept=".xlsx" data-lc-import="${kind}" hidden></label></div>` : '';
-  mount.innerHTML = `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Vòng đời &amp; bản vá</div>
+  mount.innerHTML = `${lcVerdict(s)}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Vòng đời &amp; bản vá</div>
       <p class="panel-sub">Phiên bản ESXi / vCenter so với bảng hết hỗ trợ (EoGS), bản tin bảo mật VMSA chưa vá theo build, và chứng chỉ TLS của mọi nguồn (đọc bằng TLS handshake, mỗi ngày một lần). Hai bảng EoGS / VMSA do admin nhập — ICO không tải gì từ Internet.</p></div>
       <div class="panel-toolbar">${admin ? '<button class="btn btn-ghost btn-sm" type="button" data-lc-scan><i data-lucide="refresh-cw"></i>Đọc lại chứng chỉ</button>' : ''}
         <button class="btn btn-secondary btn-sm" type="button" data-lc-dl="pdf"><i data-lucide="file-text"></i>PDF</button>

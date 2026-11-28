@@ -2,6 +2,7 @@
 
 GET /api/owner/systems            — systems the caller owns / deputises (full users: every active system)
 GET /api/owner/systems/{id}/profile — Hồ sơ hệ thống (status per module, incidents, findings) of one own system
+GET /api/owner/overview         — one status block over every system of the caller (counts, worst level)
 GET /api/owner/vms?system=<id>    — VMs of those systems; a system outside the caller's scope answers 404, the same
                                     as an unknown id (no way to tell a foreign system from a missing one).
 GET /api/owner/reviews · /api/owner/reviews/{id} · PUT /api/owner/reviews/{id}/items  — the owner's review (G3b):
@@ -58,6 +59,13 @@ def my_system_profile(system_id: int, p: OwnerPrincipal = Depends(get_owner_user
     if s is None or s.status != "active" or not p.allows(s.id):
         raise HTTPException(404, "Không có hệ thống này.")
     return profile.build(db, s.id, False)                  # owner scope never sees Opex
+
+
+@router.get("/overview")
+def my_overview(p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depends(get_db)):
+    """Status of all the systems the caller owns / deputises in one block (verdict of the portal's "Mọi hệ thống" view)."""
+    from ..owners import profile
+    return profile.overview(db, [s.id for s in _scope(db, p)])
 
 
 @router.get("/vms")

@@ -76,6 +76,30 @@ def test_profile_of_a_system(db):
     assert [v["name"] for v in p["vms"]][-1] == "core-old"                   # powered-off VMs last
 
 
+def test_overview_sums_systems_without_per_system_queries(db):
+    ids = []
+    for n in (1, 2):
+        s = System(code=f"SYS-{n}", name=f"S{n}", name_norm=f"s{n}", criticality=2, env="prod", status="active")
+        db.add(s)
+        db.flush()
+        ids.append(s.id)
+    a1, a2, off = (_ci(db, "vm", "ov-a1", powerOn=True), _ci(db, "vm", "ov-a2", powerOn=True), _ci(db, "vm", "ov-off", powerOn=False))
+    b1 = _ci(db, "vm", "ov-b1", powerOn=True)
+    client = _ci(db, "backup_client", "ov-b1")
+    db.add_all([SystemMember(ci_id=a1, system_id=ids[0], source="manual"), SystemMember(ci_id=a2, system_id=ids[0], source="manual"),
+                SystemMember(ci_id=off, system_id=ids[0], source="manual"), SystemMember(ci_id=b1, system_id=ids[1], source="manual"),
+                CiLink(from_ci=b1, to_ci=client, relation="protected_by", source="netbackup", confidence="weak", attrs="{}"),
+                IpBinding(ip="10.9.9.1", scope="default", ci_id=a1, role="guest", source="virtualization", source_key="vc1",
+                          ref="u1", first_seen=T0, last_seen=T0),
+                OpsIncident(ci_id=a2, root_ci_id=a2, group_key="ci:x", source="capacity", title="t", status="open",
+                            peak_level="warn", opened_at=T0, event_count=1)])
+    db.commit()
+    o = profile.overview(db, ids)
+    assert (o["systems"], o["vms"], o["on"], o["noBackup"], o["incidents"], o["level"]) == (2, 4, 3, 2, 1, "bad")
+    assert o["noBackupSample"] == [{"name": "ov-a1", "ip": "10.9.9.1"}, {"name": "ov-a2", "ip": None}]
+    assert profile.overview(db, [])["level"] == "ok"
+
+
 def test_empty_system_profile(db):
     s = System(code="SYS-0002", name="Trống", name_norm="trong", criticality=3, env="prod", status="active")
     db.add(s)

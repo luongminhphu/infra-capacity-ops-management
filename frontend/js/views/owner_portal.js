@@ -18,7 +18,18 @@ function showOwnerShell(user) {
 /* Monthly infrastructure cost of one of the owner's systems (showback G9e; the server only returns the owner's systems). */
 function opCost(id) {
   const g = opState.showback && opState.showback.bySystem.find(x => x.key === id);
-  return g ? uiMoney(g.total) : '—';
+  return g && g.total ? uiMoney(g.total) : `—${uiInfo('Chưa có đơn giá showback cho hệ thống này.', 'Chi phí hạ tầng')}`;
+}
+
+/* Verdict of the "Mọi hệ thống" view: what needs the owner's attention across all their systems (GET /owner/overview). */
+function opVerdict(o) {
+  const meta = `${fmtInt(o.systems)} hệ thống · ${fmtInt(o.on)} / ${fmtInt(o.vms)} VM đang bật`;
+  if (o.level === 'ok') return uiVerdict('ok', meta, 'Không có vấn đề đang mở trên hệ thống của bạn.', [], 'Kết luận hệ thống của bạn');
+  const parts = [[o.noBackup, 'VM đang bật chưa có backup'], [o.incidents, 'sự cố đang mở']].filter(([n]) => n).map(([n, t]) => `${fmtInt(n)} ${t}`);
+  const points = [];
+  if (o.noBackupSample.length) points.push(`Chưa có backup: ${o.noBackupSample.map(v => `${v.name} (${v.ip || 'không có IP'})`).join(', ')}${o.noBackup > o.noBackupSample.length ? ' …' : ''}.`);
+  points.push('Chọn một hệ thống ở bộ lọc VM để xem tình trạng chi tiết.');
+  return uiVerdict(o.level, meta, parts.length ? `${parts.join(', ')}.` : `${fmtInt(o.openEvents)} cảnh báo hạ tầng đang mở trên VM và máy chủ của bạn.`, points, 'Kết luận hệ thống của bạn');
 }
 
 async function renderOwnerPortal() {
@@ -26,9 +37,9 @@ async function renderOwnerPortal() {
   mount.innerHTML = uiLoading();
   try {
     const q = opState.system ? `?system=${encodeURIComponent(opState.system)}` : '';
-    const [sys, vms, rv, sb] = await Promise.all([apiRequest('/owner/systems'), apiRequest(`/owner/vms${q}`), apiRequest('/owner/reviews'),
-      apiRequest('/owner/showback').catch(() => null)]);
-    opState.systems = sys.items; opState.vms = vms.items; opState.reviews = rv.items; opState.showback = sb;
+    const [sys, vms, rv, sb, ov] = await Promise.all([apiRequest('/owner/systems'), apiRequest(`/owner/vms${q}`), apiRequest('/owner/reviews'),
+      apiRequest('/owner/showback').catch(() => null), opState.system ? null : apiRequest('/owner/overview').catch(() => null)]);
+    opState.systems = sys.items; opState.vms = vms.items; opState.reviews = rv.items; opState.showback = sb; opState.overview = ov;
     opState.profile = opState.system ? await apiRequest(`/owner/systems/${encodeURIComponent(opState.system)}/profile`).catch(() => null) : null;
   } catch (err) { mount.innerHTML = uiError(err.message); return; }
   if (!opState.systems.length) {
@@ -48,6 +59,7 @@ async function renderOwnerPortal() {
       <p class="home-item-detail">${r.status === 'open' ? `Hạn ${esc(spDateSafe(r.dueAt))}` : 'Đã đóng'}</p></div>
       ${r.status === 'open' && r.decided < r.items ? uiPill('warn', 'THEO DÕI', 'Cần xác nhận') : uiTag(r.status === 'open' ? 'Đã xác nhận đủ' : 'Đã đóng')}</li>`).join('');
   mount.innerHTML = `
+    ${opState.overview ? opVerdict(opState.overview) : ''}
     ${reviews ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Rà soát định kỳ</div><ul class="home-list">${reviews}</ul></section>` : ''}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Hệ thống của bạn (${fmtInt(opState.systems.length)})</div>
       <p class="panel-sub">Hệ thống bạn là owner hoặc người thay thế. Nhóm hạ tầng dùng danh sách này để hỏi bạn xác nhận VM trong đợt rà soát 6 tháng.</p>

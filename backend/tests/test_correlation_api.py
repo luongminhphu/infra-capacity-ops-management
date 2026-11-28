@@ -94,3 +94,9 @@ def test_complete_pct_unknown_without_asset_register(seeded, admin):
         with SessionLocal() as db:
             db.query(SerialIndex).delete()
             db.commit()
+
+
+def test_kpi_has_bad_count_and_top_rule_for_the_verdict(seeded, admin):
+    k = admin.get("/api/correlation/devices").json()["kpi"]
+    assert (k["findingsOpen"], k["findingsBad"], k["findingsCrit"], k["ipConflicts"]) == (2, 2, 0, 1)
+    assert k["topRule"]["count"] == 1 and k["topRule"]["rule"] in ("I01", "S06")
