@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional
 from .pdf_kit import (COLORS, STATUS_COLOR, _base_css, _exec_visual_css, _now_str, _stat_tiles_html, esc, fmt_int,
                          html_to_pdf_bytes)
 from .report_planning import _planning_css
+from .licensing.assess import display_text
 from .shared.money import from_minor, to_minor
 
 PRIORITY_CSS = {"cao": "priority-cao", "tb": "priority-tb", "thap": "priority-thap", "info": "priority-info"}
@@ -309,7 +310,7 @@ def _basis_html(res: Dict[str, Any]) -> str:
         return f"<div>• {esc(label)}: <b>{esc(r.get('name'))}</b> v{esc(r.get('version'))} {_pill(st, cls)}{ver}{src}</div>"
 
     def lines(arr: List[str]) -> str:
-        return "".join(f"<div>• {esc(x)}</div>" for x in (arr or [])) or "<div>—</div>"
+        return "".join(f"<div>• {esc(display_text(x))}</div>" for x in (arr or [])) or "<div>—</div>"
 
     gaps = (ws.get("dataGaps") or []) + (vm.get("dataGaps") or [])
     return f"""

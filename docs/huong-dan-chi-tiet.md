@@ -615,7 +615,7 @@ vCenter / cluster hiện có. Gồm 5 phần:
   `configurationEx.dasConfig/drsConfig` của cluster; chỉ **physical core** được dùng để tính license
   (không phải vCPU, không phải thread).
 - **Phân loại OS** — mỗi VM được xếp vào Windows Server / Windows Client / Linux / Appliance / Other-Unknown
-  từ bằng chứng theo thứ tự ưu tiên *override thủ công → VMware Tools (`guest.guestFullName`) → cấu hình VM
+  từ bằng chứng theo thứ tự ưu tiên *ghi đè thủ công → VMware Tools (`guest.guestFullName`) → cấu hình VM
   (`config.guestId`) → tên VM*, kèm **nguồn**, **độ tin cậy** (confirmed/high/medium/low) và OS version khi
   nhận diện được. Edition (Standard/Datacenter) không có trong vCenter API nên chỉ ghi khi người dùng
   **override** (có ghi chú bằng chứng, người và thời điểm). Bộ lọc theo phân loại/độ tin cậy/nguồn/cluster/tìm kiếm.

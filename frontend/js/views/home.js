@@ -43,7 +43,7 @@ function homeDrillHtml(i) {
   const evItem = (e) => {
     const href = homeJump(e), lv = HOME_EVENT_TEXT[e.level] ? e.level : 'na';
     const body = `<span class="hm-lv lv-${esc(lv)}" aria-hidden="true"></span><span class="sr-only">${esc(HOME_EVENT_TEXT[lv])}: </span>
-      <span class="hm-ev-t">${esc(e.title)}</span>${e.at ? `<span class="hm-ev-at">${uiDateTime(e.at, 'short')}</span>` : ''}
+      <span class="hm-ev-t">${esc(e.title)}${e.ip ? ` <span class="muted-sub">${esc(e.ip)}</span>` : ''}</span>${e.at ? `<span class="hm-ev-at">${uiDateTime(e.at, 'short')}</span>` : ''}
       ${e.detail ? `<span class="hm-ev-d">${esc(e.detail)}</span>` : ''}`;
     const card = e.ciId ? ` <a class="hm-ev-card" href="${esc(homeJump(ciLink(e.ciId)))}">Thẻ đối tượng</a>` : '';
     return `<li>${href ? `<a class="hm-ev" href="${esc(href)}">${body}</a>` : `<div class="hm-ev">${body}</div>`}${card}</li>`;

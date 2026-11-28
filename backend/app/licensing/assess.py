@@ -364,7 +364,7 @@ def assess(hosts: List[Dict[str, Any]], vms_classified: List[Dict[str, Any]], ru
     ws_assumptions = [
         ("Bao gồm VM Windows Server đang tắt (powered-off) vào số OSE." if include_off else f"Không tính {excluded_off} VM Windows Server đang tắt (tuỳ chọn include_powered_off=false)."),
         "VM Windows Client (Win 10/11) không thuộc phạm vi Windows Server license (cần VDA/Windows Enterprise riêng).",
-        "Edition thực tế của từng VM không lấy được từ vCenter — kết quả so sánh cả hai phương án Standard/Datacenter; edition chỉ có khi ghi đè thủ công.",
+        "Edition thực tế của từng VM không lấy được từ vCenter — kết quả so sánh cả hai phương án Standard/Datacenter; edition chỉ có khi override thủ công.",
         "CAL (User/Device) không được tính trong công cụ này.",
     ]
     ws_gaps: List[str] = []
@@ -372,14 +372,14 @@ def assess(hosts: List[Dict[str, Any]], vms_classified: List[Dict[str, Any]], ru
         ws_gaps.append(f"{unknown_total} VM Other/Unknown có thể là Windows Server → nhu cầu Standard hiển thị dạng khoảng [{std_cores}; {std_cores_max}] core.")
     lowconf = sum(c["wsVmsLowConfidence"] for c in cluster_rows)
     if lowconf:
-        ws_gaps.append(f"{lowconf} VM Windows Server chỉ có bằng chứng từ cấu hình/tên (độ tin cậy trung bình / thấp) — nên xác nhận bằng VMware Tools hoặc ghi đè thủ công.")
+        ws_gaps.append(f"{lowconf} VM Windows Server chỉ có bằng chứng từ cấu hình/tên (confidence medium/low) — nên xác nhận bằng VMware Tools hoặc override.")
     assumed = sum(c["hostsWithAssumedSockets"] for c in cluster_rows)
     if assumed:
         ws_gaps.append(f"{assumed} host thiếu số socket → giả định 2 socket (1 nếu <16 core); kiểm tra lại trước khi chốt.")
     if not ws_rule:
         ws_gaps.append("Chưa có rule Windows Server đang active — không thể kết luận.")
     elif ws_rule.get("status") != "verified":
-        ws_gaps.append(f"Quy tắc '{ws_rule.get('name')}' v{ws_rule.get('version')} chưa được xác minh.")
+        ws_gaps.append(f"Rule '{ws_rule.get('name')}' v{ws_rule.get('version')} chưa được xác minh (needs_verification).")
     if ent_std["count"] + ent_dc["count"] == 0:
         ws_gaps.append("Chưa nhập entitlement Windows Server → chỉ hiển thị nhu cầu, không kết luận compliance.")
     for ent in (ent_std, ent_dc):
@@ -429,7 +429,7 @@ def assess(hosts: List[Dict[str, Any]], vms_classified: List[Dict[str, Any]], ru
     if not vm_rule:
         vmw_gaps.append("Chưa có rule VMware đang active.")
     elif vm_rule.get("status") != "verified":
-        vmw_gaps.append(f"Quy tắc '{vm_rule.get('name')}' v{vm_rule.get('version')} chưa được xác minh.")
+        vmw_gaps.append(f"Rule '{vm_rule.get('name')}' v{vm_rule.get('version')} chưa được xác minh (needs_verification).")
     if not vmw_has:
         vmw_gaps.append("Chưa nhập entitlement VMware → chỉ hiển thị nhu cầu core.")
     elif vmw_declared_none and vmw_ent_total <= 0:
@@ -505,6 +505,18 @@ def _overall(res: Dict[str, Any]) -> str:
         if s in (res["vmware"]["status"], ws_status):
             return s
     return sts[0]
+
+
+# Engine texts (assumptions / dataGaps) are part of result_hash, so they stay as computed and are worded for people only at
+# display time (web: licensing.js::licVi — same pairs; PDF: report_license).
+DISPLAY_TEXT = (("(needs_verification)", ""), ("confidence medium/low", "độ tin cậy trung bình / thấp"),
+                ("override thủ công", "ghi đè thủ công"), ("hoặc override.", "hoặc ghi đè thủ công."), ("Rule '", "Quy tắc '"))
+
+
+def display_text(text: str) -> str:
+    for old, new in DISPLAY_TEXT:
+        text = text.replace(old, new)
+    return text.replace("  ", " ").replace(" .", ".")
 
 
 def result_hash(result: Dict[str, Any]) -> str:

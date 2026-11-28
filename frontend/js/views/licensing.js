@@ -345,8 +345,8 @@ async function licExportAssess() {
     { k: 'WS Datacenter core nhu cầu', v: ws.datacenter.demandCores }, { k: 'WS Datacenter entitlement', v: ws.datacenter.entitledCores }, { k: 'WS Datacenter thiếu', v: ws.datacenter.shortfallCores },
     ...(ws.standard.cost ? [{ k: 'Chi phí bù thiếu Standard', v: ws.standard.cost.shortfallCost }] : []), ...(ws.datacenter.cost ? [{ k: 'Chi phí bù thiếu Datacenter', v: ws.datacenter.cost.shortfallCost }] : []), ...(vm.cost ? [{ k: 'Chi phí bù thiếu VMware', v: vm.cost.shortfallCost }] : []),
     ...ws.formula.map((x, i) => ({ k: `Công thức WS ${i + 1}`, v: x })), ...vm.formula.map((x, i) => ({ k: `Công thức VMware ${i + 1}`, v: x })),
-    ...ws.assumptions.map((x, i) => ({ k: `Giả định WS ${i + 1}`, v: x })), ...vm.assumptions.map((x, i) => ({ k: `Giả định VMware ${i + 1}`, v: x })),
-    ...[...ws.dataGaps, ...vm.dataGaps].map((x, i) => ({ k: `Thiếu dữ liệu ${i + 1}`, v: x })),
+    ...ws.assumptions.map((x, i) => ({ k: `Giả định WS ${i + 1}`, v: licVi(x) })), ...vm.assumptions.map((x, i) => ({ k: `Giả định VMware ${i + 1}`, v: licVi(x) })),
+    ...[...ws.dataGaps, ...vm.dataGaps].map((x, i) => ({ k: `Thiếu dữ liệu ${i + 1}`, v: licVi(x) })),
   ];
   const clusters = a.clusters.map(c => ({ vcenterKey: c.vcenterKey, cluster: c.cluster, hostCount: c.hostCount, sockets: c.sockets, physicalCores: c.physicalCores, wsLicensableCores: c.wsLicensableCores, ha: licBool(c.ha), drs: licBool(c.drs), wsVms: c.wsVms, wsVmsLowConfidence: c.wsVmsLowConfidence, unknownVms: c.unknownVms, stdSets: c.standard.sets, stdCores: c.standard.cores, stdCoresMax: c.standard.coresMax, dcCores: c.datacenter.cores, vmwareCores: c.vmwareCores, recommended: c.recommendedEdition || '' }));
   const ccols = [['vcenterKey', 'vCenter'], ['cluster', 'Cluster'], ['hostCount', 'Host'], ['sockets', 'Socket'], ['physicalCores', 'Core vật lý'], ['wsLicensableCores', 'WS licensable core'], ['ha', 'HA'], ['drs', 'DRS'], ['wsVms', 'VM Windows Server'], ['wsVmsLowConfidence', 'WS confidence thấp'], ['unknownVms', 'VM chưa rõ'], ['stdSets', 'Bộ Standard/host'], ['stdCores', 'WS Standard core'], ['stdCoresMax', 'WS Standard core tối đa'], ['dcCores', 'WS Datacenter core'], ['vmwareCores', 'VMware core'], ['recommended', 'Edition ít core hơn']].map(([key, label]) => ({ key, label }));
@@ -368,4 +368,14 @@ async function licExportWhatif() {
     { name: 'License delta', columns: [{ key: 'k', label: 'Chỉ số' }, { key: 'before', label: 'Trước' }, { key: 'after', label: 'Sau' }, { key: 'delta', label: 'Δ' }], rows },
     { name: 'Capacity', columns: [{ key: 'cluster', label: 'Cluster' }, { key: 'hostsBefore', label: 'Host trước' }, { key: 'hostsAfter', label: 'Host sau' }, { key: 'cpuBefore', label: 'CPU % trước' }, { key: 'cpuAfter', label: 'CPU % sau' }, { key: 'ramBefore', label: 'RAM % trước' }, { key: 'ramAfter', label: 'RAM % sau' }, { key: 'haBefore', label: 'N+1 trước' }, { key: 'haAfter', label: 'N+1 sau' }], rows: cap },
   ] });
+}
+
+/* Engine texts stay as computed (they are hashed for snapshot reproducibility); worded for people here — same pairs as
+   licensing/assess.py::DISPLAY_TEXT. */
+const LIC_VI = [['(needs_verification)', ''], ['confidence medium/low', 'độ tin cậy trung bình / thấp'],
+  ['override thủ công', 'ghi đè thủ công'], ['hoặc override.', 'hoặc ghi đè thủ công.'], ["Rule '", "Quy tắc '"]];
+function licVi(text) {
+  let t = String(text || '');
+  for (const [a, b] of LIC_VI) t = t.split(a).join(b);
+  return t.replace(/  /g, ' ').replace(/ \./g, '.');
 }

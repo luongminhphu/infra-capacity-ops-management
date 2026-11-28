@@ -55,7 +55,7 @@ function renderLicAssess() {
     <td>${c.recommendedEdition ? `<span class="tag">${c.recommendedEdition === 'datacenter' ? 'Datacenter' : 'Standard'}</span>` : '—'}</td>
   </tr>`).join('');
 
-  const list = (arr) => arr && arr.length ? `<ul class="lic-list">${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<div class="muted-sub">—</div>';
+  const list = (arr) => arr && arr.length ? `<ul class="lic-list">${arr.map(x => `<li>${esc(licVi(x))}</li>`).join('')}</ul>` : '<div class="muted-sub">—</div>';
 
   const ov = LIC_STATUS[a.overallStatus] || { cls: 'na', label: a.overallStatus };
   const pill = (stt) => { const m = LIC_STATUS[stt] || { cls: 'na', label: stt }; return { cls: m.cls, text: m.label }; };

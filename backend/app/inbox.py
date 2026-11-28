@@ -969,18 +969,34 @@ def _listed(db: Session, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def _attach_vm_ip(db: Session, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Rule 9: events about a VM carry its `ip` (one index read for the whole list)."""
+    """Rule 9: events about a VM carry its `ip` (one index read for the whole list). Events are copied, so the raw items that
+    _compute hands to the event store / Discord stay unchanged; a failed read keeps the items without IPs."""
     pairs = []
+    out = []
     for it in items:
-        for e in it.get("events", ()):
-            h = e.get("entity") or e.get("ci") or {}
-            if h.get("type") == "vm" and h.get("name"):
-                pairs.append((e, {"vm": h["name"], "vc": h.get("vc") or ""}))
-    vm_ip.attach(db, [r for _, r in pairs], vm_key="vm", vc_key="vc")
+        evs = it.get("events")
+        if evs:
+            evs = [dict(e) for e in evs]
+            it = {**it, "events": evs}
+            for e in evs:
+                h = e.get("entity") or e.get("ci") or {}
+                if h.get("type") == "vm" and h.get("name"):
+                    pairs.append((e, {"vm": h["name"], "vc": h.get("vc") or ""}))
+        out.append(it)
+    if not pairs:
+        return items
+    sp = db.begin_nested()
+    try:
+        vm_ip.attach(db, [r for _, r in pairs], vm_key="vm", vc_key="vc")
+        sp.commit()
+    except Exception:  # noqa: BLE001 — the IP is a nicety: never lose the items (or the Discord alerts) over it
+        sp.rollback()
+        logger.warning("Inbox VM IP lookup failed", exc_info=True)
+        return items
     for e, r in pairs:
         if r.get("ip"):
             e["ip"] = r["ip"]
-    return items
+    return out
 
 
 def _attach_ci(db: Session, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
