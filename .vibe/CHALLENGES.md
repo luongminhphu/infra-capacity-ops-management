@@ -110,3 +110,13 @@
 ## C-108 [Major] tên CI vẫn trong title sự cố → Opus sửa: thay tên ci / root (không phải cluster) trong title bằng cùng tag + test.
 ## C-109 [Major] KEEP `name` làm tên hệ thống bỏ qua che IP / email / FQDN bên trong → Opus sửa: name hệ thống qua _free (vẫn đọc được tên) + test.
 ## Deferred: _DOTTED che nhầm số có đơn vị (12.5GB); path URL sau credential; HwDeviceState.service_tag vào _source_names (lợi Hỏi ICO).
+
+## C-110 [Major] Danh mục SW_LICENSE không tồn tại
+- Nguồn: Gate 1 F11
+- Quyết định: Accepted → LIC_VMWARE > grp license > cats[0]
+## C-111 [Major] Gộp VMware (thuê bao) + Windows vào một dòng Capex
+- Nguồn: Gate 1 F11
+- Quyết định: Accepted một phần — giữ 1 dòng Capex (đúng cách hầu hết đơn vị mua gói nhiều năm lúc thêm host); detail + docs ghi rõ thuê bao năm sau cần Opex gia hạn và chưa trừ quyền đang dư. Tách Opex / Capex: Deferred.
+## C-112 [Major] refresh(only="capacity") bỏ qua license
+- Nguồn: Gate 1 F11
+- Quyết định: Accepted → only nhận tập nguồn, gọi một lần.
