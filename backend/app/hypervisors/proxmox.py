@@ -123,6 +123,8 @@ def parse_agent_hostname(payload: Any) -> Optional[str]:
 
 def _outcome(exc: StorageError) -> str:
     """denied (403) | missing (agent not running / no such API) | stale (timeout, busy node: keep the last reading)."""
+    if exc.status == 500 and re.search(r"timeout|guest-ping", f"{exc.reason or ''} {exc.detail or ''}", re.I):
+        return "stale"                                       # agent busy, not absent: keep the cached reading
     return "denied" if exc.status == 403 else "missing" if exc.status in (404, 500, 501, 595) else "stale"
 
 

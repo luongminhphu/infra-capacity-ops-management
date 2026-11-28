@@ -71,12 +71,10 @@ def _error_text(body: Any) -> str:
 
 
 def _http_error_text(exc: BaseException) -> str:
-    cause = exc.__cause__
-    if not hasattr(cause, "read"):
-        return ""
+    """Sophos' own error text from the body JsonClient already read (StorageError.detail)."""
     try:
-        return _error_text(json.loads(cause.read(4096) or b"{}"))
-    except (OSError, ValueError):
+        return _error_text(json.loads(getattr(exc, "detail", None) or "{}"))
+    except ValueError:
         return ""
 
 

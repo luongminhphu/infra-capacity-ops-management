@@ -103,9 +103,11 @@ def _http_error(code, body=b""):
 
 
 def _raise_from(msg, cause):
+    """What JsonClient._error hands over: the error with the HTTP body already read into `detail`."""
     try:
         raise EndpointError(msg) from cause
     except EndpointError as e:
+        e.detail = cause.read(4096).decode("utf-8", "replace") if hasattr(cause, "read") else None
         return e
 
 

@@ -26,7 +26,7 @@ function cfgMatch(f) {
 }
 
 function cfgEntity(f) {
-  const name = f.scope === 'cluster' ? `<b>${esc(f.entity)}</b>` : uiEntityLink(f.scope, f.entity, f.vcenterKey);
+  const name = f.scope === 'cluster' ? uiEntityLink('cluster', f.entity, f.vcenterKey, false) : uiEntityLink(f.scope, f.entity, f.vcenterKey);
   return `${name}${f.scope === 'vm' ? ` <span class="muted-sub mono sr-inline">${esc(f.ip || '—')}</span>` : ''}<span class="muted-sub">${esc(CFG_SCOPE[f.scope])} · ${esc(f.cluster || '—')} · ${esc(f.vcenterKey)}</span>`;
 }
 

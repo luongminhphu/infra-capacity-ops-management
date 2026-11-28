@@ -313,7 +313,7 @@ def _demand(result, params, best) -> str:
 def _row_status(r: Dict[str, Any]) -> str:
     if r.get("suggested"):
         return _pill("Tham khảo", "na")
-    if r["recommended"]:
+    if r["recommended"] and not sizing.no_fit(r):
         return _pill("Đề xuất", "ok")
     if not r["failure"]["ok"]:
         return _pill("Chưa đạt N+1", "bad")

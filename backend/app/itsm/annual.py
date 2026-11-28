@@ -26,7 +26,7 @@ WINDOW = dt.timedelta(days=7)          # usage = average over 7 days from day 90
 HORIZONS = (90, 180)
 MAX_PROJECTS = 200
 DEFAULT_PARAMS = {"useFactor": True, "sockets": 2, "coresPerSocket": 16, "ramGB": 512, "unitPrice": None, "targetPct": 80.0,
-                  "defaultCluster": "", "vmwarePricePerCore": None, "windowsDatacenter": False, "windowsPricePerCore": None}
+                  "defaultCluster": "", "defaultClusterVc": "", "vmwarePricePerCore": None, "windowsDatacenter": False, "windowsPricePerCore": None}
 PRICE_KEYS = ("unitPrice", "vmwarePricePerCore", "windowsPricePerCore")      # may be cleared (None)
 CLOSED_WORDS = ("cancel", "reject", "huỷ", "hủy", "từ chối")
 
@@ -168,6 +168,7 @@ def clean_inputs(data: Dict[str, Any]) -> Tuple[Dict[str, Any], List[Dict[str, A
         if v is not None or key in PRICE_KEYS:
             params[key] = v
     params["defaultCluster"] = str(raw.get("defaultCluster") or "")[:128]
+    params["defaultClusterVc"] = str(raw.get("defaultClusterVc") or "")[:128] if params["defaultCluster"] else ""
     projects = []
     rows = data.get("projects") or []
     if not isinstance(rows, list) or len(rows) > MAX_PROJECTS:
@@ -184,6 +185,7 @@ def clean_inputs(data: Dict[str, Any]) -> Tuple[Dict[str, Any], List[Dict[str, A
             raise ValueError(f"Dòng {i}: thiếu tên dự án.")
         projects.append({"name": name, "department": str(r.get("department") or "").strip()[:255] or None,
                          "cluster": str(r.get("cluster") or "").strip()[:128] or None,
+                         "vcenterKey": str(r.get("vcenterKey") or "").strip()[:128] if r.get("cluster") else "",
                          "vms": int(_num(r.get("vms"), 0, 100000, f"Dòng {i}: số VM") or 0), **sizes})
     return params, projects
 
@@ -212,7 +214,7 @@ def _pending(db: Session, since: dt.datetime) -> List[Dict[str, Any]]:
     return out
 
 
-def _reclaims(db: Session, vms_now: Dict[Tuple[str, str], Dict[str, Any]]) -> List[Dict[str, Any]]:
+def _reclaims(db: Session, vms_now: Dict[Tuple[str, str], Dict[str, Any]], labels: Dict[Tuple[str, str], str]) -> List[Dict[str, Any]]:
     """Latest review decision per VM: "Thu hồi" not verified on an active VM, or "Giảm cấu hình" above the current config.
     Only powered-on VMs free CPU / RAM in the capacity model."""
     from ..cmdb.models import Ci
@@ -232,9 +234,35 @@ def _reclaims(db: Session, vms_now: Dict[Tuple[str, str], Dict[str, Any]]) -> Li
             vcpu = max(0.0, vcpu - it.new_vcpu) if it.new_vcpu else 0.0
             ram = max(0.0, ram - it.new_ram_gb) if it.new_ram_gb else 0.0
         if vcpu or ram:
-            out.append({"label": it.vm_name, "decision": it.decision, "systemCode": it.system_code, "cluster": v.get("cluster"),
+            out.append({"label": it.vm_name, "decision": it.decision, "systemCode": it.system_code,
+                        "cluster": _to_label(v.get("cluster"), it.vcenter_key, labels),
                         "vcpu": vcpu, "ramGB": ram})
     return out
+
+
+def _to_label(name: Optional[str], vc: Optional[str], labels: Dict[Tuple[str, str], str]) -> Optional[str]:
+    """Saved (cluster, vCenter) → the unique forecast label. No vCenter: the label when the name is unique; a repeated or unknown
+    name stays as typed, which the forecast sends to the default cluster (callers flag it with `_matched`)."""
+    if not name:
+        return None
+    if vc:      # a saved pair that is gone never falls onto the same name at another vCenter: unmatched → default + flag
+        return labels.get((vc, name), f"{name} · {vc}")
+    found = [lb for (_v, n), lb in labels.items() if n == name]
+    return found[0] if len(found) == 1 else name
+
+
+def unmatched_note(k: Dict[str, Any], fc: Dict[str, Any]) -> str:
+    """Cluster-cell note for a known-demand row (page / PDF / Excel): its own saved cluster lost, or it went to a default
+    cluster that is itself lost."""
+    if k.get("clusterUnmatched"):
+        return " (chưa khớp cluster — chọn lại)"
+    if fc.get("defaultClusterUnmatched") and k.get("cluster") == fc.get("defaultCluster"):
+        return " (cluster mặc định chưa khớp — chọn lại)"
+    return ""
+
+
+def _matched(label: Optional[str], labels: Dict[Tuple[str, str], str]) -> bool:
+    return label in labels.values()
 
 
 def _clusters(db: Session, items: List[Dict[str, Any]], now: dt.datetime):
@@ -246,25 +274,25 @@ def _clusters(db: Session, items: List[Dict[str, Any]], now: dt.datetime):
         hist = history.get_resource_history(db, None, 12, "cluster", policy)
     except Exception:  # noqa: BLE001 — no history: natural growth 0, said on the page
         hist = {}
-    series = {g.get("label") or g.get("key"): g.get("series") or [] for g in (hist or {}).get("groups", [])}
+    series = {g["key"]: g.get("series") or [] for g in (hist or {}).get("groups", [])}     # key = "<vCenter or import>::<cluster>"
+    groups = [g for g in capacity.cluster_groups(hosts, vms) if g[2]]
+    labels = capacity._labels(groups)
     out = []
-    for name in capacity.get_cluster_list(hosts, vms):
-        c_hosts = [h for h in hosts if h.get("cluster") == name]
-        if not c_hosts:
-            continue
-        model = capacity.build_capacity_model(c_hosts, [v for v in vms if v.get("cluster") == name], policy)
-        s = series.get(name) or []
+    for vc, name, c_hosts, c_vms in groups:
+        label = labels[(vc, name)]
+        model = capacity.build_capacity_model(c_hosts, c_vms, policy)
+        s = series.get(f"{vc or 'import'}::{name}") or []
         span = (dt.datetime.fromisoformat(str(s[0]["date"])[:10]), dt.datetime.fromisoformat(str(s[-1]["date"])[:10]) + dt.timedelta(days=1)) if s else None
         req = {"vcpu": 0.0, "ramGB": 0.0}
         for it in items:
-            if span and it["cluster"] == name and span[0] <= it["appearedAt"] + VN < span[1]:
+            if span and _to_label(it["cluster"], it["vcenterKey"], labels) == label and span[0] <= it["appearedAt"] + VN < span[1]:
                 req["vcpu"] += it["provVcpu"] or it["reqVcpu"]
                 req["ramGB"] += it["provRamGB"] or it["reqRamGB"]
         org = planning.organic_growth(s, req)
-        out.append({"name": name, "hosts": [{"cores": h.get("cores"), "ramGB": h.get("ramGB")} for h in c_hosts],
+        out.append({"name": label, "cluster": name, "vcenterKey": vc, "hosts": [{"cores": h.get("cores"), "ramGB": h.get("ramGB")} for h in c_hosts],
                     "usedVcpu": float(model["usedVcpu"]), "usedRamGB": float(model["usedRamGB"]),
                     "organicVcpu": org["vcpu"], "organicRamGB": org["ramGB"], "organic": org})
-    return out, policy, {(v.get("vcenterKey") or "", v["vm"]): v for v in vms}
+    return out, policy, {(v.get("vcenterKey") or "", v["vm"]): v for v in vms}, labels
 
 
 def _license(nodes: int, prm: Dict[str, Any]) -> Dict[str, Any]:
@@ -294,14 +322,20 @@ def build(db: Session, year: int, now: Optional[dt.datetime] = None) -> Dict[str
     fulfil = planning.fulfilment(year_items)
     inp = inputs(db, year + 1)
     prm = inp["params"]
-    clusters, policy, vms_now = _clusters(db, items, now)
-    known = _pending(db, year_ago) + [{"label": p["name"], "source": "manual", **p} for p in inp["projects"]]
+    clusters, policy, vms_now, labels = _clusters(db, items, now)
+    manual = [{"label": p["name"], "source": "manual", **p, "cluster": _to_label(p.get("cluster"), p.get("vcenterKey"), labels)}
+              for p in inp["projects"]]
+    for k in manual:
+        k["clusterUnmatched"] = bool(k["cluster"]) and not _matched(k["cluster"], labels)
+    known = _pending(db, year_ago) + manual
+    default = _to_label(prm["defaultCluster"], prm.get("defaultClusterVc"), labels)
     node = HostProfile(name=f"{prm['sockets']}×{prm['coresPerSocket']} core · {prm['ramGB']:g} GB", sockets=int(prm["sockets"]),
                        cores_per_socket=int(prm["coresPerSocket"]), ram_gb=float(prm["ramGB"]), unit_price=prm["unitPrice"])
-    fc = planning.forecast(clusters, known, _reclaims(db, vms_now), node, policy, float(prm["targetPct"]),
-                           factors=fulfil if prm["useFactor"] else None, default_cluster=prm["defaultCluster"] or None)
+    fc = planning.forecast(clusters, known, _reclaims(db, vms_now, labels), node, policy, float(prm["targetPct"]),
+                           factors=fulfil if prm["useFactor"] else None, default_cluster=default)
+    fc["defaultClusterUnmatched"] = bool(default) and not _matched(default, labels)
     for c, src in zip(fc["clusters"], clusters):
-        c["organic"] = src["organic"]
+        c["organic"], c["cluster"], c["vcenterKey"] = src["organic"], src["cluster"], src["vcenterKey"]
     fc["license"] = _license(fc["totals"]["nodes"], prm)
     vm_rows = [{k: v for k, v in it.items() if k != "appearedAt"} | {"appearedAt": it["appearedAt"].isoformat() + "Z"} for it in year_items]
     vm_ip.attach(db, vm_rows, vm_key="vm")

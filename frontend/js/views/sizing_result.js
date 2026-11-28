@@ -26,7 +26,7 @@ function renderSizingResult(result, payload, scroll = true) {
     const failPill = r.redundancy === 0 ? uiPill('na', 'N')
       : (!r.failure.ok ? uiPill('bad', 'CẢNH BÁO', `Chưa đạt N+${r.redundancy}`) : (r.failure.atLimit ? uiPill('warn', 'THEO DÕI', `Sát ngưỡng N+${r.redundancy}`) : uiPill('ok', 'AN TOÀN', `Đạt N+${r.redundancy}`)));
     const status = r.suggested ? uiPill('na', 'Tham khảo', 'Phương án tham khảo do hệ thống gợi ý')
-      : (r.recommended ? uiTag('Đề xuất') : (r.tight ? uiPill('warn', 'THEO DÕI', 'Phương án sát ngưỡng') : `<span class="muted-sub">#${r.rank}</span>`));
+      : (r.recommended && !(r.advisory && r.advisory.numa && (r.advisory.numa.noFit || []).length) ? uiTag('Đề xuất') : (r.tight ? uiPill('warn', 'THEO DÕI', 'Phương án sát ngưỡng') : `<span class="muted-sub">#${r.rank}</span>`));
     const storageCell = local
       ? `${szGB(r.storage.perHostNeededGB)}/host ${r.storage.ok === false ? uiPill('crit', 'VƯỢT NGƯỠNG', 'Thiếu đĩa') : ''}`
       : '';

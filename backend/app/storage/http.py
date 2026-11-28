@@ -92,10 +92,15 @@ class JsonClient:
     def _error(self, exc: OSError, path: str, host: str) -> StorageError:
         p = path.split("?")[0]
         if isinstance(exc, urllib.error.HTTPError):
+            try:
+                detail = exc.read(4096).decode("utf-8", "replace") or None
+            except Exception:  # noqa: BLE001 - body is a hint only
+                detail = None
             return StorageError({401: f"{host} từ chối xác thực (401) — kiểm tra API token / user + mật khẩu chỉ đọc.",
                                  403: f"Tài khoản không có quyền đọc {p} (403) — gán role chỉ đọc đủ quyền xem.",
                                  404: f"Không có API {p} (404) — kiểm tra phiên bản {self.api_hint} hỗ trợ REST."}
-                                .get(exc.code, f"Lỗi API {exc.code} tại {p}."), status=exc.code)
+                                .get(exc.code, f"Lỗi API {exc.code} tại {p}."), status=exc.code, detail=detail,
+                                reason=str(exc.reason or "") or None)
         if isinstance(exc, urllib.error.URLError):
             if isinstance(exc.reason, ssl.SSLCertVerificationError):
                 return StorageError(f"Chứng chỉ của {self.cfg.host} không được tin cậy ({exc.reason.verify_message}) — dán CA, "

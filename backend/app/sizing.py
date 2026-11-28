@@ -266,7 +266,8 @@ def _cost_of(r: Dict[str, Any], basis: str) -> float:
     return float((r.get("advisory") or {}).get("license", {}).get("coresTotal") or 0)
 
 
-def _no_fit(r: Dict[str, Any]) -> bool:
+def no_fit(r: Dict[str, Any]) -> bool:
+    """True when a VM does not fit one host of this profile: never marked as the recommended one in exports."""
     return bool(((r.get("advisory") or {}).get("numa") or {}).get("noFit"))
 
 
@@ -285,12 +286,12 @@ def _rank_key(r: Dict[str, Any], params: "SizingParams", basis: str):
     tight = 1 if _is_tight(r, params) else 0
     score = -((r.get("advisory") or {}).get("scoreTotal") or 0)
     # A profile that cannot hold the largest VM on one host is never preferred over one that can.
-    no_fit = 1 if _no_fit(r) else 0
+    nf = 1 if no_fit(r) else 0
     if params.optimize_for == "cost":
-        return (no_fit, cost, hosts, tight, score)
+        return (nf, cost, hosts, tight, score)
     # Safety before price: among options with the same host count, one that sits at the limit
     # (no headroom after losing a host) is never preferred just because it is cheaper.
-    return (no_fit, hosts, tight, cost, score)
+    return (nf, hosts, tight, cost, score)
 
 
 STD_CORES = [8, 12, 16, 24, 32, 48, 64, 96, 128]
@@ -491,9 +492,9 @@ def _recommendation_text(demand: Dict[str, Any], params: SizingParams, best: Opt
     if not best or not demand["vmCount"]:
         return {"headline": "Chưa có VM nào trong danh sách yêu cầu.", "detail": "", "why": ""}
     p = best["profile"]
-    if _no_fit(best):
+    if no_fit(best):
         others = [r for r in (results or []) if r is not best and not r.get("suggested")]
-        every = all(_no_fit(r) for r in others)       # a hand-picked profile that does not fit is not "no profile"
+        every = all(no_fit(r) for r in others)       # a hand-picked profile that does not fit is not "no profile"
         return {"headline": "Không profile nào chứa được VM lớn nhất trên một host." if every
                 else "Cấu hình đã chọn không chứa được VM lớn nhất trên một host.",
                 "detail": f"Cấu hình gần nhất ({p['name']}) vẫn có VM vượt dung lượng khả dụng của một host: "

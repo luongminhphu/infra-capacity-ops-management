@@ -362,3 +362,54 @@ def test_last_good_reading_fills_what_a_round_could_not_read():
     assert vms[0]["ipAddress"] is None and st["denied"] is True
     proxmox.enrich(_FakeAgent(), [], True, 500, 60, key=key)                  # the VM left the cluster
     assert (key, "qemu/100") not in proxmox._LAST
+
+
+def test_500_busy_agent_is_stale_and_uses_cache_but_not_running_is_missing():
+    busy = StorageError("x", status=500, detail="VM 101 qmp command 'guest-network-get-interfaces' failed - got timeout")
+    off = StorageError("x", status=500, detail="QEMU guest agent is not running")
+    assert proxmox._outcome(busy) == "stale" and proxmox._outcome(off) == "missing"
+    assert proxmox._outcome(StorageError("x", status=500)) == "missing"
+    key = "pve-busy"
+
+    class C(_FakeAgent):
+        err = None
+
+        def get(self, path):
+            if self.err and path.endswith("network-get-interfaces"):
+                raise self.err
+            return super().get(path)
+    vms = _vms(1)
+    proxmox.enrich(C(), vms, True, 500, 60, key=key)
+    ip = vms[0]["ipAddress"]
+    assert ip
+    c = C()
+    c.err = busy
+    vms = _vms(1)
+    st = proxmox.enrich(c, vms, True, 500, 60, key=key)
+    assert vms[0]["ipAddress"] == ip and st["missing"] == 0
+    c.err = off
+    vms = _vms(1)
+    st = proxmox.enrich(c, vms, True, 500, 60, key=key)
+    assert st["missing"] == 1 and vms[0]["ipAddress"] is None
+
+
+def test_busy_agent_text_in_reason_phrase_counts_as_stale():
+    """Older PVE put the error in the HTTP reason phrase, body {"data":null}: still read as a busy agent."""
+    import io
+    import urllib.error
+    from types import SimpleNamespace
+    err = urllib.error.HTTPError("https://pve/x", 500, "VM 101 qmp command 'guest-ping' failed - got timeout", {}, io.BytesIO(b'{"data":null}'))
+    exc = JsonClient._error(SimpleNamespace(cfg=SimpleNamespace(host="pve"), api_hint=""), err, "/x", "pve")
+    assert (exc.status, exc.detail) == (500, '{"data":null}') and "got timeout" in exc.reason
+    assert proxmox._outcome(exc) == "stale"
+
+
+def test_sophos_reads_its_error_text_from_the_body_jsonclient_kept():
+    """JsonClient reads the HTTP error body once; Sophos parses it from StorageError.detail (re-reading the stream gives nothing)."""
+    import io
+    import urllib.error
+    from types import SimpleNamespace
+    from app.endpoint import sophos
+    err = urllib.error.HTTPError("https://x/y", 400, "Bad Request", {}, io.BytesIO(b'{"error":"BadRequest","message":"query too wide"}'))
+    exc = JsonClient._error(SimpleNamespace(cfg=SimpleNamespace(host="x"), api_hint=""), err, "/y", "x")
+    assert sophos._http_error_text(exc) == "BadRequest"

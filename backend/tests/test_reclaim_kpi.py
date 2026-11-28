@@ -2,7 +2,7 @@
 import datetime as dt
 
 from app.correlation import index, rules
-from app.showback.reclaim import rightsize_vcpu
+from app.showback.reclaim import pick, rightsize_vcpu
 from test_spend_opex import _login, admin, app_  # noqa: F401  (fixtures)
 
 NOW = dt.datetime(2026, 11, 27, 8, 0)
@@ -26,6 +26,14 @@ def _ctx(**kw):
 
 def _run(rid, c):
     return rules.RULES[rid].fn(c, dict(rules.RULES[rid].params))
+
+
+def test_pick_raw_usage_and_one_row_per_vm():
+    raw = {("vc", "a"): {"vcpu": 8, "cpuUsagePctRaw": 8.34}, ("vc", "b"): {"vcpu": 8, "cpuUsagePctRaw": 2.0}}
+    fs = [{"type": "vm_overprovision", "entity": "a", "vcenterKey": "vc"},
+          {"type": "vm_overprovision", "entity": "b", "vcenterKey": "vc"}, {"type": "vm_idle", "entity": "b", "vcenterKey": "vc"}]
+    got = pick(fs, raw, 100 / 6)
+    assert [(k, f["entity"], a) for k, f, a in got] == [("idle", "b", None), ("rightsize", "a", 5)]   # ceil(8 × 8,34 / 16,67) = 5
 
 
 def test_x04_whole_system_on_one_datastore():

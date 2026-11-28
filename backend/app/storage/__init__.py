@@ -14,9 +14,11 @@ VENDOR_LABELS = {"pure": "Pure Storage FlashArray", "netapp": "NetApp ONTAP"}
 class StorageError(RuntimeError):
     """Connection / API error, message written for the admin (Vietnamese). `status` = HTTP status when the server answered."""
 
-    def __init__(self, *args, status=None):
+    def __init__(self, *args, status=None, detail=None, reason=None):
         super().__init__(*args)
         self.status = status
+        self.detail = detail      # the HTTP error body (≤ 4 KB, read once here — callers must not re-read the response)
+        self.reason = reason      # HTTP reason phrase (Proxmox puts its error text there)
 
 
 @dataclass

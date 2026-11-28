@@ -28,3 +28,4 @@
 - 2026-11-28: F7 xong sau 2 vòng Gate 2 (vòng 2 Opus tự sửa C-108 / C-109); full pytest 1364 passed.
 - 2026-11-28 Gate 1 bỏ qua cho PR-C1 (T-32): chỉ thêm cột / ô hiển thị, không schema; Gate 2 bắt buộc vì có port N+1 sang JS (quy tắc 3).
 - 2026-11-28 Gate 1 bỏ qua cho T-37 / T-38: sửa giao diện theo bản đánh giá, không schema / không nguồn dữ liệu; Gate 2 bắt buộc cuối PR-E1.
+- 2026-11-28 Đóng đợt: PR #198–#220 đã merge; báo cáo tổng kết publish thành artifact.
