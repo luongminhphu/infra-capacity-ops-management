@@ -110,13 +110,11 @@ function historyPanelTemplate(mountId, opts) {
 
 function historyEmpty(mountId, message) {
   const kpis = document.getElementById(`${mountId}Kpis`);
-  if (kpis) kpis.innerHTML = `<div class="empty-state history-empty">${esc(message)}</div>`;
-  ['Cpu', 'Ram'].forEach(k => {
-    destroyChart(`${mountId}${k}`);
-    if (typeof toggleChartEmptyState === 'function') toggleChartEmptyState(`${mountId}Chart${k}`, false, 'Chưa đủ lịch sử snapshot để vẽ biểu đồ.');
-  });
-  const tbody = document.querySelector(`#${mountId}Table tbody`);
-  if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="muted">${esc(message)}</td></tr>`;
+  if (kpis) kpis.innerHTML = uiEmpty(message);
+  ['Cpu', 'Ram'].forEach(k => destroyChart(`${mountId}${k}`));
+  // One line instead of empty charts, an empty table and an empty insight strip (critique 28/11/2026).
+  document.querySelectorAll(`#${mountId}Panel .history-chart-grid, #${mountId}Panel .history-insights, #${mountId}Panel .table-scroll`)
+    .forEach(el => el.classList.add('hidden'));
 }
 
 function renderHistoryKpis(mountId, data, vmChanges) {
@@ -446,9 +444,8 @@ async function renderHistoryPanel(mountId, opts = {}, preload = null) {
   }
   if (!data.available) {
     historyEmpty(mountId, data.pointCount === 1
-      ? 'Mới có 1 ngày snapshot trong khoảng này — biểu đồ biến động sẽ xuất hiện sau lần đồng bộ tiếp theo (polling tự động theo lịch).'
-      : 'Chưa có snapshot nào trong khoảng thời gian này. Hãy đồng bộ vCenter hoặc chờ polling tự động.');
-    if (opts.showVmChanges) { renderHistoryVmChanges(mountId, changes); if (typeof aiGate === 'function') aiGate(document.getElementById(`${mountId}VmChanges`)); }
+      ? 'Chưa đủ lịch sử: mới có 1 ngày snapshot — cần ít nhất 2 lần đồng bộ ở 2 ngày khác nhau (polling tự động theo lịch) thì biểu đồ biến động mới xuất hiện.'
+      : 'Chưa đủ lịch sử: chưa có snapshot nào trong khoảng này — hãy đồng bộ vCenter hoặc chờ polling tự động.');
     return;
   }
   renderHistoryKpis(mountId, data, changes);
