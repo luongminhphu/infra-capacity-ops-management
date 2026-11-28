@@ -118,14 +118,14 @@ function renderClusterTable() {
 
 // After losing one host: "CPU x % · RAM y %" + level pill (same bands as the cluster row); one host / no data -> tag.
 function clusterN1Html(h) {
-  if (!h || !h.eligible) return `—<span class="muted-sub">${uiTag('chưa đủ host')}</span>`;
+  if (!h || !h.eligible) return `<div class="cl-n1"><span>—</span>${uiTag('chưa đủ host')}</div>`;
   const st = combineStatus(getStatusForPct(h.cpuPctAfter, 80, 100), getStatusForPct(h.ramPctAfter, 80, 100));
-  return `<span class="mono">CPU ${fmtPct(h.cpuPctAfter)} · RAM ${fmtPct(h.ramPctAfter)}</span> ${uiPill(st.cls, st.text)}`;
+  return `<div class="cl-n1"><span class="mono"><span class="nowrap">CPU ${fmtPct(h.cpuPctAfter)}</span> · <span class="nowrap">RAM ${fmtPct(h.ramPctAfter)}</span></span>${uiPill(st.cls, st.text)}</div>`;
 }
 
 function clusterReclaimHtml(x, link) {
   if (!x) return '—';
-  const text = `${fmtInt(x.vms)} VM · ${fmtInt(x.vcpu)} vCPU · ${fmtNum(x.ramGB)} GB`;
+  const text = `${fmtInt(x.vms)} VM · ${fmtInt(x.vcpu)} vCPU · ${fmtNum(x.ramGB, 0)} GB`;
   return link ? `<button class="link-btn" type="button" data-nav-link="systems-reclaim">${esc(text)}</button>` : esc(text);
 }
 

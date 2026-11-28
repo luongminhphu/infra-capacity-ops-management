@@ -1055,3 +1055,9 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 /* Sizing: "Cluster đích" picker above the absorption table; chosen row follows the recommended-row tint */
 .sz-target-pick{flex:none;max-width:420px;margin:var(--space-2) 0;}
 .sz-compare tr.sz-target td{background:var(--row-best);}
+
+/* Capacity cluster table: N+1 cell stacks its pill under the numbers so the status column stays on screen at 1440 px */
+.cl-n1 .nowrap{white-space:nowrap;}
+.cl-n1{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);white-space:normal;max-width:130px;}
+#clusterTable .link-btn{white-space:normal;text-align:left;max-width:110px;}
+#clusterTable th{white-space:normal;vertical-align:bottom;}
