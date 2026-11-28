@@ -5,3 +5,4 @@
 - 2026-11-28: Gate 1 vòng 2: 1 Blocker (edition SQL) + 5 Major + 3 Minor, chấp nhận hết. Giao T-01; viết sẵn T-02.
 - 2026-11-28: T-01 xong, Opus kiểm: 55 test endpoint/sophos pass, pyflakes sạch; Opus thêm EpSoftware vào orphans.py. Gate 2 T-01 đang chạy; giao T-02 song song (khác file).
 - 2026-11-28: T-01b xong (80 test pass). T-04 code xong, chờ T-03 để ui_audit + test_report_center. Commit WIP lần 2 bị classifier chặn — chờ người dùng.
+- 2026-11-28: /simplify 4 agent → T-05 (11 mục, 3 sửa lỗi nhãn / retry / giờ in). Deferred: xem T-05.
