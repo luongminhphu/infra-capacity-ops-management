@@ -276,7 +276,7 @@ function chgFailHtml(f) {
   const hours = f.byHour.map(h => `<div class="chg-hour" title="${esc(`${h.hour} giờ: ${h.changes} thay đổi, ${h.failed} gây sự cố`)}">
     <span class="chg-bar" style="height:${Math.round(h.changes * 100 / max)}%"><i style="height:${h.changes ? Math.round(h.failed * 100 / h.changes) : 0}%"></i></span><small>${h.hour}</small></div>`).join('');
   return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Thay đổi dẫn tới sự cố</div>
-    <p class="panel-sub">Thay đổi được tính là gây sự cố khi trong ${uiNumber(f.windowHours)} giờ sau đó có sự cố mở trên cùng đối tượng (chỉ khớp đúng đối tượng, không lan sang host / cluster).</p>
+    <p class="panel-sub">Thao tác có người thực hiện được tính là gây sự cố khi nó là thao tác gần nhất trên cùng đối tượng trước một sự cố mở trong ${uiNumber(f.windowHours)} giờ (không tính DRS / HA, không lan sang host / cluster, chưa tính ${uiNumber(f.windowHours)} giờ gần nhất).</p>
     ${uiKpiStrip([{ label: 'Thay đổi 12 tháng', value: uiNumber(t.changes) }, { label: 'Gây sự cố', value: uiNumber(t.failed) },
       { label: 'Tỷ lệ', value: t.pct == null ? UI_DASH : uiNumber(t.pct, 1), unit: t.pct == null ? '' : '%' }])}
     <div class="chg-fail-grid">

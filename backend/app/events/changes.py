@@ -170,12 +170,20 @@ def purge(db: Session, cutoff: dt.datetime) -> int:
 
 
 def failure_marks(changes: List[Any], incidents: Dict[int, List[dt.datetime]], window: dt.timedelta = FAIL_WINDOW) -> List[bool]:
-    """changes = [(at, ci_id)], incidents = ci_id → sorted opened_at. True when an incident opened on the same CI in (at, at + window]."""
-    out = []
-    for at, ci in changes:
-        xs = incidents.get(ci) if ci else None
-        i = bisect.bisect_right(xs, at) if xs else 0
-        out.append(bool(xs) and i < len(xs) and xs[i] <= at + window)
+    """changes = [(at, ci_id)], incidents = ci_id → opened_at. Each incident marks only the LAST change on its CI before it,
+    when that change is at most `window` earlier — one incident is one failed change, not every edit of the day."""
+    by: Dict[int, List[Any]] = {}
+    for i, (at, ci) in enumerate(changes):
+        if ci:
+            by.setdefault(ci, []).append((at, i))
+    out = [False] * len(changes)
+    for ci, opened in incidents.items():
+        xs = sorted(by.get(ci, []))
+        ats = [a for a, _ in xs]
+        for t in opened:
+            j = bisect.bisect_left(ats, t) - 1
+            if j >= 0 and t - ats[j] <= window:
+                out[xs[j][1]] = True
     return out
 
 
@@ -183,22 +191,33 @@ def _pct(failed: int, n: int) -> Optional[float]:
     return round(failed * 100 / n, 1) if n else None
 
 
-def _cluster_of(db: Session) -> Dict[int, str]:
-    """CI id (vm / host / cluster) → cluster name, from two relations (hosted_on, member_of) — two queries, no per-CI lookup."""
+def _cluster_of(db: Session) -> Dict[int, Any]:
+    """CI id (vm / host / cluster) → cluster CI id, from two relations (hosted_on, member_of) — two queries, no per-CI lookup.
+    Current placement: a removed VM has no host link any more and falls out of the cluster table."""
     from ..cmdb.models import Ci, CiLink
     hosted, member = {}, {}
     for f, t, rel in db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation).filter(CiLink.relation.in_(("hosted_on", "member_of"))):
         (hosted if rel == "hosted_on" else member)[f] = t
-    names = {i: n for i, n in db.query(Ci.id, Ci.name).filter(Ci.id.in_(set(member.values()) or [-1]))}
-    out = {h: names[c] for h, c in member.items() if c in names}
+    clusters = {c for (c,) in db.query(Ci.id).filter(Ci.type == "cluster")}
+    out = {h: c for h, c in member.items() if c in clusters}
     out.update({v: out[h] for v, h in hosted.items() if h in out})
-    out.update({c: n for c, n in db.query(Ci.id, Ci.name).filter(Ci.type == "cluster")})
+    out.update({c: c for c in clusters})
     return out
 
 
+def _cluster_labels(db: Session, ids: List[int]) -> Dict[int, str]:
+    """Cluster name, with its vCenter when two clusters of the list share a name."""
+    from ..cmdb.models import Ci
+    from ..cmdb.query import parse_attrs
+    rows = {i: (n, parse_attrs(a).get("vcenterKey") or "") for i, n, a in db.query(Ci.id, Ci.name, Ci.attrs).filter(Ci.id.in_(ids or [-1]))}
+    dup = {n for n, _ in rows.values() if sum(1 for m, _ in rows.values() if m == n) > 1}
+    return {i: f"{n} ({vc})" if n in dup and vc else n for i, (n, vc) in rows.items()}
+
+
 def failure_stats(db: Session, months: int = 12, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
-    """Share of change actions followed by an incident on the same CI within FAIL_WINDOW — by month, kind, cluster and
-    Vietnam hour. Direct CI match only (a VM change vs an incident on that VM); no spread to host / cluster."""
+    """Share of change actions done by a person (DRS / HA moves have no user) followed by an incident on the same CI within
+    FAIL_WINDOW — by month, kind, cluster and Vietnam hour. Direct CI match only; no spread to host / cluster. Changes of the
+    last FAIL_WINDOW are left out (their window is still open)."""
     from ..kpi import _months
     from ..timeutil import to_vn_date, vn_to_utc
     from .models import OpsEvent, OpsIncident
@@ -206,7 +225,7 @@ def failure_stats(db: Session, months: int = 12, osc=None, now: Optional[dt.date
     now = now or dt.datetime.utcnow()
     ms = _months(now, months)
     since = vn_to_utc(dt.date.fromisoformat(ms[0] + "-01"))
-    rows = _period(db, since, now + dt.timedelta(seconds=1), osc).filter(ChangeLog.kind.in_(CHANGE_ACTIONS)) \
+    rows = _period(db, since, now - FAIL_WINDOW, osc).filter(ChangeLog.kind.in_(CHANGE_ACTIONS), ChangeLog.user_name.isnot(None)) \
         .with_entities(ChangeLog.at, ChangeLog.kind, ChangeLog.ci_id).all()
     iq = db.query(OpsIncident.id, OpsIncident.opened_at, OpsIncident.ci_id, OpsIncident.root_ci_id) \
         .filter(OpsIncident.opened_at > since, OpsIncident.opened_at <= now + FAIL_WINDOW)
@@ -238,10 +257,11 @@ def failure_stats(db: Session, months: int = 12, osc=None, now: Optional[dt.date
             b[1] += bad
     row = lambda b: {"changes": b[0], "failed": b[1], "pct": _pct(b[1], b[0])}      # noqa: E731
     top = sorted(clu.items(), key=lambda kv: (-kv[1][1], -kv[1][0], kv[0]))[:10]
+    names = _cluster_labels(db, [c for c, _ in top])
     n, f = sum(b[0] for b in kind.values()), sum(b[1] for b in kind.values())
     return {"months": ms, "windowHours": int(FAIL_WINDOW.total_seconds() // 3600),
             "byMonth": [{"month": m, **row(mon[m])} for m in ms],
             "byKind": [{"kind": k, "label": KIND_LABELS.get(k, k), **row(b)} for k, b in sorted(kind.items(), key=lambda kv: (-kv[1][1], -kv[1][0]))],
-            "byCluster": [{"cluster": c, **row(b)} for c, b in top],
+            "byCluster": [{"clusterId": c, "cluster": names.get(c, str(c)), **row(b)} for c, b in top],
             "byHour": [{"hour": h, "changes": b[0], "failed": b[1]} for h, b in enumerate(hour)],
             "total": {"changes": n, "failed": f, "pct": _pct(f, n)}}

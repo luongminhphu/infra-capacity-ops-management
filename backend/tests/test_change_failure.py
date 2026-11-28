@@ -18,7 +18,7 @@ NOW = dt.datetime(2026, 11, 28, 3, 0)
 def test_failure_marks():
     inc = {1: [T + 10 * H, T + 25 * H + dt.timedelta(minutes=1)], 2: [T - H]}
     got = changes.failure_marks([(T, 1), (T, 2), (T + 2 * H, 1), (T - 30 * H, 1), (T, None), (T, 9)], inc)
-    assert got == [True, False, True, False, False, False]
+    assert got == [False, False, True, False, False, False]    # both incidents on CI 1 credit the last change before them only
     assert changes.failure_marks([(T, 1)], {1: [T + 25 * H]}) == [False]        # 25 h after: outside the window
 
 
@@ -51,14 +51,18 @@ def test_failure_stats_and_api(app_, admin, db):
         db.add(CiLink(from_ci=f, to_ci=t, relation=rel, source="test", confidence="strong", first_seen=T, last_seen=T))
     n = [0]
 
-    def chg(kind, at, c):
+    def chg(kind, at, c, user="ops"):
         n[0] += 1
-        db.add(ChangeLog(at=at, vcenter_key="cfvc", vc_event_id=n[0], kind=kind, ci_id=c, detail="{}"))
+        db.add(ChangeLog(at=at, vcenter_key="cfvc", vc_event_id=n[0], kind=kind, ci_id=c, user_name=user, detail="{}"))
     chg("vm_reconfigured", T, vm1)                     # 17:00 VN, incident on vm1 at +10 h → failed
     chg("vm_created", T - dt.timedelta(days=1, hours=8), vm2)   # 09:00 VN, no incident
     chg("vm_powered_off", T + dt.timedelta(days=1, hours=6), vm2)   # 23:00 VN, no incident
     chg("alarm_status", T, vm1)                        # not a change action
     chg("ha_vm_restarted", T, vm1)                     # point-in-time event, not a change action
+    chg("vm_migrated", T + H, vm1, None)                # DRS move: no user, not counted
+    chg("vm_reconfigured", NOW - H, vm1)                # window still open: not counted
+    cl2 = ci("cluster", "cf-c2", "cf-cluster")          # same name on another vCenter
+    db.query(Ci).filter(Ci.id == cl2).update({"attrs": json.dumps({"vcenterKey": "cfvc2"})})
     inc = OpsIncident(ci_id=vm1, root_ci_id=vm1, group_key=f"ci:{vm1}", source="vcenter", title="x", status="open", peak_level="bad", opened_at=T + 10 * H)
     db.add(inc)
     db.flush()
@@ -70,7 +74,8 @@ def test_failure_stats_and_api(app_, admin, db):
     assert [m["changes"] for m in s["byMonth"]][-1] == 3 and s["byMonth"][-1] == {"month": "2026-11", "changes": 3, "failed": 1, "pct": 33.3}
     assert s["byKind"][0] == {"kind": "vm_reconfigured", "label": "Đổi cấu hình VM", "changes": 1, "failed": 1, "pct": 100.0}
     assert {k["kind"] for k in s["byKind"]} == {"vm_reconfigured", "vm_created", "vm_powered_off"}
-    assert s["byCluster"] == [{"cluster": "cf-cluster", "changes": 3, "failed": 1, "pct": 33.3}]
+    assert s["byCluster"] == [{"clusterId": cl, "cluster": "cf-cluster", "changes": 3, "failed": 1, "pct": 33.3}]
+    assert changes._cluster_labels(db, [cl, cl2]) == {cl: "cf-cluster (cfvc)", cl2: "cf-cluster (cfvc2)"}
     h = {x["hour"]: x for x in s["byHour"]}
     assert len(s["byHour"]) == 24 and h[17] == {"hour": 17, "changes": 1, "failed": 1} and h[23]["changes"] == 1 and h[9]["changes"] == 1
 
