@@ -81,9 +81,8 @@ def store(db: Session, cfg: EndpointConfig, data: Dict[str, Any], now: dt.dateti
     return row
 
 
-def _note(db: Session, cfg: EndpointConfig, note: Optional[str]) -> None:
-    db.rollback()
-    _state(db, cfg).software_note = note[:1000] if note else None
+def _note(db: Session, state: EpSourceState, note: Optional[str]) -> None:
+    state.software_note = note[:1000] if note else None
     db.commit()
 
 
@@ -108,8 +107,7 @@ def _sync_software(db: Session, cfg: EndpointConfig, now: dt.datetime, force: bo
             "captured_at": now} for x in items])
         rows += sum(1 for x in items if x["product"] != "_reported")
     note = "; ".join(data.get("errors") or []) or None
-    _state(db, cfg).software_note = note[:1000] if note else None
-    db.commit()
+    _note(db, state, note)
     return note or rows
 
 
@@ -143,7 +141,8 @@ def sync_endpoint(db: Session, cfg: EndpointConfig, force: bool = False) -> Dict
             software = str(exc) if isinstance(exc, EndpointError) else f"Lỗi đọc Sophos XDR: {type(exc).__name__}"
             logger.warning("Sophos XDR software read failed for %s: %s", cfg.key, software)
             try:
-                _note(db, cfg, software)
+                db.rollback()
+                _note(db, _state(db, cfg), software)
             except Exception:  # noqa: BLE001
                 db.rollback()
         return {"key": cfg.key, "ok": True, "endpoints": len(data.get("endpoints") or []), "alerts": len(data.get("alerts") or []),

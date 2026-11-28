@@ -85,10 +85,8 @@ def _ent_dict(e: LicenseEntitlement) -> Dict[str, Any]:
             "updatedBy": e.updated_by, "updatedAt": to_iso_utc(e.updated_at)}
 
 
-def _entitlements(db: Session, for_assess: bool = False) -> List[Dict[str, Any]]:
-    """for_assess: only the products assess() / what-if know (summary.py compares the extra ones itself)."""
-    rows = [_ent_dict(e) for e in db.query(LicenseEntitlement).order_by(LicenseEntitlement.product, LicenseEntitlement.id).all()]
-    return [r for r in rows if r["product"] not in assess_mod.EXTRA_PRODUCTS] if for_assess else rows
+def _entitlements(db: Session) -> List[Dict[str, Any]]:
+    return [_ent_dict(e) for e in db.query(LicenseEntitlement).order_by(LicenseEntitlement.product, LicenseEntitlement.id).all()]
 
 
 def _rules(db: Session) -> Dict[str, Dict[str, Any]]:

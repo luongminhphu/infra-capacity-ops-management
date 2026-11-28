@@ -53,7 +53,7 @@ Trang **Kiểm kê → Tổng hợp tài sản** (`#/assets/summary`): một mà
 # Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| T-01 | Sophos XDR: client + allow + parser + `ep_software` + nhịp ngày + demo (SQL / Office + 3 computer) + test + CLAUDE.md quy tắc 1 | — | Cao | review |
-| T-02 | `licensing/summary.py` + mở rộng entitlement (product / metric, router validate) + test số liệu | T-01 | Cao | doing |
-| T-03 | Router summary + `report_asset_summary.py` + `excel_asset_summary.py` + `exports.py` | T-02 | TB | todo |
-| T-04 | Frontend: route / tab / view `licensing_summary.js` + form entitlement metric device + Trung tâm báo cáo + CSS + docs | T-03 | TB | todo |
+| T-01 | Sophos XDR: client + allow + parser + `ep_software` + nhịp ngày + demo (SQL / Office + 3 computer) + test + CLAUDE.md quy tắc 1 | — | Cao | done |
+| T-02 | `licensing/summary.py` + mở rộng entitlement (product / metric, router validate) + test số liệu | T-01 | Cao | done |
+| T-03 | Router summary + `report_asset_summary.py` + `excel_asset_summary.py` + `exports.py` | T-02 | TB | done |
+| T-04 | Frontend: route / tab / view `licensing_summary.js` + form entitlement metric device + Trung tâm báo cáo + CSS + docs | T-03 | TB | done |

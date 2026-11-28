@@ -3,26 +3,34 @@
   Thẻ số → Nhu cầu license → Phần cứng → Ảo hoá & HĐH → Endpoint (VM thiếu agent) → Phần mềm"""
 from typing import Any, Dict
 
-from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, name_ip_cell, now_str, stat_tiles_html, vn as _vn
+from .licensing.os_classify import CATEGORY_LABEL
+from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, name_ip_cell, stat_tiles_html, status_pill, vn as _vn
+from .report_license import STATUS_TXT
+from .timeutil import parse_iso_to_vn_str
 
 MAX_MISSING = 200
-STATUS = {"ok": "Đủ", "insufficient_data": "Đủ (chưa chắc)", "shortfall": "Thiếu", "no_entitlement": "Chưa có quyền"}
 CONF = {"high": "Cao", "medium": "Trung bình", "low": "Thấp"}
-CATEGORY = {"windows_server": "Windows Server", "windows_client": "Windows client", "linux": "Linux", "other": "Khác", "unknown": "Chưa rõ"}
+
+
+def _pill(status) -> str:
+    if status not in STATUS_TXT:
+        return "—"
+    txt, cls = STATUS_TXT[status]
+    return status_pill({"text": txt, "cls": cls})
 
 
 def _license_table(d: Dict[str, Any]) -> str:
     on = d["licenseOn"]
     head = ["Sản phẩm", "Đơn vị", "Nhu cầu"] + (["Đang có", "Thiếu", "Trạng thái"] if on else []) + ["Độ tin cậy"]
     rows = [[esc(r["label"]), esc(r["unit"]), _vn(r["demand"])]
-            + ([_vn(r["entitled"]), _vn(r["shortfall"]), esc(STATUS.get(r["status"], r["status"] or "—"))] if on else [])
+            + ([_vn(r["entitled"]), _vn(r["shortfall"]), _pill(r["status"])] if on else [])
             + [esc(CONF.get(r["confidence"], r["confidence"]))] for r in d["licenses"]]
     gaps = "".join(f"<li><b>{esc(r['label'])}</b>: {esc(g)}</li>" for r in d["licenses"] for g in r["gaps"])
     return _table(head, rows, num=(2, 3, 4) if on else (2,)) + (f'<ul class="small-note">{gaps}</ul>' if gaps else "")
 
 
 def render_html(d: Dict[str, Any], username: str) -> str:
-    generated = now_str()
+    generated = parse_iso_to_vn_str(d["generatedAt"])
     hw, vt, ep, sw = d["hardware"], d["virtual"], d["endpoint"], d["software"]
     phys = hw["physicalServers"]
     hosts = sum(p["count"] for p in hw["hosts"].values())
@@ -38,13 +46,13 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     hw_rows += [["Mảng lưu trữ", _vn(hw["storageArrays"]), ""],
                 ["Thiết bị Dell OME", _vn(hw["ome"]["devices"]), "" if hw["ome"]["configured"] else "Chưa khai nguồn"]]
     hw_rows += [[esc(f"Nhà sản xuất {v['name']}"), _vn(v["count"]), ""] for v in phys["byVendor"]]
-    cat_rows = [[esc(CATEGORY.get(c, c)), _vn(n["count"])] for c, n in sorted(vt["byCategory"].items())]
+    cat_rows = [[esc(CATEGORY_LABEL.get(c, c)), _vn(n["count"])] for c, n in sorted(vt["byCategory"].items())]
     ver_rows = [[esc(k), _vn(n)] for k, n in vt["windowsVersions"].items()] \
         + [[esc(v["name"]), _vn(v["count"])] for v in vt["linuxVersions"]]
 
     miss = ep["missing"][:MAX_MISSING]
     cut = len(ep["missing"]) - len(miss)
-    miss_html = _table(["VM", "vCenter", "HĐH"], [[name_ip_cell(m["vm"], m["ip"]), esc(m["vcenterKey"] or "—"), esc(CATEGORY.get(m["category"], m["category"]))]
+    miss_html = _table(["VM", "vCenter", "HĐH"], [[name_ip_cell(m["vm"], m["ip"]), esc(m["vcenterKey"] or "—"), esc(CATEGORY_LABEL.get(m["category"], m["category"]))]
                                                     for m in miss]) if miss else '<div class="small-note">Mọi VM máy chủ đang chạy đều có agent.</div>'
     if cut > 0:
         miss_html += f'<div class="small-note">… còn {_vn(cut)} dòng.</div>'

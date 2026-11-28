@@ -278,7 +278,7 @@ class EntitlementIn(BaseModel):
 
 @license_router.get("/entitlements")
 def list_entitlements(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return {"items": _entitlements(db), "products": assess_mod.PRODUCT_LABEL,
+    return {"items": _entitlements(db), "products": assess_mod.PRODUCT_LABEL, "orgWide": sorted(assess_mod.EXTRA_PRODUCTS),
             "metrics": {"core": "core", "pack2": "pack 2 core", "pack16": "pack 16 core", "cpu": "CPU (legacy)", "device": "thiết bị"},
             "allowedMetrics": {p: list(m) for p, m in assess_mod.ALLOWED_METRICS.items()},
             "kinds": {"owned": "Đang sở hữu", "none": "Chưa có (chưa mua)"}}
@@ -344,7 +344,7 @@ def delete_entitlement(ent_id: int, db: Session = Depends(get_db), user: User = 
 def _run_assess(db: Session, vcenter: Optional[str], cluster: Optional[str], clusters: Optional[Any] = None):
     hosts, classified, run_meta = _load_inventory(db, vcenter, cluster, clusters)
     rules = _rules(db)
-    ents = _entitlements(db, for_assess=True)
+    ents = _entitlements(db)
     scope = _scope(vcenter, cluster, run_meta, clusters)
     result = assess_mod.assess(hosts, classified, rules, ents, scope)
     result["generatedAt"] = datetime.utcnow().isoformat() + "Z"
@@ -452,7 +452,7 @@ def whatif(payload: WhatifIn, db: Session = Depends(get_db), user: User = Depend
         raise HTTPException(400, f"scenario.type phải thuộc {whatif_mod.SCENARIO_TYPES}")
     hosts, classified, run_meta = _load_inventory(db, payload.vcenter, None)   # capacity needs every cluster
     rules = _rules(db)
-    ents = _entitlements(db, for_assess=True)
+    ents = _entitlements(db)
     scope = _scope(payload.vcenter, payload.cluster, run_meta, payload.clusters)   # license totals follow purchase scope
     policy = data_access.get_effective_policy(db, get_settings())
     try:

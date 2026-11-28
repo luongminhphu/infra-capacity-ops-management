@@ -80,7 +80,7 @@ def test_xdr_flow_polls_then_reads_pages(monkeypatch):
     monkeypatch.setattr(c.http, "request", post)
     monkeypatch.setattr(c, "get", get)
     rows = c._xdr("t1", REGION, "SELECT 1", deadline=1e18)
-    assert rows[0]["name"] == "Microsoft Visio Standard 2019" and sleeps == [sophos.XDR_POLL_SECONDS]
+    assert rows[0]["name"] == "Microsoft Visio Standard 2019" and sleeps == [sophos.XDR_POLL_SECONDS] * 2
     assert posted[0][1] == RUNS and posted[0][2] == {"X-Tenant-ID": "t1"} and posted[0][3]["adHocQuery"] == {"template": "SELECT 1"}
 
 

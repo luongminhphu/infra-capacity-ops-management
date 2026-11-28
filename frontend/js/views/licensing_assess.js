@@ -115,7 +115,7 @@ function renderLicAssess() {
 
 /* ---------- Entitlements ---------- */
 // Products sold per device / org-wide: metric limited by allowedMetrics, no vCenter / cluster scope.
-const LIC_ORG_WIDE = ['sophos_server', 'sophos_computer', 'win_client', 'sql_std', 'sql_ent'];
+const licOrgWide = (product) => (licState().entMeta?.orgWide || []).includes(product);   // list comes from GET /entitlements
 const licMetricOptions = (meta, product, selected) => {
   const allowed = meta?.allowedMetrics?.[product];
   const sel = allowed && allowed.includes(selected) ? selected : (allowed ? allowed[0] : selected);
@@ -143,8 +143,8 @@ function renderLicEntitlements() {
       <div class="field"><label>${isNone ? 'Báo giá / đơn vị' : 'Đơn giá / đơn vị'}</label><input id="licEntPrice" type="number" min="0" step="1" value="${e.unitPrice ?? ''}" placeholder="Tuỳ chọn"></div>
       <div class="field"><label>Tiền tệ</label><input id="licEntCur" value="${esc(e.currency || 'VND')}"></div>
       <div class="field"><label>SA / Subscription</label><select id="licEntSa"><option value="0"${!e.hasSa ? ' selected' : ''}>Không</option><option value="1"${e.hasSa ? ' selected' : ''}>Có</option></select></div>
-      <div class="field" data-lic-scopefield${LIC_ORG_WIDE.includes(e.product) ? ' hidden' : ''}><label>Phạm vi vCenter</label><select id="licEntVc"><option value="">Tất cả</option>${vcs.map(v => `<option value="${esc(v)}"${e.scopeVcenter === v ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
-      <div class="field" data-lic-scopefield${LIC_ORG_WIDE.includes(e.product) ? ' hidden' : ''}><label>Phạm vi cluster</label><select id="licEntCl"><option value="">Tất cả</option>${clusters.map(c => `<option value="${esc(c)}"${e.scopeCluster === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+      <div class="field" data-lic-scopefield${licOrgWide(e.product) ? ' hidden' : ''}><label>Phạm vi vCenter</label><select id="licEntVc"><option value="">Tất cả</option>${vcs.map(v => `<option value="${esc(v)}"${e.scopeVcenter === v ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
+      <div class="field" data-lic-scopefield${licOrgWide(e.product) ? ' hidden' : ''}><label>Phạm vi cluster</label><select id="licEntCl"><option value="">Tất cả</option>${clusters.map(c => `<option value="${esc(c)}"${e.scopeCluster === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
       <div class="field"><label>Hết hạn</label><input id="licEntValid" type="date" value="${e.validTo ? String(e.validTo).slice(0, 10) : ''}"></div>
       <div class="field"><label>Ghi chú (hợp đồng, PO…)</label><input id="licEntNote" value="${esc(e.note || '')}"></div>
     </div>

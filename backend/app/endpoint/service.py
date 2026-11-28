@@ -14,6 +14,11 @@ SEV_LEVEL = {"high": "crit", "medium": "bad", "low": "warn"}
 STALE_DAYS = 7
 
 
+def is_stale(last_seen_at: Optional[dt.datetime], now: dt.datetime) -> bool:
+    """No contact for STALE_DAYS; an agent never seen (None) is not flagged."""
+    return bool(last_seen_at and last_seen_at < now - dt.timedelta(days=STALE_DAYS))
+
+
 def _vm_cis(db: Session) -> Dict[str, Dict[str, Any]]:
     """endpoint id → {id, key, name, vcenterKey, ip} of the VM the CI build matched it to (attrs.sophos); IP from vm_ip
     like every VM list (CLAUDE.md rule 9)."""
@@ -47,7 +52,7 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
         vm = vm_of.get(e.endpoint_id)
         if not shown(vm):
             continue
-        stale = bool(e.last_seen_at and e.last_seen_at < now - dt.timedelta(days=STALE_DAYS))
+        stale = is_stale(e.last_seen_at, now)
         level = HEALTH_LEVEL.get(e.health, "warn")
         if e.tamper_protection is False or stale:
             level = "bad" if level == "ok" else level

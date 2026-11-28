@@ -169,7 +169,9 @@ def test_license_off_hides_entitlement_side(env):
 def test_assess_never_receives_extra_products(env):
     _ent(env, "sophos_server", 6)
     _ent(env, "vvf", 10, "core")
-    assert [e["product"] for e in _entitlements(env, for_assess=True)] == ["vvf"]
+    hosts, classified, _ = _load_inventory(env, "all")
+    res = A.assess(hosts, classified, _rules(env), _entitlements(env), {})
+    assert [e["product"] for e in res["entitlementsUsed"]] == ["vvf"]
     assert {e["product"] for e in _entitlements(env)} == {"vvf", "sophos_server"}
 
 

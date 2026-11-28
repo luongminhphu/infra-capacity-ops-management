@@ -59,6 +59,32 @@ def region_ok(url: Any) -> bool:
     return isinstance(url, str) and bool(REGION_RE.fullmatch(url.rstrip("/")))
 
 
+def _error_text(body: Any) -> str:
+    """Sophos' own error text from a response / status document, <= XDR_ERROR_MAX chars."""
+    if not isinstance(body, dict):
+        return ""
+    for k in ("error", "message", "errors"):
+        v = body.get(k)
+        if v:
+            return re.sub(r"\s+", " ", v if isinstance(v, str) else json.dumps(v, ensure_ascii=False))[:XDR_ERROR_MAX]
+    return ""
+
+
+def _http_error_text(exc: BaseException) -> str:
+    cause = exc.__cause__
+    if not hasattr(cause, "read"):
+        return ""
+    try:
+        return _error_text(json.loads(cause.read(4096) or b"{}"))
+    except (OSError, ValueError):
+        return ""
+
+
+def _check_deadline(deadline: Optional[float]) -> None:
+    if deadline is not None and time.monotonic() >= deadline:
+        raise EndpointError(XDR_TIMEOUT_NOTE)
+
+
 class Client:
     def __init__(self, cfg: EndpointConfig):
         self.cfg = cfg
@@ -120,8 +146,7 @@ class Client:
         """strict (XDR): a deadline hit or MAX_PAGES with a nextKey left raises, so partial data is never stored."""
         items, key = [], None
         for _ in range(MAX_PAGES):
-            if deadline is not None and time.monotonic() >= deadline:
-                raise EndpointError(XDR_TIMEOUT_NOTE)
+            _check_deadline(deadline)
             p = dict(params, **({"pageFromKey": key} if key else {}))
             r = self.get(url, p, {"X-Tenant-ID": tenant})
             items += r.get("items") or []
@@ -139,27 +164,9 @@ class Client:
         return self._pages(region + "/common/v1/alerts", tenant,
                            {"pageSize": ALERT_PAGE, "from": since.replace(microsecond=0).isoformat() + "Z"})
 
-    def _sophos_error(self, exc: BaseException, doc: Any = None) -> str:
-        """Sophos' own error text (response body of a failed call, or an error field of a status document), <= 300 chars."""
-        body = doc
-        cause = exc.__cause__ if exc is not None else None
-        if body is None and hasattr(cause, "read"):
-            try:
-                body = json.loads(cause.read(4096) or b"{}")
-            except (OSError, ValueError):
-                body = None
-        if not isinstance(body, dict):
-            return ""
-        for k in ("error", "message", "errors"):
-            v = body.get(k)
-            if v:
-                return re.sub(r"\s+", " ", v if isinstance(v, str) else json.dumps(v, ensure_ascii=False))[:XDR_ERROR_MAX]
-        return ""
-
     def _xdr(self, tenant: str, region: str, sql: str, deadline: float) -> List[Dict[str, Any]]:
         """Run one Data Lake query and return its rows; `deadline` is a time.monotonic() value."""
-        if time.monotonic() >= deadline:
-            raise EndpointError(XDR_TIMEOUT_NOTE)
+        _check_deadline(deadline)
         hdr = {"X-Tenant-ID": tenant}
         now = dt.datetime.utcnow().replace(microsecond=0)
         body = {"adHocQuery": {"template": sql}, "from": (now - dt.timedelta(days=XDR_WINDOW_DAYS)).isoformat() + "Z",
@@ -169,7 +176,7 @@ class Client:
         except EndpointError as exc:
             if getattr(exc.__cause__, "code", None) in (403, 404):
                 raise EndpointError(XDR_FORBIDDEN_NOTE) from exc
-            detail = self._sophos_error(exc)
+            detail = _http_error_text(exc)
             logger.warning("Sophos XDR query rejected: %s", detail or exc)
             raise EndpointError(f"Sophos từ chối truy vấn XDR: {detail or exc}") from exc
         rid = urllib.parse.quote(str(run.get("id") or ""), safe="")
@@ -178,14 +185,14 @@ class Client:
         base = f"{region}{XDR_RUNS_PATH}/{rid}"
         try:
             while True:
+                self.sleep(XDR_POLL_SECONDS)             # a query is never finished the instant it starts
                 st = self.get(base, None, hdr)
                 if st.get("status") == "finished":
                     break
                 if time.monotonic() >= deadline:
                     raise EndpointError("Truy vấn Sophos XDR quá thời gian chờ.")
-                self.sleep(XDR_POLL_SECONDS)
             if st.get("result") != "succeeded":
-                detail = self._sophos_error(None, st)
+                detail = _error_text(st)
                 logger.warning("Sophos XDR query %s: %s", st.get("result") or "unknown", detail)
                 raise EndpointError(f"Truy vấn Sophos XDR không thành công ({st.get('result') or 'không rõ'})"
                                     + (f": {detail}" if detail else "."))
@@ -197,9 +204,7 @@ class Client:
 
     def software(self, tenant: str, region: str, deadline: float) -> List[Dict[str, Any]]:
         """Licensed programs (parsed) + one `_reported` row per endpoint that returned any windows_programs row."""
-        progs = [x for x in (parse_program(r) for r in self._xdr(tenant, region, XDR_SQL_PROGRAMS, deadline)) if x]
-        rep = [x for x in (parse_reported(r) for r in self._xdr(tenant, region, XDR_SQL_REPORTED, deadline)) if x]
-        return progs + rep
+        return parse_software(self._xdr(tenant, region, XDR_SQL_PROGRAMS, deadline), self._xdr(tenant, region, XDR_SQL_REPORTED, deadline))
 
 
 # ---------------------------------------------------------------- parsers (pure)
@@ -292,6 +297,11 @@ def parse_reported(row: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     return {"endpointId": ref[0], "hostname": ref[1], "name": None, "version": None, "publisher": None, "product": "_reported"} if ref else None
 
 
+def parse_software(prog_rows: List[Dict[str, Any]], reported_rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Raw XDR rows → licensed programs + one `_reported` row per endpoint that returned any windows_programs row."""
+    return [x for x in (parse_program(r) for r in prog_rows) if x] + [x for x in (parse_reported(r) for r in reported_rows) if x]
+
+
 def collect_software(cfg: EndpointConfig, budget: float = 120.0, ages: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """{"tenants": {tenant id: rows}, "errors": [message]} — a failing tenant is left out so its old rows stay.
     `ages` = {tenant id: captured_at of its stored rows}: the stalest tenant is read first, so a tight budget rotates."""
@@ -303,8 +313,6 @@ def collect_software(cfg: EndpointConfig, budget: float = 120.0, ages: Optional[
     ages = ages or {}
     for tid, region in sorted(c.tenants(), key=lambda t: ages.get(t[0]) or dt.datetime.min):
         try:
-            if time.monotonic() >= deadline:
-                raise EndpointError(XDR_TIMEOUT_NOTE)
             out[tid] = c.software(tid, region, deadline)
         except EndpointError as exc:
             errors.append(str(exc))

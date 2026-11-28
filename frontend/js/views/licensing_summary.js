@@ -2,13 +2,10 @@
    Kiểm kê → Tổng hợp tài sản & license (#/assets/summary).
    Số liệu từ GET /api/licensing/summary (licensing/summary.build) — cùng nguồn với PDF / Excel.
    ========================================================= */
-const AS_STATUS = { ok: ['ok', 'Đủ license'], no_entitlement: ['warn', 'Chưa khai quyền'], insufficient_data: ['warn', 'Chưa đủ dữ liệu'], shortfall: ['crit', 'Thiếu hụt'] };
-const AS_CONF = { high: 'Cao', medium: 'Trung bình', low: 'Thấp' };
-const AS_CATEGORY = { windows_server: 'Windows Server', windows_client: 'Windows client', linux: 'Linux', appliance: 'Appliance', other_unknown: 'Khác / chưa rõ' };
 const AS_PLATFORM = { vmware: 'VMware', proxmox: 'Proxmox VE', nutanix: 'Nutanix AHV' };
 const AS_SW = { sql_server: 'SQL Server', office: 'Office / 365 Apps', visio: 'Visio', project: 'Project' };
 const AS_MISSING_SHOWN = 50;
-const asState = { allMissing: false };
+const asState = { allMissing: false, d: null };
 
 const asN = (v) => (v === null || v === undefined) ? '—' : uiNumber(v);
 const asRange = (a, b) => (b === null || b === undefined || b === a) ? asN(a) : `${asN(a)}–${asN(b)}`;   // min–max when matching is uncertain
@@ -17,10 +14,9 @@ const asPanel = (title, sub, body) => `<section class="panel"><div class="panel-
 
 function asLicenseTable(lics, showEnt) {
   const rows = lics.map(l => {
-    const st = AS_STATUS[l.status];
     return `<tr><td class="wrap"><b>${esc(l.label)}</b><span class="muted-sub">${esc(l.basis || '')}</span></td><td>${esc(l.unit)}</td><td class="num">${asRange(l.demand, l.demandMax)}</td>
       ${showEnt ? `<td class="num">${asN(l.entitled)}</td><td class="num">${asRange(l.shortfall, l.shortfallMax)}</td>` : ''}
-      <td>${st ? uiPill(st[0], st[1]) : '—'}</td><td>${uiTag(AS_CONF[l.confidence] || l.confidence || '—')}</td></tr>
+      <td>${l.status ? licPill(l.status) : '—'}</td><td>${uiTag(LIC_CONF_LABEL[l.confidence] || l.confidence || '—')}</td></tr>
       ${(l.gaps || []).length ? `<tr class="as-gaps"><td colspan="${showEnt ? 7 : 5}">${l.gaps.map(g => `<span class="muted-sub">${esc(g)}</span>`).join('')}</td></tr>` : ''}`;
   }).join('');
   return `<div class="table-scroll" role="region" tabindex="0" aria-label="Nhu cầu license"><table class="data-table">
@@ -30,12 +26,11 @@ function asLicenseTable(lics, showEnt) {
 }
 
 function asMissingHtml(ep) {
-  if (!ep.configured) return '';
   if (!ep.missing.length) return uiEmpty('Mọi VM máy chủ đang bật đều có agent Sophos.');
   const list = asState.allMissing ? ep.missing : ep.missing.slice(0, AS_MISSING_SHOWN);
   const more = ep.missing.length > list.length ? `<button class="btn btn-ghost btn-sm" type="button" data-as-more>Xem thêm ${fmtInt(ep.missing.length - list.length)} VM</button>` : '';
   return `<div class="table-scroll" role="region" tabindex="0" aria-label="VM thiếu agent"><table class="data-table"><caption class="sr-only">VM máy chủ chưa có agent Sophos</caption>
-    <thead><tr><th>VM</th><th>IP</th><th>Loại HĐH</th></tr></thead><tbody>${list.map(m => `<tr><td>${uiEntityLink('vm', m.vm, m.vcenterKey)}</td><td>${esc(m.ip || '—')}</td><td>${esc(AS_CATEGORY[m.category] || m.category)}</td></tr>`).join('')}</tbody></table></div>
+    <thead><tr><th>VM</th><th>IP</th><th>Loại HĐH</th></tr></thead><tbody>${list.map(m => `<tr><td>${uiEntityLink('vm', m.vm, m.vcenterKey)}</td><td>${esc(m.ip || '—')}</td><td>${esc(LIC_CATEGORY_LABEL[m.category] || m.category)}</td></tr>`).join('')}</tbody></table></div>
     <p class="muted-sub">${fmtInt(list.length)} / ${fmtInt(ep.missing.length)} VM. ${more} <button class="btn btn-ghost btn-sm" type="button" data-nav-link="infra-endpoint">Bảo vệ endpoint</button></p>`;
 }
 
@@ -46,15 +41,11 @@ function asSoftwareHtml(sw) {
     ${sw.note ? `<p class="muted-sub">${esc(sw.note)}</p>` : ''}`;
 }
 
-async function renderAssetSummaryView() {
-  const mount = $('#assetSummaryMount');
-  if (!mount) return;
-  mount.innerHTML = uiLoading();
-  let d;
-  try { d = await apiRequest('/licensing/summary'); } catch (err) { mount.innerHTML = uiError(err.message, 'data-as-retry'); return; }
+function asDraw(mount) {
+  const d = asState.d;
   const hw = d.hardware, vt = d.virtual, ep = d.endpoint, ps = hw.physicalServers;
   const hostN = Object.values(hw.hosts).reduce((a, p) => a + p.count, 0);
-  const showEnt = d.licenseOn && d.licenses.some(l => l.entitled !== null);
+  const showEnt = d.licenseOn;
   mount.innerHTML = `${uiKpiStrip([
       { label: 'Máy chủ vật lý', value: fmtInt(ps.total), sub: `${fmtInt(ps.virtualization)} chạy ảo hoá · ${fmtInt(ps.bareMetal)} bare-metal` },
       { label: 'Host ảo hoá', value: fmtInt(hostN), sub: Object.entries(hw.hosts).map(([p, v]) => `${AS_PLATFORM[p] || p} ${v.count}`).join(' · ') || '—' },
@@ -76,7 +67,7 @@ async function renderAssetSummaryView() {
         ['Mảng lưu trữ', fmtInt(hw.storageArrays)], ['Thiết bị Dell OME', hw.ome.configured ? fmtInt(hw.ome.devices) : 'chưa có nguồn'],
         ...Object.entries(hw.dcAssets).map(([c, v]) => [`Sổ DC · ${esc(c)}`, `${fmtInt(v.devices)} thiết bị · ${fmtInt(v.units)} đơn vị`])]))}
       ${asPanel('Ảo hoá & HĐH', 'VM theo loại hệ điều hành guest.', asList([
-        ...Object.entries(vt.byCategory).map(([c, n]) => [esc(AS_CATEGORY[c] || c), fmtInt(n.count)]),
+        ...Object.entries(vt.byCategory).map(([c, n]) => [esc(LIC_CATEGORY_LABEL[c] || c), fmtInt(n.count)]),
         ...Object.entries(vt.windowsVersions).map(([n, c]) => [`Windows · ${esc(n)}`, fmtInt(c)]), ...vt.linuxVersions.map(x => [`Linux · ${esc(x.name)}`, fmtInt(x.count)])]))}
       ${asPanel('Endpoint (Sophos)', ep.configured ? `${fmtInt(ep.alive)} agent còn hoạt động, ${fmtInt(ep.stale)} mất liên lạc quá 7 ngày.` : '',
         ep.configured ? asList(ep.byTypePlatform.map(x => [`${esc(x.type)} · ${esc(x.platform)}`, `${fmtInt(x.alive)} hoạt động${x.stale ? ` · ${fmtInt(x.stale)} mất liên lạc` : ''}`])) : uiEmpty('Chưa có nguồn Sophos Central.'))}
@@ -87,9 +78,19 @@ async function renderAssetSummaryView() {
     b.onclick = () => uiDownload(`${API_BASE}/licensing/summary.${b.dataset.asDl}`, { method: 'GET' }, `ICO_Tong_hop_tai_san.${b.dataset.asDl}`);
   });
   const more = mount.querySelector('[data-as-more]');
-  if (more) more.onclick = () => { asState.allMissing = true; renderAssetSummaryView(); };
-  const retry = mount.querySelector('[data-as-retry]');
-  if (retry) retry.onclick = renderAssetSummaryView;
+  if (more) more.onclick = () => { asState.allMissing = true; asDraw(mount); };
   refreshIcons();
+}
+
+async function renderAssetSummaryView() {
+  const mount = $('#assetSummaryMount');
+  if (!mount) return;
+  mount.innerHTML = uiLoading();
+  try { asState.d = await apiRequest('/licensing/summary'); } catch (err) {
+    mount.innerHTML = uiError(err.message, 'data-as-retry');
+    mount.querySelector('[data-as-retry]').onclick = renderAssetSummaryView;
+    return;
+  }
+  asDraw(mount);
 }
 window.renderAssetSummaryView = renderAssetSummaryView;

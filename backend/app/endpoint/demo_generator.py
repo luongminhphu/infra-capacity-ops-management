@@ -86,5 +86,4 @@ def software(cfg: EndpointConfig, eps: Optional[List[Dict[str, Any]]] = None) ->
         if e["type"] == "computer":
             row(e, "Microsoft 365 Apps for enterprise - en-us", "16.0.17328.20162")
     reported = [{"meta_endpoint_id": e["endpointId"], "meta_hostname": e["hostname"]} for e in win if e["endpointId"] != "ep-legacy-0001"]
-    rows = [x for x in (sophos.parse_program(r) for r in raw) if x] + [x for x in (sophos.parse_reported(r) for r in reported) if x]
-    return {"tenants": {"demo-tenant": rows}, "errors": []}
+    return {"tenants": {"demo-tenant": sophos.parse_software(raw, reported)}, "errors": []}

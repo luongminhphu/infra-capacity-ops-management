@@ -6,7 +6,7 @@ import datetime as dt
 from collections import Counter
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from ..cmdb.models import Ci, CiLink
@@ -69,14 +69,10 @@ def _hardware(db: Session, hosts: List[Dict[str, Any]]) -> Dict[str, Any]:
 def _entitled(ents: List[Dict[str, Any]], products: tuple, today: dt.date) -> Dict[str, Any]:
     """Units owned for one comparison line: owned and not expired (device = quantity, core = quantity × pack size)."""
     rows = [e for e in ents if e["product"] in products]
-    owned = [e for e in rows if (e["kind"] or "owned") == "owned"]
+    owned = [e for e in rows if e["kind"] == "owned"]
     live = [e for e in owned if not (e["validTo"] and e["validTo"][:10] < today.isoformat())]
-    units = sum(float(e["quantity"] or 0) * (assess_mod.METRIC_CORES.get(e["metric"], 1)) for e in live)
+    units = sum(assess_mod._ent_cores(e) for e in live)
     return {"units": units, "has": bool(live) or any(e["kind"] == "none" for e in rows), "expired": len(owned) - len(live)}
-
-
-def _line_of(lic: List[Dict[str, Any]], product: str) -> Dict[str, Any]:
-    return next(r for r in lic if r["product"] == product)
 
 
 def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
@@ -84,7 +80,7 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
     today = today or now.date()
     hosts, classified, meta = _load_inventory(db, "all")
     ents = _entitlements(db)
-    result = assess_mod.assess(hosts, classified, _rules(db), [e for e in ents if e["product"] not in assess_mod.EXTRA_PRODUCTS], {})
+    result = assess_mod.assess(hosts, classified, _rules(db), ents, {})
 
     hw = _hardware(db, hosts)
 
@@ -95,17 +91,21 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
     virtual = {"total": len(classified), "poweredOn": on, "poweredOff": len(classified) - on, "byCategory": osum["byCategory"],
                "windowsVersions": osum["windowsVersions"], "linuxVersions": _top(linux)}
 
-    # ---- endpoint ----
+    # ---- endpoint (only agents still in contact are loaded; stale ones are counted in SQL) ----
     keys = [c.key for c in get_settings().endpoint()]
     cutoff = now - dt.timedelta(days=ep_service.STALE_DAYS)
-    eps = db.query(EpEndpoint.source_key, EpEndpoint.endpoint_id, EpEndpoint.type, EpEndpoint.hostname, EpEndpoint.os_platform,
-                   EpEndpoint.last_seen_at).filter(EpEndpoint.source_key.in_(keys or [""])).all()
-    alive, by_tp = [], {}
-    for e in eps:
-        up = bool(e.last_seen_at and e.last_seen_at >= cutoff)
-        if up:
-            alive.append(e)
-        by_tp.setdefault((e.type or "—", (e.os_platform or "—").lower()), [0, 0])[0 if up else 1] += 1
+    in_src = EpEndpoint.source_key.in_(keys or [""])
+    alive_cond = or_(EpEndpoint.last_seen_at.is_(None), EpEndpoint.last_seen_at >= cutoff)     # same rule as ep_service.is_stale
+    alive = db.query(EpEndpoint.source_key, EpEndpoint.endpoint_id, EpEndpoint.type, EpEndpoint.hostname, EpEndpoint.os_platform).filter(
+        in_src, alive_cond).all()
+    by_tp: Dict[Any, List[int]] = {}
+    for e in alive:
+        by_tp.setdefault((e.type or "—", (e.os_platform or "—").lower()), [0, 0])[0] += 1
+    stale = 0
+    for t, p, n in db.query(EpEndpoint.type, func.lower(EpEndpoint.os_platform), func.count()).filter(
+            in_src, EpEndpoint.last_seen_at < cutoff).group_by(EpEndpoint.type, func.lower(EpEndpoint.os_platform)):
+        by_tp.setdefault((t or "—", p or "—"), [0, 0])[1] += n
+        stale += n
     alive_ids = {e.endpoint_id for e in alive}
     vm_of = {k: v for k, v in ep_service._vm_cis(db).items() if k in alive_ids}
     matched = {(v["vcenterKey"], v["name"]) for v in vm_of.values()}
@@ -114,27 +114,24 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
                for v in srv_vms if (v.get("vcenterKey") or "", v["vm"]) not in matched]
     protected = len(srv_vms) - len(missing)
     unmatched_srv = [e for e in alive if e.type == "server" and e.endpoint_id not in vm_of]
-    endpoint = {"configured": bool(keys), "alive": len(alive), "stale": len(eps) - len(alive),
+    endpoint = {"configured": bool(keys), "alive": len(alive), "stale": stale,
                 "byTypePlatform": [{"type": t, "platform": p, "alive": a, "stale": s} for (t, p), (a, s) in sorted(by_tp.items())],
                 "serverVms": len(srv_vms), "protected": protected, "missing": missing,
                 "coveragePct": round(protected * 100 / len(srv_vms), 1) if srv_vms else None,
                 "unmatchedServers": len(unmatched_srv)}
 
-    # ---- software (only endpoints still alive: rows of removed agents are orphans) ----
-    sw_rows = db.query(EpSoftware.source_key, EpSoftware.endpoint_id, EpSoftware.product, func.max(EpSoftware.captured_at)).filter(
-        EpSoftware.source_key.in_(keys or [""])).group_by(EpSoftware.source_key, EpSoftware.endpoint_id, EpSoftware.product).all()
-    alive_pairs = {(e.source_key, e.endpoint_id) for e in alive}
-    sw_rows = [r for r in sw_rows if (r[0], r[1]) in alive_pairs]
-    ids_of: Dict[str, set] = {}
-    for _k, eid, product, _at in sw_rows:
-        ids_of.setdefault(product, set()).add(eid)
+    # ---- software (joined to live endpoints in SQL: rows of removed / stale agents are orphans) ----
+    live_sw = db.query(EpSoftware).join(EpEndpoint, and_(EpEndpoint.source_key == EpSoftware.source_key,
+                                                         EpEndpoint.endpoint_id == EpSoftware.endpoint_id)).filter(in_src, alive_cond)
+    counts = {p: (n, at) for p, n, at in live_sw.with_entities(
+        EpSoftware.product, func.count(func.distinct(EpSoftware.endpoint_id)), func.max(EpSoftware.captured_at)).group_by(EpSoftware.product)}
+    sql_ids = {i for (i,) in live_sw.filter(EpSoftware.product == "sql_server").with_entities(EpSoftware.endpoint_id).distinct()}
     states = db.query(EpSourceState).filter(EpSourceState.source_key.in_(keys or [""])).all()
     notes = [s.software_note for s in states if s.software_note]
-    captured = max((r[3] for r in sw_rows), default=None)
-    software = {"available": bool(sw_rows), "capturedAt": to_iso_utc(captured), "note": "; ".join(notes) or None,
-                "reported": len(ids_of.get("_reported", ())),
+    software = {"available": bool(counts), "capturedAt": to_iso_utc(max((at for _n, at in counts.values()), default=None)),
+                "note": "; ".join(notes) or None, "reported": counts.get("_reported", (0,))[0],
                 "windowsEndpoints": sum(1 for e in alive if (e.os_platform or "").lower() == "windows"),
-                "products": {p: len(ids_of.get(p, ())) for p in ("sql_server", "office", "visio", "project")}}
+                "products": {p: counts.get(p, (0,))[0] for p in ("sql_server", "office", "visio", "project")}}
 
     # ---- license lines ----
     imports = sum(1 for v in srv_vms if not v.get("vcenterKey"))
@@ -143,7 +140,6 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
     comp_win = [e for e in comps if (e.os_platform or "").lower() == "windows"]
     dup = sum(1 for n, c in Counter((e.hostname or "").lower() for e in comp_win if e.hostname).items() if c > 1)
     vcpu_of = {(v.get("vcenterKey") or "", v["vm"]): v.get("vcpu") or 0 for v in classified}
-    sql_ids = ids_of.get("sql_server", set())
     sql_vm = [vm_of[i] for i in sql_ids if i in vm_of]
     sql_phys = len(sql_ids) - len(sql_vm)
     sql_cores = sum(_ceil_even(max(SQL_MIN_CORES, float(vcpu_of.get((v["vcenterKey"], v["name"]), 0)))) for v in sql_vm)
@@ -161,61 +157,62 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
     ss_min = len(srv_vms) + extra + max(0, unm - len(missing))
     ss_max = len(srv_vms) + extra + unm
 
-    def line(product, label, unit, demand, ent_products, basis, confidence, gaps, demand_max=None):
+    def line(product, label, unit, demand, basis, confidence, gaps, demand_max=None, ent_products=(), given=None):
+        """One license line; `given` = entitlement figures assess() already computed, else compared here to `ent_products`."""
         rng = demand is not None and demand_max is not None and demand_max != demand
         row = {"product": product, "label": label, "unit": unit, "demand": demand, "demandMax": demand_max if rng else None,
-               "entitled": None, "shortfall": None, "shortfallMax": None, "status": None, "basis": basis, "confidence": confidence, "gaps": gaps}
-        if ent_products and license_on and demand is not None:
+               "entitled": None, "shortfall": None, "shortfallMax": None, "status": None, "basis": basis, "confidence": confidence,
+               "gaps": list(gaps)}
+        if not license_on:
+            row["gaps"] = [g for g in row["gaps"] if not any(w in g.lower() for w in ("entitlement", "quyền sử dụng"))]
+        elif given:
+            row.update(given)
+        elif ent_products and demand is not None:
             e = _entitled(ents, ent_products, today)
             row["entitled"], row["shortfall"] = e["units"], max(0, demand - e["units"])
             if rng:
                 row["shortfallMax"] = max(0, demand_max - e["units"])
             row["status"] = assess_mod._status(demand, demand_max if rng else demand, e["units"], e["has"])
             if e["expired"]:
-                gaps.append(f"{e['expired']} dòng quyền sử dụng đã hết hạn nên không tính.")
+                row["gaps"].append(f"{e['expired']} dòng quyền sử dụng đã hết hạn nên không tính.")
         return row
 
-    lic: List[Dict[str, Any]] = []
     vmw, std, dc = result["vmware"], result["windowsServer"]["standard"], result["windowsServer"]["datacenter"]
-    lic.append({"product": "vmware", "label": "VMware per-core", "unit": "core", "demand": vmw["demandCores"], "entitled": vmw["entitledCores"],
-                "shortfall": vmw["shortfallCores"], "status": vmw["status"], "confidence": "high" if not vmw["dataGaps"] else "medium",
-                "basis": "Σ core vật lý mọi host ESXi, sàn 16 core / CPU.", "gaps": list(vmw["dataGaps"])}
-               | {"demandMax": None, "shortfallMax": None})
+    vmw_gaps = list(vmw["dataGaps"])
     if vmw.get("legacy"):
         lg = vmw["legacy"]
-        lic[0]["gaps"].append(f"Có license VMware per-CPU (perpetual): nhu cầu {lg['demandCpuLicenses']} CPU, đang có {lg['entitled']:g} CPU — chưa quy đổi sang core.")
+        vmw_gaps.append(f"Có license VMware per-CPU (perpetual): nhu cầu {lg['demandCpuLicenses']} CPU, đang có {lg['entitled']:g} CPU — chưa quy đổi sang core.")
+    lic: List[Dict[str, Any]] = [line(
+        "vmware", "VMware per-core", "core", vmw["demandCores"], "Σ core vật lý mọi host ESXi, sàn 16 core / CPU.",
+        "high" if not vmw["dataGaps"] else "medium", vmw_gaps,
+        given={"entitled": vmw["entitledCores"], "shortfall": vmw["shortfallCores"], "status": vmw["status"]})]
     for p, label, o in (("ws_std", "Windows Server Standard", std), ("ws_dc", "Windows Server Datacenter", dc)):
-        lic.append({"product": p, "label": label, "unit": "core", "demand": o["demandCores"], "demandMax": None, "entitled": o["entitledCores"],
-                    "shortfall": o["shortfallCores"], "shortfallMax": None, "status": o["status"], "confidence": "medium",
-                    "basis": "Theo từng cluster: mọi host có thể chạy mọi VM Windows Server.",
-                    "gaps": [*result["windowsServer"]["dataGaps"], *ws_gap]})
-    lic.append(line("sophos_server", "Sophos Intercept X for Server", "máy", ss_min, ("sophos_server",),
+        lic.append(line(p, label, "core", o["demandCores"], "Theo từng cluster: mọi host có thể chạy mọi VM Windows Server.", "medium",
+                        [*result["windowsServer"]["dataGaps"], *ws_gap],
+                        given={"entitled": o["entitledCores"], "shortfall": o["shortfallCores"], "status": o["status"]}))
+    lic.append(line("sophos_server", "Sophos Intercept X for Server", "máy", ss_min,
                     "Mục tiêu: mọi VM máy chủ bật (Windows Server + Linux) được bảo vệ, cộng agent server ghép VM ngoài nhóm đó"
                     f" ({extra}) và agent server chưa ghép VM ({unm}, khoảng min–max).",
                     "low" if unm > hwp["bareMetal"] else "medium",
                     [*gaps_import, *([f"{unm} agent server chưa ghép được VM — có thể trùng VM đang thiếu agent."] if unm else [])],
-                    demand_max=ss_max))
-    lic.append(line("sophos_computer", "Sophos Intercept X (máy trạm)", "máy", len(comps), ("sophos_computer",),
-                    f"Agent computer còn hoạt động (thấy trong {ep_service.STALE_DAYS} ngày).", "high", []))
+                    demand_max=ss_max, ent_products=("sophos_server",)))
+    lic.append(line("sophos_computer", "Sophos Intercept X (máy trạm)", "máy", len(comps),
+                    f"Agent computer còn hoạt động (thấy trong {ep_service.STALE_DAYS} ngày).", "high", [], ent_products=("sophos_computer",)))
     lic.append(line("win_client", "Windows client (máy trạm)", "máy", sum(1 for e in comp_win if e.endpoint_id not in vm_of),
-                    ("win_client",), "Agent computer Windows còn hoạt động, chưa ghép VM.", "low" if dup else "medium",
-                    ([f"{dup} tên máy trùng nhiều agent."] if dup else []) + ([f"{client_vms} VM Windows client (VDI) không tính."] if client_vms else [])))
-    lic.append(line("sql", "SQL Server (chưa rõ edition)", "core", sql_cores if software["available"] else None, ("sql_std", "sql_ent"),
-                    f"Mỗi máy có SQL Server engine trên VM: chẵn lên(max({SQL_MIN_CORES}, vCPU)).", "low",
-                    ["Không đọc được edition (Standard / Enterprise): so với tổng quyền sql_std + sql_ent.",
-                     "SQL Server trên Linux không có trong dữ liệu windows_programs",
-                     *([f"{sql_phys} máy vật lý chưa có số core."] if sql_phys else []), *no_sw]))
-    for p, label in (("office", "Microsoft Office / 365 Apps"), ("visio", "Microsoft Visio"), ("project", "Microsoft Project")):
-        lic.append(line(p, label, "máy", software["products"][p] if software["available"] else None, (), "Số máy có cài đặt, chỉ để tham khảo.",
-                        "medium", list(no_sw)))
-    sql = _line_of(lic, "sql")
-    if license_on and software["available"] and sql["status"] not in (None, "shortfall") and (
-            sql_phys or software["reported"] < software["windowsEndpoints"]):
+                    "Agent computer Windows còn hoạt động, chưa ghép VM.", "low" if dup else "medium",
+                    ([f"{dup} tên máy trùng nhiều agent."] if dup else []) + ([f"{client_vms} VM Windows client (VDI) không tính."] if client_vms else []),
+                    ent_products=("win_client",)))
+    sql = line("sql", "SQL Server (chưa rõ edition)", "core", sql_cores if software["available"] else None,
+               f"Mỗi máy có SQL Server engine trên VM: chẵn lên(max({SQL_MIN_CORES}, vCPU)).", "low",
+               ["Không đọc được edition (Standard / Enterprise): so với tổng quyền sql_std + sql_ent.",
+                "SQL Server trên Linux không có trong dữ liệu windows_programs",
+                *([f"{sql_phys} máy vật lý chưa có số core."] if sql_phys else []), *no_sw], ent_products=("sql_std", "sql_ent"))
+    if sql["status"] not in (None, "shortfall") and software["available"] and (sql_phys or software["reported"] < software["windowsEndpoints"]):
         sql["status"] = "insufficient_data"
-    if not license_on:
-        for r in lic:
-            r["entitled"] = r["shortfall"] = r["shortfallMax"] = r["status"] = None
-            r["gaps"] = [g for g in r["gaps"] if not any(w in g.lower() for w in ("entitlement", "quyền sử dụng"))]
+    lic.append(sql)
+    for p, label in (("office", "Microsoft Office / 365 Apps"), ("visio", "Microsoft Visio"), ("project", "Microsoft Project")):
+        lic.append(line(p, label, "máy", software["products"][p] if software["available"] else None,
+                        "Số máy có cài đặt, chỉ để tham khảo.", "medium", no_sw))
 
     return {"generatedAt": to_iso_utc(now), "licenseOn": license_on, "hardware": hw, "virtual": virtual,
             "endpoint": endpoint, "software": software, "licenses": lic,
