@@ -26,19 +26,28 @@ const EN_SEV = { critical: ['crit', 'Nghiêm trọng'], warning: ['warn', 'Cản
 async function renderEntityView() {
   const mount = $('#entityMount');
   if (!mount) return;
-  const p = entityParams();
+  let p = entityParams();
+  const hash0 = location.hash;                   // the user may leave while we await: never write into / re-route another page
   if (['datastore', 'ci'].includes(p.type) ? !/^\d+$/.test(p.id) : !p.name) { mount.innerHTML = uiEmpty('Chưa chọn đối tượng — tìm bằng Ctrl + K.'); return; }
   mount.innerHTML = uiNote('Đang tải…');
   mount.dataset.enCi = '';                       // enTimeline of the previous card must not draw into this one
   let d;
   try {
     d = await apiRequest(entityUrl(p));
+    if (location.hash !== hash0) return;
+    if (p.type === 'ci') {
+      const full = await enFullCard(d);               // an active VM / host / server / datastore: show its full card, not the registry entry
+      if (location.hash !== hash0) return;
+      if (full) { p = full.p; d = full.d; uiReplaceHash(uiEntityHref(p.type, p.name, p.vc, p.type === 'datastore' ? p.id : '') + (p.tab ? `&tab=${encodeURIComponent(p.tab)}` : '')); }
+    }
     if (p.type === 'ci') {             // generic CI card: registry entry + its downstream impact
       const imp = await apiRequest(`/ci/${encodeURIComponent(p.id)}/impact?direction=down`);
+      if (location.hash !== hash0) return;
       d.ci = { id: d.id, keys: d.keys, links: d.links, linksTruncated: d.linksTruncated, impact: imp };
     }
   }
   catch (err) {        // a stale link (Discord, email, PDF): say so and offer the two ways on
+    if (location.hash !== hash0) return;
     mount.innerHTML = `<section class="panel">${uiError(err.message, '', `<button class="btn btn-secondary btn-sm" type="button" data-en-find><i data-lucide="search"></i>Tìm đối tượng (Ctrl K)</button>
       <a class="btn btn-ghost btn-sm" href="#/assets">Về Kiểm kê</a>`, 'Không tìm thấy đối tượng', 'missing')}</section>`;
     const f = mount.querySelector('[data-en-find]');
@@ -49,18 +58,19 @@ async function renderEntityView() {
   // the card title and breadcrumb already name the object: the top bar names its kind (no name 3× above the fold)
   $('#pageTitle').textContent = d.name;
   const eb = $('#pageGroup');
-  if (eb) { eb.textContent = 'Kiểm kê'; eb.hidden = false; }
+  const from = enFrom || { href: '#/assets', label: 'Kiểm kê', entry: 'assets' };
+  if (eb) { eb.textContent = from.label; eb.hidden = false; }
   document.title = `${d.name} — Infra Capacity Ops Management`;
   const body = { host: entityHostHtml, vm: entityVmHtml, server: entityServerHtml, datastore: entityDatastoreHtml, ci: entityCiHtml }[p.type](d)
     + (p.type === 'vm' ? epVmHtml(d.ci && d.ci.sophos) : '');
   // Where am I: the card has no menu entry of its own — show the path back and mark Kiểm kê in the sidebar.
   const typeLabel = { host: 'Host', vm: 'VM', server: 'Máy chủ vật lý', datastore: 'Datastore', ci: 'Đối tượng' }[p.type] || 'Đối tượng';
   mount.innerHTML = `<nav class="en-crumbs" aria-label="Vị trí"><button class="btn btn-ghost btn-sm" type="button" data-en-back aria-label="Quay lại"><i data-lucide="arrow-left"></i><span class="en-back-t">Quay lại</span></button>
-      <span><a href="#/assets">Kiểm kê</a> › ${esc(typeLabel)}</span></nav>` + enVerdict(d) + body
+      <span><a href="${esc(from.href)}">${esc(from.label)}</a> › ${esc(typeLabel)}</span></nav>` + enVerdict(d) + body
       + enCiHtml(d.ci, { host: 'hosted_on:in', datastore: 'stored_on:in' }[p.type]);   // the card already lists these VMs in a table
-  document.querySelectorAll('#mainNav .nav-item').forEach(b => { if (b.dataset.entry === 'assets') { b.setAttribute('aria-current', 'page'); b.classList.add('active'); } });
+  document.querySelectorAll('#mainNav .nav-item').forEach(b => { if (b.dataset.entry === from.entry) { b.setAttribute('aria-current', 'page'); b.classList.add('active'); } });
   const back = mount.querySelector('[data-en-back]');
-  if (back) back.onclick = () => { if (history.length > 1) history.back(); else location.hash = '#/assets'; };
+  if (back) back.onclick = () => { if (history.length > 1) history.back(); else location.hash = from.href; };
   refreshIcons();
   xcBindActions(mount, () => renderEntityView());   // Đối soát: Bỏ qua… / Đã xử lý
   enTabs(mount, p.tab || 'overview');
@@ -68,6 +78,26 @@ async function renderEntityView() {
   if (p.type === 'ci' && d.type === 'cluster') hsIntoEntity(mount, { ci: d.id });
   if (ciId && typeof incEventsHtml === 'function') enTimeline(mount, d, ciId);
 }
+
+/* L1: the full card of an active CI (retired CI or a failed load keep the registry card). */
+async function enFullCard(ci) {
+  const vc = (ci.attrs || {}).vcenterKey || '';
+  const kind = { vm: 'vm', hypervisor_host: 'host', physical_server: 'server', datastore: 'datastore' }[ci.type];
+  if (ci.status !== 'active' || !kind || (['vm', 'host'].includes(kind) && !vc)) return null;
+  const q = { type: kind, name: ci.name, vc, id: String(ci.id), tab: entityParams().tab };
+  try { return { p: q, d: await apiRequest(entityUrl(q)) }; } catch (err) { return null; }
+}
+
+/* L10: the page the user came from names the card's breadcrumb and lights its sidebar entry. */
+let enFrom = null;
+window.addEventListener('hashchange', (e) => {
+  const old = `#${(e.oldURL || '').split('#')[1] || ''}`;
+  const m = /^#\/([a-z0-9/-]+)/.exec(old);
+  if (!m) return;
+  const raw = m[1].replace(/\/+$/, ''), id = PATH_PAGE[raw] || PATH_ALIASES[raw] || (NAV_ITEMS[raw] ? raw : null);
+  const route = id && id !== 'entity' && PAGE_ROUTE[id];
+  if (route) enFrom = { href: old, label: route.entry.label, entry: route.entry.key };
+});
 
 /* Event timeline (G5) + change log (G6) of this CI; a failed load shows an error panel with a retry. */
 function enTimeline(mount, d, ciId) {
@@ -176,7 +206,8 @@ function entityHostHtml(d) {
     <section class="panel"><div class="panel-head"><div>
       <div class="panel-title" role="heading" aria-level="2">Thông tin host ${c.overall ? `<span class="en-open"><span class="muted-sub">Capacity</span>${uiPill(c.overall.cls, c.overall.text)}</span>` : ''}</div>
       <p class="panel-sub">Cluster <b>${esc(d.cluster || '—')}</b> · ${esc(c.vmCount ?? 0)} VM đang chạy</p></div>
-      <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-nav-link="dashboard">Capacity</button>
+      <div class="panel-toolbar"><a class="btn btn-secondary btn-sm" href="#/health/hosts?host=${esc(encodeURIComponent(d.name))}">Cảm biến host</a>
+        <button class="btn btn-secondary btn-sm" type="button" data-nav-link="dashboard">Capacity</button>
         <button class="btn btn-secondary btn-sm" type="button" data-nav-link="lic-hardware">ESXi & phần cứng</button></div></div>
       ${enDl([['CPU dùng (theo ngưỡng)', enPct(c.cpuPct)], ['RAM dùng (theo ngưỡng)', enPct(c.ramPct)], ['vCPU cấp', enVal(c.vcpuUsed)],
               ['RAM cấp (GB)', enVal(c.ramUsedGB)], ['Hãng / model', `${enVal(hw.vendor)} ${hw.model ? esc(hw.model) : ''}`],
@@ -186,6 +217,7 @@ function entityHostHtml(d) {
     ${cl ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Cluster ${esc(cl.name)} ${uiPill(cl.overall.cls, cl.overall.text)}</div>
       ${enDl([['Host', enVal(cl.hosts)], ['VM', enVal(cl.vms)], ['CPU', enPct(cl.cpuPct)], ['RAM', enPct(cl.ramPct)],
               ['HA', cl.ha === true ? 'Bật' : cl.ha === false ? 'Tắt' : '—'], ['DRS', cl.drs === true ? 'Bật' : cl.drs === false ? 'Tắt' : '—']])}</section>` : ''}
+    ${enOmeHtml(d.ome)}
     ${enContentionHtml(d.contention)}
     ${enConfigHtml(d.cfgFindings)}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Phát hiện compliance</div>${enFindings(d.findings)}</section>
@@ -199,7 +231,7 @@ function entityVmHtml(d) {
   const c = d.config, os = d.os, b = d.backup;
   const cov = b ? { protected: ['ok', 'Có backup'], failing: ['warn', 'Có job nhưng lỗi'], unprotected: ['crit', 'Chưa backup'] }[b.coverage] : null;
   const backup = b === null ? '' : `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Backup ${cov ? uiPill(...cov) : uiPill('na', 'Không xác định')}</div>
-      ${b.client ? enDl([['Client', `${enVal(b.client.client)}${b.matchedBy ? ' ' + uiTag('ghép theo tên', EN_MATCH[b.matchedBy] || '') : ''}`], ['Đánh giá', uiPill(({ ok: 'ok', warn: 'warn', crit: 'crit' })[b.client.status] || 'na', b.client.statusLabel)],
+      ${b.client ? enDl([['Client', `<a class="entity-link" href="#/backup/clients?client=${encodeURIComponent(b.client.client)}" title="Mở client trong Client &amp; RPO">${esc(b.client.client)}</a>${b.matchedBy ? ' ' + uiTag('ghép theo tên', EN_MATCH[b.matchedBy] || '') : ''}`], ['Đánh giá', uiPill(({ ok: 'ok', warn: 'warn', crit: 'crit' })[b.client.status] || 'na', b.client.statusLabel)],
                          ['Policy', enVal((b.client.policies || []).join(', '))], ['Thành công gần nhất', b.client.lastSuccessAt ? esc(spTimeSafe(b.client.lastSuccessAt)) : '—'],
                          ['Đã qua (giờ)', enVal(b.client.hoursSinceSuccess)], ['RPO (giờ)', enVal(b.client.rpoHours)],
                          ['Lỗi liên tiếp', enVal(b.client.consecutiveFail)], ['Kết quả lần cuối', enVal(b.client.lastStatusText)]])
@@ -213,7 +245,7 @@ function entityVmHtml(d) {
       <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-nav-link="history">Xu hướng & biến động</button>
         <button class="btn btn-secondary btn-sm" type="button" data-nav-link="lic-os">Hệ điều hành</button></div></div>
       ${enDl([['vCPU', enVal(c.vcpu)], ['RAM (GB)', enVal(c.ramGB)], ['Disk cấp / dùng (GB)', `${enVal(c.diskProvGB)} / ${enVal(c.diskUsedGB)}`],
-              ['Datastore', enVal(c.datastore)], ['IP', enVal(c.ipAddress)], ['Hostname guest', enVal(c.guestHostname)],
+              ['Datastore', c.datastore ? uiDsLink(c.datastore) : '—'], ['IP', enVal(c.ipAddress)], ['Hostname guest', enVal(c.guestHostname)],
               ['VMware Tools', enVal(c.toolsStatus)], ['Không hoạt động (ngày)', enVal(c.lastActivityDays)], ['Tắt (ngày)', enVal(c.powerOffDays)],
               ...(os ? [['Hệ điều hành', `${enVal(os.label)} ${os.version ? esc(os.version) : ''} ${os.edition ? esc(os.edition) : ''}${os.overridden ? ' ' + uiTag('ghi đè') : ''}`]] : [])])}
     </section>

@@ -38,7 +38,7 @@ function renderLicHardware() {
       <td>${ha ? uiPill('ok', 'HA') : uiPill('na', 'HA tắt')} ${drs ? uiPill('ok', 'DRS') : uiPill('na', 'DRS tắt')}</td>
     </tr>`;
     const hostRows = open ? g.hosts.map(h => `<tr class="lic-host-row">
-      <td class="lic-indent">${esc(h.host)}${h.flags?.length ? ` ${uiPill('warn', 'giả định', h.flags.join(', '))}` : ''}</td>
+      <td class="lic-indent">${uiEntityLink('host', h.host, h.vcenterKey, false)}${h.flags?.length ? ` ${uiPill('warn', 'giả định', h.flags.join(', '))}` : ''}</td>
       <td>${esc(h.vendor || '')} ${esc(h.model || '—')}<div class="muted-sub">${esc(h.cpuModel || '')}</div></td>
       <td>${esc(h.esxiVersion || '—')}${h.esxiBuild ? `<div class="muted-sub">build ${esc(h.esxiBuild)}</div>` : ''}</td>
       <td class="num">1</td><td class="num">${licNum(h.sockets)}</td><td class="num"><b>${licNum(h.cores)}</b></td>
@@ -128,7 +128,7 @@ function renderLicOsTable() {
     const ev = o.evidence || {};
     const title = `guestId: ${ev.guestId || '—'}\nconfig: ${ev.guestFullName || '—'}\ntools: ${ev.toolsGuestFullName || '—'} (${ev.toolsStatus || '—'})\nhostname: ${ev.guestHostname || '—'}`;
     return `<tr>
-      <td><b>${esc(v.vm)}</b>${o.overridden ? ' ' + uiTag('override', 'Override thủ công') : ''}</td>
+      <td>${uiEntityLink('vm', v.vm, v.vcenterKey)}${o.overridden ? ' ' + uiTag('override', 'Override thủ công') : ''}</td>
       <td class="mono"${ev.guestHostname ? ` title="hostname: ${esc(ev.guestHostname)}"` : ''}>${esc(v.ipAddress || '—')}</td>
       <td>${esc(v.cluster || '—')}<div class="muted-sub">${esc(v.host || '—')}</div></td>
       <td>${uiPower(v.isPoweredOn)}</td>

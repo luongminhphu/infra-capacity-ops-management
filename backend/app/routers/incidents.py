@@ -32,6 +32,12 @@ def incident(iid: int, user: User = Depends(get_current_user), db: Session = Dep
     return service.incident_detail(db, iid)
 
 
+@router.get("/{iid}/assignees")
+def incident_assignees(iid: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """People this incident can be given to (name only — no email, role or login details). Not a user directory."""
+    return service.assignees(db, iid)
+
+
 @router.post("/{iid}/{action}")
 def incident_action(iid: int, request: Request, action: str = Path(pattern="^(ack|assign|resolve)$"),
                     data: Dict[str, Any] = Body(default={}), user: User = Depends(get_current_user), db: Session = Depends(get_db)):

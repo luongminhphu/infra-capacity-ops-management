@@ -242,11 +242,12 @@ function renderHistoryVmChanges(mountId, changes) {
     box.innerHTML = `<div class="empty-state">Chưa đủ snapshot trong khoảng thời gian này để so sánh danh sách VM (cần ít nhất 2 lần đồng bộ).</div>`;
     return;
   }
+  const hVm = (name, vc) => uiEntityLink('vm', name, vc === 'import' ? '' : vc);   // rows of an imported snapshot have no vCenter
   const powerPill = (r) => `${uiPill(r.isPoweredOn ? 'ok' : 'na', r.powerState || '—')}`;
   const aiBar = `<div class="sim-actions hidden" data-ai-gate="vm_changes"><button class="btn btn-secondary btn-sm" type="button" data-ai-act="vm-changes" data-ai-mount="${esc(mountId)}">AI tóm tắt biến động</button></div>
     <div id="${esc(mountId)}AiChanges" class="ai-out" aria-live="polite"></div>`;
-  const vmRow = (r, dateField, dateLabel) => `<tr>
-      <td><strong>${esc(r.vm)}</strong></td><td class="mono">${esc(r.ipAddress || '—')}</td><td>${esc(r.vcenterLabel)}</td><td>${esc(r.cluster || '—')}</td>
+  const vmRow = (r, dateField, dateLabel, gone) => `<tr>
+      <td>${gone ? esc(r.vm) : hVm(r.vm, r.vcenterKey)}</td><td class="mono">${esc(r.ipAddress || '—')}</td><td>${esc(r.vcenterLabel)}</td><td>${esc(r.cluster || '—')}</td>
       <td>${esc(r.host || '—')}</td><td>${powerPill(r)}</td>
       <td>${fmtInt(r.vcpu)}</td><td>${fmtNum(r.ramGB, 0)}</td><td title="${esc(dateLabel)}">${fmtShortDate(r[dateField])}</td>
     </tr>`;
@@ -278,7 +279,7 @@ function renderHistoryVmChanges(mountId, changes) {
     </article>`;
   const vmTable = (title, sub, rows, dateField, dateLabel, tone) => card(title, sub, rows.length, tone,
     ['VM', 'IP', 'vCenter', 'Cluster', 'Host', 'Trạng thái', 'vCPU', 'RAM (GB)', dateLabel],
-    rows.length ? groupedRows(rows, r => vmRow(r, dateField, dateLabel), 9) : '');
+    rows.length ? groupedRows(rows, r => vmRow(r, dateField, dateLabel, tone === 'removed'), 9) : '');
 
   const a = changes.addedTotals, r = changes.removedTotals;
   const mv = changes.movedTotals || { count: 0, cluster: 0, host: 0, vcpu: 0, ramGB: 0 };
@@ -296,7 +297,7 @@ function renderHistoryVmChanges(mountId, changes) {
       <td class="muted">${fmtInt(b.renamed)}</td>
       <td>${fmtInt(b.resized)} <span class="muted">(${signed(b.resizedVcpuDelta, 'vCPU')} · ${signed(b.resizedRamDelta, 'GB')})</span></td></tr>`).join('');
   const hostRows = (changes.hostSummary || []).map(b => `<tr>
-      <td><strong>${esc(b.host)}</strong></td><td>${esc(b.cluster)}</td><td>${fmtInt(b.baselineVmCount)} → ${fmtInt(b.currentVmCount)}</td><td>${net(b.netVm)}</td>
+      <td>${b.host && b.host !== '—' ? uiEntityLink('host', b.host, b.vcenterKey === 'import' ? '' : b.vcenterKey) : '<strong>—</strong>'}</td><td>${esc(b.cluster)}</td><td>${fmtInt(b.baselineVmCount)} → ${fmtInt(b.currentVmCount)}</td><td>${net(b.netVm)}</td>
       <td><span class="delta up">+${fmtInt(b.added)}</span> <span class="muted">(${fmtInt(b.addedVcpu)} vCPU · ${fmtInt(b.addedRamGB)} GB)</span></td>
       <td><span class="delta down">−${fmtInt(b.removed)}</span> <span class="muted">(${fmtInt(b.removedVcpu)} vCPU · ${fmtInt(b.removedRamGB)} GB)</span></td>
       <td class="muted">${fmtInt(b.movedIn)} / ${fmtInt(b.movedOut)}</td></tr>`).join('');
@@ -321,17 +322,17 @@ function renderHistoryVmChanges(mountId, changes) {
     : '';
 
   const movedRow = (m) => `<tr>
-      <td><strong>${esc(m.vm)}</strong></td><td class="mono">${esc(m.ipAddress || '—')}</td><td>${esc(m.vcenterLabel)}</td><td>${m.kind === 'cluster' ? 'Giữa cluster' : 'Giữa host (vMotion)'}</td>
+      <td>${hVm(m.vm, m.vcenterKey)}</td><td class="mono">${esc(m.ipAddress || '—')}</td><td>${esc(m.vcenterLabel)}</td><td>${m.kind === 'cluster' ? 'Giữa cluster' : 'Giữa host (vMotion)'}</td>
       <td>${m.kind === 'cluster' ? `${esc(m.fromCluster)} → ${esc(m.toCluster)}` : esc(m.cluster || '—')}</td>
       <td>${esc(m.fromHost || '—')} → ${esc(m.toHost || '—')}</td><td>${powerPill(m)}</td><td>${fmtInt(m.vcpu)}</td><td>${fmtNum(m.ramGB, 0)}</td>
     </tr>`;
   const renamedRow = (x) => `<tr>
-      <td class="muted">${esc(x.fromName)}</td><td><strong>${esc(x.toName)}</strong></td><td class="mono">${esc(x.ipAddress || '—')}</td><td>${esc(x.vcenterLabel)}</td><td>${esc(x.cluster || '—')}</td>
+      <td class="muted">${esc(x.fromName)}</td><td>${hVm(x.toName, x.vcenterKey)}</td><td class="mono">${esc(x.ipAddress || '—')}</td><td>${esc(x.vcenterLabel)}</td><td>${esc(x.cluster || '—')}</td>
       <td>${esc(x.host || '—')}</td><td>${fmtInt(x.vcpu)}</td><td>${fmtNum(x.ramGB, 0)}</td>
       <td class="muted">${x.matchedBy === 'uuid' ? 'cùng instanceUuid' : `cùng cluster + IP${x.ipAddress ? ` (${esc(x.ipAddress)})` : ''} + vCPU + RAM`}</td>
     </tr>`;
   const resizedRow = (x) => `<tr>
-      <td><strong>${esc(x.vm)}</strong></td><td class="mono">${esc(x.ipAddress || '—')}</td><td>${esc(x.vcenterLabel)}</td><td>${esc(x.cluster || '—')}</td><td>${esc(x.host || '—')}</td><td>${powerPill(x)}</td>
+      <td>${hVm(x.vm, x.vcenterKey)}</td><td class="mono">${esc(x.ipAddress || '—')}</td><td>${esc(x.vcenterLabel)}</td><td>${esc(x.cluster || '—')}</td><td>${esc(x.host || '—')}</td><td>${powerPill(x)}</td>
       <td>${fmtInt(x.vcpuBefore)} → ${fmtInt(x.vcpuAfter)} ${signed(x.deltaVcpu)}</td>
       <td>${fmtNum(x.ramBefore, 0)} → ${fmtNum(x.ramAfter, 0)} ${signed(x.deltaRamGB)}</td>
     </tr>`;

@@ -402,8 +402,8 @@ def evaluate(a: DcAsset, links: List[Dict[str, Any]], today: dt.date, limit: int
     return {"months": months, "level": level, "reasons": reasons, "hw": hw, "lic": lic}
 
 
-def _host_names(db: Session) -> Dict[str, str]:
-    """short host name (lower) → host name as collected, for a link to the host card."""
+def _host_names(db: Session) -> Dict[str, Tuple[str, str]]:
+    """short host name (lower) → (host name as collected, vcenterKey), for a link to the host card."""
     sp = db.begin_nested()
     try:
         from .services.entities import _latest
@@ -413,7 +413,7 @@ def _host_names(db: Session) -> Dict[str, str]:
         sp.rollback()
         logger.warning("Host names unavailable", exc_info=True)
         return {}
-    return {str(h.get("host") or "").split(".")[0].lower(): h.get("host") for h in hosts if h.get("host")}
+    return {str(h.get("host") or "").split(".")[0].lower(): (h["host"], h.get("vcenterKey") or "") for h in hosts if h.get("host")}
 
 
 def _cov_public(c: Dict[str, Any], detail: bool) -> Dict[str, Any]:
@@ -447,6 +447,7 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
             summary["licActive"] += ev["lic"]["state"] == "active"
             summary["linked"] += bool(lk)
             summary["noCover"] += a.decision == "nocover" and extended_until(a, today) is not None
+        hv = hosts.get((a.device_id or "").split(".")[0].lower()) if a.category == "server" else None
         items.append({
             "id": a.id, "category": a.category, "categoryLabel": CATEGORY_LABELS[a.category], "business": a.business_function,
             "bizType": a.biz_type, "env": a.env, "deviceId": a.device_id, "brand": a.brand, "model": a.model, "serial": a.serial,
@@ -465,7 +466,7 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
                       "vendor": o["vendor"], "endDate": o["end"].isoformat(), "status": o["status"], "contractRef": o["contractRef"]}
                      for o in sorted(lk, key=lambda o: o["end"], reverse=True)] if opex_detail else [],
             "opexCount": len(lk),
-            "host": hosts.get((a.device_id or "").split(".")[0].lower()) if a.category == "server" else None,
+            "host": hv[0] if hv else None, "vcenterKey": hv[1] if hv else None,
         })
     items.sort(key=lambda x: (x["removed"], LEVEL_RANK[x["level"]], -(x["ageMonths"] or -1)))
     return {"items": items, "summary": summary, "limitMonths": limit, "warnMonths": warn, "opexDetail": opex_detail,

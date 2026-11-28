@@ -368,3 +368,7 @@ def test_owner_filter_on_contention_lifecycle_dr_showback_health(app_, admin, ow
             s.query(m).delete()
         s.commit()
         s.close()
+
+
+def test_incident_assignees_closed_to_owner_accounts(app_, owners):  # noqa: F811
+    assert _login(app_, "owner.a@corp.example").get("/api/incidents/1/assignees").status_code == 403

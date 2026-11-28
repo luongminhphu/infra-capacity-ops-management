@@ -479,6 +479,11 @@ function uiEntityLink(type, name, vcenterKey, strong = true) {
   return `<a class="entity-link" href="${esc(uiEntityHref(type, name, vcenterKey))}" title="Mở trang ${type === 'host' ? 'host' : 'VM'}">${label}</a>`;
 }
 
+/* Datastore with no CI id at hand (alarm, volume, VM card): the datastore page, filtered by name. */
+function uiDsLink(name) {
+  return name ? `<a class="entity-link" href="#/health/datastores?q=${encodeURIComponent(name)}" title="Mở trang datastore">${esc(name)}</a>` : '—';
+}
+
 /* ---------- Charts: colours from the tokens (css/tokens.css), one Chart instance per key ---------- */
 function chartPalette() {
   const cs = getComputedStyle(document.documentElement);

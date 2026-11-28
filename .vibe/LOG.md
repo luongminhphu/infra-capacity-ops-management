@@ -11,3 +11,4 @@
 - 2026-11-28: Mở vòng mới 'review tổng thể'. Lưu trữ vòng trước vào archive/2026-11-28-tong-hop-tai-san. Giai đoạn A chỉ đọc: bỏ Gate 1 cho bước review (không đổi code), Gate 1 áp cho báo cáo + task đề xuất.
 - 2026-11-28: Gate 1 báo cáo: 8 Major + 2 Minor, chấp nhận hết, sửa báo cáo. Người dùng yêu cầu đổi 'Hộp việc' → 'Inbox': Opus sed toàn bộ UI / backend / test / docs hiện hành (bỏ qua docs lịch sử docs/design/*, audit-*), 47 test liên quan pass.
 - 2026-11-28: Đ1a xong. Opus sửa C-12 / C-13. Full pytest 1290 passed / 5 skipped; ui_audit home, health/endpoint, health, assets/dc sạch; thẻ CI VM mở có timeline. Người dùng duyệt commit + merge.
+- 2026-11-28: Đ1b xong (T-03, T-04, T-05). Full pytest 1296 passed / 5 skipped (Sonnet); Opus: 63 test liên quan pass, ui_audit ops / history / backup / assets/dc sạch, thẻ CI VM chuyển đúng. Chờ người dùng duyệt commit + merge.

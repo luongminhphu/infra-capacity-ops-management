@@ -140,7 +140,15 @@ def test_items_resolve_to_ci_and_api_flow(db, admin):  # noqa: F811
     assert {e["transition"] for e in d["events"]} == {"open"}
     assert admin.post(f"/api/incidents/{inc.id}/ack").json()["status"] == "acked"
     assert admin.post(f"/api/incidents/{inc.id}/ack").status_code == 409
-    assert admin.post(f"/api/incidents/{inc.id}/assign", json={"assignee": "noc"}).json()["assignee"] == "noc"
+    ppl = admin.get(f"/api/incidents/{inc.id}/assignees").json()
+    who = [p["username"] for p in ppl]
+    assert who and all(set(p) == {"username", "displayName"} for p in ppl)
+    assert admin.get("/api/incidents/999999/assignees").status_code == 404
+    bad = admin.post(f"/api/incidents/{inc.id}/assign", json={"assignee": "noc-khong-ton-tai"})
+    assert bad.status_code == 400 and "không tồn tại" in bad.json()["detail"]
+    assert admin.post(f"/api/incidents/{inc.id}/assign", json={"assignee": who[0]}).json()["assignee"] == who[0]
+    assert admin.get(f"/api/incidents/{inc.id}").json()["assignee"] == who[0]
+    assert admin.post(f"/api/incidents/{inc.id}/assign", json={"assignee": ""}).json()["assignee"] is None
     assert admin.post(f"/api/incidents/{inc.id}/resolve", json={"note": "Đã thay PSU"}).json()["status"] == "resolved"
     assert admin.post(f"/api/incidents/{inc.id}/delete").status_code == 422
     assert db.query(AuditLog).filter(AuditLog.action.like("incident.%")).count() >= 3
@@ -149,6 +157,30 @@ def test_items_resolve_to_ci_and_api_flow(db, admin):  # noqa: F811
     assert len(tl["items"]) == 2 and (tl["openWorst"], tl["openCount"]) == ("crit", 2)
     assert admin.get("/api/incidents/999999").status_code == 404
     assert admin.get("/api/incidents/stats?months=2").status_code == 200
+
+
+def test_incident_assignees_scope_and_hidden_source(db, admin):  # noqa: F811
+    from app.models import User
+    from app.security import hash_password
+    bk = OpsIncident(group_key="bk", source="backup", title="B", status="open", peak_level="bad", opened_at=T0, event_count=1)
+    db.add(bk)
+    # 501 accounts, the one we want sorts last by name: the old "first 500" lookup would miss it
+    db.add_all([User(username=f"aa{i:03d}", display_name=f"A{i:03d}", password_hash=hash_password("x")) for i in range(501)])
+    db.add(User(username="zz-portal", display_name="Portal", access_scope="owner", password_hash=hash_password("x")))
+    db.add(User(username="zz-last", display_name="Zz", password_hash=hash_password("x")))
+    db.commit()
+    try:
+        names = {p["username"] for p in admin.get(f"/api/incidents/{bk.id}/assignees").json()}
+        assert "zz-portal" not in names
+        assert admin.post(f"/api/incidents/{bk.id}/assign", json={"assignee": "zz-portal"}).status_code == 400
+        assert admin.post(f"/api/incidents/{bk.id}/assign", json={"assignee": "zz-last"}).json()["assignee"] == "zz-last"
+        admin.put("/api/settings/features", json={"features": {"backup": False}})
+        assert admin.get(f"/api/incidents/{bk.id}/assignees").status_code == 404
+        assert admin.post(f"/api/incidents/{bk.id}/assign", json={"assignee": "zz-last"}).status_code == 404
+    finally:
+        admin.put("/api/settings/features", json={"features": {"backup": True}})
+        db.query(User).filter((User.username.like("aa%")) | (User.username.like("zz-%"))).delete(synchronize_session=False)
+        db.commit()
 
 
 def test_ensure_schema_adds_ai_runs_cost_column(app_):  # noqa: F811

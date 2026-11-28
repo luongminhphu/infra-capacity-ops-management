@@ -96,7 +96,7 @@ function dcRender() {
   const opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
   const rows = shown.map(a => `<tr class="infra-row" tabindex="0" data-dc-id="${esc(a.id)}">
       ${pick ? `<td class="dc-pick"><input type="checkbox" data-dc-sel="${esc(a.id)}"${dcState.sel.has(a.id) ? ' checked' : ''} aria-label="Chọn ${esc(a.deviceId || a.serial || '')}"></td>` : ''}
-      <td class="dc-dev">${a.host && typeof uiEntityLink === 'function' ? uiEntityLink('host', a.host) : `<b>${esc(a.deviceId || '—')}</b>`}
+      <td class="dc-dev">${a.host && typeof uiEntityLink === 'function' ? uiEntityLink('host', a.host, a.vcenterKey) : `<b>${esc(a.deviceId || '—')}</b>`}
         <span class="muted-sub">${esc([a.business || a.categoryLabel, a.env, a.location].filter(Boolean).join(' · '))}</span></td>
       <td>${esc(a.brand || '—')}<span class="muted-sub">${esc(a.model || '')}</span></td>
       <td class="mono">${esc(a.serial || '—')}<span class="muted-sub">${esc(a.assetTag || '')}</span></td>
