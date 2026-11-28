@@ -5,8 +5,9 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, update
 from sqlalchemy.orm import Session, defer
+from sqlalchemy.orm.attributes import set_committed_value
 
 from ..database import get_db
 from ..features import require_feature
@@ -20,6 +21,7 @@ from .sizing import MAX_PROFILES, MAX_VMS, ParamsIn, ProfileIn, ReportOptionsIn,
 router = APIRouter(prefix="/api/sizing/scenarios", tags=["sizing"], dependencies=[Depends(require_feature("sizing"))])
 
 MAX_BYTES = 1024 * 1024
+MAX_PER_OWNER = 200          # one person cannot fill the table (each scenario ≤ 1 MB)
 
 
 class DocIn(BaseModel):
@@ -112,6 +114,8 @@ def get_scenario(sid: int, db: Session = Depends(get_db), user: User = Depends(g
 
 @router.post("")
 def create_scenario(body: ScenarioCreate, request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    if db.query(func.count(SizingScenario.id)).filter(SizingScenario.owner == _me(user)).scalar() >= MAX_PER_OWNER:
+        raise HTTPException(409, f"Đã có {MAX_PER_OWNER} kịch bản — xoá bớt bản cũ trước khi lưu bản mới.")
     r = SizingScenario(name=body.name.strip(), owner=_me(user), shared=body.shared, data=_dump(body.data),
                        vm_count=len(body.data.vms), updated_by=user.username)
     if not r.name:
@@ -126,8 +130,12 @@ def create_scenario(body: ScenarioCreate, request: Request, db: Session = Depend
 @router.put("/{sid}")
 def update_scenario(sid: int, body: ScenarioUpdate, request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     r = _editable(db, sid, user)
-    if body.rowVersion != r.row_version:
+    # optimistic lock in the database (UPDATE … WHERE row_version = expected): two writers of the same version → one gets 409
+    res = db.execute(update(SizingScenario).where(SizingScenario.id == r.id, SizingScenario.row_version == body.rowVersion)
+                     .values(row_version=body.rowVersion + 1).execution_options(synchronize_session=False))
+    if res.rowcount != 1:
         raise HTTPException(409, "Kịch bản vừa được sửa ở nơi khác — mở lại rồi lưu tiếp.")
+    set_committed_value(r, "row_version", body.rowVersion + 1)
     was_shared = bool(r.shared)
     if body.name is not None:
         if not body.name.strip():
@@ -137,7 +145,6 @@ def update_scenario(sid: int, body: ScenarioUpdate, request: Request, db: Sessio
         r.shared = body.shared
     if body.data is not None:
         r.data, r.vm_count = _dump(body.data), len(body.data.vms)
-    r.row_version += 1
     r.updated_by, r.updated_at = user.username, utcnow()
     audit(db, user, "sizing_scenario.update", client_ip(request), id=r.id, name=r.name, shared=r.shared, sharedChanged=was_shared != bool(r.shared))
     db.commit()

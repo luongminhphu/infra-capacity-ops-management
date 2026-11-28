@@ -78,3 +78,10 @@ def test_limits(app_):
         miss = copy.deepcopy(BODY)
         del miss["data"][k]
         assert a.post(U, json=miss).status_code == 422
+
+
+def test_long_imported_note_still_calculates(app_):  # noqa: F811
+    c, _ = _users(app_)
+    r = c.post("/api/sizing/calc", json={"vms": [{"name": "x" * 400, "qty": 1, "vcpu": 4, "ramGB": 16, "diskGB": 50, "note": "n" * 1500}],
+                                         "profiles": [{"name": "2x16C", "sockets": 2, "coresPerSocket": 16, "ramGB": 512}]})
+    assert r.status_code == 200

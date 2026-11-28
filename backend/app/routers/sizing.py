@@ -26,12 +26,12 @@ MAX_UPLOAD = 5 * 1024 * 1024
 
 
 class VmIn(BaseModel):
-    name: str = Field(default="", max_length=255)
+    name: str = ""          # no max_length: imported sheets keep long names / notes (the saved scenario is capped at 1 MB)
     qty: int = Field(default=1, ge=0, le=100000)
     vcpu: float = Field(default=0, ge=0, le=1024)
     ramGB: float = Field(default=0, ge=0, le=65536)
     diskGB: float = Field(default=0, ge=0)
-    note: str = Field(default="", max_length=1000)
+    note: str = ""
 
 
 class ProfileIn(BaseModel):

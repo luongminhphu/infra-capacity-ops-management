@@ -176,3 +176,13 @@
 - Quyết định: giữ, ghi rõ trong ⓘ.
 ## C-135 [A] vCPU cấp dư lệch trang Thu hồi (reclaim.py parse số đã làm tròn; đếm idle + cấp dư hai dòng)
 - Quyết định: Deferred — sửa ở reclaim.py (dùng số thô, gộp theo VM) trong task riêng; ghi mô tả PR.
+
+## C-136 [Major] max_length mới ở VmIn làm vỡ import → tính
+- Nguồn: Gate 2 PR-C2
+- Quyết định: Accepted → bỏ max_length ở VmIn.name / note (trần 1 MB của kịch bản đủ); test ghi chú 1.500 ký tự → /calc 200.
+## C-137 [Major] rowVersion so bằng Python
+- Quyết định: Accepted → UPDATE … WHERE row_version = expected, rowcount ≠ 1 → 409 (cùng cách spend.bump_version, viết tại chỗ để không import chéo module).
+## C-138 [Minor] Không có trần số kịch bản mỗi người
+- Quyết định: Accepted → MAX_PER_OWNER = 200.
+## C-139 [Minor] storage_protection_factor bị ép 1.0 khi lưu ở chế độ không local
+- Quyết định: Deferred (ô nhập hiện giá trị).
