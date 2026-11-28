@@ -21,3 +21,4 @@
 - 2026-11-28: Đ4 xong (T-12…T-15). Full pytest 1313 passed / 5 skipped (Opus). Merge theo duyệt của người dùng.
 - 2026-11-28: Đ4 merge PR #202. Người dùng duyệt Đ3 + Đ5 tự merge từng PR; bỏ F6; F7 che IP; làm Proxmox guest agent.
 - 2026-11-28: Đ3 xong; Opus sửa C-50…C-54; full pytest 1321 passed / 5 skipped + 2 test mới pass. Tự merge theo duyệt.
+- 2026-11-28: F1 xong, Opus sửa C-60…C-62.

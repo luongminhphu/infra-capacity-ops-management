@@ -27,7 +27,7 @@ LEVELS = ("crit", "bad", "warn", "task", "info")
 LEVEL_RANK = {k: i for i, k in enumerate(LEVELS)}
 LEVEL_LABELS = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO DÕI", "task": "Chờ xử lý", "info": "Thông tin"}
 SOURCE_LABELS = {      # sidebar order (Vận hành → Quy hoạch → Danh mục → Tài chính): home cards follow it
-    "capacity": "Capacity", "contention": "Nghẽn tài nguyên",
+    "capacity": "Capacity", "runway": "Capacity sắp chạm ngưỡng", "contention": "Nghẽn tài nguyên",
     "datastore": "Datastore", "snapshot": "Snapshot VM", "alarm": "Alarm vCenter", "storage": "Mảng lưu trữ", "health": "Cảm biến host", "endpoint": "Bảo vệ endpoint",
     "hardware": "Máy chủ Dell (OME)", "backup": "Backup", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
     "license": "License", "xcheck": "Đối soát dữ liệu", "asset": "Thiết bị Data Center", "system": "Hệ thống & Owner", "review": "Rà soát owner",
@@ -755,8 +755,81 @@ def review_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
     return out
 
 
+RUNWAY_MIN_DAYS = 60           # history span needed before a growth rate is trusted
+RUNWAY_BAD_DAYS = 90           # purchase lead time ~3 months
+RUNWAY_WARN_DAYS = 180
+RUNWAY_MIN_PCT = 60.0          # below this a fast ramp-up (new cluster, migration) is not extrapolated
+RUNWAY_FRESH_DAYS = 3          # a series that stopped (cluster removed, source gone) is not forecast
+_runway_lock = threading.Lock()
+# not in events.SOURCES on purpose: a forecast is not an incident
+_runway_memo: Dict[str, Any] = {"run": None, "history": None}   # rebuilt only when a new ok run lands
+
+
+def _runway_history(db: Session, policy: Any) -> Dict[str, Any]:
+    from . import history
+    from .models import SnapshotRun
+    run_id = (db.query(func.max(SnapshotRun.id)).filter(SnapshotRun.status == "ok").scalar(),
+              policy.cpu_overcommit_max, policy.ram_overcommit_max)   # thresholds rescale every cpuPct / ramPct
+    with _runway_lock:
+        if run_id[0] is None or _runway_memo["run"] != run_id or _runway_memo["history"] is None:
+            _runway_memo.update(run=run_id, history=history.get_resource_history(db, None, 3, "cluster", policy, include_import=False))
+        return _runway_memo["history"]
+
+
+def runway_items(db: Session) -> List[Dict[str, Any]]:
+    """Clusters that reach 100 % of the threshold within the purchase horizon at the observed growth of
+    their own CPU / RAM % (so adding hosts is accounted for). Inbox only, never pushed (the 90 % `capacity` item pushes)."""
+    from . import data_access, planning
+    from .config import get_settings
+    from .spend.fiscal import today_vn
+    from .timeutil import to_vn_str
+    policy = data_access.get_effective_policy(db, get_settings())
+    out = []
+    for grp in (_runway_history(db, policy).get("groups") or []):
+        series = grp.get("series") or []
+        if len(series) < 2:
+            continue
+        try:
+            last = dt.date.fromisoformat(series[-1]["date"][:10])
+            span = (last - dt.date.fromisoformat(series[0]["date"][:10])).days
+        except (KeyError, ValueError):
+            continue
+        if span < RUNWAY_MIN_DAYS or (today_vn() - last).days > RUNWAY_FRESH_DAYS:
+            continue
+        now = {"CPU": series[-1].get("cpuPct"), "RAM": series[-1].get("ramPct")}
+        peak = max([v for v in now.values() if v is not None] or [0])
+        if peak >= PUSH_LEVEL_PCT or peak < RUNWAY_MIN_PCT:
+            continue
+        growth = {"CPU": planning._quarterly_growth_from_series(series, "cpuPct"),
+                  "RAM": planning._quarterly_growth_from_series(series, "ramPct")}
+        months = {k: planning.months_to_threshold(now[k], growth[k]) if now[k] is not None and growth[k] is not None else None
+                  for k in now}
+        hit = {k: m for k, m in months.items() if m is not None}
+        if not hit:
+            continue
+        first = min(hit, key=hit.get)
+        days = hit[first] * 30.4
+        level = "bad" if days <= RUNWAY_BAD_DAYS else "warn" if days <= RUNWAY_WARN_DAYS else None
+        if level is None:
+            continue
+        vc, _, name = grp["key"].partition("::")
+        when = dt.datetime.combine(last, dt.time(12), dt.timezone.utc) + dt.timedelta(days=days)   # from the last point, not today
+        out.append(item("runway", level, _key("runway", grp["key"], level),
+                        f"Cluster {grp['label']}: dự kiến chạm ngưỡng {first} sau khoảng {_num(days, 0)} ngày",
+                        f"CPU {_pct(now['CPU'])} · RAM {_pct(now['RAM'])}, tăng {_num(growth[first])} % / quý. Cần đặt mua trước mốc này.",
+                        page="planning", feature="planning", alert_key=_key("runway", grp["key"]),
+                        facts=_facts(_fact("CPU hiện tại", _pct(now["CPU"])), _fact("RAM hiện tại", _pct(now["RAM"])),
+                                     _fact("CPU tăng / quý", None if growth["CPU"] is None else f"{_num(growth['CPU'])} %"),
+                                     _fact("RAM tăng / quý", None if growth["RAM"] is None else f"{_num(growth['RAM'])} %"),
+                                     _fact("Chiều chạm trước", first),
+                                     _fact("Ngày dự kiến", to_vn_str(when, "%d/%m/%Y")),
+                                     _fact("Mốc", "100 % ngưỡng")),
+                        ci={"type": "cluster", "name": name, "vc": vc}))
+    return out
+
+
 PROVIDERS: List[Tuple[str, Callable[..., List[Dict[str, Any]]], bool]] = [
-    ("capacity", capacity_items, False), ("backup", backup_items, False),
+    ("capacity", capacity_items, False), ("runway", runway_items, False), ("backup", backup_items, False),
     ("datastore", datastore_items, False), ("snapshot", snapshot_items, False),
     ("alarm", alarm_items, False), ("health", health_items, False), ("storage", storage_items, False), ("asset", asset_items, True),
     ("license", license_items, True), ("spend", spend_items, True), ("system", system_items, False),

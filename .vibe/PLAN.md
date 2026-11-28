@@ -73,3 +73,8 @@ Bỏ Gate 1 riêng cho Đ3: các mục đã qua phản biện ở Gate 1 báo c�
 |----|-------|--------|------------|
 | T-17 | P1 cache `history.get_vm_changes` theo (phạm vi, id run đầu / cuối từng vCenter, months, include_import, clusters, hosts) — đo lại x10 song song | TB | done |
 | T-18 | P7 Inbox: single-flight liên pod / trả bản cũ trong lúc dựng lại; ack / undo nhiều khoá bằng `IN` + 1 commit; P4 `latest_runs` nhớ theo session; P8 vòng poll ngủ `max(0, interval − elapsed)` | Cao (đường cảnh báo) | done |
+
+## Đ5-F1 — cảnh báo cluster sắp chạm ngưỡng (PR riêng)
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| T-19 | `planning.months_to_threshold` (thuần, cùng công thức `_grow`) + nguồn Inbox mới `runway` (KHÔNG thuộc `events.SOURCES` → không sinh sự kiện / Discord đợt đầu, C-04) dùng `history.get_resource_history` + `trend_growth` theo cluster; ngưỡng 90 / 30 ngày; cần ≥ 30 ngày lịch sử | TB (rule 11 số liệu) | done |
