@@ -422,6 +422,16 @@ A4 (in được trực tiếp) từ `GET /api/reports/pdf?view=executive|technic
   theo cluster, chi tiết từng host, từng datastore, và toàn bộ compliance findings (sắp xếp theo
   severity). Dài hơn, dành cho đội kỹ thuật.
 
+### Bảng “Phân bổ theo cluster” (Tổng quan Capacity)
+
+Ngoài CPU / RAM / overcommit, bảng có hai cột tham khảo:
+
+- **Khi mất 1 host (N+1)**: “CPU x % · RAM y %” của ngưỡng overcommit sau khi cluster mất 1 host (CPU tính khi mất host nhiều core nhất,
+  RAM tính khi mất host nhiều RAM nhất — cùng `capacity.evaluate_ha_headroom`, JS `evaluateHaHeadroom`), kèm mức theo 4 mức như cột trạng thái.
+  Cluster chỉ có 1 host ghi “chưa đủ host”. Thẻ “Theo cluster” ghi thêm “giữ N+1” / “mất N+1”.
+- **Có thể thu hồi**: số VM · vCPU · GB RAM gom từ phát hiện VM tắt lâu, VM idle (cả VM) và VM cấp dư vCPU (phần vượt
+  `ceil(vCPU × usage ÷ ngưỡng)`, tối thiểu 2 vCPU; VM đã tính cả VM thì không tính lại). Bấm vào để sang trang Thu hồi tài nguyên (không có tiền ở đây).
+
 ### Inbox — Capacity sắp chạm ngưỡng
 
 Nguồn Inbox *Capacity sắp chạm ngưỡng* cảnh báo sớm theo thời gian mua hàng: cluster dự kiến chạm 100 % ngưỡng overcommit
@@ -492,7 +502,8 @@ team Infra cần đề xuất số lượng và cấu hình máy chủ vật lý
   → hiệu suất dùng cao nhất. Ô số liệu nêu nhu cầu trước/sau tăng trưởng và **dung lượng SAN cần cấp**
   (đã gồm overhead). Khối **Hạ tầng hiện hữu có hấp thụ được không?** đưa toàn bộ nhu cầu vào từng
   cluster đang có (dữ liệu vCenter hiện tại), tính % ngưỡng trước → sau và N+1, kết luận có thể chưa
-  cần mua host hay bắt buộc bổ sung. Mức từng cluster theo 4 mức như nơi khác (≥ 80 % THEO DÕI, ≥ 100 % CẢNH BÁO, > 100 % VƯỢT NGƯỠNG).
+  cần mua host hay bắt buộc bổ sung. Ô **Cluster đích** ngay trong khối này: chọn một cluster thì dòng đó được tô và kết luận nêu riêng cluster
+  đó (hấp thụ được / sát / vượt, N+1 khi mất 1 host); giá trị dùng chung với “Cluster tiếp nhận” của PDF (chọn ở đâu cũng đồng bộ). Mức từng cluster theo 4 mức như nơi khác (≥ 80 % THEO DÕI, ≥ 100 % CẢNH BÁO, > 100 % VƯỢT NGƯỠNG).
   Profile có VM không vừa một host (vượt core / RAM khả dụng) không bao giờ là phương án **Đề xuất**; nếu mọi profile đều không vừa,
   kết luận ghi “Không profile nào chứa được VM lớn nhất”. Chữ “TCO N năm” theo đúng số năm TCO của bảng chi phí.
 - **Phân tích tư vấn** (`backend/app/sizing_advisory.py`, trả về trong khối `analysis` của `/api/sizing/calc`):

@@ -212,11 +212,11 @@ function clusterLabels(groups) {
 }
 
 // Memo keyed on the data arrays (replaced on every load) + policy JSON; callers must not mutate the result.
-const _memo = { key: null, ref: null, vms: null, clusters: null, findings: null };
+const _memo = { key: null, ref: null, vms: null, clusters: null, findings: null, ha: null, reclaim: null };
 function _memoFor() {
   const key = JSON.stringify(appState.policy);
   if (_memo.ref !== appState.hosts || _memo.vms !== appState.vms || _memo.key !== key) {
-    Object.assign(_memo, { ref: appState.hosts, vms: appState.vms, key, clusters: null, findings: null });
+    Object.assign(_memo, { ref: appState.hosts, vms: appState.vms, key, clusters: null, findings: null, ha: null, reclaim: null });
   }
   return _memo;
 }
@@ -224,6 +224,70 @@ function _memoFor() {
 function buildClusterRows() {
   const m = _memoFor();
   return m.clusters || (m.clusters = _buildClusterRows());
+}
+
+// Lose-the-biggest-host check for one cluster (hosts, vms) — same as capacity.evaluate_ha_headroom: CPU against losing the
+// host with most cores, RAM against the host with most RAM. Fewer than 2 hosts -> { eligible: false }.
+function haHeadroomOf(hosts, vms) {
+  if (hosts.length < 2) return { eligible: false, hosts: hosts.length };
+  const P = appState.policy;
+  const htFactor = Math.max(1, P.htFactor || 2);
+  const cores = h => h.cores || 0, ram = h => h.ramGB || 0;
+  const biggest = (pick) => hosts.reduce((a, x) => (pick(x) > pick(a) ? x : a), hosts[0]);   // first maximum, like Python max()
+  const bigCpu = biggest(cores), bigRam = biggest(ram);
+  const remainingLogical = (hosts.reduce((a, h) => a + cores(h), 0) - cores(bigCpu)) * htFactor;
+  const remainingRam = hosts.reduce((a, h) => a + ram(h), 0) - ram(bigRam);
+  const model = buildCapacityModel(hosts, vms);
+  const cpuOcAfter = remainingLogical > 0 ? model.usedVcpu / remainingLogical : Infinity;
+  const ramOcAfter = remainingRam > 0 ? model.usedRamGB / remainingRam : Infinity;
+  const cpuPctAfter = P.cpuOvercommitMax > 0 ? (cpuOcAfter / P.cpuOvercommitMax) * 100 : NaN;
+  const ramPctAfter = P.ramOvercommitMax > 0 ? (ramOcAfter / P.ramOvercommitMax) * 100 : NaN;
+  return {
+    eligible: true, hosts: hosts.length,
+    largestHost: (!isFinite(ramPctAfter) || (isFinite(cpuPctAfter) && cpuPctAfter >= ramPctAfter) ? bigCpu : bigRam).host,
+    cpuPctAfter, ramPctAfter,
+    survives: isFinite(cpuPctAfter) && isFinite(ramPctAfter) && cpuPctAfter <= 100 && ramPctAfter <= 100,
+  };
+}
+
+// One row per (vCenter, cluster), same order as buildClusterRows(); memoised.
+function evaluateHaHeadroom() {
+  const m = _memoFor();
+  if (m.ha) return m.ha;
+  const groups = buildClusterGroups(), labels = clusterLabels(groups);
+  return (m.ha = groups.map((g, i) => ({ cluster: g.name, vcenterKey: g.vcenterKey, label: labels[i], ...haHeadroomOf(g.hosts, g.vms) })));
+}
+
+function clusterKey(vcenterKey, name) { return `${vcenterKey || ''}\u0000${name}`; }
+
+// Reference-only reclaim per cluster from the compliance findings: whole off / idle VMs plus vCPU above the right size
+// (showback/reclaim.rightsize_vcpu: ceil(vcpu × usage / threshold), 2 ≤ n ≤ vcpu). Map clusterKey -> { vcpu, ramGB, vms }.
+function clusterReclaim() {
+  const m = _memoFor();
+  if (m.reclaim) return m.reclaim;
+  const P = appState.policy;
+  const vmOf = new Map();
+  appState.vms.forEach(v => { const k = `${v.vcenterKey || ''}\u0000${v.vm}`; if (!vmOf.has(k)) vmOf.set(k, v); });
+  const threshold = P.cpuOvercommitMax > 0 ? 100 / P.cpuOvercommitMax : 15;
+  const out = new Map(), seen = new Set();
+  const bucket = f => { const k = clusterKey(f.vcenterKey, f.cluster); if (!out.has(k)) out.set(k, { vcpu: 0, ramGB: 0, vms: 0 }); return out.get(k); };
+  const fs = buildComplianceFindings();
+  for (const pass of [['vm_off', 'vm_idle'], ['vm_overprovision']]) {   // a VM reclaimed whole is not counted again for vCPU
+    for (const f of fs) {
+      if (!pass.includes(f.type)) continue;
+      const vk = `${f.vcenterKey || ''}\u0000${f.entity}`, v = vmOf.get(vk);
+      if (!v || seen.has(vk)) continue;
+      let vcpu = v.vcpu, ramGB = v.ramGB;
+      if (f.type === 'vm_overprovision') {
+        vcpu = v.vcpu - Math.max(2, Math.min(v.vcpu, Math.ceil(v.vcpu * v.cpuUsagePctRaw / threshold)));
+        ramGB = 0;
+        if (vcpu <= 0) continue;
+      }
+      const b = bucket(f);
+      b.vcpu += vcpu; b.ramGB += ramGB; b.vms += 1; seen.add(vk);
+    }
+  }
+  return (m.reclaim = out);
 }
 
 function _buildClusterRows() {

@@ -256,7 +256,9 @@
               <thead><tr>
                 <th data-key="name">Cluster</th><th data-key="hosts">Host</th><th data-key="vms">VM</th>
                 <th data-key="cpuPct" data-tip="% ngưỡng overcommit CPU đã dùng = overcommit CPU thực tế ÷ ngưỡng overcommit CPU × 100. Overcommit CPU = vCPU dùng / pCPU logic (pCPU logic = CPU Cores vật lý × hệ số Hyperthreading)">CPU % (theo overcommit)</th><th data-key="ramPct" data-tip="% ngưỡng overcommit RAM đã dùng = overcommit RAM thực tế ÷ ngưỡng overcommit RAM × 100">RAM % (theo overcommit)</th><th data-key="storagePct" class="col-storage">Storage %</th>
-                <th data-key="cpuOvercommit">CPU overcommit</th><th data-key="ramOvercommit">RAM overcommit</th><th data-key="status">Trạng thái</th>
+                <th data-key="cpuOvercommit">CPU overcommit</th><th data-key="ramOvercommit">RAM overcommit</th>
+                <th data-key="n1" data-tip="% ngưỡng overcommit còn lại khi cluster mất 1 host: CPU tính khi mất host nhiều core nhất, RAM tính khi mất host nhiều RAM nhất. Cần từ 2 host.">Mất 1 host (N+1)</th>
+                <th data-key="reclaim" data-tip="Tổng vCPU / RAM của VM tắt lâu, VM idle và vCPU cấp dư — chi tiết và tiền ở trang Thu hồi. VM tắt không tính vào % overcommit nên thu hồi chúng không làm giảm CPU % / RAM %.">Thu hồi được</th><th data-key="status">Trạng thái</th>
               </tr></thead>
               <tbody></tbody>
             </table>

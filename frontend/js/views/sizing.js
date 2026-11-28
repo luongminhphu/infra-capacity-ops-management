@@ -103,7 +103,7 @@ const nextSizingId = () => `sz${Date.now().toString(36)}${(sizingSeq++).toString
 
 function sizingState() {
   if (!appState.sizing) {
-    appState.sizing = { vms: [], params: { ...SIZING_DEFAULT_PARAMS }, profiles: deepClone(SIZING_DEFAULT_PROFILES), doc: { ...SIZING_DEFAULT_DOC }, report: sizingDefaultReport(), result: null, warnings: [], bound: false, sensKey: 'growth' };
+    appState.sizing = { targetCluster: '', vms: [], params: { ...SIZING_DEFAULT_PARAMS }, profiles: deepClone(SIZING_DEFAULT_PROFILES), doc: { ...SIZING_DEFAULT_DOC }, report: sizingDefaultReport(), result: null, warnings: [], bound: false, sensKey: 'growth' };
     try {
       const raw = localStorage.getItem(SIZING_STORE_KEY);
       if (raw) {
@@ -403,15 +403,9 @@ function sizingAbsorptionRows(demand) {
     const before = buildCapacityModel(hosts, vms);
     const synthetic = { vm: '__sizing__', cluster: name, isPoweredOn: true, vcpu: demand.vcpuPlanned, ramGB: demand.ramPlannedGB, diskProvGB: 0, diskUsedGB: 0 };
     const after = buildCapacityModel(hosts, vms.concat([synthetic]));
-    // N+1 after absorbing: drop the largest host.
-    let n1 = null;
-    if (hosts.length > 1) {
-      // CPU against losing the host with most cores, RAM against the one with most RAM (capacity.evaluate_ha_headroom)
-      const without = (pick) => buildCapacityModel(hosts.filter(h => h !== hosts.reduce((a, x) => (pick(x) > pick(a) ? x : a), hosts[0])),
-        vms.concat([synthetic]));
-      const cpuPct = without(h => h.cores).cpuPct, ramPct = without(h => h.ramGB).ramPct;
-      n1 = { cpuPct, ramPct, ok: cpuPct <= 100 && ramPct <= 100 };
-    }
+    // N+1 after absorbing: core.js haHeadroomOf = capacity.evaluate_ha_headroom with the project added.
+    const ha = haHeadroomOf(hosts, vms.concat([synthetic]));
+    const n1 = ha.eligible ? { cpuPct: ha.cpuPctAfter, ramPct: ha.ramPctAfter, ok: ha.survives } : null;
     const cls = combineStatus(getStatusForPct(after.cpuPct, 80, 100), getStatusForPct(after.ramPct, 80, 100)).cls;
     // Headroom left after absorbing: how many more project-average VMs fit under 80% of the policy ceiling.
     let extraAvgVms = null;
@@ -430,6 +424,7 @@ function bindSizingView() {
   if (st.bound) return;
   st.bound = true;
 
+  $('#szPdfCluster').addEventListener('change', e => setSizingTargetCluster(e.target.value));
   $('#btnSizingAddRow').addEventListener('click', () => addSizingVmRow());
   $('#btnSizingClear').addEventListener('click', async () => {
     if (!st.vms.length || await uiConfirm('Xoá toàn bộ danh sách VM yêu cầu?')) { st.vms = []; persistSizing(); renderSizingVmTable(); $('#sizingResult').classList.add('hidden'); $('#sizingAdjust').classList.add('hidden'); }

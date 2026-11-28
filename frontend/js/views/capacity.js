@@ -75,8 +75,12 @@ function renderClusterTable() {
   const tbody = $('#clusterTable tbody');
   const showStorage = !!appState.policy.includeStorage;
   $$('#clusterTable th.col-storage').forEach(th => th.classList.toggle('hidden', !showStorage));
-  if (!rows.length) { tbody.innerHTML = `<tr><td colspan="9"><div class="empty-note">Chưa có dữ liệu cluster.</div></td></tr>`; return; }
+  if (!rows.length) { tbody.innerHTML = `<tr><td colspan="11"><div class="empty-note">Chưa có dữ liệu cluster.</div></td></tr>`; return; }
 
+  const ha = new Map(evaluateHaHeadroom().map(h => [clusterKey(h.vcenterKey, h.cluster), h]));
+  const reclaim = clusterReclaim();
+  const haOf = r => ha.get(clusterKey(r.vcenterKey, r.name));
+  const reclaimOf = r => reclaim.get(clusterKey(r.vcenterKey, r.name));
   const sorted = applySort(rows, 'clusterTable', (r, key) => {
     switch (key) {
       case 'name': return r.label;
@@ -87,11 +91,14 @@ function renderClusterTable() {
       case 'storagePct': return r.model.storagePct;
       case 'cpuOvercommit': return r.model.cpuOvercommit;
       case 'ramOvercommit': return r.model.ramOvercommit;
+      case 'n1': { const h = haOf(r); if (!h || !h.eligible) return NaN; const v = Math.max(h.cpuPctAfter, h.ramPctAfter); return isFinite(v) ? v : 1e9; }   // no capacity left sorts as the worst
+      case 'reclaim': { const x = reclaimOf(r); return x ? x.vcpu : 0; }
       case 'status': return SEVERITY_RANK(r.overall.cls);
       default: return 0;
     }
   });
 
+  const showReclaimLink = navItemVisible('systems-reclaim');
   tbody.innerHTML = sorted.map(r => `
     <tr>
       <td><strong>${uiEntityLink('cluster', r.name, r.vcenterKey, false)}</strong>${r.label === r.name ? '' : `<span class="muted">${esc(r.label.slice(r.name.length))}</span>`}</td>
@@ -102,9 +109,26 @@ function renderClusterTable() {
       ${showStorage ? `<td>${barCellHtml(r.model.storagePct)}</td>` : ''}
       <td class="mono">${fmtX(r.model.cpuOvercommit)}</td>
       <td class="mono">${fmtX(r.model.ramOvercommit)}</td>
+      <td>${clusterN1Html(haOf(r))}</td>
+      <td>${clusterReclaimHtml(reclaimOf(r), showReclaimLink)}</td>
       <td>${uiPill(r.overall.cls, r.overall.text)}</td>
     </tr>
   `).join('');
+}
+
+// After losing one host: "CPU x % · RAM y %" + level pill (same bands as the cluster row); one host / no data -> tag.
+function clusterN1Html(h) {
+  if (!h || !h.eligible) return `<div class="cl-n1"><span>—</span>${uiTag('chưa đủ host')}</div>`;
+  // no capacity left after the loss (Infinity) reads as "na" in getStatusForPct: it is the worst case
+  const st = h.survives === false && !(isFinite(h.cpuPctAfter) && isFinite(h.ramPctAfter)) ? { cls: 'crit', text: 'VƯỢT NGƯỠNG' }
+    : combineStatus(getStatusForPct(h.cpuPctAfter, 80, 100), getStatusForPct(h.ramPctAfter, 80, 100));
+  return `<div class="cl-n1"><span class="mono"><span class="nowrap">CPU ${fmtPct(h.cpuPctAfter)}</span> · <span class="nowrap">RAM ${fmtPct(h.ramPctAfter)}</span></span>${uiPill(st.cls, st.text)}</div>`;
+}
+
+function clusterReclaimHtml(x, link) {
+  if (!x) return '—';
+  const text = `${fmtInt(x.vms)} VM · ${fmtInt(x.vcpu)} vCPU · ${fmtNum(x.ramGB, 0)} GB`;
+  return link ? `<button class="link-btn" type="button" data-nav-link="systems-reclaim">${esc(text)}</button>` : esc(text);
 }
 
 function SEVERITY_RANK(cls) { return { crit:0, bad:1, warn:2, ok:3, na:4 }[cls] ?? 5; }
@@ -127,8 +151,9 @@ function renderDashboardCharts() {
 
   // Cluster utilization as small multiples (one cell per cluster, CPU / RAM / Storage bullets) —
   // same numbers as the cluster table; replaces a grouped bar chart that hid the 80 / 100 % limits.
-  $('#clusterUtilSm').innerHTML = uiSmallMultiples(clusterRows.map(c => ({
-    name: c.label, status: c.overall, sub: `${c.hosts} host · ${c.vms} VM`,
+  const haRows = evaluateHaHeadroom();
+  $('#clusterUtilSm').innerHTML = uiSmallMultiples(clusterRows.map((c, i) => ({
+    name: c.label, status: c.overall, sub: `${c.hosts} host · ${c.vms} VM${haRows[i].eligible ? (haRows[i].survives ? ' · giữ N+1' : ' · mất N+1') : ''}`,
     metrics: [{ label: 'CPU', pct: c.model.cpuPct }, { label: 'RAM', pct: c.model.ramPct },
       ...(showStorage ? [{ label: 'Storage', pct: c.model.storagePct }] : [])] })), { empty: 'Chưa có dữ liệu cluster.' });
 

@@ -30,7 +30,8 @@ const src = fs.readFileSync(process.argv[process.argv.length - 1], 'utf8');
 const ctx = vm.createContext({ TextEncoder, console });
 vm.runInContext(src + `
 ;globalThis.__ico = { appState, getStatusForPct, combineStatus, buildCapacityModel,
-  buildHostRows, buildClusterRows, buildClusterGroups, buildComplianceFindings, getFilteredCompliance, buildDatastoreRows, findingCode };`, ctx, { filename: 'core.js' });
+  buildHostRows, buildClusterRows, buildClusterGroups, buildComplianceFindings, getFilteredCompliance, buildDatastoreRows, findingCode, evaluateHaHeadroom, haHeadroomOf,
+  clusterReclaimObj: () => Object.fromEntries(clusterReclaim()) };`, ctx, { filename: 'core.js' });
 const api = ctx.__ico;
 const dec = (v) => {
   if (Array.isArray(v)) return v.map(dec);
@@ -362,3 +363,40 @@ def test_datastore_nan_sorts_last_like_python():
               _vm("b", "h", "C", 1, 1, prov=100, used=50, ds="DS-50")]
     got = _run_js([{"fn": "buildDatastoreRows", "hosts": [], "vms": ds_vms}])[0]
     assert [r["name"] for r in got] == [r["name"] for r in capacity.build_datastore_rows(ds_vms)] == ["DS-50", "DS-0", "DS-NAN"]
+
+
+# --- T-32: N+1 headroom + reclaim per cluster ---------------------------------------------------------------------------
+
+def test_ha_headroom_matches_python():
+    hosts, vms = _two_vcenter_fixture()
+    # uneven hosts: the CPU loss and the RAM loss hit different hosts
+    hosts += [{"host": "u1", "cluster": "UNEVEN", "cores": 64, "ramGB": 128, "vcenterKey": "vc1"},
+              {"host": "u2", "cluster": "UNEVEN", "cores": 16, "ramGB": 1024, "vcenterKey": "vc1"},
+              {"host": "u3", "cluster": "UNEVEN", "cores": 16, "ramGB": 128, "vcenterKey": "vc1"}]
+    vms = vms + [dict(vms[0], vm="u-vm", cluster="UNEVEN", vcpu=300, ramGB=500)]
+    pol = {"cpuOvercommitMax": 6, "ramOvercommitMax": 1.0, "htFactor": 2}
+    py = capacity.evaluate_ha_headroom(hosts, vms, _py_policy(pol))
+    js = _run_js([{"fn": "evaluateHaHeadroom", "policy": pol, "hosts": hosts, "vms": vms}])[0]
+    assert [r["label"] for r in js] == [r["label"] for r in py] and len(py) == 5
+    assert {r["eligible"] for r in py} == {True, False}
+    for j, p in zip(js, py):
+        assert set(j) == set(p), (j, p)
+        for k in p:
+            assert _num_equal(j[k], p[k]), (p["label"], k, j[k], p[k])
+    un = next(r for r in js if r["cluster"] == "UNEVEN")
+    assert un["cpuPctAfter"] == pytest.approx(300 / ((32 * 2)) / 6 * 100)   # lose the 64-core host: 32 cores left
+    assert un["ramPctAfter"] == pytest.approx(500 / 256 * 100)                # lose the 1024 GB host: 256 GB left
+
+
+def test_cluster_reclaim_matches_rightsize_rule():
+    from app.showback.reclaim import rightsize_vcpu
+    hosts = [_host("h1", 32, 512, "C1"), _host("h2", 32, 512, "C1")]
+    vms = [dict(_vm("off", "h1", "C1", 8, 32, on=False), powerOffDays=100),
+           dict(_vm("idle", "h1", "C1", 4, 16), lastActivityDays=90, cpuUsagePctRaw=1.0),   # idle + low usage: counted once, whole VM
+           dict(_vm("fat", "h2", "C1", 16, 64), cpuUsagePctRaw=5.0),
+           dict(_vm("busy", "h2", "C1", 16, 64), cpuUsagePctRaw=60.0)]
+    pol = {"cpuOvercommitMax": 6, "ramOvercommitMax": 1.0, "htFactor": 2}
+    got = _run_js([{"fn": "clusterReclaimObj", "policy": pol, "hosts": hosts, "vms": vms}])[0]
+    fat_after = rightsize_vcpu(16, 5.0, 100 / 6)
+    assert fat_after == 5
+    assert got == {"vc1\u0000C1": {"vcpu": 8 + 4 + (16 - fat_after), "ramGB": 32 + 16, "vms": 3}}
