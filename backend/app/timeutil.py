@@ -79,6 +79,15 @@ def parse_iso_to_vn_str(iso_value: Optional[str], fmt: str = "%H:%M %d/%m/%Y") -
     return to_vn_str(parsed, fmt)
 
 
+def parse_iso_utc(x: Any) -> Optional[dt.datetime]:
+    """ISO string (a trailing Z allowed) or datetime -> naive UTC datetime; None stays None. Raises ValueError on a bad string."""
+    if isinstance(x, str):
+        x = dt.datetime.fromisoformat(x.replace("Z", "+00:00"))
+    if x is not None and x.tzinfo:
+        x = x.astimezone(dt.timezone.utc).replace(tzinfo=None)
+    return x
+
+
 def now_vn_str(fmt: str = "%H:%M %d/%m/%Y") -> str:
     """Current time formatted in Vietnam local time, for PDF report
     'generated at' stamps -- server containers commonly run in UTC."""

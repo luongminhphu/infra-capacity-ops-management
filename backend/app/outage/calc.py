@@ -15,13 +15,16 @@ Capacity uses the same formula as capacity.build_capacity_model (CPU and RAM vs 
 import datetime as dt
 import heapq
 import itertools
-from typing import Any, Dict, List, Optional, Tuple
+from bisect import bisect_right
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 from ..backup.client import vm_client_keys
 from ..capacity import Policy
 from ..dr.rules import parse_rpo, restore_points
 from ..shared.levels import worst
 from ..shared.money import mul_minor
+from ..shared.text import vn_num
+from ..timeutil import parse_iso_utc
 
 STATES = ("ha", "restore_local", "restore_dr", "wait_repair", "lost")
 
@@ -43,12 +46,9 @@ def parse_target(s: str) -> Dict[str, Any]:
     raise ValueError(f"unknown target type: {t}")
 
 
-def _dt(x) -> Optional[dt.datetime]:
-    if isinstance(x, str):
-        x = dt.datetime.fromisoformat(x.replace("Z", "+00:00"))
-    if x is not None and x.tzinfo:
-        x = x.astimezone(dt.timezone.utc).replace(tzinfo=None)
-    return x
+def target_ident(t: Dict[str, Any]) -> str:
+    """The name a user knows a parsed target by."""
+    return t.get("name") or t.get("key") or t.get("vcenterKey")
 
 
 def _vm_id(v):
@@ -97,10 +97,30 @@ class _Ledger:
         c["gb"] += v.get("ramGB") or 0
 
 
-def simulate(hosts, vms, datastores, backing, sites, units, images, targets, policy: Policy, at: dt.datetime,
-             params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    params = params or {}
-    at = _dt(at)
+class Affected(NamedTuple):
+    """Result of `affected` (steps 1-2), the input of `place`."""
+    dead_hosts: set
+    dead_sites: set
+    dead_arrays: set
+    dead_all: set
+    dead_units: list
+    live_ds: Dict[Tuple[str, str], float]
+    ds_by_cl: Dict[Tuple[str, str], list]
+    ds_any: Dict[str, list]
+    all_ds: Dict[Tuple[str, str], Dict[str, Any]]
+    stopped: list
+    data_only: list
+    unknown_ds: list
+    running: list
+    unknown_targets: list
+    site_of: Any
+    vcs_of: Any
+    dead_unit: Any
+
+
+def affected(hosts, vms, datastores, backing, sites, units, targets) -> Affected:
+    """Steps 1-2, pure and without images: dead zone and the VMs it stops. `place` needs the images of the VMs in
+    `stopped` whose cause is "datastore", so a caller can read just those between the two calls."""
     site_vcs = {n: list(s.get("vcenters") or []) for n, s in sites.items()}
     vc_site = {vc: n for n, vcs in site_vcs.items() for vc in vcs}
     site_of = lambda vc: vc_site.get(vc, vc)                                          # noqa: E731
@@ -108,6 +128,8 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
     ds_by_name = {(d["vcenterKey"], d["name"]): d["dsKey"] for d in datastores}
     host_keys = {(h["vcenterKey"], h["host"]) for h in hosts}
     cluster_keys = {(h["vcenterKey"], h["cluster"]) for h in hosts}
+    known = {"site": set(sites) | {h["vcenterKey"] for h in hosts} | {v["vcenterKey"] for v in vms},
+             "vcenter": {h["vcenterKey"] for h in hosts}, "array": set(backing.values())}
 
     # ---- 1. dead zone (computed after all targets, so the order of targets does not matter)
     dead_hosts, dead_vcs, dead_arrays, dead_ds, target_sites, unknown_targets = set(), set(), set(), set(), set(), []
@@ -127,13 +149,16 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
                 unknown_targets.append(t)
             else:
                 dead_ds.add((vc, key))
-        elif ty == "array":
-            dead_arrays.add(t["key"])
-        elif ty == "vcenter":
-            dead_vcs.add(vc)
-        elif ty == "site":
-            target_sites.add(t["name"])
-            dead_vcs |= set(vcs_of(t["name"]))
+        else:
+            if target_ident(t) not in known[ty]:
+                unknown_targets.append(t)
+            if ty == "array":
+                dead_arrays.add(t["key"])
+            elif ty == "vcenter":
+                dead_vcs.add(vc)
+            elif ty == "site":
+                target_sites.add(t["name"])
+                dead_vcs |= set(vcs_of(t["name"]))
     # a site is dead when targeted, or when every vCenter in it is dead
     dead_sites = target_sites | {n for n, vcs in site_vcs.items() if vcs and all(vc in dead_vcs for vc in vcs)} \
         | {vc for vc in dead_vcs if vc not in vc_site}
@@ -193,6 +218,23 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
             if v.get("dsKey") is None and vc in dead_ds_vcs:
                 unknown_ds.append(v)
 
+    return Affected(dead_hosts, dead_sites, dead_arrays, dead_all, dead_units, live_ds, ds_by_cl, ds_any, all_ds, stopped, data_only,
+                    unknown_ds, running, unknown_targets, site_of, vcs_of, dead_unit)
+
+
+def simulate(hosts, vms, datastores, backing, sites, units, images, targets, policy: Policy, at: dt.datetime,
+             params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    return place(affected(hosts, vms, datastores, backing, sites, units, targets), hosts, vms, sites, units, images, policy, at, params)
+
+
+def place(aff: Affected, hosts, vms, sites, units, images, policy: Policy, at: dt.datetime, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Steps 3-4: restore points, then one shared placement ledger. Consumes `aff.live_ds` (free GB shrinks as VMs are placed):
+    call once per `affected` result."""
+    params = params or {}
+    at = parse_iso_utc(at)
+    (dead_hosts, dead_sites, dead_arrays, dead_all, dead_units, live_ds, ds_by_cl, ds_any, all_ds, stopped, data_only, unknown_ds,
+     running, unknown_targets, site_of, vcs_of, dead_unit) = aff
+
     # ---- 3. restore points (only for VMs that need a restore)
     owners: Dict[str, set] = {}                              # client key -> powered-on VMs; powered-off ones only count when no VM is on
     off_owners: Dict[str, set] = {}
@@ -202,18 +244,17 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
     for k, o in off_owners.items():
         if k not in owners:
             owners[k] = o
-    cur = {"noUnit": 0, "units": set()}                      # assumptions of the restore point being chosen (copied onto its row)
 
-    def alive(im) -> Tuple[bool, bool]:
-        """(copy survives at `at`, location only assumed)"""
+    def alive(im) -> Tuple[bool, bool, int, set]:
+        """(copy survives at `at`, location only assumed, 1 when the image names no storage unit, units of unknown place)"""
         su = im.get("storageUnits")
         if not su:
-            exp = _dt(im.get("expiresAt"))
-            cur["noUnit"] += 1
-            return (exp is None or exp > at), True
+            exp = parse_iso_utc(im.get("expiresAt"))
+            return (exp is None or exp > at), True, 1, set()
         sure = assumed = False
+        unknown = set()
         for u, exp in su:
-            exp = _dt(exp)
+            exp = parse_iso_utc(exp)
             if exp is not None and exp <= at:
                 continue
             info = units.get((im.get("nbuKey"), u))
@@ -223,11 +264,12 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
                 sure = True
             else:
                 assumed = True
-                cur["units"].add((im.get("nbuKey"), u))
-        return sure or assumed, not sure
+                unknown.add((im.get("nbuKey"), u))
+        return sure or assumed, not sure, 0, unknown
 
-    def restore_point(v) -> Tuple[Optional[Dict[str, Any]], bool]:
-        cur.update(noUnit=0, units=set())
+    def restore_point(v) -> Tuple[Optional[Dict[str, Any]], bool, int, set]:
+        """(restore point, client ambiguous, images without storage unit, units of unknown place) — the last two over every image looked at"""
+        no_unit, unk = 0, set()
         amb, best = False, None                              # best = (point, images of the client, assumed flags)
         for k in vm_client_keys(v):
             if len(owners.get(k, ())) > 1:
@@ -235,10 +277,12 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
                 continue
             ims, flags = [], {}
             for im in images.get(k, []):
-                bt = _dt(im.get("backupTime"))
+                bt = parse_iso_utc(im.get("backupTime"))
                 if bt is None or bt > at:                    # taken after the outage moment: not a restore point
                     continue
-                ok, ass = alive(im)
+                ok, ass, nu, us = alive(im)
+                no_unit += nu
+                unk |= us
                 ims.append(dict(im, expired=not ok, backupTime=bt))
                 flags[(im.get("policy"), bt)] = ass
             # no chains here (chain_since far ahead): only the chosen point gets its chain below
@@ -246,12 +290,12 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
             if pt and (best is None or pt["at"] > best[0]["at"]):
                 best = (pt, ims, flags)
         if best is None:
-            return None, amb
+            return None, amb, no_unit, unk
         pt, ims, flags = best
         full = next(p for p in restore_points(ims, chain_since=pt["at"])["points"]
                     if p["at"] == pt["at"] and p["policy"] == pt["policy"] and p["restorable"])
         return {"at": pt["at"], "readGB": pt["readGB"],
-                "assumed": any(flags.get((pt["policy"], c["at"]), False) for c in full["chain"])}, False
+                "assumed": any(flags.get((pt["policy"], c["at"]), False) for c in full["chain"])}, False, no_unit, unk
 
     # ---- 4. placement, one shared ledger, phases HA -> restore_local -> restore_dr
     ok_hosts = [h for h in hosts if h.get("status") == "connected" and (h["vcenterKey"], h["host"]) not in dead_hosts]
@@ -317,8 +361,8 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
     # restore points for datastore-caused outages
     need = [r for r in order if r["cause"] == "datastore"]
     for r in need:
-        rp, amb = restore_point(r["_v"])
-        r.update(ambiguous=amb, noUnitInfo=cur["noUnit"], unknownUnits=sorted(cur["units"], key=str))
+        rp, amb, no_unit, unk = restore_point(r["_v"])
+        r.update(ambiguous=amb, noUnitInfo=no_unit, unknownUnits=sorted(unk, key=str))
         if rp is None:
             r.update(state="lost", reason="không còn bản sao lưu khôi phục được" + (" (client mơ hồ)" if amb else ""))
         else:
@@ -347,7 +391,7 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
         "vms": order, "dataOnly": [row(v) for v in data_only], "unknownDatastore": [row(v) for v in unknown_ds],
         "deadHosts": sorted(dead_hosts), "deadDatastores": [{"vcenterKey": k[0], "dsKey": k[1], "name": all_ds[k]["name"]}
                                                            for k in sorted(dead_all)],
-        "deadArrays": sorted(dead_arrays), "deadUnits": dead_units, "unknownTargets": unknown_targets, "assumptions": assumptions(order)}
+        "deadArrays": sorted(dead_arrays), "deadUnits": dead_units, "unknownTargets": unknown_targets}
 
 
 # ---------------------------------------------------------------- assessment (time, data loss, RTO / RPO / SLA, cost)
@@ -355,8 +399,11 @@ RESTORE = ("restore_local", "restore_dr")
 NO_OWNER = "Chưa có owner"
 
 
+DEFAULTS = {"haRestartMin": 5, "streams": 4, "repairHours": 72, "rto": "4,8,24,72"}      # one place for the router, run() and summarize()
+
+
 def _n(x: float) -> str:
-    return f"{x:.1f}".replace(".", ",").removesuffix(",0")
+    return vn_num(x, 1).removesuffix(",0")
 
 
 def _band(value: float, target: float) -> str:
@@ -372,8 +419,8 @@ def assumptions(rows) -> Dict[str, int]:
 
 
 def _params(p):
-    ha_min, mbps = float(p.get("haRestartMin", 5)), float(p.get("restoreMBps") or 200)
-    return ha_min, mbps, max(1, int(p.get("streams", 4))), float(p.get("repairHours", 72)) * 60
+    ha_min, mbps = float(p.get("haRestartMin", DEFAULTS["haRestartMin"])), float(p.get("restoreMBps") or 200)
+    return ha_min, mbps, max(1, int(p.get("streams", DEFAULTS["streams"]))), float(p.get("repairHours", DEFAULTS["repairHours"])) * 60
 
 
 def assess_vms(sim: Dict[str, Any], at: dt.datetime, params: Optional[Dict[str, Any]] = None, costs=None) -> List[Dict[str, Any]]:
@@ -381,7 +428,7 @@ def assess_vms(sim: Dict[str, Any], at: dt.datetime, params: Optional[Dict[str, 
     by every VM; an owner filter must not shorten it) and filter the rows afterwards.
     params: haRestartMin 5, restoreMBps 200, streams 4, repairHours 72; costs {(vcenterKey, vm): VND / month}."""
     p, costs = params or {}, costs or {}
-    at = _dt(at)
+    at = parse_iso_utc(at)
     ha_min, mbps, streams, repair_min = _params(p)
     pool = [0.0] * streams                                  # restore queue: stream free times, rows already in priority order
     heapq.heapify(pool)
@@ -398,7 +445,7 @@ def assess_vms(sim: Dict[str, Any], at: dt.datetime, params: Optional[Dict[str, 
             start = heapq.heappop(pool)
             end = start + (rp["readGB"] or 0) * 1024 / mbps / 60
             heapq.heappush(pool, end)
-            done, loss = end + ha_min, (at - _dt(rp["at"])).total_seconds() / 3600
+            done, loss = end + ha_min, (at - parse_iso_utc(rp["at"])).total_seconds() / 3600
         down = (repair_min if done is None else done) / 60
         c = costs.get((r["vcenterKey"], r["vm"]))
         r.update(startMin=start, doneMin=done, downHours=down, lostData=st == "lost", dataLossHours=loss,
@@ -420,7 +467,7 @@ def summarize(rows: List[Dict[str, Any]], at: dt.datetime, params: Optional[Dict
     drills {systemId: rtoMinutes}."""
     p, sla, drills = params or {}, sla or {}, drills or {}
     ha_min, _mbps, _streams, repair_min = _params(p)
-    rto, rpo = parse_rpo(p.get("rto") or "4,8,24,72"), parse_rpo(p.get("rpo") or "")
+    rto, rpo = parse_rpo(p.get("rto") or DEFAULTS["rto"]), parse_rpo(p.get("rpo") or "")
     cost_missing = sum(bool(r["costMissing"]) for r in rows)
 
     groups: Dict[Any, List[Dict[str, Any]]] = {}
@@ -431,13 +478,14 @@ def summarize(rows: List[Dict[str, Any]], at: dt.datetime, params: Optional[Dict
         crit = g[0]["criticality"] or 3
         out = {"systemId": sid, "system": g[0]["system"] or NO_OWNER, "criticality": g[0]["criticality"], "vms": len(g),
                "recoveryHours": max(r["downHours"] for r in g), "cost": sum(r["cost"] for r in g),
-               "dataLossHours": max((r["dataLossHours"] or 0 for r in g), default=0), "level": None, "reasons": []}
+               "dataLossHours": max((r["dataLossHours"] or 0 for r in g), default=0), "level": None, "reasons": [], "overRto": False}
         lost = sum(r["lostData"] for r in g)
         if sid is not None:
             lv, why = [], out["reasons"]
             t = rto[crit]
             lv.append(_band(out["recoveryHours"], t))
             if lv[-1] != "ok":
+                out["overRto"] = True
                 why.append(f"Vượt RTO: {_n(out['recoveryHours'])} giờ / mục tiêu {_n(t)} giờ")
             t = rpo[crit]
             lv.append(_band(out["dataLossHours"], t))
@@ -468,20 +516,17 @@ def summarize(rows: List[Dict[str, Any]], at: dt.datetime, params: Optional[Dict
     kpi = {"vmStates": counts, "systemLevels": levels, "recoveryHours": max((r["downHours"] for r in rows), default=0),
            "totalCost": sum(r["cost"] for r in rows), "slaBreached": sum(bool(x.get("slaBreached")) for x in systems),
            "lostVms": counts["lost"], "costMissing": cost_missing, "assumptions": assumptions(rows)}
-    return {"vms": rows, "systems": systems, "kpi": kpi, "timeline": _timeline(rows, systems),
+    return {"vms": rows, "systems": systems, "kpi": kpi, "timeline": _timeline(rows, systems, groups),
             "scenario": _scenario(rows, ha_min, repair_min)}
 
 
-
-
-def _timeline(rows, systems) -> List[Dict[str, Any]]:
-    """Step chart points {minute, label, running}: running = VMs back so far (lost VMs never)."""
-    back = sorted(r["doneMin"] for r in rows if r["doneMin"] is not None)
+def _timeline(rows, systems, groups) -> List[Dict[str, Any]]:
+    """Step chart points {minute, label, running}: running = VMs back so far (lost VMs never). groups = rows by systemId."""
+    back = sorted(round(r["doneMin"], 2) for r in rows if r["doneMin"] is not None)
     marks: Dict[float, List[str]] = {0.0: ["Sự cố"]}
     add = lambda m, t: marks.setdefault(round(m, 2), []).append(t)                          # noqa: E731
     for x in systems:
-        g = [r for r in rows if r["systemId"] == x["systemId"]]
-        if x["criticality"] in (1, 2) and x["systemId"] is not None and not any(r["lostData"] for r in g):
+        if x["criticality"] in (1, 2) and x["systemId"] is not None and not any(r["lostData"] for r in groups[x["systemId"]]):
             add(x["recoveryHours"] * 60, f"{x['system']} chạy lại")
     for state, text in (("ha", "HA xong"), ("wait_repair", "Hết thời gian sửa")):
         ms = [r["doneMin"] for r in rows if r["state"] == state]
@@ -490,7 +535,7 @@ def _timeline(rows, systems) -> List[Dict[str, Any]]:
     ms = [r["doneMin"] for r in rows if r["state"] in RESTORE]
     if ms:
         add(max(ms), "Khôi phục xong")
-    return [{"minute": m, "label": "; ".join(t), "running": sum(1 for b in back if round(b, 2) <= m)}
+    return [{"minute": m, "label": "; ".join(t), "running": bisect_right(back, m)}
             for m, t in sorted(marks.items())]
 
 

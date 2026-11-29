@@ -6,10 +6,11 @@ import statistics
 from typing import Any, Dict, List, Optional
 
 from fastapi import HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from ..timeutil import parse_iso_utc
 from . import calc
-from .calc import _dt as to_utc
 from .models import UNIT_LOCATIONS, OutageSite, OutageSiteMember, OutageStorageUnit
 
 MBPS_MIN, MBPS_MAX, MBPS_DEFAULT = 20.0, 1000.0, 200.0
@@ -111,78 +112,68 @@ def run(db: Session, targets: List[str], at: Optional[Any], params: Dict[str, An
     from ..dr.models import BackupImageState, RestoreDrill
     from ..models import DatastoreState
     from ..owners.models import System
-    from ..showback import service as showback
+    from ..showback import calc as showback_calc, service as showback
     parsed = _parse_targets(targets)
     now = dt.datetime.utcnow()
     hosts, vms, meta = data_access.get_latest_combined(db, include_import=True)
-    synced = {m.get("vcenterKey"): to_utc(m["finishedAt"]) for m in meta if m.get("finishedAt")}
+    synced = {m.get("vcenterKey"): parse_iso_utc(m["finishedAt"]) for m in meta if m.get("finishedAt")}
     latest = max(synced.values(), default=now)
     oldest = min(synced.values(), default=latest)
     try:
-        at = min(max(to_utc(at) if at else latest, latest), now)
+        at = min(max(parse_iso_utc(at) if at else latest, latest), now)
     except (ValueError, OverflowError):
         raise HTTPException(422, "Thời điểm sự cố (at) không hợp lệ.")
 
-    backing_full = infra.datastore_backing(db)                  # read once; showback.report reads its own (accepted)
+    backing_full = infra.datastore_backing(db)
     backing = {k: b["sourceKey"] for k, b in backing_full.items()}
     sites = _sites(db)
     vcs = {h["vcenterKey"] for h in hosts} | {v["vcenterKey"] for v in vms}
-    ok = {"site": set(sites) | vcs, "vcenter": {h["vcenterKey"] for h in hosts}, "array": set(backing.values())}
-    missing = [t for t in parsed if t["type"] in ok and (t.get("name") or t.get("key") or t.get("vcenterKey")) not in ok[t["type"]]]
-    if missing:
-        raise HTTPException(422, "Không có trong dữ liệu: " + ", ".join((t.get("name") or t.get("key") or t.get("vcenterKey"))[:80]
-                                                                       for t in missing))
+    ds_rows = db.query(DatastoreState).all()                 # one read: datastore keys for the VM rows + the restore targets
+    ds_keys = {(d.vcenter_key, d.name): d.ds_key for d in ds_rows}
+    protected = {k for (k,) in db.query(BackupImageState.client_key)}
 
-    # one read of the systems + monthly cost of every VM (showback), the datastores, backing, sites and storage units
-    sb = showback.report(db, with_basis=False)
-    by_vm = {(r["vcenterKey"], r["vm"]): r for r in sb["vms"]}
+    # monthly cost of every VM by the showback formula (same inputs, without building the whole showback report)
+    prices = showback.prices(db, showback.fiscal_year(db))
+    inputs = showback.vm_inputs(db, vms, ds_keys, backing_full, protected)
+    costs = {(i["vcenterKey"], i["vm"]): showback_calc.vm_cost(i, prices)["total"] for i in inputs}
+    system_of = {(i["vcenterKey"], i["vm"]): i["system"] for i in inputs}
     crit = dict(db.query(System.id, System.criticality))
-    ds_keys = infra.datastore_keys(db)
     rows = []
     for v in vms:
-        s = (by_vm.get((v.get("vcenterKey") or "", v.get("vm"))) or {}).get("system")
+        s = system_of.get((v.get("vcenterKey") or "", v.get("vm")))
         rows.append({**v, "dsKey": ds_keys.get((v.get("vcenterKey"), v.get("datastore"))),
                      "system": {"id": s["id"], "name": s["name"], "criticality": crit.get(s["id"])} if s else None})
     datastores = [{"vcenterKey": d.vcenter_key, "dsKey": d.ds_key, "name": d.name, "freeGB": d.free_gb, "hostCount": d.host_count,
-                   "clusters": json.loads(d.clusters or "[]") or None} for d in db.query(DatastoreState)]
+                   "clusters": json.loads(d.clusters or "[]") or None} for d in ds_rows]
     units = _units(db, sites, vcs | set(_vcenter_cfg()))
     mbps, mbps_src = (float(params["restoreMBps"]), "nhập tay") if params.get("restoreMBps") else restore_mbps(db)
     p = {**{k: v for k, v in params.items() if v is not None and k != "restoreMBps"}, "restoreMBps": mbps,
          "rpo": backup_service.thresholds(db).rpo_by_criticality}
     pol = data_access.get_effective_policy(db, get_settings())
+    aff = calc.affected(hosts, rows, datastores, backing, sites, units, parsed)     # which VMs need a restore; only their images are read
+    if aff.unknown_targets:
+        raise HTTPException(422, "Không có trong dữ liệu: " + ", ".join(calc.target_ident(t)[:80] for t in aff.unknown_targets))
+    images = _images(db, [v for v, cause in aff.stopped if cause == "datastore"], at)
+    sim = calc.place(aff, hosts, rows, sites, units, images, pol, at, p)
 
-    def sim_with(images):
-        return calc.simulate(hosts, rows, datastores, backing, sites, units, images, parsed, pol, at, p)
-
-    sim = sim_with({})                                       # pass 1 tells which VMs need a restore; only their images are read
-    if sim["unknownTargets"]:
-        raise HTTPException(422, "Không tìm thấy mục tiêu: " + ", ".join(
-            (t.get("name") or t.get("key") or "?")[:80] for t in sim["unknownTargets"]))
-    restore = {(r["vcenterKey"], r["vm"]) for r in sim["vms"] if r["cause"] == "datastore"}
-    images = _images(db, [v for v in rows if (v["vcenterKey"], v["vm"]) in restore], at)
-    if images:
-        sim = sim_with(images)
-
-    costs = {k: r["cost"]["total"] for k, r in by_vm.items()}
     vm_rows = calc.assess_vms(sim, at, p, costs)             # on the whole simulation: the restore queue is shared by every VM
     scoped = osc is not None and osc.active
     data_only, unknown_ds = sim["dataOnly"], sim["unknownDatastore"]
     if scoped:                                               # everything below is recomputed on the VMs in scope
         vm_rows, data_only, unknown_ds = (osc.filter_vms(db, x) for x in (vm_rows, data_only, unknown_ds))
         rows = osc.filter_vms(db, rows)
-    drills = {}
-    for sid, rto in (db.query(RestoreDrill.system_id, RestoreDrill.rto_minutes).filter(RestoreDrill.rto_minutes.isnot(None))
-                     .order_by(RestoreDrill.drilled_on, RestoreDrill.id)):
-        drills[sid] = rto
+    last = (db.query(RestoreDrill.system_id, func.max(RestoreDrill.drilled_on).label("d")).filter(RestoreDrill.rto_minutes.isnot(None))
+            .group_by(RestoreDrill.system_id).subquery())      # latest drill with a measured RTO per system (the later id wins a tie)
+    drills = dict(db.query(RestoreDrill.system_id, RestoreDrill.rto_minutes)
+                  .join(last, (last.c.system_id == RestoreDrill.system_id) & (last.c.d == RestoreDrill.drilled_on))
+                  .filter(RestoreDrill.rto_minutes.isnot(None)).order_by(RestoreDrill.id))
     res = calc.summarize(vm_rows, at, p, _sla_inputs(db, now, {r["systemId"] for r in vm_rows} - {None}), drills)
     on = [v for v in rows if v.get("isPoweredOn")]
-    protected = {k for (k,) in db.query(BackupImageState.client_key)}
     stale = [f"Dữ liệu vCenter {vc} cũ hơn 24 giờ." for vc, t in sorted(synced.items(), key=str) if latest - t > dt.timedelta(hours=24)]
     return {
         "at": at, "dataAt": latest, "dataOldestAt": oldest, "warnings": stale, "scope": "incident", "targets": list(targets),
         "ownerScope": osc.describe(db) if scoped else "",
-        "params": {"haRestartMin": p.get("haRestartMin", 5), "streams": p.get("streams", 4), "repairHours": p.get("repairHours", 72),
-                   "rto": p.get("rto") or "4,8,24,72", "rpo": p["rpo"], "haUnknown": p.get("haUnknown"),
+        "params": {**{k: d if p.get(k) in (None, "") else p[k] for k, d in calc.DEFAULTS.items()}, "rpo": p["rpo"], "haUnknown": p.get("haUnknown"),
                    "restoreMBps": mbps, "restoreMBpsSource": mbps_src},
         "coverage": {"poweredOnVms": len(on), "withSystem": sum(bool(v["system"]) for v in on),
                      "withBackup": sum(bool(set(vm_client_keys(v)) & protected) for v in on)},

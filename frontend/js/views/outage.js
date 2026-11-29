@@ -13,7 +13,9 @@ const OUT_ASSUMED = { assumedRestorePoints: '{} VM dùng bản sao lưu có vị
 const OUT_VM_CAP = 300;
 const outState = { targets: [], opts: {}, options: null, data: null, state: '', chart: null, seq: 0 };
 
-const outHours = (min) => (min === null || min === undefined ? '—' : uiNumber(min / 60, 1));
+const outHours = (min) => uiNumber(uiBlank(min) ? null : min / 60, 1);
+const outStopped = (d) => Object.values(d.kpi.vmStates).reduce((a, b) => a + b, 0);
+const outStates = () => OUT_STATES.filter(([k]) => outBackup() || !OUT_BACKUP_STATES.includes(k));
 const outBackup = () => featureOn('backup');
 const outParams = () => {                                  // targets + assumptions of the address
   const q = new URLSearchParams((location.hash.split('?')[1]) || '');
@@ -93,13 +95,10 @@ async function outRun(seq = outState.seq) {
   refreshIcons();
 }
 
-function outLevel(d) {
-  const rank = { ok: 0, warn: 1, bad: 2, crit: 3 };
-  return d.systems.reduce((w, s) => (s.level && rank[s.level] > rank[w] ? s.level : w), 'ok');
-}
+const outLevel = (d) => uiWorst('ok', ...d.systems.map(s => s.level).filter(Boolean));
 function outHeadline(d) {
   const k = d.kpi;
-  const over = d.systems.filter(s => s.reasons.some(r => r.startsWith('Vượt RTO'))).length;
+  const over = d.systems.filter(s => s.overRto).length;
   return `Mất ${uiNumber(k.recoveryHours, 1)} giờ để chạy lại toàn bộ. ${uiNumber(over)} hệ thống vượt RTO` + (outBackup() ? `, ${uiNumber(k.lostVms)} VM mất dữ liệu.` : '.');
 }
 
@@ -113,10 +112,10 @@ function outNotes(d) {
 
 function outFlow(d) {
   const st = d.kpi.vmStates;
-  const total = Object.values(st).reduce((a, b) => a + b, 0);
+  const total = outStopped(d);
   const dead = [[d.deadHosts.length, 'host'], [d.deadDatastores.length, 'datastore'], [d.deadArrays.length, 'mảng storage'], [d.deadUnits.length, 'storage unit']]
     .filter(([n]) => n).map(([n, w]) => `<li><b class="num">${uiNumber(n)}</b> ${w}</li>`).join('');
-  const branches = OUT_STATES.filter(([k]) => outBackup() || !OUT_BACKUP_STATES.includes(k)).map(([k, t]) => `<li class="out-br out-br-${k}">
+  const branches = outStates().map(([k, t]) => `<li class="out-br out-br-${k}">
       <span class="out-br-bar" style="--w:${total ? Math.max(2, Math.round(100 * st[k] / total)) : 0}%" aria-hidden="true"></span>
       <b class="num">${uiNumber(st[k])}</b><span>${esc(t)}</span></li>`).join('');
   return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Chuỗi đổ</div>
@@ -140,17 +139,17 @@ function outTargetLabel(t) {
 
 function outResultHtml(d) {
   const k = d.kpi, st = k.vmStates, lv = outLevel(d);
-  const cells = [{ label: 'VM ngừng', value: uiNumber(Object.values(st).reduce((a, b) => a + b, 0)), sub: `${uiNumber(d.coverage.poweredOnVms)} VM đang bật` },
+  const cells = [{ label: 'VM ngừng', value: uiNumber(outStopped(d)), sub: `${uiNumber(d.coverage.poweredOnVms)} VM đang bật` },
     { label: 'HA tự chạy lại', value: uiNumber(st.ha) }];
   if (outBackup()) cells.push({ label: 'Khôi phục từ backup', value: uiNumber(st.restore_local + st.restore_dr), sub: 'tại site hoặc site dự phòng' });
   cells.push({ label: 'Chờ sửa hạ tầng', value: uiNumber(st.wait_repair) });
   if (outBackup()) cells.push({ label: 'Mất hẳn', value: uiNumber(st.lost), sub: 'không có bản sao lưu' });
-  cells.push({ label: 'Chi phí hạ tầng ước tính', value: `${uiNumber(k.totalCost)} đ`, sub: k.costMissing ? `${uiNumber(k.costMissing)} VM chưa có đơn giá` : 'showback, không phải thiệt hại' },
+  cells.push({ label: 'Chi phí hạ tầng ước tính', value: uiMoney(k.totalCost), sub: k.costMissing ? `${uiNumber(k.costMissing)} VM chưa có đơn giá` : 'showback, không phải thiệt hại' },
     { label: 'Hệ thống vỡ SLA', value: uiNumber(k.slaBreached), sub: 'trong tháng' });
   const sysRows = d.systems.map(s => `<tr><td><b>${esc(s.system)}</b></td><td class="num">${esc(s.criticality ?? '—')}</td><td class="num">${uiNumber(s.vms)}</td>
       <td class="num">${uiNumber(s.recoveryHours, 1)}</td>${outBackup() ? `<td class="num">${uiNumber(s.dataLossHours, 1)}</td>` : ''}
       <td>${s.level ? uiLevelPill(s.level) : '—'}</td><td>${esc(s.reasons.join('; ') || '—')}</td>
-      <td class="num">${s.drillRtoMin !== undefined && s.drillRtoMin !== null ? `${outHours(s.drillRtoMin)} giờ` : '—'}</td></tr>`).join('');
+      <td class="num">${uiBlank(s.drillRtoMin) ? '—' : `${outHours(s.drillRtoMin)} giờ`}</td></tr>`).join('');
   const scen = d.scenario.map(s => `<tr><td class="num">${esc(s.step)}</td><td>${esc(s.task)}</td><td>${esc(s.target)}</td>
       <td class="num">${outHours(s.startMin)}</td><td class="num">${outHours(s.doneMin)}</td><td>${esc(s.note || '—')}</td></tr>`).join('');
   const only = [['VM tắt, đĩa trên datastore hỏng', d.dataOnly], ['VM bật, chưa rõ datastore', d.unknownDatastore]].filter(([, a]) => a.length);
@@ -179,10 +178,9 @@ function outResultHtml(d) {
 }
 
 function outVmsHtml(d) {
-  const all = d.vms.filter(v => outBackup() || !OUT_BACKUP_STATES.includes(v.state));
-  const rows = all.filter(v => !outState.state || v.state === outState.state);
+  const states = outStates();
+  const rows = d.vms.filter(v => states.some(([k]) => k === v.state) && (!outState.state || v.state === outState.state));
   const shown = rows.slice(0, OUT_VM_CAP);
-  const states = OUT_STATES.filter(([k]) => outBackup() || !OUT_BACKUP_STATES.includes(k));
   return `<div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">VM bị ảnh hưởng (${uiNumber(rows.length)})</div></div>
     <div class="panel-toolbar"><label class="field"><span>Trạng thái</span><select data-out-state><option value="">Tất cả</option>${states.map(([k, t]) =>
       `<option value="${k}"${outState.state === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div></div>
@@ -190,14 +188,14 @@ function outVmsHtml(d) {
       <th>Lý do</th><th>Đích</th><th class="num">Chạy lại sau (giờ)</th>${outBackup() ? '<th class="num">Mất dữ liệu (giờ)</th>' : ''}</tr></thead><tbody>${shown.map(v => `<tr>
       <td>${uiEntityLink('vm', v.vm, v.vcenterKey || '')}</td><td class="mono">${esc(v.ip || '—')}</td><td>${esc(v.system || '—')}</td><td>${uiTag(OUT_STATE_TEXT[v.state] || v.state)}</td>
       <td>${esc(v.reason || '—')}</td><td>${esc(v.target ? `${v.target.cluster} · ${v.target.dsName}` : '—')}</td><td class="num">${outHours(v.doneMin)}</td>
-      ${outBackup() ? `<td class="num">${v.dataLossHours === null || v.dataLossHours === undefined ? '—' : uiNumber(v.dataLossHours, 1)}</td>` : ''}</tr>`).join('')
+      ${outBackup() ? `<td class="num">${uiNumber(v.dataLossHours, 1)}</td>` : ''}</tr>`).join('')
       || uiEmptyRow(8, 'Không có VM khớp.')}</tbody></table></div>
     ${rows.length > shown.length ? `<p class="muted-sub">Hiện ${uiNumber(shown.length)} / ${uiNumber(rows.length)} VM — lọc theo trạng thái hoặc tải Excel để xem đủ.</p>` : ''}`;
 }
 
 function outDrawChart(d) {
   if (outState.chart) { outState.chart.destroy(); outState.chart = null; }
-  const total = Object.values(d.kpi.vmStates).reduce((a, b) => a + b, 0);
+  const total = outStopped(d);
   const canvas = $('#outChart');
   if (!canvas || typeof Chart === 'undefined' || !total) { if (canvas) canvas.parentElement.innerHTML = uiNote('Không có VM nào dừng.'); return; }
   const pal = chartPalette();
@@ -258,7 +256,7 @@ async function renderOutageSettings() {
   const unitRow = (u) => `<tr data-oc-unit="${esc(u.id)}"><td>${esc((cfg.netbackups.find(n => n.key === u.nbuKey) || {}).name || u.nbuKey)}</td><td>${esc(u.name)}</td>
       <td><select data-oc-loc aria-label="Vị trí ${esc(u.name)}">${OUT_LOC.map(([v, t]) => `<option value="${v}"${(u.location || '') === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
       <td><select data-oc-where aria-label="Site hoặc mảng ${esc(u.name)}"></select></td>
-      <td><button class="btn btn-secondary btn-sm" type="button" data-oc-unit-save>Lưu</button><span class="src-result" data-oc-unit-msg role="status"></span></td></tr>`;
+      <td><button class="btn btn-secondary btn-sm" type="button" data-oc-unit-save>Lưu</button></td></tr>`;
   mount.innerHTML = `<h3 class="out-h">Site</h3>
     <p class="panel-sub">Gom vCenter thành site (một vCenter không khai là một site riêng) và chọn site dự phòng để mô phỏng khôi phục sang site khác.</p>
     <div class="table-scroll"><table class="data-table"><thead><tr><th>Tên site</th><th>vCenter thành viên</th><th>Site dự phòng</th><th></th></tr></thead>

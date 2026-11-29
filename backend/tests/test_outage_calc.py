@@ -2,7 +2,7 @@ import datetime as dt
 import time
 
 from app.capacity import Policy, evaluate_ha_headroom
-from app.outage.calc import parse_target, simulate
+from app.outage.calc import assumptions, parse_target, simulate
 
 AT = dt.datetime(2026, 11, 29, 12, 0)
 POL = Policy()
@@ -88,7 +88,7 @@ def test_ha_none_nutanix_assumes_on():
     hs = [host("h1", clusterHa=None, platform="nutanix", vc="n1"), host("h2", clusterHa=None, platform="nutanix", vc="n1")]
     v = vm("a1", "h1", vc="n1", ds="d")
     res = run(hs, [v], [{"type": "host", "vcenterKey": "n1", "name": "h1"}], datastores=[ds("d", vc="n1")])
-    assert states(res) == {"a1": "ha"} and res["assumptions"]["haUnknown"] == 1
+    assert states(res) == {"a1": "ha"} and assumptions(res["vms"])["haUnknown"] == 1
     hs2 = [dict(h, platform="vmware", vcenterKey="n1") for h in hs]
     res = run(hs2, [v], [{"type": "host", "vcenterKey": "n1", "name": "h1"}], datastores=[ds("d", vc="n1")])
     assert states(res) == {"a1": "wait_repair"}
@@ -173,7 +173,7 @@ def test_unit_expiry_and_empty_units_assumed():
     assert states(run(H3, [vm("a1", "h1")], t, images={"a1": [expired]})) == {"a1": "lost"}
     for su in (None, []):
         res = run(H3, [vm("a1", "h1")], t, images={"a1": [dict(full(dt.datetime(2026, 11, 28)), storageUnits=su)]})
-        assert res["vms"][0]["restorePoint"]["assumed"] is True and res["assumptions"]["imagesNoUnitInfo"] == 1
+        assert res["vms"][0]["restorePoint"]["assumed"] is True and assumptions(res["vms"])["imagesNoUnitInfo"] == 1
 
 
 def test_ambiguous_client_is_lost():
@@ -219,7 +219,7 @@ def test_same_name_vms_same_vcenter_do_not_collide():
     vms = [vm("a1", "h1", instanceUuid="u2"), vm("a1", "h1", instanceUuid="u1")]
     assert states(run(H3, vms, T_H1)) == {"a1": "ha"} and len(run(H3, vms, T_H1)["vms"]) == 2
     res = run(H3, vms, T_DS1, images=IMG)                     # same client key, two different VMs -> ambiguous
-    assert [(r["state"], r["ambiguous"]) for r in res["vms"]] == [("lost", True)] * 2 and res["assumptions"]["ambiguousClients"] == 2
+    assert [(r["state"], r["ambiguous"]) for r in res["vms"]] == [("lost", True)] * 2 and assumptions(res["vms"])["ambiguousClients"] == 2
 
 
 def test_local_datastore_needs_clusters_or_shared():

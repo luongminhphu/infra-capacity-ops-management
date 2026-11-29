@@ -9,6 +9,7 @@ from .dr.rules import parse_rpo
 from .outage.calc import STATES, parse_target
 from .pdf_kit import COLORS, base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill, now_str, stat_tiles_html, vn as _vn
 from .shared.levels import LEVEL_TEXT, worst
+from .spend.service import money_vn
 from .timeutil import parse_iso_to_vn_str
 
 STATE_TEXT = dict(zip(STATES, ("Tự chạy lại (HA)", "Khôi phục tại site", "Khôi phục sang site dự phòng", "Chờ sửa hạ tầng", "Mất hẳn")))
@@ -49,7 +50,7 @@ def _rpo(d: Dict[str, Any]) -> Dict[int, float]:
 
 def headline(d: Dict[str, Any]) -> str:
     k = d["kpi"]
-    over = sum(any(r.startswith("Vượt RTO") for r in s["reasons"]) for s in d["systems"])
+    over = sum(bool(s.get("overRto")) for s in d["systems"])
     return (f"Mất {_vn(k['recoveryHours'], 1)} giờ để chạy lại toàn bộ. {_vn(over)} hệ thống vượt RTO, {_vn(k['lostVms'])} VM mất dữ liệu.")
 
 
@@ -61,7 +62,7 @@ def kpi_rows(d: Dict[str, Any]) -> List[Tuple[str, str, str]]:
             ("Khôi phục từ backup", _vn(st["restore_local"] + st["restore_dr"]), "tại site hoặc site dự phòng"),
             ("Chờ sửa hạ tầng", _vn(st["wait_repair"]), ""),
             ("Mất hẳn", _vn(st["lost"]), "không có bản sao lưu"),
-            ("Chi phí hạ tầng ước tính", _vn(k["totalCost"]) + " đ", f"{_vn(k['costMissing'])} VM chưa có đơn giá" if k["costMissing"] else "showback, không phải thiệt hại"),
+            ("Chi phí hạ tầng ước tính", money_vn(int(k["totalCost"])), f"{_vn(k['costMissing'])} VM chưa có đơn giá" if k["costMissing"] else "showback, không phải thiệt hại"),
             ("Hệ thống vỡ SLA", _vn(k["slaBreached"]), "trong tháng")]
 
 
@@ -81,13 +82,17 @@ def param_rows(d: Dict[str, Any]) -> List[Tuple[str, str]]:
             ("VM bật có hệ thống / có backup", f"{_vn(d['coverage']['withSystem'])} / {_vn(d['coverage']['withBackup'])} trên {_vn(d['coverage']['poweredOnVms'])}")]
 
 
+def _dead_parts(d: Dict[str, Any]) -> List[str]:
+    """"3 host", "2 datastore"… of the infrastructure that stops (empty when nothing does)."""
+    return [f"{_vn(len(d[k]))} {w}" for k, w in (("deadHosts", "host"), ("deadDatastores", "datastore"), ("deadArrays", "mảng storage"),
+                                                  ("deadUnits", "storage unit")) if d[k]]
+
+
 def scope_line(d: Dict[str, Any]) -> str:
-    parts = [(len(d["deadHosts"]), "host"), (len(d["deadDatastores"]), "datastore"), (len(d["deadArrays"]), "mảng storage"),
-             (len(d["deadUnits"]), "storage unit")]
-    return "Phạm vi sự cố: " + (", ".join(f"{_vn(n)} {w}" for n, w in parts if n) or "không có thiết bị nào ngừng") + ". Mục tiêu: " + target_labels(d)
+    return "Phạm vi sự cố: " + (", ".join(_dead_parts(d)) or "không có thiết bị nào ngừng") + ". Mục tiêu: " + target_labels(d)
 
 
-def _note_lines(d: Dict[str, Any]) -> List[str]:
+def note_lines(d: Dict[str, Any]) -> List[str]:
     a = d["kpi"]["assumptions"]
     return [HAS_ASSUMED[k].format(_vn(v)) for k, v in a.items() if v and k in HAS_ASSUMED] + list(d["assumptions"]) + list(d["warnings"])
 
@@ -142,16 +147,14 @@ def cascade_svg(d: Dict[str, Any], width: int = 680) -> str:
                           for i, ln in enumerate(lines)))
 
     tgt = textwrap.wrap(target_labels(d), 26)[:9] or ["—"]
-    infra = [f"{_vn(n)} {w}" for n, w in ((len(d["deadHosts"]), "host"), (len(d["deadDatastores"]), "datastore"), (len(d["deadArrays"]), "mảng storage"),
-                                          (len(d["deadUnits"]), "storage unit")) if n] or ["Không có thiết bị ngừng"]
+    infra = _dead_parts(d) or ["Không có thiết bị ngừng"]
     infra.append(f"{_vn(sum(st.values()))} VM ngừng")
     mid_y = (height - 14 * len(infra) - 8) / 2
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
            box(0, 170, (height - 12 * len(tgt) - 12) / 2, 12 * len(tgt) + 12, tgt, True),
            box(215, 150, mid_y, 14 * len(infra) + 8, infra)]
     cy = height / 2
-    for x1, x2 in ((170, 215), ):
-        out.append(f'<line x1="{x1}" x2="{x2}" y1="{cy}" y2="{cy}" stroke="{COLORS["muted"]}" stroke-width="1.5"/>')
+    out.append(f'<line x1="170" x2="215" y1="{cy}" y2="{cy}" stroke="{COLORS["muted"]}" stroke-width="1.5"/>')
     for i, k in enumerate(STATES):
         y = i * (bh + gap)
         out.append(f'<line x1="365" x2="410" y1="{cy}" y2="{y + bh / 2}" stroke="{COLORS["muted"]}" stroke-width="1"/>'
@@ -169,22 +172,18 @@ def gantt_svg(start, done, top, width: int = 110) -> str:
             f'<rect x="{x:.1f}" width="{min(w, width - x):.1f}" height="10" rx="2" fill="{COLORS["primary"]}"/></svg>')
 
 
-def _pill(lv) -> str:
-    return level_pill(lv) if lv in LEVEL_TEXT else "—"
-
-
 def render_html(d: Dict[str, Any], username: str) -> str:
     generated = now_str()
     lv = worst("ok", *[s["level"] for s in d["systems"] if s["level"]])
     rto, rpo = _rto(d), _rpo(d)
     tiles = [{"label": a, "value": b, "sub": c, "cls": "na"}
              for a, b, c in kpi_rows(d) + [("Chạy lại toàn bộ", _vn(d["kpi"]["recoveryHours"], 1) + " giờ", "đến khi VM cuối chạy lại")]]   # 8 tiles = an even 4 x 2 grid
-    notes = "".join(f"<li>{esc(x)}</li>" for x in _note_lines(d))
+    notes = "".join(f"<li>{esc(x)}</li>" for x in note_lines(d))
     params = "".join(f"<tr><td>{esc(a)}</td><td><b>{esc(b)}</b></td></tr>" for a, b in param_rows(d))
     sysrows = _table(["Hệ thống", "Mức QT", "VM", "Chạy lại sau (giờ)", "Mất dữ liệu (giờ)", "RTO / RPO mục tiêu (giờ)", "Kết luận", "Lý do",
                       "Diễn tập gần nhất (RTO đo)"],
                      [[esc(s["system"]), s["criticality"] or "—", _vn(s["vms"]), _vn(s["recoveryHours"], 1), _vn(s["dataLossHours"], 1),
-                       f"{_vn(rto[s['criticality'] or 3], 1)} / {_vn(rpo[s['criticality'] or 3], 1)}", _pill(s["level"]),
+                       f"{_vn(rto[s['criticality'] or 3], 1)} / {_vn(rpo[s['criticality'] or 3], 1)}", level_pill(s["level"]) if s["level"] else "—",
                        esc("; ".join(s["reasons"]) or "—"), f"{hours(s['drillRtoMin'])} giờ" if s.get("drillRtoMin") is not None else "—"]
                       for s in d["systems"]], (2, 3, 4))
     top = max((s["doneMin"] or 0 for s in d["scenario"]), default=0)

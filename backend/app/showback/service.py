@@ -54,8 +54,10 @@ def save_prices(db: Session, year: int, data: Dict[str, Any], user: str) -> None
     db.add_all([UnitPrice(fiscal_year=year, item=i, tier=t, amount=a, updated_by=user, updated_at=now) for i, t, a in wanted])
 
 
-def vm_inputs(db: Session) -> List[Dict[str, Any]]:
-    """Latest VMs with their system, storage tier, protected front-end GB and Windows flag."""
+def vm_inputs(db: Session, vms: Optional[List[Dict[str, Any]]] = None, ds_key: Optional[Dict[tuple, str]] = None,
+              backing: Optional[Dict[tuple, Dict[str, Any]]] = None, protected: Optional[set] = None) -> List[Dict[str, Any]]:
+    """Latest VMs with their system, storage tier, protected front-end GB and Windows flag. A caller that already read the
+    latest VM rows / datastore keys / backing / protected client keys passes them in (no second read)."""
     import json
     from .. import data_access, infra
     from ..backup.client import vm_client_keys
@@ -63,14 +65,15 @@ def vm_inputs(db: Session) -> List[Dict[str, Any]]:
     from ..dr.models import BackupImageState
     from ..licensing import os_classify
     from ..owners.models import System, SystemMember
-    _h, vms, _ = data_access.get_latest_combined(db, None)
+    if vms is None:
+        vms = data_access.get_latest_combined(db, None)[1]
     systems = {s.id: {"id": s.id, "code": s.code, "name": s.name, "department": s.department, "ownerEmail": s.owner_email} for s in db.query(System)}
     member = {}
     for sid, name, attrs in db.query(SystemMember.system_id, Ci.name, Ci.attrs).join(Ci, Ci.id == SystemMember.ci_id).filter(Ci.type == "vm"):
         member[(json.loads(attrs or "{}").get("vcenterKey") or "", name)] = systems.get(sid)
-    ds_key = infra.datastore_keys(db)
-    backing = infra.datastore_backing(db)
-    protected = {k for (k,) in db.query(BackupImageState.client_key)}
+    ds_key = infra.datastore_keys(db) if ds_key is None else ds_key
+    backing = infra.datastore_backing(db) if backing is None else backing
+    protected = {k for (k,) in db.query(BackupImageState.client_key)} if protected is None else protected
     out = []
     for v in vms:
         if not v.get("vm"):

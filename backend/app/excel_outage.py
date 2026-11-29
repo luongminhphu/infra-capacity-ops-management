@@ -4,7 +4,7 @@ from typing import Any, Dict
 from openpyxl import Workbook
 
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
-from .report_outage import STATE_TEXT, kpi_rows, param_rows, scope_line
+from .report_outage import STATE_TEXT, kpi_rows, note_lines, param_rows, scope_line
 from .shared.levels import LEVEL_TEXT
 
 
@@ -14,7 +14,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     ws.title = "Tóm tắt"
     r = _sheet_title(ws, "Mô phỏng sự cố", scope_line(d) + (f" · {d['ownerScope']}" if d.get("ownerScope") else ""), 3)
     r = _write_rows(ws, r, ["Chỉ số", "Giá trị", "Ghi chú"], [list(x) for x in kpi_rows(d)]) + 2
-    r = _write_rows(ws, r, ["Giả định", "Giá trị", ""], [[a, b, ""] for a, b in param_rows(d)] + [["Lưu ý", x, ""] for x in d["assumptions"] + d["warnings"]])
+    r = _write_rows(ws, r, ["Giả định", "Giá trị", ""], [[a, b, ""] for a, b in param_rows(d)] + [["Lưu ý", x, ""] for x in note_lines(d)])
     _widths(ws, {"A": 32, "B": 70, "C": 36})
     wsys = wb.create_sheet("Hệ thống")
     r = _sheet_title(wsys, "Hệ thống bị ảnh hưởng", "Chạy lại và mất dữ liệu tính theo giờ", 9)
