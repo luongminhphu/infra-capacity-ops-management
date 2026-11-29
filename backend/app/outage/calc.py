@@ -194,10 +194,14 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
                 unknown_ds.append(v)
 
     # ---- 3. restore points (only for VMs that need a restore)
-    owners: Dict[str, set] = {}
+    owners: Dict[str, set] = {}                              # client key -> powered-on VMs; powered-off ones only count when no VM is on
+    off_owners: Dict[str, set] = {}
     for v in vms:
         for k in vm_client_keys(v):
-            owners.setdefault(k, set()).add(_vm_id(v))
+            (owners if v.get("isPoweredOn") else off_owners).setdefault(k, set()).add(_vm_id(v))
+    for k, o in off_owners.items():
+        if k not in owners:
+            owners[k] = o
     cur = {"noUnit": 0, "units": set()}                      # assumptions of the restore point being chosen (copied onto its row)
 
     def alive(im) -> Tuple[bool, bool]:

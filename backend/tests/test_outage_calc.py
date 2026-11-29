@@ -186,6 +186,23 @@ def test_ambiguous_client_is_lost():
     assert (r["state"], r["ambiguous"]) == ("lost", True) and len(res["vms"]) == 1
 
 
+def _amb_run(on2):
+    hs = H3 + [host("x1", vc="vc2", cl="q")]
+    vms = [vm("web1", "h1", ipAddress=None), vm("web1", "x1", vc="vc2", cl="q", on=on2, ipAddress=None)]
+    t = [{"type": "datastore", "vcenterKey": "vc1", "name": "ds1"}]
+    return run(hs, vms, t, images={"web1": [full(dt.datetime(2026, 11, 28))]}, datastores=[ds("ds1"), ds("ds2"), ds("ds1", vc="vc2")])
+
+
+def test_powered_off_same_name_vm_is_not_ambiguous():
+    r = _amb_run(False)["vms"][0]
+    assert r["ambiguous"] is False and r["state"] != "lost"
+
+
+def test_two_powered_on_same_name_vms_are_ambiguous():
+    r = _amb_run(True)["vms"][0]
+    assert (r["state"], r["ambiguous"]) == ("lost", True)
+
+
 def test_data_only_and_unknown_datastore():
     vms = [vm("a1", "h2", ds="ds1", on=False), vm("a2", "h2", ds=None), vm("a3", "h2", ds="ds2")]
     vms[1]["dsKey"] = None
