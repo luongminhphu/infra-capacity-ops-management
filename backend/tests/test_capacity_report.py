@@ -325,7 +325,7 @@ def test_executive_decision_cards_five_lines_and_new_wording():
     recs = _brief(*_reclaim_fleet())["recommendations"]
     assert not [r for r in recs if re.match(r"(Duyệt|Đồng ý)", r["decision"])]
     ha = next(r for r in recs if "dự phòng khi mất một host" in r["title"])
-    assert ha["action"].startswith("Bổ sung 1 host dự phòng cho mỗi cụm: C1.")
+    assert ha["action"].startswith("Bổ sung 2 host dự phòng cho cụm: C1.")
     rec = next(r for r in recs if "VM không dùng" in r["title"])
     assert rec["action"].startswith("Gửi danh sách 3 VM cho chủ ứng dụng") and "4 CPU ảo" not in rec["action"]
 
@@ -490,13 +490,20 @@ def _rec(b, start):
 def test_visual_numbers_over_ha_reclaim_crit():
     b = _brief(*_reclaim_fleet())                    # C1: 2 x (16 cores, 256 GB), RAM 17 x 40 + 3 x 4 = 692 GB vs 512 GB limit
     over = _rec(b, "RAM vượt")["visual"]
-    assert over["kind"] == "computed" and over["rows"] == [{"label": "RAM", "now": 692 / 512 * 100, "after": 100.0}]      # + 180 GB RAM
+    extra = 692 / 0.79 - 512                                                                                           # sized to 79 % of the limit
+    assert over["kind"] == "computed" and over["rows"] == [{"label": "RAM", "now": 692 / 512 * 100, "after": 692 / (512 + extra) * 100}]
+    assert round(over["rows"][0]["after"], 1) == 79.0 and extra >= 352
+    assert "Bổ sung khoảng +364 GB RAM cho C1 để về dưới 80% giới hạn." in _rec(b, "RAM vượt")["action"]
     ha = _rec(b, "1/1 cụm")["visual"]
     hosts, vms = _reclaim_fleet()
     now = capacity.evaluate_ha_headroom(hosts, vms, POLICY)[0]
-    spare = capacity.evaluate_ha_headroom(hosts + [_host("x")], vms, POLICY)[0]             # parity: evaluate_ha_headroom with 1 average host added
+    one = capacity.evaluate_ha_headroom(hosts + [_host("x")], vms, POLICY)[0]
+    assert not one["survives"]                                                              # 1 host is not enough (135 %): k = 2
+    spare = capacity.evaluate_ha_headroom(hosts + [_host("x"), _host("y")], vms, POLICY)[0]  # parity: evaluate_ha_headroom with 2 average hosts added
+    assert spare["survives"]
     assert ha["rows"] == [{"label": "C1", "now": max(now["cpuPctAfter"], now["ramPctAfter"]), "after": max(spare["cpuPctAfter"], spare["ramPctAfter"])}]
-    assert round(ha["rows"][0]["now"], 1) == 270.3 and round(ha["rows"][0]["after"], 1) == 135.2      # still fails: the figure says so
+    assert round(ha["rows"][0]["now"], 1) == 270.3 and round(ha["rows"][0]["after"], 1) == 90.1 and "thêm 2 máy chủ" in ha["caption"]
+    assert "Bổ sung 2 host dự phòng cho cụm: C1." in _rec(b, "1/1 cụm")["action"]
     rec = _rec(b, "3 VM không dùng")["visual"]
     assert [r["label"] for r in rec["rows"]] == ["CPU ảo", "RAM"]
     assert round(rec["rows"][1]["now"], 1) == 135.2 and round(rec["rows"][1]["after"], 1) == 111.7      # (692 - 3 x 40) / 512
@@ -527,3 +534,30 @@ def test_proposal_card_with_and_without_figure():
     assert "dc-fig" not in rp.proposal_card_html(r)
     out = rp.proposal_card_html({**r, "visual": {"kind": "target", "now": 3, "caption": "Mục tiêu <b>"}})
     assert "dc-fig" in out and "Mục tiêu &lt;b&gt;" in out and "<svg" in out
+
+
+# --- R-08: proposals must be enough to reach AN TOÀN ---------------------------------------------------
+def test_headroom_actions_size_to_under_80_percent():
+    hosts = [_host("h1", ram=256), _host("h2", ram=256)]
+    vms = [_vm(f"v{i}", vcpu=2, ram=34.56) for i in range(20)]                               # RAM 691,2 / 512 = 135 %
+    crows = capacity.build_cluster_rows(hosts, vms, POLICY)
+    act = rp._technical_headroom_actions(crows, POLICY)[0]
+    assert round(act["ramPct"]) == 135 and round(act["extraRamGB"], 1) == round(691.2 / 0.79 - 512, 1) and act["extraRamGB"] >= 352
+    after = capacity.build_capacity_model(hosts + [{"host": "", "ramGB": act["extraRamGB"]}], vms, POLICY)["ramPct"]
+    assert after < 80 and capacity.get_status_for_pct(after, 80, 100)["cls"] == "ok"
+
+
+def test_ha_needs_up_to_k_hosts_and_gives_up_after_10():
+    hosts, vms = _reclaim_fleet()
+    b = _brief(hosts, vms)
+    rec = _rec(b, "1/1 cụm")
+    assert "Bổ sung 2 host dự phòng cho cụm: C1." in rec["action"] and rec["visual"]["rows"][0]["after"] <= 100
+    big = [_vm(f"b{i}", vcpu=2, ram=100) for i in range(60)]                                 # 6.000 GB on 2 x 256 GB: 11 hosts would not do
+    rec = _rec(_brief([_host("h1"), _host("h2")], big), "1/1 cụm")
+    assert "Cần thiết kế lại cụm (thêm hơn 10 host không đủ): C1." in rec["action"] and rec["visual"] is None
+
+
+def test_near_proposal_states_k_hosts():
+    hosts, vms = [_host("h1"), _host("h2")], [_vm(f"v{i}", vcpu=4, ram=12) for i in range(37)]
+    near = _rec(_brief(hosts, vms), "RAM đã dùng")
+    assert "Dự kiến thêm 1 máy chủ" in near["action"] and "Chưa đủ" not in near["action"]

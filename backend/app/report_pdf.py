@@ -1167,6 +1167,26 @@ def _spare_hosts(groups: Dict[Tuple[str, str], Tuple[list, list]], keys: List[Tu
     return out
 
 
+SAFE_PCT = 79.0     # extra capacity is sized to land just under the 80 % watch line (80 % itself is THEO DÕI)
+
+
+def _spares_until_safe(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]], one: List[Dict[str, Any]],
+                       policy: capacity.Policy, pct_of) -> Tuple[int, float, bool]:
+    """Smallest k (1..10) of the assumed hosts `one` (added k times) that brings `pct_of(model)` below 80 %.
+    Returns (k, % after, reached); when 10 are not enough: (10, % after 10, False)."""
+    pct = float("nan")
+    for k in range(1, 11):
+        pct = pct_of(capacity.build_capacity_model(hosts + one * k, vms, policy))
+        if _finite(pct) and pct < 80:
+            return k, pct, True
+    return 10, pct, False
+
+
+def _k_range(ks: List[int]) -> str:
+    lo, hi = min(ks), max(ks)
+    return str(lo) if lo == hi else f"{lo}–{hi}"
+
+
 def _visual_rows(rows: List[Tuple[str, Optional[float], Optional[float]]], caption: str) -> Optional[Dict[str, Any]]:
     """`visual` of kind "computed": (label, % now, % after) rows, only finite ones; None when nothing is left."""
     keep = [{"label": lbl, "now": now, "after": after} for lbl, now, after in rows if _finite(now) and _finite(after) and now >= 0 and after >= 0]
@@ -1261,13 +1281,15 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
             need = (f"khoảng +{extra_cores:.0f} core vật lý" if key == "cpu" and extra_cores > 0.5 else
                     f"khoảng +{vn_num(extra_ram)} GB RAM" if key == "ram" and extra_ram > 0.5 else "máy chủ")
             extra = extra_cores if key == "cpu" else extra_ram
-            v_over = None
+            v_over, short = None, ""
             if hosts and extra > 0.5:
                 after = capacity.build_capacity_model(hosts + [{"host": "", "cores": extra} if key == "cpu" else {"host": "", "ramGB": extra}], vms, policy)[f"{key}Pct"]
                 v_over = _visual_rows([(label, pct, after)], "Giả định: thêm " + (f"{vn_num(extra, 0)} core vật lý." if key == "cpu" else f"{fmt_int(extra)} GB RAM."))
+                if _finite(after) and after >= 80:      # per-cluster sizing leaves the total above the watch line
+                    short = f" Chưa đủ: toàn hạ tầng vẫn ở {after:.0f}% giới hạn."
             add("cao", f"{label} vượt giới hạn cho phép",
                 f"Máy ảo đang dùng {label} gấp {vn_num(oc, 2)} lần phần cứng, quá mức tối đa {vn_num(oc_max, 1)} lần.",
-                f"Bổ sung {need}" + (f" cho {risky3}" if risky3 else "") + ". Trong lúc chờ mua: thu hồi VM không dùng, dời bớt VM sang cụm còn chỗ.",
+                f"Bổ sung {need}" + (f" cho {risky3}" if risky3 else "") + f" để về dưới 80% giới hạn.{short} Trong lúc chờ mua: thu hồi VM không dùng, dời bớt VM sang cụm còn chỗ.",
                 "Ứng dụng có thể chậm giờ cao điểm. Hỏng 1 máy chủ sẽ không còn chỗ chạy lại.",
                 f"Bổ sung ngân sách {label}.", "Quý này",
                 refs=refs_from(by_type(f"overcommit_{key}", f"host_{key}")), needs=True, visual=v_over,
@@ -1276,14 +1298,16 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
         elif pct >= 80:
             months = cpu_m if key == "cpu" else ram_m
             order_by = _quarter_label(max(months - 3, 0)) if months is not None and _finite(months) else ""
-            v_near = None
+            v_near, k_near = None, ""
             near_keys = [cl_key(c) for c in cluster_rows if _finite(c["model"][f"{key}Pct"]) and c["model"][f"{key}Pct"] >= 80]
             if hosts and near_keys:
-                after = capacity.build_capacity_model(hosts + spare(near_keys), vms, policy)[f"{key}Pct"]
-                v_near = _visual_rows([(label, pct, after)], "Giả định: thêm 1 máy chủ cỡ trung bình cho mỗi cụm đã dùng từ 80% giới hạn.")
+                k, after, ok = _spares_until_safe(hosts, vms, spare(near_keys), policy, lambda m, key=key: m[f"{key}Pct"])
+                v_near = _visual_rows([(label, pct, after)], f"Giả định: thêm {k} máy chủ cỡ trung bình cho mỗi cụm đã dùng từ 80% giới hạn.")
+                k_near = (f" Dự kiến thêm {k} máy chủ cho mỗi cụm đã dùng từ 80%." if ok else
+                          f" Chưa đủ: thêm {k} máy chủ mỗi cụm vẫn ở {after:.0f}% giới hạn. Cần thiết kế lại.")
             add("tb", f"{label} đã dùng {pct:.0f}% giới hạn, chạm mức tối đa sau {_runway_phrase(months)}",
                 f"Với mức tăng 10% mỗi quý, {label} sẽ hết chỗ sau {_runway_phrase(months)}.",
-                f"Đưa {label} vào ngân sách kỳ tới. Chủ hệ thống chuẩn bị cấu hình và báo giá" + (f" trước {order_by}." if order_by else "."),
+                f"Đưa {label} vào ngân sách kỳ tới. Chủ hệ thống chuẩn bị cấu hình và báo giá" + (f" trước {order_by}." if order_by else ".") + k_near,
                 "Mua sắm và lắp đặt mất 8–12 tuần. Mua muộn thì phải chạy quá tải trong lúc chờ.",
                 f"Mở rộng {label} trong ngân sách kỳ tới.", "1–2 quý tới",
                 refs=refs_from(by_type(f"overcommit_{key}", f"host_{key}")), needs=True, visual=v_near,
@@ -1302,15 +1326,20 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
     ha_fail_keys = {(r["cluster"], r.get("vcenterKey") or "") for r in ha_fail}
     if risky and risky_keys != over_keys and risky_keys != ha_fail_keys:
         names = ", ".join(c["label"] for c in risky[:5])
-        v_cl = None
+        v_cl, k_cl = None, ""
         if hosts:
-            v_cl = _visual_rows([(c["label"], _worst_pct(c["model"]),
-                                  _worst_pct(capacity.build_capacity_model(groups[cl_key(c)][0] + spare([cl_key(c)]), groups[cl_key(c)][1], policy)))
-                                 for c in risky[:3] if cl_key(c) in groups], "Giả định: thêm 1 máy chủ cỡ trung bình của cụm.")
+            fits = {cl_key(c): _spares_until_safe(*groups[cl_key(c)], spare([cl_key(c)]), policy, _worst_pct) for c in risky[:3] if cl_key(c) in groups}
+            if fits:
+                ks = [f[0] for f in fits.values()]
+                v_cl = _visual_rows([(c["label"], _worst_pct(c["model"]), fits[cl_key(c)][1]) for c in risky[:3] if cl_key(c) in fits],
+                                    f"Giả định: thêm {_k_range(ks)} máy chủ cỡ trung bình của cụm.")
+                unfit = [c["label"] for c in risky[:3] if cl_key(c) in fits and not fits[cl_key(c)][2]]
+                k_cl = (f" Dự kiến thêm {_k_range(ks)} host mỗi cụm." if not unfit else
+                        f" Chưa đủ: thêm 10 host vẫn chưa về dưới 80% giới hạn ở {', '.join(unfit)}. Cần thiết kế lại.")
         add("cao" if any(c["overall"]["cls"] == "crit" for c in risky) else "tb",
             f"{len(risky)} cụm đang quá tải: {', '.join(c['label'] for c in risky[:3])}" + (" …" if len(risky) > 3 else ""),
             f"Các cụm {names} đã ở mức cảnh báo trở lên. Các cụm khác vẫn an toàn.",
-            f"Ưu tiên host mới cho {risky3}, hoặc dời bớt VM sang cụm còn chỗ.",
+            f"Ưu tiên host mới cho {risky3}, hoặc dời bớt VM sang cụm còn chỗ.{k_cl}",
             "Ứng dụng trên các cụm này dễ chậm hơn phần còn lại.",
             f"Ưu tiên host cho {len(risky)} cụm quá tải.", "Quý này",
             refs=refs_from([f for f in by_type("overcommit_cpu", "overcommit_ram", "host_cpu", "host_ram")
@@ -1321,14 +1350,36 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
     if ha_eligible and ha_fail:
         names = ", ".join(r["label"] for r in ha_fail[:6])
         v_ha = None
+        names3 = ", ".join(r["label"] for r in ha_fail[:3])
+        add_hosts = "Bổ sung 1 host dự phòng cho mỗi cụm: " + names3 + "."
         if hosts:
-            after_ha = {(r["vcenterKey"], r["cluster"]): r for r in capacity.evaluate_ha_headroom(
-                hosts + spare([(r.get("vcenterKey") or "", r["cluster"]) for r in ha_fail[:3]]), vms, policy)}
-            v_ha = _visual_rows([(r["label"], _worst_pct(r, "PctAfter"), _worst_pct(after_ha[(r["vcenterKey"], r["cluster"])], "PctAfter"))
-                                 for r in ha_fail[:3]], "Giả định: thêm 1 máy chủ cỡ trung bình rồi mất máy chủ lớn nhất của cụm.")
+            fits = {}                                       # (vCenter, cluster) -> (k, row after) or (None, row after 10)
+            for r in ha_fail:
+                key = (r.get("vcenterKey") or "", r["cluster"])
+                if key not in groups:
+                    continue
+                c_hosts, c_vms = groups[key]
+                for k in range(1, 11):
+                    after = capacity.evaluate_ha_headroom(c_hosts + spare([key]) * k, c_vms, policy)[0]
+                    if after.get("survives"):
+                        break
+                fits[key] = (k if after.get("survives") else None, after)
+            ok_ks = [f[0] for f in fits.values() if f[0]]
+            lost = [r["label"] for r in ha_fail if fits.get((r.get("vcenterKey") or "", r["cluster"]), (1,))[0] is None]
+            if fits:
+                parts = []
+                if ok_ks:
+                    parts.append(f"Bổ sung {_k_range(ok_ks)} host dự phòng cho " + ("mỗi cụm: " if len(ok_ks) > 1 else "cụm: ")
+                                 + ", ".join(r["label"] for r in ha_fail[:3] if fits.get((r.get("vcenterKey") or "", r["cluster"]), (None,))[0]) + ".")
+                if lost:
+                    parts.append(f"Cần thiết kế lại cụm (thêm hơn 10 host không đủ): {', '.join(lost[:3])}.")
+                add_hosts = " ".join(parts)
+                if not lost:
+                    v_ha = _visual_rows([(r["label"], _worst_pct(r, "PctAfter"), _worst_pct(fits[(r.get("vcenterKey") or "", r["cluster"])][1], "PctAfter"))
+                                         for r in ha_fail[:3]], f"Giả định: thêm {_k_range(ok_ks)} máy chủ cỡ trung bình rồi mất máy chủ lớn nhất của cụm.")
         add("cao", f"{len(ha_fail)}/{len(ha_eligible)} cụm không đáp ứng dự phòng khi mất một host ({', '.join(r['label'] for r in ha_fail[:3])})",
             f"Nếu 1 host trong cụm {names} hỏng hoặc bảo trì, các host còn lại không đủ chỗ cho mọi VM.",
-            f"Bổ sung 1 host dự phòng cho mỗi cụm: {', '.join(r['label'] for r in ha_fail[:3])}. Hoặc giảm tải bằng thu hồi / dời VM để đủ chỗ khi mất một host.",
+            f"{add_hosts} Hoặc giảm tải bằng thu hồi / dời VM để đủ chỗ khi mất một host.",
             "Chỉ một sự cố phần cứng cũng có thể làm gián đoạn dịch vụ.",
             f"Bổ sung host dự phòng cho {len(ha_fail)} cụm.", "Trong 1 quý", needs=True, visual=v_ha,
             ref_note="Cụm: " + names + " — chi tiết ở phần \"Dự phòng khi mất một host (N+1)\" của Báo cáo Kỹ thuật")
@@ -1497,7 +1548,7 @@ def _growth_scenario_rows_html(growth: Dict[str, Any], include_storage: bool = T
 
 def _technical_headroom_actions(cluster_rows: List[Dict[str, Any]], policy: capacity.Policy,
                                 ha_rows: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
-    """Per-cluster work list: extra cores / RAM for clusters at or above the warn threshold (80 %) and one
+    """Per-cluster work list: extra cores / RAM (to land under 80 % of the limit, `SAFE_PCT`) for clusters at or above the limit and one
     spare host for every cluster that fails N+1 (`haFail`, priority cao, due within a quarter), worst first."""
     ht_factor = max(1.0, policy.ht_factor or 2.0)
     ha_fail = {(r.get("vcenterKey") or "", r.get("cluster")) for r in (ha_rows or []) if r.get("eligible") and not r.get("survives")}
@@ -1510,11 +1561,11 @@ def _technical_headroom_actions(cluster_rows: List[Dict[str, Any]], policy: capa
         if worst < 80 and not fail:
             continue
         extra_logical_cores = 0.0
-        if _finite(cpu_pct) and cpu_pct > 100 and policy.cpu_overcommit_max > 0:
-            extra_logical_cores = max(0.0, m["usedVcpu"] / policy.cpu_overcommit_max - m["totalLogicalCores"])
+        if _finite(cpu_pct) and cpu_pct >= 100 and policy.cpu_overcommit_max > 0:
+            extra_logical_cores = max(0.0, m["usedVcpu"] / (policy.cpu_overcommit_max * SAFE_PCT / 100) - m["totalLogicalCores"])
         extra_ram_gb = 0.0
-        if _finite(ram_pct) and ram_pct > 100 and policy.ram_overcommit_max > 0:
-            extra_ram_gb = max(0.0, m["usedRamGB"] / policy.ram_overcommit_max - m["totalRamGB"])
+        if _finite(ram_pct) and ram_pct >= 100 and policy.ram_overcommit_max > 0:
+            extra_ram_gb = max(0.0, m["usedRamGB"] / (policy.ram_overcommit_max * SAFE_PCT / 100) - m["totalRamGB"])
         priority = "cao" if worst >= 100 or fail else ("tb" if worst >= 90 else "thap")
         out.append({
             "cluster": c["label"], "cpuPct": cpu_pct, "ramPct": ram_pct,
