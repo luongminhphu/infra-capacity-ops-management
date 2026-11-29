@@ -165,7 +165,7 @@ def test_figures_escape_names():
         assert XSS not in o and "&lt;script&gt;" in o
 
 
-# --- R-03: Executive report layout (two A4 pages) -----------------------------------------------------
+# --- R-03: Executive report layout (three A4 pages) -----------------------------------------------------
 import io
 
 import pdfplumber
@@ -209,7 +209,7 @@ def _reclaim_fleet():
     return hosts, vms
 
 
-def test_executive_two_pages_matrix():
+def test_executive_three_pages_matrix():
     long = "C" * 38 + "01"
     cases = {
         "3 cluster": _fleet(3),
@@ -219,20 +219,20 @@ def test_executive_two_pages_matrix():
         "6 proposals": _reclaim_fleet(),
     }
     for label, (h, v) in cases.items():
-        assert _pages(_html(h, v)) == 2, label
+        assert _pages(_html(h, v)) == 3, label
     h, v = _fleet(6, bad=1)
-    assert _pages(_html(h, v, history=_history())) == 2          # with the 12-month section
-    assert _pages(_html(h, v, policy=capacity.Policy(include_storage=True))) == 2
+    assert _pages(_html(h, v, history=_history())) == 3          # with the 12-month section
+    assert _pages(_html(h, v, policy=capacity.Policy(include_storage=True))) == 3
     assert len(_brief(*_reclaim_fleet())["recommendations"]) >= 5
 
 
-def test_executive_two_pages_with_ai_box():
+def test_executive_three_pages_with_ai_box():
     box = ai_tasks.box_html({"headline": "Tổng kết ngắn", "points": [{"level": "ok", "text": "Một ý " * 12}] * 5,
                              "decisions": ["Duyệt việc " * 6] * 4})
     h, v = _fleet(8, bad=1)
     html = _html(h, v)
     i = html.index('<div class="exec-brief')
-    assert _pages(html[:i] + box + html[i:]) == 2                 # same insertion _inject_ai_box makes
+    assert _pages(html[:i] + box + html[i:]) == 3                 # same insertion _inject_ai_box makes
     rp.AI_BOX.set(box)
     out = rp._inject_ai_box(html)
     assert out.count('<div class="exec-brief ') == 2 and out.index("AI soạn") < out.rindex('<div class="exec-brief ')
@@ -450,7 +450,7 @@ def test_compact_cluster_list_capped_at_14_rows():
     p = rp.pick_cluster_blocks(many, [])
     assert p["compact"] and len(p["blocks"]) == 14 and p["more"] == 26
     assert "+26 cụm khác ở Báo cáo Kỹ thuật" in rp.cluster_blocks_html(p)
-    assert _pages(_html(*_fleet(40, bad=30))) == 2
+    assert _pages(_html(*_fleet(40, bad=30))) == 3
 
 
 def test_usage_stack_over_limit_says_over():
@@ -480,3 +480,50 @@ def test_removed_dead_code():
     css = rp._base_css("t", "now") + rp._exec_visual_css() + rp._exec_compact_css()
     assert ".headroom-" not in css and ".ref-line" not in css and "muted-inline" not in css
     assert css.count(".stat-ico") == 1 and ".stat-ico" in rp._exec_visual_css()          # shared by both reports
+
+
+# --- R-07: before / after figure per proposal -----------------------------------------------------------
+def _rec(b, start):
+    return next(r for r in b["recommendations"] if r["title"].startswith(start))
+
+
+def test_visual_numbers_over_ha_reclaim_crit():
+    b = _brief(*_reclaim_fleet())                    # C1: 2 x (16 cores, 256 GB), RAM 17 x 40 + 3 x 4 = 692 GB vs 512 GB limit
+    over = _rec(b, "RAM vượt")["visual"]
+    assert over["kind"] == "computed" and over["rows"] == [{"label": "RAM", "now": 692 / 512 * 100, "after": 100.0}]      # + 180 GB RAM
+    ha = _rec(b, "1/1 cụm")["visual"]
+    hosts, vms = _reclaim_fleet()
+    now = capacity.evaluate_ha_headroom(hosts, vms, POLICY)[0]
+    spare = capacity.evaluate_ha_headroom(hosts + [_host("x")], vms, POLICY)[0]             # parity: evaluate_ha_headroom with 1 average host added
+    assert ha["rows"] == [{"label": "C1", "now": max(now["cpuPctAfter"], now["ramPctAfter"]), "after": max(spare["cpuPctAfter"], spare["ramPctAfter"])}]
+    assert round(ha["rows"][0]["now"], 1) == 270.3 and round(ha["rows"][0]["after"], 1) == 135.2      # still fails: the figure says so
+    rec = _rec(b, "3 VM không dùng")["visual"]
+    assert [r["label"] for r in rec["rows"]] == ["CPU ảo", "RAM"]
+    assert round(rec["rows"][1]["now"], 1) == 135.2 and round(rec["rows"][1]["after"], 1) == 111.7      # (692 - 3 x 40) / 512
+    assert round(rec["rows"][0]["after"], 1) == 20.8                                                    # (92 - 12) vCPU / (32 cores x 2 x 6)
+    assert _rec(b, "5 điểm")["visual"] == {"kind": "target", "now": 5, "caption": "Mục tiêu: xử lý hết 5 điểm vượt ngưỡng."}
+    assert _rec(b, "3 VM được cấp")["visual"] is None                      # findings carry no recommended vCPU -> no figure
+
+
+def test_visual_near_and_cluster_and_healthy():
+    hosts, vms = [_host("h1"), _host("h2")], [_vm(f"v{i}", vcpu=4, ram=12) for i in range(37)]       # RAM 444 / 512 = 86.7 %
+    near = _rec(_brief(hosts, vms), "RAM đã dùng")["visual"]
+    assert round(near["rows"][0]["now"], 1) == 86.7 and round(near["rows"][0]["after"], 1) == 57.8       # 444 / 768
+    assert not _brief([_host("h1"), _host("h2")], [_vm("v1")])["recommendations"][0]["visual"]
+    assert rp._management_brief.__defaults__ == (None,)                                                 # without hosts the host-based figures are skipped
+
+
+def test_svg_as_is_to_be_kinds_and_escape():
+    svg = rp.svg_as_is_to_be({"kind": "computed", "rows": [{"label": XSS, "now": 135.2, "after": 100.0}]})
+    assert "Hiện tại" in svg and "Sau khi thực hiện" in svg and "135%" in svg and "100%" in svg and "giới hạn 100%" in svg
+    assert "VƯỢT NGƯỠNG" in svg and "CẢNH BÁO" in svg and XSS not in svg and "&lt;script&gt;" in svg
+    t = rp.svg_as_is_to_be({"kind": "target", "now": 7})
+    assert "Mục tiêu" in t and ">7 " in t and ">0 " in t and "giới hạn 100%" not in t
+    assert rp.svg_as_is_to_be(None) == rp.svg_as_is_to_be({"kind": None}) == rp.svg_as_is_to_be({"kind": "computed", "rows": []}) == ""
+
+
+def test_proposal_card_with_and_without_figure():
+    r = {"priority": "cao", "title": "A", "meaning": "m", "impact": "i", "action": "a", "timeframe": "t", "needsDecision": True}
+    assert "dc-fig" not in rp.proposal_card_html(r)
+    out = rp.proposal_card_html({**r, "visual": {"kind": "target", "now": 3, "caption": "Mục tiêu <b>"}})
+    assert "dc-fig" in out and "Mục tiêu &lt;b&gt;" in out and "<svg" in out

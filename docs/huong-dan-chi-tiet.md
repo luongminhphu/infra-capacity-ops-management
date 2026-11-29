@@ -398,7 +398,7 @@ Hai nút **Xuất PDF · Vận hành** và **Xuất PDF · Kỹ thuật** ở he
 A4 (in được trực tiếp) từ `GET /api/reports/pdf?view=executive|technical&vcenter=<key|all>`
 (yêu cầu đăng nhập), theo scope vCenter đang chọn trên thanh lọc:
 
-- **Báo cáo Vận hành** (`view=executive`) — **đúng 2 trang A4**, viết cho lãnh đạo (không dùng overcommit,
+- **Báo cáo Vận hành** (`view=executive`) — **đúng 3 trang A4**, viết cho lãnh đạo (không dùng overcommit,
   headroom, finding… — bộ chữ ở `.vibe/tasks/R-01-copy.md`). Cùng một nguồn chữ với khối nhận định của trang
   Điều hành trên web (`report_pdf.build_management_brief`).
   - *Trang 1*: hộp kết luận (trạng thái, một câu, số đề xuất cần lãnh đạo cho ý kiến), 4 thẻ số (còn chứa thêm
@@ -408,10 +408,13 @@ A4 (in được trực tiếp) từ `GET /api/reports/pdf?view=executive|technic
     14 dòng + “+N cụm khác ở Báo cáo Kỹ thuật”) và **Khi nào cần mua thêm** (3 kịch bản tăng 5 / 10 / 20 %/quý,
     3 mốc: hôm nay · hạn đặt hàng = chạm giới hạn − 3 tháng · chạm giới hạn; vạch mốc tính theo mức tăng vừa;
     mốc đặt hàng đã qua thì ghi “Đã quá hạn đặt hàng”).
-  - *Trang 2*: **Cần anh/chị quyết** — mỗi đề xuất một thẻ *Tình hình / Ảnh hưởng nếu chưa xử lý / Đề xuất thực hiện /
-    Thời hạn*; thẻ cần quyết (đề xuất ưu tiên cao / trung bình, trừ “điểm vượt ngưỡng chờ xử lý”, và đề xuất thu hồi)
-    có ô *Ý kiến*, thẻ còn lại ghi *Để theo dõi* và không có ô ý kiến (khoá `needsDecision` của brief). Tiếp theo là
-    **Tài nguyên đang được dùng thế nào** (thanh đang dùng · phần thu hồi được là VM đang bật không hoạt động ·
+  - *Trang 2*: **Cần anh/chị quyết** — tối đa 4 thẻ đề xuất, mỗi thẻ chữ bên trái (*Tình hình / Ảnh hưởng nếu chưa xử lý /
+    Đề xuất thực hiện / Thời hạn*) và hình **Hiện tại → Sau khi thực hiện** bên phải (hai thanh cùng thang, vạch giới
+    hạn 100 %, số + glyph + nhãn mức, một dòng giả định; “Mục tiêu” 0 cho nhóm điểm vượt ngưỡng; đề xuất không có số
+    tính được thì không có hình). Số “sau” tính lại bằng `capacity` trên phần cứng giả định (thêm máy chủ cỡ trung bình
+    của cụm, bổ sung phần còn thiếu, thu hồi VM không hoạt động) — khoá `visual` của brief. Thẻ cần quyết (đề xuất ưu tiên cao / trung bình, trừ “điểm vượt ngưỡng chờ xử lý”, và đề xuất thu hồi)
+    có ô *Ý kiến*, thẻ còn lại ghi *Để theo dõi* và không có ô ý kiến (khoá `needsDecision` của brief). 
+  - *Trang 3*: **Tài nguyên đang được dùng thế nào** (thanh đang dùng · phần thu hồi được là VM đang bật không hoạt động ·
     còn trống hoặc “Vượt x”; VM đã tắt là một dòng riêng: số VM, GB ổ đĩa, “trả lại khi xoá”), **12 tháng qua**
     (hoặc “N ngày qua” khi dữ liệu dưới 300 ngày; ẩn khi chưa có lịch sử) và **Việc của chủ hệ thống** (donut + 5
     điểm đầu, cùng mức thì máy chủ / cụm trước VM).
@@ -2047,7 +2050,7 @@ hoạch backup) hoặc volume `ico_files` trong docker-compose. File lưu dướ
 - **Nội dung**: tổng theo năm tài chính và theo loại, so sánh năm nay / năm sau, Opex hết hạn theo **quý tài chính**
   (từ 90 ngày trước đến 12 tháng tới), Opex phát sinh từ Capex, 10 nhà cung cấp lớn nhất, danh sách **quyết định
   cần duyệt** (khoản quá hạn, khoản hết hạn trong mốc nhắc lớn nhất, Opex dự kiến của năm sau).
-- **PDF** theo khung báo cáo Vận hành (2 trang, mở bằng hộp “Tổng kết — vấn đề & quyết định đề nghị”).
+- **PDF** theo khung báo cáo Vận hành (3 trang, mở bằng hộp “Tổng kết — vấn đề & quyết định đề nghị”).
   **Excel** đủ từng dòng: Tổng quan, Chi tiết, Hết hạn theo quý, Từ Capex, Nhà cung cấp, Bộ lọc. Ô chữ do người
   dùng nhập luôn ghi dạng văn bản (không thành công thức Excel).
 
