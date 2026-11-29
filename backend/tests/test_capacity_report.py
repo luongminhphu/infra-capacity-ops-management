@@ -230,9 +230,10 @@ def test_executive_three_pages_with_ai_box():
     box = ai_tasks.box_html({"headline": "Tổng kết ngắn", "points": [{"level": "ok", "text": "Một ý " * 12}] * 5,
                              "decisions": ["Duyệt việc " * 6] * 4})
     h, v = _fleet(8, bad=1)
+    rp.AI_BOX.set(box)                                            # the endpoint sets the box before building: the plan allows for it
     html = _html(h, v)
-    i = html.index('<div class="exec-brief')
-    assert _pages(html[:i] + box + html[i:]) == 3                 # same insertion _inject_ai_box makes
+    out = rp._inject_ai_box(html)
+    assert _pages(out) == 3
     rp.AI_BOX.set(box)
     out = rp._inject_ai_box(html)
     assert out.count('<div class="exec-brief ') == 2 and out.index("AI soạn") < out.rindex('<div class="exec-brief ')
@@ -252,7 +253,7 @@ def test_executive_sections_wording_and_stats():
         assert rp.esc(s["value"]) in html and rp.esc(s["sub"]) in html
     assert "Chỉ số" not in html
     html = _html(*_reclaim_fleet())
-    assert html.count('<td class="code-cell">') == 5 and "IP 10.1.1.0" in html      # first 5 findings only; VM rows carry the IP
+    assert html.count('<td class="code-cell">') == 8 and "IP 10.1.1.0" in html      # all 8 findings (the list takes up to 10 rows when the page has room); VM rows carry the IP
 
 
 def test_executive_empty_states_and_escape():
@@ -325,7 +326,7 @@ def test_executive_decision_cards_five_lines_and_new_wording():
     recs = _brief(*_reclaim_fleet())["recommendations"]
     assert not [r for r in recs if re.match(r"(Duyệt|Đồng ý)", r["decision"])]
     ha = next(r for r in recs if "dự phòng khi mất một host" in r["title"])
-    assert ha["action"].startswith("Bổ sung 2 host dự phòng cho cụm: C1.")
+    assert ha["action"].startswith("Bổ sung 3 host dự phòng cho cụm: C1.")
     rec = next(r for r in recs if "VM không dùng" in r["title"])
     assert rec["action"].startswith("Gửi danh sách 3 VM cho chủ ứng dụng") and "4 CPU ảo" not in rec["action"]
 
@@ -498,12 +499,14 @@ def test_visual_numbers_over_ha_reclaim_crit():
     hosts, vms = _reclaim_fleet()
     now = capacity.evaluate_ha_headroom(hosts, vms, POLICY)[0]
     one = capacity.evaluate_ha_headroom(hosts + [_host("x")], vms, POLICY)[0]
-    assert not one["survives"]                                                              # 1 host is not enough (135 %): k = 2
-    spare = capacity.evaluate_ha_headroom(hosts + [_host("x"), _host("y")], vms, POLICY)[0]  # parity: evaluate_ha_headroom with 2 average hosts added
+    assert not one["survives"]                                                              # 1 host is not enough (135 %)
+    two = capacity.evaluate_ha_headroom(hosts + [_host("x"), _host("y")], vms, POLICY)[0]
+    assert two["survives"] and max(two["cpuPctAfter"], two["ramPctAfter"]) >= 80              # survives but still THEO DÕI: k = 3
+    spare = capacity.evaluate_ha_headroom(hosts + [_host("x"), _host("y"), _host("z")], vms, POLICY)[0]
     assert spare["survives"]
     assert ha["rows"] == [{"label": "C1", "now": max(now["cpuPctAfter"], now["ramPctAfter"]), "after": max(spare["cpuPctAfter"], spare["ramPctAfter"])}]
-    assert round(ha["rows"][0]["now"], 1) == 270.3 and round(ha["rows"][0]["after"], 1) == 90.1 and "thêm 2 máy chủ" in ha["caption"]
-    assert "Bổ sung 2 host dự phòng cho cụm: C1." in _rec(b, "1/1 cụm")["action"]
+    assert round(ha["rows"][0]["now"], 1) == 270.3 and round(ha["rows"][0]["after"], 1) == 67.6 and "thêm 3 máy chủ" in ha["caption"]
+    assert "Bổ sung 3 host dự phòng cho cụm: C1." in _rec(b, "1/1 cụm")["action"]
     rec = _rec(b, "3 VM không dùng")["visual"]
     assert [r["label"] for r in rec["rows"]] == ["CPU ảo", "RAM"]
     assert round(rec["rows"][1]["now"], 1) == 135.2 and round(rec["rows"][1]["after"], 1) == 111.7      # (692 - 3 x 40) / 512
@@ -551,7 +554,12 @@ def test_ha_needs_up_to_k_hosts_and_gives_up_after_10():
     hosts, vms = _reclaim_fleet()
     b = _brief(hosts, vms)
     rec = _rec(b, "1/1 cụm")
-    assert "Bổ sung 2 host dự phòng cho cụm: C1." in rec["action"] and rec["visual"]["rows"][0]["after"] <= 100
+    assert "Bổ sung 3 host dự phòng cho cụm: C1." in rec["action"] and rec["visual"]["rows"][0]["after"] < 80      # k: survives AND after the loss < 80 %
+    assert rp.ha_spare_fit({("vc1", "C1"): (hosts, vms)}, [{"vcenterKey": "vc1", "cluster": "C1"}], POLICY)[("vc1", "C1")][0] == 3
+    # the Technical work list uses the same k
+    crows, ha = capacity.build_cluster_rows(hosts, vms, POLICY), capacity.evaluate_ha_headroom(hosts, vms, POLICY)
+    act = rp._technical_headroom_actions(crows, POLICY, ha, hosts, vms)[0]
+    assert act["haK"] == 3 and "Thêm 3 host dự phòng" in rp._tech_actions_html([act])
     big = [_vm(f"b{i}", vcpu=2, ram=100) for i in range(60)]                                 # 6.000 GB on 2 x 256 GB: 11 hosts would not do
     rec = _rec(_brief([_host("h1"), _host("h2")], big), "1/1 cụm")
     assert "Cần thiết kế lại cụm (thêm hơn 10 host không đủ): C1." in rec["action"] and rec["visual"] is None
@@ -561,3 +569,59 @@ def test_near_proposal_states_k_hosts():
     hosts, vms = [_host("h1"), _host("h2")], [_vm(f"v{i}", vcpu=4, ram=12) for i in range(37)]
     near = _rec(_brief(hosts, vms), "RAM đã dùng")
     assert "Dự kiến thêm 1 máy chủ" in near["action"] and "Chưa đủ" not in near["action"]
+
+
+# --- R-09: every sheet is full -------------------------------------------------------------------------
+def page_fill(pdf_bytes):
+    """Per page: lowest ink (text / box / line / figure) inside the print area, as a share of the area's height
+    (A4 minus the 16 mm top and 18 mm bottom margins; running header / footer are in the margins)."""
+    out = []
+    with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+        for page in pdf.pages:
+            top, bottom = 16 / 25.4 * 72, page.height - 18 / 25.4 * 72
+            ys = [o["bottom"] for kind in ("char", "rect", "line", "curve", "image") for o in page.objects.get(kind, []) if top - 1 <= o["top"] and o["bottom"] <= bottom + 1]
+            out.append((max(ys) - top) / (bottom - top) if ys else 0.0)
+    return out
+
+
+def _render(html):
+    return rp._render_pdf(html)
+
+
+FILL = 0.85
+
+
+def test_executive_every_page_at_least_85_percent_full():
+    for label, (h, v), hist in (("3 clusters", _fleet(3), None), ("3 clusters + history", _fleet(3), _history()),
+                                ("12 clusters", _fleet(12), None), ("12 clusters + history", _fleet(12), _history()),
+                                ("30 clusters, 3 bad", _fleet(30, bad=3), None), ("30 clusters, 3 bad + history", _fleet(30, bad=3), _history()),
+                                ("1 bad of 6", _fleet(6, bad=1), None), ("6 proposals", _reclaim_fleet(), None),
+                                ("6 proposals + history", _reclaim_fleet(), _history()), ("healthy", _fleet(2), None)):
+        fills = page_fill(_render(_html(h, v, history=hist)))
+        assert len(fills) == 3 and min(fills) >= FILL, (label, [round(f, 2) for f in fills])
+
+
+def test_executive_every_page_full_with_ai_box():
+    big = ai_tasks.box_html({"headline": "Tổng kết ngắn", "points": [{"level": "ok", "text": "Một ý " * 12}] * 5, "decisions": ["Duyệt việc " * 6] * 4})
+    small = ai_tasks.box_html({"headline": "Tổng kết ngắn", "points": [{"level": "ok", "text": "Một ý ngắn"}] * 2, "decisions": ["Duyệt việc"]})
+    for label, (h, v) in (("3 clusters", _fleet(3)), ("8 clusters, 1 bad", _fleet(8, bad=1)), ("12 clusters", _fleet(12)), ("6 proposals", _reclaim_fleet())):
+        for box in (big, small):
+            rp.AI_BOX.set(box)
+            html = _html(h, v)                                    # the plan reads the box ...
+            fills = page_fill(_render(rp._inject_ai_box(html)))   # ... and the endpoint path injects it
+            assert len(fills) == 3 and min(fills) >= FILL, (label, [round(f, 2) for f in fills])
+    rp.AI_BOX.set(None)
+
+
+def test_technical_pages_before_the_last_are_full():
+    pt = {"cpuPct": 30.0, "ramPct": 40.0, "vmCount": 50, "hostCount": 6}
+    summ = lambda label, d: {"label": label, "points": 30, "first": pt, "last": {**pt, "cpuPct": 33.0, "ramPct": 45.0},      # noqa: E731
+                             "delta": {"cpuPct": 3.0, "ramPct": 5.0, "vmCount": d, "hostCount": 0}, "peakCpuPct": 35.0, "peakRamPct": 46.0}
+    hist = _history()
+    hist["overall"]["summary"].update(summ("Toàn bộ", 2))
+    hist["groups"] = [{**g, "summary": summ(g["label"], 1)} for g in hist["groups"]]
+    for label, (h, v), hs in (("3 clusters", _fleet(3), None), ("12 clusters", _fleet(12), None), ("30 clusters, 3 bad", _fleet(30, bad=3), None),
+                              ("6 proposals", _reclaim_fleet(), None), ("healthy", _fleet(2), None),
+                              ("12 clusters + history", _fleet(12), hist), ("6 proposals + history", _reclaim_fleet(), hist)):
+        fills = page_fill(_render(_tech(h, v, history=hs)))
+        assert min(fills[:-1], default=1.0) >= FILL, (label, [round(f, 2) for f in fills])

@@ -725,7 +725,7 @@ def _history_section_html(history: Dict[str, Any], vm_changes: Optional[Dict[str
     cpu_chart = svg_line_chart(cpu_dates, cpu_series, width=318, height=168)
     ram_chart = svg_line_chart(ram_dates, ram_series, width=318, height=168)
     return (
-        '<div class="section">'
+        '<div class="section breakable">'
         f'<div class="section-title">{esc(title)}</div>'
         f'<div class="section-sub">{esc(sub)}</div>'
         '<div class="chart-row">'
@@ -1182,6 +1182,26 @@ def _spares_until_safe(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]], o
     return 10, pct, False
 
 
+def ha_spare_fit(groups: Dict[Tuple[str, str], Tuple[list, list]], rows: List[Dict[str, Any]],
+                 policy: capacity.Policy) -> Dict[Tuple[str, str], Tuple[Optional[int], Dict[str, Any]]]:
+    """For every failing N+1 row: smallest k (1..10) of assumed average hosts so the cluster survives losing its largest host
+    AND the worse of CPU / RAM after that loss is under 80 % (the 'after' figure must be AN TOÀN). (k or None, N+1 row after).
+    One source for the Executive proposal and the Technical work list."""
+    fits = {}
+    for r in rows:
+        key = (r.get("vcenterKey") or "", r["cluster"])
+        if key not in groups:
+            continue
+        c_hosts, c_vms = groups[key]
+        extra = _spare_hosts(groups, [key])
+        for k in range(1, 11):
+            after = capacity.evaluate_ha_headroom(c_hosts + extra * k, c_vms, policy)[0]
+            if after.get("survives") and _worst_pct(after, "PctAfter") < 80:
+                break
+        fits[key] = (k if after.get("survives") and _worst_pct(after, "PctAfter") < 80 else None, after)
+    return fits
+
+
 def _k_range(ks: List[int]) -> str:
     lo, hi = min(ks), max(ks)
     return str(lo) if lo == hi else f"{lo}–{hi}"
@@ -1191,6 +1211,29 @@ def _visual_rows(rows: List[Tuple[str, Optional[float], Optional[float]]], capti
     """`visual` of kind "computed": (label, % now, % after) rows, only finite ones; None when nothing is left."""
     keep = [{"label": lbl, "now": now, "after": after} for lbl, now, after in rows if _finite(now) and _finite(after) and now >= 0 and after >= 0]
     return {"kind": "computed", "rows": keep, "caption": caption} if keep else None
+
+
+def _approve_all(model: Dict[str, Any], hosts: Optional[List[Dict[str, Any]]], vms: List[Dict[str, Any]], policy: capacity.Policy,
+                 ha_rows: List[Dict[str, Any]], groups: Dict[Tuple[str, str], Tuple[list, list]],
+                 plan_k: Dict[Tuple[str, str], int], plan_extra: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """'Nếu duyệt tất cả đề xuất': the whole fleet now vs after every purchase proposal is done at once (same assumed hosts and
+    extra cores / RAM as the proposals; a cluster named by several proposals gets the largest k). None without hosts or purchases."""
+    if not hosts or not (plan_k or plan_extra):
+        return None
+    new_hosts = hosts + plan_extra + [h for key, k in plan_k.items() for h in _spare_hosts(groups, [key]) * k]
+    after = capacity.build_capacity_model(new_hosts, vms, policy)
+    ha_now = [r for r in ha_rows if r.get("eligible")]
+    ha_after = [r for r in capacity.evaluate_ha_headroom(new_hosts, vms, policy) if r.get("eligible")]
+    rows = [("CPU", model.get("cpuPct"), after.get("cpuPct")), ("RAM", model.get("ramPct"), after.get("ramPct"))]
+    if ha_now and ha_after:
+        rows.append(("Khi mất máy chủ lớn nhất (cụm xấu nhất)", max(_worst_pct(r, "PctAfter") for r in ha_now), max(_worst_pct(r, "PctAfter") for r in ha_after)))
+    hosts_added = sum(plan_k.values())
+    cores = sum(h.get("cores", 0) for h in plan_extra)
+    ram = sum(h.get("ramGB", 0) for h in plan_extra)
+    parts = ([f"{fmt_int(hosts_added)} máy chủ cỡ trung bình"] if hosts_added else []) + ([f"+{vn_num(cores, 0)} core vật lý"] if cores else []) \
+        + ([f"+{fmt_int(ram)} GB RAM"] if ram else [])
+    return {"visual": _visual_rows(rows, "Giả định: làm xong mọi đề xuất mua thêm ở trên."), "summary": "Cần thêm " + ", ".join(parts) + ".",
+            "haOk": (sum(1 for r in ha_now if r.get("survives")), sum(1 for r in ha_after if r.get("survives")), len(ha_now))}
 
 
 def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]], findings: List[Dict[str, Any]],
@@ -1270,6 +1313,12 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
     groups = {(vc, name): (c_hosts, c_vms) for vc, name, c_hosts, c_vms in capacity.cluster_groups(hosts, vms)} if hosts else {}
     cl_key = lambda c: (c.get("vcenterKey") or "", c["name"])                       # noqa: E731
     spare = lambda keys: _spare_hosts(groups, keys)                                 # noqa: E731
+    plan_k: Dict[Tuple[str, str], int] = {}             # cluster -> assumed hosts to add (max over the proposals), for "Nếu duyệt tất cả"
+    plan_extra: List[Dict[str, Any]] = []               # whole-fleet cores / RAM of the "over the limit" proposals
+
+    def plan(keys, k):
+        for key in keys:
+            plan_k[key] = max(plan_k.get(key, 0), k)
 
     # 1) Over policy right now
     over_keys: set = set()
@@ -1283,7 +1332,8 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
             extra = extra_cores if key == "cpu" else extra_ram
             v_over, short = None, ""
             if hosts and extra > 0.5:
-                after = capacity.build_capacity_model(hosts + [{"host": "", "cores": extra} if key == "cpu" else {"host": "", "ramGB": extra}], vms, policy)[f"{key}Pct"]
+                plan_extra.append({"host": "", "cores": extra} if key == "cpu" else {"host": "", "ramGB": extra})
+                after = capacity.build_capacity_model(hosts + [plan_extra[-1]], vms, policy)[f"{key}Pct"]
                 v_over = _visual_rows([(label, pct, after)], "Giả định: thêm " + (f"{vn_num(extra, 0)} core vật lý." if key == "cpu" else f"{fmt_int(extra)} GB RAM."))
                 if _finite(after) and after >= 80:      # per-cluster sizing leaves the total above the watch line
                     short = f" Chưa đủ: toàn hạ tầng vẫn ở {after:.0f}% giới hạn."
@@ -1302,6 +1352,7 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
             near_keys = [cl_key(c) for c in cluster_rows if _finite(c["model"][f"{key}Pct"]) and c["model"][f"{key}Pct"] >= 80]
             if hosts and near_keys:
                 k, after, ok = _spares_until_safe(hosts, vms, spare(near_keys), policy, lambda m, key=key: m[f"{key}Pct"])
+                plan(near_keys, k)
                 v_near = _visual_rows([(label, pct, after)], f"Giả định: thêm {k} máy chủ cỡ trung bình cho mỗi cụm đã dùng từ 80% giới hạn.")
                 k_near = (f" Dự kiến thêm {k} máy chủ cho mỗi cụm đã dùng từ 80%." if ok else
                           f" Chưa đủ: thêm {k} máy chủ mỗi cụm vẫn ở {after:.0f}% giới hạn. Cần thiết kế lại.")
@@ -1331,6 +1382,8 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
             fits = {cl_key(c): _spares_until_safe(*groups[cl_key(c)], spare([cl_key(c)]), policy, _worst_pct) for c in risky[:3] if cl_key(c) in groups}
             if fits:
                 ks = [f[0] for f in fits.values()]
+                for key, f in fits.items():
+                    plan([key], f[0])
                 v_cl = _visual_rows([(c["label"], _worst_pct(c["model"]), fits[cl_key(c)][1]) for c in risky[:3] if cl_key(c) in fits],
                                     f"Giả định: thêm {_k_range(ks)} máy chủ cỡ trung bình của cụm.")
                 unfit = [c["label"] for c in risky[:3] if cl_key(c) in fits and not fits[cl_key(c)][2]]
@@ -1353,18 +1406,11 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
         names3 = ", ".join(r["label"] for r in ha_fail[:3])
         add_hosts = "Bổ sung 1 host dự phòng cho mỗi cụm: " + names3 + "."
         if hosts:
-            fits = {}                                       # (vCenter, cluster) -> (k, row after) or (None, row after 10)
-            for r in ha_fail:
-                key = (r.get("vcenterKey") or "", r["cluster"])
-                if key not in groups:
-                    continue
-                c_hosts, c_vms = groups[key]
-                for k in range(1, 11):
-                    after = capacity.evaluate_ha_headroom(c_hosts + spare([key]) * k, c_vms, policy)[0]
-                    if after.get("survives"):
-                        break
-                fits[key] = (k if after.get("survives") else None, after)
+            fits = ha_spare_fit(groups, ha_fail, policy)    # (vCenter, cluster) -> (k or None, row after)
             ok_ks = [f[0] for f in fits.values() if f[0]]
+            for key, f in fits.items():
+                if f[0]:
+                    plan([key], f[0])
             lost = [r["label"] for r in ha_fail if fits.get((r.get("vcenterKey") or "", r["cluster"]), (1,))[0] is None]
             if fits:
                 parts = []
@@ -1486,7 +1532,8 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
     ]
 
     return {"health_cls": health_cls, "health_word": health_word, "headline": headline, "points": points,
-            "decision_line": decision_line, "recommendations": recs, "binding": binding, "stats": stats}
+            "decision_line": decision_line, "recommendations": recs, "binding": binding, "stats": stats,
+            "approveAll": _approve_all(model, hosts, vms, policy, ha_rows, groups, plan_k, plan_extra)}
 
 
 def build_management_brief(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]],
@@ -1547,11 +1594,15 @@ def _growth_scenario_rows_html(growth: Dict[str, Any], include_storage: bool = T
 
 
 def _technical_headroom_actions(cluster_rows: List[Dict[str, Any]], policy: capacity.Policy,
-                                ha_rows: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
+                                ha_rows: Optional[List[Dict[str, Any]]] = None,
+                                hosts: Optional[List[Dict[str, Any]]] = None, vms: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
     """Per-cluster work list: extra cores / RAM (to land under 80 % of the limit, `SAFE_PCT`) for clusters at or above the limit and one
-    spare host for every cluster that fails N+1 (`haFail`, priority cao, due within a quarter), worst first."""
+    spare hosts for every cluster that fails N+1 (`haFail`, priority cao, due within a quarter; `haK` = hosts to add, from `ha_spare_fit`
+    like the Executive proposal, None = 10 are not enough; absent without `hosts` / `vms`), worst first."""
     ht_factor = max(1.0, policy.ht_factor or 2.0)
     ha_fail = {(r.get("vcenterKey") or "", r.get("cluster")) for r in (ha_rows or []) if r.get("eligible") and not r.get("survives")}
+    fits = ha_spare_fit({(vc, name): (h, v) for vc, name, h, v in capacity.cluster_groups(hosts, vms)},
+                        [r for r in (ha_rows or []) if r.get("eligible") and not r.get("survives")], policy) if hosts and vms is not None else {}
     out = []
     for c in cluster_rows:
         m = c["model"]
@@ -1571,6 +1622,7 @@ def _technical_headroom_actions(cluster_rows: List[Dict[str, Any]], policy: capa
             "cluster": c["label"], "cpuPct": cpu_pct, "ramPct": ram_pct,
             "extraPhysCores": extra_logical_cores / ht_factor, "extraRamGB": extra_ram_gb,
             "priority": priority, "haFail": fail,
+            **({"haK": fits[(c.get("vcenterKey") or "", c["name"])][0]} if (c.get("vcenterKey") or "", c["name"]) in fits else {}),
         })
     return sorted(out, key=lambda r: max(r["cpuPct"] if _finite(r["cpuPct"]) else -1, r["ramPct"] if _finite(r["ramPct"]) else -1), reverse=True)
 
@@ -1582,6 +1634,10 @@ def _technical_headroom_actions(cluster_rows: List[Dict[str, Any]], policy: capa
 # ---------------------------------------------------------------------------
 # Executive report — compact two-page layout helpers
 # ---------------------------------------------------------------------------
+SHEET_MM = 262          # one A4 sheet of the Executive report: 297 - 16 (top) - 18 (bottom) margin, less 1 mm so it never spills a page
+CB_MAX_MM = 42          # tallest row of cluster blocks on page 1
+
+
 def _exec_compact_css() -> str:
     """Executive report: three A4 pages. Page 1 = summary + cluster blocks + timeline (leaves room for the optional
     AI box); page 2 = proposal cards; page 3 = usage, 12-month trend, owner work."""
@@ -1603,9 +1659,14 @@ body.exec-compact td {{ padding:3px 5px; }}
 body.exec-compact .small-note {{ font-size:7.6px; margin-top:3px; }}
 body.exec-compact .legend {{ font-size:7.4px; margin-top:2px !important; gap:4px 10px; }}
 body.exec-compact .chart-card-title {{ font-size:8.2px; margin-bottom:2px; }}
-.page-2, .page-3 {{ break-before:page; page-break-before:always; }}
-.dc-grid {{ display:flex; flex-wrap:wrap; gap:6px; }}
-.dc-card {{ width:100%; box-sizing:border-box; border:1px solid {COLORS['border']}; border-left:4px solid {COLORS['primary']}; border-radius:0 6px 6px 0; padding:5px 8px 5px; break-inside:avoid; background:#fff; }}
+.sheet {{ height:{SHEET_MM}mm; overflow:hidden; }}
+.sheet-2, .sheet-3 {{ break-before:page; page-break-before:always; }}
+.cb-row {{ display:flex; gap:6px; margin-bottom:6px; }}
+.cb {{ flex:0 0 31.9%; width:31.9%; box-sizing:border-box; padding:0 7px; display:flex; flex-direction:column; justify-content:center; }}
+.panel {{ border:1px solid {COLORS['border']}; border-radius:6px; padding:6px 9px; background:#fff; }}
+.dc-grid {{ display:block; }}
+.dc-card {{ display:flex; align-items:center; margin-bottom:6px; width:100%; box-sizing:border-box; border:1px solid {COLORS['border']}; border-left:4px solid {COLORS['primary']}; border-radius:0 6px 6px 0; padding:5px 8px 5px; break-inside:avoid; background:#fff; }}
+.dc-card > .dc-row {{ width:100%; }}
 .dc-card.prio-cao {{ border-left-color:{COLORS['crit_solid']}; }}
 .dc-card.prio-tb {{ border-left-color:{COLORS['warn']}; }}
 .dc-card.prio-thap {{ border-left-color:{COLORS['ok']}; }}
@@ -1663,14 +1724,16 @@ def pick_cluster_blocks(cluster_rows: List[Dict[str, Any]], ha_rows: List[Dict[s
     topped up to `cap` with the busiest safe ones; the remaining safe clusters collapse per vCenter (a group of
     one is drawn as a block). `compact` = more problem clusters than `cap`: rows only, at most COMPACT_MAX,
     `more` = clusters not shown."""
-    ha_fail = {(r.get("vcenterKey") or "", r.get("cluster")) for r in ha_rows if r.get("eligible") and not r.get("survives")}
+    ha = {(r.get("vcenterKey") or "", r.get("cluster")): r for r in ha_rows if r.get("eligible")}
+    ha_fail = {k for k, r in ha.items() if not r.get("survives")}
     items = []
     for c in cluster_rows:
         m = c["model"]
-        fail = (c.get("vcenterKey") or "", c["name"]) in ha_fail
+        key = (c.get("vcenterKey") or "", c["name"])
+        fail = key in ha_fail
         items.append({"label": c["label"], "name": c["name"], "vcenterKey": c.get("vcenterKey") or "", "hosts": c["hosts"],
                       "vms": c["vms"], "cpuPct": m["cpuPct"], "ramPct": m["ramPct"], "cls": c["overall"]["cls"],
-                      "haFail": fail, "maxPct": max(_pct_key(m["cpuPct"]), _pct_key(m["ramPct"]))})
+                      "haFail": fail, "haAfter": _worst_pct(ha[key], "PctAfter") if key in ha else None, "maxPct": max(_pct_key(m["cpuPct"]), _pct_key(m["ramPct"]))})
     rank = lambda i: min(LEVEL_RANK.get(i["cls"], 3), 1 if i["haFail"] else 3)     # noqa: E731  N+1 failure counts as CẢNH BÁO at least
     bad = sorted([i for i in items if i["cls"] != "ok" or i["haFail"]], key=lambda i: (rank(i), -i["maxPct"]))
     ok = sorted([i for i in items if not (i["cls"] != "ok" or i["haFail"])], key=lambda i: -i["maxPct"])
@@ -1689,31 +1752,44 @@ def pick_cluster_blocks(cluster_rows: List[Dict[str, Any]], ha_rows: List[Dict[s
     return {"blocks": blocks, "rest": rest, "compact": False, "more": 0}
 
 
-def cluster_blocks_html(picked: Dict[str, Any]) -> str:
-    """HTML flex blocks, one per cluster: name, hosts · VMs, CPU / RAM bars with %, level pill, N+1 note."""
+CB_PER_ROW = 3
+
+
+def _pad(extra_mm: float) -> str:
+    """CSS that adds `extra_mm` of height around a box's content (half above, half below): how a page shares out the room it has left."""
+    return f"padding-top:{max(extra_mm, 0) / 2 + 1.3:.1f}mm;padding-bottom:{max(extra_mm, 0) / 2 + 1.3:.1f}mm;"
+
+
+def cluster_blocks_html(picked: Dict[str, Any], extra_mm: float = 0.0) -> str:
+    """Cluster blocks, three per row (`extra_mm` more height per block, as padding, so page 1 can use the space it has left): name, hosts · VMs, CPU / RAM bars with %,
+    the worse of CPU / RAM after losing the largest host, level pill, N+1 note. `compact` = a plain list."""
     if not picked["blocks"]:
         return '<div class="small-note">Không có cụm máy chủ nào trong phạm vi.</div>'
     box = f'border:1px solid {COLORS["border"]};border-radius:4px;background:#fff;'
-    out = []
+    cells = []
     for b in picked["blocks"]:
         pill = status_pill({"text": LEVEL_TEXT.get(b["cls"], "NA"), "cls": b["cls"]})
         if picked["compact"]:
-            out.append(f'<div style="{box}padding:3px 6px;width:100%;box-sizing:border-box"><b>{esc(b["label"])}</b> {pill} '
-                       f'<span class="num">CPU {fmt_pct(b["cpuPct"], 0)} · RAM {fmt_pct(b["ramPct"], 0)}</span>'
-                       + (f' <b style="color:{COLORS["crit"]}">Không đáp ứng dự phòng khi mất một host</b>' if b["haFail"] else "") + '</div>')
+            cells.append(f'<div style="{box}padding:3px 6px;width:100%;box-sizing:border-box"><b>{esc(b["label"])}</b> {pill} '
+                         f'<span class="num">CPU {fmt_pct(b["cpuPct"], 0)} · RAM {fmt_pct(b["ramPct"], 0)}</span>'
+                         + (f' <b style="color:{COLORS["crit"]}">Không đáp ứng dự phòng khi mất một host</b>' if b["haFail"] else "") + '</div>')
             continue
-        bars = "".join(f'<div style="white-space:nowrap">{lbl} {svg_bullet(b[k], width=70)} <span class="num">{fmt_pct(b[k], 0)}</span></div>'
+        bars = "".join(f'<div style="white-space:nowrap">{lbl} {svg_bullet(b[k], width=96, height=9)} <span class="num">{fmt_pct(b[k], 0)}</span></div>'
                        for lbl, k in (("CPU", "cpuPct"), ("RAM", "ramPct")))
+        loss = (f'<div class="small-note" style="margin:0">Mất 1 host: {fmt_pct(b["haAfter"], 0)} giới hạn</div>' if b.get("haAfter") is not None else "")
         warn = (f'<div style="color:{COLORS["crit"]};font-weight:700">Không đáp ứng dự phòng khi mất một host</div>' if b["haFail"] else "")
-        out.append(f'<div style="{box}padding:5px 7px;width:31%;box-sizing:border-box"><div><b>{esc(b["label"])}</b></div>'
-                   f'<div class="small-note">{fmt_int(b["hosts"])} máy chủ · {fmt_int(b["vms"])} VM</div>{bars}<div>{pill}</div>{warn}</div>')
-    if picked["more"] > 0:
-        out.append(f'<div class="small-note" style="width:100%">+{fmt_int(picked["more"])} cụm khác ở Báo cáo Kỹ thuật</div>')
-    for r in picked["rest"]:
-        vc = f" ({esc(r['vcenterKey'])})" if r["vcenterKey"] else ""
-        out.append(f'<div style="{box}padding:5px 7px;width:31%;box-sizing:border-box;background:{COLORS["surface"]}">'
-                   f'+{fmt_int(r["count"])} cụm an toàn khác{vc}<div class="small-note">cao nhất {fmt_pct(r["maxPct"], 0)}</div></div>')
-    return f'<div style="display:flex;flex-wrap:wrap;gap:6px">{"".join(out)}</div>'
+        cells.append(f'<div class="cb" style="{box}{_pad(extra_mm)}"><div><b>{esc(b["label"])}</b></div>'
+                     f'<div class="small-note" style="margin:0">{fmt_int(b["hosts"])} máy chủ · {fmt_int(b["vms"])} VM</div>{bars}{loss}<div>{pill}</div>{warn}</div>')
+    if not picked["compact"]:
+        for r in picked["rest"]:
+            vc = f" ({esc(r['vcenterKey'])})" if r["vcenterKey"] else ""
+            cells.append(f'<div class="cb" style="{box}background:{COLORS["surface"]};{_pad(extra_mm)}">'
+                         f'+{fmt_int(r["count"])} cụm an toàn khác{vc}<div class="small-note">cao nhất {fmt_pct(r["maxPct"], 0)}</div></div>')
+    more = (f'<div class="small-note">+{fmt_int(picked["more"])} cụm khác ở Báo cáo Kỹ thuật</div>' if picked["more"] > 0 else "")
+    if picked["compact"]:
+        return f'<div style="display:flex;flex-wrap:wrap;gap:6px">{"".join(cells)}</div>{more}'
+    rows = "".join(f'<div class="cb-row">{"".join(cells[i:i + CB_PER_ROW])}</div>' for i in range(0, len(cells), CB_PER_ROW))
+    return f'{rows}{more}'
 
 
 def svg_capacity_timeline(growth: Dict[str, Any], binding: str, now_label: str = "", width: int = 640, max_months: int = 36) -> str:
@@ -1815,7 +1891,7 @@ def svg_ha_before_after(ha_rows: List[Dict[str, Any]], width: int = 640) -> str:
     rows = [r for r in ha_rows if r.get("eligible")]
     if not rows:
         return '<div class="small-note">Không có cluster nào từ 2 host để kiểm tra.</div>'
-    pad_l, pad_r, row_h, scale_max = 150, 90, 22, 150.0
+    pad_l, pad_r, row_h, scale_max = 150, 100, 22, 150.0
     plot_w = width - pad_l - pad_r
     x_of = lambda v: pad_l + max(0.0, min(v, scale_max)) / scale_max * plot_w          # noqa: E731
     height = row_h * len(rows) + 12
@@ -1838,6 +1914,14 @@ def svg_ha_before_after(ha_rows: List[Dict[str, Any]], width: int = 640) -> str:
     return "".join(p)
 
 
+def _ha_chunks_html(rows: List[Dict[str, Any]], per: int = 6) -> str:
+    """N+1 figure of the Technical report in blocks of `per` clusters, so a page can end between two blocks instead of leaving a gap."""
+    eligible = [r for r in rows if r.get("eligible")]
+    if len(eligible) <= per:
+        return svg_ha_before_after(rows)
+    return "".join(f'<div style="break-inside:avoid">{svg_ha_before_after(eligible[i:i + per])}</div>' for i in range(0, len(eligible), per))
+
+
 def host_heatmap_html(hosts_rows: List[Dict[str, Any]]) -> str:
     """Grid of host cells per cluster: short host name, CPU % · RAM %, level glyph; legend of the 4 levels."""
     if not hosts_rows:
@@ -1853,11 +1937,11 @@ def host_heatmap_html(hosts_rows: List[Dict[str, Any]]) -> str:
             bg = COLORS["crit_solid"] if cls == "crit" else COLORS[STATUS_COLOR[cls][1]]
             fg = "#FFFFFF" if cls == "crit" else COLORS["ink"]
             cells.append(f'<div style="background:{bg};color:{fg};border:1px solid {COLORS["border"]};border-radius:3px;padding:2px 4px;'
-                         f'width:22%;box-sizing:border-box;overflow-wrap:anywhere;font-size:7.4px">'
+                         f'display:inline-block;vertical-align:top;width:24%;margin:0 .6% 3px 0;box-sizing:border-box;overflow-wrap:anywhere;font-size:7.4px;line-height:1.4">'
                          f'<b>{esc(short_name(h.get("host")) or h.get("host"))}</b><br/>CPU {fmt_pct(h.get("cpuPct"), 0)} · RAM {fmt_pct(h.get("ramPct"), 0)} '
                          f'{_level_glyph(cls, 8) if cls != "crit" else "(VƯỢT NGƯỠNG)"}</div>')
-        out.append(f'<div style="margin-bottom:5px"><b>{esc(cluster)}</b>' + (f' <span class="small-note">{esc(vc)}</span>' if vc else "")
-                   + f'<div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:2px">{"".join(cells)}</div></div>')
+        out.append(f'<div class="heat-cl"><b style="break-after:avoid">{esc(cluster)}</b>' + (f' <span class="small-note">{esc(vc)}</span>' if vc else "")
+                   + f'<div style="font-size:0;margin-top:2px">{"".join(cells)}</div></div>')      # inline-block cells: a flex grid does not break across pages
     legend = " &nbsp; ".join(f'{_level_glyph(c)} {esc(LEVEL_TEXT[c])}' for c in ("ok", "warn", "bad", "crit"))
     return f'{"".join(out)}<div class="small-note">{legend}</div>'
 
@@ -1895,7 +1979,7 @@ def _exec_tiles_html(stats: List[Dict[str, Any]]) -> str:
     return f'<div class="stat-row">{tiles}</div>'
 
 
-def svg_as_is_to_be(visual: Optional[Dict[str, Any]], width: int = 260) -> str:
+def svg_as_is_to_be(visual: Optional[Dict[str, Any]], width: int = 260, bar_h: int = 9) -> str:
     """Before / after figure of one proposal. `visual` = {"kind": "computed", "rows": [{"label", "now", "after"}]} (% of
     the limit, two bars per row 'Hiện tại' / 'Sau khi thực hiện' on one scale, mark at 100 %) or {"kind": "target",
     "now": n} (count n -> 0, 'Hiện tại' / 'Mục tiêu'). Every bar carries its number; level = glyph + word. Anything else -> ''."""
@@ -1909,11 +1993,11 @@ def svg_as_is_to_be(visual: Optional[Dict[str, Any]], width: int = 260) -> str:
         scale = max(120.0, *(max(n, a) for _l, n, a in rows))
     else:
         return ""
-    pad_l, pad_r, bar_h = 66, 94, 9
+    pad_l, pad_r = 66, 94
     plot_w = width - pad_l - pad_r
     x_of = lambda v: pad_l + max(0.0, v) / scale * plot_w                     # noqa: E731
     lh = 11 if any(r[0] for r in rows) else 0
-    block = lh + 2 * (bar_h + 3) + 6
+    block = lh + 2 * (bar_h + 3) + 6 + (bar_h - 9)
     height = block * len(rows) + (9 if limit else 0)
     p = [f'<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" {_FONT}>']
     if limit:
@@ -1940,16 +2024,17 @@ def svg_as_is_to_be(visual: Optional[Dict[str, Any]], width: int = 260) -> str:
     return "".join(p)
 
 
-def proposal_card_html(r: Dict[str, Any]) -> str:
+def proposal_card_html(r: Dict[str, Any], extra_mm: float = 0.0, bar_h: int = 9) -> str:
     """One proposal as a full-width card: text on the left (~60 %), before / after figure on the right (~40 %, `r["visual"]`, see
     `svg_as_is_to_be`; without a figure the text takes the whole width). Keys: priority, title, meaning, impact, action, timeframe,
-    needsDecision (information cards: label 'Để theo dõi', no opinion box)."""
+    needsDecision (information cards: label 'Để theo dõi', no opinion box). The card is `extra_mm` taller than its content (content centred) so the page can share out the room it has left."""
     sign = '<div class="dc-sign"><span>Ý kiến</span><span class="box"></span></div>' if r["needsDecision"] else ""
     prio = esc(PRIORITY_LABEL_VI.get(r["priority"], "")) if r["needsDecision"] else "Để theo dõi"
     visual = r.get("visual")
-    fig = svg_as_is_to_be(visual)
+    fig = svg_as_is_to_be(visual, bar_h=bar_h)
     side = f'<div class="dc-fig">{fig}<div class="small-note">{esc(visual.get("caption") or "")}</div></div>' if fig else ""
-    return (f'<div class="dc-card prio-{esc(r["priority"])}"><div class="dc-row"><div class="dc-main">'
+    style = f' style="{_pad(extra_mm)}"' if extra_mm else ""
+    return (f'<div class="dc-card prio-{esc(r["priority"])}"{style}><div class="dc-row"><div class="dc-main">'
             f'<div class="dc-title">{esc(r["title"])} <span class="priority-pill priority-{esc(r["priority"] if r["needsDecision"] else "info")}">{prio}</span></div>'
             f'<div class="dc-line"><b>Tình hình:</b>{esc(r["meaning"])}</div>'
             f'<div class="dc-line"><b>Ảnh hưởng nếu chưa xử lý:</b>{esc(r["impact"])}</div>'
@@ -1957,16 +2042,16 @@ def proposal_card_html(r: Dict[str, Any]) -> str:
             f'<div class="dc-line"><b>Thời hạn:</b>{esc(r["timeframe"])}</div>{sign}</div>{side}</div></div>')
 
 
-def _exec_decision_cards_html(recs: List[Dict[str, Any]], limit: int = 4) -> str:
+def _exec_decision_cards_html(recs: List[Dict[str, Any]], limit: int = 4, extra_mm: float = 0.0, bar_h: int = 9) -> str:
     """The proposal cards of the Executive report (at most `limit`, the rest is counted)."""
     if not recs:
         return '<div class="small-note">Kỳ này không có đề xuất cần cho ý kiến.</div>'
     more = len(recs) - limit
     note = f'<div class="small-note">Còn {more} đề xuất ở Báo cáo Kỹ thuật.</div>' if more > 0 else ""
-    return f'<div class="dc-grid">{"".join(proposal_card_html(r) for r in recs[:limit])}</div>{note}'
+    return f'<div class="dc-grid">{"".join(proposal_card_html(r, extra_mm, bar_h) for r in recs[:limit])}</div>{note}'
 
 
-def _exec_trend_html(history: Optional[Dict[str, Any]]) -> str:
+def _exec_trend_html(history: Optional[Dict[str, Any]], chart_h: int = 100) -> str:
     """'12 tháng qua' (or '{n} ngày qua' when the data spans < 300 days): two short line charts; hidden without history."""
     if not history or not history.get("available"):
         return ""
@@ -1980,7 +2065,7 @@ def _exec_trend_html(history: Optional[Dict[str, Any]]) -> str:
     title = "12 tháng qua" if days >= 300 else f"{fmt_int(days)} ngày qua"
     sub = (f"{_fmt_short_date(s.get('firstDate'))} → {_fmt_short_date(s.get('lastDate'))} · {fmt_int(history.get('pointCount'))} ngày dữ liệu · "
            f"100% = giới hạn cho phép.")
-    chart = lambda d, srs: svg_line_chart(d, srs, width=330, height=100, threshold_label="Giới hạn")      # noqa: E731
+    chart = lambda d, srs: svg_line_chart(d, srs, width=320, height=chart_h, threshold_label="Giới hạn")      # noqa: E731
     return (f'<div class="section"><div class="section-title">{esc(title)}</div>'
             f'<div class="section-sub">{esc(sub)}</div>'
             '<div class="chart-row" style="gap:8px;">'
@@ -1989,8 +2074,8 @@ def _exec_trend_html(history: Optional[Dict[str, Any]]) -> str:
             f'</div>{_history_legend_html(history)}</div>')
 
 
-def _exec_owner_html(findings: List[Dict[str, Any]]) -> str:
-    """'Việc của chủ hệ thống': severity donut + the first 5 findings (worst level first; within a level hosts / clusters before
+def _exec_owner_html(findings: List[Dict[str, Any]], limit: int = 5) -> str:
+    """'Việc của chủ hệ thống': severity donut + the first `limit` findings (worst level first; within a level hosts / clusters before
     VMs): code · object (+ IP) · cluster · type."""
     if not findings:
         return '<div class="small-note">Không có điểm cần xử lý.</div>'
@@ -2002,7 +2087,7 @@ def _exec_owner_html(findings: List[Dict[str, Any]]) -> str:
                   f'<b>{fmt_int(sev[k])}</b> {esc(SEVERITY_LABEL_VI[k])}</div>' for k in colors)
     chart = f'<div class="xo-row" style="margin-bottom:4px">{ring}<div><div class="dc-title">{fmt_int(len(findings))} điểm cần xử lý</div><div class="xo-legend">{leg}</div></div></div>'
     top = sorted(findings, key=lambda f: ({"critical": 0, "warning": 1, "info": 2}.get(f.get("severity"), 3), str(f.get("type") or "").startswith("vm_"),
-                                          str(f.get("cluster") or ""), str(f.get("entity") or "")))[:5]
+                                          str(f.get("cluster") or ""), str(f.get("entity") or "")))[:limit]
     def sub(t) -> str:
         return f'<div class="small-note" style="margin:0">{esc(t)}</div>' if t else ""
     rows = "".join(f'<tr><td class="code-cell">{esc(f.get("code"))}</td>'
@@ -2048,13 +2133,127 @@ body.exec-compact .chart-card-title {{ font-size:8.2px; }}
 """
 
 
+def _svg_mm(svg: str) -> float:
+    """Height in mm of an inline svg (its `height` attribute is in CSS px)."""
+    m = re.search(r'height="([\d.]+)"', svg)
+    return float(m.group(1)) * 25.4 / 96 if m else 0.0
+
+
+# Heights (mm) the layout plans with. Cards, cluster rows and charts then stretch into what is left (see `.sheet`), so a wrong
+# estimate costs some white space, never a page; `tests/test_capacity_report.py` measures every page of the matrix.
+_HEAD_MM = 56.0         # cover + summary + four tiles + storage line
+_SEC_MM = 12.0          # section title + sub line + gap
+_CARD_MM = 46.0         # a proposal card when there is none to measure
+_BLOCK_MM, _BLOCK_MAX_MM = 24.0, 50.0       # a cluster block at its natural height / the tallest a row of blocks gets
+_ALL_MM = 62.0                              # 'Nếu duyệt tất cả đề xuất'
+_CARD_GROW_MM = 70.0                        # most a card grows beyond its natural height
+_SAFE_MM = 6.0                              # slack so an under-estimate never opens a 4th page
+_AI_BASE_MM, _AI_LINE_MM, _AI_CHARS = 19.0, 3.4, 150       # measured: 29 mm for 3 one-line items, 50 mm for 9
+
+
+def _card_mm(r: Dict[str, Any]) -> float:
+    """Estimated natural height (mm) of a proposal card: wrapped text lines (~80 characters per line beside a figure, ~140 without)
+    or the figure, whichever is taller, plus padding and the opinion box."""
+    fig = svg_as_is_to_be(r.get("visual"))
+    cpl = 80 if fig else 140
+    lines = -(-len(r["title"]) // (cpl - 15)) + sum(-(-(len(lbl) + len(r[k])) // cpl) for lbl, k in
+                                                      (("Tình hình:", "meaning"), ("Ảnh hưởng nếu chưa xử lý:", "impact"),
+                                                       ("Đề xuất thực hiện:", "action"), ("Thời hạn:", "timeframe")))
+    text = lines * 3.3 + (6.5 if r["needsDecision"] else 0)
+    return max(text, _svg_mm(fig) + 5 if fig else 0) + 3
+
+
+def _ai_box_mm(box: Optional[str]) -> float:
+    """Estimated height of the optional 'Tổng kết (AI soạn)' box (box_html): header + headline, then one line per ~150 characters of every
+    list item; the one-line 'AI không chạy' note is small."""
+    if not box:
+        return 0.0
+    if "exec-brief" not in box:
+        return 9.0
+    items = re.findall(r"<li>(.*?)</li>", box, flags=re.S)
+    return _AI_BASE_MM + _AI_LINE_MM * sum(-(-len(re.sub(r"<[^>]+>", "", i)) // _AI_CHARS) or 1 for i in items)
+
+
+def _tile(title: str, body: str, extra_mm: float = 0.0, sub: str = "", note: str = "") -> str:
+    """A titled, bordered panel of the Executive report; `extra_mm` of height is added around the body (centred)."""
+    sub = f'<div class="section-sub">{esc(sub)}</div>' if sub else ""
+    return (f'<div class="section"><div class="section-title">{esc(title)}</div>{sub}'
+            f'<div class="panel" style="{_pad(extra_mm)}">{body}</div>{note}</div>')
+
+
+def _share(free: float, caps: List[float]) -> List[float]:
+    """Split `free` mm equally between items, none beyond its cap; whatever the caps cannot take stays unused."""
+    out, live = [0.0] * len(caps), [i for i, c in enumerate(caps) if c > 0]
+    while free > 0.1 and live:
+        each = free / len(live)
+        for i in list(live):
+            add = min(each, caps[i] - out[i])
+            out[i] += add
+            free -= add
+            if caps[i] - out[i] < 0.01:
+                live.remove(i)
+    return out
+
+
+ZOOM_MAX = 1.6          # largest scale-up of a figure (its drawing width shrinks to 640 / zoom, so text and bars grow with it)
+
+
+def _scaled(draw, extra_mm: float, zmax: float = ZOOM_MAX) -> Tuple[str, float]:
+    """`draw(width)` -> svg of a 640 px figure. Scales it up (up to `zmax`) to take `extra_mm` of height and returns (html, extra_mm
+    still to give as padding). Drawing it narrower and showing it 640 px wide enlarges text, bars and rows together."""
+    nat = _svg_mm(draw(640))
+    z = max(1.0, min(zmax, (nat + extra_mm) / nat)) if nat > 0 else 1.0
+    w = int(640 / z)
+    svg = draw(w)
+    if z > 1.001 and svg.startswith("<svg "):                  # explicit height: `height:auto` mis-sizes an inline svg in WeasyPrint
+        svg = svg.replace("<svg ", f'<svg style="display:block;width:640px;height:{_svg_mm(svg) * 96 / 25.4 * 640 / w:.1f}px" ', 1)
+    return svg, extra_mm - nat * (z - 1)
+
+
+def _all_tile(approve: Optional[Dict[str, Any]], extra_mm: float = 0.0) -> str:
+    """'Nếu duyệt tất cả đề xuất': one large before / after figure of the whole fleet (see `_approve_all`)."""
+    ok_now, ok_after, n = approve["haOk"]
+    ha = f" Cụm đạt dự phòng khi mất một host: {fmt_int(ok_now)}/{fmt_int(n)} → {fmt_int(ok_after)}/{fmt_int(n)}." if n else ""
+    fig, left = _scaled(lambda w: svg_as_is_to_be(approve["visual"], width=w, bar_h=11), extra_mm, 1.3)
+    return _tile("Nếu duyệt tất cả đề xuất", fig, left, approve["summary"] + ha,
+                 f'<div class="small-note">{esc(approve["visual"]["caption"])} % là phần giới hạn cho phép đã dùng.</div>')
+
+
+def _ha_tile(rows: List[Dict[str, Any]], extra_mm: float = 0.0, limit: int = 8) -> str:
+    """'Dự phòng khi mất một host' (`rows` = eligible N+1 rows with the current load, worst first; at most `limit`)."""
+    more = f'<div class="small-note">Còn {fmt_int(len(rows) - limit)} cụm ở Báo cáo Kỹ thuật.</div>' if len(rows) > limit else ""
+    fig, left = _scaled(lambda w: svg_ha_before_after(rows[:limit], width=w), extra_mm, 1.3)
+    return _tile("Dự phòng khi mất một host", fig, left,
+                 "Thanh nhạt: hiện tại. Thanh đậm: sau khi mất máy chủ lớn nhất của cụm. Vạch: giới hạn 100%.", more)
+
+
+def _cluster_table_tile(cluster_rows: List[Dict[str, Any]], ha_rows: List[Dict[str, Any]], limit: int, row_mm: float) -> str:
+    """'Theo cụm' (no 12-month history to show): cluster · hosts / VMs · CPU % · RAM % · after losing a host · level; at most `limit` rows,
+    each `row_mm` tall."""
+    ha = {(r.get("vcenterKey") or "", r.get("cluster")): r for r in ha_rows if r.get("eligible")}
+    rows = sorted(cluster_rows, key=lambda c: (LEVEL_RANK.get(c["overall"]["cls"], 3), -_worst_pct(c["model"]), c["label"]))
+    td = f' style="padding-top:{row_mm / 2:.1f}mm;padding-bottom:{row_mm / 2:.1f}mm"'
+    body = ""
+    for c in rows[:limit]:
+        m, r = c["model"], ha.get((c.get("vcenterKey") or "", c["name"]))
+        cells = (f'<b>{esc(c["label"])}</b>', f'{fmt_int(c["hosts"])} / {fmt_int(c["vms"])}', fmt_pct(m["cpuPct"], 0), fmt_pct(m["ramPct"], 0),
+                 fmt_pct(_worst_pct(r, "PctAfter"), 0) if r else "—", status_pill(c["overall"]))
+        body += "<tr>" + "".join(f'<td{td}{"" if i in (0, 5) else " class=n"}>{x}</td>' for i, x in enumerate(cells)) + "</tr>"
+    more = f'<div class="small-note">Còn {fmt_int(len(rows) - limit)} cụm ở Báo cáo Kỹ thuật.</div>' if len(rows) > limit else ""
+    return (f'<div class="section"><div class="section-title">Theo cụm</div>'
+            '<table><thead><tr><th>Cụm</th><th>Máy chủ / VM</th><th>CPU % giới hạn</th><th>RAM % giới hạn</th><th>Sau khi mất 1 host</th><th>Mức</th></tr></thead>'
+            f'<tbody>{body}</tbody></table>{more}</div>')
+
+
 def render_executive_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]], policy: capacity.Policy,
                            scope_label: str, run_meta: Optional[List[Dict[str, Any]]] = None,
                            include_types: Optional[List[str]] = None, logo_data_url: Optional[str] = None,
                            history: Optional[Dict[str, Any]] = None, vm_changes: Optional[Dict[str, Any]] = None) -> str:
-    """Executive report, three A4 pages (wording: .vibe/tasks/R-01-copy.md). Page 1 = summary for leadership; page 2 = proposal cards
-    with before / after figures; page 3 = resource use, 12-month trend, owner work.
-    `vm_changes` is only used by the Technical report."""
+    """Executive report, three full A4 sheets (wording: .vibe/tasks/R-01-copy.md, layout rule: section 9). Page 1 = summary for leadership,
+    clusters, when to buy, resource use; page 2 = proposal cards with before / after figures (+ 'Nếu duyệt tất cả', N+1 when cards are few);
+    page 3 = 12-month trend (or the cluster table + host map), owner work. Each sheet is planned in mm (estimates above): what the content
+    leaves free of the sheet is shared out as extra height of the blocks, cards, panels and chart rows (`_share`), so no page is left
+    mostly empty. `vm_changes` is only used by the Technical report."""
     model = capacity.build_capacity_model(hosts, vms, policy)
     cluster_rows = capacity.build_cluster_rows(hosts, vms, policy)
     type_filter = set(include_types) if include_types is not None else None
@@ -2070,7 +2269,8 @@ def render_executive_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
     logo_html = f'<img class="cover-logo" src="{esc(logo_data_url)}"/>' if logo_data_url else ''
     storage_line = (f"Storage đã dùng {fmt_pct(model.get('storagePct'), 0)} dung lượng cấp." if include_storage
                     else "Storage quản lý riêng ở tầng SAN, không tính trong báo cáo này.")
-    picked = pick_cluster_blocks(cluster_rows, ha_rows)
+    ai_mm = _ai_box_mm(AI_BOX.get())
+    picked = pick_cluster_blocks(cluster_rows, ha_rows, cap=6 if ai_mm else 9)
     if brief["recommendations"]:
         decision_line = f'<div class="exec-brief-decision">{esc(brief["decision_line"])}</div>'
     else:
@@ -2078,10 +2278,79 @@ def render_executive_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
     off = reclaim["off"]
     off_line = (f'<div class="small-note">Thêm {fmt_int(off["count"])} VM đã tắt chiếm {fmt_int(off["diskGB"])} GB ổ đĩa, license và backup — trả lại khi xoá.</div>'
                 if off["count"] else "")
-    trend_html = _exec_trend_html(history)
+    usable = SHEET_MM - _SAFE_MM
+
+    # --- page 1: header, cluster blocks, timeline, resource use (page 3 when it does not fit) ---
+    timeline = svg_capacity_timeline(growth, brief["binding"], _quarter_label(0))
+    usage = svg_usage_stack(model, reclaim["on"], policy)
+    n_rows = 0 if picked["compact"] else -(-(len(picked["blocks"]) + len(picked["rest"])) // CB_PER_ROW)
+    blocks_mm = _SEC_MM + (len(picked["blocks"]) * 6.0 if picked["compact"] else n_rows * (_BLOCK_MM + 2.0)) + (4 if picked["more"] > 0 else 0)
+    time_mm = _SEC_MM + _svg_mm(timeline) + 8 + 3
+    usage_mm = _SEC_MM + _svg_mm(usage) + 14 + 3
+    free1 = usable - _HEAD_MM - ai_mm - blocks_mm - time_mm
+    usage_on_p1 = free1 >= usage_mm
+    if usage_on_p1:
+        free1 -= usage_mm
+    caps = ([] if picked["compact"] else [_BLOCK_MAX_MM - _BLOCK_MM] * n_rows) + [60.0, 60.0 if usage_on_p1 else 0]
+    sh = _share(free1, caps)
+    block_x = sh[0] if n_rows else 0.0
+    tl_fig, tl_left = _scaled(lambda w: svg_capacity_timeline(growth, brief["binding"], _quarter_label(0), width=w), sh[-2], 1.5)
+    time_html = _tile("Khi nào cần mua thêm", tl_fig, tl_left, "Giả định nhu cầu tăng đều mỗi quý — để lập ngân sách, không phải dự báo từ lịch sử.",
+                      '<div class="small-note">Hạn đặt hàng: mua và lắp đặt mất khoảng 3 tháng. Vạch mốc tính theo mức tăng vừa (10%/quý).</div>')
+    use_fig, use_left = _scaled(lambda w: svg_usage_stack(model, reclaim["on"], policy, width=w), sh[-1] if usage_on_p1 else 0.0, 1.12)
+    usage_html = _tile("Tài nguyên đang được dùng thế nào", use_fig + '<div class="small-note">Phần tô sọc là VM đang bật nhưng không hoạt động, nằm trong phần đang dùng.</div>' + off_line,
+                       use_left)
+
+    # --- page 2: cards at their natural height, then 'Nếu duyệt tất cả' / N+1 while they fit, the rest shared out ---
+    recs = brief["recommendations"][:4]
+    nat = [_card_mm(r) + 1.6 for r in recs] or [_CARD_MM]
+    left = usable - _SEC_MM - sum(nat)
+    tiles2: List[Tuple[str, float]] = []                    # (kind, natural mm)
+    if brief["approveAll"] and brief["approveAll"].get("visual") and left >= _ALL_MM:
+        tiles2.append(("all", _ALL_MM))
+        left -= _ALL_MM
+    ha_eligible = sorted([r for r in ha_with_now(ha_rows, cluster_rows) if r.get("eligible")], key=lambda r: (bool(r.get("survives")), -_worst_pct(r, "PctAfter")))
+    ha_mm = _SEC_MM + 8 + 22 * min(len(ha_eligible), 8) / 3.78 + 6
+    if ha_eligible and left >= ha_mm:
+        tiles2.append(("ha", ha_mm))
+        left -= ha_mm
+    sh2 = _share(left, [_CARD_GROW_MM * len(nat)] + [120.0] * len(tiles2))
+    card_x = sh2[0] / len(nat)
+    fillers = "".join(_all_tile(brief["approveAll"], sh2[1 + i]) if kind == "all" else _ha_tile(ha_eligible, sh2[1 + i]) for i, (kind, _m) in enumerate(tiles2))
+
+    # --- page 3: resource use (if not on page 1), 12-month trend, cluster table (always without history), host map, owner work ---
+    hist_on = bool(history and history.get("available"))
+    host_rows = capacity.build_host_rows(hosts, vms, policy)
+    per_cluster: Dict[Tuple[Any, Any], int] = {}
+    for h in host_rows:
+        per_cluster[(h.get("cluster"), h.get("vcenterKey"))] = per_cluster.get((h.get("cluster"), h.get("vcenterKey")), 0) + 1
+    heat_mm = _SEC_MM + 6 + sum(4.5 + 9.5 * -(-n // 4) for n in per_cluster.values())
+    owner_for = lambda n: (_SEC_MM + 12 + 9.5 * n) if findings else _SEC_MM                    # noqa: E731
+    trend_mm = _SEC_MM + 26 + 9                                                                       # with a 100 px chart
+    usage_p3_mm = _SEC_MM + _svg_mm(usage) + 4
+    n_owner = min(len(findings), 10)
+    free3 = usable - (0 if usage_on_p1 else usage_p3_mm) - owner_for(n_owner) - (trend_mm if hist_on else 0)
+    if hist_on and free3 < 20:                                # little room: owner list at 5 rows
+        n_owner = min(len(findings), 5)
+        free3 = usable - (0 if usage_on_p1 else usage_p3_mm) - owner_for(n_owner) - trend_mm
+    n_tbl = min(len(cluster_rows), int((free3 - _SEC_MM - 12) / 5.2))
+    with_tbl = n_tbl >= 1 and (not hist_on or n_tbl >= min(len(cluster_rows), 3))
+    n_tbl = max(1, n_tbl) if not hist_on else n_tbl
+    tbl_mm = (_SEC_MM + 6 + 5.2 * n_tbl) if with_tbl or not hist_on else 0
+    free3 -= tbl_mm
+    with_heat = bool(host_rows) and free3 >= heat_mm
+    free3 -= heat_mm if with_heat else 0
+    sh3 = _share(free3, [52.0 if hist_on else 0.0, 6.0 * (n_tbl + 1) if tbl_mm else 0.0, 90.0 if with_heat else 0.0, 90.0])
+    mid = _exec_trend_html(history, int(100 + sh3[0] / 0.2646)) if hist_on else ""
+    if tbl_mm:
+        mid += _cluster_table_tile(cluster_rows, ha_rows, n_tbl, sh3[1] / (n_tbl + 1))
+    if with_heat:
+        mid += _tile("Máy chủ theo mức dùng", host_heatmap_html(sorted(host_rows, key=lambda h: (str(h.get("cluster")), str(h.get("host"))))), sh3[2])
+    owner_x = sh3[3]
 
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Báo cáo vận hành', generated_at)}{_exec_visual_css()}{_exec_compact_css()}</style></head>
 <body class="exec-compact">
+ <div class="sheet sheet-1">
   <div class="cover-header">
     <div>
       <div class="cover-title">Báo cáo Vận hành — Capacity Ops</div>
@@ -2101,39 +2370,26 @@ def render_executive_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
   <div class="section">
     <div class="section-title">Hạ tầng hôm nay</div>
     <div class="section-sub">Mỗi khối là một cụm máy chủ. Thanh cho biết CPU và RAM đã dùng bao nhiêu so với giới hạn cho phép.</div>
-    {cluster_blocks_html(picked)}
+    {cluster_blocks_html(picked, block_x)}
   </div>
 
-  <div class="section">
-    <div class="section-title">Khi nào cần mua thêm</div>
-    <div class="section-sub">Giả định nhu cầu tăng đều mỗi quý — để lập ngân sách, không phải dự báo từ lịch sử.</div>
-    {svg_capacity_timeline(growth, brief["binding"], _quarter_label(0))}
-    <div class="small-note">Hạn đặt hàng: mua và lắp đặt mất khoảng 3 tháng. Vạch mốc tính theo mức tăng vừa (10%/quý).</div>
-  </div>
+  {time_html}
+  {usage_html if usage_on_p1 else ""}
+ </div>
 
-  <div class="page-2">
+ <div class="sheet sheet-2">
     <div class="section" style="margin-top:0">
       <div class="section-title">Cần anh/chị quyết</div>
-      {_exec_decision_cards_html(brief["recommendations"])}
+      {_exec_decision_cards_html(brief["recommendations"], extra_mm=card_x)}
     </div>
+    {fillers}
+ </div>
 
-  </div>
-
-  <div class="page-3">
-    <div class="section" style="margin-top:0">
-      <div class="section-title">Tài nguyên đang được dùng thế nào</div>
-      {svg_usage_stack(model, reclaim["on"], policy)}
-      <div class="small-note">Phần tô sọc là VM đang bật nhưng không hoạt động, nằm trong phần đang dùng.</div>
-      {off_line}
-    </div>
-
-    {trend_html}
-
-    <div class="section">
-      <div class="section-title">Việc của chủ hệ thống</div>
-      {_exec_owner_html(findings)}
-    </div>
-  </div>
+ <div class="sheet sheet-3">
+    {"" if usage_on_p1 else usage_html}
+    {mid}
+    {_tile("Việc của chủ hệ thống", _exec_owner_html(findings, n_owner), owner_x)}
+ </div>
 </body></html>"""
 
 
@@ -2154,7 +2410,8 @@ def _technical_css() -> str:
 .tc-card {{ display:inline-block; vertical-align:top; width:32.4%; margin:0 .6% 5px 0; border:1px solid {COLORS['border']}; border-radius:4px; background:#fff; padding:4px 6px; font-size:8px; line-height:1.4; break-inside:avoid; overflow-wrap:anywhere; }}
 .tc-card .num {{ white-space:nowrap; }}
 .tc-card.fail {{ border-left:3px solid {COLORS['crit']}; }}
-.heat > div {{ break-inside:avoid; }}
+.heat-cl {{ margin-bottom:5px; }}
+.heat-cl > div > div {{ break-inside:avoid; }}
 .section.breakable {{ break-inside:auto; }}
 .app-table {{ table-layout:fixed; font-size:7.5px; }}
 .app-table th {{ font-size:7px; padding:3px 3px; }}
@@ -2203,7 +2460,8 @@ def _tech_actions_html(actions: List[Dict[str, Any]]) -> str:
     prio_label = {"cao": "Cao", "tb": "Trung bình", "thap": "Thấp"}
     rows = []
     for a in actions:
-        need = ["Thêm 1 host dự phòng"] if a["haFail"] else []
+        need = ([f"Thêm {a['haK']} host dự phòng" if a.get("haK") else "Cần thiết kế lại cụm (thêm hơn 10 host không đủ)" if "haK" in a
+                 else "Thêm host dự phòng"] if a["haFail"] else [])
         if a["extraPhysCores"] > 0.05:
             need.append(f"+{vn_num(a['extraPhysCores'], 1)} core vật lý (CPU)")
         if a["extraRamGB"] > 0.5:
@@ -2242,12 +2500,12 @@ def _tech_appendix_html(host_rows: List[Dict[str, Any]], findings: List[Dict[str
               f'<td class="n">{esc(f.get("ip") or ("—" if str(f.get("type") or "").startswith("vm_") else ""))}</td>'
               f'<td>{esc(f.get("cluster") or "—")}</td><td>{esc(f.get("metric"))}</td><td>{esc(f.get("recommendation"))}</td></tr>'
               for f in shown]
-    sec = lambda title, body, first=False: (f'<div class="section breakable"{" style=\"break-before:page\"" if first else ""}>'    # noqa: E731
+    sec = lambda title, body: (f'<div class="section breakable">'    # noqa: E731
                                             f'<div class="section-title">{title}</div>{body}</div>')
     return (sec(f"Phụ lục A — Host ({fmt_int(len(host_rows))})",
                 _app_table([11, 24, 5, 6, 6, 11, 7, 11, 5, 14],
                            ["Cluster", "Host", "Core", "RAM GB", "vCPU dùng", "% CPU", "RAM dùng GB", "% RAM", "VM", "Mức"], hosts,
-                           "Không có host nào trong phạm vi."), first=True)
+                           "Không có host nào trong phạm vi."))
             + sec(f"Phụ lục B — Findings ({fmt_int(len(shown) + max(rest, 0))})",
                   '<div class="small-note" style="margin:0 0 4px">Chỉ mức vượt ngưỡng và theo dõi, nghiêm trọng trước. Mã đối soát giống ở web và Excel. '
                   'Danh sách đầy đủ VM kèm IP: tải Excel "Bảng đang xem" hoặc CSV ở Trung tâm báo cáo.</div>'
@@ -2324,7 +2582,7 @@ def render_technical_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
 
   <div class="section breakable">
     <div class="section-title">Dự phòng khi mất một host (N+1)</div>
-    {svg_ha_before_after(ha_with_now(ha_rows, cluster_rows))}
+    {_ha_chunks_html(ha_with_now(ha_rows, cluster_rows))}
     {skipped_note}
     <div class="small-note">Thanh nhạt: hiện tại. Thanh đậm: sau khi mất host lớn nhất. Vạch: giới hạn 100%.</div>
   </div>
@@ -2336,7 +2594,7 @@ def render_technical_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
 
   <div class="section breakable">
     <div class="section-title">Việc cần làm theo cluster</div>
-    {_tech_actions_html(_technical_headroom_actions(cluster_rows, policy, ha_rows))}
+    {_tech_actions_html(_technical_headroom_actions(cluster_rows, policy, ha_rows, hosts, vms))}
   </div>
 
 {trend_html}
