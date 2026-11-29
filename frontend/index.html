@@ -992,12 +992,17 @@
               </div>
               <div class="report-grid">
                 <article class="report-card">
-                  <div class="report-card-body"><div class="report-card-title">Báo cáo hiện trạng Backup</div>
-                    <p class="report-card-desc">Tóm tắt điều hành, kết quả theo đêm, tuân thủ lịch, nguyên nhân lỗi, RPO client, độ phủ VM, storage, policy, phát hiện &amp; khuyến nghị.</p></div>
+                  <div class="report-card-body"><div class="report-card-title">Báo cáo Backup — Điều hành</div>
+                    <p class="report-card-desc">Ba trang A4 cho người ra quyết định: kết luận, đề xuất cần duyệt, VM và hệ thống được bảo vệ, kho backup, RPO / RTO.</p></div>
+                  <div class="report-card-actions"><button class="btn btn-primary btn-sm" type="button" data-report="bk-exec"><i data-lucide="file-text"></i>PDF</button></div>
+                </article>
+                <article class="report-card">
+                  <div class="report-card-body"><div class="report-card-title">Báo cáo Backup — Kỹ thuật</div>
+                    <p class="report-card-desc">Kết quả theo đêm, tuân thủ lịch, nguyên nhân lỗi, RPO client, độ phủ VM, storage, policy, DR, phát hiện &amp; khuyến nghị.</p></div>
                   <details class="rpt-opts"><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
                     <label class="finding-filter-item"><input type="checkbox" data-opt="bk.appendix" checked/><span>Kèm phụ lục (job lỗi, VM chưa backup)</span></label>
                   </details>
-                  <div class="report-card-actions"><button class="btn btn-secondary btn-sm" type="button" data-report="bk-pdf"><i data-lucide="file-text"></i>PDF</button></div>
+                  <div class="report-card-actions"><button class="btn btn-secondary btn-sm" type="button" data-report="bk-tech"><i data-lucide="file-text"></i>PDF</button></div>
                 </article>
                 <article class="report-card">
                   <div class="report-card-body"><div class="report-card-title">Thống kê backup</div>

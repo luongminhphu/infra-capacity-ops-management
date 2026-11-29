@@ -358,7 +358,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Thu hồi tài nguyên** (Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
 | Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), Sizing (PDF đầy đủ / rút gọn, Excel, mẫu nhập) |
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới) |
-| Backup & DR | Hiện trạng Backup (PDF), thống kê backup (Excel), Khôi phục & DR (PDF + Excel), **Mô phỏng sự cố** (PDF + Excel; nút *Mở trang* tới Quy hoạch → Mô phỏng sự cố) |
+| Backup & DR | Báo cáo Backup Điều hành + Kỹ thuật (PDF), thống kê backup (Excel), Khôi phục & DR (PDF + Excel), **Mô phỏng sự cố** (PDF + Excel; nút *Mở trang* tới Quy hoạch → Mô phỏng sự cố) |
 | **Bằng chứng ISO 27001** (chỉ admin) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói |
 | Tài chính | Tổng quan ngân sách (PDF + Excel); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau, Cải tạo, Báo giá, BOM, Báo giá hãng, Phương án & TCO — mỗi hồ sơ xuất từ trang của nó |
 
@@ -1039,7 +1039,18 @@ lưu lịch sử vào cùng database và làm báo cáo thống kê theo cùng c
 | **Nguồn & ngưỡng** | Trạng thái kết nối từng primary server, hướng dẫn tài khoản chỉ đọc, ngưỡng giám sát (lưu server, dùng chung). |
 
 Thanh đầu trang chọn **NetBackup server** và **kỳ thống kê** (24 giờ … 90 ngày), có nút
-*Đồng bộ NetBackup*, *Xuất Excel* và *Báo cáo PDF*. Trung tâm báo cáo cũng có thẻ **Hiện trạng Backup**.
+*Đồng bộ NetBackup*, *Xuất Excel*, *PDF Điều hành* và *PDF Kỹ thuật*. Trung tâm báo cáo có hai thẻ tương ứng.
+
+**Báo cáo PDF Backup có hai bản** (cùng một nguồn số, `backup/brief.py`; thuật ngữ RPO / RTO / WORM / Job giữ nguyên và có mục giải thích):
+
+- **Điều hành** (3 trang A4): kết luận và mức chung, các đề xuất cần duyệt (mỗi đề xuất nêu tình hình, hành động, hạn),
+  VM và hệ thống được bảo vệ, kho backup, khôi phục (RPO / RTO, bản WORM, diễn tập). Luôn tính toàn bộ máy chủ backup:
+  chọn một server thì báo cáo ghi chú và vẫn dùng tất cả. Khi lọc theo Owner, chỉ số độ phủ và hệ thống là của phạm vi đã lọc.
+- **Kỹ thuật**: kết quả theo đêm, tuân thủ lịch, nguyên nhân lỗi, RPO client, độ phủ VM, storage, policy, khôi phục & DR,
+  phát hiện và phụ lục (tuỳ chọn *Kèm phụ lục*, chỉ áp bản này). Chứng cứ ISO 27001 dùng bản Kỹ thuật.
+
+Tên file có hậu tố `_dieu_hanh` / `_ky_thuat`. `?ai=1` thêm hộp "Tổng kết (AI soạn)": bản Điều hành lấy số liệu từ chính
+phần kết luận / đề xuất của báo cáo.
 
 **Tiêu chí đánh giá (ngưỡng chỉnh được ở trang Nguồn & ngưỡng):**
 

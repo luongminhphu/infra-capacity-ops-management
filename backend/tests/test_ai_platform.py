@@ -6,7 +6,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from app import ai_platform, report_pdf
+from app import ai_platform, ai_tasks, report_pdf
 from app.database import SessionLocal
 from app.models import AiCache, AiRun
 from app.spend import ai as transport
@@ -165,6 +165,16 @@ def test_budget_and_backup_pdf_accept_ai_flag(app_, admin):
     assert admin.post("/api/spend/reports/budget.pdf", json={"ai": True}).status_code == 200
     r = admin.get("/api/backup/report/pdf?ai=1")
     assert r.status_code in (200, 404)
+
+
+def test_backup_executive_pdf_ai_facts_come_from_the_brief(app_, admin, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(ai_tasks, "summarize", lambda db, user, task, audience, facts: seen.update(facts) or None)
+    assert admin.get("/api/backup/report/pdf?ai=1&view=executive").status_code == 200
+    assert "de_xuat" in seen and "phat_hien" not in seen
+    seen.clear()
+    assert admin.get("/api/backup/report/pdf?ai=1&view=technical").status_code == 200
+    assert "phat_hien" in seen and "de_xuat" not in seen
 
 
 def test_usage_counted_when_refused(app_, admin, monkeypatch):

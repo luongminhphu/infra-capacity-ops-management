@@ -211,7 +211,7 @@ const api = {
   bkSimulate: (body) => apiRequest('/dr/simulate', { method: 'POST', body: JSON.stringify(body) }),
   bkThresholds: () => apiRequest('/backup/thresholds'),
   bkThresholdsSave: (payload) => apiRequest('/backup/thresholds', { method: 'PUT', body: JSON.stringify(payload) }),
-  bkReportPdf: (server, days, appendix = true) => api._downloadBlob(`${API_BASE}/backup/report/pdf?${new URLSearchParams({ server: server || 'all', days: days || 7, appendix: appendix ? 'true' : 'false', ...(typeof reportAiOn === 'function' && reportAiOn() ? { ai: '1' } : {}) })}`, { method: 'GET' }, 'ICO_Bao_cao_backup.pdf'),
+  bkReportPdf: (server, days, appendix = true, view = 'executive') => api._downloadBlob(`${API_BASE}/backup/report/pdf?${new URLSearchParams({ server: server || 'all', days: days || 7, appendix: appendix ? 'true' : 'false', view, ...(typeof reportAiOn === 'function' && reportAiOn() ? { ai: '1' } : {}) })}`, { method: 'GET' }, `ICO_Bao_cao_backup_${view === 'technical' ? 'ky_thuat' : 'dieu_hanh'}.pdf`),
   bkReportXlsx: (server, days) => api._downloadBlob(`${API_BASE}/backup/report/xlsx?${new URLSearchParams({ server: server || 'all', days: days || 7 })}`, { method: 'GET' }, 'ICO_Thong_ke_backup.xlsx'),
 
   getLogo: () => apiRequest('/settings/logo'),

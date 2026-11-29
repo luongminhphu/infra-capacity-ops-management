@@ -154,7 +154,10 @@ def test_demo_sync_upsert_and_api():
         th = c.put("/api/backup/thresholds", json={"rpo_hours": 30}).json()
         assert th["values"]["rpo_hours"] == 30
         pdf = c.get("/api/backup/report/pdf?days=7")
-        assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
+        assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF" and "_dieu_hanh_" in pdf.headers["content-disposition"]
+        tech = c.get("/api/backup/report/pdf?days=7&view=technical&server=nbu-test")
+        assert tech.status_code == 200 and tech.content[:4] == b"%PDF" and "_ky_thuat_" in tech.headers["content-disposition"]
+        assert c.get("/api/backup/report/pdf?view=planning").status_code == 422
         xlsx = c.get("/api/backup/report/xlsx?days=7")
         assert xlsx.status_code == 200 and xlsx.content[:2] == b"PK"
         assert c.get("/api/health").json()["app"] == "Infra Capacity Ops Management"

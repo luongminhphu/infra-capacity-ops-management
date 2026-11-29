@@ -363,18 +363,38 @@ def _fname(prefix: str, days: int, ext: str) -> str:
 @router.get("/report/pdf")
 def report_pdf(server: Optional[str] = Query(default="all"), days: int = Query(default=7, ge=1, le=90),
                appendix: bool = Query(default=True), ai: bool = Query(default=False),
+               view: str = Query(default="executive", pattern="^(executive|technical)$"),
                osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     from .. import report_backup
+    from ..backup.brief import backup_brief
+    note = ""
+    if view == "executive" and _keys(server):       # the brief reads the whole backup estate (B-C5)
+        server, note = "all", "Bản Điều hành luôn tính toàn bộ máy chủ backup"
     res = build_summary(db, server, days, osc=osc)
+    try:
+        from ..dr import service as dr_service
+        dr = dr_service.report(db, osc=osc)
+    except Exception:
+        logger.exception("DR report unavailable for the backup PDF")
+        dr = None
+    th = thresholds(db)
+    vms = _vms(db)
+    if osc.active:
+        vms = osc.filter_vms(db, vms)
+    brief = backup_brief(res, dr, osc.active, days, no_system=report_backup.vms_without_system(db, vms, th, scope_rules(db)))
     if ai:
-        from ..ai_tasks import backup_facts
         from .ai_admin import pdf_ai_box
-        pdf_ai_box(db, user, "backup", lambda: backup_facts(res))
+        if view == "executive":
+            pdf_ai_box(db, user, "backup", lambda: report_backup.backup_exec_facts(brief))
+        else:
+            from ..ai_tasks import backup_facts
+            pdf_ai_box(db, user, "backup", lambda: backup_facts(res))
     servers = [_server_public(c, db) for c in get_settings().netbackups() if not _keys(server) or c.key in _keys(server)]
-    label = " · ".join(x for x in (_scope_label(server), osc.describe(db)) if x)
-    pdf = report_backup.build_backup_pdf(res, servers, label, logo_data_url=_logo(db), appendix=appendix)
+    label = " · ".join(x for x in (_scope_label(server), osc.describe(db), note) if x)
+    pdf = report_backup.build_backup_pdf(res, servers, label, logo_data_url=_logo(db), appendix=appendix, view=view, dr=dr, brief=brief)
+    suffix = "_dieu_hanh" if view == "executive" else "_ky_thuat"
     return StreamingResponse(iter([pdf]), media_type="application/pdf",
-                             headers={"Content-Disposition": f'attachment; filename="{_fname("ICO_Bao_cao_backup", days, "pdf")}"'})
+                             headers={"Content-Disposition": f'attachment; filename="{_fname("ICO_Bao_cao_backup" + suffix, days, "pdf")}"'})
 
 
 @router.get("/report/xlsx")
