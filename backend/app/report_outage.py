@@ -1,6 +1,8 @@
 """PDF "Mô phỏng sự cố" (A4, HSC) — numbers come from outage.service.run (JSON-ready, as GET /api/outage returns it).
 
-  Trang 1 kết luận + biểu đồ + giả định → 1 Theo hệ thống → 2 Kịch bản phục hồi → 3 Phụ lục VM"""
+  Trang 1 (một tấm đầy: kết luận, biểu đồ, chuỗi đổ, giả định) → trang 2 bắt đầu bằng 1 Theo hệ thống → 2 Kịch bản phục hồi (có Gantt)
+  → 3 Phụ lục VM chảy tiếp ngay sau đó, nên mọi trang trừ trang cuối đầy (test_outage_report đo bằng pdfplumber)."""
+import textwrap
 from typing import Any, Dict, List, Tuple
 
 from .dr.rules import parse_rpo
@@ -90,7 +92,7 @@ def _note_lines(d: Dict[str, Any]) -> List[str]:
     return [HAS_ASSUMED[k].format(_vn(v)) for k, v in a.items() if v and k in HAS_ASSUMED] + list(d["assumptions"]) + list(d["warnings"])
 
 
-def timeline_svg(d: Dict[str, Any], width: int = 680, height: int = 190) -> str:
+def timeline_svg(d: Dict[str, Any], width: int = 680, height: int = 215) -> str:
     """Step chart: % of stopped VMs running again by hour; dashed marks = RTO of criticality 1 and 2."""
     total = sum(d["kpi"]["vmStates"].values())
     rto = _rto(d)
@@ -112,8 +114,9 @@ def timeline_svg(d: Dict[str, Any], width: int = 680, height: int = 190) -> str:
         out.append(f'<text x="{px(h):.1f}" y="{height - 8}" font-size="8" text-anchor="middle" fill="{COLORS["muted"]}">{h} giờ</text>')
     for crit in (1, 2):
         x = px(rto[crit])
+        end = x - l > 90                                       # label left of the line, or right of it when too close to the axis
         out.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{t}" y2="{height - b}" stroke="{COLORS["bad"]}" stroke-width="1" stroke-dasharray="4 3"/>'
-                   f'<text x="{x - 2:.1f}" y="{t + 9 + 10 * (crit - 1)}" font-size="8" text-anchor="end" fill="{COLORS["bad"]}">RTO mức {crit}: {_vn(rto[crit], 1)} giờ</text>')
+                   f'<text x="{x + (-2 if end else 3):.1f}" y="{t + 9 + 10 * (crit - 1)}" font-size="8" text-anchor="{"end" if end else "start"}" fill="{COLORS["bad"]}">RTO mức {crit}: {_vn(rto[crit], 1)} giờ</text>')
     if repair:
         x = px(repair)
         out.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{t}" y2="{height - b}" stroke="{COLORS["muted"]}" stroke-width="1" stroke-dasharray="2 3"/>'
@@ -121,6 +124,49 @@ def timeline_svg(d: Dict[str, Any], width: int = 680, height: int = 190) -> str:
     path = f"M{px(pts[0][0]):.1f},{py(pts[0][1]):.1f}" + "".join(f" H{px(x):.1f} V{py(y):.1f}" for x, y in pts[1:]) + f" H{px(xmax):.1f}"
     out.append(f'<path d="{path}" fill="none" stroke="{COLORS["primary"]}" stroke-width="2"/></svg>')
     return "".join(out)
+
+
+STATE_FILL = dict(zip(STATES, ("ok", "primary", "accent", "warn", "bad")))
+
+
+def cascade_svg(d: Dict[str, Any], width: int = 680) -> str:
+    """Target -> stopped infrastructure -> the five VM outcomes (as the web page shows the cascade)."""
+    st = d["kpi"]["vmStates"]
+    bh, gap = 24, 5
+    height = len(STATES) * (bh + gap) - gap
+
+    def box(x, w, y, h, lines, bold=False, fill=COLORS["surface"]):
+        ty = y + (h - 12 * len(lines)) / 2 + 9
+        return (f'<rect x="{x}" y="{y:.1f}" width="{w}" height="{h:.1f}" rx="4" fill="{fill}" stroke="{COLORS["border"]}"/>'
+                + "".join(f'<text x="{x + 8}" y="{ty + 12 * i:.1f}" font-size="9" font-weight="{700 if bold else 400}" fill="{COLORS["ink"]}">{esc(ln)}</text>'
+                          for i, ln in enumerate(lines)))
+
+    tgt = textwrap.wrap(target_labels(d), 26)[:9] or ["—"]
+    infra = [f"{_vn(n)} {w}" for n, w in ((len(d["deadHosts"]), "host"), (len(d["deadDatastores"]), "datastore"), (len(d["deadArrays"]), "mảng storage"),
+                                          (len(d["deadUnits"]), "storage unit")) if n] or ["Không có thiết bị ngừng"]
+    infra.append(f"{_vn(sum(st.values()))} VM ngừng")
+    mid_y = (height - 14 * len(infra) - 8) / 2
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
+           box(0, 170, (height - 12 * len(tgt) - 12) / 2, 12 * len(tgt) + 12, tgt, True),
+           box(215, 150, mid_y, 14 * len(infra) + 8, infra)]
+    cy = height / 2
+    for x1, x2 in ((170, 215), ):
+        out.append(f'<line x1="{x1}" x2="{x2}" y1="{cy}" y2="{cy}" stroke="{COLORS["muted"]}" stroke-width="1.5"/>')
+    for i, k in enumerate(STATES):
+        y = i * (bh + gap)
+        out.append(f'<line x1="365" x2="410" y1="{cy}" y2="{y + bh / 2}" stroke="{COLORS["muted"]}" stroke-width="1"/>'
+                   + box(410, width - 410, y, bh, [STATE_TEXT[k]]) + f'<rect x="410" y="{y}" width="5" height="{bh}" rx="2" fill="{COLORS[STATE_FILL[k]]}"/>'
+                   f'<text x="{width - 8}" y="{y + bh / 2 + 4}" font-size="11" font-weight="800" text-anchor="end" fill="{COLORS["ink"]}">{_vn(st[k])} VM</text>')
+    return "".join(out) + "</svg>"
+
+
+def gantt_svg(start, done, top, width: int = 110) -> str:
+    """One scenario step as a bar on a 0..top minutes track; empty string when the step has no time."""
+    if start is None or done is None or not top:
+        return "—"
+    x, w = width * start / top, max(2.0, width * (done - start) / top)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="10" viewBox="0 0 {width} 10"><rect width="{width}" height="10" rx="2" fill="{COLORS["surface2"]}"/>'
+            f'<rect x="{x:.1f}" width="{min(w, width - x):.1f}" height="10" rx="2" fill="{COLORS["primary"]}"/></svg>')
 
 
 def _pill(lv) -> str:
@@ -131,7 +177,8 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     generated = now_str()
     lv = worst("ok", *[s["level"] for s in d["systems"] if s["level"]])
     rto, rpo = _rto(d), _rpo(d)
-    tiles = [{"label": a, "value": b, "sub": c, "cls": "na"} for a, b, c in kpi_rows(d)]
+    tiles = [{"label": a, "value": b, "sub": c, "cls": "na"}
+             for a, b, c in kpi_rows(d) + [("Chạy lại toàn bộ", _vn(d["kpi"]["recoveryHours"], 1) + " giờ", "đến khi VM cuối chạy lại")]]   # 8 tiles = an even 4 x 2 grid
     notes = "".join(f"<li>{esc(x)}</li>" for x in _note_lines(d))
     params = "".join(f"<tr><td>{esc(a)}</td><td><b>{esc(b)}</b></td></tr>" for a, b in param_rows(d))
     sysrows = _table(["Hệ thống", "Mức QT", "VM", "Chạy lại sau (giờ)", "Mất dữ liệu (giờ)", "RTO / RPO mục tiêu (giờ)", "Kết luận", "Lý do",
@@ -140,9 +187,10 @@ def render_html(d: Dict[str, Any], username: str) -> str:
                        f"{_vn(rto[s['criticality'] or 3], 1)} / {_vn(rpo[s['criticality'] or 3], 1)}", _pill(s["level"]),
                        esc("; ".join(s["reasons"]) or "—"), f"{hours(s['drillRtoMin'])} giờ" if s.get("drillRtoMin") is not None else "—"]
                       for s in d["systems"]], (2, 3, 4))
-    scen = _table(["Bước", "Việc", "Mục tiêu", "Bắt đầu (giờ)", "Xong (giờ)", "Ghi chú"],
-                  [[s["step"], esc(s["task"]), esc(s["target"]), hours(s["startMin"]), hours(s["doneMin"]), esc(s["note"] or "—")]
-                   for s in d["scenario"]], (0, 3, 4))
+    top = max((s["doneMin"] or 0 for s in d["scenario"]), default=0)
+    scen = _table(["Bước", "Việc", "Mục tiêu", "Bắt đầu (giờ)", "Xong (giờ)", "Thời gian", "Ghi chú"],
+                  [[s["step"], esc(s["task"]), esc(s["target"]), hours(s["startMin"]), hours(s["doneMin"]), gantt_svg(s["startMin"], s["doneMin"], top),
+                    esc(s["note"] or "—")] for s in d["scenario"]], (0, 3, 4))
     vms = d["vms"][:VM_CAP]
     vmrows = _table(["VM", "IP", "Hệ thống", "Trạng thái", "Lý do", "Đích", "Chạy lại sau (giờ)", "Mất dữ liệu (giờ)"],
                     [[esc(v["vm"]), esc(v["ip"] or "—"), esc(v["system"] or "—"), esc(STATE_TEXT[v["state"]]), esc(v["reason"] or "—"),
@@ -167,9 +215,10 @@ def render_html(d: Dict[str, Any], username: str) -> str:
   </div>
   <div class="small-note" style="margin:6px 0;">{esc(scope_line(d))}</div>
   <div class="section"><div class="section-title">% VM đã chạy lại theo thời gian</div>{chart or empty}</div>
-  <div class="section"><div class="section-title">Giả định</div><table class="outage-params">{params}</table>
+  <div class="section"><div class="section-title">Chuỗi đổ: từ mục tiêu đến VM</div>{cascade_svg(d)}</div>
+  <div class="section breakable"><div class="section-title">Giả định</div><table class="outage-params">{params}</table>
     <ul class="outage-notes">{notes}</ul></div>
-  <div class="section breakable"><div class="section-title">1. Theo hệ thống</div>{sysrows if d['systems'] else empty}</div>
+  <div class="section breakable" style="break-before:page;margin-top:0;"><div class="section-title">1. Theo hệ thống</div>{sysrows if d['systems'] else empty}</div>
   <div class="section breakable"><div class="section-title">2. Kịch bản phục hồi</div>{scen if d['scenario'] else empty}</div>
   <div class="section breakable"><div class="section-title">3. Phụ lục VM</div>{vmrows if vms else empty}{more}</div>
 </body></html>"""

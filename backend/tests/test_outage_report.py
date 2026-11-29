@@ -68,3 +68,29 @@ def test_target_labels_and_chart_reaches_repair_time():
          "timeline": [{"minute": 0, "running": 0}, {"minute": 300, "running": 1}]}
     svg = report_outage.timeline_svg(d)
     assert "Chờ sửa: 72,0 giờ" in svg and "72 giờ" in svg                       # x axis runs past the 8 h RTO, not cut there
+
+
+def _fill(body: bytes):
+    """Share of the print area (A4, margins 18 mm top / 14 mm bottom) reached by the lowest drawn thing, per page."""
+    out = []
+    with pdfplumber.open(io.BytesIO(body)) as pdf:
+        for p in pdf.pages:
+            top, bottom = 18 * 72 / 25.4, p.height - 14 * 72 / 25.4
+            ys = [o["bottom"] for k in ("rect", "line", "curve", "char") for o in p.objects.get(k, []) if top < o["bottom"] <= bottom + 1]
+            out.append((max(ys) - top) / (bottom - top) if ys else 0)
+    return out
+
+
+def test_every_page_but_the_last_is_filled(world, admin):  # noqa: F811
+    for q in (Q, {"t": "host:vc-acc:esx-p1"}):
+        page = get(admin, **q).json()
+        fills = _fill(report_outage.build_pdf(page, "u"))
+        assert len(fills) >= 2 and all(f >= 0.85 for f in fills[:-1]), fills
+
+
+def test_cascade_and_gantt():
+    d = {"kpi": {"vmStates": {"ha": 2, "restore_local": 0, "restore_dr": 1, "wait_repair": 0, "lost": 3}}, "targets": ["site:DC"],
+         "deadHosts": ["a"], "deadDatastores": [], "deadArrays": [], "deadUnits": []}
+    svg = report_outage.cascade_svg(d)
+    assert "Site DC" in svg and "1 host" in svg and "6 VM ngừng" in svg and "3 VM" in svg
+    assert report_outage.gantt_svg(None, 5, 10) == "—" and 'width="55.0"' in report_outage.gantt_svg(0, 330, 660, 110)
