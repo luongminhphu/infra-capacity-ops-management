@@ -13,3 +13,4 @@ Mọi báo cáo PDF lấp đầy trang ≥ 85 % (người dùng 30/11): mọi tr
 | F-03 | Báo cáo nhiều trang còn thiếu sau F-02 (xcheck, VM theo hệ thống, tổng hợp tài sản, tổng kết năm, rà soát owner, OME, tóm tắt license) | F-02 | Thấp | todo |
 | F-04 | 6 báo cáo 1 trang: phóng hình / thêm hình đã có dữ liệu | F-02 | Thấp | todo |
 Backup / Sizing / Capacity: luật áp trong plan riêng của từng báo cáo.
+- F-04 deferred: report_renovation.py dùng .replace('<td>', …) thêm padding — chuyển thành tham số data_table khi chạy /simplify (quy tắc 12).
