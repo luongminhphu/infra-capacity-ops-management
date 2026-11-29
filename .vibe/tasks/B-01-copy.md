@@ -61,5 +61,5 @@ Sonnet đọc `GROUPS` / `GROUP_SHORT` / `GROUP_ACTION` và đặt chữ thườ
 
 ## 8. Rỗng (B-C8)
 - Chưa khai hệ thống / không có mức 1–2: BS-sys / BS-worm `—`, BF-sys thay bằng câu `Chưa khai hệ thống mức 1–2 — khai ở Hệ thống & Owner để theo dõi RPO, bản WORM và diễn tập.`
-- Catalog chưa đồng bộ: `Chưa đọc được danh mục bản backup — chưa đánh giá bản không xoá được.`
+- Catalog chưa đồng bộ: `Chưa đọc được danh mục bản backup — chưa đánh giá bản WORM.`
 - Không có VM: `Chưa có dữ liệu VM.` · Không có job: BH-empty · dr.report lỗi: `Chưa đọc được dữ liệu khôi phục.`
