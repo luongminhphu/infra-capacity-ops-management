@@ -1,1 +1,16 @@
 # Challenges — Diễn tập thảm hoạ ảo
+
+## Gate 1 vòng 1 (F1–F10 của Fable)
+- C-179 [Blocker] Restore không có đích, không biết backup có sống không → Accepted: người dùng chọn khai site dự phòng + storage unit → site (D4); trạng thái restore_dr / wait_repair / lost (D5).
+- C-180 [Blocker] Ngừng không xác định cho VM không phục hồi → Accepted: `repairHours`, 5 trạng thái loại trừ nhau, test cluster chết hết host.
+- C-181 [Major] VM chỉ một datastore / Proxmox UNKNOWN → Accepted v1: ghi giới hạn, dòng "không rõ datastore"; đủ datastore = Deferred (collector).
+- C-182 [Major] Tốc độ restore theo client sai → Accepted: `restoreMBps` toàn cục từ trung vị FULL ≥ 10 GB, kẹp; drill RTO đối chứng.
+- C-183 [Major] Ghép client mơ hồ / N+1 catalog → Accepted: mơ hồ không tính bảo vệ; một truy vấn theo lô.
+- C-184 [Major] Luật HA lệch evaluate_ha_headroom, HA None, host không connected, datastore cục bộ → Accepted (D2, D5).
+- C-185 [Major] Owner scope lộ số tổng, VM mồ côi → Accepted (D6).
+- C-186 [Minor] now nhảy số → Accepted: `at=`.
+- C-187 [Minor] Khoá tên / `:`, VM tắt → Accepted (D3, D5).
+- C-188 [Minor] T-45 to, đọc trùng → Accepted: tách task, nạp một lần (D7).
+- C-189 [Minor] Ba chữ "diễn tập" → Accepted: "Mô phỏng sự cố"; link từ whatif / thẻ CI (D8).
+- C-190 (Q5) RTO đạt nhưng SLA vỡ → Accepted: một cột kết luận mức xấu nhất + lý do.
+- Q3 / Q4 (tỷ lệ phủ owner + backup, phân bố MB/s thật) → Deferred: cần DB thật; trang hiện độ phủ (số VM có hệ thống / có client) ở đầu trang.
