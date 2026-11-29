@@ -46,3 +46,13 @@
 - C-209..C-212 [Minor] thứ tự mục tiêu, unknownDatastore mọi vCenter, ảnh sau `at` / kiểu backupTime, biên sổ (overcommit 0, disk 0, host standalone cluster None) → Accepted.
 - C-213 (Q1) restore sang khác nền tảng → Accepted: chỉ đích cùng `platform`. (Q2) site chết khi mọi vCenter thành viên chết (kể cả qua `vcenter:`) → Accepted.
 - C-214 [Minor] Test thiếu ca bó RAM, ht_factor ≠ 2, VM tắt, sổ chung HA → restore → Accepted.
+
+## Gate 2 T-46 (vòng 2, milestone backend)
+- C-215 [Major] Lọc owner rút ngắn hàng đợi restore; assumptions không lọc → Accepted T-46b: tách `assess` = tính thời gian từng VM trên sim đầy đủ → lọc → gom.
+- C-216 [Major] Unit trỏ site mồ côi / gom vCenter vào site → backup "sống lại" → Accepted: dịch site không còn qua vc_site, còn lại location None (giả định); `save_sites` trả warnings unit mồ côi.
+- C-217 [Major] site / vcenter / array không tồn tại → 200 → Accepted: 422.
+- C-218 [Minor] 500 từ at tràn / body sai kiểu / độ dài `t` → Accepted.
+- C-219 [Minor] 422 tiếng Anh → Accepted: thông điệp tiếng Việt.
+- C-220 [Minor] Đọc trùng (backing, sla mọi hệ thống, _images ORM) → Accepted.
+- C-221 [Minor] dead* không lọc owner → Accepted: ghi rõ là "phạm vi sự cố" (không lọc), tài liệu / UI nêu.
+- Q1 require_feature backup → Rejected: mô phỏng vẫn có ích khi tắt Backup (HA / sức chứa); UI ẩn phần backup + ghi chú. Q2 nguồn stale → Accepted: trả `dataOldestAt` + cảnh báo khi lệch > 24 giờ.
