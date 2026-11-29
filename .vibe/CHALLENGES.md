@@ -37,3 +37,12 @@
 - C-203 [Minor] `_note_units` cắt tên sau khi trừ tập → Accepted.
 - C-204 [Minor] Seed demo khác nền tảng / ghi lại thứ admin xoá → Accepted: lọc platform, site chỉ seed khi `outage_site` trống, unit chỉ khi `updated_by IS NULL`.
 - Q2 catalog > 30k ảnh / 400 ngày → Deferred (đếm trên production).
+
+## Gate 2 T-45a
+- C-205 [Major] VM trùng tên cùng vCenter → KeyError → Accepted: list theo thứ tự, khoá sắp thêm vcenterKey, mơ hồ theo instanceUuid.
+- C-206 [Major] `datastores[].hosts` không có nguồn → Accepted: đầu vào `clusters` (DatastoreState), datastore cục bộ suy từ VM chạy trên host chết, loại hostCount == 0 khỏi đích.
+- C-207 [Major] dsKey None trên vCenter chết → wait_repair → Accepted: vCenter chết = mọi datastore chết; đảo thứ tự kiểm cluster chết trước HA.
+- C-208 [Major] 9 s / 3.000 VM → Accepted: chỉ mục dựng trước vòng VM; restore point mới nhất không dựng chain, chỉ chain cho điểm được chọn.
+- C-209..C-212 [Minor] thứ tự mục tiêu, unknownDatastore mọi vCenter, ảnh sau `at` / kiểu backupTime, biên sổ (overcommit 0, disk 0, host standalone cluster None) → Accepted.
+- C-213 (Q1) restore sang khác nền tảng → Accepted: chỉ đích cùng `platform`. (Q2) site chết khi mọi vCenter thành viên chết (kể cả qua `vcenter:`) → Accepted.
+- C-214 [Minor] Test thiếu ca bó RAM, ht_factor ≠ 2, VM tắt, sổ chung HA → restore → Accepted.
