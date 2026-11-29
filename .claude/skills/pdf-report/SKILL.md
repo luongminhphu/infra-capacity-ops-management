@@ -22,7 +22,7 @@ ngắn, nêu thẳng vấn đề → quyết định đề nghị → thời đi
 
 ## Lấp đầy trang (quyết định chủ sản phẩm 30/11/2026 — mọi báo cáo PDF)
 
-- Mỗi trang (trừ trang cuối của phụ lục / danh sách) dùng **≥ 85 % chiều cao vùng in**. Đo bằng pdfplumber:
+- Mỗi trang (trừ trang cuối của phụ lục / danh sách) dùng **≥ 85 % chiều cao vùng in** — kể cả báo cáo chỉ 1 trang (chủ sản phẩm 30/11/2026). Đo bằng pdfplumber:
   y thấp nhất của nội dung trên trang so với lề dưới. Test của báo cáo phải đo cho mọi ca trong ma trận
   (ít / nhiều dữ liệu, có / không lịch sử, có / không hộp AI).
 - Lấp bằng **thông tin có ích**: phóng hình, chia lưới hai cột, kéo mục kế tiếp lên, thêm hình / bảng đã có dữ liệu.
