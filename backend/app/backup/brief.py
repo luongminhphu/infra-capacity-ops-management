@@ -33,6 +33,24 @@ CAUSE = {
 SLOT = {"sys": 0, "store_crit": 1, "cov": 2, "worm": 3, "drill": 4, "store": 5, "fail": 6, "vcsa": 7, "owner": 8}
 
 
+def _rate_level(rate: float, th: Dict[str, Any]) -> str:
+    """Job success rate level: the one rule of the tile and of the figure (B-C12)."""
+    return "ok" if rate >= (th.get("success_target_pct") or 95) else "warn" if rate >= (th.get("success_crit_pct") or 85) else "bad"
+
+
+def ratio_level(x: int, n: int) -> str:
+    """Level of "x of n systems pass": every bar, tile and figure about systems uses this one rule."""
+    return "ok" if x == n else "crit" if x == 0 else "bad"
+
+
+def _store_level(pct: float, th: Dict[str, Any]) -> str:
+    return "crit" if pct >= (th.get("storage_crit_pct") or 90.0) else "warn" if pct >= (th.get("storage_warn_pct") or 80.0) else "ok"
+
+
+def _cov_level(cov: Dict[str, Any]) -> str:
+    return "ok" if not (cov["unprotected"] or cov.get("failing")) else "bad" if (cov["pct"] or 0) < 80 else "warn"
+
+
 def _n(v, d: int = 1) -> str:
     return vn_num(v, d)
 
@@ -77,14 +95,14 @@ def _sys_card(items: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
                                  else "vượt RPO") for s in bad[:2]]
     meaning = "; ".join(parts) + (f"; còn {len(bad) - 2} hệ thống khác." if len(bad) > 2 else ".")
     hours = [s["hoursSince"] for s in bad if s["hoursSince"] is not None]
-    impact = (f"Sự cố lúc này sẽ mất tới {_n(max(hours), 0)} giờ dữ liệu của hệ thống quan trọng." if hours
-              else "Sự cố lúc này có thể mất dữ liệu của hệ thống quan trọng.")
     missing = sum(s["unprotected"] for s in bad)
+    impact = (f"Sự cố lúc này sẽ mất toàn bộ dữ liệu của {missing} VM chưa có backup." if missing else f"Sự cố lúc này sẽ mất tới {_n(max(hours), 0)} giờ dữ liệu của hệ thống quan trọng." if hours
+              else "Sự cố lúc này có thể mất dữ liệu của hệ thống quan trọng.")
     rpo = min(s["rpoHours"] for s in bad if s["rpoHours"]) if any(s["rpoHours"] for s in bad) else None
     action = ((f"Đưa {missing} VM vào lịch backup và chạy bù ngay; " if missing else "Chạy bù backup ngay; ")
               + (f"kiểm lịch để bản mới luôn trong {_n(rpo, 0)} giờ." if rpo else "kiểm lịch để bản mới luôn đạt RPO."))
-    return _card("sys", f"{len(bad)} hệ thống quan trọng chưa an toàn: {_names(bad)}", meaning, impact, action, "Trong tuần này",
-                 "cao", True, {"kind": "target", "now": len(bad), "caption": "Số hệ thống quan trọng chưa an toàn"})
+    return _card("sys", f"{len(bad)} hệ thống quan trọng chưa đạt RPO: {_names(bad)}", meaning, impact, action, "Trong tuần này",
+                 "cao", True, {"kind": "target", "now": len(bad), "nowCls": "crit", "caption": "Số hệ thống quan trọng chưa đạt RPO"})
 
 
 def _store_card(rep: Dict[str, Any], th: Dict[str, Any], gb: float) -> Optional[Dict[str, Any]]:
@@ -96,7 +114,7 @@ def _store_card(rep: Dict[str, Any], th: Dict[str, Any], gb: float) -> Optional[
     if p["usedPct"] < warn:
         return None
     used, total = p["usedTB"] + gb / 1024.0, p["totalTB"]
-    add = math.floor(max(0.0, used / (warn / 100.0) - total) * 10) / 10 + 0.1       # strictly under the warn line
+    add = math.ceil(max(0.0, used / ((warn - 0.6) / 100.0) - total) * 10 - 1e-9) / 10      # 0,6 point under the warn line: still "dưới" once rounded
     after = used / (total + add) * 100.0
     meaning = (f"Còn khoảng {p['daysToFull']} ngày trước ngưỡng đầy." if p.get("daysToFull") is not None
                else f"Đã dùng {_n(p['usedPct'], 0)}% dung lượng, quá ngưỡng cảnh báo {_n(warn, 0)}%.")
@@ -106,22 +124,28 @@ def _store_card(rep: Dict[str, Any], th: Dict[str, Any], gb: float) -> Optional[
                  "Kho đầy thì các lần backup mới sẽ lỗi hàng loạt.",
                  f"Mở rộng khoảng {_n(add, 1)} TB để về dưới {_n(warn, 0)}%{extra}, hoặc rút ngắn thời gian giữ bản cũ.",
                  "Quý này", "cao" if crit_level else "tb", True,
-                 {"kind": "computed", "rows": [{"label": "Kho đã dùng", "now": round(p["usedPct"], 1), "after": round(after, 1)}],
+                 {"kind": "computed", "mark": warn, "markLabel": f"ngưỡng cảnh báo {_n(warn, 0)}%",
+                  "rows": [{"label": "Kho đã dùng", "now": round(p["usedPct"], 1), "after": round(after, 1),
+                            "nowCls": _store_level(p["usedPct"], th), "afterCls": _store_level(after, th)}],
                   "caption": f"Thêm {_n(add, 1)} TB, tính cả {_n(gb, 0)} GB VM chưa có backup", "addTB": round(add, 1)}, scope_all=True)
     return card
 
 
 def _cov_card(cov: Dict[str, Any], days: int) -> Optional[Dict[str, Any]]:
-    n = cov.get("unprotected") or 0
+    u, f = cov.get("unprotected") or 0, cov.get("failing") or 0          # B-C10: a VM whose jobs fail has no usable backup either
+    n = u + f
     if not cov.get("available") or not cov.get("total") or not n:
         return None
-    gb = sum(v.get("diskGB") or 0 for v in cov.get("unprotectedVms") or [])
-    return _card("cov", f"{n} VM đang chạy chưa có backup",
-                 f"Độ phủ hiện {_n(cov['pct'], 0)}%; {n} VM ({_n(gb, 0)} GB) chưa nằm trong lịch backup.",
-                 "Mất các VM này là mất hẳn dữ liệu.",
-                 "Chủ hệ thống xác nhận VM cần backup trong 2 tuần; đội hạ tầng thêm vào lịch.", "Trong 1 tháng",
-                 "cao" if (cov.get("pct") or 0) < 80 else "tb", True,
-                 {"kind": "computed", "better": "high", "target": 100, "rows": [{"label": "VM được bảo vệ", "now": cov["pct"], "after": 100.0}],
+    gb = sum(v.get("diskGB") or 0 for v in (cov.get("unprotectedVms") or []) + (cov.get("failingVms") or []))
+    title = f"{n} VM đang chạy chưa có bản backup dùng được: {u} chưa có lịch, {f} đang lỗi" if f else f"{n} VM đang chạy chưa có backup"
+    meaning = (f"Độ phủ hiện {_n(cov['pct'], 0)}%; {u} VM ({_n(gb, 0)} GB) chưa nằm trong lịch backup"
+               + (f", {f} VM có job nhưng chưa backup thành công trong {days} ngày." if f else "."))
+    return _card("cov", title, meaning,
+                 "Mất các VM này thì không còn bản backup mới để khôi phục." if f else "Mất các VM này là mất hẳn dữ liệu.",
+                 "Chủ hệ thống xác nhận VM cần backup trong 2 tuần; đội hạ tầng thêm vào lịch." + (f" Đội backup xử lý lỗi của {f} VM đang lỗi." if f else ""),
+                 "Trong 1 tháng", "cao" if (cov.get("pct") or 0) < 80 else "tb", True,
+                 {"kind": "computed", "better": "high", "target": 100,
+                  "rows": [{"label": "VM được bảo vệ", "now": cov["pct"], "after": 100.0, "nowCls": _cov_level(cov), "afterCls": "ok"}],
                   "caption": "Tỷ lệ VM đang chạy có backup trong phạm vi cần backup"})
 
 
@@ -135,7 +159,7 @@ def _worm_card(items: List[Dict[str, Any]], has_worm: bool) -> Optional[Dict[str
                  (f"Cấu hình sao bản backup sang kho WORM cho {len(bad)} hệ thống." if has_worm
                   else "Đầu tư kho lưu trữ WORM cho hệ thống mức 1–2."),
                  "Quý này", "thap" if has_worm else "tb", not has_worm,
-                 {"kind": "target", "now": len(bad), "caption": "Số hệ thống quan trọng chưa có bản WORM"})
+                 {"kind": "target", "now": len(bad), "nowCls": "warn" if has_worm else "bad", "caption": "Số hệ thống quan trọng chưa có bản WORM"})
 
 
 def _drill_card(items: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -145,10 +169,10 @@ def _drill_card(items: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     return _card("drill", f"{len(bad)} hệ thống quan trọng quá hạn diễn tập khôi phục",
                  "Lần diễn tập gần nhất quá 12 tháng hoặc chưa có.", "Chưa chứng minh được khôi phục kịp khi có sự cố.",
                  f"Lên lịch diễn tập khôi phục cho {_names(bad)} trong quý này, ghi kết quả vào ICO.", "Quý này", "tb", False,
-                 {"kind": "target", "now": len(bad), "caption": "Số hệ thống quan trọng quá hạn diễn tập"})
+                 {"kind": "target", "now": len(bad), "nowCls": "warn", "caption": "Số hệ thống quan trọng quá hạn diễn tập"})
 
 
-def _fail_card(rep: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def _fail_card(rep: Dict[str, Any], th: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     groups = rep.get("failureGroups") or []
     total = sum(g["count"] for g in groups)
     rate = (rep.get("kpis") or {}).get("successRate")
@@ -158,11 +182,13 @@ def _fail_card(rep: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     cause, action = CAUSE.get(g["group"], CAUSE["other"])
     share = g["count"] * 100.0 / total
     now = round(rate, 1)
+    after = round(now + (100.0 - now) * g["count"] / total, 1)
     return _card("fail", f"Lỗi lặp lại: {cause.lower()} ({g['count']} lần, {g['clientCount']} máy)",
                  f"{cause} chiếm {_n(share, 0)}% số lần lỗi.", "Các máy này có thể không có bản backup mới.", action + ".",
                  "2–4 tuần", "thap", False,
                  {"kind": "computed", "better": "high", "target": 100,
-                  "rows": [{"label": "Job thành công", "now": now, "after": round(now + (100.0 - now) * g["count"] / total, 1)}],
+                  "rows": [{"label": "Job thành công", "now": now, "after": after, "nowCls": _rate_level(now, th), "afterCls": _rate_level(after, th),
+                            "afterLabel": "Tối đa"}],
                   "caption": "Tỷ lệ job thành công, tối đa nếu hết nhóm lỗi này"}, scope_all=True)
 
 
@@ -187,10 +213,11 @@ def _stat(key: str, label: str, value: Optional[str], sub: str, period: str, lev
 
 
 def backup_brief(rep: Dict[str, Any], dr: Optional[Dict[str, Any]], osc_active: bool = False, days: Optional[int] = None,
-                 has_worm: Optional[bool] = None, no_system: Optional[int] = None) -> Dict[str, Any]:
+                 has_worm: Optional[bool] = None, no_system: Optional[int] = None, with_dr: bool = True) -> Dict[str, Any]:
     """rep = backup.service.build_summary (already Owner-filtered when osc_active), dr = dr.service.report (None = unreadable).
     has_worm: a WORM store exists (default: some system has an immutable copy). no_system: VMs of no system (default: coverage
-    total - VMs of the systems in `dr`, which over-states the share of VMs with a system when systems hold powered-off VMs)."""
+    total - VMs of the systems in `dr`, which over-states the share of VMs with a system when systems hold powered-off VMs).
+    with_dr False: the caller never read DR data (not the same as a failed read, `dr` None): no system tiles, no reason about DR."""
     th, k, cov = rep.get("thresholds") or {}, rep.get("kpis") or {}, rep.get("coverage") or {}
     days = days or (rep.get("period") or {}).get("days") or 7
     cov_ok = bool(cov.get("available") and cov.get("total"))
@@ -201,7 +228,8 @@ def backup_brief(rep: Dict[str, Any], dr: Optional[Dict[str, Any]], osc_active: 
 
     reasons: List[str] = []
     if dr is None:
-        reasons.append(NO_DR_TEXT)
+        if with_dr:
+            reasons.append(NO_DR_TEXT)
     elif not catalog:
         reasons.append(NO_CATALOG_TEXT)
     elif not items:
@@ -211,7 +239,7 @@ def backup_brief(rep: Dict[str, Any], dr: Optional[Dict[str, Any]], osc_active: 
     no_jobs = not k.get("jobs")
 
     cards = [c for c in (_sys_card(items), _store_card(rep, th, sum(v.get("diskGB") or 0 for v in cov.get("unprotectedVms") or [])),
-                         _cov_card(cov, days), _worm_card(items, has_worm), _drill_card(items), _fail_card(rep), _vcsa_card(dr)) if c]
+                         _cov_card(cov, days), _worm_card(items, has_worm), _drill_card(items), _fail_card(rep, th), _vcsa_card(dr)) if c]
     if cov_ok and dr is not None:
         in_sys = sum(s.get("vms") or 0 for s in dr.get("systems") or [])
         ns = no_system if no_system is not None else max(0, cov["total"] - in_sys)
@@ -231,7 +259,7 @@ def backup_brief(rep: Dict[str, Any], dr: Optional[Dict[str, Any]], osc_active: 
     elif any(c["key"] == "sys" for c in cards):
         level, headline = "crit", "Có hệ thống quan trọng chưa được bảo vệ đủ. Cần quyết định ngay trong tháng này."
     elif n_big:
-        level, headline = "bad", f"Backup đang chạy, nhưng còn {n_big} việc lớn cần xử lý để dữ liệu an toàn."
+        level, headline = "bad", f"Backup đang chạy, nhưng còn {n_big} việc lớn cần xử lý để dữ liệu được bảo vệ đủ."
     elif cards:
         level, headline = "warn", "Backup ổn định, còn vài điểm cần theo dõi."
     else:
@@ -243,24 +271,27 @@ def backup_brief(rep: Dict[str, Any], dr: Optional[Dict[str, Any]], osc_active: 
     n = len(items)
     counts = {"rpoOk": sum(s["rpoOk"] for s in items), "worm": sum(s["worm"] for s in items),
               "drill": sum(s["drillOk"] for s in items), "n": n}
-    sys_empty = None if n else (NO_DR_TEXT if dr is None else NO_CATALOG_TEXT if not catalog else NO_SYSTEMS_TEXT)
+    sys_empty = None if n or not with_dr else (NO_DR_TEXT if dr is None else NO_CATALOG_TEXT if not catalog else NO_SYSTEMS_TEXT)
+    sys_sub = {NO_DR_TEXT: "chưa đọc được dữ liệu khôi phục", NO_CATALOG_TEXT: "chưa đọc được danh mục backup", None: ""}.get(sys_empty, "chưa khai hệ thống mức 1–2")
     ratio = lambda x: f"{x}/{n}" if n else None                                           # noqa: E731
     now_txt, past = "hiện tại", f"{days} ngày qua"
     stats = [
         _stat("cov", "VM được bảo vệ", f"{_n(cov['pct'], 0)}%" if cov_ok else None,
-              f"{cov['protected']}/{cov['total']} VM đang chạy có backup trong {th.get('coverage_days') or 7} ngày" if cov_ok else NO_VM_TEXT,
-              now_txt, None if not cov_ok else "ok" if not cov["unprotected"] else "bad" if (cov["pct"] or 0) < 80 else "warn"),
+              f"{cov['protected']}/{cov['total']} VM đang chạy có backup trong {th.get('coverage_days') or 7} ngày"
+              + (f" · {cov['failing']} đang lỗi" if cov.get("failing") else "") if cov_ok else NO_VM_TEXT,
+              now_txt, _cov_level(cov) if cov_ok else None),
         _stat("sys", "Hệ thống quan trọng đạt RPO", ratio(counts["rpoOk"]),
-              "mức 1–2: đủ backup, đạt RPO" if n else "chưa khai hệ thống mức 1–2", now_txt,
-              None if not n else "ok" if counts["rpoOk"] == n else "crit" if any(s["level"] == "crit" for s in items) else "bad"),
+              "mức 1–2: đủ backup, đạt RPO" if n else sys_sub, now_txt,
+              ratio_level(counts["rpoOk"], n) if n else None),
         _stat("worm", "Có bản WORM", f"{counts['worm']}/{n} hệ thống" if n else None,
-              "chống mã độc tống tiền" if n else "chưa khai hệ thống mức 1–2", now_txt,
-              None if not n else "ok" if counts["worm"] == n else "bad"),
+              "chống mã độc tống tiền" if n else sys_sub, now_txt,
+              ratio_level(counts["worm"], n) if n else None),
         _stat("ok", "Job thành công", f"{_n(k['successRate'], 1)}%" if k.get("successRate") is not None else None,
               f"{days} ngày qua · {k.get('jobs') or 0} job", past,
-              None if k.get("successRate") is None else "ok" if k["successRate"] >= (th.get("success_target_pct") or 95)
-              else "warn" if k["successRate"] >= (th.get("success_crit_pct") or 85) else "bad", scope_all=osc_active),
+              None if k.get("successRate") is None else _rate_level(k["successRate"], th), scope_all=osc_active),
     ]
+    if not with_dr:
+        stats = [x for x in stats if x["key"] not in ("sys", "worm")]
 
     daily = [{"date": d["date"], "pct": round((d["success"] + d["partial"]) * 100.0 / t, 1)}
              for d in rep.get("daily") or [] if (t := d["success"] + d["partial"] + d["failed"])]
@@ -280,9 +311,9 @@ def backup_brief(rep: Dict[str, Any], dr: Optional[Dict[str, Any]], osc_active: 
         "level": level, "headline": headline, "decisionLine": decision_line, "stats": stats,
         "vmFigure": {"total": cov.get("total") if cov_ok else None, "protected": cov.get("protected") if cov_ok else None,
                      "failing": cov.get("failing") if cov_ok else None, "unprotected": cov.get("unprotected") if cov_ok else None,
-                     "noSystem": ns},
+                     "noSystem": ns, "days": th.get("coverage_days") or 7},
         "systems": {"items": sorted(items, key=lambda s: (LEVEL_RANK[s["level"]], s["name"])),
-                    "counts": counts, "empty": sys_empty},
+                    "counts": counts, "empty": sys_empty, "read": with_dr},
         "copyRate": k.get("copyRate"), "trend": daily if len(daily) >= 3 else [],
         "proposals": shown, "allProposals": cards, "moreCount": more, "scopeAllLabel": SCOPE_ALL if osc_active else None,
         "details": {"byCluster": sorted(cov.get("byCluster") or [], key=lambda c: (c.get("pct") is None, c.get("pct") or 0)) if cov_ok else [],

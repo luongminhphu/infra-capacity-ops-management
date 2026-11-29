@@ -23,7 +23,7 @@ from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
 from ..timeutil import iso_tree, to_iso_utc
 
-from ..backup.service import _csv_days, _keys, _vms, build_summary, schedule_rules, scope_rules, thresholds  # noqa: F401,E402
+from ..backup.service import _csv_days, _keys, build_summary, schedule_rules, scope_rules, thresholds  # noqa: F401,E402
 from ..features import require_feature
 logger = logging.getLogger("vco.routers.backup")
 router = APIRouter(prefix="/api/backup", tags=["backup"], dependencies=[Depends(require_feature("backup"))])
@@ -367,25 +367,24 @@ def report_pdf(server: Optional[str] = Query(default="all"), days: int = Query(d
                osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     from .. import report_backup
     from ..backup.brief import backup_brief
+    from ..backup.service import build_summary_inputs
     note = ""
     if view == "executive" and _keys(server):       # the brief reads the whole backup estate (B-C5)
         server, note = "all", "Bản Điều hành luôn tính toàn bộ máy chủ backup"
-    res = build_summary(db, server, days, osc=osc)
+    elif _keys(server):
+        note = "Độ phủ VM chỉ tính job của máy chủ backup đã chọn"
+    res, inp = build_summary_inputs(db, server, days, osc=osc)
     try:
         from ..dr import service as dr_service
-        dr = dr_service.report(db, osc=osc)
+        dr = dr_service.report(db, osc=osc, th=inp.th, members=inp.members)
     except Exception:
         logger.exception("DR report unavailable for the backup PDF")
         dr = None
-    th = thresholds(db)
-    vms = _vms(db)
-    if osc.active:
-        vms = osc.filter_vms(db, vms)
-    brief = backup_brief(res, dr, osc.active, days, no_system=report_backup.vms_without_system(db, vms, th, scope_rules(db)))
+    brief = backup_brief(res, dr, osc.active, days, no_system=report_backup.vms_without_system(db, inp.vms, inp.th, inp.scope))
     if ai:
         from .ai_admin import pdf_ai_box
         if view == "executive":
-            pdf_ai_box(db, user, "backup", lambda: report_backup.backup_exec_facts(brief))
+            pdf_ai_box(db, user, "executive", lambda: report_backup.backup_exec_facts(brief))
         else:
             from ..ai_tasks import backup_facts
             pdf_ai_box(db, user, "backup", lambda: backup_facts(res))

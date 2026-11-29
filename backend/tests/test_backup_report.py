@@ -164,7 +164,7 @@ def test_proposal_cards_and_as_is_to_be_numbers():
         assert c["title"].split(":")[0][:30] in p2.replace("\n", " ")
     assert "Còn " in p2 and "đề xuất ở bản Kỹ thuật" in p2 and "Ý kiến" in p2
     cov = next(c for c in brief["proposals"] if c["key"] == "cov")
-    assert cov["visual"]["rows"][0] == {"label": "VM được bảo vệ", "now": rep["coverage"]["pct"], "after": 100.0}
+    assert cov["visual"]["rows"][0] == {"label": "VM được bảo vệ", "now": rep["coverage"]["pct"], "after": 100.0, "nowCls": "warn", "afterCls": "ok"}
     assert f'{rb.vn(rep["coverage"]["pct"], 0)}%' in p2 and "100%" in p2 and "mục tiêu" in p2
     assert rp.svg_as_is_to_be(cov["visual"]).count("<svg") == 1
 
@@ -176,7 +176,7 @@ def test_approve_all_tile_with_computed_before_after():
     blk = rb._approve_block(brief)
     assert blk is not None
     html = blk.draw(0.0)
-    assert "Nếu làm tất cả đề xuất" in html and f"độ phủ {pct}% → 100%" in html and "hệ thống an toàn 1/2 → 2/2" in html
+    assert "Nếu làm tất cả đề xuất" in html and f"độ phủ {pct}% → 100%" in html and "hệ thống đạt RPO 1/2 → 2/2" in html
     assert rb._approve_block(backup_brief(_rep(unprot=0, failures=0), _dr(_sys(1)))) is None
 
 
@@ -205,9 +205,10 @@ def test_names_are_escaped_and_vms_have_ip():
 
 
 def test_flow_and_bars_helpers():
-    v = {"total": 250, "protected": 210, "failing": 4, "unprotected": 36, "noSystem": 10}
+    v = {"total": 250, "protected": 210, "failing": 4, "unprotected": 36, "noSystem": 10, "days": 14}
     svg = rb._svg_flow(v, "warn")
-    assert ">250<" in svg and ">210<" in svg and ">36<" in svg and "THEO DÕI" in svg and "lỗi gần đây 4" in svg
+    assert ">250<" in svg and ">210<" in svg and ">40<" in svg and "THEO DÕI" in svg and "36 chưa có lịch · 4 đang lỗi" in svg
+    assert "Có backup trong 14 ngày" in svg
     bars = rb._svg_system_bars({"n": 3, "rpoOk": 1, "worm": 3, "drill": 0})
     assert "1/3" in bars and "3/3" in bars and "0/3" in bars and "AN TOÀN" in bars and "VƯỢT NGƯỠNG" in bars
 
@@ -379,3 +380,107 @@ def test_trend_scale_follows_the_data_and_the_target_label_stays_clear_of_the_la
     lab = re.search(r'<text x="([\d.]+)" y="[\d.]+" text-anchor="(\w+)"[^>]*>Mục tiêu 95%', scaled)
     assert lab and lab.group(2) == "start" and float(lab.group(1)) < 60                      # at the left end, not on the value tag of the last point
     assert 'text-anchor="end" font-size="6.8" font-weight="700" fill="#' in default and re.search(r'text-anchor="end"[^>]*>Mục tiêu 95%', default)
+
+
+# ---------------------------------------------------------------------------
+# B-06 (Gate 2)
+# ---------------------------------------------------------------------------
+def _sheets(html):
+    return re.split(r'<div class="sheet sheet-\d">', html)[1:]
+
+
+def test_failing_and_unprotected_vms_show_both_numbers_on_sheet_1():                      # B-C10
+    rep = _rep(unprot=5)
+    c = rep["coverage"]
+    c["failing"], c["protected"], c["total"] = 12, 83, 100
+    c["pct"], c["byCluster"] = 83.0, []
+    brief, html, _pdf = _render(rep, _dr(_sys(1)))
+    s1 = _sheets(html)[0]
+    assert ">17<" in s1 and "5 chưa có lịch · 12 đang lỗi" in s1 and "Chưa có bản dùng được" in s1
+    assert "17 VM đang chạy chưa có bản backup dùng được" in _sheets(html)[1]
+
+
+def test_store_stays_on_sheet_3_when_30_clusters_and_6_critical_pools_compete():         # B-C11
+    brief, html, _pdf, text = _matrix_pdfs()["500 clients / 30 clusters"]
+    assert len(brief["details"]["storage"]) == 6 and "Kho lưu trữ backup" in _sheets(html)[2]
+    assert "msdp-pool-01" in text[2] and "msdp-pool-06" in text[2]                         # all six rows, not cut away
+    for title in ("Nguyên nhân lỗi", "Độ phủ theo cụm"):
+        assert title in _sheets(html)[2]
+
+
+def test_place_must_cuts_rows_in_priority_order():                                       # B-C11
+    b = backup_brief(_rep(n_clusters=30, unprot=60, pools=6, failures=6, clients=40), _dr(), no_system=0)
+    pool = [rb._must(rb._storage_block, b, 6), rb._must(rb._cause_block, b, 6), rb._must(rb._task_block, b, 10), rb._must(rb._cluster_block, b, 10)]
+    room = pool[0].nat + pool[1].nat + 30.0                                                # the first two whole, 30 mm for the rest
+    placed = rb._place_must(pool, room)
+    assert pool == [] and 2 <= len(placed) <= 4 and placed[0].limit == 6 and placed[1].limit == 6
+    assert sum(x.nat for x in placed) <= room and all(x.limit <= o for x, o in zip(placed[2:], (10, 10)))
+
+
+def test_seven_systems_four_rpo_none_with_worm_read_the_same_on_every_page():            # B-C13
+    systems = [_sys(i, prot=6 if i < 4 else 3, imm=0, name=f"HT {i}") for i in range(7)]
+    brief, html, pdf = _render(_rep(), _dr(*systems))
+    s1, s2, _s3 = _sheets(html)
+    assert brief["systems"]["counts"] == {"rpoOk": 4, "worm": 0, "drill": 7, "n": 7}
+    assert "hệ thống đạt RPO 4/7 → 7/7" in s2 and "bản WORM 0/7 → 7/7" in s2 and "Mục tiêu" in s2
+    assert "an toàn" not in "".join(_sheets(html))                                        # only the status word AN TOÀN (upper case) is left
+    assert "4/7" in s1 and "0/7" in s1
+
+
+def test_vm_figure_says_the_coverage_days():                                             # B-C16
+    rep = _rep()
+    rep["thresholds"]["coverage_days"] = 14
+    brief, html, _pdf = _render(rep, _dr(_sys(1)))
+    assert "Có backup trong 14 ngày" in _sheets(html)[0] and "Có backup trong 7 ngày" not in html
+
+
+def test_80_character_system_names_keep_exactly_three_pages():                           # B-C15
+    big = ai_tasks.box_html({"headline": "Tổng kết ngắn", "points": [{"level": "ok", "text": "Một ý " * 12}] * 5, "decisions": ["Duyệt việc " * 6] * 4})
+    for name in ("Hệ thống " + "x" * 71, "Hệ thống thanh toán liên ngân hàng xuyên biên giới khu vực miền Nam số " + "1" * 9):
+        assert len(name) == 80
+        systems = [_sys(i, prot=3, imm=0, drill="bad", name=f"{name[:-2]}{i:02d}") for i in range(12)]
+        rep = _rep(n_clusters=6, unprot=10, pools=3, failures=3, clients=10)
+        rep["coverage"]["byCluster"][0]["cluster"] = "CL-" + "y" * 60
+        for box in (None, big):                                                            # the AI box takes room of sheet 1: 4 pages before the fix
+            brief, html, pdf = _render(rep, _dr(*systems), box=box)
+            fills = page_fill(pdf)
+            assert len(fills) == 3 and min(fills) >= 0.5, (name[:12], bool(box), fills)
+            assert name.split()[1][:5] in _text(pdf)[0]
+    rp.AI_BOX.set(None)
+
+
+def test_scope_label_on_job_figures_and_in_the_facts_when_owner_filtered():               # B-C18
+    brief, html, _pdf = _render(_rep(), _dr(*_bad_systems(2)), osc=True)
+    assert "toàn hệ thống backup" in html and "Tỷ lệ job thành công theo ngày (toàn hệ thống backup)" in html
+    f = rb.backup_exec_facts(brief)
+    assert f["pham_vi_toan_he_thong"] == "toàn hệ thống backup" and f["chi_so"][3]["toan_he_thong"] is True
+    assert rb.backup_exec_facts(backup_brief(_rep(), _dr(*_bad_systems(2))))["pham_vi_toan_he_thong"] is None
+
+
+def test_filler_blocks_do_not_repeat_the_day_chart_or_the_system_table():                # B-C20
+    brief, html, _pdf = _render(_rep(), _dr(*_bad_systems(2)))
+    joined = "".join(_sheets(html))
+    assert joined.count("Tỷ lệ job thành công theo ngày") + joined.count("Số job theo ngày") == 1
+    assert "Hệ thống quan trọng — chi tiết" not in joined                                  # sheet 1 cut nothing
+
+
+def test_storage_days_text_has_no_tilde_and_store_after_is_under_the_warn_line_when_printed():   # B-C20
+    brief, html, _pdf = _render(_rep(pools=2), _dr(*_bad_systems(1)))
+    assert "~" not in "".join(_sheets(html)) and "còn khoảng" in html or "tới ngưỡng đầy" in html
+    card = next(c for c in brief["allProposals"] if c["key"] in ("store", "store_crit"))
+    assert round(card["visual"]["rows"][0]["after"]) < 80
+
+
+def test_technical_without_dr_argument_drops_the_dr_section_and_with_it_keeps_it():      # B-C14
+    rep = _demo_rep(20)
+    no_arg = rb.render_backup_technical_html(backup_brief(rep, None, with_dr=False), rep, None, "x")
+    assert "Khôi phục &amp; DR" not in no_arg and NO_DR not in no_arg
+    failed = rb.render_backup_technical_html(backup_brief(rep, None), rep, None, "x")
+    assert NO_DR in failed
+    real = rb.render_backup_technical_html(backup_brief(rep, _dr(_sys(1))), rep, _dr(_sys(1)), "x")
+    assert "Khôi phục &amp; DR" in real and NO_DR not in real and "He thong 1" in real
+    pdf = rb.build_backup_pdf(rep, [], "x")                                                 # signature of older callers
+    assert pdf[:4] == b"%PDF"
+
+
+NO_DR = "Chưa đọc được dữ liệu khôi phục"

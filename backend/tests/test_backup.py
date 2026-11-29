@@ -687,3 +687,34 @@ def test_demo_clients_match_vms_before_first_vcenter_sync(monkeypatch):
     names = collector._known_vm_names(None, SimpleNamespace(vcenters=lambda: [cfg]))
     assert names == [v["vm"] for v in vc_demo.collect_inventory(cfg)[1]] and len(names) > 50
     assert collector._known_vm_names(None, None) == []          # DR catalog path: no settings, no fallback
+
+
+def test_report_pdf_reads_inventory_thresholds_and_scope_once_per_view():
+    """B-C17: the router reuses what `build_summary_inputs` read (inventory, thresholds, scope rules) for the DR report and the brief.
+    The inventory is read twice (backup inputs + system members) instead of four times; queries of one request on the demo data: executive
+    29 -> 25, technical 28 -> 24 (before / after)."""
+    from unittest import mock
+    from fastapi.testclient import TestClient
+    from sqlalchemy import event
+    from app import data_access
+    from app.backup import service as backup_service
+    from app.database import engine, ensure_schema
+    from app.main import app
+    ensure_schema()
+    with TestClient(app) as c:
+        assert c.post("/api/auth/login", json={"username": "admin", "password": "Admin12345!"}).status_code == 200
+        assert c.post("/api/backup/servers/nbu-test/sync").json()["ok"]
+        for view, ceiling in (("executive", 25), ("technical", 24)):
+            n = []
+            listener = lambda *_a: n.append(1)                                                 # noqa: E731
+            with mock.patch.object(data_access, "get_latest_combined", wraps=data_access.get_latest_combined) as inv, \
+                    mock.patch.object(backup_service, "thresholds", wraps=backup_service.thresholds) as th, \
+                    mock.patch.object(backup_service, "scope_rules", wraps=backup_service.scope_rules) as sc:
+                event.listen(engine, "before_cursor_execute", listener)
+                try:
+                    r = c.get(f"/api/backup/report/pdf?days=7&view={view}")
+                finally:
+                    event.remove(engine, "before_cursor_execute", listener)
+            assert r.status_code == 200 and r.content[:4] == b"%PDF"
+            assert (inv.call_count, th.call_count, sc.call_count) == (2, 1, 1), (view, inv.call_count, th.call_count, sc.call_count)
+            assert len(n) <= ceiling, (view, len(n))

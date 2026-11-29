@@ -1998,31 +1998,34 @@ def svg_as_is_to_be(visual: Optional[Dict[str, Any]], width: int = 260, bar_h: i
     `labels` (or `visual["labels"]`) = the two bar names, default 'Hiện tại' / 'Sau khi thực hiện' ('Mục tiêu' for kind target).
     `unit` (or `visual["unit"]`) for kind computed: '%' (default, above) or a quantity — 'core', 'host', 'đ' (money text), anything else
     is printed after the number: bars on one scale up to the larger value, no 100 % mark; 'Hiện tại' = THEO DÕI, the other bar AN TOÀN
-    when it improves (lower, or higher with better 'high'), THEO DÕI when equal, VƯỢT NGƯỠNG when worse."""
+    when it improves (lower, or higher with better 'high'), THEO DÕI when equal, VƯỢT NGƯỠNG when worse.
+    Optional, default unchanged: a row's `nowCls` / `afterCls` fix the level of its bars (callers with their own thresholds), `afterLabel`
+    renames its second bar, `visual["mark"]` / `["markLabel"]` move the line of a low-is-better figure (default 100, 'giới hạn 100%'),
+    `visual["nowCls"]` is the level of the 'Hiện tại' bar of a target figure (default VƯỢT NGƯỠNG)."""
     kind = (visual or {}).get("kind")
     high = (visual or {}).get("better", better) == "high"
     labels = labels or (visual or {}).get("labels")
     unit = unit or (visual or {}).get("unit") or "%"
     qty = False
     if kind == "target" and _finite(visual.get("now")) and visual["now"] > 0:
-        rows, names, fmt, limit = [("", visual["now"], 0)], labels or ("Hiện tại", "Mục tiêu"), fmt_int, False
+        rows, names, fmt, limit = [("", visual["now"], 0, visual.get("nowCls"), None, None)], labels or ("Hiện tại", "Mục tiêu"), fmt_int, False
         scale = float(visual["now"])
     elif kind == "computed" and visual.get("rows"):
-        rows = [(r.get("label") or "", r["now"], r["after"]) for r in visual["rows"]]
+        rows = [(r.get("label") or "", r["now"], r["after"], r.get("nowCls"), r.get("afterCls"), r.get("afterLabel")) for r in visual["rows"]]
         names = labels or ("Hiện tại", "Sau khi thực hiện")
         if unit == "%":
             fmt, limit = (lambda v: fmt_pct(v, 0)), True
-            scale = 100.0 if high else max(120.0, *(max(n, a) for _l, n, a in rows))
+            scale = 100.0 if high else max(120.0, *(max(r[1], r[2]) for r in rows))
         else:
             from .sizing import money_txt
             fmt = money_txt if unit == "đ" else (lambda v: f"{fmt_int(v)} {unit}")
             limit, qty = False, True
-            scale = float(max(max(n, a) for _l, n, a in rows))
+            scale = float(max(max(r[1], r[2]) for r in rows))
             if scale <= 0:
                 return ""
     else:
         return ""
-    goal = float(visual.get("target") or 100) if high else 100.0
+    goal = float(visual.get("target") or 100) if high else float(visual.get("mark") or 100)
     pad_l, pad_r = 66, 94
     plot_w = width - pad_l - pad_r
     x_of = lambda v: pad_l + max(0.0, v) / scale * plot_w                     # noqa: E731
@@ -2033,14 +2036,16 @@ def svg_as_is_to_be(visual: Optional[Dict[str, Any]], width: int = 260, bar_h: i
     if limit:
         p.append(f'<line x1="{x_of(goal):.1f}" y1="0" x2="{x_of(goal):.1f}" y2="{height - 8}" stroke="{COLORS["ink"]}" stroke-width="1.4"/>'
                  f'<text x="{x_of(goal):.1f}" y="{height - 1}" text-anchor="middle" font-size="6.8" font-weight="700" fill="{COLORS["ink"]}">'
-                 f'{"mục tiêu" if high else "giới hạn 100%"}</text>')
-    for i, (label, now, after) in enumerate(rows):
+                 f'{"mục tiêu" if high else esc(visual.get("markLabel") or "giới hạn 100%")}</text>')
+    for i, (label, now, after, now_cls, after_cls, after_name) in enumerate(rows):
         y0 = i * block
         if label:
             p.append(f'<text x="0" y="{y0 + 8}" font-size="7.6" font-weight="700" fill="{COLORS["ink"]}">{esc(label)}</text>')
-        for j, (name, v) in enumerate(zip(names, (now, after))):
+        for j, (name, v) in enumerate(zip((names[0], after_name or names[1]), (now, after))):
             y = y0 + lh + j * (bar_h + 3)
-            if qty:
+            if (now_cls, after_cls)[j]:                 # level fixed by the caller (same thresholds as its tiles)
+                cls = (now_cls, after_cls)[j]
+            elif qty:
                 better_v = after > now if high else after < now
                 cls = "warn" if j == 0 or after == now else "ok" if better_v else "crit"
             elif not limit:

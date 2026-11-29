@@ -168,13 +168,14 @@ def test_budget_and_backup_pdf_accept_ai_flag(app_, admin):
 
 
 def test_backup_executive_pdf_ai_facts_come_from_the_brief(app_, admin, monkeypatch):
-    seen = {}
-    monkeypatch.setattr(ai_tasks, "summarize", lambda db, user, task, audience, facts: seen.update(facts) or None)
+    seen, audiences = {}, []
+    monkeypatch.setattr(ai_tasks, "summarize", lambda db, user, task, audience, facts: audiences.append(audience) or seen.update(facts) or None)
     assert admin.get("/api/backup/report/pdf?ai=1&view=executive").status_code == 200
-    assert "de_xuat" in seen and "phat_hien" not in seen
+    assert "de_xuat" in seen and "phat_hien" not in seen and "pham_vi_toan_he_thong" in seen
     seen.clear()
     assert admin.get("/api/backup/report/pdf?ai=1&view=technical").status_code == 200
     assert "phat_hien" in seen and "de_xuat" not in seen
+    assert audiences == ["executive", "backup"]                         # B-C20: leadership reads the Executive view
 
 
 def test_usage_counted_when_refused(app_, admin, monkeypatch):
