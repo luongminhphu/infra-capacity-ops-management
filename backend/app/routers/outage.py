@@ -6,6 +6,7 @@ from fastapi import APIRouter, Body, Depends, Query
 from sqlalchemy.orm import Session
 
 from ..database import get_db
+from ..downloads import attachment, stamp
 from ..models import User
 from ..outage import service
 from ..scope import OwnerScope, owner_scope_query
@@ -15,16 +16,33 @@ from ..timeutil import iso_tree
 router = APIRouter(prefix="/api/outage", tags=["outage"])
 
 
-@router.get("")
-def simulate(t: List[str] = Query(default=[], max_length=300), at: Optional[str] = Query(default=None, max_length=40),
-             haRestartMin: float = Query(default=5, ge=0, le=240), restoreMBps: Optional[float] = Query(default=None, ge=1, le=10000),
-             streams: int = Query(default=4, ge=1, le=64), repairHours: float = Query(default=72, ge=1, le=24 * 90),
-             rto: str = Query(default="4,8,24,72", max_length=40, pattern=r"^[0-9.,\s]*$"),
-             haUnknown: Optional[str] = Query(default=None, pattern="^(assume_on|assume_off)$"),
-             osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def _simulation(t: List[str] = Query(default=[], max_length=300), at: Optional[str] = Query(default=None, max_length=40),
+                haRestartMin: float = Query(default=5, ge=0, le=240), restoreMBps: Optional[float] = Query(default=None, ge=1, le=10000),
+                streams: int = Query(default=4, ge=1, le=64), repairHours: float = Query(default=72, ge=1, le=24 * 90),
+                rto: str = Query(default="4,8,24,72", max_length=40, pattern=r"^[0-9.,\s]*$"),
+                haUnknown: Optional[str] = Query(default=None, pattern="^(assume_on|assume_off)$"),
+                osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Shared by the page and the PDF / Excel downloads: same query, same numbers."""
     params = {"haRestartMin": haRestartMin, "restoreMBps": restoreMBps, "streams": streams, "repairHours": repairHours, "rto": rto,
               "haUnknown": haUnknown}
     return iso_tree(service.run(db, t, at, params, osc))
+
+
+@router.get("")
+def simulate(sim: Dict[str, Any] = Depends(_simulation)):
+    return sim
+
+
+@router.get("/report.pdf")
+def report_pdf(sim: Dict[str, Any] = Depends(_simulation), user: User = Depends(get_current_user)):
+    from ..report_outage import build_pdf
+    return attachment(build_pdf(sim, user.display_name or user.username), f"ICO_Mo_phong_su_co_{stamp()}.pdf")
+
+
+@router.get("/report.xlsx")
+def report_xlsx(sim: Dict[str, Any] = Depends(_simulation)):
+    from ..excel_outage import build_xlsx
+    return attachment(build_xlsx(sim), f"ICO_Mo_phong_su_co_{stamp()}.xlsx")
 
 
 @router.get("/targets")

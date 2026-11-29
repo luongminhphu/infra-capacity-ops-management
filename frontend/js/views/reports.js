@@ -223,6 +223,13 @@ function rptHwQuery() {
   return p;
 }
 
+function rptOutage(fmt) {
+  const p = new URLSearchParams();
+  String(rptOpt('outage.targets', '')).split('\n').map(x => x.trim()).filter(Boolean).forEach(x => p.append('t', x));
+  if (!p.has('t')) throw new Error('Nhập ít nhất một mục tiêu ngừng hoạt động (tuỳ chọn của thẻ Mô phỏng sự cố).');
+  return rptGet(`/outage/report.${fmt}`, p, `ICO_Mo_phong_su_co.${fmt}`);
+}
+
 function rptReview(fmt) {
   const id = rptOpt('rv.campaign', '');
   if (!id) throw new Error('Chưa có kỳ rà soát owner nào.');
@@ -287,6 +294,8 @@ const RPT_ACTIONS = {
   'lc-xlsx': { label: 'Vòng đời & bản vá (Excel)', run: () => rptGet('/lifecycle/report.xlsx', null, 'ICO_Vong_doi_bao_mat.xlsx') },
   'dr-pdf': { label: 'Khôi phục & DR (PDF)', run: () => rptGet('/dr/report.pdf', null, 'ICO_Khoi_phuc_DR.pdf') },
   'dr-xlsx': { label: 'Khôi phục & DR (Excel)', run: () => rptGet('/dr/report.xlsx', null, 'ICO_Khoi_phuc_DR.xlsx') },
+  'outage-pdf': { label: 'Mô phỏng sự cố (PDF)', run: () => rptOutage('pdf') },
+  'outage-xlsx': { label: 'Mô phỏng sự cố (Excel)', run: () => rptOutage('xlsx') },
   'sb-pdf': { label: 'Chi phí hạ tầng theo hệ thống (PDF)', run: () => rptShowback('pdf') },
   'sb-xlsx': { label: 'Chi phí hạ tầng theo hệ thống (Excel)', run: () => rptShowback('xlsx') },
   'hw-pdf': { label: 'Phần cứng máy chủ (PDF)', run: () => rptGet('/hardware/report.pdf', rptHwQuery(), 'ICO_Suc_khoe_phan_cung.pdf') },

@@ -1078,3 +1078,5 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .wi-time{color:var(--text-tertiary);margin-top:2px;}
 .wi-scroll{margin-top:var(--space-3);max-height:260px;overflow:auto;}
 .wi-scroll-tall{max-height:280px;}
+
+.rpt-opts textarea{height:auto;padding:var(--space-2) var(--space-3);resize:vertical;}

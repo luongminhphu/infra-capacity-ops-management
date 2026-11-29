@@ -1017,6 +1017,18 @@
                     <button class="btn btn-ghost btn-sm" type="button" data-nav-link="bk-dr">Mở trang</button>
                   </div>
                 </article>
+                <article class="report-card">
+                  <div class="report-card-body"><div class="report-card-title">Mô phỏng sự cố</div>
+                    <p class="report-card-desc">Nếu cluster, host, datastore hay site ngừng: thời gian chạy lại, dữ liệu mất, hệ thống vượt RTO, chi phí và kịch bản phục hồi từng bước.</p>
+                    <details class="rpt-opts"><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
+                      <label class="field"><span>Mục tiêu ngừng hoạt động</span><textarea rows="3" data-opt="outage.targets" placeholder="cluster:vCenter:tên&#10;host:vCenter:tên"></textarea></label>
+                      <p class="rpt-opt-note">Mỗi dòng một mục tiêu: host, cluster, datastore (loại:vCenter:tên), array:khoá, vcenter:khoá hoặc site:tên.</p>
+                    </details></div>
+                  <div class="report-card-actions">
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="outage-pdf"><i data-lucide="file-text"></i>PDF</button>
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="outage-xlsx"><i data-lucide="sheet"></i>Excel</button>
+                  </div>
+                </article>
               </div>
             </section>
 
