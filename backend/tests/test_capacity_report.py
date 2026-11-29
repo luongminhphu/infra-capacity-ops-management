@@ -34,7 +34,7 @@ def test_brief_healthy_uses_new_wording():
     b = _brief([_host("h1"), _host("h2")], [_vm(f"v{i}", vcpu=4, ram=8) for i in range(10)])
     assert b["headline"] == "Hạ tầng ổn định, còn chỗ. Kỳ này chưa cần mua thêm máy chủ."
     assert b["recommendations"][0]["title"] == "Còn chỗ, chưa cần mua thêm máy chủ"
-    assert b["decision_line"] == "Kỳ này không có quyết định đầu tư. Việc còn lại do chủ hệ thống từng cụm xử lý."
+    assert b["decision_line"] == "Kỳ này không có đề xuất cần cho ý kiến. Việc còn lại do chủ hệ thống từng cụm xử lý."
     assert b["points"][0].startswith("Trạng thái: AN TOÀN. CPU dùng ") and b["points"][0].endswith("giới hạn cho phép.")
     assert "{" not in "".join(_texts(b))
 
@@ -44,19 +44,19 @@ def test_brief_has_four_stat_cards_and_no_banned_words():
     vms = [_vm(f"v{i}", vcpu=8, ram=12) for i in range(36)]                       # RAM 432 / 512 = 84 %
     vms += [_vm(f"off{i}", on=False, powerOffDays=90, vcpu=2, ram=4) for i in range(4)]
     b = _brief(hosts, vms)
-    assert [s["label"] for s in b["stats"]] == ["Còn chứa thêm", "Chạm giới hạn", "Mất 1 máy chủ", "Thu hồi được"]
-    ha = next(s for s in b["stats"] if s["label"] == "Mất 1 máy chủ")
-    assert ha["value"] == "0/1 cụm ổn" and ha["sub"] == "1 cụm không đủ chỗ"
+    assert [s["label"] for s in b["stats"]] == ["Còn chứa thêm", "Chạm giới hạn", "Dự phòng khi mất một host", "Thu hồi được"]
+    ha = next(s for s in b["stats"] if s["label"] == "Dự phòng khi mất một host")
+    assert ha["value"] == "0/1 cụm đạt" and ha["sub"] == "1 cụm chưa đạt"
     titles = [r["title"] for r in b["recommendations"]]
-    assert "1/1 cụm không chịu được mất 1 máy chủ (C1)" in titles
+    assert "1/1 cụm không đáp ứng dự phòng khi mất một host (C1)" in titles
     assert "4 VM không dùng vẫn giữ 8 CPU ảo và 16 GB RAM" in titles
     assert not [t for t in _texts(b) if BANNED.search(t)]
 
 
 def test_brief_ha_stat_empty_state():
     b = _brief([_host("h1")], [_vm("v1")])
-    ha = next(s for s in b["stats"] if s["label"] == "Mất 1 máy chủ")
-    assert ha["value"] == "—" and ha["sub"] == "không có cụm từ 2 máy chủ"
+    ha = next(s for s in b["stats"] if s["label"] == "Dự phòng khi mất một host")
+    assert ha["value"] == "—" and ha["sub"] == "không có cụm từ 2 host"
 
 
 def test_runway_phrase():
@@ -105,7 +105,7 @@ def test_pick_cluster_blocks_ha_failure_and_compact():
     many = [_crow(f"x{i}", "vc1", 90 + i, "bad") for i in range(10)]
     p = rp.pick_cluster_blocks(many, [], cap=8)
     assert p["compact"] and len(p["blocks"]) == 10 and p["rest"] == []
-    assert "Không chịu được mất 1 máy chủ" in rp.cluster_blocks_html(rp.pick_cluster_blocks(rows, ha))
+    assert "Không đáp ứng dự phòng khi mất một host" in rp.cluster_blocks_html(rp.pick_cluster_blocks(rows, ha))
 
 
 # --- usage stack ----------------------------------------------------------------------------------
@@ -257,8 +257,9 @@ def test_executive_sections_wording_and_stats():
 def test_executive_empty_states_and_escape():
     h, v = _fleet(2)
     html = _html(h, v)
-    assert "Không có điểm cần xử lý." in html and "Kỳ này không có việc cần duyệt." not in html      # healthy: info card, no sign box
-    assert "Ý kiến / ký duyệt" not in html
+    assert "Không có điểm cần xử lý." in html      # healthy: info card, no opinion box
+    assert 'class="dc-card prio-info"' in html
+    assert "Ý kiến" not in html
     hosts = [_host("h1", cluster=XSS, vc=XSS), _host("h2", cluster=XSS, vc=XSS)]
     vms = [_vm(XSS, cluster=XSS, vc=XSS, lastActivityDays=90, vcpu=4, ram=300, ipAddress="10.9.9.9")]
     html = _html(hosts, vms, history=_history())
@@ -273,8 +274,8 @@ def _tech(hosts, vms, policy=POLICY, **kw):
 def test_technical_sections_numbers_and_appendix_rows():
     h, v = _fleet(4, bad=1)
     html = _tech(h, v)
-    for title in ("Đọc báo cáo này", "Theo cluster", "Chịu được mất 1 máy chủ (N+1)", "Bản đồ nhiệt host", "Việc cần làm theo cluster",
-                  "Phụ lục A — Host", "Phụ lục B — VM", "Phụ lục C — Findings", "Quyết định đề nghị:"):
+    for title in ("Đọc báo cáo này", "Theo cluster", "Dự phòng khi mất một host (N+1)", "Bản đồ nhiệt host", "Việc cần làm theo cluster",
+                  "Phụ lục A — Host", "Phụ lục B — VM", "Phụ lục C — Findings", "đề xuất cần lãnh đạo cho ý kiến"):
         assert title in html
     assert "12 tháng qua" not in html and "Biến động tài nguyên" not in html          # hidden without history
     for c in capacity.build_cluster_rows(h, v, POLICY):                              # C1: per-cluster numbers unchanged
@@ -315,3 +316,18 @@ def test_technical_renders_30_clusters_300_hosts():
     pages = _pages(html)
     print("technical 30 clusters / 300 hosts / 300 VMs pages:", pages)
     assert 5 <= pages <= 40
+
+
+# --- R-05: leadership wording of the decision cards -----------------------------------------------------
+def test_executive_decision_cards_five_lines_and_new_wording():
+    html = _html(*_reclaim_fleet())
+    for t in ("Tình hình:", "Ảnh hưởng nếu chưa xử lý:", "Đề xuất thực hiện:", "Thời hạn:", "Ý kiến", "Không đáp ứng dự phòng khi mất một host"):
+        assert t in html, t
+    for t in ("Đề nghị duyệt", "ký duyệt", "chịu được mất", "Chịu được mất"):
+        assert t not in html, t
+    recs = _brief(*_reclaim_fleet())["recommendations"]
+    assert not [r for r in recs if re.match(r"(Duyệt|Đồng ý)", r["decision"])]
+    ha = next(r for r in recs if "dự phòng khi mất một host" in r["title"])
+    assert ha["action"].startswith("Bổ sung 1 host dự phòng cho mỗi cụm: C1.")
+    rec = next(r for r in recs if "VM không dùng" in r["title"])
+    assert rec["action"].startswith("Gửi danh sách 3 VM cho chủ ứng dụng") and "4 CPU ảo" not in rec["action"]

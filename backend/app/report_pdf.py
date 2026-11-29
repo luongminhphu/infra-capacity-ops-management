@@ -1233,6 +1233,8 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
                      "refs": refs or {"total": 0, "items": []}, "refNote": ref_note or ""})
 
     by_type = lambda *types: [f for f in findings if f.get("type") in types]
+    risky = [c for c in cluster_rows if c["overall"]["cls"] in ("bad", "crit")]
+    risky3 = ", ".join(c["label"] for c in risky[:3])
 
     # 1) Over policy right now
     for label, pct, oc, oc_max, key in (("CPU", cpu_pct, model.get("cpuOvercommit"), policy.cpu_overcommit_max, "cpu"),
@@ -1244,18 +1246,19 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
                     f"khoảng +{vn_num(extra_ram)} GB RAM" if key == "ram" and extra_ram > 0.5 else "máy chủ")
             add("cao", f"{label} vượt giới hạn cho phép",
                 f"Máy ảo đang dùng {label} gấp {vn_num(oc, 2)} lần phần cứng, quá mức tối đa {vn_num(oc_max, 1)} lần.",
-                f"Bổ sung {need}. Trước mắt thu hồi VM không dùng và dời bớt tải.",
+                f"Bổ sung {need}" + (f" cho {risky3}" if risky3 else "") + ". Trong lúc chờ mua: thu hồi VM không dùng, dời bớt VM sang cụm còn chỗ.",
                 "Ứng dụng có thể chậm giờ cao điểm. Hỏng 1 máy chủ sẽ không còn chỗ chạy lại.",
-                f"Duyệt ngân sách bổ sung {label}.", "Quý này",
+                f"Bổ sung ngân sách {label}.", "Quý này",
                 refs=refs_from(by_type(f"overcommit_{key}", f"host_{key}")),
                 ref_note=f"Cụm / máy chủ đang vượt giới hạn {label}")
         elif pct >= 80:
             months = cpu_m if key == "cpu" else ram_m
+            order_by = _quarter_label(max(months - 3, 0)) if months is not None and _finite(months) else ""
             add("tb", f"{label} đã dùng {pct:.0f}% giới hạn, chạm mức tối đa sau {_runway_phrase(months)}",
                 f"Với mức tăng 10% mỗi quý, {label} sẽ hết chỗ sau {_runway_phrase(months)}.",
-                f"Đưa máy chủ / {label} vào ngân sách kỳ tới. Chủ hệ thống chuẩn bị cấu hình và báo giá.",
+                f"Đưa {label} vào ngân sách kỳ tới. Chủ hệ thống chuẩn bị cấu hình và báo giá" + (f" trước {order_by}." if order_by else "."),
                 "Mua sắm và lắp đặt mất 8–12 tuần. Mua muộn thì phải chạy quá tải trong lúc chờ.",
-                f"Đồng ý chủ trương mở rộng {label}.", "1–2 quý tới",
+                f"Mở rộng {label} trong ngân sách kỳ tới.", "1–2 quý tới",
                 refs=refs_from(by_type(f"overcommit_{key}", f"host_{key}")),
                 ref_note=f"Cụm / máy chủ đang tiến gần giới hạn {label}")
 
@@ -1263,20 +1266,19 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
     if include_storage and _finite(storage_pct) and storage_pct >= 90:
         add("cao", f"Storage đã dùng {storage_pct:.0f}% dung lượng, sắp đầy",
             f"Các datastore đã dùng {storage_pct:.0f}% dung lượng cấp.",
-            "Dọn snapshot cũ, rà VM cấp thừa. Vẫn thiếu thì mua thêm dung lượng.",
+            "Dọn snapshot cũ và rà VM cấp thừa trong 2 tuần. Nếu vẫn thiếu thì mua thêm dung lượng.",
             "Datastore đầy sẽ làm VM dừng bất ngờ.",
-            "Duyệt mua thêm dung lượng nếu sau khi dọn vẫn thiếu.", "Quý này")
+            "Bổ sung dung lượng nếu sau khi dọn vẫn thiếu.", "Quý này")
 
     # 3) Risky clusters
-    risky = [c for c in cluster_rows if c["overall"]["cls"] in ("bad", "crit")]
     if risky:
         names = ", ".join(c["label"] for c in risky[:5])
         add("cao" if any(c["overall"]["cls"] == "crit" for c in risky) else "tb",
             f"{len(risky)} cụm đang quá tải: {', '.join(c['label'] for c in risky[:3])}" + (" …" if len(risky) > 3 else ""),
             f"Các cụm {names} đã ở mức cảnh báo trở lên. Các cụm khác vẫn an toàn.",
-            "Ưu tiên máy chủ mới cho các cụm này, hoặc dời VM sang cụm còn trống.",
+            f"Ưu tiên host mới cho {risky3}, hoặc dời bớt VM sang cụm còn chỗ.",
             "Ứng dụng trên các cụm này dễ chậm hơn phần còn lại.",
-            f"Đồng ý ưu tiên máy chủ cho {len(risky)} cụm này.", "Quý này",
+            f"Ưu tiên host cho {len(risky)} cụm quá tải.", "Quý này",
             refs=refs_from([f for f in by_type("overcommit_cpu", "overcommit_ram", "host_cpu", "host_ram")
                             if (f.get("cluster"), f.get("vcenterKey") or "") in {(c["name"], c["vcenterKey"]) for c in risky}]),
             ref_note="Cụm: " + names)
@@ -1284,12 +1286,12 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
     # 4) HA / N+1
     if ha_eligible and ha_fail:
         names = ", ".join(r["label"] for r in ha_fail[:6])
-        add("cao", f"{len(ha_fail)}/{len(ha_eligible)} cụm không chịu được mất 1 máy chủ ({', '.join(r['label'] for r in ha_fail[:3])})",
-            f"Nếu 1 máy chủ trong cụm {names} hỏng hoặc bảo trì, các máy còn lại không đủ chỗ cho mọi VM.",
-            "Thêm 1 máy chủ dự phòng cho mỗi cụm, hoặc giảm tải bằng thu hồi / dời VM.",
+        add("cao", f"{len(ha_fail)}/{len(ha_eligible)} cụm không đáp ứng dự phòng khi mất một host ({', '.join(r['label'] for r in ha_fail[:3])})",
+            f"Nếu 1 host trong cụm {names} hỏng hoặc bảo trì, các host còn lại không đủ chỗ cho mọi VM.",
+            f"Bổ sung 1 host dự phòng cho mỗi cụm: {', '.join(r['label'] for r in ha_fail[:3])}. Hoặc giảm tải bằng thu hồi / dời VM để đủ chỗ khi mất một host.",
             "Chỉ một sự cố phần cứng cũng có thể làm gián đoạn dịch vụ.",
-            f"Duyệt máy chủ dự phòng cho {len(ha_fail)} cụm.", "Trong 1 quý",
-            ref_note="Cụm: " + names + " — chi tiết ở phần \"Chịu được mất 1 máy chủ\" của Báo cáo Kỹ thuật")
+            f"Bổ sung host dự phòng cho {len(ha_fail)} cụm.", "Trong 1 quý",
+            ref_note="Cụm: " + names + " — chi tiết ở phần \"Dự phòng khi mất một host (N+1)\" của Báo cáo Kỹ thuật")
 
     # 5) Critical operational findings
     if sev["critical"] > 0:
@@ -1297,19 +1299,20 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
         kinds = sorted({exec_type_label(f) for f in crit if exec_type_label(f)})
         add("tb", f"{sev['critical']} điểm vượt ngưỡng chờ xử lý",
             f"Gồm: {'; '.join(kinds[:4])}. Phần lớn xử lý bằng thao tác vận hành, không cần mua sắm.",
-            "Chủ hệ thống xử lý theo mã tra cứu, báo kết quả kỳ tới.",
+            f"Chủ hệ thống xử lý {sev['critical']} điểm theo mã tra cứu, báo kết quả kỳ tới.",
             "Để lâu sẽ thành rủi ro hiệu năng và chi phí.",
-            "Không cần ngân sách. Theo dõi tiến độ.", "2–4 tuần", tone="neutral",
+            "Theo dõi tiến độ xử lý.", "2–4 tuần", tone="neutral",
             refs=refs_from(crit, limit=10))
 
     # 6) Reclaim opportunity
     if reclaim["count"] >= 3:
-        equiv = f" — bằng khoảng {vn_num(host_equiv, 1)} máy chủ" if host_equiv >= 0.3 else ""
+        equiv = f" — bằng khoảng {vn_num(host_equiv, 1)} host" if host_equiv >= 0.3 else ""
         add("thap", f"{reclaim['count']} VM không dùng vẫn giữ {fmt_int(reclaim['vcpu'])} CPU ảo và {fmt_int(reclaim['ramGB'])} GB RAM",
             f"Các VM này không hoạt động hoặc đã tắt lâu{equiv}.",
-            "Hỏi lại chủ ứng dụng, rồi thu hồi trước khi mua thêm.",
+            f"Gửi danh sách {reclaim['count']} VM cho chủ ứng dụng xác nhận trong 2 tuần, rồi tắt và thu hồi. "
+            f"Giải phóng {fmt_int(reclaim['vcpu'])} CPU ảo, {fmt_int(reclaim['ramGB'])} GB RAM" + (f" (≈ {vn_num(host_equiv, 1)} host)." if host_equiv >= 0.3 else "."),
             "Vẫn tốn license, backup cho thứ không dùng, và phải mua sớm hơn cần thiết.",
-            "Đồng ý chủ trương thu hồi VM không dùng.", "Trong 1 tháng", tone="opportunity",
+            "Thu hồi VM không dùng.", "Trong 1 tháng", tone="opportunity",
             refs=refs_from(by_type("vm_idle", "vm_off")))
 
     # 7) Over-provisioned VMs
@@ -1317,9 +1320,9 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
     if len(overprov) >= 3:
         add("thap", f"{len(overprov)} VM được cấp nhiều hơn mức dùng thật",
             "Các VM này được cấp nhiều CPU ảo nhưng dùng rất ít, làm hạ tầng trông đầy hơn thực tế.",
-            "Giảm cấu hình cho vừa, cùng chủ ứng dụng.",
+            f"Cùng chủ ứng dụng giảm CPU ảo cho {len(overprov)} VM dùng ít. Không tốn chi phí.",
             "Có thể phải mua sắm sớm hơn nhu cầu thật.",
-            "Không cần ngân sách. Ủng hộ giảm cấu hình.", "1–2 tháng", tone="opportunity",
+            "Giảm cấu hình VM cấp dư.", "1–2 tháng", tone="opportunity",
             refs=refs_from(overprov))
 
     # 8) Healthy → say so, with a forward date (only when nothing high-priority is open)
@@ -1328,7 +1331,7 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
             f"CPU ({fmt_pct(cpu_pct, 0)}) và RAM ({fmt_pct(ram_pct, 0)}) còn xa giới hạn. Còn chứa thêm khoảng {fmt_int(binding_fit) if binding_fit is not None else '—'} VM cỡ trung bình.",
             f"Theo dõi theo quý. Xem lại sau {_runway_phrase(binding_months)} ({binding}).",
             "Chưa có rủi ro đáng kể.",
-            "Kỳ này chưa cần quyết định đầu tư.", "Quý sau", tone="ok")
+            "Chưa cần đầu tư kỳ này.", "Quý sau", tone="ok")
 
     recs.sort(key=lambda r: PRIORITY_ORDER.get(r["priority"], 9))
     recs = recs[:6]
@@ -1346,16 +1349,16 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
         points.append(f"Còn chứa thêm khoảng {fmt_int(binding_fit)} VM cỡ trung bình. {binding} sẽ hết trước.")
     points.append(f"Nếu nhu cầu tăng 10% mỗi quý, {binding} chạm giới hạn sau {_runway_phrase(binding_months)}.")
     if ha_eligible:
-        points.append(f"{len(ha_eligible) - len(ha_fail)}/{len(ha_eligible)} cụm vẫn chạy được khi mất 1 máy chủ."
+        points.append(f"{len(ha_eligible) - len(ha_fail)}/{len(ha_eligible)} cụm đáp ứng dự phòng khi mất một host."
                       + (f" Chưa đạt: {', '.join(r['label'] for r in ha_fail[:4])}." if ha_fail else ""))
     if reclaim["count"] >= 3:
         points.append(f"Thu hồi {reclaim['count']} VM không hoạt động sẽ trả lại {fmt_int(reclaim['vcpu'])} CPU ảo và {fmt_int(reclaim['ramGB'])} GB RAM.")
 
     decisions = [r for r in recs if r["priority"] in ("cao", "tb")]
     if decisions:
-        decision_line = f"{len(decisions)} việc cần duyệt: " + "; ".join(d["decision"].rstrip(".") for d in decisions[:3]) + "."
+        decision_line = f"{len(decisions)} đề xuất cần lãnh đạo cho ý kiến: " + "; ".join(d["decision"].rstrip(".") for d in decisions[:3]) + "."
     else:
-        decision_line = "Kỳ này không có quyết định đầu tư. Việc còn lại do chủ hệ thống từng cụm xử lý."
+        decision_line = "Kỳ này không có đề xuất cần cho ý kiến. Việc còn lại do chủ hệ thống từng cụm xử lý."
 
     # --- number tiles for the PDF conclusion box (no prose) ---
     def months_short(m):
@@ -1374,10 +1377,10 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
          "sub": (f"≈ {_quarter_label(binding_months)} · giả định tăng 10%/quý" if binding_months and 0.05 < binding_months <= 36
                  else "giả định tăng 10%/quý"),
          "cls": _months_cls(binding_months) if binding_months is not None else "na"},
-        ({"label": "Mất 1 máy chủ", "value": f"{len(ha_eligible) - len(ha_fail)}/{len(ha_eligible)} cụm ổn",
-          "sub": f"{len(ha_fail)} cụm không đủ chỗ" if ha_fail else "vẫn đủ chỗ cho mọi VM",
+        ({"label": "Dự phòng khi mất một host", "value": f"{len(ha_eligible) - len(ha_fail)}/{len(ha_eligible)} cụm đạt",
+          "sub": f"{len(ha_fail)} cụm chưa đạt" if ha_fail else "đủ chỗ cho mọi VM",
           "cls": "crit" if ha_fail else "ok"} if ha_eligible else
-         {"label": "Mất 1 máy chủ", "value": "—", "sub": "không có cụm từ 2 máy chủ", "cls": "na"}),
+         {"label": "Dự phòng khi mất một host", "value": "—", "sub": "không có cụm từ 2 host", "cls": "na"}),
         {"label": "Thu hồi được", "value": f"{fmt_int(reclaim['count'])} VM",
          "sub": f"{equiv_part}{fmt_int(reclaim['vcpu'])} CPU ảo · {fmt_int(reclaim['ramGB'])} GB RAM",
          "cls": "ok" if reclaim["count"] >= 3 else "na"},
@@ -1598,11 +1601,11 @@ def cluster_blocks_html(picked: Dict[str, Any]) -> str:
         if picked["compact"]:
             out.append(f'<div style="{box}padding:3px 6px;width:100%;box-sizing:border-box"><b>{esc(b["label"])}</b> {pill} '
                        f'<span class="num">CPU {fmt_pct(b["cpuPct"], 0)} · RAM {fmt_pct(b["ramPct"], 0)}</span>'
-                       + (f' <b style="color:{COLORS["crit"]}">Không chịu được mất 1 máy chủ</b>' if b["haFail"] else "") + '</div>')
+                       + (f' <b style="color:{COLORS["crit"]}">Không đáp ứng dự phòng khi mất một host</b>' if b["haFail"] else "") + '</div>')
             continue
         bars = "".join(f'<div style="white-space:nowrap">{lbl} {svg_bullet(b[k], width=70)} <span class="num">{fmt_pct(b[k], 0)}</span></div>'
                        for lbl, k in (("CPU", "cpuPct"), ("RAM", "ramPct")))
-        warn = (f'<div style="color:{COLORS["crit"]};font-weight:700">Không chịu được mất 1 máy chủ</div>' if b["haFail"] else "")
+        warn = (f'<div style="color:{COLORS["crit"]};font-weight:700">Không đáp ứng dự phòng khi mất một host</div>' if b["haFail"] else "")
         out.append(f'<div style="{box}padding:5px 7px;width:31%;box-sizing:border-box"><div><b>{esc(b["label"])}</b></div>'
                    f'<div class="small-note">{fmt_int(b["hosts"])} máy chủ · {fmt_int(b["vms"])} VM</div>{bars}<div>{pill}</div>{warn}</div>')
     for r in picked["rest"]:
@@ -1817,16 +1820,17 @@ def _exec_tiles_html(stats: List[Dict[str, Any]]) -> str:
 
 
 def _exec_decision_cards_html(recs: List[Dict[str, Any]], limit: int = 4) -> str:
-    """One card per proposal: why · what to approve · by when · sign box (information cards have no sign box)."""
+    """One card per proposal: situation · impact · proposed action · by when · opinion box (information cards have no sign box)."""
     if not recs:
-        return '<div class="small-note">Kỳ này không có việc cần duyệt.</div>'
+        return '<div class="small-note">Kỳ này không có đề xuất cần cho ý kiến.</div>'
     cards = []
     for r in recs[:limit]:
-        sign = "" if r["priority"] == "info" else '<div class="dc-sign"><span>Ý kiến / ký duyệt</span><span class="box"></span></div>'
+        sign = "" if r["priority"] == "info" else '<div class="dc-sign"><span>Ý kiến</span><span class="box"></span></div>'
         cards.append(f'<div class="dc-card prio-{esc(r["priority"])}">'
                      f'<div class="dc-title">{esc(r["title"])} <span class="priority-pill priority-{esc(r["priority"])}">{esc(PRIORITY_LABEL_VI.get(r["priority"], ""))}</span></div>'
-                     f'<div class="dc-line"><b>Vì sao:</b>{esc(r["meaning"])}</div>'
-                     f'<div class="dc-line"><b>Đề nghị duyệt:</b>{esc(r["decision"])}</div>'
+                     f'<div class="dc-line"><b>Tình hình:</b>{esc(r["meaning"])}</div>'
+                     f'<div class="dc-line"><b>Ảnh hưởng nếu chưa xử lý:</b>{esc(r["impact"])}</div>'
+                     f'<div class="dc-line"><b>Đề xuất thực hiện:</b>{esc(r["action"])}</div>'
                      f'<div class="dc-line"><b>Thời hạn:</b>{esc(r["timeframe"])}</div>{sign}</div>')
     more = len(recs) - limit
     note = f'<div class="small-note">Còn {more} đề xuất ở Báo cáo Kỹ thuật.</div>' if more > 0 else ""
@@ -2152,7 +2156,7 @@ def render_technical_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
     <table style="margin-top:6px"><thead><tr><th>Datastore</th><th>Provisioned GB</th><th>Used GB</th><th>% Storage</th><th>VM</th><th>Mức</th></tr></thead>
       <tbody>{ds_html}</tbody></table>
   </div>""" if include_storage else ""
-    decision = f'<div class="exec-brief-decision">Quyết định đề nghị: {esc(brief["decision_line"])}</div>'
+    decision = f'<div class="exec-brief-decision">{esc(brief["decision_line"])}</div>'
     growth_note = "100% CPU/RAM, 90% Storage" if include_storage else "100% CPU/RAM"
 
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Báo cáo kỹ thuật', generated_at)}{_exec_visual_css()}{_technical_css()}</style></head>
@@ -2183,7 +2187,7 @@ def render_technical_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
   </div>
 
   <div class="section breakable">
-    <div class="section-title">Chịu được mất 1 máy chủ (N+1)</div>
+    <div class="section-title">Dự phòng khi mất một host (N+1)</div>
     {svg_ha_before_after(ha_with_now(ha_rows, cluster_rows))}
     {skipped_note}
     <div class="small-note">Thanh nhạt: hiện tại. Thanh đậm: sau khi mất host lớn nhất. Vạch: giới hạn 100%.</div>
