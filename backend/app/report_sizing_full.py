@@ -102,29 +102,6 @@ def _legend(items: List[tuple]) -> str:
         f'<span><span class="dot" style="background:{c};"></span>{esc(t)}</span>' for c, t in items) + "</div>"
 
 
-def _brief_head(result, best, params, doc: Dict[str, str], logo_html: str) -> str:
-    """Title block of the short report (page 1, no separate cover page)."""
-    a = result["analysis"]
-    cls, txt = READINESS_TXT.get(a.get("readiness") or "ok")
-    fg, bg = STATUS_COLOR[cls]
-    env = params.environment.strip()
-    pf_label = platforms.get(params)["label"] if getattr(params, "platform", "vmware") != "generic" else ""
-    meta = [("Khách hàng", doc.get("customer") or "—"), ("Đầu mối", doc.get("contact") or "—"), ("Dự án / hệ thống", env or "—"),
-            ("Mã tài liệu", doc.get("code") or "—"), ("Phiên bản", doc.get("version") or "1.0"), ("Ngày lập", doc.get("date") or "—"),
-            ("Người lập", doc.get("preparedBy") or "—"), ("Người duyệt", doc.get("approvedBy") or "—"), ("Đơn vị tư vấn", doc.get("org") or "—")]
-    cells = "".join(f'<td><div class="bh-k">{esc(k)}</div><div class="bh-v">{esc(v)}</div></td>' + ("</tr><tr>" if i % 3 == 2 and i < len(meta) - 1 else "")
-                    for i, (k, v) in enumerate(meta))
-    return f"""
-<div class="brief-head">
-  <div class="cv-top"><div class="cv-brand">{esc(doc.get("org") or "")}</div>{logo_html}</div>
-  <div class="eyebrow" style="margin-top:10px;">Báo cáo tư vấn rút gọn · Hạ tầng ảo hoá{(" " + esc(pf_label)) if pf_label else ""}</div>
-  <div class="bh-title">Đề xuất cấu hình máy chủ</div>
-  <div class="cv-project" style="margin-bottom:6px;">{esc(" – ".join(x for x in (env, doc.get("customer") or "") if x))}</div>
-  {_status_mark({"text": txt, "cls": cls})}
-  <table class="bh-meta"><tr>{cells}</tr></table>
-</div>"""
-
-
 def _section(sec_id: str, num: str, title: str, sub: str, body: str, cls: str = "") -> str:
     sub_html = f'<div class="section-desc">{sub}</div>' if sub else ""
     num_html = f'<span class="sec-num">{esc(num)}</span>' if num else ""
@@ -221,8 +198,6 @@ def _summary(result, best, existing, currency, mode, target, include_new, includ
     why_html = f'<div class="callout" style="margin-top:8px;"><b>Lý do chọn phương án.</b> {esc(why[len("Lý do chọn: "):] if why.startswith("Lý do chọn: ") else why)}</div>' if why else ""
     risk_line = (f'<div class="note-line">Rủi ro &amp; lưu ý: <b>{fc.get("critical", 0)} nghiêm trọng</b> · <b>{fc.get("warning", 0)} cảnh báo</b> · '
                  f'{fc.get("info", 0)} lưu ý' + (f' — chi tiết tại mục {opts["risksNum"]}.' if opts.get("risksNum") else '.') + '</div>')
-    if opts.get("compact") and (result["analysis"].get("expandText")):
-        why_html += f'<div class="note-line"><b>Mở rộng:</b> {esc(result["analysis"]["expandText"])}</div>'
     note = (opts.get("note") or "").strip()
     note_html = ("<div class=\"callout note\" style=\"margin-top:8px;\"><b>Ghi chú.</b> "
                  + "<br/>".join(esc(x) for x in note.splitlines() if x.strip()) + "</div>") if note else ""
@@ -653,9 +628,6 @@ def _design(result, best, params, num: str = "5", show: Optional[Dict[str, bool]
         bal_txt = f"CPU quyết định số host; khoảng {n(bal['strandedRamPct'])}% RAM còn trống khi CPU chạm mức tối đa."
     else:
         bal_txt = f"CPU ({pct(bal['cpuUtilPct'])}) và RAM ({pct(bal['ramUtilPct'])}) được dùng cân đối."
-    if show.get("specCompact"):
-        keep = {"Cấu hình mỗi host", "Số host", "Tổng cụm", "Tỷ lệ chia sẻ thực tế", "Khi mất 1 host", "Dư địa", "Lưu trữ"}
-        spec_html = _kv_table([(k_, esc(v)) for k_, v in spec if k_ in keep], key_w="26%")
     parts = [f'<div class="sub-h">{num}.1 Thông số cụm</div>{spec_html}']
     k = 2
     if show.get("bom", True):
@@ -713,7 +685,7 @@ def _tco_matrix_html(c, currency) -> str:
                   widths=[f"{w_first}%"] + [f"{w:.1f}%"] * (len(ys) + 1))
 
 
-def _tco(result, best, currency, compact: bool = False) -> str:
+def _tco(result, best, currency) -> str:
     c = best["advisory"]["costs"]
     years, inc = c["years"], c["warrantyIncludedYears"]
     year_tbl = _tco_matrix_html(c, currency)
@@ -740,8 +712,7 @@ def _tco(result, best, currency, compact: bool = False) -> str:
     if c.get("warrantyMissingYears"):
         miss = (f'<div class="callout" style="margin-top:6px;border-left-color:{COLORS["warn"]};"><b>Chưa đủ dữ liệu.</b> Chưa nhập chi phí gia hạn bảo hành năm '
                 f'{", ".join(str(y) for y in c["warrantyMissingYears"])} — TCO chưa gồm khoản này.</div>')
-    if compact:
-        return f"""
+    return f"""
     <div class="section-desc">{intro}</div>
     <div class="keep"><div class="sub-h">TCO theo năm — {esc(best['profile']['name'])} × {best['hostsTotal']} host</div>{year_tbl}{miss}</div>
     {"" if len(opts) < 2 else f'<div class="keep"><div class="sub-h">So sánh TCO giữa các phương án</div>{cmp_tbl}</div>'}"""
@@ -811,11 +782,9 @@ def _plan(steps) -> str:
     return _table(["Giai đoạn", "Thời điểm", "Nội dung"], rows, cls="plan-table", widths=["24%", "18%", "58%"])
 
 
-def _method(result, best, params, num: str = "9", compact: bool = False) -> str:
+def _method(result, best, params, num: str = "9") -> str:
     rows = [[esc(k), esc(v), esc(m)] for k, v, m in sizing.assumption_rows(params)]
     t1 = _table(["Hạng mục", "Giá trị", "Ý nghĩa"], rows, cls="method-table", widths=["24%", "32%", "44%"])
-    if compact:
-        return t1
     if not best:
         return f'<div class="sub-h">Bảng {num}.1 – Giả định</div>' + t1
     d, p = result["demand"], result["params"]
@@ -908,15 +877,18 @@ def _existing_chart(existing: List[Dict[str, Any]]) -> str:
 # ---------------------------------------------------------------------------
 # CSS
 # ---------------------------------------------------------------------------
-def _css(header_left: str, header_right: str, date_txt: str) -> str:
-    c = COLORS
-    # CSS string escape for user text in @page headers: quotes / backslash, and `<` `>` + newlines as CSS hex
-    # escapes so `</style>` in a customer name cannot leave the <style> element (SEC2-07)
-    def q(text: str) -> str:
-        out = str(text or "").replace("\\", "\\\\").replace('"', '\\"')
-        for ch, rep in (("<", "\\3C "), (">", "\\3E "), ("\n", " "), ("\r", " ")):
-            out = out.replace(ch, rep)
-        return out
+def css_text(text: str) -> str:
+    """User text inside a CSS string (@page header): quotes / backslash, and `<` `>` + newlines as CSS hex escapes so `</style>` in a
+    customer name cannot leave the <style> element (SEC2-07)."""
+    out = str(text or "").replace("\\", "\\\\").replace('"', '\\"')
+    for ch, rep_ in (("<", "\\3C "), (">", "\\3E "), ("\n", " "), ("\r", " ")):
+        out = out.replace(ch, rep_)
+    return out
+
+
+def page_css(header_left: str, header_right: str, date_txt: str) -> str:
+    """@page of both sizing reports: A4, margins 18 / 15 / 16 / 15 mm, running header and footer."""
+    c, q = COLORS, css_text
     return f"""
 @page {{
   size: A4; margin: 18mm 15mm 16mm 15mm;
@@ -926,6 +898,12 @@ def _css(header_left: str, header_right: str, date_txt: str) -> str:
   @bottom-right {{ text-transform:none; content: "Trang " counter(page) " / " counter(pages); font-family:'Inter','Noto Sans',sans-serif; font-size:8px; color:{c['faint']}; }}
 }}
 @page cover {{ @top-left {{ content:none; }} @top-right {{ content:none; }} @bottom-left {{ content:none; }} @bottom-right {{ content:none; }} }}
+"""
+
+
+def _css(header_left: str, header_right: str, date_txt: str) -> str:
+    c = COLORS
+    return page_css(header_left, header_right, date_txt) + f"""
 *, *::before, *::after {{ box-sizing:border-box; }}
 html, body {{ margin:0; padding:0; }}
 .section, .chart-card, table, .callout, .section-desc, .exec-brief, .note-line, .sub-h {{ margin-left:0; margin-right:0; }}
@@ -978,12 +956,6 @@ table.stackbar {{ width:100%; table-layout:fixed; border-collapse:collapse; bord
 table.stackbar td.seg {{ padding:0; height:18px; overflow:hidden; white-space:nowrap; font-size:8px; font-weight:700; text-align:center; border:none; }}
 .gauge-card {{ padding:6px 2px 2px; }}
 /* cover */
-.brief-head {{ margin-bottom:6px; }}
-.bh-title {{ font-size:22px; font-weight:800; color:{c['primary_dark']}; line-height:1.2; margin:2px 0 2px; }}
-table.bh-meta {{ margin-top:8px; border-collapse:collapse; border:1px solid {c['border']}; }}
-table.bh-meta td {{ width:33.3%; border:1px solid {c['divider']}; padding:4px 7px; vertical-align:top; background:{c['surface']}; }}
-.bh-k {{ font-size:7.4px; font-weight:700;   color:{c['muted']}; }}
-.bh-v {{ font-size:9px; font-weight:700; color:{c['ink']}; }}
 .bom-summary ul {{ font-size:9px; }}
 .cover-page {{ page:cover; position:relative; height:262mm; page-break-after:always; }}
 .cv-top {{ display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid {c['primary_dark']}; padding-bottom:8px; min-height:44px; }}
@@ -1036,6 +1008,22 @@ def _apply_report_options(result: Dict[str, Any], opts: Dict[str, Any]) -> None:
     a["readiness"] = "crit" if c["critical"] else ("warn" if c["warning"] else "ok")
 
 
+def build_doc(date_txt: str, prepared_org: str = "", customer_name: str = "", customer_contact: str = "", document_code: str = "",
+              version: str = "", prepared_by: str = "", approved_by: str = "", version_note: str = "", input_source: str = "",
+              input_date: str = "", out_of_scope: Optional[List[str]] = None, **_ignored) -> Dict[str, Any]:
+    """Document facts printed by both sizing reports (cover / head block, page header)."""
+    return {"org": prepared_org.strip(), "customer": customer_name.strip(), "contact": customer_contact.strip(),
+            "code": document_code.strip(), "version": (version or "1.0").strip(), "date": date_txt,
+            "preparedBy": prepared_by.strip(), "approvedBy": approved_by.strip(), "versionNote": version_note.strip(),
+            "inputSource": input_source.strip(), "inputDate": input_date.strip(), "outOfScope": out_of_scope or []}
+
+
+def page_header(doc: Dict[str, Any], tag: str = "") -> tuple:
+    """(left, right) text of the running page header of both sizing reports."""
+    left = " · ".join(x for x in [doc["org"], "Đề xuất cấu hình máy chủ" + (f" – {doc['customer']}" if doc["customer"] else "")] if x)
+    return left, " · ".join(x for x in [tag, doc["code"], f"Phiên bản {doc['version']}"] if x)
+
+
 def render_full_html(vms: List[sizing.VmSpec], params: sizing.SizingParams, profiles: List[sizing.HostProfile],
                      existing: Optional[List[Dict[str, Any]]] = None, policy_txt: str = "", currency: str = "VND",
                      logo_data_url: Optional[str] = None, prepared_by: str = "", mode: str = "new",
@@ -1043,15 +1031,12 @@ def render_full_html(vms: List[sizing.VmSpec], params: sizing.SizingParams, prof
                      customer_name: str = "", prepared_org: str = "", document_code: str = "",
                      version: str = "", approved_by: str = "", customer_contact: str = "", version_note: str = "",
                      input_source: str = "", input_date: str = "", out_of_scope: Optional[List[str]] = None,
-                     report_options: Optional[Dict[str, Any]] = None, compact: bool = False, **_ignored) -> str:
-    """Full consulting report, or (compact=True) the short consulting report "Báo cáo tư vấn rút gọn":
-    same page format and vocabulary, a title block instead of a cover page, and only the decision
-    sections — summary, options, configuration & basic BOM (with its conclusion), TCO, main risks,
-    assumptions — plus the VM list. Section toggles from the customisation panel apply to both."""
+                     report_options: Optional[Dict[str, Any]] = None, **_ignored) -> str:
+    """Full consulting report (cover page, 9 numbered sections, appendices); the short proposal is `report_sizing_brief`. Section
+    toggles from the customisation panel (`report_options.sections`) apply here only."""
     opts = dict(report_options or {})
     sections = opts.get("sections") or {}
-    compact_off = {"scope", "demand", "scale", "plan", "glossary", "scores", "arch", "alloc"} if compact else set()
-    on = lambda k: sections.get(k, k not in compact_off) is not False  # noqa: E731
+    on = lambda k: sections.get(k, True) is not False  # noqa: E731
 
     result = customer_view(sizing.build_sizing(vms, params, profiles))
     _apply_report_options(result, opts)
@@ -1062,10 +1047,9 @@ def render_full_html(vms: List[sizing.VmSpec], params: sizing.SizingParams, prof
     date_txt = generated.split(" ")[-1] if " " in generated else generated  # "HH:MM dd/mm/yyyy" → date only
     env = params.environment.strip()
     project = env or "dự án mới"
-    doc = {"org": prepared_org.strip(), "customer": customer_name.strip(), "contact": customer_contact.strip(),
-           "code": document_code.strip(), "version": (version or "1.0").strip(), "date": date_txt,
-           "preparedBy": prepared_by.strip(), "approvedBy": approved_by.strip(), "versionNote": version_note.strip(),
-           "inputSource": input_source.strip(), "inputDate": input_date.strip(), "outOfScope": out_of_scope or []}
+    doc = build_doc(date_txt, prepared_org=prepared_org, customer_name=customer_name, customer_contact=customer_contact,
+                    document_code=document_code, version=version, prepared_by=prepared_by, approved_by=approved_by,
+                    version_note=version_note, input_source=input_source, input_date=input_date, out_of_scope=out_of_scope)
     a = result["analysis"]
     target = _pick_target(existing, target_cluster) if mode == "reuse" else None
     has_new = bool(best) and (mode != "reuse" or include_new)
@@ -1087,36 +1071,25 @@ def render_full_html(vms: List[sizing.VmSpec], params: sizing.SizingParams, prof
         plan.append(("sec-demand", "Nhu cầu tài nguyên", "", lambda num: _demand(result, params, best), "", True))
     if has_new and on("options"):
         plan.append(("sec-options", "So sánh phương án" + (" (trang bị mới)" if mode == "reuse" else ""), "",
-                     lambda num: _options(result, currency, {"scores": on("scores"), "chart": not compact})
+                     lambda num: _options(result, currency, {"scores": on("scores")})
                      + f'<div class="callout" style="margin-top:8px;"><b>Phương án đề xuất.</b> {esc(result["recommendation"]["detail"])}</div>', "", True))
     if has_new and on("design"):
-        plan.append(("sec-design", "Cấu hình đề xuất & BOM cơ bản" if compact else "Cấu hình đề xuất",
+        plan.append(("sec-design", "Cấu hình đề xuất",
                      esc(best["profile"]["name"]) + f" × {best['hostsTotal']} host",
-                     lambda num: _design(result, best, params, num, {"bom": on("bom"), "arch": on("arch"), "alloc": on("alloc"),
-                                                                     "specCompact": compact}), "", True))
+                     lambda num: _design(result, best, params, num, {"bom": on("bom"), "arch": on("arch"), "alloc": on("alloc")}), "", True))
     if has_new and on("tco") and best["advisory"]["costs"].get("tco"):
-        plan.append(("sec-tco", f"Chi phí & TCO {best['advisory']['costs']['years']} năm", "", lambda num: _tco(result, best, currency, compact), "", True))
+        plan.append(("sec-tco", f"Chi phí & TCO {best['advisory']['costs']['years']} năm", "", lambda num: _tco(result, best, currency), "", True))
     if has_new and on("scale"):
         plan.append(("sec-scale", "Khả năng mở rộng", "", lambda num: _scale(result, best_idx, params), "", True))
     if on("risks"):
-        if compact:
-            main = [f for f in a["findings"] if f["severity"] in ("critical", "warning") or f.get("custom")]
-            def _risks_body(num):
-                if not main:
-                    return '<div class="small-note">Không có rủi ro nghiêm trọng hay cảnh báo.</div>'
-                return _findings(main) + (f'<div class="small-note">Còn {fc.get("info", 0)} lưu ý và {fc.get("ok", 0)} mục đạt — xem báo cáo đầy đủ.</div>'
-                                          if fc.get("info", 0) or fc.get("ok", 0) else "")
-            plan.append(("sec-risks", "Rủi ro & khuyến nghị chính",
-                         f"{fc.get('critical', 0)} nghiêm trọng · {fc.get('warning', 0)} cảnh báo", _risks_body, "", True))
-        else:
-            plan.append(("sec-risks", "Rủi ro & khuyến nghị",
-                         f"{fc.get('critical', 0)} nghiêm trọng · {fc.get('warning', 0)} cảnh báo · {fc.get('info', 0)} lưu ý · {fc.get('ok', 0)} đạt",
-                         lambda num: _findings(a["findings"]) if a["findings"] else '<div class="small-note">Không có nhận định.</div>', "", True))
+        plan.append(("sec-risks", "Rủi ro & khuyến nghị",
+                     f"{fc.get('critical', 0)} nghiêm trọng · {fc.get('warning', 0)} cảnh báo · {fc.get('info', 0)} lưu ý · {fc.get('ok', 0)} đạt",
+                     lambda num: _findings(a["findings"]) if a["findings"] else '<div class="small-note">Không có nhận định.</div>', "", True))
     if on("plan"):
         plan.append(("sec-plan", "Kế hoạch triển khai", "", lambda num: _plan(a["nextSteps"]), "", True))
     if on("method"):
-        plan.append(("sec-method", "Giả định chính" if compact else "Giả định & cách tính", "",
-                     lambda num: _method(result, best, params, num, compact), "", True))
+        plan.append(("sec-method", "Giả định & cách tính", "",
+                     lambda num: _method(result, best, params, num), "", True))
     vm_dicts = [{"name": v.name, "qty": v.qty, "vcpu": v.vcpu, "ramGB": v.ram_gb, "diskGB": v.disk_gb, "note": v.note} for v in vms]
     appendices = []
     if on("vms"):
@@ -1134,26 +1107,22 @@ def render_full_html(vms: List[sizing.VmSpec], params: sizing.SizingParams, prof
 
     toc = [(sid, nm, t) for nm, sid, t, *_ in numbered] + [(sid, ltr, title) for ltr, sid, title, _, _ in app_items]
     logo_html = f'<img class="cover-logo" src="{logo_data_url}" alt="logo"/>' if logo_data_url else ""
-    cover = _brief_head(result, best, params, doc, logo_html) if compact else _cover(result, best, params, doc, logo_html, toc)
+    cover = _cover(result, best, params, doc, logo_html, toc)
 
     secs = []
     for nm, sid, title, sub, fn, cls, _ in numbered:
         if sid == "sec-summary":
             body = _summary(result, best, existing, currency, mode, target, include_new, include_existing, project,
-                            {**opts, "risksNum": risks_num, "compact": compact})
+                            {**opts, "risksNum": risks_num})
         else:
             body = fn(nm)
         if sid == "sec-scope" and glossary_letter != "B":
             body = body.replace("Thuật ngữ: xem Phụ lục B.", f"Thuật ngữ: xem Phụ lục {glossary_letter}." if glossary_letter else "")
         secs.append(_section(sid, nm, title, sub, body, cls))
     for i, (ltr, sid, title, sub, fn) in enumerate(app_items):
-        if compact and len(app_items) == 1:
-            title = title.replace(f"Phụ lục {ltr}. ", "Phụ lục. ")
         secs.append(_section(sid, "", title, sub, fn(ltr), "appendix" if i == 0 else ""))
 
-    header_left = " · ".join(x for x in [doc["org"], "Đề xuất cấu hình máy chủ" + (f" – {doc['customer']}" if doc["customer"] else "")] if x)
-    header_right = " · ".join(x for x in [("Báo cáo rút gọn" if compact else ""), doc["code"], f"Phiên bản {doc['version']}"] if x)
-    css = _base_css("Đề xuất cấu hình máy chủ", date_txt) + _exec_visual_css() + _planning_css() + _css(header_left, header_right, date_txt)
+    css = _base_css("Đề xuất cấu hình máy chủ", date_txt) + _exec_visual_css() + _planning_css() + _css(*page_header(doc), date_txt)
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><title>Đề xuất cấu hình máy chủ</title><style>{css}</style></head>
 <body>{cover}{''.join(secs)}</body></html>"""
 

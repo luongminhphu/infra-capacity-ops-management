@@ -157,7 +157,7 @@ def test_manual_selection_note():
     b = sizing_brief(_build(pick_profile="2x32x1024", host_override=5))
     o = b["options"]
     assert o["columns"][0]["name"] == "2×32C / 1 TB" and o["columns"][0]["hosts"] == 5
-    assert o["selectionNote"] == "Phương án do người lập chọn: 2×32C / 1 TB, 5 host (tính toán 3 host, thêm dư địa)"
+    assert o["selectionNote"] == "Phương án được chọn theo yêu cầu: 2×32C / 1 TB, 5 host (tính toán 3 host, thêm dư địa)"
     assert sizing_brief(_build())["options"]["selectionNote"] is None
 
 
@@ -240,7 +240,7 @@ def test_svg_labels_and_units():
     assert "Hiện tại" in base and "Sau khi thực hiện" in base and "giới hạn 100%" in base       # default unchanged
     q = svg_as_is_to_be({**v, "unit": "core", "labels": ["Phương án đề xuất", "Phương án thay thế"]})
     assert "Phương án đề xuất" in q and "Phương án thay thế" in q and "144 core" in q and "96 core" in q and "giới hạn 100%" not in q
-    assert "AN TOÀN" in q and "THEO DÕI" in q
+    assert not any(w in q for w in ("AN TOÀN", "THEO DÕI", "CẢNH BÁO", "VƯỢT NGƯỠNG"))       # S-03 (S-C15): a quantity has no level
     assert "3,87 tỷ" in svg_as_is_to_be({"kind": "computed", "unit": "đ", "rows": [{"label": "", "now": 3.87e9, "after": 3.44e9}]}, labels=("A", "B"))
     assert "4 host" in svg_as_is_to_be({"kind": "computed", "unit": "host", "rows": [{"label": "", "now": 3, "after": 4}]})
     assert svg_as_is_to_be({"kind": "computed", "unit": "core", "rows": [{"label": "", "now": 0, "after": 0}]}) == ""
@@ -282,7 +282,7 @@ def test_manual_pick_of_suggested_option_recomputes_basis_and_note():
 
 
 def test_manual_selection_hides_auto_optimisations_and_states_it_once():
-    note = "Người lập đã chọn phương án — các đề xuất tối ưu tự động không áp dụng."
+    note = "Phương án đã được chọn theo yêu cầu — các đề xuất tối ưu tự động không áp dụng."
     for kw in ({"host_override": 6}, {"pick_profile": "2x16x512", "host_override": 7}):
         br = sizing_brief(_build(license_price_per_core=LIC, **kw))
         assert br["optimizations"]["cards"] == []        # before: "dùng CPU 16 core thay vì 16 core", "Cần 3 host thay vì 7"

@@ -81,7 +81,7 @@ def _options(result: Dict[str, Any], rows: List[Dict[str, Any]], best: Dict[str,
             else f"ít host nhất → không sát ngưỡng → {basis_label} thấp nhất → điểm tổng hợp cao nhất."))
     note = None
     if sel.get("manual"):
-        note = f"Phương án do người lập chọn: {best['profile']['name']}, {vn_num(best['hostsTotal'])} host"
+        note = f"Phương án được chọn theo yêu cầu: {best['profile']['name']}, {vn_num(best['hostsTotal'])} host"
         if sel.get("changedHosts"):
             note += f" (tính toán {vn_num(sel['hostsComputed'])} host, thêm dư địa)"
     return {"columns": cols, "basis": basis, "basisLabel": basis_label, "cheapestShown": cheap is not None,
@@ -216,7 +216,7 @@ def _optimizations(result: Dict[str, Any], rows: List[Dict[str, Any]], best: Dic
             [{"label": f"TCO {years} năm", "now": _tco(best), "after": _tco(alt)}], "đ", alt["profile"]["name"]))
     info: List[Dict[str, Any]] = []
     if manual:
-        info.append({"key": "manual", "value": 1, "text": "Người lập đã chọn phương án — các đề xuất tối ưu tự động không áp dụng."})
+        info.append({"key": "manual", "value": 1, "text": "Phương án đã được chọn theo yêu cầu — các đề xuất tối ưu tự động không áp dụng."})
     if has("khong-dung-toi") and lic_b["paddedCores"] > 0:
         info.append({"key": "paddedCores", "value": lic_b["paddedCores"],
                      "text": f"{vn_num(lic_b['paddedCores'])} core license không dùng tới (license tính tối thiểu {params['license_min_cores_per_socket']} core mỗi CPU)."})

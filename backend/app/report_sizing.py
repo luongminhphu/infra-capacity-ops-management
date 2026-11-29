@@ -1,9 +1,8 @@
 """Host-sizing PDF ("Đề xuất cấu hình máy chủ") — shared building blocks and the entry point.
 
-Both report variants are rendered by report_sizing_full.render_full_html:
-detail='full' → báo cáo tư vấn đầy đủ, detail='brief' → báo cáo tư vấn rút gọn (same page format,
-compact content). This module keeps the summary / decision boxes and the existing-cluster blocks
-used by that template."""
+detail='full' → báo cáo tư vấn đầy đủ (report_sizing_full.render_full_html); detail='brief' → bản đề xuất
+2–4 trang (report_sizing_brief). This module keeps the summary / decision boxes and the existing-cluster blocks
+used by the full template."""
 from .pdf_kit import status_pill as _status_mark  # one status mark for every report (MASTER.md §3)
 from typing import Any, Dict, List, Optional
 
@@ -295,9 +294,12 @@ def _target_detail(target: Dict[str, Any], d: Dict[str, Any]) -> str:
 
 
 def render_sizing_html(*args, detail: str = "full", **kwargs) -> str:
-    """detail='full' → báo cáo tư vấn đầy đủ · detail='brief' → báo cáo tư vấn rút gọn (same template, compact)."""
+    """detail='full' → báo cáo tư vấn đầy đủ · detail='brief' → bản đề xuất 2–4 trang (`report_sizing_brief`)."""
+    if detail == "brief":
+        from .report_sizing_brief import render_sizing_brief
+        return render_sizing_brief(*args, **kwargs)
     from .report_sizing_full import render_full_html
-    return render_full_html(*args, compact=(detail == "brief"), **kwargs)
+    return render_full_html(*args, **kwargs)
 
 
 def build_sizing_pdf(*args, **kwargs) -> bytes:

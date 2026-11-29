@@ -1997,8 +1997,8 @@ def svg_as_is_to_be(visual: Optional[Dict[str, Any]], width: int = 260, bar_h: i
     20-50 CẢNH BÁO, more VƯỢT NGƯỠNG), mark at `visual["target"]` (default 100) labelled 'mục tiêu'.
     `labels` (or `visual["labels"]`) = the two bar names, default 'Hiện tại' / 'Sau khi thực hiện' ('Mục tiêu' for kind target).
     `unit` (or `visual["unit"]`) for kind computed: '%' (default, above) or a quantity — 'core', 'host', 'đ' (money text), anything else
-    is printed after the number: bars on one scale up to the larger value, no 100 % mark; 'Hiện tại' = THEO DÕI, the other bar AN TOÀN
-    when it improves (lower, or higher with better 'high'), THEO DÕI when equal, VƯỢT NGƯỠNG when worse.
+    is printed after the number: bars on one scale up to the larger value, no 100 % mark, no level (a quantity has no threshold): the two
+    bars take the series colours and carry the number only; the left margin widens to the longer bar name.
     Optional, default unchanged: a row's `nowCls` / `afterCls` fix the level of its bars (callers with their own thresholds), `afterLabel`
     renames its second bar, `visual["mark"]` / `["markLabel"]` move the line of a low-is-better figure (default 100, 'giới hạn 100%'),
     `visual["nowCls"]` is the level of the 'Hiện tại' bar of a target figure (default VƯỢT NGƯỠNG)."""
@@ -2026,7 +2026,7 @@ def svg_as_is_to_be(visual: Optional[Dict[str, Any]], width: int = 260, bar_h: i
     else:
         return ""
     goal = float(visual.get("target") or 100) if high else float(visual.get("mark") or 100)
-    pad_l, pad_r = 66, 94
+    pad_l, pad_r = (max(66, int(3.75 * max(len(x) for x in names)) + 8), 58) if qty else (66, 94)
     plot_w = width - pad_l - pad_r
     x_of = lambda v: pad_l + max(0.0, v) / scale * plot_w                     # noqa: E731
     lh = 11 if any(r[0] for r in rows) else 0
@@ -2043,11 +2043,15 @@ def svg_as_is_to_be(visual: Optional[Dict[str, Any]], width: int = 260, bar_h: i
             p.append(f'<text x="0" y="{y0 + 8}" font-size="7.6" font-weight="700" fill="{COLORS["ink"]}">{esc(label)}</text>')
         for j, (name, v) in enumerate(zip((names[0], after_name or names[1]), (now, after))):
             y = y0 + lh + j * (bar_h + 3)
+            if qty:                                     # a quantity has no level: series colours, the number only
+                col, w = COLORS["series1" if j == 0 else "series2"], max(1.5, x_of(v) - pad_l) if v > 0 else 0
+                p.append(f'<text x="{pad_l - 5}" y="{y + 7.5}" text-anchor="end" font-size="6.8" fill="{COLORS["muted"]}">{esc(name)}</text>'
+                         f'<rect x="{pad_l}" y="{y}" width="{plot_w}" height="{bar_h}" rx="2" fill="{COLORS["surface2"]}"/>'
+                         + (f'<rect x="{pad_l}" y="{y}" width="{w:.1f}" height="{bar_h}" rx="2" fill="{col}"/>' if w else "")
+                         + f'<text x="{max(x_of(v), pad_l) + 4:.1f}" y="{y + 7.5}" font-size="7.4" font-weight="700" fill="{COLORS["ink"]}">{esc(fmt(v))}</text>')
+                continue
             if (now_cls, after_cls)[j]:                 # level fixed by the caller (same thresholds as its tiles)
                 cls = (now_cls, after_cls)[j]
-            elif qty:
-                better_v = after > now if high else after < now
-                cls = "warn" if j == 0 or after == now else "ok" if better_v else "crit"
             elif not limit:
                 cls = "crit" if v else "ok"
             elif high:
