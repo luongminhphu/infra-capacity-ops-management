@@ -27,7 +27,7 @@ Văn phong theo `.vibe/tasks/R-01-copy.md` §0 (câu ≤ ~20 từ, một ý, m�
 
 ## 2. Thẻ số trang 1 (4 thẻ; mỗi thẻ ghi "hiện tại" hoặc "{days} ngày qua")
 - [BS-cov] `VM được bảo vệ` · `{pct}%` · `{protected}/{total} VM đang chạy có backup trong 7 ngày`
-- [BS-sys] `Hệ thống quan trọng an toàn` · `{ok}/{n}` · `mức 1–2: đủ backup, đạt RPO` (đạt = mọi VM có backup và không VM nào vượt RPO — B-C2) · rỗng: `—` / `chưa khai hệ thống mức 1–2`
+- [BS-sys] `Hệ thống quan trọng đạt RPO` (đổi 30/11: "an toàn" sai nghĩa khi chưa xét WORM / diễn tập) · `{ok}/{n}` · `mức 1–2: đủ backup, đạt RPO` (đạt = mọi VM có backup và không VM nào vượt RPO — B-C2) · rỗng: `—` / `chưa khai hệ thống mức 1–2`
 - [BS-worm] `Có bản WORM` · `{ok}/{n} hệ thống` · `chống mã độc tống tiền` · rỗng như trên
 - [BS-ok] `Job thành công` · `{successRate}%` · `{days} ngày qua · {jobs} job`
 

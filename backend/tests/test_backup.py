@@ -627,15 +627,17 @@ def test_size_tables_in_pdf_html_and_excel_sheet():
     import io
     from openpyxl import load_workbook
     from app import excel_backup, report_backup
+    from app.backup.brief import backup_brief
     jobs = [_sized(1, "db01", 520, 20), _sized(2, "db01", 30, 10, "DIFFERENTIAL_INCREMENTAL"),
             _sized(3, "fs01", 1536, 30, "DIFFERENTIAL_INCREMENTAL"), _sized(4, "app01", 100, 12)]
     rep = analysis.analyze(jobs, [], [], [], None, analysis.BackupThresholds(), NOW, days=7)
-    html = report_backup.render_backup_html(rep, [], "Tất cả", appendix=False)
+    html = report_backup.render_backup_technical_html(backup_brief(rep, None), rep, None, "Tất cả", appendix=False)
     assert "Máy chủ dung lượng lớn nhất &amp; backup nhiều nhất" in html
     sec = html[html.index("Máy chủ dung lượng lớn nhất &amp; backup nhiều nhất"):html.index("Policy backup")]
     assert sec.index("fs01") < sec.index("db01") < sec.index("app01")          # 1,5 TB > 520 GB > 100 GB
-    assert "1,5 TB" in sec and "520,0 GB" in sec and "Job lớn nhất" in sec    # fs01 has no Full: flagged
-    assert ">10</span>Tiêu chí đánh giá" in html                               # sections renumbered after the new 7
+    # one unit per column (no GB next to TB): 1 536 GB = 1.536,0 under "Dung lượng (GB)"; fs01 has no Full: flagged
+    assert "Dung lượng (GB)" in sec and "<b>1.536,0</b>" in sec and "<b>520,0</b>" in sec and "Job lớn nhất" in sec
+    assert "Đọc báo cáo này" in html and "Tiêu chí đánh giá" not in html       # B-04: the criteria moved into "Đọc báo cáo này"
     wb = load_workbook(io.BytesIO(excel_backup.build_backup_xlsx(rep, [], [], "Tất cả")))
     ws = wb["Dung lượng"]
     vals = [[c.value for c in r] for r in ws.iter_rows()]

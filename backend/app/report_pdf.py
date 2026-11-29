@@ -544,13 +544,17 @@ def _delta_color(v: Optional[float]) -> str:
 
 
 def svg_line_chart(dates: List[str], series: List[Dict[str, Any]], width: int = 320, height: int = 170,
-                   threshold: Optional[float] = 100.0, threshold_label: str = "Ngưỡng", unit: str = "%") -> str:
+                   threshold: Optional[float] = 100.0, threshold_label: str = "Ngưỡng", unit: str = "%",
+                   y_min: Optional[float] = None, y_max: Optional[float] = None, label_left: bool = False) -> str:
     """series: [{name, color, values (aligned to dates, None = gap), dashed}].
 
     Same visual language as svg_bar_chart: soft plot background, white grid
     lines, 'nice' auto scale that always shows the threshold, dashed red
     threshold line, sparse dd/mm date labels and a value tag on the latest
-    point of every solid line so the reader sees "now" without a legend."""
+    point of every solid line so the reader sees "now" without a legend.
+
+    Optional: `y_min` / `y_max` fix the scale (default 0 → nice ceiling); `label_left` prints the threshold
+    label at the left end so it never lands on the value tag of the latest point."""
     if not dates or len(dates) < 2:
         return '<div style="color:#597090;font-size:9px;padding:8px 0;">Chưa đủ dữ liệu lịch sử.</div>'
     pad_l, pad_r, pad_t, pad_b = 32, 8, 14, 20
@@ -560,13 +564,16 @@ def svg_line_chart(dates: List[str], series: List[Dict[str, Any]], width: int = 
     data_max = max(all_vals) if all_vals else 0.0
     target = max(data_max * 1.15, (threshold or 0) * 1.1, 10.0)
     mx = _nice_ceiling(target) or 1.0
+    lo = 0.0
+    if y_min is not None:
+        lo, mx = y_min, (y_max if y_max is not None else mx)
     n = len(dates)
 
     def x_of(i: int) -> float:
         return pad_l + plot_w * (i / (n - 1))
 
     def y_of(v: float) -> float:
-        return pad_t + plot_h * (1 - max(0.0, min(1.0, v / mx)))
+        return pad_t + plot_h * (1 - max(0.0, min(1.0, (v - lo) / (mx - lo))))
 
     parts = [f'<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" font-family="Inter, Noto Sans, sans-serif">']
     parts.append(f'<rect x="{pad_l}" y="{pad_t}" width="{plot_w:.1f}" height="{plot_h:.1f}" rx="4" fill="{COLORS["surface2"]}"/>')
@@ -575,11 +582,12 @@ def svg_line_chart(dates: List[str], series: List[Dict[str, Any]], width: int = 
         frac = i / steps
         y = pad_t + plot_h * (1 - frac)
         parts.append(f'<line x1="{pad_l}" y1="{y:.1f}" x2="{width-pad_r}" y2="{y:.1f}" stroke="#ffffff" stroke-width="1.2"/>')
-        parts.append(f'<text x="{pad_l-4}" y="{y+3:.1f}" text-anchor="end" font-size="7.4" fill="{COLORS["muted"]}">{mx*frac:.0f}{esc(unit)}</text>')
-    if threshold is not None and 0 < threshold <= mx:
+        parts.append(f'<text x="{pad_l-4}" y="{y+3:.1f}" text-anchor="end" font-size="7.4" fill="{COLORS["muted"]}">{lo + (mx - lo) * frac:.0f}{esc(unit)}</text>')
+    if threshold is not None and lo < threshold <= mx:
         ty = y_of(threshold)
         parts.append(f'<line x1="{pad_l}" y1="{ty:.1f}" x2="{width-pad_r}" y2="{ty:.1f}" stroke="{COLORS["crit"]}" stroke-width="1.1" stroke-dasharray="4 3"/>')
-        parts.append(f'<text x="{width-pad_r-2}" y="{ty-3:.1f}" text-anchor="end" font-size="6.8" font-weight="700" fill="{COLORS["crit"]}">{esc(threshold_label)} {threshold:.0f}{esc(unit)}</text>')
+        tx, anchor = (pad_l + 4, "start") if label_left else (width - pad_r - 2, "end")
+        parts.append(f'<text x="{tx}" y="{ty-3:.1f}" text-anchor="{anchor}" font-size="6.8" font-weight="700" fill="{COLORS["crit"]}">{esc(threshold_label)} {threshold:.0f}{esc(unit)}</text>')
     n_labels = min(6, n)
     label_idx = sorted({int(round(i * (n - 1) / (n_labels - 1))) for i in range(n_labels)}) if n_labels > 1 else [0]
     for i in label_idx:

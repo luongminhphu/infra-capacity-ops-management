@@ -1,6 +1,7 @@
 """B-03: Executive Backup report — three full A4 sheets, wording of .vibe/tasks/B-01-copy.md, every number from `backup_brief`."""
 import io
 import re
+from html import escape as html_escape
 
 import pdfplumber
 from pdf_fill import page_fill
@@ -257,3 +258,124 @@ def test_as_is_to_be_higher_is_better():
     assert "giới hạn 100%" in low and "CẢNH BÁO" in low                                  # default stays the Capacity reading (higher = worse)
     far = rp.svg_as_is_to_be({**visual, "rows": [{"label": "x", "now": 40.0, "after": 100.0}]})
     assert "VƯỢT NGƯỠNG" in far and rp.svg_as_is_to_be({**visual, "rows": [{"label": "x", "now": 70.0, "after": 100.0}]}).count("CẢNH BÁO") == 1
+
+
+# ---------------------------------------------------------------------------
+# B-04: Technical report
+# ---------------------------------------------------------------------------
+def _demo_rep(n_vm=60, days=7):
+    """The analysis of the NetBackup demo generator for `n_vm` VMs (45 days of jobs): real shapes for every section of the report."""
+    import datetime as dt
+    from types import SimpleNamespace as NS
+    from app.backup import client as nbu, demo_generator as dg
+    now = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+    cfg, names = NS(key="nbu", host="nbu.local", name="nbu"), [f"app-{i:03d}" for i in range(n_vm)]
+    jobs = [{**j, "nbuKey": "nbu", "clientKey": nbu.client_key(j["clientName"]), "category": nbu.job_category(j["jobType"])}
+            for j in (nbu.parse_job(x) for x in dg.jobs_payload(cfg, now - dt.timedelta(days=45), names, now)) if j]
+    pols = [{**p, "nbuKey": "nbu"} for p in (nbu.parse_policy(x) for x in dg.policies_payload(cfg, names)) if p]
+    pools = [{**p, "nbuKey": "nbu", "capturedAt": now} for p in (nbu.parse_disk_pool(x) for x in dg.pools_payload(cfg, now)) if p]
+    vms = [{"vm": m, "vcenterKey": f"vc{i % 2 + 1}", "cluster": f"CL{i % 30}", "isPoweredOn": True, "ipAddress": f"10.0.{i // 250}.{i % 250 + 1}",
+            "vcpu": 2, "ramGB": 8, "diskUsedGB": 50, "diskProvGB": 100} for i, m in enumerate(names)]
+    return analysis.analyze(jobs, pols, pools, [], vms, analysis.BackupThresholds(), now, days=days)
+
+
+def _tech(rep, dr, **kw):
+    brief = backup_brief(rep, dr, no_system=kw.pop("no_system", 0))
+    html = rb.render_backup_technical_html(brief, rep, dr, "Toàn bộ máy chủ backup", **kw)
+    return brief, html
+
+
+def _tech_pdf(rep, dr, **kw):
+    brief, html = _tech(rep, dr, **kw)
+    return brief, html, rp._render_pdf(html)
+
+
+def _tech_matrix():
+    huge = _dr(*[_sys(i, crit=1 + i % 2, vms=8, prot=8 if i % 3 else 4, imm=8 if i % 4 else 0, drill="ok" if i % 5 else "bad", name=f"HT {i:03d}") for i in range(500)])
+    return {"demo + DR": (_demo_rep(60), _dr(*_bad_systems(2), vcsa=[{"vcenterKey": "vc1", "level": "bad", "reasons": ["chưa có lịch backup VCSA"]}])),
+            "demo, DR unreadable": (_demo_rep(60), None), "small": (_demo_rep(20), _dr()), "500 clients + 500 systems": (_demo_rep(500), huge),
+            "200 clients": (_demo_rep(200), _dr(*_bad_systems(2)))}
+
+
+def test_technical_pages_before_the_last_are_full():
+    for label, (rep, dr) in _tech_matrix().items():
+        _b, _h, pdf = _tech_pdf(rep, dr)
+        fills = page_fill(pdf)
+        assert all(f >= FILL for f in fills[:-1]), (label, [round(f, 2) for f in fills])
+
+
+def test_technical_has_read_box_proposals_and_dr_in_order():
+    rep, dr = _demo_rep(60), _dr(*_bad_systems(2), vcsa=[{"vcenterKey": "vc1", "level": "bad", "reasons": ["chưa có lịch backup VCSA"]}])
+    brief, html, pdf = _tech_pdf(rep, dr, servers=[{"name": "nbu", "host": "nbu.local", "lastSyncAt": None, "demo": True}])
+    text = " ".join(" ".join(_text(pdf)).split())
+    for title in ("Đọc báo cáo này", "Khôi phục & DR", "Đề xuất (", "Phát hiện & khuyến nghị"):
+        assert title in text, title
+    assert "Tiêu chí đánh giá" not in text and "Lập lúc" not in text
+    assert text.index("Đọc báo cáo này") < text.index("Khôi phục & DR") < text.index("Phụ lục A")
+    nums = [int(n) for n in re.findall(r'sec-num">(\d+)<', html)]
+    assert nums == list(range(1, len(nums) + 1))                                              # numbered in print order, no hole
+    assert brief["headline"] in text and all(s["label"] in text for s in brief["stats"])        # same summary as the Executive report
+    assert "Thanh toan" in text and "chưa có lịch backup VCSA" in text and "Chưa có" in text    # DR rows: system, VCSA reason, no drill yet
+    assert len(brief["allProposals"]) > len(brief["proposals"]) or brief["moreCount"] == 0
+
+
+def test_technical_lists_every_proposal_including_those_cut_from_the_executive_report():
+    rep, dr = _demo_rep(60), _dr(*_bad_systems(), vcsa=[{"vcenterKey": "vc1", "level": "bad"}])
+    brief, html = _tech(rep, dr, no_system=50)
+    assert brief["moreCount"] > 0 and len(brief["allProposals"]) == len(brief["proposals"]) + brief["moreCount"]
+    for c in brief["allProposals"]:
+        assert html_escape(c["title"]) in html
+    assert f"Đề xuất ({len(brief['allProposals'])})" in html
+
+
+def test_technical_appendix_is_limited_to_200_rows_and_points_to_excel():
+    rep = _demo_rep(30)
+    rep["failedJobs"] = [{**rep["failedJobs"][0], "jobId": 9000 + i, "ip": f"10.9.0.{i % 250}"} for i in range(350)]
+    rep["coverage"]["unprotectedVms"] = [{"vm": f"lost-{i:03d}", "vcenterKey": "vc1", "cluster": "CL0", "ip": f"10.8.0.{i % 250}", "vcpu": 2, "ramGB": 8, "diskGB": 100}
+                                         for i in range(350)]
+    _b, html = _tech(rep, None)
+    a, b = html.split("Phụ lục B. VM")
+    assert a.count("10.9.0.") == 200 and b.count("lost-") == 200 and b.count("10.8.0.") == 200   # IP next to every VM / client
+    assert html.count("— xem file Excel.") >= 2 and "Còn 150 job" in html and "Còn 150 VM" in html
+    _b, html2 = _tech(rep, None, appendix=False)
+    assert "Phụ lục" not in html2
+
+
+def test_technical_escapes_names_and_keeps_ip_next_to_vm_names():
+    rep = _demo_rep(30)
+    rep["clients"][0]["client"] = XSS
+    rep["failedJobs"][0]["client"] = XSS
+    rep["coverage"]["unprotectedVms"][0]["vm"] = XSS
+    rep["storage"][0]["name"] = XSS
+    dr = _dr(_sys(1, name=XSS), vcsa=[{"vcenterKey": XSS, "level": "bad", "reasons": [XSS]}])
+    _b, html = _tech(rep, dr, servers=[{"name": XSS, "host": XSS, "lastSyncAt": None}], logo_data_url="data:image/png;base64,AAAA")
+    assert XSS not in html and "&lt;script&gt;" in html
+    row = html[html.index("Phụ lục B."):]
+    assert "&lt;script&gt;" in row and rep["coverage"]["unprotectedVms"][0]["ip"] in row
+
+
+def test_build_backup_pdf_keeps_the_old_signature_and_serves_both_views():
+    rep = _demo_rep(30)
+    old = rb.build_backup_pdf(rep, [], "Toàn bộ · 30 ngày gần nhất")                           # evidence/service.py: no DR, no brief
+    assert old.startswith(b"%PDF") and "Báo cáo Backup — Kỹ thuật" in _text(old)[0]
+    ex = rb.build_backup_pdf(rep, [], "Toàn bộ", view="executive", dr=_dr(*_bad_systems(1)))
+    assert len(_text(ex)) == 3 and "Báo cáo Backup — Điều hành" in _text(ex)[0]
+    tech = rb.build_backup_pdf(rep, [], "Toàn bộ", dr=_dr(*_bad_systems(1)), appendix=False)
+    assert "Phụ lục" not in " ".join(_text(tech)) and "Thanh toan" in " ".join(_text(tech))
+
+
+def test_executive_system_tile_says_what_it_counts():
+    brief = backup_brief(_rep(), _dr(_sys(1), _sys(2, prot=3)))
+    assert brief["stats"][1]["label"] == "Hệ thống quan trọng đạt RPO" and brief["stats"][1]["value"] == "1/2"
+
+
+def test_trend_scale_follows_the_data_and_the_target_label_stays_clear_of_the_last_point():
+    assert rb._trend_floor([94.9, 96.0, 97.2], 95.0) == 80.0 and rb._trend_floor([60.0, 99.0], 95.0) == 50.0 and rb._trend_floor([99.0], 95.0) == 80.0
+    dates, series = [f"2026-11-{d:02d}" for d in range(10, 16)], [{"name": "x", "color": "#165AB8", "values": [94.0, 96.0, 95.5, 97.0, 96.0, 95.0]}]
+    default = rp.svg_line_chart(dates, series, width=640, height=140, threshold=95.0, threshold_label="Mục tiêu")
+    scaled = rp.svg_line_chart(dates, series, width=640, height=140, threshold=95.0, threshold_label="Mục tiêu", y_min=80.0, y_max=100.0, label_left=True)
+    assert ">120%<" in default and ">0%<" in default                                         # default scale untouched (0 → nice ceiling)
+    assert ">80%<" in scaled and ">100%<" in scaled and ">120%<" not in scaled
+    lab = re.search(r'<text x="([\d.]+)" y="[\d.]+" text-anchor="(\w+)"[^>]*>Mục tiêu 95%', scaled)
+    assert lab and lab.group(2) == "start" and float(lab.group(1)) < 60                      # at the left end, not on the value tag of the last point
+    assert 'text-anchor="end" font-size="6.8" font-weight="700" fill="#' in default and re.search(r'text-anchor="end"[^>]*>Mục tiêu 95%', default)

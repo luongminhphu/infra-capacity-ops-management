@@ -1,26 +1,25 @@
-"""PDF report "Báo cáo hiện trạng Backup" (Veritas NetBackup).
+"""PDF reports "Backup" (Veritas NetBackup), two views of one analysis (`backup.service.build_summary` + `dr.service.report`,
+text and numbers from `backup.brief.backup_brief`):
 
-Same page format and visual language as the capacity operations reports
-(_base_css / _exec_visual_css, inline SVG charts, A4 portrait). Layout:
+  * Executive (`render_backup_executive_html`): three full A4 sheets for leadership.
+  * Technical (`render_backup_technical_html`): summary, "Đọc báo cáo này", every proposal, the detail sections, Khôi phục & DR, appendices.
 
-  Tóm tắt điều hành → 1 Tỷ lệ thành công theo ngày → 2 Nguyên nhân lỗi →
-  3 Client cần xử lý (RPO) → 4 Độ phủ backup VM → 5 Storage → 6 Policy →
-  7 Phát hiện & khuyến nghị → 8 Tiêu chí đánh giá → Phụ lục A job lỗi, B VM chưa backup
-"""
+Same page format and visual language as the capacity reports (_base_css / _exec_visual_css, inline SVG charts, A4 portrait)."""
+import math
+import re
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 
 from .pdf_kit import (AI_BOX, COLORS, STATUS_COLOR, _base_css, _exec_visual_css, _now_str, esc, html_to_pdf_bytes, status_pill,
                       svg_donut, svg_line_chart)
 from .report_pdf import (SHEET_MM, _SAFE_MM, _SEC_MM, _ai_box_mm, _card_mm, _exec_compact_css, _exec_tiles_html, _scaled, _share,
                          _svg_mm, _tile, proposal_card_html, svg_as_is_to_be)
-from .backup.brief import NO_VM_TEXT
+from .backup.brief import NO_CATALOG_TEXT, NO_DR_TEXT, NO_SYSTEMS_TEXT, NO_VM_TEXT, backup_brief
 from .report_sizing_charts import FONT, svg_hbars
-from .shared.levels import LEVEL_TEXT
+from .shared.levels import LEVEL_RANK, LEVEL_TEXT
 from .timeutil import to_vn_str, parse_iso_to_vn_str
 
 SEV_CLS = {"critical": "crit", "warning": "warn", "info": "na"}
 SEV_LABEL = {**{s: LEVEL_TEXT[c] for s, c in SEV_CLS.items() if c in LEVEL_TEXT}, "info": "Thông tin"}   # MASTER §3, same words as the page
-READY = {k: (k, LEVEL_TEXT[k]) for k in ("ok", "warn", "crit")}
 OUT_COLORS = {"success": "#21A33B", "partial": "#B89717", "failed": "#B82E37"}  # status meaning: HSC sg40 / sy30 / sr40
 POOL_COLORS = ["#165AB8", "#23A4B8", "#B729FE", "#898C8F", "#074B9B", "#147E8F"]  # HSC series (not status colors)
 
@@ -60,7 +59,7 @@ def _table(head: List[str], rows: List[List[str]], cls: str = "", widths: Option
 # ---------------------------------------------------------------------------
 # Charts
 # ---------------------------------------------------------------------------
-def svg_daily_stack(daily: List[Dict[str, Any]], width: int = 690, height: int = 190) -> str:
+def svg_daily_stack(daily: List[Dict[str, Any]], width: int = 640, height: int = 190) -> str:
     """Stacked bars per day (success / partial / failed) with the success rate printed on top."""
     if not daily:
         return '<div class="small-note">Không có dữ liệu.</div>'
@@ -104,66 +103,19 @@ def _legend(items) -> str:
 # ---------------------------------------------------------------------------
 # Sections
 # ---------------------------------------------------------------------------
-def _summary(r: Dict[str, Any]) -> str:
-    k, th, cov = r["kpis"], r["thresholds"], r["coverage"]
-    cls, label = READY[r["readiness"]]
-    tone = {"ok": "ok", "warn": "warn", "crit": "crit"}[r["readiness"]]
-    pts = []
-    if k["jobs"]:
-        pts.append(f"<b>{vn(k['jobs'], 0)}</b> job backup hoàn tất trong {r['period']['days']} ngày: {vn(k['success'], 0)} thành công, "
-                   f"{vn(k['partial'], 0)} thành công một phần, <b>{vn(k['failed'], 0)} lỗi</b>; dữ liệu đã backup {vn(k['dataTB'], 2)} TB.")
-    if k["clients"]:
-        pts.append(f"<b>{vn(k['clientsCrit'], 0)}</b> client cần xử lý ngay, {vn(k['clientsWarn'], 0)} client cần theo dõi trên tổng {vn(k['clients'], 0)} client; "
-                   f"{vn(k['rpoCompliancePct'])}% client có bản backup thành công trong {vn(th['rpo_hours'], 0)} giờ.")
-    sc = r.get("schedule") or {}
-    if sc.get("compliancePct") is not None:
-        bad = sum((x.get("counts") or {}).get(k, 0) for x in sc.get("rules", []) for k in ("failed", "missing"))
-        pts.append(f"Tuân thủ lịch backup: <b>{vn(sc['compliancePct'])}%</b> đêm đạt ({sc['evaluated']} đêm có lịch); "
-                   f"<b>{vn(bad, 0)}</b> đêm có client lỗi hoặc không chạy.")
-    if r["failureGroups"]:
-        g = r["failureGroups"][0]
-        pts.append(f"Nguyên nhân lỗi nhiều nhất: <b>{esc(g['label'].lower())}</b> ({vn(g['count'], 0)} job, {vn(g['clientCount'], 0)} client).")
-    if cov.get("available"):
-        pts.append(f"Độ phủ backup VM{' (trong phạm vi cần backup)' if cov.get('scopeActive') else ''}: <b>{vn(cov['pct'])}%</b> VM đang chạy có bản backup thành công trong {th['coverage_days']} ngày; "
-                   f"<b>{vn(cov['unprotected'], 0)} VM</b> chưa có trong backup.")
-    if k["storageMaxPct"] is not None:
-        pts.append(f"Disk pool dùng nhiều nhất: {esc(k['storageMaxName'])} {vn(k['storageMaxPct'], 0)}%.")
-    if k["copyJobs"]:
-        pts.append(f"Bản sao sang DR (duplication/replication): {vn(k['copyRate'])}% thành công ({vn(k['copyFailed'], 0)} job lỗi).")
-    if r.get("verdict"):
-        pts.insert(0, esc(r["headline"]))
-    tiles = [
-        ("Tỷ lệ thành công", f"{vn(k['successRate'])}%", f"mục tiêu {vn(th['success_target_pct'], 0)}% · {r['period']['days']} ngày"),
-        ("24 giờ qua", f"{vn(k['successRate24h'])}%", f"{vn(k['jobs24h'], 0)} job"),
-        ("Client đạt RPO", f"{vn(k['rpoCompliancePct'])}%", f"RPO {vn(th['rpo_hours'], 0)} giờ"),
-        ("Độ phủ VM", f"{vn(cov.get('pct'))}%" if cov.get("available") else "—", f"{vn(cov.get('unprotected'), 0)} VM chưa backup" if cov.get("available") else "chưa có dữ liệu vCenter"),
-        ("Dữ liệu backup", f"{vn(k['dataTB'], 2)} TB", f"24 giờ: {vn(k['dataTB24h'], 2)} TB"),
-        ("Disk pool cao nhất", f"{vn(k['storageMaxPct'], 0)}%" if k["storageMaxPct"] is not None else "—", esc(k["storageMaxName"] or "")),
-    ]
-    tiles_html = "".join(f'<div class="stat-tile"><div class="stat-label">{a}</div><div class="stat-value">{b}</div><div class="stat-sub">{c}</div></div>' for a, b, c in tiles)
-    top = [f for f in r["findings"] if f["severity"] == "critical"][:4]
-    decide = ("<div class=\"exec-brief-decision\"><b>Ưu tiên xử lý:</b> " + "; ".join(esc(f["title"]) for f in top) + ".</div>") if top else ""
-    return f"""
-  <div class="exec-brief {tone}">
-    <div class="exec-brief-head"><span class="exec-brief-title">Tóm tắt điều hành</span>{_pill(label, cls)}</div>
-    <div class="exec-brief-headline">{esc(r.get('verdict') or r['headline'])}</div>
-    <ul class="brief-list">{''.join(f'<li>{p}</li>' for p in pts)}</ul>
-    <div class="stat-row">{tiles_html}</div>
-    {decide}
-  </div>"""
-
-
 def _daily(r: Dict[str, Any]) -> str:
     rows = [[f"{d['date'][8:10]}/{d['date'][5:7]}", vn(d["success"], 0), vn(d["partial"], 0),
              f'<b style="color:{COLORS["crit"]}">{vn(d["failed"], 0)}</b>' if d["failed"] else "0",
              vn((d["success"] + d["partial"]) * 100.0 / max(1, d["success"] + d["partial"] + d["failed"]), 1) + "%" if (d["success"] + d["partial"] + d["failed"]) else "—",
              vn(d["tb"], 2)] for d in r["daily"]]
     table = _table(["Ngày", "Thành công", "Một phần", "Lỗi", "Tỷ lệ", "Dữ liệu (TB)"], rows, cls="num-table") if len(rows) <= 14 else ""
+    legend = _legend([(OUT_COLORS['success'], 'Thành công'), (OUT_COLORS['partial'], 'Thành công một phần'), (OUT_COLORS['failed'], 'Lỗi')])
     return f"""
   <div class="section">
-    <div class="section-title"><span class="sec-num">1</span>Kết quả job backup theo ngày</div>
-    <div class="section-sub">Đếm job backup ở cấp thực thi (job con của một lần chạy VMware / multistream không đếm trùng với job cha). Thành công một phần (status 1) được tính là thành công nhưng cần rà soát.</div>
-    <div class="chart-card">{svg_daily_stack(r['daily'])}{_legend([(OUT_COLORS['success'], 'Thành công'), (OUT_COLORS['partial'], 'Thành công một phần'), (OUT_COLORS['failed'], 'Lỗi')])}</div>
+    <div class="section-title"><span class="sec-num">#</span>Kết quả job backup theo ngày</div>
+    <div class="chart-card">{svg_daily_stack(r['daily'], width=640, height=92)}</div>
+    {legend}
+    <div class="small-note">Đếm job backup ở cấp thực thi (job con của một lần chạy VMware / multistream không đếm trùng với job cha). Thành công một phần (status 1) được tính là thành công nhưng cần rà soát. Số trên đầu cột: tỷ lệ thành công của ngày.</div>
     <div style="margin-top:6px;">{table}</div>
   </div>"""
 
@@ -180,7 +132,7 @@ def _schedule(r: Dict[str, Any]) -> str:
     rules = [x for x in sc.get("rules") or [] if x.get("policies")]
     if not rules:
         return """
-  <div class="section"><div class="section-title"><span class="sec-num">2</span>Tuân thủ lịch backup</div>
+  <div class="section"><div class="section-title"><span class="sec-num">#</span>Tuân thủ lịch backup</div>
   <div class="small-note" style="font-size:9px;">Chưa có lịch backup (không đọc được schedule của policy và chưa khai báo lịch thủ công).</div></div>"""
     import datetime as _dt
     nights = (sc.get("nights") or [])[-14:]
@@ -210,7 +162,7 @@ def _schedule(r: Dict[str, Any]) -> str:
                                                  ("✕", "Lỗi"), ("!", "Thiếu"), ("…", "Đang chạy"), ("·", "Chưa đến lịch")])
     return f"""
   <div class="section">
-    <div class="section-title"><span class="sec-num">2</span>Tuân thủ lịch backup</div>
+    <div class="section-title"><span class="sec-num">#</span>Tuân thủ lịch backup</div>
     <div class="section-sub">Tỷ lệ đêm đạt: <b>{vn(sc.get('compliancePct'))}%</b> ({sc.get('evaluated', 0)} đêm có lịch). Mỗi đêm tính từ {sc.get('cutoffHour', 12)}:00 hôm đó đến trước {sc.get('cutoffHour', 12)}:00 hôm sau
     (job 20:00 → 04:00 thuộc đêm bắt đầu). Đạt = mọi client thành công, đúng loại Full / Incremental, xong trước giờ kết thúc + {sc.get('graceMinutes', 60)} phút. Ô viền đậm = đêm Full.</div>
     <table class="sched-grid"><thead><tr><th>Hệ thống / policy</th><th>Lịch</th>{head}<th style='text-align:right'>Tuân thủ</th></tr></thead><tbody>{''.join(rows)}</tbody></table>
@@ -222,22 +174,23 @@ def _schedule(r: Dict[str, Any]) -> str:
 def _failures(r: Dict[str, Any]) -> str:
     if not r["topCodes"]:
         return """
-  <div class="section"><div class="section-title"><span class="sec-num">3</span>Nguyên nhân lỗi</div>
+  <div class="section"><div class="section-title"><span class="sec-num">#</span>Nguyên nhân lỗi</div>
   <div class="small-note" style="font-size:9px;">Không có job lỗi trong kỳ.</div></div>"""
-    bars = svg_hbars([{"label": g["short"], "value": g["count"], "color": COLORS["crit"] if i == 0 else COLORS["warn"],
-                       "text": f"{g['count']} job · {g['clientCount']} client"} for i, g in enumerate(r["failureGroups"])], width=330, label_w=118)
-    actions = "".join(f'<div class="rec-cell" style="margin-bottom:4px;"><div class="rec-label">{esc(g["label"])}</div>{esc(g["action"])}</div>'
-                      for g in r["failureGroups"][:3])
+    bars = svg_hbars([{"label": g["short"], "value": g["count"], "color": COLORS["series1"],
+                       "text": f"{g['count']} job · {g['clientCount']} client"} for g in r["failureGroups"]], width=640, label_w=170, row_h=15)
+    groups = _table(["Nhóm nguyên nhân", "Job", "Client", "Việc cần làm"],
+                    [[f"<b>{esc(g['label'])}</b>", vn(g["count"], 0), vn(g["clientCount"], 0), esc(g["action"])] for g in r["failureGroups"]],
+                    cls="num-lead", widths=["26%", "8%", "9%", "57%"])
     codes = _table(["Mã", "Mô tả", "Nhóm", "Số job", "Client"],
                    [[f"<b>{c['code']}</b>", esc(c["desc"]), esc(c["group"]), vn(c["count"], 0),
                      esc(", ".join(c["clients"][:4])) + (f" +{c['clientCount'] - 4}" if c["clientCount"] > 4 else "")] for c in r["topCodes"]],
                    widths=["7%", "33%", "20%", "9%", "31%"])
     return f"""
   <div class="section">
-    <div class="section-title"><span class="sec-num">3</span>Nguyên nhân lỗi</div>
-    <div class="section-sub">Mã lỗi backup được gom theo đầu mối xử lý để giao việc cho đúng bộ phận.</div>
-    <div class="chart-row"><div class="chart-card"><div class="chart-card-title">Job lỗi theo nhóm nguyên nhân</div>{bars}</div>
-      <div style="flex:1;font-size:8.6px;line-height:1.45;">{actions}</div></div>
+    <div class="section-title"><span class="sec-num">#</span>Nguyên nhân lỗi</div>
+    <div class="chart-card">{bars}</div>
+    <div class="small-note">Job lỗi theo nhóm nguyên nhân. Mã lỗi backup được gom theo đầu mối xử lý để giao việc cho đúng bộ phận.</div>
+    <div style="margin-top:6px;">{groups}</div>
     <div style="margin-top:8px;">{codes}</div>
   </div>"""
 
@@ -251,26 +204,26 @@ def _clients(r: Dict[str, Any]) -> str:
     more = f'<div class="small-note">Còn {len(bad) - 60} client khác — xem file Excel.</div>' if len(bad) > 60 else ""
     return f"""
   <div class="section">
-    <div class="section-title"><span class="sec-num">4</span>Client cần xử lý — RPO và lỗi lặp lại</div>
-    <div class="section-sub">{vn(len(bad), 0)} / {vn(len(r['clients']), 0)} client chưa đạt. Quá RPO: không có bản backup thành công trong {vn(th['rpo_hours'], 0)} giờ (nghiêm trọng khi quá {vn(th['rpo_crit_hours'], 0)} giờ hoặc lỗi liên tiếp từ {th['consecutive_fail']} lần).</div>
+    <div class="section-title"><span class="sec-num">#</span>Client cần xử lý — RPO và lỗi lặp lại</div>
+    <div class="section-sub">{vn(len(bad), 0)} / {vn(len(r['clients']), 0)} client chưa đạt RPO của chính nó (RPO theo lịch của nhóm và mức quan trọng của hệ thống; client chưa có lịch dùng mặc định {vn(th['rpo_hours'], 0)} giờ). Nghiêm trọng khi quá RPO thêm {vn(th['rpo_crit_hours'] - th['rpo_hours'], 0)} giờ hoặc lỗi liên tiếp từ {th['consecutive_fail']} lần.</div>
     {_table(["Client", "IP", "Policy", "Thành công gần nhất", "Đã qua", "Lỗi liên tiếp", "Kết quả lần cuối", "Đánh giá"], rows,
             widths=["16%", "11%", "15%", "12%", "8%", "7%", "19%", "12%"])}
     {more}
   </div>"""
 
 
-def _coverage(r: Dict[str, Any]) -> str:
+def _coverage(r: Dict[str, Any], appendix: bool = True) -> str:
     cov, th = r["coverage"], r["thresholds"]
     if not cov.get("available"):
         return """
-  <div class="section"><div class="section-title"><span class="sec-num">5</span>Độ phủ backup máy ảo</div>
+  <div class="section"><div class="section-title"><span class="sec-num">#</span>Độ phủ backup máy ảo</div>
   <div class="small-note" style="font-size:9px;">Chưa có dữ liệu inventory vCenter để đối chiếu — đồng bộ vCenter trước khi xuất báo cáo.</div></div>"""
     scope_txt = f"<b>Phạm vi cần backup:</b> {esc(cov['scopeLabel'])}. " if cov.get("scopeActive") else ""
     out_txt = f", {vn(cov['outOfScope'], 0)} VM ngoài phạm vi" if cov.get("scopeActive") else ""
     donut = svg_donut([{"label": "Có backup", "value": cov["protected"], "color": OUT_COLORS["success"]},
                        {"label": "Có job nhưng lỗi", "value": cov["failing"], "color": OUT_COLORS["partial"]},
                        {"label": "Chưa backup", "value": cov["unprotected"], "color": OUT_COLORS["failed"]}],
-                      size=118, center_label=f"{vn(cov['pct'], 0)}%", center_sub="có backup")
+                      size=92, center_label=f"{vn(cov['pct'], 0)}%", center_sub="có backup")
     leg = "".join(f'<span class="donut-leg"><span class="dot" style="background:{c}"></span>{t}: <b>{vn(v, 0)}</b></span>'
                   for c, t, v in [(OUT_COLORS["success"], "Có backup", cov["protected"]), (OUT_COLORS["partial"], "Có job nhưng lỗi", cov["failing"]),
                                   (OUT_COLORS["failed"], "Chưa backup", cov["unprotected"])])
@@ -278,14 +231,13 @@ def _coverage(r: Dict[str, Any]) -> str:
              f'<b style="color:{COLORS["crit"]}">{vn(c["unprotected"], 0)}</b>' if c["unprotected"] else "0", vn(c["pct"]) + "%"] for c in cov["byCluster"]]
     return f"""
   <div class="section">
-    <div class="section-title"><span class="sec-num">5</span>Độ phủ backup máy ảo</div>
-    <div class="section-sub">{scope_txt}Đối chiếu {vn(cov['total'], 0)} VM đang chạy {'trong phạm vi' if cov.get('scopeActive') else 'trong inventory vCenter'} với client NetBackup (theo tên VM, hostname guest hoặc IP).
-    Có backup = thành công trong {th['coverage_days']} ngày. Không tính {vn(cov['poweredOff'], 0)} VM đang tắt và {vn(cov['excluded'], 0)} VM loại trừ theo tên{out_txt}.</div>
-    <div class="chart-row">
-      <div class="chart-card" style="flex:0 0 34%;display:flex;gap:8px;align-items:center;">{donut}<div class="donut-legend">{leg}</div></div>
-      <div style="flex:1;">{_table(["vCenter", "Cluster", "VM", "Có backup", "Lỗi", "Chưa backup", "Độ phủ"], rows)}</div>
-    </div>
-    <div class="small-note">Danh sách VM chưa backup: Phụ lục B.</div>
+    <div class="section-title"><span class="sec-num">#</span>Độ phủ backup máy ảo</div>
+    <div style="display:flex;gap:12px;align-items:center;margin-bottom:6px;break-inside:avoid;">{donut}
+      <div><div class="section-sub" style="margin-bottom:3px;">{scope_txt}Đối chiếu {vn(cov['total'], 0)} VM đang chạy {'trong phạm vi' if cov.get('scopeActive') else 'trong inventory vCenter'} với client NetBackup (theo tên VM, hostname guest hoặc IP).
+      Có backup = thành công trong {th['coverage_days']} ngày. Không tính {vn(cov['poweredOff'], 0)} VM đang tắt và {vn(cov['excluded'], 0)} VM loại trừ theo tên{out_txt}.</div>
+      <div class="donut-legend">{leg}</div></div></div>
+    {_table(["vCenter", "Cluster", "VM", "Có backup", "Lỗi", "Chưa backup", "Độ phủ"], rows)}
+    <div class="small-note">Danh sách VM chưa backup: {"Phụ lục B" if appendix else "file Excel"}.</div>
   </div>"""
 
 
@@ -299,12 +251,12 @@ def _storage(r: Dict[str, Any]) -> str:
     chart = ""
     if len(tr["dates"]) >= 2:
         series = [{"name": s["name"], "color": POOL_COLORS[i % len(POOL_COLORS)], "values": s["values"]} for i, s in enumerate(tr["series"])]
-        chart = (f'<div class="chart-card" style="margin-top:8px;"><div class="chart-card-title">Mức dùng disk pool 30 ngày (%)</div>'
-                 f'{svg_line_chart(tr["dates"], series, width=690, height=170, threshold=th["storage_crit_pct"], threshold_label="Nghiêm trọng", unit="%")}'
-                 f'{_legend([(x["color"], x["name"]) for x in series])}</div>')
+        chart = (f'<div class="chart-card" style="margin-top:8px;">'
+                 f'{svg_line_chart(tr["dates"], series, width=640, height=115, threshold=th["storage_crit_pct"], threshold_label="Nghiêm trọng", unit="%", label_left=True)}'
+                 f'{_legend([(x["color"], x["name"]) for x in series])}<div class="small-note">Mức dùng disk pool 30 ngày (%).</div></div>')
     return f"""
   <div class="section">
-    <div class="section-title"><span class="sec-num">6</span>Dung lượng lưu trữ backup</div>
+    <div class="section-title"><span class="sec-num">#</span>Dung lượng lưu trữ backup</div>
     <div class="section-sub">Cảnh báo từ {vn(th['storage_warn_pct'], 0)}%, nghiêm trọng từ {vn(th['storage_crit_pct'], 0)}% hoặc khi dự kiến chạm ngưỡng high-water trong {th['storage_days_warn']} ngày (xu hướng tuyến tính 30 ngày).</div>
     {_table(["Disk pool", "Loại", "Trạng thái", "Tổng (TB)", "Đã dùng", "Còn trống", "% dùng", "TB/ngày", "Ngày tới HWM", "Đánh giá"], rows)}
     {chart}
@@ -312,10 +264,19 @@ def _storage(r: Dict[str, Any]) -> str:
 
 
 def _size_gb(gb: Optional[float]) -> str:
-    """GB → "512,4 GB" / "1,2 TB" (vi-VN, same as the web)."""
+    """GB → "512,4 GB" / "1,2 TB" (vi-VN, same as the web): one value, its own unit (sentences only)."""
     if gb is None:
         return "—"
     return f"{vn(gb / 1024, 1)} TB" if gb >= 1024 else f"{vn(gb, 1)} GB"
+
+
+def _unit(values) -> Tuple[float, str]:
+    """One unit for a whole table column (never GB and TB side by side): TB when its largest value reaches 10 TB, else GB."""
+    return (1024.0, "TB") if max([v or 0 for v in values] or [0]) >= 10240 else (1.0, "GB")
+
+
+def _in(gb: Optional[float], unit: Tuple[float, str]) -> str:
+    return "—" if gb is None else vn(gb / unit[0], 1)
 
 
 def _size_bar(v: float, mx: float) -> str:
@@ -330,30 +291,33 @@ def _sizes(r: Dict[str, Any], top: int = 10) -> str:
     by_size, by_total = (z.get("bySize") or [])[:top], (z.get("byTotal") or [])[:top]
     if not by_size:
         return """
-  <div class="section"><div class="section-title"><span class="sec-num">7</span>Máy chủ dung lượng lớn nhất &amp; backup nhiều nhất</div>
+  <div class="section"><div class="section-title"><span class="sec-num">#</span>Máy chủ dung lượng lớn nhất &amp; backup nhiều nhất</div>
   <div class="small-note" style="font-size:9px;">Chưa có job backup thành công trong kỳ.</div></div>"""
     mx_s = max(x["sizeGB"] or 0 for x in by_size)
     mx_t = max(x["totalGB"] or 0 for x in by_total) if by_total else 0
+    u_s, u_t = _unit([x["sizeGB"] for x in by_size]), _unit([x["totalGB"] for x in by_total])
+    u_d = _unit([g for x in by_size for g in (x["vmDiskUsedGB"], x["vmDiskProvGB"])])
+    u_j = _unit([x["largestJob"]["gb"] for x in by_total])
     name = lambda x: f"<b>{esc(x['vm'] or x['client'])}</b>" + (f'<div class="small-note">client {esc(x["client"])}</div>'
                                                              if x["vm"] and x["vm"].lower() != str(x["client"]).lower() else "")
-    rows1 = [[vn(i + 1, 0), name(x), f"<b>{_size_gb(x['sizeGB'])}</b>{_size_bar(x['sizeGB'] or 0, mx_s)}",
+    rows1 = [[vn(i + 1, 0), name(x), f"<b>{_in(x['sizeGB'], u_s)}</b>{_size_bar(x['sizeGB'] or 0, mx_s)}",
               f"Full {_t(x['sizeAt'])}" if x["sizeBasis"] == "full" else "Job lớn nhất",
-              f"{_size_gb(x['vmDiskUsedGB'])} / {_size_gb(x['vmDiskProvGB'])}" if x["vmDiskUsedGB"] is not None else "—",
+              f"{_in(x['vmDiskUsedGB'], u_d)} / {_in(x['vmDiskProvGB'], u_d)}" if x["vmDiskUsedGB"] is not None else "—",
               esc(", ".join(x["policies"][:2]) or "—")] for i, x in enumerate(by_size)]
-    rows2 = [[vn(i + 1, 0), name(x), f"<b>{_size_gb(x['totalGB'])}</b>{_size_bar(x['totalGB'] or 0, mx_t)}", vn(x["jobs"], 0),
-              f"{_size_gb(x['largestJob']['gb'])} · {esc(x['largestJob']['schedule'] or '—')} · {_t(x['largestJob']['startTime'])}"]
+    rows2 = [[vn(i + 1, 0), name(x), f"<b>{_in(x['totalGB'], u_t)}</b>{_size_bar(x['totalGB'] or 0, mx_t)}", vn(x["jobs"], 0),
+              f"{_in(x['largestJob']['gb'], u_j)} · {esc(x['largestJob']['schedule'] or '—')} · {_t(x['largestJob']['startTime'])}"]
              for i, x in enumerate(by_total)]
     days = r["period"]["days"]
     return f"""
   <div class="section">
-    <div class="section-title"><span class="sec-num">7</span>Máy chủ dung lượng lớn nhất &amp; backup nhiều nhất</div>
+    <div class="section-title"><span class="sec-num">#</span>Máy chủ dung lượng lớn nhất &amp; backup nhiều nhất</div>
     <div class="section-sub">{vn(z.get('clients'), 0)} máy chủ có backup thành công trong {days} ngày, tổng <b>{_size_gb(z.get('totalGB'))}</b>;
     10 máy chủ lớn nhất chiếm <b>{vn(z.get('top10SharePct'))}%</b>. Dung lượng = bản Full thành công gần nhất trong kỳ (ước tính dữ liệu cần backup);
     chưa có Full thì lấy job thành công lớn nhất. Đĩa VM lấy từ vCenter khi khớp tên / IP.</div>
     <div class="chart-card-title" style="margin-top:4px;">Top {len(by_size)} máy chủ theo dung lượng</div>
-    {_table(["#", "Máy chủ", "Dung lượng", "Căn cứ", "Đĩa VM dùng / cấp", "Policy"], rows1, widths=["5%", "24%", "18%", "15%", "18%", "20%"])}
+    {_table(["#", "Máy chủ", f"Dung lượng ({u_s[1]})", "Căn cứ", f"Đĩa VM dùng / cấp ({u_d[1]})", "Policy"], rows1, widths=["5%", "24%", "18%", "15%", "18%", "20%"])}
     <div class="chart-card-title" style="margin-top:8px;">Top {len(by_total)} máy chủ theo dữ liệu đã backup trong kỳ</div>
-    {_table(["#", "Máy chủ", "Đã backup", "Số job", "Job lớn nhất"], rows2, widths=["5%", "30%", "20%", "9%", "36%"])}
+    {_table(["#", "Máy chủ", f"Đã backup ({u_t[1]})", "Số job", f"Job lớn nhất ({u_j[1]})"], rows2, widths=["5%", "30%", "20%", "9%", "36%"])}
     <div class="small-note">Danh sách đầy đủ (top 50): sheet “Dung lượng” trong file Excel.</div>
   </div>"""
 
@@ -364,7 +328,7 @@ def _policies(r: Dict[str, Any]) -> str:
              (vn(p["successRate"]) + "%") if p["successRate"] is not None else "—", _pill(p["statusLabel"], p["status"])] for p in r["policies"]]
     return f"""
   <div class="section">
-    <div class="section-title"><span class="sec-num">8</span>Policy backup</div>
+    <div class="section-title"><span class="sec-num">#</span>Policy backup</div>
     <div class="section-sub">Policy đang bật mà không có job trong 48 giờ được đánh giá “Không chạy”. Số client của policy VMware lấy theo VM thực tế được backup (client chọn theo query).</div>
     {_table(["Policy", "Loại", "Hoạt động", "Client", "Chạy gần nhất", "Job", "Lỗi", "Tỷ lệ", "Đánh giá"], rows)}
   </div>"""
@@ -376,100 +340,11 @@ def _findings(r: Dict[str, Any]) -> str:
              esc(f["action"])] for f in r["findings"]]
     return f"""
   <div class="section">
-    <div class="section-title"><span class="sec-num">9</span>Phát hiện &amp; khuyến nghị</div>
+    <div class="section-title"><span class="sec-num">#</span>Phát hiện &amp; khuyến nghị</div>
     {_table(["Mức độ", "Hạng mục", "Phát hiện", "Khuyến nghị"], rows, cls="decision-table", widths=["12%", "13%", "40%", "35%"])}
   </div>"""
 
 
-def _criteria(r: Dict[str, Any], servers: List[Dict[str, Any]]) -> str:
-    th = r["thresholds"]
-    win = f"{th.get('fixed_window_start', '20:00')}–{th.get('fixed_window_end', '04:00')}"
-    if th.get("schedule_mode") == "fixed":
-        src = f"khung cố định {win} mỗi đêm cho mọi policy"
-    else:
-        src = f"đọc từ schedule của policy NetBackup (policy không suy ra được lịch: khung {win} mỗi đêm)"
-    if any(x.get("source") == "manual" for x in (r.get("schedule") or {}).get("rules", [])):
-        src += ", lịch thủ công / Excel được ưu tiên cho policy đã gán"
-    items = [
-        f"Tỷ lệ thành công = (thành công + thành công một phần) / job backup đã kết thúc trong kỳ; mục tiêu ≥ {vn(th['success_target_pct'], 0)}%, nghiêm trọng khi dưới {vn(th['success_crit_pct'], 0)}%.",
-        f"RPO client theo lịch của policy (mỗi đêm ≈ 1 ngày + cửa sổ + ân hạn); policy không có lịch: ≤ {vn(th['rpo_hours'], 0)} giờ. Nghiêm trọng khi quá thêm {vn(th['rpo_crit_hours'] - th['rpo_hours'], 0)} giờ hoặc lỗi liên tiếp ≥ {th['consecutive_fail']} lần.",
-        f"Job chạy quá {vn(th['long_running_hours'], 0)} giờ hoặc chờ quá {vn(th['queued_hours'], 0)} giờ.",
-        f"Lịch backup: {src}; "
-        f"mỗi đêm tính từ {th['backup_day_cutoff_hour']}:00 đến trước {th['backup_day_cutoff_hour']}:00 hôm sau; trễ khi xong sau giờ kết thúc + {th['schedule_grace_minutes']} phút; "
-        f"RPO của client theo lịch hệ thống (hằng đêm ≈ 1 ngày + cửa sổ + ân hạn).",
-        f"Disk pool: cảnh báo {vn(th['storage_warn_pct'], 0)}%, nghiêm trọng {vn(th['storage_crit_pct'], 0)}% hoặc chạm high-water trong {th['storage_days_warn']} ngày.",
-        f"Độ phủ VM: VM đang chạy có bản backup thành công trong {th['coverage_days']} ngày; loại trừ VM có tên chứa “{esc(th['coverage_exclude'])}”"
-        + (f"; chỉ tính hệ thống trong phạm vi cần backup: {esc(r['coverage'].get('scopeLabel'))}." if r["coverage"].get("scopeActive") else "."),
-    ]
-    src = "; ".join(f"{esc(s['name'])} ({esc(s['host'])}) — đồng bộ {_t(s['lastSyncAt'], '%H:%M %d/%m/%Y')}" + (" · dữ liệu demo" if s.get("demo") else "")
-                    for s in servers) or "—"
-    return f"""
-  <div class="section">
-    <div class="section-title"><span class="sec-num">10</span>Tiêu chí đánh giá &amp; nguồn dữ liệu</div>
-    <ul class="brief-list">{''.join(f'<li>{x}</li>' for x in items)}</ul>
-    <div class="assumption-note">Nguồn: REST API của hệ thống backup qua tài khoản chỉ đọc — {src}. Inventory VM: lần đồng bộ vCenter gần nhất.</div>
-  </div>"""
-
-
-def _appendix(r: Dict[str, Any]) -> str:
-    jobs = r["failedJobs"][:300]
-    jrows = [[esc(str(j["jobId"])), _t(j["startTime"]), esc(j["client"] or "—"), esc(j.get("ip") or "—"), esc(j["policy"] or "—"),
-              esc(j["schedule"] or "—"),
-              f"<b>{j['status']}</b>", esc(j["statusText"])] for j in jobs]
-    cov = r["coverage"]
-    vrows = [[esc(v["vm"]), esc(v["vcenterKey"] or "—"), esc(v["cluster"] or "—"), esc(v.get("ip") or "—"), vn(v.get("vcpu"), 0),
-              vn(v.get("ramGB"), 0), vn(v.get("diskGB"), 0)] for v in (cov.get("unprotectedVms") or [])[:400]] if cov.get("available") else []
-    return f"""
-  <div class="section">
-    <div class="section-title">Phụ lục A. Job backup lỗi trong kỳ ({vn(len(r['failedJobs']), 0)} job{', hiển thị 300 job gần nhất' if len(r['failedJobs']) > 300 else ''})</div>
-    {_table(["Job ID", "Bắt đầu", "Client", "IP", "Policy", "Lịch", "Mã", "Mô tả"], jrows, cls="appendix-table",
-            widths=["8%", "10%", "17%", "11%", "16%", "12%", "6%", "20%"])}
-  </div>
-  <div class="section">
-    <div class="section-title">Phụ lục B. VM đang chạy chưa có backup ({vn(len(cov.get('unprotectedVms') or []), 0)} VM)</div>
-    {_table(["VM", "vCenter", "Cluster", "IP", "vCPU", "RAM (GB)", "Disk (GB)"], vrows, cls="appendix-table")}
-  </div>"""
-
-
-def _css() -> str:
-    return f"""
-.sec-num {{ display:inline-block; min-width:16px; height:16px; line-height:16px; border-radius:3px; background:{COLORS['primary']}; color:#fff; font-size:9px; text-align:center; margin-right:6px; padding:0 3px; }}
-.chart-row {{ display:flex; gap:12px; align-items:flex-start; }}
-.num-table td:not(:first-child), .num-table th:not(:first-child) {{ text-align:right; }}
-.rec-cell {{ background:{COLORS['surface']}; border:1px solid {COLORS['divider']}; border-radius:5px; padding:5px 7px; }}
-.rec-label {{ font-size:7.4px; font-weight:700;   color:{COLORS['muted']}; margin-bottom:2px; }}
-.decision-action {{ color:{COLORS['muted']}; font-size:7.8px; margin-top:1px; line-height:1.4; }}
-.appendix-table th, .appendix-table td {{ font-size:7.6px; padding:3px 5px; }}
-.appendix-table td {{ overflow-wrap:anywhere; }}
-.meta-row {{ margin-bottom:8px; }}
-.sched-grid th, .sched-grid td {{ font-size:7.6px; padding:3px 3px; }}
-"""
-
-
-def render_backup_html(r: Dict[str, Any], servers: List[Dict[str, Any]], scope_label: str,
-                       logo_data_url: Optional[str] = None, appendix: bool = True) -> str:
-    generated = _now_str()
-    logo = f'<img class="cover-logo" src="{logo_data_url}" alt="logo"/>' if logo_data_url else ""
-    p = r["period"]
-    body = (_summary(r) + _daily(r) + _schedule(r) + _failures(r) + _clients(r) + _coverage(r) + _storage(r) + _sizes(r) + _policies(r)
-            + _findings(r) + _criteria(r, servers) + (_appendix(r) if appendix else ""))
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Báo cáo hiện trạng backup', generated)}{_exec_visual_css()}{_css()}</style></head>
-<body>
-  <div class="cover-header">
-    <div>
-      <div class="eyebrow">Infrastructure Capacity Ops · Backup · {esc(scope_label)} · {esc(generated.split(' ')[-1])}</div>
-      <div class="cover-title" style="margin-bottom:6px;">Báo cáo hiện trạng Backup</div>
-      <div class="meta-row"><span>Kỳ báo cáo: <b>{_t(p['from'], '%d/%m/%Y')} – {_t(p['to'], '%d/%m/%Y')}</b> ({p['days']} ngày)</span>
-        <span>Phạm vi: <b>{esc(scope_label)}</b></span><span>Lập lúc: <b>{esc(generated)}</b></span></div>
-    </div>
-    {logo}
-  </div>
-  {body}
-</body></html>"""
-
-
-def build_backup_pdf(*args, **kwargs) -> bytes:
-    return html_to_pdf_bytes(render_backup_html(*args, **kwargs))
 
 
 # ---------------------------------------------------------------------------
@@ -683,21 +558,22 @@ def _systems_block(b: Dict[str, Any], max_rows: int) -> _Block:
     return _Block(nat, 60.0, draw)
 
 
-def _head_block(b: Dict[str, Any], scope_label: str, days: int, generated: str, logo: str, tiles: str) -> _Block:
+def _brief_html(b: Dict[str, Any]) -> str:
+    """Level pill, headline and decision line: the opening of both Backup reports."""
     lv = _lv(b["level"])
     pill = status_pill(lv if b["level"] != "empty" else {"text": _NA_TEXT, "cls": "na"})
+    return (f'<div class="exec-brief {lv["cls"]}"><div class="exec-brief-head">{pill}</div>'
+            f'<div class="exec-brief-headline">{esc(b["headline"])}</div><div class="exec-brief-decision">{esc(b["decisionLine"])}</div></div>')
+
+
+def _head_block(b: Dict[str, Any], scope_label: str, days: int, generated: str, logo: str, tiles: str) -> _Block:
     notes = [t for t in b["emptyReasons"] if t != b["systems"]["empty"] and t.rstrip(".") not in b["headline"]]
     extra = "".join(f'<div class="small-note">{esc(t)}</div>' for t in notes)
     mm = 43.0 + 3.6 * -(-len(b["decisionLine"]) // 125) + (5.0 if len(b["headline"]) > 78 else 0) + 3.6 * len(notes)
     html = f"""<div class="cover-header">
     <div><div class="cover-title">Báo cáo Backup — Điều hành</div>
     <div class="cover-sub">Tóm tắt cho lãnh đạo · {esc(scope_label)} · {days} ngày · {esc(generated.split(' ')[-1])}</div></div>{logo}
-  </div>
-  <div class="exec-brief {lv['cls']}">
-    <div class="exec-brief-head">{pill}</div>
-    <div class="exec-brief-headline">{esc(b['headline'])}</div>
-    <div class="exec-brief-decision">{esc(b['decisionLine'])}</div>
-  </div>{tiles}{extra}"""
+  </div>{_brief_html(b)}{tiles}{extra}"""
     return _Block(mm, 0.0, lambda x: html)
 
 
@@ -737,6 +613,11 @@ def _copy_block(b: Dict[str, Any], days: int) -> Optional[_Block]:
     return _Block(13.0, 0.0, lambda x: html)
 
 
+def _trend_floor(values: List[float], target: float) -> float:
+    """Bottom of the success-rate scale: 10 points under the lower of the data and the target, on a multiple of 10 (never below 0)."""
+    return max(0.0, math.floor((min(min(values), target) - 10) / 10.0) * 10.0)
+
+
 def _trend_block(b: Dict[str, Any], rep: Dict[str, Any]) -> Optional[_Block]:
     t = b["trend"]
     if len(t) < 3:
@@ -747,7 +628,8 @@ def _trend_block(b: Dict[str, Any], rep: Dict[str, Any]) -> Optional[_Block]:
     note = f'<div class="small-note">Vạch nét đứt: mục tiêu {vn(target, 0)}%.</div>'
     return _Block(_SEC_MM + 27 + 4 + 3.6, 45.0, lambda x: _tile(
         "Tỷ lệ job thành công theo ngày", svg_line_chart(dates, series, width=640, height=int(100 + x / 0.2646), threshold=target,
-                                                       threshold_label="Mục tiêu", unit="%"), 0.0, "", note), (1, 3), True)
+                                                       threshold_label="Mục tiêu", unit="%", y_min=_trend_floor(series[0]["values"], target), y_max=100.0,
+                                                       label_left=True), 0.0, "", note), (1, 3), True)
 
 
 def _cluster_block(b: Dict[str, Any], limit: int = 10) -> Optional[_Block]:
@@ -948,3 +830,165 @@ def _css_exec() -> str:
 .bar-rows {{ table-layout:fixed; }}
 .bar-rows td {{ border-bottom:1px solid {COLORS['divider']}; vertical-align:middle; }}
 """
+
+
+# ---------------------------------------------------------------------------
+# Technical report (B-04). Wording: .vibe/tasks/B-01-copy.md §7. A flowing document (not fixed sheets): summary half page, "Đọc báo cáo này",
+# every proposal, the sections of the old report (numbered in order), Khôi phục & DR, appendices with a row limit and a pointer to Excel.
+# ---------------------------------------------------------------------------
+APPENDIX_MAX = 200
+DR_ROWS_MAX = 60
+_PRIORITY = {"cao": "Cao", "tb": "Trung bình", "thap": "Thấp"}
+
+
+def _read_box(r: Dict[str, Any], servers: List[Dict[str, Any]]) -> str:
+    th = r.get("thresholds") or {}
+    hours = [x.strip() for x in str(th.get("rpo_by_criticality") or "").split(",") if x.strip()]
+    by_level = f" Theo mức quan trọng của hệ thống (mức 1 đến {len(hours)}): " + ", ".join(f"{h} giờ" for h in hours) + "." if hours else ""
+    src = "; ".join(f"{esc(s['name'])} ({esc(s['host'])}) — đồng bộ {_t(s['lastSyncAt'], '%H:%M %d/%m/%Y')}" + (" · dữ liệu demo" if s.get("demo") else "")
+                    for s in servers) or "—"
+    excl = th.get("coverage_exclude")
+    lines = [
+        "<b>Job</b> = một lần chạy backup. <b>Client</b> = máy được backup (VM hoặc máy chủ). <b>Policy</b> = nhóm client dùng chung một cấu hình backup; "
+        "<b>schedule</b> = lịch chạy của policy. Job con của một lần chạy VMware hoặc multistream không đếm trùng với job cha.",
+        f"<b>Tỷ lệ thành công</b> = (thành công + thành công một phần) / job đã kết thúc trong kỳ. Mục tiêu từ {vn(th.get('success_target_pct'), 0)}%, "
+        f"nghiêm trọng khi dưới {vn(th.get('success_crit_pct'), 0)}%. Thành công một phần (mã 1) tính là thành công nhưng cần rà soát.",
+        "<b>RPO</b> = mất tối đa bao nhiêu giờ dữ liệu. RPO của một client là số nhỏ hơn trong hai số: RPO theo lịch của policy "
+        "(mỗi đêm ≈ 1 ngày + cửa sổ + ân hạn) và RPO theo mức quan trọng của hệ thống." + by_level
+        + f" Client chưa có lịch: {vn(th.get('rpo_hours'), 0)} giờ. Nghiêm trọng khi quá RPO thêm {vn((th.get('rpo_crit_hours') or 0) - (th.get('rpo_hours') or 0), 0)} giờ "
+          f"hoặc lỗi liên tiếp từ {th.get('consecutive_fail')} lần.",
+        "<b>Bản WORM</b> = bản backup ở kho không xoá hoặc sửa được trong thời hạn khoá, chống mã độc tống tiền. Hệ thống có bản WORM khi mọi VM đã backup của nó có một bản ở kho WORM.",
+        "<b>SLP</b> (storage lifecycle policy) điều khiển bản sao sang kho dự phòng (duplication / replication). Tỷ lệ sao chép = job sao chép thành công / tổng job sao chép.",
+        f"<b>HWM</b> (high-water mark, khoảng 98%) là mức kho tự dọn bản cũ. Kho cảnh báo từ {vn(th.get('storage_warn_pct'), 0)}%, nghiêm trọng từ {vn(th.get('storage_crit_pct'), 0)}% "
+        f"hoặc khi dự kiến chạm HWM trong {th.get('storage_days_warn')} ngày (xu hướng tuyến tính 30 ngày).",
+        "<b>Mã lỗi</b> (status code) của NetBackup được gom thành nhóm nguyên nhân ở mục Nguyên nhân lỗi để giao việc cho đúng bộ phận.",
+        f"<b>Độ phủ</b> = VM đang chạy trong phạm vi có job backup thành công trong {th.get('coverage_days')} ngày; không tính VM đang tắt"
+        + (f" và VM có tên chứa “{esc(excl)}”" if excl else "") + (f"; chỉ tính hệ thống trong phạm vi cần backup: {esc(r['coverage'].get('scopeLabel'))}"
+                                                              if (r.get("coverage") or {}).get("scopeActive") else "") + ".",
+        f"<b>Lịch backup</b>: mỗi đêm tính từ {th.get('backup_day_cutoff_hour')}:00 đến trước {th.get('backup_day_cutoff_hour')}:00 hôm sau; trễ khi xong sau giờ kết thúc + "
+        f"{th.get('schedule_grace_minutes')} phút. Job chạy quá {vn(th.get('long_running_hours'), 0)} giờ hoặc chờ quá {vn(th.get('queued_hours'), 0)} giờ bị nêu riêng.",
+        f"<b>Nguồn</b>: REST API của hệ thống backup qua tài khoản chỉ đọc — {src}. Inventory VM: lần đồng bộ vCenter gần nhất. Bản khôi phục và diễn tập: mục Khôi phục & DR.",
+    ]
+    return '<div class="read-box">' + "".join(f"<div>{x}</div>" for x in lines) + "</div>"
+
+
+def _proposals_html(b: Dict[str, Any]) -> str:
+    cards = b["allProposals"]
+    if not cards:
+        return f'<div class="section"><div class="section-title"><span class="sec-num">#</span>Đề xuất</div><div class="small-note">{esc(b["decisionLine"])}</div></div>'
+    rows = [[f"<b>{esc(c['title'])}</b>", esc(c["meaning"]), esc(c["impact"]), esc(c["action"]), esc(c["timeframe"]),
+             _PRIORITY.get(c["priority"], "—"), "Có" if c["needsDecision"] else "Không"] for c in cards]
+    scope = f' Số liệu {esc(b["scopeAllLabel"])} nằm ở các đề xuất kho backup và lỗi lặp lại.' if b["scopeAllLabel"] else ""
+    return f"""
+  <div class="section">
+    <div class="section-title"><span class="sec-num">#</span>Đề xuất ({len(cards)})</div>
+    <div class="section-sub">Đầy đủ các đề xuất, kể cả {b['moreCount']} đề xuất không có trong bản Điều hành. Xếp theo mức ưu tiên.{scope}</div>
+    {_table(["Đề xuất", "Tình hình", "Ảnh hưởng nếu chưa xử lý", "Việc cần làm", "Thời hạn", "Ưu tiên", "Cần ý kiến"], rows, cls="decision-table",
+            widths=["19%", "20%", "17%", "22%", "9%", "7%", "6%"])}
+  </div>"""
+
+
+def _dr_html(b: Dict[str, Any], dr: Optional[Dict[str, Any]]) -> str:
+    head = '<div class="section"><div class="section-title"><span class="sec-num">#</span>Khôi phục &amp; DR</div>'
+    if dr is None:
+        return head + f'<div class="small-note" style="font-size:9px;">{esc(NO_DR_TEXT)}</div></div>'
+    systems = sorted(dr.get("systems") or [], key=lambda s: (LEVEL_RANK.get(s.get("level") or "ok", 9), s.get("criticality") or 9, str(s.get("name"))))
+    shown = systems[:DR_ROWS_MAX]
+    rows = []
+    for s in shown:
+        hrs = [x["hoursSince"] for x in s.get("vmRows") or [] if x.get("hoursSince") is not None]
+        ld, dd = s.get("lastDrill"), s.get("drill") or {}
+        drill = (f"{_t(ld['on'], '%d/%m/%Y')} · {esc(ld.get('resultLabel') or '')}" if ld else "Chưa có") + (f'<div class="small-note" style="margin:0">{esc(dd["reason"])}</div>' if dd.get("reason") else "")
+        rows.append([f"<b>{esc(s['name'])}</b>", vn(s.get("criticality"), 0), f"{vn(s.get('rpoHours'), 0)} giờ", f"{s.get('protected', 0)}/{s.get('vms', 0)}",
+                     f"{vn(max(hrs), 0)} giờ" if hrs else "—", vn(s.get("overRpo") or 0, 0),
+                     f"{s.get('immutable', 0)}/{s.get('protected', 0)}", drill, status_pill(_lv(s.get("level")))])
+    more = f'<div class="small-note">Còn {len(systems) - len(shown)} hệ thống — xem file Excel Khôi phục &amp; DR.</div>' if len(systems) > len(shown) else ""
+    reasons = [t for t in b["emptyReasons"] if t in (NO_CATALOG_TEXT, NO_SYSTEMS_TEXT)]
+    table = (_table(["Hệ thống", "Mức", "RPO", "VM có backup", "Bản gần nhất (cũ nhất)", "VM quá RPO", "Bản WORM", "Diễn tập khôi phục", "Đánh giá"], rows,
+                    cls="appendix-table", widths=["19%", "5%", "8%", "9%", "11%", "8%", "9%", "21%", "10%"]) if rows else "")
+    notes = "".join(f'<div class="small-note">{esc(t)}</div>' for t in reasons)
+    vrows = [[f"<b>{esc(v.get('vcenterKey'))}</b>", _t(v.get("lastSuccessAt"), "%d/%m/%Y %H:%M"), esc(v.get("lastJobStatus") or "—"),
+              esc("; ".join(v.get("reasons") or []) or "Ổn"), status_pill(_lv(v.get("level")))] for v in dr.get("vcsa") or []]
+    vcsa = ('<div class="chart-card-title" style="margin-top:8px;">Sao lưu cấu hình vCenter (VCSA)</div>'
+            + _table(["vCenter", "Bản thành công gần nhất", "Lần backup gần nhất", "Ghi chú", "Đánh giá"], vrows, cls="appendix-table", widths=["16%", "20%", "16%", "34%", "14%"]))
+    return (head + '<div class="section-sub">Theo từng hệ thống: RPO, bản backup gần nhất, bản WORM và lần diễn tập khôi phục. Hệ thống xếp theo mức xấu nhất trước.</div>'
+            + notes + table + more + vcsa + "</div>")
+
+
+def _appendix(r: Dict[str, Any]) -> str:
+    fj, cov = r.get("failedJobs") or [], r.get("coverage") or {}
+    jobs = fj[:APPENDIX_MAX]
+    jrows = [[esc(str(j["jobId"])), _t(j["startTime"]), esc(j["client"] or "—"), esc(j.get("ip") or "—"), esc(j["policy"] or "—"),
+              esc(j["schedule"] or "—"), f"<b>{j['status']}</b>", esc(j["statusText"])] for j in jobs]
+    unprot = cov.get("unprotectedVms") or []
+    vrows = [[esc(v["vm"]), esc(v["vcenterKey"] or "—"), esc(v["cluster"] or "—"), esc(v.get("ip") or "—"), vn(v.get("vcpu"), 0),
+              vn(v.get("ramGB"), 0), vn(v.get("diskGB"), 0)] for v in unprot[:APPENDIX_MAX]] if cov.get("available") else []
+    rest = lambda n, what: (f'<div class="small-note">Còn {vn(n - APPENDIX_MAX, 0)} {what} — xem file Excel.</div>' if n > APPENDIX_MAX else "")   # noqa: E731
+    return f"""
+  <div class="section">
+    <div class="section-title">Phụ lục A. Job backup lỗi trong kỳ ({vn(len(fj), 0)} job{f', hiển thị {APPENDIX_MAX} job gần nhất' if len(fj) > APPENDIX_MAX else ''})</div>
+    {_table(["Job ID", "Bắt đầu", "Client", "IP", "Policy", "Lịch", "Mã", "Mô tả"], jrows, cls="appendix-table",
+            widths=["8%", "10%", "17%", "11%", "16%", "12%", "6%", "20%"])}{rest(len(fj), "job")}
+  </div>
+  <div class="section">
+    <div class="section-title">Phụ lục B. VM đang chạy chưa có backup ({vn(len(unprot), 0)} VM{f', hiển thị {APPENDIX_MAX} VM lớn nhất' if len(unprot) > APPENDIX_MAX else ''})</div>
+    {_table(["VM", "vCenter", "Cluster", "IP", "vCPU", "RAM (GB)", "Disk (GB)"], vrows, cls="appendix-table")}{rest(len(unprot), "VM")}
+  </div>"""
+
+
+def _css() -> str:
+    return f"""
+.sec-num {{ display:inline-block; min-width:16px; height:16px; line-height:16px; border-radius:3px; background:{COLORS['primary']}; color:#fff; font-size:9px; text-align:center; margin-right:6px; padding:0 3px; }}
+.chart-card {{ overflow:hidden; box-sizing:border-box; max-width:100%; padding:6px 8px; }}
+.section-sub {{ break-after:avoid; page-break-after:avoid; }}
+.num-table td:not(:first-child), .num-table th:not(:first-child) {{ text-align:right; }}
+.rec-cell {{ background:{COLORS['surface']}; border:1px solid {COLORS['divider']}; border-radius:5px; padding:5px 7px; }}
+.rec-label {{ font-size:7.4px; font-weight:700;   color:{COLORS['muted']}; margin-bottom:2px; }}
+.decision-action {{ color:{COLORS['muted']}; font-size:7.8px; margin-top:1px; line-height:1.4; }}
+.appendix-table, .decision-table {{ table-layout:fixed; }}
+.appendix-table th, .appendix-table td {{ font-size:7.6px; padding:3px 5px; }}
+.appendix-table td, .decision-table td {{ overflow-wrap:anywhere; }}
+.decision-table th, .decision-table td {{ font-size:7.6px; padding:3px 5px; vertical-align:top; }}
+.sched-grid th, .sched-grid td {{ font-size:7.6px; padding:3px 3px; }}
+.read-box {{ background:{COLORS['surface']}; border:1px solid {COLORS['border']}; border-radius:6px; padding:6px 10px; font-size:8.4px; }}
+.read-box div {{ margin:2px 0; }}
+"""
+
+
+def _number_sections(body: str) -> str:
+    """Section numbers follow the order the sections are printed (a section left out never leaves a hole)."""
+    it = iter(range(1, 100))
+    return re.sub(r'(<span class="sec-num">)#(</span>)', lambda m: f"{m.group(1)}{next(it)}{m.group(2)}", body)
+
+
+def render_backup_technical_html(brief: Dict[str, Any], rep: Dict[str, Any], dr: Optional[Dict[str, Any]], scope_label: str,
+                                 appendix: bool = True, logo_data_url: Optional[str] = None, servers: Optional[List[Dict[str, Any]]] = None) -> str:
+    """Technical Backup report: half-page summary (headline, four numbers, decision line) → "Đọc báo cáo này" → every proposal → the detail
+    sections of the backup analysis → Khôi phục & DR → appendices (failed jobs, VMs without backup: at most APPENDIX_MAX rows each).
+    `brief` = `backup.brief.backup_brief(rep, dr, ...)`, so the headline, tiles and proposals read exactly as in the Executive report."""
+    generated = _now_str()
+    days = (rep.get("period") or {}).get("days") or 7
+    logo = f'<img class="cover-logo" src="{esc(logo_data_url)}" alt="logo"/>' if logo_data_url else ""
+    notes = "".join(f'<div class="small-note">{esc(t)}</div>' for t in brief["emptyReasons"] if t != brief["systems"]["empty"] and t.rstrip(".") not in brief["headline"])
+    body = (_proposals_html(brief) + _daily(rep) + _schedule(rep) + _failures(rep) + _clients(rep) + _coverage(rep, appendix) + _storage(rep) + _sizes(rep)
+            + _policies(rep) + _dr_html(brief, dr) + _findings(rep) + (_appendix(rep) if appendix else ""))
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Báo cáo backup — kỹ thuật', generated)}{_exec_visual_css()}{_css()}</style></head>
+<body>
+  <div class="cover-header">
+    <div><div class="cover-title">Báo cáo Backup — Kỹ thuật</div>
+    <div class="cover-sub">Chi tiết kỹ thuật · {esc(scope_label)} · {days} ngày · {esc(generated.split(' ')[-1])}</div></div>{logo}
+  </div>
+  {_brief_html(brief)}{_tiles(brief)}{notes}
+  <div class="section"><div class="section-title">Đọc báo cáo này</div>{_read_box(rep, servers or [])}</div>
+  {_number_sections(body)}
+</body></html>"""
+
+
+def build_backup_pdf(rep: Dict[str, Any], servers: Optional[List[Dict[str, Any]]] = None, scope_label: str = "", logo_data_url: Optional[str] = None,
+                     appendix: bool = True, view: str = "technical", dr: Optional[Dict[str, Any]] = None, brief: Optional[Dict[str, Any]] = None) -> bytes:
+    """`view` = "technical" (default: the ISO evidence and older callers read the full report) or "executive". `brief` defaults to
+    `backup_brief(rep, dr)`; callers that filter by Owner pass their own (`osc_active`, `no_system`)."""
+    brief = brief or backup_brief(rep, dr)
+    html = (render_backup_executive_html(brief, rep, dr, scope_label, logo_data_url) if view == "executive"
+            else render_backup_technical_html(brief, rep, dr, scope_label, appendix, logo_data_url, servers))
+    return html_to_pdf_bytes(html)
