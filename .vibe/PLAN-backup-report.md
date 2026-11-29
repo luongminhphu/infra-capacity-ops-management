@@ -34,3 +34,6 @@ Viết lại báo cáo PDF Backup theo đúng phương pháp báo cáo Capacity 
 | B-03 | Bản Điều hành 3 trang + test | B-02 | TB | todo |
 | B-04 | Bản Kỹ thuật + test + sửa lỗi (a)–(j) | B-02 | TB | todo |
 | B-05 | `view` endpoint, exports, Trung tâm báo cáo, nút trang Backup, docs | B-03, B-04 | Thấp | todo |
+
+# Bố cục (người dùng 30/11)
+- Lấp đầy trang: mỗi trang bản Điều hành ≥ 85 % vùng in, lấp bằng thông tin có ích (theo R-09 của Capacity); test đo bằng pdfplumber.
