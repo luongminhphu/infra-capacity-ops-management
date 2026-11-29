@@ -3,7 +3,8 @@
 Inputs are plain rows already loaded by the caller (see `simulate`):
   hosts / vms   rows like data_access.get_latest_combined; each VM also carries `system` ({id, name, criticality} | None)
                 and `dsKey` (primary datastore ds_key | None = unknown).
-  datastores    [{vcenterKey, dsKey, name, freeGB, hostCount, hosts?: [host names]}]  (no `hosts` = whole cluster)
+  datastores    [{vcenterKey, dsKey, name, freeGB, hostCount, clusters: [cluster names]}]  (like DatastoreState; no `clusters` =
+                restore target only when hostCount > 1; hostCount 0 never; hostCount 1 = local, dies with a dead host running a VM on it)
   backing       {(vcenterKey, dsKey): arraySourceKey}
   sites         {site: {"vcenters": [...], "drSite": name | None}}; a vCenter in no site is a site named after itself
   units         {(nbuKey, unitName): {"location": "site"|"array"|"offsite"|None, "site", "array"}}
@@ -12,6 +13,7 @@ Inputs are plain rows already loaded by the caller (see `simulate`):
 Capacity uses the same formula as capacity.build_capacity_model (CPU and RAM vs Policy overcommit maxima).
 """
 import datetime as dt
+import itertools
 from typing import Any, Dict, Optional, Tuple
 
 from ..backup.client import vm_client_keys
@@ -26,6 +28,8 @@ def parse_target(s: str) -> Dict[str, Any]:
     t, _, rest = s.partition(":")
     if t in ("host", "cluster", "datastore"):
         vc, _, name = rest.partition(":")
+        if not vc or not name:
+            raise ValueError(f"target needs vCenter and name: {s}")
         return {"type": t, "vcenterKey": vc, "name": name}
     if t == "array":
         return {"type": t, "key": rest}
@@ -44,23 +48,28 @@ def _dt(x) -> Optional[dt.datetime]:
     return x
 
 
+def _vm_id(v):
+    return v.get("instanceUuid") or (v["vcenterKey"], v["vm"], v.get("host"))
+
+
 def _prio(v: Dict[str, Any]):
     s = v.get("system")
-    return (0, s.get("criticality") or 9, v["vm"]) if s else (1, 0, v["vm"])
+    return (0 if s else 1, (s.get("criticality") or 9) if s else 0, v["vm"], v["vcenterKey"], str(v.get("instanceUuid") or ""))
 
 
 class _Ledger:
-    """Shared capacity ledger: per live (vCenter, cluster) cores / RAM / load, and free GB per live datastore."""
+    """Shared capacity ledger: per live (vCenter, cluster) cores / RAM / load."""
 
     def __init__(self, hosts, running, policy):
         self.p = policy
         self.ht = max(1.0, policy.ht_factor or 2.0)
         self.cl: Dict[Tuple[str, str], Dict[str, Any]] = {}
         for h in hosts:
-            c = self.cl.setdefault((h["vcenterKey"], h["cluster"]), {"cores": 0, "ram": 0, "vcpu": 0, "gb": 0, "hosts": set()})
+            if not h.get("cluster"):                        # standalone host: no cluster, never a target (capacity.cluster_groups)
+                continue
+            c = self.cl.setdefault((h["vcenterKey"], h["cluster"]), {"cores": 0, "ram": 0, "vcpu": 0, "gb": 0})
             c["cores"] += h.get("cores") or 0
             c["ram"] += h.get("ramGB") or 0
-            c["hosts"].add(h["host"])
         for v in running:
             c = self.cl.get((v["vcenterKey"], v.get("cluster")))
             if c:
@@ -69,7 +78,7 @@ class _Ledger:
 
     def fits(self, key, v) -> bool:
         c = self.cl.get(key)
-        if not c or c["cores"] <= 0 or c["ram"] <= 0:
+        if not c or c["cores"] <= 0 or c["ram"] <= 0 or self.p.cpu_overcommit_max <= 0 or self.p.ram_overcommit_max <= 0:
             return False
         cpu = (c["vcpu"] + (v.get("vcpu") or 0)) / (c["cores"] * self.ht) / self.p.cpu_overcommit_max * 100
         ram = (c["gb"] + (v.get("ramGB") or 0)) / c["ram"] / self.p.ram_overcommit_max * 100
@@ -94,37 +103,71 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
     site_of = lambda vc: vc_site.get(vc, vc)                                          # noqa: E731
     vcs_of = lambda site: site_vcs.get(site, [site])                                  # noqa: E731
     ds_by_name = {(d["vcenterKey"], d["name"]): d["dsKey"] for d in datastores}
+    host_keys = {(h["vcenterKey"], h["host"]) for h in hosts}
+    cluster_keys = {(h["vcenterKey"], h["cluster"]) for h in hosts}
 
-    # ---- 1. dead zone
-    dead_hosts, dead_vcs, dead_sites, dead_arrays, dead_ds = set(), set(), set(), set(), set()
+    # ---- 1. dead zone (computed after all targets, so the order of targets does not matter)
+    dead_hosts, dead_vcs, dead_arrays, dead_ds, target_sites, unknown_targets = set(), set(), set(), set(), set(), []
     for t in targets:
         ty, vc = t["type"], t.get("vcenterKey")
         if ty == "host":
             dead_hosts.add((vc, t["name"]))
+            if (vc, t["name"]) not in host_keys:
+                unknown_targets.append(t)
         elif ty == "cluster":
             dead_hosts |= {(h["vcenterKey"], h["host"]) for h in hosts if h["vcenterKey"] == vc and h["cluster"] == t["name"]}
+            if (vc, t["name"]) not in cluster_keys:
+                unknown_targets.append(t)
         elif ty == "datastore":
-            dead_ds.add((vc, t.get("key") or ds_by_name.get((vc, t.get("name")))))
+            key = t.get("key") or ds_by_name.get((vc, t.get("name")))
+            if key is None:
+                unknown_targets.append(t)
+            else:
+                dead_ds.add((vc, key))
         elif ty == "array":
             dead_arrays.add(t["key"])
         elif ty == "vcenter":
             dead_vcs.add(vc)
         elif ty == "site":
-            dead_sites.add(t["name"])
+            target_sites.add(t["name"])
             dead_vcs |= set(vcs_of(t["name"]))
-            for arr in set(backing.values()):          # array dies with the site only if all datastores it backs sit in it
-                if all(k[0] in dead_vcs for k, a in backing.items() if a == arr):
-                    dead_arrays.add(arr)
+    # a site is dead when targeted, or when every vCenter in it is dead
+    dead_sites = target_sites | {n for n, vcs in site_vcs.items() if vcs and all(vc in dead_vcs for vc in vcs)} \
+        | {vc for vc in dead_vcs if vc not in vc_site}
+    arr_vcs: Dict[str, set] = {}
+    for (vc, _k), arr in backing.items():
+        arr_vcs.setdefault(arr, set()).add(vc)
+    # an array dies with a site only if every datastore it backs sits in dead sites
+    dead_arrays |= {arr for arr, vcs in arr_vcs.items() if all(site_of(vc) in dead_sites for vc in vcs)}
     dead_hosts |= {(h["vcenterKey"], h["host"]) for h in hosts if h["vcenterKey"] in dead_vcs}
-    local_dead = {(d["vcenterKey"], d["dsKey"]) for d in datastores
-                  if d.get("hostCount") == 1 and any((d["vcenterKey"], n) in dead_hosts for n in d.get("hosts") or [])}
+    ds_hosts = {(d["vcenterKey"], d["dsKey"]): d.get("hostCount") for d in datastores}
+    local_dead = {(v["vcenterKey"], v["dsKey"]) for v in vms
+                  if v.get("isPoweredOn") and v.get("dsKey") is not None and ds_hosts.get((v["vcenterKey"], v["dsKey"])) == 1
+                  and (v["vcenterKey"], v.get("host")) in dead_hosts}
 
     def ds_dead(vc, ds) -> bool:
         return (vc, ds) in dead_ds or vc in dead_vcs or backing.get((vc, ds)) in dead_arrays or (vc, ds) in local_dead
 
     all_ds = {(d["vcenterKey"], d["dsKey"]): d for d in datastores}
-    all_ds.update({k: {"vcenterKey": k[0], "dsKey": k[1], "name": k[1]} for k in backing if k not in all_ds})
-    live_ds = {k: float(d.get("freeGB") or 0) for k, d in all_ds.items() if not ds_dead(*k)}
+    all_ds.update({k: {"vcenterKey": k[0], "dsKey": k[1], "name": k[1], "freeGB": None} for k in backing if k not in all_ds})
+    dead_all = {k for k in all_ds if ds_dead(*k)}
+    dead_ds_vcs = {k[0] for k in dead_all}
+    # restore targets: live datastores with a known free space, indexed by cluster (no cluster list = whole vCenter if shared)
+    live_ds: Dict[Tuple[str, str], float] = {}
+    ds_by_cl: Dict[Tuple[str, str], list] = {}
+    ds_any: Dict[str, list] = {}
+    for k, d in all_ds.items():
+        hc = d.get("hostCount")
+        if k in dead_all or d.get("freeGB") is None or hc == 0:
+            continue
+        if d.get("clusters"):
+            for c in d["clusters"]:
+                ds_by_cl.setdefault((k[0], c), []).append(k)
+        elif (hc or 0) > 1:
+            ds_any.setdefault(k[0], []).append(k)
+        else:
+            continue
+        live_ds[k] = float(d["freeGB"])
     dead_unit = lambda info: bool(info) and ((info.get("location") == "site" and info.get("site") in dead_sites) or  # noqa: E731
                                               (info.get("location") == "array" and info.get("array") in dead_arrays))
     dead_units = sorted(k for k, info in units.items() if dead_unit(info))
@@ -133,7 +176,8 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
     stopped, data_only, unknown_ds, running = [], [], [], []
     for v in vms:
         vc, hd = v["vcenterKey"], (v["vcenterKey"], v.get("host")) in dead_hosts
-        dd = v.get("dsKey") is not None and ds_dead(vc, v["dsKey"])
+        # a dead vCenter takes all its datastores, so even a VM with unknown datastore needs a restore
+        dd = ds_dead(vc, v["dsKey"]) if v.get("dsKey") is not None else vc in dead_vcs
         if not v.get("isPoweredOn"):
             if dd:
                 data_only.append(v)
@@ -143,16 +187,14 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
             stopped.append((v, "host"))
         else:
             running.append(v)
-            if v.get("dsKey") is None:
+            if v.get("dsKey") is None and vc in dead_ds_vcs:
                 unknown_ds.append(v)
-    if not any(ds_dead(*k) for k in all_ds):
-        unknown_ds = []
 
     # ---- 3. restore points (only for VMs that need a restore)
     owners: Dict[str, set] = {}
     for v in vms:
         for k in vm_client_keys(v):
-            owners.setdefault(k, set()).add((v["vcenterKey"], v["vm"]))
+            owners.setdefault(k, set()).add(_vm_id(v))
     stats = {"assumedRestorePoints": 0, "imagesNoUnitInfo": 0, "unitsUnknownLocation": set(), "haUnknown": 0, "ambiguousClients": 0}
 
     def alive(im) -> Tuple[bool, bool]:
@@ -178,46 +220,51 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
         return sure or assumed, not sure
 
     def restore_point(v) -> Tuple[Optional[Dict[str, Any]], bool]:
-        amb = False
-        best = None
+        amb, best = False, None                              # best = (point, images of the client, assumed flags)
         for k in vm_client_keys(v):
             if len(owners.get(k, ())) > 1:
                 amb = True
                 continue
             ims, flags = [], {}
             for im in images.get(k, []):
+                bt = _dt(im.get("backupTime"))
+                if bt is None or bt > at:                    # taken after the outage moment: not a restore point
+                    continue
                 ok, ass = alive(im)
-                ims.append(dict(im, expired=not ok))
-                flags[(im.get("policy"), im["backupTime"])] = ass
-            for p in restore_points(ims, chain_since=dt.datetime.min)["points"]:
-                if p["restorable"]:
-                    if best is None or p["at"] > best["at"]:
-                        best = {"at": p["at"], "readGB": p["readGB"],
-                                "assumed": any(flags.get((p["policy"], c["at"]), False) for c in p["chain"])}
-                    break
-        if best is None and amb:
-            stats["ambiguousClients"] += 1
-        return best, amb and best is None
+                ims.append(dict(im, expired=not ok, backupTime=bt))
+                flags[(im.get("policy"), bt)] = ass
+            # no chains here (chain_since far ahead): only the chosen point gets its chain below
+            pt = next((p for p in restore_points(ims, chain_since=dt.datetime.max)["points"] if p["restorable"]), None)
+            if pt and (best is None or pt["at"] > best[0]["at"]):
+                best = (pt, ims, flags)
+        if best is None:
+            stats["ambiguousClients"] += amb
+            return None, amb
+        pt, ims, flags = best
+        full = next(p for p in restore_points(ims, chain_since=pt["at"])["points"]
+                    if p["at"] == pt["at"] and p["policy"] == pt["policy"] and p["restorable"])
+        return {"at": pt["at"], "readGB": pt["readGB"],
+                "assumed": any(flags.get((pt["policy"], c["at"]), False) for c in full["chain"])}, False
 
     # ---- 4. placement, one shared ledger, phases HA -> restore_local -> restore_dr
     ok_hosts = [h for h in hosts if h.get("status") == "connected" and (h["vcenterKey"], h["host"]) not in dead_hosts]
     led = _Ledger(ok_hosts, running, policy)
-    ha_flag: Dict[Tuple[str, str], Tuple[Optional[bool], Optional[str]]] = {}
+    cl_ha: Dict[Tuple[str, str], Optional[bool]] = {}
+    cl_plat: Dict[Tuple[str, str], str] = {}
     for h in hosts:
         k = (h["vcenterKey"], h["cluster"])
-        if ha_flag.get(k, (None,))[0] is None:
-            ha_flag[k] = (h.get("clusterHa"), h.get("platform"))
+        if cl_ha.get(k) is None:
+            cl_ha[k] = h.get("clusterHa")
+        if k not in cl_plat or (cl_plat[k] == "vmware" and h.get("platform")):
+            cl_plat[k] = h.get("platform") or "vmware"
 
     def sys_fields(v):
         s = v.get("system") or {}
         return {"system": s.get("name"), "criticality": s.get("criticality")}
 
-    out: Dict[Tuple[str, str], Dict[str, Any]] = {}
-    for v, cause in sorted(stopped, key=lambda x: _prio(x[0])):
-        out[(v["vcenterKey"], v["vm"])] = {
-            "vm": v["vm"], "vcenterKey": v["vcenterKey"], "ip": v.get("ipAddress"), **sys_fields(v), "state": None,
-            "reason": None, "cause": cause, "target": None, "restorePoint": None, "ambiguous": False, "_v": v}
-    order = [out[(v["vcenterKey"], v["vm"])] for v, _c in sorted(stopped, key=lambda x: _prio(x[0]))]
+    order = [{"vm": v["vm"], "vcenterKey": v["vcenterKey"], "ip": v.get("ipAddress"), **sys_fields(v), "state": None,
+              "reason": None, "cause": cause, "target": None, "restorePoint": None, "ambiguous": False, "_v": v}
+             for v, cause in sorted(stopped, key=lambda x: _prio(x[0]))]
 
     def place(r, key, ds_name, state, reason):
         led.put(key, r["_v"])
@@ -229,35 +276,35 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
         if r["cause"] != "host":
             continue
         key = (v["vcenterKey"], v.get("cluster"))
-        ha, plat = ha_flag.get(key, (None, None))
-        note = ""
+        if key not in led.cl:
+            r.update(state="wait_repair", reason="không còn host sống trong cluster")
+            continue
+        ha, note = cl_ha.get(key), ""
         if ha is None:
-            ha = (params.get("haUnknown") or ("assume_on" if plat == "nutanix" else "assume_off")) == "assume_on"
+            ha = (params.get("haUnknown") or ("assume_on" if cl_plat.get(key) == "nutanix" else "assume_off")) == "assume_on"
             stats["haUnknown"] += 1
             note = " (HA không rõ, theo giả định)"
         if not ha:
             r.update(state="wait_repair", reason="cluster không bật HA" + note)
-        elif key not in led.cl:
-            r.update(state="wait_repair", reason="không còn host sống trong cluster")
         elif led.fits(key, v):
             place(r, key, v.get("datastore"), "ha", "HA khởi động lại tự động" + note)
         else:
             r.update(state="wait_repair", reason="không đủ tài nguyên trong cluster" + note)
 
     def pick(v, site) -> Optional[Tuple[Tuple[str, str], str]]:
-        cands = []
-        for key, c in led.cl.items():
-            if key[0] not in vcs_of(site) or not led.fits(key, v):
+        """Cluster with most free RAM that fits the VM (same platform) and has a datastore with room: the first cluster in
+        that order that works is the minimum, so later ones are not scanned. Datastore: most free GB, then name."""
+        vcs, need = set(vcs_of(site)), v.get("diskUsedGB") or 1
+        plat = v.get("platform") or cl_plat.get((v["vcenterKey"], v.get("cluster"))) or "vmware"
+        for key in sorted((k for k in led.cl if k[0] in vcs and cl_plat.get(k) == plat), key=lambda k: (-led.free_ram(k), k)):
+            if not led.fits(key, v):
                 continue
-            dss = [(-free, d["name"], k) for k, free in live_ds.items() if k[0] == key[0] and free >= (v.get("diskUsedGB") or 0)
-                   for d in [all_ds[k]] if not d.get("hosts") or c["hosts"] & set(d["hosts"])]
-            if dss:
-                cands.append((-led.free_ram(key), key, min(dss)))
-        if not cands:
-            return None
-        _, key, (_f, name, dk) = min(cands)
-        live_ds[dk] -= v.get("diskUsedGB") or 0
-        return key, name
+            best = min(((-live_ds[k], all_ds[k]["name"], k) for k in itertools.chain(ds_by_cl.get(key, ()), ds_any.get(key[0], ()))
+                        if live_ds[k] >= need), default=None)
+            if best:
+                live_ds[best[2]] -= need
+                return key, best[1]
+        return None
 
     # restore points for datastore-caused outages
     need = [r for r in order if r["cause"] == "datastore"]
@@ -293,5 +340,5 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
     return {
         "vms": order, "dataOnly": [row(v) for v in data_only], "unknownDatastore": [row(v) for v in unknown_ds],
         "deadHosts": sorted(dead_hosts), "deadDatastores": [{"vcenterKey": k[0], "dsKey": k[1], "name": all_ds[k]["name"]}
-                                                           for k in sorted(all_ds) if ds_dead(*k)],
-        "deadArrays": sorted(dead_arrays), "deadUnits": dead_units, "assumptions": stats}
+                                                           for k in sorted(dead_all)],
+        "deadArrays": sorted(dead_arrays), "deadUnits": dead_units, "unknownTargets": unknown_targets, "assumptions": stats}

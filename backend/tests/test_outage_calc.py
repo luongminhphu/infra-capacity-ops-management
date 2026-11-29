@@ -1,4 +1,5 @@
 import datetime as dt
+import time
 
 from app.capacity import Policy, evaluate_ha_headroom
 from app.outage.calc import parse_target, simulate
@@ -18,8 +19,8 @@ def vm(name, h, vcpu=4, ram=16, vc="vc1", cl="c1", ds="ds1", on=True, crit=None,
             "system": {"id": 1, "name": "S", "criticality": crit} if crit else None, **kw}
 
 
-def ds(key, free=1000, vc="vc1", hosts=None, count=3):
-    return {"vcenterKey": vc, "dsKey": key, "name": key, "freeGB": free, "hostCount": count, "hosts": hosts}
+def ds(key, free=1000, vc="vc1", clusters=None, count=3):
+    return {"vcenterKey": vc, "dsKey": key, "name": key, "freeGB": free, "hostCount": count, "clusters": clusters}
 
 
 def run(hosts, vms, targets, datastores=None, **kw):
@@ -27,8 +28,9 @@ def run(hosts, vms, targets, datastores=None, **kw):
     kw.setdefault("sites", {})
     kw.setdefault("units", {})
     kw.setdefault("images", {})
+    policy = kw.pop("policy", POL)
     return simulate(hosts, vms, datastores if datastores is not None else [ds("ds1"), ds("ds2")], targets=targets,
-                    policy=POL, at=AT, **kw)
+                    policy=policy, at=AT, **kw)
 
 
 def states(res):
@@ -112,7 +114,7 @@ def test_array_dead_kills_its_datastores():
 
 
 def test_local_datastore_of_dead_host_dies():
-    res = run(H3, [vm("a1", "h1", ds="loc")], T_H1, datastores=[ds("loc", hosts=["h1"], count=1), ds("ds2")])
+    res = run(H3, [vm("a1", "h1", ds="loc")], T_H1, datastores=[ds("loc", count=1), ds("ds2")])
     assert res["deadDatastores"] == [{"vcenterKey": "vc1", "dsKey": "loc", "name": "loc"}]
     assert states(res) == {"a1": "lost"}
 
@@ -190,3 +192,122 @@ def test_data_only_and_unknown_datastore():
     res = run(H3, vms, [{"type": "datastore", "vcenterKey": "vc1", "name": "ds1"}])
     assert [r["vm"] for r in res["dataOnly"]] == ["a1"] and [r["vm"] for r in res["unknownDatastore"]] == ["a2"]
     assert res["vms"] == []
+
+
+T_DS1 = [{"type": "datastore", "vcenterKey": "vc1", "name": "ds1"}]
+IMG = {"a1": [full(dt.datetime(2026, 11, 28))]}
+
+
+def test_same_name_vms_same_vcenter_do_not_collide():
+    vms = [vm("a1", "h1", instanceUuid="u2"), vm("a1", "h1", instanceUuid="u1")]
+    assert states(run(H3, vms, T_H1)) == {"a1": "ha"} and len(run(H3, vms, T_H1)["vms"]) == 2
+    res = run(H3, vms, T_DS1, images=IMG)                     # same client key, two different VMs -> ambiguous
+    assert [(r["state"], r["ambiguous"]) for r in res["vms"]] == [("lost", True)] * 2 and res["assumptions"]["ambiguousClients"] == 2
+
+
+def test_local_datastore_needs_clusters_or_shared():
+    t = T_DS1
+    for dss, st in (([ds("ds1"), ds("ds2", count=1)], "wait_repair"),            # local, cluster unknown
+                    ([ds("ds1"), ds("ds2", count=1, clusters=["c1"])], "restore_local"),
+                    ([ds("ds1"), ds("ds2", count=0, clusters=["c1"])], "wait_repair"),    # no host sees it
+                    ([ds("ds1"), ds("ds2", clusters=["c9"])], "wait_repair")):             # other cluster only
+        assert states(run(H3, [vm("a1", "h1")], t, images=IMG, datastores=dss)) == {"a1": st}
+
+
+def test_dead_vcenter_vm_with_unknown_datastore_is_restored():
+    hs, vms, dss, sites, imgs = dc_dr()
+    vms[0]["dsKey"] = None
+    res = run(hs, vms, [{"type": "vcenter", "vcenterKey": "dc1"}, {"type": "vcenter", "vcenterKey": "dc2"}],
+              datastores=dss, sites=sites, images=imgs)
+    assert states(res) == {"v1": "restore_dr", "v2": "wait_repair"} and res["unknownDatastore"] == []
+    # a vCenter without any dead datastore: its unknown-datastore VM is not flagged; with one dead datastore it is
+    res = run(hs, vms, [{"type": "vcenter", "vcenterKey": "dc2"}], datastores=dss, sites=sites, images=imgs)
+    assert res["unknownDatastore"] == [] and states(res) == {"v2": "restore_local"}
+    res = run(hs, vms, [{"type": "datastore", "vcenterKey": "dc1", "name": "a"}], datastores=dss, sites=sites, images=imgs)
+    assert [r["vm"] for r in res["unknownDatastore"]] == ["v1"] and res["vms"] == []
+
+
+def test_site_dead_through_vcenter_targets_any_order():
+    hs, vms, dss, sites, imgs = dc_dr()
+    back = {("dc1", "a"): "pure", ("dc2", "b"): "pure"}
+    ts = [{"type": "vcenter", "vcenterKey": "dc1"}, {"type": "vcenter", "vcenterKey": "dc2"}]
+    a = run(hs, vms, ts, datastores=dss, sites=sites, images=imgs, backing=back)
+    b = run(hs, vms, ts[::-1], datastores=dss, sites=sites, images=imgs, backing=back)
+    assert a == b and a["deadArrays"] == ["pure"] and states(a) == {"v1": "restore_dr", "v2": "wait_repair"}
+    ts2 = [{"type": "host", "vcenterKey": "dc1", "name": "h1"}, {"type": "site", "name": "DC"}]
+    assert run(hs, vms, ts2, datastores=dss, sites=sites, images=imgs) == run(hs, vms, ts2[::-1], datastores=dss, sites=sites, images=imgs)
+    one = run(hs, vms, ts[:1], datastores=dss, sites=sites, images=imgs, backing=back)
+    assert one["deadArrays"] == []                                # site DC still half alive
+
+
+def test_image_after_outage_moment_ignored():
+    future = full(AT + dt.timedelta(days=1))
+    res = run(H3, [vm("a1", "h1")], T_DS1, images={"a1": [full(dt.datetime(2026, 11, 28)), future]})
+    assert res["vms"][0]["restorePoint"]["at"] == dt.datetime(2026, 11, 28)
+    assert states(run(H3, [vm("a1", "h1")], T_DS1, images={"a1": [future]})) == {"a1": "lost"}
+    iso = dict(full("2026-11-28T00:00:00Z"))                      # string backupTime is normalised like expiresAt
+    assert run(H3, [vm("a1", "h1")], T_DS1, images={"a1": [iso]})["vms"][0]["restorePoint"]["at"] == dt.datetime(2026, 11, 28)
+
+
+def test_ha_parity_ram_bound_ht1_and_powered_off_vm():
+    pol = Policy(cpu_overcommit_max=6.0, ram_overcommit_max=1.0, ht_factor=1.0)     # survivors: 64 cores x 6 = 384 vCPU, 1024 GB
+    for ram2, survives in ((400, True), (500, False)):
+        vms = [vm("a1", "h1", vcpu=100, ram=600), vm("a2", "h2", vcpu=100, ram=ram2),
+               vm("a3", "h3", vcpu=500, ram=5000, on=False)]                       # powered off: counts nowhere
+        ev = evaluate_ha_headroom(H3, vms, pol)[0]
+        assert ev["survives"] is survives and ev["largestHost"] == "h1"
+        assert (set(states(run(H3, vms, T_H1, policy=pol)).values()) == {"ha"}) is survives
+
+
+def test_ha_uses_room_restore_would_need():
+    hs = [host("h1"), host("h2")]
+    ha = vm("a1", "h1", vcpu=2, ram=400, ds="ds2", crit=1)
+    rs = vm("a2", "h2", vcpu=2, ram=200, ds="ds1")
+    t = T_H1 + T_DS1
+    res = run(hs, [ha, rs], t, images={"a2": [full(dt.datetime(2026, 11, 28))]})   # 512 GB RAM: 400 + 200 does not fit
+    assert states(res) == {"a1": "ha", "a2": "wait_repair"}
+    res = run(hs, [dict(ha, ramGB=300), rs], t, images={"a2": [full(dt.datetime(2026, 11, 28))]})
+    assert states(res) == {"a1": "ha", "a2": "restore_local"}
+
+
+def test_restore_never_crosses_platform():
+    hs = [host("h1"), host("n1", vc="vc2", cl="nx", platform="nutanix")]
+    sites = {"S": {"vcenters": ["vc1", "vc2"], "drSite": None}}
+    dss = [ds("ds1"), ds("x", vc="vc2")]
+    assert states(run(hs, [vm("a1", "h1")], T_DS1, images=IMG, datastores=dss, sites=sites)) == {"a1": "wait_repair"}
+    hs[1]["platform"] = "vmware"
+    res = run(hs, [vm("a1", "h1")], T_DS1, images=IMG, datastores=dss, sites=sites)
+    assert res["vms"][0]["target"] == {"vcenterKey": "vc2", "cluster": "nx", "dsName": "x"}
+
+
+def test_edges_overcommit_zero_disk_zero_unknown_target_standalone():
+    assert states(run(H3, [vm("a1", "h1")], T_H1, policy=Policy(cpu_overcommit_max=0))) == {"a1": "wait_repair"}
+    assert states(run(H3, [vm("a1", "h1")], T_H1, policy=Policy(ram_overcommit_max=0))) == {"a1": "wait_repair"}
+    for free, st in ((0.5, "wait_repair"), (1, "restore_local")):                  # unknown / zero disk still needs 1 GB
+        res = run(H3, [vm("a1", "h1", disk=0)], T_DS1, images=IMG, datastores=[ds("ds1"), ds("ds2", free=free)])
+        assert states(res) == {"a1": st}
+    res = run(H3, [vm("a1", "h1")], [{"type": "datastore", "vcenterKey": "vc1", "name": "nope"}])
+    assert res["unknownTargets"] == [{"type": "datastore", "vcenterKey": "vc1", "name": "nope"}] and res["deadDatastores"] == []
+    assert states(run([host("h1", cl=None)], [vm("a1", "h1", cl=None)], T_DS1, images=IMG)) == {"a1": "wait_repair"}   # standalone host
+    assert run(H3, [], [{"type": "host", "vcenterKey": "vc1", "name": "h1"}])["unknownTargets"] == []
+
+
+def test_performance_3000_vms_dr_10_clusters_x_100_datastores():
+    hs = [host(f"s{c}-{i}", vc="a", cl=f"s{c}") for c in range(10) for i in range(5)]
+    hs += [host(f"r{c}-{i}", vc="d", cl=f"r{c}", cores=1000, ram=100000) for c in range(10) for i in range(5)]
+    dss = [ds(f"s{c}", vc="a", clusters=[f"s{c}"]) for c in range(10)]
+    dss += [ds(f"d{c}-{i}", vc="d", free=100000, clusters=[f"r{c}"]) for c in range(10) for i in range(100)]
+    vms, imgs = [], {}
+    base = dt.datetime(2026, 11, 1)
+    for i in range(3000):
+        n = f"v{i:04d}"
+        vms.append(vm(n, f"s{i % 10}-0", vc="a", cl=f"s{i % 10}", ds=f"s{i % 10}", disk=10, ipAddress=f"10.1.{i // 250}.{i % 250}"))
+        imgs[n] = [dict(full(base + dt.timedelta(days=d)), kind="FULL" if d == 0 else "INCR", kbytes=1024 ** 2) for d in range(28)]
+        imgs[n] += [dict(full(base + dt.timedelta(days=d, hours=1)), kind="INCR", kbytes=1024 ** 2) for d in range(2)]
+    sites = {"A": {"vcenters": ["a"], "drSite": "D"}, "D": {"vcenters": ["d"], "drSite": None}}
+    t0 = time.perf_counter()
+    res = run(hs, vms, [{"type": "site", "name": "A"}], datastores=dss, sites=sites, images=imgs)
+    took = time.perf_counter() - t0
+    print(f"outage simulate 3000 VMs: {took:.2f}s")
+    assert len(res["vms"]) == 3000 and set(states(res).values()) == {"restore_dr"}
+    assert took < 3
