@@ -27,6 +27,8 @@ Làm lại báo cáo PDF Sizing cho dự án mới: **3–4 trang**, lập luậ
 - [ ] `test_sizing_advisory.py` (đã cập nhật có lý do), `test_report_center.py`, toàn bộ pytest pass.
 - [ ] PNG trước / sau; Gate 2 có ảnh; gửi người dùng ảnh.
 
+- S7 (Gate 1): áp `.vibe/CHALLENGES-sizing-report.md` S-C1..S-C10 — ghi đè chỗ mâu thuẫn ở S1–S6 (ngoại lệ phạm vi: `_cost_basis` + `_recommendation_text` trong `sizing.py`, có test).
+
 # Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
