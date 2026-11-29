@@ -1,13 +1,15 @@
 """PDF "Báo giá hãng — tóm tắt" (A4, HSC): one page a presale hands over with the Excel.
 
-  Kết luận (tổng, số cấu hình, trạng thái kiểm tra) → 1 Cấu hình → 2 Theo loại chi phí (đầu vào TCO) → 3 Cần kiểm tra
+  Kết luận (tổng, số cấu hình, trạng thái kiểm tra) → 1 Tỷ trọng theo cấu hình → 2 Cấu hình → 3 Theo loại chi phí (đầu vào TCO) → 4 Hạng mục giá trị lớn nhất → 5 Cần kiểm tra
 Numbers come from solution.service.out (the same dict as the page and the Excel)."""
 from typing import Any, Dict
 
 from .bom import CATEGORY_LABELS
 from .shared.levels import LEVEL_TEXT
-from .pdf_kit import (COLORS, base_css, data_table, esc, exec_visual_css, html_to_pdf_bytes, now_str, short_date, stat_tiles_html,
+from .pdf_kit import (COLORS, bar_rows_html, base_css, data_table, esc, exec_visual_css, html_to_pdf_bytes, now_str, short_date, stat_tiles_html,
                       status_pill, svg_bar_chart, vn)
+
+TOP_LINES = 6
 
 
 def render_html(o: Dict[str, Any], username: str) -> str:
@@ -33,6 +35,12 @@ def render_html(o: Dict[str, Any], username: str) -> str:
     by_class = data_table(["Loại chi phí", f"Thành tiền ({cur})", "Tỷ trọng"],
                           [[esc(x["label"]), vn(x["amount"], dec), f"{vn(x['amount'] / o['total'] * 100 if o['total'] else 0, 1)}%"]
                            for x in o["byClass"]], (1, 2))
+    shares = [(c["title"], c["total"] / o["total"], f"{vn(100 * c['total'] / o['total'], 1)}%", f"SL {vn(c['qty'])} · {vn(c['total'], dec)} {cur}")
+              for c in sorted(cfgs, key=lambda c: -c["total"])[:8]] if o["total"] else []
+    top = sorted((i for c in cfgs for i in c["items"] if i["total"] and not i["isModel"]), key=lambda i: -i["total"])[:TOP_LINES]
+    lines = data_table(["Mã hàng", "Mô tả", "SL", f"Đơn giá ({cur})", f"Thành tiền ({cur})", "Chiết khấu"],
+                       [[f"<span class='mono'>{esc(i['pn'] or '—')}</span>", esc(i["desc"][:110]), vn(i["qty"]), vn(i["price"], dec), vn(i["total"], dec),
+                         f"{vn(i['discountPct'], 1)}%" if i["discountPct"] else "—"] for i in top], (2, 3, 4, 5))
     issues = "".join(f"<li><b>{esc(f['label'])}</b> — {esc(f['message'])}</li>" for f in findings)
     meta = " ".join(f"<span>{k}: <b>{esc(v)}</b></span>" for k, v in (
         ("Hãng", o["vendor"]), ("Nhà phân phối", o["distributor"]), ("Số báo giá", o["quoteNo"]),
@@ -50,10 +58,12 @@ def render_html(o: Dict[str, Any], username: str) -> str:
     <div class="exec-brief-headline">{headline}</div>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
   </div>
-  <div class="section"><div class="section-title">1. Cấu hình</div>
+  {f'<div class="section"><div class="section-title">1. Tỷ trọng thành tiền theo cấu hình</div>{bar_rows_html(shares, 11)}</div>' if shares else ''}
+  <div class="section"><div class="section-title">2. Cấu hình</div>
     {data_table(["Cấu hình · thông số chính (mỗi thiết bị)", "Đầu mục", "SL", f"Thành tiền ({cur})"], rows, (2, 3))}</div>
-  <div class="section"><div class="section-title">2. Theo loại chi phí — đầu vào TCO</div>{by_class}</div>
-  {f'<div class="section"><div class="section-title">3. Cần kiểm tra</div><ul>{issues}</ul></div>' if issues else ''}
+  <div class="section"><div class="section-title">3. Theo loại chi phí — đầu vào TCO</div>{by_class}</div>
+  {f'<div class="section"><div class="section-title">4. Hạng mục giá trị lớn nhất</div>{lines}</div>' if top else ''}
+  {f'<div class="section"><div class="section-title">5. Cần kiểm tra</div><ul>{issues}</ul></div>' if issues else ''}
 </body></html>"""
 
 

@@ -195,8 +195,8 @@ def _projection_section(plan: Dict[str, Any]) -> str:
     ram = svg_projection_chart(series(lambda i: plan["totals"][i]["series"]["ramPct"]), labels, tp)
     per_cluster: List[str] = []
     for c in plan["clusters"]:
-        ccpu = svg_projection_chart(series(lambda i, c=c: c["scenarios"][i]["series"]["cpuPct"]), labels, tp, width=330, height=120)
-        cram = svg_projection_chart(series(lambda i, c=c: c["scenarios"][i]["series"]["ramPct"]), labels, tp, width=330, height=120)
+        ccpu = svg_projection_chart(series(lambda i, c=c: c["scenarios"][i]["series"]["cpuPct"]), labels, tp, width=330, height=134)
+        cram = svg_projection_chart(series(lambda i, c=c: c["scenarios"][i]["series"]["ramPct"]), labels, tp, width=330, height=134)
         base = c["scenarios"][plan["baseIndex"]]
         need_txt = (f'cơ sở: +{base["final"]["nodes"]} node, cần từ {base["firstNeedLabel"]}' if base["final"]["nodes"]
                     else "cơ sở: không cần thêm node")

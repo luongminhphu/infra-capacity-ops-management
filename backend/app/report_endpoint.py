@@ -1,10 +1,10 @@
 """PDF "Bảo vệ endpoint" (A4, HSC) — Sophos Central: coverage of server VMs, agent health, alerts of 30 days.
 Numbers from endpoint.service.report, the same as the page and the Excel.
 
-  Tổng kết → 1 VM chưa có agent → 2 Agent cần xử lý → 3 Cảnh báo 30 ngày"""
+  Tổng kết → 1 Mức bảo vệ → 2 VM chưa có agent → 3 Agent cần xử lý → 4 Cảnh báo 30 ngày"""
 from typing import Any, Dict
 
-from .pdf_kit import (base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill as _pill, name_ip_cell,
+from .pdf_kit import (bar_rows_html, base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill as _pill, name_ip_cell,
                       now_str, stat_tiles_html, vn as _vn)
 
 
@@ -25,6 +25,10 @@ def render_html(d: Dict[str, Any], username: str) -> str:
         {"label": "Agent", "value": _vn(k["endpoints"]), "sub": f"{_vn(k['stale'])} mất liên lạc > 7 ngày", "cls": "na"},
         {"label": "Không khoẻ", "value": _vn(k["unhealthy"]), "sub": f"{_vn(k['tamperOff'])} tắt tamper", "cls": "bad" if k["unhealthy"] else "ok"},
         {"label": "Cảnh báo 7 ngày", "value": _vn(k["alerts7d"]), "sub": f"{_vn(k['alertsHigh'])} mức cao / 30 ngày", "cls": "crit" if k["alertsHigh"] else "ok"}])
+    vms, eps = k["vmsProtected"] + k["vmsMissing"], k["endpoints"]
+    cover = [(label, ok / n, f"{_vn(100 * ok / n)} %", f"{_vn(ok)} / {_vn(n)} {unit}") for label, ok, n, unit in (
+        ("VM máy chủ có agent", k["vmsProtected"], vms, "VM"), ("Agent khoẻ", eps - k["unhealthy"], eps, "agent"),
+        ("Tamper protection bật", eps - k["tamperOff"], eps, "agent"), ("Liên lạc trong 7 ngày", eps - k["stale"], eps, "agent")) if n]
     sec1 = _table(["Mã đối soát", "Mức", "VM"], [[f"<span class='mono'>{esc(m['code'])}</span>", _pill(m["level"]), _vm(m["vm"])]
                                                  for m in d["missing"]]) \
         if d["missing"] else '<div class="small-note">Mọi VM máy chủ đang chạy đều có agent Sophos.</div>'
@@ -49,9 +53,10 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     <div class="exec-brief-headline">{esc(headline)}</div>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
   </div>
-  <div class="section"><div class="section-title">1. VM máy chủ chưa có agent</div>{sec1}</div>
-  <div class="section"><div class="section-title">2. Agent cần xử lý</div>{sec2}</div>
-  <div class="section"><div class="section-title">3. Cảnh báo 30 ngày</div>{sec3}</div>
+  <div class="section"><div class="section-title">1. Mức bảo vệ</div>{bar_rows_html(cover, 11) if cover else ''}</div>
+  <div class="section"><div class="section-title">2. VM máy chủ chưa có agent</div>{sec1}</div>
+  <div class="section"><div class="section-title">3. Agent cần xử lý</div>{sec2}</div>
+  <div class="section"><div class="section-title">4. Cảnh báo 30 ngày</div>{sec3}</div>
 </body></html>"""
 
 

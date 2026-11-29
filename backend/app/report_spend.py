@@ -85,7 +85,7 @@ def _years(r: Dict[str, Any]) -> str:
     chart = svg_bar_chart([f"FY {y['fiscalYear']}" for y in ys], [
         {"name": "Opex", "color": COLORS["primary"], "values": [_millions(y["opex"]) for y in ys]},
         {"name": "Capex", "color": COLORS["accent"], "values": [_millions(y["capex"]) for y in ys]},
-    ], width=330, height=170, unit="")
+    ], width=690, height=230, unit="")
     rows = [[f"FY {y['fiscalYear']}", esc(money_vn(y["opex"])), esc(money_vn(y["capex"])), f"<b>{esc(money_vn(y['total']))}</b>"]
             for y in ys]
     rows.append(["<b>Tổng</b>", esc(money_vn(r["totals"]["opex"])), esc(money_vn(r["totals"]["capex"])),
@@ -95,7 +95,7 @@ def _years(r: Dict[str, Any]) -> str:
     return f"""
   <div class="section">
     <div class="section-title">1. Ngân sách theo năm tài chính</div>
-    <div class="two-col"><div>{chart}{legend}</div><div>{_table(["Năm", "Opex", "Capex", "Tổng"], rows, (1, 2, 3))}</div></div>
+    {chart}{legend}{_table(["Năm", "Opex", "Capex", "Tổng"], rows, (1, 2, 3))}
   </div>"""
 
 
