@@ -263,3 +263,55 @@ def test_executive_empty_states_and_escape():
     vms = [_vm(XSS, cluster=XSS, vc=XSS, lastActivityDays=90, vcpu=4, ram=300, ipAddress="10.9.9.9")]
     html = _html(hosts, vms, history=_history())
     assert XSS not in html and "&lt;script&gt;" in html
+
+
+# --- R-04: Technical report layout ---------------------------------------------------------------------
+def _tech(hosts, vms, policy=POLICY, **kw):
+    return rp.render_technical_html(hosts, vms, policy, "Toàn bộ", **kw)
+
+
+def test_technical_sections_numbers_and_appendix_rows():
+    h, v = _fleet(4, bad=1)
+    html = _tech(h, v)
+    for title in ("Đọc báo cáo này", "Theo cluster", "Chịu được mất 1 máy chủ (N+1)", "Bản đồ nhiệt host", "Việc cần làm theo cluster",
+                  "Phụ lục A — Host", "Phụ lục B — VM", "Phụ lục C — Findings", "Quyết định đề nghị:"):
+        assert title in html
+    assert "12 tháng qua" not in html and "Biến động tài nguyên" not in html          # hidden without history
+    for c in capacity.build_cluster_rows(h, v, POLICY):                              # C1: per-cluster numbers unchanged
+        m = c["model"]
+        assert rp.fmt_num(m["cpuOvercommit"], 2, "x") in html and rp.fmt_pct(m["ramPct"], 0) in html
+    body = html[html.index("Phụ lục A — Host"):]
+    assert body.count("<tr><td>CL") == len(h)                                      # every host row
+    assert all(f"vm{i:02d}-0</b>" in body for i in range(4)) and body.count("10.0.0.1<") >= 1
+    ips = {x["ipAddress"] for x in v}
+    assert all(ip in body for ip in ips)                                           # every VM carries its IP
+    sec_b = body[body.index("Phụ lục B — VM"):body.index("Phụ lục C — Findings")]
+    assert sec_b.count("<tr>") == len(v) + 1
+    heat = html[html.index("Bản đồ nhiệt host"):html.index("Việc cần làm theo cluster")]
+    assert heat.count("CPU ") >= len(h) and "%" in heat
+
+
+def test_technical_empty_and_escape_and_history():
+    h, v = _fleet(2)
+    assert "Không có cluster nào cần mở rộng." in _tech(h, v)
+    hosts = [_host("h1", cluster=XSS, vc=XSS), _host("h2", cluster=XSS, vc=XSS)]
+    vms = [_vm(XSS, cluster=XSS, vc=XSS, lastActivityDays=90, vcpu=4, ram=300, ipAddress="10.9.9.9")]
+    hist = _history()
+    pt = {"cpuPct": 30.0, "ramPct": 40.0, "vmCount": 50, "hostCount": 6}
+    summ = lambda label, d: {"label": label, "points": 30, "first": pt, "last": {**pt, "cpuPct": 33.0, "ramPct": 45.0},      # noqa: E731
+                             "delta": {"cpuPct": 3.0, "ramPct": 5.0, "vmCount": d, "hostCount": 0}, "peakCpuPct": 35.0, "peakRamPct": 46.0}
+    hist["overall"]["summary"].update(summ("Toàn bộ", 2))
+    hist["groups"] = [{**g, "summary": summ(XSS, 1)} for g in hist["groups"]]
+    html = _tech(hosts, vms, history=hist)
+    assert XSS not in html and "&lt;script&gt;" in html and "Biến động tài nguyên" in html
+
+
+def test_technical_renders_30_clusters_300_hosts():
+    hosts, vms = [], []
+    for i in range(30):
+        hosts += [_host(f"esx{i:02d}-{k}", cluster=f"CL{i:02d}", vc="vc1") for k in range(10)]
+        vms += [_vm(f"vm{i:02d}-{k}", cluster=f"CL{i:02d}", vc="vc1", vcpu=4, ram=8, host=f"esx{i:02d}-0", ipAddress=f"10.{i}.0.{k + 1}") for k in range(10)]
+    html = _tech(hosts, vms)
+    pages = _pages(html)
+    print("technical 30 clusters / 300 hosts / 300 VMs pages:", pages)
+    assert 5 <= pages <= 40

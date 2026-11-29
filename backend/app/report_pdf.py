@@ -719,7 +719,7 @@ def _history_section_html(history: Optional[Dict[str, Any]], vm_changes: Optiona
     vm_line = ""
     if vm_changes and vm_changes.get("available"):
         a, r = vm_changes["addedTotals"], vm_changes["removedTotals"]
-        tail = " — danh sách chi tiết ở Phụ lục A." if audience == "technical" else " — danh sách chi tiết nằm trong phụ lục Báo cáo Kỹ thuật."
+        tail = " — danh sách chi tiết ở Phụ lục D." if audience == "technical" else " — danh sách chi tiết nằm trong phụ lục Báo cáo Kỹ thuật."
         vm_line = (f'<div class="small-note" style="margin-top:6px;">Biến động VM trong kỳ: <b style="color:{COLORS["ok"]};">+{a["count"]} thêm mới</b> '
                    f'({fmt_int(a["vcpu"])} vCPU · {fmt_int(a["ramGB"])} GB RAM) · <b style="color:{COLORS["warn"]};">−{r["count"]} loại bỏ</b> '
                    f'({fmt_int(r["vcpu"])} vCPU · {fmt_int(r["ramGB"])} GB RAM){esc(_vm_changes_excluded_note(vm_changes))}{tail}</div>')
@@ -788,11 +788,11 @@ def fmt_signed(v: Any) -> str:
 
 
 def _vm_changes_appendix_html(vm_changes: Optional[Dict[str, Any]]) -> str:
-    """Appendix A — VM inventory changes per cluster (and per host when the
+    """Appendix D — VM inventory changes per cluster (and per host when the
     report scope is narrowed by host): genuine add / remove, plus the moves,
     renames and resizes that were recognised and kept out of those counts."""
     months = (vm_changes or {}).get("months", 12)
-    title = f"Phụ lục A — VM thêm mới / loại bỏ trong {months} tháng gần nhất"
+    title = f"Phụ lục D — VM thêm mới / loại bỏ trong {months} tháng gần nhất"
     if not vm_changes or not vm_changes.get("available"):
         return ('<div class="section"><div class="section-title">' + esc(title) + '</div>'
                 '<div class="assumption-note">Chưa đủ snapshot trong khoảng thời gian này để so sánh danh sách VM (cần ít nhất 2 lần đồng bộ thành công).</div></div>')
@@ -942,25 +942,25 @@ def _vm_changes_appendix_html(vm_changes: Optional[Dict[str, Any]]) -> str:
         '<b>Thêm mới</b> = định danh VM chưa có ở bất kỳ cluster/host nào của vCenter tại đầu kỳ. '
         '<b>Loại bỏ</b> = định danh VM không còn ở bất kỳ cluster/host nào của vCenter hiện tại. '
         'Các trường hợp sau <b>không</b> tính là thêm mới/loại bỏ vì không phát sinh hay giảm tài nguyên: '
-        '(1) vMotion giữa host trong cùng cluster; (2) migrate VM từ cluster này sang cluster khác — ghi nhận ở A.3; '
+        '(1) vMotion giữa host trong cùng cluster; (2) migrate VM từ cluster này sang cluster khác — ghi nhận ở D.3; '
         '(3) đổi tên cluster/host — nhận diện khi cluster/host biến mất và cluster/host mới xuất hiện có ≥ 50% host (hoặc VM) trùng nhau, số liệu đầu kỳ được gộp về tên hiện tại; '
-        '(4) đổi tên VM — cùng instanceUuid, hoặc khi chưa có UUID: cùng cluster, IP, vCPU và RAM — ghi nhận ở A.4. '
-        'VM đổi cấu hình vCPU/RAM (A.5) được tách riêng vì có làm thay đổi tài nguyên đã cấp.'
+        '(4) đổi tên VM — cùng instanceUuid, hoặc khi chưa có UUID: cùng cluster, IP, vCPU và RAM — ghi nhận ở D.4. '
+        'VM đổi cấu hình vCPU/RAM (D.5) được tách riêng vì có làm thay đổi tài nguyên đã cấp.'
         f'{excluded_txt}</div>'
         f'{rename_note}'
         '<div class="section-title" ' + sub_title_style + '>Tổng hợp theo cluster</div>'
         f'{cluster_table}{host_table}'
-        f'<div class="section-title" {sub_title_style}>A.1 VM thêm mới ({fmt_int(a["count"])} VM · {fmt_int(a["vcpu"])} vCPU · {fmt_int(a["ramGB"])} GB RAM · {fmt_int(a["poweredOn"])} đang bật)</div>'
+        f'<div class="section-title" {sub_title_style}>D.1 VM thêm mới ({fmt_int(a["count"])} VM · {fmt_int(a["vcpu"])} vCPU · {fmt_int(a["ramGB"])} GB RAM · {fmt_int(a["poweredOn"])} đang bật)</div>'
         f'<table class="appendix-table"><thead>{header_add_rm.format("Xuất hiện từ")}</thead><tbody>{_grouped(vm_changes.get("added", []), 9, _row_add_rm("firstSeen"))}</tbody></table>'
-        f'<div class="section-title" {sub_title_style}>A.2 VM đã loại bỏ ({fmt_int(rm["count"])} VM · {fmt_int(rm["vcpu"])} vCPU · {fmt_int(rm["ramGB"])} GB RAM)</div>'
+        f'<div class="section-title" {sub_title_style}>D.2 VM đã loại bỏ ({fmt_int(rm["count"])} VM · {fmt_int(rm["vcpu"])} vCPU · {fmt_int(rm["ramGB"])} GB RAM)</div>'
         f'<table class="appendix-table"><thead>{header_add_rm.format("Thấy lần cuối")}</thead><tbody>{_grouped(vm_changes.get("removed", []), 9, _row_add_rm("lastSeen"))}</tbody></table>'
-        f'<div class="section-title" {sub_title_style}>A.3 VM di chuyển — không tính thêm mới/loại bỏ ({fmt_int(mv["count"])} VM: {fmt_int(mv.get("cluster"))} giữa cluster · {fmt_int(mv.get("host"))} giữa host · {fmt_int(mv["vcpu"])} vCPU · {fmt_int(mv["ramGB"])} GB RAM)</div>'
+        f'<div class="section-title" {sub_title_style}>D.3 VM di chuyển — không tính thêm mới/loại bỏ ({fmt_int(mv["count"])} VM: {fmt_int(mv.get("cluster"))} giữa cluster · {fmt_int(mv.get("host"))} giữa host · {fmt_int(mv["vcpu"])} vCPU · {fmt_int(mv["ramGB"])} GB RAM)</div>'
         '<table class="appendix-table moved"><thead><tr><th>VM</th><th>IP</th><th>vCenter</th><th>Loại</th><th>Cluster (từ → đến)</th><th>Host (từ → đến)</th><th>Trạng thái</th><th>vCPU</th><th>RAM (GB)</th></tr></thead>'
         f'<tbody>{_grouped(moved_rows, 9, _row_moved)}</tbody></table>'
-        f'<div class="section-title" {sub_title_style}>A.4 VM đổi tên — không tính thêm mới/loại bỏ ({fmt_int(rn.get("vms"))} VM)</div>'
+        f'<div class="section-title" {sub_title_style}>D.4 VM đổi tên — không tính thêm mới/loại bỏ ({fmt_int(rn.get("vms"))} VM)</div>'
         '<table class="appendix-table renamed"><thead><tr><th>Tên cũ</th><th>Tên mới</th><th>IP</th><th>vCenter</th><th>Cluster</th><th>Host</th><th>vCPU</th><th>RAM (GB)</th><th>Căn cứ</th></tr></thead>'
         f'<tbody>{_grouped(renamed_rows, 9, _row_renamed)}</tbody></table>'
-        f'<div class="section-title" {sub_title_style}>A.5 VM đổi cấu hình vCPU/RAM ({fmt_int(rs["count"])} VM · {fmt_int(rs.get("up"))} tăng · {fmt_int(rs.get("down"))} giảm · tổng {fmt_signed(rs.get("deltaVcpu"))} vCPU · {fmt_signed(rs.get("deltaRamGB"))} GB RAM)</div>'
+        f'<div class="section-title" {sub_title_style}>D.5 VM đổi cấu hình vCPU/RAM ({fmt_int(rs["count"])} VM · {fmt_int(rs.get("up"))} tăng · {fmt_int(rs.get("down"))} giảm · tổng {fmt_signed(rs.get("deltaVcpu"))} vCPU · {fmt_signed(rs.get("deltaRamGB"))} GB RAM)</div>'
         '<table class="appendix-table resized"><thead><tr><th>VM</th><th>IP</th><th>vCenter</th><th>Cluster</th><th>Host</th><th>Trạng thái</th><th>vCPU (đầu kỳ → nay)</th><th>RAM GB (đầu kỳ → nay)</th></tr></thead>'
         f'<tbody>{_grouped(resized_rows, 8, _row_resized)}</tbody></table>'
         '</div>')
@@ -1455,59 +1455,6 @@ def _growth_scenario_rows_html(growth: Dict[str, Any], include_storage: bool = T
     return "".join(rows)
 
 
-def _headroom_cards_html(headroom: Dict[str, Any], include_storage: bool = True) -> str:
-    cpu, ram, storage = headroom["cpu"], headroom["ram"], headroom["storage"]
-
-    def vms_fit_text(v: Optional[int]) -> str:
-        if v is None:
-            return "\u2014"
-        return f"~{v} VM" if v < 9999 else "> 9,999 VM"
-
-    storage_card = f"""
-      <div class="headroom-card">
-        <div class="headroom-metric">D\u01b0 \u0111\u1ecba Storage t\u1edbi ng\u01b0\u1ee1ng 90%</div>
-        <div class="headroom-value">{fmt_int(storage['freeStorageGB'])} <span>GB tr\u1ed1ng</span></div>
-        <div class="headroom-sub">\u01af\u1edbc t\u00ednh th\u00eam \u0111\u01b0\u1ee3c {vms_fit_text(storage['vmsFit'])} c\u1ee1 trung b\u00ecnh hi\u1ec7n t\u1ea1i tr\u01b0\u1edbc khi datastore g\u1ea7n \u0111\u1ea7y.</div>
-      </div>""" if include_storage else ""
-    storage_avg = f" \u00b7 {fmt_num(headroom['avg']['avgStorageGB'],1)} GB storage" if include_storage else ""
-
-    return f"""
-    <div class="chart-row">
-      <div class="headroom-card">
-        <div class="headroom-metric">D\u01b0 \u0111\u1ecba CPU t\u1edbi ng\u01b0\u1ee1ng c\u1ea5u h\u00ecnh</div>
-        <div class="headroom-value">{fmt_int(cpu['freeVcpu'])} <span>vCPU tr\u1ed1ng / {fmt_int(cpu['maxVcpu'])} vCPU t\u1ed1i \u0111a</span></div>
-        <div class="headroom-sub">\u01af\u1edbc t\u00ednh th\u00eam \u0111\u01b0\u1ee3c {vms_fit_text(cpu['vmsFit'])} c\u1ee1 trung b\u00ecnh hi\u1ec7n t\u1ea1i tr\u01b0\u1edbc khi ch\u1ea1m ng\u01b0\u1ee1ng overcommit CPU.</div>
-      </div>
-      <div class="headroom-card">
-        <div class="headroom-metric">D\u01b0 \u0111\u1ecba RAM t\u1edbi ng\u01b0\u1ee1ng c\u1ea5u h\u00ecnh</div>
-        <div class="headroom-value">{fmt_int(ram['freeRamGB'])} <span>GB tr\u1ed1ng / {fmt_int(ram['maxRamGB'])} GB t\u1ed1i \u0111a</span></div>
-        <div class="headroom-sub">\u01af\u1edbc t\u00ednh th\u00eam \u0111\u01b0\u1ee3c {vms_fit_text(ram['vmsFit'])} c\u1ee1 trung b\u00ecnh hi\u1ec7n t\u1ea1i tr\u01b0\u1edbc khi ch\u1ea1m ng\u01b0\u1ee1ng overcommit RAM.</div>
-      </div>
-      {storage_card}
-    </div>
-    <div class="small-note" style="margin-top:6px;">VM \"c\u1ee1 trung b\u00ecnh\" t\u00ednh theo footprint b\u00ecnh qu\u00e2n c\u1ee7a c\u00e1c VM \u0111ang b\u1eadt trong ph\u1ea1m vi b\u00e1o c\u00e1o: {fmt_num(headroom['avg']['avgVcpu'],1)} vCPU \u00b7 {fmt_num(headroom['avg']['avgRamGB'],1)} GB RAM{storage_avg}.</div>
-    """
-
-
-def _ha_table_html(ha_rows: List[Dict[str, Any]]) -> str:
-    rows = []
-    for r in ha_rows:
-        if not r.get("eligible"):
-            rows.append(f"""
-      <tr><td><b>{esc(r['label'])}</b></td><td colspan="3" class="small-note">Ch\u1ec9 c\u00f3 {fmt_int(r['hosts'])} host \u2014 kh\u00f4ng \u0111\u1ee7 \u0111\u1ec3 ki\u1ec3m tra d\u1ef1 ph\u00f2ng N+1.</td></tr>""")
-            continue
-        survives = r.get("survives")
-        pill = status_pill({"text": "\u0110\u00e1p \u1ee9ng", "cls": "ok"} if survives else {"text": "Kh\u00f4ng \u0111\u00e1p \u1ee9ng", "cls": "crit"})
-        rows.append(f"""
-      <tr>
-        <td><b>{esc(r['label'])}</b></td>
-        <td>{esc(r.get('largestHost') or '\u2014')}</td>
-        <td>{fmt_pct(r.get('cpuPctAfter'))} / {fmt_pct(r.get('ramPctAfter'))}</td>
-        <td>{pill}</td>
-      </tr>""")
-    return "".join(rows)
-
-
 def _technical_headroom_actions(cluster_rows: List[Dict[str, Any]], policy: capacity.Policy) -> List[Dict[str, Any]]:
     """Per-cluster extra-core / extra-RAM-GB required to bring a cluster
     currently OVER its policy overcommit ratio back to exactly the policy
@@ -1534,29 +1481,6 @@ def _technical_headroom_actions(cluster_rows: List[Dict[str, Any]], policy: capa
             "priority": priority,
         })
     return sorted(out, key=lambda r: max(r["cpuPct"] if _finite(r["cpuPct"]) else -1, r["ramPct"] if _finite(r["ramPct"]) else -1), reverse=True)
-
-
-def _technical_actions_html(actions: List[Dict[str, Any]]) -> str:
-    if not actions:
-        return '<tr><td colspan="6" class="small-note">Kh\u00f4ng c\u00f3 cluster n\u00e0o \u1edf m\u1ee9c c\u1ea3nh b\u00e1o tr\u1edf l\u00ean.</td></tr>'
-    prio_label = {"cao": "Cao", "tb": "Trung b\u00ecnh", "thap": "Th\u1ea5p"}
-    rows = []
-    for a in actions:
-        need = []
-        if a["extraPhysCores"] > 0.05:
-            need.append(f"+{vn_num(a['extraPhysCores'], 1)} core v\u1eadt l\u00fd (CPU)")
-        if a["extraRamGB"] > 0.5:
-            need.append(f"+{a['extraRamGB']:.0f} GB RAM")
-        need_text = "; ".join(need) if need else "Ch\u01b0a v\u01b0\u1ee3t ng\u01b0\u1ee1ng \u2014 theo d\u00f5i th\u00eam"
-        rows.append(f"""
-      <tr>
-        <td><b>{esc(a['cluster'])}</b></td>
-        <td>{fmt_pct(a['cpuPct'])}</td>
-        <td>{fmt_pct(a['ramPct'])}</td>
-        <td><span class="priority-pill priority-{a['priority']}">{prio_label[a['priority']]}</span></td>
-        <td>{esc(need_text)}</td>
-      </tr>""")
-    return "".join(rows)
 
 
 # ---------------------------------------------------------------------------
@@ -2075,228 +1999,219 @@ def render_executive_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
 # ---------------------------------------------------------------------------
 # Technical detail report
 # ---------------------------------------------------------------------------
+# Technical report (wording: .vibe/tasks/R-01-copy.md section 7 / 8): summary → how to read → per cluster → N+1 → host heat map →
+# actions → 12 months + runway → appendices A host, B VM, C findings, D VM changes.
+_ACTION_DEADLINE = {"cao": "Quý này", "tb": "1–2 quý tới", "thap": "Quý sau"}
+
+
+def _technical_css() -> str:
+    return f"""
+.read-box {{ background:{COLORS['surface']}; border:1px solid {COLORS['border']}; border-radius:6px; padding:6px 10px; font-size:8.4px; }}
+.read-box div {{ margin:1.5px 0; }}
+.tc-grid {{ display:flex; flex-wrap:wrap; gap:5px; }}
+.tc-card {{ width:32.4%; border:1px solid {COLORS['border']}; border-radius:4px; background:#fff; padding:4px 6px; font-size:8px; line-height:1.4; break-inside:avoid; overflow-wrap:anywhere; }}
+.tc-card .num {{ white-space:nowrap; }}
+.tc-card.fail {{ border-left:3px solid {COLORS['crit']}; }}
+.heat > div {{ break-inside:avoid; }}
+.section.breakable {{ break-inside:auto; }}
+.app-table {{ table-layout:fixed; font-size:7.5px; }}
+.app-table th {{ font-size:7px; padding:3px 3px; }}
+.app-table td {{ padding:2.5px 3px; overflow-wrap:anywhere; word-break:normal; vertical-align:top; }}
+.app-table td.n {{ white-space:nowrap; overflow-wrap:normal; }}
+.app-table .pill {{ font-size:6.6px; padding:1px 3px; white-space:normal; }}
+.app-table .small-note {{ font-size:6.8px; margin-top:0; }}
+.act-table td {{ vertical-align:top; }}
+"""
+
+
+def _read_box_html(policy: capacity.Policy) -> str:
+    cpu_max, ram_max = vn_num(policy.cpu_overcommit_max, 1), vn_num(policy.ram_overcommit_max, 1)
+    lines = [f"Overcommit = vCPU (hoặc RAM VM) chia cho năng lực vật lý. Giới hạn: CPU {cpu_max}x, RAM {ram_max}x.",
+             "% ngưỡng = overcommit / giới hạn. Từ 80% là THEO DÕI, từ 100% là VƯỢT NGƯỠNG.",
+             "N+1 = bỏ host lớn nhất của cluster, tính lại % ngưỡng.",
+             f"VM idle = CPU trung bình dưới mức đặt trong {fmt_int(policy.idle_days)} ngày.",
+             "Mã đối soát = mã FNV-1a, giống ở web và Excel."]
+    return '<div class="read-box">' + "".join(f"<div>{esc(t)}</div>" for t in lines) + "</div>"
+
+
+def _tech_cluster_blocks_html(cluster_rows: List[Dict[str, Any]], ha_rows: List[Dict[str, Any]], include_storage: bool) -> str:
+    """One block per cluster (never capped): hosts · VMs, CPU / RAM overcommit and % of limit, the N+1 result, level pill."""
+    if not cluster_rows:
+        return '<div class="small-note">Không có cluster nào trong phạm vi.</div>'
+    ha = {(r.get("vcenterKey") or "", r.get("cluster")): r for r in ha_rows}
+    out = []
+    for c in sorted(cluster_rows, key=lambda c: (LEVEL_RANK.get(c["overall"]["cls"], 3), -max(_pct_key(c["model"]["cpuPct"]), _pct_key(c["model"]["ramPct"])), c["label"])):
+        m, r = c["model"], ha.get((c.get("vcenterKey") or "", c["name"]), {})
+        fail = bool(r.get("eligible") and not r.get("survives"))
+        loss = (f'Mất host lớn nhất: CPU {fmt_pct(r.get("cpuPctAfter"), 0)} · RAM {fmt_pct(r.get("ramPctAfter"), 0)}' if r.get("eligible")
+                else "Mất host lớn nhất: không kiểm tra (dưới 2 host)")
+        storage = f'<div class="num">Storage {fmt_pct(m.get("storagePct"), 0)}</div>' if include_storage else ""
+        out.append(f'<div class="tc-card{" fail" if fail else ""}"><div><b>{esc(c["label"])}</b></div>'
+                   f'<div class="small-note" style="margin:0">{fmt_int(c["hosts"])} host · {fmt_int(c["vms"])} VM</div>'
+                   f'<div class="num">CPU {fmt_num(m["cpuOvercommit"], 2, "x")} · {fmt_pct(m["cpuPct"], 0)}</div>'
+                   f'<div class="num">RAM {fmt_num(m["ramOvercommit"], 2, "x")} · {fmt_pct(m["ramPct"], 0)}</div>{storage}'
+                   f'<div>{esc(loss)}</div><div>{status_pill(c["overall"])}'
+                   + (f' <b style="color:{COLORS["crit"]}">Không đạt N+1</b>' if fail else "") + '</div></div>')
+    return f'<div class="tc-grid">{"".join(out)}</div>'
+
+
+def _tech_actions_html(actions: List[Dict[str, Any]]) -> str:
+    if not actions:
+        return '<div class="small-note">Không có cluster nào cần mở rộng.</div>'
+    prio_label = {"cao": "Cao", "tb": "Trung bình", "thap": "Thấp"}
+    rows = []
+    for a in actions:
+        need = []
+        if a["extraPhysCores"] > 0.05:
+            need.append(f"+{vn_num(a['extraPhysCores'], 1)} core vật lý (CPU)")
+        if a["extraRamGB"] > 0.5:
+            need.append(f"+{fmt_int(a['extraRamGB'])} GB RAM")
+        rows.append(f'<tr><td style="overflow-wrap:anywhere"><b>{esc(a["cluster"])}</b></td>'
+                    f'<td>CPU {fmt_pct(a["cpuPct"], 0)} · RAM {fmt_pct(a["ramPct"], 0)} ngưỡng '
+                    f'<span class="priority-pill priority-{a["priority"]}">{prio_label[a["priority"]]}</span></td>'
+                    f'<td>{esc("; ".join(need) if need else "Chưa vượt ngưỡng. Theo dõi thêm.")}</td>'
+                    f'<td>Đội hạ tầng</td><td>{esc(_ACTION_DEADLINE[a["priority"]])}</td></tr>')
+    return ('<table class="act-table"><thead><tr><th>Cluster</th><th>Vấn đề</th><th>Đề xuất</th><th>Người làm</th><th>Hạn</th></tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table>')
+
+
+def _app_table(widths: List[int], heads: List[str], rows: List[str], empty: str) -> str:
+    th = "".join(f'<th style="width:{w}%">{h}</th>' for w, h in zip(widths, heads))
+    body = "".join(rows) or f'<tr><td colspan="{len(heads)}" class="small-note">{esc(empty)}</td></tr>'
+    return f'<table class="app-table"><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table>'
+
+
+def _tech_appendix_html(host_rows: List[Dict[str, Any]], vms: List[Dict[str, Any]], findings: List[Dict[str, Any]]) -> str:
+    """Appendix A (hosts), B (VMs with IP), C (findings): every row kept; fixed narrow columns, headers repeat on each page."""
+    hosts = [f'<tr><td>{esc(h.get("cluster"))}</td><td><b>{esc(h.get("host"))}</b></td>'
+             f'<td class="n">{fmt_int(h.get("cores"))}</td><td class="n">{fmt_int(h.get("ramGB"))}</td><td class="n">{fmt_int(h.get("vcpuUsed"))}</td>'
+             f'<td class="n">{bar_cell(h.get("cpuPct"), h["cpuStatus"]["cls"], width_px=44, height_px=8)}</td>'
+             f'<td class="n">{fmt_num(h.get("ramUsedGB"), 1)}</td><td class="n">{bar_cell(h.get("ramPct"), h["ramStatus"]["cls"], width_px=44, height_px=8)}</td>'
+             f'<td class="n">{fmt_int(h.get("vmCount"))}</td><td>{status_pill(h["overall"])}</td></tr>' for h in host_rows]
+    vm_rows = [f'<tr><td><b>{esc(v.get("vm"))}</b></td><td class="n">{esc(v.get("ipAddress") or "—")}</td>'
+               f'<td>{esc(v.get("cluster") or "—")}'
+               + (f'<div class="small-note">{esc(v.get("vcenterKey"))}</div>' if v.get("vcenterKey") else "") + '</td>'
+               f'<td>{esc(v.get("host") or "—")}</td><td>{"Bật" if v.get("isPoweredOn") else "Tắt"}</td>'
+               f'<td class="n">{fmt_int(v.get("vcpu"))}</td><td class="n">{fmt_int(v.get("ramGB"))}</td></tr>'
+               for v in sorted(vms, key=lambda v: (str(v.get("cluster") or ""), str(v.get("vm") or "")))]
+    f_rows = [f'<tr><td class="code-cell n">{esc(f.get("code"))}</td>'
+              f'<td>{status_pill({"text": SEVERITY_LABEL_VI.get(f.get("severity"), ""), "cls": SEVERITY_COLOR.get(f.get("severity"), ("na", "na_bg"))[0]})}</td>'
+              f'<td>{esc(f.get("typeLabel"))}</td>'
+              f'<td><b>{esc(f.get("entity"))}</b>' + (f'<div class="small-note">{esc(f.get("vcenterKey"))}</div>' if f.get("vcenterKey") else "") + '</td>'
+              f'<td class="n">{esc(f.get("ip") or ("—" if str(f.get("type") or "").startswith("vm_") else ""))}</td>'
+              f'<td>{esc(f.get("cluster") or "—")}</td><td>{esc(f.get("metric"))}</td><td>{esc(f.get("recommendation"))}</td></tr>'
+              for f in findings]
+    sec = lambda title, body, first=False: (f'<div class="section breakable"{" style=\"break-before:page\"" if first else ""}>'    # noqa: E731
+                                            f'<div class="section-title">{title}</div>{body}</div>')
+    return (sec(f"Phụ lục A — Host ({fmt_int(len(host_rows))})",
+                _app_table([11, 24, 5, 6, 6, 11, 7, 11, 5, 14],
+                           ["Cluster", "Host", "Core", "RAM GB", "vCPU dùng", "% CPU", "RAM dùng GB", "% RAM", "VM", "Mức"], hosts,
+                           "Không có host nào trong phạm vi."), first=True)
+            + sec(f"Phụ lục B — VM ({fmt_int(len(vms))})",
+                  _app_table([24, 12, 17, 19, 7, 8, 13], ["VM", "IP", "Cluster", "Host", "Nguồn điện", "vCPU", "RAM GB"], vm_rows,
+                             "Không có VM nào trong phạm vi."))
+            + sec(f"Phụ lục C — Findings ({fmt_int(len(findings))})",
+                  '<div class="small-note" style="margin:0 0 4px">Mã đối soát giống ở web và Excel. Xếp theo mức độ, nghiêm trọng trước.</div>'
+                  + _app_table([9, 10, 12, 17, 9, 11, 9, 23], ["Mã", "Mức độ", "Loại", "Đối tượng", "IP (VM)", "Cluster", "Chỉ số", "Khuyến nghị"],
+                               f_rows, "Không có phát hiện nào.")))
+
+
 def render_technical_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]], policy: capacity.Policy,
                            scope_label: str, run_meta: Optional[List[Dict[str, Any]]] = None,
                            include_types: Optional[List[str]] = None, logo_data_url: Optional[str] = None,
                            history: Optional[Dict[str, Any]] = None, vm_changes: Optional[Dict[str, Any]] = None) -> str:
-    history_html = _history_section_html(history, vm_changes, audience="technical")
-    appendix_html = _vm_changes_appendix_html(vm_changes)
     model = capacity.build_capacity_model(hosts, vms, policy)
     cluster_rows = capacity.build_cluster_rows(hosts, vms, policy)
     host_rows = sorted(capacity.build_host_rows(hosts, vms, policy),
-                        key=lambda h: max(h["cpuPct"] if _finite(h["cpuPct"]) else -1, h["ramPct"] if _finite(h["ramPct"]) else -1),
-                        reverse=True)
+                       key=lambda h: (-max(_pct_key(h["cpuPct"]), _pct_key(h["ramPct"])), str(h.get("cluster")), str(h.get("host"))))
     include_storage = bool(getattr(policy, "include_storage", False))
     ds_rows = capacity.build_datastore_rows(vms) if include_storage else []
     type_filter = set(include_types) if include_types is not None else None
     findings = sorted(
         [f for f in capacity.build_compliance_findings(hosts, vms, policy) if type_filter is None or f.get("type") in type_filter],
-        key=lambda f: {"critical": 0, "warning": 1, "info": 2}.get(f.get("severity"), 3))
+        key=lambda f: ({"critical": 0, "warning": 1, "info": 2}.get(f.get("severity"), 3), str(f.get("cluster") or ""), str(f.get("entity") or "")))
     generated_at = _now_str()
-    sev = _severity_counts(findings)
-
     headroom = capacity.estimate_capacity_headroom(model, vms, policy)
     growth = capacity.estimate_growth_scenarios(model)
     ha_rows = capacity.evaluate_ha_headroom(hosts, vms, policy)
-    # Same "Tổng kết khuyến nghị" box as the Operations report, plus one row
-    # of technical facts (replaces the former meta/policy lines).
     brief = _management_brief(model, cluster_rows, findings, policy, vms, hosts, headroom, growth, ha_rows)
-    cpu_oc, ram_oc = model.get("cpuOvercommit"), model.get("ramOvercommit")
-    cpu_cls = capacity.get_status_for_pct(model.get("cpuPct"), 80, 100)["cls"]
-    ram_cls = capacity.get_status_for_pct(model.get("ramPct"), 80, 100)["cls"]
-    sev_cls = "crit" if sev["critical"] else ("warn" if sev["warning"] else "ok")
-    tech_stats = [
-        {"label": "Hosts / VMs", "value": f"{fmt_int(model['hostCount'])} / {fmt_int(model['vmCount'])}",
-         "sub": f"{fmt_int(model['poweredOnCount'])} bật · {fmt_int(model['poweredOffCount'])} tắt · {fmt_int(len(cluster_rows))} cluster", "cls": "na"},
-        {"label": "CPU overcommit", "value": fmt_num(cpu_oc, 2, "x"),
-         "sub": f"= {fmt_pct(model.get('cpuPct'))} ngưỡng {vn_num(policy.cpu_overcommit_max, 1)}x · HT {vn_num(policy.ht_factor, 1)}x", "cls": cpu_cls},
-        {"label": "RAM overcommit", "value": fmt_num(ram_oc, 2, "x"),
-         "sub": f"= {fmt_pct(model.get('ramPct'))} ngưỡng {vn_num(policy.ram_overcommit_max, 1)}x", "cls": ram_cls},
-        {"label": "Findings", "value": f"{fmt_int(sev['critical'])} / {fmt_int(sev['warning'])} / {fmt_int(sev['info'])}",
-         "sub": "critical / warning / info", "cls": sev_cls},
-        {"label": "Chính sách", "value": f"Idle {policy.idle_days} ngày",
-         "sub": f"Storage: {'có đánh giá' if include_storage else 'không đánh giá (SAN)'}", "cls": "na"},
-    ]
-    summary_html = _exec_summary_html(brief, extra_stats=tech_stats)
-    expansion_actions = _technical_headroom_actions(cluster_rows, policy)
-    headroom_html = _headroom_cards_html(headroom, include_storage)
-    growth_rows_html = _growth_scenario_rows_html(growth, include_storage)
-    ha_full_html = _ha_table_html(ha_rows)
-    actions_html = _technical_actions_html(expansion_actions)
-
-    top_cluster_names = [c["label"] for c in sorted(
-        cluster_rows, key=lambda c: max(
-            c["model"]["cpuPct"] if _finite(c["model"]["cpuPct"]) else -1,
-            c["model"]["ramPct"] if _finite(c["model"]["ramPct"]) else -1), reverse=True)[:8]]
-    top_clusters_for_chart = [c for c in cluster_rows if c["label"] in top_cluster_names]
-    cluster_comparison_chart = svg_bar_chart(
-        [c["label"] for c in top_clusters_for_chart],
-        [
-            {"name": "CPU", "color": COLORS["primary"],
-             "values": [c["model"]["cpuPct"] if _finite(c["model"]["cpuPct"]) else 0 for c in top_clusters_for_chart]},
-            {"name": "RAM", "color": COLORS["accent"],
-             "values": [c["model"]["ramPct"] if _finite(c["model"]["ramPct"]) else 0 for c in top_clusters_for_chart]},
-        ] + ([
-            {"name": "Storage", "color": COLORS["warn"],
-             "values": [c["model"]["storagePct"] if _finite(c["model"]["storagePct"]) else 0 for c in top_clusters_for_chart]},
-        ] if include_storage else []), width=650, height=230, threshold=100, threshold_label="Ngưỡng", unit="%")
-    metrics_label = "CPU/RAM/Storage" if include_storage else "CPU/RAM"
-    storage_legend_html = f'<span><span class="dot" style="background:{COLORS["warn"]}"></span>% Storage</span>' if include_storage else ""
-    storage_th_html = "<th>% Storage</th>" if include_storage else ""
-    storage_excluded_html = "" if include_storage else _storage_excluded_html()
-    growth_threshold_note = "100% CPU/RAM, 90% Storage" if include_storage else "100% CPU/RAM"
-
-    cluster_html = "".join(f"""
-      <tr>
-        <td><b>{esc(c['label'])}</b></td><td>{fmt_int(c['hosts'])}</td><td>{fmt_int(c['vms'])}</td>
-        <td>{fmt_num(c['model']['cpuOvercommit'],2,'x')}</td>
-        <td>{bar_cell(c['model']['cpuPct'], c['cpuStatus']['cls'])}</td>
-        <td>{fmt_num(c['model']['ramOvercommit'],2,'x')}</td>
-        <td>{bar_cell(c['model']['ramPct'], c['ramStatus']['cls'])}</td>
-        {f"<td>{bar_cell(c['model']['storagePct'], capacity.get_status_for_pct(c['model']['storagePct'], 80, 90)['cls'], max_scale=100.0)}</td>" if include_storage else ""}
-        <td>{status_pill(c['overall'])}</td>
-      </tr>""" for c in cluster_rows)
-
-    host_cpu_chart = svg_ranked_bar_chart(
-        [{"name": h.get("host"), "pct": h.get("cpuPct"), "cls": h["cpuStatus"]["cls"]} for h in host_rows],
-        width=320, top_n=10, name_max_len=28)
-    host_ram_chart = svg_ranked_bar_chart(
-        [{"name": h.get("host"), "pct": h.get("ramPct"), "cls": h["ramStatus"]["cls"]} for h in host_rows],
-        width=320, top_n=10, name_max_len=28)
-    ds_chart = svg_ranked_bar_chart(
-        [{"name": d["name"], "pct": d["pct"], "cls": d["status"]["cls"]} for d in ds_rows],
-        width=680, height=None, max_scale=100.0, name_max_len=20, top_n=10) if include_storage else ""
-
-    host_html = "".join(f"""
-      <tr>
-        <td>{esc(h.get('cluster'))}</td><td><b>{esc(h.get('host'))}</b></td>
-        <td>{fmt_int(h.get('cores'))}</td><td>{fmt_int(h.get('ramGB'))}</td>
-        <td>{fmt_int(h.get('vcpuUsed'))}</td><td>{bar_cell(h.get('cpuPct'), h['cpuStatus']['cls'])}</td>
-        <td>{fmt_num(h.get('ramUsedGB'),1)}</td><td>{bar_cell(h.get('ramPct'), h['ramStatus']['cls'])}</td>
-        <td>{fmt_int(h.get('vmCount'))}</td><td>{status_pill(h['overall'])}</td>
-      </tr>""" for h in host_rows)
-
-    ds_html = "".join(f"""
-      <tr>
-        <td><b>{esc(d['name'])}</b></td><td>{fmt_num(d['provGB'],1)}</td><td>{fmt_num(d['usedGB'],1)}</td>
-        <td>{bar_cell(d['pct'], d['status']['cls'])}</td><td>{fmt_int(d['vmCount'])}</td><td>{status_pill(d['status'])}</td>
-      </tr>""" for d in ds_rows) if ds_rows else '<tr><td colspan="6" class="small-note">Không có dữ liệu datastore.</td></tr>'
-
-    findings_sorted = sorted(findings, key=lambda f: ({"critical": 0, "warning": 1, "info": 2}.get(f.get("severity"), 3),
-                                                       str(f.get("cluster") or ""), str(f.get("entity") or "")))
-    findings_html = "".join(f"""
-      <tr>
-        <td class="code-cell">{esc(f.get('code'))}</td>
-        <td>{status_pill({'text': SEVERITY_LABEL_VI.get(f.get('severity'), ''), 'cls': SEVERITY_COLOR.get(f.get('severity'), ('na','na_bg'))[0]})}</td>
-        <td>{esc(f.get('typeLabel'))}</td>
-        <td><b>{esc(f.get('entity'))}</b>{f'<div class="small-note" style="margin-top:1px;">{esc(f.get("vcenterKey"))}</div>' if f.get('vcenterKey') else ''}</td>
-        <td style="white-space:nowrap;">{esc(f.get('ip') or ('—' if str(f.get('type') or '').startswith('vm_') else ''))}</td>
-        <td>{esc(f.get('cluster') or '—')}</td>
-        <td>{esc(f.get('metric'))}</td>
-        <td style="max-width:180px;">{esc(f.get('recommendation'))}</td>
-      </tr>""" for f in findings_sorted) if findings else '<tr><td colspan="8" class="small-note">Không có phát hiện nào.</td></tr>'
-
     logo_html = f'<img class="cover-logo" src="{esc(logo_data_url)}"/>' if logo_data_url else ''
+    storage_note = (f"Storage đã dùng {fmt_pct(model.get('storagePct'), 0)} dung lượng cấp." if include_storage
+                    else "Storage quản lý riêng ở tầng SAN, không tính trong báo cáo này.")
+    skipped = [r["label"] for r in ha_rows if not r.get("eligible")]
+    skipped_note = (f'<div class="small-note">Không kiểm tra (dưới 2 host): {esc(", ".join(skipped))}.</div>' if skipped and len(skipped) < len(ha_rows) else "")
+    trend_html = _history_section_html(history, vm_changes, audience="technical") if history and history.get("available") else ""
+    ds_html = "".join(f'<tr><td><b>{esc(d["name"])}</b></td><td>{fmt_num(d["provGB"], 1)}</td><td>{fmt_num(d["usedGB"], 1)}</td>'
+                      f'<td>{bar_cell(d["pct"], d["status"]["cls"])}</td><td>{fmt_int(d["vmCount"])}</td><td>{status_pill(d["status"])}</td></tr>'
+                      for d in ds_rows) or '<tr><td colspan="6" class="small-note">Không có dữ liệu datastore.</td></tr>'
+    datastore_html = f"""
+  <div class="section breakable">
+    <div class="section-title">Datastore theo % sử dụng</div>
+    <div class="chart-card">{svg_ranked_bar_chart([{"name": d["name"], "pct": d["pct"], "cls": d["status"]["cls"]} for d in ds_rows],
+                                                  width=680, height=None, max_scale=100.0, name_max_len=20, top_n=10)}</div>
+    <table style="margin-top:6px"><thead><tr><th>Datastore</th><th>Provisioned GB</th><th>Used GB</th><th>% Storage</th><th>VM</th><th>Mức</th></tr></thead>
+      <tbody>{ds_html}</tbody></table>
+  </div>""" if include_storage else ""
+    decision = f'<div class="exec-brief-decision">Quyết định đề nghị: {esc(brief["decision_line"])}</div>'
+    growth_note = "100% CPU/RAM, 90% Storage" if include_storage else "100% CPU/RAM"
 
-    datastore_sections_html = f"""
-  <div class="section">
-    <div class="section-title">Top-10 Datastore theo % sử dụng</div>
-    <div class="chart-card">{ds_chart}</div>
-  </div>
-
-  <div class="section">
-    <div class="section-title">Utilization theo Datastore</div>
-    <table>
-      <thead><tr><th>Datastore</th><th>Provisioned GB</th><th>Used GB</th><th>% Storage</th><th>VM</th><th>Trạng thái</th></tr></thead>
-      <tbody>{ds_html}</tbody>
-    </table>
-  </div>
-""" if include_storage else ""
-
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Báo cáo kỹ thuật', generated_at)}{_exec_visual_css()}</style></head>
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Báo cáo kỹ thuật', generated_at)}{_exec_visual_css()}{_technical_css()}</style></head>
 <body>
   <div class="cover-header">
     <div>
-      <div class="eyebrow">Infrastructure Capacity Ops · Technical Detail · {esc(scope_label)} · {esc(generated_at.split(' ')[-1])}</div>
-      <div class="cover-title" style="margin-bottom:6px;">Báo cáo Kỹ thuật — Capacity Ops</div>
+      <div class="cover-title">Báo cáo Kỹ thuật — Capacity Ops</div>
+      <div class="cover-sub">Chi tiết kỹ thuật · {esc(scope_label)} · {esc(generated_at.split(' ')[-1])}</div>
     </div>
     {logo_html}
   </div>
-  {summary_html}
-  {storage_excluded_html}
+  <div class="exec-brief {brief['health_cls']}">
+    <div class="exec-brief-head">{status_pill({"text": brief['health_word'], "cls": brief['health_cls']})}</div>
+    <div class="exec-brief-headline">{esc(brief['headline'])}</div>
+    {decision}
+  </div>
+  {_exec_tiles_html(brief["stats"])}
+  <div class="small-note">{esc(storage_note)}</div>
 
   <div class="section">
-    <div class="section-title">Overcommit theo Cluster</div>
+    <div class="section-title">Đọc báo cáo này</div>
+    {_read_box_html(policy)}
+  </div>
+
+  <div class="section breakable">
+    <div class="section-title">Theo cluster</div>
+    {_tech_cluster_blocks_html(cluster_rows, ha_rows, include_storage)}
+  </div>
+
+  <div class="section breakable">
+    <div class="section-title">Chịu được mất 1 máy chủ (N+1)</div>
+    {svg_ha_before_after(ha_with_now(ha_rows, cluster_rows))}
+    {skipped_note}
+    <div class="small-note">Thanh nhạt: hiện tại. Thanh đậm: sau khi mất host lớn nhất. Vạch: giới hạn 100%.</div>
+  </div>
+
+  <div class="section breakable">
+    <div class="section-title">Bản đồ nhiệt host</div>
+    <div class="heat">{host_heatmap_html(host_rows)}</div>
+  </div>
+
+  <div class="section breakable">
+    <div class="section-title">Việc cần làm theo cluster</div>
+    {_tech_actions_html(_technical_headroom_actions(cluster_rows, policy))}
+  </div>
+
+{trend_html}
+
+  <div class="section">
+    <div class="section-title">Khi nào chạm giới hạn</div>
     <table>
-      <thead><tr><th>Cluster</th><th>Hosts</th><th>VMs</th><th>CPU x</th><th>% CPU</th><th>RAM x</th><th>% RAM</th>{storage_th_html}<th>Trạng thái</th></tr></thead>
-      <tbody>{cluster_html}</tbody>
-    </table>
-  </div>
-
-  <div class="section">
-    <div class="section-title">So sánh {metrics_label} theo Cluster</div>
-    <div class="section-sub">Biểu đồ cột nhóm — mỗi cluster có {3 if include_storage else 2} cột ({metrics_label}) tính theo % ngưỡng cấu hình, để đối chiếu nhanh giữa các chỉ số thay vì chỉ xem từng bảng riêng lẻ.</div>
-    <div class="chart-card">{cluster_comparison_chart}</div>
-    <div class="legend">
-      <span><span class="dot" style="background:{COLORS['primary']}"></span>% CPU</span>
-      <span><span class="dot" style="background:{COLORS['accent']}"></span>% RAM</span>
-      {storage_legend_html}
-    </div>
-  </div>
-
-{history_html}
-
-  <div class="section">
-    <div class="section-title">Phân tích Headroom &amp; Khuyến nghị mở rộng</div>
-    <div class="section-sub">Dư địa tuyệt đối theo đơn vị thực tế (vCPU/GB), số VM cỡ trung bình còn nạp được, và số core/RAM vật lý cần bổ sung cho các cluster đã vượt ngưỡng cấu hình.</div>
-    {headroom_html}
-    <table style="margin-top:10px;">
       <thead><tr><th>Chỉ số</th><th>Hiện tại</th><th>Tăng 5%/quý</th><th>Tăng 10%/quý</th><th>Tăng 20%/quý</th></tr></thead>
-      <tbody>{growth_rows_html}</tbody>
+      <tbody>{_growth_scenario_rows_html(growth, include_storage)}</tbody>
     </table>
-    <div class="assumption-note">Kịch bản tăng trưởng là GIẢ ĐỊNH (không khớp xu hướng lịch sử — dữ liệu snapshot hiện có chưa đủ chuỗi thời gian để khớp mô hình) dùng cho lập kế hoạch sơ bộ; số tháng tính tới khi chạm ngưỡng cấu hình ({growth_threshold_note}).</div>
-    <table style="margin-top:10px;">
-      <thead><tr><th>Cluster</th><th>% CPU</th><th>% RAM</th><th>Ưu tiên</th><th>Đề xuất bổ sung</th></tr></thead>
-      <tbody>{actions_html}</tbody>
-    </table>
+    <div class="assumption-note">Giả định nhu cầu tăng đều mỗi quý, không phải dự báo từ lịch sử. Số tháng tính tới khi chạm giới hạn ({growth_note}).</div>
   </div>
-
-  <div class="section">
-    <div class="section-title">Kiểm tra dự phòng N+1 (mất 1 host)</div>
-    <div class="section-sub">Giả lập mất host lớn nhất trong từng cluster (theo core × hệ số HT + RAM), giữ nguyên toàn bộ VM đang bật, tính lại % overcommit trên các host còn lại.</div>
-    <table>
-      <thead><tr><th>Cluster</th><th>Host lớn nhất (giả lập mất)</th><th>% CPU / RAM sau khi mất host</th><th>Đáp ứng ngưỡng</th></tr></thead>
-      <tbody>{ha_full_html}</tbody>
-    </table>
-  </div>
-
-  <div class="section">
-    <div class="section-title">Top-10 Host sử dụng cao nhất</div>
-    <div class="section-sub">Màu thanh thể hiện trạng thái rủi ro của từng host theo chỉ số.</div>
-    <div class="chart-row">
-      <div class="chart-card"><div class="chart-card-title">% CPU</div>{host_cpu_chart}</div>
-      <div class="chart-card"><div class="chart-card-title">% RAM</div>{host_ram_chart}</div>
-    </div>
-  </div>
-
-  <div class="section">
-    <div class="section-title">Chi tiết Host ({fmt_int(len(host_rows))})</div>
-    <table>
-      <thead><tr><th>Cluster</th><th>Host</th><th>Cores</th><th>RAM GB</th><th>vCPU dùng</th><th>% CPU</th><th>RAM dùng GB</th><th>% RAM</th><th>VM</th><th>Trạng thái</th></tr></thead>
-      <tbody>{host_html}</tbody>
-    </table>
-  </div>
-
-{datastore_sections_html}
-  <div class="section">
-    <div class="section-title">Compliance Findings đầy đủ ({fmt_int(len(findings))})</div>
-    <div class="small-note" style="margin-bottom:4px;">Cột "Mã" là mã đối soát ổn định theo đối tượng và loại vấn đề, trùng với mã trích dẫn trong Báo cáo Vận hành (mục Nhận định & đề xuất / Đối soát) và tab Compliance trên web. Sắp xếp theo mức độ: nghiêm trọng trước.</div>
-    <table>
-      <thead><tr><th>Mã</th><th>Mức độ</th><th>Loại</th><th>Đối tượng</th><th>IP (VM)</th><th>Cluster</th><th>Chỉ số</th><th>Khuyến nghị</th></tr></thead>
-      <tbody>{findings_html}</tbody>
-    </table>
-  </div>
-{appendix_html}
+{datastore_html}
+{_tech_appendix_html(host_rows, vms, findings)}
+{_vm_changes_appendix_html(vm_changes)}
 </body></html>"""
 
 

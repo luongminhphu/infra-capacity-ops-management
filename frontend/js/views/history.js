@@ -340,7 +340,7 @@ function renderHistoryVmChanges(mountId, changes) {
     <div class="history-vm-summary">
       Trong ${changes.months} tháng gần nhất: <span class="delta up">+${a.count} VM thêm mới</span> (${fmtInt(a.vcpu)} vCPU · ${fmtInt(a.ramGB)} GB RAM) và
       <span class="delta down">−${r.count} VM loại bỏ</span> (${fmtInt(r.vcpu)} vCPU · ${fmtInt(r.ramGB)} GB RAM), đối chiếu định danh VM trên toàn vCenter.${excludedNote}${resizedNote}
-      <span class="muted">${esc(identityNote)} Cùng danh sách này được đưa vào Phụ lục A của Báo cáo Kỹ thuật.</span>
+      <span class="muted">${esc(identityNote)} Cùng danh sách này được đưa vào Phụ lục D của Báo cáo Kỹ thuật.</span>
     </div>
     ${aiBar}
     ${renamedBox}
