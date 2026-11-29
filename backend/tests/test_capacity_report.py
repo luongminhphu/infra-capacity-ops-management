@@ -42,11 +42,11 @@ def test_brief_healthy_uses_new_wording():
 def test_brief_has_four_stat_cards_and_no_banned_words():
     hosts = [_host("h1"), _host("h2")]
     vms = [_vm(f"v{i}", vcpu=8, ram=12) for i in range(36)]                       # RAM 432 / 512 = 84 %
-    vms += [_vm(f"off{i}", on=False, powerOffDays=90, vcpu=2, ram=4) for i in range(4)]
+    vms += [_vm(f"idle{i}", lastActivityDays=90, vcpu=2, ram=4) for i in range(4)]
     b = _brief(hosts, vms)
     assert [s["label"] for s in b["stats"]] == ["Còn chứa thêm", "Chạm giới hạn", "Dự phòng khi mất một host", "Thu hồi được"]
     ha = next(s for s in b["stats"] if s["label"] == "Dự phòng khi mất một host")
-    assert ha["value"] == "0/1 cụm đạt" and ha["sub"] == "1 cụm chưa đạt"
+    assert ha["value"] == "1/1 cụm chưa đạt" and ha["sub"] == "chưa cụm nào đạt" and ha["cls"] == "crit"
     titles = [r["title"] for r in b["recommendations"]]
     assert "1/1 cụm không đáp ứng dự phòng khi mất một host (C1)" in titles
     assert "4 VM không dùng vẫn giữ 8 CPU ảo và 16 GB RAM" in titles
@@ -74,8 +74,8 @@ def test_reclaim_matches_vcenter_and_splits_power_state():
                 {"type": "vm_idle", "entity": "db", "vcenterKey": "vc2"}]
     r = rp._reclaimable_from_findings(findings, vms)
     assert r["count"] == 2 and r["vcpu"] == 10 and r["ramGB"] == 20            # vc1 "web" is not counted
-    assert r["off"] == {"count": 1, "vcpu": 2, "ramGB": 4}
-    assert r["on"] == {"count": 1, "vcpu": 8, "ramGB": 16}
+    assert r["off"] == {"count": 1, "vcpu": 2, "ramGB": 4, "diskGB": 0}
+    assert r["on"] == {"count": 1, "vcpu": 8, "ramGB": 16, "diskGB": 0}
 
 
 # --- pick_cluster_blocks / cluster_blocks_html ------------------------------------------------------
@@ -192,11 +192,11 @@ def _pages(html):
     return len(pdfplumber.open(io.BytesIO(rp.html_to_pdf_bytes(html))).pages)
 
 
-def _history(n=30):
+def _history(n=30, first="2026-01-01", last="2026-02-02"):
     pts = lambda base: [{"date": f"2026-{1 + i // 28:02d}-{1 + i % 28:02d}", "cpuPct": base + i * .3, "ramPct": base + 10 + i * .2,
                          "vmCount": 50, "hostCount": 6} for i in range(n)]
     return {"available": True, "months": 12, "pointCount": n,
-            "overall": {"label": "Toàn bộ", "series": pts(30), "summary": {"firstDate": "2026-01-01", "lastDate": "2026-02-02", "delta": {}, "first": {}, "last": {}}},
+            "overall": {"label": "Toàn bộ", "series": pts(30), "summary": {"firstDate": first, "lastDate": last, "delta": {}, "first": {}, "last": {}}},
             "groups": [{"label": "CL00", "series": pts(20)}, {"label": "CL01", "series": pts(40)}]}
 
 
@@ -243,8 +243,9 @@ def test_executive_sections_wording_and_stats():
     html = _html(h, v)
     for title in ("Hạ tầng hôm nay", "Khi nào cần mua thêm", "Cần anh/chị quyết", "Tài nguyên đang được dùng thế nào", "Việc của chủ hệ thống"):
         assert title in html
-    assert "12 tháng qua" not in html                              # hidden without history
-    assert "12 tháng qua" in _html(h, v, history=_history())
+    assert "12 tháng qua" not in html and "ngày qua" not in html   # hidden without history
+    assert "32 ngày qua" in _html(h, v, history=_history()) and "12 tháng qua" not in _html(h, v, history=_history())
+    assert "12 tháng qua" in _html(h, v, history=_history(first="2025-11-01", last="2026-11-29"))
     text = re.sub(r"[A-Z]+-[0-9A-F]{4,}", "", re.sub(r"<style.*?</style>|<[^>]+>", " ", html, flags=re.S))
     assert not BANNED.search(text), BANNED.search(text)
     for s in _brief(h, v)["stats"]:                                # C1: numbers of the brief appear unchanged
@@ -275,7 +276,7 @@ def test_technical_sections_numbers_and_appendix_rows():
     h, v = _fleet(4, bad=1)
     html = _tech(h, v)
     for title in ("Đọc báo cáo này", "Theo cluster", "Dự phòng khi mất một host (N+1)", "Bản đồ nhiệt host", "Việc cần làm theo cluster",
-                  "Phụ lục A — Host", "Phụ lục B — VM", "Phụ lục C — Findings", "đề xuất cần lãnh đạo cho ý kiến"):
+                  "Phụ lục A — Host", "Phụ lục B — Findings", "đề xuất cần lãnh đạo cho ý kiến"):
         assert title in html
     assert "12 tháng qua" not in html and "Biến động tài nguyên" not in html          # hidden without history
     for c in capacity.build_cluster_rows(h, v, POLICY):                              # C1: per-cluster numbers unchanged
@@ -283,11 +284,7 @@ def test_technical_sections_numbers_and_appendix_rows():
         assert rp.fmt_num(m["cpuOvercommit"], 2, "x") in html and rp.fmt_pct(m["ramPct"], 0) in html
     body = html[html.index("Phụ lục A — Host"):]
     assert body.count("<tr><td>CL") == len(h)                                      # every host row
-    assert all(f"vm{i:02d}-0</b>" in body for i in range(4)) and body.count("10.0.0.1<") >= 1
-    ips = {x["ipAddress"] for x in v}
-    assert all(ip in body for ip in ips)                                           # every VM carries its IP
-    sec_b = body[body.index("Phụ lục B — VM"):body.index("Phụ lục C — Findings")]
-    assert sec_b.count("<tr>") == len(v) + 1
+    assert "Phụ lục B — VM" not in html and 'Danh sách đầy đủ VM kèm IP: tải Excel "Bảng đang xem" hoặc CSV ở Trung tâm báo cáo.' in html
     heat = html[html.index("Bản đồ nhiệt host"):html.index("Việc cần làm theo cluster")]
     assert heat.count("CPU ") >= len(h) and "%" in heat
 
@@ -331,3 +328,155 @@ def test_executive_decision_cards_five_lines_and_new_wording():
     assert ha["action"].startswith("Bổ sung 1 host dự phòng cho mỗi cụm: C1.")
     rec = next(r for r in recs if "VM không dùng" in r["title"])
     assert rec["action"].startswith("Gửi danh sách 3 VM cho chủ ứng dụng") and "4 CPU ảo" not in rec["action"]
+
+
+# --- R-06: Gate 2 fixes ---------------------------------------------------------------------------------
+def test_technical_3000_vms_40_clusters_page_budget():
+    hosts, vms = _fleet(40)
+    for i in range(40):                                              # 3.000 VMs in all, 25 clusters get a RAM-heavy load
+        n, ram = (75, 12) if i < 25 else (75, 2)
+        vms += [_vm(f"big{i:02d}-{k}", cluster=f"CL{i:02d}", vc=("vc1", "vc2")[i % 2], vcpu=4, ram=ram, host=f"esx{i:02d}-1", ipAddress=f"10.1.{i}.{k + 1}",
+                    **({"lastActivityDays": 90} if k < 8 else {})) for k in range(n - 10)]            # 8 idle VMs per cluster -> 320 findings
+    assert len(vms) == 3000
+    html = _tech(hosts, vms)
+    assert "Còn " in html and "điểm — xem Excel / web." in html
+    pages = _pages(html)
+    print("technical 3000 VM / 40 clusters pages:", pages)
+    assert pages <= 20            # measured 19: 25 failing clusters, 120 hosts, 200 finding rows (was 107 pages with the full VM appendix)
+
+
+def test_appendix_findings_only_critical_warning_capped_at_200():
+    f = [{"code": f"C-{i:04X}", "severity": "critical" if i % 2 else "warning", "type": "vm_off", "typeLabel": "VM", "entity": f"v{i}",
+          "vcenterKey": "vc1", "ip": f"10.0.0.{i % 250}", "cluster": "C", "metric": "m", "recommendation": "r"} for i in range(260)]
+    f += [{**f[0], "code": "I-0001", "severity": "info", "entity": "info-vm"}]
+    out = rp._tech_appendix_html([], f)
+    assert out.count('<td class="code-cell n">') == 200 and "info-vm" not in out and "Còn 60 điểm — xem Excel / web." in out and "10.0.0.1<" in out
+
+
+def test_needs_decision_flag_and_decision_line():
+    b = _brief(*_reclaim_fleet())
+    crit = next(r for r in b["recommendations"] if "điểm vượt ngưỡng" in r["title"])
+    over = next(r for r in b["recommendations"] if r["title"] == "RAM vượt giới hạn cho phép")
+    reclaim = next(r for r in b["recommendations"] if "VM không dùng" in r["title"])
+    overprov = next(r for r in b["recommendations"] if "cấp nhiều hơn" in r["title"])
+    assert (over["needsDecision"], reclaim["needsDecision"], crit["needsDecision"], overprov["needsDecision"]) == (True, True, False, False)
+    n = sum(r["needsDecision"] for r in b["recommendations"])
+    assert b["decision_line"].startswith(f"{n} đề xuất cần lãnh đạo cho ý kiến: ") and b["decision_line"].endswith(".")
+    assert ".;" not in b["decision_line"] and ". " not in b["decision_line"].split(": ", 1)[1]
+    html = _html(*_reclaim_fleet())
+    shown = b["recommendations"][:4]                                               # the page shows 4 cards
+    assert html.count('<div class="dc-sign">') == sum(r["needsDecision"] for r in shown)
+    assert html.count("Để theo dõi") == sum(not r["needsDecision"] for r in shown)
+    healthy = _brief(*_fleet(2))
+    assert healthy["recommendations"][0]["needsDecision"] is False and "không có đề xuất cần cho ý kiến" in healthy["decision_line"]
+
+
+def test_decision_cards_follow_flag():
+    recs = [{"priority": "tb", "title": "A", "meaning": "m", "impact": "i", "action": "a", "timeframe": "t", "needsDecision": False},
+            {"priority": "cao", "title": "B", "meaning": "m", "impact": "i", "action": "a", "timeframe": "t", "needsDecision": True}]
+    out = rp._exec_decision_cards_html(recs)
+    assert out.count("Để theo dõi") == 1 and out.count("Ý kiến") == 1 and "Ưu tiên cao" in out and "Ưu tiên trung bình" not in out
+
+
+def _timeline_label_ys(svg):
+    return {m.group(2): float(m.group(1)) for m in re.finditer(r'<text x="[\d.]+" y="([\d.]+)" font-size="7.4" font-weight="700" fill="[^"]+">([^<]+)</text>', svg)}
+
+
+def test_timeline_labels_on_separate_rows_and_overdue():
+    for mid, word in ((5, "Hạn đặt hàng"), (2, "Đã quá hạn đặt hàng")):
+        svg = rp.svg_capacity_timeline(_growth(mid, 9, 3), "RAM", "Q4/2026")
+        ys = _timeline_label_ys(svg)
+        assert len(ys) == 3 and len(set(ys.values())) == 3, (mid, ys)
+        assert word in ys and ("Đã quá hạn đặt hàng" in svg) == (mid <= 3)
+        lines = re.findall(r'<line x1="[\d.]+" y1="([\d.]+)" x2="[\d.]+" y2="([\d.]+)" stroke="#[0-9A-Fa-f]+" stroke-width="1.4"', svg)
+        assert len(lines) == 3 and len({l for l in lines}) == 1 and float(lines[0][1]) - float(lines[0][0]) == 20     # only the 10 %/quarter row
+
+
+def test_ha_failing_cluster_below_80_pct_gets_action_row():
+    hosts = [_host("h1"), _host("h2")]
+    vms = [_vm(f"v{i}", vcpu=2, ram=30) for i in range(10)]                         # RAM 300 / 512 = 59 %, after losing a host 117 %
+    h = _tech(hosts, vms)
+    crows = capacity.build_cluster_rows(hosts, vms, POLICY)
+    ha = capacity.evaluate_ha_headroom(hosts, vms, POLICY)
+    assert rp._technical_headroom_actions(crows, POLICY) == []
+    acts = rp._technical_headroom_actions(crows, POLICY, ha)
+    assert len(acts) == 1 and acts[0]["haFail"] and acts[0]["priority"] == "cao"
+    sec = h[h.index("Việc cần làm theo cluster"):h.index("Khi nào chạm giới hạn")]
+    assert "Thêm 1 host dự phòng" in sec and "Trong 1 quý" in sec and "Đội hạ tầng" in sec and "Không có cluster nào cần mở rộng." not in sec
+
+
+def test_reclaim_uses_powered_on_vms_only_and_host_equivalent():
+    hosts = [_host("h1", ram=384), _host("h2", ram=384)]
+    vms = [_vm(f"i{i}", vcpu=2, ram=104, lastActivityDays=90) for i in range(7)]       # 728 GB idle, powered on
+    vms += [_vm(f"o{i}", on=False, powerOffDays=90, vcpu=4, ram=64, diskProvGB=500) for i in range(3)]
+    b = _brief(hosts, vms)
+    rec = next(r for r in b["recommendations"] if "VM không dùng" in r["title"])
+    assert rec["title"] == "7 VM không dùng vẫn giữ 14 CPU ảo và 728 GB RAM"          # the 3 powered-off VMs are not in it
+    assert "bằng khoảng 1,9 máy chủ" in rec["meaning"] and "≈ 1,9 máy chủ" in rec["action"]
+    stat = next(s for s in b["stats"] if s["label"] == "Thu hồi được")
+    assert stat["value"] == "7 VM" and stat["sub"].startswith("≈ 1,9 máy chủ · 14 CPU ảo · 728 GB RAM")
+    r = rp._reclaimable_from_findings([{"type": "vm_off", "entity": f"o{i}", "vcenterKey": "vc1"} for i in range(3)], vms)
+    assert r["off"]["diskGB"] == 1500 and r["on"]["count"] == 0
+    html = _html(hosts, vms)
+    assert "Thêm 3 VM đã tắt chiếm 1.500 GB ổ đĩa, license và backup — trả lại khi xoá." in html
+    big = capacity.Policy(ram_overcommit_max=2.0)                                       # host equivalent scales with the RAM limit
+    assert "≈ 0,9 máy chủ" in next(s for s in rp.build_management_brief(hosts, vms, big)["stats"] if s["label"] == "Thu hồi được")["sub"]
+
+
+def test_headline_hot_wording_and_ha_stat_with_passing_clusters():
+    hosts = [_host("a1", cluster="A"), _host("a2", cluster="A"), _host("b1", cluster="B"), _host("b2", cluster="B")]
+    vms = [_vm(f"a{i}", cluster="A", vcpu=2, ram=30) for i in range(10)] + [_vm("b0", cluster="B", vcpu=2, ram=20)]
+    b = _brief(hosts, vms)
+    assert b["health_cls"] in ("ok", "warn")
+    lead = "Cần theo dõi, và cần xử lý: " if b["health_cls"] == "warn" else "Nhìn chung an toàn, nhưng cần xử lý: "
+    assert b["headline"] == lead + "1/2 cụm không đáp ứng dự phòng khi mất một host (A)."
+    ha = next(s for s in b["stats"] if s["label"] == "Dự phòng khi mất một host")
+    assert ha["value"] == "1/2 cụm chưa đạt" and ha["sub"] == "1 cụm còn lại đạt" and ha["cls"] == "crit"
+    assert rp._one_name("3 cụm đang quá tải: A, B, C …") == "3 cụm đang quá tải: A…"
+    assert rp._one_name("2/5 cụm không đáp ứng dự phòng khi mất một host (A, B)") == "2/5 cụm không đáp ứng dự phòng khi mất một host (A…)"
+    assert len(b["headline"].split()) <= 24
+
+
+def test_pick_cluster_blocks_single_leftover_drawn_and_default_cap_9():
+    rows = [_crow(f"ok{i:02d}", "vc1", 10 + i) for i in range(10)] + [_crow("solo", "vc2", 5)]
+    p = rp.pick_cluster_blocks(rows, [])
+    assert len(p["blocks"]) == 11 and p["rest"] == [] and p["blocks"][-1]["name"] == "solo"      # 9 by cap; the lone leftover of each vCenter is drawn too
+    p = rp.pick_cluster_blocks([_crow(f"x{i}", "vc1", 10 + i) for i in range(12)], [])
+    assert len(p["blocks"]) == 9 and p["rest"] == [{"vcenterKey": "vc1", "count": 3, "maxPct": 10 + 2}]
+
+
+def test_compact_cluster_list_capped_at_14_rows():
+    many = [_crow(f"x{i:02d}", "vc1", 90 + i % 9, "bad") for i in range(40)]
+    p = rp.pick_cluster_blocks(many, [])
+    assert p["compact"] and len(p["blocks"]) == 14 and p["more"] == 26
+    assert "+26 cụm khác ở Báo cáo Kỹ thuật" in rp.cluster_blocks_html(p)
+    assert _pages(_html(*_fleet(40, bad=30))) == 2
+
+
+def test_usage_stack_over_limit_says_over():
+    model = capacity.build_capacity_model([_host("h1"), _host("h2")], [_vm(f"v{i}", vcpu=8, ram=40) for i in range(16)], POLICY)    # RAM 640 / 512
+    svg = rp.svg_usage_stack(model, {"count": 0, "vcpu": 0, "ramGB": 0}, POLICY)
+    assert "Vượt 128 GB" in svg and "Còn trống 0" not in svg and "Còn trống" in svg      # CPU still has room
+    model = capacity.build_capacity_model([_host("h1", cores=2)], [_vm("v", vcpu=40, ram=1)], POLICY)                                  # 40 vCPU vs 2 x 2 x 6 = 24
+    assert "Vượt 16 CPU ảo" in rp.svg_usage_stack(model, {"count": 0, "vcpu": 0, "ramGB": 0}, POLICY)
+
+
+def test_owner_table_hosts_before_vms_within_a_level():
+    f = [{"code": "V1", "severity": "critical", "type": "vm_off", "entity": "aaa-vm", "cluster": "A"},
+         {"code": "H1", "severity": "critical", "type": "host_ram", "entity": "zzz-host", "cluster": "Z"},
+         {"code": "W1", "severity": "warning", "type": "host_cpu", "entity": "warn-host", "cluster": "A"}]
+    out = rp._exec_owner_html(f)
+    assert out.index("H1") < out.index("V1") < out.index("W1")
+
+
+def test_cluster_finding_dropped_when_same_set_as_over_or_ha():
+    b = _brief(*_reclaim_fleet())                                                   # C1 is over the RAM limit and fails N+1
+    assert not [r for r in b["recommendations"] if "cụm đang quá tải" in r["title"]]
+
+
+def test_removed_dead_code():
+    for name in ("_exec_summary_html", "_storage_excluded_html", "STORAGE_EXCLUDED_NOTE"):
+        assert not hasattr(rp, name), name
+    css = rp._base_css("t", "now") + rp._exec_visual_css() + rp._exec_compact_css()
+    assert ".headroom-" not in css and ".ref-line" not in css and "muted-inline" not in css
+    assert css.count(".stat-ico") == 1 and ".stat-ico" in rp._exec_visual_css()          # shared by both reports
