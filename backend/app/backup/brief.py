@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 
 from ..shared.levels import LEVEL_RANK, worst
 from ..shared.text import vn_num
+from .analysis import BackupThresholds
 
 MAX_CARDS = 4
 CRITICAL = (1, 2)
@@ -18,6 +19,7 @@ NO_VM_TEXT = "Chưa có dữ liệu VM."
 NO_JOB_TEXT = "chưa có job backup nào"
 NO_DR_TEXT = "Chưa đọc được dữ liệu khôi phục."
 SCOPE_ALL = "toàn hệ thống backup"
+_D = BackupThresholds()                         # defaults when `rep["thresholds"]` lacks a key
 
 # failure group key (backup/status_codes.py::GROUPS) -> (cause, action) in plain words; unknown key -> "other"
 CAUSE = {
@@ -35,7 +37,7 @@ SLOT = {"sys": 0, "store_crit": 1, "cov": 2, "worm": 3, "drill": 4, "store": 5, 
 
 def _rate_level(rate: float, th: Dict[str, Any]) -> str:
     """Job success rate level: the one rule of the tile and of the figure (B-C12)."""
-    return "ok" if rate >= (th.get("success_target_pct") or 95) else "warn" if rate >= (th.get("success_crit_pct") or 85) else "bad"
+    return "ok" if rate >= (th.get("success_target_pct") or _D.success_target_pct) else "warn" if rate >= (th.get("success_crit_pct") or _D.success_crit_pct) else "bad"
 
 
 def ratio_level(x: int, n: int) -> str:
@@ -44,7 +46,7 @@ def ratio_level(x: int, n: int) -> str:
 
 
 def _store_level(pct: float, th: Dict[str, Any]) -> str:
-    return "crit" if pct >= (th.get("storage_crit_pct") or 90.0) else "warn" if pct >= (th.get("storage_warn_pct") or 80.0) else "ok"
+    return "crit" if pct >= (th.get("storage_crit_pct") or _D.storage_crit_pct) else "warn" if pct >= (th.get("storage_warn_pct") or _D.storage_warn_pct) else "ok"
 
 
 def _cov_level(cov: Dict[str, Any]) -> str:
@@ -106,7 +108,7 @@ def _sys_card(items: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
 
 
 def _store_card(rep: Dict[str, Any], th: Dict[str, Any], gb: float) -> Optional[Dict[str, Any]]:
-    warn, crit = th.get("storage_warn_pct") or 80.0, th.get("storage_crit_pct") or 90.0
+    warn, crit = th.get("storage_warn_pct") or _D.storage_warn_pct, th.get("storage_crit_pct") or _D.storage_crit_pct
     pools = [p for p in rep.get("storage") or [] if p.get("usedPct") is not None and p.get("totalTB")]
     if not pools:
         return None
@@ -126,7 +128,7 @@ def _store_card(rep: Dict[str, Any], th: Dict[str, Any], gb: float) -> Optional[
                  "Quý này", "cao" if crit_level else "tb", True,
                  {"kind": "computed", "mark": warn, "markLabel": f"ngưỡng cảnh báo {_n(warn, 0)}%",
                   "rows": [{"label": "Kho đã dùng", "now": round(p["usedPct"], 1), "after": round(after, 1),
-                            "nowCls": _store_level(p["usedPct"], th), "afterCls": _store_level(after, th)}],
+                            "nowCls": p["status"], "afterCls": _store_level(after, th)}],
                   "caption": f"Thêm {_n(add, 1)} TB, tính cả {_n(gb, 0)} GB VM chưa có backup", "addTB": round(add, 1)}, scope_all=True)
     return card
 
@@ -277,7 +279,7 @@ def backup_brief(rep: Dict[str, Any], dr: Optional[Dict[str, Any]], osc_active: 
     now_txt, past = "hiện tại", f"{days} ngày qua"
     stats = [
         _stat("cov", "VM được bảo vệ", f"{_n(cov['pct'], 0)}%" if cov_ok else None,
-              f"{cov['protected']}/{cov['total']} VM đang chạy có backup trong {th.get('coverage_days') or 7} ngày"
+              f"{cov['protected']}/{cov['total']} VM đang chạy có backup trong {th.get('coverage_days') or _D.coverage_days} ngày"
               + (f" · {cov['failing']} đang lỗi" if cov.get("failing") else "") if cov_ok else NO_VM_TEXT,
               now_txt, _cov_level(cov) if cov_ok else None),
         _stat("sys", "Hệ thống quan trọng đạt RPO", ratio(counts["rpoOk"]),
@@ -311,7 +313,7 @@ def backup_brief(rep: Dict[str, Any], dr: Optional[Dict[str, Any]], osc_active: 
         "level": level, "headline": headline, "decisionLine": decision_line, "stats": stats,
         "vmFigure": {"total": cov.get("total") if cov_ok else None, "protected": cov.get("protected") if cov_ok else None,
                      "failing": cov.get("failing") if cov_ok else None, "unprotected": cov.get("unprotected") if cov_ok else None,
-                     "noSystem": ns, "days": th.get("coverage_days") or 7},
+                     "noSystem": ns, "days": th.get("coverage_days") or _D.coverage_days},
         "systems": {"items": sorted(items, key=lambda s: (LEVEL_RANK[s["level"]], s["name"])),
                     "counts": counts, "empty": sys_empty, "read": with_dr},
         "copyRate": k.get("copyRate"), "trend": daily if len(daily) >= 3 else [],

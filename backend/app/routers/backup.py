@@ -366,21 +366,13 @@ def report_pdf(server: Optional[str] = Query(default="all"), days: int = Query(d
                view: str = Query(default="executive", pattern="^(executive|technical)$"),
                osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     from .. import report_backup
-    from ..backup.brief import backup_brief
-    from ..backup.service import build_summary_inputs
+    from ..backup.service import executive_brief
     note = ""
     if view == "executive" and _keys(server):       # the brief reads the whole backup estate (B-C5)
         server, note = "all", "Bản Điều hành luôn tính toàn bộ máy chủ backup"
     elif _keys(server):
         note = "Độ phủ VM chỉ tính job của máy chủ backup đã chọn"
-    res, inp = build_summary_inputs(db, server, days, osc=osc)
-    try:
-        from ..dr import service as dr_service
-        dr = dr_service.report(db, osc=osc, th=inp.th, members=inp.members)
-    except Exception:
-        logger.exception("DR report unavailable for the backup PDF")
-        dr = None
-    brief = backup_brief(res, dr, osc.active, days, no_system=report_backup.vms_without_system(db, inp.vms, inp.th, inp.scope))
+    res, dr, brief = executive_brief(db, server, days, osc)
     if ai:
         from .ai_admin import pdf_ai_box
         if view == "executive":
@@ -389,7 +381,7 @@ def report_pdf(server: Optional[str] = Query(default="all"), days: int = Query(d
             from ..ai_tasks import backup_facts
             pdf_ai_box(db, user, "backup", lambda: backup_facts(res))
     servers = [_server_public(c, db) for c in get_settings().netbackups() if not _keys(server) or c.key in _keys(server)]
-    label = " · ".join(x for x in (_scope_label(server), osc.describe(db), note) if x)
+    label = " · ".join(x for x in (_scope_label(server), res.get("ownerScope"), note) if x)
     pdf = report_backup.build_backup_pdf(res, servers, label, logo_data_url=_logo(db), appendix=appendix, view=view, dr=dr, brief=brief)
     suffix = "_dieu_hanh" if view == "executive" else "_ky_thuat"
     return StreamingResponse(iter([pdf]), media_type="application/pdf",
@@ -404,7 +396,7 @@ def report_xlsx(server: Optional[str] = Query(default="all"), days: int = Query(
     since = dt.datetime.utcnow() - dt.timedelta(days=days)
     jobs_rows = list(analysis.iter_jobs(db, _keys(server), since))
     servers = [_server_public(c, db) for c in get_settings().netbackups() if not _keys(server) or c.key in _keys(server)]
-    data = excel_backup.build_backup_xlsx(res, jobs_rows, servers, " · ".join(x for x in (_scope_label(server), osc.describe(db)) if x))
+    data = excel_backup.build_backup_xlsx(res, jobs_rows, servers, " · ".join(x for x in (_scope_label(server), res.get("ownerScope")) if x))
     return StreamingResponse(iter([data]), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              headers={"Content-Disposition": f'attachment; filename="{_fname("ICO_Thong_ke_backup", days, "xlsx")}"'})
 

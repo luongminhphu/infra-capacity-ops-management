@@ -269,3 +269,9 @@ def test_coverage_days_reach_the_vm_figure():                                   
     rep["thresholds"]["coverage_days"] = 14
     assert B.backup_brief(rep, _dr())["vmFigure"]["days"] == 14
     assert "14 ngày" in B.backup_brief(rep, _dr())["stats"][0]["sub"]
+
+
+def test_store_now_level_is_the_status_of_the_storage_table():
+    store = [{"name": "p", "usedPct": 85.0, "usedTB": 85.0, "totalTB": 100.0, "daysToFull": 5, "status": "crit"}]   # short forecast: crit in the table
+    card = next(c for c in B.backup_brief(_rep(storage=store), _dr())["proposals"] if c["key"] == "store")
+    assert card["visual"]["rows"][0]["nowCls"] == "crit"

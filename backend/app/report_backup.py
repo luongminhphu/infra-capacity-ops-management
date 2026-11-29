@@ -4,12 +4,12 @@ text and numbers from `backup.brief.backup_brief`):
   * Executive (`render_backup_executive_html`): three full A4 sheets for leadership.
   * Technical (`render_backup_technical_html`): summary, "Đọc báo cáo này", every proposal, the detail sections, Khôi phục & DR, appendices.
 
-Same page format and visual language as the capacity reports (_base_css / _exec_visual_css, inline SVG charts, A4 portrait)."""
+Same page format and visual language as the capacity reports (base_css / exec_visual_css, inline SVG charts, A4 portrait)."""
 import math
 import re
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from .pdf_kit import (AI_BOX, COLORS, STATUS_COLOR, Block, _base_css, _exec_visual_css, _now_str, esc, glyph_word, html_to_pdf_bytes, lines,
+from .pdf_kit import (AI_BOX, COLORS, STATUS_COLOR, Block, base_css, exec_visual_css, now_str, esc, fmt_num as vn, glyph_word, html_to_pdf_bytes, lines,
                       pad_cell, status_pill, svg_donut, svg_line_chart, table_html)
 from .report_pdf import (SHEET_MM, _SAFE_MM, _SEC_MM, _ai_box_mm, _card_mm, _exec_compact_css, _exec_tiles_html, _scaled, _share,
                          _svg_mm, _tile, proposal_card_html, svg_as_is_to_be)
@@ -22,12 +22,6 @@ SEV_CLS = {"critical": "crit", "warning": "warn", "info": "na"}
 SEV_LABEL = {**{s: LEVEL_TEXT[c] for s, c in SEV_CLS.items() if c in LEVEL_TEXT}, "info": "Thông tin"}   # MASTER §3, same words as the page
 OUT_COLORS = {"success": "#21A33B", "partial": "#B89717", "failed": "#B82E37"}  # status meaning: HSC sg40 / sy30 / sr40
 POOL_COLORS = ["#165AB8", "#23A4B8", "#B729FE", "#898C8F", "#074B9B", "#147E8F"]  # HSC series (not status colors)
-
-
-def vn(v: Optional[float], d: int = 1) -> str:
-    if v is None:
-        return "—"
-    return f"{v:,.{d}f}".replace(",", "§").replace(".", ",").replace("§", ".")
 
 
 def _t(v: Any, fmt: str = "%H:%M %d/%m") -> str:
@@ -354,8 +348,6 @@ def _findings(r: Dict[str, Any]) -> str:
 # ---------------------------------------------------------------------------
 _TOL_MM = 6.0
 _SPARE_FRAC = 0.15
-_ROW_MM = 6.4                                   # a one-line table / bar row
-_LEVEL_PILL = {"crit": "crit", "bad": "bad", "warn": "warn", "ok": "ok"}
 _NA_TEXT = "CHƯA ĐỦ DỮ LIỆU"
 GLOSSARY = [
     ("RPO", "Mất tối đa bao nhiêu giờ dữ liệu khi có sự cố. Mỗi mức quan trọng có một RPO."),
@@ -369,20 +361,6 @@ GLOSSARY = [
 ]
 
 
-def vms_without_system(db, vms: List[Dict[str, Any]], th, scope: Optional[List[Dict[str, Any]]] = None) -> int:
-    """Running VMs of the backup coverage (in scope, not excluded by name) that belong to no system: the `no_system` argument of
-    `backup.brief.backup_brief`. `vms` = the inventory rows the coverage used (Owner filter applied)."""
-    import json
-    from .backup.analysis import in_scope
-    from .cmdb.models import Ci
-    from .owners.models import SystemMember
-    members = {(json.loads(a or "{}").get("vcenterKey") or "", n)
-               for n, a in db.query(Ci.name, Ci.attrs).join(SystemMember, SystemMember.ci_id == Ci.id).filter(Ci.status == "active")}
-    excl = [x.strip().lower() for x in (th.coverage_exclude or "").split(",") if x.strip()]
-    return sum(1 for v in vms if v.get("isPoweredOn") and in_scope(v, scope) and not any(e in (v.get("vm") or "").lower() for e in excl)
-               and ((v.get("vcenterKey") or ""), v.get("vm")) not in members)
-
-
 def backup_exec_facts(brief: Dict[str, Any]) -> Dict[str, Any]:
     """Facts for the AI box of the Executive report (`ai_tasks.summarize`): the same words and numbers the report prints."""
     return {"tong_quan": brief["headline"], "trang_thai": brief["level"], "quyet_dinh": brief["decisionLine"],
@@ -394,7 +372,7 @@ def backup_exec_facts(brief: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _lv(level: Optional[str]) -> Dict[str, str]:
-    cls = _LEVEL_PILL.get(level or "", "na")
+    cls = level if level in ("crit", "bad", "warn", "ok") else "na"
     return {"text": LEVEL_TEXT.get(cls, _NA_TEXT), "cls": cls}
 
 
@@ -784,18 +762,18 @@ def _cards_block(b: Dict[str, Any]) -> Block:
     return Block(nat, 40.0 * len(cards), lambda x: head + f'<div class="dc-grid">{"".join(proposal_card_html(r, x / len(cards)) for r in cards)}</div>{more}</div>')
 
 
-def _compose(usable: float, fixed: List[Block], pool: List[Block], page: int) -> str:
+def _compose(usable: float, fixed: List[Block], pool: List[Block], page: int, last: bool = False) -> str:
     """One sheet: `fixed` blocks, then blocks of `pool` that fit (eager ones whenever they fit, the others while the caps of the sheet
     cannot take the room left); what remains of the room is shared out as extra height. Pulled blocks leave the pool."""
     blocks = list(fixed)
-    if page == 3:
+    if last:
         blocks += _place_must(pool, usable - sum(x.nat for x in blocks))
     while True:
         nat = sum(x.nat for x in blocks)
         share = _share(usable - nat, [x.cap for x in blocks])
         left = usable - nat - sum(share)
         # a sheet may pull a block only while what stays in the pool can still fill the last sheet
-        keeps = lambda x: page == 3 or sum(y.nat + y.cap for y in pool if y is not x and 3 in y.pages) >= 0.9 * usable     # noqa: E731
+        keeps = lambda x: last or sum(y.nat + y.cap for y in pool if y is not x and 3 in y.pages) >= 0.9 * usable     # noqa: E731
         nxt = next((x for x in pool if page in x.pages and x.nat <= usable - nat and (x.eager or left > _TOL_MM) and (not x.spare or left > _SPARE_FRAC * usable)
                     and keeps(x)), None)
         if nxt is None:
@@ -812,7 +790,7 @@ def render_backup_executive_html(brief: Dict[str, Any], rep: Dict[str, Any], dr:
     empty brief (already in `brief`) — kept so callers pass what they built it from. A sheet short of content pulls blocks up from the
     next one."""
     days = (rep.get("period") or {}).get("days") or 7
-    generated = _now_str()
+    generated = now_str()
     logo = f'<img class="cover-logo" src="{esc(logo_data_url)}"/>' if logo_data_url else ""
     ai_mm = _ai_box_mm(AI_BOX.get())
     usable = SHEET_MM - _SAFE_MM
@@ -830,10 +808,9 @@ def render_backup_executive_html(brief: Dict[str, Any], rep: Dict[str, Any], dr:
     p1 = [head, vm, systems] + ([copy] if copy else [])
     s1 = _compose(usable - ai_mm, p1, pool, 1)
     s2 = _compose(usable, [_cards_block(brief)], pool, 2)
-    for x in pool:
-        pool[pool.index(x)] = x._replace(eager=True)
-    s3 = _compose(usable, [], pool, 3)
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Báo cáo backup — điều hành', generated)}{_exec_visual_css()}{_exec_compact_css()}{_css_exec()}</style></head>
+    pool[:] = [x._replace(eager=True) for x in pool]
+    s3 = _compose(usable, [], pool, 3, last=True)
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Báo cáo backup — điều hành', generated)}{exec_visual_css()}{_exec_compact_css()}{_css_exec()}</style></head>
 <body class="exec-compact">
  <div class="sheet sheet-1">{s1}</div>
  <div class="sheet sheet-2">{s2}</div>
@@ -983,13 +960,13 @@ def render_backup_technical_html(brief: Dict[str, Any], rep: Dict[str, Any], dr:
     """Technical Backup report: half-page summary (headline, four numbers, decision line) → "Đọc báo cáo này" → every proposal → the detail
     sections of the backup analysis → Khôi phục & DR → appendices (failed jobs, VMs without backup: at most APPENDIX_MAX rows each).
     `brief` = `backup.brief.backup_brief(rep, dr, ...)`, so the headline, tiles and proposals read exactly as in the Executive report."""
-    generated = _now_str()
+    generated = now_str()
     days = (rep.get("period") or {}).get("days") or 7
     logo = f'<img class="cover-logo" src="{esc(logo_data_url)}" alt="logo"/>' if logo_data_url else ""
     notes = "".join(f'<div class="small-note">{esc(t)}</div>' for t in brief["emptyReasons"] if t != brief["systems"]["empty"] and t.rstrip(".") not in brief["headline"])
     body = (_proposals_html(brief) + _daily(rep) + _schedule(rep) + _failures(rep) + _clients(rep) + _coverage(rep, appendix) + _storage(rep) + _sizes(rep)
             + _policies(rep) + (_dr_html(brief, dr) if brief["systems"]["read"] else "") + _findings(rep) + (_appendix(rep) if appendix else ""))
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Báo cáo backup — kỹ thuật', generated)}{_exec_visual_css()}{_css()}</style></head>
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Báo cáo backup — kỹ thuật', generated)}{exec_visual_css()}{_css()}</style></head>
 <body>
   <div class="cover-header">
     <div><div class="cover-title">Báo cáo Backup — Kỹ thuật</div>

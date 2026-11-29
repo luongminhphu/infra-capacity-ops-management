@@ -197,7 +197,7 @@ def maybe_read_vcsa(db: Session, cfg, now: Optional[dt.datetime] = None) -> bool
 
 
 # ---------------------------------------------------------------- systems ↔ VMs ↔ backup clients
-def _members(db: Session) -> Dict[int, List[Dict[str, Any]]]:
+def system_members(db: Session) -> Dict[int, List[Dict[str, Any]]]:
     """system id → latest VM rows of its members (name + vCenter of the VM CI)."""
     from .. import data_access
     from ..cmdb.models import Ci
@@ -213,12 +213,12 @@ def _members(db: Session) -> Dict[int, List[Dict[str, Any]]]:
 
 def client_rpo(db: Session, rpo_text: str, members: Optional[Dict[int, List[Dict[str, Any]]]] = None) -> Dict[str, float]:
     """backup client key → RPO hours of its system's criticality (smallest when a client serves several). Feeds backup/analysis.
-    members: `_members(db)` when the caller already read it."""
+    members: `system_members(db)` when the caller already read it."""
     from ..owners.models import System
     rpo = R.parse_rpo(rpo_text)
     crit = {s.id: s.criticality for s in db.query(System.id, System.criticality).filter(System.status == "active")}
     out: Dict[str, float] = {}
-    for sid, vms in (members if members is not None else _members(db)).items():
+    for sid, vms in (members if members is not None else system_members(db)).items():
         if sid not in crit:
             continue
         for v in vms:
@@ -229,7 +229,7 @@ def client_rpo(db: Session, rpo_text: str, members: Optional[Dict[int, List[Dict
 
 def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.datetime] = None, osc=None, th=None, members=None) -> Dict[str, Any]:
     """osc (owner filter): the selected systems, their drills, and the VCSA of the vCenters their VMs run on.
-    th / members: backup thresholds / `_members(db)` the caller already read (one inventory read per request)."""
+    th / members: backup thresholds / `system_members(db)` the caller already read (one inventory read per request)."""
     from ..backup import service as backup_service
     from ..owners.models import System
     from ..spend.fiscal import today_vn
@@ -244,7 +244,7 @@ def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.dateti
     last_drill: Dict[int, RestoreDrill] = {}
     for d in drills:
         last_drill.setdefault(d.system_id, d)
-    members = members if members is not None else _members(db)
+    members = members if members is not None else system_members(db)
     fp = osc.footprint(db) if osc is not None else None
     sq = db.query(System).filter(System.status == "active")
     if fp is not None:

@@ -240,9 +240,11 @@ def test_vms_without_system_counts_running_vms_in_scope_only():
         vms = [{"vm": "in-sys", "vcenterKey": "vc1", "isPoweredOn": True}, {"vm": "lonely", "vcenterKey": "vc1", "isPoweredOn": True},
                {"vm": "lonely-off", "vcenterKey": "vc1", "isPoweredOn": False}, {"vm": "tmpl-x", "vcenterKey": "vc1", "isPoweredOn": True},
                {"vm": "other", "vcenterKey": "vc2", "cluster": "Z", "isPoweredOn": True}]
-        th = analysis.BackupThresholds()
-        assert rb.vms_without_system(db, vms, th) == 2                                      # lonely + other; template name excluded
-        assert rb.vms_without_system(db, vms, th, [{"vcenterKey": "vc1"}]) == 1             # only vc1 in scope
+        from app.backup.service import SummaryInputs, vms_without_system
+        from app.dr.service import system_members
+        th, members = analysis.BackupThresholds(), system_members(db)
+        assert vms_without_system(SummaryInputs(vms, th, [], members)) == 2                 # lonely + other; template name excluded
+        assert vms_without_system(SummaryInputs(vms, th, [{"vcenterKey": "vc1"}], members)) == 1   # only vc1 in scope
     finally:
         for m in (SystemMember, System, Ci):
             db.query(m).delete()
