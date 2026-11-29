@@ -19,6 +19,8 @@ Viết lại báo cáo PDF Backup theo đúng phương pháp báo cáo Capacity 
 - B5 Chung với Capacity: dùng lại `_exec_decision_cards_html`, `svg_as_is_to_be`, `_exec_compact_css`, `status_pill`, `svg_donut`, `svg_line_chart`, `pdf_kit`; marker `exec-brief` cho hộp AI (`?ai=1`); 4 mức glyph + nhãn (R-C6); escape; VM kèm IP (quy tắc 9); HSC.
 - B6 Lọc Owner: như hiện tại (`build_summary(osc=)`); `dr.report(osc=)`.
 
+- B7 (Gate 1): áp toàn bộ quyết định ở `.vibe/CHALLENGES-backup-report.md` B-C1..B-C9 + Q1..Q4 — ghi đè chỗ mâu thuẫn ở B3 (sơ đồ phễu, thẻ đêm đúng lịch, xu hướng độ phủ).
+
 # Tiêu chí hoàn thành
 - [ ] `tests/test_backup_report.py` (mới): bản Điều hành đúng 3 trang (pdfplumber) cho demo + dữ liệu lớn (500 client, 30 cluster); không từ cấm (policy, schedule, SLP, HWM, status code, client… theo B-01) ở bản Điều hành; số trong thẻ khớp `build_summary` / `dr.report`; hình as-is / to-be đúng số; escape; VM có IP.
 - [ ] `test_backup.py` (sửa test cấu trúc cũ), `test_report_center.py`, `test_ai_platform.py`, `test_ai_advanced.py`, evidence ISO pass.
