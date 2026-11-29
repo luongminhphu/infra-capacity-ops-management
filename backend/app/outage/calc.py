@@ -13,12 +13,15 @@ Inputs are plain rows already loaded by the caller (see `simulate`):
 Capacity uses the same formula as capacity.build_capacity_model (CPU and RAM vs Policy overcommit maxima).
 """
 import datetime as dt
+import heapq
 import itertools
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from ..backup.client import vm_client_keys
 from ..capacity import Policy
-from ..dr.rules import restore_points
+from ..dr.rules import parse_rpo, restore_points
+from ..shared.levels import worst
+from ..shared.money import mul_minor
 
 STATES = ("ha", "restore_local", "restore_dr", "wait_repair", "lost")
 
@@ -260,9 +263,9 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
 
     def sys_fields(v):
         s = v.get("system") or {}
-        return {"system": s.get("name"), "criticality": s.get("criticality")}
+        return {"system": s.get("name"), "systemId": s.get("id"), "criticality": s.get("criticality")}
 
-    order = [{"vm": v["vm"], "vcenterKey": v["vcenterKey"], "ip": v.get("ipAddress"), **sys_fields(v), "state": None,
+    order = [{"vm": v["vm"], "vcenterKey": v["vcenterKey"], "ip": v.get("ipAddress"), "cluster": v.get("cluster"), **sys_fields(v), "state": None,
               "reason": None, "cause": cause, "target": None, "restorePoint": None, "ambiguous": False, "_v": v}
              for v, cause in sorted(stopped, key=lambda x: _prio(x[0]))]
 
@@ -342,3 +345,145 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
         "deadHosts": sorted(dead_hosts), "deadDatastores": [{"vcenterKey": k[0], "dsKey": k[1], "name": all_ds[k]["name"]}
                                                            for k in sorted(dead_all)],
         "deadArrays": sorted(dead_arrays), "deadUnits": dead_units, "unknownTargets": unknown_targets, "assumptions": stats}
+
+
+# ---------------------------------------------------------------- assessment (time, data loss, RTO / RPO / SLA, cost)
+RESTORE = ("restore_local", "restore_dr")
+NO_OWNER = "Chưa có owner"
+
+
+def _n(x: float) -> str:
+    return f"{x:.1f}".replace(".", ",").removesuffix(",0")
+
+
+def _band(value: float, target: float) -> str:
+    return "ok" if value <= target else "bad" if value <= 2 * target else "crit"
+
+
+def assess(sim: Dict[str, Any], at: dt.datetime, params: Optional[Dict[str, Any]] = None, costs=None, sla=None,
+           drills=None) -> Dict[str, Any]:
+    """Pure. `sim` = simulate() result (rows carry systemId / cluster). params: haRestartMin 5, restoreMBps 200, streams 4,
+    repairHours 72, rto "4,8,24,72" (hours by criticality 1-4), rpo (same format as dr.rules.parse_rpo).
+    costs {(vcenterKey, vm): VND / month}; sla {systemId: {target %, usedMin, monthMin}}; drills {systemId: rtoMinutes}."""
+    p, costs, sla, drills = params or {}, costs or {}, sla or {}, drills or {}
+    at = _dt(at)
+    ha_min, mbps = float(p.get("haRestartMin", 5)), float(p.get("restoreMBps") or 200)
+    streams, repair_min = max(1, int(p.get("streams", 4))), float(p.get("repairHours", 72)) * 60
+    rto, rpo = parse_rpo(p.get("rto") or "4,8,24,72"), parse_rpo(p.get("rpo") or "")
+    pool = [0.0] * streams                                  # restore queue: stream free times, rows already in priority order
+    heapq.heapify(pool)
+    rows, cost_missing = [], 0
+    for r in sim["vms"]:
+        r, st, rp, start, loss = dict(r), r["state"], r.get("restorePoint"), 0.0, None
+        if st == "ha":
+            done, loss = ha_min, 0.0
+        elif st == "wait_repair":
+            done, loss = repair_min, 0.0
+        elif st == "lost":
+            done = None
+        else:
+            start = heapq.heappop(pool)
+            end = start + (rp["readGB"] or 0) * 1024 / mbps / 60
+            heapq.heappush(pool, end)
+            done, loss = end + ha_min, (at - _dt(rp["at"])).total_seconds() / 3600
+        down = (repair_min if done is None else done) / 60
+        c = costs.get((r["vcenterKey"], r["vm"]))
+        cost_missing += c is None
+        r.update(startMin=start, doneMin=done, downHours=down, lostData=st == "lost", dataLossHours=loss,
+                 cost=mul_minor(c or 0, down, 730))
+        rows.append(r)
+
+    groups: Dict[Any, List[Dict[str, Any]]] = {}
+    for r in rows:
+        groups.setdefault(r["systemId"], []).append(r)
+    systems = []
+    for sid, g in groups.items():
+        crit = g[0]["criticality"] or 3
+        out = {"systemId": sid, "system": g[0]["system"] or NO_OWNER, "criticality": g[0]["criticality"], "vms": len(g),
+               "recoveryHours": max(r["downHours"] for r in g), "cost": sum(r["cost"] for r in g),
+               "dataLossHours": max((r["dataLossHours"] or 0 for r in g), default=0), "level": None, "reasons": []}
+        lost = sum(r["lostData"] for r in g)
+        if sid is not None:
+            lv, why = [], out["reasons"]
+            t = rto[crit]
+            lv.append(_band(out["recoveryHours"], t))
+            if lv[-1] != "ok":
+                why.append(f"Vượt RTO: {_n(out['recoveryHours'])} giờ / mục tiêu {_n(t)} giờ")
+            t = rpo[crit]
+            lv.append(_band(out["dataLossHours"], t))
+            if lv[-1] != "ok":
+                why.append(f"Mất dữ liệu {_n(out['dataLossHours'])} giờ / RPO {_n(t)} giờ")
+            if lost:
+                lv.append("crit")
+                why.append(f"VM mất hẳn: {lost}")
+            s = sla.get(sid)
+            if s and s.get("monthMin"):
+                out["slaBreached"] = s["usedMin"] + out["recoveryHours"] * 60 > (100 - s["target"]) / 100 * s["monthMin"]
+                if out["slaBreached"]:
+                    lv.append("crit")
+                    why.append("Vỡ SLA tháng")
+            if any(r["restorePoint"] and r["restorePoint"]["assumed"] for r in g):
+                lv.append("warn")
+                why.append("Vị trí bản sao lưu chỉ là giả định")
+            out["level"] = worst("ok", *lv)
+            if sid in drills:
+                out["drillRtoMin"] = drills[sid]
+        systems.append(out)
+    systems.sort(key=lambda x: (x["criticality"] or 9, str(x["system"])))
+
+    counts = {s: 0 for s in STATES}
+    for r in rows:
+        counts[r["state"]] += 1
+    levels = {k: sum(x["level"] == k for x in systems) for k in ("ok", "warn", "bad", "crit")}
+    kpi = {"vmStates": counts, "systemLevels": levels, "recoveryHours": max((r["downHours"] for r in rows), default=0),
+           "totalCost": sum(r["cost"] for r in rows), "slaBreached": sum(bool(x.get("slaBreached")) for x in systems),
+           "lostVms": counts["lost"], "costMissing": cost_missing, "assumptions": sim["assumptions"]}
+    return {"vms": rows, "systems": systems, "kpi": kpi, "timeline": _timeline(rows, systems),
+            "scenario": _scenario(rows, ha_min, repair_min)}
+
+
+def _timeline(rows, systems) -> List[Dict[str, Any]]:
+    """Step chart points {minute, label, running}: running = VMs back so far (lost VMs never)."""
+    back = sorted(r["doneMin"] for r in rows if r["doneMin"] is not None)
+    marks: Dict[float, List[str]] = {0.0: ["Sự cố"]}
+    add = lambda m, t: marks.setdefault(round(m, 2), []).append(t)                          # noqa: E731
+    for x in systems:
+        g = [r for r in rows if r["systemId"] == x["systemId"]]
+        if x["criticality"] in (1, 2) and x["systemId"] is not None and not any(r["lostData"] for r in g):
+            add(x["recoveryHours"] * 60, f"{x['system']} chạy lại")
+    for state, text in (("ha", "HA xong"), ("wait_repair", "Hết thời gian sửa")):
+        ms = [r["doneMin"] for r in rows if r["state"] == state]
+        if ms:
+            add(max(ms), text)
+    ms = [r["doneMin"] for r in rows if r["state"] in RESTORE]
+    if ms:
+        add(max(ms), "Khôi phục xong")
+    return [{"minute": m, "label": "; ".join(t), "running": sum(1 for b in back if round(b, 2) <= m)}
+            for m, t in sorted(marks.items())]
+
+
+def _scenario(rows, ha_min, repair_min, limit: int = 30) -> List[Dict[str, Any]]:
+    steps = []
+    by = lambda state, key: itertools.groupby(sorted((r for r in rows if r["state"] == state), key=key), key)   # noqa: E731
+    cl = lambda r: (r["vcenterKey"], r["cluster"])                                                              # noqa: E731
+    for (vc, c), g in by("ha", cl):
+        steps.append((0.0, 0, f"HA khởi động lại {len(list(g))} VM trên cụm {c}", c, 0.0, ha_min, ""))
+    for st in RESTORE:
+        site = "cùng site" if st == "restore_local" else "site dự phòng"
+        for sid, g in by(st, lambda r: (r["criticality"] or 9, r["system"] or NO_OWNER)):
+            g = list(g)
+            who = "VM chưa có owner" if sid[1] == NO_OWNER else f"hệ thống {sid[1]} (mức {sid[0]})"
+            steps.append((min(r["startMin"] for r in g), sid[0], f"Khôi phục {who} sang {site} — {len(g)} VM", sid[1],
+                          min(r["startMin"] for r in g), max(r["doneMin"] for r in g), "tuần tự theo hàng đợi"))
+    for (vc, c), g in by("wait_repair", cl):
+        steps.append((0.0, 9, f"Chờ sửa / thay phần cứng: {len(list(g))} VM của cụm {c}", c, 0.0, repair_min, ""))
+    lost = sum(r["state"] == "lost" for r in rows)
+    if lost:
+        steps.append((0.0, 9, f"Không có bản sao lưu: {lost} VM phải dựng lại", "-", 0.0, repair_min, "mất dữ liệu"))
+    steps.sort(key=lambda s: s[:3])
+    out = [{"step": i, "task": s[2], "target": s[3], "startMin": s[4], "doneMin": s[5], "note": s[6]}
+           for i, s in enumerate(steps[:limit], 1)]
+    if len(steps) > limit:
+        out[-1] = {"step": limit, "task": f"và {len(steps) - limit + 1} nhóm còn lại", "target": "-",
+                   "startMin": steps[limit - 1][4], "doneMin": max(s[5] for s in steps[limit - 1:]), "note": ""}
+    return out

@@ -311,3 +311,79 @@ def test_performance_3000_vms_dr_10_clusters_x_100_datastores():
     print(f"outage simulate 3000 VMs: {took:.2f}s")
     assert len(res["vms"]) == 3000 and set(states(res).values()) == {"restore_dr"}
     assert took < 3
+
+
+# ---------------------------------------------------------------- assess
+from app.outage.calc import assess  # noqa: E402
+
+
+def _row(name, state, sid=1, crit=1, rp=None, vc="vc1", cl="c1", sysname="S"):
+    return {"vm": name, "vcenterKey": vc, "cluster": cl, "state": state, "system": sysname if sid else None, "systemId": sid,
+            "criticality": crit if sid else None, "restorePoint": rp}
+
+
+def _sim(rows):
+    return {"vms": rows, "assumptions": {"x": 1}}
+
+
+def _rp(hours, gb=100, assumed=False):
+    return {"at": AT - dt.timedelta(hours=hours), "readGB": gb, "assumed": assumed}
+
+
+def test_assess_restore_queue_ha_and_repair():
+    rows = [_row(f"r{i}", "restore_local", rp=_rp(2)) for i in range(4)] + [_row("h", "ha"), _row("w", "wait_repair"), _row("l", "lost")]
+    a = assess(_sim(rows), AT, {"restoreMBps": 200, "streams": 2})
+    done = {r["vm"]: r["doneMin"] for r in a["vms"]}
+    assert [round(done[f"r{i}"], 1) for i in range(4)] == [13.5, 13.5, 22.1, 22.1]      # 8.53 + 5, 17.07 + 5
+    assert done["h"] == 5 and a["vms"][4]["dataLossHours"] == 0 and a["vms"][4]["lostData"] is False
+    assert done["w"] == 72 * 60 and done["l"] is None
+    lost = a["vms"][6]
+    assert lost["lostData"] and lost["downHours"] == 72
+    assert round(a["vms"][0]["dataLossHours"], 1) == 2.0
+
+
+def test_assess_rto_rpo_sla_single_level():
+    def lv(rows, **kw):
+        return assess(_sim(rows), AT, {"restoreMBps": 1e9, "haRestartMin": 0, **kw.pop("p", {})}, **kw)["systems"][0]
+    ok = lv([_row("a", "ha")])                                      # 5 min vs RTO 4 h
+    assert ok["level"] == "ok" and ok["reasons"] == []
+    bad = lv([_row("a", "ha")], p={"haRestartMin": 6 * 60})         # 6 h vs 4 h
+    assert bad["level"] == "bad" and bad["reasons"] == ["Vượt RTO: 6 giờ / mục tiêu 4 giờ"]
+    crit = lv([_row("a", "ha")], p={"haRestartMin": 9.5 * 60})
+    assert crit["level"] == "crit" and crit["reasons"] == ["Vượt RTO: 9,5 giờ / mục tiêu 4 giờ"]
+    rpo_bad = lv([_row("a", "restore_dr", rp=_rp(30, 0))])         # 30 h vs 24 h
+    assert rpo_bad["level"] == "bad" and rpo_bad["reasons"] == ["Mất dữ liệu 30 giờ / RPO 24 giờ"]
+    assert lv([_row("a", "restore_dr", rp=_rp(50, 0))])["level"] == "crit"
+    assert lv([_row("a", "restore_dr", rp=_rp(1, 0, assumed=True))])["level"] == "warn"
+    s = {1: {"target": 99.9, "usedMin": 0, "monthMin": 43800}}      # budget 43.8 min
+    assert lv([_row("a", "ha")], p={"haRestartMin": 30}, sla=s)["level"] == "ok"
+    br = lv([_row("a", "ha")], p={"haRestartMin": 50}, sla=s)
+    assert br["slaBreached"] and br["level"] == "crit" and "Vỡ SLA tháng" in br["reasons"]
+    s[1]["usedMin"] = 20
+    assert lv([_row("a", "ha")], p={"haRestartMin": 30}, sla=s)["slaBreached"]
+    m = lv([_row("a", "ha"), _row("b", "lost")], drills={1: 90})
+    assert m["level"] == "crit" and "VM mất hẳn: 1" in m["reasons"] and m["drillRtoMin"] == 90
+
+
+def test_assess_cost_and_unowned():
+    rows = [_row("a", "ha"), _row("n", "ha", sid=None), _row("c", "ha")]
+    a = assess(_sim(rows), AT, {"haRestartMin": 600}, costs={("vc1", "a"): 7_300_000, ("vc1", "n"): 730})
+    assert [r["cost"] for r in a["vms"]] == [100_000, 10, 0]        # 10 h of 730 h
+    assert a["kpi"]["totalCost"] == 100_010 and a["kpi"]["costMissing"] == 1
+    un = next(x for x in a["systems"] if x["systemId"] is None)
+    assert un["system"] == "Chưa có owner" and un["level"] is None and un["reasons"] == []
+    assert a["kpi"]["systemLevels"]["crit"] == 1 and a["kpi"]["vmStates"]["ha"] == 3
+
+
+def test_assess_timeline_and_scenario():
+    rows = [_row("a", "ha"), _row("b", "restore_dr", rp=_rp(1)), _row("w", "wait_repair"), _row("l", "lost", sid=2, crit=3)]
+    a = assess(_sim(rows), AT, {"streams": 1})
+    tl = a["timeline"]
+    assert tl[0] == {"minute": 0.0, "label": "Sự cố", "running": 0}
+    assert [t["running"] for t in tl] == sorted(t["running"] for t in tl) and tl[-1]["running"] == 3
+    assert tl[-1]["minute"] == 72 * 60 and a["kpi"]["recoveryHours"] == 72
+    assert [s["step"] for s in a["scenario"]] == [1, 2, 3, 4]
+    assert a["scenario"][0]["task"] == "HA khởi động lại 1 VM trên cụm c1"
+    many = [_row(f"v{i}", "restore_local", sid=i + 1, crit=3, rp=_rp(1, 1), sysname=f"S{i}") for i in range(40)]
+    sc = assess(_sim(many), AT)["scenario"]
+    assert len(sc) == 30 and sc[-1]["task"] == "và 11 nhóm còn lại"
