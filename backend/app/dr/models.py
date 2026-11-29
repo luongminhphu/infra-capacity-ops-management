@@ -44,6 +44,7 @@ class BackupImage(Base):
     expires_at = Column(DateTime)                                 # the copy that lives longest
     kbytes = Column(BigInteger)
     copies = Column(Integer, nullable=False, default=1)
+    storage_units = Column(Text)                                  # JSON [[unit, expiresISO|null], …] live copies at write time; NULL = not read yet
     captured_at = Column(DateTime, nullable=False, default=utcnow)
 
 
@@ -88,3 +89,4 @@ class RestoreDrill(Base):
 from ..shared.stored_text import json_column as _json  # noqa: E402
 
 _json(VcsaState.health, dict, "Sức khoẻ VCSA", nullable=False)
+_json(BackupImage.storage_units, list, "Bản sao của image")

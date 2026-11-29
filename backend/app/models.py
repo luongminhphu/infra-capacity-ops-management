@@ -995,3 +995,5 @@ from .dr import models as _dr_models  # noqa: E402,F401
 from .showback import models as _showback_models  # noqa: E402,F401
 from .solution import models as _solution_models  # noqa: E402,F401
 from .monthly import models as _monthly_models  # noqa: E402,F401
+# Outage simulation (site map, storage-unit locations).
+from .outage import models as _outage_models  # noqa: E402,F401
