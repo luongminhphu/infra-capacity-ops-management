@@ -29,3 +29,11 @@
 ## C-199 [Blocker] Site = vCenter sai: một DC có 3 vCenter (prod-vcenter8, vcenter8, infra-vcenter), DR = dr-vcenter8
 - Nguồn: người dùng 29/11.
 - Quyết định: Accepted → T-44b: `outage_site` + `outage_site_member` thay `outage_site_map`; storage unit `site` theo tên site; mục tiêu `t=site:`.
+
+## Gate 2 T-44
+- C-200 [Major] Tự lành 400 ngày lặp mãi (ảnh > 400 ngày, catalog bị cắt 30k, ảnh xoá tay) → Accepted T-44c: sau một lần đọc dài thành công, đóng dấu `[]` mọi dòng NULL còn lại của NBU + log; D5: `[]` = chưa rõ vị trí, xử lý như NULL (còn, đếm giả định).
+- C-201 [Minor] Nạp ORM cả cửa sổ → Accepted: tuple + bulk_update_mappings.
+- C-202 [Minor] expires_at NULL không tự lành → Accepted (sau C-200).
+- C-203 [Minor] `_note_units` cắt tên sau khi trừ tập → Accepted.
+- C-204 [Minor] Seed demo khác nền tảng / ghi lại thứ admin xoá → Accepted: lọc platform, site chỉ seed khi `outage_site` trống, unit chỉ khi `updated_by IS NULL`.
+- Q2 catalog > 30k ảnh / 400 ngày → Deferred (đếm trên production).
