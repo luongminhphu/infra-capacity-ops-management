@@ -12,3 +12,12 @@
 - S-C9 [Minor] "Nếu sai thì" chỉ cho 3 giả định có sensitivity; 2 cái còn lại bỏ cột → Accepted.
 - S-C10 [Minor] Code chết / test / docs / tên file `_de_xuat` → Accepted.
 - Q1 người dùng: nêu thẳng đánh đổi "ưu tiên ít host, chấp nhận +x". Q3 người dùng: tổng theo nhóm + Excel. A3: thẻ dùng `atLimit` / `tight`.
+
+## Gate 2 S-02 (engine + sizing_brief)
+- S-C11 [Major] Chọn tay phương án gợi ý → basis "tco" chỉ-license → Accepted: tính lại basis + note sau khối manual trên tập ứng viên cuối; test.
+- S-C12 [Major] Manual: thẻ tối ưu so sai mốc → Accepted (Q1 Opus): khi `selection.manual` ẩn thẻ tối ưu, thay một dòng "Người lập đã chọn phương án — các đề xuất tối ưu tự động không áp dụng."; chữ "vẫn / cùng N host" chỉ khi hostsTotal bằng nhau thật.
+- S-C13 [Major] no-fit / failure không ok được "Rẻ nhất" / thẻ → Accepted: loại khỏi vai và thẻ; sửa cùng finding `sizing_advisory.py:522`.
+- S-C14 [Major] TCO chỉ-license in như "Chi phí 5 năm" → Accepted: brief trả `costScope` ("Chi phí 5 năm" đủ thành phần / "Chỉ license 5 năm" / None); S-03 in theo nhãn.
+- S-C15..S-C18 [Minor] vai theo chỉ số dòng (key trùng); câu đánh đổi dùng chung hàm "rẻ nhất" với brief + số host đúng từng phương án; hình quantity không in mức (S-03 làm, sau B-06 vì cùng helper); money_txt làm tròn trước ngưỡng; unitPrice 0 = chưa có giá (kiểm form web gửi null / 0 — A1); mức thẻ CPU / RAM riêng; "nếu sai thì" với host_override dùng số host đề xuất → Accepted.
+- Q2 optimize_for=cost thiếu giá → Accepted: xếp theo core + note "Thiếu giá phần cứng — không tối ưu chi phí được, xếp theo số core license."
+- A2 kịch bản đã lưu có giữ `why` cũ không → kiểm trong S-02b; nếu lưu result thì tính lại khi mở.
