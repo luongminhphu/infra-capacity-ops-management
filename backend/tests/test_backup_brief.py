@@ -65,6 +65,12 @@ def test_proposal_order_is_deterministic_and_capped_at_four():
     assert b1["level"] == "crit"
 
 
+def test_coverage_visual_is_the_coverage_itself_rising_to_100():
+    cov = {"available": True, "total": 100, "protected": 84, "failing": 0, "unprotected": 16, "pct": 84.0, "byCluster": [], "unprotectedVms": []}
+    card = next(c for c in B.backup_brief(_rep(coverage=cov), _dr(), no_system=0)["proposals"] if c["key"] == "cov")
+    assert card["visual"]["better"] == "high" and card["visual"]["rows"] == [{"label": "VM được bảo vệ", "now": 84.0, "after": 100.0}]
+
+
 def test_store_visual_counts_gb_of_unprotected_vms():
     cov = {"available": True, "total": 100, "protected": 80, "failing": 0, "unprotected": 20, "pct": 80.0, "byCluster": [],
            "unprotectedVms": [{"vm": "a", "diskGB": 1024}]}
@@ -75,7 +81,8 @@ def test_store_visual_counts_gb_of_unprotected_vms():
     assert card["visual"]["addTB"] == 5.6 and "5,6 TB" in card["action"] and "1.024 GB" in card["action"]
     row = card["visual"]["rows"][0]
     assert row["now"] == 83.4 and row["after"] == round(84.4 / 105.6 * 100, 1) == 79.9 and row["after"] < 80
-    assert card["scopeAll"] and "ngày" not in card["meaning"]                  # no daysToFull -> sentence dropped
+    assert card["scopeAll"] and "ngày" not in card["meaning"]                  # no daysToFull -> the days sentence is replaced
+    assert card["meaning"] == "Đã dùng 83% dung lượng, quá ngưỡng cảnh báo 80%."
 
 
 def test_store_below_warn_has_no_card():
@@ -88,7 +95,9 @@ def test_repeated_failure_visual_is_the_max_remaining_rate():
     card = next(c for c in b["proposals"] if c["key"] == "fail")
     assert card["title"] == "Lỗi lặp lại: không chụp được vm (8 lần, 3 máy)"
     assert "Không chụp được VM chiếm 80% số lần lỗi." == card["meaning"]
-    assert card["visual"]["rows"][0] == {"label": "Job lỗi", "now": 10.0, "after": 2.0}      # 10 % failed, 8 of 10 failures removed
+    # 90 % succeed; removing 8 of the 10 failures leaves at most 2 % failing -> 98 %
+    assert card["visual"] == {"kind": "computed", "better": "high", "target": 100, "caption": card["visual"]["caption"],
+                              "rows": [{"label": "Job thành công", "now": 90.0, "after": 98.0}]}
     assert card["action"] == "Kiểm snapshot cũ và quyền trên vCenter." and not card["needsDecision"]
 
 

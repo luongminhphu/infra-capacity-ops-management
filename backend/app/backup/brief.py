@@ -2,8 +2,8 @@
 and `dr.service.report` into every text / number the Executive PDF prints. Nothing is re-scored here: counts come from `rep` / `dr`;
 the only own rule is "a system is safe when it has VMs, all of them backed up, none over RPO" (B-C2).
 Before / after figures of a proposal follow `report_pdf.svg_as_is_to_be`: kind 'computed' (rows of % on one scale), 'target'
-(a count to bring to 0) or None. Proposals whose own metric is "higher is better" (coverage, success rate) are drawn as the
-share still missing / failing (to 0) so the bar colours (higher = worse) stay truthful."""
+(a count to bring to 0) or None. Proposals whose own metric is "higher is better" (coverage, success rate) are drawn as that
+metric itself (`better: "high"`, goal `target`), so leadership reads "độ phủ 84% → 100%"."""
 import math
 from typing import Any, Dict, List, Optional
 
@@ -98,7 +98,8 @@ def _store_card(rep: Dict[str, Any], th: Dict[str, Any], gb: float) -> Optional[
     used, total = p["usedTB"] + gb / 1024.0, p["totalTB"]
     add = math.floor(max(0.0, used / (warn / 100.0) - total) * 10) / 10 + 0.1       # strictly under the warn line
     after = used / (total + add) * 100.0
-    meaning = (f"Còn khoảng {p['daysToFull']} ngày trước ngưỡng đầy." if p.get("daysToFull") is not None else "")
+    meaning = (f"Còn khoảng {p['daysToFull']} ngày trước ngưỡng đầy." if p.get("daysToFull") is not None
+               else f"Đã dùng {_n(p['usedPct'], 0)}% dung lượng, quá ngưỡng cảnh báo {_n(warn, 0)}%.")
     extra = f" (đã tính thêm {_n(gb, 0)} GB cho VM chưa có backup ở đề xuất độ phủ)" if gb else ""
     crit_level = p["usedPct"] >= crit
     card = _card("store_crit" if crit_level else "store", f"Kho backup {p['name']} đã dùng {_n(p['usedPct'], 0)}%", meaning,
@@ -115,14 +116,13 @@ def _cov_card(cov: Dict[str, Any], days: int) -> Optional[Dict[str, Any]]:
     if not cov.get("available") or not cov.get("total") or not n:
         return None
     gb = sum(v.get("diskGB") or 0 for v in cov.get("unprotectedVms") or [])
-    miss = round(n * 100.0 / cov["total"], 1)
     return _card("cov", f"{n} VM đang chạy chưa có backup",
                  f"Độ phủ hiện {_n(cov['pct'], 0)}%; {n} VM ({_n(gb, 0)} GB) chưa nằm trong lịch backup.",
                  "Mất các VM này là mất hẳn dữ liệu.",
                  "Chủ hệ thống xác nhận VM cần backup trong 2 tuần; đội hạ tầng thêm vào lịch.", "Trong 1 tháng",
                  "cao" if (cov.get("pct") or 0) < 80 else "tb", True,
-                 {"kind": "computed", "rows": [{"label": "VM chưa có backup", "now": miss, "after": 0.0}],
-                  "caption": "Tỷ lệ VM đang chạy chưa có backup (độ phủ → 100%)"})
+                 {"kind": "computed", "better": "high", "target": 100, "rows": [{"label": "VM được bảo vệ", "now": cov["pct"], "after": 100.0}],
+                  "caption": "Tỷ lệ VM đang chạy có backup trong phạm vi cần backup"})
 
 
 def _worm_card(items: List[Dict[str, Any]], has_worm: bool) -> Optional[Dict[str, Any]]:
@@ -157,12 +157,13 @@ def _fail_card(rep: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     g = max(groups, key=lambda x: x["count"])
     cause, action = CAUSE.get(g["group"], CAUSE["other"])
     share = g["count"] * 100.0 / total
-    now = round(100.0 - rate, 1)
+    now = round(rate, 1)
     return _card("fail", f"Lỗi lặp lại: {cause.lower()} ({g['count']} lần, {g['clientCount']} máy)",
                  f"{cause} chiếm {_n(share, 0)}% số lần lỗi.", "Các máy này có thể không có bản backup mới.", action + ".",
                  "2–4 tuần", "thap", False,
-                 {"kind": "computed", "rows": [{"label": "Job lỗi", "now": now, "after": round(now * (1 - g["count"] / total), 1)}],
-                  "caption": "Tỷ lệ job lỗi, tối đa còn lại nếu hết nhóm lỗi này"}, scope_all=True)
+                 {"kind": "computed", "better": "high", "target": 100,
+                  "rows": [{"label": "Job thành công", "now": now, "after": round(now + (100.0 - now) * g["count"] / total, 1)}],
+                  "caption": "Tỷ lệ job thành công, tối đa nếu hết nhóm lỗi này"}, scope_all=True)
 
 
 def _vcsa_card(dr: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:

@@ -1979,20 +1979,25 @@ def _exec_tiles_html(stats: List[Dict[str, Any]]) -> str:
     return f'<div class="stat-row">{tiles}</div>'
 
 
-def svg_as_is_to_be(visual: Optional[Dict[str, Any]], width: int = 260, bar_h: int = 9) -> str:
+def svg_as_is_to_be(visual: Optional[Dict[str, Any]], width: int = 260, bar_h: int = 9, better: str = "low") -> str:
     """Before / after figure of one proposal. `visual` = {"kind": "computed", "rows": [{"label", "now", "after"}]} (% of
     the limit, two bars per row 'Hiện tại' / 'Sau khi thực hiện' on one scale, mark at 100 %) or {"kind": "target",
-    "now": n} (count n -> 0, 'Hiện tại' / 'Mục tiêu'). Every bar carries its number; level = glyph + word. Anything else -> ''."""
+    "now": n} (count n -> 0, 'Hiện tại' / 'Mục tiêu'). Every bar carries its number; level = glyph + word. Anything else -> ''.
+    `better` (or `visual["better"]`) "low" = a share of a limit, lower is better (Capacity); "high" = a share of a goal, higher is
+    better (coverage, success rate): bars on a 0-100 scale, level from the shortfall to the goal (under 5 points AN TOÀN, 5-20 THEO DÕI,
+    20-50 CẢNH BÁO, more VƯỢT NGƯỠNG), mark at `visual["target"]` (default 100) labelled 'mục tiêu'."""
     kind = (visual or {}).get("kind")
+    high = (visual or {}).get("better", better) == "high"
     if kind == "target" and _finite(visual.get("now")) and visual["now"] > 0:
         rows, names, fmt, limit = [("", visual["now"], 0)], ("Hiện tại", "Mục tiêu"), fmt_int, False
         scale = float(visual["now"])
     elif kind == "computed" and visual.get("rows"):
         rows = [(r.get("label") or "", r["now"], r["after"]) for r in visual["rows"]]
         names, fmt, limit = ("Hiện tại", "Sau khi thực hiện"), lambda v: fmt_pct(v, 0), True
-        scale = max(120.0, *(max(n, a) for _l, n, a in rows))
+        scale = 100.0 if high else max(120.0, *(max(n, a) for _l, n, a in rows))
     else:
         return ""
+    goal = float(visual.get("target") or 100) if high else 100.0
     pad_l, pad_r = 66, 94
     plot_w = width - pad_l - pad_r
     x_of = lambda v: pad_l + max(0.0, v) / scale * plot_w                     # noqa: E731
@@ -2001,15 +2006,22 @@ def svg_as_is_to_be(visual: Optional[Dict[str, Any]], width: int = 260, bar_h: i
     height = block * len(rows) + (9 if limit else 0)
     p = [f'<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" {_FONT}>']
     if limit:
-        p.append(f'<line x1="{x_of(100):.1f}" y1="0" x2="{x_of(100):.1f}" y2="{height - 8}" stroke="{COLORS["ink"]}" stroke-width="1.4"/>'
-                 f'<text x="{x_of(100):.1f}" y="{height - 1}" text-anchor="middle" font-size="6.8" font-weight="700" fill="{COLORS["ink"]}">giới hạn 100%</text>')
+        p.append(f'<line x1="{x_of(goal):.1f}" y1="0" x2="{x_of(goal):.1f}" y2="{height - 8}" stroke="{COLORS["ink"]}" stroke-width="1.4"/>'
+                 f'<text x="{x_of(goal):.1f}" y="{height - 1}" text-anchor="middle" font-size="6.8" font-weight="700" fill="{COLORS["ink"]}">'
+                 f'{"mục tiêu" if high else "giới hạn 100%"}</text>')
     for i, (label, now, after) in enumerate(rows):
         y0 = i * block
         if label:
             p.append(f'<text x="0" y="{y0 + 8}" font-size="7.6" font-weight="700" fill="{COLORS["ink"]}">{esc(label)}</text>')
         for j, (name, v) in enumerate(zip(names, (now, after))):
             y = y0 + lh + j * (bar_h + 3)
-            cls = capacity.get_status_for_pct(v, 80, 100)["cls"] if limit else ("crit" if v else "ok")
+            if not limit:
+                cls = "crit" if v else "ok"
+            elif high:
+                gap = goal - v
+                cls = "ok" if gap < 5 else "warn" if gap < 20 else "bad" if gap < 50 else "crit"
+            else:
+                cls = capacity.get_status_for_pct(v, 80, 100)["cls"]
             col = COLORS[STATUS_COLOR[cls][0]]
             w = max(1.5, x_of(v) - pad_l) if v > 0 else 0
             fg = COLORS["ink"] if cls == "warn" else col
