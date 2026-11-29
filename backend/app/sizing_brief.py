@@ -7,7 +7,8 @@ Figures follow `report_pdf.svg_as_is_to_be` (kind computed with `labels` and `un
 from typing import Any, Dict, List, Optional
 
 from .shared.text import vn_g, vn_num
-from .sizing import _ram_label, cheapest, money_txt, no_fit
+from .shared.money import money_txt
+from .sizing import _ram_label, cheapest, no_fit
 from .sizing_advisory import SIZE_BUCKETS
 
 ROLE_LABEL = {"recommended": "Đề xuất", "cheapest": "Rẻ nhất", "fewestLicense": "Ít license nhất"}

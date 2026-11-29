@@ -14,6 +14,7 @@ from .report_pdf import (  # noqa: F401
     PRIORITY_LABEL_VI,
     STATUS_COLOR,
     _base_css,
+    css_text,
     _exec_visual_css,
     _finite,
     _nice_ceiling,

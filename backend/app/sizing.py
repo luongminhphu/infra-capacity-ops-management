@@ -21,6 +21,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+from .shared.money import money_txt
 from .shared.text import vn_g, vn_num
 from . import sizing_advisory
 from .sizing_advisory import AdvisoryThresholds
@@ -269,16 +270,6 @@ def _cost_basis_note(results: List[Dict[str, Any]], basis: str, params: Optional
     if basis == "tco" or not any(r["advisory"]["costs"]["tco"] is not None for r in live):
         return ""
     return "Có phương án chưa có giá phần cứng — xếp theo số host / core, không theo TCO."
-
-
-def money_txt(v: float) -> str:
-    """Short money text for sentences: 4140000000 -> "4,14 tỷ", 450000000 -> "450 triệu"."""
-    a = abs(v)
-    if a >= 1e9 or round(a / 1e6, 1) >= 1000:   # round first: 999,96 triệu must read "1 tỷ", not "1.000 triệu"
-        return f"{vn_num(v / 1e9, 2).rstrip('0').rstrip(',')} tỷ"
-    if a >= 1e6:
-        return f"{vn_num(v / 1e6, 1).rstrip('0').rstrip(',')} triệu"
-    return vn_num(v)
 
 
 def _cost_of(r: Dict[str, Any], basis: str) -> float:

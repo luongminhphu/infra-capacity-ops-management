@@ -5,6 +5,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from app import sizing  # noqa: E402
+from app.shared.money import money_txt  # noqa: E402
 from app.report_pdf import proposal_card_html, svg_as_is_to_be  # noqa: E402
 from app.report_sizing_full import _apply_report_options  # noqa: E402
 from app.report_view import customer_view  # noqa: E402
@@ -76,7 +77,7 @@ def test_optimize_for_cost_has_no_trade_off():
 
 
 def test_money_txt():
-    assert [sizing.money_txt(v) for v in (4.14e9, 3.87e9, 450e6, 1.35e9, 5000)] == ["4,14 tỷ", "3,87 tỷ", "450 triệu", "1,35 tỷ", "5.000"]
+    assert [money_txt(v) for v in (4.14e9, 3.87e9, 450e6, 1.35e9, 5000)] == ["4,14 tỷ", "3,87 tỷ", "450 triệu", "1,35 tỷ", "5.000"]
 
 
 # ---- sizing_brief -----------------------------------------------------------------------------------------------
@@ -260,7 +261,7 @@ def _by_name(r, name):
 
 
 def test_money_txt_rounds_before_the_unit_threshold():
-    assert [sizing.money_txt(v) for v in (999_999_999, 999_960_000, 999_940_000, 1e9, 450e6, -430e6)] == \
+    assert [money_txt(v) for v in (999_999_999, 999_960_000, 999_940_000, 1e9, 450e6, -430e6)] == \
         ["1 tỷ", "1 tỷ", "999,9 triệu", "1 tỷ", "450 triệu", "-430 triệu"]
 
 

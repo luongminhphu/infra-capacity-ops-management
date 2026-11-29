@@ -6,7 +6,7 @@ Numbers come from routers.spend_renovations.build_detail (the same dict as the w
 """
 from typing import Any, Dict, List, Optional
 
-from .pdf_kit import _base_css, bar_rows_html, _exec_visual_css, _now_str, _stat_tiles_html, esc, html_to_pdf_bytes
+from .pdf_kit import _base_css, bar_rows_html, _exec_visual_css, _now_str, _stat_tiles_html, esc, html_to_pdf_bytes, vn
 from .report_spend import _css, _pill, _table, money_short
 from .spend import renovation as rv
 from .spend.service import money_vn
@@ -48,13 +48,13 @@ def _structure(d: Dict[str, Any]) -> str:
     total = sum(comp[ws]["total"] or 0 for ws in rv.WORKSTREAMS)
     if total:
         rows = [(rv.WS_LABELS[ws], (comp[ws]["total"] or 0) / total, money_short(comp[ws]["total"]),
-                 f"{_kpi_text(comp[ws]['kpi'][comp[ws]['mainKpi']])} {rv.KPI_LABELS[comp[ws]['mainKpi']]} · {100 * (comp[ws]['total'] or 0) / total:.0f}% tổng".replace(".", ","))
+                 f"{_kpi_text(comp[ws]['kpi'][comp[ws]['mainKpi']])} {rv.KPI_LABELS[comp[ws]['mainKpi']]} · {vn(100 * (comp[ws]['total'] or 0) / total)}% tổng")
                 for ws in rv.WORKSTREAMS]
         body = bar_rows_html(rows, 16)
     else:  # no cost entered yet: show what is still missing per block
         body = _table(["Khối", "Chi phí", "Gói báo giá", "Dự án lịch sử"],
                       [[esc(rv.WS_LABELS[ws]), "chưa có", f"{len((d.get('vendors', {}).get(ws) or {}).get('columns', []))} nhà cung cấp",
-                        f"{len(comp[ws]['history'])} dự án"] for ws in rv.WORKSTREAMS]).replace("<td>", '<td style="padding:4mm 2mm">')
+                        f"{len(comp[ws]['history'])} dự án"] for ws in rv.WORKSTREAMS], td_style="padding:4mm 2mm")
     return f"""
   <div class="section"><div class="section-title">1. Cơ cấu chi phí ba khối</div>{body}</div>"""
 
@@ -86,7 +86,7 @@ def _history(d: Dict[str, Any]) -> str:
         for h in c["history"]:
             rows.append([esc(h["label"]), esc(h["config"] or "—") + ("" if h["sameConfig"] else " " + _pill("khác cấu hình", "na")),
                          esc(money_vn(h["total"])) if h["total"] is not None else "không có số liệu", esc(_kpi_text(h["kpi"][main]))])
-        dev = f"{c['deviationPct']:+.1f}%".replace(".", ",") if c["deviationPct"] is not None else "—"
+        dev = f"{'+' if c['deviationPct'] >= 0 else ''}{vn(c['deviationPct'], 1)}%" if c["deviationPct"] is not None else "—"
         blocks += (f'<div class="section-sub"><b>{esc(rv.WS_LABELS[ws])}</b> — trung vị lịch sử {esc(_kpi_text(c["median"]))} '
                    f'{esc(rv.KPI_LABELS[main])}, dự án này {esc(dev)}.</div>'
                    + _table(["Dự án", "Cấu hình", "Tổng", rv.KPI_LABELS[main]], rows, (2, 3)) + '<div style="height:8px"></div>')

@@ -8,7 +8,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from . import capacity, platforms, sizing
-from .pdf_kit import (COLORS, Block, _base_css, _exec_visual_css, _now_str, esc, glyph_word, html_to_pdf_bytes, level_pill, lines, status_pill,
+from .pdf_kit import (COLORS, Block, _base_css, _exec_visual_css, _now_str, esc, glyph_word, level_pill, lines, status_pill,
                       table_html)
 from .report_pdf import SHEET_MM, _SAFE_MM, _card_mm, _exec_compact_css, _share, _svg_mm, proposal_card_html
 from .report_sizing_charts import svg_lines, svg_projection, svg_waterfall
@@ -16,7 +16,7 @@ from .report_sizing_full import SEV_PILL, _arch_note, _pick_target, _apply_repor
 from .report_view import customer_view
 from .shared.levels import LEVEL_TEXT
 from .shared.text import vn_g, vn_num
-from .sizing import money_txt
+from .shared.money import money_txt
 from .sizing_brief import _res_level, chart_steps, sizing_brief
 
 USABLE = SHEET_MM - _SAFE_MM
@@ -449,6 +449,3 @@ def render_sizing_brief(vms: List[sizing.VmSpec], params: sizing.SizingParams, p
     return (f'<!DOCTYPE html><html><head><meta charset="utf-8"/><title>Đề xuất cấu hình máy chủ</title><style>{css}</style></head>'
             f'<body class="exec-compact">{sheets}</body></html>')
 
-
-def build_sizing_brief_pdf(*args, **kwargs) -> bytes:
-    return html_to_pdf_bytes(render_sizing_brief(*args, **kwargs))

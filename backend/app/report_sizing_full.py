@@ -21,7 +21,7 @@ from . import platforms, sizing
 from .report_view import customer_view
 from .sizing_brief import chart_steps, ranking_rule, waterfall
 from .shared.text import vn_num
-from .pdf_kit import (COLORS, STATUS_COLOR, _base_css, _exec_visual_css, _now_str, esc,
+from .pdf_kit import (COLORS, STATUS_COLOR, css_text, _base_css, _exec_visual_css, _now_str, esc,
                          svg_bar_chart, svg_donut, svg_gauge)
 from .report_planning import _planning_css
 from .report_sizing import _existing_table, _pick_target, _reuse_summary_box, _summary_box, _target_detail
@@ -890,15 +890,6 @@ def _existing_chart(existing: List[Dict[str, Any]]) -> str:
 # ---------------------------------------------------------------------------
 # CSS
 # ---------------------------------------------------------------------------
-def css_text(text: str) -> str:
-    """User text inside a CSS string (@page header): quotes / backslash, and `<` `>` + newlines as CSS hex escapes so `</style>` in a
-    customer name cannot leave the <style> element (SEC2-07)."""
-    out = str(text or "").replace("\\", "\\\\").replace('"', '\\"')
-    for ch, rep_ in (("<", "\\3C "), (">", "\\3E "), ("\n", " "), ("\r", " ")):
-        out = out.replace(ch, rep_)
-    return out
-
-
 def page_css(header_left: str, header_right: str, date_txt: str) -> str:
     """@page of both sizing reports: A4, margins 18 / 15 / 16 / 15 mm, running header and footer."""
     c, q = COLORS, css_text

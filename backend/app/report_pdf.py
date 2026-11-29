@@ -257,7 +257,6 @@ def svg_donut(segments: List[Dict[str, Any]], size: int = 120, hole: float = 0.6
 
 
 GAUGE_ZONES_CPU_RAM = ((0.0, 80.0, "ok"), (80.0, 100.0, "warn"))
-GAUGE_ZONES_STORAGE = ((0.0, 80.0, "ok"), (80.0, 90.0, "warn"), (90.0, 100.0, "crit"))
 
 
 def svg_gauge(pct: Optional[float], color: str, size: int = 132, max_scale: float = 100.0,
@@ -958,13 +957,22 @@ def _vm_changes_appendix_html(vm_changes: Optional[Dict[str, Any]]) -> str:
         '</div>')
 
 
+def css_text(text: str) -> str:
+    """User text inside a CSS string (@page header): quotes / backslash, and `<` `>` + newlines as CSS hex escapes so `</style>` in a
+    customer name cannot leave the <style> element (SEC2-07)."""
+    out = str(text or "").replace("\\", "\\\\").replace('"', '\\"')
+    for ch, rep_ in (("<", "\\3C "), (">", "\\3E "), ("\n", " "), ("\r", " ")):
+        out = out.replace(ch, rep_)
+    return out
+
+
 def _base_css(report_title: str, generated_at: str) -> str:
     return f"""
 @page {{
   size: A4;
   margin: 16mm 14mm 18mm 14mm;
   @top-left {{ content: "Infra Capacity Ops Management"; font-family:'Inter','Noto Sans',sans-serif; font-size:8.5px; color:{COLORS['faint']};   }}
-  @top-right {{ content: "{report_title}"; font-family:'Inter','Noto Sans',sans-serif; font-size:8.5px; color:{COLORS['faint']};   }}
+  @top-right {{ content: "{css_text(report_title)}"; font-family:'Inter','Noto Sans',sans-serif; font-size:8.5px; color:{COLORS['faint']};   }}
   @bottom-left {{ content: "Tạo lúc {generated_at}"; font-family:'Inter','Noto Sans',sans-serif; font-size:8px; color:{COLORS['faint']}; }}
   @bottom-right {{ content: "Trang " counter(page) " / " counter(pages); font-family:'Inter','Noto Sans',sans-serif; font-size:8px; color:{COLORS['faint']}; }}
 }}
@@ -1643,7 +1651,6 @@ def _technical_headroom_actions(cluster_rows: List[Dict[str, Any]], policy: capa
 # Executive report — compact two-page layout helpers
 # ---------------------------------------------------------------------------
 SHEET_MM = 262          # one A4 sheet of the Executive report: 297 - 16 (top) - 18 (bottom) margin, less 1 mm so it never spills a page
-CB_MAX_MM = 42          # tallest row of cluster blocks on page 1
 
 
 def _exec_compact_css() -> str:
@@ -2017,7 +2024,7 @@ def svg_as_is_to_be(visual: Optional[Dict[str, Any]], width: int = 260, bar_h: i
             fmt, limit = (lambda v: fmt_pct(v, 0)), True
             scale = 100.0 if high else max(120.0, *(max(r[1], r[2]) for r in rows))
         else:
-            from .sizing import money_txt
+            from .shared.money import money_txt
             fmt = money_txt if unit == "đ" else (lambda v: f"{fmt_int(v)} {unit}")
             limit, qty = False, True
             scale = float(max(max(r[1], r[2]) for r in rows))
