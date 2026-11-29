@@ -22,6 +22,8 @@ from weasyprint.urls import URLFetcher
 
 from . import capacity
 from .config import get_settings
+from .shared.identity import short_name
+from .shared.levels import LEVEL_RANK, LEVEL_TEXT
 from .shared.text import vn_num
 from .timeutil import now_vn_str, parse_iso_to_vn_str
 
@@ -1136,13 +1138,13 @@ def _quarter_label(months_ahead: Optional[float]) -> str:
 
 def _runway_phrase(months: Optional[float]) -> str:
     if months is None:
-        return "chưa xác định được (mức sử dụng hiện rất thấp hoặc không tăng)"
+        return "chưa xác định được (mức dùng rất thấp hoặc không tăng)"
     if months <= 0.05:
-        return "đã chạm ngưỡng ngay tại thời điểm báo cáo"
+        return "đã chạm giới hạn"
     if months < 1:
-        return "dưới 1 tháng"
+        return "chưa tới 1 tháng"
     if months > 36:
-        return "trên 3 năm"
+        return "hơn 3 năm"
     return f"khoảng {months:.0f} tháng (≈ {_quarter_label(months)})"
 
 
@@ -1153,18 +1155,31 @@ def _scenario_months(growth: Dict[str, Any], key: str, growth_pct: float = 10.0)
     return None
 
 
+# Plain-language labels of finding types for the executive audience (capacity.py typeLabel keeps the technical term).
+EXEC_TYPE_LABEL = {
+    "vm_idle": "VM không hoạt động", "vm_off": "VM tắt lâu", "vm_overprovision": "VM cấp dư CPU",
+    "host_cpu": "Máy chủ dùng CPU cao", "host_ram": "Máy chủ dùng RAM cao",
+    "overcommit_cpu": "Cụm chia sẻ CPU quá mức", "overcommit_ram": "Cụm chia sẻ RAM quá mức",
+}
+
+
+def exec_type_label(finding: Dict[str, Any]) -> str:
+    return EXEC_TYPE_LABEL.get(finding.get("type")) or finding.get("typeLabel") or ""
+
+
 def _reclaimable_from_findings(findings: List[Dict[str, Any]], vms: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Sum the vCPU / RAM footprint of VMs flagged idle or powered-off long
-    term, so the reclaim opportunity can be expressed in concrete units."""
-    names = {f.get("entity") for f in findings if f.get("type") in ("vm_idle", "vm_off")}
-    vcpu = ram = 0.0
-    n = 0
+    """Sum the vCPU / RAM of VMs flagged idle or powered-off long term. VMs are matched on
+    (vCenter, name) so a same-named VM on another vCenter is not counted; `on` / `off` split the
+    total by power state (only powered-on VMs sit inside the 'in use' figure)."""
+    keys = {(f.get("vcenterKey") or "", f.get("entity")) for f in findings if f.get("type") in ("vm_idle", "vm_off")}
+    out = {k: {"count": 0, "vcpu": 0.0, "ramGB": 0.0} for k in ("on", "off")}
     for v in vms:
-        if v.get("vm") in names:
-            n += 1
-            vcpu += v.get("vcpu", 0) or 0
-            ram += v.get("ramGB", 0) or 0
-    return {"count": n, "vcpu": vcpu, "ramGB": ram}
+        if (v.get("vcenterKey") or "", v.get("vm")) in keys:
+            b = out["on" if v.get("isPoweredOn") else "off"]
+            b["count"] += 1
+            b["vcpu"] += v.get("vcpu", 0) or 0
+            b["ramGB"] += v.get("ramGB", 0) or 0
+    return {**{k: out["on"][k] + out["off"][k] for k in ("count", "vcpu", "ramGB")}, **out}
 
 
 def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]], findings: List[Dict[str, Any]],
@@ -1174,7 +1189,7 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
     recommendations (what it means → what we propose → what happens if we
     wait → the decision requested), and the derived decision register.
     Written for leadership review, not for operators: business impact,
-    risk and timing first; technical detail only in parentheses."""
+    risk and timing first (wording: .vibe/tasks/R-01-copy.md)."""
     include_storage = bool(getattr(policy, "include_storage", False))
     cpu_pct, ram_pct, storage_pct = model.get("cpuPct"), model.get("ramPct"), model.get("storagePct")
     sev = _severity_counts(findings)
@@ -1194,13 +1209,13 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
     overall = _overall_status(model)
     health_cls, health_word = overall["cls"], overall["text"]
     if health_cls == "crit":
-        headline = f"{binding} đã vượt ngưỡng cho phép — cần duyệt bổ sung năng lực trong quý này."
+        headline = f"{binding} đã vượt giới hạn cho phép. Cần duyệt mở rộng ngay trong quý này."
     elif health_cls == "bad":
-        headline = f"{binding} đã chạm ngưỡng cho phép ({binding_pct:.0f}%) — cần duyệt kế hoạch mở rộng trong quý này."
+        headline = f"{binding} đã chạm giới hạn ({binding_pct:.0f}%). Cần duyệt kế hoạch mở rộng trong quý này."
     elif health_cls == "warn":
-        headline = f"Còn an toàn; {binding} đã dùng {binding_pct:.0f}% ngưỡng — đưa mở rộng vào ngân sách kỳ tới."
+        headline = f"Vẫn an toàn, nhưng {binding} đã dùng {binding_pct:.0f}% giới hạn. Nên đưa mở rộng vào ngân sách kỳ tới."
     else:
-        headline = "Ổn định, còn dư địa — chưa cần đầu tư phần cứng mới kỳ này."
+        headline = "Hạ tầng ổn định, còn chỗ. Kỳ này chưa cần mua thêm máy chủ."
 
     # --- HA ---
     ha_eligible = [r for r in ha_rows if r.get("eligible")]
@@ -1210,7 +1225,6 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
     reclaim = _reclaimable_from_findings(findings, vms)
     avg_host_ram = (model["totalRamGB"] / model["hostCount"]) if model.get("hostCount") else 0
     host_equiv = (reclaim["ramGB"] / avg_host_ram) if avg_host_ram > 0 else 0
-    reclaim_pct_ram = (reclaim["ramGB"] / (model["totalRamGB"] * policy.ram_overcommit_max) * 100) if model.get("totalRamGB") else 0
 
     # --- concrete extra capacity needed for clusters over policy ---
     actions = _technical_headroom_actions(cluster_rows, policy)
@@ -1244,94 +1258,94 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
             continue
         if pct >= 100:
             need = (f"khoảng +{extra_cores:.0f} core vật lý" if key == "cpu" and extra_cores > 0.5 else
-                    f"khoảng +{vn_num(extra_ram)} GB RAM" if key == "ram" and extra_ram > 0.5 else "bổ sung host")
-            add("cao", f"{label} đã vượt ngưỡng cho phép ({vn_num(oc, 1)}x / tối đa {vn_num(oc_max, 1)}x)",
-                f"{label} đang cấp phát gấp {vn_num(oc, 2)} lần năng lực vật lý, vượt mức tối đa {vn_num(oc_max, 1)}x theo chính sách.",
-                f"Bổ sung {need} cho cluster vượt ngưỡng; trước mắt thu hồi VM không dùng, cân bằng tải.",
-                "Ứng dụng chậm giờ cao điểm; không còn chỗ khôi phục khi hỏng 1 host.",
+                    f"khoảng +{vn_num(extra_ram)} GB RAM" if key == "ram" and extra_ram > 0.5 else "máy chủ")
+            add("cao", f"{label} vượt giới hạn cho phép",
+                f"Máy ảo đang dùng {label} gấp {vn_num(oc, 2)} lần phần cứng, quá mức tối đa {vn_num(oc_max, 1)} lần.",
+                f"Bổ sung {need}. Trước mắt thu hồi VM không dùng và dời bớt tải.",
+                "Ứng dụng có thể chậm giờ cao điểm. Hỏng 1 máy chủ sẽ không còn chỗ chạy lại.",
                 f"Duyệt ngân sách bổ sung {label}.", "Quý này",
                 refs=refs_from(by_type(f"overcommit_{key}", f"host_{key}")),
-                ref_note=f"Cluster/host đang vượt ngưỡng {label}")
+                ref_note=f"Cụm / máy chủ đang vượt giới hạn {label}")
         elif pct >= 80:
             months = cpu_m if key == "cpu" else ram_m
-            add("tb", f"{label} đã dùng {pct:.0f}% ngưỡng — chạm ngưỡng sau {_runway_phrase(months)}",
-                f"{label} đã dùng {pct:.0f}% ngưỡng cho phép; với mức tăng 10%/quý sẽ chạm ngưỡng sau {_runway_phrase(months)}.",
-                f"Đưa host/{label} vào ngân sách kỳ tới; System Owner lập cấu hình, báo giá.",
-                "Đặt hàng–lắp đặt mất 8–12 tuần; mua muộn sẽ chạy quá tải trong lúc chờ.",
+            add("tb", f"{label} đã dùng {pct:.0f}% giới hạn, chạm mức tối đa sau {_runway_phrase(months)}",
+                f"Với mức tăng 10% mỗi quý, {label} sẽ hết chỗ sau {_runway_phrase(months)}.",
+                f"Đưa máy chủ / {label} vào ngân sách kỳ tới. Chủ hệ thống chuẩn bị cấu hình và báo giá.",
+                "Mua sắm và lắp đặt mất 8–12 tuần. Mua muộn thì phải chạy quá tải trong lúc chờ.",
                 f"Đồng ý chủ trương mở rộng {label}.", "1–2 quý tới",
                 refs=refs_from(by_type(f"overcommit_{key}", f"host_{key}")),
-                ref_note=f"Cluster/host đang tiến gần ngưỡng {label}")
+                ref_note=f"Cụm / máy chủ đang tiến gần giới hạn {label}")
 
     # 2) Storage (only when assessed)
     if include_storage and _finite(storage_pct) and storage_pct >= 90:
-        add("cao", f"Storage đã dùng {storage_pct:.0f}% dung lượng cấp phát — gần đầy",
-            f"Đã dùng {storage_pct:.0f}% dung lượng cấp phát cho các datastore.",
-            "Dọn snapshot, rà VM cấp phát thừa; còn thiếu thì bổ sung dung lượng.",
-            "Datastore đầy → VM bị tạm dừng ngoài kế hoạch.",
-            "Duyệt bổ sung dung lượng nếu sau rà soát vẫn thiếu.", "Quý này")
+        add("cao", f"Storage đã dùng {storage_pct:.0f}% dung lượng, sắp đầy",
+            f"Các datastore đã dùng {storage_pct:.0f}% dung lượng cấp.",
+            "Dọn snapshot cũ, rà VM cấp thừa. Vẫn thiếu thì mua thêm dung lượng.",
+            "Datastore đầy sẽ làm VM dừng bất ngờ.",
+            "Duyệt mua thêm dung lượng nếu sau khi dọn vẫn thiếu.", "Quý này")
 
     # 3) Risky clusters
     risky = [c for c in cluster_rows if c["overall"]["cls"] in ("bad", "crit")]
     if risky:
         names = ", ".join(c["label"] for c in risky[:5])
         add("cao" if any(c["overall"]["cls"] == "crit" for c in risky) else "tb",
-            f"{len(risky)} cluster quá tải cục bộ: {', '.join(c['label'] for c in risky[:3])}" + (" …" if len(risky) > 3 else ""),
-            f"Cluster {names} ở mức cảnh báo/vượt ngưỡng; các cluster còn lại vẫn trong ngưỡng.",
-            "Ưu tiên host mới hoặc điều chuyển VM sang cluster còn dư.",
-            "Ứng dụng trên các cluster này chịu rủi ro hiệu năng cao hơn phần còn lại.",
-            f"Đồng ý ưu tiên host cho {len(risky)} cluster này.", "Quý này",
+            f"{len(risky)} cụm đang quá tải: {', '.join(c['label'] for c in risky[:3])}" + (" …" if len(risky) > 3 else ""),
+            f"Các cụm {names} đã ở mức cảnh báo trở lên. Các cụm khác vẫn an toàn.",
+            "Ưu tiên máy chủ mới cho các cụm này, hoặc dời VM sang cụm còn trống.",
+            "Ứng dụng trên các cụm này dễ chậm hơn phần còn lại.",
+            f"Đồng ý ưu tiên máy chủ cho {len(risky)} cụm này.", "Quý này",
             refs=refs_from([f for f in by_type("overcommit_cpu", "overcommit_ram", "host_cpu", "host_ram")
                             if (f.get("cluster"), f.get("vcenterKey") or "") in {(c["name"], c["vcenterKey"]) for c in risky}]),
-            ref_note="Cluster: " + names)
+            ref_note="Cụm: " + names)
 
     # 4) HA / N+1
     if ha_eligible and ha_fail:
         names = ", ".join(r["label"] for r in ha_fail[:6])
-        add("cao", f"{len(ha_fail)}/{len(ha_eligible)} cluster không chịu được mất 1 host ({', '.join(r['label'] for r in ha_fail[:3])})",
-            f"Nếu một host trong cluster {names} hỏng hoặc bảo trì, các host còn lại không đủ chỗ cho toàn bộ VM.",
-            "Thêm 1 host dự phòng/cluster, hoặc giảm tải (thu hồi, điều chuyển VM).",
-            "Một sự cố phần cứng đơn lẻ có thể gây gián đoạn dịch vụ.",
-            f"Duyệt host dự phòng N+1 cho {len(ha_fail)} cluster.", "Trong 1 quý",
-            ref_note="Cluster: " + names + " — chi tiết tại bảng 'Dự phòng sự cố (N+1)' của Báo cáo Kỹ thuật")
+        add("cao", f"{len(ha_fail)}/{len(ha_eligible)} cụm không chịu được mất 1 máy chủ ({', '.join(r['label'] for r in ha_fail[:3])})",
+            f"Nếu 1 máy chủ trong cụm {names} hỏng hoặc bảo trì, các máy còn lại không đủ chỗ cho mọi VM.",
+            "Thêm 1 máy chủ dự phòng cho mỗi cụm, hoặc giảm tải bằng thu hồi / dời VM.",
+            "Chỉ một sự cố phần cứng cũng có thể làm gián đoạn dịch vụ.",
+            f"Duyệt máy chủ dự phòng cho {len(ha_fail)} cụm.", "Trong 1 quý",
+            ref_note="Cụm: " + names + " — chi tiết ở phần \"Chịu được mất 1 máy chủ\" của Báo cáo Kỹ thuật")
 
     # 5) Critical operational findings
     if sev["critical"] > 0:
         crit = [f for f in findings if f.get("severity") == "critical"]
-        kinds = sorted({f.get("typeLabel") for f in crit if f.get("typeLabel")})
-        add("tb", f"{sev['critical']} cảnh báo nghiêm trọng chưa xử lý",
-            f"Cảnh báo mức nghiêm trọng ({'; '.join(kinds[:4])}); phần lớn xử lý bằng thao tác vận hành, không cần mua sắm.",
-            "System Owner xử lý theo mã đối soát, báo cáo kết quả kỳ tới.",
-            "Tích tụ thành rủi ro hiệu năng và chi phí.",
-            "Không cần ngân sách — theo dõi tiến độ.", "2–4 tuần", tone="neutral",
+        kinds = sorted({exec_type_label(f) for f in crit if exec_type_label(f)})
+        add("tb", f"{sev['critical']} điểm vượt ngưỡng chờ xử lý",
+            f"Gồm: {'; '.join(kinds[:4])}. Phần lớn xử lý bằng thao tác vận hành, không cần mua sắm.",
+            "Chủ hệ thống xử lý theo mã tra cứu, báo kết quả kỳ tới.",
+            "Để lâu sẽ thành rủi ro hiệu năng và chi phí.",
+            "Không cần ngân sách. Theo dõi tiến độ.", "2–4 tuần", tone="neutral",
             refs=refs_from(crit, limit=10))
 
     # 6) Reclaim opportunity
     if reclaim["count"] >= 3:
-        equiv = f" — tương đương ~{vn_num(host_equiv, 1)} host" if host_equiv >= 0.3 else ""
-        add("thap", f"{reclaim['count']} VM không dùng vẫn chiếm {fmt_int(reclaim['vcpu'])} vCPU / {fmt_int(reclaim['ramGB'])} GB RAM",
-            f"{reclaim['count']} VM idle hoặc tắt lâu ngày vẫn giữ tài nguyên{equiv}, khoảng {reclaim_pct_ram:.0f}% dư địa RAM cho phép.",
-            "Xác nhận với chủ ứng dụng rồi thu hồi trước khi mua thêm.",
-            "Trả license, backup cho tài nguyên không dùng; mua sắm sớm hơn cần thiết.",
+        equiv = f" — bằng khoảng {vn_num(host_equiv, 1)} máy chủ" if host_equiv >= 0.3 else ""
+        add("thap", f"{reclaim['count']} VM không dùng vẫn giữ {fmt_int(reclaim['vcpu'])} CPU ảo và {fmt_int(reclaim['ramGB'])} GB RAM",
+            f"Các VM này không hoạt động hoặc đã tắt lâu{equiv}.",
+            "Hỏi lại chủ ứng dụng, rồi thu hồi trước khi mua thêm.",
+            "Vẫn tốn license, backup cho thứ không dùng, và phải mua sớm hơn cần thiết.",
             "Đồng ý chủ trương thu hồi VM không dùng.", "Trong 1 tháng", tone="opportunity",
             refs=refs_from(by_type("vm_idle", "vm_off")))
 
     # 7) Over-provisioned VMs
     overprov = [f for f in findings if f.get("type") == "vm_overprovision"]
     if len(overprov) >= 3:
-        add("thap", f"{len(overprov)} VM cấp phát dư so với mức dùng thực",
-            "Các VM này được cấp nhiều vCPU nhưng dùng rất ít, làm chỉ số overcommit cao hơn nhu cầu thật.",
-            "Giảm cấu hình (right-size) cùng chủ ứng dụng.",
-            "Overcommit tăng ảo → mua sắm sớm hơn nhu cầu.",
-            "Không cần ngân sách — ủng hộ right-size.", "1–2 tháng", tone="opportunity",
+        add("thap", f"{len(overprov)} VM được cấp nhiều hơn mức dùng thật",
+            "Các VM này được cấp nhiều CPU ảo nhưng dùng rất ít, làm hạ tầng trông đầy hơn thực tế.",
+            "Giảm cấu hình cho vừa, cùng chủ ứng dụng.",
+            "Có thể phải mua sắm sớm hơn nhu cầu thật.",
+            "Không cần ngân sách. Ủng hộ giảm cấu hình.", "1–2 tháng", tone="opportunity",
             refs=refs_from(overprov))
 
     # 8) Healthy → say so, with a forward date (only when nothing high-priority is open)
     if worst < 80 and not any(r["priority"] == "cao" for r in recs):
-        add("info", "Còn dư địa — chưa cần đầu tư phần cứng mới",
-            f"CPU ({fmt_pct(cpu_pct, 0)}) và RAM ({fmt_pct(ram_pct, 0)}) còn xa ngưỡng cho phép; còn tiếp nhận thêm khoảng {fmt_int(binding_fit) if binding_fit is not None else '—'} VM cỡ trung bình.",
-            f"Duy trì báo cáo quý; xem lại {_runway_phrase(binding_months)} ở {binding}.",
-            "Không có rủi ro trọng yếu tại thời điểm báo cáo.",
-            "Không cần quyết định đầu tư kỳ này.", "Quý sau", tone="ok")
+        add("info", "Còn chỗ, chưa cần mua thêm máy chủ",
+            f"CPU ({fmt_pct(cpu_pct, 0)}) và RAM ({fmt_pct(ram_pct, 0)}) còn xa giới hạn. Còn chứa thêm khoảng {fmt_int(binding_fit) if binding_fit is not None else '—'} VM cỡ trung bình.",
+            f"Theo dõi theo quý. Xem lại sau {_runway_phrase(binding_months)} ({binding}).",
+            "Chưa có rủi ro đáng kể.",
+            "Kỳ này chưa cần quyết định đầu tư.", "Quý sau", tone="ok")
 
     recs.sort(key=lambda r: PRIORITY_ORDER.get(r["priority"], 9))
     recs = recs[:6]
@@ -1340,28 +1354,25 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
     # N+1; the headline must not contradict a high-priority request below it.
     high = [r for r in recs if r["priority"] == "cao"]
     if high and health_cls in ("ok", "warn"):
-        headline = f"Tổng thể {health_word.lower()}. Điểm nghẽn: " + "; ".join(r["title"].rstrip(".") for r in high[:2]) + "."
+        headline = f"Nhìn chung {health_word.lower()}, nhưng cần xử lý: " + "; ".join(r["title"].rstrip(".") for r in high[:2]) + "."
 
     # --- 30-second summary bullets ---
-    points = []
-    if include_storage and _finite(storage_pct):
-        points.append(f"Trạng thái: {health_word}. CPU {fmt_pct(cpu_pct, 0)}, RAM {fmt_pct(ram_pct, 0)}, Storage {fmt_pct(storage_pct, 0)} ngưỡng cho phép.")
-    else:
-        points.append(f"Trạng thái: {health_word}. CPU {fmt_pct(cpu_pct, 0)}, RAM {fmt_pct(ram_pct, 0)} ngưỡng cho phép (Storage quản lý riêng ở tầng SAN).")
+    storage_part = f", Storage {fmt_pct(storage_pct, 0)}" if include_storage and _finite(storage_pct) else ""
+    points = [f"Trạng thái: {health_word}. CPU dùng {fmt_pct(cpu_pct, 0)}, RAM dùng {fmt_pct(ram_pct, 0)}{storage_part} giới hạn cho phép."]
     if binding_fit is not None:
-        points.append(f"Dư địa: còn tiếp nhận khoảng {fmt_int(binding_fit)} VM cỡ trung bình; {binding} sẽ hết trước.")
-    points.append(f"Xu hướng: với mức tăng 10%/quý, {binding} chạm ngưỡng sau {_runway_phrase(binding_months)}.")
+        points.append(f"Còn chứa thêm khoảng {fmt_int(binding_fit)} VM cỡ trung bình. {binding} sẽ hết trước.")
+    points.append(f"Nếu nhu cầu tăng 10% mỗi quý, {binding} chạm giới hạn sau {_runway_phrase(binding_months)}.")
     if ha_eligible:
-        points.append(f"Dự phòng N+1: {len(ha_eligible) - len(ha_fail)}/{len(ha_eligible)} cluster vẫn giữ ngưỡng nếu mất 1 host"
-                      + (f"; {len(ha_fail)} cluster chưa đạt ({', '.join(r['label'] for r in ha_fail[:4])})." if ha_fail else "."))
+        points.append(f"{len(ha_eligible) - len(ha_fail)}/{len(ha_eligible)} cụm vẫn chạy được khi mất 1 máy chủ."
+                      + (f" Chưa đạt: {', '.join(r['label'] for r in ha_fail[:4])}." if ha_fail else ""))
     if reclaim["count"] >= 3:
-        points.append(f"Thu hồi {reclaim['count']} VM không sử dụng giải phóng ~{fmt_int(reclaim['vcpu'])} vCPU / {fmt_int(reclaim['ramGB'])} GB RAM.")
+        points.append(f"Thu hồi {reclaim['count']} VM không hoạt động sẽ trả lại {fmt_int(reclaim['vcpu'])} CPU ảo và {fmt_int(reclaim['ramGB'])} GB RAM.")
 
     decisions = [r for r in recs if r["priority"] in ("cao", "tb")]
     if decisions:
-        decision_line = f"{len(decisions)} nội dung — " + "; ".join(d["decision"].rstrip(".") for d in decisions[:3]) + "."
+        decision_line = f"{len(decisions)} việc cần duyệt: " + "; ".join(d["decision"].rstrip(".") for d in decisions[:3]) + "."
     else:
-        decision_line = "Không có quyết định đầu tư kỳ này; phần còn lại do System Owner từng cluster xử lý."
+        decision_line = "Kỳ này không có quyết định đầu tư. Việc còn lại do chủ hệ thống từng cụm xử lý."
 
     # --- number tiles for the PDF conclusion box (no prose) ---
     def months_short(m):
@@ -1370,22 +1381,24 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
         if m <= 0.05:
             return "đã chạm"
         if m > 36:
-            return "> 3 năm"
+            return "hơn 3 năm"
         return f"~{m:.0f} tháng"
+    equiv_part = f"≈ {vn_num(host_equiv, 1)} máy chủ · " if host_equiv >= 0.3 else ""
     stats = [
-        {"label": "Dư địa", "value": f"~{fmt_int(binding_fit)} VM" if binding_fit is not None else "—",
+        {"label": "Còn chứa thêm", "value": f"~{fmt_int(binding_fit)} VM" if binding_fit is not None else "—",
          "sub": f"{binding} hết trước", "cls": "na"},
-        {"label": "Chạm ngưỡng", "value": months_short(binding_months),
-         "sub": (f"≈ {_quarter_label(binding_months)} · +10%/quý" if binding_months and 0.05 < binding_months <= 36 else "giả định +10%/quý"),
+        {"label": "Chạm giới hạn", "value": months_short(binding_months),
+         "sub": (f"≈ {_quarter_label(binding_months)} · giả định tăng 10%/quý" if binding_months and 0.05 < binding_months <= 36
+                 else "giả định tăng 10%/quý"),
          "cls": _months_cls(binding_months) if binding_months is not None else "na"},
+        ({"label": "Mất 1 máy chủ", "value": f"{len(ha_eligible) - len(ha_fail)}/{len(ha_eligible)} cụm ổn",
+          "sub": f"{len(ha_fail)} cụm không đủ chỗ" if ha_fail else "vẫn đủ chỗ cho mọi VM",
+          "cls": "crit" if ha_fail else "ok"} if ha_eligible else
+         {"label": "Mất 1 máy chủ", "value": "—", "sub": "không có cụm từ 2 máy chủ", "cls": "na"}),
+        {"label": "Thu hồi được", "value": f"{fmt_int(reclaim['count'])} VM",
+         "sub": f"{equiv_part}{fmt_int(reclaim['vcpu'])} CPU ảo · {fmt_int(reclaim['ramGB'])} GB RAM",
+         "cls": "ok" if reclaim["count"] >= 3 else "na"},
     ]
-    if ha_eligible:
-        stats.append({"label": "Dự phòng N+1", "value": f"{len(ha_eligible) - len(ha_fail)}/{len(ha_eligible)} cluster",
-                      "sub": "giữ ngưỡng nếu mất 1 host", "cls": "crit" if ha_fail else "ok"})
-    stats.append({"label": "Thu hồi được", "value": f"{fmt_int(reclaim['count'])} VM",
-                  "sub": f"{fmt_int(reclaim['vcpu'])} vCPU · {fmt_int(reclaim['ramGB'])} GB RAM", "cls": "ok" if reclaim["count"] >= 3 else "na"})
-    stats.append({"label": "Vượt ngưỡng", "value": fmt_int(sev["critical"]),
-                  "sub": f"{fmt_int(sev['warning'])} theo dõi · {fmt_int(sev['info'])} thông tin", "cls": "crit" if sev["critical"] else "ok"})
 
     return {"health_cls": health_cls, "health_word": health_word, "headline": headline, "points": points,
             "decision_line": decision_line, "recommendations": recs, "binding": binding, "stats": stats}
@@ -1699,6 +1712,218 @@ def svg_runway_chart(growth: Dict[str, Any], model: Dict[str, Any], include_stor
         y += group_h
     parts.append('</svg>')
     return "".join(parts)
+
+
+# ---------------------------------------------------------------------------
+# Report figures (R-02): cluster blocks, capacity timeline, usage stack, N+1 before/after, host heat map.
+# Every level is shown as glyph + label or a number, never colour alone.
+# ---------------------------------------------------------------------------
+_FONT = 'font-family="Inter, Noto Sans, sans-serif"'
+
+
+def _level_glyph(cls: str, size: int = 9) -> str:
+    cls = cls if cls in _STATUS_GLYPH else "na"
+    fg = COLORS["ink"] if cls == "warn" else COLORS[STATUS_COLOR[cls][0]]
+    return (f'<svg width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" stroke="{fg}" stroke-width="2.6" '
+            f'stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px">{_STATUS_GLYPH[cls]}</svg>')
+
+
+def _pct_key(v: Any) -> float:
+    return float(v) if _finite(v) else -1.0
+
+
+def pick_cluster_blocks(cluster_rows: List[Dict[str, Any]], ha_rows: List[Dict[str, Any]], cap: int = 8) -> Dict[str, Any]:
+    """Choose which clusters get their own block: every cluster above AN TOÀN or failing N+1 (worst first),
+    topped up to `cap` with the busiest safe ones; the remaining safe clusters collapse per vCenter.
+    `compact` = more problem clusters than `cap` (render as rows, nothing collapsed)."""
+    ha_fail = {(r.get("vcenterKey") or "", r.get("cluster")) for r in ha_rows if r.get("eligible") and not r.get("survives")}
+    items = []
+    for c in cluster_rows:
+        m = c["model"]
+        fail = (c.get("vcenterKey") or "", c["name"]) in ha_fail
+        items.append({"label": c["label"], "name": c["name"], "vcenterKey": c.get("vcenterKey") or "", "hosts": c["hosts"],
+                      "vms": c["vms"], "cpuPct": m["cpuPct"], "ramPct": m["ramPct"], "cls": c["overall"]["cls"],
+                      "haFail": fail, "maxPct": max(_pct_key(m["cpuPct"]), _pct_key(m["ramPct"]))})
+    rank = lambda i: min(LEVEL_RANK.get(i["cls"], 3), 1 if i["haFail"] else 3)     # noqa: E731  N+1 failure counts as CẢNH BÁO at least
+    bad = sorted([i for i in items if i["cls"] != "ok" or i["haFail"]], key=lambda i: (rank(i), -i["maxPct"]))
+    ok = sorted([i for i in items if not (i["cls"] != "ok" or i["haFail"])], key=lambda i: -i["maxPct"])
+    if len(bad) > cap:
+        return {"blocks": bad, "rest": [], "compact": True}
+    blocks, tail = bad + ok[:cap - len(bad)], ok[cap - len(bad):]
+    rest: Dict[str, Dict[str, Any]] = {}
+    for i in tail:
+        g = rest.setdefault(i["vcenterKey"], {"vcenterKey": i["vcenterKey"], "count": 0, "maxPct": 0.0})
+        g["count"] += 1
+        g["maxPct"] = max(g["maxPct"], i["maxPct"])
+    return {"blocks": blocks, "rest": list(rest.values()), "compact": False}
+
+
+def cluster_blocks_html(picked: Dict[str, Any]) -> str:
+    """HTML flex blocks, one per cluster: name, hosts · VMs, CPU / RAM bars with %, level pill, N+1 note."""
+    if not picked["blocks"]:
+        return '<div class="small-note">Không có cụm máy chủ nào trong phạm vi.</div>'
+    box = f'border:1px solid {COLORS["border"]};border-radius:4px;background:#fff;'
+    out = []
+    for b in picked["blocks"]:
+        pill = status_pill({"text": LEVEL_TEXT.get(b["cls"], "NA"), "cls": b["cls"]})
+        if picked["compact"]:
+            out.append(f'<div style="{box}padding:3px 6px;width:100%;box-sizing:border-box"><b>{esc(b["label"])}</b> {pill} '
+                       f'<span class="num">CPU {fmt_pct(b["cpuPct"], 0)} · RAM {fmt_pct(b["ramPct"], 0)}</span>'
+                       + (f' <b style="color:{COLORS["crit"]}">Không chịu được mất 1 máy chủ</b>' if b["haFail"] else "") + '</div>')
+            continue
+        bars = "".join(f'<div style="white-space:nowrap">{lbl} {svg_bullet(b[k], width=70)} <span class="num">{fmt_pct(b[k], 0)}</span></div>'
+                       for lbl, k in (("CPU", "cpuPct"), ("RAM", "ramPct")))
+        warn = (f'<div style="color:{COLORS["crit"]};font-weight:700">Không chịu được mất 1 máy chủ</div>' if b["haFail"] else "")
+        out.append(f'<div style="{box}padding:5px 7px;width:31%;box-sizing:border-box"><div><b>{esc(b["label"])}</b></div>'
+                   f'<div class="small-note">{fmt_int(b["hosts"])} máy chủ · {fmt_int(b["vms"])} VM</div>{bars}<div>{pill}</div>{warn}</div>')
+    for r in picked["rest"]:
+        vc = f" ({esc(r['vcenterKey'])})" if r["vcenterKey"] else ""
+        out.append(f'<div style="{box}padding:5px 7px;width:31%;box-sizing:border-box;background:{COLORS["surface"]}">'
+                   f'+{fmt_int(r["count"])} cụm an toàn khác{vc}<div class="small-note">cao nhất {fmt_pct(r["maxPct"], 0)}</div></div>')
+    return f'<div style="display:flex;flex-wrap:wrap;gap:6px">{"".join(out)}</div>'
+
+
+def svg_capacity_timeline(growth: Dict[str, Any], binding: str, now_label: str = "", width: int = 640, max_months: int = 36) -> str:
+    """When the binding resource reaches its limit under 3 growth assumptions, on a 0–36 month axis with
+    quarter labels. Marks: today, order deadline (limit − 3 months, purchase + install), limit.
+    Reached / never → a sentence instead of a chart."""
+    key = binding.lower()
+    mid = _scenario_months(growth, key)
+    if mid is not None and mid <= 0.05:
+        return f'<div class="small-note"><b>{esc(binding)} đã chạm giới hạn. Cần mở rộng ngay.</b></div>'
+    scenarios = [(sc.get("growthPct"), sc.get("months")) for sc in growth.get(key, {}).get("scenarios", [])]
+    if mid is None or not scenarios:
+        return '<div class="small-note">Nhu cầu không tăng theo giả định — chưa có mốc chạm giới hạn.</div>'
+    names = {5: "Tăng chậm (5%/quý)", 10: "Tăng vừa (10%/quý)", 20: "Tăng nhanh (20%/quý)"}
+    pad_l, pad_r, pad_t, row_h = 120, 70, 34, 20
+    plot_w = width - pad_l - pad_r
+    height = pad_t + row_h * len(scenarios) + 26
+    x_of = lambda m: pad_l + min(max(m, 0.0), max_months) / max_months * plot_w     # noqa: E731
+    p = [f'<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" {_FONT}>',
+         f'<rect x="{pad_l}" y="{pad_t - 6}" width="{plot_w}" height="{row_h * len(scenarios) + 6}" fill="{COLORS["surface2"]}" rx="3"/>']
+    for m in range(0, max_months + 1, 6):
+        x = x_of(m)
+        p.append(f'<line x1="{x:.1f}" y1="{pad_t - 6}" x2="{x:.1f}" y2="{pad_t + row_h * len(scenarios)}" stroke="#ffffff" stroke-width="1"/>')
+        p.append(f'<text x="{x:.1f}" y="{height - 14}" text-anchor="middle" font-size="7" fill="{COLORS["muted"]}">{m} tháng</text>')
+        p.append(f'<text x="{x:.1f}" y="{height - 5}" text-anchor="middle" font-size="7" font-weight="700" fill="{COLORS["ink"]}">{esc(_quarter_label(m))}</text>')
+    marks = [(0.0, "Hôm nay" + (f" ({now_label})" if now_label else ""), COLORS["ink"])]
+    if mid <= max_months:
+        marks += [(max(0.0, mid - 3), "Hạn đặt hàng", COLORS["warn"]), (mid, "Chạm giới hạn", COLORS["crit"])]
+    for i, (m, txt, col) in enumerate(marks):
+        x = x_of(m)
+        y = 9 + (i % 2) * 10          # alternate rows so neighbouring labels never overlap
+        p.append(f'<line x1="{x:.1f}" y1="{y + 2}" x2="{x:.1f}" y2="{pad_t + row_h * len(scenarios)}" stroke="{col}" stroke-width="1.4" stroke-dasharray="3 2"/>')
+        p.append(f'<text x="{x + 3:.1f}" y="{y}" font-size="7.4" font-weight="700" fill="{COLORS["ink"]}">{esc(txt)}</text>')
+    for i, (g, months) in enumerate(sorted(scenarios, key=lambda s: s[0] or 0)):
+        y = pad_t + i * row_h
+        p.append(f'<text x="{pad_l - 6}" y="{y + 9}" text-anchor="end" font-size="7.6" fill="{COLORS["ink"]}">{esc(names.get(int(g or 0), f"Tăng {g:.0f}%/quý"))}</text>')
+        if months is None:
+            p.append(f'<text x="{pad_l + 4}" y="{y + 9}" font-size="7.4" fill="{COLORS["muted"]}">không tăng</text>')
+            continue
+        fg = COLORS[STATUS_COLOR[_months_cls(months)][0]]
+        w = max(2.0, x_of(months) - pad_l)
+        p.append(f'<rect x="{pad_l}" y="{y + 2}" width="{w:.1f}" height="9" rx="2" fill="{fg}"/>')
+        txt = "đã chạm" if months <= 0.05 else "sau 3 năm" if months > max_months else f"~{months:.0f} tháng"
+        p.append(f'<text x="{pad_l + w + 4:.1f}" y="{y + 10}" font-size="7.6" font-weight="700" fill="{COLORS["ink"]}">{esc(txt)}</text>')
+    p.append('</svg>')
+    return "".join(p)
+
+
+def usage_stack_numbers(model: Dict[str, Any], reclaim_on: Dict[str, Any], policy: capacity.Policy) -> Dict[str, Dict[str, float]]:
+    """Per resource: limit (capacity under the policy), used, reclaimable (inside used, powered-on VMs only), free = limit − used."""
+    out = {}
+    for key, limit, used, rec in (
+            ("cpu", model["totalLogicalCores"] * policy.cpu_overcommit_max, model["usedVcpu"], reclaim_on.get("vcpu", 0)),
+            ("ram", model["totalRamGB"] * policy.ram_overcommit_max, model["usedRamGB"], reclaim_on.get("ramGB", 0))):
+        out[key] = {"limit": limit, "used": used, "reclaim": min(rec or 0, used), "free": max(0.0, limit - used)}
+    return out
+
+
+def svg_usage_stack(model: Dict[str, Any], reclaim_on: Dict[str, Any], policy: capacity.Policy, width: int = 640) -> str:
+    """Two stacked bars (CPU ảo, RAM): in use (reclaimable share hatched inside it) + free = limit. Over the limit: the 100 % mark is drawn."""
+    nums = usage_stack_numbers(model, reclaim_on, policy)
+    uid = next(_SVG_UID)
+    pad_l, bar_h, row_h = 60, 14, 38
+    plot_w = width - pad_l - 10
+    p = [f'<svg width="{width}" height="{row_h * 2 + 4}" viewBox="0 0 {width} {row_h * 2 + 4}" {_FONT}>',
+         f'<defs><pattern id="hatch{uid}" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+         f'<rect width="4" height="4" fill="{COLORS["series1"]}"/><rect width="1.6" height="4" fill="#ffffff"/></pattern></defs>']
+    for i, (key, label, unit) in enumerate((("cpu", "CPU ảo", ""), ("ram", "RAM", " GB"))):
+        n = nums[key]
+        y = i * row_h + 4
+        scale = max(n["limit"], n["used"]) or 1.0
+        wu, wr, wl = (n["used"] / scale * plot_w, n["reclaim"] / scale * plot_w, n["limit"] / scale * plot_w)
+        p.append(f'<text x="{pad_l - 6}" y="{y + 11}" text-anchor="end" font-size="8.4" font-weight="700" fill="{COLORS["ink"]}">{label}</text>')
+        p.append(f'<rect x="{pad_l}" y="{y}" width="{wl:.1f}" height="{bar_h}" rx="2" fill="{COLORS["surface2"]}" stroke="{COLORS["border"]}" stroke-width=".6"/>')
+        p.append(f'<rect x="{pad_l}" y="{y}" width="{wu:.1f}" height="{bar_h}" rx="2" fill="{COLORS["series1"]}"/>')
+        if wr > 0.5:
+            p.append(f'<rect x="{pad_l + wu - wr:.1f}" y="{y}" width="{wr:.1f}" height="{bar_h}" fill="url(#hatch{uid})" stroke="{COLORS["ink"]}" stroke-width=".8"/>')
+        p.append(f'<line x1="{pad_l + wl:.1f}" y1="{y - 2}" x2="{pad_l + wl:.1f}" y2="{y + bar_h + 2}" stroke="{COLORS["ink"]}" stroke-width="1.6"/>')
+        f = lambda v: fmt_int(v) + unit                                                # noqa: E731
+        p.append(f'<text x="{pad_l}" y="{y + bar_h + 11}" font-size="7.6" fill="{COLORS["ink"]}">'
+                 f'Đang dùng {f(n["used"])} · Thu hồi được {f(n["reclaim"])} (nằm trong đang dùng) · Còn trống {f(n["free"])} · Giới hạn {f(n["limit"])}</text>')
+    p.append('</svg>')
+    return "".join(p)
+
+
+def ha_with_now(ha_rows: List[Dict[str, Any]], cluster_rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Add cpuPctNow / ramPctNow (current load) to the N+1 rows so svg_ha_before_after can show before and after."""
+    now = {(c.get("vcenterKey") or "", c["name"]): c["model"] for c in cluster_rows}
+    return [{**r, "cpuPctNow": now.get((r.get("vcenterKey") or "", r.get("cluster")), {}).get("cpuPct"),
+             "ramPctNow": now.get((r.get("vcenterKey") or "", r.get("cluster")), {}).get("ramPct")} for r in ha_rows]
+
+
+def svg_ha_before_after(ha_rows: List[Dict[str, Any]], width: int = 640) -> str:
+    """Per cluster (≥ 2 hosts), for the resource that binds after losing the largest host: light bar = now,
+    dark bar = after the loss, mark at 100 %. The verdict is also written (Đạt / Không đạt)."""
+    rows = [r for r in ha_rows if r.get("eligible")]
+    if not rows:
+        return '<div class="small-note">Không có cluster nào từ 2 host để kiểm tra.</div>'
+    pad_l, pad_r, row_h, scale_max = 150, 90, 22, 150.0
+    plot_w = width - pad_l - pad_r
+    x_of = lambda v: pad_l + max(0.0, min(v, scale_max)) / scale_max * plot_w          # noqa: E731
+    height = row_h * len(rows) + 12
+    p = [f'<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" {_FONT}>',
+         f'<line x1="{x_of(100):.1f}" y1="0" x2="{x_of(100):.1f}" y2="{height - 8}" stroke="{COLORS["ink"]}" stroke-width="1.4"/>',
+         f'<text x="{x_of(100):.1f}" y="{height - 1}" text-anchor="middle" font-size="7" font-weight="700" fill="{COLORS["ink"]}">100%</text>']
+    for i, r in enumerate(rows):
+        y = i * row_h + 2
+        res = "cpu" if _pct_key(r.get("cpuPctAfter")) >= _pct_key(r.get("ramPctAfter")) else "ram"
+        after, now = r.get(f"{res}PctAfter"), r.get(f"{res}PctNow")
+        ok = bool(r.get("survives"))
+        p.append(f'<text x="{pad_l - 6}" y="{y + 11}" text-anchor="end" font-size="7.8" fill="{COLORS["ink"]}">{esc(r["label"])} · {res.upper()}</text>')
+        if _finite(now):
+            p.append(f'<rect x="{pad_l}" y="{y}" width="{x_of(now) - pad_l:.1f}" height="8" rx="2" fill="{COLORS["series1"]}" opacity=".35"/>')
+        if _finite(after):
+            p.append(f'<rect x="{pad_l}" y="{y + 9}" width="{x_of(after) - pad_l:.1f}" height="8" rx="2" fill="{COLORS["ok"] if ok else COLORS["crit"]}"/>')
+        p.append(f'<text x="{pad_l + plot_w + 6}" y="{y + 15}" font-size="7.6" font-weight="700" fill="{COLORS["ink"]}">'
+                 f'{esc(fmt_pct(now, 0))} → {esc(fmt_pct(after, 0))} {"Đạt" if ok else "Không đạt"}</text>')
+    p.append('</svg>')
+    return "".join(p)
+
+
+def host_heatmap_html(hosts_rows: List[Dict[str, Any]]) -> str:
+    """Grid of host cells per cluster: short host name, CPU % · RAM %, level glyph; legend of the 4 levels."""
+    if not hosts_rows:
+        return '<div class="small-note">Không có host nào trong phạm vi.</div>'
+    groups: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+    for h in hosts_rows:
+        groups.setdefault((h.get("cluster") or "—", h.get("vcenterKey") or ""), []).append(h)
+    out = []
+    for (cluster, vc), hs in sorted(groups.items()):
+        cells = []
+        for h in sorted(hs, key=lambda h: (LEVEL_RANK.get(h["overall"]["cls"], 3), str(h.get("host")))):
+            cls = h["overall"]["cls"] if h["overall"]["cls"] in _STATUS_GLYPH else "na"
+            bg = COLORS["crit_solid"] if cls == "crit" else COLORS[STATUS_COLOR[cls][1]]
+            fg = "#FFFFFF" if cls == "crit" else COLORS["ink"]
+            cells.append(f'<div style="background:{bg};color:{fg};border:1px solid {COLORS["border"]};border-radius:3px;padding:2px 4px;'
+                         f'width:22%;box-sizing:border-box;overflow-wrap:anywhere;font-size:7.4px">'
+                         f'<b>{esc(short_name(h.get("host")) or h.get("host"))}</b><br/>CPU {fmt_pct(h.get("cpuPct"), 0)} · RAM {fmt_pct(h.get("ramPct"), 0)} '
+                         f'{_level_glyph(cls, 8) if cls != "crit" else "(VƯỢT NGƯỠNG)"}</div>')
+        out.append(f'<div style="margin-bottom:5px"><b>{esc(cluster)}</b>' + (f' <span class="small-note">{esc(vc)}</span>' if vc else "")
+                   + f'<div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:2px">{"".join(cells)}</div></div>')
+    legend = " &nbsp; ".join(f'{_level_glyph(c)} {esc(LEVEL_TEXT[c])}' for c in ("ok", "warn", "bad", "crit"))
+    return f'{"".join(out)}<div class="small-note">{legend}</div>'
 
 
 def svg_count_bars(rows: List[Dict[str, Any]], width: int = 200, color: Optional[str] = None,
