@@ -14,3 +14,14 @@
 - C-189 [Minor] Ba chữ "diễn tập" → Accepted: "Mô phỏng sự cố"; link từ whatif / thẻ CI (D8).
 - C-190 (Q5) RTO đạt nhưng SLA vỡ → Accepted: một cột kết luận mức xấu nhất + lý do.
 - Q3 / Q4 (tỷ lệ phủ owner + backup, phân bố MB/s thật) → Deferred: cần DB thật; trang hiện độ phủ (số VM có hệ thống / có client) ở đầu trang.
+
+## Gate 1 vòng 2
+- C-191 [Major] storage_units đóng băng lần đầu → Accepted: UPDATE khi gặp lại + đọc lại 400 ngày khi còn NULL.
+- C-192 [Major] Không có hạn từng copy → Accepted: JSON [[unit, exp]].
+- C-193 [Major] Chưa khai vs offsite; mảng theo site → Accepted: cột `location`, luật mảng chết theo site.
+- C-194 [Major] Chuỗi Full / Incr → Accepted: đánh dấu expired rồi `restore_points`.
+- C-195 [Major] Sổ sức chứa chung, đích một bước, chọn đích tất định, khác nền tảng → Accepted (D5).
+- C-196 [Minor] Danh sách storage unit → Accepted: upsert ở sync_catalog.
+- C-197 [Minor] stored_text bulk, khoá mồ côi, `at` kẹp → Accepted.
+- C-198 [Minor] Chia task → Accepted: T-45a / T-45b, helper ds_key sang T-46, seed demo ở T-44.
+- Q1 vị trí NBU primary / VCSA → Deferred (giả định ghi trên trang). Q2 site ≠ vCenter → giả định site = vCenter, ghi trên trang; hỏi người dùng khi báo plan.
