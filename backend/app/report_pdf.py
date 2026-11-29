@@ -1987,22 +1987,39 @@ def _exec_tiles_html(stats: List[Dict[str, Any]]) -> str:
     return f'<div class="stat-row">{tiles}</div>'
 
 
-def svg_as_is_to_be(visual: Optional[Dict[str, Any]], width: int = 260, bar_h: int = 9, better: str = "low") -> str:
+def svg_as_is_to_be(visual: Optional[Dict[str, Any]], width: int = 260, bar_h: int = 9, better: str = "low",
+                    labels: Optional[Any] = None, unit: Optional[str] = None) -> str:
     """Before / after figure of one proposal. `visual` = {"kind": "computed", "rows": [{"label", "now", "after"}]} (% of
     the limit, two bars per row 'Hiện tại' / 'Sau khi thực hiện' on one scale, mark at 100 %) or {"kind": "target",
     "now": n} (count n -> 0, 'Hiện tại' / 'Mục tiêu'). Every bar carries its number; level = glyph + word. Anything else -> ''.
     `better` (or `visual["better"]`) "low" = a share of a limit, lower is better (Capacity); "high" = a share of a goal, higher is
     better (coverage, success rate): bars on a 0-100 scale, level from the shortfall to the goal (under 5 points AN TOÀN, 5-20 THEO DÕI,
-    20-50 CẢNH BÁO, more VƯỢT NGƯỠNG), mark at `visual["target"]` (default 100) labelled 'mục tiêu'."""
+    20-50 CẢNH BÁO, more VƯỢT NGƯỠNG), mark at `visual["target"]` (default 100) labelled 'mục tiêu'.
+    `labels` (or `visual["labels"]`) = the two bar names, default 'Hiện tại' / 'Sau khi thực hiện' ('Mục tiêu' for kind target).
+    `unit` (or `visual["unit"]`) for kind computed: '%' (default, above) or a quantity — 'core', 'host', 'đ' (money text), anything else
+    is printed after the number: bars on one scale up to the larger value, no 100 % mark; 'Hiện tại' = THEO DÕI, the other bar AN TOÀN
+    when it improves (lower, or higher with better 'high'), THEO DÕI when equal, VƯỢT NGƯỠNG when worse."""
     kind = (visual or {}).get("kind")
     high = (visual or {}).get("better", better) == "high"
+    labels = labels or (visual or {}).get("labels")
+    unit = unit or (visual or {}).get("unit") or "%"
+    qty = False
     if kind == "target" and _finite(visual.get("now")) and visual["now"] > 0:
-        rows, names, fmt, limit = [("", visual["now"], 0)], ("Hiện tại", "Mục tiêu"), fmt_int, False
+        rows, names, fmt, limit = [("", visual["now"], 0)], labels or ("Hiện tại", "Mục tiêu"), fmt_int, False
         scale = float(visual["now"])
     elif kind == "computed" and visual.get("rows"):
         rows = [(r.get("label") or "", r["now"], r["after"]) for r in visual["rows"]]
-        names, fmt, limit = ("Hiện tại", "Sau khi thực hiện"), lambda v: fmt_pct(v, 0), True
-        scale = 100.0 if high else max(120.0, *(max(n, a) for _l, n, a in rows))
+        names = labels or ("Hiện tại", "Sau khi thực hiện")
+        if unit == "%":
+            fmt, limit = (lambda v: fmt_pct(v, 0)), True
+            scale = 100.0 if high else max(120.0, *(max(n, a) for _l, n, a in rows))
+        else:
+            from .sizing import money_txt
+            fmt = money_txt if unit == "đ" else (lambda v: f"{fmt_int(v)} {unit}")
+            limit, qty = False, True
+            scale = float(max(max(n, a) for _l, n, a in rows))
+            if scale <= 0:
+                return ""
     else:
         return ""
     goal = float(visual.get("target") or 100) if high else 100.0
@@ -2023,7 +2040,10 @@ def svg_as_is_to_be(visual: Optional[Dict[str, Any]], width: int = 260, bar_h: i
             p.append(f'<text x="0" y="{y0 + 8}" font-size="7.6" font-weight="700" fill="{COLORS["ink"]}">{esc(label)}</text>')
         for j, (name, v) in enumerate(zip(names, (now, after))):
             y = y0 + lh + j * (bar_h + 3)
-            if not limit:
+            if qty:
+                better_v = after > now if high else after < now
+                cls = "warn" if j == 0 or after == now else "ok" if better_v else "crit"
+            elif not limit:
                 cls = "crit" if v else "ok"
             elif high:
                 gap = goal - v
@@ -2044,22 +2064,23 @@ def svg_as_is_to_be(visual: Optional[Dict[str, Any]], width: int = 260, bar_h: i
     return "".join(p)
 
 
-def proposal_card_html(r: Dict[str, Any], extra_mm: float = 0.0, bar_h: int = 9) -> str:
+def proposal_card_html(r: Dict[str, Any], extra_mm: float = 0.0, bar_h: int = 9, labels: Optional[Dict[str, Optional[str]]] = None) -> str:
     """One proposal as a full-width card: text on the left (~60 %), before / after figure on the right (~40 %, `r["visual"]`, see
     `svg_as_is_to_be`; without a figure the text takes the whole width). Keys: priority, title, meaning, impact, action, timeframe,
-    needsDecision (information cards: label 'Để theo dõi', no opinion box). The card is `extra_mm` taller than its content (content centred) so the page can share out the room it has left."""
+    needsDecision (information cards: label 'Để theo dõi', no opinion box). `labels` (or `r["labels"]`) renames the text lines
+    (keys meaning / impact / action / timeframe; None drops the line). The card is `extra_mm` taller than its content (content centred) so the page can share out the room it has left."""
     sign = '<div class="dc-sign"><span>Ý kiến</span><span class="box"></span></div>' if r["needsDecision"] else ""
     prio = esc(PRIORITY_LABEL_VI.get(r["priority"], "")) if r["needsDecision"] else "Để theo dõi"
     visual = r.get("visual")
     fig = svg_as_is_to_be(visual, bar_h=bar_h)
     side = f'<div class="dc-fig">{fig}<div class="small-note">{esc(visual.get("caption") or "")}</div></div>' if fig else ""
     style = f' style="{_pad(extra_mm)}"' if extra_mm else ""
+    lab = {"meaning": "Tình hình", "impact": "Ảnh hưởng nếu chưa xử lý", "action": "Đề xuất thực hiện", "timeframe": "Thời hạn",
+           **(labels or r.get("labels") or {})}
+    lines = "".join(f'<div class="dc-line"><b>{esc(lab[k])}:</b>{esc(r.get(k) or "")}</div>' for k in lab if lab[k] is not None)
     return (f'<div class="dc-card prio-{esc(r["priority"])}"{style}><div class="dc-row"><div class="dc-main">'
             f'<div class="dc-title">{esc(r["title"])} <span class="priority-pill priority-{esc(r["priority"] if r["needsDecision"] else "info")}">{prio}</span></div>'
-            f'<div class="dc-line"><b>Tình hình:</b>{esc(r["meaning"])}</div>'
-            f'<div class="dc-line"><b>Ảnh hưởng nếu chưa xử lý:</b>{esc(r["impact"])}</div>'
-            f'<div class="dc-line"><b>Đề xuất thực hiện:</b>{esc(r["action"])}</div>'
-            f'<div class="dc-line"><b>Thời hạn:</b>{esc(r["timeframe"])}</div>{sign}</div>{side}</div></div>')
+            f'{lines}{sign}</div>{side}</div></div>')
 
 
 def _exec_decision_cards_html(recs: List[Dict[str, Any]], limit: int = 4, extra_mm: float = 0.0, bar_h: int = 9) -> str:
