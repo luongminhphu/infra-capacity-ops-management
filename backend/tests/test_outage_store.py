@@ -1,4 +1,4 @@
-"""Mô phỏng sự cố, storage: copies of each catalog image (self-healing), storage-unit rows, site map CHECK, additive column."""
+"""Mô phỏng sự cố, storage: copies of each catalog image (self-healing), storage-unit rows, site CHECK, additive column."""
 import datetime as dt
 import inspect
 import json
@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.dr import service
 from app.dr.models import BackupImage
-from app.outage.models import OutageSiteMap, OutageStorageUnit
+from app.outage.models import OutageSite, OutageSiteMember, OutageStorageUnit
 from test_cmdb import db  # noqa: F401  (fixture: private SQLite)
 
 NOW = dt.datetime(2026, 11, 21, 3, 0)
@@ -76,11 +76,28 @@ def test_unit_upsert_keeps_declared_location(db):  # noqa: F811
     assert got == {"stu-a": "offsite", "stu-b": None}
 
 
-def test_site_map_rejects_same_vcenter(db):  # noqa: F811
-    db.add(OutageSiteMap(vcenter_key="vc1", dr_vcenter_key="vc1"))
+def test_site_rejects_self_dr(db):  # noqa: F811
+    db.add(OutageSite(name="DC", dr_site="DC"))
     with pytest.raises(IntegrityError):
         db.commit()
     db.rollback()
+
+
+def test_seed_demo_groups_vcenters_into_sites(db, monkeypatch):  # noqa: F811
+    import app.config as config
+    cfg = NS(vcenters=lambda: [NS(key=k, demo=True) for k in ("a", "b", "c")],
+             netbackups=lambda: [NS(key="nbu", demo=True)])
+    monkeypatch.setattr(config, "get_settings", lambda: cfg)
+    db.add_all([OutageStorageUnit(nbu_key="nbu", name="stu-msdp-01"), OutageStorageUnit(nbu_key="nbu", name="stu-msdp-dr-worm"),
+                OutageStorageUnit(nbu_key="nbu", name="stu-staging")])
+    db.commit()
+    for _ in range(2):
+        service._seed_outage_demo(db)
+        db.commit()
+    assert {s.name: s.dr_site for s in db.query(OutageSite)} == {"DC": "DR", "DR": None}
+    assert {m.vcenter_key: m.site for m in db.query(OutageSiteMember)} == {"a": "DC", "b": "DC", "c": "DR"}
+    assert {u.name: (u.location, u.site) for u in db.query(OutageStorageUnit)} == {
+        "stu-msdp-01": ("site", "DC"), "stu-msdp-dr-worm": ("site", "DR"), "stu-staging": (None, None)}
 
 
 def test_column_is_additive():

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..backup.client import vm_client_keys
 from . import rules as R
-from ..outage.models import OutageSiteMap, OutageStorageUnit
+from ..outage.models import OutageSite, OutageSiteMember, OutageStorageUnit
 from .models import DRILL_RESULTS, BackupImage, BackupImageState, RestoreDrill, VcsaState
 
 logger = logging.getLogger(__name__)
@@ -368,17 +368,28 @@ def seed_demo(db: Session) -> None:
 
 
 def _seed_outage_demo(db: Session) -> None:
-    """DEMO only: DR site map between the first two demo vCenters (none when there is just one) and the locations of the demo
-    storage units that an admin has not declared: the normal one on the first site, the WORM one on the second (else offsite)."""
+    """DEMO only: site DC = all demo vCenters but the last, site DR = the last one (DC.dr_site = DR; one vCenter = DC alone), and the
+    locations of the demo storage units that an admin has not declared: the normal one on DC, the WORM one on DR (else offsite)."""
     from ..config import get_settings
     cfg = get_settings()
     vcs = [c.key for c in cfg.vcenters() if c.demo]
     if not vcs:
         return
-    if len(vcs) > 1 and db.get(OutageSiteMap, vcs[0]) is None and db.get(OutageSiteMap, vcs[1]) is None:
-        db.add_all([OutageSiteMap(vcenter_key=vcs[0], dr_vcenter_key=vcs[1], updated_by="demo"),
-                    OutageSiteMap(vcenter_key=vcs[1], dr_vcenter_key=vcs[0], updated_by="demo")])
-    where = {"stu-msdp-01": ("site", vcs[0]), "stu-msdp-dr-worm": ("site", vcs[1]) if len(vcs) > 1 else ("offsite", None)}
+    dr = len(vcs) > 1
+    members = {k: "DC" for k in (vcs[:-1] if dr else vcs)}
+    if dr:
+        members[vcs[-1]] = "DR"
+    for name in dict.fromkeys(members.values()):
+        if db.get(OutageSite, name) is None:
+            db.add(OutageSite(name=name, updated_by="demo"))
+    db.flush()
+    for key, site in members.items():
+        if db.get(OutageSiteMember, key) is None:
+            db.add(OutageSiteMember(vcenter_key=key, site=site, updated_by="demo"))
+    dc = db.get(OutageSite, "DC")
+    if dr and dc is not None and dc.dr_site is None and db.get(OutageSite, "DR") is not None:
+        dc.dr_site = "DR"
+    where = {"stu-msdp-01": ("site", "DC"), "stu-msdp-dr-worm": ("site", "DR") if dr else ("offsite", None)}
     for u in db.query(OutageStorageUnit).filter(OutageStorageUnit.name.in_(where), OutageStorageUnit.location.is_(None),
                                                 OutageStorageUnit.nbu_key.in_([n.key for n in cfg.netbackups() if n.demo])):
-        u.location, u.vcenter_key, u.updated_by = (*where[u.name], "demo")
+        u.location, u.site, u.updated_by = (*where[u.name], "demo")
