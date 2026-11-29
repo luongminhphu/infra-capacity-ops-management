@@ -387,3 +387,18 @@ def test_assess_timeline_and_scenario():
     many = [_row(f"v{i}", "restore_local", sid=i + 1, crit=3, rp=_rp(1, 1), sysname=f"S{i}") for i in range(40)]
     sc = assess(_sim(many), AT)["scenario"]
     assert len(sc) == 30 and sc[-1]["task"] == "và 11 nhóm còn lại"
+
+
+# ---------------------------------------------------------------- assess_vms / summarize (owner filter must not shorten the queue)
+def test_filtered_summary_keeps_per_vm_times_and_assumptions():
+    from app.outage.calc import assess_vms, summarize
+    rows = [{**_row(f"r{i}", "restore_local", sid=1 + i % 2, rp=_rp(2, assumed=i == 0)), "noUnitInfo": int(i == 0),
+             "unknownUnits": [["n", "stu-a"]] if i == 0 else []} for i in range(4)]
+    rows.append({**_row("h", "ha", sid=2), "haUnknown": True})
+    full = assess_vms(_sim(rows), AT, {"restoreMBps": 200, "streams": 1})
+    mine = [r for r in full if r["systemId"] == 2]                                   # r1, r3, h: the queue was shared with system 1
+    assert [round(r["doneMin"], 1) for r in mine] == [22.1, 39.1, 5.0]               # 2 x 8,53 + 5 / 4 x 8,53 + 5 / HA 5
+    a_full, a_mine = summarize(full, AT)["kpi"]["assumptions"], summarize(mine, AT)["kpi"]["assumptions"]
+    assert a_full == {"assumedRestorePoints": 1, "imagesNoUnitInfo": 1, "unitsUnknownLocation": 1, "haUnknown": 1, "ambiguousClients": 0}
+    assert a_mine == {"assumedRestorePoints": 0, "imagesNoUnitInfo": 0, "unitsUnknownLocation": 0, "haUnknown": 1, "ambiguousClients": 0}
+    assert summarize(mine, AT)["kpi"]["vmStates"]["restore_local"] == 2

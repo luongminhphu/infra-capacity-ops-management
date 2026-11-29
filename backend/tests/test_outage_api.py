@@ -215,3 +215,65 @@ def test_datastore_keys_helper(world):
         assert infra.datastore_keys(s) == {("vc-acc", "DS1"): "datastore-1", ("vc-acc", "DS2"): "datastore-2"}
     finally:
         s.close()
+
+
+# ---------------------------------------------------------------- Gate 2 fixes (T-46b)
+def test_owner_filter_keeps_vm_times_and_assumptions(world, admin, owners):  # noqa: F811
+    s = SessionLocal()
+    t = dt.datetime.utcnow() - dt.timedelta(days=1)
+    for c in ("acc-a1", "acc-b1"):
+        s.add(BackupImage(nbu_key="nbu", backup_id=c, client_key=c, client=c, policy="p", kind="FULL", backup_time=t,
+                          expires_at=dt.datetime.utcnow() + dt.timedelta(days=30), kbytes=50 * 1024 * 1024, storage_units='[["stu-1", null]]'))
+    s.commit()
+    s.close()
+    q = dict(t="datastore:vc-acc:DS1", streams=1)
+    full = get(admin, **q).json()
+    part = get(admin, systems=str(owners["A"]), **q).json()
+    by = {x["vm"]: x for x in full["vms"]}
+    assert part["vms"] and all(x["downHours"] == by[x["vm"]]["downHours"] and x["doneMin"] == by[x["vm"]]["doneMin"] for x in part["vms"])
+    fa, pa = full["kpi"]["assumptions"], part["kpi"]["assumptions"]
+    assert all(pa[k] <= fa[k] for k in fa) and pa["assumedRestorePoints"] == sum(
+        bool(x["restorePoint"] and x["restorePoint"]["assumed"]) for x in part["vms"])
+    assert part["scope"] == "incident" and part["deadDatastores"] == full["deadDatastores"]
+
+
+def test_units_follow_renamed_and_merged_sites(world, admin):
+    s = SessionLocal()
+    s.add_all([OutageStorageUnit(nbu_key="n", name="by-vc", location="site", site="vc-acc"),
+               OutageStorageUnit(nbu_key="n", name="old", location="site", site="Old"),
+               OutageStorageUnit(nbu_key="n", name="by-name", location="site", site="DC")])
+    s.commit()
+    try:
+        vcs = {"vc-acc", "vc-dr"}
+        site_of = lambda sites: {k[1]: (v["location"], v["site"]) for k, v in service._units(s, sites, vcs).items()}   # noqa: E731
+        assert site_of({}) == {"by-vc": ("site", "vc-acc"), "old": (None, None), "by-name": (None, None)}       # Old / DC no longer exist
+        got = site_of({"DC": {"vcenters": ["vc-acc"]}})
+        assert got["by-vc"] == ("site", "DC") and got["by-name"] == ("site", "DC") and got["old"] == (None, None)
+    finally:
+        s.close()
+    r = admin.put("/api/outage/sites", json={"sites": [{"name": "DC", "vcenters": ["vc-acc"]}]})
+    assert [w for w in r.json()["warnings"] if "Old" in w] and not [w for w in r.json()["warnings"] if "by-vc" in w or "by-name" in w]
+
+
+def test_unknown_site_vcenter_array_and_bad_input(world, admin):
+    for t, name in (("site:nowhere", "nowhere"), ("vcenter:vc-none", "vc-none"), ("array:zzz", "zzz")):
+        r = admin.get("/api/outage", params={"t": t})
+        assert r.status_code == 422 and "Không có trong dữ liệu" in r.json()["detail"] and name in r.json()["detail"]
+    assert get(admin, t="site:vc-acc").status_code == 200
+    assert admin.get("/api/outage", params={"t": "vcenter:vc-acc", "at": "9999-12-31T23:59:59-05:00"}).status_code == 422
+    r = admin.get("/api/outage", params={"t": "host:vc-acc:" + "x" * 400})
+    assert r.status_code == 422 and len(r.json()["detail"]) < 300 and "Mục tiêu không hợp lệ" in r.json()["detail"]
+    assert "Mục tiêu không hợp lệ" in admin.get("/api/outage?t=bogus:x").json()["detail"]
+    for b in ({"sites": ["x"]}, {"sites": [{"name": "A", "vcenters": "vc-acc"}]}, {"sites": [{"name": "A", "vcenters": [1]}]},
+              {"sites": [None]}):
+        assert admin.put("/api/outage/sites", json=b).status_code == 422, b
+
+
+def test_stale_vcenter_warning(world, admin, monkeypatch):
+    hosts = [{"status": "connected", "clusterHa": True, **h} for h in H]
+    meta = [{"vcenterKey": "vc-acc", "finishedAt": LATEST.isoformat() + "Z"},
+            {"vcenterKey": "vc-old", "finishedAt": (LATEST - dt.timedelta(hours=30)).isoformat() + "Z"}]
+    monkeypatch.setattr(data_access, "get_latest_combined", lambda db, keys=None, include_import=True, runs=None: (hosts, V, meta))
+    r = get(admin, t="vcenter:vc-acc").json()
+    assert r["warnings"] == ["Dữ liệu vCenter vc-old cũ hơn 24 giờ."] and r["dataOldestAt"] < r["dataAt"]
+    assert get(admin, t="vcenter:vc-acc").json()["dataAt"].startswith(LATEST.isoformat()[:19])

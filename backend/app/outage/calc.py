@@ -198,14 +198,14 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
     for v in vms:
         for k in vm_client_keys(v):
             owners.setdefault(k, set()).add(_vm_id(v))
-    stats = {"assumedRestorePoints": 0, "imagesNoUnitInfo": 0, "unitsUnknownLocation": set(), "haUnknown": 0, "ambiguousClients": 0}
+    cur = {"noUnit": 0, "units": set()}                      # assumptions of the restore point being chosen (copied onto its row)
 
     def alive(im) -> Tuple[bool, bool]:
         """(copy survives at `at`, location only assumed)"""
         su = im.get("storageUnits")
         if not su:
             exp = _dt(im.get("expiresAt"))
-            stats["imagesNoUnitInfo"] += 1
+            cur["noUnit"] += 1
             return (exp is None or exp > at), True
         sure = assumed = False
         for u, exp in su:
@@ -219,10 +219,11 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
                 sure = True
             else:
                 assumed = True
-                stats["unitsUnknownLocation"].add((im.get("nbuKey"), u))
+                cur["units"].add((im.get("nbuKey"), u))
         return sure or assumed, not sure
 
     def restore_point(v) -> Tuple[Optional[Dict[str, Any]], bool]:
+        cur.update(noUnit=0, units=set())
         amb, best = False, None                              # best = (point, images of the client, assumed flags)
         for k in vm_client_keys(v):
             if len(owners.get(k, ())) > 1:
@@ -241,7 +242,6 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
             if pt and (best is None or pt["at"] > best[0]["at"]):
                 best = (pt, ims, flags)
         if best is None:
-            stats["ambiguousClients"] += amb
             return None, amb
         pt, ims, flags = best
         full = next(p for p in restore_points(ims, chain_since=pt["at"])["points"]
@@ -266,7 +266,8 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
         return {"system": s.get("name"), "systemId": s.get("id"), "criticality": s.get("criticality")}
 
     order = [{"vm": v["vm"], "vcenterKey": v["vcenterKey"], "ip": v.get("ipAddress"), "cluster": v.get("cluster"), **sys_fields(v), "state": None,
-              "reason": None, "cause": cause, "target": None, "restorePoint": None, "ambiguous": False, "_v": v}
+              "reason": None, "cause": cause, "target": None, "restorePoint": None, "ambiguous": False, "haUnknown": False,
+              "noUnitInfo": 0, "unknownUnits": [], "_v": v}
              for v, cause in sorted(stopped, key=lambda x: _prio(x[0]))]
 
     def place(r, key, ds_name, state, reason):
@@ -285,7 +286,7 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
         ha, note = cl_ha.get(key), ""
         if ha is None:
             ha = (params.get("haUnknown") or ("assume_on" if cl_plat.get(key) == "nutanix" else "assume_off")) == "assume_on"
-            stats["haUnknown"] += 1
+            r["haUnknown"] = True
             note = " (HA không rõ, theo giả định)"
         if not ha:
             r.update(state="wait_repair", reason="cluster không bật HA" + note)
@@ -313,12 +314,11 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
     need = [r for r in order if r["cause"] == "datastore"]
     for r in need:
         rp, amb = restore_point(r["_v"])
-        r["ambiguous"] = amb
+        r.update(ambiguous=amb, noUnitInfo=cur["noUnit"], unknownUnits=sorted(cur["units"], key=str))
         if rp is None:
             r.update(state="lost", reason="không còn bản sao lưu khôi phục được" + (" (client mơ hồ)" if amb else ""))
         else:
             r["restorePoint"] = rp
-            stats["assumedRestorePoints"] += rp["assumed"]
     for phase in ("restore_local", "restore_dr"):
         for r in need:
             if r["state"]:
@@ -339,12 +339,11 @@ def simulate(hosts, vms, datastores, backing, sites, units, images, targets, pol
     for r in order:
         r.pop("_v")
     row = lambda v: {"vm": v["vm"], "vcenterKey": v["vcenterKey"], "ip": v.get("ipAddress"), **sys_fields(v)}   # noqa: E731
-    stats["unitsUnknownLocation"] = len(stats["unitsUnknownLocation"])
     return {
         "vms": order, "dataOnly": [row(v) for v in data_only], "unknownDatastore": [row(v) for v in unknown_ds],
         "deadHosts": sorted(dead_hosts), "deadDatastores": [{"vcenterKey": k[0], "dsKey": k[1], "name": all_ds[k]["name"]}
                                                            for k in sorted(dead_all)],
-        "deadArrays": sorted(dead_arrays), "deadUnits": dead_units, "unknownTargets": unknown_targets, "assumptions": stats}
+        "deadArrays": sorted(dead_arrays), "deadUnits": dead_units, "unknownTargets": unknown_targets, "assumptions": assumptions(order)}
 
 
 # ---------------------------------------------------------------- assessment (time, data loss, RTO / RPO / SLA, cost)
@@ -360,19 +359,29 @@ def _band(value: float, target: float) -> str:
     return "ok" if value <= target else "bad" if value <= 2 * target else "crit"
 
 
-def assess(sim: Dict[str, Any], at: dt.datetime, params: Optional[Dict[str, Any]] = None, costs=None, sla=None,
-           drills=None) -> Dict[str, Any]:
-    """Pure. `sim` = simulate() result (rows carry systemId / cluster). params: haRestartMin 5, restoreMBps 200, streams 4,
-    repairHours 72, rto "4,8,24,72" (hours by criticality 1-4), rpo (same format as dr.rules.parse_rpo).
-    costs {(vcenterKey, vm): VND / month}; sla {systemId: {target %, usedMin, monthMin}}; drills {systemId: rtoMinutes}."""
-    p, costs, sla, drills = params or {}, costs or {}, sla or {}, drills or {}
-    at = _dt(at)
+def assumptions(rows) -> Dict[str, int]:
+    """What the answer rests on, counted from the flags on `rows` (so it is right for any subset of them)."""
+    return {"assumedRestorePoints": sum(bool((r.get("restorePoint") or {}).get("assumed")) for r in rows),
+            "imagesNoUnitInfo": sum(r.get("noUnitInfo") or 0 for r in rows),
+            "unitsUnknownLocation": len({tuple(u) for r in rows for u in r.get("unknownUnits") or ()}),
+            "haUnknown": sum(bool(r.get("haUnknown")) for r in rows), "ambiguousClients": sum(bool(r.get("ambiguous")) for r in rows)}
+
+
+def _params(p):
     ha_min, mbps = float(p.get("haRestartMin", 5)), float(p.get("restoreMBps") or 200)
-    streams, repair_min = max(1, int(p.get("streams", 4))), float(p.get("repairHours", 72)) * 60
-    rto, rpo = parse_rpo(p.get("rto") or "4,8,24,72"), parse_rpo(p.get("rpo") or "")
+    return ha_min, mbps, max(1, int(p.get("streams", 4))), float(p.get("repairHours", 72)) * 60
+
+
+def assess_vms(sim: Dict[str, Any], at: dt.datetime, params: Optional[Dict[str, Any]] = None, costs=None) -> List[Dict[str, Any]]:
+    """Pure. Per VM: restore queue time, down hours, data loss, cost. Run it on the WHOLE simulation (the restore queue is shared
+    by every VM; an owner filter must not shorten it) and filter the rows afterwards.
+    params: haRestartMin 5, restoreMBps 200, streams 4, repairHours 72; costs {(vcenterKey, vm): VND / month}."""
+    p, costs = params or {}, costs or {}
+    at = _dt(at)
+    ha_min, mbps, streams, repair_min = _params(p)
     pool = [0.0] * streams                                  # restore queue: stream free times, rows already in priority order
     heapq.heapify(pool)
-    rows, cost_missing = [], 0
+    rows = []
     for r in sim["vms"]:
         r, st, rp, start, loss = dict(r), r["state"], r.get("restorePoint"), 0.0, None
         if st == "ha":
@@ -388,10 +397,27 @@ def assess(sim: Dict[str, Any], at: dt.datetime, params: Optional[Dict[str, Any]
             done, loss = end + ha_min, (at - _dt(rp["at"])).total_seconds() / 3600
         down = (repair_min if done is None else done) / 60
         c = costs.get((r["vcenterKey"], r["vm"]))
-        cost_missing += c is None
         r.update(startMin=start, doneMin=done, downHours=down, lostData=st == "lost", dataLossHours=loss,
-                 cost=mul_minor(c or 0, down, 730))
+                 cost=mul_minor(c or 0, down, 730), costMissing=c is None)
         rows.append(r)
+    return rows
+
+
+def assess(sim: Dict[str, Any], at: dt.datetime, params: Optional[Dict[str, Any]] = None, costs=None, sla=None,
+           drills=None) -> Dict[str, Any]:
+    """assess_vms + summarize on the same rows (no filter)."""
+    return summarize(assess_vms(sim, at, params, costs), at, params, sla, drills)
+
+
+def summarize(rows: List[Dict[str, Any]], at: dt.datetime, params: Optional[Dict[str, Any]] = None, sla=None,
+              drills=None) -> Dict[str, Any]:
+    """Pure. Systems, KPI, timeline and scenario of `rows` (assess_vms rows, possibly filtered). params: haRestartMin, repairHours,
+    rto "4,8,24,72" (hours by criticality 1-4), rpo (dr.rules.parse_rpo format); sla {systemId: {target %, usedMin, monthMin}};
+    drills {systemId: rtoMinutes}."""
+    p, sla, drills = params or {}, sla or {}, drills or {}
+    ha_min, _mbps, _streams, repair_min = _params(p)
+    rto, rpo = parse_rpo(p.get("rto") or "4,8,24,72"), parse_rpo(p.get("rpo") or "")
+    cost_missing = sum(bool(r["costMissing"]) for r in rows)
 
     groups: Dict[Any, List[Dict[str, Any]]] = {}
     for r in rows:
@@ -437,9 +463,11 @@ def assess(sim: Dict[str, Any], at: dt.datetime, params: Optional[Dict[str, Any]
     levels = {k: sum(x["level"] == k for x in systems) for k in ("ok", "warn", "bad", "crit")}
     kpi = {"vmStates": counts, "systemLevels": levels, "recoveryHours": max((r["downHours"] for r in rows), default=0),
            "totalCost": sum(r["cost"] for r in rows), "slaBreached": sum(bool(x.get("slaBreached")) for x in systems),
-           "lostVms": counts["lost"], "costMissing": cost_missing, "assumptions": sim["assumptions"]}
+           "lostVms": counts["lost"], "costMissing": cost_missing, "assumptions": assumptions(rows)}
     return {"vms": rows, "systems": systems, "kpi": kpi, "timeline": _timeline(rows, systems),
             "scenario": _scenario(rows, ha_min, repair_min)}
+
+
 
 
 def _timeline(rows, systems) -> List[Dict[str, Any]]:
