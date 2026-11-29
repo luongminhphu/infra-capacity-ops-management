@@ -725,7 +725,7 @@ def _history_section_html(history: Dict[str, Any], vm_changes: Optional[Dict[str
     cpu_chart = svg_line_chart(cpu_dates, cpu_series, width=318, height=168)
     ram_chart = svg_line_chart(ram_dates, ram_series, width=318, height=168)
     return (
-        '<div class="section breakable">'
+        '<div class="section">'
         f'<div class="section-title">{esc(title)}</div>'
         f'<div class="section-sub">{esc(sub)}</div>'
         '<div class="chart-row">'
@@ -917,7 +917,7 @@ def _vm_changes_appendix_html(vm_changes: Optional[Dict[str, Any]]) -> str:
                      "<th style=\"white-space:nowrap;\">{}</th></tr>")
     sub_title_style = 'style="font-size:10.5px;border-left:none;padding-left:0;margin-top:12px;"'
     return (
-        '<div class="section breakable" style="break-before:page;">'
+        '<div class="section">'
         f'<div class="section-title">{esc(title)}</div>'
         '<div class="section-sub">So sánh danh sách VM của từng cluster giữa snapshot đầu kỳ và snapshot mới nhất, đối chiếu '
         f'{esc(identity_txt)}.'
@@ -968,7 +968,7 @@ h1,h2,h3,h4 {{ font-family:'Inter','Noto Sans',sans-serif; font-weight:700; colo
 .eyebrow {{ font-size:8.5px; font-weight:700;   color:{COLORS['accent']}; margin-bottom:4px; }}
 .meta-row {{ display:flex; gap:18px; font-size:9px; color:{COLORS['muted']}; margin-bottom:16px; flex-wrap:wrap; }}
 .meta-row b {{ color:{COLORS['ink']}; }}
-.section {{ margin-top:16px; break-inside:avoid; }}
+.section {{ margin-top:16px; }}
 .section-title {{ font-size:13px; font-weight:700; color:{COLORS['ink']}; border-left:3px solid {COLORS['primary']}; padding-left:8px; margin-bottom:8px; break-after:avoid; page-break-after:avoid; }}
 .section-sub {{ font-size:9px; color:{COLORS['muted']}; margin:-4px 0 8px 11px; }}
 .kpi-grid {{ display:flex; gap:8px; margin-bottom:4px; }}
@@ -979,6 +979,7 @@ h1,h2,h3,h4 {{ font-family:'Inter','Noto Sans',sans-serif; font-weight:700; colo
 table {{ width:100%; border-collapse:collapse; font-size:9px; }}
 thead {{ display:table-header-group; }}
 tr {{ break-inside:avoid; }}
+.kpi-grid, .kpi-card, .gauge-row, .gauge-card, .chart-card, .insight-box, .assumption-note, .small-note, .legend, .section-sub, svg {{ break-inside:avoid; }}
 th {{ text-align:left; background:{COLORS['surface2']}; color:{COLORS['muted']}; font-size:7.8px;   font-weight:700; padding:5px 6px; border-bottom:1px solid {COLORS['border']}; }}
 td {{ padding:4.5px 6px; border-bottom:1px solid {COLORS['divider']}; vertical-align:middle; }}
 tbody tr:nth-child(even) {{ background:#F7F8FA; }}
@@ -1004,7 +1005,6 @@ tbody tr:nth-child(even) {{ background:#F7F8FA; }}
 .priority-tb {{ background:{COLORS['warn_bg']}; color:{COLORS['warn']}; }}
 .priority-thap {{ background:{COLORS['ok_bg']}; color:{COLORS['ok']}; }}
 .priority-info {{ background:{COLORS['surface2']}; color:{COLORS['primary_dark']}; }}
-.section.breakable {{ break-inside:auto; }}
 .assumption-note {{ background:{COLORS['surface2']}; border:1px dashed {COLORS['border']}; border-radius:5px; padding:6px 10px; font-size:8px; color:{COLORS['muted']}; margin-top:8px; }}
 .radar-legend-item {{ display:flex; align-items:center; gap:5px; font-size:8.3px; color:{COLORS['ink']}; margin-bottom:3px; }}
 .radar-swatch {{ width:9px; height:9px; border-radius:2px; display:inline-block; flex:none; }}
@@ -1514,7 +1514,7 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
         return f"~{m:.0f} tháng"
     equiv_part = f"≈ {vn_num(host_equiv, 1)} máy chủ · " if host_equiv >= 0.3 else ""
     stats = [
-        {"label": "Còn chứa thêm", "value": f"~{fmt_int(binding_fit)} VM" if binding_fit is not None else "—",
+        {"label": "Còn chứa thêm", "value": ("Đã vượt giới hạn" if binding_fit < 0 or (_finite(binding_pct) and binding_pct >= 100) else f"~{fmt_int(binding_fit)} VM") if binding_fit is not None else "—",
          "sub": f"{binding} hết trước", "cls": "na"},
         {"label": "Chạm giới hạn", "value": months_short(binding_months),
          "sub": (f"≈ {_quarter_label(binding_months)} · giả định tăng 10%/quý" if binding_months and 0.05 < binding_months <= 36
@@ -2412,7 +2412,6 @@ def _technical_css() -> str:
 .tc-card.fail {{ border-left:3px solid {COLORS['crit']}; }}
 .heat-cl {{ margin-bottom:5px; }}
 .heat-cl > div > div {{ break-inside:avoid; }}
-.section.breakable {{ break-inside:auto; }}
 .app-table {{ table-layout:fixed; font-size:7.5px; }}
 .app-table th {{ font-size:7px; padding:3px 3px; }}
 .app-table td {{ padding:2.5px 3px; overflow-wrap:anywhere; word-break:normal; vertical-align:top; }}
@@ -2500,7 +2499,7 @@ def _tech_appendix_html(host_rows: List[Dict[str, Any]], findings: List[Dict[str
               f'<td class="n">{esc(f.get("ip") or ("—" if str(f.get("type") or "").startswith("vm_") else ""))}</td>'
               f'<td>{esc(f.get("cluster") or "—")}</td><td>{esc(f.get("metric"))}</td><td>{esc(f.get("recommendation"))}</td></tr>'
               for f in shown]
-    sec = lambda title, body: (f'<div class="section breakable">'    # noqa: E731
+    sec = lambda title, body: (f'<div class="section">'    # noqa: E731
                                             f'<div class="section-title">{title}</div>{body}</div>')
     return (sec(f"Phụ lục A — Host ({fmt_int(len(host_rows))})",
                 _app_table([11, 24, 5, 6, 6, 11, 7, 11, 5, 14],
@@ -2543,7 +2542,7 @@ def render_technical_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
                       f'<td>{bar_cell(d["pct"], d["status"]["cls"])}</td><td>{fmt_int(d["vmCount"])}</td><td>{status_pill(d["status"])}</td></tr>'
                       for d in ds_rows) or '<tr><td colspan="6" class="small-note">Không có dữ liệu datastore.</td></tr>'
     datastore_html = f"""
-  <div class="section breakable">
+  <div class="section">
     <div class="section-title">Datastore theo % sử dụng</div>
     <div class="chart-card">{svg_ranked_bar_chart([{"name": d["name"], "pct": d["pct"], "cls": d["status"]["cls"]} for d in ds_rows],
                                                   width=680, height=None, max_scale=100.0, name_max_len=20, top_n=10)}</div>
@@ -2575,24 +2574,24 @@ def render_technical_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
     {_read_box_html(policy)}
   </div>
 
-  <div class="section breakable">
+  <div class="section">
     <div class="section-title">Theo cluster</div>
     {_tech_cluster_blocks_html(cluster_rows, ha_rows, include_storage)}
   </div>
 
-  <div class="section breakable">
+  <div class="section">
     <div class="section-title">Dự phòng khi mất một host (N+1)</div>
     {_ha_chunks_html(ha_with_now(ha_rows, cluster_rows))}
     {skipped_note}
     <div class="small-note">Thanh nhạt: hiện tại. Thanh đậm: sau khi mất host lớn nhất. Vạch: giới hạn 100%.</div>
   </div>
 
-  <div class="section breakable">
+  <div class="section">
     <div class="section-title">Bản đồ nhiệt host</div>
     <div class="heat">{host_heatmap_html(host_rows)}</div>
   </div>
 
-  <div class="section breakable">
+  <div class="section">
     <div class="section-title">Việc cần làm theo cluster</div>
     {_tech_actions_html(_technical_headroom_actions(cluster_rows, policy, ha_rows, hosts, vms))}
   </div>

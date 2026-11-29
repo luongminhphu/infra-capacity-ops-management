@@ -53,6 +53,12 @@ def test_brief_has_four_stat_cards_and_no_banned_words():
     assert not [t for t in _texts(b) if BANNED.search(t)]
 
 
+def test_brief_fit_stat_when_over_the_limit():
+    vms = [_vm(f"v{i}", vcpu=8, ram=12) for i in range(120)]                      # RAM 1.440 / 512 GB
+    st = next(s for s in _brief([_host("h1"), _host("h2")], vms)["stats"] if s["label"] == "Còn chứa thêm")
+    assert st["value"] == "Đã vượt giới hạn" and st["sub"].endswith("hết trước")
+
+
 def test_brief_ha_stat_empty_state():
     b = _brief([_host("h1")], [_vm("v1")])
     ha = next(s for s in b["stats"] if s["label"] == "Dự phòng khi mất một host")
@@ -169,6 +175,7 @@ def test_figures_escape_names():
 import io
 
 import pdfplumber
+from pdf_fill import page_fill
 
 from app import ai_tasks
 
@@ -572,18 +579,6 @@ def test_near_proposal_states_k_hosts():
 
 
 # --- R-09: every sheet is full -------------------------------------------------------------------------
-def page_fill(pdf_bytes):
-    """Per page: lowest ink (text / box / line / figure) inside the print area, as a share of the area's height
-    (A4 minus the 16 mm top and 18 mm bottom margins; running header / footer are in the margins)."""
-    out = []
-    with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
-        for page in pdf.pages:
-            top, bottom = 16 / 25.4 * 72, page.height - 18 / 25.4 * 72
-            ys = [o["bottom"] for kind in ("char", "rect", "line", "curve", "image") for o in page.objects.get(kind, []) if top - 1 <= o["top"] and o["bottom"] <= bottom + 1]
-            out.append((max(ys) - top) / (bottom - top) if ys else 0.0)
-    return out
-
-
 def _render(html):
     return rp._render_pdf(html)
 

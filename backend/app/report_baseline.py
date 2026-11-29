@@ -45,8 +45,8 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
   </div>
   <div class="section"><div class="section-title">1. Quy tắc</div>{rules}</div>
-  <div class="section breakable"><div class="section-title">2. Lệch cấu hình</div>{finds if d['findings'] else empty}</div>
-  <div class="section breakable"><div class="section-title">3. Ngoại lệ đã chấp nhận</div>{exc if d['excepted'] else empty}</div>
+  <div class="section"><div class="section-title">2. Lệch cấu hình</div>{finds if d['findings'] else empty}</div>
+  <div class="section"><div class="section-title">3. Ngoại lệ đã chấp nhận</div>{exc if d['excepted'] else empty}</div>
 </body></html>"""
 
 

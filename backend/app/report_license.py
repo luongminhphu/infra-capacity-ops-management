@@ -346,7 +346,7 @@ def render_license_html(res: Dict[str, Any], logo_data_url: Optional[str] = None
     <div class="section-title">Phạm vi đánh giá</div>
     {_scope_html(res)}
   </div>
-  <div class="section breakable">
+  <div class="section">
     <div class="section-title">Tổng quan license theo cluster</div>
     <div class="section-sub">Nhu cầu core theo từng cluster trong phạm vi; dòng Edition cho biết edition Windows Server cần ít core hơn ở cluster đó.</div>
     {_cluster_table(res)}
@@ -355,7 +355,7 @@ def render_license_html(res: Dict[str, Any], logo_data_url: Optional[str] = None
     <div class="section-title">Nhu cầu · entitlement · thiếu hụt · chi phí</div>
     {_entitlement_table(res)}
   </div>
-  <div class="section breakable">
+  <div class="section">
     <div class="section-title">Cơ sở tính toán</div>
     {_basis_html(res)}
     <div class="small-note">{snap_txt}. Báo cáo chỉ dựa trên inventory vCenter, ghi đè thủ công, entitlement và rule đã khai báo trong hệ thống; không thay thế tư vấn licensing của hãng/đối tác. Số lượng và chi phí cuối cùng cần đối chiếu hợp đồng, Product Terms hiện hành và báo giá nhà cung cấp.{(' Người lập: ' + esc(prepared_by) + '.') if prepared_by else ''}</div>

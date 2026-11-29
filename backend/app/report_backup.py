@@ -206,7 +206,7 @@ def _schedule(r: Dict[str, Any]) -> str:
     legend = " · ".join(f"{s} {l}" for s, l in [("✓", "Đạt"), ("½", "Một phần"), ("T", "Trễ"), ("S", "Sai loại (đêm Full không chạy Full)"),
                                                  ("✕", "Lỗi"), ("!", "Thiếu"), ("…", "Đang chạy"), ("·", "Chưa đến lịch")])
     return f"""
-  <div class="section breakable">
+  <div class="section">
     <div class="section-title"><span class="sec-num">2</span>Tuân thủ lịch backup</div>
     <div class="section-sub">Tỷ lệ đêm đạt: <b>{vn(sc.get('compliancePct'))}%</b> ({sc.get('evaluated', 0)} đêm có lịch). Mỗi đêm tính từ {sc.get('cutoffHour', 12)}:00 hôm đó đến trước {sc.get('cutoffHour', 12)}:00 hôm sau
     (job 20:00 → 04:00 thuộc đêm bắt đầu). Đạt = mọi client thành công, đúng loại Full / Incremental, xong trước giờ kết thúc + {sc.get('graceMinutes', 60)} phút. Ô viền đậm = đêm Full.</div>
@@ -247,7 +247,7 @@ def _clients(r: Dict[str, Any]) -> str:
              _pill(c["statusLabel"], c["status"])] for c in bad[:60]]
     more = f'<div class="small-note">Còn {len(bad) - 60} client khác — xem file Excel.</div>' if len(bad) > 60 else ""
     return f"""
-  <div class="section breakable">
+  <div class="section">
     <div class="section-title"><span class="sec-num">4</span>Client cần xử lý — RPO và lỗi lặp lại</div>
     <div class="section-sub">{vn(len(bad), 0)} / {vn(len(r['clients']), 0)} client chưa đạt. Quá RPO: không có bản backup thành công trong {vn(th['rpo_hours'], 0)} giờ (nghiêm trọng khi quá {vn(th['rpo_crit_hours'], 0)} giờ hoặc lỗi liên tiếp từ {th['consecutive_fail']} lần).</div>
     {_table(["Client", "IP", "Policy", "Thành công gần nhất", "Đã qua", "Lỗi liên tiếp", "Kết quả lần cuối", "Đánh giá"], rows,
@@ -342,7 +342,7 @@ def _sizes(r: Dict[str, Any], top: int = 10) -> str:
              for i, x in enumerate(by_total)]
     days = r["period"]["days"]
     return f"""
-  <div class="section breakable">
+  <div class="section">
     <div class="section-title"><span class="sec-num">7</span>Máy chủ dung lượng lớn nhất &amp; backup nhiều nhất</div>
     <div class="section-sub">{vn(z.get('clients'), 0)} máy chủ có backup thành công trong {days} ngày, tổng <b>{_size_gb(z.get('totalGB'))}</b>;
     10 máy chủ lớn nhất chiếm <b>{vn(z.get('top10SharePct'))}%</b>. Dung lượng = bản Full thành công gần nhất trong kỳ (ước tính dữ liệu cần backup);
@@ -360,7 +360,7 @@ def _policies(r: Dict[str, Any]) -> str:
              vn(p["clients"], 0), _t(p["lastRunAt"]), vn(p["jobs"], 0), vn(p["failed"], 0) if p["failed"] else "0",
              (vn(p["successRate"]) + "%") if p["successRate"] is not None else "—", _pill(p["statusLabel"], p["status"])] for p in r["policies"]]
     return f"""
-  <div class="section breakable">
+  <div class="section">
     <div class="section-title"><span class="sec-num">8</span>Policy backup</div>
     <div class="section-sub">Policy đang bật mà không có job trong 48 giờ được đánh giá “Không chạy”. Số client của policy VMware lấy theo VM thực tế được backup (client chọn theo query).</div>
     {_table(["Policy", "Loại", "Hoạt động", "Client", "Chạy gần nhất", "Job", "Lỗi", "Tỷ lệ", "Đánh giá"], rows)}
@@ -372,7 +372,7 @@ def _findings(r: Dict[str, Any]) -> str:
              f"<b>{esc(f['title'])}</b>" + (f'<div class="decision-action">{esc(f["detail"])}</div>' if f["detail"] else ""),
              esc(f["action"])] for f in r["findings"]]
     return f"""
-  <div class="section breakable">
+  <div class="section">
     <div class="section-title"><span class="sec-num">9</span>Phát hiện &amp; khuyến nghị</div>
     {_table(["Mức độ", "Hạng mục", "Phát hiện", "Khuyến nghị"], rows, cls="decision-table", widths=["12%", "13%", "40%", "35%"])}
   </div>"""
@@ -417,12 +417,12 @@ def _appendix(r: Dict[str, Any]) -> str:
     vrows = [[esc(v["vm"]), esc(v["vcenterKey"] or "—"), esc(v["cluster"] or "—"), esc(v.get("ip") or "—"), vn(v.get("vcpu"), 0),
               vn(v.get("ramGB"), 0), vn(v.get("diskGB"), 0)] for v in (cov.get("unprotectedVms") or [])[:400]] if cov.get("available") else []
     return f"""
-  <div class="section breakable" style="page-break-before:always;">
+  <div class="section">
     <div class="section-title">Phụ lục A. Job backup lỗi trong kỳ ({vn(len(r['failedJobs']), 0)} job{', hiển thị 300 job gần nhất' if len(r['failedJobs']) > 300 else ''})</div>
     {_table(["Job ID", "Bắt đầu", "Client", "IP", "Policy", "Lịch", "Mã", "Mô tả"], jrows, cls="appendix-table",
             widths=["8%", "10%", "17%", "11%", "16%", "12%", "6%", "20%"])}
   </div>
-  <div class="section breakable">
+  <div class="section">
     <div class="section-title">Phụ lục B. VM đang chạy chưa có backup ({vn(len(cov.get('unprotectedVms') or []), 0)} VM)</div>
     {_table(["VM", "vCenter", "Cluster", "IP", "vCPU", "RAM (GB)", "Disk (GB)"], vrows, cls="appendix-table")}
   </div>"""

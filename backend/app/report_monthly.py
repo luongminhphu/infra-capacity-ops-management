@@ -97,12 +97,12 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     <div class="exec-brief-headline">{esc(d['headline'])}</div>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
   </div>
-  <div class="section breakable"><div class="section-title">1. Điểm sức khoẻ</div>{_health(d.get('health'))}</div>
-  <div class="section breakable"><div class="section-title">2. Sự cố (MTTA / MTTR)</div>{_incidents(d.get('incidents'))}</div>
-  <div class="section breakable"><div class="section-title">3. Thay đổi trên vCenter</div>{_changes(d.get('changes'))}</div>
-  <div class="section breakable"><div class="section-title">4. Việc đang mở theo nguồn (capacity, backup, phần cứng…)</div>{_items(d.get('items'))}</div>
-  <div class="section breakable"><div class="section-title">5. Khôi phục &amp; DR, vòng đời &amp; bảo mật</div>{_dr_lifecycle(d.get('dr'), d.get('lifecycle'))}</div>
-  <div class="section breakable"><div class="section-title">6. Nhu cầu hạ tầng (ServiceDesk)</div>{_demand(d.get('demand'))}</div>
+  <div class="section"><div class="section-title">1. Điểm sức khoẻ</div>{_health(d.get('health'))}</div>
+  <div class="section"><div class="section-title">2. Sự cố (MTTA / MTTR)</div>{_incidents(d.get('incidents'))}</div>
+  <div class="section"><div class="section-title">3. Thay đổi trên vCenter</div>{_changes(d.get('changes'))}</div>
+  <div class="section"><div class="section-title">4. Việc đang mở theo nguồn (capacity, backup, phần cứng…)</div>{_items(d.get('items'))}</div>
+  <div class="section"><div class="section-title">5. Khôi phục &amp; DR, vòng đời &amp; bảo mật</div>{_dr_lifecycle(d.get('dr'), d.get('lifecycle'))}</div>
+  <div class="section"><div class="section-title">6. Nhu cầu hạ tầng (ServiceDesk)</div>{_demand(d.get('demand'))}</div>
 </body></html>"""
 
 

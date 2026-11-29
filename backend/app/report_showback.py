@@ -43,8 +43,8 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     {f'<ol class="rec-sum">{lst}</ol>' if lst else ''}
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
   </div>
-  <div class="section breakable"><div class="section-title">1. Theo hệ thống (đồng / tháng)</div>{_table(['Hệ thống'] + head, _rows(d['bySystem']), tuple(range(1, 9)))}</div>
-  <div class="section breakable"><div class="section-title">2. Theo phòng ban (đồng / tháng)</div>{_table(['Phòng ban'] + head, _rows(d['byDepartment']), tuple(range(1, 9)))}</div>
+  <div class="section"><div class="section-title">1. Theo hệ thống (đồng / tháng)</div>{_table(['Hệ thống'] + head, _rows(d['bySystem']), tuple(range(1, 9)))}</div>
+  <div class="section"><div class="section-title">2. Theo phòng ban (đồng / tháng)</div>{_table(['Phòng ban'] + head, _rows(d['byDepartment']), tuple(range(1, 9)))}</div>
   <div class="section"><div class="section-title">3. Đơn giá và cách tính</div>{prices}
     <div class="small-note">VM tắt chỉ tính disk và backup. Backup tính theo dung lượng đã dùng của VM có bản backup trong catalog. {esc(note)}</div></div>
 </body></html>"""

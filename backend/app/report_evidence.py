@@ -22,7 +22,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
         facts = _table(["Chỉ số", "Giá trị"], [[esc(k), _val(v)] for k, v in c["facts"]], (1,)) if c["facts"] else ""
         files = _table(["File trong gói", "Dung lượng (byte)", "SHA-256"],
                        [[esc(f["path"]), _vn(f["bytes"]), f'<span style="font-family:monospace;font-size:7pt">{esc(f["sha256"])}</span>'] for f in c["files"]], (1,))
-        sections.append(f"""<div class="section breakable"><div class="section-title">{i}. {esc(c['control'])} — {esc(c['title'])}</div>
+        sections.append(f"""<div class="section"><div class="section-title">{i}. {esc(c['control'])} — {esc(c['title'])}</div>
   <p>{esc(c['what'])}</p>{note}{facts}{files}</div>""")
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Bằng chứng ISO 27001', generated)}</style></head>
 <body>

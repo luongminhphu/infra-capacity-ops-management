@@ -6,6 +6,7 @@ import pdfplumber
 from openpyxl import load_workbook
 
 from app import report_outage
+from pdf_fill import page_fill
 from test_outage_api import get, world  # noqa: F401,F811  (fixture + helper)
 from test_owner_access import owners  # noqa: F401  (fixture)
 from test_spend_opex import _login, admin, app_  # noqa: F401  (fixtures)
@@ -70,21 +71,10 @@ def test_target_labels_and_chart_reaches_repair_time():
     assert "Chờ sửa: 72,0 giờ" in svg and "72 giờ" in svg                       # x axis runs past the 8 h RTO, not cut there
 
 
-def _fill(body: bytes):
-    """Share of the print area (A4, margins 18 mm top / 14 mm bottom) reached by the lowest drawn thing, per page."""
-    out = []
-    with pdfplumber.open(io.BytesIO(body)) as pdf:
-        for p in pdf.pages:
-            top, bottom = 18 * 72 / 25.4, p.height - 14 * 72 / 25.4
-            ys = [o["bottom"] for k in ("rect", "line", "curve", "char") for o in p.objects.get(k, []) if top < o["bottom"] <= bottom + 1]
-            out.append((max(ys) - top) / (bottom - top) if ys else 0)
-    return out
-
-
 def test_every_page_but_the_last_is_filled(world, admin):  # noqa: F811
     for q in (Q, {"t": "host:vc-acc:esx-p1"}):
         page = get(admin, **q).json()
-        fills = _fill(report_outage.build_pdf(page, "u"))
+        fills = page_fill(report_outage.build_pdf(page, "u"), 18, 14)
         assert len(fills) >= 2 and all(f >= 0.85 for f in fills[:-1]), fills
 
 

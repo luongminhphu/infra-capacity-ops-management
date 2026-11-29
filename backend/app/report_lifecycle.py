@@ -49,9 +49,9 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     <div class="exec-brief-headline">{esc(headline)}</div>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
   </div>
-  <div class="section breakable"><div class="section-title">1. Vòng đời ESXi / vCenter</div>{life if d['lifecycle'] else empty}</div>
-  <div class="section breakable"><div class="section-title">2. VMSA chưa vá</div>{vm if d['vmsa'] else empty}</div>
-  <div class="section breakable"><div class="section-title">3. Chứng chỉ TLS</div>{certs if d['certs'] else empty}</div>
+  <div class="section"><div class="section-title">1. Vòng đời ESXi / vCenter</div>{life if d['lifecycle'] else empty}</div>
+  <div class="section"><div class="section-title">2. VMSA chưa vá</div>{vm if d['vmsa'] else empty}</div>
+  <div class="section"><div class="section-title">3. Chứng chỉ TLS</div>{certs if d['certs'] else empty}</div>
 </body></html>"""
 
 

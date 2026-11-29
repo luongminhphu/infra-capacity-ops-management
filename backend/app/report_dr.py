@@ -47,9 +47,9 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     <div class="exec-brief-headline">{esc(headline)}</div>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
   </div>
-  <div class="section breakable"><div class="section-title">1. Theo hệ thống</div>{sys_rows if d['systems'] else empty}</div>
-  <div class="section breakable"><div class="section-title">2. Backup &amp; sức khoẻ VCSA</div>{vcsa if d['vcsa'] else empty}</div>
-  <div class="section breakable"><div class="section-title">3. Sổ diễn tập khôi phục</div>{drills if d['drills'] else empty}</div>
+  <div class="section"><div class="section-title">1. Theo hệ thống</div>{sys_rows if d['systems'] else empty}</div>
+  <div class="section"><div class="section-title">2. Backup &amp; sức khoẻ VCSA</div>{vcsa if d['vcsa'] else empty}</div>
+  <div class="section"><div class="section-title">3. Sổ diễn tập khôi phục</div>{drills if d['drills'] else empty}</div>
 </body></html>"""
 
 

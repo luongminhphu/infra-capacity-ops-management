@@ -216,11 +216,11 @@ def render_html(d: Dict[str, Any], username: str) -> str:
   <div class="small-note" style="margin:6px 0;">{esc(scope_line(d))}</div>
   <div class="section"><div class="section-title">% VM đã chạy lại theo thời gian</div>{chart or empty}</div>
   <div class="section"><div class="section-title">Chuỗi đổ: từ mục tiêu đến VM</div>{cascade_svg(d)}</div>
-  <div class="section breakable"><div class="section-title">Giả định</div><table class="outage-params">{params}</table>
+  <div class="section"><div class="section-title">Giả định</div><table class="outage-params">{params}</table>
     <ul class="outage-notes">{notes}</ul></div>
-  <div class="section breakable" style="break-before:page;margin-top:0;"><div class="section-title">1. Theo hệ thống</div>{sysrows if d['systems'] else empty}</div>
-  <div class="section breakable"><div class="section-title">2. Kịch bản phục hồi</div>{scen if d['scenario'] else empty}</div>
-  <div class="section breakable"><div class="section-title">3. Phụ lục VM</div>{vmrows if vms else empty}{more}</div>
+  <div class="section" style="break-before:page;margin-top:0;"><div class="section-title">1. Theo hệ thống</div>{sysrows if d['systems'] else empty}</div>
+  <div class="section"><div class="section-title">2. Kịch bản phục hồi</div>{scen if d['scenario'] else empty}</div>
+  <div class="section"><div class="section-title">3. Phụ lục VM</div>{vmrows if vms else empty}{more}</div>
 </body></html>"""
 
 

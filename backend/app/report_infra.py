@@ -105,13 +105,13 @@ def render_html(d: Dict[str, Any], username: str, scope_label: str = "") -> str:
     <ol class="rec-sum">{lst}</ol>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
   </div>
-  <div class="section breakable"><div class="section-title">1. Datastore</div>
+  <div class="section"><div class="section-title">1. Datastore</div>
     <div class="section-sub">Sắp theo mức rồi theo % đã dùng; “Đầy sau” theo xu hướng tăng 30 ngày.</div>{ds_html}</div>
-  <div class="section breakable"><div class="section-title">2. Mảng lưu trữ</div>{arr_html}</div>
-  <div class="section breakable"><div class="section-title">3. Snapshot VM</div>
+  <div class="section"><div class="section-title">2. Mảng lưu trữ</div>{arr_html}</div>
+  <div class="section"><div class="section-title">3. Snapshot VM</div>
     <div class="section-sub">Snapshot tồn lâu làm đầy datastore và chậm I/O; snapshot của phần mềm backup đánh dấu “Của backup”.</div>{sn_html}</div>
-  <div class="section breakable"><div class="section-title">4. Alarm vCenter</div>{al_html}</div>
-  <div class="section breakable"><div class="section-title">5. Cảm biến host</div>
+  <div class="section"><div class="section-title">4. Alarm vCenter</div>{al_html}</div>
+  <div class="section"><div class="section-title">5. Cảm biến host</div>
     <div class="section-sub">Chỉ host có vấn đề (mất kết nối, cảm biến vàng / đỏ).</div>{hh_html}</div>
 </body></html>"""
 
