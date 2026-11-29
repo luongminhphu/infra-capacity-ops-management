@@ -24,4 +24,8 @@
 - C-196 [Minor] Danh sách storage unit → Accepted: upsert ở sync_catalog.
 - C-197 [Minor] stored_text bulk, khoá mồ côi, `at` kẹp → Accepted.
 - C-198 [Minor] Chia task → Accepted: T-45a / T-45b, helper ds_key sang T-46, seed demo ở T-44.
-- Q1 vị trí NBU primary / VCSA → Deferred (giả định ghi trên trang). Q2 site ≠ vCenter → người dùng xác nhận 29/11: mỗi vCenter chỉ ở một DC, site = vCenter đúng.
+- Q1 vị trí NBU primary / VCSA → Deferred (giả định ghi trên trang). Q2 site ≠ vCenter → người dùng 29/11: mỗi vCenter ở một DC nhưng một DC có nhiều vCenter → C-199.
+
+## C-199 [Blocker] Site = vCenter sai: một DC có 3 vCenter (prod-vcenter8, vcenter8, infra-vcenter), DR = dr-vcenter8
+- Nguồn: người dùng 29/11.
+- Quyết định: Accepted → T-44b: `outage_site` + `outage_site_member` thay `outage_site_map`; storage unit `site` theo tên site; mục tiêu `t=site:`.
