@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 from .shared.text import vn_g, vn_num
+from . import sizing_advisory
 from .sizing_advisory import AdvisoryThresholds
 
 # Column aliases accepted when importing an Excel/CSV VM list (lower-case,
@@ -316,8 +317,7 @@ def _suggest_variants(best_profile: HostProfile, best: Dict[str, Any], profiles:
         r = size_profile(prof, demand, params)
         if not r["hostsTotal"] or not r["failure"]["ok"] or r["failure"].get("atLimit"):
             return
-        from . import sizing_advisory
-        if sizing_advisory._numa(r["profile"], vms, params)["noFit"]:
+        if sizing_advisory.numa(r["profile"], vms, params)["noFit"]:
             return
         if must_keep_hosts and r["hostsTotal"] > best["hostsTotal"]:
             return
@@ -352,7 +352,6 @@ def _suggest_variants(best_profile: HostProfile, best: Dict[str, Any], profiles:
 
 
 def build_sizing(vms: List[VmSpec], params: SizingParams, profiles: List[HostProfile]) -> Dict[str, Any]:
-    from . import sizing_advisory
 
     demand = summarize_demand(vms, params)
     results = [size_profile(p, demand, params) for p in profiles]

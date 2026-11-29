@@ -116,10 +116,10 @@ def client_detail(db: Session, key: str, osc=None, now: Optional[dt.datetime] = 
     its Incrementals (catalog, else the backup jobs of BASELINE_DAYS)."""
     from ..backup import analysis
     from ..backup.client import client_key
-    from ..backup.service import _vms
+    from .. import data_access
     from . import simulate
     now = now or dt.datetime.utcnow()
-    vms = _vms(db)
+    _, vms, _ = data_access.get_latest_combined(db, include_import=True)
     if osc is not None and osc.active:
         vms = osc.filter_vms(db, vms)
     vm = next((v for v in vms if key in vm_client_keys(v)), None)

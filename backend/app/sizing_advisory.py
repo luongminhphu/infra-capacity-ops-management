@@ -252,7 +252,7 @@ def demand_waterfall(demand: Dict[str, Any], params, best: Optional[Dict[str, An
 # ---------------------------------------------------------------------------
 # Per-candidate analysis
 # ---------------------------------------------------------------------------
-def _numa(profile: Dict[str, Any], vms, params) -> Dict[str, Any]:
+def numa(profile: Dict[str, Any], vms, params) -> Dict[str, Any]:
     cps = profile["coresPerSocket"]
     sockets = max(1, profile["sockets"])
     ram_socket = profile["ramGB"] / sockets
@@ -748,7 +748,7 @@ def annotate_results(results: List[Dict[str, Any]], vms, params, demand: Dict[st
     for r in results:
         lic = _license(r, params)
         r["advisory"] = {
-            "numa": _numa(r["profile"], vms, params),
+            "numa": numa(r["profile"], vms, params),
             "balance": _balance(r, demand, params),
             "license": lic,
             "costs": _costs(r, lic, demand, params),
