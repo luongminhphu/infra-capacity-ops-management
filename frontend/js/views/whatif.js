@@ -531,7 +531,7 @@ function runScenarioTemplate(id) {
     const { h: biggest, m: worst } = losses.reduce((a, b) => worstPct(b.m) > worstPct(a.m) ? b : a);
     after = worst;
     title = `Kịch bản: Mất 1 host (${esc(biggest.host)})`;
-    extra = `<p class="panel-sub wi-note">Kiểm tra N+1: cluster có chịu được mất host lớn nhất (${fmtInt(biggest.cores)} cores, ${fmtNum(biggest.ramGB,0)} GB) không.</p>`;
+    extra = `<p class="panel-sub wi-note">Kiểm tra N+1: cluster có chịu được mất host lớn nhất (${fmtInt(biggest.cores)} cores, ${fmtNum(biggest.ramGB,0)} GB) không. <a class="entity-link" href="${esc(outLink(`host:${biggest.vcenterKey}:${biggest.host}`))}">Xem chuỗi đổ đầy đủ</a></p>`;
   } else if (id === 'migration') {
     const rows = buildClusterRows();
     const sortedByCpu = [...rows].sort((a,b) => (b.model.cpuPct||0) - (a.model.cpuPct||0));

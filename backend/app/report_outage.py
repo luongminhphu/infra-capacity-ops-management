@@ -4,7 +4,7 @@
 from typing import Any, Dict, List, Tuple
 
 from .dr.rules import parse_rpo
-from .outage.calc import STATES
+from .outage.calc import STATES, parse_target
 from .pdf_kit import COLORS, base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill, now_str, stat_tiles_html, vn as _vn
 from .shared.levels import LEVEL_TEXT, worst
 from .timeutil import parse_iso_to_vn_str
@@ -14,6 +14,23 @@ HAS_ASSUMED = {"assumedRestorePoints": "{} VM dùng bản sao lưu có vị trí
                "unitsUnknownLocation": "{} storage unit chưa khai báo vị trí", "haUnknown": "{} VM thuộc cluster chưa rõ HA",
                "ambiguousClients": "{} VM trùng client backup"}
 VM_CAP = 300                                                  # PDF appendix rows; the Excel file carries every VM
+
+
+TARGET_TEXT = {"host": "Host", "cluster": "Cluster", "datastore": "Datastore", "array": "Mảng", "vcenter": "vCenter", "site": "Site"}
+
+
+def target_label(t: str) -> str:
+    """'datastore:vc-acc:DS1' -> 'Datastore DS1 (vc-acc)'; a string parse_target rejects is shown as is."""
+    try:
+        p = parse_target(t)
+    except ValueError:
+        return t
+    name = p.get("name") or p.get("key") or p.get("vcenterKey")
+    return f"{TARGET_TEXT[p['type']]} {name}" + (f" ({p['vcenterKey']})" if p["type"] in ("host", "cluster", "datastore") else "")
+
+
+def target_labels(d: Dict[str, Any]) -> str:
+    return ", ".join(target_label(t) for t in d["targets"])
 
 
 def hours(minutes) -> str:
@@ -65,7 +82,7 @@ def param_rows(d: Dict[str, Any]) -> List[Tuple[str, str]]:
 def scope_line(d: Dict[str, Any]) -> str:
     parts = [(len(d["deadHosts"]), "host"), (len(d["deadDatastores"]), "datastore"), (len(d["deadArrays"]), "mảng storage"),
              (len(d["deadUnits"]), "storage unit")]
-    return "Phạm vi sự cố: " + (", ".join(f"{_vn(n)} {w}" for n, w in parts if n) or "không có thiết bị nào ngừng") + ". Mục tiêu: " + ", ".join(d["targets"])
+    return "Phạm vi sự cố: " + (", ".join(f"{_vn(n)} {w}" for n, w in parts if n) or "không có thiết bị nào ngừng") + ". Mục tiêu: " + target_labels(d)
 
 
 def _note_lines(d: Dict[str, Any]) -> List[str]:
@@ -80,7 +97,8 @@ def timeline_svg(d: Dict[str, Any], width: int = 680, height: int = 190) -> str:
     pts = [(t["minute"] / 60, 100.0 * t["running"] / total) for t in d["timeline"]] if total else []
     if not pts:
         return ""
-    xmax = max(pts[-1][0], rto[1], rto[2]) * 1.05 or 1
+    repair = d["params"]["repairHours"] if any(d["kpi"]["vmStates"][k] for k in ("wait_repair", "lost")) else 0
+    xmax = max(pts[-1][0], rto[1], rto[2], repair) * 1.05 or 1
     l, r, t, b = 36, 10, 10, 24
     px = lambda h: l + (width - l - r) * h / xmax          # noqa: E731
     py = lambda v: t + (height - t - b) * (1 - v / 100)   # noqa: E731
@@ -96,6 +114,10 @@ def timeline_svg(d: Dict[str, Any], width: int = 680, height: int = 190) -> str:
         x = px(rto[crit])
         out.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{t}" y2="{height - b}" stroke="{COLORS["bad"]}" stroke-width="1" stroke-dasharray="4 3"/>'
                    f'<text x="{x - 2:.1f}" y="{t + 9 + 10 * (crit - 1)}" font-size="8" text-anchor="end" fill="{COLORS["bad"]}">RTO mức {crit}: {_vn(rto[crit], 1)} giờ</text>')
+    if repair:
+        x = px(repair)
+        out.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{t}" y2="{height - b}" stroke="{COLORS["muted"]}" stroke-width="1" stroke-dasharray="2 3"/>'
+                   f'<text x="{x - 2:.1f}" y="{height - b - 4}" font-size="8" text-anchor="end" fill="{COLORS["muted"]}">Chờ sửa: {_vn(repair, 1)} giờ</text>')
     path = f"M{px(pts[0][0]):.1f},{py(pts[0][1]):.1f}" + "".join(f" H{px(x):.1f} V{py(y):.1f}" for x, y in pts[1:]) + f" H{px(xmax):.1f}"
     out.append(f'<path d="{path}" fill="none" stroke="{COLORS["primary"]}" stroke-width="2"/></svg>')
     return "".join(out)
@@ -134,7 +156,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
 <body>
   <div class="cover-header"><div>
     <div class="eyebrow">Infrastructure Capacity Ops · Mô phỏng sự cố · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Nếu {esc(', '.join(d['targets']))} ngừng hoạt động</div>
+    <div class="cover-title" style="margin-bottom:6px;">Nếu {esc(target_labels(d))} ngừng hoạt động</div>
     <div class="meta-row">{f'<span>Phạm vi: <b>{esc(d["ownerScope"])}</b></span>' if d.get('ownerScope') else ''}<span>Lập bởi: <b>{esc(username)}</b></span></div>
   </div></div>
   <div class="exec-brief {lv}">

@@ -358,7 +358,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Thu hồi tài nguyên** (Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
 | Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), Sizing (PDF đầy đủ / rút gọn, Excel, mẫu nhập) |
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới) |
-| Backup & DR | Hiện trạng Backup (PDF), thống kê backup (Excel), Khôi phục & DR (PDF + Excel) |
+| Backup & DR | Hiện trạng Backup (PDF), thống kê backup (Excel), Khôi phục & DR (PDF + Excel), **Mô phỏng sự cố** (PDF + Excel; nút *Mở trang* tới Quy hoạch → Mô phỏng sự cố) |
 | **Bằng chứng ISO 27001** (chỉ admin) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói |
 | Tài chính | Tổng quan ngân sách (PDF + Excel); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau, Cải tạo, Báo giá, BOM, Báo giá hãng, Phương án & TCO — mỗi hồ sơ xuất từ trang của nó |
 
@@ -398,32 +398,31 @@ Hai nút **Xuất PDF · Vận hành** và **Xuất PDF · Kỹ thuật** ở he
 A4 (in được trực tiếp) từ `GET /api/reports/pdf?view=executive|technical&vcenter=<key|all>`
 (yêu cầu đăng nhập), theo scope vCenter đang chọn trên thanh lọc:
 
-- **Báo cáo Vận hành** (`view=executive`) — **2 trang** (tối đa 3), dành cho góc nhìn quản trị:
-  ít chữ, nhiều biểu đồ, đủ ý để ra quyết định; phần giải thích chi tiết để ở Báo cáo Kỹ thuật.
-  Trách nhiệm xử lý quy về System Owner của từng cluster:
-  - *Trang 1*: tiêu đề gọn (dòng eyebrow ghi phạm vi + ngày; không có đoạn mô tả hay dòng meta
-    Phạm vi/Ngày/Trạng thái/Đồng bộ), ngay dưới là hộp **Tổng kết — vấn đề & quyết định đề nghị**
-    (trạng thái + 1 câu kết luận + danh sách đánh số, mỗi dòng là *pain point* → quyết định đề
-    nghị · thời điểm, ví dụ "1/3 cluster không chịu được mất 1 host (DR-CLUSTER) → Duyệt host dự
-    phòng N+1 cho 1 cluster · Trong 1 quý"; + 5 ô số liệu: dư địa, số tháng tới ngưỡng, dự phòng
-    N+1, VM thu hồi được, số điểm nghiêm trọng), gauge CPU/RAM (và Storage nếu bật) cạnh 4 KPI,
-    biểu đồ **Bao lâu nữa chạm ngưỡng** (3 kịch bản +5/+10/+20 %/quý, mốc 1–2–3 năm) cạnh biểu đồ
-    **Mức dùng theo cluster**, và bảng **Vấn đề cần quyết định** (tiêu đề = vấn đề/pain point,
-    1 dòng *Rủi ro*, 1 dòng *Đề xuất* → ưu tiên → thời điểm → đề nghị phê duyệt → ô ký; tối đa 6
-    dòng). Toàn bộ câu chữ viết ngắn, nêu thẳng vấn đề và quyết định cần lấy, không mô tả kỹ thuật.
-  - *Trang 2*: biểu đồ **Xu hướng** CPU/RAM theo cluster + 4 ô biến động (CPU, RAM, số VM, số
-    host), bảng cluster cần quan tâm (có cột N+1), **Điểm cần System Owner xử lý** gồm donut
-    finding theo mức độ, biểu đồ nghiêm trọng theo cluster và theo loại, top-6 điểm nghiêm trọng có
-    Mã, và một dòng tham chiếu sang Báo cáo Kỹ thuật.
-  - Các biểu đồ so sánh/rủi ro theo cluster, donut VM/finding, bảng lịch sử theo cluster và danh
-    sách cảnh báo/thông tin không nằm trong Báo cáo Vận hành — xem Báo cáo Kỹ thuật.
-- **Báo cáo Kỹ thuật** — cùng bố cục mở đầu với Báo cáo Vận hành: tiêu đề gọn (eyebrow ghi
-  phạm vi + ngày, không có đoạn mô tả hay dòng meta/chính sách), rồi hộp **Tổng kết khuyến nghị**
-  giống hệt (cùng kết luận, cùng danh sách khuyến nghị và 5 ô số liệu) cộng thêm một hàng 5 ô
-  kỹ thuật: Hosts/VMs, CPU overcommit và RAM overcommit thực tế so với ngưỡng (kèm hệ số HT),
-  số findings critical/warning/info, chính sách idle + Storage. Phần còn lại là bảng overcommit
-  theo cluster, chi tiết từng host, từng datastore, và toàn bộ compliance findings (sắp xếp theo
-  severity). Dài hơn, dành cho đội kỹ thuật.
+- **Báo cáo Vận hành** (`view=executive`) — **đúng 2 trang A4**, viết cho lãnh đạo (không dùng overcommit,
+  headroom, finding… — bộ chữ ở `.vibe/tasks/R-01-copy.md`). Cùng một nguồn chữ với khối nhận định của trang
+  Điều hành trên web (`report_pdf.build_management_brief`).
+  - *Trang 1*: hộp kết luận (trạng thái, một câu, số đề xuất cần lãnh đạo cho ý kiến), 4 thẻ số (còn chứa thêm
+    bao nhiêu VM · khi nào chạm giới hạn · dự phòng khi mất một host · thu hồi được), **Hạ tầng hôm nay** (mỗi cụm
+    một khối: CPU / RAM so với giới hạn, mức bằng glyph + nhãn, ghi rõ cụm không đáp ứng dự phòng khi mất một host;
+    tối đa 9 khối, cụm an toàn còn lại gom theo vCenter; quá nhiều cụm có vấn đề thì chuyển thành danh sách tối đa
+    14 dòng + “+N cụm khác ở Báo cáo Kỹ thuật”) và **Khi nào cần mua thêm** (3 kịch bản tăng 5 / 10 / 20 %/quý,
+    3 mốc: hôm nay · hạn đặt hàng = chạm giới hạn − 3 tháng · chạm giới hạn; vạch mốc tính theo mức tăng vừa;
+    mốc đặt hàng đã qua thì ghi “Đã quá hạn đặt hàng”).
+  - *Trang 2*: **Cần anh/chị quyết** — mỗi đề xuất một thẻ *Tình hình / Ảnh hưởng nếu chưa xử lý / Đề xuất thực hiện /
+    Thời hạn*; thẻ cần quyết (đề xuất ưu tiên cao / trung bình, trừ “điểm vượt ngưỡng chờ xử lý”, và đề xuất thu hồi)
+    có ô *Ý kiến*, thẻ còn lại ghi *Để theo dõi* và không có ô ý kiến (khoá `needsDecision` của brief). Tiếp theo là
+    **Tài nguyên đang được dùng thế nào** (thanh đang dùng · phần thu hồi được là VM đang bật không hoạt động ·
+    còn trống hoặc “Vượt x”; VM đã tắt là một dòng riêng: số VM, GB ổ đĩa, “trả lại khi xoá”), **12 tháng qua**
+    (hoặc “N ngày qua” khi dữ liệu dưới 300 ngày; ẩn khi chưa có lịch sử) và **Việc của chủ hệ thống** (donut + 5
+    điểm đầu, cùng mức thì máy chủ / cụm trước VM).
+- **Báo cáo Kỹ thuật** — mở đầu như bản Vận hành (kết luận + 4 thẻ số + số đề xuất cần lãnh đạo cho ý kiến), rồi:
+  *Đọc báo cáo này* · *Theo cluster* (mọi cụm, không giới hạn) · *Dự phòng khi mất một host (N+1)* trước / sau ·
+  *Bản đồ nhiệt host* · *Việc cần làm theo cluster* (cụm cần mở rộng + dòng *Thêm 1 host dự phòng* cho mọi cụm trượt
+  N+1, ưu tiên cao, hạn trong 1 quý) · biến động tài nguyên (khi có lịch sử) · *Khi nào chạm giới hạn* · datastore
+  (khi tính Storage) · **Phụ lục A — Host** (đủ mọi host) · **Phụ lục B — Findings** (chỉ mức vượt ngưỡng và theo dõi,
+  tối đa 200 dòng, dòng VM có IP; phần còn lại “Còn N điểm — xem Excel / web”) · **Phụ lục C — VM thêm mới / loại bỏ**
+  (khi có lịch sử). Danh sách đầy đủ VM kèm IP không nằm trong PDF: tải Excel “Bảng đang xem” hoặc CSV ở Trung
+  tâm báo cáo.
 
 ### Bảng “Phân bổ theo cluster” (Tổng quan Capacity)
 
@@ -1788,6 +1787,24 @@ URL webhook / bot token lưu mã hoá, chỉ nhận đúng host của dịch v�
 Teams markdown, Slack `& < >`, Telegram gửi chữ thường không định dạng), tắt mention / xem trước link. Pod cần ra được host tương ứng
 (`discord.com`, `*.webhook.office.com` / `*.logic.azure.com`, `hooks.slack.com`, `api.telegram.org`) cổng 443.
 
+### Mô phỏng sự cố (Quy hoạch → Mô phỏng sự cố, `#/simulate/outage`)
+
+Trả lời câu hỏi “nếu cái này ngừng thì sao”: VM nào dừng, HA hay backup đưa VM chạy lại, mất bao lâu, hệ thống nào vượt RTO / RPO.
+Chỉ đọc dữ liệu đã đồng bộ (vCenter, backup, showback), không tác động hạ tầng.
+
+- **Chọn mục tiêu** ở ô *Mục tiêu* (tìm được): site, vCenter, cluster, host, datastore, mảng storage; chọn nhiều mục để mô phỏng sự cố đồng thời.
+  Bấm *Chạy mô phỏng*. Địa chỉ trang giữ mục tiêu và giả định (`?t=host:vCenter:tên&t=…`) nên gửi link là người khác thấy cùng kịch bản.
+  Lối tắt: *Xem chuỗi đổ đầy đủ* ở kịch bản “Mất 1 host” của Mô phỏng capacity, nút *Mô phỏng sự cố* ở khối Tác động của thẻ host / cluster / datastore.
+- **Kết quả:** dải kết luận, thẻ số (VM ngừng, HA, khôi phục, chờ sửa, mất hẳn, chi phí, hệ thống vỡ SLA), biểu đồ bậc thang “% VM đã chạy lại theo giờ”
+  (vạch RTO mức 1–2 và thời gian chờ sửa), sơ đồ chuỗi đổ (mục tiêu → hạ tầng ngừng theo → VM chia theo cách chạy lại), bảng theo hệ thống, kịch bản
+  từng bước, bảng VM (kèm IP, lọc theo trạng thái) và danh sách *Dữ liệu tắt*. Nút PDF / Excel dùng đúng số liệu trên trang.
+- **Giả định** (mở ô *Giả định*): thời gian HA khởi động lại, tốc độ khôi phục (để trống = suy từ các job FULL thành công, ghi rõ nguồn), số luồng song song,
+  thời gian sửa phần cứng, RTO mức 1–4, cách coi cluster chưa rõ HA. Giá trị thực dùng hiện dưới ô sau mỗi lần chạy.
+- **Cấu hình (admin)** ở Cài đặt → Cảnh báo → *Mô phỏng sự cố: site & storage unit*: gom vCenter thành site, chọn site dự phòng; với mỗi storage unit
+  NetBackup khai vị trí (tại site, trên mảng storage, ngoài site). Chưa khai thì kết quả ghi “vị trí giả định” trong phần lưu ý.
+- **Giới hạn:** VM chỉ tính theo datastore chính; máy chủ NetBackup, VCSA và hạ tầng ngoài mục tiêu coi là không bị tắt; không mô phỏng DRS / affinity;
+  chi phí là showback, không phải thiệt hại kinh doanh. Bộ lọc Owner trên thanh trên thu hẹp kết quả về VM trong phạm vi; cổng Owner không dùng trang này.
+
 ### Gói bằng chứng ISO 27001 (Báo cáo → Trung tâm báo cáo → Bằng chứng ISO 27001, admin)
 
 - Chọn **kỳ** `YYYY-Qn` (quý) hoặc `YYYY` (năm); để trống = quý trước. `GET /api/evidence/iso27001.zip?period=` (chỉ admin) trả
@@ -1908,27 +1925,27 @@ phụ:
   thị mọi cluster trong phạm vi vCenter đang chọn.
 - Cùng số liệu được đưa vào PDF, luôn theo cluster và **theo đúng phạm vi cluster đã chọn khi xuất
   báo cáo** (không lấy toàn bộ): Báo cáo Vận hành có mục *"Biến động tài nguyên N tháng gần
-  nhất"*; Báo cáo Kỹ thuật có mục tương tự và **Phụ lục A — VM thêm mới / loại bỏ** (vCenter,
-  cluster, host, trạng thái, vCPU, RAM, ngày xuất hiện/thấy lần cuối; mục A.3–A.5 cho VM di
+  nhất"*; Báo cáo Kỹ thuật có mục tương tự và **Phụ lục C — VM thêm mới / loại bỏ** (vCenter,
+  cluster, host, trạng thái, vCPU, RAM, ngày xuất hiện/thấy lần cuối; mục C.3–C.5 cho VM di
   chuyển/đổi tên/đổi cấu hình). Tham số
   `&months=3|6|12`, `&clusters=A,B` và `&hosts=h1,h2` của `GET /api/reports/pdf` nhận từ lựa chọn
-  trên giao diện. Biểu đồ CPU/RAM luôn ở cấp cluster (đơn vị snapshot được tổng hợp); Phụ lục A
+  trên giao diện. Biểu đồ CPU/RAM luôn ở cấp cluster (đơn vị snapshot được tổng hợp); Phụ lục C
   theo cả cluster và host.
-- **Phụ lục A đối chiếu theo định danh VM, loại false positive**: mỗi VM được nhận diện bằng
+- **Phụ lục C đối chiếu theo định danh VM, loại false positive**: mỗi VM được nhận diện bằng
   `instanceUuid` của vCenter (cột `vm_snapshots.instance_uuid`, tự thêm khi khởi động qua
   `ensure_schema()`; import CSV nhận cột `InstanceUuid`/`VM UUID`/`UUID`); snapshot cũ chưa có UUID
   thì đối chiếu theo tên. *Thêm mới* = định danh chưa có ở **bất kỳ cluster/host nào của vCenter**
   tại đầu kỳ; *loại bỏ* = định danh không còn ở bất kỳ đâu trong vCenter hiện nay. Nhờ vậy các
   trường hợp không phát sinh/giảm tài nguyên **không** bị tính là thêm mới/loại bỏ mà được liệt kê
   riêng để đối soát:
-  - **A.3 VM di chuyển**: vMotion giữa host (chỉ liệt kê khi lọc theo host) và migrate giữa cluster
+  - **C.3 VM di chuyển**: vMotion giữa host (chỉ liệt kê khi lọc theo host) và migrate giữa cluster
     (từ → đến), kèm vCPU/RAM; bảng tổng hợp có cột "Chuyển vào / ra".
   - **Đổi tên cluster/host**: khi một cluster/host biến mất và cluster/host mới xuất hiện với ≥ 50 %
     host (hoặc VM) trùng nhau (Jaccard, `RENAME_MATCH_MIN`), tên cũ được gộp về tên hiện tại — biểu
     đồ lịch sử liên tục dưới tên mới, bảng tổng hợp ghi "trước: TÊN-CŨ", không tính thêm/bỏ.
-  - **A.4 VM đổi tên**: cùng `instanceUuid` nhưng tên khác; khi thiếu UUID dùng heuristic cùng
+  - **C.4 VM đổi tên**: cùng `instanceUuid` nhưng tên khác; khi thiếu UUID dùng heuristic cùng
     cluster + IP + vCPU + RAM (cột "Căn cứ" ghi rõ).
-  - **A.5 VM đổi cấu hình vCPU/RAM** được tách riêng vì có làm thay đổi tài nguyên đã cấp
+  - **C.5 VM đổi cấu hình vCPU/RAM** được tách riêng vì có làm thay đổi tài nguyên đã cấp
     (trước → nay, delta, tổng tăng/giảm).
   Dòng tóm tắt trong cả hai báo cáo và panel web nêu số trường hợp đã loại
   (`excludedFalsePositives`). Bảng "Tổng hợp theo cluster" có VM đầu kỳ → nay, thêm/bỏ kèm

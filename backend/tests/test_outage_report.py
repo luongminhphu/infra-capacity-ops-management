@@ -58,3 +58,13 @@ def test_html_is_escaped(world, admin):  # noqa: F811
     html = report_outage.render_html(d, "<b>u</b>")
     assert "<script>" not in html and "<img src=x>" not in html and "<b>u</b>" not in html
     assert "&lt;script&gt;" in html
+
+
+def test_target_labels_and_chart_reaches_repair_time():
+    assert report_outage.target_label("datastore:vc-acc:DS:1") == "Datastore DS:1 (vc-acc)"
+    assert report_outage.target_label("host:vc:esx-p1") == "Host esx-p1 (vc)"
+    assert report_outage.target_label("site:DC") == "Site DC" and report_outage.target_label("bogus") == "bogus"
+    d = {"kpi": {"vmStates": {"ha": 1, "restore_local": 0, "restore_dr": 0, "wait_repair": 1, "lost": 0}}, "params": {"rto": "4,8,24,72", "repairHours": 72},
+         "timeline": [{"minute": 0, "running": 0}, {"minute": 300, "running": 1}]}
+    svg = report_outage.timeline_svg(d)
+    assert "Chờ sửa: 72,0 giờ" in svg and "72 giờ" in svg                       # x axis runs past the 8 h RTO, not cut there

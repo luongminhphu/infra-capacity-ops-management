@@ -153,6 +153,7 @@
       <section id="viewChanges" class="view-section hidden"><div id="changesMount"></div></section>
       <section id="viewReclaim" class="view-section hidden"><div id="reclaimMount"></div></section>
       <section id="viewMaintenance" class="view-section hidden"><div id="maintMount"></div></section>
+      <section id="viewOutage" class="view-section hidden"><div id="outageMount"></div></section>
       <section id="viewSla" class="view-section hidden"><div id="slaMount"></div></section>
       <section id="viewKpi" class="view-section hidden"><div id="kpiMount"></div></section>
       <section id="viewItsm" class="view-section hidden"><div id="itsmMount"></div></section>
@@ -1027,6 +1028,7 @@
                   <div class="report-card-actions">
                     <button class="btn btn-secondary btn-sm" type="button" data-report="outage-pdf"><i data-lucide="file-text"></i>PDF</button>
                     <button class="btn btn-secondary btn-sm" type="button" data-report="outage-xlsx"><i data-lucide="sheet"></i>Excel</button>
+                    <button class="btn btn-ghost btn-sm" type="button" data-nav-link="outage">Mở trang</button>
                   </div>
                 </article>
               </div>
@@ -1381,6 +1383,11 @@
               <p class="panel-sub">Bật / tắt từng quy tắc đối soát serial, IP và tài sản, chỉnh ngưỡng ngày. Thay đổi áp dụng ở lần đồng bộ tới.</p></div></div>
             <div id="xcheckRulesMount"></div>
           </section>
+          <section class="panel" id="outageConfigPanel" data-set-tab="alerts">
+            <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Mô phỏng sự cố: site &amp; storage unit <span class="badge-admin">Admin</span></div>
+              <p class="panel-sub">Khai site (nhóm vCenter), site dự phòng và vị trí storage unit NetBackup để mô phỏng khôi phục đúng nơi.</p></div></div>
+            <div id="outageConfigMount"></div>
+          </section>
             <section class="panel" id="rptAiCard" data-set-tab="ai">
               <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Tổng kết bằng AI trong PDF</div><p class="panel-sub">Tuỳ chọn của riêng bạn.</p></div></div>
               <label class="finding-filter-item"><input type="checkbox" id="rptAi"><span>Thêm hộp “Tổng kết (AI soạn)” vào PDF Vận hành / Kỹ thuật, Backup và Kế hoạch ngân sách</span></label>
@@ -1492,6 +1499,7 @@
 <script src="js/views/licensing_summary.js?v=__ASSET_V__"></script>
 <script src="js/views/endpoint.js?v=__ASSET_V__"></script>
 <script src="js/views/sla.js?v=__ASSET_V__"></script>
+<script src="js/views/outage.js?v=__ASSET_V__"></script>
 <script src="js/views/ai.js?v=__ASSET_V__"></script>
 <script src="js/views/ai_data.js?v=__ASSET_V__"></script>
 <script src="js/views/ai_assist.js?v=__ASSET_V__"></script>
