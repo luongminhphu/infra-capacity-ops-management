@@ -163,3 +163,103 @@ def test_figures_escape_names():
             rp.svg_ha_before_after(ha), rp.host_heatmap_html([host])]
     for o in outs:
         assert XSS not in o and "&lt;script&gt;" in o
+
+
+# --- R-03: Executive report layout (two A4 pages) -----------------------------------------------------
+import io
+
+import pdfplumber
+
+from app import ai_tasks
+
+
+def _fleet(n_clusters, bad=0, name=lambda i: f"CL{i:02d}", vcs=("vc1", "vc2")):
+    """3 hosts (16 cores, 256 GB) + 10 small VMs per cluster; the first `bad` clusters get 25 x 40 GB VMs (RAM over the limit)."""
+    hosts, vms = [], []
+    for i in range(n_clusters):
+        c, vc = name(i), vcs[i % len(vcs)]
+        hosts += [_host(f"esx{i:02d}-{k}", cluster=c, vc=vc) for k in range(3)]
+        n, ram = (25, 40) if i < bad else (10, 8)
+        vms += [_vm(f"vm{i:02d}-{k}", cluster=c, vc=vc, vcpu=4, ram=ram, host=f"esx{i:02d}-0", ipAddress=f"10.0.{i}.{k + 1}") for k in range(n)]
+    return hosts, vms
+
+
+def _html(hosts, vms, policy=POLICY, **kw):
+    return rp.render_executive_html(hosts, vms, policy, "Toàn bộ", **kw)
+
+
+def _pages(html):
+    return len(pdfplumber.open(io.BytesIO(rp.html_to_pdf_bytes(html))).pages)
+
+
+def _history(n=30):
+    pts = lambda base: [{"date": f"2026-{1 + i // 28:02d}-{1 + i % 28:02d}", "cpuPct": base + i * .3, "ramPct": base + 10 + i * .2,
+                         "vmCount": 50, "hostCount": 6} for i in range(n)]
+    return {"available": True, "months": 12, "pointCount": n,
+            "overall": {"label": "Toàn bộ", "series": pts(30), "summary": {"firstDate": "2026-01-01", "lastDate": "2026-02-02", "delta": {}, "first": {}, "last": {}}},
+            "groups": [{"label": "CL00", "series": pts(20)}, {"label": "CL01", "series": pts(40)}]}
+
+
+def _reclaim_fleet():
+    """One 2-host cluster over its RAM limit, N+1 failing, with 3 idle and 3 over-provisioned VMs -> 6 proposals."""
+    hosts = [_host("h1"), _host("h2")]
+    vms = [_vm(f"v{i}", vcpu=4, ram=40, ipAddress=f"10.1.0.{i}") for i in range(14)]
+    vms += [_vm(f"idle{i}", vcpu=4, ram=40, lastActivityDays=90, ipAddress=f"10.1.1.{i}") for i in range(3)]
+    vms += [_vm(f"fat{i}", vcpu=8, ram=4, cpuUsagePctRaw=1.0, ipAddress=f"10.1.2.{i}") for i in range(3)]
+    return hosts, vms
+
+
+def test_executive_two_pages_matrix():
+    long = "C" * 38 + "01"
+    cases = {
+        "3 cluster": _fleet(3),
+        "12 cluster": _fleet(12),
+        "30 cluster, 3 bad": _fleet(30, bad=3),
+        "long same name on 2 vCenters": _fleet(2, name=lambda i: long, vcs=("vc1", "vc2")),
+        "6 proposals": _reclaim_fleet(),
+    }
+    for label, (h, v) in cases.items():
+        assert _pages(_html(h, v)) == 2, label
+    h, v = _fleet(6, bad=1)
+    assert _pages(_html(h, v, history=_history())) == 2          # with the 12-month section
+    assert _pages(_html(h, v, policy=capacity.Policy(include_storage=True))) == 2
+    assert len(_brief(*_reclaim_fleet())["recommendations"]) >= 5
+
+
+def test_executive_two_pages_with_ai_box():
+    box = ai_tasks.box_html({"headline": "Tổng kết ngắn", "points": [{"level": "ok", "text": "Một ý " * 12}] * 5,
+                             "decisions": ["Duyệt việc " * 6] * 4})
+    h, v = _fleet(8, bad=1)
+    html = _html(h, v)
+    i = html.index('<div class="exec-brief')
+    assert _pages(html[:i] + box + html[i:]) == 2                 # same insertion _inject_ai_box makes
+    rp.AI_BOX.set(box)
+    out = rp._inject_ai_box(html)
+    assert out.count('<div class="exec-brief ') == 2 and out.index("AI soạn") < out.rindex('<div class="exec-brief ')
+
+
+def test_executive_sections_wording_and_stats():
+    h, v = _fleet(4, bad=1)
+    html = _html(h, v)
+    for title in ("Hạ tầng hôm nay", "Khi nào cần mua thêm", "Cần anh/chị quyết", "Tài nguyên đang được dùng thế nào", "Việc của chủ hệ thống"):
+        assert title in html
+    assert "12 tháng qua" not in html                              # hidden without history
+    assert "12 tháng qua" in _html(h, v, history=_history())
+    text = re.sub(r"[A-Z]+-[0-9A-F]{4,}", "", re.sub(r"<style.*?</style>|<[^>]+>", " ", html, flags=re.S))
+    assert not BANNED.search(text), BANNED.search(text)
+    for s in _brief(h, v)["stats"]:                                # C1: numbers of the brief appear unchanged
+        assert rp.esc(s["value"]) in html and rp.esc(s["sub"]) in html
+    assert "Chỉ số" not in html
+    html = _html(*_reclaim_fleet())
+    assert html.count('<td class="code-cell">') == 5 and "IP 10.1.1.0" in html      # first 5 findings only; VM rows carry the IP
+
+
+def test_executive_empty_states_and_escape():
+    h, v = _fleet(2)
+    html = _html(h, v)
+    assert "Không có điểm cần xử lý." in html and "Kỳ này không có việc cần duyệt." not in html      # healthy: info card, no sign box
+    assert "Ý kiến / ký duyệt" not in html
+    hosts = [_host("h1", cluster=XSS, vc=XSS), _host("h2", cluster=XSS, vc=XSS)]
+    vms = [_vm(XSS, cluster=XSS, vc=XSS, lastActivityDays=90, vcpu=4, ram=300, ipAddress="10.9.9.9")]
+    html = _html(hosts, vms, history=_history())
+    assert XSS not in html and "&lt;script&gt;" in html

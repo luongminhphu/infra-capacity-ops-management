@@ -166,23 +166,6 @@ def svg_bullet(pct: Optional[float], width: int = 92, height: int = 8) -> str:
             f'<rect x="{n100 - .8:.1f}" y="0" width="1.6" height="{height + 4}" fill="{COLORS["ink"]}"/></svg>')
 
 
-def cluster_bullets_html(clusters: List[Dict[str, Any]], include_storage: bool = False) -> str:
-    """Per-cluster CPU / RAM (/ Storage) bullets with the status pill — replaces a grouped bar chart."""
-    if not clusters:
-        return '<div class="small-note">Không có cluster nào trong phạm vi.</div>'
-    metrics = [("CPU", "cpuPct"), ("RAM", "ramPct")] + ([("Storage", "storagePct")] if include_storage else [])
-    rows = []
-    for c in clusters:
-        cells = "".join(f'<td style="white-space:nowrap">{svg_bullet(c["model"][k], width=58)} '
-                        f'<span class="num" style="display:inline-block;min-width:34px;text-align:right">{fmt_pct(c["model"][k]) if _finite(c["model"][k]) else "NA"}</span></td>'
-                        for _, k in metrics)
-        # status stays in the "Cluster cần quan tâm" table on the same page (this card is half a page wide)
-        rows.append(f'<tr><td class="cb-name"><b>{esc(c["label"])}</b></td>{cells}</tr>')
-    head = "".join(f"<th>{lbl}</th>" for lbl, _ in metrics)
-    return (f'<table class="cluster-bullets"><thead><tr><th>Cluster</th>{head}</tr></thead>'
-            f'<tbody>{"".join(rows)}</tbody></table>')
-
-
 def bar_cell(pct: Optional[float], cls: str = "ok", width_px: int = 108, height_px: int = 15, max_scale: float = 100.0) -> str:
     """Progress-bar cell whose fill width is always a FAITHFUL proportion of
     `pct / max_scale` -- two different percentages never render as the same
@@ -1584,73 +1567,42 @@ def _technical_actions_html(actions: List[Dict[str, Any]]) -> str:
 # Executive report — compact two-page layout helpers
 # ---------------------------------------------------------------------------
 def _exec_compact_css() -> str:
-    """Overrides that keep the Executive report on two A4 pages: tighter
-    spacing, a 2-column recommendation grid, smaller gauges and tables."""
+    """Executive report: two A4 pages. Page 1 = summary + cluster blocks + timeline (leaves room for the optional
+    AI box); page 2 = decision cards, usage, 12-month trend, owner work."""
     return f"""
 body.exec-compact {{ font-size:9.4px; line-height:1.42; }}
 body.exec-compact .cover-title {{ font-size:19px; }}
 body.exec-compact .cover-sub {{ margin-bottom:6px; font-size:10.5px; }}
-body.exec-compact .meta-row {{ margin-bottom:8px; }}
-body.exec-compact .section {{ margin-top:7px; }}
+body.exec-compact .section {{ margin-top:9px; }}
 body.exec-compact .section-title {{ font-size:11.5px; margin-bottom:4px; }}
 body.exec-compact .section-sub {{ font-size:8.2px; margin:-2px 0 5px 11px; }}
-body.exec-compact .exec-brief {{ padding:1px 0 1px 10px; }}
-body.exec-compact .exec-brief-headline {{ font-size:13px; margin-bottom:4px; }}
-body.exec-compact .brief-list {{ font-size:8.8px; margin-bottom:4px; }}
-body.exec-compact .exec-brief-decision {{ font-size:8.8px; }}
-body.exec-compact .gauge-row {{ margin-bottom:6px; }}
-body.exec-compact .gauge-card {{ padding:4px 4px 3px; }}
-body.exec-compact .gauge-caption {{ font-size:7.6px; }}
-body.exec-compact .kpi-card {{ padding:5px 9px; }}
-body.exec-compact .kpi-value {{ font-size:13px; }}
-body.exec-compact .kpi-sub {{ font-size:7.8px; }}
-body.exec-compact .overview-row {{ display:flex; gap:8px; align-items:stretch; }}
-body.exec-compact .overview-row .gauge-row {{ flex:0 0 46%; margin-bottom:0; }}
-body.exec-compact .overview-row .kpi-col {{ flex:1; display:flex; flex-direction:column; gap:6px; }}
-body.exec-compact .overview-row .kpi-grid {{ flex:1; margin-bottom:0; gap:6px; }}
-body.exec-compact .overview-row .kpi-card {{ display:flex; flex-direction:column; justify-content:center; }}
-body.exec-compact .insight-box {{ padding:6px 10px; font-size:8.4px; margin-bottom:4px; }}
+body.exec-compact .exec-brief {{ padding:1px 0 1px 10px; margin-bottom:6px; }}
+body.exec-compact .exec-brief-headline {{ font-size:15px; margin-bottom:4px; }}
+body.exec-compact .exec-brief-decision {{ font-size:9px; }}
+body.exec-compact .stat-row {{ margin:0 0 4px; }}
+body.exec-compact .stat-tile {{ padding:5px 8px 4px; }}
 body.exec-compact table {{ font-size:8.3px; }}
 body.exec-compact th {{ font-size:7.2px; padding:3.5px 5px; }}
 body.exec-compact td {{ padding:3px 5px; }}
-body.exec-compact .small-note {{ font-size:7.4px; margin-top:4px; }}
-body.exec-compact .assumption-note {{ font-size:7.6px; padding:5px 8px; margin-top:5px; }}
+body.exec-compact .small-note {{ font-size:7.6px; margin-top:3px; }}
 body.exec-compact .legend {{ font-size:7.4px; margin-top:2px !important; gap:4px 10px; }}
-body.exec-compact .legend span {{ margin-right:6px; }}
-body.exec-compact .chart-card-title {{ font-size:8.4px; margin-bottom:2px; }}
-.rec-row {{ display:flex; gap:6px; margin-bottom:6px; align-items:stretch; }}
-.rec-card.compact {{ flex:1; margin:0; padding:6px 9px 6px; font-size:8.3px; line-height:1.42; }}
-.rec-card.compact.spacer {{ border-color:transparent; background:transparent; }}
-.rec-card.compact .rec-head {{ margin-bottom:3px; gap:6px; }}
-.rec-card.compact .rec-title {{ font-size:9.4px; line-height:1.3; }}
-.rec-card.compact .rec-num {{ width:14px; height:14px; line-height:14px; font-size:7.8px; }}
-.rec-card.compact .rec-meta {{ display:flex; gap:4px; align-items:center; margin-bottom:4px; }}
-.rec-card.compact .rec-line {{ margin-bottom:2px; color:{COLORS['ink']}; }}
-.rec-card.compact .rec-line b {{ color:{COLORS['muted']}; font-size:7.2px;   margin-right:3px; }}
-.rec-card.compact .rec-decision {{ margin-top:3px; font-size:8.3px; }}
-.rec-card.compact .rec-refs {{ margin-top:3px; padding-top:3px; font-size:7.4px; line-height:1.5; }}
-.rec-card.compact .ref-code {{ font-size:7px; }}
-.crit-table td {{ vertical-align:top; }}
-.ref-map-box {{ background:{COLORS['surface']}; border:1px solid {COLORS['border']}; border-left:3px solid {COLORS['primary']}; border-radius:0 6px 6px 0; padding:5px 8px 4px; }}
-.ref-map-title {{ font-size:8.6px; font-weight:700; color:{COLORS['primary_dark']}; margin-bottom:2px; }}
-.ref-map-title span {{ font-weight:400; color:{COLORS['muted']}; font-size:7.4px; }}
-body.exec-compact table.ref-map {{ font-size:7.7px; }}
-body.exec-compact table.ref-map td {{ width:50%; border-bottom:none; padding:1px 6px 1px 0; color:{COLORS['muted']}; vertical-align:top; }}
-body.exec-compact table.ref-map td b {{ color:{COLORS['ink']}; }}
-/* No forced page break: when the recommendation cards overflow page 1, the
-   remaining content flows right after them so the report stays within 2-3 pages. */
-.page-2 {{ break-before:auto; break-inside:avoid; page-break-inside:avoid; margin-top:0; }}
-.keep-together {{ break-inside:avoid; page-break-inside:avoid; }}
-/* Dense page 2: used when the decision register has more than three rows or
-   the storage row is included, so the reference box still fits on page 2. */
-body.exec-compact.dense .page-2 .section {{ margin-top:5px; }}
-body.exec-compact.dense .page-2 .section-title {{ margin-bottom:3px; }}
-body.exec-compact.dense .page-2 .section-sub {{ margin-bottom:3px; }}
-body.exec-compact.dense .page-2 td {{ padding:2.2px 5px; }}
-body.exec-compact.dense .page-2 th {{ padding:2.8px 5px; }}
-body.exec-compact.dense .page-2 .insight-box {{ padding:5px 9px; margin-bottom:3px; }}
-body.exec-compact.dense .page-2 .assumption-note {{ padding:4px 8px; margin-top:4px; }}
-body.exec-compact.dense .page-2 .small-note {{ margin-top:3px; }}
+body.exec-compact .chart-card-title {{ font-size:8.2px; margin-bottom:2px; }}
+.stat-ico {{ vertical-align:-2px; margin-right:3px; }}
+.page-2 {{ break-before:page; page-break-before:always; }}
+.dc-grid {{ display:flex; flex-wrap:wrap; gap:6px; }}
+.dc-card {{ width:49.2%; box-sizing:border-box; border:1px solid {COLORS['border']}; border-left:4px solid {COLORS['primary']}; border-radius:0 6px 6px 0; padding:5px 8px 5px; break-inside:avoid; background:#fff; }}
+.dc-card.prio-cao {{ border-left-color:{COLORS['crit_solid']}; }}
+.dc-card.prio-tb {{ border-left-color:{COLORS['warn']}; }}
+.dc-card.prio-thap {{ border-left-color:{COLORS['ok']}; }}
+.dc-title {{ font-size:9.4px; font-weight:700; line-height:1.3; margin-bottom:2px; }}
+.dc-line {{ font-size:8.2px; margin-bottom:1.5px; }}
+.dc-line b {{ color:{COLORS['muted']}; font-weight:600; margin-right:3px; }}
+.dc-sign {{ display:flex; align-items:center; gap:6px; margin-top:3px; font-size:7.4px; color:{COLORS['muted']}; }}
+.dc-sign .box {{ flex:1; height:17px; border:1px dashed {COLORS['border']}; border-radius:3px; }}
+.xo-row {{ display:flex; gap:10px; align-items:center; }}
+.xo-legend {{ font-size:8px; color:{COLORS['muted']}; }}
+.xo-legend div {{ white-space:nowrap; margin:1.5px 0; }}
+.xo-legend b {{ color:{COLORS['ink']}; font-size:9px; }}
 """
 
 
@@ -1665,53 +1617,6 @@ def _months_cls(months: Optional[float]) -> str:
     if months <= 12:
         return "warn"
     return "ok"
-
-
-def svg_runway_chart(growth: Dict[str, Any], model: Dict[str, Any], include_storage: bool,
-                     width: int = 330, max_months: int = 36) -> str:
-    """'How long until we hit the threshold' chart: one group per resource,
-    one horizontal bar per growth assumption (+5/+10/+20 % per quarter).
-    Bar length = months to threshold (capped at `max_months`); colour = red
-    (≤ 6 months), amber (≤ 12), green (> 12). Vertical guides at 1/2/3 years."""
-    resources = [("cpu", "CPU", model.get("cpuPct")), ("ram", "RAM", model.get("ramPct"))]
-    if include_storage:
-        resources.append(("storage", "Storage", model.get("storagePct")))
-    pad_l, pad_r, pad_t = 50, 46, 16
-    bar_h, bar_gap, head_h, group_gap = 7, 2, 11, 7
-    group_h = head_h + 3 * (bar_h + bar_gap) + group_gap
-    height = pad_t + len(resources) * group_h
-    plot_w = width - pad_l - pad_r
-    x_of = lambda m: pad_l + min(max(m, 0.0), max_months) / max_months * plot_w
-    parts = [f'<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" font-family="Inter, Noto Sans, sans-serif">']
-    parts.append(f'<rect x="{pad_l}" y="{pad_t-4}" width="{plot_w}" height="{height-pad_t+2}" fill="{COLORS["surface2"]}" rx="3"/>')
-    for m, lb in ((6, "6 th"), (12, "1 năm"), (18, "18 th"), (24, "2 năm"), (30, "30 th"), (36, "3 năm")):
-        x = x_of(m)
-        parts.append(f'<line x1="{x:.1f}" y1="{pad_t-4}" x2="{x:.1f}" y2="{height-2}" stroke="#ffffff" stroke-width="{1.4 if m % 12 == 0 else 0.8}"/>')
-        parts.append(f'<text x="{x:.1f}" y="{pad_t-7}" text-anchor="middle" font-size="6.6" fill="{COLORS["muted"]}" font-weight="{700 if m % 12 == 0 else 400}">{lb}</text>')
-    y = pad_t
-    for key, label, pct in resources:
-        parts.append(f'<text x="{pad_l-6}" y="{y+7}" text-anchor="end" font-size="8.4" font-weight="700" fill="{COLORS["ink"]}">{label}</text>')
-        parts.append(f'<text x="{pad_l+3}" y="{y+6.5}" font-size="6.6" fill="{COLORS["muted"]}">hiện {fmt_pct(pct, 0)} ngưỡng</text>')
-        by = y + head_h
-        for sc in growth.get(key, {}).get("scenarios", []):
-            months = sc.get("months")
-            g = sc.get("growthPct", 0)
-            cls = _months_cls(months)
-            fg, _ = STATUS_COLOR.get(cls, STATUS_COLOR["na"])
-            parts.append(f'<text x="{pad_l-6}" y="{by+bar_h-1}" text-anchor="end" font-size="6.4" fill="{COLORS["muted"]}">+{g:.0f}%/quý</text>')
-            if months is None:
-                parts.append(f'<rect x="{pad_l}" y="{by}" width="{plot_w}" height="{bar_h}" rx="2" fill="{COLORS["ok"]}" opacity=".28"/>')
-                txt = "không tăng"
-            else:
-                w = max(2.0, x_of(months) - pad_l)
-                parts.append(f'<rect x="{pad_l}" y="{by}" width="{w:.1f}" height="{bar_h}" rx="2" fill="{COLORS[fg]}"/>')
-                txt = ("đã chạm" if months <= 0.05 else "> 36 th" if months > max_months else
-                       "< 1 th" if months < 1 else f"~{months:.0f} th")
-            parts.append(f'<text x="{pad_l+plot_w+4}" y="{by+bar_h-0.8}" font-size="6.8" font-weight="700" fill="{COLORS["ink"]}">{txt}</text>')
-            by += bar_h + bar_gap
-        y += group_h
-    parts.append('</svg>')
-    return "".join(parts)
 
 
 # ---------------------------------------------------------------------------
@@ -1926,31 +1831,6 @@ def host_heatmap_html(hosts_rows: List[Dict[str, Any]]) -> str:
     return f'{"".join(out)}<div class="small-note">{legend}</div>'
 
 
-def svg_count_bars(rows: List[Dict[str, Any]], width: int = 200, color: Optional[str] = None,
-                   name_max_len: int = 16, top_n: int = 6) -> str:
-    """Horizontal count bars (integer scale) for 'critical findings by X'."""
-    rows = sorted([r for r in rows if (r.get("count") or 0) > 0], key=lambda r: r["count"], reverse=True)[:top_n]
-    if not rows:
-        return f'<div style="color:{COLORS["faint"]};font-size:8px;padding:6px 0;">Không có.</div>'
-    row_h, pad_l, pad_r, pad_t = 15, max(60, round(name_max_len * 4.6) + 8), 22, 2
-    height = pad_t + len(rows) * row_h + 2
-    plot_w = width - pad_l - pad_r
-    mx = max(r["count"] for r in rows) or 1
-    parts = [f'<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" font-family="Inter, Noto Sans, sans-serif">']
-    for i, r in enumerate(rows):
-        y = pad_t + i * row_h
-        name = str(r.get("name", ""))
-        if len(name) > name_max_len:
-            name = name[:name_max_len - 1] + "…"
-        w = max(3.0, r["count"] / mx * plot_w)
-        parts.append(f'<text x="{pad_l-5}" y="{y+9.5}" text-anchor="end" font-size="7.6" fill="{COLORS["ink"]}">{esc(name)}</text>')
-        parts.append(f'<rect x="{pad_l}" y="{y+2}" width="{plot_w}" height="{row_h-5}" rx="2" fill="{COLORS["surface2"]}"/>')
-        parts.append(f'<rect x="{pad_l}" y="{y+2}" width="{w:.1f}" height="{row_h-5}" rx="2" fill="{r.get("color") or color or COLORS["crit"]}"/>')
-        parts.append(f'<text x="{pad_l+w+4:.1f}" y="{y+9.5}" font-size="7.6" font-weight="700" fill="{COLORS["ink"]}">{fmt_int(r["count"])}</text>')
-    parts.append('</svg>')
-    return "".join(parts)
-
-
 def _stat_tiles_html(stats: List[Dict[str, Any]], limit: int = 5) -> str:
     tiles = ""
     for t in stats[:limit]:
@@ -1990,139 +1870,88 @@ def _exec_summary_html(brief: Dict[str, Any], extra_stats: Optional[List[Dict[st
     </div>"""
 
 
-def _exec_decisions_table_html(recs: List[Dict[str, Any]], limit: int = 6) -> str:
-    """One table that replaces the recommendation cards + decision register:
-    proposal (title + one-line action) → priority → timing → decision → sign box."""
-    rows = []
-    for i, r in enumerate(recs[:limit], 1):
-        total = (r.get("refs") or {}).get("total", 0)
-        codes = f' <span class="muted-inline">({fmt_int(total)} mã đối soát)</span>' if total else ""
-        rows.append(f"""
-      <tr class="tone-{r['tone']}">
-        <td style="text-align:center;"><span class="rec-num">{i}</span></td>
-        <td><b>{esc(r['title'])}</b><div class="decision-action"><b>Rủi ro:</b> {esc(r['impact'])}</div><div class="decision-action"><b>Đề xuất:</b> {esc(r['action'])}{codes}</div></td>
-        <td><span class="priority-pill priority-{r['priority']}">{PRIORITY_LABEL_VI.get(r['priority'], '')}</span></td>
-        <td style="white-space:nowrap;">{esc(r['timeframe'])}</td>
-        <td><b>{esc(r['decision'])}</b></td>
-        <td style="width:62px;"><span class="sign-box"></span></td>
-      </tr>""")
-    if not rows:
-        rows.append('<tr><td colspan="6" class="small-note">Không có nội dung cần phê duyệt.</td></tr>')
-    hidden = max(0, len(recs) - limit)
-    more = f'<div class="small-note">+{hidden} đề xuất ưu tiên thấp hơn — xem Báo cáo Kỹ thuật.</div>' if hidden else ""
-    return (f'<table class="decision-table"><thead><tr><th style="width:18px;">#</th><th>Vấn đề · rủi ro · đề xuất</th><th style="width:70px;">Ưu tiên</th>'
-            f'<th style="width:58px;">Thời điểm</th><th style="width:24%;">Đề nghị phê duyệt</th><th>Ý kiến</th></tr></thead><tbody>{"".join(rows)}</tbody></table>{more}')
+# Small single-colour line icons for the Executive stat tiles (lucide, ISC licence; same stroke style as _STATUS_GLYPH).
+_STAT_ICONS = {
+    "server": '<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/>',
+    "gauge": '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+    "shield": '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+    "recycle": '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+}
 
 
-def _exec_trend_html(history: Optional[Dict[str, Any]], vm_changes: Optional[Dict[str, Any]], chart_height: int = 120) -> str:
-    """Trend section: two line charts + four delta tiles, no paragraph."""
-    months = (history or {}).get("months", 12)
-    title = f"Xu hướng {months} tháng"
+def _exec_tiles_html(stats: List[Dict[str, Any]]) -> str:
+    """The four number tiles of the Executive report (order of `_management_brief` stats), each with a small icon."""
+    tiles = ""
+    for t, ico in zip(stats, ("server", "gauge", "shield", "recycle")):
+        cls = t.get("cls") or "na"
+        col = COLORS[STATUS_COLOR.get(cls, STATUS_COLOR["na"])[0]] if cls != "na" else COLORS["ink"]
+        svg = (f'<svg class="stat-ico" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="{COLORS["primary"]}" stroke-width="2.2" '
+               f'stroke-linecap="round" stroke-linejoin="round">{_STAT_ICONS[ico]}</svg>')
+        tiles += (f'<div class="stat-tile"><div class="stat-label">{svg}{esc(t["label"])}</div>'
+                  f'<div class="stat-value" style="color:{col};">{esc(t["value"])}</div><div class="stat-sub">{esc(t.get("sub") or "")}</div></div>')
+    return f'<div class="stat-row">{tiles}</div>'
+
+
+def _exec_decision_cards_html(recs: List[Dict[str, Any]], limit: int = 4) -> str:
+    """One card per proposal: why · what to approve · by when · sign box (information cards have no sign box)."""
+    if not recs:
+        return '<div class="small-note">Kỳ này không có việc cần duyệt.</div>'
+    cards = []
+    for r in recs[:limit]:
+        sign = "" if r["priority"] == "info" else '<div class="dc-sign"><span>Ý kiến / ký duyệt</span><span class="box"></span></div>'
+        cards.append(f'<div class="dc-card prio-{esc(r["priority"])}">'
+                     f'<div class="dc-title">{esc(r["title"])} <span class="priority-pill priority-{esc(r["priority"])}">{esc(PRIORITY_LABEL_VI.get(r["priority"], ""))}</span></div>'
+                     f'<div class="dc-line"><b>Vì sao:</b>{esc(r["meaning"])}</div>'
+                     f'<div class="dc-line"><b>Đề nghị duyệt:</b>{esc(r["decision"])}</div>'
+                     f'<div class="dc-line"><b>Thời hạn:</b>{esc(r["timeframe"])}</div>{sign}</div>')
+    more = len(recs) - limit
+    note = f'<div class="small-note">Còn {more} đề xuất ở Báo cáo Kỹ thuật.</div>' if more > 0 else ""
+    return f'<div class="dc-grid">{"".join(cards)}</div>{note}'
+
+
+def _exec_trend_html(history: Optional[Dict[str, Any]]) -> str:
+    """'12 tháng qua': two short line charts; the whole section is hidden when there is no history."""
     if not history or not history.get("available"):
-        count = (history or {}).get("pointCount", 0)
-        msg = ("Mới có 1 ngày snapshot — biểu đồ xuất hiện từ lần đồng bộ tiếp theo." if count == 1
-               else "Chưa có snapshot trong khoảng thời gian này.")
-        return f'<div class="section"><div class="section-title">{esc(title)}</div><div class="assumption-note">{esc(msg)}</div></div>'
+        return ""
     s = history["overall"]["summary"]
-    d = s.get("delta", {})
-    first, last = s.get("first", {}), s.get("last", {})
     cpu_dates, cpu_series = _history_series(history, "cpuPct")
     ram_dates, ram_series = _history_series(history, "ramPct")
-
-    def delta_cls(v):
-        # Small movements are neutral; only sizeable increases get a colour.
-        if v is None or abs(v) < 5:
-            return "na"
-        if v <= 0:
-            return "ok"
-        return "warn" if v < 10 else "crit"
-
-    vm_sub = f"{fmt_int(first.get('vmCount'))} → {fmt_int(last.get('vmCount'))}"
-    if vm_changes and vm_changes.get("available"):
-        a, r = vm_changes["addedTotals"], vm_changes["removedTotals"]
-        vm_sub = f"+{a['count']} thêm mới · −{r['count']} loại bỏ"
-    tiles = [
-        ("CPU (% ngưỡng)", _fmt_delta(d.get("cpuPct"), 1, " điểm"), f"{fmt_num(first.get('cpuPct'))}% → {fmt_num(last.get('cpuPct'))}%", delta_cls(d.get("cpuPct"))),
-        ("RAM (% ngưỡng)", _fmt_delta(d.get("ramPct"), 1, " điểm"), f"{fmt_num(first.get('ramPct'))}% → {fmt_num(last.get('ramPct'))}%", delta_cls(d.get("ramPct"))),
-        ("Số VM", _fmt_delta(d.get("vmCount"), 0), vm_sub, "na"),
-        ("Số host", _fmt_delta(d.get("hostCount"), 0), f"{fmt_int(first.get('hostCount'))} → {fmt_int(last.get('hostCount'))}", "na"),
-    ]
-    tiles_html = ""
-    for label, value, sub, cls in tiles:
-        fg, _ = STATUS_COLOR.get(cls, STATUS_COLOR["na"])
-        tiles_html += (f'<div class="stat-tile"><div class="stat-label">{esc(label)}</div>'
-                       f'<div class="stat-value" style="color:{COLORS[fg] if cls != "na" else COLORS["ink"]};">{value}</div>'
-                       f'<div class="stat-sub">{esc(sub)}</div></div>')
-    sub = (f"{_fmt_short_date(s.get('firstDate'))} → {_fmt_short_date(s.get('lastDate'))} · {fmt_int(history.get('pointCount'))} ngày snapshot · "
-           f"100% = ngưỡng overcommit. Biến động VM đã loại migrate/rename/resize — chi tiết Phụ lục A, Báo cáo Kỹ thuật.")
-    cpu_chart = svg_line_chart(cpu_dates, cpu_series, width=330, height=chart_height)
-    ram_chart = svg_line_chart(ram_dates, ram_series, width=330, height=chart_height)
-    return (
-        '<div class="section">'
-        f'<div class="section-title">{esc(title)}</div>'
-        f'<div class="section-sub">{esc(sub)}</div>'
-        '<div class="chart-row" style="gap:8px;">'
-        f'<div class="chart-card soft" style="padding:4px 6px;"><div class="chart-card-title">CPU — % ngưỡng theo cluster</div>{cpu_chart}</div>'
-        f'<div class="chart-card soft" style="padding:4px 6px;"><div class="chart-card-title">RAM — % ngưỡng theo cluster</div>{ram_chart}</div>'
-        '</div>'
-        f'{_history_legend_html(history)}'
-        f'<div class="stat-row" style="margin-top:5px;">{tiles_html}</div>'
-        '</div>')
+    sub = (f"{_fmt_short_date(s.get('firstDate'))} → {_fmt_short_date(s.get('lastDate'))} · {fmt_int(history.get('pointCount'))} ngày dữ liệu · "
+           f"100% = giới hạn cho phép.")
+    chart = lambda d, srs: svg_line_chart(d, srs, width=330, height=100, threshold_label="Giới hạn")      # noqa: E731
+    return (f'<div class="section"><div class="section-title">{esc(history.get("months", 12))} tháng qua</div>'
+            f'<div class="section-sub">{esc(sub)}</div>'
+            '<div class="chart-row" style="gap:8px;">'
+            f'<div class="chart-card soft" style="padding:4px 6px;"><div class="chart-card-title">CPU đã dùng (% giới hạn)</div>{chart(cpu_dates, cpu_series)}</div>'
+            f'<div class="chart-card soft" style="padding:4px 6px;"><div class="chart-card-title">RAM đã dùng (% giới hạn)</div>{chart(ram_dates, ram_series)}</div>'
+            f'</div>{_history_legend_html(history)}</div>')
 
 
-def _exec_findings_html(findings: List[Dict[str, Any]], limit: int = 6) -> str:
-    """Findings section: severity donut + critical-by-cluster + critical-by-type
-    charts, then a short top-N critical table."""
+def _exec_owner_html(findings: List[Dict[str, Any]], limit: int = 5, donut: bool = True) -> str:
+    """'Việc của chủ hệ thống': severity donut + the first `limit` findings (code · object (+ IP) · cluster · type)."""
+    if not findings:
+        return '<div class="small-note">Không có điểm cần xử lý.</div>'
     sev = _severity_counts(findings)
-    total = sum(sev.values())
-    donut = svg_donut([
-        {"label": "Vượt ngưỡng", "value": sev["critical"], "color": COLORS["crit"]},
-        {"label": "Theo dõi", "value": sev["warning"], "color": COLORS["warn"]},
-        {"label": "Thông tin", "value": sev["info"], "color": COLORS["primary"]},
-    ], size=92, hole=0.64, center_label=fmt_int(total), center_sub="finding")
-    def leg(color, n, label):
-        return (f'<div class="donut-leg"><span class="dot" style="background:{color};"></span>'
-                f'<b>{fmt_int(n)}</b> {label}</div>')
-    legend = ('<div class="donut-legend">' + leg(COLORS["crit"], sev["critical"], "vượt ngưỡng")
-              + leg(COLORS["warn"], sev["warning"], "theo dõi") + leg(COLORS["primary"], sev["info"], "thông tin") + '</div>')
-    crit = [f for f in findings if f.get("severity") == "critical"]
-    by_cluster: Dict[str, int] = {}
-    by_type: Dict[str, int] = {}
-    for f in crit:
-        by_cluster[f.get("cluster") or "—"] = by_cluster.get(f.get("cluster") or "—", 0) + 1
-        by_type[f.get("typeLabel") or "—"] = by_type.get(f.get("typeLabel") or "—", 0) + 1
-    cl_chart = svg_count_bars([{"name": k, "count": v} for k, v in by_cluster.items()], width=205, name_max_len=15)
-    ty_chart = svg_count_bars([{"name": k, "count": v} for k, v in by_type.items()], width=205, name_max_len=21)
-    charts = (
-        '<div class="chart-row" style="gap:8px;align-items:stretch;">'
-        f'<div class="chart-card soft" style="flex:0 0 190px;padding:5px 8px;display:flex;gap:8px;align-items:center;">{donut}{legend}</div>'
-        f'<div class="chart-card soft" style="padding:5px 8px;"><div class="chart-card-title">Vượt ngưỡng theo cluster</div>{cl_chart}</div>'
-        f'<div class="chart-card soft" style="padding:5px 8px;"><div class="chart-card-title">Vượt ngưỡng theo loại</div>{ty_chart}</div>'
-        '</div>')
-    if not crit:
-        table = '<div class="insight-box" style="margin-top:6px;"><b>Không có điểm nghiêm trọng.</b> Cảnh báo/thông tin: xem Báo cáo Kỹ thuật.</div>'
-    else:
-        crit_sorted = sorted(crit, key=lambda f: (str(f.get("cluster") or ""), str(f.get("entity") or "")))
-        rows = "".join(f"""
-      <tr>
-        <td class="code-cell">{esc(f.get('code'))}</td>
-        <td style="white-space:nowrap;"><b>{esc(f.get('entity'))}</b>{f'<div class="small-note">IP {esc(f.get("ip"))}</div>' if f.get('ip') else ''}</td>
-        <td style="white-space:nowrap;">{esc(' · '.join(x for x in (f.get('cluster'), f.get('vcenterKey')) if x))}</td>
-        <td>{esc(f.get('typeLabel'))}</td>
-        <td>{esc(f.get('metric') or '')}</td>
-      </tr>""" for f in crit_sorted[:limit])
-        more = len(crit) - limit
-        table = (f'<table class="crit-table" style="margin-top:6px;"><thead><tr><th style="width:56px;">Mã</th><th>Đối tượng</th><th>Cluster · vCenter</th><th>Vấn đề</th><th>Chỉ số</th></tr></thead><tbody>{rows}</tbody></table>'
-                 + (f'<div class="small-note">Hiển thị {limit}/{len(crit)} điểm nghiêm trọng; đủ danh sách tại Báo cáo Kỹ thuật. System Owner cluster tương ứng xử lý theo mã.</div>'
-                    if more > 0 else '<div class="small-note">System Owner cluster tương ứng xử lý theo mã; mã dùng chung với Báo cáo Kỹ thuật và tab Compliance.</div>'))
-    return charts + table
-
-
-def _exec_reference_line_html(months: int) -> str:
-    return (f'<div class="ref-map-box"><div class="ref-map-title">Chi tiết tại Báo cáo Kỹ thuật cùng kỳ '
-            f'<span>(xuất cùng bộ lọc để mã đối soát và số liệu khớp)</span></div>'
-            f'<div class="ref-line">Overcommit theo cluster/host · Headroom &amp; số core/RAM cần bổ sung · Dự phòng N+1 · '
-            f'Biến động {months} tháng (bảng số) · Phụ lục A (VM thêm mới/loại bỏ) · Compliance Findings đầy đủ (cột Mã)</div></div>')
+    colors = {"critical": COLORS["crit"], "warning": COLORS["warn"], "info": COLORS["primary"]}
+    chart = ""
+    if donut:
+        ring = svg_donut([{"label": SEVERITY_LABEL_VI[k], "value": sev[k], "color": colors[k]} for k in colors], size=84, hole=0.64,
+                         center_label=fmt_int(len(findings)), center_sub="điểm")
+        leg = "".join(f'<div><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:{colors[k]};margin-right:4px"></span>'
+                      f'<b>{fmt_int(sev[k])}</b> {esc(SEVERITY_LABEL_VI[k])}</div>' for k in colors)
+        chart = f'<div class="xo-row" style="margin-bottom:4px">{ring}<div><div class="dc-title">{fmt_int(len(findings))} điểm cần xử lý</div><div class="xo-legend">{leg}</div></div></div>'
+    top = sorted(findings, key=lambda f: ({"critical": 0, "warning": 1, "info": 2}.get(f.get("severity"), 3), str(f.get("cluster") or ""), str(f.get("entity") or "")))[:limit]
+    def sub(t) -> str:
+        return f'<div class="small-note" style="margin:0">{esc(t)}</div>' if t else ""
+    rows = "".join(f'<tr><td class="code-cell">{esc(f.get("code"))}</td>'
+                   f'<td style="overflow-wrap:anywhere"><b>{esc(f.get("entity"))}</b>{sub("IP " + f["ip"] if f.get("ip") else "")}</td>'
+                   f'<td style="overflow-wrap:anywhere">{esc(f.get("cluster") or "—")}{sub(f.get("vcenterKey"))}</td>'
+                   f'<td>{esc(exec_type_label(f))}</td></tr>' for f in top)
+    more = len(findings) - len(top)
+    note = f'<div class="small-note">Còn {fmt_int(more)} điểm ở Báo cáo Kỹ thuật. Chủ hệ thống xử lý theo mã tra cứu.</div>' if more > 0 else \
+           '<div class="small-note">Chủ hệ thống xử lý theo mã tra cứu.</div>'
+    return (f'{chart}<table><thead><tr><th style="width:56px">Mã tra cứu</th><th>Đối tượng</th><th>Cụm</th><th>Loại</th></tr></thead>'
+            f'<tbody>{rows}</tbody></table>{note}')
 
 
 def _exec_visual_css() -> str:
@@ -2162,161 +1991,83 @@ def render_executive_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
                            scope_label: str, run_meta: Optional[List[Dict[str, Any]]] = None,
                            include_types: Optional[List[str]] = None, logo_data_url: Optional[str] = None,
                            history: Optional[Dict[str, Any]] = None, vm_changes: Optional[Dict[str, Any]] = None) -> str:
+    """Executive report, two A4 pages (wording: .vibe/tasks/R-01-copy.md). Page 1 = summary for leadership; page 2 = decisions.
+    `vm_changes` is only used by the Technical report."""
     model = capacity.build_capacity_model(hosts, vms, policy)
     cluster_rows = capacity.build_cluster_rows(hosts, vms, policy)
-    all_findings = capacity.build_compliance_findings(hosts, vms, policy)
     type_filter = set(include_types) if include_types is not None else None
-    findings = [f for f in all_findings if type_filter is None or f.get("type") in type_filter]
+    findings = [f for f in capacity.build_compliance_findings(hosts, vms, policy) if type_filter is None or f.get("type") in type_filter]
     generated_at = _now_str()
     include_storage = bool(getattr(policy, "include_storage", False))
-
-    # Forward-looking capacity planning content: headroom in absolute units,
-    # assumption-based growth-to-threshold scenarios, and an N+1 host-loss
-    # resiliency check -- gives leadership concrete runway/investment framing
-    # instead of only point-in-time utilization numbers.
     headroom = capacity.estimate_capacity_headroom(model, vms, policy)
     growth = capacity.estimate_growth_scenarios(model)
     ha_rows = capacity.evaluate_ha_headroom(hosts, vms, policy)
     brief = _management_brief(model, cluster_rows, findings, policy, vms, hosts, headroom, growth, ha_rows)
-
-    powered_on, powered_off = model["poweredOnCount"], model["poweredOffCount"]
-    # Headline utilization gauges — give the cover-page numbers a chart, not
-    # just text, for a livelier and more scannable first impression.
-    cpu_status = capacity.get_status_for_pct(model.get("cpuPct"), 80, 100)
-    ram_status = capacity.get_status_for_pct(model.get("ramPct"), 80, 100)
-    gauge_cpu = svg_gauge(model.get("cpuPct"), COLORS[STATUS_COLOR.get(cpu_status["cls"], STATUS_COLOR["na"])[0]], size=104, caption="của ngưỡng cho phép")
-    gauge_ram = svg_gauge(model.get("ramPct"), COLORS[STATUS_COLOR.get(ram_status["cls"], STATUS_COLOR["na"])[0]], size=104, caption="của ngưỡng cho phép")
-    gauge_cpu_cls, gauge_ram_cls = cpu_status["cls"], ram_status["cls"]
-    gauge_ds_html = ""
-    storage_kpi_html = ""
-    if include_storage:
-        ds_status = capacity.get_status_for_pct(model.get("storagePct"), 80, 90)
-        gauge_ds = svg_gauge(model.get("storagePct"), COLORS[STATUS_COLOR.get(ds_status["cls"], STATUS_COLOR["na"])[0]], size=104,
-                             caption="đã dùng / cấp phát", zones=GAUGE_ZONES_STORAGE)
-        gauge_ds_html = (f'<div class="gauge-card {ds_status["cls"]}">{gauge_ds}<div class="kpi-label" style="margin-top:2px;">Storage</div>'
-                         f'<div class="gauge-caption">{esc(ds_status["text"])} · vùng vàng từ 80%, đỏ từ 90%</div></div>')
-        storage_kpi_html = (f'<div class="kpi-card"><div class="kpi-label">Storage (GB)</div><div class="kpi-value">{fmt_int(model["usedStorageGB"])} / {fmt_int(model["provStorageGB"])}</div>'
-                            f'<div class="kpi-sub">{fmt_pct(model["storagePct"])} đã dùng / cấp phát</div></div>')
-    else:
-        # Keep the 4-card KPI grid balanced with an explicit "out of scope" card
-        # so readers see Storage was deliberately excluded, not forgotten.
-        storage_kpi_html = ('<div class="kpi-card" style="opacity:.85;"><div class="kpi-label">Storage</div><div class="kpi-value" style="font-size:12px;line-height:1.35;padding-top:3px;">Không đánh giá</div>'
-                            '<div class="kpi-sub">Quản lý ở tầng SAN dùng chung</div></div>')
-    top_risk_clusters = sorted(cluster_rows, key=lambda c: max(
-        c["model"]["cpuPct"] if _finite(c["model"]["cpuPct"]) else -1,
-        c["model"]["ramPct"] if _finite(c["model"]["ramPct"]) else -1), reverse=True)[:8]
-
-    summary_html = _exec_summary_html(brief)
+    reclaim = _reclaimable_from_findings(findings, vms)
 
     logo_html = f'<img class="cover-logo" src="{esc(logo_data_url)}"/>' if logo_data_url else ''
+    storage_line = (f"Storage đã dùng {fmt_pct(model.get('storagePct'), 0)} dung lượng cấp." if include_storage
+                    else "Storage quản lý riêng ở tầng SAN, không tính trong báo cáo này.")
+    picked = pick_cluster_blocks(cluster_rows, ha_rows)
+    if brief["recommendations"]:
+        decision_line = f'<div class="exec-brief-decision">{esc(brief["decision_line"])}</div>'
+    else:
+        decision_line = ""
+    off = reclaim["off"]
+    off_line = (f'<div class="small-note">Thêm {fmt_int(off["count"])} VM đã tắt giữ {fmt_int(off["vcpu"])} CPU ảo / {fmt_int(off["ramGB"])} GB RAM — trả lại khi xoá.</div>'
+                if off["count"] else "")
+    trend_html = _exec_trend_html(history)
 
-    months_win = (history or {}).get("months", 12)
-    ha_by_cluster = {(r["vcenterKey"], r["cluster"]): r for r in ha_rows}
-
-    def ha_cell(c: Dict[str, Any]) -> str:
-        r = ha_by_cluster.get((c["vcenterKey"], c["name"]))
-        if not r or not r.get("eligible"):
-            return '<span class="small-note" style="margin:0;">n/a</span>'
-        return status_pill({"text": "Đạt", "cls": "ok"}) if r.get("survives") else status_pill({"text": "Không", "cls": "crit"})
-
-    cluster_rows_compact_html = "".join(f"""
-      <tr>
-        <td style="white-space:nowrap;"><b>{esc(c['name'][:22] + c['label'][len(c['name']):])}</b></td>
-        <td style="white-space:nowrap;">{fmt_int(c['hosts'])} / {fmt_int(c['vms'])}</td>
-        <td>{bar_cell(c['model']['cpuPct'], c['cpuStatus']['cls'])}</td>
-        <td>{bar_cell(c['model']['ramPct'], c['ramStatus']['cls'])}</td>
-        <td>{ha_cell(c)}</td>
-        <td>{status_pill(c['overall'])}</td>
-      </tr>""" for c in top_risk_clusters[:6])
-
-    # Page-1 charts: months-to-threshold runway and per-cluster utilisation.
-    runway_chart = svg_runway_chart(growth, model, include_storage, width=330)
-    chart_clusters = top_risk_clusters[:6]
-    cluster_chart = cluster_bullets_html(chart_clusters, include_storage)
-    avg = headroom["avg"]
-    runway_note = (f"Giả định tăng đều theo quý, dùng để lập ngân sách. Còn nạp thêm ~{fmt_int(headroom['ram']['vmsFit']) if headroom['ram']['vmsFit'] is not None else '—'} VM theo RAM, "
-                   f"~{fmt_int(headroom['cpu']['vmsFit']) if headroom['cpu']['vmsFit'] is not None else '—'} VM theo CPU (VM trung bình {fmt_num(avg['avgVcpu'],1)} vCPU · {fmt_num(avg['avgRamGB'],1)} GB).")
-    ha_eligible = [r for r in ha_rows if r.get("eligible")]
-    ha_fail = [r for r in ha_eligible if not r.get("survives")]
-    ha_note = (f"N+1: {len(ha_fail)}/{len(ha_eligible)} cluster vượt ngưỡng nếu mất 1 host ({esc(', '.join(r['label'] for r in ha_fail[:4]))})."
-               if ha_fail else f"N+1: {len(ha_eligible)}/{len(ha_eligible)} cluster vẫn giữ ngưỡng nếu mất 1 host." if ha_eligible
-               else "N+1: chưa đủ dữ liệu (không cluster nào ≥ 2 host).")
-
-    decisions_html = _exec_decisions_table_html(brief["recommendations"], limit=6)
-    trend_html = _exec_trend_html(history, vm_changes)
-    findings_html = _exec_findings_html(findings, limit=6)
-    reference_html = _exec_reference_line_html(months_win)
-    storage_line = "" if include_storage else '<div class="small-note" style="margin-top:3px;"><b>Storage không đánh giá:</b> SAN dùng chung, quản lý riêng ở tầng SAN.</div>'
-
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Báo cáo vận hành', generated_at)}{_exec_compact_css()}{_exec_visual_css()}</style></head>
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Báo cáo vận hành', generated_at)}{_exec_visual_css()}{_exec_compact_css()}</style></head>
 <body class="exec-compact">
   <div class="cover-header">
     <div>
-      <div class="eyebrow">Infrastructure Capacity Ops · {esc(scope_label)} · {esc(generated_at.split(' ')[-1])}</div>
-      <div class="cover-title" style="margin-bottom:6px;">Báo cáo Vận hành — Capacity Ops</div>
+      <div class="cover-title">Báo cáo Vận hành — Capacity Ops</div>
+      <div class="cover-sub">Tóm tắt cho lãnh đạo · {esc(scope_label)} · {esc(generated_at.split(' ')[-1])}</div>
     </div>
     {logo_html}
   </div>
 
-  {summary_html}
+  <div class="exec-brief {brief['health_cls']}">
+    <div class="exec-brief-head">{status_pill({"text": brief['health_word'], "cls": brief['health_cls']})}</div>
+    <div class="exec-brief-headline">{esc(brief['headline'])}</div>
+    {decision_line}
+  </div>
+  {_exec_tiles_html(brief["stats"])}
+  <div class="small-note">{esc(storage_line)}</div>
 
   <div class="section">
-    <div class="section-title">Mức dùng so với ngưỡng cho phép</div>
-    <div class="section-sub">Xanh: an toàn · vàng (từ 80%): cần kế hoạch · 100%: vượt ngưỡng overcommit.</div>
-    <div class="overview-row">
-      <div class="gauge-row" style="flex-basis:{'57%' if include_storage else '46%'};">
-        <div class="gauge-card {gauge_cpu_cls}">{gauge_cpu}<div class="kpi-label" style="margin-top:1px;">CPU</div><div class="gauge-caption">{esc(cpu_status['text'])} · overcommit {fmt_num(model['cpuOvercommit'],2,'x')} / tối đa {fmt_num(policy.cpu_overcommit_max,1,'x')}</div></div>
-        <div class="gauge-card {gauge_ram_cls}">{gauge_ram}<div class="kpi-label" style="margin-top:1px;">RAM</div><div class="gauge-caption">{esc(ram_status['text'])} · overcommit {fmt_num(model['ramOvercommit'],2,'x')} / tối đa {fmt_num(policy.ram_overcommit_max,1,'x')}</div></div>
-        {gauge_ds_html}
-      </div>
-      <div class="kpi-col">
-        <div class="kpi-grid">
-          <div class="kpi-card"><div class="kpi-label">CPU (pCPU logic)</div><div class="kpi-value">{fmt_int(model['usedVcpu'])} / {fmt_int(model['totalLogicalCores'])}</div><div class="kpi-sub">Overcommit {fmt_num(model['cpuOvercommit'],2,'x')} · {fmt_pct(model['cpuPct'])} ngưỡng</div></div>
-          <div class="kpi-card"><div class="kpi-label">RAM (GB)</div><div class="kpi-value">{fmt_int(model['usedRamGB'])} / {fmt_int(model['totalRamGB'])}</div><div class="kpi-sub">Overcommit {fmt_num(model['ramOvercommit'],2,'x')} · {fmt_pct(model['ramPct'])} ngưỡng</div></div>
-        </div>
-        <div class="kpi-grid">
-          {storage_kpi_html}
-          <div class="kpi-card"><div class="kpi-label">Hosts / VMs</div><div class="kpi-value">{fmt_int(model['hostCount'])} / {fmt_int(model['vmCount'])}</div><div class="kpi-sub">{fmt_int(powered_on)} bật · {fmt_int(powered_off)} tắt · {fmt_int(len(cluster_rows))} cluster</div></div>
-        </div>
-      </div>
+    <div class="section-title">Hạ tầng hôm nay</div>
+    <div class="section-sub">Mỗi khối là một cụm máy chủ. Thanh cho biết CPU và RAM đã dùng bao nhiêu so với giới hạn cho phép.</div>
+    {cluster_blocks_html(picked)}
+  </div>
+
+  <div class="section">
+    <div class="section-title">Khi nào cần mua thêm</div>
+    <div class="section-sub">Giả định nhu cầu tăng đều mỗi quý — để lập ngân sách, không phải dự báo từ lịch sử.</div>
+    {svg_capacity_timeline(growth, brief["binding"], _quarter_label(0))}
+    <div class="small-note">Hạn đặt hàng: mua và lắp đặt mất khoảng 3 tháng.</div>
+  </div>
+
+  <div class="page-2">
+    <div class="section" style="margin-top:0">
+      <div class="section-title">Cần anh/chị quyết</div>
+      {_exec_decision_cards_html(brief["recommendations"])}
     </div>
-    {storage_line}
-  </div>
 
-  <div class="section">
-    <div class="section-title">Bao lâu nữa chạm ngưỡng · Cluster nào dùng nhiều nhất</div>
-    <div class="chart-row" style="gap:8px;align-items:stretch;">
-      <div class="chart-card soft" style="padding:5px 8px;"><div class="chart-card-title">Số tháng tới ngưỡng theo 3 kịch bản tăng trưởng</div>{runway_chart}<div class="small-note" style="margin-top:2px;">{runway_note}</div></div>
-      <div class="chart-card soft" style="padding:5px 8px;"><div class="chart-card-title">Mức dùng theo cluster (% ngưỡng)</div>{cluster_chart}<div class="small-note" style="margin-top:2px;">Vạch mảnh = 80 % (bắt đầu THEO DÕI), vạch đậm = 100 % (ngưỡng).</div><div class="small-note" style="margin-top:2px;">{ha_note}</div></div>
+    <div class="section">
+      <div class="section-title">Tài nguyên đang được dùng thế nào</div>
+      {svg_usage_stack(model, reclaim["on"], policy)}
+      <div class="small-note">Phần tô sọc là VM đang bật nhưng không hoạt động, nằm trong phần đang dùng.</div>
+      {off_line}
     </div>
-  </div>
 
-  <div class="section">
-    <div class="section-title">Vấn đề cần quyết định</div>
-    <div class="section-sub">Xếp theo ưu tiên · System Owner từng cluster thực hiện · ô cuối: ý kiến / ký duyệt.</div>
-    {decisions_html}
-  </div>
+    {trend_html}
 
-  {trend_html}
-
-  <div class="section">
-    <div class="section-title">Cluster cần quan tâm</div>
-    <table>
-      <thead><tr><th>Cluster</th><th style="white-space:nowrap;">Host / VM</th><th>CPU (% ngưỡng)</th><th>RAM (% ngưỡng)</th><th>N+1</th><th>Trạng thái</th></tr></thead>
-      <tbody>{cluster_rows_compact_html}</tbody>
-    </table>
-    <div class="small-note">Sắp theo mức dùng cao nhất; N+1 = còn giữ ngưỡng nếu mất 1 host. Đủ {fmt_int(len(cluster_rows))} cluster tại Báo cáo Kỹ thuật.</div>
-  </div>
-
-  <div class="keep-together">
-  <div class="section">
-    <div class="section-title">Điểm cần System Owner xử lý</div>
-    {findings_html}
-  </div>
-
-  <div class="section" style="margin-top:7px;">
-    {reference_html}
-  </div>
+    <div class="section">
+      <div class="section-title">Việc của chủ hệ thống</div>
+      {_exec_owner_html(findings)}
+    </div>
   </div>
 </body></html>"""
 
