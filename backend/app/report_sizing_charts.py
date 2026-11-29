@@ -5,6 +5,7 @@ values printed on the marks, palette from COLORS) so the sizing report reads
 as part of the same product. Everything is static SVG — WeasyPrint renders it
 with no JavaScript and no network.
 """
+import math
 from typing import Any, Dict, List, Optional
 
 from .pdf_kit import COLORS, _finite, _nice_ceiling, esc
@@ -106,6 +107,11 @@ def svg_waterfall(steps: List[Dict[str, Any]], width: int = 330, height: int = 1
         return EMPTY
     fmt = fmt or vn_num
     mx = _nice_ceiling(max(s["value"] for s in steps) * 1.12)
+    ticks = 4
+    if unit == "host":                                  # whole hosts on the axis, one tick per host while there are few
+        mx = float(math.ceil(max(s["value"] for s in steps) * 1.12))
+        ticks = int(mx) if mx <= 6 else 4
+        mx = mx if mx <= 6 else 4.0 * math.ceil(mx / 4)
     pad_l, pad_r, pad_t, pad_b = 40, 6, 14, 26
     plot_w, plot_h = width - pad_l - pad_r, height - pad_t - pad_b
     n = len(steps)
@@ -117,8 +123,8 @@ def svg_waterfall(steps: List[Dict[str, Any]], width: int = 330, height: int = 1
 
     parts = [f'<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" {FONT}>',
              f'<rect x="{pad_l}" y="{pad_t}" width="{plot_w:.1f}" height="{plot_h:.1f}" rx="4" fill="{COLORS["surface2"]}"/>']
-    for i in range(5):
-        v = mx * i / 4
+    for i in range(ticks + 1):
+        v = mx * i / ticks
         y = y_of(v)
         parts.append(f'<line x1="{pad_l}" y1="{y:.1f}" x2="{width - pad_r}" y2="{y:.1f}" stroke="#fff" stroke-width="1.1"/>')
         parts.append(f'<text x="{pad_l - 4}" y="{y + 3:.1f}" text-anchor="end" font-size="7" fill="{COLORS["muted"]}">{esc(fmt(v))}</text>')

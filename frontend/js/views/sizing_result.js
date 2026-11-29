@@ -110,6 +110,7 @@ function renderSizingVerdict(result, target, canAbsorb, hasClusters) {
   if (ready !== 'ok' && buy) points.push(`Phương án mua host: ${SZ_READY[ready][2].toLowerCase()}.`);
   if (rec.detail) points.push(rec.detail);
   if (rec.why) points.push(rec.why);
+  if (result.costBasisNote) points.push(result.costBasisNote);   // why the options were not compared on cost (missing prices)
   const p = result.params;
   el.innerHTML = uiVerdict(level, `Sizing${p.environment ? ' · ' + p.environment : ''} · ${szNum(result.demand.vmCount)} VM`, sentence, points, 'Kết luận sizing');
 }
@@ -135,6 +136,7 @@ function renderSizingVerdict(result, target, canAbsorb) {
     sentence = buy ? `Không cluster nào hấp thụ được mà vẫn an toàn: cần ${buy}.` : result.recommendation.headline;
   }
   if (result.recommendation.why) points.push(result.recommendation.why);
+  if (result.costBasisNote) points.push(result.costBasisNote);
   const p = result.params;
   el.innerHTML = uiVerdict(level, `Sizing${p.environment ? ' · ' + p.environment : ''} · ${szNum(result.demand.vmCount)} VM`, sentence, points, 'Kết luận sizing');
 }

@@ -468,6 +468,17 @@ def test_next_steps_use_tco_years():
     assert "TCO 7 năm" in step["what"]
 
 
+def test_next_steps_are_numbered_in_order_with_the_risk_step_second():
+    crit = sizing.build_sizing(_vms(), sizing.SizingParams(redundancy=0), _profiles())["analysis"]
+    assert crit["findingCounts"]["critical"] >= 1
+    phases = [s["phase"] for s in crit["nextSteps"]]
+    assert [x.split(".")[0] for x in phases] == [str(i) for i in range(1, 8)]
+    assert phases[1] == "2. Xử lý rủi ro" and phases[2] == "3. Chốt cấu hình & báo giá"
+    ok = sizing.build_sizing(_vms(), sizing.SizingParams(), _profiles())["analysis"]
+    assert [s["phase"].split(".")[0] for s in ok["nextSteps"]] == [str(i) for i in range(1, 7)]
+    assert ok["findingCounts"]["critical"] == 0
+
+
 def test_no_recommended_mark_when_a_vm_does_not_fit_one_host():
     from app.report_sizing_full import _row_status
     base = {"recommended": True, "failure": {"ok": True}, "advisory": {"numa": {"noFit": []}}}

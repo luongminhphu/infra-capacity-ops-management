@@ -21,7 +21,7 @@ from .shared.text import vn_g
 # solution provider talking to the customer, so the same lines are re-voiced.
 _SI_DECISIONS = [
     (r"^Duyệt ngân sách (.+)$", r"Phê duyệt ngân sách \1"),
-    (r"^Duyệt chủ trương mua sắm \(chưa có báo giá\)$", "Phê duyệt chủ trương đầu tư; báo giá chi tiết gửi kèm"),
+    (r"^Duyệt chủ trương mua sắm \(chưa có báo giá\)$", "Phê duyệt chủ trương đầu tư; báo giá chi tiết lập sau khi chốt cấu hình"),
     (r"^Duyệt cấp dung lượng lưu trữ$", "Xác nhận dung lượng lưu trữ cấp cho hệ thống"),
     (r"^Thêm host hoặc hạ overcommit mục tiêu$", "Bổ sung host hoặc giảm tỷ lệ chia sẻ tài nguyên"),
     (r"^Cân nhắc dùng chung thay vì mua mới$", "Có thể triển khai trên hạ tầng sẵn có nếu ưu tiên tiết kiệm chi phí"),
@@ -182,7 +182,7 @@ def _existing_table(existing: List[Dict[str, Any]], policy_txt: str, highlight: 
     return f"""<table>
       <thead><tr><th>Cluster hiện hữu</th><th>CPU % ngưỡng (trước → sau)</th><th>RAM % ngưỡng (trước → sau)</th><th>Khi mất 1 host (CPU / RAM)</th>{'<th>Dư địa còn lại ~VM</th>' if show_spare else ''}<th>Kết luận</th></tr></thead>
       <tbody>{rows}</tbody></table>
-      <div class="small-note">Giả định đưa toàn bộ nhu cầu (sau tăng trưởng) vào từng cluster; % tính theo ngưỡng overcommit của chính sách hiện hành{(' (' + esc(policy_txt) + ')') if policy_txt else ''}.{' Dư địa còn lại: số VM cỡ trung bình của dự án còn thêm được tới 80% ngưỡng.' if show_spare else ''}</div>"""
+      <div class="small-note">Giả định đưa toàn bộ nhu cầu (sau tăng trưởng) vào từng cluster; % tính theo ngưỡng overcommit (mức chia sẻ: vCPU hoặc GB RAM cấp ra trên mỗi đơn vị tài nguyên vật lý) của chính sách hiện hành; cột “Khi mất 1 host” lấy theo năng lực khả dụng của host còn lại{(' (' + esc(policy_txt) + ')') if policy_txt else ''}.{' Dư địa còn lại: số VM cỡ trung bình của dự án còn thêm được tới 80% ngưỡng.' if show_spare else ''}</div>"""
 
 
 def _reuse_summary_box(result: Dict[str, Any], best: Optional[Dict[str, Any]], existing: List[Dict[str, Any]],

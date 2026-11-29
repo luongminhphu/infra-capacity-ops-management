@@ -59,6 +59,19 @@ def _scope(best: Dict[str, Any]) -> Optional[str]:
     return f"Chỉ license {c['years']} năm" if c["hardware"] is None else f"Chỉ phần cứng {c['years']} năm"
 
 
+def _basis_label(result: Dict[str, Any], best: Dict[str, Any]) -> str:
+    return {"tco": f"TCO {best['advisory']['costs']['years']} năm", "budget": "chi phí phần cứng",
+            "cores": f"số {best['advisory']['license']['unit']} license"}[result["costBasis"]]
+
+
+def ranking_rule(result: Dict[str, Any], best: Dict[str, Any]) -> str:
+    """The order the engine ranks the options in (`sizing._rank_key`), as the reports print it."""
+    label = _basis_label(result, best)
+    return "Thứ tự chọn: " + (f"{label} thấp nhất → ít host nhất → không sát ngưỡng → điểm tổng hợp cao nhất."
+                              if result["params"].get("optimize_for") == "cost"
+                              else f"ít host nhất → không sát ngưỡng → {label} thấp nhất → điểm tổng hợp cao nhất.")
+
+
 def _options(result: Dict[str, Any], rows: List[Dict[str, Any]], best: Dict[str, Any]) -> Dict[str, Any]:
     cands = [r for r in rows if not r.get("suggested") and r["hostsTotal"]]
     basis = result["costBasis"]
@@ -75,21 +88,17 @@ def _options(result: Dict[str, Any], rows: List[Dict[str, Any]], best: Dict[str,
     cols = [_column(r, roles[id(r)]) for r in cands if id(r) in roles]
     cols.sort(key=lambda c: "recommended" not in c["roles"])
     unit = best["advisory"]["license"]["unit"]
-    basis_label = {"tco": f"TCO {best['advisory']['costs']['years']} năm", "budget": "chi phí phần cứng", "cores": f"số {unit} license"}[basis]
-    rule = ("Thứ tự chọn: " + (f"{basis_label} thấp nhất → ít host nhất → không sát ngưỡng → điểm tổng hợp cao nhất."
-            if result["params"].get("optimize_for") == "cost"
-            else f"ít host nhất → không sát ngưỡng → {basis_label} thấp nhất → điểm tổng hợp cao nhất."))
     note = None
     if sel.get("manual"):
         note = f"Phương án được chọn theo yêu cầu: {best['profile']['name']}, {vn_num(best['hostsTotal'])} host"
         if sel.get("changedHosts"):
             note += f" (tính toán {vn_num(sel['hostsComputed'])} host, thêm dư địa)"
-    return {"columns": cols, "basis": basis, "basisLabel": basis_label, "cheapestShown": cheap is not None,
+    return {"columns": cols, "basis": basis, "basisLabel": _basis_label(result, best), "cheapestShown": cheap is not None,
             "basisNote": result.get("costBasisNote") or ("" if basis != "cores" else "Chưa có giá phần cứng — so theo số host và license."),
-            "rule": rule, "why": result["recommendation"].get("why") or "", "selectionNote": note, "licenseUnit": unit}
+            "rule": ranking_rule(result, best), "why": result["recommendation"].get("why") or "", "selectionNote": note, "licenseUnit": unit}
 
 
-def _waterfall(demand: Dict[str, Any], params: Dict[str, Any], best: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def waterfall(demand: Dict[str, Any], params: Dict[str, Any], best: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Host units, in the order the engine computes them (size_profile): demand -> growth -> safety zone -> round up ->
     + redundancy -> `min_hosts` floor -> forced count. The resource with the larger raw need is the one shown."""
     calc = best["calc"]
@@ -119,6 +128,15 @@ def _waterfall(demand: Dict[str, Any], params: Dict[str, Any], best: Dict[str, A
     if best["hostsTotal"] != total:
         steps.append({"key": "override", "label": "Người lập chọn thêm host", "value": best["hostsTotal"]})
     return {"resource": res, "unit": "host", "steps": steps, "cpuHostsRaw": cpu_raw, "ramHostsRaw": ram_raw, "hosts": best["hostsTotal"]}
+
+
+STEP_LABEL = {"demand": "Nhu cầu hiện tại", "round": "Làm tròn lên", "override": "Người lập thêm"}
+
+
+def chart_steps(w: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Bars of `svg_waterfall` for `waterfall()`: short labels, then the installed total."""
+    steps = [{**s, "label": STEP_LABEL.get(s["key"], s["label"].split(" (")[0].replace(" khi mất host", ""))} for s in w["steps"]]
+    return steps + [{"key": "total", "label": "Lắp đặt", "value": w["hosts"]}]
 
 
 def _first_worse(sens: Dict[str, Any], name: str, direction: str, base: int):
@@ -269,7 +287,7 @@ def sizing_brief(result: Dict[str, Any], vms=None) -> Dict[str, Any]:
         return {"empty": True, "conclusion": {"sentence": rec["headline"], "level": "na", "noFit": False, "cards": []}}
     best, a = rows[idx], result["analysis"]
     proj, sens = a.get("projection"), a.get("sensitivity") or {}
-    out = {"empty": False, "conclusion": _conclusion(result, best), "waterfall": _waterfall(result["demand"], result["params"], best),
+    out = {"empty": False, "conclusion": _conclusion(result, best), "waterfall": waterfall(result["demand"], result["params"], best),
            "costScope": _scope(best), "options": _options(result, rows, best), "assumptions": _assumptions(result["params"], a, best),
            "optimizations": _optimizations(result, rows, best), "groups": _groups(a, vms),
            "growth": {"installed": proj["installed"], "expandYear": proj["expandYear"], "annualGrowthPct": proj["annualGrowthPct"],

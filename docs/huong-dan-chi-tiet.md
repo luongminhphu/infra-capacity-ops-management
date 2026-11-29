@@ -356,7 +356,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | Capacity | Báo cáo Vận hành / Kỹ thuật (PDF), danh sách host & VM (Excel), dữ liệu tổng hợp (CSV) |
 | **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sự cố & SLA tháng** (PDF + Excel; chọn tháng), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Thu hồi tài nguyên** (Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
-| Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), Sizing (PDF đầy đủ / rút gọn, Excel, mẫu nhập) |
+| Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), Sizing (PDF đầy đủ / bản đề xuất 2–4 trang, Excel, mẫu nhập) |
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới) |
 | Backup & DR | Báo cáo Backup Điều hành + Kỹ thuật (PDF), thống kê backup (Excel), Khôi phục & DR (PDF + Excel), **Mô phỏng sự cố** (PDF + Excel; nút *Mở trang* tới Quy hoạch → Mô phỏng sự cố) |
 | **Bằng chứng ISO 27001** (chỉ admin) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói |
@@ -503,8 +503,8 @@ team Infra cần đề xuất số lượng và cấu hình máy chủ vật lý
 - **Kết quả** (`POST /api/sizing/calc`, logic trong `backend/app/sizing.py`): với mỗi cấu hình — số host
   theo CPU, theo RAM, +dự phòng → tổng host; ràng buộc chính; tổng cores/RAM; overcommit CPU/RAM sau khi
   lắp; % năng lực khi mất đúng số host dự phòng (đạt N+x hay chưa); số VM cỡ trung bình của dự án còn
-  thêm được; ngân sách ước tính nếu có đơn giá. Phương án **Đề xuất** = ít host nhất → ngân sách thấp nhất
-  → hiệu suất dùng cao nhất. Ô số liệu nêu nhu cầu trước/sau tăng trưởng và **dung lượng SAN cần cấp**
+  thêm được; ngân sách ước tính nếu có đơn giá. Phương án **Đề xuất** = ít host nhất → không sát ngưỡng → chi phí thấp nhất
+  (khi so được) → điểm tổng hợp cao nhất. Ô số liệu nêu nhu cầu trước/sau tăng trưởng và **dung lượng SAN cần cấp**
   (đã gồm overhead). Khối **Hạ tầng hiện hữu có hấp thụ được không?** đưa toàn bộ nhu cầu vào từng
   cluster đang có (dữ liệu vCenter hiện tại), tính % ngưỡng trước → sau và N+1, kết luận có thể chưa
   cần mua host hay bắt buộc bổ sung. Ô **Cluster đích** ngay trong khối này: chọn một cluster thì dòng đó được tô và kết luận nêu riêng cluster
@@ -548,8 +548,8 @@ team Infra cần đề xuất số lượng và cấu hình máy chủ vật lý
   ≤ 2MB) để dùng logo khác cho PDF và Excel (`logoDataUrl`); không chọn hoặc bấm *Dùng logo mặc định* → dùng logo trong
   Cài đặt báo cáo. Logo đã chọn được nhớ trên trình duyệt. Excel không nhúng được SVG.
 - **Giọng văn báo cáo đầy đủ**: viết theo góc nhìn đơn vị tư vấn tích hợp giải pháp (SI) gửi khách hàng — "chúng tôi
-  khuyến nghị / triển khai", "Quý khách phê duyệt", hạn chế thuật ngữ và giải thích ngắn khi cần. Báo cáo tư vấn
-  rút gọn (`detail=brief`) dùng cùng văn phong.
+  khuyến nghị / triển khai", "Quý khách phê duyệt", hạn chế thuật ngữ và giải thích ngắn khi cần. Bản đề xuất
+  (`detail=brief`) dùng cùng văn phong.
 - **Báo cáo đầy đủ** (mặc định, `detail=full`, `backend/app/report_sizing_full.py`): trang bìa (thông tin tài liệu — khách hàng,
   đầu mối, dự án, mã tài liệu, phiên bản, ngày lập, người lập, người duyệt — mục lục có số trang, lịch sử phiên bản, ký duyệt), rồi
   1 Tóm tắt (một bộ KPI duy nhất, lý do chọn phương án) · 2 Phạm vi & dữ liệu đầu vào (nguồn, ngày nhận, trong/ngoài phạm vi, quy ước) ·
@@ -593,13 +593,20 @@ team Infra cần đề xuất số lượng và cấu hình máy chủ vật lý
 - **Hướng tới dịch vụ độc lập**: `sizing.py` + `sizing_advisory.py` là Python thuần (không DB, không I/O),
   `report_sizing*.py` chỉ cần WeasyPrint — có thể tách thành micro-service/CLI riêng cho đối tác, khách hàng
   mà giữ nguyên API (`/calc`, `/pdf`, `/export`). Test: `cd backend && python -m pytest tests`.
-- **Báo cáo tư vấn rút gọn** (`POST /api/sizing/pdf` với `detail=brief`, cùng template `report_sizing_full.py` ở chế độ
-  `compact`): cùng định dạng trang với báo cáo đầy đủ (header / footer, lề, số kiểu Việt Nam, thuật ngữ theo nền tảng), trang 1 là khối
-  tiêu đề + thông tin tài liệu thay cho trang bìa; gồm Tóm tắt, So sánh phương án (bảng), **Cấu hình đề xuất & BOM cơ bản** (thông số
-  chính, BOM sơ bộ và **Kết luận BOM**: tổng CPU / core / RAM, ổ dữ liệu, cổng mạng, license, bảo hành, mức đáp ứng khi mất host,
-  TCO ước tính), Chi phí & TCO (bảng), Rủi ro & khuyến nghị chính (nghiêm trọng / cảnh báo), Giả định chính và Phụ lục danh sách VM.
-  Bật/tắt mục trong khung Tuỳ chỉnh báo cáo áp dụng cho cả hai bản. Tên file kết thúc bằng `_rut_gon`. Kết luận BOM cũng có trong
-  báo cáo đầy đủ.
+- **Bản đề xuất** (`POST /api/sizing/pdf` với `detail=brief`, `backend/app/report_sizing_brief.py`, số liệu từ `sizing_brief.py`; tên file
+  kết thúc bằng `_rut_gon`): 2–4 trang A4 để duyệt, mọi trang dùng từ 85 % vùng in trở lên — nội dung ít thì dồn về 2 trang và giãn khối, không
+  để trang cuối nửa trống. Thứ tự: đầu trang + **kết luận một câu** (mức, lý do chọn, ghi chú của người lập) + thẻ số · **Từ nhu cầu tới số
+  host** (nhu cầu → tăng trưởng → vùng an toàn → làm tròn → dự phòng → lắp đặt, cùng đơn vị host) · **Kiến trúc đề xuất** ·
+  **So sánh phương án** (đề xuất / rẻ nhất / ít license nhất, cách chọn, cơ sở so sánh) · **Giả định chính** (kèm “nếu sai thì”, chỉ ba giả định
+  có thử độ nhạy) · **Đề xuất tối ưu** (thẻ có số: giảm license, thêm RAM, phương án rẻ hơn) · **Mở rộng theo năm** · **Rủi ro cần lưu ý** ·
+  **Kế hoạch triển khai** · **Nhu cầu theo nhóm VM**. Chế độ tận dụng hiện hữu thêm bảng cụm (tối đa 6 cụm; mức “khi mất 1 host” suy từ % đã lưu,
+  không theo cờ `n1Ok` của trình duyệt); VM không vừa một host có trang riêng “VM không vừa một host / Hướng xử lý”. Chỉ nhận ghi chú, câu kết luận
+  và nhận định tự thêm của khung Tuỳ chỉnh báo cáo; công tắc mục chỉ áp dụng cho bản đầy đủ. Bản đầy đủ (bìa, mục lục, 9 mục, phụ lục) giữ nguyên
+  cấu trúc đã mô tả ở trên; phụ lục không ngắt trang cứng nên các trang trước vẫn đầy; sơ đồ “Từ yêu cầu đến số host lắp đặt” dùng cùng các
+  bước và đơn vị host như bản đề xuất.
+- **Xếp hạng khi thiếu giá**: TCO chỉ so được khi mọi phương án có cùng thành phần chi phí. Thiếu giá phần cứng ở một phương án thì xếp theo số host
+  / số core license, lý do hiện dưới khuyến nghị (web, PDF), và báo cáo không gọi phương án nào “rẻ nhất”. Thứ tự in trong báo cáo là thứ tự
+  thật của bộ tính (`sizing_brief.ranking_rule`): ít host → không sát ngưỡng → chi phí → điểm tổng hợp; chọn tối ưu theo chi phí thì chi phí đứng đầu.
 
 #### Kịch bản đã lưu (Sizing)
 

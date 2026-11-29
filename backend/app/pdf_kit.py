@@ -4,6 +4,9 @@ internals; report_pdf.py keeps the capacity reports themselves and implements th
 
 Public names drop the leading underscore (base_css, now_str, stat_tiles_html…); the underscored
 names stay importable during the move."""
+from typing import Callable, List, NamedTuple, Optional, Tuple
+
+from .shared.levels import LEVEL_TEXT
 from .report_pdf import (  # noqa: F401
     _fmt_short_date,
     AI_BOX,
@@ -62,7 +65,6 @@ def name_ip_cell(name, ip=None) -> str:
 
 def level_pill(level: str) -> str:
     """Status mark of one of the four levels (shared/levels.py)."""
-    from .shared.levels import LEVEL_TEXT
     return status_pill({"text": LEVEL_TEXT.get(level, "NA"), "cls": level if level in LEVEL_TEXT else "na"})
 
 
@@ -81,3 +83,39 @@ def bar_rows_html(rows, row_mm: float = 9, color: str = "") -> str:
             f'<div style="height:4.5mm;width:{w:.1f}%;background:{fill};border-radius:2mm"></div></div></td>'
             f'<td style="width:16%;padding-left:3mm;text-align:right;vertical-align:middle;white-space:nowrap"><b>{esc(text)}</b></td></tr>')
     return f'<table style="width:100%;border-collapse:collapse;margin-top:2mm">{"".join(out)}</table>'
+
+
+# ---- shared layout helpers (planned-in-mm sheets: Backup / Sizing Executive reports) ----
+class Block(NamedTuple):
+    nat: float                                  # natural height, mm (estimate)
+    cap: float                                  # most it may grow, mm
+    draw: Callable[[float], str]                # html given the extra height it was granted
+    pages: Tuple[int, ...] = (1, 2, 3)          # sheets it may stand on (pool blocks)
+    eager: bool = False                         # joins the sheet whenever it fits (otherwise only when the caps leave room)
+    build: Optional[Callable[[int], Optional["Block"]]] = None     # a sheet-3 block that must be there: rebuilt with fewer rows (B-C11)
+    limit: int = 0                              # rows `build` was called with
+    spare: bool = False                         # last resort: joins only a sheet that would stay under ~85 % without it
+
+
+def glyph_word(cls: str) -> str:
+    """Level glyph + its word (ok / warn / bad / crit)."""
+    from .report_pdf import _level_glyph
+    return f'{_level_glyph(cls, 9)} <span style="font-size:7px;font-weight:600">{esc(LEVEL_TEXT.get(cls, ""))}</span>'
+
+
+def pad_cell(extra_mm: float, n: int) -> str:
+    """Row padding that shares `extra_mm` of height out over `n` rows."""
+    return f' style="padding-top:{extra_mm / max(n, 1) / 2 + 1.1:.2f}mm;padding-bottom:{extra_mm / max(n, 1) / 2 + 1.1:.2f}mm"'
+
+
+def table_html(head: List[str], rows: List[List[str]], extra_mm: float = 0.0, widths: Optional[List[str]] = None,
+               num_cols: Tuple[int, ...] = ()) -> str:
+    td = pad_cell(extra_mm, len(rows))
+    ths = "".join(f'<th{f" style=width:{widths[i]}" if widths else ""}>{h}</th>' for i, h in enumerate(head))
+    trs = "".join("<tr>" + "".join(f'<td{td}{" class=n" if i in num_cols else ""}>{c}</td>' for i, c in enumerate(r)) + "</tr>" for r in rows)
+    return f'<table{" style=table-layout:fixed" if widths else ""}><thead><tr>{ths}</tr></thead><tbody>{trs}</tbody></table>'
+
+
+def lines(text: str, per_line: int) -> int:
+    """Lines a name takes in a column `per_line` characters wide (long names wrap anywhere, B-C15)."""
+    return max(1, -(-len(text or "") // per_line))

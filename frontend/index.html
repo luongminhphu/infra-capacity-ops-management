@@ -515,7 +515,7 @@
                   <div class="finding-filter-panel planning-panel sz-pdf-panel">
                     <div class="planning-panel-title">Mức chi tiết</div>
                     <label class="sz-radio"><input type="radio" name="szPdfDetail" value="full" checked> <span><b>Báo cáo tư vấn đầy đủ</b> <span class="muted-sub">(mặc định)</span><br><span class="muted-sub">Trang bìa, mục lục, phân tích workload, so sánh đa tiêu chí, thiết kế chi tiết, độ nhạy, dự báo, TCO, rủi ro &amp; lộ trình — kèm biểu đồ.</span></span></label>
-                    <label class="sz-radio"><input type="radio" name="szPdfDetail" value="brief"> <span><b>Báo cáo tư vấn rút gọn</b><br><span class="muted-sub">3–4 trang, cùng định dạng báo cáo đầy đủ: tóm tắt, so sánh phương án, cấu hình &amp; BOM cơ bản (kèm kết luận BOM), TCO, rủi ro chính, giả định.</span></span></label>
+                    <label class="sz-radio"><input type="radio" name="szPdfDetail" value="brief"> <span><b>Bản đề xuất</b><br><span class="muted-sub">2–4 trang để duyệt: kết luận một câu, từ nhu cầu tới số host, kiến trúc, so sánh phương án, giả định, đề xuất tối ưu, mở rộng theo năm, rủi ro chính và kế hoạch.</span></span></label>
                     <div class="planning-panel-title">Nội dung đề xuất</div>
                     <label class="sz-radio"><input type="radio" name="szPdfMode" value="new" checked> <span><b>Trang bị mới server</b> <span class="muted-sub">(mặc định)</span><br><span class="muted-sub">Số host vật lý cần mua theo từng cấu hình ứng viên, ngân sách ước tính.</span></span></label>
                     <label class="sz-radio"><input type="radio" name="szPdfMode" value="reuse"> <span><b>Tận dụng server hiện hữu</b><br><span class="muted-sub">Đặt dự án lên cluster đang có: CPU/RAM sau tiếp nhận, N+1, dư địa còn lại, chi phí tránh được.</span></span></label>
@@ -914,7 +914,7 @@
                 </article>
                 <article class="report-card">
                   <div class="report-card-body"><div class="report-card-title">Đề xuất cấu hình máy chủ (Sizing)</div>
-                    <p class="report-card-desc">Báo cáo tư vấn đầy đủ hoặc rút gọn và Excel dạng dashboard từ lần sizing gần nhất.</p>
+                    <p class="report-card-desc">Hai bản PDF từ lần sizing gần nhất: bản đề xuất 2–4 trang để duyệt, bản đầy đủ có bìa, mục lục và phân tích chi tiết; kèm Excel dạng dashboard.</p>
                     <p class="rpt-state" id="rptSizingState">—</p></div>
                   <details class="rpt-opts"><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
                     <label class="field"><span>Hướng đề xuất (PDF)</span><select data-opt="sizing.mode"><option value="new">Đầu tư máy chủ mới</option><option value="reuse">Tận dụng cluster hiện có</option></select></label>
@@ -922,7 +922,7 @@
                   </details>
                   <div class="report-card-actions">
                     <button class="btn btn-secondary btn-sm" type="button" data-report="sizing-full"><i data-lucide="file-text"></i>PDF đầy đủ</button>
-                    <button class="btn btn-secondary btn-sm" type="button" data-report="sizing-brief"><i data-lucide="file-text"></i>PDF rút gọn</button>
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="sizing-brief"><i data-lucide="file-text"></i>PDF bản đề xuất</button>
                     <button class="btn btn-secondary btn-sm" type="button" data-report="sizing-xlsx"><i data-lucide="sheet"></i>Excel</button>
                     <button class="btn btn-ghost btn-sm" type="button" data-nav-link="sizing">Mở Sizing</button>
                   </div>

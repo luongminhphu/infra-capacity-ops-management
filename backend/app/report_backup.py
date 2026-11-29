@@ -7,10 +7,10 @@ text and numbers from `backup.brief.backup_brief`):
 Same page format and visual language as the capacity reports (_base_css / _exec_visual_css, inline SVG charts, A4 portrait)."""
 import math
 import re
-from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from .pdf_kit import (AI_BOX, COLORS, STATUS_COLOR, _base_css, _exec_visual_css, _now_str, esc, html_to_pdf_bytes, status_pill,
-                      svg_donut, svg_line_chart)
+from .pdf_kit import (AI_BOX, COLORS, STATUS_COLOR, Block, _base_css, _exec_visual_css, _now_str, esc, glyph_word, html_to_pdf_bytes, lines,
+                      pad_cell, status_pill, svg_donut, svg_line_chart, table_html)
 from .report_pdf import (SHEET_MM, _SAFE_MM, _SEC_MM, _ai_box_mm, _card_mm, _exec_compact_css, _exec_tiles_html, _scaled, _share,
                          _svg_mm, _tile, proposal_card_html, svg_as_is_to_be)
 from .backup.brief import NO_CATALOG_TEXT, NO_DR_TEXT, NO_SYSTEMS_TEXT, NO_VM_TEXT, backup_brief, ratio_level
@@ -352,17 +352,6 @@ def _findings(r: Dict[str, Any]) -> str:
 # Layout follows `report_pdf.render_executive_html`: each sheet is planned in mm (estimates below), the room it has left is shared out as
 # extra height of its blocks (`_share`), and a block of another sheet moves up when the caps cannot take the rest (`_compose`).
 # ---------------------------------------------------------------------------
-class _Block(NamedTuple):
-    nat: float                                  # natural height, mm (estimate)
-    cap: float                                  # most it may grow, mm
-    draw: Callable[[float], str]                # html given the extra height it was granted
-    pages: Tuple[int, ...] = (1, 2, 3)          # sheets it may stand on (pool blocks)
-    eager: bool = False                         # joins the sheet whenever it fits (otherwise only when the caps leave room)
-    build: Optional[Callable[[int], Optional["_Block"]]] = None     # a sheet-3 block that must be there: rebuilt with fewer rows (B-C11)
-    limit: int = 0                              # rows `build` was called with
-    spare: bool = False                         # last resort: joins only a sheet that would stay under ~85 % without it
-
-
 _TOL_MM = 6.0
 _SPARE_FRAC = 0.15
 _ROW_MM = 6.4                                   # a one-line table / bar row
@@ -409,33 +398,10 @@ def _lv(level: Optional[str]) -> Dict[str, str]:
     return {"text": LEVEL_TEXT.get(cls, _NA_TEXT), "cls": cls}
 
 
-def _glyph_word(cls: str) -> str:
-    from .report_pdf import _level_glyph
-    return f'{_level_glyph(cls, 9)} <span style="font-size:7px;font-weight:600">{esc(LEVEL_TEXT.get(cls, ""))}</span>'
-
-
-def _pad_cell(extra_mm: float, n: int) -> str:
-    """Row padding that shares `extra_mm` of height out over `n` rows."""
-    return f' style="padding-top:{extra_mm / max(n, 1) / 2 + 1.1:.2f}mm;padding-bottom:{extra_mm / max(n, 1) / 2 + 1.1:.2f}mm"'
-
-
-def _table_html(head: List[str], rows: List[List[str]], extra_mm: float = 0.0, widths: Optional[List[str]] = None,
-                num_cols: Tuple[int, ...] = ()) -> str:
-    td = _pad_cell(extra_mm, len(rows))
-    ths = "".join(f'<th{f" style=width:{widths[i]}" if widths else ""}>{h}</th>' for i, h in enumerate(head))
-    trs = "".join("<tr>" + "".join(f'<td{td}{" class=n" if i in num_cols else ""}>{c}</td>' for i, c in enumerate(r)) + "</tr>" for r in rows)
-    return f'<table{" style=table-layout:fixed" if widths else ""}><thead><tr>{ths}</tr></thead><tbody>{trs}</tbody></table>'
-
-
-def _lines(text: str, per_line: int) -> int:
-    """Lines a name takes in a column `per_line` characters wide (long names wrap anywhere, B-C15)."""
-    return max(1, -(-len(text or "") // per_line))
-
-
 def _table_tile(title: str, head: List[str], rows: List[List[str]], extra_mm: float = 0.0, note: str = "",
                 widths: Optional[List[str]] = None, num_cols: Tuple[int, ...] = ()) -> str:
     return (f'<div class="section"><div class="section-title">{esc(title)}</div>'
-            f'{_table_html(head, rows, extra_mm, widths, num_cols)}{note}</div>')
+            f'{table_html(head, rows, extra_mm, widths, num_cols)}{note}</div>')
 
 
 def _bar_cell(pct: float, cls: str, marks: Tuple[float, ...] = ()) -> str:
@@ -448,12 +414,12 @@ def _bar_cell(pct: float, cls: str, marks: Tuple[float, ...] = ()) -> str:
 
 def _bar_rows(rows: List[Dict[str, Any]], extra_mm: float, marks: Tuple[float, ...] = (), cols: Tuple[str, str, str] = ("27%", "43%", "30%")) -> str:
     """Rows of name | bar | glyph + figure (`rows`: name, sub, pct, cls, text)."""
-    pad = _pad_cell(extra_mm, len(rows))[len(' style="'):-1]
+    pad = pad_cell(extra_mm, len(rows))[len(' style="'):-1]
     body = "".join(
         f'<tr><td style="width:{cols[0]};overflow-wrap:anywhere;{pad}"><b>{esc(r["name"])}</b>'
         + (f'<div class="small-note" style="margin:0">{esc(r["sub"])}</div>' if r.get("sub") else "") + "</td>"
         f'<td style="width:{cols[1]};{pad}">{_bar_cell(r["pct"], r["cls"], marks)}</td>'
-        f'<td style="width:{cols[2]};{pad}">{_glyph_word(r["cls"])}<div class="small-note" style="margin:0">{esc(r["text"])}</div></td></tr>' for r in rows)
+        f'<td style="width:{cols[2]};{pad}">{glyph_word(r["cls"])}<div class="small-note" style="margin:0">{esc(r["text"])}</div></td></tr>' for r in rows)
     return f'<table class="bar-rows"><tbody>{body}</tbody></table>'
 
 
@@ -536,7 +502,7 @@ def _system_row(s: Dict[str, Any]) -> List[str]:
             esc(backup) + (f'<div class="small-note" style="margin:0">{esc(", ".join(flags))}</div>' if flags else ""), _pill(LEVEL_TEXT[cls], cls)]
 
 
-def _systems_block(b: Dict[str, Any], max_rows: int, budget: Optional[float] = None) -> Tuple[_Block, bool]:
+def _systems_block(b: Dict[str, Any], max_rows: int, budget: Optional[float] = None) -> Tuple[Block, bool]:
     """Systems of level 1-2 on sheet 1 and whether rows were cut. Rows shrink from `max_rows` until the block fits `budget` mm (long
     names take several lines), the rest is pointed to the Technical report."""
     s = b["systems"]
@@ -544,7 +510,7 @@ def _systems_block(b: Dict[str, Any], max_rows: int, budget: Optional[float] = N
     defs = '<div class="small-note">RPO: mất tối đa bao nhiêu giờ dữ liệu. Bản WORM: không xoá hoặc sửa được, chống mã độc tống tiền.</div>'
     if not s["items"]:
         msg = f'<div style="font-size:9.4px;padding:4px 0">{esc(s["empty"] or "")}</div>'
-        return _Block(_SEC_MM + 14, 70.0, lambda x: _tile(title, msg, x, "", defs)), False
+        return Block(_SEC_MM + 14, 70.0, lambda x: _tile(title, msg, x, "", defs)), False
     ok = [i for i in s["items"] if i["rpoOk"] and i["worm"] and i["drillOk"] and i["level"] == "ok"]
     unsafe = [i for i in s["items"] if i not in ok]
     fig_nat = _svg_mm(_svg_system_bars(s["counts"]))
@@ -555,8 +521,8 @@ def _systems_block(b: Dict[str, Any], max_rows: int, budget: Optional[float] = N
         if ok:
             names = ", ".join(i["name"] for i in ok[:3]) + (f" và {len(ok) - 3} hệ thống khác" if len(ok) > 3 else "")
             rest.append(f"{len(ok)} hệ thống đạt đủ RPO, bản WORM và diễn tập: {names}.")
-        rows_mm = 6 + sum(9.0 + 3.6 * (_lines(i["name"], 24) - 1) for i in shown)
-        return shown, rest, _SEC_MM + fig_nat + 4 + rows_mm + 3 + 3.6 * (1 + sum(_lines(t, 110) for t in rest))
+        rows_mm = 6 + sum(9.0 + 3.6 * (lines(i["name"], 24) - 1) for i in shown)
+        return shown, rest, _SEC_MM + fig_nat + 4 + rows_mm + 3 + 3.6 * (1 + sum(lines(t, 110) for t in rest))
 
     k = min(max_rows, len(unsafe))
     while k > 1 and budget is not None and plan(k)[2] > budget:
@@ -567,11 +533,11 @@ def _systems_block(b: Dict[str, Any], max_rows: int, budget: Optional[float] = N
 
     def draw(x: float) -> str:
         fig, left = _scaled(lambda w: _svg_system_bars(s["counts"], w), x * 0.4, 1.3)
-        table = _table_html(["Hệ thống", "Bản backup", "Mức"], rows, left + x * 0.6, ["26%", "50%", "24%"]) if rows else ""
+        table = table_html(["Hệ thống", "Bản backup", "Mức"], rows, left + x * 0.6, ["26%", "50%", "24%"]) if rows else ""
         return (f'<div class="section"><div class="section-title">{esc(title)}</div>'
                 f'<div class="section-sub">Mỗi thanh đếm số hệ thống, không cộng dồn.</div><div class="panel">{fig}</div>'
                 f'<div style="margin-top:5px">{table}</div>{note}</div>')
-    return _Block(nat, 60.0, draw), len(unsafe) > len(shown)
+    return Block(nat, 60.0, draw), len(unsafe) > len(shown)
 
 
 def _brief_html(b: Dict[str, Any]) -> str:
@@ -582,7 +548,7 @@ def _brief_html(b: Dict[str, Any]) -> str:
             f'<div class="exec-brief-headline">{esc(b["headline"])}</div><div class="exec-brief-decision">{esc(b["decisionLine"])}</div></div>')
 
 
-def _head_block(b: Dict[str, Any], scope_label: str, days: int, generated: str, logo: str, tiles: str) -> _Block:
+def _head_block(b: Dict[str, Any], scope_label: str, days: int, generated: str, logo: str, tiles: str) -> Block:
     notes = [t for t in b["emptyReasons"] if t != b["systems"]["empty"] and t.rstrip(".") not in b["headline"]]
     extra = "".join(f'<div class="small-note">{esc(t)}</div>' for t in notes)
     mm = 43.0 + 3.6 * -(-len(b["decisionLine"]) // 125) + (5.0 if len(b["headline"]) > 78 else 0) + 3.6 * len(notes)
@@ -590,7 +556,7 @@ def _head_block(b: Dict[str, Any], scope_label: str, days: int, generated: str, 
     <div><div class="cover-title">Báo cáo Backup — Điều hành</div>
     <div class="cover-sub">Tóm tắt cho lãnh đạo · {esc(scope_label)} · {days} ngày · {esc(generated.split(' ')[-1])}</div></div>{logo}
   </div>{_brief_html(b)}{tiles}{extra}"""
-    return _Block(mm, 0.0, lambda x: html)
+    return Block(mm, 0.0, lambda x: html)
 
 
 def _tiles(b: Dict[str, Any]) -> str:
@@ -603,11 +569,11 @@ def _tiles(b: Dict[str, Any]) -> str:
     return _exec_tiles_html(tiles)
 
 
-def _vm_block(b: Dict[str, Any]) -> _Block:
+def _vm_block(b: Dict[str, Any]) -> Block:
     v, title = b["vmFigure"], "VM được bảo vệ thế nào"
     if v["total"] is None:
         msg = f'<div style="font-size:9.4px;padding:4px 0">{esc(NO_VM_TEXT)}</div>'
-        return _Block(_SEC_MM + 12, 40.0, lambda x: _tile(title, msg, x))
+        return Block(_SEC_MM + 12, 40.0, lambda x: _tile(title, msg, x))
     level = b["stats"][0]["level"] or "ok"
     line = (f'<div class="small-note">{vn(v["noSystem"], 0)} VM chưa thuộc hệ thống nào — chưa biết mức quan trọng.</div>' if v.get("noSystem") else "")
     note = '<div class="small-note">Chỉ tính VM đang chạy trong phạm vi cần backup.</div>' + line
@@ -616,17 +582,17 @@ def _vm_block(b: Dict[str, Any]) -> _Block:
     def draw(x: float) -> str:
         fig, left = _scaled(lambda w: _svg_flow(v, level, w), x, 1.35)
         return _tile(title, fig, left, "", note)
-    return _Block(nat, 40.0, draw)
+    return Block(nat, 40.0, draw)
 
 
-def _copy_block(b: Dict[str, Any], days: int) -> Optional[_Block]:
+def _copy_block(b: Dict[str, Any], days: int) -> Optional[Block]:
     r = b["copyRate"]
     if r is None:
         return None
     html = (f'<div class="panel" style="margin-top:7px"><b>{vn(r, 0)}%</b> job sao chép sang kho dự phòng thành công ({days} ngày qua{", " + b["scopeAllLabel"] if b["scopeAllLabel"] else ""}).'
             f'<div style="height:5px;background:{COLORS["track_bg"]};border-radius:3px;margin-top:3px">'
             f'<div style="width:{min(100.0, r):.1f}%;height:5px;background:{COLORS["series1"]};border-radius:3px"></div></div></div>')
-    return _Block(13.0, 0.0, lambda x: html)
+    return Block(13.0, 0.0, lambda x: html)
 
 
 def _trend_floor(values: List[float], target: float) -> float:
@@ -634,7 +600,7 @@ def _trend_floor(values: List[float], target: float) -> float:
     return max(0.0, math.floor((min(min(values), target) - 10) / 10.0) * 10.0)
 
 
-def _trend_block(b: Dict[str, Any], rep: Dict[str, Any]) -> Optional[_Block]:
+def _trend_block(b: Dict[str, Any], rep: Dict[str, Any]) -> Optional[Block]:
     t = b["trend"]
     if len(t) < 3:
         return None
@@ -642,13 +608,13 @@ def _trend_block(b: Dict[str, Any], rep: Dict[str, Any]) -> Optional[_Block]:
     series = [{"name": "Tỷ lệ thành công", "color": COLORS["series1"], "values": [x["pct"] for x in t]}]
     dates = [x["date"] for x in t]
     note = f'<div class="small-note">Vạch nét đứt: mục tiêu {vn(target, 0)}%.</div>'
-    return _Block(_SEC_MM + 27 + 4 + 3.6, 45.0, lambda x: _tile(
+    return Block(_SEC_MM + 27 + 4 + 3.6, 45.0, lambda x: _tile(
         "Tỷ lệ job thành công theo ngày" + _scope_tag(b, True), svg_line_chart(dates, series, width=640, height=int(100 + x / 0.2646), threshold=target,
                                                        threshold_label="Mục tiêu", unit="%", y_min=_trend_floor(series[0]["values"], target), y_max=100.0,
                                                        label_left=True), 0.0, "", note), (1, 3), True)
 
 
-def _cluster_block(b: Dict[str, Any], limit: int = 10) -> Optional[_Block]:
+def _cluster_block(b: Dict[str, Any], limit: int = 10) -> Optional[Block]:
     cl = b["details"]["byCluster"]
     if not cl:
         return None
@@ -657,7 +623,7 @@ def _cluster_block(b: Dict[str, Any], limit: int = 10) -> Optional[_Block]:
              "cls": "ok" if not c["unprotected"] else "bad" if (c["pct"] or 0) < 80 else "warn",
              "text": f'{vn(c["pct"], 0)}% · {vn(c["unprotected"], 0)} VM chưa có backup'} for c in shown]
     more = f'<div class="small-note">Còn {len(cl) - len(shown)} cụm ở bản Kỹ thuật.</div>' if len(cl) > limit else ""
-    return _Block(_SEC_MM + 7 + sum(8.0 + 3.6 * (_lines(r["name"], 24) - 1) for r in rows) + 3.6 * bool(more), len(rows) * 10.0 + 6,
+    return Block(_SEC_MM + 7 + sum(8.0 + 3.6 * (lines(r["name"], 24) - 1) for r in rows) + 3.6 * bool(more), len(rows) * 10.0 + 6,
                   lambda x: _tile("Độ phủ theo cụm", _bar_rows(rows, x), 0.0, "Cụm có độ phủ thấp nhất đứng đầu.", more), (1, 2, 3))
 
 
@@ -665,21 +631,21 @@ def _scope_tag(b: Dict[str, Any], on: bool) -> str:
     return f' ({b["scopeAllLabel"]})' if on and b["scopeAllLabel"] else ""
 
 
-def _cause_block(b: Dict[str, Any], limit: int = 6) -> _Block:
+def _cause_block(b: Dict[str, Any], limit: int = 6) -> Block:
     d = b["details"]
     title = "Nguyên nhân lỗi" + _scope_tag(b, d["failuresScopeAll"])
     if not d["failures"]:
         msg = '<div style="font-size:9.4px;padding:4px 0">Không có job lỗi trong kỳ.</div>'
-        return _Block(_SEC_MM + 12, 6.0, lambda x: _tile(title, msg, x), (1, 2, 3))
+        return Block(_SEC_MM + 12, 6.0, lambda x: _tile(title, msg, x), (1, 2, 3))
     shown = d["failures"][:limit]
     rows = [[f'<b>{esc(f["cause"])}</b>', vn(f["count"], 0), vn(f["clients"], 0), esc(f["action"])] for f in shown]
     more = f'<div class="small-note">Còn {len(d["failures"]) - len(shown)} nhóm lỗi ở bản Kỹ thuật.</div>' if len(d["failures"]) > limit else ""
-    return _Block(_SEC_MM + 6 + len(rows) * 5.0 + 3.6 * bool(more), len(rows) * 8.0 + 20,
+    return Block(_SEC_MM + 6 + len(rows) * 5.0 + 3.6 * bool(more), len(rows) * 8.0 + 20,
                   lambda x: _table_tile(title, ["Nguyên nhân", "Lần lỗi", "Số máy", "Việc cần làm"], rows, x, note=more,
                                         widths=["28%", "11%", "11%", "50%"], num_cols=(1, 2)), (1, 2, 3))
 
 
-def _storage_block(b: Dict[str, Any], limit: int = 6) -> Optional[_Block]:
+def _storage_block(b: Dict[str, Any], limit: int = 6) -> Optional[Block]:
     d = b["details"]
     pools = [p for p in d["storage"] if p["usedPct"] is not None]
     if not pools:
@@ -694,31 +660,31 @@ def _storage_block(b: Dict[str, Any], limit: int = 6) -> Optional[_Block]:
     marks = tuple(m for m in (shown[0]["warnPct"], shown[0]["critPct"]) if m)
     note = ('<div class="small-note">Vạch đen: ngưỡng cảnh báo '
             f'{vn(shown[0]["warnPct"], 0)}% và ngưỡng nghiêm trọng {vn(shown[0]["critPct"], 0)}%.</div>')
-    return _Block(_SEC_MM + 7 + len(rows) * 6.2 + 3.6, len(rows) * 10.0 + 4, lambda x: _tile(
+    return Block(_SEC_MM + 7 + len(rows) * 6.2 + 3.6, len(rows) * 10.0 + 4, lambda x: _tile(
         "Kho lưu trữ backup" + _scope_tag(b, d["storageScopeAll"]), _bar_rows(rows, x, marks), 0.0, "", note), (1, 2, 3))
 
 
-def _task_block(b: Dict[str, Any], limit: int = 10) -> Optional[_Block]:
+def _task_block(b: Dict[str, Any], limit: int = 10) -> Optional[Block]:
     tasks = b["details"]["ownerTasks"]
     if not tasks:
         return None
     shown = tasks[:limit]
     rows = [[f'<b>{esc(t["name"])}</b>', esc(t.get("ip") or "—"), esc(t["task"])] for t in shown]
     more = f'<div class="small-note">Còn {len(tasks) - len(shown)} việc ở bản Kỹ thuật.</div>' if len(tasks) > len(shown) else ""
-    return _Block(_SEC_MM + 6 + sum(5.8 + 3.6 * (_lines(t["name"], 22) - 1) for t in shown) + 3.6 * (1 + bool(more)), len(rows) * 6.0 + 10, lambda x: _table_tile(
+    return Block(_SEC_MM + 6 + sum(5.8 + 3.6 * (lines(t["name"], 22) - 1) for t in shown) + 3.6 * (1 + bool(more)), len(rows) * 6.0 + 10, lambda x: _table_tile(
         "Việc của chủ hệ thống", ["VM / máy", "IP", "Việc cần làm"], rows, x,
         note='<div class="small-note">Chủ hệ thống xử lý, đội backup hỗ trợ.</div>' + more, widths=["36%", "20%", "44%"]), (1, 2, 3))
 
 
-def _must(fn: Callable[..., Optional[_Block]], b: Dict[str, Any], limit: int) -> Optional[_Block]:
+def _must(fn: Callable[..., Optional[Block]], b: Dict[str, Any], limit: int) -> Optional[Block]:
     """A block of sheet 3 that may not be dropped: remembers how to rebuild itself with fewer rows."""
     blk = fn(b, limit)
     return blk._replace(build=lambda n: fn(b, n), limit=limit) if blk else None
 
 
-def _place_must(pool: List[_Block], room: float) -> List[_Block]:
+def _place_must(pool: List[Block], room: float) -> List[Block]:
     """Sheet 3: every `must` block of the pool in priority order (pool order), each cut to the rows that fit the room left (B-C11)."""
-    out: List[_Block] = []
+    out: List[Block] = []
     for x in [y for y in pool if y.build]:
         pool.remove(x)
         blk, n = x, x.limit
@@ -731,13 +697,13 @@ def _place_must(pool: List[_Block], room: float) -> List[_Block]:
     return out
 
 
-def _gloss_block(coverage_days: int) -> _Block:
+def _gloss_block(coverage_days: int) -> Block:
     rows = [[f"<b>{esc(t)}</b>", esc(m.format(coverage_days=coverage_days))] for t, m in GLOSSARY]
-    return _Block(_SEC_MM + 6 + len(rows) * 5.6, 90.0, lambda x: _table_tile(
+    return Block(_SEC_MM + 6 + len(rows) * 5.6, 90.0, lambda x: _table_tile(
         "Thuật ngữ trong báo cáo", ["Thuật ngữ", "Nghĩa"], rows, x, widths=["28%", "72%"]), (1, 2, 3))
 
 
-def _systems_detail_block(b: Dict[str, Any], limit: int = 12) -> Optional[_Block]:
+def _systems_detail_block(b: Dict[str, Any], limit: int = 12) -> Optional[Block]:
     items = b["systems"]["items"]
     if not items:
         return None
@@ -746,35 +712,35 @@ def _systems_detail_block(b: Dict[str, Any], limit: int = 12) -> Optional[_Block
              (f'{vn(i["hoursSince"], 0)} giờ / RPO {vn(i["rpoHours"], 0)} giờ' if i["hoursSince"] is not None else "—"),
              "Có" if i["worm"] else "Chưa", "Đạt" if i["drillOk"] else "Quá hạn", _pill(LEVEL_TEXT[i["level"]], i["level"])] for i in shown]
     more = f'<div class="small-note">Còn {len(items) - len(shown)} hệ thống ở bản Kỹ thuật.</div>' if len(items) > limit else ""
-    return _Block(_SEC_MM + 6 + sum(7.4 + 3.6 * (_lines(i["name"], 20) - 1) for i in shown) + 3.6 * bool(more), len(rows) * 6.0 + 10, lambda x: _table_tile(
+    return Block(_SEC_MM + 6 + sum(7.4 + 3.6 * (lines(i["name"], 20) - 1) for i in shown) + 3.6 * bool(more), len(rows) * 6.0 + 10, lambda x: _table_tile(
         "Hệ thống quan trọng — chi tiết", ["Hệ thống", "VM có backup", "Bản gần nhất / RPO", "Bản WORM", "Diễn tập", "Mức"], rows, x, note=more,
         widths=["24%", "13%", "26%", "11%", "11%", "15%"]), (2, 3))
 
 
-def _daily_block(b: Dict[str, Any], rep: Dict[str, Any], days: int, spare: bool = False) -> Optional[_Block]:
+def _daily_block(b: Dict[str, Any], rep: Dict[str, Any], days: int, spare: bool = False) -> Optional[Block]:
     daily = rep.get("daily") or []
     if len(daily) < 3:
         return None
     legend = _legend([(OUT_COLORS["success"], "Thành công"), (OUT_COLORS["partial"], "Thành công một phần"), (OUT_COLORS["failed"], "Lỗi")])
-    return _Block(_SEC_MM + 40 + 8, 60.0, lambda x: _tile(
+    return Block(_SEC_MM + 40 + 8, 60.0, lambda x: _tile(
         "Số job theo ngày" + _scope_tag(b, True), svg_daily_stack(daily, width=640, height=int(150 + x / 0.2646)) + legend, 0.0,
         f"{days} ngày qua. Số trên đầu cột: tỷ lệ thành công của ngày."), (1, 2, 3), spare=spare)
 
 
-def _rpo_block(th: Dict[str, Any]) -> Optional[_Block]:
+def _rpo_block(th: Dict[str, Any]) -> Optional[Block]:
     """'RPO theo mức quan trọng' from the backup thresholds (`rpo_by_criticality`, one number of hours per level 1-4)."""
     hours = [x.strip() for x in str(th.get("rpo_by_criticality") or "").split(",") if x.strip()]
     if len(hours) != 4:
         return None
     names = ("Mức 1 — rất quan trọng", "Mức 2 — quan trọng", "Mức 3 — trung bình", "Mức 4 — thấp")
     rows = [[esc(n), f"{esc(h)} giờ", "Mỗi năm" if i < 2 else "Không bắt buộc"] for i, (n, h) in enumerate(zip(names, hours))]
-    return _Block(_SEC_MM + 6 + len(rows) * 5.6, 60.0, lambda x: _table_tile(
+    return Block(_SEC_MM + 6 + len(rows) * 5.6, 60.0, lambda x: _table_tile(
         "RPO theo mức quan trọng", ["Mức quan trọng", "RPO", "Diễn tập khôi phục"], rows, x,
         note='<div class="small-note">Hệ thống mức 1–2 được theo dõi RPO, bản WORM và diễn tập ở trang đầu.</div>', widths=["44%", "28%", "28%"]),
         (1, 2, 3))
 
 
-def _approve_block(b: Dict[str, Any]) -> Optional[_Block]:
+def _approve_block(b: Dict[str, Any]) -> Optional[Block]:
     """'Nếu làm tất cả đề xuất': coverage, safe systems, WORM, drills and success rate before / after (goal 100 %), the store in words."""
     keys = {p["key"]: p for p in b["proposals"]}
     c = b["systems"]["counts"]
@@ -801,10 +767,10 @@ def _approve_block(b: Dict[str, Any]) -> Optional[_Block]:
     def draw(x: float) -> str:
         fig, left = _scaled(lambda w: svg_as_is_to_be(visual, width=w, bar_h=11), x, 1.3)
         return _tile("Nếu làm tất cả đề xuất", fig, left, summary, '<div class="small-note">Vạch: mục tiêu. Số liệu hiện tại tính từ dữ liệu của báo cáo này.</div>')
-    return _Block(nat, 90.0, draw, (2,), True)
+    return Block(nat, 90.0, draw, (2,), True)
 
 
-def _cards_block(b: Dict[str, Any]) -> _Block:
+def _cards_block(b: Dict[str, Any]) -> Block:
     cards = []
     for p in b["proposals"]:
         scope = f' Số liệu {b["scopeAllLabel"]}.' if p["scopeAll"] and b["scopeAllLabel"] else ""
@@ -812,13 +778,13 @@ def _cards_block(b: Dict[str, Any]) -> _Block:
     head = '<div class="section" style="margin-top:0"><div class="section-title">Cần anh/chị quyết</div>'
     if not cards:
         msg = f'<div class="small-note">{esc(b["decisionLine"])}</div></div>'
-        return _Block(_SEC_MM + 6, 0.0, lambda x: head + msg)
+        return Block(_SEC_MM + 6, 0.0, lambda x: head + msg)
     more = f'<div class="small-note">Còn {b["moreCount"]} đề xuất ở bản Kỹ thuật.</div>' if b["moreCount"] else ""
     nat = _SEC_MM + sum(_card_mm(r) + 1.6 for r in cards) + 3.6 * bool(more)
-    return _Block(nat, 40.0 * len(cards), lambda x: head + f'<div class="dc-grid">{"".join(proposal_card_html(r, x / len(cards)) for r in cards)}</div>{more}</div>')
+    return Block(nat, 40.0 * len(cards), lambda x: head + f'<div class="dc-grid">{"".join(proposal_card_html(r, x / len(cards)) for r in cards)}</div>{more}</div>')
 
 
-def _compose(usable: float, fixed: List[_Block], pool: List[_Block], page: int) -> str:
+def _compose(usable: float, fixed: List[Block], pool: List[Block], page: int) -> str:
     """One sheet: `fixed` blocks, then blocks of `pool` that fit (eager ones whenever they fit, the others while the caps of the sheet
     cannot take the room left); what remains of the room is shared out as extra height. Pulled blocks leave the pool."""
     blocks = list(fixed)
@@ -858,7 +824,7 @@ def render_backup_executive_html(brief: Dict[str, Any], rep: Dict[str, Any], dr:
     trend = _trend_block(brief, rep)
     # sheet 3: stores > causes > owner work > clusters are always there (cut to fit); the rest only fills (one chart by day, details only
     # when sheet 1 cut rows)
-    pool: List[_Block] = [x for x in (trend, _approve_block(brief), _must(_storage_block, brief, 6), _must(_cause_block, brief, 6), _must(_task_block, brief, 10),
+    pool: List[Block] = [x for x in (trend, _approve_block(brief), _must(_storage_block, brief, 6), _must(_cause_block, brief, 6), _must(_task_block, brief, 10),
                                       _must(_cluster_block, brief, 10), _systems_detail_block(brief) if cut else None,
                                       _daily_block(brief, rep, days, spare=bool(trend)), _rpo_block(th), _gloss_block(th.get("coverage_days") or 7)) if x]
     p1 = [head, vm, systems] + ([copy] if copy else [])

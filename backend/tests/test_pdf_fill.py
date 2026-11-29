@@ -18,8 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FILL = 0.85
 # (top, bottom) margin in mm where a report does not use report_pdf._base_css (16 / 18)
 MARGINS = {"sizing-pdf": (18, 16), "outage-pdf": (18, 14)}
-# F-03: sizing has its own CSS
-PENDING = {"sizing-pdf"}
+PENDING = set()
 
 
 def _generate(out):

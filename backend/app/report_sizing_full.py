@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional
 
 from . import platforms, sizing
 from .report_view import customer_view
+from .sizing_brief import chart_steps, ranking_rule, waterfall
 from .shared.text import vn_num
 from .pdf_kit import (COLORS, STATUS_COLOR, _base_css, _exec_visual_css, _now_str, esc,
                          svg_bar_chart, svg_donut, svg_gauge)
@@ -251,10 +252,7 @@ def _demand(result, params, best) -> str:
                   for s in segs if s["value"])
     top = [{"label": g_["name"], "a": g_["vcpuShare"], "b": g_["ramShare"]} for g_ in wl["topGroups"][:8]]
     binding = (best or {}).get("binding", "RAM")
-    key = "cpu" if binding == "CPU" else "ram"
-    wf = a["waterfall"][key]
-    unit = "vCPU" if key == "cpu" else "GB RAM"
-    wf_svg = svg_waterfall(wf, width=330, height=170, unit=unit, fmt=lambda v: n(v))
+    wf = waterfall(d, p, best) if best else None
     lg = wl.get("largestVm") or {}
     per_core = params.cpu_ratio * max(1.0, params.ht_factor)
     char = wl["characterLabel"]
@@ -277,12 +275,24 @@ def _demand(result, params, best) -> str:
         {svg_dual_hbars(top, width=330, label_w=118)}
         {_legend([(COLORS['primary'], '% vCPU'), (COLORS['accent'], '% RAM')])}</div></td>
     </tr></table>
-    <div class="chart-card keep" style="margin-top:8px;"><div class="chart-card-title">Từ yêu cầu đến năng lực lắp đặt — {('CPU' if key == 'cpu' else 'RAM')} (yếu tố quyết định)</div>
-      <table class="inner"><tr><td style="width:340px;">{wf_svg}</td>
-      <td class="muted-cell">Cột đầu là nhu cầu ban đầu; các cột giữa là phần cộng thêm cho tăng trưởng và vùng an toàn;
-      cột cuối là tổng năng lực của {best['hostsTotal'] if best else '—'} host đề xuất (gồm host dự phòng, đã trừ phần dành cho hypervisor).
-      {('CPU không được vẽ vì không phải yếu tố quyết định.' if key == 'ram' else 'RAM không được vẽ vì không phải yếu tố quyết định.')}</td></tr></table>
-    </div>"""
+    {_waterfall_card(wf, p)}"""
+
+
+def _waterfall_card(w: Optional[Dict[str, Any]], p: Dict[str, Any]) -> str:
+    """From the demand to the installed host count, in host units (same steps as the short proposal)."""
+    if not w:
+        return ""
+    fmt = lambda v: n(v, 0 if abs(v - round(v)) < 1e-9 else 1)  # noqa: E731
+    legend = "; ".join(x["label"] for x in w["steps"] if x["key"] in ("safety", "redundancy", "floor", "override"))
+    note = (f"Mẫu số: số host. Mỗi cột tính theo {w['resource']} (tài nguyên cần nhiều host hơn: {n(w['cpuHostsRaw'], 1)} host theo CPU, "
+            f"{n(w['ramHostsRaw'], 1)} host theo RAM), mỗi host chỉ dùng tối đa {n(p['max_util_pct'])}% năng lực khả dụng. {legend}.")
+    return (f'<div class="chart-card keep" style="margin-top:8px;"><div class="chart-card-title">Từ yêu cầu đến số host lắp đặt — {w["resource"]} (yếu tố quyết định)</div>'
+            f'{svg_waterfall(chart_steps(w), width=640, height=150, unit="host", fmt=fmt)}<div class="small-note">{esc(note)}</div></div>')
+
+
+def n1_from_pct(existing: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """`n1Ok` comes from the browser; the stored loss-of-one-host percentages are what the report can check, so they decide (S-C6)."""
+    return [{**e, "n1Ok": max(e["n1CpuPct"], e.get("n1RamPct") or 0) <= 100} if e.get("n1CpuPct") is not None else e for e in existing]
 
 
 def _row_status(r: Dict[str, Any]) -> str:
@@ -308,7 +318,7 @@ def _options(result, currency, show: Optional[Dict[str, bool]] = None) -> str:
         {"name": "Theo CPU", "color": COLORS["primary"], "values": [r["hostsForCpu"] for r in rows]},
         {"name": "Theo RAM", "color": COLORS["accent"], "values": [r["hostsForRam"] for r in rows]},
         {"name": "Tổng (gồm dự phòng)", "color": COLORS["primary_dark"], "values": [r["hostsTotal"] for r in rows]},
-    ], width=680, height=170)
+    ], width=680, height=170, max_value=4 * math.ceil(max(r["hostsTotal"] for r in rows) / 4))     # whole-host ticks, scaled to the data
     body = []
     for r in rows:
         pr, f, adv = r["profile"], r["failure"], r["advisory"]
@@ -352,8 +362,8 @@ def _options(result, currency, show: Optional[Dict[str, bool]] = None) -> str:
     has_sugg = any(r.get("suggested") for r in rows)
     basis_txt = {"tco": "TCO", "budget": "chi phí phần cứng", "cores": "số core license"}.get(result.get("costBasis"), "chi phí")
     # The ranking rule is only printed when it is what produced the recommendation.
-    rule_txt = ("" if (result.get("selection") or {}).get("changedOption") else
-                f"Thứ tự xếp hạng: ít host nhất → không sát ngưỡng (còn dư địa) → {basis_txt} thấp nhất → điểm tổng hợp cao nhất.\n    ")
+    best = next((r for r in rows if r["recommended"]), None)
+    rule_txt = ("" if (result.get("selection") or {}).get("changedOption") or best is None else ranking_rule(result, best) + "\n    ")
     score_html = (f'''<div class="keep" style="margin-top:8px;"><div class="sub-h">Bảng điểm (0–100, cao = tốt)</div>{score_tbl}</div>
     <div class="small-note">Số host, Chi phí: so với phương án tốt nhất (chi phí theo {basis_txt}). Hiệu suất: mức dùng của yếu tố quyết định khi mất host.
     Cân đối: độ chênh giữa mức dùng CPU và RAM. Chịu lỗi: mức tải khi mất host. Mở rộng: dư địa tăng trưởng. NUMA: tỷ lệ VM nằm gọn trong một CPU.</div>''')
@@ -363,7 +373,7 @@ def _options(result, currency, show: Optional[Dict[str, bool]] = None) -> str:
     return f"""
     {chart_html}
     <div class="keep" style="margin-top:8px;">{cmp_tbl}</div>
-    <div class="small-note">{rule_txt}“Mất 1 host” là mức dùng trên phần năng lực khả dụng của các host còn lại; tối đa cho phép {n(p['max_util_pct'])}%.
+    <div class="small-note">{rule_txt}Mẫu số của “Mất 1 host”: năng lực khả dụng của các host còn lại (đã trừ phần dành cho hypervisor); tối đa cho phép {n(p['max_util_pct'])}%.
     {'Phương án đánh dấu (*) là cấu hình tham khảo để so sánh, không xếp hạng.' if has_sugg else ''}</div>
     {score_html if show.get("scores", True) else ""}
     {cost_html}"""
@@ -481,6 +491,8 @@ def svg_architecture(best, params, result) -> str:
     for (label, color), y in zip(nets, ny):
         parts.append(f'<line x1="{x0}" y1="{y}" x2="{x1}" y2="{y}" stroke="{color}" stroke-width="2.4"/>')
         parts.append(f'<text x="{x0 - 12}" y="{y + 3}" text-anchor="end" font-size="8" font-weight="700" fill="{color}">{esc(label)}</text>')
+    red = best["redundancy"]
+    red_txt = f"dự phòng N+{red} (mất {'một' if red == 1 else red} host)" if red else "không có host dự phòng"
     shown = min(nh, 6)
     hx0, hx1 = x0 + 6, x1 - 6
     gap = 10
@@ -489,7 +501,7 @@ def svg_architecture(best, params, result) -> str:
     # cluster boundary
     parts.append(f'<rect x="{x0 - 2}" y="{hy - 6}" width="{x1 - x0 + 4}" height="{hh + 20}" rx="6" fill="none" stroke="{COLORS["faint"]}" stroke-dasharray="5 3"/>')
     parts.append(f'<text x="{x1 - 4}" y="{hy + hh + 10}" text-anchor="end" font-size="7.4" font-weight="700" fill="{COLORS["muted"]}">'
-                 f'Cụm ảo hoá · {esc(pf["ha"] if not generic else "HA")} · {esc(pf["balancer"].split(" (")[0] if not generic else "cân bằng tải")} · N+{best["redundancy"]}</text>')
+                 f'Cụm ảo hoá · {esc(pf["ha"] if not generic else "HA")} · {esc(pf["balancer"].split(" (")[0] if not generic else "cân bằng tải")} · {red_txt}</text>')
     for i in range(shown + (1 if nh > shown else 0)):
         x = hx0 + i * (hw + gap)
         cx = x + hw / 2
@@ -609,7 +621,7 @@ def _design(result, best, params, num: str = "5", show: Optional[Dict[str, bool]
         ("Năng lực khả dụng / host", f"{n(ph['usableCores'])} core · {n(ph['logicalCpu'])} thread · {ram(ph['usableRamGB'])} RAM (đã trừ phần dành cho hypervisor)"),
         ("Tổng cụm", f"{n(best['totals']['cores'])} core · {ram(best['totals']['ramGB'])} RAM"),
         ("Tỷ lệ chia sẻ thực tế", f"CPU {ratio(best.get('vcpuPerCore'))} (vCPU : core vật lý) · RAM {ratio(d['ramPlannedGB'] / max(1, best['totals']['ramGB']))}"),
-        ("Khi mất 1 host", f"CPU {pct(best['failure']['cpuPct'])} · RAM {pct(best['failure']['ramPct'])} — tối đa cho phép {n(p['max_util_pct'])}%"),
+        ("Khi mất 1 host", f"CPU {pct(best['failure']['cpuPct'])} · RAM {pct(best['failure']['ramPct'])} năng lực khả dụng của host còn lại — tối đa cho phép {n(p['max_util_pct'])}%"),
         ("Dư địa", ("Không còn dư địa cho VM mới" if (extra is not None and extra <= 0)
                     else f"Chứa thêm ~{n(extra)} VM cỡ trung bình; nhận thêm ~{n(max(0, run['extraGrowthPct'] or 0))}% tải ngoài +{n(p['growth_pct'])}% đã dự phòng")),
         ("NUMA", f"{prof['coresPerSocket']} core · {ram(numa['ramPerSocketGB'])} mỗi CPU — "
@@ -760,7 +772,8 @@ def _scale(result, best_idx, params) -> str:
     return f"""
     <table class="grid2 keep"><tr>
       <td><div class="chart-card"><div class="chart-card-title">Số host cần theo năm — {esc(best_name)}</div>{proj_svg}
-        {_legend([(COLORS['primary'], 'Host cần'), (COLORS['crit'], 'Vượt số host đề xuất'), (COLORS['ok'], 'Số host đề xuất')])}</div></td>
+        {_legend([(COLORS['primary'], 'Host cần')] + ([(COLORS['crit'], 'Vượt số host đề xuất')] if any(x["hosts"] > proj["installed"] for x in pts) else [])
+                 + [(COLORS['ok'], 'Số host đề xuất')])}</div></td>
       <td><div class="chart-card"><div class="chart-card-title">Số host theo mức dự phòng tăng trưởng</div>{lines}{leg}</div></td>
     </tr></table>
     <div class="callout" style="margin-top:8px;"><b>Thời điểm mở rộng.</b> {esc(a.get('expandText') or '')}<br/>{esc(growth_note)}</div>
@@ -912,7 +925,6 @@ html, body {{ margin:0; padding:0; }}
 .section-desc {{ font-size:9px; color:{c['muted']}; margin:0 0 8px 0; padding-left:0; break-after:avoid; }}
 .sec-num {{ display:inline-block; min-width:18px; height:18px; line-height:18px; text-align:center; border-radius:3px; background:{c['primary_dark']}; color:#fff; font-size:9.5px; margin-right:7px; padding:0 3px; }}
 .sub-h {{ font-size:10.4px; font-weight:700; color:{c['primary_dark']}; margin:12px 0 5px; break-after:avoid; }}
-.appendix {{ break-before:page; page-break-before:always; }}
 .keep, .chart-card, .callout, .exec-brief, .kv-table, .cmp-table, .score-table, .bom-table, .grid2, .grid4, .stack-wrap, .glossary {{ break-inside:avoid; page-break-inside:avoid; }}
 .chart-card {{ width:100%; margin-bottom:0; padding:8px 10px; }}
 .callout {{ background:{c['surface']}; border:1px solid {c['border']}; border-left:3px solid {c['accent']}; border-radius:0 5px 5px 0; padding:7px 10px; font-size:9.3px; line-height:1.5; }}
@@ -1042,7 +1054,7 @@ def render_full_html(vms: List[sizing.VmSpec], params: sizing.SizingParams, prof
     _apply_report_options(result, opts)
     best_idx = result["recommendedIndex"]
     best = result["results"][best_idx] if best_idx is not None else None
-    existing = existing or []
+    existing = n1_from_pct(existing or [])
     generated = _now_str()
     date_txt = generated.split(" ")[-1] if " " in generated else generated  # "HH:MM dd/mm/yyyy" → date only
     env = params.environment.strip()
@@ -1119,8 +1131,8 @@ def render_full_html(vms: List[sizing.VmSpec], params: sizing.SizingParams, prof
         if sid == "sec-scope" and glossary_letter != "B":
             body = body.replace("Thuật ngữ: xem Phụ lục B.", f"Thuật ngữ: xem Phụ lục {glossary_letter}." if glossary_letter else "")
         secs.append(_section(sid, nm, title, sub, body, cls))
-    for i, (ltr, sid, title, sub, fn) in enumerate(app_items):
-        secs.append(_section(sid, "", title, sub, fn(ltr), "appendix" if i == 0 else ""))
+    for ltr, sid, title, sub, fn in app_items:
+        secs.append(_section(sid, "", title, sub, fn(ltr)))
 
     css = _base_css("Đề xuất cấu hình máy chủ", date_txt) + _exec_visual_css() + _planning_css() + _css(*page_header(doc), date_txt)
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><title>Đề xuất cấu hình máy chủ</title><style>{css}</style></head>

@@ -1,4 +1,4 @@
-"""S-03: the short Sizing proposal ("Bản đề xuất", `report_sizing_brief`): 2-4 sheets for the case matrix, every non-last page >= 85 % full,
+"""S-03: the short Sizing proposal ("Bản đề xuất", `report_sizing_brief`): 2-4 sheets for the case matrix, every page >= 85 % full,
 nothing cut off a sheet, numbers equal to `sizing_brief`, wording, escaping, and the quantity figure of `svg_as_is_to_be`."""
 import io
 import os
@@ -107,7 +107,7 @@ def test_pages_fill_and_nothing_cut_off(name):
         assert len(fills) == 1
         return
     assert 2 <= len(fills) <= 4 or (name in ("no_fit", "reuse_only") and 1 <= len(fills) <= 4), fills
-    assert all(f >= 0.85 for f in fills[:-1]) and (len(fills) > 1 or fills[0] >= 0.85), fills
+    assert all(f >= 0.85 for f in fills), fills                                  # the last sheet too: it is not an appendix
     assert max(sheet_overflow_mm(_html(name))) <= 0.5
 
 
@@ -209,3 +209,68 @@ def test_brief_report_is_not_the_full_one():
     html = report_sizing.render_sizing_html(_vms(), sizing.SizingParams(), _profiles(), detail="brief")
     assert 'class="sheet"' in html and "sec-summary" not in html and 'class="brief-head"' not in html
     assert "Báo cáo tư vấn rút gọn" not in html
+
+
+# ---- S-04: the full report ("Bản đầy đủ") ----------------------------------------------------------------------------------------------
+def _full(name, **over):
+    vms, prices, n, kw, extra = CASES[name]
+    return report_sizing.render_sizing_html(vms, sizing.SizingParams(**{**kw, **over}), _profiles(prices, n), detail="full", customer_name="Công ty Demo",
+                                            prepared_org="ioBox", document_code="SZ-01", **extra)
+
+
+def test_full_waterfall_has_every_step_in_host_units():
+    html = _full("priced")
+    text = " ".join(re.sub(r"<[^>]+>", " ", html.split("Từ yêu cầu đến số host lắp đặt", 1)[1].split("So sánh phương án", 1)[0]).split())    # figure labels wrap onto several <text> lines
+    for label in ("Nhu cầu hiện tại", "tăng trưởng", "Vùng an toàn", "Làm tròn lên", "host dự phòng", "Lắp đặt"):
+        assert label in text, label
+    assert "Mẫu số: số host" in html and "mỗi host chỉ dùng tối đa 80% năng lực khả dụng" in html
+    assert "Mẫu số của “Mất 1 host”" in html
+
+
+def test_full_host_chart_axis_follows_the_data():
+    chart = _full("priced").split("Số host cần theo từng phương án", 1)[1].split("</svg>", 1)[0]
+    ticks = re.findall(r'text-anchor="end" font-size="7.8" fill="[^"]+">(\d+)</text>', chart)
+    assert ticks == ["0", "1", "2", "3", "4"]                      # most hosts of an option is 4: whole-host ticks, not 0 - 10
+
+
+def test_full_projection_legend_names_the_excess_only_when_there_is_one():
+    assert "Vượt số host đề xuất" not in _full("priced")           # the proposed 3 hosts cover every forecast year
+    assert "Vượt số host đề xuất" in _full("priced", annual_growth_pct=60.0, horizon_years=5)
+
+
+def test_full_report_does_not_promise_a_quote_when_there_is_no_price():
+    html = _full("no_price")
+    assert "báo giá chi tiết gửi kèm" not in html and "báo giá chi tiết lập sau khi chốt cấu hình" in html
+
+
+def test_full_ranking_rule_is_the_one_the_engine_used():
+    assert "Thứ tự chọn: ít host nhất → không sát ngưỡng → TCO 5 năm thấp nhất → điểm tổng hợp cao nhất." in _full("priced")
+    assert "Thứ tự chọn: TCO 5 năm thấp nhất → ít host nhất" in _full("priced", optimize_for="cost")
+    assert "Thứ tự chọn" not in _full("manual")                     # a hand-picked option was not ranked
+
+
+def test_architecture_names_what_n_plus_one_means():
+    for html in (_full("priced"), _html("priced")):
+        assert "dự phòng N+1 (mất một host)" in html
+
+
+def test_full_reuse_trusts_the_stored_percentages_not_the_n1_flag():
+    html = _full("reuse")
+    # CL-2: 80 / 90 % after losing a host is within the limit although the caller said n1Ok = False
+    row = html.split("<b>CL-2</b>", 1)[1].split("</tr>", 1)[0]
+    assert "Không đạt" not in row and "Đạt" in row
+    assert "mức chia sẻ" in html                                    # overcommit is explained once, in the note under the table
+
+
+def test_full_appendix_has_no_forced_page_break():
+    assert "appendix {" not in _full("priced") and "class=\"section appendix" not in _full("priced")
+
+
+def test_host_waterfall_axis_has_whole_hosts():
+    from app.report_sizing_charts import svg_waterfall
+    steps = [{"label": "a", "value": 1.5}, {"label": "b", "value": 2.3}, {"label": "c", "value": 4}]
+    ticks = lambda svg: re.findall(r'text-anchor="end" font-size="7" fill="[^"]+">([\d,]+)</text>', svg)       # noqa: E731
+    assert ticks(svg_waterfall(steps, unit="host")) == ["0", "1", "2", "3", "4", "5"]
+    big = svg_waterfall([{"label": "a", "value": 10.0}, {"label": "b", "value": 21.0}], unit="host")
+    assert ticks(big) == ["0", "6", "12", "18", "24"]
+    assert ticks(svg_waterfall(steps, unit="GB")) != ticks(svg_waterfall(steps, unit="host"))                # other units keep the nice-number axis
