@@ -10,7 +10,7 @@ Viết lại báo cáo PDF Capacity — bản **Điều hành** (lãnh đạo) v
 - Báo cáo "Quy hoạch" (`plan-pdf`, cùng endpoint) và trang web Capacity / Điều hành.
 - Đổi công thức / ngưỡng / mã đối soát (`capacity.py` ⇄ `core.js` — quy tắc 3); dữ liệu mới.
 - Đổi màu / font báo cáo (giữ HSC — quy tắc 6); AI viết chữ.
-- `build_management_brief` dùng chung cho web / AI (`routers/reports.py`, `ai_tasks.py`) — chỉ được đổi CHỮ hiển thị trong PDF, không đổi khoá / cấu trúc trả về.
+- Đổi khoá / cấu trúc trả về của `build_management_brief` (dùng chung web / AI). CHỮ trong brief được đổi (R-C1) → web Điều hành đổi chữ theo.
 
 # Ràng buộc & quyết định
 - C1: Số liệu giữ nguyên nguồn (`capacity.py`, `history`, `build_management_brief`); chỉ đổi trình bày + câu chữ. Test: mọi con số chính (dư địa VM, tháng chạm ngưỡng, N+1, VM thu hồi, số vượt ngưỡng) xuất hiện y hệt ở bản mới cho cùng dữ liệu.
@@ -22,6 +22,8 @@ Viết lại báo cáo PDF Capacity — bản **Điều hành** (lãnh đạo) v
 - C5 Thiết kế PDF theo skill `hsc-design-system` + `pdf-report` (màu `COLORS`, Inter, số vi-VN qua `vn`, 4 mức trạng thái glyph + nhãn, `level_pill`); SVG nội tuyến, không tải URL ngoài (quy tắc 7); escape mọi tên (quy tắc 7). SVG helper mới đặt trong `report_pdf.py` cạnh helper sẵn có (hoặc `pdf_kit` nếu dùng chung) — không file vá riêng (quy tắc 12).
 - C6 Quy tắc 9: mọi danh sách VM có IP. Quy tắc 10: endpoint / thẻ Trung tâm báo cáo không đổi (chỉ đổi nội dung PDF).
 - C7 Kiểm chứng trực quan: render bản demo trước / sau ra PNG (pdftoppm) ở `scratchpad/caprpt/`, Opus xem từng trang; bản Điều hành đúng 2 trang với dữ liệu demo (≤ 3 cluster) và với dữ liệu lớn (12 cluster, 300 host — test sinh dữ liệu) không tràn / chồng chữ.
+
+- C8 (Gate 1, xem CHALLENGES-capacity-report.md R-C1..R-C9): áp toàn bộ quyết định ở đó; R-01 phải phủ mọi nhánh chữ của brief + trạng thái rỗng, mỗi chuỗi có khoá.
 
 # Tiêu chí hoàn thành
 - [ ] `pytest tests/test_capacity_report.py` (mới): C1 (số giữ nguyên), bản Điều hành 2 trang (đếm trang PDF) cho demo và dữ liệu 12 cluster, có SVG sơ đồ khối / dòng thời gian / thanh xếp chồng, không còn thuật ngữ cấm trong bản Điều hành (overcommit, headroom, right-size, footprint, finding, pCPU), escape tên có `<script>`.
