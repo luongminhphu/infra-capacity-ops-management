@@ -14,3 +14,15 @@
 - Q2 WORM là quyết định mua hay cấu hình → Accepted: có client nào `immutable` (BackupImageState) ⇒ đã có kho WORM ⇒ việc cấu hình (needsDecision False); không có ⇒ quyết định đầu tư (needsDecision True, kèm dung lượng backup của hệ thống mức 1–2 từ `sizeStats` nếu ghép được, không thì không ghi số).
 - Q3 luật ưu tiên thẻ → Accepted: hệ thống mức 1–2 không backup / vượt RPO > kho crit > độ phủ VM > WORM > diễn tập > lỗi lặp lại > gán chủ hệ thống; tối đa 4 thẻ; "+N việc ở bản Kỹ thuật"; test tất định.
 - Q4 mặc định view → Capacity: kiểm `rptCapacityPdf` / router; Backup theo cùng mặc định. Nút trang Backup có chọn bản.
+
+## Gate 2 (B-02..B-05)
+- B-C10 [Major] Độ phủ "sau 100%" sai khi có VM failing → Accepted: gộp failing vào thẻ ("N VM chưa có bản backup dùng được: x chưa có lịch, y đang lỗi"), after = 100 % chỉ khi xử lý cả hai; hình trang 1 hiện cả hai số.
+- B-C11 [Major] `_compose` bỏ khối có nội dung → Accepted: khối bắt buộc trang 3 theo thứ tự Q1 (Opus): Kho > Nguyên nhân lỗi > Việc của chủ hệ thống > Độ phủ theo cụm; không vừa thì giảm dòng + "còn N ở bản Kỹ thuật"; khối lấp chỉ khi mọi khối bắt buộc đã đặt; test kho crit luôn có mặt.
+- B-C12 [Major] Cùng số ba mức → Accepted: `visual.rows[]` mang `nowCls` / `afterCls` do brief tính bằng cùng ngưỡng với thẻ (thresholds); `svg_as_is_to_be` vẽ theo cls khi có; hình kho dùng storage_warn / crit, vạch "ngưỡng cảnh báo {warn}%".
+- B-C13 [Major] "an toàn" hai nghĩa → Accepted: trang 2 "chưa đạt RPO / chưa đủ backup", "Hệ thống đạt RPO x/n"; RPO / WORM / diễn tập trong "Nếu làm tất cả" nhãn "Mục tiêu".
+- B-C14 [Major] Evidence ISO in "Chưa đọc được dữ liệu khôi phục" → Accepted: evidence truyền `dr=c.dr()`; tách "không truyền" (ẩn mục DR + 2 thẻ) và "đọc lỗi"; sub rỗng theo `sys_empty`.
+- B-C15 [Major] Tên hệ thống dài vỡ 3 trang → Accepted: ước lượng dòng theo độ dài tên; ca 80 ký tự vào ma trận.
+- B-C16 [Major] "7 ngày" cứng → Accepted: `coverage_days`.
+- B-C17 [Major] Router đọc trùng → Accepted: `build_summary` nhận / trả `vms`, `th` đã đọc; dr.report nhận th; brief chỉ dựng khi cần cho view.
+- B-C18..B-C20 [Minor] nhãn scope cho trend / daily / copy + `scopeAll` vào facts AI; bản Kỹ thuật `server=X` ghi chú phạm vi / bỏ thẻ cov; chữ "mất tới 30 giờ" khi có VM chưa backup → "mất toàn bộ dữ liệu của N VM"; target không vẽ "1 VƯỢT NGƯỠNG" cạnh "Để theo dõi" (mức theo needsDecision / cls); "~hơn 1 năm"; "về dưới 80%" làm tròn; audience AI = lãnh đạo; khối lấp không lặp (chỉ một biểu đồ theo ngày; "chi tiết" chỉ khi trang 1 cắt dòng) → Accepted.
+- Q2 lệch độ phủ job vs catalog → Deferred (đo trên DB thật).
