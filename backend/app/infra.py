@@ -324,6 +324,11 @@ def _match(backing_json: Optional[str], by_naa, by_nfs, ips):
     return vol
 
 
+def datastore_keys(db: Session) -> Dict[tuple, str]:
+    """(vcenter key, datastore name) → datastore key: VM rows carry the datastore name, everything else the key."""
+    return {(vc, name): key for vc, name, key in db.query(DatastoreState.vcenter_key, DatastoreState.name, DatastoreState.ds_key)}
+
+
 def datastore_backing(db: Session) -> Dict[tuple, Dict[str, Any]]:
     """(vcenter key, datastore key) → {sourceKey, array, volume, kind} for datastores found on a monitored array."""
     by_naa, by_nfs, ips, arrays = _correlation(db)

@@ -62,14 +62,13 @@ def vm_inputs(db: Session) -> List[Dict[str, Any]]:
     from ..cmdb.models import Ci
     from ..dr.models import BackupImageState
     from ..licensing import os_classify
-    from ..models import DatastoreState
     from ..owners.models import System, SystemMember
     _h, vms, _ = data_access.get_latest_combined(db, None)
     systems = {s.id: {"id": s.id, "code": s.code, "name": s.name, "department": s.department, "ownerEmail": s.owner_email} for s in db.query(System)}
     member = {}
     for sid, name, attrs in db.query(SystemMember.system_id, Ci.name, Ci.attrs).join(Ci, Ci.id == SystemMember.ci_id).filter(Ci.type == "vm"):
         member[(json.loads(attrs or "{}").get("vcenterKey") or "", name)] = systems.get(sid)
-    ds_key = {(vc, name): key for vc, name, key in db.query(DatastoreState.vcenter_key, DatastoreState.name, DatastoreState.ds_key)}
+    ds_key = infra.datastore_keys(db)
     backing = infra.datastore_backing(db)
     protected = {k for (k,) in db.query(BackupImageState.client_key)}
     out = []
