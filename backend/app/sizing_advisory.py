@@ -519,7 +519,7 @@ def findings(demand, params, best, workload, proj, results=None) -> List[Dict[st
         if r is best or not r["hostsTotal"] or r.get("suggested"):
             continue
         tco = r["advisory"]["costs"]["tco"]
-        if best_tco and tco and tco < best_tco * (1 - th.cheaper_alt_pct / 100.0) and r["failure"]["ok"]:
+        if best_tco and tco and tco < best_tco * (1 - th.cheaper_alt_pct / 100.0) and r["failure"]["ok"] and not r["advisory"]["numa"]["noFit"]:
             out.append(_finding("info", "Chi phí", f"Phương án {r['profile']['name']} có TCO thấp hơn {vn_num((1 - tco / best_tco) * 100)}%",
                                 f"Cần {vn_num(r['hostsTotal'])} host (thay vì {vn_num(best['hostsTotal'])}), vẫn đạt dự phòng N+{r['redundancy']}.",
                                 "Chọn phương án này nếu ưu tiên ngân sách hơn số host và không gian tủ rack."))

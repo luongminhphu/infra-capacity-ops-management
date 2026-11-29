@@ -214,7 +214,8 @@ def size_profile(profile: HostProfile, demand: Dict[str, Any], params: SizingPar
             "totalConfiguredGB": (profile.disk_gb or 0) * n_total,
         })
 
-    budget = (profile.unit_price * n_total) if (profile.unit_price is not None and n_total) else None
+    price = profile.unit_price if profile.unit_price and profile.unit_price > 0 else None   # 0 = no price yet, not "free"
+    budget = (price * n_total) if (price is not None and n_total) else None
 
     # Efficiency: how much of the purchased (headroom-adjusted, post-failure) capacity the request actually uses.
     eff_cpu = _pct(demand["vcpuPlanned"], vcpu_cap_host * n_fail) if n_fail else None
@@ -223,7 +224,7 @@ def size_profile(profile: HostProfile, demand: Dict[str, Any], params: SizingPar
     return {
         "profile": {
             "name": profile.name, "sockets": profile.sockets, "coresPerSocket": profile.cores_per_socket,
-            "cores": profile.cores, "ramGB": profile.ram_gb, "diskGB": profile.disk_gb, "unitPrice": profile.unit_price,
+            "cores": profile.cores, "ramGB": profile.ram_gb, "diskGB": profile.disk_gb, "unitPrice": price,
         },
         "perHost": {
             "usableCores": usable_cores, "logicalCpu": logical_per_host, "usableRamGB": usable_ram,
@@ -260,8 +261,10 @@ def _cost_basis(results: List[Dict[str, Any]]) -> str:
     return "cores"
 
 
-def _cost_basis_note(results: List[Dict[str, Any]], basis: str) -> str:
+def _cost_basis_note(results: List[Dict[str, Any]], basis: str, params: Optional["SizingParams"] = None) -> str:
     """Why TCO was not used although some cost is known (empty when nothing priced or TCO is the basis)."""
+    if basis == "cores" and params is not None and params.optimize_for == "cost":
+        return "Thiếu giá phần cứng — không tối ưu chi phí được, xếp theo số core license."
     live = [r for r in results if r["hostsTotal"]]
     if basis == "tco" or not any(r["advisory"]["costs"]["tco"] is not None for r in live):
         return ""
@@ -271,7 +274,7 @@ def _cost_basis_note(results: List[Dict[str, Any]], basis: str) -> str:
 def money_txt(v: float) -> str:
     """Short money text for sentences: 4140000000 -> "4,14 tỷ", 450000000 -> "450 triệu"."""
     a = abs(v)
-    if a >= 1e9:
+    if a >= 1e9 or round(a / 1e6, 1) >= 1000:   # round first: 999,96 triệu must read "1 tỷ", not "1.000 triệu"
         return f"{vn_num(v / 1e9, 2).rstrip('0').rstrip(',')} tỷ"
     if a >= 1e6:
         return f"{vn_num(v / 1e6, 1).rstrip('0').rstrip(',')} triệu"
@@ -284,6 +287,13 @@ def _cost_of(r: Dict[str, Any], basis: str) -> float:
     if basis == "budget":
         return r["budget"]
     return float((r.get("advisory") or {}).get("license", {}).get("coresTotal") or 0)
+
+
+def cheapest(rows: List[Dict[str, Any]], best: Dict[str, Any], basis: str) -> Optional[Dict[str, Any]]:
+    """The "cheapest" option on `basis` among those that can really be bought (hold the largest VM, pass N+x);
+    a tie goes to the recommended option, then to the name. One rule for the brief and for the "why" sentence."""
+    live = [r for r in rows if r["hostsTotal"] and not r.get("suggested") and not no_fit(r) and r["failure"]["ok"]]
+    return min(live, key=lambda r: (_cost_of(r, basis), r is not best, r["profile"]["name"]), default=None)
 
 
 def no_fit(r: Dict[str, Any]) -> bool:
@@ -429,6 +439,8 @@ def build_sizing(vms: List[VmSpec], params: SizingParams, profiles: List[HostPro
                           "hosts": new_row["hostsTotal"], "hostsComputed": new_row["hostsComputed"],
                           "changedOption": new_row["key"] != selection["autoKey"], "changedHosts": new_row["hostsForced"]})
 
+    if selection["manual"]:   # a promoted / re-sized option may have a different price status
+        basis = _cost_basis([r for r in results if not r.get("suggested")])
     recommendation = _recommendation_text(demand, params, best, results, basis)
     if selection["manual"]:
         parts = []
@@ -446,7 +458,7 @@ def build_sizing(vms: List[VmSpec], params: SizingParams, profiles: List[HostPro
         "selection": selection,
         "recommendation": recommendation,
         "costBasis": basis,
-        "costBasisNote": _cost_basis_note(results, basis),
+        "costBasisNote": _cost_basis_note([r for r in results if not r.get("suggested")], basis, params),
         "assumptions": assumption_lines(params),
         "analysis": sizing_advisory.build_advisory(vms, params, profiles, demand, results, best_idx),
     }
@@ -563,7 +575,8 @@ def _why_text(params: SizingParams, best: Dict[str, Any], results: List[Dict[str
         if worse:
             prefix = "cùng số host, " if tied_hosts and crit != "tight" else ""
             if crit == "hosts":
-                parts.append(f"ít host nhất ({vn_num(best['hostsTotal'])} host; {names(worse)} cần {vn_num(worse[0]['hostsTotal'])} host)")
+                need = ", ".join(f"{r['profile']['name']} cần {vn_num(r['hostsTotal'])} host" for r in worse[:2])
+                parts.append(f"ít host nhất ({vn_num(best['hostsTotal'])} host; {need})")
             elif crit == "tight":
                 parts.append(f"cùng {vn_num(best['hostsTotal'])} host nhưng {names(worse)} sát ngưỡng, không còn dư địa")
             elif crit == "cost":
@@ -576,12 +589,10 @@ def _why_text(params: SizingParams, best: Dict[str, Any], results: List[Dict[str
         return ""
     why = "Lý do chọn: " + "; ".join(parts) + "."
     # The price of "fewest hosts first": a cheaper candidate that needs more hosts.
-    cheaper = [r for r in results if r is not best and r["hostsTotal"] > best["hostsTotal"] and not r.get("suggested") and not no_fit(r)
-               and r["failure"]["ok"] and _cost_of(r, basis) < _cost_of(best, basis)]
-    if cheaper and money and params.optimize_for != "cost":
-        low = min(cheaper, key=lambda r: _cost_of(r, basis))
+    low = cheapest(results, best, basis)
+    if low is not None and money and params.optimize_for != "cost" and low["hostsTotal"] > best["hostsTotal"] and _cost_of(low, basis) < _cost_of(best, basis):
         why += (f" Ưu tiên ít host (ít rack, điện, cổng mạng, công vận hành); chấp nhận {cost_txt.replace('TCO ', 'chi phí ')} "
-                f"cao hơn {fmt(_cost_of(best, basis) - _cost_of(low, basis))} so với phương án rẻ nhất ({low['profile']['name']}).")
+                f"cao hơn {fmt(_cost_of(best, basis) - _cost_of(low, basis))} so với phương án rẻ nhất ({low['profile']['name']}, {vn_num(low['hostsTotal'])} host).")
     return why
 
 

@@ -7,7 +7,7 @@ Figures follow `report_pdf.svg_as_is_to_be` (kind computed with `labels` and `un
 from typing import Any, Dict, List, Optional
 
 from .shared.text import vn_g, vn_num
-from .sizing import _ram_label, money_txt, no_fit
+from .sizing import _ram_label, cheapest, money_txt, no_fit
 from .sizing_advisory import SIZE_BUCKETS
 
 ROLE_LABEL = {"recommended": "Đề xuất", "cheapest": "Rẻ nhất", "fewestLicense": "Ít license nhất"}
@@ -40,25 +40,40 @@ def _column(r: Dict[str, Any], roles: List[str]) -> Dict[str, Any]:
             "extraVms": r["spare"]["extraAvgVms"], "noFit": no_fit(r)}
 
 
-def _pick(cands: List[Dict[str, Any]], best: Dict[str, Any], cost) -> Dict[str, Any]:
-    """Lowest `cost`; a tie goes to the recommended option, then to the name."""
-    return min(cands, key=lambda r: (cost(r), r is not best, r["profile"]["name"]))
+def _res_level(pct: Optional[float], params: Dict[str, Any]) -> Optional[str]:
+    """Level of one resource after losing the redundant hosts: over the target = crit; at the planned maximum (the
+    engine's `atLimit` margin) = warn."""
+    if pct is None:
+        return None
+    margin = params["advisory"].get("failover_margin_pct", 2.0)
+    return "crit" if pct > 100.0 + 1e-6 else "warn" if pct >= params["max_util_pct"] - margin else "ok"
+
+
+def _scope(best: Dict[str, Any]) -> Optional[str]:
+    """What the TCO figure contains: all parts, or licence / hardware only (printed as such, never as the full cost)."""
+    c = best["advisory"]["costs"]
+    if c["tco"] is None:
+        return None
+    if c["hardware"] is not None and c["license"] is not None:
+        return f"Chi phí {c['years']} năm"
+    return f"Chỉ license {c['years']} năm" if c["hardware"] is None else f"Chỉ phần cứng {c['years']} năm"
 
 
 def _options(result: Dict[str, Any], rows: List[Dict[str, Any]], best: Dict[str, Any]) -> Dict[str, Any]:
     cands = [r for r in rows if not r.get("suggested") and r["hostsTotal"]]
     basis = result["costBasis"]
     sel = result.get("selection") or {}
-    roles: Dict[str, List[str]] = {best["key"]: ["recommended"]}
-    cheap = None
-    if basis in ("tco", "budget") and len(cands) > 1:
-        cheap = _pick(cands, best, (lambda r: _tco(r)) if basis == "tco" else (lambda r: r["budget"]))
-        roles.setdefault(cheap["key"], []).append("cheapest")
-    few = _pick(cands, best, lambda r: r["advisory"]["license"]["coresTotal"]) if len(cands) > 1 else None
-    if few is not None:
-        roles.setdefault(few["key"], []).append("fewestLicense")
-    cols = [_column(r, roles[r["key"]]) for r in cands if r["key"] in roles]
-    cols.sort(key=lambda c: c["key"] != best["key"])
+    # roles go by row (two profiles may share a key); an option that cannot hold the biggest VM or fails N+x is never "cheapest"
+    elig = [r for r in cands if r is best or (r["failure"]["ok"] and not no_fit(r))]
+    roles: Dict[int, List[str]] = {id(best): ["recommended"]}
+    cheap = cheapest(elig, best, basis) if basis in ("tco", "budget") and len(elig) > 1 else None
+    if cheap is not None:
+        roles.setdefault(id(cheap), []).append("cheapest")
+    if len(elig) > 1:
+        few = min(elig, key=lambda r: (r["advisory"]["license"]["coresTotal"], r is not best, r["profile"]["name"]))
+        roles.setdefault(id(few), []).append("fewestLicense")
+    cols = [_column(r, roles[id(r)]) for r in cands if id(r) in roles]
+    cols.sort(key=lambda c: "recommended" not in c["roles"])
     unit = best["advisory"]["license"]["unit"]
     basis_label = {"tco": f"TCO {best['advisory']['costs']['years']} năm", "budget": "chi phí phần cứng", "cores": f"số {unit} license"}[basis]
     rule = ("Thứ tự chọn: " + (f"{basis_label} thấp nhất → ít host nhất → không sát ngưỡng → điểm tổng hợp cao nhất."
@@ -106,13 +121,13 @@ def _waterfall(demand: Dict[str, Any], params: Dict[str, Any], best: Dict[str, A
     return {"resource": res, "unit": "host", "steps": steps, "cpuHostsRaw": cpu_raw, "ramHostsRaw": ram_raw, "hosts": best["hostsTotal"]}
 
 
-def _first_worse(sens: Dict[str, Any], name: str, direction: str):
-    """(x, hosts) of the first sweep point past the current value (up / down) that needs more hosts than now; None when none does."""
+def _first_worse(sens: Dict[str, Any], name: str, direction: str, base: int):
+    """(x, hosts) of the first sweep point past the current value (up / down) that needs more hosts than `base` (the
+    proposed count, which may be above the computed one); None when none does."""
     s = next((s for s in sens["series"] if s["name"] == name), None)
     if s is None or sens["current"] not in sens["x"]:
         return None, None
     xs, cur = sens["x"], sens["x"].index(sens["current"])
-    base = s["hosts"][cur]
     idx = range(cur + 1, len(xs)) if direction == "up" else range(cur - 1, -1, -1)
     hit = next((i for i in idx if s["hosts"][i] > base), None)
     return (xs[hit], s["hosts"][hit]) if hit is not None else (None, base)
@@ -140,7 +155,7 @@ def _assumptions(params: Dict[str, Any], a: Dict[str, Any], best: Dict[str, Any]
         row = {"key": key, "label": label, "value": value, "why": why, "ifWrong": None}
         if key in SENSITIVE and sens:
             sk, direction, tpl = SENSITIVE[key]
-            x, hosts = _first_worse(sens[sk], name, direction)
+            x, hosts = _first_worse(sens[sk], name, direction, best["hostsTotal"])
             cur = sens[sk]["current"]
             if x is not None:
                 row["ifWrong"] = tpl.format(x=vn_g(x), cur=vn_g(cur)) + f": cần {vn_num(hosts)} host."
@@ -164,7 +179,8 @@ def _optimizations(result: Dict[str, Any], rows: List[Dict[str, Any]], best: Dic
     years = best["advisory"]["costs"]["years"]
     sug = {r.get("suggestedWhy"): r for r in rows if r.get("suggested") and r["hostsTotal"]}
     cards: List[Dict[str, Any]] = []
-    fc = sug.get("fewer_cores")
+    manual = bool((result.get("selection") or {}).get("manual"))
+    fc = None if manual else sug.get("fewer_cores")
     if fc and has("giam-license") and fc["advisory"]["license"]["coresTotal"] < lic_b["coresTotal"]:
         lic_r, u = fc["advisory"]["license"], lic_b["unit"]
         saved = [x["yearlyCost"] for x in (lic_b, lic_r)]
@@ -173,11 +189,12 @@ def _optimizations(result: Dict[str, Any], rows: List[Dict[str, Any]], best: Dic
         cards.append(_card(
             "fewer_cores", f"Giảm license: dùng CPU {fc['profile']['coresPerSocket']} core thay vì {best['profile']['coresPerSocket']} core",
             f"CPU còn dư: khi mất {best['redundancy']} host chỉ dùng {vn_num(bf['cpuPct'] or 0)}% CPU.",
-            f"License {vn_num(lic_b['coresTotal'])} → {vn_num(lic_r['coresTotal'])} {u}; vẫn {fc['hostsTotal']} host, khi mất {fc['redundancy']} host dùng "
+            f"License {vn_num(lic_b['coresTotal'])} → {vn_num(lic_r['coresTotal'])} {u}; "
+            f"{'vẫn' if fc['hostsTotal'] == best['hostsTotal'] else 'chỉ cần'} {fc['hostsTotal']} host, khi mất {fc['redundancy']} host dùng "
             f"{vn_num(fc['failure']['cpuPct'] or 0)}% CPU · {vn_num(fc['failure']['ramPct'] or 0)}% RAM.{money}",
             "Cân nhắc khi chi phí license là ưu tiên; kiểm tra lại yêu cầu hiệu năng của ứng dụng.",
             [{"label": f"License ({u})", "now": lic_b["coresTotal"], "after": lic_r["coresTotal"]}], u, f"{fc['profile']['name']}"))
-    mr = sug.get("more_ram")
+    mr = None if manual else sug.get("more_ram")
     if mr and has("them-ram") and bf["ramPct"] is not None and mr["failure"]["ramPct"] is not None:
         cards.append(_card(
             "more_ram", f"Thêm RAM: {mr['profile']['name']}",
@@ -187,9 +204,10 @@ def _optimizations(result: Dict[str, Any], rows: List[Dict[str, Any]], best: Dic
             "Chọn nếu dự kiến mở rộng ứng dụng; chi phí tăng chủ yếu ở phần RAM.",
             [{"label": "RAM khi mất host (%)", "now": bf["ramPct"], "after": mr["failure"]["ramPct"]}], "%", mr["profile"]["name"]))
     alt_pct = a["thresholds"]["cheaper_alt_pct"]
-    cands = [r for r in rows if r is not best and not r.get("suggested") and r["hostsTotal"] and r["failure"]["ok"] and _tco(r) is not None]
+    cands = [r for r in rows if r is not best and not r.get("suggested") and r["hostsTotal"] and r["failure"]["ok"] and not no_fit(r)
+             and _tco(r) is not None]
     alt = min(cands, key=lambda r: (_tco(r), r["profile"]["name"]), default=None)
-    if alt and result["costBasis"] == "tco" and has("co-tco-thap-hon") and _tco(best) and _tco(alt) < _tco(best) * (1 - alt_pct / 100.0):
+    if alt and not manual and result["costBasis"] == "tco" and has("co-tco-thap-hon") and _tco(best) and _tco(alt) < _tco(best) * (1 - alt_pct / 100.0):
         cards.append(_card(
             "cheaper_alt", f"Phương án rẻ hơn: {alt['profile']['name']}",
             f"TCO {years} năm thấp hơn {vn_num((1 - _tco(alt) / _tco(best)) * 100)}% ({money_txt(_tco(best))} → {money_txt(_tco(alt))}).",
@@ -197,6 +215,8 @@ def _optimizations(result: Dict[str, Any], rows: List[Dict[str, Any]], best: Dic
             "Chọn nếu ưu tiên ngân sách hơn số host, không gian tủ rack và công vận hành.",
             [{"label": f"TCO {years} năm", "now": _tco(best), "after": _tco(alt)}], "đ", alt["profile"]["name"]))
     info: List[Dict[str, Any]] = []
+    if manual:
+        info.append({"key": "manual", "value": 1, "text": "Người lập đã chọn phương án — các đề xuất tối ưu tự động không áp dụng."})
     if has("khong-dung-toi") and lic_b["paddedCores"] > 0:
         info.append({"key": "paddedCores", "value": lic_b["paddedCores"],
                      "text": f"{vn_num(lic_b['paddedCores'])} core license không dùng tới (license tính tối thiểu {params['license_min_cores_per_socket']} core mỗi CPU)."})
@@ -225,18 +245,19 @@ def _groups(a: Dict[str, Any], vms) -> Dict[str, Any]:
 
 def _conclusion(result: Dict[str, Any], best: Dict[str, Any]) -> Dict[str, Any]:
     p, f, lvl = best["profile"], best["failure"], _level(best)
+    cpu_lvl, ram_lvl = (_res_level(f[k], result["params"]) for k in ("cpuPct", "ramPct"))
     cards = [{"key": "hosts", "label": "Số host", "value": f"{vn_num(best['hostsTotal'])} host", "raw": best["hostsTotal"], "sub": p["name"], "cls": None},
              {"key": "perHost", "label": "Mỗi host", "value": f"{vn_num(p['cores'])} core · {_ram_label(p['ramGB'])}", "raw": p["cores"],
               "sub": f"{int(p['sockets'])} CPU × {int(p['coresPerSocket'])} core", "cls": None}]
     if best["redundancy"] and f["cpuPct"] is not None:
-        cards += [{"key": "cpuFail", "label": f"CPU khi mất {best['redundancy']} host", "value": f"{vn_num(f['cpuPct'])}%", "raw": f["cpuPct"], "sub": "", "cls": lvl},
-                  {"key": "ramFail", "label": f"RAM khi mất {best['redundancy']} host", "value": f"{vn_num(f['ramPct'])}%", "raw": f["ramPct"], "sub": "", "cls": lvl}]
+        cards += [{"key": "cpuFail", "label": f"CPU khi mất {best['redundancy']} host", "value": f"{vn_num(f['cpuPct'])}%", "raw": f["cpuPct"], "sub": "", "cls": cpu_lvl},
+                  {"key": "ramFail", "label": f"RAM khi mất {best['redundancy']} host", "value": f"{vn_num(f['ramPct'])}%", "raw": f["ramPct"], "sub": "", "cls": ram_lvl}]
     extra = best["spare"]["extraAvgVms"]
     if extra is not None:
         cards.append({"key": "extraVms", "label": "Chứa thêm", "value": f"~{vn_num(extra)} VM", "raw": extra, "sub": "khi vẫn giữ dự phòng", "cls": None})
     tco = _tco(best)
     if tco is not None:
-        cards.append({"key": "tco", "label": f"Chi phí {best['advisory']['costs']['years']} năm", "value": money_txt(tco), "raw": tco, "sub": "", "cls": None})
+        cards.append({"key": "tco", "label": _scope(best), "value": money_txt(tco), "raw": tco, "sub": "", "cls": None})
     return {"sentence": result["recommendation"]["headline"], "level": lvl, "noFit": False, "cards": cards}
 
 
@@ -249,7 +270,7 @@ def sizing_brief(result: Dict[str, Any], vms=None) -> Dict[str, Any]:
     best, a = rows[idx], result["analysis"]
     proj, sens = a.get("projection"), a.get("sensitivity") or {}
     out = {"empty": False, "conclusion": _conclusion(result, best), "waterfall": _waterfall(result["demand"], result["params"], best),
-           "options": _options(result, rows, best), "assumptions": _assumptions(result["params"], a, best),
+           "costScope": _scope(best), "options": _options(result, rows, best), "assumptions": _assumptions(result["params"], a, best),
            "optimizations": _optimizations(result, rows, best), "groups": _groups(a, vms),
            "growth": {"installed": proj["installed"], "expandYear": proj["expandYear"], "annualGrowthPct": proj["annualGrowthPct"],
                       "points": [{"year": p["year"], "hosts": p["hosts"]} for p in proj["points"]],

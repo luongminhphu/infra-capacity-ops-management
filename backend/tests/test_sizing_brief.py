@@ -61,7 +61,7 @@ def test_why_names_the_deciding_criteria_with_numbers_and_the_trade_off():
     why = r["recommendation"]["why"]
     assert why == ("Lý do chọn: ít host nhất (3 host; 2×16C / 512 GB cần 4 host); cùng số host, TCO 5 năm thấp nhất (3,87 tỷ). "
                    "Ưu tiên ít host (ít rack, điện, cổng mạng, công vận hành); chấp nhận chi phí 5 năm cao hơn 430 triệu "
-                   "so với phương án rẻ nhất (2×16C / 512 GB).")
+                   "so với phương án rẻ nhất (2×16C / 512 GB, 4 host).")
     assert "điểm tổng hợp cao hơn" not in why
 
 
@@ -252,3 +252,89 @@ def test_proposal_card_labels_default_and_custom():
     assert "<b>Tình hình:</b>M" in d and "<b>Ảnh hưởng nếu chưa xử lý:</b>I" in d and "<b>Thời hạn:</b>Q1" in d
     c = proposal_card_html(card, labels={"impact": "Lợi ích", "timeframe": None})
     assert "<b>Lợi ích:</b>I" in c and "Thời hạn" not in c and "<b>Tình hình:</b>M" in c
+
+
+# ---- Gate 2 fixes (S-C11..S-C18, Q2) -----------------------------------------------------------------------------
+def _by_name(r, name):
+    return next(x for x in r["results"] if x["profile"]["name"] == name)
+
+
+def test_money_txt_rounds_before_the_unit_threshold():
+    assert [sizing.money_txt(v) for v in (999_999_999, 999_960_000, 999_940_000, 1e9, 450e6, -430e6)] == \
+        ["1 tỷ", "1 tỷ", "999,9 triệu", "1 tỷ", "450 triệu", "-430 triệu"]
+
+
+def test_zero_unit_price_means_no_price():
+    r = _build(prices=(300e6, 0, 620e6), license_price_per_core=LIC)
+    row = _by_name(r, "2×24C / 768 GB")
+    assert row["budget"] is None and row["profile"]["unitPrice"] is None
+    assert r["costBasis"] == "cores"        # before: hardware 0 => "TCO" basis with a free host
+    assert _build(prices=(0, 0, 0), license_price_per_core=LIC)["costBasis"] == "cores"
+
+
+def test_manual_pick_of_suggested_option_recomputes_basis_and_note():
+    r = _build(license_price_per_core=LIC, pick_profile="2x16x768")
+    assert _best(r)["profile"]["name"] == "2×16C / 768 GB"
+    assert r["costBasis"] == "cores" and r["costBasisNote"] == "Có phương án chưa có giá phần cứng — xếp theo số host / core, không theo TCO."
+    o = sizing_brief(r)["options"]
+    assert o["basis"] == "cores" and not o["cheapestShown"] and o["basisNote"] == r["costBasisNote"]
+    assert all("cheapest" not in c["roles"] for c in o["columns"])
+
+
+def test_manual_selection_hides_auto_optimisations_and_states_it_once():
+    note = "Người lập đã chọn phương án — các đề xuất tối ưu tự động không áp dụng."
+    for kw in ({"host_override": 6}, {"pick_profile": "2x16x512", "host_override": 7}):
+        br = sizing_brief(_build(license_price_per_core=LIC, **kw))
+        assert br["optimizations"]["cards"] == []        # before: "dùng CPU 16 core thay vì 16 core", "Cần 3 host thay vì 7"
+        assert [i["text"] for i in br["optimizations"]["info"] if i["key"] == "manual"] == [note]
+    assert "manual" not in {i["key"] for i in sizing_brief(_build(license_price_per_core=LIC))["optimizations"]["info"]}
+
+
+def test_if_wrong_uses_the_proposed_host_count():
+    br = sizing_brief(_build(license_price_per_core=LIC, host_override=6))
+    growth = next(a for a in br["assumptions"] if a["key"] == "growth")
+    assert growth["ifWrong"] == "Trong khoảng đã thử vẫn đủ 6 host."
+
+
+def test_option_that_cannot_hold_the_biggest_vm_is_never_cheapest_nor_a_card():
+    big = [sizing.VmSpec(name="BIGDB", qty=1, vcpu=8, ram_gb=900, disk_gb=100, note="")]
+    r = _build(license_price_per_core=LIC, vms=_vms(big))
+    assert sizing.no_fit(_by_name(r, "2×16C / 512 GB")) and not sizing.no_fit(_best(r))
+    br = sizing_brief(r)
+    assert "2×16C / 512 GB" not in [c["name"] for c in br["options"]["columns"]] and not br["options"]["cheapestShown"]
+    assert "cheaper_alt" not in {c["key"] for c in br["optimizations"]["cards"]}
+    assert not any("2×16C / 512 GB có TCO thấp hơn" in f["title"] for f in r["analysis"]["findings"])
+
+
+def test_duplicate_profile_keys_get_roles_per_row_and_one_cheapest():
+    ps = _profiles()
+    ps.append(sizing.HostProfile(name="DUP vendor B", sockets=ps[0].sockets, cores_per_socket=ps[0].cores_per_socket, ram_gb=ps[0].ram_gb, unit_price=250e6))
+    r = customer_view(sizing.build_sizing(_vms(), sizing.SizingParams(license_price_per_core=LIC), ps))
+    cols = {c["name"]: c["roles"] for c in sizing_brief(r)["options"]["columns"]}
+    assert cols == {"2×24C / 768 GB": ["recommended"], "2×16C / 512 GB": ["fewestLicense"], "DUP vendor B": ["cheapest"]}
+    assert "phương án rẻ nhất (DUP vendor B, 4 host)" in r["recommendation"]["why"]     # same pick as the brief
+
+
+def test_cost_scope_and_card_label():
+    full = sizing_brief(_build(license_price_per_core=LIC))
+    assert full["costScope"] == "Chi phí 5 năm" and next(c for c in full["conclusion"]["cards"] if c["key"] == "tco")["label"] == "Chi phí 5 năm"
+    lic = sizing_brief(_build(prices=(None, None, None), license_price_per_core=LIC))
+    assert lic["costScope"] == "Chỉ license 5 năm" and next(c for c in lic["conclusion"]["cards"] if c["key"] == "tco")["label"] == "Chỉ license 5 năm"
+    assert sizing_brief(_build(prices=(None, None, None)))["costScope"] is None
+
+
+def test_cpu_and_ram_cards_have_their_own_level():
+    r = _build(license_price_per_core=LIC)
+    f = _best(r)["failure"]
+    f["cpuPct"], f["ramPct"] = 30.0, 79.0          # max_util 80, margin 2 => RAM at the limit, CPU fine
+    cards = {c["key"]: c["cls"] for c in sizing_brief(r)["conclusion"]["cards"]}
+    assert (cards["cpuFail"], cards["ramFail"]) == ("ok", "warn")
+    f["cpuPct"] = 101.0
+    assert sizing_brief(r)["conclusion"]["cards"][2]["cls"] == "crit"
+
+
+def test_cost_mode_without_full_prices_says_it_cannot_optimise_cost():
+    r = _build(prices=(300e6, 450e6, None), license_price_per_core=LIC, optimize_for="cost")
+    assert r["costBasis"] == "cores"
+    assert r["costBasisNote"] == "Thiếu giá phần cứng — không tối ưu chi phí được, xếp theo số core license."
+    assert sizing_brief(r)["options"]["basisNote"] == r["costBasisNote"]
