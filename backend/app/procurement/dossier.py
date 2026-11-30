@@ -8,6 +8,11 @@ Money is never recomputed here: totals come from `budget_plan.summary`, line amo
 (`price_for`, standard config, paid warranty Opex scaled to 12 months); nothing is written until `use-price` (router) copies one into a draft line.
 Capacity numbers come from the frozen `ItsmYearPlan.pushed`, so a plan approved earlier keeps its own story: when a later push
 disagrees with the line, the dossier warns instead of silently showing the new numbers.
+
+A2 (checked: `budget_plan.suggest` renews with `baseNet = OpexItem.amount_net` per term of start..end): `amount_net` covers the WHOLE
+period start..end, not a year — `_paid_warranty` scales it to 12 months. A1 (quotation unit price before VAT): see `spend/prices.py`.
+Known limits: model filter "Power Edge" vs "PowerEdge" is matched by `price_for` after loose SQL narrowing on the first alphanumeric run
+only (shortcut, deferred); a different configuration pushed after approval is only warned about (Q2).
 """
 import datetime as dt
 import json

@@ -72,7 +72,7 @@ def test_price_for_deterministic_ties_units_and_edges():
         assert [s["vendor"] for s in first["sources"]] == ["B", "C", "A"]                                # lowest price first on a tie
         assert first["latestVnd"] == 80_000_000 and first == prices.price_for(db, "PowerEdge R640", "bộ", today=TODAY)
         r = db.query(QuoteRequest).filter_by(code="BG-2026-003").one()                                    # package picked C
-        r.selected_quotation_id = db.query(Quotation).filter_by(request_id=r.id).one().id
+        r.status, r.selected_quotation_id = "selected", db.query(Quotation).filter_by(request_id=r.id).one().id
         db.commit()
         assert [s["vendor"] for s in prices.price_for(db, "PowerEdge R640", "bộ", today=TODAY)["sources"]][0] == "C"
         _quote(db, 4, "D", d, [("y", "N3048", "bộ", 10_000_000)])
