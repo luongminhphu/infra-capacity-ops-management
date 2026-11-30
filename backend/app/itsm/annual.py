@@ -167,6 +167,9 @@ def clean_inputs(data: Dict[str, Any]) -> Tuple[Dict[str, Any], List[Dict[str, A
         v = _num(raw.get(key), lo, hi, label, integer)
         if v is not None or key in PRICE_KEYS:
             params[key] = v
+    std = raw.get("standardConfig")          # set by routers/itsm.py::annual_standard_config, carried back by every form save
+    if isinstance(std, dict) and isinstance(std.get("id"), int):
+        params["standardConfig"] = {k: std.get(k) for k in ("id", "fxRate", "fxDate", "title", "quoteCode", "unitPrice")}
     params["defaultCluster"] = str(raw.get("defaultCluster") or "")[:128]
     params["defaultClusterVc"] = str(raw.get("defaultClusterVc") or "")[:128] if params["defaultCluster"] else ""
     projects = []
@@ -359,6 +362,9 @@ def budget_snapshot(d: Dict[str, Any]) -> Dict[str, Any]:
     lic = d["forecast"]["license"]
     return {"year": year, "nodes": t["nodes"], "amount": t["amount"] or 0, "title": f"Mở rộng hạ tầng ảo hoá {year}",
             "detail": detail[:1000], "clusters": {c["name"]: c["nodes"] for c in d["forecast"]["clusters"] if c["nodes"]},
+            "profile": {"sockets": n["sockets"], "coresPerSocket": n["coresPerSocket"], "ramGB": n["ramGB"], "unitPrice": n["unitPrice"]},
+            "standardConfig": d["inputs"]["params"].get("standardConfig"),
+            "clusterPct": {c["name"]: {k: c[k] for k in ("cpuPct", "ramPct", "cpuPctAfter", "ramPctAfter")} for c in d["forecast"]["clusters"]},
             "license": lic, "licenseDetail": _license_detail(lic, d["inputs"]["params"], year)[:1000]}
 
 

@@ -216,6 +216,55 @@ async function itsmAnnualRender(mount) {
   itsmState.annual = d;
   mount.innerHTML = itsmYearBar(d) + (itsmState.sub === 'annual' ? itsmAnnualHtml(d) : itsmPlanHtml(d));
   refreshIcons();
+  if (itsmState.sub !== 'annual') itsmStdStatus(mount);
+}
+
+const ITSM_STD_WARN = { changed: 'Giá trong báo giá nguồn đã đổi so với lúc chép — chọn lại cấu hình để cập nhật.',
+  missing: 'Cấu hình nguồn không còn dùng được' };
+
+/* Warn when the copied standard host no longer matches its source quote (price changed / quote deleted or unchecked). */
+async function itsmStdStatus(mount) {
+  const box = mount.querySelector('[data-itsm-std-warn]');
+  if (!box || !itsmState.annual.inputs.params.standardConfig) return;
+  try {
+    const r = await apiRequest(`/itsm/annual/${encodeURIComponent(itsmState.annual.planYear)}/standard-config`);
+    if (r.state === 'changed') box.textContent = `${ITSM_STD_WARN.changed} Giá hiện tại: ${uiMoney(r.unitPriceNow)} / host.`;
+    else if (r.state === 'missing') box.textContent = `${ITSM_STD_WARN.missing}: ${r.message}`;
+  } catch (err) { /* the warning is optional */ }
+}
+
+async function itsmStdDialog(mount) {
+  const y = itsmState.annual.planYear;
+  const { items } = await apiRequest(`/itsm/annual/${encodeURIComponent(y)}/standard-config/options`);
+  const ui = uiDialog('itsmStdDlg', { title: 'Cấu hình chuẩn từ báo giá' });
+  if (!items.length) {
+    ui.body.innerHTML = uiNote('Chưa có cấu hình máy chủ nào trong báo giá đã kiểm tra có đủ socket, core và RAM. Kiểm tra báo giá ở Giải pháp & báo giá → Báo giá hãng.');
+    ui.open();
+    return;
+  }
+  ui.body.innerHTML = `<div class="table-scroll"><table class="data-table"><thead><tr><th></th><th>Cấu hình</th><th>NCC · mã báo giá</th><th class="num">CPU / RAM</th><th class="num">Giá một máy</th></tr></thead><tbody>
+      ${items.map((o, i) => `<tr><td><input type="radio" name="itsmStd" value="${o.configId}" data-cur="${esc(o.currency)}" aria-label="Chọn ${esc(o.title)}"${i ? '' : ' checked'}></td>
+        <td>${esc(o.title)}<span class="muted-sub">${esc(o.quoteTitle)}</span></td><td>${esc(o.vendor || '—')} · ${esc(o.quoteCode)}</td>
+        <td class="num">${uiNumber(o.sockets)} × ${uiNumber(o.coresPerSocket)} core · ${uiNumber(o.ramGB)} GB</td><td class="num">${uiMoney(o.unitPriceQuote, o.currency)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="form-grid-aligned"><label class="field"><span>Tỷ giá USD / VND</span><input data-itsm-std-fx inputmode="decimal" placeholder="26000"></label></div>
+    <p class="panel-sub">Đơn giá host không gồm dòng license / thuê bao. Tỷ giá chỉ cần khi báo giá bằng USD và được lưu kèm ngày chọn.</p>
+    <div class="sp-pane-actions"><button class="btn btn-primary btn-sm" type="button" data-itsm-std-apply>Áp dụng</button></div>`;
+  const fx = ui.body.querySelector('[data-itsm-std-fx]');
+  const sync = () => { const r = ui.body.querySelector('input[name="itsmStd"]:checked'); fx.disabled = !r || r.dataset.cur !== 'USD'; };
+  ui.body.addEventListener('change', sync);
+  sync();
+  ui.body.querySelector('[data-itsm-std-apply]').onclick = async () => {
+    const r = ui.body.querySelector('input[name="itsmStd"]:checked');
+    try {
+      const d = await apiRequest(`/itsm/annual/${encodeURIComponent(y)}/standard-config`, { method: 'POST', body: JSON.stringify({ configId: Number(r.value), fxRate: fx.value.trim() }) });
+      ui.close();
+      itsmState.annual = d;
+      mount.innerHTML = itsmYearBar(d) + itsmPlanHtml(d);
+      refreshIcons();
+      itsmStdStatus(mount);
+    } catch (err) { uiAlert(err.message); }
+  };
+  ui.open();
 }
 
 function itsmYearBar(d) {
@@ -280,6 +329,9 @@ function itsmPlanHtml(d) {
       <label class="field"><span>Cluster mặc định</span><select data-itsm-param="defaultCluster"${admin ? '' : ' disabled'}><option value="">Cluster lớn nhất</option>${clusterOpts(p.defaultCluster, p.defaultClusterVc)}</select>${fc.defaultClusterUnmatched ? unmatched : ''}</label>
       <label class="finding-filter-item"><input type="checkbox" data-itsm-param="windowsDatacenter"${p.windowsDatacenter ? ' checked' : ''}${admin ? '' : ' disabled'}><span>Tính Windows Server Datacenter</span></label>
       <label class="finding-filter-item"><input type="checkbox" data-itsm-param="useFactor"${p.useFactor ? ' checked' : ''}${admin ? '' : ' disabled'}><span>Nhân hệ số dùng thật / xin</span></label></div>`;
+  const sc = p.standardConfig;
+  const stdLine = `<p class="panel-sub">${sc ? `Theo cấu hình chuẩn ${esc(sc.title)} (${esc(sc.quoteCode)})${sc.fxRate ? `, tỷ giá ${uiNumber(sc.fxRate)} chép ngày ${esc(sc.fxDate)}` : ''}.` : 'Chưa lấy cấu hình chuẩn từ báo giá; có thể nhập tay.'}
+      <span class="tone-warn" data-itsm-std-warn role="status"></span></p>${admin ? '<div class="sp-pane-actions"><button class="btn btn-ghost btn-sm" type="button" data-itsm-std>Lấy cấu hình chuẩn từ báo giá</button></div>' : ''}`;
   const cell = (r, i, k, label, numeric) => admin
     ? `<input data-itsm-proj="${i}|${k}" value="${esc(r[k] === null || r[k] === undefined ? '' : r[k])}" aria-label="${label} dòng ${i + 1}"${numeric ? ' inputmode="decimal"' : ''}>`
     : esc(r[k] === null || r[k] === undefined ? '—' : String(r[k]));
@@ -308,7 +360,7 @@ function itsmPlanHtml(d) {
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Cluster</th><th class="num">Hiện tại</th><th class="num">Tăng tự nhiên</th><th class="num">Đã biết</th>
         <th class="num">Thu hồi</th><th class="num">Ròng</th><th class="num">% ngưỡng CPU / RAM</th><th class="num">Host thêm</th><th class="num">Sau bổ sung</th></tr></thead>
       <tbody>${rows || uiEmptyRow(9, 'Chưa có dữ liệu host.')}</tbody></table></div></section>
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Giả định</div>${params}
+    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Giả định</div>${stdLine}${params}
       <div class="panel-title" role="heading" aria-level="3">Dự án năm ${esc(d.planYear)}</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Dự án</th><th>Phòng ban</th><th>Cluster</th><th>Số VM</th><th>vCPU</th><th>RAM (GB)</th><th>Disk (GB)</th></tr></thead>
         <tbody>${projRows || uiEmptyRow(7, 'Chưa có dự án.')}</tbody></table></div>
@@ -325,6 +377,8 @@ function itsmPlanHtml(d) {
 function itsmPlanBody(mount) {
   const params = {};
   mount.querySelectorAll('[data-itsm-param]').forEach(el => { params[el.dataset.itsmParam] = el.type === 'checkbox' ? el.checked : el.value.trim(); });
+  const std = itsmState.annual.inputs.params.standardConfig;
+  if (std) params.standardConfig = std;              // keep it across saves (the server drops unknown keys otherwise)
   const dc = mount.querySelector('select[data-itsm-param="defaultCluster"]');
   params.defaultClusterVc = dc && dc.value ? dc.selectedOptions[0].dataset.vc || '' : '';
   const rows = [];
@@ -355,8 +409,10 @@ async function itsmAnnualClick(e, mount) {
     mount.innerHTML = itsmYearBar(d) + itsmPlanHtml(d);
     itsmState.annual = d;
     refreshIcons();
+    itsmStdStatus(mount);
     return null;
   }
+  if (e.target.closest('[data-itsm-std]')) { await itsmStdDialog(mount); return null; }
   if (e.target.closest('[data-itsm-push]')) {
     const y = itsmState.annual.planYear;
     if (!await uiConfirm(`Tạo / cập nhật dòng Capex “Mở rộng hạ tầng ảo hoá ${y}” và “License cho host mới ${y}” trong Kế hoạch ngân sách năm ${y} theo số trên trang?`)) return null;

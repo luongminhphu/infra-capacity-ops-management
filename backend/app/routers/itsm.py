@@ -262,6 +262,38 @@ def annual_inputs(plan_year: int, data: Dict[str, Any] = Body(...), user: User =
     return jsonable_encoder(annual.build(db, year))
 
 
+@router.get("/annual/{plan_year}/standard-config/options")
+def annual_standard_options(plan_year: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Server configurations of checked vendor quotes that can be the standard host."""
+    from ..itsm import standard_config
+    return {"items": standard_config.options(db)}
+
+
+@router.get("/annual/{plan_year}/standard-config")
+def annual_standard_status(plan_year: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Is the standard host copied into the year parameters still what its source quote says (price changed / deleted)."""
+    from ..itsm import annual, standard_config
+    std = annual.inputs(db, _year(plan_year - 1) + 1)["params"].get("standardConfig")
+    return {"standardConfig": std, **standard_config.status(db, std)}
+
+
+@router.post("/annual/{plan_year}/standard-config")
+def annual_standard_config(plan_year: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Copy a quote's server configuration (sockets / cores / RAM / price of ONE host × rate) into the parameters of the year."""
+    from ..itsm import annual, standard_config
+    year = _year(plan_year - 1)
+    try:
+        cid = int(data.get("configId"))
+        std = standard_config.standard_profile(db, cid, data.get("fxRate"))
+    except (TypeError, ValueError) as exc:           # Invalid is a ValueError too
+        raise HTTPException(422, str(exc) if isinstance(exc, standard_config.Invalid) else "Chọn một cấu hình.") from exc
+    inp = annual.inputs(db, year + 1)
+    annual.save_inputs(db, year + 1, standard_config.apply(inp["params"], std), inp["projects"], user.username)
+    db.add(AuditLog(username=user.username, action="itsm.plan.standard", detail=json.dumps({"year": year + 1, "configId": cid, "unitPrice": std["unitPrice"], "fxRate": std["fxRate"]})))
+    db.commit()
+    return jsonable_encoder(annual.build(db, year))
+
+
 @router.post("/annual/{plan_year}/budget", dependencies=[Depends(require_feature("spend"))])
 def annual_to_budget(plan_year: int, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     """“Đưa vào Kế hoạch ngân sách”: freeze the plan and create / update the Capex lines “Mở rộng hạ tầng ảo hoá <năm>” and “License cho host mới <năm>” of the

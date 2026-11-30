@@ -520,6 +520,8 @@ def _dr_round() -> Optional[Dict[str, Any]]:
                     db.commit()
             if any(c.demo for c in get_settings().vcenters()):
                 dr.seed_demo(db)
+                from ..solution import service as solution
+                solution.seed_demo(db)              # a checked server quote for the standard host (procurement)
                 db.commit()
         return out
     except Exception:  # noqa: BLE001 — DR facts are optional: never stops the polling loop
