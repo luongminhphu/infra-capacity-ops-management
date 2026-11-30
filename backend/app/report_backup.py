@@ -13,6 +13,7 @@ from .pdf_kit import (AI_BOX, COLORS, STATUS_COLOR, Block, base_css, exec_visual
                       pad_cell, status_pill, svg_donut, svg_line_chart, table_html)
 from .report_pdf import (SHEET_MM, _SAFE_MM, _SEC_MM, _ai_box_mm, _card_mm, _exec_compact_css, _exec_tiles_html, _scaled, _share,
                          _svg_mm, _tile, proposal_card_html, svg_as_is_to_be)
+from .backup.analysis import fill_label
 from .backup.brief import NO_CATALOG_TEXT, NO_DR_TEXT, NO_SYSTEMS_TEXT, NO_VM_TEXT, backup_brief, ratio_level
 from .report_sizing_charts import FONT, svg_hbars
 from .shared.levels import LEVEL_RANK, LEVEL_TEXT
@@ -240,7 +241,8 @@ def _storage(r: Dict[str, Any]) -> str:
     rows = [[f"<b>{esc(s['name'])}</b>", esc(s["type"] or "—"), esc(s["state"] or "—"), vn(s["totalTB"], 1), vn(s["usedTB"], 1), vn(s["freeTB"], 1),
              vn(s["usedPct"], 1) + "%" if s["usedPct"] is not None else "—",
              (("+" if (s["growthTBPerDay"] or 0) >= 0 else "") + vn(s["growthTBPerDay"], 2)) if s["growthTBPerDay"] is not None else "—",
-             ("> 1 năm" if s["daysToFull"] > 365 else vn(s["daysToFull"], 0)) if s["daysToFull"] is not None else "—", _pill(s["statusLabel"], s["status"])] for s in r["storage"]]
+             fill_label(s["fill"]) if s.get("fill") else ("> 1 năm" if s["daysToFull"] > 365 else vn(s["daysToFull"], 0)) if s["daysToFull"] is not None else "—",
+             fill_label(s.get("fill"), "Full"), _pill(s["statusLabel"], s["status"])] for s in r["storage"]]
     tr = r["storageTrend"]
     chart = ""
     if len(tr["dates"]) >= 2:
@@ -251,8 +253,8 @@ def _storage(r: Dict[str, Any]) -> str:
     return f"""
   <div class="section">
     <div class="section-title"><span class="sec-num">#</span>Dung lượng lưu trữ backup</div>
-    <div class="section-sub">Cảnh báo từ {vn(th['storage_warn_pct'], 0)}%, nghiêm trọng từ {vn(th['storage_crit_pct'], 0)}% hoặc khi dự kiến chạm ngưỡng high-water trong {th['storage_days_warn']} ngày (xu hướng tuyến tính 30 ngày).</div>
-    {_table(["Disk pool", "Loại", "Trạng thái", "Tổng (TB)", "Đã dùng", "Còn trống", "% dùng", "TB/ngày", "Ngày tới HWM", "Đánh giá"], rows)}
+    <div class="section-sub">Cảnh báo từ {vn(th['storage_warn_pct'], 0)}%, nghiêm trọng từ {vn(th['storage_crit_pct'], 0)}% hoặc khi dự kiến chạm ngưỡng high-water trong {th['storage_days_warn']} ngày (xu hướng tuyến tính 30 ngày; pool chưa có xu hướng tăng thì ước tính từ dữ liệu mới ghi vào catalog 30 ngày, độ tin cậy thấp).</div>
+    {_table(["Disk pool", "Loại", "Trạng thái", "Tổng (TB)", "Đã dùng", "Còn trống", "% dùng", "TB/ngày", "Tới HWM sau", "Đầy 100% sau", "Đánh giá"], rows)}
     {chart}
   </div>"""
 
@@ -635,8 +637,9 @@ def _storage_block(b: Dict[str, Any], limit: int = 6) -> Optional[Block]:
     rows = []
     for p in shown:
         cls = p["level"] if p["level"] in STATUS_COLOR else "ok"
-        dd = p["daysToFull"]
-        text = f'{vn(p["usedPct"], 0)}% đã dùng' + ("" if dd is None else f' · còn {"hơn 1 năm" if dd > 365 else "khoảng " + vn(dd, 0) + " ngày"} tới ngưỡng đầy')
+        dd, fl = p["daysToFull"], p.get("fill")
+        text = f'{vn(p["usedPct"], 0)}% đã dùng' + (f' · chạm ngưỡng đầy sau {fill_label(fl)}' if fl and fl["daysToHwm"] is not None else
+                                                    "" if fl or dd is None else f' · còn {"hơn 1 năm" if dd > 365 else "khoảng " + vn(dd, 0) + " ngày"} tới ngưỡng đầy')
         rows.append({"name": p["name"], "pct": p["usedPct"], "cls": cls, "text": text})
     marks = tuple(m for m in (shown[0]["warnPct"], shown[0]["critPct"]) if m)
     note = ('<div class="small-note">Vạch đen: ngưỡng cảnh báo '
@@ -751,11 +754,46 @@ def _approve_block(b: Dict[str, Any]) -> Optional[Block]:
     return Block(nat, 90.0, draw, (2,), True)
 
 
-def _cards_block(b: Dict[str, Any]) -> Block:
+def _tb(v: Optional[float], d: int = 1) -> str:
+    return "—" if v is None else f"{vn(v, d)} TB"
+
+
+def _rng(lo: Optional[float], hi: Optional[float], d: int = 1, unit: str = " TB") -> str:
+    """A low–high range (one number when both ends agree)."""
+    if lo is None or hi is None:
+        return "—"
+    return f"{vn(lo, d)}{unit}" if lo == hi else f"{vn(lo, d)}–{vn(hi, d)}{unit}"
+
+
+def _nas_card(off: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """One information card of the Executive report for the chosen NAS scenario (None = no policy chosen / nothing on a disk pool)."""
+    if not off or not off.get("total") or not off.get("nas"):
+        return None
+    t, n = off["total"], off["nas"]
+    chosen = [p for p in off["policies"] if p["selected"]]
+    pools = sorted((p for p in off["pools"] if p["selected"]), key=lambda p: -p["selected"]["logicTB"])
+    used = sum(p["asIs"]["usedTB"] or 0 for p in pools)
+    pct = f' ({_rng(t["afterLowTB"] / used * 100, t["afterHighTB"] / used * 100, 0, "%")} dung lượng đang dùng)' if used else ""
+    rel = {r["label"]: r for r in off["released"]}
+    visual = {"kind": "computed", "caption": "Mức dùng của disk pool (ước tính cận trên), trước và sau khi các bản cũ hết hạn.",
+              "rows": [{"label": p["name"], "now": p["asIs"]["usedPct"], "after": p["toBe"]["usedPctHigh"], "nowCls": p["asIs"]["status"],
+                        "afterCls": p["toBe"]["status"], "afterLabel": "Sau khi chuyển"} for p in pools[:3]]}
+    return {"priority": "tb", "needsDecision": False, "visual": visual,
+            "title": f"Chuyển {len(chosen)} policy ra NAS: kho chính giảm {_rng(t['afterLowTB'], t['afterHighTB'])}{pct}, NAS cần {_rng(n['afterLowTB'], n['afterHighTB'])}",
+            "meaning": f"Các policy {', '.join(p['name'] for p in chosen[:4])}{' …' if len(chosen) > 4 else ''} giữ {_tb(t['beforeTB'])} trước dedup trên kho backup chính.",
+            "impact": f"Kho chính chỉ nhẹ đi khi bản cũ hết hạn: {_rng(rel['90 ngày']['physicalLowTB'], rel['90 ngày']['physicalHighTB'])} sau 90 ngày, "
+                      f"{_rng(rel['Hết retention']['physicalLowTB'], rel['Hết retention']['physicalHighTB'])} khi hết retention.",
+            "action": f"NAS cần {_tb(n['beforeTB'])} trước dedup, {_rng(n['afterLowTB'], n['afterHighTB'])} sau dedup, gồm tăng trưởng 12 tháng.",
+            "timeframe": "Ước tính từ catalog, chi tiết ở mục Giả định chuyển policy ra NAS của bản Kỹ thuật.",
+            "labels": {"meaning": "Giả định", "impact": "Kho chính", "action": "NAS cần", "timeframe": "Ghi chú"}}
+
+
+def _cards_block(b: Dict[str, Any], extra: Optional[Dict[str, Any]] = None) -> Block:
     cards = []
     for p in b["proposals"]:
         scope = f' Số liệu {b["scopeAllLabel"]}.' if p["scopeAll"] and b["scopeAllLabel"] else ""
         cards.append({**p, "meaning": p["meaning"] + scope})
+    cards += [extra] if extra else []
     head = '<div class="section" style="margin-top:0"><div class="section-title">Cần anh/chị quyết</div>'
     if not cards:
         msg = f'<div class="small-note">{esc(b["decisionLine"])}</div></div>'
@@ -786,12 +824,12 @@ def _compose(usable: float, fixed: List[Block], pool: List[Block], page: int, la
 
 
 def render_backup_executive_html(brief: Dict[str, Any], rep: Dict[str, Any], dr: Optional[Dict[str, Any]], scope_label: str,
-                                 logo_data_url: Optional[str] = None) -> str:
+                                 logo_data_url: Optional[str] = None, offload: Optional[Dict[str, Any]] = None) -> str:
     """Executive Backup report, three full A4 sheets: 1 = summary for leadership (headline, four numbers, how VMs are protected, systems
     of level 1-2, copies, trend); 2 = 'Cần anh/chị quyết' (proposal cards + 'Nếu làm tất cả'); 3 = details (coverage by cluster, causes of
     failure, stores, work for system owners, terms). `brief` = `backup.brief.backup_brief(rep, dr, ...)`; `dr` is only the reason for an
     empty brief (already in `brief`) — kept so callers pass what they built it from. A sheet short of content pulls blocks up from the
-    next one."""
+    next one. `offload` = `backup.service.offload` of a chosen scenario: one more card on sheet 2 while it fits."""
     days = (rep.get("period") or {}).get("days") or 7
     generated = now_str()
     logo = f'<img class="cover-logo" src="{esc(logo_data_url)}"/>' if logo_data_url else ""
@@ -810,7 +848,10 @@ def render_backup_executive_html(brief: Dict[str, Any], rep: Dict[str, Any], dr:
                                       _daily_block(brief, rep, days, spare=bool(trend)), _rpo_block(th), _gloss_block(th.get("coverage_days") or 7)) if x]
     p1 = [head, vm, systems] + ([copy] if copy else [])
     s1 = _compose(usable - ai_mm, p1, pool, 1)
-    s2 = _compose(usable, [_cards_block(brief)], pool, 2)
+    cards = _cards_block(brief, _nas_card(offload))
+    if cards.nat > usable:                          # no room for the extra card: sheet 2 stays as it is
+        cards = _cards_block(brief)
+    s2 = _compose(usable, [cards], pool, 2)
     pool[:] = [x._replace(eager=True) for x in pool]
     s3 = _compose(usable, [], pool, 3, last=True)
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Báo cáo backup — điều hành', generated)}{exec_visual_css()}{_exec_compact_css()}{_css_exec()}</style></head>
@@ -912,6 +953,63 @@ def _dr_html(b: Dict[str, Any], dr: Optional[Dict[str, Any]]) -> str:
             + notes + table + more + vcsa + "</div>")
 
 
+def _nas_html(off: Optional[Dict[str, Any]]) -> str:
+    """"Giả định chuyển policy ra NAS": always the candidate policies (top 10 by live data); with a chosen scenario also the
+    as-is -> to-be figure and table per disk pool, the space given back over time and what the NAS needs. Numbers = `backup.offload.simulate`."""
+    if not off or not off["policies"]:
+        return ""
+    chosen = [p for p in off["policies"] if p["selected"]]
+    pct = lambda lo, hi: _rng(lo, hi, 1, "%")                                                  # noqa: E731
+    row = lambda p, name: [name, f"<b>{_tb(p['beforeTB'])}</b>", _rng(p["afterLowTB"], p["afterHighTB"]), pct(p["reductionPctLow"], p["reductionPctHigh"]),  # noqa: E731
+                           _rng(p["dedupRatioLow"], p["dedupRatioHigh"], 1, ":1")]
+    shown = [p for i, p in enumerate(off["policies"]) if i < 10 or p["selected"]]
+    rows = [row(p, f"{'<b>' if p['selected'] else ''}{esc(p['name'])}{'</b> (chọn)' if p['selected'] else ''}<div class=\"small-note\" style=\"margin:0\">{esc(p['nbuKey'])}</div>")
+            for p in shown]
+    if off["total"]:
+        rows.append(row(off["total"], "<b>Tổng các policy chọn</b>"))
+    warn = (f'<div class="small-note"><b>Số liệu chưa đủ tin cậy:</b> catalog chỉ gắn được {vn(off["coveragePct"], 1)}% dung lượng backup còn hạn với disk pool '
+            f'(dưới {vn(off["minCoveragePct"], 0)}%); phần còn lại nằm trên tape, cloud hoặc storage unit chưa biết disk pool nên không được tính.</div>') if off["coverageWarn"] else ""
+    head = (f'<div class="section"><div class="section-title"><span class="sec-num">#</span>Giả định chuyển policy ra NAS</div>'
+            f'<div class="section-sub">Backup của các policy được chọn ghi sang NAS riêng. Ước tính từ các bản backup còn hạn trong catalog; chỉ tính toán, không thay đổi gì trên NetBackup. '
+            f'{"" if chosen else "Chưa chọn policy nào: bảng dưới là 10 policy giữ nhiều dữ liệu nhất — chọn policy ở trang Backup hoặc Trung tâm báo cáo để xem kho giảm bao nhiêu. "}'
+            f'Trước dedup = dung lượng logic; sau dedup = dung lượng thật trên disk pool, pool MSDP / PureDisk tính thành khoảng.</div>{warn}'
+            + _table(["Policy", "Trước dedup", "Sau dedup (ước tính)", "Giảm", "Tỷ lệ dedup"], rows, cls="appendix-table num-table",
+                     widths=["34%", "15%", "20%", "16%", "15%"]))
+    if not chosen or not off["nas"]:
+        return head + "</div>"
+    pools = [p for p in off["pools"] if p["selected"]]
+    dd = lambda v: "—" if v is None else "> 1 năm" if v > 365 else vn(v, 0)                    # noqa: E731
+    prow = []
+    for p in pools:
+        a, s, t = p["asIs"], p["selected"], p["toBe"]
+        days = dd(t["daysToFullLow"]) if dd(t["daysToFullLow"]) == dd(t["daysToFullHigh"]) else f"{dd(t['daysToFullLow'])}–{dd(t['daysToFullHigh'])}"
+        fl, fh = t.get("fillLow"), t.get("fillHigh")
+        full100 = (fill_label(fl, "Full") if fl["daysToFull"] == fh["daysToFull"] else f"{fill_label(fl, 'Full')} – {fill_label(fh, 'Full')}") if fl else "—"
+        prow.append([f"<b>{esc(p['name'])}</b><div class=\"small-note\" style=\"margin:0\">{esc(p['nbuKey'])} · {esc(p['type'] or '—')}</div>",
+                     f"{_tb(a['logicTB'])} trước dedup<br>{_tb(a['usedTB'])} sau dedup<br>{vn(a['usedPct'], 1)}% dùng · {vn(a['dedupRatio'], 1)}:1<br>{_pill(a['statusLabel'], a['status'])}",
+                     f"{_tb(s['logicTB'])} trước dedup<br>{vn(s['logicSharePct'], 1)}% dữ liệu của pool<br>{_rng(s['physicalLowTB'], s['physicalHighTB'])} sau dedup<br>giảm {pct(s['usedReductionPctLow'], s['usedReductionPctHigh'])} đang dùng",
+                     f"{_tb(t['logicTB'])} trước dedup<br>{_rng(t['usedLowTB'], t['usedHighTB'])} sau dedup<br>{pct(t['usedPctLow'], t['usedPctHigh'])} dùng<br>{_pill(t['statusLabel'], t['status'])}",
+                     f"{vn(t['growthTBPerDay'], 2) if t['growthKnown'] else '—'}<div class=\"small-note\" style=\"margin:0\">trước: {vn(a['growthTBPerDay'], 2) if a['growthTBPerDay'] is not None else '—'}</div>",
+                     f"{days}<div class=\"small-note\" style=\"margin:0\">trước: {fill_label(a.get('fill')) if a.get('fill') else dd(a['daysToFull'])}</div>"
+                     f"<div class=\"small-note\" style=\"margin:0\">Đầy 100%: {full100} (trước: {fill_label(a.get('fill'), 'Full')})</div>"])
+    visual = {"kind": "computed", "rows": [{"label": p["name"], "now": p["asIs"]["usedPct"], "after": p["toBe"]["usedPctHigh"], "nowCls": p["asIs"]["status"],
+                                             "afterCls": p["toBe"]["status"], "afterLabel": "Sau khi chuyển"} for p in pools if p["asIs"]["usedPct"] is not None and p["toBe"]["usedPctHigh"] is not None]}
+    fig = svg_as_is_to_be(visual, width=640, bar_h=9)
+    figure = f'<div class="chart-card">{fig}<div class="small-note">Mức dùng disk pool trước và sau khi mọi bản cũ của policy chọn hết hạn (cận trên của khoảng sau dedup).</div></div>' if fig else ""
+    rel = [[esc(x["label"]), _tb(x["logicTB"]), _rng(x["physicalLowTB"], x["physicalHighTB"])] for x in off["released"]]
+    rel.append(["Không bao giờ hết hạn", _tb(off["neverLogicTB"]), "—"])
+    n = off["nas"]
+    nas = (f'<div class="read-box"><div><b>NAS cần (gồm tăng trưởng 12 tháng):</b> {_tb(n["beforeTB"])} trước dedup, {_rng(n["afterLowTB"], n["afterHighTB"])} sau dedup nếu NAS dedup tương đương '
+           f'({_tb(n["logicNowTB"])} đang có + {_tb(n["growth12mLogicTB"])} tăng thêm trước dedup). Bằng {pct(n["pctOfPoolsLow"], n["pctOfPoolsHigh"])} tổng dung lượng {_tb(n["poolsTotalTB"], 0)} của các disk pool liên quan.</div>'
+           f'<div>Chỉ backup mới ghi sang NAS; dung lượng cũ chỉ trả lại khi bản backup hết hạn. Giả định chuyển mọi bản sao ở mọi disk pool; bản sao không có ngày hết hạn không bao giờ được trả. '
+           f'Cận dưới của khoảng sau dedup theo tỷ lệ dedup trung bình của pool, cận trên khi policy không dedup được; pool loại khác tính hệ số 1. '
+           f'Tăng mỗi ngày sau khi chuyển = tăng hiện tại trừ phần của policy chọn; chưa đủ lịch sử hoặc không tăng thì không tính.</div></div>')
+    return (head + figure
+            + _table(["Disk pool", "Hiện tại", "Chuyển ra NAS", "Sau khi chuyển", "TB/ngày", "Ngày tới HWM · đầy 100%"], prow, cls="appendix-table", widths=["14%", "19%", "19%", "19%", "8%", "21%"])
+            + '<div class="chart-card-title" style="margin-top:8px;">Dung lượng trả lại kho chính theo thời gian</div>'
+            + _table(["Mốc", "Trước dedup", "Sau dedup (ước tính)"], rel, cls="appendix-table num-table", widths=["40%", "30%", "30%"]) + nas + "</div>")
+
+
 def _appendix(r: Dict[str, Any]) -> str:
     fj, cov = r.get("failedJobs") or [], r.get("coverage") or {}
     jobs = fj[:APPENDIX_MAX]
@@ -959,7 +1057,8 @@ def _number_sections(body: str) -> str:
 
 
 def render_backup_technical_html(brief: Dict[str, Any], rep: Dict[str, Any], dr: Optional[Dict[str, Any]], scope_label: str,
-                                 appendix: bool = True, logo_data_url: Optional[str] = None, servers: Optional[List[Dict[str, Any]]] = None) -> str:
+                                 appendix: bool = True, logo_data_url: Optional[str] = None, servers: Optional[List[Dict[str, Any]]] = None,
+                                 offload: Optional[Dict[str, Any]] = None) -> str:
     """Technical Backup report: half-page summary (headline, four numbers, decision line) → "Đọc báo cáo này" → every proposal → the detail
     sections of the backup analysis → Khôi phục & DR → appendices (failed jobs, VMs without backup: at most APPENDIX_MAX rows each).
     `brief` = `backup.brief.backup_brief(rep, dr, ...)`, so the headline, tiles and proposals read exactly as in the Executive report."""
@@ -968,7 +1067,7 @@ def render_backup_technical_html(brief: Dict[str, Any], rep: Dict[str, Any], dr:
     logo = f'<img class="cover-logo" src="{esc(logo_data_url)}" alt="logo"/>' if logo_data_url else ""
     notes = "".join(f'<div class="small-note">{esc(t)}</div>' for t in brief["emptyReasons"] if t != brief["systems"]["empty"] and t.rstrip(".") not in brief["headline"])
     body = (_proposals_html(brief) + _daily(rep) + _schedule(rep) + _failures(rep) + _clients(rep) + _coverage(rep, appendix) + _storage(rep) + _sizes(rep)
-            + _policies(rep) + (_dr_html(brief, dr) if brief["systems"]["read"] else "") + _findings(rep) + (_appendix(rep) if appendix else ""))
+            + _policies(rep) + _nas_html(offload) + (_dr_html(brief, dr) if brief["systems"]["read"] else "") + _findings(rep) + (_appendix(rep) if appendix else ""))
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Báo cáo backup — kỹ thuật', generated)}{exec_visual_css()}{_css()}</style></head>
 <body>
   <div class="cover-header">
@@ -985,13 +1084,15 @@ _NO_DR = object()
 
 
 def build_backup_pdf(rep: Dict[str, Any], servers: Optional[List[Dict[str, Any]]] = None, scope_label: str = "", logo_data_url: Optional[str] = None,
-                     appendix: bool = True, view: str = "technical", dr: Any = _NO_DR, brief: Optional[Dict[str, Any]] = None) -> bytes:
+                     appendix: bool = True, view: str = "technical", dr: Any = _NO_DR, brief: Optional[Dict[str, Any]] = None,
+                     offload: Optional[Dict[str, Any]] = None) -> bytes:
     """`view` = "technical" (default) or "executive". `dr` = `dr.service.report` (None = the read failed); left out, the DR section and
     the two system tiles are dropped (callers that never read DR data). `brief` defaults to `backup_brief(rep, dr)`; callers that filter
-    by Owner pass their own (`osc_active`, `no_system`)."""
+    by Owner pass their own (`osc_active`, `no_system`). `offload` = `backup.service.offload` (NAS what-if): the Technical report prints it
+    (candidate policies, plus the scenario of the chosen policies), the Executive one adds a card for a chosen scenario."""
     with_dr = dr is not _NO_DR
     dr = dr if with_dr else None
     brief = brief or backup_brief(rep, dr, with_dr=with_dr)
-    html = (render_backup_executive_html(brief, rep, dr, scope_label, logo_data_url) if view == "executive"
-            else render_backup_technical_html(brief, rep, dr, scope_label, appendix, logo_data_url, servers))
+    html = (render_backup_executive_html(brief, rep, dr, scope_label, logo_data_url, offload) if view == "executive"
+            else render_backup_technical_html(brief, rep, dr, scope_label, appendix, logo_data_url, servers, offload))
     return html_to_pdf_bytes(html)

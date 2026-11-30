@@ -995,20 +995,21 @@
               <div class="report-grid">
                 <article class="report-card">
                   <div class="report-card-body"><div class="report-card-title">Báo cáo Backup — Điều hành</div>
-                    <p class="report-card-desc">Ba trang A4 cho người ra quyết định: kết luận, đề xuất cần duyệt, VM và hệ thống được bảo vệ, kho backup, RPO / RTO.</p></div>
+                    <p class="report-card-desc">Ba trang A4 cho người ra quyết định: kết luận, đề xuất cần duyệt, VM và hệ thống được bảo vệ, kho backup, RPO / RTO. Có policy giả định ở thẻ Kỹ thuật thì thêm một thẻ chuyển ra NAS.</p></div>
                   <div class="report-card-actions"><button class="btn btn-primary btn-sm" type="button" data-report="bk-exec"><i data-lucide="file-text"></i>PDF</button></div>
                 </article>
                 <article class="report-card">
                   <div class="report-card-body"><div class="report-card-title">Báo cáo Backup — Kỹ thuật</div>
-                    <p class="report-card-desc">Kết quả theo đêm, tuân thủ lịch, nguyên nhân lỗi, RPO client, độ phủ VM, storage, policy, DR, phát hiện &amp; khuyến nghị.</p></div>
+                    <p class="report-card-desc">Kết quả theo đêm, tuân thủ lịch, nguyên nhân lỗi, RPO client, độ phủ VM, storage, policy, giả định chuyển policy ra NAS, DR, phát hiện &amp; khuyến nghị.</p></div>
                   <details class="rpt-opts"><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
                     <label class="finding-filter-item"><input type="checkbox" data-opt="bk.appendix" checked/><span>Kèm phụ lục (job lỗi, VM chưa backup)</span></label>
+                    <label class="field"><span>Policy giả định chuyển ra NAS</span><input type="text" data-opt="bk.policy" placeholder="Tên policy, cách nhau dấu phẩy" maxlength="1000"/></label>
                   </details>
                   <div class="report-card-actions"><button class="btn btn-secondary btn-sm" type="button" data-report="bk-tech"><i data-lucide="file-text"></i>PDF</button></div>
                 </article>
                 <article class="report-card">
                   <div class="report-card-body"><div class="report-card-title">Thống kê backup</div>
-                    <p class="report-card-desc">Excel nhiều sheet: tổng quan, theo đêm, lịch &amp; tuân thủ, nguyên nhân lỗi, client &amp; RPO, policy, storage, độ phủ VM và toàn bộ job trong kỳ.</p></div>
+                    <p class="report-card-desc">Excel nhiều sheet: tổng quan, theo đêm, lịch &amp; tuân thủ, nguyên nhân lỗi, client &amp; RPO, policy, storage, độ phủ VM, giả định chuyển policy ra NAS và toàn bộ job trong kỳ.</p></div>
                   <div class="report-card-actions"><button class="btn btn-secondary btn-sm" type="button" data-report="bk-xlsx"><i data-lucide="sheet"></i>Excel</button></div>
                 </article>
                 <article class="report-card">

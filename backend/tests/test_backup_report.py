@@ -9,6 +9,9 @@ from pdf_fill import page_fill
 from app import ai_tasks, report_backup as rb, report_pdf as rp
 from app.backup import analysis
 from app.backup.brief import backup_brief
+import pytest
+
+pytestmark = pytest.mark.slow       # PDF layout tests: skipped on pull requests (backend/pytest.ini)
 
 XSS = "<script>x</script>"
 FILL = 0.85
@@ -486,3 +489,75 @@ def test_technical_without_dr_argument_drops_the_dr_section_and_with_it_keeps_it
 
 
 NO_DR = "Chưa đọc được dữ liệu khôi phục"
+
+
+# ---------------------------------------------------------------------------
+# N-02: "Giả định chuyển policy ra NAS" in the Technical / Executive PDF and the Excel workbook
+# ---------------------------------------------------------------------------
+def _nas(select=("A",), name_a="A", warn=False):
+    """backup.offload.simulate: pool of 100 TB using 80 TB, policy A 50 TB + B 150 TB (logic 200 TB), growth 1 TB/day."""
+    import datetime as dt
+    from test_backup_offload import NOW, TH as OFF_TH, img, pool, UNITS
+    from app.backup import offload as off
+    pools = [pool("poolA", "PureDisk", 100, 80, growth=1.0)]
+    images = [img(name_a, 50, [("stu-a1", 40)]), img("B", 150, [("stu-a2", 400)])] + ([img("T", 400, [("stu-tape", 9)])] if warn else [])
+    assert NOW - dt.timedelta(days=1) < NOW
+    return off.simulate(pools, UNITS, images, {("nbu", s) for s in select}, OFF_TH, NOW)
+
+
+def test_technical_nas_section_matches_the_offload_numbers():
+    nas = _nas()
+    _b, html = _tech(_demo_rep(30), _dr(), offload=nas)
+    sec = html[html.index("Giả định chuyển policy ra NAS"):html.index("Khôi phục &amp; DR") if "Khôi phục &amp; DR" in html else None]
+    # policy A: 50 TB before dedup, 20-50 TB after (low = 50 x 80/200), 0-60 % cut, 1-2,5:1
+    for text in ("<b>50,0 TB</b>", "20,0–50,0 TB", "0,0–60,0%", "1,0–2,5:1"):
+        assert text in sec, text
+    # pool: as-is 200 / 80 TB (2,5:1, 80 % used) -> to-be 30-60 TB (30-60 %), growth 1 -> 0,75, days to HWM 51-91
+    for text in ("200,0 TB trước dedup", "80,0 TB sau dedup", "80,0% dùng · 2,5:1", "30,0–60,0 TB sau dedup", "30,0–60,0% dùng", "0,75", "51–91"):
+        assert text in sec, text
+    # release table + NAS: 91,25 TB growth, 111,25-141,25 TB after dedup of 278,1 TB
+    for text in ("Hết retention", "Không bao giờ hết hạn", "278,1 TB trước dedup", "111,2–141,2 TB sau dedup"):
+        assert text in sec, text
+    assert "svg" in sec and "Sau khi chuyển" in sec                                   # as-is / to-be figure
+
+
+def test_technical_nas_without_policy_lists_candidates_only():
+    nas = _nas(select=())
+    _b, html = _tech(_demo_rep(30), _dr(), offload=nas)
+    sec = html[html.index("Giả định chuyển policy ra NAS"):]
+    assert "Chưa chọn policy nào" in sec and "<b>50,0 TB</b>" in sec and "<b>150,0 TB</b>" in sec
+    assert "NAS cần" not in sec and "Chuyển ra NAS" not in sec and "Tổng các policy chọn" not in sec
+    _b, html = _tech(_demo_rep(30), _dr())                                           # no what-if at all: no section
+    assert "Giả định chuyển policy ra NAS" not in html
+
+
+def test_technical_nas_escapes_names_warns_on_low_coverage_and_pages_stay_full():
+    nas = _nas(select=(XSS,), name_a=XSS, warn=True)
+    assert nas["coverageWarn"]
+    brief, html, pdf = _tech_pdf(_demo_rep(60), _dr(*_bad_systems(2)), offload=nas)
+    assert XSS not in html and "&lt;script&gt;x&lt;/script&gt;" in html and "chưa đủ tin cậy" in html
+    fills = page_fill(pdf)
+    assert all(f >= FILL for f in fills[:-1]), [round(f, 2) for f in fills]
+    assert "Giả định chuyển policy ra NAS" in " ".join(_text(pdf))
+
+
+def test_executive_card_only_with_a_chosen_policy_and_three_full_pages():
+    rep, dr = _demo_rep(60), _dr(*_bad_systems(2))
+    brief = backup_brief(rep, dr, no_system=0)
+    plain = rb.render_backup_executive_html(brief, rep, dr, "Toàn bộ")
+    assert rb.render_backup_executive_html(brief, rep, dr, "Toàn bộ", None, _nas(select=())) == plain       # candidates only: unchanged
+    html = rb.render_backup_executive_html(brief, rep, dr, "Toàn bộ", None, _nas())
+    assert "Chuyển 1 policy ra NAS: kho chính giảm 20,0–50,0 TB (25–62% dung lượng đang dùng), NAS cần 111,2–141,2 TB" in html and "Để theo dõi" in html
+    pdf = rp._render_pdf(html)
+    assert len(page_fill(pdf)) == 3 and min(page_fill(pdf)) >= FILL, [round(f, 2) for f in page_fill(pdf)]
+
+
+def test_excel_has_the_nas_sheet_only_when_the_whatif_is_given():
+    import io as _io
+    from openpyxl import load_workbook
+    from app import excel_backup
+    rep = _demo_rep(30)
+    assert "Giả định NAS" not in load_workbook(_io.BytesIO(excel_backup.build_backup_xlsx(rep, [], [], "Tất cả"))).sheetnames
+    ws = load_workbook(_io.BytesIO(excel_backup.build_backup_xlsx(rep, [], [], "Tất cả", offload=_nas())))["Giả định NAS"]
+    cells = {c.value for row in ws.iter_rows() for c in row if c.value is not None}
+    assert {"A", "Có", 50, 20, 200, 80, 0.75, 51, 91} <= cells and "Tổng sau dedup cao" in cells and 141.25 in cells

@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional
 
 from ..shared.levels import LEVEL_RANK, worst
 from ..shared.text import vn_num
-from .analysis import BackupThresholds
+from .analysis import BackupThresholds, fill_label
 
 MAX_CARDS = 4
 CRITICAL = (1, 2)
@@ -118,7 +118,10 @@ def _store_card(rep: Dict[str, Any], th: Dict[str, Any], gb: float) -> Optional[
     used, total = p["usedTB"] + gb / 1024.0, p["totalTB"]
     add = math.ceil(max(0.0, used / ((warn - 0.6) / 100.0) - total) * 10 - 1e-9) / 10      # 0,6 point under the warn line: still "dưới" once rounded
     after = used / (total + add) * 100.0
-    meaning = (f"Còn khoảng {p['daysToFull']} ngày trước ngưỡng đầy." if p.get("daysToFull") is not None
+    fl = p.get("fill")
+    days = fl["daysToHwm"] if fl else p.get("daysToFull")
+    meaning = (f"Còn khoảng {fill_label(fl) if fl else str(days) + ' ngày'} trước ngưỡng đầy"
+               + (f"; đầy 100% sau {fill_label(fl, 'Full')}" if fl and fl["daysToFull"] is not None else "") + "." if days is not None
                else f"Đã dùng {_n(p['usedPct'], 0)}% dung lượng, quá ngưỡng cảnh báo {_n(warn, 0)}%.")
     extra = f" (đã tính thêm {_n(gb, 0)} GB cho VM chưa có backup ở đề xuất độ phủ)" if gb else ""
     crit_level = p["usedPct"] >= crit
@@ -298,7 +301,7 @@ def backup_brief(rep: Dict[str, Any], dr: Optional[Dict[str, Any]], osc_active: 
     daily = [{"date": d["date"], "pct": round((d["success"] + d["partial"]) * 100.0 / t, 1)}
              for d in rep.get("daily") or [] if (t := d["success"] + d["partial"] + d["failed"])]
     pools = [{"name": p["name"], "usedPct": p["usedPct"], "warnPct": th.get("storage_warn_pct"), "critPct": th.get("storage_crit_pct"),
-              "daysToFull": p.get("daysToFull"), "level": p.get("status")} for p in rep.get("storage") or []]
+              "daysToFull": (p["fill"]["daysToHwm"] if p.get("fill") else p.get("daysToFull")), "fill": p.get("fill"), "level": p.get("status")} for p in rep.get("storage") or []]
     fails = []
     ftotal = sum(g["count"] for g in rep.get("failureGroups") or [])
     for g in rep.get("failureGroups") or []:

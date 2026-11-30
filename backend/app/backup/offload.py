@@ -1,0 +1,203 @@
+"""What-if: move the backups of some policies to a separate NAS. Pure maths over the unexpired catalog images (`dr.models.BackupImage`),
+the unit -> disk pool map and the disk pool rows of `analysis.storage_table`; the DB read is `service.offload`.
+
+Sizes are TB (1024^4). "Before dedup" = logical size of the live images (image kilobytes); "after dedup" = estimated physical size
+on the pool: a RANGE for MSDP / PureDisk (low = logic x used / logic of the pool, high = min(logic, used)), logic itself for other
+pool types. Backups already written stay where they are: the space comes back as their copies expire (`released`)."""
+import datetime as dt
+import json
+from collections import defaultdict
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
+
+from .. import metrics
+from . import analysis
+
+TB = 1024 ** 3                       # kilobytes per TB
+MIN_COVERAGE_PCT = 80.0
+HORIZONS = (30, 90, 365)
+DEDUP_TYPES = ("PUREDISK", "MSDP")
+
+
+def _r(x: Optional[float], n: int = 2) -> Optional[float]:
+    return None if x is None else round(x, n)
+
+
+def _ba(before: float, low: float, high: float) -> Dict[str, Any]:
+    """Before / after dedup of one size: after as a range, % cut and dedup ratio at both ends."""
+    return {"beforeTB": _r(before), "afterLowTB": _r(low), "afterHighTB": _r(high),
+            "reductionPctLow": _r((1 - high / before) * 100, 1) if before else None,
+            "reductionPctHigh": _r((1 - low / before) * 100, 1) if before else None,
+            "dedupRatioLow": _r(before / high) if high else None, "dedupRatioHigh": _r(before / low) if low else None}
+
+
+def _live_pools(units_json: Optional[str], nbu_key: str, unit_pool: Dict[Tuple[str, str], str], now: dt.datetime):
+    """(pool -> latest expiry or None = never, any live copy) of one image: one entry per pool however many copies it has there."""
+    out: Dict[str, Optional[dt.datetime]] = {}
+    live = False
+    for unit, exp in json.loads(units_json or "[]"):
+        e = dt.datetime.fromisoformat(exp.rstrip("Z")) if exp else None
+        if e is not None and e < now:
+            continue
+        live = True
+        pool = unit_pool.get((nbu_key, unit))
+        if pool is None:
+            continue
+        out[pool] = (None if out[pool] is None or e is None else max(e, out[pool])) if pool in out else e
+    return out, live
+
+
+def catalog_growth(images: Iterable[tuple], unit_pool: Dict[Tuple[str, str], str], now: dt.datetime) -> Dict[Tuple[str, str], Tuple[float, float]]:
+    """{(nbuKey, pool): (logic TB alive, logic TB written in the last 30 days)} from images = (nbuKey, policy, kbytes, units JSON, backupTime).
+    shortcut: the catalog only keeps live images, so images written and already expired within 30 days are not counted (rate a little low)."""
+    since = now - dt.timedelta(days=30)
+    out: Dict[Tuple[str, str], List[float]] = defaultdict(lambda: [0.0, 0.0])
+    for key, _policy, kb, units_json, written in images:
+        if not kb:
+            continue
+        for pool in _live_pools(units_json, key, unit_pool, now)[0]:
+            o = out[(key, pool)]
+            o[0] += kb / TB
+            if written and written >= since:
+                o[1] += kb / TB
+    return {k: (v[0], v[1]) for k, v in out.items()}
+
+
+def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str], images: Iterable[tuple],
+             selected: Set[Tuple[str, str]], th: analysis.BackupThresholds, now: dt.datetime) -> Dict[str, Any]:
+    """pools = `analysis.storage_table` rows; unit_pool = {(nbuKey, unit): pool}; images = (nbuKey, policy, kbytes, storage_units JSON, ...);
+    selected = {(nbuKey, policy)}."""
+    live_all: Dict[Tuple[str, str], float] = defaultdict(float)       # logic of every live image per pool
+    sel_pool: Dict[Tuple[str, str], float] = defaultdict(float)
+    nas_pool: Dict[Tuple[str, str], float] = defaultdict(float)       # selected logic counted once, on the first pool of the image
+    rel: Dict[Tuple[str, str], List[Tuple[Optional[dt.datetime], float]]] = defaultdict(list)
+    pol: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    den: Dict[str, float] = defaultdict(float)
+    num: Dict[str, float] = defaultdict(float)
+    nas_logic = 0.0
+    for key, policy, kb, units_json, *_ in images:
+        by_pool, live = _live_pools(units_json, key, unit_pool, now)
+        if not live or not kb:
+            continue
+        logic = kb / TB
+        den[key] += logic
+        if by_pool:
+            num[key] += logic
+        is_sel = (key, policy) in selected
+        p = pol.setdefault((key, policy or ""), {"images": 0, "logic": 0.0, "pools": defaultdict(float)})
+        p["images"] += 1
+        p["logic"] += logic
+        if is_sel:
+            nas_logic += logic
+            if by_pool:
+                nas_pool[(key, min(by_pool))] += logic
+        for pool, exp in by_pool.items():
+            live_all[(key, pool)] += logic
+            p["pools"][pool] += logic
+            if is_sel:
+                sel_pool[(key, pool)] += logic
+                rel[(key, pool)].append((exp, logic))
+
+    info = {}
+    for row in pools:
+        k = (row["nbuKey"], row["name"])
+        info[k] = (row, row["usedTB"], live_all.get(k, 0.0), str(row.get("type") or "").upper() in DEDUP_TYPES)
+
+    def phys(pool_key, logic):
+        """(low, high) physical TB of `logic` TB of this pool's images; None when the pool has no used figure."""
+        row, used, total_logic, dedup = info[pool_key]
+        if used is None:
+            return None
+        high = min(logic, used)
+        return (min(logic * used / total_logic, high) if dedup and total_logic else high), high     # low <= high even when the catalog holds less than the pool uses
+
+    out_pools, sums = [], defaultdict(float)
+    horizons = [(f"{d} ngày", d) for d in HORIZONS] + [("Hết retention", None)]
+    total_rel = {lbl: [0.0, 0.0, 0.0] for lbl, _ in horizons}
+    for k, (row, used, logic_all, dedup) in info.items():
+        sel = sel_pool.get(k, 0.0)
+        ratio = (logic_all / used if logic_all and used else None) if dedup else (1.0 if used is not None else None)
+        item = {"nbuKey": k[0], "name": k[1], "type": row.get("type"), "dedup": dedup, "totalTB": row["totalTB"], "highWaterPct": row.get("highWaterPct"),
+                "asIs": {"logicTB": _r(logic_all), "usedTB": used, "usedPct": row["usedPct"], "dedupRatio": _r(ratio),
+                         "growthTBPerDay": row["growthTBPerDay"], "daysToFull": row["daysToFull"], "fill": row.get("fill"), "status": row["status"], "statusLabel": row["statusLabel"]},
+                "selected": None, "toBe": None, "released": []}
+        ph = phys(k, sel) if sel else None
+        if ph:
+            low, high = ph
+            share = sel / logic_all
+            tot, hwm = row["totalTB"], (row.get("highWaterPct") or 98.0) / 100.0
+            used_hi, used_lo = used - low, used - high            # pessimistic / optimistic used after the old backups expire
+            fill = row.get("fill") or {}
+            g = fill["perDayTB"] if fill.get("source") else row["growthTBPerDay"]      # same rate (and source) as the as-is figures
+            g2 = g * (1 - share) if g is not None and g > 0 else None      # the ingest of the moved policies leaves the pool
+            def days(u):
+                if not g2 or not tot:
+                    return None
+                d = max(0.0, (tot * hwm - u) / g2)
+                return round(d) if d <= metrics.MAX_FORECAST_DAYS else None
+            d_lo, d_hi = days(used_hi), days(used_lo)
+            pct_hi = used_hi / tot * 100 if tot else None
+            st, lbl = analysis.storage_level(pct_hi, d_lo, row.get("state"), th)
+            item["selected"] = {"logicTB": _r(sel), "logicSharePct": _r(share * 100, 1), "physicalLowTB": _r(low), "physicalHighTB": _r(high),
+                                "usedReductionPctLow": _r(low / used * 100, 1) if used else None, "usedReductionPctHigh": _r(high / used * 100, 1) if used else None}
+            item["toBe"] = {"logicTB": _r(logic_all - sel), "usedLowTB": _r(used_lo), "usedHighTB": _r(used_hi),
+                            "usedPctLow": _r(used_lo / tot * 100, 1) if tot else None, "usedPctHigh": _r(pct_hi, 1),
+                            "growthTBPerDay": _r(g2, 3), "growthKnown": g2 is not None, "daysToFullLow": d_lo, "daysToFullHigh": d_hi,
+                            "fillLow": analysis.fill_eta(used_hi, tot, row.get("highWaterPct"), g if g2 is None else g2, now, fill.get("source")),
+                            "fillHigh": analysis.fill_eta(used_lo, tot, row.get("highWaterPct"), g if g2 is None else g2, now, fill.get("source")),
+                            "status": st, "statusLabel": lbl}
+            for lbl, d in horizons:
+                lim = None if d is None else now + dt.timedelta(days=d)
+                lg = sum(x for e, x in rel[k] if e is not None and (lim is None or e < lim))
+                lo, hi = phys(k, lg)
+                item["released"].append({"label": lbl, "logicTB": _r(lg), "physicalLowTB": _r(lo), "physicalHighTB": _r(hi)})
+                total_rel[lbl][0] += lg
+                total_rel[lbl][1] += lo
+                total_rel[lbl][2] += hi
+            never = sum(x for e, x in rel[k] if e is None)
+            item["neverLogicTB"] = _r(never)
+            sums["never"] += never
+            sums["low"] += low
+            sums["high"] += high
+            sums["logic"] += sel
+            sums["poolsTotal"] += tot or 0
+            if g2 is not None:                                    # NAS 12-month growth: the ingest that moves = growth x share
+                sums["growthPhys"] += g * share * 365
+                sums["growthLogic"] += g * share * 365 * (ratio or 1.0)
+        out_pools.append(item)
+
+    nas_low = nas_high = 0.0
+    for k, lg in nas_pool.items():
+        if k in info and info[k][1] is not None:
+            lo, hi = phys(k, lg)
+            nas_low += lo
+            nas_high += hi
+    unplaced = nas_logic - sum(nas_pool.values())                 # selected images with no disk pool: no dedup figure, kept as is
+    nas_low, nas_high = nas_low + unplaced + sums["growthPhys"], nas_high + unplaced + sums["growthPhys"]
+    nas_before = nas_logic + sums["growthLogic"]
+    pools_total = sums["poolsTotal"]
+    nas = {"logicNowTB": _r(nas_logic), "growth12mLogicTB": _r(sums["growthLogic"]), "growth12mPhysicalTB": _r(sums["growthPhys"]),
+           **_ba(nas_before, nas_low, nas_high), "poolsTotalTB": _r(pools_total),
+           "pctOfPoolsLow": _r(nas_low / pools_total * 100, 1) if pools_total else None,
+           "pctOfPoolsHigh": _r(nas_high / pools_total * 100, 1) if pools_total else None}
+
+    policies = []
+    for (key, name), p in sorted(pol.items(), key=lambda kv: (-kv[1]["logic"], kv[0])):
+        if not name:
+            continue
+        lo = hi = pooled = 0.0
+        for pool, lg in p["pools"].items():
+            pk = (key, pool)
+            if pk in info and info[pk][1] is not None:
+                a, b = phys(pk, lg)
+                lo, hi, pooled = lo + a, hi + b, pooled + lg
+        policies.append({"key": f"{key}|{name}", "nbuKey": key, "name": name, "images": p["images"], "logicTB": _r(p["logic"]),
+                         "selected": (key, name) in selected, **_ba(pooled, lo, hi)})
+    chosen = any(p["selected"] for p in policies)
+    cov = sum(num.values()) / sum(den.values()) * 100 if sum(den.values()) else None
+    return {
+        "policies": policies, "pools": out_pools,
+        "total": _ba(sums["logic"], sums["low"], sums["high"]) if chosen else None,
+        "released": [{"label": lbl, "logicTB": _r(v[0]), "physicalLowTB": _r(v[1]), "physicalHighTB": _r(v[2])} for lbl, v in total_rel.items()] if chosen else [],
+        "neverLogicTB": _r(sums["never"]), "nas": nas if chosen else None,
+        "coveragePct": _r(cov, 1), "coverageWarn": cov is not None and cov < MIN_COVERAGE_PCT, "minCoveragePct": MIN_COVERAGE_PCT,
+    }

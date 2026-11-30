@@ -15,6 +15,8 @@ import pytest
 
 from pdf_fill import page_fill, selftest
 
+pytestmark = pytest.mark.slow       # PDF layout tests: skipped on pull requests (backend/pytest.ini)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 FILL = 0.85
 # (top, bottom) margin in mm where a report does not use report_pdf._base_css (16 / 18)
@@ -94,7 +96,10 @@ def _generate(out):
         }
         targets = [g["id"] for g in c.get("/api/outage/targets").json()["items"] if g["type"] == "cluster"][:1]
         sz = {"vms": sizing.TEMPLATE_ROWS, "profiles": sizing.DEFAULT_PROFILES}
-        variants = {"capacity-pdf": [("executive", {"view": "executive"}), ("technical", {"view": "technical"}), ("planning", {"view": "planning"})],
+        pols = [x["key"] for x in c.get("/api/backup/offload").json()["policies"][:3]]       # NAS what-if scenario of the Backup report
+        variants = {"backup-pdf": [("executive", {"view": "executive"}), ("executive-nas", {"view": "executive", "policy": pols}),
+                                   ("technical", {"view": "technical"}), ("technical-nas", {"view": "technical", "policy": pols})],
+                    "capacity-pdf": [("executive", {"view": "executive"}), ("technical", {"view": "technical"}), ("planning", {"view": "planning"})],
                     "outage-pdf": [("", {"t": targets})], "monthly-pdf": [("", {"month": month})], "incidents-pdf": [("", {"month": month})],
                     "review-pdf": [("", {})], "evidence-pdf": [("", {"period": "2026"})],
                     "sizing-pdf": [("full", {**sz, "detail": "full"}), ("brief", {**sz, "detail": "brief"})]}

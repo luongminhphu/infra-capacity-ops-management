@@ -63,15 +63,21 @@ def sync_catalog(db: Session, cfg, now: Optional[dt.datetime] = None) -> Optiona
         n = (db.query(BackupImage).filter(BackupImage.nbu_key == cfg.key, BackupImage.storage_units.is_(None))
              .update({BackupImage.storage_units: "[]"}, synchronize_session=False))
         logger.info("Catalog re-read for %s: %d image rows marked as read", cfg.key, n)
-    _note_units(db, cfg.key, {u["name"] for u in units} | {c["storageUnit"] for i in images for c in i.get("copies") or [] if c.get("storageUnit")}, now)
+    _note_units(db, cfg.key, {u["name"] for u in units} | {c["storageUnit"] for i in images for c in i.get("copies") or [] if c.get("storageUnit")}, now,
+                {u["name"]: u["diskPool"] for u in units if u.get("diskPool")})
     return store_images(db, cfg.key, [i for i in images if i["backupTime"] >= recent], units, now)
 
 
-def _note_units(db: Session, nbu_key: str, names: set, now: dt.datetime) -> None:
-    """Storage units seen by this server get a row (location NULL until an admin declares it; existing rows are left alone)."""
-    have = {r[0] for r in db.query(OutageStorageUnit.name).filter(OutageStorageUnit.nbu_key == nbu_key)}
-    db.bulk_insert_mappings(OutageStorageUnit, [{"nbu_key": nbu_key, "name": n, "first_seen": now, "updated_at": now}
-                                                for n in sorted({x[:255] for x in names} - have)])
+def _note_units(db: Session, nbu_key: str, names: set, now: dt.datetime, pools: Optional[Dict[str, str]] = None) -> None:
+    """Storage units seen by this server get a row (location NULL until an admin declares it; the declared fields of existing rows
+    are left alone). `pools` (unit -> disk pool, read from the API) is kept current on every row."""
+    pools = {k[:255]: v[:255] for k, v in (pools or {}).items()}
+    have = {r.name: r for r in db.query(OutageStorageUnit).filter(OutageStorageUnit.nbu_key == nbu_key)}
+    for n, pool in pools.items():
+        if n in have and have[n].disk_pool != pool:
+            have[n].disk_pool = pool
+    db.bulk_insert_mappings(OutageStorageUnit, [{"nbu_key": nbu_key, "name": n, "disk_pool": pools.get(n), "first_seen": now, "updated_at": now}
+                                                for n in sorted({x[:255] for x in names} - set(have))])
 
 
 def store_restore_images(db: Session, nbu_key: str, images: List[Dict[str, Any]], now: dt.datetime) -> int:

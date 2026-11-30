@@ -219,8 +219,8 @@ def _demo_schedules(p: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 POOLS = [
     # name, type, total TiB, used fraction at day 0, daily growth fraction
-    ("msdp-pool-01", "PureDisk", 240, 0.80, 0.0019),
-    ("msdp-dr-pool", "PureDisk", 160, 0.70, 0.0012),
+    ("msdp-pool-01", "PureDisk", 32, 0.80, 0.0019),
+    ("msdp-dr-pool", "PureDisk", 24, 0.70, 0.0012),
     ("advdisk-staging", "AdvancedDisk", 20, 0.42, 0.0004),
 ]
 

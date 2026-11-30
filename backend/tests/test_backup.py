@@ -706,7 +706,7 @@ def test_report_pdf_reads_inventory_thresholds_and_scope_once_per_view():
     with TestClient(app) as c:
         assert c.post("/api/auth/login", json={"username": "admin", "password": "Admin12345!"}).status_code == 200
         assert c.post("/api/backup/servers/nbu-test/sync").json()["ok"]
-        for view, ceiling in (("executive", 25), ("technical", 24)):
+        def run(view, days):
             n = []
             listener = lambda *_a: n.append(1)                                                 # noqa: E731
             with mock.patch.object(data_access, "get_latest_combined", wraps=data_access.get_latest_combined) as inv, \
@@ -714,9 +714,16 @@ def test_report_pdf_reads_inventory_thresholds_and_scope_once_per_view():
                     mock.patch.object(backup_service, "scope_rules", wraps=backup_service.scope_rules) as sc:
                 event.listen(engine, "before_cursor_execute", listener)
                 try:
-                    r = c.get(f"/api/backup/report/pdf?days=7&view={view}")
+                    r = c.get(f"/api/backup/report/pdf?days={days}&view={view}")
                 finally:
                     event.remove(engine, "before_cursor_execute", listener)
             assert r.status_code == 200 and r.content[:4] == b"%PDF"
             assert (inv.call_count, th.call_count, sc.call_count) == (2, 1, 1), (view, inv.call_count, th.call_count, sc.call_count)
-            assert len(n) <= ceiling, (view, len(n))
+            return len(n)
+
+        # No fixed ceiling (each new report section had to bump it): the invariant is "reads once" above, and the query count
+        # must not grow with the data — 30 days hold several times the jobs / clients of 7 days (an N+1 adds one query per client,
+        # dozens here); +2 allows a section that only appears when the window holds such a case (seen with the full suite's data).
+        for view in ("executive", "technical"):
+            run(view, 7)                                  # warm the per-request caches (run cache, vm_ip) so both counts start equal
+            assert run(view, 30) - run(view, 7) <= 2, view

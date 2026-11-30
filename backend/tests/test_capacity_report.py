@@ -2,6 +2,9 @@
 import re
 
 from app import capacity, report_pdf as rp
+import pytest
+
+pytestmark = pytest.mark.slow       # PDF layout tests: skipped on pull requests (backend/pytest.ini)
 
 POLICY = capacity.Policy()          # CPU 6x, RAM 1x, HT 2, idle 30 days
 XSS = "<script>x</script>"

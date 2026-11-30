@@ -11,6 +11,9 @@ from pdf_fill import page_fill
 from test_cmdb import db  # noqa: F401  (fixture: private SQLite)
 from test_procurement_dossier import CAP_NODES, TODAY, UNIT, _world
 from test_spend_opex import admin, app_, _login  # noqa: F401  (fixtures)
+import pytest
+
+pytestmark = pytest.mark.slow       # PDF layout tests: skipped on pull requests (backend/pytest.ini)
 
 DUMP = os.environ.get("PROC_PDF_OUT")           # set to a folder to keep the PDFs for a look
 
