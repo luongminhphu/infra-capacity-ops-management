@@ -256,14 +256,14 @@ def _sizes(wb, r, subtitle) -> None:
                                       "Dung lượng = bản Full thành công gần nhất trong kỳ; chưa có Full thì lấy job thành công lớn nhất."
                                       )).font = _font(9, color=MUTED)
     row = _section(ws, row + 2, "Theo dung lượng (bản Full gần nhất)", 9)
-    rows = [[i + 1, x["client"], x["vm"], x["sizeGB"], "Full" if x["sizeBasis"] == "full" else "Job lớn nhất", _local(x["sizeAt"]),
-             x["vmDiskUsedGB"], x["vmDiskProvGB"], ", ".join(x["policies"])] for i, x in enumerate(z.get("bySize") or [])]
+    rows = [[i + 1, x["client"], x["vm"], x["sizeGB"], x["totalGB"], "Full" if x["sizeBasis"] == "full" else "Job lớn nhất",
+             _local(x["sizeAt"]), x["vmDiskUsedGB"], x["vmDiskProvGB"], ", ".join(x["policies"])] for i, x in enumerate(z.get("bySize") or [])]
     top1 = row
-    last = _write_rows(ws, row, ["#", "Client", "VM (vCenter)", "Dung lượng (GB)", "Căn cứ", "Thời điểm", "Đĩa VM đã dùng (GB)",
-                                 "Đĩa VM cấp phát (GB)", "Policy"], rows,
-                       fmts={1: NUM, 4: NUM1, 6: DATE_FMT, 7: NUM1, 8: NUM1}, wrap_cols=(9,))
+    last = _write_rows(ws, row, ["#", "Client", "VM (vCenter)", "Dung lượng (GB)", "Đã backup trong kỳ (GB)", "Căn cứ", "Thời điểm",
+                                 "Đĩa VM đã dùng (GB)", "Đĩa VM cấp phát (GB)", "Policy"], rows,
+                       fmts={1: NUM, 4: NUM1, 5: NUM1, 7: DATE_FMT, 8: NUM1, 9: NUM1}, wrap_cols=(10,))
     if rows:
-        _table(ws, f"A{top1}:I{last}", "TopDungLuong")
+        _table(ws, f"A{top1}:J{last}", "TopDungLuong")
         ch = BarChart()
         ch.type, ch.title, ch.style = "bar", "Top 10 theo dung lượng (GB)", 10
         n = min(10, len(rows))
@@ -274,14 +274,14 @@ def _sizes(wb, r, subtitle) -> None:
         ch.height, ch.width = 7.5, 16
         ws.add_chart(ch, f"K{top1}")
     row = _section(ws, last + 2, "Theo dữ liệu đã backup trong kỳ", 9)
-    rows = [[i + 1, x["client"], x["vm"], x["totalGB"], x["jobs"], x["largestJob"]["gb"], x["largestJob"]["schedule"],
+    rows = [[i + 1, x["client"], x["vm"], x["totalGB"], x["sizeGB"], x["jobs"], x["largestJob"]["gb"], x["largestJob"]["schedule"],
              _local(x["largestJob"]["startTime"]), ", ".join(x["policies"])] for i, x in enumerate(z.get("byTotal") or [])]
     top2 = row
-    last2 = _write_rows(ws, row, ["#", "Client", "VM (vCenter)", "Đã backup (GB)", "Số job", "Job lớn nhất (GB)", "Loại job lớn nhất",
-                                  "Thời điểm", "Policy"], rows,
-                        fmts={1: NUM, 4: NUM1, 5: NUM, 6: NUM1, 8: DATE_FMT}, wrap_cols=(9,))
+    last2 = _write_rows(ws, row, ["#", "Client", "VM (vCenter)", "Đã backup (GB)", "Dung lượng máy chủ (GB)", "Số job", "Job lớn nhất (GB)",
+                                  "Loại job lớn nhất", "Thời điểm", "Policy"], rows,
+                        fmts={1: NUM, 4: NUM1, 5: NUM1, 6: NUM, 7: NUM1, 9: DATE_FMT}, wrap_cols=(10,))
     if rows:
-        _table(ws, f"A{top2}:I{last2}", "TopDaBackup")
+        _table(ws, f"A{top2}:J{last2}", "TopDaBackup")
     ws.freeze_panes = ws[f"C{top1 + 1}"]
     _widths(ws, {"A": 6, "B": 28, "C": 26, "D": 15, "E": 13, "F": 16, "G": 17, "H": 17, "I": 34})
 

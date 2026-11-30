@@ -3,9 +3,9 @@
 
 const BK_SIZE_TOPS = [10, 20, 50];
 const BK_SIZE_COLS = {
-  size: [['rank', '#', 'num'], ['client', 'Máy chủ (client)', ''], ['sizeGB', 'Dung lượng', 'num'], ['basis', 'Căn cứ', ''],
+  size: [['rank', '#', 'num'], ['client', 'Máy chủ (client)', ''], ['sizeGB', 'Dung lượng', 'num'], ['totalGB', 'Đã backup trong kỳ', 'num'], ['basis', 'Căn cứ', ''],
          ['vmDiskUsedGB', 'Đĩa VM đã dùng / cấp phát', 'num'], ['policies', 'Policy', '']],
-  total: [['rank', '#', 'num'], ['client', 'Máy chủ (client)', ''], ['totalGB', 'Đã backup trong kỳ', 'num'], ['jobs', 'Số job', 'num'],
+  total: [['rank', '#', 'num'], ['client', 'Máy chủ (client)', ''], ['totalGB', 'Đã backup trong kỳ', 'num'], ['sizeGB', 'Dung lượng máy chủ', 'num'], ['jobs', 'Số job', 'num'],
           ['largestGB', 'Job lớn nhất', 'num']],
 };
 
@@ -63,12 +63,14 @@ function bkSizeTables(s) {
   const sizeBody = sizeRows.map(r => `<tr>
       <td class="num">${r.rank}</td><td>${bkSizeClient(r)}</td>
       <td class="num bk-size-cell"><b>${bkSize(r.sizeGB)}</b>${bkSizeBar(r.sizeGB, maxSize)}</td>
+      <td class="num">${bkSize(r.totalGB)}<span class="muted-sub">${bkNum(r.jobs)} job</span></td>
       <td>${r.sizeBasis === 'full' ? `Full ${bkDate(r.sizeAt)}` : uiTag('Job lớn nhất')}</td>
       <td class="num">${r.vmDiskUsedGB !== null && r.vmDiskUsedGB !== undefined ? `${bkSize(r.vmDiskUsedGB)} / ${bkSize(r.vmDiskProvGB)}` : '—'}</td>
       <td class="wrap">${esc((r.policies || []).join(', ') || '—')}</td></tr>`).join('');
   const totalBody = totalRows.map(r => `<tr>
       <td class="num">${r.rank}</td><td>${bkSizeClient(r)}</td>
       <td class="num bk-size-cell"><b>${bkSize(r.totalGB)}</b>${bkSizeBar(r.totalGB, maxTotal)}</td>
+      <td class="num">${bkSize(r.sizeGB)}<span class="muted-sub">${r.sizeBasis === 'full' ? 'Full' : 'Job lớn nhất'}</span></td>
       <td class="num">${bkNum(r.jobs)}</td>
       <td class="num">${r.largestJob ? `${bkSize(r.largestJob.gb)}<span class="muted-sub">${esc(r.largestJob.schedule || '—')} · ${bkDate(r.largestJob.startTime)}</span>` : '—'}</td></tr>`).join('');
   return `
@@ -77,14 +79,14 @@ function bkSizeTables(s) {
         <p class="panel-sub">Dung lượng = bản Full thành công gần nhất trong kỳ (ước tính dữ liệu cần backup của máy chủ). Chưa có Full trong kỳ thì lấy job thành công lớn nhất. Cột đĩa VM lấy từ vCenter khi khớp tên / IP.</p></div></div>
       <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-labelledby="bkSizeT1"><table class="data-table" id="bkSizeTable">
         <caption class="sr-only">Top ${sizeRows.length} máy chủ theo dung lượng</caption>
-        <thead>${bkSizeHead('size')}</thead><tbody>${sizeBody || uiEmptyRow(6, 'Chưa có job backup thành công trong kỳ.')}</tbody></table></div>
+        <thead>${bkSizeHead('size')}</thead><tbody>${sizeBody || uiEmptyRow(7, 'Chưa có job backup thành công trong kỳ.')}</tbody></table></div>
     </section>
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2" id="bkSizeT2">Máy chủ backup nhiều dữ liệu nhất</div>
         <p class="panel-sub">Tổng dữ liệu các job thành công (Full + Incremental …) trong ${bkNum(s.period ? s.period.days : bkState().days)} ngày.</p></div></div>
       <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-labelledby="bkSizeT2"><table class="data-table" id="bkTotalTable">
         <caption class="sr-only">Top ${totalRows.length} máy chủ theo dữ liệu đã backup</caption>
-        <thead>${bkSizeHead('total')}</thead><tbody>${totalBody || uiEmptyRow(5, 'Chưa có job backup thành công trong kỳ.')}</tbody></table></div>
+        <thead>${bkSizeHead('total')}</thead><tbody>${totalBody || uiEmptyRow(6, 'Chưa có job backup thành công trong kỳ.')}</tbody></table></div>
     </section>`;
 }
 

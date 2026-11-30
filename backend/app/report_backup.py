@@ -294,11 +294,12 @@ def _sizes(r: Dict[str, Any], top: int = 10) -> str:
     u_j = _unit([x["largestJob"]["gb"] for x in by_total])
     name = lambda x: f"<b>{esc(x['vm'] or x['client'])}</b>" + (f'<div class="small-note">client {esc(x["client"])}</div>'
                                                              if x["vm"] and x["vm"].lower() != str(x["client"]).lower() else "")
-    rows1 = [[vn(i + 1, 0), name(x), f"<b>{_in(x['sizeGB'], u_s)}</b>{_size_bar(x['sizeGB'] or 0, mx_s)}",
+    rows1 = [[vn(i + 1, 0), name(x), f"<b>{_in(x['sizeGB'], u_s)}</b>{_size_bar(x['sizeGB'] or 0, mx_s)}", _in(x["totalGB"], u_t),
               f"Full {_t(x['sizeAt'])}" if x["sizeBasis"] == "full" else "Job lớn nhất",
               f"{_in(x['vmDiskUsedGB'], u_d)} / {_in(x['vmDiskProvGB'], u_d)}" if x["vmDiskUsedGB"] is not None else "—",
               esc(", ".join(x["policies"][:2]) or "—")] for i, x in enumerate(by_size)]
-    rows2 = [[vn(i + 1, 0), name(x), f"<b>{_in(x['totalGB'], u_t)}</b>{_size_bar(x['totalGB'] or 0, mx_t)}", vn(x["jobs"], 0),
+    rows2 = [[vn(i + 1, 0), name(x), f"<b>{_in(x['totalGB'], u_t)}</b>{_size_bar(x['totalGB'] or 0, mx_t)}", _in(x["sizeGB"], u_s),
+              vn(x["jobs"], 0),
               f"{_in(x['largestJob']['gb'], u_j)} · {esc(x['largestJob']['schedule'] or '—')} · {_t(x['largestJob']['startTime'])}"]
              for i, x in enumerate(by_total)]
     days = r["period"]["days"]
@@ -309,9 +310,11 @@ def _sizes(r: Dict[str, Any], top: int = 10) -> str:
     10 máy chủ lớn nhất chiếm <b>{vn(z.get('top10SharePct'))}%</b>. Dung lượng = bản Full thành công gần nhất trong kỳ (ước tính dữ liệu cần backup);
     chưa có Full thì lấy job thành công lớn nhất. Đĩa VM lấy từ vCenter khi khớp tên / IP.</div>
     <div class="chart-card-title" style="margin-top:4px;">Top {len(by_size)} máy chủ theo dung lượng</div>
-    {_table(["#", "Máy chủ", f"Dung lượng ({u_s[1]})", "Căn cứ", f"Đĩa VM dùng / cấp ({u_d[1]})", "Policy"], rows1, widths=["5%", "24%", "18%", "15%", "18%", "20%"])}
+    {_table(["#", "Máy chủ", f"Dung lượng ({u_s[1]})", f"Đã backup kỳ ({u_t[1]})", "Căn cứ", f"Đĩa VM dùng / cấp ({u_d[1]})", "Policy"], rows1,
+            widths=["5%", "22%", "15%", "13%", "13%", "15%", "17%"])}
     <div class="chart-card-title" style="margin-top:8px;">Top {len(by_total)} máy chủ theo dữ liệu đã backup trong kỳ</div>
-    {_table(["#", "Máy chủ", f"Đã backup ({u_t[1]})", "Số job", f"Job lớn nhất ({u_j[1]})"], rows2, widths=["5%", "30%", "20%", "9%", "36%"])}
+    {_table(["#", "Máy chủ", f"Đã backup ({u_t[1]})", f"Dung lượng máy chủ ({u_s[1]})", "Số job", f"Job lớn nhất ({u_j[1]})"], rows2,
+            widths=["5%", "26%", "17%", "15%", "8%", "29%"])}
     <div class="small-note">Danh sách đầy đủ (top 50): sheet “Dung lượng” trong file Excel.</div>
   </div>"""
 
