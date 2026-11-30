@@ -136,6 +136,47 @@ def _leaf_jobs(jobs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 # analysis
 # ---------------------------------------------------------------------------
+def storage_level(pct: Optional[float], days_to_full: Optional[float], state: Optional[str], th: BackupThresholds) -> Tuple[str, str]:
+    """(status, label) of a disk pool by % used and days to the high-water mark; shared with the NAS offload what-if."""
+    if state == "DOWN":
+        return "crit", "DOWN"
+    if (pct is not None and pct >= th.storage_crit_pct) or (days_to_full is not None and days_to_full < th.storage_days_warn / 2):
+        return "crit", "Sắp đầy"
+    if (pct is not None and pct >= th.storage_warn_pct) or (days_to_full is not None and days_to_full < th.storage_days_warn):
+        return "warn", "Cần theo dõi"
+    return "ok", "Đạt"
+
+
+def storage_table(storage: List[Dict[str, Any]], storage_history: List[Dict[str, Any]], th: BackupThresholds,
+                  now: dt.datetime) -> Tuple[List[Dict[str, Any]], Dict[Tuple[str, str], List[Tuple[dt.datetime, float, float]]]]:
+    """Disk pool rows (TB, % used, 30-day trend, days to high-water, level) and the per-pool history they were read from."""
+    hist: Dict[Tuple[str, str], List[Tuple[dt.datetime, float, float]]] = defaultdict(list)
+    for s in storage_history:
+        if s.get("usedBytes") is not None and s.get("totalBytes"):
+            hist[(s["nbuKey"], s["name"])].append((s["capturedAt"], s["usedBytes"], s["totalBytes"]))
+    storage_rows = []
+    for s in storage:
+        tot, used = s.get("totalBytes"), s.get("usedBytes")
+        pct = _pct(used, tot) if tot and used is not None else None
+        h = sorted(hist.get((s["nbuKey"], s["name"]), []))
+        recent = [(t, u) for t, u, _ in h if t >= now - dt.timedelta(days=30)]
+        hwm = (s.get("highWaterPct") or 98.0) / 100.0
+        fc = metrics.linear_forecast(recent, tot * hwm) if tot and used is not None else None
+        slope = fc["perDay"] if fc else None                  # bytes / day
+        dtf = fc["daysToLimit"] if fc else None
+        st, lbl = storage_level(pct, dtf, s.get("state"), th)
+        storage_rows.append({
+            "nbuKey": s["nbuKey"], "name": s["name"], "type": s.get("storageType"), "state": s.get("state"),
+            "totalTB": round(tot / 1024 ** 4, 2) if tot else None, "usedTB": round(used / 1024 ** 4, 2) if used is not None else None,
+            "freeTB": round((tot - used) / 1024 ** 4, 2) if tot and used is not None else None, "usedPct": pct,
+            "highWaterPct": s.get("highWaterPct"), "growthTBPerDay": round(slope / 1024 ** 4, 3) if slope is not None else None,
+            "daysToFull": round(dtf) if dtf is not None else None,
+            "status": st, "statusLabel": lbl,
+        })
+    storage_rows.sort(key=lambda r: -(r["usedPct"] or 0))
+    return storage_rows, hist
+
+
 def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage: List[Dict[str, Any]],
             storage_history: List[Dict[str, Any]], vms: Optional[List[Dict[str, Any]]], th: BackupThresholds,
             now: dt.datetime, days: int = 7, scope: Optional[List[Dict[str, Any]]] = None,
@@ -299,39 +340,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
     policy_rows.sort(key=lambda r: ({"crit": 0, "warn": 1, "ok": 2, "na": 3}[r["status"]], r["name"]))
 
     # -- storage -------------------------------------------------------------
-    hist: Dict[Tuple[str, str], List[Tuple[dt.datetime, float, float]]] = defaultdict(list)
-    for s in storage_history:
-        if s.get("usedBytes") is not None and s.get("totalBytes"):
-            hist[(s["nbuKey"], s["name"])].append((s["capturedAt"], s["usedBytes"], s["totalBytes"]))
-    storage_rows = []
-    for s in storage:
-        tot, used = s.get("totalBytes"), s.get("usedBytes")
-        pct = _pct(used, tot) if tot and used is not None else None
-        h = sorted(hist.get((s["nbuKey"], s["name"]), []))
-        recent = [(t, u) for t, u, _ in h if t >= now - dt.timedelta(days=30)]
-        hwm = (s.get("highWaterPct") or 98.0) / 100.0
-        fc = metrics.linear_forecast(recent, tot * hwm) if tot and used is not None else None
-        slope = fc["perDay"] if fc else None                  # bytes / day
-        dtf = fc["daysToLimit"] if fc else None
-        if s.get("state") == "DOWN":
-            st, lbl = "crit", "DOWN"
-        elif pct is not None and pct >= th.storage_crit_pct:
-            st, lbl = "crit", "Sắp đầy"
-        elif dtf is not None and dtf < th.storage_days_warn / 2:
-            st, lbl = "crit", "Sắp đầy"
-        elif (pct is not None and pct >= th.storage_warn_pct) or (dtf is not None and dtf < th.storage_days_warn):
-            st, lbl = "warn", "Cần theo dõi"
-        else:
-            st, lbl = "ok", "Đạt"
-        storage_rows.append({
-            "nbuKey": s["nbuKey"], "name": s["name"], "type": s.get("storageType"), "state": s.get("state"),
-            "totalTB": round(tot / 1024 ** 4, 2) if tot else None, "usedTB": round(used / 1024 ** 4, 2) if used is not None else None,
-            "freeTB": round((tot - used) / 1024 ** 4, 2) if tot and used is not None else None, "usedPct": pct,
-            "highWaterPct": s.get("highWaterPct"), "growthTBPerDay": round(slope / 1024 ** 4, 3) if slope is not None else None,
-            "daysToFull": round(dtf) if dtf is not None else None,
-            "status": st, "statusLabel": lbl,
-        })
-    storage_rows.sort(key=lambda r: -(r["usedPct"] or 0))
+    storage_rows, hist = storage_table(storage, storage_history, th, now)
     trend_dates = sorted({_vn(t).strftime("%Y-%m-%d") for v in hist.values() for t, _, _ in v if t >= now - dt.timedelta(days=30)})
     trend_series = []
     for (k, name), pts in sorted(hist.items()):
@@ -715,10 +724,17 @@ def _load_jobs(db, keys: Optional[List[str]], since: dt.datetime) -> List[Dict[s
 
 
 def load_inputs(db, keys: Optional[List[str]], now: dt.datetime, days: int) -> Dict[str, Any]:
-    from ..models import BackupStorageSnapshot, BackupSyncRun
+    from ..models import BackupSyncRun
     jobs = _load_jobs(db, keys, now - dt.timedelta(days=max(days, LOOKBACK_DAYS)))
     all_keys = keys if keys is not None else [r[0] for r in db.query(BackupSyncRun.nbu_key).distinct().all()]
-    policies, storage, history = latest_policies(db, all_keys), [], []
+    storage, history = load_storage(db, all_keys, now)
+    return {"jobs": jobs, "policies": latest_policies(db, all_keys), "storage": storage, "history": history}
+
+
+def load_storage(db, all_keys: List[str], now: dt.datetime):
+    """(latest disk pools, 31-day pool history) of the given primary servers."""
+    from ..models import BackupStorageSnapshot, BackupSyncRun
+    storage, history = [], []
     for k in all_keys:
         srun = (db.query(BackupSyncRun).filter(BackupSyncRun.nbu_key == k, BackupSyncRun.status == "ok", BackupSyncRun.pool_count > 0)
                 .order_by(BackupSyncRun.started_at.desc()).first())
@@ -726,7 +742,7 @@ def load_inputs(db, keys: Optional[List[str]], now: dt.datetime, days: int) -> D
             storage += [_storage_dict(s) for s in srun.storage]
         history += [_storage_dict(s) for s in db.query(BackupStorageSnapshot).filter(
             BackupStorageSnapshot.nbu_key == k, BackupStorageSnapshot.captured_at >= now - dt.timedelta(days=31)).all()]
-    return {"jobs": jobs, "policies": policies, "storage": storage, "history": history}
+    return storage, history
 
 
 def latest_policies(db, keys: Optional[List[str]] = None, names: Optional[Iterable[str]] = None,

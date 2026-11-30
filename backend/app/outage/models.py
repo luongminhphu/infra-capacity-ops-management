@@ -40,6 +40,7 @@ class OutageStorageUnit(Base):
     location = Column(String(8))
     site = Column(String(64))
     array_source_key = Column(String(255))
+    disk_pool = Column(String(255))                 # NetBackup disk pool behind the unit (NULL = tape / cloud / unknown); read from the API, not declared
     first_seen = Column(DateTime, nullable=False, default=utcnow)
     updated_at = Column(DateTime, nullable=False, default=utcnow)
     updated_by = Column(String(255))

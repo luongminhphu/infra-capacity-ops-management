@@ -99,6 +99,7 @@ def ensure_schema() -> None:
                             ("baseline_configured", "BOOLEAN"), ("last_warning", "TEXT")],
         "hw_warranty": [("ship_date", "DATE")],
         "backup_image": [("storage_units", "TEXT")],
+        "outage_storage_unit": [("disk_pool", "VARCHAR(255)")],
         "ep_source_state": [("software_at", "TIMESTAMP"), ("software_note", "TEXT")],
         "review_campaigns": [("batched", "BOOLEAN NOT NULL DEFAULT FALSE"),
                              ("parent_id", "INTEGER REFERENCES review_campaigns(id) ON DELETE CASCADE")],
