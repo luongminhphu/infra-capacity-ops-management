@@ -22,11 +22,12 @@ function bkSchedule(s) {
   const head = nights.map(d => { const dt = new Date(d + 'T00:00:00'); const wd = (dt.getDay() + 6) % 7;
     return `<th class="bk-night-h" title="Đêm ${d}">${BK_DAYS[wd]}<span class="muted-sub">${d.slice(8, 10)}/${d.slice(5, 7)}</span></th>`; }).join('');
   const rows = (sc.rules || []).map(r => {
+    // A night with a result is a button: focus / click / hover put the same text as the tooltip on the detail line above the table.
     const cells = r.nights.map(c => {
       if (!c.status) return `<td class="bk-night ${c.expected ? '' : 'off'}" title="${esc(c.detail || 'Không có lịch')}">${c.expected ? '<span class="muted">?</span>' : ''}</td>`;
       const m = BK_NIGHT[c.status];
       const tip = `${c.date} · ${c.expected === 'full' ? 'Full' : c.expected === 'any' ? 'Khung cố định' : 'Incremental'} · ${m.label}${c.detail ? ' — ' + c.detail : ''}`;
-      return `<td class="bk-night" title="${esc(tip)}"><span class="bk-cell ${m.cls} ${c.expected === 'full' ? 'is-full' : ''}">${m.sym}</span></td>`;
+      return `<td class="bk-night"><button type="button" class="bk-cell ${m.cls} ${c.expected === 'full' ? 'is-full' : ''}" title="${esc(tip)}" aria-label="${esc(`${r.system}: ${tip}`)}" data-bk-night="${esc(`${r.system} — ${tip}`)}">${m.sym}</button></td>`;
     }).join('');
     const src = `<span class="tag">${r.source === 'netbackup' ? 'Từ policy' : r.source === 'fixed' ? 'Khung cố định' : 'Thủ công'}</span>`;   // a category, not a status
     const pols = (r.source === 'netbackup' || r.source === 'fixed' ? '' : `<span class="muted-sub bk-wrap">${r.policies.length ? esc(r.policies.join(', ')) : '<b class="tone-warn">Chưa gán policy</b>'}</span>`)
@@ -34,10 +35,13 @@ function bkSchedule(s) {
       + (r.calendar && Object.keys(r.calendar).length ? `<span class="muted-sub">Lịch theo ngày trong tháng: ${Object.entries(r.calendar).map(([k, c]) => `${k === 'full' ? 'Full' : 'Incr'} ngày ${[...(c.monthDays || []), ...(c.lastDayOfMonth ? ['cuối tháng'] : [])].join(', ') || (c.dates || []).join(', ')}`).join(' · ')}</span>` : '');
     const full = r.source === 'fixed' ? 'Mỗi đêm (không xét Full / Incr)' : r.fullEveryDays ? `Full mỗi ${r.fullEveryDays} ngày` : `Full ${bkDaysTxt(r.fullDays)}`;
     const extra = [r.retentionIssues && r.retentionIssues.length ? `${uiPill('warn', 'THEO DÕI', `Retention lệch: ${r.retentionIssues.join('; ')}`)}` : ''].join('');
-    return `<tr><td><b>${esc(r.system)}</b> ${src}${pols}</td>
-      <td class="wrap">${full}<span class="muted-sub">${r.source === 'fixed' ? '' : 'Incr ' + bkDaysTxt(r.incrDays) + ' · '}${esc(r.startTime)}→${esc(r.endTime)}${r.retentionDays ? ' · giữ Full ' + r.retentionDays + ' ngày' : ''}</span></td>
+    const sched = `${full}<span class="muted-sub">${r.source === 'fixed' ? '' : 'Incr ' + bkDaysTxt(r.incrDays) + ' · '}${esc(r.startTime)}→${esc(r.endTime)}${r.retentionDays ? ' · giữ Full ' + r.retentionDays + ' ngày' : ''}</span>`;
+    // Below 640 px the schedule, RPO and warnings fold into the first cell so policy + 7 nights + compliance fit the screen.
+    return `<tr><td><b>${esc(r.system)}</b> ${src}${pols}
+        <details class="bk-sched-det"><summary>Lịch${r.rpoHours ? ` · RPO ${bkNum(r.rpoHours)} giờ` : ''}</summary>${sched}${extra}</details></td>
+      <td class="wrap bk-col-sched">${sched}</td>
       ${cells}<td class="num"><b class="${r.compliancePct === null ? '' : r.compliancePct >= 95 ? 'tone-ok' : r.compliancePct >= 80 ? 'tone-warn' : 'tone-crit'}">${bkPct(r.compliancePct)}</b>
-      <span class="muted-sub">${r.counts.ok || 0}/${r.evaluated} đêm</span></td><td class="num">${r.rpoHours ? bkNum(r.rpoHours) + ' giờ' : '—'}</td><td>${extra}</td></tr>`;
+      <span class="muted-sub">${r.counts.ok || 0}/${r.evaluated} đêm</span></td><td class="num bk-col-sched">${r.rpoHours ? bkNum(r.rpoHours) + ' giờ' : '—'}</td><td class="bk-col-sched">${extra}</td></tr>`;
   }).join('');
   const legend = Object.entries(BK_NIGHT).map(([k, m]) => `<span class="bk-legend-item"><span class="bk-cell ${m.cls}">${m.sym}</span>${m.label}${counts[k] ? ` (${counts[k]})` : ''}</span>`).join('')
     + '<span class="bk-legend-item"><span class="bk-cell ok is-full">✓</span>Đêm Full (viền đậm)</span>';
@@ -51,9 +55,10 @@ function bkSchedule(s) {
     ])}</div>
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Tuân thủ lịch theo từng đêm</div>
-        <p class="panel-sub">Mỗi đêm backup tính từ ${sc.cutoffHour}:00 hôm đó đến trước ${sc.cutoffHour}:00 hôm sau — job chạy qua nửa đêm (20:00 → 04:00) thuộc đêm bắt đầu. Đạt = mọi client có bản backup thành công, đúng loại (Full / Incremental), xong trước giờ kết thúc + ${sc.graceMinutes} phút. Di chuột lên ô để xem chi tiết.</p></div></div>
+        <p class="panel-sub">Mỗi đêm backup tính từ ${sc.cutoffHour}:00 hôm đó đến trước ${sc.cutoffHour}:00 hôm sau — job chạy qua nửa đêm (20:00 → 04:00) thuộc đêm bắt đầu. Đạt = mọi client có bản backup thành công, đúng loại (Full / Incremental), xong trước giờ kết thúc + ${sc.graceMinutes} phút. Bấm, rê chuột hoặc Tab tới một ô để xem chi tiết ở dòng bên dưới.</p></div></div>
       <div class="bk-legend">${legend}</div>
-      <div class="table-scroll"><table class="data-table bk-sched-table"><thead><tr><th>Hệ thống / policy</th><th>Lịch</th>${head}<th>Tuân thủ</th><th>RPO</th><th></th></tr></thead>
+      <p class="bk-night-detail" id="bkNightDetail" role="status" aria-live="polite">Chọn một ô trong bảng để xem chi tiết đêm đó.</p>
+      <div class="table-scroll"><table class="data-table bk-sched-table"><thead><tr><th>Hệ thống / policy</th><th class="bk-col-sched">Lịch</th>${head}<th class="num">Tuân thủ</th><th class="num bk-col-sched">RPO</th><th class="bk-col-sched"></th></tr></thead>
       <tbody>${rows || `<tr><td colspan="${nights.length + 5}" class="empty-note">Chưa có lịch nào — đồng bộ NetBackup (lịch đọc tự động từ policy) hoặc khai báo lịch bên dưới.</td></tr>`}</tbody></table></div>
       ${unm.length ? `<div class="row-count">Policy chưa có lịch (không có schedule Full / Incremental có cửa sổ, hoặc đã tắt tự đọc): ${esc(unm.slice(0, 20).join(', '))}${unm.length > 20 ? '…' : ''}</div>` : ''}
     </section>

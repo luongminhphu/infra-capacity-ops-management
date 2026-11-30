@@ -607,9 +607,6 @@ details.sp-more>summary::-webkit-details-marker{display:none;}
 .th-sort{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:2px;min-height:24px;font:inherit;color:inherit;}
 .th-sort:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px;border-radius:2px;}
 .th-sort.on{color:var(--text-primary);}
-.bk-size-pair{margin:0;gap:var(--space-4);grid-template-columns:repeat(2,minmax(0,1fr));}
-@media (max-width:1023px){.bk-size-pair{grid-template-columns:1fr;}}
-.bk-size-pair .sp-h{margin:0 0 var(--space-2);}
 /* ── Settings forms (review 17/11, ui-ux-pro-max input-labels / input-helper-text / truncation-strategy) ─
    Every field = 3 rows (label · control · helper) shared across the grid row via subgrid, so controls in one
    row always line up even when one label or helper is longer; labels stay short, explanations go in the helper. */
@@ -1134,3 +1131,38 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .bk-off-form .ms{width:100%;min-width:0;}       /* grid item: never wider than its column, the value shows an ellipsis */
 .bk-off-form .ms-sum{min-height:var(--control-h-md);min-width:0;}
 .bk-off-form .ms-val{min-width:0;white-space:nowrap;}
+
+/* ── Backup (U-02): job cards, schedule at 390 px, night detail, size line ── */
+.bk-job-cards,.bk-sched-det{display:none;}
+.bk-job-cards{list-style:none;margin:0;padding:0;}
+.bk-job-card{padding:var(--space-3) 0;border-top:1px solid var(--border-subtle);}
+.bk-job-card p{margin:var(--space-1) 0 0;overflow-wrap:anywhere;}
+.bk-job-top{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);}
+.bk-job-err{font-size:var(--fs-body-sm);}
+.bk-job-q{min-width:260px;}
+.bk-night-detail{margin:0 0 var(--space-2);min-height:calc(var(--fs-body-sm) * 1.5);font-size:var(--fs-body-sm);color:var(--text-secondary);}
+.bk-sched-table td.bk-night .bk-cell{cursor:pointer;padding:0;font-family:inherit;}
+.bk-sched-table td.bk-night .bk-cell:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px;}
+.bk-size-line{margin:0;font-size:var(--fs-body-sm);color:var(--text-secondary);}
+.dr-hl{display:inline-flex;align-items:center;gap:var(--space-1);margin-right:var(--space-2);}
+@media (max-width:640px){
+  .bk-job-table{display:none;}
+  .bk-job-cards{display:block;}
+  .bk-job-q{min-width:0;width:100%;}
+  .bk-sched-det{display:block;margin-top:var(--space-1);font-size:var(--fs-caption);}
+  .bk-sched-det summary{cursor:pointer;color:var(--text-brand);}
+  .bk-col-sched{display:none;}
+  .bk-sched-table td.bk-night,.bk-sched-table th.bk-night-h{min-width:0;padding:4px 0;}
+  .bk-sched-table .bk-cell{width:22px;}
+  .bk-sched-table th,.bk-sched-table td{padding-left:4px;padding-right:4px;}
+  .bk-sched-table td.bk-night,.bk-sched-table th.bk-night-h{padding-left:0;padding-right:0;}
+  .bk-sched-table{table-layout:fixed;width:100%;}
+  .bk-sched-table th:first-child{width:88px;}
+  .bk-sched-table th.bk-night-h{width:25px;}
+  .bk-sched-table th:first-child{white-space:normal;}
+  .bk-sched-table th.bk-night-h .muted-sub{display:none;}   /* the date is on the detail line */
+  .bk-sched-table td:first-child{white-space:normal;overflow-wrap:anywhere;}
+  .bk-sched-table td:first-child .muted-sub{max-width:none;}
+}
+.exec-chart-grid>.chart-card{min-width:0;}   /* a wide table inside scrolls itself, the grid column does not grow */
+.exec-chart-grid.bk-one{grid-template-columns:minmax(0,1fr);}
