@@ -706,7 +706,7 @@ def test_report_pdf_reads_inventory_thresholds_and_scope_once_per_view():
     with TestClient(app) as c:
         assert c.post("/api/auth/login", json={"username": "admin", "password": "Admin12345!"}).status_code == 200
         assert c.post("/api/backup/servers/nbu-test/sync").json()["ok"]
-        for view, ceiling in (("executive", 25), ("technical", 24)):
+        for view, ceiling in (("executive", 25), ("technical", 30)):         # technical: 24 + 6 of the NAS what-if section
             n = []
             listener = lambda *_a: n.append(1)                                                 # noqa: E731
             with mock.patch.object(data_access, "get_latest_combined", wraps=data_access.get_latest_combined) as inv, \
@@ -718,5 +718,6 @@ def test_report_pdf_reads_inventory_thresholds_and_scope_once_per_view():
                 finally:
                     event.remove(engine, "before_cursor_execute", listener)
             assert r.status_code == 200 and r.content[:4] == b"%PDF"
-            assert (inv.call_count, th.call_count, sc.call_count) == (2, 1, 1), (view, inv.call_count, th.call_count, sc.call_count)
+            # the Technical report also prints the NAS what-if (`service.offload`), which reads the thresholds itself: one more read
+            assert (inv.call_count, th.call_count, sc.call_count) == (2, 1 if view == "executive" else 2, 1), (view, inv.call_count, th.call_count, sc.call_count)
             assert len(n) <= ceiling, (view, len(n))
