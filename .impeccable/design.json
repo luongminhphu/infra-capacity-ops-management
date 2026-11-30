@@ -4,19 +4,19 @@
   "title": "Design System: ICO — Infra Capacity Ops Management",
   "extensions": {
     "colorMeta": {
-      "signal-cyan": {
+      "hsc-blue": {
         "role": "primary",
-        "displayName": "Signal Cyan",
-        "canonical": "#1FA3BA",
+        "displayName": "HSC Blue",
+        "canonical": "#4A8AE0",
         "tonalRamp": [
-          "#0A3F4C",
-          "#0E6A82",
-          "#0E7490",
-          "#0B8099",
-          "#1FA3BA",
-          "#5CD0E4",
-          "#7FD8E8",
-          "#CDEFF5"
+          "#063B7A",
+          "#074B9B",
+          "#165AB8",
+          "#1D68CF",
+          "#4A8AE0",
+          "#7DB2F5",
+          "#B5D2F8",
+          "#E3EEFC"
         ]
       },
       "rack-graphite": {
@@ -158,7 +158,7 @@
       "refersTo": "button-primary",
       "description": "Một hành động chính mỗi vùng.",
       "html": "<button class=\"ds-btn-primary\">Lưu &amp; kiểm tra lại</button>",
-      "css": ".ds-btn-primary{height:36px;padding:0 16px;border:1px solid transparent;border-radius:6px;background:#0E7490;color:#fff;font:500 14px/1 'Be Vietnam Pro',system-ui,sans-serif;cursor:pointer;transition:background 160ms cubic-bezier(.2,0,0,1)}.ds-btn-primary:hover{background:#0B8099}.ds-btn-primary:active{background:#0E6A82}.ds-btn-primary:focus-visible{outline:2px solid #5CD0E4;outline-offset:2px}"
+      "css": ".ds-btn-primary{height:36px;padding:0 16px;border:1px solid transparent;border-radius:6px;background:#165AB8;color:#fff;font:500 14px/1 'Be Vietnam Pro',system-ui,sans-serif;cursor:pointer;transition:background 160ms cubic-bezier(.2,0,0,1)}.ds-btn-primary:hover{background:#0B8099}.ds-btn-primary:active{background:#0E6A82}.ds-btn-primary:focus-visible{outline:2px solid #5CD0E4;outline-offset:2px}"
     },
     {
       "name": "Secondary Button",
@@ -196,7 +196,7 @@
       "name": "Sidebar Item",
       "kind": "nav",
       "refersTo": "nav-item-active",
-      "description": "Mục menu, trạng thái đang chọn có vạch cyan 2 px.",
+      "description": "Mục menu, trạng thái đang chọn có vạch xanh HSC 2 px.",
       "html": "<a class=\"ds-nav\">Capacity</a><a class=\"ds-nav ds-active\">Sức khoẻ hạ tầng</a>",
       "css": ".ds-nav{position:relative;display:flex;align-items:center;min-height:36px;padding:0 12px;border-radius:6px;color:#A9B6C6;font:500 14px 'Be Vietnam Pro',system-ui,sans-serif;text-decoration:none;cursor:pointer}.ds-nav:hover{background:rgba(92,208,228,.08);color:#E8EEF5}.ds-active{background:rgba(31,163,186,.16);color:#E8EEF5;font-weight:600}.ds-active::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:2px;border-radius:1px;background:#1FA3BA}"
     },
@@ -211,7 +211,7 @@
   ],
   "narrative": {
     "northStar": "Phòng máy — Bàn xử lý",
-    "overview": "Chất liệu là phòng máy: graphite ánh xanh lạnh của dãy tủ rack, đèn tín hiệu cyan, mọi thứ yên khi hạ tầng ổn và chỉ sáng lên khi có việc. Cách dùng là bàn xử lý: mỗi màn là một bàn làm việc — câu kết luận trước, danh sách bên trái, chi tiết bên phải, không rời trang. Người trực đọc câu đầu là biết việc gì gấp nhất; kỹ sư mở sâu khi cần.\n\nMật độ cao kiểu bảng điều khiển (thân chữ 14 px, bảng 12 px, lưới 4 px), nền tối là mặc định và có theme sáng tương đương. Màu không trang trí: cyan chỉ cho hành động và trạng thái đang chọn, bốn sắc trạng thái chỉ cho dữ liệu là trạng thái. Giao diện, số và văn phong là tiếng Việt (Be Vietnam Pro, số vi-VN 1.234,5).\n\nBảng màu và font không ràng buộc (chủ sản phẩm, 23/11/2026): đây là lựa chọn hiện tại, được thay khi có đề xuất đẹp, cân đối, hài hoà hơn. Giữ cứng: WCAG 2.2 AA, font đủ dấu tiếng Việt, 4 mức trạng thái glyph + nhãn, số vi-VN. Nguồn sự thật là design-system/ico/MASTER.md và frontend/css/tokens.css; chỉ áp dụng cho app web, báo cáo PDF / Excel giữ HSC.",
+    "overview": "Chất liệu là phòng máy: graphite ánh xanh lạnh của dãy tủ rack, đèn tín hiệu xanh HSC, mọi thứ yên khi hạ tầng ổn và chỉ sáng lên khi có việc. Cách dùng là bàn xử lý: mỗi màn là một bàn làm việc — câu kết luận trước, danh sách bên trái, chi tiết bên phải, không rời trang. Người trực đọc câu đầu là biết việc gì gấp nhất; kỹ sư mở sâu khi cần.\n\nMật độ cao kiểu bảng điều khiển (thân chữ 14 px, bảng 12 px, lưới 4 px), nền tối là mặc định và có theme sáng tương đương. Màu không trang trí: cyan chỉ cho hành động và trạng thái đang chọn, bốn sắc trạng thái chỉ cho dữ liệu là trạng thái. Giao diện, số và văn phong là tiếng Việt (Be Vietnam Pro, số vi-VN 1.234,5).\n\nBảng màu và font không ràng buộc (chủ sản phẩm, 23/11/2026): đây là lựa chọn hiện tại, được thay khi có đề xuất đẹp, cân đối, hài hoà hơn. Giữ cứng: WCAG 2.2 AA, font đủ dấu tiếng Việt, 4 mức trạng thái glyph + nhãn, số vi-VN. Nguồn sự thật là design-system/ico/MASTER.md và frontend/css/tokens.css; chỉ áp dụng cho app web, báo cáo PDF / Excel giữ HSC.",
     "keyCharacteristics": [
       "Kết luận trước, bằng chứng sau (khối kết luận có vạch trạng thái 4 px).",
       "Danh sách → chi tiết trong cùng trang; < 1024 px chi tiết chiếm toàn màn.",
@@ -233,7 +233,7 @@
       {
         "name": "The Cyan Is A Verb Rule",
         "section": "colors",
-        "body": "Cyan nghĩa là \"bấm được / đang chọn / đang focus\". Không dùng cyan cho chữ trang trí hay nền khối."
+        "body": "Xanh HSC nghĩa là \"bấm được / đang chọn / đang focus\". Không dùng xanh HSC cho chữ trang trí hay nền khối."
       },
       {
         "name": "The No Shouting Rule",
