@@ -58,3 +58,32 @@ def test_price_for_exact_model_window_unit_verified():
         assert prices.price_for(db, "", today=TODAY) is None
     finally:
         db.close()
+
+
+@pytest.mark.usefixtures("app_")
+def test_price_for_deterministic_ties_units_and_edges():
+    db = SessionLocal()
+    try:
+        d = dt.date(2026, 10, 1)
+        for n, vendor, price in ((1, "A", 90_000_000), (2, "B", 80_000_000), (3, "C", 85_000_000)):      # same day, three vendors
+            _quote(db, n, vendor, d, [("x", "PowerEdge R640", "bộ", price)])
+        db.commit()
+        first = prices.price_for(db, "PowerEdge R640", "bộ", today=TODAY)
+        assert [s["vendor"] for s in first["sources"]] == ["B", "C", "A"]                                # lowest price first on a tie
+        assert first["latestVnd"] == 80_000_000 and first == prices.price_for(db, "PowerEdge R640", "bộ", today=TODAY)
+        r = db.query(QuoteRequest).filter_by(code="BG-2026-003").one()                                    # package picked C
+        r.selected_quotation_id = db.query(Quotation).filter_by(request_id=r.id).one().id
+        db.commit()
+        assert [s["vendor"] for s in prices.price_for(db, "PowerEdge R640", "bộ", today=TODAY)["sources"]][0] == "C"
+        _quote(db, 4, "D", d, [("y", "N3048", "bộ", 10_000_000)])
+        _quote(db, 5, "E", d, [("y", "N3048", "cái", 10_000_000)])
+        db.commit()
+        assert prices.price_for(db, "N3048", today=TODAY)["reference"] is True                           # two units mixed
+        assert prices.price_for(db, "N3048", "bộ", today=TODAY)["reference"] is True                     # one sample
+        assert prices.price_for(db, "---", today=TODAY) is None                                          # no alphanumeric run: no crash
+        _quote(db, 6, "F", d, [("z", "M1", "bộ", 1)])
+        _quote(db, 7, "G", d, [("z", "M1", "bộ", 2)])
+        db.commit()
+        assert prices.price_for(db, "M1", "bộ", today=TODAY)["medianVnd"] == 2                           # (1 + 2) / 2 = 1,5 -> 2 half-up
+    finally:
+        db.close()

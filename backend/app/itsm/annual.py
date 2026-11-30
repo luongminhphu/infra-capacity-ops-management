@@ -168,8 +168,14 @@ def clean_inputs(data: Dict[str, Any]) -> Tuple[Dict[str, Any], List[Dict[str, A
         if v is not None or key in PRICE_KEYS:
             params[key] = v
     std = raw.get("standardConfig")          # set by routers/itsm.py::annual_standard_config, carried back by every form save
-    if isinstance(std, dict) and isinstance(std.get("id"), int):
-        params["standardConfig"] = {k: std.get(k) for k in ("id", "fxRate", "fxDate", "title", "quoteCode", "unitPrice")}
+    if isinstance(std, dict) and isinstance(std.get("id"), int) and not isinstance(std["id"], bool):
+        # Kept only while the four host parameters still equal the copy: a hand edit means it is no longer "the standard host".
+        cfg = {k: _num(std.get(k), *lim, k, True) for k, lim in (("sockets", (1, 8)), ("coresPerSocket", (1, 256)), ("ramGB", (16, 65536)),
+                                                              ("unitPrice", (0, 10 ** 13)))}
+        if all(cfg[k] == params.get(k) for k in cfg):
+            fx = _num(std.get("fxRate"), 1000, 100000, "Tỷ giá")
+            params["standardConfig"] = {"id": std["id"], "fxRate": fx, "fxDate": str(std.get("fxDate") or "")[:10] or None,
+                                        "title": str(std.get("title") or "")[:255], "quoteCode": str(std.get("quoteCode") or "")[:64], **cfg}
     params["defaultCluster"] = str(raw.get("defaultCluster") or "")[:128]
     params["defaultClusterVc"] = str(raw.get("defaultClusterVc") or "")[:128] if params["defaultCluster"] else ""
     projects = []

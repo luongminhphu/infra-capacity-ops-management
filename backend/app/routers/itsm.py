@@ -20,7 +20,7 @@ from ..itsm.models import BEFORE_FIELDS, KIND_LABELS, REQUEST_KINDS, STORED_FIEL
 from ..itsm.parse import DEFAULT_LABELS, parse_html
 from ..models import AuditLog, User
 from ..security import get_current_user, require_admin
-from ..spend.roles import require_spend
+from ..spend.roles import has_role, require_spend
 from ..shared.text import norm_text
 from ..timeutil import to_iso_utc as _iso
 
@@ -274,7 +274,10 @@ def annual_standard_status(plan_year: int, user: User = Depends(get_current_user
     """Is the standard host copied into the year parameters still what its source quote says (price changed / deleted)."""
     from ..itsm import annual, standard_config
     std = annual.inputs(db, _year(plan_year - 1) + 1)["params"].get("standardConfig")
-    return {"standardConfig": std, **standard_config.status(db, std)}
+    st = standard_config.status(db, std)
+    if not has_role(user, "viewer"):            # price / quote code are Chi phí data: everybody else sees the state only
+        return {k: st[k] for k in ("state", "message") if k in st}
+    return {"standardConfig": std, **st}
 
 
 @router.post("/annual/{plan_year}/standard-config")

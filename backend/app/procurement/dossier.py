@@ -5,7 +5,7 @@ Year mapping (Q2): the plan of fiscal year Y reads `itsm_year_plan.year == Y` �
 `fiscal_start_month = 4` FY 2027 (01/04/2027 - 31/03/2028) still reads the year plan 2027.
 
 Money is never recomputed here: totals come from `budget_plan.summary`, line amounts are the lines' own. Prices are suggestions only
-(`price_for`, standard config, paid warranty Opex); nothing is written until `use-price` (router) copies one into a draft line.
+(`price_for`, standard config, paid warranty Opex scaled to 12 months); nothing is written until `use-price` (router) copies one into a draft line.
 Capacity numbers come from the frozen `ItsmYearPlan.pushed`, so a plan approved earlier keeps its own story: when a later push
 disagrees with the line, the dossier warns instead of silently showing the new numbers.
 """
@@ -16,7 +16,6 @@ from collections import Counter, defaultdict
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .. import dc_assets
@@ -25,9 +24,6 @@ from ..hardware import warranty
 from ..itsm import standard_config as sc
 from ..itsm.models import ItsmYearPlan
 from ..lifecycle import rules as lc_rules, service as lifecycle
-from ..shared.money import exponent
-from ..solution import service as quotes
-from ..solution.models import VendorQuote, VendorQuoteConfig, VendorQuoteLine
 from ..spend import budget_plan as bp, fiscal, prices, settings as spend_settings
 from ..spend.models import BudgetPlan, BudgetPlanLine, OpexAsset, OpexItem
 from ..timeutil import to_iso_utc
@@ -56,21 +52,56 @@ def _price_out(amount: int, unit: Optional[int], n: int, source: str, note: str,
     return {"amountNet": amount, "unitVnd": unit, "n": n, "source": source, "noteText": note, "complete": complete, **extra}
 
 
-def _quote_price(db: Session, model: str, n: int, memo: Dict[str, Any], today: Optional[dt.date]) -> Optional[Dict[str, Any]]:
+NO_DISCOUNT = "chưa trừ chiết khấu cấp báo giá"
+OLD_MODEL = "giá model hiện có, cần báo giá thay thế"
+
+
+def _model_price(db: Session, model: str, memo: Dict[str, Any], today: Optional[dt.date]) -> Optional[Dict[str, Any]]:
     # shortcut: one price_for query per distinct model (memoised), fine for tens of models; batch if lists grow
     if model not in memo:
         memo[model] = prices.price_for(db, model, today=today)
-    p = memo[model]
-    if not p:
+    return memo[model]
+
+
+def _replace_price(db: Session, devs: List[Any], std: Optional[Dict[str, Any]], memo: Dict[str, Any],
+                   today: Optional[dt.date]) -> Optional[Dict[str, Any]]:
+    """Price of a replace group, per device: servers at the unit price of the standard configuration (complete); other devices at the
+    quoted price of their CURRENT model (`reference`: a hint to ask for a replacement quote, never usable). One model without a quote
+    makes the whole group incomplete."""
+    total, n, missing, std_n, srcs, ref = 0, 0, 0, 0, set(), False
+    by: Dict[Any, int] = Counter()
+    for a in devs:
+        by[(a.category == "server" and std is not None, a.model or "")] += a.qty or 1
+    for (is_std, model), qty in by.items():
+        n += qty
+        if is_std:
+            total, std_n = total + std["unitPrice"] * qty, std_n + qty
+            continue
+        p = _model_price(db, model, memo, today) if model else None
+        if not p:
+            missing += qty
+            continue
+        s0 = p["sources"][0]
+        total, ref = total + p["latestVnd"] * qty, True
+        srcs.add(f"{s0['quoteCode']} {s0['date']}, {s0['vendor']}")
+    if not total and missing == n:
         return None
-    s = p["sources"][0]
-    return _price_out(p["latestVnd"] * n, p["latestVnd"], n, f"Báo giá {s['quoteCode']} {s['date']}, {s['vendor']}",
-                      f"Giá theo {s['quoteCode']} {s['date']}, {s['vendor']}", medianVnd=p["medianVnd"], samples=p["n"],
-                      reference=p["reference"])
+    notes = []
+    if std_n:
+        notes.append(f"Giá theo cấu hình chuẩn {std.get('title') or ''}, báo giá {std.get('quoteCode') or ''}".replace(" ,", ","))
+    if srcs:
+        notes.append(f"Giá theo {'; '.join(sorted(srcs))} ({OLD_MODEL}; {NO_DISCOUNT})")
+    source = "; ".join(notes)
+    return _price_out(total, None, n, source, ". ".join(notes), complete=not missing, reference=ref, priced=n - missing)
+
+
+def _months(start: dt.date, end: dt.date) -> int:
+    return max(1, round(((end - start).days + 1) / 30.4375))
 
 
 def _paid_warranty(db: Session, serials: List[str]) -> Dict[str, Dict[str, Any]]:
-    """serial key -> per-device price of the newest warranty Opex that listed it (Opex net ÷ devices on it). Three queries."""
+    """serial key -> per-device YEARLY price of the newest warranty Opex that listed it: Opex net (whole start..end period) scaled to 12
+    months, split over the devices on it; the rounding remainder goes to the last device (by serial) so the devices add up exactly."""
     keys = {dc_assets.serial_key(s) for s in serials if s}
     best: Dict[str, Dict[str, Any]] = {}
     for k, items in dc_assets.opex_links(db, keys).items():
@@ -81,8 +112,17 @@ def _paid_warranty(db: Session, serials: List[str]) -> Dict[str, Dict[str, Any]]
     if not ids:
         return {}
     net = dict(db.query(OpexItem.id, OpexItem.amount_net).filter(OpexItem.id.in_(ids)))
-    cnt = dict(db.query(OpexAsset.opex_id, func.count(OpexAsset.id)).filter(OpexAsset.opex_id.in_(ids)).group_by(OpexAsset.opex_id))
-    return {k: {"unitVnd": _vnd(Decimal(net[o["id"]]) / max(cnt.get(o["id"], 1), 1)), "code": o["code"]} for k, o in best.items()}
+    on: Dict[int, List[str]] = defaultdict(list)
+    for oid, ser in db.query(OpexAsset.opex_id, OpexAsset.serial).filter(OpexAsset.opex_id.in_(ids)):
+        on[oid].append(dc_assets.serial_key(ser))
+    out = {}
+    for k, o in best.items():
+        devs = sorted(set(on[o["id"]]) | {k})
+        months = _months(o["start"], o["end"])
+        year = _vnd(Decimal(net[o["id"]]) * 12 / months)
+        share = year // len(devs) + (year % len(devs) if k == devs[-1] else 0)
+        out[k] = {"unitVnd": share, "code": o["code"], "months": months}
+    return out
 
 
 def _warranty_price(serials: List[str], paid: Dict[str, Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -91,33 +131,22 @@ def _warranty_price(serials: List[str], paid: Dict[str, Dict[str, Any]]) -> Opti
     if not hit:
         return None
     codes = ", ".join(sorted({g["code"] for g in hit}))
+    note = ", ".join(sorted({f"{g['code']} ({g['months']} tháng, quy về 12 tháng)" for g in hit if g["months"] != 12})) or codes
     return _price_out(sum(g["unitVnd"] for g in hit), None, len(serials), f"Opex bảo hành đã trả {codes}",
-                      f"Giá theo Opex bảo hành {codes} đã trả cho cùng thiết bị", complete=len(hit) == len(got), priced=len(hit))
+                      f"Giá theo Opex bảo hành {note} đã trả cho cùng thiết bị", complete=len(hit) == len(got), priced=len(hit))
 
 
 # ---------------------------------------------------------------- capacity
-def _bom(db: Session, std: Dict[str, Any], hosts: int) -> Optional[Dict[str, Any]]:
-    """Lines of the standard configuration × hosts. Host price = every line except license / subscription (same split and
-    rounding as standard_config.standard_profile), so hostTotalVnd == unitPrice × hosts."""
-    c = db.get(VendorQuoteConfig, std["id"])
-    q = db.get(VendorQuote, c.quote_id) if c else None
-    if not c or not q:
-        return None
-    rate = Decimal(str(std["fxRate"])) if q.currency == "USD" and std.get("fxRate") else Decimal(1)
-    scale = Decimal(c.qty) * Decimal(10) ** exponent(q.currency)
-    rows, host, lic = [], Decimal(0), Decimal(0)
-    for ln in db.query(VendorQuoteLine).filter_by(config_id=c.id).order_by(VendorQuoteLine.seq):
-        per = Decimal((ln.total_minor or 0) * quotes._mult(c)) / scale          # major units of ONE machine, quote currency
-        in_host = ln.cost_class not in sc.NOT_HOST_PRICE
-        host, lic = (host + per, lic) if in_host else (host, lic + per)
-        rows.append({"pn": ln.pn or "", "desc": ln.description, "costClass": ln.cost_class, "inHostPrice": in_host,
-                     "qty": float(ln.qty) if ln.qty is not None else None, "perHost": float(per), "total": float(per * hosts),
-                     "perHostVnd": _vnd(per * rate), "totalVnd": _vnd(per * rate * hosts)})
-    per_host_vnd = _vnd(host * rate)
-    return {"configId": c.id, "title": c.title, "quoteCode": q.quote_no or f"#{q.id}", "currency": q.currency,
-            "fxRate": float(rate) if q.currency == "USD" else None, "fxDate": std.get("fxDate"), "hosts": hosts, "lines": rows,
-            "hostPerUnit": float(host), "licensePerUnit": float(lic), "hostPerUnitVnd": per_host_vnd,
-            "hostTotalVnd": per_host_vnd * hosts, "licenseTotalVnd": _vnd(lic * rate) * hosts}
+def _std_of(snap: Dict[str, Any]) -> tuple:
+    """(standard config, None) when the pushed host profile still equals the copy, else (None, reason)."""
+    std = snap.get("standardConfig")
+    if not std:
+        return None, None
+    prof = snap.get("profile") or {}
+    if any(std.get(k) != prof.get(k) for k in sc.PROFILE_KEYS):
+        return None, ("Cấu hình host trong kế hoạch (socket / core / RAM / đơn giá) đã sửa tay, khác cấu hình chuẩn "
+                      f"{std.get('title') or ''} — không dựng BOM; chọn lại cấu hình chuẩn hoặc báo giá riêng.")
+    return std, None
 
 
 def _capacity(db: Session, line: BudgetPlanLine, snap: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -137,7 +166,10 @@ def _capacity(db: Session, line: BudgetPlanLine, snap: Optional[Dict[str, Any]])
             if p:
                 why.append(f"{name}: CPU {_vn(p['cpuPct'], 1)} % → {_vn(p['cpuPctAfter'], 1)} %, RAM {_vn(p['ramPct'], 1)} % → "
                            f"{_vn(p['ramPctAfter'], 1)} %, thêm {n} host.")
-    std = snap.get("standardConfig")
+    std, drift = _std_of(snap)
+    if drift:
+        warns.append(drift)
+        return {"why": why, "bom": None, "price": None, "warnings": warns}
     if not std or not hosts:
         warns.append("Chưa chọn cấu hình chuẩn ở Nhu cầu hạ tầng — chưa có BOM.")
         return {"why": why, "bom": None, "price": None, "warnings": warns}
@@ -146,7 +178,7 @@ def _capacity(db: Session, line: BudgetPlanLine, snap: Optional[Dict[str, Any]])
         warns.append(f"Cấu hình chuẩn không còn dùng được: {st['message']}")
     elif st["state"] == "changed":
         warns.append(f"Báo giá nguồn của cấu hình chuẩn đã đổi (đơn giá nay {_vn(st['unitPriceNow'])} đ, kế hoạch dùng {_vn(std['unitPrice'])} đ).")
-    bom = _bom(db, std, hosts)
+    bom = sc.bom(db, std, hosts)
     if bom and bom["hostTotalVnd"] != line.amount_net:
         warns.append(f"BOM × tỷ giá = {_vn(bom['hostTotalVnd'])} đ ≠ số tiền dòng {_vn(line.amount_net)} đ (dòng sửa tay hoặc báo giá nguồn đổi).")
     if bom:
@@ -210,6 +242,11 @@ def _license(snap: Optional[Dict[str, Any]], line: BudgetPlanLine) -> Dict[str, 
     return {"why": why, "price": price, "warnings": warns}
 
 
+def usable(price: Optional[Dict[str, Any]]) -> bool:
+    """A price a person may copy into the line: every device priced, and not just the old model's price."""
+    return bool(price and price["complete"] and not price.get("reference"))
+
+
 # ---------------------------------------------------------------- build
 def build(db: Session, plan: BudgetPlan, today: Optional[dt.date] = None) -> Dict[str, Any]:
     cfg = spend_settings.load(db)
@@ -229,13 +266,16 @@ def build(db: Session, plan: BudgetPlan, today: Optional[dt.date] = None) -> Dic
     if draft and (by_src["replace"] or by_src["extend"]):
         assets = db.query(dc_assets.DcAsset).filter(dc_assets.DcAsset.removed.is_(False), dc_assets.DcAsset.acquired_on.isnot(None)).all()
     limit = get_settings().asset_age_limit_months
-    devs = {l.id: _devices(assets, l, ys, ye, limit) for l in by_src["replace"] + by_src["extend"]}
+    devs = {l.id: _devices(assets, l, ys, ye, limit) for l in by_src["replace"]}
+    # warranty / extend lines list their devices from the plan line itself (frozen plan_assets, or extend_serials for old lines)
     frozen = {l.id: [a["serial"] for a in bp._line_assets(db, l, ys, ye) if a.get("serial")] for l in by_src["warranty"] + by_src["extend"]}
-    wserials = sorted({s for l in by_src["warranty"] + by_src["extend"] for s in (frozen[l.id] or [a.serial for a in devs.get(l.id, []) if a.serial])})
+    by_serial = {dc_assets.serial_key(a.serial): a for a in assets if a.serial}
+    wserials = sorted({s for l in by_src["warranty"] for s in frozen[l.id]})
     paid = _paid_warranty(db, wserials) if wserials else {}
     dell = warranty.dell_coverage(db, wserials) if wserials else {}
     models = {t: d.model for t, d in warranty.servers(db).items()} if by_src["warranty"] else {}
 
+    std = _std_of(snap)[0] if snap else None
     per_line: Dict[int, Dict[str, Any]] = {}
     extra: Dict[str, Dict[str, Any]] = {}
     for l in by_src["capacity"]:
@@ -250,13 +290,13 @@ def build(db: Session, plan: BudgetPlan, today: Optional[dt.date] = None) -> Dic
         for a in d:
             if a.model:
                 top[a.model] += a.qty or 1
-        price = _quote_price(db, top.most_common(1)[0][0], n, memo, today) if top else None
+        price = _replace_price(db, d, std, memo, today) if d else None
         why = ([l.detail] if l.detail else []) + ([f"{n} thiết bị, model chủ đạo {top.most_common(1)[0][0]}."] if top else [])
         per_line[l.id] = {"price": price, "why": why, "warnings": [], "devices": _device_rows(d, ys)}
-    for l in by_src["extend"]:
-        sers = frozen[l.id] or [a.serial for a in devs[l.id] if a.serial]
-        per_line[l.id] = {"price": _warranty_price(sers, paid), "why": [l.detail] if l.detail else [], "warnings": [],
-                          "devices": _device_rows(devs[l.id], ys) if devs[l.id] else [{"serial": s} for s in sers]}
+    for l in by_src["extend"]:                   # kept in use, no warranty Opex to compare with: always "Cần báo giá"
+        sers = frozen[l.id]
+        per_line[l.id] = {"price": None, "why": [l.detail] if l.detail else [], "warnings": [],
+                          "devices": [(_device_rows([by_serial[dc_assets.serial_key(x)]], ys) if dc_assets.serial_key(x) in by_serial else [{"serial": x}])[0] for x in sers]}
     for l in by_src["warranty"]:
         sers = frozen[l.id]
         devices = [{"serial": s, "model": models.get(s), "endDate": dell[s]["end"].isoformat() if s in dell else None,
@@ -284,10 +324,10 @@ def build(db: Session, plan: BudgetPlan, today: Optional[dt.date] = None) -> Dic
                 warns.append(f"Dòng “{l.title}” chưa có dự toán.")
             out_lines.append({"id": l.id, "title": l.title, "source": l.source, "sourceCode": l.source_code, "amountNet": l.amount_net,
                               "amountGross": l.amount_gross, "priority": l.priority, "amountMode": l.amount_mode, "stale": l.stale,
-                              "note": l.note, "price": r["price"], "priceNote": None if r["price"] and r["price"]["complete"] else QUOTE_NEEDED,
+                              "note": l.note, "price": r["price"], "priceNote": None if usable(r["price"]) else QUOTE_NEEDED,
                               "devices": r.get("devices")})
         ps = [x["price"] for x in out_lines]
-        full = all(p and p["complete"] for p in ps)
+        full = all(usable(p) for p in ps)
         price = {"amountNet": sum(p["amountNet"] for p in ps), "source": "; ".join(sorted({p["source"] for p in ps}))} if full else None
         items.append({"key": key, "title": title, "lines": out_lines, "amountNet": sum(l.amount_net for l in ls),
                       "amountGross": sum(l.amount_gross for l in ls), "why": why, "price": price,

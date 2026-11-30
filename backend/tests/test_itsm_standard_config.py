@@ -76,7 +76,7 @@ def test_apply_changes_hosts_survives_form_save_and_snapshot(db):  # noqa: F811
     params, _ = annual.clean_inputs({"params": {**{k: "" if v is None else str(v) for k, v in d["inputs"]["params"].items() if k != "standardConfig"},
                                                 "standardConfig": d["inputs"]["params"]["standardConfig"]}, "projects": []})
     assert params["standardConfig"] == {"id": small["standardConfigId"], "fxRate": 26000.0, "fxDate": small["fxDate"], "title": "R770",
-                                        "quoteCode": "Q-1", "unitPrice": small["unitPrice"]}
+                                        "quoteCode": "Q-1", "unitPrice": small["unitPrice"], "sockets": 1, "coresPerSocket": 8, "ramGB": 128}
     snap = annual.push(db, d, "t")
     assert snap["profile"] == {"sockets": 1, "coresPerSocket": 8, "ramGB": 128, "unitPrice": small["unitPrice"]}
     assert snap["standardConfig"]["id"] == small["standardConfigId"]
@@ -116,7 +116,28 @@ def test_routes_admin_only_and_apply(app_, admin, editor):  # noqa: F811
     assert r.status_code == 200
     p = r.json()["inputs"]["params"]
     assert (p["unitPrice"], p["standardConfig"]["id"]) == (312_000_000, cid)
-    assert admin.get(url).json()["state"] == "ok"
+    assert admin.get(url).json()["state"] == "ok" and admin.get(url).json()["standardConfig"]["unitPrice"] == 312_000_000
+    nobody = _login(app_, "nobody1")                                                   # G6: no Chi phí role -> state only, no price
+    got = nobody.get(url)
+    assert got.status_code == 200 and got.json() == {"state": "ok"}
+    for bad in ("NaN", "Infinity", 50, 999, 100001, "x"):                              # G7: rate outside 1.000 - 100.000 -> 422
+        assert admin.post(url, json={"configId": cid, "fxRate": bad}).status_code == 422, bad
+    assert admin.post(url, json={"configId": cid, "fxRate": 1000}).status_code == 200
+
+
+def test_hand_edit_after_apply_drops_standard_and_limits(db):  # noqa: F811  (G2 / G7)
+    cid = _quote(db)
+    std = sc.standard_profile(db, cid, 26000)
+    p = sc.apply({}, std)
+    assert annual.clean_inputs({"params": {k: str(v) if k != "standardConfig" else v for k, v in p.items()}})[0]["standardConfig"]["sockets"] == 2
+    edited = {**{k: str(v) for k, v in p.items() if k != "standardConfig"}, "standardConfig": p["standardConfig"], "sockets": "2", "coresPerSocket": "32"}
+    assert "standardConfig" not in annual.clean_inputs({"params": edited})[0]                      # 2 x 32C is not the quoted 2 x 16C
+    forged = {**{k: str(v) for k, v in p.items() if k != "standardConfig"}, "standardConfig": {**p["standardConfig"], "unitPrice": 10 ** 14}}
+    with pytest.raises(ValueError):
+        annual.clean_inputs({"params": forged})
+    huge = _quote(db, prices=(10 ** 14, 0, 0), cur="VND", qty=1)
+    with pytest.raises(sc.Invalid, match="giới hạn"):
+        sc.standard_profile(db, huge, None)
 
 
 def test_demo_seed_gives_a_usable_standard_host(db):  # noqa: F811

@@ -228,7 +228,7 @@ async function itsmStdStatus(mount) {
   if (!box || !itsmState.annual.inputs.params.standardConfig) return;
   try {
     const r = await apiRequest(`/itsm/annual/${encodeURIComponent(itsmState.annual.planYear)}/standard-config`);
-    if (r.state === 'changed') box.textContent = `${ITSM_STD_WARN.changed} Giá hiện tại: ${uiMoney(r.unitPriceNow)} / host.`;
+    if (r.state === 'changed') box.textContent = r.unitPriceNow == null ? ITSM_STD_WARN.changed : `${ITSM_STD_WARN.changed} Giá hiện tại: ${uiMoney(r.unitPriceNow)} / host.`;
     else if (r.state === 'missing') box.textContent = `${ITSM_STD_WARN.missing}: ${r.message}`;
   } catch (err) { /* the warning is optional */ }
 }

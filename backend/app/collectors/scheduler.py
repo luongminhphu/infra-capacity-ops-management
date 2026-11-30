@@ -507,6 +507,18 @@ def _assign_owners() -> Optional[Dict[str, Any]]:
         return None
 
 
+def _seed_demo_quote() -> None:
+    """DEMO: a checked server quote for the standard host (procurement); own session so a failure never touches the DR round."""
+    from ..solution import service as solution
+    try:
+        with SessionLocal() as db:
+            if any(c.demo for c in get_settings().vcenters()):
+                solution.seed_demo(db)
+                db.commit()
+    except Exception:  # noqa: BLE001 — demo data only
+        logger.exception("Demo quote seed failed")
+
+
 def _dr_round() -> Optional[Dict[str, Any]]:
     """Khôi phục & DR (G9d): VCSA health + backup of every VMware vCenter every 6 hours (appliance API, read-only);
     DEMO: sample systems / drill while no system exists."""
@@ -520,9 +532,8 @@ def _dr_round() -> Optional[Dict[str, Any]]:
                     db.commit()
             if any(c.demo for c in get_settings().vcenters()):
                 dr.seed_demo(db)
-                from ..solution import service as solution
-                solution.seed_demo(db)              # a checked server quote for the standard host (procurement)
                 db.commit()
+        _seed_demo_quote()
         return out
     except Exception:  # noqa: BLE001 — DR facts are optional: never stops the polling loop
         logger.exception("DR round failed")
