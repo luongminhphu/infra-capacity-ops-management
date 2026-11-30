@@ -63,9 +63,15 @@ def catalog_growth(images: Iterable[tuple], unit_pool: Dict[Tuple[str, str], str
 
 
 def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str], images: Iterable[tuple],
-             selected: Set[Tuple[str, str]], th: analysis.BackupThresholds, now: dt.datetime) -> Dict[str, Any]:
+             selected: Set[Tuple[str, str]], th: analysis.BackupThresholds, now: dt.datetime, pools_selected: Optional[Set[Tuple[str, str]]] = None,
+             nas_capacity_tb: Optional[float] = None, nas_ratio: float = 1.0, start: Optional[dt.datetime] = None,
+             growth_pct_year: Optional[float] = None) -> Dict[str, Any]:
     """pools = `analysis.storage_table` rows; unit_pool = {(nbuKey, unit): pool}; images = (nbuKey, policy, kbytes, storage_units JSON, ...);
-    selected = {(nbuKey, policy)}."""
+    selected = {(nbuKey, policy)}; pools_selected = {(nbuKey, pool)} the pools the policies move away from (None = every pool they are on).
+    nas_ratio = dedup / compression of the NAS (x:1); start = day the backups switch (releases are counted from it); growth_pct_year = data growth
+    typed by hand (percent / year, replaces the trend)."""
+    start = max(start or now, now)
+    pct_y = None if growth_pct_year is None else growth_pct_year / 100.0
     live_all: Dict[Tuple[str, str], float] = defaultdict(float)       # logic of every live image per pool
     sel_pool: Dict[Tuple[str, str], float] = defaultdict(float)
     nas_pool: Dict[Tuple[str, str], float] = defaultdict(float)       # selected logic counted once, on the first pool of the image
@@ -83,17 +89,18 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
         if by_pool:
             num[key] += logic
         is_sel = (key, policy) in selected
+        moved = {pl: e for pl, e in by_pool.items() if pools_selected is None or (key, pl) in pools_selected} if is_sel else {}
         p = pol.setdefault((key, policy or ""), {"images": 0, "logic": 0.0, "pools": defaultdict(float)})
         p["images"] += 1
         p["logic"] += logic
-        if is_sel:
+        if is_sel and (moved or (not by_pool and pools_selected is None)):     # an image on no known pool moves only when no pool was picked
             nas_logic += logic
-            if by_pool:
-                nas_pool[(key, min(by_pool))] += logic
+            if moved:
+                nas_pool[(key, min(moved))] += logic
         for pool, exp in by_pool.items():
             live_all[(key, pool)] += logic
             p["pools"][pool] += logic
-            if is_sel:
+            if pool in moved:
                 sel_pool[(key, pool)] += logic
                 rel[(key, pool)].append((exp, logic))
 
@@ -128,7 +135,12 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
             used_hi, used_lo = used - low, used - high            # pessimistic / optimistic used after the old backups expire
             fill = row.get("fill") or {}
             g = fill["perDayTB"] if fill.get("source") else row["growthTBPerDay"]      # same rate (and source) as the as-is figures
-            g2 = g * (1 - share) if g is not None and g > 0 else None      # the ingest of the moved policies leaves the pool
+            if pct_y is not None:                                 # typed growth: logic x pct / 365, physical = / the pool's dedup ratio
+                g, src = (logic_all - sel) / (ratio or 1.0) * pct_y / 365, "manual"
+                g2 = g
+                fill = {**fill, "source": src}
+            else:
+                g2 = g * (1 - share) if g is not None and g > 0 else None      # the ingest of the moved policies leaves the pool
             def days(u):
                 if not g2 or not tot:
                     return None
@@ -146,8 +158,8 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
                             "fillHigh": analysis.fill_eta(used_lo, tot, row.get("highWaterPct"), g if g2 is None else g2, now, fill.get("source")),
                             "status": st, "statusLabel": lbl}
             for lbl, d in horizons:
-                lim = None if d is None else now + dt.timedelta(days=d)
-                lg = sum(x for e, x in rel[k] if e is not None and (lim is None or e < lim))
+                lim = None if d is None else start + dt.timedelta(days=d)
+                lg = sum(x for e, x in rel[k] if e is not None and e >= start and (lim is None or e < lim))
                 lo, hi = phys(k, lg)
                 item["released"].append({"label": lbl, "logicTB": _r(lg), "physicalLowTB": _r(lo), "physicalHighTB": _r(hi)})
                 total_rel[lbl][0] += lg
@@ -160,7 +172,10 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
             sums["high"] += high
             sums["logic"] += sel
             sums["poolsTotal"] += tot or 0
-            if g2 is not None:                                    # NAS 12-month growth: the ingest that moves = growth x share
+            if pct_y is not None:                                 # NAS 12-month growth = moved logic x pct
+                sums["growthLogic"] += sel * pct_y
+                sums["growthPhys"] += sel * pct_y / (ratio or 1.0)
+            elif g2 is not None:                                  # NAS 12-month growth: the ingest that moves = growth x share
                 sums["growthPhys"] += g * share * 365
                 sums["growthLogic"] += g * share * 365 * (ratio or 1.0)
         out_pools.append(item)
@@ -178,7 +193,14 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
     nas = {"logicNowTB": _r(nas_logic), "growth12mLogicTB": _r(sums["growthLogic"]), "growth12mPhysicalTB": _r(sums["growthPhys"]),
            **_ba(nas_before, nas_low, nas_high), "poolsTotalTB": _r(pools_total),
            "pctOfPoolsLow": _r(nas_low / pools_total * 100, 1) if pools_total else None,
-           "pctOfPoolsHigh": _r(nas_high / pools_total * 100, 1) if pools_total else None}
+           "pctOfPoolsHigh": _r(nas_high / pools_total * 100, 1) if pools_total else None,
+           "ratio": nas_ratio, "nowTB": _r(nas_logic / nas_ratio), "needTB": _r(nas_before / nas_ratio),
+           "growthTBPerDay": _r(sums["growthLogic"] / 365 / nas_ratio, 3)}
+    if nas_capacity_tb:                                           # does the planned NAS hold the data + 12 months, and when does it fill up
+        now_tb, need_tb = nas_logic / nas_ratio, nas_before / nas_ratio
+        nas.update({"capacityTB": nas_capacity_tb, "fits": need_tb <= nas_capacity_tb, "shortTB": _r(max(0.0, need_tb - nas_capacity_tb)),
+                    "freeTB": _r(nas_capacity_tb - now_tb), "usedPct": _r(now_tb / nas_capacity_tb * 100, 1),
+                    "fill": analysis.fill_eta(now_tb, nas_capacity_tb, 100.0, sums["growthLogic"] / 365 / nas_ratio, now, "manual" if pct_y is not None else None)})
 
     policies = []
     for (key, name), p in sorted(pol.items(), key=lambda kv: (-kv[1]["logic"], kv[0])):
@@ -199,5 +221,7 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
         "total": _ba(sums["logic"], sums["low"], sums["high"]) if chosen else None,
         "released": [{"label": lbl, "logicTB": _r(v[0]), "physicalLowTB": _r(v[1]), "physicalHighTB": _r(v[2])} for lbl, v in total_rel.items()] if chosen else [],
         "neverLogicTB": _r(sums["never"]), "nas": nas if chosen else None,
+        "inputs": {"policies": [p["key"] for p in policies if p["selected"]], "pools": sorted(f"{k}|{n}" for k, n in pools_selected) if pools_selected else [],
+                   "nasCapacityTB": nas_capacity_tb, "nasRatio": nas_ratio, "start": start.date().isoformat(), "growthPctYear": growth_pct_year},
         "coveragePct": _r(cov, 1), "coverageWarn": cov is not None and cov < MIN_COVERAGE_PCT, "minCoveragePct": MIN_COVERAGE_PCT,
     }

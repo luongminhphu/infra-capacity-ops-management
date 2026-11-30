@@ -8,7 +8,8 @@ const API_BASE = '/api';
 
 /* Query string with a repeated `policy=` parameter (backup NAS what-if). */
 function apiQuery(params, policies = []) {
-  const qs = new URLSearchParams(params);
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => (Array.isArray(v) ? v : [v]).forEach(x => qs.append(k, x)));      // an array repeats the key
   policies.forEach(p => qs.append('policy', p));
   return qs;
 }
@@ -219,8 +220,8 @@ const api = {
   bkThresholds: () => apiRequest('/backup/thresholds'),
   bkThresholdsSave: (payload) => apiRequest('/backup/thresholds', { method: 'PUT', body: JSON.stringify(payload) }),
   /* `policies` = NAS what-if scenario ("<nbuKey>|<name>" or a bare name), repeated `policy=` */
-  bkReportPdf: (server, days, appendix = true, view = 'executive', policies = []) => api._downloadBlob(`${API_BASE}/backup/report/pdf?${apiQuery({ server: server || 'all', days: days || 7, appendix: appendix ? 'true' : 'false', view, ...(typeof reportAiOn === 'function' && reportAiOn() ? { ai: '1' } : {}) }, policies)}`, { method: 'GET' }, `ICO_Bao_cao_backup_${view === 'technical' ? 'ky_thuat' : 'dieu_hanh'}.pdf`),
-  bkReportXlsx: (server, days, policies = []) => api._downloadBlob(`${API_BASE}/backup/report/xlsx?${apiQuery({ server: server || 'all', days: days || 7 }, policies)}`, { method: 'GET' }, 'ICO_Thong_ke_backup.xlsx'),
+  bkReportPdf: (server, days, appendix = true, view = 'executive', policies = [], extra = {}) => api._downloadBlob(`${API_BASE}/backup/report/pdf?${apiQuery({ server: server || 'all', days: days || 7, appendix: appendix ? 'true' : 'false', view, ...(typeof reportAiOn === 'function' && reportAiOn() ? { ai: '1' } : {}), ...extra }, policies)}`, { method: 'GET' }, `ICO_Bao_cao_backup_${view === 'technical' ? 'ky_thuat' : 'dieu_hanh'}.pdf`),
+  bkReportXlsx: (server, days, policies = [], extra = {}) => api._downloadBlob(`${API_BASE}/backup/report/xlsx?${apiQuery({ server: server || 'all', days: days || 7, ...extra }, policies)}`, { method: 'GET' }, 'ICO_Thong_ke_backup.xlsx'),
 
   getLogo: () => apiRequest('/settings/logo'),
   saveLogo: (dataUrl, filename) => apiRequest('/settings/logo', { method: 'PUT', body: JSON.stringify({ data_url: dataUrl, filename }) }),
