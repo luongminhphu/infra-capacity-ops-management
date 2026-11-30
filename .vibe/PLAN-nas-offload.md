@@ -42,3 +42,14 @@ Lưu kịch bản; xuất PDF / Excel (v1 chỉ web); giả định chi phí NAS
   và **%** (tỷ lệ dedup x:1, % giảm của pool theo logic và theo used, % dùng trước / sau) — cho từng policy chọn, tổng, mỗi pool as-is / to-be và
   NAS cần. Backend trả sẵn (một nguồn số); test số liệu: pool logic 200 TB / used 80 TB → 2,5:1; policy A 50 TB trước dedup → sau 20–50 TB,
   giảm 25 % logic và 20 TB = 25 % used.
+
+# Mở rộng (chủ sản phẩm 30/11 — "không thấy chỗ nhập thông tin What-if")
+- D9 Tab riêng **"Giả định"** trên thanh tab Backup & DR (sau "Lưu trữ backup"); khối hiện tại chuyển sang tab này (xoá khỏi tab Lưu trữ,
+  để một lối tắt "Mở Giả định NAS"). Form nhập rõ ràng ở đầu trang (nhãn một dòng, MASTER §6), nút **Tính**; kết quả as-is / to-be bên dưới.
+- D10 Ô nhập: (1) Policy (chọn nhiều, như cũ); (2) Disk pool chuyển đi (chọn nhiều, mặc định mọi pool có dữ liệu của policy chọn — chỉ trừ
+  ở pool được chọn; bản sao ở pool không chọn giữ nguyên); (3) Dung lượng NAS dự kiến (TB, tuỳ chọn) → đủ / thiếu + NAS đầy sau bao lâu;
+  (4) Tỷ lệ dedup / nén của NAS (x:1, ≥ 1, mặc định 1 = không dedup) → NAS cần = logic ÷ tỷ lệ; (5) Ngày bắt đầu chuyển (mặc định hôm nay,
+  ≥ hôm nay, ≤ +365) → mốc giải phóng tính từ ngày bắt đầu; (6) Tăng trưởng dữ liệu %/năm (tuỳ chọn; trống = theo xu hướng / catalog như
+  hiện nay) → áp cho tăng / ngày của policy chọn (NAS) và phần còn lại (kho chính).
+- D11 Backend nhận đúng các tham số này (validate ở router: số dương, khoảng hợp lý, pool thuộc server), một nguồn số; báo cáo PDF / Excel
+  nhận cùng bộ tham số (nút xuất ở tab mang tham số đang nhập; Trung tâm báo cáo giữ ô policy như cũ — các tham số khác mặc định).
