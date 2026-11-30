@@ -1159,8 +1159,10 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
   .bk-sched-table{table-layout:fixed;width:100%;}
   .bk-sched-table th:first-child{width:88px;}
   .bk-sched-table th.bk-night-h{width:25px;}
+  .bk-sched-table th:first-child{white-space:normal;}
   .bk-sched-table th.bk-night-h .muted-sub{display:none;}   /* the date is on the detail line */
   .bk-sched-table td:first-child{white-space:normal;overflow-wrap:anywhere;}
   .bk-sched-table td:first-child .muted-sub{max-width:none;}
 }
 .exec-chart-grid>.chart-card{min-width:0;}   /* a wide table inside scrolls itself, the grid column does not grow */
+.exec-chart-grid.bk-one{grid-template-columns:minmax(0,1fr);}

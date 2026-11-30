@@ -256,19 +256,19 @@ function bkOverview(s) {
   return `
     ${bkVerdict(s, r)}
     ${bkKpis(s)}
-    <section class="chart-grid exec-chart-grid">
+    <section class="chart-grid exec-chart-grid bk-one">
       <article class="card chart-card">
         <div class="panel-head panel-head-tight"><div><div class="panel-title" role="heading" aria-level="2">Kết quả job backup theo ngày</div><p class="panel-sub">Job ở cấp thực thi (không đếm trùng job cha của VMware / multistream).</p></div></div>
         <div class="chart-wrap chart-wrap-split"><canvas id="bkChartDaily" role="img" aria-label="Số job theo kết quả mỗi ngày"></canvas></div>
         <div class="chart-wrap chart-wrap-mini"><canvas id="bkChartDailyTb" role="img" aria-label="Dung lượng đã backup mỗi ngày (TB)"></canvas></div>
       </article>
-      <article class="card chart-card">
-        <div class="panel-head panel-head-tight"><div><div class="panel-title" role="heading" aria-level="2">Nguyên nhân lỗi &amp; khuyến nghị</div><p class="panel-sub">Gom theo đầu mối xử lý, theo các ngưỡng ở trang Nguồn &amp; ngưỡng.</p></div>
-          <div class="panel-toolbar"><button class="btn btn-secondary btn-sm hidden" type="button" data-ai-act="backup" data-ai-gate="backup_analysis">AI phân tích lỗi</button></div></div>
-        <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Mức</th><th>Nhóm &amp; khuyến nghị</th><th class="num">Job</th><th class="num">Client</th><th>Xem client</th></tr></thead>
-        <tbody>${bkFailureRows(s) || uiEmptyRow(5, 'Không có job lỗi trong kỳ.')}</tbody></table></div>
-        ${other.length ? `<details class="bk-more"><summary>Phát hiện khác (${esc(fmtInt(other.length))})</summary>${bkFindingsTable(other)}</details>` : ''}
-      </article>
+    </section>
+    <section class="table-card">
+      <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Nguyên nhân lỗi &amp; khuyến nghị</div><p class="panel-sub">Gom theo đầu mối xử lý, theo các ngưỡng ở trang Nguồn &amp; ngưỡng.</p></div>
+        <div class="panel-toolbar"><button class="btn btn-secondary btn-sm hidden" type="button" data-ai-act="backup" data-ai-gate="backup_analysis">AI phân tích lỗi</button></div></div>
+      <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Mức</th><th>Nhóm &amp; khuyến nghị</th><th class="num">Job</th><th class="num">Client</th><th>Xem client</th></tr></thead>
+      <tbody>${bkFailureRows(s) || uiEmptyRow(5, 'Không có job lỗi trong kỳ.')}</tbody></table></div>
+      ${other.length ? `<details class="bk-more"><summary>Phát hiện khác (${esc(fmtInt(other.length))})</summary>${bkFindingsTable(other)}</details>` : ''}
     </section>
     <section class="table-card ai-out" id="bkAiOut" aria-live="polite"></section>
     <section class="table-card">
