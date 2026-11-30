@@ -880,3 +880,11 @@ document.addEventListener('input', (e) => {                 // in-menu search: h
 document.addEventListener('click', (e) => {                 // one menu open at a time; click outside closes it
   document.querySelectorAll('details.ms[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; });
 });
+document.addEventListener('keydown', (e) => {               // Esc closes an open menu and gives focus back to its button
+  if (e.key !== 'Escape') return;
+  const d = document.querySelector('details.ms[open]');
+  if (!d) return;
+  d.open = false;
+  const s = d.querySelector('summary'); if (s) s.focus();
+  e.stopPropagation();
+}, true);
