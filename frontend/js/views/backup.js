@@ -446,20 +446,20 @@ function bkOffHtml(open) {
     + `<tr><td><b>Tổng</b></td>${row(d.total)}</tr>`;
   const pools = d.pools.filter(p => p.selected).map(p => {
     const a = p.asIs, s = p.selected, t = p.toBe;
-    const days = t.daysToFullLow === null || t.daysToFullLow === undefined ? '—' : bkRange(t.daysToFullLow, t.daysToFullHigh, 0).replace(' TB', '');
+    const dd = (v) => v === null || v === undefined ? '—' : (v > 365 ? '> 1 năm' : bkNum(v));
+    const days = t.daysToFullLow === null || t.daysToFullLow === undefined ? '—' : (dd(t.daysToFullLow) === dd(t.daysToFullHigh) ? dd(t.daysToFullLow) : `${dd(t.daysToFullLow)} – ${dd(t.daysToFullHigh)}`);
     return `<tr><td><b>${esc(p.name)}</b><span class="muted-sub">${esc(p.nbuKey)} · ${esc(p.type || '—')}${p.dedup ? ' · có dedup' : ''}</span></td>
-      <td class="num">${bkTwo(bkTb(a.logicTB), `trước dedup`)}${bkTwo(bkTb(a.usedTB), `sau dedup · ${bkPct(a.usedPct)} dùng · ${bkRatio(a.dedupRatio, a.dedupRatio)}`)}</td>
+      <td class="num">${bkTwo(bkTb(a.logicTB), `trước dedup`)}${bkTwo(bkTb(a.usedTB), `sau dedup · ${bkPct(a.usedPct)} dùng · ${bkRatio(a.dedupRatio, a.dedupRatio)}`)}<span>${bkPill(a.status, a.statusLabel)}</span></td>
       <td class="num">${bkTwo(bkTb(s.logicTB), `trước dedup · ${bkPct(s.logicSharePct)} pool`)}${bkTwo(bkRange(s.physicalLowTB, s.physicalHighTB), `sau dedup · giảm ${bkPctRange(s.usedReductionPctLow, s.usedReductionPctHigh)} đang dùng`)}</td>
-      <td class="num">${bkTwo(bkTb(t.logicTB), `trước dedup`)}${bkTwo(bkRange(t.usedLowTB, t.usedHighTB), `sau dedup · ${bkPctRange(t.usedPctLow, t.usedPctHigh)} dùng`)}</td>
+      <td class="num">${bkTwo(bkTb(t.logicTB), `trước dedup`)}${bkTwo(bkRange(t.usedLowTB, t.usedHighTB), `sau dedup · ${bkPctRange(t.usedPctLow, t.usedPctHigh)} dùng`)}<span>${bkPill(t.status, t.statusLabel)}</span></td>
       <td class="num">${bkTwo(t.growthKnown ? bkNum(t.growthTBPerDay, 2) : '—', t.growthKnown ? `trước: ${bkNum(a.growthTBPerDay, 2)}` : 'chưa đủ lịch sử hoặc không tăng')}</td>
-      <td class="num">${bkTwo(days, `trước: ${a.daysToFull === null || a.daysToFull === undefined ? '—' : bkNum(a.daysToFull)}`)}</td>
-      <td>${bkTwo(bkPill(a.status, a.statusLabel), 'trước')}${bkTwo(bkPill(t.status, t.statusLabel), 'sau')}</td></tr>`;
+      <td class="num">${bkTwo(days, `trước: ${dd(a.daysToFull)}`)}</td></tr>`;
   }).join('');
   const rel = d.released.map(r => `<tr><td>${esc(r.label)}</td><td class="num">${bkTb(r.logicTB)}</td><td class="num">${bkRange(r.physicalLowTB, r.physicalHighTB)}</td></tr>`).join('');
   const n = d.nas;
   return head + tool + warn + `
     <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Policy chọn</th><th>Trước dedup</th><th>Sau dedup (ước tính)</th><th>Giảm</th><th>Tỷ lệ dedup</th></tr></thead><tbody>${pols}</tbody></table></div>
-    <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Disk pool</th><th>Đang dùng</th><th>Chuyển ra NAS</th><th>Sau khi chuyển</th><th>TB/ngày</th><th>Ngày tới HWM</th><th>Đánh giá</th></tr></thead><tbody>${pools || uiEmptyRow(7, 'Các policy chọn không có backup nào trên disk pool.')}</tbody></table></div>
+    <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Disk pool</th><th>Đang dùng</th><th>Chuyển ra NAS</th><th>Sau khi chuyển</th><th>TB/ngày</th><th>Ngày tới HWM</th></tr></thead><tbody>${pools || uiEmptyRow(6, 'Các policy chọn không có backup nào trên disk pool.')}</tbody></table></div>
     <p class="panel-sub">Chỉ backup mới ghi sang NAS; dung lượng cũ chỉ trả lại khi bản backup hết hạn. “Sau khi chuyển” là mức sau khi mọi bản của policy đã hết hạn (bản sao không có ngày hết hạn không bao giờ được trả). Giả định chuyển mọi bản sao ở mọi disk pool. Pool MSDP / PureDisk hiển thị khoảng: cận dưới theo tỷ lệ dedup trung bình của pool, cận trên khi policy không dedup được.</p>
     <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Dung lượng trả lại kho chính theo thời gian</th><th>Trước dedup</th><th>Sau dedup</th></tr></thead><tbody>${rel}
       <tr><td>Không bao giờ hết hạn</td><td class="num">${bkTb(d.neverLogicTB)}</td><td class="num">—</td></tr></tbody></table></div>
