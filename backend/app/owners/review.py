@@ -232,6 +232,11 @@ MAX_BATCHED_LABEL = 12          # "<label>/<n>" must fit period_label String(16)
 MIN_BATCH_DAYS, MAX_BATCH_DAYS = 8, 120
 
 
+def _lock(db: Session, c: ReviewCampaign) -> ReviewCampaign:
+    """Re-read the parent under a row lock (no-op on SQLite) so close / create_batch see each other's status."""
+    return db.query(ReviewCampaign).filter(ReviewCampaign.id == c.id).with_for_update().populate_existing().one()
+
+
 def _next_batch_no(db: Session, parent: ReviewCampaign) -> int:
     nos = [int(x.rsplit("/", 1)[1]) for (x,) in db.query(ReviewCampaign.period_label).filter(ReviewCampaign.parent_id == parent.id)
            if x.rsplit("/", 1)[1].isdigit()]
@@ -244,7 +249,9 @@ def create_batch(db: Session, parent: ReviewCampaign, system_ids: List[int], due
     Raises Conflict (409) / Invalid (400)."""
     now = now or dt.datetime.utcnow()
     today = today_vn(now)
+    parent = _lock(db, parent)
     if not parent.batched or parent.status != "open":
+        db.rollback()
         raise Conflict("Chỉ tạo đợt trong kỳ theo đợt đang mở.")
     if not today + dt.timedelta(days=MIN_BATCH_DAYS) <= due <= today + dt.timedelta(days=MAX_BATCH_DAYS):
         raise Invalid(f"Hạn của đợt phải từ {MIN_BATCH_DAYS} đến {MAX_BATCH_DAYS} ngày kể từ hôm nay.")
@@ -278,6 +285,9 @@ def create_batch(db: Session, parent: ReviewCampaign, system_ids: List[int], due
         raise Conflict("Có hệ thống đã thuộc đợt khác của kỳ này.")
     taken = {i for (i,) in db.query(ReviewItem.ci_id).filter(ReviewItem.campaign_id.in_(siblings))} if siblings else set()
     rows = _build_items(db, child, today, due, parent.opened_at, ci_ids=set().union(*vm_ci.values()), exclude=taken)
+    if not rows:
+        db.rollback()
+        raise Invalid("Các hệ thống đã chọn không còn VM nào chưa được rà soát trong kỳ này.")
     owners = _open_notices(db, child, rows, now)
     db.add(AuditLog(username=by, action="owners.review.batch",
                     detail=json.dumps({"period": child.period_label, "systems": ids, "items": len(rows), "owners": owners, "dryRun": child.dry_run})))
@@ -289,16 +299,23 @@ def close_parent(db: Session, c: ReviewCampaign, by: str, now: Optional[dt.datet
     """Close a batched parent: every batch must be closed; VMs not in any batch become a last closed child "<label>/x"
     (no e-mail) so the summary still lists them (VMs without an owner included)."""
     now = now or dt.datetime.utcnow()
+    c = _lock(db, c)
     if not c.batched or c.status != "open":
+        db.rollback()
         raise Conflict("Chỉ đóng được kỳ theo đợt đang mở.")
     kids = campaign_ids(db, c)
     if db.query(ReviewCampaign.id).filter(ReviewCampaign.id.in_(kids), ReviewCampaign.status == "open").first():
+        db.rollback()
         raise Conflict("Còn đợt đang mở — đóng các đợt trước.")
     taken = {i for (i,) in db.query(ReviewItem.ci_id).filter(ReviewItem.campaign_id.in_(kids))} if kids else set()
     rest = ReviewCampaign(period_label=f"{c.period_label}/x", opened_at=now, opened_by=by, due_at=c.due_at, status="closed",
                           closed_at=now, dry_run=c.dry_run, batched=False, parent_id=c.id)
     db.add(rest)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:       # a concurrent close already wrote "<label>/x"
+        db.rollback()
+        raise Conflict("Kỳ này vừa được đóng bởi người khác.") from None
     rows = _build_items(db, rest, today_vn(now), c.due_at, c.opened_at, exclude=taken)
     if not rows:
         db.delete(rest)
@@ -439,13 +456,14 @@ def tick(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
                 opened = open_campaign(db, label, now=now).period_label
             except Exists:
                 db.rollback()
-        if opened:      # the previous batched parent ends with the new period, once its batches are closed
-            for old in db.query(ReviewCampaign).filter(ReviewCampaign.batched.is_(True), ReviewCampaign.status == "open",
-                                                       ReviewCampaign.period_label != opened).all():
-                try:
-                    close_parent(db, old, "system", now)
-                except Conflict:
-                    db.rollback()
+    root = db.query(ReviewCampaign.id).filter(ReviewCampaign.parent_id.is_(None)).order_by(ReviewCampaign.opened_at.desc()).first()
+    # older batched parents end once their batches are closed; retried every round until then
+    for old in db.query(ReviewCampaign).filter(ReviewCampaign.batched.is_(True), ReviewCampaign.status == "open",
+                                               ReviewCampaign.parent_id.is_(None), ReviewCampaign.id != (root[0] if root else 0)).all():
+        try:
+            close_parent(db, old, "system", now)
+        except Conflict:
+            db.rollback()
     try:
         staged = advance(db, now)
     except Exception:  # noqa: BLE001 — one broken campaign must not block delivery of every other notice

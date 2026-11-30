@@ -209,3 +209,44 @@ def test_my_reviews_survives_many_child_campaigns(app_, portal):  # noqa: F811
     assert [x["periodLabel"] for x in a.get("/api/owner/reviews").json()["items"]] == ["2098-H1"]
     got = b.get("/api/owner/reviews").json()["items"]
     assert len(got) == 20 and "2098-H1" not in {x["periodLabel"] for x in got} and all(x["items"] == 1 for x in got)
+
+
+def test_tick_retries_closing_old_parent_until_batches_are_closed(db, world):  # noqa: F811
+    sy = _a3(db, world)
+    p = _parent(db)
+    b = review.create_batch(db, p, [sy["SYS-0001"]], D1, "admin", NOW)
+    review.open_campaign(db, "2027-H2", dry_run=False, now=NOW + dt.timedelta(days=180), batched=True)
+    review.tick(db, dt.datetime(2027, 1, 6, 2))                       # batch still open: parent stays
+    db.expire_all()
+    assert db.get(ReviewCampaign, p.id).status == "open"
+    db.get(ReviewCampaign, b.id).status = "closed"
+    db.commit()
+    review.tick(db, dt.datetime(2027, 1, 7, 2))                       # next round closes it
+    db.expire_all()
+    assert db.get(ReviewCampaign, p.id).status == "closed"
+    assert db.query(ReviewCampaign).filter_by(period_label="2027-H1/x").count() == 1
+
+
+def test_close_twice_and_batch_on_closed_parent_are_conflicts(db, world):  # noqa: F811
+    sy = _a3(db, world)
+    p = _parent(db)
+    review.close_parent(db, p, "admin", NOW)
+    with pytest.raises(review.Conflict):
+        review.close_parent(db, p, "admin", NOW)
+    with pytest.raises(review.Conflict):
+        review.create_batch(db, p, [sy["SYS-0001"]], D1, "admin", NOW)
+    assert db.query(ReviewCampaign).filter_by(period_label="2027-H1/x").count() == 1
+
+
+def test_empty_batch_is_rejected_and_does_not_take_a_number(db, world):  # noqa: F811
+    sy = _a3(db, world)
+    p = _parent(db)
+    a3 = db.query(Ci).filter_by(name="a-3").one()
+    review.create_batch(db, p, [sy["SYS-0001"]], D1, "admin", NOW)
+    # a-3 now sits in batch 1 too, so SYS-0006 (only VM a-3) has nothing left to review
+    db.add(ReviewItem(campaign_id=db.query(ReviewCampaign).filter_by(period_label="2027-H1/1").one().id, ci_id=a3.id,
+                      vm_name="a-3", system_id=sy["SYS-0001"], decide_by_date=D1))
+    db.commit()
+    with pytest.raises(review.Invalid, match="không còn VM nào"):
+        review.create_batch(db, p, [sy["SYS-0006"]], D2, "admin", NOW)
+    assert [c.period_label for c in db.query(ReviewCampaign).filter_by(parent_id=p.id)] == ["2027-H1/1"]
