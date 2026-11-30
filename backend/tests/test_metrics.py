@@ -95,9 +95,20 @@ def test_rollup_upsert_updates_old_bucket_and_inserts_new_in_bulk(db):
     db.commit()
     metrics.record(db, "datastore", [("a", "usedGB", 30), ("c", "usedGB", 7)], NOW.replace(hour=9, minute=30))
     db.commit()
-    out = metrics.rollup(db, NOW)
-    db.commit()
-    assert out["hour"] == 3                                                   # a updated, b unchanged-rewritten, c new
+    from sqlalchemy import event
+    updated = []
+
+    def count(conn, cursor, statement, params, context, many):
+        if statement.lstrip().upper().startswith("UPDATE METRIC_ROLLUPS"):
+            updated.extend(params if many else [params])
+    event.listen(db.get_bind(), "before_cursor_execute", count)
+    try:
+        out = metrics.rollup(db, NOW)
+        db.commit()
+    finally:
+        event.remove(db.get_bind(), "before_cursor_execute", count)
+    assert out["hour"] == 3                                                   # a updated, b unchanged, c new
+    assert len(updated) == 2                                                  # only "a": hour + day buckets; "b" not rewritten
     h = {r.entity: r for r in db.query(MetricRollup).filter_by(period="hour")}
     assert (h["a"].count, h["a"].sum, h["a"].min, h["a"].max, h["a"].last) == (2, 40.0, 10.0, 30.0, 30.0)
     assert (h["b"].count, h["c"].count, h["c"].last) == (1, 1, 7.0)

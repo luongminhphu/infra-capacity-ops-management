@@ -57,13 +57,13 @@ def _upsert(db: Session, period: str, buckets: Dict[Tuple[str, str, str, dt.date
         agg = {"count": len(nums), "sum": sum(nums), "min": min(nums), "max": max(nums), "last": nums[-1]}
         if row is None:
             new.append({"kind": key[0], "entity": key[1], "metric": key[2], "period": period, "start": key[3], **agg})
-        else:
+        elif (row.count, row.sum, row.min, row.max, row.last) != tuple(agg.values()):   # unchanged buckets are not rewritten
             upd.append({"id": row.id, **agg})
     if new:
         db.bulk_insert_mappings(MetricRollup, new)
     if upd:
         db.bulk_update_mappings(MetricRollup, upd)
-    return len(new) + len(upd)
+    return len(buckets)
 
 
 def rollup(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:
