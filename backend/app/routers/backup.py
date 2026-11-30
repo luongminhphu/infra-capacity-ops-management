@@ -88,6 +88,14 @@ def summary(server: Optional[str] = Query(default="all"), days: int = Query(defa
     return iso_tree(res)
 
 
+@router.get("/offload")
+def offload(server: Optional[str] = Query(default="all"), policy: List[str] = Query(default=[], max_length=50),
+            db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """What-if: move the backups of the given policies (repeat `policy=<nbuKey>|<name>`) to a separate NAS."""
+    from ..backup.service import offload as run
+    return run(db, server, policy)
+
+
 @router.get("/jobs")
 def jobs(response: Response, server: Optional[str] = Query(default="all"), days: int = Query(default=7, ge=1, le=90),
          outcome: Optional[str] = Query(default=None, pattern="^(success|partial|failed|running)$"),

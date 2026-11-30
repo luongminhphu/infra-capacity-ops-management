@@ -113,3 +113,32 @@ def executive_brief(db: Session, server: Optional[str], days: int, osc=None):
         logger.exception("DR report unavailable for the backup brief")
         dr = None
     return res, dr, backup_brief(res, dr, bool(osc is not None and osc.active), days, no_system=vms_without_system(inp))
+
+
+def offload(db: Session, server: Optional[str], policies: List[str], now: Optional[Any] = None) -> Dict[str, Any]:
+    """NAS offload what-if (backup/offload.py) for `policies` ("<nbuKey>|<name>", or a bare name = that policy on every server).
+    Shared storage: no Owner filter."""
+    import datetime as dt
+    from ..dr.models import BackupImage
+    from ..outage.models import OutageStorageUnit
+    from . import offload as off
+    now = now or dt.datetime.utcnow()
+    keys = _keys(server)
+    if keys is None:
+        from ..models import BackupSyncRun
+        keys = [r[0] for r in db.query(BackupSyncRun.nbu_key).distinct()]
+    th = thresholds(db)
+    storage, history = analysis.load_storage(db, keys, now)
+    pools, _ = analysis.storage_table(storage, history, th, now)
+    unit_pool = {(r.nbu_key, r.name): r.disk_pool for r in db.query(OutageStorageUnit).filter(
+        OutageStorageUnit.nbu_key.in_(keys), OutageStorageUnit.disk_pool.isnot(None))}
+    images = db.query(BackupImage.nbu_key, BackupImage.policy, BackupImage.kbytes, BackupImage.storage_units).filter(
+        BackupImage.nbu_key.in_(keys), BackupImage.storage_units.isnot(None)).all()
+    selected = set()
+    for p in policies:
+        head, _, tail = p.partition("|")
+        if tail and head in keys:
+            selected.add((head, tail))
+        else:
+            selected |= {(k, p) for k in keys}
+    return off.simulate(pools, unit_pool, images, selected, th, now)
