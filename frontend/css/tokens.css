@@ -19,6 +19,7 @@
 /* ── Primitives: "Phòng máy" (graphite with a cold-aisle cast, cyan signal) ─────────── */
 :root{
   --g0:#0E1319;--g1:#151B23;--g2:#1B2330;--g3:#232D3B;--g4:#2A3443;--g5:#3D4A5C;--g6:#566579;--g7:#8C9AAC;--g8:#A9B6C6;--g9:#E8EEF5;
+  --bl3:#074B9B;--bl4:#165AB8;--bl5:#4A8AE0;--bl6:#7DB2F5;   /* HSC logo blue: #074B9B logo, #165AB8 sb40 */
   --cy3:#0E6A82;--cy4:#0E7490;--cy5:#1FA3BA;--cy6:#5CD0E4;
   --vi5:#8070F0;--pk5:#D45EA3;
   --ok5:#4CC38A;--ok3:#1A7346;--am5:#F2C14E;--am3:#8A6100;--or5:#F28C38;--or3:#A84A0A;--rd5:#F26B75;--rd4:#C7303D;--rd3:#B42330;
@@ -46,15 +47,16 @@
   color-scheme:dark;
   --bg-app:var(--g0);--bg-surface:var(--g1);--bg-surface-2:var(--g2);--bg-elevated:var(--g3);
   --border:var(--g4);--border-strong:var(--g5);--border-subtle:rgba(169,182,198,.12);
-  --text-primary:var(--g9);--text-secondary:var(--g8);--text-tertiary:var(--g7);--text-brand:var(--cy6);
-  /* AA on g1: ink 14.8, secondary 8.4, tertiary 6.05 (≥ 4.86 on g3), link 9.56 */
-  --brand:var(--cy5);--focus-ring:var(--cy6);
-  --overlay-hover:rgba(92,208,228,.08);--scrim:rgba(5,8,12,.78);
-  --btn-primary-bg:var(--cy4);--btn-primary-bg-hover:#0B8099;--btn-primary-bg-pressed:var(--cy3);--btn-primary-fg:var(--white);  /* 5.36 */
+  --text-primary:var(--g9);--text-secondary:var(--g8);--text-tertiary:var(--g7);--text-brand:var(--bl6);
+  /* AA on g1: ink 14.8, secondary 8.4, tertiary 6.05 (≥ 4.86 on g3), link 7.88 (g3 6.33, g4 5.72) */
+  --brand:var(--bl5);--focus-ring:var(--bl6);   /* brand 4.95 on g1, focus 7.88 */
+  --overlay-hover:rgba(125,178,245,.08);--scrim:rgba(5,8,12,.78);
+  --btn-primary-bg:var(--bl4);--btn-primary-bg-hover:#1D68CF;--btn-primary-bg-pressed:#0F4A98;--btn-primary-fg:var(--white);  /* white 6.59 / hover 5.34 / pressed 8.56 */
   --btn-secondary-bg:var(--g3);--btn-secondary-bg-hover:var(--g4);--btn-secondary-fg:var(--g9);
   --btn-ghost-bg:transparent;--btn-ghost-bg-hover:var(--overlay-hover);--btn-ghost-fg:var(--text-primary);
   --field-bg:var(--g0);--field-border:#66768B;   /* ≥ 3:1 on every dark surface (WCAG 1.4.11; validation 16/11) */
-  --field-border-focus:var(--cy5);--field-fg:var(--text-primary);--field-placeholder:var(--g7);
+  --field-border-focus:var(--bl5);   /* 5.33 on g0 */
+ --field-fg:var(--text-primary);--field-placeholder:var(--g7);
   /* status: four different hues (green / amber / orange / red) + glyph + weight; labels stay ink */
   --status-ok:var(--ok5);--status-warn:var(--am5);--status-bad:var(--or5);--status-crit:var(--rd5);
   --status-ok-bg:rgba(76,195,138,.16);--status-warn-bg:rgba(242,193,78,.18);--status-bad-bg:rgba(242,140,56,.18);--status-crit-bg:rgba(239,78,90,.16);--na-bg:rgba(169,182,198,.10);
@@ -68,7 +70,7 @@
     --z400:0 10px 24px rgba(0,0,0,.45);
 
   /* role tints (audit FE-04, 16/11/2026): selected item / brand note box / text selection / row states */
-  --selected-bg:rgba(31,163,186,.16);--brand-tint:rgba(31,163,186,.08);--brand-tint-border:rgba(31,163,186,.22);--selection-bg:rgba(31,163,186,.34);
+  --selected-bg:rgba(74,138,224,.18);--brand-tint:rgba(74,138,224,.09);--brand-tint-border:rgba(74,138,224,.26);--selection-bg:rgba(74,138,224,.36);
   --row-hover:rgba(169,182,198,.04);--row-best:rgba(76,195,138,.08);--track-bg:rgba(169,182,198,.08);
   --status-warn-border:rgba(242,193,78,.26);--status-crit-border:rgba(239,78,90,.30);--danger-fg:#FF8A93;
 }
@@ -78,11 +80,11 @@
   color-scheme:light;
   --bg-app:#F5F7F9;--bg-surface:#FFFFFF;--bg-surface-2:#EEF2F5;--bg-elevated:#E3E9EF;
   --border:#D5DDE5;--border-strong:#A9B6C6;--border-subtle:#E6EBF0;
-  --text-primary:#121A24;--text-secondary:#3E4C5E;--text-tertiary:#566579;--text-brand:var(--cy3);
-  /* AA on white: ink 17.5, secondary 8.75, tertiary 5.94 (≥ 4.86 on #E3E9EF), link 6.17 */
-  --brand:var(--cy4);--focus-ring:var(--cy3);
-  --overlay-hover:rgba(14,106,130,.06);--scrim:rgba(18,26,36,.5);
-  --btn-primary-bg:var(--cy3);--btn-primary-bg-hover:var(--cy4);--btn-primary-bg-pressed:#0A5568;   /* white 6.17 */
+  --text-primary:#121A24;--text-secondary:#3E4C5E;--text-tertiary:#566579;--text-brand:var(--bl4);
+  /* AA on white: ink 17.5, secondary 8.75, tertiary 5.94 (≥ 4.86 on #E3E9EF), link 6.59 (#EEF2F5 5.85, #E3E9EF 5.38) */
+  --brand:var(--bl4);--focus-ring:var(--bl4);   /* focus 6.59 on white */
+  --overlay-hover:rgba(7,75,155,.06);--scrim:rgba(18,26,36,.5);
+  --btn-primary-bg:var(--bl3);--btn-primary-bg-hover:var(--bl4);--btn-primary-bg-pressed:#063B7A;   /* white 8.44 / hover 6.59 / pressed 10.97 */
   --btn-secondary-bg:#E3E9EF;--btn-secondary-bg-hover:#D5DDE5;--btn-secondary-fg:#121A24;--btn-ghost-fg:#121A24;
   --field-bg:#FFFFFF;--field-border:#768396;   /* ≥ 3:1 on every light surface */
   --field-placeholder:#566579;
@@ -94,7 +96,7 @@
   
   --chart-grid:#E6EBF0;--chart-axis:#566579;--chart-band-warn:rgba(242,193,78,.20);--chart-band-bad:rgba(180,35,48,.08);
     --z400:0 10px 24px rgba(18,26,36,.10);
-  --selected-bg:rgba(0,137,166,.12);--brand-tint:rgba(0,137,166,.06);--brand-tint-border:rgba(0,137,166,.18);--selection-bg:rgba(0,137,166,.28);
+  --selected-bg:rgba(22,90,184,.12);--brand-tint:rgba(22,90,184,.06);--brand-tint-border:rgba(22,90,184,.20);--selection-bg:rgba(22,90,184,.26);
   --row-hover:rgba(62,76,94,.04);--row-best:rgba(26,115,70,.08);--track-bg:rgba(62,76,94,.08);
   --status-warn-border:rgba(138,97,0,.30);--status-crit-border:rgba(180,35,48,.30);--danger-fg:var(--rd3);
 }
