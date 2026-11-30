@@ -996,7 +996,9 @@ Mỗi kỳ (mặc định 6 tháng) ICO lập danh sách **mọi VM có owner** 
     kỳ con `<kỳ>/<n>` với dữ liệu VM, owner, tín hiệu chốt **lúc tạo đợt**, email, nhắc −7 / −2, leo thang và cổng Owner như kỳ thường.
   - **Gửi**: đợt theo chế độ chạy thử của kỳ mẹ — hiện *Chưa gửi* và nút *Gửi* riêng từng đợt; *Xem email* mở đợt để xem trước.
   - **Đóng kỳ**: chỉ khi mọi đợt đã đóng; VM chưa vào đợt được ghi nhận vào mục *Chưa vào đợt: N hệ thống, M VM* (không gửi, không
-    tính vào tỷ lệ phản hồi). Kết quả, PDF, Excel của kỳ mẹ gộp các đợt.
+    tính vào tỷ lệ phản hồi, không ai quyết định thay được) kèm *K VM mới của hệ thống đã có đợt* (VM thêm vào hệ thống sau khi
+    đợt được tạo; sẽ nằm ở mục này khi đóng kỳ). Tỷ lệ phản hồi của kỳ mẹ chỉ tính các đợt **đã gửi** email; đợt còn chạy thử hiện
+    *Chưa gửi*. Kết quả, PDF, Excel của kỳ mẹ gộp các đợt.
   - **Không rollback** về bản cũ khi còn kỳ theo đợt đang mở (bản cũ không hiểu kỳ mẹ / kỳ con).
 
 ### Rà soát owner — xác nhận, nhắc, leo thang, kết quả (ICO v2 G3b)

@@ -806,7 +806,7 @@ function orAcceptDialog(p) {
 }
 
 /* ---------------------------------------------------------------- Cài đặt → Rà soát owner (G3a) */
-const rvState = { list: null, sel: null, detail: null, cands: null, pick: new Set(), pickOwner: '', batchStats: {} };
+const rvState = { list: null, sel: null, detail: null, cands: null, pick: new Set(), pickOwner: '' };
 const RV_MIN_BATCH_DAYS = 8, RV_DEFAULT_BATCH_DAYS = 14;
 const RV_NOTICE = { preview: 'Chạy thử — chưa gửi', pending: 'Chờ gửi', sending: 'Đang gửi', sent: 'Đã gửi', failed: 'Gửi lỗi' };
 
@@ -821,21 +821,18 @@ async function renderReviewSettings() {
     const first = rvState.list.items[0];
     rvState.sel = rvState.sel && all.some(c => c.id === rvState.sel) ? rvState.sel : (first ? first.id : null);
     const cur = all.find(c => c.id === rvState.sel);
-    const root = cur && cur.parentId ? cur.parentId : rvState.sel;
-    // response % per batch comes from the parent's summary: fetch it for the open parents and the selected one only
     const openParent = cur && cur.batched && cur.status === 'open';
     rvState.pick = new Set(); rvState.pickOwner = '';
     [rvState.detail, rvState.summary, rvState.queue, rvState.cands] = rvState.sel
       ? await Promise.all([apiRequest(`/reviews/${rvState.sel}`), apiRequest(`/reviews/${rvState.sel}/summary`), apiRequest('/reviews/queue/reassign'),
         openParent ? apiRequest(`/reviews/${rvState.sel}/batch-candidates`) : null])
       : [null, null, await apiRequest('/reviews/queue/reassign'), null];
-    const others = rvState.list.items.filter(c => c.batched && c.id !== rvState.sel && (c.status === 'open' || c.id === root));
-    const sums = [rvState.summary, ...await Promise.all(others.map(p => apiRequest(`/reviews/${p.id}/summary`)))];
-    rvState.batchStats = {};
-    sums.forEach(sm => ((sm && sm.batches) || []).forEach(x => { rvState.batchStats[x.label] = x; }));
   } catch (err) { mount.innerHTML = uiError(err.message); return; }
   rvRender();
 }
+
+/* Response cell: owned / decided come with the list (a batch not e-mailed yet has no rate). */
+const rvPct = c => c.sent === false ? 'Chưa gửi' : c.owned ? `${uiNumber(c.decided * 100 / c.owned, 1)}%` : '—';
 
 function rvRender() {
   const mount = $('#reviewSettingsMount');
@@ -843,14 +840,13 @@ function rvRender() {
   const months = L.startMonths.map(m => `tháng ${m}`).join(' và ');
   const state = c => c.dryRun ? uiTag('Chạy thử') : uiTag(c.status === 'open' ? 'Đang mở' : 'Đã đóng');
   const row = (c, child) => {
-    const st = child ? rvState.batchStats[c.periodLabel] : null;
     return `<tr class="infra-row${c.id === rvState.sel ? ' is-selected' : ''}${child ? ' rv-child' : ''}" tabindex="0" data-rv-id="${esc(c.id)}">
       <td><b>${child ? '<span aria-hidden="true">↳ </span>' : ''}${esc(c.periodLabel)}</b>${c.batched ? ` ${uiTag('Theo đợt')}` : ''}</td>
       <td>${esc(spTimeSafe(c.openedAt))}<span class="muted-sub">${esc(c.openedBy)}</span></td>
       <td>${esc(spDateSafe(c.dueAt))}</td><td>${state(c)}</td><td class="num">${fmtInt(c.itemCount)}</td>
-      <td class="num">${st && st.responsePct !== null ? `${esc(uiNumber(st.responsePct, 1))}%` : '—'}</td></tr>`;
+      <td class="num">${esc(rvPct(c))}</td></tr>`;
   };
-  const rows = L.items.map(c => row(c, false) + (c.children || []).filter(k => !k.periodLabel.endsWith('/x')).map(k => row(k, true)).join('')).join('');
+  const rows = L.items.map(c => row(c, false) + (c.children || []).map(k => row(k, true)).join('')).join('');
   mount.innerHTML = `
     <p class="muted-sub">Kỳ tự mở vào ${esc(months)} (kỳ hiện tại: <b>${esc(L.nextLabel)}</b>), mỗi kỳ đúng một lần.</p>
     ${admin ? '<div class="panel-toolbar"><button class="btn btn-primary btn-sm" type="button" data-rv-open><i data-lucide="plus"></i>Mở kỳ ngay</button></div>' : ''}
@@ -897,12 +893,11 @@ const rvDateIso = (days) => { const t = new Date(Date.now() + days * 864e5); ret
 /* Batched parent: its batches (child campaigns) with their own send state, then the form that creates the next batch. */
 function rvParentHtml(d) {
   const admin = uiIsAdmin(), open = d.status === 'open';
-  const kids = (rvState.list.items.find(c => c.id === d.id)?.children || []).filter(k => !k.periodLabel.endsWith('/x'));
+  const kids = rvState.list.items.find(c => c.id === d.id)?.children || [];
   const rows = kids.map(k => {
-    const st = rvState.batchStats[k.periodLabel] || {};
     const send = k.status !== 'open' ? '—' : k.dryRun ? `${uiTag('Chưa gửi')}${admin ? ` <button class="btn btn-secondary btn-sm" type="button" data-rv-send="${esc(k.id)}" data-rv-label="${esc(k.periodLabel)}">Gửi</button>` : ''}` : uiTag('Đã gửi');
     return `<tr><td><b>${esc(k.periodLabel)}</b></td><td>${esc(spDateSafe(k.dueAt))}</td><td>${uiTag(k.status === 'open' ? 'Đang mở' : 'Đã đóng')}</td>
-      <td class="num">${fmtInt(k.itemCount)}</td><td class="num">${st.responsePct == null ? '—' : `${esc(uiNumber(st.responsePct, 1))}%`}</td><td>${send}</td>
+      <td class="num">${fmtInt(k.itemCount)}</td><td class="num">${esc(rvPct(k))}</td><td>${send}</td>
       <td><button class="btn btn-ghost btn-sm" type="button" data-rv-goto="${esc(k.id)}">Xem email</button></td></tr>`;
   }).join('');
   return `<div class="sp-h">Kỳ ${esc(d.periodLabel)} theo đợt — ${open ? 'đang mở' : 'đã đóng'}</div>
@@ -963,7 +958,7 @@ function rvBind() {
     if (b.dataset.rvPreview) { rvPreview(Number(b.dataset.rvPreview)); return; }
     if (b.dataset.rvDl) {
       const c = rvState.detail;
-      uiDownload(`${API_BASE}/reviews/${c.id}/report.${b.dataset.rvDl}`, { method: 'GET' }, `ICO_Ra_soat_owner_${c.periodLabel}.${b.dataset.rvDl}`).catch(err => uiAlert(err.message));
+      uiDownload(`${API_BASE}/reviews/${c.id}/report.${b.dataset.rvDl}`, { method: 'GET' }, `ICO_Ra_soat_owner_${c.periodLabel.replace('/', '-')}.${b.dataset.rvDl}`).catch(err => uiAlert(err.message));
       return;
     }
     if (b.dataset.rvResolve) {
@@ -1067,7 +1062,7 @@ async function rvPreview(nid) {
 function rvResultsHtml(s) {
   if (!s) return '';
   const t = s.totals, r = s.reclaim, closed = s.campaign.status === 'closed';
-  const undecided = s.items.filter(i => i.ownerEmail && !i.decision);
+  const undecided = s.items.filter(i => i.ownerEmail && !i.decision && !i.notBatched);
   const opt = (v, txt) => `<option value="${esc(v)}">${esc(txt)}</option>`;
   const money = r.vndMonthly === null ? 'chưa khai đơn giá (REVIEW_UNIT_COST_*)' : `${uiNumber(r.vndMonthly)} đ/tháng · ${uiNumber(r.vndYearly)} đ/năm`;
   return `<div class="sp-h">Kết quả kỳ ${esc(s.campaign.periodLabel)}</div>
@@ -1078,7 +1073,7 @@ function rvResultsHtml(s) {
     ])}
     <dl class="sp-dl">${s.byDecision.map(x => `<div class="sp-dl-item"><dt>${esc(x.label)}</dt><dd>${fmtInt(x.count)} VM</dd></div>`).join('')}
       <div class="sp-dl-item"><dt>${closed ? 'Chờ team hạ tầng xác nhận' : 'Chưa quyết định'}</dt><dd>${fmtInt(t.undecided)} VM</dd></div>
-      ${s.notBatched ? `<div class="sp-dl-item"><dt>Chưa vào đợt</dt><dd>${fmtInt(s.notBatched.systems)} hệ thống, ${fmtInt(s.notBatched.vms)} VM</dd></div>` : ''}
+      ${s.notBatched ? `<div class="sp-dl-item"><dt>Chưa vào đợt</dt><dd>${fmtInt(s.notBatched.systems)} hệ thống, ${fmtInt(s.notBatched.vms)} VM${s.notBatched.newVms ? ` · ${fmtInt(s.notBatched.newVms)} VM mới của hệ thống đã có đợt` : ''}</dd></div>` : ''}
       <div class="sp-dl-item"><dt>Đã leo thang</dt><dd>${fmtInt(t.escalated)} VM</dd></div>
       <div class="sp-dl-item"><dt>Thu hồi đã xác minh</dt><dd>${fmtInt(t.verified)} VM</dd></div></dl>
     <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-rv-dl="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button>

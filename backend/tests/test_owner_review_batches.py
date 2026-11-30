@@ -269,7 +269,7 @@ def test_parent_summary_merges_batches_and_separates_not_batched(db, world):  # 
     s = review.summary(db, p)
     t = s["totals"]
     assert (t["items"], t["owned"], t["decided"], t["undecided"], t["responsePct"]) == (8, 8, 4, 4, 50.0)
-    assert s["notBatched"] == {"systems": 1, "vms": 3}
+    assert s["notBatched"] == {"systems": 1, "vms": 3, "newVms": 0}
     assert [(b["label"], b["vms"], b["responsePct"], b["status"]) for b in s["batches"]] == [("2027-H1/1", 4, 50.0, "open"), ("2027-H1/2", 4, 50.0, "open")]
     db.query(ReviewCampaign).filter(ReviewCampaign.id == b1.id).update({"status": "closed"})
     db.commit()
@@ -280,7 +280,7 @@ def test_parent_summary_merges_batches_and_separates_not_batched(db, world):  # 
     review.close_parent(db, p, "admin", dt.datetime(2027, 3, 1, 3))
     s = review.summary(db, p)
     assert (s["totals"]["responsePct"], s["totals"]["items"], s["totals"]["unowned"], s["totals"]["owned"]) == (50.0, 13, 2, 8)   # /x items not in the rate
-    assert s["notBatched"] == {"systems": 1, "vms": 3}
+    assert s["notBatched"] == {"systems": 1, "vms": 3, "newVms": 0}
     rest = db.query(ReviewCampaign).filter_by(period_label="2027-H1/x").one()
     assert review.is_leftover(rest) and not review.is_leftover(b1) and not review.is_leftover(p)
     from app import excel_review, report_review
@@ -329,3 +329,86 @@ def test_parent_endpoints_merge_children_and_file_names_have_no_slash(app_, admi
     assert r.status_code == 200 and "2099-Z" in r.headers["content-disposition"]
     k = admin.get(f"/api/reviews/{kid_id}/report.xlsx")
     assert "2099-Z-1" in k.headers["content-disposition"] and "/" not in k.headers["content-disposition"].split("filename", 1)[1]
+
+
+def test_unsent_batch_is_out_of_the_rate_and_printed_as_not_sent(db, world):  # noqa: F811
+    p, b1, b2 = _two_batches(db, world)
+    db.query(ReviewItem).filter_by(campaign_id=b1.id).update({"decision": "keep"})            # batch 1: 4 / 4 decided
+    db.query(ReviewCampaign).filter_by(id=b2.id).update({"dry_run": True})
+    db.query(ReviewNotice).filter_by(campaign_id=b2.id).update({"status": "preview"})          # batch 2: 4 VMs, e-mails not sent
+    db.commit()
+    s = review.summary(db, p)
+    assert (s["totals"]["owned"], s["totals"]["decided"], s["totals"]["responsePct"], s["totals"]["items"]) == (4, 4, 100.0, 8)
+    assert [(b["label"], b["sent"], b["vms"], b["responsePct"]) for b in s["batches"]] == [("2027-H1/1", True, 4, 100.0), ("2027-H1/2", False, 4, None)]
+    from app import excel_review, report_review
+    assert "Chưa gửi" in report_review.render_html(s, "Admin") and excel_review.build_xlsx(s)[:2] == b"PK"
+    assert review.sent_campaign_ids(db, [b1.id, b2.id]) == {b1.id}
+
+
+def test_leftover_items_are_not_batched_not_decidable_and_not_counted(db, world):  # noqa: F811
+    p, b1, b2 = _two_batches(db, world)
+    db.query(ReviewCampaign).filter(ReviewCampaign.id.in_([b1.id, b2.id])).update({"status": "closed"}, synchronize_session=False)
+    db.commit()
+    review.close_parent(db, p, "admin", dt.datetime(2027, 3, 1, 3))
+    rest = db.query(ReviewCampaign).filter_by(period_label="2027-H1/x").one()
+    it = db.query(ReviewItem).filter_by(campaign_id=rest.id, vm_name="c-1").one()
+    with pytest.raises(review.Invalid, match="chưa vào đợt nào"):
+        review.decide(db, rest, [it], {"decision": "keep"}, "admin", infra=True)
+    it.decision = "keep"                                                           # even a stray value is not counted
+    db.commit()
+    s = review.summary(db, p)
+    assert {x["decision"]: x["count"] for x in s["byDecision"]}["keep"] == 4        # the 4 kept in the batches, not c-1
+    row = next(x for x in s["items"] if x["vm"] == "c-1")
+    assert (row["decisionLabel"], row["notBatched"], row["batch"]) == ("Chưa vào đợt", True, None)
+    assert next(x for x in s["items"] if x["vm"] == "a-1")["batch"] == "2027-H1/1"
+    assert review.is_leftover(rest) and db.query(ReviewCampaign.id).filter(review.leftover_clause()).count() == 1
+    assert db.query(ReviewCampaign.id).filter(review.not_leftover()).count() == 3
+
+
+def test_not_batched_splits_new_vms_of_batched_systems(db, world):  # noqa: F811
+    p, b1, b2 = _two_batches(db, world)
+    new = Ci(type="vm", name="a-new", source_kind="vcenter", source_key="u-a-new", status="active", first_seen=NOW, last_seen=NOW,
+             attrs=json.dumps({"vcenterKey": "vc1"}))
+    db.add(new)
+    db.flush()
+    db.add(SystemMember(ci_id=new.id, system_id=world["systems"]["SYS-0001"], source="manual", assigned_at=NOW))   # SYS-0001 is in batch 1
+    db.commit()
+    assert review.summary(db, p)["notBatched"] == {"systems": 1, "vms": 3, "newVms": 1}     # SYS-0004 (3 VMs) + 1 new VM
+    db.query(ReviewCampaign).filter(ReviewCampaign.id.in_([b1.id, b2.id])).update({"status": "closed"}, synchronize_session=False)
+    db.commit()
+    review.close_parent(db, p, "admin", dt.datetime(2027, 3, 1, 3))
+    assert review.summary(db, p)["notBatched"] == {"systems": 1, "vms": 3, "newVms": 1}     # the "/x" snapshot says the same
+
+
+def test_list_carries_owned_decided_and_hides_leftover_children(app_, admin, portal):  # noqa: F811
+    from app.database import SessionLocal
+    from test_spend_opex import _login
+    s = SessionLocal()
+    parent = ReviewCampaign(period_label="2099-Q", due_at=dt.date(2099, 2, 1), status="closed", batched=True, opened_at=dt.datetime(2099, 1, 1))
+    s.add(parent)
+    s.flush()
+    kids = {}
+    for label, status in (("2099-Q/1", "closed"), ("2099-Q/2", "open"), ("2099-Q/x", "closed")):
+        k = ReviewCampaign(period_label=label, due_at=dt.date(2099, 2, 1), status=status, parent_id=parent.id, opened_at=dt.datetime(2099, 1, 2))
+        s.add(k)
+        s.flush()
+        kids[label] = k.id
+        for n, dec in ((1, "keep"), (2, None)):
+            s.add(ReviewItem(campaign_id=k.id, vm_name=f"q{label[-1]}-{n}", vcenter_key="vc1", system_code="SYS-8002", system_id=None,
+                             owner_email="rv.b@corp.example", decision=dec, signals="{}", reasons="[]"))
+    s.add(ReviewNotice(campaign_id=kids["2099-Q/1"], recipient="rv.b@corp.example", kind="open", status="sent", subject="s", body_text="t", body_html="h"))
+    s.add(ReviewNotice(campaign_id=kids["2099-Q/2"], recipient="rv.b@corp.example", kind="open", status="preview", subject="s", body_text="t", body_html="h"))
+    s.commit()
+    pid, xid, k1 = parent.id, kids["2099-Q/x"], kids["2099-Q/1"]
+    s.close()
+    row = next(x for x in admin.get("/api/reviews").json()["items"] if x["id"] == pid)
+    assert [(k["periodLabel"], k["owned"], k["decided"], k["sent"]) for k in row["children"]] == [("2099-Q/1", 2, 1, True), ("2099-Q/2", 2, 1, False)]
+    assert (row["owned"], row["decided"]) == (2, 1)                                  # only the e-mailed batch counts
+    c = admin.get(f"/api/reviews/{pid}").json()["counts"]
+    assert (c["items"], c["owned"], c["unowned"]) == (6, 4, 0)                       # "/x" items not in owned
+    x_item = next(i for i in admin.get(f"/api/reviews/{xid}/items").json()["items"] if i["decision"] is None)
+    r = admin.put(f"/api/reviews/{pid}/items", json={"itemIds": [x_item["id"]], "decision": "keep"})
+    assert r.status_code == 400 and "chưa vào đợt nào" in r.json()["detail"]
+    b = _login(app_, "rv.b@corp.example")                                            # portal: "/x" never listed, never opened
+    assert not [x for x in b.get("/api/owner/reviews").json()["items"] if x["periodLabel"].endswith("/x")]
+    assert b.get(f"/api/owner/reviews/{xid}").status_code == 404 and b.get(f"/api/owner/reviews/{k1}").status_code == 200

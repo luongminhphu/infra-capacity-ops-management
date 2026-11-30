@@ -90,12 +90,11 @@ def _generate(out):
             "quote": c.post("/api/solution/quotes", files={"file": ("Dell R770.xlsx", dell_configurator())}).json().get("id"),
             "case": c.post("/api/solution/cases", json={"name": "Core Banking 2027", "customer": "Khách A"}).json().get("id"),
         }
-        rec["review_batched"] = _batched_review(c)
         targets = [g["id"] for g in c.get("/api/outage/targets").json()["items"] if g["type"] == "cluster"][:1]
         sz = {"vms": sizing.TEMPLATE_ROWS, "profiles": sizing.DEFAULT_PROFILES}
         variants = {"capacity-pdf": [("executive", {"view": "executive"}), ("technical", {"view": "technical"}), ("planning", {"view": "planning"})],
                     "outage-pdf": [("", {"t": targets})], "monthly-pdf": [("", {"month": month})], "incidents-pdf": [("", {"month": month})],
-                    "review-pdf": [("", {}), ("batched", {})], "evidence-pdf": [("", {"period": "2026"})],
+                    "review-pdf": [("", {})], "evidence-pdf": [("", {"period": "2026"})],
                     "sizing-pdf": [("full", {**sz, "detail": "full"}), ("brief", {**sz, "detail": "brief"})]}
         os.makedirs(f"{out}/pdf", exist_ok=True)
         for e in (x for x in exports.EXPORTS if x["format"] == "pdf"):
@@ -103,8 +102,6 @@ def _generate(out):
             if "{id}" in path:
                 path = path.replace("{id}", str(rec["review" if "/reviews/" in path else "quote" if "/quotes/" in path else "case"]))
             for variant, p in variants.get(e["id"], [("", {})]):
-                if variant == "batched":      # a batched parent: 2 batches + systems not in any batch
-                    path = e["path"].replace("{id}", str(rec["review_batched"]))
                 name = e["id"] + (f"-{variant}" if variant else "")
                 try:
                     r = c.post(path, json=p) if e["method"] == "POST" else c.get(path, params=p)
@@ -112,6 +109,23 @@ def _generate(out):
                     open(f"{out}/pdf/{name}.pdf", "wb").write(r.content)
                 except Exception as ex:  # noqa: BLE001
                     errors[name] = repr(ex)[:300]
+        # last, so it adds systems / batches to the demo data only after every other report was measured on the original data
+        review_pdf = next(e for e in exports.EXPORTS if e["id"] == "review-pdf")
+        pid = _batched_review(c)
+        for variant in ("batched", "batched-closed"):
+            if variant == "batched-closed":       # every batch closed, then the parent: a "/x" child holds the VMs no batch took
+                from app.database import SessionLocal
+                from app.owners.models import ReviewCampaign
+                with SessionLocal() as db:
+                    db.query(ReviewCampaign).filter(ReviewCampaign.parent_id == pid).update({"status": "closed"})
+                    db.commit()
+                assert c.post(f"/api/reviews/{pid}/close").status_code == 200
+            try:
+                r = c.get(review_pdf["path"].replace("{id}", str(pid)))
+                assert r.status_code == 200 and r.content.startswith(b"%PDF"), f"{r.status_code} {r.text[:150]}"
+                open(f"{out}/pdf/review-pdf-{variant}.pdf", "wb").write(r.content)
+            except Exception as ex:  # noqa: BLE001
+                errors[f"review-pdf-{variant}"] = repr(ex)[:300]
     json.dump(errors, open(f"{out}/errors.json", "w"), ensure_ascii=False)
 
 

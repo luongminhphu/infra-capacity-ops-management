@@ -62,9 +62,21 @@ def list_campaigns(user: User = Depends(require_owner_admin), db: Session = Depe
     kids: Dict[int, list] = {}
     parents = [c.id for c in rows if c.batched]
     if parents:
-        for k in db.query(ReviewCampaign).filter(ReviewCampaign.parent_id.in_(parents)).order_by(ReviewCampaign.id):
-            kids.setdefault(k.parent_id, []).append(_out(k))
-    return {"items": [{**_out(c), "children": kids.get(c.id, [])} if c.batched else _out(c) for c in rows], "nextLabel": review.period_label(review.today_vn()),
+        for k in db.query(ReviewCampaign).filter(ReviewCampaign.parent_id.in_(parents), review.not_leftover()).order_by(ReviewCampaign.id):
+            kids.setdefault(k.parent_id, []).append(k)
+    all_kids = [k for ks in kids.values() for k in ks]
+    stats = review.response_stats(db, [c.id for c in rows if not c.batched] + [k.id for k in all_kids])
+    sent = review.sent_campaign_ids(db, [k.id for k in all_kids])
+
+    def _resp(c: ReviewCampaign) -> Dict[str, Any]:
+        o, d = stats.get(c.id, (0, 0))
+        return {"owned": o, "decided": d}
+
+    def _parent(c: ReviewCampaign) -> Dict[str, Any]:       # only the batches already e-mailed count in the rate
+        done = [stats.get(k.id, (0, 0)) for k in kids.get(c.id, []) if k.id in sent]
+        return {"owned": sum(o for o, _ in done), "decided": sum(d for _, d in done)}
+    return {"items": [{**_out(c), **_parent(c), "children": [{**_out(k), **_resp(k), "sent": k.id in sent} for k in kids.get(c.id, [])]}
+                      if c.batched else {**_out(c), **_resp(c)} for c in rows], "nextLabel": review.period_label(review.today_vn()),
             "startMonths": review.start_months(), "batchedDefault": bool(review.get_settings().review_batched)}
 
 
@@ -116,7 +128,7 @@ def batch_candidates(cid: int, user: User = Depends(require_owner_admin), db: Se
     vms = dict(db.query(SystemMember.system_id, func.count(Ci.id)).join(Ci, Ci.id == SystemMember.ci_id)
                .filter(Ci.type == "vm", Ci.status == "active").group_by(SystemMember.system_id))
     used = dict(db.query(ReviewItem.system_id, func.min(ReviewCampaign.period_label)).join(ReviewCampaign, ReviewCampaign.id == ReviewItem.campaign_id)
-                .filter(ReviewCampaign.parent_id == c.id, ReviewItem.system_id.isnot(None), ReviewCampaign.period_label.notlike("%/x"))
+                .filter(ReviewCampaign.parent_id == c.id, ReviewItem.system_id.isnot(None), review.not_leftover())
                 .group_by(ReviewItem.system_id))
     rows = db.query(System).filter(System.status == "active", System.owner_email.isnot(None)).order_by(System.owner_email, System.code).all()
     return {"items": [{"id": s.id, "code": s.code, "name": s.name, "ownerEmail": s.owner_email, "vmCount": vms.get(s.id, 0),
@@ -146,13 +158,15 @@ def campaign(cid: int, user: User = Depends(require_owner_admin), db: Session = 
     c = _c(db, cid)
     base = db.query(ReviewItem).filter(ReviewItem.campaign_id.in_(review.campaign_ids(db, c)))
     total = base.count()
-    owned = base.filter(ReviewItem.owner_email.isnot(None)).count()
+    owned = base.filter(ReviewItem.owner_email.isnot(None)).join(ReviewCampaign, ReviewCampaign.id == ReviewItem.campaign_id) \
+        .filter(review.not_leftover()).count()          # "/x" VMs were never e-mailed
     flagged = base.filter(ReviewItem.flagged.is_(True)).count()
-    unowned = base.filter(ReviewItem.owner_email.is_(None)).order_by(ReviewItem.vm_name).limit(1000).all()
+    no_owner = base.filter(ReviewItem.owner_email.is_(None))
+    unowned = no_owner.order_by(ReviewItem.vm_name).limit(1000).all()
     by_status = dict(db.query(ReviewNotice.status, func.count(ReviewNotice.id)).filter(ReviewNotice.campaign_id == c.id)
                      .group_by(ReviewNotice.status))
     notices = db.query(ReviewNotice).filter(ReviewNotice.campaign_id == c.id).order_by(ReviewNotice.recipient, ReviewNotice.kind).all()
-    return {**_out(c), "counts": {"items": total, "owned": owned, "unowned": total - owned, "flagged": flagged,
+    return {**_out(c), "counts": {"items": total, "owned": owned, "unowned": no_owner.count(), "flagged": flagged,
                                   "owners": len({n.recipient for n in notices}), "notices": by_status},
             "unowned": vm_ip.attach(db, [_item(i) for i in unowned]), "notices": [_notice(n) for n in notices]}
 
