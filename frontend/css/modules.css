@@ -1119,3 +1119,11 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .sidebar-brand .brand-divider{width:1px;height:24px;background:var(--border-strong);flex:0 0 auto;}
 .sidebar-brand .brand-logo[hidden],.sidebar-brand .brand-divider[hidden],.sidebar-brand .brand-mark[hidden]{display:none;}
 .sidebar-brand:has(.brand-logo:not([hidden])) .brand-name{font-size:var(--fs-caption);line-height:var(--lh-caption);}
+
+/* Kế hoạch năm sau → Hồ sơ mua sắm */
+.bp-views{margin:var(--space-3) 0;}
+.bp-why{margin:0 0 var(--space-3);padding-left:var(--space-5);}
+.bp-why li{margin-bottom:var(--space-1);overflow-wrap:anywhere;}
+.bp-price .bp-src{white-space:normal;max-width:360px;}
+.bp-price .btn{margin-top:var(--space-1);}
+.bp-bom{margin-top:var(--space-3);}
