@@ -46,11 +46,13 @@ từng đợt; mỗi đợt là một email (và một hạn) riêng. Áp dụng
 - [ ] Kỳ theo đợt: mở → 0 email open; tạo đợt 1 (2 hệ thống) + đợt 2 (1 hệ thống) cho cùng owner → 2 notice open, mỗi email chỉ
       VM của đợt; hệ thống đã vào đợt không vào đợt khác được (409); nhắc / leo thang theo hạn từng đợt (test đồng hồ cụ thể).
 - [ ] Kỳ không theo đợt: mọi test rà soát hiện có pass không sửa.
-- [ ] Schema: cột additive trong `ensure_schema`, unique mới chạy SQLite + PostgreSQL; hai pod song song không vỡ.
-- [ ] Cổng Owner lọc theo đợt; `test_owner_access` pass; UI audit 1440 + 390 px TỔNG 0.
+- [ ] Schema: `batched` BOOLEAN NOT NULL DEFAULT FALSE + `parent_id` INTEGER nullable trong `additive`; pod cũ insert vẫn chạy.
+- [ ] `test_owner_access` pass; UI audit 1440 + 390 px TỔNG 0.
 - [ ] Tài liệu `docs/huong-dan-chi-tiet.md` mục rà soát owner. `python -m pytest tests -q` pass.
 
-# Task (sau Gate 1 vòng 1)
+# Bổ sung sau Gate 1 vòng 2: xem CHALLENGES-review-batches.md (F11–F19, Q4, Q5) — các quyết định ở đó thắng D5 cũ.
+
+# Task (sau Gate 1 vòng 2)
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
 | V-01 | Nháp .eml theo hệ thống chọn (D9: inventory / mail_drafts / router / hộp thoại / dấu đã tạo) | — | TB | todo |

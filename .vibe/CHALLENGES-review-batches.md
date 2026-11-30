@@ -12,3 +12,17 @@
 - F9 [Minor] rollback khi có kỳ theo đợt → Deferred: ghi PR.
 - F10 [Minor] decide_by_date chỉ ghi → Accepted: không dùng thêm.
 - Q1 → Accepted (kỳ con). Q2 → hết đối tượng (kỳ mẹ không có item, owner chỉ thấy item của đợt đã gửi). Q3 → owner hiện tại của hệ thống.
+
+## Gate 1 vòng 2 (PASS WITH CONCERNS)
+- F11 [Major] advance đóng kỳ mẹ → Accepted: `advance` bỏ qua kỳ `batched`; `due_at` kỳ mẹ chỉ để hiển thị; tạo đợt trên kỳ mẹ đã đóng → 409.
+- F12 [Major] quyết định thay / Gửi bằng id kỳ mẹ → Accepted: `infra_decide` lọc theo `campaign_ids(c)`; `send` kỳ mẹ → 409; `decisionLabel` theo trạng thái kỳ con chứa item.
+- F13 [Major] đếm đôi evidence / Inbox → Accepted: evidence chỉ kỳ `parent_id IS NULL` (gộp qua summary); Inbox gom theo `coalesce(parent_id, id)`, nhãn kỳ mẹ.
+- F14 [Major] limit bị kỳ con ăn → Accepted: `my_reviews` lọc SQL kỳ có item nhìn thấy rồi limit; `list_campaigns` limit trên kỳ gốc, nạp con bằng một IN.
+- F15 [Major] VM không owner mất → Accepted (a): đóng kỳ mẹ chụp VM còn lại (chưa có item ở kỳ con nào) vào một kỳ con cuối không email (`<kỳ>/x`, đóng ngay) — summary giữ "chưa có owner".
+- F16 [Major] nhãn → Accepted: cấm "/" nhãn nhập tay; kỳ theo đợt nhãn ≤ 12 ký tự; n ≤ 99; không cắt nhãn kỳ con, quá dài → 422.
+- F17 [Minor] race → Accepted: flush kỳ con trước khi đọc hệ thống đã dùng; không tự thử lại n + 1; test hai lần cùng n.
+- F18 [Minor] VM chuyển hệ thống → Accepted: bỏ qua ci_id đã có item ở kỳ anh em.
+- F19 [Minor] prev / tiêu chí cũ → Accepted: prev lọc `parent_id IS NULL` + `campaign_ids`; xoá tiêu chí hết đối tượng.
+- Đơn giản hoá → Accepted: không tự đóng kỳ mẹ (admin bấm Đóng; `tick` đóng kỳ mẹ cũ khi mở kỳ mới nếu không còn kỳ con mở); bỏ Inbox "sau 14 ngày"; `REVIEW_BATCHED` chỉ biến môi trường.
+- Q4 → Đóng kỳ mẹ khi còn kỳ con mở → 409. Q5 → mục Inbox khi kỳ mẹ đang mở có 0 đợt (một dòng, cùng nguồn review).
+- A1 → kiểm `period_label LIKE '%/%'` trước phát hành (ghi PR).
