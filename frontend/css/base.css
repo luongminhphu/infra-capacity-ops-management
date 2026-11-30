@@ -104,7 +104,7 @@ input[type="file"]{height:auto;padding:var(--space-2);border:1px dashed var(--bo
 input[type="checkbox"],input[type="radio"]{accent-color:var(--brand);width:16px;height:16px;}
 .field{display:flex;flex-direction:column;gap:var(--space-1);}
 .field label{font-size:var(--fs-caption);line-height:var(--lh-caption);color:var(--text-secondary);font-weight:var(--fw-medium);}
-.field input,.field select{width:100%;}
+.field input:not([type="checkbox"]):not([type="radio"]),.field select{width:100%;}   /* a checkbox inside a field (multiselect menu) keeps its 16 px */
 .panel-toolbar{display:flex;gap:var(--space-2);flex-wrap:wrap;align-items:center;}
 .panel-toolbar select,.panel-toolbar input{height:var(--control-h-sm);}
 .search-box{position:relative;}
