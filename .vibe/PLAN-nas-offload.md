@@ -36,3 +36,9 @@ Lưu kịch bản; xuất PDF / Excel (v1 chỉ web); giả định chi phí NAS
   growth 1 TB/ngày → 0,75; AdvancedDisk hệ số 1; copy hết hạn trên pool A / còn trên pool B; hai copy cùng pool đếm một lần; policy trùng tên
   hai primary tách nhau; growth ≤ 0 → không tính; coverage < 80 % → cảnh báo; giải phóng theo mốc 30 / 90 / 365 / null.
 - [ ] Route quyền + owner scope; UI audit 1440 + 390 TỔNG 0; `python -m pytest tests -q` pass.
+
+# Bổ sung của chủ sản phẩm (30/11)
+- D8 Estimate luôn có ba số: **trước dedup** (logic còn sống), **sau dedup** (vật lý trên pool; MSDP = khoảng thấp–cao, non-MSDP = trước dedup)
+  và **%** (tỷ lệ dedup x:1, % giảm của pool theo logic và theo used, % dùng trước / sau) — cho từng policy chọn, tổng, mỗi pool as-is / to-be và
+  NAS cần. Backend trả sẵn (một nguồn số); test số liệu: pool logic 200 TB / used 80 TB → 2,5:1; policy A 50 TB trước dedup → sau 20–50 TB,
+  giảm 25 % logic và 20 TB = 25 % used.
