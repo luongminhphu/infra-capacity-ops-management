@@ -92,7 +92,7 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
         if used is None:
             return None
         high = min(logic, used)
-        return (logic * used / total_logic if dedup and total_logic else high), high
+        return (min(logic * used / total_logic, high) if dedup and total_logic else high), high     # low <= high even when the catalog holds less than the pool uses
 
     out_pools, sums = [], defaultdict(float)
     horizons = [(f"{d} ngày", d) for d in HORIZONS] + [("Hết retention", None)]

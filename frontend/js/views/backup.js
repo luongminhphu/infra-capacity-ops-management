@@ -19,7 +19,7 @@ function bkState() {
       sub: 'overview', server: 'all', days: 7, servers: null, summary: null, jobs: null, thresholds: null,
       loading: false, error: null, bound: false, charts: {},
       clientFilter: { status: 'all', q: '' }, clientSel: null, jobFilter: { outcome: 'failed', category: 'backup', q: '' }, covFilter: { state: 'unprotected', q: '', vc: 'all', cl: 'all' },
-      scope: null, scopeEdit: null, sched: null, schedMsg: '',
+      scope: null, scopeEdit: null, sched: null, schedMsg: '', off: { server: null, sel: [], data: null, error: null, seq: 0 },
       lastKey: null, loadedAt: 0,
     };
   }
@@ -400,11 +400,71 @@ function bkStorage(s) {
       <tbody>${pools || uiEmptyRow(10, 'Chưa có dữ liệu disk pool (cần quyền xem Storage).')}</tbody></table></div>
       <div class="chart-wrap" style="margin-top:var(--space-4);min-height:240px;"><canvas id="bkChartStorage"></canvas></div>
     </section>
+    <section class="table-card" id="bkOffload">${bkOffHtml()}</section>
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Policy backup</div><p class="panel-sub">Policy đang bật mà không có job trong 48 giờ được đánh giá “Không chạy”. Số client của policy VMware lấy theo VM thực tế được backup.</p></div></div>
       <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Policy</th><th>Loại</th><th>Hoạt động</th><th>Client</th><th>Storage</th><th>Lịch (retention)</th><th>Chạy gần nhất</th><th>Job</th><th>Lỗi</th><th>Tỷ lệ</th><th>Đánh giá</th></tr></thead>
       <tbody>${pols || uiEmptyRow(11, 'Chưa có dữ liệu policy (cần quyền xem Policy).')}</tbody></table></div>
     </section>`;
+}
+
+/* ---------- Storage: giả định chuyển policy ra NAS (GET /api/backup/offload, mọi số do backend tính) ---------- */
+const bkTb = (v, d = 1) => (v === null || v === undefined) ? '—' : `${bkNum(v, d)} TB`;
+const bkRange = (lo, hi, d = 1) => (lo === null || lo === undefined) ? '—' : (lo === hi ? bkTb(lo, d) : `${bkNum(lo, d)}–${bkNum(hi, d)} TB`);
+const bkRatio = (lo, hi) => (lo === null || lo === undefined) ? '—' : `${lo === hi ? bkNum(lo, 1) : `${bkNum(lo, 1)}–${bkNum(hi, 1)}`}:1`;
+const bkPctRange = (lo, hi) => (lo === null || lo === undefined) ? '—' : (lo === hi ? bkPct(lo) : `${bkNum(lo, 1)}–${bkNum(hi, 1)}%`);
+const bkTwo = (a, b) => `${a}<span class="muted-sub">${b}</span>`;
+
+async function bkOffLoad(keepOpen) {
+  const st = bkState(), o = st.off;
+  if (o.server !== st.server) { o.server = st.server; o.sel = []; o.data = null; }
+  const seq = ++o.seq;
+  try {
+    const qs = new URLSearchParams({ server: st.server || 'all' });
+    o.sel.forEach(k => qs.append('policy', k));
+    const d = await apiRequest(`/backup/offload?${qs}`);
+    if (seq !== o.seq) return;
+    o.data = d; o.error = null;
+  } catch (err) { if (seq !== o.seq) return; o.error = err.message; }
+  const el = $('#bkOffload');
+  if (el) { el.innerHTML = bkOffHtml(keepOpen); refreshIcons(); }
+}
+
+function bkOffHtml(open) {
+  const o = bkState().off, d = o.data;
+  const head = `<div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Giả định chuyển policy ra NAS</div>
+    <p class="panel-sub">Chọn policy sẽ backup sang NAS riêng. Ước tính từ các bản backup còn hạn trong catalog; chỉ tính toán, không thay đổi gì trên NetBackup. Kho storage dùng chung nên số liệu không lọc theo owner.</p></div></div>`;
+  if (o.error) return head + uiError(`Không tính được giả định: ${o.error}`);
+  if (!d) return head + uiNote('Đang tải…');
+  const opts = d.policies.map(p => ({ value: p.key, label: p.name, count: p.logicTB }));
+  const tool = `<div class="panel-toolbar">${uiMultiSelect('bkOffPol', 'Policy', opts, o.sel, !!open)}<span class="muted-sub">Số cạnh tên policy: TB trước dedup còn hạn.</span></div>`;
+  if (!d.total) return head + tool + uiNote('Chọn một hoặc nhiều policy để xem kho backup chính giảm bao nhiêu và NAS cần bao nhiêu.');
+  const warn = d.coverageWarn ? `<div class="insight-box"><strong>Số liệu chưa đủ tin cậy:</strong> catalog chỉ gắn được ${bkPct(d.coveragePct)} dung lượng backup còn hạn với disk pool (dưới ${bkNum(d.minCoveragePct, 0)}%). Phần còn lại nằm trên tape, cloud hoặc storage unit chưa biết disk pool nên không được tính.</div>` : '';
+  const row = (p) => `<td class="num">${bkTb(p.beforeTB)}</td><td class="num">${bkRange(p.afterLowTB, p.afterHighTB)}</td><td class="num">${bkPctRange(p.reductionPctLow, p.reductionPctHigh)}</td><td class="num">${bkRatio(p.dedupRatioLow, p.dedupRatioHigh)}</td>`;
+  const chosen = d.policies.filter(p => p.selected);
+  const pols = chosen.map(p => `<tr><td><b>${esc(p.name)}</b><span class="muted-sub">${esc(p.nbuKey)}</span></td>${row(p)}</tr>`).join('')
+    + `<tr><td><b>Tổng</b></td>${row(d.total)}</tr>`;
+  const pools = d.pools.filter(p => p.selected).map(p => {
+    const a = p.asIs, s = p.selected, t = p.toBe;
+    const days = t.daysToFullLow === null || t.daysToFullLow === undefined ? '—' : bkRange(t.daysToFullLow, t.daysToFullHigh, 0).replace(' TB', '');
+    return `<tr><td><b>${esc(p.name)}</b><span class="muted-sub">${esc(p.nbuKey)} · ${esc(p.type || '—')}${p.dedup ? ' · có dedup' : ''}</span></td>
+      <td class="num">${bkTwo(bkTb(a.logicTB), `trước dedup`)}${bkTwo(bkTb(a.usedTB), `sau dedup · ${bkPct(a.usedPct)} dùng · ${bkRatio(a.dedupRatio, a.dedupRatio)}`)}</td>
+      <td class="num">${bkTwo(bkTb(s.logicTB), `trước dedup · ${bkPct(s.logicSharePct)} pool`)}${bkTwo(bkRange(s.physicalLowTB, s.physicalHighTB), `sau dedup · giảm ${bkPctRange(s.usedReductionPctLow, s.usedReductionPctHigh)} đang dùng`)}</td>
+      <td class="num">${bkTwo(bkTb(t.logicTB), `trước dedup`)}${bkTwo(bkRange(t.usedLowTB, t.usedHighTB), `sau dedup · ${bkPctRange(t.usedPctLow, t.usedPctHigh)} dùng`)}</td>
+      <td class="num">${bkTwo(t.growthKnown ? bkNum(t.growthTBPerDay, 2) : '—', t.growthKnown ? `trước: ${bkNum(a.growthTBPerDay, 2)}` : 'chưa đủ lịch sử hoặc không tăng')}</td>
+      <td class="num">${bkTwo(days, `trước: ${a.daysToFull === null || a.daysToFull === undefined ? '—' : bkNum(a.daysToFull)}`)}</td>
+      <td>${bkTwo(bkPill(a.status, a.statusLabel), 'trước')}${bkTwo(bkPill(t.status, t.statusLabel), 'sau')}</td></tr>`;
+  }).join('');
+  const rel = d.released.map(r => `<tr><td>${esc(r.label)}</td><td class="num">${bkTb(r.logicTB)}</td><td class="num">${bkRange(r.physicalLowTB, r.physicalHighTB)}</td></tr>`).join('');
+  const n = d.nas;
+  return head + tool + warn + `
+    <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Policy chọn</th><th>Trước dedup</th><th>Sau dedup (ước tính)</th><th>Giảm</th><th>Tỷ lệ dedup</th></tr></thead><tbody>${pols}</tbody></table></div>
+    <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Disk pool</th><th>Đang dùng</th><th>Chuyển ra NAS</th><th>Sau khi chuyển</th><th>TB/ngày</th><th>Ngày tới HWM</th><th>Đánh giá</th></tr></thead><tbody>${pools || uiEmptyRow(7, 'Các policy chọn không có backup nào trên disk pool.')}</tbody></table></div>
+    <p class="panel-sub">Chỉ backup mới ghi sang NAS; dung lượng cũ chỉ trả lại khi bản backup hết hạn. “Sau khi chuyển” là mức sau khi mọi bản của policy đã hết hạn (bản sao không có ngày hết hạn không bao giờ được trả). Giả định chuyển mọi bản sao ở mọi disk pool. Pool MSDP / PureDisk hiển thị khoảng: cận dưới theo tỷ lệ dedup trung bình của pool, cận trên khi policy không dedup được.</p>
+    <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Dung lượng trả lại kho chính theo thời gian</th><th>Trước dedup</th><th>Sau dedup</th></tr></thead><tbody>${rel}
+      <tr><td>Không bao giờ hết hạn</td><td class="num">${bkTb(d.neverLogicTB)}</td><td class="num">—</td></tr></tbody></table></div>
+    <div class="insight-box"><strong>NAS cần (gồm tăng trưởng 12 tháng):</strong> ${bkTb(n.beforeTB)} trước dedup, ${bkRange(n.afterLowTB, n.afterHighTB)} sau dedup nếu NAS dedup tương đương
+      (${bkTb(n.logicNowTB)} đang có + ${bkTb(n.growth12mLogicTB)} tăng thêm trước dedup). Bằng ${bkPctRange(n.pctOfPoolsLow, n.pctOfPoolsHigh)} tổng dung lượng ${bkTb(n.poolsTotalTB, 0)} của các disk pool liên quan.</div>`;
 }
 
 function bkConfig() {
@@ -462,7 +522,7 @@ function renderBackupBody() {
   body.querySelectorAll('input[data-tri="some"]').forEach(i => { i.indeterminate = true; });
   refreshIcons();
   if (st.sub === 'overview') { bkChartDaily(s); if (typeof aiGate === 'function') aiGate(body); if (typeof homeVerdictInbox === 'function') homeVerdictInbox(body); }
-  if (st.sub === 'storage') bkChartStorage(s);
+  if (st.sub === 'storage') { bkChartStorage(s); bkOffLoad(); }
   if (st.sub === 'size') bkSizeBind(s);
   if (st.sub === 'jobs' && !st.jobs) bkLoadJobs();
 }
@@ -537,6 +597,7 @@ function bindBackupBody() {
   });
   body.addEventListener('change', async e => {
     const t = e.target;
+    if (t.matches('#bkOffPol [data-ms-opt]')) { st.off.sel = uiMultiValues('bkOffPol'); bkOffLoad(true); return; }
     if (t.dataset.sched !== undefined && st.sched) {
       const r = st.sched.rules[Number(t.dataset.sched)];
       const f = t.dataset.field;
