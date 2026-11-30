@@ -22,3 +22,11 @@
 - G9 [Minor] use-price / seed / test → Accepted: client gửi `expectedAmountNet` → 409 khi lệch; noteText thay dòng "Giá theo …" cũ thay vì nối; solution.seed_demo transaction riêng + try; test thật build → use-price (capacity, warranty) + GET dossier.
 - Q2 (đẩy lại cấu hình khác sau khi duyệt) → Deferred: cảnh báo lệch là đủ cho v1; ghi docs.
 - A1, A2 → kiểm trong M-03b (đọc parser báo giá / mô hình Opex), ghi vào docstring.
+
+## Gate 2 M-04..M-06 + B-07 (PASS WITH CONCERNS) → M-07
+- H1 [Major] .docx "Sau VAT" = tổng cả kế hoạch → Accepted: `dossier.build` trả `totals.itemsNet / itemsGross / itemsCount` + `outsideNet / outsideGross` (renewal / committed); PDF, docx, web cùng đọc; test fixture có dòng renewal.
+- H2 [Major] replace mất thiết bị khi không còn draft → Accepted: gợi ý replace sinh `planAssets` (như extend / warranty); dossier đọc thiết bị qua `bp._line_assets` cho replace / extend / warranty, bỏ `_devices` riêng; dòng cũ không có plan_assets ngoài draft → cảnh báo "danh sách thiết bị chỉ có ở bản nháp".
+- H3 [Minor] Excel `.replace(",", ".")` → Accepted: dùng `pdf_kit.vn` / `money_vn`.
+- H4 [Minor] spend_plan.js giữ hồ sơ cũ / ẩn nút Word / chỉ mẫu A / tên file → Accepted: nạp lại khi plan đổi; 404 Word hiện thông báo server; chọn mẫu A / B; tên file theo server.
+- H5 [Minor] lặt vặt → Accepted: recipients_of một lần; không có mục chi phí → thêm bảng vào cuối intro + ghi chú; mục lý do bỏ qua phụ lục; use-price dòng không included → 409 đúng lý do; Phụ lục A tổng = cộng các dòng đã làm tròn (hoặc ghi "làm tròn"); A1 lọc ký tự điều khiển trước khi đưa vào docx. Viền nút primary nền tối 2,63:1 → Deferred (chữ trắng 6,59 đạt; viền không phải thành phần nhận biết bắt buộc).
+- Q1 → H2 giải quyết bằng planAssets (đóng băng lúc làm mới kế hoạch).
