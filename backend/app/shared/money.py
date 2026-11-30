@@ -12,6 +12,8 @@ side during the rollout. A later release stops writing the Float and drops it.
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Optional
 
+from .text import vn_num
+
 CURRENCY_EXPONENT = {"VND": 0, "JPY": 0, "KRW": 0, "USD": 2, "EUR": 2, "GBP": 2, "SGD": 2, "AUD": 2}
 
 
@@ -56,3 +58,13 @@ def mul_minor(minor: int, qty: Any, divisor: Any = 1) -> int:
     divisor may be fractional: pack quantities, cores per pack)."""
     d = Decimal(int(minor)) * Decimal(str(qty or 0)) / Decimal(str(divisor or 1))
     return int(d.quantize(Decimal(1), ROUND_HALF_UP))
+
+
+def money_txt(v: float) -> str:
+    """Short money text for sentences: 4140000000 -> "4,14 tỷ", 450000000 -> "450 triệu"."""
+    a = abs(v)
+    if a >= 1e9 or round(a / 1e6, 1) >= 1000:   # round first: 999,96 triệu must read "1 tỷ", not "1.000 triệu"
+        return f"{vn_num(v / 1e9, 2).rstrip('0').rstrip(',')} tỷ"
+    if a >= 1e6:
+        return f"{vn_num(v / 1e6, 1).rstrip('0').rstrip(',')} triệu"
+    return vn_num(v)

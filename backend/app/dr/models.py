@@ -1,5 +1,5 @@
 """Tables of Khôi phục & DR (ICO v2 G9d)."""
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
 
 from ..models import Base, utcnow
 from ..shared.schema import in_check as _in
@@ -29,7 +29,9 @@ class BackupImage(Base):
     then new images of each sync are added and expired ones removed (dr/service.store_restore_images)."""
     __tablename__ = "backup_image"
     __table_args__ = (UniqueConstraint("nbu_key", "backup_id", name="uq_backup_image"), Index("ix_backup_image_client", "client_key", "backup_time"),
-                      Index("ix_backup_image_expires", "nbu_key", "expires_at"))
+                      Index("ix_backup_image_expires", "nbu_key", "expires_at"),
+                      Index("ix_backup_image_units_null", "nbu_key", postgresql_where=text("storage_units IS NULL"),
+                            sqlite_where=text("storage_units IS NULL")))     # `sync_catalog` reads the images whose units are not read yet
 
     id = Column(Integer, primary_key=True)
     nbu_key = Column(String(64), nullable=False)
@@ -44,6 +46,7 @@ class BackupImage(Base):
     expires_at = Column(DateTime)                                 # the copy that lives longest
     kbytes = Column(BigInteger)
     copies = Column(Integer, nullable=False, default=1)
+    storage_units = Column(Text)                                  # JSON [[unit, expiresISO|null], …] live copies at write time; NULL = not read yet
     captured_at = Column(DateTime, nullable=False, default=utcnow)
 
 
@@ -88,3 +91,4 @@ class RestoreDrill(Base):
 from ..shared.stored_text import json_column as _json  # noqa: E402
 
 _json(VcsaState.health, dict, "Sức khoẻ VCSA", nullable=False)
+_json(BackupImage.storage_units, list, "Bản sao của image")

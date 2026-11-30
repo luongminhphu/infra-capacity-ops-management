@@ -58,3 +58,22 @@ def test_report_center_entries_are_admin_only():
     e = {x["id"]: x for x in exports.EXPORTS}
     assert e["evidence-zip"]["role"] == e["evidence-pdf"]["role"] == "admin" and e["evidence-pdf"]["archive"]
     assert report_archive.kind_of("/api/evidence/iso27001.pdf") == ("compliance", "admin")
+
+
+def test_a813_backup_pdf_carries_the_real_dr_section(db, monkeypatch):  # noqa: F811
+    """B-C14: the ISO backup PDF is the Technical view with the DR data the control already read, never "Chưa đọc được dữ liệu khôi phục"."""
+    import pdfplumber
+    from test_backup_report import _demo_rep, _sys
+
+    dr = {"systems": [{**_sys(1, name="He thong thanh toan"), "code": "HT1", "lastDrill": None,
+                       "vmRows": [{"vm": "app01", "ip": "10.0.0.1", "hoursSince": 5.0, "lastBackupAt": "2026-11-20T01:00:00Z", "copies": 1,
+                                   "immutable": True}]}],
+          "vcsa": [], "summary": {"catalogClients": 3, "noImmutable": 0}}
+    monkeypatch.setattr("app.backup.service.build_summary", lambda *_a, **_k: _demo_rep(20))
+    monkeypatch.setattr(service.Ctx, "dr", lambda self: dr)
+    out = service.a813(service.Ctx(db, "2026-Q3", "admin", dt.date(2026, 11, 21)))
+    name, pdf = out["files"][0]
+    assert name == "Backup_30_ngay.pdf"
+    with pdfplumber.open(io.BytesIO(pdf)) as p:
+        text = "\n".join(page.extract_text() or "" for page in p.pages)
+    assert "Khôi phục & DR" in text and "He thong thanh toan" in text and "Chưa đọc được dữ liệu khôi phục" not in text

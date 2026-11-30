@@ -12,7 +12,7 @@ permissions:
 jobs:
   pytest:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -24,12 +24,13 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
 
-      # WeasyPrint (PDF reports) needs Pango/Cairo at import time — same libs as the Dockerfile.
+      # WeasyPrint (PDF reports) needs Pango/Cairo at import time — same libs and fonts as the Dockerfile
+      # (page-fill / page-count tests depend on the Inter metrics).
       - name: Install system libraries
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libpango-1.0-0 libpangocairo-1.0-0 libcairo2 libgdk-pixbuf-2.0-0 shared-mime-info fonts-dejavu-core
+            libpango-1.0-0 libpangocairo-1.0-0 libcairo2 libgdk-pixbuf-2.0-0 shared-mime-info fonts-dejavu-core fonts-noto-core fonts-inter
 
       - name: Install Python dependencies
         working-directory: backend

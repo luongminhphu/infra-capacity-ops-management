@@ -223,6 +223,13 @@ function rptHwQuery() {
   return p;
 }
 
+function rptOutage(fmt) {
+  const p = new URLSearchParams();
+  String(rptOpt('outage.targets', '')).split('\n').map(x => x.trim()).filter(Boolean).forEach(x => p.append('t', x));
+  if (!p.has('t')) throw new Error('Nhập ít nhất một mục tiêu ngừng hoạt động (tuỳ chọn của thẻ Mô phỏng sự cố).');
+  return rptGet(`/outage/report.${fmt}`, p, `ICO_Mo_phong_su_co.${fmt}`);
+}
+
 function rptReview(fmt) {
   const id = rptOpt('rv.campaign', '');
   if (!id) throw new Error('Chưa có kỳ rà soát owner nào.');
@@ -254,7 +261,7 @@ const RPT_ACTIONS = {
   'cap-csv': { label: 'Dữ liệu tổng hợp (CSV)', run: () => exportCsv() },
   'plan-pdf': { label: 'Quy hoạch tài nguyên (PDF)', run: () => rptCapacityPdf('planning', 'plan', rptPlanningParams()) },
   'sizing-full': { label: 'Sizing — PDF đầy đủ', run: (btn) => rptSizingPdf(btn, 'full') },
-  'sizing-brief': { label: 'Sizing — PDF rút gọn', run: (btn) => rptSizingPdf(btn, 'brief') },
+  'sizing-brief': { label: 'Sizing — PDF bản đề xuất', run: (btn) => rptSizingPdf(btn, 'brief') },
   'sizing-xlsx': { label: 'Sizing — Excel', run: async (btn) => { rptEnsureSizing(); await exportSizingXlsx(btn); } },
   'sizing-template': { label: 'Mẫu nhập liệu Sizing', run: () => api.downloadSizingTemplate() },
   'lic-pdf': { label: 'Tổng quan license (PDF)', run: async () => {
@@ -269,7 +276,8 @@ const RPT_ACTIONS = {
   'lic-os': { label: 'Hệ điều hành guest (Excel)', run: () => rptLicense(() => licExportOs(), st => st.inv) },
   'as-pdf': { label: 'Tổng hợp tài sản & license (PDF)', run: () => rptGet('/licensing/summary.pdf', null, 'ICO_Tong_hop_tai_san.pdf') },
   'as-xlsx': { label: 'Tổng hợp tài sản & license (Excel)', run: () => rptGet('/licensing/summary.xlsx', null, 'ICO_Tong_hop_tai_san.xlsx') },
-  'bk-pdf': { label: 'Hiện trạng Backup (PDF)', run: () => api.bkReportPdf(rptOpt('bk.server', 'all'), Number(rptOpt('bk.days', 7)) || 7, !!rptOpt('bk.appendix', true)) },
+  'bk-exec': { label: 'Báo cáo Backup — Điều hành (PDF)', run: () => api.bkReportPdf(rptOpt('bk.server', 'all'), Number(rptOpt('bk.days', 7)) || 7, true, 'executive') },
+  'bk-tech': { label: 'Báo cáo Backup — Kỹ thuật (PDF)', run: () => api.bkReportPdf(rptOpt('bk.server', 'all'), Number(rptOpt('bk.days', 7)) || 7, !!rptOpt('bk.appendix', true), 'technical') },
   'bk-xlsx': { label: 'Thống kê backup (Excel)', run: () => api.bkReportXlsx(rptOpt('bk.server', 'all'), Number(rptOpt('bk.days', 7)) || 7) },
   'iso-zip': { label: 'Gói bằng chứng ISO 27001 (.zip)', run: () => rptIso('zip') },
   'iso-pdf': { label: 'Tổng hợp bằng chứng ISO 27001 (PDF)', run: () => rptIso('pdf') },
@@ -287,6 +295,8 @@ const RPT_ACTIONS = {
   'lc-xlsx': { label: 'Vòng đời & bản vá (Excel)', run: () => rptGet('/lifecycle/report.xlsx', null, 'ICO_Vong_doi_bao_mat.xlsx') },
   'dr-pdf': { label: 'Khôi phục & DR (PDF)', run: () => rptGet('/dr/report.pdf', null, 'ICO_Khoi_phuc_DR.pdf') },
   'dr-xlsx': { label: 'Khôi phục & DR (Excel)', run: () => rptGet('/dr/report.xlsx', null, 'ICO_Khoi_phuc_DR.xlsx') },
+  'outage-pdf': { label: 'Mô phỏng sự cố (PDF)', run: () => rptOutage('pdf') },
+  'outage-xlsx': { label: 'Mô phỏng sự cố (Excel)', run: () => rptOutage('xlsx') },
   'sb-pdf': { label: 'Chi phí hạ tầng theo hệ thống (PDF)', run: () => rptShowback('pdf') },
   'sb-xlsx': { label: 'Chi phí hạ tầng theo hệ thống (Excel)', run: () => rptShowback('xlsx') },
   'hw-pdf': { label: 'Phần cứng máy chủ (PDF)', run: () => rptGet('/hardware/report.pdf', rptHwQuery(), 'ICO_Suc_khoe_phan_cung.pdf') },

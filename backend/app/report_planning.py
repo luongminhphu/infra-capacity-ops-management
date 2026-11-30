@@ -195,8 +195,8 @@ def _projection_section(plan: Dict[str, Any]) -> str:
     ram = svg_projection_chart(series(lambda i: plan["totals"][i]["series"]["ramPct"]), labels, tp)
     per_cluster: List[str] = []
     for c in plan["clusters"]:
-        ccpu = svg_projection_chart(series(lambda i, c=c: c["scenarios"][i]["series"]["cpuPct"]), labels, tp, width=330, height=120)
-        cram = svg_projection_chart(series(lambda i, c=c: c["scenarios"][i]["series"]["ramPct"]), labels, tp, width=330, height=120)
+        ccpu = svg_projection_chart(series(lambda i, c=c: c["scenarios"][i]["series"]["cpuPct"]), labels, tp, width=330, height=134)
+        cram = svg_projection_chart(series(lambda i, c=c: c["scenarios"][i]["series"]["ramPct"]), labels, tp, width=330, height=134)
         base = c["scenarios"][plan["baseIndex"]]
         need_txt = (f'cơ sở: +{base["final"]["nodes"]} node, cần từ {base["firstNeedLabel"]}' if base["final"]["nodes"]
                     else "cơ sở: không cần thêm node")
@@ -212,7 +212,7 @@ def _projection_section(plan: Dict[str, Any]) -> str:
     </div>
     {_legend(scs)}
   </div>
-  <div class="section breakable">
+  <div class="section">
     <div class="section-title">Dự phóng theo cluster</div>
     {"".join(per_cluster)}
   </div>"""
@@ -288,7 +288,7 @@ def _proposals_section(plan: Dict[str, Any]) -> str:
         cards.append(f'<div class="chart-card keep-together" style="font-size:8.8px;line-height:1.5;">'
                      f'<div class="chart-card-title">{esc(c["label"])} · {fmt_int(c["hosts"])} host · {fmt_int(m["totalCores"])} cores / {fmt_int(m["totalRamGB"])} GB</div>{body}</div>')
     return f"""
-  <div class="section breakable">
+  <div class="section">
     <div class="section-title">Đề xuất theo cluster (kịch bản cơ sở)</div>
     {_pair_rows(cards)}
     <div class="small-note">Báo cáo Quy hoạch tài nguyên là tài liệu lập kế hoạch dựa trên giả định; số node đề xuất cần được System Owner của từng cluster xác nhận cùng kế hoạch dự án trước khi lập ngân sách. Chi tiết hiện trạng: Báo cáo Kỹ thuật cùng kỳ.</div>

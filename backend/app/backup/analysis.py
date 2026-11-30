@@ -572,12 +572,18 @@ def size_stats(backup: List[Dict[str, Any]], vms: Optional[List[Dict[str, Any]]]
     }
 
 
+def coverage_excluder(th: BackupThresholds):
+    """Predicate on a VM name: the coverage skips names containing any `coverage_exclude` entry (vCLS, template…)."""
+    excl = [x.strip().lower() for x in (th.coverage_exclude or "").split(",") if x.strip()]
+    return lambda name: any(e in (name or "").lower() for e in excl)
+
+
 def _coverage(vms: Optional[List[Dict[str, Any]]], backup_all: List[Dict[str, Any]], policies: List[Dict[str, Any]],
               th: BackupThresholds, now: dt.datetime, scope: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     if not vms:
         return {"available": False, "scopeActive": bool(scope), "scopeLabel": scope_label(scope), "scopeRules": scope or [],
                 "outOfScope": 0}
-    excl = [x.strip().lower() for x in (th.coverage_exclude or "").split(",") if x.strip()]
+    is_excluded = coverage_excluder(th)
     since = now - dt.timedelta(days=th.coverage_days)
     seen: Dict[str, str] = {}  # client key → best outcome ('ok' beats 'fail')
     for j in backup_all:
@@ -598,7 +604,7 @@ def _coverage(vms: Optional[List[Dict[str, Any]]], backup_all: List[Dict[str, An
         if not in_scope(v, scope):
             out_scope += 1
             continue
-        if any(e in name.lower() for e in excl):
+        if is_excluded(name):
             excluded += 1
             continue
         if not v.get("isPoweredOn"):

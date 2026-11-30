@@ -1,12 +1,15 @@
 """Backup report as a service: the one entry point every module uses (page, Trang chủ / Inbox,
 thẻ VM, AI phân tích lỗi, Hỏi ICO) instead of importing the router."""
-from typing import Any, Dict, List, Optional
+import logging
+from typing import Any, Dict, List, NamedTuple, Optional
 
 from sqlalchemy.orm import Session
 
 from .. import data_access
 from ..models import AppSetting, BackupScheduleRule, BackupScopeRule
 from . import analysis
+
+logger = logging.getLogger(__name__)
 
 
 def _keys(server: Optional[str]) -> Optional[List[str]]:
@@ -53,11 +56,16 @@ def _client_ips(rep: Dict[str, Any], vms: list) -> None:
         j.setdefault("ip", ips.get(client_key(j.get("client"))))
 
 
-def build_summary(db: Session, server: Optional[str], days: int, check_feature: bool = False, osc=None) -> Dict[str, Any]:
-    """Full backup report for a server ("all" = every server) over `days`. check_feature: answer 404
-    when the Backup module is switched off (callers outside the gated router).
-    osc (scope.OwnerScope): coverage counts only the VMs of the selected systems / owners, and the client list keeps
-    the clients matching those VMs (name, guest hostname or IP — the coverage rule); job KPIs stay server-wide."""
+class SummaryInputs(NamedTuple):
+    """What `build_summary` read besides the report, for callers that need it again (no second read of the inventory, thresholds, scope)."""
+    vms: List[Dict[str, Any]]
+    th: analysis.BackupThresholds
+    scope: List[Dict[str, Any]]
+    members: Dict[int, List[Dict[str, Any]]]        # system id -> member VM rows (`dr.service.system_members`), for the DR report
+
+
+def build_summary_inputs(db: Session, server: Optional[str], days: int, check_feature: bool = False, osc=None):
+    """`build_summary` plus the inputs it read: (report, SummaryInputs). `vms` has the Owner filter applied."""
     if check_feature:
         from ..features import ensure_feature
         ensure_feature(db, "backup")
@@ -65,15 +73,43 @@ def build_summary(db: Session, server: Optional[str], days: int, check_feature: 
     if osc is not None and osc.active:
         vms = osc.filter_vms(db, vms)
     from ..dr import service as dr
-    th = thresholds(db)
-    rep = analysis.build_report(db, keys=_keys(server), days=days, th=th, vms=vms, scope=scope_rules(db),
-                                schedules=schedule_rules(db), client_rpo=dr.client_rpo(db, th.rpo_by_criticality))
+    th, scope, members = thresholds(db), scope_rules(db), dr.system_members(db)
+    rep = analysis.build_report(db, keys=_keys(server), days=days, th=th, vms=vms, scope=scope,
+                                schedules=schedule_rules(db), client_rpo=dr.client_rpo(db, th.rpo_by_criticality, members))
     _client_ips(rep, vms)
     if osc is not None and osc.active:
         from .client import vm_client_keys
         keys = {k for v in vms for k in vm_client_keys(v)}
         rep["clients"] = [c for c in rep.get("clients") or [] if c.get("key") in keys]
         rep["ownerScope"] = osc.describe(db)
-    return rep
+    return rep, SummaryInputs(vms, th, scope, members)
 
 
+def build_summary(db: Session, server: Optional[str], days: int, check_feature: bool = False, osc=None) -> Dict[str, Any]:
+    """Full backup report for a server ("all" = every server) over `days`. check_feature: answer 404
+    when the Backup module is switched off (callers outside the gated router).
+    osc (scope.OwnerScope): coverage counts only the VMs of the selected systems / owners, and the client list keeps
+    the clients matching those VMs (name, guest hostname or IP — the coverage rule); job KPIs stay server-wide."""
+    return build_summary_inputs(db, server, days, check_feature, osc)[0]
+
+
+def vms_without_system(inp: SummaryInputs) -> int:
+    """Running VMs of the backup coverage (in scope, not excluded by name) that belong to no system: the `no_system` argument of
+    `backup.brief.backup_brief`. Built from what `build_summary_inputs` read (Owner filter applied)."""
+    in_system = {(v.get("vcenterKey") or "", v.get("vm")) for vms in inp.members.values() for v in vms}
+    is_excluded = analysis.coverage_excluder(inp.th)
+    return sum(1 for v in inp.vms if v.get("isPoweredOn") and analysis.in_scope(v, inp.scope) and not is_excluded(v.get("vm"))
+               and ((v.get("vcenterKey") or ""), v.get("vm")) not in in_system)
+
+
+def executive_brief(db: Session, server: Optional[str], days: int, osc=None):
+    """(report, DR report or None, brief) of one request: the inputs are read once and shared by the report, DR and the brief."""
+    from ..dr import service as dr_service
+    from .brief import backup_brief
+    res, inp = build_summary_inputs(db, server, days, osc=osc)
+    try:
+        dr = dr_service.report(db, osc=osc, th=inp.th, members=inp.members)
+    except Exception:
+        logger.exception("DR report unavailable for the backup brief")
+        dr = None
+    return res, dr, backup_brief(res, dr, bool(osc is not None and osc.active), days, no_system=vms_without_system(inp))

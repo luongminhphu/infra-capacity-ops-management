@@ -1,9 +1,9 @@
 """PDF "Khôi phục & DR" (A4, HSC) — ICO v2 G9d; evidence for ISO 27001 A.5.30 / A.8.13. Numbers from dr.service.report.
 
-  Tổng kết → 1 Theo hệ thống → 2 VCSA → 3 Sổ diễn tập"""
+  Tổng kết → 1 Mức sẵn sàng → 2 Theo hệ thống → 3 VCSA → 4 Sổ diễn tập"""
 from typing import Any, Dict
 
-from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill, now_str, short_date, stat_tiles_html, vn as _vn
+from .pdf_kit import bar_rows_html, base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill, now_str, short_date, stat_tiles_html, vn as _vn
 
 
 def _pill(lv: str) -> str:
@@ -35,6 +35,13 @@ def render_html(d: Dict[str, Any], username: str) -> str:
                     [[esc(short_date(x["on"])), esc(x["system"] or "—"), esc(x["vm"] or "—"), esc(x["performedBy"]), _vn(x["rtoMinutes"]),
                       esc(x["resultLabel"]), esc(x["evidence"] or "—")] for x in d["drills"]], (4,))
     empty = '<div class="small-note">Không có.</div>'
+    vms, prot = sum(x["vms"] for x in d["systems"]), sum(x["protected"] for x in d["systems"])
+    ready = [(label, ok / n, f"{_vn(100 * ok / n)} %", f"{_vn(ok)} / {_vn(n)} {unit}") for label, ok, n, unit in (
+        ("VM có bản backup", prot, vms, "VM"),
+        ("VM trong RPO", max(0, prot - sum(x["overRpo"] for x in d["systems"])), vms, "VM"),
+        ("Có bản immutable (WORM)", s["critical"] - s["noImmutable"], s["critical"], "hệ thống mức 1–2"),
+        ("Diễn tập khôi phục ≤ 12 tháng", s["critical"] - s["drillDue"], s["critical"], "hệ thống mức 1–2"),
+        ("VCSA backup / sức khoẻ ổn", len(d["vcsa"]) - s["vcsaIssues"], len(d["vcsa"]), "vCenter")) if n]
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Khôi phục & DR', generated)}{exec_visual_css()}</style></head>
 <body>
   <div class="cover-header"><div>
@@ -47,9 +54,10 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     <div class="exec-brief-headline">{esc(headline)}</div>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
   </div>
-  <div class="section breakable"><div class="section-title">1. Theo hệ thống</div>{sys_rows if d['systems'] else empty}</div>
-  <div class="section breakable"><div class="section-title">2. Backup &amp; sức khoẻ VCSA</div>{vcsa if d['vcsa'] else empty}</div>
-  <div class="section breakable"><div class="section-title">3. Sổ diễn tập khôi phục</div>{drills if d['drills'] else empty}</div>
+  <div class="section"><div class="section-title">1. Mức sẵn sàng khôi phục</div>{bar_rows_html(ready, 11) if ready else empty}</div>
+  <div class="section"><div class="section-title">2. Theo hệ thống</div>{sys_rows if d['systems'] else empty}</div>
+  <div class="section"><div class="section-title">3. Backup &amp; sức khoẻ VCSA</div>{vcsa if d['vcsa'] else empty}</div>
+  <div class="section"><div class="section-title">4. Sổ diễn tập khôi phục</div>{drills if d['drills'] else empty}</div>
 </body></html>"""
 
 

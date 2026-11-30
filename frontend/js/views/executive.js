@@ -149,7 +149,7 @@ function renderExecutiveBriefCard(brief) {
   card.innerHTML = uiVerdictInner(`${uiPill(brief.health_cls || 'na', brief.health_word || '')}<span>Capacity · ${esc(brief.scope || '')}</span>${storageNote}`,
     esc(brief.headline || ''),
     `<ul class="verdict-points">${(brief.points || []).map(p => `<li>${esc(p)}</li>`).join('')}</ul>
-    <p class="verdict-decision"><strong>Quyết định cần phê duyệt:</strong> ${esc(brief.decision_line || '')}</p>
+    <p class="verdict-decision">${esc(brief.decision_line || '')}</p>
     <p class="verdict-score" id="execScoreNote"></p>`);
   hsVerdictNote();
 }
@@ -164,10 +164,9 @@ function renderExecutiveRecommendations(brief) {
     <article class="rec-card-web prio-${esc(r.priority)} tone-${esc(r.tone || 'neutral')}">
       <div class="rec-head"><span class="rec-num">${r.index}</span><div class="rec-title">${esc(r.title)}</div></div>
       <div class="rec-meta">${briefPriorityPill(r)}${uiTag(r.timeframe || '')}</div>
-      <div class="rec-block"><span class="rec-label">Điều này có nghĩa</span>${esc(r.meaning)}</div>
-      <div class="rec-block"><span class="rec-label">Chúng tôi đề xuất</span>${esc(r.action)}</div>
-      <div class="rec-block"><span class="rec-label">Nếu chưa hành động</span>${esc(r.impact)}</div>
-      <div class="rec-decision"><strong>Đề nghị phê duyệt:</strong> ${esc(r.decision)}</div>
+      <div class="rec-block"><span class="rec-label">Tình hình</span>${esc(r.meaning)}</div>
+      <div class="rec-block"><span class="rec-label">Đề xuất thực hiện</span>${esc(r.action)}</div>
+      <div class="rec-block"><span class="rec-label">Ảnh hưởng nếu chưa xử lý</span>${esc(r.impact)}</div>
       ${recRefsHtml(r)}
     </article>`).join('')}</div>`;
 }

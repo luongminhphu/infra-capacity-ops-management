@@ -89,6 +89,8 @@ const PAGES = [
       desc: 'Phân loại guest OS (Windows Server, Linux, khác) làm cơ sở tính license Windows Server.', scope: ['vcenter', 'cluster'] },
     { id: 'whatif', feature: 'whatif', view: 'whatif', icon: 'git-branch', label: 'Mô phỏng capacity', title: 'Mô phỏng capacity',
       desc: 'Mô phỏng thêm / nâng cấp host, thêm / resize VM, decommission VM idle và kịch bản mẫu.', scope: ['vcenter'] },
+    { id: 'outage', view: 'outage', icon: 'flame', label: 'Mô phỏng sự cố', title: 'Mô phỏng sự cố',
+      desc: 'Nếu site, cluster, host, datastore hay mảng storage ngừng: VM nào dừng, bao lâu chạy lại, hệ thống nào vượt RTO, chi phí và kịch bản phục hồi.', scope: ['owner'] },
     { id: 'sizing', feature: 'sizing', view: 'sizing', icon: 'calculator', label: 'Sizing máy chủ', title: 'Quy hoạch capacity — sizing máy chủ',
       desc: 'Từ danh sách VM của dự án mới tính số host vật lý cần mua theo từng cấu hình ứng viên.', scope: ['vcenter'] },
     { id: 'planning', feature: 'planning', view: 'planning', icon: 'chart-spline', label: 'Dự phóng tăng trưởng', title: 'Dự phóng tăng trưởng',
@@ -192,7 +194,7 @@ const MENU = [
   ] },
   { label: 'Quy hoạch', entries: [
     { key: 'simulate', label: 'Quy hoạch capacity', icon: 'git-branch', tabs: [
-      ['whatif', '', 'Mô phỏng capacity'], ['planning', 'planning', 'Dự phóng tăng trưởng'], ['sizing', 'sizing', 'Sizing máy chủ']] },
+      ['whatif', '', 'Mô phỏng capacity'], ['planning', 'planning', 'Dự phóng tăng trưởng'], ['sizing', 'sizing', 'Sizing máy chủ'], ['outage', 'outage', 'Mô phỏng sự cố']] },
     { key: 'demand', label: 'Nhu cầu hạ tầng', icon: 'inbox', tabs: [['itsm-requests', '', 'Yêu cầu ServiceDesk'], ['itsm-annual', 'annual', 'Tổng kết năm'], ['itsm-plan', 'plan', 'Nhu cầu năm sau']] },
     { key: 'license', label: 'License', icon: 'badge-check', tabs: [
       ['lic-assess', '', 'Đánh giá & quyền sử dụng'], ['lic-whatif', 'whatif', 'Mô phỏng license'], ['lic-snapshots', 'snapshots', 'Ảnh chụp đánh giá']] },
@@ -290,6 +292,7 @@ const VIEWS = {
   incidents: { section: '#viewIncidents', render: () => callIf('renderIncidentsView') },
   changes: { section: '#viewChanges', render: () => callIf('renderChangesView') },
   maintenance: { section: '#viewMaintenance', render: () => callIf('renderMaintenanceView') },
+  outage: { section: '#viewOutage', render: () => callIf('renderOutageView') },
   sla: { section: '#viewSla', render: () => callIf('renderSlaView') },
   kpi: { section: '#viewKpi', render: () => callIf('renderKpiView') },
   itsm: { section: '#viewItsm', render: () => callIf('renderItsmView'),
@@ -321,7 +324,7 @@ const VIEWS = {
   settings: { section: '#viewSettings',
     sub: { get: () => appState.settingsSub || 'criteria', set: (s) => { appState.settingsSub = s || 'criteria'; }, fallback: 'settings' },
     // Settings tabs whose panel is built by a view module when shown.
-    tabRender: { alerts: () => { callIf('renderAlertSettings'); callIf('renderMonthlySettings'); callIf('renderXcheckRules'); }, ai: () => callIf('renderAiSettings'), auth: () => callIf('renderAuthSettings'), users: () => callIf('renderUsersSettings'), owners: () => callIf('renderOwnerSettings'), reviews: () => callIf('renderReviewSettings'),
+    tabRender: { alerts: () => { callIf('renderAlertSettings'); callIf('renderMonthlySettings'); callIf('renderXcheckRules'); callIf('renderOutageSettings'); }, ai: () => callIf('renderAiSettings'), auth: () => callIf('renderAuthSettings'), users: () => callIf('renderUsersSettings'), owners: () => callIf('renderOwnerSettings'), reviews: () => callIf('renderReviewSettings'),
       spend: () => { if (currentUser && currentUser.spendRole && currentUser.spendRole !== 'none') uiRequire('spend').then(() => callIf('initSpendSettings', currentUser), (e) => uiAlert(e.message)); } } },
 };
 

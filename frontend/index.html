@@ -153,6 +153,7 @@
       <section id="viewChanges" class="view-section hidden"><div id="changesMount"></div></section>
       <section id="viewReclaim" class="view-section hidden"><div id="reclaimMount"></div></section>
       <section id="viewMaintenance" class="view-section hidden"><div id="maintMount"></div></section>
+      <section id="viewOutage" class="view-section hidden"><div id="outageMount"></div></section>
       <section id="viewSla" class="view-section hidden"><div id="slaMount"></div></section>
       <section id="viewKpi" class="view-section hidden"><div id="kpiMount"></div></section>
       <section id="viewItsm" class="view-section hidden"><div id="itsmMount"></div></section>
@@ -183,7 +184,7 @@
             <div><div class="panel-title" role="heading" aria-level="2">Danh mục quyết định cần phê duyệt</div><p class="panel-sub">Nội dung cần phê duyệt hoặc ghi nhận chủ trương, xếp theo ưu tiên.</p></div>
           </div>
           <div class="table-wrap" role="region" tabindex="0" aria-label="Bảng quyết định"><table class="data-table" id="execDecisionTable">
-            <thead><tr><th>#</th><th>Nội dung quyết định</th><th>Ưu tiên</th><th>Thời điểm</th><th>Rủi ro tránh được / lợi ích</th></tr></thead>
+            <thead><tr><th>#</th><th>Đề xuất</th><th>Ưu tiên</th><th>Thời điểm</th><th>Rủi ro tránh được / lợi ích</th></tr></thead>
             <tbody></tbody>
           </table></div>
         </section>
@@ -514,7 +515,7 @@
                   <div class="finding-filter-panel planning-panel sz-pdf-panel">
                     <div class="planning-panel-title">Mức chi tiết</div>
                     <label class="sz-radio"><input type="radio" name="szPdfDetail" value="full" checked> <span><b>Báo cáo tư vấn đầy đủ</b> <span class="muted-sub">(mặc định)</span><br><span class="muted-sub">Trang bìa, mục lục, phân tích workload, so sánh đa tiêu chí, thiết kế chi tiết, độ nhạy, dự báo, TCO, rủi ro &amp; lộ trình — kèm biểu đồ.</span></span></label>
-                    <label class="sz-radio"><input type="radio" name="szPdfDetail" value="brief"> <span><b>Báo cáo tư vấn rút gọn</b><br><span class="muted-sub">3–4 trang, cùng định dạng báo cáo đầy đủ: tóm tắt, so sánh phương án, cấu hình &amp; BOM cơ bản (kèm kết luận BOM), TCO, rủi ro chính, giả định.</span></span></label>
+                    <label class="sz-radio"><input type="radio" name="szPdfDetail" value="brief"> <span><b>Bản đề xuất</b><br><span class="muted-sub">2–4 trang để duyệt: kết luận một câu, từ nhu cầu tới số host, kiến trúc, so sánh phương án, giả định, đề xuất tối ưu, mở rộng theo năm, rủi ro chính và kế hoạch.</span></span></label>
                     <div class="planning-panel-title">Nội dung đề xuất</div>
                     <label class="sz-radio"><input type="radio" name="szPdfMode" value="new" checked> <span><b>Trang bị mới server</b> <span class="muted-sub">(mặc định)</span><br><span class="muted-sub">Số host vật lý cần mua theo từng cấu hình ứng viên, ngân sách ước tính.</span></span></label>
                     <label class="sz-radio"><input type="radio" name="szPdfMode" value="reuse"> <span><b>Tận dụng server hiện hữu</b><br><span class="muted-sub">Đặt dự án lên cluster đang có: CPU/RAM sau tiếp nhận, N+1, dư địa còn lại, chi phí tránh được.</span></span></label>
@@ -913,7 +914,7 @@
                 </article>
                 <article class="report-card">
                   <div class="report-card-body"><div class="report-card-title">Đề xuất cấu hình máy chủ (Sizing)</div>
-                    <p class="report-card-desc">Báo cáo tư vấn đầy đủ hoặc rút gọn và Excel dạng dashboard từ lần sizing gần nhất.</p>
+                    <p class="report-card-desc">Hai bản PDF từ lần sizing gần nhất: bản đề xuất 2–4 trang để duyệt, bản đầy đủ có bìa, mục lục và phân tích chi tiết; kèm Excel dạng dashboard.</p>
                     <p class="rpt-state" id="rptSizingState">—</p></div>
                   <details class="rpt-opts"><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
                     <label class="field"><span>Hướng đề xuất (PDF)</span><select data-opt="sizing.mode"><option value="new">Đầu tư máy chủ mới</option><option value="reuse">Tận dụng cluster hiện có</option></select></label>
@@ -921,7 +922,7 @@
                   </details>
                   <div class="report-card-actions">
                     <button class="btn btn-secondary btn-sm" type="button" data-report="sizing-full"><i data-lucide="file-text"></i>PDF đầy đủ</button>
-                    <button class="btn btn-secondary btn-sm" type="button" data-report="sizing-brief"><i data-lucide="file-text"></i>PDF rút gọn</button>
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="sizing-brief"><i data-lucide="file-text"></i>PDF bản đề xuất</button>
                     <button class="btn btn-secondary btn-sm" type="button" data-report="sizing-xlsx"><i data-lucide="sheet"></i>Excel</button>
                     <button class="btn btn-ghost btn-sm" type="button" data-nav-link="sizing">Mở Sizing</button>
                   </div>
@@ -991,12 +992,17 @@
               </div>
               <div class="report-grid">
                 <article class="report-card">
-                  <div class="report-card-body"><div class="report-card-title">Báo cáo hiện trạng Backup</div>
-                    <p class="report-card-desc">Tóm tắt điều hành, kết quả theo đêm, tuân thủ lịch, nguyên nhân lỗi, RPO client, độ phủ VM, storage, policy, phát hiện &amp; khuyến nghị.</p></div>
+                  <div class="report-card-body"><div class="report-card-title">Báo cáo Backup — Điều hành</div>
+                    <p class="report-card-desc">Ba trang A4 cho người ra quyết định: kết luận, đề xuất cần duyệt, VM và hệ thống được bảo vệ, kho backup, RPO / RTO.</p></div>
+                  <div class="report-card-actions"><button class="btn btn-primary btn-sm" type="button" data-report="bk-exec"><i data-lucide="file-text"></i>PDF</button></div>
+                </article>
+                <article class="report-card">
+                  <div class="report-card-body"><div class="report-card-title">Báo cáo Backup — Kỹ thuật</div>
+                    <p class="report-card-desc">Kết quả theo đêm, tuân thủ lịch, nguyên nhân lỗi, RPO client, độ phủ VM, storage, policy, DR, phát hiện &amp; khuyến nghị.</p></div>
                   <details class="rpt-opts"><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
                     <label class="finding-filter-item"><input type="checkbox" data-opt="bk.appendix" checked/><span>Kèm phụ lục (job lỗi, VM chưa backup)</span></label>
                   </details>
-                  <div class="report-card-actions"><button class="btn btn-secondary btn-sm" type="button" data-report="bk-pdf"><i data-lucide="file-text"></i>PDF</button></div>
+                  <div class="report-card-actions"><button class="btn btn-secondary btn-sm" type="button" data-report="bk-tech"><i data-lucide="file-text"></i>PDF</button></div>
                 </article>
                 <article class="report-card">
                   <div class="report-card-body"><div class="report-card-title">Thống kê backup</div>
@@ -1015,6 +1021,19 @@
                     <button class="btn btn-secondary btn-sm" type="button" data-report="dr-pdf"><i data-lucide="file-text"></i>PDF</button>
                     <button class="btn btn-secondary btn-sm" type="button" data-report="dr-xlsx"><i data-lucide="sheet"></i>Excel</button>
                     <button class="btn btn-ghost btn-sm" type="button" data-nav-link="bk-dr">Mở trang</button>
+                  </div>
+                </article>
+                <article class="report-card">
+                  <div class="report-card-body"><div class="report-card-title">Mô phỏng sự cố</div>
+                    <p class="report-card-desc">Nếu cluster, host, datastore hay site ngừng: thời gian chạy lại, dữ liệu mất, hệ thống vượt RTO, chi phí và kịch bản phục hồi từng bước.</p>
+                    <details class="rpt-opts"><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
+                      <label class="field"><span>Mục tiêu ngừng hoạt động</span><textarea rows="3" data-opt="outage.targets" placeholder="cluster:vCenter:tên&#10;host:vCenter:tên"></textarea></label>
+                      <p class="rpt-opt-note">Mỗi dòng một mục tiêu: host, cluster, datastore (loại:vCenter:tên), array:khoá, vcenter:khoá hoặc site:tên.</p>
+                    </details></div>
+                  <div class="report-card-actions">
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="outage-pdf"><i data-lucide="file-text"></i>PDF</button>
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="outage-xlsx"><i data-lucide="sheet"></i>Excel</button>
+                    <button class="btn btn-ghost btn-sm" type="button" data-nav-link="outage">Mở trang</button>
                   </div>
                 </article>
               </div>
@@ -1369,6 +1388,11 @@
               <p class="panel-sub">Bật / tắt từng quy tắc đối soát serial, IP và tài sản, chỉnh ngưỡng ngày. Thay đổi áp dụng ở lần đồng bộ tới.</p></div></div>
             <div id="xcheckRulesMount"></div>
           </section>
+          <section class="panel" id="outageConfigPanel" data-set-tab="alerts">
+            <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Mô phỏng sự cố: site &amp; storage unit <span class="badge-admin">Admin</span></div>
+              <p class="panel-sub">Khai site (nhóm vCenter), site dự phòng và vị trí storage unit NetBackup để mô phỏng khôi phục đúng nơi.</p></div></div>
+            <div id="outageConfigMount"></div>
+          </section>
             <section class="panel" id="rptAiCard" data-set-tab="ai">
               <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Tổng kết bằng AI trong PDF</div><p class="panel-sub">Tuỳ chọn của riêng bạn.</p></div></div>
               <label class="finding-filter-item"><input type="checkbox" id="rptAi"><span>Thêm hộp “Tổng kết (AI soạn)” vào PDF Vận hành / Kỹ thuật, Backup và Kế hoạch ngân sách</span></label>
@@ -1480,6 +1504,7 @@
 <script src="js/views/licensing_summary.js?v=__ASSET_V__"></script>
 <script src="js/views/endpoint.js?v=__ASSET_V__"></script>
 <script src="js/views/sla.js?v=__ASSET_V__"></script>
+<script src="js/views/outage.js?v=__ASSET_V__"></script>
 <script src="js/views/ai.js?v=__ASSET_V__"></script>
 <script src="js/views/ai_data.js?v=__ASSET_V__"></script>
 <script src="js/views/ai_assist.js?v=__ASSET_V__"></script>

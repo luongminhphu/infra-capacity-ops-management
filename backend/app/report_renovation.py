@@ -1,12 +1,12 @@
 """PDF "Cải tạo văn phòng — chi phí IT" (A4, same frame as the other spend reports).
 
-  Tổng kết (cảnh báo → quyết định) → 1 Ba khối chi phí và NCC → 2 So sánh lịch sử theo chỉ số →
-  3 Chi tiết theo nhóm chi phí
+  Tổng kết (cảnh báo → quyết định) → 1 Cơ cấu ba khối → 2 Báo giá theo khối → 3 So sánh lịch sử theo chỉ số →
+  4 Chi tiết theo nhóm chi phí
 Numbers come from routers.spend_renovations.build_detail (the same dict as the web page and the Excel).
 """
 from typing import Any, Dict, List, Optional
 
-from .pdf_kit import _base_css, _exec_visual_css, _now_str, _stat_tiles_html, esc, html_to_pdf_bytes
+from .pdf_kit import _base_css, bar_rows_html, _exec_visual_css, _now_str, _stat_tiles_html, esc, html_to_pdf_bytes, vn
 from .report_spend import _css, _pill, _table, money_short
 from .spend import renovation as rv
 from .spend.service import money_vn
@@ -43,6 +43,22 @@ def _summary(d: Dict[str, Any]) -> str:
   </div>"""
 
 
+def _structure(d: Dict[str, Any]) -> str:
+    comp = d["comparison"]
+    total = sum(comp[ws]["total"] or 0 for ws in rv.WORKSTREAMS)
+    if total:
+        rows = [(rv.WS_LABELS[ws], (comp[ws]["total"] or 0) / total, money_short(comp[ws]["total"]),
+                 f"{_kpi_text(comp[ws]['kpi'][comp[ws]['mainKpi']])} {rv.KPI_LABELS[comp[ws]['mainKpi']]} · {vn(100 * (comp[ws]['total'] or 0) / total)}% tổng")
+                for ws in rv.WORKSTREAMS]
+        body = bar_rows_html(rows, 16)
+    else:  # no cost entered yet: show what is still missing per block
+        body = _table(["Khối", "Chi phí", "Gói báo giá", "Dự án lịch sử"],
+                      [[esc(rv.WS_LABELS[ws]), "chưa có", f"{len((d.get('vendors', {}).get(ws) or {}).get('columns', []))} nhà cung cấp",
+                        f"{len(comp[ws]['history'])} dự án"] for ws in rv.WORKSTREAMS], td_style="padding:4mm 2mm")
+    return f"""
+  <div class="section"><div class="section-title">1. Cơ cấu chi phí ba khối</div>{body}</div>"""
+
+
 def _vendors(d: Dict[str, Any]) -> str:
     rows = []
     for ws in rv.WORKSTREAMS:
@@ -54,7 +70,7 @@ def _vendors(d: Dict[str, Any]) -> str:
             rows.append([esc(rv.WS_LABELS[ws]), esc(v["request"]), esc(c["label"]) + (" " + _pill("Được chọn", "ok") if c["id"] == v["selected"] else ""),
                          esc(money_vn(c["subtotal"]))])
     return f"""
-  <div class="section"><div class="section-title">1. Báo giá theo khối</div>
+  <div class="section"><div class="section-title">2. Báo giá theo khối</div>
     <div class="section-sub">Tổng trước VAT của từng nhà cung cấp (tên viết tắt).</div>
     {_table(["Khối", "Gói", "Nhà cung cấp", "Trước VAT"], rows, (3,))}</div>"""
 
@@ -70,12 +86,12 @@ def _history(d: Dict[str, Any]) -> str:
         for h in c["history"]:
             rows.append([esc(h["label"]), esc(h["config"] or "—") + ("" if h["sameConfig"] else " " + _pill("khác cấu hình", "na")),
                          esc(money_vn(h["total"])) if h["total"] is not None else "không có số liệu", esc(_kpi_text(h["kpi"][main]))])
-        dev = f"{c['deviationPct']:+.1f}%".replace(".", ",") if c["deviationPct"] is not None else "—"
+        dev = f"{'+' if c['deviationPct'] >= 0 else ''}{vn(c['deviationPct'], 1)}%" if c["deviationPct"] is not None else "—"
         blocks += (f'<div class="section-sub"><b>{esc(rv.WS_LABELS[ws])}</b> — trung vị lịch sử {esc(_kpi_text(c["median"]))} '
                    f'{esc(rv.KPI_LABELS[main])}, dự án này {esc(dev)}.</div>'
                    + _table(["Dự án", "Cấu hình", "Tổng", rv.KPI_LABELS[main]], rows, (2, 3)) + '<div style="height:8px"></div>')
     return f"""
-  <div class="section"><div class="section-title">2. So sánh lịch sử theo chỉ số</div>
+  <div class="section"><div class="section-title">3. So sánh lịch sử theo chỉ số</div>
     <div class="section-sub">Lịch sử dùng thực chi (không có thì báo giá trúng). Chỉ số = ROUNDUP(tổng / số node hoặc số phòng họp VC).
     Ngưỡng cảnh báo ±15% so với trung vị các dự án cùng cấu hình.</div>{blocks}</div>"""
 
@@ -99,14 +115,14 @@ def _groups(d: Dict[str, Any]) -> str:
                     _table(["Nhóm chi phí", f"{d['floor']} ({d['year']})"] + heads + ["So trung vị"], rows,
                            tuple(range(1, len(heads) + 2))) + '<div style="height:8px"></div>')
     return f"""
-  <div class="section"><div class="section-title">3. Chi tiết theo nhóm chi phí</div>{out or '<div class="small-note">Chưa có số liệu.</div>'}</div>"""
+  <div class="section"><div class="section-title">4. Chi tiết theo nhóm chi phí</div>{out or '<div class="small-note">Chưa có số liệu.</div>'}</div>"""
 
 
 def render_html(d: Dict[str, Any], username: str) -> str:
     generated = _now_str()
     scale = " · ".join(x for x in [f"{d['nodes']} node" if d["nodes"] else "", f"{d['headcount']} NS" if d["headcount"] else "",
                                    f"{d['vcRooms']} phòng VC" if d["vcRooms"] else ""] if x) or "chưa nhập quy mô"
-    body = _summary(d) + _vendors(d) + _history(d) + _groups(d)
+    body = _summary(d) + _structure(d) + _vendors(d) + _history(d) + _groups(d)
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Cải tạo văn phòng — chi phí IT', generated)}{_exec_visual_css()}{_css()}</style></head>
 <body>
   <div class="cover-header"><div>

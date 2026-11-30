@@ -1,9 +1,9 @@
 """PDF "Chi phí hạ tầng theo hệ thống" (showback, A4, HSC) — ICO v2 G9e. Numbers from showback.service.report.
 
-  Tổng kết → 1 Theo hệ thống → 2 Theo phòng ban → 3 Đơn giá và cách tính"""
+  Tổng kết → 1 Cơ cấu chi phí → 2 Theo hệ thống → 3 Theo phòng ban → 4 Đơn giá và cách tính"""
 from typing import Any, Dict
 
-from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, now_str, stat_tiles_html, vn as _vn
+from .pdf_kit import bar_rows_html, base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, now_str, stat_tiles_html, vn as _vn
 
 
 def _rows(groups):
@@ -24,6 +24,17 @@ def render_html(d: Dict[str, Any], username: str) -> str:
         {"label": "CPU + RAM", "value": _vn(t["cpu"] + t["ram"]), "sub": "VM đang bật", "cls": "na"},
         {"label": "Disk + backup", "value": _vn(t["disk"] + t["backup"]), "sub": "", "cls": "na"},
         {"label": "License Windows", "value": _vn(t["license"]), "sub": "", "cls": "na"}])
+    ranked = sorted(d["byDepartment"] or d["bySystem"], key=lambda g: -g["total"])[:6]
+    kinds = [("CPU + RAM", t["cpu"] + t["ram"]), ("Disk + backup", t["disk"] + t["backup"]), ("License Windows", t["license"])]
+    if t["total"]:  # every bar = share of the month total: departments (top 6), then the cost kinds
+        bars = [(g["label"], g["total"] / t["total"], f"{_vn(g['total'])} đ", f"{_vn(g['vms'])} VM · {_vn(100 * g['total'] / t['total'])} % tổng") for g in ranked]
+        bars += [(n, v / t["total"], f"{_vn(v)} đ", f"{_vn(100 * v / t['total'])} % tổng") for n, v in kinds]
+        title = "Cơ cấu chi phí (đồng / tháng)"
+    else:  # no price set yet: the same view on the allocated vCPU
+        vcpu = sum(g["vcpu"] for g in d["bySystem"])
+        bars = [(g["label"], g["vcpu"] / vcpu, f"{_vn(g['vcpu'])} vCPU", f"{_vn(g['vms'])} VM · {_vn(g['ramGB'])} GB RAM · {_vn(g['diskGB'])} GB disk")
+                for g in sorted(d["bySystem"], key=lambda g: -g["vcpu"])[:6]] if d["bySystem"] and vcpu else []
+        title = "Tài nguyên đang cấp theo hệ thống (chưa có đơn giá)"
     b = d.get("basis") or {}
     prices = _table(["Hạng mục", "Đơn giá (đ / tháng)"],
                     [["vCPU", _vn(pr["vcpu"])], ["GB RAM", _vn(pr["ram_gb"])], ["GB disk (mặc định)", _vn(pr["disk_gb"].get("", 0))],
@@ -43,9 +54,10 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     {f'<ol class="rec-sum">{lst}</ol>' if lst else ''}
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
   </div>
-  <div class="section breakable"><div class="section-title">1. Theo hệ thống (đồng / tháng)</div>{_table(['Hệ thống'] + head, _rows(d['bySystem']), tuple(range(1, 9)))}</div>
-  <div class="section breakable"><div class="section-title">2. Theo phòng ban (đồng / tháng)</div>{_table(['Phòng ban'] + head, _rows(d['byDepartment']), tuple(range(1, 9)))}</div>
-  <div class="section"><div class="section-title">3. Đơn giá và cách tính</div>{prices}
+  <div class="section"><div class="section-title">1. {title}</div>{bar_rows_html(bars, min(13, max(8, 66 / len(bars)))) if bars else ''}</div>
+  <div class="section"><div class="section-title">2. Theo hệ thống (đồng / tháng)</div>{_table(['Hệ thống'] + head, _rows(d['bySystem']), tuple(range(1, 9)))}</div>
+  <div class="section"><div class="section-title">3. Theo phòng ban (đồng / tháng)</div>{_table(['Phòng ban'] + head, _rows(d['byDepartment']), tuple(range(1, 9)))}</div>
+  <div class="section"><div class="section-title">4. Đơn giá và cách tính</div>{prices}
     <div class="small-note">VM tắt chỉ tính disk và backup. Backup tính theo dung lượng đã dùng của VM có bản backup trong catalog. {esc(note)}</div></div>
 </body></html>"""
 

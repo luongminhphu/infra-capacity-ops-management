@@ -80,10 +80,10 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     <div class="exec-brief-head"><span class="status-pill {worst}">{esc(LEVEL_TEXT[worst])}</span><span class="exec-brief-title">Tổng kết</span></div>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
   </div>
-  <div class="section breakable"><div class="section-title">1. Thống kê theo nguồn, hệ thống, đối tượng</div>{_groups(st)}</div>
-  <div class="section breakable"><div class="section-title">2. Danh sách sự cố mở trong kỳ</div>{_incidents(d['incidents'], st['total'])}</div>
-  <div class="section breakable"><div class="section-title">3. Thay đổi trên vCenter</div>{_changes(d['changes'])}</div>
-  <div class="section breakable"><div class="section-title">4. SLA hệ thống</div>{_sla(d['sla'])}</div>
+  <div class="section"><div class="section-title">1. Thống kê theo nguồn, hệ thống, đối tượng</div>{_groups(st)}</div>
+  <div class="section"><div class="section-title">2. Danh sách sự cố mở trong kỳ</div>{_incidents(d['incidents'], st['total'])}</div>
+  <div class="section"><div class="section-title">3. Thay đổi trên vCenter</div>{_changes(d['changes'])}</div>
+  <div class="section"><div class="section-title">4. SLA hệ thống</div>{_sla(d['sla'])}</div>
 </body></html>"""
 
 

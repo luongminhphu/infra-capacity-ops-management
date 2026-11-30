@@ -154,7 +154,10 @@ def test_demo_sync_upsert_and_api():
         th = c.put("/api/backup/thresholds", json={"rpo_hours": 30}).json()
         assert th["values"]["rpo_hours"] == 30
         pdf = c.get("/api/backup/report/pdf?days=7")
-        assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
+        assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF" and "_dieu_hanh_" in pdf.headers["content-disposition"]
+        tech = c.get("/api/backup/report/pdf?days=7&view=technical&server=nbu-test")
+        assert tech.status_code == 200 and tech.content[:4] == b"%PDF" and "_ky_thuat_" in tech.headers["content-disposition"]
+        assert c.get("/api/backup/report/pdf?view=planning").status_code == 422
         xlsx = c.get("/api/backup/report/xlsx?days=7")
         assert xlsx.status_code == 200 and xlsx.content[:2] == b"PK"
         assert c.get("/api/health").json()["app"] == "Infra Capacity Ops Management"
@@ -627,15 +630,17 @@ def test_size_tables_in_pdf_html_and_excel_sheet():
     import io
     from openpyxl import load_workbook
     from app import excel_backup, report_backup
+    from app.backup.brief import backup_brief
     jobs = [_sized(1, "db01", 520, 20), _sized(2, "db01", 30, 10, "DIFFERENTIAL_INCREMENTAL"),
             _sized(3, "fs01", 1536, 30, "DIFFERENTIAL_INCREMENTAL"), _sized(4, "app01", 100, 12)]
     rep = analysis.analyze(jobs, [], [], [], None, analysis.BackupThresholds(), NOW, days=7)
-    html = report_backup.render_backup_html(rep, [], "Tất cả", appendix=False)
+    html = report_backup.render_backup_technical_html(backup_brief(rep, None), rep, None, "Tất cả", appendix=False)
     assert "Máy chủ dung lượng lớn nhất &amp; backup nhiều nhất" in html
     sec = html[html.index("Máy chủ dung lượng lớn nhất &amp; backup nhiều nhất"):html.index("Policy backup")]
     assert sec.index("fs01") < sec.index("db01") < sec.index("app01")          # 1,5 TB > 520 GB > 100 GB
-    assert "1,5 TB" in sec and "520,0 GB" in sec and "Job lớn nhất" in sec    # fs01 has no Full: flagged
-    assert ">10</span>Tiêu chí đánh giá" in html                               # sections renumbered after the new 7
+    # one unit per column (no GB next to TB): 1 536 GB = 1.536,0 under "Dung lượng (GB)"; fs01 has no Full: flagged
+    assert "Dung lượng (GB)" in sec and "<b>1.536,0</b>" in sec and "<b>520,0</b>" in sec and "Job lớn nhất" in sec
+    assert "Đọc báo cáo này" in html and "Tiêu chí đánh giá" not in html       # B-04: the criteria moved into "Đọc báo cáo này"
     wb = load_workbook(io.BytesIO(excel_backup.build_backup_xlsx(rep, [], [], "Tất cả")))
     ws = wb["Dung lượng"]
     vals = [[c.value for c in r] for r in ws.iter_rows()]
@@ -682,3 +687,34 @@ def test_demo_clients_match_vms_before_first_vcenter_sync(monkeypatch):
     names = collector._known_vm_names(None, SimpleNamespace(vcenters=lambda: [cfg]))
     assert names == [v["vm"] for v in vc_demo.collect_inventory(cfg)[1]] and len(names) > 50
     assert collector._known_vm_names(None, None) == []          # DR catalog path: no settings, no fallback
+
+
+def test_report_pdf_reads_inventory_thresholds_and_scope_once_per_view():
+    """B-C17: the router reuses what `build_summary_inputs` read (inventory, thresholds, scope rules) for the DR report and the brief.
+    The inventory is read twice (backup inputs + system members) instead of four times; queries of one request on the demo data: executive
+    29 -> 25, technical 28 -> 24 (before / after)."""
+    from unittest import mock
+    from fastapi.testclient import TestClient
+    from sqlalchemy import event
+    from app import data_access
+    from app.backup import service as backup_service
+    from app.database import engine, ensure_schema
+    from app.main import app
+    ensure_schema()
+    with TestClient(app) as c:
+        assert c.post("/api/auth/login", json={"username": "admin", "password": "Admin12345!"}).status_code == 200
+        assert c.post("/api/backup/servers/nbu-test/sync").json()["ok"]
+        for view, ceiling in (("executive", 25), ("technical", 24)):
+            n = []
+            listener = lambda *_a: n.append(1)                                                 # noqa: E731
+            with mock.patch.object(data_access, "get_latest_combined", wraps=data_access.get_latest_combined) as inv, \
+                    mock.patch.object(backup_service, "thresholds", wraps=backup_service.thresholds) as th, \
+                    mock.patch.object(backup_service, "scope_rules", wraps=backup_service.scope_rules) as sc:
+                event.listen(engine, "before_cursor_execute", listener)
+                try:
+                    r = c.get(f"/api/backup/report/pdf?days=7&view={view}")
+                finally:
+                    event.remove(engine, "before_cursor_execute", listener)
+            assert r.status_code == 200 and r.content[:4] == b"%PDF"
+            assert (inv.call_count, th.call_count, sc.call_count) == (2, 1, 1), (view, inv.call_count, th.call_count, sc.call_count)
+            assert len(n) <= ceiling, (view, len(n))

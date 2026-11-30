@@ -1,0 +1,28 @@
+# Challenges — viết lại báo cáo Backup
+
+## Gate 1 vòng 1
+- B-C1 [Blocker] Sơ đồ phễu VM → backup → DR → WORM → diễn tập không lồng nhau → Accepted: hai hình, mỗi hình một đơn vị: (a) VM: đang chạy (trong phạm vi) → có backup trong 7 ngày → chưa có backup (chỉ `coverage`); (b) hệ thống mức 1–2: 3 thanh độc lập x/y đạt RPO · x/y có bản WORM · x/y diễn tập trong 12 tháng; bản sao DR = một dòng "x % lần sao chép sang kho dự phòng thành công"; luôn in mẫu số + "N VM chưa thuộc hệ thống nào".
+- B-C2 [Blocker] Hệ thống không có backup tính là đạt RPO → Accepted: trong `backup_brief`: đạt = `vms > 0 and protected == vms and overRpo == 0`; bản Điều hành dùng MỘT nguồn RPO cho hệ thống = `dr.report` (catalog), ghi rõ; danh sách client trang 3 dùng `clients` nhưng nhãn "theo lần backup thành công gần nhất". Test 4 VM / 2 có backup → không đạt.
+- B-C3 [Major] Số "Sau khi thực hiện" bịa → Accepted: `visual.kind` computed / target / None như R-07; computed chỉ: độ phủ → 100 % (+ GB đổ vào kho), kho: % đã dùng trước / sau với TB cần thêm để về dưới `storage_warn_pct`, lỗi lặp lại: tỷ lệ thành công tối đa nếu hết nhóm lỗi đầu ("tối đa"); RPO / WORM / diễn tập → target; còn lại None. Thẻ kho cộng nhu cầu của thẻ độ phủ (ghi ràng buộc). Test: số phải suy từ rep / dr / thresholds.
+- B-C4 [Major] Thẻ "đêm đúng lịch" gây hiểu sai → Accepted: bỏ khỏi trang 1; thẻ 4 = "lần backup thành công %" (`kpis.successRate`, {days} ngày qua).
+- B-C5 [Major] Phạm vi server / Owner / days trộn → Accepted: bản Điều hành chỉ `server=all` (server khác → ép all + ghi chú); lọc Owner: chỉ số đã lọc (coverage, clients, dr.report(osc)), ẩn kho + nhóm lỗi hoặc nhãn "toàn hệ thống backup"; mỗi thẻ ghi "hiện tại" / "{days} ngày qua"; xu hướng theo độ dài dữ liệu thật.
+- B-C6 [Major] Xu hướng độ phủ từ KPI khác định nghĩa → Accepted: chỉ `daily` tỷ lệ thành công, ẩn khi < 3 điểm.
+- B-C7 [Major] Từ cấm lọt qua dữ liệu / AI → Accepted: bảng chữ theo khoá `group` của nhóm lỗi ở tầng PDF; không in `clients[].system` dưới nhãn "hệ thống" (gọi "nhóm lịch"); test từ cấm quét khuôn chữ (template) không quét dữ liệu; `?ai=1` bản Điều hành dùng facts từ `backup_brief`; ma trận 3 trang có hộp AI + hộp lỗi.
+- B-C8 [Major] Trạng thái rỗng → Accepted: nhánh "chưa có dữ liệu" có lý do cho 5 ca (chưa khai hệ thống / không có mức 1–2, catalog chưa đồng bộ, coverage unavailable, không có job, dr.report lỗi); không sinh đề xuất từ mẫu số 0; test 5 fixture.
+- B-C9 [Minor] Đọc trùng / chữ ký / tên file / api / test vỡ / helper private → Accepted: đo truy vấn; `dr` tuỳ chọn ở `build_backup_pdf`, evidence giữ bản Kỹ thuật không thêm DR; tên file có hậu tố `_dieu_hanh` / `_ky_thuat`; `api.bkReportPdf(view)`, action `bk-exec` / `bk-tech`, `bk.appendix` chỉ bản Kỹ thuật; sửa test cũ; helper thẻ / as-is ở dạng công khai (R-07 đã yêu cầu).
+- Q1 tỷ lệ VM thuộc hệ thống thấp → Accepted: trang 1 dẫn bằng độ phủ theo VM; khối hệ thống mức 1–2 phụ; khi < 50 % VM bật có hệ thống → đề xuất "Gán chủ hệ thống cho N VM" (needsDecision False — việc vận hành).
+- Q2 WORM là quyết định mua hay cấu hình → Accepted: có client nào `immutable` (BackupImageState) ⇒ đã có kho WORM ⇒ việc cấu hình (needsDecision False); không có ⇒ quyết định đầu tư (needsDecision True, kèm dung lượng backup của hệ thống mức 1–2 từ `sizeStats` nếu ghép được, không thì không ghi số).
+- Q3 luật ưu tiên thẻ → Accepted: hệ thống mức 1–2 không backup / vượt RPO > kho crit > độ phủ VM > WORM > diễn tập > lỗi lặp lại > gán chủ hệ thống; tối đa 4 thẻ; "+N việc ở bản Kỹ thuật"; test tất định.
+- Q4 mặc định view → Capacity: kiểm `rptCapacityPdf` / router; Backup theo cùng mặc định. Nút trang Backup có chọn bản.
+
+## Gate 2 (B-02..B-05)
+- B-C10 [Major] Độ phủ "sau 100%" sai khi có VM failing → Accepted: gộp failing vào thẻ ("N VM chưa có bản backup dùng được: x chưa có lịch, y đang lỗi"), after = 100 % chỉ khi xử lý cả hai; hình trang 1 hiện cả hai số.
+- B-C11 [Major] `_compose` bỏ khối có nội dung → Accepted: khối bắt buộc trang 3 theo thứ tự Q1 (Opus): Kho > Nguyên nhân lỗi > Việc của chủ hệ thống > Độ phủ theo cụm; không vừa thì giảm dòng + "còn N ở bản Kỹ thuật"; khối lấp chỉ khi mọi khối bắt buộc đã đặt; test kho crit luôn có mặt.
+- B-C12 [Major] Cùng số ba mức → Accepted: `visual.rows[]` mang `nowCls` / `afterCls` do brief tính bằng cùng ngưỡng với thẻ (thresholds); `svg_as_is_to_be` vẽ theo cls khi có; hình kho dùng storage_warn / crit, vạch "ngưỡng cảnh báo {warn}%".
+- B-C13 [Major] "an toàn" hai nghĩa → Accepted: trang 2 "chưa đạt RPO / chưa đủ backup", "Hệ thống đạt RPO x/n"; RPO / WORM / diễn tập trong "Nếu làm tất cả" nhãn "Mục tiêu".
+- B-C14 [Major] Evidence ISO in "Chưa đọc được dữ liệu khôi phục" → Accepted: evidence truyền `dr=c.dr()`; tách "không truyền" (ẩn mục DR + 2 thẻ) và "đọc lỗi"; sub rỗng theo `sys_empty`.
+- B-C15 [Major] Tên hệ thống dài vỡ 3 trang → Accepted: ước lượng dòng theo độ dài tên; ca 80 ký tự vào ma trận.
+- B-C16 [Major] "7 ngày" cứng → Accepted: `coverage_days`.
+- B-C17 [Major] Router đọc trùng → Accepted: `build_summary` nhận / trả `vms`, `th` đã đọc; dr.report nhận th; brief chỉ dựng khi cần cho view.
+- B-C18..B-C20 [Minor] nhãn scope cho trend / daily / copy + `scopeAll` vào facts AI; bản Kỹ thuật `server=X` ghi chú phạm vi / bỏ thẻ cov; chữ "mất tới 30 giờ" khi có VM chưa backup → "mất toàn bộ dữ liệu của N VM"; target không vẽ "1 VƯỢT NGƯỠNG" cạnh "Để theo dõi" (mức theo needsDecision / cls); "~hơn 1 năm"; "về dưới 80%" làm tròn; audience AI = lãnh đạo; khối lấp không lặp (chỉ một biểu đồ theo ngày; "chi tiết" chỉ khi trang 1 cắt dòng) → Accepted.
+- Q2 lệch độ phủ job vs catalog → Deferred (đo trên DB thật).

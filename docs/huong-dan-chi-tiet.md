@@ -356,9 +356,9 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | Capacity | Báo cáo Vận hành / Kỹ thuật (PDF), danh sách host & VM (Excel), dữ liệu tổng hợp (CSV) |
 | **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sự cố & SLA tháng** (PDF + Excel; chọn tháng), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Thu hồi tài nguyên** (Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
-| Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), Sizing (PDF đầy đủ / rút gọn, Excel, mẫu nhập) |
+| Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), Sizing (PDF đầy đủ / bản đề xuất 2–4 trang, Excel, mẫu nhập) |
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới) |
-| Backup & DR | Hiện trạng Backup (PDF), thống kê backup (Excel), Khôi phục & DR (PDF + Excel) |
+| Backup & DR | Báo cáo Backup Điều hành + Kỹ thuật (PDF), thống kê backup (Excel), Khôi phục & DR (PDF + Excel), **Mô phỏng sự cố** (PDF + Excel; nút *Mở trang* tới Quy hoạch → Mô phỏng sự cố) |
 | **Bằng chứng ISO 27001** (chỉ admin) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói |
 | Tài chính | Tổng quan ngân sách (PDF + Excel); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau, Cải tạo, Báo giá, BOM, Báo giá hãng, Phương án & TCO — mỗi hồ sơ xuất từ trang của nó |
 
@@ -398,32 +398,34 @@ Hai nút **Xuất PDF · Vận hành** và **Xuất PDF · Kỹ thuật** ở he
 A4 (in được trực tiếp) từ `GET /api/reports/pdf?view=executive|technical&vcenter=<key|all>`
 (yêu cầu đăng nhập), theo scope vCenter đang chọn trên thanh lọc:
 
-- **Báo cáo Vận hành** (`view=executive`) — **2 trang** (tối đa 3), dành cho góc nhìn quản trị:
-  ít chữ, nhiều biểu đồ, đủ ý để ra quyết định; phần giải thích chi tiết để ở Báo cáo Kỹ thuật.
-  Trách nhiệm xử lý quy về System Owner của từng cluster:
-  - *Trang 1*: tiêu đề gọn (dòng eyebrow ghi phạm vi + ngày; không có đoạn mô tả hay dòng meta
-    Phạm vi/Ngày/Trạng thái/Đồng bộ), ngay dưới là hộp **Tổng kết — vấn đề & quyết định đề nghị**
-    (trạng thái + 1 câu kết luận + danh sách đánh số, mỗi dòng là *pain point* → quyết định đề
-    nghị · thời điểm, ví dụ "1/3 cluster không chịu được mất 1 host (DR-CLUSTER) → Duyệt host dự
-    phòng N+1 cho 1 cluster · Trong 1 quý"; + 5 ô số liệu: dư địa, số tháng tới ngưỡng, dự phòng
-    N+1, VM thu hồi được, số điểm nghiêm trọng), gauge CPU/RAM (và Storage nếu bật) cạnh 4 KPI,
-    biểu đồ **Bao lâu nữa chạm ngưỡng** (3 kịch bản +5/+10/+20 %/quý, mốc 1–2–3 năm) cạnh biểu đồ
-    **Mức dùng theo cluster**, và bảng **Vấn đề cần quyết định** (tiêu đề = vấn đề/pain point,
-    1 dòng *Rủi ro*, 1 dòng *Đề xuất* → ưu tiên → thời điểm → đề nghị phê duyệt → ô ký; tối đa 6
-    dòng). Toàn bộ câu chữ viết ngắn, nêu thẳng vấn đề và quyết định cần lấy, không mô tả kỹ thuật.
-  - *Trang 2*: biểu đồ **Xu hướng** CPU/RAM theo cluster + 4 ô biến động (CPU, RAM, số VM, số
-    host), bảng cluster cần quan tâm (có cột N+1), **Điểm cần System Owner xử lý** gồm donut
-    finding theo mức độ, biểu đồ nghiêm trọng theo cluster và theo loại, top-6 điểm nghiêm trọng có
-    Mã, và một dòng tham chiếu sang Báo cáo Kỹ thuật.
-  - Các biểu đồ so sánh/rủi ro theo cluster, donut VM/finding, bảng lịch sử theo cluster và danh
-    sách cảnh báo/thông tin không nằm trong Báo cáo Vận hành — xem Báo cáo Kỹ thuật.
-- **Báo cáo Kỹ thuật** — cùng bố cục mở đầu với Báo cáo Vận hành: tiêu đề gọn (eyebrow ghi
-  phạm vi + ngày, không có đoạn mô tả hay dòng meta/chính sách), rồi hộp **Tổng kết khuyến nghị**
-  giống hệt (cùng kết luận, cùng danh sách khuyến nghị và 5 ô số liệu) cộng thêm một hàng 5 ô
-  kỹ thuật: Hosts/VMs, CPU overcommit và RAM overcommit thực tế so với ngưỡng (kèm hệ số HT),
-  số findings critical/warning/info, chính sách idle + Storage. Phần còn lại là bảng overcommit
-  theo cluster, chi tiết từng host, từng datastore, và toàn bộ compliance findings (sắp xếp theo
-  severity). Dài hơn, dành cho đội kỹ thuật.
+- **Báo cáo Vận hành** (`view=executive`) — **đúng 3 trang A4**, viết cho lãnh đạo (không dùng overcommit,
+  headroom, finding… — bộ chữ ở `.vibe/tasks/R-01-copy.md`). Cùng một nguồn chữ với khối nhận định của trang
+  Điều hành trên web (`report_pdf.build_management_brief`).
+  - *Trang 1*: hộp kết luận (trạng thái, một câu, số đề xuất cần lãnh đạo cho ý kiến), 4 thẻ số (còn chứa thêm
+    bao nhiêu VM · khi nào chạm giới hạn · dự phòng khi mất một host · thu hồi được), **Hạ tầng hôm nay** (mỗi cụm
+    một khối: CPU / RAM so với giới hạn, mức bằng glyph + nhãn, ghi rõ cụm không đáp ứng dự phòng khi mất một host;
+    tối đa 9 khối, cụm an toàn còn lại gom theo vCenter; quá nhiều cụm có vấn đề thì chuyển thành danh sách tối đa
+    14 dòng + “+N cụm khác ở Báo cáo Kỹ thuật”) và **Khi nào cần mua thêm** (3 kịch bản tăng 5 / 10 / 20 %/quý,
+    3 mốc: hôm nay · hạn đặt hàng = chạm giới hạn − 3 tháng · chạm giới hạn; vạch mốc tính theo mức tăng vừa;
+    mốc đặt hàng đã qua thì ghi “Đã quá hạn đặt hàng”).
+  - *Trang 2*: **Cần anh/chị quyết** — tối đa 4 thẻ đề xuất, mỗi thẻ chữ bên trái (*Tình hình / Ảnh hưởng nếu chưa xử lý /
+    Đề xuất thực hiện / Thời hạn*) và hình **Hiện tại → Sau khi thực hiện** bên phải (hai thanh cùng thang, vạch giới
+    hạn 100 %, số + glyph + nhãn mức, một dòng giả định; “Mục tiêu” 0 cho nhóm điểm vượt ngưỡng; đề xuất không có số
+    tính được thì không có hình). Số “sau” tính lại bằng `capacity` trên phần cứng giả định (thêm máy chủ cỡ trung bình
+    của cụm, bổ sung phần còn thiếu, thu hồi VM không hoạt động) — khoá `visual` của brief. Thẻ cần quyết (đề xuất ưu tiên cao / trung bình, trừ “điểm vượt ngưỡng chờ xử lý”, và đề xuất thu hồi)
+    có ô *Ý kiến*, thẻ còn lại ghi *Để theo dõi* và không có ô ý kiến (khoá `needsDecision` của brief). 
+  - *Trang 3*: **Tài nguyên đang được dùng thế nào** (thanh đang dùng · phần thu hồi được là VM đang bật không hoạt động ·
+    còn trống hoặc “Vượt x”; VM đã tắt là một dòng riêng: số VM, GB ổ đĩa, “trả lại khi xoá”), **12 tháng qua**
+    (hoặc “N ngày qua” khi dữ liệu dưới 300 ngày; ẩn khi chưa có lịch sử) và **Việc của chủ hệ thống** (donut + 5
+    điểm đầu, cùng mức thì máy chủ / cụm trước VM).
+- **Báo cáo Kỹ thuật** — mở đầu như bản Vận hành (kết luận + 4 thẻ số + số đề xuất cần lãnh đạo cho ý kiến), rồi:
+  *Đọc báo cáo này* · *Theo cluster* (mọi cụm, không giới hạn) · *Dự phòng khi mất một host (N+1)* trước / sau ·
+  *Bản đồ nhiệt host* · *Việc cần làm theo cluster* (cụm cần mở rộng + dòng *Thêm 1 host dự phòng* cho mọi cụm trượt
+  N+1, ưu tiên cao, hạn trong 1 quý) · biến động tài nguyên (khi có lịch sử) · *Khi nào chạm giới hạn* · datastore
+  (khi tính Storage) · **Phụ lục A — Host** (đủ mọi host) · **Phụ lục B — Findings** (chỉ mức vượt ngưỡng và theo dõi,
+  tối đa 200 dòng, dòng VM có IP; phần còn lại “Còn N điểm — xem Excel / web”) · **Phụ lục C — VM thêm mới / loại bỏ**
+  (khi có lịch sử). Danh sách đầy đủ VM kèm IP không nằm trong PDF: tải Excel “Bảng đang xem” hoặc CSV ở Trung
+  tâm báo cáo.
 
 ### Bảng “Phân bổ theo cluster” (Tổng quan Capacity)
 
@@ -501,8 +503,8 @@ team Infra cần đề xuất số lượng và cấu hình máy chủ vật lý
 - **Kết quả** (`POST /api/sizing/calc`, logic trong `backend/app/sizing.py`): với mỗi cấu hình — số host
   theo CPU, theo RAM, +dự phòng → tổng host; ràng buộc chính; tổng cores/RAM; overcommit CPU/RAM sau khi
   lắp; % năng lực khi mất đúng số host dự phòng (đạt N+x hay chưa); số VM cỡ trung bình của dự án còn
-  thêm được; ngân sách ước tính nếu có đơn giá. Phương án **Đề xuất** = ít host nhất → ngân sách thấp nhất
-  → hiệu suất dùng cao nhất. Ô số liệu nêu nhu cầu trước/sau tăng trưởng và **dung lượng SAN cần cấp**
+  thêm được; ngân sách ước tính nếu có đơn giá. Phương án **Đề xuất** = ít host nhất → không sát ngưỡng → chi phí thấp nhất
+  (khi so được) → điểm tổng hợp cao nhất. Ô số liệu nêu nhu cầu trước/sau tăng trưởng và **dung lượng SAN cần cấp**
   (đã gồm overhead). Khối **Hạ tầng hiện hữu có hấp thụ được không?** đưa toàn bộ nhu cầu vào từng
   cluster đang có (dữ liệu vCenter hiện tại), tính % ngưỡng trước → sau và N+1, kết luận có thể chưa
   cần mua host hay bắt buộc bổ sung. Ô **Cluster đích** ngay trong khối này: chọn một cluster thì dòng đó được tô và kết luận nêu riêng cluster
@@ -546,8 +548,8 @@ team Infra cần đề xuất số lượng và cấu hình máy chủ vật lý
   ≤ 2MB) để dùng logo khác cho PDF và Excel (`logoDataUrl`); không chọn hoặc bấm *Dùng logo mặc định* → dùng logo trong
   Cài đặt báo cáo. Logo đã chọn được nhớ trên trình duyệt. Excel không nhúng được SVG.
 - **Giọng văn báo cáo đầy đủ**: viết theo góc nhìn đơn vị tư vấn tích hợp giải pháp (SI) gửi khách hàng — "chúng tôi
-  khuyến nghị / triển khai", "Quý khách phê duyệt", hạn chế thuật ngữ và giải thích ngắn khi cần. Báo cáo tư vấn
-  rút gọn (`detail=brief`) dùng cùng văn phong.
+  khuyến nghị / triển khai", "Quý khách phê duyệt", hạn chế thuật ngữ và giải thích ngắn khi cần. Bản đề xuất
+  (`detail=brief`) dùng cùng văn phong.
 - **Báo cáo đầy đủ** (mặc định, `detail=full`, `backend/app/report_sizing_full.py`): trang bìa (thông tin tài liệu — khách hàng,
   đầu mối, dự án, mã tài liệu, phiên bản, ngày lập, người lập, người duyệt — mục lục có số trang, lịch sử phiên bản, ký duyệt), rồi
   1 Tóm tắt (một bộ KPI duy nhất, lý do chọn phương án) · 2 Phạm vi & dữ liệu đầu vào (nguồn, ngày nhận, trong/ngoài phạm vi, quy ước) ·
@@ -591,13 +593,20 @@ team Infra cần đề xuất số lượng và cấu hình máy chủ vật lý
 - **Hướng tới dịch vụ độc lập**: `sizing.py` + `sizing_advisory.py` là Python thuần (không DB, không I/O),
   `report_sizing*.py` chỉ cần WeasyPrint — có thể tách thành micro-service/CLI riêng cho đối tác, khách hàng
   mà giữ nguyên API (`/calc`, `/pdf`, `/export`). Test: `cd backend && python -m pytest tests`.
-- **Báo cáo tư vấn rút gọn** (`POST /api/sizing/pdf` với `detail=brief`, cùng template `report_sizing_full.py` ở chế độ
-  `compact`): cùng định dạng trang với báo cáo đầy đủ (header / footer, lề, số kiểu Việt Nam, thuật ngữ theo nền tảng), trang 1 là khối
-  tiêu đề + thông tin tài liệu thay cho trang bìa; gồm Tóm tắt, So sánh phương án (bảng), **Cấu hình đề xuất & BOM cơ bản** (thông số
-  chính, BOM sơ bộ và **Kết luận BOM**: tổng CPU / core / RAM, ổ dữ liệu, cổng mạng, license, bảo hành, mức đáp ứng khi mất host,
-  TCO ước tính), Chi phí & TCO (bảng), Rủi ro & khuyến nghị chính (nghiêm trọng / cảnh báo), Giả định chính và Phụ lục danh sách VM.
-  Bật/tắt mục trong khung Tuỳ chỉnh báo cáo áp dụng cho cả hai bản. Tên file kết thúc bằng `_rut_gon`. Kết luận BOM cũng có trong
-  báo cáo đầy đủ.
+- **Bản đề xuất** (`POST /api/sizing/pdf` với `detail=brief`, `backend/app/report_sizing_brief.py`, số liệu từ `sizing_brief.py`; tên file
+  kết thúc bằng `_rut_gon`): 2–4 trang A4 để duyệt, mọi trang dùng từ 85 % vùng in trở lên — nội dung ít thì dồn về 2 trang và giãn khối, không
+  để trang cuối nửa trống. Thứ tự: đầu trang + **kết luận một câu** (mức, lý do chọn, ghi chú của người lập) + thẻ số · **Từ nhu cầu tới số
+  host** (nhu cầu → tăng trưởng → vùng an toàn → làm tròn → dự phòng → lắp đặt, cùng đơn vị host) · **Kiến trúc đề xuất** ·
+  **So sánh phương án** (đề xuất / rẻ nhất / ít license nhất, cách chọn, cơ sở so sánh) · **Giả định chính** (kèm “nếu sai thì”, chỉ ba giả định
+  có thử độ nhạy) · **Đề xuất tối ưu** (thẻ có số: giảm license, thêm RAM, phương án rẻ hơn) · **Mở rộng theo năm** · **Rủi ro cần lưu ý** ·
+  **Kế hoạch triển khai** · **Nhu cầu theo nhóm VM**. Chế độ tận dụng hiện hữu thêm bảng cụm (tối đa 6 cụm; mức “khi mất 1 host” suy từ % đã lưu,
+  không theo cờ `n1Ok` của trình duyệt); VM không vừa một host có trang riêng “VM không vừa một host / Hướng xử lý”. Chỉ nhận ghi chú, câu kết luận
+  và nhận định tự thêm của khung Tuỳ chỉnh báo cáo; công tắc mục chỉ áp dụng cho bản đầy đủ. Bản đầy đủ (bìa, mục lục, 9 mục, phụ lục) giữ nguyên
+  cấu trúc đã mô tả ở trên; phụ lục không ngắt trang cứng nên các trang trước vẫn đầy; sơ đồ “Từ yêu cầu đến số host lắp đặt” dùng cùng các
+  bước và đơn vị host như bản đề xuất.
+- **Xếp hạng khi thiếu giá**: TCO chỉ so được khi mọi phương án có cùng thành phần chi phí. Thiếu giá phần cứng ở một phương án thì xếp theo số host
+  / số core license, lý do hiện dưới khuyến nghị (web, PDF), và báo cáo không gọi phương án nào “rẻ nhất”. Thứ tự in trong báo cáo là thứ tự
+  thật của bộ tính (`sizing_brief.ranking_rule`): ít host → không sát ngưỡng → chi phí → điểm tổng hợp; chọn tối ưu theo chi phí thì chi phí đứng đầu.
 
 #### Kịch bản đã lưu (Sizing)
 
@@ -1037,7 +1046,18 @@ lưu lịch sử vào cùng database và làm báo cáo thống kê theo cùng c
 | **Nguồn & ngưỡng** | Trạng thái kết nối từng primary server, hướng dẫn tài khoản chỉ đọc, ngưỡng giám sát (lưu server, dùng chung). |
 
 Thanh đầu trang chọn **NetBackup server** và **kỳ thống kê** (24 giờ … 90 ngày), có nút
-*Đồng bộ NetBackup*, *Xuất Excel* và *Báo cáo PDF*. Trung tâm báo cáo cũng có thẻ **Hiện trạng Backup**.
+*Đồng bộ NetBackup*, *Xuất Excel*, *PDF Điều hành* và *PDF Kỹ thuật*. Trung tâm báo cáo có hai thẻ tương ứng.
+
+**Báo cáo PDF Backup có hai bản** (cùng một nguồn số, `backup/brief.py`; thuật ngữ RPO / RTO / WORM / Job giữ nguyên và có mục giải thích):
+
+- **Điều hành** (3 trang A4): kết luận và mức chung, các đề xuất cần duyệt (mỗi đề xuất nêu tình hình, hành động, hạn),
+  VM và hệ thống được bảo vệ, kho backup, khôi phục (RPO / RTO, bản WORM, diễn tập). Luôn tính toàn bộ máy chủ backup:
+  chọn một server thì báo cáo ghi chú và vẫn dùng tất cả. Khi lọc theo Owner, chỉ số độ phủ và hệ thống là của phạm vi đã lọc.
+- **Kỹ thuật**: kết quả theo đêm, tuân thủ lịch, nguyên nhân lỗi, RPO client, độ phủ VM, storage, policy, khôi phục & DR,
+  phát hiện và phụ lục (tuỳ chọn *Kèm phụ lục*, chỉ áp bản này). Chứng cứ ISO 27001 dùng bản Kỹ thuật.
+
+Tên file có hậu tố `_dieu_hanh` / `_ky_thuat`. `?ai=1` thêm hộp "Tổng kết (AI soạn)": bản Điều hành lấy số liệu từ chính
+phần kết luận / đề xuất của báo cáo.
 
 **Tiêu chí đánh giá (ngưỡng chỉnh được ở trang Nguồn & ngưỡng):**
 
@@ -1788,6 +1808,24 @@ URL webhook / bot token lưu mã hoá, chỉ nhận đúng host của dịch v�
 Teams markdown, Slack `& < >`, Telegram gửi chữ thường không định dạng), tắt mention / xem trước link. Pod cần ra được host tương ứng
 (`discord.com`, `*.webhook.office.com` / `*.logic.azure.com`, `hooks.slack.com`, `api.telegram.org`) cổng 443.
 
+### Mô phỏng sự cố (Quy hoạch → Mô phỏng sự cố, `#/simulate/outage`)
+
+Trả lời câu hỏi “nếu cái này ngừng thì sao”: VM nào dừng, HA hay backup đưa VM chạy lại, mất bao lâu, hệ thống nào vượt RTO / RPO.
+Chỉ đọc dữ liệu đã đồng bộ (vCenter, backup, showback), không tác động hạ tầng.
+
+- **Chọn mục tiêu** ở ô *Mục tiêu* (tìm được): site, vCenter, cluster, host, datastore, mảng storage; chọn nhiều mục để mô phỏng sự cố đồng thời.
+  Bấm *Chạy mô phỏng*. Địa chỉ trang giữ mục tiêu và giả định (`?t=host:vCenter:tên&t=…`) nên gửi link là người khác thấy cùng kịch bản.
+  Lối tắt: *Xem chuỗi đổ đầy đủ* ở kịch bản “Mất 1 host” của Mô phỏng capacity, nút *Mô phỏng sự cố* ở khối Tác động của thẻ host / cluster / datastore.
+- **Kết quả:** dải kết luận, thẻ số (VM ngừng, HA, khôi phục, chờ sửa, mất hẳn, chi phí, hệ thống vỡ SLA), biểu đồ bậc thang “% VM đã chạy lại theo giờ”
+  (vạch RTO mức 1–2 và thời gian chờ sửa), sơ đồ chuỗi đổ (mục tiêu → hạ tầng ngừng theo → VM chia theo cách chạy lại), bảng theo hệ thống, kịch bản
+  từng bước, bảng VM (kèm IP, lọc theo trạng thái) và danh sách *Dữ liệu tắt*. Nút PDF / Excel dùng đúng số liệu trên trang.
+- **Giả định** (mở ô *Giả định*): thời gian HA khởi động lại, tốc độ khôi phục (để trống = suy từ các job FULL thành công, ghi rõ nguồn), số luồng song song,
+  thời gian sửa phần cứng, RTO mức 1–4, cách coi cluster chưa rõ HA. Giá trị thực dùng hiện dưới ô sau mỗi lần chạy.
+- **Cấu hình (admin)** ở Cài đặt → Cảnh báo → *Mô phỏng sự cố: site & storage unit*: gom vCenter thành site, chọn site dự phòng; với mỗi storage unit
+  NetBackup khai vị trí (tại site, trên mảng storage, ngoài site). Chưa khai thì kết quả ghi “vị trí giả định” trong phần lưu ý.
+- **Giới hạn:** VM chỉ tính theo datastore chính; máy chủ NetBackup, VCSA và hạ tầng ngoài mục tiêu coi là không bị tắt; không mô phỏng DRS / affinity;
+  chi phí là showback, không phải thiệt hại kinh doanh. Bộ lọc Owner trên thanh trên thu hẹp kết quả về VM trong phạm vi; cổng Owner không dùng trang này.
+
 ### Gói bằng chứng ISO 27001 (Báo cáo → Trung tâm báo cáo → Bằng chứng ISO 27001, admin)
 
 - Chọn **kỳ** `YYYY-Qn` (quý) hoặc `YYYY` (năm); để trống = quý trước. `GET /api/evidence/iso27001.zip?period=` (chỉ admin) trả
@@ -1908,27 +1946,27 @@ phụ:
   thị mọi cluster trong phạm vi vCenter đang chọn.
 - Cùng số liệu được đưa vào PDF, luôn theo cluster và **theo đúng phạm vi cluster đã chọn khi xuất
   báo cáo** (không lấy toàn bộ): Báo cáo Vận hành có mục *"Biến động tài nguyên N tháng gần
-  nhất"*; Báo cáo Kỹ thuật có mục tương tự và **Phụ lục A — VM thêm mới / loại bỏ** (vCenter,
-  cluster, host, trạng thái, vCPU, RAM, ngày xuất hiện/thấy lần cuối; mục A.3–A.5 cho VM di
+  nhất"*; Báo cáo Kỹ thuật có mục tương tự và **Phụ lục C — VM thêm mới / loại bỏ** (vCenter,
+  cluster, host, trạng thái, vCPU, RAM, ngày xuất hiện/thấy lần cuối; mục C.3–C.5 cho VM di
   chuyển/đổi tên/đổi cấu hình). Tham số
   `&months=3|6|12`, `&clusters=A,B` và `&hosts=h1,h2` của `GET /api/reports/pdf` nhận từ lựa chọn
-  trên giao diện. Biểu đồ CPU/RAM luôn ở cấp cluster (đơn vị snapshot được tổng hợp); Phụ lục A
+  trên giao diện. Biểu đồ CPU/RAM luôn ở cấp cluster (đơn vị snapshot được tổng hợp); Phụ lục C
   theo cả cluster và host.
-- **Phụ lục A đối chiếu theo định danh VM, loại false positive**: mỗi VM được nhận diện bằng
+- **Phụ lục C đối chiếu theo định danh VM, loại false positive**: mỗi VM được nhận diện bằng
   `instanceUuid` của vCenter (cột `vm_snapshots.instance_uuid`, tự thêm khi khởi động qua
   `ensure_schema()`; import CSV nhận cột `InstanceUuid`/`VM UUID`/`UUID`); snapshot cũ chưa có UUID
   thì đối chiếu theo tên. *Thêm mới* = định danh chưa có ở **bất kỳ cluster/host nào của vCenter**
   tại đầu kỳ; *loại bỏ* = định danh không còn ở bất kỳ đâu trong vCenter hiện nay. Nhờ vậy các
   trường hợp không phát sinh/giảm tài nguyên **không** bị tính là thêm mới/loại bỏ mà được liệt kê
   riêng để đối soát:
-  - **A.3 VM di chuyển**: vMotion giữa host (chỉ liệt kê khi lọc theo host) và migrate giữa cluster
+  - **C.3 VM di chuyển**: vMotion giữa host (chỉ liệt kê khi lọc theo host) và migrate giữa cluster
     (từ → đến), kèm vCPU/RAM; bảng tổng hợp có cột "Chuyển vào / ra".
   - **Đổi tên cluster/host**: khi một cluster/host biến mất và cluster/host mới xuất hiện với ≥ 50 %
     host (hoặc VM) trùng nhau (Jaccard, `RENAME_MATCH_MIN`), tên cũ được gộp về tên hiện tại — biểu
     đồ lịch sử liên tục dưới tên mới, bảng tổng hợp ghi "trước: TÊN-CŨ", không tính thêm/bỏ.
-  - **A.4 VM đổi tên**: cùng `instanceUuid` nhưng tên khác; khi thiếu UUID dùng heuristic cùng
+  - **C.4 VM đổi tên**: cùng `instanceUuid` nhưng tên khác; khi thiếu UUID dùng heuristic cùng
     cluster + IP + vCPU + RAM (cột "Căn cứ" ghi rõ).
-  - **A.5 VM đổi cấu hình vCPU/RAM** được tách riêng vì có làm thay đổi tài nguyên đã cấp
+  - **C.5 VM đổi cấu hình vCPU/RAM** được tách riêng vì có làm thay đổi tài nguyên đã cấp
     (trước → nay, delta, tổng tăng/giảm).
   Dòng tóm tắt trong cả hai báo cáo và panel web nêu số trường hợp đã loại
   (`excludedFalsePositives`). Bảng "Tổng hợp theo cluster" có VM đầu kỳ → nay, thêm/bỏ kèm
@@ -2030,7 +2068,7 @@ hoạch backup) hoặc volume `ico_files` trong docker-compose. File lưu dướ
 - **Nội dung**: tổng theo năm tài chính và theo loại, so sánh năm nay / năm sau, Opex hết hạn theo **quý tài chính**
   (từ 90 ngày trước đến 12 tháng tới), Opex phát sinh từ Capex, 10 nhà cung cấp lớn nhất, danh sách **quyết định
   cần duyệt** (khoản quá hạn, khoản hết hạn trong mốc nhắc lớn nhất, Opex dự kiến của năm sau).
-- **PDF** theo khung báo cáo Vận hành (2 trang, mở bằng hộp “Tổng kết — vấn đề & quyết định đề nghị”).
+- **PDF** theo khung báo cáo Vận hành (3 trang, mở bằng hộp “Tổng kết — vấn đề & quyết định đề nghị”).
   **Excel** đủ từng dòng: Tổng quan, Chi tiết, Hết hạn theo quý, Từ Capex, Nhà cung cấp, Bộ lọc. Ô chữ do người
   dùng nhập luôn ghi dạng văn bản (không thành công thức Excel).
 

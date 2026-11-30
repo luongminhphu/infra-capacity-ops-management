@@ -110,31 +110,7 @@ function renderSizingVerdict(result, target, canAbsorb, hasClusters) {
   if (ready !== 'ok' && buy) points.push(`Phương án mua host: ${SZ_READY[ready][2].toLowerCase()}.`);
   if (rec.detail) points.push(rec.detail);
   if (rec.why) points.push(rec.why);
-  const p = result.params;
-  el.innerHTML = uiVerdict(level, `Sizing${p.environment ? ' · ' + p.environment : ''} · ${szNum(result.demand.vmCount)} VM`, sentence, points, 'Kết luận sizing');
-}
-
-/* "Hạ tầng hiện hữu có hấp thụ được không?" — one row per cluster; the chosen "Cluster đích" is highlighted and gets its own verdict. */
-/* One conclusion for the whole result: absorb check + host recommendation, level = worst of readiness and the target cluster. */
-function renderSizingVerdict(result, target, canAbsorb) {
-  const el = $('#szVerdict');
-  if (!el) return;
-  const rows = result.results, best = result.recommendedIndex != null ? rows[result.recommendedIndex] : null;
-  const buy = best ? `${best.hostsTotal} host ${best.profile.name}` : '';
-  const split = buy ? `nếu tách riêng: ${buy}.` : '';
-  let level = (result.analysis || {}).readiness || 'ok', sentence, points = [];
-  if (target) {
-    const fits = target.cls === 'ok' && (!target.n1 || target.n1.ok);
-    level = uiWorst(level, target.cls === 'na' ? 'ok' : target.cls, target.n1 && !target.n1.ok ? 'bad' : 'ok');
-    sentence = `Cluster ${target.name} ${fits ? 'hấp thụ được toàn bộ nhu cầu' : SIZING_ABSORB_LABEL[target.cls].toLowerCase()}${target.n1 && !target.n1.ok ? ', mất N+1' : ''}${split ? '; ' + split : '.'}`;
-    points = [`CPU ${fmtPct(target.before.cpuPct)} → ${fmtPct(target.after.cpuPct)}, RAM ${fmtPct(target.before.ramPct)} → ${fmtPct(target.after.ramPct)} ngưỡng${target.n1 ? `; khi mất 1 host: CPU ${fmtPct(target.n1.cpuPct)}, RAM ${fmtPct(target.n1.ramPct)}` : ''}.`];
-  } else if (canAbsorb.length) {
-    sentence = `Có thể đặt vào ${canAbsorb[0].name}${canAbsorb.length > 1 ? ` và ${canAbsorb.length - 1} cluster khác` : ''}${split ? '; ' + split : '.'}`;
-    points = [`Dưới 80 % ngưỡng, giữ N+1: ${canAbsorb.map(a => a.name).join(', ')}.`];
-  } else {
-    sentence = buy ? `Không cluster nào hấp thụ được mà vẫn an toàn: cần ${buy}.` : result.recommendation.headline;
-  }
-  if (result.recommendation.why) points.push(result.recommendation.why);
+  if (result.costBasisNote) points.push(result.costBasisNote);   // why the options were not compared on cost (missing prices)
   const p = result.params;
   el.innerHTML = uiVerdict(level, `Sizing${p.environment ? ' · ' + p.environment : ''} · ${szNum(result.demand.vmCount)} VM`, sentence, points, 'Kết luận sizing');
 }

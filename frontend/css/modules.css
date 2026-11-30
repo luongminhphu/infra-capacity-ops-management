@@ -1078,3 +1078,29 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .wi-time{color:var(--text-tertiary);margin-top:2px;}
 .wi-scroll{margin-top:var(--space-3);max-height:260px;overflow:auto;}
 .wi-scroll-tall{max-height:280px;}
+
+.rpt-opts textarea{height:auto;padding:var(--space-2) var(--space-3);resize:vertical;}
+
+/* Mô phỏng sự cố (#/simulate/outage, T-48): thanh chọn, ô giả định, sơ đồ chuỗi đổ, bảng cấu hình site. */
+.out-bar{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;margin-top:var(--space-3);}
+.out-bar .ms{min-width:0;flex:1 1 280px;max-width:520px;}
+.out-assume{margin-top:var(--space-3);}
+.out-assume>summary{cursor:pointer;display:inline-flex;gap:var(--space-2);align-items:center;font-weight:600;min-height:var(--control-h-sm);}
+.out-grid{grid-template-columns:repeat(auto-fit,minmax(0,1fr));margin-top:var(--space-2);}
+.out-notes{margin:var(--space-2) 0 0;padding-left:var(--space-5);color:var(--text-secondary);}
+.out-h{font-size:var(--fs-body-sm);line-height:var(--lh-body-sm);font-weight:600;color:var(--text-secondary);margin:var(--space-4) 0 var(--space-2);}
+.out-flow{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1.4fr);gap:var(--space-3);align-items:stretch;margin-top:var(--space-3);}
+.out-box{min-width:0;border:1px solid var(--border);border-radius:var(--radius-md);padding:var(--space-3);}
+.out-box ul{list-style:none;margin:var(--space-2) 0 0;padding:0;display:grid;gap:var(--space-1);overflow-wrap:anywhere;}
+.out-arrow{display:flex;align-items:center;color:var(--text-tertiary);}
+.out-br{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 var(--space-2);align-items:baseline;border-left:4px solid var(--out-c,var(--border-strong));padding-left:var(--space-2);position:relative;}
+.out-br-bar{grid-column:1/-1;height:4px;width:var(--w);background:var(--out-c);opacity:.35;border-radius:2px;order:3;}
+.out-br-ha{--out-c:var(--status-ok);}
+.out-br-restore_local,.out-br-restore_dr{--out-c:var(--status-warn);}
+.out-br-wait_repair{--out-c:var(--status-bad);}
+.out-br-lost{--out-c:var(--status-crit);}
+.out-br .num{order:2;}
+@media (max-width:860px){
+  .out-flow{grid-template-columns:minmax(0,1fr);}
+  .out-arrow{justify-content:center;transform:rotate(90deg);}
+}

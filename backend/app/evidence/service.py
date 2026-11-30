@@ -146,10 +146,10 @@ def a813(c: Ctx) -> Dict[str, Any]:
     files: List[File] = []
     res = build_summary(c.db, None, 30)
     has_jobs = bool(res.get("clients"))
-    if has_jobs:
-        files.append(("Backup_30_ngay.pdf", report_backup.build_backup_pdf(res, [], "Toàn bộ · 30 ngày gần nhất")))
     d = c.dr()
     s = d["summary"]
+    if has_jobs:
+        files.append(("Backup_30_ngay.pdf", report_backup.build_backup_pdf(res, [], "Toàn bộ · 30 ngày gần nhất", dr=d)))
     files.append(("Catalog_immutable.xlsx", _xlsx("Bản backup khôi phục được và bản immutable", "Catalog NetBackup", [
         ("VM", ["Hệ thống", "VM", "IP", "Backup gần nhất", "Số bản", "Immutable"],
          [[x["code"], v["vm"], v.get("ip"), v["lastBackupAt"], v["copies"], "Có" if v["immutable"] else ""]

@@ -6,11 +6,12 @@ import logging
 from collections import defaultdict
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ..backup.client import vm_client_keys
 from . import rules as R
+from ..outage.models import OutageSite, OutageSiteMember, OutageStorageUnit
 from .models import DRILL_RESULTS, BackupImage, BackupImageState, RestoreDrill, VcsaState
 
 logger = logging.getLogger(__name__)
@@ -42,7 +43,9 @@ def sync_catalog(db: Session, cfg, now: Optional[dt.datetime] = None) -> Optiona
     now = now or dt.datetime.utcnow()
     newest = db.query(func.max(BackupImage.backup_time)).filter(BackupImage.nbu_key == cfg.key).scalar()
     recent = now - dt.timedelta(days=CATALOG_DAYS)
-    since = now - dt.timedelta(days=RESTORE_DAYS) if newest is None else max(now - dt.timedelta(days=RESTORE_DAYS),
+    unread = db.query(BackupImage.id).filter(BackupImage.nbu_key == cfg.key, BackupImage.storage_units.is_(None),
+                                             or_(BackupImage.expires_at > now, BackupImage.expires_at.is_(None))).first() is not None     # stored before copies were kept: re-read every live image once
+    since = now - dt.timedelta(days=RESTORE_DAYS) if newest is None or unread else max(now - dt.timedelta(days=RESTORE_DAYS),
                                                                               min(recent, newest - dt.timedelta(days=1)))
     try:
         if cfg.demo:
@@ -56,27 +59,50 @@ def sync_catalog(db: Session, cfg, now: Optional[dt.datetime] = None) -> Optiona
         logger.warning("NetBackup catalog not readable for %s", cfg.key, exc_info=True)
         return None
     store_restore_images(db, cfg.key, images, now)
+    if unread:                                               # a full read happened: rows still NULL have no live copy in the catalog
+        n = (db.query(BackupImage).filter(BackupImage.nbu_key == cfg.key, BackupImage.storage_units.is_(None))
+             .update({BackupImage.storage_units: "[]"}, synchronize_session=False))
+        logger.info("Catalog re-read for %s: %d image rows marked as read", cfg.key, n)
+    _note_units(db, cfg.key, {u["name"] for u in units} | {c["storageUnit"] for i in images for c in i.get("copies") or [] if c.get("storageUnit")}, now)
     return store_images(db, cfg.key, [i for i in images if i["backupTime"] >= recent], units, now)
 
 
+def _note_units(db: Session, nbu_key: str, names: set, now: dt.datetime) -> None:
+    """Storage units seen by this server get a row (location NULL until an admin declares it; existing rows are left alone)."""
+    have = {r[0] for r in db.query(OutageStorageUnit.name).filter(OutageStorageUnit.nbu_key == nbu_key)}
+    db.bulk_insert_mappings(OutageStorageUnit, [{"nbu_key": nbu_key, "name": n, "first_seen": now, "updated_at": now}
+                                                for n in sorted({x[:255] for x in names} - have)])
+
+
 def store_restore_images(db: Session, nbu_key: str, images: List[Dict[str, Any]], now: dt.datetime) -> int:
-    """Adds the images not stored yet (by backupId) and removes the expired ones of one primary server. Caller commits."""
-    seen = set()
+    """Adds the images not stored yet (by backupId), refreshes the copies of the stored ones in the read window (a copy
+    duplicated later by SLP) and removes the expired ones of one primary server. Caller commits."""
+    stored: Dict[str, Any] = {}
     if images:
         first = min(im["backupTime"] for im in images)
-        seen = {r[0] for r in db.query(BackupImage.backup_id).filter(BackupImage.nbu_key == nbu_key, BackupImage.backup_time >= first)}
-    rows = []
+        stored = {r[1]: r for r in db.query(BackupImage.id, BackupImage.backup_id, BackupImage.storage_units, BackupImage.copies,
+                                            BackupImage.expires_at).filter(BackupImage.nbu_key == nbu_key, BackupImage.backup_time >= first)}
+    seen = set(stored)
+    rows, updates = [], []
     for im in images:
         bid = str(im.get("backupId") or f"{im['client']}_{int(im['backupTime'].timestamp())}")[:255]
         live = R.live_copies(im, now)
-        if not im.get("clientKey") or not live or bid in seen:
+        if not im.get("clientKey") or not live:
+            continue
+        units = json.dumps(sorted(([c["storageUnit"], c["expiration"].isoformat() + "Z" if c.get("expiration") else None]
+                                   for c in live if c.get("storageUnit")), key=lambda u: (u[0], u[1] or "")))
+        expires = max((c["expiration"] for c in live if c.get("expiration")), default=None)
+        if bid in seen:
+            row = stored.get(bid)
+            if row is not None and tuple(row[2:]) != (units, len(live), expires):
+                updates.append({"id": row[0], "storage_units": units, "copies": len(live), "expires_at": expires})
             continue
         seen.add(bid)
         rows.append({"nbu_key": nbu_key, "backup_id": bid, "client_key": im["clientKey"][:255], "client": im["client"][:255],
                      "policy": im.get("policy"), "schedule": im.get("schedule"), "kind": im.get("kind") or "OTHER",
-                     "cumulative": bool(im.get("cumulative")), "backup_time": im["backupTime"],
-                     "expires_at": max((c["expiration"] for c in live if c.get("expiration")), default=None),
-                     "kbytes": im.get("kbytes"), "copies": len(live), "captured_at": now})
+                     "cumulative": bool(im.get("cumulative")), "backup_time": im["backupTime"], "expires_at": expires,
+                     "kbytes": im.get("kbytes"), "copies": len(live), "storage_units": units, "captured_at": now})
+    db.bulk_update_mappings(BackupImage, updates)
     db.query(BackupImage).filter(BackupImage.nbu_key == nbu_key, BackupImage.expires_at <= now).delete(synchronize_session=False)
     db.bulk_insert_mappings(BackupImage, rows)
     return len(rows)
@@ -171,7 +197,7 @@ def maybe_read_vcsa(db: Session, cfg, now: Optional[dt.datetime] = None) -> bool
 
 
 # ---------------------------------------------------------------- systems ↔ VMs ↔ backup clients
-def _members(db: Session) -> Dict[int, List[Dict[str, Any]]]:
+def system_members(db: Session) -> Dict[int, List[Dict[str, Any]]]:
     """system id → latest VM rows of its members (name + vCenter of the VM CI)."""
     from .. import data_access
     from ..cmdb.models import Ci
@@ -185,13 +211,14 @@ def _members(db: Session) -> Dict[int, List[Dict[str, Any]]]:
     return out
 
 
-def client_rpo(db: Session, rpo_text: str) -> Dict[str, float]:
-    """backup client key → RPO hours of its system's criticality (smallest when a client serves several). Feeds backup/analysis."""
+def client_rpo(db: Session, rpo_text: str, members: Optional[Dict[int, List[Dict[str, Any]]]] = None) -> Dict[str, float]:
+    """backup client key → RPO hours of its system's criticality (smallest when a client serves several). Feeds backup/analysis.
+    members: `system_members(db)` when the caller already read it."""
     from ..owners.models import System
     rpo = R.parse_rpo(rpo_text)
     crit = {s.id: s.criticality for s in db.query(System.id, System.criticality).filter(System.status == "active")}
     out: Dict[str, float] = {}
-    for sid, vms in _members(db).items():
+    for sid, vms in (members if members is not None else system_members(db)).items():
         if sid not in crit:
             continue
         for v in vms:
@@ -200,13 +227,14 @@ def client_rpo(db: Session, rpo_text: str) -> Dict[str, float]:
     return out
 
 
-def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.datetime] = None, osc=None) -> Dict[str, Any]:
-    """osc (owner filter): the selected systems, their drills, and the VCSA of the vCenters their VMs run on."""
+def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.datetime] = None, osc=None, th=None, members=None) -> Dict[str, Any]:
+    """osc (owner filter): the selected systems, their drills, and the VCSA of the vCenters their VMs run on.
+    th / members: backup thresholds / `system_members(db)` the caller already read (one inventory read per request)."""
     from ..backup import service as backup_service
     from ..owners.models import System
     from ..spend.fiscal import today_vn
     today, now = today or today_vn(), now or dt.datetime.utcnow()
-    rpo = R.parse_rpo(backup_service.thresholds(db).rpo_by_criticality)
+    rpo = R.parse_rpo((th or backup_service.thresholds(db)).rpo_by_criticality)
     images: Dict[str, BackupImageState] = {}
     for im in db.query(BackupImageState):
         cur = images.get(im.client_key)
@@ -216,7 +244,7 @@ def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.dateti
     last_drill: Dict[int, RestoreDrill] = {}
     for d in drills:
         last_drill.setdefault(d.system_id, d)
-    members = _members(db)
+    members = members if members is not None else system_members(db)
     fp = osc.footprint(db) if osc is not None else None
     sq = db.query(System).filter(System.status == "active")
     if fp is not None:
@@ -330,6 +358,7 @@ def seed_demo(db: Session) -> None:
     from ..cmdb.models import Ci
     from ..owners import service as owners
     from ..owners.models import System, SystemMember
+    _seed_outage_demo(db)
     if db.query(System.id).first():
         return
     vms = db.query(Ci.id, Ci.name).filter(Ci.type == "vm", Ci.status == "active").order_by(Ci.name).all()
@@ -343,3 +372,29 @@ def seed_demo(db: Session) -> None:
                 for i, (cid, _n) in enumerate(vms[:8])])
     db.add(RestoreDrill(system_id=web.id, vm=vms[4][1], drilled_on=dt.date.today() - dt.timedelta(days=430), performed_by="demo",
                         result="ok", rto_minutes=95, evidence="Biên bản DR-2025-07 (mẫu demo)", created_by="demo"))
+
+
+def _seed_outage_demo(db: Session) -> None:
+    """DEMO only: site DC = all demo vCenters but the last, site DR = the last one (DC.dr_site = DR; one vCenter = DC alone), and the
+    locations of the demo storage units that an admin has not declared: the normal one on DC, the WORM one on DR (else offsite)."""
+    from ..config import get_settings
+    cfg = get_settings()
+    demo = [c for c in cfg.vcenters() if c.demo]
+    if not demo:
+        return
+    vcs = [c.key for c in demo if getattr(c, "platform", "vmware") == getattr(demo[0], "platform", "vmware")]
+    dr = len(vcs) > 1
+    members = {k: "DC" for k in (vcs[:-1] if dr else vcs)}
+    if dr:
+        members[vcs[-1]] = "DR"
+    if db.query(OutageSite.name).first() is None:            # only on an empty table: never re-create what an admin removed
+        for name in dict.fromkeys(members.values()):
+            db.add(OutageSite(name=name, updated_by="demo"))
+        db.flush()
+        if dr:
+            db.get(OutageSite, "DC").dr_site = "DR"
+        db.add_all([OutageSiteMember(vcenter_key=k, site=s, updated_by="demo") for k, s in members.items()])
+    where = {"stu-msdp-01": ("site", "DC"), "stu-msdp-dr-worm": ("site", "DR") if dr else ("offsite", None)}
+    for u in db.query(OutageStorageUnit).filter(OutageStorageUnit.name.in_(where), OutageStorageUnit.location.is_(None), OutageStorageUnit.updated_by.is_(None),
+                                                OutageStorageUnit.nbu_key.in_([n.key for n in cfg.netbackups() if n.demo])):
+        u.location, u.site, u.updated_by = (*where[u.name], "demo")

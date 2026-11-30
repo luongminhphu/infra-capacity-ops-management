@@ -20,6 +20,16 @@ ngắn, nêu thẳng vấn đề → quyết định đề nghị → thời đi
 - Số liệu lấy từ cùng hàm nghiệp vụ mà web dùng (`capacity`, `planning`, `backup/analysis`...),
   không tính lại trong file report. Xem skill `capacity-math`.
 
+## Lấp đầy trang (quyết định chủ sản phẩm 30/11/2026 — mọi báo cáo PDF)
+
+- Mỗi trang (trừ trang cuối của phụ lục / danh sách) dùng **≥ 85 % chiều cao vùng in** — kể cả báo cáo chỉ 1 trang (chủ sản phẩm 30/11/2026). Đo bằng pdfplumber:
+  y thấp nhất của nội dung trên trang so với lề dưới. Test của báo cáo phải đo cho mọi ca trong ma trận
+  (ít / nhiều dữ liệu, có / không lịch sử, có / không hộp AI).
+- Lấp bằng **thông tin có ích**: phóng hình, chia lưới hai cột, kéo mục kế tiếp lên, thêm hình / bảng đã có dữ liệu.
+  Không lấp bằng khoảng trắng, chữ độn hay lặp lại số đã có.
+- Khối nhỏ dùng `break-inside: avoid`; bảng dài lặp `thead` mỗi trang; flex không ngắt trang trong WeasyPrint —
+  dùng block / table / inline-block.
+
 ## Bảo mật khi dựng HTML
 
 - **Mọi** chuỗi từ vCenter / NetBackup / người dùng (tên VM, host, cluster, policy, scope label,

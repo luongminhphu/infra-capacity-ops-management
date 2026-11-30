@@ -106,16 +106,16 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
   </div>
   <div class="section"><div class="section-title">Số host cần thêm theo cluster</div>{clusters or empty}</div>
-  <div class="section breakable" style="page-break-before:always;">
+  <div class="section">
     <div class="section-title">Phụ lục A. Tổng kết nhu cầu năm {d['year']}</div>
     <div class="section-sub">Yêu cầu đọc tự động hoặc đã duyệt: VM cấp mới và phần thay đổi của nâng cấp (To-be − As-is).</div>
     {quarters}{deps}{projects}{envs}</div>
-  <div class="section breakable"><div class="section-title">Phụ lục B. Xin → cấp → dùng thật</div>
+  <div class="section"><div class="section-title">Phụ lục B. Xin → cấp → dùng thật</div>
     <div class="section-sub">VM tạo theo yêu cầu (khớp chắc). Dùng = cấu hình × % sử dụng trung bình 7 ngày từ ngày 90 / 180.</div>{fulfil}</div>
-  <div class="section breakable"><div class="section-title">Phụ lục C. Tăng tự nhiên theo cluster</div>
+  <div class="section"><div class="section-title">Phụ lục C. Tăng tự nhiên theo cluster</div>
     <div class="section-sub">Lịch sử 12 tháng, trừ phần VM tạo theo yêu cầu (đã tính ở nhu cầu đã biết) để không đếm đôi.</div>{organic or empty}</div>
-  <div class="section breakable"><div class="section-title">Phụ lục D. Nhu cầu đã biết</div>{known or empty}</div>
-  <div class="section breakable"><div class="section-title">Phụ lục E. Thu hồi đã cam kết (rà soát owner)</div>{reclaims or empty}</div>
+  <div class="section"><div class="section-title">Phụ lục D. Nhu cầu đã biết</div>{known or empty}</div>
+  <div class="section"><div class="section-title">Phụ lục E. Thu hồi đã cam kết (rà soát owner)</div>{reclaims or empty}</div>
 </body></html>"""
 
 

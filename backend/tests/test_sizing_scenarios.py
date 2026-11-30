@@ -85,3 +85,12 @@ def test_long_imported_note_still_calculates(app_):  # noqa: F811
     r = c.post("/api/sizing/calc", json={"vms": [{"name": "x" * 400, "qty": 1, "vcpu": 4, "ramGB": 16, "diskGB": 50, "note": "n" * 1500}],
                                          "profiles": [{"name": "2x16C", "sockets": 2, "coresPerSocket": 16, "ramGB": 512}]})
     assert r.status_code == 200
+
+
+def test_saved_scenario_keeps_inputs_only_so_the_reasoning_is_recomputed_on_open(app_):
+    a, _ = _users(app_)
+    body = copy.deepcopy(BODY)
+    body["data"]["report"] = {"pick": "2x16x512", "hosts": 7}
+    sid = a.post(U, json=body).json()["id"]
+    data = a.get(f"{U}/{sid}").json()["data"]
+    assert set(data) == {"vms", "params", "profiles", "doc", "report"} and data["report"]["pick"] == "2x16x512" and data["report"]["hosts"] == 7

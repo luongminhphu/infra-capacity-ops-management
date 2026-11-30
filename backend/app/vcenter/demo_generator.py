@@ -153,11 +153,11 @@ def collect_inventory(cfg: VCenterConfig) -> Tuple[List[Dict[str, Any]], List[Di
             idle_days = round(rnd.uniform(0, 75), 1) if is_on and cpu_usage < 8 else None
             power_off_days = round(rnd.uniform(1, 180), 1) if not is_on else None
             prov_gb = round(ram_gb * rnd.uniform(2, 6), 1)
-            vm_name = f"{cluster.lower()}-vm-{vi + 1:03d}"
+            vm_name = f"{cfg.key}-{cluster.lower()}-vm-{vi + 1:03d}"
             _, guest_id, guest_full, tools_full, tools_family = rnd.choices(GUEST_OS_PLAN, weights=os_weights)[0]
             tools_running = is_on and tools_full is not None
             if guest_id == "vmwarePhoton64Guest":
-                vm_name = f"{cluster.lower()}-{rnd.choice(['vcsa', 'vrops', 'nsx-mgr', 'vrli'])}-{vi + 1:02d}"
+                vm_name = f"{cfg.key}-{cluster.lower()}-{rnd.choice(['vcsa', 'vrops', 'nsx-mgr', 'vrli'])}-{vi + 1:02d}"
             vm_rows.append({
                 "cluster": cluster,
                 "host": host_name,

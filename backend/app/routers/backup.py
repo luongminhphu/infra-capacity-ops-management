@@ -23,7 +23,7 @@ from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
 from ..timeutil import iso_tree, to_iso_utc
 
-from ..backup.service import _csv_days, _keys, _vms, build_summary, schedule_rules, scope_rules, thresholds  # noqa: F401,E402
+from ..backup.service import _csv_days, _keys, build_summary, schedule_rules, scope_rules, thresholds  # noqa: F401,E402
 from ..features import require_feature
 logger = logging.getLogger("vco.routers.backup")
 router = APIRouter(prefix="/api/backup", tags=["backup"], dependencies=[Depends(require_feature("backup"))])
@@ -363,18 +363,29 @@ def _fname(prefix: str, days: int, ext: str) -> str:
 @router.get("/report/pdf")
 def report_pdf(server: Optional[str] = Query(default="all"), days: int = Query(default=7, ge=1, le=90),
                appendix: bool = Query(default=True), ai: bool = Query(default=False),
+               view: str = Query(default="executive", pattern="^(executive|technical)$"),
                osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     from .. import report_backup
-    res = build_summary(db, server, days, osc=osc)
+    from ..backup.service import executive_brief
+    note = ""
+    if view == "executive" and _keys(server):       # the brief reads the whole backup estate (B-C5)
+        server, note = "all", "Bản Điều hành luôn tính toàn bộ máy chủ backup"
+    elif _keys(server):
+        note = "Độ phủ VM chỉ tính job của máy chủ backup đã chọn"
+    res, dr, brief = executive_brief(db, server, days, osc)
     if ai:
-        from ..ai_tasks import backup_facts
         from .ai_admin import pdf_ai_box
-        pdf_ai_box(db, user, "backup", lambda: backup_facts(res))
+        if view == "executive":
+            pdf_ai_box(db, user, "executive", lambda: report_backup.backup_exec_facts(brief))
+        else:
+            from ..ai_tasks import backup_facts
+            pdf_ai_box(db, user, "backup", lambda: backup_facts(res))
     servers = [_server_public(c, db) for c in get_settings().netbackups() if not _keys(server) or c.key in _keys(server)]
-    label = " · ".join(x for x in (_scope_label(server), osc.describe(db)) if x)
-    pdf = report_backup.build_backup_pdf(res, servers, label, logo_data_url=_logo(db), appendix=appendix)
+    label = " · ".join(x for x in (_scope_label(server), res.get("ownerScope"), note) if x)
+    pdf = report_backup.build_backup_pdf(res, servers, label, logo_data_url=_logo(db), appendix=appendix, view=view, dr=dr, brief=brief)
+    suffix = "_dieu_hanh" if view == "executive" else "_ky_thuat"
     return StreamingResponse(iter([pdf]), media_type="application/pdf",
-                             headers={"Content-Disposition": f'attachment; filename="{_fname("ICO_Bao_cao_backup", days, "pdf")}"'})
+                             headers={"Content-Disposition": f'attachment; filename="{_fname("ICO_Bao_cao_backup" + suffix, days, "pdf")}"'})
 
 
 @router.get("/report/xlsx")
@@ -385,7 +396,7 @@ def report_xlsx(server: Optional[str] = Query(default="all"), days: int = Query(
     since = dt.datetime.utcnow() - dt.timedelta(days=days)
     jobs_rows = list(analysis.iter_jobs(db, _keys(server), since))
     servers = [_server_public(c, db) for c in get_settings().netbackups() if not _keys(server) or c.key in _keys(server)]
-    data = excel_backup.build_backup_xlsx(res, jobs_rows, servers, " · ".join(x for x in (_scope_label(server), osc.describe(db)) if x))
+    data = excel_backup.build_backup_xlsx(res, jobs_rows, servers, " · ".join(x for x in (_scope_label(server), res.get("ownerScope")) if x))
     return StreamingResponse(iter([data]), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              headers={"Content-Disposition": f'attachment; filename="{_fname("ICO_Thong_ke_backup", days, "xlsx")}"'})
 

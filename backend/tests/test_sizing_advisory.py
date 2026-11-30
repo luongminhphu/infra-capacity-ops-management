@@ -97,7 +97,8 @@ def test_pdf_html_renders_all_sections():
         assert f'id="{sec}"' in html
     assert "ACME" in html and "Partner" in html and "<svg" in html
     brief = report_sizing.render_sizing_html(_vms(), sizing.SizingParams(), _profiles(), detail="brief")
-    assert "sec-demand" not in brief
+    # S-03: detail="brief" is the new 2-4 sheet proposal (report_sizing_brief), not the full template with fewer sections
+    assert "sec-demand" not in brief and 'class="sheet"' in brief and "sec-summary" not in brief
 
 
 def test_custom_thresholds_change_findings_and_classification():
@@ -287,13 +288,13 @@ def test_reports_have_no_customisation_wording():
             sizing.HostProfile(name="2×32C / 512 GB", sockets=2, cores_per_socket=32, ram_gb=512)]
     params = sizing.SizingParams(pick_profile="2x32x384", host_override=6)
     banned = ["người lập", "Người lập điều chỉnh", "phương án tự động", "gợi ý", "theo lựa chọn", "Đã điều chỉnh"]
-    for compact in (False, True):
-        html = report_sizing_full.render_full_html(vms, params, prof, compact=compact,
-                                                   report_options={"note": "N1", "selectionNote": "Đồng bộ với hạ tầng hiện có."})
-        body = html.split("<body", 1)[-1]
-        for w in banned:
-            assert w not in body, (compact, w)
-        assert "Đồng bộ với hạ tầng hiện có." in body
+    # S-03: the `compact` variant of the full template is gone (the short proposal has its own renderer, tested in test_sizing_report.py,
+    # where the hand-picked option is stated on purpose — decision S-C12)
+    html = report_sizing_full.render_full_html(vms, params, prof, report_options={"note": "N1", "selectionNote": "Đồng bộ với hạ tầng hiện có."})
+    body = html.split("<body", 1)[-1]
+    for w in banned:
+        assert w not in body, w
+    assert "Đồng bộ với hạ tầng hiện có." in body
     wb = excel_sizing.build_workbook(sizing.build_sizing(vms, params, prof), [], {})
     buf = io.BytesIO()
     wb.save(buf)
@@ -361,7 +362,7 @@ def test_safety_before_price_when_priced():
     assert best["profile"]["name"] == "2×32C / 512 GB"
 
 
-def test_compact_report_same_template_with_bom_conclusion():
+def test_brief_and_full_share_page_format_and_header():
     from app import report_sizing
     vms = [sizing.VmSpec(name="APP", qty=10, vcpu=8, ram_gb=32, disk_gb=200)]
     prof = [sizing.HostProfile(name="2×16C / 512 GB", sockets=2, cores_per_socket=16, ram_gb=512, unit_price=500e6)]
@@ -371,17 +372,14 @@ def test_compact_report_same_template_with_bom_conclusion():
     # same page format (header text, @page margins) in both
     for html in (brief, full):
         assert "ioBox Solutions · Đề xuất cấu hình máy chủ – CMC" in html and "margin: 18mm 15mm 16mm 15mm" in html
-        assert "Kết luận BOM." in html
-    assert "Báo cáo tư vấn rút gọn" in brief and 'class="cover-page"' not in brief and 'class="brief-head"' in brief
-    assert 'id="sec-scope"' not in brief and 'id="app-glossary"' not in brief and 'id="sec-tco"' in brief
-    assert "Cấu hình đề xuất &amp; BOM cơ bản" in brief or "Cấu hình đề xuất & BOM cơ bản" in brief
-    assert "Phụ lục. Danh sách máy ảo" in brief
-    assert 'class="cover-page"' in full and 'id="sec-scope"' in full
+    # "Kết luận BOM." and the cover page belong to the full report only; the new proposal has no BOM section and no cover page
+    assert "Kết luận BOM." in full and 'class="cover-page"' in full and 'id="sec-scope"' in full
+    assert "Kết luận BOM." not in brief and 'class="cover-page"' not in brief and "Bản đề xuất" in brief
     # numbers in Vietnamese format, no double conversion of money
-    assert "1,000,000,000" not in brief and "1.000.000.000 VND" in brief
-    # toggles still apply to the compact report
-    t = report_sizing.render_sizing_html(vms, p, prof, detail="brief", report_options={"sections": {"tco": False, "glossary": True}})
-    assert 'id="sec-tco"' not in t and 'id="app-glossary"' in t
+    assert "1,000,000,000" not in brief and "1,000,000,000" not in full
+    # the section switches of the customisation panel belong to the full report; the proposal ignores them
+    off = report_sizing.render_sizing_html(vms, p, prof, detail="brief", report_options={"sections": {"tco": False, "glossary": True}})
+    assert off.count('class="sheet"') == brief.count('class="sheet"') and "Giả định chính" in off
 
 
 def test_engine_text_is_vi_vn():
@@ -468,6 +466,17 @@ def test_next_steps_use_tco_years():
     r = sizing.build_sizing(_vms(), params, _profiles())
     step = next(s for s in r["analysis"]["nextSteps"] if s["phase"].startswith("2."))
     assert "TCO 7 năm" in step["what"]
+
+
+def test_next_steps_are_numbered_in_order_with_the_risk_step_second():
+    crit = sizing.build_sizing(_vms(), sizing.SizingParams(redundancy=0), _profiles())["analysis"]
+    assert crit["findingCounts"]["critical"] >= 1
+    phases = [s["phase"] for s in crit["nextSteps"]]
+    assert [x.split(".")[0] for x in phases] == [str(i) for i in range(1, 8)]
+    assert phases[1] == "2. Xử lý rủi ro" and phases[2] == "3. Chốt cấu hình & báo giá"
+    ok = sizing.build_sizing(_vms(), sizing.SizingParams(), _profiles())["analysis"]
+    assert [s["phase"].split(".")[0] for s in ok["nextSteps"]] == [str(i) for i in range(1, 7)]
+    assert ok["findingCounts"]["critical"] == 0
 
 
 def test_no_recommended_mark_when_a_vm_does_not_fit_one_host():

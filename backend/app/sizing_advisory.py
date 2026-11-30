@@ -519,7 +519,7 @@ def findings(demand, params, best, workload, proj, results=None) -> List[Dict[st
         if r is best or not r["hostsTotal"] or r.get("suggested"):
             continue
         tco = r["advisory"]["costs"]["tco"]
-        if best_tco and tco and tco < best_tco * (1 - th.cheaper_alt_pct / 100.0) and r["failure"]["ok"]:
+        if best_tco and tco and tco < best_tco * (1 - th.cheaper_alt_pct / 100.0) and r["failure"]["ok"] and not r["advisory"]["numa"]["noFit"]:
             out.append(_finding("info", "Chi phí", f"Phương án {r['profile']['name']} có TCO thấp hơn {vn_num((1 - tco / best_tco) * 100)}%",
                                 f"Cần {vn_num(r['hostsTotal'])} host (thay vì {vn_num(best['hostsTotal'])}), vẫn đạt dự phòng N+{r['redundancy']}.",
                                 "Chọn phương án này nếu ưu tiên ngân sách hơn số host và không gian tủ rack."))
@@ -720,23 +720,23 @@ def next_steps(demand, params, best, n_findings_crit: int) -> List[Dict[str, str
     pf = platforms.get(params)
     p = best["profile"]
     steps = [
-        {"phase": "1. Thống nhất yêu cầu", "when": "Tuần 1",
+        {"phase": "Thống nhất yêu cầu", "when": "Tuần 1",
          "what": f"Rà soát danh sách {vn_num(demand['vmCount'])} VM và các giả định (tỷ lệ chia sẻ, tăng trưởng {vn_g(params.growth_pct)}%, dự phòng N+{params.redundancy}) với khách hàng."},
-        {"phase": "2. Chốt cấu hình & báo giá", "when": "Tuần 2",
+        {"phase": "Chốt cấu hình & báo giá", "when": "Tuần 2",
          "what": f"Hoàn thiện cấu hình {best['hostsTotal']} host {p['name']}, gửi báo giá gồm phần cứng, license, bảo hành, dịch vụ triển khai và TCO {best['advisory']['costs']['years']} năm."},
-        {"phase": "3. Phê duyệt", "when": "Tuần 3–4", "what": "Khách hàng phê duyệt phương án và ngân sách; báo cáo này dùng làm thuyết minh kỹ thuật."},
-        {"phase": "4. Triển khai", "when": "Sau khi giao thiết bị",
+        {"phase": "Phê duyệt", "when": "Tuần 3–4", "what": "Khách hàng phê duyệt phương án và ngân sách; báo cáo này dùng làm thuyết minh kỹ thuật."},
+        {"phase": "Triển khai", "when": "Sau khi giao thiết bị",
          "what": f"Lắp đặt, cấu hình cụm {pf['label']}: {pf['ha']}, {pf['balancer']} (kèm {pf['anti_affinity']}), {pf['cpu_compat']}, "
                  f"mạng quản lý / {pf['migration']}" + (f" / {pf['hci']}" if params.storage_mode == "local" else " / lưu trữ") + ", mẫu VM chuẩn."},
-        {"phase": "5. Kiểm thử & nghiệm thu", "when": "Trước vận hành chính thức",
+        {"phase": "Kiểm thử & nghiệm thu", "when": "Trước vận hành chính thức",
          "what": f"Kiểm thử chịu lỗi: tắt {max(1, best['redundancy'])} host, xác nhận VM tự khởi động lại và hiệu năng đạt yêu cầu; nghiệm thu."},
-        {"phase": "6. Hỗ trợ vận hành", "when": "30 / 60 / 90 ngày",
+        {"phase": "Hỗ trợ vận hành", "when": "30 / 60 / 90 ngày",
          "what": "Theo dõi hiệu năng, điều chỉnh VM cấp thừa, đánh giá lại năng lực sau 6 tháng."},
     ]
     if n_findings_crit:
-        steps.insert(1, {"phase": "0. Xử lý rủi ro", "when": "Trước khi chốt cấu hình",
+        steps.insert(1, {"phase": "Xử lý rủi ro", "when": "Trước khi chốt cấu hình",
                          "what": f"Điều chỉnh thiết kế để xử lý {n_findings_crit} rủi ro nghiêm trọng tại mục Rủi ro & khuyến nghị."})
-    return steps
+    return [{**x, "phase": f"{i}. {x['phase']}"} for i, x in enumerate(steps, 1)]
 
 
 # ---------------------------------------------------------------------------

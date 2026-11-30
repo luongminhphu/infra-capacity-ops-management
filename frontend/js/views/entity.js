@@ -74,7 +74,7 @@ async function renderEntityView() {
   const typeLabel = { host: 'Host', vm: 'VM', server: 'Máy chủ vật lý', datastore: 'Datastore', ci: 'Đối tượng' }[p.type] || 'Đối tượng';
   mount.innerHTML = `<nav class="en-crumbs" aria-label="Vị trí"><button class="btn btn-ghost btn-sm" type="button" data-en-back aria-label="Quay lại"><i data-lucide="arrow-left"></i><span class="en-back-t">Quay lại</span></button>
       <span><a href="${esc(from.href)}">${esc(from.label)}</a> › ${esc(typeLabel)}</span></nav>` + enVerdict(d) + body
-      + enCiHtml(d.ci, { host: 'hosted_on:in', datastore: 'stored_on:in' }[p.type]);   // the card already lists these VMs in a table
+      + enCiHtml(d.ci, { host: 'hosted_on:in', datastore: 'stored_on:in' }[p.type], enOutageTarget(p, d));   // the card already lists these VMs in a table
   document.querySelectorAll('#mainNav .nav-item').forEach(b => { if (b.dataset.entry === from.entry) { b.setAttribute('aria-current', 'page'); b.classList.add('active'); } });
   const back = mount.querySelector('[data-en-back]');
   if (back) back.onclick = () => { if (history.length > 1) history.back(); else location.hash = from.href; };
@@ -347,7 +347,14 @@ function enImpactText(imp) {
   return `Nếu đối tượng này lỗi: ${parts.join(', ')}${imp.truncated ? ' (đã rút gọn)' : ''}.`;
 }
 
-function enCiHtml(ci, skip) {
+/* Target string of the outage simulator (outage/calc.py::parse_target) for a host / cluster / datastore card; '' for the rest. */
+function enOutageTarget(p, d) {
+  const type = p.type === 'ci' ? { hypervisor_host: 'host', cluster: 'cluster', datastore: 'datastore' }[d.type] : p.type;
+  const vc = p.vc || (d.attrs && d.attrs.vcenterKey) || d.vcenterKey;
+  return ['host', 'cluster', 'datastore'].includes(type) && vc && d.name ? `${type}:${vc}:${d.name}` : '';
+}
+
+function enCiHtml(ci, skip, outageTarget) {
   if (!ci) return '';
   const groups = new Map();
   ci.links.forEach(l => {
@@ -363,7 +370,8 @@ function enCiHtml(ci, skip) {
     return `<div class="sp-dl-item"><dt>${esc(g.label)} (${uiNumber(g.items.length)})</dt><dd><ul class="en-links">${shown}${more}</ul></dd></div>`;
   }).join('');
   const imp = ci.impact;
-  return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Tác động</div>
+  return `<section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Tác động</div>
+        ${outageTarget ? `<div class="panel-toolbar"><a class="btn btn-secondary btn-sm" href="${esc(outLink(outageTarget))}">Mô phỏng sự cố</a></div>` : ''}</div>
       <p>${esc(enImpactText(imp))}</p>
       ${imp.weak ? `<p class="muted-sub">${esc(uiNumber(imp.weak))} đối tượng nối qua liên kết ghép theo tên.</p>` : ''}</section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Liên kết</div>

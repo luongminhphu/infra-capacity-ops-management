@@ -101,7 +101,8 @@ function renderBackupHead() {
       <div class="panel-toolbar">
         ${uiIsAdmin() && st.server !== 'all' ? `<button class="btn btn-secondary btn-sm" id="bkSync" type="button"><i data-lucide="refresh-cw"></i>Đồng bộ ${esc(st.server)}</button>` : ''}
         <button class="btn btn-secondary btn-sm" id="bkXlsx" type="button"><i data-lucide="sheet"></i>Xuất Excel</button>
-        <button class="btn btn-primary btn-sm" id="bkPdf" type="button"><i data-lucide="file-text"></i>Báo cáo PDF</button>
+        <button class="btn btn-secondary btn-sm" id="bkPdfTech" type="button"><i data-lucide="file-text"></i>PDF Kỹ thuật</button>
+        <button class="btn btn-primary btn-sm" id="bkPdf" type="button"><i data-lucide="file-text"></i>PDF Điều hành</button>
       </div>
     </div>
     <p class="logo-upload-hint hidden" id="bkStatus" role="status" aria-live="polite"></p>`;
@@ -134,9 +135,9 @@ function bindBackupHead() {
         renderBackupView();
       } catch (err) { bkSetStatus(`Đồng bộ thất bại: ${err.message}`, true); }
       finally { btn.disabled = false; btn.innerHTML = orig; refreshIcons(); }
-    } else if (btn.id === 'bkPdf' || btn.id === 'bkXlsx') {
-      const orig = btn.innerHTML; btn.disabled = true; btn.textContent = btn.id === 'bkPdf' ? 'Đang tạo PDF...' : 'Đang tạo Excel...';
-      try { await (btn.id === 'bkPdf' ? api.bkReportPdf(st.server, st.days) : api.bkReportXlsx(st.server, st.days)); }
+    } else if (btn.id === 'bkPdf' || btn.id === 'bkPdfTech' || btn.id === 'bkXlsx') {
+      const orig = btn.innerHTML; btn.disabled = true; btn.textContent = btn.id !== 'bkXlsx' ? 'Đang tạo PDF...' : 'Đang tạo Excel...';
+      try { await (btn.id !== 'bkXlsx' ? api.bkReportPdf(st.server, st.days, !!uiPref('bk.appendix', true), btn.id === 'bkPdfTech' ? 'technical' : 'executive') : api.bkReportXlsx(st.server, st.days)); }
       catch (err) { bkSetStatus(`Không xuất được báo cáo: ${err.message}`, true); }
       finally { btn.disabled = false; btn.innerHTML = orig; refreshIcons(); }
     }

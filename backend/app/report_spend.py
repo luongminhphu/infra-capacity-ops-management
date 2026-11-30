@@ -38,11 +38,11 @@ def _pill(text: str, cls: str) -> str:
     return _status_mark({"text": text, "cls": cls})
 
 
-def _table(head: List[str], rows: List[List[str]], num_cols=()) -> str:
+def _table(head: List[str], rows: List[List[str]], num_cols=(), td_style: str = "") -> str:
     if not rows:
         return '<div class="small-note">Không có dòng nào theo bộ lọc.</div>'
     ths = "".join(f'<th{" class=\"num\"" if i in num_cols else ""}>{esc(h)}</th>' for i, h in enumerate(head))  # headers are text
-    trs = "".join("<tr>" + "".join(f'<td{" class=\"num\"" if i in num_cols else ""}>{c}</td>' for i, c in enumerate(r)) + "</tr>"
+    trs = "".join("<tr>" + "".join(f'<td{" class=\"num\"" if i in num_cols else ""}{f" style=\"{td_style}\"" if td_style else ""}>{c}</td>' for i, c in enumerate(r)) + "</tr>"
                   for r in rows)
     return f"<table><thead><tr>{ths}</tr></thead><tbody>{trs}</tbody></table>"
 
@@ -85,7 +85,7 @@ def _years(r: Dict[str, Any]) -> str:
     chart = svg_bar_chart([f"FY {y['fiscalYear']}" for y in ys], [
         {"name": "Opex", "color": COLORS["primary"], "values": [_millions(y["opex"]) for y in ys]},
         {"name": "Capex", "color": COLORS["accent"], "values": [_millions(y["capex"]) for y in ys]},
-    ], width=330, height=170, unit="")
+    ], width=690, height=230, unit="")
     rows = [[f"FY {y['fiscalYear']}", esc(money_vn(y["opex"])), esc(money_vn(y["capex"])), f"<b>{esc(money_vn(y['total']))}</b>"]
             for y in ys]
     rows.append(["<b>Tổng</b>", esc(money_vn(r["totals"]["opex"])), esc(money_vn(r["totals"]["capex"])),
@@ -95,7 +95,7 @@ def _years(r: Dict[str, Any]) -> str:
     return f"""
   <div class="section">
     <div class="section-title">1. Ngân sách theo năm tài chính</div>
-    <div class="two-col"><div>{chart}{legend}</div><div>{_table(["Năm", "Opex", "Capex", "Tổng"], rows, (1, 2, 3))}</div></div>
+    {chart}{legend}{_table(["Năm", "Opex", "Capex", "Tổng"], rows, (1, 2, 3))}
   </div>"""
 
 
