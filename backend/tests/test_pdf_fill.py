@@ -21,6 +21,30 @@ MARGINS = {"sizing-pdf": (18, 16), "outage-pdf": (18, 14)}
 PENDING = set()
 
 
+def _batched_review(c):
+    """A batched review period with 2 batches (3 owned demo systems) and VMs left over; returns the parent id."""
+    import datetime as dt
+    from app.cmdb.models import Ci
+    from app.database import SessionLocal
+    from app.owners.models import System, SystemMember
+    with SessionLocal() as db:
+        vms = [x.id for x in db.query(Ci).filter(Ci.type == "vm", Ci.status == "active").order_by(Ci.id).limit(60)]
+        for n in range(3):
+            sy = System(code=f"SYS-9{n:03d}", name=f"Fill {n}", name_norm=f"fill {n}", owner_email=f"fill{n % 2}@corp.example")
+            db.add(sy)
+            db.flush()
+            for ci in vms[n * 8:n * 8 + 8]:
+                db.query(SystemMember).filter_by(ci_id=ci).delete()
+                db.add(SystemMember(ci_id=ci, system_id=sy.id, source="manual"))
+        db.commit()
+        ids = [x.id for x in db.query(System).filter(System.code.like("SYS-9%")).order_by(System.code)]
+    pid = c.post("/api/reviews", json={"periodLabel": "2099-H1", "batched": True, "dryRun": True}).json()["id"]
+    for sel, days in ((ids[:2], 10), (ids[2:], 20)):
+        r = c.post(f"/api/reviews/{pid}/batches", json={"systemIds": sel, "due": (dt.date.today() + dt.timedelta(days=days)).isoformat()})
+        assert r.status_code == 200, r.text
+    return pid
+
+
 def _generate(out):
     """Subprocess body: write pdf/<id>[-<variant>].pdf + errors.json under `out`."""
     work = tempfile.mkdtemp(prefix="ico-fill-")
@@ -70,7 +94,7 @@ def _generate(out):
         sz = {"vms": sizing.TEMPLATE_ROWS, "profiles": sizing.DEFAULT_PROFILES}
         variants = {"capacity-pdf": [("executive", {"view": "executive"}), ("technical", {"view": "technical"}), ("planning", {"view": "planning"})],
                     "outage-pdf": [("", {"t": targets})], "monthly-pdf": [("", {"month": month})], "incidents-pdf": [("", {"month": month})],
-                    "evidence-pdf": [("", {"period": "2026"})],
+                    "review-pdf": [("", {})], "evidence-pdf": [("", {"period": "2026"})],
                     "sizing-pdf": [("full", {**sz, "detail": "full"}), ("brief", {**sz, "detail": "brief"})]}
         os.makedirs(f"{out}/pdf", exist_ok=True)
         for e in (x for x in exports.EXPORTS if x["format"] == "pdf"):
@@ -85,6 +109,23 @@ def _generate(out):
                     open(f"{out}/pdf/{name}.pdf", "wb").write(r.content)
                 except Exception as ex:  # noqa: BLE001
                     errors[name] = repr(ex)[:300]
+        # last, so it adds systems / batches to the demo data only after every other report was measured on the original data
+        review_pdf = next(e for e in exports.EXPORTS if e["id"] == "review-pdf")
+        pid = _batched_review(c)
+        for variant in ("batched", "batched-closed"):
+            if variant == "batched-closed":       # every batch closed, then the parent: a "/x" child holds the VMs no batch took
+                from app.database import SessionLocal
+                from app.owners.models import ReviewCampaign
+                with SessionLocal() as db:
+                    db.query(ReviewCampaign).filter(ReviewCampaign.parent_id == pid).update({"status": "closed"})
+                    db.commit()
+                assert c.post(f"/api/reviews/{pid}/close").status_code == 200
+            try:
+                r = c.get(review_pdf["path"].replace("{id}", str(pid)))
+                assert r.status_code == 200 and r.content.startswith(b"%PDF"), f"{r.status_code} {r.text[:150]}"
+                open(f"{out}/pdf/review-pdf-{variant}.pdf", "wb").write(r.content)
+            except Exception as ex:  # noqa: BLE001
+                errors[f"review-pdf-{variant}"] = repr(ex)[:300]
     json.dump(errors, open(f"{out}/errors.json", "w"), ensure_ascii=False)
 
 

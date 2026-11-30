@@ -10,16 +10,17 @@ part; subject and addresses go through mailer.header (no CR/LF); addresses come 
 import datetime as dt
 import html
 import io
+import json
 import re
 import zipfile
 from email.message import EmailMessage
 from email.utils import formataddr
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
-from ..models import User
+from ..models import AuditLog, User
 from ..shared import mailer
 from . import inventory, review
 from .models import OwnerMailTemplate
@@ -155,10 +156,10 @@ def clean_period(period: Optional[str], due: Optional[str], today: Optional[dt.d
     return p, d
 
 
-def owners(db: Session, osc=None, owner: Optional[str] = None) -> Dict[str, Any]:
+def owners(db: Session, osc=None, owner: Optional[str] = None, systems: Optional[Sequence[str]] = None) -> Dict[str, Any]:
     """Systems of the scope grouped by owner e-mail: {"owners": [{email, name, cc, systems, vms, totals}], "noOwner": [...]}.
-    owner: only that owner's group (preview / one draft)."""
-    inv = inventory.build(db, osc, include_unowned=False, owner=owner)
+    owner: only that owner's group (preview / one draft); systems (codes): only those systems."""
+    inv = inventory.build(db, osc, include_unowned=False, owner=owner, systems=systems)
     groups: Dict[str, Dict[str, Any]] = {}
     no_owner = []
     for s in inv["systems"]:
@@ -180,9 +181,31 @@ def owners(db: Session, osc=None, owner: Optional[str] = None) -> Dict[str, Any]
             "backupMonitored": inv["backupMonitored"], "scope": inv["scope"]}
 
 
-def summary(o: Dict[str, Any]) -> Dict[str, Any]:
+DRAFT_ACTION = "owners.mail_drafts.download"
+
+
+def drafted_at(db: Session, period: str, now: Optional[dt.datetime] = None) -> Dict[str, str]:
+    """{system code: ISO time of the latest draft of this period}, from the audit log (200 days, newest 2.000 rows)."""
+    since = (now or dt.datetime.utcnow()) - dt.timedelta(days=200)
+    out: Dict[str, str] = {}
+    for at, detail in (db.query(AuditLog.at, AuditLog.detail).filter(AuditLog.action == DRAFT_ACTION, AuditLog.at >= since)
+                       .order_by(AuditLog.at.desc(), AuditLog.id.desc()).limit(2000)):
+        try:
+            d = json.loads(detail or "{}")
+        except ValueError:
+            continue
+        if not isinstance(d, dict) or d.get("period") != period or "owner" not in d or not isinstance(d.get("systems"), list):
+            continue
+        for code in d["systems"]:
+            out.setdefault(code, at.isoformat() + "Z")
+    return out
+
+
+def summary(o: Dict[str, Any], drafted: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+    drafted = drafted or {}
     return {"email": o["email"], "name": o["name"], "cc": o["cc"], "vmCount": o["totals"]["vms"],
-            "systems": [{"code": s["code"], "name": s["name"], "vms": s["totals"]["vms"]} for s in o["systems"]]}
+            "systems": [{"code": s["code"], "name": s["name"], "vms": s["totals"]["vms"], "draftedAt": drafted.get(s["code"])}
+                        for s in o["systems"]]}
 
 
 # ---------------------------------------------------------------- render
@@ -299,7 +322,8 @@ def smtp_from(db: Session):
         return None
 
 
-def eml(o: Dict[str, Any], mail: Tuple[str, str, str], period: str, attach: bool, smtp=None) -> Tuple[str, bytes]:
+def eml(o: Dict[str, Any], mail: Tuple[str, str, str], period: str, attach: bool, smtp=None, partial: bool = False) -> Tuple[str, bytes]:
+    """partial: a chosen subset of the owner's systems — the file name carries the first code so two drafts differ."""
     subject, text, body = mail
     msg = EmailMessage()
     if smtp and smtp.from_addr:
@@ -318,7 +342,10 @@ def eml(o: Dict[str, Any], mail: Tuple[str, str, str], period: str, attach: bool
         msg.add_attachment(build_xlsx(d, f"VM cần rà soát — kỳ {period}"), maintype="application",
                            subtype="vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                            filename=f"ra-soat-{_slug(period)}-{_slug(o['email'].split('@')[0])}.xlsx")
-    return f"ra-soat-{_slug(period)}-{_slug(o['email'].split('@')[0])}.eml", bytes(msg)
+    extra = ""
+    if partial and o["systems"]:
+        extra = "-" + _slug(o["systems"][0]["code"]) + (f"_va_{len(o['systems']) - 1}" if len(o["systems"]) > 1 else "")
+    return f"ra-soat-{_slug(period)}-{_slug(o['email'].split('@')[0])}{extra}.eml", bytes(msg)
 
 
 def zip_all(items: List[Tuple[str, bytes]]) -> bytes:

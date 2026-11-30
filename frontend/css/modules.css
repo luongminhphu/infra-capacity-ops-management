@@ -497,6 +497,8 @@
 .os-mail-fields .btn{font-family:var(--font-mono);font-size:var(--fs-caption);}
 .os-mail-table td{vertical-align:top;}
 .os-mail-intro{margin:0 0 var(--space-3);}
+.os-mail-sys{display:flex;flex-direction:column;gap:var(--space-1);margin-bottom:var(--space-2);}
+.os-mail-sys .infra-check{flex-wrap:wrap;}
 @media (max-width:600px){
   .os-mail-table thead{display:none;}
   .os-mail-table tr{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--border-subtle);padding:var(--space-1) 0;}
@@ -1104,3 +1106,9 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
   .out-flow{grid-template-columns:minmax(0,1fr);}
   .out-arrow{justify-content:center;transform:rotate(90deg);}
 }
+
+/* Cài đặt → Rà soát owner theo đợt: đợt lồng dưới kỳ mẹ, khung chọn hệ thống cho đợt */
+.rv-child td:first-child{padding-left:var(--space-5);}
+.rv-pick{max-height:18rem;overflow-y:auto;}
+.rv-pick tr.is-used td{color:var(--text-secondary);}
+.rv-pick .dc-pick{width:36px;padding-right:0;}

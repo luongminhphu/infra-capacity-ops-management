@@ -842,7 +842,10 @@ Thẻ đối tượng (Ctrl + K → chọn một kết quả) đọc từ sổ C
   - Hệ thống chưa có owner được liệt kê riêng và không có email.
   - Nhập *Kỳ rà soát* (mặc định kỳ hiện tại, vd `2026-H2`) và *Hạn phản hồi* (mặc định sau 14 ngày).
   - **Xem** để xem trước email (đến, CC, tiêu đề, nội dung).
-  - **.eml** tải bản nháp của một owner; **Tải tất cả (.zip)** tải bản nháp của mọi owner.
+  - Chọn một owner thì hiện danh sách hệ thống của owner đó với ô tick (mặc định chọn hết). Mỗi lần xem / tải là một email chỉ gồm các hệ thống đang tick:
+    số hệ thống, số VM, bảng VM, file Excel và CC (backup) đều tính trên tập đã chọn. Hệ thống đã tạo nháp trong kỳ này có nhãn *Đã tạo nháp dd/mm*;
+    nút *Chọn hệ thống chưa tạo nháp* để làm đợt tiếp theo. Chọn một phần thì tên file có thêm mã hệ thống đầu tiên.
+  - **.eml** tải bản nháp của một owner; **Tải tất cả (.zip)** tải bản nháp của mọi owner (luôn đủ hệ thống).
   - File .eml có `X-Unsent: 1`: Outlook mở thành thư mới để xem lại rồi bấm Gửi. **ICO không tự gửi.**
   - Tuỳ chọn đính kèm Excel danh sách VM của owner.
   - Mỗi lần tải được ghi nhật ký.
@@ -985,6 +988,18 @@ Mỗi kỳ (mặc định 6 tháng) ICO lập danh sách **mọi VM có owner** 
   trùng (kể cả bấm gửi cùng lúc với vòng đồng bộ). Lỗi SMTP được ghi lại và gửi lại ở vòng sau (tối đa 5 lần); chưa cấu hình SMTP
   thì email chờ, không mất lượt. Dùng máy chủ SMTP ở Cài đặt → Chi phí & nhắc hạn.
 - Log vòng poll có `review_opened`, `review_sent`, `review_failed`, `review_waiting`.
+- **Kỳ theo đợt**: thay vì một email gom mọi hệ thống của owner, người lập chọn hệ thống cho từng đợt. Bật ô *Gửi theo đợt* khi
+  mở kỳ (mặc định theo `REVIEW_BATCHED`, tắt; kỳ tự mở cũng theo biến này). Kỳ theo đợt là **kỳ mẹ**: không có VM, không gửi
+  email; tên kỳ tối đa 12 ký tự và không chứa “/”.
+  - **Tạo đợt** (khung *Tạo đợt* của kỳ mẹ đang mở): lọc theo owner, tick hệ thống (hệ thống đã thuộc đợt khác bị mờ, ghi *Đợt n*),
+    chọn hạn rồi bấm *Tạo đợt*. Hạn phải từ **8 đến 120 ngày** kể từ hôm nay (tránh email mở và nhắc đến cùng lúc). Mỗi đợt là một
+    kỳ con `<kỳ>/<n>` với dữ liệu VM, owner, tín hiệu chốt **lúc tạo đợt**, email, nhắc −7 / −2, leo thang và cổng Owner như kỳ thường.
+  - **Gửi**: đợt theo chế độ chạy thử của kỳ mẹ — hiện *Chưa gửi* và nút *Gửi* riêng từng đợt; *Xem email* mở đợt để xem trước.
+  - **Đóng kỳ**: chỉ khi mọi đợt đã đóng; VM chưa vào đợt được ghi nhận vào mục *Chưa vào đợt: N hệ thống, M VM* (không gửi, không
+    tính vào tỷ lệ phản hồi, không ai quyết định thay được) kèm *K VM mới của hệ thống đã có đợt* (VM thêm vào hệ thống sau khi
+    đợt được tạo; sẽ nằm ở mục này khi đóng kỳ). Tỷ lệ phản hồi của kỳ mẹ chỉ tính các đợt **đã gửi** email; đợt còn chạy thử hiện
+    *Chưa gửi*. Kết quả, PDF, Excel của kỳ mẹ gộp các đợt.
+  - **Không rollback** về bản cũ khi còn kỳ theo đợt đang mở (bản cũ không hiểu kỳ mẹ / kỳ con).
 
 ### Rà soát owner — xác nhận, nhắc, leo thang, kết quả (ICO v2 G3b)
 

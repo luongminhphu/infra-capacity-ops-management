@@ -204,7 +204,8 @@ def a59(c: Ctx) -> Dict[str, Any]:
     from .. import excel_review, report_review
     from ..owners import review
     from ..owners.models import ReviewCampaign
-    camps = (c.db.query(ReviewCampaign).filter(ReviewCampaign.opened_at >= _utc(c.start), ReviewCampaign.opened_at < _utc(c.end))
+    camps = (c.db.query(ReviewCampaign).filter(ReviewCampaign.parent_id.is_(None),
+                    ReviewCampaign.opened_at >= _utc(c.start), ReviewCampaign.opened_at < _utc(c.end))
              .order_by(ReviewCampaign.opened_at).all())
     files: List[File] = []
     for camp in camps:

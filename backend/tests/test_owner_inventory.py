@@ -127,7 +127,8 @@ def test_mail_drafts_group_by_owner_preview_and_eml(app_, admin, vms):  # noqa: 
     s = SessionLocal()
     logs = [json.loads(x.detail) for x in s.query(AuditLog).filter(AuditLog.action == "owners.mail_drafts.download")]
     s.close()
-    assert {"owners": 1, "period": "2027-H1"} in logs
+    assert {"owners": 1, "period": "2027-H1", "owner": "lead.cb@corp.example", "systems": [a["code"], b["code"]]} in logs
+    assert {"owners": 1, "period": "2027-H1", "owner": None, "systems": [a["code"], b["code"]]} in logs      # zip of everyone
 
 
 def test_render_escapes_values_and_unknown_braces():
@@ -170,3 +171,43 @@ def test_mail_and_excel_show_cluster_ip_and_guest_hostname():
     head = rows[3]
     assert head[3:8] == ["VM", "Hostname (trong máy ảo)", "vCenter", "Cluster", "IP"]
     assert rows[4][3:8] == ["1CEK-APP-TX01", "ektx01.hsc.local", "prod", "PROD-CL01", "10.70.1.21"]
+
+
+def test_mail_draft_selected_systems(app_, admin, vms):  # noqa: F811
+    a, b, c = _setup(admin, vms)
+    d = _sys(admin, name="Kho", deputyEmail="bk.kho@corp.example", deputyName="Kho BK").json()      # 3rd system of the same owner
+    admin.post(f"/api/systems/{d['id']}/members", json={"ciIds": [vms["own-db-01"]]})
+    other = _sys(admin, name="Khác", ownerEmail="x@corp.example").json()
+    q = "period=2027-H1&due=2027-01-26&owner=lead.cb@corp.example"
+    base = admin.get(f"/api/systems/mail-drafts/download?{q}")
+    full = admin.get(f"/api/systems/mail-drafts/download?{q}&systems={a['code']},{b['code']},{d['code']}")
+    pm = lambda r: email.message_from_bytes(r.content, policy=policy.default)               # noqa: E731
+    assert (pm(base)["Subject"], pm(base)["Cc"]) == (pm(full)["Subject"], pm(full)["Cc"])      # every system = old behaviour
+    assert pm(base).get_body(("plain",)).get_content() == pm(full).get_body(("plain",)).get_content()
+
+    r = admin.get(f"/api/systems/mail-drafts/download?{q}&systems={d['code']}")
+    assert r.status_code == 200 and f"-{d['code'].lower()}.eml" in r.headers["content-disposition"]
+    msg = pm(r)
+    assert msg["To"] == "lead.cb@corp.example" and msg["Cc"] == "bk.kho@corp.example"
+    assert "1 hệ thống, 1 VM" in msg["Subject"]
+    assert "own-db-01" in msg.get_body(("plain",)).get_content() and "own-app-01" not in msg.get_body(("plain",)).get_content()
+    att = next(msg.iter_attachments())
+    wb = load_workbook(io.BytesIO(att.get_content()))
+    assert [row[3].value for row in wb["VM theo hệ thống"].iter_rows()][-1:] == ["own-db-01"]
+    two = admin.get(f"/api/systems/mail-drafts/download?{q}&systems={a['code']},{b['code']}")
+    assert "_va_1" in two.headers["content-disposition"] and pm(two)["Cc"] == "bk.cb@corp.example"
+    p = admin.get(f"/api/systems/mail-drafts/preview?{q}&systems={a['code']}").json()
+    assert "1 hệ thống, 2 VM" in p["subject"] and p["cc"] == ["bk.cb@corp.example"]
+
+    for bad in ("SYS-9999", other["code"], f"{a['code']},{other['code']}"):
+        assert admin.get(f"/api/systems/mail-drafts/download?{q}&systems={bad}").status_code == 400
+        assert admin.get(f"/api/systems/mail-drafts/preview?{q}&systems={bad}").status_code == 400
+
+    owner = next(o for o in admin.get("/api/systems/mail-drafts?period=2027-H1").json()["owners"] if o["email"] == "lead.cb@corp.example")
+    marks = {x["code"]: x["draftedAt"] for x in owner["systems"]}
+    assert marks[d["code"]] and marks[a["code"]] and marks[b["code"]]                           # base + full + partial downloads
+    assert admin.get("/api/systems/mail-drafts?period=2027-H2").json()["owners"][0]["systems"][0]["draftedAt"] is None   # other period
+    admin.get(f"/api/systems/mail-drafts/download?owner=x@corp.example&period=2028-H1&systems={other['code']}")
+    again = admin.get("/api/systems/mail-drafts?period=2028-H1").json()["owners"]
+    assert {x["code"]: x["draftedAt"] is not None for o in again for x in o["systems"]} == \
+        {a["code"]: False, b["code"]: False, d["code"]: False, other["code"]: True}

@@ -16,7 +16,7 @@ import logging
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import update
+from sqlalchemy import and_, case, func, not_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -125,38 +125,79 @@ def signals_for(v: Optional[dict], backup: Optional[str], snap_days: Optional[fl
 
 
 # ---------------------------------------------------------------- open
-def open_campaign(db: Session, label: Optional[str] = None, due_days: Optional[int] = None, dry_run: Optional[bool] = None,
-                  by: str = "system", now: Optional[dt.datetime] = None) -> ReviewCampaign:
-    """Build the campaign, its items and the "open" e-mails in ONE transaction (commits). Raises Exists."""
+class Conflict(ValueError):
+    """A state that does not allow the action (HTTP 409); the message is Vietnamese and safe to show."""
+
+
+def campaign_ids(db: Session, c: ReviewCampaign) -> List[int]:
+    """Campaigns whose items belong to `c`: a batched parent → its children, any other → itself."""
+    if not c.batched:
+        return [c.id]
+    return [i for (i,) in db.query(ReviewCampaign.id).filter(ReviewCampaign.parent_id == c.id).order_by(ReviewCampaign.id)]
+
+
+def leftover_clause():
+    """SQL form of is_leftover (the one definition of "/x": every query that must skip it uses this or not_leftover)."""
+    return and_(ReviewCampaign.parent_id.isnot(None), ReviewCampaign.period_label.like("%/x"))
+
+
+def not_leftover():
+    return not_(leftover_clause())
+
+
+def is_leftover(c: ReviewCampaign) -> bool:
+    """The closed child "<label>/x" that close_parent() fills with the VMs no batch took (no e-mail, never shown to owners)."""
+    return c.parent_id is not None and c.period_label.endswith("/x")
+
+
+def sent_campaign_ids(db: Session, ids: List[int]) -> set:
+    """Campaigns whose "open" e-mails left the preview state (sent or queued): a dry-run batch is not "sent"."""
+    if not ids:
+        return set()
+    return {i for (i,) in db.query(ReviewNotice.campaign_id).filter(ReviewNotice.campaign_id.in_(ids), ReviewNotice.kind == "open",
+                                                                   ReviewNotice.status != "preview").distinct()}
+
+
+def response_stats(db: Session, ids: List[int]) -> Dict[int, Tuple[int, int]]:
+    """campaign id → (VMs with an owner, of them decided) in one GROUP BY."""
+    if not ids:
+        return {}
+    owned = ReviewItem.owner_email.isnot(None)
+    return {cid: (o, d) for cid, o, d in db.query(ReviewItem.campaign_id, func.count(case((owned, 1))),
+                                                  func.count(case((and_(owned, ReviewItem.decision.isnot(None)), 1))))
+            .filter(ReviewItem.campaign_id.in_(ids)).group_by(ReviewItem.campaign_id)}
+
+
+def _prev_decisions(db: Session, before: dt.datetime) -> Dict[int, Optional[str]]:
+    """ci_id → decision in the root campaign opened just before `before` (children included; siblings are never "previous")."""
+    prev = db.query(ReviewCampaign).filter(ReviewCampaign.opened_at < before, ReviewCampaign.parent_id.is_(None)) \
+        .order_by(ReviewCampaign.opened_at.desc()).first()
+    if not prev:
+        return {}
+    return dict(db.query(ReviewItem.ci_id, ReviewItem.decision).filter(ReviewItem.campaign_id.in_(campaign_ids(db, prev))))
+
+
+def _build_items(db: Session, c: ReviewCampaign, today: dt.date, due: dt.date, before: dt.datetime,
+                 ci_ids: Optional[set] = None, exclude: Optional[set] = None) -> List[dict]:
+    """Insert the items of `c` (active VMs; only `ci_ids` when given, never `exclude`), data read now. Returns the rows."""
     from .. import data_access
+    from ..cmdb.models import CiKey
     s = get_settings()
-    now = now or dt.datetime.utcnow()
-    today = today_vn(now)
-    label = (label or period_label(today))[:16]
-    if db.query(ReviewCampaign.id).filter(ReviewCampaign.period_label == label).first():
-        raise Exists(f"Kỳ {label} đã được mở.")
-    if dry_run is None:      # the very first campaign is always a dry run (preview before anything is e-mailed)
-        dry_run = True if not db.query(ReviewCampaign.id).first() else bool(s.review_dry_run)
-    due = today + dt.timedelta(days=max(1, int(due_days if due_days is not None else s.review_due_days)))
-    prev = db.query(ReviewCampaign).filter(ReviewCampaign.opened_at < now).order_by(ReviewCampaign.opened_at.desc()).first()
-    last = {cid: d for cid, d in db.query(ReviewItem.ci_id, ReviewItem.decision).filter(ReviewItem.campaign_id == prev.id)} if prev else {}
-    c = ReviewCampaign(period_label=label, opened_at=now, opened_by=by, due_at=due, status="open", dry_run=dry_run)
-    db.add(c)
-    try:
-        db.flush()
-    except IntegrityError:
-        db.rollback()
-        raise Exists(f"Kỳ {label} đã được mở.") from None
+    last = _prev_decisions(db, before)
     idle = int(data_access.get_effective_policy(db, s).idle_days)
     snap_limit = int(s.review_snapshot_days)
     by_name, by_uuid = _vm_rows(db)
     backup, snaps = _backup_states(db), _snapshot_days(db, today)
     members = {m.ci_id: sys_ for m, sys_ in db.query(SystemMember, System).join(System, System.id == SystemMember.system_id)
                .filter(System.status == "active")}
-    from ..cmdb.models import CiKey
     uuids = dict(db.query(CiKey.ci_id, CiKey.value_norm).filter(CiKey.kind == "instance_uuid"))
+    q = db.query(Ci).filter(Ci.type == "vm", Ci.status == "active")
+    if ci_ids is not None:
+        q = q.filter(Ci.id.in_(ci_ids))
     rows = []
-    for ci in db.query(Ci).filter(Ci.type == "vm", Ci.status == "active").order_by(Ci.name, Ci.id):
+    for ci in q.order_by(Ci.name, Ci.id):
+        if exclude and ci.id in exclude:
+            continue
         a = json.loads(ci.attrs or "{}")
         vc = a.get("vcenterKey") or ""
         v = by_uuid.get((vc, (uuids.get(ci.id) or "").lower())) or by_name.get((vc, ci.name.lower()))
@@ -171,16 +212,148 @@ def open_campaign(db: Session, label: Optional[str] = None, due_days: Optional[i
     if rows:
         db.bulk_insert_mappings(ReviewItem, rows)
     c.item_count = len(rows)
+    return rows
+
+
+def _open_notices(db: Session, c: ReviewCampaign, rows: List[dict], now: dt.datetime) -> int:
+    """One "open" e-mail per owner of `rows`; returns the number of owners."""
     by_owner: Dict[str, List[dict]] = {}
     for r in rows:
         if r["owner_email"]:
             by_owner.setdefault(r["owner_email"], []).append(r)
     for email, items in sorted(by_owner.items()):
         subject, text, body = build_open_email(c, items)
-        db.add(ReviewNotice(campaign_id=c.id, recipient=email, kind="open", status="preview" if dry_run else "pending",
+        db.add(ReviewNotice(campaign_id=c.id, recipient=email, kind="open", status="preview" if c.dry_run else "pending",
                             subject=subject[:255], body_text=text, body_html=body, vm_count=len(items), created_at=now))
+    return len(by_owner)
+
+
+def open_campaign(db: Session, label: Optional[str] = None, due_days: Optional[int] = None, dry_run: Optional[bool] = None,
+                  by: str = "system", now: Optional[dt.datetime] = None, batched: Optional[bool] = None) -> ReviewCampaign:
+    """Build the campaign, its items and the "open" e-mails in ONE transaction (commits). Raises Exists.
+    batched (None = REVIEW_BATCHED): a parent without items / e-mails; the items come with create_batch()."""
+    s = get_settings()
+    now = now or dt.datetime.utcnow()
+    today = today_vn(now)
+    batched = bool(s.review_batched if batched is None else batched)
+    label = (label or period_label(today))[:16]
+    if "/" in label or (batched and len(label) > MAX_BATCHED_LABEL):
+        raise Invalid(f"Tên kỳ không được chứa “/”{f' và tối đa {MAX_BATCHED_LABEL} ký tự khi gửi theo đợt' if batched else ''}.")
+    if db.query(ReviewCampaign.id).filter(ReviewCampaign.period_label == label).first():
+        raise Exists(f"Kỳ {label} đã được mở.")
+    if dry_run is None:      # the very first campaign is always a dry run (preview before anything is e-mailed)
+        dry_run = True if not db.query(ReviewCampaign.id).first() else bool(s.review_dry_run)
+    due = today + dt.timedelta(days=max(1, int(due_days if due_days is not None else s.review_due_days)))
+    c = ReviewCampaign(period_label=label, opened_at=now, opened_by=by, due_at=due, status="open", dry_run=dry_run, batched=batched)
+    db.add(c)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise Exists(f"Kỳ {label} đã được mở.") from None
+    rows = [] if batched else _build_items(db, c, today, due, now)
+    owners = 0 if batched else _open_notices(db, c, rows, now)
     db.add(AuditLog(username=by, action="owners.review.open",
-                    detail=json.dumps({"period": label, "items": len(rows), "owners": len(by_owner), "dryRun": dry_run})))
+                    detail=json.dumps({"period": label, "items": len(rows), "owners": owners, "dryRun": dry_run, "batched": batched})))
+    db.commit()
+    return c
+
+
+# ---------------------------------------------------------------- batches (child campaigns of a batched parent)
+MAX_BATCHED_LABEL = 12          # "<label>/<n>" must fit period_label String(16) with n ≤ 99
+MIN_BATCH_DAYS, MAX_BATCH_DAYS = 8, 120
+
+
+def _lock(db: Session, c: ReviewCampaign) -> ReviewCampaign:
+    """Re-read the parent under a row lock (no-op on SQLite) so close / create_batch see each other's status."""
+    return db.query(ReviewCampaign).filter(ReviewCampaign.id == c.id).with_for_update().populate_existing().one()
+
+
+def _next_batch_no(db: Session, parent: ReviewCampaign) -> int:
+    nos = [int(x.rsplit("/", 1)[1]) for (x,) in db.query(ReviewCampaign.period_label).filter(ReviewCampaign.parent_id == parent.id)
+           if x.rsplit("/", 1)[1].isdigit()]
+    return max(nos, default=0) + 1
+
+
+def create_batch(db: Session, parent: ReviewCampaign, system_ids: List[int], due: dt.date, by: str,
+                 now: Optional[dt.datetime] = None) -> ReviewCampaign:
+    """A batch = a child campaign with the VMs of the chosen systems, data read now (owner = systems.owner_email now).
+    Raises Conflict (409) / Invalid (400)."""
+    now = now or dt.datetime.utcnow()
+    today = today_vn(now)
+    parent = _lock(db, parent)
+    if not parent.batched or parent.status != "open":
+        db.rollback()
+        raise Conflict("Chỉ tạo đợt trong kỳ theo đợt đang mở.")
+    if not today + dt.timedelta(days=MIN_BATCH_DAYS) <= due <= today + dt.timedelta(days=MAX_BATCH_DAYS):
+        raise Invalid(f"Hạn của đợt phải từ {MIN_BATCH_DAYS} đến {MAX_BATCH_DAYS} ngày kể từ hôm nay.")
+    ids = sorted(set(system_ids))
+    if not ids:
+        raise Invalid("Chưa chọn hệ thống nào.")
+    systems = {x.id: x for x in db.query(System).filter(System.id.in_(ids))}
+    vm_ci = {}      # system id → active VM CI ids
+    for sid, cid in (db.query(SystemMember.system_id, Ci.id).join(Ci, Ci.id == SystemMember.ci_id)
+                     .filter(SystemMember.system_id.in_(ids), Ci.type == "vm", Ci.status == "active")):
+        vm_ci.setdefault(sid, set()).add(cid)
+    for sid in ids:
+        sys_ = systems.get(sid)
+        if sys_ is None or sys_.status != "active" or not sys_.owner_email or not vm_ci.get(sid):
+            raise Invalid(f"Hệ thống #{sid} không chọn được (không hoạt động, chưa có owner hoặc không có VM).")
+    n = _next_batch_no(db, parent)
+    if n > 99:
+        raise Conflict("Một kỳ chỉ có tối đa 99 đợt.")
+    child = ReviewCampaign(period_label=f"{parent.period_label}/{n}", opened_at=now, opened_by=by, due_at=due, status="open",
+                           dry_run=parent.dry_run, batched=False, parent_id=parent.id)
+    db.add(child)
+    try:
+        db.flush()          # UNIQUE period_label settles a race between two admins BEFORE the used systems are read
+    except IntegrityError:
+        db.rollback()
+        raise Conflict("Đợt vừa được tạo bởi người khác — tải lại.") from None
+    siblings = [i for (i,) in db.query(ReviewCampaign.id).filter(ReviewCampaign.parent_id == parent.id, ReviewCampaign.id != child.id)]
+    used_sys = {i for (i,) in db.query(ReviewItem.system_id).filter(ReviewItem.campaign_id.in_(siblings)).distinct() if i} if siblings else set()
+    if used_sys & set(ids):
+        db.rollback()
+        raise Conflict("Có hệ thống đã thuộc đợt khác của kỳ này.")
+    taken = {i for (i,) in db.query(ReviewItem.ci_id).filter(ReviewItem.campaign_id.in_(siblings))} if siblings else set()
+    rows = _build_items(db, child, today, due, parent.opened_at, ci_ids=set().union(*vm_ci.values()), exclude=taken)
+    if not rows:
+        db.rollback()
+        raise Invalid("Các hệ thống đã chọn không còn VM nào chưa được rà soát trong kỳ này.")
+    owners = _open_notices(db, child, rows, now)
+    db.add(AuditLog(username=by, action="owners.review.batch",
+                    detail=json.dumps({"period": child.period_label, "systems": ids, "items": len(rows), "owners": owners, "dryRun": child.dry_run})))
+    db.commit()
+    return child
+
+
+def close_parent(db: Session, c: ReviewCampaign, by: str, now: Optional[dt.datetime] = None) -> ReviewCampaign:
+    """Close a batched parent: every batch must be closed; VMs not in any batch become a last closed child "<label>/x"
+    (no e-mail) so the summary still lists them (VMs without an owner included)."""
+    now = now or dt.datetime.utcnow()
+    c = _lock(db, c)
+    if not c.batched or c.status != "open":
+        db.rollback()
+        raise Conflict("Chỉ đóng được kỳ theo đợt đang mở.")
+    kids = campaign_ids(db, c)
+    if db.query(ReviewCampaign.id).filter(ReviewCampaign.id.in_(kids), ReviewCampaign.status == "open").first():
+        db.rollback()
+        raise Conflict("Còn đợt đang mở — đóng các đợt trước.")
+    taken = {i for (i,) in db.query(ReviewItem.ci_id).filter(ReviewItem.campaign_id.in_(kids))} if kids else set()
+    rest = ReviewCampaign(period_label=f"{c.period_label}/x", opened_at=now, opened_by=by, due_at=c.due_at, status="closed",
+                          closed_at=now, dry_run=c.dry_run, batched=False, parent_id=c.id)
+    db.add(rest)
+    try:
+        db.flush()
+    except IntegrityError:       # a concurrent close already wrote "<label>/x"
+        db.rollback()
+        raise Conflict("Kỳ này vừa được đóng bởi người khác.") from None
+    rows = _build_items(db, rest, today_vn(now), c.due_at, c.opened_at, exclude=taken)
+    if not rows:
+        db.delete(rest)
+    c.status, c.closed_at = "closed", now
+    db.add(AuditLog(username=by, action="owners.review.close",
+                    detail=json.dumps({"period": c.period_label, "batched": True, "unbatched": len(rows)})))
     db.commit()
     return c
 
@@ -292,6 +465,8 @@ def send_campaign(db: Session, c: ReviewCampaign, by: str) -> Dict[str, Any]:
     """Leave dry-run mode: the previewed e-mails become pending and go out now."""
     if c.status != "open":
         raise ValueError("Kỳ đã đóng.")
+    if c.batched:
+        raise ValueError("Kỳ theo đợt gửi theo từng đợt.")
     c.dry_run = False
     db.query(ReviewNotice).filter(ReviewNotice.campaign_id == c.id, ReviewNotice.status == "preview") \
         .update({"status": "pending"}, synchronize_session=False)
@@ -313,6 +488,14 @@ def tick(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
                 opened = open_campaign(db, label, now=now).period_label
             except Exists:
                 db.rollback()
+    root = db.query(ReviewCampaign.id).filter(ReviewCampaign.parent_id.is_(None)).order_by(ReviewCampaign.opened_at.desc()).first()
+    # older batched parents end once their batches are closed; retried every round until then
+    for old in db.query(ReviewCampaign).filter(ReviewCampaign.batched.is_(True), ReviewCampaign.status == "open",
+                                               ReviewCampaign.parent_id.is_(None), ReviewCampaign.id != (root[0] if root else 0)).all():
+        try:
+            close_parent(db, old, "system", now)
+        except Conflict:
+            db.rollback()
     try:
         staged = advance(db, now)
     except Exception:  # noqa: BLE001 — one broken campaign must not block delivery of every other notice
@@ -375,12 +558,14 @@ def clean_decision(data: Dict[str, Any], item: ReviewItem, today: dt.date) -> Di
     return out
 
 
-def visible_items(db: Session, principal, campaign_id: int):
+def visible_items(db: Session, principal, campaign_id: Optional[int] = None):
     """Items of a campaign the caller may see / decide: owner scope = systems they own or deputise (current) or items
     addressed to their e-mail; full users = every item."""
     from sqlalchemy import or_
     from .access import identities
-    q = db.query(ReviewItem).filter(ReviewItem.campaign_id == campaign_id)
+    q = db.query(ReviewItem)
+    if campaign_id is not None:
+        q = q.filter(ReviewItem.campaign_id == campaign_id)
     if principal.system_ids is None:
         return q
     ids, mails = sorted(principal.system_ids), sorted(identities(principal.user))
@@ -401,6 +586,8 @@ def decide(db: Session, c: ReviewCampaign, items: List[ReviewItem], data: Dict[s
         raise Invalid("Kỳ rà soát đã đóng — liên hệ team hạ tầng.")
     if not items:
         raise Invalid("Chưa chọn VM nào.")
+    if db.query(ReviewCampaign.id).filter(ReviewCampaign.id.in_({i.campaign_id for i in items}), leftover_clause()).first():
+        raise Invalid("VM chưa vào đợt nào — không quyết định thay.")
     today = today_vn(now)
     for it in items:
         for col, v in clean_decision(data, it, today).items():
@@ -476,7 +663,7 @@ def advance(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:
     s = get_settings()
     infra = (s.review_infra_email or "").strip().lower()
     out = {"reminders": 0, "escalations": 0, "closed": 0, "missingManager": 0}
-    for c in db.query(ReviewCampaign).filter(ReviewCampaign.status == "open").all():
+    for c in db.query(ReviewCampaign).filter(ReviewCampaign.status == "open", ReviewCampaign.batched.is_(False)).all():
         stage = stage_for(c, today)
         if stage is None:
             continue
@@ -553,12 +740,34 @@ def not_cleaned(db: Session, today: dt.date) -> List[ReviewItem]:
 
 
 # ================================================================ G3b — results
+def _not_batched(db: Session, c: ReviewCampaign, kid_ids: List[int], leftover: List[ReviewItem], batch_items: List[ReviewItem]) -> Dict[str, int]:
+    """VMs of owned systems that no batch took. systems / vms: systems with no batch at all; newVms: VMs added to a system
+    that already has a batch (they go to "/x" when the parent closes). Live (SQL) while open, the "/x" snapshot once closed."""
+    used = {i.system_id for i in batch_items if i.system_id}
+    if c.status == "closed":
+        own = [i for i in leftover if i.owner_email]
+        fresh = [i for i in own if i.system_id in used]
+        rest = [i for i in own if i.system_id not in used]
+        return {"systems": len({i.system_id or i.system_code for i in rest}), "vms": len(rest), "newVms": len(fresh)}
+    taken = db.query(ReviewItem.ci_id).filter(ReviewItem.campaign_id.in_(kid_ids), ReviewItem.ci_id.isnot(None))   # NULLs would empty NOT IN
+    per_system = (db.query(SystemMember.system_id, func.count(Ci.id)).join(Ci, Ci.id == SystemMember.ci_id)
+                  .join(System, System.id == SystemMember.system_id)
+                  .filter(Ci.type == "vm", Ci.status == "active", System.status == "active", System.owner_email.isnot(None), Ci.id.notin_(taken))
+                  .group_by(SystemMember.system_id).all()) if kid_ids else []
+    rest = [n for sid, n in per_system if sid not in used]
+    return {"systems": len(rest), "vms": sum(rest), "newVms": sum(n for sid, n in per_system if sid in used)}
+
+
 def summary(db: Session, c: ReviewCampaign) -> Dict[str, Any]:
     """Results of a campaign (page, PDF, Excel): response rate, VMs per decision, reclaimed resources (+ VND)."""
-    items = db.query(ReviewItem).filter(ReviewItem.campaign_id == c.id).order_by(ReviewItem.owner_email, ReviewItem.vm_name).all()
-    owned = [i for i in items if i.owner_email]
+    kids = {k.id: k for k in db.query(ReviewCampaign).filter(ReviewCampaign.id.in_(campaign_ids(db, c)))}
+    items = db.query(ReviewItem).filter(ReviewItem.campaign_id.in_(list(kids))).order_by(ReviewItem.owner_email, ReviewItem.vm_name).all()
+    left = {i.id for i in items if is_leftover(kids[i.campaign_id])}       # VMs no batch took: not e-mailed → not in the response rate
+    batch_items = [i for i in items if i.id not in left]
+    sent_ids = sent_campaign_ids(db, list(kids)) if c.batched else set(kids)      # a dry-run batch is not e-mailed either
+    owned = [i for i in batch_items if i.owner_email and i.campaign_id in sent_ids]
     decided = [i for i in owned if i.decision]
-    counts = {k: sum(1 for i in items if i.decision == k) for k in DECISION_LABELS}
+    counts = {k: sum(1 for i in batch_items if i.decision == k) for k in DECISION_LABELS}
     rec = {"vcpu": 0.0, "ramGB": 0.0, "diskGB": 0.0}
     rows = []
     for i in items:
@@ -574,8 +783,9 @@ def summary(db: Session, c: ReviewCampaign) -> Dict[str, Any]:
             rec[k] += r[k]
         rows.append({"id": i.id, "vm": i.vm_name, "vcenterKey": i.vcenter_key, "systemCode": i.system_code, "systemName": i.system_name,
                      "ownerEmail": i.owner_email, "flagged": bool(i.flagged), "reasons": json.loads(i.reasons or "[]"),
-                     "decision": i.decision, "decisionLabel": DECISION_LABELS.get(i.decision, "Chờ team hạ tầng xác nhận"
-                                                                                    if c.status == "closed" else "Chưa quyết định"),
+                     "decision": i.decision, "decisionLabel": "Chưa vào đợt" if i.id in left else DECISION_LABELS.get(
+                         i.decision, "Chờ team hạ tầng xác nhận" if kids[i.campaign_id].status == "closed" else "Chưa quyết định"),
+                     "batch": kids[i.campaign_id].period_label if c.batched and i.id not in left else None, "notBatched": i.id in left,
                      "actionDate": i.action_date.isoformat() if i.action_date else None, "newVcpu": i.new_vcpu, "newRamGB": i.new_ram_gb,
                      "transferTo": i.transfer_to, "note": i.note, "decidedBy": i.decided_by,
                      "decidedAt": i.decided_at.isoformat() + "Z" if i.decided_at else None,
@@ -592,10 +802,21 @@ def summary(db: Session, c: ReviewCampaign) -> Dict[str, Any]:
         o["decided"] += bool(i.decision)
     from .. import vm_ip
     vm_ip.attach(db, rows)
-    return {"campaign": {"id": c.id, "periodLabel": c.period_label, "status": c.status, "dryRun": bool(c.dry_run),
+    extra: Dict[str, Any] = {}
+    if c.batched:
+        by_kid: Dict[int, list] = {}
+        for i in batch_items:
+            by_kid.setdefault(i.campaign_id, []).append(i)
+        extra["batches"] = [{"label": k.period_label, "dueAt": k.due_at.isoformat(), "status": k.status, "dryRun": bool(k.dry_run),
+                             "sent": k.id in sent_ids, "vms": len(by_kid.get(k.id, [])),
+                             "responsePct": round(sum(1 for i in by_kid[k.id] if i.decision) * 100.0 / len(by_kid[k.id]), 1)
+                             if k.id in sent_ids and by_kid.get(k.id) else None}
+                            for k in sorted(kids.values(), key=lambda k: k.id) if not is_leftover(k)]
+        extra["notBatched"] = _not_batched(db, c, [k for k in kids if not is_leftover(kids[k])], [i for i in items if i.id in left], batch_items)
+    return {**extra, "campaign": {"id": c.id, "periodLabel": c.period_label, "status": c.status, "dryRun": bool(c.dry_run),
                          "openedAt": c.opened_at.isoformat() + "Z", "dueAt": c.due_at.isoformat(),
                          "closedAt": c.closed_at.isoformat() + "Z" if c.closed_at else None},
-            "totals": {"items": len(items), "owned": len(owned), "unowned": len(items) - len(owned), "decided": len(decided),
+            "totals": {"items": len(items), "owned": len(owned), "unowned": sum(1 for i in items if not i.owner_email), "decided": len(decided),
                        "undecided": len(owned) - len(decided), "flagged": sum(1 for i in items if i.flagged),
                        "responsePct": round(len(decided) * 100.0 / len(owned), 1) if owned else None,
                        "escalated": sum(1 for i in items if i.escalated_at), "verified": sum(1 for i in items if i.verified_at),

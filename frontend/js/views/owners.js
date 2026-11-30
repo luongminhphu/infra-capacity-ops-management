@@ -366,7 +366,13 @@ async function osOpen(id) {
 /* ---------------------------------------------------------------- Email rà soát định kỳ (ISO 27001)
    One template (subject + body with {fields}) → one draft per owner, downloaded as .eml (opens as a new message in
    Outlook) or all owners as .zip. Nothing is sent from ICO. Follows the owner filter of the page (apiRequest / uiDownload). */
-const osMail = { tpl: null, list: null, owner: '' };
+const osMail = { tpl: null, list: null, owner: '', sel: new Set() };
+
+// Codes of the ticked systems of one owner; '' when every system is ticked (= the old whole-owner draft).
+function osMailSystems(email) {
+  const o = osMail.list.owners.find(x => x.email === email);
+  return o && osMail.sel.size && osMail.sel.size < o.systems.length ? [...osMail.sel].join(',') : '';
+}
 
 function osMailQuery() {
   const p = new URLSearchParams();
@@ -382,6 +388,7 @@ async function osMailDialog() {
   } catch (err) { uiAlert(err.message); return; }
   const l = osMail.list, t = osMail.tpl;
   osMail.owner = l.owners[0]?.email || '';
+  osMail.sel = new Set((l.owners[0]?.systems || []).map(x => x.code));
   uiPanelDialog('Email rà soát tài nguyên định kỳ', `
     <p class="muted-sub os-mail-intro">Bản nháp gửi từng owner theo quy trình ISO/IEC 27001 (A.5.9 kiểm kê tài sản, A.5.11 thu hồi, A.5.18 quyền truy cập,
       A.8.6 dung lượng). ICO không tự gửi: tải file .eml, mở bằng Outlook, xem lại rồi gửi. Backup của hệ thống được CC.</p>
@@ -399,6 +406,7 @@ async function osMailDialog() {
         <td class="os-row-actions"><button class="btn btn-ghost btn-sm" type="button" data-osm-preview="${esc(o.email)}" aria-label="Xem trước email gửi ${esc(o.email)}"><i data-lucide="eye"></i>Xem</button>
           <button class="btn btn-ghost btn-sm" type="button" data-osm-dl="${esc(o.email)}" aria-label="Tải bản nháp gửi ${esc(o.email)}"><i data-lucide="download"></i>.eml</button></td></tr>`).join('')}
       </tbody></table></div>` : uiEmpty('Chưa có hệ thống nào có owner trong phạm vi.')}
+    <div id="osmSystems"></div>
     ${l.noOwner.length ? `<p class="muted-sub">${fmtInt(l.noOwner.length)} hệ thống chưa có owner nên không có email: ${l.noOwner.slice(0, 10).map(x => esc(x.code)).join(', ')}${l.noOwner.length > 10 ? '…' : ''}.</p>` : ''}
     <details class="os-mail-tpl"><summary>Mẫu email — ${t.custom ? `đã sửa${t.updatedBy ? ` bởi ${esc(t.updatedBy)}` : ''}` : 'mặc định'}</summary>
       <label class="field"><span>Tiêu đề</span><input id="osmSubject" value="${esc(t.subject)}" maxlength="255"></label>
@@ -413,10 +421,32 @@ async function osMailDialog() {
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
    <button class="btn btn-primary btn-sm" type="button" id="osmAll"${l.owners.length ? '' : ' disabled'}><i data-lucide="archive"></i>Tải tất cả (.zip)</button>`);
   const msg = $('#spDialogMsg');
-  const preview = async (email, draft) => {
+  const owner = () => l.owners.find(x => x.email === osMail.owner);
+  const ddmm = (iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  const renderSystems = () => {
+    const o = owner(), box = $('#osmSystems');
+    if (!o) { box.innerHTML = ''; return; }
+    const none = !osMail.sel.size;
+    box.innerHTML = `<div class="sp-h">Hệ thống đưa vào email — ${esc(o.email)} (${fmtInt(osMail.sel.size)}/${fmtInt(o.systems.length)})</div>
+      <p class="muted-sub">Mỗi lần tải là một email chỉ gồm các hệ thống đang chọn; CC chỉ gồm backup của các hệ thống đó. Kỳ ${esc(l.period)}.</p>
+      <div class="os-mail-sys">${o.systems.map(x => `<label class="infra-check"><input type="checkbox" data-osm-sys="${esc(x.code)}"${osMail.sel.has(x.code) ? ' checked' : ''}>
+        <span>${esc(x.code)} — ${esc(x.name)} · ${fmtInt(x.vms)} VM</span>${x.draftedAt ? uiTag(`Đã tạo nháp ${ddmm(x.draftedAt)}`) : ''}</label>`).join('')}</div>
+      <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" id="osmPickNew">Chọn hệ thống chưa tạo nháp</button>
+        ${none ? '<span class="muted-sub">Chọn ít nhất một hệ thống để xem trước hoặc tải.</span>' : ''}</div>`;
+    $$('[data-osm-row]').forEach(r => r.querySelectorAll('[data-osm-preview], [data-osm-dl]').forEach(b => { b.disabled = none && r.dataset.osmRow === o.email; }));
+    if (none) $('#osmPreview').innerHTML = '';
+  };
+  const pickOwner = (email) => {
+    if (email === osMail.owner) return;
     osMail.owner = email;
+    osMail.sel = new Set((owner()?.systems || []).map(x => x.code));
+    renderSystems();
+  };
+  const preview = async (email, draft) => {
+    pickOwner(email);
     $$('[data-osm-row]').forEach(r => r.classList.toggle('is-selected', r.dataset.osmRow === email));
     const q = osMailQuery(); q.set('owner', email);
+    const sy = osMailSystems(email); if (sy) q.set('systems', sy);
     uiSetStatus(msg, 'Đang dựng bản nháp…');
     try {
       const p = await apiRequest(`/systems/mail-drafts/preview?${q}`, draft ? { method: 'POST', body: JSON.stringify(draft) } : {});
@@ -433,7 +463,9 @@ async function osMailDialog() {
     if (pv) { preview(pv.dataset.osmPreview).then(() => $('#osmPreview').scrollIntoView({ block: 'nearest' })); return; }
     const dl = e.target.closest('[data-osm-dl]');
     if (dl) {
-      const q = osMailQuery(); q.set('owner', dl.dataset.osmDl); q.set('attach', $('#osmAttach').checked);
+      pickOwner(dl.dataset.osmDl);
+      const q = osMailQuery(); q.set('owner', osMail.owner); q.set('attach', $('#osmAttach').checked);
+      const sy = osMailSystems(osMail.owner); if (sy) q.set('systems', sy);
       uiDownload(`${API_BASE}/systems/mail-drafts/download?${q}`, { method: 'GET' }, 'ra-soat.eml')
         .then(n => uiSetStatus(msg, `Đã tải ${n}. Mở bằng Outlook, xem lại rồi gửi.`, 'ok'))
         .catch(err => uiSetStatus(msg, err.message, 'error'));
@@ -447,7 +479,22 @@ async function osMailDialog() {
       ta.focus(); ta.selectionStart = ta.selectionEnd = a + ins.length;
     }
   };
-  $('#osmTry').onclick = () => { if (osMail.owner) preview(osMail.owner, draft()); else uiSetStatus(msg, 'Chưa có owner để xem trước.', 'error'); };
+  $('#osmSystems').onchange = (e) => {
+    const cb = e.target.closest('[data-osm-sys]');
+    if (!cb) return;
+    if (cb.checked) osMail.sel.add(cb.dataset.osmSys); else osMail.sel.delete(cb.dataset.osmSys);
+    renderSystems();
+    if (osMail.sel.size) preview(osMail.owner);
+  };
+  $('#osmSystems').onclick = (e) => {
+    if (!e.target.closest('#osmPickNew')) return;
+    const o = owner(), fresh = o.systems.filter(x => !x.draftedAt).map(x => x.code);
+    osMail.sel = new Set(fresh.length ? fresh : o.systems.map(x => x.code));
+    renderSystems();
+    preview(osMail.owner);
+  };
+  renderSystems();
+  $('#osmTry').onclick = () => { if (osMail.owner && osMail.sel.size) preview(osMail.owner, draft()); else uiSetStatus(msg, 'Chưa có owner để xem trước.', 'error'); };
   $('#osmSave').onclick = async () => {
     try {
       osMail.tpl = await apiRequest('/systems/mail-template', { method: 'PUT', body: JSON.stringify(draft()) });
@@ -759,7 +806,8 @@ function orAcceptDialog(p) {
 }
 
 /* ---------------------------------------------------------------- Cài đặt → Rà soát owner (G3a) */
-const rvState = { list: null, sel: null, detail: null };
+const rvState = { list: null, sel: null, detail: null, cands: null, pick: new Set(), pickOwner: '' };
+const RV_MIN_BATCH_DAYS = 8, RV_DEFAULT_BATCH_DAYS = 14;
 const RV_NOTICE = { preview: 'Chạy thử — chưa gửi', pending: 'Chờ gửi', sending: 'Đang gửi', sent: 'Đã gửi', failed: 'Gửi lỗi' };
 
 async function renderReviewSettings() {
@@ -769,30 +817,43 @@ async function renderReviewSettings() {
   mount.innerHTML = uiLoading();
   try {
     rvState.list = await apiRequest('/reviews');
+    const all = rvState.list.items.flatMap(c => [c, ...(c.children || [])]);
     const first = rvState.list.items[0];
-    rvState.sel = rvState.sel && rvState.list.items.some(c => c.id === rvState.sel) ? rvState.sel : (first ? first.id : null);
-    [rvState.detail, rvState.summary, rvState.queue] = rvState.sel
-      ? await Promise.all([apiRequest(`/reviews/${rvState.sel}`), apiRequest(`/reviews/${rvState.sel}/summary`), apiRequest('/reviews/queue/reassign')])
-      : [null, null, await apiRequest('/reviews/queue/reassign')];
+    rvState.sel = rvState.sel && all.some(c => c.id === rvState.sel) ? rvState.sel : (first ? first.id : null);
+    const cur = all.find(c => c.id === rvState.sel);
+    const openParent = cur && cur.batched && cur.status === 'open';
+    rvState.pick = new Set(); rvState.pickOwner = '';
+    [rvState.detail, rvState.summary, rvState.queue, rvState.cands] = rvState.sel
+      ? await Promise.all([apiRequest(`/reviews/${rvState.sel}`), apiRequest(`/reviews/${rvState.sel}/summary`), apiRequest('/reviews/queue/reassign'),
+        openParent ? apiRequest(`/reviews/${rvState.sel}/batch-candidates`) : null])
+      : [null, null, await apiRequest('/reviews/queue/reassign'), null];
   } catch (err) { mount.innerHTML = uiError(err.message); return; }
   rvRender();
 }
+
+/* Response cell: owned / decided come with the list (a batch not e-mailed yet has no rate). */
+const rvPct = c => c.sent === false ? 'Chưa gửi' : c.owned ? `${uiNumber(c.decided * 100 / c.owned, 1)}%` : '—';
 
 function rvRender() {
   const mount = $('#reviewSettingsMount');
   const L = rvState.list, d = rvState.detail, admin = uiIsAdmin();
   const months = L.startMonths.map(m => `tháng ${m}`).join(' và ');
-  const rows = L.items.map(c => `<tr class="infra-row${c.id === rvState.sel ? ' is-selected' : ''}" tabindex="0" data-rv-id="${esc(c.id)}">
-      <td><b>${esc(c.periodLabel)}</b></td><td>${esc(spTimeSafe(c.openedAt))}<span class="muted-sub">${esc(c.openedBy)}</span></td>
-      <td>${esc(spDateSafe(c.dueAt))}</td><td>${c.dryRun ? uiTag('Chạy thử') : uiTag(c.status === 'open' ? 'Đang mở' : 'Đã đóng')}</td>
-      <td class="num">${fmtInt(c.itemCount)}</td></tr>`).join('');
+  const state = c => c.dryRun ? uiTag('Chạy thử') : uiTag(c.status === 'open' ? 'Đang mở' : 'Đã đóng');
+  const row = (c, child) => {
+    return `<tr class="infra-row${c.id === rvState.sel ? ' is-selected' : ''}${child ? ' rv-child' : ''}" tabindex="0" data-rv-id="${esc(c.id)}">
+      <td><b>${child ? '<span aria-hidden="true">↳ </span>' : ''}${esc(c.periodLabel)}</b>${c.batched ? ` ${uiTag('Theo đợt')}` : ''}</td>
+      <td>${esc(spTimeSafe(c.openedAt))}<span class="muted-sub">${esc(c.openedBy)}</span></td>
+      <td>${esc(spDateSafe(c.dueAt))}</td><td>${state(c)}</td><td class="num">${fmtInt(c.itemCount)}</td>
+      <td class="num">${esc(rvPct(c))}</td></tr>`;
+  };
+  const rows = L.items.map(c => row(c, false) + (c.children || []).map(k => row(k, true)).join('')).join('');
   mount.innerHTML = `
     <p class="muted-sub">Kỳ tự mở vào ${esc(months)} (kỳ hiện tại: <b>${esc(L.nextLabel)}</b>), mỗi kỳ đúng một lần.</p>
     ${admin ? '<div class="panel-toolbar"><button class="btn btn-primary btn-sm" type="button" data-rv-open><i data-lucide="plus"></i>Mở kỳ ngay</button></div>' : ''}
     <div class="table-scroll" role="region" tabindex="0" aria-label="Kỳ rà soát"><table class="data-table">
-      <thead><tr><th>Kỳ</th><th>Mở lúc</th><th>Hạn xác nhận</th><th>Trạng thái</th><th class="num">VM</th></tr></thead>
-      <tbody>${rows || uiEmptyRow(5, 'Chưa có kỳ rà soát nào.')}</tbody></table></div>
-    <div id="rvDetail">${d ? rvDetailHtml(d) + rvResultsHtml(rvState.summary) : ''}</div>
+      <thead><tr><th>Kỳ</th><th>Mở lúc</th><th>Hạn xác nhận</th><th>Trạng thái</th><th class="num">VM</th><th class="num">Phản hồi</th></tr></thead>
+      <tbody>${rows || uiEmptyRow(6, 'Chưa có kỳ rà soát nào.')}</tbody></table></div>
+    <div id="rvDetail">${d ? (d.batched ? rvParentHtml(d) : rvDetailHtml(d)) + rvResultsHtml(rvState.summary) : ''}</div>
     ${rvQueueHtml(rvState.queue)}`;
   refreshIcons();
   rvBind();
@@ -827,6 +888,56 @@ function rvDetailHtml(d) {
       <tbody>${unowned || uiEmptyRow(4, 'Mọi VM đều có owner.')}</tbody></table></div>`;
 }
 
+const rvDateIso = (days) => { const t = new Date(Date.now() + days * 864e5); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+
+/* Batched parent: its batches (child campaigns) with their own send state, then the form that creates the next batch. */
+function rvParentHtml(d) {
+  const admin = uiIsAdmin(), open = d.status === 'open';
+  const kids = rvState.list.items.find(c => c.id === d.id)?.children || [];
+  const rows = kids.map(k => {
+    const send = k.status !== 'open' ? '—' : k.dryRun ? `${uiTag('Chưa gửi')}${admin ? ` <button class="btn btn-secondary btn-sm" type="button" data-rv-send="${esc(k.id)}" data-rv-label="${esc(k.periodLabel)}">Gửi</button>` : ''}` : uiTag('Đã gửi');
+    return `<tr><td><b>${esc(k.periodLabel)}</b></td><td>${esc(spDateSafe(k.dueAt))}</td><td>${uiTag(k.status === 'open' ? 'Đang mở' : 'Đã đóng')}</td>
+      <td class="num">${fmtInt(k.itemCount)}</td><td class="num">${esc(rvPct(k))}</td><td>${send}</td>
+      <td><button class="btn btn-ghost btn-sm" type="button" data-rv-goto="${esc(k.id)}">Xem email</button></td></tr>`;
+  }).join('');
+  return `<div class="sp-h">Kỳ ${esc(d.periodLabel)} theo đợt — ${open ? 'đang mở' : 'đã đóng'}</div>
+    ${admin && open ? '<div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-rv-close>Đóng kỳ</button></div>' : ''}
+    <p class="criteria-status" id="rvMsg" role="status"></p>
+    <div id="rvbErr"></div>
+    <div class="table-scroll" role="region" tabindex="0" aria-label="Các đợt"><table class="data-table">
+      <thead><tr><th>Đợt</th><th>Hạn</th><th>Trạng thái</th><th class="num">VM</th><th class="num">Phản hồi</th><th>Email</th><th></th></tr></thead>
+      <tbody>${rows || uiEmptyRow(7, 'Chưa có đợt nào.')}</tbody></table></div>
+    ${open && admin ? rvBatchBoxHtml() : ''}`;
+}
+
+function rvBatchRowsHtml() {
+  const f = rvState.pickOwner;
+  return (rvState.cands?.items || []).filter(x => !f || x.ownerEmail === f).map(x => `<tr class="${x.batch ? 'is-used' : ''}">
+    <td class="dc-pick"><input type="checkbox" data-rv-pick="${esc(x.id)}" aria-label="Chọn ${esc(x.code)}"${x.batch ? ' disabled' : ''}${rvState.pick.has(x.id) ? ' checked' : ''}></td>
+    <td>${esc(x.code)} — ${esc(x.name)}</td><td class="mono">${esc(x.ownerEmail)}</td><td class="num">${fmtInt(x.vmCount)}</td>
+    <td>${x.batch ? `Đợt ${esc(x.batch.split('/').pop())}` : '—'}</td></tr>`).join('') || uiEmptyRow(5, 'Không có hệ thống nào.');
+}
+
+function rvBatchTotalHtml() {
+  const sel = (rvState.cands?.items || []).filter(x => rvState.pick.has(x.id));
+  return `Đã chọn ${fmtInt(sel.length)} hệ thống · ${fmtInt(sel.reduce((n, x) => n + x.vmCount, 0))} VM`;
+}
+
+function rvBatchBoxHtml() {
+  const owners = [...new Set((rvState.cands?.items || []).map(x => x.ownerEmail))].sort();
+  return `<div class="sp-h">Tạo đợt</div>
+    <div class="form-grid-aligned dc-form">
+      <label class="field"><span>Lọc theo owner</span><select id="rvbOwner"><option value="">Tất cả owner</option>${owners.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}</select></label>
+      <label class="field"><span>Hạn của đợt</span><input id="rvbDue" type="date" min="${rvDateIso(RV_MIN_BATCH_DAYS)}" max="${rvDateIso(120)}" value="${rvDateIso(RV_DEFAULT_BATCH_DAYS)}"></label>
+    </div>
+    <div class="table-scroll rv-pick" role="region" tabindex="0" aria-label="Hệ thống chọn vào đợt"><table class="data-table">
+      <thead><tr><th class="dc-pick"><input type="checkbox" id="rvbAll" aria-label="Chọn tất cả đang hiện"></th><th>Hệ thống</th><th>Owner</th><th class="num">VM</th><th>Đợt</th></tr></thead>
+      <tbody id="rvbRows">${rvBatchRowsHtml()}</tbody></table></div>
+    <div class="panel-toolbar"><span class="muted-sub" id="rvbTotal" role="status">${rvBatchTotalHtml()}</span>
+      <button class="btn btn-primary btn-sm" type="button" data-rv-batch><i data-lucide="plus"></i>Tạo đợt</button></div>
+    <p class="muted-sub dc-form-help">Hạn tối thiểu ${RV_MIN_BATCH_DAYS} ngày kể từ hôm nay. Danh sách VM, owner và tín hiệu chốt tại lúc tạo đợt; mỗi đợt gửi email riêng.</p>`;
+}
+
 function rvBind() {
   const mount = $('#reviewSettingsMount');
   mount.onclick = async (e) => {
@@ -835,10 +946,19 @@ function rvBind() {
     const b = e.target.closest('button');
     if (!b) return;
     if ('rvOpen' in b.dataset) { rvOpenDialog(); return; }
+    if (b.dataset.rvGoto) { rvState.sel = Number(b.dataset.rvGoto); renderReviewSettings(); return; }
+    if ('rvBatch' in b.dataset) { rvCreateBatch(b); return; }
+    if ('rvClose' in b.dataset) {
+      if (!await uiConfirm(`Đóng kỳ ${rvState.detail.periodLabel}? Hệ thống chưa vào đợt được ghi nhận là chưa rà soát; không mở lại được.`)) return;
+      b.disabled = true;
+      try { await apiRequest(`/reviews/${rvState.sel}/close`, { method: 'POST' }); await renderReviewSettings(); }
+      catch (err) { $('#rvbErr').innerHTML = rvErr(err.message, 'Không đóng được kỳ'); b.disabled = false; }
+      return;
+    }
     if (b.dataset.rvPreview) { rvPreview(Number(b.dataset.rvPreview)); return; }
     if (b.dataset.rvDl) {
       const c = rvState.detail;
-      uiDownload(`${API_BASE}/reviews/${c.id}/report.${b.dataset.rvDl}`, { method: 'GET' }, `ICO_Ra_soat_owner_${c.periodLabel}.${b.dataset.rvDl}`).catch(err => uiAlert(err.message));
+      uiDownload(`${API_BASE}/reviews/${c.id}/report.${b.dataset.rvDl}`, { method: 'GET' }, `ICO_Ra_soat_owner_${c.periodLabel.replace('/', '-')}.${b.dataset.rvDl}`).catch(err => uiAlert(err.message));
       return;
     }
     if (b.dataset.rvResolve) {
@@ -856,16 +976,26 @@ function rvBind() {
       return;
     }
     if ('rvSend' in b.dataset) {
-      if (!await uiConfirm(`Gửi ${fmtInt(rvState.detail.notices.length)} email rà soát kỳ ${rvState.detail.periodLabel} cho owner? Không thu hồi được sau khi gửi.`)) return;
+      const id = Number(b.dataset.rvSend) || rvState.sel;      // a batch's own button carries its id; the page button sends the open campaign
+      const what = b.dataset.rvLabel ? `email rà soát đợt ${b.dataset.rvLabel}` : `${fmtInt(rvState.detail.notices.length)} email rà soát kỳ ${rvState.detail.periodLabel}`;
+      if (!await uiConfirm(`Gửi ${what} cho owner? Không thu hồi được sau khi gửi.`)) return;
       b.disabled = true;
       try {
-        const r = await apiRequest(`/reviews/${rvState.sel}/send`, { method: 'POST' });
+        const r = await apiRequest(`/reviews/${id}/send`, { method: 'POST' });
         await renderReviewSettings();
         uiSetStatus('#rvMsg', r.error ? r.error : `Đã gửi ${fmtInt(r.sent)} email${r.failed ? `, ${fmtInt(r.failed)} lỗi — gửi lại ở vòng đồng bộ kế tiếp` : ''}.`, r.error || r.failed ? 'error' : 'ok');
       } catch (err) { uiSetStatus('#rvMsg', err.message, 'error'); b.disabled = false; }
     }
   };
   mount.onchange = (e) => {
+    const t = e.target;
+    if (t.id === 'rvbOwner') { rvState.pickOwner = t.value; $('#rvbRows').innerHTML = rvBatchRowsHtml(); $('#rvbAll').checked = false; return; }
+    if (t.id === 'rvbAll' || t.dataset.rvPick) {
+      if (t.id === 'rvbAll') $$('[data-rv-pick]:not(:disabled)').forEach(x => { x.checked = t.checked; });
+      $$('[data-rv-pick]:not(:disabled)').forEach(x => { x.checked ? rvState.pick.add(Number(x.dataset.rvPick)) : rvState.pick.delete(Number(x.dataset.rvPick)); });
+      $('#rvbTotal').textContent = rvBatchTotalHtml();
+      return;
+    }
     if (e.target.id === 'rvInfraAll') $$('[data-rv-infra-sel]').forEach(x => { x.checked = e.target.checked; });
   };
   mount.onkeydown = (e) => {
@@ -874,21 +1004,40 @@ function rvBind() {
   };
 }
 
+const rvErr = (msg, title) => uiError(msg, null, ' ', title);   // ' ' = no "reload page" button: the form stays usable
+
+async function rvCreateBatch(btn) {
+  const ids = [...rvState.pick], due = $('#rvbDue').value, box = $('#rvbErr');
+  box.innerHTML = '';
+  if (!ids.length) { box.innerHTML = rvErr('Chọn ít nhất một hệ thống cho đợt.', 'Chưa chọn hệ thống'); return; }
+  btn.disabled = true;
+  try {
+    const c = await apiRequest(`/reviews/${rvState.sel}/batches`, { method: 'POST', body: JSON.stringify({ systemIds: ids, due }) });
+    await renderReviewSettings();
+    uiSetStatus('#rvMsg', `Đã tạo đợt ${c.periodLabel} (${fmtInt(c.itemCount)} VM).`, 'ok');
+  } catch (err) { box.innerHTML = rvErr(err.message, 'Không tạo được đợt'); btn.disabled = false; }
+}
+
 function rvOpenDialog() {
   uiPanelDialog('Mở kỳ rà soát', `
     <div class="form-grid-aligned dc-form">
-      <label class="field"><span>Tên kỳ</span><input id="rvoLabel" maxlength="16" value="${esc(rvState.list.nextLabel)}"></label>
+      <label class="field"><span>Tên kỳ</span><input id="rvoLabel" maxlength="${rvState.list.batchedDefault ? 12 : 16}" value="${esc(rvState.list.nextLabel)}"></label>
       <label class="field"><span>Hạn xác nhận (ngày)</span><input id="rvoDue" type="number" min="1" max="120" value="21"></label>
     </div>
     <label class="infra-check"><input type="checkbox" id="rvoDry" checked> Chạy thử: lập email để xem trước, chưa gửi</label>
-    <p class="muted-sub dc-form-help">Mỗi kỳ chỉ mở được một lần. Danh sách VM, owner và tín hiệu (tắt / không hoạt động lâu, chưa backup, snapshot cũ) chốt tại lúc mở.</p>`,
+    <label class="infra-check"><input type="checkbox" id="rvoBatched"${rvState.list.batchedDefault ? ' checked' : ''}> Gửi theo đợt: chọn hệ thống cho từng đợt</label>
+    <p class="muted-sub dc-form-help">Mỗi kỳ chỉ mở được một lần. Danh sách VM, owner và tín hiệu (tắt / không hoạt động lâu, chưa backup, snapshot cũ) chốt tại lúc mở; kỳ theo đợt chốt khi tạo từng đợt và chưa gửi email nào.</p>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
    <button class="btn btn-primary btn-sm" type="button" id="rvoSave">Mở kỳ</button>`);
+  const lab = $('#rvoLabel');
+  const fitLabel = () => { lab.maxLength = $('#rvoBatched').checked ? 12 : 16; lab.value = lab.value.replace(/\//g, '').slice(0, lab.maxLength); };
+  lab.oninput = fitLabel;
+  $('#rvoBatched').onchange = fitLabel;
   $('#rvoSave').onclick = async () => {
     $('#rvoSave').disabled = true;
     try {
       const c = await apiRequest('/reviews', { method: 'POST', body: JSON.stringify({ periodLabel: $('#rvoLabel').value.trim(),
-        dueDays: Number($('#rvoDue').value || 21), dryRun: $('#rvoDry').checked }) });
+        dueDays: Number($('#rvoDue').value || 21), dryRun: $('#rvoDry').checked, batched: $('#rvoBatched').checked }) });
       $('#spDialog').close();
       rvState.sel = c.id;
       await renderReviewSettings();
@@ -913,7 +1062,7 @@ async function rvPreview(nid) {
 function rvResultsHtml(s) {
   if (!s) return '';
   const t = s.totals, r = s.reclaim, closed = s.campaign.status === 'closed';
-  const undecided = s.items.filter(i => i.ownerEmail && !i.decision);
+  const undecided = s.items.filter(i => i.ownerEmail && !i.decision && !i.notBatched);
   const opt = (v, txt) => `<option value="${esc(v)}">${esc(txt)}</option>`;
   const money = r.vndMonthly === null ? 'chưa khai đơn giá (REVIEW_UNIT_COST_*)' : `${uiNumber(r.vndMonthly)} đ/tháng · ${uiNumber(r.vndYearly)} đ/năm`;
   return `<div class="sp-h">Kết quả kỳ ${esc(s.campaign.periodLabel)}</div>
@@ -924,6 +1073,7 @@ function rvResultsHtml(s) {
     ])}
     <dl class="sp-dl">${s.byDecision.map(x => `<div class="sp-dl-item"><dt>${esc(x.label)}</dt><dd>${fmtInt(x.count)} VM</dd></div>`).join('')}
       <div class="sp-dl-item"><dt>${closed ? 'Chờ team hạ tầng xác nhận' : 'Chưa quyết định'}</dt><dd>${fmtInt(t.undecided)} VM</dd></div>
+      ${s.notBatched ? `<div class="sp-dl-item"><dt>Chưa vào đợt</dt><dd>${fmtInt(s.notBatched.systems)} hệ thống, ${fmtInt(s.notBatched.vms)} VM${s.notBatched.newVms ? ` · ${fmtInt(s.notBatched.newVms)} VM mới của hệ thống đã có đợt` : ''}</dd></div>` : ''}
       <div class="sp-dl-item"><dt>Đã leo thang</dt><dd>${fmtInt(t.escalated)} VM</dd></div>
       <div class="sp-dl-item"><dt>Thu hồi đã xác minh</dt><dd>${fmtInt(t.verified)} VM</dd></div></dl>
     <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-rv-dl="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button>

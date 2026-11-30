@@ -17,7 +17,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from sqlalchemy import func, or_, text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 from . import vm_ip
 from .cmdb.models import vc_key
 from .shared.text import vn_g
@@ -739,12 +739,22 @@ def review_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
     from .owners import review
     from .owners.models import ReviewCampaign, ReviewItem
     out = []
-    for c, n in (db.query(ReviewCampaign, func.count(ReviewItem.id)).join(ReviewItem, ReviewItem.campaign_id == ReviewCampaign.id)
-                 .filter(ReviewCampaign.status == "closed", ReviewItem.owner_email.isnot(None), ReviewItem.decision.is_(None))
-                 .group_by(ReviewCampaign.id).all()):
-        out.append(item("review", "task", _key("rv-undecided", c.id, n), f"Kỳ rà soát {c.period_label}: {vn_g(n)} VM chờ team hạ tầng xác nhận",
+    root = func.coalesce(ReviewCampaign.parent_id, ReviewCampaign.id)      # a batch counts under its parent (one entry per period)
+    counts = (db.query(root, func.count(ReviewItem.id)).join(ReviewItem, ReviewItem.campaign_id == ReviewCampaign.id)
+              .filter(ReviewCampaign.status == "closed", ReviewItem.owner_email.isnot(None), ReviewItem.decision.is_(None),
+                      review.not_leftover()).group_by(root).all())     # "/x" = VMs no batch took, never e-mailed
+    labels = dict(db.query(ReviewCampaign.id, ReviewCampaign.period_label).filter(ReviewCampaign.id.in_([r for r, _ in counts]))) if counts else {}
+    for rid, n in counts:
+        out.append(item("review", "task", _key("rv-undecided", rid, n), f"Kỳ rà soát {labels[rid]}: {vn_g(n)} VM chờ team hạ tầng xác nhận",
                         "Owner chưa quyết định trước khi kỳ đóng. Mở Cài đặt → Rà soát owner → Kết quả để quyết định thay.",
-                        page="set-reviews", role="admin", alert_key=_key("rv-undecided", c.id)))
+                        page="set-reviews", role="admin", alert_key=_key("rv-undecided", rid)))
+    kid = aliased(ReviewCampaign)
+    empty = db.query(ReviewCampaign).filter(ReviewCampaign.batched.is_(True), ReviewCampaign.status == "open",
+                                            ~db.query(kid.id).filter(kid.parent_id == ReviewCampaign.id).exists()).all()
+    for c in empty:
+        out.append(item("review", "task", _key("rv-nobatch", c.id), f"Kỳ rà soát {c.period_label} theo đợt chưa có đợt nào",
+                        "Chưa có email nào được gửi. Mở Cài đặt → Rà soát owner → Tạo đợt.", page="set-reviews", role="admin",
+                        alert_key=_key("rv-nobatch", c.id)))
     q = db.query(func.count(ReviewItem.id)).filter(ReviewItem.decision.in_(("transfer", "not_mine")), ReviewItem.resolved_at.is_(None)).scalar() or 0
     if q:
         out.append(item("review", "task", _key("rv-queue", q), f"{vn_g(q)} VM cần gán lại owner sau rà soát",

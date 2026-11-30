@@ -111,7 +111,7 @@ def _campaign_or_404(db: Session, p: OwnerPrincipal, cid: int):
     from ..owners.models import ReviewCampaign
     c = db.get(ReviewCampaign, cid)
     # a campaign with nothing for the caller looks the same as a missing one
-    if c is None or not review.visible_items(db, p, c.id).first():
+    if c is None or review.is_leftover(c) or not review.visible_items(db, p, c.id).first():
         raise HTTPException(404, "Không có kỳ rà soát này.")
     return c
 
@@ -121,13 +121,12 @@ def my_reviews(p: OwnerPrincipal = Depends(get_reviewer), db: Session = Depends(
     from ..owners import review
     from ..owners.models import ReviewCampaign
     from sqlalchemy import func
-    out = []
-    for c in db.query(ReviewCampaign).order_by(ReviewCampaign.opened_at.desc()).limit(20):
-        n, decided = (review.visible_items(db, p, c.id).order_by(None)       # items + decided in one query
-                      .with_entities(func.count(review.ReviewItem.id), func.count(review.ReviewItem.decision)).one())
-        if n:
-            out.append({"id": c.id, "periodLabel": c.period_label, "status": c.status, "dueAt": c.due_at.isoformat(),
-                        "items": n, "decided": decided})
+    counts = {cid: (n, d) for cid, n, d in review.visible_items(db, p).order_by(None)       # items + decided per campaign
+              .with_entities(review.ReviewItem.campaign_id, func.count(review.ReviewItem.id), func.count(review.ReviewItem.decision))
+              .group_by(review.ReviewItem.campaign_id)}
+    out = [{"id": c.id, "periodLabel": c.period_label, "status": c.status, "dueAt": c.due_at.isoformat(),
+            "items": counts[c.id][0], "decided": counts[c.id][1]}
+           for c in db.query(ReviewCampaign).filter(ReviewCampaign.id.in_(counts), review.not_leftover()).order_by(ReviewCampaign.opened_at.desc()).limit(20)] if counts else []
     return {"items": out}
 
 
