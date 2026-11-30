@@ -86,3 +86,19 @@ def test_linear_forecast_days_to_full():
     noise = [(NOW + dt.timedelta(days=d), 500 + d * 1e-7) for d in range(10)]
     f = metrics.linear_forecast(noise, 10000)
     assert f["perDay"] > 0 and f["daysToLimit"] is None
+
+
+def test_rollup_upsert_updates_old_bucket_and_inserts_new_in_bulk(db):
+    metrics.record(db, "datastore", [("a", "usedGB", 10), ("b", "usedGB", 5)], NOW.replace(hour=9, minute=0))
+    db.commit()
+    metrics.rollup(db, NOW)
+    db.commit()
+    metrics.record(db, "datastore", [("a", "usedGB", 30), ("c", "usedGB", 7)], NOW.replace(hour=9, minute=30))
+    db.commit()
+    out = metrics.rollup(db, NOW)
+    db.commit()
+    assert out["hour"] == 3                                                   # a updated, b unchanged-rewritten, c new
+    h = {r.entity: r for r in db.query(MetricRollup).filter_by(period="hour")}
+    assert (h["a"].count, h["a"].sum, h["a"].min, h["a"].max, h["a"].last) == (2, 40.0, 10.0, 30.0, 30.0)
+    assert (h["b"].count, h["c"].count, h["c"].last) == (1, 1, 7.0)
+    assert db.query(MetricRollup).filter_by(period="hour").count() == 3

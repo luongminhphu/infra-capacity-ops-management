@@ -49,17 +49,21 @@ def _upsert(db: Session, period: str, buckets: Dict[Tuple[str, str, str, dt.date
     starts = {k[3] for k in buckets}
     existing = {(r.kind, r.entity, r.metric, r.start): r for r in db.query(MetricRollup)
                 .filter(MetricRollup.period == period, MetricRollup.start.in_(starts))}
-    n = 0
+    new, upd = [], []
     for key, vals in buckets.items():
         vals.sort()
         nums = [v for _, v in vals]
         row = existing.get(key)
+        agg = {"count": len(nums), "sum": sum(nums), "min": min(nums), "max": max(nums), "last": nums[-1]}
         if row is None:
-            row = MetricRollup(kind=key[0], entity=key[1], metric=key[2], period=period, start=key[3])
-            db.add(row)
-        row.count, row.sum, row.min, row.max, row.last = len(nums), sum(nums), min(nums), max(nums), nums[-1]
-        n += 1
-    return n
+            new.append({"kind": key[0], "entity": key[1], "metric": key[2], "period": period, "start": key[3], **agg})
+        else:
+            upd.append({"id": row.id, **agg})
+    if new:
+        db.bulk_insert_mappings(MetricRollup, new)
+    if upd:
+        db.bulk_update_mappings(MetricRollup, upd)
+    return len(new) + len(upd)
 
 
 def rollup(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:

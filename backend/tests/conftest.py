@@ -19,6 +19,11 @@ from sqlalchemy import event  # noqa: E402
 
 from app.database import engine as _engine  # noqa: E402
 
+# bcrypt cost 4 (minimum) instead of 12: password hashing dominated the suite; production is unchanged.
+import bcrypt as _bcrypt  # noqa: E402
+_gensalt = _bcrypt.gensalt
+_bcrypt.gensalt = lambda rounds=4, prefix=b"2b": _gensalt(rounds, prefix)
+
 
 # SCH-11: SQLite leaves foreign keys unenforced unless every connection asks for it. PostgreSQL always
 # enforces them, so the tests must too (RESTRICT / CASCADE, orphan rows).
