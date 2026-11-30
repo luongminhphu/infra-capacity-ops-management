@@ -645,9 +645,11 @@ def test_size_tables_in_pdf_html_and_excel_sheet():
     ws = wb["Dung lượng"]
     vals = [[c.value for c in r] for r in ws.iter_rows()]
     head = next(i for i, r in enumerate(vals) if r[:4] == ["#", "Client", "VM (vCenter)", "Dung lượng (GB)"])
-    assert [(r[1], r[3], r[4]) for r in vals[head + 1:head + 4]] == [("fs01", 1536.0, "Job lớn nhất"), ("db01", 520.0, "Full"), ("app01", 100.0, "Full")]
+    # each ranking carries the other one's figure (size table: data backed up in the period; backup table: server size)
+    assert [(r[1], r[3], r[4], r[5]) for r in vals[head + 1:head + 4]] == [("fs01", 1536.0, 1536.0, "Job lớn nhất"), ("db01", 520.0, 550.0, "Full"),
+                                                                          ("app01", 100.0, 100.0, "Full")]
     head2 = next(i for i, r in enumerate(vals) if r[:4] == ["#", "Client", "VM (vCenter)", "Đã backup (GB)"])
-    assert [(r[1], r[3], r[4]) for r in vals[head2 + 1:head2 + 4]] == [("fs01", 1536.0, 1), ("db01", 550.0, 2), ("app01", 100.0, 1)]
+    assert [(r[1], r[3], r[4], r[5]) for r in vals[head2 + 1:head2 + 4]] == [("fs01", 1536.0, 1536.0, 1), ("db01", 550.0, 520.0, 2), ("app01", 100.0, 100.0, 1)]
     assert ws._charts, "top-10 chart"
 
 
