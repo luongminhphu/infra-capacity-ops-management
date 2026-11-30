@@ -49,6 +49,7 @@ def _snap(std, nodes=CAP_NODES):
 
 
 def _year_plan(db, year, snap):
+    db.query(ItsmYearPlan).filter_by(year=year).delete()   # the shared app DB may already hold this year from another test
     db.add(ItsmYearPlan(year=year, params="{}", projects="[]", pushed=json.dumps(snap)))
     db.flush()
 
