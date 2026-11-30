@@ -509,12 +509,8 @@ def generate(code: str, request: Request, data: Dict[str, Any] = Body(default={}
             warning = f"{exc} Đã tạo file chỉ điền dữ liệu (không dùng AI)."
     elif want_ai:
         warning = "AI chưa bật hoặc chưa cho phép gửi dữ liệu ra ngoài — file chỉ điền dữ liệu."
-    recipients = [{"role": r.role, "salutation": r.salutation or "", "name": r.name, "title": r.title}
-                  for r in db.query(ProposalRecipient).filter_by(kind=p.kind).order_by(ProposalRecipient.sort_order)]
-    approver = next((r for r in recipients if r["role"] == "phe_duyet"), None)
-    header = {"subject": p.subject, "department": p.department, "date": proposal_doc.vn_date(fiscal.today_vn()),
-              "to": f"{approver['salutation']} {approver['name']} – {approver['title']}".strip() if approver else None,
-              "greeting": f"Kính gửi: {approver['salutation']} {approver['name']}".replace("  ", " ") if approver else None}
+    recipients = proposal_doc.recipients_of(db, p.kind)
+    header = proposal_doc.header_for(p.subject, p.department, recipients, fiscal.today_vn())
     try:
         out = proposal_doc.fill(template_bytes, header, recipients, content, _data_table(payload))
     except proposal_doc.TemplateError as exc:

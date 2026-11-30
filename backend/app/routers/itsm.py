@@ -20,7 +20,7 @@ from ..itsm.models import BEFORE_FIELDS, KIND_LABELS, REQUEST_KINDS, STORED_FIEL
 from ..itsm.parse import DEFAULT_LABELS, parse_html
 from ..models import AuditLog, User
 from ..security import get_current_user, require_admin
-from ..spend.roles import require_spend
+from ..spend.roles import has_role, require_spend
 from ..shared.text import norm_text
 from ..timeutil import to_iso_utc as _iso
 
@@ -258,6 +258,41 @@ def annual_inputs(plan_year: int, data: Dict[str, Any] = Body(...), user: User =
         raise HTTPException(422, str(exc)) from exc
     annual.save_inputs(db, year + 1, params, projects, user.username)
     db.add(AuditLog(username=user.username, action="itsm.plan.inputs", detail=json.dumps({"year": year + 1, "projects": len(projects)})))
+    db.commit()
+    return jsonable_encoder(annual.build(db, year))
+
+
+@router.get("/annual/{plan_year}/standard-config/options")
+def annual_standard_options(plan_year: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Server configurations of checked vendor quotes that can be the standard host."""
+    from ..itsm import standard_config
+    return {"items": standard_config.options(db)}
+
+
+@router.get("/annual/{plan_year}/standard-config")
+def annual_standard_status(plan_year: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Is the standard host copied into the year parameters still what its source quote says (price changed / deleted)."""
+    from ..itsm import annual, standard_config
+    std = annual.inputs(db, _year(plan_year - 1) + 1)["params"].get("standardConfig")
+    st = standard_config.status(db, std)
+    if not has_role(user, "viewer"):            # price / quote code are Chi phí data: everybody else sees the state only
+        return {k: st[k] for k in ("state", "message") if k in st}
+    return {"standardConfig": std, **st}
+
+
+@router.post("/annual/{plan_year}/standard-config")
+def annual_standard_config(plan_year: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Copy a quote's server configuration (sockets / cores / RAM / price of ONE host × rate) into the parameters of the year."""
+    from ..itsm import annual, standard_config
+    year = _year(plan_year - 1)
+    try:
+        cid = int(data.get("configId"))
+        std = standard_config.standard_profile(db, cid, data.get("fxRate"))
+    except (TypeError, ValueError) as exc:           # Invalid is a ValueError too
+        raise HTTPException(422, str(exc) if isinstance(exc, standard_config.Invalid) else "Chọn một cấu hình.") from exc
+    inp = annual.inputs(db, year + 1)
+    annual.save_inputs(db, year + 1, standard_config.apply(inp["params"], std), inp["projects"], user.username)
+    db.add(AuditLog(username=user.username, action="itsm.plan.standard", detail=json.dumps({"year": year + 1, "configId": cid, "unitPrice": std["unitPrice"], "fxRate": std["fxRate"]})))
     db.commit()
     return jsonable_encoder(annual.build(db, year))
 

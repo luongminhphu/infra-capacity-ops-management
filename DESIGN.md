@@ -12,11 +12,11 @@ colors:
   cold-ink: "#E8EEF5"
   cold-ink-secondary: "#A9B6C6"
   cold-ink-muted: "#8C9AAC"
-  signal-cyan: "#1FA3BA"
-  signal-cyan-text: "#5CD0E4"
-  signal-cyan-button: "#0E7490"
-  signal-cyan-button-hover: "#0B8099"
-  signal-cyan-pressed: "#0E6A82"
+  hsc-blue: "#4A8AE0"
+  hsc-blue-text: "#7DB2F5"
+  hsc-blue-button: "#165AB8"
+  hsc-blue-button-hover: "#1D68CF"
+  hsc-blue-pressed: "#0F4A98"
   status-safe: "#4CC38A"
   status-watch: "#F2C14E"
   status-warning: "#F28C38"
@@ -28,7 +28,7 @@ colors:
   daylight-surface: "#FFFFFF"
   daylight-ink: "#121A24"
   daylight-ink-secondary: "#3E4C5E"
-  daylight-signal-text: "#0E6A82"
+  daylight-signal-text: "#165AB8"
 typography:
   verdict:
     fontFamily: "Be Vietnam Pro, -apple-system, Segoe UI, Roboto, Arial, sans-serif"
@@ -80,15 +80,15 @@ spacing:
   "8": "64px"
 components:
   button-primary:
-    backgroundColor: "{colors.signal-cyan-button}"
+    backgroundColor: "{colors.hsc-blue-button}"
     textColor: "{colors.daylight-surface}"
     rounded: "{rounded.sm}"
     padding: "0 16px"
     height: "36px"
   button-primary-hover:
-    backgroundColor: "{colors.signal-cyan-button-hover}"
+    backgroundColor: "{colors.hsc-blue-button-hover}"
   button-primary-active:
-    backgroundColor: "{colors.signal-cyan-pressed}"
+    backgroundColor: "{colors.hsc-blue-pressed}"
   button-secondary:
     backgroundColor: "{colors.panel-graphite-elevated}"
     textColor: "{colors.cold-ink}"
@@ -128,7 +128,7 @@ components:
 
 <!-- impeccable:design-map -->
 Name: ICO — Infra Capacity Ops Management
-Colors: primary: signal-cyan #1FA3BA; secondary: series-violet #8070F0; neutral: rack-graphite #0E1319; status: status-safe #4CC38A; secondary: series-pink #D45EA3; neutral: cold-ink #E8EEF5 (+3 more in the sidecar)
+Colors: primary: hsc-blue #4A8AE0; secondary: series-violet #8070F0; neutral: rack-graphite #0E1319; status: status-safe #4CC38A; secondary: series-pink #D45EA3; neutral: cold-ink #E8EEF5 (+3 more in the sidecar)
 Fonts: Be Vietnam Pro (verdict, headline, title, body, label); JetBrains Mono (machine-code)
 Spacing: 1 4px, 2 8px, 3 12px, 4 16px, 5 24px, 6 32px, 7 48px, 8 64px
 Radius: xs 3px, sm 6px, md 10px, lg 14px, pill 999px

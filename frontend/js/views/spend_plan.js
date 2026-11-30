@@ -5,7 +5,7 @@
    spState / spDialog / helpers with spend.js. Roles are re-checked by the API.
    ========================================================= */
 
-const bpState = { list: null, planId: null, plan: null, error: null, bound: false, group: 'all' };
+const bpState = { list: null, planId: null, plan: null, error: null, bound: false, group: 'all', view: 'lines', dossier: null, dossierMsg: '', docxKind: 'A' };
 const BP_STATUS = { draft: ['na', 'Nháp'], submitted: ['warn', 'Chờ duyệt'], approved: ['ok', 'Đã duyệt'], superseded: ['na', 'Đã thay thế'] };
 const BP_SOURCE = { renewal: 'Gia hạn', committed: 'Đã ghi nhận', capex: 'Dự án Capex', replace: 'Thay thế thiết bị', extend: 'Dùng tiếp thiết bị', warranty: 'Bảo hành Dell', capacity: 'Mở rộng ảo hoá', license: 'License host mới', lifecycle: 'Hết hỗ trợ ESXi / vCenter', new: 'Mới đề xuất' };
 const BP_DEVICE = (l) => l.source === 'replace' || l.source === 'extend' || l.source === 'warranty' || l.source === 'lifecycle';   /* priced in the plan */
@@ -120,6 +120,9 @@ function bpRender() {
       <div class="sim-actions">${actions}</div>
       <p class="criteria-status" id="bpMsg" role="status"></p>
     </section>
+    <div class="rpt-chips bp-views" role="tablist">${[['lines', 'Dòng kế hoạch'], ['dossier', 'Hồ sơ mua sắm']].map(([k, t]) =>
+      `<button type="button" role="tab" aria-selected="${bpState.view === k}" class="rpt-chip${bpState.view === k ? ' active' : ''}" data-bp-view="${k}">${t}</button>`).join('')}</div>
+    ${bpState.view === 'dossier' ? bpDossierHtml() : `
     <section class="kpi-strip">
       <div class="kpi-cell"><div class="kpi-l">Kế hoạch FY ${esc(p.fiscalYear)}</div><div class="kpi-v">${spMoney(s.total)}</div>
         <div class="kpi-s">${esc(s.count)} dòng · so với FY ${esc(s.baseline.fiscalYear)}: <b>${bpPct(s.deltaPct)}</b></div></div>
@@ -150,8 +153,86 @@ function bpRender() {
           <th class="num">Kế hoạch (sau VAT)</th><th>Ưu tiên</th>${act ? '<th class="num">Thực hiện</th><th class="num">Chênh lệch</th>' : ''}<th>Ghi chú</th></tr></thead>
         <tbody>${rows || uiEmptyRow(act ? 11 : 9, 'Không có dòng nào.')}</tbody></table></div>
     </section>
-    ${unplanned}`;
+    ${unplanned}`}`;
   refreshIcons();
+}
+
+/* ---- Hồ sơ mua sắm (procurement/dossier.py): one source of numbers with the PDF / Excel / Word memo ---- */
+const BP_QUOTE = 'Cần báo giá';
+const bpUsable = (pr) => !!(pr && pr.complete && !pr.reference);
+
+async function bpLoadDossier() {
+  bpState.dossier = null;
+  bpRender();
+  try { bpState.dossier = await apiRequest(`/spend/plans/${bpState.planId}/dossier`); }
+  catch (err) { bpState.dossier = { error: err.message }; }
+  bpRender();
+}
+
+function bpPriceCell(l, can) {
+  const pr = l.price;
+  if (bpUsable(pr)) {
+    const diff = pr.amountNet === l.amountNet ? '' : ' <span class="muted-sub">khác dòng kế hoạch</span>';
+    const use = can && pr.amountNet !== l.amountNet
+      ? `<button class="btn btn-secondary btn-sm" type="button" data-bp-useprice="${esc(l.id)}" data-bp-expect="${esc(pr.amountNet)}">Dùng giá này</button>` : '';
+    return `<b>${spMoney(pr.amountNet)}</b>${diff}<span class="muted-sub bp-src">${esc(pr.source)}</span>${use}`;
+  }
+  const ref = pr && pr.reference && pr.amountNet ? `<span class="muted-sub bp-src">${uiTag('Tham khảo')} Giá model cũ ${spMoney(pr.amountNet)} — cần báo giá thay thế</span>`
+    : pr && pr.priced ? `<span class="muted-sub bp-src">Mới có giá ${esc(pr.priced)} / ${esc(pr.n)} thiết bị</span>` : '';
+  return `${uiTag(BP_QUOTE)}${ref}`;
+}
+
+function bpBomHtml(b) {
+  return `<div class="bp-bom"><div class="panel-sub"><b>BOM tóm tắt</b> — ${esc(b.title)}, báo giá ${esc(b.quoteCode)}${b.fxRate ? `, tỷ giá ${uiNumber(b.fxRate, 0)}` : ''}</div>
+    <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Cấu hình</th><th class="num">Số host</th><th class="num">Đơn giá / host</th><th class="num">Tổng host</th><th class="num">License</th></tr></thead>
+    <tbody><tr><td class="wrap">${esc(b.title)}</td><td class="num">${uiNumber(b.hosts, 0)}</td><td class="num">${spMoney(b.hostPerUnitVnd)}</td>
+      <td class="num"><b>${spMoney(b.hostTotalVnd)}</b></td><td class="num">${spMoney(b.licenseTotalVnd)}</td></tr></tbody></table></div></div>`;
+}
+
+function bpItemHtml(it, can) {
+  const clusters = (it.clusters || []).map(c => `${c.name}: CPU ${uiNumber(c.cpuPct, 1)} % → ${uiNumber(c.cpuPctAfter, 1)} %, RAM ${uiNumber(c.ramPct, 1)} % → ${uiNumber(c.ramPctAfter, 1)} %, thêm ${c.hostsAdded} host.`);
+  const why = [...clusters, ...it.why];
+  const rows = it.lines.map(l => `<tr><td class="wrap">${esc(l.title)}${l.note ? `<span class="muted-sub bp-detail">${esc(l.note)}</span>` : ''}</td>
+    <td>${esc(BP_PRIORITY[l.priority] || '')}</td><td class="num">${spMoney(l.amountNet)}</td><td class="wrap bp-price">${bpPriceCell(l, can)}</td></tr>`).join('');
+  return `<section class="panel bp-item">
+    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(it.title)}</div>
+      <p class="panel-sub">${esc(it.lines.length)} dòng · trước VAT ${spMoney(it.amountNet)}${it.price ? ` · giá gợi ý ${spMoney(it.price.amountNet)}` : ''}</p></div>
+      <div class="panel-toolbar">${it.priceNote ? uiTag(it.priceNote) : ''}</div></div>
+    ${why.length ? `<ul class="bp-why">${why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+    <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Dòng</th><th>Ưu tiên</th><th class="num">Số tiền (trước VAT)</th><th>Gợi ý giá</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>
+    ${it.bom ? bpBomHtml(it.bom) : ''}</section>`;
+}
+
+function bpDossierHtml() {
+  const d = bpState.dossier;
+  if (!d) return `<section class="panel">${uiNote('Đang dựng hồ sơ…', 'info')}</section>`;
+  if (d.error) return `<section class="panel">${uiNote(d.error, 'crit')}</section>`;
+  const p = bpState.plan, can = p.status === 'draft' && spCan('editor');
+  const need = d.items.reduce((n, it) => n + it.lines.filter(l => !bpUsable(l.price)).length, 0);
+  const warns = d.items.flatMap(it => it.warnings.map(w => [it.title, w]));
+  return `<section class="panel">
+      <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(d.plan.code)} ${spPill(...(BP_STATUS[p.status] || ['na', d.plan.statusLabel]))}</div>
+        <p class="panel-sub">Dự toán hồ sơ ${spMoney(d.totals.itemsGross)} (sau VAT) · ${esc(d.totals.itemsCount)} dòng${d.totals.outsideGross ? ` · ngoài hồ sơ ${spMoney(d.totals.outsideGross)}` : ''} · <b>${BP_QUOTE}: ${esc(need)} dòng</b></p></div>
+        <div class="panel-toolbar">
+          <button class="btn btn-secondary btn-sm" type="button" data-bp-dl="dossier.pdf"><i data-lucide="file-text"></i>Tờ trình PDF</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-bp-dl="dossier-bom.xlsx"><i data-lucide="sheet"></i>Excel BOM</button>
+          <select class="input input-sm" data-bp-docx-kind aria-label="Mẫu tờ trình Word">${['A', 'B'].map(k => `<option value="${k}"${k === bpState.docxKind ? ' selected' : ''}>Mẫu ${k}</option>`).join('')}</select>
+          <button class="btn btn-secondary btn-sm" type="button" data-bp-dl="dossier.docx"><i data-lucide="file-text"></i>Word</button></div></div>
+      <p class="criteria-status" id="bpDosMsg" role="status">${esc(bpState.dossierMsg)}</p>
+      ${warns.length ? `<div class="insight-box src-warning"><strong>${esc(warns.length)} cảnh báo</strong><ul class="bp-why">${warns.map(([t, w]) => `<li><b>${esc(t)}:</b> ${esc(w)}</li>`).join('')}</ul></div>` : ''}
+    </section>
+    ${d.items.map(it => bpItemHtml(it, can)).join('') || `<section class="panel">${uiEmpty('Kế hoạch chưa có hạng mục.')}</section>`}`;
+}
+
+async function bpUsePrice(btn) {
+  const p = bpState.plan;
+  try {
+    bpState.plan = await apiRequest(`/spend/plans/${p.id}/lines/${btn.dataset.bpUseprice}/use-price`,
+      { method: 'POST', body: JSON.stringify({ expectedAmountNet: Number(btn.dataset.bpExpect) }) });
+    bpState.dossierMsg = 'Đã dùng giá gợi ý cho dòng.';
+  } catch (err) { bpState.dossierMsg = err.status === 409 ? 'Giá vừa đổi — tải lại.' : err.message; }
+  await bpLoadDossier();
 }
 
 function bpMsg(text, ok) { uiSetStatus('#bpMsg', text, ok ? 'ok' : 'error'); }
@@ -162,6 +243,7 @@ async function bpCall(path, opts, okText) {
     if (r && r.id) { bpState.plan = r; bpState.planId = r.id; }
     bpState.list = await apiRequest('/spend/plans');
     bpRender();
+    if (bpState.view === 'dossier') bpLoadDossier();
     if (okText) bpMsg(typeof okText === 'function' ? okText(r) : okText, !(r && r.applied && r.applied.skipped.length));
     return r;
   } catch (err) { bpMsg(err.message); return null; }
@@ -274,6 +356,18 @@ function bpBind() {
         (r) => `Đã lập kế hoạch FY ${y}: ${r.lines.length} dòng gợi ý từ Opex / Capex hiện có.`);
       return;
     }
+    const view = e.target.closest('[data-bp-view]');
+    if (view) { bpState.view = view.dataset.bpView; bpState.dossierMsg = ''; if (bpState.view === 'dossier') await bpLoadDossier(); else bpRender(); return; }
+    const use = e.target.closest('[data-bp-useprice]');
+    if (use) { await bpUsePrice(use); return; }
+    const dl = e.target.closest('[data-bp-dl]');
+    if (dl) {
+      const f = dl.dataset.bpDl;                          // file name comes from the server (Content-Disposition)
+      const url = f === 'dossier.docx' ? `${f}?template=${bpState.docxKind}` : f;
+      try { await uiDownload(`/api/spend/plans/${p.id}/${url}`, {}, `ho-so-mua-sam-${p.fiscalYear}-v${p.version}.${f.split('.').pop()}`); }
+      catch (err) { bpState.dossierMsg = err.message; bpRender(); }
+      return;
+    }
     const grp = e.target.closest('[data-bp-group]');
     if (grp) { bpState.group = grp.dataset.bpGroup; bpRender(); return; }
     if (e.target.closest('[data-bp-add]')) { bpOpenNew(); return; }
@@ -312,8 +406,10 @@ function bpBind() {
   mount.addEventListener('change', async (e) => {
     if (spState.sub !== 'plan') return;
     const p = bpState.plan;
+    const kind = e.target.closest('[data-bp-docx-kind]');
+    if (kind) { bpState.docxKind = kind.value; return; }
     const pick = e.target.closest('[data-bp-pick]');
-    if (pick) { bpState.planId = Number(pick.value); await renderPlanPage(); return; }
+    if (pick) { bpState.planId = Number(pick.value); bpState.dossier = null; await renderPlanPage(); if (bpState.view === 'dossier') await bpLoadDossier(); return; }
     const set = e.target.closest('[data-bp-set]');
     if (set) {
       await bpCall(`/spend/plans/${p.id}`, { method: 'PUT', body: JSON.stringify({ [set.dataset.bpSet]: set.value, rowVersion: p.rowVersion }) }, 'Đã lưu.');

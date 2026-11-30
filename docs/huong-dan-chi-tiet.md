@@ -360,7 +360,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới) |
 | Backup & DR | Báo cáo Backup Điều hành + Kỹ thuật (PDF), thống kê backup (Excel), Khôi phục & DR (PDF + Excel), **Mô phỏng sự cố** (PDF + Excel; nút *Mở trang* tới Quy hoạch → Mô phỏng sự cố) |
 | **Bằng chứng ISO 27001** (chỉ admin) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói |
-| Tài chính | Tổng quan ngân sách (PDF + Excel); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau, Cải tạo, Báo giá, BOM, Báo giá hãng, Phương án & TCO — mỗi hồ sơ xuất từ trang của nó |
+| Tài chính | Tổng quan ngân sách (PDF + Excel); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau (Excel kế hoạch, **Tờ trình mua sắm PDF** — bìa, dự toán theo hạng mục, lý do bằng số, gợi ý giá + nguồn, phụ lục BOM host và danh sách thiết bị — và **Excel hồ sơ**: BOM × số host, Dự toán, Thiết bị; `GET /api/spend/plans/{id}/dossier.pdf`, `/dossier-bom.xlsx`, quyền xem Ngân sách), Cải tạo, Báo giá, BOM, Báo giá hãng, Phương án & TCO — mỗi hồ sơ xuất từ trang của nó |
 
 - **Quy tắc:** tính năng nào có báo cáo (PDF / Excel / CSV) thì báo cáo đó cũng có ở đây. Báo cáo của một hồ sơ (kế hoạch, cải tạo,
   báo giá, BOM) được dẫn tới trang của hồ sơ qua thẻ *Báo cáo theo hồ sơ*. Test tự động chặn file xuất mới chưa gom về trang này.
@@ -2129,6 +2129,25 @@ hoạch backup) hoặc volume `ico_files` trong docker-compose. File lưu dướ
   - Muốn đổi kế hoạch đã duyệt thì dùng *Sửa đổi* để tạo bản v2. Duyệt v2 thì v1 thành "Đã thay thế".
 - **Theo dõi thực hiện**: kế hoạch đã duyệt hiện số *Thực hiện / Chênh lệch* từng dòng, theo chuỗi gia hạn và mã đã
   tạo, cùng danh sách **phát sinh ngoài kế hoạch**. Xuất Excel gồm 4 sheet.
+
+**Hồ sơ mua sắm năm sau** — Ngân sách → *Ngân sách năm sau*, nút **Hồ sơ mua sắm** cạnh *Dòng kế hoạch*. Một nguồn số cho trang,
+tờ trình PDF, Excel BOM và Word.
+
+- **Cách dùng:**
+  1. Ở *Nhu cầu hạ tầng → Nhu cầu năm sau*, áp **cấu hình chuẩn** (từ báo giá đã xác minh) rồi đẩy sang kế hoạch ngân sách.
+  2. Ở kế hoạch nháp, bấm *Làm mới gợi ý*, mở **Hồ sơ mua sắm**.
+  3. Đầu trang: mã `KH-<năm>-v<n>`, trạng thái, tổng dự toán sau VAT, *Cần báo giá: N dòng* và các cảnh báo. Mỗi hạng mục có lý do
+     (vd CPU / RAM từng cụm trước → sau khi thêm host), bảng dòng kèm gợi ý giá và nguồn; hạng mục mở rộng host có BOM tóm tắt.
+  4. Dòng có giá dùng được và khác số tiền kế hoạch: bấm **Dùng giá này** (nháp, quyền Biên tập) để chép giá vào dòng, nguồn giá
+     ghi vào ghi chú. Giá vừa đổi sau khi bạn xem thì hệ thống báo *Giá vừa đổi — tải lại*, không ghi.
+  5. Xuất **Tờ trình PDF**, **Excel BOM**, **Word** (mẫu A / B).
+- **Quy tắc giá:**
+  - chỉ dùng báo giá đã xác minh, không quá 18 tháng, cùng model và cùng đơn vị, trước VAT, chưa trừ chiết khấu cấp báo giá;
+  - bảo hành quy về 12 tháng theo Opex bảo hành đã trả cho cùng thiết bị;
+  - thay thiết bị *máy chủ* tính theo cấu hình chuẩn; thiết bị loại khác chỉ *Tham khảo — giá model cũ*, vẫn ghi *Cần báo giá*;
+  - nhóm chưa đủ giá cho mọi thiết bị thì cả nhóm là *Cần báo giá*, không có nút *Dùng giá này*.
+- **Cảnh báo lệch:** số host / BOM / giá lệch dòng kế hoạch, cấu hình chuẩn bị sửa tay hoặc đã đổi báo giá, dòng chưa có dự toán. Nếu
+  đẩy lại một cấu hình khác sau khi kế hoạch đã duyệt thì hồ sơ vẫn theo số của dòng đã duyệt và chỉ cảnh báo.
 
 **Giai đoạn 4 — Hợp đồng và version (đã có)**
 

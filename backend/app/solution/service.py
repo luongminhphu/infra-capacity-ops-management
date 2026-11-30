@@ -253,3 +253,21 @@ def excel_input(o: Dict[str, Any], user: str) -> Dict[str, Any]:
             "quote": {"vendor": o["vendor"], "distributor": o["distributor"], "quoteNo": o["quoteNo"],
                       "quoteDate": d(o["quoteDate"]), "validUntil": d(o["validUntil"])},
             "configs": o["configs"]}
+
+
+def seed_demo(db: Session) -> None:
+    """DEMO: one checked quote with a 4 × PowerEdge server configuration (2 × 16 core, 512 GB) in USD, only while no quote exists."""
+    if db.query(VendorQuote.id).first():
+        return
+    item = lambda pn, desc, price, cls="hw", **kw: {"pn": pn, "desc": desc, "qty": 1, "price": price, "total": price, "costClass": cls, **kw}  # noqa: E731
+    parsed = {"projectName": "DEMO Dell PowerEdge R770 mở rộng", "layout": "dell_configurator", "currency": "USD",
+              "configs": [{"title": "PowerEdge R770 (2 × 16C, 512 GB)", "category": "server", "qty": 4, "qtyMode": "per_unit", "priceBasis": "per_unit",
+                           "summary": [["Model", "PowerEdge R770"], ["Số lượng", "4"], ["CPU", "2 × Intel Xeon Gold 6526Y 2.8G, 16C/32T"],
+                                       ["RAM", "512 GB (16 × 32GB RDIMM)"]],
+                           "items": [item("R770-BASE", "PowerEdge R770 chassis", 6500, isModel=True),
+                                     item("CPU-6526Y", "2 × Intel Xeon Gold 6526Y 2.8G, 16C/32T", 5200),
+                                     item("MEM-32G", "16 × 32GB RDIMM", 3600),
+                                     item("PS-5Y", "ProSupport Plus 5 năm", 1700, "support", termMonths=60),
+                                     item("VMW-VVF", "VMware vSphere Foundation subscription", 900, "subscription", termMonths=36)]}]}
+    q = create(db, parsed, file_name="demo-dell-r770.xlsx", user="demo")
+    q.state, q.checked_by, q.checked_at, q.quote_no = "checked", "demo", dt.datetime.utcnow(), "DEMO-R770"

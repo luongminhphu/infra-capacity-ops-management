@@ -8,7 +8,7 @@
 ## 1. Nguyên tắc
 
 1. **Hai bộ nhận diện, tách bạch** (quyết định 16/11/2026):
-   - **App web:** bảng màu và font riêng của ICO — *“Phòng máy”* (graphite ánh xanh lạnh, tín hiệu cyan; Be Vietnam Pro
+   - **App web:** bảng màu và font riêng của ICO — *“Phòng máy”* (graphite ánh xanh lạnh, tín hiệu xanh logo HSC; Be Vietnam Pro
      + JetBrains Mono cho mã máy). Kiểm chứng ngày 16/11/2026 bằng dữ liệu tra cứu của `ui-ux-pro-max`
      (`docs/design/redesign/validation-2026-11-16.md`): phong cách Swiss + dày dữ liệu, nền tối trung tính, màu trạng thái
      lục / hổ phách / đỏ và font tiếng Việt đều khớp. Nguồn từng quyết định ghi ở cột **Nguồn** bên dưới.
@@ -37,9 +37,9 @@ Nguồn: `--domain ux` “Active State”; audit FE-04, duyệt 16/11/2026.
 | Chữ chính | `--text-primary` | `#E8EEF5` (14,8) | `#121A24` (17,5) | `--domain color` (foreground); đo 14,8 / 17,5 |
 | Chữ phụ | `--text-secondary` | `#A9B6C6` (8,4) | `#3E4C5E` (8,75) | đo ≥ 6,75 mọi bề mặt |
 | Chữ mờ (thấp nhất cho chữ) | `--text-tertiary` | `#8C9AAC` (≥ 4,86 mọi bề mặt) | `#566579` (≥ 4,86) | `--domain color` muted `#94A3B8`; đo ≥ 4,86 |
-| Link / thương hiệu (chữ) | `--text-brand` | `#5CD0E4` (9,56) | `#0E6A82` (6,17) | giữ cyan, không dùng nhấn xanh lá của Q1 (trùng màu AN TOÀN) |
-| Nhấn (không phải chữ) | `--brand` | cyan `#1FA3BA` | `#0E7490` | như trên |
-| Nút chính | `--btn-primary-bg` | `#0E7490`, chữ trắng 5,36 | `#0E6A82`, chữ trắng 6,17 | đo chữ trắng 5,36 / 6,17 |
+| Link / thương hiệu (chữ) | `--text-brand` | `#7DB2F5` (7,88; trên `#232D3B` 6,33) | `#165AB8` (6,59; trên `#E3E9EF` 5,38) | xanh logo HSC thay cyan — yêu cầu chủ sản phẩm 30/11, đồng bộ firewall-api-mgmt; không dùng xanh lá (trùng AN TOÀN) |
+| Nhấn (không phải chữ) | `--brand` | `#4A8AE0` (4,95) | `#165AB8` (6,59) | như trên; viền focus dark `#7DB2F5` 7,88, light `#165AB8` 6,59 |
+| Nút chính | `--btn-primary-bg` | `#165AB8`, chữ trắng 6,59 (hover `#1D68CF` 5,34) | `#074B9B`, chữ trắng 8,44 (hover `#165AB8` 6,59) | logo HSC `#074B9B` / sb40 `#165AB8`; đo chữ trắng |
 
 Tỉ lệ trong ngoặc đo trên `--bg-surface`.
 

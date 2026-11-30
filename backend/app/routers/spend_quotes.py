@@ -21,7 +21,7 @@ from ..database import get_db
 from ..features import require_feature
 from ..models import User
 from ..pagination import paginate
-from ..spend import ai, codes, files, fiscal, quote_eval, quote_layout as ql, quotes as qm, service, settings as spend_settings
+from ..spend import ai, codes, files, fiscal, prices, quote_eval, quote_layout as ql, quotes as qm, service, settings as spend_settings
 from ..spend.models import (
     WORKSTREAMS, CapexItem, CapexProject, Contract, EvaluationCriterion, EvaluationScore, OpexItem, QuoteRequest, Quotation,
     QuotationFinding, QuotationLine, RenovationProject, SpendAiConfig, SpendFile, SpendQuoteLayout, SpendVendor,
@@ -190,8 +190,7 @@ def _editable(r: QuoteRequest) -> None:
         raise HTTPException(409, "Gói đã chọn nhà cung cấp — mở lại (quyền Duyệt) để sửa.")
 
 
-def _fx(q: Quotation) -> Decimal:
-    return Decimal(1) if (q.currency or "VND") == "VND" else Decimal(q.fx_rate or 0)
+_fx = prices.fx
 
 
 def _quote_total_vnd(q: Quotation) -> Optional[int]:
@@ -231,10 +230,7 @@ def _unverify(q: Quotation) -> None:
     q.verified_at = q.verified_by = None
 
 
-def _line_total(l: QuotationLine) -> Optional[Decimal]:
-    """Thành tiền × số bộ, in the quotation currency."""
-    return qm.line_total(qm.Line(l.line_type, l.description, qty=_dec(l.qty), unit_price=_dec(l.unit_price),
-                                 amount=_dec(l.amount), sets=_dec(l.sets)))
+_line_total = prices.line_total
 
 
 def run_checks(db: Session, r: QuoteRequest, q: Quotation) -> Dict[str, Any]:
@@ -1031,11 +1027,7 @@ def export_evaluation(code: str, user: User = Depends(require_spend("viewer")), 
 AI_LINES_PER_QUOTE = 150
 
 
-def _line_vnd(l: QuotationLine, q: Quotation) -> Dict[str, Optional[int]]:
-    fx = _fx(q)
-    amount = _line_total(l)
-    return {"unitPriceVnd": qm.to_int(Decimal(l.unit_price) * fx) if l.unit_price is not None else None,
-            "amountVnd": qm.to_int(Decimal(amount) * fx) if amount is not None else None}
+_line_vnd = prices.line_vnd
 
 
 def ai_payload(db: Session, r: QuoteRequest) -> Dict[str, Any]:
@@ -1099,7 +1091,7 @@ def price_history(q: str, user: User = Depends(require_spend("viewer")), db: Ses
             .filter((QuotationLine.model.ilike(like)) | (QuotationLine.description.ilike(like)))
             .order_by(QuoteRequest.id.desc()).limit(300).all())
     vendors = {v.id: v for v in db.query(SpendVendor).filter(SpendVendor.id.in_({q_.vendor_id for _, q_, _ in rows} or {0}))}
-    items, stats = [], {}
+    items, points = [], []
     for l, q_, r in rows:
         when = q_.quote_date or (q_.verified_at.date() if q_.verified_at else None)
         price = _line_vnd(l, q_)["unitPriceVnd"]
@@ -1107,11 +1099,9 @@ def price_history(q: str, user: User = Depends(require_spend("viewer")), db: Ses
                       "request": r.code, "requestTitle": r.title, "description": l.description, "model": l.model, "unit": l.unit,
                       "qty": _num(l.qty), "unitPriceVnd": price, "selected": r.selected_quotation_id == q_.id})
         if price is not None and when:
-            stats.setdefault((l.model or "").strip().upper() or "—", {}).setdefault(when.year, []).append(price)
-    import statistics
+            points.append((l.model, when.year, price))
     return {"items": items, "truncated": len(rows) == 300,
-            "byModel": [{"model": m, "years": [{"year": y, "count": len(v), "min": min(v), "median": int(statistics.median(v)), "max": max(v)}
-                                               for y, v in sorted(ys.items())]} for m, ys in sorted(stats.items())]}
+            "byModel": prices.year_stats(points)}
 
 
 def _selected(db: Session, r: QuoteRequest) -> Quotation:

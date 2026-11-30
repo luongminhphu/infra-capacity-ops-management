@@ -10,9 +10,9 @@ from urllib.parse import quote
 
 from fastapi.responses import Response
 
-from .shared.filetype import XLSX
+from .shared.filetype import DOCX, XLSX
 
-MEDIA = {"pdf": "application/pdf", "xlsx": XLSX, "zip": "application/zip", "eml": "message/rfc822", "csv": "text/csv; charset=utf-8"}
+MEDIA = {"pdf": "application/pdf", "xlsx": XLSX, "docx": DOCX, "zip": "application/zip", "eml": "message/rfc822", "csv": "text/csv; charset=utf-8"}
 
 
 def stamp() -> str:

@@ -4,13 +4,14 @@ Roles: Xem reads; Biên tập creates / edits a draft and submits it; Duyệt ap
 applies and revises. Every change is written to audit_log in the same transaction."""
 import datetime as dt
 from decimal import Decimal, InvalidOperation
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .. import downloads
 from ..database import get_db
 from ..features import require_feature
 from ..models import User
@@ -314,6 +315,70 @@ def delete_line(plan_id: int, line_id: int, request: Request, user: User = Depen
     service.audit(db, user, request, "spend.plan.line.delete", plan=bp.plan_label(p), line=l.id, title=l.title, amountGross=l.amount_gross)
     db.delete(l)
     _touch(db, p, user)
+    _commit(db)
+    return _detail(db, p, user)
+
+
+# ---------------------------------------------------------------- procurement dossier
+@router.get("/{plan_id}/dossier")
+def plan_dossier(plan_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    from ..procurement import dossier
+    return dossier.build(db, _plan(db, plan_id))
+
+
+@router.get("/{plan_id}/dossier.pdf")
+def dossier_pdf(plan_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    from .. import report_procurement
+    from ..procurement import dossier
+    p = _plan(db, plan_id)
+    return downloads.attachment(report_procurement.build_pdf(dossier.build(db, p), user.username), f"to-trinh-mua-sam-{p.fiscal_year}-v{p.version}.pdf")
+
+
+@router.get("/{plan_id}/dossier.docx")
+def dossier_docx(plan_id: int, template: str = "A", user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    from ..procurement import memo
+    if template not in ("A", "B"):
+        raise HTTPException(400, "template phải là A hoặc B.")
+    p = _plan(db, plan_id)
+    return downloads.attachment(memo.build_docx(db, p, template), f"To_trinh_mua_sam_{p.fiscal_year}_v{p.version}.docx")
+
+
+@router.get("/{plan_id}/dossier-bom.xlsx")
+def dossier_xlsx(plan_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    from .. import excel_procurement
+    from ..procurement import dossier
+    p = _plan(db, plan_id)
+    return downloads.attachment(excel_procurement.build_xlsx(dossier.build(db, p), user.username), f"ho-so-mua-sam-{p.fiscal_year}-v{p.version}.xlsx")
+
+
+@router.post("/{plan_id}/lines/{line_id}/use-price")
+def use_price(plan_id: int, line_id: int, request: Request, data: Optional[Dict[str, Any]] = Body(None),
+              user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+    """Copy the suggested price of a line (dossier) into it: manual amount + where it came from in the note. Draft plans only.
+    `expectedAmountNet` (the amount the user saw) must still equal the suggestion, else 409 (the dossier moved under them)."""
+    from ..procurement import dossier
+    p = _plan(db, plan_id)
+    _draft(p)
+    l = db.get(BudgetPlanLine, line_id)
+    if not l or l.plan_id != p.id:
+        raise HTTPException(404, "Không tìm thấy dòng.")
+    if not l.included:
+        raise HTTPException(409, "Dòng không nằm trong kế hoạch.")
+    price = next((x["price"] for it in dossier.build(db, p)["items"] for x in it["lines"] if x["id"] == l.id), None)
+    if not dossier.usable(price):
+        raise HTTPException(409, f"{dossier.QUOTE_NEEDED} — dòng này chưa có giá đầy đủ để dùng.")
+    expected = (data or {}).get("expectedAmountNet")
+    if expected is not None and expected != price["amountNet"]:
+        raise HTTPException(409, "Giá gợi ý đã thay đổi so với lúc bạn xem — tải lại hồ sơ rồi chọn lại.")
+    before = {"amountGross": l.amount_gross, "included": l.included, "priority": l.priority, "note": l.note}
+    # replace the earlier "Giá theo …" sentence instead of appending another one
+    kept = [x for x in (l.note or "").split(". ") if x and not x.startswith("Giá theo")]
+    note = ". ".join([*kept, price["noteText"]])
+    _apply_line(db, l, p, {"amountNet": price["amountNet"], "note": note[:1000]}, creating=False)
+    l.updated_at, l.updated_by = dt.datetime.utcnow(), user.username
+    _touch(db, p, user)
+    service.audit(db, user, request, "spend.plan.line.use-price", plan=bp.plan_label(p), line=l.id, title=l.title,
+                  changes=service.diff(before, {"amountGross": l.amount_gross, "included": l.included, "priority": l.priority, "note": l.note}))
     _commit(db)
     return _detail(db, p, user)
 
