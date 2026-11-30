@@ -981,9 +981,9 @@ def _nas_html(off: Optional[Dict[str, Any]]) -> str:
         a, s, t = p["asIs"], p["selected"], p["toBe"]
         days = dd(t["daysToFullLow"]) if dd(t["daysToFullLow"]) == dd(t["daysToFullHigh"]) else f"{dd(t['daysToFullLow'])}–{dd(t['daysToFullHigh'])}"
         prow.append([f"<b>{esc(p['name'])}</b><div class=\"small-note\" style=\"margin:0\">{esc(p['nbuKey'])} · {esc(p['type'] or '—')}</div>",
-                     f"{_tb(a['logicTB'])} trước dedup<br>{_tb(a['usedTB'])} sau dedup · {vn(a['usedPct'], 1)}% dùng · {vn(a['dedupRatio'], 1)}:1<br>{_pill(a['statusLabel'], a['status'])}",
-                     f"{_tb(s['logicTB'])} trước dedup ({vn(s['logicSharePct'], 1)}% pool)<br>{_rng(s['physicalLowTB'], s['physicalHighTB'])} sau dedup · giảm {pct(s['usedReductionPctLow'], s['usedReductionPctHigh'])} đang dùng",
-                     f"{_tb(t['logicTB'])} trước dedup<br>{_rng(t['usedLowTB'], t['usedHighTB'])} sau dedup · {pct(t['usedPctLow'], t['usedPctHigh'])} dùng<br>{_pill(t['statusLabel'], t['status'])}",
+                     f"{_tb(a['logicTB'])} trước dedup<br>{_tb(a['usedTB'])} sau dedup<br>{vn(a['usedPct'], 1)}% dùng · {vn(a['dedupRatio'], 1)}:1<br>{_pill(a['statusLabel'], a['status'])}",
+                     f"{_tb(s['logicTB'])} trước dedup<br>{vn(s['logicSharePct'], 1)}% dữ liệu của pool<br>{_rng(s['physicalLowTB'], s['physicalHighTB'])} sau dedup<br>giảm {pct(s['usedReductionPctLow'], s['usedReductionPctHigh'])} đang dùng",
+                     f"{_tb(t['logicTB'])} trước dedup<br>{_rng(t['usedLowTB'], t['usedHighTB'])} sau dedup<br>{pct(t['usedPctLow'], t['usedPctHigh'])} dùng<br>{_pill(t['statusLabel'], t['status'])}",
                      f"{vn(t['growthTBPerDay'], 2) if t['growthKnown'] else '—'}<div class=\"small-note\" style=\"margin:0\">trước: {vn(a['growthTBPerDay'], 2) if a['growthTBPerDay'] is not None else '—'}</div>",
                      f"{days}<div class=\"small-note\" style=\"margin:0\">trước: {dd(a['daysToFull'])}</div>"])
     visual = {"kind": "computed", "rows": [{"label": p["name"], "now": p["asIs"]["usedPct"], "after": p["toBe"]["usedPctHigh"], "nowCls": p["asIs"]["status"],

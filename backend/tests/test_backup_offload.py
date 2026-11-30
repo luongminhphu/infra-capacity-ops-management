@@ -121,3 +121,20 @@ def test_demo_api_and_owner_scope():
         assert msdp["dedup"] and msdp["selected"]["physicalLowTB"] <= msdp["selected"]["physicalHighTB"] and msdp["toBe"]
         assert all(x["physicalHighTB"] >= x["physicalLowTB"] for x in r["released"]) and r["nas"]["afterHighTB"] > 0
         assert demo_generator.STORAGE_UNITS[0][2] == "msdp-pool-01"
+        # reports: one scenario (policy=, repeated) for the Technical / Executive PDF and the workbook
+        import io
+        import pdfplumber
+        from openpyxl import load_workbook
+        q = {"server": "nbu-test", "policy": pick}
+        tech = c.get("/api/backup/report/pdf", params={**q, "view": "technical"})
+        with pdfplumber.open(io.BytesIO(tech.content)) as pdf:
+            text = " ".join(pg.extract_text() or "" for pg in pdf.pages)
+        assert tech.status_code == 200 and "Giả định chuyển policy ra NAS" in text and "Tổng các policy chọn" in text
+        plain = c.get("/api/backup/report/pdf", params={"server": "nbu-test", "view": "technical"})
+        with pdfplumber.open(io.BytesIO(plain.content)) as pdf:
+            assert "Chưa chọn policy nào" in " ".join(pg.extract_text() or "" for pg in pdf.pages)
+        ex = c.get("/api/backup/report/pdf", params={**q, "view": "executive"})
+        with pdfplumber.open(io.BytesIO(ex.content)) as pdf:
+            assert ex.status_code == 200 and len(pdf.pages) == 3 and "ra NAS: kho chính giảm" in " ".join(pg.extract_text() or "" for pg in pdf.pages)
+        wb = load_workbook(io.BytesIO(c.get("/api/backup/report/xlsx", params=q).content))
+        assert "Giả định NAS" in wb.sheetnames

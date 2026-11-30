@@ -253,6 +253,11 @@ async function rptLicense(run, ready) {
   await run();
 }
 
+/* NAS what-if scenario of the Backup reports: policy names typed in the card option, comma separated ("<nbuKey>|<name>" also works). */
+function rptBkPolicies() {
+  return String(rptOpt('bk.policy', '')).split(',').map(x => x.trim()).filter(Boolean).slice(0, 50);
+}
+
 const RPT_ACTIONS = {
   'cap-exec': { label: 'Báo cáo Vận hành (PDF)', run: () => rptCapacityPdf('executive', 'exec') },
   'cap-tech': { label: 'Báo cáo Kỹ thuật (PDF)', run: () => rptCapacityPdf('technical', 'tech') },
@@ -276,9 +281,9 @@ const RPT_ACTIONS = {
   'lic-os': { label: 'Hệ điều hành guest (Excel)', run: () => rptLicense(() => licExportOs(), st => st.inv) },
   'as-pdf': { label: 'Tổng hợp tài sản & license (PDF)', run: () => rptGet('/licensing/summary.pdf', null, 'ICO_Tong_hop_tai_san.pdf') },
   'as-xlsx': { label: 'Tổng hợp tài sản & license (Excel)', run: () => rptGet('/licensing/summary.xlsx', null, 'ICO_Tong_hop_tai_san.xlsx') },
-  'bk-exec': { label: 'Báo cáo Backup — Điều hành (PDF)', run: () => api.bkReportPdf(rptOpt('bk.server', 'all'), Number(rptOpt('bk.days', 7)) || 7, true, 'executive') },
-  'bk-tech': { label: 'Báo cáo Backup — Kỹ thuật (PDF)', run: () => api.bkReportPdf(rptOpt('bk.server', 'all'), Number(rptOpt('bk.days', 7)) || 7, !!rptOpt('bk.appendix', true), 'technical') },
-  'bk-xlsx': { label: 'Thống kê backup (Excel)', run: () => api.bkReportXlsx(rptOpt('bk.server', 'all'), Number(rptOpt('bk.days', 7)) || 7) },
+  'bk-exec': { label: 'Báo cáo Backup — Điều hành (PDF)', run: () => api.bkReportPdf(rptOpt('bk.server', 'all'), Number(rptOpt('bk.days', 7)) || 7, true, 'executive', rptBkPolicies()) },
+  'bk-tech': { label: 'Báo cáo Backup — Kỹ thuật (PDF)', run: () => api.bkReportPdf(rptOpt('bk.server', 'all'), Number(rptOpt('bk.days', 7)) || 7, !!rptOpt('bk.appendix', true), 'technical', rptBkPolicies()) },
+  'bk-xlsx': { label: 'Thống kê backup (Excel)', run: () => api.bkReportXlsx(rptOpt('bk.server', 'all'), Number(rptOpt('bk.days', 7)) || 7, rptBkPolicies()) },
   'iso-zip': { label: 'Gói bằng chứng ISO 27001 (.zip)', run: () => rptIso('zip') },
   'iso-pdf': { label: 'Tổng hợp bằng chứng ISO 27001 (PDF)', run: () => rptIso('pdf') },
   'monthly-pdf': { label: 'Báo cáo vận hành tháng (PDF)', run: () => {

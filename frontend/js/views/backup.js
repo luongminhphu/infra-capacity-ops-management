@@ -437,7 +437,9 @@ function bkOffHtml(open) {
   if (o.error) return head + uiError(`Không tính được giả định: ${o.error}`);
   if (!d) return head + uiNote('Đang tải…');
   const opts = d.policies.map(p => ({ value: p.key, label: p.name, count: p.logicTB }));
-  const tool = `<div class="panel-toolbar">${uiMultiSelect('bkOffPol', 'Policy', opts, o.sel, !!open)}<span class="muted-sub">Số cạnh tên policy: TB trước dedup còn hạn.</span></div>`;
+  const tool = `<div class="panel-toolbar">${uiMultiSelect('bkOffPol', 'Policy', opts, o.sel, !!open)}<span class="muted-sub">Số cạnh tên policy: TB trước dedup còn hạn.</span>
+    <button class="btn btn-secondary btn-sm" type="button" data-bk-off-export="pdf"><i data-lucide="file-text"></i>Xuất PDF Kỹ thuật</button>
+    <button class="btn btn-secondary btn-sm" type="button" data-bk-off-export="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button></div>`;
   if (!d.total) return head + tool + uiNote('Chọn một hoặc nhiều policy để xem kho backup chính giảm bao nhiêu và NAS cần bao nhiêu.');
   const warn = d.coverageWarn ? `<div class="insight-box"><strong>Số liệu chưa đủ tin cậy:</strong> catalog chỉ gắn được ${bkPct(d.coveragePct)} dung lượng backup còn hạn với disk pool (dưới ${bkNum(d.minCoveragePct, 0)}%). Phần còn lại nằm trên tape, cloud hoặc storage unit chưa biết disk pool nên không được tính.</div>` : '';
   const row = (p) => `<td class="num">${bkTb(p.beforeTB)}</td><td class="num">${bkRange(p.afterLowTB, p.afterHighTB)}</td><td class="num">${bkPctRange(p.reductionPctLow, p.reductionPctHigh)}</td><td class="num">${bkRatio(p.dedupRatioLow, p.dedupRatioHigh)}</td>`;
@@ -641,6 +643,14 @@ function bindBackupBody() {
     uiListKeys(e, 'bkClient', st.clientSel, bkClientSelect, () => uiFocusDetail('#bkClientDetail'));   // J / K / ↑↓ / Home / End / Enter, same as every list
   });
   body.addEventListener('click', async e => {
+    const ex = e.target.closest('[data-bk-off-export]');
+    if (ex) {
+      const orig = ex.innerHTML; ex.disabled = true; ex.textContent = 'Đang tạo...';
+      try { await (ex.dataset.bkOffExport === 'xlsx' ? api.bkReportXlsx(st.server, st.days, st.off.sel) : api.bkReportPdf(st.server, st.days, !!uiPref('bk.appendix', true), 'technical', st.off.sel)); }
+      catch (err) { bkSetStatus(`Không xuất được báo cáo: ${err.message}`, true); }
+      finally { ex.disabled = false; ex.innerHTML = orig; refreshIcons(); }
+      return;
+    }
     const tg = e.target.closest('[data-sc-toggle]');
     if (tg && st.scopeEdit) {
       const o = st.scopeEdit.open;

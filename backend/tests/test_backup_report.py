@@ -510,7 +510,7 @@ def test_technical_nas_section_matches_the_offload_numbers():
     for text in ("<b>50,0 TB</b>", "20,0–50,0 TB", "0,0–60,0%", "1,0–2,5:1"):
         assert text in sec, text
     # pool: as-is 200 / 80 TB (2,5:1, 80 % used) -> to-be 30-60 TB (30-60 %), growth 1 -> 0,75, days to HWM 51-91
-    for text in ("200,0 TB trước dedup", "80,0 TB sau dedup · 80,0% dùng · 2,5:1", "30,0–60,0 TB sau dedup · 30,0–60,0% dùng", "0,75", "51–91"):
+    for text in ("200,0 TB trước dedup", "80,0 TB sau dedup", "80,0% dùng · 2,5:1", "30,0–60,0 TB sau dedup", "30,0–60,0% dùng", "0,75", "51–91"):
         assert text in sec, text
     # release table + NAS: 91,25 TB growth, 111,25-141,25 TB after dedup of 278,1 TB
     for text in ("Hết retention", "Không bao giờ hết hạn", "278,1 TB trước dedup", "111,2–141,2 TB sau dedup"):
