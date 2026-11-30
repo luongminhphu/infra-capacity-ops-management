@@ -308,6 +308,19 @@ def vn_date(d: dt.date) -> str:
     return f"Ngày {d.day:02d} tháng {d.month:02d} năm {d.year}"
 
 
+def recipients_of(db, kind: str) -> List[Dict[str, str]]:
+    from .models import ProposalRecipient
+    return [{"role": r.role, "salutation": r.salutation or "", "name": r.name, "title": r.title}
+            for r in db.query(ProposalRecipient).filter_by(kind=kind).order_by(ProposalRecipient.sort_order)]
+
+
+def header_for(subject: str, department: Optional[str], recipients: Sequence[Dict[str, str]], today: dt.date) -> Dict[str, Optional[str]]:
+    approver = next((r for r in recipients if r["role"] == "phe_duyet"), None)
+    return {"subject": subject, "department": department, "date": vn_date(today),
+            "to": f"{approver['salutation']} {approver['name']} – {approver['title']}".strip() if approver else None,
+            "greeting": f"Kính gửi: {approver['salutation']} {approver['name']}".replace("  ", " ") if approver else None}
+
+
 def fill(data: bytes, header: Dict[str, Optional[str]], recipients: Sequence[Dict[str, str]],
          content: Optional[Dict[str, Any]], data_table: Sequence[Sequence[str]]) -> bytes:
     """Fill a copy of the template.

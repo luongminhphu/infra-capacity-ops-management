@@ -334,6 +334,15 @@ def dossier_pdf(plan_id: int, user: User = Depends(require_spend("viewer")), db:
     return downloads.attachment(report_procurement.build_pdf(dossier.build(db, p), user.username), f"to-trinh-mua-sam-{p.fiscal_year}-v{p.version}.pdf")
 
 
+@router.get("/{plan_id}/dossier.docx")
+def dossier_docx(plan_id: int, template: str = "A", user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    from ..procurement import memo
+    if template not in ("A", "B"):
+        raise HTTPException(400, "template phải là A hoặc B.")
+    p = _plan(db, plan_id)
+    return downloads.attachment(memo.build_docx(db, p, template), f"To_trinh_mua_sam_{p.fiscal_year}_v{p.version}.docx")
+
+
 @router.get("/{plan_id}/dossier-bom.xlsx")
 def dossier_xlsx(plan_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     from .. import excel_procurement
