@@ -11,22 +11,28 @@ Lưu kịch bản; xuất PDF / Excel (v1 chỉ web); giả định chi phí NAS
 - `backup/analysis.analyze`: `storage` rows (usedTB / totalTB / highWaterPct / growthTBPerDay / daysToFull theo `metrics.linear_forecast`),
   jobs trong kỳ (policyName, kbytes) → tốc độ ghi mỗi policy.
 
-# Quyết định
-- D1 Phép tính thuần `backup/offload.py::simulate(units, images, jobs, policies, days)` (rule 11 test số liệu), gọi qua
-  `backup/service` một lần đọc; endpoint `GET /api/backup/offload?policies=a,b&server=&days=` (`get_current_user`, feature backup, OwnerScope
-  như các route backup khác — kiểm cách route backup lọc owner).
-- D2 Mỗi storage unit: logic còn sống của policy p trên unit u = Σ kbytes image có bản sao còn sống trên u (hết hạn ≥ now).
-  Hệ số giảm (dedup / nén) của unit = used vật lý ÷ Σ logic mọi image trên unit (kẹp 0,02–1; thiếu catalog → 1 và ghi "chưa đọc catalog").
-  Giảm được = logic của các policy chọn × hệ số (ước tính trung bình — dedup giữa policy không tách được: nêu rõ).
-- D3 Tăng / ngày: tốc độ hiện tại (growthTBPerDay) − phần của policy chọn = Σ kbytes job thành công của policy trong kỳ ÷ số ngày × hệ số ×
-  (tỷ lệ job của policy ghi vào unit đó — dùng image `storage_units` của job; không xác định được thì chia theo tỷ lệ logic). To-be daysToFull =
-  (high-water × total − used_to_be) ÷ growth_to_be (≤ 0 hoặc không tăng → "không chạm ngưỡng").
-- D4 NAS cần: dữ liệu logic giữ lại của policy chọn (một bản, bản sao dài nhất) + tăng trong 12 tháng theo tốc độ kỳ; hiển thị cả "nếu NAS
-  không dedup" (logic) và "nếu NAS dedup như kho hiện tại" (× hệ số).
-- D5 UI: khối "Giả định chuyển policy ra NAS" trong tab Lưu trữ backup: chọn policy (`uiMultiSelect`, kèm dung lượng logic mỗi policy để chọn
-  có cơ sở), bảng as-is → to-be mỗi storage unit + hình `svg_as_is_to_be`-tương đương web (thanh % trước / sau, mức 4 chữ AN TOÀN … theo
-  ngưỡng storage hiện có), thẻ NAS cần, ghi chú giả định. Không lưu.
+# Quyết định (sau Gate 1 — CHALLENGES-nas-offload.md)
+- D1 Phép tính thuần `backup/offload.py::simulate(pools, units, images, selected, now)` + đọc DB ở `backup/service.offload(db, server, selected)`:
+  một truy vấn tuple `BackupImage (nbu_key, policy, kbytes, storage_units)` lọc `nbu_key` trong SQL, cùng dòng storage (disk pool) đã có —
+  KHÔNG gọi `build_summary_inputs`, không dùng job. Endpoint `GET /api/backup/offload?server=&policy=<nbuKey>|<tên>&policy=…` (tham số lặp,
+  không CSV), `get_current_user` + feature backup, KHÔNG lọc Owner (kho dùng chung; ghi trên khối).
+- D2 Nối unit → pool: cột nullable `disk_pool` trên `outage_storage_unit` (additive), ghi ở `dr/service._note_units` (cả dòng đã có) từ
+  `parse_storage_unit` (`diskPool`); demo đã có `stu-msdp-01 → msdp-pool-01`. Gom logic theo pool; khử trùng (image, pool); lọc theo hạn TỪNG
+  bản sao trong JSON (≥ now, null = không hết hạn). Unit không có pool (tape / cloud / basic) → "không có số dung lượng".
+- D3 Hệ số giảm: pool không phải MSDP / PureDisk (theo `storageType`) → 1. MSDP → KHOẢNG: thấp = logic × (used ÷ Σ logic còn sống của pool),
+  cao = min(logic, used). `coveragePct` = Σ logic có pool ÷ Σ logic mọi image còn sống của server; < 80 % → cảnh báo rõ (không kẹp im lặng).
+  Hệ số theo policy (`dedupRatio` của job) → Deferred: chưa xác minh trên NBU thật.
+- D4 Tăng / ngày to-be = growth × (1 − tỷ lệ logic của policy chọn trên pool) (ước tính); growth None / ≤ 0 → "chưa đủ lịch sử / không tăng",
+  không tính to-be growth; daysToFull to-be theo high-water.
+- D5 Giải phóng theo thời gian: đổi đích chỉ áp cho backup mới → trả mức giải phóng sau 30 / 90 / 365 ngày và khi hết retention (cộng theo hạn
+  từng bản sao) + phần không bao giờ tự giải phóng (hạn null). Mặc định chuyển mọi bản sao ở mọi pool, ghi rõ giả định; chọn pool → v2.
+- D6 NAS cần = logic còn sống của policy chọn (một bản, không dedup) và × hệ số MSDP (nếu NAS dedup tương đương) + tăng ròng 12 tháng theo D4.
+- D7 UI (tab Lưu trữ backup): chọn policy (`uiMultiSelect`, mỗi policy kèm logic còn sống), bảng as-is → to-be mỗi pool (used, %, mức theo
+  ngưỡng storage hiện có, tăng / ngày, ngày tới high-water; MSDP hiện khoảng), dòng giải phóng theo mốc, thẻ NAS cần, coverage + giả định.
+  Không lưu, không xuất (v1).
+
 # Tiêu chí hoàn thành
-- [ ] Test số liệu: unit 100 TB, used 80 TB, logic 200 TB (hệ số 0,4), policy A logic 50 TB → giảm 20 TB → 60 TB / 60 %; tăng 1 TB/ngày, A
-  0,25 → 0,75; daysToFull đúng; image hết hạn / ở unit khác không tính; NAS cần đúng; không catalog → hệ số 1 + cảnh báo.
+- [ ] Test số liệu: pool MSDP 100 TB gồm 2 unit, used 80 TB, logic 200 TB, policy A 50 TB → khoảng giảm 20–50 TB (thấp × 0,4; cao = min(50, 80));
+  growth 1 TB/ngày → 0,75; AdvancedDisk hệ số 1; copy hết hạn trên pool A / còn trên pool B; hai copy cùng pool đếm một lần; policy trùng tên
+  hai primary tách nhau; growth ≤ 0 → không tính; coverage < 80 % → cảnh báo; giải phóng theo mốc 30 / 90 / 365 / null.
 - [ ] Route quyền + owner scope; UI audit 1440 + 390 TỔNG 0; `python -m pytest tests -q` pass.
