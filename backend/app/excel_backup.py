@@ -21,6 +21,13 @@ from .shared.text import vn_num
 from .timeutil import VN_TZ
 
 STATUS_TXT = {**{k: LEVEL_TEXT[k] for k in ("ok", "warn", "crit")}, "na": "Không hoạt động"}   # MASTER §3, same words as page / PDF
+
+
+def _lv(status, reason=None) -> str:
+    """Level word + the reason of the level ("VƯỢT NGƯỠNG — đầy sau 5 ngày theo catalog")."""
+    return STATUS_TXT.get(status, status) + (f" — {reason}" if reason else "")
+
+
 SEV_TXT = {"critical": LEVEL_TEXT["crit"], "warning": LEVEL_TEXT["warn"], "info": "Thông tin"}
 OUTCOME_TXT = {"success": "Thành công", "partial": "Một phần", "failed": "Lỗi", "running": "Đang chạy"}
 
@@ -73,7 +80,7 @@ def _overview(wb, r: Dict[str, Any], servers: List[Dict[str, Any]], subtitle: st
         ("Client đạt RPO", f"{k['rpoCompliancePct'] or 0:.1f}%", f"{k['clientsCrit']} cần xử lý · {k['clientsWarn']} theo dõi", TEAL),
         ("Độ phủ VM", f"{cov['pct']:.1f}%" if cov.get("available") and cov.get("pct") is not None else "—",
          f"{cov.get('unprotected', 0)} VM chưa backup" if cov.get("available") else "Chưa có dữ liệu vCenter", NAVY),
-        ("Disk pool cao nhất", f"{k['storageMaxPct']:.0f}%" if k["storageMaxPct"] is not None else "—", k["storageMaxName"] or "", WARN),
+        ("Disk pool cao nhất", f"{k['storageMaxPct']:.0f}%" if k["storageMaxPct"] is not None else "—", " · ".join(x for x in (k["storageMaxName"], STATUS_TXT.get(k["storageMaxLevel"]), k["storageMaxReason"]) if x), WARN),
     ]
     for i, (a, b, c, acc) in enumerate(tiles):
         _tile(ws, 6, 1 + i * 3, 3, a, b, c, acc)
@@ -232,7 +239,7 @@ def _storage(wb, r, subtitle) -> None:
     ws, row = _sheet(wb, "Storage", "Dung lượng disk pool", subtitle, 11)
     rows = [[s["nbuKey"], s["name"], s["type"], s["state"], s["totalTB"], s["usedTB"], s["freeTB"],
              (s["usedPct"] / 100.0) if s["usedPct"] is not None else None, s["growthTBPerDay"], s["daysToFull"],
-             STATUS_TXT.get(s["status"], s["statusLabel"]),
+             _lv(s["status"], s["levelReason"]),
              (s.get("fill") or {}).get("daysToFull"), fill_label(s.get("fill")), fill_label(s.get("fill"), "Full"), _SOURCE.get((s.get("fill") or {}).get("source"), "")] for s in r["storage"]]
     last = _write_rows(ws, row, ["Server", "Disk pool", "Loại", "Trạng thái", "Tổng (TB)", "Đã dùng (TB)", "Còn trống (TB)", "% dùng",
                                  "Tăng (TB/ngày)", "Ngày tới HWM", "Đánh giá", "Đầy 100% sau (ngày)", "Dự kiến chạm HWM", "Dự kiến đầy 100%", "Nguồn tốc độ tăng"], rows,
@@ -275,8 +282,8 @@ def _nas(wb, off: Dict[str, Any], subtitle: str) -> None:
         prow = [[p["nbuKey"], p["name"], p["type"], p["asIs"]["logicTB"], p["asIs"]["usedTB"], pct(p["asIs"]["usedPct"]), p["selected"]["logicTB"],
                  p["selected"]["physicalLowTB"], p["selected"]["physicalHighTB"], p["toBe"]["usedLowTB"], p["toBe"]["usedHighTB"],
                  pct(p["toBe"]["usedPctLow"]), pct(p["toBe"]["usedPctHigh"]), p["asIs"]["growthTBPerDay"], p["toBe"]["growthTBPerDay"],
-                 p["asIs"]["daysToFull"], p["toBe"]["daysToFullLow"], p["toBe"]["daysToFullHigh"], STATUS_TXT.get(p["asIs"]["status"], p["asIs"]["statusLabel"]),
-                 STATUS_TXT.get(p["toBe"]["status"], p["toBe"]["statusLabel"]), fill_label(p["asIs"].get("fill"), "Full"),
+                 p["asIs"]["daysToFull"], p["toBe"]["daysToFullLow"], p["toBe"]["daysToFullHigh"], _lv(p["asIs"]["status"], p["asIs"]["levelReason"]),
+                 _lv(p["toBe"]["status"], p["toBe"]["levelReason"]), fill_label(p["asIs"].get("fill"), "Full"),
                  fill_label(p["toBe"].get("fillHigh"), "Full"), fill_label(p["toBe"].get("fillLow"), "Full"),
                  _SOURCE.get((p["asIs"].get("fill") or {}).get("source"), "")] for p in pools]
         last = _write_rows(ws, row, ["Server", "Disk pool", "Loại", "Hiện tại: trước dedup (TB)", "Hiện tại: đã dùng (TB)", "Hiện tại: % dùng", "Chuyển: trước dedup (TB)",

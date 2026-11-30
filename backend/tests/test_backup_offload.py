@@ -13,7 +13,7 @@ KB = 1024 ** 3                                            # kilobytes per TB
 def pool(name, typ, total, used, growth=None, key="nbu"):
     return {"nbuKey": key, "name": name, "type": typ, "state": "UP", "totalTB": total, "usedTB": used, "freeTB": total - used,
             "usedPct": round(used / total * 100, 1), "highWaterPct": 98, "growthTBPerDay": growth, "daysToFull": None,
-            "status": "ok", "statusLabel": "Đạt"}
+            "status": "ok", "levelReason": None}
 
 
 def img(policy, tb, copies, key="nbu"):

@@ -1,0 +1,53 @@
+"""U-01: one object, one level. A disk pool is the worse of "% used" and "days to the high-water mark" (with the reason), and the
+page data, brief, PDF and Excel read that level; the report prints the 4 levels, never the old free-text labels."""
+import datetime as dt
+import io
+
+from app.backup import analysis, brief as B
+from test_backup_offload import NOW, TH
+from test_backup_report import _demo_rep, _dr, _tech
+
+TIB = 1024 ** 4
+OLD_LABELS = ("Sắp đầy", "Cần theo dõi", "Lỗi nhiều", "Có lỗi", "Lỗi liên tiếp")
+
+
+def _pool_row(used=84.0, written=100.0):
+    """84 % used (THEO DÕI by %), flat usage trend, catalog rate (100 TB alive, `written` TB in 30 days) -> (98 - 84) / 2,8 = 5 days."""
+    latest = [{"nbuKey": "n1", "name": "msdp-pool-01", "storageType": "PureDisk", "totalBytes": 100 * TIB, "usedBytes": used * TIB,
+               "freeBytes": 0, "highWaterPct": 98.0, "state": "UP", "capturedAt": NOW}]
+    hist = [{**latest[0], "capturedAt": NOW - dt.timedelta(days=10 - d)} for d in range(11)]
+    return analysis.storage_table(latest, hist, TH, NOW, lambda: {("n1", "msdp-pool-01"): (100.0, written)})[0][0]
+
+
+def test_pool_level_is_the_worse_of_percent_and_days_to_full():
+    r = _pool_row()
+    assert r["usedPct"] == 84.0 and r["fill"]["daysToHwm"] == 5 and r["fill"]["source"] == "catalog"
+    assert (r["status"], r["levelReason"]) == ("crit", "đầy sau 5 ngày theo catalog")       # 84 % alone would be THEO DÕI
+    slow = _pool_row(written=1.0)                                                           # 0,028 TB / day: 500 days -> only the 84 % counts
+    assert (slow["status"], slow["levelReason"]) == ("warn", "đã dùng 84%")
+    assert analysis.storage_level(95.0, 5.0, "UP", TH) == ("crit", "đã dùng 95%; đầy sau 5 ngày")
+    assert analysis.storage_level(10.0, 90.0, "UP", TH) == ("ok", None)
+    assert analysis.storage_level(10.0, 90.0, "DOWN", TH) == ("crit", "pool DOWN")
+
+
+def test_brief_pdf_and_excel_use_the_pool_level_and_no_old_label():
+    from openpyxl import load_workbook
+    from app import excel_backup
+    r = _pool_row()
+    rep = _demo_rep(30)
+    rep["storage"] = [{**rep["storage"][0], **{k: r[k] for k in ("usedPct", "usedTB", "totalTB", "fill", "status", "levelReason", "daysToFull")}}]
+    rep["kpis"] = {**rep["kpis"], "storageMaxPct": 84.0, "storageMaxLevel": "crit", "storageMaxReason": r["levelReason"]}
+    brief = B.backup_brief(rep, _dr(), no_system=0)
+    assert brief["details"]["storage"][0]["level"] == "crit"
+    html = _tech(rep, _dr())[1]
+    assert "VƯỢT NGƯỠNG" in html and "đầy sau 5 ngày theo catalog" in html
+    assert not any(f"</svg>{t}</span>" in html for t in OLD_LABELS + ("Đạt",))     # a pill is a level; the old word survives only as the reason line
+    ws = load_workbook(io.BytesIO(excel_backup.build_backup_xlsx(rep, [], [], "Tất cả")))["Storage"]
+    cells = {c.value for row in ws.iter_rows() for c in row if c.value is not None}
+    assert "VƯỢT NGƯỠNG — đầy sau 5 ngày theo catalog" in cells
+
+
+def test_headline_names_the_pool_by_its_level():
+    rep = _demo_rep(30)
+    k = {**rep["kpis"], "storageMaxPct": 84.0, "storageMaxName": "msdp-pool-01", "storageMaxLevel": "crit", "storageMaxReason": "đầy sau 5 ngày theo catalog"}
+    assert "disk pool msdp-pool-01 đã dùng 84% (đầy sau 5 ngày theo catalog)" in analysis._headline(k, TH, rep["coverage"], 7)
