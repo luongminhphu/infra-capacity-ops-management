@@ -706,7 +706,7 @@ def test_report_pdf_reads_inventory_thresholds_and_scope_once_per_view():
     with TestClient(app) as c:
         assert c.post("/api/auth/login", json={"username": "admin", "password": "Admin12345!"}).status_code == 200
         assert c.post("/api/backup/servers/nbu-test/sync").json()["ok"]
-        for view, ceiling in (("executive", 25), ("technical", 30)):         # technical: 24 + 6 of the NAS what-if section
+        for view, ceiling in (("executive", 27), ("technical", 32)):         # technical: 24 + 6 of the NAS what-if section; + 2 of the catalog read (pool fill fallback), shared by both
             n = []
             listener = lambda *_a: n.append(1)                                                 # noqa: E731
             with mock.patch.object(data_access, "get_latest_combined", wraps=data_access.get_latest_combined) as inv, \

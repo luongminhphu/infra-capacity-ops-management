@@ -15,6 +15,7 @@ from openpyxl.styles import Alignment, Font
 
 from .excel_style import (BLUE, CRIT, CRIT_BG, MUTED, NAVY, NUM, NUM1, OK, OK_BG, TEAL, WARN, WARN_BG, _fill, _font, _print_setup,
                            _section, _sheet_title, _table, _tile, _widths, _write_rows, ext_cell)
+from .backup.analysis import fill_label
 from .shared.levels import LEVEL_TEXT
 from .shared.text import vn_num
 from .timeutil import VN_TZ
@@ -224,16 +225,20 @@ def _policies(wb, r, subtitle) -> None:
     _widths(ws, {"A": 10, "B": 26, "C": 16, "D": 10, "E": 8, "F": 18, "G": 40, "H": 16, "I": 8, "J": 8, "K": 9, "L": 14})
 
 
+_SOURCE = {"history": "Xu hướng dùng 30 ngày", "catalog": "Dữ liệu mới ghi (catalog), độ tin cậy thấp"}
+
+
 def _storage(wb, r, subtitle) -> None:
     ws, row = _sheet(wb, "Storage", "Dung lượng disk pool", subtitle, 11)
     rows = [[s["nbuKey"], s["name"], s["type"], s["state"], s["totalTB"], s["usedTB"], s["freeTB"],
              (s["usedPct"] / 100.0) if s["usedPct"] is not None else None, s["growthTBPerDay"], s["daysToFull"],
-             STATUS_TXT.get(s["status"], s["statusLabel"])] for s in r["storage"]]
+             STATUS_TXT.get(s["status"], s["statusLabel"]),
+             (s.get("fill") or {}).get("daysToFull"), fill_label(s.get("fill")), fill_label(s.get("fill"), "Full"), _SOURCE.get((s.get("fill") or {}).get("source"), "")] for s in r["storage"]]
     last = _write_rows(ws, row, ["Server", "Disk pool", "Loại", "Trạng thái", "Tổng (TB)", "Đã dùng (TB)", "Còn trống (TB)", "% dùng",
-                                 "Tăng (TB/ngày)", "Ngày tới HWM", "Đánh giá"], rows,
-                       fmts={5: NUM1, 6: NUM1, 7: NUM1, 8: "0.0%", 9: "#,##0.000", 10: NUM})
+                                 "Tăng (TB/ngày)", "Ngày tới HWM", "Đánh giá", "Đầy 100% sau (ngày)", "Dự kiến chạm HWM", "Dự kiến đầy 100%", "Nguồn tốc độ tăng"], rows,
+                       fmts={5: NUM1, 6: NUM1, 7: NUM1, 8: "0.0%", 9: "#,##0.000", 10: NUM, 12: NUM})
     if rows:
-        _table(ws, f"A{row}:K{last}", "DiskPool")
+        _table(ws, f"A{row}:O{last}", "DiskPool")
         _status_rules(ws, f"K{row + 1}:K{last}")
     tr = r["storageTrend"]
     if len(tr["dates"]) >= 2:
@@ -244,7 +249,7 @@ def _storage(wb, r, subtitle) -> None:
         top = row
         last2 = _write_rows(ws, row, hdr, rows, fmts={1: "dd/mm/yyyy", **{j: "0.0%" for j in range(2, len(hdr) + 1)}})
         _table(ws, f"A{top}:{chr(64 + len(hdr))}{last2}", "XuHuongPool", "TableStyleLight9")
-    _widths(ws, {"A": 12, "B": 22, "C": 14, "D": 11, "E": 11, "F": 12, "G": 13, "H": 10, "I": 13, "J": 12, "K": 14})
+    _widths(ws, {"A": 12, "B": 22, "C": 14, "D": 11, "E": 11, "F": 12, "G": 13, "H": 10, "I": 13, "J": 12, "K": 14, "L": 12, "M": 22, "N": 22, "O": 30})
 
 
 def _nas(wb, off: Dict[str, Any], subtitle: str) -> None:
@@ -271,15 +276,17 @@ def _nas(wb, off: Dict[str, Any], subtitle: str) -> None:
                  p["selected"]["physicalLowTB"], p["selected"]["physicalHighTB"], p["toBe"]["usedLowTB"], p["toBe"]["usedHighTB"],
                  pct(p["toBe"]["usedPctLow"]), pct(p["toBe"]["usedPctHigh"]), p["asIs"]["growthTBPerDay"], p["toBe"]["growthTBPerDay"],
                  p["asIs"]["daysToFull"], p["toBe"]["daysToFullLow"], p["toBe"]["daysToFullHigh"], STATUS_TXT.get(p["asIs"]["status"], p["asIs"]["statusLabel"]),
-                 STATUS_TXT.get(p["toBe"]["status"], p["toBe"]["statusLabel"])] for p in pools]
+                 STATUS_TXT.get(p["toBe"]["status"], p["toBe"]["statusLabel"]), fill_label(p["asIs"].get("fill"), "Full"),
+                 fill_label(p["toBe"].get("fillHigh"), "Full"), fill_label(p["toBe"].get("fillLow"), "Full"),
+                 _SOURCE.get((p["asIs"].get("fill") or {}).get("source"), "")] for p in pools]
         last = _write_rows(ws, row, ["Server", "Disk pool", "Loại", "Hiện tại: trước dedup (TB)", "Hiện tại: đã dùng (TB)", "Hiện tại: % dùng", "Chuyển: trước dedup (TB)",
                                      "Chuyển: sau dedup thấp (TB)", "Chuyển: sau dedup cao (TB)", "Sau: dùng thấp (TB)", "Sau: dùng cao (TB)", "Sau: % dùng thấp",
                                      "Sau: % dùng cao", "TB/ngày trước", "TB/ngày sau", "Ngày tới HWM trước", "Ngày tới HWM sau (cao)", "Ngày tới HWM sau (thấp)",
-                                     "Đánh giá trước", "Đánh giá sau"], prow,
+                                     "Đánh giá trước", "Đánh giá sau", "Đầy 100% trước", "Đầy 100% sau (cao)", "Đầy 100% sau (thấp)", "Nguồn tốc độ tăng"], prow,
                            fmts={4: NUM1, 5: NUM1, 6: "0.0%", 7: NUM1, 8: NUM1, 9: NUM1, 10: NUM1, 11: NUM1, 12: "0.0%", 13: "0.0%", 14: "#,##0.000", 15: "#,##0.000",
                                  16: NUM, 17: NUM, 18: NUM})
         if prow:
-            _table(ws, f"A{row}:T{last}", "DiskPoolNAS")
+            _table(ws, f"A{row}:X{last}", "DiskPoolNAS")
             _status_rules(ws, f"S{row + 1}:T{last}")
         row = _section(ws, last + 2, "Dung lượng trả lại kho chính theo thời gian", 11)
         rrows = [[x["label"], x["logicTB"], x["physicalLowTB"], x["physicalHighTB"]] for x in off["released"]] + [["Không bao giờ hết hạn", off["neverLogicTB"], None, None]]
@@ -293,7 +300,7 @@ def _nas(wb, off: Dict[str, Any], subtitle: str) -> None:
         _table(ws, f"A{row}:B{last}", "NASCan", "TableStyleLight9")
         ws.cell(row=last + 2, column=1, value="Chỉ backup mới ghi sang NAS; dung lượng cũ chỉ trả lại khi bản backup hết hạn. Giả định chuyển mọi bản sao ở mọi disk pool.").font = _font(9, color=MUTED)
     _widths(ws, {"A": 34, "B": 24, "C": 12, "D": 14, "E": 14, "F": 14, "G": 14, "H": 14, "I": 14, "J": 14, "K": 14, "L": 12, "M": 12, "N": 12, "O": 12,
-                 "P": 12, "Q": 12, "R": 12, "S": 14, "T": 14})
+                 "P": 12, "Q": 12, "R": 12, "S": 14, "T": 14, "U": 22, "V": 22, "W": 22, "X": 30})
 
 
 def _sizes(wb, r, subtitle) -> None:

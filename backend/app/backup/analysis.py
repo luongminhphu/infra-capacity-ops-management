@@ -27,11 +27,11 @@ import json
 import math
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, fields
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from .. import metrics
 from ..shared.lru import LruCache
-from ..timeutil import VN_TZ
+from ..timeutil import VN_TZ, to_vn_date
 from . import schedule as bs
 from . import status_codes as sc
 from .client import client_key, vm_client_keys
@@ -147,14 +147,52 @@ def storage_level(pct: Optional[float], days_to_full: Optional[float], state: Op
     return "ok", "Đạt"
 
 
+FILL_HORIZON_DAYS = 3 * 365
+
+
+def fill_eta(used: Optional[float], total: Optional[float], hwm_pct: Optional[float], per_day: Optional[float], now: dt.datetime,
+             source: Optional[str] = None) -> Dict[str, Any]:
+    """When a pool (TB) reaches its high-water mark and 100 % at `per_day` TB / day: days + Vietnam date of each, beyond 3 years = None
+    with a note. `source` "history" (pool usage trend) / "catalog" (written in the last 30 days, low confidence); no rate = reason in `note`."""
+    out: Dict[str, Any] = {"perDayTB": None if per_day is None else round(per_day, 3), "source": source if per_day is not None else None,
+                           "confidence": {"history": "cao", "catalog": "thấp"}.get(source) if per_day is not None else None,
+                           "daysToHwm": None, "dateHwm": None, "daysToFull": None, "dateFull": None, "note": None}
+    if per_day is None or used is None or not total:
+        out["note"] = "Chưa đủ dữ liệu để ước tính"
+    elif per_day <= 0:
+        out["note"] = "Không tăng (ổn định / đang giảm)"
+    else:
+        hwm = total * (hwm_pct or 98.0) / 100.0
+        for lim, k_d, k_date in ((hwm, "daysToHwm", "dateHwm"), (total, "daysToFull", "dateFull")):
+            d = max(0.0, (lim - used) / per_day)
+            if d <= FILL_HORIZON_DAYS:
+                out[k_d], out[k_date] = round(d), to_vn_date(now + dt.timedelta(days=d)).isoformat()
+        if out["daysToFull"] is None:
+            out["note"] = "Không đầy trong 3 năm"
+    return out
+
+
+def fill_label(f: Optional[Dict[str, Any]], which: str = "Hwm") -> str:
+    """Text of one `fill_eta` horizon (which = "Hwm" / "Full"): "40 ngày (14/01/2027)", else the note; "theo catalog" when the rate comes from it."""
+    if not f:
+        return "—"
+    d = f.get("daysTo" + which)
+    if d is None:
+        return f.get("note") or "—"
+    return f"{d} ngày ({'/'.join(reversed(f['date' + which].split('-')))})" + (" · theo catalog" if f.get("source") == "catalog" else "")
+
+
 def storage_table(storage: List[Dict[str, Any]], storage_history: List[Dict[str, Any]], th: BackupThresholds,
-                  now: dt.datetime) -> Tuple[List[Dict[str, Any]], Dict[Tuple[str, str], List[Tuple[dt.datetime, float, float]]]]:
-    """Disk pool rows (TB, % used, 30-day trend, days to high-water, level) and the per-pool history they were read from."""
+                  now: dt.datetime, catalog: Optional[Callable[[], Dict[Tuple[str, str], Tuple[float, float]]]] = None,
+                  ) -> Tuple[List[Dict[str, Any]], Dict[Tuple[str, str], List[Tuple[dt.datetime, float, float]]]]:
+    """Disk pool rows (TB, % used, 30-day trend, days to high-water, level, `fill` = ETA of high-water and 100 %) and the per-pool history.
+    `catalog` (called at most once, only when a pool has no growing usage trend) = {(nbuKey, pool): (logic TB alive, logic TB written in
+    the last 30 days)} (offload.catalog_growth): the fallback growth rate, the written logic x used / logic of the pool, over 30 days."""
     hist: Dict[Tuple[str, str], List[Tuple[dt.datetime, float, float]]] = defaultdict(list)
     for s in storage_history:
         if s.get("usedBytes") is not None and s.get("totalBytes"):
             hist[(s["nbuKey"], s["name"])].append((s["capturedAt"], s["usedBytes"], s["totalBytes"]))
-    storage_rows = []
+    storage_rows, cat = [], None
     for s in storage:
         tot, used = s.get("totalBytes"), s.get("usedBytes")
         pct = _pct(used, tot) if tot and used is not None else None
@@ -165,12 +203,23 @@ def storage_table(storage: List[Dict[str, Any]], storage_history: List[Dict[str,
         slope = fc["perDay"] if fc else None                  # bytes / day
         dtf = fc["daysToLimit"] if fc else None
         st, lbl = storage_level(pct, dtf, s.get("state"), th)
+        used_tb = used / 1024 ** 4 if used is not None else None
+        per_day, source = (slope / 1024 ** 4, "history") if slope is not None and slope > 0 else (None, None)
+        if per_day is None and catalog and used_tb:
+            if cat is None:
+                cat = catalog()
+            alive, written = cat.get((s["nbuKey"], s["name"]), (0.0, 0.0))
+            if alive:
+                per_day, source = written / 30.0 * used_tb / alive, "catalog"
+        if per_day is None and slope is not None:
+            per_day, source = slope / 1024 ** 4, "history"
         storage_rows.append({
             "nbuKey": s["nbuKey"], "name": s["name"], "type": s.get("storageType"), "state": s.get("state"),
             "totalTB": round(tot / 1024 ** 4, 2) if tot else None, "usedTB": round(used / 1024 ** 4, 2) if used is not None else None,
             "freeTB": round((tot - used) / 1024 ** 4, 2) if tot and used is not None else None, "usedPct": pct,
             "highWaterPct": s.get("highWaterPct"), "growthTBPerDay": round(slope / 1024 ** 4, 3) if slope is not None else None,
-            "daysToFull": round(dtf) if dtf is not None else None,
+            "daysToFull": round(dtf) if dtf is not None else None,        # to the high-water mark by the usage trend only; `fill` is the full picture
+            "fill": fill_eta(used_tb, tot / 1024 ** 4 if tot else None, s.get("highWaterPct"), per_day, now, source),
             "status": st, "statusLabel": lbl,
         })
     storage_rows.sort(key=lambda r: -(r["usedPct"] or 0))
@@ -180,8 +229,9 @@ def storage_table(storage: List[Dict[str, Any]], storage_history: List[Dict[str,
 def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage: List[Dict[str, Any]],
             storage_history: List[Dict[str, Any]], vms: Optional[List[Dict[str, Any]]], th: BackupThresholds,
             now: dt.datetime, days: int = 7, scope: Optional[List[Dict[str, Any]]] = None,
-            schedules: Optional[List[Dict[str, Any]]] = None, client_rpo: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
-    """client_rpo: backup client key → RPO hours of its system's criticality (G9d, dr/service.client_rpo).
+            schedules: Optional[List[Dict[str, Any]]] = None, client_rpo: Optional[Dict[str, float]] = None,
+            catalog: Optional[Callable[[], Dict[Tuple[str, str], Tuple[float, float]]]] = None) -> Dict[str, Any]:
+    """catalog: lazy fallback growth of pools without a usage trend (`storage_table`). client_rpo: backup client key → RPO hours of its system's criticality (G9d, dr/service.client_rpo).
     jobs: dicts with nbuKey, jobId, parentJobId, jobType, category, policyName, policyType, scheduleType,
     clientName, clientKey, state, status, startTime, endTime, elapsedSec, kbytes (≥ LOOKBACK_DAYS of history)."""
     start = now - dt.timedelta(days=days)
@@ -340,7 +390,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
     policy_rows.sort(key=lambda r: ({"crit": 0, "warn": 1, "ok": 2, "na": 3}[r["status"]], r["name"]))
 
     # -- storage -------------------------------------------------------------
-    storage_rows, hist = storage_table(storage, storage_history, th, now)
+    storage_rows, hist = storage_table(storage, storage_history, th, now, catalog)
     trend_dates = sorted({_vn(t).strftime("%Y-%m-%d") for v in hist.values() for t, _, _ in v if t >= now - dt.timedelta(days=30)})
     trend_series = []
     for (k, name), pts in sorted(hist.items()):
@@ -412,7 +462,9 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
                                  ", ".join(p["name"] for p in inactive[:10]), "Xác nhận đây là chủ đích; gỡ policy không còn dùng để tránh hiểu nhầm về độ phủ."))
     for s in storage_rows:
         if s["status"] in ("crit", "warn"):
-            dtf = f"; dự kiến chạm ngưỡng high-water sau ~{s['daysToFull']} ngày" if s["daysToFull"] is not None else ""
+            fl = s["fill"]
+            dtf = (f"; dự kiến chạm ngưỡng high-water sau ~{fl['daysToHwm']} ngày ({'/'.join(reversed(fl['dateHwm'].split('-')))}"
+                   f"{', ước tính từ catalog' if fl['source'] == 'catalog' else ''})") if fl["daysToHwm"] is not None else ""
             what = "đang DOWN" if s["state"] == "DOWN" else f"đã dùng {_fmt(s['usedPct'], 0)}%"
             findings.append(_finding("critical" if s["status"] == "crit" else "warning", "Storage", s["name"],
                                      f"Disk pool {s['name']} {what}",
@@ -728,7 +780,10 @@ def load_inputs(db, keys: Optional[List[str]], now: dt.datetime, days: int) -> D
     jobs = _load_jobs(db, keys, now - dt.timedelta(days=max(days, LOOKBACK_DAYS)))
     all_keys = keys if keys is not None else [r[0] for r in db.query(BackupSyncRun.nbu_key).distinct().all()]
     storage, history = load_storage(db, all_keys, now)
-    return {"jobs": jobs, "policies": latest_policies(db, all_keys), "storage": storage, "history": history}
+    def catalog():
+        from . import service
+        return service.catalog_growth(db, all_keys, now)
+    return {"jobs": jobs, "policies": latest_policies(db, all_keys), "storage": storage, "history": history, "catalog": catalog}
 
 
 def load_storage(db, all_keys: List[str], now: dt.datetime):
@@ -779,7 +834,7 @@ def build_report(db, keys: Optional[List[str]] = None, days: int = 7, th: Option
     now = now or dt.datetime.utcnow()
     inp = load_inputs(db, keys, now, days)
     return analyze(inp["jobs"], inp["policies"], inp["storage"], inp["history"], vms, th or BackupThresholds(), now, days, scope, schedules,
-                   client_rpo)
+                   client_rpo, inp["catalog"])
 
 
 def iter_jobs(db, keys: Optional[List[str]], since: dt.datetime) -> Iterable[Dict[str, Any]]:

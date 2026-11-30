@@ -13,6 +13,7 @@ from .pdf_kit import (AI_BOX, COLORS, STATUS_COLOR, Block, base_css, exec_visual
                       pad_cell, status_pill, svg_donut, svg_line_chart, table_html)
 from .report_pdf import (SHEET_MM, _SAFE_MM, _SEC_MM, _ai_box_mm, _card_mm, _exec_compact_css, _exec_tiles_html, _scaled, _share,
                          _svg_mm, _tile, proposal_card_html, svg_as_is_to_be)
+from .backup.analysis import fill_label
 from .backup.brief import NO_CATALOG_TEXT, NO_DR_TEXT, NO_SYSTEMS_TEXT, NO_VM_TEXT, backup_brief, ratio_level
 from .report_sizing_charts import FONT, svg_hbars
 from .shared.levels import LEVEL_RANK, LEVEL_TEXT
@@ -240,7 +241,8 @@ def _storage(r: Dict[str, Any]) -> str:
     rows = [[f"<b>{esc(s['name'])}</b>", esc(s["type"] or "—"), esc(s["state"] or "—"), vn(s["totalTB"], 1), vn(s["usedTB"], 1), vn(s["freeTB"], 1),
              vn(s["usedPct"], 1) + "%" if s["usedPct"] is not None else "—",
              (("+" if (s["growthTBPerDay"] or 0) >= 0 else "") + vn(s["growthTBPerDay"], 2)) if s["growthTBPerDay"] is not None else "—",
-             ("> 1 năm" if s["daysToFull"] > 365 else vn(s["daysToFull"], 0)) if s["daysToFull"] is not None else "—", _pill(s["statusLabel"], s["status"])] for s in r["storage"]]
+             fill_label(s["fill"]) if s.get("fill") else ("> 1 năm" if s["daysToFull"] > 365 else vn(s["daysToFull"], 0)) if s["daysToFull"] is not None else "—",
+             fill_label(s.get("fill"), "Full"), _pill(s["statusLabel"], s["status"])] for s in r["storage"]]
     tr = r["storageTrend"]
     chart = ""
     if len(tr["dates"]) >= 2:
@@ -251,8 +253,8 @@ def _storage(r: Dict[str, Any]) -> str:
     return f"""
   <div class="section">
     <div class="section-title"><span class="sec-num">#</span>Dung lượng lưu trữ backup</div>
-    <div class="section-sub">Cảnh báo từ {vn(th['storage_warn_pct'], 0)}%, nghiêm trọng từ {vn(th['storage_crit_pct'], 0)}% hoặc khi dự kiến chạm ngưỡng high-water trong {th['storage_days_warn']} ngày (xu hướng tuyến tính 30 ngày).</div>
-    {_table(["Disk pool", "Loại", "Trạng thái", "Tổng (TB)", "Đã dùng", "Còn trống", "% dùng", "TB/ngày", "Ngày tới HWM", "Đánh giá"], rows)}
+    <div class="section-sub">Cảnh báo từ {vn(th['storage_warn_pct'], 0)}%, nghiêm trọng từ {vn(th['storage_crit_pct'], 0)}% hoặc khi dự kiến chạm ngưỡng high-water trong {th['storage_days_warn']} ngày (xu hướng tuyến tính 30 ngày; pool chưa có xu hướng tăng thì ước tính từ dữ liệu mới ghi vào catalog 30 ngày, độ tin cậy thấp).</div>
+    {_table(["Disk pool", "Loại", "Trạng thái", "Tổng (TB)", "Đã dùng", "Còn trống", "% dùng", "TB/ngày", "Tới HWM sau", "Đầy 100% sau", "Đánh giá"], rows)}
     {chart}
   </div>"""
 
@@ -635,8 +637,9 @@ def _storage_block(b: Dict[str, Any], limit: int = 6) -> Optional[Block]:
     rows = []
     for p in shown:
         cls = p["level"] if p["level"] in STATUS_COLOR else "ok"
-        dd = p["daysToFull"]
-        text = f'{vn(p["usedPct"], 0)}% đã dùng' + ("" if dd is None else f' · còn {"hơn 1 năm" if dd > 365 else "khoảng " + vn(dd, 0) + " ngày"} tới ngưỡng đầy')
+        dd, fl = p["daysToFull"], p.get("fill")
+        text = f'{vn(p["usedPct"], 0)}% đã dùng' + (f' · chạm ngưỡng đầy sau {fill_label(fl)}' if fl and fl["daysToHwm"] is not None else
+                                                    "" if fl or dd is None else f' · còn {"hơn 1 năm" if dd > 365 else "khoảng " + vn(dd, 0) + " ngày"} tới ngưỡng đầy')
         rows.append({"name": p["name"], "pct": p["usedPct"], "cls": cls, "text": text})
     marks = tuple(m for m in (shown[0]["warnPct"], shown[0]["critPct"]) if m)
     note = ('<div class="small-note">Vạch đen: ngưỡng cảnh báo '
@@ -980,12 +983,15 @@ def _nas_html(off: Optional[Dict[str, Any]]) -> str:
     for p in pools:
         a, s, t = p["asIs"], p["selected"], p["toBe"]
         days = dd(t["daysToFullLow"]) if dd(t["daysToFullLow"]) == dd(t["daysToFullHigh"]) else f"{dd(t['daysToFullLow'])}–{dd(t['daysToFullHigh'])}"
+        fl, fh = t.get("fillLow"), t.get("fillHigh")
+        full100 = (fill_label(fl, "Full") if fl["daysToFull"] == fh["daysToFull"] else f"{fill_label(fl, 'Full')} – {fill_label(fh, 'Full')}") if fl else "—"
         prow.append([f"<b>{esc(p['name'])}</b><div class=\"small-note\" style=\"margin:0\">{esc(p['nbuKey'])} · {esc(p['type'] or '—')}</div>",
                      f"{_tb(a['logicTB'])} trước dedup<br>{_tb(a['usedTB'])} sau dedup<br>{vn(a['usedPct'], 1)}% dùng · {vn(a['dedupRatio'], 1)}:1<br>{_pill(a['statusLabel'], a['status'])}",
                      f"{_tb(s['logicTB'])} trước dedup<br>{vn(s['logicSharePct'], 1)}% dữ liệu của pool<br>{_rng(s['physicalLowTB'], s['physicalHighTB'])} sau dedup<br>giảm {pct(s['usedReductionPctLow'], s['usedReductionPctHigh'])} đang dùng",
                      f"{_tb(t['logicTB'])} trước dedup<br>{_rng(t['usedLowTB'], t['usedHighTB'])} sau dedup<br>{pct(t['usedPctLow'], t['usedPctHigh'])} dùng<br>{_pill(t['statusLabel'], t['status'])}",
                      f"{vn(t['growthTBPerDay'], 2) if t['growthKnown'] else '—'}<div class=\"small-note\" style=\"margin:0\">trước: {vn(a['growthTBPerDay'], 2) if a['growthTBPerDay'] is not None else '—'}</div>",
-                     f"{days}<div class=\"small-note\" style=\"margin:0\">trước: {dd(a['daysToFull'])}</div>"])
+                     f"{days}<div class=\"small-note\" style=\"margin:0\">trước: {fill_label(a.get('fill')) if a.get('fill') else dd(a['daysToFull'])}</div>"
+                     f"<div class=\"small-note\" style=\"margin:0\">Đầy 100%: {full100} (trước: {fill_label(a.get('fill'), 'Full')})</div>"])
     visual = {"kind": "computed", "rows": [{"label": p["name"], "now": p["asIs"]["usedPct"], "after": p["toBe"]["usedPctHigh"], "nowCls": p["asIs"]["status"],
                                              "afterCls": p["toBe"]["status"], "afterLabel": "Sau khi chuyển"} for p in pools if p["asIs"]["usedPct"] is not None and p["toBe"]["usedPctHigh"] is not None]}
     fig = svg_as_is_to_be(visual, width=640, bar_h=9)
@@ -999,7 +1005,7 @@ def _nas_html(off: Optional[Dict[str, Any]]) -> str:
            f'Cận dưới của khoảng sau dedup theo tỷ lệ dedup trung bình của pool, cận trên khi policy không dedup được; pool loại khác tính hệ số 1. '
            f'Tăng mỗi ngày sau khi chuyển = tăng hiện tại trừ phần của policy chọn; chưa đủ lịch sử hoặc không tăng thì không tính.</div></div>')
     return (head + figure
-            + _table(["Disk pool", "Hiện tại", "Chuyển ra NAS", "Sau khi chuyển", "TB/ngày", "Ngày tới HWM"], prow, cls="appendix-table", widths=["16%", "21%", "21%", "21%", "9%", "12%"])
+            + _table(["Disk pool", "Hiện tại", "Chuyển ra NAS", "Sau khi chuyển", "TB/ngày", "Ngày tới HWM · đầy 100%"], prow, cls="appendix-table", widths=["14%", "19%", "19%", "19%", "8%", "21%"])
             + '<div class="chart-card-title" style="margin-top:8px;">Dung lượng trả lại kho chính theo thời gian</div>'
             + _table(["Mốc", "Trước dedup", "Sau dedup (ước tính)"], rel, cls="appendix-table num-table", widths=["40%", "30%", "30%"]) + nas + "</div>")
 

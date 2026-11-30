@@ -115,12 +115,32 @@ def executive_brief(db: Session, server: Optional[str], days: int, osc=None):
     return res, dr, backup_brief(res, dr, bool(osc is not None and osc.active), days, no_system=vms_without_system(inp))
 
 
+def _catalog(db: Session, keys: List[str]):
+    """(unit -> disk pool map, images with live copies): the catalog read of the NAS what-if and of the pool fill fallback."""
+    hit = db.info.setdefault("bk_catalog", {}).get(tuple(keys))          # one read per request (session): report, pool fallback and what-if share it
+    if hit:
+        return hit
+    from ..dr.models import BackupImage
+    from ..outage.models import OutageStorageUnit
+    unit_pool = {(r.nbu_key, r.name): r.disk_pool for r in db.query(OutageStorageUnit).filter(
+        OutageStorageUnit.nbu_key.in_(keys), OutageStorageUnit.disk_pool.isnot(None))}
+    images = db.query(BackupImage.nbu_key, BackupImage.policy, BackupImage.kbytes, BackupImage.storage_units, BackupImage.backup_time).filter(
+        BackupImage.nbu_key.in_(keys), BackupImage.storage_units.isnot(None)).all()
+    db.info["bk_catalog"][tuple(keys)] = unit_pool, images
+    return unit_pool, images
+
+
+def catalog_growth(db: Session, keys: List[str], now) -> Dict[Any, Any]:
+    """`offload.catalog_growth` of the catalog: the growth rate fallback of `analysis.storage_table` (read only when it is needed)."""
+    from . import offload as off
+    unit_pool, images = _catalog(db, keys)
+    return off.catalog_growth(images, unit_pool, now)
+
+
 def offload(db: Session, server: Optional[str], policies: List[str], now: Optional[Any] = None, th: Optional[analysis.BackupThresholds] = None) -> Dict[str, Any]:
     """NAS offload what-if (backup/offload.py) for `policies` ("<nbuKey>|<name>", or a bare name = that policy on every server).
     Shared storage: no Owner filter. `th` = thresholds the caller already read (none: read here)."""
     import datetime as dt
-    from ..dr.models import BackupImage
-    from ..outage.models import OutageStorageUnit
     from . import offload as off
     now = now or dt.datetime.utcnow()
     keys = _keys(server)
@@ -129,11 +149,8 @@ def offload(db: Session, server: Optional[str], policies: List[str], now: Option
         keys = [r[0] for r in db.query(BackupSyncRun.nbu_key).distinct()]
     th = th or thresholds(db)
     storage, history = analysis.load_storage(db, keys, now)
-    pools, _ = analysis.storage_table(storage, history, th, now)
-    unit_pool = {(r.nbu_key, r.name): r.disk_pool for r in db.query(OutageStorageUnit).filter(
-        OutageStorageUnit.nbu_key.in_(keys), OutageStorageUnit.disk_pool.isnot(None))}
-    images = db.query(BackupImage.nbu_key, BackupImage.policy, BackupImage.kbytes, BackupImage.storage_units).filter(
-        BackupImage.nbu_key.in_(keys), BackupImage.storage_units.isnot(None)).all()
+    unit_pool, images = _catalog(db, keys)                       # read once: the simulation and the pool fill fallback share it
+    pools, _ = analysis.storage_table(storage, history, th, now, lambda: off.catalog_growth(images, unit_pool, now))
     selected = set()
     for p in policies:
         head, _, tail = p.partition("|")

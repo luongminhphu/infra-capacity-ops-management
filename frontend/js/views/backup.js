@@ -145,12 +145,31 @@ function bindBackupHead() {
 }
 
 /* ---------- Body ---------- */
+/* One `fill` horizon of a pool (backup/analysis.fill_eta): "40 ngày · 14/01/2027", else the note; same wording as the PDF / Excel (fill_label). */
+function bkFill(f, which = 'Hwm') {
+  if (!f) return '—';
+  const d = f['daysTo' + which];
+  if (d === null || d === undefined) return esc(f.note || '—');
+  return `${bkNum(d)} ngày · ${esc(f['date' + which].split('-').reverse().join('/'))}`;
+}
+/* Days on the first line, the date (or the source) under it: keeps the pool table inside the card. */
+function bkFillTwo(f, which, extra) {
+  const d = f && f['daysTo' + which];
+  if (!f || d === null || d === undefined) return bkFill(f, which);
+  return bkTwo(`${bkNum(d)} ngày`, [esc(f['date' + which].split('-').reverse().join('/')), extra].filter(Boolean).join(' · '));
+}
+const bkFillDays = (f, which = 'Hwm') => f && f['daysTo' + which] !== null && f['daysTo' + which] !== undefined ? `${bkNum(f['daysTo' + which])} ngày` : bkFill(f, which);
+const bkFillSource = (f) => f && f.source === 'catalog' ? 'theo catalog, độ tin cậy thấp' : '';
+
 function bkKpis(s) {
   const k = s.kpis, th = s.thresholds, cov = s.coverage;
   // the level of a value: AN TOÀN / THEO DÕI / VƯỢT NGƯỠNG (null = no data, no pill)
   const level = (v, warn, crit, higherBetter = true) => (v === null || v === undefined) ? null
     : (higherBetter ? (v < crit ? 'crit' : v < warn ? 'warn' : 'ok') : (v >= crit ? 'crit' : v >= warn ? 'warn' : 'ok'));
-  // Four cells, the number in plain ink and its level as the pill, as on every other page (Capacity, Cấu hình, Nghẽn).
+  // Disk pool that reaches its high-water mark first (the pools without a rate have no date).
+  const soon = (s.storage || []).filter(p => p.fill && p.fill.daysToHwm !== null && p.fill.daysToHwm !== undefined)
+    .sort((a, b) => a.fill.daysToHwm - b.fill.daysToHwm)[0];
+  // Five cells, the number in plain ink and its level as the pill, as on every other page (Capacity, Cấu hình, Nghẽn).
   const cards = [
     ['Tỷ lệ thành công', bkPct(k.successRate), level(k.successRate, th.success_target_pct, th.success_crit_pct),
       `24 giờ qua ${bkPct(k.successRate24h)} · ${bkNum(k.jobs)} job · ${bkNum(k.failed)} lỗi · ${bkNum(k.dataTB, 2)} TB · mục tiêu ${bkNum(th.success_target_pct)}%`,
@@ -164,6 +183,10 @@ function bkKpis(s) {
     ['Disk pool cao nhất', bkPct(k.storageMaxPct, 0), level(k.storageMaxPct, th.storage_warn_pct, th.storage_crit_pct, false),
       esc(k.storageMaxName || 'Chưa có dữ liệu storage'),
       `% đã dùng của disk pool đầy nhất. Chạm mức high-water, NetBackup coi pool là đầy và không ghi job mới vào. Cảnh báo từ ${bkPct(th.storage_warn_pct, 0)} hoặc khi dự báo đầy trong ${bkNum(th.storage_days_warn)} ngày.`],
+    ['Kho backup đầy sớm nhất', soon ? `${bkNum(soon.fill.daysToHwm)} ngày` : '—',
+      soon ? level(soon.fill.daysToHwm, th.storage_days_warn, th.storage_days_warn / 2) : null,
+      soon ? `${esc(soon.name)} · HWM ${bkFill(soon.fill)} · đầy 100% ${bkFill(soon.fill, 'Full')}${bkFillSource(soon.fill) ? ' · ' + bkFillSource(soon.fill) : ''}` : 'Chưa đủ dữ liệu để ước tính',
+      'Disk pool chạm mức high-water sớm nhất theo tốc độ tăng 30 ngày gần nhất (xu hướng dùng của pool; pool chưa có xu hướng thì ước tính từ dữ liệu mới ghi vào catalog, độ tin cậy thấp). Cạnh là ngày dự kiến đầy 100%.'],
   ];
   // valueHtml / subHtml: the values above already went through bkPct / bkNum / esc.
   return `<div class="kpi-strip-wrap">${uiKpiStrip(cards.map(([label, valueHtml, lv, subHtml, tip]) => ({ label, valueHtml, subHtml, tip,
@@ -388,7 +411,7 @@ function bkStorage(s) {
     <td class="num">${bkNum(p.totalTB, 1)}</td><td class="num">${bkNum(p.usedTB, 1)}</td><td class="num">${bkNum(p.freeTB, 1)}</td>
     <td style="min-width:120px;"><div class="bar"><span style="width:${Math.min(100, p.usedPct || 0)}%;background:var(--chart-s1)"></span></div><div class="bar-label"><span>${bkPct(p.usedPct)}</span><span>HWM ${bkNum(p.highWaterPct)}%</span></div></td>
     <td class="num">${p.growthTBPerDay !== null && p.growthTBPerDay !== undefined ? (p.growthTBPerDay >= 0 ? '+' : '') + bkNum(p.growthTBPerDay, 2) : '—'}</td>
-    <td class="num">${p.daysToFull === null || p.daysToFull === undefined ? '—' : (p.daysToFull > 365 ? '> 1 năm' : bkNum(p.daysToFull))}</td><td>${bkPill(p.status, p.statusLabel)}</td></tr>`).join('');
+    <td class="num">${bkFillTwo(p.fill, 'Hwm', bkFillSource(p.fill) && 'catalog')}</td><td class="num">${bkFillTwo(p.fill, 'Full')}</td><td>${bkPill(p.status, p.statusLabel)}</td></tr>`).join('');
   const pols = (s.policies || []).map(p => `<tr><td><b>${esc(p.name)}</b><span class="muted-sub">${esc(p.nbuKey)}</span></td><td>${esc(p.policyType || '—')}</td>
     <td>${p.active === true ? 'Bật' : p.active === false ? 'Tắt' : '—'}</td><td class="num">${bkNum(p.clients)}</td><td>${esc(p.storage || '—')}</td>
     <td class="wrap">${esc(p.schedules || '—')}</td><td>${bkDate(p.lastRunAt)}</td><td class="num">${bkNum(p.jobs)}</td><td class="num">${p.failed ? `<b class="tone-crit">${p.failed}</b>` : 0}</td>
@@ -396,8 +419,8 @@ function bkStorage(s) {
   return `
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Disk pool</div><p class="panel-sub">Cảnh báo từ ${bkNum(s.thresholds.storage_warn_pct)}%, nghiêm trọng từ ${bkNum(s.thresholds.storage_crit_pct)}% hoặc khi dự kiến chạm ngưỡng high-water (HWM) trong ${s.thresholds.storage_days_warn} ngày theo xu hướng 30 ngày.</p></div></div>
-      <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Disk pool</th><th>Loại</th><th>Trạng thái</th><th>Tổng (TB)</th><th>Đã dùng</th><th>Còn trống</th><th>% dùng</th><th>TB/ngày</th><th>Ngày tới HWM</th><th>Đánh giá</th></tr></thead>
-      <tbody>${pools || uiEmptyRow(10, 'Chưa có dữ liệu disk pool (cần quyền xem Storage).')}</tbody></table></div>
+      <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Disk pool</th><th>Loại</th><th>Trạng thái</th><th>Tổng (TB)</th><th>Đã dùng</th><th>Còn trống</th><th>% dùng</th><th>TB/ngày</th><th>Ngày tới HWM</th><th>Đầy (100 %) sau</th><th>Đánh giá</th></tr></thead>
+      <tbody>${pools || uiEmptyRow(11, 'Chưa có dữ liệu disk pool (cần quyền xem Storage).')}</tbody></table></div>
       <div class="chart-wrap" style="margin-top:var(--space-4);min-height:240px;"><canvas id="bkChartStorage"></canvas></div>
     </section>
     <section class="table-card" id="bkOffload">${bkOffHtml()}</section>
@@ -455,13 +478,13 @@ function bkOffHtml(open) {
       <td class="num">${bkTwo(bkTb(s.logicTB), `trước dedup · ${bkPct(s.logicSharePct)} pool`)}${bkTwo(bkRange(s.physicalLowTB, s.physicalHighTB), `sau dedup · giảm ${bkPctRange(s.usedReductionPctLow, s.usedReductionPctHigh)} đang dùng`)}</td>
       <td class="num">${bkTwo(bkTb(t.logicTB), `trước dedup`)}${bkTwo(bkRange(t.usedLowTB, t.usedHighTB), `sau dedup · ${bkPctRange(t.usedPctLow, t.usedPctHigh)} dùng`)}<span>${bkPill(t.status, t.statusLabel)}</span></td>
       <td class="num">${bkTwo(t.growthKnown ? bkNum(t.growthTBPerDay, 2) : '—', t.growthKnown ? `trước: ${bkNum(a.growthTBPerDay, 2)}` : 'chưa đủ lịch sử hoặc không tăng')}</td>
-      <td class="num">${bkTwo(days, `trước: ${dd(a.daysToFull)}`)}</td></tr>`;
+      <td class="num">${bkTwo(days, `trước: ${bkFillDays(a.fill)}`)}${bkTwo(`Đầy 100%: ${t.fillLow ? (t.fillLow.daysToFull === t.fillHigh.daysToFull ? bkFillDays(t.fillLow, 'Full') : `${bkFillDays(t.fillLow, 'Full')} – ${bkFillDays(t.fillHigh, 'Full')}`) : '—'}`, `trước: ${bkFillDays(a.fill, 'Full')}${bkFillSource(a.fill) ? ' · catalog' : ''}`)}</td></tr>`;
   }).join('');
   const rel = d.released.map(r => `<tr><td>${esc(r.label)}</td><td class="num">${bkTb(r.logicTB)}</td><td class="num">${bkRange(r.physicalLowTB, r.physicalHighTB)}</td></tr>`).join('');
   const n = d.nas;
   return head + tool + warn + `
     <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Policy chọn</th><th>Trước dedup</th><th>Sau dedup (ước tính)</th><th>Giảm</th><th>Tỷ lệ dedup</th></tr></thead><tbody>${pols}</tbody></table></div>
-    <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Disk pool</th><th>Đang dùng</th><th>Chuyển ra NAS</th><th>Sau khi chuyển</th><th>TB/ngày</th><th>Ngày tới HWM</th></tr></thead><tbody>${pools || uiEmptyRow(6, 'Các policy chọn không có backup nào trên disk pool.')}</tbody></table></div>
+    <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Disk pool</th><th>Đang dùng</th><th>Chuyển ra NAS</th><th>Sau khi chuyển</th><th>TB/ngày</th><th>Ngày tới HWM · đầy 100%</th></tr></thead><tbody>${pools || uiEmptyRow(6, 'Các policy chọn không có backup nào trên disk pool.')}</tbody></table></div>
     <p class="panel-sub">Chỉ backup mới ghi sang NAS; dung lượng cũ chỉ trả lại khi bản backup hết hạn. “Sau khi chuyển” là mức sau khi mọi bản của policy đã hết hạn (bản sao không có ngày hết hạn không bao giờ được trả). Giả định chuyển mọi bản sao ở mọi disk pool. Pool MSDP / PureDisk hiển thị khoảng: cận dưới theo tỷ lệ dedup trung bình của pool, cận trên khi policy không dedup được.</p>
     <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Dung lượng trả lại kho chính theo thời gian</th><th>Trước dedup</th><th>Sau dedup</th></tr></thead><tbody>${rel}
       <tr><td>Không bao giờ hết hạn</td><td class="num">${bkTb(d.neverLogicTB)}</td><td class="num">—</td></tr></tbody></table></div>

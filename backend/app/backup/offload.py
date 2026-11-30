@@ -46,9 +46,25 @@ def _live_pools(units_json: Optional[str], nbu_key: str, unit_pool: Dict[Tuple[s
     return out, live
 
 
-def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str], images: Iterable[Tuple[str, Optional[str], Optional[int], Optional[str]]],
+def catalog_growth(images: Iterable[tuple], unit_pool: Dict[Tuple[str, str], str], now: dt.datetime) -> Dict[Tuple[str, str], Tuple[float, float]]:
+    """{(nbuKey, pool): (logic TB alive, logic TB written in the last 30 days)} from images = (nbuKey, policy, kbytes, units JSON, backupTime).
+    shortcut: the catalog only keeps live images, so images written and already expired within 30 days are not counted (rate a little low)."""
+    since = now - dt.timedelta(days=30)
+    out: Dict[Tuple[str, str], List[float]] = defaultdict(lambda: [0.0, 0.0])
+    for key, _policy, kb, units_json, written in images:
+        if not kb:
+            continue
+        for pool in _live_pools(units_json, key, unit_pool, now)[0]:
+            o = out[(key, pool)]
+            o[0] += kb / TB
+            if written and written >= since:
+                o[1] += kb / TB
+    return {k: (v[0], v[1]) for k, v in out.items()}
+
+
+def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str], images: Iterable[tuple],
              selected: Set[Tuple[str, str]], th: analysis.BackupThresholds, now: dt.datetime) -> Dict[str, Any]:
-    """pools = `analysis.storage_table` rows; unit_pool = {(nbuKey, unit): pool}; images = (nbuKey, policy, kbytes, storage_units JSON);
+    """pools = `analysis.storage_table` rows; unit_pool = {(nbuKey, unit): pool}; images = (nbuKey, policy, kbytes, storage_units JSON, ...);
     selected = {(nbuKey, policy)}."""
     live_all: Dict[Tuple[str, str], float] = defaultdict(float)       # logic of every live image per pool
     sel_pool: Dict[Tuple[str, str], float] = defaultdict(float)
@@ -58,7 +74,7 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
     den: Dict[str, float] = defaultdict(float)
     num: Dict[str, float] = defaultdict(float)
     nas_logic = 0.0
-    for key, policy, kb, units_json in images:
+    for key, policy, kb, units_json, *_ in images:
         by_pool, live = _live_pools(units_json, key, unit_pool, now)
         if not live or not kb:
             continue
@@ -102,7 +118,7 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
         ratio = (logic_all / used if logic_all and used else None) if dedup else (1.0 if used is not None else None)
         item = {"nbuKey": k[0], "name": k[1], "type": row.get("type"), "dedup": dedup, "totalTB": row["totalTB"], "highWaterPct": row.get("highWaterPct"),
                 "asIs": {"logicTB": _r(logic_all), "usedTB": used, "usedPct": row["usedPct"], "dedupRatio": _r(ratio),
-                         "growthTBPerDay": row["growthTBPerDay"], "daysToFull": row["daysToFull"], "status": row["status"], "statusLabel": row["statusLabel"]},
+                         "growthTBPerDay": row["growthTBPerDay"], "daysToFull": row["daysToFull"], "fill": row.get("fill"), "status": row["status"], "statusLabel": row["statusLabel"]},
                 "selected": None, "toBe": None, "released": []}
         ph = phys(k, sel) if sel else None
         if ph:
@@ -110,7 +126,8 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
             share = sel / logic_all
             tot, hwm = row["totalTB"], (row.get("highWaterPct") or 98.0) / 100.0
             used_hi, used_lo = used - low, used - high            # pessimistic / optimistic used after the old backups expire
-            g = row["growthTBPerDay"]
+            fill = row.get("fill") or {}
+            g = fill["perDayTB"] if fill.get("source") else row["growthTBPerDay"]      # same rate (and source) as the as-is figures
             g2 = g * (1 - share) if g is not None and g > 0 else None      # the ingest of the moved policies leaves the pool
             def days(u):
                 if not g2 or not tot:
@@ -125,6 +142,8 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
             item["toBe"] = {"logicTB": _r(logic_all - sel), "usedLowTB": _r(used_lo), "usedHighTB": _r(used_hi),
                             "usedPctLow": _r(used_lo / tot * 100, 1) if tot else None, "usedPctHigh": _r(pct_hi, 1),
                             "growthTBPerDay": _r(g2, 3), "growthKnown": g2 is not None, "daysToFullLow": d_lo, "daysToFullHigh": d_hi,
+                            "fillLow": analysis.fill_eta(used_hi, tot, row.get("highWaterPct"), g if g2 is None else g2, now, fill.get("source")),
+                            "fillHigh": analysis.fill_eta(used_lo, tot, row.get("highWaterPct"), g if g2 is None else g2, now, fill.get("source")),
                             "status": st, "statusLabel": lbl}
             for lbl, d in horizons:
                 lim = None if d is None else now + dt.timedelta(days=d)
