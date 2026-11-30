@@ -1,0 +1,239 @@
+"""Procurement M-03: procurement/dossier.build (one source of numbers) + "Dùng giá này" (use-price)."""
+import datetime as dt
+import json
+from decimal import Decimal
+
+from sqlalchemy import event
+
+from app.itsm import standard_config as sc
+from app.itsm.models import ItsmYearPlan
+from app.models import AppSetting, DcAsset
+from app.procurement import dossier
+from app.spend import budget_plan as bp, fiscal
+from app.spend.models import BudgetPlan, BudgetPlanLine, OpexAsset, OpexItem, SpendCategory, SpendVendor
+from test_itsm_standard_config import _quote
+from test_cmdb import db  # noqa: F401  (fixture: private SQLite)
+from test_spend_budget_plan import _seed, _year
+from test_spend_opex import admin, app_, _login  # noqa: F401  (fixtures)
+from test_spend_prices import _quote as _vendor_quote
+
+TODAY = dt.date(2026, 11, 30)
+YEAR = 2027
+CAP_NODES, UNIT = 3, 312_000_000          # USD 10.000 + 2.000 support per host × 26.000 (subscription 900 apart)
+
+
+def _plan(db, year=YEAR, status="draft"):
+    p = BudgetPlan(fiscal_year=year, version=1, status=status, name="KH", uplift_pct=Decimal(5), created_by="t", row_version=1)
+    db.add(p)
+    db.flush()
+    return p
+
+
+def _line(db, plan, cat, source, sid, code, title, base, kind="capex", **kw):
+    ys = fiscal.fiscal_range(plan.fiscal_year, 1)[0]
+    l = BudgetPlanLine(plan_id=plan.id, source=source, source_id=sid, source_code=code, kind=kind, category_id=cat.id, title=title,
+                       terms=1, base_net=base, amount_mode="auto", vat_pct=Decimal(10), priority="must", included=True,
+                       sort_order=sid or 0, start_date=ys, updated_at=dt.datetime.utcnow(), updated_by="t", **kw)
+    bp.line_amounts(l, plan)
+    db.add(l)
+    db.flush()
+    return l
+
+
+def _snap(std, nodes=CAP_NODES):
+    return {"year": YEAR, "nodes": nodes, "amount": nodes * UNIT, "title": f"Mở rộng hạ tầng ảo hoá {YEAR}", "detail": "3 host 2×16C",
+            "clusters": {"PROD": nodes}, "standardConfig": std,
+            "clusterPct": {"PROD": {"cpuPct": 62.5, "ramPct": 70.0, "cpuPctAfter": 41.7, "ramPctAfter": 46.7}},
+            "license": {"vmwareCores": 192, "vmwareAmount": 192_000_000, "windowsCores": None, "windowsAmount": None, "amount": 192_000_000}}
+
+
+def _year_plan(db, year, snap):
+    db.add(ItsmYearPlan(year=year, params="{}", projects="[]", pushed=json.dumps(snap)))
+    db.flush()
+
+
+def _world(db, year=YEAR):
+    cat = SpendCategory(code="HW_SERVER", name="Máy chủ", grp="other")
+    wcat = SpendCategory(code="HW_WARR", name="Bảo hành", grp="hw_warranty")
+    ven = SpendVendor(name="Dell", name_norm="dell")
+    db.add_all([cat, wcat, ven])
+    db.flush()
+    cid = _quote(db)
+    std = sc.apply({}, sc.standard_profile(db, cid, 26000))["standardConfig"]
+    _year_plan(db, year, _snap(std))
+    p = _plan(db, year)
+    lines = {"capacity": _line(db, p, cat, "capacity", year, f"{CAP_NODES} host", "Mở rộng ảo hoá", CAP_NODES * UNIT, detail="3 host mới"),
+             "license": _line(db, p, cat, "license", year, "192 core", "License host mới", 192_000_000),
+             "lifecycle": _line(db, p, cat, "lifecycle", year, "4 đối tượng", "Nâng cấp ESXi", 0)}
+    for i, bf in enumerate(("ERP", "CRM")):             # two replace groups, same model, 100.000.000 / unit quoted
+        a = DcAsset(asset_key=f"tag:T{i}", category="server", business_function=bf, device_id=f"esx{i}", brand="Dell", model="PowerEdge R750",
+                    serial=f"SN{i}", serial_key=f"SN{i}", acquired_on=dt.date(2019, 1, 1))
+        db.add(a)
+        db.flush()
+        lines[f"replace{i}"] = _line(db, p, cat, "replace", a.id, "1 thiết bị", f"Thay thế R750 — {bf}", 0, detail="Dùng từ 5 năm")
+    _vendor_quote(db, 1, "Dell VN", dt.date(2026, 9, 1), [("R750", "PowerEdge R750", "bộ", 100_000_000)])
+    op = OpexItem(code="OPX-1", fiscal_year=2026, category_id=wcat.id, title="BH", vendor_id=ven.id, start_date=dt.date(2026, 1, 1),
+                  end_date=dt.date(2026, 12, 31), billing_cycle="yearly", amount_net=20_000_000, amount_gross=22_000_000, owner_name="A",
+                  status="active", created_by="t")
+    db.add(op)
+    db.flush()
+    db.add_all([OpexAsset(opex_id=op.id, serial="WT-1"), OpexAsset(opex_id=op.id, serial="WT-2")])
+    lines["warranty"] = _line(db, p, wcat, "warranty", YEAR, "2 máy chủ", "Gia hạn bảo hành Dell", 0, kind="opex",
+                              plan_assets=json.dumps([{"serial": "WT-1"}, {"serial": "WT-2"}]))
+    db.commit()
+    return p, lines, cid
+
+
+def _items(d):
+    return {i["key"]: i for i in d["items"]}
+
+
+def test_five_groups_with_why_price_bom_and_totals(db):  # noqa: F811
+    p, lines, _ = _world(db)
+    d = dossier.build(db, p, today=TODAY)
+    assert d["plan"]["code"] == f"KH-{YEAR}-v1" and d["plan"]["status"] == "draft" and d["plan"]["fiscalYear"] == YEAR
+    assert [i["key"] for i in d["items"]] == ["capacity", "replace", "warranty", "lifecycle", "license"]
+    it = _items(d)
+    assert d["totals"]["total"] == sum(l.amount_gross for l in lines.values())            # totals = budget_plan.summary, not recomputed
+    cap = it["capacity"]
+    assert cap["warnings"] == [] and cap["price"]["amountNet"] == CAP_NODES * UNIT and cap["priceNote"] is None
+    assert any(w.startswith("PROD:") and "thêm 3 host" in w for w in cap["why"])
+    bom = cap["bom"]
+    assert (bom["hosts"], bom["hostPerUnitVnd"], bom["hostTotalVnd"]) == (3, UNIT, 3 * UNIT) and bom["hostTotalVnd"] == lines["capacity"].amount_net
+    assert [(x["costClass"], x["inHostPrice"]) for x in bom["lines"]] == [("hw", True), ("support", True), ("subscription", False)]
+    assert bom["lines"][0]["totalVnd"] == 3 * 10000 * 26000 and bom["licenseTotalVnd"] == 3 * 900 * 26000
+    rep = it["replace"]                                                                    # 2 lines × 1 device × 100.000.000
+    assert [l["price"]["amountNet"] for l in rep["lines"]] == [100_000_000, 100_000_000] and rep["price"]["amountNet"] == 200_000_000
+    assert rep["lines"][0]["price"]["noteText"] == "Giá theo BG-2026-001 2026-09-01, Dell VN"
+    assert rep["lines"][0]["devices"][0]["age"] == "8 năm" and rep["lines"][0]["devices"][0]["serial"] == "SN0"
+    w = it["warranty"]                                                                     # Opex 20.000.000 over 2 devices
+    assert w["price"]["amountNet"] == 20_000_000 and [x["paidUnitVnd"] for x in w["lines"][0]["devices"]] == [10_000_000, 10_000_000]
+    assert it["lifecycle"]["price"] is None and it["lifecycle"]["priceNote"] == "Cần báo giá"     # no price known
+    assert any("VMware: 192 core × 1.000.000 đ" in x for x in it["license"]["why"])
+
+
+def test_warranty_without_paid_opex_needs_a_quote(db):  # noqa: F811
+    p, lines, _ = _world(db)
+    lines["warranty"].plan_assets = json.dumps([{"serial": "WT-1"}, {"serial": "NEW-9"}])
+    db.commit()
+    w = _items(dossier.build(db, p, today=TODAY))["warranty"]
+    assert w["price"] is None and w["priceNote"] == "Cần báo giá"
+    assert w["lines"][0]["price"]["amountNet"] == 10_000_000 and w["lines"][0]["price"]["complete"] is False       # partial, not usable
+
+
+def test_host_count_drift_after_push_approve_push_again(db):  # Q1
+    p, lines, _ = _world(db)
+    yp = db.query(ItsmYearPlan).one()
+    snap = json.loads(yp.pushed)
+    assert _items(dossier.build(db, p, today=TODAY))["capacity"]["warnings"] == []
+    p.status = "approved"                                                                  # approved with 3 host ...
+    yp.pushed = json.dumps({**snap, "nodes": 4, "amount": 4 * UNIT})                       # ... then Nhu cầu hạ tầng pushes 4
+    db.commit()
+    cap = _items(dossier.build(db, p, today=TODAY))["capacity"]
+    assert len(cap["warnings"]) == 1 and "4 host" in cap["warnings"][0] and "3 host" in cap["warnings"][0]
+    assert cap["bom"]["hosts"] == 3 and cap["price"]["amountNet"] == 3 * UNIT              # the approved line's own numbers
+    assert not any(x.startswith("PROD:") for x in cap["why"])                              # no cluster story from the newer push
+
+
+def test_hand_edited_line_and_changed_source_quote_warn(db):  # noqa: F811
+    p, lines, cid = _world(db)
+    lines["capacity"].amount_mode, lines["capacity"].amount_net = "manual", 900_000_000
+    db.commit()
+    cap = _items(dossier.build(db, p, today=TODAY))["capacity"]
+    assert len(cap["warnings"]) == 1 and "936.000.000" in cap["warnings"][0] and "900.000.000" in cap["warnings"][0]
+    line = db.query(sc.VendorQuoteLine).filter_by(config_id=cid, pn="hw").one()
+    line.total_minor += 100_00
+    db.commit()
+    cap = _items(dossier.build(db, p, today=TODAY))["capacity"]
+    assert any("đã đổi" in w for w in cap["warnings"])
+    db.query(sc.VendorQuoteLine).delete()
+    db.query(sc.VendorQuoteConfig).delete()
+    db.query(sc.VendorQuote).delete()
+    db.commit()
+    cap = _items(dossier.build(db, p, today=TODAY))["capacity"]
+    assert cap["bom"] is None and cap["price"] is None and any("không còn" in w for w in cap["warnings"])
+
+
+def test_year_mapping_with_fiscal_start_month_4(db):  # Q2
+    db.add(AppSetting(key="spend.fiscal_start_month", value="4"))
+    p, lines, _ = _world(db)
+    decoy = _snap(None, nodes=9)
+    _year_plan(db, YEAR + 1, decoy)                                  # FY 2027 = 01/04/2027 - 31/03/2028 still reads year plan 2027
+    db.commit()
+    cap = _items(dossier.build(db, p, today=TODAY))["capacity"]
+    assert cap["warnings"] == [] and cap["bom"]["hosts"] == 3 and any(x.startswith("PROD:") for x in cap["why"])
+    assert fiscal.fiscal_range(YEAR, 4) == (dt.date(2027, 4, 1), dt.date(2028, 3, 31))
+
+
+def test_query_count_does_not_grow_with_lines(db):  # noqa: F811
+    p, lines, _ = _world(db)
+    cat = db.query(SpendCategory).filter_by(code="HW_SERVER").one()
+    for i in range(2, 6):
+        a = DcAsset(asset_key=f"tag:T{i}", category="server", business_function=f"BF{i}", device_id=f"esx{i}", brand="Dell", model="PowerEdge R750",
+                    serial=f"SN{i}", serial_key=f"SN{i}", acquired_on=dt.date(2019, 1, 1))
+        db.add(a)
+        db.flush()
+        _line(db, p, cat, "replace", a.id, "1 thiết bị", f"Thay thế R750 — BF{i}", 0)
+    db.commit()
+
+    def count(plan):
+        n = []
+        listener = lambda *a: n.append(1)  # noqa: E731
+        event.listen(db.get_bind(), "before_cursor_execute", listener)
+        try:
+            dossier.build(db, plan, today=TODAY)
+        finally:
+            event.remove(db.get_bind(), "before_cursor_execute", listener)
+        return len(n)
+
+    big = count(p)
+    for l in db.query(BudgetPlanLine).filter(BudgetPlanLine.plan_id == p.id, BudgetPlanLine.source == "replace", BudgetPlanLine.title.like("%BF%")):
+        db.delete(l)
+    db.commit()
+    assert big == count(p) and big < 40                                  # 6 replace lines vs 2: same number of statements
+
+
+# ---------------------------------------------------------------- routes
+def _fake_build(price):
+    def build(db, plan, today=None):
+        ls = db.query(BudgetPlanLine).filter(BudgetPlanLine.plan_id == plan.id, BudgetPlanLine.source == "renewal").all()
+        return {"items": [{"lines": [{"id": l.id, "price": price} for l in ls]}]}
+    return build
+
+
+def test_use_price_writes_manual_amount_and_note_and_survives_refresh(app_, admin, monkeypatch):  # noqa: F811
+    y = _year()
+    _seed(admin, y)
+    plan = admin.post("/api/spend/plans", json={"fiscalYear": y, "upliftPct": 5}).json()
+    line = next(l for l in plan["lines"] if l["source"] == "renewal")
+    price = {"amountNet": 77_000_000, "complete": True, "noteText": "Giá theo BG-2026-001 2026-09-01, Dell VN"}
+    monkeypatch.setattr(dossier, "build", _fake_build(price))
+    url = f"/api/spend/plans/{plan['id']}/lines/{line['id']}/use-price"
+    viewer, ed = _login(app_, "viewer1"), _login(app_, "editor1")
+    assert viewer.post(url).status_code == 403
+    assert viewer.get(f"/api/spend/plans/{plan['id']}/dossier").status_code == 200       # viewer may read (build is faked)
+    r = ed.post(url)
+    assert r.status_code == 200, r.text
+    got = next(l for l in r.json()["lines"] if l["id"] == line["id"])
+    assert (got["amountMode"], got["amountNet"], got["amountGross"]) == ("manual", 77_000_000, 84_700_000)
+    assert got["note"] == "Giá theo BG-2026-001 2026-09-01, Dell VN"
+    again = next(l for l in ed.post(url).json()["lines"] if l["id"] == line["id"])
+    assert again["note"] == got["note"]                                                          # source text not appended twice
+    ref = ed.post(f"/api/spend/plans/{plan['id']}/refresh").json()
+    kept = next(l for l in ref["lines"] if l["id"] == line["id"])
+    assert (kept["amountMode"], kept["amountNet"], kept["note"]) == ("manual", 77_000_000, got["note"])
+    monkeypatch.setattr(dossier, "build", _fake_build(None))
+    assert ed.post(url).status_code == 409                                                       # "Cần báo giá": nothing to use
+    monkeypatch.setattr(dossier, "build", _fake_build({**price, "complete": False}))
+    assert ed.post(url).status_code == 409
+    s = SessionLocalFor()
+    s.query(BudgetPlan).filter_by(id=plan["id"]).update({"status": "approved"})
+    s.commit()
+    s.close()
+    monkeypatch.setattr(dossier, "build", _fake_build(price))
+    assert ed.post(url).status_code == 409                                                       # draft only
+
+
+def SessionLocalFor():
+    from app.database import SessionLocal
+    return SessionLocal()

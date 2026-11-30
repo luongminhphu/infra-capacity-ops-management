@@ -318,6 +318,38 @@ def delete_line(plan_id: int, line_id: int, request: Request, user: User = Depen
     return _detail(db, p, user)
 
 
+# ---------------------------------------------------------------- procurement dossier
+@router.get("/{plan_id}/dossier")
+def plan_dossier(plan_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    from ..procurement import dossier
+    return dossier.build(db, _plan(db, plan_id))
+
+
+@router.post("/{plan_id}/lines/{line_id}/use-price")
+def use_price(plan_id: int, line_id: int, request: Request, user: User = Depends(require_spend("editor")),
+              db: Session = Depends(get_db)):
+    """Copy the suggested price of a line (dossier) into it: manual amount + where it came from in the note. Draft plans only."""
+    from ..procurement import dossier
+    p = _plan(db, plan_id)
+    _draft(p)
+    l = db.get(BudgetPlanLine, line_id)
+    if not l or l.plan_id != p.id:
+        raise HTTPException(404, "Không tìm thấy dòng.")
+    price = next((x["price"] for it in dossier.build(db, p)["items"] for x in it["lines"] if x["id"] == l.id), None)
+    if not price or not price["complete"]:
+        raise HTTPException(409, f"{dossier.QUOTE_NEEDED} — dòng này chưa có giá đầy đủ để dùng.")
+    before = {"amountGross": l.amount_gross, "included": l.included, "priority": l.priority, "note": l.note}
+    text = price["noteText"]
+    note = l.note if l.note and text in l.note else f"{l.note}. {text}" if l.note else text
+    _apply_line(db, l, p, {"amountNet": price["amountNet"], "note": note[:1000]}, creating=False)
+    l.updated_at, l.updated_by = dt.datetime.utcnow(), user.username
+    _touch(db, p, user)
+    service.audit(db, user, request, "spend.plan.line.use-price", plan=bp.plan_label(p), line=l.id, title=l.title,
+                  changes=service.diff(before, {"amountGross": l.amount_gross, "included": l.included, "priority": l.priority, "note": l.note}))
+    _commit(db)
+    return _detail(db, p, user)
+
+
 # ---------------------------------------------------------------- export
 @router.get("/{plan_id}/export.xlsx")
 def export_plan(plan_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):

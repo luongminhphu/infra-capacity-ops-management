@@ -254,8 +254,8 @@ def test_push_annual_plan_creates_capacity_and_license_lines(app_, admin, monkey
             lic = {"vmwareCores": 64, "vmwareAmount": 64 * price, "windowsCores": None, "windowsAmount": None, "amount": 64 * price}
             t = {k: 0 for k in ("netVcpu", "netRamGB", "usedVcpu", "usedRamGB", "organicVcpu", "organicRamGB", "knownVcpu", "knownRamGB",
                                 "reclaimVcpu", "reclaimRamGB")}
-            fc = {"totals": {**t, "nodes": 2, "amount": 800_000_000}, "node": {"name": "2×16 core", "unitPrice": 400_000_000},
-                  "useFactor": False, "targetPct": 80.0, "clusters": [{"name": "PRD", "nodes": 2}], "license": lic}
+            fc = {"totals": {**t, "nodes": 2, "amount": 800_000_000}, "node": {"name": "2×16 core", "sockets": 2, "coresPerSocket": 16, "ramGB": 512, "unitPrice": 400_000_000},
+                  "useFactor": False, "targetPct": 80.0, "clusters": [{"name": "PRD", "nodes": 2, "cpuPct": 70.0, "ramPct": 75.0, "cpuPctAfter": 60.0, "ramPctAfter": 65.0}], "license": lic}
             return {"planYear": y, "forecast": fc, "inputs": {"params": {"vmwarePricePerCore": price, "windowsPricePerCore": None}}}
         return fake
 
