@@ -723,7 +723,8 @@ def test_report_pdf_reads_inventory_thresholds_and_scope_once_per_view():
 
         # No fixed ceiling (each new report section had to bump it): the invariant is "reads once" above, and the query count
         # must not grow with the data — 30 days hold several times the jobs / clients of 7 days (an N+1 adds one query per client,
-        # dozens here); +2 allows a section that only appears when the window holds such a case (seen with the full suite's data).
+        # ~190 here). The margin of 10 covers time-based caches (settings / data_sources, vm_ip, jobs: 60 s) that expire between the
+        # calls on a slow CI runner — each one re-reads once — and sections that only appear with certain data (CI saw +5).
         for view in ("executive", "technical"):
             run(view, 7)                                  # warm the per-request caches (run cache, vm_ip) so both counts start equal
-            assert run(view, 30) - run(view, 7) <= 2, view
+            assert run(view, 30) - run(view, 7) <= 10, view
