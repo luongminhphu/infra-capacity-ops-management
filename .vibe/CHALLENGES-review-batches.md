@@ -34,3 +34,11 @@
 - G4 [Minor] đợt 0 item → Accepted → V-02b: rollback + Invalid.
 - G5 [Minor] "/" trong tên file báo cáo → Accepted → V-03 (thay bằng "-").
 - Q1 dry-run kỳ mẹ → V-04 hiện rõ "Chưa gửi" trên từng đợt + nút Gửi của đợt; không đổi D4.
+
+## Gate 2 V-03 + V-04 (PASS WITH CONCERNS)
+- H1 [Major] item `/x` hiện "Chờ team hạ tầng xác nhận", quyết định thay được → Accepted (Q1: mặc định an toàn = ẩn, chưa ai hỏi owner) → V-05.
+- H2 [Major] đợt dry-run tính 0 % như owner không phản hồi → Accepted → V-05: PDF / Excel / UI in "Chưa gửi", % = "—"; mẫu số kỳ mẹ chỉ item của đợt đã gửi (notice open không còn preview); sửa câu chú thích.
+- H3 [Minor] cột Phản hồi phụ thuộc kỳ chọn + summary nặng → Accepted → V-05 (GROUP BY trong list_campaigns).
+- H4 [Minor] notBatched đếm VM không đưa vào đợt được + lọc Python → Accepted → V-05: tách "hệ thống chưa vào đợt" / "VM mới của hệ thống đã vào đợt (vào /x khi đóng)", lọc SQL; docs.
+- H5 [Minor] quy tắc /x chép 5 chỗ → Accepted → V-05: một biểu thức SQL + `is_leftover` trong review.py (có parent_id); list_campaigns không trả /x.
+- H6 [Minor] lặt vặt → Accepted → V-05 (portal /x 404, tên file JS, short_date, cột Excel, NOT EXISTS Inbox, counts.owned). A1 → V-05: tạo kỳ theo đợt sau cùng trong test_pdf_fill.
