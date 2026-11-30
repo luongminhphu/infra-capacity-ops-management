@@ -10,6 +10,9 @@ from pdf_fill import page_fill
 from test_outage_api import get, world  # noqa: F401,F811  (fixture + helper)
 from test_owner_access import owners  # noqa: F401  (fixture)
 from test_spend_opex import _login, admin, app_  # noqa: F401  (fixtures)
+import pytest
+
+pytestmark = pytest.mark.slow       # PDF layout tests: skipped on pull requests (backend/pytest.ini)
 
 Q = {"t": "cluster:vc-acc:PRD"}
 

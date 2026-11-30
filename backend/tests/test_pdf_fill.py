@@ -15,6 +15,8 @@ import pytest
 
 from pdf_fill import page_fill, selftest
 
+pytestmark = pytest.mark.slow       # PDF layout tests: skipped on pull requests (backend/pytest.ini)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 FILL = 0.85
 # (top, bottom) margin in mm where a report does not use report_pdf._base_css (16 / 18)

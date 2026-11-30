@@ -9,6 +9,9 @@ from pdf_fill import page_fill
 from app import ai_tasks, report_backup as rb, report_pdf as rp
 from app.backup import analysis
 from app.backup.brief import backup_brief
+import pytest
+
+pytestmark = pytest.mark.slow       # PDF layout tests: skipped on pull requests (backend/pytest.ini)
 
 XSS = "<script>x</script>"
 FILL = 0.85

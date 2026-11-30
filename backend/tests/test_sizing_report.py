@@ -16,6 +16,8 @@ from app.report_view import customer_view  # noqa: E402
 from app.sizing_brief import sizing_brief  # noqa: E402
 from pdf_fill import page_fill  # noqa: E402
 
+pytestmark = pytest.mark.slow       # PDF layout tests: skipped on pull requests (backend/pytest.ini)
+
 LIC = 3.5e6
 FULL = (300e6, 450e6, 620e6)
 BANNED = re.compile(r"overcommit|headroom|right-size|footprint|finding|pCPU|idle|over-provision|policy", re.I)

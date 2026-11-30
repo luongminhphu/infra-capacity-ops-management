@@ -3,8 +3,11 @@ name: Tests
 on:
   pull_request:
   workflow_dispatch: {}
-  # Called by build-push.yml so an image is only pushed when the tests pass.
+  # Called by build-push.yml so an image is only pushed when the tests pass (full suite, slow PDF layout tests included).
   workflow_call: {}
+  # Nightly full suite (slow tests included) so a page-fill regression merged through a fast PR run shows up within a day.
+  schedule:
+    - cron: "17 19 * * *"
 
 permissions:
   contents: read
@@ -39,6 +42,8 @@ jobs:
           pip install -r requirements.txt pytest httpx
 
       # tests/conftest.py points the app at a throw-away SQLite DB and a demo NetBackup server.
+      # Pull requests skip the slow PDF layout tests (pytest marker `slow`, see backend/pytest.ini); main, nightly and manual runs
+      # run everything. The image is only built after the full suite (build-push.yml calls this workflow).
       - name: Run tests
         working-directory: backend
-        run: python -m pytest tests -q
+        run: python -m pytest tests -q ${{ github.event_name == 'pull_request' && '-m "not slow"' || '' }}
