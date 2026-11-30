@@ -100,6 +100,8 @@ def ensure_schema() -> None:
         "hw_warranty": [("ship_date", "DATE")],
         "backup_image": [("storage_units", "TEXT")],
         "ep_source_state": [("software_at", "TIMESTAMP"), ("software_note", "TEXT")],
+        "review_campaigns": [("batched", "BOOLEAN NOT NULL DEFAULT FALSE"),
+                             ("parent_id", "INTEGER REFERENCES review_campaigns(id) ON DELETE CASCADE")],
         "review_items": [("action_date", "DATE"), ("new_vcpu", "INTEGER"), ("new_ram_gb", "INTEGER"),
                          ("transfer_to", "VARCHAR(255)"), ("resolved_at", "TIMESTAMP"), ("resolved_by", "VARCHAR(255)")],
         "users": [

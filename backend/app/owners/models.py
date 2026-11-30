@@ -157,6 +157,9 @@ class ReviewCampaign(Base):
     status = Column(String(8), nullable=False, default="open")
     dry_run = Column(Boolean, nullable=False, default=True)       # True: e-mails are built and kept for preview, never sent
     item_count = Column(Integer, nullable=False, default=0)
+    # "batched" parent: no items, no e-mail; its children (parent_id, label "<parent>/<n>") are the real campaigns
+    batched = Column(Boolean, nullable=False, default=False)
+    parent_id = Column(Integer, ForeignKey("review_campaigns.id", ondelete="CASCADE"), index=True)
 
 
 class ReviewItem(Base):

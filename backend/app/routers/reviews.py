@@ -5,7 +5,11 @@ POST /api/reviews {periodLabel?, dueDays?, dryRun?} — open a campaign now (adm
 GET  /api/reviews/{id}                              — counts, VMs without owner, e-mails (owner admin)
 GET  /api/reviews/{id}/items?owner=&flagged=        — items (owner admin)
 GET  /api/reviews/{id}/notices/{nid}                — one e-mail: subject, text, HTML (preview; owner admin)
-POST /api/reviews/{id}/send                         — leave dry run and send the e-mails (admin)"""
+POST /api/reviews/{id}/send                         — leave dry run and send the e-mails (admin; 409 on a batched parent)
+POST /api/reviews/{id}/batches {systemIds, due}     — batched parent: a child campaign for the chosen systems (admin)
+GET  /api/reviews/{id}/batch-candidates             — systems that can be chosen + the batch they are already in
+POST /api/reviews/{id}/close                        — close a batched parent once its batches are closed (admin)"""
+import datetime as dt
 import json
 from typing import Any, Dict, Optional
 
@@ -18,7 +22,8 @@ from ..downloads import attachment
 from .. import vm_ip
 from ..models import User
 from ..owners import review
-from ..owners.models import ReviewCampaign, ReviewItem, ReviewNotice
+from ..owners.models import ReviewCampaign, ReviewItem, ReviewNotice, System, SystemMember
+from ..cmdb.models import Ci
 from ..security import require_admin
 from .owners import require_owner_admin
 
@@ -35,7 +40,8 @@ def _c(db: Session, cid: int) -> ReviewCampaign:
 def _out(c: ReviewCampaign) -> Dict[str, Any]:
     return {"id": c.id, "periodLabel": c.period_label, "openedAt": c.opened_at.isoformat() + "Z", "openedBy": c.opened_by,
             "dueAt": c.due_at.isoformat(), "closedAt": c.closed_at.isoformat() + "Z" if c.closed_at else None, "status": c.status,
-            "dryRun": bool(c.dry_run), "itemCount": c.item_count, "portalLink": review.portal_link(c.id)}
+            "dryRun": bool(c.dry_run), "itemCount": c.item_count, "portalLink": review.portal_link(c.id),
+            "batched": bool(c.batched), "parentId": c.parent_id}
 
 
 def _item(i: ReviewItem) -> Dict[str, Any]:
@@ -51,8 +57,14 @@ def _notice(n: ReviewNotice) -> Dict[str, Any]:
 
 @router.get("")
 def list_campaigns(user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
-    rows = db.query(ReviewCampaign).order_by(ReviewCampaign.opened_at.desc(), ReviewCampaign.id.desc()).limit(50).all()
-    return {"items": [_out(c) for c in rows], "nextLabel": review.period_label(review.today_vn()),
+    rows = db.query(ReviewCampaign).filter(ReviewCampaign.parent_id.is_(None)) \
+        .order_by(ReviewCampaign.opened_at.desc(), ReviewCampaign.id.desc()).limit(50).all()
+    kids: Dict[int, list] = {}
+    parents = [c.id for c in rows if c.batched]
+    if parents:
+        for k in db.query(ReviewCampaign).filter(ReviewCampaign.parent_id.in_(parents)).order_by(ReviewCampaign.id):
+            kids.setdefault(k.parent_id, []).append(_out(k))
+    return {"items": [{**_out(c), "children": kids.get(c.id, [])} if c.batched else _out(c) for c in rows], "nextLabel": review.period_label(review.today_vn()),
             "startMonths": review.start_months()}
 
 
@@ -61,6 +73,9 @@ def open_now(data: Dict[str, Any] = Body(default={}), user: User = Depends(requi
     label = data.get("periodLabel")
     if label is not None and (not isinstance(label, str) or not 1 <= len(label.strip()) <= 16):
         raise HTTPException(422, "Tên kỳ 1–16 ký tự (vd 2027-H1).")
+    batched = data.get("batched")
+    if batched is not None and not isinstance(batched, bool):
+        raise HTTPException(422, "batched phải là true / false.")
     due = data.get("dueDays")
     if due is not None and (not isinstance(due, int) or isinstance(due, bool) or not 1 <= due <= 120):
         raise HTTPException(422, "Hạn xác nhận 1–120 ngày.")
@@ -68,10 +83,51 @@ def open_now(data: Dict[str, Any] = Body(default={}), user: User = Depends(requi
     if dry is not None and not isinstance(dry, bool):
         raise HTTPException(422, "dryRun phải là true / false.")
     try:
-        c = review.open_campaign(db, label.strip() if label else None, due, dry, by=user.username)
+        c = review.open_campaign(db, label.strip() if label else None, due, dry, by=user.username, batched=batched)
     except review.Exists as exc:
         raise HTTPException(409, str(exc))
+    except review.Invalid as exc:
+        raise HTTPException(422, str(exc))
     return _out(c)
+
+
+@router.post("/{cid}/batches")
+def create_batch(cid: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    ids = data.get("systemIds")
+    if not isinstance(ids, list) or not ids or len(ids) > 2000 or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
+        raise HTTPException(422, "systemIds phải là danh sách số nguyên (1–2000).")
+    try:
+        due = dt.date.fromisoformat(str(data.get("due") or ""))
+    except ValueError:
+        raise HTTPException(422, "Hạn của đợt phải dạng yyyy-mm-dd.") from None
+    try:
+        return _out(review.create_batch(db, _c(db, cid), ids, due, user.username))
+    except review.Conflict as exc:
+        raise HTTPException(409, str(exc))
+    except review.Invalid as exc:
+        raise HTTPException(400, str(exc))
+
+
+@router.get("/{cid}/batch-candidates")
+def batch_candidates(cid: int, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
+    c = _c(db, cid)
+    if not c.batched:
+        raise HTTPException(409, "Đây không phải kỳ theo đợt.")
+    vms = dict(db.query(SystemMember.system_id, func.count(Ci.id)).join(Ci, Ci.id == SystemMember.ci_id)
+               .filter(Ci.type == "vm", Ci.status == "active").group_by(SystemMember.system_id))
+    used = dict(db.query(ReviewItem.system_id, func.min(ReviewCampaign.period_label)).join(ReviewCampaign, ReviewCampaign.id == ReviewItem.campaign_id)
+                .filter(ReviewCampaign.parent_id == c.id, ReviewItem.system_id.isnot(None)).group_by(ReviewItem.system_id))
+    rows = db.query(System).filter(System.status == "active", System.owner_email.isnot(None)).order_by(System.owner_email, System.code).all()
+    return {"items": [{"id": s.id, "code": s.code, "name": s.name, "ownerEmail": s.owner_email, "vmCount": vms.get(s.id, 0),
+                       "batch": used.get(s.id)} for s in rows if vms.get(s.id)]}
+
+
+@router.post("/{cid}/close")
+def close(cid: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    try:
+        return _out(review.close_parent(db, _c(db, cid), user.username))
+    except review.Conflict as exc:
+        raise HTTPException(409, str(exc))
 
 
 @router.get("/queue/reassign")
@@ -141,7 +197,7 @@ def infra_decide(cid: int, data: Dict[str, Any] = Body(...), user: User = Depend
     ids = data.get("itemIds")
     if not isinstance(ids, list) or not ids or len(ids) > 2000 or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
         raise HTTPException(422, "itemIds phải là danh sách số nguyên (1–2000).")
-    items = db.query(ReviewItem).filter(ReviewItem.campaign_id == c.id, ReviewItem.id.in_(set(ids))).all()
+    items = db.query(ReviewItem).filter(ReviewItem.campaign_id.in_(review.campaign_ids(db, c)), ReviewItem.id.in_(set(ids))).all()
     if len(items) != len(set(ids)):
         raise HTTPException(404, "Không có VM này trong kỳ.")
     try:
