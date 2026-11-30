@@ -7,7 +7,7 @@
    ========================================================= */
 
 const BK_TTL_MS = 60 * 1000;
-// The 4 MASTER §3 levels (backup has no CẢNH BÁO step): the specific reason stays in each row's statusLabel.
+// The 4 MASTER §3 levels (backup has no CẢNH BÁO step): the specific reason is shown under the pill (statusLabel / levelReason).
 const BK_STATUS = { ok: UI_LEVELS.ok[1], warn: UI_LEVELS.warn[1], crit: UI_LEVELS.crit[1], na: 'Không hoạt động' };
 const BK_SEV = { critical: { cls: 'crit', label: BK_STATUS.crit }, warning: { cls: 'warn', label: BK_STATUS.warn }, info: { cls: 'na', label: UI_LEVELS.info[1] } };
 const BK_OUTCOME = { success: { cls: 'ok', label: 'Thành công' }, partial: { cls: 'warn', label: 'Một phần' }, failed: { cls: 'crit', label: 'Lỗi' }, running: { cls: 'na', label: 'Đang chạy' } };
@@ -30,6 +30,8 @@ const bkNum = (v, d = 0) => uiNumber(v, d, d);
 const bkPct = (v, d = 1) => (v === null || v === undefined || !isFinite(v)) ? '—' : `${bkNum(v, d)}%`;
 const bkDate = (iso) => esc(uiDateTime(iso, 'short'));
 const bkPill = (cls, label) => uiPill(cls, label);
+// One of the 4 levels (never the old free-text label) with the backend's short reason under it ("đầy sau 5 ngày theo catalog").
+const bkLevel = (st, reason) => uiPill(st, BK_STATUS[st] || st) + (reason && st !== 'ok' && st !== 'na' ? `<span class="muted-sub">${esc(reason)}</span>` : '');
 const bkHours = (h) => (h === null || h === undefined) ? '—' : (h >= 48 ? `${bkNum(h / 24, 1)} ngày` : `${bkNum(h, 0)} giờ`);
 
 function bkSetStatus(msg, isErr) { uiSetStatus('#bkStatus', msg, isErr ? 'error' : '', { hideWhenEmpty: true }); }
@@ -180,12 +182,12 @@ function bkKpis(s) {
     ['Độ phủ backup VM', cov.available ? bkPct(cov.pct) : '—', cov.available ? level(cov.pct, 95, 90) : null,
       cov.available ? `${bkNum(cov.unprotected)} VM chưa backup · ${bkNum(cov.failing)} lỗi / ${bkNum(cov.total)} VM đang chạy` : 'Chưa có inventory vCenter để đối chiếu',
       `VM đang bật (trong phạm vi backup, trừ tên loại trừ) có bản backup thành công trong ${bkNum(th.coverage_days)} ngày gần nhất ÷ tổng VM đó. Ghép theo tên VM, hostname hoặc IP.`],
-    ['Disk pool cao nhất', bkPct(k.storageMaxPct, 0), level(k.storageMaxPct, th.storage_warn_pct, th.storage_crit_pct, false),
-      esc(k.storageMaxName || 'Chưa có dữ liệu storage'),
-      `% đã dùng của disk pool đầy nhất. Chạm mức high-water, NetBackup coi pool là đầy và không ghi job mới vào. Cảnh báo từ ${bkPct(th.storage_warn_pct, 0)} hoặc khi dự báo đầy trong ${bkNum(th.storage_days_warn)} ngày.`],
+    ['Disk pool cao nhất', bkPct(k.storageMaxPct, 0), k.storageMaxLevel,
+      [esc(k.storageMaxName || 'Chưa có dữ liệu storage'), k.storageMaxReason && k.storageMaxLevel !== 'ok' ? esc(k.storageMaxReason) : ''].filter(Boolean).join(' · '),
+      `% đã dùng của disk pool đầy nhất. Chạm mức high-water, NetBackup coi pool là đầy và không ghi job mới vào. Mức lấy theo điều tệ hơn: % dùng (THEO DÕI từ ${bkPct(th.storage_warn_pct, 0)}, VƯỢT NGƯỠNG từ ${bkPct(th.storage_crit_pct, 0)}) hoặc ngày đầy dự báo (dưới ${bkNum(th.storage_days_warn)} ngày / ${bkNum(th.storage_days_warn / 2)} ngày).`],
     ['Kho backup đầy sớm nhất', soon ? `${bkNum(soon.fill.daysToHwm)} ngày` : '—',
-      soon ? level(soon.fill.daysToHwm, th.storage_days_warn, th.storage_days_warn / 2) : null,
-      soon ? `${esc(soon.name)} · HWM ${bkFill(soon.fill)} · đầy 100% ${bkFill(soon.fill, 'Full')}${bkFillSource(soon.fill) ? ' · ' + bkFillSource(soon.fill) : ''}` : 'Chưa đủ dữ liệu để ước tính',
+      soon ? soon.status : null,
+      soon ? `${esc(soon.name)}${soon.status !== 'ok' && soon.levelReason ? ` · ${esc(soon.levelReason)}` : ''} · HWM ${bkFill(soon.fill)} · đầy 100% ${bkFill(soon.fill, 'Full')}${bkFillSource(soon.fill) ? ' · ' + bkFillSource(soon.fill) : ''}` : 'Chưa đủ dữ liệu để ước tính',
       'Disk pool chạm mức high-water sớm nhất theo tốc độ tăng 30 ngày gần nhất (xu hướng dùng của pool; pool chưa có xu hướng thì ước tính từ dữ liệu mới ghi vào catalog, độ tin cậy thấp). Cạnh là ngày dự kiến đầy 100%.'],
   ];
   // valueHtml / subHtml: the values above already went through bkPct / bkNum / esc.
@@ -219,8 +221,10 @@ const BK_KPI_CLAUSE = /tỷ lệ backup thành công|client đạt rpo|độ ph�
 function bkVerdict(s, r) {
   const parts = String(s.headline || '').split(' · ').map(x => x.trim()).filter(Boolean);
   const head = s.verdict || parts.shift() || '';
+  // Three counts, three units: the tip says how they relate.
+  const tip = 'Nhóm vấn đề: các phát hiện gộp theo loại. Client cần xử lý: số client ở mức VƯỢT NGƯỠNG. Việc mở trong Inbox: mỗi client, job hay VM là một việc riêng nên số này lớn hơn số nhóm.';
   return uiVerdict(r.cls, s.period ? `${s.period.days} ngày qua` : '', `${head.replace(/\.$/, '')}.`,
-    parts.filter(x => !BK_KPI_CLAUSE.test(x)).map(x => x.replace(/\.$/, '')), 'Kết luận backup');
+    parts.filter(x => !BK_KPI_CLAUSE.test(x)).map(x => x.replace(/\.$/, '')), 'Kết luận backup').replace('</h2>', `${uiInfo(tip, 'Cách đếm số việc')}</h2>`);
 }
 
 const bkClientLink = (n) => n ? `<a class="entity-link" href="#/backup/clients?client=${encodeURIComponent(n)}" title="Mở client trong Client &amp; RPO">${esc(n)}</a>` : '—';
@@ -229,7 +233,7 @@ function bkOverview(s) {
   const r = BK_READY[s.readiness];
   const groups = (s.failureGroups || []).map(g => `<tr><td><b>${esc(g.label)}</b><span class="muted-sub bk-wrap">${esc(g.action)}</span></td><td class="num">${bkNum(g.count)}</td><td class="num">${bkNum(g.clientCount)}</td></tr>`).join('');
   const crit = (s.clients || []).filter(c => c.status !== 'ok').slice(0, 8).map(c => `<tr><td><b>${bkClientLink(c.client)}</b><span class="muted-sub">${esc(c.policies.join(', '))}</span></td><td class="mono">${esc(c.ip || '—')}</td>
-    <td>${bkDate(c.lastSuccessAt)}<span class="muted-sub">${bkHours(c.hoursSinceSuccess)} trước</span></td><td class="wrap">${esc(c.lastStatusText)}</td><td>${bkPill(c.status, c.statusLabel)}</td></tr>`).join('');
+    <td>${bkDate(c.lastSuccessAt)}<span class="muted-sub">${bkHours(c.hoursSinceSuccess)} trước</span></td><td class="wrap">${esc(c.lastStatusText)}</td><td>${bkLevel(c.status, c.statusLabel)}</td></tr>`).join('');
   return `
     ${bkVerdict(s, r)}
     ${bkKpis(s)}
@@ -304,7 +308,7 @@ function bkClientDetail(c) {
   const code = c.lastStatus !== null && c.lastStatus !== undefined ? `<code>${esc(String(c.lastStatus))}</code> · ` : '';
   const fact = (l, v) => `<div><dt>${l}</dt><dd>${v}</dd></div>`;
   return `
-    <div class="hm-d-top">${bkPill(c.status, c.statusLabel)}<h3>${esc(c.client)}</h3></div>
+    <div class="hm-d-top">${bkLevel(c.status, c.statusLabel)}<h3>${esc(c.client)}</h3></div>
     <div class="hm-d-meta"><span class="mono">IP ${esc(c.ip || '—')}</span><span>${esc(c.policyTypes.join(', ') || '—')}</span><span>${esc(c.policies.join(', ') || '—')}</span></div>
     ${c.note ? `<div class="hm-d-sec"><h4>Tình trạng</h4><p>${esc(c.note)}</p></div>` : ''}
     <div class="hm-d-sec"><h4>Kết quả job gần nhất</h4><p>${code}${esc(c.lastStatusText || '—')}</p></div>
@@ -411,11 +415,11 @@ function bkStorage(s) {
     <td class="num">${bkNum(p.totalTB, 1)}</td><td class="num">${bkNum(p.usedTB, 1)}</td><td class="num">${bkNum(p.freeTB, 1)}</td>
     <td style="min-width:120px;"><div class="bar"><span style="width:${Math.min(100, p.usedPct || 0)}%;background:var(--chart-s1)"></span></div><div class="bar-label"><span>${bkPct(p.usedPct)}</span><span>HWM ${bkNum(p.highWaterPct)}%</span></div></td>
     <td class="num">${p.growthTBPerDay !== null && p.growthTBPerDay !== undefined ? (p.growthTBPerDay >= 0 ? '+' : '') + bkNum(p.growthTBPerDay, 2) : '—'}</td>
-    <td class="num">${bkFillTwo(p.fill, 'Hwm', bkFillSource(p.fill) && 'catalog')}</td><td class="num">${bkFillTwo(p.fill, 'Full')}</td><td>${bkPill(p.status, p.statusLabel)}</td></tr>`).join('');
+    <td class="num">${bkFillTwo(p.fill, 'Hwm', bkFillSource(p.fill) && 'catalog')}</td><td class="num">${bkFillTwo(p.fill, 'Full')}</td><td>${bkLevel(p.status, p.levelReason)}</td></tr>`).join('');
   const pols = (s.policies || []).map(p => `<tr><td><b>${esc(p.name)}</b><span class="muted-sub">${esc(p.nbuKey)}</span></td><td>${esc(p.policyType || '—')}</td>
     <td>${p.active === true ? 'Bật' : p.active === false ? 'Tắt' : '—'}</td><td class="num">${bkNum(p.clients)}</td><td>${esc(p.storage || '—')}</td>
     <td class="wrap">${esc(p.schedules || '—')}</td><td>${bkDate(p.lastRunAt)}</td><td class="num">${bkNum(p.jobs)}</td><td class="num">${p.failed ? `<b class="tone-crit">${p.failed}</b>` : 0}</td>
-    <td class="num">${bkPct(p.successRate)}</td><td>${bkPill(p.status, p.statusLabel)}</td></tr>`).join('');
+    <td class="num">${bkPct(p.successRate)}</td><td>${bkLevel(p.status, p.statusLabel)}</td></tr>`).join('');
   return `
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Disk pool</div><p class="panel-sub">Cảnh báo từ ${bkNum(s.thresholds.storage_warn_pct)}%, nghiêm trọng từ ${bkNum(s.thresholds.storage_crit_pct)}% hoặc khi dự kiến chạm ngưỡng high-water (HWM) trong ${s.thresholds.storage_days_warn} ngày theo xu hướng 30 ngày.</p></div></div>
@@ -505,9 +509,9 @@ function bkOffHtml() {
     const dd = (v) => v === null || v === undefined ? '—' : (v > 365 ? '> 1 năm' : bkNum(v));
     const days = t.daysToFullLow === null || t.daysToFullLow === undefined ? '—' : (dd(t.daysToFullLow) === dd(t.daysToFullHigh) ? dd(t.daysToFullLow) : `${dd(t.daysToFullLow)} – ${dd(t.daysToFullHigh)}`);
     return `<tr><td><b>${esc(p.name)}</b><span class="muted-sub">${esc(p.nbuKey)} · ${esc(p.type || '—')}${p.dedup ? ' · có dedup' : ''}</span></td>
-      <td class="num">${bkTwo(bkTb(a.logicTB), `trước dedup`)}${bkTwo(bkTb(a.usedTB), `sau dedup · ${bkPct(a.usedPct)} dùng · ${bkRatio(a.dedupRatio, a.dedupRatio)}`)}<span>${bkPill(a.status, a.statusLabel)}</span></td>
+      <td class="num">${bkTwo(bkTb(a.logicTB), `trước dedup`)}${bkTwo(bkTb(a.usedTB), `sau dedup · ${bkPct(a.usedPct)} dùng · ${bkRatio(a.dedupRatio, a.dedupRatio)}`)}<span>${bkLevel(a.status, a.levelReason)}</span></td>
       <td class="num">${bkTwo(bkTb(s.logicTB), `trước dedup · ${bkPct(s.logicSharePct)} pool`)}${bkTwo(bkRange(s.physicalLowTB, s.physicalHighTB), `sau dedup · giảm ${bkPctRange(s.usedReductionPctLow, s.usedReductionPctHigh)} đang dùng`)}</td>
-      <td class="num">${bkTwo(bkTb(t.logicTB), `trước dedup`)}${bkTwo(bkRange(t.usedLowTB, t.usedHighTB), `sau dedup · ${bkPctRange(t.usedPctLow, t.usedPctHigh)} dùng`)}<span>${bkPill(t.status, t.statusLabel)}</span></td>
+      <td class="num">${bkTwo(bkTb(t.logicTB), `trước dedup`)}${bkTwo(bkRange(t.usedLowTB, t.usedHighTB), `sau dedup · ${bkPctRange(t.usedPctLow, t.usedPctHigh)} dùng`)}<span>${bkLevel(t.status, t.levelReason)}</span></td>
       <td class="num">${bkTwo(t.growthKnown ? bkNum(t.growthTBPerDay, 2) : '—', t.growthKnown ? `trước: ${bkNum(a.growthTBPerDay, 2)}` : 'chưa đủ lịch sử hoặc không tăng')}</td>
       <td class="num">${bkTwo(days, `trước: ${bkFillDays(a.fill)}`)}${bkTwo(`Đầy 100%: ${t.fillLow ? (t.fillLow.daysToFull === t.fillHigh.daysToFull ? bkFillDays(t.fillLow, 'Full') : `${bkFillDays(t.fillLow, 'Full')} – ${bkFillDays(t.fillHigh, 'Full')}`) : '—'}`, `trước: ${bkFillDays(a.fill, 'Full')}${bkFillSource(a.fill) ? ' · catalog' : ''}`)}</td></tr>`;
   }).join('');

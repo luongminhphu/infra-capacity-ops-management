@@ -125,7 +125,7 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
         ratio = (logic_all / used if logic_all and used else None) if dedup else (1.0 if used is not None else None)
         item = {"nbuKey": k[0], "name": k[1], "type": row.get("type"), "dedup": dedup, "totalTB": row["totalTB"], "highWaterPct": row.get("highWaterPct"),
                 "asIs": {"logicTB": _r(logic_all), "usedTB": used, "usedPct": row["usedPct"], "dedupRatio": _r(ratio),
-                         "growthTBPerDay": row["growthTBPerDay"], "daysToFull": row["daysToFull"], "fill": row.get("fill"), "status": row["status"], "statusLabel": row["statusLabel"]},
+                         "growthTBPerDay": row["growthTBPerDay"], "daysToFull": row["daysToFull"], "fill": row.get("fill"), "status": row["status"], "levelReason": row["levelReason"]},
                 "selected": None, "toBe": None, "released": []}
         ph = phys(k, sel) if sel else None
         if ph:
@@ -148,7 +148,7 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
                 return round(d) if d <= metrics.MAX_FORECAST_DAYS else None
             d_lo, d_hi = days(used_hi), days(used_lo)
             pct_hi = used_hi / tot * 100 if tot else None
-            st, lbl = analysis.storage_level(pct_hi, d_lo, row.get("state"), th)
+            st, why = analysis.storage_level(pct_hi, d_lo, row.get("state"), th)
             item["selected"] = {"logicTB": _r(sel), "logicSharePct": _r(share * 100, 1), "physicalLowTB": _r(low), "physicalHighTB": _r(high),
                                 "usedReductionPctLow": _r(low / used * 100, 1) if used else None, "usedReductionPctHigh": _r(high / used * 100, 1) if used else None}
             item["toBe"] = {"logicTB": _r(logic_all - sel), "usedLowTB": _r(used_lo), "usedHighTB": _r(used_hi),
@@ -156,7 +156,7 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
                             "growthTBPerDay": _r(g2, 3), "growthKnown": g2 is not None, "daysToFullLow": d_lo, "daysToFullHigh": d_hi,
                             "fillLow": analysis.fill_eta(used_hi, tot, row.get("highWaterPct"), g if g2 is None else g2, now, fill.get("source")),
                             "fillHigh": analysis.fill_eta(used_lo, tot, row.get("highWaterPct"), g if g2 is None else g2, now, fill.get("source")),
-                            "status": st, "statusLabel": lbl}
+                            "status": st, "levelReason": why}
             for lbl, d in horizons:
                 lim = None if d is None else start + dt.timedelta(days=d)
                 lg = sum(x for e, x in rel[k] if e is not None and e >= start and (lim is None or e < lim))

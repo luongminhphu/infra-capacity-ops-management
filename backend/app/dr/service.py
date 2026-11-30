@@ -273,13 +273,16 @@ def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.dateti
         due = R.drill_due(s.criticality, ld.drilled_on if ld else None, today)
         dl, il = R.drill(s.criticality, ld.drilled_on if ld else None, today), R.immutable(s.criticality, protected, imm)
         late = [r for r in rows if r["hoursSince"] is not None and r["hoursSince"] > rpo[s.criticality]]
+        # the system level = the worst of its parts (drill, immutable copy, RPO), so every table of the page shows one level per system
+        rl = ({"level": "bad" if s.criticality in R.CRITICAL else "warn", "reason": f"{len(late)} VM quá RPO {rpo[s.criticality]:g} giờ"} if late
+              else {"level": "ok", "reason": None})
         systems.append({"id": s.id, "code": s.code, "name": s.name, "criticality": s.criticality, "rpoHours": rpo[s.criticality],
                         "vms": len(rows), "protected": protected, "immutable": imm, "overRpo": len(late),
                         "lastDrill": {"on": ld.drilled_on.isoformat(), "result": ld.result, "resultLabel": RESULT_LABELS[ld.result],
                                       "rtoMinutes": ld.rto_minutes} if ld else None,
                         "drillDue": due.isoformat() if due else None, "drillDaysLeft": (due - today).days if due else None,
-                        "drill": dl, "immutableCheck": il, "level": R.worst([dl["level"], il["level"]]),
-                        "reasons": [x for x in (dl["reason"], il["reason"]) if x], "vmRows": rows})
+                        "drill": dl, "immutableCheck": il, "level": R.worst([dl["level"], il["level"], rl["level"]]),
+                        "reasons": [x for x in (dl["reason"], il["reason"], rl["reason"]) if x], "vmRows": rows})
     vcsa = []
     vq = db.query(VcsaState)
     if fp is not None:

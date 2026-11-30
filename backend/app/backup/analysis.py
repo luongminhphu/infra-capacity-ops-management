@@ -136,15 +136,19 @@ def _leaf_jobs(jobs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 # analysis
 # ---------------------------------------------------------------------------
-def storage_level(pct: Optional[float], days_to_full: Optional[float], state: Optional[str], th: BackupThresholds) -> Tuple[str, str]:
-    """(status, label) of a disk pool by % used and days to the high-water mark; shared with the NAS offload what-if."""
+def storage_level(pct: Optional[float], days_to_full: Optional[float], state: Optional[str], th: BackupThresholds,
+                  basis: str = "") -> Tuple[str, Optional[str]]:
+    """(level, reason) of a disk pool: the worse of the level by % used and the level by days to the high-water mark (`basis` = how
+    the days were estimated, e.g. "theo catalog"); shared with the NAS offload what-if. reason None = AN TOÀN."""
     if state == "DOWN":
-        return "crit", "DOWN"
-    if (pct is not None and pct >= th.storage_crit_pct) or (days_to_full is not None and days_to_full < th.storage_days_warn / 2):
-        return "crit", "Sắp đầy"
-    if (pct is not None and pct >= th.storage_warn_pct) or (days_to_full is not None and days_to_full < th.storage_days_warn):
-        return "warn", "Cần theo dõi"
-    return "ok", "Đạt"
+        return "crit", "pool DOWN"
+    days = f"đầy sau {round(days_to_full)} ngày{' ' + basis if basis else ''}" if days_to_full is not None else ""
+    for lv, pct_lim, day_lim in (("crit", th.storage_crit_pct, th.storage_days_warn / 2), ("warn", th.storage_warn_pct, th.storage_days_warn)):
+        hit = [t for t in ((f"đã dùng {_fmt(pct, 0)}%" if pct is not None and pct >= pct_lim else ""),
+                           (days if days_to_full is not None and days_to_full < day_lim else "")) if t]
+        if hit:
+            return lv, "; ".join(hit)
+    return "ok", None
 
 
 FILL_HORIZON_DAYS = 3 * 365
@@ -202,7 +206,6 @@ def storage_table(storage: List[Dict[str, Any]], storage_history: List[Dict[str,
         fc = metrics.linear_forecast(recent, tot * hwm) if tot and used is not None else None
         slope = fc["perDay"] if fc else None                  # bytes / day
         dtf = fc["daysToLimit"] if fc else None
-        st, lbl = storage_level(pct, dtf, s.get("state"), th)
         used_tb = used / 1024 ** 4 if used is not None else None
         per_day, source = (slope / 1024 ** 4, "history") if slope is not None and slope > 0 else (None, None)
         if per_day is None and catalog and used_tb:
@@ -213,14 +216,18 @@ def storage_table(storage: List[Dict[str, Any]], storage_history: List[Dict[str,
                 per_day, source = written / 30.0 * used_tb / alive, "catalog"
         if per_day is None and slope is not None:
             per_day, source = slope / 1024 ** 4, "history"
+        fill = fill_eta(used_tb, tot / 1024 ** 4 if tot else None, s.get("highWaterPct"), per_day, now, source)
+        # one level per pool: the worse of % used and the days to the high-water mark by the rate `fill` uses (trend or catalog)
+        fd = fill["daysToHwm"]
+        st, why = storage_level(pct, dtf if fd is None else fd if dtf is None else min(dtf, fd), s.get("state"), th,
+                                "theo catalog" if fd is not None and (dtf is None or fd <= dtf) and source == "catalog" else "")
         storage_rows.append({
             "nbuKey": s["nbuKey"], "name": s["name"], "type": s.get("storageType"), "state": s.get("state"),
             "totalTB": round(tot / 1024 ** 4, 2) if tot else None, "usedTB": round(used / 1024 ** 4, 2) if used is not None else None,
             "freeTB": round((tot - used) / 1024 ** 4, 2) if tot and used is not None else None, "usedPct": pct,
             "highWaterPct": s.get("highWaterPct"), "growthTBPerDay": round(slope / 1024 ** 4, 3) if slope is not None else None,
             "daysToFull": round(dtf) if dtf is not None else None,        # to the high-water mark by the usage trend only; `fill` is the full picture
-            "fill": fill_eta(used_tb, tot / 1024 ** 4 if tot else None, s.get("highWaterPct"), per_day, now, source),
-            "status": st, "statusLabel": lbl,
+            "fill": fill, "status": st, "levelReason": why,
         })
     storage_rows.sort(key=lambda r: -(r["usedPct"] or 0))
     return storage_rows, hist
@@ -465,7 +472,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
             fl = s["fill"]
             dtf = (f"; dự kiến chạm ngưỡng high-water sau ~{fl['daysToHwm']} ngày ({'/'.join(reversed(fl['dateHwm'].split('-')))}"
                    f"{', ước tính từ catalog' if fl['source'] == 'catalog' else ''})") if fl["daysToHwm"] is not None else ""
-            what = "đang DOWN" if s["state"] == "DOWN" else f"đã dùng {_fmt(s['usedPct'], 0)}%"
+            what = "đang DOWN" if s["state"] == "DOWN" else f"đã dùng {_fmt(s['usedPct'], 0)}% — {s['levelReason']}"
             findings.append(_finding("critical" if s["status"] == "crit" else "warning", "Storage", s["name"],
                                      f"Disk pool {s['name']} {what}",
                                      f"Còn trống {s['freeTB']} TB{dtf}.",
@@ -512,6 +519,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
         "clientsWarn": sum(1 for c in clients if c["status"] == "warn"), "rpoCompliancePct": _pct(rpo_ok, len(clients)),
         "policies": len(policy_rows), "policiesActive": sum(1 for p in policy_rows if p["active"] is not False),
         "storageMaxPct": worst_pool["usedPct"] if worst_pool else None, "storageMaxName": worst_pool["name"] if worst_pool else None,
+        "storageMaxLevel": worst_pool["status"] if worst_pool else None, "storageMaxReason": worst_pool["levelReason"] if worst_pool else None,
         "copyJobs": len(copies), "copyFailed": len(copy_failed), "copyRate": _pct(len(copies) - len(copy_failed), len(copies)),
         "coveragePct": coverage.get("pct"), "longJobs": len(long_jobs), "windowOverrun": len(overrun),
         "scheduleCompliancePct": sched["compliancePct"], "scheduleNights": sched["evaluated"],
@@ -729,8 +737,8 @@ def _headline(k: Dict[str, Any], th: BackupThresholds, cov: Dict[str, Any], days
         parts.append(f"{k['clientsCrit']} client cần xử lý ngay")
     if cov.get("available") and cov.get("unprotected"):
         parts.append(f"{cov['unprotected']} VM chưa được backup")
-    if k["storageMaxPct"] is not None and k["storageMaxPct"] >= th.storage_warn_pct:
-        parts.append(f"disk pool {k['storageMaxName']} đã dùng {_fmt(k['storageMaxPct'], 0)}%")
+    if k["storageMaxLevel"] in ("warn", "crit"):
+        parts.append(f"disk pool {k['storageMaxName']} đã dùng {_fmt(k['storageMaxPct'], 0)}% ({k['storageMaxReason']})")
     return " · ".join(parts) + "."
 
 

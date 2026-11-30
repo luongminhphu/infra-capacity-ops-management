@@ -118,6 +118,9 @@ def test_db_demo_seed_report_client_rpo_and_inbox(db, monkeypatch):  # noqa: F81
     assert core["immutableCheck"]["level"] == "bad" or web["immutableCheck"]["level"] == "bad"     # 1 VM in 3 has no WORM copy
     assert core["drill"]["level"] == "bad" and web["drill"]["reason"].startswith("diễn tập gần nhất cách đây")
     assert rep["vcsa"][0]["level"] == "bad"                                                     # demo vc2: last job failed
+    for x in (core, web):                                  # one level per system: the worst of drill, immutable copy and RPO, one reason each
+        assert x["level"] == R.worst([x["drill"]["level"], x["immutableCheck"]["level"], "bad" if x["overRpo"] and x["criticality"] in R.CRITICAL else "warn" if x["overRpo"] else "ok"])
+        assert len(x["reasons"]) == sum(1 for l in (x["drill"], x["immutableCheck"]) if l["reason"]) + (1 if x["overRpo"] else 0)
     rpo = service.client_rpo(db, "24,24,48,168")
     assert rpo["core-vm00"] == 24.0 and "core-vm09" not in rpo                                  # VM of no system: global target
     titles = [i["title"] for i in inbox.dr_items(db)]
@@ -221,3 +224,4 @@ def test_due_drills_and_agenda(db, monkeypatch):  # noqa: F811
     assert one["page"] == "bk-dr" and one["tone"] == {True: "crit"}.get(one["daysLeft"] < 0, "bad" if one["daysLeft"] <= 30 else "warn" if one["daysLeft"] <= 60 else "ok")
     never = [r for r in rows.values() if r["last"] is None]
     assert never and all(i["tone"] == "crit" for i in items if any(i["title"].endswith(r["name"]) for r in never))
+

@@ -37,6 +37,12 @@ def _pill(text: str, cls: str) -> str:
     return status_pill({"text": text, "cls": cls})
 
 
+def _lvl(status: str, reason: Optional[str] = None) -> str:
+    """One of the 4 levels (never the old free-text label) + the short reason under it; "na" = policy switched off."""
+    note = f'<div class="small-note" style="margin:0">{esc(reason)}</div>' if reason and status not in ("ok", "na") else ""
+    return _pill(LEVEL_TEXT.get(status, "Không hoạt động"), status) + note
+
+
 def _hours(h: Optional[float]) -> str:
     if h is None:
         return "—"
@@ -195,7 +201,7 @@ def _clients(r: Dict[str, Any]) -> str:
     bad = [c for c in r["clients"] if c["status"] != "ok"]
     rows = [[f"<b>{esc(c['client'])}</b>", esc(c.get("ip") or "—"), esc(", ".join(c["policies"][:2])), _t(c["lastSuccessAt"]), _hours(c["hoursSinceSuccess"]),
              vn(c["consecutiveFail"], 0) if c["consecutiveFail"] else "—", esc(c["lastStatusText"]),
-             _pill(c["statusLabel"], c["status"])] for c in bad[:60]]
+             _lvl(c["status"], c["statusLabel"])] for c in bad[:60]]
     more = f'<div class="small-note">Còn {len(bad) - 60} client khác — xem file Excel.</div>' if len(bad) > 60 else ""
     return f"""
   <div class="section">
@@ -242,7 +248,7 @@ def _storage(r: Dict[str, Any]) -> str:
              vn(s["usedPct"], 1) + "%" if s["usedPct"] is not None else "—",
              (("+" if (s["growthTBPerDay"] or 0) >= 0 else "") + vn(s["growthTBPerDay"], 2)) if s["growthTBPerDay"] is not None else "—",
              fill_label(s["fill"]) if s.get("fill") else ("> 1 năm" if s["daysToFull"] > 365 else vn(s["daysToFull"], 0)) if s["daysToFull"] is not None else "—",
-             fill_label(s.get("fill"), "Full"), _pill(s["statusLabel"], s["status"])] for s in r["storage"]]
+             fill_label(s.get("fill"), "Full"), _lvl(s["status"], s["levelReason"])] for s in r["storage"]]
     tr = r["storageTrend"]
     chart = ""
     if len(tr["dates"]) >= 2:
@@ -324,7 +330,7 @@ def _sizes(r: Dict[str, Any], top: int = 10) -> str:
 def _policies(r: Dict[str, Any]) -> str:
     rows = [[f"<b>{esc(p['name'])}</b>", esc(p["policyType"] or "—"), "Bật" if p["active"] else ("Tắt" if p["active"] is False else "—"),
              vn(p["clients"], 0), _t(p["lastRunAt"]), vn(p["jobs"], 0), vn(p["failed"], 0) if p["failed"] else "0",
-             (vn(p["successRate"]) + "%") if p["successRate"] is not None else "—", _pill(p["statusLabel"], p["status"])] for p in r["policies"]]
+             (vn(p["successRate"]) + "%") if p["successRate"] is not None else "—", _lvl(p["status"], p["statusLabel"])] for p in r["policies"]]
     return f"""
   <div class="section">
     <div class="section-title"><span class="sec-num">#</span>Policy backup</div>
@@ -986,9 +992,9 @@ def _nas_html(off: Optional[Dict[str, Any]]) -> str:
         fl, fh = t.get("fillLow"), t.get("fillHigh")
         full100 = (fill_label(fl, "Full") if fl["daysToFull"] == fh["daysToFull"] else f"{fill_label(fl, 'Full')} – {fill_label(fh, 'Full')}") if fl else "—"
         prow.append([f"<b>{esc(p['name'])}</b><div class=\"small-note\" style=\"margin:0\">{esc(p['nbuKey'])} · {esc(p['type'] or '—')}</div>",
-                     f"{_tb(a['logicTB'])} trước dedup<br>{_tb(a['usedTB'])} sau dedup<br>{vn(a['usedPct'], 1)}% dùng · {vn(a['dedupRatio'], 1)}:1<br>{_pill(a['statusLabel'], a['status'])}",
+                     f"{_tb(a['logicTB'])} trước dedup<br>{_tb(a['usedTB'])} sau dedup<br>{vn(a['usedPct'], 1)}% dùng · {vn(a['dedupRatio'], 1)}:1<br>{_lvl(a['status'], a['levelReason'])}",
                      f"{_tb(s['logicTB'])} trước dedup<br>{vn(s['logicSharePct'], 1)}% dữ liệu của pool<br>{_rng(s['physicalLowTB'], s['physicalHighTB'])} sau dedup<br>giảm {pct(s['usedReductionPctLow'], s['usedReductionPctHigh'])} đang dùng",
-                     f"{_tb(t['logicTB'])} trước dedup<br>{_rng(t['usedLowTB'], t['usedHighTB'])} sau dedup<br>{pct(t['usedPctLow'], t['usedPctHigh'])} dùng<br>{_pill(t['statusLabel'], t['status'])}",
+                     f"{_tb(t['logicTB'])} trước dedup<br>{_rng(t['usedLowTB'], t['usedHighTB'])} sau dedup<br>{pct(t['usedPctLow'], t['usedPctHigh'])} dùng<br>{_lvl(t['status'], t['levelReason'])}",
                      f"{vn(t['growthTBPerDay'], 2) if t['growthKnown'] else '—'}<div class=\"small-note\" style=\"margin:0\">trước: {vn(a['growthTBPerDay'], 2) if a['growthTBPerDay'] is not None else '—'}</div>",
                      f"{days}<div class=\"small-note\" style=\"margin:0\">trước: {fill_label(a.get('fill')) if a.get('fill') else dd(a['daysToFull'])}</div>"
                      f"<div class=\"small-note\" style=\"margin:0\">Đầy 100%: {full100} (trước: {fill_label(a.get('fill'), 'Full')})</div>"])
