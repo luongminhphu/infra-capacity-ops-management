@@ -115,9 +115,9 @@ def executive_brief(db: Session, server: Optional[str], days: int, osc=None):
     return res, dr, backup_brief(res, dr, bool(osc is not None and osc.active), days, no_system=vms_without_system(inp))
 
 
-def offload(db: Session, server: Optional[str], policies: List[str], now: Optional[Any] = None) -> Dict[str, Any]:
+def offload(db: Session, server: Optional[str], policies: List[str], now: Optional[Any] = None, th: Optional[analysis.BackupThresholds] = None) -> Dict[str, Any]:
     """NAS offload what-if (backup/offload.py) for `policies` ("<nbuKey>|<name>", or a bare name = that policy on every server).
-    Shared storage: no Owner filter."""
+    Shared storage: no Owner filter. `th` = thresholds the caller already read (none: read here)."""
     import datetime as dt
     from ..dr.models import BackupImage
     from ..outage.models import OutageStorageUnit
@@ -127,7 +127,7 @@ def offload(db: Session, server: Optional[str], policies: List[str], now: Option
     if keys is None:
         from ..models import BackupSyncRun
         keys = [r[0] for r in db.query(BackupSyncRun.nbu_key).distinct()]
-    th = thresholds(db)
+    th = th or thresholds(db)
     storage, history = analysis.load_storage(db, keys, now)
     pools, _ = analysis.storage_table(storage, history, th, now)
     unit_pool = {(r.nbu_key, r.name): r.disk_pool for r in db.query(OutageStorageUnit).filter(

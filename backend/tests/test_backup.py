@@ -718,6 +718,5 @@ def test_report_pdf_reads_inventory_thresholds_and_scope_once_per_view():
                 finally:
                     event.remove(engine, "before_cursor_execute", listener)
             assert r.status_code == 200 and r.content[:4] == b"%PDF"
-            # the Technical report also prints the NAS what-if (`service.offload`), which reads the thresholds itself: one more read
-            assert (inv.call_count, th.call_count, sc.call_count) == (2, 1 if view == "executive" else 2, 1), (view, inv.call_count, th.call_count, sc.call_count)
+            assert (inv.call_count, th.call_count, sc.call_count) == (2, 1, 1), (view, inv.call_count, th.call_count, sc.call_count)
             assert len(n) <= ceiling, (view, len(n))

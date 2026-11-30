@@ -368,11 +368,11 @@ def _fname(prefix: str, days: int, ext: str) -> str:
     return f"{prefix}_{days}ngay_{dt.datetime.now().strftime('%Y%m%d_%H%M')}.{ext}"
 
 
-def _offload_for_report(db: Session, server: Optional[str], policy: List[str]) -> Optional[Dict[str, Any]]:
+def _offload_for_report(db: Session, server: Optional[str], policy: List[str], th: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """NAS what-if of the report, read once for the PDF / Excel (None = unreadable: the report just leaves the section out)."""
     from ..backup.service import offload
     try:
-        return offload(db, server, policy)
+        return offload(db, server, policy, th=analysis.BackupThresholds(**th))      # the thresholds the report already read
     except Exception:  # noqa: BLE001 — a failed what-if must not break the whole report
         logger.exception("NAS offload what-if unavailable for the backup report")
         return None
@@ -400,7 +400,7 @@ def report_pdf(server: Optional[str] = Query(default="all"), days: int = Query(d
             pdf_ai_box(db, user, "backup", lambda: backup_facts(res))
     servers = [_server_public(c, db) for c in get_settings().netbackups() if not _keys(server) or c.key in _keys(server)]
     label = " · ".join(x for x in (_scope_label(server), res.get("ownerScope"), note) if x)
-    nas = _offload_for_report(db, server, policy) if view == "technical" or policy else None      # the Executive report only adds a card for a chosen scenario
+    nas = _offload_for_report(db, server, policy, res["thresholds"]) if view == "technical" or policy else None      # the Executive report only adds a card for a chosen scenario
     pdf = report_backup.build_backup_pdf(res, servers, label, logo_data_url=_logo(db), appendix=appendix, view=view, dr=dr, brief=brief, offload=nas)
     suffix = "_dieu_hanh" if view == "executive" else "_ky_thuat"
     return StreamingResponse(iter([pdf]), media_type="application/pdf",
@@ -416,7 +416,7 @@ def report_xlsx(server: Optional[str] = Query(default="all"), days: int = Query(
     jobs_rows = list(analysis.iter_jobs(db, _keys(server), since))
     servers = [_server_public(c, db) for c in get_settings().netbackups() if not _keys(server) or c.key in _keys(server)]
     data = excel_backup.build_backup_xlsx(res, jobs_rows, servers, " · ".join(x for x in (_scope_label(server), res.get("ownerScope")) if x),
-                                         offload=_offload_for_report(db, server, policy))
+                                         offload=_offload_for_report(db, server, policy, res["thresholds"]))
     return StreamingResponse(iter([data]), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              headers={"Content-Disposition": f'attachment; filename="{_fname("ICO_Thong_ke_backup", days, "xlsx")}"'})
 
