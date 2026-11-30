@@ -130,7 +130,6 @@ summary{min-height:24px;}
 .scenario-panel[open]>summary .panel-title::after{content:" ▾";}
 .bk-size-bar>i{display:block;height:100%;background:var(--chart-s1);}
 .num .th-sort{justify-content:flex-end;width:100%;}
-.bk-size-mini td,.bk-size-mini th{padding-top:6px;padding-bottom:6px;}
 .form-grid-aligned>.field>label,.form-grid-aligned>.field>span:first-child{align-self:end;}
 .form-grid-aligned>.field>.sp-span2,.form-grid-aligned>.sp-span2{grid-column:span 2;}
 .finding-filter-item>span>b{display:block;font-weight:var(--fw-semibold);}

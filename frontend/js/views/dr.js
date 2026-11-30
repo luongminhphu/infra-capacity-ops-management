@@ -20,6 +20,20 @@ async function renderDrView() {
   } catch (err) { mount.innerHTML = uiError(err.message); }
 }
 
+/* VCSA health words (vSphere appliance: green / yellow / orange / red) as the 4 levels, with the component in Vietnamese. */
+const DR_HEALTH = { system: 'Hệ thống', storage: 'Lưu trữ', database: 'Cơ sở dữ liệu', swap: 'Swap', load: 'Tải', mem: 'Bộ nhớ' };
+const DR_HEALTH_LV = { green: 'ok', yellow: 'warn', orange: 'warn', red: 'crit' };
+function drHealth(h) {
+  const items = Object.entries(h || {});
+  if (!items.length) return '—';
+  const bad = items.filter(([, v]) => DR_HEALTH_LV[v] !== 'ok');
+  if (!bad.length) return `${uiLevelPill('ok')}<span class="muted-sub">${items.length} thành phần bình thường</span>`;
+  return bad.map(([k, v]) => `<span class="dr-hl">${esc(DR_HEALTH[k] || k)} ${DR_HEALTH_LV[v] ? uiLevelPill(DR_HEALTH_LV[v]) : uiTag(v || 'không rõ')}</span>`).join('');
+}
+/* Backend reasons ("storage: vàng", "lần backup gần nhất lỗi") start with a capital and name components in Vietnamese. */
+const drReason = (r) => { const t = String(r).replace(/^([a-z]+): /, (m, k) => (DR_HEALTH[k] ? `${DR_HEALTH[k]}: ` : m)); return t.charAt(0).toUpperCase() + t.slice(1); };
+const drReasons = (list) => esc((list || []).map(drReason).join('; ') || '—');
+
 function drSystemRow(s) {
   return `<tr class="infra-row" tabindex="0" data-dr-sys="${esc(s.id)}"><td>${DR_LV(s.level)}</td>
     <td><b>${esc(s.code)}</b><span class="muted-sub">${esc(s.name)}</span></td>
@@ -27,7 +41,7 @@ function drSystemRow(s) {
     <td class="num">${uiNumber(s.protected)} / ${uiNumber(s.vms)}${s.overRpo ? `<span class="muted-sub">${uiNumber(s.overRpo)} quá RPO</span>` : ''}</td>
     <td class="num">${uiNumber(s.immutable)}</td>
     <td>${s.lastDrill ? `${drDate(s.lastDrill.on)}<span class="muted-sub">${esc(s.lastDrill.resultLabel)}${s.lastDrill.rtoMinutes !== null ? ` · RTO ${uiNumber(s.lastDrill.rtoMinutes)} phút` : ''}</span>` : '—'}</td>
-    <td class="wrap">${esc(s.reasons.join('; ') || '—')}</td></tr>`;
+    <td class="wrap">${drReasons(s.reasons)}</td></tr>`;
 }
 
 /* Verdict: worst level over systems and VCSA; the sentence counts what the KPI strip does not say together. */
@@ -42,7 +56,7 @@ function drVerdict(d) {
   if (lv === 'ok') return uiVerdict('ok', meta, 'Diễn tập còn hạn; VM có backup đều có bản immutable.', extra, 'Kết luận khôi phục và DR');
   const parts = [[s.drillDue, 'hệ thống mức 1–2 quá hạn hoặc chưa diễn tập khôi phục'], [s.noImmutable, 'hệ thống thiếu bản immutable'], [s.vcsaIssues, 'VCSA có vấn đề']]
     .filter(([n]) => n).map(([n, t]) => `${fmtInt(n)} ${t}`);
-  const worst = d.systems.filter(x => x.level === lv).slice(0, 3).map(x => `${x.code}: ${x.reasons[0] || 'cần rà soát'}`);
+  const worst = d.systems.filter(x => x.level === lv).slice(0, 3).map(x => `${x.code}: ${x.reasons[0] ? drReason(x.reasons[0]) : 'Cần rà soát'}`);
   return uiVerdict(lv, meta, parts.length ? `${parts.join(', ')}.` : 'Có hệ thống chưa đạt RPO hoặc bản khôi phục — xem bảng theo hệ thống.', [...worst, ...extra], 'Kết luận khôi phục và DR');
 }
 
@@ -50,9 +64,9 @@ function drRender(mount) {
   const d = drState.data, s = d.summary, admin = uiIsAdmin(), q = drState.q.toLowerCase();
   const systems = d.systems.filter(x => !q || [x.code, x.name].some(v => v.toLowerCase().includes(q)));
   const vcsa = d.vcsa.map(v => `<tr><td>${DR_LV(v.level)}</td><td><b>${esc(v.vcenterKey)}</b><span class="muted-sub">${esc(v.location || '')}</span></td>
-      <td>${Object.entries(v.health || {}).map(([k, h]) => `${esc(k)}: ${esc(h || '—')}`).join(' · ') || '—'}</td>
+      <td>${drHealth(v.health)}</td>
       <td>${v.lastJobAt ? `${uiDateTime(v.lastJobAt, 'short')}<span class="muted-sub">${esc(v.lastJobStatus || '')}</span>` : '—'}</td>
-      <td class="wrap">${esc(v.reasons.join('; ') || '—')}</td></tr>`).join('');
+      <td class="wrap">${drReasons(v.reasons)}</td></tr>`).join('');
   const drills = d.drills.map(x => `<tr><td>${drDate(x.on)}</td><td>${uiSystemLink(x.systemId, x.system)}<span class="muted-sub">${esc(x.vm || '')}</span></td>
       <td>${esc(x.performedBy)}</td><td class="num">${x.rtoMinutes === null ? '—' : uiNumber(x.rtoMinutes)}</td><td>${uiTag(x.resultLabel)}</td>
       <td>${esc(x.evidence || '—')}</td><td>${admin ? `<button class="btn btn-ghost btn-sm" type="button" data-dr-del="${esc(x.id)}">Xoá</button>` : ''}</td></tr>`).join('');
@@ -107,7 +121,7 @@ function drSystemDialog(id) {
 }
 
 function drVmTable(s) {
-  return `<p class="muted-sub">Mức quan trọng ${esc(s.criticality)} · RPO ${uiNumber(s.rpoHours)} giờ${s.reasons.length ? ' · ' + esc(s.reasons.join('; ')) : ''}</p>
+  return `<p class="muted-sub">Mức quan trọng ${esc(s.criticality)} · RPO ${uiNumber(s.rpoHours)} giờ${s.reasons.length ? ' · ' + drReasons(s.reasons) : ''}</p>
     <div class="table-scroll"><table class="data-table"><thead><tr><th>VM</th><th>Backup khôi phục được</th><th class="num">Số bản</th><th>Immutable</th></tr></thead>
     <tbody>${s.vmRows.map(v => `<tr><td>${uiEntityLink('vm', v.vm, v.vcenterKey, false)} <span class="muted-sub mono sr-inline">${esc(v.ip || '—')}</span></td>
       <td>${v.lastBackupAt ? `${uiDateTime(v.lastBackupAt, 'short')}<span class="muted-sub">cách đây ${uiNumber(v.hoursSince, 1)} giờ${v.hoursSince > s.rpoHours ? ' — quá RPO' : ''}</span>` : `${uiLevelPill('bad')}<span class="muted-sub">Không có trong catalog</span>`}</td>
