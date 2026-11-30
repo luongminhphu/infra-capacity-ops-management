@@ -1,7 +1,7 @@
 """Excel workbook "Thống kê backup" — same styling as the sizing workbook.
 
 Sheets: Tổng quan (KPI tiles, findings) · Theo ngày (native stacked chart) ·
-Nguyên nhân lỗi · Client & RPO · Policy · Storage · Độ phủ VM · Job (raw list).
+Nguyên nhân lỗi · Client & RPO · Policy · Storage · Độ phủ VM · Giả định NAS · Job (raw list).
 Every data range is an Excel table so the customer can filter / pivot it.
 """
 import datetime as dt
@@ -247,6 +247,55 @@ def _storage(wb, r, subtitle) -> None:
     _widths(ws, {"A": 12, "B": 22, "C": 14, "D": 11, "E": 11, "F": 12, "G": 13, "H": 10, "I": 13, "J": 12, "K": 14})
 
 
+def _nas(wb, off: Dict[str, Any], subtitle: str) -> None:
+    """Sheet "Giả định NAS": every policy by live data (before / after dedup), then the scenario of the chosen policies."""
+    ws, row = _sheet(wb, "Giả định NAS", "Giả định chuyển policy ra NAS", subtitle, 11)
+    ws.cell(row=row, column=1, value="Ước tính từ các bản backup còn hạn trong catalog. Trước dedup = dung lượng logic; sau dedup = dung lượng thật trên disk pool "
+                                     "(pool MSDP / PureDisk là khoảng thấp – cao, loại khác bằng trước dedup).").font = _font(9, color=MUTED)
+    if off["coverageWarn"]:
+        ws.cell(row=row + 1, column=1, value=f"Số liệu chưa đủ tin cậy: catalog chỉ gắn được {vn_num(off['coveragePct'], 1)}% dung lượng còn hạn với disk pool "
+                                              f"(dưới {vn_num(off['minCoveragePct'], 0)}%).").font = _font(9, True, CRIT)
+    ratio = lambda lo, hi: f"{vn_num(lo, 1)}:1" if lo == hi else f"{vn_num(lo, 1)}–{vn_num(hi, 1)}:1" if lo is not None and hi is not None else None    # noqa: E731
+    pct = lambda v: v / 100.0 if v is not None else None                                       # noqa: E731
+    row = _section(ws, row + 3, "Policy theo dữ liệu còn hạn", 11)
+    rows = [[p["nbuKey"], p["name"], "Có" if p["selected"] else "", p["images"], p["logicTB"], p["afterLowTB"], p["afterHighTB"],
+             pct(p["reductionPctLow"]), pct(p["reductionPctHigh"]), ratio(p["dedupRatioLow"], p["dedupRatioHigh"])] for p in off["policies"]]
+    last = _write_rows(ws, row, ["Server", "Policy", "Chọn", "Số bản", "Trước dedup (TB)", "Sau dedup thấp (TB)", "Sau dedup cao (TB)", "Giảm thấp", "Giảm cao", "Tỷ lệ dedup"],
+                       rows, fmts={4: NUM, 5: NUM1, 6: NUM1, 7: NUM1, 8: "0.0%", 9: "0.0%"})
+    if rows:
+        _table(ws, f"A{row}:J{last}", "PolicyNAS")
+    if off["nas"]:
+        pools = [p for p in off["pools"] if p["selected"]]
+        row = _section(ws, last + 2, "Disk pool: hiện tại và sau khi chuyển", 11)
+        prow = [[p["nbuKey"], p["name"], p["type"], p["asIs"]["logicTB"], p["asIs"]["usedTB"], pct(p["asIs"]["usedPct"]), p["selected"]["logicTB"],
+                 p["selected"]["physicalLowTB"], p["selected"]["physicalHighTB"], p["toBe"]["usedLowTB"], p["toBe"]["usedHighTB"],
+                 pct(p["toBe"]["usedPctLow"]), pct(p["toBe"]["usedPctHigh"]), p["asIs"]["growthTBPerDay"], p["toBe"]["growthTBPerDay"],
+                 p["asIs"]["daysToFull"], p["toBe"]["daysToFullLow"], p["toBe"]["daysToFullHigh"], STATUS_TXT.get(p["asIs"]["status"], p["asIs"]["statusLabel"]),
+                 STATUS_TXT.get(p["toBe"]["status"], p["toBe"]["statusLabel"])] for p in pools]
+        last = _write_rows(ws, row, ["Server", "Disk pool", "Loại", "Hiện tại: trước dedup (TB)", "Hiện tại: đã dùng (TB)", "Hiện tại: % dùng", "Chuyển: trước dedup (TB)",
+                                     "Chuyển: sau dedup thấp (TB)", "Chuyển: sau dedup cao (TB)", "Sau: dùng thấp (TB)", "Sau: dùng cao (TB)", "Sau: % dùng thấp",
+                                     "Sau: % dùng cao", "TB/ngày trước", "TB/ngày sau", "Ngày tới HWM trước", "Ngày tới HWM sau (cao)", "Ngày tới HWM sau (thấp)",
+                                     "Đánh giá trước", "Đánh giá sau"], prow,
+                           fmts={4: NUM1, 5: NUM1, 6: "0.0%", 7: NUM1, 8: NUM1, 9: NUM1, 10: NUM1, 11: NUM1, 12: "0.0%", 13: "0.0%", 14: "#,##0.000", 15: "#,##0.000",
+                                 16: NUM, 17: NUM, 18: NUM})
+        if prow:
+            _table(ws, f"A{row}:T{last}", "DiskPoolNAS")
+            _status_rules(ws, f"S{row + 1}:T{last}")
+        row = _section(ws, last + 2, "Dung lượng trả lại kho chính theo thời gian", 11)
+        rrows = [[x["label"], x["logicTB"], x["physicalLowTB"], x["physicalHighTB"]] for x in off["released"]] + [["Không bao giờ hết hạn", off["neverLogicTB"], None, None]]
+        last = _write_rows(ws, row, ["Mốc", "Trước dedup (TB)", "Sau dedup thấp (TB)", "Sau dedup cao (TB)"], rrows, fmts={2: NUM1, 3: NUM1, 4: NUM1})
+        _table(ws, f"A{row}:D{last}", "GiaiPhongNAS", "TableStyleLight9")
+        n = off["nas"]
+        row = _section(ws, last + 2, "NAS cần (gồm tăng trưởng 12 tháng)", 11)
+        nrows = [["Đang có trên kho chính (trước dedup)", n["logicNowTB"]], ["Tăng thêm 12 tháng (trước dedup)", n["growth12mLogicTB"]], ["Tổng trước dedup", n["beforeTB"]],
+                 ["Tổng sau dedup thấp", n["afterLowTB"]], ["Tổng sau dedup cao", n["afterHighTB"]], ["Tổng dung lượng disk pool liên quan", n["poolsTotalTB"]]]
+        last = _write_rows(ws, row, ["Chỉ số", "TB"], nrows, fmts={2: NUM1})
+        _table(ws, f"A{row}:B{last}", "NASCan", "TableStyleLight9")
+        ws.cell(row=last + 2, column=1, value="Chỉ backup mới ghi sang NAS; dung lượng cũ chỉ trả lại khi bản backup hết hạn. Giả định chuyển mọi bản sao ở mọi disk pool.").font = _font(9, color=MUTED)
+    _widths(ws, {"A": 34, "B": 24, "C": 12, "D": 14, "E": 14, "F": 14, "G": 14, "H": 14, "I": 14, "J": 14, "K": 14, "L": 12, "M": 12, "N": 12, "O": 12,
+                 "P": 12, "Q": 12, "R": 12, "S": 14, "T": 14})
+
+
 def _sizes(wb, r, subtitle) -> None:
     """Top servers by data size (last successful Full) and by data backed up in the period (top 50 each)."""
     z = r.get("sizeStats") or {}
@@ -332,7 +381,8 @@ def _jobs(wb, jobs: List[Dict[str, Any]], subtitle) -> None:
                  "M": 10, "N": 6, "O": 12, "P": 30, "Q": 20, "R": 16})
 
 
-def build_backup_xlsx(r: Dict[str, Any], jobs: List[Dict[str, Any]], servers: List[Dict[str, Any]], scope_label: str) -> bytes:
+def build_backup_xlsx(r: Dict[str, Any], jobs: List[Dict[str, Any]], servers: List[Dict[str, Any]], scope_label: str,
+                      offload: Optional[Dict[str, Any]] = None) -> bytes:
     p = r["period"]
     subtitle = (f"{scope_label}   ·   Kỳ {_local(p['from']):%d/%m/%Y} – {_local(p['to']):%d/%m/%Y} ({p['days']} ngày)"
                 f"   ·   Lập {dt.datetime.now(VN_TZ):%d/%m/%Y %H:%M}")
@@ -346,6 +396,8 @@ def build_backup_xlsx(r: Dict[str, Any], jobs: List[Dict[str, Any]], servers: Li
     _storage(wb, r, subtitle)
     _sizes(wb, r, subtitle)
     _coverage(wb, r, subtitle)
+    if offload and offload["policies"]:
+        _nas(wb, offload, subtitle)
     _jobs(wb, jobs, subtitle)
     wb.properties.creator = "Infra Capacity Ops"
     buf = io.BytesIO()
