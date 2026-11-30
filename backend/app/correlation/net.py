@@ -39,9 +39,9 @@ def store(db: Session, source_kind: str, source_key: str, rows: Optional[List[Di
         return 0
     db.query(NetIface).filter(NetIface.source_kind == source_kind, NetIface.source_key == source_key).delete(
         synchronize_session=False)
-    db.bulk_insert_mappings(NetIface, [{**r, "owner_ref": str(r["owner_ref"])[:255],
+    db.bulk_insert_mappings(NetIface, [{**r, "ip": r.get("ip"), "mac": r.get("mac"), "owner_ref": str(r["owner_ref"])[:255],
                                         "owner_name": (r.get("owner_name") or "")[:255] or None,
                                         "nic": (r.get("nic") or "")[:64] or None,
                                         "source_kind": source_kind, "source_key": source_key, "captured_at": now}
-                                       for r in rows])
+                                       for r in rows], render_nulls=True)   # None kept → one executemany batch
     return len(rows)

@@ -356,3 +356,20 @@ def test_appeared_ignores_reregistration(db):
     db.add(ChangeLog(at=T + DAY, vcenter_key="vc1", vc_event_id=2, ci_id=1, kind="vm_created", detail='{"eventType": "VmClonedEvent"}'))
     db.commit()
     assert appeared(db, {1: ("vc1", "vm1")}, [1]) == {1: T + DAY}
+
+
+def test_every_rule_is_allowed_by_the_check_constraint():
+    from app.correlation.models import FINDING_RULES
+    assert set(rules.RULES) <= set(FINDING_RULES)
+
+
+def test_x06_finding_is_stored_by_the_engine(db):
+    c = ctx(vm_changes=[(7, "vm_created", T, "ops", "app01")], itsm_links={}, itsm_backfilled=True,
+            cis={7: {"id": 7, "type": "vm", "name": "app01", "attrs": {"vcenterKey": "vc1"}}},
+            vms=[{"vm": "app01", "vcenterKey": "vc1", "ipAddress": "10.0.0.7"}])
+    c.configured["itsm"] = ["sdp1"]
+    c.fam_ok["itsm"] = True
+    found, _paused, _off = engine.evaluate(c, {"X06": {"on": True, **rules.RULES["X06"].params}})
+    assert [f.rule for f in found.values()] == ["X06"]
+    assert engine.store(db, found, set(), NOW)["new"] == 1               # no CHECK violation / rollback
+    assert db.query(XcheckFinding).one().rule == "X06"

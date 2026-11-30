@@ -183,11 +183,13 @@ def _write_rows(ws, row: int, header: List[str], rows: List[List[Any]], fmts: Op
         c.fill = _fill(NAVY)
         c.alignment = Alignment(vertical="center", wrap_text=True)
     ws.row_dimensions[row].height = 30
+    body_font = _font(10)
+    aligns = {w: Alignment(vertical="top", wrap_text=w) for w in (False, True)}
     for i, r in enumerate(rows, 1):
         for j, v in enumerate(r, 1):
             c = guard_formula(ws.cell(row=row + i, column=j, value=v), v)
-            c.font = _font(10)
-            c.alignment = Alignment(vertical="top", wrap_text=j in wrap_cols)
+            c.font = body_font
+            c.alignment = aligns[j in wrap_cols]
             if fmts and j in fmts:
                 c.number_format = fmts[j]
     return row + len(rows)

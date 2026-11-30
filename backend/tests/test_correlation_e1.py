@@ -95,3 +95,21 @@ def test_net_rows_and_replace_per_source(app_):
         db.commit()
         assert db.query(NetIface).filter_by(source_key="e1a").count() == 2
         assert db.query(NetIface).filter_by(source_key="e1b").count() == 1
+
+
+def test_net_store_is_set_based_for_mixed_rows():
+    from sqlalchemy import create_engine, event
+    from sqlalchemy.orm import sessionmaker
+    from app.correlation import net
+    from app.database import Base
+    eng = create_engine("sqlite://")
+    Base.metadata.create_all(eng)
+    stmts = []
+    event.listen(eng, "before_cursor_execute", lambda *a: stmts.append(a[2]) if a[2].lstrip().upper().startswith("INSERT") else None)
+    db = sessionmaker(bind=eng)()
+    rows = [{"owner_kind": "vm", "owner_ref": f"u{i}", "owner_name": f"vm{i}", "role": "guest", "nic": None,
+             **({"ip": f"10.0.0.{i % 250}"} if i % 2 else {}), **({"mac": f"aabbccdd{i:04x}"} if i % 3 else {})} for i in range(300)]
+    assert net.store(db, "vcenter", "vc1", rows, dt.datetime(2026, 11, 1)) == 300
+    db.commit()
+    assert len(stmts) <= 3
+    assert db.query(net.NetIface).count() == 300

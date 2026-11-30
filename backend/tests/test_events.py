@@ -165,7 +165,8 @@ def test_incident_assignees_scope_and_hidden_source(db, admin):  # noqa: F811
     bk = OpsIncident(group_key="bk", source="backup", title="B", status="open", peak_level="bad", opened_at=T0, event_count=1)
     db.add(bk)
     # 501 accounts, the one we want sorts last by name: the old "first 500" lookup would miss it
-    db.add_all([User(username=f"aa{i:03d}", display_name=f"A{i:03d}", password_hash=hash_password("x")) for i in range(501)])
+    pw = hash_password("x")
+    db.add_all([User(username=f"aa{i:03d}", display_name=f"A{i:03d}", password_hash=pw) for i in range(501)])
     db.add(User(username="zz-portal", display_name="Portal", access_scope="owner", password_hash=hash_password("x")))
     db.add(User(username="zz-last", display_name="Zz", password_hash=hash_password("x")))
     db.commit()

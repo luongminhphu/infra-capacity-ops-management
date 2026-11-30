@@ -243,7 +243,8 @@ RETIRED_CHECKS = (("budget_plan_lines", "ck_bpl_source"), ("dc_assets", "ck_dc_a
                   ("budget_plan_lines", "ck_bpl_source_v2"), ("budget_plan_lines", "ck_bpl_source_v3"),
                   ("budget_plan_lines", "ck_bpl_source_v4"), ("budget_plan_lines", "ck_bpl_source_v5"),
                   ("spend_notify_channels", "ck_notify_kind"),
-                  ("spend_notify_channels", "ck_notify_target"))
+                  ("spend_notify_channels", "ck_notify_target"),
+                  ("xcheck_finding", "ck_xcheck_rule"))
 
 
 def _drop_retired_checks(conn) -> None:
