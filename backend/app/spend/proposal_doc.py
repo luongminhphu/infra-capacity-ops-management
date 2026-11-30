@@ -197,8 +197,12 @@ def outline(data: bytes) -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------- writing helpers
+_CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
 def set_text(p: Paragraph, text: str) -> None:
-    """Replace the text of a paragraph, keeping the formatting of its first run."""
+    """Replace the text of a paragraph, keeping the formatting of its first run. Control characters (invalid in XML) are dropped."""
+    text = _CTRL.sub("", text)
     runs = p.runs
     if not runs:
         p.add_run(text)

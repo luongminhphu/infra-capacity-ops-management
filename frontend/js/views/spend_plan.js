@@ -5,7 +5,7 @@
    spState / spDialog / helpers with spend.js. Roles are re-checked by the API.
    ========================================================= */
 
-const bpState = { list: null, planId: null, plan: null, error: null, bound: false, group: 'all', view: 'lines', dossier: null, dossierMsg: '', docx: true };
+const bpState = { list: null, planId: null, plan: null, error: null, bound: false, group: 'all', view: 'lines', dossier: null, dossierMsg: '', docxKind: 'A' };
 const BP_STATUS = { draft: ['na', 'Nháp'], submitted: ['warn', 'Chờ duyệt'], approved: ['ok', 'Đã duyệt'], superseded: ['na', 'Đã thay thế'] };
 const BP_SOURCE = { renewal: 'Gia hạn', committed: 'Đã ghi nhận', capex: 'Dự án Capex', replace: 'Thay thế thiết bị', extend: 'Dùng tiếp thiết bị', warranty: 'Bảo hành Dell', capacity: 'Mở rộng ảo hoá', license: 'License host mới', lifecycle: 'Hết hỗ trợ ESXi / vCenter', new: 'Mới đề xuất' };
 const BP_DEVICE = (l) => l.source === 'replace' || l.source === 'extend' || l.source === 'warranty' || l.source === 'lifecycle';   /* priced in the plan */
@@ -213,11 +213,12 @@ function bpDossierHtml() {
   const warns = d.items.flatMap(it => it.warnings.map(w => [it.title, w]));
   return `<section class="panel">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(d.plan.code)} ${spPill(...(BP_STATUS[p.status] || ['na', d.plan.statusLabel]))}</div>
-        <p class="panel-sub">Tổng dự toán ${spMoney(d.totals.total)} (sau VAT) · ${esc(d.totals.count)} dòng · <b>${BP_QUOTE}: ${esc(need)} dòng</b></p></div>
+        <p class="panel-sub">Dự toán hồ sơ ${spMoney(d.totals.itemsGross)} (sau VAT) · ${esc(d.totals.itemsCount)} dòng${d.totals.outsideGross ? ` · ngoài hồ sơ ${spMoney(d.totals.outsideGross)}` : ''} · <b>${BP_QUOTE}: ${esc(need)} dòng</b></p></div>
         <div class="panel-toolbar">
           <button class="btn btn-secondary btn-sm" type="button" data-bp-dl="dossier.pdf"><i data-lucide="file-text"></i>Tờ trình PDF</button>
           <button class="btn btn-secondary btn-sm" type="button" data-bp-dl="dossier-bom.xlsx"><i data-lucide="sheet"></i>Excel BOM</button>
-          ${bpState.docx ? '<button class="btn btn-secondary btn-sm" type="button" data-bp-dl="dossier.docx?template=A"><i data-lucide="file-text"></i>Word</button>' : ''}</div></div>
+          <select class="input input-sm" data-bp-docx-kind aria-label="Mẫu tờ trình Word">${['A', 'B'].map(k => `<option value="${k}"${k === bpState.docxKind ? ' selected' : ''}>Mẫu ${k}</option>`).join('')}</select>
+          <button class="btn btn-secondary btn-sm" type="button" data-bp-dl="dossier.docx"><i data-lucide="file-text"></i>Word</button></div></div>
       <p class="criteria-status" id="bpDosMsg" role="status">${esc(bpState.dossierMsg)}</p>
       ${warns.length ? `<div class="insight-box src-warning"><strong>${esc(warns.length)} cảnh báo</strong><ul class="bp-why">${warns.map(([t, w]) => `<li><b>${esc(t)}:</b> ${esc(w)}</li>`).join('')}</ul></div>` : ''}
     </section>
@@ -361,9 +362,10 @@ function bpBind() {
     if (use) { await bpUsePrice(use); return; }
     const dl = e.target.closest('[data-bp-dl]');
     if (dl) {
-      const f = dl.dataset.bpDl, name = `ho-so-mua-sam-${p.fiscalYear}-v${p.version}.${f.split('?')[0].split('.').pop()}`;
-      try { await uiDownload(`/api/spend/plans/${p.id}/${f}`, {}, name); }
-      catch (err) { if (err.status === 404 && f.startsWith('dossier.docx')) { bpState.docx = false; bpRender(); } else { bpState.dossierMsg = err.message; bpRender(); } }
+      const f = dl.dataset.bpDl;                          // file name comes from the server (Content-Disposition)
+      const url = f === 'dossier.docx' ? `${f}?template=${bpState.docxKind}` : f;
+      try { await uiDownload(`/api/spend/plans/${p.id}/${url}`, {}, `ho-so-mua-sam-${p.fiscalYear}-v${p.version}.${f.split('.').pop()}`); }
+      catch (err) { bpState.dossierMsg = err.message; bpRender(); }
       return;
     }
     const grp = e.target.closest('[data-bp-group]');
@@ -404,6 +406,8 @@ function bpBind() {
   mount.addEventListener('change', async (e) => {
     if (spState.sub !== 'plan') return;
     const p = bpState.plan;
+    const kind = e.target.closest('[data-bp-docx-kind]');
+    if (kind) { bpState.docxKind = kind.value; return; }
     const pick = e.target.closest('[data-bp-pick]');
     if (pick) { bpState.planId = Number(pick.value); bpState.dossier = null; await renderPlanPage(); if (bpState.view === 'dossier') await bpLoadDossier(); return; }
     const set = e.target.closest('[data-bp-set]');

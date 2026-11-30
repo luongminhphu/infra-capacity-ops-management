@@ -100,10 +100,10 @@ def _need_count(d: Dict[str, Any]) -> int:
 
 def _header(d: Dict[str, Any], username: str) -> Unit:
     plan, tot, items = d["plan"], d["totals"], d["items"]
-    net, gross = sum(i["amountNet"] for i in items), sum(i["amountGross"] for i in items)
+    net, gross = tot["itemsNet"], tot["itemsGross"]
     need = _need_count(d)
     warns = [(i["title"], w) for i in items for w in i["warnings"]]
-    other = tot["total"] - gross
+    other = tot["outsideGross"]
     level = "bad" if tot["overCap"] else ("warn" if need or warns or not items else "ok")
     if items:
         headline = f"Đề nghị duyệt {len(items)} hạng mục mua sắm, dự toán {money_vn(net)} trước VAT ({money_vn(gross)} sau VAT)."

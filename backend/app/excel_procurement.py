@@ -11,6 +11,7 @@ from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .procurement.dossier import QUOTE_NEEDED, usable
 from .report_procurement import device_rows
 from .spend import budget_plan as bp
+from .spend.service import money_vn
 
 
 def _bom_input(d: Dict[str, Any], bom: Dict[str, Any], username: str) -> Dict[str, Any]:
@@ -20,7 +21,7 @@ def _bom_input(d: Dict[str, Any], bom: Dict[str, Any], username: str) -> Dict[st
               "isModel": i == 0, "module": "" if ln["inHostPrice"] else "tách khỏi giá host"} for i, ln in enumerate(bom["lines"])]
     return {"project": {"name": f"{d['plan']['code']} — BOM host mở rộng", "preparedBy": username, "currency": bom["currency"], "hideEmpty": False,
                         "note": f"Cấu hình chuẩn {bom['title']}, {bom['hosts']} host. Giá host (không gồm license / subscription / hỗ trợ tách riêng) "
-                                f"= {bom['hostPerUnitVnd']:,} đ/host.".replace(",", ".") + fx},
+                                f"= {money_vn(bom['hostPerUnitVnd'])}/host." + fx},
             "quote": {"quoteNo": bom["quoteCode"]},
             "configs": [{"title": bom["title"], "category": "server", "qty": bom["hosts"], "priceBasis": "per_unit", "items": items,
                          "summary": [["Cấu hình chuẩn", bom["title"]], ["Số host", str(bom["hosts"])]]}]}
@@ -38,7 +39,7 @@ def build_xlsx(d: Dict[str, Any], username: str) -> bytes:
     r = _sheet_title(ws, f"DỰ TOÁN {d['plan']['code']} — năm {d['plan']['fiscalYear']}",
                      f"Trạng thái {d['plan']['statusLabel']} · lập bởi {username} · VND", len(head))
     rows = [[it["title"], l["title"], bp.PRIORITY_LABELS.get(l["priority"], ""), l["amountNet"], l["amountGross"],
-             (f"Gợi ý {l['price']['amountNet']:,} đ — {l['price']['source']}".replace(",", ".") if usable(l["price"]) else QUOTE_NEEDED)]
+             (f"Gợi ý {money_vn(l['price']['amountNet'])} — {l['price']['source']}" if usable(l["price"]) else QUOTE_NEEDED)]
             for it in d["items"] for l in it["lines"]]
     last = _write_rows(ws, r, head, rows, {4: "#,##0", 5: "#,##0"}, wrap_cols=(1, 2, 6))
     first = r + 1

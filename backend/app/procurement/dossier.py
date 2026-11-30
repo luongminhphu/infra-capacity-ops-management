@@ -24,7 +24,6 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 
 from .. import dc_assets
-from ..config import get_settings
 from ..hardware import warranty
 from ..itsm import standard_config as sc
 from ..itsm.models import ItsmYearPlan
@@ -40,6 +39,7 @@ GROUPS = (("capacity", "Mở rộng host ảo hoá", ("capacity",)),
           ("lifecycle", "Nâng cấp phiên bản hết hỗ trợ", ("lifecycle",)),
           ("license", "License cho host mới", ("license",)),
           ("other", "Hạng mục khác", ("new", "capex")))
+_NO_DEVICES = "Dòng “{}” lập trước khi lưu danh sách thiết bị — làm mới kế hoạch để có danh sách thiết bị và giá."
 _NODES = re.compile(r"^(\d+)\s*host")
 
 
@@ -194,23 +194,6 @@ def _capacity(db: Session, line: BudgetPlanLine, snap: Optional[Dict[str, Any]])
 
 
 # ---------------------------------------------------------------- replace / extend
-def _devices(assets: List[Any], l: BudgetPlanLine, ys: dt.date, ye: dt.date, limit: int) -> List[Any]:
-    """Devices of a replace / extend line (same grouping as dc_assets.plan_suggestions; `assets` loaded once)."""
-    a0 = next((a for a in assets if a.id == l.source_id), None)
-    if a0 is None:
-        return []
-    key = (a0.category, (a0.business_function or "").strip())
-    out = []
-    for a in assets:
-        if (a.category, (a.business_function or "").strip()) != key or bp.add_months(a.acquired_on, limit) > ye:
-            continue
-        kept = dc_assets.extended_until(a, ys)
-        kept_all_year = kept is not None and kept >= ye
-        if (l.source == "extend" and a.decision == "extend" and kept_all_year) or (l.source == "replace" and not kept_all_year):
-            out.append(a)
-    return out
-
-
 def _device_rows(devs: List[Any], ys: dt.date) -> List[Dict[str, Any]]:
     return [{"serial": a.serial, "deviceId": a.device_id, "model": " ".join(x for x in (a.brand, a.model) if x) or None,
              "acquiredOn": a.acquired_on.isoformat(), "age": dc_assets.age_text(dc_assets.months_between(a.acquired_on, ys)),
@@ -267,15 +250,12 @@ def build(db: Session, plan: BudgetPlan, today: Optional[dt.date] = None) -> Dic
     for l in lines:
         by_src[l.source].append(l)
 
-    assets: List[Any] = []
-    if draft and (by_src["replace"] or by_src["extend"]):
-        assets = db.query(dc_assets.DcAsset).filter(dc_assets.DcAsset.removed.is_(False), dc_assets.DcAsset.acquired_on.isnot(None)).all()
-    limit = get_settings().asset_age_limit_months
-    devs = {l.id: _devices(assets, l, ys, ye, limit) for l in by_src["replace"]}
-    # warranty / extend lines list their devices from the plan line itself (frozen plan_assets, or extend_serials for old lines)
-    frozen = {l.id: [a["serial"] for a in bp._line_assets(db, l, ys, ye) if a.get("serial")] for l in by_src["warranty"] + by_src["extend"]}
-    by_serial = {dc_assets.serial_key(a.serial): a for a in assets if a.serial}
+    # replace / extend / warranty lines list their devices from the plan line itself (frozen plan_assets; old extend / warranty lines recompute)
+    dev_lines = by_src["replace"] + by_src["extend"] + by_src["warranty"]
+    frozen = {l.id: [a["serial"] for a in bp._line_assets(db, l, ys, ye) if a.get("serial")] for l in dev_lines}
     wserials = sorted({s for l in by_src["warranty"] for s in frozen[l.id]})
+    keys = {dc_assets.serial_key(s) for l in by_src["replace"] + by_src["extend"] for s in frozen[l.id]}
+    by_serial = {a.serial_key: a for a in db.query(dc_assets.DcAsset).filter(dc_assets.DcAsset.serial_key.in_(keys))} if keys else {}
     paid = _paid_warranty(db, wserials) if wserials else {}
     dell = warranty.dell_coverage(db, wserials) if wserials else {}
     models = {t: d.model for t, d in warranty.servers(db).items()} if by_src["warranty"] else {}
@@ -289,7 +269,7 @@ def build(db: Session, plan: BudgetPlan, today: Optional[dt.date] = None) -> Dic
     for l in by_src["license"]:
         per_line[l.id] = _license(snap, l)
     for l in by_src["replace"]:
-        d = devs[l.id]
+        d = [by_serial[k] for k in (dc_assets.serial_key(x) for x in frozen[l.id]) if k in by_serial]
         n = sum(a.qty or 1 for a in d)
         top: Counter = Counter()
         for a in d:
@@ -297,7 +277,8 @@ def build(db: Session, plan: BudgetPlan, today: Optional[dt.date] = None) -> Dic
                 top[a.model] += a.qty or 1
         price = _replace_price(db, d, std, memo, today) if d else None
         why = ([l.detail] if l.detail else []) + ([f"{n} thiết bị, model chủ đạo {top.most_common(1)[0][0]}."] if top else [])
-        per_line[l.id] = {"price": price, "why": why, "warnings": [], "devices": _device_rows(d, ys)}
+        warns = [] if frozen[l.id] or l.plan_assets is not None else [_NO_DEVICES.format(l.title)]
+        per_line[l.id] = {"price": price, "why": why, "warnings": warns, "devices": _device_rows(d, ys)}
     for l in by_src["extend"]:                   # kept in use, no warranty Opex to compare with: always "Cần báo giá"
         sers = frozen[l.id]
         per_line[l.id] = {"price": None, "why": [l.detail] if l.detail else [], "warnings": [],
@@ -338,7 +319,12 @@ def build(db: Session, plan: BudgetPlan, today: Optional[dt.date] = None) -> Dic
                       "amountGross": sum(l.amount_gross for l in ls), "why": why, "price": price,
                       "priceNote": None if full else QUOTE_NEEDED, "bom": extra.get(key, {}).get("bom"), "clusters": extra.get(key, {}).get("clusters") or [],
                       "warnings": warns})
+    shown = {l["id"] for i in items for l in i["lines"]}
+    out_lines = [l for l in lines if l.id not in shown]
+    totals = {k: summary[k] for k in ("total", "count", "byKind", "bySource", "byPriority", "cap", "overCap")}
+    totals.update(itemsNet=sum(i["amountNet"] for i in items), itemsGross=sum(i["amountGross"] for i in items), itemsCount=len(shown),
+                  outsideNet=sum(l.amount_net for l in out_lines), outsideGross=sum(l.amount_gross for l in out_lines))
     return {"plan": {"code": bp.plan_label(plan), "status": plan.status, "statusLabel": bp.STATUS_LABELS[plan.status],
                      "fiscalYear": plan.fiscal_year, "generatedAt": to_iso_utc(dt.datetime.utcnow())},
-            "totals": {k: summary[k] for k in ("total", "count", "byKind", "bySource", "byPriority", "cap", "overCap")},
+            "totals": totals,
             "items": items}

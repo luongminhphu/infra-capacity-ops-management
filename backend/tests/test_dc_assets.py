@@ -1,5 +1,6 @@
 """Tài sản → Thiết bị Data Center: Excel import, age against the 5-year policy, serial ↔ Opex coverage,
 replacement suggestions in Kế hoạch năm sau (Capex)."""
+import json
 import datetime as dt
 import io
 
@@ -238,6 +239,12 @@ def test_replacement_lines_in_next_year_plan(app_, admin, editor, clean):
     assert a300["kind"] == "capex" and a300["priority"] == "must" and a300["amountNet"] == 0 and a300["sourceCode"] == "2 thiết bị"
     assert a300["categoryName"] == "Bảo hành storage"                        # HW_STORAGE
     assert "SAN3-A300-01 (SN 952248001227" in a300["detail"] and a300["startDate"] == f"{y}-01-01"
+    from app.database import SessionLocal
+    from app.spend.models import BudgetPlanLine
+    s = SessionLocal()
+    frozen = json.loads(s.get(BudgetPlanLine, a300["id"]).plan_assets)         # the dossier reads the devices from here after submit
+    s.close()
+    assert len(frozen) == 2 and all(f["serial"] and f["description"] == "Thiết bị Data Center cần thay thế" for f in frozen)
     # price typed by the planner survives a refresh; approval then creates a draft Capex with the device list
     pid = plan["id"]
     assert editor.put(f"/api/spend/plans/{pid}/lines/{a300['id']}", json={"amountNet": 2_000_000_000}).status_code == 200

@@ -72,7 +72,8 @@ def _world(db, year=YEAR):
                     model="PowerEdge R750", serial=f"SN{i}", serial_key=f"SN{i}", acquired_on=dt.date(2019, 1, 1))
         db.add(a)
         db.flush()
-        lines[f"replace{i}"] = _line(db, p, cat, "replace", a.id, "1 thiết bị", f"Thay thế R750 — {bf}", 0, detail="Dùng từ 5 năm")
+        lines[f"replace{i}"] = _line(db, p, cat, "replace", a.id, "1 thiết bị", f"Thay thế R750 — {bf}", 0, detail="Dùng từ 5 năm",
+                                  plan_assets=json.dumps([{"serial": f"SN{i}"}]))
     _vendor_quote(db, 1, "Dell VN", dt.date(2026, 9, 1), [("R750", "PowerEdge R750", "bộ", 100_000_000)])
     op = OpexItem(code="OPX-1", fiscal_year=2026, category_id=wcat.id, title="BH", vendor_id=ven.id, start_date=dt.date(2026, 1, 1),
                   end_date=dt.date(2026, 12, 31), billing_cycle="yearly", amount_net=20_000_000, amount_gross=22_000_000, owner_name="A",
@@ -357,6 +358,13 @@ def test_g9_real_build_use_price_capacity_and_warranty_and_dossier_route(app_, a
         again = next(l for l in ed.post(url("warranty"), json={"expectedAmountNet": 20_000_000}).json()["lines"] if l["id"] == ids["warranty"])
         assert again["note"] == note                                                                # not longer on a second call
         assert ed.post(url("replace1")).status_code == 409                                          # old-model price: not usable
+        from app.database import SessionLocal
+        s = SessionLocal()
+        s.get(BudgetPlanLine, ids["license"]).included = False
+        s.commit()
+        s.close()
+        x = ed.post(url("license"))
+        assert x.status_code == 409 and "không nằm trong kế hoạch" in x.json()["detail"]
     finally:
         _cleanup()
 
@@ -374,3 +382,32 @@ def test_g9_note_replaces_previous_price_sentence(app_, admin, monkeypatch):  # 
     assert next(l for l in r.json()["lines"] if l["id"] == line["id"])["note"].endswith("Giá theo BG-1, A")
     got = next(l for l in r.json()["lines"] if l["id"] == line["id"])["note"]
     assert "BG-0" not in got and got.count("Giá theo") == 1
+
+
+def test_h1_h2_totals_split_and_replace_devices_survive_submit(db):  # noqa: F811
+    p, lines, _ = _world(db)
+    cat = db.query(SpendCategory).filter_by(code="HW_SERVER").one()
+    old = _line(db, p, cat, "replace", 999, "1 thiết bị", "Thay thế dòng cũ", 0)           # saved before plan_assets existed
+    ren = _line(db, p, cat, "renewal", 998, "OPX-9", "Gia hạn Opex", 15_000_000_000, kind="opex")
+    p.status = "submitted"                                                                    # no draft: devices come from the plan line
+    db.commit()
+    d = dossier.build(db, p, today=TODAY)
+    t = d["totals"]
+    assert t["itemsGross"] == sum(i["amountGross"] for i in d["items"]) and t["itemsNet"] == sum(i["amountNet"] for i in d["items"])
+    assert (t["outsideNet"], t["outsideGross"]) == (ren.amount_net, ren.amount_gross) and ren.amount_net >= 15_000_000_000
+    assert t["itemsGross"] + t["outsideGross"] == t["total"] and t["itemsCount"] == t["count"] - 1
+    rep = _items(d)["replace"]
+    assert rep["lines"][0]["devices"][0]["serial"] == "SN0" and rep["lines"][0]["devices"][0]["age"] == "8 năm" and rep["lines"][0]["price"]
+    assert any("Thay thế dòng cũ" in w and "danh sách thiết bị" in w for w in rep["warnings"]) and old.id
+
+
+def test_h3_excel_keeps_commas_of_the_data(db):  # noqa: F811
+    import io
+    from openpyxl import load_workbook
+    from app import excel_procurement
+    p, lines, _ = _world(db)
+    lines["replace0"].title = "Thay thế A, B (1,5 TB)"
+    db.commit()
+    wb = load_workbook(io.BytesIO(excel_procurement.build_xlsx(dossier.build(db, p, today=TODAY), "t")))
+    cells = [c.value for row in wb["Dự toán"].iter_rows() for c in row]
+    assert "Thay thế A, B (1,5 TB)" in cells and any(isinstance(c, str) and c.startswith("Gợi ý 312.000.000 đ") for c in cells)

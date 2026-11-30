@@ -31,6 +31,7 @@ LEVEL_RANK = {"crit": 0, "bad": 1, "warn": 2, "ok": 3}
 MAX_SHEETS = 20
 MAX_ROWS = 5000                 # per sheet
 MAX_TOTAL = 10000
+REPLACE_ASSET = "Thiết bị Data Center cần thay thế"   # frozen device list of a "replace" plan line (the dossier reads it; no Opex is created)
 EXTEND_ASSET = "Thiết bị Data Center dùng tiếp"   # description of each device on the Opex of an "extend" plan line
 HEADER_SCAN = 15
 
@@ -626,7 +627,8 @@ def plan_suggestions(db: Session, year_start: dt.date, year_end: dt.date,
                     "categoryId": by_code.get(CATEGORY_CODES.get(cat, ""), fallback), "vendorId": None, "costCenterId": None,
                     "title": (f"Thay thế {what}" + (f" — {business}" if business else ""))[:255],
                     "startDate": min(max(pairs[0][1], year_start), year_end), "terms": 1, "baseNet": 0,
-                    "vatPct": Decimal(10), "detail": _clip(detail), "priority": "must" if must else "should"})
+                    "vatPct": Decimal(10), "detail": _clip(detail), "priority": "must" if must else "should",
+                    "planAssets": [{"serial": a.serial, "description": REPLACE_ASSET} for a in assets if a.serial]})
     for (cat, business), assets in extend.items():
         assets.sort(key=lambda a: (a.acquired_on, a.device_id or ""))
         n = sum(a.qty or 1 for a in assets)

@@ -362,6 +362,8 @@ def use_price(plan_id: int, line_id: int, request: Request, data: Optional[Dict[
     l = db.get(BudgetPlanLine, line_id)
     if not l or l.plan_id != p.id:
         raise HTTPException(404, "Không tìm thấy dòng.")
+    if not l.included:
+        raise HTTPException(409, "Dòng không nằm trong kế hoạch.")
     price = next((x["price"] for it in dossier.build(db, p)["items"] for x in it["lines"] if x["id"] == l.id), None)
     if not dossier.usable(price):
         raise HTTPException(409, f"{dossier.QUOTE_NEEDED} — dòng này chưa có giá đầy đủ để dùng.")

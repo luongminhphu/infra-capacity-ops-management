@@ -43,9 +43,9 @@ def test_docx_reasons_cost_table_and_untouched_section(app_, admin):  # noqa: F8
         d = dossier.build(s, s.get(BudgetPlan, pid), today=TODAY)
         s.close()
         m = __import__("app.spend.service", fromlist=["x"]).money_vn
-        net = sum(i["amountNet"] for i in d["items"])
+        net = d["totals"]["itemsNet"]
         assert any(f"KH-{YEAR}-v1" in t for t in text)
-        assert any(t.startswith("Tổng cộng") and m(net) in t and m(d["totals"]["total"]) in t for t in text)
+        assert any(t.startswith("Tổng cộng") and m(net) in t and m(d["totals"]["itemsGross"]) in t for t in text)
         assert any(t.startswith(d["items"][0]["title"] + ":") for t in text)            # reason bullets, one per item
         assert "[Cần soạn: Phương án khác]" in text and "Nội dung cũ." not in text
     finally:
@@ -53,9 +53,28 @@ def test_docx_reasons_cost_table_and_untouched_section(app_, admin):  # noqa: F8
 
 
 def test_special_characters_in_titles_keep_the_xml_valid():
-    d = {"plan": {"fiscalYear": 2027, "code": "KH-2027-v1"}, "totals": {"total": 11},
+    d = {"plan": {"fiscalYear": 2027, "code": "KH-2027-v1"}, "totals": {"total": 11, "itemsNet": 10, "itemsGross": 11, "itemsCount": 1, "outsideGross": 0},
          "items": [{"title": "A & <B> \"x\"", "lines": [{"priceNote": None}], "amountNet": 10, "amountGross": 11,
                     "why": ["Lý do <script> & hơn."]}]}
     out = proposal_doc.fill(_tpl(), {"subject": "x & <y>"}, [], memo._content(d, proposal_doc.outline(_tpl())["sections"]), [])
     text = proposal_doc.text_of(out)
     assert "A & <B> \"x\": Lý do <script> & hơn." in text and any("A & <B>" in t and "10 đ" in t for t in text)
+
+
+def test_h1_total_row_and_intro_are_the_dossier_not_the_whole_plan():
+    t = {"itemsNet": 2_000_000_000, "itemsGross": 2_200_000_000, "itemsCount": 3, "outsideNet": 15_000_000_000,
+         "outsideGross": 16_500_000_000, "total": 18_700_000_000}
+    d = {"plan": {"fiscalYear": 2027, "code": "KH-2027-v1"}, "totals": t,
+         "items": [{"title": "Mở rộng", "lines": [{"priceNote": None}] * 3, "amountNet": 2_000_000_000, "amountGross": 2_200_000_000, "why": []}]}
+    c = memo._content(d, proposal_doc.outline(_tpl())["sections"])
+    text = proposal_doc.text_of(proposal_doc.fill(_tpl(), {}, [], c, []))
+    m = memo.service.money_vn
+    assert any(x.startswith("Tổng cộng") and m(2_000_000_000) in x and m(2_200_000_000) in x and "18" not in x for x in text)
+    assert f"dự toán {m(2_000_000_000)} trước VAT ({m(2_200_000_000)} sau VAT)" in c["intro"] and m(16_500_000_000) in c["intro"]
+
+
+def test_h5_control_characters_in_titles_do_not_break_the_docx():
+    d = {"plan": {"fiscalYear": 2027, "code": "K"}, "totals": {"itemsNet": 1, "itemsGross": 1, "itemsCount": 1, "outsideGross": 0},
+         "items": [{"title": "A\x0bB\x00C", "lines": [{"priceNote": None}], "amountNet": 1, "amountGross": 1, "why": []}]}
+    out = proposal_doc.fill(_tpl(), {"subject": "x\x0b"}, [], memo._content(d, proposal_doc.outline(_tpl())["sections"]), [])
+    assert any("ABC" in x for x in proposal_doc.text_of(out))
