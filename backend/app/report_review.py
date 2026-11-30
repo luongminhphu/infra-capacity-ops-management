@@ -34,6 +34,14 @@ def render_html(d: Dict[str, Any], username: str) -> str:
                     + [["Chưa quyết định", _vn(t["undecided"])]], (1,))
     owners = _table(["Owner", "VM", "Đã quyết định", "Tỷ lệ"],
                     [[esc(o["ownerEmail"]), _vn(o["items"]), _vn(o["decided"]), f"{_vn(o['pct'], 1)}%"] for o in d["owners"]], (1, 2, 3))
+    batches = ""
+    if "batches" in d:
+        nb = d["notBatched"]
+        rows = [[esc(b["label"]), f"{b['dueAt'][8:10]}/{b['dueAt'][5:7]}/{b['dueAt'][:4]}", "Đã đóng" if b["status"] == "closed" else "Đang mở",
+                 _vn(b["vms"]), f"{_vn(b['responsePct'], 1)}%" if b["responsePct"] is not None else "—"] for b in d["batches"]]
+        rows.append(["<b>Chưa vào đợt</b>", "—", "—", f"{_vn(nb['vms'])} VM", f"{_vn(nb['systems'])} hệ thống"])
+        batches = (f'<div class="section"><div class="section-title">3. Các đợt</div><div class="section-sub">Tỷ lệ phản hồi chỉ tính VM đã gửi email; '
+                   f'VM chưa vào đợt tách riêng.</div>{_table(["Đợt", "Hạn", "Trạng thái", "VM", "Phản hồi"], rows, (3, 4))}</div>')
     detail_rows = []
     for i in d["items"]:
         extra = ""
@@ -64,7 +72,8 @@ def render_html(d: Dict[str, Any], username: str) -> str:
   </div>
   <div class="section"><div class="section-title">1. Quyết định theo loại</div>{by_dec}</div>
   <div class="section"><div class="section-title">2. Phản hồi theo owner</div>{owners or '<div class="small-note">Không có owner.</div>'}</div>
-  <div class="section"><div class="section-title">3. Chi tiết VM</div>
+  {batches}
+  <div class="section"><div class="section-title">{4 if batches else 3}. Chi tiết VM</div>
     <div class="section-sub">Bằng chứng rà soát: quyết định, người quyết định và tín hiệu tại lúc mở kỳ.</div>{detail}</div>
 </body></html>"""
 

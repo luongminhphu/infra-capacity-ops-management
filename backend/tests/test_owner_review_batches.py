@@ -250,3 +250,82 @@ def test_empty_batch_is_rejected_and_does_not_take_a_number(db, world):  # noqa:
     with pytest.raises(review.Invalid, match="không còn VM nào"):
         review.create_batch(db, p, [sy["SYS-0006"]], D2, "admin", NOW)
     assert [c.period_label for c in db.query(ReviewCampaign).filter_by(parent_id=p.id)] == ["2027-H1/1"]
+
+
+def _two_batches(db, world):  # noqa: F811
+    """Parent with batch 1 (SYS-0001 + 0002 = 4 VMs) and batch 2 (SYS-0006 + 0003 = 4 VMs); SYS-0004 (3 VMs) not batched."""
+    sy = _a3(db, world)
+    p = _parent(db)
+    b1 = review.create_batch(db, p, [sy["SYS-0001"], sy["SYS-0002"]], D1, "admin", NOW)
+    b2 = review.create_batch(db, p, [sy["SYS-0006"], sy["SYS-0003"]], D2, "admin", NOW)
+    for cid, names in ((b1.id, ("a-1", "a-2")), (b2.id, ("b-1", "a-3"))):
+        db.query(ReviewItem).filter(ReviewItem.campaign_id == cid, ReviewItem.vm_name.in_(names)).update({"decision": "keep"}, synchronize_session=False)
+    db.commit()
+    return p, b1, b2
+
+
+def test_parent_summary_merges_batches_and_separates_not_batched(db, world):  # noqa: F811
+    p, b1, b2 = _two_batches(db, world)
+    s = review.summary(db, p)
+    t = s["totals"]
+    assert (t["items"], t["owned"], t["decided"], t["undecided"], t["responsePct"]) == (8, 8, 4, 4, 50.0)
+    assert s["notBatched"] == {"systems": 1, "vms": 3}
+    assert [(b["label"], b["vms"], b["responsePct"], b["status"]) for b in s["batches"]] == [("2027-H1/1", 4, 50.0, "open"), ("2027-H1/2", 4, 50.0, "open")]
+    db.query(ReviewCampaign).filter(ReviewCampaign.id == b1.id).update({"status": "closed"})
+    db.commit()
+    labels = {i["vm"]: i["decisionLabel"] for i in review.summary(db, p)["items"]}      # label follows the batch holding the item
+    assert (labels["a-api"], labels["b-2"]) == ("Chờ team hạ tầng xác nhận", "Chưa quyết định")
+    db.query(ReviewCampaign).filter(ReviewCampaign.id == b2.id).update({"status": "closed"})
+    db.commit()
+    review.close_parent(db, p, "admin", dt.datetime(2027, 3, 1, 3))
+    s = review.summary(db, p)
+    assert (s["totals"]["responsePct"], s["totals"]["items"], s["totals"]["unowned"], s["totals"]["owned"]) == (50.0, 13, 2, 8)   # /x items not in the rate
+    assert s["notBatched"] == {"systems": 1, "vms": 3}
+    rest = db.query(ReviewCampaign).filter_by(period_label="2027-H1/x").one()
+    assert review.is_leftover(rest) and not review.is_leftover(b1) and not review.is_leftover(p)
+    from app import excel_review, report_review
+    assert "Chưa vào đợt" in report_review.render_html(s, "Admin") and report_review.build_pdf(s, "Admin")[:4] == b"%PDF"
+    assert excel_review.build_xlsx(s)[:2] == b"PK"
+
+
+def test_evidence_inbox_and_portal_count_a_batched_period_once(db, world):  # noqa: F811
+    from app import inbox
+    from app.evidence import service
+    p, b1, b2 = _two_batches(db, world)
+    db.query(ReviewCampaign).filter(ReviewCampaign.id.in_([b1.id, b2.id])).update({"status": "closed"}, synchronize_session=False)
+    db.commit()
+    review.close_parent(db, p, "admin", dt.datetime(2027, 3, 1, 3))
+    out = service.a59(service.Ctx(db, "2027", "admin", dt.date(2027, 3, 2)))
+    assert out["facts"] == [("Kỳ rà soát owner mở trong kỳ", 1)] and len(out["files"]) == 2          # one PDF + one Excel for the parent only
+    got = [i["title"] for i in inbox.review_items(db, dt.date(2027, 3, 2)) if "xác nhận" in i["title"]]
+    assert got == ["Kỳ rà soát 2027-H1: 4 VM chờ team hạ tầng xác nhận"]                        # /x (owned c-*) not counted
+
+
+def test_inbox_flags_open_batched_parent_without_batches(db, world):  # noqa: F811
+    from app import inbox
+    p = _parent(db)
+    got = [i for i in inbox.review_items(db, dt.date(2027, 1, 6)) if "chưa có đợt" in i["title"]]
+    assert len(got) == 1 and "2027-H1" in got[0]["title"]
+    review.create_batch(db, p, [next(iter(world["systems"].values()))], D1, "admin", NOW)
+    assert not [i for i in inbox.review_items(db, dt.date(2027, 1, 6)) if "chưa có đợt" in i["title"]]
+
+
+def test_parent_endpoints_merge_children_and_file_names_have_no_slash(app_, admin, db, world):  # noqa: F811
+    from app.database import SessionLocal
+    s = SessionLocal()
+    parent = ReviewCampaign(period_label="2099-Z", due_at=dt.date(2099, 2, 1), status="open", batched=True, opened_at=dt.datetime(2099, 1, 1))
+    s.add(parent)
+    s.flush()
+    kid = ReviewCampaign(period_label="2099-Z/1", due_at=dt.date(2099, 2, 1), status="open", parent_id=parent.id, opened_at=dt.datetime(2099, 1, 2))
+    s.add(kid)
+    s.flush()
+    s.add(ReviewItem(campaign_id=kid.id, vm_name="zz-1", vcenter_key="vc1", owner_email="o@corp.example", signals="{}", reasons="[]"))
+    s.commit()
+    pid, kid_id = parent.id, kid.id
+    s.close()
+    assert admin.get(f"/api/reviews/{pid}").json()["counts"]["items"] == 1
+    assert [i["vm"] for i in admin.get(f"/api/reviews/{pid}/items").json()["items"]] == ["zz-1"]
+    r = admin.get(f"/api/reviews/{pid}/report.xlsx")
+    assert r.status_code == 200 and "2099-Z" in r.headers["content-disposition"]
+    k = admin.get(f"/api/reviews/{kid_id}/report.xlsx")
+    assert "2099-Z-1" in k.headers["content-disposition"] and "/" not in k.headers["content-disposition"].split("filename", 1)[1]

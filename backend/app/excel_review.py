@@ -21,6 +21,14 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     rows += [[f"Quyết định: {x['label']}", x["count"]] for x in d["byDecision"]]
     _write_rows(ws, row, ["Chỉ tiêu", "Giá trị"], rows, {2: "#,##0.0"})
     _widths(ws, {"A": 34, "B": 18})
+    if "batches" in d:
+        wb_ = wb.create_sheet("Các đợt")
+        r0 = _sheet_title(wb_, "Các đợt", c["periodLabel"], 5)
+        nb = d["notBatched"]
+        _write_rows(wb_, r0, ["Đợt", "Hạn", "Trạng thái", "VM", "Phản hồi (%)"],
+                    [[b["label"], b["dueAt"], "Đã đóng" if b["status"] == "closed" else "Đang mở", b["vms"], b["responsePct"]] for b in d["batches"]]
+                    + [["Chưa vào đợt", None, None, nb["vms"], f"{nb['systems']} hệ thống"]])
+        _widths(wb_, {"A": 20, "B": 12, "C": 14, "D": 10, "E": 16})
     wo = wb.create_sheet("Theo owner")
     r2 = _sheet_title(wo, "Phản hồi theo owner", c["periodLabel"], 4)
     _write_rows(wo, r2, ["Owner", "VM", "Đã quyết định", "Tỷ lệ (%)"], [[o["ownerEmail"], o["items"], o["decided"], o["pct"]] for o in d["owners"]])

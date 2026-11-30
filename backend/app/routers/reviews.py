@@ -143,14 +143,15 @@ def reassign_queue(user: User = Depends(require_owner_admin), db: Session = Depe
 @router.get("/{cid}")
 def campaign(cid: int, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
     c = _c(db, cid)
-    base = db.query(ReviewItem).filter(ReviewItem.campaign_id == c.id)
+    base = db.query(ReviewItem).filter(ReviewItem.campaign_id.in_(review.campaign_ids(db, c)))
+    total = base.count()
     owned = base.filter(ReviewItem.owner_email.isnot(None)).count()
     flagged = base.filter(ReviewItem.flagged.is_(True)).count()
     unowned = base.filter(ReviewItem.owner_email.is_(None)).order_by(ReviewItem.vm_name).limit(1000).all()
     by_status = dict(db.query(ReviewNotice.status, func.count(ReviewNotice.id)).filter(ReviewNotice.campaign_id == c.id)
                      .group_by(ReviewNotice.status))
     notices = db.query(ReviewNotice).filter(ReviewNotice.campaign_id == c.id).order_by(ReviewNotice.recipient, ReviewNotice.kind).all()
-    return {**_out(c), "counts": {"items": c.item_count, "owned": owned, "unowned": c.item_count - owned, "flagged": flagged,
+    return {**_out(c), "counts": {"items": total, "owned": owned, "unowned": total - owned, "flagged": flagged,
                                   "owners": len({n.recipient for n in notices}), "notices": by_status},
             "unowned": vm_ip.attach(db, [_item(i) for i in unowned]), "notices": [_notice(n) for n in notices]}
 
@@ -159,7 +160,7 @@ def campaign(cid: int, user: User = Depends(require_owner_admin), db: Session = 
 def items(cid: int, owner: Optional[str] = Query(default=None, max_length=255), flagged: Optional[bool] = None,
           user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
     c = _c(db, cid)
-    q = db.query(ReviewItem).filter(ReviewItem.campaign_id == c.id)
+    q = db.query(ReviewItem).filter(ReviewItem.campaign_id.in_(review.campaign_ids(db, c)))
     if owner:
         q = q.filter(ReviewItem.owner_email == owner.strip().lower())
     if flagged is not None:
@@ -223,11 +224,11 @@ def report_pdf(cid: int, user: User = Depends(require_owner_admin), db: Session 
     from .. import report_review
     c = _c(db, cid)
     return attachment(report_review.build_pdf(review.summary(db, c), user.display_name or user.username),
-                      f"ICO_Ra_soat_owner_{c.period_label}.pdf")
+                      f"ICO_Ra_soat_owner_{c.period_label.replace('/', '-')}.pdf")
 
 
 @router.get("/{cid}/report.xlsx")
 def report_xlsx(cid: int, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
     from .. import excel_review
     c = _c(db, cid)
-    return attachment(excel_review.build_xlsx(review.summary(db, c)), f"ICO_Ra_soat_owner_{c.period_label}.xlsx")
+    return attachment(excel_review.build_xlsx(review.summary(db, c)), f"ICO_Ra_soat_owner_{c.period_label.replace('/', '-')}.xlsx")

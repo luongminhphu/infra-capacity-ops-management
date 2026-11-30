@@ -126,7 +126,7 @@ def my_reviews(p: OwnerPrincipal = Depends(get_reviewer), db: Session = Depends(
               .group_by(review.ReviewItem.campaign_id)}
     out = [{"id": c.id, "periodLabel": c.period_label, "status": c.status, "dueAt": c.due_at.isoformat(),
             "items": counts[c.id][0], "decided": counts[c.id][1]}
-           for c in db.query(ReviewCampaign).filter(ReviewCampaign.id.in_(counts)).order_by(ReviewCampaign.opened_at.desc()).limit(20)] if counts else []
+           for c in db.query(ReviewCampaign).filter(ReviewCampaign.id.in_(counts), ~ReviewCampaign.period_label.like("%/x")).order_by(ReviewCampaign.opened_at.desc()).limit(20)] if counts else []
     return {"items": out}
 
 
