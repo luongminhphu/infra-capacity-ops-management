@@ -988,6 +988,16 @@ Mỗi kỳ (mặc định 6 tháng) ICO lập danh sách **mọi VM có owner** 
   trùng (kể cả bấm gửi cùng lúc với vòng đồng bộ). Lỗi SMTP được ghi lại và gửi lại ở vòng sau (tối đa 5 lần); chưa cấu hình SMTP
   thì email chờ, không mất lượt. Dùng máy chủ SMTP ở Cài đặt → Chi phí & nhắc hạn.
 - Log vòng poll có `review_opened`, `review_sent`, `review_failed`, `review_waiting`.
+- **Kỳ theo đợt**: thay vì một email gom mọi hệ thống của owner, người lập chọn hệ thống cho từng đợt. Bật ô *Gửi theo đợt* khi
+  mở kỳ (mặc định theo `REVIEW_BATCHED`, tắt; kỳ tự mở cũng theo biến này). Kỳ theo đợt là **kỳ mẹ**: không có VM, không gửi
+  email; tên kỳ tối đa 12 ký tự và không chứa “/”.
+  - **Tạo đợt** (khung *Tạo đợt* của kỳ mẹ đang mở): lọc theo owner, tick hệ thống (hệ thống đã thuộc đợt khác bị mờ, ghi *Đợt n*),
+    chọn hạn rồi bấm *Tạo đợt*. Hạn phải từ **8 đến 120 ngày** kể từ hôm nay (tránh email mở và nhắc đến cùng lúc). Mỗi đợt là một
+    kỳ con `<kỳ>/<n>` với dữ liệu VM, owner, tín hiệu chốt **lúc tạo đợt**, email, nhắc −7 / −2, leo thang và cổng Owner như kỳ thường.
+  - **Gửi**: đợt theo chế độ chạy thử của kỳ mẹ — hiện *Chưa gửi* và nút *Gửi* riêng từng đợt; *Xem email* mở đợt để xem trước.
+  - **Đóng kỳ**: chỉ khi mọi đợt đã đóng; VM chưa vào đợt được ghi nhận vào mục *Chưa vào đợt: N hệ thống, M VM* (không gửi, không
+    tính vào tỷ lệ phản hồi). Kết quả, PDF, Excel của kỳ mẹ gộp các đợt.
+  - **Không rollback** về bản cũ khi còn kỳ theo đợt đang mở (bản cũ không hiểu kỳ mẹ / kỳ con).
 
 ### Rà soát owner — xác nhận, nhắc, leo thang, kết quả (ICO v2 G3b)
 

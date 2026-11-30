@@ -65,7 +65,7 @@ def list_campaigns(user: User = Depends(require_owner_admin), db: Session = Depe
         for k in db.query(ReviewCampaign).filter(ReviewCampaign.parent_id.in_(parents)).order_by(ReviewCampaign.id):
             kids.setdefault(k.parent_id, []).append(_out(k))
     return {"items": [{**_out(c), "children": kids.get(c.id, [])} if c.batched else _out(c) for c in rows], "nextLabel": review.period_label(review.today_vn()),
-            "startMonths": review.start_months()}
+            "startMonths": review.start_months(), "batchedDefault": bool(review.get_settings().review_batched)}
 
 
 @router.post("")
@@ -116,7 +116,8 @@ def batch_candidates(cid: int, user: User = Depends(require_owner_admin), db: Se
     vms = dict(db.query(SystemMember.system_id, func.count(Ci.id)).join(Ci, Ci.id == SystemMember.ci_id)
                .filter(Ci.type == "vm", Ci.status == "active").group_by(SystemMember.system_id))
     used = dict(db.query(ReviewItem.system_id, func.min(ReviewCampaign.period_label)).join(ReviewCampaign, ReviewCampaign.id == ReviewItem.campaign_id)
-                .filter(ReviewCampaign.parent_id == c.id, ReviewItem.system_id.isnot(None)).group_by(ReviewItem.system_id))
+                .filter(ReviewCampaign.parent_id == c.id, ReviewItem.system_id.isnot(None), ReviewCampaign.period_label.notlike("%/x"))
+                .group_by(ReviewItem.system_id))
     rows = db.query(System).filter(System.status == "active", System.owner_email.isnot(None)).order_by(System.owner_email, System.code).all()
     return {"items": [{"id": s.id, "code": s.code, "name": s.name, "ownerEmail": s.owner_email, "vmCount": vms.get(s.id, 0),
                        "batch": used.get(s.id)} for s in rows if vms.get(s.id)]}
