@@ -1113,9 +1113,9 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .rv-pick tr.is-used td{color:var(--text-secondary);}
 .rv-pick .dc-pick{width:36px;padding-right:0;}
 
-/* Sidebar brand: company logo | divider | name (same layout as firewall-api-mgmt) */
-.sidebar-brand .brand-logo{height:28px;width:auto;max-width:150px;object-fit:contain;flex:0 1 auto;min-width:0;}
+/* Sidebar brand: company logo | divider | name (same layout as firewall-api-mgmt); 240 px sidebar → logo ≤ 80 px, name 12 px on one line */
+.sidebar-brand:has(.brand-logo:not([hidden])){gap:var(--space-2);}
+.sidebar-brand .brand-logo{height:28px;width:auto;max-width:80px;object-fit:contain;flex:0 1 auto;min-width:0;}
 .sidebar-brand .brand-divider{width:1px;height:24px;background:var(--border-strong);flex:0 0 auto;}
 .sidebar-brand .brand-logo[hidden],.sidebar-brand .brand-divider[hidden],.sidebar-brand .brand-mark[hidden]{display:none;}
-.sidebar-brand .brand-text{flex:1 1 auto;}
-.sidebar-brand .brand-name{white-space:normal;}
+.sidebar-brand:has(.brand-logo:not([hidden])) .brand-name{font-size:var(--fs-caption);line-height:var(--lh-caption);}
