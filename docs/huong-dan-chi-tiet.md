@@ -360,7 +360,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới) |
 | Backup & DR | Báo cáo Backup Điều hành + Kỹ thuật (PDF), thống kê backup (Excel), Khôi phục & DR (PDF + Excel), **Mô phỏng sự cố** (PDF + Excel; nút *Mở trang* tới Quy hoạch → Mô phỏng sự cố) |
 | **Bằng chứng ISO 27001** (chỉ admin) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói |
-| Tài chính | Tổng quan ngân sách (PDF + Excel); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau, Cải tạo, Báo giá, BOM, Báo giá hãng, Phương án & TCO — mỗi hồ sơ xuất từ trang của nó |
+| Tài chính | Tổng quan ngân sách (PDF + Excel); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau (Excel kế hoạch, **Tờ trình mua sắm PDF** — bìa, dự toán theo hạng mục, lý do bằng số, gợi ý giá + nguồn, phụ lục BOM host và danh sách thiết bị — và **Excel hồ sơ**: BOM × số host, Dự toán, Thiết bị; `GET /api/spend/plans/{id}/dossier.pdf`, `/dossier-bom.xlsx`, quyền xem Ngân sách), Cải tạo, Báo giá, BOM, Báo giá hãng, Phương án & TCO — mỗi hồ sơ xuất từ trang của nó |
 
 - **Quy tắc:** tính năng nào có báo cáo (PDF / Excel / CSV) thì báo cáo đó cũng có ở đây. Báo cáo của một hồ sơ (kế hoạch, cải tạo,
   báo giá, BOM) được dẫn tới trang của hồ sơ qua thẻ *Báo cáo theo hồ sơ*. Test tự động chặn file xuất mới chưa gom về trang này.

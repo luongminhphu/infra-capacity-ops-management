@@ -11,6 +11,7 @@ from fastapi.responses import Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .. import downloads
 from ..database import get_db
 from ..features import require_feature
 from ..models import User
@@ -323,6 +324,22 @@ def delete_line(plan_id: int, line_id: int, request: Request, user: User = Depen
 def plan_dossier(plan_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     from ..procurement import dossier
     return dossier.build(db, _plan(db, plan_id))
+
+
+@router.get("/{plan_id}/dossier.pdf")
+def dossier_pdf(plan_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    from .. import report_procurement
+    from ..procurement import dossier
+    p = _plan(db, plan_id)
+    return downloads.attachment(report_procurement.build_pdf(dossier.build(db, p), user.username), f"to-trinh-mua-sam-{p.fiscal_year}-v{p.version}.pdf")
+
+
+@router.get("/{plan_id}/dossier-bom.xlsx")
+def dossier_xlsx(plan_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    from .. import excel_procurement
+    from ..procurement import dossier
+    p = _plan(db, plan_id)
+    return downloads.attachment(excel_procurement.build_xlsx(dossier.build(db, p), user.username), f"ho-so-mua-sam-{p.fiscal_year}-v{p.version}.xlsx")
 
 
 @router.post("/{plan_id}/lines/{line_id}/use-price")
