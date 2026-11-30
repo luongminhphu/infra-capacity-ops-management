@@ -94,6 +94,40 @@ def test_no_selection_and_no_pool_row():
     assert r["total"] is None and r["nas"] is None and r["released"] == [] and r["policies"][0]["name"] == "A"
 
 
+def test_scenario_inputs_pools_ratio_capacity_start_growth():
+    pools = [pool("poolA", "AdvancedDisk", 100, 80), pool("poolB", "AdvancedDisk", 100, 40)]
+    images = [img("A", 30, [("stu-a1", 20)]), img("A", 30, [("stu-b", 20)])]
+    only_a = run(pools, images, ["A"])
+    r = off.simulate(pools, UNITS, images, {("nbu", "A")}, TH, NOW, pools_selected={("nbu", "poolA")})
+    assert by(r["pools"], "poolB")["toBe"] is None and by(r["pools"], "poolA")["selected"]["logicTB"] == 30      # B untouched
+    assert r["nas"]["logicNowTB"] == 30 and only_a["nas"]["logicNowTB"] == 60
+    assert r["inputs"]["pools"] == ["nbu|poolA"] and r["inputs"]["nasRatio"] == 1.0
+    r = off.simulate(pools, UNITS, images, {("nbu", "A")}, TH, NOW, nas_ratio=2.0, nas_capacity_tb=20)
+    n = r["nas"]
+    assert n["nowTB"] == 30 and n["needTB"] == 30                                  # 60 TB logic / 2, no growth
+    assert n["fits"] is False and n["shortTB"] == 10 and n["freeTB"] == -10
+    assert off.simulate(pools, UNITS, images, {("nbu", "A")}, TH, NOW, nas_ratio=2.0, nas_capacity_tb=50)["nas"]["fits"] is True
+
+
+def test_nas_fill_start_and_manual_growth():
+    pools = [pool("adv", "AdvancedDisk", 200, 100)]
+    images = [img("A", 60, [("stu-adv", 20)])]
+    sel = {("nbu", "A")}
+    pct = 0.1 * 365 / 60 * 100                                                     # 60 TB x pct / 365 = 0,1 TB / day
+    r = off.simulate(pools, UNITS, images, sel, TH, NOW, nas_capacity_tb=100, growth_pct_year=pct)
+    n = r["nas"]
+    assert n["growthTBPerDay"] == 0.1 and n["fill"]["daysToFull"] == 400 and n["usedPct"] == 60.0       # (100 - 60) / 0,1
+    p = r["pools"][0]
+    assert p["toBe"]["growthTBPerDay"] == 0 and p["asIs"]["growthTBPerDay"] is None                       # nothing else on the pool
+    r = off.simulate([pool("adv", "AdvancedDisk", 200, 100)], UNITS, [*images, img("B", 40, [("stu-adv", 20)])], sel, TH, NOW, growth_pct_year=12)
+    assert r["pools"][0]["toBe"]["growthTBPerDay"] == round(40 * 0.12 / 365, 3) and r["nas"]["growth12mLogicTB"] == round(60 * 0.12, 2)
+    s30 = off.simulate(pools, UNITS, images, sel, TH, NOW, start=NOW + dt.timedelta(days=30))
+    assert {x["label"]: x["logicTB"] for x in s30["released"]}["30 ngày"] == 0                            # the image expires before the switch
+    assert {x["label"]: x["logicTB"] for x in s30["released"]}["Hết retention"] == 0
+    s0 = off.simulate(pools, UNITS, images, sel, TH, NOW)
+    assert {x["label"]: x["logicTB"] for x in s0["released"]}["30 ngày"] == 60 and s30["inputs"]["start"] == "2026-12-30"
+
+
 def test_demo_api_and_owner_scope():
     from fastapi.testclient import TestClient
     from app.database import SessionLocal, ensure_schema
@@ -138,3 +172,14 @@ def test_demo_api_and_owner_scope():
             assert ex.status_code == 200 and len(pdf.pages) == 3 and "ra NAS: kho chính giảm" in " ".join(pg.extract_text() or "" for pg in pdf.pages)
         wb = load_workbook(io.BytesIO(c.get("/api/backup/report/xlsx", params=q).content))
         assert "Giả định NAS" in wb.sheetnames
+
+        for q, msg in (({"nasRatio": "0.5"}, "Tỷ lệ dedup NAS"), ({"nasTB": "abc"}, "phải là số"), ({"growthPct": "300"}, "Tăng trưởng"),
+                       ({"start": "2020-01-01"}, "Ngày bắt đầu"), ({"pool": "khong-co"}, "Disk pool")):
+            bad = c.get("/api/backup/offload", params={"server": "nbu-test", "policy": pick, **q})
+            assert bad.status_code == 422 and msg in str(bad.json()["detail"])
+        sc = {"server": "nbu-test", "policy": pick, "pool": "nbu-test|msdp-pool-01", "nasTB": "500", "nasRatio": "2", "growthPct": "10"}
+        r = c.get("/api/backup/offload", params=sc).json()
+        assert r["inputs"]["nasRatio"] == 2 and r["nas"]["fits"] is not None and r["inputs"]["pools"] == ["nbu-test|msdp-pool-01"]
+        with pdfplumber.open(io.BytesIO(c.get("/api/backup/report/pdf", params={**sc, "view": "technical"}).content)) as pdf:
+            assert "Giả định đầu vào" in " ".join(pg.extract_text() or "" for pg in pdf.pages)
+        assert c.get("/api/backup/report/xlsx", params={**sc, "nasRatio": "99"}).status_code == 422

@@ -999,12 +999,22 @@ def _nas_html(off: Optional[Dict[str, Any]]) -> str:
     rel = [[esc(x["label"]), _tb(x["logicTB"]), _rng(x["physicalLowTB"], x["physicalHighTB"])] for x in off["released"]]
     rel.append(["Không bao giờ hết hạn", _tb(off["neverLogicTB"]), "—"])
     n = off["nas"]
-    nas = (f'<div class="read-box"><div><b>NAS cần (gồm tăng trưởng 12 tháng):</b> {_tb(n["beforeTB"])} trước dedup, {_rng(n["afterLowTB"], n["afterHighTB"])} sau dedup nếu NAS dedup tương đương '
+    i = off["inputs"]
+    fit = ("" if "fits" not in n else f'<div><b>NAS {vn(i["nasCapacityTB"], 1)} TB: {"đủ" if n["fits"] else "thiếu " + vn(n["shortTB"], 1) + " TB"}</b> '
+           f'(còn trống {vn(n["freeTB"], 1)} TB, đang dùng {vn(n["usedPct"], 1)}%); đầy 100%: {fill_label(n.get("fill"), "Full")}.</div>')
+    nas = (f'<div class="read-box">{fit}<div><b>NAS cần (gồm tăng trưởng 12 tháng):</b> {_tb(n["needTB"])} sau tỷ lệ NAS {vn(n["ratio"], 1)}:1;  {_tb(n["beforeTB"])} trước dedup, {_rng(n["afterLowTB"], n["afterHighTB"])} sau dedup nếu NAS dedup tương đương '
            f'({_tb(n["logicNowTB"])} đang có + {_tb(n["growth12mLogicTB"])} tăng thêm trước dedup). Bằng {pct(n["pctOfPoolsLow"], n["pctOfPoolsHigh"])} tổng dung lượng {_tb(n["poolsTotalTB"], 0)} của các disk pool liên quan.</div>'
            f'<div>Chỉ backup mới ghi sang NAS; dung lượng cũ chỉ trả lại khi bản backup hết hạn. Giả định chuyển mọi bản sao ở mọi disk pool; bản sao không có ngày hết hạn không bao giờ được trả. '
            f'Cận dưới của khoảng sau dedup theo tỷ lệ dedup trung bình của pool, cận trên khi policy không dedup được; pool loại khác tính hệ số 1. '
            f'Tăng mỗi ngày sau khi chuyển = tăng hiện tại trừ phần của policy chọn; chưa đủ lịch sử hoặc không tăng thì không tính.</div></div>')
-    return (head + figure
+    inputs = ('<div class="chart-card-title" style="margin-top:8px;">Giả định đầu vào</div>' + _table(["Thông số", "Giá trị"], [
+        ["Policy chuyển ra NAS", esc(", ".join(x.split("|", 1)[-1] for x in i["policies"]) or "—")],
+        ["Disk pool chuyển đi", esc(", ".join(x.split("|", 1)[-1] for x in i["pools"]) or "Tự động theo policy")],
+        ["Dung lượng NAS dự kiến", f"{vn(i['nasCapacityTB'], 1)} TB" if i["nasCapacityTB"] else "Không nhập"],
+        ["Tỷ lệ dedup NAS", f"{vn(i['nasRatio'], 1)}:1"], ["Ngày bắt đầu chuyển", "/".join(reversed(i["start"].split("-")))],
+        ["Tăng trưởng dữ liệu", f"{vn(i['growthPctYear'], 1)}%/năm" if i["growthPctYear"] is not None else "Theo xu hướng"]],
+        cls="appendix-table", widths=["40%", "60%"]))
+    return (head + inputs + figure
             + _table(["Disk pool", "Hiện tại", "Chuyển ra NAS", "Sau khi chuyển", "TB/ngày", "Ngày tới HWM · đầy 100%"], prow, cls="appendix-table", widths=["14%", "19%", "19%", "19%", "8%", "21%"])
             + '<div class="chart-card-title" style="margin-top:8px;">Dung lượng trả lại kho chính theo thời gian</div>'
             + _table(["Mốc", "Trước dedup", "Sau dedup (ước tính)"], rel, cls="appendix-table num-table", widths=["40%", "30%", "30%"]) + nas + "</div>")

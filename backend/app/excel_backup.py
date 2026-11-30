@@ -293,9 +293,21 @@ def _nas(wb, off: Dict[str, Any], subtitle: str) -> None:
         last = _write_rows(ws, row, ["Mốc", "Trước dedup (TB)", "Sau dedup thấp (TB)", "Sau dedup cao (TB)"], rrows, fmts={2: NUM1, 3: NUM1, 4: NUM1})
         _table(ws, f"A{row}:D{last}", "GiaiPhongNAS", "TableStyleLight9")
         n = off["nas"]
+        i = off["inputs"]
+        irows = [["Policy chuyển ra NAS", ", ".join(x.split("|", 1)[-1] for x in i["policies"])], ["Disk pool chuyển đi", ", ".join(x.split("|", 1)[-1] for x in i["pools"]) or "Tự động theo policy"],
+                 ["Dung lượng NAS dự kiến (TB)", i["nasCapacityTB"] if i["nasCapacityTB"] else "Không nhập"], ["Tỷ lệ dedup NAS (x:1)", i["nasRatio"]],
+                 ["Ngày bắt đầu chuyển", "/".join(reversed(i["start"].split("-")))],
+                 ["Tăng trưởng dữ liệu (%/năm)", i["growthPctYear"] if i["growthPctYear"] is not None else "Theo xu hướng"]]
+        row = _section(ws, last + 2, "Giả định đầu vào", 11)
+        last = _write_rows(ws, row, ["Thông số", "Giá trị"], irows)
+        _table(ws, f"A{row}:B{last}", "GiaDinhNAS", "TableStyleLight9")
         row = _section(ws, last + 2, "NAS cần (gồm tăng trưởng 12 tháng)", 11)
         nrows = [["Đang có trên kho chính (trước dedup)", n["logicNowTB"]], ["Tăng thêm 12 tháng (trước dedup)", n["growth12mLogicTB"]], ["Tổng trước dedup", n["beforeTB"]],
-                 ["Tổng sau dedup thấp", n["afterLowTB"]], ["Tổng sau dedup cao", n["afterHighTB"]], ["Tổng dung lượng disk pool liên quan", n["poolsTotalTB"]]]
+                 ["Tổng sau dedup thấp", n["afterLowTB"]], ["Tổng sau dedup cao", n["afterHighTB"]], ["Tổng dung lượng disk pool liên quan", n["poolsTotalTB"]],
+                 [f"NAS cần sau tỷ lệ {vn_num(n['ratio'], 1)}:1 (TB)", n["needTB"]]]
+        if "fits" in n:
+            nrows += [["NAS dự kiến (TB)", n["capacityTB"]], ["Đủ cho dữ liệu + 12 tháng", "Đủ" if n["fits"] else "Thiếu"], ["Thiếu (TB)", n["shortTB"]], ["Còn trống hiện tại (TB)", n["freeTB"]],
+                      ["NAS đầy 100%", fill_label(n.get("fill"), "Full")]]
         last = _write_rows(ws, row, ["Chỉ số", "TB"], nrows, fmts={2: NUM1})
         _table(ws, f"A{row}:B{last}", "NASCan", "TableStyleLight9")
         ws.cell(row=last + 2, column=1, value="Chỉ backup mới ghi sang NAS; dung lượng cũ chỉ trả lại khi bản backup hết hạn. Giả định chuyển mọi bản sao ở mọi disk pool.").font = _font(9, color=MUTED)

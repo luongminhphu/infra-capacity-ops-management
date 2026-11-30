@@ -88,12 +88,45 @@ def summary(server: Optional[str] = Query(default="all"), days: int = Query(defa
     return iso_tree(res)
 
 
+def _num(raw: Optional[str], label: str, lo: float, hi: float) -> Optional[float]:
+    if raw is None or raw.strip() == "":
+        return None
+    try:
+        v = float(raw.strip().replace(",", "."))
+    except ValueError:
+        raise HTTPException(422, f"{label} phải là số")
+    if not lo <= v <= hi:
+        raise HTTPException(422, f"{label} phải từ {lo:g} đến {hi:g}")
+    return v
+
+
+def offload_scenario(pool: List[str] = Query(default=[], max_length=50), nasTB: Optional[str] = Query(default=None), nasRatio: Optional[str] = Query(default=None),
+                     start: Optional[str] = Query(default=None), growthPct: Optional[str] = Query(default=None)) -> Dict[str, Any]:
+    """Typed inputs of the NAS what-if (disk pools, NAS size and dedup ratio, start day, growth %/year): Vietnamese 422 for a wrong value."""
+    from ..timeutil import to_vn_date
+    out: Dict[str, Any] = {"pools": [x.strip() for x in pool if x.strip()], "nas_capacity_tb": _num(nasTB, "Dung lượng NAS (TB)", 0.01, 100000),
+                           "nas_ratio": _num(nasRatio, "Tỷ lệ dedup NAS", 1, 20) or 1.0, "growth_pct_year": _num(growthPct, "Tăng trưởng (%/năm)", -50, 200), "start": None}
+    if start and start.strip():
+        today = to_vn_date(dt.datetime.utcnow())
+        try:
+            day = dt.date.fromisoformat(start.strip())
+        except ValueError:
+            raise HTTPException(422, "Ngày bắt đầu phải có dạng yyyy-mm-dd")
+        if not today <= day <= today + dt.timedelta(days=365):
+            raise HTTPException(422, "Ngày bắt đầu phải từ hôm nay đến 365 ngày tới")
+        out["start"] = dt.datetime.combine(day, dt.time.min) if day > today else None
+    return out
+
+
 @router.get("/offload")
-def offload(server: Optional[str] = Query(default="all"), policy: List[str] = Query(default=[], max_length=50),
+def offload(server: Optional[str] = Query(default="all"), policy: List[str] = Query(default=[], max_length=50), sc: Dict[str, Any] = Depends(offload_scenario),
             db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    """What-if: move the backups of the given policies (repeat `policy=<nbuKey>|<name>`) to a separate NAS."""
+    """What-if: move the backups of the given policies (repeat `policy=<nbuKey>|<name>`) to a separate NAS (see `offload_scenario` for the other inputs)."""
     from ..backup.service import offload as run
-    return run(db, server, policy)
+    try:
+        return run(db, server, policy, **sc)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
 
 
 @router.get("/jobs")
@@ -368,11 +401,13 @@ def _fname(prefix: str, days: int, ext: str) -> str:
     return f"{prefix}_{days}ngay_{dt.datetime.now().strftime('%Y%m%d_%H%M')}.{ext}"
 
 
-def _offload_for_report(db: Session, server: Optional[str], policy: List[str], th: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def _offload_for_report(db: Session, server: Optional[str], policy: List[str], th: Dict[str, Any], sc: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """NAS what-if of the report, read once for the PDF / Excel (None = unreadable: the report just leaves the section out)."""
     from ..backup.service import offload
     try:
-        return offload(db, server, policy, th=analysis.BackupThresholds(**th))      # the thresholds the report already read
+        return offload(db, server, policy, th=analysis.BackupThresholds(**th), **sc)      # the thresholds the report already read
+    except ValueError as e:
+        raise HTTPException(422, str(e))
     except Exception:  # noqa: BLE001 — a failed what-if must not break the whole report
         logger.exception("NAS offload what-if unavailable for the backup report")
         return None
@@ -382,7 +417,7 @@ def _offload_for_report(db: Session, server: Optional[str], policy: List[str], t
 def report_pdf(server: Optional[str] = Query(default="all"), days: int = Query(default=7, ge=1, le=90),
                appendix: bool = Query(default=True), ai: bool = Query(default=False),
                view: str = Query(default="executive", pattern="^(executive|technical)$"), policy: List[str] = Query(default=[], max_length=50),
-               osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+               sc: Dict[str, Any] = Depends(offload_scenario), osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     from .. import report_backup
     from ..backup.service import executive_brief
     note = ""
@@ -400,7 +435,7 @@ def report_pdf(server: Optional[str] = Query(default="all"), days: int = Query(d
             pdf_ai_box(db, user, "backup", lambda: backup_facts(res))
     servers = [_server_public(c, db) for c in get_settings().netbackups() if not _keys(server) or c.key in _keys(server)]
     label = " · ".join(x for x in (_scope_label(server), res.get("ownerScope"), note) if x)
-    nas = _offload_for_report(db, server, policy, res["thresholds"]) if view == "technical" or policy else None      # the Executive report only adds a card for a chosen scenario
+    nas = _offload_for_report(db, server, policy, res["thresholds"], sc) if view == "technical" or policy else None      # the Executive report only adds a card for a chosen scenario
     pdf = report_backup.build_backup_pdf(res, servers, label, logo_data_url=_logo(db), appendix=appendix, view=view, dr=dr, brief=brief, offload=nas)
     suffix = "_dieu_hanh" if view == "executive" else "_ky_thuat"
     return StreamingResponse(iter([pdf]), media_type="application/pdf",
@@ -409,14 +444,14 @@ def report_pdf(server: Optional[str] = Query(default="all"), days: int = Query(d
 
 @router.get("/report/xlsx")
 def report_xlsx(server: Optional[str] = Query(default="all"), days: int = Query(default=7, ge=1, le=90), policy: List[str] = Query(default=[], max_length=50),
-                osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+                sc: Dict[str, Any] = Depends(offload_scenario), osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     from .. import excel_backup
     res = build_summary(db, server, days, osc=osc)
     since = dt.datetime.utcnow() - dt.timedelta(days=days)
     jobs_rows = list(analysis.iter_jobs(db, _keys(server), since))
     servers = [_server_public(c, db) for c in get_settings().netbackups() if not _keys(server) or c.key in _keys(server)]
     data = excel_backup.build_backup_xlsx(res, jobs_rows, servers, " · ".join(x for x in (_scope_label(server), res.get("ownerScope")) if x),
-                                         offload=_offload_for_report(db, server, policy, res["thresholds"]))
+                                         offload=_offload_for_report(db, server, policy, res["thresholds"], sc))
     return StreamingResponse(iter([data]), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              headers={"Content-Disposition": f'attachment; filename="{_fname("ICO_Thong_ke_backup", days, "xlsx")}"'})
 

@@ -137,9 +137,11 @@ def catalog_growth(db: Session, keys: List[str], now) -> Dict[Any, Any]:
     return off.catalog_growth(images, unit_pool, now)
 
 
-def offload(db: Session, server: Optional[str], policies: List[str], now: Optional[Any] = None, th: Optional[analysis.BackupThresholds] = None) -> Dict[str, Any]:
+def offload(db: Session, server: Optional[str], policies: List[str], now: Optional[Any] = None, th: Optional[analysis.BackupThresholds] = None,
+            pools: Optional[List[str]] = None, **scenario: Any) -> Dict[str, Any]:
     """NAS offload what-if (backup/offload.py) for `policies` ("<nbuKey>|<name>", or a bare name = that policy on every server).
-    Shared storage: no Owner filter. `th` = thresholds the caller already read (none: read here)."""
+    Shared storage: no Owner filter. `th` = thresholds the caller already read (none: read here). `pools` = "<nbuKey>|<name>" (or bare name) of the disk pools
+    the policies leave (none: every pool they are on; an unknown pool raises ValueError); `scenario` = nas_capacity_tb / nas_ratio / start / growth_pct_year."""
     import datetime as dt
     from . import offload as off
     now = now or dt.datetime.utcnow()
@@ -150,7 +152,7 @@ def offload(db: Session, server: Optional[str], policies: List[str], now: Option
     th = th or thresholds(db)
     storage, history = analysis.load_storage(db, keys, now)
     unit_pool, images = _catalog(db, keys)                       # read once: the simulation and the pool fill fallback share it
-    pools, _ = analysis.storage_table(storage, history, th, now, lambda: off.catalog_growth(images, unit_pool, now))
+    pool_rows, _ = analysis.storage_table(storage, history, th, now, lambda: off.catalog_growth(images, unit_pool, now))
     selected = set()
     for p in policies:
         head, _, tail = p.partition("|")
@@ -158,4 +160,14 @@ def offload(db: Session, server: Optional[str], policies: List[str], now: Option
             selected.add((head, tail))
         else:
             selected |= {(k, p) for k in keys}
-    return off.simulate(pools, unit_pool, images, selected, th, now)
+    chosen = None
+    if pools:
+        known = {(r["nbuKey"], r["name"]) for r in pool_rows}
+        chosen = set()
+        for p in pools:
+            head, _, tail = p.partition("|")
+            got = {(head, tail)} if tail and head in keys else {k for k in known if k[1] == p}
+            if not got & known:
+                raise ValueError(f"Disk pool “{p}” không thuộc máy chủ backup đã chọn")
+            chosen |= got & known
+    return off.simulate(pool_rows, unit_pool, images, selected, th, now, pools_selected=chosen, **scenario)

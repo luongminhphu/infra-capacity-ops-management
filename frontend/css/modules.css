@@ -1127,3 +1127,10 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .bp-price .bp-src{white-space:normal;max-width:360px;}
 .bp-price .btn{margin-top:var(--space-1);}
 .bp-bom{margin-top:var(--space-3);}
+
+/* Backup → Giả định: form nhập What-if NAS; multi-select cao bằng ô nhập cùng hàng */
+.bk-off-form{margin-bottom:var(--space-4);}
+.bk-off-form>.field{min-width:0;}
+.bk-off-form .ms{width:100%;min-width:0;}       /* grid item: never wider than its column, the value shows an ellipsis */
+.bk-off-form .ms-sum{min-height:var(--control-h-md);min-width:0;}
+.bk-off-form .ms-val{min-width:0;white-space:nowrap;}
