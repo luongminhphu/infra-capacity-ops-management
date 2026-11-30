@@ -855,10 +855,10 @@ if (typeof Chart !== 'undefined') Chart.register(uiChartTablePlugin, uiSeriesSty
 /* uiMultiSelect: filter with several values (details + checkbox list). options [{value, label, count}], selected = array.
    The summary shows "Tất cả" / the chosen labels / first + "+n" (chips never clipped — MASTER §6, ui-ux-pro-max
    "Chip Collection Reflow"). Change events bubble from the checkboxes; read the values with uiMultiValues(id). */
-function uiMultiSelect(id, label, options, selected = [], open = false) {
+function uiMultiSelect(id, label, options, selected = [], open = false, emptyText = 'Tất cả') {
   const sel = new Set(selected.map(String));
   const chosen = options.filter(o => sel.has(String(o.value)));
-  const text = !chosen.length ? 'Tất cả' : chosen.length <= 2 ? chosen.map(o => o.label).join(', ') : `${chosen[0].label} +${chosen.length - 1}`;
+  const text = !chosen.length ? emptyText : chosen.length <= 2 ? chosen.map(o => o.label).join(', ') : `${chosen[0].label} +${chosen.length - 1}`;
   const items = options.map((o, i) => `<li><label class="ms-opt"><input type="checkbox" data-ms-opt value="${esc(o.value)}"${sel.has(String(o.value)) ? ' checked' : ''}>
       <span class="ms-opt-label">${esc(o.label)}</span>${o.count !== undefined ? `<span class="ms-count">${esc(uiNumber(o.count))}</span>` : ''}</label></li>`).join('');
   return `<details class="ms${chosen.length ? ' has-value' : ''}" id="${esc(id)}" data-ms${open ? ' open' : ''}>

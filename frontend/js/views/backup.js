@@ -460,7 +460,7 @@ function bkOffHtml(open) {
   if (o.error) return head + uiError(`Không tính được giả định: ${o.error}`);
   if (!d) return head + uiNote('Đang tải…');
   const opts = d.policies.map(p => ({ value: p.key, label: p.name, count: p.logicTB }));
-  const tool = `<div class="panel-toolbar">${uiMultiSelect('bkOffPol', 'Policy', opts, o.sel, !!open)}<span class="muted-sub">Số cạnh tên policy: TB trước dedup còn hạn.</span>
+  const tool = `<div class="panel-toolbar">${uiMultiSelect('bkOffPol', 'Policy', opts, o.sel, !!open, 'Chưa chọn')}<span class="muted-sub">Số cạnh tên policy: TB trước dedup còn hạn.</span>
     <button class="btn btn-secondary btn-sm" type="button" data-bk-off-export="pdf"><i data-lucide="file-text"></i>Xuất PDF Kỹ thuật</button>
     <button class="btn btn-secondary btn-sm" type="button" data-bk-off-export="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button></div>`;
   if (!d.total) return head + tool + uiNote('Chọn một hoặc nhiều policy để xem kho backup chính giảm bao nhiêu và NAS cần bao nhiêu.');
