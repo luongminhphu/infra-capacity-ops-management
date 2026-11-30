@@ -155,12 +155,12 @@ def _std_of(snap: Dict[str, Any]) -> tuple:
 
 
 def _capacity(db: Session, line: BudgetPlanLine, snap: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    why, warns, bom, price = [line.detail] if line.detail else [], [], None, None
+    why, warns, bom, price, clusters = [line.detail] if line.detail else [], [], None, None, []
     m = _NODES.match(line.source_code or "")
     hosts = int(m.group(1)) if m else None
     if not snap:
         warns.append("Không có kết quả Nhu cầu hạ tầng → Kế hoạch năm sau cho năm này — đẩy lại sang kế hoạch ngân sách.")
-        return {"why": why, "bom": None, "price": None, "warnings": warns}
+        return {"why": why, "bom": None, "price": None, "warnings": warns, "clusters": clusters}
     if hosts is not None and snap.get("nodes") != hosts:
         warns.append(f"Lần đẩy gần nhất từ Nhu cầu hạ tầng có {snap.get('nodes')} host, dòng kế hoạch ghi {hosts} host "
                      f"— số liệu cụm / BOM bên dưới theo dòng kế hoạch, hãy làm mới dòng hoặc đẩy lại.")
@@ -169,15 +169,15 @@ def _capacity(db: Session, line: BudgetPlanLine, snap: Optional[Dict[str, Any]])
         for name, n in (snap.get("clusters") or {}).items():
             p = pct.get(name)
             if p:
-                why.append(f"{name}: CPU {_vn(p['cpuPct'], 1)} % → {_vn(p['cpuPctAfter'], 1)} %, RAM {_vn(p['ramPct'], 1)} % → "
-                           f"{_vn(p['ramPctAfter'], 1)} %, thêm {n} host.")
+                clusters.append({"name": name, "cpuPct": p["cpuPct"], "ramPct": p["ramPct"], "cpuPctAfter": p["cpuPctAfter"],
+                                 "ramPctAfter": p["ramPctAfter"], "hostsAdded": n})
     std, drift = _std_of(snap)
     if drift:
         warns.append(drift)
-        return {"why": why, "bom": None, "price": None, "warnings": warns}
+        return {"why": why, "bom": None, "price": None, "warnings": warns, "clusters": clusters}
     if not std or not hosts:
         warns.append("Chưa chọn cấu hình chuẩn ở Nhu cầu hạ tầng — chưa có BOM.")
-        return {"why": why, "bom": None, "price": None, "warnings": warns}
+        return {"why": why, "bom": None, "price": None, "warnings": warns, "clusters": clusters}
     st = sc.status(db, std)
     if st["state"] == "missing":
         warns.append(f"Cấu hình chuẩn không còn dùng được: {st['message']}")
@@ -190,7 +190,7 @@ def _capacity(db: Session, line: BudgetPlanLine, snap: Optional[Dict[str, Any]])
         price = _price_out(bom["hostTotalVnd"], bom["hostPerUnitVnd"], hosts, f"Cấu hình chuẩn {bom['title']} (báo giá {bom['quoteCode']})",
                            f"Giá theo cấu hình chuẩn {bom['title']}, báo giá {bom['quoteCode']}"
                            + (f", tỷ giá {_vn(bom['fxRate'])}" if bom["fxRate"] else ""))
-    return {"why": why, "bom": bom, "price": price, "warnings": warns}
+    return {"why": why, "bom": bom, "price": price, "warnings": warns, "clusters": clusters}
 
 
 # ---------------------------------------------------------------- replace / extend
@@ -285,7 +285,7 @@ def build(db: Session, plan: BudgetPlan, today: Optional[dt.date] = None) -> Dic
     extra: Dict[str, Dict[str, Any]] = {}
     for l in by_src["capacity"]:
         r = _capacity(db, l, snap)
-        per_line[l.id], extra["capacity"] = {"price": r["price"], "why": r["why"], "warnings": r["warnings"]}, {"bom": r["bom"]}
+        per_line[l.id], extra["capacity"] = {"price": r["price"], "why": r["why"], "warnings": r["warnings"]}, {"bom": r["bom"], "clusters": r["clusters"]}
     for l in by_src["license"]:
         per_line[l.id] = _license(snap, l)
     for l in by_src["replace"]:
@@ -321,7 +321,7 @@ def build(db: Session, plan: BudgetPlan, today: Optional[dt.date] = None) -> Dic
         out_lines, why, warns = [], [], []
         for l in ls:
             r = per_line[l.id]
-            why += r["why"]
+            why += [w for w in r["why"] if w not in why]        # replace lines share one story: each sentence once
             warns += r["warnings"]
             if l.stale:
                 warns.append(f"Dòng “{l.title}” không còn được nguồn dữ liệu gợi ý.")
@@ -336,7 +336,8 @@ def build(db: Session, plan: BudgetPlan, today: Optional[dt.date] = None) -> Dic
         price = {"amountNet": sum(p["amountNet"] for p in ps), "source": "; ".join(sorted({p["source"] for p in ps}))} if full else None
         items.append({"key": key, "title": title, "lines": out_lines, "amountNet": sum(l.amount_net for l in ls),
                       "amountGross": sum(l.amount_gross for l in ls), "why": why, "price": price,
-                      "priceNote": None if full else QUOTE_NEEDED, "bom": extra.get(key, {}).get("bom"), "warnings": warns})
+                      "priceNote": None if full else QUOTE_NEEDED, "bom": extra.get(key, {}).get("bom"), "clusters": extra.get(key, {}).get("clusters") or [],
+                      "warnings": warns})
     return {"plan": {"code": bp.plan_label(plan), "status": plan.status, "statusLabel": bp.STATUS_LABELS[plan.status],
                      "fiscalYear": plan.fiscal_year, "generatedAt": to_iso_utc(dt.datetime.utcnow())},
             "totals": {k: summary[k] for k in ("total", "count", "byKind", "bySource", "byPriority", "cap", "overCap")},

@@ -99,7 +99,7 @@ def test_five_groups_with_why_price_bom_and_totals(db):  # noqa: F811
     assert d["totals"]["total"] == sum(l.amount_gross for l in lines.values())            # totals = budget_plan.summary, not recomputed
     cap = it["capacity"]
     assert cap["warnings"] == [] and cap["price"]["amountNet"] == CAP_NODES * UNIT and cap["priceNote"] is None
-    assert any(w.startswith("PROD:") and "thêm 3 host" in w for w in cap["why"])
+    assert any(c["name"] == "PROD" and c["hostsAdded"] == 3 and c["cpuPctAfter"] == 41.7 for c in cap["clusters"])
     bom = cap["bom"]
     assert (bom["hosts"], bom["hostPerUnitVnd"], bom["hostTotalVnd"]) == (3, UNIT, 3 * UNIT) and bom["hostTotalVnd"] == lines["capacity"].amount_net
     assert [(x["costClass"], x["inHostPrice"]) for x in bom["lines"]] == [("hw", True), ("support", True), ("subscription", False)]
@@ -110,6 +110,7 @@ def test_five_groups_with_why_price_bom_and_totals(db):  # noqa: F811
     assert rep["lines"][0]["price"]["noteText"] == "Giá theo cấu hình chuẩn R770, báo giá Q-1"
     assert "BG-2026-001 2026-09-01, Dell VN" in rep["lines"][1]["price"]["noteText"] and "chưa trừ chiết khấu" in rep["lines"][1]["price"]["noteText"]
     assert rep["price"] is None and rep["priceNote"] == "Cần báo giá"
+    assert rep["why"].count("Dùng từ 5 năm") == 1                                            # shared sentence once, not per line
     assert rep["lines"][0]["devices"][0]["age"] == "8 năm" and rep["lines"][0]["devices"][0]["serial"] == "SN0"
     w = it["warranty"]                                                                     # Opex 20.000.000 over 2 devices
     assert w["price"]["amountNet"] == 20_000_000 and [x["paidUnitVnd"] for x in w["lines"][0]["devices"]] == [10_000_000, 10_000_000]
@@ -137,7 +138,7 @@ def test_host_count_drift_after_push_approve_push_again(db):  # Q1
     cap = _items(dossier.build(db, p, today=TODAY))["capacity"]
     assert len(cap["warnings"]) == 1 and "4 host" in cap["warnings"][0] and "3 host" in cap["warnings"][0]
     assert cap["bom"]["hosts"] == 3 and cap["price"]["amountNet"] == 3 * UNIT              # the approved line's own numbers
-    assert not any(x.startswith("PROD:") for x in cap["why"])                              # no cluster story from the newer push
+    assert not cap["clusters"]                              # no cluster story from the newer push
 
 
 def test_hand_edited_line_and_changed_source_quote_warn(db):  # noqa: F811
@@ -166,7 +167,7 @@ def test_year_mapping_with_fiscal_start_month_4(db):  # Q2
     _year_plan(db, YEAR + 1, decoy)                                  # FY 2027 = 01/04/2027 - 31/03/2028 still reads year plan 2027
     db.commit()
     cap = _items(dossier.build(db, p, today=TODAY))["capacity"]
-    assert cap["warnings"] == [] and cap["bom"]["hosts"] == 3 and any(x.startswith("PROD:") for x in cap["why"])
+    assert cap["warnings"] == [] and cap["bom"]["hosts"] == 3 and any(c["name"] == "PROD" for c in cap["clusters"])
     assert fiscal.fiscal_range(YEAR, 4) == (dt.date(2027, 4, 1), dt.date(2028, 3, 31))
 
 

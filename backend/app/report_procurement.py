@@ -8,7 +8,6 @@ Numbers come from procurement.dossier.build (the same dict as the web page and t
 Layout: every block has a planned height (mm); blocks are packed onto pages in order and each page shares its spare height out
 over its blocks (row padding, bar rows, card height), so a page ends within ~3 mm of the bottom margin. Planned heights are an
 upper bound, so a wrong estimate costs a little white space, never a page (tests/test_procurement_report.py measures the pages)."""
-import re
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 
 from .bom import COST_CLASS_LABELS
@@ -26,17 +25,12 @@ TARGET = H - 3.0         # a stretched page ends here
 ROW = 6.2                # one-line table row
 LINE = 3.6               # one more wrapped line
 MAX_LINES, MAX_WHY, MAX_WARN, MAX_DEV, MAX_BOM = 10, 6, 12, 40, 40
-_CLUSTER = re.compile(r"^(.+?): CPU ([\d.,]+) % → ([\d.,]+) %, RAM ([\d.,]+) % → ([\d.,]+) %, thêm (\d+) host\.$")
 
 
 class Unit(NamedTuple):
     nat: float                                                  # planned height, mm (upper bound)
     draw: Callable[[float], str]                                # html given the spare height it was granted
     split: Optional[Callable[[float], Tuple[Any, Any]]] = None  # (part that fits in `room`, rest) or (None, self)
-
-
-def _num(s: str) -> float:                                      # vi-VN "1.234,5" -> 1234.5
-    return float(s.replace(".", "").replace(",", "."))
 
 
 def _css() -> str:
@@ -171,19 +165,13 @@ def _header(d: Dict[str, Any], username: str) -> Unit:
 
 
 # ---------------------------------------------------------------- item cards
-def _figure(it: Dict[str, Any]) -> Tuple[List[str], str, str]:
-    """(why bullets without the per-cluster ones, svg, small note): the CPU / RAM before -> after of each cluster (capacity item)."""
-    rows, rest, added = [], [], []
-    for w in it["why"]:
-        m = _CLUSTER.match(w)
-        if not m:
-            rest.append(w)
-            continue
-        name, c0, c1, r0, r1, n = m.groups()
-        rows += [{"label": f"{name} CPU", "now": _num(c0), "after": _num(c1)}, {"label": f"{name} RAM", "now": _num(r0), "after": _num(r1)}]
-        added.append(f"{name} +{n} host")
+def _figure(it: Dict[str, Any]) -> Tuple[str, str]:
+    """(svg, small note): the CPU / RAM before -> after of each cluster (capacity item, from the structured `clusters`)."""
+    cl = it.get("clusters") or []
+    rows = [r for c in cl for r in ({"label": f"{c['name']} CPU", "now": c["cpuPct"], "after": c["cpuPctAfter"]},
+                                     {"label": f"{c['name']} RAM", "now": c["ramPct"], "after": c["ramPctAfter"]})]
     svg = svg_as_is_to_be({"kind": "computed", "rows": rows[:8]}, width=250, bar_h=8) if rows else ""
-    return (rest if svg else it["why"]), svg, ", ".join(added[:4])
+    return svg, ", ".join(f"{c['name']} +{c['hostsAdded']} host" for c in cl[:4])
 
 
 def _price_cell(l: Dict[str, Any]) -> str:
@@ -210,7 +198,7 @@ def _line_mm(l: Dict[str, Any]) -> float:
 def _card(i: int, it: Dict[str, Any], first: bool) -> Unit:
     cap_l, cap_w = MAX_LINES, MAX_WHY
     while True:
-        why, svg, added = _figure(it)
+        why, (svg, added) = it["why"], _figure(it)
         shown, hidden = it["lines"][:cap_l], it["lines"][cap_l:]
         why_shown = why[:cap_w]
         left = sum(n_lines(w, 78 if svg else 130) * 3.7 + 0.8 for w in why_shown) + (3.7 if len(why) > cap_w else 0)
