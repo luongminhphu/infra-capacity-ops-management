@@ -8,7 +8,7 @@ build(db, osc) → {"systems": [...], "unowned": [...] | None, "totals": {...}, 
 * Unowned VMs (active, in no system) only without an owner filter — a filtered report is about those systems.
 """
 import json
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 from sqlalchemy.orm import Session
 
@@ -55,14 +55,19 @@ def system_out(s: System) -> Dict[str, Any]:
             "supportContact": s.support_contact, "costCenter": s.cost_center}
 
 
-def build(db: Session, osc=None, include_unowned: bool = True, owner: Optional[str] = None) -> Dict[str, Any]:
-    """owner (e-mail, lower case): only the systems of that owner — one e-mail draft, no rebuild of every system."""
+def build(db: Session, osc=None, include_unowned: bool = True, owner: Optional[str] = None,
+          systems: Optional[Sequence[str]] = None) -> Dict[str, Any]:
+    """owner (e-mail, lower case): only the systems of that owner — one e-mail draft, no rebuild of every system.
+    systems (codes): only those systems, applied before any total is computed."""
+    picked = set(systems or ())
     by_name, _ = review._vm_rows(db)
     backup = review._backup_states(db)
     active = bool(osc is not None and osc.active)
     systems = service.scope_systems(db, osc if active else None).order_by(System.code).all()
     if owner:
         systems = [s for s in systems if (s.owner_email or "").lower() == owner]
+    if picked:
+        systems = [s for s in systems if s.code in picked]
     sids = [s.id for s in systems]
     members: Dict[int, List[Ci]] = {i: [] for i in sids}
     for i in range(0, len(sids), 500):

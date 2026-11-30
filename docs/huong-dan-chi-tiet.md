@@ -842,7 +842,10 @@ Thẻ đối tượng (Ctrl + K → chọn một kết quả) đọc từ sổ C
   - Hệ thống chưa có owner được liệt kê riêng và không có email.
   - Nhập *Kỳ rà soát* (mặc định kỳ hiện tại, vd `2026-H2`) và *Hạn phản hồi* (mặc định sau 14 ngày).
   - **Xem** để xem trước email (đến, CC, tiêu đề, nội dung).
-  - **.eml** tải bản nháp của một owner; **Tải tất cả (.zip)** tải bản nháp của mọi owner.
+  - Chọn một owner thì hiện danh sách hệ thống của owner đó với ô tick (mặc định chọn hết). Mỗi lần xem / tải là một email chỉ gồm các hệ thống đang tick:
+    số hệ thống, số VM, bảng VM, file Excel và CC (backup) đều tính trên tập đã chọn. Hệ thống đã tạo nháp trong kỳ này có nhãn *Đã tạo nháp dd/mm*;
+    nút *Chọn hệ thống chưa tạo nháp* để làm đợt tiếp theo. Chọn một phần thì tên file có thêm mã hệ thống đầu tiên.
+  - **.eml** tải bản nháp của một owner; **Tải tất cả (.zip)** tải bản nháp của mọi owner (luôn đủ hệ thống).
   - File .eml có `X-Unsent: 1`: Outlook mở thành thư mới để xem lại rồi bấm Gửi. **ICO không tự gửi.**
   - Tuỳ chọn đính kèm Excel danh sách VM của owner.
   - Mỗi lần tải được ghi nhật ký.

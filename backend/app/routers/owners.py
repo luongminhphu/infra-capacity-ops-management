@@ -12,9 +12,10 @@ Reports (every signed-in user, owner filter = the usual systems / owners / depar
 GET  /api/systems/report.pdf · /api/systems/report.xlsx      — Danh sách VM theo hệ thống (owners/inventory.py)
 Review e-mail drafts, ISO 27001 (owner admin; owners/mail_drafts.py — files only, nothing is sent):
 GET/PUT/DELETE /api/systems/mail-template                   — template (DELETE = back to the default)
-GET  /api/systems/mail-drafts?period=&due=                   — owners that get a draft
-GET  /api/systems/mail-drafts/preview?owner=&period=&due=    — subject / text / HTML of one draft (unsaved template: POST)
-GET  /api/systems/mail-drafts/download?owner=&period=&due=&attach=  — one .eml, or every owner as .zip without owner
+GET  /api/systems/mail-drafts?period=&due=                   — owners that get a draft (+ draftedAt per system)
+GET  /api/systems/mail-drafts/preview?owner=&systems=&period=&due=    — subject / text / HTML of one draft (unsaved template: POST)
+GET  /api/systems/mail-drafts/download?owner=&systems=&period=&due=&attach=  — one .eml, or every owner as .zip without owner
+     systems = system codes (CSV) of that owner: the draft covers only those systems
 """
 from typing import Any, Dict, Optional
 
@@ -28,7 +29,7 @@ from ..models import User
 from ..owners import excel, service
 from ..pagination import paginate
 from ..owners import mail_drafts
-from ..scope import OwnerScope, owner_scope_query
+from ..scope import OwnerScope, owner_scope_query, split_csv
 from ..security import get_current_user
 from ..shared.filetype import XLSX, FileRejected, detect_type
 
@@ -144,14 +145,18 @@ def mail_draft_list(period: str = Query("", max_length=16), due: str = Query("",
                     osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
     p, d = _draft_args(period, due)
     res = mail_drafts.owners(db, osc)
-    return {"period": p, "due": d.isoformat(), "owners": [mail_drafts.summary(o) for o in res["owners"]], "noOwner": res["noOwner"],
+    drafted = mail_drafts.drafted_at(db, p)
+    return {"period": p, "due": d.isoformat(), "owners": [mail_drafts.summary(o, drafted) for o in res["owners"]], "noOwner": res["noOwner"],
             "truncated": res["truncated"], "scope": res["scope"]}
 
 
-def _one_owner(db: Session, osc: OwnerScope, owner: str) -> Dict[str, Any]:
+def _one_owner(db: Session, osc: OwnerScope, owner: str, systems: Optional[str] = None) -> Dict[str, Any]:
     email = owner.strip().lower()
-    res = mail_drafts.owners(db, osc, owner=email)
+    codes = list(dict.fromkeys(split_csv(systems) or []))
+    res = mail_drafts.owners(db, osc, owner=email, systems=codes or None)
     o = next((x for x in res["owners"] if x["email"] == email), None)
+    if codes and (o is None or {s["code"] for s in o["systems"]} != set(codes)):
+        raise HTTPException(400, "Có hệ thống không thuộc owner này trong phạm vi.")
     if o is None:
         raise HTTPException(404, "Không có owner này trong phạm vi.")
     return {**o, "_backup": res["backupMonitored"], "_scope": res["scope"]}
@@ -162,7 +167,7 @@ def _sender(user: User) -> str:
 
 
 @router.api_route("/mail-drafts/preview", methods=["GET", "POST"])
-def mail_draft_preview(owner: str = Query(..., max_length=255), period: str = Query("", max_length=16), due: str = Query("", max_length=10),
+def mail_draft_preview(owner: str = Query(..., max_length=255), systems: str = Query("", max_length=2000), period: str = Query("", max_length=16), due: str = Query("", max_length=10),
                        data: Optional[Dict[str, Any]] = Body(default=None), osc: OwnerScope = Depends(owner_scope_query),
                        user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
     """GET = the saved template; POST {subject, body} = preview of an unsaved template (nothing stored)."""
@@ -173,13 +178,13 @@ def mail_draft_preview(owner: str = Query(..., max_length=255), period: str = Qu
             tpl["subject"], tpl["body"] = mail_drafts._check(data.get("subject"), data.get("body"))
         except mail_drafts.Invalid as exc:
             raise HTTPException(400, str(exc))
-    o = _one_owner(db, osc, owner)
+    o = _one_owner(db, osc, owner, systems)
     subject, text, body = mail_drafts.render(tpl, o, p, d, _sender(user), o["_backup"])
     return {"to": o["email"], "cc": o["cc"], "subject": subject, "text": text, "html": body}
 
 
 @router.get("/mail-drafts/download")
-def mail_draft_download(owner: str = Query("", max_length=255), period: str = Query("", max_length=16), due: str = Query("", max_length=10),
+def mail_draft_download(owner: str = Query("", max_length=255), systems: str = Query("", max_length=2000), period: str = Query("", max_length=16), due: str = Query("", max_length=10),
                         attach: bool = Query(True), osc: OwnerScope = Depends(owner_scope_query),
                         user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
     p, d = _draft_args(period, due)
@@ -187,16 +192,17 @@ def mail_draft_download(owner: str = Query("", max_length=255), period: str = Qu
     sender = _sender(user)
     smtp = mail_drafts.smtp_from(db)
     if owner.strip():
-        o = _one_owner(db, osc, owner)
-        name, data = mail_drafts.eml(o, mail_drafts.render(tpl, o, p, d, sender, o["_backup"]), p, attach, smtp)
-        service.audit(db, user, "owners.mail_drafts.download", owners=1, period=p)
+        o = _one_owner(db, osc, owner, systems)
+        name, data = mail_drafts.eml(o, mail_drafts.render(tpl, o, p, d, sender, o["_backup"]), p, attach, smtp, partial=bool(systems.strip()))
+        service.audit(db, user, mail_drafts.DRAFT_ACTION, owners=1, period=p, owner=o["email"], systems=[s["code"] for s in o["systems"]])
         db.commit()
         return attachment(data, name)
     res = mail_drafts.owners(db, osc)
     if not res["owners"]:
         raise HTTPException(404, "Không có hệ thống nào có owner trong phạm vi.")
     files = [mail_drafts.eml(o, mail_drafts.render(tpl, o, p, d, sender, res["backupMonitored"]), p, attach, smtp) for o in res["owners"]]
-    service.audit(db, user, "owners.mail_drafts.download", owners=len(files), period=p)
+    service.audit(db, user, mail_drafts.DRAFT_ACTION, owners=len(files), period=p, owner=None,
+                  systems=[s["code"] for o in res["owners"] for s in o["systems"]])
     db.commit()
     return attachment(mail_drafts.zip_all(files), f"email-ra-soat-{mail_drafts._slug(p)}.zip")
 
