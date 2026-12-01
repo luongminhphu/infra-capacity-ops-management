@@ -9,6 +9,7 @@ Dependency direction per relation: for "A hosted_on B" a failure of B hits A (A 
 
 Breadth-first, one query per level (chunked IN lists), cycle-safe (a node is visited once), at most MAX_NODES nodes.
 """
+import json
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from sqlalchemy import and_, or_
@@ -67,14 +68,47 @@ def walk(db: Session, ci_id: int, direction: str = "down", depth: int = MAX_DEPT
     ids = [i for i in seen if i != ci_id]
     rows: List[Ci] = []
     for i in range(0, len(ids), CHUNK):
-        rows += db.query(Ci.id, Ci.type, Ci.name, Ci.status).filter(Ci.id.in_(ids[i:i + CHUNK])).all()
+        rows += db.query(Ci.id, Ci.type, Ci.name, Ci.status, Ci.attrs).filter(Ci.id.in_(ids[i:i + CHUNK])).all()
     hidden = hidden or set()
-    items = [{"id": r.id, "type": r.type, "name": r.name, "status": r.status, "level": seen[r.id][0], "weak": seen[r.id][1]}
+    items = [{"id": r.id, "type": r.type, "name": r.name, "status": r.status, "level": seen[r.id][0], "weak": seen[r.id][1],
+              **({"vcenterKey": (json.loads(r.attrs or "{}").get("vcenterKey") or "")} if r.type == "vm" else {})}
              for r in rows if r.status == "active" and r.type not in hidden]
     items.sort(key=lambda x: (x["level"], x["type"], x["name"], x["id"]))
     counts: Dict[str, int] = {}
     for it in items:
         counts[it["type"]] = counts.get(it["type"], 0) + 1
+    shown = items[:MAX_ITEMS]
+    _decorate(db, shown)
     return {"direction": "down" if down else "up", "depth": depth, "total": len(items), "counts": counts,
-            "weak": sum(1 for it in items if it["weak"]), "items": items[:MAX_ITEMS],
+            "weak": sum(1 for it in items if it["weak"]), "items": shown, "edges": _links(db, {ci_id} | {it["id"] for it in shown}),
             "truncated": truncated or len(items) > MAX_ITEMS}
+
+
+def _links(db: Session, ids: Set[int]) -> List[Dict[str, Any]]:
+    """Dependency links between the CIs of the result (root included): one query, ≤ MAX_ITEMS + 1 ids."""
+    q = db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation, CiLink.confidence).filter(
+        CiLink.from_ci.in_(ids), CiLink.to_ci.in_(ids), CiLink.relation.in_(DEPENDS_ON_TARGET + DEPENDS_ON_SOURCE))
+    return [{"source": f, "target": t, "kind": rel, "weak": conf == "weak"} for f, t, rel, conf in q.order_by(CiLink.id)]
+
+
+def _decorate(db: Session, items: List[Dict[str, Any]]) -> None:
+    """VM ip (rule 9) and `state` = worst open event level of each CI (ok when none), both batched."""
+    from .. import vm_ip
+    from ..events.models import OpsEventOpen
+    from ..events.service import _hidden_sources
+    from ..shared.levels import worst
+    if not items:
+        return
+    vms = [it for it in items if it["type"] == "vm"]
+    if vms:
+        idx = vm_ip.index(db)
+        for it in vms:
+            it["ip"] = vm_ip.ip_of(idx, it["name"], it.pop("vcenterKey", None))
+    hidden = _hidden_sources(db)
+    lv: Dict[int, List[str]] = {}
+    for cid, level, src in db.query(OpsEventOpen.ci_id, OpsEventOpen.level, OpsEventOpen.source).filter(
+            OpsEventOpen.ci_id.in_([it["id"] for it in items])):
+        if src not in hidden:
+            lv.setdefault(cid, []).append(level)
+    for it in items:
+        it["state"] = worst(*lv[it["id"]]) if it["id"] in lv else "ok"

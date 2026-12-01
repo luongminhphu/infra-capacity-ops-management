@@ -786,6 +786,10 @@ Thẻ đối tượng (Ctrl + K → chọn một kết quả) đọc từ sổ C
   - **Tác động** — "Nếu đối tượng này lỗi: N host, M VM, K client backup…": những gì phụ thuộc vào đối tượng, tối đa 4 tầng
     (máy chủ vật lý → host → VM → client backup; mảng lưu trữ → volume → datastore → VM; cluster → host → VM). Thiết bị DC và
     Opex là hồ sơ, không tính vào tác động. Số đối tượng nối qua liên kết ghép theo tên được nêu riêng.
+    Nút **Đồ thị tác động** vẽ đối tượng gốc và các CI bị ảnh hưởng theo tầng (Cytoscape.js 3.30.4, nạp khi bấm): hình nút theo
+    loại, viền + ký hiệu (✖ ▲ ●) theo mức sự kiện đang mở, VM ghi "tên · IP", nét đứt = liên kết ghép theo tên; bấm nút mở thẻ
+    CI đó. **Xem bảng** cho cùng dữ liệu (loại, tên, IP, trạng thái, tầng) và là chế độ mặc định ở màn hình ≤ 480 px. Tối đa
+    300 CI, quá thì ghi chú "Đã cắt". `GET /api/ci/{id}/impact` trả thêm `edges`, `ip` (VM), `state`.
   - **Liên kết** — nhóm theo quan hệ (chạy trên host, lưu trên datastore, client backup, máy chủ vật lý…), mỗi nhóm hiện 12 mục
     đầu; liên kết ghép theo tên / IP có nhãn **ghép theo tên**.
 - **Host**: *Service Tag* mở thẻ máy chủ vật lý. Bảo hành / hợp đồng lấy qua máy chủ vật lý (cùng serial — chắc chắn); host

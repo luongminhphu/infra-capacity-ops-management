@@ -72,6 +72,29 @@ def test_walk_is_cycle_safe_and_bounded(db, monkeypatch):  # noqa: F811
     assert r["truncated"] and r["total"] <= 10
 
 
+def test_impact_edges_ip_state_and_cut(db, monkeypatch):  # noqa: F811
+    from app import vm_ip
+    _settings(monkeypatch)
+    _seed(db)
+    builder.build_all(db, now=T0)
+    vm_ip.invalidate()
+    ds = _ci(db, "datastore", "DS1")
+    r = impact.walk(db, ds.id, "down")
+    ids = {c.id: c.name for c in db.query(Ci)}
+    assert sorted((ids[e["source"]], ids[e["target"]], e["kind"], e["weak"]) for e in r["edges"]) == [
+        ("vm-a", "DS1", "stored_on", False), ("vm-a", "VM-A.corp.local", "protected_by", True),
+        ("vm-b", "DS1", "stored_on", False), ("vm-c", "DS1", "stored_on", False)]
+    vms = [i for i in r["items"] if i["type"] == "vm"]
+    assert sorted((i["name"], i["ip"]) for i in vms) == [("vm-a", "10.0.0.1"), ("vm-b", "10.0.0.2"), ("vm-c", "10.0.0.3")]
+    assert all(i["state"] == "ok" for i in r["items"])
+    # cut: edges only between kept CIs
+    monkeypatch.setattr(impact, "MAX_ITEMS", 2)
+    c = impact.walk(db, ds.id, "down")
+    keep = {ds.id} | {i["id"] for i in c["items"]}
+    assert len(c["items"]) == 2 and c["truncated"] and c["edges"]
+    assert all(e["source"] in keep and e["target"] in keep for e in c["edges"])
+
+
 # ---------------------------------------------------------------- API on the shared test database
 @pytest.fixture()
 def shared(app_, monkeypatch):  # noqa: F811
