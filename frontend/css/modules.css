@@ -1166,3 +1166,18 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 }
 .exec-chart-grid>.chart-card{min-width:0;}   /* a wide table inside scrolls itself, the grid column does not grow */
 .exec-chart-grid.bk-one{grid-template-columns:minmax(0,1fr);}
+
+/* Bảo vệ endpoint: toolbar, ghép tay, bảng agent dạng thẻ dưới 600 px. */
+.ep-bar{justify-content:flex-end;margin-bottom:var(--space-3);}
+.ep-nw{white-space:nowrap;}
+.ep-pick{border:0;margin:0;padding:0;min-width:0;}
+@media (max-width:599px){
+  .ep-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
+  .ep-table,.ep-table tbody{display:block;}
+  .ep-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"h s" "v v" "t l";gap:var(--space-1) var(--space-3);padding:var(--space-3) 0;border-bottom:1px solid var(--border);}
+  .ep-table td{display:block;height:auto;padding:0;border:0;min-width:0;white-space:normal;overflow-wrap:anywhere;}
+  .ep-c-host{grid-area:h;}.ep-c-lv{grid-area:s;text-align:right;}.ep-c-vm{grid-area:v;}.ep-c-tp{grid-area:t;}.ep-c-seen{grid-area:l;text-align:right;}
+  .ep-table td[data-label]::before{content:attr(data-label) ": ";color:var(--text-secondary);font-size:var(--fs-caption);}
+}
+.kpi-s .link-btn{display:inline-flex;align-items:center;min-height:24px;}
+@media (max-width:599px){.kpi-s .link-btn{min-height:32px;}}

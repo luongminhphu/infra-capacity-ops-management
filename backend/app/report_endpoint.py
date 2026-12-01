@@ -28,16 +28,16 @@ def match_text(m: Dict[str, Any]) -> str:
 def render_html(d: Dict[str, Any], username: str) -> str:
     generated = now_str()
     k = d["kpi"]
-    worst = "crit" if k["alertsHigh"] else "bad" if k["vmsMissing"] or k["unhealthy"] or k["tamperOff"] else "warn" if k["stale"] else "ok"
+    worst = "crit" if k["alertsActive"] else "bad" if k["vmsMissing"] or k["unhealthy"] or k["tamperOff"] else "warn" if k["stale"] else "ok"
     cov = "—" if k["coveragePct"] is None else f"{_vn(k['coveragePct'])} %"
     headline = (f"{cov} VM máy chủ có agent Sophos ({_vn(k['vmsProtected'])} có, {_vn(k['vmsMissing'])} thiếu); "
                 f"{_vn(k['unhealthy'])} agent không khoẻ, {_vn(k['tamperOff'])} tắt tamper protection; "
-                f"{_vn(k['alertsHigh'])} cảnh báo mức cao trong 30 ngày.")
+                f"{_vn(k['alertsActive'])} cảnh báo cần xử lý trong 30 ngày ({_vn(k['alertsHigh'])} mức cao, gồm cả đã chặn).")
     tiles = stat_tiles_html([
         {"label": "Độ phủ", "value": cov, "sub": f"{_vn(k['vmsMissing'])} VM thiếu agent", "cls": "bad" if k["vmsMissing"] else "ok"},
         {"label": "Agent", "value": _vn(k["endpoints"]), "sub": f"{_vn(k['stale'])} mất liên lạc > 7 ngày", "cls": "na"},
         {"label": "Không khoẻ", "value": _vn(k["unhealthy"]), "sub": f"{_vn(k['tamperOff'])} tắt tamper", "cls": "bad" if k["unhealthy"] else "ok"},
-        {"label": "Cảnh báo 7 ngày", "value": _vn(k["alerts7d"]), "sub": f"{_vn(k['alertsHigh'])} mức cao / 30 ngày", "cls": "crit" if k["alertsHigh"] else "ok"}])
+        {"label": "Cảnh báo 7 ngày", "value": _vn(k["alerts7d"]), "sub": f"{_vn(k['alertsActive'])} cần xử lý / {_vn(k['alertsHigh'])} mức cao (30 ngày)", "cls": "crit" if k["alertsActive"] else "ok"}])
     vms, eps = k["vmsProtected"] + k["vmsMissing"], k["endpoints"]
     cover = [(label, ok / n, f"{_vn(100 * ok / n)} %", f"{_vn(ok)} / {_vn(n)} {unit}") for label, ok, n, unit in (
         ("VM máy chủ có agent", k["vmsProtected"], vms, "VM"), ("Agent khoẻ", eps - k["unhealthy"], eps, "agent"),
@@ -51,7 +51,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
                     esc((e["lastSeenAt"] or "—")[:10])] for e in bad]) if bad else '<div class="small-note">Mọi agent khoẻ.</div>'
     sec3 = _table(["Thời điểm", "Mức", "Máy", "Nội dung"],
                   [[esc((a["at"] or "")[:16].replace("T", " ")), _pill(a["level"]), _vm(a["vm"]) if a["vm"] else esc(a["hostname"] or "—"),
-                    esc(a["description"] or a["type"] or "")] for a in d["alerts"]]) \
+                    esc(a["description"] or a["type"] or "") + (" <i>(đã chặn)</i>" if a.get("blocked") else "")] for a in d["alerts"]]) \
         if d["alerts"] else '<div class="small-note">Không có cảnh báo trong 30 ngày.</div>'
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Bảo vệ endpoint', generated)}{exec_visual_css()}</style></head>
 <body>

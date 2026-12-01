@@ -1327,6 +1327,9 @@ PDF / Excel ở trang và ở Trung tâm báo cáo → License & kiểm kê dùn
   Quy tắc I01 bỏ IP nhiễu tĩnh (dải `XCHECK_NOISE_CIDRS`, loopback, link-local) lúc đọc; P01 coi SLES là HĐH máy chủ.
 - **Inbox nguồn *Bảo vệ endpoint***: mỗi máy có cảnh báo mức cao / trung bình trong 7 ngày (gắn CI của VM → sự kiện / sự cố);
   Discord mặc định bật từ VƯỢT NGƯỠNG.
+  Mã độc đã chặn (loại cảnh báo `CleanedUp` / `Blocked` / `Quarantined` / `Prevented`, không kèm `Fail`) là THEO DÕI; cùng máy
+  lặp ≥ 2 lần trong 7 ngày thì là VƯỢT NGƯỠNG. Kênh cảnh báo nguồn endpoint mặc định chỉ đẩy VƯỢT NGƯỠNG — muốn nhận cả đã chặn thì
+  hạ mức ở Cài đặt → Cảnh báo. Chỉ loại cảnh báo được tin, không đọc mô tả.
 - **Báo cáo** PDF / Excel (độ phủ, VM thiếu agent, agent cần xử lý, cảnh báo 30 ngày) và control **A.8.7 Chống mã độc** trong gói
   bằng chứng ISO 27001.
 - DEMO: thêm nguồn Sophos Central với *Chế độ DEMO* — agent khớp VM demo, cố ý có VM thiếu agent, 2 agent xấu, 1 tắt tamper, 1 mất

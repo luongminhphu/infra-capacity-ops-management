@@ -7,7 +7,7 @@ from app.excel_endpoint import build_xlsx
 from app.report_endpoint import match_text, render_html
 
 K = {"endpoints": 2, "vmsProtected": 1, "vmsMissing": 0, "coveragePct": 100.0, "unhealthy": 1, "tamperOff": 0, "stale": 0,
-     "alerts7d": 0, "alertsHigh": 0}
+     "alerts7d": 0, "alertsHigh": 0, "alertsActive": 0, "vmsServers": 1}
 
 
 def _ep(eid, vm, state, by, why, conf, pinned=None, cands=()):
@@ -37,3 +37,9 @@ def test_pdf_and_excel_have_match():
     assert rows[hdr + 1][2:7] == ["Đã ghép", "app01", "10.0.0.1", "MAC · tên máy", "Vừa"]
     assert rows[hdr + 3][7] == "web03a (10.0.0.3) · 70" and rows[hdr + 2][8] == "ghép tay bởi admin"
     assert "Ghép VM" in [c.value for r in wb["Agent"].iter_rows() for c in r]
+
+
+def test_pdf_marks_blocked_alert():
+    d = {**D, "alerts": [{"at": "2026-11-30T01:00:00Z", "level": "warn", "blocked": True, "vm": None, "hostname": "h1",
+                          "description": "Mã độc X", "type": "t"}]}
+    assert "(đã chặn)" in render_html(d, "t")
