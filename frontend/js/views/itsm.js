@@ -503,17 +503,20 @@ async function itsmAnnualClick(e, mount) {
 /* Đối soát cấp mới (G7d): new-VM requests against the VM that was built. Data: /api/itsm/provision (one source for the page,
    the VM card, PDF and Excel). A status maps to a MASTER level; "retired" is a fact, so a neutral tag. */
 const ITSM_PV_LEVEL = { ok: 'ok', wait: 'warn', processing: 'warn', unlinked: 'warn', nodata: 'warn', diff: 'bad', missing: 'bad' };
-const ITSM_PV_POINT = { ok: ['ok', 'Đạt'], diff: ['bad', 'Lệch'], wait: ['warn', 'Chờ'], nodata: ['warn', 'Thiếu dữ liệu'], na: ['na', 'Không áp dụng'] };
+const ITSM_PV_POINT = { ok: 'Đạt', diff: 'Lệch', wait: 'Chờ', nodata: 'Thiếu dữ liệu', na: 'Không áp dụng' };
+const ITSM_PV_POINT_TONE = { ok: 'ok', diff: 'bad', wait: 'warn', nodata: 'warn' };
 const ITSM_PV_NAMES = { vcpu: 'vCPU', ramGB: 'RAM (GB)', diskGB: 'Disk (GB)', ip: 'IP', subnet: 'Subnet', os: 'HĐH', backup: 'Backup', monitoring: 'Giám sát', owner: 'Hệ thống' };
 const ITSM_PV_ORDER = ['processing', 'ok', 'diff', 'missing', 'unlinked', 'nodata', 'wait', 'retired'];
 
-const itsmPvStatus = (st, label) => (st === 'retired' ? uiTag(label) : uiPill(ITSM_PV_LEVEL[st] || 'na', label));
+// MASTER §3: the pill carries the level word, the request status stays as plain text next to it.
+const itsmPvStatus = (st, label) => (st === 'retired' || !ITSM_PV_LEVEL[st] ? uiTag(label)
+  : `${uiPill(...UI_LEVELS[ITSM_PV_LEVEL[st]])} <span class="muted-sub pv-label">${esc(label)}</span>`);
 const itsmPvShow = (v) => (Array.isArray(v) ? v.join(', ') : v === null || v === undefined || v === '' ? '—' : String(v));
 
 function itsmPvPoint(k, pt) {
-  const [tone, label] = ITSM_PV_POINT[pt.state] || ['na', pt.state];
-  const tip = `${ITSM_PV_NAMES[k] || k}: phiếu ${itsmPvShow(pt.expected)} → thực tế ${itsmPvShow(pt.actual)}${pt.actualNow !== undefined && pt.actualNow !== null ? ` (hiện nay ${itsmPvShow(pt.actualNow)})` : ''}${pt.note ? ` · ${pt.note}` : ''}`;
-  return `<li><span class="muted-sub">${esc(ITSM_PV_NAMES[k] || k)}</span><span class="pv-pt">${uiPill(tone, label, tip)}</span></li>`;
+  const label = ITSM_PV_POINT[pt.state] || pt.state, tone = ITSM_PV_POINT_TONE[pt.state];
+  const tip = `${label} — ${ITSM_PV_NAMES[k] || k}: phiếu ${itsmPvShow(pt.expected)} → thực tế ${itsmPvShow(pt.actual)}${pt.actualNow !== undefined && pt.actualNow !== null ? ` (hiện nay ${itsmPvShow(pt.actualNow)})` : ''}${pt.note ? ` · ${pt.note}` : ''}`;
+  return `<li><span class="muted-sub">${esc(ITSM_PV_NAMES[k] || k)}</span><span class="pv-pt">${tone ? uiPill(...UI_LEVELS[tone], tip) : uiTag(label, tip)}</span></li>`;
 }
 
 /* The points of one line: all of them (page) or only those that differ (VM card). */
