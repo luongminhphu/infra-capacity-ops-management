@@ -225,3 +225,15 @@ def test_due_drills_and_agenda(db, monkeypatch):  # noqa: F811
     never = [r for r in rows.values() if r["last"] is None]
     assert never and all(i["tone"] == "crit" for i in items if any(i["title"].endswith(r["name"]) for r in never))
 
+
+
+def test_storage_unit_disk_pool_from_id_or_relationship():
+    """Real NetBackup storage units carry the pool as diskPoolId / a relationship; resolved to the disk-pool list's name."""
+    from app.backup.client import parse_storage_unit
+    from app.dr.service import pool_name
+    a = parse_storage_unit({"id": "stu1", "attributes": {"name": "stu1", "diskPoolId": "PureDisk_nbu-hsc_Backup_Storage"}})
+    b = parse_storage_unit({"id": "stu2", "attributes": {"name": "stu2"}, "relationships": {"diskPool": {"data": {"id": "dp_Backup_Storage"}}}})
+    c = parse_storage_unit({"id": "tape", "attributes": {"name": "tape"}})
+    names = {"Backup_Storage", "Storage", "msdp2"}
+    assert pool_name(a["diskPool"], names) == "Backup_Storage" and pool_name(b["diskPool"], names) == "Backup_Storage"
+    assert c["diskPool"] is None and pool_name("msdp2", names) == "msdp2" and pool_name("unknown_x", names) == "unknown_x"

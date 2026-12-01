@@ -64,8 +64,25 @@ def sync_catalog(db: Session, cfg, now: Optional[dt.datetime] = None) -> Optiona
              .update({BackupImage.storage_units: "[]"}, synchronize_session=False))
         logger.info("Catalog re-read for %s: %d image rows marked as read", cfg.key, n)
     _note_units(db, cfg.key, {u["name"] for u in units} | {c["storageUnit"] for i in images for c in i.get("copies") or [] if c.get("storageUnit")}, now,
-                {u["name"]: u["diskPool"] for u in units if u.get("diskPool")})
+                {u["name"]: pool_name(u["diskPool"], _pool_names(db, cfg.key)) for u in units if u.get("diskPool")})
     return store_images(db, cfg.key, [i for i in images if i["backupTime"] >= recent], units, now)
+
+
+def _pool_names(db: Session, nbu_key: str) -> set:
+    """Disk pool names of this server's latest storage read (what the Dung lượng / NAS what-if tables are keyed by)."""
+    from ..models import BackupStorageSnapshot
+    run = db.query(func.max(BackupStorageSnapshot.run_id)).filter(BackupStorageSnapshot.nbu_key == nbu_key).scalar()
+    return {n for (n,) in db.query(BackupStorageSnapshot.name).filter(BackupStorageSnapshot.run_id == run)} if run else set()
+
+
+def pool_name(raw: str, names: set) -> str:
+    """The disk pool a storage unit points at, as the disk-pool list names it: NetBackup gives a name or an id that ends with
+    "_<pool name>" (e.g. "PureDisk_nbu01_Backup_Storage"). Unmatched: the raw value."""
+    if raw in names:
+        return raw
+    low = raw.lower()
+    hits = [n for n in names if low == n.lower() or low.endswith("_" + n.lower())]
+    return max(hits, key=len) if hits else raw                  # longest suffix wins ("Storage" vs "Backup_Storage")
 
 
 def _note_units(db: Session, nbu_key: str, names: set, now: dt.datetime, pools: Optional[Dict[str, str]] = None) -> None:
