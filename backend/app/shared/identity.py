@@ -97,6 +97,25 @@ def is_virtual_mac(mac: Any) -> bool:
     return bool(m) and (m.startswith(VIRTUAL_MAC_PREFIXES) or int(m[:2], 16) & 1 == 1)
 
 
+# Docker bridge (02:42) and VRRP / HSRP virtual routers: shared across machines. Not the locally-administered bit: KVM 52:54:00 is a real VM MAC.
+_NOISE_MAC_PREFIXES = ("02:42:", "00:00:5e:00:01:", "00:00:5e:00:02:")
+
+
+def is_noise_mac(mac: Any) -> bool:
+    """MAC that never identifies one machine: multicast, all zero, VRRP, docker."""
+    m = norm_mac(mac)
+    return bool(m) and (int(m[:2], 16) & 1 == 1 or m == "00:00:00:00:00:00" or m.startswith(_NOISE_MAC_PREFIXES))
+
+
+def is_noise_ip(ip: Any, cidrs: Any = ()) -> bool:
+    """True for an invalid, loopback, link-local or unspecified address, or one inside a network of `cidrs` (ip_network objects)."""
+    n = norm_ip(ip)
+    if n is None:
+        return True
+    a = ipaddress.ip_address(n)
+    return a.is_unspecified or a.is_loopback or a.is_link_local or any(a in c for c in cidrs)
+
+
 def nbu_client_key(name: Any) -> Optional[str]:
     """Key matching NetBackup clients with VMs / policy clients: lower-case short name (domain dropped),
     an IPv4 address kept whole; None for empty input."""
