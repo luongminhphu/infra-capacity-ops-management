@@ -426,8 +426,8 @@ def _apply_request(db: Session, r: QuoteRequest, data: Dict[str, Any]) -> None:
     rcode = str(data.get("renovationCode") or "").strip()
     if rcode:
         rp = db.query(RenovationProject).filter_by(code=rcode).first()
-        if not rp:
-            _bad(f"Không có dự án cải tạo {rcode}.")
+        if not rp or rp.kind != "renovation":     # IT projects link their quotes through the Capex project
+            _bad(f"Không có dự án cải tạo {rcode} — dự án IT gắn báo giá qua dự án Capex.")
         if r.workstream not in ("cabling", "network", "vc"):
             _bad("Gói gắn dự án cải tạo phải thuộc khối Cabling, Network hoặc Video Conference.")
         r.renovation_project_id = rp.id
