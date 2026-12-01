@@ -1557,6 +1557,15 @@ Menu **Quy hoạch → Nhu cầu hạ tầng** (`#/demand`).
 - Nhãn chưa biết hiện ngay trên màn duyệt. Gán nhãn vào trường chuẩn thì mọi yêu cầu chưa ai duyệt được đọc lại.
 - Quyết định của người là cuối: SDP sửa nội dung sau đó cũng không đọc lại.
 
+**Bộ đọc tự học và chất lượng** (admin)
+- Đầu tab *Yêu cầu ServiceDesk* có khung **Chất lượng đọc phiếu**: tỷ lệ tự đọc, phiếu đọc được nhưng còn nhãn lạ, tỷ lệ phải sửa tay,
+  precision / recall theo trường trên các phiếu đã duyệt, số phiếu dùng đo và số phiếu bỏ qua.
+- Nút **Đề xuất nhãn (N)** mở danh sách nhãn lạ ICO học được từ chỗ admin sửa tay (cần bằng chứng từ ≥ 3 phiếu), nhãn gần giống nhãn đã biết hoặc đoán theo kiểu giá trị.
+- Không đề xuất nào tự áp dụng. Admin đổi trường / mẫu phiếu nếu cần, chọn Duyệt, Bỏ qua (nhãn này không phải tài nguyên) hoặc Từ chối, tick nhiều dòng rồi *Áp dụng* một lần.
+- Sau khi áp dụng, các phiếu chưa ai duyệt có nhãn đó được đọc lại; nhiều phiếu thì chạy ở nền. Phiếu đã duyệt không bị đổi.
+- Nâng cấp bộ đọc (`PARSER_VERSION` tăng) cũng đọc lại các phiếu chưa duyệt; quyết định của người vẫn là cuối.
+- API: `GET /api/itsm/parser-stats`, `GET /api/itsm/label-proposals`, `POST /api/itsm/label-proposals/decide` (admin).
+
 **Thống kê 12 tháng** (theo tháng giờ Việt Nam): số yêu cầu, số VM (× số lượng), vCPU, RAM, Disk cho từng loại.
 - Chỉ tính yêu cầu *Đọc tự động* hoặc *Đã duyệt*.
 - Số yêu cầu còn chờ duyệt ghi riêng, không cộng vào.

@@ -25,9 +25,68 @@ async function renderItsmView() {
     }
     const p = new URLSearchParams(ITSM_FILTERS.filter(k => itsmState[k]).map(k => [k, itsmState[k]]));
     const [list, stats] = await Promise.all([apiRequest(`/itsm/requests?${p}`), apiRequest('/itsm/stats?months=12')]);
-    mount.innerHTML = itsmStatsHtml(stats) + itsmListHtml(list) + itsmProjectsHtml(await apiRequest('/itsm/projects'));
+    mount.innerHTML = (uiIsAdmin() ? await itsmQualityHtml() : '') + itsmStatsHtml(stats) + itsmListHtml(list) + itsmProjectsHtml(await apiRequest('/itsm/projects'));
     refreshIcons();
   } catch (err) { mount.innerHTML = uiError(err.message); }
+}
+
+/* Reader quality (admin): auto-read share, unknown labels, hand-edit rate, per-field precision / recall on the labelled set,
+   plus the learned label proposals dialog. Data: /api/itsm/parser-stats, /api/itsm/label-proposals*. */
+const itsmQPct = (v, digits = 1) => v === null || v === undefined ? '—' : `${uiNumber(v <= 1 ? v * 100 : v, digits)}%`;
+const ITSM_REASON = { learned: (p) => `học từ sửa tay · ${uiNumber(p.requests)} phiếu`, similar: (p) => `gần giống nhãn đã biết · ${uiNumber(p.score, 2)}`, value_type: () => 'theo kiểu giá trị' };
+
+async function itsmQualityHtml() {
+  let body, pending;
+  try {
+    const q = await apiRequest('/itsm/parser-stats');
+    const ev = q.eval || {};
+    const fields = Object.entries(ev.fields || {}).map(([f, m]) => `<tr><td>${esc(f)}</td><td class="num">${itsmQPct(m.precision)}</td><td class="num">${itsmQPct(m.recall)}</td></tr>`).join('');
+    body = `<div class="kpi-strip"><div class="kpi-cell"><div class="kpi-l">Tự đọc</div><div class="kpi-v">${itsmQPct(q.autoPct)}</div></div>
+        <div class="kpi-cell"><div class="kpi-l">Đọc được, còn nhãn lạ</div><div class="kpi-v">${uiNumber(q.parsedWithUnknown)}</div></div>
+        <div class="kpi-cell"><div class="kpi-l">Phải sửa tay</div><div class="kpi-v">${itsmQPct(q.editRate)}</div></div>
+        <div class="kpi-cell"><div class="kpi-l">Phiếu dùng đo</div><div class="kpi-v">${uiNumber(ev.cases)}<span class="muted-sub">bỏ qua ${uiNumber(ev.skipped)}</span></div></div></div>
+      ${fields ? `<div class="table-scroll"><table class="data-table"><thead><tr><th>Trường</th><th class="num">Precision</th><th class="num">Recall</th></tr></thead><tbody>${fields}</tbody></table></div>` : uiNote('Chưa có phiếu đã duyệt để đo theo trường.')}`;
+    pending = q.proposalsPending;
+  } catch (err) { body = uiNote(`Chưa đọc được số đo chất lượng: ${err.message}`, 'warn'); }
+  return `<section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Chất lượng đọc phiếu</div>
+      <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-itsm-proposals>Đề xuất nhãn${pending === undefined ? '' : ` (${uiNumber(pending)})`}</button></div></div>${body}</section>`;
+}
+
+function itsmProposalRow(p, fields) {
+  const ex = (p.examples || []).slice(0, 3).map(e => `<a href="#/demand?id=${encodeURIComponent(e.requestId)}">#${esc(e.reqId)}</a>: ${(e.values || []).slice(0, 3).map(v => `<span class="mono">${esc(v)}</span>`).join(' · ')}`).join('<br>');
+  const reason = (ITSM_REASON[p.reason] || (() => p.reason))(p);
+  return `<tr data-prop="${p.id}"><td><input type="checkbox" data-prop-pick aria-label="Chọn nhãn ${esc(p.label)}"></td>
+    <td><b>${esc(p.label)}</b><span class="muted-sub">${uiTag(reason)}</span></td>
+    <td><select data-prop-tpl aria-label="Mẫu phiếu cho nhãn ${esc(p.label)}"><option value="">Mọi mẫu</option>${p.template ? `<option value="${esc(p.template)}" selected>${esc(p.template)}</option>` : ''}</select></td>
+    <td><select data-prop-field aria-label="Trường cho nhãn ${esc(p.label)}">${fields.map(f => `<option value="${esc(f.key)}"${f.key === p.field ? ' selected' : ''}>${esc(f.label)}</option>`).join('')}</select></td>
+    <td>${ex || '—'}</td>
+    <td><select data-prop-act aria-label="Quyết định cho nhãn ${esc(p.label)}"><option value="approve">Duyệt</option><option value="ignore">Bỏ qua</option><option value="reject">Từ chối</option></select></td></tr>`;
+}
+
+async function itsmProposalsDialog() {
+  const ui = uiDialog('itsmPropDlg', { title: 'Đề xuất nhãn' });
+  ui.body.innerHTML = uiLoading();
+  ui.open();
+  let d;
+  try { d = await apiRequest('/itsm/label-proposals?status=pending'); }
+  catch (err) { ui.body.innerHTML = uiError(err.message); return; }
+  if (!d.proposals.length) { ui.body.innerHTML = uiEmpty('Chưa có nhãn nào cần duyệt.'); return; }
+  ui.body.innerHTML = `<p class="panel-sub">Chỉ nhãn có bằng chứng từ phiếu thật mới được đề xuất; không có gì tự áp dụng. Tick các dòng rồi bấm Áp dụng.</p>
+    <div class="table-scroll"><table class="data-table"><thead><tr><th></th><th>Nhãn</th><th>Mẫu phiếu</th><th>Trường</th><th>Ví dụ</th><th>Quyết định</th></tr></thead>
+    <tbody>${d.proposals.map(p => itsmProposalRow(p, d.fields)).join('')}</tbody></table></div>
+    <div class="sp-pane-actions"><button class="btn btn-primary btn-sm" type="button" data-prop-apply>Áp dụng</button></div><div data-prop-result></div>`;
+  ui.body.querySelector('[data-prop-apply]').onclick = async () => {
+    const items = [...ui.body.querySelectorAll('tr[data-prop]')].filter(tr => tr.querySelector('[data-prop-pick]').checked).map(tr => ({
+      id: Number(tr.dataset.prop), action: tr.querySelector('[data-prop-act]').value, field: tr.querySelector('[data-prop-field]').value, template: tr.querySelector('[data-prop-tpl]').value }));
+    const out = ui.body.querySelector('[data-prop-result]');
+    if (!items.length) { out.innerHTML = uiNote('Chưa tick dòng nào.'); return; }
+    try {
+      const r = await apiRequest('/itsm/label-proposals/decide', { method: 'POST', body: JSON.stringify({ items }) });
+      out.innerHTML = uiNote(r.queued ? `Đang đọc lại ${uiNumber(r.queued)} phiếu ở nền.`
+        : r.reparsed ? `Đã đọc lại ${uiNumber(r.reparsed.requests)} phiếu, ${uiNumber(r.reparsed.changed)} phiếu đổi.` : 'Đã lưu quyết định.');
+      ui.body.querySelectorAll('tr[data-prop]').forEach(tr => { if (tr.querySelector('[data-prop-pick]').checked) tr.remove(); });
+    } catch (err) { uiAlert(err.message); }
+  };
 }
 
 function itsmListHtml(d) {
@@ -127,6 +186,7 @@ function itsmBind(mount) {
       try { await itsmAnnualClick(e, mount); } catch (err) { uiAlert(err.message); }
       return;
     }
+    if (e.target.closest('[data-itsm-proposals]')) { itsmProposalsDialog(); return; }
     if (e.target.closest('[data-itsm-back]')) { location.hash = '#/demand'; return; }
     if (e.target.closest('[data-itsm-addline]')) {
       const tb = mount.querySelector('.sr-two tbody');
