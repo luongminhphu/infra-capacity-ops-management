@@ -51,7 +51,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
                     esc((e["lastSeenAt"] or "—")[:10])] for e in bad]) if bad else '<div class="small-note">Mọi agent khoẻ.</div>'
     sec3 = _table(["Thời điểm", "Mức", "Máy", "Nội dung"],
                   [[esc((a["at"] or "")[:16].replace("T", " ")), _pill(a["level"]), _vm(a["vm"]) if a["vm"] else esc(a["hostname"] or "—"),
-                    esc(a["description"] or a["type"] or "")] for a in d["alerts"]]) \
+                    esc(a["description"] or a["type"] or "") + (" <i>(đã chặn)</i>" if a.get("blocked") else "")] for a in d["alerts"]]) \
         if d["alerts"] else '<div class="small-note">Không có cảnh báo trong 30 ngày.</div>'
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Bảo vệ endpoint', generated)}{exec_visual_css()}</style></head>
 <body>

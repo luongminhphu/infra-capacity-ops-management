@@ -1179,3 +1179,5 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
   .ep-c-host{grid-area:h;}.ep-c-lv{grid-area:s;text-align:right;}.ep-c-vm{grid-area:v;}.ep-c-tp{grid-area:t;}.ep-c-seen{grid-area:l;text-align:right;}
   .ep-table td[data-label]::before{content:attr(data-label) ": ";color:var(--text-secondary);font-size:var(--fs-caption);}
 }
+.kpi-s .link-btn{display:inline-flex;align-items:center;min-height:24px;}
+@media (max-width:599px){.kpi-s .link-btn{min-height:32px;}}

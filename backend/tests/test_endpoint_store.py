@@ -168,3 +168,18 @@ def test_pin_resolution_prefers_the_row_ci_for_an_old_pin(db):
     db.commit()
     e3 = next(e for e in service.report(db, None, T0)["endpoints"] if e["endpointId"] == "e3")
     assert e3["match"]["state"] == "pinned" and e3["vm"]["id"] == vm_c.id
+
+
+def test_report_counts_demo_alerts_without_limit(db):
+    from app.endpoint import demo_generator
+    from app.endpoint.models import EpAlert
+    builder.build_all(db, T0)
+    demo = demo_generator.collect(NS(key="sp"), vms=[])["alerts"]
+    for a, ep in zip(demo, ("e1", "e2", "e3")):
+        db.add(EpAlert(source_key="sp", alert_id=a["alertId"], raised_at=T0 - dt.timedelta(hours=1), severity=a["severity"], category=a["category"],
+                       type=a["type"], description=a["description"], endpoint_id=ep, hostname=ep, captured_at=T0))
+    db.commit()
+    r = service.report(db, None, T0)
+    k = r["kpi"]
+    assert (k["alertsActive"], k["alertsHigh"], k["alerts30d"], k["vmsServers"]) == (1, 3, 3, 2)
+    assert [(x["level"], x["blocked"]) for x in r["alerts"]] == [("crit", False), ("warn", True), ("warn", True)]

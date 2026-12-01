@@ -13,6 +13,7 @@ const EP_LEVEL_RANK = { crit: 0, bad: 1, warn: 2, ok: 3 };
 const EP_STATE_TAG = { ambiguous: 'Nhiều ứng viên', none: 'Không ứng viên', workstation: 'Máy trạm', pending: 'Chưa tính' };
 const EP_MATCH_FILTERS = [['', 'Mọi trạng thái ghép'], ['unmatched', 'Cần ghép tay'], ['matched', 'Đã ghép'], ['pinned', 'Ghép tay'], ['ambiguous', 'Nhiều ứng viên'],
   ['none', 'Không ứng viên'], ['workstation', 'Máy trạm'], ['pending', 'Chưa tính']];
+const EP_ALERT_SHOWN = 200;
 const EP_UNMATCHED = ['ambiguous', 'none'];
 const epBy = (l) => (Array.isArray(l) ? l : l ? [l] : []).map(x => EP_BY[x] || x).join(' · ');
 
@@ -87,19 +88,19 @@ async function renderEndpointView() {
         tip: 'Tỷ lệ VM máy chủ đang chạy (không phải appliance) khớp một agent Sophos. VM thiếu agent do quy tắc P01 tìm ra.',
         status: k.vmsMissing ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined },
       { label: 'Agent', value: uiNumber(k.endpoints), subHtml: kpiBtn('stale', `${uiNumber(k.stale)} mất liên lạc > 7 ngày`) },
-      { label: 'Không khoẻ', value: uiNumber(k.unhealthy), subHtml: kpiBtn('bad', `${uiNumber(k.tamperOff)} tắt tamper protection`),
+      { label: 'Không khoẻ', value: uiNumber(k.unhealthy), subHtml: `${kpiBtn('bad', `${uiNumber(k.unhealthy)} không khoẻ`)} · ${kpiBtn('tamper', `${uiNumber(k.tamperOff)} tắt tamper protection`)}`,
         tip: 'Tamper protection chặn người dùng hoặc mã độc tắt / sửa agent. Tắt tamper là rủi ro dù agent vẫn “Tốt”.',
         status: k.unhealthy ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined },
-      { label: 'Cảnh báo 30 ngày', value: uiNumber(d.alerts.length), subHtml: kpiBtn('alerts', `${uiNumber(act)} cần xử lý · ${uiNumber(k.alertsHigh)} mức cao`),
+      { label: 'Cảnh báo 30 ngày', value: uiNumber(k.alerts30d), subHtml: kpiBtn('alerts', `${uiNumber(act)} cần xử lý · ${uiNumber(k.alertsHigh)} mức cao`),
         tip: 'Mức cao đã được Sophos chặn / dọn chỉ là THEO DÕI, trừ khi cùng máy có từ 2 cảnh báo mức cao trong 7 ngày.',
         status: act ? { cls: 'crit', text: 'VƯỢT NGƯỠNG' } : undefined },
       { label: 'Ghép agent ↔ VM', value: uiNumber((ms.matched || 0) + (ms.pinned || 0)), tip: 'Ghép theo điểm: MAC 100, FQDN 60, tên máy 40, IP 30. Đúng một VM cao nhất thì ghép; nhiều VM cùng điểm thì chờ ghép tay.',
         subHtml: kpiBtn('match', `${uiNumber(ms.ambiguous || 0)} nhiều ứng viên · ${uiNumber(ms.none || 0)} không ứng viên · ${uiNumber(ms.workstation || 0)} máy trạm · ${uiNumber(ms.pending || 0)} chưa tính`),
         status: unmatched ? { cls: 'warn', text: 'THEO DÕI' } : undefined },
     ])}${orphans}
-    <section class="panel" id="epAlerts"><div class="panel-title" role="heading" aria-level="2">Cảnh báo 30 ngày (${fmtInt(d.alerts.length)})</div>
-      ${d.alerts.length ? `<ul class="home-list">${d.alerts.slice(0, 200).map(a => `<li class="home-item"><div class="home-item-main"><p class="home-item-title">${uiLevelPill(a.level)}${a.blocked ? ' ' + uiTag('đã chặn') : ''} ${esc(a.description || a.type || '')}</p>
-        <p class="home-item-detail">${esc(uiDateTime(a.at))} · ${a.vm ? epVm(a.vm) : esc(a.hostname || '—')}</p></div></li>`).join('')}</ul>` : uiEmpty('Không có cảnh báo trong 30 ngày.')}</section>
+    <section class="panel" id="epAlerts"><div class="panel-title" role="heading" aria-level="2">Cảnh báo 30 ngày (${fmtInt(k.alerts30d)})</div>
+      ${d.alerts.length ? `<ul class="home-list">${d.alerts.slice(0, EP_ALERT_SHOWN).map(a => `<li class="home-item"><div class="home-item-main"><p class="home-item-title">${uiLevelPill(a.level)}${a.blocked ? ' ' + uiTag('đã chặn') : ''} ${esc(a.description || a.type || '')}</p>
+        <p class="home-item-detail">${esc(uiDateTime(a.at))} · ${a.vm ? epVm(a.vm) : esc(a.hostname || '—')}</p></div></li>`).join('')}</ul>${k.alerts30d > EP_ALERT_SHOWN ? `<p class="muted-sub">Hiện ${uiNumber(EP_ALERT_SHOWN)} / ${uiNumber(k.alerts30d)} cảnh báo (mức nặng nhất, mới nhất trước). Báo cáo PDF / Excel có tối đa 500 dòng.</p>` : ''}` : uiEmpty('Không có cảnh báo trong 30 ngày.')}</section>
     ${d.missing.length ? `<section class="panel" id="epMissing"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">VM máy chủ chưa có agent (${fmtInt(d.missing.length)})</div>
       <p class="panel-sub">VM Windows / Linux đang chạy quá 7 ngày, không phải appliance, không khớp agent Sophos nào (quy tắc P01).</p></div></div>
       <ul class="home-list">${d.missing.map(m => `<li class="home-item"><div class="home-item-main"><p class="home-item-title">${uiLevelPill(m.level)}
@@ -134,7 +135,7 @@ function epFocusRow(id) {
 }
 
 /* KPI link → filter the table (or scroll to its block). Keeps the select boxes and the hash in step. */
-const EP_KPI = { bad: { h: 'bad', m: '' }, stale: { h: 'stale', m: '' }, match: { h: '', m: 'unmatched' } };
+const EP_KPI = { bad: { h: 'bad', m: '' }, tamper: { h: 'tamper', m: '' }, stale: { h: 'stale', m: '' }, match: { h: '', m: 'unmatched' } };
 function epKpi(key) {
   const f = EP_KPI[key];
   if (f) {
@@ -171,6 +172,9 @@ function epPinDialog(e) {
     list.innerHTML = rows.length ? rows.map((c, i) => `<li class="home-item"><label class="sz-radio"><input type="radio" name="epPinVm" value="${i}">
       <span>${esc(c.name || c.vm)}<span class="muted-sub">${esc(c.ip || '—')} · ${esc(c.vcenterKey || '')}${c.score != null ? ` · điểm ${uiNumber(c.score)}` : ''}</span></span></label></li>`).join('')
       : '<li class="muted-sub">Không có VM.</li>';
+    const keep = sel ? rows.findIndex(c => (c.name || c.vm) === sel.vm && (c.vcenterKey || '') === sel.vcenterKey) : -1;
+    if (keep >= 0) list.querySelector(`input[value="${keep}"]`).checked = true;
+    else { sel = null; $('#epPinSel', dlg.el).textContent = 'Chưa chọn VM.'; }
     list.onchange = (ev) => { const r = ev.target.closest('input[name=epPinVm]'); if (!r) return; const c = rows[+r.value];
       sel = { vm: c.name || c.vm, vcenterKey: c.vcenterKey || '' }; $('#epPinSel', dlg.el).textContent = `Đã chọn: ${sel.vm} (${c.ip || '—'})`; };
   };
