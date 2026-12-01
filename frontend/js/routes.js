@@ -1,3 +1,4 @@
+// @ts-check
 /* =========================================================
    routes.js — the ONE route table of the super app (docs/design/super-app.md §2.1).
    PAGES — one row per page (id, view, sub-tab, feature / spend role, scope, title, description);
@@ -237,11 +238,11 @@ const PATH_ALIASES = {
   'simulate/license': 'lic-whatif', 'assets/inventory': 'inventory', 'docs/reports': 'reports', 'procure/bom': 'bom', 'solution/layouts': 'spend-quote-layouts',
 };
 
-const callIf = (name, ...args) => { if (typeof window[name] === 'function') window[name](...args); };
+const callIf = (name, ...args) => { const fn = /** @type {any} */ (window)[name]; if (typeof fn === 'function') fn(...args); };
 
 /* Lazy modules: scripts fetched the first time a page of the module is opened (or a function of it is
    needed — uiRequire('spend').then(...)). Same ?v= fingerprint as index.html, same origin only. */
-const ASSET_V = (() => { try { return new URL(document.currentScript.src).searchParams.get('v') || ''; } catch (e) { return ''; } })();
+const ASSET_V = (() => { try { return new URL(/** @type {HTMLScriptElement} */ (document.currentScript).src).searchParams.get('v') || ''; } catch (e) { return ''; } })();
 const MODULES = {
   spend: ['spend', 'spend_admin', 'spend_capex', 'spend_report', 'spend_contract', 'spend_proposal', 'spend_payment', 'spend_quote', 'spend_renovation', 'spend_plan', 'spend_import'],
   bom: ['bom', 'solution'],
@@ -350,7 +351,7 @@ function renderView(name) {
 
 /* Spend exports on the Reports page work before the module is loaded. */
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-spend-export]');
+  const b = /** @type {HTMLElement|null} */ (/** @type {Element} */ (e.target).closest('[data-spend-export]'));
   if (!b) return;
   e.preventDefault();
   uiRequire('spend').then(() => spendExport(b.dataset.spendExport, b), (err) => uiAlert(err.message));

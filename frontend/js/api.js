@@ -1,3 +1,4 @@
+// @ts-check
 /* =========================================================
    API wrapper — talks to the FastAPI backend.
    All requests use credentials:'include' so the httpOnly JWT
@@ -95,6 +96,7 @@ let apiCacheGen = 0;
 function apiCacheClear() { apiCache.clear(); apiCacheGen++; }
 const apiStable = (d) => JSON.stringify(d, (k, v) => (API_CACHE_TIME_KEYS.has(k) ? undefined : v));
 
+/** @param {string} path @param {{ ttl?: number, onFresh?: Function, fresh?: boolean }} [opts] */
 async function apiCached(path, { ttl = 60, onFresh, fresh = false } = {}) {
   const key = typeof ownerScopeApply === 'function' ? ownerScopeApply(path) : path;
   const hit = apiCache.get(key);

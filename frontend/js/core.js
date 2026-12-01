@@ -1,3 +1,4 @@
+// @ts-check
 /* =========================================================
    Infra Capacity Ops Management — Core state & utilities
    ========================================================= */
@@ -23,7 +24,9 @@ const appState = {
   validation: { errors: [], warnings: [] }
 };
 
+/** @type {(sel: string, root?: ParentNode) => any} */
 const $ = (sel, root = document) => root.querySelector(sel);
+/** @type {(sel: string, root?: ParentNode) => any[]} */
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 const deepClone = (o) => JSON.parse(JSON.stringify(o));
 const cleanNum = (v) => { const n = parseFloat(String(v ?? '').replace(/,/g, '').trim()); return isFinite(n) ? n : 0; };
