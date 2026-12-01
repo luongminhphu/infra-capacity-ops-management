@@ -18,7 +18,11 @@ async function renderItsmView() {
   mount.innerHTML = uiLoading();
   try {
     if (itsmState.sub !== 'requests') { await itsmAnnualRender(mount); return; }
-    if (id) { mount.innerHTML = itsmDetailHtml(await apiRequest(`/itsm/requests/${encodeURIComponent(id)}`)); refreshIcons(); return; }
+    if (id) {
+      const r = await apiRequest(`/itsm/requests/${encodeURIComponent(id)}`).catch(() => null);
+      if (r) { mount.innerHTML = itsmDetailHtml(r); refreshIcons(); return; }
+      uiSetHashParams({ id: '' });                    // stale link (request gone / other database): back to the list
+    }
     const p = new URLSearchParams(ITSM_FILTERS.filter(k => itsmState[k]).map(k => [k, itsmState[k]]));
     const [list, stats] = await Promise.all([apiRequest(`/itsm/requests?${p}`), apiRequest('/itsm/stats?months=12')]);
     mount.innerHTML = itsmStatsHtml(stats) + itsmListHtml(list) + itsmProjectsHtml(await apiRequest('/itsm/projects'));
@@ -60,7 +64,7 @@ function itsmDetailHtml(r) {
   const table = lines.length ? `<div class="table-scroll"><table class="data-table"><thead><tr>${r.fields.map(f => `<th>${esc(f.label)}</th>`).join('')}</tr></thead>
       <tbody>${lines.map((ln, i) => `<tr>${r.fields.map(f => `<td>${cell(ln, f, i)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : uiEmpty('Chưa đọc được dòng nào.');
   const kinds = [['new_vm', 'Cấp phát mới (VM provisioning)'], ['resize', 'Nâng cấp / tinh chỉnh (VM reconfiguration)'],
-    ['decommission', 'Xoá VM (VM Decommision)'], ['other', 'Khác']];
+    ['decommission', 'Xoá VM (VM Decommission)'], ['other', 'Khác']];
   const labels = r.unknownLabels.length ? `<div class="panel-sub">Nhãn chưa biết trong bảng — gán vào trường chuẩn để lần sau đọc tự động:</div>
       <ul class="en-links">${r.unknownLabels.map(l => `<li>${uiTag(l)}${uiIsAdmin() ? ` <select data-itsm-label="${esc(l)}" aria-label="Trường chuẩn cho nhãn ${esc(l)}">
         <option value="">— chọn trường —</option>${r.labelFields.map(f => `<option value="${esc(f.key)}">${esc(f.label)}</option>`).join('')}</select>` : ''}</li>`).join('')}</ul>` : '';
@@ -168,7 +172,7 @@ function itsmProjectsHtml(d) {
 
 /* One year of VM provisioning / reconfiguration / decommission (counted requests only: read automatically or reviewed). */
 const ITSM_KINDS3 = [['new_vm', 'Cấp phát mới', 'VM provisioning'], ['resize', 'Nâng cấp / tinh chỉnh', 'VM reconfiguration'],
-  ['decommission', 'Xoá VM', 'VM Decommision']];
+  ['decommission', 'Xoá VM', 'VM Decommission']];
 
 /* A reconfiguration counts the change To-be − As-is: shown with its sign (+ added, − reduced). */
 const itsmSigned = (v) => `${v > 0 ? '+' : ''}${uiNumber(v)}`;

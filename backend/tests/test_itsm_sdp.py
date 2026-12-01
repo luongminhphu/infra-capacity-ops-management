@@ -26,7 +26,8 @@ def test_client_refuses_every_method_but_get(monkeypatch):
 def test_list_params_and_retry_rate(monkeypatch):
     p = json.loads(sdp.list_params(["A", "B"], 1700000000000, 101)["input_data"])["list_info"]
     assert (p["row_count"], p["start_index"], p["sort_field"], p["sort_order"]) == (100, 101, "last_updated_time", "asc")
-    assert p["search_criteria"] == [{"field": "template.name", "condition": "is", "values": ["A", "B"]},
+    assert p["search_criteria"] == [{"field": "template.name", "condition": "contains", "value": "A",
+                                     "children": [{"field": "template.name", "condition": "contains", "value": "B", "logical_operator": "OR"}]},
                                     {"field": "last_updated_time", "condition": "greater than", "value": "1700000000000",
                                      "logical_operator": "AND"}]
     slept, calls, t = [], [], [0.0]
@@ -148,7 +149,10 @@ def test_source_form_validates_templates_dates_and_key():
         apply_input(row, {**base, "apiKey": "k", "templates": ""}, True)
     row = DataSource()
     apply_input(row, {**base, "apiKey": "k"}, True)                 # not given: HSC's three templates
-    assert json.loads(row.options)["templates"] == ["VM provisioning", "VM reconfiguration", "VM Decommision"]
+    assert json.loads(row.options)["templates"] == ["VM Provisioning", "VM Reconfiguration", "VM Decommission"]
+    from app.sources import to_config
+    row.options = json.dumps({**json.loads(row.options), "templates": ["VM provisioning", "VM reconfiguration", "VM Decommision"]})
+    assert to_config(row).templates == ["VM Provisioning", "VM Reconfiguration", "VM Decommission"]   # the first default is upgraded
     with pytest.raises(SourceError, match="technician key"):
         apply_input(DataSource(), {**base, "templates": "Yêu cầu cấp máy ảo"}, True)
     with pytest.raises(SourceError, match="Ngày nạp lùi"):
