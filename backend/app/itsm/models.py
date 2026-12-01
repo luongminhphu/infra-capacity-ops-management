@@ -67,7 +67,7 @@ class ItsmRequest(Base):
     fetched_at = Column(DateTime, nullable=False, default=utcnow)
 
 
-LINE_FIELDS = ("vm_name", "env", "os", "vcpu", "ram_gb", "disk_gb", "qty", "project")
+LINE_FIELDS = ("vm_name", "env", "os", "vcpu", "ram_gb", "disk_gb", "qty", "project", "ip", "subnet", "backup_policy", "monitoring", "note")
 # VM reconfiguration: the As-is configuration next to the To-be one (vcpu / ram_gb / disk_gb) → the change
 BEFORE_FIELDS = ("vcpu_before", "ram_gb_before", "disk_gb_before")
 STORED_FIELDS = LINE_FIELDS + BEFORE_FIELDS
@@ -85,6 +85,11 @@ class ItsmRequestLine(Base):
     env = Column(String(64))
     os = Column(String(128))
     project = Column(String(255))
+    ip = Column(String(255))                                        # SDP template columns (VM provisioning / decommission)
+    subnet = Column(String(255))
+    backup_policy = Column(String(255))
+    monitoring = Column(String(255))
+    note = Column(String(1000))
     vcpu = Column(Float)
     ram_gb = Column(Float)
     disk_gb = Column(Float)
@@ -100,7 +105,7 @@ class ItsmLabelMap(Base):
     built-in labels of itsm/parse.py (added from the review screen)."""
     __tablename__ = "itsm_label_map"
     __table_args__ = (UniqueConstraint("label_norm", name="uq_itsm_label_map"),
-                      CheckConstraint(_in("field", LINE_FIELDS + ("ignore",)), name="ck_itsm_label_field"))
+                      CheckConstraint(_in("field", LINE_FIELDS + ("disk_os_gb", "disk_extra", "ignore")), name="ck_itsm_label_field_v2"))
 
     id = Column(Integer, primary_key=True)
     label_norm = Column(String(128), nullable=False)

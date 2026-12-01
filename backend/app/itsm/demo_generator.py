@@ -13,7 +13,7 @@ DEPARTMENTS = ("Khối Công nghệ", "Khối Ngân hàng số", "Khối Vận h
 PROJECTS = ("Core Banking", "Mobile App", "Data Lake", "CRM", "Thanh toán QR")
 OSES = ("Ubuntu 22.04", "RHEL 9", "Windows Server 2022", "Oracle Linux 8")
 LABELS = {
-    "std": ("Tên VM", "Môi trường", "Hệ điều hành", "vCPU", "RAM (GB)", "Disk (GB)", "Số lượng"),
+    "std": ("Tên VM", "Môi trường", "Hệ điều hành", "vCPU", "RAM (GB)", "Disk (GB)", "Số lượng", "IP Address", "Subnet"),
     "alt": ("Hostname", "Env", "OS", "CPU", "Bộ nhớ", "Ổ cứng", "SL"),
     "nodisk": ("Tên máy ảo", "Môi trường", "HĐH", "Số core", "RAM", "Số lượng"),
 }
@@ -31,16 +31,26 @@ def _table(rnd: random.Random, style: str, n: int, prefix: str) -> str:
     for i in range(n):
         os_, vcpu, ram, disk = rnd.choice(OSES), rnd.choice((2, 4, 8, 16)), rnd.choice((4, 8, 16, 32, 64)), rnd.choice((80, 100, 200, 500))
         name = f"{prefix}-{env.lower()}-{i + 1:02d}"
-        cells = {"std": [name, env, os_, vcpu, ram, disk, 1], "alt": [name, env, os_, f"{vcpu} vCPU", f"{ram} GB", f"{disk}GB", 1],
+        ip = f"10.{rnd.randint(1, 9)}.{rnd.randint(1, 250)}.{rnd.randint(2, 250)}"
+        cells = {"std": [name, env, os_, vcpu, ram, disk, 1, ip, ip.rsplit(".", 1)[0] + ".0/24"], "alt": [name, env, os_, f"{vcpu} vCPU", f"{ram} GB", f"{disk}GB", 1],
                  "nodisk": [name, env, os_, vcpu, f"{ram}GB", 1]}["std" if style == "merged" else style]
         if style == "merged":                      # environment cell merged down the rows (rowspan)
-            cells = [name, (f'<td rowspan="{n}">{env}</td>' if i == 0 else None), os_, vcpu, ram, disk, 1]
+            cells = [name, (f'<td rowspan="{n}">{env}</td>' if i == 0 else None), os_, vcpu, ram, disk, 1, *cells[7:]]
             rows.append("<tr>" + "".join(c if isinstance(c, str) and c.startswith("<td") else f"<td>{c}</td>"
                                          for c in cells if c is not None) + "</tr>")
             continue
         rows.append("<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>")
     head = "<tr>" + "".join(f"<th>{h}</th>" for h in labels) + "</tr>"
     return f'<table border="1">{head}{"".join(rows)}</table>'
+
+
+def _two_disks(rnd: random.Random, n: int, prefix: str) -> str:
+    """Two-level header (merged group titles, Hostname rowspan 2) with an OS disk and a second NVMe disk (may be empty)."""
+    rows = "".join(f"<tr><td>11</td><td>{rnd.choice((8, 16))}</td><td>{rnd.choice((16, 32))}</td><td>100</td>"
+                   f"<td>{rnd.choice(('500', ''))}</td><td>Thin</td><td>{prefix}-db-{i + 1:02d}</td></tr>" for i in range(n))
+    return ('<table border="1"><tr><th colspan="3">Computing Provision</th><th colspan="3">Storage Provision (GB)</th>'
+            '<th rowspan="2">Hostname</th></tr><tr><th>HW ver</th><th>vCPU</th><th>RAM (GB)</th><th>OS Disk</th>'
+            f'<th>Second nvme</th><th>Type</th></tr>{rows}</table>')
 
 
 def _reconfig(rnd: random.Random, n: int, prefix: str, combined: bool) -> str:
@@ -81,6 +91,7 @@ def requests() -> List[Dict[str, Any]]:
         else:
             style = ("std", "alt", "nodisk", "merged")[i % 4]
             table = (_reconfig(rnd, rnd.randint(1, 3), prefix, combined=i % 2 == 0) if resize and not delete
+                     else _two_disks(rnd, rnd.randint(1, 3), prefix) if i % 13 == 6
                      else _table(rnd, style, rnd.randint(1, 4), prefix))
             body = (f"<p>Dự án: <b>{project}</b> — {dept}</p>" + table
                     + '<p onclick="x()">Ghi chú: cần trước ngày go-live.</p><script>alert(1)</script>')

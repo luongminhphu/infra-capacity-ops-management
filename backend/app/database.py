@@ -103,6 +103,8 @@ def ensure_schema() -> None:
         "outage_storage_unit": [("disk_pool", "VARCHAR(255)")],
         "ep_source_state": [("software_at", "TIMESTAMP"), ("software_note", "TEXT")],
         "itsm_source_state": [("templates", "TEXT")],
+        "itsm_request_line": [("ip", "VARCHAR(255)"), ("subnet", "VARCHAR(255)"), ("backup_policy", "VARCHAR(255)"),
+                              ("monitoring", "VARCHAR(255)"), ("note", "VARCHAR(1000)")],
         "review_campaigns": [("batched", "BOOLEAN NOT NULL DEFAULT FALSE"),
                              ("parent_id", "INTEGER REFERENCES review_campaigns(id) ON DELETE CASCADE")],
         "review_items": [("action_date", "DATE"), ("new_vcpu", "INTEGER"), ("new_ram_gb", "INTEGER"),
@@ -249,7 +251,8 @@ RETIRED_CHECKS = (("budget_plan_lines", "ck_bpl_source"), ("dc_assets", "ck_dc_a
                   ("budget_plan_lines", "ck_bpl_source_v4"), ("budget_plan_lines", "ck_bpl_source_v5"),
                   ("spend_notify_channels", "ck_notify_kind"),
                   ("spend_notify_channels", "ck_notify_target"),
-                  ("xcheck_finding", "ck_xcheck_rule"), ("xcheck_finding", "ck_xcheck_rule_v2"))
+                  ("xcheck_finding", "ck_xcheck_rule"), ("xcheck_finding", "ck_xcheck_rule_v2"),
+                  ("itsm_label_map", "ck_itsm_label_field"))
 
 
 def _drop_retired_checks(conn) -> None:

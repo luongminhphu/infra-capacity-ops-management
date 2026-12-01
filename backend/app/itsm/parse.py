@@ -7,26 +7,40 @@ itsm_label_map rows, then:
   * vertical table   — rows "label | value", one VM for the whole table.
 Sizes in GB ("8 GB", "1,5 TB" → 1536, "512 MB" → 0,5). confidence = how complete the lines are (vCPU and RAM weigh most);
 below CONFIDENCE_OK the request goes to the AI fallback / the review queue."""
+import re
 from html.parser import HTMLParser
 from typing import Any, Dict, List, Optional, Tuple
 
+from ..shared.identity import norm_ip
 from ..shared.text import norm_text, parse_number
 
 CONFIDENCE_OK = 0.7
-FIELDS = ("vm_name", "env", "os", "vcpu", "ram_gb", "disk_gb", "qty", "project")
+FIELDS = ("vm_name", "env", "os", "vcpu", "ram_gb", "disk_gb", "qty", "project", "ip", "subnet", "backup_policy", "monitoring", "note")
 NUMBER_FIELDS = ("vcpu", "ram_gb", "disk_gb", "qty")
 # Built-in labels (normalised). itsm_label_map rows add to / override them; field "ignore" drops a column on purpose.
 DEFAULT_LABELS: Dict[str, str] = {
     **dict.fromkeys(("ten may", "ten may ao", "ten vm", "hostname", "host name", "vm name", "vm", "may ao", "server name"), "vm_name"),
     **dict.fromkeys(("vcpu", "cpu", "so core", "core", "so cpu", "so vcpu", "cores"), "vcpu"),
-    **dict.fromkeys(("ram", "memory", "bo nho", "ram gb", "memory gb", "bo nho ram"), "ram_gb"),
+    **dict.fromkeys(("ram", "memory", "bo nho", "ram gb", "memory gb", "bo nho ram", "vram", "vram gb"), "ram_gb"),
     **dict.fromkeys(("o cung", "disk", "dung luong", "dung luong o cung", "disk gb", "o dia", "storage", "hdd"), "disk_gb"),
     **dict.fromkeys(("so luong", "sl", "qty", "quantity"), "qty"),
     **dict.fromkeys(("moi truong", "env", "environment"), "env"),
-    **dict.fromkeys(("hdh", "os", "he dieu hanh", "operating system"), "os"),
+    **dict.fromkeys(("hdh", "os", "he dieu hanh", "operating system", "os version"), "os"),
     **dict.fromkeys(("du an", "project", "ten du an"), "project"),
+    **dict.fromkeys(("ip", "ip address", "dia chi ip", "ip addr"), "ip"),
+    **dict.fromkeys(("subnet", "vlan", "dai mang", "network", "subnet mask"), "subnet"),
+    **dict.fromkeys(("backup policy", "backup", "chinh sach backup", "sao luu"), "backup_policy"),
+    **dict.fromkeys(("monitoring", "giam sat", "monitor"), "monitoring"),
+    **dict.fromkeys(("description", "mo ta", "ghi chu", "note", "notes", "remark"), "note"),
+    **dict.fromkeys(("os disk", "disk os", "disk os gb", "o he dieu hanh", "o dia he dieu hanh"), "disk_os_gb"),
+    **dict.fromkeys(("second disk", "second nvme", "data disk", "disk data", "o du lieu", "disk 2", "second disk data", "o dia phu"), "disk_extra"),
+    **dict.fromkeys(("stt", "no", "hw ver", "hardware version", "type", "provisioning"), "ignore"),    # row number, VM hardware, thin / thick
 }
 _UNITS = ("gb", "tb", "mb", "gib", "tib")
+# several disk columns of one VM (OS disk + data disks) are summed into disk_gb; the cells stay in `raw`
+DISKS = ("disk_gb", "disk_os_gb", "disk_extra")
+_DISK_WORDS = {"disk", "nvme", "ssd", "hdd", "o dia"}
+_SECONDARY = {"second", "data", "extra", "additional", "2", "3", "phu", "du", "lieu"}
 
 
 class _Tables(HTMLParser):
@@ -113,11 +127,16 @@ def _grid(rows: List[List[Tuple[str, int, int]]]) -> List[List[str]]:
 def field_of(label: str, labels: Dict[str, str]) -> Optional[str]:
     n = norm_text(label)
     if not n:
-        return None
+        return "ignore" if label.strip() == "#" else None
     if n in labels:
         return labels[n]
     words = [w for w in n.split() if w not in _UNITS]                # "RAM (GB)", "Disk GB" → "ram", "disk"
-    return labels.get(" ".join(words)) if words else None
+    if not words:
+        return None
+    f = labels.get(" ".join(words))
+    if f is None and _DISK_WORDS & set(words) and _SECONDARY & set(words):
+        return "disk_extra"                                           # "Second NVMe", "Data disk 2" …
+    return f
 
 
 def size_gb(text: str) -> Optional[float]:
@@ -138,11 +157,21 @@ def _value(field: str, text: str) -> Any:
     if field in ("vcpu", "qty"):
         v = parse_number(text)
         return (int(v) if field == "qty" else float(v)) if v is not None and v > 0 else None
-    return text[:255]
+    if field == "ip":
+        return norm_ip(text) or text[:255]                    # a cell with other words keeps them
+    return text[:1000 if field == "note" else 255]
+
+
+def _disk(cells: Dict[str, str], suffix: str = "") -> Optional[float]:
+    """Sum of every disk column (OS + data; a second column of the same kind is keyed "disk_extra#2")."""
+    want = {k + suffix for k in DISKS}
+    v = [x for x in (_value("disk_gb", t) for k, t in cells.items() if k.split("#")[0] in want) if x is not None]
+    return round(sum(v), 3) if v else None
 
 
 def _line(cells: Dict[str, str]) -> Dict[str, Any]:
     line: Dict[str, Any] = {f: _value(f, cells.get(f, "")) for f in FIELDS}
+    line["disk_gb"] = _disk(cells)
     line.update(vcpu_before=None, ram_gb_before=None, disk_gb_before=None)
     line["qty"] = line["qty"] or 1
     line["raw"] = {k: v for k, v in cells.items() if v}
@@ -169,11 +198,18 @@ def split_role(label: str) -> Tuple[Optional[str], str]:
     return r, " ".join(n.split())
 
 
+def with_unit(label: str, cell: str) -> str:
+    """A bare number under a "RAM (MB)" / "Disk (TB)" header takes the header's unit (the cell has none of its own)."""
+    words = set(norm_text(label).split())
+    unit = "TB" if words & {"tb", "tib"} else "MB" if "mb" in words else None
+    return f"{cell} {unit}" if unit and parse_number(cell) is not None and not re.search(r"[A-Za-z]", cell) else cell
+
+
 def column(label: str, labels: Dict[str, str]) -> Optional[str]:
     """Field of a horizontal-table column; an As-is size column maps to its *_before field."""
     r, rest = split_role(label)
     f = field_of(rest if r else label, labels)
-    if r == "as_is" and f in SIZES:
+    if r == "as_is" and (f in SIZES or f in DISKS):
         return f + "_before"
     return f
 
@@ -203,8 +239,8 @@ def _table(g: List[List[str]], labels: Dict[str, str]) -> Tuple[List[Dict[str, A
             return [], unknown, False
         line = _line({**before, **after})
         for f in SIZES:
-            line[f + "_before"] = _value(f, before.get(f, ""))
-        return [line], unknown, "disk_gb" in after
+            line[f + "_before"] = _disk(before) if f == "disk_gb" else _value(f, before.get(f, ""))
+        return [line], unknown, any(d in after for d in DISKS)
     head = next((i for i, r in enumerate(g) if known(r) >= 2), None)
     if head is None and len(g) > 1 and len(g[0]) > 2 and known(g[0]) >= 1:
         head = 0          # a header row with mostly unknown labels: read what is known, report the rest for review
@@ -213,14 +249,23 @@ def _table(g: List[List[str]], labels: Dict[str, str]) -> Tuple[List[Dict[str, A
         unknown += [c for i, c in enumerate(g[head]) if cols[i] is None and c.strip()]
         lines = []
         for r in g[head + 1:]:
-            cells = {f: r[i] for i, f in cols.items() if f not in (None, "ignore") and i < len(r)}
+            cells: Dict[str, str] = {}
+            for i, f in cols.items():
+                if f in (None, "ignore") or i >= len(r):
+                    continue
+                key, n = f, 2
+                while key in cells and f.split("_before")[0] in DISKS:          # two data-disk columns: keep both, _disk sums them
+                    key, n = f"{f}#{n}", n + 1
+                cells.setdefault(key, with_unit(g[head][i], r[i]))
             if any(v.strip() for v in cells.values()):
                 line = _line({f: v for f, v in cells.items() if not f.endswith("_before")})
                 for f in SIZES:                 # "vCPU (As-is) | vCPU (To-be)" columns in one table
-                    if f + "_before" in cells:
+                    if f == "disk_gb":
+                        line[f + "_before"] = _disk(cells, "_before")
+                    elif f + "_before" in cells:
                         line[f + "_before"] = _value(f, cells[f + "_before"])
                 lines.append(line)
-        return lines, unknown, "disk_gb" in cols.values()
+        return lines, unknown, any(d in cols.values() for d in DISKS)
     pairs = {}                                                               # vertical: "label | value" rows
     for r in g:
         if len(r) >= 2:
@@ -228,9 +273,9 @@ def _table(g: List[List[str]], labels: Dict[str, str]) -> Tuple[List[Dict[str, A
             if f is None and r[0].strip():
                 unknown.append(r[0])
             elif f != "ignore":
-                pairs.setdefault(f, r[1])
+                pairs.setdefault(f, with_unit(r[0], r[1]))
     if len(pairs) >= 2:
-        return [_line(pairs)], unknown, "disk_gb" in pairs
+        return [_line(pairs)], unknown, any(d in pairs for d in DISKS)
     return [], unknown, False
 
 

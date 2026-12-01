@@ -220,3 +220,74 @@ def test_reconfiguration_other_horizontal_layouts(body):
     r = parse_html(body)
     assert [(x["vm_name"], x["vcpu_before"], x["vcpu"], x["ram_gb_before"], x["ram_gb"], x["disk_gb_before"], x["disk_gb"])
             for x in r["lines"]] == [("app-01", 4, 8, 8, 16, 100, 200)] and r["unknownLabels"] == []
+
+
+def test_sdp_provisioning_table_reads_ip_subnet_backup_monitoring_note():
+    heads = ["#", "Environment", "VM Name", "vCPU", "vRAM (GB)", "Disk_OS (GB)", "IP Address", "Subnet", "OS Version",
+             "Backup Policy", "Monitoring", "Description"]
+    row = ["1", "UAT", "", "", "32", "500", "", "", "Windows Server 2022", "", "", "Replace 192.168.20.52 old server"]
+    html = ("<table>" + "<tr>" + "".join(f"<th>{h}</th>" for h in heads) + "</tr>"
+            + "<tr>" + "".join(f"<td>{c}</td>" for c in row) + "</tr></table>")
+    r = parse_html(html)
+    ln = r["lines"][0]
+    assert r["unknownLabels"] == []
+    assert (ln["env"], ln["ram_gb"], ln["disk_gb"], ln["os"]) == ("UAT", 32.0, 500.0, "Windows Server 2022")
+    assert "Replace 192.168.20.52" in ln["note"]
+
+
+def test_sdp_decommission_table_reads_ip():
+    r = parse_html("<table><tr><th>#</th><th>Environment</th><th>VM Name</th><th>IP Address</th></tr>"
+                   "<tr><td>1</td><td>PROD</td><td>vm-a</td><td>10.1.2.3</td></tr></table>")
+    assert r["unknownLabels"] == [] and r["lines"][0]["ip"] == "10.1.2.3" and r["lines"][0]["vm_name"] == "vm-a"
+
+
+def test_two_level_header_sums_os_and_second_disk():
+    html = ('<table><tr><th colspan="3">Computing Provision</th><th colspan="3">Storage Provision (GB)</th><th rowspan="2">Hostname</th></tr>'
+            "<tr><th>HW ver</th><th>vCPU</th><th>RAM (GB)</th><th>OS Disk</th><th>Second nvme</th><th>Type</th></tr>"
+            "<tr><td>11</td><td>16</td><td>32</td><td>100</td><td>500</td><td>Thin</td><td>NFA-Service</td></tr>"
+            "<tr><td>11</td><td>16</td><td>32</td><td>500</td><td></td><td>Thin</td><td>NFA-POSTGRES</td></tr>"
+            "<tr><td>11</td><td>16</td><td>32</td><td>500</td><td></td><td>Thin</td><td>NFA-X</td></tr></table>")
+    r = parse_html(html)
+    assert r["unknownLabels"] == [] and len(r["lines"]) == 3
+    assert [x["disk_gb"] for x in r["lines"]] == [600.0, 500.0, 500.0]
+    assert r["lines"][0]["vm_name"] == "NFA-Service" and r["lines"][0]["vcpu"] == 16.0 and r["lines"][0]["ram_gb"] == 32.0
+
+
+def test_parser_upgrade_rereads_undecided_requests_once():
+    """A new PARSER_VERSION marks undecided requests (not failed, not reviewed) to be read again; the next run does nothing."""
+    import datetime as dt
+    from app.database import SessionLocal, ensure_schema
+    from app.itsm import process as P
+    from app.itsm.models import ItsmRequest
+    from app.models import AppSetting
+    ensure_schema()
+    db = SessionLocal()
+    try:
+        db.query(AppSetting).filter(AppSetting.key == "itsm.parser_version").delete()
+        now = dt.datetime(2026, 12, 1)
+        rows = [ItsmRequest(source_key="up-test", req_id=f"u{i}", subject="x", description="<p>x</p>", parse_status=st,
+                            reviewed_at=rv, created_at=now, updated_at=now) for i, (st, rv) in
+                enumerate([("parsed", None), ("review", None), ("failed", None), ("review", now)])]
+        db.add_all(rows)
+        db.commit()
+        P._upgrade(db)
+        db.commit()
+        got = {r.req_id: r.parse_status for r in db.query(ItsmRequest).filter(ItsmRequest.source_key == "up-test")}
+        assert got == {"u0": None, "u1": None, "u2": "failed", "u3": "review"}
+        db.query(ItsmRequest).filter(ItsmRequest.source_key == "up-test").update({"parse_status": "parsed"})
+        P._upgrade(db)                                                  # same version: nothing marked again
+        assert all(s == "parsed" for (s,) in db.query(ItsmRequest.parse_status).filter(ItsmRequest.source_key == "up-test"))
+        db.query(ItsmRequest).filter(ItsmRequest.source_key == "up-test").delete()
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_two_data_disks_summed_and_header_units():
+    """OS 50 + Second 100 + Data disk 2 200 = 350 GB (no column lost); bare numbers under "(MB)" / "(TB)" headers are converted."""
+    html = ("<table><tr><th>VM Name</th><th>vCPU</th><th>RAM (MB)</th><th>OS disk</th><th>Second disk</th><th>Data disk 2 (TB)</th></tr>"
+            "<tr><td>db-01</td><td>8</td><td>32768</td><td>50</td><td>100</td><td>2</td></tr></table>")
+    res = parse_html(html)
+    ln = res["lines"][0]
+    assert (ln["vm_name"], ln["vcpu"], ln["ram_gb"], ln["disk_gb"]) == ("db-01", 8, 32, 50 + 100 + 2048)
+    assert res["unknownLabels"] == []
