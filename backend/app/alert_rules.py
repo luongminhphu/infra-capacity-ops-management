@@ -30,7 +30,7 @@ _RULES: Dict[str, Tuple[str, bool, str]] = {
     "asset": (" (≥ 5 năm)", True, "crit"),
     "hardware": ("", True, "bad"),
     "config": (" (baseline)", False, "bad"),
-    "lifecycle": (" (EoGS, VMSA, chứng chỉ TLS)", True, "crit"),
+    "lifecycle": (" (EoGS, VMSA, chứng chỉ TLS, key nguồn dữ liệu nhắc trước 14 ngày)", True, "crit"),
     "contention": (" (CPU ready, swap, độ trễ)", False, "bad"),
     "dr": (" (VCSA, immutable, diễn tập)", True, "bad"),
     "xcheck": (" (serial, IP, tài sản)", False, "crit"),

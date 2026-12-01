@@ -38,6 +38,14 @@ function srcAuthLabel(it) {
   return parts.join('<br>');
 }
 
+function srcExpiryHtml(it) {
+  if (!it.credentialExpires) return '';
+  const n = it.credentialDaysLeft;
+  const [y, m, d] = it.credentialExpires.split('-');
+  const pill = it.credentialLevel ? uiPill(it.credentialLevel, n < 0 ? 'Đã hết hạn' : n === 0 ? 'Hết hạn hôm nay' : `Còn ${n} ngày`) : '';
+  return `<span class="muted-sub">Key hết hạn ${d}/${m}/${y}</span>${pill}`;
+}
+
 function srcRow(it) {
   const kind = (SRC_DEFAULTS[it.kind] || {}).label || it.kind;
   const test = srcConnHtml(it);
@@ -55,7 +63,7 @@ function srcRow(it) {
   return `<tr class="${it.origin === 'env' && it.replacedByUi ? 'muted-row' : ''}">
     <td><b>${esc(it.name)}</b><span class="muted-sub">${kind} · ${esc(it.key)}</span></td>
     <td>${esc(it.host)}:${esc(String(it.port))}${it.verifySsl ? '<span class="muted-sub">Kiểm tra TLS</span>' : ''}</td>
-    <td>${srcAuthLabel(it)}</td><td>${origin}</td><td>${test}</td><td>${toggle}</td><td class="src-actions">${actions}</td></tr>`;
+    <td>${srcAuthLabel(it)}${srcExpiryHtml(it)}</td><td>${origin}</td><td>${test}</td><td>${toggle}</td><td class="src-actions">${actions}</td></tr>`;
 }
 
 async function loadSources() {
@@ -146,7 +154,7 @@ function srcFormPayload() {
     kind, key: $('#srcKey').value.trim(), name: $('#srcName').value.trim(), host: $('#srcHost').value.trim(),
     port: Number($('#srcPort').value) || undefined, username: $('#srcUser').value.trim(),
     password: $('#srcPassword').value, verifySsl: $('#srcVerify').checked, caPem: $('#srcCaPem').value,
-    demo: $('#srcDemo').checked,
+    demo: $('#srcDemo').checked, credentialExpires: $('#srcExpires').value,
   };
   if (kind === 'proxmox') p.guestAgent = $('#srcGuestAgent').checked;
   if (kind === 'pure') p.apiKey = $('#srcApiKey').value;
@@ -170,6 +178,13 @@ function srcSetResult(msg, ok) {
   const el = $('#srcResult');
   el.textContent = msg || '';
   el.className = 'src-result' + (msg ? (ok ? ' ok' : ' err') : '');
+}
+
+/* A new password / key with an unchanged expiry date is probably a renewal that forgot the date. */
+function srcExpiresNote() {
+  const renewed = !!($('#srcPassword').value || $('#srcApiKey').value);
+  const stale = srcState.editing && srcState.expiresShown && $('#srcExpires').value === srcState.expiresShown;
+  $('#srcExpiresNote').innerHTML = renewed && stale ? uiNote('Đổi key mới? Nhớ cập nhật ngày hết hạn.', 'warn') : '';
 }
 
 function openSourceDialog(kind, item) {
@@ -218,6 +233,9 @@ function openSourceDialog(kind, item) {
   $('#srcCaPem').value = v.caPem || '';
   $('.src-ca').classList.toggle('hidden', !v.verifySsl);
   $('#srcDemo').checked = !!v.demo;
+  $('#srcExpires').value = v.credentialExpires || '';
+  srcState.expiresShown = $('#srcExpires').value;
+  srcExpiresNote();
   srcSetResult('');
   $('#btnSrcSave').disabled = false;
   $('#srcDialog').showModal();
@@ -242,6 +260,7 @@ function bindSourcesPanel() {
   const panel = $('#sourcesPanel');
   if (!panel || panel.dataset.bound) return;
   panel.dataset.bound = '1';
+  ['#srcPassword', '#srcApiKey', '#srcExpires'].forEach(id => $(id).addEventListener('input', srcExpiresNote));
   panel.addEventListener('click', async e => {
     const orphan = e.target.closest('[data-orphan]');
     if (orphan) { const [family, ...k] = orphan.dataset.orphan.split('|'); purgeOrphanDialog(family, k.join('|')); return; }

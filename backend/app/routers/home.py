@@ -351,6 +351,13 @@ def agenda(days: int = Query(default=120, ge=7, le=400), user: User = Depends(ge
                              Quotation.valid_until <= end, Quotation.valid_until >= today).limit(200)):
             add(q.valid_until, "quote", f"{r.code} — báo giá {vendors.get(q.vendor_id, '—')} hết hiệu lực", r.title,
                 "spend-quotes", tone_of(q.valid_until, 14, 7))
+    if is_admin(user):
+        from ..models import DataSource
+        for r in (db.query(DataSource).filter(DataSource.enabled.is_(True), DataSource.credential_expires.isnot(None),
+                                              DataSource.credential_expires <= end,
+                                              DataSource.credential_expires >= today - dt.timedelta(days=90))):
+            add(r.credential_expires, "credential", f"Key / mật khẩu {r.name} hết hạn", f"{r.kind} · {r.host}", "set-sources",
+                "crit" if r.credential_expires < today else "warn")
     out.sort(key=lambda x: (x["date"], x["title"]))
     return {"today": today.isoformat(), "days": days, "items": out}
 

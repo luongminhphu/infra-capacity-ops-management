@@ -480,6 +480,23 @@ def lifecycle_items(db: Session) -> List[Dict[str, Any]]:
     return out
 
 
+def credential_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
+    """Enabled UI sources whose API key / password expires within CREDENTIAL_WARN_DAYS (or already has)."""
+    from .models import DataSource
+    from .sources import CREDENTIAL_WARN_DAYS
+    out = []
+    rows = (db.query(DataSource).filter(DataSource.enabled.is_(True), DataSource.credential_expires.isnot(None),
+                                        DataSource.credential_expires <= today + dt.timedelta(days=CREDENTIAL_WARN_DAYS)))
+    for r in rows:
+        days = (r.credential_expires - today).days
+        lv = "crit" if days < 0 else "warn"
+        when = "đã hết hạn" if days < 0 else "hết hạn hôm nay" if days == 0 else f"hết hạn sau {days} ngày"
+        out.append(item("lifecycle", lv, _key("lc", "cred", r.kind, r.key, lv), f"Key / mật khẩu nguồn {r.name} {when}",
+                        f"{r.kind} · {r.host} · hạn {r.credential_expires:%d/%m/%Y}. Gia hạn rồi cập nhật ở Cài đặt → Nguồn dữ liệu.",
+                        page="set-sources", page_label="Sửa nguồn", due=r.credential_expires, role="admin", push=True))
+    return out
+
+
 def contention_items(db: Session) -> List[Dict[str, Any]]:
     """G9c: clusters where ≥ 20 % of the VMs are contended (one item each, the VMs as events), then each VM / host at CẢNH BÁO
     that is not already inside a cluster item."""
@@ -848,7 +865,7 @@ PROVIDERS: List[Tuple[str, Callable[..., List[Dict[str, Any]]], bool]] = [
     ("alarm", alarm_items, False), ("health", health_items, False), ("storage", storage_items, False), ("asset", asset_items, True),
     ("license", license_items, True), ("spend", spend_items, True), ("system", system_items, False),
     ("review", review_items, True), ("hardware", hardware_items, False), ("config", config_items, False),
-    ("lifecycle", lifecycle_items, False), ("contention", contention_items, False),
+    ("lifecycle", lifecycle_items, False), ("lifecycle", credential_items, True), ("contention", contention_items, False),
     ("dr", dr_items, False), ("xcheck", xcheck_items, False), ("endpoint", endpoint_items, False),
 ]
 

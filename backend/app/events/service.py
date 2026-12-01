@@ -70,7 +70,7 @@ def current_from_items(db: Session, items: Iterable[Dict[str, Any]]) -> Dict[str
     resolve = CiResolver(db)
     out: Dict[str, Current] = {s: {} for s in SOURCES}
     for it in items:
-        if it["source"] in out and it["level"] in LEVELS:
+        if it["source"] in out and it["level"] in LEVELS and not it.get("role"):   # admin-only items are no incidents
             out[it["source"]][it["alertKey"]] = (it["level"], resolve(it.get("ci")), it["title"], it.get("detail") or "")
     return out
 

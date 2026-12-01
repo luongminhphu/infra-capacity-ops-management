@@ -529,6 +529,7 @@ class DataSource(Base):
     last_test_at = Column(DateTime, nullable=True)
     last_test_ok = Column(Boolean, nullable=True)
     last_test_message = Column(Text, nullable=True)
+    credential_expires = Column(Date, nullable=True)               # API key / password expiry, reminded CREDENTIAL_WARN_DAYS ahead
 
 
 # ---------------------------------------------------------------- super app (SA2)
