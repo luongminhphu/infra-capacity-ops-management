@@ -301,9 +301,9 @@ def _rows(data: Dict[str, Any], only_ci: Optional[int] = None) -> List[Dict[str,
 
 def report(db: Session, filters: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """{"summary": {status: n}, "requests": [...]}. filters: since (datetime), status (str / list), month ("YYYY-MM" of the
-    resolved — else created — date), requestIds."""
+    resolved — else created — date), requestIds, now (tests)."""
     f = filters or {}
-    data = load(db, since=f.get("since"), request_ids=f.get("requestIds"))
+    data = load(db, since=f.get("since"), request_ids=f.get("requestIds"), now=f.get("now"))
     reqs = _rows(data)
     if f.get("month"):
         reqs = [r for r in reqs if (r["resolvedAt"] or r["createdAt"] or "").startswith(f["month"])]

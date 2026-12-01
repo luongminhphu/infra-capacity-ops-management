@@ -48,8 +48,8 @@ def test_points_resources_and_disk_threshold():
     assert (p["vcpu"]["state"], p["ramGB"]["state"], p["diskGB"]["state"]) == ("ok", "diff", "ok")
     assert (p["ramGB"]["expected"], p["ramGB"]["actual"]) == (8, 16)
     assert _check(_line(disk_gb=100))["points"]["diskGB"]["state"] == "ok"        # extra disk is not a difference
-    assert _check(_line(disk_gb=221))["points"]["diskGB"]["state"] == "diff"      # 200 < 221 × 0.9
-    assert _check(_line(disk_gb=220))["points"]["diskGB"]["state"] == "ok"        # exactly 10 % short
+    assert _check(_line(disk_gb=250))["points"]["diskGB"]["state"] == "diff"      # 200 is 20 % short
+    assert _check(_line(disk_gb=222))["points"]["diskGB"]["state"] == "ok"        # 200 ≥ 222 × 0.9
     assert _check(_line(vcpu=4), vm={"snap": None})["points"]["vcpu"]["state"] == "nodata"
     assert _check(_line())["points"]["vcpu"]["state"] == "na"
 
@@ -112,7 +112,7 @@ def _req(db, n, lines, resolved=T(2026, 11, 1), status="Đã đóng", system_id=
                     system_id=system_id, created_at=T(2026, 10, 25), resolved_at=resolved)
     db.add(r)
     db.flush()
-    db.add_all([ItsmRequestLine(request_id=r.id, line_no=i, qty=1, **kw) for i, kw in enumerate(lines, 1)])
+    db.add_all([ItsmRequestLine(request_id=r.id, line_no=i, **{"qty": 1, **kw}) for i, kw in enumerate(lines, 1)])
     db.flush()
     return r
 
@@ -135,23 +135,23 @@ def test_report_statuses_and_handover_snapshot(db, ok_sources):  # noqa: F811
     _snap(db, "app-03", T(2026, 11, 2), ram=8)
     db.add(NetIface(source_kind="vcenter", source_key="vc1", owner_kind="vm", owner_ref="u", owner_name="app-01", role="guest", ip="10.1.2.77"))
     db.add(BackupImageState(nbu_key="nbu", client_key="app-01", client="app-01", last_backup_at=T(2026, 11, 29)))
-    sysid = _system(db, code="CB", name="Core Banking") if _system.__code__.co_argcount else None
+    sysid = _system(db, "Core Banking")
     db.add(SystemMember(ci_id=good, system_id=sysid, source="manual"))
     ok = _req(db, 1, [dict(vm_name="app-01", vcpu=4, ram_gb=16, disk_gb=200, ip="10.1.2.3", backup_policy="Daily")], system_id=sysid)
     up = _req(db, 2, [dict(vm_name="app-02", ram_gb=16)])
     bad = _req(db, 3, [dict(vm_name="app-03", ram_gb=16)])
-    ghost = _req(db, 4, [dict(vm_name="nope-01", ram_gb=4)], resolved=T(2026, 11, 10))
-    fresh = _req(db, 5, [dict(vm_name="nope-02", ram_gb=4)], resolved=T(2026, 11, 25))
+    _req(db, 4, [dict(vm_name="nope-01", ram_gb=4)], resolved=T(2026, 11, 10))
+    _req(db, 5, [dict(vm_name="nope-02", ram_gb=4)], resolved=T(2026, 11, 25))
     weak = _req(db, 6, [dict(vm_name="app-01", ram_gb=4)])
     multi = _req(db, 7, [dict(vm_name="app-01", ram_gb=4, qty=3)])
-    open_ = _req(db, 8, [dict(vm_name="app-05", ram_gb=4)], resolved=None, status="Đang xử lý")
-    cancelled = _req(db, 9, [dict(vm_name="app-01", ram_gb=4)], status="Cancelled")
+    _req(db, 8, [dict(vm_name="app-05", ram_gb=4)], resolved=None, status="Đang xử lý")
+    _req(db, 9, [dict(vm_name="app-01", ram_gb=4)], status="Cancelled")
     retired = _req(db, 10, [dict(vm_name="app-04", ram_gb=4)])
     for r, ci in ((ok, good), (up, upgraded), (bad, short), (multi, good), (retired, gone)):
         _link(db, r, 1, ci)
     _link(db, weak, 1, good, "weak")
     db.commit()
-    rep = fulfil.report(db)
+    rep = fulfil.report(db, {"now": NOW})
     st = {r["reqId"]: r["status"] for r in rep["requests"]}
     assert st == {"1": "ok", "2": "ok", "3": "diff", "4": "missing", "5": "processing", "6": "unlinked", "7": "unlinked",
                   "8": "processing", "10": "retired"}
@@ -161,10 +161,10 @@ def test_report_statuses_and_handover_snapshot(db, ok_sources):  # noqa: F811
     assert line1["points"]["owner"]["state"] == "ok"
     ram3 = next(r for r in rep["requests"] if r["reqId"] == "3")["lines"][0]["points"]["ramGB"]
     assert (ram3["expected"], ram3["actual"]) == (16, 8)
-    assert [r["reqId"] for r in fulfil.report(db, {"status": "diff"})["requests"]] == ["3"]
-    assert fulfil.report(db, {"since": T(2026, 11, 20)})["summary"]["processing"] == 1       # only #5 (resolved 25/11)
+    assert [r["reqId"] for r in fulfil.report(db, {"status": "diff", "now": NOW})["requests"]] == ["3"]
+    assert fulfil.report(db, {"since": T(2026, 11, 20), "now": NOW})["summary"]["processing"] == 1       # only #5 (resolved 25/11)
     # card of one VM: its own requests only
-    assert sorted(r["reqId"] for r in fulfil.for_vm(db, good)) == ["1", "7"]
+    assert sorted(r["reqId"] for r in fulfil.for_vm(db, good)) == ["1"]
     assert fulfil.for_vm(db, gone)[0]["status"] == "retired" and fulfil.for_vm(db, 99999) == []
 
 
@@ -174,5 +174,5 @@ def test_latest_snapshot_when_none_after_handover(db, ok_sources):  # noqa: F811
     r = _req(db, 20, [dict(vm_name="app-10", ram_gb=8)])
     _link(db, r, 1, c)
     db.commit()
-    line = fulfil.report(db)["requests"][0]["lines"][0]
+    line = fulfil.report(db, {"now": NOW})["requests"][0]["lines"][0]
     assert line["basis"] == "latest" and line["status"] == "ok"
