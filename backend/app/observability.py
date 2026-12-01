@@ -31,7 +31,6 @@ LATENCY_BUCKETS_MS = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 300
 BUCKET_MINUTES = 5
 STARTED_AT = dt.datetime.utcnow()
 POD = (os.environ.get("HOSTNAME") or __import__("socket").gethostname() or "?")[:64]   # Kubernetes sets HOSTNAME = pod name
-JOB_RUN_RETENTION_DAYS = 90
 # Library loggers that write a line per font / glyph table on every PDF: kept at WARNING (or ERROR) so the in-memory
 # ring and app_logs keep the app's own records. The HarfBuzz notice is logged once per process instead of per PDF.
 QUIET_LOGGERS = {"fontTools": logging.WARNING, "fontTools.subset": logging.WARNING, "fontTools.ttLib": logging.WARNING,
@@ -458,15 +457,16 @@ def purge_old() -> None:
     from .database import SessionLocal
     from .models import AppLog, AuditLog, JobRun, PerfBucket
 
-    s = get_settings()
-    cutoff = dt.datetime.utcnow() - dt.timedelta(days=s.obs_retention_days)
     token = _internal.set(True)
     db = SessionLocal()
     try:
+        from . import retention_policy as rp
         from .collectors.retention import delete_chunked
         now = dt.datetime.utcnow()
-        for model, cond in ((AppLog, AppLog.at < cutoff), (JobRun, JobRun.started_at < now - dt.timedelta(days=JOB_RUN_RETENTION_DAYS)),
-                            (PerfBucket, PerfBucket.bucket_start < cutoff), (AuditLog, AuditLog.at < now - dt.timedelta(days=365))):
+        v = rp.values(db)
+        cut = {k: rp.cutoff(rp.BY_KEY[k], v[k], now) for k in ("app_logs", "job_runs", "audit_log")}
+        for model, cond in ((AppLog, AppLog.at < cut["app_logs"]), (JobRun, JobRun.started_at < cut["job_runs"]),
+                            (PerfBucket, PerfBucket.bucket_start < cut["app_logs"]), (AuditLog, AuditLog.at < cut["audit_log"])):
             delete_chunked(db, model, cond)
     finally:
         db.close()

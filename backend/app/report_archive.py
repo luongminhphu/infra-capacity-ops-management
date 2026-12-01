@@ -12,6 +12,7 @@ from typing import Any, Dict, Optional, Tuple
 from urllib.parse import parse_qsl, unquote, urlencode
 
 
+from . import retention_policy
 from .database import SessionLocal
 from .models import ReportArchive, User
 
@@ -21,7 +22,6 @@ HEADER = "x-ico-archive"
 MAX_BYTES = 25 * 1024 * 1024
 MAX_ROWS = 1000                     # listing cap
 MAX_PER_USER = 100                  # each user's oldest copies are trimmed beyond this (never other users')
-RETENTION_DAYS = 400
 # Only exports declared archivable in exports.EXPORTS are kept. The scope is the minimum right to READ
 # the copy and comes from the export's own role: "spend" = spend viewer, "admin" = admins only.
 from . import exports as _exports  # noqa: E402
@@ -66,7 +66,7 @@ def save(username: str, path: str, query: str, content_disposition: str, body: b
                             created_by=username, created_at=now)
         db.add(row)
         db.flush()
-        db.query(ReportArchive).filter(ReportArchive.created_at < now - dt.timedelta(days=RETENTION_DAYS)).delete(synchronize_session=False)
+        db.query(ReportArchive).filter(ReportArchive.created_at < retention_policy.cutoff_of(db, "report_archive", now)).delete(synchronize_session=False)
         keep = [i for (i,) in db.query(ReportArchive.id).filter(ReportArchive.created_by == username)
                 .order_by(ReportArchive.created_at.desc(), ReportArchive.id.desc()).limit(MAX_PER_USER)]
         db.query(ReportArchive).filter(ReportArchive.created_by == username, ReportArchive.id.notin_(keep)).delete(synchronize_session=False)

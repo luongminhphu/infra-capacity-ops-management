@@ -92,7 +92,7 @@ class AppLog(Base):
 class JobRun(Base):
     """One run of background work: a source sync (any family), the CI build, owner rules, review round, alerts,
     retention, metrics roll-up, or the whole poll round. Written by jobruns.py (best effort, never blocks the job);
-    read by MCP (ico sync_history / job runs) and kept JOB_RUN_RETENTION_DAYS. Errors are the public, redacted text."""
+    read by MCP (ico sync_history / job runs) and kept per Cài đặt → Lưu trữ dữ liệu (retention_policy "job_runs"). Errors are the public, redacted text."""
     __tablename__ = "job_runs"
     __table_args__ = (
         CheckConstraint("status IN ('ok', 'error', 'skipped', 'timeout')", name="ck_job_run_status"),

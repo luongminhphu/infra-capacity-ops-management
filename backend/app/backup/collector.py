@@ -173,11 +173,12 @@ def _delete_in_batches(db: Session, model, *conds) -> int:
 
 
 def _purge(db: Session, cfg: NetBackupConfig, settings: Settings, now: dt.datetime) -> None:
-    """Keep BACKUP_RETENTION_DAYS of backup history (default 183 = 6 months, decision 16/11/2026):
+    """Keep the configured days of backup history (Settings → Lưu trữ dữ liệu; BACKUP_RETENTION_DAYS is the default, 183 = 6 months, decision 16/11/2026):
     jobs, sync runs and storage snapshots older than that go; policy snapshots after 14 days (only
     the latest is read). The newest successful run of the server is always kept, whatever its age —
     the pages read the current policies / pools from it."""
-    cutoff = now - dt.timedelta(days=max(30, settings.backup_retention_days))
+    from .. import retention_policy
+    cutoff = now - dt.timedelta(days=max(30, retention_policy.get(db, "backup")))
     jobs = _delete_in_batches(db, BackupJob, BackupJob.nbu_key == cfg.key, BackupJob.start_time < cutoff)
     latest_ok = (db.query(BackupSyncRun.id).filter(BackupSyncRun.nbu_key == cfg.key, BackupSyncRun.status == "ok")
                  .order_by(BackupSyncRun.started_at.desc(), BackupSyncRun.id.desc()).limit(1).scalar())

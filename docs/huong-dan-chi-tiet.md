@@ -3098,6 +3098,36 @@ biến môi trường này; nhớ thêm `ico-postgres` và dải IP nội bộ v
 - Cài đặt → **Đăng nhập & bảo mật** hiển thị cấu hình app đang thấy (URL ngoài, Redirect URI, tên miền passkey,
   Host / IP của request vừa rồi) và danh sách kiểm tra những gì còn thiếu.
 
+## Cài đặt → Lưu trữ dữ liệu (admin)
+
+Admin đặt thời gian giữ cho từng loại dữ liệu; quá hạn thì ICO tự xoá (mỗi ngày một lần ở pod leader; nhật ký, lịch sử job mỗi 6 giờ)
+để cơ sở dữ liệu và đĩa không phình. Trang hiện số dòng, dung lượng (PostgreSQL), bản ghi cũ nhất, **số dòng sẽ bị xoá ở lần dọn
+tới** và lần dọn gần nhất. Gõ giá trị mới thì số dòng sẽ xoá với giá trị đó hiện ngay (chưa lưu gì); Lưu mà sẽ xoá dữ liệu thì có
+hộp xác nhận (“không khôi phục được”). Nút **Dọn ngay** chạy mọi lần dọn ở nền. Mỗi lần đổi và mỗi lần dọn tay ghi vào Nhật ký thao tác
+(`retention.update`, `retention.run`).
+
+**Biến môi trường chỉ là giá trị mặc định** (ví dụ `SNAPSHOT_RETENTION_MONTHS`, `METRICS_RAW_DAYS`); giá trị đặt trên giao diện (bảng
+`app_settings`, khoá `retention.<loại>`) thắng. Xoá giá trị đặt tay không có nút riêng: đặt lại đúng giá trị mặc định.
+
+| Nhóm | Loại dữ liệu | Mặc định | Tối thiểu – tối đa |
+|---|---|---|---|
+| Kiểm kê & hiệu năng | Lịch sử kiểm kê vCenter / Proxmox / Nutanix (luôn giữ lần đọc tốt mới nhất mỗi nguồn) | 6 tháng | 1 – 120 tháng |
+| | Số đo thô | 7 ngày | 1 – 90 ngày |
+| | Số đo gộp theo giờ | 90 ngày | 7 – 730 ngày |
+| | Số đo gộp theo ngày | 1.095 ngày | 90 – 3.650 ngày |
+| | Cảnh báo phần cứng Dell OME | 13 tháng | 1 – 120 tháng |
+| Backup | Job / lần đồng bộ NetBackup | 183 ngày | 30 – 1.095 ngày |
+| Sự kiện & đối soát (bằng chứng ISO 27001) | Sự kiện hạ tầng (sự cố giữ mãi) | 13 tháng | **12** – 120 tháng |
+| | Nhật ký thay đổi | 13 tháng | **12** – 120 tháng |
+| | Lịch sử IP và finding đối soát | 13 tháng | **12** – 120 tháng |
+| Nhật ký hệ thống | Nhật ký ứng dụng và hiệu năng request | 30 ngày | 1 – 365 ngày |
+| | Lịch sử chạy job nền | 90 ngày | 7 – 730 ngày |
+| | Nhật ký thao tác (audit, ISO 27001) | 365 ngày | **365** – 3.650 ngày |
+| Báo cáo & AI | Lịch sử gọi AI | 400 ngày | 30 – 1.825 ngày |
+| | Kho báo cáo PDF (mỗi người tối đa 100 bản) | 400 ngày | 30 – 1.825 ngày |
+
+Loại bằng chứng ISO bị chặn dưới mức tối thiểu (API trả 422). Nhật ký ứng dụng và bảng hiệu năng request dùng chung một thời hạn.
+
 ## Cài đặt: bật / tắt tính năng và logo màn hình đăng nhập
 
 **Cài đặt → Tính năng**: công tắc gạt cho từng module — Backup, License, Sizing máy chủ, Quy hoạch tài

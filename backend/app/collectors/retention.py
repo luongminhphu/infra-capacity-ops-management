@@ -3,13 +3,13 @@
 Every poll appends a full inventory (hosts, VMs, cluster aggregates, findings), so without a
 purge the history tables grow forever (audit PERF-01 / QRY-01). Policy:
 
-* Runs that started more than SNAPSHOT_RETENTION_MONTHS calendar months ago are deleted
+* Runs that started more than the configured number of (snapshots) calendar months ago are deleted
   (0 disables the purge).
 * The most recent successful run of each (vcenter_key, source) is never deleted, even when it
   is older than the cutoff: it is what the dashboards show for a vCenter that stopped polling.
 * Deletion goes by run-id chunks, children first, one commit per chunk, so the first purge of a
   large database never holds long locks or one huge transaction.
-* Runs at most once a day, called from the scheduler loop (single replica deployment).
+* Runs at most once a day, called from the scheduler loop; the retention of every kind is set in Settings (retention_policy).
 """
 import datetime as dt
 import logging
@@ -112,8 +112,23 @@ def purge_hw_alerts(db: Session, months: int, now: Optional[dt.datetime] = None,
     return total
 
 
-def maybe_purge(months: int, now: Optional[dt.datetime] = None) -> Optional[Dict[str, int]]:
-    """Run purge_snapshots at most once per PURGE_EVERY in this process; never raises."""
+def purge_all(db: Session, now: Optional[dt.datetime] = None, months: Optional[int] = None) -> Dict[str, int]:
+    """Every purge that runs with the daily pass, with the admin-set retention (retention_policy). `months` overrides the
+    snapshot retention (0 = keep the snapshot history; the other kinds keep their own)."""
+    from .. import retention_policy
+    from ..correlation.engine import purge as purge_correlation
+    from ..events.service import purge as purge_events
+    v = retention_policy.values(db)
+    m = v["snapshots"] if months is None else months
+    counts = purge_snapshots(db, m, now) if m > 0 else {}
+    counts["hw_alert"] = purge_hw_alerts(db, v["hw_alert"], now)
+    counts.update(purge_events(db, now))                   # ops_event + change_log (incidents stay)
+    counts["ip_binding"] = purge_correlation(db, now)      # IP history, resolved findings, unseen serial rows
+    return counts
+
+
+def maybe_purge(months: Optional[int] = None, now: Optional[dt.datetime] = None) -> Optional[Dict[str, int]]:
+    """Run purge_all at most once per PURGE_EVERY in this process; never raises."""
     global _last_purge
     from ..database import SessionLocal
     now = now or dt.datetime.utcnow()
@@ -128,14 +143,7 @@ def maybe_purge(months: int, now: Optional[dt.datetime] = None) -> Optional[Dict
         with db_source_lock("job", "retention") as mine, SessionLocal() as db:
             if not mine:                         # another pod is purging right now
                 return None
-            # months = 0 keeps the snapshot history only; hardware alerts and events keep their own retention
-            counts = purge_snapshots(db, months, now) if months > 0 else {}
-            from ..config import get_settings
-            counts["hw_alert"] = purge_hw_alerts(db, get_settings().hw_alert_retention_months, now)
-            from ..events.service import purge as purge_events
-            counts["ops_event"] = purge_events(db, now)        # 13 months (G5), change_log too (G6)
-            from ..correlation.engine import purge as purge_correlation
-            counts["ip_binding"] = purge_correlation(db, now)  # 13 months of IP history, unseen serial rows (đợt E)
+            counts = purge_all(db, now, months)
         if not counts.get("more"):               # finished: next pass tomorrow; otherwise next cycle
             _last_purge = now
         return counts

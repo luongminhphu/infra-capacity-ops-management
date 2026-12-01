@@ -1183,3 +1183,7 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 @media (max-width:599px){.kpi-s .link-btn{min-height:32px;}}
 #itsmPropDlg .data-table td{vertical-align:top;}
 #itsmPropDlg select{max-width:100%;}
+.ret-toolbar{margin:var(--space-3) 0;}
+.ret-table .ret-num{width:5.5rem;text-align:right;}
+.ret-table .ret-unit{color:var(--text-secondary);}
+.ret-table td.num[data-ret-will]{white-space:normal;}

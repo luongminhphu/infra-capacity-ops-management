@@ -167,6 +167,8 @@ const PAGES = [
       desc: 'Thuộc tính vCenter và quy tắc (thư mục, resource pool, cluster, tên VM) gán VM vào hệ thống; đề xuất cần duyệt.', scope: [] },
     { id: 'set-reviews', view: 'settings', sub: 'reviews', icon: 'clipboard-check', label: 'Rà soát owner', title: 'Cài đặt — rà soát owner',
       desc: 'Kỳ rà soát 6 tháng: mỗi owner nhận một email tổng hợp VM của mình kèm tín hiệu dọn dẹp; xem trước khi gửi.', scope: [] },
+    { id: 'set-retention', view: 'settings', sub: 'retention', icon: 'database', label: 'Lưu trữ dữ liệu', title: 'Cài đặt — lưu trữ dữ liệu',
+      desc: 'Giữ từng loại dữ liệu bao lâu; quá hạn thì ICO tự xoá để cơ sở dữ liệu không phình (admin).', scope: [] },
     { id: 'set-auth', view: 'settings', sub: 'auth', icon: 'shield-check', label: 'Đăng nhập & bảo mật', title: 'Cài đặt — đăng nhập & bảo mật',
       desc: 'SSO Entra ID, passkey cho tài khoản cục bộ, App Proxy (admin).', scope: [] },
     { id: 'set-brand', view: 'settings', sub: 'brand', icon: 'image', label: 'Thương hiệu', title: 'Cài đặt — thương hiệu',
@@ -221,7 +223,7 @@ const MENU = [
     { key: 'docs', label: 'Báo cáo', icon: 'file-text', tabs: [['reports', '', 'Trung tâm báo cáo'], ['report-archive', 'archive', 'Kho báo cáo']] },
     { key: 'settings', label: 'Cài đặt', icon: 'settings', tabs: [
       ['settings', '', 'Tiêu chí & ngưỡng'], ['bk-config', 'backup', 'Ngưỡng backup'], ['set-alerts', 'alerts', 'Cảnh báo'], ['set-spend', 'spend', 'Chi phí & nhắc hạn'],
-      ['set-sources', 'sources', 'Nguồn dữ liệu'], ['set-features', 'features', 'Tính năng'], ['set-ai', 'ai', 'AI & MCP'],
+      ['set-sources', 'sources', 'Nguồn dữ liệu'], ['set-features', 'features', 'Tính năng'], ['set-ai', 'ai', 'AI & MCP'], ['set-retention', 'retention', 'Lưu trữ dữ liệu'],
       ['set-owners', 'owners', 'Gán owner tự động'], ['set-reviews', 'reviews', 'Rà soát owner'],
       ['set-users', 'users', 'Người dùng & quyền'], ['set-auth', 'auth', 'Đăng nhập & bảo mật'], ['set-brand', 'brand', 'Thương hiệu']] },
   ] },
@@ -326,7 +328,7 @@ const VIEWS = {
   settings: { section: '#viewSettings',
     sub: { get: () => appState.settingsSub || 'criteria', set: (s) => { appState.settingsSub = s || 'criteria'; }, fallback: 'settings' },
     // Settings tabs whose panel is built by a view module when shown.
-    tabRender: { alerts: () => { callIf('renderAlertSettings'); callIf('renderMonthlySettings'); callIf('renderXcheckRules'); callIf('renderOutageSettings'); }, ai: () => callIf('renderAiSettings'), auth: () => callIf('renderAuthSettings'), users: () => callIf('renderUsersSettings'), owners: () => callIf('renderOwnerSettings'), reviews: () => callIf('renderReviewSettings'),
+    tabRender: { alerts: () => { callIf('renderAlertSettings'); callIf('renderMonthlySettings'); callIf('renderXcheckRules'); callIf('renderOutageSettings'); }, ai: () => callIf('renderAiSettings'), auth: () => callIf('renderAuthSettings'), users: () => callIf('renderUsersSettings'), owners: () => callIf('renderOwnerSettings'), reviews: () => callIf('renderReviewSettings'), retention: () => callIf('renderRetentionSettings'),
       spend: () => { if (currentUser && currentUser.spendRole && currentUser.spendRole !== 'none') uiRequire('spend').then(() => callIf('initSpendSettings', currentUser), (e) => uiAlert(e.message)); } } },
 };
 
