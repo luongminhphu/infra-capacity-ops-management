@@ -111,6 +111,10 @@ def match(endpoints: List[Dict[str, Any]], vms: List[Dict[str, Any]], ipam: Opti
                           "signals": sig, "_on": v["_on"], "_high": "mac" in sig or fqdn, "_hit": hit})
         if any(c["_on"] for c in cands):
             cands = [c for c in cands if c["_on"]]
+        elif cands and e.get("ipOnly") and {pv[n]["ciKey"] for i in eips for n in by_ip[i]} - {c["ciKey"] for c in cands}:
+            # name hits only a powered-off VM while the address belongs to another powered VM (Zabbix): do not guess
+            res.update(state="ambiguous", reason="Tên khớp VM đã tắt nhưng IP thuộc VM khác đang bật")
+            continue
         ip_only = False
         if not cands and e.get("ipOnly"):          # caller vouches the IP is the main, address-based interface; eips are unique both sides
             cands = [{"ciKey": pv[n]["ciKey"], "name": pv[n].get("name"), "vcenterKey": pv[n].get("vcenterKey"), "score": IP_SCORE,

@@ -274,7 +274,7 @@ def apply_input(row: DataSource, data: Dict[str, Any], creating: bool) -> None:
     row.host = validate_host(data.get("host") or (f"{row.key}.demo.local" if row.demo else ""))
     try:
         from .hypervisors import DEFAULT_PORTS
-        port = int(data.get("port") or (1556 if kind == "netbackup" else 80 if data.get("scheme") == "http" else DEFAULT_PORTS.get(kind, 443)))
+        port = int(data.get("port") or (1556 if kind == "netbackup" else 80 if kind == "zabbix" and str(data.get("scheme") or "").strip().lower() == "http" else DEFAULT_PORTS.get(kind, 443)))
     except (TypeError, ValueError):
         raise SourceError("Cổng không hợp lệ.") from None
     if not 1 <= port <= 65535:

@@ -24,10 +24,11 @@ const enVal = (v, suffix = '') => (v === null || v === undefined || v === '') ? 
 const ZBX_AVAIL = { ok: () => uiLevelPill('ok'), bad: () => uiLevelPill('bad'), unknown: () => uiTag('không rõ') };
 function zbxVmHtml(z) {
   if (!z) return '';
+  const ipOnly = (z.matchedBy || []).join() === 'ip';
   const hosts = z.hosts.map(h => enDl([['Host', esc(h.name && h.name !== h.host ? `${h.name} (${h.host})` : h.host || h.name || '—')],
     ['Giám sát', h.enabled ? 'Bật' : 'Tắt'], ['Bảo trì', h.maintenance ? 'Đang bảo trì' : 'Không'],
     ['Discovery vCenter', h.discovered ? 'Có' : 'Không'], ['Interface', (ZBX_AVAIL[h.available] || ZBX_AVAIL.unknown)()]])).join('');
-  return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Giám sát (Zabbix) ${z.monitored ? uiLevelPill('ok') : uiTag('không bật')}</div>
+  return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Giám sát (Zabbix) ${z.monitored ? (ipOnly ? uiTag('Ghép theo IP') : uiLevelPill('ok')) : uiTag('không bật')}</div>
     ${hosts}<p class="muted-sub">Ghép theo ${esc(epBy(z.matchedBy) || '—')}${z.confidence === 'medium' ? ' ' + uiTag('tin cậy vừa') : ''}</p></section>`;
 }
 
