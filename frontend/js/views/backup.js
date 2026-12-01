@@ -499,7 +499,7 @@ const bkOffStartHelp = (iso) => iso ? `Chuyển từ ${esc(iso.split('-').revers
 function bkOffForm(d) {
   const o = bkState().off;
   const today = new Date(), iso = (x) => new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-  const polOpts = (d ? d.policies : []).map(p => ({ value: p.key, label: p.name, count: p.logicTB }));
+  const polOpts = (d ? d.policies : []).map(p => ({ value: p.key, label: p.noCatalog ? `${p.name} (chưa có dữ liệu catalog)` : p.name, count: p.logicTB }));
   const poolOpts = (d ? d.pools : []).filter(p => p.asIs.logicTB).map(p => ({ value: `${p.nbuKey}|${p.name}`, label: p.name, count: p.asIs.logicTB }));
   const num = (id, label, val, attrs, help) => `<label class="field" for="${id}"><span>${label}</span><input id="${id}" type="number" inputmode="decimal" step="any" value="${esc(val)}" ${attrs}>
     <span class="muted-sub field-help">${help}</span></label>`;
@@ -516,6 +516,20 @@ function bkOffForm(d) {
     <button class="btn btn-secondary btn-sm" type="button" data-bk-off-export="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button></div>`;
 }
 
+/* Why the policy list is empty or weak: said in numbers of the catalog instead of a bare "Không có lựa chọn". */
+function bkOffCatalogNote(d) {
+  const c = d.catalog, why = [];
+  if (!c.images) why.push('Catalog có 0 bản backup còn hạn — kiểm tra quyền đọc catalog của tài khoản NetBackup.');
+  else if (!c.live) why.push(`Catalog có ${bkNum(c.images, 0)} bản backup nhưng không bản nào còn hạn.`);
+  else {
+    if (!c.unitsKnown) why.push('NetBackup không trả storage unit của bản sao → không gắn được disk pool.');
+    else if (!c.poolsKnown) why.push('Chưa biết storage unit nào thuộc disk pool nào → không gắn được disk pool.');
+    else if (!c.livePooled) why.push('Không bản backup còn hạn nào nằm trên disk pool đã biết.');
+  }
+  if (!d.policies.length) why.push('Chưa đọc được policy nào từ NetBackup.');
+  return why.length ? uiNote(`${why.join(' ')}${c.readAt ? ` Catalog đọc lúc ${uiDateTime(c.readAt, 'short')}.` : ''}`) : '';
+}
+
 function bkWhatif() { return `<section class="table-card" id="bkOffload">${bkOffHtml()}</section>`; }
 
 function bkOffHtml() {
@@ -525,7 +539,8 @@ function bkOffHtml() {
   const tool = bkOffForm(d);
   if (o.error) return head + tool + uiError(`Không tính được giả định: ${o.error}`);
   if (!d) return head + tool + uiNote('Đang tải…');
-  if (!d.total) return head + tool + uiNote('Chọn một hoặc nhiều policy để xem kho backup chính giảm bao nhiêu và NAS cần bao nhiêu.');
+  const cat = bkOffCatalogNote(d);
+  if (!d.total) return head + tool + cat + uiNote('Chọn một hoặc nhiều policy để xem kho backup chính giảm bao nhiêu và NAS cần bao nhiêu.');
   const warn = d.coverageWarn ? `<div class="insight-box"><strong>Số liệu chưa đủ tin cậy:</strong> catalog chỉ gắn được ${bkPct(d.coveragePct)} dung lượng backup còn hạn với disk pool (dưới ${bkNum(d.minCoveragePct, 0)}%). Phần còn lại nằm trên tape, cloud hoặc storage unit chưa biết disk pool nên không được tính.</div>` : '';
   const row = (p) => `<td class="num">${bkTb(p.beforeTB)}</td><td class="num">${bkRange(p.afterLowTB, p.afterHighTB)}</td><td class="num">${bkPctRange(p.reductionPctLow, p.reductionPctHigh)}</td><td class="num">${bkRatio(p.dedupRatioLow, p.dedupRatioHigh)}</td>`;
   const chosen = d.policies.filter(p => p.selected);
@@ -556,7 +571,8 @@ function bkOffHtml() {
   const verdict = `<div class="insight-box"><p><strong>NAS cần ${bkTb(n.needTB)}</strong> (gồm tăng trưởng 12 tháng) với tỷ lệ NAS ${bkNum(n.ratio, 1)}:1. ${fit}</p>
     <p><strong>Kho backup chính giảm ${bkPctRange(t.reductionPctLow, t.reductionPctHigh)}</strong>: ${bkTb(t.beforeTB)} trước dedup, còn ${bkRange(t.afterLowTB, t.afterHighTB)} sau khi các bản của policy hết hạn.
       ${wide ? 'Khoảng rộng vì cận dưới tính theo tỷ lệ dedup trung bình của pool, cận trên khi policy không dedup được.' : ''}</p></div>`;
-  return head + tool + warn + verdict + `
+  const empty = chosen.some(p => p.noCatalog) ? uiNote('Có policy chọn chưa có bản backup nào trong catalog nên không tính được dung lượng của policy đó.') : '';
+  return head + tool + cat + empty + warn + verdict + `
     <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Giả định đầu vào</th><th>Giá trị</th></tr></thead><tbody>${inputs}</tbody></table></div>
     <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Policy chọn</th><th class="num">Trước dedup</th><th class="num">Sau dedup (ước tính)</th><th class="num">Giảm</th><th class="num">Tỷ lệ dedup</th></tr></thead><tbody>${pols}</tbody></table></div>
     <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Disk pool</th><th class="num">Đang dùng</th><th class="num">Chuyển ra NAS</th><th class="num">Sau khi chuyển</th><th class="num">TB/ngày</th><th class="num">Ngày tới HWM · đầy 100%</th></tr></thead><tbody>${pools || uiEmptyRow(6, 'Các policy chọn không có backup nào trên disk pool đã chọn.')}</tbody></table></div>
