@@ -512,7 +512,7 @@ const itsmPvShow = (v) => (Array.isArray(v) ? v.join(', ') : v === null || v ===
 
 function itsmPvPoint(k, pt) {
   const [tone, label] = ITSM_PV_POINT[pt.state] || ['na', pt.state];
-  const tip = `${ITSM_PV_NAMES[k] || k}: phiếu ${itsmPvShow(pt.expected)} → thực tế ${itsmPvShow(pt.actual)}${pt.note ? ` · ${pt.note}` : ''}`;
+  const tip = `${ITSM_PV_NAMES[k] || k}: phiếu ${itsmPvShow(pt.expected)} → thực tế ${itsmPvShow(pt.actual)}${pt.actualNow !== undefined && pt.actualNow !== null ? ` (hiện nay ${itsmPvShow(pt.actualNow)})` : ''}${pt.note ? ` · ${pt.note}` : ''}`;
   return `<li><span class="muted-sub">${esc(ITSM_PV_NAMES[k] || k)}</span><span class="pv-pt">${uiPill(tone, label, tip)}</span></li>`;
 }
 
