@@ -216,7 +216,7 @@ class Settings(BaseSettings):
     itsm_backfill_from: str = Field(default="2025-10-01")      # first request date read by the backfill
     itsm_rate_per_min: int = Field(default=60)                 # API calls per minute to one SDP server
     itsm_interval_minutes: int = Field(default=30)             # incremental reads after the backfill
-    itsm_templates: str = Field(default="VM provisioning, VM reconfiguration, VM Decommision")   # HSC's SDP templates
+    itsm_templates: str = Field(default="VM Provisioning, VM Reconfiguration, VM Decommission")   # HSC's SDP templates ("System Service - VM …"): matched as "contains"
     # G9c — contention counters (PerformanceManager.QueryPerf, realtime 20 s × 15 min) read at each vCenter sync
     perf_max_vms: int = Field(default=2000)              # powered-on VMs read per vCenter and round, largest vCPU first
     perf_budget_seconds: float = Field(default=90.0)     # time budget of the reads per vCenter and round

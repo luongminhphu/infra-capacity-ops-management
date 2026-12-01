@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import ItsmConfig
 
-DEMO_TEMPLATES = ("VM provisioning", "VM reconfiguration", "VM Decommision")       # the three templates of HSC's SDP
+DEMO_TEMPLATES = ("System Service - VM Provisioning", "System Service - VM Reconfiguration", "System Service - VM Decommission")   # HSC's SDP
 START = dt.datetime(2025, 10, 1, 2, 0)
 DEPARTMENTS = ("Khối Công nghệ", "Khối Ngân hàng số", "Khối Vận hành", "Phòng Dữ liệu")
 PROJECTS = ("Core Banking", "Mobile App", "Data Lake", "CRM", "Thanh toán QR")
@@ -106,7 +106,7 @@ class DemoSdp:
         self.all = requests()
 
     def list_page(self, after_ms: Optional[int], start_index: int) -> Tuple[List[Dict[str, Any]], bool]:
-        rows = [r for r in self.all if (not self.cfg.templates or r["template"]["name"] in self.cfg.templates)
+        rows = [r for r in self.all if (not self.cfg.templates or any(t.lower() in r["template"]["name"].lower() for t in self.cfg.templates))   # "contains", like sdp.list_params
                 and (after_ms is None or int(r["last_updated_time"]["value"]) > after_ms)]
         page = rows[start_index - 1:start_index - 1 + 100]
         return [{k: r[k] for k in ("id", "subject", "template", "last_updated_time")} for r in page], start_index - 1 + 100 < len(rows)

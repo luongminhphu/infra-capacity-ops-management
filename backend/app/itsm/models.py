@@ -11,7 +11,7 @@ from ..shared.schema import in_check as _in
 
 REQUEST_KINDS = ("new_vm", "resize", "decommission", "other")
 KIND_LABELS = {"new_vm": "Cấp phát mới (VM provisioning)", "resize": "Nâng cấp / tinh chỉnh (VM reconfiguration)",
-               "decommission": "Xoá VM (VM Decommision)", "other": "Khác"}
+               "decommission": "Xoá VM (VM Decommission)", "other": "Khác"}
 PARSE_STATUSES = ("parsed", "ai", "review", "failed")
 
 
@@ -26,6 +26,7 @@ class ItsmSourceState(Base):
     cursor_ms = Column(BigInteger)                   # last_updated_time (ms epoch) read up to; None = start of the backfill
     backfill_from = Column(Date)                     # the date the backfill started from (changing it restarts the backfill)
     backfill_done = Column(Boolean, nullable=False, default=False)
+    templates = Column(Text)                         # template names the backfill read with (changing them restarts the backfill)
     requests = Column(Integer)                       # rows stored for the source
     captured_at = Column(DateTime)                   # last successful read
     last_ok_at = Column(DateTime)

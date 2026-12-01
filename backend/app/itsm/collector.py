@@ -59,8 +59,9 @@ def sync_itsm(db: Session, cfg: ItsmConfig, force: bool = False, max_requests: i
     with source_lock("itsm", cfg.key):
         now = now or dt.datetime.utcnow()
         row = _state(db, cfg)
-        if row.backfill_from != cfg.backfill_from:            # the start date changed: read again from it
-            row.backfill_from, row.cursor_ms, row.backfill_done = cfg.backfill_from, None, False
+        names = ", ".join(cfg.templates)
+        if row.backfill_from != cfg.backfill_from or (row.templates or "") != names:   # start date or templates changed: read again
+            row.backfill_from, row.templates, row.cursor_ms, row.backfill_done = cfg.backfill_from, names, None, False
         if not force and not due(row, cfg, now):
             db.commit()
             return {"key": cfg.key, "ok": True, "idle": True, "requests": row.requests or 0}

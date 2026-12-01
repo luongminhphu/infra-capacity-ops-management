@@ -69,6 +69,18 @@ def _secret(row: DataSource, field: str) -> str:
     return value
 
 
+OLD_ITSM_TEMPLATES = ["VM provisioning", "VM reconfiguration", "VM Decommision"]     # the first default (one "s", exact names)
+
+
+def _itsm_templates(names) -> list:
+    """Stored template names; the first default (never matched HSC's "System Service - VM …" names) reads as the current one."""
+    names = list(names or [])
+    if names == OLD_ITSM_TEMPLATES:
+        from .config import get_settings
+        names = [t.strip() for t in get_settings().itsm_templates.split(",") if t.strip()]
+    return names
+
+
 def to_config(row: DataSource):
     if row.kind in ITSM_KINDS:
         import datetime as _dt
@@ -76,7 +88,7 @@ def to_config(row: DataSource):
         o = _opts(row)
         return ItsmConfig(key=row.key, name=row.name, host=row.host, port=row.port, api_key=_secret(row, "api_key_enc"),
                           verify_ssl=bool(row.verify_ssl), ca_pem=row.ca_pem or "", demo=bool(row.demo),
-                          timeout=int(o.get("timeout") or 60), templates=list(o.get("templates") or []),
+                          timeout=int(o.get("timeout") or 60), templates=_itsm_templates(o.get("templates")),
                           backfill_from=_dt.date.fromisoformat(o.get("backfillFrom") or "2025-10-01"),
                           rate_per_min=int(o.get("ratePerMin") or 60), interval_minutes=int(o.get("intervalMinutes") or 30),
                           kind=row.kind)

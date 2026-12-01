@@ -101,6 +101,7 @@ def ensure_schema() -> None:
         "backup_image": [("storage_units", "TEXT")],
         "outage_storage_unit": [("disk_pool", "VARCHAR(255)")],
         "ep_source_state": [("software_at", "TIMESTAMP"), ("software_note", "TEXT")],
+        "itsm_source_state": [("templates", "TEXT")],
         "review_campaigns": [("batched", "BOOLEAN NOT NULL DEFAULT FALSE"),
                              ("parent_id", "INTEGER REFERENCES review_campaigns(id) ON DELETE CASCADE")],
         "review_items": [("action_date", "DATE"), ("new_vcpu", "INTEGER"), ("new_ram_gb", "INTEGER"),

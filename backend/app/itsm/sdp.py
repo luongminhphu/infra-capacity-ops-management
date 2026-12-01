@@ -78,8 +78,8 @@ def clean_html(html: Optional[str]) -> Optional[str]:
     return raw.decode("utf-8", "ignore")
 
 
-# HSC's ServiceDesk templates: "VM provisioning" (new), "VM reconfiguration" (upgrade / tune), "VM Decommision" (delete —
-# spelled with one "s" on SDP). Checked in this order: a delete is never read as a new VM.
+# HSC's ServiceDesk templates "System Service - VM Provisioning" (new), "… VM Reconfiguration" (upgrade / tune), "… VM Decommission"
+# (delete; older ones spelled "Decommision"). Checked in this order: a delete is never read as a new VM.
 KIND_WORDS = (("decommission", ("decommision", "decommission", "decom", "thu hồi", "huỷ vm", "hủy vm", "xoá vm", "xóa vm",
                                 "delete vm", "xoá tài nguyên", "xóa tài nguyên")),
               ("resize", ("reconfiguration", "reconfigure", "reconfig", "nâng cấp", "tinh chỉnh", "tăng", "mở rộng",
@@ -118,8 +118,11 @@ def parse_request(r: Dict[str, Any]) -> Dict[str, Any]:
 
 def list_params(templates: List[str], after_ms: Optional[int], start_index: int) -> Dict[str, str]:
     crit: List[Dict[str, Any]] = []
-    if templates:
-        crit.append({"field": "template.name", "condition": "is", "values": list(templates)})
+    if templates:                                                   # "contains", OR-ed: "VM Provisioning" matches "System Service - VM Provisioning"
+        first, *rest = templates
+        crit.append({"field": "template.name", "condition": "contains", "value": first,
+                     **({"children": [{"field": "template.name", "condition": "contains", "value": t, "logical_operator": "OR"} for t in rest]}
+                        if rest else {})})
     if after_ms is not None:
         crit.append({"field": "last_updated_time", "condition": "greater than", "value": str(after_ms),
                      **({"logical_operator": "AND"} if crit else {})})
