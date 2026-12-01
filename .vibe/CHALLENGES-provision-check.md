@@ -9,3 +9,16 @@
 - F8 Minor owner luôn đúng → Accepted: hiển thị thông tin, không tính Lệch.
 - F9 Minor demo / quyền → Accepted: seed ca Đạt / Lệch / Chưa thấy VM; tab áp OwnerScope theo ci; thẻ VM đọc một CI.
 - Q1/Q2/Q3/Q5: hỏi chủ sản phẩm. Q4/Q6: spike trên DB demo (không có DB thật).
+
+# Gate 2 — V-01 + V-02 (Fable, 01/12): PASS WITH CONCERNS → V-02b
+- F1 Major read_backup phủ định → Accepted: phủ định trước; bỏ "backup" khỏi _YES; giám sát nhận "Có (Zabbix)".
+- F2 Major IP tập con → Accepted: diff chỉ khi giao rỗng; giao một phần = ok + ghi chú; bỏ token là địa chỉ mạng của /n.
+- F3 Major backup_image_state 8 ngày → Accepted: đọc backup_image (còn hạn) lọc theo client key của VM đang xét.
+- F4 Major lỗi fulfil dừng cả vòng xcheck → Accepted: try quanh _load_itsm phần provision, log, provision = None.
+- F5 Major nguồn phụ không ok → Accepted: X07 trả None khi nguồn backup / monitoring đã cấu hình mà không ok (report trả usable).
+- F6 Major thẻ VM tải cả bảng → Accepted: lọc theo VM, load nhận usable từ ngoài (Ctx.fam_ok), chia lô in_, tab mặc định since 12 tháng.
+- F7 Major seed_demo chỉ kiểm ITSM demo → Accepted: thêm điều kiện vCenter demo.
+- F8 Minor disk 0 → nodata. F9 Minor restrict trước lọc status / month. F11 Minor IP chính qua vm_ip; PDF liệt kê thêm "Chưa ghép được"; month theo giờ VN.
+- F10 Minor rollout hai pod → ghi vào mô tả PR.
+- Q1 (Opus chốt): điểm tài nguyên / HĐH chỉ Lệch khi CẢ snapshot bàn giao lẫn snapshot mới nhất đều lệch (sửa VM sau báo → tự hết; nâng cấu hình sau đó không tạo Lệch vì bàn giao đã đạt).
+- Q2: X07 bật mặc định (chủ sản phẩm muốn Inbox); ghi tài liệu cách tắt quy tắc ở Cài đặt → Quy tắc đối soát.
