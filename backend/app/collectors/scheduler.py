@@ -532,6 +532,9 @@ def _seed_demo_fulfil() -> None:
     from ..itsm import fulfil
     try:
         with SessionLocal() as db:
+            vcs = get_settings().vcenters()
+            if not vcs or not all(v.demo for v in vcs):         # never put demo requests next to real VMs
+                return
             for c in get_settings().itsm():
                 if c.demo:
                     fulfil.seed_demo(db, c.key)

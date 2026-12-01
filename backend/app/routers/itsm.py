@@ -432,9 +432,9 @@ def _provision(osc: OwnerScope, db: Session, status: Optional[str], month: Optio
     states = [s for s in (status or "").split(",") if s]
     if set(states) - set(fulfil.STATUS_LABELS):
         raise HTTPException(400, "status không hợp lệ")
-    rep = fulfil.report(db, {"since": at, "status": states or None, "month": month})
     res = osc.resolve(db)
-    return fulfil.restrict(rep, None if res is None else res["ciIds"])
+    return fulfil.report(db, {"since": at or dt.datetime.utcnow() - dt.timedelta(days=365), "status": states or None, "month": month,
+                              "ciIds": None if res is None else res["ciIds"]})
 
 
 @router.get("/provision")

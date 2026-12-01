@@ -23,7 +23,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     generated = now_str()
     s = d["summary"]
     head = ["Phiếu SDP", "Dự án", "VM", "IP", "Trạng thái", "Đóng ngày", "Điểm lệch (phiếu → thực tế)"]
-    bad = rows_of(d, ("diff", "missing"))
+    bad = rows_of(d, ("diff", "missing", "unlinked"))
     ok = rows_of(d, ("ok",))
     tiles = stat_tiles_html([{"label": STATUS_LABELS[k], "value": _vn(s[k]), "sub": "phiếu", "cls": "na"}
                              for k in ("ok", "diff", "missing", "unlinked", "wait", "processing")])
@@ -36,7 +36,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     <div class="meta-row"><span>Lập bởi: <b>{esc(username)}</b></span></div>
   </div></div>
   <div class="stat-row">{tiles}</div>
-  <div class="section"><div class="section-title">1. Phiếu lệch / chưa thấy VM ({_vn(len(bad))} dòng)</div>{_table(head, bad) if bad else empty}</div>
+  <div class="section"><div class="section-title">1. Phiếu lệch / chưa thấy VM / chưa ghép được ({_vn(len(bad))} dòng)</div>{_table(head, bad) if bad else empty}</div>
   <div class="section"><div class="section-title">Phụ lục. Phiếu đạt ({_vn(len(ok))} dòng)</div>{_table(head[:6], [r[:6] for r in ok]) if ok else empty}</div>
 </body></html>"""
 

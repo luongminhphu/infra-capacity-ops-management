@@ -8,7 +8,7 @@ import pytest
 from app import source_status
 from app.cmdb.models import Ci
 from app.correlation.models import NetIface
-from app.dr.models import BackupImageState
+from app.dr.models import BackupImage
 from app.itsm import fulfil
 from app.itsm.models import ItsmRequest, ItsmRequestCi, ItsmRequestLine
 from app.models import SnapshotRun, VmSnapshot
@@ -41,6 +41,10 @@ def test_readers():
     assert fulfil.read_subnet("10.1.2.0") is None and fulfil.read_subnet("10.1.2.0/99") is None
     assert [fulfil.read_backup(x) for x in ("Có", "Daily", "VM-Weekly-7d", "Không", "none", "N/A", "", None, "tuỳ")] == \
         ["yes", "yes", "yes", "no", "no", None, None, None, None]
+    assert [fulfil.read_backup(x) for x in ("Không cần backup", "Không backup", "No backup", "Không có backup", "Có (Zabbix)", "Có backup")] == \
+        ["no", "no", "no", "no", "yes", "yes"]
+    assert fulfil.read_ips("10.1.2.0/24, gw 10.1.2.1") == {"10.1.2.1"}              # network address of /24 is not a host
+    assert fulfil.read_ips("10.1.2.3/24") == {"10.1.2.3"}
 
 
 def test_points_resources_and_disk_threshold():
@@ -56,7 +60,7 @@ def test_points_resources_and_disk_threshold():
 
 def test_points_ip_subnet_os():
     assert _check(_line(ip="10.1.2.3/24"))["points"]["ip"]["state"] == "ok"
-    assert _check(_line(ip="10.1.2.3, 10.1.2.9"))["points"]["ip"]["state"] == "diff"
+    assert _check(_line(ip="10.1.2.3, 10.1.2.9"))["points"]["ip"]["state"] == "ok"          # partial delivery is not a difference
     assert _check(_line(ip="trong sau"))["points"]["ip"]["state"] == "na"          # not readable → never a difference
     assert _check(_line(ip="10.1.2.3"), vm={"ips": set()})["points"]["ip"]["state"] == "nodata"
     assert _check(_line(subnet="10.1.2.0/24"))["points"]["subnet"]["state"] == "ok"
@@ -121,8 +125,18 @@ def _link(db, req, line_no, ci, match="strong"):
     db.add(ItsmRequestCi(request_id=req.id, line_no=line_no, ci_id=ci, match=match, matched_by="name"))
 
 
+_img_n = [0]
+
+
+def _image(db, client, at, expires=T(2027, 1, 1)):
+    _img_n[0] += 1
+    db.add(BackupImage(nbu_key="nbu", backup_id=f"b{_img_n[0]}", client_key=client, client=client, kind="FULL", backup_time=at, expires_at=expires))
+
+
 @pytest.fixture()
 def ok_sources(monkeypatch):
+    from app import vm_ip
+    vm_ip.invalidate()
     monkeypatch.setattr(source_status, "status_all", lambda db, now=None: [{"family": "backup", "state": "ok"}, {"family": "monitoring", "state": "ok"}])
 
 
@@ -134,7 +148,7 @@ def test_report_statuses_and_handover_snapshot(db, ok_sources):  # noqa: F811
     _snap(db, "app-02", T(2026, 11, 20), ram=64)                       # upgraded after hand-over: still the same grade
     _snap(db, "app-03", T(2026, 11, 2), ram=8)
     db.add(NetIface(source_kind="vcenter", source_key="vc1", owner_kind="vm", owner_ref="u", owner_name="app-01", role="guest", ip="10.1.2.77"))
-    db.add(BackupImageState(nbu_key="nbu", client_key="app-01", client="app-01", last_backup_at=T(2026, 11, 29)))
+    _image(db, "app-01", T(2026, 11, 29))
     sysid = _system(db, "Core Banking")
     db.add(SystemMember(ci_id=good, system_id=sysid, source="manual"))
     ok = _req(db, 1, [dict(vm_name="app-01", vcpu=4, ram_gb=16, disk_gb=200, ip="10.1.2.3", backup_policy="Daily")], system_id=sysid)
@@ -269,7 +283,7 @@ def test_seed_demo_is_idempotent_and_covers_cases(db, ok_sources):  # noqa: F811
     for i in range(4):
         _ci(db, f"demo-{i}")
         _snap(db, f"demo-{i}", T(2026, 11, 20), ip=f"10.0.0.{i}")
-    db.add(BackupImageState(nbu_key="nbu", client_key="demo-0", client="demo-0", last_backup_at=T(2026, 11, 29)))
+    _image(db, "demo-0", T(2026, 11, 29))
     db.commit()
     fulfil.seed_demo(db, "sdp-demo")
     fulfil.seed_demo(db, "sdp-demo")
@@ -279,3 +293,77 @@ def test_seed_demo_is_idempotent_and_covers_cases(db, ok_sources):  # noqa: F811
     st = {r["subject"]: r["status"] for r in rep["requests"]}
     assert sorted(st.values()) == ["diff", "diff", "missing", "ok", "unlinked"]
     assert st["Cấp VM đúng cấu hình (demo)"] == "ok" and st["VM chưa được tạo (demo)"] == "missing"
+
+
+# ---------- Gate 2 fixes (V-02b) ----------
+
+def test_ip_partial_gateway_and_disk_zero():
+    assert _check(_line(ip="10.1.2.3, 10.1.2.1"))["points"]["ip"]["state"] == "ok"          # gateway / extra address on the request
+    p = _check(_line(ip="10.1.2.3, 10.1.2.1"))["points"]["ip"]
+    assert p["note"] and _check(_line(ip="10.1.2.3"))["points"]["ip"]["note"] is None
+    assert _check(_line(ip="10.1.2.9, 10.1.2.1"))["points"]["ip"]["state"] == "diff"          # nothing in common
+    assert _check(_line(ip="10.1.2.0/24"))["points"]["ip"]["state"] == "na"                  # only a network on the line
+    assert _check(_line(disk_gb=100), vm={"snap": {**SNAP, "diskProvGB": 0}})["points"]["diskGB"]["state"] == "nodata"
+
+
+def test_handover_and_latest_both_must_differ():
+    newer = {**SNAP, "ramGB": 32}
+    p = _check(_line(ram_gb=32), vm={"snap": SNAP, "snapNow": newer})["points"]["ramGB"]        # fixed after hand-over
+    assert (p["state"], p["actual"], p["actualNow"]) == ("ok", 16, 32)
+    p = _check(_line(ram_gb=16), vm={"snap": SNAP, "snapNow": newer})["points"]["ramGB"]        # upgraded later, hand-over was right
+    assert (p["state"], p["actualNow"]) == ("ok", 32)
+    p = _check(_line(ram_gb=64), vm={"snap": SNAP, "snapNow": newer})["points"]["ramGB"]        # still wrong now
+    assert (p["state"], p["actual"], p["actualNow"]) == ("diff", 16, 32)
+    win = {**SNAP, "guestFullName": "Windows Server 2022 (64-bit)", "guestId": "windows2019srvNext_64Guest"}
+    assert _check(_line(os="Windows Server"), vm={"snap": SNAP, "snapNow": win})["points"]["os"]["state"] == "ok"
+
+
+def test_backup_image_ten_days_old_still_valid(db, ok_sources):  # noqa: F811
+    c = _ci(db, "app-01")
+    _snap(db, "app-01", T(2026, 11, 2))
+    _image(db, "app-01", T(2026, 11, 21), expires=T(2026, 12, 21))                  # 10 days old, not expired
+    _image(db, "other", T(2026, 11, 30))                                            # another client: not read for this VM
+    r = _req(db, 1, [dict(vm_name="app-01", backup_policy="Daily")], resolved=T(2026, 11, 1))
+    _link(db, r, 1, c)
+    db.commit()
+    assert fulfil.report(db, {"now": NOW})["requests"][0]["lines"][0]["points"]["backup"]["state"] == "ok"
+    db.query(BackupImage).filter(BackupImage.client_key == "app-01").update({"expires_at": T(2026, 11, 25)})     # expired
+    db.commit()
+    assert fulfil.report(db, {"now": NOW})["requests"][0]["lines"][0]["points"]["backup"]["state"] == "diff"
+
+
+def test_owner_scope_before_status_and_month_vn(db, ok_sources):  # noqa: F811
+    a = _two_requests(db)
+    rep = fulfil.report(db, {"now": NOW, "ciIds": {a}, "status": "diff"})
+    assert [r["reqId"] for r in rep["requests"]] == ["1"] and rep["summary"]["diff"] == 1 and rep["usable"] == USABLE
+    assert fulfil.report(db, {"now": NOW, "ciIds": {a}, "status": "missing"})["requests"] == []
+    r = _req(db, 9, [dict(vm_name="nope-09", ram_gb=4)], resolved=T(2026, 10, 31, 20))      # 03:00 on 1/11 in Việt Nam
+    db.commit()
+    assert "9" in [x["reqId"] for x in fulfil.report(db, {"now": NOW, "month": "2026-11"})["requests"]]
+    assert r.id and "9" not in [x["reqId"] for x in fulfil.report(db, {"now": NOW, "month": "2026-10"})["requests"]]
+
+
+def test_x07_pauses_when_source_down_and_index_survives_fulfil_error(db, ok_sources, monkeypatch):  # noqa: F811
+    from app.correlation import index, rules
+    _two_requests(db)
+    assert rules.RULES["X07"].fn(_x07_ctx(db, configured={"itsm": ["s"], "backup": ["nbu"]}, fam_ok={"backup": False}), {"days": 60}) is None
+    assert len(rules.RULES["X07"].fn(_x07_ctx(db, configured={"itsm": ["s"], "backup": ["nbu"]}, fam_ok={"backup": True}), {"days": 60})) == 2
+    c = index.Ctx(now=NOW)
+    c.configured = {"itsm": ["sdp-t"]}
+    monkeypatch.setattr(fulfil, "report", lambda *a, **k: 1 / 0)
+    index._load_itsm(db, c)                                                         # must not raise
+    assert c.provision is None and rules.RULES["X07"].fn(c, {"days": 60}) is None
+
+
+def test_demo_seed_skipped_with_real_vcenter(db, monkeypatch):  # noqa: F811
+    from app.collectors import scheduler
+    calls = []
+    monkeypatch.setattr(fulfil, "seed_demo", lambda *a: calls.append(a))
+    monkeypatch.setattr(scheduler, "SessionLocal", lambda: db)
+    settings = NS(vcenters=lambda: [NS(demo=True), NS(demo=False)], itsm=lambda: [NS(demo=True, key="k")])
+    monkeypatch.setattr(scheduler, "get_settings", lambda: settings)
+    scheduler._seed_demo_fulfil()
+    assert calls == []
+    settings.vcenters = lambda: [NS(demo=True)]
+    scheduler._seed_demo_fulfil()
+    assert len(calls) == 1

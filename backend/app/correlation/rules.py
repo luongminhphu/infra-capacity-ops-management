@@ -658,6 +658,8 @@ def x07(c, p):
         return []
     if not c.itsm_backfilled or c.provision is None:
         return None                                             # requests still being loaded: cannot say "no VM"
+    if any(c.configured.get(f) and not c.fam_ok.get(f) for f in ("backup", "monitoring")):
+        return None                                             # a source is down: "no backup" / "not monitored" is not proven
     limit = c.now - min(_days(p, 60), dt.timedelta(days=PROVISION_DAYS))
     out = []
     for req in c.provision["requests"]:

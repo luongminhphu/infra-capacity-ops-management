@@ -170,7 +170,12 @@ def _load_itsm(db: Session, c: Ctx) -> None:
                                             .filter(ItsmRequestCi.match == "strong", ItsmRequestCi.ci_id.in_(ids[i:i + 500]))):
             c.itsm_links.setdefault(ci, []).append((kind, created, resolved))
     from ..itsm import fulfil
-    c.provision = fulfil.report(db, {"since": c.now - dt.timedelta(days=PROVISION_DAYS), "now": c.now})
+    try:
+        c.provision = fulfil.report(db, {"since": c.now - dt.timedelta(days=PROVISION_DAYS), "now": c.now,
+                                         "usable": {f: bool(c.fam_ok.get(f)) for f in ("backup", "monitoring")}})
+    except Exception:  # noqa: BLE001 — X07 only: the other rules must still run (it reports "paused")
+        logger.exception("Provisioning check failed")
+        c.provision = None
 
 
 # ---------------------------------------------------------------- serial index
