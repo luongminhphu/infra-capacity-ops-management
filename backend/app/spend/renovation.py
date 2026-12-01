@@ -5,14 +5,13 @@ reader of the "Summarize" comparison workbook. Pure / deterministic: no AI; the 
 KPIs follow the company workbook: cost per network node and per meeting room with VC are
 ROUNDUP(total / count, 0); a project without data shows "không có số liệu" (never 0, never
 divided)."""
-import io
 import json
 import math
 import re
 import statistics
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -504,7 +503,6 @@ def _check_block(ws: str, projects, lefts: Dict[str, Optional[int]], rows, i: in
     hist = p.amounts.get(ws, {})
     gaps = [(lab, hist.get(lab)) for lab, v in lefts.items() if not v and hist.get(lab)]
     if est_total is not None and gaps:
-        diff = sum(v for _, v in gaps)
         hist_total = p.stated.get(ws) or sum(hist.values())
         res.findings.append({
             "code": "ESTIMATE", "floor": p.floor, "workstream": ws, "amount": hist_total - est_total,

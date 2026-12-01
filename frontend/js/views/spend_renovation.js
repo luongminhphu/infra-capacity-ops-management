@@ -175,6 +175,7 @@ function rnRenderItDetail() {
       <div class="sp-h">Tiền</div>
       <dl class="sp-dl rn-money">${['estimate', 'awarded', 'actual'].map(card).join('')}</dl>
       ${m.vatMixed ? uiNote('Dự toán Capex chưa VAT, thực chi sau VAT.', 'warn') : ''}
+      ${m.awardedPartial ? uiNote(`Báo giá trúng chưa đủ: chưa tính được gói ${esc((m.awardedMissing || []).join(', '))} (thiếu dòng hàng hoặc tỷ giá).`, 'warn') : ''}
       <div class="sp-h">Quy mô</div>
       ${d.scale.length ? `<dl class="sp-dl rn-scale">${d.scale.map(x => `<div class="sp-dl-item"><dt>${esc(x.name)}</dt><dd>${esc(uiNumber(x.value, 3))}</dd></div>`).join('')}</dl>` : '<p class="muted-sub">Chưa khai báo quy mô.</p>'}
       ${d.notes ? `<p class="panel-sub">${esc(d.notes)}</p>` : ''}

@@ -8,7 +8,7 @@ A missing history value is left empty and the KPI says "không có số liệu" 
 Second sheet: KPI history; third: alerts. Text cells are never formulas."""
 import datetime as dt
 import io
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font

@@ -4,7 +4,7 @@
   4 Chi tiết theo nhóm chi phí
 Numbers come from routers.spend_renovations.build_detail (the same dict as the web page and the Excel).
 """
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from .pdf_kit import _base_css, bar_rows_html, _exec_visual_css, _now_str, _stat_tiles_html, esc, html_to_pdf_bytes, vn
 from .report_spend import _css, _pill, _table, money_short
