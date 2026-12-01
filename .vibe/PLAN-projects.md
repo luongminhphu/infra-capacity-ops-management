@@ -42,3 +42,7 @@ Gantt, công việc / người phụ trách chi tiết, phụ thuộc; OCR ảnh
 P-01 schema + model + migration dự án IT (D1) · P-02 mốc + checklist + nhắc hạn (D2) · P-03 tài liệu + CO/CQ + liên kết (D3) · P-04 trích chữ + tìm kiếm + Ctrl K (D4) ·
 P-05 so sánh chi phí (D5) · P-06 giao diện + menu + alias (D6) · P-07 báo cáo + Trung tâm báo cáo + docs (D7).
 Làm SAU: tab Lưu trữ dữ liệu, kho file B-02 / B-03.
+
+# Quyết định chủ sản phẩm (01/12/2026)
+- D-Q1: Dự án IT (DAIT) = lớp hồ sơ trên Capex: `capex_project_id` nullable; dự toán / thực chi đọc từ Capex + hợp đồng + thanh toán; nhập tay chỉ khi không có Capex.
+- D-Q3: Đoạn trích nội dung file không đưa vào Hỏi ICO / MCP; Ctrl K chỉ tên + mã.
