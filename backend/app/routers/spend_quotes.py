@@ -283,7 +283,7 @@ def _quotation_out(db: Session, q: Quotation, vendors: Dict[int, SpendVendor], w
         "vatRates": rates,
         "statedSubtotal": q.stated_subtotal, "statedDiscount": q.stated_discount, "statedVat": q.stated_vat, "statedTotal": q.stated_total,
         "computedSubtotal": qm.to_int(computed) if items else None,
-        "subtotalVnd": qm.to_int(computed * _fx(q)) if items else None, "totalVnd": _quote_total_vnd(q),
+        "subtotalVnd": prices.subtotal_vnd(q, items), "totalVnd": _quote_total_vnd(q),
         "deliveryTerms": q.delivery_terms, "warrantyTerms": q.warranty_terms, "paymentTerms": q.payment_terms, "notes": q.notes,
         "state": q.state, "stateLabel": STATE_LABELS[q.state], "method": q.extraction_method, "message": q.extraction_message,
         "verifiedBy": q.verified_by, "verifiedAt": to_iso_utc(q.verified_at), "rowVersion": q.row_version,

@@ -6,7 +6,7 @@ import pytest
 from app.database import SessionLocal
 from app.spend import renovation as rv
 from app.spend.models import (
-    CapexItem, CapexProject, Contract, ContractPayment, Quotation, QuoteRequest, SpendVendor,
+    CapexItem, CapexProject, Contract, ContractPayment, Quotation, QuotationLine, QuoteRequest, SpendVendor,
 )
 
 from test_spend_opex import _cat_id, _login, admin, app_, editor  # noqa: F401  (fixtures)
@@ -29,8 +29,8 @@ def test_unit_is_roundup():
     assert rv._unit(100, 2.5) == 40
 
 
-def _it(pid, name, scale, estimate=None, awarded=None, actual=None, tags=None):
-    return {"id": pid, "code": f"DAIT-2026-{pid:04d}", "name": name, "tags": tags,
+def _it(pid, name, scale, estimate=None, awarded=None, actual=None, tags=None, closed=True):
+    return {"id": pid, "closed": closed, "code": f"DAIT-2026-{pid:04d}", "name": name, "tags": tags,
             "scale": [{"name": n, "value": v} for n, v in scale],
             "money": {"estimate": estimate, "awarded": awarded, "actual": actual}}
 
@@ -46,6 +46,9 @@ def test_compare_it_numbers():
     assert (host["unit"], host["median"], host["deviationPct"], host["exceeds"]) == (60_000_000, 50_000_000, 20.0, True)
     assert [p["unit"] for p in host["peers"]] == [40_000_000, 60_000_000]
     assert (tb["unit"], tb["median"], tb["deviationPct"]) == (6_000_000, 4_000_000, 50.0)       # A: 800M / 200 = 4M
+    # An open project ignores a partial actual: awarded -> estimate.
+    assert rv.compare_it(_it(1, "Mở", [("Host", 10)], actual=1, awarded=500, closed=False), [])["total"] == 500
+    assert rv.compare_it(_it(1, "Mở", [("Host", 10)], actual=1, estimate=900, closed=False), [])["kind"] == "estimate"
     # Same tags only: A has "10G", current has none -> nothing left.
     assert rv.compare_it(cur, [a, b], tags=True)["peers"] == [rv.compare_it(cur, [b])["peers"][0]]
     assert rv.compare_it(_it(9, "Z", [("host", 1)], estimate=50), [a, b])["metrics"][0]["deviationPct"] is not None
@@ -63,7 +66,8 @@ def test_create_it_project_manual_and_validation(admin, editor):
     d = r.json()
     assert d["code"].startswith("DAIT-2026-") and d["kind"] == "it" and d["floor"] is None
     assert d["scale"] == [{"name": "host", "value": 12}]
-    assert d["money"] == {"estimate": 500_000_000, "awarded": None, "actual": 450_000_000, "source": "manual", "vatMixed": False}
+    assert d["money"] == {"estimate": 500_000_000, "awarded": None, "actual": 450_000_000, "source": "manual", "vatMixed": False,
+                          "awardedPartial": False, "awardedMissing": []}
     assert d["compare"]["metrics"] == []
     for body in ({"scale": [{"name": "host", "value": -3}]}, {"manualEstimate": -1}, {"manualActual": 1.5}, {"kind": "x"}):
         assert _make(editor, **body).status_code == 422, body
@@ -122,6 +126,11 @@ def test_it_money_from_capex_contract_and_quotes(app_, admin, editor):
         q = Quotation(request_id=qr.id, vendor_id=v.id, stated_subtotal=120_000_000, created_by="t")
         db.add(q)
         db.flush()
+       
+        for seq, (qty, price) in enumerate(((2, 2_000), (2, 500)), 1):
+            db.add(QuotationLine(quotation_id=q.id, seq=seq, line_type="item", description=f"d{seq}", qty=qty, unit_price=price,
+                                 amount=qty * price))
+        q.currency, q.fx_rate = "USD", 24_000
         qr.selected_quotation_id, qr.status = q.id, "selected"
         db.commit()
     finally:
@@ -129,14 +138,46 @@ def test_it_money_from_capex_contract_and_quotes(app_, admin, editor):
     r = _make(editor, capexCode="CPX-2026-0001", manualEstimate=5, scale=[{"name": "host", "value": 4}])
     assert r.status_code == 200, r.text
     d = r.json()
-    assert d["money"] == {"estimate": 150_000_000, "awarded": 120_000_000, "actual": 55_000_000, "source": "capex", "vatMixed": True}
+    assert d["money"] == {"estimate": 150_000_000, "awarded": 120_000_000, "actual": 55_000_000, "source": "capex", "vatMixed": True,
+                          "awardedPartial": False, "awardedMissing": []}
     assert d["manualEstimate"] is None                       # the Capex is the source, the typed number is dropped
     assert d["capex"]["code"] == "CPX-2026-0001"
     listed = editor.get("/api/spend/renovations?kind=it").json()
     assert listed[0]["money"]["actual"] == 55_000_000
-    # A second IT project to compare with: 4 hosts at 55M actual = 13.750.000 each.
-    other = _make(editor, name="Dự án khác", scale=[{"name": "Host", "value": 5}], manualActual=100_000_000).json()
+    # A second IT project to compare with: 4 hosts at 120M awarded = 30M each (project still open).
+    other = _make(editor, name="Dự án khác", scale=[{"name": "Host", "value": 5}], manualAwarded=100_000_000).json()
     cmp_ = editor.get(f"/api/spend/renovations/{d['code']}").json()["compare"]
     m = cmp_["metrics"][0]
-    assert (m["unit"], m["median"], m["deviationPct"]) == (13_750_000, 20_000_000, -31.2)
+    assert (m["unit"], m["median"], m["deviationPct"]) == (30_000_000, 20_000_000, 50.0)
     assert cmp_["peers"][0]["code"] == other["code"]
+
+
+def test_it_capex_clash_manual_finite_and_partial(app_, admin, editor):
+    db = SessionLocal()
+    try:
+        cpx = CapexProject(code="CPX-2026-0002", fiscal_year=2026, name="X", created_by="t")
+        db.add(cpx)
+        db.flush()
+        v = SpendVendor(name="NCC B", name_norm="ncc b")
+        db.add(v)
+        db.flush()
+        for i, (cur, fx) in enumerate((("USD", None), ("VND", None)), 1):    # USD without fx: skipped; VND: 3 x 1 tr
+            qr = QuoteRequest(code=f"BG-2026-010{i}", title="G", workstream="other", capex_project_id=cpx.id, created_by="t")
+            db.add(qr)
+            db.flush()
+            q = Quotation(request_id=qr.id, vendor_id=v.id, currency=cur, fx_rate=fx, created_by="t")
+            db.add(q)
+            db.flush()
+            db.add(QuotationLine(quotation_id=q.id, seq=1, line_type="item", description="d", qty=3, unit_price=1_000_000, amount=3_000_000))
+            qr.selected_quotation_id, qr.status = q.id, "selected"
+        db.commit()
+    finally:
+        db.close()
+    d = _make(editor, capexCode="CPX-2026-0002").json()
+    assert (d["money"]["awarded"], d["money"]["awardedPartial"], d["money"]["awardedMissing"]) == (3_000_000, True, ["BG-2026-0101"])
+    r = _make(editor, name="Trùng", capexCode="CPX-2026-0002")
+    assert r.status_code == 409 and d["code"] in r.text
+    for bad in ("NaN", "Infinity"):                       # not valid JSON, but Python's parser accepts it
+        r = editor.post("/api/spend/renovations", content=f'{{"kind":"it","name":"N","year":2026,"manualEstimate":{bad}}}',
+                        headers={"Content-Type": "application/json"})
+        assert r.status_code == 422, r.text

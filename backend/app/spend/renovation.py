@@ -18,7 +18,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..shared.text import norm_text, parse_number, to_int
-from .models import CapexItem, Contract, ContractPayment, Quotation, QuoteRequest
+from . import prices
+from .models import CapexItem, Contract, ContractPayment, Quotation, QuotationLine, QuoteRequest
 
 WORKSTREAMS = ("cabling", "network", "vc")
 WS_LABELS = {"cabling": "IT Facility — Cabling (gồm Hub)", "network": "IT Network", "vc": "Video Conference"}
@@ -200,7 +201,6 @@ def compare(current: ProjectView, history: Sequence[ProjectView], groups: Dict[s
 
 # ---------------------------------------------------------------- IT projects (kind = it)
 MAX_SCALE_PAIRS, MAX_SCALE_NAME = 20, 40
-MAX_MANUAL = 10 ** 13
 
 
 def parse_scale(raw: Any) -> List[Dict[str, Any]]:
@@ -232,10 +232,11 @@ def scale_of(p: Any) -> List[Dict[str, Any]]:
 
 
 def it_money(db: Session, projects: Sequence[Any]) -> Dict[int, Dict[str, Any]]:
-    """{project_id: {estimate, awarded, actual, source, vatMixed}} for kind = it projects, batched (no N+1).
+    """{project_id: {estimate, awarded, actual, source, vatMixed, awardedPartial, awardedMissing}} for kind = it projects, batched.
 
-    With a Capex project (source "capex"): estimate = Σ capex_items.amount_net; awarded = Σ stated_subtotal (× fx) of the
-    selected quotation of requests linked to the project or to its Capex (before VAT); actual = Σ paid_amount (else amount)
+    With a Capex project (source "capex"): estimate = Σ capex_items.amount_net; awarded = Σ subtotal before VAT (× fx, same
+    figure as the quote page) of the selected quotation of requests linked to that Capex — a request whose quotation has no
+    item lines or no fx is skipped and listed in `awardedMissing` (`awardedPartial`); actual = Σ paid_amount (else amount)
     of paid payments of contracts of that Capex (after VAT). Net / before-VAT / after-VAT figures are NOT converted:
     `vatMixed` is True when an actual (after VAT) sits next to the others, so the UI can say so.
     Without Capex (source "manual"): the three manual_* numbers."""
@@ -243,7 +244,8 @@ def it_money(db: Session, projects: Sequence[Any]) -> Dict[int, Dict[str, Any]]:
     capex_ids = {p.capex_project_id for p in projects if p.capex_project_id}
     est: Dict[int, int] = {}
     paid: Dict[int, int] = {}
-    awd: Dict[Tuple[str, int], int] = {}
+    awd: Dict[int, int] = {}
+    missing: Dict[int, List[str]] = {}
     if capex_ids:
         est = dict(db.query(CapexItem.project_id, func.sum(CapexItem.amount_net))
                    .filter(CapexItem.project_id.in_(capex_ids)).group_by(CapexItem.project_id).all())
@@ -251,32 +253,29 @@ def it_money(db: Session, projects: Sequence[Any]) -> Dict[int, Dict[str, Any]]:
                     .join(ContractPayment, ContractPayment.contract_id == Contract.id)
                     .filter(Contract.capex_project_id.in_(capex_ids), ContractPayment.status == "paid")
                     .group_by(Contract.capex_project_id).all())
-    pids = [p.id for p in projects if p.capex_project_id]
-    if pids:
-        rows = (db.query(QuoteRequest.renovation_project_id, QuoteRequest.capex_project_id, Quotation.stated_subtotal,
-                         Quotation.currency, Quotation.fx_rate)
+        rows = (db.query(QuoteRequest.capex_project_id, QuoteRequest.code, Quotation)
                 .join(Quotation, Quotation.id == QuoteRequest.selected_quotation_id)
-                .filter((QuoteRequest.renovation_project_id.in_(pids)) | (QuoteRequest.capex_project_id.in_(capex_ids))).all())
-        for rid, cid, sub, cur, fx in rows:
-            if sub is None or (cur or "VND") != "VND" and not fx:
-                continue
-            vnd = int(sub) if (cur or "VND") == "VND" else int(Decimal(sub) * Decimal(fx))
-            if rid in pids:
-                awd[("p", rid)] = awd.get(("p", rid), 0) + vnd
-            elif cid in capex_ids:
-                awd[("c", cid)] = awd.get(("c", cid), 0) + vnd
+                .filter(QuoteRequest.capex_project_id.in_(capex_ids)).order_by(QuoteRequest.id).all())
+        lines: Dict[int, List[QuotationLine]] = {}
+        for l in db.query(QuotationLine).filter(QuotationLine.quotation_id.in_([q.id for _, _, q in rows] or [0])):
+            lines.setdefault(l.quotation_id, []).append(l)
+        for cid, code, q in rows:
+            sub = prices.subtotal_vnd(q, lines.get(q.id, []))
+            if sub is None or not prices.fx(q):
+                missing.setdefault(cid, []).append(code)
+            else:
+                awd[cid] = awd.get(cid, 0) + sub
     for p in projects:
         if p.capex_project_id:
-            a = awd.get(("p", p.id))
-            if a is None:
-                a = awd.get(("c", p.capex_project_id))
             e = est.get(p.capex_project_id)
             act = paid.get(p.capex_project_id)
-            out[p.id] = {"estimate": int(e) if e is not None else None, "awarded": a, "actual": int(act) if act is not None else None,
-                         "source": "capex", "vatMixed": act is not None}
+            miss = missing.get(p.capex_project_id, [])
+            out[p.id] = {"estimate": int(e) if e is not None else None, "awarded": awd.get(p.capex_project_id),
+                         "actual": int(act) if act is not None else None, "source": "capex", "vatMixed": act is not None,
+                         "awardedPartial": bool(miss), "awardedMissing": miss}
         else:
             out[p.id] = {"estimate": p.manual_estimate, "awarded": p.manual_awarded, "actual": p.manual_actual,
-                         "source": "manual", "vatMixed": False}
+                         "source": "manual", "vatMixed": False, "awardedPartial": False, "awardedMissing": []}
     return out
 
 
@@ -291,11 +290,12 @@ def compare_it(current: Dict[str, Any], others: Sequence[Dict[str, Any]], tags: 
                threshold: float = THRESHOLD) -> Dict[str, Any]:
     """Cost per scale metric of an IT project against other IT projects sharing a metric name (norm_text).
 
-    Each project: {id, code, name, tags, scale: [{name, value}], money: {estimate, awarded, actual}}. The money used is
-    actual, else awarded, else estimate (PREFERENCE_CURRENT) for every project. `tags=True` keeps only projects with the
+    Each project: {id, code, name, tags, closed, scale: [{name, value}], money: {estimate, awarded, actual}}. The money used is
+    actual, else awarded, else estimate for a closed project (`closed`), awarded else estimate for an open one (a partial
+    actual is not the project cost). `tags=True` keeps only projects with the
     same config_tags. Per metric: unit prices, the median of the others and the deviation of the current one."""
     def cost(p):
-        return pick(p.get("money") or {}, PREFERENCE_CURRENT)
+        return pick(p.get("money") or {}, PREFERENCE_CURRENT if p.get("closed") else PREFERENCE_CURRENT[1:])
 
     cur_total, cur_kind = cost(current)
     cur_scale = {norm_text(x["name"]): x for x in current.get("scale") or []}

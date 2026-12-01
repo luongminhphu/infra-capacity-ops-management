@@ -3,6 +3,7 @@ groups, amounts per kind (dự toán / báo giá trúng / thực chi), history c
 "Summarize" workbook, exports (Excel in the Summarize layout, PDF)."""
 import datetime as dt
 import json
+import math
 import re
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
@@ -162,16 +163,15 @@ def history_for(db: Session, p: RenovationProject) -> List[RenovationProject]:
 
 
 def _it_view(p: RenovationProject, money: Dict[str, Any]) -> Dict[str, Any]:
-    return {"id": p.id, "code": p.code, "name": p.name, "tags": p.config_tags, "scale": rv.scale_of(p), "money": money}
+    return {"id": p.id, "code": p.code, "name": p.name, "tags": p.config_tags, "closed": p.status == "closed", "scale": rv.scale_of(p), "money": money}
 
 
 def build_it_detail(db: Session, p: RenovationProject, same_tags: bool = False) -> Dict[str, Any]:
     others = db.query(RenovationProject).filter(RenovationProject.kind == "it", RenovationProject.id != p.id).all()
     money = rv.it_money(db, [p] + others)
     cpx = db.get(CapexProject, p.capex_project_id) if p.capex_project_id else None
-    reqs = (db.query(QuoteRequest).filter((QuoteRequest.renovation_project_id == p.id) |
-                                          (QuoteRequest.capex_project_id == p.capex_project_id if p.capex_project_id else False))
-            .order_by(QuoteRequest.id).all())
+    reqs = (db.query(QuoteRequest).filter(QuoteRequest.capex_project_id == p.capex_project_id).order_by(QuoteRequest.id).all()
+            if p.capex_project_id else [])
     return {**_project_out(p), "capex": {"code": cpx.code, "name": cpx.name} if cpx else None, "money": money[p.id],
             "compare": rv.compare_it(_it_view(p, money[p.id]), [_it_view(o, money[o.id]) for o in others], tags=same_tags),
             "quoteRequests": [{"code": r.code, "title": r.title, "status": r.status} for r in reqs]}
@@ -239,7 +239,7 @@ def _int_or_none(v: Any, label: str) -> Optional[int]:
 def _manual(v: Any, label: str) -> Optional[int]:
     if v in (None, ""):
         return None
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != int(v) or not 0 <= v <= MAX_AMOUNT:
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v != int(v) or not 0 <= v <= MAX_AMOUNT:
         _invalid(f"{label} phải là số tiền VND nguyên, không âm.")
     return int(v)
 
@@ -282,6 +282,10 @@ def _apply(db: Session, p: RenovationProject, data: Dict[str, Any], allow_histor
         cpx = db.query(CapexProject).filter_by(code=code).first()
         if not cpx:
             _bad(f"Không có dự án Capex {code}.")
+        clash = db.query(RenovationProject.code).filter(RenovationProject.kind == "it", RenovationProject.capex_project_id == cpx.id,
+                                                        RenovationProject.id != p.id).first() if p.kind == "it" else None
+        if clash:
+            raise HTTPException(409, f"Dự án Capex {code} đã gắn dự án IT {clash[0]}.")
         p.capex_project_id = cpx.id
     else:
         p.capex_project_id = None
@@ -328,7 +332,7 @@ def create_project(request: Request, data: Dict[str, Any] = Body(...), user: Use
         _invalid("Loại dự án không hợp lệ.")
     p = RenovationProject(created_by=user.username, kind=kind, status="planning", is_historical=False, row_version=1)
     _apply(db, p, data, allow_historical=has_role(user, "approver"))
-    if kind == "renovation" and db.query(RenovationProject.id).filter_by(floor=p.floor, year=p.year).first():
+    if kind == "renovation" and db.query(RenovationProject.id).filter_by(kind="renovation", floor=p.floor, year=p.year).first():
         raise HTTPException(409, f"Đã có dự án {p.floor} năm {p.year}.")
     try:
         p.code = codes.next_code(db, "renovation" if kind == "renovation" else "it_project", p.year)
@@ -369,7 +373,7 @@ def update_project(code: str, request: Request, data: Dict[str, Any] = Body(...)
     floor, year = p.floor, p.year
     _apply(db, p, data, allow_historical=has_role(user, "approver"))
     if p.kind == "renovation" and (p.floor, p.year) != (floor, year) and db.query(RenovationProject.id).filter(
-            RenovationProject.floor == p.floor, RenovationProject.year == p.year, RenovationProject.id != p.id).first():
+            RenovationProject.kind == "renovation", RenovationProject.floor == p.floor, RenovationProject.year == p.year, RenovationProject.id != p.id).first():
         raise HTTPException(409, f"Đã có dự án {p.floor} năm {p.year}.")
     p.updated_at, p.updated_by = dt.datetime.utcnow(), user.username
     service.audit(db, user, request, "spend.renovation.update", code=p.code)
@@ -591,7 +595,7 @@ def _preview(db: Session, res: rv.SummarizeResult) -> Dict[str, Any]:
                 gid = rv.match_group(lab, gl)
                 lines.append({"label": lab, "amount": amt, "groupId": gid, "group": names.get(gid)})
             blocks[ws] = {"total": sum(labels.values()), "stated": ip.stated.get(ws), "lines": lines}
-        exist = db.query(RenovationProject).filter(RenovationProject.floor == ip.floor).order_by(RenovationProject.year.desc()).all()
+        exist = db.query(RenovationProject).filter(RenovationProject.kind == "renovation", RenovationProject.floor == ip.floor).order_by(RenovationProject.year.desc()).all()
         out.append({"floor": ip.floor, "nodes": ip.nodes, "headcount": ip.headcount, "configTags": ip.config,
                     "vcRooms": ip.vc_rooms, "meetingRooms": ip.meeting_rooms, "blocks": blocks,
                     "existing": [{"code": e.code, "year": e.year, "isHistorical": e.is_historical} for e in exist]})
@@ -635,7 +639,7 @@ async def import_summarize(request: Request, file: UploadFile = File(...), apply
                 _bad(f"Nhập năm cho {ip.floor}.")
             if not 2000 <= year <= 2100:
                 _bad(f"Năm của {ip.floor} không hợp lệ.")
-            p = db.query(RenovationProject).filter_by(floor=ip.floor, year=year).first()
+            p = db.query(RenovationProject).filter_by(kind="renovation", floor=ip.floor, year=year).first()
             if p is None:
                 p = RenovationProject(floor=ip.floor, year=year, name=service._text(c.get("name"), "tên", 255) or f"Cải tạo {ip.floor}",
                                       status="closed", is_historical=True, created_by=user.username, row_version=1,
