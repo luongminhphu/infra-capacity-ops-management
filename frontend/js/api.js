@@ -89,13 +89,13 @@ async function apiRequest(path, options = {}) {
    after the owner filter. Cleared by every successful write (except prefs / simulate / AI), vCenter or owner change, sync,
    login and logout. A failed background call drops the entry. */
 const API_CACHE_KEEP = /^\/(me\/prefs|dr\/simulate|ai\/.*)$/;
-const API_CACHE_TIME_KEYS = new Set(['computedAt', 'checkedAt', 'hoursSince', 'startedAt', 'generatedAt', 'now', 'updatedAt']);
+const API_CACHE_TIME_KEYS = new Set(['computedAt', 'checkedAt', 'hoursSince', 'startedAt', 'generatedAt', 'generated_at', 'now', 'updatedAt']);
 const apiCache = new Map();
 let apiCacheGen = 0;
 function apiCacheClear() { apiCache.clear(); apiCacheGen++; }
 const apiStable = (d) => JSON.stringify(d, (k, v) => (API_CACHE_TIME_KEYS.has(k) ? undefined : v));
 
-async function apiCached(path, { ttl = 60, onFresh } = {}) {
+async function apiCached(path, { ttl = 60, onFresh, fresh = false } = {}) {
   const key = typeof ownerScopeApply === 'function' ? ownerScopeApply(path) : path;
   const hit = apiCache.get(key);
   const age = hit ? (Date.now() - hit.at) / 1000 : Infinity;
@@ -105,7 +105,7 @@ async function apiCached(path, { ttl = 60, onFresh } = {}) {
     if (gen === apiCacheGen) apiCache.set(key, { data, at: Date.now(), sig: apiStable(data) });
     return data;
   };
-  if (age > ttl) return load();
+  if (fresh || age > ttl) return load();
   if (age > 15 && !hit.busy) {
     hit.busy = true;
     load().then(d => { if (onFresh && apiStable(d) !== hit.sig) onFresh(d); })
@@ -116,11 +116,12 @@ async function apiCached(path, { ttl = 60, onFresh } = {}) {
 
 /* onFresh for a page: redraw only while the same route is open and nothing is being edited; otherwise offer a button. */
 function apiFreshRedraw(mount, redraw) {
-  const hash = location.hash;
+  const route = () => location.hash.split('?')[0];          // page filters live in the query part: same page, still redraw
+  const hash = route();
   return () => {
     const a = document.activeElement;
     const busy = document.querySelector('dialog[open]') || (a && mount.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
-    if (!mount.isConnected || location.hash !== hash) return;
+    if (!mount.isConnected || route() !== hash) return;
     if (!busy) { const y = window.scrollY; Promise.resolve(redraw()).then(() => window.scrollTo(0, y)); return; }
     if (mount.querySelector('[data-api-fresh]')) return;
     mount.insertAdjacentHTML('afterbegin', `<div class="empty-note" data-api-fresh>Có số liệu mới — <button class="btn btn-ghost btn-sm" type="button">Làm mới</button></div>`);

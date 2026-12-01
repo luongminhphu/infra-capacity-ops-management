@@ -161,13 +161,14 @@ def entity(db: Session, ci: Optional[int] = None, system: Optional[int] = None) 
     """The report() row of one cluster (CI id) or one system, reading only the CIs, links and events that row needs; None = unknown."""
     from ..owners.models import System, SystemMember
     if ci:
-        hosts = {f for f, _t, _r in _hop(db, "member_of", "to_ci", {ci})}
+        member_rows = _hop(db, "member_of", "to_ci", {ci})
+        hosts = {f for f, _t, _r in member_rows}
         vm_rows = _hop(db, "hosted_on", "to_ci", hosts)
         vms = {f for f, _t, _r in vm_rows}
         ds_rows = _hop(db, "stored_on", "from_ci", vms)
         ids = {ci} | hosts | vms | {t for _f, t, _r in ds_rows}
         cis = _cis(db, ids, {ci})
-        host_of, cluster_of_host, ds_of = _links(vm_rows + ds_rows + _hop(db, "member_of", "to_ci", {ci}), cis)
+        host_of, cluster_of_host, ds_of = _links(vm_rows + ds_rows + member_rows, cis)
         if ci not in cis or cis[ci][0] != "cluster":
             return None
         members = _cluster_members(cis, host_of, cluster_of_host, ds_of)
