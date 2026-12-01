@@ -14,6 +14,7 @@ import threading
 from collections import defaultdict
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
+from sqlalchemy import and_, func
 from sqlalchemy.orm import Session
 
 from .models import MetricPoint, MetricRollup
@@ -21,6 +22,7 @@ from .models import MetricPoint, MetricRollup
 logger = logging.getLogger(__name__)
 
 ROLLUP_EVERY = dt.timedelta(minutes=55)
+RAW_MIN_DAYS = 2                    # yesterday's raw points feed the daily bucket recomputed today
 HOURS_BACK = 3                      # hourly buckets recomputed each run (covers a missed run or two)
 _last_run: Optional[dt.datetime] = None
 _run_lock = threading.Lock()
@@ -65,10 +67,26 @@ def _upsert(db: Session, period: str, buckets: Dict[Tuple[str, str, str, dt.date
     return len(buckets)
 
 
+def raw_days(values: Dict[str, int]) -> int:
+    """Raw retention in days; an older env value below 2 would delete raw points before yesterday's daily bucket is final."""
+    return max(RAW_MIN_DAYS, values["metrics_raw"])
+
+
+def purge_metrics(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:
+    """Delete raw points / hourly / daily buckets past retention, in chunks (each chunk commits)."""
+    from . import retention_policy as rp
+    from .collectors.retention import delete_chunked
+    v = rp.values(db)
+    now = now or dt.datetime.utcnow()
+    return {"purgedRaw": delete_chunked(db, MetricPoint, MetricPoint.at < now - dt.timedelta(days=raw_days(v))),
+            "purgedHour": delete_chunked(db, MetricRollup, and_(MetricRollup.period == "hour",
+                                         MetricRollup.start < now - dt.timedelta(days=v["metrics_hourly"]))),
+            "purgedDay": delete_chunked(db, MetricRollup, and_(MetricRollup.period == "day",
+                                        MetricRollup.start < now - dt.timedelta(days=v["metrics_daily"])))}
+
+
 def rollup(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:
     """Recompute recent hourly / daily buckets from raw points and purge past retention. Caller commits."""
-    from . import retention_policy as rp
-    v = rp.values(db)
     now = now or dt.datetime.utcnow()
     since = _floor(now, "day") - dt.timedelta(days=1)                 # yesterday 00:00: covers both tiers
     hour_from = _floor(now, "hour") - dt.timedelta(hours=HOURS_BACK)
@@ -81,11 +99,7 @@ def rollup(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:
             hourly[(kind, entity, metric, _floor(at, "hour"))].append((at, value))
         daily[(kind, entity, metric, _floor(at, "day"))].append((at, value))
     out = {"hour": _upsert(db, "hour", hourly), "day": _upsert(db, "day", daily)}
-    out["purgedRaw"] = db.query(MetricPoint).filter(MetricPoint.at < now - dt.timedelta(days=v["metrics_raw"])).delete(synchronize_session=False)
-    out["purgedHour"] = (db.query(MetricRollup).filter(MetricRollup.period == "hour",
-                         MetricRollup.start < now - dt.timedelta(days=v["metrics_hourly"])).delete(synchronize_session=False))
-    out["purgedDay"] = (db.query(MetricRollup).filter(MetricRollup.period == "day",
-                        MetricRollup.start < now - dt.timedelta(days=v["metrics_daily"])).delete(synchronize_session=False))
+    out.update(purge_metrics(db, now))
     return out
 
 
@@ -111,25 +125,49 @@ def maybe_rollup(now: Optional[dt.datetime] = None) -> Optional[Dict[str, int]]:
         _run_lock.release()
 
 
-def series(db: Session, kind: str, entities: Sequence[str], metric: str, since: dt.datetime,
-           now: Optional[dt.datetime] = None) -> Dict[str, List[Tuple[dt.datetime, float]]]:
-    """{entity: [(time, value), …]} oldest first. Raw points when the window fits in raw retention,
-    else hourly (window ≤ hourly retention) or daily averages, plus raw points newer than the last bucket."""
+def _tier(db: Session, kind: str, entities: Sequence[str], metric: str, since: dt.datetime, now: dt.datetime) -> str:
+    """Finest tier whose real data reaches back to `since` (oldest point ≤ since + one step); else the allowed tier
+    (window within its retention) holding the oldest data, finest on a tie. One MIN query per allowed tier."""
     from . import retention_policy as rp
     v = rp.values(db)
+    span = now - since
+    ents = list(entities)
+    tiers = (("raw", raw_days(v), dt.timedelta(hours=1)), ("hour", v["metrics_hourly"], dt.timedelta(hours=1)),
+             ("day", v["metrics_daily"], dt.timedelta(days=1)))
+    best, best_min = None, None
+    for name, days, step in tiers:
+        if span > dt.timedelta(days=days) and name != "day":
+            continue
+        if name == "raw":
+            q = db.query(func.min(MetricPoint.at)).filter(MetricPoint.kind == kind, MetricPoint.metric == metric,
+                                                          MetricPoint.entity.in_(ents))
+        else:
+            q = db.query(func.min(MetricRollup.start)).filter(MetricRollup.kind == kind, MetricRollup.metric == metric,
+                                                              MetricRollup.period == name, MetricRollup.entity.in_(ents))
+        oldest = q.scalar()
+        if oldest is not None and oldest <= since + step:
+            return name
+        if best is None or (oldest is not None and (best_min is None or oldest < best_min)):
+            best, best_min = name, oldest
+    return best or "day"
+
+
+def series(db: Session, kind: str, entities: Sequence[str], metric: str, since: dt.datetime,
+           now: Optional[dt.datetime] = None) -> Dict[str, List[Tuple[dt.datetime, float]]]:
+    """{entity: [(time, value), …]} oldest first, from the finest tier whose data really covers the window (raw, hourly,
+    daily averages — see `_tier`), plus raw points newer than the last bucket."""
     now = now or dt.datetime.utcnow()
     out: Dict[str, List[Tuple[dt.datetime, float]]] = {e: [] for e in entities}
     if not entities:
         return out
-    span = now - since
-    if span <= dt.timedelta(days=v["metrics_raw"]):
+    period = _tier(db, kind, entities, metric, since, now)
+    if period == "raw":
         rows = (db.query(MetricPoint.entity, MetricPoint.at, MetricPoint.value)
                 .filter(MetricPoint.kind == kind, MetricPoint.metric == metric, MetricPoint.entity.in_(list(entities)),
                         MetricPoint.at >= since).order_by(MetricPoint.at))
-        for e, at, v in rows:
-            out[e].append((at, v))
+        for e, at, val in rows:
+            out[e].append((at, val))
         return out
-    period = "hour" if span <= dt.timedelta(days=v["metrics_hourly"]) else "day"
     last_start: Dict[str, dt.datetime] = {}
     rows = (db.query(MetricRollup.entity, MetricRollup.start, MetricRollup.sum, MetricRollup.count)
             .filter(MetricRollup.kind == kind, MetricRollup.metric == metric, MetricRollup.period == period,

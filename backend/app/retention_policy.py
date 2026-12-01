@@ -8,11 +8,10 @@ set below 12 months. Incidents are never purged (they are the monthly statistics
 import datetime as dt
 import json
 import logging
-import threading
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from sqlalchemy import and_, case, func, text
+from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
 from .collectors.retention import delete_chunked, months_ago
@@ -43,6 +42,7 @@ class Spec:
     job: Optional[str] = None                  # job_runs job that records the purge counters …
     counter: Optional[str] = None              # … and the counter key of this kind
     keep: Optional[Callable[[Session], tuple]] = None   # filters of rows that are never deleted (excluded from willDelete only)
+    will_unit: str = "dòng"                    # what willDelete counts
 
 
 def _snapshots(_db=None):
@@ -110,8 +110,8 @@ def _s(attr: str, fallback: int) -> Callable[[], int]:
 SPECS: Tuple[Spec, ...] = (
     Spec("snapshots", "Lịch sử kiểm kê vCenter / Proxmox / Nutanix", GROUPS[0], "tháng", _s("snapshot_retention_months", 6), 1, 120,
          _snapshots, note="Luôn giữ lần đọc tốt mới nhất của mỗi nguồn.", job="retention", counter="snapshot_runs",
-         keep=_keep_newest_runs),
-    Spec("metrics_raw", "Số đo thô (chuỗi thời gian)", GROUPS[0], "ngày", _s("metrics_raw_days", 7), 1, 90, _metric_raw,
+         keep=_keep_newest_runs, will_unit="lần đọc (kèm dòng VM / host)"),
+    Spec("metrics_raw", "Số đo thô (chuỗi thời gian)", GROUPS[0], "ngày", _s("metrics_raw_days", 7), 2, 90, _metric_raw,
          job="metrics", counter="purgedRaw"),
     Spec("metrics_hourly", "Số đo gộp theo giờ", GROUPS[0], "ngày", _s("metrics_hourly_days", 90), 7, 730, _rollup("hour"),
          job="metrics", counter="purgedHour"),
@@ -186,18 +186,29 @@ def _limit_time(db: Session) -> None:
         db.execute(text(f"SET LOCAL statement_timeout = {STATEMENT_TIMEOUT_MS}"))
 
 
+def _estimate(db: Session, model) -> Optional[int]:
+    """PostgreSQL planner row count (no table scan); None when unknown (never analyzed) or not PostgreSQL."""
+    if db.get_bind().dialect.name != "postgresql":
+        return None
+    n = db.execute(text("SELECT reltuples::bigint FROM pg_class WHERE relname = :t AND relkind = 'r'"), {"t": model.__tablename__}).scalar()
+    return int(n) if n is not None and n >= 0 else None
+
+
 def scan(db: Session, spec: Spec, value: int, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
-    """rows / oldest / willDelete for one kind with `value` — one aggregate query per table, no rows loaded."""
-    cut = cutoff(spec, value, now)
+    """rows / oldest / willDelete for one kind with `value`. willDelete counts only `col < cutoff` (index range);
+    value ≤ 0 (purge turned off by the environment) deletes nothing. Raises on statement timeout."""
+    _limit_time(db)
+    disabled = value <= 0
+    cut = None if disabled else cutoff(spec, value, now)
     rows, will, oldest = 0, 0, None
     for model, col, filters in spec.targets(db):
-        expired = and_(col < cut, *(spec.keep(db) if spec.keep else ()))
-        n, mn, old = (db.query(func.count(model.id), func.min(col), func.coalesce(func.sum(case((expired, 1), else_=0)), 0))
-                      .filter(*filters).one())
-        rows += n or 0
-        will += int(old or 0)
+        est = None if filters else _estimate(db, model)
+        rows += est if est is not None else db.query(func.count(model.id)).filter(*filters).scalar() or 0
+        mn = db.query(func.min(col)).filter(*filters).scalar()
         oldest = mn if oldest is None or (mn is not None and mn < oldest) else oldest
-    return {"rows": rows, "oldest": oldest, "willDelete": will}
+        if not disabled:
+            will += db.query(func.count(model.id)).filter(col < cut, *filters, *(spec.keep(db) if spec.keep else ())).scalar() or 0
+    return {"rows": rows, "oldest": oldest, "willDelete": will, "disabled": disabled}
 
 
 def _sizes(db: Session) -> Dict[str, int]:
@@ -247,10 +258,9 @@ def report(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     for s in SPECS:
         item = {"key": s.key, "label": s.label, "group": s.group, "unit": s.unit, "value": vals[s.key], "default": s.default(),
                 "min": s.min, "max": s.max, "custom": s.key in ov, "isoNote": ISO_NOTE if s.iso else None, "note": s.note or None,
-                "rows": None, "oldest": None, "willDelete": None,
+                "rows": None, "oldest": None, "willDelete": None, "disabled": vals[s.key] <= 0, "willUnit": s.will_unit,
                 "sizeBytes": sum(sizes.get(t, 0) for t in _tables(s, db)) if sizes else None}
         try:
-            _limit_time(db)
             st = scan(db, s, vals[s.key], now)
             item.update(rows=st["rows"], oldest=st["oldest"].replace(microsecond=0).isoformat() + "Z" if st["oldest"] else None,
                         willDelete=st["willDelete"])
@@ -284,9 +294,6 @@ def validate(updates: Dict[str, Any]) -> Dict[str, int]:
 
 
 # ------------------------------------------------------------------ purge now
-_manual_lock = threading.Lock()
-
-
 def purge_simple(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:
     """Kinds that have no purge of their own at poll time: AI runs and the report archive (chunked)."""
     from .models import AiRun, ReportArchive
@@ -302,17 +309,12 @@ def run_now() -> Optional[Dict[str, Any]]:
     from .collectors import retention
     from .database import SessionLocal
     from .leader import db_source_lock
-    if not _manual_lock.acquire(blocking=False):
-        return None
-    try:
-        with db_source_lock("job", "retention") as mine, SessionLocal() as db:
-            if not mine:
-                return None
-            counts: Dict[str, Any] = dict(retention.purge_all(db))
-            counts.update(purge_simple(db))
-            counts.update({k: v for k, v in metrics.rollup(db).items() if k.startswith("purged")})
-            db.commit()
+    with db_source_lock("job", "retention") as mine, SessionLocal() as db:
+        if not mine:
+            return None
+        counts: Dict[str, Any] = dict(retention.purge_all(db))
+        counts.update(purge_simple(db))
+        counts.update(metrics.purge_metrics(db))
+        db.commit()
         observability.purge_old()
-        return counts
-    finally:
-        _manual_lock.release()
+    return counts

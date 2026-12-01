@@ -142,3 +142,51 @@ def test_run_now_background(db, client):
     assert st["done"] and st["run"]["status"] == "ok"
     db.expire_all()
     assert db.query(HwAlert).count() == 0
+
+
+def test_series_falls_back_to_hourly_when_raw_does_not_reach_back(db):
+    rp.set_value(db, "metrics_raw", 30)                     # raised from 7: raw only holds the last 5 days
+    db.commit()
+    metrics.record(db, "ds", [("e", "m", 1.0)], NOW - dt.timedelta(days=5))
+    for d in range(2, 20):
+        db.add(MetricRollup(kind="ds", entity="e", metric="m", period="hour", start=(NOW - dt.timedelta(days=d)).replace(minute=0, second=0, microsecond=0),
+                            count=1, sum=7.0, min=7, max=7, last=7))
+    db.commit()
+    pts = metrics.series(db, "ds", ["e"], "m", NOW - dt.timedelta(days=20), NOW)["e"]
+    assert pts[0][1] == 7.0 and (NOW - pts[0][0]).days == 19 and len(pts) == 18     # hourly buckets of days 19..2
+
+
+def test_raw_retention_floor_keeps_yesterdays_daily_bucket(db):
+    now = dt.datetime(2026, 12, 1, 12, 30)
+    for h in range(24):
+        metrics.record(db, "ds", [("e", "m", 50.0)], dt.datetime(2026, 11, 30, h, 0))
+    db.commit()
+    metrics.rollup(db, now)
+    db.add(AppSetting(key="retention.metrics_raw", value="1"))      # old env value below the new minimum
+    db.commit()
+    metrics.rollup(db, now + dt.timedelta(minutes=10))
+    db.commit()
+    day = db.query(MetricRollup).filter_by(period="day", start=dt.datetime(2026, 11, 30)).one()
+    assert (day.count, day.sum / day.count) == (24, 50.0)
+
+
+def test_scan_counts_only_expired_rows_and_disabled(db):
+    for d in (1, 3, 40, 50):
+        db.add(AppLog(at=NOW - dt.timedelta(days=d), level="WARNING", logger="x", message="m", fingerprint="f"))
+    db.commit()
+    spec = rp.BY_KEY["app_logs"]
+    st = rp.scan(db, spec, 30, NOW)
+    assert (st["rows"], st["willDelete"], st["disabled"]) == (4, 2, False)
+    off = rp.scan(db, spec, 0, NOW)
+    assert (off["rows"], off["willDelete"], off["disabled"]) == (4, 0, True)
+
+
+def test_put_counting_timeout_asks_for_confirm(db, client, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("statement timeout")
+    monkeypatch.setattr(rp, "scan", boom)
+    r = client.put("/api/admin/retention", json={"values": {"app_logs": 7}})
+    assert r.status_code == 409 and "không đếm được" in r.json()["detail"]
+    assert client.put("/api/admin/retention", json={"values": {"app_logs": 7}, "confirm": True}).status_code == 200
+    p = client.get("/api/admin/retention/preview", params={"key": "app_logs", "value": 5}).json()
+    assert p["willDelete"] is None and p["note"]

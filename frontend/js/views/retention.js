@@ -18,6 +18,8 @@ async function renderRetentionSettings() {
   retRender();
 }
 
+const retWill = (it, n) => n === null || n === undefined ? UI_DASH : `${uiNumber(n)}${it.willUnit && it.willUnit !== 'dòng' ? `<span class="muted-sub">${esc(it.willUnit)}</span>` : ''}`;
+
 function retRowHtml(it) {
   const last = it.lastPurgeAt ? `${esc(uiDateTime(it.lastPurgeAt, 'short'))}${it.lastPurgeCount ? `<span class="muted-sub">xoá ${uiNumber(it.lastPurgeCount)} dòng</span>` : ''}` : UI_DASH;
   return `<tr data-ret="${esc(it.key)}">
@@ -26,7 +28,7 @@ function retRowHtml(it) {
     <td>${esc(it.oldest ? uiDateTime(it.oldest, 'date') : UI_DASH)}</td>
     <td class="num"><input id="ret-${esc(it.key)}" class="ret-num" aria-label="Giữ ${esc(it.label)} (${esc(it.unit)})" type="number" inputmode="numeric" min="${it.min}" max="${it.max}" step="1" value="${it.value}" data-ret-input
         title="${it.min} – ${it.max} ${esc(it.unit)}${it.custom ? '' : ` · mặc định ${it.default}`}"> <span class="ret-unit">${esc(it.unit)}</span></td>
-    <td class="num" data-ret-will>${uiNumber(it.willDelete)}</td><td>${last}</td></tr>`;
+    <td class="num" data-ret-will>${it.disabled ? 'Không dọn' : retWill(it, it.willDelete)}</td><td>${last}</td></tr>`;
 }
 
 function retRender() {
@@ -60,8 +62,10 @@ function retChanged(input) {
     const bad = input.value === '' || !Number.isInteger(v) || v < it.min || v > it.max;
     input.setAttribute('aria-invalid', String(bad));
     if (bad) { will.textContent = `Từ ${uiNumber(it.min)} đến ${uiNumber(it.max)} ${it.unit}`; return; }
-    try { will.textContent = uiNumber((await apiRequest(`/admin/retention/preview?key=${encodeURIComponent(it.key)}&value=${v}`)).willDelete); }
-    catch (err) { will.textContent = err.message; }
+    try {
+      const r = await apiRequest(`/admin/retention/preview?key=${encodeURIComponent(it.key)}&value=${v}`);
+      if (r.willDelete === null) will.textContent = r.note; else will.innerHTML = retWill(it, r.willDelete);
+    } catch (err) { will.textContent = err.message; }
   }, 400);
 }
 

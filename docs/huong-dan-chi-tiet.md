@@ -2870,6 +2870,13 @@ mọi lượt tải lên / xuống đi qua app (kiểm quyền, kiểm sha256). 
    PVC `ico-files-rwx` giữ nguyên tới pha 4 của kế hoạch (chuyển dữ liệu cũ), không xoá sớm.
 
 Docker Compose: đặt `RUSTFS_ROOT_*`, `S3_*`, `BLOB_BACKEND=s3` trong `.env`, chạy `docker compose --profile s3 up -d` (service `rustfs` + `rustfs-init`).
+Khoá (root và `S3_*`) chỉ dùng chữ + số `[A-Za-z0-9]` vì `rc` nhận khoá qua URL; `rustfs-init` dừng nếu thiếu khoá. `BLOB_BACKEND=s3` mà thiếu `S3_ENDPOINT` / `S3_ACCESS_KEY` /
+`S3_SECRET_KEY` thì app từ chối khởi động. Job init luôn ghi đè policy và đặt lại secret của user, nên đổi khoá rồi chạy lại init là khoá mới có hiệu lực.
+Policy của user ICO chỉ gồm `GetObject`, `PutObject`, `DeleteObject`, `ListBucket`, `GetBucketLocation` trên hai bucket.
+
+**Chạy thử trước khi bật `08-rustfs.yaml`.** Chạy thử compose profile s3: init → tải lên → tải về → xoá → chạy lại init sau khi đổi khoá
+(rồi tải lên lại bằng khoá mới, khoá cũ phải bị từ chối). Cú pháp `rc` chưa kiểm trên RustFS thật; chỉ apply manifest k8s khi chuỗi này chạy sạch.
+Khi kho lỗi, tải / đọc file trả 503 "Kho file đang lỗi, thử lại sau"; 404 chỉ khi object thật sự không có; sha256 lệch cũng báo 503 (log `blob sha256 mismatch`).
 
 **Mạng và TLS.** Service `ico-rustfs` là ClusterIP, không có NodePort / Ingress, console (9001) tắt. NetworkPolicy chỉ cho pod `ico-app`,
 `ico-worker` và Job init vào cổng 9000; chỉ có tác dụng khi CNI thực thi NetworkPolicy (Canal / Calico). Mặc định dùng HTTP trong cụm. Muốn TLS:
@@ -3107,12 +3114,13 @@ hộp xác nhận (“không khôi phục được”). Nút **Dọn ngay** ch�
 (`retention.update`, `retention.run`).
 
 **Biến môi trường chỉ là giá trị mặc định** (ví dụ `SNAPSHOT_RETENTION_MONTHS`, `METRICS_RAW_DAYS`); giá trị đặt trên giao diện (bảng
-`app_settings`, khoá `retention.<loại>`) thắng. Xoá giá trị đặt tay không có nút riêng: đặt lại đúng giá trị mặc định.
+`app_settings`, khoá `retention.<loại>`) thắng. Xoá giá trị đặt tay không có nút riêng: đặt lại đúng giá trị mặc định. Đổi thời gian lưu trữ sau khi rollout xong (khi pod cũ và mới còn chạy song song, pod cũ vẫn dọn theo giá trị cũ).
+Giá trị ≤ 0 đặt bằng biến môi trường nghĩa là tắt dọn (trang hiện “Không dọn”). Số đo thô tối thiểu 2 ngày; biểu đồ tự chọn tầng số đo mịn nhất mà dữ liệu thật phủ được cửa sổ.
 
 | Nhóm | Loại dữ liệu | Mặc định | Tối thiểu – tối đa |
 |---|---|---|---|
 | Kiểm kê & hiệu năng | Lịch sử kiểm kê vCenter / Proxmox / Nutanix (luôn giữ lần đọc tốt mới nhất mỗi nguồn) | 6 tháng | 1 – 120 tháng |
-| | Số đo thô | 7 ngày | 1 – 90 ngày |
+| | Số đo thô | 7 ngày | 2 – 90 ngày |
 | | Số đo gộp theo giờ | 90 ngày | 7 – 730 ngày |
 | | Số đo gộp theo ngày | 1.095 ngày | 90 – 3.650 ngày |
 | | Cảnh báo phần cứng Dell OME | 13 tháng | 1 – 120 tháng |

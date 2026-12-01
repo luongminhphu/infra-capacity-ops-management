@@ -6,7 +6,7 @@ import logging
 import os
 import re
 import threading
-from typing import Dict
+from typing import Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel
@@ -44,8 +44,12 @@ def preview(key: str = Query(...), value: int = Query(...), user: User = Depends
         rp.validate({key: value})
     except ValueError as exc:
         raise HTTPException(422, str(exc))
-    rp._limit_time(db)
-    return {"key": key, "value": value, "willDelete": rp.scan(db, rp.BY_KEY[key], value)["willDelete"]}
+    try:
+        return {"key": key, "value": value, "willDelete": rp.scan(db, rp.BY_KEY[key], value)["willDelete"]}
+    except Exception:  # noqa: BLE001 — statement timeout on a huge table
+        db.rollback()
+        logger.warning("Retention preview of %s timed out", key, exc_info=True)
+        return {"key": key, "value": value, "willDelete": None, "note": "Bảng quá lớn, chưa đếm được số dòng sẽ xoá."}
 
 
 @router.put("")
@@ -56,11 +60,20 @@ def update_retention(payload: RetentionUpdate, request: Request, user: User = De
         raise HTTPException(422, str(exc))
     cur = rp.values(db)
     changed = {k: v for k, v in new.items() if v != cur[k]}
-    rp._limit_time(db)
-    will = {k: n for k, n in ((k, rp.scan(db, rp.BY_KEY[k], v)["willDelete"]) for k, v in changed.items()) if n > 0}
+    will: Dict[str, Optional[int]] = {}      # None = could not count (timeout) → treated as "deletes rows"
+    for k, v in changed.items():
+        try:
+            n = rp.scan(db, rp.BY_KEY[k], v)["willDelete"]
+        except Exception:  # noqa: BLE001 — statement timeout on a huge table
+            db.rollback()
+            logger.warning("Retention: counting %s timed out", k, exc_info=True)
+            n = None
+        if n is None or n > 0:
+            will[k] = n
     if will and not payload.confirm:
         raise HTTPException(409, "Thay đổi sẽ xoá dữ liệu không khôi phục được: " + "; ".join(
-            f"{rp.BY_KEY[k].label} {n:,} dòng".replace(",", ".") for k, n in will.items()) + ". Xác nhận để tiếp tục.")
+            f"{rp.BY_KEY[k].label} " + ("không đếm được số dòng" if n is None else f"{n:,} {rp.BY_KEY[k].will_unit}".replace(",", "."))
+            for k, n in will.items()) + ". Xác nhận để tiếp tục.")
     for k, v in changed.items():
         rp.set_value(db, k, v)
     if changed:
