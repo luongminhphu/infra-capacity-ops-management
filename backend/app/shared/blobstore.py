@@ -3,7 +3,7 @@
 * `fs` keeps the pre-S3 layout for the files bucket (`<root>/<key[:2]>/<key>`) so existing files are read in place;
   other buckets are sub-directories `<root>/<bucket>/<key>`.
 * `s3` talks to any S3-compatible service (SeaweedFS, Ceph RGW, ...) through boto3.
-* `memory` is for tests.
+* `memory` is for tests only: the BLOB_BACKEND setting accepts fs | s3.
 Errors never carry the endpoint, bucket or key (rule 7): callers log `safe_error(exc)`.
 """
 import os

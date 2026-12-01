@@ -244,7 +244,7 @@ class Settings(BaseSettings):
     spend_max_upload_mb: int = Field(default=20)
     # Object storage for uploaded files: fs (volume above, default — demo / tests need no S3), s3 (any S3-compatible
     # service) or memory (tests). Credentials come from a Secret, never in the ConfigMap or logs.
-    blob_backend: str = Field(default="fs", pattern="^(fs|s3|memory)$")
+    blob_backend: str = Field(default="fs", pattern="^(fs|s3)$")  # memory: tests only, set in code
     s3_endpoint: str = Field(default="")
     s3_access_key: str = Field(default="", repr=False)
     s3_secret_key: str = Field(default="", repr=False)
