@@ -267,7 +267,7 @@ def _nas(wb, off: Dict[str, Any], subtitle: str) -> None:
     if off["coverageWarn"]:
         ws.cell(row=row + 1, column=1, value=f"Số liệu chưa đủ tin cậy: catalog chỉ gắn được {vn_num(off['coveragePct'], 1)}% dung lượng còn hạn với disk pool "
                                               f"(dưới {vn_num(off['minCoveragePct'], 0)}%).").font = _font(9, True, CRIT)
-    ratio = lambda lo, hi: f"{vn_num(lo, 1)}:1" if lo == hi else f"{vn_num(lo, 1)}–{vn_num(hi, 1)}:1" if lo is not None and hi is not None else None    # noqa: E731
+    ratio = lambda lo, hi: None if lo is None or hi is None else f"{vn_num(lo, 1)}:1" if lo == hi else f"{vn_num(lo, 1)}–{vn_num(hi, 1)}:1"    # noqa: E731
     pct = lambda v: v / 100.0 if v is not None else None                                       # noqa: E731
     row = _section(ws, row + 3, "Policy theo dữ liệu còn hạn", 11)
     rows = [[p["nbuKey"], p["name"], "Có" if p["selected"] else "", p["images"], p["logicTB"], p["afterLowTB"], p["afterHighTB"],

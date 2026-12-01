@@ -30,11 +30,18 @@ def _ba(before: float, low: float, high: float) -> Dict[str, Any]:
             "dedupRatioLow": _r(before / high) if high else None, "dedupRatioHigh": _r(before / low) if low else None}
 
 
-def _live_pools(units_json: Optional[str], nbu_key: str, unit_pool: Dict[Tuple[str, str], str], now: dt.datetime):
-    """(pool -> latest expiry or None = never, any live copy) of one image: one entry per pool however many copies it has there."""
+def _tail(rest: Iterable[Any]) -> Tuple[Optional[dt.datetime], Optional[dt.datetime]]:
+    """(backupTime, image expires_at) from the optional trailing fields of an image tuple."""
+    return (list(rest) + [None, None])[:2]
+
+
+def _live_pools(units_json: Optional[str], nbu_key: str, unit_pool: Dict[Tuple[str, str], str], now: dt.datetime, expires: Optional[dt.datetime] = None):
+    """(pool -> latest expiry or None = never, any live copy) of one image: one entry per pool however many copies it has there.
+    An image with no copy listed (NetBackup gave no storage unit) is live while its own expires_at is open; it sits on no pool."""
     out: Dict[str, Optional[dt.datetime]] = {}
-    live = False
-    for unit, exp in json.loads(units_json or "[]"):
+    copies = json.loads(units_json or "[]")
+    live = not copies and (expires is None or expires > now)
+    for unit, exp in copies:
         e = dt.datetime.fromisoformat(exp.rstrip("Z")) if exp else None
         if e is not None and e < now:
             continue
@@ -47,14 +54,15 @@ def _live_pools(units_json: Optional[str], nbu_key: str, unit_pool: Dict[Tuple[s
 
 
 def catalog_growth(images: Iterable[tuple], unit_pool: Dict[Tuple[str, str], str], now: dt.datetime) -> Dict[Tuple[str, str], Tuple[float, float]]:
-    """{(nbuKey, pool): (logic TB alive, logic TB written in the last 30 days)} from images = (nbuKey, policy, kbytes, units JSON, backupTime).
+    """{(nbuKey, pool): (logic TB alive, logic TB written in the last 30 days)} from images = (nbuKey, policy, kbytes, units JSON, backupTime, expires_at).
     shortcut: the catalog only keeps live images, so images written and already expired within 30 days are not counted (rate a little low)."""
     since = now - dt.timedelta(days=30)
     out: Dict[Tuple[str, str], List[float]] = defaultdict(lambda: [0.0, 0.0])
-    for key, _policy, kb, units_json, written in images:
+    for key, _policy, kb, units_json, *rest in images:
+        written, expires = _tail(rest)
         if not kb:
             continue
-        for pool in _live_pools(units_json, key, unit_pool, now)[0]:
+        for pool in _live_pools(units_json, key, unit_pool, now, expires)[0]:
             o = out[(key, pool)]
             o[0] += kb / TB
             if written and written >= since:
@@ -65,8 +73,9 @@ def catalog_growth(images: Iterable[tuple], unit_pool: Dict[Tuple[str, str], str
 def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str], images: Iterable[tuple],
              selected: Set[Tuple[str, str]], th: analysis.BackupThresholds, now: dt.datetime, pools_selected: Optional[Set[Tuple[str, str]]] = None,
              nas_capacity_tb: Optional[float] = None, nas_ratio: float = 1.0, start: Optional[dt.datetime] = None,
-             growth_pct_year: Optional[float] = None) -> Dict[str, Any]:
-    """pools = `analysis.storage_table` rows; unit_pool = {(nbuKey, unit): pool}; images = (nbuKey, policy, kbytes, storage_units JSON, ...);
+             growth_pct_year: Optional[float] = None, known_policies: Iterable[Tuple[str, str]] = ()) -> Dict[str, Any]:
+    """pools = `analysis.storage_table` rows; unit_pool = {(nbuKey, unit): pool}; images = (nbuKey, policy, kbytes, storage_units JSON, backupTime, expires_at);
+    known_policies = {(nbuKey, policy)} read from NetBackup: listed even with no image in the catalog;
     selected = {(nbuKey, policy)}; pools_selected = {(nbuKey, pool)} the pools the policies move away from (None = every pool they are on).
     nas_ratio = dedup / compression of the NAS (x:1); start = day the backups switch (releases are counted from it); growth_pct_year = data growth
     typed by hand (percent / year, replaces the trend)."""
@@ -80,8 +89,13 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
     den: Dict[str, float] = defaultdict(float)
     num: Dict[str, float] = defaultdict(float)
     nas_logic = 0.0
-    for key, policy, kb, units_json, *_ in images:
-        by_pool, live = _live_pools(units_json, key, unit_pool, now)
+    n_img = n_units = n_live = n_pooled = 0
+    for key, policy, kb, units_json, *rest in images:
+        by_pool, live = _live_pools(units_json, key, unit_pool, now, _tail(rest)[1])
+        n_img += 1
+        n_units += json.loads(units_json or "[]") != []
+        n_live += live
+        n_pooled += bool(by_pool)
         if not live or not kb:
             continue
         logic = kb / TB
@@ -103,6 +117,9 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
             if pool in moved:
                 sel_pool[(key, pool)] += logic
                 rel[(key, pool)].append((exp, logic))
+
+    for key, name in known_policies:                                  # no live image: listed, but its size cannot be computed
+        pol.setdefault((key, name), {"images": 0, "logic": 0.0, "pools": defaultdict(float)})
 
     info = {}
     for row in pools:
@@ -212,8 +229,11 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
             if pk in info and info[pk][1] is not None:
                 a, b = phys(pk, lg)
                 lo, hi, pooled = lo + a, hi + b, pooled + lg
-        policies.append({"key": f"{key}|{name}", "nbuKey": key, "name": name, "images": p["images"], "logicTB": _r(p["logic"]),
-                         "selected": (key, name) in selected, **_ba(pooled, lo, hi)})
+        item = {"key": f"{key}|{name}", "nbuKey": key, "name": name, "images": p["images"], "logicTB": _r(p["logic"]),
+                "selected": (key, name) in selected, **_ba(pooled, lo, hi)}
+        if not p["images"]:
+            item.update(logicTB=None, beforeTB=None, afterLowTB=None, afterHighTB=None, noCatalog=True)
+        policies.append(item)
     chosen = any(p["selected"] for p in policies)
     cov = sum(num.values()) / sum(den.values()) * 100 if sum(den.values()) else None
     return {
@@ -223,5 +243,6 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
         "neverLogicTB": _r(sums["never"]), "nas": nas if chosen else None,
         "inputs": {"policies": [p["key"] for p in policies if p["selected"]], "pools": sorted(f"{k}|{n}" for k, n in pools_selected) if pools_selected else [],
                    "nasCapacityTB": nas_capacity_tb, "nasRatio": nas_ratio, "start": start.date().isoformat(), "growthPctYear": growth_pct_year},
+        "catalog": {"images": n_img, "withUnits": n_units, "live": n_live, "livePooled": n_pooled, "unitsKnown": n_units > 0, "poolsKnown": bool(unit_pool)},
         "coveragePct": _r(cov, 1), "coverageWarn": cov is not None and cov < MIN_COVERAGE_PCT, "minCoveragePct": MIN_COVERAGE_PCT,
     }

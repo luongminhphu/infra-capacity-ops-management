@@ -183,3 +183,22 @@ def test_demo_api_and_owner_scope():
         with pdfplumber.open(io.BytesIO(c.get("/api/backup/report/pdf", params={**sc, "view": "technical"}).content)) as pdf:
             assert "Giả định đầu vào" in " ".join(pg.extract_text() or "" for pg in pdf.pages)
         assert c.get("/api/backup/report/xlsx", params={**sc, "nasRatio": "99"}).status_code == 422
+
+
+def test_images_without_copies_stay_live_by_expiry_and_policy_without_image_is_listed():
+    """NetBackup gave no storage unit ("[]"): live by the image's own expires_at, on no pool; a policy with no image is listed with no size."""
+    soon, past = NOW + dt.timedelta(days=30), NOW - dt.timedelta(days=1)
+    images = [("nbu", "A", 10 * KB, "[]", NOW, soon), ("nbu", "A", 5 * KB, "[]", NOW, None), ("nbu", "B", 7 * KB, "[]", NOW, past),
+              ("nbu", "C", 4 * KB, json.dumps([["stu-a1", None]]), NOW, None)]
+    r = off.simulate([pool("poolA", "AdvancedDisk", 100, 50)], UNITS, images, {("nbu", "A"), ("nbu", "Z")}, TH, NOW, known_policies=[("nbu", "Z"), ("nbu", "A")])
+    pols = {p["name"]: p for p in r["policies"]}
+    assert pols["A"]["logicTB"] == 15 and pols["A"]["images"] == 2 and "B" not in pols       # expired image dropped; A has logic but no pool
+    assert pols["A"]["afterLowTB"] == 0 and pols["A"]["beforeTB"] == 0
+    assert pols["Z"]["logicTB"] is None and pols["Z"]["noCatalog"] and pols["Z"]["selected"] and pols["Z"]["afterHighTB"] is None
+    assert r["coveragePct"] == 21.1 and r["coverageWarn"]                 # 4 of 19 live TB sit on a known pool
+    assert r["catalog"] == {"images": 4, "withUnits": 1, "live": 3, "livePooled": 1, "unitsKnown": True, "poolsKnown": True}
+    assert r["total"] is not None                                                              # a chosen policy: scenario exists, sizes are 0
+
+
+def test_catalog_growth_counts_no_copy_image_on_no_pool():
+    assert off.catalog_growth([("nbu", "A", KB, "[]", NOW, None)], UNITS, NOW) == {}

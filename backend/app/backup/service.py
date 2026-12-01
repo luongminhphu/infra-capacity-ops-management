@@ -124,8 +124,8 @@ def _catalog(db: Session, keys: List[str]):
     from ..outage.models import OutageStorageUnit
     unit_pool = {(r.nbu_key, r.name): r.disk_pool for r in db.query(OutageStorageUnit).filter(
         OutageStorageUnit.nbu_key.in_(keys), OutageStorageUnit.disk_pool.isnot(None))}
-    images = db.query(BackupImage.nbu_key, BackupImage.policy, BackupImage.kbytes, BackupImage.storage_units, BackupImage.backup_time).filter(
-        BackupImage.nbu_key.in_(keys), BackupImage.storage_units.isnot(None)).all()
+    images = db.query(BackupImage.nbu_key, BackupImage.policy, BackupImage.kbytes, BackupImage.storage_units, BackupImage.backup_time,
+                          BackupImage.expires_at).filter(BackupImage.nbu_key.in_(keys)).all()      # NULL units (not read yet) count as no copy listed
     db.info["bk_catalog"][tuple(keys)] = unit_pool, images
     return unit_pool, images
 
@@ -170,4 +170,10 @@ def offload(db: Session, server: Optional[str], policies: List[str], now: Option
             if not got & known:
                 raise ValueError(f"Disk pool “{p}” không thuộc máy chủ backup đã chọn")
             chosen |= got & known
-    return off.simulate(pool_rows, unit_pool, images, selected, th, now, pools_selected=chosen, **scenario)
+    known = {(p["nbuKey"], p["name"]) for p in analysis.latest_policies(db, keys)}
+    out = off.simulate(pool_rows, unit_pool, images, selected, th, now, pools_selected=chosen, known_policies=known, **scenario)
+    from sqlalchemy import func
+    from ..dr.models import BackupImage
+    from ..timeutil import to_iso_utc
+    out["catalog"]["readAt"] = to_iso_utc(db.query(func.max(BackupImage.captured_at)).filter(BackupImage.nbu_key.in_(keys)).scalar())
+    return out
