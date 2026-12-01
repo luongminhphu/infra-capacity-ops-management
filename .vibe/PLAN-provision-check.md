@@ -9,3 +9,20 @@
 `itsm/link.py` (link_vms, vm_requests, WINDOW_AFTER), `correlation/` (quy tắc + Inbox xcheck — cân nhắc làm quy tắc X07…), `vm_ip.attach`, `dr/` backup_image_state,
 `endpoint` ep_vm_match, `owners` system_members, `ipam`.
 # Việc tiếp: Gate 1 (Fable) khi tới lượt.
+
+# Thiết kế (đề xuất — Gate 1, 01/12/2026)
+- D1 Module `backend/app/itsm/fulfil.py`: `check(line, vm, ctx) -> points` THUẦN + `report(db, filters)` = một nguồn số cho tab, PDF, Excel, khối thẻ VM, quy tắc X07.
+  Đầu vào theo lô (không N+1): phiếu `new_vm` + dòng (`itsm_request_line`), liên kết strong `itsm_request_ci` → CI VM, snapshot VM mới nhất (vCPU / RAM / disk / HĐH),
+  IP (`vm_ip.attach` + `net_iface`), `ipam_network` (subnet), `ip_binding` (IP trùng), backup (`backup_image_state` / `dr` theo `nbu_client_key`), Sophos (`ep_vm_match`),
+  `system_members`.
+- D2 Điểm kiểm mỗi dòng (mỗi điểm: ok / lệch / thiếu dữ liệu / không áp dụng — phiếu không ghi thì "không áp dụng"):
+  tài nguyên: vCPU, RAM bằng đúng; disk lệch ≤ 10 % (tổng disk provisioned); IP: IP phiếu ∈ IP thật của VM, IP thuộc subnet phiếu / IPAM, IP không gán cho máy khác;
+  HĐH: so `norm_text` (họ HĐH: windows / rhel / ubuntu… qua `os_classify` nếu có); backup: phiếu yêu cầu → VM có bản backup khôi phục được trong N = 7 ngày sau khi VM xuất hiện;
+  giám sát: phiếu yêu cầu → có Sophos agent (nguồn duy nhất đang có — câu hỏi Gate 1); owner: VM thuộc hệ thống của phiếu (`itsm_request.system_id`).
+- D3 Trạng thái phiếu: Đang xử lý (chưa resolved) · Đạt · Lệch (≥ 1 điểm lệch) · Chưa thấy VM (resolved + 14 ngày, không có liên kết strong) · Thiếu dữ liệu.
+- D4 Inbox / sự kiện: quy tắc đối soát `X07` trong `correlation/rules.py` đọc kết quả `fulfil` (Ctx nạp một lần) → finding mỗi phiếu lệch / chưa thấy VM; có cài đặt ngưỡng, bỏ qua, Inbox `xcheck`, sự kiện như các quy tắc khác. Không tạo nguồn Inbox mới.
+- D5 Giao diện: tab "Đối soát cấp mới" trong Quy hoạch → Nhu cầu hạ tầng (`itsm.js`, `routes.js`): bảng phiếu (mã SDP + liên kết, dự án, VM + IP — quy tắc 9, các điểm dạng glyph + nhãn, trạng thái `uiPill`), lọc trạng thái / tháng; khối trên thẻ VM (mở rộng `vm_requests`).
+- D6 Báo cáo: `report_provision.py` (PDF) + `excel_provision.py`, `/api/itsm/provision[.pdf|.xlsx]` (`get_current_user` + feature itsm), `exports.py` + Trung tâm báo cáo nhóm Quy hoạch & Sizing (quy tắc 10).
+- D7 Không đổi schema (tính khi đọc; X07 dùng bảng finding sẵn có). Test số liệu cụ thể cho `check` (quy tắc 11).
+# Task dự kiến
+V-01 `fulfil.py` + test · V-02 X07 + API + PDF / Excel + exports · V-03 giao diện tab + thẻ VM + docs.
