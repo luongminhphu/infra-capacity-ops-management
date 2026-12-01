@@ -7,6 +7,23 @@ lý do không khớp từng endpoint, admin ghép tay, finding P06 (khớp nhi�
 - Sửa lỗi gốc nếu job `cmdb` đang lỗi trên prod (chưa có dữ liệu; nếu có sẽ PR riêng). - Ghép máy trạm với tài sản người dùng.
 - Đổi cách đếm `vmsProtected` khi 1 VM có 2 agent.
 
+# Sau Gate 1 (CHALLENGES-endpoint-match.md) — các quyết định dưới đây THAY các D tương ứng phía dưới
+- G1 (F1) Thêm E-00: trang tự chẩn đoán — không có quyền vào prod nên ICO phải tự nói lý do: lần chạy gần nhất của job `cmdb` / `xcheck`
+  (job_runs: trạng thái, giờ, lỗi), P01 đang tạm dừng vì nguồn nào không ok, số endpoint có MAC / IP, số VM có NIC (guest.net).
+- G2 (F2) `is_noise_mac`: multicast, toàn 0, VRRP 00:00:5e:00:01/02, tiền tố docker 02:42 — KHÔNG dùng bit LAA (KVM 52:54:00 là MAC thật).
+- G3 (F3, F4, F10) Điểm: MAC 100, FQDN 60, tên ngắn 40, IP vCenter 30/IP (tối đa 60), IPAM 20 chỉ khi IP IPAM = IP vCenter của chính VM đó.
+  Nhận chỉ khi có tín hiệu MAC hoặc tên (IP / IPAM chỉ cộng). Nhận khi: (a) điểm cao nhất ≥ 60 và hơn thứ hai ≥ 30, hoặc (b) tên ngắn khớp đúng một
+  VM trên toàn kho và không ứng viên nào khác → confidence medium. Trước khi so: nếu có ứng viên bật thì loại ứng viên tắt / template. Endpoint stale
+  (> STALE_DAYS) không ghép chỉ bằng IP và không sinh P07.
+- G4 (F5) Lọc theo dữ liệu (IP / MAC trên > 1 VM bật, hoặc trên > 1 endpoint) CHỈ trong `match()`. I01 chỉ lọc tĩnh (CIDR cấu hình + MAC nhiễu) lúc đọc ở
+  `ip_rows`, không lọc lúc lưu net_iface.
+- G5 (F6, F8) `ep_vm_match` là nguồn duy nhất endpoint → CI (service.report, `Ctx.endpoint_ci`, độ phủ); ghi trong `build_all` sau upsert CI,
+  xoá + chèn một commit. `attrs.sophos` chỉ cho thẻ VM: chọn endpoint `lastSeen` mới nhất, tất định (sort). VM có 2 agent: `vmsProtected` đếm VM
+  phân biệt; endpoint thứ hai state matched cùng VM, ghi "trùng agent trên cùng VM". Endpoint chưa có dòng → state `pending` + giờ tính gần nhất.
+- G6 (F7) Luôn ghép trước; `workstation` chỉ là nhãn khi type computer và 0 ứng viên.
+- G7 (F9) Ghim phủ lúc đọc ở service.report (hiện ngay), builder cũng áp; ghim mồ côi (endpoint không còn) liệt kê để xoá; PDF / Excel / ISO A.8.7 có cột
+  "Cách ghép" (tự động: MAC · tên … / ghép tay bởi X).
+
 # Ràng buộc & quyết định
 - D1 Tái dùng correlation / cmdb: hàm thuần `endpoint/match.py::match(...)` gọi từ `cmdb/builder._endpoint`; `attrs.sophos` giữ khoá cũ, thêm
   `matchedBy` (list), `confidence` (high / medium), `score`.
@@ -41,7 +58,9 @@ lý do không khớp từng endpoint, admin ghép tay, finding P06 (khớp nhi�
 # Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
+| E-00 | Tự chẩn đoán đối soát trên trang endpoint (job cmdb / xcheck, P01 tạm dừng, số MAC / IP / NIC) + test | — | Thấp | todo |
 | E-01 | identity noise + config CIDR + `endpoint/match.py` thuần + test | — | TB | todo |
-| E-02 | bảng ep_vm_match / ep_vm_pin + builder dùng match + API pins + demo nhiễu + test | E-01 | Cao | todo |
+| E-02 | bảng ep_vm_match / ep_vm_pin + builder dùng match + API pins + demo nhiễu + test | E-00 | Tự chẩn đoán đối soát trên trang endpoint (job cmdb / xcheck, P01 tạm dừng, số MAC / IP / NIC) + test | — | Thấp | todo |
+| E-01 | Cao | todo |
 | E-03 | P06 / P07 / P05 evidence / I01 lọc nhiễu / sles + test | E-02 | TB | todo |
 | E-04 | UI endpoint.js + PDF / Excel + docs | E-02, E-03 | TB | todo |
