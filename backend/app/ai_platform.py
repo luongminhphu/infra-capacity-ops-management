@@ -24,6 +24,7 @@ from typing import Any, Callable, Dict, Iterable, Optional, Tuple
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from . import retention_policy
 from .models import AiCache, AiRun, User
 from .shared.money import micros_to_usd, usd_to_micros
 
@@ -291,7 +292,6 @@ _last = threading.local()
 def last_run_id() -> Optional[int]:
     """Id of the ai_runs row written last by this thread (Hỏi ICO returns it for 👍 / 👎)."""
     return getattr(_last, "run_id", None)
-RUN_RETENTION_DAYS = 400
 # Budget reserved by calls in flight: worst-case cost of one call, held in spend_ai_config.reserved_micros so every pod
 # sees it (review C4; it was a per-process number, so N pods could overshoot by N reservations).
 RESERVE_USD = 0.5
@@ -424,7 +424,7 @@ def alert_if_needed(db: Session, post=None) -> bool:
         return False
     now = dt.datetime.utcnow()
     month = now.strftime("%Y-%m")
-    db.query(AiRun).filter(AiRun.created_at < now - dt.timedelta(days=RUN_RETENTION_DAYS)).delete(synchronize_session=False)
+    db.query(AiRun).filter(AiRun.created_at < retention_policy.cutoff_of(db, "ai_runs", now)).delete(synchronize_session=False)
     db.commit()
     threshold = cfg.alert_usd if cfg.alert_usd is not None else 50
     spent_micros = month_cost_micros(db, now)

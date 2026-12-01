@@ -118,3 +118,12 @@ data:
   NETBACKUP_1_DOMAIN_TYPE: "unixpwd"           # user AD: "NT" + DOMAIN_NAME là domain AD
   NETBACKUP_1_DOMAIN_NAME: "nbu-primary.hsc.com.vn"
   NETBACKUP_1_DEMO: "false"
+
+  # ---- Kho file (docs/huong-dan-chi-tiet.md mục "Kho file (RustFS / S3)") ----
+  # "fs": file trên PVC (mặc định). "s3": kho S3 — chỉ bật có chủ đích sau khi apply 08-rustfs.yaml và Job rustfs-init xong.
+  # S3_ACCESS_KEY / S3_SECRET_KEY nằm trong Secret ico-secrets.
+  BLOB_BACKEND: "fs"
+  S3_ENDPOINT: "http://ico-rustfs:9000"   # HTTP nội bộ + NetworkPolicy. Bật TLS: https://… và S3_CA_FILE (xem tài liệu)
+  S3_REGION: "us-east-1"
+  S3_BUCKET_FILES: "ico-files"
+  S3_BUCKET_REPORTS: "ico-reports"

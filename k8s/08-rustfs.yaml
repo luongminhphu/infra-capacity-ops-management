@@ -1,0 +1,175 @@
+# Kho file S3 nội bộ: RustFS (Apache-2.0) standalone 1 pod, dữ liệu trên PVC Longhorn (Longhorn lo độ bền — CHALLENGES-blobstore F7).
+# Chỉ dùng khi BLOB_BACKEND="s3" (01-configmap.yaml); mặc định "fs" thì có thể không apply file này. Quy trình: docs/huong-dan-chi-tiet.md
+# mục "Kho file (RustFS / S3)".
+#
+# Nguồn (kiểm 01/12/2026):
+#  - Tag 1.0.6: Docker Hub rustfs/rustfs (push 15/11/2026, tag không rc / preview; 1.0.7 mới 26/11 chưa đủ 2 tuần). Trang releases
+#    GitHub không truy cập được từ môi trường soạn file này — kiểm lại ngày phát hành trên https://github.com/rustfs/rustfs/releases.
+#  - Biến RUSTFS_ACCESS_KEY / RUSTFS_SECRET_KEY, RUSTFS_VOLUMES (mặc định /data trong image), cổng 9000 (S3) / 9001 (console),
+#    user UID/GID 10001: README + Dockerfile + entrypoint.sh của rustfs/rustfs tag 1.0.6.
+#  - Probe: GET /health (liveness) và /health/ready (readiness) trên cổng 9000 — helm/rustfs/values.yaml của rustfs/rustfs tag 1.0.6.
+#  - Job init dùng `rc` (RustFS CLI, có sẵn trong image: /usr/bin/rc): `rc mb`, `rc admin user add`, `rc admin policy create|attach`,
+#    alias qua biến RC_HOST_<tên> — README của github.com/rustfs/cli. Cú pháp chưa chạy thử trên máy chủ RustFS thật: kiểm log Job lần đầu.
+#
+# Không versioning, không Object Lock, không lifecycle: app là nơi duy nhất quyết định xoá object.
+#
+# Secret `ico-rustfs-root` (khoá root RustFS) CHỈ gắn vào StatefulSet và Job — không đưa vào ico-secrets / pod app.
+# Tạo (không lưu ra file): xem 02-secret.example.yaml.
+# Khoá (root và S3_*) chỉ dùng ký tự [A-Za-z0-9]: Job nhét khoá vào URL RC_HOST_root. Chạy thử compose profile s3 trước khi apply file này.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ico-rustfs
+  namespace: cattle-monitoring-system
+  labels:
+    app: ico-rustfs
+spec:
+  type: ClusterIP   # không NodePort / Ingress: chỉ pod trong cụm truy cập (NetworkPolicy bên dưới)
+  selector:
+    app: ico-rustfs
+  ports:
+    - { name: s3, port: 9000, targetPort: 9000 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ico-rustfs
+  namespace: cattle-monitoring-system
+  labels:
+    app: ico-rustfs
+spec:
+  serviceName: ico-rustfs
+  replicas: 1   # standalone: không tăng. Cần nhiều bản → dùng kho S3 ngoài (đổi S3_ENDPOINT).
+  selector:
+    matchLabels:
+      app: ico-rustfs
+  template:
+    metadata:
+      labels:
+        app: ico-rustfs
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001   # PVC Longhorn ghi được bởi user rustfs
+      containers:
+        - name: rustfs
+          image: rustfs/rustfs:1.0.6   # GHIM tag; nâng cấp có chủ đích, không dùng latest
+          ports:
+            - { name: s3, containerPort: 9000 }
+          env:
+            - { name: RUSTFS_VOLUMES, value: /data }
+            - { name: RUSTFS_ADDRESS, value: "0.0.0.0:9000" }
+            - { name: RUSTFS_CONSOLE_ENABLE, value: "false" }   # không mở console quản trị (9001)
+            - name: RUSTFS_ACCESS_KEY
+              valueFrom: { secretKeyRef: { name: ico-rustfs-root, key: RUSTFS_ACCESS_KEY } }
+            - name: RUSTFS_SECRET_KEY
+              valueFrom: { secretKeyRef: { name: ico-rustfs-root, key: RUSTFS_SECRET_KEY } }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          readinessProbe:
+            httpGet: { path: /health/ready, port: 9000 }
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /health, port: 9000 }
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests: { cpu: "100m", memory: "256Mi" }
+            limits: { cpu: "1", memory: "1Gi" }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: longhorn
+        resources:
+          requests:
+            storage: 50Gi   # Nới: sửa số này rồi apply (Longhorn cho phép expand online); không thu nhỏ được
+---
+# Job tạo bucket + user ICO riêng (chỉ có quyền trên 2 bucket). Chạy lại được (idempotent). Apply sau khi ico-rustfs-0 Ready và
+# ico-secrets đã có S3_ACCESS_KEY / S3_SECRET_KEY. Chạy lại sau khi xoá Job cũ: kubectl -n cattle-monitoring-system delete job rustfs-init
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rustfs-init
+  namespace: cattle-monitoring-system
+  labels:
+    app: rustfs-init
+spec:
+  ttlSecondsAfterFinished: 3600
+  backoffLimit: 4
+  template:
+    metadata:
+      labels:
+        app: rustfs-init
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+      containers:
+        - name: init
+          image: rustfs/rustfs:1.0.6   # cùng tag với máy chủ: image có sẵn /usr/bin/rc, curl, sh
+          command: ["/bin/sh", "-ec"]   # ghi đè entrypoint của image
+          args:
+            - |
+              # Khoá chỉ nằm trong env; alias qua biến RC_HOST_root nên không đưa khoá vào `rc alias set`.
+              export RC_HOST_root="http://${RUSTFS_ACCESS_KEY}:${RUSTFS_SECRET_KEY}@ico-rustfs:9000"
+              until curl -fs http://ico-rustfs:9000/health/ready >/dev/null; do echo "chờ RustFS"; sleep 3; done
+              for b in ico-files ico-reports; do
+                rc stat "root/$b" >/dev/null 2>&1 || rc mb "root/$b"
+              done
+              cat > /tmp/ico-policy.json <<'JSON'
+              {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject","s3:ListBucket","s3:GetBucketLocation"],
+               "Resource":["arn:aws:s3:::ico-files","arn:aws:s3:::ico-files/*","arn:aws:s3:::ico-reports","arn:aws:s3:::ico-reports/*"]}]}
+              JSON
+              # Luôn ghi đè (policy tạo-hoặc-cập-nhật, user add = đặt lại secret) để xoay khoá có hiệu lực khi chạy lại Job.
+              rc admin policy create root/ ico-app /tmp/ico-policy.json
+              # shortcut: secret nằm ở argv của `rc admin user add` — chỉ thấy trong pod Job riêng chạy một lần (ngoại lệ đã chấp nhận).
+              rc admin user add root/ "$S3_ACCESS_KEY" "$S3_SECRET_KEY"
+              rc admin policy attach root/ ico-app --user "$S3_ACCESS_KEY"
+              echo "xong"
+          env:
+            - name: RUSTFS_ACCESS_KEY
+              valueFrom: { secretKeyRef: { name: ico-rustfs-root, key: RUSTFS_ACCESS_KEY } }
+            - name: RUSTFS_SECRET_KEY
+              valueFrom: { secretKeyRef: { name: ico-rustfs-root, key: RUSTFS_SECRET_KEY } }
+            - name: S3_ACCESS_KEY
+              valueFrom: { secretKeyRef: { name: ico-secrets, key: S3_ACCESS_KEY } }
+            - name: S3_SECRET_KEY
+              valueFrom: { secretKeyRef: { name: ico-secrets, key: S3_SECRET_KEY } }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: "50m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+---
+# Chỉ pod app / worker ICO và Job init vào cổng S3. Cần CNI thực thi NetworkPolicy (Canal / Calico); CNI không hỗ trợ thì luật này
+# KHÔNG có tác dụng (không báo lỗi) — khi đó bảo vệ chỉ còn Service ClusterIP + khoá S3.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ico-rustfs-ingress
+  namespace: cattle-monitoring-system
+spec:
+  podSelector:
+    matchLabels:
+      app: ico-rustfs
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { app: ico-app } }
+        - podSelector: { matchLabels: { app: ico-worker } }
+        - podSelector: { matchLabels: { app: rustfs-init } }
+      ports:
+        - { protocol: TCP, port: 9000 }

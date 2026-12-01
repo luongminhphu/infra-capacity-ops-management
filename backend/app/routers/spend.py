@@ -7,8 +7,7 @@ import datetime as dt
 from typing import Any, Dict, Optional
 from urllib.parse import quote
 
-from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, Response, UploadFile
 from sqlalchemy import and_, case, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -16,6 +15,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..features import require_feature
 from ..models import AuditLog, HostSnapshot, SnapshotRun, User
+from ..shared.blobstore import BlobError, BlobNotFound, safe_error
 from ..spend import capex, fiscal, files, service, settings as spend_settings
 from ..spend.models import (
     CATEGORY_GROUPS, CapexProject, Contract, OpexAsset, OpexAttachment, OpexItem, SpendCategory, SpendCostCenter, SpendFile, SpendReminderLog, SpendVendor,
@@ -426,11 +426,12 @@ def download_file(file_id: int, user: User = Depends(require_spend("viewer")), d
         raise HTTPException(404, "Không tìm thấy file.")
     if row.purged_at:
         raise HTTPException(410, "File đã được xoá theo chính sách lưu trữ (còn giữ thông tin kiểm toán).")
-    path = files.path_of(row)
-    if not path.is_file():
-        raise HTTPException(404, "File không còn trên volume lưu trữ.")
+    try:
+        data = files.read_bytes(row)
+    except BlobError as exc:
+        raise HTTPException(404 if isinstance(exc, BlobNotFound) else 503, safe_error(exc)) from exc
     ascii_name = "".join(c if c.isascii() and c.isalnum() or c in "._-" else "_" for c in row.original_name)
-    return FileResponse(path, media_type=row.mime, headers={
+    return Response(data, media_type=row.mime, headers={
         "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(row.original_name)}",
         "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
 

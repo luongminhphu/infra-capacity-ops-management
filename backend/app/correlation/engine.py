@@ -9,7 +9,7 @@ from typing import Any, Dict, Optional, Set
 from sqlalchemy.orm import Session
 
 from .. import metrics
-from ..collectors.retention import delete_chunked, months_ago
+from ..collectors.retention import delete_chunked
 from ..config import get_settings
 from ..models import AppSetting
 from ..shared.identity import short_name
@@ -18,7 +18,6 @@ from .models import IpBinding, SerialIndex, XcheckFinding
 
 logger = logging.getLogger(__name__)
 
-RETENTION_MONTHS = 13            # IP history and resolved findings (decision 14.3 of ico-correlation.md)
 SETTINGS_PREFIX = "xcheck.rule."     # one app_settings row per rule: {"on": bool, "<param>": int} (value ≤ 255 chars)
 
 
@@ -165,9 +164,11 @@ def run(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
 
 
 def purge(db: Session, now: Optional[dt.datetime] = None) -> int:
-    """Ended IP bindings and resolved findings older than 13 months, serial rows unseen for CMDB_RETIRE_DAYS. Chunked."""
+    """Ended IP bindings and resolved findings older than their retention (13 months by default, decision 14.3 of
+    ico-correlation.md), serial rows unseen for CMDB_RETIRE_DAYS. Chunked."""
+    from .. import retention_policy as rp
     now = now or dt.datetime.utcnow()
-    cutoff = months_ago(now, RETENTION_MONTHS)
+    cutoff = rp.cutoff_of(db, "correlation", now)
     n = delete_chunked(db, IpBinding, IpBinding.ended_at < cutoff)
     n += delete_chunked(db, XcheckFinding, (XcheckFinding.state == "resolved") & (XcheckFinding.resolved_at < cutoff))
     n += delete_chunked(db, SerialIndex, SerialIndex.last_seen < now - dt.timedelta(days=max(1, get_settings().cmdb_retire_days)))

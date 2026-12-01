@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Literal, List, Optional
 
 from dotenv import load_dotenv
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # pydantic-settings parses `.env` into typed Settings fields only — it does NOT
@@ -242,6 +242,25 @@ class Settings(BaseSettings):
     # ---- Module Chi phí & Hợp đồng IT (spend) ----
     spend_files_dir: str = Field(default="/data/files")     # volume (PVC ico-files / compose ico_files)
     spend_max_upload_mb: int = Field(default=20)
+    # Object storage for uploaded files: fs (volume above, default — demo / tests need no S3), s3 (any S3-compatible
+    # service) or memory (tests). Credentials come from a Secret, never in the ConfigMap or logs.
+    blob_backend: str = Field(default="fs", pattern="^(fs|s3)$")  # memory: tests only, set in code
+    s3_endpoint: str = Field(default="")
+    s3_access_key: str = Field(default="", repr=False)
+    s3_secret_key: str = Field(default="", repr=False)
+    s3_region: str = Field(default="us-east-1")
+    s3_ca_file: str = Field(default="")
+    s3_verify: bool = Field(default=True)
+    s3_bucket_files: str = Field(default="ico-files")
+    s3_bucket_reports: str = Field(default="ico-reports")
+
+    @model_validator(mode="after")
+    def _s3_needs_credentials(self):
+        if self.blob_backend == "s3":
+            missing = [n.upper() for n in ("s3_endpoint", "s3_access_key", "s3_secret_key") if not getattr(self, n)]
+            if missing:
+                raise ValueError("BLOB_BACKEND=s3 cần đặt " + ", ".join(missing) + ".")
+        return self
     # Any request body above this is refused with 413 before a route reads it (chunked uploads included).
     # Keep it above SPEND_MAX_UPLOAD_MB.
     max_request_mb: int = Field(default=32)

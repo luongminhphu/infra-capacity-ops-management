@@ -219,6 +219,7 @@ class SpendFile(Base):
     purged_at = Column(DateTime, nullable=True)
     purged_by = Column(String(255), nullable=True)
     purge_reason = Column(String(255), nullable=True)
+    blob_backend = Column(String(8), nullable=True)   # fs | s3 | memory where the bytes live; NULL = fs (rows before S3)
 
 
 class OpexAttachment(Base):

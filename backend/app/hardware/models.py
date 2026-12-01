@@ -170,7 +170,7 @@ class HwWarranty(Base):
 
 class HwAlert(Base):
     """Hardware alerts of OME (AlertService/Alerts), read incrementally by TimeStamp; append-only, kept
-    HW_ALERT_RETENTION_MONTHS (collectors/retention.py). ICO never acknowledges or removes them in OME."""
+    the "hw_alert" retention (retention_policy, Cài đặt → Lưu trữ dữ liệu). ICO never acknowledges or removes them in OME."""
     __tablename__ = "hw_alert"
     __table_args__ = (
         UniqueConstraint("source_key", "alert_id", name="uq_hw_alert"),

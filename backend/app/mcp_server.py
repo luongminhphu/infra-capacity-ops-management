@@ -22,7 +22,7 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
-from . import mcp_extra, observability as obs
+from . import mcp_extra, observability as obs, retention_policy
 from .config import get_settings
 from .database import get_db
 from .models import ApiToken, AppLog, AuditLog, BackupSyncRun, JobRun, SnapshotRun, User
@@ -150,7 +150,7 @@ def tool_search_logs(db: Session, args: Dict[str, Any]) -> Dict[str, Any]:
         rows = rows[:limit]
         items = [_log_out({"at": r.at, "level": r.level, "logger": r.logger, "message": r.message, "exc_type": r.exc_type,
                            "traceback": r.traceback, "request_id": r.request_id, "pod": r.pod}, with_trace) for r in rows]
-        source = "database (WARNING+, kept %d days, every pod)" % get_settings().obs_retention_days
+        source = "database (WARNING+, kept %d days, every pod)" % retention_policy.get(db, "app_logs")
     else:
         mem = obs.recent_logs(level, since, prefix, contains, offset + limit + 1, rid)[offset:]
         page = _page(mem, offset, limit)
@@ -283,7 +283,7 @@ def tool_sync_history(db: Session, args: Dict[str, Any]) -> Dict[str, Any]:
             q = q.filter(JobRun.source_key == str(args["key"])[:64])
         offset = int(args.get("offset") or 0)
         rows = q.order_by(JobRun.started_at.desc(), JobRun.id.desc()).offset(offset).limit(limit + 1).all()
-        return {"source": "job_runs (every pod, kept %d days)" % obs.JOB_RUN_RETENTION_DAYS,
+        return {"source": "job_runs (every pod, kept %d days)" % retention_policy.get(db, "job_runs"),
                 "runs": [jobruns.out(r) for r in rows[:limit]], **_page(rows, offset, limit)}
     out: List[Dict[str, Any]] = []
     if src in ("all", "vcenter"):

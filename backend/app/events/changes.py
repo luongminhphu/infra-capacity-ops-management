@@ -164,11 +164,6 @@ def before(db: Session, ci_ids: Iterable[int], at: dt.datetime, limit: int = 100
     return _rows(db, rows)
 
 
-def purge(db: Session, cutoff: dt.datetime) -> int:
-    from ..collectors.retention import delete_chunked
-    return delete_chunked(db, ChangeLog, ChangeLog.at < cutoff)
-
-
 def failure_marks(changes: List[Any], incidents: Dict[int, List[dt.datetime]], window: dt.timedelta = FAIL_WINDOW) -> List[bool]:
     """changes = [(at, ci_id)], incidents = ci_id → opened_at. Each incident marks only the LAST change on its CI before it,
     when that change is at most `window` earlier — one incident is one failed change, not every edit of the day."""

@@ -2850,6 +2850,53 @@ cũ). File tải lên sau bước 6 chỉ nằm ở `ico-files-rwx`.
   ```
   Token hết hạn → pod mới báo `ImagePullBackOff`: tạo token mới và chạy lại hai lệnh trên.
 
+## Kho file (RustFS / S3)
+
+**Kiến trúc.** Database giữ metadata (tên, kích thước, sha256, khoá object); kho giữ byte. Trình duyệt không bao giờ nói chuyện với kho:
+mọi lượt tải lên / xuống đi qua app (kiểm quyền, kiểm sha256). Hai bucket: `ico-files` (đính kèm Opex, hợp đồng, tờ trình) và
+`ico-reports` (báo cáo tháng). App là nơi duy nhất quyết định xoá object — không bật versioning, Object Lock hay lifecycle trên bucket.
+`BLOB_BACKEND=fs` (mặc định) vẫn dùng PVC `ico-files-rwx`; `s3` dùng kho bên dưới.
+
+**Kho mặc định: RustFS** (Apache-2.0), standalone 1 pod, dữ liệu trên PVC Longhorn RWO 50Gi (`k8s/08-rustfs.yaml`; nới dung lượng bằng cách sửa
+`storage:` rồi apply). Image ghim `rustfs/rustfs:1.0.6`; nguồn tag, biến môi trường, đường dẫn health và cú pháp `rc` ghi ở comment đầu file.
+
+**Bật s3 trên Kubernetes**
+1. Tạo Secret khoá root (không qua file, xem `k8s/02-secret.example.yaml`): `ico-rustfs-root`. Thêm `S3_ACCESS_KEY` / `S3_SECRET_KEY` (khoá user ICO) vào `ico-secrets`.
+2. Bỏ comment `08-rustfs.yaml` trong `k8s/kustomization.yaml`, rồi `kubectl apply -k k8s`; chờ `ico-rustfs-0` Ready.
+3. Job `rustfs-init` tự tạo hai bucket, policy `ico-app` (chỉ hai bucket) và user ICO gắn policy đó; chạy lại được. Xem `kubectl logs job/rustfs-init`.
+   Job tự xoá sau 1 giờ; chạy lại: `kubectl delete job rustfs-init` rồi apply lại.
+4. Đặt `BLOB_BACKEND: "s3"` trong `01-configmap.yaml` (`S3_ENDPOINT` mặc định `http://ico-rustfs:9000`), apply, rollout `ico-app` và `ico-worker`.
+5. Kiểm: tải một file đính kèm lên rồi tải xuống ở Chi phí; xem mục Kho file ở trang Cài đặt nếu đã có.
+   PVC `ico-files-rwx` giữ nguyên tới pha 4 của kế hoạch (chuyển dữ liệu cũ), không xoá sớm.
+
+Docker Compose: đặt `RUSTFS_ROOT_*`, `S3_*`, `BLOB_BACKEND=s3` trong `.env`, chạy `docker compose --profile s3 up -d` (service `rustfs` + `rustfs-init`).
+Khoá (root và `S3_*`) chỉ dùng chữ + số `[A-Za-z0-9]` vì `rc` nhận khoá qua URL; `rustfs-init` dừng nếu thiếu khoá. `BLOB_BACKEND=s3` mà thiếu `S3_ENDPOINT` / `S3_ACCESS_KEY` /
+`S3_SECRET_KEY` thì app từ chối khởi động. Job init luôn ghi đè policy và đặt lại secret của user, nên đổi khoá rồi chạy lại init là khoá mới có hiệu lực.
+Policy của user ICO chỉ gồm `GetObject`, `PutObject`, `DeleteObject`, `ListBucket`, `GetBucketLocation` trên hai bucket.
+
+**Chạy thử trước khi bật `08-rustfs.yaml`.** Chạy thử compose profile s3: init → tải lên → tải về → xoá → chạy lại init sau khi đổi khoá
+(rồi tải lên lại bằng khoá mới, khoá cũ phải bị từ chối). Cú pháp `rc` chưa kiểm trên RustFS thật; chỉ apply manifest k8s khi chuỗi này chạy sạch.
+Khi kho lỗi, tải / đọc file trả 503 "Kho file đang lỗi, thử lại sau"; 404 chỉ khi object thật sự không có; sha256 lệch cũng báo 503 (log `blob sha256 mismatch`).
+
+**Mạng và TLS.** Service `ico-rustfs` là ClusterIP, không có NodePort / Ingress, console (9001) tắt. NetworkPolicy chỉ cho pod `ico-app`,
+`ico-worker` và Job init vào cổng 9000; chỉ có tác dụng khi CNI thực thi NetworkPolicy (Canal / Calico). Mặc định dùng HTTP trong cụm. Muốn TLS:
+đặt `RUSTFS_TLS_PATH` + gắn chứng chỉ (README RustFS), cấp chứng chỉ bằng cert-manager nếu cụm có, đổi `S3_ENDPOINT` sang `https://…` và
+trỏ `S3_CA_FILE` tới CA (mount ConfigMap như `ico-nbu-ca`); đừng dùng `S3_VERIFY=false` ngoài thử nghiệm.
+
+**Backup và khôi phục**
+- Snapshot / backup Longhorn của PVC RustFS, cùng lịch với PVC Postgres.
+- Chép bucket sang đích DR bằng client S3 (`rc mirror` hoặc công cụ S3 bất kỳ) theo lịch riêng; đích DR nên là kho khác cụm.
+- Khôi phục: database trước, kho sau. Object có trong kho mà DB không biết là mồ côi (chỉ báo cáo, không tự xoá); metadata có mà thiếu object
+  sẽ báo lỗi khi tải.
+- Diễn tập mỗi quý: khôi phục DB + bucket vào cụm thử, tải ngẫu nhiên vài file và đối chiếu sha256.
+
+**Đổi sang kho S3 khác.** Chép toàn bộ hai bucket sang kho mới (giữ nguyên tên khoá), tạo user chỉ có quyền hai bucket, đổi `S3_ENDPOINT`,
+`S3_ACCESS_KEY`, `S3_SECRET_KEY` (và `S3_CA_FILE` nếu cần), rollout. Không đổi gì ở database.
+
+**Rủi ro cần biết.** RustFS mới GA (1.0 từ 9/2026), tag nhỏ ra dày — nâng tag có chủ đích sau khi diễn tập, không dùng `latest`. Kho
+không bất biến (quyết định hiện tại: chưa cần): người có khoá root hoặc quyền ghi đĩa có thể sửa / xoá object; bảo vệ khoá root như khoá
+quản trị. Cú pháp `rc admin …` trong Job init chưa kiểm trên máy chủ RustFS thật khi soạn tài liệu này — kiểm log Job ở lần bật đầu.
+
 ## Lưu ý về dữ liệu lịch sử & polling
 
 **Hiệu năng đồng bộ**: mỗi chu kỳ, các vCenter và máy chủ backup được đồng bộ **song song**
@@ -3057,6 +3104,37 @@ biến môi trường này; nhớ thêm `ico-postgres` và dải IP nội bộ v
   - *Passthrough*: dùng khi cần cả tài khoản cục bộ đăng nhập bằng passkey; ICO tự xác thực (Entra OIDC + passkey).
 - Cài đặt → **Đăng nhập & bảo mật** hiển thị cấu hình app đang thấy (URL ngoài, Redirect URI, tên miền passkey,
   Host / IP của request vừa rồi) và danh sách kiểm tra những gì còn thiếu.
+
+## Cài đặt → Lưu trữ dữ liệu (admin)
+
+Admin đặt thời gian giữ cho từng loại dữ liệu; quá hạn thì ICO tự xoá (mỗi ngày một lần ở pod leader; nhật ký, lịch sử job mỗi 6 giờ)
+để cơ sở dữ liệu và đĩa không phình. Trang hiện số dòng, dung lượng (PostgreSQL), bản ghi cũ nhất, **số dòng sẽ bị xoá ở lần dọn
+tới** và lần dọn gần nhất. Gõ giá trị mới thì số dòng sẽ xoá với giá trị đó hiện ngay (chưa lưu gì); Lưu mà sẽ xoá dữ liệu thì có
+hộp xác nhận (“không khôi phục được”). Nút **Dọn ngay** chạy mọi lần dọn ở nền. Mỗi lần đổi và mỗi lần dọn tay ghi vào Nhật ký thao tác
+(`retention.update`, `retention.run`).
+
+**Biến môi trường chỉ là giá trị mặc định** (ví dụ `SNAPSHOT_RETENTION_MONTHS`, `METRICS_RAW_DAYS`); giá trị đặt trên giao diện (bảng
+`app_settings`, khoá `retention.<loại>`) thắng. Xoá giá trị đặt tay không có nút riêng: đặt lại đúng giá trị mặc định. Đổi thời gian lưu trữ sau khi rollout xong (khi pod cũ và mới còn chạy song song, pod cũ vẫn dọn theo giá trị cũ).
+Giá trị ≤ 0 đặt bằng biến môi trường nghĩa là tắt dọn (trang hiện “Không dọn”). Số đo thô tối thiểu 2 ngày; biểu đồ tự chọn tầng số đo mịn nhất mà dữ liệu thật phủ được cửa sổ.
+
+| Nhóm | Loại dữ liệu | Mặc định | Tối thiểu – tối đa |
+|---|---|---|---|
+| Kiểm kê & hiệu năng | Lịch sử kiểm kê vCenter / Proxmox / Nutanix (luôn giữ lần đọc tốt mới nhất mỗi nguồn) | 6 tháng | 1 – 120 tháng |
+| | Số đo thô | 7 ngày | 2 – 90 ngày |
+| | Số đo gộp theo giờ | 90 ngày | 7 – 730 ngày |
+| | Số đo gộp theo ngày | 1.095 ngày | 90 – 3.650 ngày |
+| | Cảnh báo phần cứng Dell OME | 13 tháng | 1 – 120 tháng |
+| Backup | Job / lần đồng bộ NetBackup | 183 ngày | 30 – 1.095 ngày |
+| Sự kiện & đối soát (bằng chứng ISO 27001) | Sự kiện hạ tầng (sự cố giữ mãi) | 13 tháng | **12** – 120 tháng |
+| | Nhật ký thay đổi | 13 tháng | **12** – 120 tháng |
+| | Lịch sử IP và finding đối soát | 13 tháng | **12** – 120 tháng |
+| Nhật ký hệ thống | Nhật ký ứng dụng và hiệu năng request | 30 ngày | 1 – 365 ngày |
+| | Lịch sử chạy job nền | 90 ngày | 7 – 730 ngày |
+| | Nhật ký thao tác (audit, ISO 27001) | 365 ngày | **365** – 3.650 ngày |
+| Báo cáo & AI | Lịch sử gọi AI | 400 ngày | 30 – 1.825 ngày |
+| | Kho báo cáo PDF (mỗi người tối đa 100 bản) | 400 ngày | 30 – 1.825 ngày |
+
+Loại bằng chứng ISO bị chặn dưới mức tối thiểu (API trả 422). Nhật ký ứng dụng và bảng hiệu năng request dùng chung một thời hạn.
 
 ## Cài đặt: bật / tắt tính năng và logo màn hình đăng nhập
 

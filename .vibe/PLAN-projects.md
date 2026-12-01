@@ -1,0 +1,52 @@
+# Mục tiêu
+Mục lớn "Quản lý dự án" (thay tab Cải tạo văn phòng): quản lý cả dự án IT và dự án cải tạo văn phòng có hạng mục IT — thông tin, giai đoạn + mốc, báo giá,
+tài liệu, biên bản, CO/CQ, chi phí (dự toán / báo giá trúng / thực chi), so sánh chi phí giữa dự án tương đồng, tìm nhanh cả nội dung file.
+Quyết định chủ sản phẩm (01/12): 2 loại cố định — Cải tạo văn phòng (giữ chỉ số quy mô hiện có: node, người, m², phòng họp, phòng VC, hub, AP) và Dự án IT
+(quy mô tự do: các cặp chỉ số + giá trị do người nhập, so sánh khi trùng tên chỉ số); tiến độ = giai đoạn + mốc (không Gantt / công việc); tìm cả nội dung file
+(PostgreSQL full-text trên chữ trích từ PDF có lớp chữ / Excel / docx, không OCR ảnh; SQLite: LIKE dự phòng), nối Ctrl K.
+
+# Ngoài phạm vi
+Gantt, công việc / người phụ trách chi tiết, phụ thuộc; OCR ảnh; loại dự án cấu hình được (để sau).
+
+# Hiện trạng tái dùng (không viết song song)
+- `spend/renovation.py` + `renovation_projects` / `renovation_cost_groups` / `renovation_costs` (CTVP-<năm>-<số>, 3 loại chi phí, nhóm chi phí chuẩn + bí danh,
+  so sánh đơn giá theo node / phòng), `routers/spend_renovations.py`, `report_renovation.py`, `excel_renovation.py`, `spend_renovation.js`.
+- Mua sắm: `Vendor`, `QuoteRequest` / `Quotation` (so sánh báo giá), `Proposal` (tờ trình + mẫu docx), `Contract` + đợt thanh toán, `CapexProject`, `SpendFile`
+  (kiểm nội dung, kho file qua `shared/blobstore` — RustFS khi bật), phân quyền Chi phí 4 mức (`spend/roles.py`), audit, nhắc hạn (`spend/reminders.py`).
+- Tìm kiếm Ctrl K `routers/entities.py::/api/search`; Trung tâm báo cáo (quy tắc 10).
+
+# Thiết kế (đề xuất — Gate 1)
+- D1 Mở rộng bảng có sẵn thay vì bảng mới song song: `renovation_projects` → thêm cột additive `kind` (renovation|it, DEFAULT 'renovation'), `phase`, `owner_email`,
+  `start_date`, `end_date`, `budget_amount` (VND số nguyên), `scale` (Text JSON cặp chỉ số cho dự án IT; stored_text), `tags`; mã: CTVP-… giữ, dự án IT `DAIT-<năm>-<số>`.
+  (Đổi tên bảng / model KHÔNG — quy tắc 4; đổi nhãn giao diện "Dự án".) `floor` NOT NULL + UNIQUE(floor, year) → với dự án IT cần floor rỗng: kiểm cách nới an toàn
+  (UNIQUE mới có điều kiện kind = renovation, hoặc giá trị floor = '' cho IT nếu UNIQUE cho phép) — Gate 1 quyết.
+- D2 Giai đoạn + mốc: bảng `project_milestones` (project_id, phase, name, due_date, done_at, done_by, note) + giai đoạn chuẩn KHỞI TẠO → KHẢO SÁT → CHÀO GIÁ → PHÊ DUYỆT →
+  TRIỂN KHAI → NGHIỆM THU → BÀN GIAO → ĐÓNG; checklist tài liệu bắt buộc theo giai đoạn (cấu hình mặc định trong code); nhắc hạn mốc qua `spend/reminders` (idempotent);
+  timeline trên trang.
+- D3 Tài liệu dự án: bảng `project_documents` (project_id, category: bao_gia|hop_dong|bien_ban_khao_sat|bien_ban_nghiem_thu|bien_ban_ban_giao|co|cq|ban_ve|khac, title,
+  number (số biên bản / số CO/CQ), issued_on, vendor_id, file_id → SpendFile, equipment (model / serial cho CO/CQ), text_index (chữ trích, ≤ 1 MB), created_by/at);
+  tải lên qua `spend/files.store` (kiểm nội dung + blobstore). Liên kết (không chép) tới QuoteRequest / Proposal / Contract / CapexProject sẵn có bằng bảng nối
+  `project_links` (kind, ref_id).
+- D4 Tìm kiếm: trích chữ khi tải lên (pdfplumber có sẵn cho PDF lớp chữ, openpyxl cho xlsx, docx qua zip xml — thư viện có sẵn); PostgreSQL: cột tsvector (simple +
+  unaccent nếu có extension — kiểm; không thì chuẩn hoá bỏ dấu bằng `shared/text.norm_text` lưu cột `text_norm`) + GIN index; SQLite: LIKE trên text_norm. API
+  `/api/projects/search?q=` (quyền Chi phí viewer) trả dự án / tài liệu / đoạn trích (đã escape); Ctrl K thêm nhóm "Dự án".
+- D5 So sánh chi phí: cải tạo giữ thuật toán hiện có (đơn giá / node, / phòng, theo nhóm chi phí); dự án IT: tổng theo nhóm chi phí + đơn giá theo chỉ số quy mô trùng
+  tên (vd "host", "TB", "user"), lọc dự án tương đồng theo loại + tag + quy mô ±50 %; biểu đồ.
+- D6 Giao diện: mục lớn "Quản lý dự án" trong MENU (miền Tài chính hoặc mục riêng — Gate 1), tab: Danh sách dự án · So sánh chi phí · Tài liệu & CO/CQ · Mốc sắp tới;
+  trang chi tiết dự án: thông tin + quy mô, timeline giai đoạn / mốc + checklist, chi phí 3 loại, báo giá / tờ trình / hợp đồng / thanh toán liên kết, tài liệu theo
+  loại; PATH_ALIASES giữ đường dẫn cũ `#/procure/renovations`.
+- D7 Báo cáo: PDF hồ sơ dự án + Excel so sánh (mở rộng report_renovation / excel_renovation), Trung tâm báo cáo (quy tắc 10).
+- D8 Quyền: theo vai Chi phí (viewer xem, editor sửa, approver duyệt mốc nghiệm thu / đóng, admin cấu hình); audit mọi ghi.
+
+# Task (sau Gate 1)
+P-01 schema + model + migration dự án IT (D1) · P-02 mốc + checklist + nhắc hạn (D2) · P-03 tài liệu + CO/CQ + liên kết (D3) · P-04 trích chữ + tìm kiếm + Ctrl K (D4) ·
+P-05 so sánh chi phí (D5) · P-06 giao diện + menu + alias (D6) · P-07 báo cáo + Trung tâm báo cáo + docs (D7).
+Làm SAU: tab Lưu trữ dữ liệu, kho file B-02 / B-03.
+
+# Quyết định chủ sản phẩm (01/12/2026)
+- D-Q1: Dự án IT (DAIT) = lớp hồ sơ trên Capex: `capex_project_id` nullable; dự toán / thực chi đọc từ Capex + hợp đồng + thanh toán; nhập tay chỉ khi không có Capex.
+- D-Q3: Đoạn trích nội dung file không đưa vào Hỏi ICO / MCP; Ctrl K chỉ tên + mã.
+
+# PR1 (01/12/2026): P-01 backend lõi + so sánh IT, P-06a giao diện. Quyết định thêm:
+- D9 dự án IT không gắn Capex nhập 3 số tổng (`manual_estimate/awarded/actual`) — không dùng nhóm chi phí cải tạo cho IT ở PR1.
+- D10 không quy đổi VAT giữa Capex (net) và thanh toán (sau VAT); trả cờ `vatMixed` để giao diện ghi chú.

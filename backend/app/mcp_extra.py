@@ -232,11 +232,12 @@ def tool_config_check(db: Session, args: Dict[str, Any]) -> Dict[str, Any]:
         checks.append(_check("ai_mask_names", False, "AI name masking is off: host / VM names are sent to the provider"))
     from .features import get_features
     feats = get_features(db)
+    from . import retention_policy
+    rp = retention_policy.values(db)
     off = sorted(k for k, v in (feats.items() if isinstance(feats, dict) else []) if not v)
     worst = "bad" if any(c["status"] == "bad" for c in checks) else ("warn" if any(c["status"] == "warn" for c in checks) else "ok")
     return {"appVersion": s.app_version, "pod": obs.POD, "status": worst, "checks": checks, "featuresOff": off,
-            "retention": {"logsDays": s.obs_retention_days, "jobRunsDays": obs.JOB_RUN_RETENTION_DAYS,
-                          "snapshotsMonths": s.snapshot_retention_months},
+            "retention": {"logsDays": rp["app_logs"], "jobRunsDays": rp["job_runs"], "snapshotsMonths": rp["snapshots"]},
             "hint": "Configuration flags only, never values of secrets. A 'warn' is a risk to review, not necessarily a fault."}
 
 

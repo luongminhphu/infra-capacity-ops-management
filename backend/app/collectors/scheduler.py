@@ -658,8 +658,7 @@ async def scheduler_loop(app_settings: Settings):
             reviews = await asyncio.to_thread(jobruns.timed, "reviews", _owner_reviews)
             _beat(interval)
             alerts = await asyncio.to_thread(jobruns.timed, "alerts", _ops_alerts)
-            purge = await asyncio.to_thread(jobruns.timed, "retention", retention.maybe_purge,
-                                            app_settings.snapshot_retention_months, none_is="skipped")
+            purge = await asyncio.to_thread(jobruns.timed, "retention", retention.maybe_purge, none_is="skipped")
             from .. import metrics
             rolled = await asyncio.to_thread(jobruns.timed, "metrics", metrics.maybe_rollup, none_is="skipped")
             await asyncio.to_thread(jobruns.timed, "score", _health_scores, none_is="skipped")   # one point per day (G10a)

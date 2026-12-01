@@ -245,14 +245,14 @@ def test_attachments_content_checks_and_download(app_, editor):
     # Stored under a random name, not the user's.
     db = SessionLocal()
     stored = db.get(SpendFile, fid)
-    assert files.path_of(stored).is_file() and "bao" not in stored.storage_key
+    assert files.exists(stored) and "bao" not in stored.storage_key
     db.close()
     # Viewer can download, cannot delete.
     viewer = _login(app_, "viewer1")
     assert viewer.get(f"/api/spend/files/{fid}").status_code == 200
     assert viewer.delete(f"{url}/{fid}").status_code == 403
     assert len(editor.delete(f"{url}/{fid}").json()) == 1
-    assert not files.path_of(stored).exists()
+    assert not files.exists(stored)
 
 
 def test_upload_size_limit(app_, editor, monkeypatch):

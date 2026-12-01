@@ -4,6 +4,7 @@ from typing import Any, Dict, List
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from ..shared.blobstore import BlobError, BlobNotFound, safe_error
 from ..spend import files, fiscal, proposal_doc, service
 from ..spend.models import BudgetPlan, ProposalTemplate, SpendFile
 from . import dossier
@@ -42,9 +43,9 @@ def build_docx(db: Session, plan: BudgetPlan, kind: str) -> bytes:
     if t is None:
         raise HTTPException(404, f"Chưa có mẫu tờ trình loại {kind} — tải lên ở Chi phí → Tờ trình.")
     try:
-        data = files.path_of(db.get(SpendFile, t.file_id)).read_bytes()
-    except OSError as exc:
-        raise HTTPException(404, "File mẫu không còn trên volume lưu trữ — tải mẫu lên lại.") from exc
+        data = files.read_bytes(db.get(SpendFile, t.file_id))
+    except BlobError as exc:
+        raise HTTPException(404 if isinstance(exc, BlobNotFound) else 503, safe_error(exc)) from exc
     d = dossier.build(db, plan)
     people = proposal_doc.recipients_of(db, kind)
     header = proposal_doc.header_for(f"Kế hoạch mua sắm năm {plan.fiscal_year} ({d['plan']['code']})", None, people, fiscal.today_vn())

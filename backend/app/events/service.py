@@ -36,7 +36,6 @@ SOURCE_NAMES = {**SOURCE_LABELS, "vcenter": "Event vCenter"}
 FLAP_OPENS = 4
 FLAP_HOURS = 6
 FLAP_PER_MESSAGE = 10                 # 10 × ≤ 190 characters: one Discord message
-RETENTION_MONTHS = 13
 CI_TYPES = ("vm", "hypervisor_host", "cluster", "datastore", "storage_array", "physical_server", "backup_client")
 Current = Dict[str, Tuple[str, Optional[int], str, str]]      # event_key → (level, ci_id, title, detail)
 
@@ -340,12 +339,14 @@ def run(db: Session, items: List[Dict[str, Any]], errors: Iterable[str], post=No
     return counts
 
 
-def purge(db: Session, now: Optional[dt.datetime] = None) -> int:
-    """Events older than RETENTION_MONTHS (incidents stay: they are the monthly statistics)."""
-    from ..collectors.retention import delete_chunked, months_ago
-    from .changes import purge as purge_changes
-    cutoff = months_ago(now or dt.datetime.utcnow(), RETENTION_MONTHS)
-    return delete_chunked(db, OpsEvent, OpsEvent.at < cutoff) + purge_changes(db, cutoff)
+def purge(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:
+    """Events and change-log rows older than their retention (incidents stay: they are the monthly statistics)."""
+    from .. import retention_policy as rp
+    from ..collectors.retention import delete_chunked
+    from .models import ChangeLog
+    now = now or dt.datetime.utcnow()
+    v = rp.values(db)
+    return {k: delete_chunked(db, m, m.at < rp.cutoff(rp.BY_KEY[k], v[k], now)) for k, m in (("ops_event", OpsEvent), ("change_log", ChangeLog))}
 
 
 # ---------------------------------------------------------------- reads
