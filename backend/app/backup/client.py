@@ -322,7 +322,9 @@ def parse_storage_unit(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         return None
     worm = any(bool(a.get(k)) for k in ("useWorm", "useWORM", "wormEnabled", "immutable")) or \
         str(_first(a, "wormMode", "wormLockMode", default="")).upper() in ("COMPLIANCE", "ENTERPRISE", "LOCKED")
-    return {"name": str(name), "worm": worm, "diskPool": _first(a, "diskPoolName", "diskPool")}
+    rel = (((item.get("relationships") or {}).get("diskPool") or {}).get("data") or {}) if isinstance(item.get("relationships"), dict) else {}
+    pool = _first(a, "diskPoolName", "diskPool", "diskPoolId") or rel.get("id")      # name, or an id such as "PureDisk_<server>_<pool>"
+    return {"name": str(name), "worm": worm, "diskPool": str(pool) if pool else None}
 
 
 def parse_image(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
