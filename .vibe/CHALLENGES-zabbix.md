@@ -1,0 +1,13 @@
+# Gate 1 — PLAN-zabbix (Fable, 01/12): BLOCK → đã xử lý
+- F1/F2 Blocker net_iface kind zabbix (CHECK cũ + family sai) → Accepted: KHÔNG ghi net_iface trong PR này; IP chỉ trong zbx_host.ips (JSON). Family monitoring thêm khi quy tắc cần.
+- F3 Major phân trang → Accepted: host.get output hostid (toàn bộ id) rồi lô hostids 500, trần số lô.
+- F4 Major whitelist → Accepted: JsonClient giữ nguyên; allow = POST + path == apiPath; `zabbix.call(method, params)` duy nhất, READ_METHODS frozenset {apiinfo.version, host.get}, params dict, body do hàm tự dựng (không batch); test opener không bị gọi khi method ngoài whitelist.
+- F5 Major lộ secret → Accepted: output tường minh (hằng số), cấm "extend", inventory chỉ serialno_a / macaddress_a; lỗi JSON-RPC cắt ngắn, không chứa token.
+- F6 Major xác thực → Accepted: apiinfo.version không kèm xác thực; ≥ 6.4 Bearer, 5.4–6.2 trường auth (so tuple số); < 5.4 báo lỗi rõ. Chủ sản phẩm: chạy 6.0 / 6.4 / 7.x → hỗ trợ 6.0+ (5.4 vẫn đi nhánh auth). selectHostGroups (≥ 6.2) / selectGroups (< 6.2). Fixture 6.0 / 6.4 / 7.0 / 7.2.
+- F7 Major ghép VM → Accepted: dùng lại endpoint/match.match() (mở rộng nhận nhiều tên: host, name, dns); ghép chỉ IP khi main=1, useip=1, IP duy nhất, ngoài noise → confidence medium; attrs.zabbix có matchedBy / confidence; gộp theo VM.
+- F8 Major rỗng xoá sạch → Accepted: nguồn thật 0 host = lỗi, giữ dữ liệu cũ; test kết nối báo lỗi khi rỗng; family "monitoring" trong source_status để quy tắc tạm dừng.
+- F9 Minor → Accepted: bỏ lọc nhóm host, bỏ last_seen, first_seen theo mẫu Sophos, groups JSON + stored_text.
+- F10 Minor available ba mức ok / lỗi / không rõ → Accepted.
+- F11 Minor → Accepted: quy tắc 1 CLAUDE.md trong Z-01; apiPath dùng _API_PATH_RE; tên host vào ai_platform._source_names; credential_expires; docs role API allowlist; mục tiêu chỉ VM (máy chủ vật lý ngoài phạm vi).
+- Chủ sản phẩm (01/12): phiên bản 6.0 / 6.4 / 7.x; "đang giám sát" = host bật bất kỳ (kể cả host discovery vCenter, maintenance vẫn tính); Zabbix CHỈ HTTP → cho phép scheme http riêng nguồn Zabbix (mặc định https), giao diện cảnh báo "token gửi dạng rõ" — rủi ro chủ sản phẩm chấp nhận.
+- A5 attrs.zabbix.available đổi liên tục làm CI ghi lại mỗi vòng → không đưa available vào attrs; đọc từ zbx_host khi dựng thẻ.
