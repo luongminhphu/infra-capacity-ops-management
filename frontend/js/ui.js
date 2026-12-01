@@ -686,8 +686,11 @@ function uiChartBase(colors, extra = {}) {
    Many tables and toolbars are built from template strings with placeholder-only inputs. Give every visible
    control without a label an aria-label from, in order: its column header, its placeholder, the short text just
    before it. Runs after DOM changes (batched per frame); never overrides a real <label>, aria-label or title. */
+const uiAutoLabelSeen = new WeakSet();   // each control is named once: re-scanning every control on every DOM change grew with the session (perf audit 01/12)
 function uiAutoLabel(root) {
   (root || document).querySelectorAll('input:not([type=hidden]):not([type=file]), select, textarea').forEach(el => {
+    if (uiAutoLabelSeen.has(el)) return;
+    uiAutoLabelSeen.add(el);
     if ((el.labels && el.labels.length) || el.hasAttribute('aria-label') || el.hasAttribute('aria-labelledby') || el.title) return;
     let name = '';
     const cell = el.closest('td');
