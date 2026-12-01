@@ -28,7 +28,7 @@ def db(tmp_path, monkeypatch):
     Base.metadata.create_all(eng)
     fake = NS(vcenters=lambda: [NS(key="vct", platform="vmware")], netbackups=lambda: [], storages=lambda: [], hardware=lambda: [],
               endpoint=lambda: [NS(key="sp")], cmdb_retire_days=7, metrics_raw_days=30)
-    for mod in (builder, service):
+    for mod in (builder, service, index):
         monkeypatch.setattr(mod, "get_settings", lambda: fake)
     s = sessionmaker(bind=eng)()
     _run(s, T0, VMS)
@@ -143,3 +143,28 @@ def test_pin_api_admin_only(app_, monkeypatch):
         s.query(Ci).filter_by(source_key="api-vm").delete()
         s.commit()
         s.close()
+
+
+def test_all_pending_shows_no_coverage_and_a_note(db):
+    r = service.report(db, None, T0)                                    # nothing built yet
+    assert r["matchSummary"]["pending"] == 5 and r["kpi"]["coveragePct"] is None and "Chưa dựng lại" in r["note"]
+
+
+def test_zero_vms_still_writes_the_table(db):
+    from app.models import VmSnapshot
+    db.query(VmSnapshot).delete()
+    db.commit()
+    builder.build_all(db, T0)
+    assert {r.state for r in db.query(EpVmMatch)} == {"none", "workstation"}
+
+
+def test_pin_resolution_prefers_the_row_ci_for_an_old_pin(db):
+    builder.build_all(db, T0)
+    db.add(EpVmPin(source_key="sp", endpoint_id="e3", vcenter_key="vct", vm_name="vm-c", created_by="a", created_at=T0 - dt.timedelta(days=1)))
+    db.commit()
+    builder.build_all(db, T0 + dt.timedelta(hours=1))                  # row now pinned, computed after the pin
+    vm_c = db.query(Ci).filter_by(type="vm", name="vm-c").one()
+    db.query(Ci).filter_by(id=vm_c.id).update({"name": "renamed"})     # name lookup would fail; the row's CI still resolves
+    db.commit()
+    e3 = next(e for e in service.report(db, None, T0)["endpoints"] if e["endpointId"] == "e3")
+    assert e3["match"]["state"] == "pinned" and e3["vm"]["id"] == vm_c.id

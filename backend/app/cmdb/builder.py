@@ -301,7 +301,7 @@ def _endpoint(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tupl
     from ..endpoint.service import is_stale
     from ..ipam.models import IpamHost
     keys = [c.key for c in get_settings().endpoint()]
-    if not keys or not vm_ci:
+    if not keys:
         return
     now = now or utcnow()
     vm_in: Dict[Identity, Dict[str, Any]] = {}
@@ -347,9 +347,17 @@ def _endpoint(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tupl
 
 def _store_matches(db: Session, g: Graph, ids: Dict[Identity, int], now: dt.datetime) -> None:
     """Replace ep_vm_match of the configured Sophos sources (same transaction as the CI upsert)."""
-    from ..endpoint.models import EpVmMatch
     if g.ep_match is None:
         return
+    try:
+        with db.begin_nested():                         # a failure here must not break the CI build
+            _write_matches(db, g, ids, now)
+    except Exception:
+        logger.exception("ep_vm_match not written")
+
+
+def _write_matches(db: Session, g: Graph, ids: Dict[Identity, int], now: dt.datetime) -> None:
+    from ..endpoint.models import EpVmMatch
     rows = []
     for (src, ep), r in g.ep_match.items():
         cands = [{"ciId": ids.get(c["ciKey"]), "name": c["name"], "vcenterKey": c["vcenterKey"], "score": c["score"], "signals": c["signals"]}

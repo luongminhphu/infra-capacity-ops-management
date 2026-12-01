@@ -740,7 +740,8 @@ def p06(c, p):
         if not m or m.state != "ambiguous":
             continue
         cands = json.loads(m.candidates or "[]")
-        out.append(Finding("P06", "ci", e.endpoint_id, "warn", f"Agent {e.hostname or e.endpoint_id} khớp {len(cands)} VM — không biết là máy nào",
+        total = re.match(r"(\d+) VM", m.reason or "")                # real count: candidates keep only the top 5
+        out.append(Finding("P06", "ci", e.endpoint_id, "warn", f"Agent {e.hostname or e.endpoint_id} khớp {total.group(1) if total else len(cands)} VM — không biết là máy nào",
                            [ev("Ghép VM", x.get("name"), f"{x.get('vcenterKey')} · điểm {x.get('score')}") for x in cands]))
     return out
 
@@ -758,9 +759,9 @@ def p07(c, p):
     out = []
     for e in c.endpoints:
         m, ci = c.ep_match.get(e.endpoint_id), c.endpoint_ci.get(e.endpoint_id)
-        if not m or not ci:
-            continue
-        by = ["mac"] if m.state == "pinned" else [x for x in (m.matched_by or "").split(",") if x]
+        if not m or not ci or m.state == "pinned":
+            continue                                             # a manual pin is the admin's decision
+        by = [x for x in (m.matched_by or "").split(",") if x]
         a, b = ep_ips.get(e.endpoint_id, []), vm_ips.get(ci, [])
         if ip_mismatch({"stale": is_stale(e.last_seen_at, c.now), "ips": a}, {"ips": b}, by, noise_networks()):
             out.append(Finding("P07", "ci", e.endpoint_id, "warn",

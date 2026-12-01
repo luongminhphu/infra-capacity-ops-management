@@ -6,7 +6,7 @@ const EP_HEALTH = { good: 'Tốt', suspicious: 'Đáng ngờ', bad: 'Xấu', unk
 const epState = { q: '', m: '' };
 const EP_BY = { mac: 'MAC', hostname: 'tên máy', fqdn: 'FQDN', ip: 'IP', ipam: 'IPAM', pin: 'ghép tay' };
 const EP_MATCH_FILTERS = [['', 'Mọi trạng thái ghép'], ['matched', 'Đã ghép'], ['pinned', 'Ghép tay'], ['ambiguous', 'Nhiều ứng viên'],
-  ['none', 'Không ứng viên'], ['workstation', 'Máy trạm']];
+  ['none', 'Không ứng viên'], ['workstation', 'Máy trạm'], ['pending', 'Chưa tính']];
 const epBy = (l) => (Array.isArray(l) ? l : l ? [l] : []).map(x => EP_BY[x] || x).join(' · ');
 
 function epVm(v) {
@@ -60,7 +60,7 @@ async function renderEndpointView() {
       <button class="btn btn-ghost btn-sm" type="button" data-ep-unpin="${esc(o.sourceKey)}|${esc(o.endpointId)}">Bỏ ghép tay</button></p>
       <p class="home-item-detail">${esc(o.reason || '')}${o.createdBy ? ` · bởi ${esc(o.createdBy)}` : ''}</p></div></li>`).join('')}</ul></section>` : '';
   const diag = epDiagnosticNotes(d).map(t => uiNote(t, 'warn')).join('');
-  mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${diag}${errs ? `<div class="insight-box"><ul class="hw-src-issues">${errs}</ul></div>` : ''}
+  mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${d.note ? uiNote(d.note, 'warn') : ''}${diag}${errs ? `<div class="insight-box"><ul class="hw-src-issues">${errs}</ul></div>` : ''}
     ${uiKpiStrip([
       { label: 'Độ phủ VM máy chủ', value: k.coveragePct == null ? '—' : `${uiNumber(k.coveragePct)} %`, sub: `${uiNumber(k.vmsMissing)} VM thiếu agent`,
         status: k.vmsMissing ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined },
@@ -158,7 +158,7 @@ function epMatchCell(e, admin) {
   }
   const cands = (m.candidates || []).slice(0, 3).map(c => `${esc(c.name)} (${esc(c.ip || '—')}) · ${uiNumber(c.score)}`).join('; ');
   return `${epVm(null)}<span class="muted-sub">${esc(m.reason || '')}${cands ? ` · ứng viên: ${cands}` : ''}</span>`
-    + (admin && (m.state === 'none' || m.state === 'ambiguous') ? `<button class="btn btn-ghost btn-sm" type="button" data-ep-pin="${id}">Ghép tay</button>` : '');
+    + (admin && (m.state === 'none' || m.state === 'ambiguous' || m.state === 'workstation') ? `<button class="btn btn-ghost btn-sm" type="button" data-ep-pin="${id}">Ghép tay</button>` : '');
 }
 
 /* Filter the already loaded agents locally and redraw only the list (the search box keeps focus and caret). */

@@ -34,12 +34,14 @@ def _matches(db: Session, keys: List[str], pins: Dict[Tuple[str, str], EpVmPin])
     from ..cmdb.models import Ci
     rows = {(r.source_key, r.endpoint_id): r for r in db.query(EpVmMatch).filter(EpVmMatch.source_key.in_(keys))}
     ids = {r.ci_id for r in rows.values() if r.ci_id and r.state in ("matched", "pinned")}
-    names = {p.vm_name for p in pins.values()}
+    # a pin newer than the stored row (or without a pinned row) is resolved by (vCenter, name); older pins use the row's CI
+    fresh = {k for k, p in pins.items() if not (k in rows and rows[k].state == "pinned" and rows[k].ci_id and p.created_at <= rows[k].computed_at)}
+    names = {pins[k].vm_name for k in fresh}
     info: Dict[int, Dict[str, Any]] = {}
     pin_vm: Dict[Tuple[str, str], int] = {}
     if ids or names:
         for cid, key, name, attrs in db.query(Ci.id, Ci.source_key, Ci.name, Ci.attrs).filter(
-                Ci.type == "vm", Ci.status == "active", or_(Ci.id.in_(ids), Ci.name.in_(names))):
+                Ci.type == "vm", Ci.status == "active", or_(Ci.id.in_(ids), Ci.name.in_(names))).order_by(Ci.last_seen, Ci.id):
             vc = parse_attrs(attrs).get("vcenterKey") or ""
             info[cid] = {"id": cid, "key": key, "name": name, "vcenterKey": vc}
             pin_vm[(vc, name)] = cid
@@ -48,7 +50,7 @@ def _matches(db: Session, keys: List[str], pins: Dict[Tuple[str, str], EpVmPin])
         r, p = rows.get(k), pins.get(k)
         m = {**PENDING, "candidates": json.loads(r.candidates) if r else []}
         if p:
-            vm = info.get(pin_vm.get((p.vcenter_key or "", p.vm_name)))
+            vm = info.get(pin_vm.get((p.vcenter_key or "", p.vm_name)) if k in fresh else r.ci_id)      # same name twice: newest last_seen, then id
             if vm:
                 m.update(state="pinned", reason="Ghép tay", matchedBy=["pin"], confidence="high", pinnedBy=p.created_by, vm=vm)
             else:
@@ -60,6 +62,13 @@ def _matches(db: Session, keys: List[str], pins: Dict[Tuple[str, str], EpVmPin])
             m["reason"] = "Đã bỏ ghim, chờ dựng lại"
         out[k] = m
     return out
+
+
+def protected_vm_ids(db: Session) -> set:
+    """VM CIs that an agent of a configured Sophos source is matched / pinned to (ep_vm_match) — KPI and system profile."""
+    keys = [c.key for c in get_settings().endpoint()]
+    return {cid for (cid,) in db.query(EpVmMatch.ci_id).filter(EpVmMatch.source_key.in_(keys), EpVmMatch.state.in_(("matched", "pinned")),
+                                                               EpVmMatch.ci_id.isnot(None))}
 
 
 def _last_run(db: Session, job: str) -> Dict[str, Any]:
@@ -149,11 +158,17 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
     orphans = [] if have is None else [
         {"sourceKey": p.source_key, "endpointId": p.endpoint_id, "vcenterKey": p.vcenter_key, "vm": p.vm_name, "reason": p.reason,
          "createdBy": p.created_by} for k, p in pins.items() if k not in have]
+    if scope is not None:                           # owner filter: never name a VM outside the selected systems
+        for r in rows:
+            r["match"]["candidates"] = [c for c in r["match"]["candidates"] if c.get("ciId") in scope]
     summary = {st: sum(1 for r in rows if r["match"]["state"] == st) for st in MATCH_STATES}
     out = {"configured": keys != [""], "kpi": kpi, "endpoints": rows, "alerts": alerts, "missing": missing,
            "matchSummary": summary, "pinsOrphan": orphans,
             "sources": [{"key": s.source_key, "name": s.name, "capturedAt": to_iso_utc(s.captured_at), "lastError": s.last_error,
                          "tenants": s.tenants} for s in states]}
+    if rows and summary["pending"] == len(rows):    # nothing matched yet: coverage would read 0 % for a wrong reason
+        kpi["coveragePct"] = None
+        out["note"] = "Chưa dựng lại sổ CI sau khi thêm / đồng bộ Sophos — chờ vòng đồng bộ kế tiếp."
     if scope is None:                               # organisation-wide counts: not for an owner-filtered view
         out["diagnostics"] = diagnostics(db, len({m["vm"]["id"] for m in matches.values() if m["vm"]}), len(unprot), now)
     return out

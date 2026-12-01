@@ -85,6 +85,8 @@ def build(db: Session, system_id: int, spend_ok: bool) -> Dict[str, Any]:
                 .filter(XcheckFinding.state == "open", XcheckFinding.ci_id.in_(related), XcheckFinding.level != "info")
                 .order_by(XcheckFinding.level, XcheckFinding.code).limit(100).all())
 
+    from ..endpoint.service import protected_vm_ids
+    protected = protected_vm_ids(db)
     vms: List[Dict[str, Any]] = []
     for v in vm_ids:
         typ, name, a = cis.get(v, ("vm", f"#{v}", {}))
@@ -92,7 +94,7 @@ def build(db: Session, system_id: int, spend_ok: bool) -> Dict[str, Any]:
         vms.append({"ciId": v, "name": name, "ip": ips.get(v), "vcenterKey": a.get("vcenterKey"), "cluster": a.get("cluster"),
                     "powerOn": bool(a.get("powerOn")), "vcpu": a.get("vcpu"), "ramGB": a.get("ramGB"),
                     "host": cis[h][1] if h in cis else a.get("host"), "server": cis[server_of[h]][1] if server_of.get(h) in cis else None,
-                    "backup": v in backed, "sophos": (a.get("sophos") or {}).get("health")})
+                    "backup": v in backed, "sophos": (a.get("sophos") or {}).get("health") if v in protected else None})
     vms.sort(key=lambda x: (not x["powerOn"], x["name"] or ""))
     on = [v for v in vms if v["powerOn"]]
 

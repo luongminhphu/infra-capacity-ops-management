@@ -108,7 +108,7 @@ def load(db: Session, now: Optional[dt.datetime] = None) -> Ctx:
         if typ == "vm":
             c.vm_name_ci.setdefault((a.get("vcenterKey") or "", (name or "").lower()), cid)
     from ..endpoint.models import EpVmMatch
-    c.ep_match = {m.endpoint_id: m for m in db.query(EpVmMatch)}
+    c.ep_match = {m.endpoint_id: m for m in db.query(EpVmMatch).filter(EpVmMatch.source_key.in_([x.key for x in get_settings().endpoint()]))}
     c.endpoint_ci = {ep: m.ci_id for ep, m in c.ep_match.items() if m.state in ("matched", "pinned") and m.ci_id in c.cis}
     for cid, kind, value in db.query(CiKey.ci_id, CiKey.kind, CiKey.value_norm).filter(CiKey.kind.in_(("serial", "instance_uuid"))):
         ci = c.cis.get(cid)
