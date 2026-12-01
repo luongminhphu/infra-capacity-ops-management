@@ -676,7 +676,8 @@ def xcheck_items(db: Session) -> List[Dict[str, Any]]:
         level = min((x.level for x in rs), key=lambda lv: LEVEL_RANK.get(lv, 9))
         refs = ", ".join(x.code for x in rs[:6]) + (f" và {len(rs) - 6} mã khác" if len(rs) > 6 else "")
         out.append(item("xcheck", level, _key("xc", rid, len(rs), level), f"{meta.label if meta else rid}: {vn_g(len(rs))} phát hiện",
-                        f"Mã đối soát: {refs}.", page="assets-xcheck", query=f"rule={rid}",
+                        f"Mã đối soát: {refs}.", page="itsm-provision" if rid == "X07" else "assets-xcheck",
+                        query="" if rid == "X07" else f"rule={rid}",
                         role="spend:viewer" if meta and meta.role == "spend" else None, alert_key=_key("xc", rid),
                         events=[_event(x.level, f"{x.code} · {x.title}", at=x.first_seen.isoformat() + "Z") for x in rs]))
     return out

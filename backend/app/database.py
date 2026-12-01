@@ -260,7 +260,7 @@ RETIRED_CHECKS = (("budget_plan_lines", "ck_bpl_source"), ("dc_assets", "ck_dc_a
                   ("budget_plan_lines", "ck_bpl_source_v4"), ("budget_plan_lines", "ck_bpl_source_v5"),
                   ("spend_notify_channels", "ck_notify_kind"),
                   ("spend_notify_channels", "ck_notify_target"),
-                  ("xcheck_finding", "ck_xcheck_rule"), ("xcheck_finding", "ck_xcheck_rule_v2"),
+                  ("xcheck_finding", "ck_xcheck_rule"), ("xcheck_finding", "ck_xcheck_rule_v2"), ("xcheck_finding", "ck_xcheck_rule_v3"),
                   ("itsm_label_map", "ck_itsm_label_field"),
                   ("itsm_label_map", "uq_itsm_label_map"))       # old UNIQUE(label_norm): replaced by index uq_itsm_label_map_tpl
 

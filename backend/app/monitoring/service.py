@@ -1,5 +1,4 @@
 """Zabbix block of the VM card: reads exactly the hosts the CI registry matched (attrs.zabbix), not the whole table."""
-import json
 from typing import Any, Dict, Optional
 
 from sqlalchemy import and_, or_
@@ -13,7 +12,6 @@ def vm_block(db: Session, z: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any
     if not refs:
         return None
     rows = db.query(ZbxHost).filter(or_(*[and_(ZbxHost.source_key == s, ZbxHost.hostid == i) for s, i in refs])).order_by(ZbxHost.host).all()
-    return {"monitored": bool(z.get("monitored")), "matchedBy": z.get("matchedBy") or [], "confidence": z.get("confidence"),
+    return {"monitored": bool(z.get("monitored")) and any(h.enabled for h in rows), "matchedBy": z.get("matchedBy") or [], "confidence": z.get("confidence"),
             "hosts": [{"host": h.host, "name": h.name, "enabled": bool(h.enabled), "maintenance": bool(h.maintenance),
-                       "discovered": bool(h.discovered), "available": h.available,
-                       "groups": json.loads(h.groups_json or "[]")} for h in rows]}
+                       "discovered": bool(h.discovered), "available": h.available} for h in rows]}

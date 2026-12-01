@@ -72,6 +72,7 @@ class Ctx:
     guest_names: Dict[int, Set[str]] = field(default_factory=dict)
     itsm_backfilled: bool = True                                    # every ServiceDesk source finished its backfill (X06)
     vm_changes: List[Tuple[int, str, dt.datetime, Optional[str], Optional[str]]] = field(default_factory=list)  # (ci, kind, at, user, name)
+    provision: Optional[Dict[str, Any]] = None                      # itsm.fulfil.report of the last PROVISION_DAYS (X07); None = not loaded
     itsm_links: Dict[int, List[Tuple[str, Optional[dt.datetime], Optional[dt.datetime]]]] = field(default_factory=dict)  # VM CI → strong (kind, created, resolved)
     memo: Dict[str, Any] = field(default_factory=dict)              # groupings the rules share, built once per round
 
@@ -149,11 +150,12 @@ def load(db: Session, now: Optional[dt.datetime] = None) -> Ctx:
     return c
 
 
+PROVISION_DAYS = 90                       # new-VM requests kept in the Ctx (X07 filters by its own `days`)
 CHANGE_DAYS = 90                          # VM created / removed events kept in the Ctx (X06 filters by its own `days`)
 
 
 def _load_itsm(db: Session, c: Ctx) -> None:
-    """X06 inputs, only when ServiceDesk is configured: backfill flags, VM created / removed events, their strong request links."""
+    """X06 / X07 inputs, only when ServiceDesk is configured: backfill flags, VM created / removed events, their strong request links."""
     from ..events.models import ChangeLog
     from ..itsm.models import ItsmRequest, ItsmRequestCi, ItsmSourceState
     c.itsm_backfilled = all(d for (d,) in db.query(ItsmSourceState.backfill_done)
@@ -167,6 +169,13 @@ def _load_itsm(db: Session, c: Ctx) -> None:
                                             .join(ItsmRequest, ItsmRequest.id == ItsmRequestCi.request_id)
                                             .filter(ItsmRequestCi.match == "strong", ItsmRequestCi.ci_id.in_(ids[i:i + 500]))):
             c.itsm_links.setdefault(ci, []).append((kind, created, resolved))
+    from ..itsm import fulfil
+    try:
+        c.provision = fulfil.report(db, {"since": c.now - dt.timedelta(days=PROVISION_DAYS), "now": c.now,
+                                         "usable": {f: bool(c.fam_ok.get(f)) for f in ("backup", "monitoring")}})
+    except Exception:  # noqa: BLE001 — X07 only: the other rules must still run (it reports "paused")
+        logger.exception("Provisioning check failed")
+        c.provision = None
 
 
 # ---------------------------------------------------------------- serial index

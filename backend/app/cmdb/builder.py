@@ -306,13 +306,25 @@ def _zabbix(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tuple[
     keys = [c.key for c in get_settings().monitoring()]
     if not keys:
         return
-    vm_in = {ident: _match_vm(v, ident) for v in vms if (ident := vm_ci.get((v.get("vcenterKey") or "", v["vm"]))) is not None}
-    rows, hosts = db.query(ZbxHost).filter(ZbxHost.source_key.in_(keys)).all(), []
+    from ..correlation.models import NetIface
+    vm_in: Dict[Identity, Dict[str, Any]] = {}
+    by_ref: Dict[Tuple[str, str], Dict[str, Any]] = {}      # (source key, instanceUuid | name) of net_iface → VM input
+    for v in vms:
+        ident = vm_ci.get((v.get("vcenterKey") or "", v["vm"]))
+        if ident is not None:
+            vm_in[ident] = by_ref[(v.get("vcenterKey") or "", str(v.get("instanceUuid") or v["vm"]).lower())] = _match_vm(v, ident)
+    for src, ref, ip, mac in db.query(NetIface.source_key, NetIface.owner_ref, NetIface.ip, NetIface.mac).filter(NetIface.source_kind != "sophos"):
+        tgt = by_ref.get((src, str(ref).lower()))
+        if tgt is not None:
+            tgt["ips"].append(ip)
+            tgt["macs"].append(mac)
+    rows, hosts = db.query(ZbxHost).filter(ZbxHost.source_key.in_(keys)).order_by(ZbxHost.source_key, ZbxHost.hostid).all(), []
     for h in rows:
         ifaces = json.loads(h.ips_json or "[]")
         hosts.append({"sourceKey": h.source_key, "endpointId": h.hostid, "hostname": h.host, "ipOnly": True,
                       "names": [h.name, *(i.get("dns") for i in ifaces)], "macs": [h.mac] if h.mac else [],
-                      "ips": [i.get("ip") for i in ifaces if i.get("main") and i.get("useip")]})
+                      # a disabled host's address is not proof of anything: only enabled hosts claim an IP
+                      "ips": [i.get("ip") for i in ifaces if i.get("main") and i.get("useip")] if h.enabled else []})
     found: Dict[Identity, Dict[str, Any]] = {}
     res = ep_match.match(hosts, list(vm_in.values()), noise_cidrs=noise_networks())
     for h in rows:
@@ -321,7 +333,8 @@ def _zabbix(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tuple[
             continue
         z = found.setdefault(r["ciKey"], {"monitored": False, "hosts": [], "matchedBy": r["matchedBy"], "confidence": r["confidence"]})
         z["hosts"].append({"source": h.source_key, "hostid": h.hostid})
-        z["monitored"] = z["monitored"] or bool(h.enabled)
+        # an address-only match to a host that reports unavailable may be a reused IP: not proof of monitoring
+        z["monitored"] = z["monitored"] or bool(h.enabled and not (r["matchedBy"] == ["ip"] and h.available == "bad"))
         if r["confidence"] == "high" and z["confidence"] != "high":
             z["matchedBy"], z["confidence"] = r["matchedBy"], "high"
     for ident, z in found.items():

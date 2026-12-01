@@ -13,8 +13,9 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from ..config import noise_networks
-from .index import CHANGE_DAYS, vm_ci_of
+from .index import CHANGE_DAYS, PROVISION_DAYS, vm_ci_of
 from ..hardware.warranty import CASES as _CASES
+from ..itsm import fulfil
 from ..shared.codes import fnv_code
 from ..timeutil import to_vn_str
 from ..shared.identity import is_noise_ip, norm_mac, short_name, usable_serial
@@ -648,6 +649,34 @@ def x06(c, p):
                            [ev("Ảo hoá", "sự kiện", "VM được tạo" if kind == "vm_created" else "VM bị xoá"),
                             ev("Ảo hoá", "thời điểm (UTC)", f"{at:%Y-%m-%d %H:%M}"), ev("Ảo hoá", "người thực hiện", user),
                             ev("ServiceDesk", "phiếu", "không có phiếu ServiceDesk đã ghép với VM")], ci))
+    return out
+
+
+@rule("X07", "Phiếu cấp VM bàn giao lệch / chưa thấy VM", "warn", ("itsm", "virtualization"), {"days": 60}, group="chain")
+def x07(c, p):
+    if not c.configured.get("itsm"):
+        return []
+    if not c.itsm_backfilled or c.provision is None:
+        return None                                             # requests still being loaded: cannot say "no VM"
+    if any(c.configured.get(f) and not c.fam_ok.get(f) for f in ("backup", "monitoring")):
+        return None                                             # a source is down: "no backup" / "not monitored" is not proven
+    limit = c.now - min(_days(p, 60), dt.timedelta(days=PROVISION_DAYS))
+    out = []
+    for req in c.provision["requests"]:
+        if not req["resolvedAt"] or dt.datetime.fromisoformat(req["resolvedAt"]).replace(tzinfo=None) < limit:
+            continue
+        for ln in req["lines"]:
+            if ln["status"] not in ("diff", "missing"):
+                continue
+            who = f"{ln['vmName'] or '—'} ({ln['ip'] or ln['requestedIp'] or 'không có IP'})"
+            detail = []
+            if ln["status"] == "missing":
+                title = f"Phiếu SDP {req['reqId']} đã đóng nhưng chưa thấy VM {ln['vmName']} trong vCenter"
+            else:
+                title = f"VM {who} lệch so với phiếu SDP {req['reqId']}"
+                detail += [ev("Ảo hoá", fulfil.POINT_NAMES[k], f"phiếu {fulfil.show(pt['expected'])} → thực tế {fulfil.show(pt['actual'])}")
+                           for k, pt in ln["points"].items() if pt["state"] == "diff"]
+            out.append(Finding("X07", "ci", f"req:{req['id']}|{ln['lineNo']}", "warn", title, detail, ln["ciId"]))
     return out
 
 

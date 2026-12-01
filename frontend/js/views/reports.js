@@ -242,6 +242,12 @@ function rptAnnual(fmt) {
   return rptGet(`/itsm/annual/report.${fmt}`, y ? new URLSearchParams({ year: y }) : null, `ICO_Nhu_cau_ha_tang.${fmt}`);
 }
 
+/* Đối soát VM cấp mới: same endpoint as the page, month from the card option. */
+function rptProvision(fmt) {
+  const m = rptOpt('pv.month', '');
+  return rptGet(`/itsm/provision/report.${fmt}`, m ? new URLSearchParams({ month: m }) : null, `ICO_Doi_soat_cap_VM_moi.${fmt}`);
+}
+
 function rptShowback(fmt) {
   const y = rptOpt('sb.year', '');
   return rptGet(`/showback/report.${fmt}`, y ? new URLSearchParams({ year: y }) : null, `ICO_Showback.${fmt}`);
@@ -320,6 +326,8 @@ const RPT_ACTIONS = {
   'sys-xlsx': { label: 'VM theo hệ thống (Excel)', run: () => rptGet('/systems/report.xlsx', null, 'vm-theo-he-thong.xlsx') },
   'sys-export': { label: 'Hệ thống & Owner (Excel nhập lại được)', run: () => rptGet('/systems/export.xlsx', null, 'he-thong-owner.xlsx') },
   'annual-pdf': { label: 'Tổng kết nhu cầu năm & kế hoạch năm sau (PDF)', run: () => rptAnnual('pdf') },
+  'provision-pdf': { label: 'Đối soát VM cấp mới (PDF)', run: () => rptProvision('pdf') },
+  'provision-xlsx': { label: 'Đối soát VM cấp mới (Excel)', run: () => rptProvision('xlsx') },
   'annual-xlsx': { label: 'Tổng kết nhu cầu năm & kế hoạch năm sau (Excel)', run: () => rptAnnual('xlsx') },
   'rv-pdf': { label: 'Kết quả rà soát owner (PDF)', run: () => rptReview('pdf') },
   'rv-xlsx': { label: 'Kết quả rà soát owner (Excel)', run: () => rptReview('xlsx') },

@@ -27,7 +27,7 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | | **Sự cố & thay đổi** | Sự cố · Nhật ký thay đổi |
 | | **Cấu hình & bản vá** | Lệch cấu hình (baseline) · Vòng đời & bản vá (EoGS, VMSA, chứng chỉ TLS) |
 | Quy hoạch | **Quy hoạch capacity** | Mô phỏng capacity · Dự phóng tăng trưởng · Sizing máy chủ |
-| | **Nhu cầu hạ tầng** | Yêu cầu ServiceDesk · Tổng kết năm · Nhu cầu năm sau |
+| | **Nhu cầu hạ tầng** | Yêu cầu ServiceDesk · Tổng kết năm · Nhu cầu năm sau · Đối soát cấp mới |
 | | **License** | Đánh giá & quyền sử dụng · Mô phỏng license · Ảnh chụp đánh giá |
 | Danh mục | **Kiểm kê** | Host & VM · Thông số host · HĐH guest · Thiết bị Data Center |
 | | **Hệ thống & Owner** | Hệ thống · VM chưa có owner · Chi phí theo hệ thống (showback) |
@@ -356,7 +356,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | Capacity | Báo cáo Vận hành / Kỹ thuật (PDF), danh sách host & VM (Excel), dữ liệu tổng hợp (CSV) |
 | **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sự cố & SLA tháng** (PDF + Excel; chọn tháng), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Thu hồi tài nguyên** (Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
-| Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), Sizing (PDF đầy đủ / bản đề xuất 2–4 trang, Excel, mẫu nhập) |
+| Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), **Đối soát VM cấp mới** (PDF, Excel; chọn tháng đóng phiếu), Sizing (PDF đầy đủ / bản đề xuất 2–4 trang, Excel, mẫu nhập) |
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới) |
 | Backup & DR | Báo cáo Backup Điều hành + Kỹ thuật (PDF), thống kê backup (Excel) — thẻ Kỹ thuật có tuỳ chọn *Policy giả định chuyển ra NAS* (tên policy, cách nhau dấu phẩy) áp cho cả ba file Backup, Khôi phục & DR (PDF + Excel), **Mô phỏng sự cố** (PDF + Excel; nút *Mở trang* tới Quy hoạch → Mô phỏng sự cố) |
 | **Bằng chứng ISO 27001** (chỉ admin) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói |
@@ -1654,6 +1654,24 @@ quyền sử dụng đang dư** (xem Kiểm kê → Tổng hợp tài sản) và
 
 API: `GET /api/itsm/annual?year=`, `PUT /api/itsm/annual/{năm kế hoạch}/inputs` (admin), `POST /api/itsm/annual/{năm kế hoạch}/budget`
 (Chi phí — Biên tập), `GET /api/itsm/annual/report.pdf|xlsx?year=`.
+
+### Đối soát VM cấp mới (ICO v2 G7d)
+
+Menu **Quy hoạch → Nhu cầu hạ tầng → Đối soát cấp mới** (`#/demand`). So từng dòng phiếu *VM provisioning* đã đóng với VM thật trong vCenter
+(chỉ đọc, dùng dữ liệu đã đồng bộ).
+
+- **Điểm kiểm** (mỗi điểm: Đạt / Lệch / Chờ / Thiếu dữ liệu / Không áp dụng): vCPU, RAM, Disk, IP, subnet, HĐH, Backup, Giám sát, Hệ thống.
+  Phiếu không nêu giá trị thì điểm là *Không áp dụng*; rê / bấm ⓘ để xem “phiếu → thực tế”.
+- **Giám sát** đối chiếu với nguồn Zabbix (chưa có nguồn thì *Thiếu dữ liệu*).
+- **Chấm lúc bàn giao**: dùng lần đồng bộ đầu tiên sau khi phiếu đóng (cơ sở *lúc bàn giao*); VM chưa có lần nào như vậy thì chấm theo lần mới nhất
+  (cơ sở *mới nhất*). Nhờ đó sửa cấu hình sau bàn giao không làm phiếu cũ bị báo lệch.
+- **Trạng thái phiếu** = trạng thái xấu nhất của các dòng: Lệch, Chưa thấy VM (CẢNH BÁO); Chờ, Đang xử lý, Chưa ghép được, Thiếu dữ liệu (THEO DÕI);
+  Đạt (AN TOÀN); Đã thu hồi (nhãn trung tính). Bấm thẻ tổng số để lọc, chọn tháng đóng phiếu; mở phiếu để xem từng VM + IP.
+- **Quy tắc X07** (Kiểm kê → Đối soát dữ liệu): phiếu đóng trong **60 ngày** gần nhất có dòng Lệch / Chưa thấy VM → cảnh báo, vào Inbox. Lệch có chủ ý
+  thì *Bỏ qua* mã đối soát ở đó.
+- Thẻ VM có khối *Phiếu cấp mới* (chỉ các điểm lệch). Owner chỉ thấy phiếu của VM thuộc hệ thống mình.
+
+API: `GET /api/itsm/provision?status=&month=&since=`, `GET /api/itsm/provision/report.pdf|xlsx` (cùng bộ lọc).
 
 ### Baseline cấu hình ESXi / cluster / VM (ICO v2 G9a)
 

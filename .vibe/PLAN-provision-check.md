@@ -32,3 +32,11 @@ V-01 `fulfil.py` + test · V-02 X07 + API + PDF / Excel + exports · V-03 giao d
 - Q2 chấm lúc bàn giao: snapshot đầu tiên sau `resolved_at` (thay đổi sau đó không làm Lệch).
 - Q3 Inbox: phiếu đóng trong 60 ngày (tham số quy tắc X07).
 - Q5 backup: chỉ kiểm khi phiếu yêu cầu (đọc yes/no/không rõ); không yêu cầu / không rõ → "không áp dụng"; yêu cầu → có bản khôi phục được (trước 7 ngày sau bàn giao = "chờ").
+
+# Thiết kế sau Gate 1 (chốt 01/12/2026 — xem CHALLENGES-provision-check.md)
+- Chấm theo thời điểm bàn giao: số liệu VM = snapshot đầu tiên có VM đó sau `resolved_at` (không có → snapshot mới nhất nếu VM xuất hiện sau resolved, ghi `basis`).
+- Phiếu: kind new_vm, `counted()`, bỏ phiếu huỷ / từ chối (CLOSED_WORDS của annual). Trạng thái: Đang xử lý · Đạt · Lệch · Chờ (trong 7 ngày sau bàn giao, cho backup) · Chưa thấy VM (resolved + 14 ngày, dòng có tên, không liên kết nào) · Chưa ghép được (weak / không tên / qty > 1 / nhiều CI strong = mơ hồ) · Đã thu hồi (CI retired) · Thiếu dữ liệu.
+- Điểm: vCPU / RAM bằng đúng; disk chỉ báo khi THIẾU > 10 % so với phiếu (diskProvGB gồm swap); IP: tập token IPv4 của phiếu ⊆ IP của VM (net_iface + ip chính), không đọc được → không áp dụng; subnet chỉ khi ip_network đọc được; HĐH họ (hàm phân loại licensing); backup chỉ khi phiếu yêu cầu (yes / no / không rõ); giám sát = attrs.zabbix.monitored (độ tin cậy medium ghi rõ; nguồn monitoring không ok → không áp dụng); owner = thông tin, không tính Lệch.
+- X07 (warn, gom nhóm Inbox, subject_kind "ci", subject `req:<id>|<line>`), tham số days = 60; CHECK ck_xcheck_rule_v4 + v3 → RETIRED_CHECKS; nguồn itsm chưa nạp xong / virtualization không ok → None. Chỉ Lệch + Chưa thấy VM vào Inbox.
+# Task
+V-00 Zabbix theo dõi (Z-02 F1–F5) · V-01 `itsm/fulfil.py` + test + demo · V-02 X07 + schema CHECK + API + PDF / Excel + exports · V-03 giao diện tab + thẻ VM + docs.

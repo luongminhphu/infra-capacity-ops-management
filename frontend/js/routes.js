@@ -61,6 +61,8 @@ const PAGES = [
       desc: 'Yêu cầu VM của năm theo quý / dự án / phòng ban / môi trường, thời gian xử lý, xin → cấp → dùng thật sau 90 / 180 ngày.', scope: [] },
     { id: 'itsm-plan', view: 'itsm', sub: 'plan', icon: 'calendar-plus', label: 'Nhu cầu năm sau', title: 'Nhu cầu hạ tầng — nhu cầu năm sau',
       desc: 'Tăng tự nhiên + nhu cầu đã biết − thu hồi → số host cần thêm theo host chuẩn (N+1); đưa vào Kế hoạch ngân sách.', scope: [] },
+    { id: 'itsm-provision', view: 'itsm', sub: 'provision', icon: 'list-checks', label: 'Đối soát cấp mới', title: 'Nhu cầu hạ tầng — đối soát cấp mới (VM)',
+      desc: 'Phiếu cấp VM đã đóng so với VM thực tế: cấu hình, IP, subnet, HĐH, backup, giám sát, hệ thống; chấm lúc bàn giao.', scope: ['owner'] },
     { id: 'itsm-requests', view: 'itsm', sub: 'requests', icon: 'inbox', label: 'Yêu cầu ServiceDesk', title: 'Nhu cầu hạ tầng — yêu cầu ServiceDesk',
       desc: 'Yêu cầu cấp / tăng tài nguyên VM đọc từ ServiceDesk Plus: bảng tài nguyên đọc tự động, hàng chờ duyệt, nhãn bảng.', scope: [] },
     { id: 'history', view: 'history', icon: 'trending-up', label: 'Xu hướng & biến động', title: 'Xu hướng & biến động',
@@ -199,7 +201,7 @@ const MENU = [
   { label: 'Quy hoạch', entries: [
     { key: 'simulate', label: 'Quy hoạch capacity', icon: 'git-branch', tabs: [
       ['whatif', '', 'Mô phỏng capacity'], ['planning', 'planning', 'Dự phóng tăng trưởng'], ['sizing', 'sizing', 'Sizing máy chủ'], ['outage', 'outage', 'Mô phỏng sự cố']] },
-    { key: 'demand', label: 'Nhu cầu hạ tầng', icon: 'inbox', tabs: [['itsm-requests', '', 'Yêu cầu ServiceDesk'], ['itsm-annual', 'annual', 'Tổng kết năm'], ['itsm-plan', 'plan', 'Nhu cầu năm sau']] },
+    { key: 'demand', label: 'Nhu cầu hạ tầng', icon: 'inbox', tabs: [['itsm-requests', '', 'Yêu cầu ServiceDesk'], ['itsm-annual', 'annual', 'Tổng kết năm'], ['itsm-plan', 'plan', 'Nhu cầu năm sau'], ['itsm-provision', 'provision', 'Đối soát cấp mới']] },
     { key: 'license', label: 'License', icon: 'badge-check', tabs: [
       ['lic-assess', '', 'Đánh giá & quyền sử dụng'], ['lic-whatif', 'whatif', 'Mô phỏng license'], ['lic-snapshots', 'snapshots', 'Ảnh chụp đánh giá']] },
   ] },

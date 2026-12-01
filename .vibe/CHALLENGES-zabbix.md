@@ -19,3 +19,9 @@
 - F4 Minor token có khoảng trắng → Accepted: strip; ký tự điều khiển → MonitoringError.
 - F5 Minor demo VIP → Accepted: VIP mang IP của VM bị bỏ; 1 host có serial / mac.
 - F6 Minor test → Accepted: allow từ chối, redirect, proxy, < 5.4 không gửi token, 6.2 (auth + selectHostGroups).
+
+# Gate 2 — Z-02 (Fable, 01/12): PASS WITH CONCERNS (không chặn PR #250)
+- F1/F2 Minor → nâng Major cho PR đối soát VM cấp mới (đọc attrs.zabbix.monitored): ghép chỉ IP + host bad không tính monitored / tag trung tính; IP duy nhất chỉ tính host enabled; nạp NIC VM từ net_iface như _endpoint; bỏ macs nếu không nạp. → làm trong PR provision-check (task V-00).
+- F3 Minor order_by ZbxHost(source_key, hostid) → V-00.
+- F4 Minor cổng 80 chỉ khi kind zabbix, so sau lower() → V-00.
+- F5 Minor bỏ groups, monitored tính từ rows → V-00.
