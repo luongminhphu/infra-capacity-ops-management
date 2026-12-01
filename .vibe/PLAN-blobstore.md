@@ -1,3 +1,5 @@
+# SAU GATE 1 — đọc CHALLENGES-blobstore.md trước: thay MinIO bằng SeaweedFS + client S3 chung (boto3), không Object Lock, ghi kép, cột blob_backend, dọn mồ côi chỉ báo cáo.
+
 # Mục tiêu
 File (PDF, hình ảnh, Excel, docx) của ICO lưu ở kho object S3 = MinIO chạy trong Kubernetes (chủ sản phẩm 01/12: MinIO trong k8s, làm cả 4 pha),
 thay cho ổ PVC RWX qua NFS (`/data/files`) và cột nhị phân trong PostgreSQL (`report_archive.content`, `monthly_report_run.pdf`). Thêm lưu bất biến
