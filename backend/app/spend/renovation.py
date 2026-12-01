@@ -1,10 +1,12 @@
 """Office renovation (cải tạo văn phòng) — standard cost groups, KPIs, history comparison and the
-reader of the "Summarize" comparison workbook. Pure / deterministic: no database, no AI.
+reader of the "Summarize" comparison workbook. Pure / deterministic: no AI; the only database code is
+`it_money` (kind = it projects, read in batches).
 
 KPIs follow the company workbook: cost per network node and per meeting room with VC are
 ROUNDUP(total / count, 0); a project without data shows "không có số liệu" (never 0, never
 divided)."""
 import io
+import json
 import math
 import re
 import statistics
@@ -12,7 +14,11 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
 from ..shared.text import norm_text, parse_number, to_int
+from .models import CapexItem, Contract, ContractPayment, Quotation, QuoteRequest
 
 WORKSTREAMS = ("cabling", "network", "vc")
 WS_LABELS = {"cabling": "IT Facility — Cabling (gồm Hub)", "network": "IT Network", "vc": "Video Conference"}
@@ -190,6 +196,128 @@ def compare(current: ProjectView, history: Sequence[ProjectView], groups: Dict[s
         out[ws] = {"total": cur_total, "kinds": sorted({k for _, k in cur_per.values()}), "kpi": cur_kpi, "mainKpi": main,
                    "median": med, "deviationPct": dev, "sameConfigCount": len(same), "history": cols, "rows": rows, "alerts": alerts}
     return out
+
+
+# ---------------------------------------------------------------- IT projects (kind = it)
+MAX_SCALE_PAIRS, MAX_SCALE_NAME = 20, 40
+MAX_MANUAL = 10 ** 13
+
+
+def parse_scale(raw: Any) -> List[Dict[str, Any]]:
+    """[{"name", "value"}] -> cleaned list; ValueError (Vietnamese message) on bad input. Names are unique after norm_text."""
+    if raw in (None, ""):
+        return []
+    if not isinstance(raw, list) or len(raw) > MAX_SCALE_PAIRS:
+        raise ValueError(f"Quy mô là danh sách tối đa {MAX_SCALE_PAIRS} chỉ số.")
+    out, seen = [], set()
+    for x in raw:
+        name = str(x.get("name") or "").strip() if isinstance(x, dict) else ""
+        v = x.get("value") if isinstance(x, dict) else None
+        if not name or len(name) > MAX_SCALE_NAME:
+            raise ValueError(f"Tên chỉ số quy mô phải có 1–{MAX_SCALE_NAME} ký tự.")
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 10 ** 9:
+            raise ValueError(f"Giá trị chỉ số “{name}” phải là số không âm.")
+        if norm_text(name) in seen:
+            raise ValueError(f"Chỉ số “{name}” bị trùng.")
+        seen.add(norm_text(name))
+        out.append({"name": name, "value": v})
+    return out
+
+
+def scale_of(p: Any) -> List[Dict[str, Any]]:
+    try:
+        return json.loads(p.scale_json) if p.scale_json else []
+    except ValueError:
+        return []
+
+
+def it_money(db: Session, projects: Sequence[Any]) -> Dict[int, Dict[str, Any]]:
+    """{project_id: {estimate, awarded, actual, source, vatMixed}} for kind = it projects, batched (no N+1).
+
+    With a Capex project (source "capex"): estimate = Σ capex_items.amount_net; awarded = Σ stated_subtotal (× fx) of the
+    selected quotation of requests linked to the project or to its Capex (before VAT); actual = Σ paid_amount (else amount)
+    of paid payments of contracts of that Capex (after VAT). Net / before-VAT / after-VAT figures are NOT converted:
+    `vatMixed` is True when an actual (after VAT) sits next to the others, so the UI can say so.
+    Without Capex (source "manual"): the three manual_* numbers."""
+    out: Dict[int, Dict[str, Any]] = {}
+    capex_ids = {p.capex_project_id for p in projects if p.capex_project_id}
+    est: Dict[int, int] = {}
+    paid: Dict[int, int] = {}
+    awd: Dict[Tuple[str, int], int] = {}
+    if capex_ids:
+        est = dict(db.query(CapexItem.project_id, func.sum(CapexItem.amount_net))
+                   .filter(CapexItem.project_id.in_(capex_ids)).group_by(CapexItem.project_id).all())
+        paid = dict(db.query(Contract.capex_project_id, func.sum(func.coalesce(ContractPayment.paid_amount, ContractPayment.amount)))
+                    .join(ContractPayment, ContractPayment.contract_id == Contract.id)
+                    .filter(Contract.capex_project_id.in_(capex_ids), ContractPayment.status == "paid")
+                    .group_by(Contract.capex_project_id).all())
+    pids = [p.id for p in projects if p.capex_project_id]
+    if pids:
+        rows = (db.query(QuoteRequest.renovation_project_id, QuoteRequest.capex_project_id, Quotation.stated_subtotal,
+                         Quotation.currency, Quotation.fx_rate)
+                .join(Quotation, Quotation.id == QuoteRequest.selected_quotation_id)
+                .filter((QuoteRequest.renovation_project_id.in_(pids)) | (QuoteRequest.capex_project_id.in_(capex_ids))).all())
+        for rid, cid, sub, cur, fx in rows:
+            if sub is None or (cur or "VND") != "VND" and not fx:
+                continue
+            vnd = int(sub) if (cur or "VND") == "VND" else int(Decimal(sub) * Decimal(fx))
+            if rid in pids:
+                awd[("p", rid)] = awd.get(("p", rid), 0) + vnd
+            elif cid in capex_ids:
+                awd[("c", cid)] = awd.get(("c", cid), 0) + vnd
+    for p in projects:
+        if p.capex_project_id:
+            a = awd.get(("p", p.id))
+            if a is None:
+                a = awd.get(("c", p.capex_project_id))
+            e = est.get(p.capex_project_id)
+            act = paid.get(p.capex_project_id)
+            out[p.id] = {"estimate": int(e) if e is not None else None, "awarded": a, "actual": int(act) if act is not None else None,
+                         "source": "capex", "vatMixed": act is not None}
+        else:
+            out[p.id] = {"estimate": p.manual_estimate, "awarded": p.manual_awarded, "actual": p.manual_actual,
+                         "source": "manual", "vatMixed": False}
+    return out
+
+
+def _unit(total: Optional[int], value: Any) -> Optional[int]:
+    """ROUNDUP(total / value, 0) for a decimal value; None when there is no total or the value is 0."""
+    if total is None or not value:
+        return None
+    return math.ceil(Decimal(total) / Decimal(str(value)))
+
+
+def compare_it(current: Dict[str, Any], others: Sequence[Dict[str, Any]], tags: bool = False,
+               threshold: float = THRESHOLD) -> Dict[str, Any]:
+    """Cost per scale metric of an IT project against other IT projects sharing a metric name (norm_text).
+
+    Each project: {id, code, name, tags, scale: [{name, value}], money: {estimate, awarded, actual}}. The money used is
+    actual, else awarded, else estimate (PREFERENCE_CURRENT) for every project. `tags=True` keeps only projects with the
+    same config_tags. Per metric: unit prices, the median of the others and the deviation of the current one."""
+    def cost(p):
+        return pick(p.get("money") or {}, PREFERENCE_CURRENT)
+
+    cur_total, cur_kind = cost(current)
+    cur_scale = {norm_text(x["name"]): x for x in current.get("scale") or []}
+    peers = []
+    for o in others:
+        if o["id"] == current["id"] or (tags and not same_config(o.get("tags"), current.get("tags"))):
+            continue
+        common = [k for k in ((norm_text(x["name"]), x) for x in o.get("scale") or []) if k[0] in cur_scale]
+        if common:
+            t, kind = cost(o)
+            peers.append({"id": o["id"], "code": o["code"], "name": o["name"], "tags": o.get("tags"), "total": t, "kind": kind,
+                          "units": {k: _unit(t, x["value"]) for k, x in common}})
+    metrics = []
+    for key, x in cur_scale.items():
+        vals = [pr["units"][key] for pr in peers if pr["units"].get(key) is not None]
+        unit, med = _unit(cur_total, x["value"]), _median(vals)
+        dev = round((unit - med) * 100 / med, 1) if unit is not None and med else None
+        metrics.append({"name": x["name"], "value": x["value"], "unit": unit, "median": med, "deviationPct": dev,
+                        "exceeds": dev is not None and abs(dev) > threshold * 100,
+                        "peers": [{"id": pr["id"], "code": pr["code"], "unit": pr["units"].get(key)} for pr in peers if key in pr["units"]]})
+    return {"total": cur_total, "kind": cur_kind, "threshold": threshold, "peers": [{k: v for k, v in pr.items() if k != "units"} for pr in peers],
+            "metrics": [m for m in metrics if m["peers"]]}
 
 
 # ---------------------------------------------------------------- reading the "Summarize" workbook

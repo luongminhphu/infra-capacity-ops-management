@@ -268,7 +268,8 @@ def _spend_hits(db: Session, t: str) -> List[Dict[str, Any]]:
         "quote", "spend-quotes", lambda r: f"{r.code} — {r.title}", lambda r: "Gói báo giá", lambda r: f"code={r.code}")
     add(db.query(RenovationProject).filter(or_(func.lower(RenovationProject.code).like(like, escape="\\"), func.lower(RenovationProject.name).like(like, escape="\\"),
                                                func.lower(RenovationProject.floor).like(like, escape="\\"))).limit(PER_TYPE),
-        "renovation", "spend-renovations", lambda r: f"{r.floor} ({r.year}) — {r.name}", lambda r: f"Cải tạo văn phòng · {r.code}",
+        "renovation", "spend-renovations", lambda r: f"{r.floor} ({r.year}) — {r.name}" if r.floor else f"{r.name} ({r.year})",
+        lambda r: f"{'Cải tạo văn phòng' if r.kind == 'renovation' else 'Dự án IT'} · {r.code}",
         lambda r: f"code={r.code}")
     add(db.query(Proposal).filter(or_(func.lower(Proposal.code).like(like, escape="\\"), func.lower(Proposal.subject).like(like, escape="\\"))).limit(PER_TYPE),
         "proposal", "spend-proposals", lambda r: f"{r.code} — {r.subject}", lambda r: "Tờ trình", lambda r: f"code={r.code}")

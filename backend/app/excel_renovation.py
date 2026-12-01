@@ -15,7 +15,7 @@ from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 
 from .excel_quotes import BOX, HEAD_FILL, _head, _txt
-from .excel_style import MONEY, NAVY, _fill, _font, _print_setup, _sheet_title, _widths
+from .excel_style import MONEY, NAVY, _fill, _font, _print_setup, _sheet_title, _widths, _write_rows, to_bytes
 from .spend import renovation as rv
 from .timeutil import VN_TZ
 
@@ -29,7 +29,29 @@ def _count(ws: str, p: Dict[str, Any]) -> Optional[int]:
     return p.get("nodes") if ws in ("cabling", "network") else p.get("vcRooms")
 
 
+def _build_it_xlsx(d: Dict[str, Any]) -> bytes:
+    wb = Workbook()
+    ws_ = wb.active
+    ws_.title = "Hồ sơ dự án"
+    _widths(ws_, {"A": 30, "B": 22, "C": 22, "D": 22, "E": 14})
+    r = _sheet_title(ws_, f"{d['code']} — {d['name']}", f"Dự án IT · năm {d['year']} · {d['statusLabel']}", 5)
+    m, c = d["money"], d["compare"]
+    r = _write_rows(ws_, r, ["Chỉ số quy mô", "Giá trị"], [[x["name"], x["value"]] for x in d["scale"]]) + 2
+    r = _write_rows(ws_, r, ["Loại chi phí", "Số tiền (VND)"], [[rv.KIND_LABELS[k], m[k]] for k in ("estimate", "awarded", "actual")],
+                    {2: MONEY}) + 1
+    _txt(ws_, r, 1, "Dự toán / báo giá trúng trước VAT, thực chi sau VAT — không quy đổi." if m.get("vatMixed") else
+         "Nguồn: số nhập tay." if m["source"] == "manual" else "Nguồn: Capex + hợp đồng + thanh toán.")
+    cmp_ = wb.create_sheet("So sánh")
+    s = _sheet_title(cmp_, "So sánh với dự án IT tương đồng", f"{d['code']} · ngưỡng ±{int(c['threshold'] * 100)}% so với trung vị", 5)
+    _widths(cmp_, {"A": 30, "B": 22, "C": 22, "D": 14, "E": 14})
+    _write_rows(cmp_, s, ["Chỉ số", "Đơn giá dự án này", "Trung vị dự án khác", "Chênh lệch %", "Số dự án"],
+                [[x["name"], x["unit"], x["median"], x["deviationPct"], len(x["peers"])] for x in c["metrics"]], {2: MONEY, 3: MONEY})
+    return to_bytes(wb)
+
+
 def build_xlsx(d: Dict[str, Any]) -> bytes:
+    if d["kind"] == "it":
+        return _build_it_xlsx(d)
     wb = Workbook()
     ws_ = wb.active
     ws_.title = "Summarize"

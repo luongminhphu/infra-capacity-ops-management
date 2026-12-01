@@ -7,7 +7,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 GROUP_LABELS = {"capacity": "Capacity", "backup": "Backup", "license": "License", "sizing": "Sizing máy chủ",
-                "spend": "Ngân sách & chi phí", "renovation": "Cải tạo văn phòng", "bom": "Giải pháp & báo giá", "inventory": "Tài sản",
+                "spend": "Ngân sách & chi phí", "renovation": "Quản lý dự án", "bom": "Giải pháp & báo giá", "inventory": "Tài sản",
                 "owners": "Hệ thống & Owner", "hardware": "Phần cứng",
                 "infra": "Sức khoẻ hạ tầng", "cmdb": "Sổ CI", "demand": "Nhu cầu hạ tầng", "compliance": "Tuân thủ"}
 
@@ -69,10 +69,10 @@ EXPORTS: List[Dict[str, Any]] = [
     {"id": "procurement-docx", "group": "spend", "label": "Tờ trình kế hoạch mua sắm năm sau — theo mẫu (Word)", "format": "docx",
      "method": "GET", "path": "/api/spend/plans/{id}/dossier.docx", "rx": r"^/api/spend/plans/\d+/dossier\.docx$",
      "feature": "spend", "role": "spend:viewer", "archive": False, "center": ["record:spend-plan"]},
-    {"id": "renovation-pdf", "group": "renovation", "label": "Cải tạo văn phòng (PDF)", "format": "pdf",
+    {"id": "renovation-pdf", "group": "renovation", "label": "Hồ sơ dự án (PDF)", "format": "pdf",
      "method": "GET", "path": "/api/spend/renovations/{code}/export.pdf", "rx": r"^/api/spend/renovations/[^/]+/export\.pdf$",
      "feature": "spend", "role": "spend:viewer", "archive": True, "center": ["record:spend-renovations"]},
-    {"id": "renovation-xlsx", "group": "renovation", "label": "Cải tạo văn phòng (Excel)", "format": "xlsx",
+    {"id": "renovation-xlsx", "group": "renovation", "label": "Hồ sơ dự án (Excel)", "format": "xlsx",
      "method": "GET", "path": "/api/spend/renovations/{code}/export.xlsx", "rx": r"^/api/spend/renovations/[^/]+/export\.xlsx$",
      "feature": "spend", "role": "spend:viewer", "archive": False, "center": ["record:spend-renovations"]},
     {"id": "showback-pdf", "group": "owners", "label": "Chi phí hạ tầng theo hệ thống (PDF)", "format": "pdf",
