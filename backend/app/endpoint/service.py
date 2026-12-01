@@ -64,6 +64,11 @@ def _matches(db: Session, keys: List[str], pins: Dict[Tuple[str, str], EpVmPin])
     return out
 
 
+def matches(db: Session, keys: List[str]) -> Dict[Tuple[str, str], Dict[str, Any]]:
+    """`_matches` with the stored pins: one source for every page that maps an agent to its VM."""
+    return _matches(db, keys, {(p.source_key, p.endpoint_id): p for p in db.query(EpVmPin).filter(EpVmPin.source_key.in_(keys))})
+
+
 def protected_vm_ids(db: Session) -> set:
     """VM CIs that an agent of a configured Sophos source is matched / pinned to (ep_vm_match) — KPI and system profile."""
     keys = [c.key for c in get_settings().endpoint()]
@@ -181,7 +186,7 @@ def inbox_items(db: Session, now: Optional[dt.datetime] = None) -> List[Dict[str
     keys = [c.key for c in get_settings().endpoint()]
     if not keys:
         return []
-    matches = _matches(db, keys, {(p.source_key, p.endpoint_id): p for p in db.query(EpVmPin).filter(EpVmPin.source_key.in_(keys))})
+    matches_ = matches(db, keys)
     by_ep: Dict[str, List[EpAlert]] = {}
     for a in db.query(EpAlert).filter(EpAlert.source_key.in_(keys), EpAlert.raised_at >= now - dt.timedelta(days=7),
                                       EpAlert.severity.in_(("high", "medium"))).order_by(EpAlert.raised_at.desc()):
@@ -189,7 +194,7 @@ def inbox_items(db: Session, now: Optional[dt.datetime] = None) -> List[Dict[str
     out = []
     for ep, al in by_ep.items():
         worst = "crit" if any(a.severity == "high" for a in al) else "bad"
-        vm = matches.get((al[0].source_key, al[0].endpoint_id or ""), PENDING)["vm"]
+        vm = matches_.get((al[0].source_key, al[0].endpoint_id or ""), PENDING)["vm"]
         host = al[0].hostname or ep
         out.append(item("endpoint", worst, _key("ep", ep, worst, len(al)), f"{host}: {len(al)} cảnh báo Sophos trong 7 ngày",
                         al[0].description or "", page="infra-endpoint", query=f"q={host}", alert_key=_key("ep", ep),
