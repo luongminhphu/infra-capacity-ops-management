@@ -22,3 +22,9 @@ def history(kind: str = Query(pattern="^(vm|host)$"), name: str = Query(min_leng
             vc: str = Query(default="", max_length=64), days: int = Query(default=7, ge=1, le=90),
             user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return service.history(db, kind, name, vc, days)
+
+
+@router.get("/heatmap")
+def heatmap(metric: str = Query(default="readyP95", pattern="^(readyP95|costopP95|contendedPct)$"), days: int = Query(default=7, ge=1, le=90),
+            osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return service.heatmap(db, metric, days, osc)

@@ -1210,3 +1210,9 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 
 /* ECharts timeline (U-05) */
 .inc-tl { width: 100%; margin-bottom: var(--space-2); }
+
+/* Showback sankey (U-06) */
+.sb-flow { width: 100%; margin-bottom: var(--space-2); }
+
+/* Contention heatmap (U-07) */
+.ct-hm { width: 100%; margin-bottom: var(--space-2); }

@@ -28,6 +28,14 @@ def test_levels_and_sustained_memory():
     assert R.assess({"swappedMB": 64, "swapPolls": 3})[0] == "bad"
 
 
+def test_percentile_and_cluster_figures():
+    assert R.percentile([], 95) is None and R.percentile([3.0], 95) == 3.0
+    assert R.percentile([float(i) for i in range(1, 11)], 95) == 10.0 and R.percentile([float(i) for i in range(1, 21)], 95) == 19.0
+    vms = [{"cluster": "A", "readyPct": r, "costopPct": c} for r, c in ((1.0, 0.0), (5.0, 1.0), (9.0, 2.0), (2.0, 0.5))]
+    vms += [{"cluster": "B", "readyPct": None, "costopPct": None}, {"cluster": None, "readyPct": 50.0}]
+    assert R.cluster_figures(vms) == {"A": {"readyP95": 9.0, "costopP95": 2.0, "contendedPct": 50.0}, "B": {}}
+
+
 def test_cluster_share():
     vms = [{"vcenterKey": "vc1", "cluster": "PRD", "level": "warn" if i < 2 else "ok", "readyPct": 6 if i < 2 else 1} for i in range(10)]
     vms += [{"vcenterKey": "vc1", "cluster": "DEV", "level": "warn" if i < 1 else "ok", "readyPct": 1} for i in range(10)]
@@ -89,6 +97,11 @@ def test_store_history_and_inbox(db, monkeypatch):  # noqa: F811
     h = service.history(db, "vm", "db01", "vc1", 7, now=t0 + dt.timedelta(hours=1))
     assert [p[1] for p in h["readyPct"]] == [12.0, 12.0, 12.0]
     assert service.store(db, "vc1", {"perf": None}) == 0 and db.query(ContentionState).count() == 11    # read error: kept
+    cl = {m: v for m, v in db.query(MetricPoint.metric, MetricPoint.value).filter_by(kind="cluster", entity="vc1:PRD", at=t0)}
+    assert cl == {"readyP95": 12.0, "costopP95": 1.0, "contendedPct": 10.0}
+    hm = service.heatmap(db, "readyP95", 7, now=t0 + dt.timedelta(hours=1))
+    assert hm["clusters"] == [{"key": "vc1:PRD", "name": "PRD", "vcenter": "vc1"}] and len(hm["hours"]) == 3
+    assert hm["values"] == [[0, j, 12.0] for j in range(3)] and hm["thresholds"] == {"warn": 5.0, "bad": 10.0} and hm["unit"] == "%"
     items = inbox.contention_items(db)
     assert [i["title"] for i in items] == ["VM db01: nghẽn tài nguyên"]
     assert "CPU ready 12%" in items[0]["detail"] and "swap 256 MB (3 lần liên tiếp)" in items[0]["detail"]

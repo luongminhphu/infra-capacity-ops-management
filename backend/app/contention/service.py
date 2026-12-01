@@ -43,6 +43,8 @@ def store(db: Session, vcenter_key: str, extras: Dict[str, Any], now: Optional[d
     db.bulk_insert_mappings(ContentionState, rows)
     for kind, pts in points.items():
         metrics.record(db, kind, pts, now)
+    metrics.record(db, "cluster", [(vc_key(vcenter_key, cl), k, v) for cl, f in R.cluster_figures(perf.get("vms") or []).items()
+                                   for k, v in f.items()], now)
     return len(rows)
 
 
@@ -92,3 +94,25 @@ def history(db: Session, kind: str, name: str, vcenter_key: str, days: int, now:
     since = now - dt.timedelta(days=days)
     return {k: [[t.replace(microsecond=0).isoformat() + "Z", round(v, 2)] for t, v in metrics.series(db, kind, [e], k, since, now)[e]]
             for k in RECORDED[kind]}
+
+
+HEATMAP = {"readyP95": ("%", R.READY), "costopP95": ("%", R.COSTOP),
+           "contendedPct": ("%", (R.CLUSTER_SHARE * 50, R.CLUSTER_SHARE * 100))}   # warn = half the cluster-finding share
+
+
+def heatmap(db: Session, metric: str, days: int, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    """Cluster x hour grid from the `cluster` series (one metrics.series call). values = [[clusterIndex, hourIndex, value]];
+    hours are the distinct points present (hourly / daily tier by window)."""
+    unit, (warn, bad) = HEATMAP[metric]
+    now = now or dt.datetime.utcnow()
+    fp = osc.footprint(db) if osc is not None else None
+    clusters = [{"key": vc_key(vc, cl), "name": cl, "vcenter": vc} for vc, cl in
+                db.query(ContentionState.vcenter_key, ContentionState.cluster)
+                .filter(ContentionState.kind == "vm", ContentionState.cluster.isnot(None)).distinct().order_by(ContentionState.cluster)
+                if fp is None or (vc or "", cl) in fp["clusters"]]
+    ser = metrics.series(db, "cluster", [c["key"] for c in clusters], metric, now - dt.timedelta(days=days), now)
+    hours = sorted({t for pts in ser.values() for t, _ in pts})
+    idx = {t: j for j, t in enumerate(hours)}
+    values = [[i, idx[t], round(v, 2)] for i, c in enumerate(clusters) for t, v in ser[c["key"]]]
+    return {"metric": metric, "unit": unit, "clusters": clusters, "hours": [t.replace(microsecond=0).isoformat() + "Z" for t in hours],
+            "values": values, "thresholds": {"warn": warn, "bad": bad}}

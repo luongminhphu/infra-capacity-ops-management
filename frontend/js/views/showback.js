@@ -3,8 +3,11 @@
    internal unit prices of the fiscal year. Data: /api/showback (showback/service.report — same as the PDF / Excel, system dialog
    and Owner portal). Prices: Chi phí admin (server-checked).
    ========================================================= */
-const sbState = { year: 0, data: null, by: 'system' };
+const sbState = { year: 0, data: null, by: 'system', flow: null, chart: null };
 const sbMoney = (v) => uiMoney(v);
+const SB_PARTS = [['cpu', 'CPU'], ['ram', 'RAM'], ['disk', 'Disk'], ['backup', 'Backup'], ['license', 'License']];
+const SB_TOP = 15;
+const SB_NO_DEPT = 'Chưa có owner';
 const SB_PRICE_ITEMS = [['vcpu', 'vCPU'], ['ram_gb', 'GB RAM'], ['backup_gb', 'GB backup (front-end)'], ['win_vm', 'VM Windows (license)']];
 
 async function renderShowbackView() {
@@ -28,8 +31,73 @@ function sbGroupTable(rows, first, bySystem = false) {
       <th class="num">Tổng / tháng</th></tr></thead><tbody>${body || uiEmptyRow(9, 'Chưa có VM.')}</tbody></table></div>`;
 }
 
+/* Flow part → system → department from the VM costs of the report (sums only, no new pricing). Systems beyond the top SB_TOP are
+   one "Khác" node. Returns {nodes: {id: label}, links: [[from, to, v]], rows: [[part, system, dept, v]]}. */
+function sbFlow(d) {
+  const sys = new Map();
+  for (const v of d.vms) {
+    const k = v.system ? v.system.id : 'none', g = sys.get(k) || { label: v.system ? `${v.system.code} — ${v.system.name}` : 'Chưa gán hệ thống', dept: (v.system && v.system.department) || SB_NO_DEPT, cost: {}, total: 0 };
+    for (const [p] of SB_PARTS) g.cost[p] = (g.cost[p] || 0) + v.cost[p];
+    g.total += v.cost.total;
+    sys.set(k, g);
+  }
+  const real = [...sys].filter(([k]) => k !== 'none').sort((a, b) => b[1].total - a[1].total);
+  const keep = new Set(real.slice(0, SB_TOP).map(([k]) => k));
+  const cut = real.length - keep.size;
+  const nodes = {}, tri = new Map();
+  for (const [k, g] of sys) {
+    const sid = k === 'none' || keep.has(k) ? `s:${k}` : 's:other', label = sid === 's:other' ? `Khác (${cut} hệ thống)` : g.label;
+    nodes[sid] = label; nodes[`d:${g.dept}`] = g.dept;
+    for (const [p, pl] of SB_PARTS) {
+      if (!g.cost[p]) continue;
+      nodes[`p:${p}`] = pl;
+      const key = JSON.stringify([p, sid, g.dept]);   // names may hold any character
+      tri.set(key, (tri.get(key) || 0) + g.cost[p]);
+    }
+  }
+  const links = new Map(), add = (a, b, v) => { const k = JSON.stringify([a, b]); links.set(k, (links.get(k) || 0) + v); };
+  const rows = [...tri].map(([key, v]) => {
+    const [p, sid, dept] = JSON.parse(key);
+    add(`p:${p}`, sid, v); add(sid, `d:${dept}`, v);
+    return [nodes[`p:${p}`], nodes[sid], dept, v];
+  });
+  return { nodes, links: [...links].map(([k, v]) => [...JSON.parse(k), v]), rows };
+}
+
+function sbFlowHtml(f) {
+  const narrow = matchMedia('(max-width: 480px)').matches;
+  const body = f.rows.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td class="num">${sbMoney(r[3])}</td></tr>`).join('');
+  return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Dòng chi phí</div>
+    <p class="panel-sub">Thành phần → hệ thống → phòng ban, đồng / tháng. Bấm một hệ thống để mở chi tiết.</p>
+    ${narrow || !f.rows.length ? '' : '<div class="sb-flow" data-sb-flow role="group" aria-label="Dòng chi phí"></div>'}
+    <details class="chart-table"${narrow ? ' open' : ''}><summary>Xem bảng</summary><div class="table-scroll"><table class="data-table"><thead><tr><th>Thành phần</th><th>Hệ thống</th>
+      <th>Phòng ban</th><th class="num">Số tiền / tháng</th></tr></thead><tbody>${body || uiEmptyRow(4, 'Chưa có chi phí.')}</tbody></table></div></details></section>`;
+}
+
+function sbFlowDraw(mount, f, total) {
+  if (sbState.chart) { sbState.chart.dispose(); sbState.chart = null; }
+  const el = mount.querySelector('[data-sb-flow]');
+  if (!el) return;
+  const ids = Object.keys(f.nodes), col = (id) => ({ p: 0, s: 1, d: 2 })[id[0]];
+  const maxCol = Math.max(...[0, 1, 2].map(c => ids.filter(i => col(i) === c).length));
+  el.style.height = `${Math.min(640, 140 + maxCol * 30)}px`;
+  const pct = (v) => `${uiNumber(total ? v * 100 / total : 0, 1)} %`;
+  sbState.chart = uiEChart(el, (p) => ({
+    tooltip: { trigger: 'item' },
+    tipText: (x) => (x.dataType === 'edge'
+      ? `${f.nodes[x.data.source]} → ${f.nodes[x.data.target]}\n${sbMoney(x.data.value)} · ${pct(x.data.value)}`
+      : `${f.nodes[x.data.name]}\n${sbMoney(x.value)} · ${pct(x.value)}`),
+    series: [{ type: 'sankey', left: 8, right: 130, top: 8, bottom: 8, nodeGap: 10, nodeWidth: 14, emphasis: { focus: 'adjacency' },
+      label: { color: p.text, formatter: (x) => f.nodes[x.name] },
+      lineStyle: { color: 'gradient', opacity: 0.35, curveness: 0.5 },
+      data: ids.map(id => ({ name: id, cursor: id[0] === 's' && /^s:\d+$/.test(id) ? 'pointer' : 'default', itemStyle: { color: chartSeriesColor(col(id) === 0 ? ids.filter(i => col(i) === 0).indexOf(id) : col(id), p) } })),
+      links: f.links.map(([source, target, value]) => ({ source, target, value })) }],
+  }), (e) => { const m = e.dataType === 'node' && /^s:(\d+)$/.exec(e.name); if (m) location.hash = `#/systems?id=${m[1]}`; });
+}
+
 function sbRender(mount) {
   const d = sbState.data, t = d.totals, pr = d.prices, b = d.basis || {}, edit = featureOn('spend') && (uiIsAdmin() || (typeof spCan === 'function' && spCan('admin')));
+  sbState.flow = sbFlow(d);
   const now = new Date().getFullYear();
   const years = [now + 1, now, now - 1, now - 2];
   const by = { system: ['bySystem', 'Hệ thống'], department: ['byDepartment', 'Phòng ban'], cluster: ['byCluster', 'Cluster'] }[sbState.by];
@@ -43,6 +111,7 @@ function sbRender(mount) {
         <button class="btn btn-secondary btn-sm" type="button" data-sb-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></div></div>
       ${uiKpiStrip([{ label: 'Tổng / tháng', value: sbMoney(t.total), sub: `${uiNumber(t.vms)} VM` }, { label: 'CPU + RAM', value: sbMoney(t.cpu + t.ram) },
         { label: 'Disk + backup', value: sbMoney(t.disk + t.backup) }, { label: 'License Windows', value: sbMoney(t.license) }])}</section>
+    ${sbFlowHtml(sbState.flow)}
     <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Phân bổ</div>
       <div class="panel-toolbar"><label class="field"><span>Gom theo</span><select data-sb-by>${[['system', 'Hệ thống'], ['department', 'Phòng ban'], ['cluster', 'Cluster']]
         .map(([v, l]) => `<option value="${v}"${v === sbState.by ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div></div>
@@ -54,6 +123,7 @@ function sbRender(mount) {
       <div class="form-grid-aligned">${SB_PRICE_ITEMS.map(([k, l]) => inp(k, pr[k], l)).join('')}
         ${inp('disk_gb|', pr.disk_gb[''], 'GB disk (mặc định)')}${d.tiers.map(x => inp(`disk_gb|${x.key}`, pr.disk_gb[x.key], `GB disk ${x.name}`)).join('')}</div>
       ${edit ? '<button class="btn btn-primary btn-sm" type="button" data-sb-save>Lưu đơn giá</button>' : ''}</section>`;
+  sbFlowDraw(mount, sbState.flow, t.total);
   refreshIcons();
 }
 
