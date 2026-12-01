@@ -3,9 +3,11 @@ import datetime as dt
 from ..cmdb.query import parse_attrs
 from typing import Any, Dict, List, Optional
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
+from ..correlation.models import NetIface
 from ..timeutil import to_iso_utc
 from .models import EpAlert, EpEndpoint, EpSourceState
 
@@ -34,6 +36,38 @@ def _vm_cis(db: Session) -> Dict[str, Dict[str, Any]]:
                                     "matchedBy": s.get("matchedBy")}
     vm_ip.attach(db, list(out.values()), vm_key="name")
     return out
+
+
+def _last_run(db: Session, job: str) -> Dict[str, Any]:
+    from ..models import JobRun
+    r = db.query(JobRun).filter(JobRun.job == job).order_by(JobRun.started_at.desc(), JobRun.id.desc()).first()
+    if r is None:
+        return {"status": "never", "startedAt": None, "error": None}
+    return {"status": r.status, "startedAt": to_iso_utc(r.started_at), "error": (r.error or "")[:300] or None}
+
+
+def _count_pairs(db: Session, *filters) -> int:
+    """Distinct (source_key, owner_ref) of net_iface rows matching the filters."""
+    sub = db.query(NetIface.source_key, NetIface.owner_ref).filter(*filters).distinct().subquery()
+    return db.query(func.count()).select_from(sub).scalar() or 0
+
+
+def diagnostics(db: Session, matched_vms: int, open_p01: int, now: dt.datetime) -> Dict[str, Any]:
+    """Why agents may not be matched to VMs: last cmdb / xcheck run, P01 pause reason, how many NICs each side reported."""
+    from .. import source_status
+    from ..cmdb.models import Ci
+    from ..correlation import engine, rules
+    cfg = engine.config(db)["P01"]
+    bad = engine.blocked_sources(source_status.status_all(db, now), rules.RULES["P01"].needs)
+    reason = "; ".join(f"{s['familyLabel']} “{s['name']}”: {s['stateText'].lower()}" for s in bad)
+    sophos = NetIface.source_kind == "sophos"
+    return {"cmdb": _last_run(db, "cmdb"), "xcheck": _last_run(db, "xcheck"),
+            "p01": {"enabled": bool(cfg["on"]), "paused": bool(cfg["on"] and bad), "reason": reason or None, "openFindings": open_p01},
+            "net": {"endpointsWithMac": _count_pairs(db, sophos, NetIface.mac.isnot(None)),
+                    "endpointsWithIp": _count_pairs(db, sophos, NetIface.ip.isnot(None)),
+                    "vmsWithNic": _count_pairs(db, NetIface.source_kind == "vcenter", NetIface.owner_kind == "vm"),
+                    "vmsTotal": db.query(func.count(Ci.id)).filter(Ci.type == "vm", Ci.status == "active").scalar() or 0},
+            "matchedVms": matched_vms}
 
 
 def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
@@ -78,7 +112,9 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
            "tamperOff": sum(1 for r in rows if r["tamper"] is False), "stale": sum(1 for r in rows if r["stale"]),
            "alerts7d": sum(1 for a in alerts if a["at"] and a["at"] >= to_iso_utc(now - dt.timedelta(days=7))),
            "alertsHigh": sum(1 for a in alerts if a["severity"] == "high")}
+    open_p01 = len(unprot)
     return {"configured": keys != [""], "kpi": kpi, "endpoints": rows, "alerts": alerts, "missing": missing,
+            "diagnostics": diagnostics(db, len({v["id"] for v in vm_of.values()}), open_p01, now),
             "sources": [{"key": s.source_key, "name": s.name, "capturedAt": to_iso_utc(s.captured_at), "lastError": s.last_error,
                          "tenants": s.tenants} for s in states]}
 

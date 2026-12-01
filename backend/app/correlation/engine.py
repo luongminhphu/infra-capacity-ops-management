@@ -92,6 +92,11 @@ def prepare(db: Session, c: index.Ctx) -> None:
             c.guest_names.setdefault(ci, set()).add(short_name(v["guestHostname"]))
 
 
+def blocked_sources(statuses, needs) -> list:
+    """Sources (source_status.status_all rows) that are configured, not ok, and in a family a rule needs — why it pauses."""
+    return [s for s in statuses if s["family"] in needs and s["state"] != "ok"]
+
+
 def evaluate(c: index.Ctx, cfg: Dict[str, Dict[str, Any]]):
     """(findings by code, rules paused this round, rules switched off). Pure on the Ctx."""
     found: Dict[str, rules.Finding] = {}

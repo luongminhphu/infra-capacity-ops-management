@@ -13,6 +13,7 @@ import io
 import json
 import re
 import zipfile
+from email import policy
 from email.message import EmailMessage
 from email.utils import formataddr
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -29,7 +30,6 @@ KIND = "review"
 MAX_SUBJECT = 255
 MAX_BODY = 20000
 MAX_OWNERS = 500
-MAX_VM_ROWS = 300
 _PERIOD = re.compile(r"^[\w .\-/]{1,16}$")
 _PH = re.compile(r"\{([a-z_]+)\}")
 
@@ -50,7 +50,7 @@ PLACEHOLDERS = {
     "unprotected": "Số VM đang bật chưa có backup",
     "backup_names": "Backup (người thay thế) của các hệ thống",
     "portal_link": "Liên kết Cổng Owner trên ICO",
-    "vm_table": "Bảng VM (đặt riêng một dòng)",
+    "vm_table": "Câu dẫn tới file Excel danh sách VM đính kèm",
     "sender": "Người lập (tài khoản đang đăng nhập)",
 }
 
@@ -242,64 +242,25 @@ def guest_name(v: Dict[str, Any]) -> Optional[str]:
     return None if h.lower() == name or short == name else h
 
 
-def _table_text(o: Dict[str, Any], backup: bool) -> str:
-    lines = []
-    for s in o["systems"]:
-        lines.append(f"{s['code']} — {s['name']} ({len(s['vms'])} VM)")
-        for v in s["vms"][:MAX_VM_ROWS]:
-            gn = guest_name(v)
-            lines.append(f"  - {v['vm']}{f' (hostname {gn})' if gn else ''} [{v['vcenterKey']} · cluster {v.get('cluster') or '—'} · "
-                         f"IP {v.get('ip') or '—'}] {'bật' if v['powerOn'] else 'tắt'}, {_vn(v['vcpu'])} vCPU, "
-                         f"{_vn(v['ramGB'])} GB RAM, {_vn(v['diskGB'])} GB disk" + (f", {v['backupLabel']}" if backup else ""))
-        if len(s["vms"]) > MAX_VM_ROWS:
-            lines.append(f"  … và {len(s['vms']) - MAX_VM_ROWS} VM khác (xem file Excel / ICO).")
-    return "\n".join(lines)
+def _attachment_line(o: Dict[str, Any]) -> str:
+    """What {vm_table} becomes: the VM list itself is only in the attached Excel (owner decision 01/12: no table in the body)."""
+    return f"Danh sách chi tiết {_vn(o['totals']['vms'])} VM (cấu hình, IP, hệ điều hành, backup) trong file Excel đính kèm."
 
 
-def _table_html(o: Dict[str, Any], backup: bool) -> str:
-    e = html.escape
-    td = "padding:5px 8px;border-bottom:1px solid #CED5DE;vertical-align:top"
-    head = ["Hệ thống", "VM", "Cluster", "IP", "Nguồn", "vCPU", "RAM (GB)", "Disk (GB)", "Hệ điều hành"] + (["Backup"] if backup else [])
-    num = {5, 6, 7}
-    th = "".join(f"<th style='{td};text-align:{'right' if i in num else 'left'};background:#EEF2F7'>{e(h)}</th>" for i, h in enumerate(head))
-    rows = []
-    for s in o["systems"]:
-        for v in s["vms"][:MAX_VM_ROWS]:
-            gn = guest_name(v)
-            cells = [f"<b>{e(s['code'])}</b><br><span style='color:#465F83'>{e(s['name'])}</span>",
-                     f"<b>{e(v['vm'])}</b>" + (f"<br><span style='color:#0B2D5C'>Hostname: {e(gn)}</span>" if gn else "")
-                     + f"<br><span style='color:#465F83'>{e(v['vcenterKey'])}</span>",
-                     e(v.get("cluster") or "—"), e(v.get("ip") or "—"),
-                     "Bật" if v["powerOn"] else "Tắt", e(_vn(v["vcpu"])), e(_vn(v["ramGB"])), e(_vn(v["diskGB"])), e(v["os"] or "—")]
-            if backup:
-                cells.append(e(v["backupLabel"]))
-            rows.append("<tr>" + "".join(f"<td style='{td};text-align:{'right' if i in num else 'left'}'>{c}</td>"
-                                         for i, c in enumerate(cells)) + "</tr>")
-        if len(s["vms"]) > MAX_VM_ROWS:
-            rows.append(f"<tr><td style='{td}' colspan='{len(head)}'>… và {len(s['vms']) - MAX_VM_ROWS} VM khác của "
-                        f"{e(s['code'])} — xem file Excel / ICO.</td></tr>")
-    if not rows:
-        rows.append(f"<tr><td style='{td}' colspan='{len(head)}'>Chưa có VM nào được gán vào các hệ thống này.</td></tr>")
-    return f"<table style='border-collapse:collapse;font-size:13px' cellspacing='0'><tr>{th}</tr>{''.join(rows)}</table>"
-
-
-def render(tpl: Dict[str, Any], o: Dict[str, Any], period: str, due: dt.date, sender: str, backup: bool,
+def render(tpl: Dict[str, Any], o: Dict[str, Any], period: str, due: dt.date, sender: str,
            today: Optional[dt.date] = None) -> Tuple[str, str, str]:
     """(subject, text, html) of the draft of one owner."""
     today = today or review.today_vn()
     values = _values(o, period, due, sender, today)
     subject = mailer.header(_fill(tpl["subject"], values), MAX_SUBJECT)
-    text = _fill(tpl["body"].replace("{vm_table}", _table_text(o, backup)), values)
+    values["vm_table"] = _attachment_line(o)
+    text = _fill(tpl["body"], values)
     link = portal_link()
     paras = []
-    src = re.sub(r"(?m)^[ \t]*\{vm_table\}[ \t]*$", "\n{vm_table}\n", tpl["body"])      # the table is its own block
-    for block in re.split(r"\n\s*\n", src):
+    for block in re.split(r"\n\s*\n", tpl["body"]):
         if not block.strip():
             continue
-        if block.strip() == "{vm_table}":
-            paras.append(_table_html(o, backup))
-            continue
-        h = _fill(html.escape(block.strip("\n")), {**values, "vm_table": ""}, html.escape)
+        h = _fill(html.escape(block.strip("\n")), values, html.escape)
         if link:
             esc_link = html.escape(link)
             h = h.replace(esc_link, f"<a href=\"{esc_link}\">{esc_link}</a>")
@@ -322,10 +283,10 @@ def smtp_from(db: Session):
         return None
 
 
-def eml(o: Dict[str, Any], mail: Tuple[str, str, str], period: str, attach: bool, smtp=None, partial: bool = False) -> Tuple[str, bytes]:
+def eml(o: Dict[str, Any], mail: Tuple[str, str, str], period: str, smtp=None, partial: bool = False) -> Tuple[str, bytes]:
     """partial: a chosen subset of the owner's systems — the file name carries the first code so two drafts differ."""
     subject, text, body = mail
-    msg = EmailMessage()
+    msg = EmailMessage(policy=policy.SMTP)          # CRLF line ends: Outlook opens the draft as written
     if smtp and smtp.from_addr:
         msg["From"] = formataddr((mailer.header(smtp.from_name), mailer.header(smtp.from_addr)))
     msg["To"] = mailer.header(o["email"])
@@ -333,15 +294,14 @@ def eml(o: Dict[str, Any], mail: Tuple[str, str, str], period: str, attach: bool
         msg["Cc"] = mailer.header(", ".join(o["cc"]), 1000)
     msg["Subject"] = subject
     msg["X-Unsent"] = "1"                   # open as a draft (Outlook)
-    msg.set_content(text)
-    msg.add_alternative(body, subtype="html")
-    if attach:
-        from ..excel_systems import build_xlsx
-        d = {"systems": o["systems"], "unowned": None, "scope": f"Owner: {o['email']}",
-             "totals": {**o["totals"], "systems": len(o["systems"])}}
-        msg.add_attachment(build_xlsx(d, f"VM cần rà soát — kỳ {period}"), maintype="application",
-                           subtype="vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                           filename=f"ra-soat-{_slug(period)}-{_slug(o['email'].split('@')[0])}.xlsx")
+    msg.set_content(text, cte="base64")              # base64, not quoted-printable: no soft line breaks for a client to mangle
+    msg.add_alternative(body, subtype="html", cte="base64")
+    from ..excel_systems import build_xlsx
+    d = {"systems": o["systems"], "unowned": None, "scope": f"Owner: {o['email']}",
+         "totals": {**o["totals"], "systems": len(o["systems"])}}
+    msg.add_attachment(build_xlsx(d, f"VM cần rà soát — kỳ {period}"), maintype="application",
+                       subtype="vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                       filename=f"ra-soat-{_slug(period)}-{_slug(o['email'].split('@')[0])}.xlsx")
     extra = ""
     if partial and o["systems"]:
         extra = "-" + _slug(o["systems"][0]["code"]) + (f"_va_{len(o['systems']) - 1}" if len(o["systems"]) > 1 else "")

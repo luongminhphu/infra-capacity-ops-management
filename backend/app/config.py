@@ -4,6 +4,7 @@ Central configuration for Infra Capacity Ops backend.
 All secrets (vCenter passwords, JWT secret, admin bootstrap password) come from
 environment variables / .env — never hardcoded and never committed to git.
 """
+import ipaddress
 import os
 from functools import lru_cache
 from pathlib import Path
@@ -212,6 +213,7 @@ class Settings(BaseSettings):
     ome_alert_backfill_days: int = Field(default=7)          # first read of AlertService: this far back
     hw_alert_retention_months: int = Field(default=13)       # hw_alert rows older than this are purged
     event_correlate_minutes: int = Field(default=15)          # G6: an event joins an incident of a strongly linked CI opened this recently
+    xcheck_noise_cidrs: str = Field(default="172.17.0.0/16")  # comma list of ranges whose IPs never identify a machine (docker bridge)
     # G7a — ServiceDesk Plus (itsm/): defaults of a new source (each source can override them in Cài đặt → Nguồn dữ liệu)
     itsm_backfill_from: str = Field(default="2025-10-01")      # first request date read by the backfill
     itsm_rate_per_min: int = Field(default=60)                 # API calls per minute to one SDP server
@@ -431,3 +433,15 @@ class Settings(BaseSettings):
 @lru_cache()
 def get_settings() -> Settings:
     return Settings()
+
+
+@lru_cache()
+def noise_networks() -> tuple:
+    """XCHECK_NOISE_CIDRS parsed once; invalid entries are skipped."""
+    out = []
+    for c in (get_settings().xcheck_noise_cidrs or "").split(","):
+        try:
+            out.append(ipaddress.ip_network(c.strip(), strict=False))
+        except ValueError:
+            continue
+    return tuple(out)

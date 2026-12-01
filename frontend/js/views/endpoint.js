@@ -9,6 +9,29 @@ function epVm(v) {
   return v ? xcCiLink(v) : '<span class="muted-sub">không khớp VM nào</span>';
 }
 
+/* Why agents are not matched to VMs, from /api/endpoint diagnostics; [] when everything is fine. */
+function epDiagnosticNotes(d) {
+  const g = d.diagnostics;
+  if (!g) return [];
+  const notes = [];
+  const run = (r, label, effect) => {
+    if (r.status === 'ok') return;
+    notes.push(r.status === 'never' ? `${label} chưa chạy lần nào → ${effect}.`
+      : `${label} ${r.status === 'skipped' ? 'bị bỏ qua' : 'lỗi'} lúc ${uiDateTime(r.startedAt)}${r.error ? `: ${r.error}` : ''} → ${effect}.`);
+  };
+  run(g.cmdb, 'Dựng sổ CI', 'chưa ghép agent với VM, chưa đối soát');
+  run(g.xcheck, 'Đối soát dữ liệu', 'độ phủ VM chưa cập nhật');
+  if (g.p01.paused) notes.push(`Quy tắc P01 tạm dừng: ${g.p01.reason}.`);
+  else if (!g.p01.enabled) notes.push('Quy tắc P01 đang tắt (Cài đặt → Cảnh báo → Quy tắc đối soát) → không có độ phủ.');
+  const n = g.net;
+  if (d.kpi.endpoints && !n.endpointsWithMac) notes.push(`Sophos trả MAC cho 0 / ${uiNumber(d.kpi.endpoints)} agent.`);
+  if (d.kpi.endpoints && !n.endpointsWithIp) notes.push(`Sophos trả IP cho 0 / ${uiNumber(d.kpi.endpoints)} agent.`);
+  if (n.vmsTotal && !n.vmsWithNic) notes.push(`vCenter chưa trả NIC (guest.net) cho VM nào trong ${uiNumber(n.vmsTotal)} VM.`);
+  if (!g.matchedVms && d.kpi.endpoints) notes.push('Chưa ghép được agent nào với VM.');
+  else if (d.kpi.coveragePct == null && !g.p01.paused && g.p01.enabled) notes.push('Chưa có độ phủ: quy tắc P01 chưa có kết quả.');
+  return notes;
+}
+
 async function renderEndpointView() {
   const mount = $('#endpointMount');
   if (!mount) return;
@@ -26,7 +49,8 @@ async function renderEndpointView() {
   epState.data = d;
   const k = d.kpi;
   const errs = d.sources.filter(s => s.lastError).map(s => `<li>${uiPill('crit', 'VƯỢT NGƯỠNG', 'Lỗi kết nối')} <b>${esc(s.name)}</b> — ${esc(s.lastError)}</li>`).join('');
-  mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${errs ? `<div class="insight-box"><ul class="hw-src-issues">${errs}</ul></div>` : ''}
+  const diag = epDiagnosticNotes(d).map(t => uiNote(t, 'warn')).join('');
+  mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${diag}${errs ? `<div class="insight-box"><ul class="hw-src-issues">${errs}</ul></div>` : ''}
     ${uiKpiStrip([
       { label: 'Độ phủ VM máy chủ', value: k.coveragePct == null ? '—' : `${uiNumber(k.coveragePct)} %`, sub: `${uiNumber(k.vmsMissing)} VM thiếu agent`,
         status: k.vmsMissing ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined },
