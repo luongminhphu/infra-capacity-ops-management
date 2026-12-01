@@ -645,7 +645,6 @@ function renderBackupBody() {
 }
 
 function bkChartDaily(s) {
-  if (typeof Chart === 'undefined') return;
   const el = $('#bkChartDaily'); if (!el) return;
   const c = chartPalette();
   // the last night is still running when nothing finished in it yet: say so instead of an empty column
@@ -653,7 +652,7 @@ function bkChartDaily(s) {
   const labels = s.daily.map((d, i) => idle(d, i) ? [`${d.date.slice(8, 10)}/${d.date.slice(5, 7)}`, 'đang chạy'] : `${d.date.slice(8, 10)}/${d.date.slice(5, 7)}`);
   // Outcomes ARE statuses, so status colors are right here; TB moves to its own chart below the same x axis
   // (MASTER.md §8: one y axis per chart — the old version had job count and TB on two axes).
-  bkState().charts.daily = new Chart(el, {
+  bkState().charts.daily = uiChart(el, {
     type: 'bar',
     data: { labels, datasets: [
       { label: 'Thành công', data: s.daily.map(d => d.success), backgroundColor: c.ok, stack: 'j' },
@@ -666,7 +665,7 @@ function bkChartDaily(s) {
         y: { stacked: true, beginAtZero: true, ticks: { color: c.axis }, grid: { color: c.grid }, title: { display: true, text: 'Số job', color: c.axis } } } },
   });
   const tb = $('#bkChartDailyTb'); if (!tb) return;
-  bkState().charts.dailyTb = new Chart(tb, {
+  bkState().charts.dailyTb = uiChart(tb, {
     type: 'line',
     data: { labels, datasets: [{ label: 'Dữ liệu đã backup (TB)', data: s.daily.map((d, i) => idle(d, i) ? null : d.tb), borderColor: c.series[0], backgroundColor: c.series[0], pointRadius: 2, borderWidth: 2, tension: .25 }] },
     options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
@@ -676,12 +675,11 @@ function bkChartDaily(s) {
 }
 
 function bkChartStorage(s) {
-  if (typeof Chart === 'undefined') return;
   const el = $('#bkChartStorage'); const tr = s.storageTrend;
   if (!el || !tr || tr.dates.length < 2) return;
   const c = chartPalette();
   const colors = c.series;   /* validated HSC series; never status colors for pools; the limit line is ink */
-  bkState().charts.storage = new Chart(el, {
+  bkState().charts.storage = uiChart(el, {
     type: 'line',
     data: { labels: tr.dates.map(d => `${d.slice(8, 10)}/${d.slice(5, 7)}`), datasets: tr.series.map((x, i) => ({ label: x.name, data: x.values, borderColor: colors[i % colors.length], backgroundColor: colors[i % colors.length], pointRadius: 0, tension: .2, spanGaps: true }))
       .concat([{ label: `Nghiêm trọng ${s.thresholds.storage_crit_pct}%`, data: tr.dates.map(() => s.thresholds.storage_crit_pct), borderColor: c.text, borderDash: [5, 4], pointRadius: 0, borderWidth: 1.5 }]) },

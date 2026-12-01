@@ -244,8 +244,17 @@ const callIf = (name, ...args) => { const fn = /** @type {any} */ (window)[name]
    needed — uiRequire('spend').then(...)). Same ?v= fingerprint as index.html, same origin only. */
 const ASSET_V = (() => { try { return new URL(/** @type {HTMLScriptElement} */ (document.currentScript).src).searchParams.get('v') || ''; } catch (e) { return ''; } })();
 const MODULES = {
-  spend: ['spend', 'spend_admin', 'spend_capex', 'spend_report', 'spend_contract', 'spend_proposal', 'spend_payment', 'spend_quote', 'spend_renovation', 'spend_plan', 'spend_import'],
+  spend: ['spend', 'spend_admin', 'spend_capex', 'spend_report', 'spend_contract', 'spend_proposal', 'spend_payment', 'spend_quote', 'spend_renovation', 'spend_plan', 'spend_import', 'payments'],
   bom: ['bom', 'solution'],
+  infra: ['infra'],
+  reports: ['reports'],
+  archive: ['archive'],
+  assetsummary: ['licensing_summary'],
+  sla: ['sla'],
+  dcassets: ['dc_assets'],
+  lifecycle: ['lifecycle'],
+  retention: ['retention'],
+  chart: ['vendor/chart-4.6.1.umd.min.js'],   // a path = a file outside js/views/
 };
 const moduleLoads = {};
 const modulesReady = new Set();
@@ -256,7 +265,7 @@ function uiRequire(name) {
   // Sequential: later files of a module use top-level consts of the first one.
   moduleLoads[name] = files.reduce((p, f) => p.then(() => new Promise((resolve, reject) => {
     const el = document.createElement('script');
-    el.src = `js/views/${f}.js?v=${encodeURIComponent(ASSET_V)}`;
+    el.src = `${f.includes('/') ? f : `js/views/${f}.js`}?v=${encodeURIComponent(ASSET_V)}`;
     el.onload = resolve;
     el.onerror = () => reject(new Error('Không tải được giao diện, hãy tải lại trang.'));
     document.body.appendChild(el);
@@ -268,9 +277,10 @@ function uiRequire(name) {
 const VIEWS = {
   home: { section: '#viewHome', render: () => callIf('renderHomeView') },
   agenda: { section: '#viewAgenda', render: () => callIf('renderAgendaView') },
-  infra: { section: '#viewInfra', render: () => callIf('renderInfraView'),
-    sub: { get: () => (typeof infraState !== 'undefined' && infraState.sub) || 'datastores',
-           set: (s) => { if (typeof infraState !== 'undefined') infraState.sub = s || 'datastores'; }, fallback: 'infra-ds' } },
+  infra: { section: '#viewInfra', module: 'infra', render: () => callIf('renderInfraView'),
+    sub: { pending: null,
+           get: () => (typeof infraState !== 'undefined' ? infraState.sub : VIEWS.infra.sub.pending) || 'datastores',
+           set: (s) => { if (typeof infraState !== 'undefined') infraState.sub = s || 'datastores'; else VIEWS.infra.sub.pending = s || 'datastores'; }, fallback: 'infra-ds' } },
   entity: { section: '#viewEntity', render: () => callIf('renderEntityView') },
   ownerreview: { section: '#viewOwnerReview', render: () => callIf('renderOwnerReviewView') },
   executive: { section: '#viewExecutive', render: () => callIf('renderExecutiveView') },
@@ -284,24 +294,24 @@ const VIEWS = {
     if (typeof renderHistoryPanel === 'function' && typeof api !== 'undefined') renderHistoryPanel('techHistoryMount', { showVmChanges: true, followClusterFilter: true });
   } },
   inventory: { section: '#viewInventory', render: () => renderInventoryView() },
-  assetsummary: { section: '#viewAssetSummary', render: () => callIf('renderAssetSummaryView') },
-  dcassets: { section: '#viewDcAssets', render: () => callIf('renderDcAssetsView') },
+  assetsummary: { module: 'assetsummary', section: '#viewAssetSummary', render: () => callIf('renderAssetSummaryView') },
+  dcassets: { module: 'dcassets', section: '#viewDcAssets', render: () => callIf('renderDcAssetsView') },
   xcheck: { section: '#viewXcheck', render: () => callIf('renderXcheckView') },
   iplookup: { section: '#viewIpLookup', render: () => callIf('renderIpLookupView') },
   hardware: { section: '#viewHardware', render: () => callIf('renderHardwareView') },
   endpoint: { section: '#viewEndpoint', render: () => callIf('renderEndpointView') },
   configaudit: { section: '#viewConfigAudit', render: () => callIf('renderConfigAuditView') },
-  lifecycle: { section: '#viewLifecycle', render: () => callIf('renderLifecycleView') },
+  lifecycle: { module: 'lifecycle', section: '#viewLifecycle', render: () => callIf('renderLifecycleView') },
   contention: { section: '#viewContention', render: () => callIf('renderContentionView') },
   dr: { section: '#viewDr', render: () => callIf('renderDrView') },
   showback: { section: '#viewShowback', render: () => callIf('renderShowbackView') },
   reclaim: { section: '#viewReclaim', render: () => callIf('renderReclaimView') },
   incidents: { section: '#viewIncidents', render: () => callIf('renderIncidentsView') },
   changes: { section: '#viewChanges', render: () => callIf('renderChangesView') },
-  maintenance: { section: '#viewMaintenance', render: () => callIf('renderMaintenanceView') },
+  maintenance: { module: 'sla', section: '#viewMaintenance', render: () => callIf('renderMaintenanceView') },
   outage: { section: '#viewOutage', render: () => callIf('renderOutageView') },
-  sla: { section: '#viewSla', render: () => callIf('renderSlaView') },
-  kpi: { section: '#viewKpi', render: () => callIf('renderKpiView') },
+  sla: { module: 'sla', section: '#viewSla', render: () => callIf('renderSlaView') },
+  kpi: { module: 'sla', section: '#viewKpi', render: () => callIf('renderKpiView') },
   itsm: { section: '#viewItsm', render: () => callIf('renderItsmView'),
     sub: { get: () => (typeof itsmState !== 'undefined' && itsmState.sub) || 'requests',
            set: (s) => { if (typeof itsmState !== 'undefined') itsmState.sub = s || 'requests'; }, fallback: 'itsm-requests' } },
@@ -323,15 +333,15 @@ const VIEWS = {
            get: () => (typeof spState !== 'undefined' ? spState.sub : VIEWS.spend.sub.pending) || 'opex',
            set: (s) => { if (typeof spState !== 'undefined') spState.sub = s || 'opex'; else VIEWS.spend.sub.pending = s || 'opex'; },
            fallback: 'spend-opex' } },
-  reports: { section: '#viewReports', render: () => callIf('renderReportsView') },
-  archive: { section: '#viewArchive', render: () => callIf('renderArchiveView') },
+  reports: { module: 'reports', section: '#viewReports', render: () => callIf('renderReportsView') },
+  archive: { module: 'archive', section: '#viewArchive', render: () => callIf('renderArchiveView') },
   bom: { section: '#viewBom', module: 'bom', render: () => callIf('renderBomView') },
   solquotes: { section: '#viewSolQuotes', module: 'bom', render: () => callIf('renderSolQuotesView') },
   solcases: { section: '#viewSolCases', module: 'bom', render: () => callIf('renderSolCasesView') },
   settings: { section: '#viewSettings',
     sub: { get: () => appState.settingsSub || 'criteria', set: (s) => { appState.settingsSub = s || 'criteria'; }, fallback: 'settings' },
     // Settings tabs whose panel is built by a view module when shown.
-    tabRender: { alerts: () => { callIf('renderAlertSettings'); callIf('renderMonthlySettings'); callIf('renderXcheckRules'); callIf('renderOutageSettings'); }, ai: () => callIf('renderAiSettings'), auth: () => callIf('renderAuthSettings'), users: () => callIf('renderUsersSettings'), owners: () => callIf('renderOwnerSettings'), reviews: () => callIf('renderReviewSettings'), retention: () => callIf('renderRetentionSettings'),
+    tabRender: { alerts: () => { uiRequire('infra').then(() => { callIf('renderAlertSettings'); callIf('renderMonthlySettings'); callIf('renderXcheckRules'); }, (e) => uiAlert(e.message)); callIf('renderOutageSettings'); }, ai: () => callIf('renderAiSettings'), auth: () => callIf('renderAuthSettings'), users: () => callIf('renderUsersSettings'), owners: () => callIf('renderOwnerSettings'), reviews: () => callIf('renderReviewSettings'), retention: () => uiRequire('retention').then(() => callIf('renderRetentionSettings'), (e) => uiAlert(e.message)),
       spend: () => { if (currentUser && currentUser.spendRole && currentUser.spendRole !== 'none') uiRequire('spend').then(() => callIf('initSpendSettings', currentUser), (e) => uiAlert(e.message)); } } },
 };
 

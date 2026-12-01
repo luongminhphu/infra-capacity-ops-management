@@ -141,6 +141,7 @@ async function rptLoadReviews() {
 }
 
 async function renderReportsView() {
+  bindReportsView();   // lazy module: DOMContentLoaded is long past (the call is idempotent)
   // One group at a time by default (the whole center is ~30 reports, 4 000 px): the first group this user can see.
   const first = [...document.querySelectorAll('#rptFilter [data-rpt-group]')].find(b => b.dataset.rptGroup !== 'all' && !b.classList.contains('hidden') && !b.classList.contains('feature-off'));
   let group = first ? first.dataset.rptGroup : 'all';
@@ -420,4 +421,3 @@ function bindReportsView() {
   view.addEventListener('toggle', e => { if (e.target.matches('[data-rpt-lic-opts]') && e.target.open) rptLoadLicSnapshots(); }, true);
 }
 
-document.addEventListener('DOMContentLoaded', bindReportsView);

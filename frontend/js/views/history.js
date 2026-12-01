@@ -149,7 +149,6 @@ function renderHistoryKpis(mountId, data, vmChanges) {
 }
 
 function renderHistoryCharts(mountId, data) {
-  if (typeof Chart === 'undefined') return;
   const colors = chartPalette();
   const dates = data.overall.series.map(p => p.date);
   const byDate = (series, field) => {
@@ -180,7 +179,7 @@ function renderHistoryCharts(mountId, data) {
       });
     }
     const maxVal = Math.max(100, ...datasets.flatMap(ds => ds.data.filter(v => v !== null)));
-    appState.charts[key] = new Chart(canvas, {
+    appState.charts[key] = uiChart(canvas, {
       type: 'line',
       data: { labels: dates, datasets },
       options: {

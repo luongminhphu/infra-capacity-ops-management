@@ -197,7 +197,7 @@ function outDrawChart(d) {
   if (outState.chart) { outState.chart.destroy(); outState.chart = null; }
   const total = outStopped(d);
   const canvas = $('#outChart');
-  if (!canvas || typeof Chart === 'undefined' || !total) { if (canvas) canvas.parentElement.innerHTML = uiNote('Không có VM nào dừng.'); return; }
+  if (!canvas || !total) { if (canvas) canvas.parentElement.innerHTML = uiNote('Không có VM nào dừng.'); return; }
   const pal = chartPalette();
   const rto = String(d.params.rto).split(',').map(x => parseFloat(x));
   const repair = d.kpi.vmStates.wait_repair || d.kpi.vmStates.lost ? d.params.repairHours : 0;
@@ -208,7 +208,7 @@ function outDrawChart(d) {
   const sets = [{ label: '% VM đã chạy lại', data: pts, stepped: 'before', borderColor: pal.primary, backgroundColor: pal.primary, borderWidth: 2, pointRadius: 2 }];
   [1, 2].forEach((c, i) => { if (rto[i]) sets.push(mark(`RTO mức ${c}: ${uiNumber(rto[i], 1)} giờ`, rto[i], pal.bad)); });
   if (repair) sets.push(mark(`Chờ sửa: ${uiNumber(repair, 1)} giờ`, repair, pal.faint));
-  outState.chart = new Chart(canvas, { type: 'line', data: { datasets: sets }, options: {
+  outState.chart = uiChart(canvas, { type: 'line', data: { datasets: sets }, options: {
     responsive: true, maintainAspectRatio: false, parsing: false, interaction: { mode: 'nearest', intersect: false },
     scales: { x: { type: 'linear', min: 0, max: xmax, title: { display: true, text: 'Giờ sau sự cố', color: pal.axis }, ticks: { color: pal.axis }, grid: { color: pal.grid } },
               y: { min: 0, max: 100, ticks: { color: pal.axis, callback: (v) => `${v}%` }, grid: { color: pal.grid } } },

@@ -135,7 +135,6 @@ function clusterReclaimHtml(x, link) {
 function SEVERITY_RANK(cls) { return { crit:0, bad:1, warn:2, ok:3, na:4 }[cls] ?? 5; }
 
 function renderDashboardCharts() {
-  if (typeof Chart === 'undefined') return;
   const colors = chartPalette();
   const clusterRows = buildClusterRows();
   const hostRows = buildHostRows().sort((a,b) => Math.max(b.cpuPct||0,b.ramPct||0) - Math.max(a.cpuPct||0,a.ramPct||0)).slice(0, 10);
@@ -165,7 +164,7 @@ function renderDashboardCharts() {
   if (!list || !list.classList.contains('hu-list')) { list = document.createElement('ul'); list.className = 'hu-list'; wrap.after(list); }
   list.innerHTML = hostRows.map(h => { const m = h.overall || {}; return `<li><span class="hu-name">${uiEntityLink('host', h.host, h.vcenterKey, false)}</span>
     <span class="num">CPU ${fmtPct(h.cpuPct)} · RAM ${fmtPct(h.ramPct)}</span>${uiPill(m.cls, m.text)}</li>`; }).join('');
-  appState.charts.hostUtil = new Chart($('#chartHostUtil'), {
+  appState.charts.hostUtil = uiChart($('#chartHostUtil'), {
     type: 'bar',
     data: {
       labels: hostRows.map(h => h.host),
@@ -179,13 +178,12 @@ function renderDashboardCharts() {
       onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : ''; },
       scales: { x: { beginAtZero:true, suggestedMax: 100, ticks:{color:colors.axis}, grid:{color:colors.grid} },
                 // reserve room for full host names (they were clipped on the left)
-                y: { ticks:{color:colors.text, autoSkip:false}, grid:{display:false}, afterFit: (sc) => { sc.width = Math.max(sc.width, 190); } } } }), {}),
+                y: { ticks:{color:colors.text, autoSkip:false}, grid:{display:false}, afterFit: (sc) => { sc.width = Math.max(sc.width, 190); } } } }), {
+      // the bars are % of the overcommit threshold: mark THEO DÕI (80 %) and the threshold itself (100 %), as the cluster bullets do
+      plugins: { legend: { labels: { color: colors.text, boxWidth: 12, boxHeight: 12 } },
+        annotationThreshold: { axis: 'x', lines: [{ value: 80, label: '80 %', color: colors.axis }, { value: 100, label: 'Ngưỡng', color: chartPalette().crit }] } } }),
     plugins: [uiThresholdPlugin]
   });
-  // the bars are % of the overcommit threshold: mark THEO DÕI (80 %) and the threshold itself (100 %), as the cluster bullets do
-  appState.charts.hostUtil.options.plugins.annotationThreshold = { axis: 'x', lines: [
-    { value: 80, label: '80 %', color: colors.axis }, { value: 100, label: 'Ngưỡng', color: chartPalette().crit }] };
-  appState.charts.hostUtil.update('none');
 
   // Powered on / off: a single labelled bar instead of a neon status-green donut (power state is not a status).
   const vms = getFilteredVms();
@@ -198,7 +196,7 @@ function renderDashboardCharts() {
       <div><dt><span class="sw s4"></span>Đang tắt</dt><dd class="num">${fmtInt(offCount)} <small>${fmtNum(100 - onPct, 0)}%</small></dd></div></dl>
     <p class="sm-legend">${fmtInt(vms.length)} VM trong phạm vi. VM tắt không tính vào CPU / RAM.</p>` : uiEmpty('Chưa có VM trong phạm vi.');
 
-  if (showStorage) appState.charts.datastore = new Chart($('#chartDatastore'), {
+  if (showStorage) appState.charts.datastore = uiChart($('#chartDatastore'), {
     type: 'bar',
     data: {
       labels: dsRows.map(d => d.name),

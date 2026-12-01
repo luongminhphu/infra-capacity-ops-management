@@ -97,11 +97,11 @@ async function ctOpen(kind, vc, name, days = 7) {
     const sel = e.target.closest('[data-ct-days]');
     if (sel) { const [k, v, nm] = sel.dataset.ctDays.split('|'); ctOpen(k, v, nm, Number(sel.value)); }
   };
-  if (n < 2 || typeof Chart === 'undefined') return;
+  if (n < 2) return;
   if (ctnState.chart) { ctnState.chart.destroy(); ctnState.chart = null; }
   const pal = chartPalette();
   const label = { readyPct: 'CPU ready (%)', costopPct: 'Co-stop (%)', latencyMs: 'Độ trễ disk (ms)', balloonMB: 'Balloon (MB)' };
-  ctnState.chart = new Chart($('#ctChart'), {
+  ctnState.chart = uiChart($('#ctChart'), {
     type: 'line',
     data: { labels: h[keys[0]].map(p => uiDateTime(p[0], 'short')),
       datasets: keys.map((k, i) => ({ label: label[k] || k, data: h[k].map(p => p[1]), borderColor: chartSeriesColor(i), backgroundColor: chartSeriesColor(i),
