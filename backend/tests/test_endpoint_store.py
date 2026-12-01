@@ -30,6 +30,8 @@ def db(tmp_path, monkeypatch):
               endpoint=lambda: [NS(key="sp")], cmdb_retire_days=7, metrics_raw_days=30)
     for mod in (builder, service, index):
         monkeypatch.setattr(mod, "get_settings", lambda: fake)
+    from app import vm_ip
+    vm_ip.invalidate()                                  # process-wide 60 s cache may hold another test's DB
     s = sessionmaker(bind=eng)()
     _run(s, T0, VMS)
     eps = [("e1", "vm-a", "server", [MAC["u-1"]], ["10.0.0.1"]),
