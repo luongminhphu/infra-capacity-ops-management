@@ -32,7 +32,7 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | Danh mục | **Kiểm kê** | Host & VM · Thông số host · HĐH guest · Thiết bị Data Center |
 | | **Hệ thống & Owner** | Hệ thống · VM chưa có owner · Chi phí theo hệ thống (showback) |
 | Tài chính | **Ngân sách** | Tổng quan ngân sách · Opex · Capex · Ngân sách năm sau |
-| | **Mua sắm** | Nhà cung cấp · So sánh báo giá · Mẫu báo giá đã học · Tờ trình · Cải tạo văn phòng |
+| | **Mua sắm** | Nhà cung cấp · So sánh báo giá · Mẫu báo giá đã học · Tờ trình · Quản lý dự án (dự án IT + cải tạo văn phòng) |
 | | **Giải pháp & báo giá** | Chuẩn hoá BOM · Báo giá hãng · Phương án giải pháp (pre-sale: quote của hãng ở dạng chuẩn, phương án A / B / C kiểm đủ / thiếu host) |
 | | **Hợp đồng & thanh toán** | Hợp đồng · Đợt thanh toán |
 | Hệ thống | **Báo cáo** | Trung tâm báo cáo · Kho báo cáo |
@@ -360,7 +360,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới) |
 | Backup & DR | Báo cáo Backup Điều hành + Kỹ thuật (PDF), thống kê backup (Excel) — thẻ Kỹ thuật có tuỳ chọn *Policy giả định chuyển ra NAS* (tên policy, cách nhau dấu phẩy) áp cho cả ba file Backup, Khôi phục & DR (PDF + Excel), **Mô phỏng sự cố** (PDF + Excel; nút *Mở trang* tới Quy hoạch → Mô phỏng sự cố) |
 | **Bằng chứng ISO 27001** (chỉ admin) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói |
-| Tài chính | Tổng quan ngân sách (PDF + Excel); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau (Excel kế hoạch, **Tờ trình mua sắm PDF** — bìa, dự toán theo hạng mục, lý do bằng số, gợi ý giá + nguồn, phụ lục BOM host và danh sách thiết bị — và **Excel hồ sơ**: BOM × số host, Dự toán, Thiết bị; `GET /api/spend/plans/{id}/dossier.pdf`, `/dossier-bom.xlsx`, quyền xem Ngân sách), Cải tạo, Báo giá, BOM, Báo giá hãng, Phương án & TCO — mỗi hồ sơ xuất từ trang của nó |
+| Tài chính | Tổng quan ngân sách (PDF + Excel); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau (Excel kế hoạch, **Tờ trình mua sắm PDF** — bìa, dự toán theo hạng mục, lý do bằng số, gợi ý giá + nguồn, phụ lục BOM host và danh sách thiết bị — và **Excel hồ sơ**: BOM × số host, Dự toán, Thiết bị; `GET /api/spend/plans/{id}/dossier.pdf`, `/dossier-bom.xlsx`, quyền xem Ngân sách), Hồ sơ dự án, Báo giá, BOM, Báo giá hãng, Phương án & TCO — mỗi hồ sơ xuất từ trang của nó |
 
 - **Quy tắc:** tính năng nào có báo cáo (PDF / Excel / CSV) thì báo cáo đó cũng có ở đây. Báo cáo của một hồ sơ (kế hoạch, cải tạo,
   báo giá, BOM) được dẫn tới trang của hồ sơ qua thẻ *Báo cáo theo hồ sơ*. Test tự động chặn file xuất mới chưa gom về trang này.
@@ -2265,7 +2265,7 @@ tờ trình PDF, Excel BOM và Word.
   - **Chọn NCC** (quyền Duyệt): chỉ báo giá đã kiểm tra; ít hơn số báo giá tối thiểu thì phải ghi lý do; kết luận mặc
     định “Đề xuất chọn <tên viết tắt>”. Mở lại được để sửa. Mọi thao tác ghi nhật ký kiểm toán.
 
-**V2 — Cải tạo văn phòng, phần IT (đã có)** (menu *Cải tạo văn phòng*)
+**V2 — Cải tạo văn phòng, phần IT (đã có)** (menu *Quản lý dự án*; dự án IT: quy mô tự đặt, tiền từ Capex hoặc nhập tay, so sánh theo chỉ số với dự án IT tương đồng)
 
 - **Dự án** `CTVP-<năm>-<số>`, một tầng một năm (FL6 2026…).
   - Quy mô: số node mạng, nhân sự (NS), phòng hub, phòng họp, phòng họp có VC, access point, m².
