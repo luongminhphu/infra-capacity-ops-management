@@ -196,9 +196,37 @@ def test_images_without_copies_stay_live_by_expiry_and_policy_without_image_is_l
     assert pols["A"]["afterLowTB"] == 0 and pols["A"]["beforeTB"] == 0
     assert pols["Z"]["logicTB"] is None and pols["Z"]["noCatalog"] and pols["Z"]["selected"] and pols["Z"]["afterHighTB"] is None
     assert r["coveragePct"] == 21.1 and r["coverageWarn"]                 # 4 of 19 live TB sit on a known pool
-    assert r["catalog"] == {"images": 4, "withUnits": 1, "live": 3, "livePooled": 1, "unitsKnown": True, "poolsKnown": True}
+    assert r["catalog"] == {"images": 4, "withUnits": 1, "live": 3, "livePooled": 1, "unitsKnown": True, "unitsFromJobs": 0, "poolsKnown": True}
     assert r["total"] is not None                                                              # a chosen policy: scenario exists, sizes are 0
 
 
 def test_catalog_growth_counts_no_copy_image_on_no_pool():
     assert off.catalog_growth([("nbu", "A", KB, "[]", NOW, None)], UNITS, NOW) == {}
+
+
+def test_storage_unit_from_policy_jobs_when_catalog_gives_none():
+    """No storage unit per copy: the policy's main backup-job storage unit (most data, 60 days) stands in, expiring with the image."""
+    from app.backup import service
+    from app.database import SessionLocal, ensure_schema
+    from app.models import BackupJob
+    ensure_schema()
+    db = SessionLocal()
+    now = dt.datetime.utcnow()
+    db.query(BackupJob).filter(BackupJob.nbu_key == "nbu-jobs").delete()
+    for i, (pol, unit, kb, age, cat) in enumerate([("A", "stu-a1", 900, 1, "backup"), ("A", "stu-b", 100, 2, "backup"),
+                                                    ("A", "stu-b", 5000, 90, "backup"), ("A", "stu-adv", 9000, 1, "copy")]):
+        db.add(BackupJob(nbu_key="nbu-jobs", job_id=i + 1, category=cat, policy_name=pol, storage_unit=unit, kbytes=kb,
+                         start_time=now - dt.timedelta(days=age)))
+    db.commit()
+    exp = NOW + dt.timedelta(days=30)
+    images = [("nbu-jobs", "A", 10 * KB, "[]", NOW, exp), ("nbu-jobs", "A", 2 * KB, None, NOW, None),
+              ("nbu-jobs", "B", KB, "[]", NOW, None), ("nbu-jobs", "A", KB, json.dumps([["stu-b", None]]), NOW, None)]
+    out = service._units_from_jobs(db, ["nbu-jobs"], images)
+    db.close()
+    assert json.loads(out[0][3]) == [["stu-a1", exp.isoformat()]] and out[0][6]          # 900 KB in 60 days beats 100; old and copy jobs ignored
+    assert json.loads(out[1][3]) == [["stu-a1", None]] and out[1][6]
+    assert out[2][3] == "[]" and not out[2][6]                                          # no job for B: stays on no pool
+    assert out[3][3] == json.dumps([["stu-b", None]]) and not out[3][6]                 # catalog copies kept as they are
+    units = {("nbu-jobs", "stu-a1"): "poolA"}
+    r = off.simulate([pool("poolA", "AdvancedDisk", 100, 50, key="nbu-jobs")], units, out, {("nbu-jobs", "A")}, TH, NOW)
+    assert by(r["policies"], "A")["beforeTB"] == 12 and r["catalog"]["unitsFromJobs"] == 2 and r["catalog"]["withUnits"] == 1

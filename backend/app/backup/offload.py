@@ -89,11 +89,13 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
     den: Dict[str, float] = defaultdict(float)
     num: Dict[str, float] = defaultdict(float)
     nas_logic = 0.0
-    n_img = n_units = n_live = n_pooled = 0
+    n_img = n_units = n_live = n_pooled = n_jobs = 0
     for key, policy, kb, units_json, *rest in images:
         by_pool, live = _live_pools(units_json, key, unit_pool, now, _tail(rest)[1])
+        from_jobs = len(rest) > 2 and bool(rest[2])                    # storage unit inferred from the policy's jobs (service._units_from_jobs)
         n_img += 1
-        n_units += json.loads(units_json or "[]") != []
+        n_jobs += from_jobs
+        n_units += json.loads(units_json or "[]") != [] and not from_jobs
         n_live += live
         n_pooled += bool(by_pool)
         if not live or not kb:
@@ -243,6 +245,6 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
         "neverLogicTB": _r(sums["never"]), "nas": nas if chosen else None,
         "inputs": {"policies": [p["key"] for p in policies if p["selected"]], "pools": sorted(f"{k}|{n}" for k, n in pools_selected) if pools_selected else [],
                    "nasCapacityTB": nas_capacity_tb, "nasRatio": nas_ratio, "start": start.date().isoformat(), "growthPctYear": growth_pct_year},
-        "catalog": {"images": n_img, "withUnits": n_units, "live": n_live, "livePooled": n_pooled, "unitsKnown": n_units > 0, "poolsKnown": bool(unit_pool)},
+        "catalog": {"images": n_img, "withUnits": n_units, "live": n_live, "livePooled": n_pooled, "unitsKnown": n_units + n_jobs > 0, "unitsFromJobs": n_jobs, "poolsKnown": bool(unit_pool)},
         "coveragePct": _r(cov, 1), "coverageWarn": cov is not None and cov < MIN_COVERAGE_PCT, "minCoveragePct": MIN_COVERAGE_PCT,
     }
