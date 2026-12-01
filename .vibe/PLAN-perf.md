@@ -5,6 +5,11 @@ bỏ ba chỗ tính thừa. Không thêm Redis (đề xuất đã trình bày: P
 # Ngoài phạm vi
 Redis; ETag / 304; đổi kiến trúc trang Capacity / Sizing / License / Backup (chưa đo); index mới khi chưa có số đo `ico_slow_queries`.
 
+# Sau Gate 1 (CHALLENGES-perf.md) — thay các D tương ứng
+- G1 Q-02 (tính sẵn) hoãn tới khi Q-00 đo p95 thật; chỉ làm cho endpoint còn chậm, theo F1–F3.
+- G2 Q-01: bỏ mục LIKE; health-score entity lọc CiLink trong SQL; DR đo từng đoạn, tối ưu system_members, giữ catalogClients.
+- G3 Q-03: xoá cache khi 401 / đăng nhập; vẽ lại nền chỉ khi route còn nguyên và không đang thao tác, không thì nút "Có số liệu mới — Làm mới"; so bỏ trường thời gian; loại trừ /me/prefs, /dr/simulate, /ai/*.
+
 # Ràng buộc & quyết định
 - D1 (bước 2, sửa tính thừa) `GET /api/health-score/entity` tính đúng một cluster / hệ thống (không dựng cả báo cáo rồi lọc); `dr/service.report` đọc
   bản khôi phục được mới nhất mỗi client trong SQL (chỉ những client của VM cần), không tải hết `backup_image_state`; endpoint: không còn quét `Ci.attrs LIKE`
@@ -34,6 +39,7 @@ Redis; ETag / 304; đổi kiến trúc trang Capacity / Sizing / License / Backu
 # Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
+| Q-00 | Đo p95 / số truy vấn 4 endpoint trên demo nhân số VM (trước / sau) | — | Thấp | todo |
 | Q-01 | D1 sửa tính thừa (health-score entity, dr SQL, sót LIKE) + test | — | TB | todo |
-| Q-02 | D2 shared/cache.py + Inbox dùng lại + leader tính sẵn 4 báo cáo + router đọc + invalidate + test | Q-01 | Cao | todo |
+| Q-02 | (HOÃN) D2 shared/cache.py + Inbox dùng lại + leader tính sẵn 4 báo cáo + router đọc + invalidate + test | Q-01 | Cao | todo |
 | Q-03 | D3 apiCached + 5 trang + huỷ khi ghi / đổi phạm vi / đồng bộ | — | TB | todo |
