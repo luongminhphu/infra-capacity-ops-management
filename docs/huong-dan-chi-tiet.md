@@ -1335,6 +1335,24 @@ PDF / Excel ở trang và ở Trung tâm báo cáo → License & kiểm kê dùn
 - DEMO: thêm nguồn Sophos Central với *Chế độ DEMO* — agent khớp VM demo, cố ý có VM thiếu agent, 2 agent xấu, 1 tắt tamper, 1 mất
   liên lạc, 1 endpoint mồ côi và 3 cảnh báo mức cao.
 
+### Giám sát — nguồn Zabbix (Cài đặt → Nguồn dữ liệu → + Zabbix)
+
+ICO chỉ **đọc** Zabbix qua JSON-RPC để biết VM nào đang được giám sát (hỗ trợ Zabbix 6.0, 6.4, 7.x). Chỉ gọi hai phương thức
+`apiinfo.version` và `host.get` (mọi lời gọi JSON-RPC đều là HTTP POST, nên ICO tự giới hạn theo tên phương thức).
+
+- **Tạo user riêng**: Zabbix → *Users → User roles* → tạo role (loại User) với *API access = Enabled* và **API methods = Allow list**
+  chỉ gồm `apiinfo.version`, `host.get`; tắt mọi quyền sửa. Tạo user dùng role đó, cấp quyền **đọc** (Read) trên các nhóm host cần theo dõi
+  — host ngoài nhóm này ICO không thấy. Token không thấy host nào thì kiểm tra kết nối báo lỗi.
+- **API token**: *Users → API tokens → Create API token* cho user trên, **đặt ngày hết hạn**. Dán vào ô API token (lưu mã hoá, không
+  bao giờ trả về) và nhập cùng ngày vào *Hết hạn key / mật khẩu* để ICO nhắc trước 14 ngày.
+- **Địa chỉ**: giao thức HTTPS (mặc định, cổng 443) hoặc HTTP (cổng 80), đường dẫn API mặc định `/api_jsonrpc.php`.
+  **HTTP gửi API token dạng rõ trong mạng** — chỉ dùng khi Zabbix chưa có TLS và chủ sản phẩm chấp nhận rủi ro; form hiện cảnh báo.
+- **Ghép với VM**: theo tên (host, tên hiển thị, DNS của interface) hoặc chỉ theo IP khi IP là interface chính (dùng IP) và duy nhất giữa
+  các host Zabbix lẫn giữa VM bật (tin cậy vừa); IP trùng hai máy (VIP) không ghép. Host discovery từ vCenter ghép theo tên hiển thị.
+  “Đang giám sát” = có ít nhất một host **bật** khớp (host bảo trì vẫn tính). Thẻ VM có khối *Giám sát (Zabbix)*: bật / tắt, bảo trì,
+  discovery, trạng thái interface (*không rõ* khi chỉ có agent chủ động, không tô đỏ) và cách ghép.
+- DEMO: thêm nguồn với *Chế độ DEMO* — mỗi VM demo một host, cố ý thiếu vài VM, 1 host tắt, 1 interface lỗi, 1 host discovery, 1 VIP.
+
 ### Phần cứng — nguồn Dell OpenManage Enterprise (ICO v2 G4a)
 
 ICO đọc máy chủ Dell và sức khoẻ linh kiện từ **một** OpenManage Enterprise 4.x (kind `ome`). OME là nguồn duy nhất cho
