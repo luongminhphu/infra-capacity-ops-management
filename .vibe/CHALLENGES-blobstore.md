@@ -18,3 +18,18 @@ RustFS (Apache-2.0, S3, GA 1.0 9/2026 theo Linuxiac; Helm chính thức rustfs/h
 (client S3 chung boto3). B-04: StatefulSet RustFS standalone 1 pod + PVC Longhorn (F7), image GHIM tag GA cụ thể kiểm trên trang releases rustfs/rustfs (không
 `latest`, chart mặc định là latest), Job init tạo bucket + user / policy riêng ICO (công cụ client S3 / mc tương thích, secret qua env / file); tài liệu ghi rủi
 ro dự án mới (GA chưa lâu) và cách chuyển sang kho S3 khác bằng đổi S3_ENDPOINT + chép bucket.
+
+## Gate 2 (retention R-10 + blobstore B-01/B-04), 01/12/2026
+- F1 Major chọn tầng số đo theo retention, không theo dữ liệu thật → Accepted → R-11 (tầng mịn không phủ `since` thì rơi xuống tầng thô hơn).
+- F2 Major raw = 1 ngày ghi đè bucket ngày hôm qua → Accepted → R-11 (min 2, `max(2, …)` khi xoá).
+- F3 Major memory chọn được / s3 thiếu endpoint ra AWS → memory: đã sửa (pattern fs|s3). s3 thiếu endpoint / khoá → Accepted → BS-05 (từ chối khởi động).
+- F4 Major DELETE metric_points một phát, dọn tay chạy rollup → Accepted → R-11 (`purge_metrics` chia khúc, dọn tay không rollup).
+- F5 Major đếm quét toàn bảng, PUT 500 khi timeout → Accepted → R-11 (`WHERE col < cutoff`; timeout → đòi confirm, không 500).
+- F6 Minor con số "sẽ xoá" sai khi tắt dọn / snapshot → Accepted một phần → R-11 (≤ 0 = Không dọn, nhãn snapshot). PUT null về mặc định: Deferred.
+- F7 Major rustfs-init không idempotent khi xoay khoá → Accepted → BS-05 (luôn ghi đè user + policy). Secret qua argv: ngoại lệ có ghi nhận — Job chạy một lần trong pod riêng, không ai khác thấy argv; spike trên RustFS thật: Deferred (manifest tắt mặc định trong kustomization, tài liệu ghi "chạy thử compose profile s3 trước khi bật").
+- F8 Minor quyền s3:* / khoá mặc định → Accepted → BS-05.
+- F9 Minor NoSuchBucket → 404, sha lệch → 410 → Accepted → BS-05.
+- F10 Minor hai khoá dọn tay, truy vấn thừa trong series, biến che → Accepted → R-11.
+- Q1 dọn tay xếp hàng cho leader → Deferred (giữ thread nền, ghi job_runs "running" lúc bắt đầu là đủ cho bản này).
+- Q2 object mồ côi khi B-02 xoá dòng report_archive → ghi vào brief B-02.
+- A2 rollout: tài liệu ghi "đổi retention sau khi rollout xong" → R-11.
