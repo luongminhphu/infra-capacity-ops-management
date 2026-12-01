@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from .. import planning
 from ..sizing import HostProfile
-from .models import ItsmRequest, ItsmRequestCi, ItsmRequestLine, ItsmYearPlan
+from .models import CLOSED_WORDS, ItsmRequest, ItsmRequestCi, ItsmRequestLine, ItsmYearPlan
 
 VN = dt.timedelta(hours=7)
 WINDOW = dt.timedelta(days=7)          # usage = average over 7 days from day 90 / 180
@@ -28,7 +28,6 @@ MAX_PROJECTS = 200
 DEFAULT_PARAMS = {"useFactor": True, "sockets": 2, "coresPerSocket": 16, "ramGB": 512, "unitPrice": None, "targetPct": 80.0,
                   "defaultCluster": "", "defaultClusterVc": "", "vmwarePricePerCore": None, "windowsDatacenter": False, "windowsPricePerCore": None}
 PRICE_KEYS = ("unitPrice", "vmwarePricePerCore", "windowsPricePerCore")      # may be cleared (None)
-CLOSED_WORDS = ("cancel", "reject", "huỷ", "hủy", "từ chối")
 
 
 def _counted_requests(db: Session, kinds, since: dt.datetime, until: Optional[dt.datetime] = None) -> List[ItsmRequest]:

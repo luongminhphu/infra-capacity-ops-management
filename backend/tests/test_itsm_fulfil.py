@@ -176,3 +176,106 @@ def test_latest_snapshot_when_none_after_handover(db, ok_sources):  # noqa: F811
     db.commit()
     line = fulfil.report(db, {"now": NOW})["requests"][0]["lines"][0]
     assert line["basis"] == "latest" and line["status"] == "ok"
+
+
+# ---------- X07, API, files, demo seed ----------
+
+def _two_requests(db):
+    """#1 diff (RAM 8 asked, 16 built), #2 missing, #3 ok, #4 unlinked: all resolved 1/11/2026 (30 days before NOW)."""
+    a, b = _ci(db, "app-01"), _ci(db, "app-02")
+    _snap(db, "app-01", T(2026, 11, 2))
+    _snap(db, "app-02", T(2026, 11, 2))
+    r1 = _req(db, 1, [dict(vm_name="app-01", ram_gb=8, vcpu=4)])
+    _req(db, 2, [dict(vm_name="nope-01", ram_gb=4)])
+    r3 = _req(db, 3, [dict(vm_name="app-02", ram_gb=16)])
+    _req(db, 4, [dict(vm_name="app-03", ram_gb=4, qty=2)])
+    _link(db, r1, 1, a)
+    _link(db, r3, 1, b)
+    db.commit()
+    return a
+
+
+def _x07_ctx(db, **kw):
+    from app.correlation import index
+    c = index.Ctx(now=NOW)
+    c.configured = {"itsm": ["sdp-t"], "virtualization": ["vc1"]}
+    c.provision = fulfil.report(db, {"now": NOW})
+    for k, v in kw.items():
+        setattr(c, k, v)
+    return c
+
+
+def test_x07_findings_only_for_diff_and_missing(db, ok_sources):  # noqa: F811
+    from app.correlation import rules
+    a = _two_requests(db)
+    got = rules.RULES["X07"].fn(_x07_ctx(db), {"days": 60})
+    assert {(f.subject_kind, f.ci_id, f.level) for f in got} == {("ci", None, "warn"), ("ci", a, "warn")} and len(got) == 2
+    diff = next(f for f in got if f.ci_id == a)
+    assert diff.subject.endswith("|1") and diff.subject.startswith("req:")
+    assert "app-01" in diff.title and "10.1.2.3" in diff.title and "SDP 1" in diff.title
+    assert [(d["field"], d["value"]) for d in diff.detail] == [("RAM (GB)", "phiếu 8.0 → thực tế 16.0")]
+    miss = next(f for f in got if f.ci_id is None)
+    assert "SDP 2" in miss.title and "nope-01" in miss.title and miss.detail == []
+    assert rules.RULES["X07"].fn(_x07_ctx(db), {"days": 20}) == []          # resolved 30 days ago: outside the window
+    assert rules.RULES["X07"].fn(_x07_ctx(db, itsm_backfilled=False), {"days": 60}) is None
+    assert rules.RULES["X07"].fn(_x07_ctx(db, configured={"virtualization": ["vc1"]}), {"days": 60}) == []
+    from app.correlation.models import FINDING_RULES, XcheckFinding
+    assert "X07" in FINDING_RULES
+    assert "ck_xcheck_rule_v4" in {c.name for c in XcheckFinding.__table__.constraints}
+
+
+def test_provision_api_and_files(db, ok_sources):  # noqa: F811
+    from io import BytesIO
+    from fastapi import HTTPException
+    from openpyxl import load_workbook
+    from app.routers import itsm as router
+    from app.scope import OwnerScope
+    a = _two_requests(db)
+    user = NS(display_name="Tester", username="t")
+    args = dict(status=None, month=None, since=None, osc=OwnerScope(), user=user, db=db)
+    rep = router.provision(**args)
+    assert rep["summary"]["diff"] == 1 and rep["summary"]["missing"] == 1 and rep["statusLabels"]["ok"] == "Đạt"
+    assert sorted(r["reqId"] for r in router.provision(**{**args, "status": "diff,ok"})["requests"]) == ["1", "3"]
+    assert [r["reqId"] for r in router.provision(**{**args, "month": "2026-11"})["requests"]]
+    assert router.provision(**{**args, "month": "2026-10"})["requests"] == []
+    with pytest.raises(HTTPException):
+        router.provision(**{**args, "status": "bogus"})
+    with pytest.raises(HTTPException):
+        router.provision(**{**args, "since": "xx"})
+    pdf, xlsx = router.provision_pdf(**args), router.provision_xlsx(**args)
+    assert pdf.media_type == "application/pdf" and pdf.body[:4] == b"%PDF"
+    assert xlsx.media_type.endswith("spreadsheetml.sheet")
+    wb = load_workbook(BytesIO(xlsx.body))
+    assert wb.sheetnames == ["Phiếu", "Dòng & điểm"]
+    assert any("RAM (GB): 8.0 → 16.0" in str(c.value) for row in wb["Dòng & điểm"].iter_rows() for c in row)
+    # owner scope: only the lines of VMs in scope
+    assert [r["reqId"] for r in fulfil.restrict(rep, {a})["requests"]] == ["1"]
+    assert fulfil.restrict(rep, set())["summary"]["diff"] == 0 and fulfil.restrict(rep, None) is rep
+
+
+def test_report_escapes_text(db, ok_sources):  # noqa: F811
+    from app import report_provision
+    c = _ci(db, "app-01")
+    _snap(db, "app-01", T(2026, 11, 2))
+    r = _req(db, 1, [dict(vm_name="app-01", ram_gb=8)])
+    r.project = "<b>x</b>"
+    _link(db, r, 1, c)
+    db.commit()
+    html = report_provision.render_html(fulfil.report(db, {"now": NOW}), "<i>u</i>")
+    assert "<b>x</b>" not in html and "&lt;b&gt;x&lt;/b&gt;" in html and "<i>u</i>" not in html
+
+
+def test_seed_demo_is_idempotent_and_covers_cases(db, ok_sources):  # noqa: F811
+    for i in range(4):
+        _ci(db, f"demo-{i}")
+        _snap(db, f"demo-{i}", T(2026, 11, 20), ip=f"10.0.0.{i}")
+    db.add(BackupImageState(nbu_key="nbu", client_key="demo-0", client="demo-0", last_backup_at=T(2026, 11, 29)))
+    db.commit()
+    fulfil.seed_demo(db, "sdp-demo")
+    fulfil.seed_demo(db, "sdp-demo")
+    db.commit()
+    assert db.query(ItsmRequest).filter(ItsmRequest.req_id.like("DEMO-PV-%")).count() == 5
+    rep = fulfil.report(db, {"now": dt.datetime.utcnow()})
+    st = {r["subject"]: r["status"] for r in rep["requests"]}
+    assert sorted(st.values()) == ["diff", "diff", "missing", "ok", "unlinked"]
+    assert st["Cấp VM đúng cấu hình (demo)"] == "ok" and st["VM chưa được tạo (demo)"] == "missing"

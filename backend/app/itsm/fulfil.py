@@ -21,14 +21,16 @@ from ..shared.identity import ip_for_identity
 from ..shared.text import norm_text
 from ..timeutil import to_iso_utc
 from .link import WINDOW_AFTER, sdp_base, sdp_url
+from .models import CLOSED_WORDS
 
 SETTLE = dt.timedelta(days=7)                    # backup / monitoring may still be on its way this long after hand-over
 DISK_SHORT = 0.10
 STATUS_LABELS = {"processing": "Đang xử lý", "ok": "Đạt", "diff": "Lệch", "wait": "Chờ", "missing": "Chưa thấy VM",
                  "unlinked": "Chưa ghép được", "retired": "Đã thu hồi", "nodata": "Thiếu dữ liệu"}
 RANK = ("diff", "missing", "unlinked", "nodata", "wait", "processing", "retired", "ok")      # worst first
-POINTS = ("vcpu", "ramGB", "diskGB", "ip", "subnet", "os", "backup", "monitoring", "owner")
-CLOSED_WORDS = ("cancel", "reject", "huỷ", "hủy", "từ chối")      # same as itsm/annual.py (not imported: annual loads planning)
+POINT_NAMES = {"vcpu": "vCPU", "ramGB": "RAM (GB)", "diskGB": "Disk (GB)", "ip": "IP", "subnet": "Subnet", "os": "HĐH",
+               "backup": "Backup", "monitoring": "Giám sát", "owner": "Hệ thống"}
+POINTS = tuple(POINT_NAMES)
 
 _IP_RE = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 _NET_RE = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}/\d{1,2}(?!\d)")
@@ -71,6 +73,11 @@ def read_subnet(text: Any) -> Optional[ipaddress.IPv4Network]:
 
 def _family(category: Optional[str]) -> Optional[str]:
     return {"windows_server": "windows", "windows_client": "windows", "linux": "linux"}.get(category or "")
+
+
+def show(v: Any) -> str:
+    """A point value as text (lists joined, None = "—")."""
+    return ", ".join(str(x) for x in v) if isinstance(v, (list, tuple)) else "—" if v is None else str(v)
 
 
 def _pt(state: str, expected: Any = None, actual: Any = None, note: Optional[str] = None) -> Dict[str, Any]:
@@ -310,10 +317,28 @@ def report(db: Session, filters: Optional[Dict[str, Any]] = None) -> Dict[str, A
     if f.get("status"):
         want = {f["status"]} if isinstance(f["status"], str) else set(f["status"])
         reqs = [r for r in reqs if r["status"] in want]
-    summary = {s: 0 for s in RANK}
+    return {"summary": _summary(reqs), "requests": reqs}
+
+
+def _summary(reqs: List[Dict[str, Any]]) -> Dict[str, int]:
+    out = {s: 0 for s in RANK}
     for r in reqs:
-        summary[r["status"]] += 1
-    return {"summary": summary, "requests": reqs}
+        out[r["status"]] += 1
+    return out
+
+
+def restrict(rep: Dict[str, Any], ci_ids: Optional[Iterable[int]]) -> Dict[str, Any]:
+    """Owner scope: keep only the lines of the given VM CIs (a line without a VM is not in any scope); None = no filter."""
+    if ci_ids is None:
+        return rep
+    keep = set(ci_ids)
+    reqs = []
+    for r in rep["requests"]:
+        lines = [x for x in r["lines"] if x["ciId"] in keep]
+        if lines:
+            st = request_status([x["status"] for x in lines])
+            reqs.append({**r, "lines": lines, "status": st, "statusLabel": STATUS_LABELS[st]})
+    return {"summary": _summary(reqs), "requests": reqs}
 
 
 def for_vm(db: Session, ci_id: int) -> List[Dict[str, Any]]:
@@ -321,3 +346,63 @@ def for_vm(db: Session, ci_id: int) -> List[Dict[str, Any]]:
     from .models import ItsmRequestCi
     ids = [rid for (rid,) in db.query(ItsmRequestCi.request_id).filter(ItsmRequestCi.ci_id == ci_id, ItsmRequestCi.match == "strong")]
     return _rows(load(db, request_ids=ids), only_ci=ci_id) if ids else []
+
+
+# ---------- demo ----------
+
+DEMO_PREFIX = "DEMO-PV-"
+
+
+def seed_demo(db: Session, source_key: str) -> None:
+    """DEMO only: five new-VM requests built on real demo VMs — ok, RAM short, VM never built, several VMs on one line, backup asked
+    but none. Idempotent (fixed req_id); linked strongly like itsm/link.py would (created before the VM appeared)."""
+    from ..backup.client import vm_client_keys
+    from ..cmdb.models import Ci
+    from ..dr.models import BackupImageState
+    from .link import appeared
+    from .models import ItsmRequest, ItsmRequestCi, ItsmRequestLine
+    if db.query(ItsmRequest.id).filter(ItsmRequest.req_id.like(DEMO_PREFIX + "%")).first():
+        return
+    cis = {c.id: (json.loads(c.attrs or "{}").get("vcenterKey") or "", c.name)
+           for c in db.query(Ci).filter(Ci.type == "vm", Ci.status == "active").order_by(Ci.name).limit(60)}
+    if len(cis) < 3:
+        return
+    backed = {k for (k,) in db.query(BackupImageState.client_key)}
+    protected = {cid for cid, (_vc, nm) in cis.items() if backed & set(vm_client_keys({"vm": nm}))}
+    seen = appeared(db, cis, list(cis))
+    snaps = _snapshots(db, {cid: (vc, nm, None) for cid, (vc, nm) in cis.items()})      # latest of each VM
+    ids = [c for c in cis if seen.get(c) and c in snaps]
+    ok_ci = next((c for c in ids if c in protected), None)
+    bk_ci = next((c for c in ids if c not in protected and c != ok_ci), None)
+    ram_ci = next((c for c in ids if c not in (ok_ci, bk_ci)), None)
+    now = dt.datetime.utcnow()
+    n = 0
+
+    def add(label: str, ci: Optional[int], line: Dict[str, Any], resolved_ago: int = 0) -> None:
+        nonlocal n
+        n += 1
+        at = seen.get(ci) if ci else None
+        resolved = at - dt.timedelta(days=1) if at else now - dt.timedelta(days=resolved_ago)
+        r = ItsmRequest(source_key=source_key, req_id=f"{DEMO_PREFIX}{n:02d}", template="System Service - VM Provisioning", subject=label,
+                        kind="new_vm", status="Đã đóng", parse_status="parsed", project="Demo", created_at=resolved - dt.timedelta(days=4),
+                        resolved_at=resolved, updated_at=resolved, fetched_at=now)
+        db.add(r)
+        db.flush()
+        db.add(ItsmRequestLine(request_id=r.id, line_no=1, project="Demo", **line))
+        if ci:
+            db.add(ItsmRequestCi(request_id=r.id, line_no=1, ci_id=ci, match="strong", matched_by="name+window"))
+
+    def spec(ci: int, **kw) -> Dict[str, Any]:
+        sn = snaps[ci]
+        return {"vm_name": cis[ci][1], "qty": 1, "vcpu": sn["vcpu"], "ram_gb": sn["ramGB"], "disk_gb": sn["diskProvGB"], **kw}
+
+    if ok_ci:
+        add("Cấp VM đúng cấu hình (demo)", ok_ci, spec(ok_ci, backup_policy="Daily"))
+    if ram_ci:
+        line = spec(ram_ci)
+        add("Cấp VM thiếu RAM (demo)", ram_ci, {**line, "ram_gb": (line["ram_gb"] or 8) * 2})
+    add("VM chưa được tạo (demo)", None, {"vm_name": "demo-never-built-01", "qty": 1, "vcpu": 2, "ram_gb": 8, "disk_gb": 100}, resolved_ago=30)
+    add("Nhiều VM trên một dòng (demo)", None, {"vm_name": "demo-pool", "qty": 3, "vcpu": 2, "ram_gb": 8, "disk_gb": 100}, resolved_ago=30)
+    if bk_ci:
+        add("Yêu cầu backup, chưa có bản (demo)", bk_ci, spec(bk_ci, backup_policy="Weekly"))
+    db.flush()

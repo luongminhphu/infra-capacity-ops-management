@@ -13,6 +13,7 @@ REQUEST_KINDS = ("new_vm", "resize", "decommission", "other")
 KIND_LABELS = {"new_vm": "Cấp phát mới (VM provisioning)", "resize": "Nâng cấp / tinh chỉnh (VM reconfiguration)",
                "decommission": "Xoá VM (VM Decommission)", "other": "Khác"}
 PARSE_STATUSES = ("parsed", "ai", "review", "failed")
+CLOSED_WORDS = ("cancel", "reject", "huỷ", "hủy", "từ chối")     # request status words of a cancelled / rejected request
 
 
 class ItsmSourceState(Base):

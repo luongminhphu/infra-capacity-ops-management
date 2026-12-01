@@ -527,6 +527,20 @@ def _seed_demo_quote() -> None:
         logger.exception("Demo quote seed failed")
 
 
+def _seed_demo_fulfil() -> None:
+    """DEMO: new-VM requests built on the demo VMs (provisioning check); own session, like the quote seed."""
+    from ..itsm import fulfil
+    try:
+        with SessionLocal() as db:
+            for c in get_settings().itsm():
+                if c.demo:
+                    fulfil.seed_demo(db, c.key)
+                    db.commit()
+                    break
+    except Exception:  # noqa: BLE001 — demo data only
+        logger.exception("Demo provisioning seed failed")
+
+
 def _dr_round() -> Optional[Dict[str, Any]]:
     """Khôi phục & DR (G9d): VCSA health + backup of every VMware vCenter every 6 hours (appliance API, read-only);
     DEMO: sample systems / drill while no system exists."""
@@ -542,6 +556,7 @@ def _dr_round() -> Optional[Dict[str, Any]]:
                 dr.seed_demo(db)
                 db.commit()
         _seed_demo_quote()
+        _seed_demo_fulfil()
         return out
     except Exception:  # noqa: BLE001 — DR facts are optional: never stops the polling loop
         logger.exception("DR round failed")

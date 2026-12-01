@@ -444,6 +444,8 @@ def vm_card(db: Session, user: User, name: str, vcenter: str = "") -> Dict[str, 
     if ci is not None and get_settings().itsm():
         from ..itsm.link import vm_requests
         out["itsm"] = vm_requests(db, ci.id, out["config"])
+        from ..itsm import fulfil
+        out["provision"] = fulfil.for_vm(db, ci.id)
     return out
 
 

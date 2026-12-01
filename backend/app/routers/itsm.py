@@ -17,10 +17,11 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..downloads import attachment
 from ..features import require_feature
-from ..itsm import evaluate, link, process
+from ..itsm import evaluate, fulfil, link, process
 from ..itsm.models import BEFORE_FIELDS, KIND_LABELS, REQUEST_KINDS, STORED_FIELDS, ItsmLabelMap, ItsmLabelProposal, ItsmProjectMap, ItsmRequest, ItsmRequestCi, ItsmRequestLine
 from ..itsm.parse import DEFAULT_LABELS, parse_html
 from ..models import AuditLog, User
+from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
 from ..spend import service as spend_service
 from ..spend.roles import has_role, require_spend
@@ -421,6 +422,43 @@ def annual_to_budget(plan_year: int, request: Request, user: User = Depends(requ
                         plan=bp.plan_label(plan) if plan else None, lines=stats)
     db.commit()
     return {"snapshot": snap, "plan": {"id": plan.id, "label": bp.plan_label(plan)} if plan else None, "lines": stats}
+
+
+def _provision(osc: OwnerScope, db: Session, status: Optional[str], month: Optional[str], since: Optional[str]) -> Dict[str, Any]:
+    try:
+        at = dt.datetime.fromisoformat(since) if since else None
+    except ValueError:
+        raise HTTPException(400, "since phải là ngày YYYY-MM-DD")
+    states = [s for s in (status or "").split(",") if s]
+    if set(states) - set(fulfil.STATUS_LABELS):
+        raise HTTPException(400, "status không hợp lệ")
+    rep = fulfil.report(db, {"since": at, "status": states or None, "month": month})
+    res = osc.resolve(db)
+    return fulfil.restrict(rep, None if res is None else res["ciIds"])
+
+
+@router.get("/provision")
+def provision(status: Optional[str] = Query(default=None, max_length=200), month: Optional[str] = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
+              since: Optional[str] = Query(default=None, max_length=10), osc: OwnerScope = Depends(owner_scope_query),
+              user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Đối soát cấp mới: new-VM requests ↔ the VM built. status = comma list of fulfil.STATUS_LABELS keys."""
+    return {**_provision(osc, db, status, month, since), "statusLabels": fulfil.STATUS_LABELS}
+
+
+@router.get("/provision/report.pdf")
+def provision_pdf(status: Optional[str] = Query(default=None, max_length=200), month: Optional[str] = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
+                  since: Optional[str] = Query(default=None, max_length=10), osc: OwnerScope = Depends(owner_scope_query),
+                  user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..report_provision import build_pdf
+    return attachment(build_pdf(_provision(osc, db, status, month, since), user.display_name or user.username), "ICO_Doi_soat_cap_VM_moi.pdf")
+
+
+@router.get("/provision/report.xlsx")
+def provision_xlsx(status: Optional[str] = Query(default=None, max_length=200), month: Optional[str] = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
+                   since: Optional[str] = Query(default=None, max_length=10), osc: OwnerScope = Depends(owner_scope_query),
+                   user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..excel_provision import build_xlsx
+    return attachment(build_xlsx(_provision(osc, db, status, month, since)), "ICO_Doi_soat_cap_VM_moi.xlsx")
 
 
 def _annual_report(year: Optional[int], db: Session):

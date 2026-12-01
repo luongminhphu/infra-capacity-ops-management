@@ -124,14 +124,3 @@ class DemoSdp:
 
     def get(self, req_id: str) -> Dict[str, Any]:
         return next(r for r in self.all if r["id"] == str(req_id))
-
-
-# Provisioning-check cases (itsm/fulfil.py): (VM name, request fields, what the demo VM looks like). Kept out of requests()
-# (the demo source still serves 65 requests); the demo seed that creates the matching VMs / links reads FULFIL_CASES.
-FULFIL_CASES = (
-    ("fulfil-ok-01", {"vcpu": 4, "ram_gb": 16, "disk_gb": 200, "backup_policy": "Daily"}, "ok: built as asked, backed up"),
-    ("fulfil-ram-01", {"vcpu": 4, "ram_gb": 32, "disk_gb": 200}, "diff: built with 16 GB RAM"),
-    ("fulfil-miss-01", {"vcpu": 2, "ram_gb": 8, "disk_gb": 100}, "missing: resolved long ago, no VM"),
-    ("fulfil-qty-01", {"vcpu": 2, "ram_gb": 8, "disk_gb": 100, "qty": 3}, "unlinked: several VMs on one line"),
-    ("fulfil-bk-01", {"vcpu": 2, "ram_gb": 8, "disk_gb": 100, "backup_policy": "Weekly"}, "wait / diff: backup asked, none yet"),
-)
