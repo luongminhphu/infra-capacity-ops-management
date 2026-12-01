@@ -47,3 +47,14 @@ jobs:
       - name: Run tests
         working-directory: backend
         run: python -m pytest tests -q ${{ github.event_name == 'pull_request' && '-m "not slow"' || '' }}
+
+  # Frontend has no build step; this only type-checks the @ts-check files (frontend/jsconfig.json). Nothing ships from it.
+  frontend-types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Type-check frontend JavaScript
+        run: npx --yes -p typescript@5.6.3 tsc -p frontend/jsconfig.json

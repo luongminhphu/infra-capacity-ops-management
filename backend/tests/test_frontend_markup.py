@@ -212,3 +212,34 @@ def test_license_engine_texts_stay_hashed_display_is_vietnamese():
         "bằng chứng (độ tin cậy trung bình / thấp) — xác nhận hoặc ghi đè thủ công."
     src = (pathlib.Path(__file__).resolve().parents[1] / "app" / "licensing" / "assess.py").read_text(encoding="utf-8")
     assert "(needs_verification)" in src and "override thủ công" in src
+
+
+def test_routes_callif_targets_are_defined_in_loaded_scripts():
+    """callIf() silently ignores a missing function — a renamed render function would leave a blank page."""
+    import re
+    js = os.path.join(os.path.dirname(INDEX), "js")
+    with open(INDEX, encoding="utf-8") as fh:
+        eager = re.findall(r'<script src="(js/[^"?]+)', fh.read())
+    with open(os.path.join(js, "routes.js"), encoding="utf-8") as fh:
+        routes = fh.read()
+    mods = {k: re.findall(r"'(\w+)'", v) for k, v in re.findall(r"^  (\w+): \[([^\]]*)\]", routes.split("const MODULES")[1].split("};")[0], re.M)}
+
+    def defined(files):
+        src = ""
+        for f in files:
+            with open(os.path.join(os.path.dirname(INDEX), f), encoding="utf-8") as fh:
+                src += fh.read()
+        return src
+
+    base = defined(eager)
+    missing = []
+    for line in routes.splitlines():
+        names = re.findall(r"callIf\('(\w+)'", line)
+        if not names:
+            continue
+        used = set(re.findall(r"module: '(\w+)'|uiRequire\('(\w+)'\)", line))
+        src = base + defined(f"js/views/{f}.js" for u in used for m in u if m for f in mods.get(m, []))
+        for n in names:
+            if not re.search(rf"(function\s+{n}\b|(?:const|let|var)\s+{n}\b|window\.{n}\s*=)", src):
+                missing.append(n)
+    assert not missing, f"callIf targets without a definition: {missing}"

@@ -1,3 +1,4 @@
+// @ts-check
 /* =========================================================
    ui.js — shared building blocks of the super-app shell
    (docs/design/super-app.md §3): status pill (4 standard
@@ -61,14 +62,15 @@ function uiSheetSet(split, on) {
 document.addEventListener('keydown', (e) => {     // list keys typed on the page go to the visible list (the hint row promises it)
   if (e.ctrlKey || e.metaKey || e.altKey || !/^[jkehn]$/i.test(e.key)) return;
   if (e.target !== document.body && e.target !== document.documentElement) return;
-  const lb = [...document.querySelectorAll('#mainContent [role="listbox"]')].find(x => x.offsetParent);
+  const lb = [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#mainContent [role="listbox"]'))].find(x => x.offsetParent);
   if (!lb || document.querySelector('dialog[open]')) return;
   e.preventDefault();
   lb.focus();
   lb.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, bubbles: true, cancelable: true }));
 });
 document.addEventListener('keydown', (e) => {     // Esc closes a phone sheet, for every list → detail page
-  const open = e.key === 'Escape' && e.target.closest && e.target.closest('.hm-split.hm-open');
+  const t = /** @type {Element} */ (e.target);
+  const open = e.key === 'Escape' && t.closest && t.closest('.hm-split.hm-open');
   if (open) { e.preventDefault(); uiSheet(open, false); }
 });
 window.addEventListener('popstate', (e) => {
@@ -142,7 +144,7 @@ function uiFocusDetail(sel) {
 function uiListSelect(listSel, keyAttr, key, focus) {
   const lb = $(listSel);
   if (!lb) return;
-  let sel = null;
+  /** @type {any} */ let sel = null;
   lb.querySelectorAll('[role="option"]').forEach(o => { const on = o.dataset[keyAttr] === String(key); o.setAttribute('aria-selected', String(on)); if (on) sel = o; });
   if (sel) {
     lb.setAttribute('aria-activedescendant', sel.id);
@@ -189,7 +191,7 @@ function uiDropzone(id, title, sub, accept, extraCls = '') {
   document.addEventListener('change', (e) => {
     const i = e.target;
     if (!(i instanceof HTMLInputElement) || i.type !== 'file') return;
-    const z = i.closest('.dropzone[data-ui-drop]'), m = z && z.querySelector('.dz-main');
+    const z = /** @type {HTMLElement|null} */ (i.closest('.dropzone[data-ui-drop]')), m = z && z.querySelector('.dz-main');
     if (m) m.innerHTML = i.files && i.files.length ? `<b>${esc(i.files[0].name)}</b> — chọn file khác` : `<b>${esc(z.dataset.uiDrop)}</b> hoặc kéo thả vào đây`;
   });
   ['dragenter', 'dragover'].forEach(t => document.addEventListener(t, (e) => { const z = zoneOf(e); if (z) { e.preventDefault(); z.classList.add('over'); } }));
@@ -275,7 +277,7 @@ function uiPrompt(message, defaultValue = '', opts = {}) {
   const input = $('#uiPromptInput', dlg.el);
   input.value = defaultValue || '';
   // Enter submits the form with its only submit button (the primary); Huỷ / the other choice close with their own value
-  dlg.body.querySelectorAll('[data-prompt]').forEach(b => { b.onclick = () => dlg.el.close(b.dataset.prompt); });
+  dlg.body.querySelectorAll('[data-prompt]').forEach((/** @type {HTMLElement} */ b) => { b.onclick = () => dlg.el.close(b.dataset.prompt); });
   return new Promise(resolve => {
     dlg.el.addEventListener('close', () => {
       const v = dlg.el.returnValue;
@@ -290,7 +292,7 @@ function uiPrompt(message, defaultValue = '', opts = {}) {
 /* Generic modal dialog with the standard head (title + close). Returns { el, body }; the caller fills
    body and calls el.showModal() (or dlg.open()). Re-uses the element with the same id. */
 function uiDialog(id, opts = {}) {
-  let el = document.getElementById(id);
+  /** @type {any} */ let el = document.getElementById(id);
   if (!el) {
     el = document.createElement('dialog');
     el.id = id;
@@ -344,7 +346,7 @@ function uiMoney(v, currency = 'VND', digits) {
 function uiDateTime(iso, style = 'full') {
   if (!iso) return UI_DASH;
   const d = new Date(iso);
-  if (isNaN(d)) return esc(String(iso));          // never hand raw input back into HTML (FE-41)
+  if (isNaN(+d)) return esc(String(iso));          // never hand raw input back into HTML (FE-41)
   if (style === 'date') return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
   return style === 'short'
     ? d.toLocaleString('vi-VN', { hour12: false, hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
@@ -469,7 +471,7 @@ function uiError(text, retryAttr, actions, title = 'Không hiển thị được
   return `<div class="ui-error${kind === 'missing' ? ' ui-missing' : ''}" role="alert"><p class="ui-error-t">${esc(title)}</p><p class="ui-error-why">${esc(text)}</p>
     <p class="ui-error-act">${retry}${actions || ''}</p></div>`;
 }
-document.addEventListener('click', (e) => { if (e.target.closest('[data-ui-reload]')) location.reload(); });
+document.addEventListener('click', (e) => { if (/** @type {Element} */ (e.target).closest('[data-ui-reload]')) location.reload(); });
 /* Empty table body: one full-width row. */
 function uiEmptyRow(colspan, text) {
   return `<tr><td colspan="${Number(colspan) || 1}" class="empty-note">${esc(text)}</td></tr>`;
@@ -763,7 +765,7 @@ function uiTipUpgrade(root) {
   document.addEventListener('toggle', (e) => {
     const pop = e.target;
     if (!(pop instanceof HTMLElement) || !pop.classList.contains('info-tip-pop')) return;
-    if (e.newState !== 'open') { if (open === pop) open = null; return; }
+    if (/** @type {ToggleEvent} */ (e).newState !== 'open') { if (open === pop) open = null; return; }
     open = pop;
     const btn = document.querySelector(`[popovertarget="${pop.id}"]`);
     if (!btn) return;
@@ -876,16 +878,17 @@ function uiMultiValues(id) {
   return $$(`#${id} [data-ms-opt]`).filter(x => x.checked).map(x => x.value);
 }
 document.addEventListener('input', (e) => {                 // in-menu search: hide options that do not match
-  if (!e.target.matches || !e.target.matches('[data-ms-find]')) return;
-  const q = e.target.value.trim().toLowerCase();
-  e.target.closest('.ms').querySelectorAll('.ms-list li').forEach(li => { li.hidden = q && !li.textContent.toLowerCase().includes(q); });
+  const t = /** @type {HTMLInputElement} */ (e.target);
+  if (!t.matches || !t.matches('[data-ms-find]')) return;
+  const q = t.value.trim().toLowerCase();
+  t.closest('.ms').querySelectorAll('.ms-list li').forEach((/** @type {HTMLElement} */ li) => { li.hidden = q && !li.textContent.toLowerCase().includes(q); });
 });
 document.addEventListener('click', (e) => {                 // one menu open at a time; click outside closes it
-  document.querySelectorAll('details.ms[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; });
+  /** @type {NodeListOf<HTMLDetailsElement>} */ (document.querySelectorAll('details.ms[open]')).forEach(d => { if (!d.contains(/** @type {Node} */ (e.target))) d.open = false; });
 });
 document.addEventListener('keydown', (e) => {               // Esc closes an open menu and gives focus back to its button
   if (e.key !== 'Escape') return;
-  const d = document.querySelector('details.ms[open]');
+  const d = /** @type {HTMLDetailsElement|null} */ (document.querySelector('details.ms[open]'));
   if (!d) return;
   d.open = false;
   const s = d.querySelector('summary'); if (s) s.focus();
