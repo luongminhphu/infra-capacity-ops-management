@@ -12,3 +12,9 @@ chọn giải pháp thay thế phổ biến, điểm kỹ thuật cao → Seawee
 - F8 Major MinIO upstream → Accepted (đã kiểm chứng) → đổi sang SeaweedFS.
 - F9 Major lộ key → Accepted: secret riêng cho kho, không truyền qua tham số lệnh; một hàm chuẩn hoá lỗi kho cho log / job / Inbox (không host, bucket, khoá); NetworkPolicy ghi điều kiện CNI.
 - F10 Minor → Accepted: tách task theo caller; một cách ghi (ghi thẳng khoá cuối trước commit, bù trừ khi lỗi); remove sau commit nuốt lỗi + log; tải xuống dùng get (kiểm sha) với trần 25 MB; job chép nạp từng dòng; nguồn Inbox mới không vào events.SOURCES; ghim dependency.
+
+## Đổi quyết định (chủ sản phẩm 01/12): dùng RustFS thay SeaweedFS
+RustFS (Apache-2.0, S3, GA 1.0 9/2026 theo Linuxiac; Helm chính thức rustfs/helm, image rustfs/rustfs, chế độ standalone / distributed). Ứng dụng không đổi
+(client S3 chung boto3). B-04: StatefulSet RustFS standalone 1 pod + PVC Longhorn (F7), image GHIM tag GA cụ thể kiểm trên trang releases rustfs/rustfs (không
+`latest`, chart mặc định là latest), Job init tạo bucket + user / policy riêng ICO (công cụ client S3 / mc tương thích, secret qua env / file); tài liệu ghi rủi
+ro dự án mới (GA chưa lâu) và cách chuyển sang kho S3 khác bằng đổi S3_ENDPOINT + chép bucket.
