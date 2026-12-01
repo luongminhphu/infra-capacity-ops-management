@@ -140,3 +140,40 @@ def test_remove_swallows_store_errors(monkeypatch):
 def test_disk_usage_s3_has_no_statvfs(monkeypatch):
     monkeypatch.setattr(get_settings(), "blob_backend", "s3")
     assert files.disk_usage() == {"backend": "s3"}
+
+
+def test_s3_backend_needs_endpoint_and_keys(monkeypatch):
+    from app.config import Settings
+    monkeypatch.setenv("BLOB_BACKEND", "s3")
+    for k in ("S3_ENDPOINT", "S3_ACCESS_KEY", "S3_SECRET_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    with pytest.raises(ValueError) as e:
+        Settings(_env_file=None)
+    assert "S3_ENDPOINT" in str(e.value) and "S3_SECRET_KEY" in str(e.value)
+    monkeypatch.setenv("S3_ENDPOINT", "http://x:9000")
+    monkeypatch.setenv("S3_ACCESS_KEY", "k")
+    monkeypatch.setenv("S3_SECRET_KEY", "topsecret")
+    assert Settings(_env_file=None).blob_backend == "s3"
+
+
+def test_missing_bucket_is_an_error_not_a_404():
+    with mock_aws():
+        with pytest.raises(BlobError) as e:
+            _s3().get("no-such-bucket", "abc123")
+    assert not isinstance(e.value, BlobNotFound)
+
+
+def test_key_with_trailing_newline_rejected():
+    with pytest.raises(BlobError):
+        MemoryStore().put("b", "abc\n", b"x")
+
+
+def test_sha_mismatch_raises_blob_error(backend, app_, caplog):
+    db = SessionLocal()
+    row, _, _ = files.store(db, PDF, "a.pdf", "u")
+    row.sha256 = "0" * 64
+    with pytest.raises(BlobError):
+        files.read_bytes(row)
+    assert "mismatch" in caplog.text
+    db.rollback()
+    db.close()

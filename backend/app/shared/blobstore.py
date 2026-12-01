@@ -15,13 +15,13 @@ from typing import Dict, Optional
 
 from ..config import get_settings
 
-_SEGMENT = re.compile(r"^[A-Za-z0-9._-]+$")
+_SEGMENT = re.compile(r"[A-Za-z0-9._-]+")
 
 
 class BlobError(Exception):
     """Object store unavailable or refused the call. The message is safe to log and show."""
 
-    def __init__(self, message: str = "Kho file tạm thời không dùng được."):
+    def __init__(self, message: str = "Kho file đang lỗi, thử lại sau."):
         super().__init__(message)
 
 
@@ -36,7 +36,7 @@ def safe_error(exc: BaseException) -> str:
 
 
 def _check_key(key: str) -> None:
-    if not key or not all(_SEGMENT.match(p) and p not in (".", "..") for p in key.split("/")):
+    if not key or not all(_SEGMENT.fullmatch(p) and p not in (".", "..") for p in key.split("/")):
         raise BlobError("Khoá file không hợp lệ.")
 
 
@@ -127,7 +127,7 @@ class S3Store:
         try:
             return fn(**kw)
         except ClientError as exc:
-            if exc.response.get("Error", {}).get("Code") in ("NoSuchKey", "404", "NotFound", "NoSuchBucket"):
+            if exc.response.get("Error", {}).get("Code") in ("NoSuchKey", "404", "NotFound"):
                 raise BlobNotFound() from None
             raise BlobError() from None
         except (BotoCoreError, OSError):

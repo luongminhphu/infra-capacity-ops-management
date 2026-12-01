@@ -52,6 +52,7 @@ def read_bytes(row: SpendFile) -> bytes:
     """The stored bytes, checked against the sha256 kept in the DB. BlobError when missing, unreadable or altered."""
     data = blobstore.store(row.blob_backend or "fs").get(_bucket(), row.storage_key)
     if hashlib.sha256(data).hexdigest() != row.sha256:
+        logger.error("blob sha256 mismatch for spend_file id=%s", row.id)
         raise BlobError("File trong kho lưu trữ không khớp mã băm đã ghi.")
     return data
 

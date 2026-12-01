@@ -15,6 +15,7 @@
 #
 # Secret `ico-rustfs-root` (khoá root RustFS) CHỈ gắn vào StatefulSet và Job — không đưa vào ico-secrets / pod app.
 # Tạo (không lưu ra file): xem 02-secret.example.yaml.
+# Khoá (root và S3_*) chỉ dùng ký tự [A-Za-z0-9]: Job nhét khoá vào URL RC_HOST_root. Chạy thử compose profile s3 trước khi apply file này.
 apiVersion: v1
 kind: Service
 metadata:
@@ -128,12 +129,13 @@ spec:
                 rc stat "root/$b" >/dev/null 2>&1 || rc mb "root/$b"
               done
               cat > /tmp/ico-policy.json <<'JSON'
-              {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:*"],
+              {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject","s3:ListBucket","s3:GetBucketLocation"],
                "Resource":["arn:aws:s3:::ico-files","arn:aws:s3:::ico-files/*","arn:aws:s3:::ico-reports","arn:aws:s3:::ico-reports/*"]}]}
               JSON
-              rc admin policy list root/ | grep -qw ico-app || rc admin policy create root/ ico-app /tmp/ico-policy.json
-              # shortcut: `rc admin user add` nhận mật khẩu qua tham số → chỉ thấy trong process của container này, không ở manifest.
-              rc admin user list root/ | grep -qw "$S3_ACCESS_KEY" || rc admin user add root/ "$S3_ACCESS_KEY" "$S3_SECRET_KEY"
+              # Luôn ghi đè (policy tạo-hoặc-cập-nhật, user add = đặt lại secret) để xoay khoá có hiệu lực khi chạy lại Job.
+              rc admin policy create root/ ico-app /tmp/ico-policy.json
+              # shortcut: secret nằm ở argv của `rc admin user add` — chỉ thấy trong pod Job riêng chạy một lần (ngoại lệ đã chấp nhận).
+              rc admin user add root/ "$S3_ACCESS_KEY" "$S3_SECRET_KEY"
               rc admin policy attach root/ ico-app --user "$S3_ACCESS_KEY"
               echo "xong"
           env:

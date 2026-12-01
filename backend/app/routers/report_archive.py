@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from sqlalchemy.orm import Session, defer
 
-from .. import report_archive as ra
+from .. import report_archive as ra, retention_policy
 from ..database import get_db
 from ..features import get_features
 from ..models import ReportArchive, User
@@ -24,7 +24,7 @@ def list_archive(kind: Optional[str] = Query(default=None, max_length=32), mine:
         q = q.filter(ReportArchive.created_by == user.username)
     feats = get_features(db)
     rows = [r for r in q.limit(ra.MAX_ROWS) if ra.can_read(r, user, feats)][:limit]
-    return {"items": [ra.out(r) for r in rows], "kinds": ra.KIND_LABELS, "maxPerUser": ra.MAX_PER_USER, "retentionDays": ra.RETENTION_DAYS}
+    return {"items": [ra.out(r) for r in rows], "kinds": ra.KIND_LABELS, "maxPerUser": ra.MAX_PER_USER, "retentionDays": retention_policy.get(db, "report_archive")}
 
 
 def _row(db: Session, user: User, archive_id: int) -> ReportArchive:

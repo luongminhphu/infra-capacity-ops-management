@@ -168,19 +168,24 @@ services:
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
+        # `:?` ở khối environment làm vỡ `docker compose config` khi không bật profile, nên kiểm khoá tại đây.
+        : "$${RUSTFS_ACCESS_KEY:?đặt RUSTFS_ROOT_ACCESS_KEY (chỉ chữ + số) trong .env}" "$${RUSTFS_SECRET_KEY:?đặt RUSTFS_ROOT_SECRET_KEY (chỉ chữ + số) trong .env}"
+        : "$${S3_ACCESS_KEY:?đặt S3_ACCESS_KEY (chỉ chữ + số) trong .env}" "$${S3_SECRET_KEY:?đặt S3_SECRET_KEY (chỉ chữ + số) trong .env}"
         export RC_HOST_root="http://$${RUSTFS_ACCESS_KEY}:$${RUSTFS_SECRET_KEY}@rustfs:9000"
         for b in ico-files ico-reports; do rc stat "root/$$b" >/dev/null 2>&1 || rc mb "root/$$b"; done
         cat > /tmp/ico-policy.json <<'JSON'
-        {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:*"],"Resource":["arn:aws:s3:::ico-files","arn:aws:s3:::ico-files/*","arn:aws:s3:::ico-reports","arn:aws:s3:::ico-reports/*"]}]}
+        {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject","s3:ListBucket","s3:GetBucketLocation"],"Resource":["arn:aws:s3:::ico-files","arn:aws:s3:::ico-files/*","arn:aws:s3:::ico-reports","arn:aws:s3:::ico-reports/*"]}]}
         JSON
-        rc admin policy list root/ | grep -qw ico-app || rc admin policy create root/ ico-app /tmp/ico-policy.json
-        rc admin user list root/ | grep -qw "$$S3_ACCESS_KEY" || rc admin user add root/ "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY"
+        # Luôn ghi đè để chạy lại sau khi đổi khoá (xoay khoá) có hiệu lực: policy tạo-hoặc-cập-nhật, user add = đặt lại secret.
+        rc admin policy create root/ ico-app /tmp/ico-policy.json
+        rc admin user add root/ "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY"
         rc admin policy attach root/ ico-app --user "$$S3_ACCESS_KEY"
     environment:
       RUSTFS_ACCESS_KEY: ${RUSTFS_ROOT_ACCESS_KEY:-}
       RUSTFS_SECRET_KEY: ${RUSTFS_ROOT_SECRET_KEY:-}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+      # Khoá chỉ dùng [A-Za-z0-9]: RC_HOST_root nhét khoá vào URL.
 
 volumes:
   ico_pgdata:
