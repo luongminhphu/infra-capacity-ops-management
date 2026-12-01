@@ -405,6 +405,13 @@ def _sync_ipam_task(cfg) -> Dict[str, Any]:
         return sync_ipam(db, cfg)
 
 
+def _sync_monitoring_task(cfg) -> Dict[str, Any]:
+    """One Zabbix source (monitoring/collector.py), under its per-source lock."""
+    from ..monitoring.collector import sync
+    with SessionLocal() as db:
+        return sync(db, cfg)
+
+
 def _sync_endpoint_task(cfg, force: bool = False) -> Dict[str, Any]:
     """One Sophos Central source (endpoint/collector.py), under its per-source lock (đợt E7)."""
     from ..endpoint.collector import sync_endpoint
@@ -429,7 +436,7 @@ def sync_everything(settings: Settings) -> List[Dict[str, Any]]:
     """All vCenters, backup servers, storage arrays and OME instances concurrently (vCenters first in the queue:
     backup coverage reads the VM inventory, storage correlation reads the datastores)."""
     vcs, nbus, arrays, hws, ipams = settings.vcenters(), settings.netbackups(), settings.storages(), settings.hardware(), settings.ipam()
-    itsms, eps = settings.itsm(), settings.endpoint()
+    itsms, eps, mons = settings.itsm(), settings.endpoint(), settings.monitoring()
     peers = {v: [c.key for c in arrays if c.vendor == v and c.demo] for v in ("pure", "netapp")}
     tasks = [lambda c=c: _sync_vcenter_task(c, settings) for c in vcs] + \
             [lambda c=c: _sync_backup_task(c, settings) for c in nbus] + \
@@ -437,10 +444,11 @@ def sync_everything(settings: Settings) -> List[Dict[str, Any]]:
             [lambda c=c: _sync_ome_task(c) for c in hws] + \
             [lambda c=c: _sync_ipam_task(c) for c in ipams] + \
             [lambda c=c: _sync_itsm_task(c) for c in itsms] + \
-            [lambda c=c: _sync_endpoint_task(c) for c in eps]
+            [lambda c=c: _sync_endpoint_task(c) for c in eps] + \
+            [lambda c=c: _sync_monitoring_task(c) for c in mons]
     keys = [{"vcenterKey": c.key} for c in vcs] + [{"key": c.key} for c in nbus] + [{"key": c.key} for c in arrays] + \
            [{"key": c.key} for c in hws] + [{"key": c.key} for c in ipams] + [{"key": c.key} for c in itsms] + \
-           [{"key": c.key} for c in eps]
+           [{"key": c.key} for c in eps] + [{"key": c.key} for c in mons]
     return run_syncs(tasks, keys, settings.sync_concurrency, deadline_seconds(settings))
 
 

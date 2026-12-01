@@ -1289,6 +1289,7 @@
                 <button class="btn btn-secondary btn-sm" type="button" data-src-add="netapp"><i data-lucide="plus"></i>NetApp ONTAP</button>
                 <button class="btn btn-secondary btn-sm" type="button" data-src-add="ome"><i data-lucide="plus"></i>Dell OME</button>
                 <button class="btn btn-secondary btn-sm" type="button" data-src-add="gestioip"><i data-lucide="plus"></i>GestióIP</button>
+                <button class="btn btn-secondary btn-sm" type="button" data-src-add="zabbix"><i data-lucide="plus"></i>Zabbix</button>
                 <button class="btn btn-secondary btn-sm" type="button" data-src-add="sophos"><i data-lucide="plus"></i>Sophos Central</button>
                 <button class="btn btn-secondary btn-sm" type="button" data-src-add="sdp"><i data-lucide="plus"></i>ServiceDesk Plus</button>
                 <button class="btn btn-secondary btn-sm" type="button" data-src-add="netbackup"><i data-lucide="plus"></i>Máy chủ backup</button>
@@ -1318,6 +1319,9 @@
                 <div class="field src-up"><label for="srcUser">Tài khoản chỉ đọc</label><input id="srcUser" autocomplete="off" placeholder="infra.mon@vsphere.local"></div>
                 <div class="field src-up"><label for="srcPassword">Mật khẩu</label><input id="srcPassword" type="password" autocomplete="new-password"></div>
                 <div class="field src-key"><label for="srcApiKey" id="srcApiKeyLabel">API key (thay cho user / mật khẩu)</label><input id="srcApiKey" type="password" autocomplete="off"></div>
+                <div class="field src-zbx"><label for="srcZbxScheme">Giao thức</label><select id="srcZbxScheme"><option value="https">HTTPS</option><option value="http">HTTP (không mã hoá)</option></select></div>
+                <div class="field src-zbx"><label for="srcZbxPath">Đường dẫn API</label><input id="srcZbxPath" placeholder="/api_jsonrpc.php" maxlength="128"></div>
+                <div class="field src-zbx" id="srcZbxWarn"></div>
                 <div class="field src-ipam"><label for="srcIpamClient">Client GestióIP</label><input id="srcIpamClient" placeholder="DEFAULT" maxlength="64"></div>
                 <div class="field src-ipam"><label for="srcIpamPath">Đường dẫn API</label><input id="srcIpamPath" placeholder="/gestioip/api/api.cgi" maxlength="128"></div>
                 <div class="field src-ipam"><label for="srcIpamSerial">Cột chứa serial</label><input id="srcIpamSerial" placeholder="vd SN (cột tuỳ chỉnh của host)" maxlength="64"></div>

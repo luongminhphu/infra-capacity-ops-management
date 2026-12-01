@@ -22,12 +22,13 @@ from . import secrets_box
 
 logger = logging.getLogger("vco.sources")
 
-KINDS = ("vcenter", "proxmox", "nutanix", "netbackup", "pure", "netapp", "ome", "gestioip", "sdp", "sophos")
+KINDS = ("vcenter", "proxmox", "nutanix", "netbackup", "pure", "netapp", "ome", "gestioip", "sdp", "sophos", "zabbix")
 STORAGE_KINDS = ("pure", "netapp")
 HARDWARE_KINDS = ("ome",)        # Dell OpenManage Enterprise (hardware/)
 IPAM_KINDS = ("gestioip",)       # GestióIP IPAM (ipam/)
 ITSM_KINDS = ("sdp",)            # ServiceDesk Plus On-Prem (itsm/, G7a)
 ENDPOINT_KINDS = ("sophos",)     # Sophos Central (endpoint/, đợt E7)
+MONITORING_KINDS = ("zabbix",)   # Zabbix (monitoring/)
 CREDENTIAL_WARN_DAYS = 14        # remind this many days before a key / password expires
 _TEMPLATE_RE = re.compile(r"^[^\x00-\x1f<>\"]{1,120}$")
 _API_PATH_RE = re.compile(r"^/[A-Za-z0-9._/-]{1,127}$")
@@ -94,6 +95,13 @@ def to_config(row: DataSource):
                           backfill_from=_dt.date.fromisoformat(o.get("backfillFrom") or "2025-10-01"),
                           rate_per_min=int(o.get("ratePerMin") or 60), interval_minutes=int(o.get("intervalMinutes") or 30),
                           kind=row.kind)
+    if row.kind in MONITORING_KINDS:
+        from .monitoring import DEFAULT_API_PATH as ZBX_PATH, MonitoringConfig
+        o = _opts(row)
+        return MonitoringConfig(key=row.key, name=row.name, host=row.host, port=row.port, scheme=o.get("scheme") or "https",
+                                api_token=_secret(row, "api_key_enc"), verify_ssl=bool(row.verify_ssl), ca_pem=row.ca_pem or "",
+                                demo=bool(row.demo), timeout=int(o.get("timeout") or 60), api_path=o.get("apiPath") or ZBX_PATH,
+                                kind=row.kind)
     if row.kind in ENDPOINT_KINDS:
         from .endpoint import API_HOST, EndpointConfig
         return EndpointConfig(key=row.key, name=row.name, host=API_HOST, port=443, username=row.username or "",
@@ -201,6 +209,11 @@ def endpoint_configs(settings: Settings) -> list:
     return _merged("sophos", settings)
 
 
+def monitoring_configs(settings: Settings) -> list:
+    """Zabbix sources (Settings only)."""
+    return _merged("zabbix", settings)
+
+
 def hardware_configs(settings: Settings) -> list:
     """Dell OpenManage Enterprise sources (Settings only — no environment variables)."""
     return _merged("ome", settings)
@@ -261,7 +274,7 @@ def apply_input(row: DataSource, data: Dict[str, Any], creating: bool) -> None:
     row.host = validate_host(data.get("host") or (f"{row.key}.demo.local" if row.demo else ""))
     try:
         from .hypervisors import DEFAULT_PORTS
-        port = int(data.get("port") or (1556 if kind == "netbackup" else DEFAULT_PORTS.get(kind, 443)))
+        port = int(data.get("port") or (1556 if kind == "netbackup" else 80 if data.get("scheme") == "http" else DEFAULT_PORTS.get(kind, 443)))
     except (TypeError, ValueError):
         raise SourceError("Cổng không hợp lệ.") from None
     if not 1 <= port <= 65535:
@@ -373,6 +386,27 @@ def apply_input(row: DataSource, data: Dict[str, Any], creating: bool) -> None:
         row.options = json.dumps({"timeout": timeout})
         if not row.demo and not (row.username and row.password_enc):
             raise SourceError("Cần Client ID + Client Secret của credential Sophos (Service Principal Read-Only).")
+    elif kind == "zabbix":
+        from .monitoring import DEFAULT_API_PATH as ZBX_PATH
+        if data.get("apiKey"):
+            row.api_key_enc = secrets_box.encrypt(data["apiKey"])
+        if data.get("clearApiKey"):
+            row.api_key_enc = None
+        row.username, row.password_enc = None, None
+        o = _opts(row)
+        scheme = str(data.get("scheme") if "scheme" in data else o.get("scheme") or "https").strip().lower()
+        api_path = str(data.get("apiPath") if "apiPath" in data else o.get("apiPath") or "").strip() or ZBX_PATH
+        if scheme not in ("http", "https"):
+            raise SourceError("Giao thức phải là http hoặc https.")
+        if not _API_PATH_RE.match(api_path):
+            raise SourceError("Đường dẫn API dạng /api_jsonrpc.php (chỉ chữ, số, . _ - /).")
+        try:
+            timeout = max(10, min(int(data.get("timeout") or o.get("timeout") or 60), 300))
+        except (TypeError, ValueError):
+            raise SourceError("Timeout không hợp lệ.") from None
+        row.options = json.dumps({"timeout": timeout, "scheme": scheme, "apiPath": api_path})
+        if not row.demo and not row.api_key_enc:
+            raise SourceError("Cần API token của user Zabbix chỉ có quyền đọc (Users → API tokens).")
     elif kind == "ome":
         row.api_key_enc = None
         try:
@@ -447,7 +481,7 @@ def public(row: DataSource) -> Dict[str, Any]:
         "caPem": row.ca_pem or "", "demo": bool(row.demo), "enabled": bool(row.enabled), "origin": "ui",
         "hasPassword": bool(row.password_enc), "hasApiKey": bool(row.api_key_enc), "secretsReadable": readable,
         "domainType": o.get("domainType"), "domainName": o.get("domainName"), "apiVersion": o.get("apiVersion"),
-        "timeout": o.get("timeout"), "clientName": o.get("clientName"), "apiPath": o.get("apiPath"),
+        "timeout": o.get("timeout"), "scheme": o.get("scheme"), "clientName": o.get("clientName"), "apiPath": o.get("apiPath"),
         "serialColumn": o.get("serialColumn"), "macColumn": o.get("macColumn"), "updatedBy": row.updated_by,
         "templates": o.get("templates"), "backfillFrom": o.get("backfillFrom"), "ratePerMin": o.get("ratePerMin"),
         "intervalMinutes": o.get("intervalMinutes"), "guestAgent": bool(o.get("guestAgent")),
@@ -500,6 +534,12 @@ def test_connection(cfg, kind: str) -> str:
         try:
             return sdp.test(cfg)
         except ItsmError as exc:
+            raise SourceError(str(exc)) from exc
+    if kind in MONITORING_KINDS:
+        from .monitoring import MonitoringError, zabbix
+        try:
+            return f"Kết nối tốt — Zabbix {zabbix.test(cfg)['version']}."
+        except MonitoringError as exc:
             raise SourceError(str(exc)) from exc
     if kind in ENDPOINT_KINDS:
         from .endpoint import EndpointError, sophos

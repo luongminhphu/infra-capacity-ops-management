@@ -20,6 +20,17 @@ function entityUrl(p) {
 
 const enPct = (v) => (v === null || v === undefined) ? '—' : `${fmtNum(v, 1)}%`;   // one decimal, as on Capacity (MASTER §1.5)
 const enVal = (v, suffix = '') => (v === null || v === undefined || v === '') ? '—' : `${esc(v)}${suffix}`;
+/* Thẻ VM: host Zabbix khớp (d.zabbix, đọc đúng các host đã ghép). Trạng thái interface "không rõ" (chỉ agent chủ động) không tô đỏ. */
+const ZBX_AVAIL = { ok: () => uiLevelPill('ok'), bad: () => uiLevelPill('bad'), unknown: () => uiTag('không rõ') };
+function zbxVmHtml(z) {
+  if (!z) return '';
+  const hosts = z.hosts.map(h => enDl([['Host', esc(h.name && h.name !== h.host ? `${h.name} (${h.host})` : h.host || h.name || '—')],
+    ['Giám sát', h.enabled ? 'Bật' : 'Tắt'], ['Bảo trì', h.maintenance ? 'Đang bảo trì' : 'Không'],
+    ['Discovery vCenter', h.discovered ? 'Có' : 'Không'], ['Interface', (ZBX_AVAIL[h.available] || ZBX_AVAIL.unknown)()]])).join('');
+  return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Giám sát (Zabbix) ${z.monitored ? uiLevelPill('ok') : uiTag('không bật')}</div>
+    ${hosts}<p class="muted-sub">Ghép theo ${esc(epBy(z.matchedBy) || '—')}${z.confidence === 'medium' ? ' ' + uiTag('tin cậy vừa') : ''}</p></section>`;
+}
+
 const enDl = (pairs) => `<dl class="sp-dl en-dl">${pairs.map(([l, v]) => `<div class="sp-dl-item"><dt>${esc(l)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 const EN_SEV = { critical: ['crit', 'VƯỢT NGƯỠNG', 'Nghiêm trọng'], warning: ['warn', 'THEO DÕI'], info: ['na', 'Thông tin'] };
 
@@ -69,7 +80,7 @@ async function renderEntityView() {
   if (eb) { eb.textContent = from.label; eb.hidden = false; }
   document.title = `${d.name} — Infra Capacity Ops Management`;
   const body = { host: entityHostHtml, vm: entityVmHtml, server: entityServerHtml, datastore: entityDatastoreHtml, ci: entityCiHtml }[p.type](d)
-    + (p.type === 'vm' ? epVmHtml(d.ci && d.ci.sophos, d.name) : '');
+    + (p.type === 'vm' ? epVmHtml(d.ci && d.ci.sophos, d.name) + zbxVmHtml(d.zabbix) : '');
   // Where am I: the card has no menu entry of its own — show the path back and mark Kiểm kê in the sidebar.
   const typeLabel = { host: 'Host', vm: 'VM', server: 'Máy chủ vật lý', datastore: 'Datastore', ci: 'Đối tượng' }[p.type] || 'Đối tượng';
   mount.innerHTML = `<nav class="en-crumbs" aria-label="Vị trí"><button class="btn btn-ghost btn-sm" type="button" data-en-back aria-label="Quay lại"><i data-lucide="arrow-left"></i><span class="en-back-t">Quay lại</span></button>

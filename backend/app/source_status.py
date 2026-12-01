@@ -14,9 +14,9 @@ from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-FAMILIES = {"virtualization": "Ảo hoá", "backup": "Backup", "storage": "Storage", "hardware": "Dell OME", "ipam": "IPAM", "itsm": "ServiceDesk", "endpoint": "Endpoint (Sophos)"}
+FAMILIES = {"virtualization": "Ảo hoá", "backup": "Backup", "storage": "Storage", "hardware": "Dell OME", "ipam": "IPAM", "itsm": "ServiceDesk", "endpoint": "Endpoint (Sophos)", "monitoring": "Giám sát (Zabbix)"}
 KIND_LABELS = {"vcenter": "vCenter", "proxmox": "Proxmox VE", "nutanix": "Nutanix", "netbackup": "NetBackup",
-               "pure": "Pure FlashArray", "netapp": "NetApp ONTAP", "ome": "Dell OME", "gestioip": "GestióIP", "sdp": "ServiceDesk Plus", "sophos": "Sophos Central"}
+               "pure": "Pure FlashArray", "netapp": "NetApp ONTAP", "ome": "Dell OME", "gestioip": "GestióIP", "sdp": "ServiceDesk Plus", "sophos": "Sophos Central", "zabbix": "Zabbix"}
 STATE_TEXT = {"ok": "Kết nối tốt", "error": "Lỗi kết nối", "stale": "Dữ liệu cũ", "never": "Chưa đồng bộ"}
 STATE_LEVEL = {"ok": "ok", "error": "crit", "stale": "warn", "never": "na"}
 STALE_FACTOR = 3
@@ -86,6 +86,7 @@ def configured() -> List[Tuple[str, str, Any]]:
     out += [("ipam", getattr(c, "kind", "gestioip"), c) for c in s.ipam()]
     out += [("itsm", getattr(c, "kind", "sdp"), c) for c in s.itsm()]
     out += [("endpoint", getattr(c, "kind", "sophos"), c) for c in s.endpoint()]
+    out += [("monitoring", getattr(c, "kind", "zabbix"), c) for c in s.monitoring()]
     return out
 
 
@@ -94,6 +95,7 @@ def status_all(db: Session, now: Optional[dt.datetime] = None) -> List[Dict[str,
     from .hardware.models import HwSourceState
     from .ipam.models import IpamSourceState
     from .itsm.models import ItsmSourceState
+    from .monitoring.models import ZbxSourceState
     from .models import BackupSyncRun, SnapshotRun, StorageArrayState
     now = now or dt.datetime.utcnow()
     srcs = configured()
@@ -104,7 +106,8 @@ def status_all(db: Session, now: Optional[dt.datetime] = None) -> List[Dict[str,
             "hardware": _states(db, HwSourceState, keys("hardware")),
             "ipam": _states(db, IpamSourceState, keys("ipam")),
             "itsm": _states(db, ItsmSourceState, keys("itsm")),
-            "endpoint": _states(db, EpSourceState, keys("endpoint"))}
+            "endpoint": _states(db, EpSourceState, keys("endpoint")),
+            "monitoring": _states(db, ZbxSourceState, keys("monitoring"))}
     limit = stale_after()
     out = []
     for fam, kind, c in srcs:

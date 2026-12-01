@@ -55,8 +55,10 @@ def match(endpoints: List[Dict[str, Any]], vms: List[Dict[str, Any]], ipam: Opti
     ep_mac = Counter(m for e in pe for m in e["_macs"])
     ep_ip = Counter(i for e in pe for i in e["_ips"])
     by_ci = {v["ciKey"]: v for v in pv}
-    by_mac, by_name, by_fqdn = defaultdict(list), defaultdict(list), defaultdict(list)    # only VMs that share a MAC / name are scored
+    by_mac, by_name, by_fqdn, by_ip = defaultdict(list), defaultdict(list), defaultdict(list), defaultdict(list)    # only VMs that share a MAC / name are scored
     for n, v in enumerate(pv):
+        for i in v["_ips"] if v["_on"] else ():
+            by_ip[i].append(n)
         for m in v["_macs"]:
             by_mac[m].append(n)
         for nm in v["_names"]:
@@ -79,38 +81,47 @@ def match(endpoints: List[Dict[str, Any]], vms: List[Dict[str, Any]], ipam: Opti
             continue
         emacs = {m for m in e["_macs"] if ep_mac[m] == 1 and vm_mac[m] <= 1}
         eips = {i for i in e["_ips"] if ep_ip[i] == 1 and vm_ip[i] <= 1}
-        host = norm_fqdn(e.get("hostname"))
-        eshort = short_name(host) if _is_name(host) else ""
+        # one endpoint may carry several names (Zabbix: host, visible name, DNS); Sophos only has `hostname`
+        hosts = [h for h in dict.fromkeys(norm_fqdn(x) for x in [e.get("hostname"), *(e.get("names") or ())]) if _is_name(h)]
+        shorts = {h: short_name(h) for h in hosts}
         cands = []
         near = {n for m in emacs for n in by_mac[m]}
-        if eshort:
-            near |= set(by_name[eshort]) | set(by_fqdn[host])
+        for h in hosts:
+            near |= set(by_name[shorts[h]]) | set(by_fqdn[h])
         for v in (pv[n] for n in sorted(near)):
-            sig, score, fqdn = [], 0, False
+            sig, score, fqdn, hit = [], 0, False, ""
             if emacs & v["_macs"]:
                 sig.append("mac"); score += MAC_SCORE
-            if eshort:
-                if "." in host and host == v["_fqdn"]:
-                    fqdn = True; sig.append("hostname"); score += FQDN_SCORE
-                elif eshort in v["_names"]:
-                    sig.append("hostname"); score += NAME_SCORE
+            for h in hosts:
+                if "." in h and h == v["_fqdn"]:
+                    fqdn, hit = True, shorts[h]
+                    break
+                if shorts[h] in v["_names"] and not hit:
+                    hit = shorts[h]
+            if hit:
+                sig.append("hostname"); score += FQDN_SCORE if fqdn else NAME_SCORE
             if not sig:
                 continue                       # IP / IPAM only add to a MAC or name hit
             common = eips & v["_ips"]
             if common:
                 sig.append("ip"); score += min(IP_MAX, IP_SCORE * len(common))
-                if eshort and any(ipam_n.get(i) == eshort for i in common):
+                if hit and any(ipam_n.get(i) == hit for i in common):
                     sig.append("ipam"); score += IPAM_SCORE
             cands.append({"ciKey": v["ciKey"], "name": v.get("name"), "vcenterKey": v.get("vcenterKey"), "score": score,
-                          "signals": sig, "_on": v["_on"], "_high": "mac" in sig or fqdn})
+                          "signals": sig, "_on": v["_on"], "_high": "mac" in sig or fqdn, "_hit": hit})
         if any(c["_on"] for c in cands):
             cands = [c for c in cands if c["_on"]]
+        ip_only = False
+        if not cands and e.get("ipOnly"):          # caller vouches the IP is the main, address-based interface; eips are unique both sides
+            cands = [{"ciKey": pv[n]["ciKey"], "name": pv[n].get("name"), "vcenterKey": pv[n].get("vcenterKey"), "score": IP_SCORE,
+                      "signals": ["ip"], "_on": True, "_high": False, "_hit": ""} for i in sorted(eips) for n in by_ip[i]]
+            ip_only = len(cands) == 1
         cands.sort(key=lambda c: (-c["score"], str(c["name"])))
         top = cands[0] if cands else None
         second = cands[1]["score"] if len(cands) > 1 else 0
         res["candidates"] = [{k: c[k] for k in ("ciKey", "name", "vcenterKey", "score", "signals")} for c in cands[:5]]
-        unique_name = bool(top) and len(cands) == 1 and "hostname" in top["signals"] and name_count[eshort] == 1
-        if top and ((top["score"] >= ACCEPT and top["score"] - second >= GAP) or unique_name):
+        unique_name = bool(top) and len(cands) == 1 and "hostname" in top["signals"] and name_count[top["_hit"]] == 1
+        if top and ((top["score"] >= ACCEPT and top["score"] - second >= GAP) or unique_name or ip_only):
             high = top["_high"] and top["score"] >= ACCEPT
             res.update(state="matched", ciKey=top["ciKey"], score=top["score"], matchedBy=top["signals"],
                        confidence="high" if high else "medium",

@@ -435,6 +435,9 @@ def vm_card(db: Session, user: User, name: str, vcenter: str = "") -> Dict[str, 
     out["ci"] = cq.card_extras(db, user, ci)
     from ..owners import service as owners
     out["system"] = owners.system_of_vm(db, ci.id) if ci is not None else None
+    if ci is not None and get_settings().monitoring():
+        from ..monitoring import service as monitoring
+        out["zabbix"] = monitoring.vm_block(db, cq.attrs_of(ci).get("zabbix"))
     out["canAssignSystem"] = ci is not None and owners.can_manage(user)
     out["cfgFindings"] = baseline.for_entity(db, "vm", v["vm"], v.get("vcenterKey") or "")
     out["contention"] = contention.for_entity(db, "vm", v["vm"], v.get("vcenterKey") or "")

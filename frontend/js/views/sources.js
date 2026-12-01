@@ -20,11 +20,12 @@ const SRC_DEFAULTS = {
     keyLabel: 'Technician key (tài khoản chỉ xem yêu cầu)', hostHint: 'sdp.corp.local' },
   ome: { port: 443, user: '', title: 'Dell OpenManage Enterprise', label: 'Dell OME', userLabel: 'Tài khoản Viewer (chỉ đọc)',
     userHint: 'ico_ro', hostHint: 'ome01.corp.local' },
+  zabbix: { port: 443, user: '', title: 'Zabbix (giám sát)', label: 'Zabbix', keyLabel: 'API token (user chỉ đọc)', hostHint: 'zabbix.corp.local' },
   sophos: { port: 443, user: '', host: 'api.central.sophos.com', title: 'Sophos Central', label: 'Sophos Central', userLabel: 'Client ID',
     passLabel: 'Client Secret', userHint: 'Service Principal Read-Only', hostHint: 'api.central.sophos.com' },
 };
 /* Which credential fields each kind uses: user + password, API key / token, NetBackup-only fields. */
-const SRC_FIELDS = { vcenter: ['up'], proxmox: ['up', 'pve'], nutanix: ['up'], netbackup: ['up', 'key', 'nbu'], pure: ['key'], netapp: ['up'], ome: ['up'], gestioip: ['up', 'ipam'], sdp: ['key', 'sdp'], sophos: ['up'] };
+const SRC_FIELDS = { vcenter: ['up'], proxmox: ['up', 'pve'], nutanix: ['up'], netbackup: ['up', 'key', 'nbu'], pure: ['key'], netapp: ['up'], ome: ['up'], gestioip: ['up', 'ipam'], sdp: ['key', 'sdp'], sophos: ['up'], zabbix: ['key', 'zbx'] };
 
 function srcSetStatus(msg, isErr) { uiSetStatus('#srcStatus', msg, isErr ? 'error' : ''); }
 
@@ -162,6 +163,7 @@ function srcFormPayload() {
     Object.assign(p, { apiKey: $('#srcApiKey').value, templates: $('#srcSdpTemplates').value, backfillFrom: $('#srcSdpFrom').value,
       ratePerMin: Number($('#srcSdpRate').value) || undefined, intervalMinutes: Number($('#srcSdpEvery').value) || undefined });
   }
+  if (kind === 'zabbix') Object.assign(p, { apiKey: $('#srcApiKey').value, scheme: $('#srcZbxScheme').value, apiPath: $('#srcZbxPath').value.trim() });
   if (kind === 'gestioip') {
     Object.assign(p, { clientName: $('#srcIpamClient').value.trim() || 'DEFAULT', apiPath: $('#srcIpamPath').value.trim(),
       serialColumn: $('#srcIpamSerial').value.trim(), macColumn: $('#srcIpamMac').value.trim() });
@@ -187,6 +189,14 @@ function srcExpiresNote() {
   $('#srcExpiresNote').innerHTML = renewed && stale ? uiNote('Đổi key mới? Nhớ cập nhật ngày hết hạn.', 'warn') : '';
 }
 
+/* Zabbix over http sends the token in clear text: say so, and keep the default port in step with the scheme. */
+function srcZbxWarn(fromUser) {
+  const http = srcState.kind === 'zabbix' && $('#srcZbxScheme').value === 'http';
+  $('#srcZbxWarn').innerHTML = http ? uiNote('API token sẽ gửi dạng rõ trong mạng nội bộ (HTTP). Chỉ dùng khi Zabbix không có TLS; nên tạo token chỉ đọc, có hạn.', 'warn') : '';
+  const port = $('#srcPort');
+  if (fromUser && ['80', '443'].includes(port.value)) port.value = http ? '80' : '443';
+}
+
 function openSourceDialog(kind, item) {
   srcState.kind = kind;
   srcState.editing = item || null;
@@ -196,6 +206,7 @@ function openSourceDialog(kind, item) {
   $$('#srcDialog .src-nbu').forEach(el => el.classList.toggle('hidden', !fields.includes('nbu')));
   $$('#srcDialog .src-ipam').forEach(el => el.classList.toggle('hidden', !fields.includes('ipam')));
   $$('#srcDialog .src-pve').forEach(el => el.classList.toggle('hidden', !fields.includes('pve')));
+  $$('#srcDialog .src-zbx').forEach(el => el.classList.toggle('hidden', !fields.includes('zbx')));
   $$('#srcDialog .src-sdp').forEach(el => el.classList.toggle('hidden', !fields.includes('sdp')));
   $$('#srcDialog .src-up').forEach(el => el.classList.toggle('hidden', !fields.includes('up')));
   $$('#srcDialog .src-key').forEach(el => el.classList.toggle('hidden', !fields.includes('key')));
@@ -220,6 +231,9 @@ function openSourceDialog(kind, item) {
   $('#srcApiVersion').value = v.apiVersion || '';
   $('#srcDomainType').value = v.domainType || 'unixpwd';
   $('#srcDomainName').value = v.domainName || '';
+  $('#srcZbxScheme').value = v.scheme || 'https';
+  $('#srcZbxPath').value = kind === 'zabbix' ? v.apiPath || '/api_jsonrpc.php' : '';
+  srcZbxWarn();
   $('#srcIpamClient').value = v.clientName || '';
   $('#srcIpamPath').value = v.apiPath || '';
   $('#srcIpamSerial').value = v.serialColumn || '';
@@ -306,6 +320,7 @@ function bindSourcesPanel() {
   const dlg = $('#srcDialog');
   dlg.addEventListener('click', e => { if (e.target.closest('[data-src-close]')) closeSourceDialog(); });
   dlg.addEventListener('close', () => { $('#srcPassword').value = ''; $('#srcApiKey').value = ''; });
+  $('#srcZbxScheme').addEventListener('change', () => srcZbxWarn(true));
   $('#srcVerify').addEventListener('change', e => $('.src-ca').classList.toggle('hidden', !e.target.checked));
   $('#btnSrcTest').addEventListener('click', async () => {
     const btn = $('#btnSrcTest');
