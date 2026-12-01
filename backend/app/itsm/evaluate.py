@@ -43,12 +43,11 @@ def _compare(read: List[Dict[str, Any]], expected: List[Dict[str, Any]]) -> Dict
         got = read[i] if i < len(read) else {}
         for f in FIELDS:
             w, g = _key(want.get(f)), _key(got.get(f))
-            if w is None:
+            if g == w:
+                out[f][0] += w is not None
+            else:                                   # a wrong value is both a false positive and a miss
                 out[f][1] += g is not None
-            elif g == w:
-                out[f][0] += 1
-            else:
-                out[f][2] += 1
+                out[f][2] += w is not None
     return out
 
 
@@ -71,11 +70,12 @@ def _group(items: List[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 def score(cases: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """case = {template, html, expected: [line], edited: bool, labels?: {label_norm: field}} → see module doc."""
+    """case = {template, html, expected: [line], edited: bool, labels?: {label_norm: field}, read?: the lines already read} → see module doc."""
     per: List[Dict[str, Any]] = []
     totals = {f: [0, 0, 0] for f in FIELDS}
     for c in cases:
-        cmp = _compare(parse_html(c["html"], c.get("labels"))["lines"], c["expected"])
+        read = c["read"] if "read" in c else parse_html(c["html"], c.get("labels"))["lines"]
+        cmp = _compare(read, c["expected"])
         for f, (a, b, d) in cmp.items():
             totals[f][0] += a
             totals[f][1] += b
@@ -116,12 +116,13 @@ def cases(db: Session, limit: int = 300) -> Dict[str, Any]:
         if lm is None:
             lm = maps[r.template or ""] = labels(db, r.template)
         expected = [{f: getattr(ln, f) for f in FIELDS} for ln in lines[r.id]]
-        if len(parse_html(r.description, lm)["lines"]) != len(expected) or not expected:
+        read = parse_html(r.description, lm)["lines"]
+        if len(read) != len(expected) or not expected:
             skipped += 1
             continue
         base = parse_html(r.description)["lines"]
         edited = any(v[1] or v[2] for v in _compare(base, expected).values())
-        out.append({"template": r.template or "", "html": r.description, "expected": expected, "edited": edited, "labels": lm})
+        out.append({"template": r.template or "", "html": r.description, "expected": expected, "edited": edited, "labels": lm, "read": read})
     return {"cases": out, "skipped": skipped}
 
 

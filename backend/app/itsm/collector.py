@@ -109,7 +109,11 @@ def sync_itsm(db: Session, cfg: ItsmConfig, force: bool = False, max_requests: i
         from .process import process
         try:
             parsed = process(db, cfg.key)              # body tables → lines; AI fallback → review queue (G7b)
-            learn.refresh(db)                          # label proposals for the admin (no AI)
+            try:
+                learn.refresh(db)                      # label proposals for the admin (no AI); never blocks the link below
+            except Exception:  # noqa: BLE001
+                db.rollback()
+                logger.exception("ITSM label proposals failed for %s", cfg.key)
             link.run(db)                               # → system / VM (G7c); again after each CI build (scheduler)
         except Exception:  # noqa: BLE001 — the requests are stored; parsing runs again next round
             db.rollback()

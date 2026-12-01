@@ -6,7 +6,6 @@ import datetime as dt
 import json
 import logging
 import re
-import threading
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
@@ -18,7 +17,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..downloads import attachment
 from ..features import require_feature
-from ..itsm import evaluate, learn, link, process
+from ..itsm import evaluate, link, process
 from ..itsm.models import BEFORE_FIELDS, KIND_LABELS, REQUEST_KINDS, STORED_FIELDS, ItsmLabelMap, ItsmLabelProposal, ItsmProjectMap, ItsmRequest, ItsmRequestCi, ItsmRequestLine
 from ..itsm.parse import DEFAULT_LABELS, parse_html
 from ..models import AuditLog, User
@@ -29,7 +28,6 @@ from ..shared.text import norm_text
 from ..timeutil import to_iso_utc as _iso
 
 logger = logging.getLogger(__name__)
-REPARSE_INLINE = 200
 router = APIRouter(prefix="/api/itsm", tags=["itsm"])
 STATUS_LABELS = {"parsed": "Đọc tự động", "review": "Chờ duyệt", "failed": "Bỏ qua", None: "Chưa đọc"}
 FIELD_LABELS = {"vm_name": "Tên VM", "env": "Môi trường", "os": "Hệ điều hành", "vcpu": "vCPU", "ram_gb": "RAM (GB)",
@@ -38,6 +36,7 @@ FIELD_LABELS = {"vm_name": "Tên VM", "env": "Môi trường", "os": "Hệ đi�
                 "disk_os_gb": "Disk OS (GB)", "disk_extra": "Disk phụ (GB)", "ignore": "Bỏ qua cột này",
                 "vcpu_before": "vCPU as-is", "ram_gb_before": "RAM as-is (GB)", "disk_gb_before": "Disk as-is (GB)"}
 LABEL_FIELDS = {k: v for k, v in FIELD_LABELS.items() if k not in BEFORE_FIELDS}
+DECIDE_FIELDS = (*LABEL_FIELDS, "disk_os_gb", "disk_extra")
 _DROP_TAGS = re.compile(r"<\s*/?\s*(img|link|meta|base|form|input|button|svg|video|audio|source|object|embed|iframe)\b[^>]*>", re.I)
 _STYLE_ATTR = re.compile(r"\s+(style|src|href|background)\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", re.I)
 
@@ -145,7 +144,7 @@ def review(rid: int, data: Dict[str, Any] = Body(...), user: User = Depends(requ
     process.review(db, r, user, action, lines, data.get("kind"))
     db.add(AuditLog(username=user.username, action=f"itsm.review.{action}", detail=f'{{"request": "{r.req_id}"}}'))
     db.commit()
-    _refresh_proposals(db)
+    evaluate.invalidate()
     return request_detail(rid, user, db)
 
 
@@ -214,6 +213,7 @@ def add_label(request: Request, data: Dict[str, Any] = Body(...), user: User = D
     if not label or field not in LABEL_FIELDS:
         raise HTTPException(400, "Nhập nhãn và chọn trường chuẩn.")
     row = db.query(ItsmLabelMap).filter_by(label_norm=label, template=template).first()
+    existed = row is not None
     if row is None:
         db.add(ItsmLabelMap(label_norm=label, field=field, template=template, created_by=user.username))
     else:
@@ -225,7 +225,9 @@ def add_label(request: Request, data: Dict[str, Any] = Body(...), user: User = D
         db.rollback()
         raise HTTPException(409, "Nhãn vừa được thêm bởi người khác — tải lại.") from None
     evaluate.invalidate()
-    return {"label": label, "field": field, "template": template, "reparsed": process.reparse(db)}
+    # a new label only changes requests that listed it as unknown; a changed one can change any request of its template
+    ids = process.undecided_ids(db, template) if existed else process.affected_ids(db, {label})
+    return {"label": label, "field": field, "template": template, "reparsed": _reparse(db, user, ids, [label])}
 
 
 @router.delete("/labels/{lid}")
@@ -234,19 +236,19 @@ def delete_label(lid: int, request: Request, user: User = Depends(require_admin)
     if row is None:
         raise HTTPException(404, "Không có nhãn này.")
     spend_service.audit(db, user, request, "itsm.label.delete", label=row.label_norm, field=row.field, template=row.template)
+    label, template = row.label_norm, row.template
     db.delete(row)
     db.commit()
     evaluate.invalidate()
-    return {"ok": True, "reparsed": process.reparse(db)}
+    return {"ok": True, "reparsed": _reparse(db, user, process.undecided_ids(db, template), [label])}
 
 
-def _refresh_proposals(db: Session) -> None:
-    evaluate.invalidate()
-    try:
-        learn.refresh(db)
-    except Exception:  # noqa: BLE001 — proposals are a convenience; the decision already saved must not fail
-        db.rollback()
-        logger.exception("ITSM label proposals refresh failed")
+def _reparse(db: Session, user: User, ids: List[int], labels: List[str]) -> Dict[str, int]:
+    """Targeted re-read of requests nobody decided (process.reparse_ids) + an audit row with the number that changed."""
+    out = process.reparse_ids(db, ids)
+    db.add(AuditLog(username=user.username, action="itsm.reparse", detail=json.dumps({"labels": labels, **out}, ensure_ascii=False)))
+    db.commit()
+    return out
 
 
 def _proposal(p: ItsmLabelProposal) -> Dict[str, Any]:
@@ -265,19 +267,6 @@ def label_proposals(status: str = Query(default="pending"), user: User = Depends
     return {"proposals": [_proposal(p) for p in rows], "fields": [{"key": k, "label": v} for k, v in LABEL_FIELDS.items()]}
 
 
-def _reparse_in_background(ids: List[int], label_norms: List[str], username: str) -> None:
-    from ..database import SessionLocal
-    db = SessionLocal()
-    try:
-        out = process.reparse_labels(db, set(label_norms), ids)
-        db.add(AuditLog(username=username, action="itsm.label.reparse", detail=json.dumps({"labels": label_norms, **out}, ensure_ascii=False)))
-        db.commit()
-    except Exception:  # noqa: BLE001 — background thread: log, never raise
-        logger.exception("ITSM targeted reparse failed")
-    finally:
-        db.close()
-
-
 @router.post("/label-proposals/decide")
 def decide_proposals(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
     """{items: [{id, action: approve | reject | ignore, field?, template?}]} — approve writes itsm_label_map (approved), ignore
@@ -286,16 +275,25 @@ def decide_proposals(request: Request, data: Dict[str, Any] = Body(...), user: U
     items = data.get("items")
     if not isinstance(items, list) or not items or len(items) > 200 or not all(isinstance(x, dict) for x in items):
         raise HTTPException(422, "items phải là danh sách 1–200 quyết định.")
-    now, applied = dt.datetime.utcnow(), set()
-    done = {"approve": 0, "reject": 0, "ignore": 0}
-    for it in items:
-        action, p = it.get("action"), db.get(ItsmLabelProposal, it.get("id")) if isinstance(it.get("id"), int) else None
-        if action not in done or p is None or p.status != "pending":
-            continue
-        template = str(it.get("template") if it.get("template") is not None else p.template).strip()[:255]
-        field = "ignore" if action == "ignore" else it.get("field") or p.field
-        if action != "reject" and field not in LABEL_FIELDS and field not in ("disk_os_gb", "disk_extra"):
+    todo, seen = [], set()
+    for it in items:                                           # validate the whole batch before changing anything
+        action, pid = it.get("action"), it.get("id")
+        if action not in ("approve", "reject", "ignore") or not isinstance(pid, int):
+            raise HTTPException(422, "Mỗi mục cần id và action là approve, reject hoặc ignore.")
+        field = it.get("field")
+        if field is not None and (not isinstance(field, str) or field not in DECIDE_FIELDS):
             raise HTTPException(422, "Trường chuẩn không hợp lệ.")
+        p = db.get(ItsmLabelProposal, pid)
+        if p is None or p.status != "pending":
+            continue                                           # decided meanwhile by someone else: reported by `processed`
+        template = str(it.get("template") if it.get("template") is not None else p.template).strip()[:255]
+        if (p.label_norm, template) in seen:
+            raise HTTPException(422, "Hai mục cùng nhãn và mẫu phiếu trong một lô.")
+        seen.add((p.label_norm, template))
+        todo.append((p, action, "ignore" if action == "ignore" else field or p.field, template))
+    now, applied, processed = dt.datetime.utcnow(), set(), []
+    done = {"approve": 0, "reject": 0, "ignore": 0}
+    for p, action, field, template in todo:
         if action != "reject":
             row = db.query(ItsmLabelMap).filter_by(label_norm=p.label_norm, template=template).first()
             fields = dict(field=field, status="approved", source="learned" if p.reason == "learned" else "suggested",
@@ -309,6 +307,7 @@ def decide_proposals(request: Request, data: Dict[str, Any] = Body(...), user: U
         p.status = {"approve": "approved", "reject": "rejected", "ignore": "ignored"}[action]
         p.decided_by, p.decided_at = user.username, now
         done[action] += 1
+        processed.append(p.id)
         spend_service.audit(db, user, request, f"itsm.label.proposal.{action}", label=p.label_norm, field=field, template=template,
                             reason=p.reason, requests=p.requests)
     try:
@@ -316,16 +315,11 @@ def decide_proposals(request: Request, data: Dict[str, Any] = Body(...), user: U
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "Nhãn vừa được thêm bởi người khác — tải lại.") from None
-    out: Dict[str, Any] = {"decided": done}
-    ids = process.reparse_labels(db, applied)["ids"] if applied else []
-    if len(ids) > REPARSE_INLINE:
-        threading.Thread(target=_reparse_in_background, args=(ids, sorted(applied), user.username), daemon=True).start()
-        out["queued"] = len(ids)
-    elif ids:
-        out["reparsed"] = process.reparse_labels(db, applied, ids)
-        db.add(AuditLog(username=user.username, action="itsm.label.reparse", detail=json.dumps({"labels": sorted(applied), **out["reparsed"]})))
-        db.commit()
-    _refresh_proposals(db)
+    evaluate.invalidate()
+    out: Dict[str, Any] = {"decided": done, "processed": processed}
+    if applied:
+        res = _reparse(db, user, process.affected_ids(db, applied), sorted(applied))
+        out.update({"queued": res["queued"]} if "queued" in res else {"reparsed": res})
     return out
 
 

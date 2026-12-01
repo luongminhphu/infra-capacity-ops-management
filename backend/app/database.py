@@ -267,8 +267,13 @@ def _drop_retired_checks(conn) -> None:
     from sqlalchemy import inspect, text
     tables = set(inspect(engine).get_table_names())
     for table, name in RETIRED_CHECKS:
-        if table in tables:
-            conn.execute(text(f"ALTER TABLE {table} DROP CONSTRAINT IF EXISTS {name}"))
+        if table not in tables:
+            continue
+        if name == "uq_itsm_label_map" and not conn.execute(text(           # never leave the table without a unique label key
+                "SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid "
+                "WHERE c.relname = 'uq_itsm_label_map_tpl' AND i.indisvalid AND i.indisunique")).first():
+            continue
+        conn.execute(text(f"ALTER TABLE {table} DROP CONSTRAINT IF EXISTS {name}"))
 
 
 MIGRATION_LOCK_KEY = 7_410_316                 # arbitrary constant shared by every ICO pod

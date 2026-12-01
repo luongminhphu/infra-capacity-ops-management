@@ -152,12 +152,14 @@ def _three(admin, db, start=1):
 
 def test_three_requests_make_one_learned_proposal_and_review_again_does_not_add_up(admin, db):
     reqs = _three(admin, db)
+    learn.refresh(db)                                          # the sync round does this, not /review
     [p] = db.query(ItsmLabelProposal).all()
     assert (p.label_norm, p.field, p.reason, p.score, p.requests, p.status) == ("dung luong luu tru", "disk_gb", "learned", 3.0, 3, "pending")
     assert [e["values"] for e in json.loads(p.examples)] == [["100", "200"], ["101", "201"], ["102", "202"]]
     got = admin.get("/api/itsm/label-proposals").json()["proposals"]
     assert len(got) == 1 and got[0]["label"] == "Dung lượng lưu trữ" and got[0]["requests"] == 3
     admin.post(f"/api/itsm/requests/{reqs[0].id}/review", json={"action": "approve", "lines": _lines(100, 200)})     # same request again
+    learn.refresh(db)
     assert db.query(ItsmLabelEvidence).count() == 3 and db.query(ItsmLabelProposal).one().score == 3.0
     db.expire_all()
 
@@ -219,7 +221,7 @@ def test_decide_approves_and_rereads_only_related_requests(admin, db):
     [al] = db.query(ItsmRequestLine).filter_by(request_id=ai.id).all()
     assert json.loads(al.raw) == {"source": "ai"} and al.vcpu == 2                    # the AI lines survive a reading below 0,7
     assert db.query(ItsmLabelProposal).get(pid).status == "approved"
-    assert sorted(a.action for a in db.query(AuditLog).filter(AuditLog.id > last)) == ["itsm.label.proposal.approve", "itsm.label.reparse"]
+    assert sorted(a.action for a in db.query(AuditLog).filter(AuditLog.id > last)) == ["itsm.label.proposal.approve", "itsm.reparse"]
 
 
 def test_decide_ignore_reject_and_admin_only(admin, editor, db):
@@ -257,7 +259,7 @@ def test_score_precision_recall_by_field_and_template():
     f = r["fields"]
     assert (f["vm_name"]["tp"], f["vm_name"]["precision"], f["vm_name"]["recall"]) == (3, 1.0, 1.0)
     assert (f["vcpu"]["tp"], f["vcpu"]["fp"], f["vcpu"]["precision"], f["vcpu"]["recall"]) == (2, 1, 0.667, 1.0)
-    assert (f["ram_gb"]["tp"], f["ram_gb"]["fn"], f["ram_gb"]["precision"], f["ram_gb"]["recall"]) == (2, 1, 1.0, 0.667)
+    assert (f["ram_gb"]["tp"], f["ram_gb"]["fp"], f["ram_gb"]["fn"], f["ram_gb"]["precision"], f["ram_gb"]["recall"]) == (2, 1, 1, 0.667, 0.667)   # wrong value = fp + fn
     assert (f["disk_gb"]["fn"], f["disk_gb"]["precision"], f["disk_gb"]["recall"]) == (1, None, 0.0)
     assert r["cases"] == 3 and r["exactPct"] == 33.3
     assert (r["unchanged"]["cases"], r["unchanged"]["exactPct"]) == (1, 100.0)
@@ -314,3 +316,64 @@ def test_parser_stats_api(admin, editor, db):
     assert admin.get("/api/itsm/parser-stats").json()["total"] == 4          # cached
     evaluate.invalidate()
     assert admin.get("/api/itsm/parser-stats").json()["total"] == 3
+
+
+def test_parser_version_keeps_ai_lines_and_does_not_call_ai_again(db, monkeypatch):
+    from app.models import AppSetting
+    calls = []
+    monkeypatch.setattr(process, "_ai", lambda *a, **k: calls.append(1))
+    r = _req(db, 1, "<p>cần 2 VM, 4 vCPU</p>")
+    process.process(db, allow_ai=False)
+    r.parse_status = "review"
+    db.add(ItsmRequestLine(request_id=r.id, line_no=1, vm_name="q", vcpu=2, ram_gb=4, raw='{"source": "ai"}'))
+    db.merge(AppSetting(key="itsm.parser_version", value="2"))               # a release ago: every undecided request is read again once
+    db.commit()
+    process.process(db, allow_ai=True)
+    db.expire_all()
+    assert calls == [] and r.parse_status == "review"
+    [ln] = db.query(ItsmRequestLine).filter_by(request_id=r.id).all()
+    assert json.loads(ln.raw) == {"source": "ai"} and ln.vcpu == 2
+
+
+def test_label_longer_than_128_chars_is_one_key(admin, db):
+    long = "Cột " + "x" * 200
+    for n in (1, 2):
+        _req(db, n, _body(["Tên VM", "vCPU", "RAM", long], [["a", "4", "8", "10.0.0.5"]]))
+    process.process(db, allow_ai=False)
+    learn.refresh(db)
+    learn.refresh(db)
+    assert {len(p.label_norm) for p in db.query(ItsmLabelProposal)} == {128} and db.query(ItsmLabelProposal).count() == 1
+
+
+def test_rejected_pair_blocks_only_that_field(admin, db):
+    _req(db, 1, _body(["Tên VM", "vCPU", "RAM", "Mạng A"], [["a", "4", "8", "10.0.0.5"]]))
+    process.process(db, allow_ai=False)
+    learn.refresh(db)
+    db.query(ItsmLabelProposal).update({"status": "rejected"})
+    db.add(ItsmLabelProposal(label_norm="mang a", label="Mạng A", field="subnet", reason="similar", score=0.9, requests=1))
+    db.commit()
+    learn.refresh(db)
+    assert db.query(ItsmLabelProposal).filter_by(field="ip").one().status == "rejected"
+
+
+def test_decide_validation_and_queue(admin, db):
+    for n in range(1, 4):
+        _req(db, n, _body(["Tên VM", "vCPU", "RAM", "Mạng A"], [["a", "4", "8", "10.0.0.5"]]))
+    process.process(db, allow_ai=False)
+    learn.refresh(db)
+    pid = db.query(ItsmLabelProposal.id).filter_by(label_norm="mang a").scalar()
+    post = lambda items: admin.post("/api/itsm/label-proposals/decide", json={"items": items})      # noqa: E731
+    assert post([{"id": pid, "action": "approve", "field": ["ip"]}]).status_code == 422
+    assert post([{"id": pid, "action": "approve", "field": "zzz"}]).status_code == 422
+    assert post([{"id": pid, "action": "approve"}, {"id": pid, "action": "reject"}]).status_code == 422
+    assert db.query(ItsmLabelProposal).get(pid).status == "pending"
+    old = process.REPARSE_INLINE
+    process.REPARSE_INLINE = 2                                              # 3 requests are over the inline limit
+    try:
+        out = post([{"id": pid, "action": "approve"}]).json()
+        assert out["processed"] == [pid] and out["queued"] == 3
+        db.expire_all()
+        assert {r.parse_status for r in db.query(ItsmRequest)} == {None}      # the next sync round reads them
+        assert post([{"id": pid, "action": "approve"}]).json()["processed"] == []       # someone else decided it already
+    finally:
+        process.REPARSE_INLINE = old

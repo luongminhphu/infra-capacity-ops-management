@@ -1562,8 +1562,9 @@ Menu **Quy hoạch → Nhu cầu hạ tầng** (`#/demand`).
   precision / recall theo trường trên các phiếu đã duyệt, số phiếu dùng đo và số phiếu bỏ qua.
 - Nút **Đề xuất nhãn (N)** mở danh sách nhãn lạ ICO học được từ chỗ admin sửa tay (cần bằng chứng từ ≥ 3 phiếu), nhãn gần giống nhãn đã biết hoặc đoán theo kiểu giá trị.
 - Không đề xuất nào tự áp dụng. Admin đổi trường / mẫu phiếu nếu cần, chọn Duyệt, Bỏ qua (nhãn này không phải tài nguyên) hoặc Từ chối, tick nhiều dòng rồi *Áp dụng* một lần.
-- Sau khi áp dụng, các phiếu chưa ai duyệt có nhãn đó được đọc lại; nhiều phiếu thì chạy ở nền. Phiếu đã duyệt không bị đổi.
+- Sau khi áp dụng, các phiếu chưa ai duyệt có nhãn đó được đọc lại; nhiều phiếu (hơn 200) thì được đánh dấu để vòng đồng bộ kế tiếp đọc. Phiếu đã duyệt không bị đổi; dòng do AI gợi ý được giữ nếu bảng đọc kém hơn 0,7.
 - Nâng cấp bộ đọc (`PARSER_VERSION` tăng) cũng đọc lại các phiếu chưa duyệt; quyết định của người vẫn là cuối.
+- Không rollback về bản trước khi đã có nhãn theo mẫu phiếu; nếu buộc phải, xoá các dòng `itsm_label_map` có `template` khác rỗng trước.
 - API: `GET /api/itsm/parser-stats`, `GET /api/itsm/label-proposals`, `POST /api/itsm/label-proposals/decide` (admin).
 
 **Thống kê 12 tháng** (theo tháng giờ Việt Nam): số yêu cầu, số VM (× số lượng), vCPU, RAM, Disk cho từng loại.

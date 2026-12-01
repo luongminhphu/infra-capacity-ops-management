@@ -25,8 +25,10 @@ async function renderItsmView() {
     }
     const p = new URLSearchParams(ITSM_FILTERS.filter(k => itsmState[k]).map(k => [k, itsmState[k]]));
     const [list, stats] = await Promise.all([apiRequest(`/itsm/requests?${p}`), apiRequest('/itsm/stats?months=12')]);
-    mount.innerHTML = (uiIsAdmin() ? await itsmQualityHtml() : '') + itsmStatsHtml(stats) + itsmListHtml(list) + itsmProjectsHtml(await apiRequest('/itsm/projects'));
+    mount.innerHTML = (uiIsAdmin() ? '<div data-itsm-quality></div>' : '') + itsmStatsHtml(stats) + itsmListHtml(list) + itsmProjectsHtml(await apiRequest('/itsm/projects'));
     refreshIcons();
+    const q = mount.querySelector('[data-itsm-quality]');      // slow (scores every approved request): after the list is on screen
+    if (q) itsmQualityHtml().then(h => { if (q.isConnected) { q.innerHTML = h; refreshIcons(); } });
   } catch (err) { mount.innerHTML = uiError(err.message); }
 }
 
@@ -84,7 +86,12 @@ async function itsmProposalsDialog() {
       const r = await apiRequest('/itsm/label-proposals/decide', { method: 'POST', body: JSON.stringify({ items }) });
       out.innerHTML = uiNote(r.queued ? `Đang đọc lại ${uiNumber(r.queued)} phiếu ở nền.`
         : r.reparsed ? `Đã đọc lại ${uiNumber(r.reparsed.requests)} phiếu, ${uiNumber(r.reparsed.changed)} phiếu đổi.` : 'Đã lưu quyết định.');
-      ui.body.querySelectorAll('tr[data-prop]').forEach(tr => { if (tr.querySelector('[data-prop-pick]').checked) tr.remove(); });
+      const done = new Set(r.processed || []);                 // rows another admin decided meanwhile stay, flagged
+      ui.body.querySelectorAll('tr[data-prop]').forEach(tr => {
+        if (!tr.querySelector('[data-prop-pick]').checked) return;
+        if (done.has(Number(tr.dataset.prop))) tr.remove();
+        else tr.querySelector('td:nth-child(2)').insertAdjacentHTML('beforeend', `<span class="muted-sub">${esc('Đã được xử lý bởi người khác')}</span>`);
+      });
     } catch (err) { uiAlert(err.message); }
   };
 }

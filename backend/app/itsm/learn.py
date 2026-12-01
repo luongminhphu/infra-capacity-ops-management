@@ -29,6 +29,11 @@ SAMPLE_REQUESTS = 20            # requests read per label to see what its cells 
 MAX_LABELS = 100
 
 
+def norm(text: str) -> str:
+    """The one way a label becomes a key (itsm_label_proposal / evidence label_norm is 128 characters)."""
+    return norm_text(text)[:128]
+
+
 def _key(field: str, v: Any) -> Any:
     if v is None:
         return None
@@ -49,7 +54,7 @@ def evidence(tables: List[Dict[str, Any]], reviewed: List[Dict[str, Any]], parse
     if len(cands) != 1 or not reviewed:
         return []                                   # no table, several tables, or the person added / removed rows
     t = cands[0]
-    cols = [i for i, (f, h) in enumerate(zip(t["fields"], t["head"])) if f is None and norm_text(h)]
+    cols = [i for i, (f, h) in enumerate(zip(t["fields"], t["head"])) if f is None and norm(h)]
     got = lambda j, f: parsed[j].get(f) if j < len(parsed) else None      # noqa: E731
     out: Dict[Tuple[str, str], bool] = {}
     for f in LEARN_FIELDS:
@@ -70,9 +75,9 @@ def evidence(tables: List[Dict[str, Any]], reviewed: List[Dict[str, Any]], parse
             (matches if keys == want and None not in want else others).append((i, len(set(keys))))
         usable = [i for i, n in matches if n >= 2 or len(t["rows"]) == 1]
         for i, _ in others:
-            out[(norm_text(t["head"][i]), target)] = False
+            out[(norm(t["head"][i]), target)] = False
         if len(matches) == 1 and usable:
-            out.setdefault((norm_text(t["head"][usable[0]]), target), True)
+            out.setdefault((norm(t["head"][usable[0]]), target), True)
     return [(label, field, agrees) for (label, field), agrees in out.items()]
 
 
@@ -81,7 +86,7 @@ def store(db: Session, req: ItsmRequest, tables: List[Dict[str, Any]], reviewed:
     db.query(ItsmLabelEvidence).filter(ItsmLabelEvidence.request_id == req.id).delete(synchronize_session=False)
     rows = evidence(tables, reviewed, parsed)
     for label, field, agrees in rows:
-        db.add(ItsmLabelEvidence(request_id=req.id, label_norm=label[:128], field=field, template="", agrees=agrees))
+        db.add(ItsmLabelEvidence(request_id=req.id, label_norm=label, field=field, template="", agrees=agrees))
     return len(rows)
 
 
@@ -133,12 +138,12 @@ def _cells(tables: List[Dict[str, Any]], label_norm: str) -> Tuple[str, List[str
     for t in tables:
         if t["orientation"] == "horizontal":
             for i, h in enumerate(t["head"]):
-                if norm_text(h) == label_norm:
+                if norm(h) == label_norm:
                     text = text or h
                     out += [r[i] for r in t["rows"] if i < len(r) and r[i].strip()]
         else:
             for r in t["rows"]:
-                if len(r) >= 2 and norm_text(r[0]) == label_norm and r[1].strip():
+                if len(r) >= 2 and norm(r[0]) == label_norm and r[1].strip():
                     text, out = text or r[0], out + [r[-1]]
     return text, out
 
@@ -148,7 +153,7 @@ class _Reader:
 
     def __init__(self, db: Session):
         from .process import labels
-        self.db, self._labels, self._map = db, labels, {}
+        self.db, self._labels, self._map, self._grids = db, labels, {}, {}
 
     def cells(self, req_id: int, label_norm: str) -> Tuple[str, List[str], Optional[ItsmRequest]]:
         req = self.db.get(ItsmRequest, req_id)
@@ -157,7 +162,10 @@ class _Reader:
         lm = self._map.get(req.template or "")
         if lm is None:
             lm = self._map[req.template or ""] = self._labels(self.db, req.template)
-        text, cells = _cells(grid(req.description, lm), label_norm)
+        tables = self._grids.get(req.id)
+        if tables is None:
+            tables = self._grids[req.id] = grid(req.description, lm)
+        text, cells = _cells(tables, label_norm)
         return text, cells, req
 
 
@@ -165,7 +173,7 @@ def _example(req: ItsmRequest, cells: List[str]) -> Dict[str, Any]:
     return {"requestId": req.id, "reqId": req.req_id, "values": [c[:60] for c in cells[:3]]}
 
 
-def _desired(db: Session, blocked: Set[str]) -> Dict[Tuple[str, str], Dict[str, Any]]:
+def _desired(db: Session, mapped: Set[str], rejected: Set[Tuple[str, str]]) -> Dict[Tuple[str, str], Dict[str, Any]]:
     """{(label_norm, field): proposal fields} wanted now."""
     reader = _Reader(db)
     want: Dict[Tuple[str, str], Dict[str, Any]] = {}
@@ -179,7 +187,7 @@ def _desired(db: Session, blocked: Set[str]) -> Dict[Tuple[str, str], Dict[str, 
             e["no"] += 1
     learned: Set[str] = set()
     for (label, field), e in sorted(ev.items()):
-        if label in blocked or e["no"] or len(e["yes"]) < MIN_REQUESTS:
+        if label in mapped or (label, field) in rejected or e["no"] or len(e["yes"]) < MIN_REQUESTS:
             continue
         text, examples = "", []
         for rid in sorted(e["yes"])[:MIN_REQUESTS]:
@@ -196,8 +204,8 @@ def _desired(db: Session, blocked: Set[str]) -> Dict[Tuple[str, str], Dict[str, 
     for rid, unknown in (db.query(ItsmRequest.id, ItsmRequest.unknown_labels)
                          .filter(ItsmRequest.unknown_labels.isnot(None), ItsmRequest.unknown_labels != "[]",
                                  func.coalesce(ItsmRequest.created_at, ItsmRequest.fetched_at) >= since).order_by(ItsmRequest.id.desc())):
-        for label in {norm_text(x) for x in json.loads(unknown or "[]")}:
-            if label and label not in blocked and label not in learned:
+        for label in {norm(x) for x in json.loads(unknown or "[]")}:
+            if label and label not in mapped and label not in learned:
                 by_label[label].append(rid)
     known = {**DEFAULT_LABELS, **{r.label_norm: r.field for r in db.query(ItsmLabelMap).filter(ItsmLabelMap.status == "approved")}}
     for label, rids in sorted(by_label.items(), key=lambda x: -len(x[1]))[:MAX_LABELS]:
@@ -216,6 +224,8 @@ def _desired(db: Session, blocked: Set[str]) -> Dict[Tuple[str, str], Dict[str, 
         if sim:
             found[sim[0]] = ("similar", sim[1])         # same field from both: the name is the stronger reason
         for field, (reason, score) in found.items():
+            if (label, field) in rejected:
+                continue
             want[(label, field)] = {"label": text or label, "reason": reason, "score": score, "requests": len(rids), "examples": examples}
     return want
 
@@ -224,13 +234,13 @@ def refresh(db: Session) -> Dict[str, int]:
     """Bring the pending proposals in line with the evidence and the unknown labels; decided ones are left alone. Commits."""
     existing = {(p.label_norm, p.template, p.field): p for p in db.query(ItsmLabelProposal)}
     mapped = {r[0] for r in db.query(ItsmLabelMap.label_norm)}
-    blocked = mapped | {p.label_norm for p in existing.values() if p.status in ("rejected", "ignored")}
-    want = _desired(db, blocked)
+    rejected = {(p.label_norm, p.field) for p in existing.values() if p.status in ("rejected", "ignored")}
+    want = _desired(db, mapped, rejected)
     added = changed = removed = 0
     for (label, field), d in want.items():
         p = existing.get((label, "", field))
         if p is None:
-            db.add(ItsmLabelProposal(label_norm=label[:128], label=d["label"][:255], field=field, status="pending", reason=d["reason"],
+            db.add(ItsmLabelProposal(label_norm=label, label=d["label"][:255], field=field, status="pending", reason=d["reason"],
                                      score=d["score"], requests=d["requests"], examples=json.dumps(d["examples"], ensure_ascii=False)))
             added += 1
         elif p.status == "pending":
