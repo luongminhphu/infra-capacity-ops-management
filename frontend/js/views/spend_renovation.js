@@ -325,7 +325,7 @@ async function rnOpenItForm(p) {
       <label class="field sp-span2"><span>Dự án Capex</span><select name="capexCode" id="rnCapex"><option value="">— Không gắn (nhập tay) —</option>${capex.map(c => spOpt(c.code, `${c.code} — ${c.name}`, cur)).join('')}</select></label>
       <div class="rn-manual sp-span2" id="rnManual"><div class="src-grid">${amt('manualEstimate', 'Dự toán (đ)', v.manualEstimate)}${amt('manualAwarded', 'Báo giá trúng (đ)', v.manualAwarded)}${amt('manualActual', 'Thực chi (đ)', v.manualActual)}</div></div>
       <label class="field sp-span2"><span>Thẻ cấu hình (cách nhau dấu phẩy)</span><input name="configTags" maxlength="255" value="${esc(v.configTags || '')}" placeholder="10G, Wifi7"></label>
-      <div class="sp-span2"><div class="sp-h">Quy mô (tối đa 20 chỉ số)</div><div id="rnScale">${(v.scale || []).map(scaleRow).join('')}</div>
+      <div class="sp-span2"><div class="sp-h">Quy mô (tối đa 20 chỉ số)</div><div id="rnScale">${((v.scale && v.scale.length) ? v.scale : [{}]).map(scaleRow).join('')}</div>
         <button class="btn btn-ghost btn-sm" type="button" id="rnScaleAdd">+ Thêm chỉ số</button></div>
       <label class="field sp-span2"><span>Ghi chú</span><textarea name="notes" rows="2" maxlength="5000">${esc(v.notes || '')}</textarea></label>
     </div></form><p class="muted-sub">Gắn Capex thì tiền lấy từ Capex, thanh toán và báo giá; ô nhập tay chỉ dùng khi không gắn.</p>`;
@@ -343,7 +343,10 @@ async function rnOpenItForm(p) {
     const fd = Object.fromEntries(new FormData($('#rnForm')).entries());
     fd.scale = $$('.rn-scale-row').map(r => ({ name: r.querySelector('.rn-sname').value.trim(), value: r.querySelector('.rn-sval').value.trim().replace(',', '.') }))
       .filter(x => x.name || x.value).map(x => ({ name: x.name, value: x.value === '' ? null : Number(x.value) }));
-    if (fd.capexCode) ['manualEstimate', 'manualAwarded', 'manualActual'].forEach(k => delete fd[k]);
+    // The backend wants numbers for money; the inputs show 412.000.000.
+    ['manualEstimate', 'manualAwarded', 'manualActual'].forEach(k => {
+      if (fd.capexCode) delete fd[k]; else fd[k] = fd[k].trim() === '' ? null : Number(fd[k].replace(/[.\s]/g, ''));
+    });
     if (p) { fd.rowVersion = p.rowVersion; if (!fd.status) fd.status = p.status; } else fd.kind = 'it';
     try {
       const d = await apiRequest(p ? rnUrl(p.code) : '/spend/renovations', { method: p ? 'PUT' : 'POST', body: JSON.stringify(fd) });
