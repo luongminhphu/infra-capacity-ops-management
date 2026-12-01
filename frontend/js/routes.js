@@ -254,6 +254,7 @@ const MODULES = {
   dcassets: ['dc_assets'],
   lifecycle: ['lifecycle'],
   retention: ['retention'],
+  cytoscape: ['vendor/cytoscape-3.30.4.min.js'],
   chart: ['vendor/chart-4.6.1.umd.min.js'],   // a path = a file outside js/views/
 };
 const moduleLoads = {};

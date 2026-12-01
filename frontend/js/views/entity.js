@@ -93,6 +93,7 @@ async function renderEntityView() {
   refreshIcons();
   xcBindActions(mount, () => renderEntityView());   // Đối soát: Bỏ qua… / Đã xử lý
   enTabs(mount, p.tab || 'overview');
+  enGraphBind(mount);
   const ciId = d.ci && d.ci.id;
   if (p.type === 'ci' && d.type === 'cluster') hsIntoEntity(mount, { ci: d.id });
   if (ciId && typeof incEventsHtml === 'function') enTimeline(mount, d, ciId);
@@ -371,6 +372,74 @@ function enImpactText(imp) {
   return `Nếu đối tượng này lỗi: ${parts.join(', ')}${imp.truncated ? ' (đã rút gọn)' : ''}.`;
 }
 
+/* Impact graph (U-04): Cytoscape loaded on first click; a table with the same rows is the default at <= 480 px and the
+   accessible equivalent everywhere. Items / edges come from GET /ci/{id}/impact (one source with the card's sentence). */
+const EN_GRAPH_SHAPE = { physical_server: 'rectangle', hypervisor_host: 'round-rectangle', cluster: 'barrel', datastore: 'round-diamond',
+  storage_volume: 'round-pentagon', storage_array: 'hexagon', vm: 'ellipse', backup_client: 'round-tag' };
+const EN_GRAPH_GLYPH = { crit: '✖ ', bad: '▲ ', warn: '● ', ok: '' };      // level glyph in the label: not colour alone
+
+function enGraphLabel(n) { return n.type === 'vm' && n.ip ? `${n.name} · ${n.ip}` : n.name; }
+
+function enGraphTable(root, items) {
+  const rows = [{ ...root, level: 0 }, ...items].map(n => `<tr><td>${esc(EN_CI_TYPE[n.type] || n.type)}</td>
+    <td>${enCiLink(n.id, n.name)}</td><td>${esc(n.ip || '—')}</td><td>${uiLevelPill(n.state || 'ok')}</td><td class="num">${uiNumber(n.level)}</td></tr>`).join('');
+  return `<div class="table-scroll"><table class="data-table"><thead><tr><th>Loại</th><th>Tên</th><th>IP</th><th>Trạng thái</th><th>Tầng</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>`;
+}
+
+function enGraphDraw(cyBox, imp) {
+  const pal = chartPalette(), tone = { ok: pal.ok, warn: pal.warn, bad: pal.bad, crit: pal.crit };
+  const surface = getComputedStyle(document.documentElement).getPropertyValue('--bg-surface-2').trim();
+  const nodes = [{ ...imp.root, level: 0, state: imp.root.state || 'ok' }, ...imp.items]
+    .map(n => ({ data: { id: String(n.id), label: (EN_GRAPH_GLYPH[n.state] || '') + enGraphLabel(n), type: n.type, state: n.state || 'ok', name: n.name } }));
+  const edges = imp.edges.map((e, i) => ({ data: { id: `e${i}`, source: String(e.source), target: String(e.target), weak: e.weak ? 1 : 0 } }));
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cy = cytoscape({
+    container: cyBox, elements: [...nodes, ...edges], minZoom: 0.2, maxZoom: 2.5,
+    layout: { name: 'breadthfirst', roots: `#${imp.root.id}`, directed: false, padding: 16, spacingFactor: 1.1, animate: !still, animationDuration: 250 },
+    style: [
+      { selector: 'node', style: { label: 'data(label)', 'font-size': 11, color: pal.text, 'text-valign': 'bottom', 'text-margin-y': 4,
+        'text-wrap': 'ellipsis', 'text-max-width': 130, 'background-color': surface, 'border-width': 3, 'border-color': pal.muted, width: 26, height: 26 } },
+      ...Object.keys(EN_GRAPH_SHAPE).map(t => ({ selector: `node[type="${t}"]`, style: { shape: EN_GRAPH_SHAPE[t] } })),
+      ...Object.keys(tone).map(l => ({ selector: `node[state="${l}"]`, style: { 'border-color': tone[l] } })),
+      { selector: `node[id="${imp.root.id}"]`, style: { width: 38, height: 38, 'font-weight': 700, 'background-color': pal.primary } },
+      { selector: 'edge', style: { width: 1.5, 'line-color': pal.muted, 'target-arrow-color': pal.muted, 'target-arrow-shape': 'triangle', 'curve-style': 'bezier' } },
+      { selector: 'edge[weak = 1]', style: { 'line-style': 'dashed' } },
+    ],
+  });
+  cy.on('tap', 'node', (ev) => { location.hash = uiEntityHref('ci', ev.target.data('name'), '', ev.target.id()); });
+  return cy;
+}
+
+function enGraphBind(mount) {
+  const btn = mount.querySelector('[data-en-graph]'), box = mount.querySelector('[data-en-graph-box]');
+  if (!btn || !box) return;
+  let imp = null, cy = null, graphOn = !matchMedia('(max-width: 480px)').matches;
+  const view = () => {
+    if (cy) { cy.destroy(); cy = null; }
+    box.innerHTML = `<div class="en-graph-bar"><button class="btn btn-ghost btn-sm" type="button" data-en-gmode>${graphOn ? 'Xem bảng' : 'Xem đồ thị'}</button>
+      ${imp.truncated ? `<span class="muted-sub">Đã cắt ở ${uiNumber(imp.items.length)} CI.</span>` : ''}</div>
+      ${graphOn ? '<div class="en-graph-canvas" data-en-gcy role="img" aria-label="Đồ thị tác động; bảng tương đương: bấm Xem bảng"></div>' : enGraphTable(imp.root, imp.items)}`;
+    box.querySelector('[data-en-gmode]').onclick = () => { graphOn = !graphOn; view(); };
+    if (graphOn) cy = enGraphDraw(box.querySelector('[data-en-gcy]'), imp);
+  };
+  new MutationObserver(function (_, ob) {          // theme switch: redraw with the new tokens; stop once the card is gone
+    if (!box.isConnected) ob.disconnect(); else if (cy && !box.hidden) view();
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  btn.onclick = async () => {
+    if (!box.hidden) { box.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
+    btn.disabled = true;
+    try {
+      if (!imp) {
+        const [r] = await Promise.all([apiRequest(`/ci/${encodeURIComponent(btn.dataset.enGraph)}/impact?direction=down`), uiRequire('cytoscape')]);
+        imp = r;
+      }
+      box.hidden = false; btn.setAttribute('aria-expanded', 'true'); view();
+    } catch (err) { box.hidden = false; box.innerHTML = uiError(err.message || '', '', '', 'Không tải được đồ thị'); }
+    btn.disabled = false;
+  };
+}
+
 /* Target string of the outage simulator (outage/calc.py::parse_target) for a host / cluster / datastore card; '' for the rest. */
 function enOutageTarget(p, d) {
   const type = p.type === 'ci' ? { hypervisor_host: 'host', cluster: 'cluster', datastore: 'datastore' }[d.type] : p.type;
@@ -395,8 +464,10 @@ function enCiHtml(ci, skip, outageTarget) {
   }).join('');
   const imp = ci.impact;
   return `<section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Tác động</div>
-        ${outageTarget ? `<div class="panel-toolbar"><a class="btn btn-secondary btn-sm" href="${esc(outLink(outageTarget))}">Mô phỏng sự cố</a></div>` : ''}</div>
+        <div class="panel-toolbar">${imp.total && ci.id ? `<button class="btn btn-secondary btn-sm" type="button" data-en-graph="${esc(ci.id)}" aria-expanded="false">Đồ thị tác động</button>` : ''}
+          ${outageTarget ? `<a class="btn btn-secondary btn-sm" href="${esc(outLink(outageTarget))}">Mô phỏng sự cố</a>` : ''}</div></div>
       <p>${esc(enImpactText(imp))}</p>
+      <div class="en-graph" data-en-graph-box hidden></div>
       ${imp.weak ? `<p class="muted-sub">${esc(uiNumber(imp.weak))} đối tượng nối qua liên kết ghép theo tên.</p>` : ''}</section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Liên kết</div>
       ${rows ? `<dl class="sp-dl en-dl">${rows}</dl>` : uiEmpty('Chưa có liên kết trong sổ CI.')}

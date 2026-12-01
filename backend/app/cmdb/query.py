@@ -132,7 +132,11 @@ def impact(db: Session, user: User, ci_id: int, direction: str = "down", depth: 
     if direction not in ("down", "up"):
         raise HTTPException(422, "Hướng không hợp lệ (down, up).")
     c = visible_ci(db, user, ci_id)
-    return {"root": _brief(c), **walk(db, c.id, direction, depth, hidden_types(db, user))}
+    root = _brief(c)
+    if c.type == "vm":
+        from .. import vm_ip
+        root["ip"] = vm_ip.ip_of(vm_ip.index(db), c.name, root.get("vcenterKey"))
+    return {"root": root, **walk(db, c.id, direction, depth, hidden_types(db, user))}
 
 
 def card_extras(db: Session, user: User, c: Optional[Ci]) -> Optional[Dict[str, Any]]:
