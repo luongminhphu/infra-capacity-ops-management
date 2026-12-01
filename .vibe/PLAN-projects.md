@@ -46,3 +46,7 @@ Làm SAU: tab Lưu trữ dữ liệu, kho file B-02 / B-03.
 # Quyết định chủ sản phẩm (01/12/2026)
 - D-Q1: Dự án IT (DAIT) = lớp hồ sơ trên Capex: `capex_project_id` nullable; dự toán / thực chi đọc từ Capex + hợp đồng + thanh toán; nhập tay chỉ khi không có Capex.
 - D-Q3: Đoạn trích nội dung file không đưa vào Hỏi ICO / MCP; Ctrl K chỉ tên + mã.
+
+# PR1 (01/12/2026): P-01 backend lõi + so sánh IT, P-06a giao diện. Quyết định thêm:
+- D9 dự án IT không gắn Capex nhập 3 số tổng (`manual_estimate/awarded/actual`) — không dùng nhóm chi phí cải tạo cho IT ở PR1.
+- D10 không quy đổi VAT giữa Capex (net) và thanh toán (sau VAT); trả cờ `vatMixed` để giao diện ghi chú.
