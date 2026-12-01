@@ -500,7 +500,7 @@ function bkOffForm(d) {
   const o = bkState().off;
   const today = new Date(), iso = (x) => new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const polOpts = (d ? d.policies : []).map(p => ({ value: p.key, label: p.noCatalog ? `${p.name} (chưa có dữ liệu catalog)` : p.name, count: p.logicTB }));
-  const poolOpts = (d ? d.pools : []).filter(p => p.asIs.logicTB).map(p => ({ value: `${p.nbuKey}|${p.name}`, label: p.name, count: p.asIs.logicTB }));
+  const poolOpts = (d ? d.pools : []).map(p => ({ value: `${p.nbuKey}|${p.name}`, label: p.name, count: p.asIs.logicTB }));
   const num = (id, label, val, attrs, help) => `<label class="field" for="${id}"><span>${label}</span><input id="${id}" type="number" inputmode="decimal" step="any" value="${esc(val)}" ${attrs}>
     <span class="muted-sub field-help">${help}</span></label>`;
   return `<div class="bk-off-form form-grid-aligned">
@@ -525,6 +525,7 @@ function bkOffCatalogNote(d) {
     if (!c.unitsKnown) why.push('NetBackup không trả storage unit của bản sao → không gắn được disk pool.');
     else if (!c.poolsKnown) why.push('Chưa biết storage unit nào thuộc disk pool nào → không gắn được disk pool.');
     else if (!c.livePooled) why.push('Không bản backup còn hạn nào nằm trên disk pool đã biết.');
+    if (c.unitsFromJobs) why.push(`NetBackup không trả storage unit của ${bkNum(c.unitsFromJobs, 0)} bản backup → lấy storage unit mà job backup của policy ghi vào (60 ngày gần nhất), độ tin cậy thấp hơn.`);
   }
   if (!d.policies.length) why.push('Chưa đọc được policy nào từ NetBackup.');
   return why.length ? uiNote(`${why.join(' ')}${c.readAt ? ` Catalog đọc lúc ${uiDateTime(c.readAt, 'short')}.` : ''}`) : '';

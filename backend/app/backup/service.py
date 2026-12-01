@@ -126,8 +126,38 @@ def _catalog(db: Session, keys: List[str]):
         OutageStorageUnit.nbu_key.in_(keys), OutageStorageUnit.disk_pool.isnot(None))}
     images = db.query(BackupImage.nbu_key, BackupImage.policy, BackupImage.kbytes, BackupImage.storage_units, BackupImage.backup_time,
                           BackupImage.expires_at).filter(BackupImage.nbu_key.in_(keys)).all()      # NULL units (not read yet) count as no copy listed
+    images = _units_from_jobs(db, keys, images)
     db.info["bk_catalog"][tuple(keys)] = unit_pool, images
     return unit_pool, images
+
+
+def _units_from_jobs(db: Session, keys: List[str], images: List[tuple]) -> List[tuple]:
+    """Images NetBackup listed with no storage unit per copy get the storage unit their policy's backup jobs wrote to (most data in
+    the last 60 days), as one copy expiring with the image. The 7th field flags them so the what-if can say the pool is inferred.
+    shortcut: a policy writing to several storage units is put on its main one; upgrade if the catalog starts returning copies."""
+    import datetime as dt
+    import json
+    from sqlalchemy import func
+    from ..models import BackupJob
+    missing = {(k, p) for k, p, _kb, units, *_ in images if p and json.loads(units or "[]") == []}
+    if not missing:
+        return images
+    rows = (db.query(BackupJob.nbu_key, BackupJob.policy_name, BackupJob.storage_unit, func.sum(BackupJob.kbytes))
+            .filter(BackupJob.nbu_key.in_(keys), BackupJob.category == "backup", BackupJob.storage_unit.isnot(None),
+                    BackupJob.start_time >= dt.datetime.utcnow() - dt.timedelta(days=60))
+            .group_by(BackupJob.nbu_key, BackupJob.policy_name, BackupJob.storage_unit).all())
+    best: Dict[Any, Any] = {}
+    for k, p, unit, kb in rows:
+        if (k, p) in missing and (kb or 0) >= best.get((k, p), (None, -1))[1]:
+            best[(k, p)] = (unit, kb or 0)
+    out = []
+    for k, p, kb, units, written, expires in images:
+        unit = best.get((k, p), (None,))[0] if json.loads(units or "[]") == [] else None
+        if unit:
+            out.append((k, p, kb, json.dumps([[unit, expires.isoformat() if expires else None]]), written, expires, True))
+        else:
+            out.append((k, p, kb, units, written, expires, False))
+    return out
 
 
 def catalog_growth(db: Session, keys: List[str], now) -> Dict[Any, Any]:
