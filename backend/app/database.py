@@ -103,6 +103,9 @@ def ensure_schema() -> None:
         "outage_storage_unit": [("disk_pool", "VARCHAR(255)")],
         "ep_source_state": [("software_at", "TIMESTAMP"), ("software_note", "TEXT")],
         "itsm_source_state": [("templates", "TEXT")],
+        "itsm_request": [("unknown_labels", "TEXT"), ("reviewed_hash", "VARCHAR(64)")],
+        "itsm_label_map": [("template", "VARCHAR(255) NOT NULL DEFAULT ''"), ("status", "VARCHAR(16) NOT NULL DEFAULT 'approved'"),
+                           ("source", "VARCHAR(16) NOT NULL DEFAULT 'manual'"), ("evidence", "INTEGER")],
         "itsm_request_line": [("ip", "VARCHAR(255)"), ("subnet", "VARCHAR(255)"), ("backup_policy", "VARCHAR(255)"),
                               ("monitoring", "VARCHAR(255)"), ("note", "VARCHAR(1000)")],
         "review_campaigns": [("batched", "BOOLEAN NOT NULL DEFAULT FALSE"),
@@ -252,7 +255,8 @@ RETIRED_CHECKS = (("budget_plan_lines", "ck_bpl_source"), ("dc_assets", "ck_dc_a
                   ("spend_notify_channels", "ck_notify_kind"),
                   ("spend_notify_channels", "ck_notify_target"),
                   ("xcheck_finding", "ck_xcheck_rule"), ("xcheck_finding", "ck_xcheck_rule_v2"),
-                  ("itsm_label_map", "ck_itsm_label_field"))
+                  ("itsm_label_map", "ck_itsm_label_field"),
+                  ("itsm_label_map", "uq_itsm_label_map"))       # old UNIQUE(label_norm): replaced by index uq_itsm_label_map_tpl
 
 
 def _drop_retired_checks(conn) -> None:

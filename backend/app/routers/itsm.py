@@ -20,6 +20,7 @@ from ..itsm.models import BEFORE_FIELDS, KIND_LABELS, REQUEST_KINDS, STORED_FIEL
 from ..itsm.parse import DEFAULT_LABELS, parse_html
 from ..models import AuditLog, User
 from ..security import get_current_user, require_admin
+from ..spend import service as spend_service
 from ..spend.roles import has_role, require_spend
 from ..shared.text import norm_text
 from ..timeutil import to_iso_utc as _iso
@@ -93,7 +94,7 @@ def _req(db: Session, rid: int) -> ItsmRequest:
 def request_detail(rid: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     r = _req(db, rid)
     lines = db.query(ItsmRequestLine).filter_by(request_id=r.id).order_by(ItsmRequestLine.line_no).all()
-    res = parse_html(r.description, process.labels(db))
+    res = parse_html(r.description, process.labels(db, r.template))
     from ..cmdb.models import Ci
     from ..owners.models import System
     s = db.get(System, r.system_id) if r.system_id else None
@@ -190,37 +191,42 @@ def map_project(data: Dict[str, Any] = Body(...), user: User = Depends(require_a
 
 @router.get("/labels")
 def get_labels(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    custom = db.query(ItsmLabelMap).order_by(ItsmLabelMap.label_norm).all()
+    custom = db.query(ItsmLabelMap).order_by(ItsmLabelMap.label_norm, ItsmLabelMap.template).all()
     return {"custom": [{"id": x.id, "label": x.label_norm, "field": x.field, "fieldLabel": FIELD_LABELS.get(x.field),
+                        "template": x.template, "status": x.status, "source": x.source, "evidence": x.evidence,
                         "createdBy": x.created_by} for x in custom],
             "builtIn": [{"label": k, "field": v, "fieldLabel": FIELD_LABELS[v]} for k, v in sorted(DEFAULT_LABELS.items())],
             "fields": [{"key": k, "label": v} for k, v in LABEL_FIELDS.items()]}
 
 
 @router.post("/labels")
-def add_label(data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
-    """A table label seen on the review screen → a standard field; every request no person decided is read again."""
+def add_label(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """A table label seen on the review screen → a standard field (template '' = every template); every request no person
+    decided is read again."""
     label, field = norm_text(str(data.get("label") or ""))[:128], data.get("field")
+    template = str(data.get("template") or "").strip()[:255]
     if not label or field not in LABEL_FIELDS:
         raise HTTPException(400, "Nhập nhãn và chọn trường chuẩn.")
-    row = db.query(ItsmLabelMap).filter_by(label_norm=label).first()
+    row = db.query(ItsmLabelMap).filter_by(label_norm=label, template=template).first()
     if row is None:
-        db.add(ItsmLabelMap(label_norm=label, field=field, created_by=user.username))
+        db.add(ItsmLabelMap(label_norm=label, field=field, template=template, created_by=user.username))
     else:
-        row.field, row.created_by = field, user.username
+        row.field, row.status, row.source, row.created_by = field, "approved", "manual", user.username
+    spend_service.audit(db, user, request, "itsm.label.add", label=label, field=field, template=template)
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "Nhãn vừa được thêm bởi người khác — tải lại.") from None
-    return {"label": label, "field": field, "reparsed": process.reparse(db)}
+    return {"label": label, "field": field, "template": template, "reparsed": process.reparse(db)}
 
 
 @router.delete("/labels/{lid}")
-def delete_label(lid: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def delete_label(lid: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     row = db.get(ItsmLabelMap, lid)
     if row is None:
         raise HTTPException(404, "Không có nhãn này.")
+    spend_service.audit(db, user, request, "itsm.label.delete", label=row.label_norm, field=row.field, template=row.template)
     db.delete(row)
     db.commit()
     return {"ok": True, "reparsed": process.reparse(db)}
@@ -305,7 +311,7 @@ def annual_to_budget(plan_year: int, request: Request, user: User = Depends(requ
     draft budget plan of that fiscal year (one line per year: source "capacity", sourceId = year). Without a draft plan the result
     is kept and the line appears when the plan is created."""
     from ..itsm import annual
-    from ..spend import budget_plan as bp, service as spend_service, settings as spend_settings
+    from ..spend import budget_plan as bp, settings as spend_settings
     from ..spend.models import BudgetPlan
     d = annual.build(db, _year(plan_year - 1))
     snap = annual.push(db, d, user.username)

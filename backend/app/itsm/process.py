@@ -7,6 +7,7 @@ parse_status:  parsed — the table was read with confidence ≥ 0.7 (counted in
 A person's decision (reviewed_at) is final: a later SDP update of the body does not re-parse it. Statistics count
 parse_status = parsed or reviewed and not failed (`counted`)."""
 import datetime as dt
+import hashlib
 import json
 import logging
 from typing import Any, Dict, List, Optional
@@ -47,8 +48,10 @@ AI_SYSTEM = """Bạn đọc một yêu cầu ServiceDesk về máy ảo (tạo m
 - notes: 1 câu tiếng Việt nêu chỗ chưa chắc."""
 
 
-def labels(db: Session) -> Dict[str, str]:
-    return {r.label_norm: r.field for r in db.query(ItsmLabelMap)}
+def labels(db: Session, template: Optional[str] = None) -> Dict[str, str]:
+    """Approved labels for a request template: the template's own rows win over the global ones ('' template)."""
+    rows = db.query(ItsmLabelMap).filter(ItsmLabelMap.status == "approved", ItsmLabelMap.template.in_(("", template or "")))
+    return {r.label_norm: r.field for r in sorted(rows, key=lambda r: r.template != "")}
 
 
 def counted(q):
@@ -94,7 +97,8 @@ def _ai(db: Session, req: ItsmRequest, text: str) -> Optional[Dict[str, Any]]:
 
 
 def parse_one(db: Session, req: ItsmRequest, label_map: Dict[str, str], allow_ai: bool) -> str:
-    res = parse_html(req.description, label_map)
+    res = parse_html(req.description, label_map)           # label_map: labels(db, req.template)
+    req.unknown_labels = json.dumps(res["unknownLabels"][:50], ensure_ascii=False)
     req.kind = kind_of(req.template, req.subject)
     if req.kind == "resize" and res["lines"] and not any(ln.get(f + "_before") is not None for ln in res["lines"]
                                                           for f in ("vcpu", "ram_gb", "disk_gb")):
@@ -134,9 +138,12 @@ def process(db: Session, source_key: Optional[str] = None, allow_ai: bool = True
     q = db.query(ItsmRequest).filter(ItsmRequest.parse_status.is_(None), ItsmRequest.reviewed_at.is_(None))
     if source_key:
         q = q.filter(ItsmRequest.source_key == source_key)
-    label_map = labels(db)
+    by_template: Dict[str, Dict[str, str]] = {}
     counts: Dict[str, int] = {"parsed": 0, "ai": 0, "review": 0}
     for req in q.order_by(ItsmRequest.id).limit(limit).all():
+        label_map = by_template.get(req.template or "")
+        if label_map is None:
+            label_map = by_template[req.template or ""] = labels(db, req.template)
         counts[parse_one(db, req, label_map, allow_ai and counts["ai"] < MAX_AI_PER_RUN)] += 1
     db.commit()
     return counts
@@ -158,6 +165,7 @@ def review(db: Session, req: ItsmRequest, user, action: str, lines: Optional[Lis
         if kind in REQUEST_KINDS:
             req.kind = kind
         req.parse_status = "parsed" if req.parse_status == "parsed" else "review"
+        req.reviewed_hash = hashlib.sha256((req.description or "").encode("utf-8")).hexdigest()
     elif action == "skip":
         req.parse_status = "failed"
     req.reviewed_by, req.reviewed_at = (user.display_name or user.username)[:255], dt.datetime.utcnow()
