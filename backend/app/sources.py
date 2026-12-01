@@ -6,6 +6,7 @@ the ones added in Settings → Nguồn dữ liệu (table data_sources).
 * Disabled UI sources are left out everywhere (not polled, not listed); their history stays.
 * Secrets are decrypted only here, when building the config objects the collectors use.
 """
+import datetime as dt
 import ipaddress
 import json
 import logging
@@ -27,6 +28,7 @@ HARDWARE_KINDS = ("ome",)        # Dell OpenManage Enterprise (hardware/)
 IPAM_KINDS = ("gestioip",)       # GestióIP IPAM (ipam/)
 ITSM_KINDS = ("sdp",)            # ServiceDesk Plus On-Prem (itsm/, G7a)
 ENDPOINT_KINDS = ("sophos",)     # Sophos Central (endpoint/, đợt E7)
+CREDENTIAL_WARN_DAYS = 14        # remind this many days before a key / password expires
 _TEMPLATE_RE = re.compile(r"^[^\x00-\x1f<>\"]{1,120}$")
 _API_PATH_RE = re.compile(r"^/[A-Za-z0-9._/-]{1,127}$")
 _COLUMN_RE = re.compile(r"^[^\x00-\x1f<>]{1,64}$")
@@ -396,6 +398,31 @@ def apply_input(row: DataSource, data: Dict[str, Any], creating: bool) -> None:
         raise SourceError("Cần user + mật khẩu của tài khoản vCenter chỉ đọc.")
     if "enabled" in data:
         row.enabled = bool(data.get("enabled"))
+    if "credentialExpires" in data:
+        raw = str(data.get("credentialExpires") or "").strip()
+        try:
+            if raw and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+                raise ValueError(raw)
+            row.credential_expires = dt.date.fromisoformat(raw) if raw else None
+            if row.credential_expires and not 2000 <= row.credential_expires.year <= 2100:
+                raise ValueError(raw)
+        except ValueError:
+            raise SourceError("Ngày hết hạn key / mật khẩu phải dạng YYYY-MM-DD (năm 2000–2100).") from None
+
+
+def credential_level(days: Optional[int]) -> Optional[str]:
+    if days is None or days > CREDENTIAL_WARN_DAYS:
+        return None
+    return "crit" if days < 0 else "warn"
+
+
+def credential_days_left(row: DataSource, today: Optional[dt.date] = None) -> Optional[int]:
+    if not row.credential_expires:
+        return None
+    if today is None:
+        from .spend.fiscal import today_vn
+        today = today_vn()
+    return (row.credential_expires - today).days
 
 
 def _storage_timeout(data: Dict[str, Any], row: DataSource) -> int:
@@ -424,6 +451,8 @@ def public(row: DataSource) -> Dict[str, Any]:
         "serialColumn": o.get("serialColumn"), "macColumn": o.get("macColumn"), "updatedBy": row.updated_by,
         "templates": o.get("templates"), "backfillFrom": o.get("backfillFrom"), "ratePerMin": o.get("ratePerMin"),
         "intervalMinutes": o.get("intervalMinutes"), "guestAgent": bool(o.get("guestAgent")),
+        "credentialExpires": row.credential_expires.isoformat() if row.credential_expires else None,
+        "credentialDaysLeft": credential_days_left(row), "credentialLevel": credential_level(credential_days_left(row)),
         "updatedAt": row.updated_at.isoformat() + "Z" if row.updated_at else None,
         "lastTest": {"at": row.last_test_at.isoformat() + "Z", "ok": row.last_test_ok, "message": row.last_test_message}
         if row.last_test_at else None,

@@ -2338,6 +2338,10 @@ sửa ConfigMap / Secret hay redeploy:
 - Thông tin: tên, mã nguồn (cố định — lịch sử lưu theo mã này), máy chủ, cổng, tài khoản chỉ đọc, mật
   khẩu hoặc API key (NetBackup), API version, domain type / name, kiểm tra chứng chỉ TLS kèm CA dạng
   PEM (dán trực tiếp, thay cho việc mount file CA), chế độ DEMO.
+- **Hết hạn key / mật khẩu** (tuỳ chọn, mọi loại nguồn): nhập ngày hết hạn của API key / mật khẩu; còn ≤ 14 ngày thì Trang chủ
+  (Inbox nguồn Vòng đời & bảo mật, và Lịch việc, chỉ admin thấy) nhắc gia hạn, quá hạn thì mức VƯỢT NGƯỠNG. Chỉ nhập được cho
+  nguồn khai trên giao diện, nguồn khai bằng biến môi trường thì chuyển vào giao diện trước. Kênh Discord / email theo rule
+  *Vòng đời & bảo mật* ở Cài đặt → Cảnh báo.
 - **Kiểm tra kết nối** trước khi lưu: đăng nhập, đọc một thông tin (phiên bản vCenter / 1 job NetBackup),
   đăng xuất — chỉ đọc.
 - Mật khẩu / API key **chỉ ghi**: lưu mã hoá (Fernet) bằng `SECRETS_KEY`, không bao giờ trả về trình

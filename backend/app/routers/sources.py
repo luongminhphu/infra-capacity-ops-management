@@ -217,6 +217,7 @@ async def purge_orphan(request: Request, data: Dict[str, Any] = Body(...), user:
 @router.post("")
 def create_source(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
                   db: Session = Depends(get_db)):
+    from .. import inbox
     row = DataSource(enabled=True)
     try:
         sources.apply_input(row, data, creating=True)
@@ -235,12 +236,14 @@ def create_source(request: Request, data: Dict[str, Any] = Body(...), user: User
     _audit(db, user, "source.create", request, row)
     db.commit()
     sources.invalidate_cache()
+    inbox.invalidate()
     return sources.public(row)
 
 
 @router.put("/{source_id}")
 def update_source(source_id: int, request: Request, data: Dict[str, Any] = Body(...),
                   user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    from .. import inbox
     row = _row(db, source_id)
     try:
         sources.apply_input(row, data, creating=False)
@@ -252,17 +255,20 @@ def update_source(source_id: int, request: Request, data: Dict[str, Any] = Body(
            secretChanged=bool(data.get("password") or data.get("apiKey") or data.get("clearPassword") or data.get("clearApiKey")))
     db.commit()
     sources.invalidate_cache()
+    inbox.invalidate()
     return sources.public(row)
 
 
 @router.delete("/{source_id}")
 def delete_source(source_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     """Removes the connection only; collected history stays under the same key."""
+    from .. import inbox
     row = _row(db, source_id)
     _audit(db, user, "source.delete", request, row)
     db.delete(row)
     db.commit()
     sources.invalidate_cache()
+    inbox.invalidate()
     return {"ok": True}
 
 
