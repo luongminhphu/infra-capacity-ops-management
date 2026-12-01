@@ -141,6 +141,126 @@ def test_demo_cases(monkeypatch, db):
     assert len(hosts) == 18 + 1                                    # 2 of 20 VMs unmonitored + VIP
     assert sum(not h["enabled"] for h in hosts) == 1 and sum(h["discovered"] and h["name"] != h["host"] for h in hosts) == 1
     assert {"bad", "unknown", "ok"} <= {h["available"] for h in hosts}
-    assert [h for h in hosts if h["host"] == "vip-demo"][0]["interfaces"][0]["ip"] == "10.1.0.2"
+    assert [h for h in hosts if h["host"] == "vip-demo"][0]["interfaces"][0]["ip"] == "10.1.0.9"
     collector.sync(db, c)
     assert db.query(ZbxHost).filter_by(source_key="d").count() == 19
+
+
+# --- Gate 2 fixes (Z-01b) ---
+import http.server
+import threading
+
+
+def _server(handler_cls):
+    srv = http.server.HTTPServer(("127.0.0.1", 0), handler_cls)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def _handler(hits, status=200, location=None):
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            hits.append(self.path)
+            self.send_response(status)
+            if location:
+                self.send_header("Location", location)
+            body = b'{"jsonrpc":"2.0","result":"7.0.0","id":1}'
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+    return H
+
+
+def test_env_proxy_ignored(monkeypatch):
+    proxy_hits, target_hits = [], []
+    proxy, target = _server(_handler(proxy_hits)), _server(_handler(target_hits))
+    try:
+        for k in ("no_proxy", "NO_PROXY"):
+            monkeypatch.delenv(k, raising=False)
+        monkeypatch.setenv("http_proxy", f"http://127.0.0.1:{proxy.server_port}")
+        c = MonitoringConfig(key="p", name="p", host="127.0.0.1", port=target.server_port, scheme="http", api_token="T")
+        assert zabbix.call(c, "apiinfo.version", {}) == "7.0.0"
+        assert target_hits == ["/api_jsonrpc.php"] and proxy_hits == []
+    finally:
+        proxy.shutdown()
+        target.shutdown()
+
+
+def test_redirect_not_followed(monkeypatch):
+    other_hits, hits = [], []
+    other = _server(_handler(other_hits))
+    srv = _server(_handler(hits, 307, f"http://127.0.0.1:{other.server_port}/x"))
+    try:
+        c = MonitoringConfig(key="r", name="r", host="127.0.0.1", port=srv.server_port, scheme="http", api_token="T")
+        with pytest.raises(Exception, match="chuyển hướng"):
+            zabbix.call(c, "apiinfo.version", {})
+        assert other_hits == []
+    finally:
+        other.shutdown()
+        srv.shutdown()
+
+
+def test_client_refuses_other_path_and_method():
+    client = JsonClient(cfg(), "https://zbx.test:443", product="Zabbix", allow=lambda m, p: m == "POST" and p == "/api_jsonrpc.php", retries=False, proxy=False)
+    for m, p in (("POST", "/other.php"), ("PUT", "/api_jsonrpc.php"), ("DELETE", "/api_jsonrpc.php")):
+        with pytest.raises(Exception, match="Chặn"):
+            client.request(m, p, body={})
+
+
+def test_old_version_sends_no_token(monkeypatch):
+    f = Fake(monkeypatch, "5.0.1", [])
+    with pytest.raises(MonitoringError):
+        zabbix.collect(cfg())
+    assert len(f.sent) == 1 and f.sent[0][1]["method"] == "apiinfo.version" and "SECRET-TOKEN" not in json.dumps(f.sent)
+
+
+def test_62_uses_auth_field_and_hostgroups(monkeypatch):
+    f = Fake(monkeypatch, "6.2.0", fx("zabbix_hosts_70.json"))
+    zabbix.collect(cfg())
+    hdr, body = f.sent[-1]
+    assert body["auth"] == "SECRET-TOKEN" and "authorization" not in hdr and "selectHostGroups" in body["params"]
+
+
+def test_empty_detail_batches_is_error(monkeypatch):
+    f = Fake(monkeypatch, "7.0.0", fx("zabbix_hosts_70.json"))
+    monkeypatch.setattr(f, "_open", lambda req: ({"jsonrpc": "2.0", "result": "7.0.0"}, {}) if json.loads(req.data)["method"] == "apiinfo.version"
+                        else ({"result": [{"hostid": "1"}] if json.loads(req.data)["params"].get("output") == ["hostid"] else []}, {}))
+    with pytest.raises(MonitoringError, match="chi tiết"):
+        zabbix.collect(cfg())
+
+
+def test_odd_data_skipped_or_rejected(monkeypatch):
+    good = fx("zabbix_hosts_70.json")[0]
+    f = Fake(monkeypatch, "7.0.0", [good, "str", None, 5, {"host": "no-id"}, {**good, "hostid": "77", "interfaces": ["x", None]}])
+    monkeypatch.setattr(f, "_open", lambda req: ({"result": "7.0.0"}, {}) if json.loads(req.data)["method"] == "apiinfo.version" else
+                        ({"result": f.hosts if json.loads(req.data)["params"].get("output") != ["hostid"] else [{"hostid": h["hostid"]} for h in f.hosts if isinstance(h, dict) and "hostid" in h]}, {}))
+    assert {h["hostid"] for h in zabbix.collect(cfg())["hosts"]} == {good["hostid"], "77"}
+    for bad in ({"a": 1}, "oops", 5):
+        f2 = Fake(monkeypatch, "7.0.0", [])
+        monkeypatch.setattr(f2, "_open", lambda req, bad=bad: ({"result": "7.0.0"}, {}) if json.loads(req.data)["method"] == "apiinfo.version" else ({"result": bad}, {}))
+        with pytest.raises(MonitoringError, match="không đúng dạng"):
+            zabbix.collect(cfg())
+
+
+def test_token_whitespace_and_control_chars(monkeypatch):
+    f = Fake(monkeypatch, "7.0.0", fx("zabbix_hosts_70.json"))
+    zabbix.collect(MonitoringConfig(key="t", name="t", host="zbx.test", api_token="  TOK\n "))
+    assert f.sent[-1][0]["authorization"] == "Bearer TOK"
+    f.sent.clear()
+    with pytest.raises(MonitoringError, match="điều khiển"):
+        zabbix.call(MonitoringConfig(key="t", name="t", host="zbx.test", api_token="TO\nK"), "apiinfo.version", {})
+    assert f.sent == []
+
+
+def test_demo_vip_and_serial(monkeypatch):
+    vms = [{"vm": f"vm-{i:02d}", "ipAddress": f"10.1.0.{i + 2}"} for i in range(20)]
+    monkeypatch.setattr(demo_generator, "_demo_vms", lambda: vms)
+    hosts = demo_generator.collect(MonitoringConfig(key="d", name="d", host="d", demo=True))["hosts"]
+    monitored = {h["interfaces"][0]["ip"] for h in hosts if h["host"] != "vip-demo"}
+    vip_ip = [h for h in hosts if h["host"] == "vip-demo"][0]["interfaces"][0]["ip"]
+    assert vip_ip == "10.1.0.9" and vip_ip not in monitored          # VM index 7 is the unmonitored one
+    assert sum(bool(h["serial"] and h["mac"]) for h in hosts) == 1
