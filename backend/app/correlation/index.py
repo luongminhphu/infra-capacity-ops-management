@@ -55,7 +55,8 @@ class Ctx:
     aliases: Dict[str, str] = field(default_factory=dict)
     platform: Dict[str, str] = field(default_factory=dict)         # vCenter key → vmware | proxmox | nutanix
     endpoints: List[Any] = field(default_factory=list)              # Sophos (E7)
-    endpoint_ci: Dict[str, int] = field(default_factory=dict)       # endpoint id → VM CI (cmdb builder attrs.sophos)
+    endpoint_ci: Dict[str, int] = field(default_factory=dict)       # endpoint id → VM CI (ep_vm_match, matched / pinned)
+    ep_match: Dict[str, Any] = field(default_factory=dict)          # endpoint id → ep_vm_match row (every state)
     serials: List[Dict[str, Any]] = field(default_factory=list)     # filled by build (serial_rows)
     junk: List[Dict[str, Any]] = field(default_factory=list)        # devices reporting a placeholder serial (S08)
     bindings: List[Any] = field(default_factory=list)               # ip_binding rows after build (open + last 13 months)
@@ -106,8 +107,9 @@ def load(db: Session, now: Optional[dt.datetime] = None) -> Ctx:
         c.ci_by[(typ, key)] = cid
         if typ == "vm":
             c.vm_name_ci.setdefault((a.get("vcenterKey") or "", (name or "").lower()), cid)
-            if (a.get("sophos") or {}).get("endpointId"):
-                c.endpoint_ci[a["sophos"]["endpointId"]] = cid
+    from ..endpoint.models import EpVmMatch
+    c.ep_match = {m.endpoint_id: m for m in db.query(EpVmMatch)}
+    c.endpoint_ci = {ep: m.ci_id for ep, m in c.ep_match.items() if m.state in ("matched", "pinned") and m.ci_id in c.cis}
     for cid, kind, value in db.query(CiKey.ci_id, CiKey.kind, CiKey.value_norm).filter(CiKey.kind.in_(("serial", "instance_uuid"))):
         ci = c.cis.get(cid)
         if ci is None:
@@ -269,6 +271,11 @@ def _write_serials(db: Session, c: Ctx, rows: List[Dict[str, Any]]) -> Dict[str,
 
 
 # ---------------------------------------------------------------- IP bindings
+def vm_ci_of(c: Ctx, n) -> Optional[int]:
+    """VM CI of a net_iface row (instanceUuid, else vCenter + name)."""
+    return c.uuid_ci.get(n.owner_ref.lower()) or c.vm_name_ci.get((n.source_key, (n.owner_name or "").lower()))
+
+
 def ip_rows(c: Ctx) -> List[Dict[str, Any]]:
     """Every IP held now: {ip, role, source (family), source_key, ref, ci_id, label}. Pure on the Ctx."""
     out: List[Dict[str, Any]] = []
@@ -277,7 +284,7 @@ def ip_rows(c: Ctx) -> List[Dict[str, Any]]:
             continue
         family = "endpoint" if n.source_kind == "sophos" else "virtualization"
         if n.owner_kind == "vm":
-            ci = c.uuid_ci.get(n.owner_ref.lower()) or c.vm_name_ci.get((n.source_key, (n.owner_name or "").lower()))
+            ci = vm_ci_of(c, n)
         elif n.owner_kind == "host":
             ci = c.ci_by.get(("hypervisor_host", vc_key(n.source_key, n.owner_ref)))
         else:

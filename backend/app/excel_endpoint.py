@@ -4,8 +4,10 @@ from typing import Any, Dict
 from openpyxl import Workbook
 
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
+from .report_endpoint import BY, STATE, match_text
 from .shared.levels import LEVEL_TEXT
 
+CONF = {"high": "Cao", "medium": "Vừa", "low": "Thấp"}
 HEALTH = {"good": "Tốt", "suspicious": "Đáng ngờ", "bad": "Xấu", "unknown": "Chưa rõ"}
 
 
@@ -15,12 +17,21 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     ws = wb.active
     ws.title = "Agent"
     row = _sheet_title(ws, "Bảo vệ endpoint — agent Sophos",
-                       f"{k['endpoints']} agent · {k['vmsMissing']} VM thiếu agent · {k['unhealthy']} không khoẻ", 9)
-    _write_rows(ws, row, ["Endpoint", "VM", "IP", "HĐH", "Sức khoẻ", "Tamper protection", "Phiên bản agent", "Liên lạc cuối", "Nguồn"],
+                       f"{k['endpoints']} agent · {k['vmsMissing']} VM thiếu agent · {k['unhealthy']} không khoẻ", 10)
+    _write_rows(ws, row, ["Endpoint", "VM", "IP", "HĐH", "Sức khoẻ", "Tamper protection", "Phiên bản agent", "Liên lạc cuối", "Nguồn", "Ghép VM"],
                 [[e["hostname"], (e["vm"] or {}).get("name"), (e["vm"] or {}).get("ip"), e["os"], HEALTH.get(e["health"], e["health"]),
-                  "Tắt" if e["tamper"] is False else "Bật" if e["tamper"] else "", e["agentVersion"], e["lastSeenAt"], e["sourceKey"]]
+                  "Tắt" if e["tamper"] is False else "Bật" if e["tamper"] else "", e["agentVersion"], e["lastSeenAt"], e["sourceKey"], match_text(e["match"])]
                  for e in d["endpoints"]])
-    _widths(ws, {"A": 26, "B": 26, "C": 16, "D": 28, "E": 11, "F": 12, "G": 14, "H": 20, "I": 12})
+    _widths(ws, {"A": 26, "B": 26, "C": 16, "D": 28, "E": 11, "F": 12, "G": 14, "H": 20, "I": 12, "J": 40})
+    wx = wb.create_sheet("Đối soát agent ↔ VM")
+    rx = _sheet_title(wx, "Đối soát agent Sophos ↔ VM", "Cách ghép, độ tin cậy và ứng viên; ghép tay thắng ghép tự động", 9)
+    _write_rows(wx, rx, ["Endpoint", "Loại", "Trạng thái ghép", "VM", "IP VM", "Cách ghép", "Độ tin cậy", "Ứng viên", "Lý do"],
+                [[e["hostname"] or e["endpointId"], e["type"], STATE.get(m["state"], m["state"]), (e["vm"] or {}).get("name"), (e["vm"] or {}).get("ip"),
+                  " · ".join(BY.get(x, x) for x in m["matchedBy"]), CONF.get(m["confidence"], m["confidence"]),
+                  "; ".join(f"{c['name']} ({c.get('ip') or '—'}) · {c['score']}" for c in m["candidates"]),
+                  f"ghép tay bởi {m['pinnedBy']}" if m["state"] == "pinned" and m.get("pinnedBy") else m["reason"]]
+                 for e in d["endpoints"] for m in (e["match"],)])
+    _widths(wx, {"A": 26, "B": 12, "C": 16, "D": 26, "E": 16, "F": 18, "G": 12, "H": 60, "I": 40})
     wm = wb.create_sheet("VM chưa có agent")
     r2 = _sheet_title(wm, "VM máy chủ chưa có agent Sophos", "Quy tắc P01 — mức VƯỢT NGƯỠNG khi VM thuộc hệ thống mức 1–2", 4)
     _write_rows(wm, r2, ["Mã đối soát", "Mức", "VM", "IP"],

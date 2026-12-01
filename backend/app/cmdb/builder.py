@@ -48,6 +48,7 @@ class Graph:
         self.cis: Dict[Identity, Dict[str, Any]] = {}
         self.keys: Dict[Identity, Set[Tuple[str, str]]] = defaultdict(set)
         self.links: Dict[Tuple[Identity, Identity, str], Dict[str, Any]] = {}
+        self.ep_match: Optional[Dict[Tuple[str, str], Dict[str, Any]]] = None   # endpoint → VM result (None = not computed)
 
     def ci(self, type_: str, source_kind: str, source_key: str, name: str, attrs: Optional[Dict[str, Any]] = None) -> Identity:
         ident = (type_, source_kind, str(source_key)[:255])
@@ -289,50 +290,75 @@ def _hardware(db: Session, g: Graph, now: dt.datetime, days: int) -> None:
                     g.link(cands[0], ident, "runs_on", "hardware", "weak", {"matchedBy": "hostname"})
 
 
-def _endpoint(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tuple[str, str], Identity]) -> None:
-    """Sophos Central endpoints (đợt E7) → attrs.sophos on the VM they protect: by MAC (strong), else host name, else IP —
-    only when exactly one VM matches. No CI of their own: an endpoint without a VM is finding P05."""
+def _endpoint(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tuple[str, str], Identity],
+              now: Optional[dt.datetime] = None) -> None:
+    """Sophos Central endpoints (đợt E7) → endpoint/match.py scores them against the VMs. The result stays on `g.ep_match`
+    (written to ep_vm_match by build_all); attrs.sophos on the VM CI keeps the newest agent of each matched VM (VM card)."""
+    from ..config import noise_networks
     from ..correlation.models import NetIface
-    from ..endpoint.models import EpEndpoint
+    from ..endpoint import match as ep_match
+    from ..endpoint.models import EpEndpoint, EpVmPin
+    from ..endpoint.service import is_stale
+    from ..ipam.models import IpamHost
     keys = [c.key for c in get_settings().endpoint()]
     if not keys or not vm_ci:
         return
-    by_uuid = {str(v.get("instanceUuid") or "").lower(): vm_ci.get((v.get("vcenterKey") or "", v["vm"])) for v in vms}
-    by_mac: Dict[str, Set[Identity]] = defaultdict(set)
-    by_ip: Dict[str, Set[Identity]] = defaultdict(set)
-    ep_net: Dict[str, List[Tuple[Optional[str], Optional[str]]]] = defaultdict(list)
-    for kind, src, ref, ip, mac in db.query(NetIface.source_kind, NetIface.source_key, NetIface.owner_ref, NetIface.ip, NetIface.mac):
-        if kind == "sophos":
-            ep_net[ref].append((ip, mac))
-            continue
-        ident = by_uuid.get(str(ref).lower())
-        if ident is None:
-            continue
-        if mac:
-            by_mac[mac].add(ident)
-        if ip:
-            by_ip[ip].add(ident)
-    by_name: Dict[str, Set[Identity]] = defaultdict(set)
+    now = now or utcnow()
+    vm_in: Dict[Identity, Dict[str, Any]] = {}
+    by_ref: Dict[Tuple[str, str], Dict[str, Any]] = {}      # (source key, instanceUuid | name) of net_iface → VM input
     for v in vms:
         ident = vm_ci.get((v.get("vcenterKey") or "", v["vm"]))
-        for n in (v["vm"], v.get("guestHostname")):
-            if n and not norm_ip(n):
-                by_name[short_name(n)].add(ident)
-        if norm_ip(v.get("ipAddress")):
-            by_ip[norm_ip(v["ipAddress"])].add(ident)
+        if ident is None:
+            continue
+        vm_in[ident] = {"ciKey": ident, "vcenterKey": v.get("vcenterKey") or "", "name": v["vm"], "guestHostname": v.get("guestHostname"),
+                        "powered": bool(v.get("isPoweredOn")), "template": bool(v.get("isTemplate")),
+                        "ips": [v.get("ipAddress")], "macs": []}
+        by_ref[(v.get("vcenterKey") or "", str(v.get("instanceUuid") or v["vm"]).lower())] = vm_in[ident]
+    ep_net: Dict[Tuple[str, str], Dict[str, List[Any]]] = defaultdict(lambda: {"ips": [], "macs": []})
+    for kind, src, ref, ip, mac in db.query(NetIface.source_kind, NetIface.source_key, NetIface.owner_ref, NetIface.ip, NetIface.mac):
+        tgt = ep_net[(src, ref)] if kind == "sophos" else by_ref.get((src, str(ref).lower()))
+        if tgt is not None:
+            tgt["ips"].append(ip)
+            tgt["macs"].append(mac)
+    eps, last_seen = [], {}
     for e in db.query(EpEndpoint).filter(EpEndpoint.source_key.in_(keys)):
-        net = ep_net.get(e.endpoint_id, [])
-        hit, how = None, None
-        for cands, label in (({i for _ip, m in net if m for i in by_mac.get(m, ())}, "mac"),
-                             (by_name.get(short_name(e.hostname), set()) if e.hostname else set(), "hostname"),
-                             ({i for ip, _m in net if ip for i in by_ip.get(ip, ())}, "ip")):
-            if len(cands) == 1:
-                hit, how = next(iter(cands)), label
-                break
-        if hit is not None and hit in g.cis:
-            g.cis[hit]["attrs"]["sophos"] = {"source": e.source_key, "endpointId": e.endpoint_id, "health": e.health,
-                                             "tamper": e.tamper_protection, "matchedBy": how,
-                                             "lastSeen": e.last_seen_at.isoformat() if e.last_seen_at else None}
+        n = ep_net.get((e.source_key, e.endpoint_id), {})
+        eps.append({"sourceKey": e.source_key, "endpointId": e.endpoint_id, "hostname": e.hostname, "type": e.type,
+                    "stale": is_stale(e.last_seen_at, now), "ips": n.get("ips", []), "macs": n.get("macs", [])})
+        last_seen[(e.source_key, e.endpoint_id)] = e
+    ipam = {h.ip: h.hostname for h in db.query(IpamHost.ip, IpamHost.hostname).filter(IpamHost.hostname.isnot(None))}
+    pins = {(p.source_key, p.endpoint_id): vm_ci.get((p.vcenter_key or "", p.vm_name))
+            for p in db.query(EpVmPin).filter(EpVmPin.source_key.in_(keys))}
+    g.ep_match = ep_match.match(eps, list(vm_in.values()), ipam, pins, noise_networks())
+    best: Dict[Identity, Tuple[Tuple[str, str, str], Dict[str, Any]]] = {}
+    for key, r in g.ep_match.items():
+        e = last_seen[key]
+        if r["ciKey"] is None:
+            continue
+        rank = (e.last_seen_at.isoformat() if e.last_seen_at else "", e.source_key, e.endpoint_id)
+        if r["ciKey"] not in best or rank > best[r["ciKey"]][0]:     # newest contact; ties by key → deterministic
+            best[r["ciKey"]] = (rank, {"source": e.source_key, "endpointId": e.endpoint_id, "health": e.health,
+                                       "tamper": e.tamper_protection, "matchedBy": r["matchedBy"], "confidence": r["confidence"],
+                                       "score": r["score"], "lastSeen": rank[0] or None})
+    for ident, (_rank, sophos) in best.items():
+        if ident in g.cis:
+            g.cis[ident]["attrs"]["sophos"] = sophos
+
+
+def _store_matches(db: Session, g: Graph, ids: Dict[Identity, int], now: dt.datetime) -> None:
+    """Replace ep_vm_match of the configured Sophos sources (same transaction as the CI upsert)."""
+    from ..endpoint.models import EpVmMatch
+    if g.ep_match is None:
+        return
+    rows = []
+    for (src, ep), r in g.ep_match.items():
+        cands = [{"ciId": ids.get(c["ciKey"]), "name": c["name"], "vcenterKey": c["vcenterKey"], "score": c["score"], "signals": c["signals"]}
+                 for c in r["candidates"]]
+        rows.append({"source_key": src, "endpoint_id": ep, "ci_id": ids.get(r["ciKey"]), "state": r["state"],
+                     "matched_by": ",".join(r["matchedBy"])[:64] or None, "confidence": r["confidence"], "score": r["score"],
+                     "reason": (r["reason"] or "")[:255], "candidates": json.dumps(cands, ensure_ascii=False), "computed_at": now})
+    db.query(EpVmMatch).filter(EpVmMatch.source_key.in_([c.key for c in get_settings().endpoint()])).delete(synchronize_session=False)
+    db.bulk_insert_mappings(EpVmMatch, rows)
 
 
 def _dc_assets(db: Session, g: Graph) -> None:
@@ -389,7 +415,7 @@ def collect(db: Session, now: dt.datetime, retire_days: int) -> Graph:
     ds_by_name = _datastores(db, g, vcs)
     vms, host_ci, vm_ci = _inventory(db, g, vcs, ds_by_name)
     _backup(db, g, now, vms, vm_ci)
-    _endpoint(db, g, vms, vm_ci)
+    _endpoint(db, g, vms, vm_ci, now)
     _hardware(db, g, now, retire_days)
     _dc_assets(db, g)
     _opex(db, g, host_ci)
@@ -404,6 +430,7 @@ def build_all(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
         days = max(1, int(get_settings().cmdb_retire_days))
         g = collect(db, now, days)
         ids, ci_n = registry.upsert_cis(db, g.cis, now)
+        _store_matches(db, g, ids, now)
         db.commit()
         key_n = registry.set_keys(db, {ids[i]: k for i, k in g.keys.items() if i in ids} |
                                   {cid: set() for i, cid in ids.items() if i not in g.keys})

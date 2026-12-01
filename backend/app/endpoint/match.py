@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import ipaddress
-from collections import Counter
+from collections import Counter, defaultdict
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from ..shared.identity import is_noise_ip, is_noise_mac, norm_fqdn, norm_ip, norm_mac, short_name
@@ -55,6 +55,14 @@ def match(endpoints: List[Dict[str, Any]], vms: List[Dict[str, Any]], ipam: Opti
     ep_mac = Counter(m for e in pe for m in e["_macs"])
     ep_ip = Counter(i for e in pe for i in e["_ips"])
     by_ci = {v["ciKey"]: v for v in pv}
+    by_mac, by_name, by_fqdn = defaultdict(list), defaultdict(list), defaultdict(list)    # only VMs that share a MAC / name are scored
+    for n, v in enumerate(pv):
+        for m in v["_macs"]:
+            by_mac[m].append(n)
+        for nm in v["_names"]:
+            by_name[nm].append(n)
+        if v["_fqdn"]:
+            by_fqdn[v["_fqdn"]].append(n)
     out: Dict[Tuple[str, str], Dict[str, Any]] = {}
 
     for e in pe:
@@ -74,7 +82,10 @@ def match(endpoints: List[Dict[str, Any]], vms: List[Dict[str, Any]], ipam: Opti
         host = norm_fqdn(e.get("hostname"))
         eshort = short_name(host) if _is_name(host) else ""
         cands = []
-        for v in pv:
+        near = {n for m in emacs for n in by_mac[m]}
+        if eshort:
+            near |= set(by_name[eshort]) | set(by_fqdn[host])
+        for v in (pv[n] for n in sorted(near)):
             sig, score, fqdn = [], 0, False
             if emacs & v["_macs"]:
                 sig.append("mac"); score += MAC_SCORE

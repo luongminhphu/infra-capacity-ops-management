@@ -1,15 +1,16 @@
 """Sức khoẻ hạ tầng → Bảo vệ endpoint (đợt E7): one source of numbers for the page, PDF, Excel, inbox and ISO A.8.7."""
 import datetime as dt
-from ..cmdb.query import parse_attrs
-from typing import Any, Dict, List, Optional
+import json
+from typing import Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from ..cmdb.query import parse_attrs
 from ..config import get_settings
 from ..correlation.models import NetIface
 from ..timeutil import to_iso_utc
-from .models import EpAlert, EpEndpoint, EpSourceState
+from .models import EpAlert, EpEndpoint, EpSourceState, EpVmMatch, EpVmPin
 
 HEALTH_LEVEL = {"bad": "bad", "suspicious": "warn", "good": "ok", "unknown": "warn"}
 SEV_LEVEL = {"high": "crit", "medium": "bad", "low": "warn"}
@@ -21,20 +22,43 @@ def is_stale(last_seen_at: Optional[dt.datetime], now: dt.datetime) -> bool:
     return bool(last_seen_at and last_seen_at < now - dt.timedelta(days=STALE_DAYS))
 
 
-def _vm_cis(db: Session) -> Dict[str, Dict[str, Any]]:
-    """endpoint id → {id, key, name, vcenterKey, ip} of the VM the CI build matched it to (attrs.sophos); IP from vm_ip
-    like every VM list (CLAUDE.md rule 9)."""
-    from .. import vm_ip
+PENDING = {"state": "pending", "reason": "Chờ lần dựng sổ CI kế tiếp", "matchedBy": [], "confidence": None, "candidates": [],
+           "pinnedBy": None, "vm": None}
+MATCH_STATES = ("matched", "pinned", "ambiguous", "none", "workstation", "pending")
+
+
+def _matches(db: Session, keys: List[str], pins: Dict[Tuple[str, str], EpVmPin]) -> Dict[Tuple[str, str], Dict[str, Any]]:
+    """(source, endpoint id) → {state, reason, matchedBy, confidence, candidates, pinnedBy, vm} from ep_vm_match (the CI build's
+    result). A pin shows at once, before the next build; a pin removed since the build shows as pending. `vm` = {id, key,
+    name, vcenterKey} of the matched / pinned VM CI, IP attached by the caller."""
     from ..cmdb.models import Ci
-    out = {}
-    for cid, key, name, attrs in db.query(Ci.id, Ci.source_key, Ci.name, Ci.attrs).filter(
-            Ci.type == "vm", Ci.status == "active", Ci.attrs.like('%"sophos"%')):
-        a = parse_attrs(attrs)
-        s = a.get("sophos") or {}
-        if s.get("endpointId"):
-            out[s["endpointId"]] = {"id": cid, "key": key, "name": name, "vcenterKey": a.get("vcenterKey") or "",
-                                    "matchedBy": s.get("matchedBy")}
-    vm_ip.attach(db, list(out.values()), vm_key="name")
+    rows = {(r.source_key, r.endpoint_id): r for r in db.query(EpVmMatch).filter(EpVmMatch.source_key.in_(keys))}
+    ids = {r.ci_id for r in rows.values() if r.ci_id and r.state in ("matched", "pinned")}
+    names = {p.vm_name for p in pins.values()}
+    info: Dict[int, Dict[str, Any]] = {}
+    pin_vm: Dict[Tuple[str, str], int] = {}
+    if ids or names:
+        for cid, key, name, attrs in db.query(Ci.id, Ci.source_key, Ci.name, Ci.attrs).filter(
+                Ci.type == "vm", Ci.status == "active", or_(Ci.id.in_(ids), Ci.name.in_(names))):
+            vc = parse_attrs(attrs).get("vcenterKey") or ""
+            info[cid] = {"id": cid, "key": key, "name": name, "vcenterKey": vc}
+            pin_vm[(vc, name)] = cid
+    out: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    for k in rows.keys() | pins.keys():
+        r, p = rows.get(k), pins.get(k)
+        m = {**PENDING, "candidates": json.loads(r.candidates) if r else []}
+        if p:
+            vm = info.get(pin_vm.get((p.vcenter_key or "", p.vm_name)))
+            if vm:
+                m.update(state="pinned", reason="Ghép tay", matchedBy=["pin"], confidence="high", pinnedBy=p.created_by, vm=vm)
+            else:
+                m.update(state="none", reason="VM đã ghim không còn")
+        elif r and r.state != "pinned":
+            m.update(state=r.state, reason=r.reason or "", matchedBy=[x for x in (r.matched_by or "").split(",") if x],
+                     confidence=r.confidence, vm=info.get(r.ci_id) if r.state == "matched" else None)
+        elif r:
+            m["reason"] = "Đã bỏ ghim, chờ dựng lại"
+        out[k] = m
     return out
 
 
@@ -76,27 +100,34 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
     now = now or dt.datetime.utcnow()
     keys = [c.key for c in get_settings().endpoint()] or [""]
     states = db.query(EpSourceState).filter(EpSourceState.source_key.in_(keys)).all()
-    vm_of = _vm_cis(db)
+    pins = {(p.source_key, p.endpoint_id): p for p in db.query(EpVmPin).filter(EpVmPin.source_key.in_(keys))}
+    matches = _matches(db, keys, pins)
     scope = scope_ci_ids(db, osc)
 
     def shown(vm) -> bool:                         # owner filter: only endpoints of a VM in scope
         return scope is None or (vm is not None and vm["id"] in scope)
-    rows = []
-    for e in db.query(EpEndpoint).filter(EpEndpoint.source_key.in_(keys)).order_by(EpEndpoint.hostname):
-        vm = vm_of.get(e.endpoint_id)
+    rows, seen_vm = [], set()
+    for e in db.query(EpEndpoint).filter(EpEndpoint.source_key.in_(keys)).order_by(EpEndpoint.hostname, EpEndpoint.endpoint_id):
+        m = matches.get((e.source_key, e.endpoint_id), PENDING)
+        vm = m["vm"]
         if not shown(vm):
             continue
+        if vm and vm["id"] in seen_vm:
+            m = {**m, "reason": f"{m['reason']} · trùng agent trên cùng VM"}
+        elif vm:
+            seen_vm.add(vm["id"])
         stale = is_stale(e.last_seen_at, now)
         level = HEALTH_LEVEL.get(e.health, "warn")
         if e.tamper_protection is False or stale:
             level = "bad" if level == "ok" else level
         rows.append({"endpointId": e.endpoint_id, "hostname": e.hostname, "type": e.type, "os": e.os_name, "health": e.health,
                      "level": level, "tamper": e.tamper_protection, "agentVersion": e.agent_version,
-                     "lastSeenAt": to_iso_utc(e.last_seen_at), "stale": stale, "vm": vm, "sourceKey": e.source_key})
+                     "lastSeenAt": to_iso_utc(e.last_seen_at), "stale": stale, "vm": vm, "sourceKey": e.source_key,
+                     "match": {k: m[k] for k in ("state", "reason", "matchedBy", "confidence", "candidates", "pinnedBy")}})
     since = now - dt.timedelta(days=30)
     alerts = []
     for a in db.query(EpAlert).filter(EpAlert.source_key.in_(keys), EpAlert.raised_at >= since).order_by(EpAlert.raised_at.desc()).limit(500):
-        vm = vm_of.get(a.endpoint_id or "")
+        vm = matches.get((a.source_key, a.endpoint_id or ""), PENDING)["vm"]
         if not shown(vm):
             continue
         alerts.append({"alertId": a.alert_id, "at": to_iso_utc(a.raised_at), "severity": a.severity, "level": SEV_LEVEL[a.severity],
@@ -105,18 +136,27 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
     cis = ci_brief(db, [f.ci_id for f in unprot])
     missing = [{"code": f.code, "level": f.level, "title": f.title, "vm": cis.get(f.ci_id)} for f in unprot
                if scope is None or f.ci_id in scope]
-    servers = len([r for r in rows if r["vm"]])
+    from .. import vm_ip
+    vm_ip.attach(db, [r["vm"] for r in rows if r["vm"]] + [c for r in rows for c in r["match"]["candidates"]], vm_key="name")
+    servers = len(seen_vm)
     kpi = {"endpoints": len(rows), "vmsProtected": servers, "vmsMissing": len(missing),
            "coveragePct": round(servers * 100 / (servers + len(missing)), 1) if servers + len(missing) else None,
            "unhealthy": sum(1 for r in rows if r["health"] in ("bad", "suspicious")),
            "tamperOff": sum(1 for r in rows if r["tamper"] is False), "stale": sum(1 for r in rows if r["stale"]),
            "alerts7d": sum(1 for a in alerts if a["at"] and a["at"] >= to_iso_utc(now - dt.timedelta(days=7))),
            "alertsHigh": sum(1 for a in alerts if a["severity"] == "high")}
-    open_p01 = len(unprot)
-    return {"configured": keys != [""], "kpi": kpi, "endpoints": rows, "alerts": alerts, "missing": missing,
-            "diagnostics": diagnostics(db, len({v["id"] for v in vm_of.values()}), open_p01, now),
+    have = {(e["sourceKey"], e["endpointId"]) for e in rows} if scope is None else None
+    orphans = [] if have is None else [
+        {"sourceKey": p.source_key, "endpointId": p.endpoint_id, "vcenterKey": p.vcenter_key, "vm": p.vm_name, "reason": p.reason,
+         "createdBy": p.created_by} for k, p in pins.items() if k not in have]
+    summary = {st: sum(1 for r in rows if r["match"]["state"] == st) for st in MATCH_STATES}
+    out = {"configured": keys != [""], "kpi": kpi, "endpoints": rows, "alerts": alerts, "missing": missing,
+           "matchSummary": summary, "pinsOrphan": orphans,
             "sources": [{"key": s.source_key, "name": s.name, "capturedAt": to_iso_utc(s.captured_at), "lastError": s.last_error,
                          "tenants": s.tenants} for s in states]}
+    if scope is None:                               # organisation-wide counts: not for an owner-filtered view
+        out["diagnostics"] = diagnostics(db, len({m["vm"]["id"] for m in matches.values() if m["vm"]}), len(unprot), now)
+    return out
 
 
 def inbox_items(db: Session, now: Optional[dt.datetime] = None) -> List[Dict[str, Any]]:
@@ -126,7 +166,7 @@ def inbox_items(db: Session, now: Optional[dt.datetime] = None) -> List[Dict[str
     keys = [c.key for c in get_settings().endpoint()]
     if not keys:
         return []
-    vm_of = _vm_cis(db)
+    matches = _matches(db, keys, {(p.source_key, p.endpoint_id): p for p in db.query(EpVmPin).filter(EpVmPin.source_key.in_(keys))})
     by_ep: Dict[str, List[EpAlert]] = {}
     for a in db.query(EpAlert).filter(EpAlert.source_key.in_(keys), EpAlert.raised_at >= now - dt.timedelta(days=7),
                                       EpAlert.severity.in_(("high", "medium"))).order_by(EpAlert.raised_at.desc()):
@@ -134,7 +174,7 @@ def inbox_items(db: Session, now: Optional[dt.datetime] = None) -> List[Dict[str
     out = []
     for ep, al in by_ep.items():
         worst = "crit" if any(a.severity == "high" for a in al) else "bad"
-        vm = vm_of.get(ep)
+        vm = matches.get((al[0].source_key, al[0].endpoint_id or ""), PENDING)["vm"]
         host = al[0].hostname or ep
         out.append(item("endpoint", worst, _key("ep", ep, worst, len(al)), f"{host}: {len(al)} cảnh báo Sophos trong 7 ngày",
                         al[0].description or "", page="infra-endpoint", query=f"q={host}", alert_key=_key("ep", ep),
