@@ -29,13 +29,15 @@ async function renderRenovationsPage() {
 function rnMain(p) {
   if (p.kind !== 'it') return [p.total, ''];
   const m = p.money || {};
-  const k = ['actual', 'awarded', 'estimate'].find(x => m[x] !== null && m[x] !== undefined);
+  const order = p.status === 'closed' ? ['actual', 'awarded', 'estimate'] : ['awarded', 'estimate'];   // part-paid actual only counts once closed
+  const k = order.find(x => m[x] !== null && m[x] !== undefined);
   return k ? [m[k], RN_KIND[k]] : [null, ''];
 }
 
 function rnRenderList() {
   const all = rnState.list || [];
   const shown = all.filter(p => rnState.kind === 'all' || p.kind === rnState.kind);
+  const wsCols = rnState.kind === 'renovation';      // workstream totals only make sense for office renovations
   const chips = [['all', 'Tất cả'], ['it', RN_TYPE.it], ['renovation', RN_TYPE.renovation]].map(([k, l]) =>
     `<label class="rn-chip"><input type="radio" name="rnKind" data-rn-kind value="${k}"${rnState.kind === k ? ' checked' : ''}>${l}</label>`).join('');
   const rows = shown.map(p => {
@@ -46,6 +48,7 @@ function rnRenderList() {
       <td class="wrap"><b>${esc(p.code)}</b><span class="muted-sub">${it ? '' : esc(p.floor) + ' · '}${esc(p.name)}${p.isHistorical ? ' · lịch sử' : ''}</span>
         ${sub.filter(Boolean).length ? `<span class="muted-sub">${esc(sub.filter(Boolean).join(' · '))}</span>` : ''}</td>
       <td>${esc(p.year)}</td><td>${spPill(...(RN_STATUS[p.status] || ['na', p.statusLabel]))}</td>
+      ${wsCols ? ['cabling', 'network', 'vc'].map(ws => `<td class="num">${rnMoney(p.workstreams[ws].total)}<span class="muted-sub">${p.workstreams[ws].kpi !== null ? esc(Number(p.workstreams[ws].kpi).toLocaleString('vi-VN')) + (ws === 'vc' ? ' / phòng' : ' / node') : ''}</span></td>`).join('') : ''}
       <td class="num"><b>${rnMoney(amt)}</b>${lab ? `<span class="muted-sub">${esc(lab)}</span>` : ''}</td></tr>`;
   }).join('');
   $('#spendMount').innerHTML = `
@@ -60,8 +63,8 @@ function rnRenderList() {
       <div class="rn-hist" role="radiogroup" aria-label="Lọc theo loại">${chips}</div>
       ${rnState.error ? `${uiError(rnState.error)}` : ''}
       <div class="table-scroll"><table class="data-table sp-table">
-        <thead><tr><th>Loại</th><th>Dự án</th><th>Năm</th><th>Trạng thái</th><th class="num">Tiền chính</th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="5" class="empty-note">Chưa có dự án.${spCan('admin') ? ' Với cải tạo, bấm “Nhập lịch sử” để nạp các tầng đã làm từ file so sánh (sheet Summarize).' : ''}</td></tr>`}</tbody>
+        <thead><tr><th>Loại</th><th>Dự án</th><th>Năm</th><th>Trạng thái</th>${wsCols ? '<th class="num">Cabling</th><th class="num">Network</th><th class="num">VC</th>' : ''}<th class="num">Tiền chính</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="${wsCols ? 8 : 5}" class="empty-note">Chưa có dự án.${spCan('admin') ? ' Với cải tạo, bấm “Nhập lịch sử” để nạp các tầng đã làm từ file so sánh (sheet Summarize).' : ''}</td></tr>`}</tbody>
       </table></div>
     </section>`;
   refreshIcons();
