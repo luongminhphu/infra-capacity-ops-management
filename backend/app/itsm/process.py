@@ -10,12 +10,13 @@ import datetime as dt
 import hashlib
 import json
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
-from .models import REQUEST_KINDS, STORED_FIELDS, ItsmLabelMap, ItsmRequest, ItsmRequestLine
+from ..shared.text import norm_text
+from .models import REQUEST_KINDS, STORED_FIELDS, ItsmLabelEvidence, ItsmLabelMap, ItsmRequest, ItsmRequestLine
 from .parse import CONFIDENCE_OK, parse_html
 from .sdp import kind_of
 
@@ -156,18 +157,54 @@ def reparse(db: Session) -> Dict[str, int]:
     return process(db, allow_ai=False, limit=100000)
 
 
+def reparse_labels(db: Session, label_norms: Set[str], ids: Optional[List[int]] = None) -> Dict[str, Any]:
+    """After labels were approved: read again only the requests no person decided whose unknown labels include one of them
+    (AI not called). Lines an AI suggested (raw.source = "ai") stay when the new reading is below CONFIDENCE_OK.
+    ids=None → {"ids": [...]} of the affected requests only; with ids → read them and return {"requests": n, "changed": n}."""
+    if ids is None:
+        rows = db.query(ItsmRequest.id, ItsmRequest.unknown_labels).filter(
+            ItsmRequest.reviewed_at.is_(None), ItsmRequest.unknown_labels.isnot(None), ItsmRequest.unknown_labels != "[]")
+        return {"ids": [i for i, u in rows if label_norms & {norm_text(x) for x in json.loads(u or "[]")}]}
+    by_template: Dict[str, Dict[str, str]] = {}
+    changed = 0
+    for rid in ids:
+        req = db.get(ItsmRequest, rid)
+        if req is None or req.reviewed_at is not None:
+            continue
+        lm = by_template.get(req.template or "")
+        if lm is None:
+            lm = by_template[req.template or ""] = labels(db, req.template)
+        before = req.parse_status
+        ai = any((json.loads(ln.raw or "{}")).get("source") == "ai"
+                 for ln in db.query(ItsmRequestLine.raw).filter(ItsmRequestLine.request_id == rid))
+        res = parse_html(req.description, lm)
+        if ai and not (res["lines"] and res["confidence"] >= CONFIDENCE_OK):
+            req.unknown_labels = json.dumps(res["unknownLabels"][:50], ensure_ascii=False)
+            continue
+        parse_one(db, req, lm, False)
+        changed += before != req.parse_status
+    db.commit()
+    return {"requests": len(ids), "changed": changed}
+
+
 def review(db: Session, req: ItsmRequest, user, action: str, lines: Optional[List[Dict[str, Any]]] = None,
            kind: Optional[str] = None) -> None:
     """approve (with the edited lines) / skip. The decision is final for this body."""
+    from . import learn
+    from .parse import grid
     if action == "approve":
         if lines is not None:
-            _set_lines(db, req, [clean_line(x) for x in lines][:200])
+            lines = [clean_line(x) for x in lines][:200]
+            _set_lines(db, req, lines)
+            lm = labels(db, req.template)            # what the reader says vs. what the person typed → label evidence
+            learn.store(db, req, grid(req.description, lm), lines, parse_html(req.description, lm)["lines"])
         if kind in REQUEST_KINDS:
             req.kind = kind
         req.parse_status = "parsed" if req.parse_status == "parsed" else "review"
         req.reviewed_hash = hashlib.sha256((req.description or "").encode("utf-8")).hexdigest()
     elif action == "skip":
         req.parse_status = "failed"
+        db.query(ItsmLabelEvidence).filter(ItsmLabelEvidence.request_id == req.id).delete(synchronize_session=False)
     req.reviewed_by, req.reviewed_at = (user.display_name or user.username)[:255], dt.datetime.utcnow()
 
 

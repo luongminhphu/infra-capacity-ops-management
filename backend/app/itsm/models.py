@@ -129,6 +129,48 @@ class ItsmLabelMap(Base):
     created_at = Column(DateTime, nullable=False, default=utcnow)
 
 
+PROPOSAL_STATUSES = ("pending", "approved", "rejected", "ignored")
+PROPOSAL_REASONS = ("learned", "similar", "value_type")
+
+
+class ItsmLabelEvidence(Base):
+    """What one reviewed request says about an unmapped column: this label held this field (agrees) or did not. Rewritten
+    per request on every review, so reviewing again never adds up (itsm/learn.py::evidence)."""
+    __tablename__ = "itsm_label_evidence"
+    __table_args__ = (UniqueConstraint("request_id", "label_norm", "field", "template", name="uq_itsm_label_evidence"),)
+
+    id = Column(Integer, primary_key=True)
+    request_id = Column(Integer, ForeignKey("itsm_request.id", ondelete="CASCADE"), nullable=False)
+    label_norm = Column(String(128), nullable=False, index=True)
+    field = Column(String(16), nullable=False)
+    template = Column(String(255), nullable=False, default="", server_default="")
+    agrees = Column(Boolean, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class ItsmLabelProposal(Base):
+    """A label an admin may approve (itsm/learn.py::refresh). Kept apart from itsm_label_map: a pod of the previous release
+    reads that table without looking at `status`, so a proposal must never sit there. Approve → a row of itsm_label_map."""
+    __tablename__ = "itsm_label_proposal"
+    __table_args__ = (UniqueConstraint("label_norm", "template", "field", name="uq_itsm_label_proposal"),
+                      CheckConstraint(_in("status", PROPOSAL_STATUSES), name="ck_itsm_label_proposal_status"),
+                      CheckConstraint(_in("reason", PROPOSAL_REASONS), name="ck_itsm_label_proposal_reason"))
+
+    id = Column(Integer, primary_key=True)
+    label_norm = Column(String(128), nullable=False)
+    label = Column(String(255), nullable=False)                     # the text as written in a request
+    template = Column(String(255), nullable=False, default="", server_default="")
+    field = Column(String(16), nullable=False)
+    status = Column(String(16), nullable=False, default="pending", server_default="pending")
+    reason = Column(String(16), nullable=False)
+    score = Column(Float, nullable=False, default=0)
+    requests = Column(Integer, nullable=False, default=0)
+    examples = Column(Text)                                         # JSON ≤ 3 [{requestId, reqId, values[≤ 3]}]
+    decided_by = Column(String(255))
+    decided_at = Column(DateTime)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
 class ItsmRequestCi(Base):
     """A request line ↔ the VM it created / changed / removed (G7c). strong = full name or FQDN (+ created within the request
     window for a new VM); weak = short name only — never used for owner assignment."""
@@ -179,6 +221,7 @@ from ..shared.stored_text import json_column as _json  # noqa: E402
 
 _json(ItsmRequest.udf, dict, "Trường bổ sung của yêu cầu SDP")
 _json(ItsmRequest.unknown_labels, list, "Nhãn tiêu đề chưa ánh xạ")
+_json(ItsmLabelProposal.examples, list, "Ví dụ của nhãn đề xuất")
 _json(ItsmRequestLine.raw, dict, "Ô gốc của dòng yêu cầu")
 _json(ItsmYearPlan.projects, list, "Dự án năm sau", nullable=False)
 _json(ItsmYearPlan.params, dict, "Tham số kế hoạch năm sau", nullable=False)
