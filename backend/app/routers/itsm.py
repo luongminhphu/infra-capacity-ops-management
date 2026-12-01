@@ -27,7 +27,9 @@ from ..timeutil import to_iso_utc as _iso
 router = APIRouter(prefix="/api/itsm", tags=["itsm"])
 STATUS_LABELS = {"parsed": "Đọc tự động", "review": "Chờ duyệt", "failed": "Bỏ qua", None: "Chưa đọc"}
 FIELD_LABELS = {"vm_name": "Tên VM", "env": "Môi trường", "os": "Hệ điều hành", "vcpu": "vCPU", "ram_gb": "RAM (GB)",
-                "disk_gb": "Disk (GB)", "qty": "Số lượng", "project": "Dự án", "ignore": "Bỏ qua cột này",
+                "disk_gb": "Disk (GB)", "qty": "Số lượng", "project": "Dự án", "ip": "IP", "subnet": "Subnet",
+                "backup_policy": "Backup", "monitoring": "Monitoring", "note": "Mô tả",
+                "disk_os_gb": "Disk OS (GB)", "disk_extra": "Disk phụ (GB)", "ignore": "Bỏ qua cột này",
                 "vcpu_before": "vCPU as-is", "ram_gb_before": "RAM as-is (GB)", "disk_gb_before": "Disk as-is (GB)"}
 LABEL_FIELDS = {k: v for k, v in FIELD_LABELS.items() if k not in BEFORE_FIELDS}
 _DROP_TAGS = re.compile(r"<\s*/?\s*(img|link|meta|base|form|input|button|svg|video|audio|source|object|embed|iframe)\b[^>]*>", re.I)
@@ -111,7 +113,7 @@ def request_detail(rid: int, user: User = Depends(get_current_user), db: Session
             "labelFields": [{"key": k, "label": v} for k, v in LABEL_FIELDS.items()]}
 
 
-REVIEW_ORDER = ("vm_name", "vcpu", "ram_gb", "disk_gb", "qty", "env", "os", "project")     # sizes first: what is checked
+REVIEW_ORDER = ("vm_name", "vcpu", "ram_gb", "disk_gb", "qty", "env", "os", "project", "ip", "subnet", "backup_policy", "monitoring", "note")     # sizes first: what is checked
 
 
 def _fields(kind: str) -> List[str]:

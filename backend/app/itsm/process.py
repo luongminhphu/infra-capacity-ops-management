@@ -27,16 +27,19 @@ AI_SCHEMA = {
         "kind": {"type": "string", "enum": list(REQUEST_KINDS)},
         "lines": {"type": "array", "items": {"type": "object", "properties": {
             "vmName": {"type": "string"}, "env": {"type": "string"}, "os": {"type": "string"}, "project": {"type": "string"},
+            "ip": {"type": "string"}, "subnet": {"type": "string"}, "backupPolicy": {"type": "string"},
+            "monitoring": {"type": "string"}, "note": {"type": "string"},
             "vcpu": {"type": "number"}, "ramGB": {"type": "number"}, "diskGB": {"type": "number"}, "qty": {"type": "integer"},
             "vcpuBefore": {"type": "number"}, "ramGBBefore": {"type": "number"}, "diskGBBefore": {"type": "number"}},
-            "required": ["vmName", "env", "os", "project", "vcpu", "ramGB", "diskGB", "qty", "vcpuBefore", "ramGBBefore",
+            "required": ["vmName", "env", "os", "project", "ip", "subnet", "backupPolicy", "monitoring", "note", "vcpu", "ramGB", "diskGB", "qty", "vcpuBefore", "ramGBBefore",
                          "diskGBBefore"], "additionalProperties": False}},
         "notes": {"type": "string"}},
     "required": ["kind", "lines", "notes"],
     "additionalProperties": False,
 }
 AI_SYSTEM = """Bạn đọc một yêu cầu ServiceDesk về máy ảo (tạo mới / tăng tài nguyên / thu hồi) và chép tài nguyên thành dòng.
-- Mỗi VM một dòng: vmName (tên / hostname nếu có, rỗng nếu không), env (PROD / UAT / DEV… hoặc rỗng), os, project,
+- Mỗi VM một dòng: vmName (tên / hostname nếu có, rỗng nếu không), env (PROD / UAT / DEV… hoặc rỗng), os, project, ip, subnet,
+  backupPolicy, monitoring, note (mô tả),
   vcpu, ramGB, diskGB (đổi sang GB: 1 TB = 1024 GB), qty (số máy giống nhau, mặc định 1). Không rõ thì để 0 hoặc chuỗi rỗng.
 - Yêu cầu nâng cấp / tinh chỉnh (VM reconfiguration) có cấu hình As-is (hiện tại) và To-be (mới): vcpu / ramGB / diskGB là To-be,
   vcpuBefore / ramGBBefore / diskGBBefore là As-is. Loại khác: các trường Before để 0.
@@ -72,6 +75,10 @@ def _ai(db: Session, req: ItsmRequest, text: str) -> Optional[Dict[str, Any]]:
             num = lambda k: float(x.get(k) or 0) if float(x.get(k) or 0) > 0 else None      # noqa: E731
             out.append({"vm_name": str(x.get("vmName") or "").strip()[:255] or None, "env": str(x.get("env") or "").strip()[:64] or None,
                         "os": str(x.get("os") or "").strip()[:128] or None, "project": str(x.get("project") or "").strip()[:255] or None,
+                        "ip": str(x.get("ip") or "").strip()[:255] or None, "subnet": str(x.get("subnet") or "").strip()[:255] or None,
+                        "backup_policy": str(x.get("backupPolicy") or "").strip()[:255] or None,
+                        "monitoring": str(x.get("monitoring") or "").strip()[:255] or None,
+                        "note": str(x.get("note") or "").strip()[:1000] or None,
                         "vcpu": num("vcpu"), "ram_gb": num("ramGB"), "disk_gb": num("diskGB"), "qty": max(1, int(x.get("qty") or 1)),
                         "vcpu_before": num("vcpuBefore"), "ram_gb_before": num("ramGBBefore"), "disk_gb_before": num("diskGBBefore"),
                         "raw": {"source": "ai"}})
@@ -107,8 +114,23 @@ def parse_one(db: Session, req: ItsmRequest, label_map: Dict[str, str], allow_ai
     return "review"
 
 
+PARSER_VERSION = "2"        # raise when built-in labels / table reading change: requests nobody decided are read again once
+
+
+def _upgrade(db: Session) -> None:
+    """A newer parser than the one the stored lines came from: mark the undecided requests to be read again (no AI call)."""
+    from ..models import AppSetting
+    row = db.get(AppSetting, "itsm.parser_version")
+    if row is not None and row.value == PARSER_VERSION:
+        return
+    db.query(ItsmRequest).filter(ItsmRequest.reviewed_at.is_(None), ItsmRequest.parse_status != "failed").update(
+        {"parse_status": None}, synchronize_session=False)
+    db.merge(AppSetting(key="itsm.parser_version", value=PARSER_VERSION))
+
+
 def process(db: Session, source_key: Optional[str] = None, allow_ai: bool = True, limit: int = 500) -> Dict[str, int]:
-    """Parse the requests not parsed yet (new, or body changed). Commits."""
+    """Parse the requests not parsed yet (new, body changed, or read by an older parser). Commits."""
+    _upgrade(db)
     q = db.query(ItsmRequest).filter(ItsmRequest.parse_status.is_(None), ItsmRequest.reviewed_at.is_(None))
     if source_key:
         q = q.filter(ItsmRequest.source_key == source_key)
@@ -152,6 +174,8 @@ def clean_line(x: Dict[str, Any]) -> Dict[str, Any]:
     txt = lambda k, n: (str(x.get(k) or "").strip()[:n] or None)      # noqa: E731
     qty = num("qty", 1000)
     return {"vm_name": txt("vm_name", 255), "env": txt("env", 64), "os": txt("os", 128), "project": txt("project", 255),
+            "ip": txt("ip", 255), "subnet": txt("subnet", 255), "backup_policy": txt("backup_policy", 255),
+            "monitoring": txt("monitoring", 255), "note": txt("note", 1000),
             "vcpu": num("vcpu", 1024), "ram_gb": num("ram_gb", 65536), "disk_gb": num("disk_gb", 10 ** 7), "qty": int(qty or 1),
             "vcpu_before": num("vcpu_before", 1024), "ram_gb_before": num("ram_gb_before", 65536),
             "disk_gb_before": num("disk_gb_before", 10 ** 7), "raw": {"source": "review"}}

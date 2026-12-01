@@ -297,12 +297,14 @@ function bindNavigation() {
     const link = e.target.closest('[data-nav-link]');
     if (link) { e.preventDefault(); navigateTo(link.dataset.navLink); }
   });
-  window.addEventListener('hashchange', () => {
+  window.addEventListener('hashchange', e => {
     // a new address is a new page: a dialog left open would sit over the wrong page (critique 23/11/2026)
     document.querySelectorAll('dialog[open]').forEach(d => d.close());
     const id = navIdFromHash();
-    // entity / hardware / any ?query deep link: same page, other object
-    if (id && (routeMissing || id !== activeNavId || id === 'entity' || id === 'hardware' || location.hash.includes('?'))) navigateTo(id);
+    // entity / hardware / any ?query deep link: same page, other object; leaving one (#/demand?id=1 → #/demand) renders the list again
+    // (uiSetHashParams uses replaceState, so filter edits never reach this handler)
+    const wasDeep = (e.oldURL || '').includes('#') && e.oldURL.split('#')[1].includes('?');
+    if (id && (routeMissing || id !== activeNavId || id === 'entity' || id === 'hardware' || location.hash.includes('?') || wasDeep)) navigateTo(id);
     else if (!id) { const asked = location.hash; syncNavState(); routeUnknown(asked); }   // unknown / switched-off page: keep the current one, say so
   });
   const open = $('#btnSidebarOpen'), close = $('#btnSidebarClose'), scrim = $('#sidebarScrim');
