@@ -29,6 +29,14 @@ def line_total(l: QuotationLine) -> Optional[Decimal]:
                                  amount=d(l.amount), sets=d(l.sets)))
 
 
+def subtotal_vnd(q: Quotation, lines: List[QuotationLine]) -> Optional[int]:
+    """Quotation subtotal before VAT in VND (Σ item lines × fx); None without item lines. The one figure the quote page and projects show."""
+    items = [l for l in lines if l.line_type == "item"]
+    if not items:
+        return None
+    return qm.to_int(sum((line_total(l) or Decimal(0) for l in items), Decimal(0)) * fx(q))
+
+
 def line_vnd(l: QuotationLine, q: Quotation) -> Dict[str, Optional[int]]:
     rate, amount = fx(q), line_total(l)
     return {"unitPriceVnd": qm.to_int(Decimal(l.unit_price) * rate) if l.unit_price is not None else None,

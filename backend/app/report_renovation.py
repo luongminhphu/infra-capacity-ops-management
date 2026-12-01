@@ -4,7 +4,7 @@
   4 Chi tiết theo nhóm chi phí
 Numbers come from routers.spend_renovations.build_detail (the same dict as the web page and the Excel).
 """
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from .pdf_kit import _base_css, bar_rows_html, _exec_visual_css, _now_str, _stat_tiles_html, esc, html_to_pdf_bytes, vn
 from .report_spend import _css, _pill, _table, money_short
@@ -118,7 +118,41 @@ def _groups(d: Dict[str, Any]) -> str:
   <div class="section"><div class="section-title">4. Chi tiết theo nhóm chi phí</div>{out or '<div class="small-note">Chưa có số liệu.</div>'}</div>"""
 
 
+def _it_body(d: Dict[str, Any]) -> str:
+    m, c = d["money"], d["compare"]
+    scale = _table(["Chỉ số quy mô", "Giá trị"], [[esc(x["name"]), esc(vn(x["value"]))] for x in d["scale"]], (1,))
+    kinds = _table(["Loại", "Số tiền"], [[esc(KIND[k]), esc(money_vn(m[k])) if m[k] is not None else "chưa có"]
+                                         for k in ("estimate", "awarded", "actual")], (1,))
+    note = ("Nguồn: Capex + hợp đồng + thanh toán. Dự toán / báo giá trúng trước VAT, thực chi theo thanh toán (sau VAT) — không quy đổi."
+            if m.get("vatMixed") else "Nguồn: số nhập tay." if m["source"] == "manual" else "Nguồn: Capex + hợp đồng + thanh toán.")
+    rows = [[esc(x["name"]), esc(money_vn(x["unit"])) if x["unit"] is not None else "—",
+             esc(money_vn(x["median"])) if x["median"] is not None else "—",
+             (f"{x['deviationPct']:+.1f}%".replace(".", ",") if x["deviationPct"] is not None else "—")] for x in c["metrics"]]
+    return f"""
+  <div class="section"><div class="section-title">1. Quy mô</div>{scale}</div>
+  <div class="section"><div class="section-title">2. Chi phí</div><div class="section-sub">{esc(note)}</div>{kinds}</div>
+  <div class="section"><div class="section-title">3. So sánh với dự án IT tương đồng</div>
+    <div class="section-sub">Đơn giá = thực chi (không có thì báo giá trúng, dự toán) / giá trị chỉ số; ngưỡng ±{int(c['threshold'] * 100)}% so với trung vị.</div>
+    {_table(["Chỉ số", "Đơn giá dự án này", "Trung vị dự án khác", "Chênh lệch"], rows, (1, 2, 3))}</div>"""
+
+
+def render_it_html(d: Dict[str, Any], username: str) -> str:
+    generated = _now_str()
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Hồ sơ dự án IT', generated)}{_exec_visual_css()}{_css()}</style></head>
+<body>
+  <div class="cover-header"><div>
+    <div class="eyebrow">Infrastructure Capacity Ops · Chi phí &amp; Hợp đồng · {esc(generated.split(' ')[-1])}</div>
+    <div class="cover-title" style="margin-bottom:6px;">Hồ sơ dự án IT — {esc(d['name'])}</div>
+    <div class="meta-row"><span>Mã: <b>{esc(d['code'])}</b> · năm {d['year']}</span><span>Trạng thái: <b>{esc(d['statusLabel'])}</b></span>
+      <span>Capex: <b>{esc(d['capex']['code']) if d['capex'] else 'không gắn'}</b></span><span>Lập bởi: <b>{esc(username)}</b></span></div>
+  </div></div>
+  {_it_body(d)}
+</body></html>"""
+
+
 def render_html(d: Dict[str, Any], username: str) -> str:
+    if d["kind"] == "it":
+        return render_it_html(d, username)
     generated = _now_str()
     scale = " · ".join(x for x in [f"{d['nodes']} node" if d["nodes"] else "", f"{d['headcount']} NS" if d["headcount"] else "",
                                    f"{d['vcRooms']} phòng VC" if d["vcRooms"] else ""] if x) or "chưa nhập quy mô"

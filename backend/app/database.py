@@ -78,6 +78,8 @@ def ensure_schema() -> None:
         ],
         "quote_requests": [("renovation_project_id", "INTEGER REFERENCES renovation_projects(id)"),
                            ("ai_summary", "TEXT"), ("ai_summary_at", "TIMESTAMP"), ("ai_summary_by", "VARCHAR(255)")],
+        "renovation_projects": [("kind", "VARCHAR(12) NOT NULL DEFAULT 'renovation'"), ("scale_json", "TEXT"),
+                                ("manual_estimate", "BIGINT"), ("manual_awarded", "BIGINT"), ("manual_actual", "BIGINT")],
         "proposals": [("quote_request_id", "INTEGER REFERENCES quote_requests(id)")],
         "spend_notify_channels": [("ops_alerts", "BOOLEAN DEFAULT FALSE"), ("ops_min_level", "VARCHAR(8)"), ("chat_id", "VARCHAR(64)")],
         "budget_plan_lines": [("detail", "VARCHAR(1000)"), ("plan_assets", "TEXT")],
@@ -161,6 +163,9 @@ def ensure_schema() -> None:
                               "WHERE cost_usd IS NOT NULL AND cost_usd_micros IS NULL"))
             if pg and not air["cost_usd"].get("nullable", True):
                 conn.execute(text("ALTER TABLE ai_runs ALTER COLUMN cost_usd DROP NOT NULL"))
+        rp = _cols("renovation_projects")
+        if pg and "floor" in rp and not rp["floor"].get("nullable", True):      # kind = it has no floor
+            conn.execute(text("ALTER TABLE renovation_projects ALTER COLUMN floor DROP NOT NULL"))
         if not pg or get_settings().drop_legacy_money_columns:
             for t, c, have in (("license_entitlements", "unit_price", lic), ("ai_runs", "cost_usd", air)):
                 if c in have:

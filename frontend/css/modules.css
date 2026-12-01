@@ -1187,3 +1187,8 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .ret-table .ret-num{width:5.5rem;text-align:right;}
 .ret-table .ret-unit{color:var(--text-secondary);}
 .ret-table td.num[data-ret-will]{white-space:normal;}
+
+/* Quản lý dự án IT — form quy mô + thẻ tiền */
+.rn-scale-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:var(--space-2);align-items:center;margin-bottom:var(--space-2);}
+.rn-money{grid-template-columns:repeat(3,minmax(0,1fr));}
+@media (max-width:639px){.rn-money{grid-template-columns:1fr;}}

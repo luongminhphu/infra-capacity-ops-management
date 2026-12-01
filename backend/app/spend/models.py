@@ -735,13 +735,18 @@ class RenovationProject(_Audited, Base):
                         "(hub_rooms IS NULL OR hub_rooms >= 0) AND (meeting_rooms IS NULL OR meeting_rooms >= 0) AND "
                         "(vc_rooms IS NULL OR vc_rooms >= 0) AND (area_m2 IS NULL OR area_m2 >= 0) AND "
                         "(access_points IS NULL OR access_points >= 0)", name="ck_renov_scale"),
+        CheckConstraint("kind IN ('renovation', 'it')", name="ck_renov_kind"),
+        CheckConstraint("kind = 'it' OR floor IS NOT NULL", name="ck_renov_floor_kind"),
+        CheckConstraint("(manual_estimate IS NULL OR manual_estimate >= 0) AND (manual_awarded IS NULL OR manual_awarded >= 0) AND "
+                        "(manual_actual IS NULL OR manual_actual >= 0)", name="ck_renov_manual"),
         UniqueConstraint("floor", "year", name="uq_renov_floor_year"),
     )
 
     id = Column(Integer, primary_key=True)
     code = Column(String(20), nullable=False, unique=True)
     name = Column(String(255), nullable=False)
-    floor = Column(String(32), nullable=False)                    # FL6, FL12…
+    kind = Column(String(12), nullable=False, default="renovation", server_default="renovation")   # renovation | it (DAIT-<năm>-<số>)
+    floor = Column(String(32), nullable=True)                     # FL6, FL12… (NULL for kind = it)
     year = Column(Integer, nullable=False)
     status = Column(String(10), nullable=False, default="planning")
     is_historical = Column(Boolean, nullable=False, default=False)
@@ -754,6 +759,10 @@ class RenovationProject(_Audited, Base):
     access_points = Column(Integer, nullable=True)
     config_tags = Column(String(255), nullable=True)               # "10G, Wifi7" — comma separated
     capex_project_id = Column(Integer, ForeignKey("capex_projects.id", ondelete="RESTRICT"), nullable=True, index=True)
+    scale_json = Column(Text, nullable=True)                       # kind = it: [{"name": "host", "value": 12}, …]
+    manual_estimate = Column(BigInteger, nullable=True)            # kind = it without Capex: VND typed by hand
+    manual_awarded = Column(BigInteger, nullable=True)
+    manual_actual = Column(BigInteger, nullable=True)
     notes = Column(Text, nullable=True)
     closed_at = Column(DateTime, nullable=True)
     closed_by = Column(String(255), nullable=True)
@@ -890,3 +899,4 @@ _json(ContractVersion.text_content, list, "Nội dung văn bản hợp đồng")
 _json(ProposalTemplate.outline_json, dict, "Cấu trúc mẫu tờ trình", nullable=False)
 _json(SpendAiConfig.tasks_json, dict, "Danh sách tác vụ AI")
 _json(BudgetPlanLine.plan_assets, list, "Danh sách thiết bị của dòng kế hoạch")
+_json(RenovationProject.scale_json, list, "Quy mô dự án IT")

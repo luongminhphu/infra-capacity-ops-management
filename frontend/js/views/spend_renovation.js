@@ -1,13 +1,14 @@
 /* =========================================================
-   Chi phí & Hợp đồng IT — Cải tạo văn phòng (phần IT): dự án theo tầng, quy mô, 3 khối
+   Chi phí & Hợp đồng IT — Cải tạo văn phòng (phần IT): Quản lý dự án — dự án IT (quy mô tự đặt, tiền Capex / nhập tay) và cải tạo theo tầng, quy mô, 3 khối
    (Cabling gồm Hub / Network / Video Conference), số liệu theo nhóm chi phí chuẩn,
    so sánh lịch sử theo chỉ số (đ / node, đ / phòng họp VC), nhập file Summarize.
    Every number is computed by the backend (spend/renovation.py).
    ========================================================= */
 
-const rnState = { list: null, current: null, history: null, mapping: null, bound: false, error: null };
+const rnState = { kind: (() => { try { return localStorage.getItem('ico.rnKind') || 'all'; } catch (err) { return 'all'; } })(), list: null, current: null, history: null, mapping: null, bound: false, error: null };
 const RN_WS = { cabling: 'IT Facility — Cabling (gồm Hub)', network: 'IT Network', vc: 'Video Conference' };
 const RN_KIND = { estimate: 'Dự toán', awarded: 'Báo giá trúng', actual: 'Thực chi' };
+const RN_TYPE = { it: 'Dự án IT', renovation: 'Cải tạo văn phòng' };
 const RN_STATUS = { planning: ['na', 'Lập kế hoạch'], executing: ['warn', 'Đang thi công'], closed: ['ok', 'Đã chốt'] };
 const RN_KPI = { perNode: 'đ / node', perHead: 'đ / nhân sự', perAp: 'đ / AP', perRoom: 'đ / phòng VC' };
 const rnUrl = (code, ...parts) => ['/spend/renovations', encodeURIComponent(code), ...parts].join('/');
@@ -24,26 +25,46 @@ async function renderRenovationsPage() {
   rnRenderList();
 }
 
+/* Main money of a row: thực chi → báo giá trúng → dự toán (IT rows carry `money`, renovation rows `total`). */
+function rnMain(p) {
+  if (p.kind !== 'it') return [p.total, ''];
+  const m = p.money || {};
+  const order = p.status === 'closed' ? ['actual', 'awarded', 'estimate'] : ['awarded', 'estimate'];   // part-paid actual only counts once closed
+  const k = order.find(x => m[x] !== null && m[x] !== undefined);
+  return k ? [m[k], RN_KIND[k]] : [null, ''];
+}
+
 function rnRenderList() {
-  const rows = (rnState.list || []).map(p => `<tr data-rn-code="${esc(p.code)}" class="sp-row" tabindex="0">
-      <td><b>${esc(p.floor)}</b><span class="muted-sub">${esc(p.code)}</span></td><td>${esc(p.year)}</td>
-      <td class="wrap">${esc(p.name)}${p.isHistorical ? ' ' + uiTag('Lịch sử') : ''}<span class="muted-sub">${esc([p.nodes ? `${p.nodes} node` : '', p.headcount ? `${p.headcount} NS` : '', p.configTags || ''].filter(Boolean).join(' · '))}</span></td>
-      <td>${spPill(...(RN_STATUS[p.status] || ['na', p.statusLabel]))}</td>
-      ${['cabling', 'network', 'vc'].map(ws => `<td class="num">${rnMoney(p.workstreams[ws].total)}<span class="muted-sub">${p.workstreams[ws].kpi !== null ? esc(Number(p.workstreams[ws].kpi).toLocaleString('vi-VN')) + (ws === 'vc' ? ' / phòng' : ' / node') : ''}</span></td>`).join('')}
-      <td class="num"><b>${rnMoney(p.total)}</b></td></tr>`).join('');
+  const all = rnState.list || [];
+  const shown = all.filter(p => rnState.kind === 'all' || p.kind === rnState.kind);
+  const wsCols = rnState.kind === 'renovation';      // workstream totals only make sense for office renovations
+  const chips = [['all', 'Tất cả'], ['it', RN_TYPE.it], ['renovation', RN_TYPE.renovation]].map(([k, l]) =>
+    `<label class="rn-chip"><input type="radio" name="rnKind" data-rn-kind value="${k}"${rnState.kind === k ? ' checked' : ''}>${l}</label>`).join('');
+  const rows = shown.map(p => {
+    const it = p.kind === 'it', [amt, lab] = rnMain(p);
+    const sub = it ? [p.configTags || ''] : [p.nodes ? `${p.nodes} node` : '', p.headcount ? `${p.headcount} NS` : '', p.configTags || ''];
+    return `<tr data-rn-code="${esc(p.code)}" class="sp-row" tabindex="0">
+      <td>${uiTag(RN_TYPE[p.kind] || p.kind)}</td>
+      <td class="wrap"><b>${esc(p.code)}</b><span class="muted-sub">${it ? '' : esc(p.floor) + ' · '}${esc(p.name)}${p.isHistorical ? ' · lịch sử' : ''}</span>
+        ${sub.filter(Boolean).length ? `<span class="muted-sub">${esc(sub.filter(Boolean).join(' · '))}</span>` : ''}</td>
+      <td>${esc(p.year)}</td><td>${spPill(...(RN_STATUS[p.status] || ['na', p.statusLabel]))}</td>
+      ${wsCols ? ['cabling', 'network', 'vc'].map(ws => `<td class="num">${rnMoney(p.workstreams[ws].total)}<span class="muted-sub">${p.workstreams[ws].kpi !== null ? esc(Number(p.workstreams[ws].kpi).toLocaleString('vi-VN')) + (ws === 'vc' ? ' / phòng' : ' / node') : ''}</span></td>`).join('') : ''}
+      <td class="num"><b>${rnMoney(amt)}</b>${lab ? `<span class="muted-sub">${esc(lab)}</span>` : ''}</td></tr>`;
+  }).join('');
   $('#spendMount').innerHTML = `
     <section class="table-card">
       <div class="panel-head">
-        <div><div class="panel-title" role="heading" aria-level="2">Cải tạo văn phòng — chi phí IT</div>
-          <p class="panel-sub">Mỗi tầng một dự án: quy mô (node, nhân sự, phòng họp VC), cấu hình (10G / Wifi7…), 3 khối chi phí. So sánh với các tầng đã làm theo chi phí / node và / phòng họp; lịch sử dùng thực chi.</p></div>
+        <div><div class="panel-title" role="heading" aria-level="2">Quản lý dự án — IT và cải tạo văn phòng</div>
+          <p class="panel-sub">Dự án IT: quy mô tự đặt, tiền lấy từ Capex hoặc nhập tay, so với dự án IT tương đồng. Cải tạo văn phòng: mỗi tầng một dự án, 3 khối chi phí.</p></div>
         <div class="panel-toolbar">
           ${spCan('admin') ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="groups"><i data-lucide="list"></i>Nhóm chi phí</button><button class="btn btn-ghost btn-sm" type="button" data-rn-act="import"><i data-lucide="upload"></i>Nhập lịch sử</button>' : ''}
-          ${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-rn-act="new"><i data-lucide="plus"></i>Tạo dự án</button>' : ''}</div>
+          ${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-rn-act="new-it"><i data-lucide="plus"></i>Dự án IT mới</button><button class="btn btn-ghost btn-sm" type="button" data-rn-act="new"><i data-lucide="plus"></i>Cải tạo mới</button>' : ''}</div>
       </div>
+      <div class="rn-hist" role="radiogroup" aria-label="Lọc theo loại">${chips}</div>
       ${rnState.error ? `${uiError(rnState.error)}` : ''}
       <div class="table-scroll"><table class="data-table sp-table">
-        <thead><tr><th>Tầng</th><th>Năm</th><th>Dự án</th><th>Trạng thái</th><th class="num">Cabling</th><th class="num">Network</th><th class="num">VC</th><th class="num">Tổng</th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="8" class="empty-note">Chưa có dự án.${spCan('admin') ? ' Bấm “Nhập lịch sử” để nạp các tầng đã làm từ file so sánh (sheet Summarize).' : ''}</td></tr>`}</tbody>
+        <thead><tr><th>Loại</th><th>Dự án</th><th>Năm</th><th>Trạng thái</th>${wsCols ? '<th class="num">Cabling</th><th class="num">Network</th><th class="num">VC</th>' : ''}<th class="num">Tiền chính</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="${wsCols ? 8 : 5}" class="empty-note">Chưa có dự án.${spCan('admin') ? ' Với cải tạo, bấm “Nhập lịch sử” để nạp các tầng đã làm từ file so sánh (sheet Summarize).' : ''}</td></tr>`}</tbody>
       </table></div>
     </section>`;
   refreshIcons();
@@ -63,7 +84,13 @@ function rnBind() {
     if (act) return rnAction(act.dataset.rnAct, act);
   });
   mount.addEventListener('change', (e) => {
+    if (e.target.matches && e.target.matches('[data-rn-kind]')) {
+      rnState.kind = e.target.value;
+      try { localStorage.setItem('ico.rnKind', rnState.kind); } catch (err) { /* private mode */ }
+      return rnRenderList();
+    }
     if (e.target.matches && e.target.matches('.rn-amt')) { e.target.value = rnAmtText(e.target.value); return; }
+    if (spState.sub === 'renovations' && e.target.matches && e.target.matches('[data-rn-same]')) { rnState.sameTags = e.target.checked; return rnOpen(rnState.current.code); }
     if (spState.sub !== 'renovations' || !e.target.closest('[data-rn-hist]')) return;
     rnState.history = $$('[data-rn-hist]').filter(x => x.checked).map(x => x.value);
     rnOpen(rnState.current.code);
@@ -75,11 +102,11 @@ function rnBind() {
 }
 
 async function rnOpen(code) {
-  if (rnState.current && rnState.current.code !== code) rnState.history = null;
-  const qs = rnState.history ? `?history=${encodeURIComponent(rnState.history.join(',') || '0')}` : '';
+  if (rnState.current && rnState.current.code !== code) { rnState.history = null; rnState.sameTags = false; }
+  const qs = rnState.sameTags ? '?sameTags=true' : rnState.history ? `?history=${encodeURIComponent(rnState.history.join(',') || '0')}` : '';
   try {
     rnState.current = await apiRequest(rnUrl(code) + qs);
-    rnState.mapping = rnState.current.quoteRequests.length ? await apiRequest(rnUrl(code, 'quote-mapping')) : null;
+    rnState.mapping = rnState.current.kind !== 'it' && rnState.current.quoteRequests.length ? await apiRequest(rnUrl(code, 'quote-mapping')) : null;
   } catch (err) { uiAlert(err.message); rnState.current = null; return; }
   rnRenderDetail();
 }
@@ -90,6 +117,7 @@ function rnEditable() {
 }
 
 function rnRenderDetail() {
+  if (rnState.current.kind === 'it') return rnRenderItDetail();
   const d = rnState.current, ed = rnEditable();
   const chosen = new Set(d.comparison.cabling.history.map(h => String(h.projectId)));
   const scale = [['Node mạng', d.nodes], ['Nhân sự', d.headcount], ['Phòng hub', d.hubRooms], ['Phòng họp', d.meetingRooms],
@@ -116,6 +144,47 @@ function rnRenderDetail() {
       ${rnQuotesBlock(d)}
       ${['cabling', 'network', 'vc'].map(ws => rnBlock(d, ws, ed)).join('')}
       ${ed ? '<div class="sp-inline"><span class="src-spacer"></span><button class="btn btn-primary btn-sm" type="button" data-rn-act="save-costs">Lưu số liệu</button></div>' : ''}
+      <p class="src-result" id="rnMsg" role="status"></p>
+    </section>`;
+  refreshIcons();
+}
+
+function rnRenderItDetail() {
+  const d = rnState.current, ed = rnEditable(), m = d.money, cmp = d.compare;
+  const src = m.source === 'capex' && d.capex ? `Từ Capex ${d.capex.code}` : 'Nhập tay';
+  const card = (k) => `<div class="sp-dl-item"><dt>${RN_KIND[k]}</dt><dd><b>${rnMoney(m[k])}</b><span class="muted-sub">${esc(src)}</span></dd></div>`;
+  const metrics = cmp.metrics.map(x => `<tr><td class="wrap">${esc(x.name)}</td><td class="num">${esc(uiNumber(x.value, 3))}</td><td class="num">${rnMoney(x.unit)}<span class="muted-sub">đ / đơn vị</span></td>
+      <td class="num">${x.median === null || x.median === undefined ? '—' : esc(uiNumber(x.median, 3))}</td>
+      <td class="num">${x.deviationPct === null || x.deviationPct === undefined ? '—' : spPill(x.exceeds ? 'warn' : 'ok', rnPct(x.deviationPct))}</td>
+      <td class="num">${esc(x.peers.length)}</td></tr>`).join('');
+  $('#spendMount').innerHTML = `
+    <section class="panel">
+      <div class="panel-head">
+        <div><button class="btn btn-ghost btn-sm" type="button" data-rn-act="back"><i data-lucide="arrow-left"></i>Danh sách dự án</button>
+          <div class="panel-title" role="heading" aria-level="2">${esc(d.name)} (${esc(d.year)})</div>
+          <p class="panel-sub">${esc(d.code)} · ${uiTag(RN_TYPE.it)} · ${spPill(...(RN_STATUS[d.status] || ['na', d.statusLabel]))}${d.configTags ? ` · cấu hình <b>${esc(d.configTags)}</b>` : ''}${d.capex ? ` · Capex ${esc(d.capex.code)} — ${esc(d.capex.name)}` : ''}</p></div>
+        <div class="panel-toolbar">
+          <button class="btn btn-ghost btn-sm" type="button" data-rn-act="xlsx"><i data-lucide="file-spreadsheet"></i>Excel</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-rn-act="pdf"><i data-lucide="file-text"></i>PDF</button>
+          ${ed ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="edit"><i data-lucide="pencil"></i>Sửa</button>' : ''}
+          ${spCan('approver') && d.status !== 'closed' ? '<button class="btn btn-primary btn-sm" type="button" data-rn-act="close"><i data-lucide="lock"></i>Chốt thực chi</button>' : ''}
+          ${spCan('approver') && d.status === 'closed' && !d.isHistorical ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="reopen"><i data-lucide="rotate-ccw"></i>Mở lại</button>' : ''}
+          ${spCan('admin') ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="delete"><i data-lucide="trash-2"></i>Xoá</button>' : ''}
+        </div>
+      </div>
+      <div class="sp-h">Tiền</div>
+      <dl class="sp-dl rn-money">${['estimate', 'awarded', 'actual'].map(card).join('')}</dl>
+      ${m.vatMixed ? uiNote('Dự toán Capex chưa VAT, thực chi sau VAT.', 'warn') : ''}
+      ${m.awardedPartial ? uiNote(`Báo giá trúng chưa đủ: chưa tính được gói ${esc((m.awardedMissing || []).join(', '))} (thiếu dòng hàng hoặc tỷ giá).`, 'warn') : ''}
+      <div class="sp-h">Quy mô</div>
+      ${d.scale.length ? `<dl class="sp-dl rn-scale">${d.scale.map(x => `<div class="sp-dl-item"><dt>${esc(x.name)}</dt><dd>${esc(uiNumber(x.value, 3))}</dd></div>`).join('')}</dl>` : '<p class="muted-sub">Chưa khai báo quy mô.</p>'}
+      ${d.notes ? `<p class="panel-sub">${esc(d.notes)}</p>` : ''}
+      ${d.quoteRequests.length ? `<div class="sp-h">Gói báo giá</div><ul class="sp-cc">${d.quoteRequests.map(r => `<li><button class="btn btn-ghost btn-sm sp-link" type="button" data-rn-quote="${esc(r.code)}">${esc(r.code)}</button> ${esc(r.title)} · ${esc(r.status)}</li>`).join('')}</ul>` : ''}
+      <div class="sp-h">So sánh với dự án IT tương đồng</div>
+      <div class="rn-hist"><label class="rn-chip"><input type="checkbox" data-rn-same${rnState.sameTags ? ' checked' : ''}>Chỉ dự án cùng thẻ cấu hình</label>
+        <span class="muted-sub sr-inline">${cmp.peers.length} dự án để so (theo ${esc(RN_KIND[cmp.kind] || cmp.kind)}) · ngưỡng ±${esc(Math.round(cmp.threshold * 100))}%</span></div>
+      ${metrics ? `<div class="table-scroll"><table class="data-table"><thead><tr><th>Chỉ số</th><th class="num">Giá trị</th><th class="num">Đơn giá hiện tại</th><th class="num">Trung vị</th><th class="num">Chênh</th><th class="num">Số dự án so</th></tr></thead><tbody>${metrics}</tbody></table></div>`
+        : uiNote('Chưa đủ dự án IT cùng chỉ số quy mô để so sánh (cần ≥ 2 dự án có giá trị cho cùng chỉ số).')}
       <p class="src-result" id="rnMsg" role="status"></p>
     </section>`;
   refreshIcons();
@@ -189,11 +258,12 @@ async function rnAction(act, btn) {
   };
   if (act === 'back') { rnState.current = null; rnState.history = null; return renderRenovationsPage(); }
   if (act === 'new') return rnOpenForm();
-  if (act === 'edit') return rnOpenForm(d);
+  if (act === 'new-it') return rnOpenItForm();
+  if (act === 'edit') return d.kind === 'it' ? rnOpenItForm(d) : rnOpenForm(d);
   if (act === 'import') return rnOpenImport();
   if (act === 'groups') return rnOpenGroups();
-  if (act === 'xlsx') return qtDownload(rnUrl(d.code, 'export.xlsx'), `cai-tao-${d.floor}.xlsx`, btn);
-  if (act === 'pdf') return qtDownload(rnUrl(d.code, 'export.pdf'), `cai-tao-${d.floor}.pdf`, btn);
+  if (act === 'xlsx') return qtDownload(rnUrl(d.code, 'export.xlsx'), `${d.kind === 'it' ? d.code : 'cai-tao-' + d.floor}.xlsx`, btn);
+  if (act === 'pdf') return qtDownload(rnUrl(d.code, 'export.pdf'), `${d.kind === 'it' ? d.code : 'cai-tao-' + d.floor}.pdf`, btn);
   if (act === 'pull') return run(() => apiRequest(rnUrl(d.code, 'pull-quotes'), { method: 'POST' }), 'Đã lấy báo giá trúng theo nhóm chi phí.');
   if (act === 'close') {
     if (!await uiConfirm('Chốt thực chi? Nhóm chưa có thực chi sẽ lấy theo báo giá trúng; dự án trở thành dữ liệu lịch sử cho các tầng sau.')) return;
@@ -236,6 +306,52 @@ async function rnOpenForm(p) {
   spOnce('#rnSave', async () => {
     const fd = Object.fromEntries(new FormData($('#rnForm')).entries());
     if (p) { fd.rowVersion = p.rowVersion; fd.isHistorical = p.isHistorical; if (!fd.status) fd.status = p.status; }
+    try {
+      const d = await apiRequest(p ? rnUrl(p.code) : '/spend/renovations', { method: p ? 'PUT' : 'POST', body: JSON.stringify(fd) });
+      $('#spDialog').close(); await rnOpen(d.code);
+    } catch (err) { spMsg(err.message); }
+  });
+}
+
+async function rnOpenItForm(p) {
+  const v = p || { year: new Date().getFullYear(), scale: [] };
+  let capex = [];
+  try { capex = await apiRequest('/spend/capex'); } catch (err) { /* list stays empty; manual money still works */ }
+  const cur = p && p.capex ? p.capex.code : '';
+  const scaleRow = (x = {}) => `<div class="rn-scale-row"><input class="rn-sname" maxlength="40" aria-label="Tên chỉ số" placeholder="Vd: Số node" value="${esc(x.name || '')}">
+    <input class="rn-sval" inputmode="decimal" aria-label="Giá trị" placeholder="Giá trị" value="${x.value === undefined ? '' : esc(x.value)}">
+    <button class="btn btn-ghost btn-sm" type="button" data-rn-sdel aria-label="Xoá chỉ số"><i data-lucide="x"></i></button></div>`;
+  const amt = (k, label, val) => `<label class="field"><span>${label}</span><input class="rn-amt" name="${k}" inputmode="numeric" value="${val === null || val === undefined ? '' : esc(rnAmtText(val))}"></label>`;
+  const body = `<form id="rnForm" class="sp-form" novalidate><div class="src-grid">
+      <label class="field sp-span2"><span>Tên dự án *</span><input name="name" maxlength="255" value="${esc(v.name || '')}"></label>
+      <label class="field"><span>Năm *</span><input name="year" type="number" min="2000" max="2100" value="${esc(v.year || '')}"></label>
+      ${p ? `<label class="field"><span>Trạng thái</span><select name="status"${p.status === 'closed' ? ' disabled' : ''}>${spOpt('planning', 'Lập kế hoạch', p.status)}${spOpt('executing', 'Đang thực hiện', p.status)}${p.status === 'closed' ? spOpt('closed', 'Đã chốt', 'closed') : ''}</select></label>` : ''}
+      <label class="field sp-span2"><span>Dự án Capex</span><select name="capexCode" id="rnCapex"><option value="">— Không gắn (nhập tay) —</option>${capex.map(c => spOpt(c.code, `${c.code} — ${c.name}`, cur)).join('')}</select></label>
+      <div class="rn-manual sp-span2" id="rnManual"><div class="src-grid">${amt('manualEstimate', 'Dự toán (đ)', v.manualEstimate)}${amt('manualAwarded', 'Báo giá trúng (đ)', v.manualAwarded)}${amt('manualActual', 'Thực chi (đ)', v.manualActual)}</div></div>
+      <label class="field sp-span2"><span>Thẻ cấu hình (cách nhau dấu phẩy)</span><input name="configTags" maxlength="255" value="${esc(v.configTags || '')}" placeholder="10G, Wifi7"></label>
+      <div class="sp-span2"><div class="sp-h">Quy mô (tối đa 20 chỉ số)</div><div id="rnScale">${((v.scale && v.scale.length) ? v.scale : [{}]).map(scaleRow).join('')}</div>
+        <button class="btn btn-ghost btn-sm" type="button" id="rnScaleAdd">+ Thêm chỉ số</button></div>
+      <label class="field sp-span2"><span>Ghi chú</span><textarea name="notes" rows="2" maxlength="5000">${esc(v.notes || '')}</textarea></label>
+    </div></form><p class="muted-sub">Gắn Capex thì tiền lấy từ Capex, thanh toán và báo giá; ô nhập tay chỉ dùng khi không gắn.</p>`;
+  uiPanelDialog(p ? `Sửa ${esc(p.code)}` : 'Dự án IT mới', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
+    <button class="btn btn-primary btn-sm" type="button" id="rnSave">${p ? 'Lưu' : 'Tạo'}</button>`);
+  const sync = () => { $('#rnManual').hidden = !!$('#rnCapex').value; };
+  sync(); refreshIcons();
+  $('#rnCapex').addEventListener('change', sync);
+  $('#rnScaleAdd').addEventListener('click', () => {
+    if ($$('.rn-scale-row').length >= 20) return spMsg('Tối đa 20 chỉ số.');
+    $('#rnScale').insertAdjacentHTML('beforeend', scaleRow()); refreshIcons();
+  });
+  $('#rnScale').addEventListener('click', (e) => { const b = e.target.closest('[data-rn-sdel]'); if (b) b.closest('.rn-scale-row').remove(); });
+  spOnce('#rnSave', async () => {
+    const fd = Object.fromEntries(new FormData($('#rnForm')).entries());
+    fd.scale = $$('.rn-scale-row').map(r => ({ name: r.querySelector('.rn-sname').value.trim(), value: r.querySelector('.rn-sval').value.trim().replace(',', '.') }))
+      .filter(x => x.name || x.value).map(x => ({ name: x.name, value: x.value === '' ? null : Number(x.value) }));
+    // The backend wants numbers for money; the inputs show 412.000.000.
+    ['manualEstimate', 'manualAwarded', 'manualActual'].forEach(k => {
+      if (fd.capexCode) delete fd[k]; else fd[k] = fd[k].trim() === '' ? null : Number(fd[k].replace(/[.\s]/g, ''));
+    });
+    if (p) { fd.rowVersion = p.rowVersion; if (!fd.status) fd.status = p.status; } else fd.kind = 'it';
     try {
       const d = await apiRequest(p ? rnUrl(p.code) : '/spend/renovations', { method: p ? 'PUT' : 'POST', body: JSON.stringify(fd) });
       $('#spDialog').close(); await rnOpen(d.code);

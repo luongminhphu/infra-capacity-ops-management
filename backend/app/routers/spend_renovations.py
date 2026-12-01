@@ -3,6 +3,7 @@ groups, amounts per kind (dự toán / báo giá trúng / thực chi), history c
 "Summarize" workbook, exports (Excel in the Summarize layout, PDF)."""
 import datetime as dt
 import json
+import math
 import re
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
@@ -105,11 +106,23 @@ def save_groups(request: Request, data: Dict[str, Any] = Body(...), user: User =
 
 
 # ================================================================ helpers
-def _project(db: Session, code: str) -> RenovationProject:
+def _invalid(msg: str):
+    raise HTTPException(422, msg)
+
+
+def _project(db: Session, code: str, kind: Optional[str] = None) -> RenovationProject:
+    """`kind` set = the endpoint only works for that kind (409 otherwise)."""
     p = db.query(RenovationProject).filter(RenovationProject.code == code).first()
     if not p:
         raise HTTPException(404, f"Không tìm thấy dự án {code}.")
+    if kind and p.kind != kind:
+        raise HTTPException(409, "Chức năng này chỉ dành cho dự án cải tạo văn phòng." if kind == "renovation"
+                            else "Chức năng này chỉ dành cho dự án IT.")
     return p
+
+
+def _label(p: RenovationProject) -> str:
+    return f"{p.floor or p.name} ({p.year})"
 
 
 def _view(p: RenovationProject, costs: List[RenovationCost], gws: Dict[int, str]) -> rv.ProjectView:
@@ -118,7 +131,7 @@ def _view(p: RenovationProject, costs: List[RenovationCost], gws: Dict[int, str]
         ws = gws.get(c.group_id)
         if ws:
             amounts.setdefault(ws, {}).setdefault(c.group_id, {})[c.kind] = c.amount
-    return rv.ProjectView(id=p.id, code=p.code, label=f"{p.floor} ({p.year})", year=p.year, nodes=p.nodes, headcount=p.headcount,
+    return rv.ProjectView(id=p.id, code=p.code, label=_label(p), year=p.year, nodes=p.nodes, headcount=p.headcount,
                           vc_rooms=p.vc_rooms, access_points=p.access_points, config=p.config_tags, amounts=amounts)
 
 
@@ -131,7 +144,8 @@ def _costs_of(db: Session, ids: List[int]) -> Dict[int, List[RenovationCost]]:
 
 
 def _project_out(p: RenovationProject) -> Dict[str, Any]:
-    return {"id": p.id, "code": p.code, "name": p.name, "floor": p.floor, "year": p.year, "status": p.status,
+    return {"id": p.id, "code": p.code, "kind": p.kind, "name": p.name, "floor": p.floor, "year": p.year, "status": p.status,
+            "scale": rv.scale_of(p), "manualEstimate": p.manual_estimate, "manualAwarded": p.manual_awarded, "manualActual": p.manual_actual,
             "statusLabel": STATUS_LABELS[p.status], "isHistorical": p.is_historical,
             **{key: getattr(p, attr) for attr, key, _ in SCALE_FIELDS},
             "configTags": p.config_tags, "notes": p.notes, "rowVersion": p.row_version,
@@ -142,13 +156,30 @@ def _project_out(p: RenovationProject) -> Dict[str, Any]:
 
 def history_for(db: Session, p: RenovationProject) -> List[RenovationProject]:
     """Previous projects: historical ones and closed ones of earlier years (or same year, other floor)."""
-    return (db.query(RenovationProject).filter(RenovationProject.id != p.id)
+    return (db.query(RenovationProject).filter(RenovationProject.id != p.id, RenovationProject.kind == "renovation")
             .filter((RenovationProject.is_historical.is_(True)) | (RenovationProject.status == "closed"))
             .filter(RenovationProject.year <= p.year)
             .order_by(RenovationProject.year.desc(), RenovationProject.floor).limit(20).all())
 
 
+def _it_view(p: RenovationProject, money: Dict[str, Any]) -> Dict[str, Any]:
+    return {"id": p.id, "code": p.code, "name": p.name, "tags": p.config_tags, "closed": p.status == "closed", "scale": rv.scale_of(p), "money": money}
+
+
+def build_it_detail(db: Session, p: RenovationProject, same_tags: bool = False) -> Dict[str, Any]:
+    others = db.query(RenovationProject).filter(RenovationProject.kind == "it", RenovationProject.id != p.id).all()
+    money = rv.it_money(db, [p] + others)
+    cpx = db.get(CapexProject, p.capex_project_id) if p.capex_project_id else None
+    reqs = (db.query(QuoteRequest).filter(QuoteRequest.capex_project_id == p.capex_project_id).order_by(QuoteRequest.id).all()
+            if p.capex_project_id else [])
+    return {**_project_out(p), "capex": {"code": cpx.code, "name": cpx.name} if cpx else None, "money": money[p.id],
+            "compare": rv.compare_it(_it_view(p, money[p.id]), [_it_view(o, money[o.id]) for o in others], tags=same_tags),
+            "quoteRequests": [{"code": r.code, "title": r.title, "status": r.status} for r in reqs]}
+
+
 def build_detail(db: Session, p: RenovationProject, history_ids: Optional[List[int]] = None) -> Dict[str, Any]:
+    if p.kind == "it":
+        return build_it_detail(db, p)
     gmap = groups_by_ws(db)
     gws = {g.id: ws for ws, gs in gmap.items() for g in gs}
     hist = history_for(db, p)
@@ -182,7 +213,7 @@ def build_detail(db: Session, p: RenovationProject, history_ids: Optional[List[i
         **_project_out(p), "capex": {"code": cpx.code, "name": cpx.name} if cpx else None,
         "groups": {ws: [_group_out(g) for g in gs] for ws, gs in gmap.items()},
         "costs": matrix, "comparison": comp,
-        "historyAvailable": [{"id": h.id, "code": h.code, "label": f"{h.floor} ({h.year})", "config": h.config_tags}
+        "historyAvailable": [{"id": h.id, "code": h.code, "label": _label(h), "config": h.config_tags}
                              for h in history_for(db, p)],
         "quoteRequests": [{"code": r.code, "title": r.title, "workstream": r.workstream, "status": r.status,
                            "selectedVendor": service.vendor_label(vendors.get(sel[r.selected_quotation_id].vendor_id))
@@ -205,20 +236,37 @@ def _int_or_none(v: Any, label: str) -> Optional[int]:
     return n
 
 
+def _manual(v: Any, label: str) -> Optional[int]:
+    if v in (None, ""):
+        return None
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v != int(v) or not 0 <= v <= MAX_AMOUNT:
+        _invalid(f"{label} phải là số tiền VND nguyên, không âm.")
+    return int(v)
+
+
 def _apply(db: Session, p: RenovationProject, data: Dict[str, Any], allow_historical: bool = False) -> None:
     t = service._text
     p.name = t(data.get("name"), "tên dự án", 255, required=True)
-    p.floor = (t(data.get("floor"), "tầng", 32, required=True) or "").upper().replace(" ", "")
-    if not FLOOR_RE.match(p.floor):
-        _bad("Tầng chỉ gồm chữ không dấu, số, “-”, “_” hoặc “.” (vd FL6, FL12A, B1).")
     try:
         p.year = int(data.get("year") or 0)
     except (TypeError, ValueError):
         _bad("Năm không hợp lệ.")
     if not 2000 <= p.year <= 2100:
         _bad("Năm không hợp lệ.")
-    for attr, key, label in SCALE_FIELDS:
-        setattr(p, attr, _int_or_none(data.get(key), label))
+    if p.kind == "it":
+        try:
+            p.scale_json = json.dumps(rv.parse_scale(data.get("scale")), ensure_ascii=False) if data.get("scale") else None
+        except ValueError as exc:
+            _invalid(str(exc))
+        p.manual_estimate, p.manual_awarded, p.manual_actual = (
+            _manual(data.get(k), lab) for k, lab in (("manualEstimate", "Dự toán"), ("manualAwarded", "Báo giá trúng"),
+                                                     ("manualActual", "Thực chi")))
+    else:
+        p.floor = (t(data.get("floor"), "tầng", 32, required=True) or "").upper().replace(" ", "")
+        if not FLOOR_RE.match(p.floor):
+            _bad("Tầng chỉ gồm chữ không dấu, số, “-”, “_” hoặc “.” (vd FL6, FL12A, B1).")
+        for attr, key, label in SCALE_FIELDS:
+            setattr(p, attr, _int_or_none(data.get(key), label))
     p.config_tags = ", ".join(rv.tags_of(t(data.get("configTags"), "cấu hình", 255))) or None
     p.notes = t(data.get("notes"), "ghi chú", 5000)
     if "isHistorical" in data and bool(data["isHistorical"]) != bool(p.is_historical):
@@ -234,19 +282,36 @@ def _apply(db: Session, p: RenovationProject, data: Dict[str, Any], allow_histor
         cpx = db.query(CapexProject).filter_by(code=code).first()
         if not cpx:
             _bad(f"Không có dự án Capex {code}.")
+        clash = db.query(RenovationProject.code).filter(RenovationProject.kind == "it", RenovationProject.capex_project_id == cpx.id,
+                                                        RenovationProject.id != p.id).first() if p.kind == "it" else None
+        if clash:
+            raise HTTPException(409, f"Dự án Capex {code} đã gắn dự án IT {clash[0]}.")
         p.capex_project_id = cpx.id
     else:
         p.capex_project_id = None
+    if p.kind == "it" and p.capex_project_id:      # the Capex is the source of the numbers
+        p.manual_estimate = p.manual_awarded = p.manual_actual = None
 
 
 # ================================================================ projects
 @router.get("/renovations")
-def list_projects(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
-    ps = db.query(RenovationProject).order_by(RenovationProject.year.desc(), RenovationProject.floor).limit(500).all()
+def list_projects(kind: Optional[str] = None, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    """kind = renovation | it; no kind = both (each row carries `kind`)."""
+    if kind not in (None, "", "renovation", "it"):
+        _invalid("Loại dự án không hợp lệ.")
+    q = db.query(RenovationProject)
+    if kind:
+        q = q.filter(RenovationProject.kind == kind)
+    ps = q.order_by(RenovationProject.year.desc(), RenovationProject.floor, RenovationProject.code).limit(500).all()
+    it_ps = [p for p in ps if p.kind == "it"]
+    money = rv.it_money(db, it_ps) if it_ps else {}
     gws = {g.id: ws for ws, gs in groups_by_ws(db).items() for g in gs}
     costs = _costs_of(db, [p.id for p in ps])
     out = []
     for p in ps:
+        if p.kind == "it":
+            out.append({**_project_out(p), "money": money[p.id]})
+            continue
         v = _view(p, costs[p.id], gws)
         order = rv.PREFERENCE_HISTORY if p.is_historical or p.status == "closed" else rv.PREFERENCE_CURRENT
         per = {}
@@ -262,14 +327,17 @@ def list_projects(user: User = Depends(require_spend("viewer")), db: Session = D
 @router.post("/renovations")
 def create_project(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                    db: Session = Depends(get_db)):
-    p = RenovationProject(created_by=user.username, status="planning", is_historical=False, row_version=1)
+    kind = data.get("kind") or "renovation"
+    if kind not in ("renovation", "it"):
+        _invalid("Loại dự án không hợp lệ.")
+    p = RenovationProject(created_by=user.username, kind=kind, status="planning", is_historical=False, row_version=1)
     _apply(db, p, data, allow_historical=has_role(user, "approver"))
-    if db.query(RenovationProject.id).filter_by(floor=p.floor, year=p.year).first():
+    if kind == "renovation" and db.query(RenovationProject.id).filter_by(kind="renovation", floor=p.floor, year=p.year).first():
         raise HTTPException(409, f"Đã có dự án {p.floor} năm {p.year}.")
     try:
-        p.code = codes.next_code(db, "renovation", p.year)
+        p.code = codes.next_code(db, "renovation" if kind == "renovation" else "it_project", p.year)
         db.add(p)
-        service.audit(db, user, request, "spend.renovation.create", code=p.code, floor=p.floor, year=p.year)
+        service.audit(db, user, request, "spend.renovation.create", code=p.code, kind=kind, floor=p.floor, year=p.year)
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -278,20 +346,23 @@ def create_project(request: Request, data: Dict[str, Any] = Body(...), user: Use
 
 
 @router.get("/renovations/{code}")
-def get_project(code: str, history: Optional[str] = None, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def get_project(code: str, history: Optional[str] = None, sameTags: bool = False, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     ids = None
     if history:
         try:
             ids = [int(x) for x in history.split(",") if x.strip()][:20]
         except ValueError:
             _bad("Danh sách dự án so sánh không hợp lệ.")
-    return build_detail(db, _project(db, code), ids)
+    p = _project(db, code)
+    return build_it_detail(db, p, sameTags) if p.kind == "it" else build_detail(db, p, ids)
 
 
 @router.put("/renovations/{code}")
 def update_project(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                    db: Session = Depends(get_db)):
     p = _project(db, code)
+    if data.get("kind") not in (None, "", p.kind):
+        _invalid("Không đổi được loại dự án sau khi tạo.")
     try:
         version = int(data.get("rowVersion") or 0)
     except (TypeError, ValueError):
@@ -301,8 +372,8 @@ def update_project(code: str, request: Request, data: Dict[str, Any] = Body(...)
         raise HTTPException(403, "Dự án đã chốt — cần quyền Duyệt để sửa.")
     floor, year = p.floor, p.year
     _apply(db, p, data, allow_historical=has_role(user, "approver"))
-    if (p.floor, p.year) != (floor, year) and db.query(RenovationProject.id).filter(
-            RenovationProject.floor == p.floor, RenovationProject.year == p.year, RenovationProject.id != p.id).first():
+    if p.kind == "renovation" and (p.floor, p.year) != (floor, year) and db.query(RenovationProject.id).filter(
+            RenovationProject.kind == "renovation", RenovationProject.floor == p.floor, RenovationProject.year == p.year, RenovationProject.id != p.id).first():
         raise HTTPException(409, f"Đã có dự án {p.floor} năm {p.year}.")
     p.updated_at, p.updated_by = dt.datetime.utcnow(), user.username
     service.audit(db, user, request, "spend.renovation.update", code=p.code)
@@ -326,7 +397,7 @@ def delete_project(code: str, request: Request, user: User = Depends(require_spe
 def save_costs(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                db: Session = Depends(get_db)):
     """[{groupId, kind, amount|null, note}] — null removes the value. Thực chi needs an approver."""
-    p = _project(db, code)
+    p = _project(db, code, "renovation")
     if p.status == "closed" and not has_role(user, "approver"):
         raise HTTPException(403, "Dự án đã chốt — cần quyền Duyệt để sửa số liệu.")
     rows = data.get("costs")
@@ -415,14 +486,14 @@ def awarded_from_quotes(db: Session, p: RenovationProject) -> Dict[str, Any]:
 
 @router.get("/renovations/{code}/quote-mapping")
 def quote_mapping(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
-    m = awarded_from_quotes(db, _project(db, code))
+    m = awarded_from_quotes(db, _project(db, code, "renovation"))
     return {"amounts": {str(k): v for k, v in m["amounts"].items()}, "unmatched": m["unmatched"], "requests": m["requests"]}
 
 
 @router.post("/renovations/{code}/pull-quotes")
 def pull_quotes(code: str, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     """Báo giá trúng per cost group = lines of the selected quotation of each linked request (before VAT)."""
-    p = _project(db, code)
+    p = _project(db, code, "renovation")
     if p.status == "closed":
         raise HTTPException(409, "Dự án đã chốt.")
     m = awarded_from_quotes(db, p)
@@ -452,7 +523,7 @@ def pull_quotes(code: str, request: Request, user: User = Depends(require_spend(
 @router.put("/renovations/{code}/line-group")
 def set_line_group(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                    db: Session = Depends(get_db)):
-    p = _project(db, code)
+    p = _project(db, code, "renovation")
     if p.status == "closed":
         raise HTTPException(409, "Dự án đã chốt.")
     try:
@@ -489,7 +560,7 @@ def close_project(code: str, request: Request, user: User = Depends(require_spen
             db.add(RenovationCost(project_id=p.id, group_id=c.group_id, kind="actual", amount=c.amount, source=c.source,
                                   note="Chốt theo báo giá trúng", updated_by=user.username))
             copied += 1
-    if not have and not copied:
+    if p.kind == "renovation" and not have and not copied:
         raise HTTPException(409, "Chưa có thực chi hay báo giá trúng nào để chốt.")
     p.status, p.closed_at, p.closed_by = "closed", dt.datetime.utcnow(), user.username
     service.bump_version(db, p)
@@ -524,7 +595,7 @@ def _preview(db: Session, res: rv.SummarizeResult) -> Dict[str, Any]:
                 gid = rv.match_group(lab, gl)
                 lines.append({"label": lab, "amount": amt, "groupId": gid, "group": names.get(gid)})
             blocks[ws] = {"total": sum(labels.values()), "stated": ip.stated.get(ws), "lines": lines}
-        exist = db.query(RenovationProject).filter(RenovationProject.floor == ip.floor).order_by(RenovationProject.year.desc()).all()
+        exist = db.query(RenovationProject).filter(RenovationProject.kind == "renovation", RenovationProject.floor == ip.floor).order_by(RenovationProject.year.desc()).all()
         out.append({"floor": ip.floor, "nodes": ip.nodes, "headcount": ip.headcount, "configTags": ip.config,
                     "vcRooms": ip.vc_rooms, "meetingRooms": ip.meeting_rooms, "blocks": blocks,
                     "existing": [{"code": e.code, "year": e.year, "isHistorical": e.is_historical} for e in exist]})
@@ -568,7 +639,7 @@ async def import_summarize(request: Request, file: UploadFile = File(...), apply
                 _bad(f"Nhập năm cho {ip.floor}.")
             if not 2000 <= year <= 2100:
                 _bad(f"Năm của {ip.floor} không hợp lệ.")
-            p = db.query(RenovationProject).filter_by(floor=ip.floor, year=year).first()
+            p = db.query(RenovationProject).filter_by(kind="renovation", floor=ip.floor, year=year).first()
             if p is None:
                 p = RenovationProject(floor=ip.floor, year=year, name=service._text(c.get("name"), "tên", 255) or f"Cải tạo {ip.floor}",
                                       status="closed", is_historical=True, created_by=user.username, row_version=1,
@@ -629,7 +700,7 @@ async def import_summarize(request: Request, file: UploadFile = File(...), apply
 
 # ================================================================ exports
 def _slug(p: RenovationProject) -> str:
-    return re.sub(r"[^A-Za-z0-9_.-]+", "-", f"cai-tao-{p.floor}-{p.year}")[:60]
+    return re.sub(r"[^A-Za-z0-9_.-]+", "-", f"cai-tao-{p.floor}-{p.year}" if p.kind == "renovation" else f"du-an-{p.code}")[:60]
 
 
 def _download(content: bytes, name: str, media: str) -> Response:
@@ -639,6 +710,8 @@ def _download(content: bytes, name: str, media: str) -> Response:
 
 def _export_data(db: Session, p: RenovationProject) -> Dict[str, Any]:
     d = build_detail(db, p)
+    if p.kind == "it":
+        return d
     vendors = {}
     for r in db.query(QuoteRequest).filter(QuoteRequest.renovation_project_id == p.id).order_by(QuoteRequest.id):
         qs = db.query(Quotation).filter_by(request_id=r.id).order_by(Quotation.id).all()
