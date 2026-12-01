@@ -35,12 +35,13 @@ def available(db: Session) -> List[str]:
     return out
 
 
-def _graph(db: Session):
-    from ..cmdb.models import Ci, CiLink
-    cis = {cid: (t, name, json.loads(attrs or "{}")) for cid, t, name, attrs in
-           db.query(Ci.id, Ci.type, Ci.name, Ci.attrs).filter(Ci.status == "active", Ci.type.in_(("vm", "hypervisor_host", "cluster", "datastore")))}
+_GRAPH_TYPES = ("vm", "hypervisor_host", "cluster", "datastore")
+
+
+def _links(rows, cis):
+    """(host_of, cluster_of_host, ds_of) from link rows (from, to, relation), keeping the links whose two ends are in `cis`."""
     host_of, cluster_of_host, ds_of = {}, {}, defaultdict(set)
-    for f, t, rel in db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation).filter(CiLink.relation.in_(("hosted_on", "member_of", "stored_on"))):
+    for f, t, rel in rows:
         if f not in cis or t not in cis:
             continue
         if rel == "hosted_on":
@@ -49,15 +50,42 @@ def _graph(db: Session):
             cluster_of_host[f] = t
         else:
             ds_of[f].add(t)
-    return cis, host_of, cluster_of_host, ds_of
+    return host_of, cluster_of_host, ds_of
 
 
-def _events(db: Session) -> Dict[int, List[Dict[str, Any]]]:
+def _graph(db: Session):
+    from ..cmdb.models import Ci, CiLink
+    cis = {cid: (t, name, json.loads(attrs or "{}")) for cid, t, name, attrs in
+           db.query(Ci.id, Ci.type, Ci.name, Ci.attrs).filter(Ci.status == "active", Ci.type.in_(_GRAPH_TYPES))}
+    rows = db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation).filter(CiLink.relation.in_(("hosted_on", "member_of", "stored_on")))
+    return (cis, *_links(rows, cis))
+
+
+def _hop(db: Session, rel: str, col: str, ids: Set[int]) -> List[tuple]:
+    """Links of one relation whose `col` end (from_ci / to_ci) is in ids — filtered in SQL, so one entity never reads the whole graph."""
+    from ..cmdb.models import CiLink
+    c = getattr(CiLink, col)
+    return [(f, t, rel) for f, t in db.query(CiLink.from_ci, CiLink.to_ci).filter(CiLink.relation == rel, c.in_(ids or [-1]))]
+
+
+def _cis(db: Session, ids: Set[int], attrs_of: Set[int]):
+    """The graph CIs among `ids`; attrs are parsed only for those in attrs_of."""
+    from ..cmdb.models import Ci
+    return {cid: (t, name, json.loads(attrs or "{}") if cid in attrs_of else {}) for cid, t, name, attrs in
+            db.query(Ci.id, Ci.type, Ci.name, Ci.attrs).filter(Ci.id.in_(ids or [-1]), Ci.status == "active", Ci.type.in_(_GRAPH_TYPES))}
+
+
+def _events(db: Session, ci_ids: Optional[Set[int]] = None) -> Dict[int, List[Dict[str, Any]]]:
+    """Open events and incidents by CI id (only `ci_ids` when given)."""
     from ..events.models import OpsEventOpen, OpsIncident
     out: Dict[int, List[Dict[str, Any]]] = defaultdict(list)
-    for e in db.query(OpsEventOpen).filter(OpsEventOpen.ci_id.isnot(None)):
+    ev_q = db.query(OpsEventOpen).filter(OpsEventOpen.ci_id.isnot(None))
+    inc_q = db.query(OpsIncident).filter(OpsIncident.status != "resolved", OpsIncident.ci_id.isnot(None))
+    if ci_ids is not None:
+        ev_q, inc_q = ev_q.filter(OpsEventOpen.ci_id.in_(ci_ids or [-1])), inc_q.filter(OpsIncident.ci_id.in_(ci_ids or [-1]))
+    for e in ev_q:
         out[e.ci_id].append({"source": e.source, "level": e.level, "title": e.title, "key": e.event_key, "page": SOURCE_PAGE.get(e.source)})
-    for i in db.query(OpsIncident).filter(OpsIncident.status != "resolved", OpsIncident.ci_id.isnot(None)):
+    for i in inc_q:
         out[i.ci_id].append({"source": "incident", "level": i.peak_level, "title": f"Sự cố #{i.id}: {i.title}", "key": f"incident:{i.id}",
                              "page": "incidents"})
     return out
@@ -73,13 +101,9 @@ def _collect(cis: Set[int], events: Dict[int, List[Dict[str, Any]]]) -> List[Dic
     return out
 
 
-def report(db: Session, osc=None) -> Dict[str, Any]:
-    """osc (owner filter): the systems selected, and the clusters that run one of their VMs (scored whole)."""
-    from ..owners.models import System, SystemMember
-    av = available(db)
-    cis, host_of, cluster_of_host, ds_of = _graph(db)
-    events = _events(db)
-    members: Dict[int, Set[int]] = defaultdict(set)              # cluster CI → every CI counted for it
+def _cluster_members(cis, host_of, cluster_of_host, ds_of) -> Dict[int, Set[int]]:
+    """cluster CI → every CI counted for it."""
+    members: Dict[int, Set[int]] = defaultdict(set)
     for cid, (t, _n, _a) in cis.items():
         if t == "cluster":
             members[cid].add(cid)
@@ -88,23 +112,40 @@ def report(db: Session, osc=None) -> Dict[str, Any]:
         elif t == "vm" and host_of.get(cid) in cluster_of_host:
             cl = cluster_of_host[host_of[cid]]
             members[cl] |= {cid} | ds_of.get(cid, set())
-    clusters = []
-    for cl, ids in members.items():
-        _t, name, attrs = cis[cl]
-        r = calc.score(_collect(ids, events), av)
-        clusters.append({"ciId": cl, "name": name, "vcenterKey": attrs.get("vcenterKey") or "", "entity": f"cluster:{cl}",
-                         "vms": sum(1 for i in ids if cis[i][0] == "vm"), **r})
-    sys_cis: Dict[int, Set[int]] = defaultdict(set)
-    for sid, vm in db.query(SystemMember.system_id, SystemMember.ci_id):
+    return members
+
+
+def _cluster_row(cl: int, ids: Set[int], cis, events, av) -> Dict[str, Any]:
+    _t, name, attrs = cis[cl]
+    return {"ciId": cl, "name": name, "vcenterKey": attrs.get("vcenterKey") or "", "entity": f"cluster:{cl}",
+            "vms": sum(1 for i in ids if cis[i][0] == "vm"), **calc.score(_collect(ids, events), av)}
+
+
+def _system_cis(rows, cis, host_of, cluster_of_host) -> Dict[int, Set[int]]:
+    """system id → its VMs, the hosts running them and those hosts' clusters. rows = (system id, VM CI id)."""
+    out: Dict[int, Set[int]] = defaultdict(set)
+    for sid, vm in rows:
         if vm in cis:
             host = host_of.get(vm)
-            sys_cis[sid] |= {vm} | ({host, cluster_of_host[host]} if host in cluster_of_host else {host} if host else set())
-    systems = []
-    for s in db.query(System).filter(System.status == "active"):
-        ids = sys_cis.get(s.id, set())
-        r = calc.score(_collect(ids, events), av)
-        systems.append({"id": s.id, "code": s.code, "name": s.name, "criticality": s.criticality, "entity": f"system:{s.id}",
-                        "vms": sum(1 for i in ids if cis.get(i, ("",))[0] == "vm"), **r})
+            out[sid] |= {vm} | ({host, cluster_of_host[host]} if host in cluster_of_host else {host} if host else set())
+    return out
+
+
+def _system_row(s, ids: Set[int], cis, events, av) -> Dict[str, Any]:
+    return {"id": s.id, "code": s.code, "name": s.name, "criticality": s.criticality, "entity": f"system:{s.id}",
+            "vms": sum(1 for i in ids if cis.get(i, ("",))[0] == "vm"), **calc.score(_collect(ids, events), av)}
+
+
+def report(db: Session, osc=None) -> Dict[str, Any]:
+    """osc (owner filter): the systems selected, and the clusters that run one of their VMs (scored whole)."""
+    from ..owners.models import System, SystemMember
+    av = available(db)
+    cis, host_of, cluster_of_host, ds_of = _graph(db)
+    events = _events(db)
+    members = _cluster_members(cis, host_of, cluster_of_host, ds_of)
+    clusters = [_cluster_row(cl, ids, cis, events, av) for cl, ids in members.items()]
+    sys_cis = _system_cis(db.query(SystemMember.system_id, SystemMember.ci_id), cis, host_of, cluster_of_host)
+    systems = [_system_row(s, sys_cis.get(s.id, set()), cis, events, av) for s in db.query(System).filter(System.status == "active")]
     fp = osc.footprint(db) if osc is not None else None
     if fp is not None:
         clusters = [c for c in clusters if members[c["ciId"]] & fp["ciIds"]]
@@ -114,6 +155,35 @@ def report(db: Session, osc=None) -> Dict[str, Any]:
     systems.sort(key=key)
     return {"clusters": clusters, "systems": systems, "available": av, "weights": {k: w for k, _l, w, _s in calc.COMPONENTS},
             "ownerScope": osc.describe(db) if fp is not None else ""}
+
+
+def entity(db: Session, ci: Optional[int] = None, system: Optional[int] = None) -> Optional[Dict[str, Any]]:
+    """The report() row of one cluster (CI id) or one system, reading only the CIs, links and events that row needs; None = unknown."""
+    from ..owners.models import System, SystemMember
+    if ci:
+        hosts = {f for f, _t, _r in _hop(db, "member_of", "to_ci", {ci})}
+        vm_rows = _hop(db, "hosted_on", "to_ci", hosts)
+        vms = {f for f, _t, _r in vm_rows}
+        ds_rows = _hop(db, "stored_on", "from_ci", vms)
+        ids = {ci} | hosts | vms | {t for _f, t, _r in ds_rows}
+        cis = _cis(db, ids, {ci})
+        host_of, cluster_of_host, ds_of = _links(vm_rows + ds_rows + _hop(db, "member_of", "to_ci", {ci}), cis)
+        if ci not in cis or cis[ci][0] != "cluster":
+            return None
+        members = _cluster_members(cis, host_of, cluster_of_host, ds_of)
+        return _cluster_row(ci, members[ci], cis, _events(db, set(cis)), available(db))
+    s = db.query(System).filter(System.id == system, System.status == "active").first() if system else None
+    if s is None:
+        return None
+    mrows = [(sid, vm) for sid, vm in db.query(SystemMember.system_id, SystemMember.ci_id).filter(SystemMember.system_id == s.id)]
+    vms = {vm for _s, vm in mrows}
+    host_rows = _hop(db, "hosted_on", "from_ci", vms)
+    hosts = {t for _f, t, _r in host_rows}
+    cl_rows = _hop(db, "member_of", "from_ci", hosts)
+    cis = _cis(db, vms | hosts | {t for _f, t, _r in cl_rows}, set())
+    host_of, cluster_of_host, _ds = _links(host_rows + cl_rows, cis)
+    ids = _system_cis(mrows, cis, host_of, cluster_of_host).get(s.id, set())
+    return _system_row(s, ids, cis, _events(db, set(cis)), available(db))
 
 
 def maybe_record(now: Optional[dt.datetime] = None) -> Optional[Dict[str, int]]:

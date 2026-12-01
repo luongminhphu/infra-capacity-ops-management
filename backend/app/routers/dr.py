@@ -13,6 +13,7 @@ from ..features import require_feature
 from ..models import AuditLog, User
 from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
+from ..shared.fastjson import FastJSON
 from ..timeutil import iso_tree
 
 router = APIRouter(prefix="/api/dr", tags=["dr"], dependencies=[Depends(require_feature("backup"))])
@@ -28,7 +29,7 @@ def _changed(db: Session, user: User, action: str, detail: Dict[str, Any]) -> Di
 
 @router.get("")
 def report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return service.report(db, osc=osc)
+    return FastJSON(service.report(db, osc=osc))
 
 
 @router.get("/clients/{key}")
