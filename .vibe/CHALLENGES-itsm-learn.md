@@ -9,3 +9,15 @@
 - F8 Major đáp án L4 lệch description → Accepted: cột `reviewed_hash` (sha256 description lúc duyệt, additive); chỉ phiếu còn khớp hash, có `<table`, số dòng bằng; ghép theo thứ tự; báo riêng duyệt không sửa / có sửa; bỏ metric lịch sử hằng ngày.
 - F9 Major reparse xoá gợi ý AI / đổi số → Accepted: duyệt theo lô rồi một lần reparse chỉ phiếu có nhãn bị ảnh hưởng (unknown_labels), giữ dòng AI nếu kết quả mới < 0,7, audit số phiếu đổi; chạy nền (không trong request) nếu > 200 phiếu.
 - F10 Minor → Accepted: không tái dùng code quote_layout (chỉ mượn ý signature + evaluate(cases)); dùng disk_os_gb / disk_extra, không thêm "sum:disk"; bug hai cột disk_extra đã sửa trong I-01; cột JSON mới đăng ký stored_text; audit add / delete label.
+
+# Gate 2 (Fable, 01/12): BLOCK
+- F1 Blocker phiếu cũ không có unknown_labels → Accepted: PARSER_VERSION "3" + giữ dòng AI, không gọi AI lại khi đọc lại.
+- F2 Major nhãn > 128 ký tự làm refresh lỗi mãi → Accepted: cắt một chỗ + try riêng trong collector.
+- F3 Major gỡ UNIQUE cũ dù index mới lỗi → Accepted: chỉ gỡ khi index mới hợp lệ.
+- F4 Major thread nền → Accepted: bỏ thread, đánh dấu để vòng sync đọc; inline commit theo lô.
+- F5 Major từ chối khoá cả nhãn → Accepted: chặn theo (nhãn, trường).
+- F6 Minor precision không tính sai → Accepted.
+- F7 Minor changed chỉ đếm trạng thái; thêm / xoá nhãn reparse toàn bộ → Accepted.
+- F8 Minor refresh / evaluate chậm, trang chờ stats → Accepted.
+- F9 Minor rollback với nhãn theo mẫu → Accepted: ghi docs + PR.
+- F10 Minor decide trùng / field sai / UI xoá dòng bỏ qua → Accepted.
