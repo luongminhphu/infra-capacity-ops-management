@@ -513,7 +513,7 @@ const itsmPvShow = (v) => (Array.isArray(v) ? v.join(', ') : v === null || v ===
 function itsmPvPoint(k, pt) {
   const [tone, label] = ITSM_PV_POINT[pt.state] || ['na', pt.state];
   const tip = `${ITSM_PV_NAMES[k] || k}: phiếu ${itsmPvShow(pt.expected)} → thực tế ${itsmPvShow(pt.actual)}${pt.note ? ` · ${pt.note}` : ''}`;
-  return `<li><span class="muted-sub">${esc(ITSM_PV_NAMES[k] || k)}</span>${uiPill(tone, label, tip)}</li>`;
+  return `<li><span class="muted-sub">${esc(ITSM_PV_NAMES[k] || k)}</span><span class="pv-pt">${uiPill(tone, label, tip)}</span></li>`;
 }
 
 /* The points of one line: all of them (page) or only those that differ (VM card). */
@@ -534,8 +534,7 @@ function itsmPvLines(r) {
 function itsmPvHtml(d) {
   const pv = itsmState.pv, on = new Set(pv.status ? pv.status.split(',') : []);
   const cards = ITSM_PV_ORDER.filter(k => d.statusLabels[k]).map(k => `<div class="kpi-cell pv-card${on.has(k) ? ' active' : ''}" role="button" tabindex="0"
-      aria-pressed="${on.has(k)}" data-pv-status="${k}"><div class="kpi-l">${esc(d.statusLabels[k])}</div><div class="kpi-v">${uiNumber(d.summary[k] || 0)}</div>
-      <div class="kpi-st">${itsmPvStatus(k, on.has(k) ? 'Đang lọc' : 'Bấm để lọc')}</div></div>`).join('');
+      aria-pressed="${on.has(k)}" data-pv-status="${k}"><div class="kpi-l">${itsmPvStatus(k, d.statusLabels[k])}</div><div class="kpi-v">${uiNumber(d.summary[k] || 0)}</div></div>`).join('');
   const rows = d.requests.map(r => {
     const open = pv.open.has(r.id);
     const code = r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">#${esc(r.reqId)}</a>` : `#${esc(r.reqId)}`;
