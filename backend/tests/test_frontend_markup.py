@@ -277,3 +277,15 @@ def test_chart_is_only_created_through_the_lazy_helper():
         if re.search(r"new Chart\(|typeof Chart\b", open(f, encoding="utf-8").read()):
             bad.append(os.path.relpath(f, root))
     assert bad == []
+
+
+def test_echarts_is_only_initialised_through_the_lazy_helper():
+    """ECharts loads on demand (MODULES.echarts): `echarts.init(` only inside ui.js::uiEChart, never in index.html."""
+    import glob
+    import re
+    root = os.path.dirname(INDEX)
+    assert "echarts" not in open(INDEX, encoding="utf-8").read()
+    bad = [os.path.relpath(f, root) for f in glob.glob(os.path.join(root, "js", "**", "*.js"), recursive=True)
+           if not f.endswith(os.path.join("js", "ui.js")) and re.search(r"echarts\.init\(|typeof echarts\b", open(f, encoding="utf-8").read())]
+    assert bad == []
+    assert glob.glob(os.path.join(root, "vendor", "echarts-5.5.1.min.js")) and os.path.exists(os.path.join(root, "vendor", "LICENSE-echarts.txt"))

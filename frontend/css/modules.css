@@ -1207,3 +1207,6 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .en-graph { margin-top: var(--space-3); }
 .en-graph-bar { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-2); }
 .en-graph-canvas { height: 420px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
+
+/* ECharts timeline (U-05) */
+.inc-tl { width: 100%; margin-bottom: var(--space-2); }

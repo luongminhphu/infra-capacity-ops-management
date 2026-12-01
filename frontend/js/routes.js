@@ -255,6 +255,7 @@ const MODULES = {
   lifecycle: ['lifecycle'],
   retention: ['retention'],
   cytoscape: ['vendor/cytoscape-3.30.4.min.js'],
+  echarts: ['vendor/echarts-5.5.1.min.js'],
   chart: ['vendor/chart-4.6.1.umd.min.js'],   // a path = a file outside js/views/
 };
 const moduleLoads = {};

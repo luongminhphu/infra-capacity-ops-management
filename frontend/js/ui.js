@@ -561,6 +561,36 @@ function uiChart(el, config) {
   return h;
 }
 
+/* ECharts (timeline / sankey / heatmap — MASTER §8 exception) is a lazy vendor module (routes.js MODULES.echarts); this is the
+   only place that calls `echarts.init`. build(palette) returns an option; `tipText(params)` (plain text, \n = new line) replaces any
+   HTML formatter, so tooltips are always escaped. Redraws on theme change, resizes with the box, animation off for reduced motion.
+   Returns a handle at once; dispose() works before the library has loaded. */
+function uiEChart(el, build, onClick) {
+  const h = { chart: null, dead: false, ro: null, mo: null,
+    draw() {
+      if (!h.chart) return;
+      const p = chartPalette(), o = build(p), tip = o.tipText;
+      delete o.tipText;
+      h.chart.setOption({ aria: { enabled: true }, animation: !matchMedia('(prefers-reduced-motion: reduce)').matches,
+        textStyle: { color: p.text, fontFamily: '"Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif' },
+        ...o, ...(tip ? { tooltip: { confine: true, backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--bg-elevated').trim(),
+          borderColor: p.divider, textStyle: { color: p.text }, ...o.tooltip, formatter: (x) => esc(tip(x)).replace(/\n/g, '<br>') } } : {}) }, true);
+    },
+    dispose() { this.dead = true; if (this.ro) this.ro.disconnect(); if (this.mo) this.mo.disconnect(); if (this.chart) { this.chart.dispose(); this.chart = null; } } };
+  const make = () => {
+    if (h.dead || !el || !el.isConnected) return;
+    h.chart = echarts.init(el, null, { renderer: 'svg' });
+    if (onClick) h.chart.on('click', onClick);
+    h.ro = new ResizeObserver(() => { if (h.chart) h.chart.resize(); });
+    h.ro.observe(el);
+    h.mo = new MutationObserver(() => h.draw());
+    h.mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    h.draw();
+  };
+  if (typeof echarts !== 'undefined') make(); else uiRequire('echarts').then(make, (e) => uiAlert(e.message));
+  return h;
+}
+
 function destroyChart(key) {
   if (appState.charts[key]) { appState.charts[key].destroy(); appState.charts[key] = null; }
 }

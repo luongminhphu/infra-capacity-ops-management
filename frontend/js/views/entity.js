@@ -120,6 +120,7 @@ window.addEventListener('hashchange', (e) => {
 });
 
 /* Event timeline (G5) + change log (G6) of this CI; a failed load shows an error panel with a retry. */
+let enTlChart = null;   // the chart of the card on screen; disposed when the next card draws
 function enTimeline(mount, d, ciId) {
   mount.dataset.enCi = String(ciId);
   const fail = (err) => {
@@ -140,9 +141,15 @@ function enTimeline(mount, d, ciId) {
     if (head && t.openWorst) head.insertAdjacentHTML('beforeend', ` <button class="en-open link-plain" type="button" data-en-timeline><span class="muted-sub">Sự kiện</span>${uiLevelPill(t.openWorst)}<span class="muted-sub">${esc(fmtInt(t.openCount))} sự kiện đang mở</span></button>`);
     mount.insertAdjacentHTML('beforeend', `<section class="panel" id="enTimeline"><div class="panel-title" role="heading" aria-level="2">Timeline sự kiện</div>
       <p class="panel-sub">Lịch sử mở / nặng hơn / hết của sự kiện, gồm cả sự kiện đã đóng. Số "đang mở" ở tiêu đề thẻ chỉ đếm sự kiện còn mở.</p>
-      ${incEventsHtml(t.items, true)}</section>
+      ${incTimelineHtml(incEventsHtml(t.items, true))}</section>
       <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Thay đổi gần đây</div>
         <div class="panel-toolbar"><a class="btn btn-secondary btn-sm" href="${esc(homeLink('changes', `q=${encodeURIComponent(d.name)}&days=90`))}">Nhật ký thay đổi</a></div></div>${chgListHtml(c.items)}</section>`);
+    const tl = mount.querySelector('#enTimeline');
+    if (tl) {
+      if (enTlChart) enTlChart.dispose();
+      enTlChart = incTimelineDraw(tl, ['Sự cố', 'Thay đổi', 'Cảnh báo / sự kiện'], [
+        ...t.items.map(e => incEventPoint(e, e.incidentId ? 0 : 2)), ...c.items.filter(x => x.at).map(x => incChangePoint(x, 1))].filter(x => x.t));
+    }
     const jump = mount.querySelector('[data-en-timeline]');
     if (jump) jump.onclick = () => { enTabs(mount, 'events'); const tl = document.getElementById('enTimeline'); if (tl) tl.scrollIntoView({ block: 'start' }); };
     enTabs(mount);
