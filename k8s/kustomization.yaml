@@ -10,4 +10,5 @@ resources:
   - 05-files-pvc.yaml   # file của module Chi phí & Hợp đồng IT
   - 06-worker.yaml      # job nền (poll, sổ CI, cảnh báo, nhắc hạn) tách khỏi pod web
   - 07-hpa.yaml         # 2–6 pod web theo CPU
+  # - 08-rustfs.yaml    # kho file S3 (RustFS) — bỏ comment khi bật BLOB_BACKEND=s3 (cần Secret ico-rustfs-root + S3_* trong ico-secrets)
 # ConfigMap `ico-nbu-ca` (CA của NetBackup) tạo bằng k8s/nbu-ca.sh — không nằm trong kustomize.

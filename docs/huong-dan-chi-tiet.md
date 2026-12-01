@@ -2850,6 +2850,46 @@ cũ). File tải lên sau bước 6 chỉ nằm ở `ico-files-rwx`.
   ```
   Token hết hạn → pod mới báo `ImagePullBackOff`: tạo token mới và chạy lại hai lệnh trên.
 
+## Kho file (RustFS / S3)
+
+**Kiến trúc.** Database giữ metadata (tên, kích thước, sha256, khoá object); kho giữ byte. Trình duyệt không bao giờ nói chuyện với kho:
+mọi lượt tải lên / xuống đi qua app (kiểm quyền, kiểm sha256). Hai bucket: `ico-files` (đính kèm Opex, hợp đồng, tờ trình) và
+`ico-reports` (báo cáo tháng). App là nơi duy nhất quyết định xoá object — không bật versioning, Object Lock hay lifecycle trên bucket.
+`BLOB_BACKEND=fs` (mặc định) vẫn dùng PVC `ico-files-rwx`; `s3` dùng kho bên dưới.
+
+**Kho mặc định: RustFS** (Apache-2.0), standalone 1 pod, dữ liệu trên PVC Longhorn RWO 50Gi (`k8s/08-rustfs.yaml`; nới dung lượng bằng cách sửa
+`storage:` rồi apply). Image ghim `rustfs/rustfs:1.0.6`; nguồn tag, biến môi trường, đường dẫn health và cú pháp `rc` ghi ở comment đầu file.
+
+**Bật s3 trên Kubernetes**
+1. Tạo Secret khoá root (không qua file, xem `k8s/02-secret.example.yaml`): `ico-rustfs-root`. Thêm `S3_ACCESS_KEY` / `S3_SECRET_KEY` (khoá user ICO) vào `ico-secrets`.
+2. Bỏ comment `08-rustfs.yaml` trong `k8s/kustomization.yaml`, rồi `kubectl apply -k k8s`; chờ `ico-rustfs-0` Ready.
+3. Job `rustfs-init` tự tạo hai bucket, policy `ico-app` (chỉ hai bucket) và user ICO gắn policy đó; chạy lại được. Xem `kubectl logs job/rustfs-init`.
+   Job tự xoá sau 1 giờ; chạy lại: `kubectl delete job rustfs-init` rồi apply lại.
+4. Đặt `BLOB_BACKEND: "s3"` trong `01-configmap.yaml` (`S3_ENDPOINT` mặc định `http://ico-rustfs:9000`), apply, rollout `ico-app` và `ico-worker`.
+5. Kiểm: tải một file đính kèm lên rồi tải xuống ở Chi phí; xem mục Kho file ở trang Cài đặt nếu đã có.
+   PVC `ico-files-rwx` giữ nguyên tới pha 4 của kế hoạch (chuyển dữ liệu cũ), không xoá sớm.
+
+Docker Compose: đặt `RUSTFS_ROOT_*`, `S3_*`, `BLOB_BACKEND=s3` trong `.env`, chạy `docker compose --profile s3 up -d` (service `rustfs` + `rustfs-init`).
+
+**Mạng và TLS.** Service `ico-rustfs` là ClusterIP, không có NodePort / Ingress, console (9001) tắt. NetworkPolicy chỉ cho pod `ico-app`,
+`ico-worker` và Job init vào cổng 9000; chỉ có tác dụng khi CNI thực thi NetworkPolicy (Canal / Calico). Mặc định dùng HTTP trong cụm. Muốn TLS:
+đặt `RUSTFS_TLS_PATH` + gắn chứng chỉ (README RustFS), cấp chứng chỉ bằng cert-manager nếu cụm có, đổi `S3_ENDPOINT` sang `https://…` và
+trỏ `S3_CA_FILE` tới CA (mount ConfigMap như `ico-nbu-ca`); đừng dùng `S3_VERIFY=false` ngoài thử nghiệm.
+
+**Backup và khôi phục**
+- Snapshot / backup Longhorn của PVC RustFS, cùng lịch với PVC Postgres.
+- Chép bucket sang đích DR bằng client S3 (`rc mirror` hoặc công cụ S3 bất kỳ) theo lịch riêng; đích DR nên là kho khác cụm.
+- Khôi phục: database trước, kho sau. Object có trong kho mà DB không biết là mồ côi (chỉ báo cáo, không tự xoá); metadata có mà thiếu object
+  sẽ báo lỗi khi tải.
+- Diễn tập mỗi quý: khôi phục DB + bucket vào cụm thử, tải ngẫu nhiên vài file và đối chiếu sha256.
+
+**Đổi sang kho S3 khác.** Chép toàn bộ hai bucket sang kho mới (giữ nguyên tên khoá), tạo user chỉ có quyền hai bucket, đổi `S3_ENDPOINT`,
+`S3_ACCESS_KEY`, `S3_SECRET_KEY` (và `S3_CA_FILE` nếu cần), rollout. Không đổi gì ở database.
+
+**Rủi ro cần biết.** RustFS mới GA (1.0 từ 9/2026), tag nhỏ ra dày — nâng tag có chủ đích sau khi diễn tập, không dùng `latest`. Kho
+không bất biến (quyết định hiện tại: chưa cần): người có khoá root hoặc quyền ghi đĩa có thể sửa / xoá object; bảo vệ khoá root như khoá
+quản trị. Cú pháp `rc admin …` trong Job init chưa kiểm trên máy chủ RustFS thật khi soạn tài liệu này — kiểm log Job ở lần bật đầu.
+
 ## Lưu ý về dữ liệu lịch sử & polling
 
 **Hiệu năng đồng bộ**: mỗi chu kỳ, các vCenter và máy chủ backup được đồng bộ **song song**
