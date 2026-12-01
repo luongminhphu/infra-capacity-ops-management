@@ -26,3 +26,9 @@
 - D7 Không đổi schema (tính khi đọc; X07 dùng bảng finding sẵn có). Test số liệu cụ thể cho `check` (quy tắc 11).
 # Task dự kiến
 V-01 `fulfil.py` + test · V-02 X07 + API + PDF / Excel + exports · V-03 giao diện tab + thẻ VM + docs.
+
+# Quyết định chủ sản phẩm (01/12/2026, lượt 2)
+- Q1 giám sát: chủ sản phẩm có Zabbix → làm PR nguồn Zabbix TRƯỚC (`.vibe/PLAN-zabbix.md`); điểm giám sát = VM có host Zabbix đang bật (khớp tên / IP).
+- Q2 chấm lúc bàn giao: snapshot đầu tiên sau `resolved_at` (thay đổi sau đó không làm Lệch).
+- Q3 Inbox: phiếu đóng trong 60 ngày (tham số quy tắc X07).
+- Q5 backup: chỉ kiểm khi phiếu yêu cầu (đọc yes/no/không rõ); không yêu cầu / không rõ → "không áp dụng"; yêu cầu → có bản khôi phục được (trước 7 ngày sau bàn giao = "chờ").
