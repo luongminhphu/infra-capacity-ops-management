@@ -196,6 +196,11 @@ kiểm: skill `web-layout`.
   `deep`, `grid`, `axis`, `bandWarn`, `bandBad`; PDF dùng `COLORS["series1…3"]`. Nguồn: `--domain chart` “Compare Categories”
   (không mã hoá hạng mục chỉ bằng màu), `--domain ux` “Color Only”; FE-06 duyệt 16/11/2026.
 
+- **Ngoại lệ thư viện (U-05)**: timeline sự cố / thay đổi (và sau này sankey, heatmap) dùng ECharts 5.5.1 (`vendor/echarts-5.5.1.min.js`,
+  Apache-2.0, nạp lười qua `uiEChart` trong ui.js); Chart.js vẫn cho biểu đồ đường / cột. Cùng quy tắc: màu từ `chartPalette()`,
+  điểm phân biệt bằng màu + hình (không chỉ màu), tooltip luôn escape, có “Xem bảng”, ≤ 480 px chỉ hiện bảng, tắt animation khi
+  `prefers-reduced-motion`. Nguồn: chủ sản phẩm, 01/12/2026 (F8, `.vibe/CHALLENGES-ui-modern.md`).
+
 ## 9. PDF / Excel — giữ HSC Design System
 
 Nguồn: quyết định 16/11/2026 (hai bộ nhận diện tách bạch, §1). Skill `hsc-design-system` chỉ còn phạm vi này.
