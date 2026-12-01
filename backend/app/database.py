@@ -51,6 +51,7 @@ def ensure_schema() -> None:
             time.sleep(2)
     additive = {
         "data_sources": [("credential_expires", "DATE")],
+        "spend_files": [("blob_backend", "VARCHAR(8)")],
         "monthly_report_config": [("holidays", "TEXT"), ("weekly_enabled", "BOOLEAN NOT NULL DEFAULT FALSE"),
                                   ("weekly_dry_run", "BOOLEAN NOT NULL DEFAULT TRUE")],
         "vm_snapshots": [

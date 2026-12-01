@@ -70,13 +70,13 @@ def test_single_branch_optimistic_lock(contract, editor):
     r = _up(editor, code, docx(*BASE[:2], "Điều 2. Giá trị: 95.000.000 đồng.", *BASE[3:]), "partner", 1)
     assert r.status_code == 200 and r.json()["currentVersion"] == 2 and r.json()["status"] == "negotiating"
     # Someone still on v1 uploads: refused, and nothing is stored.
+    before = _objects()
     stale = _up(editor, code, docx(*BASE), "finance", 1)
     assert stale.status_code == 409 and "v2" in stale.json()["detail"]
     db = SessionLocal()
     assert db.query(ContractVersion).count() == 2
     c = db.query(Contract).filter_by(code=code).one()
-    tmp = files.files_dir() / "tmp"
-    assert not tmp.exists() or not any(tmp.iterdir())
+    assert _objects() == before                      # the refused upload left no object behind
     db.close()
     # Only .docx, valid content, no DOCTYPE.
     assert _up(editor, code, b"%PDF-1.4 x", "legal", 2, name="a.pdf").status_code == 415
@@ -134,7 +134,7 @@ def test_finalize_sign_and_purge(app_, admin, contract, editor):
     vs = {v.version_no: v for v in db.query(ContractVersion).filter_by(contract_id=c.id)}
     fl = {f.id: f for f in db.query(SpendFile)}
     assert fl[vs[1].file_id].purged_at and fl[vs[3].file_id].purged_at and fl[vs[2].file_id].purged_at is None
-    assert not files.path_of(fl[vs[1].file_id]).exists() and files.path_of(fl[vs[2].file_id]).exists()
+    assert not files.exists(fl[vs[1].file_id]) and files.exists(fl[vs[2].file_id])
     assert vs[1].text_content is None and vs[2].text_content is not None
     assert fl[c.signed_file_id].purged_at is None                                     # signed scan kept
     assert db.query(AuditLog).filter(AuditLog.action == "spend.contract.purge", AuditLog.detail.like(f"%{code}%")).count() == 1
@@ -171,17 +171,20 @@ def test_opex_with_contract_cannot_be_deleted(admin, contract):
     assert admin.delete(f"/api/spend/opex/{contract['linkCode']}").status_code == 409
 
 
+def _objects() -> int:
+    return sum(1 for p in files.files_dir().rglob("*") if p.is_file())
+
+
 def test_draft_contract_delete_removes_files(admin, contract, editor):
     code = contract["code"]
     _up(editor, code, docx(*BASE), "legal", 0)
     db = SessionLocal()
     f = db.query(SpendFile).order_by(SpendFile.id.desc()).first()
-    path = files.path_of(f)
     db.close()
-    assert path.exists()
+    assert files.exists(f)
     assert editor.delete(f"/api/spend/contracts/{code}").status_code == 403
     assert admin.delete(f"/api/spend/contracts/{code}").status_code == 200
-    assert not path.exists()
+    assert not files.exists(f)
 
 
 def test_docx_paragraph_extraction():

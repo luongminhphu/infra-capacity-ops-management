@@ -21,6 +21,7 @@ from ..database import get_db
 from ..features import require_feature
 from ..models import User
 from ..pagination import paginate
+from ..shared.blobstore import BlobError, BlobNotFound, safe_error
 from ..spend import ai, codes, files, fiscal, prices, quote_eval, quote_layout as ql, quotes as qm, service, settings as spend_settings
 from ..spend.models import (
     WORKSTREAMS, CapexItem, CapexProject, Contract, EvaluationCriterion, EvaluationScore, OpexItem, QuoteRequest, Quotation,
@@ -604,7 +605,10 @@ def extract_quotation(code: str, qid: int, request: Request, user: User = Depend
     f = db.get(SpendFile, q.file_id) if q.file_id else None
     if f is None or f.purged_at:
         raise HTTPException(409, "Báo giá chưa có file — nhập dòng bằng tay.")
-    data = files.path_of(f).read_bytes()
+    try:
+        data = files.read_bytes(f)
+    except BlobError as exc:
+        raise HTTPException(404 if isinstance(exc, BlobNotFound) else 503, safe_error(exc)) from exc
     if f.mime == files.XLSX:
         ex, q.extraction_method = qm.read_xlsx(data), "excel"
     elif f.mime == files.DOCX:

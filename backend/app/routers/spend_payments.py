@@ -18,6 +18,7 @@ from ..database import get_db
 from ..features import require_feature
 from ..models import User
 from ..pagination import paginate
+from ..shared.blobstore import BlobError
 from ..spend import files, fiscal, service
 from ..spend.models import (
     CapexItem, Contract, ContractPayment, OpexItem, PaymentDocDefault, PaymentDocument, SpendFile, SpendVendor,
@@ -328,8 +329,8 @@ def read_document_ai(code: str, payment_id: int, doc_id: int, request: Request,
     if row.mime != files.PDF:
         raise HTTPException(400, "AI chỉ đọc hoá đơn dạng PDF.")
     try:
-        pdf = files.path_of(row).read_bytes()
-    except OSError:
+        pdf = files.read_bytes(row)
+    except BlobError:
         raise HTTPException(410, "Không đọc được file đã lưu.") from None
     try:
         inv = ai_advanced.read_invoice(db, user, pdf)

@@ -16,3 +16,5 @@ python-docx==1.2.0  # đọc / ghi .docx: mẫu tờ trình (module Chi phí & H
 pdfplumber==0.11.10  # đọc bảng báo giá trong PDF có lớp chữ (spend/quotes.read_pdf); PDF scan vẫn qua AI
 anthropic==2.8.0  # AI soạn tờ trình (tuỳ chọn, chỉ gọi khi admin bật)
 webauthn==2.5.2  # passkey (WebAuthn) cho tài khoản cục bộ
+boto3==1.35.99  # client S3 chung cho kho file (SeaweedFS / Ceph RGW / S3): shared/blobstore.py
+botocore==1.35.99  # cặp tương thích với boto3 ở trên
