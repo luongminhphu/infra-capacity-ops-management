@@ -3,7 +3,8 @@
    (realtime, 15 minutes averaged at each sync). Data: /api/contention (contention/service.report — same as Inbox).
    Separate from the overcommit % of the Capacity tab (allocation vs threshold).
    ========================================================= */
-const ctnState = { q: '', data: null, chart: null };
+const ctnState = { q: '', data: null, chart: null, hm: { metric: 'readyP95', days: 7, data: null, chart: null } };
+const CT_HM = { readyP95: 'CPU ready p95 (%)', costopP95: 'Co-stop p95 (%)', contendedPct: 'VM nghẽn CPU ready (%)' };
 const CT_LV = (lv) => uiLevelPill(lv === 'ok' ? 'ok' : lv);
 const ctN = (v, d = 1) => (v === null || v === undefined ? '—' : uiNumber(v, d));
 
@@ -67,6 +68,7 @@ function ctRender(mount) {
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo cluster</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>Cluster</th><th class="num">VM nghẽn</th><th class="num">Tỷ lệ</th><th class="num">CPU ready TB</th></tr></thead>
         <tbody>${clRows || uiEmptyRow(5, 'Chưa có số đo.')}</tbody></table></div></section>
+    ${ctHmShell()}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">VM (nghẽn nhiều nhất trước)</div>
       <p class="panel-sub">Bấm một dòng để xem xu hướng 7 / 30 ngày.</p>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>VM</th><th class="num" data-tip="Phần trăm thời gian VM sẵn sàng chạy nhưng phải chờ CPU vật lý của host.">Ready %</th>
@@ -80,6 +82,66 @@ function ctRender(mount) {
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>Host</th><th class="num">Độ trễ ms</th><th class="num">Balloon MB</th><th>Lý do</th></tr></thead>
         <tbody>${hostRows || uiEmptyRow(5, 'Không có host khớp.')}</tbody></table></div></section>`;
   refreshIcons();
+  ctHmLoad(mount);
+}
+
+/* Heatmap cluster × time from /api/contention/heatmap (metrics kind "cluster", written at each sync). */
+function ctHmShell() {
+  const h = ctnState.hm, sel = (list, cur, attr) => `<select ${attr}>${list.map(([v, l]) => `<option value="${v}"${String(v) === String(cur) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  return `<section class="panel" data-ct-hm><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Bản đồ nhiệt</div>
+      <p class="panel-sub">Mỗi hàng một cluster, mỗi cột một giờ (khoảng dài hơn thì theo ngày). Ô có ▲ chạm ngưỡng theo dõi; bấm một ô để lọc bảng VM theo cluster đó.</p></div>
+      <div class="panel-toolbar"><label class="field"><span>Chỉ số</span>${sel(Object.entries(CT_HM), h.metric, 'data-ct-hm-metric')}</label>
+        <label class="field"><span>Khoảng</span>${sel([[1, '1 ngày'], [7, '7 ngày'], [30, '30 ngày']], h.days, 'data-ct-hm-days')}</label></div></div>
+    <div data-ct-hm-body>${uiLoading()}</div></section>`;
+}
+
+async function ctHmLoad(mount) {
+  const h = ctnState.hm, body = mount.querySelector('[data-ct-hm-body]');
+  if (!body) return;
+  if (!h.data || h.data.metric !== h.metric || h.data.days !== h.days) {
+    body.innerHTML = uiLoading();
+    try { h.data = { ...await apiRequest(`/contention/heatmap?${new URLSearchParams({ metric: h.metric, days: h.days })}`), days: h.days }; }
+    catch (err) { h.data = null; body.innerHTML = uiError(err.message); return; }
+  }
+  ctHmDraw(body, h.data);
+}
+
+function ctHmDraw(body, d) {
+  const h = ctnState.hm;
+  if (h.chart) { h.chart.dispose(); h.chart = null; }
+  if (!d.values.length) { body.innerHTML = uiNote('Chưa có số đo theo cluster cho khoảng này (cần ít nhất một lần đồng bộ vCenter có số đo).'); return; }
+  const narrow = matchMedia('(max-width: 480px)').matches, { warn, bad } = d.thresholds, unit = d.unit;
+  const when = (iso) => uiDateTime(iso, 'short');
+  const lbl = (c) => `${c.name} · ${c.vcenter}`;
+  const stats = d.clusters.map((c, i) => {
+    const v = d.values.filter(x => x[0] === i).map(x => x[2]);
+    return { c, avg: v.length ? v.reduce((a, b) => a + b, 0) / v.length : null, max: v.length ? Math.max(...v) : null, over: v.filter(x => x >= warn).length, n: v.length };
+  });
+  const rows = stats.map(x => `<tr><td>${esc(x.c.name)}<span class="muted-sub">${esc(x.c.vcenter)}</span></td><td class="num">${ctN(x.avg, 2)}${x.avg === null ? '' : unit}</td>
+      <td class="num">${ctN(x.max, 2)}${x.max === null ? '' : unit}</td><td class="num">${uiNumber(x.over)} / ${uiNumber(x.n)}</td></tr>`).join('');
+  body.innerHTML = `${narrow ? '' : '<div class="ct-hm" data-ct-hm-chart role="group" aria-label="Bản đồ nhiệt nghẽn theo cluster"></div>'}
+    <details class="chart-table"${narrow ? ' open' : ''}><summary>Xem bảng</summary><div class="table-scroll"><table class="data-table"><thead><tr><th>Cluster</th>
+      <th class="num">Trung bình</th><th class="num">Lớn nhất</th><th class="num" data-tip="Số điểm đo chạm ngưỡng theo dõi (${esc(uiNumber(warn))}${esc(unit)}) trên tổng số điểm.">Điểm vượt ngưỡng</th></tr></thead>
+      <tbody>${rows}</tbody></table></div></details>`;
+  const el = body.querySelector('[data-ct-hm-chart]');
+  if (!el) return;
+  el.style.height = `${Math.min(520, 110 + d.clusters.length * 30)}px`;
+  const max = Math.max(bad * 1.5, ...d.values.map(x => x[2]));
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg-elevated').trim();
+  h.chart = uiEChart(el, (p) => ({
+    grid: { left: 8, right: 16, top: 8, bottom: 56, containLabel: true },
+    tooltip: { position: 'top' },
+    tipText: (x) => `${lbl(d.clusters[x.value[1]])}\n${when(d.hours[x.value[0]])}\n${CT_HM[d.metric]}: ${uiNumber(x.value[2], 2)}${unit}`,
+    xAxis: { type: 'category', data: d.hours.map(when), axisLabel: { color: p.muted, hideOverlap: true }, axisLine: { lineStyle: { color: p.axis } }, splitArea: { show: false } },
+    yAxis: { type: 'category', data: d.clusters.map(lbl), inverse: true, axisLabel: { color: p.muted }, axisLine: { lineStyle: { color: p.axis } } },
+    visualMap: { show: false, min: 0, max, dimension: 2, inRange: { color: p.seq } },
+    series: [{ type: 'heatmap', cursor: 'pointer', itemStyle: { borderColor: bg, borderWidth: 1 },
+      data: d.values.map(([i, j, v]) => ({ value: [j, i, v], ...(v >= warn ? { label: { show: true, formatter: '▲', color: p.text, textBorderColor: bg, textBorderWidth: 2 } } : {}) })) }],
+  }), (e) => {
+    if (!e.value) return;
+    ctnState.q = d.clusters[e.value[1]].name;
+    ctRender($('#contentionMount'));
+  });
 }
 
 async function ctOpen(kind, vc, name, days = 7) {
@@ -122,6 +184,13 @@ function ctBind(mount) {
     ctnState.q = e.target.value.trim();
     clearTimeout(ctBind.t);
     ctBind.t = setTimeout(() => { const pos = e.target.selectionStart; ctRender(mount); const el = mount.querySelector('[data-ct-q]'); el.focus(); el.setSelectionRange(pos, pos); }, 300);
+  });
+  mount.addEventListener('change', (e) => {
+    const m = e.target.closest('[data-ct-hm-metric]'), n = e.target.closest('[data-ct-hm-days]');
+    if (!m && !n) return;
+    if (m) ctnState.hm.metric = m.value; else ctnState.hm.days = Number(n.value);
+    ctHmLoad(mount);
+    mount.querySelectorAll('[data-ct-hm-metric]').forEach(x => { x.value = ctnState.hm.metric; });
   });
   const open = (e) => {
     if (e.target.closest('a')) return;

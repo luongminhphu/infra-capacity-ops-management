@@ -8,7 +8,7 @@ const OWNER_SCOPED_PATHS = [/^\/data\/latest(\?|$)/, /^\/compliance\/findings(\?
   /^\/reports\/(pdf|brief|planning)(\?|$)/, /^\/dashboard\/executive(\?|$)/, /^\/backup\/(summary|report\/pdf|report\/xlsx)(\?|$)/, /^\/infra\/(snapshots|alarms)(\?|$)/,
   /^\/incidents(\/(stats|report\.(pdf|xlsx)))?(\?|$)/, /^\/changes(\/stats)?(\?|$)/, /^\/hardware(\/report\.(pdf|xlsx))?(\?|$)/, /^\/correlation\/(findings|devices|report\.(pdf|xlsx))(\?|$)/, /^\/endpoint(\/report\.(pdf|xlsx))?(\?|$)/, /^\/(sla|kpi)(\?|$)/, /^\/itsm\/provision(\/report\.(pdf|xlsx))?(\?|$)/, /^\/dr\/clients\/[^/?]+(\?|$)/,
   /^\/infra\/report\.(pdf|xlsx)(\?|$)/, /^\/systems\/report\.(pdf|xlsx)(\?|$)/, /^\/systems\/mail-drafts(\/(preview|download))?(\?|$)/,
-  /^\/(showback|lifecycle|dr)(\/report\.(pdf|xlsx))?(\?|$)/, /^\/showback\/reclaim(\.xlsx)?(\?|$)/, /^\/(health-score|contention)(\?|$)/, /^\/outage(\/(targets|report\.(pdf|xlsx)))?(\?|$)/];
+  /^\/(showback|lifecycle|dr)(\/report\.(pdf|xlsx))?(\?|$)/, /^\/showback\/reclaim(\.xlsx)?(\?|$)/, /^\/(health-score|contention(\/heatmap)?)(\?|$)/, /^\/outage(\/(targets|report\.(pdf|xlsx)))?(\?|$)/];
 // tests/test_owner_scope_paths.py: every API route taking scope.owner_scope_query must match one of these
 const OWNER_SCOPE_KEYS = ['systems', 'owners', 'departments', 'projects', 'criticality'];
 const ownerScope = { value: null, systems: null, serverLabel: '' };

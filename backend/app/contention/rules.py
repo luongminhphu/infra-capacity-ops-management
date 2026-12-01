@@ -5,6 +5,7 @@
   balloon / swap > 0 for ≥ 3 consecutive syncs → THEO DÕI (swap: CẢNH BÁO)
   disk latency   ≥ 20 ms THEO DÕI · ≥ 50 ms CẢNH BÁO
 A cluster where ≥ 20 % of its measured VMs are at THEO DÕI or worse is a cluster finding at CẢNH BÁO."""
+import math
 from typing import Any, Dict, List, Optional, Tuple
 
 READY = (5.0, 10.0)
@@ -56,4 +57,29 @@ def clusters(vms: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                     "level": "bad" if rows and share >= CLUSTER_SHARE else "ok",
                     "readyAvg": round(sum(r.get("readyPct") or 0 for r in rows) / len(rows), 2)})
     out.sort(key=lambda c: (RANK[c["level"]], -c["sharePct"], c["cluster"]))
+    return out
+
+
+def percentile(values: List[float], pct: float) -> Optional[float]:
+    """Nearest-rank percentile (None for no values): p95 of 10 values = the 10th, of 20 = the 19th."""
+    if not values:
+        return None
+    v = sorted(values)
+    return v[max(0, math.ceil(pct / 100 * len(v)) - 1)]
+
+
+def cluster_figures(vms: List[Dict[str, Any]]) -> Dict[str, Dict[str, float]]:
+    """{cluster: {readyP95, costopP95, contendedPct}} from perf VM rows (powered-on VMs only). contendedPct = share of
+    the VMs with CPU ready ≥ the READY warn threshold; a metric with no readings is left out."""
+    per: Dict[str, List[Dict[str, Any]]] = {}
+    for v in vms:
+        if v.get("cluster"):
+            per.setdefault(v["cluster"], []).append(v)
+    out: Dict[str, Dict[str, float]] = {}
+    for cl, rows in per.items():
+        ready = [r["readyPct"] for r in rows if r.get("readyPct") is not None]
+        costop = [r["costopPct"] for r in rows if r.get("costopPct") is not None]
+        f = {"readyP95": percentile(ready, 95), "costopP95": percentile(costop, 95),
+             "contendedPct": round(sum(1 for x in ready if x >= READY[0]) * 100 / len(ready), 2) if ready else None}
+        out[cl] = {k: v for k, v in f.items() if v is not None}
     return out

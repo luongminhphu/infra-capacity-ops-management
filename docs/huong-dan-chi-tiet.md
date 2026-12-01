@@ -1763,6 +1763,11 @@ Menu **Vận hành → Capacity & Compliance → Nghẽn tài nguyên** (`#/capa
 
 - Lịch sử lưu trong `metrics` (CPU ready, co-stop, độ trễ mỗi VM; độ trễ, balloon mỗi host), tự gộp theo giờ / ngày: bấm một dòng để xem
   xu hướng 7 / 30 ngày.
+- **Bản đồ nhiệt**: mỗi lần đồng bộ ICO ghi thêm 3 chỉ số theo cluster từ chính lượt đọc trên (không đọc vCenter thêm): CPU ready p95,
+  co-stop p95 (hạng gần nhất trên các VM đang bật) và % VM có CPU ready ≥ ngưỡng theo dõi. Panel *Bản đồ nhiệt* vẽ cluster (hàng) × giờ
+  (cột; khoảng dài thì gộp theo giờ / ngày), chọn chỉ số và 1 / 7 / 30 ngày; ô chạm ngưỡng theo dõi có ▲; bấm ô để lọc bảng VM theo cluster.
+  *Xem bảng* cho trung bình / lớn nhất / số điểm vượt ngưỡng (mặc định mở ở màn hình ≤ 480 px). Chưa có điểm nào thì panel báo trống
+  cho tới lần đồng bộ vCenter tới. API: `GET /api/contention/heatmap?metric=readyP95|costopP95|contendedPct&days=`.
 - Inbox nguồn *Nghẽn tài nguyên*: mỗi cluster cảnh báo một mục (VM nghẽn là sự kiện bên trong), cộng VM / host mức CẢNH BÁO ngoài các
   cluster đó. Gửi Discord tắt mặc định (Cài đặt → Cảnh báo). Thẻ VM / host có khối *Nghẽn tài nguyên*.
 
@@ -1830,6 +1835,9 @@ mình dùng, **không** thu tiền.
   có bản backup trong catalog) + license Windows (VM Windows đang bật). Mỗi phần làm tròn một lần (đồng).
 - Gom theo **hệ thống**, **phòng ban** (của hệ thống) và **cluster**; VM chưa thuộc hệ thống nằm ở dòng *Chưa có owner* — tổng các nhóm luôn
   bằng tổng mọi VM.
+- Khối **Dòng chi phí** (sankey): thành phần (CPU / RAM / Disk / Backup / License) → hệ thống → phòng ban, cộng từ chi phí từng VM của cùng báo cáo
+  nên tổng bằng tổng showback. Giữ 15 hệ thống đắt nhất, phần còn lại gộp *Khác (n hệ thống)*; VM chưa có hệ thống ở nút *Chưa gán hệ thống*.
+  Rê chuột xem số tiền và % tổng, bấm hệ thống để mở hộp thoại. *Xem bảng* hiện cùng số liệu dạng bảng; màn hình ≤ 480 px mặc định hiện bảng.
 - Hộp thoại hệ thống có khối chi phí; **cổng Owner** có cột *Chi phí hạ tầng / tháng* — owner chỉ thấy hệ thống của mình.
 
 API: `GET /api/showback?year=`, `PUT /api/showback/prices/{năm}` (Chi phí admin), `GET /api/showback/report.pdf|xlsx?year=`,
