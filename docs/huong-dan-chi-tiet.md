@@ -1322,7 +1322,9 @@ PDF / Excel ở trang và ở Trung tâm báo cáo → License & kiểm kê dùn
 - **Ghép VM**: theo MAC (mạnh), rồi tên máy, rồi IP — chỉ khi đúng một VM khớp. Thẻ VM có khối *Bảo vệ endpoint (Sophos)*.
 - **Quy tắc**: P01 VM Windows / Linux đang chạy > 7 ngày, không phải appliance, không có agent (VƯỢT NGƯỠNG nếu hệ thống mức 1–2);
   P02 agent không khoẻ; P03 tắt tamper protection; P04 VM bật nhưng agent mất liên lạc > 7 ngày; P05 endpoint không khớp VM nào
-  > 30 ngày.
+  > 30 ngày (kèm lý do ghép); P06 agent khớp nhiều VM (hiện các ứng viên và điểm, không đoán); P07 IP Sophos khác IP vCenter của VM
+  đã ghép bằng MAC / tên / ghép tay (hai tập IP sau khi bỏ IP nhiễu tĩnh không giao nhau; agent mất liên lạc > 7 ngày không xét).
+  Quy tắc I01 bỏ IP nhiễu tĩnh (dải `XCHECK_NOISE_CIDRS`, loopback, link-local) lúc đọc; P01 coi SLES là HĐH máy chủ.
 - **Inbox nguồn *Bảo vệ endpoint***: mỗi máy có cảnh báo mức cao / trung bình trong 7 ngày (gắn CI của VM → sự kiện / sự cố);
   Discord mặc định bật từ VƯỢT NGƯỠNG.
 - **Báo cáo** PDF / Excel (độ phủ, VM thiếu agent, agent cần xử lý, cảnh báo 30 ngày) và control **A.8.7 Chống mã độc** trong gói

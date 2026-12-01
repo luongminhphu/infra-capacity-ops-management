@@ -101,3 +101,12 @@ def test_ip_mismatch():
     assert not ip_mismatch({**e, "stale": True}, v, ["hostname"], NOISE)
     assert not ip_mismatch(e, vm("v", "app01", ["10.1.1.5", "10.1.1.6"]), ["hostname"], NOISE)
     assert not ip_mismatch(e, v, ["ip"], NOISE)
+
+
+def test_scale_3000_endpoints_x_8000_vms_under_a_second():
+    import time
+    vms = [vm(f"k{i}", f"srv{i:05d}", [f"10.{i // 250 % 250}.{i % 250}.1"], [f"00:50:56:{i >> 16 & 255:02x}:{i >> 8 & 255:02x}:{i & 255:02x}"]) for i in range(8000)]
+    eps = [ep(f"e{i}", f"srv{i * 2:05d}", [], [f"00:50:56:00:{(i * 2) >> 8 & 255:02x}:{(i * 2) & 255:02x}"]) for i in range(3000)]
+    t = time.perf_counter()
+    out = run(eps, vms)
+    assert time.perf_counter() - t < 1 and sum(r["state"] == "matched" for r in out.values()) == 3000

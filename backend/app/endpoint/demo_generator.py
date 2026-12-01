@@ -41,6 +41,17 @@ def collect(cfg: EndpointConfig, alerts_since: Optional[dt.datetime] = None, vms
         eps[0]["healthThreats"] = "bad"
         eps[2]["tamper"] = False                                          # P03
         eps[3]["lastSeenAt"] = (now - dt.timedelta(days=20)).isoformat()  # P04
+        eps[4]["ips"] = ["10.77.0.9"]                                     # IP differs from vCenter (P07), still matched by MAC / name
+    for e in eps[5:8]:                                                    # k8s workers: shared docker IP + MAC, real MAC of their own
+        e["ips"] = (e["ips"] + ["172.17.0.1"])[:4]
+        e["macs"] = (e["macs"] + ["02:42:ac:11:00:02"])[:4]
+    bare = [v for v in servers if not any(v["vm"] == (e["hostname"]) or v.get("guestHostname") == e["hostname"] for e in eps)]
+    if len(bare) >= 2:                                                    # one agent whose MACs belong to two VMs → ambiguous
+        eps.append({"endpointId": "ep-demo-twin", "tenantId": "demo-tenant", "type": "server", "hostname": "demo-twin-agent",
+                    "osName": "Windows Server 2019", "osPlatform": "windows", "health": "good", "healthServices": "good",
+                    "healthThreats": "good", "tamper": True, "products": ["endpointProtection"], "agentVersion": "2024.3.1.2",
+                    "isolation": None, "lastSeenAt": (now - dt.timedelta(minutes=5)).isoformat(), "ips": [],
+                    "macs": [n["mac"] for v in bare[:2] for n in (v.get("nics") or [])[:1] if n.get("mac")]})
     eps.append({"endpointId": "ep-legacy-0001", "tenantId": "demo-tenant", "type": "server", "hostname": "old-srv-legacy",
                 "osName": "Windows Server 2012 R2", "osPlatform": "windows", "health": "good", "healthServices": "good",
                 "healthThreats": "good", "tamper": True, "products": ["endpointProtection"], "agentVersion": "2023.1.0.1",

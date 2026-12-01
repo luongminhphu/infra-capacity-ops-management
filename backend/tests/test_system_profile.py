@@ -36,7 +36,9 @@ def _ci(db, typ, name, **attrs):
     return c.id
 
 
-def test_profile_of_a_system(db):
+def test_profile_of_a_system(db, monkeypatch):
+    from types import SimpleNamespace as NS
+    monkeypatch.setattr("app.endpoint.service.get_settings", lambda: NS(endpoint=lambda: [NS(key="sp")]))
     s = System(code="SYS-0001", name="Core Banking", name_norm="core banking", criticality=1, env="prod", status="active")
     db.add(s)
     db.flush()
@@ -47,6 +49,8 @@ def test_profile_of_a_system(db):
     vm2 = _ci(db, "vm", "core-db-01", powerOn=True, vcpu=16, ramGB=128)
     vm3 = _ci(db, "vm", "core-old", powerOn=False)
     client = _ci(db, "backup_client", "core-app-01")
+    from app.endpoint.models import EpVmMatch
+    db.add(EpVmMatch(source_key="sp", endpoint_id="e1", ci_id=vm1, state="matched", score=100, candidates="[]", computed_at=T0))   # agent → vm1
     db.add_all([SystemMember(ci_id=v, system_id=s.id, source="manual") for v in (vm1, vm2, vm3)])
     db.add_all([CiLink(from_ci=v, to_ci=host, relation="hosted_on", source="vcenter", confidence="strong", attrs="{}") for v in (vm1, vm2)]
                + [CiLink(from_ci=host, to_ci=srv, relation="runs_on", source="vcenter", confidence="strong", attrs="{}"),

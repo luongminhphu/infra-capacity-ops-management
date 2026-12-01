@@ -301,6 +301,8 @@ Mức theo 4 mức chuẩn (+ `info` cho tra cứu, không vào hộp việc). C
 | I05 | VM không có IP | VM bật, Tools chạy, không báo IP nào | thông tin | Không ghép được backup / ITSM theo IP | hypervisor |
 | I06 | IP ngoài vùng khai báo | IP thuộc vùng `default` khi đã khai ≥ 1 vùng | thông tin | Bổ sung vùng / IP lạ | — |
 | I07 | Không ghép được vì mơ hồ | một khoá yếu (IP / hostname) khớp > 1 đối tượng | THEO DÕI | Sửa tên / IP trùng | — |
+| P06 | Agent khớp nhiều VM | endpoint Sophos có ≥ 2 VM ứng viên, chưa đủ chênh lệch điểm (`ep_vm_match` state ambiguous) | THEO DÕI | Ghép tay endpoint với VM đúng | Sophos + hypervisor |
+| P07 | IP Sophos khác IP vCenter | endpoint đã ghép bằng MAC / tên / ghim, hai tập IP (sau lọc nhiễu tĩnh) không rỗng và không giao | THEO DÕI | Kiểm tra ghép nhầm hoặc IP đổi | Sophos + hypervisor |
 | I08 | IP đang dùng nhưng chưa khai trong IPAM | IP của VM / host / iDRAC / LIF storage không có trong GestióIP | THEO DÕI | Khai IP vào GestióIP | IPAM + nguồn báo IP |
 | I09 | IPAM khai nhưng không còn ai dùng | IP trong GestióIP không nguồn nào báo > 30 ngày (và `alive` = down nếu có) | THEO DÕI | Thu hồi IP / xoá khỏi IPAM | IPAM + mọi nguồn báo IP |
 | I10 | Tên trong IPAM khác tên thực tế | hostname GestióIP (short name) ≠ tên VM / host / tên OME / hostname HĐH đang giữ IP | THEO DÕI | Sửa IPAM hoặc tên máy | IPAM + nguồn |

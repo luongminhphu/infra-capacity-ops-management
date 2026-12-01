@@ -126,7 +126,7 @@ def test_demo_has_every_case():
             "nics": [{"mac": f"00:50:56:00:00:{i:02x}", "ips": [f"10.0.0.{i}"]}]} for i in range(20)]
     d = __import__("app.endpoint.demo_generator", fromlist=["collect"]).collect(cfg(), vms=vms)
     eps = d["endpoints"]
-    assert len(eps) == 18 + 1 + 3                              # every 10th VM without agent (P01) + one orphan (P05) + 3 computers
+    assert len(eps) == 18 + 1 + 1 + 3                          # every 10th VM without agent (P01) + one orphan (P05) + one twin agent + 3 computers
     assert [e["health"] for e in eps].count("bad") == 2 and [e["tamper"] for e in eps].count(False) == 1
     assert len(d["alerts"]) == 3
 
@@ -187,7 +187,7 @@ def test_builder_matches_by_mac_then_refuses_ambiguous_names(db, monkeypatch):
                          mac="00:50:56:00:00:02", captured_at=NOW)])
     db.commit()
     _endpoint(db, g, vms, vm_ci)
-    assert g.cis[vm_ci[("vc2", "app01")]]["attrs"]["sophos"]["matchedBy"] == "mac"
+    assert g.cis[vm_ci[("vc2", "app01")]]["attrs"]["sophos"]["matchedBy"][0] == "mac"
     assert "sophos" not in g.cis[vm_ci[("vc1", "app01")]]["attrs"]           # e2: name matches two VMs → no link
 
 

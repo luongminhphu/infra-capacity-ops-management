@@ -6,6 +6,7 @@ from ..shared.schema import in_check as _in
 
 HEALTH = ("good", "suspicious", "bad", "unknown")
 SEVERITIES = ("high", "medium", "low")
+MATCH_STATES = ("matched", "pinned", "none", "ambiguous", "workstation")
 PRODUCTS = ("sql_server", "office", "visio", "project", "_reported")     # _reported = endpoint that returned any program row
 
 
@@ -92,7 +93,43 @@ class EpSoftware(Base):
     captured_at = Column(DateTime, nullable=False, default=utcnow)
 
 
+class EpVmMatch(Base):
+    """Result of the endpoint <-> VM matching (cmdb build, replaced per Sophos source): the only link endpoint -> CI."""
+    __tablename__ = "ep_vm_match"
+    __table_args__ = (UniqueConstraint("source_key", "endpoint_id", name="uq_ep_vm_match"),
+                      CheckConstraint(_in("state", MATCH_STATES), name="ck_ep_vm_match_state"),
+                      Index("ix_ep_vm_match_ci", "ci_id"))
+
+    id = Column(Integer, primary_key=True)
+    source_key = Column(String(64), nullable=False)
+    endpoint_id = Column(String(64), nullable=False)
+    ci_id = Column(Integer)                          # VM CI; no FK (CIs are rebuilt by the same job)
+    state = Column(String(12), nullable=False)
+    matched_by = Column(String(64))                  # CSV: mac,hostname,ip,ipam / pin
+    confidence = Column(String(8))
+    score = Column(Integer, nullable=False, default=0)
+    reason = Column(String(255))
+    candidates = Column(Text, nullable=False, default="[]")    # JSON <= 5 {ciId, name, vcenterKey, score, signals}
+    computed_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class EpVmPin(Base):
+    """Manual endpoint -> VM choice; wins over the automatic match. VM = (vcenter_key, vm_name) like the builder's vm_ci."""
+    __tablename__ = "ep_vm_pin"
+    __table_args__ = (UniqueConstraint("source_key", "endpoint_id", name="uq_ep_vm_pin"),)
+
+    id = Column(Integer, primary_key=True)
+    source_key = Column(String(64), nullable=False)
+    endpoint_id = Column(String(64), nullable=False)
+    vcenter_key = Column(String(64), nullable=False, default="")
+    vm_name = Column(String(255), nullable=False)
+    reason = Column(String(255))
+    created_by = Column(String(255))
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
 # JSON kept in Text columns is checked on every ORM write (shared/stored_text.py).
 from ..shared.stored_text import json_column as _json  # noqa: E402
 
 _json(EpEndpoint.products, list, "Sản phẩm Sophos đã gán", nullable=False)
+_json(EpVmMatch.candidates, list, "Ứng viên VM của endpoint", nullable=False)

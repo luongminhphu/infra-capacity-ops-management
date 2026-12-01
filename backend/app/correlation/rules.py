@@ -5,17 +5,19 @@ judge this round (a source it needs is not ok) — the engine then keeps its ope
 Levels: crit = VƯỢT NGƯỠNG, bad = CẢNH BÁO, warn = THEO DÕI, info = thông tin (never in the inbox).
 """
 import datetime as dt
+import json
 import ipaddress
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from .index import CHANGE_DAYS
+from ..config import noise_networks
+from .index import CHANGE_DAYS, vm_ci_of
 from ..hardware.warranty import CASES as _CASES
 from ..shared.codes import fnv_code
 from ..timeutil import to_vn_str
-from ..shared.identity import norm_mac, short_name, usable_serial
+from ..shared.identity import is_noise_ip, norm_mac, short_name, usable_serial
 
 RUNNING = ("host", "ome_device", "storage_controller")        # serial rows proving a device is running
 TOOLS_OK = ("guestToolsRunning",)
@@ -303,7 +305,8 @@ def _by_ip(rows):
 @rule("I01", "Xung đột IP", "bad", ("virtualization",), group="ip")
 def i01(c, p):
     out = []
-    for ip, rows in _by_ip(b for b in _open(c) if b.role in CONFLICT_ROLES and b.ci_id).items():
+    nets = noise_networks()                      # static noise only (docker bridge, loopback…), read-time
+    for ip, rows in _by_ip(b for b in _open(c) if b.role in CONFLICT_ROLES and b.ci_id and not is_noise_ip(b.ip, nets)).items():
         cis = sorted({b.ci_id for b in rows})
         if len(cis) > 1:
             out.append(Finding("I01", "ip", ip, "bad", f"IP {ip} đang ở {len(cis)} máy: " + ", ".join(_ci_name(c, x) for x in cis),
@@ -653,7 +656,7 @@ GROUP_LABELS = {"serial": "Theo serial", "ip": "Theo IP", "chain": "Theo chuỗi
 
 # ---------------------------------------------------------------- P: endpoint protection (Sophos, E7)
 APPLIANCE_WORDS = ("vcsa", "vcenter", "nsx", "vrops", "vrli", "aria", "ome", "netbackup", "nbu-appliance", "esxi")
-SERVER_OS = ("windows", "linux", "rhel", "red hat", "centos", "ubuntu", "debian", "suse", "oracle", "rocky", "alma")
+SERVER_OS = ("windows", "linux", "rhel", "red hat", "centos", "ubuntu", "debian", "suse", "oracle", "rocky", "alma", "sles")
 
 
 def _protected_vm(vm) -> bool:
@@ -717,7 +720,51 @@ def p04(c, p):
 @rule("P05", "Endpoint không có trong hạ tầng", "warn", ("endpoint", "virtualization"), {"days": 30}, group="endpoint")
 def p05(c, p):
     limit = c.now - _days(p, 30)
-    return [Finding("P05", "ci", e.endpoint_id, "warn" if e.type == "server" else "info",
-                    f"Sophos có {e.hostname or e.endpoint_id} nhưng không VM / host nào khớp quá {p.get('days', 30)} ngày — máy đã xoá hay ngoài ảo hoá?",
-                    [ev("Sophos", "hostname", e.hostname), ev("Sophos", "loại", e.type)])
-            for e in c.endpoints if not c.endpoint_ci.get(e.endpoint_id) and e.first_seen and e.first_seen <= limit]
+    out = []
+    for e in c.endpoints:
+        m = c.ep_match.get(e.endpoint_id)
+        if c.endpoint_ci.get(e.endpoint_id) or (m and m.state == "ambiguous") or not e.first_seen or e.first_seen > limit:
+            continue                                             # ambiguous → P06
+        out.append(Finding("P05", "ci", e.endpoint_id, "warn" if e.type == "server" else "info",
+                           f"Sophos có {e.hostname or e.endpoint_id} nhưng không VM / host nào khớp quá {p.get('days', 30)} ngày — máy đã xoá hay ngoài ảo hoá?",
+                           [ev("Sophos", "hostname", e.hostname), ev("Sophos", "loại", e.type)]
+                           + ([ev("Ghép VM", "lý do", m.reason)] if m and m.reason else [])))
+    return out
+
+
+@rule("P06", "Agent khớp nhiều VM", "warn", ("endpoint", "virtualization"), group="endpoint")
+def p06(c, p):
+    out = []
+    for e in c.endpoints:
+        m = c.ep_match.get(e.endpoint_id)
+        if not m or m.state != "ambiguous":
+            continue
+        cands = json.loads(m.candidates or "[]")
+        total = re.match(r"(\d+) VM", m.reason or "")                # real count: candidates keep only the top 5
+        out.append(Finding("P06", "ci", e.endpoint_id, "warn", f"Agent {e.hostname or e.endpoint_id} khớp {total.group(1) if total else len(cands)} VM — không biết là máy nào",
+                           [ev("Ghép VM", x.get("name"), f"{x.get('vcenterKey')} · điểm {x.get('score')}") for x in cands]))
+    return out
+
+
+@rule("P07", "IP Sophos khác IP vCenter", "warn", ("endpoint", "virtualization"), group="endpoint")
+def p07(c, p):
+    from ..endpoint.match import ip_mismatch
+    from ..endpoint.service import is_stale
+    ep_ips, vm_ips = defaultdict(list), defaultdict(list)
+    for n in c.nets:
+        if n.owner_kind == "endpoint":
+            ep_ips[n.owner_ref].append(n.ip)
+        elif n.owner_kind == "vm":
+            vm_ips[vm_ci_of(c, n)].append(n.ip)
+    out = []
+    for e in c.endpoints:
+        m, ci = c.ep_match.get(e.endpoint_id), c.endpoint_ci.get(e.endpoint_id)
+        if not m or not ci or m.state == "pinned":
+            continue                                             # a manual pin is the admin's decision
+        by = [x for x in (m.matched_by or "").split(",") if x]
+        a, b = ep_ips.get(e.endpoint_id, []), vm_ips.get(ci, [])
+        if ip_mismatch({"stale": is_stale(e.last_seen_at, c.now), "ips": a}, {"ips": b}, by, noise_networks()):
+            out.append(Finding("P07", "ci", e.endpoint_id, "warn",
+                               f"{e.hostname or e.endpoint_id}: IP Sophos không trùng IP vCenter của VM {_ci_name(c, ci)}",
+                               [ev("Sophos", "IP", ", ".join(sorted({i for i in a if i}))), ev("Ảo hoá", "IP", ", ".join(sorted({i for i in b if i})))], ci))
+    return out

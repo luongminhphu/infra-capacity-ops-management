@@ -12,6 +12,19 @@ def _vm(v) -> str:
     return name_ip_cell(v.get("name"), v.get("ip")) if v else "—"
 
 
+BY = {"mac": "MAC", "hostname": "tên máy", "fqdn": "FQDN", "ip": "IP", "ipam": "IPAM", "pin": "ghép tay"}
+STATE = {"matched": "Đã ghép", "pinned": "Ghép tay", "ambiguous": "Nhiều ứng viên", "none": "Không ứng viên", "workstation": "Máy trạm",
+         "pending": "Chưa tính"}
+
+
+def match_text(m: Dict[str, Any]) -> str:
+    """Plain text of an agent <-> VM match: state + how it was matched (pinned: by whom) or why not."""
+    how = " · ".join(BY.get(x, x) for x in m["matchedBy"])
+    if m["state"] == "pinned":
+        how = f"bởi {m['pinnedBy']}" if m.get("pinnedBy") else how
+    return f"{STATE.get(m['state'], m['state'])} — {how or m['reason'] or '—'}"
+
+
 def render_html(d: Dict[str, Any], username: str) -> str:
     generated = now_str()
     k = d["kpi"]
@@ -33,8 +46,8 @@ def render_html(d: Dict[str, Any], username: str) -> str:
                                                  for m in d["missing"]]) \
         if d["missing"] else '<div class="small-note">Mọi VM máy chủ đang chạy đều có agent Sophos.</div>'
     bad = [e for e in d["endpoints"] if e["level"] != "ok"]
-    sec2 = _table(["Endpoint", "VM", "Trạng thái", "Tamper", "Liên lạc cuối"],
-                  [[esc(e["hostname"] or e["endpointId"]), _vm(e["vm"]), _pill(e["level"]), "Tắt" if e["tamper"] is False else "Bật",
+    sec2 = _table(["Endpoint", "VM", "Ghép VM", "Trạng thái", "Tamper", "Liên lạc cuối"],
+                  [[esc(e["hostname"] or e["endpointId"]), _vm(e["vm"]), esc(match_text(e["match"])), _pill(e["level"]), "Tắt" if e["tamper"] is False else "Bật",
                     esc((e["lastSeenAt"] or "—")[:10])] for e in bad]) if bad else '<div class="small-note">Mọi agent khoẻ.</div>'
     sec3 = _table(["Thời điểm", "Mức", "Máy", "Nội dung"],
                   [[esc((a["at"] or "")[:16].replace("T", " ")), _pill(a["level"]), _vm(a["vm"]) if a["vm"] else esc(a["hostname"] or "—"),

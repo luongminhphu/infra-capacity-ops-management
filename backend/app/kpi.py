@@ -66,8 +66,8 @@ def compute(db: Session) -> Dict[str, Optional[float]]:
     from .owners.models import System, SystemMember
     on = {cid for cid, a in db.query(Ci.id, Ci.attrs).filter(Ci.type == "vm", Ci.status == "active")
           if parse_attrs(a).get("powerOn")}
-    sophos = {cid for cid, a in db.query(Ci.id, Ci.attrs).filter(Ci.type == "vm", Ci.status == "active", Ci.attrs.like('%"sophos"%'))
-              if parse_attrs(a).get("sophos")}
+    from .endpoint.service import protected_vm_ids
+    sophos = protected_vm_ids(db)
     backed = {f for (f,) in db.query(CiLink.from_ci).filter(CiLink.relation == "protected_by")}
     owned = {c for (c,) in db.query(SystemMember.ci_id).join(System, System.id == SystemMember.system_id)
              .filter(System.owner_email.isnot(None), System.owner_email != "")}

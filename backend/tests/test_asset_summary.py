@@ -12,7 +12,7 @@ from app.cmdb.models import Ci, CiLink
 from app.config import Settings
 from app.database import Base, SessionLocal
 from app.endpoint import EndpointConfig
-from app.endpoint.models import EpEndpoint, EpSoftware
+from app.endpoint.models import EpEndpoint, EpSoftware, EpVmMatch
 from app.licensing import assess as A
 from app.licensing import summary
 from app.licensing.inventory import _entitlements, _load_inventory, _rules
@@ -71,8 +71,11 @@ def env(tmp_path, monkeypatch):
     for eid in ("ep-sql01", "ep-sql02", "ep-sql03", "ep-phys1", "ep-pc2", "ep-oldsrv"):
         db.add(EpSoftware(source_key="sophos1", endpoint_id=eid, product="_reported", captured_at=NOW))
     for vm, eid in (("sql01", "ep-sql01"), ("sql02", "ep-sql02"), ("sql03", "ep-sql03"), ("web01", "ep-web01"), ("cli01", "ep-pc1")):
-        db.add(Ci(type="vm", name=vm, source_kind="vcenter", source_key=f"vc1:{vm}",
-                  attrs=json.dumps({"vcenterKey": "vc1", "sophos": {"endpointId": eid}})))
+        ci = Ci(type="vm", name=vm, source_kind="vcenter", source_key=f"vc1:{vm}", attrs=json.dumps({"vcenterKey": "vc1", "sophos": {"endpointId": eid}}))
+        db.add(ci)
+        db.flush()
+        db.add(EpVmMatch(source_key="sophos1", endpoint_id=eid, ci_id=ci.id, state="matched", matched_by="hostname", score=40,
+                         candidates="[]", computed_at=NOW))      # the CI build's result: the agent ↔ VM map the summary reads
     host_ci = [Ci(type="hypervisor_host", name=n, source_kind="vcenter", source_key=f"vc1:{n}") for n in ("esx1", "esx2")]
     phys = [Ci(type="physical_server", name=n, source_kind="hardware", source_key=n, attrs=json.dumps(a)) for n, a in (
         ("SN1", {"vendor": "Dell"}), ("SN2", {"vendor": "Dell"}), ("SN3", {"vendor": "HPE", "os": "Windows Server 2019"}))]
@@ -182,8 +185,12 @@ def test_sophos_server_range_status(env):
 
 
 def test_sophos_server_agent_on_vm_outside_target_counts_in_both_ends(env):
-    env.add(Ci(type="vm", name="off01", source_kind="vcenter", source_key="vc1:off01",
-               attrs=json.dumps({"vcenterKey": "vc1", "sophos": {"endpointId": "ep-phys1"}})))     # powered-off VM
+    off = Ci(type="vm", name="off01", source_kind="vcenter", source_key="vc1:off01",
+             attrs=json.dumps({"vcenterKey": "vc1", "sophos": {"endpointId": "ep-phys1"}}))           # powered-off VM
+    env.add(off)
+    env.flush()
+    env.add(EpVmMatch(source_key="sophos1", endpoint_id="ep-phys1", ci_id=off.id, state="matched", matched_by="mac", score=100,
+                      candidates="[]", computed_at=NOW))
     env.commit()
     ss = _line(summary.build(env, True, TODAY, NOW), "sophos_server")
     assert (ss["demand"], ss["demandMax"]) == (6, None) and "(1)" in ss["basis"]    # no longer a range
