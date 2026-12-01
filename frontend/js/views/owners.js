@@ -397,7 +397,7 @@ async function osMailDialog() {
       <label class="field"><span>Kỳ rà soát</span><input id="osmPeriod" value="${esc(l.period)}" maxlength="16"></label>
       <label class="field"><span>Hạn phản hồi</span><input id="osmDue" type="date" value="${esc(l.due)}"></label>
     </div>
-    <label class="infra-check"><input type="checkbox" id="osmAttach" checked> Đính kèm Excel danh sách VM của owner</label>
+    <p class="muted-sub">Danh sách VM của owner nằm trong file Excel đính kèm, không đưa vào nội dung email.</p>
     <div class="sp-h">Owner nhận email (${fmtInt(l.owners.length)})</div>
     ${l.owners.length ? `<div class="table-wrap"><table class="data-table os-mail-table"><thead><tr><th>Owner</th><th>Hệ thống</th><th class="num">VM</th><th>CC (backup)</th><th></th></tr></thead><tbody>
       ${l.owners.map(o => `<tr data-osm-row="${esc(o.email)}"><td><b>${esc(o.name || o.email)}</b><br><span class="muted-sub">${esc(o.email)}</span></td>
@@ -411,7 +411,7 @@ async function osMailDialog() {
     <details class="os-mail-tpl"><summary>Mẫu email — ${t.custom ? `đã sửa${t.updatedBy ? ` bởi ${esc(t.updatedBy)}` : ''}` : 'mặc định'}</summary>
       <label class="field"><span>Tiêu đề</span><input id="osmSubject" value="${esc(t.subject)}" maxlength="255"></label>
       <label class="field"><span>Nội dung</span><textarea id="osmBody" rows="14" maxlength="20000">${esc(t.body)}</textarea></label>
-      <p class="muted-sub">Trường tự điền — bấm để chèn vào vị trí con trỏ. {vm_table} đặt riêng một dòng.</p>
+      <p class="muted-sub">Trường tự điền — bấm để chèn vào vị trí con trỏ. {vm_table} = câu dẫn tới file Excel danh sách VM đính kèm.</p>
       <div class="os-mail-fields">${t.placeholders.map(p => `<button class="btn btn-ghost btn-sm" type="button" data-osm-ph="${esc(p.key)}" title="${esc(p.label)}">{${esc(p.key)}}</button>`).join('')}</div>
       <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" id="osmTry"><i data-lucide="eye"></i>Xem trước mẫu đang sửa</button>
         <button class="btn btn-ghost btn-sm" type="button" id="osmReset">Khôi phục mặc định</button>
@@ -464,7 +464,7 @@ async function osMailDialog() {
     const dl = e.target.closest('[data-osm-dl]');
     if (dl) {
       pickOwner(dl.dataset.osmDl);
-      const q = osMailQuery(); q.set('owner', osMail.owner); q.set('attach', $('#osmAttach').checked);
+      const q = osMailQuery(); q.set('owner', osMail.owner);
       const sy = osMailSystems(osMail.owner); if (sy) q.set('systems', sy);
       uiDownload(`${API_BASE}/systems/mail-drafts/download?${q}`, { method: 'GET' }, 'ra-soat.eml')
         .then(n => uiSetStatus(msg, `Đã tải ${n}. Mở bằng Outlook, xem lại rồi gửi.`, 'ok'))
@@ -509,7 +509,7 @@ async function osMailDialog() {
     catch (err) { uiSetStatus(msg, err.message, 'error'); }
   };
   $('#osmAll').onclick = () => {
-    const q = osMailQuery(); q.set('attach', $('#osmAttach').checked);
+    const q = osMailQuery();
     $('#osmAll').disabled = true;
     uiDownload(`${API_BASE}/systems/mail-drafts/download?${q}`, { method: 'GET' }, 'email-ra-soat.zip')
       .then(n => uiSetStatus(msg, `Đã tải ${n}: ${fmtInt(l.owners.length)} bản nháp .eml.`, 'ok'))

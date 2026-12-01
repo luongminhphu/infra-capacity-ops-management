@@ -99,12 +99,12 @@ def test_mail_drafts_group_by_owner_preview_and_eml(app_, admin, vms):  # noqa: 
 
     p = admin.get("/api/systems/mail-drafts/preview?owner=Lead.CB@corp.example&period=2027-H1&due=2027-01-26").json()
     assert p["subject"] == "[ICO] Rà soát tài nguyên định kỳ 2027-H1 — 2 hệ thống, 3 VM — hạn 26/01/2027"
-    assert "Kính gửi Trần B," in p["text"] and "own-web-01" in p["text"] and "A.5.11" in p["text"]
-    assert "<table" in p["html"] and "own-app-02" in p["html"]
+    assert "Kính gửi Trần B," in p["text"] and "A.5.11" in p["text"]
+    assert "Danh sách chi tiết 3 VM" in p["text"] and "<table" not in p["html"] and "own-web-01" not in p["text"]   # VMs only in the Excel
     # unsaved template preview (POST) — values are escaped in HTML
     p = admin.post("/api/systems/mail-drafts/preview?owner=lead.cb@corp.example",
                    json={"subject": "Hi {owner_name}", "body": "Hệ thống: {system_list}\n\n{vm_table}"}).json()
-    assert p["subject"] == "Hi Trần B" and "<table" in p["html"]
+    assert p["subject"] == "Hi Trần B" and "file Excel đính kèm" in p["html"]
     assert admin.get("/api/systems/mail-drafts/preview?owner=nobody@corp.example").status_code == 404
 
     r = admin.get("/api/systems/mail-drafts/download?owner=lead.cb@corp.example&period=2027-H1&due=2027-01-26")
@@ -114,16 +114,18 @@ def test_mail_drafts_group_by_owner_preview_and_eml(app_, admin, vms):  # noqa: 
     assert msg["Subject"].startswith("[ICO] Rà soát tài nguyên định kỳ 2027-H1")
     parts = {p.get_content_type(): p for p in msg.walk()}
     assert "text/html" in parts and "text/plain" in parts
+    assert b"\r\n" in r.content and all(parts[t]["Content-Transfer-Encoding"] == "base64" for t in ("text/html", "text/plain"))
+    assert "Kính gửi Trần B," in parts["text/html"].get_content()                  # decodes cleanly (no quoted-printable soft breaks)
     att = [p for p in msg.iter_attachments()]
     assert len(att) == 1 and att[0].get_filename().endswith(".xlsx")
     wb = load_workbook(io.BytesIO(att[0].get_content()))
     assert [row[3].value for row in wb["VM theo hệ thống"].iter_rows()][-3:] == ["own-app-01", "own-app-02", "own-web-01"]
 
-    r = admin.get("/api/systems/mail-drafts/download?attach=false&period=2027-H1")
+    r = admin.get("/api/systems/mail-drafts/download?period=2027-H1")
     z = zipfile.ZipFile(io.BytesIO(r.content))
     assert z.namelist() == ["ra-soat-2027-h1-lead-cb.eml"]
     m2 = email.message_from_bytes(z.read(z.namelist()[0]), policy=policy.default)
-    assert not list(m2.iter_attachments())
+    assert len(list(m2.iter_attachments())) == 1                                     # the VM list is always attached
     s = SessionLocal()
     logs = [json.loads(x.detail) for x in s.query(AuditLog).filter(AuditLog.action == "owners.mail_drafts.download")]
     s.close()
@@ -139,13 +141,12 @@ def test_render_escapes_values_and_unknown_braces():
          "totals": {"vms": 1, "on": 1, "off": 0, "vcpu": 2, "ramGB": 4.5, "diskGB": 100, "unprotected": 0, "failing": 0}}
     import datetime as dt
     tpl = {"subject": "{owner_name}", "body": "Chào {owner_name} — {system_list} — {ram_gb} GB {{x}}\n{vm_table}"}
-    subject, text, html = mail_drafts.render(tpl, o, "2027-H1", dt.date(2027, 1, 26), "Hạ tầng", False, today=dt.date(2026, 11, 20))
-    assert "<script>" not in html and "&lt;script&gt;" in html and "&lt;img src=x&gt;" in html and "A&amp;B" in html
+    subject, text, html = mail_drafts.render(tpl, o, "2027-H1", dt.date(2027, 1, 26), "Hạ tầng", today=dt.date(2026, 11, 20))
+    assert "<script>" not in html and "&lt;script&gt;" in html and "<img" not in html and "A&amp;B" in html
     assert "4,5 GB {{x}}" in text and "Chào <script>x</script>" in text                  # text part is plain text
 
 
-def test_mail_and_excel_show_cluster_ip_and_guest_hostname():
-    import datetime as dt
+def test_excel_shows_cluster_ip_and_guest_hostname():
     from app.excel_systems import build_xlsx
     vms = [{"vm": "1CEK-APP-TX01", "hostname": "ektx01.hsc.local", "vcenterKey": "prod", "cluster": "PROD-CL01", "ip": "10.70.1.21",
             "host": "esx01", "powerOn": True, "vcpu": 16, "ramGB": 32, "diskGB": 112.1, "os": "RHEL 8", "datastore": "DS1",
@@ -156,12 +157,6 @@ def test_mail_and_excel_show_cluster_ip_and_guest_hostname():
     o = {"email": "o@corp.example", "name": "Owner", "cc": [],
          "systems": [{"code": "SYS-0003", "name": "P-CORE", "backupEmail": None, "backupName": None, "vms": vms}],
          "totals": {"vms": 2, "on": 1, "off": 1, "vcpu": 18, "ramGB": 36, "diskGB": 152.1, "unprotected": 0, "failing": 0}}
-    tpl = {"subject": "x", "body": "{vm_table}"}
-    _, text, html = mail_drafts.render(tpl, o, "2026-H2", dt.date(2026, 12, 4), "Hạ tầng", True, today=dt.date(2026, 11, 20))
-    assert ">Cluster<" in html and ">IP<" in html
-    assert "PROD-CL01" in html and "10.70.1.21" in html and "Hostname: ektx01.hsc.local" in html
-    assert "Hostname: APP-02" not in html                     # same as the VMware name (case / domain): not repeated
-    assert "1CEK-APP-TX01 (hostname ektx01.hsc.local) [prod · cluster PROD-CL01 · IP 10.70.1.21]" in text
     sysrow = {**o["systems"][0], "project": None, "department": None, "envLabel": "Production", "criticalityLabel": "1",
               "ownerEmail": "o@corp.example", "ownerName": "Owner", "supportName": None, "supportEmails": [], "supportContact": None,
               "managerEmail": None, "totals": o["totals"]}
@@ -190,7 +185,8 @@ def test_mail_draft_selected_systems(app_, admin, vms):  # noqa: F811
     msg = pm(r)
     assert msg["To"] == "lead.cb@corp.example" and msg["Cc"] == "bk.kho@corp.example"
     assert "1 hệ thống, 1 VM" in msg["Subject"]
-    assert "own-db-01" in msg.get_body(("plain",)).get_content() and "own-app-01" not in msg.get_body(("plain",)).get_content()
+    body = msg.get_body(("plain",)).get_content()
+    assert d["code"] in body and a["code"] not in body and "Danh sách chi tiết 1 VM" in body      # only the ticked system
     att = next(msg.iter_attachments())
     wb = load_workbook(io.BytesIO(att.get_content()))
     assert [row[3].value for row in wb["VM theo hệ thống"].iter_rows()][-1:] == ["own-db-01"]
