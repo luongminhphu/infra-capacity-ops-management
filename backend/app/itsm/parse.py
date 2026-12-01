@@ -221,34 +221,84 @@ def role(text: str) -> Optional[str]:
     return "as_is" if a and not t else "to_be" if t and not a else None
 
 
-def _table(g: List[List[str]], labels: Dict[str, str]) -> Tuple[List[Dict[str, Any]], List[str], bool]:
-    """(lines, unknown labels, has a disk column) of one grid. A vertical table "Thông số | As-is | To-be" gives one line
-    with the As-is values in *_before."""
+_DATA = re.compile(r"^\s*[+-]?\d[\d.,\s]*(?:/\d+)?\s*(?:gb|tb|mb|gib|tib|g|t|m|cores?|vcpus?|cpus?)?\s*$", re.I)
+
+
+def _datalike(cell: str) -> bool:
+    """A whole cell that is a number, size ("8 GB"), IP or CIDR — never a word, so "web-01" is not data."""
+    return bool(_DATA.match(cell or ""))
+
+
+def _head_row(g: List[List[str]], labels: Dict[str, str]) -> Optional[int]:
+    """Index of the header row of a table with > 2 columns, independent of the label dictionary: the first row (of the
+    first three, after merged group rows) without a number / IP / size whose next row has one. Else the first row with
+    ≥ 2 known labels (a table of words only), else the first row when it has one known label."""
+    if len(g[0]) > 2:
+        for i, r in enumerate(g[:3]):
+            if any(_datalike(c) for c in r):
+                break
+            if len(g) > i + 1 and any(_datalike(c) for c in g[i + 1]):
+                return i
     known = lambda r: sum(1 for c in r if column(c, labels) not in (None, "ignore"))      # noqa: E731
-    unknown: List[str] = []
+    head = next((i for i, r in enumerate(g) if known(r) >= 2), None)
+    if head is None and len(g) > 1 and len(g[0]) > 2 and known(g[0]) >= 1:
+        head = 0          # a header row with mostly unknown labels: read what is known, report the rest for review
+    return head if head is not None and len(g) > head + 1 and len(g[head]) > 2 else None
+
+
+def _unit(label: str) -> Optional[str]:
+    words = set(norm_text(label).split())
+    return "TB" if words & {"tb", "tib"} else "MB" if "mb" in words else "GB" if words & {"gb", "gib"} else None
+
+
+def _shape(g: List[List[str]], labels: Dict[str, str]) -> Dict[str, Any]:
+    """One table as grid() reports it. horizontal: head / group / units / fields per column, rows = the data rows;
+    asis: "Thông số | As-is | To-be" (fields per row label); vertical: "label | value" rows (fields per row label, no head)."""
+    out: Dict[str, Any] = {"head": [], "group": [], "units": [], "rows": g, "fields": [], "orientation": "vertical"}
     if len(g[0]) == 3 and role(g[0][-2]) == "as_is" and role(g[0][-1]) == "to_be":        # combined As-is / To-be table
+        out.update(head=g[0], rows=g[1:], orientation="asis")
+        out["fields"] = [field_of(r[0], labels) for r in g[1:]]
+        return out
+    h = _head_row(g, labels)
+    if h is None:
+        out["fields"] = [field_of(r[0], labels) if len(r) >= 2 else None for r in g]
+        return out
+    head = g[h]
+    out.update(head=head, rows=g[h + 1:], orientation="horizontal", units=[_unit(c) for c in head], fields=[column(c, labels) for c in head],
+               group=[" ".join(dict.fromkeys(x for x in (r[i] for r in g[:h] if i < len(r)) if x.strip() and x != c))
+                      for i, c in enumerate(head)])
+    return out
+
+
+def _table(t: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], List[str], bool, bool]:
+    """(lines, unknown labels, has a disk column, an unknown label has number / IP data) of one grid() entry. A vertical
+    table "Thông số | As-is | To-be" gives one line with the As-is values in *_before."""
+    rows, fields, head = t["rows"], t["fields"], t["head"]
+    unknown: List[str] = []
+    bad = False
+    if t["orientation"] == "asis":
         before, after = {}, {}
-        for r in g[1:]:
-            f = field_of(r[0], labels)
+        for r, f in zip(rows, fields):
             if f is None and r[0].strip():
                 unknown.append(r[0])
+                bad = bad or any(_datalike(c) for c in r[1:])
             elif f not in (None, "ignore") and len(r) >= 3:
                 before.setdefault(f, r[-2])
                 after.setdefault(f, r[-1])
         if not after:
-            return [], unknown, False
+            return [], unknown, False, bad
         line = _line({**before, **after})
         for f in SIZES:
             line[f + "_before"] = _disk(before) if f == "disk_gb" else _value(f, before.get(f, ""))
-        return [line], unknown, any(d in after for d in DISKS)
-    head = next((i for i, r in enumerate(g) if known(r) >= 2), None)
-    if head is None and len(g) > 1 and len(g[0]) > 2 and known(g[0]) >= 1:
-        head = 0          # a header row with mostly unknown labels: read what is known, report the rest for review
-    if head is not None and len(g) > head + 1 and len(g[head]) > 2:          # horizontal: one VM per row
-        cols = {i: column(c, labels) for i, c in enumerate(g[head])}
-        unknown += [c for i, c in enumerate(g[head]) if cols[i] is None and c.strip()]
+        return [line], unknown, any(d in after for d in DISKS), bad
+    if t["orientation"] == "horizontal":                                      # one VM per row
+        cols = dict(enumerate(fields))
+        for i, c in enumerate(head):
+            if cols[i] is None and c.strip():
+                unknown.append(c)
+                bad = bad or any(_datalike(r[i]) for r in rows if i < len(r))
         lines = []
-        for r in g[head + 1:]:
+        for r in rows:
             cells: Dict[str, str] = {}
             for i, f in cols.items():
                 if f in (None, "ignore") or i >= len(r):
@@ -256,7 +306,7 @@ def _table(g: List[List[str]], labels: Dict[str, str]) -> Tuple[List[Dict[str, A
                 key, n = f, 2
                 while key in cells and f.split("_before")[0] in DISKS:          # two data-disk columns: keep both, _disk sums them
                     key, n = f"{f}#{n}", n + 1
-                cells.setdefault(key, with_unit(g[head][i], r[i]))
+                cells.setdefault(key, with_unit(head[i], r[i]))
             if any(v.strip() for v in cells.values()):
                 line = _line({f: v for f, v in cells.items() if not f.endswith("_before")})
                 for f in SIZES:                 # "vCPU (As-is) | vCPU (To-be)" columns in one table
@@ -265,18 +315,18 @@ def _table(g: List[List[str]], labels: Dict[str, str]) -> Tuple[List[Dict[str, A
                     elif f + "_before" in cells:
                         line[f + "_before"] = _value(f, cells[f + "_before"])
                 lines.append(line)
-        return lines, unknown, any(d in cols.values() for d in DISKS)
+        return lines, unknown, any(d in cols.values() for d in DISKS), bad
     pairs = {}                                                               # vertical: "label | value" rows
-    for r in g:
+    for r, f in zip(rows, fields):
         if len(r) >= 2:
-            f = field_of(r[0], labels)
             if f is None and r[0].strip():
                 unknown.append(r[0])
+                bad = bad or _datalike(r[1])
             elif f != "ignore":
                 pairs.setdefault(f, with_unit(r[0], r[1]))
     if len(pairs) >= 2:
-        return [_line(pairs)], unknown, any(d in pairs for d in DISKS)
-    return [], unknown, False
+        return [_line(pairs)], unknown, any(d in pairs for d in DISKS), bad
+    return [], unknown, False, bad
 
 
 def _pair(as_is: List[Dict[str, Any]], to_be: List[Dict[str, Any]]) -> None:
@@ -292,20 +342,16 @@ def _pair(as_is: List[Dict[str, Any]], to_be: List[Dict[str, Any]]) -> None:
                 ln[f] = ln[f] or old.get(f)
 
 
-def parse_html(html: Optional[str], labels: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-    """{"lines": [...], "confidence": 0..1, "unknownLabels": [...], "tables": n, "text": plain text for the AI fallback}."""
+def _read(html: Optional[str], labels: Optional[Dict[str, str]]) -> Tuple[Optional[_Tables], List[Dict[str, Any]]]:
+    """The one reading path: tables of the body as grid() entries (+ "role": as_is / to_be / None). (None, []) for a broken body."""
     labels = {**DEFAULT_LABELS, **(labels or {})}
     p = _Tables()
     try:
         p.feed(html or "")
         p.close()
     except Exception:  # noqa: BLE001 — html.parser is lenient; a broken body is a failed parse, not a crash
-        return {"lines": [], "confidence": 0.0, "unknownLabels": [], "tables": 0, "text": ""}
-    lines: List[Dict[str, Any]] = []
-    unknown: List[str] = []
-    has_disk = False
-    as_is: List[Dict[str, Any]] = []
-    to_be: List[Dict[str, Any]] = []
+        return None, []
+    out: List[Dict[str, Any]] = []
     for table, head in zip(p.tables, p.heads):
         g = [r for r in _grid(table) if any(c.strip() for c in r)]
         if not g:
@@ -315,16 +361,39 @@ def parse_html(html: Optional[str], labels: Optional[Dict[str, str]] = None) -> 
             r = role(g[0][0] or next(c for c in g[0] if c.strip()))
             if r:
                 g = g[1:]                       # the merged "As-is" / "To-be" title row is not data
-        got, unk, disk = _table(g, labels)
+        out.append({**_shape(g, labels), "role": r})
+    return p, out
+
+
+def grid(html: Optional[str], labels: Optional[Dict[str, str]] = None) -> List[Dict[str, Any]]:
+    """Every table of the body: {head, group, units, rows, fields, orientation, role} — see _shape."""
+    return _read(html, labels)[1]
+
+
+def parse_html(html: Optional[str], labels: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+    """{"lines": [...], "confidence": 0..1, "unknownLabels": [...], "unknownData": an unknown label has number / IP data (confidence
+    ≤ 0,69 then: a person checks it), "tables": n, "text": plain text for the AI fallback}."""
+    p, tables = _read(html, labels)
+    if p is None:
+        return {"lines": [], "confidence": 0.0, "unknownLabels": [], "unknownData": False, "tables": 0, "text": ""}
+    lines: List[Dict[str, Any]] = []
+    unknown: List[str] = []
+    has_disk = unknown_data = False
+    as_is: List[Dict[str, Any]] = []
+    to_be: List[Dict[str, Any]] = []
+    for t in tables:
+        got, unk, disk, bad = _table(t)
         unknown += unk
-        has_disk = has_disk or disk
-        (as_is if r == "as_is" else to_be if r == "to_be" else lines).extend(got)
+        has_disk, unknown_data = has_disk or disk, unknown_data or bad
+        (as_is if t["role"] == "as_is" else to_be if t["role"] == "to_be" else lines).extend(got)
     if to_be:                                   # VM reconfiguration: the To-be lines carry the As-is sizes
         _pair(as_is, to_be)
         lines += to_be
     elif as_is:                                 # only the current configuration was given: nothing to change → review
         lines += as_is
     conf = round(sum(_score(x, has_disk) for x in lines) / len(lines), 2) if lines else 0.0
+    if unknown_data:
+        conf = min(conf, CONFIDENCE_OK - 0.01)
     text = " ".join("".join(p.text).split()) + "\n" + "\n".join(" | ".join(r) for t in p.tables for r in _grid(t))
-    return {"lines": lines, "confidence": conf, "unknownLabels": list(dict.fromkeys(unknown))[:20], "tables": len(p.tables),
-            "text": text.strip()[:8000]}
+    return {"lines": lines, "confidence": conf, "unknownLabels": list(dict.fromkeys(unknown))[:20], "unknownData": unknown_data,
+            "tables": len(p.tables), "text": text.strip()[:8000]}

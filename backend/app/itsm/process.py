@@ -7,14 +7,16 @@ parse_status:  parsed — the table was read with confidence ≥ 0.7 (counted in
 A person's decision (reviewed_at) is final: a later SDP update of the body does not re-parse it. Statistics count
 parse_status = parsed or reviewed and not failed (`counted`)."""
 import datetime as dt
+import hashlib
 import json
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
-from .models import REQUEST_KINDS, STORED_FIELDS, ItsmLabelMap, ItsmRequest, ItsmRequestLine
+from ..shared.text import norm_text
+from .models import REQUEST_KINDS, STORED_FIELDS, ItsmLabelEvidence, ItsmLabelMap, ItsmRequest, ItsmRequestLine
 from .parse import CONFIDENCE_OK, parse_html
 from .sdp import kind_of
 
@@ -47,8 +49,10 @@ AI_SYSTEM = """Bạn đọc một yêu cầu ServiceDesk về máy ảo (tạo m
 - notes: 1 câu tiếng Việt nêu chỗ chưa chắc."""
 
 
-def labels(db: Session) -> Dict[str, str]:
-    return {r.label_norm: r.field for r in db.query(ItsmLabelMap)}
+def labels(db: Session, template: Optional[str] = None) -> Dict[str, str]:
+    """Approved labels for a request template: the template's own rows win over the global ones ('' template)."""
+    rows = db.query(ItsmLabelMap).filter(ItsmLabelMap.status == "approved", ItsmLabelMap.template.in_(("", template or "")))
+    return {r.label_norm: r.field for r in sorted(rows, key=lambda r: r.template != "")}
 
 
 def counted(q):
@@ -93,8 +97,14 @@ def _ai(db: Session, req: ItsmRequest, text: str) -> Optional[Dict[str, Any]]:
         return None
 
 
+def _has_ai(db: Session, request_id: int) -> bool:
+    return any(json.loads(raw or "{}").get("source") == "ai"
+               for (raw,) in db.query(ItsmRequestLine.raw).filter(ItsmRequestLine.request_id == request_id))
+
+
 def parse_one(db: Session, req: ItsmRequest, label_map: Dict[str, str], allow_ai: bool) -> str:
-    res = parse_html(req.description, label_map)
+    res = parse_html(req.description, label_map)           # label_map: labels(db, req.template)
+    req.unknown_labels = json.dumps(res["unknownLabels"][:50], ensure_ascii=False)
     req.kind = kind_of(req.template, req.subject)
     if req.kind == "resize" and res["lines"] and not any(ln.get(f + "_before") is not None for ln in res["lines"]
                                                           for f in ("vcpu", "ram_gb", "disk_gb")):
@@ -103,6 +113,9 @@ def parse_one(db: Session, req: ItsmRequest, label_map: Dict[str, str], allow_ai
         _set_lines(db, req, res["lines"])
         req.parse_status, req.confidence = "parsed", res["confidence"]
         return "parsed"
+    if _has_ai(db, req.id):                                        # AI lines stay (and AI is not paid for again) when the table reads worse
+        req.parse_status, req.confidence = "review", None
+        return "ai"
     suggestion = _ai(db, req, res["text"]) if allow_ai else None
     if suggestion and suggestion["lines"]:
         _set_lines(db, req, suggestion["lines"])
@@ -114,7 +127,7 @@ def parse_one(db: Session, req: ItsmRequest, label_map: Dict[str, str], allow_ai
     return "review"
 
 
-PARSER_VERSION = "2"        # raise when built-in labels / table reading change: requests nobody decided are read again once
+PARSER_VERSION = "3"        # raise when built-in labels / table reading change: requests nobody decided are read again once
 
 
 def _upgrade(db: Session) -> None:
@@ -134,32 +147,87 @@ def process(db: Session, source_key: Optional[str] = None, allow_ai: bool = True
     q = db.query(ItsmRequest).filter(ItsmRequest.parse_status.is_(None), ItsmRequest.reviewed_at.is_(None))
     if source_key:
         q = q.filter(ItsmRequest.source_key == source_key)
-    label_map = labels(db)
+    by_template: Dict[str, Dict[str, str]] = {}
     counts: Dict[str, int] = {"parsed": 0, "ai": 0, "review": 0}
     for req in q.order_by(ItsmRequest.id).limit(limit).all():
+        label_map = by_template.get(req.template or "")
+        if label_map is None:
+            label_map = by_template[req.template or ""] = labels(db, req.template)
         counts[parse_one(db, req, label_map, allow_ai and counts["ai"] < MAX_AI_PER_RUN)] += 1
     db.commit()
     return counts
 
 
-def reparse(db: Session) -> Dict[str, int]:
-    """After a label was added: read again every request no person has decided (AI not called again)."""
-    db.query(ItsmRequest).filter(ItsmRequest.reviewed_at.is_(None)).update({"parse_status": None}, synchronize_session=False)
+REPARSE_INLINE = 200
+BATCH = 100
+
+
+def affected_ids(db: Session, label_norms: Set[str]) -> List[int]:
+    """Requests no person decided whose unknown labels include one of `label_norms` (normalised, ≤ 128 characters)."""
+    rows = db.query(ItsmRequest.id, ItsmRequest.unknown_labels).filter(
+        ItsmRequest.reviewed_at.is_(None), ItsmRequest.unknown_labels.isnot(None), ItsmRequest.unknown_labels != "[]")
+    return [i for i, u in rows if label_norms & {norm_text(x)[:128] for x in json.loads(u or "[]")}]
+
+
+def undecided_ids(db: Session, template: str = "") -> List[int]:
+    """Requests no person decided, of one template ('' = every template): for a label whose meaning changed or was removed."""
+    q = db.query(ItsmRequest.id).filter(ItsmRequest.reviewed_at.is_(None))
+    return [i for (i,) in (q.filter(ItsmRequest.template == template) if template else q)]
+
+
+def _signature(db: Session, request_id: int) -> tuple:
+    rows = db.query(ItsmRequestLine).filter(ItsmRequestLine.request_id == request_id).all()
+    return (len(rows), *(round(sum(getattr(x, f) or 0 for x in rows), 3) for f in ("vcpu", "ram_gb", "disk_gb")),
+            tuple(sorted(x.ip or "" for x in rows)))
+
+
+def reparse_ids(db: Session, ids: List[int]) -> Dict[str, int]:
+    """Read these requests again (AI not called; AI lines stay when the table reads below CONFIDENCE_OK — see parse_one).
+    More than REPARSE_INLINE: only mark them (parse_status NULL) and let process() of the next sync round do it → {"queued"}.
+    changed = status or lines (count, vCPU / RAM / disk totals, IPs) differ. A request a person decided is never touched."""
+    if len(ids) > REPARSE_INLINE:
+        for i in range(0, len(ids), 500):
+            db.query(ItsmRequest).filter(ItsmRequest.id.in_(ids[i:i + 500]), ItsmRequest.reviewed_at.is_(None)).update(
+                {"parse_status": None}, synchronize_session=False)
+        db.commit()
+        return {"queued": len(ids)}
+    by_template: Dict[str, Dict[str, str]] = {}
+    changed = 0
+    for n, rid in enumerate(ids, 1):
+        req = db.query(ItsmRequest).filter(ItsmRequest.id == rid, ItsmRequest.reviewed_at.is_(None)).first()
+        if req is None:
+            continue
+        lm = by_template.get(req.template or "")
+        if lm is None:
+            lm = by_template[req.template or ""] = labels(db, req.template)
+        before = (req.parse_status, _signature(db, rid))
+        parse_one(db, req, lm, False)
+        db.flush()
+        changed += before != (req.parse_status, _signature(db, rid))
+        if n % BATCH == 0:
+            db.commit()
     db.commit()
-    return process(db, allow_ai=False, limit=100000)
+    return {"requests": len(ids), "changed": changed}
 
 
 def review(db: Session, req: ItsmRequest, user, action: str, lines: Optional[List[Dict[str, Any]]] = None,
            kind: Optional[str] = None) -> None:
     """approve (with the edited lines) / skip. The decision is final for this body."""
+    from . import learn
+    from .parse import grid
     if action == "approve":
         if lines is not None:
-            _set_lines(db, req, [clean_line(x) for x in lines][:200])
+            lines = [clean_line(x) for x in lines][:200]
+            _set_lines(db, req, lines)
+            lm = labels(db, req.template)            # what the reader says vs. what the person typed → label evidence
+            learn.store(db, req, grid(req.description, lm), lines, parse_html(req.description, lm)["lines"])
         if kind in REQUEST_KINDS:
             req.kind = kind
         req.parse_status = "parsed" if req.parse_status == "parsed" else "review"
+        req.reviewed_hash = hashlib.sha256((req.description or "").encode("utf-8")).hexdigest()
     elif action == "skip":
         req.parse_status = "failed"
+        db.query(ItsmLabelEvidence).filter(ItsmLabelEvidence.request_id == req.id).delete(synchronize_session=False)
     req.reviewed_by, req.reviewed_at = (user.display_name or user.username)[:255], dt.datetime.utcnow()
 
 

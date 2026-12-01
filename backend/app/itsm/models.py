@@ -64,6 +64,8 @@ class ItsmRequest(Base):
     confidence = Column(Float)
     reviewed_by = Column(String(255))
     reviewed_at = Column(DateTime)
+    unknown_labels = Column(Text)                                   # JSON list (≤ 50): header labels the parser could not map
+    reviewed_hash = Column(String(64))                              # sha256 of description when an admin approved the lines
     fetched_at = Column(DateTime, nullable=False, default=utcnow)
 
 
@@ -100,17 +102,72 @@ class ItsmRequestLine(Base):
     raw = Column(Text)                                              # JSON: the cells the line came from
 
 
+LABEL_STATUSES = ("proposed", "approved", "rejected")
+LABEL_SOURCES = ("manual", "learned", "suggested")
+
+
 class ItsmLabelMap(Base):
-    """Label of a body table (normalised with shared.text.norm_text) → standard field. Rows here add to / override the
-    built-in labels of itsm/parse.py (added from the review screen)."""
+    """Label of a body table (normalised with shared.text.norm_text) → standard field. Approved rows add to / override the
+    built-in labels of itsm/parse.py; a row with a template wins over the global one ('' = every template). Proposed rows
+    wait for an admin and are never applied.
+    Uniqueness is (label_norm, template): the old UNIQUE(label_norm) is dropped by database.RETIRED_CHECKS only after
+    the new unique index exists, so a pod of the previous release still cannot insert a duplicate global label."""
     __tablename__ = "itsm_label_map"
-    __table_args__ = (UniqueConstraint("label_norm", name="uq_itsm_label_map"),
-                      CheckConstraint(_in("field", LINE_FIELDS + ("disk_os_gb", "disk_extra", "ignore")), name="ck_itsm_label_field_v2"))
+    __table_args__ = (Index("uq_itsm_label_map_tpl", "label_norm", "template", unique=True),
+                      CheckConstraint(_in("field", LINE_FIELDS + ("disk_os_gb", "disk_extra", "ignore")), name="ck_itsm_label_field_v2"),
+                      CheckConstraint(_in("status", LABEL_STATUSES), name="ck_itsm_label_status"),
+                      CheckConstraint(_in("source", LABEL_SOURCES), name="ck_itsm_label_source"))
 
     id = Column(Integer, primary_key=True)
     label_norm = Column(String(128), nullable=False)
     field = Column(String(16), nullable=False)
+    template = Column(String(255), nullable=False, default="", server_default="")
+    status = Column(String(16), nullable=False, default="approved", server_default="approved")
+    source = Column(String(16), nullable=False, default="manual", server_default="manual")
+    evidence = Column(Integer)
     created_by = Column(String(255))
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+PROPOSAL_STATUSES = ("pending", "approved", "rejected", "ignored")
+PROPOSAL_REASONS = ("learned", "similar", "value_type")
+
+
+class ItsmLabelEvidence(Base):
+    """What one reviewed request says about an unmapped column: this label held this field (agrees) or did not. Rewritten
+    per request on every review, so reviewing again never adds up (itsm/learn.py::evidence)."""
+    __tablename__ = "itsm_label_evidence"
+    __table_args__ = (UniqueConstraint("request_id", "label_norm", "field", "template", name="uq_itsm_label_evidence"),)
+
+    id = Column(Integer, primary_key=True)
+    request_id = Column(Integer, ForeignKey("itsm_request.id", ondelete="CASCADE"), nullable=False)
+    label_norm = Column(String(128), nullable=False, index=True)
+    field = Column(String(16), nullable=False)
+    template = Column(String(255), nullable=False, default="", server_default="")
+    agrees = Column(Boolean, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class ItsmLabelProposal(Base):
+    """A label an admin may approve (itsm/learn.py::refresh). Kept apart from itsm_label_map: a pod of the previous release
+    reads that table without looking at `status`, so a proposal must never sit there. Approve → a row of itsm_label_map."""
+    __tablename__ = "itsm_label_proposal"
+    __table_args__ = (UniqueConstraint("label_norm", "template", "field", name="uq_itsm_label_proposal"),
+                      CheckConstraint(_in("status", PROPOSAL_STATUSES), name="ck_itsm_label_proposal_status"),
+                      CheckConstraint(_in("reason", PROPOSAL_REASONS), name="ck_itsm_label_proposal_reason"))
+
+    id = Column(Integer, primary_key=True)
+    label_norm = Column(String(128), nullable=False)
+    label = Column(String(255), nullable=False)                     # the text as written in a request
+    template = Column(String(255), nullable=False, default="", server_default="")
+    field = Column(String(16), nullable=False)
+    status = Column(String(16), nullable=False, default="pending", server_default="pending")
+    reason = Column(String(16), nullable=False)
+    score = Column(Float, nullable=False, default=0)
+    requests = Column(Integer, nullable=False, default=0)
+    examples = Column(Text)                                         # JSON ≤ 3 [{requestId, reqId, values[≤ 3]}]
+    decided_by = Column(String(255))
+    decided_at = Column(DateTime)
     created_at = Column(DateTime, nullable=False, default=utcnow)
 
 
@@ -163,6 +220,8 @@ class ItsmYearPlan(Base):
 from ..shared.stored_text import json_column as _json  # noqa: E402
 
 _json(ItsmRequest.udf, dict, "Trường bổ sung của yêu cầu SDP")
+_json(ItsmRequest.unknown_labels, list, "Nhãn tiêu đề chưa ánh xạ")
+_json(ItsmLabelProposal.examples, list, "Ví dụ của nhãn đề xuất")
 _json(ItsmRequestLine.raw, dict, "Ô gốc của dòng yêu cầu")
 _json(ItsmYearPlan.projects, list, "Dự án năm sau", nullable=False)
 _json(ItsmYearPlan.params, dict, "Tham số kế hoạch năm sau", nullable=False)
