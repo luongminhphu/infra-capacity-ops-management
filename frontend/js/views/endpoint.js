@@ -56,7 +56,7 @@ async function renderEndpointView() {
   epState.h = q.get('h') || '';
   mount.innerHTML = uiLoading();
   let d;
-  try { d = await apiRequest('/endpoint'); } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  try { d = await apiCached('/endpoint', { onFresh: apiFreshRedraw(mount, renderEndpointView) }); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   if (!d.configured) {
     mount.innerHTML = `<section class="panel">${uiIsAdmin()
       ? uiEmpty('Chưa có nguồn Sophos Central — thêm ở Nguồn dữ liệu → “+ Sophos Central”.', '<button class="btn btn-secondary btn-sm" type="button" data-nav-link="set-sources">Mở Nguồn dữ liệu</button>')

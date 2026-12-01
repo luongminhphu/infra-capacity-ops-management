@@ -342,11 +342,12 @@ function showAppShell() {
   $('#loginScreen').classList.add('hidden');
   $('#appShell').classList.remove('hidden');
 }
-window.onApiUnauthorized = () => showLoginScreen();
+window.onApiUnauthorized = () => { apiCacheClear(); showLoginScreen(); };
 
 /* ---------- Login ---------- */
 async function finishLogin(user) {
   try { sessionStorage.removeItem('ico.autoTried'); } catch (err) { /* ignore */ }
+  apiCacheClear();
   currentUser = user;
   if (user.accessScope === 'owner') { showOwnerShell(user); refreshIcons(); return; }   // owner portal only (G2c)
   $('#currentUserLabel').textContent = user.displayName || user.username;
@@ -521,6 +522,7 @@ async function syncAllSources() {
     if (r.done) break;
     if (Date.now() > until) throw new Error('Đồng bộ chưa xong sau thời gian chờ — xem trạng thái nguồn sau ít phút.');
   }
+  apiCacheClear();
   sourceStatusCache = { ...(sourceStatusCache || {}), summary: r.summary, items: r.items };
   renderSourceStatusChips();
   const failed = r.results.filter(x => !x.ok);
@@ -661,6 +663,7 @@ function bindTopBarInteractions() {
   bindCriteriaDropdown();
   $('#vcenterSelect').addEventListener('change', e => {
     currentVcenterFilter = e.target.value;
+    apiCacheClear();
     loadLiveData();
   });
 }

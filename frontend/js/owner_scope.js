@@ -70,6 +70,7 @@ function ownerScopeRenderControls() {
 async function ownerScopeApplyValue(value) {
   ownerScope.value = value && OWNER_SCOPE_KEYS.some(k => Array.isArray(value[k])) ? value : null;
   ownerScope.serverLabel = '';
+  apiCacheClear();
   uiSetPref('ownerScope', ownerScope.value ? JSON.stringify(ownerScope.value) : '');
   ownerScopeRenderControls();
   if (appState.backup) appState.backup.lastKey = null;           // backup summary is cached per server / days

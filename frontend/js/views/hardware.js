@@ -18,8 +18,8 @@ function hwQuery() {
   return p.toString();
 }
 
-async function hwLoad() {
-  try { hwState.data = await apiRequest(`/hardware${hwQuery() ? `?${hwQuery()}` : ''}`); hwState.error = null; }
+async function hwLoad(onFresh) {
+  try { hwState.data = await apiCached(`/hardware${hwQuery() ? `?${hwQuery()}` : ''}`, { onFresh }); hwState.error = null; }
   catch (err) { hwState.error = err.message; }
 }
 
@@ -35,7 +35,7 @@ async function renderHardwareView() {
   for (const [k, f] of HW_URL) if (q.has(k)) hwState[f] = q.get(k);     // list filters: ?status= ?model= ?days= ?q=
   hwState.detail = null;
   mount.innerHTML = uiLoading();
-  await hwLoad();
+  await hwLoad(apiFreshRedraw(mount, renderHardwareView));
   hwRender(mount);
 }
 

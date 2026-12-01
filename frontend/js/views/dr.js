@@ -15,7 +15,7 @@ async function renderDrView() {
   if (p.has('q')) drState.q = p.get('q');
   mount.innerHTML = uiLoading();
   try {
-    drState.data = await apiRequest('/dr');
+    drState.data = await apiCached('/dr', { onFresh: apiFreshRedraw(mount, renderDrView) });
     drRender(mount);
   } catch (err) { mount.innerHTML = uiError(err.message); }
 }
