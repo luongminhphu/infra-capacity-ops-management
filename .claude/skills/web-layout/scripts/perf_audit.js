@@ -28,7 +28,8 @@ const SETTLE = 300, TIMEOUT = 20000;
   const done = (r) => {
     if (!open.has(r)) return;
     pend--; const ms = Date.now() - open.get(r); open.delete(r);
-    if (cur) cur.api.push({ url: new URL(r.url()).pathname + new URL(r.url()).search, ms });
+    if (!cur) return; const t = r.timing(), u = new URL(r.url()); // ttfb = server wait, not inflated by a busy main thread
+    cur.api.push({ url: u.pathname + u.search, ms, ttfb: t.responseStart > 0 ? Math.round(t.responseStart) : null });
   };
   p.on('requestfinished', done); p.on('requestfailed', done);
   p.on('response', async r => {
@@ -43,7 +44,7 @@ const SETTLE = 300, TIMEOUT = 20000;
   await p.waitForTimeout(2500);
   await p.evaluate(() => {
     window.__last = performance.now(); window.__lt = 0;
-    new MutationObserver(() => { window.__last = performance.now(); }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+    new MutationObserver(() => { window.__last = performance.now(); }).observe(document.body, { subtree: true, childList: true, characterData: true });
     new PerformanceObserver(l => l.getEntries().forEach(e => { window.__lt += e.duration; })).observe({ entryTypes: ['longtask'] });
   });
   const visit = async (pg) => {
@@ -61,7 +62,7 @@ const SETTLE = 300, TIMEOUT = 20000;
     const lt = await p.evaluate(() => Math.round(window.__lt));
     const apis = cur.api.map(a => a.ms);
     const r = { ms: Math.max(ms, 0), timedOut, apiN: apis.length, apiTotal: apis.reduce((a, c) => a + c, 0), apiMax: Math.max(0, ...apis),
-      slowest: cur.api.slice().sort((a, c) => c.ms - a.ms).slice(0, 3), jsKB: Math.round(cur.jsKB), longTask: lt, errors: [...new Set(cur.errors)] };
+      slowest: cur.api.slice().sort((a, c) => (c.ttfb || 0) - (a.ttfb || 0)).slice(0, 3), apis: cur.api, jsKB: Math.round(cur.jsKB), longTask: lt, errors: [...new Set(cur.errors)] };
     cur = null; return r;
   };
   const res = {};
