@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..downloads import attachment
 from ..features import require_feature
-from ..itsm import learn, link, process
+from ..itsm import evaluate, learn, link, process
 from ..itsm.models import BEFORE_FIELDS, KIND_LABELS, REQUEST_KINDS, STORED_FIELDS, ItsmLabelMap, ItsmLabelProposal, ItsmProjectMap, ItsmRequest, ItsmRequestCi, ItsmRequestLine
 from ..itsm.parse import DEFAULT_LABELS, parse_html
 from ..models import AuditLog, User
@@ -224,6 +224,7 @@ def add_label(request: Request, data: Dict[str, Any] = Body(...), user: User = D
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "Nhãn vừa được thêm bởi người khác — tải lại.") from None
+    evaluate.invalidate()
     return {"label": label, "field": field, "template": template, "reparsed": process.reparse(db)}
 
 
@@ -235,10 +236,12 @@ def delete_label(lid: int, request: Request, user: User = Depends(require_admin)
     spend_service.audit(db, user, request, "itsm.label.delete", label=row.label_norm, field=row.field, template=row.template)
     db.delete(row)
     db.commit()
+    evaluate.invalidate()
     return {"ok": True, "reparsed": process.reparse(db)}
 
 
 def _refresh_proposals(db: Session) -> None:
+    evaluate.invalidate()
     try:
         learn.refresh(db)
     except Exception:  # noqa: BLE001 — proposals are a convenience; the decision already saved must not fail
@@ -324,6 +327,12 @@ def decide_proposals(request: Request, data: Dict[str, Any] = Body(...), user: U
         db.commit()
     _refresh_proposals(db)
     return out
+
+
+@router.get("/parser-stats")
+def parser_stats(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """How well the table reader does (itsm/evaluate.py): auto-read share, edit rate, unknown labels, accuracy on approved requests."""
+    return {**evaluate.stats(db), "fieldLabels": FIELD_LABELS}
 
 
 @router.get("/stats")

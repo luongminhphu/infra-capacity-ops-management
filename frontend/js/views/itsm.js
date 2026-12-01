@@ -32,7 +32,7 @@ async function renderItsmView() {
 
 /* Reader quality (admin): auto-read share, unknown labels, hand-edit rate, per-field precision / recall on the labelled set,
    plus the learned label proposals dialog. Data: /api/itsm/parser-stats, /api/itsm/label-proposals*. */
-const itsmQPct = (v, digits = 1) => v === null || v === undefined ? '—' : `${uiNumber(v <= 1 ? v * 100 : v, digits)}%`;
+const itsmQPct = (v, ratio = true) => v === null || v === undefined ? '—' : `${uiNumber(ratio ? v * 100 : v, 1)}%`;   // API: autoPct / exactPct are 0–100, the rest 0–1
 const ITSM_REASON = { learned: (p) => `học từ sửa tay · ${uiNumber(p.requests)} phiếu`, similar: (p) => `gần giống nhãn đã biết · ${uiNumber(p.score, 2)}`, value_type: () => 'theo kiểu giá trị' };
 
 async function itsmQualityHtml() {
@@ -40,8 +40,8 @@ async function itsmQualityHtml() {
   try {
     const q = await apiRequest('/itsm/parser-stats');
     const ev = q.eval || {};
-    const fields = Object.entries(ev.fields || {}).map(([f, m]) => `<tr><td>${esc(f)}</td><td class="num">${itsmQPct(m.precision)}</td><td class="num">${itsmQPct(m.recall)}</td></tr>`).join('');
-    body = `<div class="kpi-strip"><div class="kpi-cell"><div class="kpi-l">Tự đọc</div><div class="kpi-v">${itsmQPct(q.autoPct)}</div></div>
+    const fields = Object.entries(ev.fields || {}).map(([f, m]) => `<tr><td>${esc((q.fieldLabels || {})[f] || f)}</td><td class="num">${itsmQPct(m.precision)}</td><td class="num">${itsmQPct(m.recall)}</td></tr>`).join('');
+    body = `<div class="kpi-strip"><div class="kpi-cell"><div class="kpi-l">Tự đọc</div><div class="kpi-v">${itsmQPct(q.autoPct, false)}</div></div>
         <div class="kpi-cell"><div class="kpi-l">Đọc được, còn nhãn lạ</div><div class="kpi-v">${uiNumber(q.parsedWithUnknown)}</div></div>
         <div class="kpi-cell"><div class="kpi-l">Phải sửa tay</div><div class="kpi-v">${itsmQPct(q.editRate)}</div></div>
         <div class="kpi-cell"><div class="kpi-l">Phiếu dùng đo</div><div class="kpi-v">${uiNumber(ev.cases)}<span class="muted-sub">bỏ qua ${uiNumber(ev.skipped)}</span></div></div></div>

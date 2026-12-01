@@ -237,3 +237,80 @@ def test_decide_ignore_reject_and_admin_only(admin, editor, db):
     assert db.query(ItsmLabelMap).filter_by(label_norm="dai b").count() == 0
     learn.refresh(db)
     assert {p.status for p in db.query(ItsmLabelProposal)} == {"ignored", "rejected"}        # decided labels are not proposed again
+
+
+# ---------------------------------------------------------------- L-03: evaluate + parser-stats
+HEAD3 = ["Tên VM", "vCPU", "RAM"]
+
+
+def _case(row, expected, template="T1", edited=False):
+    return {"template": template, "html": _body(HEAD3, [row]), "expected": [expected], "edited": edited}
+
+
+def test_score_precision_recall_by_field_and_template():
+    from app.itsm import evaluate
+    r = evaluate.score([
+        _case(["a", "4", "8"], {"vm_name": "a", "vcpu": 4, "ram_gb": 8, "qty": 1}),
+        _case(["b", "4", "8"], {"vm_name": "b", "vcpu": 4, "ram_gb": 16, "qty": 1}, edited=True),                  # RAM wrong
+        _case(["c", "2", "8"], {"vm_name": "c", "ram_gb": 8, "disk_gb": 100, "qty": 1}, template="T2", edited=True),  # vCPU not in key, disk missing
+    ])
+    f = r["fields"]
+    assert (f["vm_name"]["tp"], f["vm_name"]["precision"], f["vm_name"]["recall"]) == (3, 1.0, 1.0)
+    assert (f["vcpu"]["tp"], f["vcpu"]["fp"], f["vcpu"]["precision"], f["vcpu"]["recall"]) == (2, 1, 0.667, 1.0)
+    assert (f["ram_gb"]["tp"], f["ram_gb"]["fn"], f["ram_gb"]["precision"], f["ram_gb"]["recall"]) == (2, 1, 1.0, 0.667)
+    assert (f["disk_gb"]["fn"], f["disk_gb"]["precision"], f["disk_gb"]["recall"]) == (1, None, 0.0)
+    assert r["cases"] == 3 and r["exactPct"] == 33.3
+    assert (r["unchanged"]["cases"], r["unchanged"]["exactPct"]) == (1, 100.0)
+    assert (r["edited"]["cases"], r["edited"]["exactPct"]) == (2, 0.0)
+    assert [(t["template"], t["cases"], t["exactPct"]) for t in r["byTemplate"]] == [("T1", 2, 50.0), ("T2", 1, 0.0)]
+
+
+def _reviewed(db, n, row, lines, template="T1", body=None):
+    body = body or _body(HEAD3, [row])
+    r = _req(db, n, body, template)
+    r.parse_status, r.reviewed_hash = "parsed", hashlib.sha256(body.encode()).hexdigest()
+    r.reviewed_at = __import__("datetime").datetime.utcnow()
+    for i, ln in enumerate(lines, 1):
+        db.add(ItsmRequestLine(request_id=r.id, line_no=i, qty=1, **ln))
+    db.commit()
+    return r
+
+
+def test_cases_skip_changed_body_and_different_line_count(db):
+    from app.itsm import evaluate
+    _reviewed(db, 1, ["a", "4", "8"], [{"vm_name": "a", "vcpu": 4, "ram_gb": 8}])                                    # kept, unedited
+    _reviewed(db, 2, ["b", "4", "8"], [{"vm_name": "b", "vcpu": 4, "ram_gb": 16}])                                   # kept, edited
+    changed = _reviewed(db, 3, ["c", "4", "8"], [{"vm_name": "c", "vcpu": 4, "ram_gb": 8}])
+    changed.description += "<p>sửa sau</p>"                                                                          # body changed after approval
+    _reviewed(db, 4, ["d", "4", "8"], [{"vm_name": "d", "vcpu": 4}, {"vm_name": "e", "vcpu": 2}])                    # person added a row
+    _reviewed(db, 5, ["f", "4", "8"], [{"vm_name": "f"}], body="<p>không có bảng</p>")                               # no table
+    db.commit()
+    got = evaluate.cases(db)
+    assert sorted(c["expected"][0]["vm_name"] for c in got["cases"]) == ["a", "b"] and got["skipped"] == 2
+    assert {c["expected"][0]["vm_name"]: c["edited"] for c in got["cases"]} == {"a": False, "b": True}
+
+
+def test_parser_stats_api(admin, editor, db):
+    from app.itsm import evaluate
+    _reviewed(db, 1, ["a", "4", "8"], [{"vm_name": "a", "vcpu": 4, "ram_gb": 8}])
+    _reviewed(db, 2, ["b", "4", "8"], [{"vm_name": "b", "vcpu": 4, "ram_gb": 16}])
+    u = _req(db, 3, UNKNOWN_DATA)
+    u2 = _req(db, 4, UNKNOWN_DATA)
+    u.parse_status, u.unknown_labels = "parsed", json.dumps(["Dung tích"])
+    u2.parse_status, u2.unknown_labels = "review", json.dumps(["Dung tích", "Máy"])
+    db.add(ItsmLabelProposal(label_norm="x", label="X", field="disk_gb", reason="similar", requests=1))
+    db.commit()
+    evaluate.invalidate()
+    assert editor.get("/api/itsm/parser-stats").status_code == 403
+    d = admin.get("/api/itsm/parser-stats").json()
+    assert (d["total"], d["parsed"], d["review"], d["failed"]) == (4, 3, 1, 0)
+    assert d["autoPct"] == 75.0 and d["parsedWithUnknown"] == 1 and d["proposalsPending"] == 1
+    assert d["editRate"] == 0.5 and d["topUnknown"] == [{"label": "Dung tích", "requests": 2}, {"label": "Máy", "requests": 1}]
+    e = d["eval"]
+    assert (e["cases"], e["skipped"], e["exactPct"]) == (2, 0, 50.0)
+    assert e["fields"]["ram_gb"]["recall"] == 0.5 and e["unchanged"]["cases"] == 1 and e["edited"]["cases"] == 1 and d["computedAt"]
+    db.query(ItsmRequest).filter_by(req_id="4").delete()
+    db.commit()
+    assert admin.get("/api/itsm/parser-stats").json()["total"] == 4          # cached
+    evaluate.invalidate()
+    assert admin.get("/api/itsm/parser-stats").json()["total"] == 3
