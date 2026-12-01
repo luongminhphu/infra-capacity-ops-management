@@ -7,7 +7,7 @@ from app.excel_endpoint import build_xlsx
 from app.report_endpoint import match_text, render_html
 
 K = {"endpoints": 2, "vmsProtected": 1, "vmsMissing": 0, "coveragePct": 100.0, "unhealthy": 1, "tamperOff": 0, "stale": 0,
-     "alerts7d": 0, "alertsHigh": 0}
+     "alerts7d": 0, "alertsHigh": 0, "alertsActive": 0, "vmsServers": 1}
 
 
 def _ep(eid, vm, state, by, why, conf, pinned=None, cands=()):

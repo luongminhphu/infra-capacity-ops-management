@@ -9,17 +9,46 @@ from sqlalchemy.orm import Session
 from ..cmdb.query import parse_attrs
 from ..config import get_settings
 from ..correlation.models import NetIface
+from ..shared.levels import worst as worst_level
 from ..timeutil import to_iso_utc
 from .models import EpAlert, EpEndpoint, EpSourceState, EpVmMatch, EpVmPin
 
 HEALTH_LEVEL = {"bad": "bad", "suspicious": "warn", "good": "ok", "unknown": "warn"}
 SEV_LEVEL = {"high": "crit", "medium": "bad", "low": "warn"}
+BLOCKED_TYPES = ("cleaned", "cleanedup", "blocked", "quarantine", "prevented", "removed")
+BLOCKED_TEXT = ("đã chặn", "blocked", "cleaned up", "prevented", "quarantined")
+REPEAT_DAYS, REPEAT_MIN = 7, 2
 STALE_DAYS = 7
 
 
 def is_stale(last_seen_at: Optional[dt.datetime], now: dt.datetime) -> bool:
     """No contact for STALE_DAYS; an agent never seen (None) is not flagged."""
     return bool(last_seen_at and last_seen_at < now - dt.timedelta(days=STALE_DAYS))
+
+
+def is_blocked(a) -> bool:
+    """Sophos already stopped / cleaned the threat: by event type, else by the description text."""
+    t, d = (getattr(a, "type", None) or "").lower(), (getattr(a, "description", None) or "").lower()
+    return any(x in t for x in BLOCKED_TYPES) or any(x in d for x in BLOCKED_TEXT)
+
+
+def alert_level(a, repeats: int = 1) -> str:
+    """Level of one alert. High + blocked is THEO DÕI unless the endpoint raised ≥ REPEAT_MIN high alerts in REPEAT_DAYS days
+    (`repeats`); medium blocked is THEO DÕI; low keeps SEV_LEVEL."""
+    sev, blocked = a.severity, is_blocked(a)
+    if sev == "high":
+        return "warn" if blocked and repeats < REPEAT_MIN else "crit"
+    return "warn" if sev == "medium" and blocked else SEV_LEVEL[sev]
+
+
+def high_repeats(alerts, now: dt.datetime) -> Dict[str, int]:
+    """Endpoint → number of high alerts in the last REPEAT_DAYS days (keyed like the inbox: endpoint id, else hostname)."""
+    since, out = now - dt.timedelta(days=REPEAT_DAYS), {}
+    for a in alerts:
+        if a.severity == "high" and a.raised_at >= since:
+            k = a.endpoint_id or a.hostname or a.alert_id
+            out[k] = out.get(k, 0) + 1
+    return out
 
 
 PENDING = {"state": "pending", "reason": "Chờ lần dựng sổ CI kế tiếp", "matchedBy": [], "confidence": None, "candidates": [],
@@ -140,11 +169,14 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
                      "match": {k: m[k] for k in ("state", "reason", "matchedBy", "confidence", "candidates", "pinnedBy")}})
     since = now - dt.timedelta(days=30)
     alerts = []
-    for a in db.query(EpAlert).filter(EpAlert.source_key.in_(keys), EpAlert.raised_at >= since).order_by(EpAlert.raised_at.desc()).limit(500):
+    ep_alerts = db.query(EpAlert).filter(EpAlert.source_key.in_(keys), EpAlert.raised_at >= since).order_by(EpAlert.raised_at.desc()).limit(500).all()
+    repeats = high_repeats(ep_alerts, now)
+    for a in ep_alerts:
         vm = matches.get((a.source_key, a.endpoint_id or ""), PENDING)["vm"]
         if not shown(vm):
             continue
-        alerts.append({"alertId": a.alert_id, "at": to_iso_utc(a.raised_at), "severity": a.severity, "level": SEV_LEVEL[a.severity],
+        alerts.append({"alertId": a.alert_id, "at": to_iso_utc(a.raised_at), "severity": a.severity,
+                       "level": alert_level(a, repeats.get(a.endpoint_id or a.hostname or a.alert_id, 0)), "blocked": is_blocked(a),
                        "category": a.category, "type": a.type, "description": a.description, "hostname": a.hostname, "vm": vm})
     unprot = db.query(XcheckFinding).filter(XcheckFinding.state == "open", XcheckFinding.rule == "P01").all()
     cis = ci_brief(db, [f.ci_id for f in unprot])
@@ -158,7 +190,8 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
            "unhealthy": sum(1 for r in rows if r["health"] in ("bad", "suspicious")),
            "tamperOff": sum(1 for r in rows if r["tamper"] is False), "stale": sum(1 for r in rows if r["stale"]),
            "alerts7d": sum(1 for a in alerts if a["at"] and a["at"] >= to_iso_utc(now - dt.timedelta(days=7))),
-           "alertsHigh": sum(1 for a in alerts if a["severity"] == "high")}
+           "alertsHigh": sum(1 for a in alerts if a["severity"] == "high"),
+           "alertsActive": sum(1 for a in alerts if a["level"] == "crit"), "vmsServers": servers + len(missing)}
     have = {(e["sourceKey"], e["endpointId"]) for e in rows} if scope is None else None
     orphans = [] if have is None else [
         {"sourceKey": p.source_key, "endpointId": p.endpoint_id, "vcenterKey": p.vcenter_key, "vm": p.vm_name, "reason": p.reason,
@@ -188,16 +221,19 @@ def inbox_items(db: Session, now: Optional[dt.datetime] = None) -> List[Dict[str
         return []
     matches_ = matches(db, keys)
     by_ep: Dict[str, List[EpAlert]] = {}
-    for a in db.query(EpAlert).filter(EpAlert.source_key.in_(keys), EpAlert.raised_at >= now - dt.timedelta(days=7),
-                                      EpAlert.severity.in_(("high", "medium"))).order_by(EpAlert.raised_at.desc()):
+    recent = db.query(EpAlert).filter(EpAlert.source_key.in_(keys), EpAlert.raised_at >= now - dt.timedelta(days=7),
+                                      EpAlert.severity.in_(("high", "medium"))).order_by(EpAlert.raised_at.desc()).all()
+    repeats = high_repeats(recent, now)
+    for a in recent:
         by_ep.setdefault(a.endpoint_id or a.hostname or a.alert_id, []).append(a)
     out = []
     for ep, al in by_ep.items():
-        worst = "crit" if any(a.severity == "high" for a in al) else "bad"
+        lv = [alert_level(a, repeats.get(ep, 0)) for a in al]
+        worst = worst_level(*lv)
         vm = matches_.get((al[0].source_key, al[0].endpoint_id or ""), PENDING)["vm"]
         host = al[0].hostname or ep
         out.append(item("endpoint", worst, _key("ep", ep, worst, len(al)), f"{host}: {len(al)} cảnh báo Sophos trong 7 ngày",
                         al[0].description or "", page="infra-endpoint", query=f"q={host}", alert_key=_key("ep", ep),
                         ci={"type": "vm", "key": vm["key"]} if vm else None,
-                        events=[_event(SEV_LEVEL[a.severity], a.description or a.type or "", at=to_iso_utc(a.raised_at)) for a in al]))
+                        events=[_event(l, a.description or a.type or "", at=to_iso_utc(a.raised_at)) for a, l in zip(al, lv)]))
     return out

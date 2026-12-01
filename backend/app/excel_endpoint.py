@@ -38,9 +38,9 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
                 [[m["code"], LEVEL_TEXT.get(m["level"], ""), (m["vm"] or {}).get("name"), (m["vm"] or {}).get("ip")] for m in d["missing"]])
     _widths(wm, {"A": 12, "B": 14, "C": 30, "D": 16})
     wa = wb.create_sheet("Cảnh báo 30 ngày")
-    r3 = _sheet_title(wa, "Cảnh báo Sophos 30 ngày", "Mức cao = VƯỢT NGƯỠNG, trung bình = CẢNH BÁO", 7)
-    _write_rows(wa, r3, ["Thời điểm", "Mức", "Máy", "VM", "IP", "Loại", "Nội dung"],
+    r3 = _sheet_title(wa, "Cảnh báo Sophos 30 ngày", "Mức cao chưa chặn = VƯỢT NGƯỠNG; đã chặn = THEO DÕI (trừ khi lặp ≥ 2 lần / 7 ngày)", 8)
+    _write_rows(wa, r3, ["Thời điểm", "Mức", "Máy", "VM", "IP", "Loại", "Nội dung", "Đã chặn"],
                 [[a["at"], LEVEL_TEXT.get(a["level"], ""), a["hostname"], (a["vm"] or {}).get("name"), (a["vm"] or {}).get("ip"),
-                  a["type"], a["description"]] for a in d["alerts"]])
-    _widths(wa, {"A": 20, "B": 14, "C": 24, "D": 24, "E": 16, "F": 30, "G": 70})
+                  a["type"], a["description"], "Có" if a.get("blocked") else "Không"] for a in d["alerts"]])
+    _widths(wa, {"A": 20, "B": 14, "C": 24, "D": 24, "E": 16, "F": 30, "G": 70, "H": 10})
     return to_bytes(wb)

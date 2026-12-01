@@ -65,10 +65,13 @@ def collect(cfg: EndpointConfig, alerts_since: Optional[dt.datetime] = None, vms
             for i, (n, host, os_name, plat) in enumerate([("win11", "hsc-pc-011", "Windows 11 Pro", "windows"),
                                                           ("win10", "hsc-pc-012", "Windows 10 Pro", "windows"),
                                                           ("mac", "hsc-mac-013", "macOS Sonoma", "macOS")])]
-    alerts = [{"alertId": f"demo-{now:%Y%m%d}-{i}", "raisedAt": (now - dt.timedelta(hours=3 + i)).isoformat(), "severity": "high",
-               "category": "malware", "type": "Event::Endpoint::Threat::Detected",
-               "description": f"Phát hiện mã độc 'Troj/Agent-{i}' tại C:\\Users\\Public\\tmp{i}.exe — đã chặn",
-               "endpointId": e["endpointId"], "hostname": e["hostname"]} for i, e in enumerate(eps[:3])]
+    def alert(i, e):                                  # first one is still active (crit), the others were stopped (warn)
+        live = i == 0
+        return {"alertId": f"demo-{now:%Y%m%d}-{i}", "raisedAt": (now - dt.timedelta(hours=3 + i)).isoformat(), "severity": "high",
+                "category": "malware", "type": "Event::Endpoint::Threat::Detected" if live else "Event::Endpoint::Threat::CleanedUp",
+                "description": f"Phát hiện mã độc 'Troj/Agent-{i}' tại C:\\Users\\Public\\tmp{i}.exe — " + ("chưa xử lý được" if live else "đã chặn"),
+                "endpointId": e["endpointId"], "hostname": e["hostname"]}
+    alerts = [alert(i, e) for i, e in enumerate(eps[:3])]
     return {"tenants": 1, "endpoints": eps, "alerts": alerts}
 
 
