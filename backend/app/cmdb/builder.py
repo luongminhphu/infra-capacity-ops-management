@@ -290,6 +290,45 @@ def _hardware(db: Session, g: Graph, now: dt.datetime, days: int) -> None:
                     g.link(cands[0], ident, "runs_on", "hardware", "weak", {"matchedBy": "hostname"})
 
 
+def _match_vm(v: Dict[str, Any], ident: Identity) -> Dict[str, Any]:
+    """VM input of endpoint/match.match()."""
+    return {"ciKey": ident, "vcenterKey": v.get("vcenterKey") or "", "name": v["vm"], "guestHostname": v.get("guestHostname"),
+            "powered": bool(v.get("isPoweredOn")), "template": bool(v.get("isTemplate")), "ips": [v.get("ipAddress")], "macs": []}
+
+
+def _zabbix(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tuple[str, str], Identity]) -> None:
+    """Zabbix hosts → the same matcher as Sophos (several names per host, IP-only match allowed: main address interface).
+    attrs.zabbix = which hosts watch the VM; availability is read from zbx_host when the card is built (it flips too
+    often to live in the registry)."""
+    from ..config import noise_networks
+    from ..endpoint import match as ep_match
+    from ..monitoring.models import ZbxHost
+    keys = [c.key for c in get_settings().monitoring()]
+    if not keys:
+        return
+    vm_in = {ident: _match_vm(v, ident) for v in vms if (ident := vm_ci.get((v.get("vcenterKey") or "", v["vm"]))) is not None}
+    rows, hosts = db.query(ZbxHost).filter(ZbxHost.source_key.in_(keys)).all(), []
+    for h in rows:
+        ifaces = json.loads(h.ips_json or "[]")
+        hosts.append({"sourceKey": h.source_key, "endpointId": h.hostid, "hostname": h.host, "ipOnly": True,
+                      "names": [h.name, *(i.get("dns") for i in ifaces)], "macs": [h.mac] if h.mac else [],
+                      "ips": [i.get("ip") for i in ifaces if i.get("main") and i.get("useip")]})
+    found: Dict[Identity, Dict[str, Any]] = {}
+    res = ep_match.match(hosts, list(vm_in.values()), noise_cidrs=noise_networks())
+    for h in rows:
+        r = res[(h.source_key, h.hostid)]
+        if r["ciKey"] is None:
+            continue
+        z = found.setdefault(r["ciKey"], {"monitored": False, "hosts": [], "matchedBy": r["matchedBy"], "confidence": r["confidence"]})
+        z["hosts"].append({"source": h.source_key, "hostid": h.hostid})
+        z["monitored"] = z["monitored"] or bool(h.enabled)
+        if r["confidence"] == "high" and z["confidence"] != "high":
+            z["matchedBy"], z["confidence"] = r["matchedBy"], "high"
+    for ident, z in found.items():
+        if ident in g.cis:
+            g.cis[ident]["attrs"]["zabbix"] = z
+
+
 def _endpoint(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tuple[str, str], Identity],
               now: Optional[dt.datetime] = None) -> None:
     """Sophos Central endpoints (đợt E7) → endpoint/match.py scores them against the VMs. The result stays on `g.ep_match`
@@ -310,9 +349,7 @@ def _endpoint(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tupl
         ident = vm_ci.get((v.get("vcenterKey") or "", v["vm"]))
         if ident is None:
             continue
-        vm_in[ident] = {"ciKey": ident, "vcenterKey": v.get("vcenterKey") or "", "name": v["vm"], "guestHostname": v.get("guestHostname"),
-                        "powered": bool(v.get("isPoweredOn")), "template": bool(v.get("isTemplate")),
-                        "ips": [v.get("ipAddress")], "macs": []}
+        vm_in[ident] = _match_vm(v, ident)
         by_ref[(v.get("vcenterKey") or "", str(v.get("instanceUuid") or v["vm"]).lower())] = vm_in[ident]
     ep_net: Dict[Tuple[str, str], Dict[str, List[Any]]] = defaultdict(lambda: {"ips": [], "macs": []})
     for kind, src, ref, ip, mac in db.query(NetIface.source_kind, NetIface.source_key, NetIface.owner_ref, NetIface.ip, NetIface.mac):
@@ -424,6 +461,7 @@ def collect(db: Session, now: dt.datetime, retire_days: int) -> Graph:
     vms, host_ci, vm_ci = _inventory(db, g, vcs, ds_by_name)
     _backup(db, g, now, vms, vm_ci)
     _endpoint(db, g, vms, vm_ci, now)
+    _zabbix(db, g, vms, vm_ci)
     _hardware(db, g, now, retire_days)
     _dc_assets(db, g)
     _opex(db, g, host_ci)

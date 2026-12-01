@@ -388,6 +388,11 @@ class Settings(BaseSettings):
         from .sources import endpoint_configs
         return endpoint_configs(self)
 
+    def monitoring(self) -> list:
+        """Zabbix sources (Cài đặt → Nguồn dữ liệu)."""
+        from .sources import monitoring_configs
+        return monitoring_configs(self)
+
     def itsm(self) -> list:
         """ServiceDesk Plus sources (Cài đặt → Nguồn dữ liệu, G7a)."""
         from .sources import itsm_configs

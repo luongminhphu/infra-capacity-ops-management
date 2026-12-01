@@ -46,16 +46,19 @@ class JsonClient:
     """`product` / `api_hint` only word the error messages ("mảng lưu trữ" / "Purity / ONTAP" by default)."""
 
     def __init__(self, cfg: StorageConfig, base: str, product: str = "mảng lưu trữ", api_hint: str = "Purity / ONTAP",
-                 allow: Callable[[str, str], bool] = default_allow, retries: bool = True):
+                 allow: Callable[[str, str], bool] = default_allow, retries: bool = True, proxy: bool = True):
         """`allow(method, path)` decides which non-GET calls may leave (session login / logout only). retries: one more
-        try of a GET after a short-lived network failure (shared/netretry)."""
+        try of a GET after a short-lived network failure (shared/netretry). proxy=False ignores http(s)_proxy env."""
         self.cfg = cfg
         self.retries = retries
         self.allow = allow
         self.base = base.rstrip("/")
         self.product, self.api_hint = product, api_hint
         self.headers: Dict[str, str] = {"Accept": "application/json"}
-        self.opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ssl_context(cfg)), _NoRedirect())
+        handlers = [urllib.request.HTTPSHandler(context=ssl_context(cfg)), _NoRedirect()]
+        if not proxy:
+            handlers.append(urllib.request.ProxyHandler({}))
+        self.opener = urllib.request.build_opener(*handlers)
 
     def request(self, method: str, path: str, params: Optional[Dict[str, Any]] = None,
                 headers: Optional[Dict[str, str]] = None, body: Optional[Dict[str, Any]] = None) -> Tuple[Any, Dict[str, str]]:

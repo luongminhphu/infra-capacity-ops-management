@@ -1,0 +1,11 @@
+# Gate 1 — PLAN-provision-check (Fable, 01/12): BLOCK
+- F1 Blocker X07 bị CHECK ck_xcheck_rule_v3 chặn → Accepted: thay đổi schema (rủi ro Cao) — CHECK _v4 + v3 vào RETIRED_CHECKS; subject_kind "ci", subject `req:<id>|<line>`.
+- F2 Blocker so với VM hiện tại, không cửa sổ → Accepted: chấm theo thời điểm (chờ Q2), X07 chỉ xét phiếu đóng trong N ngày (chờ Q3), VM retired = "Đã thu hồi".
+- F3 Blocker "Chưa thấy VM" báo nhầm → Accepted: trạng thái "Chưa ghép được" (weak / không tên / qty > 1) không vào Inbox; lọc counted() + CLOSED_WORDS; nhiều CI strong = "mơ hồ".
+- F4 Major disk diskProvGB gồm swap → Accepted: spike đo tỷ lệ; mặc định chỉ báo khi THIẾU so với phiếu.
+- F5 Major chữ tự do → Accepted: bộ đọc ba trạng thái (IP tập token, subnet chỉ khi ip_network đọc được, backup yes/no/không rõ, HĐH dùng hàm phân loại licensing); "không đọc được" không bao giờ là lệch; bỏ "IP trùng máy khác" (I01 đã có).
+- F6 Major giám sát ≠ Sophos → chờ Q1.
+- F7 Major X07 trong correlation → Accepted: check() thuần trên dữ liệu Ctx đã nạp; nguồn phụ không ok → rule trả None; mức warn; gom nhóm Inbox; trễ một vòng owner ghi rõ; detail chỉ điểm lệch.
+- F8 Minor owner luôn đúng → Accepted: hiển thị thông tin, không tính Lệch.
+- F9 Minor demo / quyền → Accepted: seed ca Đạt / Lệch / Chưa thấy VM; tab áp OwnerScope theo ci; thẻ VM đọc một CI.
+- Q1/Q2/Q3/Q5: hỏi chủ sản phẩm. Q4/Q6: spike trên DB demo (không có DB thật).
