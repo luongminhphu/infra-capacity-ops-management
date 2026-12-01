@@ -68,7 +68,9 @@ def _generate(out):
     from app.main import app
     from test_bom import dell_configurator
 
-    errors, month = {}, "2026-11"
+    import datetime as _dt
+    # the demo sync writes its incidents / changes "now": report the current Vietnam month (a fixed month went empty on 1 Dec)
+    errors, month = {}, (_dt.datetime.utcnow() + _dt.timedelta(hours=7)).strftime("%Y-%m")
     with TestClient(app) as c:
         assert c.post("/api/auth/login", json={"username": "admin", "password": pw}).status_code == 200
         csrf = c.cookies.get("ico_csrf") or c.cookies.get("csrf_token")
