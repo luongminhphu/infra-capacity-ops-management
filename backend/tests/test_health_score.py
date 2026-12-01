@@ -99,3 +99,72 @@ def test_daily_history_point(db, monkeypatch):  # noqa: F811
     assert service.maybe_record(late) == {"points": 1}
     assert service.maybe_record(dt.datetime(2026, 11, 22, 0, 5)) is None               # still 22/11 in Việt Nam
     assert [d for d, _ in service.history(db, [f"system:{sid}"], 90, late)[f"system:{sid}"]] == ["2026-11-21", "2026-11-22"]
+
+
+def test_entity_equals_report_row_for_every_cluster_and_system(db, monkeypatch):  # noqa: F811
+    """entity() reads only the CIs / links / events of one row yet returns exactly its report() row."""
+    from app.cmdb.models import Ci, CiLink
+    from app.events.models import OpsEventOpen
+    from app.owners.models import System, SystemMember
+    monkeypatch.setattr(service, "available", lambda _db: ALL)
+    now = dt.datetime(2026, 11, 21)
+
+    def ci(t, name, status="active"):
+        c = Ci(type=t, name=name, source_kind="vcenter", source_key=f"{t}-{name}", status=status, first_seen=now, last_seen=now,
+               attrs=json.dumps({"vcenterKey": "vc1"}))
+        db.add(c)
+        db.flush()
+        return c.id
+
+    def link(f, t, rel):
+        db.add(CiLink(from_ci=f, to_ci=t, relation=rel, source="vcenter", confidence="strong", first_seen=now, last_seen=now))
+    cl1, cl2 = ci("cluster", "A"), ci("cluster", "B")
+    ci("cluster", "EMPTY")
+    h1, h2, h3, gone = ci("hypervisor_host", "h1"), ci("hypervisor_host", "h2"), ci("hypervisor_host", "h3"), ci("hypervisor_host", "gone", "retired")
+    v = [ci("vm", f"vm{i}") for i in range(5)]
+    ds1, ds2 = ci("datastore", "DS1"), ci("datastore", "DS2")
+    for h, c in ((h1, cl1), (h2, cl1), (h3, cl2), (gone, cl2)):
+        link(h, c, "member_of")
+    for vm, h in zip(v, (h1, h1, h2, h3, gone)):
+        link(vm, h, "hosted_on")
+    link(v[0], ds1, "stored_on")
+    link(v[3], ds1, "stored_on")
+    link(v[3], ds2, "stored_on")
+    s1 = System(code="SYS-0001", name="Core", name_norm="core", criticality=1, env="prod")
+    s2 = System(code="SYS-0002", name="Edge", name_norm="edge", criticality=2, env="prod")
+    s3 = System(code="SYS-0003", name="Off", name_norm="off", criticality=3, env="prod", status="retired")
+    db.add_all([s1, s2, s3])
+    db.flush()
+    for vm, s in ((v[0], s1), (v[3], s1), (v[1], s2), (v[4], s2)):
+        db.add(SystemMember(ci_id=vm, system_id=s.id, source="manual"))
+    ev = lambda src, lv, cid, k: OpsEventOpen(source=src, event_key=k, ci_id=cid, level=lv, title=k, opened_at=now, last_seen=now)  # noqa: E731
+    db.add_all([ev("hardware", "crit", h1, "psu"), ev("datastore", "bad", ds1, "ds1"), ev("datastore", "warn", ds2, "ds2"),
+                ev("contention", "warn", v[3], "ready"), ev("config", "bad", cl2, "ha-off"), ev("hardware", "bad", h3, "fan")])
+    db.commit()
+    rep = service.report(db)
+    assert len(rep["clusters"]) == 3 and len(rep["systems"]) == 2
+    for c in rep["clusters"]:
+        assert service.entity(db, ci=c["ciId"]) == c
+    for s in rep["systems"]:
+        assert service.entity(db, system=s["id"]) == s
+    assert [c["vms"] for c in sorted(rep["clusters"], key=lambda x: x["name"])] == [3, 1, 0]
+    assert service.entity(db, ci=h1) is None and service.entity(db, ci=99999) is None          # not a cluster / unknown
+    assert service.entity(db, system=s3.id) is None and service.entity(db) is None               # retired / nothing asked
+
+
+def test_entity_reads_few_rows(db, monkeypatch):  # noqa: F811
+    """One cluster = a handful of queries and no scan of unrelated CIs (counted with the SQL event hook)."""
+    from sqlalchemy import event
+    from app.cmdb.models import Ci
+    monkeypatch.setattr(service, "available", lambda _db: ALL)
+    now = dt.datetime(2026, 11, 21)
+    db.add_all([Ci(type="cluster", name=f"C{i}", source_kind="vcenter", source_key=f"c{i}", status="active", first_seen=now, last_seen=now,
+                   attrs="{}") for i in range(30)])
+    db.commit()
+    cid = db.query(Ci.id).first()[0]
+    n = []
+    hook = lambda *a: n.append(a[2])  # noqa: E731
+    event.listen(db.get_bind(), "before_cursor_execute", hook)
+    assert service.entity(db, ci=cid)["name"] == "C0"
+    event.remove(db.get_bind(), "before_cursor_execute", hook)
+    assert len(n) <= 8 and not any("ci.attrs" in q and "ci.id IN" not in q for q in n)

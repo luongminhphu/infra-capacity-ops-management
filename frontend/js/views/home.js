@@ -90,7 +90,7 @@ async function renderHomeView(fresh) {
   if (!homeState.data) mount.innerHTML = uiNote('Đang tải…');
   homeState.show = homeState.view === 'done' ? 'done' : 'open';
   const inboxReq = homeState.show === 'open' && !fresh ? homeInboxOpen() : apiRequest(`/inbox?show=${homeState.show}${fresh ? '&fresh=true' : ''}`);
-  const [inbox, brief, ai] = await Promise.allSettled([inboxReq, apiRequest('/reports/brief'),
+  const [inbox, brief, ai] = await Promise.allSettled([inboxReq, apiCached('/reports/brief', { fresh, onFresh: apiFreshRedraw(mount, renderHomeView) }),
     typeof aiStatus === 'function' ? aiStatus() : Promise.resolve({ tasks: {} })]);
   homeState.aiOn = ai.status === 'fulfilled' && !!(ai.value.tasks || {}).home_brief;
   homeState.data = inbox.status === 'fulfilled' ? inbox.value : { items: [], counts: {}, sources: {}, unavailable: [], error: inbox.reason.message };

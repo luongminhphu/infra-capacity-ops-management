@@ -35,7 +35,7 @@ async function renderHealthScores() {
   if (!mount) return;
   mount.innerHTML = uiLoading();
   let d;
-  try { d = await apiRequest('/health-score'); } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  try { d = await apiCached('/health-score', { onFresh: apiFreshRedraw(mount, renderHealthScores) }); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   hsState.data = d;
   const table = (rows, kind) => `<div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>${kind === 'cluster' ? 'Cluster' : 'Hệ thống'}</th>
       <th class="num">Điểm</th><th>90 ngày</th><th>Trừ nhiều nhất</th></tr></thead><tbody>${rows.map((x, i) => `<tr class="infra-row" tabindex="0" data-hs-open="${kind}|${i}">

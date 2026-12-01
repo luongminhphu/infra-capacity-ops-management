@@ -80,7 +80,53 @@ async function apiRequest(path, options = {}) {
   }
 
   if (!res.ok) throw apiError(res.status, data && data.detail, res);
+  if (options.method && options.method !== 'GET' && !API_CACHE_KEEP.test(path.split('?')[0])) apiCacheClear();   // a write may change any page's data
   return data;
+}
+
+/* Stale-while-revalidate for the heavy read-only pages: an answer younger than `ttl` s is returned at once and, when older
+   than 15 s, refreshed in the background (`onFresh(data)` only if it differs, ignoring time fields). The key is the path
+   after the owner filter. Cleared by every successful write (except prefs / simulate / AI), vCenter or owner change, sync,
+   login and logout. A failed background call drops the entry. */
+const API_CACHE_KEEP = /^\/(me\/prefs|dr\/simulate|ai\/.*)$/;
+const API_CACHE_TIME_KEYS = new Set(['computedAt', 'checkedAt', 'hoursSince', 'startedAt', 'generatedAt', 'generated_at', 'now', 'updatedAt']);
+const apiCache = new Map();
+let apiCacheGen = 0;
+function apiCacheClear() { apiCache.clear(); apiCacheGen++; }
+const apiStable = (d) => JSON.stringify(d, (k, v) => (API_CACHE_TIME_KEYS.has(k) ? undefined : v));
+
+async function apiCached(path, { ttl = 60, onFresh, fresh = false } = {}) {
+  const key = typeof ownerScopeApply === 'function' ? ownerScopeApply(path) : path;
+  const hit = apiCache.get(key);
+  const age = hit ? (Date.now() - hit.at) / 1000 : Infinity;
+  const load = async () => {
+    const gen = apiCacheGen;
+    const data = await apiRequest(path);
+    if (gen === apiCacheGen) apiCache.set(key, { data, at: Date.now(), sig: apiStable(data) });
+    return data;
+  };
+  if (fresh || age > ttl) return load();
+  if (age > 15 && !hit.busy) {
+    hit.busy = true;
+    load().then(d => { if (onFresh && apiStable(d) !== hit.sig) onFresh(d); })
+      .catch(() => { if (apiCache.get(key) === hit) apiCache.delete(key); });
+  }
+  return hit.data;
+}
+
+/* onFresh for a page: redraw only while the same route is open and nothing is being edited; otherwise offer a button. */
+function apiFreshRedraw(mount, redraw) {
+  const route = () => location.hash.split('?')[0];          // page filters live in the query part: same page, still redraw
+  const hash = route();
+  return () => {
+    const a = document.activeElement;
+    const busy = document.querySelector('dialog[open]') || (a && mount.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+    if (!mount.isConnected || route() !== hash) return;
+    if (!busy) { const y = window.scrollY; Promise.resolve(redraw()).then(() => window.scrollTo(0, y)); return; }
+    if (mount.querySelector('[data-api-fresh]')) return;
+    mount.insertAdjacentHTML('afterbegin', `<div class="empty-note" data-api-fresh>Có số liệu mới — <button class="btn btn-ghost btn-sm" type="button">Làm mới</button></div>`);
+    mount.querySelector('[data-api-fresh] button').onclick = () => redraw();
+  };
 }
 
 const api = {

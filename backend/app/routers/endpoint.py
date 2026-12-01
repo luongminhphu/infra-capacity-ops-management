@@ -16,6 +16,7 @@ from ..endpoint.models import EpEndpoint, EpVmPin
 from ..models import AuditLog, User
 from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
+from ..shared.fastjson import FastJSON
 
 router = APIRouter(prefix="/api/endpoint", tags=["endpoint"])
 
@@ -28,7 +29,7 @@ def _data(db: Session, osc: OwnerScope):
 
 @router.get("")
 def endpoint_report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return _data(db, osc)
+    return FastJSON(_data(db, osc))
 
 
 @router.get("/report.pdf")
