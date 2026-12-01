@@ -549,9 +549,9 @@ function scBind() {
 function scChart(c) {
   const el = $('#scTcoChart');
   if (appState.charts.scTco) { appState.charts.scTco.destroy(); appState.charts.scTco = null; }
-  if (!el || typeof Chart === 'undefined') return;
+  if (!el) return;
   const pal = chartPalette(), priced = c.options.filter(o => o.tco.yearly);
-  appState.charts.scTco = new Chart(el, { type: 'line',
+  appState.charts.scTco = uiChart(el, { type: 'line',
     data: { labels: Array.from({ length: c.years }, (_, i) => `Năm ${i + 1}`),
       datasets: priced.map((o, i) => ({ label: `${o.label}${o.name ? ` · ${o.name}` : ''}`, data: o.tco.yearly.map(y => Math.round(y.cumulative)),
         borderColor: chartSeriesColor(i, pal), backgroundColor: chartSeriesColor(i, pal), tension: 0, borderWidth: o.label === c.compare.best ? 3 : 2 })) },

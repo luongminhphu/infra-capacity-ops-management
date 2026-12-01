@@ -243,3 +243,37 @@ def test_routes_callif_targets_are_defined_in_loaded_scripts():
             if not re.search(rf"(function\s+{n}\b|(?:const|let|var)\s+{n}\b|window\.{n}\s*=)", src):
                 missing.append(n)
     assert not missing, f"callIf targets without a definition: {missing}"
+
+
+def test_lucide_subset_has_every_icon_the_frontend_uses():
+    """index.html loads the icon subset (vendor/tools/build-lucide-subset.js); an icon missing from it renders as nothing."""
+    import glob
+    import json
+    import re
+    root = os.path.join(os.path.dirname(INDEX))
+    assert "lucide-subset-" in open(INDEX, encoding="utf-8").read()
+    sub = open(glob.glob(os.path.join(root, "vendor", "lucide-subset-*.js"))[0], encoding="utf-8").read()
+    have = set(json.loads(re.search(r"var icons = (\{.*\});", sub).group(1)))
+    used = set()
+    for f in [INDEX, *glob.glob(os.path.join(root, "js", "**", "*.js"), recursive=True)]:
+        src = open(f, encoding="utf-8").read()
+        used |= set(re.findall(r'data-lucide="([a-z0-9-]+)"', src))
+        if f.endswith("routes.js"):
+            used |= set(re.findall(r"\bicon: '([a-z0-9-]+)'", src))
+    used |= {"thumbs-up", "thumbs-down", "box", "arrow-up-right"}   # icons chosen at run time (build script EXTRA)
+    assert used - have == set()
+
+
+def test_chart_is_only_created_through_the_lazy_helper():
+    """Chart.js loads on demand (MODULES.chart): `new Chart(` is allowed only inside ui.js::uiChart."""
+    import glob
+    import re
+    root = os.path.join(os.path.dirname(INDEX))
+    assert "chart-4" not in open(INDEX, encoding="utf-8").read()
+    bad = []
+    for f in glob.glob(os.path.join(root, "js", "**", "*.js"), recursive=True):
+        if f.endswith(os.path.join("js", "ui.js")):
+            continue
+        if re.search(r"new Chart\(|typeof Chart\b", open(f, encoding="utf-8").read()):
+            bad.append(os.path.relpath(f, root))
+    assert bad == []

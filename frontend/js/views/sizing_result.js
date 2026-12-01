@@ -271,7 +271,7 @@ function sizingTcoHtml(best) {
 
 function renderSizingCharts(result) {
   ['szSizes', 'szTop', 'szWaterfall', 'szHosts', 'szRadar', 'szAlloc', 'szProjection', 'szSens', 'szCost', 'szTcoYear'].forEach(destroyChart);
-  if (typeof Chart === 'undefined' || !result.analysis) return;
+  if (!result.analysis) return;
   const c = chartPalette();
   const a = result.analysis;
   const d = result.demand;
@@ -280,7 +280,7 @@ function renderSizingCharts(result) {
   const rows = result.results.slice().sort((x, y) => (x.rank || 99) - (y.rank || 99));
   const scales = (extra = {}) => ({ x: { ticks: { color: c.muted }, grid: { color: c.divider }, ...(extra.x || {}) }, y: { beginAtZero: true, ticks: { color: c.muted }, grid: { color: c.divider }, ...(extra.y || {}) } });
   const legend = { labels: { color: c.text, boxWidth: 12 } };
-  const mk = (key, id, cfg) => { const el = document.getElementById(id); if (el) appState.charts[key] = new Chart(el, cfg); };
+  const mk = (key, id, cfg) => { const el = document.getElementById(id); if (el) appState.charts[key] = uiChart(el, cfg); };
 
   const buckets = a.workload.sizeBuckets.filter(b => b.count);
   mk('szSizes', 'szChartSizes', { type: 'doughnut',

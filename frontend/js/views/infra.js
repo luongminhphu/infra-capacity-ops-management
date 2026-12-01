@@ -362,11 +362,11 @@ async function infraOpenDatastore(vc, key) {
       <div class="sp-dl-item"><dt>Cluster · host · VM</dt><dd>${esc(d.clusters.join(', ') || '—')} · ${fmtInt(d.hostCount)} host · ${fmtInt(d.vmCount)} VM</dd></div>
     </dl>
     ${h.used.length < 2 ? uiNote('Chưa đủ lịch sử để vẽ xu hướng (cần ít nhất 2 lần đồng bộ).') : '<div class="infra-chart"><canvas id="infraDsChart" aria-label="Xu hướng dung lượng 30 ngày"></canvas></div>'}`;
-  if (h.used.length < 2 || typeof Chart === 'undefined') return;
+  if (h.used.length < 2) return;
   if (infraChart) { infraChart.destroy(); infraChart = null; }
   const pal = chartPalette();
   const labels = h.used.map(p => uiDateTime(p[0], 'short'));
-  infraChart = new Chart($('#infraDsChart'), {
+  infraChart = uiChart($('#infraDsChart'), {
     type: 'line',
     data: { labels, datasets: [
       { label: 'Đã dùng (GB)', data: h.used.map(p => p[1]), borderColor: pal.series[0], backgroundColor: pal.series[0], pointRadius: 0, tension: 0.2 },

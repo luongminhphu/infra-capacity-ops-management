@@ -539,6 +539,28 @@ function chartAlpha(color, a) {
   return `rgba(${r}, ${g}, ${b}, ${a})`;
 }
 
+/* Chart.js is a lazy vendor module (routes.js MODULES.chart). uiChart(canvas, config) is the only place that calls
+   `new Chart`: it returns a handle at once (destroy() works before the library has loaded) and draws when ready. */
+let uiChartInit = false;
+function uiChart(el, config) {
+  const h = { chart: null, dead: false, destroy() { this.dead = true; if (this.chart) { this.chart.destroy(); this.chart = null; } } };
+  const make = () => {
+    if (h.dead || !el || !el.isConnected) return;
+    if (!uiChartInit) {
+      uiChartInit = true;
+      // product font instead of Chart.js' Helvetica default; vi-VN ticks / tooltips (1.234,5)
+      Chart.defaults.font.family = '"Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif';
+      Chart.defaults.locale = 'vi-VN';
+      Chart.register(uiChartTablePlugin, uiSeriesStylePlugin);
+    }
+    const old = Chart.getChart(el);
+    if (old) old.destroy();
+    h.chart = new Chart(el, config);
+  };
+  if (typeof Chart !== 'undefined') make(); else uiRequire('chart').then(make, (e) => uiAlert(e.message));
+  return h;
+}
+
 function destroyChart(key) {
   if (appState.charts[key]) { appState.charts[key].destroy(); appState.charts[key] = null; }
 }
@@ -576,12 +598,6 @@ function highlightSortHeaders(tableId, tableKey) {
     th.classList.remove('sorted', 'sorted-asc');
     if (s && th.dataset.key === s.key) th.classList.add(s.dir === 'desc' ? 'sorted' : 'sorted-asc');
   });
-}
-
-/* Charts use the product font (self-hosted Be Vietnam Pro) instead of Chart.js' Helvetica default. */
-if (window.Chart) {
-  Chart.defaults.font.family = '"Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif';
-  Chart.defaults.locale = 'vi-VN';   // axis ticks / tooltips: 1.234,5 like every other number (Q7)
 }
 
 /* ---------- Data marks (MASTER.md §7–8) ----------
@@ -855,7 +871,6 @@ const uiSeriesStylePlugin = {
     });
   },
 };
-if (typeof Chart !== 'undefined') Chart.register(uiChartTablePlugin, uiSeriesStylePlugin);
 
 /* uiMultiSelect: filter with several values (details + checkbox list). options [{value, label, count}], selected = array.
    The summary shows "Tất cả" / the chosen labels / first + "+n" (chips never clipped — MASTER §6, ui-ux-pro-max

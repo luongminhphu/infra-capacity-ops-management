@@ -81,3 +81,16 @@ Endpoint server chậm nhất đo bằng TTFB (demo): backup/jobs 86–407, back
 
 ## Sau khi sửa `uiAutoLabel` (WeakSet, mỗi control xét một lần) — 01/12/2026
 Ấm: settings/spend 2468 → 223 ms; demand 1385 → 141; incidents 1254 → 142; backup 1208 → 345; home/leader 935 → 121. Chậm nhất còn lại: backup/whatif 410, backup 345, backup/jobs 254 (API backup/jobs lọc bằng Python — đợt sau).
+
+## PR-C tải nhanh (U-03, 01/12/2026) — trước = 0f02c19, sau = nhánh hiện tại; demo, Chromium headless
+| Chỉ số | Trước | Sau |
+|---|---|---|
+| Script nạp ngay (index.html) | 60 file, 1.967 KB thô / 598 KB gzip | 50 file, 1.168 KB thô / 375 KB gzip |
+| `vendor/lucide` | 487 KB (2.355 icon) | 32 KB / 9 KB gzip (127 icon, `lucide-subset-1.73.0.js`) |
+| Chart.js 210 KB | nạp ngay | nạp lười qua `uiRequire('chart')` (`uiChart` ở ui.js) |
+| View chuyển sang lười | — | infra, reports, archive, licensing_summary, sla (kpi / maintenance / sla), dc_assets, lifecycle, retention; payments vào module spend |
+| Tải trang đăng nhập (load event, trung vị 5 lần, context mới) | 405 ms | 275 ms |
+| perf_audit 81 route, chuyển trang lạnh (trung vị / trung bình / max) | 68 / 81 / 418 ms | 66 / 78 / 276 ms |
+| perf_audit ấm | 70 / 83 / 377 ms | 73 / 85 / 358 ms |
+| Lỗi console / route timeout | 0 / 0 | 0 / 0 |
+Chuyển trang không đổi đáng kể (đã nhanh sau PR-A); phần lợi là lần tải đầu. Route lười trả thêm 3–12 KB (gzip) ở lần mở đầu.

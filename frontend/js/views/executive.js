@@ -74,7 +74,6 @@ function renderExecutiveForecastCard(elId, label, forecast, unavailableReason) {
 
 /* trendData: the `trend` piece of /dashboard/executive (null when that request failed). */
 function renderExecutiveTrendChart(trendData) {
-  if (typeof Chart === 'undefined') return;
   if (!trendData) trendData = { trend: [], forecast: { available: false, reason: 'Không tải được lịch sử.' } };
   const colors = chartPalette();
   destroyChart('execTrend');
@@ -86,7 +85,7 @@ function renderExecutiveTrendChart(trendData) {
 
   toggleChartEmptyState('chartExecTrend', labels.length > 0, 'Chưa có đủ lịch sử polling để vẽ xu hướng. Dữ liệu sẽ tích luỹ sau mỗi lần đồng bộ vCenter hoặc import.');
   if (labels.length) {
-    appState.charts.execTrend = new Chart($('#chartExecTrend'), {
+    appState.charts.execTrend = uiChart($('#chartExecTrend'), {
       type: 'line',
       data: {
         labels,
@@ -113,7 +112,6 @@ function renderExecutiveTrendChart(trendData) {
 
 /* byVcenter: { key: { hosts, vms } } from /dashboard/executive (null when that request failed). */
 function renderExecutiveByVcenterChart(byVcenter) {
-  if (typeof Chart === 'undefined') return;
   destroyChart('execByVcenter');
   byVcenter = byVcenter || {};
   const keys = Object.keys(byVcenter);

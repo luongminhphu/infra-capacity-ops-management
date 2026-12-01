@@ -30,3 +30,4 @@
 - 2026-11-28 Gate 1 bỏ qua cho T-37 / T-38: sửa giao diện theo bản đánh giá, không schema / không nguồn dữ liệu; Gate 2 bắt buộc cuối PR-E1.
 - 2026-11-28 Đóng đợt: PR #198–#220 đã merge; báo cáo tổng kết publish thành artifact.
 - 2026-12-01 06:16 U-01 (critique endpoint): Gate 1 bỏ qua — tinh chỉnh UI + đổi mức cảnh báo đã có quyết định chủ sản phẩm; Gate 2 sau khi code.
+- 2026-12-01 U-03: Gate 2 bỏ qua — thay đổi giao diện không chạm vùng nhạy cảm, đã kiểm Playwright 81 route (icon, lỗi console) + ui_audit + tsc.
