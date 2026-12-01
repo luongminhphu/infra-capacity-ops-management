@@ -1,0 +1,5 @@
+[
+  {"hostid": "20001", "host": "app-01", "name": "App 01", "status": "0", "flags": "0", "maintenance_status": "0",
+   "interfaces": [{"interfaceid": "9", "ip": "10.20.0.7", "dns": "", "useip": "1", "main": "1", "type": "1", "available": "0"}],
+   "hostgroups": [{"name": "Applications"}], "inventory": []}
+]

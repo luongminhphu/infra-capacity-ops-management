@@ -1,0 +1,9 @@
+[
+  {"hostid": "10084", "host": "web-01", "name": "Web 01", "status": "0", "flags": "0", "maintenance_status": "0",
+   "interfaces": [{"interfaceid": "1", "ip": "10.10.1.5", "dns": "", "useip": "1", "main": "1", "type": "1", "available": "1"}],
+   "groups": [{"name": "Linux servers"}, {"name": "Web"}], "inventory": {"serialno_a": "abc-123", "macaddress_a": "00:50:56:AA:BB:CC"}},
+  {"hostid": "10085", "host": "db-01", "name": "db-01", "status": "1", "flags": "4", "maintenance_status": "1",
+   "interfaces": [{"interfaceid": "2", "ip": "", "dns": "db-01.corp.local", "useip": "0", "main": "1", "type": "1", "available": "2"},
+                  {"interfaceid": "3", "ip": "10.10.1.6", "dns": "", "useip": "1", "main": "0", "type": "2", "available": "1"}],
+   "groups": [{"name": "Databases"}], "inventory": []}
+]
