@@ -4,7 +4,7 @@
    new table labels. Data: /api/itsm/requests*, /api/itsm/labels. Decisions and labels: admin only (server-checked).
    The original body is shown in an iframe with sandbox="" (no script, no form, no navigation) from server-cleaned HTML.
    ========================================================= */
-const itsmState = { status: 'review', kind: '', q: '', sub: 'requests', year: 0 };
+const itsmState = { status: 'review', kind: '', q: '', sub: 'requests', year: 0, pv: { status: '', month: '', open: new Set(), data: null } };
 const ITSM_FILTERS = ['status', 'kind', 'q'];
 
 function itsmNum(v) { return v === null || v === undefined ? '' : String(v); }
@@ -17,6 +17,7 @@ async function renderItsmView() {
   if (itsmState.sub === 'requests') for (const k of ITSM_FILTERS) if (hp.has(k)) itsmState[k] = hp.get(k);     // ?status= ?kind= ?q=
   mount.innerHTML = uiLoading();
   try {
+    if (itsmState.sub === 'provision') { await itsmProvRender(mount); return; }
     if (itsmState.sub !== 'requests') { await itsmAnnualRender(mount); return; }
     if (id) {
       const r = await apiRequest(`/itsm/requests/${encodeURIComponent(id)}`).catch(() => null);
@@ -173,6 +174,8 @@ function itsmBind(mount) {
   mount.addEventListener('change', async (e) => {
     const yr = e.target.closest('[data-itsm-year]');
     if (yr) { itsmState.year = Number(yr.value); renderItsmView(); return; }
+    const pm0 = e.target.closest('[data-pv-month]');
+    if (pm0) { itsmState.pv.month = pm0.value; renderItsmView(); return; }
     const f = e.target.closest('[data-itsm-filter]');
     if (f) { itsmState[f.dataset.itsmFilter] = f.value.trim(); uiSetHashParams(Object.fromEntries(ITSM_FILTERS.map(k => [k, itsmState[k]]))); renderItsmView(); return; }
     const pm = e.target.closest('[data-itsm-project]');
@@ -189,6 +192,7 @@ function itsmBind(mount) {
     }
   });
   mount.addEventListener('click', async (e) => {
+    if (itsmState.sub === 'provision') { itsmProvClick(e, mount); return; }
     if (itsmState.sub !== 'requests') {
       try { await itsmAnnualClick(e, mount); } catch (err) { uiAlert(err.message); }
       return;
@@ -212,7 +216,7 @@ function itsmBind(mount) {
     if (row) location.hash = `#/demand?id=${encodeURIComponent(row.dataset.itsmOpen)}`;
   });
   mount.addEventListener('keydown', (e) => {
-    const row = e.target.closest('[data-itsm-open]');
+    const row = e.target.closest('[data-itsm-open],[data-pv-req],[data-pv-status]');
     if (row && e.key === 'Enter') row.click();
   });
 }
@@ -494,4 +498,89 @@ async function itsmAnnualClick(e, mount) {
     renderItsmView();
   }
   return null;
+}
+
+/* Đối soát cấp mới (G7d): new-VM requests against the VM that was built. Data: /api/itsm/provision (one source for the page,
+   the VM card, PDF and Excel). A status maps to a MASTER level; "retired" is a fact, so a neutral tag. */
+const ITSM_PV_LEVEL = { ok: 'ok', wait: 'warn', processing: 'warn', unlinked: 'warn', nodata: 'warn', diff: 'bad', missing: 'bad' };
+const ITSM_PV_POINT = { ok: ['ok', 'Đạt'], diff: ['bad', 'Lệch'], wait: ['warn', 'Chờ'], nodata: ['warn', 'Thiếu dữ liệu'], na: ['na', 'Không áp dụng'] };
+const ITSM_PV_NAMES = { vcpu: 'vCPU', ramGB: 'RAM (GB)', diskGB: 'Disk (GB)', ip: 'IP', subnet: 'Subnet', os: 'HĐH', backup: 'Backup', monitoring: 'Giám sát', owner: 'Hệ thống' };
+const ITSM_PV_ORDER = ['processing', 'ok', 'diff', 'missing', 'unlinked', 'nodata', 'wait', 'retired'];
+
+const itsmPvStatus = (st, label) => (st === 'retired' ? uiTag(label) : uiPill(ITSM_PV_LEVEL[st] || 'na', label));
+const itsmPvShow = (v) => (Array.isArray(v) ? v.join(', ') : v === null || v === undefined || v === '' ? '—' : String(v));
+
+function itsmPvPoint(k, pt) {
+  const [tone, label] = ITSM_PV_POINT[pt.state] || ['na', pt.state];
+  const tip = `${ITSM_PV_NAMES[k] || k}: phiếu ${itsmPvShow(pt.expected)} → thực tế ${itsmPvShow(pt.actual)}${pt.note ? ` · ${pt.note}` : ''}`;
+  return `<li><span class="muted-sub">${esc(ITSM_PV_NAMES[k] || k)}</span>${uiPill(tone, label, tip)}</li>`;
+}
+
+/* The points of one line: all of them (page) or only those that differ (VM card). */
+function itsmPvPoints(points, onlyDiff) {
+  const keys = Object.keys(points || {}).filter(k => !onlyDiff || points[k].state === 'diff');
+  return keys.length ? `<ul class="pv-points">${keys.map(k => itsmPvPoint(k, points[k])).join('')}</ul>` : '<span class="muted-sub">—</span>';
+}
+
+function itsmPvLines(r) {
+  const rows = r.lines.map(l => `<tr><td><b>${esc(l.vmName || '—')}</b><span class="muted-sub">${esc(l.ip || l.requestedIp || 'chưa có IP')}</span></td>
+      <td>${itsmPvStatus(l.status, l.statusLabel)}</td>
+      <td>${l.basis === 'handover' ? uiTag('lúc bàn giao') : l.basis === 'latest' ? uiTag('mới nhất') : '—'}${l.capturedAt ? `<span class="muted-sub">${esc(uiDateTime(l.capturedAt, 'short'))}</span>` : ''}</td>
+      <td>${itsmPvPoints(l.points)}</td></tr>`).join('');
+  return `<div class="table-scroll"><table class="data-table"><thead><tr><th>VM · IP</th><th>Trạng thái</th><th>Cơ sở chấm</th><th>Điểm kiểm</th></tr></thead>
+      <tbody>${rows || uiEmptyRow(4, 'Phiếu chưa có dòng VM.')}</tbody></table></div>`;
+}
+
+function itsmPvHtml(d) {
+  const pv = itsmState.pv, on = new Set(pv.status ? pv.status.split(',') : []);
+  const cards = ITSM_PV_ORDER.filter(k => d.statusLabels[k]).map(k => `<div class="kpi-cell pv-card${on.has(k) ? ' active' : ''}" role="button" tabindex="0"
+      aria-pressed="${on.has(k)}" data-pv-status="${k}"><div class="kpi-l">${esc(d.statusLabels[k])}</div><div class="kpi-v">${uiNumber(d.summary[k] || 0)}</div>
+      <div class="kpi-st">${itsmPvStatus(k, on.has(k) ? 'Đang lọc' : 'Bấm để lọc')}</div></div>`).join('');
+  const rows = d.requests.map(r => {
+    const open = pv.open.has(r.id);
+    const code = r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">#${esc(r.reqId)}</a>` : `#${esc(r.reqId)}`;
+    return `<tr class="infra-row" tabindex="0" aria-expanded="${open}" data-pv-req="${r.id}"><td>${code}<span class="muted-sub">${esc(r.subject || '')}</span></td>
+        <td>${esc(r.project || '—')}<span class="muted-sub">${esc(r.system || 'chưa gán hệ thống')}</span></td>
+        <td>${r.resolvedAt ? esc(uiDateTime(r.resolvedAt, 'short')) : '—'}</td><td>${itsmPvStatus(r.status, r.statusLabel)}</td></tr>`
+      + (open ? `<tr><td colspan="4">${itsmPvLines(r)}</td></tr>` : '');
+  }).join('');
+  const q = new URLSearchParams(Object.entries({ status: pv.status, month: pv.month }).filter(([, v]) => v)).toString();
+  return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đối soát VM cấp mới</div>
+      <p class="panel-sub">Phiếu cấp VM đã đóng so với VM thực tế: cấu hình, IP, subnet, HĐH, backup, giám sát, hệ thống. Chấm theo lần đồng bộ đầu tiên sau khi đóng phiếu (bàn giao); chưa có thì lấy mới nhất.
+        Lệch có chủ ý: bấm Bỏ qua ở Kiểm kê → Đối soát dữ liệu (X07).</p></div>
+      <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-pv-dl="pdf" data-q="${esc(q)}"><i data-lucide="file-text"></i>PDF</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-pv-dl="xlsx" data-q="${esc(q)}"><i data-lucide="sheet"></i>Excel</button></div></div>
+      <div class="kpi-strip">${cards}</div>
+      <div class="form-grid-aligned"><label class="field"><span>Tháng đóng phiếu</span><input type="month" data-pv-month value="${esc(pv.month)}"></label></div>
+      <div class="table-scroll"><table class="data-table"><thead><tr><th>Phiếu SDP</th><th>Dự án · hệ thống</th><th>Đóng lúc</th><th>Trạng thái</th></tr></thead>
+      <tbody>${rows || uiEmptyRow(4, 'Không có phiếu khớp bộ lọc.')}</tbody></table></div></section>`;
+}
+
+async function itsmProvRender(mount) {
+  const pv = itsmState.pv;
+  const p = new URLSearchParams(Object.entries({ status: pv.status, month: pv.month }).filter(([, v]) => v));
+  pv.data = await apiRequest(`/itsm/provision?${p}`);
+  mount.innerHTML = itsmPvHtml(pv.data);
+  refreshIcons();
+}
+
+function itsmProvClick(e, mount) {
+  const pv = itsmState.pv;
+  const dl = e.target.closest('[data-pv-dl]');
+  if (dl) { uiDownload(`${API_BASE}/itsm/provision/report.${dl.dataset.pvDl}?${dl.dataset.q}`, { method: 'GET' }, `ICO_Doi_soat_cap_VM_moi.${dl.dataset.pvDl}`); return; }
+  const card = e.target.closest('[data-pv-status]');
+  if (card) {
+    const on = new Set(pv.status ? pv.status.split(',') : []);
+    if (!on.delete(card.dataset.pvStatus)) on.add(card.dataset.pvStatus);
+    pv.status = [...on].join(',');
+    renderItsmView();
+    return;
+  }
+  const row = e.target.closest('[data-pv-req]');
+  if (row && !e.target.closest('a')) {
+    const id = Number(row.dataset.pvReq);
+    if (!pv.open.delete(id)) pv.open.add(id);
+    mount.innerHTML = itsmPvHtml(pv.data);
+    refreshIcons();
+  }
 }

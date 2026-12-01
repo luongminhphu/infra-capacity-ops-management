@@ -272,9 +272,21 @@ function entityVmHtml(d) {
     ${backup}
     ${enSystemHtml(d)}
     ${enItsmHtml(d.itsm)}
+    ${enProvisionHtml(d.provision)}
     ${enContentionHtml(d.contention)}
     ${enConfigHtml(d.cfgFindings)}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Phát hiện compliance</div>${enFindings(d.findings)}</section>`;
+}
+
+/* New-VM requests (đối soát cấp mới) that built this VM: status per line and the points that differ. */
+function enProvisionHtml(list) {
+  const rows = (list || []).flatMap(r => r.lines.map(l => `<tr><td><b>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">#${esc(r.reqId)}</a>` : `#${esc(r.reqId)}`}</b>
+      <span class="muted-sub">${esc(r.subject || '')}</span></td><td>${l.status === 'retired' ? uiTag(l.statusLabel) : uiPill({ ok: 'ok', diff: 'bad', missing: 'bad' }[l.status] || 'warn', l.statusLabel)}</td>
+      <td>${itsmPvPoints(l.points, true)}</td></tr>`));
+  if (!rows.length) return '';
+  return `<section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Phiếu cấp mới</div>
+      <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-nav-link="itsm-provision">Đối soát cấp mới</button></div></div>
+    <div class="table-scroll"><table class="data-table"><thead><tr><th>Phiếu</th><th>Trạng thái</th><th>Điểm lệch</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></section>`;
 }
 
 /* ServiceDesk requests that created / changed / removed this VM (G7c): requested vs current resources. */
