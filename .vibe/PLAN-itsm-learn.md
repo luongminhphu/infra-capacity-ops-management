@@ -11,6 +11,12 @@ AI gợi ý nhãn; tự áp luật không qua duyệt; đổi AI dự phòng `it
 `reparse` sau khi thêm nhãn), `routers/itsm.py` (`/review`, `/labels`), `ItsmRequestLine.raw` giữ ô gốc. Mẫu tương tự đã có: `spend/quote_layout.py`
 (ghi nhớ cách hiểu theo NCC `spend_quote_layouts`) + `spend/quote_eval.py` (tỷ lệ tự khớp trên bộ mẫu).
 
+# Sau Gate 1 (CHALLENGES-itsm-learn.md) — THAY các mục L1–L4 bên dưới khi mâu thuẫn
+- Không có bảng itsm_layout: `itsm_label_map` + template / status / source; đề xuất = dòng status proposed.
+- Bằng chứng = bảng `itsm_label_evidence` (request_id, label_norm, field, template, agrees) + 9 quy tắc F4; lưới đọc lại bằng `parse.grid`.
+- Tiêu đề phát hiện độc lập từ điển (F2); nhãn lạ có dữ liệu số / IP hạ confidence (F3).
+- L4 dùng `reviewed_hash`, chỉ phiếu có bảng, số dòng bằng (F8). Reparse theo lô, có mục tiêu (F9).
+
 # Thiết kế
 - L1 Dấu vân tay bố cục: `layout_key` = FNV (`shared/codes.fnv_code`) của danh sách nhãn tiêu đề đã chuẩn hoá (norm_text, theo thứ tự, gồm tầng trên của
   tiêu đề hai tầng) + template SDP. Bảng mới `itsm_layout` (layout_key UNIQUE, template, labels JSON, mapping JSON {nhãn → trường | "ignore" | "sum:disk"},
@@ -41,7 +47,7 @@ AI gợi ý nhãn; tự áp luật không qua duyệt; đổi AI dự phòng `it
 # Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| L-01 | layout_key + itsm_layout + đọc theo bố cục approved | I-01 | Cao | todo |
-| L-02 | bằng chứng sửa tay + gợi ý nhãn lạ (difflib + kiểu giá trị) + hàng đề xuất API | L-01 | Cao | todo |
+| L-01 | parse.grid + phát hiện tiêu đề độc lập + hạ confidence nhãn lạ có dữ liệu + label_map template/status/source + unknown_labels / reviewed_hash | I-01 | Cao | todo |
+| L-02 | itsm_label_evidence + 9 quy tắc học + gợi ý nhãn lạ (difflib + kiểu giá trị) + hàng đề xuất API + reparse có mục tiêu | L-01 | Cao | todo |
 | L-03 | evaluate.py + parser-stats API | L-01 | TB | todo |
 | L-04 | UI: Chất lượng đọc phiếu + hàng đề xuất (admin), docs | L-02, L-03 | TB | todo |
