@@ -3,7 +3,6 @@
    Reads the capacity model in core.js (buildCapacityModel, buildClusterRows, buildHostRows,
    buildComplianceFindings, …); the maths stays in core.js so it keeps matching capacity.py.
    ========================================================= */
-const EN_POWER = { 'Powered On': 'Bật', 'Powered Off': 'Tắt', Suspended: 'Tạm dừng' };
 
 /* =========================================================
    Render: Dashboard view (KPIs, charts, cluster table)
@@ -474,7 +473,7 @@ async function exportInventoryXlsx(kind, btn) {
       ] }] };
     } else {
       const rows = getVmTableRows().map(v => ({
-        cluster: v.cluster, host: v.host || '', vm: v.vm, powerState: EN_POWER[v.powerState] || v.powerState, ipAddress: v.ipAddress || '',
+        cluster: v.cluster, host: v.host || '', vm: v.vm, powerState: UI_POWER_LABEL[v.powerState] || v.powerState, ipAddress: v.ipAddress || '',
         vcpu: num(v.vcpu), ramGB: num(v.ramGB, 1), diskProvGB: num(v.diskProvGB, 1), diskUsedGB: num(v.diskUsedGB, 1),
         diskUsedPct: num(v.diskUsedPct, 1), datastore: v.datastore || '',
         lastActivityDays: v.isPoweredOn ? num(v.lastActivityDays) : null,
@@ -531,8 +530,8 @@ function exportCsv() {
 
   sections.push('');
   sections.push('=== VMS ===');
-  sections.push(['Cluster','Host','VM','Trạng thái nguồn','IP','vCPU','RAM GB','Disk cấp GB','Disk dùng GB','Không hoạt động (ngày)','Tắt (ngày)'].join(','));
-  vmRows.forEach(v => sections.push([v.cluster,v.host,v.vm,EN_POWER[v.powerState] || v.powerState,v.ipAddress,v.vcpu,v.ramGB,v.diskProvGB.toFixed(1),v.diskUsedGB.toFixed(1),v.lastActivityDays ?? '',v.powerOffDays ?? ''].map(csvEscape).join(',')));
+  sections.push(['Cluster','Host','VM','Trạng thái nguồn','IP','vCPU','RAM (GB)','Disk cấp (GB)','Disk dùng (GB)','Không hoạt động (ngày)','Tắt (ngày)'].join(','));
+  vmRows.forEach(v => sections.push([v.cluster,v.host,v.vm,UI_POWER_LABEL[v.powerState] || v.powerState,v.ipAddress,v.vcpu,v.ramGB,v.diskProvGB.toFixed(1),v.diskUsedGB.toFixed(1),v.lastActivityDays ?? '',v.powerOffDays ?? ''].map(csvEscape).join(',')));
 
   sections.push('');
   sections.push('=== COMPLIANCE FINDINGS ===');

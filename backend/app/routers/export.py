@@ -18,6 +18,9 @@ from ..scope import OwnerScope, owner_scope_query, scope_keys as _scope_keys
 
 router = APIRouter(prefix="/api/export", tags=["export"])
 
+# Same labels as frontend ui.js UI_POWER_LABEL, so the server CSV matches the one built in the browser.
+_POWER_VI = {"Powered On": "Bật", "Powered Off": "Tắt", "Suspended": "Tạm dừng"}
+
 
 class _SafeCsvWriter:
     """csv.writer whose text cells cannot start a formula (VM / host names come from vCenter)."""
@@ -58,7 +61,7 @@ def export_csv(
         writer = _SafeCsvWriter(buf)
         writer.writerow(["Cluster", "Host", "VM", "IP", "Trạng thái nguồn", "vCPU", "RAM (GB)", "Disk cấp (GB)", "Disk dùng (GB)", "Datastore"])
         for v in vm_rows:
-            writer.writerow([v.get(f) for f in fields])
+            writer.writerow([_POWER_VI.get(v.get(f), v.get(f)) if f == "powerState" else v.get(f) for f in fields])
     else:
         findings = capacity.build_compliance_findings(host_rows, vm_rows, policy)
         fields = ["severity", "type", "typeLabel", "entity", "ip", "cluster", "metric", "recommendation"]

@@ -404,7 +404,7 @@ function dcWarrantyVerdict(w) {
   const rank = ['crit', 'bad', 'warn'];
   const by = (f) => w.items.reduce((m, i) => { m[f(i)] = (m[f(i)] || 0) + 1; return m; }, {});
   const lv = by(i => i.level), cs = by(i => i.case);
-  const worst = rank.find(l => lv[l]) || 'warn';
+  const worst = uiWorst('warn', ...w.items.map(i => i.level));
   const counts = rank.filter(l => lv[l]).map(l => `${fmtInt(lv[l])} ${UI_LEVELS[l][1]}`).join(' · ');
   const reasons = w.cases.filter(c => cs[c.case]).map(c => `${fmtInt(cs[c.case])} máy: ${c.label}`);
   return uiVerdict(worst, 'Bảo hành Dell ↔ Opex', `${fmtInt(w.items.length)} máy chủ cần đối chiếu bảo hành (${counts}).`, reasons, 'Kết luận bảo hành');

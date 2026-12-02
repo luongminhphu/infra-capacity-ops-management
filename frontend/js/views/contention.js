@@ -46,7 +46,7 @@ function ctRender(mount) {
   const d = ctnState.data, s = d.summary, t = d.thresholds;
   const vms = d.vms.filter(ctMatch);
   const vmRows = vms.slice(0, 200).map(r => `<tr class="infra-row" tabindex="0" data-ct-open="vm|${esc(r.vcenterKey)}|${esc(r.name)}" data-ct-ip="${esc(r.ip || '')}">
-      <td>${CT_LV(r.level)}</td><td>${uiEntityLink('vm', r.name, r.vcenterKey)} <span class="muted-sub mono sr-inline">${esc(r.ip || '—')}</span>
+      <td>${CT_LV(r.level)}</td><td>${uiEntityLink('vm', r.name, r.vcenterKey)} ${uiVmIp(r.ip)}
         <span class="muted-sub">${esc(r.cluster || '—')} · ${uiNumber(r.vcpu)} vCPU</span></td>
       <td class="num">${ctN(r.readyPct, 2)}</td><td class="num">${ctN(r.costopPct, 2)}</td><td class="num">${ctN(r.balloonMB, 0)}</td>
       <td class="num">${ctN(r.swappedMB, 0)}</td><td class="num">${ctN(r.latencyMs)}</td><td>${esc(r.reasons.join('; '))}</td></tr>`).join('');
@@ -147,7 +147,7 @@ function ctHmDraw(body, d) {
 async function ctOpen(kind, vc, name, days = 7, ip = '') {
   const body = (h) => `<div class="form-grid-aligned"><label class="field"><span>Khoảng</span><select data-ct-days="${esc(kind)}|${esc(vc)}|${esc(name)}">
       ${[7, 30].map(n => `<option value="${n}"${n === days ? ' selected' : ''}>${n} ngày</option>`).join('')}</select></label></div>${h}`;
-  uiPanelDialog(`${kind === 'vm' ? 'VM' : 'Host'} ${esc(name)}${kind === 'vm' ? ` <span class="muted-sub mono">${esc(ip || '—')}</span>` : ''}`, body(uiLoading()), '<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>');
+  uiPanelDialog(`${kind === 'vm' ? 'VM' : 'Host'} ${esc(name)}${kind === 'vm' ? ` ${uiVmIp(ip)}` : ''}`, body(uiLoading()), '<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>');
   let h;
   try { h = await apiRequest(`/contention/history?${new URLSearchParams({ kind, name, vc, days })}`); }
   catch (err) { $('#spDialogBody .sp-dialog-body').innerHTML = uiError(err.message); return; }

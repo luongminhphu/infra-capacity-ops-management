@@ -13,9 +13,15 @@ function xcDate(iso) { return iso ? uiDateTime(iso) : '—'; }
 
 function xcCiLink(ci) {
   if (!ci) return '—';
-  const ip = ci.ip ? ` <span class="muted-sub mono">${esc(ci.ip)}</span>` : '';     // VM always with its IP (rule 9)
+  const ip = ci.ip ? ' ' + uiVmIp(ci.ip) : '';     // VM always with its IP (rule 9)
   if (ci.type === 'physical_server') return uiEntityLink('server', ci.name, '', false) + ip;
   return `<a class="entity-link" href="${esc(uiEntityHref('ci', ci.name, '', ci.id))}">${esc(ci.name)}</a>${ip}`;
+}
+
+/* Decision buttons of one finding (list rows use ghost, the dialog secondary for the main action). */
+function xcActionButtons(f, cls) {
+  const btn = (act, c, label) => `<button class="btn ${c} btn-sm" type="button" data-xc="${act}" data-code="${esc(f.code)}">${label}</button>`;
+  return f.state === 'open' ? btn('ignore', 'btn-ghost', 'Bỏ qua…') + btn('resolve', cls, 'Đã xử lý') : btn('reopen', cls, 'Mở lại');
 }
 
 /* Findings as a list; actions only for users who may decide (the server checks again). */
@@ -26,10 +32,7 @@ function xcFindingsHtml(items, opts = {}) {
       <p class="home-item-detail">${esc(f.ruleLabel)} · từ ${esc(xcDate(f.firstSeen))}${f.state === 'ignored'
         ? ` · bỏ qua đến ${esc(xcDate(f.ignoredUntil))} (${esc(f.ignoredBy || '')}: ${esc(f.ignoredReason || '')})` : ''}${f.ci && opts.ciLink !== false ? ` · ${xcCiLink(f.ci)}` : ''}</p>
       ${(f.detail || []).length ? `<p class="home-item-detail muted-sub">${f.detail.map(e => `${esc(e.source)} · ${esc(e.field)}: ${esc(e.value)}`).join(' — ')}</p>` : ''}</div>
-      ${opts.actions ? `<div class="xc-actions">${f.state === 'open'
-        ? `<button class="btn btn-ghost btn-sm" type="button" data-xc="ignore" data-code="${esc(f.code)}">Bỏ qua…</button>
-           <button class="btn btn-ghost btn-sm" type="button" data-xc="resolve" data-code="${esc(f.code)}">Đã xử lý</button>`
-        : `<button class="btn btn-ghost btn-sm" type="button" data-xc="reopen" data-code="${esc(f.code)}">Mở lại</button>`}</div>` : ''}</li>`).join('')}</ul>`;
+      ${opts.actions ? `<div class="xc-actions">${xcActionButtons(f, 'btn-ghost')}</div>` : ''}</li>`).join('')}</ul>`;
 }
 
 /* Findings page: grouped by rule (code + name + count), each group folds open to its rows; a row opens the detail dialog. */
@@ -55,10 +58,7 @@ function xcFindingDialog(f, onDone) {
       ${f.state === 'ignored' ? `<div class="sp-dl-item"><dt>Bỏ qua</dt><dd>đến ${esc(xcDate(f.ignoredUntil))} (${esc(f.ignoredBy || '')}: ${esc(f.ignoredReason || '')})</dd></div>` : ''}
     </dl><h3 class="panel-subtitle">Bằng chứng</h3>${ev}`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
-    ${f.state === 'open'
-      ? `<button class="btn btn-ghost btn-sm" type="button" data-xc="ignore" data-code="${esc(f.code)}">Bỏ qua…</button>
-         <button class="btn btn-secondary btn-sm" type="button" data-xc="resolve" data-code="${esc(f.code)}">Đã xử lý</button>`
-      : `<button class="btn btn-secondary btn-sm" type="button" data-xc="reopen" data-code="${esc(f.code)}">Mở lại</button>`}`);
+    ${xcActionButtons(f, 'btn-secondary')}`);
   xcBindActions($('#spDialog'), () => { $('#spDialog').close(); onDone(); });
 }
 

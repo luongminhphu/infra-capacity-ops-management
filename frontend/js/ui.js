@@ -80,6 +80,11 @@ window.addEventListener('popstate', (e) => {
 const UI_SHEET_MQ = matchMedia('(max-width:1023px)');
 const uiSheetMode = () => UI_SHEET_MQ.matches;
 
+/* Vietnamese labels for vCenter power state / VMware Tools status (mirrored by backend routers/export.py). */
+const UI_POWER_LABEL = { 'Powered On': 'Bật', 'Powered Off': 'Tắt', Suspended: 'Tạm dừng' };
+const UI_TOOLS_LABEL = { guestToolsRunning: 'Đang chạy', guestToolsNotRunning: 'Không chạy', guestToolsExecutingScripts: 'Đang chạy script', guestToolsNotInstalled: 'Chưa cài' };
+/* IP next to a VM name (rule 9): muted mono, dash when empty. */
+const uiVmIp = (/** @type {string | null | undefined} */ ip) => `<span class="muted-sub mono sr-inline">${esc(ip || '—')}</span>`;
 const UI_GROUP_LABEL = { crit: 'Vượt ngưỡng', bad: 'Cảnh báo', warn: 'Theo dõi', task: 'Chờ xử lý', info: 'Thông tin' };
 /* Level order (worst first) and the worst of several levels — the frontend twin of backend shared/levels.py. */
 const UI_LEVEL_RANK = { crit: 0, bad: 1, warn: 2, ok: 3, na: 4 };

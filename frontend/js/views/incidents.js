@@ -91,7 +91,7 @@ function incListHtml(list, ordered, stats) {
   const ranked = stats.topCis.some(t => t.incidents > 1);
   const top = !ranked ? '' : stats.topCis.map(t => `<li>${incCi(t.ci)} <span class="muted-sub sr-inline">${uiNumber(t.incidents)} sự cố</span></li>`).join('');
   const open = list.items.filter(i => i.status !== 'resolved');
-  const worstLv = ['crit', 'bad', 'warn'].find(l => open.some(i => i.level === l)) || 'ok';
+  const worstLv = uiWorst('ok', ...open.map(i => i.level));
   const verdict = uiVerdict(worstLv, 'Sự cố chưa đóng', open.length
     ? `${fmtInt(open.length)} sự cố chưa đóng, ${fmtInt(open.filter(i => i.level === worstLv).length)} ở mức ${String((UI_LEVELS[worstLv] || [])[1] || '').toLowerCase()}; ${fmtInt(open.filter(i => i.status === 'open').length)} chưa ai nhận.`
     : 'Không có sự cố nào đang mở.', incVerdictPoints(stats, ranked), 'Kết luận sự cố');
@@ -161,7 +161,7 @@ function incTimelineLegend() {
 }
 function incTimelineHtml(tableHtml, note) {
   const narrow = matchMedia('(max-width: 480px)').matches;
-  return `${narrow ? '' : `<div class="inc-tl" data-inc-tl role="group" aria-label="Timeline"></div>${incTimelineLegend()}`}${note ? `<p class="muted-sub">${esc(note)}</p>` : ''}
+  return `${narrow ? '' : `<div data-inc-tl-box><div class="inc-tl" data-inc-tl role="group" aria-label="Timeline"></div>${incTimelineLegend()}</div>`}${note ? `<p class="muted-sub">${esc(note)}</p>` : ''}
     <details class="chart-table"${narrow ? ' open' : ''}><summary>Xem bảng</summary>${tableHtml}</details>`;
 }
 
@@ -173,7 +173,7 @@ function incTimelineBuckets(pts) {
     if (b) b.items.push(x); else m.set(k, { lane: x.lane, items: [x], t: Math.floor(x.t / 36e5) * 36e5 + 18e5 });
   }
   return [...m.values()].map(b => {
-    const level = b.items.map(x => x.level).filter(Boolean).sort((p, q) => (UI_LEVEL_RANK[p] ?? 9) - (UI_LEVEL_RANK[q] ?? 9))[0] || '';
+    const level = uiWorst('', ...b.items.map(x => x.level).filter(Boolean));
     const n = b.items.length, lines = b.items.slice(0, INC_TL_TIP_LINES).map(x => x.tip);
     return { t: n === 1 ? b.items[0].t : b.t, lane: b.lane, level, n, href: n === 1 ? b.items[0].href : '',
       tip: n === 1 ? lines[0] : `${n} mục (${uiDateTime(b.t, 'short')} + 1 giờ)\n${lines.join('\n')}${n > lines.length ? `\n… và ${n - lines.length} mục khác (xem bảng)` : ''}` };
@@ -182,7 +182,7 @@ function incTimelineBuckets(pts) {
 
 function incTimelineDraw(root, lanes, pts) {
   const el = root.querySelector('[data-inc-tl]');
-  if (!el || !pts.length) { if (el) { el.nextElementSibling?.matches('.inc-tl-legend') && el.nextElementSibling.remove(); el.remove(); } return null; }
+  if (!el || !pts.length) { if (el) el.closest('[data-inc-tl-box]').remove(); return null; }
   el.style.height = `${96 + lanes.length * 44}px`;
   const now = Date.now(), max = now, min = Math.min(now - INC_TL_DAYS * 864e5, ...pts.map(x => x.t));
   const day = (v) => new Date(v).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit' });
@@ -206,22 +206,22 @@ function incTimelineDraw(root, lanes, pts) {
 /* Event of the CI timeline / incident row → timeline point. */
 const incEventPoint = (e, lane) => ({ t: Date.parse(e.at), lane, level: e.level, href: e.incidentId ? `#/incidents?id=${e.incidentId}` : '',
   tip: `${INC_TRANSITION[e.transition] || e.transition}: ${e.title}\n${uiDateTime(e.at, 'short')} · ${e.sourceLabel}` });
-const incChangePoint = (c, lane) => ({ t: Date.parse(c.at), lane, level: '', href: c.ci ? `#/entity?type=ci&id=${encodeURIComponent(c.ci.id)}` : '',
-  obj: c.object || (c.ci && c.ci.name) || '', title: `${c.kindLabel}${c.message ? `: ${c.message}` : ''}`,
-  tip: `${c.kindLabel}: ${c.object || (c.ci && c.ci.name) || 'không rõ'}\n${uiDateTime(c.at, 'short')} · ${c.user || 'hệ thống'}${c.message ? `\n${c.message}` : ''}` });
+const incChangePoint = (c, lane) => { const obj = c.object || (c.ci && c.ci.name) || ''; return ({ t: Date.parse(c.at), lane, level: '', href: c.ci ? `#/entity?type=ci&id=${encodeURIComponent(c.ci.id)}` : '',
+  obj, title: `${c.kindLabel}${c.message ? `: ${c.message}` : ''}`,
+  tip: `${c.kindLabel}: ${obj || 'không rõ'}\n${uiDateTime(c.at, 'short')} · ${c.user || 'hệ thống'}${c.message ? `\n${c.message}` : ''}` }); };
 
 /* The chart as a real table: one row per plotted item (incidents and changes), newest first. */
 function incTimelineTable(pts) {
   const link = (x, text) => x.href ? `<a href="${esc(x.href)}">${esc(text)}</a>` : esc(text);
   return `<div class="table-scroll" role="region" tabindex="0" aria-label="Timeline dạng bảng"><table class="data-table inc-tl-table"><thead><tr><th>Thời điểm</th><th>Mức</th><th>Đối tượng</th><th>Tiêu đề</th></tr></thead>
-    <tbody>${pts.map(x => `<tr><td>${esc(uiDateTime(x.t, 'short'))}</td><td>${x.level ? uiLevelPill(x.level) : uiTag('Thay đổi')}</td><td>${esc(x.obj || UI_DASH)}</td><td>${link(x, x.title)}</td></tr>`).join('')}</tbody></table></div>`;
+    <tbody>${pts.slice(0, INC_TL_MAX).map(x => `<tr><td>${esc(uiDateTime(x.t, 'short'))}</td><td>${x.level ? uiLevelPill(x.level) : uiTag('Thay đổi')}</td><td>${esc(x.obj || UI_DASH)}</td><td>${link(x, x.title)}</td></tr>`).join('')}${pts.length > INC_TL_MAX ? `<tr><td colspan="4" class="muted-sub">… và ${fmtInt(pts.length - INC_TL_MAX)} mục khác</td></tr>` : ''}</tbody></table></div>`;
 }
 
 /* 30 days of incidents + changes on the incidents page; null when either list is unavailable. */
 function incTimelinePanelHtml(incs, chg) {
   if (!incs || !chg) return '';
-  const inc = incs.items.filter(i => i.openedAt).map(i => ({ t: Date.parse(i.openedAt), lane: 0, level: i.level, href: `#/incidents?id=${i.id}`,
-    obj: i.ci ? i.ci.name : '', title: `Sự cố #${i.id}: ${i.title}`, tip: `Sự cố #${i.id}: ${i.title}\n${uiDateTime(i.openedAt, 'short')} · ${i.sourceLabel}` }));
+  const inc = incs.items.filter(i => i.openedAt).map(i => { const title = `Sự cố #${i.id}: ${i.title}`; return { t: Date.parse(i.openedAt), lane: 0, level: i.level, href: `#/incidents?id=${i.id}`,
+    obj: i.ci ? i.ci.name : '', title, tip: `${title}\n${uiDateTime(i.openedAt, 'short')} · ${i.sourceLabel}` }; });
   const cg = chg.items.filter(c => c.at).map(c => incChangePoint(c, 1));
   const all = [...inc, ...cg].sort((a, b) => b.t - a.t), cut = all.length > INC_TL_MAX;
   incState.tl = { pts: all.slice(0, INC_TL_MAX) };

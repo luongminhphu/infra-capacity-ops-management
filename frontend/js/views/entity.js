@@ -20,7 +20,6 @@ function entityUrl(p) {
 
 const enPct = (v) => (v === null || v === undefined) ? '—' : `${fmtNum(v, 1)}%`;   // one decimal, as on Capacity (MASTER §1.5)
 const enVal = (v, suffix = '') => (v === null || v === undefined || v === '') ? '—' : `${typeof v === 'number' ? uiNumber(v, 2) : esc(v)}${suffix}`;   // numbers vi-VN, ≤ 2 decimals
-const EN_TOOLS = { guestToolsRunning: 'Đang chạy', guestToolsNotRunning: 'Không chạy', guestToolsExecutingScripts: 'Đang chạy script', guestToolsNotInstalled: 'Chưa cài' };
 const enOsName = (os) => { const l = os.label || '', v = os.version || ''; return [v.toLowerCase().startsWith(l.toLowerCase()) ? '' : l, v, os.edition || ''].filter(Boolean).map(esc).join(' ') || '—'; };
 /* Thẻ VM: host Zabbix khớp (d.zabbix, đọc đúng các host đã ghép). Trạng thái interface "không rõ" (chỉ agent chủ động) không tô đỏ. */
 const ZBX_AVAIL = { ok: () => uiLevelPill('ok'), bad: () => uiLevelPill('bad'), unknown: () => uiTag('không rõ') };
@@ -276,7 +275,7 @@ function entityVmHtml(d) {
         <button class="btn btn-secondary btn-sm" type="button" data-nav-link="lic-os">Hệ điều hành</button></div></div>
       ${enDl([['vCPU', enVal(c.vcpu)], ['RAM (GB)', enVal(c.ramGB)], ['Disk cấp / dùng (GB)', `${enVal(c.diskProvGB)} / ${enVal(c.diskUsedGB)}`],
               ['Datastore', c.datastore ? uiDsLink(c.datastore) : '—'], ['IP', enVal(c.ipAddress)], ['Hostname guest', enVal(c.guestHostname)],
-              ['VMware Tools', enVal(EN_TOOLS[c.toolsStatus] || c.toolsStatus)], ['Không hoạt động (ngày)', enVal(c.lastActivityDays)], ['Tắt (ngày)', enVal(c.powerOffDays)],
+              ['VMware Tools', enVal(UI_TOOLS_LABEL[c.toolsStatus] || c.toolsStatus)], ['Không hoạt động (ngày)', enVal(c.lastActivityDays)], ['Tắt (ngày)', enVal(c.powerOffDays)],
               ...(os ? [['Hệ điều hành', `${enOsName(os)}${os.overridden ? ' ' + uiTag('ghi đè') : ''}`]] : [])])}
     </section>
     ${backup}

@@ -37,9 +37,11 @@ function historyVcenterParam() {
   return currentVcenterFilter === 'import' ? 'import' : (currentVcenterFilter || 'all');
 }
 
+const DELTA_FLAT = 0.05;   // |change| below this reads as zero (shared by fmtDeltaPts + deltaTone)
+
 function fmtDeltaPts(v, unit = ' điểm') {
   if (v === null || v === undefined || !isFinite(v)) return '—';
-  if (Math.abs(v) < 0.05) return `0${unit}`;   // zero is neutral: no sign
+  if (Math.abs(v) < DELTA_FLAT) return `0${unit}`;   // zero is neutral: no sign
   return `${v > 0 ? '+' : '−'}${fmtNum(Math.abs(v), 1)}${unit}`;
 }
 
@@ -50,7 +52,7 @@ function fmtDeltaInt(v) {
 }
 
 function deltaTone(v, invert = false) {
-  if (v === null || v === undefined || !isFinite(v) || Math.abs(v) < 0.05) return 'flat';
+  if (v === null || v === undefined || !isFinite(v) || Math.abs(v) < DELTA_FLAT) return 'flat';
   const up = v > 0;
   return (up !== invert) ? 'up' : 'down';
 }
@@ -240,7 +242,7 @@ function renderHistoryVmChanges(mountId, changes) {
     return;
   }
   const hVm = (name, vc) => uiEntityLink('vm', name, vc === 'import' ? '' : vc);   // rows of an imported snapshot have no vCenter
-  const powerPill = (r) => `${uiTag(r.powerState || '—')}`;
+  const powerPill = (r) => uiTag(UI_POWER_LABEL[r.powerState] || r.powerState || '—');
   const aiBar = `<div class="sim-actions hidden" data-ai-gate="vm_changes"><button class="btn btn-secondary btn-sm" type="button" data-ai-act="vm-changes" data-ai-mount="${esc(mountId)}">AI tóm tắt biến động</button></div>
     <div id="${esc(mountId)}AiChanges" class="ai-out" aria-live="polite"></div>`;
   const vmRow = (r, dateField, dateLabel, gone) => `<tr>
@@ -263,7 +265,7 @@ function renderHistoryVmChanges(mountId, changes) {
     return out.join('');
   };
   const card = (title, sub, count, tone, headers, bodyHtml) => `
-    <article class="card history-vm-card ${tone}">
+    <article class="card history-vm-card${tone === 'resized' ? ' resized' : ''}">
       <div class="panel-head">
         <div><div class="panel-title" role="heading" aria-level="2">${esc(title)} ${uiTag(`${count} VM`)}</div><p class="panel-sub">${esc(sub)}</p></div>
       </div>
@@ -283,8 +285,8 @@ function renderHistoryVmChanges(mountId, changes) {
   const rs = changes.resizedTotals || { count: 0, deltaVcpu: 0, deltaRamGB: 0, up: 0, down: 0 };
   const rn = changes.renamedTotals || { vms: 0, clusters: 0, hosts: 0 };
   const excluded = changes.excludedFalsePositives || 0;
-  const net = (v) => `<span class="delta ${v > 0 ? 'up' : v < 0 ? 'down' : 'flat'}">${fmtDeltaInt(v)}</span>`;
-  const signed = (v, unit) => { const n = Number(v) || 0; return `<span class="delta ${n > 0 ? 'up' : n < 0 ? 'down' : 'flat'}">${fmtDeltaInt(n)}${unit ? ` ${unit}` : ''}</span>`; };
+  const net = (v) => `<span class="delta ${deltaTone(v)}">${fmtDeltaInt(v)}</span>`;
+  const signed = (v, unit) => { const n = Number(v) || 0; return `<span class="delta ${deltaTone(n)}">${fmtDeltaInt(n)}${unit ? ` ${unit}` : ''}</span>`; };
   const clusterCell = (b) => `<strong>${esc(b.cluster)}</strong>${b.renamedFrom ? `<div class="muted-sub">trước: ${esc(b.renamedFrom)}</div>` : ''}`;
   const summaryRows = (changes.clusterSummary || []).map(b => `<tr>
       <td>${clusterCell(b)}</td><td>${esc(b.vcenterLabel)}</td><td>${fmtInt(b.baselineVmCount)} → ${fmtInt(b.currentVmCount)}</td><td>${net(b.netVm)}</td>
