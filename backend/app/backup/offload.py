@@ -90,7 +90,7 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
     num: Dict[str, float] = defaultdict(float)
     nas_logic = 0.0
     n_img = n_units = n_live = n_pooled = n_jobs = 0
-    unmapped: Dict[str, List[float]] = defaultdict(lambda: [0, 0.0])  # storage units of selected live images with no known disk pool
+    unmapped: Dict[str, List[float]] = defaultdict(lambda: [0, 0.0])  # storage units of live images (selected policies) with no known disk pool
     for key, policy, kb, units_json, *rest in images:
         by_pool, live = _live_pools(units_json, key, unit_pool, now, _tail(rest)[1])
         from_jobs = len(rest) > 2 and bool(rest[2])                    # storage unit inferred from the policy's jobs (service._units_from_jobs)
@@ -106,7 +106,7 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
         if by_pool:
             num[key] += logic
         is_sel = (key, policy) in selected
-        if is_sel:
+        if is_sel or not selected:                                     # nothing chosen yet: report every policy's units
             for unit in {u for u, _e in json.loads(units_json or "[]") if (key, u) not in unit_pool}:
                 unmapped[unit][0] += 1
                 unmapped[unit][1] += logic
