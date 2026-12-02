@@ -31,3 +31,4 @@
 - 2026-11-28 Đóng đợt: PR #198–#220 đã merge; báo cáo tổng kết publish thành artifact.
 - 2026-12-01 06:16 U-01 (critique endpoint): Gate 1 bỏ qua — tinh chỉnh UI + đổi mức cảnh báo đã có quyết định chủ sản phẩm; Gate 2 sau khi code.
 - 2026-12-01 U-03: Gate 2 bỏ qua — thay đổi giao diện không chạm vùng nhạy cảm, đã kiểm Playwright 81 route (icon, lỗi console) + ui_audit + tsc.
+2026-12-02T14:35:17Z Nhóm B (CB-01..06): bỏ Gate 1 (chỉ giao diện, không vùng nhạy cảm); B-01 rủi ro TB vì mọi trang.
