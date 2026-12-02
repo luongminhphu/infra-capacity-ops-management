@@ -673,8 +673,6 @@ function bindGlobalInteractions() {
     const next = { system: 'light', light: 'dark', dark: 'system' }[icoTheme.choice()];   // Theo hệ thống → Sáng → Tối
     icoTheme.set(next);
     uiSetPref('theme', next);
-    uiThemeToggleState();
-    renderActiveView(); // charts read their palette from CSS variables
   });
 
   $('#complianceSearch').addEventListener('input', e => { appState.compliance.search = e.target.value; renderComplianceTable(); renderComplianceKpis(); });

@@ -326,6 +326,7 @@
     -webkit-mask-image:linear-gradient(to right,transparent,#000 var(--space-4),#000 calc(100% - var(--space-4)),transparent);mask-image:linear-gradient(to right,transparent,#000 var(--space-4),#000 calc(100% - var(--space-4)),transparent);}
   .nav-item{flex:none;white-space:nowrap;}
   .app-main>.topbar{margin-bottom:var(--strip-h);}
+  html{scroll-padding-top:calc(var(--topbar-h) + var(--strip-h));}
   .topbar{padding:0 var(--space-4);}
   .vcenter-status-row{display:none;}
   .page-desc,#mainContent,.validation-banner{padding-left:var(--space-4);padding-right:var(--space-4);}
@@ -341,7 +342,7 @@
   .rail-more{display:flex;}
   .subnav{left:0;}
   #themeToggle,#btnAccount{display:none;}
-  #mainContent{padding-bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--space-5));}
+  .app-main{padding-bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom));}   /* clears the bar for the footer too */
 }
 @media (max-width:760px){
   .kpi-grid,.chart-grid,.scenario-grid,.sim-form-grid,.settings-form,.exec-chart-grid,.history-kpis{grid-template-columns:1fr;}

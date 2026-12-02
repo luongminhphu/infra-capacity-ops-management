@@ -68,6 +68,8 @@ const groupEntries = (g) => g.entries.filter(en => entryTabs(en).length);
 const groupName = (g) => g.label || g.entries[0].label;
 const groupHome = (g) => entryTabs(groupEntries(g)[0])[0];            // a click on a group opens its first page
 const navLink = (id, cls, html, extra = '') => `<a class="${cls}" href="#/${PAGE_ROUTE[id].path}" data-nav-link="${id}"${extra}>${html}</a>`;
+/* Only a group without a label (Trang chủ) shows its pages as the sub-menu; the others show them as in-page tabs. */
+const isTabsMode = (g) => !g.label && groupEntries(g).length === 1;
 let navGroup = MENU[0];                                               // group whose sub-menu is open
 let navEntry = '';                                                    // entry lit in it ('' = none: object card without a source page)
 
@@ -81,7 +83,7 @@ function renderRail() {
 }
 
 function renderSubNav() {
-  const g = navGroup, es = groupEntries(g), tabsMode = es.length === 1;
+  const g = navGroup, es = groupEntries(g), tabsMode = isTabsMode(g);
   $('#subNavTitle').textContent = groupName(g);
   $('#subNav').setAttribute('aria-label', groupName(g));
   $('#mainNav').innerHTML = tabsMode
@@ -101,10 +103,10 @@ function renderNav() {
 
 /* Light the rail group + sub-menu entry of the current place (cards of objects name their source page: navMarkEntry). */
 function markNav() {
-  const tabsMode = groupEntries(navGroup).length === 1;
-  const on = (el, yes) => { el.classList.toggle('active', yes); if (yes) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current'); };
-  $$('#rail .rail-item[data-group]').forEach(b => on(b, !!navEntry && +b.dataset.group === MENU.indexOf(navGroup)));
-  const more = $('#btnMore'); if (more) more.classList.toggle('active', !!navEntry && navGroup.domain === 'system');
+  const tabsMode = isTabsMode(navGroup);
+  const on = (el, yes, cur = 'page') => { el.classList.toggle('active', yes); if (yes) el.setAttribute('aria-current', cur); else el.removeAttribute('aria-current'); };
+  $$('#rail .rail-item[data-group]').forEach(b => on(b, !!navEntry && +b.dataset.group === MENU.indexOf(navGroup), 'true'));
+  const more = $('#btnMore'); if (more) on(more, !!navEntry && navGroup.domain === 'system', 'true');
   $$('#mainNav .nav-item').forEach(b => on(b, tabsMode ? b.dataset.navLink === activeNavId : !!navEntry && b.dataset.entry === navEntry));
   uiRevealInNav($('#mainNav .nav-item.active'));
 }
@@ -140,7 +142,7 @@ function syncNavState() {
   const item = NAV_ITEMS[activeNavId];
   const route = PAGE_ROUTE[activeNavId];
   document.body.dataset.domain = route ? (route.group.domain || '') : '';   // CSS: finance / system pages drop the ops freshness line
-  navPlace(route ? route.group : MENU[0], route ? route.entry.key : '');
+  navPlace(route ? route.group : navGroup, route ? route.entry.key : '');   // object cards keep the group they were opened from
   const groupEl = $('#pageGroup'); if (groupEl) { groupEl.textContent = route ? route.group.label : ''; groupEl.hidden = !groupEl.textContent; }
   const title = route ? route.entry.label : item.title;
   const titleEl = $('#pageTitle'); if (titleEl) titleEl.textContent = title;
@@ -164,7 +166,7 @@ function renderPageTabs(route) {
   const bar = $('#pageTabs');
   if (!bar) return;
   const tabs = route ? route.entry.tabs.filter(([id]) => navItemVisible(id)) : [];
-  bar.classList.toggle('hidden', tabs.length < 2);
+  bar.classList.toggle('hidden', tabs.length < 2 || isTabsMode(route.group));   // Trang chủ: the sub-menu already lists these pages
   const tab = ([id, , label]) => { const on = id === activeNavId;
     return `<button class="sim-tab${on ? ' active' : ''}" type="button"${on ? ' aria-current="page"' : ''} data-nav-link="${id}">${esc(label)}</button>`; };
   const groups = route && PAGE_TAB_GROUPS[route.entry.key];
@@ -322,12 +324,19 @@ function applyInitialRoute() {
 function bindNavigation() {
   renderNav();
   const sheet = /** @type {HTMLDialogElement} */ ($('#moreSheet'));
+  // The sheet's own padding also targets the <dialog>: only a click outside its box is the backdrop.
+  const sheetBox = (e) => { const r = sheet.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
+  // Close the account popover before the item's own handler runs, so focus returns to #btnAccount when that handler's dialog closes.
+  document.addEventListener('click', e => {
+    const pop = /** @type {any} */ ($('#acctMenu'));
+    if (pop.hidePopover && /** @type {Element} */ (e.target).closest('#acctMenu button')) pop.hidePopover();
+  }, true);
   document.addEventListener('click', e => {
     const t = /** @type {Element} */ (e.target), link = t.closest('[data-nav-link]');
+    if (link && link.tagName === 'A' && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return;   // new tab / window: leave it to the browser
     if (link) { e.preventDefault(); if (sheet.open) sheet.close(); navigateTo(/** @type {HTMLElement} */ (link).dataset.navLink); }
     else if (t.closest('#btnMore')) { $('#moreUser').textContent = $('#currentUserLabel').textContent; sheet.showModal(); }
-    else if (t === sheet || t.closest('[data-more-close]')) sheet.close();
-    else if (t.closest('#acctMenu button')) /** @type {any} */ ($('#acctMenu')).hidePopover();
+    else if (t === sheet && !sheetBox(e) || t.closest('[data-more-close]')) sheet.close();
     else {
       const proxy = /** @type {HTMLElement|null} */ (t.closest('[data-proxy]'));
       if (proxy) { sheet.close(); /** @type {HTMLElement} */ ($(proxy.dataset.proxy)).click(); }
@@ -349,7 +358,7 @@ function bindNavigation() {
 async function applyUserPrefs() {
   await uiLoadPrefs();
   const theme = uiPref('theme');
-  if (theme === 'system' || theme === 'light' || theme === 'dark') icoTheme.set(theme);
+  if (theme === 'system' || theme === 'light' || theme === 'dark') icoTheme.set(theme);   // ui.js refreshes the toggle on its 'ico-theme' event
   if (typeof historyApplyPrefs === 'function') historyApplyPrefs();
   ['rptAi', 'rptArchive'].forEach((id) => { const cb = document.getElementById(id); if (cb) cb.checked = uiPref(id === 'rptAi' ? 'reportAi' : 'reportArchive', false) === true; });
 }

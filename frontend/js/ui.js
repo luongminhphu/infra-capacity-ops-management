@@ -107,9 +107,15 @@ function uiThemeToggleState() {
   const now = c === 'system' ? `Giao diện theo hệ thống (đang ${uiTheme() === 'dark' ? 'tối' : 'sáng'})` : c === 'light' ? 'Giao diện sáng' : 'Giao diện tối';
   b.setAttribute('aria-label', `${now}. Bấm để đổi sang ${{ system: 'sáng', light: 'tối', dark: 'theo hệ thống' }[c]}`);
   b.title = b.getAttribute('aria-label');
+  const sheet = $('#moreThemeLabel'); if (sheet) sheet.textContent = `${now.replace('Giao diện', 'Giao diện:')} — bấm để đổi`;
 }
 document.addEventListener('DOMContentLoaded', uiThemeToggleState);
-new MutationObserver(uiThemeToggleState).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+document.addEventListener('ico-theme', uiThemeToggleState);   // the saved choice changed (the effective theme may not have)
+// The effective theme changed (a choice, or the OS while on "system"): charts read their palette from CSS variables, so draw them again.
+new MutationObserver(() => {
+  uiThemeToggleState();
+  if (typeof renderActiveView === 'function' && typeof currentUser !== 'undefined' && currentUser) renderActiveView();
+}).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
 /* Keyboard for a list → detail listbox (one model for every page, MASTER §6): J / K / ↑ ↓ / Home / End move,
    Enter / Space open the current item. `open(key, focus)` renders the detail; `onEnter(key)` (optional) replaces

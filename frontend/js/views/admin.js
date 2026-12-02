@@ -15,13 +15,12 @@ function setLoginBrandLogo(dataUrl) {
   const img = $('#loginBrandLogo');
   const mark = $('#loginBrandMark');
   if (!img || !mark) return;
-  const side = $('#sidebarBrandLogo');
+  const side = $('#railBrandLogo');
   if (side) {
     const ok = typeof dataUrl === 'string' && /^data:image\//.test(dataUrl);
     if (ok) side.src = dataUrl; else side.removeAttribute('src');
     side.hidden = !ok;
-    $('#sidebarBrandDivider').hidden = !ok;
-    $('#sidebarBrandMark').hidden = ok;
+    $('#railBrandMark').hidden = ok;
   }
   if (dataUrl) { img.src = dataUrl; img.classList.remove('hidden'); mark.classList.add('hidden'); }
   else { img.removeAttribute('src'); img.classList.add('hidden'); mark.classList.remove('hidden'); }

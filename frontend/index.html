@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Infra Capacity Ops Management</title>
 <!-- Fonts are self-hosted (vendor/): work behind App Proxy / without Internet, no CDN. -->
 <link rel="preload" href="vendor/inter-5.3.0/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="css/modules.css?v=__ASSET_V__" />
 <link rel="stylesheet" href="css/shell.css?v=__ASSET_V__" />
 <link rel="stylesheet" href="css/marks.css?v=__ASSET_V__" />
-<script src="vendor/lucide-subset-1.73.0.js"></script>
+<script src="vendor/lucide-subset-1.73.0.js?v=__ASSET_V__"></script>
 </head>
 <body data-view="dashboard">
 <a href="#mainContent" class="skip-link">Bỏ qua điều hướng</a>
@@ -76,9 +76,8 @@
   <!-- Rail (groups of MENU) + sub-menu (entries of the open group): rendered by app.js::renderNav -->
   <nav class="rail" id="rail" aria-label="Phân hệ">
     <a class="rail-logo" href="#/home" data-nav-link="home" aria-label="Infra Capacity Ops Management — Trang chủ">
-      <img class="brand-logo" id="sidebarBrandLogo" alt="" hidden>
-      <span class="brand-divider" id="sidebarBrandDivider" aria-hidden="true" hidden></span>
-      <span class="brand-mark" id="sidebarBrandMark" aria-hidden="true">
+      <img class="brand-logo" id="railBrandLogo" alt="" hidden>
+      <span class="brand-mark" id="railBrandMark" aria-hidden="true">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="4" width="7" height="7" rx="1.4"></rect><rect x="14" y="4" width="7" height="7" rx="1.4"></rect>
           <rect x="3" y="14" width="7" height="7" rx="1.4"></rect><rect x="14" y="14" width="7" height="7" rx="1.4"></rect>
@@ -98,7 +97,7 @@
     <nav class="more-nav" id="moreNav" aria-label="Hệ thống"></nav>
     <div class="more-acct">
       <div class="acct-name"><i data-lucide="user-round"></i><span id="moreUser"></span></div>
-      <button class="acct-item" type="button" data-proxy="#themeToggle"><i data-lucide="sun-moon"></i>Giao diện sáng / tối</button>
+      <button class="acct-item" type="button" data-proxy="#themeToggle"><i data-lucide="sun-moon"></i><span id="moreThemeLabel">Giao diện</span></button>
       <button class="acct-item" type="button" data-proxy="#btnMyPasskeys"><i data-lucide="key-round"></i>Passkey của tôi</button>
       <button class="acct-item" type="button" data-proxy="#btnShortcuts"><i data-lucide="keyboard"></i>Phím tắt</button>
       <button class="acct-item" type="button" data-proxy="#btnGuide"><i data-lucide="book-open"></i>Hướng dẫn sử dụng</button>

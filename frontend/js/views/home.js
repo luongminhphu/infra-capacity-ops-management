@@ -424,7 +424,7 @@ function homeApplyBadges() {
   if (!per || typeof MENU === 'undefined') return;
   const sum = (entries) => entries.reduce((a, en) => {
     const p = per[en.key];
-    return p ? { n: a.n + p.n, hot: a.hot || p.hot, crit: a.crit || !!p.crit, unit: '' } : a;
+    return p && !p.unit ? { n: a.n + p.n, hot: a.hot || p.hot, crit: a.crit || !!p.crit, unit: '' } : a;   // incidents are their own queue, not "việc"
   }, { n: 0, hot: false, crit: false, unit: '' });
   // the count is part of the link's name, read as a phrase ("14 việc, có cảnh báo"), not a bare number;
   // neutral count + a small glyph of the worst level: a red badge on every entry stopped meaning anything
@@ -442,7 +442,10 @@ function homeApplyBadges() {
     // "Capacity 5" next to an all-safe Capacity page: the tooltip names what the 5 are (e.g. Nghẽn tài nguyên 5)
     put(b, 'nav-count', p, p && (p.tip || (p.by ? Object.entries(p.by).map(([s, n]) => `${s}: ${n} việc`).join(' · ') : '')));
   });
-  $$('#rail .rail-item[data-group]').forEach(b => put(b, 'nav-count rail-count', sum(MENU[+b.dataset.group].entries)));
+  $$('#rail .rail-item[data-group]').forEach(b => {
+    const p = sum(MENU[+b.dataset.group].entries);
+    put(b, 'nav-count rail-count', p, `${p.n} việc mở · ${p.crit ? 'Vượt ngưỡng' : p.hot ? 'Cảnh báo' : 'Theo dõi'}`);
+  });
 }
 
 /* Badges without opening the home page: once after sign-in, then every 5 minutes (server caches 60 s). */
