@@ -96,17 +96,26 @@ function uiSetHashParams(obj) {
   uiReplaceHash(path + (s ? `?${s}` : ''));
 }
 
-/* The theme button states the current theme (it was a bare "sáng/tối" with no state). */
+/* Effective theme ('light' | 'dark') — set on <html> by js/theme-init.js; the only reader of the attribute besides the observers. */
+function uiTheme() { return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'; }
+
+/* The theme button names the saved choice (Theo hệ thống / Sáng / Tối) and what a click does next. */
 function uiThemeToggleState() {
   const b = $('#themeToggle');
   if (!b) return;
-  const dark = document.documentElement.getAttribute('data-theme') !== 'light';
-  b.setAttribute('aria-pressed', String(dark));
-  b.setAttribute('aria-label', dark ? 'Giao diện tối (bấm để chuyển sáng)' : 'Giao diện sáng (bấm để chuyển tối)');
+  const c = icoTheme.choice();
+  const now = c === 'system' ? `Giao diện theo hệ thống (đang ${uiTheme() === 'dark' ? 'tối' : 'sáng'})` : c === 'light' ? 'Giao diện sáng' : 'Giao diện tối';
+  b.setAttribute('aria-label', `${now}. Bấm để đổi sang ${{ system: 'theo hệ thống', light: 'sáng', dark: 'tối' }[icoTheme.next()]}`);
   b.title = b.getAttribute('aria-label');
+  const sheet = $('#moreThemeLabel'); if (sheet) sheet.textContent = `${now.replace('Giao diện', 'Giao diện:')} — bấm để đổi`;
 }
 document.addEventListener('DOMContentLoaded', uiThemeToggleState);
-new MutationObserver(uiThemeToggleState).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+document.addEventListener('ico-theme', uiThemeToggleState);   // the saved choice changed (the effective theme may not have)
+// The effective theme changed (a choice, or the OS while on "system"): charts read their palette from CSS variables, so draw them again.
+new MutationObserver(() => {
+  uiThemeToggleState();
+  if (typeof renderActiveView === 'function' && typeof currentUser !== 'undefined' && currentUser) renderActiveView();
+}).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
 /* Keyboard for a list → detail listbox (one model for every page, MASTER §6): J / K / ↑ ↓ / Home / End move,
    Enter / Space open the current item. `open(key, focus)` renders the detail; `onEnter(key)` (optional) replaces
@@ -471,7 +480,7 @@ function uiNote(text, tone) {
 /* Loading / error states shared by every page (FE-22 / FE-31): one look, announced to screen readers.
    uiError keeps the server message (already written for users) and can offer one retry action. */
 function uiLoading(text = 'Đang tải…') {
-  return `<div class="empty-note ui-loading" role="status" aria-busy="true">${esc(text)}</div>`;
+  return `<div class="ui-loading" role="status" aria-busy="true"><span class="sr-only">${esc(text)}</span><span class="sk" aria-hidden="true"></span><span class="sk" aria-hidden="true"></span><span class="sk" aria-hidden="true"></span></div>`;
 }
 /* An error block: glyph + title + the cause (readable without colour, MASTER §3) + a way on. actions: trusted HTML (buttons /
    links built by the caller); without retry / actions it offers a reload, so an error is never a dead end. */
@@ -559,7 +568,7 @@ function uiChart(el, config) {
     if (!uiChartInit) {
       uiChartInit = true;
       // product font instead of Chart.js' Helvetica default; vi-VN ticks / tooltips (1.234,5)
-      Chart.defaults.font.family = '"Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif';
+      Chart.defaults.font.family = '"Inter Variable", Inter, "Noto Sans", system-ui, sans-serif';
       Chart.defaults.locale = 'vi-VN';
       Chart.register(uiChartTablePlugin, uiSeriesStylePlugin);
     }
@@ -582,7 +591,7 @@ function uiEChart(el, build, onClick) {
       const p = chartPalette(), o = build(p), tip = o.tipText;
       delete o.tipText;
       h.chart.setOption({ aria: { enabled: true }, animation: !matchMedia('(prefers-reduced-motion: reduce)').matches,
-        textStyle: { color: p.text, fontFamily: '"Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif' },
+        textStyle: { color: p.text, fontFamily: '"Inter Variable", Inter, "Noto Sans", system-ui, sans-serif' },
         ...o, ...(tip ? { tooltip: { confine: true, backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--bg-elevated').trim(),
           borderColor: p.divider, textStyle: { color: p.text }, ...o.tooltip, formatter: (x) => esc(tip(x)).replace(/\n/g, '<br>') } } : {}) }, true);
     },
@@ -621,14 +630,23 @@ function applySort(rows, tableKey, valueFn) {
 function bindSortableHeaders(tableId, tableKey, renderFn) {
   $$(`#${tableId} th[data-key]`).forEach(th => {
     th.onclick = (e) => {
-      if (e.target.closest('button')) return;   // ⓘ inside the header explains, it does not sort
+      if (e.target.closest('button:not(.th-sort)')) return;   // ⓘ inside the header explains, it does not sort
       const key = th.dataset.key;
       const current = appState.sort.table[tableKey];
       let dir = 'desc';
       if (current && current.key === key) dir = current.dir === 'desc' ? 'asc' : 'desc';
       appState.sort.table[tableKey] = { key, dir };
       renderFn();
+      highlightSortHeaders(tableId, tableKey);
+      const again = $(`#${tableId} th[data-key="${key}"] .th-sort`);   // the table was rebuilt: keep the keyboard where it was
+      if (again && e.detail === 0) again.focus();
     };
+    if (!th.querySelector('.th-sort')) {   // a real button names the column and takes Enter / Space (ⓘ stays outside it)
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'th-sort';
+      while (th.firstChild && !(th.firstChild.nodeType === 1 && /** @type {Element} */ (th.firstChild).matches('.info-tip, .info-tip-pop'))) b.append(th.firstChild);
+      th.prepend(b);
+    }
   });
 }
 
@@ -636,7 +654,8 @@ function highlightSortHeaders(tableId, tableKey) {
   const s = appState.sort.table[tableKey];
   $$(`#${tableId} th[data-key]`).forEach(th => {
     th.classList.remove('sorted', 'sorted-asc');
-    if (s && th.dataset.key === s.key) th.classList.add(s.dir === 'desc' ? 'sorted' : 'sorted-asc');
+    th.removeAttribute('aria-sort');
+    if (s && th.dataset.key === s.key) { th.classList.add(s.dir === 'desc' ? 'sorted' : 'sorted-asc'); th.setAttribute('aria-sort', s.dir === 'desc' ? 'descending' : 'ascending'); }
   });
 }
 
@@ -677,7 +696,7 @@ function uiVerdict(level, meta, sentence, points, label) {
 
 /* uiKpiStrip: one joined band of KPIs (label, value, small unit, sub, optional bullet + status pill). */
 function uiKpiStrip(items) {
-  return `<div class="kpi-strip" data-n="${items.length}">${items.map(k => `<div class="kpi-cell${k.muted ? ' muted' : ''}">
+  return `<div class="kpi-strip" data-n="${items.length}">${items.map(k => `<div class="kpi-cell${k.muted ? ' muted' : ''}${k.status && /^(warn|bad|crit)$/.test(k.status.cls) ? ` is-${k.status.cls}` : ''}">
       <div class="kpi-l">${esc(k.label)}${k.tip ? uiInfo(k.tip, k.label) : ''}</div>
       <div class="kpi-v">${k.valueHtml !== undefined ? k.valueHtml : esc(k.value)}${k.unit ? `<small>${esc(k.unit)}</small>` : ''}</div>
       ${k.subHtml !== undefined ? `<div class="kpi-s">${k.subHtml}</div>` : k.sub ? `<div class="kpi-s">${esc(k.sub)}</div>` : ''}
@@ -723,10 +742,11 @@ const uiThresholdPlugin = {
   },
 };
 
-/* Scroll the menu (not the page) so the open entry is visible: the last entries sit under the footer on short screens. */
+/* Scroll the menu (not the page) so the open entry is visible: down the column, or across the strip (< 1024 px: centred). */
 function uiRevealInNav(item) {
   const nav = item && item.closest('#mainNav');
   if (!nav) return;
+  if (nav.scrollWidth > nav.clientWidth) { nav.scrollLeft = item.offsetLeft - (nav.clientWidth - item.offsetWidth) / 2; return; }
   const r = item.getBoundingClientRect(), n = nav.getBoundingClientRect();
   if (r.bottom > n.bottom) nav.scrollTop += r.bottom - n.bottom + 8;
   else if (r.top < n.top) nav.scrollTop -= n.top - r.top + 8;
@@ -796,6 +816,173 @@ function uiScrollRegions(root) {
 })();
 
 
+/* ---------- Ô ngày dd/mm/yyyy (infra-ops core/ui/date-input.tsx) ----------
+   Markup stays `<input id="x" data-date value="yyyy-mm-dd" min max required>`; uiDateUpgrade turns the input itself into
+   the hidden carrier (same element, same id / name / listeners): its `.value` is always ISO or "" — every `$('#x').value`
+   and FormData keeps working — and puts a text box (dd/mm/yyyy, also d/m/yyyy, - or . ) + a calendar popover before it.
+   Why not the native date input: it follows the browser locale (mm/dd/yyyy on English systems) and `showPicker()` on a
+   hidden native input cannot be keyboard-driven or positioned. The calendar is a native popover inside the field, so it
+   works inside a modal <dialog> (a body-level popover would be inert there). */
+const UI_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const uiVnDate = (iso) => { const m = UI_DAY.exec(iso || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
+const uiIsoDay = (y, m, d) => { const t = new Date(Date.UTC(y, m, d)); return t.toISOString().slice(0, 10); };
+const uiTodayVn = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+/* "05/12/2026", "5-12-2026", "05122026" → ISO; undefined = not shaped like a date, null = shaped but not a real day. */
+function uiParseVnDate(text) {
+  const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(String(text).trim().replace(/^(\d{2})(\d{2})(\d{4})$/, '$1/$2/$3'));
+  if (!m) return undefined;
+  const [d, mo, y] = [+m[1], +m[2], +m[3]];
+  const t = new Date(Date.UTC(y, mo - 1, d));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d ? uiIsoDay(y, mo - 1, d) : null;
+}
+/* Message for a typed value ('' = fine); `iso` is the parse result. */
+function uiDateProblem(text, iso, min, max, required) {
+  if (!text.trim()) return required ? 'Cần nhập ngày.' : '';
+  if (iso === undefined) return 'Nhập ngày dạng dd/mm/yyyy.';
+  if (iso === null) return 'Ngày này không có trong lịch.';
+  if (min && iso < min) return `Không sớm hơn ${uiVnDate(min)}.`;
+  if (max && iso > max) return `Không muộn hơn ${uiVnDate(max)}.`;
+  return '';
+}
+const UI_CAL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
+/* Fixed-position popover next to its button, measured (offsetWidth / Height) and kept inside the viewport.
+   'above-center': above the button when it fits (ⓘ: the value it explains sits below), else below; 'below-end': under the
+   button, right edges aligned (calendar). */
+function uiAnchorPopover(btn, pop, mode) {
+  const r = btn.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight, gap = mode === 'below-end' ? 4 : 6;
+  const left = mode === 'below-end' ? r.right - w : r.left + r.width / 2 - w / 2;
+  const top = mode === 'above-center' && r.top - gap - h >= 8 ? r.top - gap - h : r.bottom + gap;
+  pop.style.left = `${Math.max(8, Math.min(left, innerWidth - w - 8))}px`;
+  pop.style.top = `${Math.max(8, Math.min(top, innerHeight - h - 8))}px`;
+}
+let uiDateSeq = 0;
+const uiValueDesc = /** @type {{get: () => string, set: (v: string) => void}} */ (/** @type {unknown} */ (Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')));
+
+function uiDateUpgrade(root) {
+  const top = root || document;
+  [...(top.matches?.('input[data-date]') ? [top] : []), ...top.querySelectorAll('input[data-date]')].filter(e => !e.hasAttribute('data-date-on')).forEach(el => {
+    el.setAttribute('data-date-on', '');
+    const n = ++uiDateSeq, popId = `ui-cal-${n}`, errId = `ui-date-err-${n}`;
+    const raw = () => uiValueDesc.get.call(el);
+    const attr = (k) => el.getAttribute(k) || '';
+    const day = (v) => (UI_DAY.test(String(v).slice(0, 10)) ? String(v).slice(0, 10) : '');   // anything else is dropped
+    if (raw() !== day(raw())) uiValueDesc.set.call(el, day(raw()));
+    let sent = raw();                                    // last value the old handlers were told about
+    const labels = el.labels ? [...el.labels] : [];     // hidden inputs have none, so read them first
+    el.type = 'hidden';
+    const txt = document.createElement('input');
+    txt.type = 'text'; txt.className = el.className; txt.placeholder = 'dd/mm/yyyy'; txt.maxLength = 10;
+    txt.inputMode = 'numeric'; txt.autocomplete = 'off';
+    txt.setAttribute('aria-describedby', errId);
+    ['aria-label', 'title'].forEach(k => { if (el.hasAttribute(k)) txt.setAttribute(k, el.getAttribute(k)); });
+    if (el.id) { txt.id = `${el.id}-txt`; labels.forEach(l => { if (l.htmlFor) l.setAttribute('for', txt.id); }); }
+    const err = document.createElement('span');
+    err.className = 'field-error'; err.id = errId; err.hidden = true;
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'date-btn'; btn.setAttribute('popovertarget', popId);
+    btn.setAttribute('aria-label', 'Chọn ngày trên lịch'); btn.innerHTML = UI_CAL_SVG;
+    const pop = document.createElement('div');
+    pop.id = popId; pop.className = 'date-cal'; pop.setAttribute('popover', ''); pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Chọn ngày');
+    const wrap = document.createElement('span');
+    wrap.className = 'date-field'; wrap.append(txt, btn, err, pop);   // the message lives inside: a form grid counts a field's rows
+    el.before(wrap);
+
+    let touched = false;
+    const show = (msg) => {
+      err.hidden = !(touched && msg); err.textContent = msg;
+      if (touched && msg) txt.setAttribute('aria-invalid', 'true'); else txt.removeAttribute('aria-invalid');
+    };
+    /* Read the text, keep the carrier in step, tell the old handlers when it changed. mode 'keep': a value set by code (or
+       the initial one) is shown and judged but never cleared, nothing fired. 'type': typing — an unfinished text is not
+       announced as a clear. Default: fire. */
+    const commit = (mode = 'fire') => {
+      const keep = mode === 'keep';
+      const iso = uiParseVnDate(txt.value);
+      const msg = uiDateProblem(txt.value, iso, attr('min'), attr('max'), el.required);
+      const next = !msg && iso ? iso : '';
+      txt.setCustomValidity(msg);
+      show(msg);
+      if (!keep && next !== raw()) uiValueDesc.set.call(el, next);
+      if (!keep && !(mode === 'type' && !raw()) && raw() !== sent) {
+        sent = raw();
+        el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    };
+    /* disabled / readOnly / required set after render (the carrier keeps the attributes) follow onto the text box + button. */
+    const sync = () => {
+      txt.disabled = el.disabled; txt.readOnly = el.readOnly; txt.required = el.required; btn.disabled = el.disabled || el.readOnly;
+      commit('keep');
+    };
+    new MutationObserver(sync).observe(el, { attributes: true, attributeFilter: ['disabled', 'readonly', 'required', 'min', 'max'] });
+    txt.value = uiVnDate(raw());
+    Object.defineProperty(el, 'value', {      // code that sets `.value` (defaults, clears) moves the text box too
+      configurable: true, get: () => raw(),
+      set: (v) => { uiValueDesc.set.call(el, day(v)); sent = raw(); txt.value = uiVnDate(raw()); commit('keep'); },
+    });
+    txt.addEventListener('input', (e) => { e.stopPropagation(); commit('type'); });
+    txt.addEventListener('change', (e) => { e.stopPropagation(); touched = true; if (raw()) txt.value = uiVnDate(raw()); commit(); });
+    txt.addEventListener('blur', () => { touched = true; commit(); });
+    txt.addEventListener('invalid', () => { touched = true; show(txt.validationMessage); });
+    sync();
+
+    /* Calendar: arrows ±1 / ±7 days, PageUp / PageDown ±1 month, Enter / click picks, Esc closes (native popover). */
+    let focus = '';
+    const pick = (iso) => { uiValueDesc.set.call(el, iso); txt.value = uiVnDate(iso); touched = true; commit(); pop.hidePopover(); };
+    const draw = (keepGo) => {
+      const [y, m] = focus.split('-').map(Number);
+      const min = attr('min'), max = attr('max'), today = uiTodayVn(), cur = raw();
+      const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;      // Monday first
+      const days = Array.from({ length: 42 }, (_, i) => uiIsoDay(y, m - 1, 1 - lead + i));
+      pop.innerHTML = `<div class="date-cal-h"><button type="button" data-go="-1" aria-label="Tháng trước">‹</button>
+        <b aria-live="polite">Tháng ${m}/${y}</b><button type="button" data-go="1" aria-label="Tháng sau">›</button></div>
+        <div class="date-cal-g" role="grid" aria-label="Tháng ${m} năm ${y}"><div role="row">${['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(w => `<span role="columnheader">${w}</span>`).join('')}</div>
+        ${[0, 7, 14, 21, 28, 35].map(r => `<div role="row">${days.slice(r, r + 7).map(d => `<button type="button" role="gridcell" data-d="${d}" tabindex="${d === focus ? 0 : -1}"${d === cur ? ' aria-selected="true"' : ''}${d === today ? ' class="is-today"' : ''}${(min && d < min) || (max && d > max) ? ' disabled' : ''}${+d.slice(5, 7) !== m ? ' data-out' : ''} aria-label="${uiVnDate(d)}">${+d.slice(8)}</button>`).join('')}</div>`).join('')}</div>
+        <div class="date-cal-f"><button type="button" data-today>Hôm nay</button>${el.required ? '' : '<button type="button" data-clear>Xoá</button>'}</div>`;
+      uiAnchorPopover(btn, pop, 'below-end');
+      const cell = /** @type {HTMLButtonElement | null} */ (pop.querySelector(`[data-d="${focus}"]`));
+      if (keepGo) /** @type {HTMLElement} */ (pop.querySelector(`[data-go="${keepGo}"]`)).focus();
+      else if (cell && !cell.disabled) cell.focus(); else /** @type {HTMLElement} */ (pop.querySelector('[data-go="1"]')).focus();
+    };
+    const shift = (d, days, months) => {
+      const [y, m, dd] = d.split('-').map(Number);
+      if (!months) return uiIsoDay(y, m - 1, dd + days);
+      return uiIsoDay(y, m - 1 + months, Math.min(dd, new Date(Date.UTC(y, m + months, 0)).getUTCDate()));
+    };
+    const clampDay = (d) => { const lo = attr('min'), hi = attr('max'); return lo && d < lo ? lo : hi && d > hi ? hi : d; };
+    pop.addEventListener('beforetoggle', (e) => {
+      if (/** @type {ToggleEvent} */ (e).newState !== 'open') return;
+      focus = raw() || uiTodayVn();
+    });
+    pop.addEventListener('toggle', (e) => { if (/** @type {ToggleEvent} */ (e).newState === 'open') draw(); });
+    pop.addEventListener('click', (e) => {
+      const t = /** @type {Element} */ (e.target).closest('button');
+      e.preventDefault();   // the popover sits inside the field's <label>: a click here must not re-aim at the text box
+      if (!t || t.disabled) return;
+      if (t.dataset.d) pick(t.dataset.d);
+      else if (t.dataset.go) { focus = clampDay(shift(focus, 0, +t.dataset.go)); draw(t.dataset.go); }
+      else if ('today' in t.dataset) pick(uiTodayVn());
+      else if ('clear' in t.dataset) pick('');
+    });
+    pop.addEventListener('keydown', (e) => {
+      const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [-7, 0], ArrowDown: [7, 0], PageUp: [0, -1], PageDown: [0, 1] }[e.key];
+      if (!step || !/** @type {Element} */ (e.target).closest('[data-d]')) return;
+      e.preventDefault(); focus = clampDay(shift(focus, step[0], step[1])); draw();
+    });
+  });
+}
+new MutationObserver((list) => list.forEach(r => r.addedNodes.forEach(n => { if (n.nodeType === 1 && (/** @type {Element} */ (n).firstElementChild || /** @type {Element} */ (n).matches('input[data-date]'))) uiDateUpgrade(/** @type {Element} */ (n)); })))
+  .observe(document.documentElement, { childList: true, subtree: true });
+document.addEventListener('DOMContentLoaded', () => uiDateUpgrade(document));
+/* Save handlers call this first: a date typed wrong is '' in the carrier, so without it the form would save a blank.
+   Focuses and reports the first bad box; true = every date box in `root` is fine. */
+function uiDatesValid(root) {
+  for (const t of (root || document).querySelectorAll('input[data-date-on]')) {
+    const box = /** @type {HTMLInputElement | null} */ (t.previousElementSibling?.querySelector('input'));
+    if (box && !box.disabled && !box.checkValidity()) { box.focus(); box.reportValidity(); return false; }
+  }
+  return true;
+}
+
 /* ---------- Contextual help: toggletip ⓘ (MASTER §7 “Trợ giúp ngữ cảnh”) ----------
    A real button next to a metric, column or field; opens on click, tap or Enter / Space, closes on Esc, a click
    outside or scroll (native popover="auto"). Works on touch and keyboard, unlike `title`. `uiInfo(text, label)` for
@@ -825,12 +1012,7 @@ function uiTipUpgrade(root) {
     open = pop;
     const btn = document.querySelector(`[popovertarget="${pop.id}"]`);
     if (!btn) return;
-    const r = btn.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight, gap = 6;
-    const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
-    // Above the ⓘ first: the value it explains (KPI number, column cells) sits below the label.
-    const above = r.top - gap - h >= 8;
-    pop.style.left = `${left}px`;
-    pop.style.top = `${above ? r.top - gap - h : Math.min(r.bottom + gap, window.innerHeight - h - 8)}px`;
+    uiAnchorPopover(btn, pop, 'above-center');
   }, true);
   // Fixed position: a scrolled page would leave the tip behind, so close it.
   window.addEventListener('scroll', () => { if (open) open.hidePopover(); }, { capture: true, passive: true });
@@ -864,6 +1046,7 @@ const uiChartTablePlugin = {
       box.innerHTML = '<summary>Xem bảng</summary><div class="table-scroll table-scroll-flat"><table class="data-table"><caption class="sr-only"></caption><thead></thead><tbody></tbody></table></div>';
       host.insertAdjacentElement('afterend', box);
     }
+    box.dataset.icoAuto = '';          // only a table this plugin fills is removed on destroy (outage.js keeps its own)
     if (!sets.length) { box.hidden = true; return; }
     box.hidden = false;
     const title = (chart.options.plugins && chart.options.plugins.title && chart.options.plugins.title.text) || canvas.getAttribute('aria-label') || 'Dữ liệu biểu đồ';
@@ -886,7 +1069,7 @@ const uiChartTablePlugin = {
   afterDestroy(chart) {
     const host = chart.canvas && chart.canvas.parentElement;
     const box = host && host.nextElementSibling;
-    if (box && box.classList.contains('chart-table')) box.remove();
+    if (box && box.classList.contains('chart-table') && 'icoAuto' in box.dataset) box.remove();
   },
 };
 /* Line series told apart by line style and point shape too, not hue alone (validation 16/11, ui-ux-pro-max

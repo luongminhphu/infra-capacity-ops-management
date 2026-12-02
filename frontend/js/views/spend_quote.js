@@ -357,7 +357,7 @@ function qtTabEval(d) {
   const hint = Object.keys(ev.priceScoreHint).length ? `Gợi ý điểm Giá thành (rẻ nhất 10, mỗi 5% cao hơn trừ 1): ${cols.map(x => `${esc(x.label)} ${esc(qtNum(ev.priceScoreHint[String(x.quotationId)], 1))}`).join(' · ')}` : '';
   return `<form id="qtEval" class="sp-form" novalidate><div class="src-grid">
       <label class="field"><span>Bộ phận đánh giá</span><input name="department" maxlength="64" value="${esc(ev.department || '')}"${ro}></label>
-      <label class="field"><span>Ngày đánh giá</span><input name="date" type="date" value="${esc(ev.date || '')}"${ro}></label>
+      <label class="field"><span>Ngày đánh giá</span><input name="date" data-date value="${esc(ev.date || '')}"${ro}></label>
       <label class="field sp-span2"><span>Loại hình sản phẩm, dịch vụ</span><input name="service" maxlength="255" value="${esc(ev.service || '')}"${ro}></label>
       <label class="field sp-span2"><span>Kết luận</span><input name="conclusion" maxlength="255" value="${esc(conclusion)}"${!ev.conclusion && conclusion ? ' class="qt-sugg" title="Đề xuất theo giá tốt nhất — sửa được"' : ''} placeholder="Đề xuất chọn …"${ro}></label>
       <label class="field"><span>Người thực hiện đánh giá</span><input name="evaluator" maxlength="128" value="${esc(ev.evaluator || '')}"${ro}></label>
@@ -591,8 +591,8 @@ async function qtOpenLines(qid, q) {
         `<option value="${esc(c.layout)}"${c.layout === q.layout.current ? ' selected' : ''}>${esc(qtLayoutText(c))}</option>`).join('')}</select></div>`;
   const body = `<details class="qt-info"${q.statedSubtotal === null ? ' open' : ''}><summary><span>Thông tin báo giá</span>${brief ? `<span class="muted-sub">${esc(brief)}</span>` : ''}</summary>
     <form id="qlForm" class="sp-form" novalidate><div class="src-grid qt-head-grid">
-      ${f('quoteNo', 'Số báo giá', q.quoteNo, ' maxlength="64"')}${f('quoteDate', 'Ngày báo giá', q.quoteDate, ' type="date"')}
-      ${f('validUntil', 'Hiệu lực đến', q.validUntil, ' type="date"')}${f('currency', 'Tiền tệ', q.currency, ' maxlength="3"')}
+      ${f('quoteNo', 'Số báo giá', q.quoteNo, ' maxlength="64"')}${f('quoteDate', 'Ngày báo giá', q.quoteDate, ' data-date')}
+      ${f('validUntil', 'Hiệu lực đến', q.validUntil, ' data-date')}${f('currency', 'Tiền tệ', q.currency, ' maxlength="3"')}
       ${f('fxRate', 'Tỷ giá (nếu ngoại tệ)', q.fxRate, ' inputmode="decimal" class="qt-money"')}${f('vatPct', 'VAT (%)', q.vatPct, ' inputmode="decimal"')}
       ${f('statedSubtotal', 'Trước VAT — NCC ghi', q.statedSubtotal, ' inputmode="decimal" class="qt-money"')}${f('statedDiscount', 'Chiết khấu — NCC ghi', q.statedDiscount, ' inputmode="decimal" class="qt-money"')}
       ${f('statedVat', 'VAT — NCC ghi', q.statedVat, ' inputmode="decimal" class="qt-money"')}${f('statedTotal', 'Tổng — NCC ghi', q.statedTotal, ' inputmode="decimal" class="qt-money"')}
@@ -727,7 +727,7 @@ function qtOpenToCapex(d) {
       <label class="field"><span>Loại chi phí *</span><select name="categoryId">${spOpt('', '— Chọn —', '')}${cats.map(c => spOpt(c.id, c.name, '')).join('')}</select></label>
       <label class="field"><span>Hạng mục</span><select name="mode">${spOpt('total', `1 hạng mục tổng (${sel ? spMoney(sel.subtotalVnd) : ''})`, 'total')}${spOpt('lines', `Mỗi dòng báo giá một hạng mục (${sel ? sel.itemCount : 0} dòng)`, '')}</select></label>
       <label class="field"><span>Bảo hành / license (năm)</span><input name="coverageYears" type="number" min="0" max="10" value="0"></label>
-      <label class="field"><span>Bắt đầu bảo hành</span><input name="startDate" type="date"></label>
+      <label class="field"><span>Bắt đầu bảo hành</span><input name="startDate" data-date></label>
     </div></form><p class="muted-sub">NCC: <b>${esc(sel ? sel.vendorLabel : '')}</b>, VAT theo báo giá. Có số năm bảo hành thì Capex tự sinh Opex gia hạn dự kiến.</p>`;
   uiPanelDialog('Tạo dự án Capex từ báo giá được chọn', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="qcSave">Tạo Capex</button>`);

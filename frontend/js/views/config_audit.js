@@ -93,11 +93,12 @@ function cfgException(code) {
   const body = `<p>${esc(f.label)} — <b>${esc(f.entity)}</b> <span class="muted-sub mono">${esc(f.code)}</span></p>
     <div class="form-grid-aligned"><label class="field"><span>Áp dụng cho</span><select id="cfgExcScope"><option value="${esc(f.scope)}">${esc(CFG_SCOPE[f.scope])} ${esc(f.entity)}</option>
       ${f.scope !== 'cluster' && f.cluster ? `<option value="cluster">Cả cluster ${esc(f.cluster)}</option>` : ''}</select></label>
-      <label class="field"><span>Đến ngày</span><input type="date" id="cfgExcUntil" value="${d.toISOString().slice(0, 10)}"></label></div>
+      <label class="field"><span>Đến ngày</span><input data-date id="cfgExcUntil" value="${d.toISOString().slice(0, 10)}"></label></div>
     <label class="field"><span>Lý do</span><input id="cfgExcReason" maxlength="500" placeholder="VD: vendor cần SSH để hỗ trợ, ticket #…"></label>`;
   uiPanelDialog('Chấp nhận lệch có hạn', body, '<button class="btn btn-primary btn-sm" type="button" data-cfg-save-exc>Lưu ngoại lệ</button>');
   $('#spDialogBody').onclick = async (e) => {
     if (!e.target.closest('[data-cfg-save-exc]')) return;
+    if (!uiDatesValid($('#spDialogBody'))) return;
     const scope = $('#cfgExcScope').value;
     try {
       cfgState.data = await apiRequest('/baseline/exceptions', { method: 'POST', body: JSON.stringify({

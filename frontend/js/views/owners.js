@@ -395,7 +395,7 @@ async function osMailDialog() {
     ${l.scope ? `<p class="insight-box">${esc(l.scope)}</p>` : ''}
     <div class="form-grid-aligned dc-form">
       <label class="field"><span>Kỳ rà soát</span><input id="osmPeriod" value="${esc(l.period)}" maxlength="16"></label>
-      <label class="field"><span>Hạn phản hồi</span><input id="osmDue" type="date" value="${esc(l.due)}"></label>
+      <label class="field"><span>Hạn phản hồi</span><input id="osmDue" data-date value="${esc(l.due)}"></label>
     </div>
     <p class="muted-sub">Danh sách VM của owner nằm trong file Excel đính kèm, không đưa vào nội dung email.</p>
     <div class="sp-h">Owner nhận email (${fmtInt(l.owners.length)})</div>
@@ -888,7 +888,7 @@ function rvDetailHtml(d) {
       <tbody>${unowned || uiEmptyRow(4, 'Mọi VM đều có owner.')}</tbody></table></div>`;
 }
 
-const rvDateIso = (days) => { const t = new Date(Date.now() + days * 864e5); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+const rvDateIso = (days) => new Date(Date.now() + days * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
 
 /* Batched parent: its batches (child campaigns) with their own send state, then the form that creates the next batch. */
 function rvParentHtml(d) {
@@ -928,7 +928,7 @@ function rvBatchBoxHtml() {
   return `<div class="sp-h">Tạo đợt</div>
     <div class="form-grid-aligned dc-form">
       <label class="field"><span>Lọc theo owner</span><select id="rvbOwner"><option value="">Tất cả owner</option>${owners.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}</select></label>
-      <label class="field"><span>Hạn của đợt</span><input id="rvbDue" type="date" min="${rvDateIso(RV_MIN_BATCH_DAYS)}" max="${rvDateIso(120)}" value="${rvDateIso(RV_DEFAULT_BATCH_DAYS)}"></label>
+      <label class="field"><span>Hạn của đợt</span><input id="rvbDue" data-date min="${rvDateIso(RV_MIN_BATCH_DAYS)}" max="${rvDateIso(120)}" value="${rvDateIso(RV_DEFAULT_BATCH_DAYS)}"></label>
     </div>
     <div class="table-scroll rv-pick" role="region" tabindex="0" aria-label="Hệ thống chọn vào đợt"><table class="data-table">
       <thead><tr><th class="dc-pick"><input type="checkbox" id="rvbAll" aria-label="Chọn tất cả đang hiện"></th><th>Hệ thống</th><th>Owner</th><th class="num">VM</th><th>Đợt</th></tr></thead>
@@ -1007,6 +1007,7 @@ function rvBind() {
 const rvErr = (msg, title) => uiError(msg, null, ' ', title);   // ' ' = no "reload page" button: the form stays usable
 
 async function rvCreateBatch(btn) {
+  if (!uiDatesValid(btn.closest('dialog, form, section, .panel'))) return;
   const ids = [...rvState.pick], due = $('#rvbDue').value, box = $('#rvbErr');
   box.innerHTML = '';
   if (!ids.length) { box.innerHTML = rvErr('Chọn ít nhất một hệ thống cho đợt.', 'Chưa chọn hệ thống'); return; }

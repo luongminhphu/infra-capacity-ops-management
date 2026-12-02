@@ -82,12 +82,12 @@ async function renderEntityView() {
   document.title = `${d.name} — Infra Capacity Ops Management`;
   const body = { host: entityHostHtml, vm: entityVmHtml, server: entityServerHtml, datastore: entityDatastoreHtml, ci: entityCiHtml }[p.type](d)
     + (p.type === 'vm' ? epVmHtml(d.ci && d.ci.sophos, d.name) + zbxVmHtml(d.zabbix) : '');
-  // Where am I: the card has no menu entry of its own — show the path back and mark Kiểm kê in the sidebar.
+  // Where am I: the card has no menu entry of its own — show the path back and mark Kiểm kê in the menu.
   const typeLabel = { host: 'Host', vm: 'VM', server: 'Máy chủ vật lý', datastore: 'Datastore', ci: 'Đối tượng' }[p.type] || 'Đối tượng';
   mount.innerHTML = `<nav class="en-crumbs" aria-label="Vị trí"><button class="btn btn-ghost btn-sm" type="button" data-en-back aria-label="Quay lại"><i data-lucide="arrow-left"></i><span class="en-back-t">Quay lại</span></button>
       <span><a href="${esc(from.href)}">${esc(from.label)}</a> › ${esc(typeLabel)}</span></nav>` + enVerdict(d) + body
       + enCiHtml(d.ci, { host: 'hosted_on:in', datastore: 'stored_on:in' }[p.type], enOutageTarget(p, d));   // the card already lists these VMs in a table
-  document.querySelectorAll('#mainNav .nav-item').forEach(b => { if (b.dataset.entry === from.entry) { b.setAttribute('aria-current', 'page'); b.classList.add('active'); } });
+  navMarkEntry(from.entry);
   const back = mount.querySelector('[data-en-back]');
   if (back) back.onclick = () => { if (history.length > 1) history.back(); else location.hash = from.href; };
   refreshIcons();
@@ -108,7 +108,7 @@ async function enFullCard(ci) {
   try { return { p: q, d: await apiRequest(entityUrl(q)) }; } catch (err) { return null; }
 }
 
-/* L10: the page the user came from names the card's breadcrumb and lights its sidebar entry. */
+/* L10: the page the user came from names the card's breadcrumb and lights its menu entry. */
 let enFrom = null;
 window.addEventListener('hashchange', (e) => {
   const old = `#${(e.oldURL || '').split('#')[1] || ''}`;

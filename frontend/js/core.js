@@ -670,11 +670,9 @@ function bindGlobalInteractions() {
   $('#filterHost').addEventListener('change', e => { appState.filters.host = e.target.value; refreshAll(); });
 
   $('#themeToggle').addEventListener('click', () => {
-    const html = document.documentElement;
-    const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-    html.setAttribute('data-theme', next);
+    const next = icoTheme.next();
+    icoTheme.set(next);
     uiSetPref('theme', next);
-    renderActiveView(); // charts read their palette from CSS variables
   });
 
   $('#complianceSearch').addEventListener('input', e => { appState.compliance.search = e.target.value; renderComplianceTable(); renderComplianceKpis(); });

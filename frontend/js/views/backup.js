@@ -493,12 +493,9 @@ async function bkOffLoad() {
   if (el) { el.innerHTML = bkOffHtml(); refreshIcons(); }
 }
 
-/* The date control shows the browser's locale (mm/dd/yyyy on an English browser): the helper always states it as dd/mm/yyyy. */
-const bkOffStartHelp = (iso) => iso ? `Chuyển từ ${esc(iso.split('-').reverse().join('/'))}.` : 'Trống = hôm nay.';
-
 function bkOffForm(d) {
   const o = bkState().off;
-  const today = new Date(), iso = (x) => new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const today = uiTodayVn(), maxStart = new Date(Date.parse(`${today}T00:00:00Z`) + 365 * 864e5).toISOString().slice(0, 10);
   const polOpts = (d ? d.policies : []).map(p => ({ value: p.key, label: p.noCatalog ? `${p.name} (chưa có dữ liệu catalog)` : p.name, count: p.logicTB }));
   const poolOpts = (d ? d.pools : []).map(p => ({ value: `${p.nbuKey}|${p.name}`, label: p.name, count: p.asIs.logicTB }));
   const num = (id, label, val, attrs, help) => `<label class="field" for="${id}"><span>${label}</span><input id="${id}" type="number" inputmode="decimal" step="any" value="${esc(val)}" ${attrs}>
@@ -508,7 +505,7 @@ function bkOffForm(d) {
     <div class="field"><span id="bkOffPoolLbl">Disk pool chuyển đi</span>${uiMultiSelect('bkOffPool', 'Disk pool', poolOpts, o.pools, false, 'Tự động theo policy')}<span class="muted-sub field-help">Chỉ trừ dữ liệu ở pool được chọn.</span></div>
     ${num('bkOffNas', 'Dung lượng NAS dự kiến (TB)', o.nasTB, 'min="0" placeholder="Không nhập"', 'Để trống thì chỉ tính NAS cần.')}
     ${num('bkOffRatio', 'Tỷ lệ dedup NAS (x:1)', o.ratio, 'min="1" max="20"', '1 = NAS không dedup / nén.')}
-    <label class="field" for="bkOffStart"><span>Ngày bắt đầu chuyển</span><input id="bkOffStart" type="date" value="${esc(o.start)}" min="${iso(today)}" max="${iso(new Date(today.getTime() + 365 * 864e5))}"><span class="muted-sub field-help" id="bkOffStartHelp">${bkOffStartHelp(o.start)}</span></label>
+    <label class="field" for="bkOffStart"><span>Ngày bắt đầu chuyển</span><input id="bkOffStart" data-date value="${esc(o.start)}" min="${today}" max="${maxStart}"><span class="muted-sub field-help">Trống = hôm nay.</span></label>
     ${num('bkOffGrowth', 'Tăng trưởng dữ liệu (%/năm)', o.growth, 'min="-50" max="200" placeholder="Theo xu hướng"', 'Để trống thì theo xu hướng của kho.')}
   </div>
   <div class="panel-toolbar"><button class="btn btn-primary btn-sm" type="button" data-bk-off-run><i data-lucide="calculator"></i>Tính</button>
@@ -746,7 +743,6 @@ function bindBackupBody() {
       return;
     }
     const k = t.dataset.bkFilter;
-    if (t.id === 'bkOffStart') { const h = $('#bkOffStartHelp'); if (h) h.innerHTML = bkOffStartHelp(t.value); return; }
     if (k === 'covVc') { st.covFilter.vc = t.value; st.covFilter.cl = 'all'; renderBackupBody(); return; }
     if (k === 'covCl') { st.covFilter.cl = t.value; renderBackupBody(); return; }
     if (k === 'clientStatus') { st.clientFilter.status = e.target.value; renderBackupBody(); }

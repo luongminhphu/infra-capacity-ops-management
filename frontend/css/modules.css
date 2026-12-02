@@ -686,7 +686,7 @@ details.sp-more>summary::-webkit-details-marker{display:none;}
 .info-tip svg{width:var(--icon-sm);height:var(--icon-sm);}
 .info-tip:hover,.info-tip:focus-visible{color:var(--text-brand);background:var(--bg-elevated);}
 .info-tip:focus-visible{outline:2px solid var(--focus-ring);outline-offset:1px;}
-.info-tip-pop{position:fixed;inset:auto;margin:0;max-width:min(320px,calc(100vw - 16px));padding:var(--space-2) var(--space-3);border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:var(--bg-surface-2);color:var(--text-primary);box-shadow:var(--z400);font-size:var(--fs-caption);line-height:var(--lh-caption);font-weight:var(--fw-regular);text-align:left;text-transform:none;letter-spacing:normal;white-space:normal;overflow-wrap:anywhere;}
+.info-tip-pop{max-width:min(320px,calc(100vw - 16px));padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);background:var(--bg-surface-2);font-size:var(--fs-caption);line-height:var(--lh-caption);font-weight:var(--fw-regular);text-align:left;text-transform:none;letter-spacing:normal;white-space:normal;overflow-wrap:anywhere;}
 th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 /* Backup → Client & RPO → Điểm khôi phục & giả định (backup_restore.js) */
 .bk-rp-dialog{width:min(1180px,96vw);}
@@ -787,7 +787,7 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 .en-crumbs{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-3);font-size:var(--fs-body-sm);color:var(--text-secondary);}
 .en-crumbs a{color:var(--text-brand);}
 .link-plain{background:none;border:0;padding:0;cursor:pointer;color:inherit;font:inherit;}
-/* Home domain strip: one chip per menu entry (count = sidebar badge), modules open on demand. */
+/* Home domain strip: one chip per menu entry (count = menu badge), modules open on demand. */
 .hm-grp summary.hm-grp-h{display:inline-flex;align-items:center;gap:6px;min-height:var(--control-h-sm);padding:0 var(--space-2);cursor:pointer;
   border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-primary);font-size:var(--fs-body-sm);}
 .hm-grp summary.hm-grp-h .hm-lv{grid-row:auto;margin:0;}
@@ -1108,13 +1108,6 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .rv-pick{max-height:18rem;overflow-y:auto;}
 .rv-pick tr.is-used td{color:var(--text-secondary);}
 .rv-pick .dc-pick{width:36px;padding-right:0;}
-
-/* Sidebar brand: company logo | divider | name (same layout as firewall-api-mgmt); 240 px sidebar → logo ≤ 80 px, name 12 px on one line */
-.sidebar-brand:has(.brand-logo:not([hidden])){gap:var(--space-2);}
-.sidebar-brand .brand-logo{height:28px;width:auto;max-width:80px;object-fit:contain;flex:0 1 auto;min-width:0;}
-.sidebar-brand .brand-divider{width:1px;height:24px;background:var(--border-strong);flex:0 0 auto;}
-.sidebar-brand .brand-logo[hidden],.sidebar-brand .brand-divider[hidden],.sidebar-brand .brand-mark[hidden]{display:none;}
-.sidebar-brand:has(.brand-logo:not([hidden])) .brand-name{font-size:var(--fs-caption);line-height:var(--lh-caption);}
 
 /* Kế hoạch năm sau → Hồ sơ mua sắm */
 .bp-views{margin:var(--space-3) 0;}

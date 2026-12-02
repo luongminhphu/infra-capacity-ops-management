@@ -26,7 +26,7 @@ MAX_ACKS = 500
 
 def _clean_prefs(data: Dict[str, Any]) -> Dict[str, Any]:
     out: Dict[str, Any] = {}
-    if data.get("theme") in ("dark", "light"):
+    if data.get("theme") in ("dark", "light", "system"):
         out["theme"] = data["theme"]
     f = data.get("inboxFilter")
     if isinstance(f, dict):

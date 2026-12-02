@@ -135,7 +135,7 @@ function solRenderDetail() {
       <form id="solHead" class="settings-form sol-head" novalidate>
         ${f('title', 'Tên báo giá', q.title, ' maxlength="200" required')}${f('vendor', 'Hãng', q.vendor, ' maxlength="60"')}
         ${f('distributor', 'Nhà phân phối', q.distributor, ' maxlength="120"')}${f('quoteNo', 'Số báo giá', q.quoteNo, ' maxlength="64"')}
-        ${f('quoteDate', 'Ngày báo giá', q.quoteDate, ' type="date"')}${f('validUntil', 'Hiệu lực đến', q.validUntil, ' type="date"')}
+        ${f('quoteDate', 'Ngày báo giá', q.quoteDate, ' data-date')}${f('validUntil', 'Hiệu lực đến', q.validUntil, ' data-date')}
         <label class="field sp-span2"><span>Điều khoản</span><input name="note" value="${esc(q.note || '')}" maxlength="1000" placeholder="Giao hàng, thanh toán, bảo hành…"${ro}></label>
       </form>
     </section>
@@ -210,7 +210,7 @@ function solBindDetail() {
   };
   const save = () => apiRequest(`/solution/quotes/${q.id}`, { method: 'PUT', body: JSON.stringify(solCollect()) });
   const act = async (btn, fn, done) => {
-    if (!valid()) return;
+    if (!valid() || !uiDatesValid($('#solMount'))) return;
     btn.disabled = true;
     try { solState.open = await fn(); solState.dirty = false; renderSolQuotesView(); solStatus(done); }
     catch (err) { solStatus(err.message, 'error'); btn.disabled = false; }

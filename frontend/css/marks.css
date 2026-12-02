@@ -12,7 +12,7 @@
 .kpi-strip-wrap{margin-bottom:var(--space-4);}
 .kpi-strip{margin-bottom:var(--space-4);}
 .kpi-strip-wrap>.kpi-strip,.kpi-grid>.kpi-strip,.hm-detail .kpi-strip:last-child{margin-bottom:0;}
-.kpi-strip{display:grid;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-surface);overflow:hidden;}
+.kpi-strip{display:grid;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-surface);box-shadow:var(--shadow-card);overflow:hidden;}
 .kpi-cell{display:grid;gap:6px;align-content:start;padding:var(--space-4);border-right:1px solid var(--border);min-width:0;}
 .kpi-cell:last-child{border-right:0;}
 .kpi-cell.muted{background:transparent;}
@@ -63,7 +63,7 @@
 }
 
 /* MASTER.md §4: no ALL-CAPS 10 px labels (status pills keep their uppercase words); min 12 px. */
-.brand-sub,.data-table th,.side-card h2,.side-card h4,.side-card h3,.compare-col h5,.rec-card-web .rec-label,.sz-section-title,.lic-dist-label,.lic-kv td.lic-sep,.lic-h4,.lic-scope-label,.ct-who{text-transform:none;letter-spacing:0;font-size:var(--fs-caption);line-height:var(--lh-caption);}
+.data-table th,.side-card h2,.side-card h4,.side-card h3,.compare-col h5,.rec-card-web .rec-label,.sz-section-title,.lic-dist-label,.lic-kv td.lic-sep,.lic-h4,.lic-scope-label,.ct-who{text-transform:none;letter-spacing:0;font-size:var(--fs-caption);line-height:var(--lh-caption);}
 .data-table th{color:var(--text-secondary);font-weight:var(--fw-semibold);}
 /* tone-* on a card colors its border only; text stays ink */
 .rec-card-web.tone-ok,.rec-card-web.tone-opportunity,.rec-card-web.prio-cao,.rec-card-web.prio-tb{color:var(--text-primary);}
@@ -90,7 +90,7 @@ details.sp-more>summary .n{min-width:18px;height:18px;padding:0 5px;border-radiu
 .dropzone:focus-within{outline:2px solid var(--focus-ring);outline-offset:2px;}
 /* Disabled buttons: readable label (was 50 % opacity → white on half-transparent blue) */
 .btn:disabled,.btn-primary:disabled{opacity:1;background:var(--bg-elevated);color:var(--text-tertiary);box-shadow:none;}
-/* Be Vietnam Pro is wider than Inter: give data cells room so numbers never overlap */
+/* Give data cells room so numbers never overlap */
 .sm-grid{grid-template-columns:repeat(auto-fill,minmax(270px,1fr));}
 .sm-row{grid-template-columns:40px minmax(0,1fr) 62px;}
 code,.code,.ref-code,td.code-cell{font-family:var(--font-mono);font-size:max(12px,.92em);}   /* never under 12 px (MASTER §4) */
@@ -221,7 +221,7 @@ p.muted-sub,div.muted-sub{white-space:normal;}
   .hm-split.hm-open .hm-d-actions{order:99;position:sticky;bottom:0;z-index:1;margin-top:auto;background:var(--bg-app);border-top:1px solid var(--border-subtle);
     padding:var(--space-2) 0 calc(var(--space-2) + env(safe-area-inset-bottom));}
 }
-/* Sidebar count: neutral number with the worst level as a small glyph. */
+/* Menu count: neutral number with the worst level as a small glyph. */
 .nav-count{display:inline-flex;align-items:center;gap:2px;min-width:0;padding:0 4px;margin-left:auto;}
 .nav-count .hm-lv{width:10px;height:10px;margin:0;grid-row:auto;}
 .nav-count .hm-lv::before{width:10px;height:10px;margin:0;}
@@ -253,7 +253,7 @@ p.muted-sub,div.muted-sub{white-space:normal;}
 
 /* Verdict band in two columns (critique 25/11/2026): from 1360 px the evidence and the next step sit right of the sentence
    instead of under it — the band used to stop at 44ch and leave up to 940 px empty. Below, one column as before.
-   .verdict-inbox = the next step: the open inbox items of this menu entry (= its sidebar badge). */
+   .verdict-inbox = the next step: the open inbox items of this menu entry (= its menu badge). */
 .verdict-aside:empty{display:none;}
 .verdict-meta>.btn{margin-left:auto;}
 .verdict-inbox{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-3);margin-top:var(--space-3);color:var(--text-secondary);font-size:var(--fs-caption);}

@@ -49,7 +49,7 @@ async function payRender(code) {
       p.status === 'paid' && spCan('admin') ? btn(`data-pay-unpay="${esc(p.id)}"`, 'Huỷ ghi nhận') : '',
     ].join('');
     const paidForm = payState.editing === `paid:${p.id}` ? `<div class="sp-inline pay-paid-form">
-        <label class="field"><span>Ngày thanh toán</span><input type="date" id="payPaidAt" value="${esc(spState.meta.today)}"></label>
+        <label class="field"><span>Ngày thanh toán</span><input data-date id="payPaidAt" value="${esc(spState.meta.today)}"></label>
         <label class="field"><span>Số tiền đã trả (đ)</span><input type="number" id="payPaidAmount" min="0" step="1" value="${esc(p.amount)}"></label>
         <label class="field"><span>Số chứng từ / UNC</span><input type="text" id="payRef" maxlength="64"></label>
         <button class="btn btn-primary btn-sm" type="button" data-pay-paid-save="${esc(p.id)}">Lưu</button></div>` : '';
@@ -77,7 +77,7 @@ async function payRender(code) {
         <label class="field sp-span2"><span>Nội dung đợt *</span><input type="text" id="payTitle" maxlength="255" value="${esc(editP ? editP.title : '')}" placeholder="Vd: Tạm ứng 30% khi ký hợp đồng"></label>
         <label class="field"><span>% giá trị hợp đồng</span><input type="number" id="payPct" min="0" max="100" step="0.01" value="${esc(editP && editP.percent !== null ? editP.percent : '')}"></label>
         <label class="field"><span>Hoặc số tiền (đ, sau VAT)</span><input type="number" id="payAmount" min="0" step="1" value="${esc(editP ? editP.amount : '')}" placeholder="Tự tính theo %"></label>
-        <label class="field"><span>Hạn thanh toán</span><input type="date" id="payDue" value="${esc(editP && editP.dueDate ? editP.dueDate : '')}"></label>
+        <label class="field"><span>Hạn thanh toán</span><input data-date id="payDue" value="${esc(editP && editP.dueDate ? editP.dueDate : '')}"></label>
         <label class="field"><span>Điều kiện</span><input type="text" id="payCond" maxlength="500" value="${esc(editP ? editP.condition || '' : '')}" placeholder="Vd: sau khi nghiệm thu"></label>
         <label class="field sp-span2"><span>Ghi chú</span><input type="text" id="payNote" maxlength="2000" value="${esc(editP ? editP.note || '' : '')}"></label>
       </div>
@@ -112,6 +112,7 @@ function payBind(code) {
     if (t('#payNew')) { payState.editing = 'new'; return payRender(code); }
     if (t('#payCancel')) { payState.editing = null; return payRender(code); }
     if ((b = t('#paySave'))) {
+      if (!uiDatesValid(mount)) return;
       const body = { title: $('#payTitle').value, percent: $('#payPct').value === '' ? null : Number($('#payPct').value),
         amount: $('#payAmount').value === '' ? null : Number($('#payAmount').value), dueDate: $('#payDue').value || null,
         condition: $('#payCond').value, note: $('#payNote').value };
@@ -129,6 +130,7 @@ function payBind(code) {
     if ((b = t('[data-pay-unpay]')) && await uiConfirm('Huỷ ghi nhận thanh toán của đợt này?')) return run(() => apiRequest(`${base}/${encodeURIComponent(b.dataset.payUnpay)}/unpay`, { method: 'POST' }));
     if ((b = t('[data-pay-paid]'))) { payState.editing = `paid:${b.dataset.payPaid}`; payState.open.add(Number(b.dataset.payPaid)); return payRender(code); }
     if ((b = t('[data-pay-paid-save]'))) {
+      if (!uiDatesValid(mount)) return;
       return run(async () => {
         await apiRequest(`${base}/${encodeURIComponent(b.dataset.payPaidSave)}/paid`, { method: 'POST', body: JSON.stringify({
           paidAt: $('#payPaidAt').value, paidAmount: $('#payPaidAmount').value === '' ? null : Number($('#payPaidAmount').value), paymentRef: $('#payRef').value }) });

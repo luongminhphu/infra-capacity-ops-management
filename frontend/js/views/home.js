@@ -167,7 +167,7 @@ function homeVerdict(d) {
 }
 
 /* Domain filter as one compact strip: only the modules with open work, grouped by menu entry (the group count is the
-   sidebar badge), and the quiet ones folded into one "N miền không có việc" line. Replaces the 17-tile wall above the inbox. */
+   menu badge), and the quiet ones folded into one "N miền không có việc" line. Replaces the 17-tile wall above the inbox. */
 function homeDomainStrip(d) {
   const per = homeCounts(d.items).per, entryOf = {}, groups = new Map(), safe = [];
   d.items.filter(i => !i.ack).forEach(i => { if (!entryOf[i.source]) entryOf[i.source] = homeEntryOf(i); });
@@ -367,7 +367,7 @@ function homeUndoToast(keys, text) {
   homeToastTimer = setTimeout(() => { t.hidden = true; }, 8000);
 }
 
-/* The one count of open items, shared by the sidebar badges, the "Cần xử lý" tab and the domain strip: per menu
+/* The one count of open items, shared by the menu badges, the "Cần xử lý" tab and the domain strip: per menu
    entry (by the item's page, else its source's page) and in total ('home'). Worst level drives the badge tone. */
 function homeEntryOf(i) {
   const route = typeof PAGE_ROUTE !== 'undefined' ? PAGE_ROUTE[i.page] || PAGE_ROUTE[HOME_SOURCE_PAGE[i.source]] : null;
@@ -383,7 +383,7 @@ function homeCounts(items) {
   return { total: open.length, per };
 }
 
-/* Under a page verdict: the open inbox items of this page's menu entry (= its sidebar badge), by source.
+/* Under a page verdict: the open inbox items of this page's menu entry (= its menu badge), by source.
    `onItems(items)` runs first, so a page can let those items raise its own verdict. */
 function homeVerdictInbox(box, onItems, source) {   // the line under a page verdict: open items of this menu entry (or one source)
   if (!box) return;
@@ -394,7 +394,7 @@ function homeVerdictInbox(box, onItems, source) {   // the line under a page ver
     const v = box.matches('.verdict') ? box : box.querySelector('.verdict');
     if (!items.length || !v || v.querySelector('.verdict-inbox')) return;
     // The next step, last in the band's aside (critique 25/11/2026: it was a link at the end of a sentence). Same number as
-    // the sidebar badge; a grouped row of N objects says so, so "2 việc" next to "4 alarm" adds up.
+    // the menu badge; a grouped row of N objects says so, so "2 việc" next to "4 alarm" adds up.
     const obj = items.reduce((n, i) => n + (i.objects || 1), 0), fresh = items.filter(i => i.fresh).length;
     (v.querySelector('.verdict-aside') || v).insertAdjacentHTML('beforeend', `<p class="verdict-inbox"><a class="btn btn-ghost btn-sm" href="#/home${source ? `?source=${encodeURIComponent(source)}` : ''}">Xử lý ${
       esc(fmtInt(items.length))} việc mở trong Inbox<i data-lucide="arrow-right"></i></a><span>${obj > items.length ? `${esc(fmtInt(obj))} đối tượng gộp trong ${esc(fmtInt(items.length))} việc · ` : ''}${
@@ -413,17 +413,38 @@ function homeNavBadges(d) {
   const inc = d.incidents;
   // its own unit: incidents nobody picked up (a queue of its own), not the inbox items again
   if (inc && inc.count) per.incidents = { n: inc.count, hot: ['crit', 'bad'].includes(inc.worst), crit: inc.worst === 'crit', unit: 'sự cố', tip: `${inc.count} sự cố chưa ai nhận` };
+  homeBadgePer = per;
+  homeApplyBadges();
+}
+
+/* Counts on the open group's sub-menu entries and, summed, on every rail group (icon badge). */
+let homeBadgePer = null;
+function homeApplyBadges() {
+  const per = homeBadgePer;
+  if (!per || typeof MENU === 'undefined') return;
+  const sum = (entries) => entries.reduce((a, en) => {
+    const p = per[en.key];
+    return p && !p.unit ? { n: a.n + p.n, hot: a.hot || p.hot, crit: a.crit || !!p.crit, unit: '' } : a;   // incidents are their own queue, not "việc"
+  }, { n: 0, hot: false, crit: false, unit: '' });
+  // the count is part of the link's name, read as a phrase ("14 việc, có cảnh báo"), not a bare number;
+  // neutral count + a small glyph of the worst level: a red badge on every entry stopped meaning anything
+  const put = (el, cls, p, tip) => {
+    let c = el.querySelector('.nav-count');
+    if (!p || !p.n) { if (c) c.remove(); return; }
+    if (!c) { c = document.createElement('span'); el.appendChild(c); }
+    c.className = cls;
+    const lv = p.crit ? 'crit' : p.hot ? 'bad' : '';   // the rail badge is too narrow for the glyph: title + sr-only text carry the level
+    c.innerHTML = `<span class="sr-only">: </span>${lv && !cls.includes('rail') ? `<span class="hm-lv lv-${lv}" aria-hidden="true"></span>` : ''}${p.n > 99 ? '99+' : String(p.n)}<span class="sr-only"> ${p.unit || 'việc'}${p.crit ? ', có mức vượt ngưỡng' : p.hot ? ', có cảnh báo' : ''}</span>`;
+    c.title = tip || '';
+  };
   $$('#mainNav .nav-item').forEach(b => {
-    let c = b.querySelector('.nav-count');
     const p = per[b.dataset.entry];
-    if (!p) { if (c) c.remove(); return; }
-    if (!c) { c = document.createElement('span'); c.className = 'nav-count'; b.appendChild(c); }
-    // the count is part of the button's name, read as a phrase ("14 việc, có cảnh báo"), not a bare number
-    // neutral count + a small glyph of the worst level: a red badge on every entry stopped meaning anything
-    const lv = p.crit ? 'crit' : p.hot ? 'bad' : '';
-    c.innerHTML = `<span class="sr-only">: </span>${lv ? `<span class="hm-lv lv-${lv}" aria-hidden="true"></span>` : ''}${p.n > 99 ? '99+' : String(p.n)}<span class="sr-only"> ${p.unit || 'việc'}${p.crit ? ', có mức vượt ngưỡng' : p.hot ? ', có cảnh báo' : ''}</span>`;
     // "Capacity 5" next to an all-safe Capacity page: the tooltip names what the 5 are (e.g. Nghẽn tài nguyên 5)
-    c.title = p.tip || (p.by ? Object.entries(p.by).map(([s, n]) => `${s}: ${n} việc`).join(' · ') : '');
+    put(b, 'nav-count', p, p && (p.tip || (p.by ? Object.entries(p.by).map(([s, n]) => `${s}: ${n} việc`).join(' · ') : '')));
+  });
+  $$('#rail .rail-item[data-group]').forEach(b => {
+    const p = sum(MENU[+b.dataset.group].entries);
+    put(b, 'nav-count rail-count', p, `${p.n} việc mở · ${p.crit ? 'Vượt ngưỡng' : p.hot ? 'Cảnh báo' : 'Theo dõi'}`);
   });
 }
 

@@ -1,3 +1,5 @@
+> **Đã thay bởi đợt infra-ops 02/12/2026** (`design-system/ico/MASTER.md`: nền sáng, Inter, icon rail + menu con, theme theo hệ điều hành). Tài liệu dưới đây giữ làm lịch sử.
+
 # Làm mới giao diện ICO — Giai đoạn 1: rà soát và 3 hướng thiết kế
 
 > Trạng thái: **đã chọn hướng C (16/11/2026), đã triển khai; vòng 2 kiểm chứng xong.** Tài liệu dưới đây giữ làm bối cảnh.

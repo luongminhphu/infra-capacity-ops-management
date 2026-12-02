@@ -1,0 +1,8 @@
+## AFTER dark (1440,1280,1024,390)
+simulate/sizing @1280        cuộn ngang=1288 lệch hàng=0 bị cắt=0 quá dài=0
+TỔNG {"hscroll":1,"rowsOff":0,"clipped":0,"wrapped":0} 
+## AFTER light (1440,1280,1024,390)
+simulate/sizing @1280        cuộn ngang=1288 lệch hàng=0 bị cắt=0 quá dài=0
+TỔNG {"hscroll":1,"rowsOff":0,"clipped":0,"wrapped":0} 
+
+## FIX after audit: pages.css:119 .sz-profile-grid mins 140/90 -> 120/72; re-audit simulate/sizing + sizing @1280,1024 dark+light: hscroll 0 rowsOff 0 clipped 0 wrapped 0

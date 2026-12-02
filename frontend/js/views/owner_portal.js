@@ -90,9 +90,9 @@ const ORV_DECISION_HELP = { keep: '', decommission: 'Ngày thu hồi dự kiến
 
 function orvFields(prefix, d, it) {
   const sig = (it && it.signals) || {};
-  const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  const today = uiTodayVn();
   return `<div class="orv-extra" data-orv-extra="decommission"${d === 'decommission' ? '' : ' hidden'}>
-      <label class="field"><span>Ngày thu hồi dự kiến</span><input type="date" id="${prefix}Date" min="${today}" value="${esc((it && it.actionDate) || '')}"></label></div>
+      <label class="field"><span>Ngày thu hồi dự kiến</span><input data-date id="${prefix}Date" min="${today}" value="${esc((it && it.actionDate) || '')}"></label></div>
     <div class="orv-extra orv-two" data-orv-extra="resize"${d === 'resize' ? '' : ' hidden'}>
       <label class="field"><span>vCPU đề xuất</span><input type="number" min="1" step="1" id="${prefix}Vcpu" value="${esc((it && it.newVcpu) || '')}" placeholder="${esc(sig.vcpu || '')}"></label>
       <label class="field"><span>RAM đề xuất (GB)</span><input type="number" min="1" step="1" id="${prefix}Ram" value="${esc((it && it.newRamGB) || '')}" placeholder="${esc(sig.ramGB || '')}"></label></div>
@@ -172,6 +172,7 @@ function orvBulkBar() {
 async function orvSave(ids, prefix) {
   const dec = $(`#${prefix}Dec`).value;
   if (!dec) { uiSetStatus('#orvMsg', 'Chọn quyết định trước.', 'error'); return; }
+  if (!uiDatesValid(document.getElementById(`${prefix}Date`)?.closest('.field')?.parentElement)) return;
   try {
     await apiRequest(`/owner/reviews/${encodeURIComponent(orvState.cid)}/items`, { method: 'PUT', body: JSON.stringify({ itemIds: ids, ...orvPayload(prefix, dec) }) });
     orvState.data = await apiRequest(`/owner/reviews/${encodeURIComponent(orvState.cid)}`);

@@ -210,7 +210,7 @@ function dcDecisionText(x) {
    base = { ids } or { groupOf, fiscalYear }; onDone runs after the decision is saved. */
 function dcDecisionForm({ title, subtitle, base, current, defaultUntil, onDone }) {
   const cur = current || {};
-  const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);       // Vietnam calendar day
+  const today = uiTodayVn();
   const opt = (v, t, c) => `<option value="${esc(v)}"${v === (c || '') ? ' selected' : ''}>${esc(t)}</option>`;
   uiPanelDialog(esc(title), `
     ${subtitle ? `<p class="dc-form-help"><b>${esc(subtitle)}</b></p>` : ''}
@@ -223,7 +223,7 @@ function dcDecisionForm({ title, subtitle, base, current, defaultUntil, onDone }
     <div class="form-grid-aligned dc-form">
       <label class="field"><span>Quyết định</span><select id="dcdDecision">${[['extend', 'Dùng tiếp, gia hạn Opex'], ['nocover', 'Dùng tiếp, không mua bảo hành'], ['replace', 'Thay thế (Capex)'], ['dispose', 'Thanh lý'], ['transfer', 'Luân chuyển cho HN'], ['none', 'Chưa quyết định']].map(([k, t]) => opt(k, t, cur.decision || 'extend')).join('')}</select></label>
       <label class="field"><span>Lý do</span><select id="dcdReason">${opt('', '— Chọn —', cur.reason)}${Object.entries(DC_REASONS).map(([k, t]) => opt(k, t, cur.reason)).join('')}</select></label>
-      <label class="field"><span id="dcdUntilLbl">Dùng tiếp đến</span><input id="dcdUntil" type="date" value="${esc(cur.until || defaultUntil || '')}"></label>
+      <label class="field"><span id="dcdUntilLbl">Dùng tiếp đến</span><input id="dcdUntil" data-date value="${esc(cur.until || defaultUntil || '')}"></label>
       <label class="field sp-span2"><span>Ghi chú</span><input id="dcdNote" maxlength="500" value="${esc(cur.note || '')}" placeholder="vd: dời sang FY sau, hãng còn hỗ trợ đến 2028"></label>
     </div>
     <p class="muted-sub dc-form-help" id="dcdUntilHelp">Để trống “Dùng tiếp đến” = dùng tiếp cho tới khi đổi quyết định. Nếu ngày này nằm trong năm kế hoạch,
@@ -239,6 +239,7 @@ function dcDecisionForm({ title, subtitle, base, current, defaultUntil, onDone }
   };
   $('#dcdDecision').onchange = sync; sync();
   $('#dcdSave').onclick = async () => {
+    if (!uiDatesValid($('#spDialogBody'))) return;
     const pick = $('#dcdDecision').value;
     const exit = pick === 'dispose' || pick === 'transfer';
     if (exit && !(await uiConfirm(`${pick === 'transfer' ? 'Luân chuyển cho HN' : 'Thanh lý'} ${base.ids ? `${fmtInt(base.ids.length)} thiết bị` : 'các thiết bị của dòng này'}? Thiết bị rời cảnh báo và kế hoạch.`))) return;
@@ -269,7 +270,7 @@ function dcForm(a) {
       ${inp('dcfModel', 'Model', v.model, 'maxlength="128"')}
       ${inp('dcfSn', 'Số serial (SN)', v.serial, 'maxlength="128" autocomplete="off"')}
       ${inp('dcfTag', 'Asset tag', v.assetTag, 'maxlength="64" autocomplete="off"')}
-      ${inp('dcfDate', 'Ngày đưa vào dùng', v.acquiredOn, 'type="date"')}
+      ${inp('dcfDate', 'Ngày đưa vào dùng', v.acquiredOn, 'data-date')}
       ${inp('dcfLoc', 'Vị trí', v.location, 'maxlength="128" placeholder="DC / DR / AB TOWER"')}
       ${inp('dcfQty', 'Số lượng', v.qty, 'type="number" min="1" step="1"')}
       <label class="field"><span>Tình trạng</span><select id="dcfRemoved">${opt('0', 'Đang dùng', v.removed ? '1' : '0')}${opt('1', 'Đã thanh lý', v.removed ? '1' : '0')}</select></label>
@@ -280,6 +281,7 @@ function dcForm(a) {
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
    <button class="btn btn-primary btn-sm" type="button" id="dcfSave">${a ? 'Lưu' : 'Thêm'}</button>`);
   $('#dcfSave').onclick = async () => {
+    if (!uiDatesValid($('#spDialogBody'))) return;
     const g = (id) => $(id).value.trim();
     const body = { category: g('#dcfCat'), deviceId: g('#dcfId'), business: g('#dcfBiz'), env: g('#dcfEnv'), bizType: g('#dcfType'),
       brand: g('#dcfBrand'), model: g('#dcfModel'), serial: g('#dcfSn'), assetTag: g('#dcfTag'), acquiredOn: g('#dcfDate') || null,

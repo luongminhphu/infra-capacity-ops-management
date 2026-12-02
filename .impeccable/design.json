@@ -1,93 +1,91 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-24T02:35:18Z",
+  "generatedAt": "2026-12-02T00:00:00Z",
   "title": "Design System: ICO — Infra Capacity Ops Management",
   "extensions": {
     "colorMeta": {
-      "hsc-blue": {
+      "primary": {
         "role": "primary",
-        "displayName": "HSC Blue",
-        "canonical": "#4A8AE0",
+        "displayName": "Logo Blue",
+        "canonical": "#074B9B",
         "tonalRamp": [
-          "#063B7A",
+          "#042C5D",
+          "#053A7A",
           "#074B9B",
           "#165AB8",
-          "#1D68CF",
-          "#4A8AE0",
-          "#7DB2F5",
-          "#B5D2F8",
-          "#E3EEFC"
+          "#5F9BE6",
+          "#79AEF0",
+          "#A5C9F5",
+          "#E3ECF8"
         ]
       },
-      "rack-graphite": {
+      "paper": {
         "role": "neutral",
-        "displayName": "Rack Graphite",
-        "canonical": "#0E1319",
+        "displayName": "Paper",
+        "canonical": "#FFFFFF",
         "tonalRamp": [
-          "#0E1319",
-          "#151B23",
-          "#1B2330",
-          "#232D3B",
-          "#2A3443",
-          "#3D4A5C",
-          "#566579",
-          "#8C9AAC"
+          "#FFFFFF",
+          "#FAFBFC",
+          "#F4F6F9",
+          "#E9EDF3",
+          "#E4E8EE",
+          "#C2CCDA",
+          "#74819A",
+          "#5B6472"
         ]
       },
-      "cold-ink": {
+      "ink": {
         "role": "neutral",
-        "displayName": "Cold Ink",
-        "canonical": "#E8EEF5",
+        "displayName": "Ink",
+        "canonical": "#111827",
         "tonalRamp": [
-          "#3D4A5C",
-          "#566579",
-          "#66768B",
-          "#8C9AAC",
-          "#A9B6C6",
-          "#C8D2DD",
-          "#E8EEF5",
-          "#F5F7F9"
+          "#111827",
+          "#3D4757",
+          "#5B6472",
+          "#95A1B6",
+          "#B4BFD1",
+          "#E5EAF3"
         ]
       },
       "status-safe": {
         "role": "status",
         "displayName": "AN TOÀN",
-        "canonical": "#4CC38A"
+        "canonical": "#166534"
       },
       "status-watch": {
         "role": "status",
         "displayName": "THEO DÕI",
-        "canonical": "#F2C14E"
+        "canonical": "#8A6100"
       },
       "status-warning": {
         "role": "status",
         "displayName": "CẢNH BÁO",
-        "canonical": "#F28C38"
+        "canonical": "#B93A0B"
       },
       "status-breach": {
         "role": "status",
         "displayName": "VƯỢT NGƯỠNG",
-        "canonical": "#F26B75"
+        "canonical": "#B91C1C"
       },
       "series-violet": {
         "role": "secondary",
         "displayName": "Series Violet",
-        "canonical": "#8070F0"
+        "canonical": "#6020DF"
       },
       "series-pink": {
         "role": "secondary",
         "displayName": "Series Pink",
-        "canonical": "#D45EA3"
+        "canonical": "#DB5799"
       }
     },
     "typographyMeta": {
       "verdict": {
         "displayName": "Verdict",
-        "purpose": "Câu kết luận đầu trang tổng quan (clamp 22–28 px, text-wrap: balance)."
+        "purpose": "Câu kết luận / số KPI (28 px, text-wrap: balance)."
       },
       "headline": {
         "displayName": "Headline",
-        "purpose": "Tiêu đề trang trên topbar."
+        "purpose": "Tiêu đề trang (20 px)."
       },
       "title": {
         "displayName": "Title",
@@ -99,45 +97,50 @@
       },
       "label": {
         "displayName": "Label",
-        "purpose": "Pill, tiêu đề cột, chữ phụ; nhỏ nhất 12 px."
+        "purpose": "Pill, tiêu đề cột, chữ phụ; nhỏ nhất 12 px (nhãn rail 11 px)."
       },
       "machine-code": {
         "displayName": "Machine code",
-        "purpose": "Chỉ cho mã máy: mã đối soát, OPX-, serial."
+        "purpose": "Chỉ cho mã máy: mã đối soát, OPX-, serial, IP."
       }
     },
     "shadows": [
       {
+        "name": "card-light",
+        "value": "0 1px 2px rgb(15 23 42/.04),0 1px 3px rgb(15 23 42/.04)",
+        "purpose": "Thẻ / panel, chỉ theme sáng, rất nhẹ."
+      },
+      {
         "name": "overlay-dark",
         "value": "0 10px 24px rgba(0,0,0,.45)",
-        "purpose": "Chỉ cho lớp nổi (dialog, popover) trên theme tối."
+        "purpose": "Lớp nổi (dialog, popover) theme tối."
       },
       {
         "name": "overlay-light",
-        "value": "0 10px 24px rgba(18,26,36,.10)",
-        "purpose": "Lớp nổi trên theme sáng."
+        "value": "0 10px 24px rgba(17,24,39,.10)",
+        "purpose": "Lớp nổi theme sáng."
       }
     ],
     "motion": [
       {
         "name": "fast",
-        "value": "120ms",
+        "value": "100ms",
         "purpose": "Hover, đổi trạng thái nhỏ."
       },
       {
         "name": "base",
-        "value": "160ms",
-        "purpose": "Chuyển trạng thái mặc định."
+        "value": "150ms",
+        "purpose": "Chuyển màu mặc định."
       },
       {
         "name": "slow",
-        "value": "220ms",
+        "value": "200ms",
         "purpose": "Mở chi tiết, đổi theme."
       },
       {
         "name": "ease-out",
         "value": "cubic-bezier(.2,0,0,1)",
-        "purpose": "Đường cong vào mặc định."
+        "purpose": "Đường cong vào mặc định; tắt khi prefers-reduced-motion."
       }
     ],
     "breakpoints": [
@@ -158,7 +161,7 @@
       "refersTo": "button-primary",
       "description": "Một hành động chính mỗi vùng.",
       "html": "<button class=\"ds-btn-primary\">Lưu &amp; kiểm tra lại</button>",
-      "css": ".ds-btn-primary{height:36px;padding:0 16px;border:1px solid transparent;border-radius:6px;background:#165AB8;color:#fff;font:500 14px/1 'Be Vietnam Pro',system-ui,sans-serif;cursor:pointer;transition:background 160ms cubic-bezier(.2,0,0,1)}.ds-btn-primary:hover{background:#0B8099}.ds-btn-primary:active{background:#0E6A82}.ds-btn-primary:focus-visible{outline:2px solid #5CD0E4;outline-offset:2px}"
+      "css": ".ds-btn-primary{height:36px;padding:0 16px;border:1px solid transparent;border-radius:6px;background:#074B9B;color:#fff;font:500 14px/1 'Inter Variable',Inter,system-ui,sans-serif;cursor:pointer;transition:background 150ms cubic-bezier(.2,0,0,1)}.ds-btn-primary:hover{background:#053A7A}.ds-btn-primary:active{background:#042C5D}.ds-btn-primary:focus-visible{outline:2px solid #074B9B;outline-offset:2px}"
     },
     {
       "name": "Secondary Button",
@@ -166,7 +169,7 @@
       "refersTo": "button-secondary",
       "description": "Hành động phụ.",
       "html": "<button class=\"ds-btn-secondary\">Đóng</button>",
-      "css": ".ds-btn-secondary{height:36px;padding:0 16px;border:1px solid transparent;border-radius:6px;background:#232D3B;color:#E8EEF5;font:500 14px/1 'Be Vietnam Pro',system-ui,sans-serif;cursor:pointer;transition:background 160ms cubic-bezier(.2,0,0,1)}.ds-btn-secondary:hover{background:#2A3443}.ds-btn-secondary:focus-visible{outline:2px solid #5CD0E4;outline-offset:2px}"
+      "css": ".ds-btn-secondary{height:36px;padding:0 16px;border:1px solid transparent;border-radius:6px;background:#F4F6F9;color:#111827;font:500 14px/1 'Inter Variable',Inter,system-ui,sans-serif;cursor:pointer;transition:background 150ms cubic-bezier(.2,0,0,1)}.ds-btn-secondary:hover{background:#E4E8EE}.ds-btn-secondary:focus-visible{outline:2px solid #074B9B;outline-offset:2px}"
     },
     {
       "name": "Text Field",
@@ -174,15 +177,15 @@
       "refersTo": "input-field",
       "description": "Ô nhập có nhãn một dòng phía trên.",
       "html": "<label class=\"ds-field\"><span>Trước VAT — NCC ghi</span><input value=\"1.747.132.000\"></label>",
-      "css": ".ds-field{display:grid;gap:4px;font:500 12px/17px 'Be Vietnam Pro',system-ui,sans-serif;color:#A9B6C6}.ds-field input{height:36px;padding:0 12px;border:1px solid #66768B;border-radius:6px;background:#0E1319;color:#E8EEF5;font:400 14px 'Be Vietnam Pro',system-ui,sans-serif;font-variant-numeric:tabular-nums}.ds-field input:focus-visible{outline:2px solid #5CD0E4;outline-offset:2px;border-color:#1FA3BA}"
+      "css": ".ds-field{display:grid;gap:4px;font:500 12px/17px 'Inter Variable',Inter,system-ui,sans-serif;color:#3D4757}.ds-field input{height:36px;padding:0 12px;border:1px solid #74819A;border-radius:6px;background:#fff;color:#111827;font:400 14px 'Inter Variable',Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}.ds-field input:focus-visible{outline:2px solid #074B9B;outline-offset:2px;border-color:#074B9B}"
     },
     {
       "name": "Status Pills",
       "kind": "chip",
       "refersTo": "status-pill-breach",
-      "description": "Bốn mức trạng thái: glyph + nhãn.",
+      "description": "Bốn mức trạng thái: pill bo tròn, glyph + nhãn.",
       "html": "<span class=\"ds-pill ds-ok\">AN TOÀN</span> <span class=\"ds-pill ds-warn\">THEO DÕI</span> <span class=\"ds-pill ds-bad\">CẢNH BÁO</span> <span class=\"ds-pill ds-crit\">VƯỢT NGƯỠNG</span>",
-      "css": ".ds-pill{display:inline-flex;align-items:center;height:22px;padding:0 7px;border-radius:6px;font:600 12px/1 'Be Vietnam Pro',system-ui,sans-serif;color:#E8EEF5}.ds-ok{box-shadow:inset 0 0 0 1px #2A3443}.ds-warn{background:rgba(242,193,78,.18)}.ds-bad{background:rgba(242,140,56,.18);box-shadow:inset 3px 0 0 #F28C38}.ds-crit{background:#C7303D;color:#fff}"
+      "css": ".ds-pill{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;font:600 12px/1 'Inter Variable',Inter,system-ui,sans-serif;color:#111827}.ds-ok{box-shadow:inset 0 0 0 1px #C2CCDA}.ds-warn{background:rgba(242,193,78,.30)}.ds-bad{background:rgba(185,58,11,.09);box-shadow:inset 3px 0 0 #B93A0B}.ds-crit{background:#B91C1C;color:#fff}"
     },
     {
       "name": "Neutral Tag",
@@ -190,15 +193,15 @@
       "refersTo": "neutral-tag",
       "description": "Loại, nguồn, trạng thái quy trình — không glyph.",
       "html": "<span class=\"ds-tag\">Chờ kiểm tra</span>",
-      "css": ".ds-tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border:1px solid #3D4A5C;border-radius:6px;font:500 12px/1 'Be Vietnam Pro',system-ui,sans-serif;color:#E8EEF5}"
+      "css": ".ds-tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border:1px solid #C2CCDA;border-radius:6px;font:500 12px/1 'Inter Variable',Inter,system-ui,sans-serif;color:#111827}"
     },
     {
-      "name": "Sidebar Item",
+      "name": "Menu con Item",
       "kind": "nav",
       "refersTo": "nav-item-active",
-      "description": "Mục menu, trạng thái đang chọn có vạch xanh HSC 2 px.",
+      "description": "Mục menu con 220 px, đang chọn nền xanh nhạt + vạch xanh logo 2 px.",
       "html": "<a class=\"ds-nav\">Capacity</a><a class=\"ds-nav ds-active\">Sức khoẻ hạ tầng</a>",
-      "css": ".ds-nav{position:relative;display:flex;align-items:center;min-height:36px;padding:0 12px;border-radius:6px;color:#A9B6C6;font:500 14px 'Be Vietnam Pro',system-ui,sans-serif;text-decoration:none;cursor:pointer}.ds-nav:hover{background:rgba(92,208,228,.08);color:#E8EEF5}.ds-active{background:rgba(31,163,186,.16);color:#E8EEF5;font-weight:600}.ds-active::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:2px;border-radius:1px;background:#1FA3BA}"
+      "css": ".ds-nav{position:relative;display:flex;align-items:center;min-height:36px;padding:0 12px;border-radius:6px;color:#3D4757;font:500 14px 'Inter Variable',Inter,system-ui,sans-serif;text-decoration:none;cursor:pointer}.ds-nav:hover{background:rgba(7,75,155,.06);color:#111827}.ds-active{background:#E3ECF8;color:#111827;font-weight:600}.ds-active::before{content:'';position:absolute;left:0;top:6px;bottom:6px;width:2px;border-radius:2px;background:#074B9B}"
     },
     {
       "name": "Verdict Block",
@@ -206,24 +209,24 @@
       "refersTo": "panel",
       "description": "Kết luận trước: vạch 4 px + một câu.",
       "html": "<div class=\"ds-verdict\"><p class=\"ds-meta\">VƯỢT NGƯỠNG · 08:13 23-11</p><h2>27 việc vượt ngưỡng, nhiều nhất ở Backup.</h2></div>",
-      "css": ".ds-verdict{position:relative;padding:4px 0 4px 24px;font-family:'Be Vietnam Pro',system-ui,sans-serif;color:#E8EEF5}.ds-verdict::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;border-radius:2px;background:#C7303D}.ds-meta{margin:0 0 8px;font-size:12px;color:#A9B6C6}.ds-verdict h2{margin:0;font-size:28px;line-height:1.25;font-weight:600;letter-spacing:-.015em;max-width:44ch;text-wrap:balance}"
+      "css": ".ds-verdict{position:relative;padding:4px 0 4px 24px;font-family:'Inter Variable',Inter,system-ui,sans-serif;color:#111827}.ds-verdict::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;border-radius:2px;background:#B91C1C}.ds-meta{margin:0 0 8px;font-size:12px;color:#3D4757}.ds-verdict h2{margin:0;font-size:28px;line-height:1.25;font-weight:600;max-width:44ch;text-wrap:balance}"
     }
   ],
   "narrative": {
-    "northStar": "Phòng máy — Bàn xử lý",
-    "overview": "Chất liệu là phòng máy: graphite ánh xanh lạnh của dãy tủ rack, đèn tín hiệu xanh HSC, mọi thứ yên khi hạ tầng ổn và chỉ sáng lên khi có việc. Cách dùng là bàn xử lý: mỗi màn là một bàn làm việc — câu kết luận trước, danh sách bên trái, chi tiết bên phải, không rời trang. Người trực đọc câu đầu là biết việc gì gấp nhất; kỹ sư mở sâu khi cần.\n\nMật độ cao kiểu bảng điều khiển (thân chữ 14 px, bảng 12 px, lưới 4 px), nền tối là mặc định và có theme sáng tương đương. Màu không trang trí: cyan chỉ cho hành động và trạng thái đang chọn, bốn sắc trạng thái chỉ cho dữ liệu là trạng thái. Giao diện, số và văn phong là tiếng Việt (Be Vietnam Pro, số vi-VN 1.234,5).\n\nBảng màu và font không ràng buộc (chủ sản phẩm, 23/11/2026): đây là lựa chọn hiện tại, được thay khi có đề xuất đẹp, cân đối, hài hoà hơn. Giữ cứng: WCAG 2.2 AA, font đủ dấu tiếng Việt, 4 mức trạng thái glyph + nhãn, số vi-VN. Nguồn sự thật là design-system/ico/MASTER.md và frontend/css/tokens.css; chỉ áp dụng cho app web, báo cáo PDF / Excel giữ HSC.",
+    "northStar": "Bàn xử lý, sáng và tĩnh (infra-ops)",
+    "overview": "Trang trắng, cấu trúc vẽ bằng nét kẻ mảnh, một màu nhấn xanh logo; màu trạng thái chỉ xuất hiện khi có việc cần chú ý. Mỗi màn là một bàn làm việc — câu kết luận trước, danh sách bên trái, chi tiết bên phải, không rời trang. Vỏ app là icon rail 76 px + menu con 220 px luôn hiện + topbar 48 px; theme theo hệ điều hành (Theo hệ thống / Sáng / Tối).\n\nThân chữ 14 px (Inter, số vi-VN 1.234,5, ngày dd/mm/yyyy), lưới 4 px. Bốn sắc trạng thái chỉ cho dữ liệu là trạng thái; xanh logo chỉ cho hành động, link, mục đang chọn. Nguồn: infra-ops docs/design-system.md + quyết định chủ sản phẩm 02/12/2026. Nguồn sự thật là design-system/ico/MASTER.md và frontend/css/tokens.css; chỉ áp dụng cho app web, báo cáo PDF / Excel giữ HSC.",
     "keyCharacteristics": [
       "Kết luận trước, bằng chứng sau (khối kết luận có vạch trạng thái 4 px).",
       "Danh sách → chi tiết trong cùng trang; < 1024 px chi tiết chiếm toàn màn.",
-      "Phẳng: chiều sâu bằng các bậc graphite, không bằng bóng.",
+      "Phẳng: nét kẻ mảnh, bóng chỉ ở theme sáng và rất nhẹ, không gradient, không thẻ lồng thẻ.",
       "Trạng thái đọc được không cần màu: glyph + độ nặng + nhãn.",
-      "Chính xác, tiết chế: viền mảnh, bo 6 / 10 / 14 px, chuyển động 120–220 ms chỉ khi thao tác."
+      "Bo 4 / 6 / 10 px, pill cho nhãn trạng thái; chuyển màu 150 ms, tắt khi prefers-reduced-motion."
     ],
     "rules": [
       {
         "name": "The Four Signals Rule",
         "section": "colors",
-        "body": "Trạng thái chỉ có 4 mức: AN TOÀN (status-safe, viền mảnh), THEO DÕI (status-watch, nền hổ phách nhạt), CẢNH BÁO (status-warning, nền cam nhạt + vạch trái 3 px), VƯỢT NGƯỠNG (status-breach-solid, khối đặc, chữ trắng). Mỗi mức có glyph riêng; nhãn chữ là mực, trừ VƯỢT NGƯỠNG."
+        "body": "Trạng thái chỉ có 4 mức: AN TOÀN (status-safe, viền mảnh), THEO DÕI (status-watch, nền hổ phách nhạt), CẢNH BÁO (status-warning, nền cam nhạt + vạch trái 3 px), VƯỢT NGƯỠNG (status-breach, khối đặc, chữ trắng). Pill bo tròn, glyph riêng; nhãn chữ là mực, trừ VƯỢT NGƯỠNG."
       },
       {
         "name": "The Status Is Not Decoration Rule",
@@ -231,9 +234,9 @@
         "body": "Không dùng màu trạng thái cho series biểu đồ, nhãn phân loại hay trạng thái quy trình (nháp, chờ kiểm tra, đang so sánh) — những thứ đó dùng nhãn trung tính uiTag."
       },
       {
-        "name": "The Cyan Is A Verb Rule",
+        "name": "The One Accent Rule",
         "section": "colors",
-        "body": "Xanh HSC nghĩa là \"bấm được / đang chọn / đang focus\". Không dùng xanh HSC cho chữ trang trí hay nền khối."
+        "body": "Xanh logo nghĩa là \"bấm được / đang chọn / đang focus\". Không dùng cho chữ trang trí hay nền khối."
       },
       {
         "name": "The No Shouting Rule",
@@ -251,9 +254,9 @@
         "body": "Ô nhập cùng hàng phải thẳng hàng dù nhãn dài ngắn khác nhau; nhãn một dòng, chỉ tên + đơn vị."
       },
       {
-        "name": "The Flat Panel Rule",
+        "name": "The Quiet Panel Rule",
         "section": "elevation",
-        "body": "Thẻ, panel, bảng không có bóng; chỉ thứ nằm trên trang (dialog, popover) mới nổi."
+        "body": "Nét kẻ mảnh thay cho hộp; bóng thẻ chỉ ở theme sáng và rất nhẹ; không gradient, không thẻ lồng thẻ. Chỉ lớp nổi (dialog, popover) mới có bóng rõ."
       }
     ],
     "dos": [
@@ -261,13 +264,13 @@
       "Do hiển thị trạng thái bằng uiPill (glyph + nhãn) và nhãn trung tính bằng uiTag.",
       "Do lấy màu từ token (tokens.css); màu biểu đồ qua chartPalette() — tối đa 3 series màu, còn lại xám.",
       "Do giữ mọi cặp chữ ≥ 4,5 : 1 và viền điều khiển ≥ 3 : 1 trên cả hai theme.",
-      "Do dùng chuyển động 120 / 160 / 220 ms cubic-bezier(.2,0,0,1) chỉ khi người dùng thao tác, tôn trọng prefers-reduced-motion."
+      "Do dùng chuyển màu 150 ms cubic-bezier(.2,0,0,1) chỉ khi người dùng thao tác, tôn trọng prefers-reduced-motion."
     ],
     "donts": [
       "Don't thêm mã màu hay px mới ngoài token, và đừng chép màu web vào báo cáo PDF / Excel (giữ HSC).",
       "Don't dùng pill 4 mức cho trạng thái quy trình hay ưu tiên, và đừng viết <span class=\"pill …\"> bằng tay.",
       "Don't dùng màu trạng thái cho series biểu đồ.",
-      "Don't đặt bóng lên thẻ / panel / bảng.",
+      "Don't dùng input type=date; dùng input[data-date] (uiDateUpgrade: dd/mm/yyyy, giá trị ISO).",
       "Don't cắt chữ thiết yếu bằng \"…\" hay để trang cuộn ngang ở 390 px.",
       "Don't dùng chữ < 12 px, viết hoa toàn bộ nhãn nhóm, hay trộn Anh – Việt trên nhãn (giữ thuật ngữ ngành: VM, host, RPO, Opex).",
       "Don't dùng GSAP / scroll reveal hay chuyển động trang trí."

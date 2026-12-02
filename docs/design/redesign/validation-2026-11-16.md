@@ -1,3 +1,5 @@
+> **Đã thay bởi đợt infra-ops 02/12/2026** (`design-system/ico/MASTER.md`: nền sáng, Inter, icon rail + menu con, theme theo hệ điều hành). Tài liệu dưới đây giữ làm lịch sử.
+
 # Kiểm chứng design system web — vòng 2 (16/11/2026)
 
 Vòng 1 chọn bảng màu “Phòng máy”, font, mật độ **theo quy tắc mặc định** của `ui-ux-pro-max` vì bản skill lúc đó thiếu

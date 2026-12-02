@@ -215,7 +215,7 @@ function cpxItemRow(m, it = {}) {
       <label class="field"><span>Trước VAT (đ) *</span><input type="number" data-i="amountNet" min="0" step="1" value="${esc(it.amountNet ?? '')}"></label>
       <label class="field"><span>VAT (%)</span><input type="number" data-i="vatPct" min="0" max="100" step="0.01" value="${esc(it.vatPct ?? 10)}"></label>
       <label class="field"><span>Bảo hành / license (năm)</span><input type="number" data-i="coverageYears" min="0" max="10" step="1" value="${esc(it.coverageYears ?? 0)}"></label>
-      <label class="field"><span>Bắt đầu bảo hành</span><input type="date" data-i="startDate" value="${esc(it.startDate || '')}" title="Để trống = ngày go-live của dự án"></label>
+      <label class="field"><span>Bắt đầu bảo hành</span><input data-date data-i="startDate" value="${esc(it.startDate || '')}" title="Để trống = ngày go-live của dự án"></label>
       <label class="field"><span>% gia hạn</span><input type="number" data-i="renewalPct" min="0" max="100" step="0.01" value="${esc(it.renewalPct ?? '')}" placeholder="Theo loại"></label>
       <label class="field"><span>Hoặc số tiền gia hạn (đ)</span><input type="number" data-i="renewalAmount" min="0" step="1" value="${esc(it.renewalAmount ?? '')}" placeholder="Tự tính"></label>
     </div>
@@ -247,7 +247,7 @@ async function cpxOpenForm(p) {
   const body = `<form id="cpxForm" class="sp-form" novalidate>
     <div class="src-grid">
       <label class="field sp-span2"><span>Tên dự án *</span><input name="name" maxlength="255" value="${esc(v.name || '')}" placeholder="Vd: Mở rộng cụm PROD 2026"></label>
-      <label class="field"><span>Ngày go-live</span><input type="date" name="goLiveDate" value="${esc(v.goLiveDate || '')}"></label>
+      <label class="field"><span>Ngày go-live</span><input data-date name="goLiveDate" value="${esc(v.goLiveDate || '')}"></label>
       <label class="field"><span>Năm tài chính</span><input type="number" name="fiscalYear" min="2000" max="2100" value="${esc(v.fiscalYear || '')}" placeholder="Tự tính từ go-live"></label>
       <label class="field"><span>Trung tâm chi phí</span><select name="costCenterId">${spOpt('', '—', v.costCenterId || '')}${m.costCenters.filter(c => c.active || c.id === v.costCenterId).map(c => spOpt(c.id, `${c.code} — ${c.name}`, v.costCenterId)).join('')}</select></label>
       <label class="field"><span>Người phụ trách</span><input name="ownerName" maxlength="128" value="${esc(v.ownerName || '')}"></label>
