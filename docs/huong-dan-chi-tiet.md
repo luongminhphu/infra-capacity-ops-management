@@ -4,11 +4,12 @@
 
 Ứng dụng theo dõi capacity, compliance, mô phỏng what-if cho hạ tầng ảo hoá và **giám sát backup
 Veritas NetBackup**, hỗ trợ **truy vấn live tới 4 vCenter và 4 NetBackup primary server (tài khoản chỉ đọc)** song song với import CSV/JSON thủ công, lưu lịch sử theo thời
-gian bằng PostgreSQL, và giao diện **điều hướng theo luồng công việc** (sidebar trái). App web dùng bảng màu
-“Phòng máy” + font Be Vietnam Pro; báo cáo PDF / Excel giữ HSC Design System (`design-system/ico/MASTER.md`).
+gian bằng PostgreSQL, và giao diện **điều hướng theo luồng công việc** (icon rail bên trái + menu con luôn hiện). App web theo
+phong cách infra-ops (nền sáng, một màu nhấn xanh logo, font Inter); báo cáo PDF / Excel giữ HSC Design System (`design-system/ico/MASTER.md`).
 
 ### Cấu trúc giao diện (super app — `docs/design/super-app.md`)
 
+Vỏ app: **thanh miền (icon rail)** bên trái chọn miền, **menu con** bên cạnh liệt kê mục của miền đang mở (kèm số việc).
 Menu chia theo **công việc**, không theo nguồn dữ liệu (gom lại 21/11/2026): **Vận hành** (theo dõi sống, cảnh báo, sự cố),
 **Quy hoạch** (mô phỏng, nhu cầu, license), **Danh mục** (kiểm kê, hệ thống & owner), **Tài chính** (ngân sách, mua sắm,
 hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính năng giống nhau nằm cùng một mục; không còn mục chỉ có một tab.
@@ -96,8 +97,10 @@ Các trang tổng quan khác:
 
 ![Đợt thanh toán — nhóm theo hạn kèm tổng tiền; chọn một đợt mở hợp đồng với đợt đó đã mở rộng](images/ui/dot-thanh-toan.png)
 
-**Sáng / tối và điện thoại.** Nút mặt trời / mặt trăng ở chân sidebar đổi giao diện (lưu theo máy). Dưới 1024 px sidebar thu
-thành ngăn kéo (nút ☰).
+**Sáng / tối và điện thoại.** Nút giao diện ở thanh trên chọn **Theo hệ thống** (mặc định, theo hệ điều hành), **Sáng** hoặc **Tối**
+(lưu theo máy). Dưới 1024 px menu con thành dải cuộn ngang dưới thanh trên; dưới 640 px thanh miền chuyển xuống đáy màn hình.
+**Ô ngày** gõ theo dạng `dd/mm/yyyy` (chấp nhận `5/12/2026`, dấu `-` hoặc `.`), hoặc bấm nút lịch để chọn; ngày sai hoặc ngoài khoảng cho phép
+báo lỗi ngay dưới ô sau khi rời ô.
 
 <img src="images/ui/trang-chu-dien-thoai.png" alt="Trang chủ trên điện thoại (390 px)" width="260">
 
@@ -324,10 +327,10 @@ Mục và tab của module đang tắt (Cài đặt → Tính năng) hoặc khô
 Các thành phần dùng chung (`frontend/js/ui.js`) giúp mọi trang thống nhất: pill 4 trạng thái, dòng trạng thái, hộp xác
 nhận theo design system (thay `confirm()` của trình duyệt), trạng thái rỗng.
 
-Giao diện web dùng bảng màu “Phòng máy” (graphite ánh xanh, tín hiệu cyan; tối mặc định, sáng chuyển bằng nút ở chân
-sidebar), font Be Vietnam Pro và JetBrains Mono cho mã máy, tự host trong `frontend/vendor/`; số dùng tabular-nums.
+Giao diện web theo infra-ops (nền sáng và tĩnh, nét kẻ mảnh, một màu nhấn xanh logo; theme Theo hệ thống / Sáng / Tối), font Inter
+và JetBrains Mono cho mã máy, tự host trong `frontend/vendor/`; số dùng tabular-nums, ngày `dd/mm/yyyy`.
 Báo cáo PDF / Excel giữ màu và font Inter của HSC Design System. Nhãn AN TOÀN / THEO DÕI / CẢNH BÁO / VƯỢT NGƯỠNG
-và ngưỡng giống nhau giữa web, PDF, Excel. Dưới 1024px sidebar thu thành ngăn kéo (drawer). Xem mục
+và ngưỡng giống nhau giữa web, PDF, Excel. Dưới 1024px menu con thành dải cuộn ngang, dưới 640px thanh miền xuống đáy. Xem mục
 “Cách đọc và thao tác trên giao diện” ở trên.
 
 ### VM luôn kèm IP

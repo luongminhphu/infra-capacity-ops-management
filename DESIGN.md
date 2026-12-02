@@ -1,61 +1,67 @@
 ---
 name: ICO — Infra Capacity Ops Management
-description: Bàn xử lý vận hành và chi phí hạ tầng IT, tiếng Việt, bảng màu "Phòng máy".
+description: Bàn xử lý vận hành và chi phí hạ tầng IT, tiếng Việt, phong cách infra-ops (sáng và tĩnh, một màu nhấn xanh logo).
 colors:
-  rack-graphite: "#0E1319"
-  panel-graphite: "#151B23"
-  panel-graphite-raised: "#1B2330"
-  panel-graphite-elevated: "#232D3B"
-  rack-seam: "#2A3443"
-  rack-seam-strong: "#3D4A5C"
-  field-edge: "#66768B"
-  cold-ink: "#E8EEF5"
-  cold-ink-secondary: "#A9B6C6"
-  cold-ink-muted: "#8C9AAC"
-  hsc-blue: "#4A8AE0"
-  hsc-blue-text: "#7DB2F5"
-  hsc-blue-button: "#165AB8"
-  hsc-blue-button-hover: "#1D68CF"
-  hsc-blue-pressed: "#0F4A98"
-  status-safe: "#4CC38A"
-  status-watch: "#F2C14E"
-  status-warning: "#F28C38"
-  status-breach: "#F26B75"
-  status-breach-solid: "#C7303D"
-  series-violet: "#8070F0"
-  series-pink: "#D45EA3"
-  daylight-app: "#F5F7F9"
-  daylight-surface: "#FFFFFF"
-  daylight-ink: "#121A24"
-  daylight-ink-secondary: "#3E4C5E"
-  daylight-signal-text: "#165AB8"
+  paper: "#FFFFFF"
+  paper-dark: "#0B1120"
+  surface-2: "#F4F6F9"
+  surface-2-dark: "#18233A"
+  rail: "#FAFBFC"
+  rail-dark: "#0E1626"
+  line: "#E4E8EE"
+  line-dark: "#233049"
+  control-border: "#74819A"
+  control-border-dark: "#6F7D97"
+  ink: "#111827"
+  ink-secondary: "#3D4757"
+  ink-muted: "#5B6472"
+  ink-dark: "#E5EAF3"
+  ink-secondary-dark: "#B4BFD1"
+  ink-muted-dark: "#95A1B6"
+  primary: "#074B9B"
+  primary-hover: "#053A7A"
+  primary-pressed: "#042C5D"
+  primary-dark: "#79AEF0"
+  primary-hover-dark: "#A5C9F5"
+  focus-dark: "#A5C9F5"
+  status-safe: "#166534"
+  status-watch: "#8A6100"
+  status-warning: "#B93A0B"
+  status-breach: "#B91C1C"
+  status-safe-dark: "#4ADE80"
+  status-watch-dark: "#F2C14E"
+  status-warning-dark: "#FB923C"
+  status-breach-dark: "#F87171"
+  series-blue: "#2A78D6"
+  series-violet: "#6A5AE0"
+  series-pink: "#C2468E"
 typography:
   verdict:
-    fontFamily: "Be Vietnam Pro, -apple-system, Segoe UI, Roboto, Arial, sans-serif"
+    fontFamily: "Inter Variable, Inter, Noto Sans, system-ui, sans-serif"
     fontSize: "28px"
     fontWeight: 600
     lineHeight: 1.25
     letterSpacing: "-0.015em"
   headline:
-    fontFamily: "Be Vietnam Pro, -apple-system, Segoe UI, Roboto, Arial, sans-serif"
+    fontFamily: "Inter Variable, Inter, Noto Sans, system-ui, sans-serif"
     fontSize: "20px"
     fontWeight: 600
     lineHeight: "24px"
     letterSpacing: "-0.01em"
   title:
-    fontFamily: "Be Vietnam Pro, -apple-system, Segoe UI, Roboto, Arial, sans-serif"
+    fontFamily: "Inter Variable, Inter, Noto Sans, system-ui, sans-serif"
     fontSize: "16px"
     fontWeight: 600
     lineHeight: "24px"
     letterSpacing: "-0.01em"
   body:
-    fontFamily: "Be Vietnam Pro, -apple-system, Segoe UI, Roboto, Arial, sans-serif"
+    fontFamily: "Inter Variable, Inter, Noto Sans, system-ui, sans-serif"
     fontSize: "14px"
     fontWeight: 400
     lineHeight: "22px"
     fontFeature: "tnum, lnum"
   label:
-    fontFamily: "Be Vietnam Pro, -apple-system, Segoe UI, Roboto, Arial, sans-serif"
+    fontFamily: "Inter Variable, Inter, Noto Sans, system-ui, sans-serif"
     fontSize: "12px"
     fontWeight: 600
     lineHeight: "17px"
@@ -64,7 +70,7 @@ typography:
     fontSize: "12px"
     fontWeight: 400
 rounded:
-  xs: "3px"
+  xs: "4px"
   sm: "6px"
   md: "10px"
   lg: "14px"
@@ -80,46 +86,46 @@ spacing:
   "8": "64px"
 components:
   button-primary:
-    backgroundColor: "{colors.hsc-blue-button}"
-    textColor: "{colors.daylight-surface}"
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.paper}"
     rounded: "{rounded.sm}"
     padding: "0 16px"
     height: "36px"
   button-primary-hover:
-    backgroundColor: "{colors.hsc-blue-button-hover}"
+    backgroundColor: "{colors.primary-hover}"
   button-primary-active:
-    backgroundColor: "{colors.hsc-blue-pressed}"
+    backgroundColor: "{colors.primary-pressed}"
   button-secondary:
-    backgroundColor: "{colors.panel-graphite-elevated}"
-    textColor: "{colors.cold-ink}"
+    backgroundColor: "{colors.surface-2}"
+    textColor: "{colors.ink}"
     rounded: "{rounded.sm}"
     padding: "0 16px"
     height: "36px"
   button-secondary-hover:
-    backgroundColor: "{colors.rack-seam}"
+    backgroundColor: "{colors.line}"
   input-field:
-    backgroundColor: "{colors.rack-graphite}"
-    textColor: "{colors.cold-ink}"
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.ink}"
     rounded: "{rounded.sm}"
     padding: "0 12px"
     height: "36px"
   status-pill-breach:
-    backgroundColor: "{colors.status-breach-solid}"
-    textColor: "{colors.daylight-surface}"
+    backgroundColor: "{colors.status-breach}"
+    textColor: "{colors.paper}"
     typography: "{typography.label}"
-    rounded: "{rounded.sm}"
+    rounded: "{rounded.pill}"
     height: "22px"
   neutral-tag:
-    textColor: "{colors.cold-ink}"
+    textColor: "{colors.ink}"
     typography: "{typography.label}"
     rounded: "{rounded.sm}"
     height: "20px"
   panel:
-    backgroundColor: "{colors.panel-graphite}"
+    backgroundColor: "{colors.paper}"
     rounded: "{rounded.md}"
     padding: "16px"
   nav-item-active:
-    textColor: "{colors.cold-ink}"
+    textColor: "{colors.ink}"
     rounded: "{rounded.sm}"
     height: "36px"
 ---
@@ -128,26 +134,28 @@ components:
 
 <!-- impeccable:design-map -->
 Name: ICO — Infra Capacity Ops Management
-Colors: primary: hsc-blue #4A8AE0; secondary: series-violet #8070F0; neutral: rack-graphite #0E1319; status: status-safe #4CC38A; secondary: series-pink #D45EA3; neutral: cold-ink #E8EEF5 (+3 more in the sidecar)
-Fonts: Be Vietnam Pro (verdict, headline, title, body, label); JetBrains Mono (machine-code)
+Colors: primary: primary #074B9B (dark #79AEF0); secondary: series-violet #6A5AE0; neutral: paper #FFFFFF (dark #0B1120); status: status-safe #166534; secondary: series-pink #C2468E; neutral: ink #111827 (+ dark pairs in tokens.css)
+Fonts: Inter Variable (verdict, headline, title, body, label); JetBrains Mono (machine-code)
 Spacing: 1 4px, 2 8px, 3 12px, 4 16px, 5 24px, 6 32px, 7 48px, 8 64px
-Radius: xs 3px, sm 6px, md 10px, lg 14px, pill 999px
-North Star: "Phòng máy — Bàn xử lý"
+Radius: xs 4px, sm 6px, md 10px, lg 14px, pill 999px
+North Star: "Bàn xử lý, sáng và tĩnh (infra-ops)"
 Rules:
-- The Four Signals Rule. Trạng thái chỉ có 4 mức: AN TOÀN (`status-safe`, viền mảnh), THEO DÕI (`status-watch`, nền hổ phách
-- The Status Is Not Decoration Rule. Không dùng màu trạng thái cho series biểu đồ, nhãn phân loại hay trạng thái quy trình
-- The Cyan Is A Verb Rule. Cyan nghĩa là "bấm được / đang chọn / đang focus".
-- The No Shouting Rule. Không viết hoa toàn bộ cho nhãn nhóm hay tiêu đề; chữ hoa chỉ cho nhãn 4 mức trạng thái (và tiêu đề
-- The Vietnamese Numbers Rule. Mọi số người đọc theo vi-VN: `1.234.567` · `1.234,5` · `9,6%` — qua `uiNumber` / `fmtNum`.
+- The Four Signals Rule. Trạng thái chỉ có 4 mức: AN TOÀN (`status-safe`, viền mảnh), THEO DÕI (`status-watch`, nền hổ phách nhạt), CẢNH BÁO (`status-warning`, nền cam nhạt + vạch trái 3 px), VƯỢT NGƯỠNG (`status-breach`, khối đặc, chữ trắng); pill bo tròn, glyph + nhãn.
+- The Status Is Not Decoration Rule. Không dùng màu trạng thái cho series biểu đồ, nhãn phân loại hay trạng thái quy trình — dùng nhãn trung tính `uiTag`.
+- The One Accent Rule. Xanh logo `primary` chỉ cho hành động chính, link, mục đang chọn, focus; không nền khối, không chữ trang trí.
+- The Quiet Panel Rule. Nền trắng, cấu trúc bằng nét kẻ mảnh; bóng chỉ ở theme sáng và rất nhẹ; không gradient, không thẻ lồng thẻ.
+- The Problem-Only Colour Rule. Ô KPI chỉ tô (viền nhấn trái 3 px + số màu trạng thái) khi có vấn đề.
+- The Three Themes Rule. Theo hệ thống / Sáng / Tối, mặc định theo hệ điều hành; mọi cặp chữ ≥ 4,5 : 1, glyph / viền ô / focus ≥ 3 : 1 ở cả hai theme.
+- The No Shouting Rule. Không viết hoa toàn bộ cho nhãn nhóm hay tiêu đề; chữ hoa chỉ cho nhãn 4 mức trạng thái.
+- The Vietnamese Numbers Rule. Mọi số người đọc theo vi-VN: `1.234.567` · `1.234,5` · `9,6%`; ngày `dd/mm/yyyy`.
 - The Same Row Rule. Ô nhập cùng hàng phải thẳng hàng dù nhãn dài ngắn khác nhau; nhãn một dòng, chỉ tên + đơn vị.
-- The Flat Panel Rule. Thẻ, panel, bảng không có bóng; chỉ thứ nằm trên trang (dialog, popover) mới nổi.
 Don't:
 - Don't thêm mã màu hay px mới ngoài token, và đừng chép màu web vào báo cáo PDF / Excel (giữ HSC).
 - Don't dùng pill 4 mức cho trạng thái quy trình hay ưu tiên, và đừng viết `<span class="pill …">` bằng tay.
 - Don't dùng màu trạng thái cho series biểu đồ.
-- Don't đặt bóng lên thẻ / panel / bảng.
+- Don't dùng `input type="date"`; dùng `uiDateInput` (dd/mm/yyyy, giá trị ISO).
 - Don't cắt chữ thiết yếu bằng "…" hay để trang cuộn ngang ở 390 px.
-- Don't dùng chữ < 12 px, viết hoa toàn bộ nhãn nhóm, hay trộn Anh – Việt trên nhãn (giữ thuật ngữ ngành: VM, host, RPO, Opex).
+- Don't dùng chữ < 12 px (trừ nhãn rail 11 px), viết hoa toàn bộ nhãn nhóm, hay trộn Anh – Việt trên nhãn (giữ thuật ngữ ngành: VM, host, RPO, Opex).
 - Don't dùng GSAP / scroll reveal hay chuyển động trang trí.
 Do:
 - Do mở trang tổng quan bằng khối kết luận (vạch 4 px + một câu) trước mọi bảng.

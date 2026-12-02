@@ -2,51 +2,95 @@
 
 > Áp dụng cho web (`frontend/`), báo cáo PDF (`report_*.py`, `pdf_kit.py`) và Excel (`excel_style.py`).
 > Trang có quy tắc riêng nằm ở `pages/*.md` và **ghi đè** file này cho trang đó.
-> Hướng đã chọn (16/11/2026): **C — Bàn xử lý làm khung**, **khối kết luận của B** cho trang tổng quan và PDF,
-> **bullet bar + small multiples của A** cho Capacity / Backup. Bối cảnh và bản mẫu: `docs/design/redesign/`.
+> **Nguồn thiết kế web (02/12/2026): infra-ops `docs/design-system.md`** (sáng và tĩnh, nét kẻ mảnh, một màu nhấn xanh logo
+> `#074B9B`, Inter + JetBrains Mono, icon rail + menu con) **+ quyết định chủ sản phẩm 02/12/2026**: theme theo hệ điều hành
+> (Theo hệ thống / Sáng / Tối), giữ 4 mức trạng thái của ICO (THEO DÕI vẫn là hổ phách), menu con luôn hiện, chữ thân 14 px,
+> làm toàn bộ một lượt. Kế hoạch / lý do: `.vibe/PLAN-infraops-style.md`.
+> Khung "Bàn xử lý" (kết luận trước, danh sách → chi tiết, bullet bar) từ đợt 16/11/2026 vẫn giữ; bối cảnh: `docs/design/redesign/`.
 
 ## 1. Nguyên tắc
 
-1. **Hai bộ nhận diện, tách bạch** (quyết định 16/11/2026):
-   - **App web:** bảng màu và font riêng của ICO — *“Phòng máy”* (graphite ánh xanh lạnh, tín hiệu xanh logo HSC; Be Vietnam Pro
-     + JetBrains Mono cho mã máy). Kiểm chứng ngày 16/11/2026 bằng dữ liệu tra cứu của `ui-ux-pro-max`
-     (`docs/design/redesign/validation-2026-11-16.md`): phong cách Swiss + dày dữ liệu, nền tối trung tính, màu trạng thái
-     lục / hổ phách / đỏ và font tiếng Việt đều khớp. Nguồn từng quyết định ghi ở cột **Nguồn** bên dưới.
-   - **Báo cáo PDF / Excel:** **HSC Design System** (màu HSC, Inter) — xem §9. Không chép màu web sang báo cáo và ngược lại.
+1. **Hai bộ nhận diện, tách bạch** (quyết định 16/11/2026, giữ nguyên):
+   - **App web:** hệ infra-ops (§2–§8). Lịch sử: bảng “Phòng máy” + Be Vietnam Pro (16/11 – 01/12/2026) đã thay ngày 02/12/2026.
+   - **Báo cáo PDF / Excel:** **vẫn là HSC Design System** (màu HSC, Inter / Calibri) — xem §9. Đợt infra-ops không đổi báo cáo;
+     không chép màu web sang báo cáo và ngược lại.
    Cả hai đều phải đạt WCAG 2.2 AA.
-   - **Bảng màu và font web không còn là ràng buộc** (chủ sản phẩm, 23/11/2026): “Phòng máy” là lựa chọn hiện tại, được thay
-     bằng đề xuất đẹp, cân đối, hài hoà hơn. Giữ cứng: WCAG 2.2 AA, font có subset `vietnamese` tự host, §3 (4 mức trạng thái
-     glyph + nhãn), §4 số vi-VN. Mỗi lần đổi ghi lý do vào bảng tương ứng; `ui-ux-pro-max` là nguồn tham khảo.
+   - Giữ cứng khi đổi bảng màu / font web: WCAG 2.2 AA, font có subset `vietnamese` tự host, §3 (4 mức trạng thái glyph + nhãn),
+     §4 số vi-VN. Mỗi lần đổi ghi lý do vào bảng tương ứng; `ui-ux-pro-max` là nguồn tham khảo.
 2. **Kết luận trước, bằng chứng sau.** Trang tổng quan và báo cáo mở bằng một câu kết luận + trạng thái.
 3. **Danh sách → chi tiết, không rời trang.** Mọi đối tượng có thể xử lý (việc, Opex, hợp đồng, báo giá, host, VM)
    mở ở khung chi tiết bên phải; < 1024 px thì chi tiết chiếm toàn màn.
 4. **Trạng thái đọc được không cần màu**: hình biểu tượng + độ nặng + nhãn chữ.
 5. **Số liệu do code tính** (`capacity.py` ⇄ `core.js`). Giao diện không làm tròn khác nhau giữa web, PDF, Excel.
+6. **Sáng và tĩnh**: nền trắng, cấu trúc vẽ bằng nét kẻ mảnh, bóng gần như không có, màu nhấn xanh logo chỉ cho hành động chính và
+   link; màu trạng thái chỉ khi có việc cần chú ý. Không gradient, không thẻ lồng thẻ.
 
-## 2. Màu web (“Phòng máy”)
+## 2. Màu web (infra-ops)
 
-Token: `frontend/css/tokens.css` (`:root` = theme dark, `[data-theme="light"]`). Alias HSC cũ đã gỡ hết ở vòng 2
-(FE-02 / FE-03 / FE-04). Nền nhạt theo vai trò: `--selected-bg` (mục đang chọn: menu, dòng danh sách, chip), `--brand-tint`
-+ `--brand-tint-border` (hộp ghi chú), `--selection-bg` (bôi chữ), `--row-hover`, `--row-best` (dòng đề xuất), `--track-bg`
-(rãnh thanh), `--status-warn-border` / `--status-crit-border` (viền hộp cảnh báo), `--danger-fg` (chữ nút xoá).
-Nguồn: `--domain ux` “Active State”; audit FE-04, duyệt 16/11/2026.
+Token: `frontend/css/tokens.css`. Theme: `js/theme-init.js` luôn đặt `<html data-theme="light|dark">` = lựa chọn đã lưu
+(**Theo hệ thống** / Sáng / Tối, mặc định theo `prefers-color-scheme`, đổi theo khi OS đổi), `:root` mang theme tối làm dự phòng
+khi không chạy JS. JS đọc theme qua `icoTheme` / `uiTheme()`, không đọc `data-theme` trực tiếp. Tên token ngữ nghĩa của ICO giữ
+nguyên (`--bg-app`, `--text-primary`, `--status-*`, `--btn-*`…), chỉ giá trị theo infra-ops (`paper` / `surface` / `surface-2` /
+`line` / `control-border` / `primary` / `focus` / `rail`). Vai trò nền nhạt: `--selected-bg` (mục đang chọn), `--brand-tint` +
+`--brand-tint-border` (hộp ghi chú), `--selection-bg`, `--row-hover`, `--row-best`, `--track-bg`, `--status-warn-border` /
+`--status-crit-border`, `--danger-fg`.
 
-| Vai trò | Token | Dark | Light | Nguồn |
+| Vai trò | Token | Sáng | Tối | Nguồn |
 |---|---|---|---|---|
-| Nền / bề mặt / bề mặt 2 / nổi | `--bg-app` `--bg-surface` `--bg-surface-2` `--bg-elevated` | `#0E1319` `#151B23` `#1B2330` `#232D3B` | `#F5F7F9` `#FFFFFF` `#EEF2F5` `#E3E9EF` | `--domain color` “dark operations dashboard”, `--domain style` “data-dense dashboard” (Q1, Q7, Q6) |
-| Chữ chính | `--text-primary` | `#E8EEF5` (14,8) | `#121A24` (17,5) | `--domain color` (foreground); đo 14,8 / 17,5 |
-| Chữ phụ | `--text-secondary` | `#A9B6C6` (8,4) | `#3E4C5E` (8,75) | đo ≥ 6,75 mọi bề mặt |
-| Chữ mờ (thấp nhất cho chữ) | `--text-tertiary` | `#8C9AAC` (≥ 4,86 mọi bề mặt) | `#566579` (≥ 4,86) | `--domain color` muted `#94A3B8`; đo ≥ 4,86 |
-| Link / thương hiệu (chữ) | `--text-brand` | `#7DB2F5` (7,88; trên `#232D3B` 6,33) | `#165AB8` (6,59; trên `#E3E9EF` 5,38) | xanh logo HSC thay cyan — yêu cầu chủ sản phẩm 30/11, đồng bộ firewall-api-mgmt; không dùng xanh lá (trùng AN TOÀN) |
-| Nhấn (không phải chữ) | `--brand` | `#4A8AE0` (4,95) | `#165AB8` (6,59) | như trên; viền focus dark `#7DB2F5` 7,88, light `#165AB8` 6,59 |
-| Nút chính | `--btn-primary-bg` | `#165AB8`, chữ trắng 6,59 (hover `#1D68CF` 5,34) | `#074B9B`, chữ trắng 8,44 (hover `#165AB8` 6,59) | logo HSC `#074B9B` / sb40 `#165AB8`; đo chữ trắng |
+| Nền app / bề mặt | `--bg-app` `--bg-surface` | `#FFFFFF` `#FFFFFF` | `#0B1120` `#111A2C` | infra-ops `paper` / `surface` |
+| Bề mặt 2 / nổi | `--bg-surface-2` `--bg-elevated` | `#F4F6F9` `#E9EDF3` | `#18233A` `#1F2D48` | `surface-2` (đầu bảng, hover, code) |
+| Rail | `--bg-rail` | `#FAFBFC` | `#0E1626` | `rail` |
+| Nét kẻ | `--border` `--border-strong` | `#E4E8EE` `#C2CCDA` | `#233049` `#33425F` | `line` / `line-strong` (trang trí) |
+| Chữ chính / phụ / mờ | `--text-primary` `--text-secondary` `--text-tertiary` | `#111827` `#3D4757` `#5B6472` | `#E5EAF3` `#B4BFD1` `#95A1B6` | `ink` / `muted`; mờ là mức thấp nhất cho chữ |
+| Link / thương hiệu | `--text-brand` `--brand` | `#074B9B` | `#79AEF0` | `primary` (xanh logo HSC) |
+| Focus | `--focus-ring` | `#074B9B` | `#A5C9F5` | `focus` (outline 2 px, offset 2) |
+| Nút chính | `--btn-primary-bg` / `-fg` | `#074B9B` / `#FFFFFF` | `#79AEF0` / `#0B1120` | `primary`; hover `#053A7A` / `#A5C9F5` |
+| Viền ô nhập | `--field-border` | `#74819A` | `#6F7D97` | `control-border` (≥ 3 : 1, WCAG 1.4.11) |
+| Mục đang chọn | `--selected-bg` | `#E3ECF8` | `#132A4D` | `primary-soft` |
+| Bóng thẻ | `--shadow-card` | slate 4 % (rất nhẹ) | không | `shadow-card` chỉ ở theme sáng |
 
-Tỉ lệ trong ngoặc đo trên `--bg-surface`.
+Một màu nhấn: xanh logo. Xanh nghĩa là "bấm được / đang chọn / đang focus"; không dùng xanh cho chữ trang trí hay nền khối.
+Không dùng xanh lá cho nhấn (trùng AN TOÀN).
 
-| Thêm từ vòng 2 (duyệt Q8, 16/11/2026) | Token | Dark | Light | Nguồn |
+**Tương phản** (đo bằng `.vibe/ref/contrast.py` từ `tokens.css`, kết quả `.vibe/ref/contrast-IS01.txt`, 0 FAIL ở cả hai theme —
+ghi lại trong PR mỗi khi đổi token):
+
+| Cặp | Sáng | Tối |
+|---|---|---|
+| `--text-primary` trên nền app / bề mặt / bề mặt 2 / nổi | 17,74 / 17,74 / 16,39 / 15,10 | 15,60 / 14,40 / 12,98 / 11,39 |
+| `--text-secondary` trên bề mặt (thấp nhất trên mọi bề mặt) | 9,39 (7,88) | 9,37 (7,41) |
+| `--text-tertiary` trên bề mặt (thấp nhất) | 5,98 (5,02) | 6,67 (5,27) |
+| `--text-brand` trên bề mặt (thấp nhất) | 8,44 (7,08) | 7,55 (5,98) |
+| Chữ nút chính trên nền nút (hover / nhấn thấp nhất) | 8,44 (11,10 / 13,78) | 8,18 (11,00 / 6,56) |
+| `--field-border` trên nền app / bề mặt / bề mặt 2 (≥ 3) | 3,93 / 3,93 / 3,63 | 4,53 / 4,19 / 3,77 |
+| `--focus-ring` trên bề mặt (≥ 3) | 8,44 | 10,16 |
+| Series biểu đồ s1 / s2 / s3 trên bề mặt (≥ 3) | 4,42 / 5,06 / 4,60 | 4,78 / 4,55 / 4,91 |
+
+## 3. Trạng thái (4 mức + NA)
+
+Nhãn và class lấy từ `getStatusForPct` / `combineStatus` (core.js) và `derived_status` (Chi phí). Không tự đặt nhãn.
+Token: `--status-ok` / `--status-warn` / `--status-bad` / `--status-crit` (+ `-bg`, `--status-crit-solid`, `--status-crit-ink`,
+`--status-warn-glyph`). Màu lấy từ vocabulary trạng thái của infra-ops (ok = `done`, warn = `waiting`, crit = `failed`) + một
+cam riêng cho CẢNH BÁO (infra-ops chỉ có 3 mức). Nguồn: infra-ops §Colour; quyết định 02/12/2026 (giữ 4 mức, THEO DÕI amber);
+`--domain ux` “Color Only”.
+
+| Nhãn | class | Biểu tượng (lucide) | Hình thức | Màu glyph sáng / tối |
 |---|---|---|---|---|
-| Viền ô nhập (control) | `--field-border` | `#66768B` (≥ 3,00 mọi bề mặt) | `#768396` (≥ 3,15) | WCAG 1.4.11; `references/pro-rules.md` “Icon Contrast”; đo 66 / 72 màn hình < 3 : 1 trước khi sửa |
-| Chữ màu VƯỢT NGƯỠNG | `--status-crit` (`--rd5`) | `#F26B75` (≥ 4,73) | `#B42330` | `--domain ux` “dark mode contrast”; trước đó `#EF4E5A` = 3,91 trên bề mặt nổi |
+| AN TOÀN | `ok` | `circle-check` | viền mảnh, không nền | lục `#166534` / `#4ADE80` |
+| THEO DÕI | `warn` | `eye` | nền hổ phách nhạt | hổ phách `#8A6100` / `#F2C14E` |
+| CẢNH BÁO | `bad` | `triangle-alert` | nền cam nhạt + vạch trái 3 px | cam `#B93A0B` / `#FB923C` |
+| VƯỢT NGƯỠNG | `crit` | `octagon-x` | **khối đặc** đỏ `#B91C1C`, chữ trắng (6,47) | trắng |
+| NA | `na` | `circle-dashed` | nền xám nhạt | chữ phụ |
+
+- **Chữ nhãn luôn là mực** (`--text-primary`), trừ VƯỢT NGƯỠNG (trắng trên khối đặc). Pill **bo tròn** (`--radius-pill`). Báo cáo PDF giữ sắc HSC (§9).
+- Chữ màu trạng thái trên bề mặt ≥ 4,5 (sáng: ok 7,13 · warn 5,54 · bad 5,72 · crit 6,47; tối: ok 9,98 · warn 10,36 · bad 7,68 · crit 6,28).
+- Web: `.pill.<cls>` vẽ glyph bằng `::before` + `mask` (SVG `data:`), nên mọi chỗ gọi `uiPill()` tự đúng.
+- PDF: `report_pdf.status_pill()` vẽ glyph SVG inline, cùng quy tắc.
+- Số to có màu (`.tone-*`) chỉ dùng cho số ≥ 18 px; nhãn nhỏ không tô màu trạng thái.
+- Mức ưu tiên (`prio-cao/tb/thap`) **không phải trạng thái**: không có glyph, chữ mực.
+- **Nhãn trung tính** (loại, nguồn, phân loại HĐH, “Lịch sử”, “Demo”, “ghi đè”) dùng `uiTag(label, title)` — viền mảnh,
+  không glyph. Không mượn `pill ok/crit` để tô một nhãn không phải trạng thái. Không viết `<span class="pill …">` bằng tay:
+  `uiPill` / `uiTag` lọc tone và escape nhãn. Nguồn: `--domain ux` “Color Only”; audit FE-23 (vòng 2).
 
 ## 3. Trạng thái (4 mức + NA)
 
@@ -74,16 +118,14 @@ Nguồn: `--domain product` “Status Page” (status green + incident red + mai
 
 ## 4. Chữ
 
-- **Web:** **Be Vietnam Pro** (400 / 500 / 600 / 700, subset latin + vietnamese) cho mọi chữ giao diện — thiết kế riêng cho
-  dấu tiếng Việt. **JetBrains Mono** chỉ cho mã máy (`code`, `.ref-code`, mã đối soát, OPX- …). Tự host ở
-  `frontend/vendor/be-vietnam-pro-5.2.5/`, `frontend/vendor/jetbrains-mono-5.2.5/` (SIL OFL); không CDN.
-  `font-size-adjust: from-font` để không giật chữ khi đổi font.
+- **Web:** **Inter Variable** (subset `latin` + `vietnamese`, woff2 tự host ở `frontend/vendor/inter-5.3.0/`, SIL OFL) cho mọi chữ giao
+  diện; **JetBrains Mono** chỉ cho mã máy / serial / IP / mã đối soát / OPX- … (`frontend/vendor/jetbrains-mono-5.2.5/`). Không CDN.
+  Nguồn: infra-ops §Typography. Lịch sử: Be Vietnam Pro đã gỡ ngày 02/12/2026.
 - **PDF:** Inter từ gói Debian `fonts-inter` (HSC), dự phòng Noto Sans; mã đối soát DejaVu Sans Mono. **Excel:** Calibri.
-- Thang web: 12 · 13 · **14 (thân)** · 16 · 18 · 20 · 22 · 28. Không dùng < 12 px. Số dùng `tabular-nums`.
-  Nguồn: `--domain style` “data-dense dashboard” (chữ 12–14 px), `--domain ux` “Line Height” 1,5–1,75 (thân 14 / 22 = 1,57).
+- Thang web: **12 · 13 · 14 (thân) · 16 · 20 · 28** (`--fs-*`; 12 là nhỏ nhất, 13 ô bảng / chữ phụ, 14 thân, 16 tiêu đề panel,
+  20 tiêu đề trang, 28 số KPI / câu kết luận). Nhãn rail 11 px là ngoại lệ duy nhất của infra-ops. Số dùng `tabular-nums`.
+  Nguồn: infra-ops §Typography; quyết định 02/12/2026 (thân 14 px, không 15–16 px); `--domain ux` “Line Height” (14 / 22 = 1,57).
 - **Ô nhập trên điện thoại (< 640 px): 16 px** để iOS không tự phóng to (quick-reference `readable-font-size`; Q8).
-- Font: `--domain typography` “vietnamese readable” → *Vietnamese Friendly* (Be Vietnam Pro); `--domain google-fonts`: Be Vietnam Pro,
-  JetBrains Mono có subset `vietnamese`. Bộ *Dashboard Data* (Fira Code + Fira Sans) bị loại vì Fira Code không có subset tiếng Việt.
 - Không viết hoa toàn bộ cho nhãn nhóm / tiêu đề bảng (ALL CAPS chỉ cho nhãn trạng thái).
 - **Định dạng số vi-VN ở mọi nơi người đọc**: `1.234.567` · `1.234,5` · `9,6%` · `0,64x` (web, PDF, chữ trong Excel).
   Web: `fmtInt` / `fmtNum` / `fmtPct` / `fmtX` (core.js), `uiNumber` / `uiMoney` (ui.js), Chart.js `locale = 'vi-VN'`.
@@ -94,23 +136,24 @@ Nguồn: `--domain product` “Status Page” (status green + incident red + mai
 ## 5. Khoảng cách, bo góc, đổ bóng, chuyển động
 
 - Khoảng cách: 4 · 8 · 12 · 16 · 24 · 32 · 48 · 64 (`--space-1…8`); hai vùng bấm cạnh nhau cách ≥ 8 px.
-  Nguồn: thang HSC; `--domain ux` “Touch Spacing”.
-- Bo góc web: 6 control · 10 khối · 14 lớp nổi (dialog, popover) · pill cho chip lọc / chế độ xem.
-  Nguồn: quyết định hướng C (16/11/2026); `search.py` **không có kết quả phù hợp trong dữ liệu** (`rounded corners`
-  `--domain style` chỉ trả Organic Biophilic / Neumorphism — loại vì không phải app dữ liệu).
-- Control: 36 px mặc định; **< 1024 px: nút, ô nhập, tab, chế độ xem, dòng danh sách, mục sidebar ≥ 44 px** (`--control-h-lg`);
-  không dưới 24 px ở mọi nơi (WCAG 2.5.8). Nguồn: `--domain ux` “Touch Target Size”; Q8.
-- Icon (lucide): 3 cỡ token `--icon-sm` 14 · `--icon-md` 16 · `--icon-lg` 20 (pro-rules “Consistent Icon Sizing”; Q8).
-- Chuyển động: `--domain ux` “Duration Timing” — token chung, không coi 150–300 ms là chuẩn cứng; GSAP / scroll reveal
-  (gợi ý của `--design-system`) bị loại: app nội bộ, chỉ chuyển động khi thao tác.
-- Chuyển động: 120 / 160 / 200 ms, vào `cubic-bezier(.2,0,0,1)`, ra nhanh hơn. Chỉ chuyển động khi người dùng
-  thao tác (mở chi tiết, đổi theme), tối đa 1–2 phần tử mỗi màn. Luôn tôn trọng `prefers-reduced-motion`.
-  Nguồn: `--domain ux` “Duration Timing”, “Reduced Motion”, “Excessive Motion”.
+- Bo góc (`--radius-*`): **4** ô / chip nhỏ · **6** control, nút · **10** panel, thẻ, dialog · **14** lớp nổi lớn · **pill** nhãn trạng thái
+  và chip lọc. Nguồn: infra-ops §Layout (radius theo cấp bậc).
+- Bóng: thẻ / panel gần như phẳng — `--shadow-card` chỉ ở theme sáng (slate 4 %), theme tối không bóng; lớp nổi (dialog, popover)
+  dùng `--z400`. Không gradient, không thẻ lồng thẻ.
+- Control: 36 px mặc định; **< 1024 px: nút, ô nhập, tab, dòng danh sách, mục menu ≥ 44 px** (`--control-h-lg`); không dưới 24 px
+  ở mọi nơi (WCAG 2.5.8). Dòng bảng 36 px (thoải mái 44 px).
+- Icon (lucide): `--icon-sm` 14 · `--icon-md` 16 · `--icon-lg` 20.
+- Chuyển động: **màu / nền 150 ms** (`--motion-base`, 100 / 200 ms cho nhanh / chậm), `cubic-bezier(.2,0,0,1)`. Chỉ chuyển động khi
+  người dùng thao tác; **tắt hết khi `prefers-reduced-motion`**. GSAP / scroll reveal bị loại. Nguồn: infra-ops; D6 kế hoạch
+  02/12/2026; `--domain ux` “Duration Timing”, “Reduced Motion”.
 
 ## 6. Bố cục & điều hướng
 
-- **Sidebar 240 px** (4 miền *Vận hành* · *Quy hoạch* · *Danh mục* · *Tài chính* + *Hệ thống*, nhãn nhóm chữ thường) có
-  **số việc** từng mục; < 1024 px thành drawer. Mỗi mục ≥ 2 tab (mục một tab gộp vào mục gần nhất); tính năng giống nhau ở
+- **Vỏ app** (theo infra-ops `AppShell`, quyết định 02/12/2026): **icon rail 76 px** = các miền *Vận hành* · *Quy hoạch* · *Danh mục* ·
+  *Tài chính* (+ *Hệ thống* ở đáy rail), nhãn 11 px dưới icon; **menu con 220 px luôn hiện** = các mục của miền đang mở, có **số việc**
+  từng mục (badge Inbox); **< 1024 px** menu con thành dải cuộn ngang dưới topbar; **< 640 px** rail thành **thanh tab đáy 56 px**.
+  Skip link, `nav` / `main`, chuyển trang thì focus về `h1`, `scroll-padding` chừa topbar và thanh tab đáy. Bảng route duy nhất
+  `routes.js` (`MENU`, `PAGES`, `VIEWS`, icon từng miền). Mỗi mục ≥ 2 tab (mục một tab gộp vào mục gần nhất); tính năng giống nhau ở
   cùng một mục; hai tab không trùng tên (trừ “Tổng quan” — tên mục đã nói là tổng quan của gì); tên tiếng Việt, thuật ngữ ngành (Capacity, Backup, License, Opex) giữ nguyên.
   Đổi vị trí tab thì đường dẫn cũ vào `PATH_ALIASES` (`routes.js`).
   Tab trong trang là **link trong `<nav aria-label="Trang con">`** (nút có `aria-current="page"`), không phải ARIA tab: chúng đổi
@@ -119,9 +162,10 @@ Nguồn: `--domain product` “Status Page” (status green + incident red + mai
   (`test_frontend_markup.py`). Nguồn: critique Impeccable 22/11/2026 (khối tab Cài đặt cao 446 px ở 390 px; tab ARIA không có
   phím mũi tên; tên lệch giữa trang chủ / menu / Trung tâm báo cáo).
   Nguồn: quyết định hướng C (16/11/2026); quyết định 21/11/2026 (gom nhóm sau critique Impeccable: License ở 3 mục, phần cứng
-  ở 4 chỗ, 3 mục một tab, 2 tab “Kế hoạch năm sau”); `--domain ux` “Active State”, “Consistent Help”; `modern-web-guidance` “navigation-drawer”.
-- **Topbar**: tiêu đề trang + tab trong trang (`#/<mục>/<tab>`), tìm kiếm Ctrl + K, đồng bộ. Phạm vi (vCenter /
-  cluster / host) nằm **trong** trang, ngay trên nội dung, không đẩy topbar xuống nhiều dòng.
+  ở 4 chỗ, 3 mục một tab, 2 tab “Kế hoạch năm sau”); `--domain ux` “Active State”, “Consistent Help”; ``--domain ux` “Navigation Pattern”; infra-ops §Layout.
+- **Topbar 48 px**: tìm kiếm Ctrl + K (điện thoại chỉ icon), chip trạng thái nguồn, đồng bộ, **chọn theme** (Theo hệ thống / Sáng / Tối), tài khoản.
+  Tiêu đề trang (`h1`) + tab trong trang (`#/<mục>/<tab>`) nằm ở đầu nội dung. Phạm vi (vCenter / cluster / host) nằm **trong** trang,
+  ngay trên nội dung, không đẩy topbar xuống nhiều dòng.
 - **Khung danh sách → chi tiết**: danh sách trái (`minmax(380px, 44%)`), chi tiết phải; danh sách là
   `role="listbox"` + `aria-activedescendant`, phím J / K / ↑ ↓ / Home / End, Enter vào chi tiết; chi tiết `aria-live="polite"`.
   Một bộ helper cho mọi trang (ui.js): `uiListKeys`, `uiListSelect`, `uiFocusDetail`, `uiPaneOrDialog`, `uiPanelDialog`. Khoá dòng là
@@ -130,7 +174,7 @@ Nguồn: `--domain product` “Status Page” (status green + incident red + mai
   trong dữ liệu** cho mẫu list → detail (`master detail list`, `list detail split view`).
 - Phạm vi (vCenter / cluster / host) trên điện thoại (< 640 px) gom sau nút “Phạm vi: …” (`aria-expanded`). Nguồn: §7 “không
   quá 3 select hiện cùng lúc”; vòng 2 PR8.
-- **Khối kết luận**: vạch trạng thái 4 px + trạng thái + một câu (Be Vietnam Pro 28–36 px trên web, Inter trên PDF,
+- **Khối kết luận**: vạch trạng thái 4 px + trạng thái + một câu (Inter 28 px trên web và PDF,
   `text-wrap:balance`) + câu dẫn. Nguồn: quyết định 16/11/2026 (khối kết luận của hướng B).
   - **Hai cột từ 1360 px** (critique 25/11/2026: khối dừng ở 44ch, bỏ trống tới 940 px bên phải): trái = trạng thái + câu;
     phải (vạch mảnh ngăn) = ý bằng chứng + **việc cần làm tiếp** (nút "Xử lý N việc mở", cùng số với badge menu). Hẹp hơn:
@@ -167,20 +211,21 @@ kiểm: skill `web-layout`.
 
 | Thành phần | Quy tắc | Nguồn |
 |---|---|---|
-| Hộp thoại | `<dialog>` + `showModal()` cho xác nhận / form chặn trang; bảng điều khiển không chặn dùng `popover`; focus thấy rõ | `modern-web-guidance` “dialog”; `--domain ux` “Focus States”, “Focus Appearance” |
-| Bảng | `<table>` + `<caption>`; khi cuộn ngang bọc `role="region" tabindex="0" aria-labelledby`; tiêu đề dính; sắp xếp có `aria-sort` | `modern-web-guidance` “responsive-table”, “sortable-table”; `--domain ux` “Table Handling”, “Horizontal Scroll” |
+| Hộp thoại | `uiPanelDialog` / `uiConfirm` (một nơi tạo `<dialog>` trong `ui.js`); bảng điều khiển không chặn dùng `popover`; focus thấy rõ; bo 10 px | `modern-web-guidance` “dialog”; `--domain ux` “Focus States”, “Focus Appearance”; infra-ops `ui/dialog.tsx` |
+| Bảng | `<table class="data-table">` + `<caption>`; **tiêu đề dính** trong `.table-scroll`; dòng **36 px** (44 px thoải mái); nút sắp xếp là `<button>` trong `th`, **`aria-sort` chỉ ở cột đang sắp xếp**; số căn phải + `tabular-nums`; khi cuộn ngang bọc `role="region" tabindex="0" aria-labelledby` | infra-ops `ui/data-table.tsx`; `modern-web-guidance` “responsive-table”, “sortable-table”; `--domain ux` “Table Handling” |
 | Bộ lọc | Chip / chế độ xem đã lưu cho lọc chính; lọc phụ trong popover; không quá 3 `select` hiện cùng lúc | quyết định hướng C (16/11/2026) |
-| KPI | Dải KPI liền khối (`uiKpiStrip` / `.kpi-strip` › `.kpi-cell`) có bullet bar (vạch 80 % / 100 %) thay cho thẻ số to rời; ô bấm được để lọc có `role="button"` + `aria-pressed` | `--domain chart` “KPI target progress” |
-| Đang tải / lỗi | `uiLoading(text)`; lỗi `uiError(text, retry)` có `role="alert"` + nút Thử lại | `--domain ux` “Error Recovery”, “Error Messages”; vòng 2 PR8 |
-| Trạng thái rỗng | Nói điều gì đang thiếu + một hành động (`uiEmpty`) | `--domain ux` “Empty States” |
-| Pill / tag | Trạng thái: `uiPill(tone, label, title)`; nhãn trung tính: `uiTag(label, title)` (§3) | `--domain ux` “Color Only” |
+| KPI | Dải KPI liền khối (`uiKpiStrip` / `.kpi-strip` › `.kpi-cell`) có bullet bar (vạch 80 % / 100 %); **ô chỉ tô khi có vấn đề**: `status` warn / bad / crit → viền nhấn trái 3 px + số màu trạng thái, ok / không status → trung tính; ô bấm được để lọc có `role="button"` + `aria-pressed` | infra-ops §Layout (KPI chỉ nổi số có vấn đề); `--domain chart` “KPI target progress” |
+| Bốn trạng thái dữ liệu | **Đang tải**: skeleton dòng, `role="status"` + chữ ẩn “Đang tải…” (`uiLoading`); **Rỗng**: icon + điều gì đang thiếu + một hành động (`uiEmpty`); **Lỗi**: `role="alert"` + nội dung từ API + nút “Thử lại” (`uiError(text, retry)`); **Thành công**: toast cùng động từ với nút (“Lưu” → “Đã lưu …”) | infra-ops §States; `--domain ux` “Error Recovery”, “Empty States” |
+| Ô ngày | `uiDateInput`: gõ **dd/mm/yyyy** (chấp nhận d/m/yyyy, dấu `-` hoặc `.`) độc lập với locale trình duyệt; phần tử mang `id` gốc là `<input type="hidden">` luôn chứa **ISO `yyyy-mm-dd`** hoặc rỗng (mã đọc `.value` không đổi), phát `input` / `change`; lỗi tiếng Việt ngắn (`aria-invalid` + `.field-error`) chỉ sau khi rời ô; nút lịch mở bộ chọn tháng, Esc đóng. Không dùng `type="date"` (còn `datetime-local` / `month`) | infra-ops `ui/date-input.tsx`; `--domain ux` “Input Labels” |
+| Pill / tag | Trạng thái: `uiPill(tone, label, title)` — **bo tròn**, ok viền, warn nền, bad nền + vạch, crit đặc, glyph + nhãn; nhãn trung tính: `uiTag(label, title)` (§3) | `--domain ux` “Color Only”; infra-ops `ui/status.tsx` |
 | Trợ giúp ngữ cảnh | Nút ⓘ (`uiInfo(text, label)` hoặc `data-tip="…"`) cạnh chỉ số / tiêu đề cột / nhãn cần giải thích: mở bằng bấm, chạm, Enter; đóng bằng Esc, bấm ra ngoài, cuộn (`popover="auto"`); vùng bấm 24 px. Không đặt `title` trên phần tử không nhận focus (`th`, `span`, `label`); `title` chỉ còn cho tên ngắn của nút / ô chọn. Câu giải thích nêu công thức + ngưỡng, khớp backend | WCAG 1.4.13, 2.5.8; `--domain ux` “Hover vs Tap”, “Consistent Help”; quyết định 21/11/2026 |
 | Logo công ty | Khe cao cố định, `width:auto; object-fit:contain` — không bao giờ kéo giãn | quyết định vòng 1 (logo bị kéo giãn trên báo cáo) |
 
 ## 8. Biểu đồ (web + PDF cùng quy tắc)
 
-- Series web: `--chart-s1` cyan · `--chart-s2` tím · `--chart-s3` hồng (dark `#1FA3BA #8070F0 #D45EA3`, light
-  `#0089A6 #6A5AE0 #C2468E` — qua cả 6 bài kiểm của validator `dataviz`) + `--chart-s4` xám cho “Khác / tổng”.
+- Series web (`tokens.css`, nguồn: infra-ops §Charts — series 1 xanh, series 2 cam, danh mục phân loại kiểm bằng validator `dataviz`;
+  giá trị cuối cùng do đợt biểu đồ IS-04 chốt, lấy từ `tokens.css`, ≥ 3 : 1 trên bề mặt cả hai theme): `--chart-s1` xanh · `--chart-s2` ·
+  `--chart-s3` + `--chart-s4` xám cho “Khác / tổng”, thang tuần tự `--chart-seq-1…5` cho nhóm có thứ tự.
   PDF dùng series HSC (`COLORS["series1…3"]`). Nhiều hơn 3 series → small multiples, hoặc chỉ tô 3 series nhấn
   và để các series còn lại xám (`chartSeriesColor(i)`), nét mảnh hơn. `s5–s8` đã bỏ (FE-06). Phần của một tổng
   (cột chồng 100 %): tối đa 3 sắc + các bậc xám (`chartAlpha(other, a)`). Tô màu trong suốt bằng `chartAlpha`, không nối chuỗi hex.

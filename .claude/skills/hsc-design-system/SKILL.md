@@ -6,7 +6,7 @@ description: Dùng khi sửa màu / font / bảng / thẻ số / biểu đồ SV
 # HSC Design System — chỉ cho báo cáo PDF / Excel
 
 **Phạm vi:** báo cáo PDF (WeasyPrint) và file Excel (openpyxl). Từ vòng 2 (16/11/2026) web có bộ nhận diện riêng
-(“Phòng máy”, Be Vietnam Pro) — **quy tắc web nằm ở [`design-system/ico/MASTER.md`](../../../design-system/ico/MASTER.md)**,
+(hệ infra-ops, Inter) — **quy tắc web nằm ở [`design-system/ico/MASTER.md`](../../../design-system/ico/MASTER.md)**,
 không ở skill này. Không chép màu web sang báo cáo và ngược lại (MASTER §1, §9).
 
 Bố cục / văn phong báo cáo PDF: xem thêm skill `pdf-report`.
