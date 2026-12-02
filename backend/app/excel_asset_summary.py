@@ -44,8 +44,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     _widths(w3, {"A": 20, "B": 34, "C": 10})
 
     w4 = wb.create_sheet("Endpoint")
-    r4 = _sheet_title(w4, "Endpoint Sophos", f"{ep['alive']} agent hoạt động · " + (("chưa đồng bộ" if ep.get("notSynced") else "chờ ghép agent ↔ VM") if ep.get("pending")
-                      else f"{len(ep['missing'])} VM máy chủ đang bật chưa ghép agent"), 4)
+    r4 = _sheet_title(w4, "Endpoint Sophos", f"{ep['alive']} agent hoạt động · " + (ep["pendingLabel"] or ep["coverageSub"]), 4)
     _write_rows(w4, r4, ["Loại", "Nền tảng", "Hoạt động", "Mất liên lạc"],
                 [[r["type"], r["platform"], r["alive"], r["stale"]] for r in ep["byTypePlatform"]])
     _widths(w4, {"A": 14, "B": 14, "C": 12, "D": 14})

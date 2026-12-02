@@ -13,7 +13,6 @@ function barCellHtml(pct, extraLabel) {
   return `<div class="mini-bar-cell">${uiBullet(pct)}<span class="num">${fmtPct(pct)}${extraLabel ? ' · ' + esc(extraLabel) : ''}</span></div>`;
 }
 
-let capCtShared = null;   // {at, req}: /api/contention shared by KPI re-renders for a minute
 function renderCapacityKpis() {
   const hosts = getFilteredHosts();
   const vms = getFilteredVms();
@@ -66,11 +65,10 @@ function renderCapacityKpis() {
   // Same numbers as the Nghẽn tab: /api/contention summary (VM + host over threshold, whole organisation). Optional: no data /
   // error -> no cell. One request per minute across re-renders; a newer render wins (gen).
   const gen = (box.dataset.gen = String(Number(box.dataset.gen || 0) + 1));
-  if (!capCtShared || Date.now() - capCtShared.at > 60000) capCtShared = { at: Date.now(), req: apiRequest('/contention').catch(() => null) };
-  capCtShared.req.then(d => {
+  apiShared('/contention', 60000).catch(() => null).then(d => {
     const strip = box.querySelector('.kpi-strip');
     if (!d || !(d.summary.vms || d.summary.hosts) || box.dataset.gen !== gen || !strip) return;
-    const s = d.summary, lv = d.vms.concat(d.hosts, d.clusters).reduce((w, r) => uiWorst(w, r.level), 'ok');
+    const s = d.summary, lv = s.level;
     strip.outerHTML = uiKpiStrip(kpis.concat({
       label: 'Nghẽn tài nguyên', value: fmtInt(s.hotVms + s.hotHosts), sub: `${fmtInt(s.hotVms)} VM · ${fmtInt(s.hotHosts)} host · toàn tổ chức`,
       status: { cls: lv, text: String((UI_LEVELS[lv] || [])[1] || '') } }));
@@ -81,7 +79,7 @@ function renderCapacityKpis() {
     if (!worse.length) return;
     const lv = uiWorst(...worse.map(i => i.level));
     box.querySelector('.verdict').outerHTML = uiVerdict(lv, `Nghẽn tài nguyên ${String((UI_LEVELS[lv] || [])[1] || '').toLowerCase()} · overcommit ${worst.text.toLowerCase()}`,
-      `Overcommit ${worst.text.toLowerCase()}, nhưng có VM / host đang nghẽn tài nguyên (CPU ready, co-stop, độ trễ disk) — số ở ô Nghẽn tài nguyên.`, [], 'Kết luận capacity');
+      `Overcommit ${worst.text.toLowerCase()}, nhưng có VM / host đang nghẽn tài nguyên (CPU ready, co-stop, độ trễ disk).`, [], 'Kết luận capacity');
     box.querySelector('.verdict-aside').insertAdjacentHTML('beforeend', '<p class="verdict-evidence"><a class="btn btn-ghost btn-sm" href="#/capacity/contention">Xem nghẽn tài nguyên<i data-lucide="arrow-right"></i></a></p>');
   });
 }
@@ -231,6 +229,12 @@ function renderDashboardCharts() {
 /* ---------- Compliance ---------- */
 const SEVERITY_LABEL = { critical:'VƯỢT NGƯỠNG', warning:'THEO DÕI', info:'Thông tin' };   // web uses the 4-level words; info is a neutral tag
 
+/* Info rows are hidden unless asked for; the list and the KPI strip share this rule. */
+function cpVisibleRows(all) {
+  const askedInfo = appState.compliance.severity === 'info' || all.every(r => r.severity === 'info');   // filtering for them shows them
+  return all.filter(r => cpState.showInfo || askedInfo || r.severity !== 'info');
+}
+
 function renderComplianceKpis() {
   const findings = buildComplianceFindings();
   const crit = findings.filter(f => f.severity === 'critical').length;
@@ -241,7 +245,8 @@ function renderComplianceKpis() {
 
   const reviewTypes = ['vm_idle', 'vm_off', 'vm_overprovision'];
   const review = reviewTypes.reduce((n, t) => n + (byType[t] || 0), 0);
-  const infoHidden = cpState.showInfo ? 0 : findings.filter(f => reviewTypes.includes(f.type) && f.severity === 'info').length;   // list hides info rows by default
+  const isReviewInfo = f => reviewTypes.includes(f.type) && f.severity === 'info';
+  const infoHidden = findings.filter(isReviewInfo).length - cpVisibleRows(findings).filter(isReviewInfo).length;   // list hides info rows by default
 
   const box = $('#complianceKpis');
   box.className = 'kpi-strip-wrap';
@@ -262,8 +267,7 @@ function renderComplianceTable() {
   const all = getFilteredCompliance();
   const infoN = all.filter(r => r.severity === 'info').length;
   cpInfoToggle(infoN);
-  const askedInfo = appState.compliance.severity === 'info' || all.every(r => r.severity === 'info');   // filtering for them shows them
-  const rows = all.filter(r => cpState.showInfo || askedInfo || r.severity !== 'info').slice().sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || String(a.cluster).localeCompare(String(b.cluster)) || String(a.entity).localeCompare(String(b.entity)));
+  const rows = cpVisibleRows(all).sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || String(a.cluster).localeCompare(String(b.cluster)) || String(a.entity).localeCompare(String(b.entity)));
   const list = $('#complianceList');
   if (!list) return;
   $('#complianceRowCount').textContent = `${rows.length} phát hiện`;

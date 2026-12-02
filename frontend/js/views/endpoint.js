@@ -86,7 +86,7 @@ async function renderEndpointView() {
       <button class="btn btn-ghost btn-sm" type="button" data-ep-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></div>
     ${verdict}
     ${uiKpiStrip([
-      { label: 'Độ phủ VM máy chủ', value: k.coveragePct == null ? '—' : `${uiNumber(k.coveragePct)} %`, subHtml: k.coveragePct == null ? 'chưa tính được — chờ ghép agent ↔ VM' : kpiBtn('missing', `${uiNumber(k.vmsProtected)} / ${uiNumber(k.vmsServers)} VM có agent`),
+      { label: 'Độ phủ VM máy chủ', value: k.coveragePct == null ? '—' : `${uiNumber(k.coveragePct)} %`, subHtml: k.coveragePct == null ? (d.note ? 'chưa tính được — chờ ghép agent ↔ VM' : 'chưa có VM máy chủ') : kpiBtn('missing', `${uiNumber(k.vmsProtected)} / ${uiNumber(k.vmsServers)} VM có agent`),
         tip: 'Tỷ lệ VM máy chủ đang chạy (không phải appliance) khớp một agent Sophos. VM thiếu agent do quy tắc P01 tìm ra.',
         status: k.vmsMissing ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined },
       { label: 'Agent', value: uiNumber(k.endpoints), subHtml: kpiBtn('stale', `${uiNumber(k.stale)} mất liên lạc > 7 ngày`) },

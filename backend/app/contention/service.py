@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from .. import metrics
 from ..cmdb.models import vc_key
 from ..scope import in_vm_scope
+from ..shared.levels import worst
 from . import rules as R
 from .models import ContentionState
 
@@ -74,7 +75,7 @@ def report(db: Session, osc=None) -> Dict[str, Any]:
     hosts.sort(key=lambda r: (R.RANK[r["level"]], -(r.get("latencyMs") or 0), r["name"]))
     captured = db.query(func.max(ContentionState.captured_at)).scalar()
     return {"vms": vms, "hosts": hosts, "clusters": clusters, "ownerScope": osc.describe(db) if fp is not None else "",
-            "summary": {"vms": len(vms), "hosts": len(hosts), "hotVms": sum(1 for r in vms if r["level"] != "ok"),
+            "summary": {"level": worst("ok", *(r["level"] for r in vms + hosts + clusters)), "vms": len(vms), "hosts": len(hosts), "hotVms": sum(1 for r in vms if r["level"] != "ok"),
                         "badVms": sum(1 for r in vms if r["level"] == "bad"), "hotHosts": sum(1 for r in hosts if r["level"] != "ok"),
                         "capturedAt": captured.isoformat() + "Z" if captured else None},
             "thresholds": {"ready": R.READY, "costop": R.COSTOP, "latency": R.LATENCY, "sustained": R.SUSTAINED,

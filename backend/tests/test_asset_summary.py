@@ -275,7 +275,7 @@ def test_pending_when_no_agent_is_matched(env):
     env.commit()
     res = summary.build(env, True, TODAY, NOW)
     e = res["endpoint"]
-    assert (e["alive"], e["pending"], e["pendingAgents"], e["notSynced"]) == (8, True, 8, False)
+    assert (e["alive"], e["pending"], e["pendingAgents"], e["pendingLabel"]) == (8, True, 8, "chờ ghép agent ↔ VM")
     assert (e["coveragePct"], e["missing"], e["protected"]) == (None, [], None)
     gap = "Chờ ghép agent ↔ VM (lần dựng sổ CI kế tiếp)."
     ss = _line(res, "sophos_server")
@@ -294,4 +294,4 @@ def test_not_synced_source_is_pending(env):
     env.query(EpEndpoint).delete()
     env.commit()
     e = summary.build(env, True, TODAY, NOW)["endpoint"]
-    assert (e["pending"], e["notSynced"], e["coveragePct"], e["missing"]) == (True, True, None, [])
+    assert (e["pending"], e["pendingLabel"], e["coveragePct"], e["missing"]) == (True, "chưa đồng bộ", None, [])
