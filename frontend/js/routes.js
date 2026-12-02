@@ -183,10 +183,10 @@ const PAGES = [
    existing pages (NAV_ITEMS ids) as in-page tabs; `path` is the hash route of a tab
    (#/backup/jobs). Old ids (#/bk-jobs) and paths of moved tabs (PATH_ALIASES) still work. */
 const MENU = [
-  { label: '', entries: [
+  { label: '', icon: 'house', entries: [
     { key: 'home', label: 'Trang chủ', icon: 'house', tabs: [['home', '', 'Hôm nay'], ['executive', 'leader', 'Điều hành'], ['kpi', 'kpi', 'KPI 12 tháng'], ['agenda', 'agenda', 'Lịch hạn']] },
   ] },
-  { label: 'Vận hành', entries: [
+  { label: 'Vận hành', icon: 'activity', entries: [
     { key: 'capacity', label: 'Capacity', icon: 'gauge', tabs: [
       ['dashboard', '', 'Tổng quan'], ['compliance', 'compliance', 'Phát hiện'], ['history', 'trends', 'Xu hướng & biến động'], ['cap-contention', 'contention', 'Nghẽn tài nguyên']] },
     { key: 'health', label: 'Sức khoẻ hạ tầng', icon: 'activity', tabs: [
@@ -199,21 +199,21 @@ const MENU = [
       ['maintenance', 'maintenance', 'Cửa sổ bảo trì'], ['sla', 'sla', 'SLA hệ thống']] },
     { key: 'security', label: 'Cấu hình & bản vá', icon: 'shield-half', tabs: [['infra-config', '', 'Lệch cấu hình'], ['infra-lifecycle', 'lifecycle', 'Vòng đời & bản vá']] },
   ] },
-  { label: 'Quy hoạch', entries: [
+  { label: 'Quy hoạch', icon: 'git-branch', entries: [
     { key: 'simulate', label: 'Quy hoạch capacity', icon: 'git-branch', tabs: [
       ['whatif', '', 'Mô phỏng capacity'], ['planning', 'planning', 'Dự phóng tăng trưởng'], ['sizing', 'sizing', 'Sizing máy chủ'], ['outage', 'outage', 'Mô phỏng sự cố']] },
     { key: 'demand', label: 'Nhu cầu hạ tầng', icon: 'inbox', tabs: [['itsm-requests', '', 'Yêu cầu ServiceDesk'], ['itsm-annual', 'annual', 'Tổng kết năm'], ['itsm-plan', 'plan', 'Nhu cầu năm sau'], ['itsm-provision', 'provision', 'Đối soát cấp mới']] },
     { key: 'license', label: 'License', icon: 'badge-check', tabs: [
       ['lic-assess', '', 'Đánh giá & quyền sử dụng'], ['lic-whatif', 'whatif', 'Mô phỏng license'], ['lic-snapshots', 'snapshots', 'Ảnh chụp đánh giá']] },
   ] },
-  { label: 'Danh mục', entries: [
+  { label: 'Danh mục', icon: 'server', entries: [
     { key: 'assets', label: 'Kiểm kê', icon: 'server', tabs: [
       ['inventory', '', 'Host & VM'], ['assets-summary', 'summary', 'Tổng hợp tài sản'], ['lic-hardware', 'hardware', 'Thông số host'], ['lic-os', 'os', 'HĐH guest'], ['dc-assets', 'dc', 'Thiết bị Data Center'],
       ['assets-xcheck', 'xcheck', 'Đối soát dữ liệu'], ['assets-ip', 'ip', 'Tra IP']] },
     { key: 'owners', label: 'Hệ thống & Owner', icon: 'users', tabs: [['systems', '', 'Hệ thống'], ['systems-unowned', 'unowned', 'VM chưa có owner'], ['systems-showback', 'showback', 'Chi phí theo hệ thống'],
       ['systems-reclaim', 'reclaim', 'Thu hồi tài nguyên']] },
   ] },
-  { label: 'Tài chính', domain: 'finance', entries: [
+  { label: 'Tài chính', icon: 'wallet', domain: 'finance', entries: [
     { key: 'budget', label: 'Ngân sách', icon: 'wallet', tabs: [
       ['spend-overview', '', 'Tổng quan ngân sách'], ['spend-opex', 'opex', 'Opex'], ['spend-capex', 'capex', 'Capex'], ['spend-plan', 'plan', 'Ngân sách năm sau']] },
     { key: 'procure', label: 'Mua sắm', icon: 'shopping-cart', tabs: [
@@ -222,7 +222,7 @@ const MENU = [
     { key: 'solution', label: 'Giải pháp & báo giá', icon: 'briefcase-business', tabs: [['bom', '', 'Chuẩn hoá BOM'], ['sol-quotes', 'quotes', 'Báo giá hãng'], ['sol-cases', 'cases', 'Phương án giải pháp']] },
     { key: 'contracts', label: 'Hợp đồng & thanh toán', icon: 'scroll-text', tabs: [['spend-contracts', '', 'Hợp đồng'], ['spend-payments', 'payments', 'Đợt thanh toán']] },
   ] },
-  { label: 'Hệ thống', domain: 'system', entries: [
+  { label: 'Hệ thống', icon: 'settings', domain: 'system', entries: [
     { key: 'docs', label: 'Báo cáo', icon: 'file-text', tabs: [['reports', '', 'Trung tâm báo cáo'], ['report-archive', 'archive', 'Kho báo cáo']] },
     { key: 'settings', label: 'Cài đặt', icon: 'settings', tabs: [
       ['settings', '', 'Tiêu chí & ngưỡng'], ['bk-config', 'backup', 'Ngưỡng backup'], ['set-alerts', 'alerts', 'Cảnh báo'], ['set-spend', 'spend', 'Chi phí & nhắc hạn'],

@@ -317,19 +317,31 @@
   .vcenter-chip .vc-name{display:none;}
   .vcenter-chip{padding:0 6px;}
 }
-@media (max-width:1024px){
-  .app-shell{grid-template-columns:1fr;}
-  .sidebar{position:fixed;left:0;top:0;width:var(--sidebar-w);transform:translateX(-100%);transition:transform var(--motion-slow) var(--ease-out);z-index:60;}
-  body.nav-open .sidebar{transform:none;}
-  .btn.sidebar-close{display:grid;}
-  .sidebar-scrim{display:block;position:fixed;inset:0;background:var(--scrim);opacity:0;pointer-events:none;transition:opacity var(--motion-slow) var(--ease-out);z-index:50;}
-  body.nav-open .sidebar-scrim{opacity:1;pointer-events:auto;}
-  .btn.topbar-menu{display:grid;}
-  .topbar{flex-wrap:wrap;padding:var(--space-2) var(--space-4);gap:var(--space-2) var(--space-3);}
-  .topbar-actions{margin-left:auto;}
+@media (max-width:1023px){
+  /* sub-menu = strip under the top bar (fixed; the top bar keeps a margin the height of the strip), faded at both edges */
+  .app-shell{grid-template-columns:var(--rail-w) minmax(0,1fr);}
+  .subnav{position:fixed;top:var(--topbar-h);left:var(--rail-w);right:0;height:var(--strip-h);flex-direction:row;border-right:0;border-bottom:1px solid var(--border);z-index:29;}
+  .subnav-title{display:none;}
+  .subnav-list{flex-direction:row;align-items:center;gap:var(--space-1);padding:0 var(--space-4);overflow:auto hidden;scrollbar-width:none;
+    -webkit-mask-image:linear-gradient(to right,transparent,#000 var(--space-4),#000 calc(100% - var(--space-4)),transparent);mask-image:linear-gradient(to right,transparent,#000 var(--space-4),#000 calc(100% - var(--space-4)),transparent);}
+  .nav-item{flex:none;white-space:nowrap;}
+  .app-main>.topbar{margin-bottom:var(--strip-h);}
+  .topbar{padding:0 var(--space-4);}
   .vcenter-status-row{display:none;}
   .page-desc,#mainContent,.validation-banner{padding-left:var(--space-4);padding-right:var(--space-4);}
   .validation-banner{margin-left:var(--space-4);margin-right:var(--space-4);}
+}
+@media (max-width:639px){
+  /* rail = bottom tab bar: 5 groups + "Thêm" (Hệ thống + account in a sheet) */
+  .app-shell{grid-template-columns:minmax(0,1fr);}
+  .rail{position:fixed;top:auto;left:0;right:0;bottom:0;width:auto;height:calc(var(--tabbar-h) + env(safe-area-inset-bottom));flex-direction:row;padding:0 0 env(safe-area-inset-bottom);border-right:0;border-top:1px solid var(--border);z-index:45;}
+  .rail-logo,.rail-gap,.rail-sys{display:none;}
+  .rail-list{flex-direction:row;gap:0;overflow:visible;}
+  .rail-item{flex:1 1 0;min-width:0;min-height:var(--tabbar-h);border-radius:0;}
+  .rail-more{display:flex;}
+  .subnav{left:0;}
+  #themeToggle,#btnAccount{display:none;}
+  #mainContent{padding-bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--space-5));}
 }
 @media (max-width:760px){
   .kpi-grid,.chart-grid,.scenario-grid,.sim-form-grid,.settings-form,.exec-chart-grid,.history-kpis{grid-template-columns:1fr;}
@@ -338,12 +350,11 @@
   .panel-head{flex-direction:column;align-items:flex-start;}
   .sim-tabbar{width:100%;}
   .sim-tab{flex:1 1 auto;text-align:center;}
-  .topbar-title h1{font-size:18px;}
   .search-box input{min-width:0;width:100%;}
   .search-box{width:100%;}
 }
 @media print{
-  .sidebar,.topbar,.page-desc,.panel-toolbar,.sim-actions,.btn,.footer-note{display:none !important;}
+  .rail,.subnav,.topbar,.page-desc,.panel-toolbar,.sim-actions,.btn,.footer-note{display:none !important;}
   .app-shell{display:block;}
   body{background:#fff;color:#000;}
   .card,.panel,.table-card{border:1px solid #ccc;}

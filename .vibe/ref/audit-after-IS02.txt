@@ -1,0 +1,5 @@
+## AFTER IS-02 light (1440,1280,1024,390) all pages
+TỔNG {"hscroll":0,"rowsOff":0,"clipped":0,"wrapped":0} 
+
+## AFTER IS-02 dark (1440,1280,1024,390) all pages
+TỔNG {"hscroll":0,"rowsOff":0,"clipped":0,"wrapped":0} 

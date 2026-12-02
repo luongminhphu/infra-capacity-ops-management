@@ -28,8 +28,8 @@
   --control-h-sm:30px;--control-h-md:36px;--control-h-lg:44px;
   --motion-fast:100ms;--motion-base:150ms;--motion-slow:200ms;--ease-out:cubic-bezier(.2,0,0,1);
   --transition:var(--motion-base) var(--ease-out);
-  --content:none;--sidebar-w:240px;   /* --content: no cap — the app fills any screen (zoom 90 % on 1920 px, ultra-wide) */
-  --icon-sm:14px;--icon-md:16px;--icon-lg:20px;--topbar-h:56px;
+  --content:none;--rail-w:76px;--subnav-w:220px;--tabbar-h:56px;--strip-h:44px;   /* --content: no cap — the app fills any screen (zoom 90 % on 1920 px, ultra-wide) */
+  --icon-sm:14px;--icon-md:16px;--icon-lg:20px;--topbar-h:48px;
 }
 
 /* ── Dark (also the no-JS fallback) ── */

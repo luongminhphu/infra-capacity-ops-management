@@ -18,7 +18,7 @@
 <script src="vendor/lucide-subset-1.73.0.js"></script>
 </head>
 <body data-view="dashboard">
-<a href="#mainContent" class="skip-link">Bỏ qua đến nội dung chính</a>
+<a href="#mainContent" class="skip-link">Bỏ qua điều hướng</a>
 
 <!-- ================= LOGIN SCREEN ================= -->
 <div id="loginScreen">
@@ -73,46 +73,44 @@
 
 <div class="app-shell hidden" id="appShell">
 
-  <!-- Sidebar: workflow-grouped navigation -->
-  <aside class="sidebar" id="sidebar" aria-label="Điều hướng chính">
-    <div class="sidebar-brand">
-      <img class="brand-logo" id="sidebarBrandLogo" alt="Logo công ty" hidden>
+  <!-- Rail (groups of MENU) + sub-menu (entries of the open group): rendered by app.js::renderNav -->
+  <nav class="rail" id="rail" aria-label="Phân hệ">
+    <a class="rail-logo" href="#/home" data-nav-link="home" aria-label="Infra Capacity Ops Management — Trang chủ">
+      <img class="brand-logo" id="sidebarBrandLogo" alt="" hidden>
       <span class="brand-divider" id="sidebarBrandDivider" aria-hidden="true" hidden></span>
-      <div class="brand-mark" id="sidebarBrandMark" aria-hidden="true">
+      <span class="brand-mark" id="sidebarBrandMark" aria-hidden="true">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="4" width="7" height="7" rx="1.4"></rect><rect x="14" y="4" width="7" height="7" rx="1.4"></rect>
           <rect x="3" y="14" width="7" height="7" rx="1.4"></rect><rect x="14" y="14" width="7" height="7" rx="1.4"></rect>
         </svg>
-      </div>
-      <div class="brand-text">
-        <div class="brand-name">Infra Capacity Ops</div>
-        <div class="brand-sub">Management</div>
-      </div>
-      <button class="btn icon-btn sidebar-close" id="btnSidebarClose" type="button" aria-label="Đóng menu"><i data-lucide="x"></i></button>
+      </span>
+    </a>
+    <div class="rail-list" id="railList"></div>
+  </nav>
+  <nav class="subnav" id="subNav">
+    <div class="subnav-title" id="subNavTitle"></div>
+    <div class="subnav-list" id="mainNav"></div>
+  </nav>
+
+  <!-- "Thêm" (phones): the Hệ thống pages + account, what the bottom tab bar has no room for -->
+  <dialog class="more-sheet" id="moreSheet" aria-label="Thêm">
+    <div class="more-head"><span class="more-title">Thêm</span><button class="btn icon-btn" type="button" data-more-close aria-label="Đóng"><i data-lucide="x"></i></button></div>
+    <nav class="more-nav" id="moreNav" aria-label="Hệ thống"></nav>
+    <div class="more-acct">
+      <div class="acct-name"><i data-lucide="user-round"></i><span id="moreUser"></span></div>
+      <button class="acct-item" type="button" data-proxy="#themeToggle"><i data-lucide="sun-moon"></i>Giao diện sáng / tối</button>
+      <button class="acct-item" type="button" data-proxy="#btnMyPasskeys"><i data-lucide="key-round"></i>Passkey của tôi</button>
+      <button class="acct-item" type="button" data-proxy="#btnShortcuts"><i data-lucide="keyboard"></i>Phím tắt</button>
+      <button class="acct-item" type="button" data-proxy="#btnGuide"><i data-lucide="book-open"></i>Hướng dẫn sử dụng</button>
+      <button class="acct-item" type="button" data-proxy="#btnLogout"><i data-lucide="log-out"></i>Đăng xuất</button>
     </div>
-    <nav class="sidebar-nav" id="mainNav"></nav>
-    <div class="sidebar-foot">
-      <div class="sidebar-user">
-        <i data-lucide="user-round" class="sidebar-user-icon"></i>
-        <span id="currentUserLabel"></span>
-      </div>
-      <div class="sidebar-foot-actions">
-        <button class="btn icon-btn" id="themeToggle" type="button" aria-label="Chuyển giao diện sáng/tối" title="Giao diện sáng/tối"><i data-lucide="sun-moon"></i></button>
-        <button class="btn icon-btn" id="btnGuide" type="button" aria-label="Hướng dẫn sử dụng" title="Hướng dẫn sử dụng"><i data-lucide="book-open"></i></button>
-        <button class="btn icon-btn" id="btnShortcuts" type="button" aria-label="Phím tắt (?)" title="Phím tắt (?)"><i data-lucide="keyboard"></i></button>
-        <button class="btn icon-btn" id="btnMyPasskeys" type="button" aria-label="Passkey của tôi" title="Passkey của tôi"><i data-lucide="key-round"></i></button>
-        <button class="btn btn-secondary btn-sm" id="btnLogout" type="button"><i data-lucide="log-out"></i>Đăng xuất</button>
-      </div>
-    </div>
-  </aside>
-  <div class="sidebar-scrim" id="sidebarScrim"></div>
+  </dialog>
 
   <div class="app-main">
     <!-- Top bar: page title + global scope + sync -->
     <header class="topbar">
-      <button class="btn icon-btn topbar-menu" id="btnSidebarOpen" type="button" aria-label="Mở menu"><i data-lucide="menu"></i></button>
       <div class="topbar-title">
-        <div class="eyebrow" id="pageGroup">Tổng quan</div>
+        <span class="eyebrow" id="pageGroup"></span>
         <div class="topbar-h1"><h1 id="pageTitle">Capacity</h1><span id="pageInfo"></span></div>
       </div>
       <div class="topbar-actions">
@@ -120,6 +118,15 @@
         <button class="btn btn-secondary btn-sm hidden" id="btnAsk" type="button" data-ai-gate="ask_ico" title="Hỏi ICO bằng tiếng Việt"><i data-lucide="message-circle-question"></i><span>Hỏi ICO</span></button>
         <span class="vcenter-status-row" id="vcenterStatusRow"></span>
         <button class="btn btn-secondary btn-sm" id="btnSyncNow" type="button"><i data-lucide="refresh-cw"></i><span>Đồng bộ ngay</span></button>
+        <button class="btn icon-btn" id="themeToggle" type="button" aria-label="Chuyển giao diện sáng/tối" title="Giao diện sáng/tối"><i data-lucide="sun-moon"></i></button>
+        <button class="btn icon-btn" id="btnAccount" type="button" popovertarget="acctMenu" aria-label="Tài khoản" title="Tài khoản"><i data-lucide="user-round"></i></button>
+        <div class="acct-menu" id="acctMenu" popover aria-label="Tài khoản">
+          <div class="acct-name"><i data-lucide="user-round"></i><span id="currentUserLabel"></span></div>
+          <button class="acct-item" id="btnMyPasskeys" type="button"><i data-lucide="key-round"></i>Passkey của tôi</button>
+          <button class="acct-item" id="btnShortcuts" type="button"><i data-lucide="keyboard"></i>Phím tắt (?)</button>
+          <button class="acct-item" id="btnGuide" type="button"><i data-lucide="book-open"></i>Hướng dẫn sử dụng</button>
+          <button class="acct-item" id="btnLogout" type="button"><i data-lucide="log-out"></i>Đăng xuất</button>
+        </div>
       </div>
     </header>
     <nav class="sim-tabbar page-tabs hidden" id="pageTabs" aria-label="Trang con"></nav>

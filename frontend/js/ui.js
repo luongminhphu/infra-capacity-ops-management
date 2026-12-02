@@ -726,10 +726,11 @@ const uiThresholdPlugin = {
   },
 };
 
-/* Scroll the menu (not the page) so the open entry is visible: the last entries sit under the footer on short screens. */
+/* Scroll the menu (not the page) so the open entry is visible: down the column, or across the strip (< 1024 px: centred). */
 function uiRevealInNav(item) {
   const nav = item && item.closest('#mainNav');
   if (!nav) return;
+  if (nav.scrollWidth > nav.clientWidth) { nav.scrollLeft = item.offsetLeft - (nav.clientWidth - item.offsetWidth) / 2; return; }
   const r = item.getBoundingClientRect(), n = nav.getBoundingClientRect();
   if (r.bottom > n.bottom) nav.scrollTop += r.bottom - n.bottom + 8;
   else if (r.top < n.top) nav.scrollTop -= n.top - r.top + 8;

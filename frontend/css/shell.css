@@ -6,12 +6,10 @@
 }
 
 /* ── App shell v2 (MASTER.md §6): sentence-case nav, counts, scope row ─ */
-.nav-group-label{text-transform:none;letter-spacing:0;font-size:var(--fs-caption);font-weight:var(--fw-medium);color:var(--text-tertiary);}
 .topbar-title .eyebrow{text-transform:none;letter-spacing:0;font-size:var(--fs-caption);font-weight:var(--fw-medium);}
 .nav-item>span:not(.nav-count){min-width:0;white-space:normal;line-height:1.25;}
 .nav-count{flex:none;margin-left:auto;min-width:22px;height:20px;padding:0 6px;border-radius:var(--radius-pill);background:var(--bg-elevated);color:var(--text-primary);font-size:var(--fs-caption);font-weight:var(--fw-semibold);line-height:20px;text-align:center;font-variant-numeric:var(--numeric-features);}
 /* scope filters get their own row under the title instead of wrapping the bar into 2–3 lines */
-.topbar{flex-wrap:wrap;row-gap:0;}
 .topbar-scope:empty{display:none;}
 .validation-banner.info{display:block;border:0;background:none;padding:0;margin-top:var(--space-2);color:var(--text-tertiary);}
 .validation-banner.info:empty{display:none;}
@@ -93,10 +91,19 @@ a.hm-ev:hover,a.hm-ev:focus-visible{background:var(--overlay-hover);}
 }
 /* Visually hidden, still read by screen readers (labels for glyph-only status, icon buttons). */
 .sr-only{position:absolute !important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;}
-.topbar{align-content:flex-start;}
-.topbar-title,.topbar-actions{min-height:var(--topbar-h);display:flex;flex-direction:column;justify-content:center;}
-.topbar-actions{flex-direction:row;align-items:center;}
+.topbar-actions{align-items:center;}
 
 
 /* deep-link target (inbox → page): the row / card the link points at */
 #infraMount .is-target{outline:2px solid var(--brand);outline-offset:-2px;}
+
+/* Phones: the sheet and tab bar own the bottom; sticky bars and the undo toast sit above the tab bar. */
+@media (max-width:639px){
+  .hm-toast{bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--space-3));}
+  .sol-bar{bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom));}
+}
+
+/* Narrow desktops: the title keeps its room — breadcrumb and key hint go first. */
+@media (max-width:1279px){
+  .app-main .topbar-title .eyebrow,.topbar-search kbd{display:none;}
+}

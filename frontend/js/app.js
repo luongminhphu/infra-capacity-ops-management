@@ -1,6 +1,6 @@
 /* =========================================================
-   app.js — bootstrap: auth gate, sidebar navigation grouped by
-   workflow, top bar (page title, global scope, sync), report
+   app.js — bootstrap: auth gate, icon rail + sub-menu navigation
+   grouped by workflow, top bar (page title, global scope, sync), report
    centre, settings page and live-data loading glue.
    Everything else (capacity model, tables, charts, what-if)
    lives in core.js / views/*.js.
@@ -33,7 +33,7 @@ const navItemVisible = (id) => !!NAV_ITEMS[id] && featureOn(NAV_ITEMS[id].featur
 
 function applyFeatures(features) {
   appFeatures = features || {};
-  renderSidebarNav();
+  renderNav();
   // Report centre: hide groups whose modules are all off.
   const groupOn = { backup: featureOn('backup'), planning: featureOn('sizing') || featureOn('planning'),
     spend: featureOn('spend') && spendRoleOk('viewer') && !!currentUser, compliance: !!currentUser && uiIsAdmin() };
@@ -62,23 +62,63 @@ function refreshIcons() {
 
 const entryTabs = (en) => en.tabs.map(t => t[0]).filter(id => navItemVisible(id));
 
-function renderSidebarNav() {
-  const nav = $('#mainNav');
-  if (!nav) return;
-  nav.innerHTML = MENU.map(g => ({ ...g, entries: g.entries.filter(en => entryTabs(en).length) }))
-    .filter(g => g.entries.length).map(g => `
-    <div class="nav-group">
-      ${g.label ? `<div class="nav-group-label">${esc(g.label)}</div>` : ''}
-      ${g.entries.map(en => `<button type="button" class="nav-item" data-nav="${entryTabs(en)[0]}" data-entry="${en.key}" title="${esc(en.tabs.map(t => t[2]).join(' · '))}"><i data-lucide="${en.icon}"></i><span>${esc(en.label)}</span></button>`).join('')}
-    </div>`).join('');
-  if (!nav.dataset.bound) {
-    nav.dataset.bound = '1';
-    nav.addEventListener('click', e => {
-      const btn = e.target.closest('[data-nav]');
-      if (btn) navigateTo(btn.dataset.nav);
-    });
-  }
+/* Navigation: the rail lists the MENU groups, the sub-menu lists the entries of the open group (a group with one entry,
+   Trang chủ, lists that entry's tabs). Both are real links: data-nav-link + href = the page's path. */
+const groupEntries = (g) => g.entries.filter(en => entryTabs(en).length);
+const groupName = (g) => g.label || g.entries[0].label;
+const groupHome = (g) => entryTabs(groupEntries(g)[0])[0];            // a click on a group opens its first page
+const navLink = (id, cls, html, extra = '') => `<a class="${cls}" href="#/${PAGE_ROUTE[id].path}" data-nav-link="${id}"${extra}>${html}</a>`;
+let navGroup = MENU[0];                                               // group whose sub-menu is open
+let navEntry = '';                                                    // entry lit in it ('' = none: object card without a source page)
+
+function renderRail() {
+  const groups = MENU.filter(g => groupEntries(g).length), sys = groups.filter(g => g.domain === 'system');
+  const item = (g, cls) => navLink(groupHome(g), `rail-item ${cls}`.trim(), `<i data-lucide="${g.icon}"></i><span class="rail-label">${esc(groupName(g))}</span>`, ` data-group="${MENU.indexOf(g)}"`);
+  $('#railList').innerHTML = groups.filter(g => !sys.includes(g)).map(g => item(g, '')).join('') + '<span class="rail-gap"></span>'
+    + sys.map(g => item(g, 'rail-sys')).join('')
+    + '<button type="button" class="rail-item rail-more" id="btnMore" aria-haspopup="dialog"><i data-lucide="ellipsis"></i><span class="rail-label">Thêm</span></button>';
+  $('#moreNav').innerHTML = sys.flatMap(groupEntries).map(en => navLink(entryTabs(en)[0], 'nav-item', `<i data-lucide="${en.icon}"></i><span>${esc(en.label)}</span>`, ` data-entry="${en.key}"`)).join('');
+}
+
+function renderSubNav() {
+  const g = navGroup, es = groupEntries(g), tabsMode = es.length === 1;
+  $('#subNavTitle').textContent = groupName(g);
+  $('#subNav').setAttribute('aria-label', groupName(g));
+  $('#mainNav').innerHTML = tabsMode
+    ? entryTabs(es[0]).map((id, i) => navLink(id, 'nav-item', `<i data-lucide="${NAV_ITEMS[id].icon}"></i><span>${esc(PAGE_ROUTE[id].tab)}</span>`, i ? '' : ` data-entry="${es[0].key}"`)).join('')
+    : es.map(en => navLink(entryTabs(en)[0], 'nav-item', `<i data-lucide="${en.icon}"></i><span>${esc(en.label)}</span>`, ` data-entry="${en.key}" title="${esc(en.tabs.map(t => t[2]).join(' · '))}"`)).join('');
+  if (typeof homeApplyBadges === 'function') homeApplyBadges();
   refreshIcons();
+}
+
+function renderNav() {
+  if (!$('#railList')) return;
+  renderRail();
+  renderSubNav();
+  markNav();
+  refreshIcons();
+}
+
+/* Light the rail group + sub-menu entry of the current place (cards of objects name their source page: navMarkEntry). */
+function markNav() {
+  const tabsMode = groupEntries(navGroup).length === 1;
+  const on = (el, yes) => { el.classList.toggle('active', yes); if (yes) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current'); };
+  $$('#rail .rail-item[data-group]').forEach(b => on(b, !!navEntry && +b.dataset.group === MENU.indexOf(navGroup)));
+  const more = $('#btnMore'); if (more) more.classList.toggle('active', !!navEntry && navGroup.domain === 'system');
+  $$('#mainNav .nav-item').forEach(b => on(b, tabsMode ? b.dataset.navLink === activeNavId : !!navEntry && b.dataset.entry === navEntry));
+  uiRevealInNav($('#mainNav .nav-item.active'));
+}
+
+function navPlace(group, entry) {
+  const changed = group !== navGroup;
+  navGroup = group; navEntry = entry;
+  if (changed) renderSubNav();
+  markNav();
+}
+/* entity.js: a card has no menu entry of its own, it lights the one of the page it was opened from. */
+function navMarkEntry(entryKey) {
+  const g = MENU.find(x => x.entries.some(en => en.key === entryKey));
+  if (g) navPlace(g, entryKey);
 }
 
 /* Which nav entry is current — derived from state so views that change
@@ -100,12 +140,7 @@ function syncNavState() {
   const item = NAV_ITEMS[activeNavId];
   const route = PAGE_ROUTE[activeNavId];
   document.body.dataset.domain = route ? (route.group.domain || '') : '';   // CSS: finance / system pages drop the ops freshness line
-  $$('#mainNav .nav-item').forEach(b => {
-    const on = !!route && b.dataset.entry === route.entry.key;
-    b.classList.toggle('active', on);
-    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
-  });
-  uiRevealInNav($('#mainNav .nav-item.active'));
+  navPlace(route ? route.group : MENU[0], route ? route.entry.key : '');
   const groupEl = $('#pageGroup'); if (groupEl) { groupEl.textContent = route ? route.group.label : ''; groupEl.hidden = !groupEl.textContent; }
   const title = route ? route.entry.label : item.title;
   const titleEl = $('#pageTitle'); if (titleEl) titleEl.textContent = title;
@@ -224,12 +259,6 @@ function updateScopeControls(item) {
   if (lbl) lbl.classList.toggle('hidden', ![...bar.querySelectorAll('select[data-scope]')].some(el => !el.classList.contains('hidden')));
 }
 
-function closeSidebar() {
-  if (!document.body.classList.contains('nav-open')) return;      // desktop: no drawer, nothing to move
-  document.body.classList.remove('nav-open');
-  if (document.activeElement && document.activeElement.closest('#sidebar')) { const b = $('#btnSidebarOpen'); if (b) b.focus(); }
-}
-
 function applyPageState(item) {
   appState.view = item.view;
   appState.perspective = item.view === 'executive' ? 'executive' : 'technical';
@@ -241,14 +270,13 @@ function navigateTo(id) {
   routeMissing = null;
   const item = navItemVisible(id) ? NAV_ITEMS[id] : NAV_ITEMS[DEFAULT_PAGE];
   applyPageState(item);
-  closeSidebar();
   syncViewSections();
   renderActiveView();
   const main = $('#mainContent');
   if (main) window.scrollTo({ top: 0, behavior: 'auto' });
   // keyboard / screen reader: land on the new page's title, unless focus is already on something visible in the page
   const at = document.activeElement;
-  if (!at || at === document.body || !at.offsetParent || at.closest('#sidebar, dialog')) { const h = $('#pageTitle'); h.tabIndex = -1; h.focus({ preventScroll: true }); }
+  if (!at || at === document.body || !at.offsetParent || at.closest('#rail, #subNav, dialog')) { const h = $('#pageTitle'); h.tabIndex = -1; h.focus({ preventScroll: true }); }
 }
 
 /* #/backup/jobs (new path) or #/bk-jobs (old page id, kept working). */
@@ -279,7 +307,7 @@ function routeUnknown(asked) {
   $('#pageTitle').textContent = 'Không có trang này';
   $('#pageGroup').hidden = true;
   $('#pageInfo').innerHTML = '';
-  $$('#mainNav .nav-item').forEach(b => { b.classList.remove('active'); b.removeAttribute('aria-current'); });
+  navPlace(MENU[0], '');
   document.title = 'Không có trang này — Infra Capacity Ops Management';
   activeNavId = '';                       // any menu entry, the previous page included, navigates again
   history.replaceState(null, '', asked);
@@ -292,10 +320,18 @@ function applyInitialRoute() {
 }
 
 function bindNavigation() {
-  renderSidebarNav();
+  renderNav();
+  const sheet = /** @type {HTMLDialogElement} */ ($('#moreSheet'));
   document.addEventListener('click', e => {
-    const link = e.target.closest('[data-nav-link]');
-    if (link) { e.preventDefault(); navigateTo(link.dataset.navLink); }
+    const t = /** @type {Element} */ (e.target), link = t.closest('[data-nav-link]');
+    if (link) { e.preventDefault(); if (sheet.open) sheet.close(); navigateTo(/** @type {HTMLElement} */ (link).dataset.navLink); }
+    else if (t.closest('#btnMore')) { $('#moreUser').textContent = $('#currentUserLabel').textContent; sheet.showModal(); }
+    else if (t === sheet || t.closest('[data-more-close]')) sheet.close();
+    else if (t.closest('#acctMenu button')) /** @type {any} */ ($('#acctMenu')).hidePopover();
+    else {
+      const proxy = /** @type {HTMLElement|null} */ (t.closest('[data-proxy]'));
+      if (proxy) { sheet.close(); /** @type {HTMLElement} */ ($(proxy.dataset.proxy)).click(); }
+    }
   });
   window.addEventListener('hashchange', e => {
     // a new address is a new page: a dialog left open would sit over the wrong page (critique 23/11/2026)
@@ -307,15 +343,6 @@ function bindNavigation() {
     if (id && (routeMissing || id !== activeNavId || id === 'entity' || id === 'hardware' || location.hash.includes('?') || wasDeep)) navigateTo(id);
     else if (!id) { const asked = location.hash; syncNavState(); routeUnknown(asked); }   // unknown / switched-off page: keep the current one, say so
   });
-  const open = $('#btnSidebarOpen'), close = $('#btnSidebarClose'), scrim = $('#sidebarScrim');
-  if (open) open.addEventListener('click', () => {
-    document.body.classList.add('nav-open');
-    const to = $('#sidebar .nav-item.active') || close;   // keyboard / screen reader land inside the drawer
-    if (to) to.focus();
-  });
-  if (close) close.addEventListener('click', closeSidebar);
-  if (scrim) scrim.addEventListener('click', closeSidebar);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSidebar(); });
 }
 
 /* Server copy of the user's preferences (ui.js uiLoadPrefs): theme, history range, report toggles. */
@@ -612,7 +639,7 @@ async function initAppData() {
   if (typeof ownerScopeLoad === 'function') ownerScopeLoad();     // owner filter remembered per user (before data loads)
   if (typeof initAdminSettings === 'function') initAdminSettings(currentUser);
   applySharedConfigGates();
-  if (typeof homeRefreshBadges === 'function') homeRefreshBadges();   // sidebar counts (MASTER.md §6)
+  if (typeof homeRefreshBadges === 'function') homeRefreshBadges();   // menu counts (MASTER.md §6)
   try {
     const policy = await api.getSettings();
     if (policy) {
