@@ -96,13 +96,16 @@ function uiSetHashParams(obj) {
   uiReplaceHash(path + (s ? `?${s}` : ''));
 }
 
-/* The theme button states the current theme (it was a bare "sáng/tối" with no state). */
+/* Effective theme ('light' | 'dark') — set on <html> by js/theme-init.js; the only reader of the attribute besides the observers. */
+function uiTheme() { return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'; }
+
+/* The theme button names the saved choice (Theo hệ thống / Sáng / Tối) and what a click does next. */
 function uiThemeToggleState() {
   const b = $('#themeToggle');
   if (!b) return;
-  const dark = document.documentElement.getAttribute('data-theme') !== 'light';
-  b.setAttribute('aria-pressed', String(dark));
-  b.setAttribute('aria-label', dark ? 'Giao diện tối (bấm để chuyển sáng)' : 'Giao diện sáng (bấm để chuyển tối)');
+  const c = icoTheme.choice();
+  const now = c === 'system' ? `Giao diện theo hệ thống (đang ${uiTheme() === 'dark' ? 'tối' : 'sáng'})` : c === 'light' ? 'Giao diện sáng' : 'Giao diện tối';
+  b.setAttribute('aria-label', `${now}. Bấm để đổi sang ${{ system: 'sáng', light: 'tối', dark: 'theo hệ thống' }[c]}`);
   b.title = b.getAttribute('aria-label');
 }
 document.addEventListener('DOMContentLoaded', uiThemeToggleState);
@@ -559,7 +562,7 @@ function uiChart(el, config) {
     if (!uiChartInit) {
       uiChartInit = true;
       // product font instead of Chart.js' Helvetica default; vi-VN ticks / tooltips (1.234,5)
-      Chart.defaults.font.family = '"Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif';
+      Chart.defaults.font.family = '"Inter Variable", Inter, "Noto Sans", system-ui, sans-serif';
       Chart.defaults.locale = 'vi-VN';
       Chart.register(uiChartTablePlugin, uiSeriesStylePlugin);
     }
@@ -582,7 +585,7 @@ function uiEChart(el, build, onClick) {
       const p = chartPalette(), o = build(p), tip = o.tipText;
       delete o.tipText;
       h.chart.setOption({ aria: { enabled: true }, animation: !matchMedia('(prefers-reduced-motion: reduce)').matches,
-        textStyle: { color: p.text, fontFamily: '"Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif' },
+        textStyle: { color: p.text, fontFamily: '"Inter Variable", Inter, "Noto Sans", system-ui, sans-serif' },
         ...o, ...(tip ? { tooltip: { confine: true, backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--bg-elevated').trim(),
           borderColor: p.divider, textStyle: { color: p.text }, ...o.tooltip, formatter: (x) => esc(tip(x)).replace(/\n/g, '<br>') } } : {}) }, true);
     },

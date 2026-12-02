@@ -318,18 +318,11 @@ function bindNavigation() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSidebar(); });
 }
 
-/* ---------- Theme (dark is the product default) ---------- */
-function initTheme() {
-  let theme = 'dark';
-  try { const v = localStorage.getItem('vco.theme'); if (v === 'light' || v === 'dark') theme = v; } catch (err) { /* ignore */ }
-  document.documentElement.setAttribute('data-theme', theme);
-}
-
 /* Server copy of the user's preferences (ui.js uiLoadPrefs): theme, history range, report toggles. */
 async function applyUserPrefs() {
   await uiLoadPrefs();
   const theme = uiPref('theme');
-  if (theme === 'light' || theme === 'dark') document.documentElement.setAttribute('data-theme', theme);
+  if (theme === 'system' || theme === 'light' || theme === 'dark') icoTheme.set(theme);
   if (typeof historyApplyPrefs === 'function') historyApplyPrefs();
   ['rptAi', 'rptArchive'].forEach((id) => { const cb = document.getElementById(id); if (cb) cb.checked = uiPref(id === 'rptAi' ? 'reportAi' : 'reportArchive', false) === true; });
 }
@@ -675,7 +668,6 @@ function bindTopBarInteractions() {
 }
 
 async function bootstrap() {
-  initTheme();
   bindNavigation();
   bindGlobalInteractions();
   bindTopBarInteractions();

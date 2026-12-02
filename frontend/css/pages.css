@@ -116,7 +116,7 @@
 .sizing-table input.sz-note{min-width:180px;}
 .sizing-table td.sz-total{text-align:right;color:var(--text-secondary);font-weight:var(--fw-semibold);}
 .sizing-table td.muted{color:var(--text-tertiary);}
-.sz-profile-grid{grid-template-columns:minmax(140px,1.4fr) repeat(5,minmax(90px,1fr)) !important;}
+.sz-profile-grid{grid-template-columns:minmax(120px,1.4fr) repeat(5,minmax(72px,1fr)) !important;}
 .sz-kpis{margin:var(--space-3) 0;}
 .sz-arrow{color:var(--text-tertiary);font-weight:var(--fw-regular);margin:0 2px;}
 .sz-section-title{font-size:var(--fs-caption);line-height:var(--lh-micro);font-weight:var(--fw-semibold);text-transform:uppercase;letter-spacing:.08em;color:var(--text-secondary);margin:var(--space-4) 0 var(--space-2);}

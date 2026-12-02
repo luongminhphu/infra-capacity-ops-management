@@ -123,6 +123,7 @@ def test_prefs_are_per_user_and_bounded(app_, editor):
     assert got == {"theme": "light", "historyMonths": 6, "historyGroup": "vcenter", "reportAi": True, "agendaDays": 60}
     assert editor.put("/api/me/prefs", json={"theme": "dark", "historyMonths": 7}).json()["historyMonths"] == 6
     assert editor.get("/api/me/prefs").json()["theme"] == "dark" and viewer.get("/api/me/prefs").json() == {}
+    assert editor.put("/api/me/prefs", json={"theme": "system"}).json()["theme"] == "system"
 
 
 def test_ops_alerts_sent_once_and_rearmed(monkeypatch):

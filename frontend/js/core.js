@@ -670,10 +670,10 @@ function bindGlobalInteractions() {
   $('#filterHost').addEventListener('change', e => { appState.filters.host = e.target.value; refreshAll(); });
 
   $('#themeToggle').addEventListener('click', () => {
-    const html = document.documentElement;
-    const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-    html.setAttribute('data-theme', next);
+    const next = { system: 'light', light: 'dark', dark: 'system' }[icoTheme.choice()];   // Theo hệ thống → Sáng → Tối
+    icoTheme.set(next);
     uiSetPref('theme', next);
+    uiThemeToggleState();
     renderActiveView(); // charts read their palette from CSS variables
   });
 
