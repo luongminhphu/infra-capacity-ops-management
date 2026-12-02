@@ -258,8 +258,11 @@ def test_image_without_any_unit_takes_policy_storage_or_the_only_pool():
     assert out[2][3] == json.dumps([["stu-a1", None]]) and not out[2][6]              # catalog copy kept
     units = service._units_named_like_pools({}, out, rows)
     r = off.simulate(rows, units, out, {("nbu", "P"), ("nbu", "Q")}, TH, NOW)
-    assert by(r["policies"], "P")["beforeTB"] == 3
-    assert r["catalog"]["unmappedUnits"] == [{"unit": "WORM", "images": 1, "logicTB": 2}]
+    assert by(r["policies"], "P")["beforeTB"] == 3 and by(r["policies"], "Q")["beforeTB"] == 2   # one disk pool: WORM leads to it
+    assert r["catalog"]["unmappedUnits"] == []
+    two = rows + [pool("Other", "PureDisk", 100, 50)]
+    r = off.simulate(two, service._units_named_like_pools({}, out, two), out, {("nbu", "Q")}, TH, NOW)
+    assert r["catalog"]["unmappedUnits"] == [{"unit": "WORM", "images": 1, "logicTB": 2}]   # two pools: not guessed
 
 
 def test_unit_pool_kept_as_raw_id_is_renamed_to_the_pool_row():

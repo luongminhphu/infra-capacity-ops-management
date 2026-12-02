@@ -134,7 +134,9 @@ def _catalog(db: Session, keys: List[str]):
 
 def _units_named_like_pools(unit_pool: Dict[Any, str], images: List[tuple], pool_rows: List[Dict[str, Any]]) -> Dict[Any, str]:
     """Storage units the storage-unit list did not map (a job's destination, an older unit) that are named after a disk pool
-    ("Backup_Storage", "stu_disk_Backup_Storage") go on that pool, like `dr.service.pool_name` does for the API's pool ids."""
+    ("Backup_Storage", "stu_disk_Backup_Storage") go on that pool, like `dr.service.pool_name` does for the API's pool ids; on a
+    server with a single disk pool every unit still unresolved goes on it.
+    shortcut: a tape / cloud unit of such a server is counted on the disk pool too; upgrade by reading the unit type."""
     import json
     from ..dr.service import pool_name
     names: Dict[str, set] = defaultdict(set)
@@ -144,8 +146,12 @@ def _units_named_like_pools(unit_pool: Dict[Any, str], images: List[tuple], pool
     out = {(k, u): pool_name(v, names[k]) for (k, u), v in unit_pool.items()}
     for k, _p, _kb, units, *_ in images:
         for unit, _e in json.loads(units or "[]"):
-            if (k, unit) not in out and pool_name(unit, names[k]) in names[k]:
-                out[(k, unit)] = pool_name(unit, names[k])
+            if out.get((k, unit)) not in names[k]:
+                guess = pool_name(unit, names[k])
+                if guess not in names[k] and len(names[k]) == 1:     # a server with one disk pool: every unit leads to it
+                    guess = next(iter(names[k]))
+                if guess in names[k]:
+                    out[(k, unit)] = guess
     return out
 
 
