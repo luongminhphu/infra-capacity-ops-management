@@ -19,3 +19,13 @@
 - C-15 [Minor] aria / link: rail `aria-current="true"`, #btnMore aria-current khi ở Hệ thống; click handler không preventDefault khi Ctrl/Cmd/chuột giữa; backdrop sheet chỉ khi bấm ngoài khung; thẻ đối tượng giữ nhóm hiện tại khi không có route khớp (không nháy Trang chủ).
 - C-16 [Minor] code chết: xoá brand-divider (base.css:32, index.html:80, admin.js:23); đổi id sidebarBrandLogo/Mark → railBrandLogo/Mark (index.html, admin.js).
 - A1 (popover, matchMedia) chấp nhận: Chrome 114+ / Firefox 125+ / Safari 17+; guard nhỏ `if (el.hidePopover)`.
+
+# Gate 2 — IS-03 + IS-04 (Accepted hết → IS-03b, chạy sau IS-06)
+- C-17 [Blocker] ô ngày không theo disabled / readOnly / required đặt sau render: đồng bộ sống ở gốc ui.js (override thuộc tính trên carrier hoặc MutationObserver thuộc tính → txt + btn).
+- C-18 [Major] ngày gõ sai thành '' vẫn lưu: helper chung `uiDatesValid(root)` (focus + reportValidity ô sai đầu tiên, trả false) gọi đầu mọi handler lưu có ô ngày (spend_payment, config_audit, dc_assets, lifecycle, spend_plan, owner_portal, owners, sources, spend_capex, spend, spend_quote, solution); dr.js dùng helper thay #drOn-txt cứng.
+- C-19 [Major] `--accent` tối = s2 #804CE6 chữ 3,4:1: tách `--accent` khỏi `--chart-s2` (accent tối giữ #8070F0 hoặc sáng hơn, ≥ 4,5 trên surface & surface-2), chạy lại contrast.py có cặp accent.
+- C-20 [Minor] .th-sort trùng (components.css vs modules.css:606, marks.css:132): một luật duy nhất; kiểm mũi tên sort ở cột số.
+- C-21 [Minor] observer bỏ sót node chính là input[data-date]: nâng cấp cả `n.matches(...)`.
+- C-22 [Minor] lịch: giữ focus trên ‹ / › khi đổi tháng; kẹp focus trong min / max; grid có row / aria; preventDefault click vùng trống trong pop (label).
+- C-23 [Minor] dòng chết backup.js:746; giá trị khởi tạo không đúng yyyy-mm-dd → slice(0,10) / xoá; không bắn change khi xoá dở (chỉ khi commit / blur).
+- A2: s1 / s2 không phân biệt chỉ bằng màu — biểu đồ nhiều series giữ chú giải + "Xem bảng" (đã có); ghi chú vào MASTER §8.
