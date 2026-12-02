@@ -55,6 +55,9 @@ def _client_ips(rep: Dict[str, Any], vms: list) -> None:
         c.setdefault("ip", ips.get(c.get("key")) or ips.get(client_key(c.get("client"))))
     for j in rep.get("failedJobs") or []:
         j.setdefault("ip", ips.get(client_key(j.get("client"))))
+    z = rep.get("sizeStats") or {}
+    for r in (z.get("bySize") or []) + (z.get("byTotal") or []):
+        r.setdefault("ip", ips.get(r.get("clientKey")) or ips.get(client_key(r.get("client"))))
 
 
 class SummaryInputs(NamedTuple):

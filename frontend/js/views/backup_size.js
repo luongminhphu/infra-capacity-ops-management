@@ -53,7 +53,8 @@ const bkSizeBar = (v, max) => `<span class="bk-size-bar" aria-hidden="true"><i s
 
 function bkSizeClient(r) {
   const vmLink = r.vm ? uiEntityLink('vm', r.vm, r.vcenterKey) : `<strong>${esc(r.client)}</strong>`;
-  return `${vmLink}${r.vm && r.vm.toLowerCase() !== String(r.client).toLowerCase() ? `<span class="muted-sub">client ${esc(r.client)}</span>` : ''}`;
+  const ip = ' ' + uiVmIp(r.ip);
+  return `${vmLink}${ip}${r.vm && r.vm.toLowerCase() !== String(r.client).toLowerCase() ? `<span class="muted-sub">client ${esc(r.client)}</span>` : ''}`;
 }
 
 function bkSizeTables(s) {

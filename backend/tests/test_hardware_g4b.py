@@ -265,11 +265,13 @@ def _setup_reconcile(db, admin):
         assert r.status_code == 200, r.text
     phys = Ci(type="physical_server", name="AAA0004", source_kind="hardware", source_key="AAA0004")
     host = Ci(type="hypervisor_host", name="esx-t4", source_kind="vcenter", source_key="vct:esx-t4")
+    host2 = Ci(type="hypervisor_host", name="esx-t3", source_kind="vcenter", source_key="vct:esx-t3")   # second host on the same server
     vms = [Ci(type="vm", name=f"core-{i}", source_kind="vcenter", source_key=f"g4b-vm-{i}", attrs=json.dumps({"powerOn": i < 2}))
            for i in range(3)]
-    db.add_all([phys, host, *vms])
+    db.add_all([phys, host, host2, *vms])
     db.flush()
     db.add_all([CiLink(from_ci=host.id, to_ci=phys.id, relation="runs_on", source="vcenter", confidence="strong"),
+                CiLink(from_ci=host2.id, to_ci=phys.id, relation="runs_on", source="vcenter", confidence="strong"),
                 *[CiLink(from_ci=v.id, to_ci=host.id, relation="hosted_on", source="vcenter", confidence="strong") for v in vms]])
     crit = System(code="SYS-G4B1", name="Core Banking G4b", name_norm="core banking g4b", criticality=1)
     low = System(code="SYS-G4B2", name="Intranet G4b", name_norm="intranet g4b", criticality=3)
@@ -278,7 +280,7 @@ def _setup_reconcile(db, admin):
     db.add_all([SystemMember(ci_id=vms[0].id, system_id=crit.id), SystemMember(ci_id=vms[1].id, system_id=low.id),
                 SystemMember(ci_id=vms[2].id, system_id=crit.id)])     # vm 2 is off: not counted
     db.commit()
-    return [phys, host, *vms], [crit, low]
+    return [phys, host, host2, *vms], [crit, low]
 
 
 def _cleanup(db, cis, systems):
@@ -301,6 +303,7 @@ def test_reconcile_four_cases_and_plan_line(db, admin):
             "AAA0001": "no_opex", "AAA0002": "opex_before_dell", "AAA0003": "dell_expired_opex_active", "AAA0004": "expired_critical"}
         w4 = found["AAA0004"]
         assert w4["level"] == "crit" and w4["code"] == warranty.code("expired_critical", "AAA0004")
+        assert w4["host"] == "esx-t3, esx-t4"                               # one server, two ESXi hosts: names joined, sorted
         assert w4["systems"] == [{"code": "SYS-G4B1", "name": "Core Banking G4b", "criticality": 1}] and w4["vms"] == 1
         assert found["AAA0002"]["opex"]["end"] == "2026-12-31" and found["AAA0002"]["opex"]["state"] == "active"
         assert list(found)[0] == "AAA0004"                                  # VƯỢT NGƯỠNG first

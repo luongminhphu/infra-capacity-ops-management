@@ -626,6 +626,13 @@ def test_size_stats_in_summary_and_capped():
     assert st["totalGB"] == 1830.0 and st["top10SharePct"] == 30.3
 
 
+def test_size_stats_rows_get_ip_from_matching_vm():
+    from app.backup import service
+    rep = {"sizeStats": {"bySize": [{"client": "db01", "clientKey": "db01"}, {"client": "x", "clientKey": "x"}], "byTotal": []}}
+    service._client_ips(rep, [{"vm": "db01", "ipAddress": "10.0.0.5"}])
+    assert [r["ip"] for r in rep["sizeStats"]["bySize"]] == ["10.0.0.5", None]
+
+
 def test_size_tables_in_pdf_html_and_excel_sheet():
     import io
     from openpyxl import load_workbook
@@ -644,12 +651,12 @@ def test_size_tables_in_pdf_html_and_excel_sheet():
     wb = load_workbook(io.BytesIO(excel_backup.build_backup_xlsx(rep, [], [], "Tất cả")))
     ws = wb["Dung lượng"]
     vals = [[c.value for c in r] for r in ws.iter_rows()]
-    head = next(i for i, r in enumerate(vals) if r[:4] == ["#", "Client", "VM (vCenter)", "Dung lượng (GB)"])
+    head = next(i for i, r in enumerate(vals) if r[:5] == ["#", "Client", "IP", "VM (vCenter)", "Dung lượng (GB)"])
     # each ranking carries the other one's figure (size table: data backed up in the period; backup table: server size)
-    assert [(r[1], r[3], r[4], r[5]) for r in vals[head + 1:head + 4]] == [("fs01", 1536.0, 1536.0, "Job lớn nhất"), ("db01", 520.0, 550.0, "Full"),
+    assert [(r[1], r[4], r[5], r[6]) for r in vals[head + 1:head + 4]] == [("fs01", 1536.0, 1536.0, "Job lớn nhất"), ("db01", 520.0, 550.0, "Full"),
                                                                           ("app01", 100.0, 100.0, "Full")]
-    head2 = next(i for i, r in enumerate(vals) if r[:4] == ["#", "Client", "VM (vCenter)", "Đã backup (GB)"])
-    assert [(r[1], r[3], r[4], r[5]) for r in vals[head2 + 1:head2 + 4]] == [("fs01", 1536.0, 1536.0, 1), ("db01", 550.0, 520.0, 2), ("app01", 100.0, 100.0, 1)]
+    head2 = next(i for i, r in enumerate(vals) if r[:5] == ["#", "Client", "IP", "VM (vCenter)", "Đã backup (GB)"])
+    assert [(r[1], r[4], r[5], r[6]) for r in vals[head2 + 1:head2 + 4]] == [("fs01", 1536.0, 1536.0, 1), ("db01", 550.0, 520.0, 2), ("app01", 100.0, 100.0, 1)]
     assert ws._charts, "top-10 chart"
 
 

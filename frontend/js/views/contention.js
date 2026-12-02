@@ -45,8 +45,8 @@ function ctVerdict(d) {
 function ctRender(mount) {
   const d = ctnState.data, s = d.summary, t = d.thresholds;
   const vms = d.vms.filter(ctMatch);
-  const vmRows = vms.slice(0, 200).map(r => `<tr class="infra-row" tabindex="0" data-ct-open="vm|${esc(r.vcenterKey)}|${esc(r.name)}">
-      <td>${CT_LV(r.level)}</td><td>${uiEntityLink('vm', r.name, r.vcenterKey)} <span class="muted-sub mono sr-inline">${esc(r.ip || '—')}</span>
+  const vmRows = vms.slice(0, 200).map(r => `<tr class="infra-row" tabindex="0" data-ct-open="vm|${esc(r.vcenterKey)}|${esc(r.name)}" data-ct-ip="${esc(r.ip || '')}">
+      <td>${CT_LV(r.level)}</td><td>${uiEntityLink('vm', r.name, r.vcenterKey)} ${uiVmIp(r.ip)}
         <span class="muted-sub">${esc(r.cluster || '—')} · ${uiNumber(r.vcpu)} vCPU</span></td>
       <td class="num">${ctN(r.readyPct, 2)}</td><td class="num">${ctN(r.costopPct, 2)}</td><td class="num">${ctN(r.balloonMB, 0)}</td>
       <td class="num">${ctN(r.swappedMB, 0)}</td><td class="num">${ctN(r.latencyMs)}</td><td>${esc(r.reasons.join('; '))}</td></tr>`).join('');
@@ -144,20 +144,20 @@ function ctHmDraw(body, d) {
   });
 }
 
-async function ctOpen(kind, vc, name, days = 7) {
+async function ctOpen(kind, vc, name, days = 7, ip = '') {
   const body = (h) => `<div class="form-grid-aligned"><label class="field"><span>Khoảng</span><select data-ct-days="${esc(kind)}|${esc(vc)}|${esc(name)}">
       ${[7, 30].map(n => `<option value="${n}"${n === days ? ' selected' : ''}>${n} ngày</option>`).join('')}</select></label></div>${h}`;
-  uiPanelDialog(`${kind === 'vm' ? 'VM' : 'Host'} ${esc(name)}`, body(uiLoading()), '<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>');
+  uiPanelDialog(`${kind === 'vm' ? 'VM' : 'Host'} ${esc(name)}${kind === 'vm' ? ` ${uiVmIp(ip)}` : ''}`, body(uiLoading()), '<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>');
   let h;
   try { h = await apiRequest(`/contention/history?${new URLSearchParams({ kind, name, vc, days })}`); }
   catch (err) { $('#spDialogBody .sp-dialog-body').innerHTML = uiError(err.message); return; }
   const keys = Object.keys(h);
   const n = keys.length ? h[keys[0]].length : 0;
-  $('#spDialogBody .sp-dialog-body').innerHTML = body(n < 2 ? uiNote('Chưa đủ số đo để vẽ xu hướng (cần ít nhất 2 lần đồng bộ).')
+  $('#spDialogBody .sp-dialog-body').innerHTML = body(n < 2 ? uiNote(`Chưa đủ số đo để vẽ xu hướng: mới có ${n} lần đọc, cần ít nhất 2. Biểu đồ hiện sau lần đồng bộ vCenter kế tiếp.`)
     : '<div class="infra-chart"><canvas id="ctChart" aria-label="Xu hướng nghẽn tài nguyên"></canvas></div>');
   $('#spDialogBody').onchange = (e) => {
     const sel = e.target.closest('[data-ct-days]');
-    if (sel) { const [k, v, nm] = sel.dataset.ctDays.split('|'); ctOpen(k, v, nm, Number(sel.value)); }
+    if (sel) { const [k, v, nm] = sel.dataset.ctDays.split('|'); ctOpen(k, v, nm, Number(sel.value), ip); }
   };
   if (n < 2) return;
   if (ctnState.chart) { ctnState.chart.destroy(); ctnState.chart = null; }
@@ -195,7 +195,7 @@ function ctBind(mount) {
   const open = (e) => {
     if (e.target.closest('a')) return;
     const row = e.target.closest('[data-ct-open]');
-    if (row) { const [k, vc, ...name] = row.dataset.ctOpen.split('|'); ctOpen(k, vc, name.join('|')); }
+    if (row) { const [k, vc, ...name] = row.dataset.ctOpen.split('|'); ctOpen(k, vc, name.join('|'), 7, row.dataset.ctIp || ''); }
   };
   mount.addEventListener('click', open);
   mount.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(e); });

@@ -64,18 +64,28 @@ def dell_coverage(db: Session, tags) -> Dict[str, Dict[str, Any]]:
     return out
 
 
-def critical_systems(db: Session, tags) -> Dict[str, Dict[str, Any]]:
+def _topology(db: Session, tags):
+    """Active physical servers by service tag → (physical CI id → tag, ESXi host CI id → tag, tag → ", "-joined host names)."""
+    from ..cmdb.models import Ci, CiLink
+    phys = {cid: tag for cid, tag in db.query(Ci.id, Ci.source_key).filter(
+        Ci.type == "physical_server", Ci.status == "active", Ci.source_key.in_(list(tags) or [""]))}
+    host_of: Dict[int, str] = {}
+    names: Dict[str, List[str]] = {}
+    for hid, pid, name in (db.query(CiLink.from_ci, CiLink.to_ci, Ci.name).join(Ci, Ci.id == CiLink.from_ci)
+                           .filter(CiLink.relation == "runs_on", CiLink.to_ci.in_(list(phys) or [-1]))):
+        host_of[hid] = phys[pid]
+        names.setdefault(phys[pid], []).append(name)
+    return phys, host_of, {t: ", ".join(sorted(n)) for t, n in names.items()}
+
+
+def critical_systems(db: Session, tags, topology=None) -> Dict[str, Dict[str, Any]]:
     """Service tag → {"systems": [{code, name, criticality}], "vms": powered-on VMs of those systems} through the
-    CI registry. Three set-based queries, no per-server loop."""
+    CI registry. Set-based queries, no per-server loop. topology: _topology result when the caller already has it."""
     from ..cmdb.models import Ci, CiLink
     from ..owners.models import System, SystemMember
-    tags = list(tags)
-    phys = {cid: tag for cid, tag in db.query(Ci.id, Ci.source_key).filter(
-        Ci.type == "physical_server", Ci.status == "active", Ci.source_key.in_(tags or [""]))}
+    phys, host_of, _ = topology or _topology(db, tags)
     if not phys:
         return {}
-    host_of = {h: phys[p] for h, p in db.query(CiLink.from_ci, CiLink.to_ci).filter(
-        CiLink.relation == "runs_on", CiLink.to_ci.in_(list(phys)))}
     vm_host = {v: h for v, h in db.query(CiLink.from_ci, CiLink.to_ci).filter(
         CiLink.relation == "hosted_on", CiLink.to_ci.in_(list(host_of) or [-1]))}
     if not vm_host:
@@ -128,16 +138,16 @@ def classify(dell: Optional[Dict[str, Any]], cov: Dict[str, Any], critical: Opti
 def reconcile(db: Session, today: dt.date, dell: Optional[Dict[str, Dict[str, Any]]] = None,
               crit: Optional[Dict[str, Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
     """dell / crit: dell_coverage / critical_systems already computed by the caller (correlation engine) — not re-read."""
-    from ..cmdb.models import Ci
     from .. import dc_assets
     devs = servers(db)
     if not devs:
         return []
     dell = dell_coverage(db, devs) if dell is None else dell
     opex = _opex(db, devs)
-    crit = critical_systems(db, devs) if crit is None else crit
-    ci_ids = {tag: cid for cid, tag in db.query(Ci.id, Ci.source_key).filter(
-        Ci.type == "physical_server", Ci.source_key.in_(list(devs)))}
+    topo = _topology(db, devs)
+    crit = critical_systems(db, devs, topo) if crit is None else crit
+    ci_ids = {tag: cid for cid, tag in topo[0].items()}
+    host_name = topo[2]
     out = []
     for tag, d in devs.items():
         cov = dc_assets.coverage(opex.get(tag) or [], today)
@@ -149,6 +159,7 @@ def reconcile(db: Session, today: dt.date, dell: Optional[Dict[str, Dict[str, An
         w = dell[tag]
         out.append({"code": code(case, tag), "case": case, "caseLabel": label, "level": level, "serviceTag": tag,
                     "name": d.name, "model": d.model, "sourceKey": d.source_key, "ciId": ci_ids.get(tag),
+                    "host": host_name.get(tag),
                     "dellEnd": w["end"].isoformat(), "dellService": w.get("level"),
                     "opex": {"code": o["code"], "title": o["title"], "end": o["end"].isoformat(), "state": cov["state"]} if o else None,
                     "systems": (crit.get(tag) or {}).get("systems") or [], "vms": (crit.get(tag) or {}).get("vms") or 0})

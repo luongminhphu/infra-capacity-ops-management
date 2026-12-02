@@ -177,7 +177,7 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
         rng = demand is not None and demand_max is not None and demand_max != demand
         row = {"product": product, "label": label, "unit": unit, "demand": demand, "demandMax": demand_max if rng else None,
                "entitled": None, "shortfall": None, "shortfallMax": None, "status": None, "basis": basis, "confidence": confidence,
-               "gaps": list(gaps)}
+               "gaps": [assess_mod.display_text(g) for g in gaps]}
         if not license_on:
             row["gaps"] = [g for g in row["gaps"] if not any(w in g.lower() for w in ("entitlement", "quyền sử dụng"))]
         elif given:

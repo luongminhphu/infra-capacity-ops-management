@@ -53,3 +53,15 @@ Gate 1 bỏ qua: chỉ giao diện, không chạm vùng nhạy cảm (LOG). Mỗ
 | CB-04 | Sức khoẻ: hàng điều khiển nhất quán giữa tab (infra.js); OME 390 (cột Bảo hành), lý do lỗi OME / controller tiếng Anh thô | Thấp | todo |
 | CB-05 | Sự cố: form Cửa sổ bảo trì thẳng hàng, không cắt chữ, 390; thanh hành động chi tiết 390; nhãn phím (N)(E) ẩn trên điện thoại | Thấp | todo |
 | CB-06 | Trang chủ: đầu Inbox gọn (9 điều khiển, nút "Đánh dấu xong tất cả" thường trực) | Thấp | todo |
+
+# Nhóm B: xong — PR #265. Style infra-ops: xong — PR #266.
+
+# Nhóm C — biểu đồ, khối trống, chữ máy (P1 + P2 còn lại của critique 02/12)
+Gate 1 bỏ qua (giao diện + chỉnh nhỏ ở service đọc, không vùng nhạy cảm trừ ghi chú ở CC-03). 5 task song song, khác file.
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| CC-01 | Sự cố: timeline glyph đúng MASTER §3 + chú giải, trục cố định 30 ngày, điểm chồng gom; "Xem bảng" thành bảng thật (incidents.js) | Thấp | todo |
+| CC-02 | Xu hướng & biến động khi chưa có lịch sử: một khối hướng dẫn thay 5 bảng rỗng, ±0 trung tính, bỏ viền màu, tiêu đề cột không cắt (history.js, pages.css) | Thấp | todo |
+| CC-03 | IP cạnh tên VM: hộp thoại Nghẽn (contention.js) + Backup → Dung lượng (backup_size.js; backend gắn ip qua vm_ip.attach) | TB (quy tắc 9) | todo |
+| CC-04 | Chữ máy / số không vi-VN: thẻ VM (entity.js), Tổng hợp tài sản (needs_verification / confidence), CSV / Excel Host & VM ("Power", "Idle") | Thấp | todo |
+| CC-05 | Thiết bị DC (trạng thái trống, cột host ESXi, kết luận thay 17 dòng cùng mức); Đối soát gom phát hiện theo quy tắc + khung chi tiết; Lịch hạn pill "hôm nay"; Điều hành / KPI khối trống khi chưa có lịch sử | TB | todo |
