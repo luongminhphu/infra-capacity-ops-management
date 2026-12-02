@@ -270,7 +270,7 @@
       "Don't thêm mã màu hay px mới ngoài token, và đừng chép màu web vào báo cáo PDF / Excel (giữ HSC).",
       "Don't dùng pill 4 mức cho trạng thái quy trình hay ưu tiên, và đừng viết <span class=\"pill …\"> bằng tay.",
       "Don't dùng màu trạng thái cho series biểu đồ.",
-      "Don't dùng input type=date; dùng uiDateInput (dd/mm/yyyy, giá trị ISO).",
+      "Don't dùng input type=date; dùng input[data-date] (uiDateUpgrade: dd/mm/yyyy, giá trị ISO).",
       "Don't cắt chữ thiết yếu bằng \"…\" hay để trang cuộn ngang ở 390 px.",
       "Don't dùng chữ < 12 px, viết hoa toàn bộ nhãn nhóm, hay trộn Anh – Việt trên nhãn (giữ thuật ngữ ngành: VM, host, RPO, Opex).",
       "Don't dùng GSAP / scroll reveal hay chuyển động trang trí."

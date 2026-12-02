@@ -225,8 +225,7 @@ Cao 36 px (≥ 44 px dưới 1024 px), bo 6 px, chữ 14 / 500, một dòng. **P
 Bo 10 px, nền `surface`, viền 1 px `line`, padding 16 px; tiêu đề một dòng, giải thích xuống `panel-sub`.
 
 ### Inputs / Fields
-Cao 36 px, viền 1 px `control-border`, bo 6 px, nhãn phía trên một dòng. **Ô ngày** `uiDateInput`: gõ `dd/mm/yyyy`, giá trị ISO ở
-ô ẩn; lỗi báo sau khi rời ô (`aria-invalid` + `.field-error`). **Chọn file:** luôn qua `uiDropzone`.
+Cao 36 px, viền 1 px `control-border`, bo 6 px, nhãn phía trên một dòng. **Ô ngày** `input[data-date]` (`uiDateUpgrade` tự nâng cấp): gõ `dd/mm/yyyy`, ô ẩn giữ id + giá trị ISO, popover lịch; lỗi báo sau khi rời ô (`aria-invalid` + `.field-error`). **Chọn file:** luôn qua `uiDropzone`.
 
 ### Navigation
 **Rail:** icon + nhãn 11 px, miền đang mở nền `selected-bg`. **Menu con:** mục cao 36 px, đang chọn nền `selected-bg` + vạch trái
@@ -243,7 +242,7 @@ Chữ 13 px, dòng 36 px, tiêu đề dính nền `surface-2`, nút sắp xếp 
 `tabular-nums`; bảng rộng trong vùng `role="region"`; VM luôn có cột IP cạnh tên.
 
 ### States
-Đang tải = skeleton `role="status"`; rỗng = icon + ý nghĩa + hành động; lỗi = `role="alert"` + "Thử lại"; thành công = toast cùng động từ với nút.
+Đang tải = skeleton `role="status"`; rỗng = icon + ý nghĩa + hành động; lỗi = `role="alert"` + "Thử lại"; thành công = dòng trạng thái tại form (`uiSetStatus`) cùng động từ với nút, không có toast chung.
 
 ## Do's and Don'ts
 
@@ -258,7 +257,7 @@ Chữ 13 px, dòng 36 px, tiêu đề dính nền `surface-2`, nút sắp xếp 
 - **Don't** thêm mã màu hay px mới ngoài token, và đừng chép màu web vào báo cáo PDF / Excel (giữ HSC).
 - **Don't** dùng pill 4 mức cho trạng thái quy trình hay ưu tiên, và đừng viết `<span class="pill …">` bằng tay.
 - **Don't** dùng màu trạng thái cho series biểu đồ.
-- **Don't** dùng `input type="date"`; dùng `uiDateInput`.
+- **Don't** dùng `input type="date"`; dùng `input[data-date]`.
 - **Don't** cắt chữ thiết yếu bằng "…" hay để trang cuộn ngang ở 390 px.
 - **Don't** dùng chữ < 12 px, viết hoa toàn bộ nhãn nhóm, hay trộn Anh – Việt trên nhãn (giữ thuật ngữ ngành: VM, host, RPO, Opex).
 - **Don't** dùng GSAP / scroll reveal hay chuyển động trang trí.

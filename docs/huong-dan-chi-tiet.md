@@ -99,7 +99,7 @@ Các trang tổng quan khác:
 
 **Sáng / tối và điện thoại.** Nút giao diện ở thanh trên chọn **Theo hệ thống** (mặc định, theo hệ điều hành), **Sáng** hoặc **Tối**
 (lưu theo máy). Dưới 1024 px menu con thành dải cuộn ngang dưới thanh trên; dưới 640 px thanh miền chuyển xuống đáy màn hình.
-**Ô ngày** gõ theo dạng `dd/mm/yyyy` (chấp nhận `5/12/2026`, dấu `-` hoặc `.`), hoặc bấm nút lịch để chọn; ngày sai hoặc ngoài khoảng cho phép
+**Ô ngày** gõ theo dạng `dd/mm/yyyy` (chấp nhận `5/12/2026`, dấu `-` hoặc `.`), hoặc bấm nút lịch để chọn (popover lịch, phím mũi tên / Enter / Esc); ngày sai hoặc ngoài khoảng cho phép
 báo lỗi ngay dưới ô sau khi rời ô.
 
 <img src="images/ui/trang-chu-dien-thoai.png" alt="Trang chủ trên điện thoại (390 px)" width="260">

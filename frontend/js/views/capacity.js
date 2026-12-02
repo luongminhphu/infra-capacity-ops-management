@@ -173,8 +173,8 @@ function renderDashboardCharts() {
   const series = colors.series;
   // ≤ 480 px: the list below replaces the canvas (long host names do not fit a bar chart that narrow)
   const wrap = $('#chartHostUtil').parentElement;
-  let list = wrap.nextElementSibling;
-  if (!list || !list.classList.contains('hu-list')) { list = document.createElement('ul'); list.className = 'hu-list'; wrap.after(list); }
+  let list = wrap.parentElement.querySelector(':scope > .hu-list');     // not nextElementSibling: the chart's "Xem bảng" box sits right after wrap
+  if (!list) { list = document.createElement('ul'); list.className = 'hu-list'; wrap.after(list); }
   list.innerHTML = hostRows.map(h => { const m = h.overall || {}; return `<li><span class="hu-name">${uiEntityLink('host', h.host, h.vcenterKey, false)}</span>
     <span class="num">CPU ${fmtPct(h.cpuPct)} · RAM ${fmtPct(h.ramPct)}</span>${uiPill(m.cls, m.text)}</li>`; }).join('');
   appState.charts.hostUtil = uiChart($('#chartHostUtil'), {

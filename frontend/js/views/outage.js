@@ -162,7 +162,9 @@ function outResultHtml(d) {
     ${outFlow(d)}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">% VM đã chạy lại theo thời gian</div>
       <p class="panel-sub">Vạch đứt: RTO của hệ thống mức 1 và 2${st.wait_repair || st.lost ? '; thời gian chờ sửa hạ tầng' : ''}.</p>
-      <div class="infra-chart"><canvas id="outChart" role="img" aria-label="Biểu đồ bậc thang phần trăm VM đã chạy lại theo giờ"></canvas></div></section>
+      <div class="infra-chart"><canvas id="outChart" role="img" aria-label="Biểu đồ bậc thang phần trăm VM đã chạy lại theo giờ"></canvas></div>
+      <details class="chart-table"><summary>Xem bảng</summary><div class="table-scroll table-scroll-flat"><table class="data-table"><caption class="sr-only">% VM đã chạy lại theo giờ</caption>
+        <thead><tr><th>Giờ sau sự cố</th><th class="num">% VM đã chạy lại</th></tr></thead><tbody id="outChartRows"></tbody></table></div></details></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo hệ thống</div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="Theo hệ thống"><table class="data-table"><thead><tr><th>Hệ thống</th><th class="num">Mức QT</th><th class="num">VM</th>
         <th class="num">Chạy lại sau (giờ)</th>${outBackup() ? '<th class="num">Mất dữ liệu (giờ)</th>' : ''}<th>Kết luận</th><th>Lý do</th><th class="num">Diễn tập (RTO đo)</th></tr></thead>
@@ -197,11 +199,12 @@ function outDrawChart(d) {
   if (outState.chart) { outState.chart.destroy(); outState.chart = null; }
   const total = outStopped(d);
   const canvas = $('#outChart');
-  if (!canvas || !total) { if (canvas) canvas.parentElement.innerHTML = uiNote('Không có VM nào dừng.'); return; }
+  if (!canvas || !total) { if (canvas) { canvas.closest('.panel').querySelector('.chart-table').remove(); canvas.parentElement.innerHTML = uiNote('Không có VM nào dừng.'); } return; }
   const pal = chartPalette();
   const rto = String(d.params.rto).split(',').map(x => parseFloat(x));
   const repair = d.kpi.vmStates.wait_repair || d.kpi.vmStates.lost ? d.params.repairHours : 0;
   const pts = d.timeline.map(t => ({ x: t.minute / 60, y: 100 * t.running / total }));
+  $('#outChartRows').innerHTML = pts.slice(0, 400).map(p => `<tr><th scope="row">${uiNumber(p.x, 1)} giờ</th><td class="num">${uiNumber(p.y, 0)}%</td></tr>`).join('');
   const xmax = Math.max(pts[pts.length - 1].x, rto[0] || 0, rto[1] || 0, repair) * 1.05 || 1;
   pts.push({ x: xmax, y: pts[pts.length - 1].y });
   const mark = (label, x, color) => ({ label, data: [{ x, y: 0 }, { x, y: 100 }], borderColor: color, borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0 });
