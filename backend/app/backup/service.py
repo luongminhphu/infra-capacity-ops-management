@@ -140,7 +140,8 @@ def _units_named_like_pools(unit_pool: Dict[Any, str], images: List[tuple], pool
     names: Dict[str, set] = defaultdict(set)
     for r in pool_rows:
         names[r["nbuKey"]].add(r["name"])
-    out = dict(unit_pool)
+    # a pool kept as NetBackup gave it (an id, or read before the pool list existed) is renamed to the pool row it points at
+    out = {(k, u): pool_name(v, names[k]) for (k, u), v in unit_pool.items()}
     for k, _p, _kb, units, *_ in images:
         for unit, _e in json.loads(units or "[]"):
             if (k, unit) not in out and pool_name(unit, names[k]) in names[k]:

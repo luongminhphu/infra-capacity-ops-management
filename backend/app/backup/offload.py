@@ -90,6 +90,7 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
     num: Dict[str, float] = defaultdict(float)
     nas_logic = 0.0
     n_img = n_units = n_live = n_pooled = n_jobs = 0
+    pool_keys = {(r["nbuKey"], r["name"]) for r in pools}
     unmapped: Dict[str, List[float]] = defaultdict(lambda: [0, 0.0])  # storage units of live images (selected policies) with no known disk pool
     for key, policy, kb, units_json, *rest in images:
         by_pool, live = _live_pools(units_json, key, unit_pool, now, _tail(rest)[1])
@@ -107,7 +108,7 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
             num[key] += logic
         is_sel = (key, policy) in selected
         if is_sel or not selected:                                     # nothing chosen yet: report every policy's units
-            for unit in {u for u, _e in json.loads(units_json or "[]") if (key, u) not in unit_pool}:
+            for unit in {u for u, _e in json.loads(units_json or "[]") if (key, unit_pool.get((key, u))) not in pool_keys}:
                 unmapped[unit][0] += 1
                 unmapped[unit][1] += logic
         moved = {pl: e for pl, e in by_pool.items() if pools_selected is None or (key, pl) in pools_selected} if is_sel else {}
