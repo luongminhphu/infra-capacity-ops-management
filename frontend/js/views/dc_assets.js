@@ -82,7 +82,11 @@ function dcRender() {
         <button class="btn btn-primary btn-sm" type="button" data-dc-import><i data-lucide="upload"></i>Nhập Excel</button>` : ''}
       <button class="btn btn-ghost btn-sm" type="button" data-dc-reload><i data-lucide="refresh-cw"></i>Tải lại</button></div></div>`;
   if (!d.items.length) {
-    mount.innerHTML = `<section class="panel">${head}${uiEmpty(admin ? 'Chưa có thiết bị — bấm “Nhập Excel” để nạp danh sách tài sản Data Center hoặc “Thêm thiết bị” để nhập tay.' : 'Chưa có thiết bị — quản trị viên nhập danh sách từ Excel hoặc nhập tay.')}</section>
+    const omeN = dcState.warranty && dcState.warranty.items ? dcState.warranty.items.length : 0;
+    const how = admin ? 'bấm “Nhập Excel” để nạp danh sách tài sản Data Center hoặc “Thêm thiết bị” để nhập tay' : 'quản trị viên nhập danh sách từ Excel hoặc nhập tay';
+    mount.innerHTML = `<section class="panel">${head}${omeN
+      ? uiNote(`Sổ thiết bị chưa nhập; dưới đây là ${fmtInt(omeN)} máy chủ đọc từ Dell OME. Để có sổ đầy đủ, ${how}.`)
+      : uiEmpty(`Chưa có thiết bị — ${how}.`)}</section>
       ${dcWarrantyHtml(dcState.warranty)}`;
     refreshIcons();
     return;
@@ -394,6 +398,18 @@ function dcBind() {
 
 /* Dell warranty (OME) ↔ Opex reconciliation (G4b): one row per server with a finding, filter by case. */
 const DC_WCASE_SHORT = { no_opex: 'Chưa có Opex', opex_before_dell: 'Opex hết trước Dell', dell_expired_opex_active: 'Dell hết, Opex còn', expired_critical: 'Hết BH, VM quan trọng' };
+/* One conclusion instead of N identical level pills: counts per level + the reasons the findings share. */
+function dcWarrantyVerdict(w) {
+  if (!w.items.length) return '';
+  const rank = ['crit', 'bad', 'warn'];
+  const by = (f) => w.items.reduce((m, i) => { m[f(i)] = (m[f(i)] || 0) + 1; return m; }, {});
+  const lv = by(i => i.level), cs = by(i => i.case);
+  const worst = rank.find(l => lv[l]) || 'warn';
+  const counts = rank.filter(l => lv[l]).map(l => `${fmtInt(lv[l])} ${UI_LEVELS[l][1]}`).join(' · ');
+  const reasons = w.cases.filter(c => cs[c.case]).map(c => `${fmtInt(cs[c.case])} máy: ${c.label}`);
+  return uiVerdict(worst, 'Bảo hành Dell ↔ Opex', `${fmtInt(w.items.length)} máy chủ cần đối chiếu bảo hành (${counts}).`, reasons, 'Kết luận bảo hành');
+}
+
 function dcWarrantyHtml(w) {
   if (!w || !w.configured) return '';
   const opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
@@ -403,20 +419,20 @@ function dcWarrantyHtml(w) {
     : `${o.code ? `<span class="mono">${esc(o.code)}</span>` : esc(DC_COV[o.state] ? DC_COV[o.state][2] : o.state)}<span class="muted-sub">${o.title ? esc(o.title) + ' · ' : ''}hết ${dcDate(o.end)}</span>`;
   const rows = list.slice(0, 500).map(i => `<tr>
       <td class="mono">${esc(i.code)}</td>
-      <td><a class="entity-link" href="${esc(uiEntityHref('server', i.serviceTag))}"><strong>${esc(i.name)}</strong></a><span class="muted-sub">${esc([i.serviceTag, i.model].filter(Boolean).join(' · '))}</span></td>
+      <td><a class="entity-link" href="${esc(uiEntityHref('server', i.serviceTag))}"><strong>${esc(i.host || i.name)}</strong></a><span class="muted-sub">${esc([i.host ? i.name : '', i.serviceTag, i.model].filter(Boolean).join(' · '))}</span></td>
       <td>${dcDate(i.dellEnd)}<span class="muted-sub">${esc(i.dellService || '')}</span></td>
       <td>${opex(i.opex)}</td>
       <td>${i.systems.length ? esc(i.systems.map(x => `${x.code} (mức ${x.criticality})`).join(', ')) + `<span class="muted-sub">${fmtInt(i.vms)} VM đang chạy</span>` : '—'}</td>
-      <td class="dc-status">${uiPill(i.level, i.caseLabel)}</td></tr>`).join('');
-  return `<section class="panel" id="dcWarranty">
+      <td>${esc(i.caseLabel)}</td><td>${esc((UI_LEVELS[i.level] || UI_LEVELS.info)[1])}</td></tr>`).join('');
+  return `${dcWarrantyVerdict(w)}<section class="panel" id="dcWarranty">
     <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Bảo hành Dell ↔ Opex</div>
       <p class="panel-sub">Máy chủ Dell trong OpenManage Enterprise, ghép service tag với danh sách SN của Opex bảo hành phần cứng.
         Cập nhật bảo hành: ${w.warrantyAt ? uiDateTime(w.warrantyAt, 'short') : 'chưa đọc'}.</p></div>
       <div class="panel-toolbar infra-toolbar"><select id="dcWCase" class="dc-wcase" aria-label="Loại chênh lệch">${opt('', `Mọi loại (${fmtInt(w.items.length)})`, dcState.wCase)}${w.cases.map(c => opt(c.case, `${DC_WCASE_SHORT[c.case] || c.label} (${fmtInt(count(c.case))})`, dcState.wCase)).join('')}</select></div></div>
     ${w.items.length ? `<div class="table-scroll" role="region" tabindex="0" aria-label="Đối chiếu bảo hành Dell và Opex"><table class="data-table infra-table">
       <caption class="sr-only">Đối chiếu bảo hành Dell và Opex</caption>
-      <thead><tr><th>Mã đối soát</th><th>Máy chủ</th><th>Bảo hành Dell đến</th><th>Opex bảo hành</th><th>Hệ thống mức 1–2</th><th>Chênh lệch</th></tr></thead>
-      <tbody>${rows || uiEmptyRow(6, 'Không có máy chủ thuộc loại này.')}</tbody></table></div>
+      <thead><tr><th>Mã đối soát</th><th>Máy chủ</th><th>Bảo hành Dell đến</th><th>Opex bảo hành</th><th>Hệ thống mức 1–2</th><th>Chênh lệch</th><th>Mức</th></tr></thead>
+      <tbody>${rows || uiEmptyRow(7, 'Không có máy chủ thuộc loại này.')}</tbody></table></div>
       <p class="muted-sub">${fmtInt(list.length)} máy chủ${list.length > 500 ? ' (hiện 500 dòng đầu)' : ''}. Máy hết bảo hành chưa có Opex gia hạn được gợi ý ở Ngân sách → Kế hoạch năm sau → “Bảo hành Dell”.${w.opexDetail ? '' : ' Mã Opex cần quyền xem Chi phí.'}</p>`
       : uiNote('Không có chênh lệch giữa bảo hành Dell và Opex.')}
   </section>`;

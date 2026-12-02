@@ -300,7 +300,7 @@ def _sizes(r: Dict[str, Any], top: int = 10) -> str:
     u_s, u_t = _unit([x["sizeGB"] for x in by_size]), _unit([x["totalGB"] for x in by_total])
     u_d = _unit([g for x in by_size for g in (x["vmDiskUsedGB"], x["vmDiskProvGB"])])
     u_j = _unit([x["largestJob"]["gb"] for x in by_total])
-    name = lambda x: f"<b>{esc(x['vm'] or x['client'])}</b>" + (f'<div class="small-note">client {esc(x["client"])}</div>'
+    name = lambda x: f"<b>{esc(x['vm'] or x['client'])}</b> <span class=\"small-note\">{esc(x.get('ip') or '—')}</span>" + (f'<div class="small-note">client {esc(x["client"])}</div>'
                                                              if x["vm"] and x["vm"].lower() != str(x["client"]).lower() else "")
     rows1 = [[vn(i + 1, 0), name(x), f"<b>{_in(x['sizeGB'], u_s)}</b>{_size_bar(x['sizeGB'] or 0, mx_s)}", _in(x["totalGB"], u_t),
               f"Full {_t(x['sizeAt'])}" if x["sizeBasis"] == "full" else "Job lớn nhất",

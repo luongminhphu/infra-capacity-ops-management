@@ -3,6 +3,7 @@
    Reads the capacity model in core.js (buildCapacityModel, buildClusterRows, buildHostRows,
    buildComplianceFindings, …); the maths stays in core.js so it keeps matching capacity.py.
    ========================================================= */
+const EN_POWER = { 'Powered On': 'Bật', 'Powered Off': 'Tắt', Suspended: 'Tạm dừng' };
 
 /* =========================================================
    Render: Dashboard view (KPIs, charts, cluster table)
@@ -473,18 +474,18 @@ async function exportInventoryXlsx(kind, btn) {
       ] }] };
     } else {
       const rows = getVmTableRows().map(v => ({
-        cluster: v.cluster, host: v.host || '', vm: v.vm, powerState: v.powerState, ipAddress: v.ipAddress || '',
+        cluster: v.cluster, host: v.host || '', vm: v.vm, powerState: EN_POWER[v.powerState] || v.powerState, ipAddress: v.ipAddress || '',
         vcpu: num(v.vcpu), ramGB: num(v.ramGB, 1), diskProvGB: num(v.diskProvGB, 1), diskUsedGB: num(v.diskUsedGB, 1),
         diskUsedPct: num(v.diskUsedPct, 1), datastore: v.datastore || '',
         lastActivityDays: v.isPoweredOn ? num(v.lastActivityDays) : null,
         powerOffDays: !v.isPoweredOn ? num(v.powerOffDays) : null,
       }));
       payload = { filename: 'ico_vms', sheets: [{ name: 'VMs', rows, columns: [
-        { key: 'cluster', label: 'Cluster' }, { key: 'host', label: 'Host' }, { key: 'vm', label: 'VM' }, { key: 'powerState', label: 'Power' },
+        { key: 'cluster', label: 'Cluster' }, { key: 'host', label: 'Host' }, { key: 'vm', label: 'VM' }, { key: 'powerState', label: 'Trạng thái nguồn' },
         { key: 'ipAddress', label: 'IP' }, { key: 'vcpu', label: 'vCPU', fmt: 'int' }, { key: 'ramGB', label: 'RAM GB', fmt: 'num1' },
         { key: 'diskProvGB', label: 'Disk Prov GB', fmt: 'num1' }, { key: 'diskUsedGB', label: 'Disk Used GB', fmt: 'num1' },
         { key: 'diskUsedPct', label: 'Disk Used %', fmt: 'pct' }, { key: 'datastore', label: 'Datastore' },
-        { key: 'lastActivityDays', label: 'Idle (ngày)', fmt: 'int' }, { key: 'powerOffDays', label: 'Tắt (ngày)', fmt: 'int' },
+        { key: 'lastActivityDays', label: 'Không hoạt động (ngày)', fmt: 'int' }, { key: 'powerOffDays', label: 'Tắt (ngày)', fmt: 'int' },
       ] }] };
     }
     payload.sheets.push({ name: 'Phạm vi', columns: [{ key: 'k', label: 'Thông tin' }, { key: 'v', label: 'Giá trị' }], rows: [
@@ -530,8 +531,8 @@ function exportCsv() {
 
   sections.push('');
   sections.push('=== VMS ===');
-  sections.push(['Cluster','Host','VM','Power State','IP','vCPU','RAM GB','Disk Prov GB','Disk Used GB','Idle Days','Power Off Days'].join(','));
-  vmRows.forEach(v => sections.push([v.cluster,v.host,v.vm,v.powerState,v.ipAddress,v.vcpu,v.ramGB,v.diskProvGB.toFixed(1),v.diskUsedGB.toFixed(1),v.lastActivityDays ?? '',v.powerOffDays ?? ''].map(csvEscape).join(',')));
+  sections.push(['Cluster','Host','VM','Trạng thái nguồn','IP','vCPU','RAM GB','Disk cấp GB','Disk dùng GB','Không hoạt động (ngày)','Tắt (ngày)'].join(','));
+  vmRows.forEach(v => sections.push([v.cluster,v.host,v.vm,EN_POWER[v.powerState] || v.powerState,v.ipAddress,v.vcpu,v.ramGB,v.diskProvGB.toFixed(1),v.diskUsedGB.toFixed(1),v.lastActivityDays ?? '',v.powerOffDays ?? ''].map(csvEscape).join(',')));
 
   sections.push('');
   sections.push('=== COMPLIANCE FINDINGS ===');

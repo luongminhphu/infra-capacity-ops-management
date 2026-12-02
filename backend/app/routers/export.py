@@ -47,9 +47,8 @@ def export_csv(
     buf = io.StringIO()
     if type == "hosts":
         rows = capacity.build_host_rows(host_rows, vm_rows, policy)
-        fields = ["cluster", "host", "cores", "ramGB", "vcpuUsed", "ramUsedGB", "cpuPct", "ramPct", "overall"]
         writer = _SafeCsvWriter(buf)
-        writer.writerow(fields)
+        writer.writerow(["Cluster", "Host", "CPU core", "RAM (GB)", "vCPU dùng", "RAM dùng (GB)", "CPU %", "RAM %", "Trạng thái"])
         for r in rows:
             writer.writerow([r.get("cluster"), r.get("host"), r.get("cores"), r.get("ramGB"),
                               r.get("vcpuUsed"), r.get("ramUsedGB"), r.get("cpuPct"), r.get("ramPct"),
@@ -57,7 +56,7 @@ def export_csv(
     elif type == "vms":
         fields = ["cluster", "host", "vm", "ipAddress", "powerState", "vcpu", "ramGB", "diskProvGB", "diskUsedGB", "datastore"]
         writer = _SafeCsvWriter(buf)
-        writer.writerow(fields)
+        writer.writerow(["Cluster", "Host", "VM", "IP", "Trạng thái nguồn", "vCPU", "RAM (GB)", "Disk cấp (GB)", "Disk dùng (GB)", "Datastore"])
         for v in vm_rows:
             writer.writerow([v.get(f) for f in fields])
     else:

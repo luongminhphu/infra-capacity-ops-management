@@ -39,14 +39,14 @@ function historyVcenterParam() {
 
 function fmtDeltaPts(v, unit = ' điểm') {
   if (v === null || v === undefined || !isFinite(v)) return '—';
-  const sign = v > 0 ? '+' : (v < 0 ? '−' : '±');
-  return `${sign}${fmtNum(Math.abs(v), 1)}${unit}`;
+  if (Math.abs(v) < 0.05) return `0${unit}`;   // zero is neutral: no sign
+  return `${v > 0 ? '+' : '−'}${fmtNum(Math.abs(v), 1)}${unit}`;
 }
 
 function fmtDeltaInt(v) {
   if (v === null || v === undefined || !isFinite(v)) return '—';
-  const sign = v > 0 ? '+' : (v < 0 ? '−' : '±');
-  return `${sign}${fmtInt(Math.abs(v))}`;
+  if (v === 0) return '0';
+  return `${v > 0 ? '+' : '−'}${fmtInt(Math.abs(v))}`;
 }
 
 function deltaTone(v, invert = false) {
@@ -110,10 +110,10 @@ function historyPanelTemplate(mountId, opts) {
 
 function historyEmpty(mountId, message) {
   const kpis = document.getElementById(`${mountId}Kpis`);
-  if (kpis) kpis.innerHTML = `<div class="empty-state history-empty">${esc(message)}</div>`;
+  if (kpis) kpis.innerHTML = `<div class="history-empty">${uiEmpty(message)}</div>`;
   ['Cpu', 'Ram'].forEach(k => destroyChart(`${mountId}${k}`));
   // One line instead of empty charts, an empty table and an empty insight strip (critique 28/11/2026).
-  document.querySelectorAll(`#${mountId}Panel .history-chart-grid, #${mountId}Panel .history-insights, #${mountId}Panel .table-scroll`)
+  document.querySelectorAll(`#${mountId}Panel .history-chart-grid, #${mountId}Panel .history-insights, #${mountId}Panel .table-scroll, #${mountId}Panel .history-vm-changes`)
     .forEach(el => el.classList.add('hidden'));
 }
 
@@ -134,7 +134,7 @@ function renderHistoryKpis(mountId, data, vmChanges) {
   const hostTone = deltaTone(d.hostCount);
   const range = `${fmtShortDate(s.firstDate)} → ${fmtShortDate(s.lastDate)} · ${s.points} snapshot`;
   const vmSub = vmChanges && vmChanges.available
-    ? `<span class="delta up">+${vmChanges.addedTotals.count} thêm mới</span> · <span class="delta down">−${vmChanges.removedTotals.count} loại bỏ</span>`
+    ? `<span class="delta ${deltaTone(vmChanges.addedTotals.count)}">${fmtDeltaInt(vmChanges.addedTotals.count)} thêm mới</span> · <span class="delta ${deltaTone(-vmChanges.removedTotals.count)}">${fmtDeltaInt(-vmChanges.removedTotals.count)} loại bỏ</span>`
     : `${fmtInt(s.first.vmCount)} → ${fmtInt(s.last.vmCount)} VM`;
   box.innerHTML = [
     card('CPU % ngưỡng overcommit', `${fmtNum(s.first.cpuPct, 1)}% → <strong>${fmtNum(s.last.cpuPct, 1)}%</strong>`,
@@ -283,20 +283,20 @@ function renderHistoryVmChanges(mountId, changes) {
   const rs = changes.resizedTotals || { count: 0, deltaVcpu: 0, deltaRamGB: 0, up: 0, down: 0 };
   const rn = changes.renamedTotals || { vms: 0, clusters: 0, hosts: 0 };
   const excluded = changes.excludedFalsePositives || 0;
-  const net = (v) => `<span class="delta ${v > 0 ? 'up' : v < 0 ? 'down' : 'flat'}">${v > 0 ? '+' : ''}${v}</span>`;
-  const signed = (v, unit) => { const n = Number(v) || 0; return `<span class="delta ${n > 0 ? 'up' : n < 0 ? 'down' : 'flat'}">${n > 0 ? '+' : ''}${fmtInt(n)}${unit ? ` ${unit}` : ''}</span>`; };
+  const net = (v) => `<span class="delta ${v > 0 ? 'up' : v < 0 ? 'down' : 'flat'}">${fmtDeltaInt(v)}</span>`;
+  const signed = (v, unit) => { const n = Number(v) || 0; return `<span class="delta ${n > 0 ? 'up' : n < 0 ? 'down' : 'flat'}">${fmtDeltaInt(n)}${unit ? ` ${unit}` : ''}</span>`; };
   const clusterCell = (b) => `<strong>${esc(b.cluster)}</strong>${b.renamedFrom ? `<div class="muted-sub">trước: ${esc(b.renamedFrom)}</div>` : ''}`;
   const summaryRows = (changes.clusterSummary || []).map(b => `<tr>
       <td>${clusterCell(b)}</td><td>${esc(b.vcenterLabel)}</td><td>${fmtInt(b.baselineVmCount)} → ${fmtInt(b.currentVmCount)}</td><td>${net(b.netVm)}</td>
-      <td><span class="delta up">+${fmtInt(b.added)}</span> <span class="muted">(${fmtInt(b.addedVcpu)} vCPU · ${fmtInt(b.addedRamGB)} GB)</span></td>
-      <td><span class="delta down">−${fmtInt(b.removed)}</span> <span class="muted">(${fmtInt(b.removedVcpu)} vCPU · ${fmtInt(b.removedRamGB)} GB)</span></td>
+      <td><span class="delta ${deltaTone(b.added)}">${fmtDeltaInt(b.added)}</span> <span class="muted">(${fmtInt(b.addedVcpu)} vCPU · ${fmtInt(b.addedRamGB)} GB)</span></td>
+      <td><span class="delta ${deltaTone(-b.removed)}">${fmtDeltaInt(-b.removed)}</span> <span class="muted">(${fmtInt(b.removedVcpu)} vCPU · ${fmtInt(b.removedRamGB)} GB)</span></td>
       <td class="muted">${fmtInt(b.movedIn)} / ${fmtInt(b.movedOut)}</td>
       <td class="muted">${fmtInt(b.renamed)}</td>
       <td>${fmtInt(b.resized)} <span class="muted">(${signed(b.resizedVcpuDelta, 'vCPU')} · ${signed(b.resizedRamDelta, 'GB')})</span></td></tr>`).join('');
   const hostRows = (changes.hostSummary || []).map(b => `<tr>
       <td>${b.host && b.host !== '—' ? uiEntityLink('host', b.host, b.vcenterKey === 'import' ? '' : b.vcenterKey) : '<strong>—</strong>'}</td><td>${esc(b.cluster)}</td><td>${fmtInt(b.baselineVmCount)} → ${fmtInt(b.currentVmCount)}</td><td>${net(b.netVm)}</td>
-      <td><span class="delta up">+${fmtInt(b.added)}</span> <span class="muted">(${fmtInt(b.addedVcpu)} vCPU · ${fmtInt(b.addedRamGB)} GB)</span></td>
-      <td><span class="delta down">−${fmtInt(b.removed)}</span> <span class="muted">(${fmtInt(b.removedVcpu)} vCPU · ${fmtInt(b.removedRamGB)} GB)</span></td>
+      <td><span class="delta ${deltaTone(b.added)}">${fmtDeltaInt(b.added)}</span> <span class="muted">(${fmtInt(b.addedVcpu)} vCPU · ${fmtInt(b.addedRamGB)} GB)</span></td>
+      <td><span class="delta ${deltaTone(-b.removed)}">${fmtDeltaInt(-b.removed)}</span> <span class="muted">(${fmtInt(b.removedVcpu)} vCPU · ${fmtInt(b.removedRamGB)} GB)</span></td>
       <td class="muted">${fmtInt(b.movedIn)} / ${fmtInt(b.movedOut)}</td></tr>`).join('');
 
   const identityNote = changes.identity === 'uuid'
@@ -337,8 +337,8 @@ function renderHistoryVmChanges(mountId, changes) {
 
   box.innerHTML = `
     <div class="history-vm-summary">
-      Trong ${changes.months} tháng gần nhất: <span class="delta up">+${a.count} VM thêm mới</span> (${fmtInt(a.vcpu)} vCPU · ${fmtInt(a.ramGB)} GB RAM) và
-      <span class="delta down">−${r.count} VM loại bỏ</span> (${fmtInt(r.vcpu)} vCPU · ${fmtInt(r.ramGB)} GB RAM), đối chiếu định danh VM trên toàn vCenter.${excludedNote}${resizedNote}
+      Trong ${changes.months} tháng gần nhất: <span class="delta ${deltaTone(a.count)}">${fmtDeltaInt(a.count)} VM thêm mới</span> (${fmtInt(a.vcpu)} vCPU · ${fmtInt(a.ramGB)} GB RAM) và
+      <span class="delta ${deltaTone(-r.count)}">${fmtDeltaInt(-r.count)} VM loại bỏ</span> (${fmtInt(r.vcpu)} vCPU · ${fmtInt(r.ramGB)} GB RAM), đối chiếu định danh VM trên toàn vCenter.${excludedNote}${resizedNote}
       <span class="muted">${esc(identityNote)} Cùng danh sách này được đưa vào Phụ lục C của Báo cáo Kỹ thuật.</span>
     </div>
     ${aiBar}
@@ -365,7 +365,7 @@ function renderHistoryVmChanges(mountId, changes) {
       ${card('VM đổi tên', 'Không tính là thêm mới / loại bỏ. Cùng một VM nhưng tên khác giữa đầu kỳ và nay.', renamedVms.length, 'renamed',
         ['Tên cũ', 'Tên mới', 'IP', 'vCenter', 'Cluster', 'Host', 'vCPU', 'RAM (GB)', 'Căn cứ'], renamedVms.length ? groupedRows(renamedVms, renamedRow, 9) : '')}
     </div>
-    ${card('VM đổi cấu hình vCPU/RAM', `Tách riêng vì có làm thay đổi tài nguyên đã cấp: ${fmtInt(rs.up)} tăng · ${fmtInt(rs.down)} giảm · tổng ${rs.deltaVcpu > 0 ? '+' : ''}${fmtInt(rs.deltaVcpu)} vCPU · ${rs.deltaRamGB > 0 ? '+' : ''}${fmtInt(rs.deltaRamGB)} GB RAM.`, resized.length, 'resized',
+    ${card('VM đổi cấu hình vCPU/RAM', `Tách riêng vì có làm thay đổi tài nguyên đã cấp: ${fmtInt(rs.up)} tăng · ${fmtInt(rs.down)} giảm · tổng ${fmtDeltaInt(rs.deltaVcpu)} vCPU · ${fmtDeltaInt(rs.deltaRamGB)} GB RAM.`, resized.length, 'resized',
       ['VM', 'IP', 'vCenter', 'Cluster', 'Host', 'Trạng thái', 'vCPU (đầu kỳ → nay)', 'RAM GB (đầu kỳ → nay)'], resized.length ? groupedRows(resized, resizedRow, 8) : '')}`;
 }
 
@@ -443,13 +443,15 @@ async function renderHistoryPanel(mountId, opts = {}, preload = null) {
   }
   if (!data.available) {
     historyEmpty(mountId, data.pointCount === 1
-      ? 'Chưa đủ lịch sử: mới có 1 ngày snapshot — cần ít nhất 2 lần đồng bộ ở 2 ngày khác nhau (polling tự động theo lịch) thì biểu đồ biến động mới xuất hiện.'
-      : 'Chưa đủ lịch sử: chưa có snapshot nào trong khoảng này — hãy đồng bộ vCenter hoặc chờ polling tự động.');
-    // Two syncs on the same day: no daily trend yet, but the VM added / removed list already has two runs to compare.
-    if (opts.showVmChanges && changes && changes.available) {
+      ? 'Chưa đủ lịch sử để vẽ xu hướng: mới có 1 ngày snapshot. Cần snapshot của ít nhất 2 ngày khác nhau; polling tự động mỗi ngày một lần nên xu hướng đầu tiên xuất hiện sau ngày đồng bộ kế tiếp.'
+      : 'Chưa có snapshot nào trong khoảng này. Hãy đồng bộ vCenter hoặc chờ polling tự động; cần ít nhất 2 ngày có snapshot thì xu hướng mới xuất hiện.');
+    // Two syncs on the same day: the VM list can compare them, but only show it when something changed.
+    const ch = changes && changes.available ? changes : null;
+    const changed = ch && ['added', 'removed', 'moved', 'renamed', 'resized'].some(k => (ch[k] || []).length);
+    if (opts.showVmChanges && changed) {
       renderHistoryVmChanges(mountId, changes);
       const box = document.getElementById(`${mountId}VmChanges`);
-      if (box) { const wrap = box.closest('.table-scroll'); if (wrap) wrap.classList.remove('hidden'); }
+      if (box) box.classList.remove('hidden');
     }
     return;
   }

@@ -83,8 +83,8 @@ function renderExecutiveTrendChart(trendData) {
   const cpuUsedPct = trend.map(t => t.totalLogicalCores ? (t.usedVcpu / t.totalLogicalCores) * 100 : null);
   const ramUsedPct = trend.map(t => t.totalRamGB ? (t.usedRamGB / t.totalRamGB) * 100 : null);
 
-  toggleChartEmptyState('chartExecTrend', labels.length > 0, 'Chưa có đủ lịch sử polling để vẽ xu hướng. Dữ liệu sẽ tích luỹ sau mỗi lần đồng bộ vCenter hoặc import.');
-  if (labels.length) {
+  toggleChartEmptyState('chartExecTrend', labels.length > 1, `Cần ít nhất 2 ngày dữ liệu để vẽ xu hướng; hiện có ${labels.length}. Dữ liệu tích luỹ sau mỗi lần đồng bộ vCenter hoặc import.`);
+  if (labels.length > 1) {
     appState.charts.execTrend = uiChart($('#chartExecTrend'), {
       type: 'line',
       data: {

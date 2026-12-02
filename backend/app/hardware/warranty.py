@@ -128,7 +128,7 @@ def classify(dell: Optional[Dict[str, Any]], cov: Dict[str, Any], critical: Opti
 def reconcile(db: Session, today: dt.date, dell: Optional[Dict[str, Dict[str, Any]]] = None,
               crit: Optional[Dict[str, Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
     """dell / crit: dell_coverage / critical_systems already computed by the caller (correlation engine) — not re-read."""
-    from ..cmdb.models import Ci
+    from ..cmdb.models import Ci, CiLink
     from .. import dc_assets
     devs = servers(db)
     if not devs:
@@ -138,6 +138,8 @@ def reconcile(db: Session, today: dt.date, dell: Optional[Dict[str, Dict[str, An
     crit = critical_systems(db, devs) if crit is None else crit
     ci_ids = {tag: cid for cid, tag in db.query(Ci.id, Ci.source_key).filter(
         Ci.type == "physical_server", Ci.source_key.in_(list(devs)))}
+    host_name = dict(db.query(CiLink.to_ci, Ci.name).join(Ci, Ci.id == CiLink.from_ci).filter(
+        CiLink.relation == "runs_on", CiLink.to_ci.in_(list(ci_ids.values()) or [-1])))   # ESXi host running on the server
     out = []
     for tag, d in devs.items():
         cov = dc_assets.coverage(opex.get(tag) or [], today)
@@ -149,6 +151,7 @@ def reconcile(db: Session, today: dt.date, dell: Optional[Dict[str, Dict[str, An
         w = dell[tag]
         out.append({"code": code(case, tag), "case": case, "caseLabel": label, "level": level, "serviceTag": tag,
                     "name": d.name, "model": d.model, "sourceKey": d.source_key, "ciId": ci_ids.get(tag),
+                    "host": host_name.get(ci_ids.get(tag)),
                     "dellEnd": w["end"].isoformat(), "dellService": w.get("level"),
                     "opex": {"code": o["code"], "title": o["title"], "end": o["end"].isoformat(), "state": cov["state"]} if o else None,
                     "systems": (crit.get(tag) or {}).get("systems") or [], "vms": (crit.get(tag) or {}).get("vms") or 0})

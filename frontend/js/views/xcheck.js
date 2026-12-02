@@ -32,6 +32,36 @@ function xcFindingsHtml(items, opts = {}) {
         : `<button class="btn btn-ghost btn-sm" type="button" data-xc="reopen" data-code="${esc(f.code)}">Mở lại</button>`}</div>` : ''}</li>`).join('')}</ul>`;
 }
 
+/* Findings page: grouped by rule (code + name + count), each group folds open to its rows; a row opens the detail dialog. */
+function xcGroupedHtml(items) {
+  if (!items.length) return uiEmpty('Không có phát hiện đối soát nào đang mở.');
+  const groups = new Map();
+  items.forEach(f => { if (!groups.has(f.rule)) groups.set(f.rule, []); groups.get(f.rule).push(f); });
+  return [...groups].map(([rule, list], n) => `<details class="xc-group"${n === 0 || groups.size === 1 ? ' open' : ''}>
+      <summary><span class="mono">${esc(rule)}</span> ${esc(list[0].ruleLabel)} <span class="muted-sub">${fmtInt(list.length)} mục</span></summary>
+      <ul class="home-list xc-list">${list.map(f => `<li class="home-item"><div class="home-item-main">
+        <button class="link-btn xc-open" type="button" data-xc-open="${esc(f.code)}">${xcLevel(f.level)} <span class="mono">${esc(f.code)}</span> ${esc(f.title)}</button></div></li>`).join('')}</ul></details>`).join('');
+}
+
+/* Detail dialog of one finding: evidence + reconciliation code; the decision buttons live here. */
+function xcFindingDialog(f, onDone) {
+  const ev = (f.detail || []).length ? `<ul class="en-links">${f.detail.map(e => `<li><span class="muted-sub">${esc(e.source)} · ${esc(e.field)}</span> ${esc(e.value)}</li>`).join('')}</ul>` : '<p class="muted-sub">Không có bằng chứng chi tiết.</p>';
+  uiPanelDialog(esc(f.title), `<dl class="sp-dl">
+      <div class="sp-dl-item"><dt>Mã đối soát</dt><dd class="mono">${esc(f.code)}</dd></div>
+      <div class="sp-dl-item"><dt>Quy tắc</dt><dd>${esc(f.rule)} · ${esc(f.ruleLabel)}</dd></div>
+      <div class="sp-dl-item"><dt>Mức</dt><dd>${xcLevel(f.level)}</dd></div>
+      ${f.ci ? `<div class="sp-dl-item"><dt>Đối tượng</dt><dd>${xcCiLink(f.ci)}</dd></div>` : ''}
+      <div class="sp-dl-item"><dt>Thấy từ</dt><dd>${esc(xcDate(f.firstSeen))}</dd></div>
+      ${f.state === 'ignored' ? `<div class="sp-dl-item"><dt>Bỏ qua</dt><dd>đến ${esc(xcDate(f.ignoredUntil))} (${esc(f.ignoredBy || '')}: ${esc(f.ignoredReason || '')})</dd></div>` : ''}
+    </dl><h3 class="panel-subtitle">Bằng chứng</h3>${ev}`,
+  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
+    ${f.state === 'open'
+      ? `<button class="btn btn-ghost btn-sm" type="button" data-xc="ignore" data-code="${esc(f.code)}">Bỏ qua…</button>
+         <button class="btn btn-secondary btn-sm" type="button" data-xc="resolve" data-code="${esc(f.code)}">Đã xử lý</button>`
+      : `<button class="btn btn-secondary btn-sm" type="button" data-xc="reopen" data-code="${esc(f.code)}">Mở lại</button>`}`);
+  xcBindActions($('#spDialog'), () => { $('#spDialog').close(); onDone(); });
+}
+
 /* Wire the Bỏ qua… / Đã xử lý / Mở lại buttons of a mounted list; onDone re-renders. */
 function xcBindActions(root, onDone) {
   root.querySelectorAll('[data-xc]').forEach(b => {
@@ -172,7 +202,7 @@ function xcDraw(mount, dev, fnd) {
             <thead><tr><th>Serial</th>${dev.families.map(f => `<th class="xc-cell">${esc(dev.familyLabels[f])}</th>`).join('')}<th>Bảo hành Dell</th><th>Phát hiện</th></tr></thead>
             <tbody>${rows || uiEmptyRow(dev.families.length + 3, 'Không có thiết bị khớp bộ lọc.')}</tbody></table></div>
            <p class="muted-sub">● có · — không có · ≠ có nhưng lệch model. ${fmtInt(dev.items.length)} / ${fmtInt(dev.total)} thiết bị${dev.hasMore ? ' (500 dòng đầu)' : ''}.</p>`
-        : xcFindingsHtml(fnd.items, { actions: true })}
+        : xcGroupedHtml(fnd.items)}
     </section>`;
   mount.querySelectorAll('[data-xc-tab]').forEach(b => { b.onclick = () => { xcState.tab = b.dataset.xcTab; xcSyncUrl(); xcDraw(mount, dev, fnd); }; });
   const reload = () => { xcSyncUrl(); renderXcheckView(); };
@@ -186,7 +216,9 @@ function xcDraw(mount, dev, fnd) {
   mount.querySelectorAll('[data-xc-dl]').forEach(b => {
     b.onclick = () => uiDownload(`${API_BASE}/correlation/report.${b.dataset.xcDl}?${xcQuery()}`, { method: 'GET' }, `ICO_Doi_soat_du_lieu.${b.dataset.xcDl}`);
   });
-  xcBindActions(mount, () => renderXcheckView('findings'));
+  mount.querySelectorAll('[data-xc-open]').forEach(b => {
+    b.onclick = () => xcFindingDialog(fnd.items.find(f => f.code === b.dataset.xcOpen), () => renderXcheckView('findings'));
+  });
   refreshIcons();
 }
 

@@ -150,32 +150,55 @@ function incEventsHtml(events, link) {
       <p class="home-item-detail">${esc(uiDateTime(e.at, 'short'))} · ${esc(e.sourceLabel)}${e.detail ? `: ${esc(e.detail)}` : ''}</p></div></li>`).join('')}</ul>`;
 }
 
-/* Timeline (ECharts, U-05): lanes on a time axis, point = one event / incident / change (colour + shape = level).
-   pts: [{ t (ms), lane (index), level, tip (plain text), href }]. ≤ 480 px the chart is skipped: the table below is the view. */
-const INC_TL_SYMBOL = { ok: 'circle', warn: 'triangle', bad: 'diamond', crit: 'rect' };
-const INC_TL_MAX = 400;
+/* Timeline (ECharts, U-05): lanes on a time axis, point = one hour of one lane (count when several), shape = MASTER §3 glyph of the worst level.
+   pts: [{ t (ms), lane (index), level, tip (plain text), href }]. The axis is the last 30 days up to now (older points widen it,
+   nothing reaches into the future). ≤ 480 px the chart is skipped: the table below is the view. */
+const INC_TL_SYMBOL = { ok: 'circle', warn: 'path://M0,50 Q50,0 100,50 Q50,100 0,50 Z M50,30 A20,20 0 1,0 50,70 A20,20 0 1,0 50,30 Z',   // eye
+  bad: 'triangle', crit: 'path://M30,5 L70,5 L95,30 L95,70 L70,95 L30,95 L5,70 L5,30 Z' };   // octagon
+const INC_TL_MAX = 400, INC_TL_DAYS = 30, INC_TL_TIP_LINES = 6;
+function incTimelineLegend() {
+  return `<div class="inc-tl-legend" aria-label="Chú giải">${['ok', 'warn', 'bad', 'crit'].map(uiLevelPill).join('')}${uiTag('Thay đổi / không mức')}</div>`;
+}
 function incTimelineHtml(tableHtml, note) {
   const narrow = matchMedia('(max-width: 480px)').matches;
-  return `${narrow ? '' : '<div class="inc-tl" data-inc-tl role="group" aria-label="Timeline"></div>'}${note ? `<p class="muted-sub">${esc(note)}</p>` : ''}
+  return `${narrow ? '' : `<div class="inc-tl" data-inc-tl role="group" aria-label="Timeline"></div>${incTimelineLegend()}`}${note ? `<p class="muted-sub">${esc(note)}</p>` : ''}
     <details class="chart-table"${narrow ? ' open' : ''}><summary>Xem bảng</summary>${tableHtml}</details>`;
+}
+
+/* Points of the same lane and hour become one marker (worst level, count, tooltip lists them). */
+function incTimelineBuckets(pts) {
+  const m = new Map();
+  for (const x of pts) {
+    const k = `${x.lane}|${Math.floor(x.t / 36e5)}`, b = m.get(k);
+    if (b) b.items.push(x); else m.set(k, { lane: x.lane, items: [x], t: Math.floor(x.t / 36e5) * 36e5 + 18e5 });
+  }
+  return [...m.values()].map(b => {
+    const level = b.items.map(x => x.level).filter(Boolean).sort((p, q) => (UI_LEVEL_RANK[p] ?? 9) - (UI_LEVEL_RANK[q] ?? 9))[0] || '';
+    const n = b.items.length, lines = b.items.slice(0, INC_TL_TIP_LINES).map(x => x.tip);
+    return { t: n === 1 ? b.items[0].t : b.t, lane: b.lane, level, n, href: n === 1 ? b.items[0].href : '',
+      tip: n === 1 ? lines[0] : `${n} mục (${uiDateTime(b.t, 'short')} + 1 giờ)\n${lines.join('\n')}${n > lines.length ? `\n… và ${n - lines.length} mục khác (xem bảng)` : ''}` };
+  });
 }
 
 function incTimelineDraw(root, lanes, pts) {
   const el = root.querySelector('[data-inc-tl]');
-  if (!el || !pts.length) { if (el) el.remove(); return null; }
+  if (!el || !pts.length) { if (el) { el.nextElementSibling?.matches('.inc-tl-legend') && el.nextElementSibling.remove(); el.remove(); } return null; }
   el.style.height = `${96 + lanes.length * 44}px`;
-  const ts = pts.map(x => x.t), short = Math.max(...ts) - Math.min(...ts) < 3 * 864e5;   // a short span needs the hour on the axis
-  const day = (v) => short ? uiDateTime(v, 'short') : new Date(v).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit' });
+  const now = Date.now(), max = now, min = Math.min(now - INC_TL_DAYS * 864e5, ...pts.map(x => x.t));
+  const day = (v) => new Date(v).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit' });
+  const data = incTimelineBuckets(pts.filter(x => x.t <= max));
   return uiEChart(el, (p) => {
     const color = { ok: p.ok, warn: p.warn, bad: p.bad, crit: p.crit };
     return {
       grid: { left: 8, right: 16, top: 12, bottom: 28, containLabel: true },
       tooltip: { trigger: 'item' },
       tipText: (x) => x.data.tip,
-      xAxis: { type: 'time', axisLabel: { color: p.muted, formatter: day }, axisLine: { lineStyle: { color: p.axis } }, splitLine: { lineStyle: { color: p.grid } } },
+      xAxis: { type: 'time', min, max, axisLabel: { color: p.muted, formatter: day }, axisLine: { lineStyle: { color: p.axis } }, splitLine: { lineStyle: { color: p.grid } } },
       yAxis: { type: 'category', data: lanes, inverse: true, axisLabel: { color: p.muted }, axisLine: { lineStyle: { color: p.axis } }, splitLine: { show: true, lineStyle: { color: p.grid } } },
-      series: [{ type: 'scatter', symbolSize: 13, cursor: 'pointer', data: pts.map(x => ({ value: [x.t, x.lane], tip: x.tip, href: x.href,
-        symbol: INC_TL_SYMBOL[x.level] || 'circle', itemStyle: { color: color[x.level] || p.series[0], borderColor: p.text, borderWidth: 1 } })) }],
+      series: [{ type: 'scatter', cursor: 'pointer', labelLayout: { hideOverlap: true }, data: data.map(x => ({ value: [x.t, x.lane], tip: x.tip, href: x.href,
+        symbol: INC_TL_SYMBOL[x.level] || 'circle', symbolSize: x.n > 1 ? 18 : 13,
+        label: { show: x.n > 1, position: 'top', formatter: String(x.n), color: p.text, fontSize: 11 },
+        itemStyle: { color: color[x.level] || p.series[0], borderColor: p.text, borderWidth: 1 } })) }],
     };
   }, (e) => { if (e.data && e.data.href) location.hash = e.data.href; });
 }
@@ -184,21 +207,27 @@ function incTimelineDraw(root, lanes, pts) {
 const incEventPoint = (e, lane) => ({ t: Date.parse(e.at), lane, level: e.level, href: e.incidentId ? `#/incidents?id=${e.incidentId}` : '',
   tip: `${INC_TRANSITION[e.transition] || e.transition}: ${e.title}\n${uiDateTime(e.at, 'short')} · ${e.sourceLabel}` });
 const incChangePoint = (c, lane) => ({ t: Date.parse(c.at), lane, level: '', href: c.ci ? `#/entity?type=ci&id=${encodeURIComponent(c.ci.id)}` : '',
+  obj: c.object || (c.ci && c.ci.name) || '', title: `${c.kindLabel}${c.message ? `: ${c.message}` : ''}`,
   tip: `${c.kindLabel}: ${c.object || (c.ci && c.ci.name) || 'không rõ'}\n${uiDateTime(c.at, 'short')} · ${c.user || 'hệ thống'}${c.message ? `\n${c.message}` : ''}` });
+
+/* The chart as a real table: one row per plotted item (incidents and changes), newest first. */
+function incTimelineTable(pts) {
+  const link = (x, text) => x.href ? `<a href="${esc(x.href)}">${esc(text)}</a>` : esc(text);
+  return `<div class="table-scroll" role="region" tabindex="0" aria-label="Timeline dạng bảng"><table class="data-table inc-tl-table"><thead><tr><th>Thời điểm</th><th>Mức</th><th>Đối tượng</th><th>Tiêu đề</th></tr></thead>
+    <tbody>${pts.map(x => `<tr><td>${esc(uiDateTime(x.t, 'short'))}</td><td>${x.level ? uiLevelPill(x.level) : uiTag('Thay đổi')}</td><td>${esc(x.obj || UI_DASH)}</td><td>${link(x, x.title)}</td></tr>`).join('')}</tbody></table></div>`;
+}
 
 /* 30 days of incidents + changes on the incidents page; null when either list is unavailable. */
 function incTimelinePanelHtml(incs, chg) {
   if (!incs || !chg) return '';
   const inc = incs.items.filter(i => i.openedAt).map(i => ({ t: Date.parse(i.openedAt), lane: 0, level: i.level, href: `#/incidents?id=${i.id}`,
-    tip: `Sự cố #${i.id}: ${i.title}\n${uiDateTime(i.openedAt, 'short')} · ${i.sourceLabel}` }));
+    obj: i.ci ? i.ci.name : '', title: `Sự cố #${i.id}: ${i.title}`, tip: `Sự cố #${i.id}: ${i.title}\n${uiDateTime(i.openedAt, 'short')} · ${i.sourceLabel}` }));
   const cg = chg.items.filter(c => c.at).map(c => incChangePoint(c, 1));
   const all = [...inc, ...cg].sort((a, b) => b.t - a.t), cut = all.length > INC_TL_MAX;
   incState.tl = { pts: all.slice(0, INC_TL_MAX) };
-  const table = `${incs.items.length ? `<ul class="home-list">${incs.items.map(i => `<li class="home-item"><div class="home-item-main">${uiLevelPill(i.level)} <a href="#/incidents?id=${esc(String(i.id))}">Sự cố #${esc(String(i.id))}</a> · ${esc(i.title)}
-      <p class="home-item-detail">${esc(uiDateTime(i.openedAt, 'short'))} · ${esc(i.sourceLabel)}</p></div></li>`).join('')}</ul>` : ''}${chgListHtml(chg.items)}`;
   return `<section class="panel" id="incTimeline"><div class="panel-title" role="heading" aria-level="2">Timeline 30 ngày</div>
-    <p class="panel-sub">Sự cố và thay đổi toàn hệ thống. Bấm một điểm để mở sự cố hoặc đối tượng.</p>
-    ${incTimelineHtml(table, cut ? `Chỉ vẽ ${fmtInt(INC_TL_MAX)} điểm mới nhất trên ${fmtInt(all.length)}; bảng có đủ.` : '')}</section>`;
+    <p class="panel-sub">Sự cố và thay đổi toàn hệ thống. Bấm một điểm để mở sự cố hoặc đối tượng; số trên điểm là số mục trong cùng giờ.</p>
+    ${incTimelineHtml(incTimelineTable(all), cut ? `Chỉ vẽ ${fmtInt(INC_TL_MAX)} điểm mới nhất trên ${fmtInt(all.length)}; bảng có đủ.` : '')}</section>`;
 }
 
 // Pick from the people who can use the app (name only), like the Inbox "Ai xử lý" select; '' = unassign.

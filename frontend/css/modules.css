@@ -1238,3 +1238,17 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
   .table-stack td .bar-label{gap:var(--space-2);white-space:nowrap;}
   .table-scroll:has(.table-stack){max-height:none;overflow:visible;border:0;}
 }
+
+/* Trends: no history yet — limited line length, headers never clipped */
+.history-panel .panel-sub,.history-panel .empty-state,.history-vm-summary,.history-vm-note{max-width:75ch;}
+.history-table th{white-space:normal;vertical-align:bottom;}
+
+/* Incident timeline: legend + text table (beats the right-aligned numeric .chart-table header rule) */
+.inc-tl-legend { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-bottom: var(--space-2); }
+.chart-table .inc-tl-table { width: 100%; }
+.chart-table .inc-tl-table thead th:not(:first-child) { text-align: left; }
+
+/* Đối soát: findings grouped by rule */
+.xc-group{border-top:1px solid var(--border);padding:var(--space-2) 0;}
+.xc-group>summary{cursor:pointer;font-weight:var(--fw-medium);min-height:32px;display:flex;align-items:center;gap:var(--space-2);}
+.xc-group .xc-open{text-align:left;white-space:normal;text-decoration:none;color:var(--text);font-weight:var(--fw-regular);}

@@ -588,7 +588,7 @@ function agRender() {
         <select data-ag="kind" aria-label="Loại mốc">${spOptSafe('', 'Tất cả loại', agState.kind)}${Object.entries(AG_KIND).map(([k, t]) => spOptSafe(k, t, agState.kind)).join('')}</select>
         <select data-ag="days" aria-label="Khoảng thời gian">${[30, 60, 120, 180, 365].map(n => spOptSafe(n, `${n} ngày tới`, agState.days)).join('')}</select></div></div>
     ${groups.length ? groups.map(g => `<div class="sp-h">${esc(g.label)}</div><ul class="home-list">${g.items.map(i => `<li class="home-item">
-        <div class="home-item-main">${uiLevelPill(i.tone)}
+        <div class="home-item-main">${i.daysLeft === 0 ? uiTag('Hôm nay') : uiLevelPill(i.tone)}
           <span class="muted-sub sr-inline">${i.daysLeft < 0 ? `Quá ${-i.daysLeft} ngày` : i.daysLeft === 0 ? 'Hôm nay' : `Còn ${i.daysLeft} ngày`} · ${esc(spDateSafe(i.date))} · ${esc(AG_KIND[i.kind] || i.kind)}</span>
           <a class="home-item-title" href="${esc(homeLink(i.page, i.query))}">${esc(i.title)}</a>
           ${i.detail ? `<p class="home-item-detail">${esc(i.detail)}</p>` : ''}</div></li>`).join('')}</ul>`).join('')
