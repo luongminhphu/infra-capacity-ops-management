@@ -67,6 +67,7 @@ const entryTabs = (en) => en.tabs.map(t => t[0]).filter(id => navItemVisible(id)
 const groupEntries = (g) => g.entries.filter(en => entryTabs(en).length);
 const groupName = (g) => g.label || g.entries[0].label;
 const groupHome = (g) => entryTabs(groupEntries(g)[0])[0];            // a click on a group opens its first page
+const entryLink = (en, extra = '') => navLink(entryTabs(en)[0], 'nav-item', `<i data-lucide="${en.icon}"></i><span>${esc(en.label)}</span>`, ` data-entry="${en.key}"${extra}`);
 const navLink = (id, cls, html, extra = '') => `<a class="${cls}" href="#/${PAGE_ROUTE[id].path}" data-nav-link="${id}"${extra}>${html}</a>`;
 /* Only a group without a label (Trang chủ) shows its pages as the sub-menu; the others show them as in-page tabs. */
 const isTabsMode = (g) => !g.label && groupEntries(g).length === 1;
@@ -79,7 +80,7 @@ function renderRail() {
   $('#railList').innerHTML = groups.filter(g => !sys.includes(g)).map(g => item(g, '')).join('') + '<span class="rail-gap"></span>'
     + sys.map(g => item(g, 'rail-sys')).join('')
     + '<button type="button" class="rail-item rail-more" id="btnMore" aria-haspopup="dialog"><i data-lucide="ellipsis"></i><span class="rail-label">Thêm</span></button>';
-  $('#moreNav').innerHTML = sys.flatMap(groupEntries).map(en => navLink(entryTabs(en)[0], 'nav-item', `<i data-lucide="${en.icon}"></i><span>${esc(en.label)}</span>`, ` data-entry="${en.key}"`)).join('');
+  $('#moreNav').innerHTML = sys.flatMap(groupEntries).map(en => entryLink(en)).join('');
 }
 
 function renderSubNav() {
@@ -88,7 +89,7 @@ function renderSubNav() {
   $('#subNav').setAttribute('aria-label', groupName(g));
   $('#mainNav').innerHTML = tabsMode
     ? entryTabs(es[0]).map((id, i) => navLink(id, 'nav-item', `<i data-lucide="${NAV_ITEMS[id].icon}"></i><span>${esc(PAGE_ROUTE[id].tab)}</span>`, i ? '' : ` data-entry="${es[0].key}"`)).join('')
-    : es.map(en => navLink(entryTabs(en)[0], 'nav-item', `<i data-lucide="${en.icon}"></i><span>${esc(en.label)}</span>`, ` data-entry="${en.key}" title="${esc(en.tabs.map(t => t[2]).join(' · '))}"`)).join('');
+    : es.map(en => entryLink(en, ` title="${esc(en.tabs.map(t => t[2]).join(' · '))}"`)).join('');
   if (typeof homeApplyBadges === 'function') homeApplyBadges();
   refreshIcons();
 }
@@ -98,7 +99,6 @@ function renderNav() {
   renderRail();
   renderSubNav();
   markNav();
-  refreshIcons();
 }
 
 /* Light the rail group + sub-menu entry of the current place (cards of objects name their source page: navMarkEntry). */
@@ -358,7 +358,7 @@ function bindNavigation() {
 async function applyUserPrefs() {
   await uiLoadPrefs();
   const theme = uiPref('theme');
-  if (theme === 'system' || theme === 'light' || theme === 'dark') icoTheme.set(theme);   // ui.js refreshes the toggle on its 'ico-theme' event
+  if (theme) icoTheme.set(theme);   // ui.js refreshes the toggle on its 'ico-theme' event
   if (typeof historyApplyPrefs === 'function') historyApplyPrefs();
   ['rptAi', 'rptArchive'].forEach((id) => { const cb = document.getElementById(id); if (cb) cb.checked = uiPref(id === 'rptAi' ? 'reportAi' : 'reportArchive', false) === true; });
 }

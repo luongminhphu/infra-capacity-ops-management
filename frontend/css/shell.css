@@ -99,8 +99,8 @@ a.hm-ev:hover,a.hm-ev:focus-visible{background:var(--overlay-hover);}
 
 /* Phones: the sheet and tab bar own the bottom; sticky bars and the undo toast sit above the tab bar. */
 @media (max-width:639px){
-  .hm-toast{bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--space-3));}
-  .sol-bar{bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom));}
+  .hm-toast{bottom:calc(var(--tabbar-total) + var(--space-3));}
+  .sol-bar{bottom:var(--tabbar-total);}
 }
 
 /* Narrow desktops: the title keeps its room — breadcrumb and key hint go first. */

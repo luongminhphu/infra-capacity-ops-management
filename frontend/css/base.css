@@ -39,7 +39,6 @@ svg.lucide{width:1em;height:1em;flex:0 0 auto;}
 .rail-more{display:none;}
 .rail-label{max-width:100%;overflow-wrap:anywhere;}
 .rail-item .rail-count{position:absolute;top:2px;left:calc(50% + 9px);margin:0;min-width:16px;height:16px;padding:0 3px;font-size:10px;line-height:16px;}
-.rail-count .hm-lv{display:none;}   /* the rail is 68 px wide: the level is in the badge title and its screen-reader text */
 
 .subnav{position:sticky;top:0;height:100dvh;min-width:0;display:flex;flex-direction:column;background:var(--bg-surface);border-right:1px solid var(--border);z-index:39;}
 .subnav-title{flex:none;display:flex;align-items:center;height:var(--topbar-h);padding:0 var(--space-4);border-bottom:1px solid var(--border);font-size:var(--fs-body);font-weight:var(--fw-semibold);}
@@ -52,7 +51,6 @@ svg.lucide{width:1em;height:1em;flex:0 0 auto;}
 .nav-item.active svg{color:var(--text-brand);}
 
 /* account menu (top bar) and "Thêm" sheet (phones) */
-.acct-menu{position:fixed;inset:auto;top:calc(var(--topbar-h) - var(--space-1));right:var(--space-3);margin:0;min-width:240px;padding:var(--space-1);border:1px solid var(--border-strong);border-radius:var(--radius-md);background:var(--bg-surface);color:var(--text-primary);box-shadow:var(--z400);}
 .acct-menu:popover-open{display:flex;flex-direction:column;}
 .acct-name{display:flex;align-items:center;gap:var(--space-2);min-width:0;padding:var(--space-2) var(--space-3);color:var(--text-secondary);border-bottom:1px solid var(--border);margin-bottom:var(--space-1);}
 .acct-name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}

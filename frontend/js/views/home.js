@@ -433,8 +433,8 @@ function homeApplyBadges() {
     if (!p || !p.n) { if (c) c.remove(); return; }
     if (!c) { c = document.createElement('span'); el.appendChild(c); }
     c.className = cls;
-    const lv = p.crit ? 'crit' : p.hot ? 'bad' : '';
-    c.innerHTML = `<span class="sr-only">: </span>${lv ? `<span class="hm-lv lv-${lv}" aria-hidden="true"></span>` : ''}${p.n > 99 ? '99+' : String(p.n)}<span class="sr-only"> ${p.unit || 'việc'}${p.crit ? ', có mức vượt ngưỡng' : p.hot ? ', có cảnh báo' : ''}</span>`;
+    const lv = p.crit ? 'crit' : p.hot ? 'bad' : '';   // the rail badge is too narrow for the glyph: title + sr-only text carry the level
+    c.innerHTML = `<span class="sr-only">: </span>${lv && !cls.includes('rail') ? `<span class="hm-lv lv-${lv}" aria-hidden="true"></span>` : ''}${p.n > 99 ? '99+' : String(p.n)}<span class="sr-only"> ${p.unit || 'việc'}${p.crit ? ', có mức vượt ngưỡng' : p.hot ? ', có cảnh báo' : ''}</span>`;
     c.title = tip || '';
   };
   $$('#mainNav .nav-item').forEach(b => {

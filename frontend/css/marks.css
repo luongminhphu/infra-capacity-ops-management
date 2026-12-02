@@ -12,7 +12,7 @@
 .kpi-strip-wrap{margin-bottom:var(--space-4);}
 .kpi-strip{margin-bottom:var(--space-4);}
 .kpi-strip-wrap>.kpi-strip,.kpi-grid>.kpi-strip,.hm-detail .kpi-strip:last-child{margin-bottom:0;}
-.kpi-strip{display:grid;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-surface);overflow:hidden;}
+.kpi-strip{display:grid;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-surface);box-shadow:var(--shadow-card);overflow:hidden;}
 .kpi-cell{display:grid;gap:6px;align-content:start;padding:var(--space-4);border-right:1px solid var(--border);min-width:0;}
 .kpi-cell:last-child{border-right:0;}
 .kpi-cell.muted{background:transparent;}

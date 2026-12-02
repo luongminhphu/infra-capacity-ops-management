@@ -210,7 +210,7 @@ function dcDecisionText(x) {
    base = { ids } or { groupOf, fiscalYear }; onDone runs after the decision is saved. */
 function dcDecisionForm({ title, subtitle, base, current, defaultUntil, onDone }) {
   const cur = current || {};
-  const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);       // Vietnam calendar day
+  const today = uiTodayVn();
   const opt = (v, t, c) => `<option value="${esc(v)}"${v === (c || '') ? ' selected' : ''}>${esc(t)}</option>`;
   uiPanelDialog(esc(title), `
     ${subtitle ? `<p class="dc-form-help"><b>${esc(subtitle)}</b></p>` : ''}

@@ -1,7 +1,7 @@
 /* ICO web styles — part 3/7: Surfaces, charts, tables, tabs, checkbox lists, details, logo upload, insight boxes.
    Files load in this order from index.html (cascade order matters; see MASTER.md). */
 /* ── Surfaces ───────────────────────────────────────────────────────── */
-.card,.panel,.table-card,.sim-card,.side-card{background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-md);}
+.card,.panel,.table-card,.sim-card,.side-card{background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-md);box-shadow:var(--shadow-card);}
 .panel,.table-card,.sim-card,.chart-card{padding:var(--space-4);margin-bottom:var(--space-4);}
 .panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-4);}
 .panel-head-tight{margin-bottom:var(--space-3);}
@@ -67,8 +67,9 @@
 .data-table th,.data-table td{border-bottom:1px solid var(--border-subtle);padding:6px var(--space-2);height:36px;text-align:left;font-size:var(--fs-caption);line-height:var(--lh-caption);white-space:nowrap;font-variant-numeric:var(--numeric-features);vertical-align:middle;}
 .data-table th{position:sticky;top:0;background:var(--bg-surface-2);text-transform:uppercase;letter-spacing:.06em;font-size:var(--fs-caption);line-height:var(--lh-micro);cursor:pointer;user-select:none;z-index:2;font-variant-numeric:normal;}
 .data-table th:hover{color:var(--text-primary);}
+/* td.num is tabular already (base). */
+.data-table th.num{font-variant-numeric:tabular-nums;}
 /* Sortable header: a real button (Enter / Space, focus ring); aria-sort sits on the th. */
-.data-table td.num,.data-table th.num{font-variant-numeric:tabular-nums;}
 .data-table th.sorted::after{content:" ▾";font-size:9px;}
 .data-table th.sorted-asc::after{content:" ▴";font-size:9px;}
 .data-table tbody tr:hover td{background:var(--row-hover);}
@@ -148,14 +149,17 @@
 .date-field{position:relative;display:inline-block;width:11.5rem;max-width:100%;vertical-align:middle;}
 .field .date-field,.src-grid .date-field{display:block;width:100%;}
 .date-field>input{width:100%;padding-right:36px;font-variant-numeric:tabular-nums;}
-.date-btn{position:absolute;top:4px;right:4px;display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--text-secondary);cursor:pointer;}
+.date-btn{position:absolute;top:calc((var(--date-h,var(--control-h-md)) - 28px) / 2);right:4px;display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--text-secondary);cursor:pointer;}
 .date-btn:hover:not(:disabled){background:var(--bg-surface-2);color:var(--text-primary);}
-.panel-toolbar .date-btn{top:1px;}
+.panel-toolbar .date-field{--date-h:var(--control-h-sm);}
 .date-btn:disabled{opacity:.5;cursor:default;}
 .date-btn svg{width:16px;height:16px;}
 .field-error{display:block;color:var(--danger-fg);font-size:var(--fs-caption);line-height:var(--lh-caption);}
 .field-error[hidden]{display:none;}
-.date-cal{position:fixed;inset:auto;margin:0;width:268px;padding:var(--space-2);border:1px solid var(--border-strong);border-radius:var(--radius-md);background:var(--bg-surface);color:var(--text-primary);box-shadow:var(--z400);}
+/* Floating surfaces (calendar, account menu, ⓘ tip): one look. */
+.date-cal,.acct-menu,.info-tip-pop{position:fixed;inset:auto;margin:0;border:1px solid var(--border-strong);border-radius:var(--radius-md);background:var(--bg-surface);color:var(--text-primary);box-shadow:var(--z400);}
+.date-cal{width:268px;padding:var(--space-2);}
+.acct-menu{top:calc(var(--topbar-h) - var(--space-1));right:var(--space-3);min-width:240px;padding:var(--space-1);}
 .date-cal-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--space-1);font-size:var(--fs-body-sm);}
 .date-cal button{border:0;background:transparent;color:inherit;cursor:pointer;border-radius:var(--radius-sm);font:inherit;}
 .date-cal-h button{width:32px;height:32px;font-size:18px;line-height:1;}
@@ -172,10 +176,9 @@
 .date-cal-f{display:flex;justify-content:space-between;margin-top:var(--space-1);padding-top:var(--space-1);border-top:1px solid var(--border-subtle);}
 .date-cal-f button{padding:4px var(--space-2);font-size:var(--fs-caption);}
 /* KPI cell with a problem: accent bar + the number in the status colour (ok / no status stays neutral). */
-.kpi-cell.is-warn{box-shadow:inset 3px 0 0 var(--status-warn);}
-.kpi-cell.is-bad{box-shadow:inset 3px 0 0 var(--status-bad);}
-.kpi-cell.is-crit{box-shadow:inset 3px 0 0 var(--status-crit);}
-.kpi-cell.is-warn .kpi-v{color:var(--status-warn);}
-.kpi-cell.is-bad .kpi-v{color:var(--status-bad);}
-.kpi-cell.is-crit .kpi-v{color:var(--status-crit);}
+.kpi-cell.is-warn{--kpi-tone:var(--status-warn);}
+.kpi-cell.is-bad{--kpi-tone:var(--status-bad);}
+.kpi-cell.is-crit{--kpi-tone:var(--status-crit);}
+.kpi-cell.is-warn,.kpi-cell.is-bad,.kpi-cell.is-crit{box-shadow:inset 3px 0 0 var(--kpi-tone);}
+.kpi-cell.is-warn .kpi-v,.kpi-cell.is-bad .kpi-v,.kpi-cell.is-crit .kpi-v{color:var(--kpi-tone);}
 .ui-error:not(.ui-missing){border-left:3px solid var(--status-crit);}

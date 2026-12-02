@@ -670,7 +670,7 @@ function bindGlobalInteractions() {
   $('#filterHost').addEventListener('change', e => { appState.filters.host = e.target.value; refreshAll(); });
 
   $('#themeToggle').addEventListener('click', () => {
-    const next = { system: 'light', light: 'dark', dark: 'system' }[icoTheme.choice()];   // Theo hệ thống → Sáng → Tối
+    const next = icoTheme.next();
     icoTheme.set(next);
     uiSetPref('theme', next);
   });

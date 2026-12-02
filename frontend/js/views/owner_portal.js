@@ -90,7 +90,7 @@ const ORV_DECISION_HELP = { keep: '', decommission: 'Ngày thu hồi dự kiến
 
 function orvFields(prefix, d, it) {
   const sig = (it && it.signals) || {};
-  const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  const today = uiTodayVn();
   return `<div class="orv-extra" data-orv-extra="decommission"${d === 'decommission' ? '' : ' hidden'}>
       <label class="field"><span>Ngày thu hồi dự kiến</span><input data-date id="${prefix}Date" min="${today}" value="${esc((it && it.actionDate) || '')}"></label></div>
     <div class="orv-extra orv-two" data-orv-extra="resize"${d === 'resize' ? '' : ' hidden'}>

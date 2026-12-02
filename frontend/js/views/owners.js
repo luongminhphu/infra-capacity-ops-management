@@ -888,7 +888,7 @@ function rvDetailHtml(d) {
       <tbody>${unowned || uiEmptyRow(4, 'Mọi VM đều có owner.')}</tbody></table></div>`;
 }
 
-const rvDateIso = (days) => { const t = new Date(Date.now() + days * 864e5); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+const rvDateIso = (days) => new Date(Date.now() + days * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
 
 /* Batched parent: its batches (child campaigns) with their own send state, then the form that creates the next batch. */
 function rvParentHtml(d) {
@@ -1007,7 +1007,7 @@ function rvBind() {
 const rvErr = (msg, title) => uiError(msg, null, ' ', title);   // ' ' = no "reload page" button: the form stays usable
 
 async function rvCreateBatch(btn) {
-  if (!uiDatesValid($('#rvbDue').closest('.field').parentElement)) return;
+  if (!uiDatesValid(btn.closest('dialog, form, section, .panel'))) return;
   const ids = [...rvState.pick], due = $('#rvbDue').value, box = $('#rvbErr');
   box.innerHTML = '';
   if (!ids.length) { box.innerHTML = rvErr('Chọn ít nhất một hệ thống cho đợt.', 'Chưa chọn hệ thống'); return; }

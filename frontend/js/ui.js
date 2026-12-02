@@ -105,7 +105,7 @@ function uiThemeToggleState() {
   if (!b) return;
   const c = icoTheme.choice();
   const now = c === 'system' ? `Giao diện theo hệ thống (đang ${uiTheme() === 'dark' ? 'tối' : 'sáng'})` : c === 'light' ? 'Giao diện sáng' : 'Giao diện tối';
-  b.setAttribute('aria-label', `${now}. Bấm để đổi sang ${{ system: 'sáng', light: 'tối', dark: 'theo hệ thống' }[c]}`);
+  b.setAttribute('aria-label', `${now}. Bấm để đổi sang ${{ system: 'theo hệ thống', light: 'sáng', dark: 'tối' }[icoTheme.next()]}`);
   b.title = b.getAttribute('aria-label');
   const sheet = $('#moreThemeLabel'); if (sheet) sheet.textContent = `${now.replace('Giao diện', 'Giao diện:')} — bấm để đổi`;
 }
@@ -845,6 +845,16 @@ function uiDateProblem(text, iso, min, max, required) {
   return '';
 }
 const UI_CAL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
+/* Fixed-position popover next to its button, measured (offsetWidth / Height) and kept inside the viewport.
+   'above-center': above the button when it fits (ⓘ: the value it explains sits below), else below; 'below-end': under the
+   button, right edges aligned (calendar). */
+function uiAnchorPopover(btn, pop, mode) {
+  const r = btn.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight, gap = mode === 'below-end' ? 4 : 6;
+  const left = mode === 'below-end' ? r.right - w : r.left + r.width / 2 - w / 2;
+  const top = mode === 'above-center' && r.top - gap - h >= 8 ? r.top - gap - h : r.bottom + gap;
+  pop.style.left = `${Math.max(8, Math.min(left, innerWidth - w - 8))}px`;
+  pop.style.top = `${Math.max(8, Math.min(top, innerHeight - h - 8))}px`;
+}
 let uiDateSeq = 0;
 const uiValueDesc = /** @type {{get: () => string, set: (v: string) => void}} */ (/** @type {unknown} */ (Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')));
 
@@ -858,18 +868,18 @@ function uiDateUpgrade(root) {
     const day = (v) => (UI_DAY.test(String(v).slice(0, 10)) ? String(v).slice(0, 10) : '');   // anything else is dropped
     if (raw() !== day(raw())) uiValueDesc.set.call(el, day(raw()));
     let sent = raw();                                    // last value the old handlers were told about
-    const required = () => el.required;
+    const labels = el.labels ? [...el.labels] : [];     // hidden inputs have none, so read them first
     el.type = 'hidden';
     const txt = document.createElement('input');
     txt.type = 'text'; txt.className = el.className; txt.placeholder = 'dd/mm/yyyy'; txt.maxLength = 10;
-    txt.inputMode = 'numeric'; txt.autocomplete = 'off'; txt.required = el.required; txt.disabled = el.disabled; txt.readOnly = el.readOnly;
+    txt.inputMode = 'numeric'; txt.autocomplete = 'off';
     txt.setAttribute('aria-describedby', errId);
     ['aria-label', 'title'].forEach(k => { if (el.hasAttribute(k)) txt.setAttribute(k, el.getAttribute(k)); });
-    if (el.id) { txt.id = `${el.id}-txt`; document.querySelectorAll(`label[for="${el.id}"]`).forEach(l => l.setAttribute('for', txt.id)); }
+    if (el.id) { txt.id = `${el.id}-txt`; labels.forEach(l => { if (l.htmlFor) l.setAttribute('for', txt.id); }); }
     const err = document.createElement('span');
     err.className = 'field-error'; err.id = errId; err.hidden = true;
     const btn = document.createElement('button');
-    btn.type = 'button'; btn.className = 'date-btn'; btn.disabled = el.disabled || el.readOnly; btn.setAttribute('popovertarget', popId);
+    btn.type = 'button'; btn.className = 'date-btn'; btn.setAttribute('popovertarget', popId);
     btn.setAttribute('aria-label', 'Chọn ngày trên lịch'); btn.innerHTML = UI_CAL_SVG;
     const pop = document.createElement('div');
     pop.id = popId; pop.className = 'date-cal'; pop.setAttribute('popover', ''); pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Chọn ngày');
@@ -882,16 +892,18 @@ function uiDateUpgrade(root) {
       err.hidden = !(touched && msg); err.textContent = msg;
       if (touched && msg) txt.setAttribute('aria-invalid', 'true'); else txt.removeAttribute('aria-invalid');
     };
-    /* Read the text, keep the carrier in step, tell the old handlers when it changed. `keep`: a value set by code (or the
-       initial one) is shown and judged but never cleared. `quiet`: typing — an unfinished text is not announced as a clear. */
-    const commit = (fire, keep, quiet) => {
+    /* Read the text, keep the carrier in step, tell the old handlers when it changed. mode 'keep': a value set by code (or
+       the initial one) is shown and judged but never cleared, nothing fired. 'type': typing — an unfinished text is not
+       announced as a clear. Default: fire. */
+    const commit = (mode = 'fire') => {
+      const keep = mode === 'keep';
       const iso = uiParseVnDate(txt.value);
-      const msg = uiDateProblem(txt.value, iso, attr('min'), attr('max'), required());
+      const msg = uiDateProblem(txt.value, iso, attr('min'), attr('max'), el.required);
       const next = !msg && iso ? iso : '';
       txt.setCustomValidity(msg);
       show(msg);
       if (!keep && next !== raw()) uiValueDesc.set.call(el, next);
-      if (fire && !(quiet && !raw()) && raw() !== sent) {
+      if (!keep && !(mode === 'type' && !raw()) && raw() !== sent) {
         sent = raw();
         el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
       }
@@ -899,23 +911,23 @@ function uiDateUpgrade(root) {
     /* disabled / readOnly / required set after render (the carrier keeps the attributes) follow onto the text box + button. */
     const sync = () => {
       txt.disabled = el.disabled; txt.readOnly = el.readOnly; txt.required = el.required; btn.disabled = el.disabled || el.readOnly;
-      commit(false, true);
+      commit('keep');
     };
     new MutationObserver(sync).observe(el, { attributes: true, attributeFilter: ['disabled', 'readonly', 'required', 'min', 'max'] });
     txt.value = uiVnDate(raw());
     Object.defineProperty(el, 'value', {      // code that sets `.value` (defaults, clears) moves the text box too
       configurable: true, get: () => raw(),
-      set: (v) => { uiValueDesc.set.call(el, day(v)); sent = raw(); txt.value = uiVnDate(raw()); commit(false, true); },
+      set: (v) => { uiValueDesc.set.call(el, day(v)); sent = raw(); txt.value = uiVnDate(raw()); commit('keep'); },
     });
-    txt.addEventListener('input', (e) => { e.stopPropagation(); commit(true, false, true); });
-    txt.addEventListener('change', (e) => { e.stopPropagation(); touched = true; if (raw()) txt.value = uiVnDate(raw()); commit(true); });
-    txt.addEventListener('blur', () => { touched = true; commit(true); });
+    txt.addEventListener('input', (e) => { e.stopPropagation(); commit('type'); });
+    txt.addEventListener('change', (e) => { e.stopPropagation(); touched = true; if (raw()) txt.value = uiVnDate(raw()); commit(); });
+    txt.addEventListener('blur', () => { touched = true; commit(); });
     txt.addEventListener('invalid', () => { touched = true; show(txt.validationMessage); });
-    commit(false, true);
+    sync();
 
     /* Calendar: arrows ±1 / ±7 days, PageUp / PageDown ±1 month, Enter / click picks, Esc closes (native popover). */
     let focus = '';
-    const pick = (iso) => { uiValueDesc.set.call(el, iso); txt.value = uiVnDate(iso); touched = true; commit(true); pop.hidePopover(); };
+    const pick = (iso) => { uiValueDesc.set.call(el, iso); txt.value = uiVnDate(iso); touched = true; commit(); pop.hidePopover(); };
     const draw = (keepGo) => {
       const [y, m] = focus.split('-').map(Number);
       const min = attr('min'), max = attr('max'), today = uiTodayVn(), cur = raw();
@@ -925,7 +937,8 @@ function uiDateUpgrade(root) {
         <b aria-live="polite">Tháng ${m}/${y}</b><button type="button" data-go="1" aria-label="Tháng sau">›</button></div>
         <div class="date-cal-g" role="grid" aria-label="Tháng ${m} năm ${y}"><div role="row">${['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(w => `<span role="columnheader">${w}</span>`).join('')}</div>
         ${[0, 7, 14, 21, 28, 35].map(r => `<div role="row">${days.slice(r, r + 7).map(d => `<button type="button" role="gridcell" data-d="${d}" tabindex="${d === focus ? 0 : -1}"${d === cur ? ' aria-selected="true"' : ''}${d === today ? ' class="is-today"' : ''}${(min && d < min) || (max && d > max) ? ' disabled' : ''}${+d.slice(5, 7) !== m ? ' data-out' : ''} aria-label="${uiVnDate(d)}">${+d.slice(8)}</button>`).join('')}</div>`).join('')}</div>
-        <div class="date-cal-f"><button type="button" data-today>Hôm nay</button>${required ? '' : '<button type="button" data-clear>Xoá</button>'}</div>`;
+        <div class="date-cal-f"><button type="button" data-today>Hôm nay</button>${el.required ? '' : '<button type="button" data-clear>Xoá</button>'}</div>`;
+      uiAnchorPopover(btn, pop, 'below-end');
       const cell = /** @type {HTMLButtonElement | null} */ (pop.querySelector(`[data-d="${focus}"]`));
       if (keepGo) /** @type {HTMLElement} */ (pop.querySelector(`[data-go="${keepGo}"]`)).focus();
       else if (cell && !cell.disabled) cell.focus(); else /** @type {HTMLElement} */ (pop.querySelector('[data-go="1"]')).focus();
@@ -938,9 +951,6 @@ function uiDateUpgrade(root) {
     const clampDay = (d) => { const lo = attr('min'), hi = attr('max'); return lo && d < lo ? lo : hi && d > hi ? hi : d; };
     pop.addEventListener('beforetoggle', (e) => {
       if (/** @type {ToggleEvent} */ (e).newState !== 'open') return;
-      const r = btn.getBoundingClientRect();
-      pop.style.top = `${Math.max(8, Math.min(r.bottom + 4, innerHeight - 330))}px`;
-      pop.style.left = `${Math.max(8, Math.min(r.right - 268, innerWidth - 276))}px`;
       focus = raw() || uiTodayVn();
     });
     pop.addEventListener('toggle', (e) => { if (/** @type {ToggleEvent} */ (e).newState === 'open') draw(); });
@@ -1002,12 +1012,7 @@ function uiTipUpgrade(root) {
     open = pop;
     const btn = document.querySelector(`[popovertarget="${pop.id}"]`);
     if (!btn) return;
-    const r = btn.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight, gap = 6;
-    const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
-    // Above the ⓘ first: the value it explains (KPI number, column cells) sits below the label.
-    const above = r.top - gap - h >= 8;
-    pop.style.left = `${left}px`;
-    pop.style.top = `${above ? r.top - gap - h : Math.min(r.bottom + gap, window.innerHeight - h - 8)}px`;
+    uiAnchorPopover(btn, pop, 'above-center');
   }, true);
   // Fixed position: a scrolled page would leave the tip behind, so close it.
   window.addEventListener('scroll', () => { if (open) open.hidePopover(); }, { capture: true, passive: true });
@@ -1041,6 +1046,7 @@ const uiChartTablePlugin = {
       box.innerHTML = '<summary>Xem bảng</summary><div class="table-scroll table-scroll-flat"><table class="data-table"><caption class="sr-only"></caption><thead></thead><tbody></tbody></table></div>';
       host.insertAdjacentElement('afterend', box);
     }
+    box.dataset.icoAuto = '';          // only a table this plugin fills is removed on destroy (outage.js keeps its own)
     if (!sets.length) { box.hidden = true; return; }
     box.hidden = false;
     const title = (chart.options.plugins && chart.options.plugins.title && chart.options.plugins.title.text) || canvas.getAttribute('aria-label') || 'Dữ liệu biểu đồ';
@@ -1063,7 +1069,7 @@ const uiChartTablePlugin = {
   afterDestroy(chart) {
     const host = chart.canvas && chart.canvas.parentElement;
     const box = host && host.nextElementSibling;
-    if (box && box.classList.contains('chart-table')) box.remove();
+    if (box && box.classList.contains('chart-table') && 'icoAuto' in box.dataset) box.remove();
   },
 };
 /* Line series told apart by line style and point shape too, not hue alone (validation 16/11, ui-ux-pro-max

@@ -139,7 +139,7 @@ function lcBind(mount) {
         return redraw(await apiRequest('/lifecycle/scan', { method: 'POST' }));
       }
       if (e.target.closest('[data-lc-add-eogs]')) {
-        if (!uiDatesValid($('#lcEogs').closest('.field').parentElement)) return;
+        if (!uiDatesValid(e.target.closest('dialog, form, section, .panel'))) return;
         return redraw(await apiRequest('/lifecycle/eogs', { method: 'POST', body: JSON.stringify({
           product: $('#lcProd').value, version: $('#lcVer').value.trim(), eogs: $('#lcEogs').value, eotg: $('#lcEotg').value }) }));
       }

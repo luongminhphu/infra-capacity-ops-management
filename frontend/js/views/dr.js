@@ -102,7 +102,7 @@ function drRender(mount) {
         <th>Kết quả</th><th>Biên bản</th><th></th></tr></thead><tbody>${drills || uiEmptyRow(7, 'Chưa có lần diễn tập nào.')}</tbody></table></div>
       ${admin && d.systems.length ? `<div class="sp-h">Ghi lần diễn tập</div>
         <div class="form-grid-aligned"><label class="field"><span>Hệ thống</span><select id="drSys">${sysOpt}</select></label>
-          <label class="field"><span>Ngày</span><input id="drOn" data-date required value="${new Date().toISOString().slice(0, 10)}"></label>
+          <label class="field"><span>Ngày</span><input id="drOn" data-date required value="${uiTodayVn()}"></label>
           <label class="field"><span>VM khôi phục</span><input id="drVm" maxlength="255"></label>
           <label class="field"><span>Người thực hiện</span><input id="drWho" maxlength="255"></label>
           <label class="field"><span>Bản backup dùng</span><input id="drRef" maxlength="255" placeholder="VD: bản 20/11 copy 2 (WORM)"></label>
@@ -174,7 +174,7 @@ function drBind(mount) {
     try {
       if (dl) return uiDownload(`${API_BASE}/dr/report.${dl.dataset.drDl}`, { method: 'GET' }, `ICO_Khoi_phuc_DR.${dl.dataset.drDl}`);
       if (e.target.closest('[data-dr-add]')) {
-        if (!uiDatesValid($('#drOn').closest('.field').parentElement)) return null;   // empty or not a real day: say why, send nothing
+        if (!uiDatesValid(e.target.closest('dialog, form, section, .panel'))) return null;   // empty or not a real day: say why, send nothing
         return redraw(await apiRequest('/dr/drills', { method: 'POST', body: JSON.stringify({
           systemId: Number($('#drSys').value), on: $('#drOn').value, vm: $('#drVm').value, performedBy: $('#drWho').value, backupRef: $('#drRef').value,
           rtoMinutes: $('#drRto').value.trim(), result: $('#drRes').value, evidence: $('#drEv').value }) }));
