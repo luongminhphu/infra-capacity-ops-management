@@ -1,0 +1,41 @@
+# Mục tiêu
+Sửa mọi phát hiện P0–P2 của critique 6 mục ngày 02/12/2026 (`.impeccable/critique/2026-12-02T13-*.md`), theo thứ tự chủ sản phẩm chọn:
+(A) số liệu khớp nhau → (B) bố cục / 390 px → (C) biểu đồ, khối trống, chữ máy. Xong thì critique 11 mục còn lại.
+
+# Ngoài phạm vi
+- Đổi định nghĩa nghiệp vụ của một chỉ số (vd độ phủ Sophos tính lại theo P01 ở Tổng hợp tài sản) — chỉ làm cho mọi nơi nói cùng một số
+  hoặc ghi rõ danh từ / phạm vi khi hai số đo hai thứ khác nhau.
+- `capacity.py` / `core.js` (quy tắc 3): không đổi phép tính.
+- 11 mục chưa critique.
+
+# Ràng buộc & quyết định
+- D1: Một PR cho mỗi nhóm A / B / C, merge khi CI xanh.
+- D2: Hai con số đo hai thứ khác nhau thì giữ cả hai nhưng **mỗi số mang danh từ đơn vị** (việc / nhóm / VM / client / cluster) và câu nối;
+  hai con số đo cùng một thứ thì phải bằng nhau (một nguồn số).
+- D3: Chưa tính được ≠ 0. Khi dữ liệu đang chờ (ghép agent chưa chạy, chưa có lịch sử) hiện "—" + lý do + thời điểm, không pill CẢNH BÁO.
+- D4: Kết luận trang = mức xấu nhất của những gì trang hiển thị; meta ghi rõ thành phần ("Capacity AN TOÀN · điểm sức khoẻ VƯỢT NGƯỠNG").
+- D5: Sửa ở tầng chung khi lỗi lặp (vd `homeVerdictInbox`, `uiKpiStrip`), không vá từng trang.
+
+# Tiêu chí hoàn thành (nhóm A)
+- [ ] `licensing/summary.py`: khi mọi agent còn sống đều `pending` → `coveragePct = None`, `pending = True`; test có số.
+- [ ] Trang Tổng hợp tài sản: ô Sophos hiện "—" + "chờ ghép agent ↔ VM", không CẢNH BÁO khi pending.
+- [ ] OME: dòng phụ "Cần xử lý" cộng đủ crit + bad + warn.
+- [ ] Endpoint: không còn câu "(0 / 0 VM)"; ghi chú chờ ghép nằm trong khối kết luận, không lơ lửng phía trên.
+- [ ] Capacity Tổng quan: số nghẽn có danh từ đúng ("việc nghẽn" = badge) và dải KPI có ô Nghẽn cùng số với tab Nghẽn (VM + host).
+- [ ] Capacity Phát hiện: KPI "VM cần rà soát" khớp số dòng danh sách mặc định, hoặc ghi rõ bộ lọc đang ẩn bao nhiêu.
+- [ ] Backup Tổng quan: 3 số (nhóm / client / việc) có câu nối hiển thị, không chỉ trong ⓘ.
+- [ ] Điều hành: tông kết luận = xấu nhất của capacity và điểm sức khoẻ; câu quyết định không nói "không có đề xuất" khi có đề xuất.
+- [ ] Trang chủ: số đếm Inbox / chip / KPI SLA có danh từ và câu nối; mũi tên xu hướng nói "tốt lên / xấu đi" đúng chiều.
+- [ ] Sự cố gộp: tiêu đề theo CI gốc mới (cùng mức với `peak_level`); test `test_events*`.
+- [ ] SLA: câu nối giữa SLA % và số sự cố (chỉ sự cố VƯỢT NGƯỠNG ngoài bảo trì mới trừ SLA); khối "10 đối tượng nhiều sự cố nhất" ẩn khi rỗng.
+- [ ] Đối soát: cột Dell OME / Phát hiện không "—" toàn bộ khi có dữ liệu (tìm nguyên nhân; nếu do sổ CI chưa dựng → ghi lý do thay "—").
+- [ ] `cd backend && python -m pytest tests -q` pass; `npx -p typescript@5.6.3 tsc -p frontend/jsconfig.json` pass; ui_audit 1440 + 390 trên các trang đã sửa.
+
+# Task (nhóm A)
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|----|-------|-----------|--------|------------|
+| A-01 | Kiểm kê: Sophos pending (summary.py + licensing_summary.js), Đối soát cột OME / Phát hiện | — | TB | todo |
+| A-02 | Sức khoẻ: OME số cộng + khối kết luận OME; endpoint 0/0 + ghi chú vào kết luận | — | Thấp | todo |
+| A-03 | Capacity: nghẽn danh từ + ô KPI Nghẽn; Phát hiện KPI ↔ danh sách | — | TB | todo |
+| A-04 | Backup câu nối 3 số; Điều hành tông + câu quyết định (report_pdf.py dùng chung PDF); Trang chủ số đếm + SLA ↘ | — | TB | todo |
+| A-05 | Sự cố: tiêu đề sự cố gộp theo CI gốc (events/service.py + test); SLA câu nối; khối top-10 rỗng | — | Cao (events) | todo |
