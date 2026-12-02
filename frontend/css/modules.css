@@ -440,6 +440,7 @@
 .src-chip .src-count{font-family:var(--font-mono, inherit);color:var(--text-primary);}
 @media (max-width: 900px){
   .src-chip:not(.src-chip-all){display:none;}
+  .vcenter-chip.src-chip.src-chip-all .vc-name{display:none;}   /* dot + "n/N"; the label stays in title / aria-label */
 }
 .src-status-list{list-style:none;margin:0 0 var(--space-3);padding:0;display:grid;gap:var(--space-2);}
 .src-status-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-1) var(--space-3);padding:var(--space-2) 0;border-bottom:1px solid var(--border-subtle);}
@@ -1231,17 +1232,16 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
   .hm-d-actions kbd{display:none;}
   .hm-split.hm-open .hm-d-actions{grid-template-columns:repeat(2,minmax(0,1fr));}
 }
-/* Backup: disk pool / policy tables stack as cards under 600 px (label from data-label). */
+/* Tables that stack as cards under 600 px (backup storage, Dell OME) (label from data-label). */
 @media (max-width:599px){
-  .bk-stack thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
-  .bk-stack,.bk-stack tbody{display:block;}
-  .bk-stack tr{display:block;padding:var(--space-3) 0;border-bottom:1px solid var(--border);}
-  .bk-stack td{display:flex;justify-content:space-between;align-items:baseline;gap:var(--space-3);height:auto;padding:var(--space-1) 0;border:0;white-space:normal;max-width:none;text-align:right;overflow-wrap:anywhere;}
-  .bk-stack td:first-child{text-align:left;display:block;}
-  .bk-stack td[data-label]::before{content:attr(data-label);flex:none;color:var(--text-secondary);font-size:var(--fs-caption);text-align:left;}
-  .bk-stack td .muted-sub{display:block;}
-  .bk-stack td .bar{min-width:100px;}
-  .bk-stack td .bar-label{gap:var(--space-2);white-space:nowrap;}
-  .table-scroll:has(.bk-stack){max-height:none;overflow:visible;border:0;}
+  .table-stack thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
+  .table-stack,.table-stack tbody{display:block;}
+  .table-stack tr{display:block;padding:var(--space-3) 0;border-bottom:1px solid var(--border);}
+  .table-stack td{display:flex;justify-content:space-between;align-items:baseline;gap:var(--space-3);height:auto;padding:var(--space-1) 0;border:0;white-space:normal;max-width:none;text-align:right;overflow-wrap:anywhere;}
+  .table-stack td:first-child{text-align:left;display:block;}
+  .table-stack td[data-label]::before{content:attr(data-label);flex:none;color:var(--text-secondary);font-size:var(--fs-caption);text-align:left;}
+  .table-stack td .muted-sub{display:block;}
+  .table-stack td .bar{min-width:100px;}
+  .table-stack td .bar-label{gap:var(--space-2);white-space:nowrap;}
+  .table-scroll:has(.table-stack){max-height:none;overflow:visible;border:0;}
 }
-@media (max-width:900px){.vcenter-chip.src-chip-all .vc-name{display:none;}}   /* narrow: dot + "n/N"; label stays in title / aria-label */

@@ -447,13 +447,13 @@ function bkStorage(s) {
   return `
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Disk pool</div><p class="panel-sub">Cảnh báo từ ${bkNum(s.thresholds.storage_warn_pct)}%, nghiêm trọng từ ${bkNum(s.thresholds.storage_crit_pct)}% hoặc khi dự kiến chạm ngưỡng high-water (HWM) trong ${s.thresholds.storage_days_warn} ngày theo xu hướng 30 ngày.</p></div></div>
-      <div class="table-scroll table-scroll-flat"><table class="data-table bk-stack"><thead><tr><th>Disk pool</th><th>Loại</th><th>Trạng thái</th><th class="num">Tổng (TB)</th><th class="num">Đã dùng</th><th class="num">Còn trống</th><th>% dùng</th><th class="num">TB/ngày</th><th class="num">Ngày tới HWM</th><th class="num">Đầy (100 %) sau</th><th>Đánh giá</th></tr></thead>
+      <div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Disk pool</th><th>Loại</th><th>Trạng thái</th><th class="num">Tổng (TB)</th><th class="num">Đã dùng</th><th class="num">Còn trống</th><th>% dùng</th><th class="num">TB/ngày</th><th class="num">Ngày tới HWM</th><th class="num">Đầy (100 %) sau</th><th>Đánh giá</th></tr></thead>
       <tbody>${pools || uiEmptyRow(11, 'Chưa có dữ liệu disk pool (cần quyền xem Storage).')}</tbody></table></div>
       <div class="chart-wrap" style="margin-top:var(--space-4);min-height:240px;"><canvas id="bkChartStorage"></canvas></div>
     </section>
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Policy backup</div><p class="panel-sub">Policy đang bật mà không có job trong 48 giờ được đánh giá “Không chạy”. Số client của policy VMware lấy theo VM thực tế được backup. Muốn biết kho giảm bao nhiêu khi chuyển policy ra NAS: <a href="#/backup/whatif" data-nav-link="bk-whatif">mở tab Giả định</a>.</p></div></div>
-      <div class="table-scroll table-scroll-flat"><table class="data-table bk-stack"><thead><tr><th>Policy</th><th>Loại</th><th>Hoạt động</th><th class="num">Client</th><th>Storage</th><th>Lịch (retention)</th><th>Chạy gần nhất</th><th class="num">Job</th><th class="num">Lỗi</th><th class="num">Tỷ lệ</th><th>Đánh giá</th></tr></thead>
+      <div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Policy</th><th>Loại</th><th>Hoạt động</th><th class="num">Client</th><th>Storage</th><th>Lịch (retention)</th><th>Chạy gần nhất</th><th class="num">Job</th><th class="num">Lỗi</th><th class="num">Tỷ lệ</th><th>Đánh giá</th></tr></thead>
       <tbody>${pols || uiEmptyRow(11, 'Chưa có dữ liệu policy (cần quyền xem Policy).')}</tbody></table></div>
     </section>`;
 }
@@ -577,7 +577,7 @@ function bkOffHtml() {
   return head + tool + cat + empty + warn + verdict + `
     <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Giả định đầu vào</th><th>Giá trị</th></tr></thead><tbody>${inputs}</tbody></table></div>
     <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Policy chọn</th><th class="num">Trước dedup</th><th class="num">Sau dedup (ước tính)</th><th class="num">Tiết kiệm nhờ dedup</th><th class="num">Tỷ lệ dedup</th></tr></thead><tbody>${pols}</tbody></table></div>
-    <div class="table-scroll table-scroll-flat"><table class="data-table bk-stack"><thead><tr><th>Disk pool</th><th class="num">Đang dùng</th><th class="num">Chuyển ra NAS</th><th class="num">Sau khi chuyển</th><th class="num">TB/ngày</th><th class="num">Ngày tới HWM · đầy 100%</th></tr></thead><tbody>${pools || uiEmptyRow(6, 'Các policy chọn không có backup nào trên disk pool đã chọn.')}</tbody></table></div>
+    <div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Disk pool</th><th class="num">Đang dùng</th><th class="num">Chuyển ra NAS</th><th class="num">Sau khi chuyển</th><th class="num">TB/ngày</th><th class="num">Ngày tới HWM · đầy 100%</th></tr></thead><tbody>${pools || uiEmptyRow(6, 'Các policy chọn không có backup nào trên disk pool đã chọn.')}</tbody></table></div>
     <p class="panel-sub">Chỉ backup mới ghi sang NAS từ ngày bắt đầu; dung lượng cũ chỉ trả lại khi bản backup hết hạn (bản sao không có ngày hết hạn không bao giờ được trả). “Sau khi chuyển” là mức sau khi mọi bản của policy đã hết hạn.</p>
     <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Dung lượng trả lại kho chính theo thời gian</th><th class="num">Trước dedup</th><th class="num">Sau dedup</th></tr></thead><tbody>${rel}
       <tr><td>Không bao giờ hết hạn</td><td class="num">${bkTb(d.neverLogicTB)}</td><td class="num">—</td></tr></tbody></table></div>

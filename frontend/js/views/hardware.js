@@ -113,7 +113,7 @@ function hwRender(mount) {
         <select id="hwModel" class="hw-filter" aria-label="Model">${opt('', 'Mọi model', hwState.model)}${d.models.map(m => opt(m, m, hwState.model)).join('')}</select>
         <select id="hwDays" class="hw-filter" aria-label="Hạn bảo hành Dell">${HW_DAYS.map(([v, t]) => opt(v, t, hwState.days)).join('')}</select>
       </div>
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Máy chủ vật lý"><table class="data-table infra-table bk-stack">
+      <div class="table-scroll" role="region" tabindex="0" aria-label="Máy chủ vật lý"><table class="data-table infra-table table-stack">
         <caption class="sr-only">Máy chủ vật lý, trạng thái và bảo hành</caption>
         <thead><tr><th>Máy chủ</th><th>Trạng thái</th><th>Bảo hành Dell</th><th>Opex bảo hành</th><th>Host · hệ thống</th><th class="num">VM</th></tr></thead>
         <tbody>${rows || uiEmptyRow(6, 'Không có máy chủ khớp bộ lọc.')}</tbody></table></div>
