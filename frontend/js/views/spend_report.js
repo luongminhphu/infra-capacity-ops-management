@@ -69,8 +69,8 @@ function srFiltersHtml() {
       <div class="field"><span>Trạng thái Opex</span>${srChecks('opexStatuses', SR_OPEX_ST, f.opexStatuses)}</div>
       <div class="field"><span>Trạng thái Capex</span>${srChecks('capexStatuses', SR_CAPEX_ST, f.capexStatuses)}</div>
       <div class="field"><span>Hết hạn (Opex)</span>
-        <input type="date" data-sr="expiryFrom" value="${esc(f.expiryFrom || '')}" aria-label="Hết hạn từ ngày">
-        <input type="date" data-sr="expiryTo" value="${esc(f.expiryTo || '')}" aria-label="Hết hạn đến ngày"></div>
+        <input data-date data-sr="expiryFrom" value="${esc(f.expiryFrom || '')}" aria-label="Hết hạn từ ngày">
+        <input data-date data-sr="expiryTo" value="${esc(f.expiryTo || '')}" aria-label="Hết hạn đến ngày"></div>
       <div class="field"><span>Số tiền sau VAT (đ)</span>
         <input type="number" min="0" step="1" data-sr="amountMin" value="${esc(f.amountMin ?? '')}" placeholder="Từ" aria-label="Số tiền từ">
         <input type="number" min="0" step="1" data-sr="amountMax" value="${esc(f.amountMax ?? '')}" placeholder="Đến" aria-label="Số tiền đến"></div>

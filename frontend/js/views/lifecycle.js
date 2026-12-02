@@ -98,8 +98,8 @@ function lcRender(mount) {
         ${lcTable(['Dòng phiên bản', 'EoGS', 'EoTG', 'Ghi chú', ''], eogsRows, 'Chưa có dòng nào.')}
         ${admin ? `<div class="form-grid-aligned"><label class="field"><span>Sản phẩm</span><select id="lcProd"><option value="esxi">ESXi</option><option value="vcenter">vCenter</option></select></label>
           <label class="field"><span>Phiên bản</span><input id="lcVer" maxlength="16" placeholder="8.0"></label>
-          <label class="field"><span>EoGS</span><input id="lcEogs" type="date"></label>
-          <label class="field"><span>EoTG</span><input id="lcEotg" type="date"></label></div>
+          <label class="field"><span>EoGS</span><input id="lcEogs" data-date></label>
+          <label class="field"><span>EoTG</span><input id="lcEotg" data-date></label></div>
           <button class="btn btn-primary btn-sm" type="button" data-lc-add-eogs>Lưu dòng EoGS</button>` : ''}</section>
       <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Bảng VMSA</div>${tools('vmsa', 'VMSA')}</div>
         ${lcTable(['VMSA', '#CVSS', 'Dòng phiên bản', '#Build đã vá', ''], vmsaRows, 'Chưa có dòng nào.')}</section>

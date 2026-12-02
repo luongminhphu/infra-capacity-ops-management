@@ -480,7 +480,7 @@ function uiNote(text, tone) {
 /* Loading / error states shared by every page (FE-22 / FE-31): one look, announced to screen readers.
    uiError keeps the server message (already written for users) and can offer one retry action. */
 function uiLoading(text = 'Đang tải…') {
-  return `<div class="empty-note ui-loading" role="status" aria-busy="true">${esc(text)}</div>`;
+  return `<div class="ui-loading" role="status" aria-busy="true"><span class="sr-only">${esc(text)}</span><span class="sk" aria-hidden="true"></span><span class="sk" aria-hidden="true"></span><span class="sk" aria-hidden="true"></span></div>`;
 }
 /* An error block: glyph + title + the cause (readable without colour, MASTER §3) + a way on. actions: trusted HTML (buttons /
    links built by the caller); without retry / actions it offers a reload, so an error is never a dead end. */
@@ -630,14 +630,23 @@ function applySort(rows, tableKey, valueFn) {
 function bindSortableHeaders(tableId, tableKey, renderFn) {
   $$(`#${tableId} th[data-key]`).forEach(th => {
     th.onclick = (e) => {
-      if (e.target.closest('button')) return;   // ⓘ inside the header explains, it does not sort
+      if (e.target.closest('button:not(.th-sort)')) return;   // ⓘ inside the header explains, it does not sort
       const key = th.dataset.key;
       const current = appState.sort.table[tableKey];
       let dir = 'desc';
       if (current && current.key === key) dir = current.dir === 'desc' ? 'asc' : 'desc';
       appState.sort.table[tableKey] = { key, dir };
       renderFn();
+      highlightSortHeaders(tableId, tableKey);
+      const again = $(`#${tableId} th[data-key="${key}"] .th-sort`);   // the table was rebuilt: keep the keyboard where it was
+      if (again && e.detail === 0) again.focus();
     };
+    if (!th.querySelector('.th-sort')) {   // a real button names the column and takes Enter / Space (ⓘ stays outside it)
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'th-sort';
+      while (th.firstChild && !(th.firstChild.nodeType === 1 && /** @type {Element} */ (th.firstChild).matches('.info-tip, .info-tip-pop'))) b.append(th.firstChild);
+      th.prepend(b);
+    }
   });
 }
 
@@ -645,7 +654,8 @@ function highlightSortHeaders(tableId, tableKey) {
   const s = appState.sort.table[tableKey];
   $$(`#${tableId} th[data-key]`).forEach(th => {
     th.classList.remove('sorted', 'sorted-asc');
-    if (s && th.dataset.key === s.key) th.classList.add(s.dir === 'desc' ? 'sorted' : 'sorted-asc');
+    th.removeAttribute('aria-sort');
+    if (s && th.dataset.key === s.key) { th.classList.add(s.dir === 'desc' ? 'sorted' : 'sorted-asc'); th.setAttribute('aria-sort', s.dir === 'desc' ? 'descending' : 'ascending'); }
   });
 }
 
@@ -686,7 +696,7 @@ function uiVerdict(level, meta, sentence, points, label) {
 
 /* uiKpiStrip: one joined band of KPIs (label, value, small unit, sub, optional bullet + status pill). */
 function uiKpiStrip(items) {
-  return `<div class="kpi-strip" data-n="${items.length}">${items.map(k => `<div class="kpi-cell${k.muted ? ' muted' : ''}">
+  return `<div class="kpi-strip" data-n="${items.length}">${items.map(k => `<div class="kpi-cell${k.muted ? ' muted' : ''}${k.status && /^(warn|bad|crit)$/.test(k.status.cls) ? ` is-${k.status.cls}` : ''}">
       <div class="kpi-l">${esc(k.label)}${k.tip ? uiInfo(k.tip, k.label) : ''}</div>
       <div class="kpi-v">${k.valueHtml !== undefined ? k.valueHtml : esc(k.value)}${k.unit ? `<small>${esc(k.unit)}</small>` : ''}</div>
       ${k.subHtml !== undefined ? `<div class="kpi-s">${k.subHtml}</div>` : k.sub ? `<div class="kpi-s">${esc(k.sub)}</div>` : ''}
@@ -805,6 +815,140 @@ function uiScrollRegions(root) {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
 
+
+/* ---------- Ô ngày dd/mm/yyyy (infra-ops core/ui/date-input.tsx) ----------
+   Markup stays `<input id="x" data-date value="yyyy-mm-dd" min max required>`; uiDateUpgrade turns the input itself into
+   the hidden carrier (same element, same id / name / listeners): its `.value` is always ISO or "" — every `$('#x').value`
+   and FormData keeps working — and puts a text box (dd/mm/yyyy, also d/m/yyyy, - or . ) + a calendar popover before it.
+   Why not the native date input: it follows the browser locale (mm/dd/yyyy on English systems) and `showPicker()` on a
+   hidden native input cannot be keyboard-driven or positioned. The calendar is a native popover inside the field, so it
+   works inside a modal <dialog> (a body-level popover would be inert there). */
+const UI_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const uiVnDate = (iso) => { const m = UI_DAY.exec(iso || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
+const uiIsoDay = (y, m, d) => { const t = new Date(Date.UTC(y, m, d)); return t.toISOString().slice(0, 10); };
+const uiTodayVn = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+/* "05/12/2026", "5-12-2026", "05122026" → ISO; undefined = not shaped like a date, null = shaped but not a real day. */
+function uiParseVnDate(text) {
+  const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(String(text).trim().replace(/^(\d{2})(\d{2})(\d{4})$/, '$1/$2/$3'));
+  if (!m) return undefined;
+  const [d, mo, y] = [+m[1], +m[2], +m[3]];
+  const t = new Date(Date.UTC(y, mo - 1, d));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d ? uiIsoDay(y, mo - 1, d) : null;
+}
+/* Message for a typed value ('' = fine); `iso` is the parse result. */
+function uiDateProblem(text, iso, min, max, required) {
+  if (!text.trim()) return required ? 'Cần nhập ngày.' : '';
+  if (iso === undefined) return 'Nhập ngày dạng dd/mm/yyyy.';
+  if (iso === null) return 'Ngày này không có trong lịch.';
+  if (min && iso < min) return `Không sớm hơn ${uiVnDate(min)}.`;
+  if (max && iso > max) return `Không muộn hơn ${uiVnDate(max)}.`;
+  return '';
+}
+const UI_CAL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
+let uiDateSeq = 0;
+const uiValueDesc = /** @type {{get: () => string, set: (v: string) => void}} */ (/** @type {unknown} */ (Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')));
+
+function uiDateUpgrade(root) {
+  (root || document).querySelectorAll('input[data-date]:not([data-date-on])').forEach(el => {
+    el.setAttribute('data-date-on', '');
+    const n = ++uiDateSeq, popId = `ui-cal-${n}`, errId = `ui-date-err-${n}`;
+    const raw = () => uiValueDesc.get.call(el);
+    const attr = (k) => el.getAttribute(k) || '';
+    const required = el.required, locked = el.disabled || el.readOnly;
+    el.type = 'hidden';
+    const txt = document.createElement('input');
+    txt.type = 'text'; txt.className = el.className; txt.placeholder = 'dd/mm/yyyy'; txt.maxLength = 10;
+    txt.inputMode = 'numeric'; txt.autocomplete = 'off'; txt.required = required; txt.disabled = el.disabled; txt.readOnly = el.readOnly;
+    txt.setAttribute('aria-describedby', errId);
+    ['aria-label', 'title'].forEach(k => { if (el.hasAttribute(k)) txt.setAttribute(k, el.getAttribute(k)); });
+    if (el.id) { txt.id = `${el.id}-txt`; document.querySelectorAll(`label[for="${el.id}"]`).forEach(l => l.setAttribute('for', txt.id)); }
+    const err = document.createElement('span');
+    err.className = 'field-error'; err.id = errId; err.hidden = true;
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'date-btn'; btn.disabled = locked; btn.setAttribute('popovertarget', popId);
+    btn.setAttribute('aria-label', 'Chọn ngày trên lịch'); btn.innerHTML = UI_CAL_SVG;
+    const pop = document.createElement('div');
+    pop.id = popId; pop.className = 'date-cal'; pop.setAttribute('popover', ''); pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Chọn ngày');
+    const wrap = document.createElement('span');
+    wrap.className = 'date-field'; wrap.append(txt, btn, err, pop);   // the message lives inside: a form grid counts a field's rows
+    el.before(wrap);
+
+    let touched = false;
+    const show = (msg) => {
+      err.hidden = !(touched && msg); err.textContent = msg;
+      if (touched && msg) txt.setAttribute('aria-invalid', 'true'); else txt.removeAttribute('aria-invalid');
+    };
+    /* Read the text, keep the carrier in step, tell the old handlers when it changed. `keep`: a value set by code (or the
+       initial one) is shown and judged but never cleared. */
+    const commit = (fire, keep) => {
+      const iso = uiParseVnDate(txt.value);
+      const msg = uiDateProblem(txt.value, iso, attr('min'), attr('max'), required);
+      const next = !msg && iso ? iso : '';
+      txt.setCustomValidity(msg);
+      show(msg);
+      if (!keep && next !== raw()) {
+        uiValueDesc.set.call(el, next);
+        if (fire) { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
+      }
+    };
+    txt.value = uiVnDate(raw());
+    Object.defineProperty(el, 'value', {      // code that sets `.value` (defaults, clears) moves the text box too
+      configurable: true, get: () => raw(),
+      set: (v) => { uiValueDesc.set.call(el, v); txt.value = uiVnDate(raw()); commit(false, true); },
+    });
+    txt.addEventListener('input', (e) => { e.stopPropagation(); commit(true); });
+    txt.addEventListener('change', (e) => { e.stopPropagation(); touched = true; if (raw()) txt.value = uiVnDate(raw()); commit(true); });
+    txt.addEventListener('blur', () => { touched = true; commit(true); });
+    txt.addEventListener('invalid', () => { touched = true; show(txt.validationMessage); });
+    commit(false, true);
+
+    /* Calendar: arrows ±1 / ±7 days, PageUp / PageDown ±1 month, Enter / click picks, Esc closes (native popover). */
+    let focus = '';
+    const pick = (iso) => { uiValueDesc.set.call(el, iso); txt.value = uiVnDate(iso); touched = true; commit(false, true); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); pop.hidePopover(); };
+    const draw = () => {
+      const [y, m] = focus.split('-').map(Number);
+      const min = attr('min'), max = attr('max'), today = uiTodayVn(), cur = raw();
+      const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;      // Monday first
+      const days = Array.from({ length: 42 }, (_, i) => uiIsoDay(y, m - 1, 1 - lead + i));
+      pop.innerHTML = `<div class="date-cal-h"><button type="button" data-go="-1" aria-label="Tháng trước">‹</button>
+        <b aria-live="polite">Tháng ${m}/${y}</b><button type="button" data-go="1" aria-label="Tháng sau">›</button></div>
+        <div class="date-cal-g" role="grid" aria-label="Tháng ${m} năm ${y}">${['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(w => `<span role="columnheader">${w}</span>`).join('')}
+        ${days.map(d => `<button type="button" role="gridcell" data-d="${d}" tabindex="${d === focus ? 0 : -1}"${d === cur ? ' aria-selected="true"' : ''}${d === today ? ' class="is-today"' : ''}${(min && d < min) || (max && d > max) ? ' disabled' : ''}${+d.slice(5, 7) !== m ? ' data-out' : ''} aria-label="${uiVnDate(d)}">${+d.slice(8)}</button>`).join('')}</div>
+        <div class="date-cal-f"><button type="button" data-today>Hôm nay</button>${required ? '' : '<button type="button" data-clear>Xoá</button>'}</div>`;
+      const cell = /** @type {HTMLButtonElement | null} */ (pop.querySelector(`[data-d="${focus}"]`));
+      if (cell && !cell.disabled) cell.focus(); else /** @type {HTMLElement} */ (pop.querySelector('[data-go="1"]')).focus();
+    };
+    const shift = (d, days, months) => {
+      const [y, m, dd] = d.split('-').map(Number);
+      if (!months) return uiIsoDay(y, m - 1, dd + days);
+      return uiIsoDay(y, m - 1 + months, Math.min(dd, new Date(Date.UTC(y, m + months, 0)).getUTCDate()));
+    };
+    pop.addEventListener('beforetoggle', (e) => {
+      if (/** @type {ToggleEvent} */ (e).newState !== 'open') return;
+      const r = btn.getBoundingClientRect();
+      pop.style.top = `${Math.max(8, Math.min(r.bottom + 4, innerHeight - 330))}px`;
+      pop.style.left = `${Math.max(8, Math.min(r.right - 268, innerWidth - 276))}px`;
+      focus = raw() || uiTodayVn();
+    });
+    pop.addEventListener('toggle', (e) => { if (/** @type {ToggleEvent} */ (e).newState === 'open') draw(); });
+    pop.addEventListener('click', (e) => {
+      const t = /** @type {Element} */ (e.target).closest('button');
+      if (!t || t.disabled) return;
+      if (t.dataset.d) pick(t.dataset.d);
+      else if (t.dataset.go) { focus = shift(focus, 0, +t.dataset.go); draw(); }
+      else if ('today' in t.dataset) pick(uiTodayVn());
+      else if ('clear' in t.dataset) pick('');
+    });
+    pop.addEventListener('keydown', (e) => {
+      const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [-7, 0], ArrowDown: [7, 0], PageUp: [0, -1], PageDown: [0, 1] }[e.key];
+      if (!step || !/** @type {Element} */ (e.target).closest('[data-d]')) return;
+      e.preventDefault(); focus = shift(focus, step[0], step[1]); draw();
+    });
+  });
+}
+new MutationObserver((list) => list.forEach(r => r.addedNodes.forEach(n => { if (n.nodeType === 1 && /** @type {Element} */ (n).firstElementChild) uiDateUpgrade(/** @type {Element} */ (n)); })))
+  .observe(document.documentElement, { childList: true, subtree: true });
+document.addEventListener('DOMContentLoaded', () => uiDateUpgrade(document));
 
 /* ---------- Contextual help: toggletip ⓘ (MASTER §7 “Trợ giúp ngữ cảnh”) ----------
    A real button next to a metric, column or field; opens on click, tap or Enter / Space, closes on Esc, a click

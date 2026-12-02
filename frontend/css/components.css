@@ -11,6 +11,14 @@
 .row-count{font-size:var(--fs-caption);color:var(--text-secondary);margin-top:var(--space-2);}
 .empty-note{color:var(--text-secondary);font-size:var(--fs-caption);padding:var(--space-4);text-align:center;}
 .empty-state{padding:var(--space-6);text-align:center;color:var(--text-secondary);font-size:var(--fs-body-sm);}
+.empty-state::before{content:"";display:block;width:28px;height:28px;margin:0 auto var(--space-2);background:var(--text-secondary);opacity:.7;-webkit-mask:var(--g-empty) center/contain no-repeat;mask:var(--g-empty) center/contain no-repeat;}
+:root{--g-empty:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='22 12 16 12 14 15 10 15 8 12 2 12'/%3E%3Cpath d='M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'/%3E%3C/svg%3E");}
+/* Loading: skeleton lines (the sr-only text is what a screen reader hears). */
+.ui-loading{display:grid;gap:var(--space-2);padding:var(--space-4);}
+.ui-loading .sk{display:block;height:14px;border-radius:var(--radius-sm);background:linear-gradient(90deg,var(--na-bg) 25%,var(--border-subtle) 50%,var(--na-bg) 75%) 0 0/200% 100%;animation:sk-shimmer 1.4s linear infinite;}
+.ui-loading .sk:last-child{width:60%;}
+@keyframes sk-shimmer{to{background-position:-200% 0;}}
+@media (prefers-reduced-motion:reduce){.ui-loading .sk{animation:none;}}
 .muted{color:var(--text-secondary);}
 .muted-sub{display:block;font-size:var(--fs-caption);line-height:var(--lh-micro);color:var(--text-secondary);margin-top:2px;}
 
@@ -27,7 +35,7 @@
 :root{--g-ok:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/svg%3E");--g-warn:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");--g-bad:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E");--g-crit:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.59 16.73A2 2 0 0 1 2 15.31V8.69a2 2 0 0 1 .59-1.41l4.69-4.69A2 2 0 0 1 8.69 2h6.62a2 2 0 0 1 1.41.59l4.69 4.69A2 2 0 0 1 22 8.69v6.62a2 2 0 0 1-.59 1.41l-4.69 4.69a2 2 0 0 1-1.41.59H8.69a2 2 0 0 1-1.41-.59z'/%3E%3Cpath d='m15 9-6 6'/%3E%3Cpath d='m9 9 6 6'/%3E%3C/svg%3E");--g-na:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-dasharray='3 3.3'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3C/svg%3E");}
 /* Status mark (MASTER.md §Trạng thái): label always in ink, hue carried by glyph + tint + weight,
    so the 4 levels read without color (print, color-blind). crit = solid block. */
-.pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 7px 0 6px;border-radius:var(--radius-sm);font-size:var(--fs-caption);line-height:1;font-weight:var(--fw-semibold);white-space:nowrap;background:var(--na-bg);color:var(--text-primary);}
+.pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 7px 0 6px;border-radius:var(--radius-pill);font-size:var(--fs-caption);line-height:1;font-weight:var(--fw-semibold);white-space:nowrap;background:var(--na-bg);color:var(--text-primary);}
 .pill.ok,.pill.warn,.pill.bad,.pill.crit,.pill.na{--glyph:none;}
 .pill.ok::before,.pill.warn::before,.pill.bad::before,.pill.crit::before,.pill.na::before{content:"";width:13px;height:13px;flex:0 0 auto;background:var(--glyph-color,currentColor);-webkit-mask:var(--glyph) center/contain no-repeat;mask:var(--glyph) center/contain no-repeat;}
 .pill.ok{background:transparent;box-shadow:inset 0 0 0 1px var(--border);--glyph-color:var(--status-ok);--glyph:var(--g-ok);}
@@ -56,9 +64,13 @@
     linear-gradient(to left,var(--bg-surface) 30%,transparent) right center/24px 100% no-repeat local,
     linear-gradient(to right,var(--ts-edge),transparent) left center/10px 100% no-repeat scroll,
     linear-gradient(to left,var(--ts-edge),transparent) right center/10px 100% no-repeat scroll;}
-.data-table th,.data-table td{border-bottom:1px solid var(--border-subtle);padding:6px var(--space-2);height:32px;text-align:left;font-size:var(--fs-caption);line-height:var(--lh-caption);white-space:nowrap;font-variant-numeric:var(--numeric-features);vertical-align:middle;}
+.data-table th,.data-table td{border-bottom:1px solid var(--border-subtle);padding:6px var(--space-2);height:36px;text-align:left;font-size:var(--fs-caption);line-height:var(--lh-caption);white-space:nowrap;font-variant-numeric:var(--numeric-features);vertical-align:middle;}
 .data-table th{position:sticky;top:0;background:var(--bg-surface-2);text-transform:uppercase;letter-spacing:.06em;font-size:var(--fs-caption);line-height:var(--lh-micro);cursor:pointer;user-select:none;z-index:2;font-variant-numeric:normal;}
 .data-table th:hover{color:var(--text-primary);}
+/* Sortable header: a real button (Enter / Space, focus ring); aria-sort sits on the th. */
+.th-sort{all:unset;box-sizing:border-box;cursor:pointer;display:inline;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;}
+.th-sort:focus-visible{outline:2px solid var(--field-border-focus);outline-offset:2px;border-radius:var(--radius-xs);}
+.data-table td.num,.data-table th.num{font-variant-numeric:tabular-nums;}
 .data-table th.sorted::after{content:" ▾";font-size:9px;}
 .data-table th.sorted-asc::after{content:" ▴";font-size:9px;}
 .data-table tbody tr:hover td{background:var(--row-hover);}
@@ -133,3 +145,38 @@
 .insight-card p{color:var(--text-secondary);font-size:var(--fs-caption);line-height:var(--lh-caption);}
 .sim-step-title{margin:var(--space-3) 0 var(--space-2);font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);padding-left:var(--space-2);border-left:2px solid var(--brand);}
 
+
+/* Date field dd/mm/yyyy (ui.js uiDateUpgrade): text box + calendar button; the hidden carrier holds the ISO value. */
+.date-field{position:relative;display:inline-block;width:11.5rem;max-width:100%;vertical-align:middle;}
+.field .date-field,.src-grid .date-field{display:block;width:100%;}
+.date-field>input{width:100%;padding-right:36px;font-variant-numeric:tabular-nums;}
+.date-btn{position:absolute;top:4px;right:4px;display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--text-secondary);cursor:pointer;}
+.date-btn:hover:not(:disabled){background:var(--bg-surface-2);color:var(--text-primary);}
+.panel-toolbar .date-btn{top:1px;}
+.date-btn:disabled{opacity:.5;cursor:default;}
+.date-btn svg{width:16px;height:16px;}
+.field-error{display:block;color:var(--danger-fg);font-size:var(--fs-caption);line-height:var(--lh-caption);}
+.field-error[hidden]{display:none;}
+.date-cal{position:fixed;inset:auto;margin:0;width:268px;padding:var(--space-2);border:1px solid var(--border-strong);border-radius:var(--radius-md);background:var(--bg-surface);color:var(--text-primary);box-shadow:var(--z400);}
+.date-cal-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--space-1);font-size:var(--fs-body-sm);}
+.date-cal button{border:0;background:transparent;color:inherit;cursor:pointer;border-radius:var(--radius-sm);font:inherit;}
+.date-cal-h button{width:32px;height:32px;font-size:18px;line-height:1;}
+.date-cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;font-size:var(--fs-caption);}
+.date-cal-g>span{padding:4px 0;color:var(--text-secondary);font-weight:var(--fw-medium);}
+.date-cal-g button{height:32px;font-variant-numeric:tabular-nums;}
+.date-cal button:hover:not(:disabled){background:var(--bg-surface-2);}
+.date-cal button:focus-visible{outline:2px solid var(--field-border-focus);outline-offset:-2px;}
+.date-cal button:disabled{opacity:.35;cursor:default;}
+.date-cal [data-out]{color:var(--text-secondary);}
+.date-cal .is-today{box-shadow:inset 0 0 0 1px var(--border-strong);font-weight:var(--fw-semibold);}
+.date-cal [aria-selected="true"]{background:var(--btn-primary-bg);color:var(--btn-primary-fg);}
+.date-cal-f{display:flex;justify-content:space-between;margin-top:var(--space-1);padding-top:var(--space-1);border-top:1px solid var(--border-subtle);}
+.date-cal-f button{padding:4px var(--space-2);font-size:var(--fs-caption);}
+/* KPI cell with a problem: accent bar + the number in the status colour (ok / no status stays neutral). */
+.kpi-cell.is-warn{box-shadow:inset 3px 0 0 var(--status-warn);}
+.kpi-cell.is-bad{box-shadow:inset 3px 0 0 var(--status-bad);}
+.kpi-cell.is-crit{box-shadow:inset 3px 0 0 var(--status-crit);}
+.kpi-cell.is-warn .kpi-v{color:var(--status-warn);}
+.kpi-cell.is-bad .kpi-v{color:var(--status-bad);}
+.kpi-cell.is-crit .kpi-v{color:var(--status-crit);}
+.ui-error:not(.ui-missing){border-left:3px solid var(--status-crit);}

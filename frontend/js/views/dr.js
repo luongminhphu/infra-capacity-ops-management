@@ -34,9 +34,6 @@ function drHealth(h) {
 const drReason = (r) => { const t = String(r).replace(/^([a-z]+): /, (m, k) => (DR_HEALTH[k] ? `${DR_HEALTH[k]}: ` : m)); return t.charAt(0).toUpperCase() + t.slice(1); };
 const drReasons = (list) => esc((list || []).map(drReason).join('; ') || '—');
 
-/* The date control follows the browser locale (mm/dd/yyyy): the helper always states dd/mm/yyyy. */
-const drOnHelp = (iso) => iso ? iso.split('-').reverse().join('/') : 'Chưa chọn ngày.';
-
 function drSystemRow(s) {
   return `<tr class="infra-row" tabindex="0" data-dr-sys="${esc(s.id)}"><td>${DR_LV(s.level)}</td>
     <td><b>${esc(s.code)}</b><span class="muted-sub">${esc(s.name)}</span></td>
@@ -105,7 +102,7 @@ function drRender(mount) {
         <th>Kết quả</th><th>Biên bản</th><th></th></tr></thead><tbody>${drills || uiEmptyRow(7, 'Chưa có lần diễn tập nào.')}</tbody></table></div>
       ${admin && d.systems.length ? `<div class="sp-h">Ghi lần diễn tập</div>
         <div class="form-grid-aligned"><label class="field"><span>Hệ thống</span><select id="drSys">${sysOpt}</select></label>
-          <label class="field"><span>Ngày</span><input id="drOn" type="date" value="${new Date().toISOString().slice(0, 10)}"><span class="muted-sub field-help" id="drOnHelp">${drOnHelp(new Date().toISOString().slice(0, 10))}</span></label>
+          <label class="field"><span>Ngày</span><input id="drOn" data-date required value="${new Date().toISOString().slice(0, 10)}"></label>
           <label class="field"><span>VM khôi phục</span><input id="drVm" maxlength="255"></label>
           <label class="field"><span>Người thực hiện</span><input id="drWho" maxlength="255"></label>
           <label class="field"><span>Bản backup dùng</span><input id="drRef" maxlength="255" placeholder="VD: bản 20/11 copy 2 (WORM)"></label>
@@ -162,7 +159,6 @@ function drBind(mount) {
   const redraw = (d) => { drState.data = d; drRender(mount); };
   mount.addEventListener('change', (e) => {
     if (e.target.closest('#drSys')) drFill();
-    if (e.target.id === 'drOn') $('#drOnHelp').textContent = drOnHelp(e.target.value);
   });
   mount.addEventListener('input', (e) => {
     if (!e.target.closest('[data-dr-q]')) return;
@@ -178,6 +174,8 @@ function drBind(mount) {
     try {
       if (dl) return uiDownload(`${API_BASE}/dr/report.${dl.dataset.drDl}`, { method: 'GET' }, `ICO_Khoi_phuc_DR.${dl.dataset.drDl}`);
       if (e.target.closest('[data-dr-add]')) {
+        const on = $('#drOn-txt');
+        if (!$('#drOn').value) { on.focus(); on.reportValidity(); return null; }   // empty or not a real day: say why, send nothing
         return redraw(await apiRequest('/dr/drills', { method: 'POST', body: JSON.stringify({
           systemId: Number($('#drSys').value), on: $('#drOn').value, vm: $('#drVm').value, performedBy: $('#drWho').value, backupRef: $('#drRef').value,
           rtoMinutes: $('#drRto').value.trim(), result: $('#drRes').value, evidence: $('#drEv').value }) }));

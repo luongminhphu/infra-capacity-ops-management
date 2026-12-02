@@ -395,7 +395,7 @@ async function osMailDialog() {
     ${l.scope ? `<p class="insight-box">${esc(l.scope)}</p>` : ''}
     <div class="form-grid-aligned dc-form">
       <label class="field"><span>Kỳ rà soát</span><input id="osmPeriod" value="${esc(l.period)}" maxlength="16"></label>
-      <label class="field"><span>Hạn phản hồi</span><input id="osmDue" type="date" value="${esc(l.due)}"></label>
+      <label class="field"><span>Hạn phản hồi</span><input id="osmDue" data-date value="${esc(l.due)}"></label>
     </div>
     <p class="muted-sub">Danh sách VM của owner nằm trong file Excel đính kèm, không đưa vào nội dung email.</p>
     <div class="sp-h">Owner nhận email (${fmtInt(l.owners.length)})</div>
@@ -928,7 +928,7 @@ function rvBatchBoxHtml() {
   return `<div class="sp-h">Tạo đợt</div>
     <div class="form-grid-aligned dc-form">
       <label class="field"><span>Lọc theo owner</span><select id="rvbOwner"><option value="">Tất cả owner</option>${owners.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}</select></label>
-      <label class="field"><span>Hạn của đợt</span><input id="rvbDue" type="date" min="${rvDateIso(RV_MIN_BATCH_DAYS)}" max="${rvDateIso(120)}" value="${rvDateIso(RV_DEFAULT_BATCH_DAYS)}"></label>
+      <label class="field"><span>Hạn của đợt</span><input id="rvbDue" data-date min="${rvDateIso(RV_MIN_BATCH_DAYS)}" max="${rvDateIso(120)}" value="${rvDateIso(RV_DEFAULT_BATCH_DAYS)}"></label>
     </div>
     <div class="table-scroll rv-pick" role="region" tabindex="0" aria-label="Hệ thống chọn vào đợt"><table class="data-table">
       <thead><tr><th class="dc-pick"><input type="checkbox" id="rvbAll" aria-label="Chọn tất cả đang hiện"></th><th>Hệ thống</th><th>Owner</th><th class="num">VM</th><th>Đợt</th></tr></thead>

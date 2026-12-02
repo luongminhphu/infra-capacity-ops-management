@@ -1348,7 +1348,7 @@
                 <div class="field src-ipam"><label for="srcIpamSerial">Cột chứa serial</label><input id="srcIpamSerial" placeholder="vd SN (cột tuỳ chỉnh của host)" maxlength="64"></div>
                 <div class="field src-ipam"><label for="srcIpamMac">Cột chứa MAC</label><input id="srcIpamMac" placeholder="vd MAC" maxlength="64"></div>
                 <div class="field src-sdp"><label for="srcSdpTemplates">Template yêu cầu</label><input id="srcSdpTemplates" placeholder="Yêu cầu cấp máy ảo, Yêu cầu tăng tài nguyên máy ảo" maxlength="2000"><span class="field-help">Tên đúng như trên ServiceDesk Plus, cách nhau bằng dấu phẩy.</span></div>
-                <div class="field src-sdp"><label for="srcSdpFrom">Nạp lùi từ ngày</label><input id="srcSdpFrom" type="date"></div>
+                <div class="field src-sdp"><label for="srcSdpFrom">Nạp lùi từ ngày</label><input id="srcSdpFrom" data-date></div>
                 <div class="field src-sdp"><label for="srcSdpRate">Lời gọi API / phút</label><input id="srcSdpRate" type="number" min="1" max="600" step="1" placeholder="60"></div>
                 <div class="field src-sdp"><label for="srcSdpEvery">Chu kỳ đọc (phút)</label><input id="srcSdpEvery" type="number" min="5" max="1440" step="1" placeholder="30"></div>
                 <div class="field src-nbu"><label for="srcApiVersion">API version</label><input id="srcApiVersion" placeholder="8.0 (NBU 10.0) · 12.0 (NBU 10.4)"></div>
@@ -1356,7 +1356,7 @@
                 <div class="field src-nbu"><label for="srcDomainName">Domain name</label><input id="srcDomainName" placeholder="mặc định = tên máy chủ"></div>
               </div>
               <label class="finding-filter-item src-pve"><input type="checkbox" id="srcGuestAgent"><span>Đọc guest agent (IP / HĐH của VM QEMU) — cần quyền VM.GuestAgent.Audit (PVE 9+) hoặc VM.Monitor (PVE ≤ 8, cho phép cả chạy lệnh trong guest)</span></label>
-              <div class="field"><label for="srcExpires">Hết hạn key / mật khẩu</label><input id="srcExpires" type="date"><span class="field-help">Nhắc gia hạn trước 14 ngày ở Trang chủ.</span><div id="srcExpiresNote"></div></div>
+              <div class="field"><label for="srcExpires">Hết hạn key / mật khẩu</label><input id="srcExpires" data-date><span class="field-help">Nhắc gia hạn trước 14 ngày ở Trang chủ.</span><div id="srcExpiresNote"></div></div>
               <label class="finding-filter-item"><input type="checkbox" id="srcVerify"><span>Kiểm tra chứng chỉ TLS của máy chủ</span></label>
               <div class="field src-ca hidden"><label for="srcCaPem">Chứng chỉ CA (PEM) — để trống nếu CA đã có trong hệ thống</label><textarea id="srcCaPem" rows="4" placeholder="-----BEGIN CERTIFICATE-----"></textarea></div>
               <label class="finding-filter-item"><input type="checkbox" id="srcDemo"><span>Chế độ DEMO (dữ liệu giả lập, không kết nối máy chủ)</span></label>
