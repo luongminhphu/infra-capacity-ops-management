@@ -48,8 +48,12 @@ theme **theo hệ điều hành**, **giữ 4 mức ICO lấy màu infra-ops**, t
 |----|-------|-----------|--------|------------|
 | IS-01 | Token + font + theme system (tokens.css, base.css, index.html, helper theme, vendor Inter, xoá Be Vietnam Pro) + kiểm tương phản | — | Cao (mọi trang) | todo |
 | IS-02 | Vỏ app: rail + menu con + dải phone + thanh tab đáy + topbar 48 px (index.html, app.js, shell.css, routes.js icon nhóm) | IS-01 | Cao | todo |
-| IS-03 | Component: `uiDateInput` + thay 29 ô ngày; dialog native; bảng (sticky, aria-sort, 36 px); skeleton / error / toast; KPI nhấn; pill | IS-01 | TB | todo |
-| IS-04 | Biểu đồ: series + tuần tự theo infra-ops, kiểm dataviz; Chart.js / ECharts / Cytoscape đọc token | IS-01 | TB | todo |
+| IS-03 | Component (sau IS-02): `uiDateInput` + thay 29 ô ngày; dialog native; bảng (sticky, aria-sort, 36 px); skeleton / error / toast; KPI nhấn; pill | IS-01 | TB | todo |
+| IS-04 | Biểu đồ (sau IS-02): series + tuần tự theo infra-ops, kiểm dataviz; Chart.js / ECharts / Cytoscape đọc token | IS-01 | TB | todo |
 | IS-05 | Tài liệu: MASTER, DESIGN.md, design.json, CLAUDE.md quy tắc 6, hướng dẫn | IS-01..04 | Thấp | todo |
 | IS-06 | Rà toàn app: ui_audit 2 theme × 2 khổ, sửa lệch, ảnh trước / sau | IS-01..05 | TB | todo |
 PR: một PR cho cả đợt (chủ sản phẩm chọn "toàn bộ một lượt"), commit theo task.
+
+# Sau Gate 1 (xem CHALLENGES-infraops-style.md)
+- D2 thay bằng C-2 (theme-init.js đặt data-theme; server nhận `system`). D1 trạng thái theo C-3. D4 theo C-5. D5 bỏ dialog native, ô ngày theo C-7. Thang chữ 14 px (C-8).
+- Tiêu chí audit: 1440 / 1280 / 1024 / 390 × sáng / tối, gồm owner portal; chạy sau mỗi commit IS-01, IS-02.
