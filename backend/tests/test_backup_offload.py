@@ -276,3 +276,18 @@ def test_unit_pool_kept_as_raw_id_is_renamed_to_the_pool_row():
     assert by(r["policies"], "P")["beforeTB"] == 5 and r["catalog"]["unmappedUnits"] == []
     r = off.simulate(rows, {("nbu", "stu1"): "Other_Pool"}, images, {("nbu", "P")}, TH, NOW)
     assert r["catalog"]["unmappedUnits"] == [{"unit": "stu1", "images": 1, "logicTB": 5}]       # unit on a pool with no row: listed
+
+
+def test_msdp_upper_bound_follows_the_nas_ratio():
+    """Pool 504,5 TB logic on 60,4 TB (8,35:1), policy 70 TB, NAS 3:1: the policy holds 8,4 TB (pool average) to 23,3 TB
+    (70 / 3, deduplicated on its own) of the pool — not all 60,4 TB, which would leave the pool empty."""
+    images = [("nbu", "P", 70 * KB, json.dumps([["stu-a1", None]]), NOW, None), ("nbu", "O", 434.5 * KB, json.dumps([["stu-a1", None]]), NOW, None)]
+    rows = [pool("poolA", "PureDisk", 66.9, 60.4)]
+    r = off.simulate(rows, UNITS, images, {("nbu", "P")}, TH, NOW, nas_ratio=3.0)
+    p = by(r["policies"], "P")
+    assert (p["afterLowTB"], p["afterHighTB"]) == (8.38, 23.33)
+    to_be = r["pools"][0]["toBe"]
+    assert (to_be["usedLowTB"], to_be["usedHighTB"]) == (37.07, 52.02)
+    assert (r["total"]["usedReductionPctLow"], r["total"]["usedReductionPctHigh"]) == (13.9, 38.6)
+    one = off.simulate(rows, UNITS, images, {("nbu", "P")}, TH, NOW, nas_ratio=1.0)
+    assert by(one["policies"], "P")["afterHighTB"] == 60.4                  # 1:1 = no dedup assumed: upper bound is the whole use
