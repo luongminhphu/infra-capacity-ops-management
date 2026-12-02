@@ -13,6 +13,7 @@ function barCellHtml(pct, extraLabel) {
   return `<div class="mini-bar-cell">${uiBullet(pct)}<span class="num">${fmtPct(pct)}${extraLabel ? ' · ' + esc(extraLabel) : ''}</span></div>`;
 }
 
+let capCtShared = null;   // {at, req}: /api/contention shared by KPI re-renders for a minute
 function renderCapacityKpis() {
   const hosts = getFilteredHosts();
   const vms = getFilteredVms();
@@ -62,25 +63,26 @@ function renderCapacityKpis() {
     + uiKpiStrip(kpis);
   // The sidebar "Capacity N" counts open inbox items (resource contention): they raise the verdict, and the line under it
   // repeats the badge's number, so the page never reads AN TOÀN next to a CẢNH BÁO badge.
-  // Same numbers as the Nghẽn tab: /api/contention summary (VM + host over threshold). Optional: no data / error -> no cell.
-  const ctReq = apiRequest('/contention').catch(() => null);
-  ctReq.then(d => {
-    if (!d || !(d.summary.vms || d.summary.hosts) || !box.isConnected) return;
-    const s = d.summary, lv = d.vms.concat(d.hosts, d.clusters).reduce((w, r) => uiWorst(w, r.level), 'ok');
+  // Same numbers as the Nghẽn tab: /api/contention summary (VM + host over threshold, whole organisation). Optional: no data /
+  // error -> no cell. One request per minute across re-renders; a newer render wins (gen).
+  const gen = (box.dataset.gen = String(Number(box.dataset.gen || 0) + 1));
+  if (!capCtShared || Date.now() - capCtShared.at > 60000) capCtShared = { at: Date.now(), req: apiRequest('/contention').catch(() => null) };
+  capCtShared.req.then(d => {
     const strip = box.querySelector('.kpi-strip');
-    if (!strip) return;
+    if (!d || !(d.summary.vms || d.summary.hosts) || box.dataset.gen !== gen || !strip) return;
+    const s = d.summary, lv = d.vms.concat(d.hosts, d.clusters).reduce((w, r) => uiWorst(w, r.level), 'ok');
     strip.outerHTML = uiKpiStrip(kpis.concat({
-      label: 'Nghẽn tài nguyên', value: fmtInt(s.hotVms + s.hotHosts), sub: `${fmtInt(s.hotVms)} VM · ${fmtInt(s.hotHosts)} host`,
+      label: 'Nghẽn tài nguyên', value: fmtInt(s.hotVms + s.hotHosts), sub: `${fmtInt(s.hotVms)} VM · ${fmtInt(s.hotHosts)} host · toàn tổ chức`,
       status: { cls: lv, text: String((UI_LEVELS[lv] || [])[1] || '') } }));
   });
-  if (typeof homeVerdictInbox === 'function') homeVerdictInbox(box, async (items) => {
+  // Synchronous on purpose: homeVerdictInbox adds its line right after this callback, so the verdict is replaced first.
+  if (typeof homeVerdictInbox === 'function') homeVerdictInbox(box, (items) => {
     const worse = items.filter(i => i.source === 'contention' && (UI_LEVEL_RANK[i.level] ?? 9) < (UI_LEVEL_RANK[worst.cls] ?? 9));
     if (!worse.length) return;
-    const d = await ctReq, hot = d ? d.summary.hotVms + d.summary.hotHosts : 0;
     const lv = uiWorst(...worse.map(i => i.level));
     box.querySelector('.verdict').outerHTML = uiVerdict(lv, `Nghẽn tài nguyên ${String((UI_LEVELS[lv] || [])[1] || '').toLowerCase()} · overcommit ${worst.text.toLowerCase()}`,
-      `Overcommit ${worst.text.toLowerCase()}, nhưng ${hot ? `${fmtInt(hot)} VM / host đang nghẽn` : `${fmtInt(worse.length)} việc nghẽn mở trong Inbox`} tài nguyên (CPU ready, co-stop, độ trễ disk).`, [], 'Kết luận capacity');
-    box.querySelector('.verdict-aside').insertAdjacentHTML('beforeend', `<p class="verdict-evidence"><a class="btn btn-ghost btn-sm" href="#/capacity/contention">Xem nghẽn tài nguyên (${esc(fmtInt(hot || worse.length))})<i data-lucide="arrow-right"></i></a></p>`);
+      `Overcommit ${worst.text.toLowerCase()}, nhưng có VM / host đang nghẽn tài nguyên (CPU ready, co-stop, độ trễ disk) — số ở ô Nghẽn tài nguyên.`, [], 'Kết luận capacity');
+    box.querySelector('.verdict-aside').insertAdjacentHTML('beforeend', '<p class="verdict-evidence"><a class="btn btn-ghost btn-sm" href="#/capacity/contention">Xem nghẽn tài nguyên<i data-lucide="arrow-right"></i></a></p>');
   });
 }
 

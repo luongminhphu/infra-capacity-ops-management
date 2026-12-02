@@ -280,6 +280,7 @@ def test_pending_when_no_agent_is_matched(env):
     gap = "Chờ ghép agent ↔ VM (lần dựng sổ CI kế tiếp)."
     ss = _line(res, "sophos_server")
     assert gap in ss["gaps"] and ss["confidence"] == "low"
+    assert ss["demandMax"] is not None and ss["demandMax"] > ss["demand"]     # still a range, not the double-counted maximum
     assert gap in _line(res, "win_client")["gaps"]
     assert _line(res, "sql")["demand"] is None
 

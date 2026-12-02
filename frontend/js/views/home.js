@@ -159,8 +159,7 @@ function homeVerdict(d) {
     const most = Object.entries(by).sort((a, b) => b[1] - a[1])[0];
     return `${top.length} ${what[lv]}${most && Object.keys(by).length > 1 ? `, nhiều nhất ở ${most[0]}` : most ? ` ở ${most[0]}` : ''}`;
   };
-  const total = Object.values(d.sources || {}).reduce((n, x) => n + x.count, 0) || open.length;   // = the sum of the domain chips
-  const backlog = !old.length ? '' : `Đang mở: ${fmtInt(total)} việc (${fmtInt(fresh.length)} mới trong 24 giờ, ${fmtInt(old.length)} tồn đọng từ trước: ${sentence(old, worstOf(old))}).`;
+  const backlog = !old.length ? '' : `Đang mở: ${fmtInt(open.length)} việc (${fmtInt(fresh.length)} mới trong 24 giờ, ${fmtInt(old.length)} tồn đọng từ trước: ${sentence(old, worstOf(old))}).`;
   if (!fresh.length) return { tone: HOME_LEVEL_TONE[worst], label: HOME_LEVEL_TEXT[worst], text: 'Không có việc mới trong 24 giờ qua.', backlog };
   const lv = worstOf(fresh);
   return { tone: HOME_LEVEL_TONE[lv], label: HOME_LEVEL_TEXT[lv],
@@ -170,7 +169,7 @@ function homeVerdict(d) {
 /* Domain filter as one compact strip: only the modules with open work, grouped by menu entry (the group count is the
    sidebar badge), and the quiet ones folded into one "N miền không có việc" line. Replaces the 17-tile wall above the inbox. */
 function homeDomainStrip(d) {
-  const per = homeCounts(d.items).per, entryOf = {}, groups = new Map(), safe = [], gsum = {};
+  const per = homeCounts(d.items).per, entryOf = {}, groups = new Map(), safe = [];
   d.items.filter(i => !i.ack).forEach(i => { if (!entryOf[i.source]) entryOf[i.source] = homeEntryOf(i); });
   const chip = (key, s) => `<button class="hm-chip${homeState.source === key ? ' active' : ''}" type="button" data-home-source="${esc(key)}" aria-pressed="${homeState.source === key}"${s.count ? ` title="${esc(fmtInt(s.count))} việc đang mở"` : ''}>
       <span class="hm-lv lv-${esc(s.worst ? HOME_LEVEL_TONE[s.worst] : 'ok')}" aria-hidden="true"></span>${esc(s.label)}${s.count ? ` <b>${esc(fmtInt(s.count))}</b>` : ''}
@@ -179,14 +178,14 @@ function homeDomainStrip(d) {
     if (!s.count) { safe.push(chip(key, s)); return; }
     const e = entryOf[key] || '';
     if (!groups.has(e)) groups.set(e, []);
-    groups.get(e).push(chip(key, s)); gsum[e] = (gsum[e] || 0) + s.count;
+    groups.get(e).push(chip(key, s));
   });
   const label = (e) => { const r = Object.values(PAGE_ROUTE).find(x => x.entry && x.entry.key === e); return r ? r.entry.label : 'Khác'; };
   const blocks = [...groups].map(([e, chips]) => {
     const lv = per[e] && per[e].crit ? 'crit' : per[e] && per[e].hot ? 'bad' : 'warn';
     const open = chips.some(c => c.includes(' active"'));
     return `<details class="hm-grp"${open ? ' open' : ''}><summary class="hm-grp-h"><span class="hm-lv lv-${lv}" aria-hidden="true"></span>${esc(label(e))}${
-      gsum[e] ? ` <b>${esc(fmtInt(gsum[e]))}</b><span class="sr-only"> việc đang mở</span>` : ''}</summary>
+      per[e] ? ` <b>${esc(fmtInt(per[e].n))}</b><span class="sr-only"> việc đang mở</span>` : ''}</summary>
       <div class="hm-chips">${chips.join('')}</div></details>`;
   }).join('');
   const quiet = safe.length ? `<details class="hm-safe"><summary>${esc(fmtInt(safe.length))} miền không có việc</summary><div class="hm-chips">${safe.join('')}</div></details>` : '';

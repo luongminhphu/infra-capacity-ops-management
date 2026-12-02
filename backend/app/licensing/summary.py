@@ -110,11 +110,14 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
     ep_matches = ep_service.matches(db, keys)
     vm_of = {eid: m["vm"] for (_src, eid), m in ep_matches.items() if eid in alive_ids and m.get("vm")}
     all_pending, pending_agents = ep_service.match_pending(ep_matches, alive_ids)
-    pending = bool(keys) and (not alive or all_pending)     # nothing to match yet → coverage would read 0 % for a wrong reason
+    not_synced = bool(keys) and not alive and not stale
+    # nothing matched yet (or nothing read yet) → coverage would read 0 % for a wrong reason; every agent stale is a real 0 %
+    pending = not_synced or (bool(alive) and all_pending)
     matched = {(v["vcenterKey"], v["name"]) for v in vm_of.values()}
     srv_vms = [v for v in classified if v.get("isPoweredOn") and v["os"]["category"] in SERVER_CATEGORIES]
-    missing = [] if pending else [{"vm": v["vm"], "vcenterKey": v.get("vcenterKey"), "ip": v.get("ipAddress"), "category": v["os"]["category"]}
-                                   for v in srv_vms if (v.get("vcenterKey") or "", v["vm"]) not in matched]
+    unmatched_vms = [{"vm": v["vm"], "vcenterKey": v.get("vcenterKey"), "ip": v.get("ipAddress"), "category": v["os"]["category"]}
+                     for v in srv_vms if (v.get("vcenterKey") or "", v["vm"]) not in matched]
+    missing = [] if pending else unmatched_vms          # not listed while pending; the licence range below still uses the real list
     protected = None if pending else len(srv_vms) - len(missing)
     unmatched_srv = [e for e in alive if e.type == "server" and e.endpoint_id not in vm_of]
     endpoint = {"configured": bool(keys), "alive": len(alive), "stale": stale,
@@ -122,7 +125,7 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
                 "serverVms": len(srv_vms), "protected": protected, "missing": missing,
                 "coveragePct": round(protected * 100 / len(srv_vms), 1) if srv_vms and not pending else None,
                 "unmatchedServers": len(unmatched_srv), "pending": pending, "pendingAgents": pending_agents,
-                "notSynced": bool(keys) and not alive and not stale}
+                "notSynced": not_synced}
 
     # ---- software (joined to live endpoints in SQL: rows of removed / stale agents are orphans) ----
     live_sw = db.query(EpSoftware).join(EpEndpoint, and_(EpEndpoint.source_key == EpSoftware.source_key,
@@ -159,7 +162,7 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
     extra = sum(1 for e in alive if e.type == "server" and e.endpoint_id in vm_of
                 and (vm_of[e.endpoint_id]["vcenterKey"], vm_of[e.endpoint_id]["name"]) not in srv_keys)
     unm = len(unmatched_srv)
-    ss_min = len(srv_vms) + extra + max(0, unm - len(missing))
+    ss_min = len(srv_vms) + extra + max(0, unm - len(unmatched_vms))
     ss_max = len(srv_vms) + extra + unm
 
     def line(product, label, unit, demand, basis, confidence, gaps, demand_max=None, ent_products=(), given=None):
