@@ -210,7 +210,7 @@ function solBindDetail() {
   };
   const save = () => apiRequest(`/solution/quotes/${q.id}`, { method: 'PUT', body: JSON.stringify(solCollect()) });
   const act = async (btn, fn, done) => {
-    if (!valid()) return;
+    if (!valid() || !uiDatesValid($('#solMount'))) return;
     btn.disabled = true;
     try { solState.open = await fn(); solState.dirty = false; renderSolQuotesView(); solStatus(done); }
     catch (err) { solStatus(err.message, 'error'); btn.disabled = false; }

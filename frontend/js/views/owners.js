@@ -1007,6 +1007,7 @@ function rvBind() {
 const rvErr = (msg, title) => uiError(msg, null, ' ', title);   // ' ' = no "reload page" button: the form stays usable
 
 async function rvCreateBatch(btn) {
+  if (!uiDatesValid($('#rvbDue').closest('.field').parentElement)) return;
   const ids = [...rvState.pick], due = $('#rvbDue').value, box = $('#rvbErr');
   box.innerHTML = '';
   if (!ids.length) { box.innerHTML = rvErr('Chọn ít nhất một hệ thống cho đợt.', 'Chưa chọn hệ thống'); return; }

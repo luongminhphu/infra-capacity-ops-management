@@ -234,6 +234,7 @@ async function qtOpenForm(r) {
   uiPanelDialog(r ? `Sửa gói ${esc(r.code)}` : 'Tạo gói báo giá', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="qtSave">${r ? 'Lưu' : 'Tạo'}</button>`);
   spOnce('#qtSave', async () => {
+    if (!uiDatesValid($('#qtForm'))) return;
     const fd = Object.fromEntries(new FormData($('#qtForm')).entries());
     try {
       const d = await apiRequest(r ? qtUrl(r.code) : '/spend/quotes', { method: r ? 'PUT' : 'POST', body: JSON.stringify(fd) });
@@ -632,6 +633,7 @@ async function qtOpenLines(qid, q) {
   };
   qtLinesLive();
   spOnce('#qlSave', async () => {
+    if (!uiDatesValid($('#qlForm'))) return;
     const payload = { ...Object.fromEntries(new FormData($('#qlForm')).entries()), rowVersion: q.rowVersion };
     payload.lines = $$('#qlBody [data-line]').map(tr => ({
       lineType: tr.querySelector('.ql-type').value, description: tr.querySelector('.ql-desc').value, model: tr.querySelector('.ql-model').value,
@@ -732,6 +734,7 @@ function qtOpenToCapex(d) {
   uiPanelDialog('Tạo dự án Capex từ báo giá được chọn', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="qcSave">Tạo Capex</button>`);
   spOnce('#qcSave', async () => {
+    if (!uiDatesValid($('#qcForm'))) return;
     const fd = Object.fromEntries(new FormData($('#qcForm')).entries());
     if (!fd.categoryId) { spMsg('Chọn loại chi phí.'); return; }
     if (!fd.startDate) delete fd.startDate;

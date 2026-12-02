@@ -112,6 +112,7 @@ function payBind(code) {
     if (t('#payNew')) { payState.editing = 'new'; return payRender(code); }
     if (t('#payCancel')) { payState.editing = null; return payRender(code); }
     if ((b = t('#paySave'))) {
+      if (!uiDatesValid(mount)) return;
       const body = { title: $('#payTitle').value, percent: $('#payPct').value === '' ? null : Number($('#payPct').value),
         amount: $('#payAmount').value === '' ? null : Number($('#payAmount').value), dueDate: $('#payDue').value || null,
         condition: $('#payCond').value, note: $('#payNote').value };
@@ -129,6 +130,7 @@ function payBind(code) {
     if ((b = t('[data-pay-unpay]')) && await uiConfirm('Huỷ ghi nhận thanh toán của đợt này?')) return run(() => apiRequest(`${base}/${encodeURIComponent(b.dataset.payUnpay)}/unpay`, { method: 'POST' }));
     if ((b = t('[data-pay-paid]'))) { payState.editing = `paid:${b.dataset.payPaid}`; payState.open.add(Number(b.dataset.payPaid)); return payRender(code); }
     if ((b = t('[data-pay-paid-save]'))) {
+      if (!uiDatesValid(mount)) return;
       return run(async () => {
         await apiRequest(`${base}/${encodeURIComponent(b.dataset.payPaidSave)}/paid`, { method: 'POST', body: JSON.stringify({
           paidAt: $('#payPaidAt').value, paidAmount: $('#payPaidAmount').value === '' ? null : Number($('#payPaidAmount').value), paymentRef: $('#payRef').value }) });

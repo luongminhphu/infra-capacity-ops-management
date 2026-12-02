@@ -280,6 +280,7 @@ async function cpxOpenForm(p) {
     } catch (err) { spMsg(err.message); }
   });
   spOnce('#cpxSave', async () => {
+    if (!uiDatesValid($('#cpxForm'))) return;
     try {
       const saved = await apiRequest(p ? `/spend/capex/${encodeURIComponent(p.code)}` : '/spend/capex',
         { method: p ? 'PUT' : 'POST', body: JSON.stringify(cpxCollect(p)) });

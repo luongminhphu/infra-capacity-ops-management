@@ -310,6 +310,7 @@ function bpOpenLine(id) {
     <span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="bpSave">Lưu</button>`);
   spOnce('#bpSave', async () => {
+    if (!uiDatesValid($('#spDialogBody'))) return;
     try {
       const r = await apiRequest(`/spend/plans/${p.id}/lines/${l.id}`, { method: 'PUT', body: JSON.stringify(bpFormData(isNew)) });
       bpState.plan = r; $('#spDialog').close(); bpRender(); bpMsg('Đã lưu dòng.', true);
@@ -335,6 +336,7 @@ function bpOpenNew() {
   uiPanelDialog('Thêm đề xuất mới', bpLineForm(null), `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="bpSave">Thêm</button>`);
   spOnce('#bpSave', async () => {
+    if (!uiDatesValid($('#spDialogBody'))) return;
     try {
       bpState.plan = await apiRequest(`/spend/plans/${bpState.plan.id}/lines`, { method: 'POST', body: JSON.stringify(bpFormData(true)) });
       $('#spDialog').close(); bpRender(); bpMsg('Đã thêm đề xuất.', true);

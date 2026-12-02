@@ -448,6 +448,7 @@ async function spOpenForm(it) {
   $('#spAssetAdd').onclick = () => { $('#spAssets').insertAdjacentHTML('beforeend', spAssetRow()); refreshIcons(); };
   $('#spAssets').onclick = (e) => { const b = e.target.closest('[data-sp-asset-del]'); if (b) b.parentElement.remove(); };
   spOnce('#spSave', async () => {
+    if (!uiDatesValid(form)) return;
     const fd = new FormData(form), p = {};
     for (const [k, val] of fd.entries()) p[k] = typeof val === 'string' ? val.trim() : val;
     ['amountNet', 'amountGross', 'vatPct', 'fiscalYear', 'categoryId', 'costCenterId'].forEach(k => {
@@ -490,6 +491,7 @@ function spOpenRenew(it) {
   uiPanelDialog(`Gia hạn ${esc(it.code)}`, body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="spRenewSave">Gia hạn</button>`);
   spOnce('#spRenewSave', async () => {
+    if (!uiDatesValid($('#spRenewForm'))) return;
     const p = Object.fromEntries(new FormData($('#spRenewForm')).entries());
     ['amountNet', 'vatPct'].forEach(k => { if (p[k] === '') delete p[k]; else p[k] = Number(p[k]); });
     Object.keys(p).forEach(k => { if (p[k] === '') delete p[k]; });

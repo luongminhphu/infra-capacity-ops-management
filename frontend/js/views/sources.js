@@ -336,6 +336,7 @@ function bindSourcesPanel() {
   });
   $('#srcForm').addEventListener('submit', async e => {
     e.preventDefault();
+    if (!uiDatesValid($('#srcForm'))) return;
     const btn = $('#btnSrcSave');
     btn.disabled = true;
     try {

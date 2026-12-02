@@ -68,8 +68,6 @@
 .data-table th{position:sticky;top:0;background:var(--bg-surface-2);text-transform:uppercase;letter-spacing:.06em;font-size:var(--fs-caption);line-height:var(--lh-micro);cursor:pointer;user-select:none;z-index:2;font-variant-numeric:normal;}
 .data-table th:hover{color:var(--text-primary);}
 /* Sortable header: a real button (Enter / Space, focus ring); aria-sort sits on the th. */
-.th-sort{all:unset;box-sizing:border-box;cursor:pointer;display:inline;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;}
-.th-sort:focus-visible{outline:2px solid var(--field-border-focus);outline-offset:2px;border-radius:var(--radius-xs);}
 .data-table td.num,.data-table th.num{font-variant-numeric:tabular-nums;}
 .data-table th.sorted::after{content:" ▾";font-size:9px;}
 .data-table th.sorted-asc::after{content:" ▴";font-size:9px;}
@@ -162,7 +160,8 @@
 .date-cal button{border:0;background:transparent;color:inherit;cursor:pointer;border-radius:var(--radius-sm);font:inherit;}
 .date-cal-h button{width:32px;height:32px;font-size:18px;line-height:1;}
 .date-cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;font-size:var(--fs-caption);}
-.date-cal-g>span{padding:4px 0;color:var(--text-secondary);font-weight:var(--fw-medium);}
+.date-cal-g [role=row]{display:contents;}
+.date-cal-g [role=columnheader]{padding:4px 0;color:var(--text-secondary);font-weight:var(--fw-medium);}
 .date-cal-g button{height:32px;font-variant-numeric:tabular-nums;}
 .date-cal button:hover:not(:disabled){background:var(--bg-surface-2);}
 .date-cal button:focus-visible{outline:2px solid var(--field-border-focus);outline-offset:-2px;}

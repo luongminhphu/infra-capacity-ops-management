@@ -47,5 +47,7 @@ for th in themes:
     row(th, "--chart-s1 on --bg-surface (graphic)", "--chart-s1", "--bg-surface", 3)
     row(th, "--chart-s2 on --bg-surface (graphic)", "--chart-s2", "--bg-surface", 3)
     row(th, "--chart-s3 on --bg-surface (graphic)", "--chart-s3", "--bg-surface", 3)
+    for g in ["--bg-surface", "--bg-surface-2"]:
+        row(th, f"--accent on {g}", "--accent", g, 4.5)
     row(th, "--danger-fg on --bg-surface", "--danger-fg", "--bg-surface", 4.5)
 print("FAIL:", bad); sys.exit(1 if bad else 0)

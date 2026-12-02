@@ -172,6 +172,7 @@ function orvBulkBar() {
 async function orvSave(ids, prefix) {
   const dec = $(`#${prefix}Dec`).value;
   if (!dec) { uiSetStatus('#orvMsg', 'Chọn quyết định trước.', 'error'); return; }
+  if (!uiDatesValid(document.getElementById(`${prefix}Date`)?.closest('.field')?.parentElement)) return;
   try {
     await apiRequest(`/owner/reviews/${encodeURIComponent(orvState.cid)}/items`, { method: 'PUT', body: JSON.stringify({ itemIds: ids, ...orvPayload(prefix, dec) }) });
     orvState.data = await apiRequest(`/owner/reviews/${encodeURIComponent(orvState.cid)}`);

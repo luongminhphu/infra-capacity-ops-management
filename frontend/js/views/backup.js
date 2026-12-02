@@ -743,7 +743,6 @@ function bindBackupBody() {
       return;
     }
     const k = t.dataset.bkFilter;
-    if (t.id === 'bkOffStart') return;
     if (k === 'covVc') { st.covFilter.vc = t.value; st.covFilter.cl = 'all'; renderBackupBody(); return; }
     if (k === 'covCl') { st.covFilter.cl = t.value; renderBackupBody(); return; }
     if (k === 'clientStatus') { st.clientFilter.status = e.target.value; renderBackupBody(); }

@@ -236,7 +236,7 @@ kiểm: skill `web-layout`.
 
   ΔE Lab tối thiểu giữa s1–s3 khi mô phỏng mù màu: sáng 28 (s1–s2 31,6 deutan), tối 15 (s1–s2 15,1 deutan). Xám s4 sát hồng s3 dưới
   deutan (13 / 17): s4 chỉ là “Khác”, luôn đi kèm nhãn / kiểu nét, không dựa vào màu. Phân biệt series đường vẫn có nét + điểm (`icoSeriesStyle`).
-  `--chart-deep` = `--chart-seq-5` (cột tổng). `--accent` = s2.
+  `--chart-deep` = `--chart-seq-5` (cột tổng). `--accent` dùng làm màu chữ / viền nên phải ≥ 4,5 : 1: sáng = s2 (`#6020DF`, 7,58), tối tách khỏi s2 và dùng `#9A7BF0` (5,35 trên surface, 4,82 trên surface-2; `.vibe/ref/contrast.py` có cặp accent). A2: s1 / s2 gần nhau với một số người mù màu — biểu đồ nhiều series không phân biệt chỉ bằng màu: luôn giữ chú giải, nét / điểm khác kiểu và “Xem bảng”.
   PDF dùng series HSC (`COLORS["series1…3"]`). Nhiều hơn 3 series → small multiples, hoặc chỉ tô 3 series nhấn
   và để các series còn lại xám (`chartSeriesColor(i)`), nét mảnh hơn. `s5–s8` đã bỏ (FE-06). Phần của một tổng
   (cột chồng 100 %): tối đa 3 sắc + các bậc xám (`chartAlpha(other, a)`). Tô màu trong suốt bằng `chartAlpha`, không nối chuỗi hex.

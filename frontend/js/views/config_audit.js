@@ -98,6 +98,7 @@ function cfgException(code) {
   uiPanelDialog('Chấp nhận lệch có hạn', body, '<button class="btn btn-primary btn-sm" type="button" data-cfg-save-exc>Lưu ngoại lệ</button>');
   $('#spDialogBody').onclick = async (e) => {
     if (!e.target.closest('[data-cfg-save-exc]')) return;
+    if (!uiDatesValid($('#spDialogBody'))) return;
     const scope = $('#cfgExcScope').value;
     try {
       cfgState.data = await apiRequest('/baseline/exceptions', { method: 'POST', body: JSON.stringify({

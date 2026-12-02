@@ -239,6 +239,7 @@ function dcDecisionForm({ title, subtitle, base, current, defaultUntil, onDone }
   };
   $('#dcdDecision').onchange = sync; sync();
   $('#dcdSave').onclick = async () => {
+    if (!uiDatesValid($('#spDialogBody'))) return;
     const pick = $('#dcdDecision').value;
     const exit = pick === 'dispose' || pick === 'transfer';
     if (exit && !(await uiConfirm(`${pick === 'transfer' ? 'Luân chuyển cho HN' : 'Thanh lý'} ${base.ids ? `${fmtInt(base.ids.length)} thiết bị` : 'các thiết bị của dòng này'}? Thiết bị rời cảnh báo và kế hoạch.`))) return;
@@ -280,6 +281,7 @@ function dcForm(a) {
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
    <button class="btn btn-primary btn-sm" type="button" id="dcfSave">${a ? 'Lưu' : 'Thêm'}</button>`);
   $('#dcfSave').onclick = async () => {
+    if (!uiDatesValid($('#spDialogBody'))) return;
     const g = (id) => $(id).value.trim();
     const body = { category: g('#dcfCat'), deviceId: g('#dcfId'), business: g('#dcfBiz'), env: g('#dcfEnv'), bizType: g('#dcfType'),
       brand: g('#dcfBrand'), model: g('#dcfModel'), serial: g('#dcfSn'), assetTag: g('#dcfTag'), acquiredOn: g('#dcfDate') || null,

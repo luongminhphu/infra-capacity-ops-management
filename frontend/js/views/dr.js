@@ -174,8 +174,7 @@ function drBind(mount) {
     try {
       if (dl) return uiDownload(`${API_BASE}/dr/report.${dl.dataset.drDl}`, { method: 'GET' }, `ICO_Khoi_phuc_DR.${dl.dataset.drDl}`);
       if (e.target.closest('[data-dr-add]')) {
-        const on = $('#drOn-txt');
-        if (!$('#drOn').value) { on.focus(); on.reportValidity(); return null; }   // empty or not a real day: say why, send nothing
+        if (!uiDatesValid($('#drOn').closest('.field').parentElement)) return null;   // empty or not a real day: say why, send nothing
         return redraw(await apiRequest('/dr/drills', { method: 'POST', body: JSON.stringify({
           systemId: Number($('#drSys').value), on: $('#drOn').value, vm: $('#drVm').value, performedBy: $('#drWho').value, backupRef: $('#drRef').value,
           rtoMinutes: $('#drRto').value.trim(), result: $('#drRes').value, evidence: $('#drEv').value }) }));
