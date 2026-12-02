@@ -139,8 +139,11 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
         row, used, total_logic, dedup = info[pool_key]
         if used is None:
             return None
-        high = min(logic, used)
-        return (min(logic * used / total_logic, high) if dedup and total_logic else high), high     # low <= high even when the catalog holds less than the pool uses
+        if not dedup or not total_logic:
+            return min(logic, used), min(logic, used)
+        low = min(logic * used / total_logic, used)                       # its share of the pool at the pool's average dedup
+        # high: the policy's own footprint when deduplicated on its own, at the NAS ratio typed (1:1 = no dedup at all)
+        return low, max(low, min(logic / max(nas_ratio, 1.0), used))
 
     out_pools, sums = [], defaultdict(float)
     horizons = [(f"{d} ngày", d) for d in HORIZONS] + [("Hết retention", None)]
@@ -196,6 +199,7 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
             sums["low"] += low
             sums["high"] += high
             sums["logic"] += sel
+            sums["used"] += used
             sums["poolsTotal"] += tot or 0
             if pct_y is not None:                                 # NAS 12-month growth = moved logic x pct
                 sums["growthLogic"] += sel * pct_y
@@ -246,7 +250,9 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
     cov = sum(num.values()) / sum(den.values()) * 100 if sum(den.values()) else None
     return {
         "policies": policies, "pools": out_pools,
-        "total": _ba(sums["logic"], sums["low"], sums["high"]) if chosen else None,
+        "total": {**_ba(sums["logic"], sums["low"], sums["high"]), "poolUsedTB": _r(sums["used"]),
+                  "usedReductionPctLow": _r(sums["low"] / sums["used"] * 100, 1) if sums["used"] else None,
+                  "usedReductionPctHigh": _r(sums["high"] / sums["used"] * 100, 1) if sums["used"] else None} if chosen else None,
         "released": [{"label": lbl, "logicTB": _r(v[0]), "physicalLowTB": _r(v[1]), "physicalHighTB": _r(v[2])} for lbl, v in total_rel.items()] if chosen else [],
         "neverLogicTB": _r(sums["never"]), "nas": nas if chosen else None,
         "inputs": {"policies": [p["key"] for p in policies if p["selected"]], "pools": sorted(f"{k}|{n}" for k, n in pools_selected) if pools_selected else [],

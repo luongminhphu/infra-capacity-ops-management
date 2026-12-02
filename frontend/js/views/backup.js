@@ -571,12 +571,12 @@ function bkOffHtml() {
   const t = d.total, wide = t.reductionPctLow !== t.reductionPctHigh;
   // Verdict first: what the NAS must hold, whether it does, and how much the main store drops — then the inputs and the tables.
   const verdict = `<div class="insight-box"><p><strong>NAS cần ${bkTb(n.needTB)}</strong> (gồm tăng trưởng 12 tháng) với tỷ lệ NAS ${bkNum(n.ratio, 1)}:1. ${fit}</p>
-    <p><strong>Kho backup chính giảm ${bkPctRange(t.reductionPctLow, t.reductionPctHigh)}</strong>: ${bkTb(t.beforeTB)} trước dedup, còn ${bkRange(t.afterLowTB, t.afterHighTB)} sau khi các bản của policy hết hạn.
-      ${wide ? 'Khoảng rộng vì cận dưới tính theo tỷ lệ dedup trung bình của pool, cận trên khi policy không dedup được.' : ''}</p></div>`;
+    <p><strong>Kho backup chính giảm ${bkRange(t.afterLowTB, t.afterHighTB)}</strong>${t.poolUsedTB ? ` (${bkPctRange(t.usedReductionPctLow, t.usedReductionPctHigh)} dung lượng đang dùng)` : ''} sau khi các bản của policy hết hạn — policy có ${bkTb(t.beforeTB)} trước dedup.
+      ${wide ? 'Cận dưới: phần của policy theo tỷ lệ dedup trung bình của pool; cận trên: dung lượng của policy khi dedup riêng theo tỷ lệ dedup NAS đã nhập.' : ''}</p></div>`;
   const empty = chosen.some(p => p.noCatalog) ? uiNote('Có policy chọn chưa có bản backup nào trong catalog nên không tính được dung lượng của policy đó.') : '';
   return head + tool + cat + empty + warn + verdict + `
     <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Giả định đầu vào</th><th>Giá trị</th></tr></thead><tbody>${inputs}</tbody></table></div>
-    <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Policy chọn</th><th class="num">Trước dedup</th><th class="num">Sau dedup (ước tính)</th><th class="num">Giảm</th><th class="num">Tỷ lệ dedup</th></tr></thead><tbody>${pols}</tbody></table></div>
+    <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Policy chọn</th><th class="num">Trước dedup</th><th class="num">Sau dedup (ước tính)</th><th class="num">Tiết kiệm nhờ dedup</th><th class="num">Tỷ lệ dedup</th></tr></thead><tbody>${pols}</tbody></table></div>
     <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Disk pool</th><th class="num">Đang dùng</th><th class="num">Chuyển ra NAS</th><th class="num">Sau khi chuyển</th><th class="num">TB/ngày</th><th class="num">Ngày tới HWM · đầy 100%</th></tr></thead><tbody>${pools || uiEmptyRow(6, 'Các policy chọn không có backup nào trên disk pool đã chọn.')}</tbody></table></div>
     <p class="panel-sub">Chỉ backup mới ghi sang NAS từ ngày bắt đầu; dung lượng cũ chỉ trả lại khi bản backup hết hạn (bản sao không có ngày hết hạn không bao giờ được trả). “Sau khi chuyển” là mức sau khi mọi bản của policy đã hết hạn.</p>
     <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Dung lượng trả lại kho chính theo thời gian</th><th class="num">Trước dedup</th><th class="num">Sau dedup</th></tr></thead><tbody>${rel}
