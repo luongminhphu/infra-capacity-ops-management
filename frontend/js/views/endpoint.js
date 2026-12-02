@@ -71,20 +71,22 @@ async function renderEndpointView() {
     <ul class="home-list">${d.pinsOrphan.map(o => `<li class="home-item"><div class="home-item-main"><p class="home-item-title">${esc(o.endpointId)} → ${esc(o.vm)}
       <button class="btn btn-ghost btn-sm" type="button" data-ep-unpin="${esc(o.sourceKey)}|${esc(o.endpointId)}">Bỏ ghép tay</button></p>
       <p class="home-item-detail">${esc(o.reason || '')}${o.createdBy ? ` · bởi ${esc(o.createdBy)}` : ''}</p></div></li>`).join('')}</ul></section>` : '';
-  const diag = epDiagnosticNotes(d).map(t => uiNote(t, 'warn')).join('');
+  const notes = [d.note, ...epDiagnosticNotes(d)].filter(Boolean), noCover = k.coveragePct == null, noServers = !k.vmsServers;
   const act = k.alertsActive, sick = k.unhealthy + k.tamperOff;
   const parts = [[act, `${uiNumber(act)} cảnh báo VƯỢT NGƯỠNG chưa xử lý`], [sick, `${uiNumber(k.unhealthy)} agent không khoẻ, ${uiNumber(k.tamperOff)} tắt tamper`],
     [k.vmsMissing, `${uiNumber(k.vmsMissing)} VM thiếu agent`], [unmatched, `${uiNumber(unmatched)} agent cần ghép tay`]].filter(p => p[0]);
-  const verdict = uiVerdict(act ? 'crit' : sick || k.vmsMissing ? 'bad' : unmatched || k.stale ? 'warn' : 'ok', 'Sophos Central',
-    parts.length ? `${parts.map(p => p[1]).join('; ')}.` : 'Mọi VM máy chủ có agent khoẻ, không có cảnh báo cần xử lý.');
+  const level = act ? 'crit' : sick || k.vmsMissing ? 'bad' : unmatched || k.stale || noCover ? 'warn' : 'ok';
+  const text = parts.length ? `${parts.map(p => p[1]).join('; ')}.` : noServers ? 'Không có cảnh báo cần xử lý, agent đều khoẻ.' : 'Mọi VM máy chủ có agent khoẻ, không có cảnh báo cần xử lý.';
+  const verdict = uiVerdict(level, 'Sophos Central', noCover ? `Chưa tính được độ phủ: ${notes.length ? 'xem lý do bên dưới' : 'chưa có kết quả đối soát'}. ${text}` : text,
+    notes, 'Kết luận bảo vệ endpoint');
   const kpiBtn = (key, text) => `<button type="button" class="link-btn" data-ep-kpi="${key}">${esc(text)}</button>`;
-  mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${d.note ? uiNote(d.note, 'warn') : ''}${diag}${errs ? `<div class="insight-box"><ul class="hw-src-issues">${errs}</ul></div>` : ''}
+  mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${errs ? `<div class="insight-box"><ul class="hw-src-issues">${errs}</ul></div>` : ''}
     <div class="panel-toolbar infra-toolbar ep-bar">
       <button class="btn btn-secondary btn-sm" type="button" data-ep-dl="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button>
       <button class="btn btn-ghost btn-sm" type="button" data-ep-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></div>
     ${verdict}
     ${uiKpiStrip([
-      { label: 'Độ phủ VM máy chủ', value: k.coveragePct == null ? '—' : `${uiNumber(k.coveragePct)} %`, subHtml: kpiBtn('missing', `${uiNumber(k.vmsProtected)} / ${uiNumber(k.vmsServers)} VM có agent`),
+      { label: 'Độ phủ VM máy chủ', value: k.coveragePct == null ? '—' : `${uiNumber(k.coveragePct)} %`, subHtml: k.coveragePct == null ? (d.note ? 'chưa tính được — chờ ghép agent ↔ VM' : 'chưa có VM máy chủ') : kpiBtn('missing', `${uiNumber(k.vmsProtected)} / ${uiNumber(k.vmsServers)} VM có agent`),
         tip: 'Tỷ lệ VM máy chủ đang chạy (không phải appliance) khớp một agent Sophos. VM thiếu agent do quy tắc P01 tìm ra.',
         status: k.vmsMissing ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined },
       { label: 'Agent', value: uiNumber(k.endpoints), subHtml: kpiBtn('stale', `${uiNumber(k.stale)} mất liên lạc > 7 ngày`) },
@@ -105,7 +107,7 @@ async function renderEndpointView() {
       <p class="panel-sub">VM Windows / Linux đang chạy quá 7 ngày, không phải appliance, không khớp agent Sophos nào (quy tắc P01).</p></div></div>
       <ul class="home-list">${d.missing.map(m => `<li class="home-item"><div class="home-item-main"><p class="home-item-title">${uiLevelPill(m.level)}
         <span class="mono">${esc(m.code)}</span> ${m.vm ? xcCiLink(m.vm) : esc(m.title)}</p></div></li>`).join('')}</ul></section>`
-      : `<div id="epMissing">${uiNote(`Mọi VM máy chủ đang chạy đều có agent (${uiNumber(k.vmsProtected)} / ${uiNumber(k.vmsServers)} VM).`)}</div>`}
+      : `<div id="epMissing">${uiNote(noServers ? 'Chưa có VM máy chủ nào ghép được agent — độ phủ chưa tính được.' : `Mọi VM máy chủ đang chạy đều có agent (${uiNumber(k.vmsProtected)} / ${uiNumber(k.vmsServers)} VM).`)}</div>`}
     <section class="panel" id="epTable"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Agent Sophos</div></div></div>
       <div class="panel-toolbar infra-toolbar dc-filters"><input type="search" id="epQ" placeholder="Tìm máy, VM, IP…" value="${esc(epState.q)}" aria-label="Tìm agent">
         <select id="epH" aria-label="Sức khoẻ">${EP_HEALTH_FILTERS.map(([v, t]) => `<option value="${v}"${v === epState.h ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>

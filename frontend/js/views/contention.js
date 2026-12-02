@@ -16,7 +16,7 @@ async function renderContentionView() {
   if (p.has('q')) ctnState.q = p.get('q');
   mount.innerHTML = uiLoading();
   try {
-    ctnState.data = await apiRequest('/contention');
+    ctnState.data = await apiShared('/contention', 60000);
     ctRender(mount);
   } catch (err) { mount.innerHTML = uiError(err.message); }
 }
@@ -30,7 +30,7 @@ function ctMatch(r) {
 function ctVerdict(d) {
   const s = d.summary, t = d.thresholds;
   if (!s.vms && !s.hosts) return uiNote('Chưa có số đo nghẽn (chỉ vCenter có số đo) — chờ lần đồng bộ vCenter tới.');
-  const lv = d.vms.concat(d.hosts, d.clusters).reduce((w, r) => uiWorst(w, r.level), 'ok');
+  const lv = s.level;
   const meta = `${fmtInt(s.vms)} VM · ${fmtInt(s.hosts)} host đã đo`;
   if (lv === 'ok') return uiVerdict('ok', meta, 'Không VM hay host nào đang nghẽn.', [], 'Kết luận nghẽn tài nguyên');
   const hotCl = d.clusters.filter(c => c.level !== 'ok').sort((a, b) => b.sharePct - a.sharePct);

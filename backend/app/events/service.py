@@ -116,7 +116,7 @@ def record_transitions(db: Session, current: Dict[str, Current], unknown: Iterab
                 row.level = level
                 inc = by_id.get(row.incident_id)
                 if inc is not None:
-                    inc.peak_level = worst(inc.peak_level, level)
+                    _raise_peak(inc, level, title)
     corr = _Correlator(db, now, incidents, by_id, [f["ciId"] for f in fresh]) if fresh else None
     for f in sorted(fresh, key=lambda f: corr.rank(f["ciId"])):
         src, key, level, ci_id, title = f["source"], f["key"], f["level"], f["ciId"], f["title"]
@@ -161,6 +161,13 @@ def _recent_opens(db: Session, keys: List[str], now: dt.datetime) -> Dict[str, i
     return out
 
 
+def _raise_peak(inc: OpsIncident, level: str, title: str) -> None:
+    """A worse event raises the incident's peak level and renames it (the incident is named after its worst event)."""
+    peak = worst(inc.peak_level, level)
+    if peak != inc.peak_level:
+        inc.title, inc.peak_level = title[:500], peak
+
+
 def _incident_for(db, incidents, by_id, src, key, ci_id, level, title, now, corr=None) -> OpsIncident:
     group = f"ci:{ci_id}" if ci_id is not None else f"ev:{src}:{key}"[:255]
     inc = incidents.get(group)
@@ -175,7 +182,7 @@ def _incident_for(db, incidents, by_id, src, key, ci_id, level, title, now, corr
         db.flush()
         incidents[group] = by_id[inc.id] = inc
     else:
-        inc.peak_level = worst(inc.peak_level, level)
+        _raise_peak(inc, level, title)
     return inc
 
 
@@ -249,7 +256,7 @@ class _Correlator:
         self.db.query(OpsEventOpen).filter(OpsEventOpen.incident_id == other.id).update({"incident_id": target.id},
                                                                                          synchronize_session="evaluate")
         target.event_count += other.event_count
-        target.peak_level = worst(target.peak_level, other.peak_level)
+        _raise_peak(target, other.peak_level, other.title)
         target.flapping = bool(target.flapping or other.flapping)
         if other.acked_at and not target.acked_at:
             target.acked_at, target.acked_by = other.acked_at, other.acked_by

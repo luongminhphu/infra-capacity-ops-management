@@ -39,7 +39,8 @@ def render_html(d: Dict[str, Any], username: str) -> str:
         {"label": "Máy chủ vật lý", "value": _vn(phys["total"]), "sub": f"{_vn(phys['bareMetal'])} chạy trực tiếp", "cls": "na"},
         {"label": "Host ảo hoá", "value": _vn(hosts), "sub": "ESXi · Proxmox · Nutanix", "cls": "na"},
         {"label": "VM", "value": _vn(vt["total"]), "sub": f"{_vn(vt['poweredOn'])} bật", "cls": "na"},
-        {"label": "Độ phủ Sophos", "value": cov, "sub": f"{_vn(len(ep['missing']))} VM thiếu agent", "cls": "bad" if ep["missing"] else "ok"}])
+        {"label": "Độ phủ Sophos", "value": cov, "sub": ep["pendingLabel"] or ep["coverageSub"],
+         "cls": "na" if ep["pending"] else "bad" if ep["missing"] else "ok"}])
 
     hw_rows = [["Máy chủ vật lý", _vn(phys["total"]), f"{_vn(phys['virtualization'])} làm host ảo hoá, {_vn(phys['bareMetal'])} chạy trực tiếp"]]
     hw_rows += [[esc(f"Host {k}"), _vn(p["count"]), f"{_vn(p['sockets'])} socket · {_vn(p['cores'])} core"] for k, p in sorted(hw["hosts"].items())]
@@ -52,8 +53,13 @@ def render_html(d: Dict[str, Any], username: str) -> str:
 
     miss = ep["missing"][:MAX_MISSING]
     cut = len(ep["missing"]) - len(miss)
-    miss_html = _table(["VM", "vCenter", "HĐH"], [[name_ip_cell(m["vm"], m["ip"]), esc(m["vcenterKey"] or "—"), esc(CATEGORY_LABEL.get(m["category"], m["category"]))]
-                                                    for m in miss]) if miss else '<div class="small-note">Mọi VM máy chủ đang chạy đều có agent.</div>'
+    if ep["pending"]:
+        miss_html = f'<div class="small-note">Chưa đánh giá thiếu agent: {esc(ep["pendingLabel"])}.</div>'
+    elif miss:
+        miss_html = _table(["VM", "vCenter", "HĐH"], [[name_ip_cell(m["vm"], m["ip"]), esc(m["vcenterKey"] or "—"), esc(CATEGORY_LABEL.get(m["category"], m["category"]))]
+                                                      for m in miss])
+    else:
+        miss_html = '<div class="small-note">Mọi VM máy chủ đang chạy đều có agent.</div>'
     if cut > 0:
         miss_html += f'<div class="small-note">… còn {_vn(cut)} dòng.</div>'
     ep_html = (_table(["Loại", "Nền tảng", "Hoạt động", "Mất liên lạc"], [[esc(r["type"]), esc(r["platform"]), _vn(r["alive"]), _vn(r["stale"])]

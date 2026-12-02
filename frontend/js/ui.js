@@ -356,6 +356,16 @@ function uiDateTime(iso, style = 'full') {
 const spTimeSafe = (iso) => uiDateTime(iso);
 
 /* The 4 standard levels (+ info) as [pill tone, label] — same words on every page and report. */
+/* One request per path shared by callers asking within ttlMs; a failed request is dropped so the next caller retries. */
+const uiSharedReqs = new Map();
+function apiShared(path, ttlMs) {
+  const hit = uiSharedReqs.get(path);
+  if (hit && Date.now() - hit.at <= ttlMs) return hit.p;
+  const entry = { at: Date.now(), p: apiRequest(path) };
+  uiSharedReqs.set(path, entry);
+  entry.p.catch(() => { if (uiSharedReqs.get(path) === entry) uiSharedReqs.delete(path); });
+  return entry.p;
+}
 const UI_LEVELS = { crit: ['crit', 'VƯỢT NGƯỠNG'], bad: ['bad', 'CẢNH BÁO'], warn: ['warn', 'THEO DÕI'], ok: ['ok', 'AN TOÀN'], info: ['na', 'Thông tin'] };   // MASTER §3 words
 const uiLevelPill = (level) => uiPill(...(UI_LEVELS[level] || UI_LEVELS.info));
 

@@ -268,3 +268,30 @@ def test_entitlement_validation_and_allowed_metrics(admin):
         assert not db.query(LicenseEntitlement).filter_by(product="sophos_server").count()
     finally:
         db.close()
+
+
+def test_pending_when_no_agent_is_matched(env):
+    env.query(EpVmMatch).delete()
+    env.commit()
+    res = summary.build(env, True, TODAY, NOW)
+    e = res["endpoint"]
+    assert (e["alive"], e["pending"], e["pendingAgents"], e["pendingLabel"]) == (8, True, 8, "chờ ghép agent ↔ VM")
+    assert (e["coveragePct"], e["missing"], e["protected"]) == (None, [], None)
+    gap = "Chờ ghép agent ↔ VM (lần dựng sổ CI kế tiếp)."
+    ss = _line(res, "sophos_server")
+    assert gap in ss["gaps"] and ss["confidence"] == "low"
+    assert ss["demandMax"] is not None and ss["demandMax"] > ss["demand"]     # still a range, not the double-counted maximum
+    assert gap in _line(res, "win_client")["gaps"]
+    assert _line(res, "sql")["demand"] is None
+
+
+def test_not_pending_with_matches_keeps_numbers(env):
+    e = summary.build(env, True, TODAY, NOW)["endpoint"]
+    assert (e["pending"], e["pendingAgents"], e["coveragePct"]) == (False, 3, 80.0)    # ep-phys1, ep-mac, ep-pc2 have no row
+
+
+def test_not_synced_source_is_pending(env):
+    env.query(EpEndpoint).delete()
+    env.commit()
+    e = summary.build(env, True, TODAY, NOW)["endpoint"]
+    assert (e["pending"], e["pendingLabel"], e["coveragePct"], e["missing"]) == (True, "chưa đồng bộ", None, [])

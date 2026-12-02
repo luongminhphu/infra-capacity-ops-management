@@ -144,7 +144,7 @@ function renderExecutiveBriefCard(brief) {
   }
   card.className = `verdict tone-rule-${brief.health_cls || 'na'}`;
   const storageNote = brief.include_storage ? '' : '<span>Storage không đánh giá (SAN dùng chung)</span>';
-  card.innerHTML = uiVerdictInner(`${uiPill(brief.health_cls || 'na', brief.health_word || '')}<span>Capacity · ${esc(brief.scope || '')}</span>${storageNote}`,
+  card.innerHTML = uiVerdictInner(`${uiPill(brief.health_cls || 'na', brief.health_word || '')}<span>Kết luận capacity · ${esc(brief.scope || '')}</span>${storageNote}`,
     esc(brief.headline || ''),
     `<ul class="verdict-points">${(brief.points || []).map(p => `<li>${esc(p)}</li>`).join('')}</ul>
     <p class="verdict-decision">${esc(brief.decision_line || '')}</p>

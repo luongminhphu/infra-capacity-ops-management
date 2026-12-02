@@ -94,6 +94,7 @@ def test_store_history_and_inbox(db, monkeypatch):  # noqa: F811
     rep = service.report(db)
     assert (rep["vms"][0]["name"], rep["vms"][0]["level"]) == ("db01", "bad")
     assert rep["clusters"][0]["sharePct"] == 10.0 and rep["summary"]["badVms"] == 1
+    assert rep["summary"]["level"] == "bad"
     h = service.history(db, "vm", "db01", "vc1", 7, now=t0 + dt.timedelta(hours=1))
     assert [p[1] for p in h["readyPct"]] == [12.0, 12.0, 12.0]
     assert service.store(db, "vc1", {"perf": None}) == 0 and db.query(ContentionState).count() == 11    # read error: kept

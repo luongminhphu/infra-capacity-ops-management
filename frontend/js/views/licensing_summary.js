@@ -26,6 +26,7 @@ function asLicenseTable(lics, showEnt) {
 }
 
 function asMissingHtml(ep) {
+  if (ep.pending) return uiNote(`Chưa đánh giá: ${ep.pendingLabel}.`);
   if (!ep.missing.length) return uiEmpty('Mọi VM máy chủ đang bật đều có agent Sophos.');
   const list = asState.allMissing ? ep.missing : ep.missing.slice(0, AS_MISSING_SHOWN);
   const more = ep.missing.length > list.length ? `<button class="btn btn-ghost btn-sm" type="button" data-as-more>Xem thêm ${fmtInt(ep.missing.length - list.length)} VM</button>` : '';
@@ -50,9 +51,9 @@ function asDraw(mount) {
       { label: 'Máy chủ vật lý', value: fmtInt(ps.total), sub: `${fmtInt(ps.virtualization)} chạy ảo hoá · ${fmtInt(ps.bareMetal)} bare-metal` },
       { label: 'Host ảo hoá', value: fmtInt(hostN), sub: Object.entries(hw.hosts).map(([p, v]) => `${AS_PLATFORM[p] || p} ${v.count}`).join(' · ') || '—' },
       { label: 'VM (bật / tổng)', value: `${fmtInt(vt.poweredOn)} / ${fmtInt(vt.total)}`, sub: `${fmtInt(vt.poweredOff)} đang tắt` },
-      { label: 'Độ phủ Sophos', value: ep.coveragePct == null ? '—' : `${uiNumber(ep.coveragePct, 1)} %`, ...(ep.configured ? { sub: `${fmtInt(ep.missing.length)} VM máy chủ thiếu agent` }
+      { label: 'Độ phủ Sophos', value: ep.coveragePct == null ? '—' : `${uiNumber(ep.coveragePct, 1)} %`, ...(ep.configured ? { sub: ep.pendingLabel || ep.coverageSub }
           : { subHtml: `${uiTag('Chưa có nguồn')} <button class="link-btn" type="button" data-nav-link="set-sources">Nguồn dữ liệu</button>` }),
-        status: ep.configured && ep.missing.length ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined },
+        status: ep.configured && !ep.pending && ep.missing.length ? { cls: 'bad', text: UI_LEVELS.bad[1] } : undefined },
     ])}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Nhu cầu license</div>
       <p class="panel-sub">Suy ra từ dữ liệu đã thu thập, toàn tổ chức.${d.licenseOn ? '' : ' Module License đang tắt nên không so với quyền sử dụng.'}</p></div>
