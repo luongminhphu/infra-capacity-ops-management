@@ -258,5 +258,21 @@ def test_image_without_any_unit_takes_policy_storage_or_the_only_pool():
     assert out[2][3] == json.dumps([["stu-a1", None]]) and not out[2][6]              # catalog copy kept
     units = service._units_named_like_pools({}, out, rows)
     r = off.simulate(rows, units, out, {("nbu", "P"), ("nbu", "Q")}, TH, NOW)
-    assert by(r["policies"], "P")["beforeTB"] == 3
-    assert r["catalog"]["unmappedUnits"] == [{"unit": "WORM", "images": 1, "logicTB": 2}]
+    assert by(r["policies"], "P")["beforeTB"] == 3 and by(r["policies"], "Q")["beforeTB"] == 2   # one disk pool: WORM leads to it
+    assert r["catalog"]["unmappedUnits"] == []
+    two = rows + [pool("Other", "PureDisk", 100, 50)]
+    r = off.simulate(two, service._units_named_like_pools({}, out, two), out, {("nbu", "Q")}, TH, NOW)
+    assert r["catalog"]["unmappedUnits"] == [{"unit": "WORM", "images": 1, "logicTB": 2}]   # two pools: not guessed
+
+
+def test_unit_pool_kept_as_raw_id_is_renamed_to_the_pool_row():
+    """The storage-unit list mapped the unit to a pool id ("PureDisk_nbu01_Backup_Storage") the pool rows do not use: renamed."""
+    from app.backup import service
+    images = [("nbu", "P", 5 * KB, json.dumps([["stu1", None]]), NOW, None, False)]
+    rows = [pool("Backup_Storage", "PureDisk", 100, 50)]
+    units = service._units_named_like_pools({("nbu", "stu1"): "PureDisk_nbu01_Backup_Storage"}, images, rows)
+    assert units == {("nbu", "stu1"): "Backup_Storage"}
+    r = off.simulate(rows, units, images, {("nbu", "P")}, TH, NOW)
+    assert by(r["policies"], "P")["beforeTB"] == 5 and r["catalog"]["unmappedUnits"] == []
+    r = off.simulate(rows, {("nbu", "stu1"): "Other_Pool"}, images, {("nbu", "P")}, TH, NOW)
+    assert r["catalog"]["unmappedUnits"] == [{"unit": "stu1", "images": 1, "logicTB": 5}]       # unit on a pool with no row: listed
