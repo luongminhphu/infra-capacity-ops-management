@@ -525,6 +525,7 @@ function bkOffCatalogNote(d) {
     if (!c.unitsKnown) why.push('NetBackup không trả storage unit của bản sao → không gắn được disk pool.');
     else if (!c.poolsKnown) why.push('Chưa biết storage unit nào thuộc disk pool nào → không gắn được disk pool.');
     else if (!c.livePooled) why.push('Không bản backup còn hạn nào nằm trên disk pool đã biết.');
+    if ((c.unmappedUnits || []).length) why.push(`Storage unit chưa gắn được disk pool (policy đã chọn): ${c.unmappedUnits.map(u => `${u.unit} — ${bkNum(u.images, 0)} bản, ${bkNum(u.logicTB)} TB`).join('; ')}. Số liệu của các bản này không tính vào disk pool nào.`);
     if (c.unitsFromJobs) why.push(`NetBackup không trả storage unit của ${bkNum(c.unitsFromJobs, 0)} bản backup → lấy storage unit mà job backup của policy ghi vào (60 ngày gần nhất), độ tin cậy thấp hơn.`);
   }
   if (!d.policies.length) why.push('Chưa đọc được policy nào từ NetBackup.');

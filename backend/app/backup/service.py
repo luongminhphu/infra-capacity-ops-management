@@ -1,6 +1,7 @@
 """Backup report as a service: the one entry point every module uses (page, Trang chủ / Inbox,
 thẻ VM, AI phân tích lỗi, Hỏi ICO) instead of importing the router."""
 import logging
+from collections import defaultdict
 from typing import Any, Dict, List, NamedTuple, Optional
 
 from sqlalchemy.orm import Session
@@ -131,6 +132,22 @@ def _catalog(db: Session, keys: List[str]):
     return unit_pool, images
 
 
+def _units_named_like_pools(unit_pool: Dict[Any, str], images: List[tuple], pool_rows: List[Dict[str, Any]]) -> Dict[Any, str]:
+    """Storage units the storage-unit list did not map (a job's destination, an older unit) that are named after a disk pool
+    ("Backup_Storage", "stu_disk_Backup_Storage") go on that pool, like `dr.service.pool_name` does for the API's pool ids."""
+    import json
+    from ..dr.service import pool_name
+    names: Dict[str, set] = defaultdict(set)
+    for r in pool_rows:
+        names[r["nbuKey"]].add(r["name"])
+    out = dict(unit_pool)
+    for k, _p, _kb, units, *_ in images:
+        for unit, _e in json.loads(units or "[]"):
+            if (k, unit) not in out and pool_name(unit, names[k]) in names[k]:
+                out[(k, unit)] = pool_name(unit, names[k])
+    return out
+
+
 def _units_from_jobs(db: Session, keys: List[str], images: List[tuple]) -> List[tuple]:
     """Images NetBackup listed with no storage unit per copy get the storage unit their policy's backup jobs wrote to (most data in
     the last 60 days), as one copy expiring with the image. The 7th field flags them so the what-if can say the pool is inferred.
@@ -183,6 +200,7 @@ def offload(db: Session, server: Optional[str], policies: List[str], now: Option
     storage, history = analysis.load_storage(db, keys, now)
     unit_pool, images = _catalog(db, keys)                       # read once: the simulation and the pool fill fallback share it
     pool_rows, _ = analysis.storage_table(storage, history, th, now, lambda: off.catalog_growth(images, unit_pool, now))
+    unit_pool = _units_named_like_pools(unit_pool, images, pool_rows)
     selected = set()
     for p in policies:
         head, _, tail = p.partition("|")
