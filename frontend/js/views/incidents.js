@@ -165,7 +165,7 @@ function incTimelineDraw(root, lanes, pts) {
   if (!el || !pts.length) { if (el) el.remove(); return null; }
   el.style.height = `${96 + lanes.length * 44}px`;
   const ts = pts.map(x => x.t), short = Math.max(...ts) - Math.min(...ts) < 3 * 864e5;   // a short span needs the hour on the axis
-  const day = (v) => new Date(v).toLocaleString('vi-VN', short ? { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: '2-digit' });
+  const day = (v) => short ? uiDateTime(v, 'short') : new Date(v).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit' });
   return uiEChart(el, (p) => {
     const color = { ok: p.ok, warn: p.warn, bad: p.bad, crit: p.crit };
     return {

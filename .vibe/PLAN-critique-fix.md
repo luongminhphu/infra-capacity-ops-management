@@ -40,3 +40,16 @@ Sửa mọi phát hiện P0–P2 của critique 6 mục ngày 02/12/2026 (`.impe
 | A-04 | Backup câu nối 3 số; Điều hành tông + câu quyết định (report_pdf.py dùng chung PDF); Trang chủ số đếm + SLA ↘ | — | TB | todo |
 | A-05 | Sự cố: tiêu đề theo sự kiện đặt peak_level (events/service.py + test); SLA mũi tên, câu nối, top-10 rỗng | — | Cao (events) | todo |
 | A-06 | Spike: Đối soát cột Dell OME (dellEnd ← HwWarranty) / Phát hiện "—" — dữ liệu đúng hay lỗi | — | Thấp | todo |
+
+# Nhóm A: xong — PR #264 (merge 02/12/2026).
+
+# Nhóm B — bố cục / 390 px (+ chữ máy, ô ngày nằm cùng file)
+Gate 1 bỏ qua: chỉ giao diện, không chạm vùng nhạy cảm (LOG). Mỗi task chạy `ui_audit.js` ở 1440 + 390 trên trang của mình, cổng demo riêng.
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| CB-01 | Thanh trên tràn 75 px ở 1440: chip nhóm nguồn chỉ hiện nhóm không ok + chip tổng; `.topbar-actions` co được; sidebar cắt chữ ở 900 px | TB (mọi trang) | todo |
+| CB-02 | Host & VM ở 390: VM + IP lên cột đầu; chữ máy "hosts" / "Power" / "Disk prov" (capacity.js, index.html) | Thấp | todo |
+| CB-03 | Backup: Lưu trữ backup ở 390 + pill Disk pool cắt ở 1440; ô ngày kiểu Mỹ (backup.js, dr.js) | Thấp | todo |
+| CB-04 | Sức khoẻ: hàng điều khiển nhất quán giữa tab (infra.js); OME 390 (cột Bảo hành), lý do lỗi OME / controller tiếng Anh thô | Thấp | todo |
+| CB-05 | Sự cố: form Cửa sổ bảo trì thẳng hàng, không cắt chữ, 390; thanh hành động chi tiết 390; nhãn phím (N)(E) ẩn trên điện thoại | Thấp | todo |
+| CB-06 | Trang chủ: đầu Inbox gọn (9 điều khiển, nút "Đánh dấu xong tất cả" thường trực) | Thấp | todo |

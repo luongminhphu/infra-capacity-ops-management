@@ -77,11 +77,11 @@ function hwRender(mount) {
     .some(x => String(x || '').toLowerCase().includes(q))) : d.items;
   const rows = list.slice(0, 1000).map(i => `<tr class="infra-row" tabindex="0" data-hw-open="${esc(i.sourceKey)}|${esc(i.deviceId)}">
       <td><b>${esc(i.name)}</b><span class="muted-sub">${esc([i.serviceTag, i.model].filter(Boolean).join(' · '))}</span></td>
-      <td class="dc-status">${hwLevel(i.level)}${i.reasons.length ? `<span class="muted-sub">${esc(i.reasons.slice(0, 2).join('; '))}</span>` : ''}</td>
-      <td>${hwWarrantyCell(i.warranty)}</td>
-      <td>${hwOpexCell(i.warranty)}</td>
-      <td>${i.hosts.map(h => uiEntityLink('host', h.name, h.vcenterKey, false)).join(', ') || 'bare-metal'}${i.systems.length ? `<span class="muted-sub">${i.systems.map(x => uiSystemLink(x.id, x.code)).join(', ')}</span>` : ''}</td>
-      <td class="num">${fmtInt(i.vmCount)}</td></tr>`).join('');
+      <td class="dc-status" data-label="Trạng thái">${hwLevel(i.level)}${i.reasons.length ? `<span class="muted-sub">${esc(i.reasons.slice(0, 2).join('; '))}</span>` : ''}</td>
+      <td data-label="Bảo hành Dell">${hwWarrantyCell(i.warranty)}</td>
+      <td data-label="Opex bảo hành">${hwOpexCell(i.warranty)}</td>
+      <td data-label="Host · hệ thống">${i.hosts.map(h => uiEntityLink('host', h.name, h.vcenterKey, false)).join(', ') || 'bare-metal'}${i.systems.length ? `<span class="muted-sub">${i.systems.map(x => uiSystemLink(x.id, x.code)).join(', ')}</span>` : ''}</td>
+      <td class="num" data-label="VM">${fmtInt(i.vmCount)}</td></tr>`).join('');
   const src = d.sources.filter(x => !x.never).map(x => `${x.name}: ${x.capturedAt ? `đồng bộ ${uiDateTime(x.capturedAt, 'short')}` : 'chưa có dữ liệu'}${x.baselineConfigured === false ? ' · chưa cấu hình baseline firmware' : ''}`).join(' · ');
   /* Sources not synced yet / failing / partly read: one box, each with its state pill, sync button for the admin. */
   const issues = d.sources.filter(x => x.never || x.lastError || x.lastWarning).map(x => x.never
@@ -113,7 +113,7 @@ function hwRender(mount) {
         <select id="hwModel" class="hw-filter" aria-label="Model">${opt('', 'Mọi model', hwState.model)}${d.models.map(m => opt(m, m, hwState.model)).join('')}</select>
         <select id="hwDays" class="hw-filter" aria-label="Hạn bảo hành Dell">${HW_DAYS.map(([v, t]) => opt(v, t, hwState.days)).join('')}</select>
       </div>
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Máy chủ vật lý"><table class="data-table infra-table">
+      <div class="table-scroll" role="region" tabindex="0" aria-label="Máy chủ vật lý"><table class="data-table infra-table table-stack">
         <caption class="sr-only">Máy chủ vật lý, trạng thái và bảo hành</caption>
         <thead><tr><th>Máy chủ</th><th>Trạng thái</th><th>Bảo hành Dell</th><th>Opex bảo hành</th><th>Host · hệ thống</th><th class="num">VM</th></tr></thead>
         <tbody>${rows || uiEmptyRow(6, 'Không có máy chủ khớp bộ lọc.')}</tbody></table></div>
@@ -138,7 +138,7 @@ function hwDetailHtml(d) {
        <tbody>${rows.join('')}</tbody></table></div>` : uiNote(empty);
   const w = d.warranty || {};
   const idrac = d.idracUrl ? `<a href="${esc(d.idracUrl)}" target="_blank" rel="noopener noreferrer">${esc(d.idracIp)}</a>` : esc(d.idracIp || '—');
-  const subs = d.subsystems.map(x => `<tr><td>${esc(x.subsystem)}</td><td>${hwLevel(x.status)}</td><td class="wrap">${esc(x.detail || '—')}</td></tr>`);
+  const subs = d.subsystems.map(x => `<tr><td>${esc(x.subsystemText || x.subsystem)}</td><td>${hwLevel(x.status)}</td><td class="wrap">${esc(x.detail || '—')}</td></tr>`);
   const disks = d.disks.map(x => `<tr><td class="wrap">${esc(x.slot)}</td><td>${esc(x.model || '—')}<span class="muted-sub">${esc(x.serial || '')}</span></td>
       <td>${esc(x.media || '—')}</td><td class="num">${x.sizeGB != null ? `${uiNumber(x.sizeGB, 0)} GB` : '—'}</td>
       <td>${x.predictiveFailure ? uiPill('crit', 'VƯỢT NGƯỠNG', 'Dự báo hỏng') : hwLevel(x.status)}</td></tr>`);

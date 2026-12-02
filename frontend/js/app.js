@@ -450,7 +450,7 @@ function vcenterStatusInfo(v) {
   return { cls, label, when, statusText };
 }
 
-/* Top bar: one chip per source family (Ảo hoá / Backup / Storage / Dell OME) with "ok / total" and the worst state;
+/* Top bar: one chip per source family that is not ok (error / stale / never) + the always-present total chip;
    a click lists every source with its last sync (GET /api/sources/status). */
 let sourceStatusCache = null;
 const SRC_STATE_CLS = { ok: 'ok', error: 'error', stale: 'stale', never: '' };
@@ -472,9 +472,13 @@ function renderSourceStatusChips() {
       <span class="dot"></span><span class="vc-name">${esc(f.label)}</span><span class="src-count">${fmtInt(f.ok)}/${fmtInt(f.total)}</span></button>`;
   };
   const allText = `Nguồn dữ liệu: ${s.ok}/${s.total} kết nối tốt`;
-  row.innerHTML = s.families.map(chip).join('') +
+  // Only families that need attention (max 3, rest folded into "+k"); the total chip is always there and opens every family.
+  const bad = s.families.filter(f => f.state !== 'ok');
+  const more = bad.length - 3;
+  row.innerHTML = bad.slice(0, 3).map(chip).join('') +
+    (more > 0 ? `<button type="button" class="vcenter-chip src-chip src-chip-more error" data-src-family="" title="${esc(`Còn ${more} nhóm nguồn cần xem`)}" aria-label="${esc(`Còn ${more} nhóm nguồn cần xem`)}">+${fmtInt(more)}</button>` : '') +
     `<button type="button" class="vcenter-chip src-chip src-chip-all ${SRC_STATE_CLS[s.state]}" data-src-family="" title="${esc(allText)}" aria-label="${esc(allText)}">
-      <span class="dot"></span><span class="src-count">${fmtInt(s.ok)}/${fmtInt(s.total)}</span></button>`;
+      <span class="dot"></span><span class="vc-name">Nguồn dữ liệu</span><span class="src-count">${fmtInt(s.ok)}/${fmtInt(s.total)}</span></button>`;
   if (!row.dataset.bound) {
     row.dataset.bound = '1';
     row.addEventListener('click', e => { const b = e.target.closest('[data-src-family]'); if (b) openSourceStatusDialog(b.dataset.srcFamily); });
