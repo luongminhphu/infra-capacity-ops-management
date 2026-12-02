@@ -244,3 +244,19 @@ def test_unit_named_after_a_pool_is_mapped_and_unknown_units_are_reported():
     r = off.simulate(rows, units, images, {("nbu", "P")}, TH, NOW)
     assert by(r["policies"], "P")["beforeTB"] == 6
     assert r["catalog"]["unmappedUnits"] == [{"unit": "SLP_gold", "images": 1, "logicTB": 4}]
+
+
+def test_image_without_any_unit_takes_policy_storage_or_the_only_pool():
+    """No unit in the catalog nor in recent jobs: the policy's named storage, or the server's only disk pool for "any available"."""
+    from app.backup import service
+    images = [("nbu", "P", 3 * KB, "[]", NOW, None, False), ("nbu", "Q", 2 * KB, "[]", NOW, None, False),
+              ("nbu", "R", KB, json.dumps([["stu-a1", None]]), NOW, None, False)]
+    rows = [pool("Backup_Storage", "PureDisk", 100, 50)]
+    out = service._units_from_policy(images, [{"nbuKey": "nbu", "name": "P", "storage": ""}, {"nbuKey": "nbu", "name": "Q", "storage": "WORM"}], rows)
+    assert json.loads(out[0][3]) == [["Backup_Storage", None]] and out[0][6]          # any storage, one pool
+    assert json.loads(out[1][3]) == [["WORM", None]] and out[1][6]                    # named storage, left to the unit map
+    assert out[2][3] == json.dumps([["stu-a1", None]]) and not out[2][6]              # catalog copy kept
+    units = service._units_named_like_pools({}, out, rows)
+    r = off.simulate(rows, units, out, {("nbu", "P"), ("nbu", "Q")}, TH, NOW)
+    assert by(r["policies"], "P")["beforeTB"] == 3
+    assert r["catalog"]["unmappedUnits"] == [{"unit": "WORM", "images": 1, "logicTB": 2}]

@@ -148,6 +148,28 @@ def _units_named_like_pools(unit_pool: Dict[Any, str], images: List[tuple], pool
     return out
 
 
+ANY_STORAGE = {"", "any", "any_available", "any available", "__any__", "-", "none"}
+
+
+def _units_from_policy(images: List[tuple], policies: List[Dict[str, Any]], pool_rows: List[Dict[str, Any]]) -> List[tuple]:
+    """Images still without a storage unit (none in the catalog, no recent job) take the storage their policy names; a policy on
+    "any available" storage takes the server's only disk pool when it has exactly one. Flagged like the job fallback (7th field)."""
+    import json
+    storage = {(p["nbuKey"], p["name"]): (p.get("storage") or "").strip() for p in policies}
+    pools: Dict[str, List[str]] = defaultdict(list)
+    for r in pool_rows:
+        pools[r["nbuKey"]].append(r["name"])
+    out = []
+    for k, p, kb, units, written, expires, *flag in images:
+        unit = None
+        if json.loads(units or "[]") == []:
+            st = storage.get((k, p), "")
+            unit = st if st.lower() not in ANY_STORAGE else (pools[k][0] if len(pools[k]) == 1 else None)
+        out.append((k, p, kb, json.dumps([[unit, expires.isoformat() if expires else None]]), written, expires, True) if unit
+                   else (k, p, kb, units, written, expires, *(flag or [False])))
+    return out
+
+
 def _units_from_jobs(db: Session, keys: List[str], images: List[tuple]) -> List[tuple]:
     """Images NetBackup listed with no storage unit per copy get the storage unit their policy's backup jobs wrote to (most data in
     the last 60 days), as one copy expiring with the image. The 7th field flags them so the what-if can say the pool is inferred.
@@ -200,7 +222,6 @@ def offload(db: Session, server: Optional[str], policies: List[str], now: Option
     storage, history = analysis.load_storage(db, keys, now)
     unit_pool, images = _catalog(db, keys)                       # read once: the simulation and the pool fill fallback share it
     pool_rows, _ = analysis.storage_table(storage, history, th, now, lambda: off.catalog_growth(images, unit_pool, now))
-    unit_pool = _units_named_like_pools(unit_pool, images, pool_rows)
     selected = set()
     for p in policies:
         head, _, tail = p.partition("|")
@@ -218,7 +239,10 @@ def offload(db: Session, server: Optional[str], policies: List[str], now: Option
             if not got & known:
                 raise ValueError(f"Disk pool “{p}” không thuộc máy chủ backup đã chọn")
             chosen |= got & known
-    known = {(p["nbuKey"], p["name"]) for p in analysis.latest_policies(db, keys)}
+    latest = analysis.latest_policies(db, keys)
+    known = {(p["nbuKey"], p["name"]) for p in latest}
+    images = _units_from_policy(images, latest, pool_rows)
+    unit_pool = _units_named_like_pools(unit_pool, images, pool_rows)
     out = off.simulate(pool_rows, unit_pool, images, selected, th, now, pools_selected=chosen, known_policies=known, **scenario)
     from sqlalchemy import func
     from ..dr.models import BackupImage
