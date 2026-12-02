@@ -250,8 +250,8 @@ function homeRender() {
           homeState.source ? `<button class="chip-x" type="button" data-home-source="">Đang lọc: ${esc((d.sources[homeState.source] || {}).label || '')} ✕</button>` : ''}</div>
         ${d.truncated ? `<p class="criteria-status hm-trunc">Hiện ${esc(fmtInt(d.items.length))} / ${esc(fmtInt(d.total))} mục — lọc theo miền để xem hết.</p>` : ''}
         ${homeState.view !== 'done' && bulk.length ? `<div class="hm-bulk"><label><input type="checkbox" data-home-pickall${picked.length === bulk.length ? ' checked' : ''}> Chọn tất cả đang hiện (${esc(fmtInt(bulk.length))})</label>
-          <button class="btn btn-secondary btn-sm" type="button" data-home-bulk="snooze">Ẩn 7 ngày ${esc(picked.length ? `${fmtInt(picked.length)} việc đã chọn` : `tất cả ${fmtInt(Math.min(bulk.length, HOME_BULK_MAX))} việc đang tải`)}</button>
-          <button class="btn btn-secondary btn-sm" type="button" data-home-bulk="done">Đánh dấu xong ${esc(picked.length ? `${fmtInt(picked.length)} việc đã chọn` : `tất cả ${fmtInt(Math.min(bulk.length, HOME_BULK_MAX))} việc đang tải`)}</button></div>` : ''}
+${picked.length ? `<button class="btn btn-secondary btn-sm" type="button" data-home-bulk="snooze">Ẩn 7 ngày ${esc(fmtInt(picked.length))} việc đã chọn</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-home-bulk="done">Đánh dấu xong ${esc(fmtInt(picked.length))} việc đã chọn</button>` : ''}</div>` : ''}
         ${groups ? `<ul class="hm-rows" role="listbox" tabindex="0" aria-label="Việc, sắp theo mức">${groups}</ul>`
           : `${uiEmpty(homeState.view === 'done' ? 'Chưa có việc nào được đánh dấu xong hay tạm ẩn.' : homeState.view === 'mine' ? 'Chưa có việc nào giao cho bạn.' : 'Không có việc cần xử lý theo bộ lọc này.')}
             ${homeState.view !== 'open' ? `<p class="hm-empty-next"><button class="btn btn-secondary btn-sm" type="button" data-home-view="${homeState.view === 'mine' && unassigned ? 'unassigned' : 'open'}">Xem ${
@@ -458,9 +458,9 @@ function homeBind() {
     let b;
     if (t('[data-home-refresh]')) return renderHomeView(true);
     if ((b = t('[data-home-bulk]'))) {
-      const keys = (homeState.picked.size ? [...homeState.picked] : homeVisibleItems().filter(i => !i.ack).map(i => i.key)).slice(0, HOME_BULK_MAX);
+      const keys = [...homeState.picked].slice(0, HOME_BULK_MAX);   // the bulk buttons show only once something is picked
       const what = b.dataset.homeBulk === 'done' ? 'đánh dấu xong' : 'ẩn 7 ngày';
-      if (!keys.length || !(await uiConfirm(`Bạn muốn ${what} ${fmtInt(keys.length)} việc ${homeState.picked.size ? 'đã chọn' : 'đang tải'}? Có thể hoàn tác ngay sau đó.`))) return;
+      if (!keys.length || !(await uiConfirm(`Bạn muốn ${what} ${fmtInt(keys.length)} việc đã chọn? Có thể hoàn tác ngay sau đó.`))) return;
       b.disabled = true;
       try { await homeAckMany(keys, b.dataset.homeBulk); } catch (err) { uiAlert(err.message); b.disabled = false; }
       return;

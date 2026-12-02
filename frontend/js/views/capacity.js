@@ -362,7 +362,7 @@ function getHostTableRows() {
 function renderHostTable() {
   const rows = getHostTableRows();
   const tbody = $('#hostTable tbody');
-  $('#hostRowCount').textContent = `${rows.length} hosts`;
+  $('#hostRowCount').textContent = `${fmtInt(rows.length)} host`;
   if (!rows.length) { tbody.innerHTML = `<tr><td colspan="10"><div class="empty-note">Không có host phù hợp.</div></td></tr>`; return; }
 
   tbody.innerHTML = rows.map(h => `
@@ -411,16 +411,16 @@ function syncVmClusterFilterOptions() {
 function renderVmTable() {
   const rows = getVmTableRows();
   const tbody = $('#vmTable tbody');
-  $('#vmRowCount').textContent = `${rows.length} VMs`;
+  $('#vmRowCount').textContent = `${fmtInt(rows.length)} VM`;
   if (!rows.length) { tbody.innerHTML = `<tr><td colspan="12"><div class="empty-note">Không có VM phù hợp.</div></td></tr>`; return; }
 
   tbody.innerHTML = rows.map(v => `
     <tr>
+      <td>${uiEntityLink('vm', v.vm, v.vcenterKey)}</td>
+      <td class="mono">${esc(v.ipAddress || '-')}</td>
       <td>${uiEntityLink('cluster', v.cluster, v.vcenterKey, false)}</td>
       <td>${esc(v.host || '-')}</td>
-      <td>${uiEntityLink('vm', v.vm, v.vcenterKey)}</td>
       <td><span class="tag${v.isPoweredOn ? ' tag-on' : ''}">${esc(v.isPoweredOn ? 'Đang bật' : 'Đang tắt')}</span></td>
-      <td class="mono">${esc(v.ipAddress || '-')}</td>
       <td class="mono">${fmtInt(v.vcpu)}</td>
       <td class="mono">${fmtNum(v.ramGB,0)}</td>
       <td class="mono">${fmtNum(v.diskProvGB,0)}</td>

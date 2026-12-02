@@ -352,8 +352,8 @@
               </select>
               <select id="vmStatusFilter" aria-label="Lọc VM theo trạng thái">
                 <option value="all">Mọi trạng thái</option>
-                <option value="on">Powered On</option>
-                <option value="off">Powered Off</option>
+                <option value="on">Đang bật</option>
+                <option value="off">Đang tắt</option>
               </select>
               <button class="btn btn-secondary btn-sm" id="btnExportVmsXlsx" type="button" title="Xuất các VM đang hiển thị (theo bộ lọc hiện tại) ra file Excel"><i data-lucide="download"></i>Xuất Excel</button>
             </div>
@@ -361,9 +361,10 @@
           <div class="table-scroll">
             <table class="data-table" id="vmTable">
               <thead><tr>
-                <th data-key="cluster">Cluster</th><th data-key="host">Host</th><th data-key="vm">VM</th><th data-key="powerState">Power</th>
-                <th data-key="ipAddress">IP</th><th data-key="vcpu">vCPU</th><th data-key="ramGB">RAM GB</th>
-                <th data-key="diskProvGB">Disk prov</th><th data-key="diskUsedGB">Disk used</th><th data-key="diskUsedPct">Disk used %</th>
+                <th data-key="vm">VM</th><th data-key="ipAddress">IP</th>
+                <th data-key="cluster">Cluster</th><th data-key="host">Host</th><th data-key="powerState">Nguồn</th>
+                <th data-key="vcpu">vCPU</th><th data-key="ramGB">RAM GB</th>
+                <th data-key="diskProvGB">Disk cấp phát</th><th data-key="diskUsedGB">Disk đã dùng</th><th data-key="diskUsedPct">Disk đã dùng %</th>
                 <th data-key="lastActivityDays">Idle (ngày)</th><th data-key="powerOffDays">Tắt (ngày)</th>
               </tr></thead>
               <tbody></tbody>

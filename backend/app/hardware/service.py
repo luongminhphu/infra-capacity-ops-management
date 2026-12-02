@@ -24,6 +24,8 @@ from .models import (
 
 POWER_TEXT = {"on": "Đang bật", "off": "Đang tắt", "powering_on": "Đang bật lên", "powering_off": "Đang tắt", "unknown": "Không rõ"}
 PART_KIND = {"raid": "RAID controller", "psu": "Bộ nguồn", "memory": "RAM"}
+SUBSYSTEM_TEXT = {"PowerSupply": "Bộ nguồn", "Fan": "Quạt", "Memory": "RAM", "Storage": "Lưu trữ", "Battery": "Pin", "Temperature": "Nhiệt độ",
+                  "Processor": "CPU", "Voltage": "Điện áp", "Intrusion": "Mở nắp máy", "Network": "Mạng"}   # unknown names keep OME's own
 COMPLIANCE_TEXT = {"ok": "Đúng baseline", "upgrade": "Cũ hơn baseline", "downgrade": "Mới hơn baseline", "unknown": "Không rõ"}
 MAX_VMS = 300
 
@@ -130,7 +132,7 @@ def listing(db: Session, today: dt.date, osc=None, status: Optional[str] = None,
     devs = scoped(db.query(HwDeviceState), HwDeviceState).order_by(HwDeviceState.name, HwDeviceState.device_id).all()
     issues: Dict[tuple, List[tuple]] = defaultdict(list)            # (source, device) → [(level, text)]
     for h in scoped(db.query(HwComponentHealth), HwComponentHealth).filter(HwComponentHealth.status != "ok"):
-        issues[(h.source_key, h.device_id)].append((h.status, f"{h.subsystem}: {h.detail or LEVEL_TEXT[h.status].lower()}"))
+        issues[(h.source_key, h.device_id)].append((h.status, f"{SUBSYSTEM_TEXT.get(h.subsystem, h.subsystem)}: {h.detail or LEVEL_TEXT[h.status].lower()}"))
     for p in scoped(db.query(HwPartState), HwPartState).filter(HwPartState.status.in_(("bad", "crit"))):
         issues[(p.source_key, p.device_id)].append((p.status, f"{PART_KIND.get(p.kind, p.kind)} {p.name} lỗi"))
     predictive: Dict[tuple, int] = defaultdict(int)
@@ -220,7 +222,7 @@ def detail(db: Session, source_key: str, device_id: int, today: dt.date, opex_de
     k = {"source_key": source_key, "device_id": device_id}
     inv = db.query(HwDeviceInventory).filter_by(**k).first()
     t = topology(db, [d.service_tag] if d.service_tag else []).get(d.service_tag or "") or {"vms": []}
-    subs = [{"subsystem": h.subsystem, "status": h.status, "levelText": LEVEL_TEXT[h.status], "detail": h.detail}
+    subs = [{"subsystem": h.subsystem, "subsystemText": SUBSYSTEM_TEXT.get(h.subsystem, h.subsystem), "status": h.status, "levelText": LEVEL_TEXT[h.status], "detail": h.detail}
             for h in db.query(HwComponentHealth).filter_by(**k).order_by(HwComponentHealth.subsystem)]
     disks = [{"slot": x.slot, "model": x.model, "serial": x.serial, "media": x.media, "sizeGB": x.size_gb, "status": x.status,
               "levelText": LEVEL_TEXT[x.status], "predictiveFailure": x.predictive_failure}

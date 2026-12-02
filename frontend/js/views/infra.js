@@ -125,6 +125,7 @@ function infraHighlight(sel) {
 
 /* The verdict of the open tab only (critique 26/11/2026): the cross-domain rollup lives on Trang chủ (domain strip + sidebar
    badge), so each tab says its own level and at most three numbers, and its numbers are not repeated by a KPI strip. */
+const INFRA_CTL = { ready: 'Sẵn sàng', up: 'Hoạt động', down: 'Ngừng', failed: 'Lỗi', degraded: 'Suy giảm' };   // unknown states keep the array's own word
 const INFRA_SOURCE = { datastores: 'datastore', snapshots: 'snapshot', alarms: 'alarm', hosts: 'health', storage: 'storage' };
 
 function infraVerdict(sub) {
@@ -261,7 +262,7 @@ function infraStorage(data) {
         <div class="sp-dl-item"><dt>Giảm dữ liệu</dt><dd>${a.dataReduction === null ? '—' : fmtNum(a.dataReduction, 1) + ' : 1'}</dd></div>
         <div class="sp-dl-item"><dt>Độ trễ đọc · ghi</dt><dd>${infraMs(a.latencyReadMs)} · ${infraMs(a.latencyWriteMs)}</dd></div>
         <div class="sp-dl-item"><dt>IOPS · băng thông</dt><dd>${a.iops === null ? '—' : fmtInt(a.iops)} · ${a.throughputMBps === null ? '—' : fmtNum(a.throughputMBps, 0) + ' MB/s'}</dd></div>
-        <div class="sp-dl-item"><dt>Controller</dt><dd>${a.controllers.map(c => `${esc(c.name)} ${uiTag(c.status || '—')}`).join(' ') || '—'}</dd></div>
+        <div class="sp-dl-item"><dt>Controller</dt><dd>${a.controllers.map(c => `${esc(c.name)} ${uiTag(INFRA_CTL[String(c.status).toLowerCase()] || c.status || '—')}`).join(' ') || '—'}</dd></div>
         <div class="sp-dl-item"><dt>Đọc lần cuối</dt><dd>${uiDateTime(a.lastOkAt, 'short')}</dd></div>
       </dl>
       ${a.reasons.length ? `<ul class="infra-reasons">${a.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
@@ -288,6 +289,7 @@ function infraRender() {
   const mount = $('#infraMount');
   if (!mount) return;
   const sub = infraState.sub, rows = infraState.data[sub] || [];
+  mount.classList.toggle('infra-no-scope', sub === 'storage');   // storage has no scope row: keep the content where the other tabs put it
   const body = infraState.error ? uiError(infraState.error, 'data-infra-retry')
     : { datastores: infraDatastores, snapshots: infraSnapshots, alarms: infraAlarms, hosts: infraHosts, storage: infraStorage }[sub](rows);
   mount.innerHTML = `${infraState.error ? '' : infraVerdict(sub)}

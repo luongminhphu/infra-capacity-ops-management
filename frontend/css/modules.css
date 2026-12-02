@@ -438,10 +438,8 @@
 .src-chip:focus-visible{outline:2px solid var(--focus-ring, var(--brand));outline-offset:2px;}
 .vcenter-chip.stale .dot{background:var(--status-warn);}
 .src-chip .src-count{font-family:var(--font-mono, inherit);color:var(--text-primary);}
-.src-chip-all{display:none;}
 @media (max-width: 900px){
   .src-chip:not(.src-chip-all){display:none;}
-  .src-chip-all{display:inline-flex;}
 }
 .src-status-list{list-style:none;margin:0 0 var(--space-3);padding:0;display:grid;gap:var(--space-2);}
 .src-status-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-1) var(--space-3);padding:var(--space-2) 0;border-bottom:1px solid var(--border-subtle);}
@@ -1216,3 +1214,34 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 
 /* Contention heatmap (U-07) */
 .ct-hm { width: 100%; margin-bottom: var(--space-2); }
+
+/* Health tabs: the scope row sits above the content on every tab but Mảng lưu trữ; reserve its height (row + margin) there. */
+#infraMount.infra-no-scope{padding-top:calc(var(--space-3) + var(--control-h-sm));}
+@media (max-width:760px){#infraMount.infra-no-scope{padding-top:calc(var(--space-2) + var(--control-h-lg));}}
+
+/* Top bar never widens the page: the actions shrink, the source chips wrap inside them */
+.topbar-actions{flex:0 1 auto;min-width:0;}
+.topbar-actions .vcenter-status-row{min-width:0;justify-content:flex-end;}
+#btnSyncNow{flex:0 0 auto;}
+
+/* Maintenance form: datetime-local matches the other fields; Save sits on the form row; incident actions stay in a 2-column grid on phones */
+.field input[type="datetime-local"]{height:var(--control-h-md);padding:0 var(--space-3);border:1px solid var(--field-border);border-radius:var(--radius-sm);background:var(--field-bg);color:var(--field-fg);font-size:var(--fs-body-sm);}
+.mw-form .btn{height:var(--control-h-md);font-size:var(--fs-body-sm);}
+@media (max-width:640px){
+  .hm-d-actions kbd{display:none;}
+  .hm-split.hm-open .hm-d-actions{grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+/* Backup: disk pool / policy tables stack as cards under 600 px (label from data-label). */
+@media (max-width:599px){
+  .bk-stack thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
+  .bk-stack,.bk-stack tbody{display:block;}
+  .bk-stack tr{display:block;padding:var(--space-3) 0;border-bottom:1px solid var(--border);}
+  .bk-stack td{display:flex;justify-content:space-between;align-items:baseline;gap:var(--space-3);height:auto;padding:var(--space-1) 0;border:0;white-space:normal;max-width:none;text-align:right;overflow-wrap:anywhere;}
+  .bk-stack td:first-child{text-align:left;display:block;}
+  .bk-stack td[data-label]::before{content:attr(data-label);flex:none;color:var(--text-secondary);font-size:var(--fs-caption);text-align:left;}
+  .bk-stack td .muted-sub{display:block;}
+  .bk-stack td .bar{min-width:100px;}
+  .bk-stack td .bar-label{gap:var(--space-2);white-space:nowrap;}
+  .table-scroll:has(.bk-stack){max-height:none;overflow:visible;border:0;}
+}
+@media (max-width:900px){.vcenter-chip.src-chip-all .vc-name{display:none;}}   /* narrow: dot + "n/N"; label stays in title / aria-label */
