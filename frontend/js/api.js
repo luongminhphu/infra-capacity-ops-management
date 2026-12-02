@@ -68,7 +68,8 @@ async function apiRequest(path, options = {}) {
     });
   } catch (err) { throw apiError(0); }
 
-  if (res.status === 401) {
+  // A refused login is a 401 too: let it fall through so the server's reason (wrong password, passkey only…) is shown.
+  if (res.status === 401 && path !== '/auth/login') {
     // Session expired or not authenticated — bounce back to login screen.
     if (window.onApiUnauthorized) window.onApiUnauthorized();
     throw new ApiError(401, 'Phiên đăng nhập đã hết hạn.');
