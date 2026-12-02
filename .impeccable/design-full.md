@@ -33,8 +33,8 @@ colors:
   status-warning-dark: "#FB923C"
   status-breach-dark: "#F87171"
   series-blue: "#2A78D6"
-  series-violet: "#6A5AE0"
-  series-pink: "#C2468E"
+  series-violet: "#6020DF"
+  series-pink: "#DB5799"
 typography:
   verdict:
     fontFamily: "Inter Variable, Inter, Noto Sans, system-ui, sans-serif"

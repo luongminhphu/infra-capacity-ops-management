@@ -223,9 +223,20 @@ kiểm: skill `web-layout`.
 
 ## 8. Biểu đồ (web + PDF cùng quy tắc)
 
-- Series web (`tokens.css`, nguồn: infra-ops §Charts — series 1 xanh, series 2 cam, danh mục phân loại kiểm bằng validator `dataviz`;
-  giá trị cuối cùng do đợt biểu đồ IS-04 chốt, lấy từ `tokens.css`, ≥ 3 : 1 trên bề mặt cả hai theme): `--chart-s1` xanh · `--chart-s2` ·
-  `--chart-s3` + `--chart-s4` xám cho “Khác / tổng”, thang tuần tự `--chart-seq-1…5` cho nhóm có thứ tự.
+- Series web (`tokens.css`, chốt ở IS-04 02/12/2026; nguồn: infra-ops §Charts, series 1 = xanh logo; series 2–3 chọn bằng thử CVD
+  Machado 1.0 + tương phản, **không** cam / đỏ / vàng / xanh lá để khỏi nhầm với 4 màu trạng thái; ≥ 3 : 1 trên bề mặt cả hai theme):
+
+  | Token | Sáng (nền #FFFFFF) | Tối (nền #111A2C) |
+  |---|---|---|
+  | `--chart-s1` xanh | `#2A78D6` (4,42) | `#3987E5` (4,78) |
+  | `--chart-s2` tím | `#6020DF` (7,58) | `#804CE6` (3,39) |
+  | `--chart-s3` hồng | `#DB5799` (3,60) | `#E481D4` (6,95) |
+  | `--chart-s4` xám “Khác / tổng” | `#6B7787` (4,55) | `#7D8A9B` (4,95) |
+  | `--chart-seq-1…5` thang xanh một sắc (nấc 3–5 ≥ 3 : 1; nấc 1–2 là đầu thang “ít”, cần viền / nhãn) | `#D3E4F8 #9DC1EE #5B96E0 #2A6BBE #154C8F` | `#243F69 #2F5A9E #4580D4 #78A9EC #B0CFF8` |
+
+  ΔE Lab tối thiểu giữa s1–s3 khi mô phỏng mù màu: sáng 28 (s1–s2 31,6 deutan), tối 15 (s1–s2 15,1 deutan). Xám s4 sát hồng s3 dưới
+  deutan (13 / 17): s4 chỉ là “Khác”, luôn đi kèm nhãn / kiểu nét, không dựa vào màu. Phân biệt series đường vẫn có nét + điểm (`icoSeriesStyle`).
+  `--chart-deep` = `--chart-seq-5` (cột tổng). `--accent` = s2.
   PDF dùng series HSC (`COLORS["series1…3"]`). Nhiều hơn 3 series → small multiples, hoặc chỉ tô 3 series nhấn
   và để các series còn lại xám (`chartSeriesColor(i)`), nét mảnh hơn. `s5–s8` đã bỏ (FE-06). Phần của một tổng
   (cột chồng 100 %): tối đa 3 sắc + các bậc xám (`chartAlpha(other, a)`). Tô màu trong suốt bằng `chartAlpha`, không nối chuỗi hex.

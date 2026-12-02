@@ -70,12 +70,12 @@
       "series-violet": {
         "role": "secondary",
         "displayName": "Series Violet",
-        "canonical": "#6A5AE0"
+        "canonical": "#6020DF"
       },
       "series-pink": {
         "role": "secondary",
         "displayName": "Series Pink",
-        "canonical": "#C2468E"
+        "canonical": "#DB5799"
       }
     },
     "typographyMeta": {

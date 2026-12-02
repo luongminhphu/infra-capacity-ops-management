@@ -48,9 +48,9 @@
   --status-ok:#4ADE80;--status-warn:#F2C14E;--status-bad:#FB923C;--status-crit:#F87171;
   --status-ok-bg:rgba(74,222,128,.14);--status-warn-bg:rgba(242,193,78,.16);--status-bad-bg:rgba(251,146,60,.16);--status-crit-bg:rgba(248,113,113,.16);--na-bg:rgba(149,161,182,.10);
   --status-crit-solid:#B91C1C;--status-crit-ink:#FFFFFF;--status-warn-glyph:#F2C14E;
-  --accent:#8070F0;
-  --chart-s1:#3987E5;--chart-s2:#8070F0;--chart-s3:#D45EA3;--chart-s4:#7D8A9B;
-  --chart-deep:#0E6A82;--chart-seq-1:#CDEFF5;--chart-seq-2:#7FD8E8;--chart-seq-3:#1FA3BA;--chart-seq-4:#0E7490;--chart-seq-5:#0E6A82;
+  --accent:#804CE6;
+  --chart-s1:#3987E5;--chart-s2:#804CE6;--chart-s3:#E481D4;--chart-s4:#7D8A9B;
+  --chart-deep:#B0CFF8;--chart-seq-1:#243F69;--chart-seq-2:#2F5A9E;--chart-seq-3:#4580D4;--chart-seq-4:#78A9EC;--chart-seq-5:#B0CFF8;
   --chart-grid:rgba(149,161,182,.14);--chart-axis:#95A1B6;--chart-band-warn:rgba(242,193,78,.10);--chart-band-bad:rgba(248,113,113,.12);
   --shadow-card:none;--z400:0 10px 24px rgba(0,0,0,.45);
   /* role tints: selected item / brand note box / text selection / row states */
@@ -74,9 +74,9 @@
   --status-ok:#166534;--status-warn:#8A6100;--status-bad:#B93A0B;--status-crit:#B91C1C;
   --status-ok-bg:rgba(22,101,52,.10);--status-warn-bg:rgba(242,193,78,.30);--status-bad-bg:rgba(185,58,11,.09);--status-crit-bg:rgba(185,28,28,.10);--na-bg:rgba(61,71,87,.08);
   --status-crit-solid:#B91C1C;--status-crit-ink:#FFFFFF;--status-warn-glyph:#8A6100;
-  --accent:#6A5AE0;
-  --chart-s1:#2A78D6;--chart-s2:#6A5AE0;--chart-s3:#C2468E;--chart-s4:#6B7787;
-  --chart-deep:#0E6A82;--chart-seq-1:#CDEFF5;--chart-seq-2:#7FD8E8;--chart-seq-3:#1FA3BA;--chart-seq-4:#0E7490;--chart-seq-5:#0E6A82;
+  --accent:#6020DF;
+  --chart-s1:#2A78D6;--chart-s2:#6020DF;--chart-s3:#DB5799;--chart-s4:#6B7787;
+  --chart-deep:#154C8F;--chart-seq-1:#D3E4F8;--chart-seq-2:#9DC1EE;--chart-seq-3:#5B96E0;--chart-seq-4:#2A6BBE;--chart-seq-5:#154C8F;
   --chart-grid:#E4E8EE;--chart-axis:#5B6472;--chart-band-warn:rgba(242,193,78,.20);--chart-band-bad:rgba(185,28,28,.08);
   --shadow-card:0 1px 2px rgb(15 23 42/.04),0 1px 3px rgb(15 23 42/.04);--z400:0 10px 24px rgba(17,24,39,.10);
   --selected-bg:#E3ECF8;--brand-tint:rgba(7,75,155,.06);--brand-tint-border:rgba(7,75,155,.20);--selection-bg:rgba(7,75,155,.24);

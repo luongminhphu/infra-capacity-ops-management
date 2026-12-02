@@ -33,8 +33,8 @@ colors:
   status-warning-dark: "#FB923C"
   status-breach-dark: "#F87171"
   series-blue: "#2A78D6"
-  series-violet: "#6A5AE0"
-  series-pink: "#C2468E"
+  series-violet: "#6020DF"
+  series-pink: "#DB5799"
 typography:
   verdict:
     fontFamily: "Inter Variable, Inter, Noto Sans, system-ui, sans-serif"
@@ -134,7 +134,7 @@ components:
 
 <!-- impeccable:design-map -->
 Name: ICO — Infra Capacity Ops Management
-Colors: primary: primary #074B9B (dark #79AEF0); secondary: series-violet #6A5AE0; neutral: paper #FFFFFF (dark #0B1120); status: status-safe #166534; secondary: series-pink #C2468E; neutral: ink #111827 (+ dark pairs in tokens.css)
+Colors: primary: primary #074B9B (dark #79AEF0); secondary: series-violet #6020DF; neutral: paper #FFFFFF (dark #0B1120); status: status-safe #166534; secondary: series-pink #DB5799; neutral: ink #111827 (+ dark pairs in tokens.css)
 Fonts: Inter Variable (verdict, headline, title, body, label); JetBrains Mono (machine-code)
 Spacing: 1 4px, 2 8px, 3 12px, 4 16px, 5 24px, 6 32px, 7 48px, 8 64px
 Radius: xs 4px, sm 6px, md 10px, lg 14px, pill 999px
