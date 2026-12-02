@@ -112,8 +112,8 @@ function incListHtml(list, ordered, stats) {
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo nguồn</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Nguồn</th><th class="num">Sự cố</th><th class="num">MTTA</th><th class="num">MTTR</th></tr></thead>
       <tbody>${bySource || uiEmptyRow(4, 'Chưa có dữ liệu.')}</tbody></table></div></section>
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">10 đối tượng nhiều sự cố nhất</div>
-      ${top ? `<ol class="en-links">${top}</ol>` : uiEmpty(stats.topCis.length ? 'Chưa đối tượng nào có quá 1 sự cố trong kỳ.' : 'Chưa có dữ liệu.')}</section>`;
+    ${top ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">10 đối tượng nhiều sự cố nhất</div>
+      <ol class="en-links">${top}</ol></section>` : ''}`;
 }
 
 /* Select an incident: mark the row, keep the deep link, load its detail (timeline, changes before it, impact) into the pane. */

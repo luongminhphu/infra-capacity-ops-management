@@ -102,6 +102,13 @@ def matches(db: Session, keys: List[str]) -> Dict[Tuple[str, str], Dict[str, Any
     return _matches(db, keys, {(p.source_key, p.endpoint_id): p for p in db.query(EpVmPin).filter(EpVmPin.source_key.in_(keys))})
 
 
+def match_pending(matches: Dict[Tuple[str, str], Dict[str, Any]], alive_ids) -> Tuple[bool, int]:
+    """(every agent pending, pending agent count): an agent without an ep_vm_match row, or in state pending, is not matched yet."""
+    settled = {e for (_s, e), m in matches.items() if m["state"] != "pending"}
+    pend = len(set(alive_ids) - settled)
+    return bool(alive_ids) and pend == len(alive_ids), pend
+
+
 def protected_vm_ids(db: Session) -> set:
     """VM CIs that an agent of a configured Sophos source is matched / pinned to (ep_vm_match) — KPI and system profile."""
     keys = [c.key for c in get_settings().endpoint()]
@@ -210,7 +217,7 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
            "matchSummary": summary, "pinsOrphan": orphans,
             "sources": [{"key": s.source_key, "name": s.name, "capturedAt": to_iso_utc(s.captured_at), "lastError": s.last_error,
                          "tenants": s.tenants} for s in states]}
-    if rows and summary["pending"] == len(rows):    # nothing matched yet: coverage would read 0 % for a wrong reason
+    if match_pending(matches, {r["endpointId"] for r in rows})[0]:    # nothing matched yet: coverage would read 0 % for a wrong reason
         kpi["coveragePct"] = None
         out["note"] = "Chưa dựng lại sổ CI sau khi thêm / đồng bộ Sophos — chờ vòng đồng bộ kế tiếp."
     if scope is None:                               # organisation-wide counts: not for an owner-filtered view

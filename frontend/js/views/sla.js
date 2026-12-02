@@ -75,6 +75,7 @@ async function renderSlaView() {
       { label: 'Dưới mục tiêu', value: uiNumber(d.summary.breach), sub: 'độ khả dụng < mục tiêu', status: d.summary.breach ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined }])}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">SLA hệ thống — tháng ${esc(d.month)}</div>
       <p class="panel-sub">Gián đoạn = sự cố VƯỢT NGƯỠNG trên VM của hệ thống hoặc host / máy chủ / datastore bên dưới, trừ cửa sổ bảo trì.
+        SLA chỉ trừ thời gian sự cố VƯỢT NGƯỠNG ngoài cửa sổ bảo trì; sự cố mức thấp hơn không trừ, nên một hệ thống có thể còn 100 % dù có sự cố khác.
         Mục tiêu theo mức quan trọng: ${Object.entries(d.targets).map(([k, v]) => `mức ${k} ${uiNumber(v)} %`).join(' · ')}.</p></div>
       <div class="panel-toolbar"><select id="slaMonth" aria-label="Tháng">${months.map(m => `<option value="${m}"${m === (slaState.month || months[0]) ? ' selected' : ''}>${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select></div></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="SLA hệ thống"><table class="data-table">
@@ -101,7 +102,7 @@ async function renderKpiView() {
     const xs = vals.filter(v => v != null);
     if (xs.length < 2) return '';
     const up = xs[xs.length - 1] > xs[0], same = xs[xs.length - 1] === xs[0];
-    return same ? uiTag('không đổi') : uiTag(up === better ? '↗ tốt lên' : '↘ xấu đi');
+    return same ? uiTag('không đổi') : uiTag(`${up ? '↗ tăng' : '↘ giảm'}, ${up === better ? 'tốt lên' : 'xấu đi'}`);
   };
   const rows = [
     ...Object.entries(d.labels).map(([k, l]) => ({ label: l.label, unit: l.unit, vals: d.series[k], now: d.current[k], better: l.higherIsBetter })),

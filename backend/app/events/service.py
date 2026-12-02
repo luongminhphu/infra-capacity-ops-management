@@ -116,6 +116,8 @@ def record_transitions(db: Session, current: Dict[str, Current], unknown: Iterab
                 row.level = level
                 inc = by_id.get(row.incident_id)
                 if inc is not None:
+                    if LEVEL_RANK[level] < LEVEL_RANK[inc.peak_level]:
+                        inc.title = title[:500]           # the incident is named after its worst event
                     inc.peak_level = worst(inc.peak_level, level)
     corr = _Correlator(db, now, incidents, by_id, [f["ciId"] for f in fresh]) if fresh else None
     for f in sorted(fresh, key=lambda f: corr.rank(f["ciId"])):
@@ -175,6 +177,8 @@ def _incident_for(db, incidents, by_id, src, key, ci_id, level, title, now, corr
         db.flush()
         incidents[group] = by_id[inc.id] = inc
     else:
+        if LEVEL_RANK[level] < LEVEL_RANK[inc.peak_level]:
+            inc.title = title[:500]
         inc.peak_level = worst(inc.peak_level, level)
     return inc
 
@@ -249,6 +253,8 @@ class _Correlator:
         self.db.query(OpsEventOpen).filter(OpsEventOpen.incident_id == other.id).update({"incident_id": target.id},
                                                                                          synchronize_session="evaluate")
         target.event_count += other.event_count
+        if LEVEL_RANK[other.peak_level] < LEVEL_RANK[target.peak_level]:
+            target.title = other.title
         target.peak_level = worst(target.peak_level, other.peak_level)
         target.flapping = bool(target.flapping or other.flapping)
         if other.acked_at and not target.acked_at:

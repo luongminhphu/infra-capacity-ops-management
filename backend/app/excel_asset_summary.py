@@ -44,13 +44,14 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     _widths(w3, {"A": 20, "B": 34, "C": 10})
 
     w4 = wb.create_sheet("Endpoint")
-    r4 = _sheet_title(w4, "Endpoint Sophos", f"{ep['alive']} agent hoạt động · {len(ep['missing'])} VM máy chủ thiếu agent", 4)
+    r4 = _sheet_title(w4, "Endpoint Sophos", f"{ep['alive']} agent hoạt động · " + (("chưa đồng bộ" if ep.get("notSynced") else "chờ ghép agent ↔ VM") if ep.get("pending")
+                      else f"{len(ep['missing'])} VM máy chủ đang bật chưa ghép agent"), 4)
     _write_rows(w4, r4, ["Loại", "Nền tảng", "Hoạt động", "Mất liên lạc"],
                 [[r["type"], r["platform"], r["alive"], r["stale"]] for r in ep["byTypePlatform"]])
     _widths(w4, {"A": 14, "B": 14, "C": 12, "D": 14})
 
     w5 = wb.create_sheet("VM thiếu Sophos")
-    r5 = _sheet_title(w5, "VM máy chủ thiếu agent Sophos", "VM bật, HĐH máy chủ, chưa ghép agent", 4)
+    r5 = _sheet_title(w5, "VM máy chủ thiếu agent Sophos", "Chờ ghép agent ↔ VM (lần dựng sổ CI kế tiếp), chưa đánh giá" if ep.get("pending") else "VM bật, HĐH máy chủ, chưa ghép agent", 4)
     _write_rows(w5, r5, ["Tên VM", "IP", "vCenter", "HĐH"], [[m["vm"], m["ip"], m["vcenterKey"], CATEGORY_LABEL.get(m["category"], m["category"])] for m in ep["missing"]])
     _widths(w5, {"A": 30, "B": 16, "C": 16, "D": 18})
 

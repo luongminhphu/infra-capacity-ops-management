@@ -55,7 +55,7 @@ function hsVerdictNote() {
   if (!el || !hsState.data) return;
   const n = (lv) => hsState.data.clusters.filter(c => c.level === lv).length;
   const [crit, bad] = [n('crit'), n('bad')];
-  el.innerHTML = crit + bad ? `Điểm sức khoẻ: ${uiNumber(crit)} cluster VƯỢT NGƯỠNG · ${uiNumber(bad)} CẢNH BÁO — <button class="link-btn" type="button" data-scroll-to="execScoreMount">xem bảng điểm</button>` : '';
+  el.innerHTML = crit + bad ? `Điểm sức khoẻ: ${uiNumber(crit)} cluster ${uiPill('crit', 'VƯỢT NGƯỠNG')} ${uiNumber(bad)} cluster ${uiPill('bad', 'CẢNH BÁO')} — kết luận trên chỉ xét capacity. <button class="link-btn" type="button" data-scroll-to="execScoreMount">xem bảng điểm</button>` : '';
 }
 
 document.addEventListener('click', (e) => {

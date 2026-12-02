@@ -54,20 +54,33 @@ function renderCapacityKpis() {
 
   const box = $('#capacityKpis');
   box.className = 'kpi-strip-wrap';
+  const kpis = cards.map(c => ({ label: c.label, valueHtml: c.value, sub: c.sub, pct: c.pct, status: c.status, muted: c.muted, tip: c.tip }));
   const worst = combineStatus(cpuStatus, ramStatus, ...(appState.policy.includeStorage ? [dsStatus] : []));
   const sentence = worst.cls === 'ok' ? 'Capacity an toàn: CPU và RAM còn dưới 80 % ngưỡng overcommit.'
     : `Capacity ${worst.text.toLowerCase()}: CPU ${fmtNum(model.cpuPct, 0)} %, RAM ${fmtNum(model.ramPct, 0)} % của ngưỡng overcommit.`;
   box.innerHTML = uiVerdict(worst.cls, 'Overcommit CPU / RAM trong phạm vi', sentence, [], 'Kết luận capacity')   // host / VM counts: KPI strip
-    + uiKpiStrip(cards.map(c => ({ label: c.label, valueHtml: c.value, sub: c.sub, pct: c.pct, status: c.status, muted: c.muted, tip: c.tip })));
+    + uiKpiStrip(kpis);
   // The sidebar "Capacity N" counts open inbox items (resource contention): they raise the verdict, and the line under it
   // repeats the badge's number, so the page never reads AN TOÀN next to a CẢNH BÁO badge.
-  if (typeof homeVerdictInbox === 'function') homeVerdictInbox(box, (items) => {
+  // Same numbers as the Nghẽn tab: /api/contention summary (VM + host over threshold). Optional: no data / error -> no cell.
+  const ctReq = apiRequest('/contention').catch(() => null);
+  ctReq.then(d => {
+    if (!d || !(d.summary.vms || d.summary.hosts) || !box.isConnected) return;
+    const s = d.summary, lv = d.vms.concat(d.hosts, d.clusters).reduce((w, r) => uiWorst(w, r.level), 'ok');
+    const strip = box.querySelector('.kpi-strip');
+    if (!strip) return;
+    strip.outerHTML = uiKpiStrip(kpis.concat({
+      label: 'Nghẽn tài nguyên', value: fmtInt(s.hotVms + s.hotHosts), sub: `${fmtInt(s.hotVms)} VM · ${fmtInt(s.hotHosts)} host`,
+      status: { cls: lv, text: String((UI_LEVELS[lv] || [])[1] || '') } }));
+  });
+  if (typeof homeVerdictInbox === 'function') homeVerdictInbox(box, async (items) => {
     const worse = items.filter(i => i.source === 'contention' && (UI_LEVEL_RANK[i.level] ?? 9) < (UI_LEVEL_RANK[worst.cls] ?? 9));
     if (!worse.length) return;
+    const d = await ctReq, hot = d ? d.summary.hotVms + d.summary.hotHosts : 0;
     const lv = uiWorst(...worse.map(i => i.level));
     box.querySelector('.verdict').outerHTML = uiVerdict(lv, `Nghẽn tài nguyên ${String((UI_LEVELS[lv] || [])[1] || '').toLowerCase()} · overcommit ${worst.text.toLowerCase()}`,
-      `Overcommit ${worst.text.toLowerCase()}, nhưng ${fmtInt(worse.length)} VM / host đang nghẽn tài nguyên (CPU ready, co-stop, độ trễ disk).`, [], 'Kết luận capacity');
-    box.querySelector('.verdict-aside').insertAdjacentHTML('beforeend', `<p class="verdict-evidence"><a class="btn btn-ghost btn-sm" href="#/capacity/contention">Xem nghẽn tài nguyên (${esc(fmtInt(worse.length))})<i data-lucide="arrow-right"></i></a></p>`);
+      `Overcommit ${worst.text.toLowerCase()}, nhưng ${hot ? `${fmtInt(hot)} VM / host đang nghẽn` : `${fmtInt(worse.length)} việc nghẽn mở trong Inbox`} tài nguyên (CPU ready, co-stop, độ trễ disk).`, [], 'Kết luận capacity');
+    box.querySelector('.verdict-aside').insertAdjacentHTML('beforeend', `<p class="verdict-evidence"><a class="btn btn-ghost btn-sm" href="#/capacity/contention">Xem nghẽn tài nguyên (${esc(fmtInt(hot || worse.length))})<i data-lucide="arrow-right"></i></a></p>`);
   });
 }
 
@@ -224,13 +237,17 @@ function renderComplianceKpis() {
   const byType = {};
   findings.forEach(f => byType[f.type] = (byType[f.type]||0) + 1);
 
+  const reviewTypes = ['vm_idle', 'vm_off', 'vm_overprovision'];
+  const review = reviewTypes.reduce((n, t) => n + (byType[t] || 0), 0);
+  const infoHidden = cpState.showInfo ? 0 : findings.filter(f => reviewTypes.includes(f.type) && f.severity === 'info').length;   // list hides info rows by default
+
   const box = $('#complianceKpis');
   box.className = 'kpi-strip-wrap';
   box.innerHTML = uiKpiStrip([
     { label: 'Tổng phát hiện', value: fmtInt(findings.length), sub: `Vượt ngưỡng ${crit} · Theo dõi ${warn} · Thông tin ${info}` },
     { label: 'Host CPU / RAM vượt ngưỡng', value: String((byType.host_cpu || 0) + (byType.host_ram || 0)), sub: 'Mức dùng của host vượt ngưỡng cấu hình' },
     { label: 'Cluster vượt ngưỡng overcommit', value: String((byType.overcommit_cpu || 0) + (byType.overcommit_ram || 0)), sub: 'vCPU:pCPU hoặc vRAM:pRAM vượt ngưỡng' },
-    { label: 'VM cần rà soát', value: String((byType.vm_idle || 0) + (byType.vm_off || 0) + (byType.vm_overprovision || 0)), sub: 'Idle lâu, tắt lâu hoặc cấp dư vCPU' },
+    { label: 'VM cần rà soát', value: String(review), sub: infoHidden ? `${fmtInt(review - infoHidden)} hiển thị · ${fmtInt(infoHidden)} mức thông tin ẩn (bật ở danh sách)` : 'Idle lâu, tắt lâu hoặc cấp dư vCPU' },
   ]);
 }
 
@@ -275,7 +292,7 @@ function cpInfoToggle(n) {
   if (!lb && split) {
     split.insertAdjacentHTML('beforebegin', '<label class="cp-info-toggle" id="cpInfoToggle"><input type="checkbox"> <span></span></label>');
     lb = $('#cpInfoToggle');
-    lb.querySelector('input').addEventListener('change', (e) => { cpState.showInfo = e.target.checked; renderComplianceTable(); });
+    lb.querySelector('input').addEventListener('change', (e) => { cpState.showInfo = e.target.checked; renderComplianceTable(); renderComplianceKpis(); });
   }
   if (!lb) return;
   lb.classList.toggle('hidden', !n);

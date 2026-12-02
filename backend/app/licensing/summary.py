@@ -107,18 +107,22 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
         by_tp.setdefault((t or "—", p or "—"), [0, 0])[1] += n
         stale += n
     alive_ids = {e.endpoint_id for e in alive}
-    vm_of = {eid: m["vm"] for (_src, eid), m in ep_service.matches(db, keys).items() if eid in alive_ids and m.get("vm")}
+    ep_matches = ep_service.matches(db, keys)
+    vm_of = {eid: m["vm"] for (_src, eid), m in ep_matches.items() if eid in alive_ids and m.get("vm")}
+    all_pending, pending_agents = ep_service.match_pending(ep_matches, alive_ids)
+    pending = bool(keys) and (not alive or all_pending)     # nothing to match yet → coverage would read 0 % for a wrong reason
     matched = {(v["vcenterKey"], v["name"]) for v in vm_of.values()}
     srv_vms = [v for v in classified if v.get("isPoweredOn") and v["os"]["category"] in SERVER_CATEGORIES]
-    missing = [{"vm": v["vm"], "vcenterKey": v.get("vcenterKey"), "ip": v.get("ipAddress"), "category": v["os"]["category"]}
-               for v in srv_vms if (v.get("vcenterKey") or "", v["vm"]) not in matched]
-    protected = len(srv_vms) - len(missing)
+    missing = [] if pending else [{"vm": v["vm"], "vcenterKey": v.get("vcenterKey"), "ip": v.get("ipAddress"), "category": v["os"]["category"]}
+                                   for v in srv_vms if (v.get("vcenterKey") or "", v["vm"]) not in matched]
+    protected = None if pending else len(srv_vms) - len(missing)
     unmatched_srv = [e for e in alive if e.type == "server" and e.endpoint_id not in vm_of]
     endpoint = {"configured": bool(keys), "alive": len(alive), "stale": stale,
                 "byTypePlatform": [{"type": t, "platform": p, "alive": a, "stale": s} for (t, p), (a, s) in sorted(by_tp.items())],
                 "serverVms": len(srv_vms), "protected": protected, "missing": missing,
-                "coveragePct": round(protected * 100 / len(srv_vms), 1) if srv_vms else None,
-                "unmatchedServers": len(unmatched_srv)}
+                "coveragePct": round(protected * 100 / len(srv_vms), 1) if srv_vms and not pending else None,
+                "unmatchedServers": len(unmatched_srv), "pending": pending, "pendingAgents": pending_agents,
+                "notSynced": bool(keys) and not alive and not stale}
 
     # ---- software (joined to live endpoints in SQL: rows of removed / stale agents are orphans) ----
     live_sw = db.query(EpSoftware).join(EpEndpoint, and_(EpEndpoint.source_key == EpSoftware.source_key,
@@ -135,6 +139,7 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
 
     # ---- license lines ----
     imports = sum(1 for v in srv_vms if not v.get("vcenterKey"))
+    gap_pending = ["Chờ ghép agent ↔ VM (lần dựng sổ CI kế tiếp)."] if pending else []
     gaps_import = [f"{imports} VM nhập tay không có CI nên chưa ghép được agent."] if imports else []
     comps = [e for e in alive if e.type == "computer"]
     comp_win = [e for e in comps if (e.os_platform or "").lower() == "windows"]
@@ -193,18 +198,18 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
     lic.append(line("sophos_server", "Sophos Intercept X for Server", "máy", ss_min,
                     "Mục tiêu: mọi VM máy chủ bật (Windows Server + Linux) được bảo vệ, cộng agent server ghép VM ngoài nhóm đó"
                     f" ({extra}) và agent server chưa ghép VM ({unm}, khoảng min–max).",
-                    "low" if unm > hwp["bareMetal"] else "medium",
-                    [*gaps_import, *([f"{unm} agent server chưa ghép được VM — có thể trùng VM đang thiếu agent."] if unm else [])],
+                    "low" if pending or unm > hwp["bareMetal"] else "medium",
+                    [*gap_pending, *gaps_import, *([f"{unm} agent server chưa ghép được VM — có thể trùng VM đang thiếu agent."] if unm else [])],
                     demand_max=ss_max, ent_products=("sophos_server",)))
     lic.append(line("sophos_computer", "Sophos Intercept X (máy trạm)", "máy", len(comps),
                     f"Agent computer còn hoạt động (thấy trong {ep_service.STALE_DAYS} ngày).", "high", [], ent_products=("sophos_computer",)))
     lic.append(line("win_client", "Windows client (máy trạm)", "máy", sum(1 for e in comp_win if e.endpoint_id not in vm_of),
-                    "Agent computer Windows còn hoạt động, chưa ghép VM.", "low" if dup else "medium",
-                    ([f"{dup} tên máy trùng nhiều agent."] if dup else []) + ([f"{client_vms} VM Windows client (VDI) không tính."] if client_vms else []),
+                    "Agent computer Windows còn hoạt động, chưa ghép VM.", "low" if dup or pending else "medium",
+                    (gap_pending) + ([f"{dup} tên máy trùng nhiều agent."] if dup else []) + ([f"{client_vms} VM Windows client (VDI) không tính."] if client_vms else []),
                     ent_products=("win_client",)))
-    sql = line("sql", "SQL Server (chưa rõ edition)", "core", sql_cores if software["available"] else None,
+    sql = line("sql", "SQL Server (chưa rõ edition)", "core", sql_cores if software["available"] and not pending else None,
                f"Mỗi máy có SQL Server engine trên VM: chẵn lên(max({SQL_MIN_CORES}, vCPU)).", "low",
-               ["Không đọc được edition (Standard / Enterprise): so với tổng quyền sql_std + sql_ent.",
+               [*gap_pending, "Không đọc được edition (Standard / Enterprise): so với tổng quyền sql_std + sql_ent.",
                 "SQL Server trên Linux không có trong dữ liệu windows_programs",
                 *([f"{sql_phys} máy vật lý chưa có số core."] if sql_phys else []), *no_sw], ent_products=("sql_std", "sql_ent"))
     if sql["status"] not in (None, "shortfall") and software["available"] and (sql_phys or software["reported"] < software["windowsEndpoints"]):

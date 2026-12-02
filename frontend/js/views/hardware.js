@@ -54,6 +54,14 @@ function hwOpexCell(w) {
   return `${w.opexCode ? `<span class="mono">${esc(w.opexCode)}</span>` : uiPill(tone, word, text)}${w.opexEnd ? `<span class="muted-sub">hết ${esc(hwDate(w.opexEnd))}</span>` : ''}`;
 }
 
+function hwVerdict(s) {
+  const lv = s.byLevel.crit || s.disksPredictive ? 'crit' : s.byLevel.bad ? 'bad' : s.byLevel.warn || s.firmwareBehind || s.warrantyExpired ? 'warn' : 'ok';
+  if (lv === 'ok') return uiVerdict('ok', `${fmtInt(s.servers)} máy chủ`, `${fmtInt(s.servers)} máy chủ đều AN TOÀN.`, [], 'Kết luận máy chủ Dell');
+  const parts = [[s.byLevel.crit, 'máy vượt ngưỡng'], [s.byLevel.bad, 'máy cảnh báo'], [s.byLevel.warn, 'máy cần theo dõi'], [s.disksPredictive, 'ổ dự báo hỏng'],
+    [s.firmwareBehind, 'máy firmware lệch baseline'], [s.warrantyExpired, 'máy hết bảo hành Dell']].filter(p => p[0]).map(p => `${fmtInt(p[0])} ${p[1]}`);
+  return uiVerdict(lv, `${fmtInt(s.servers)} máy chủ`, `${parts.join(', ')}.`, [], 'Kết luận máy chủ Dell');
+}
+
 function hwRender(mount) {
   if (hwState.error) { mount.innerHTML = uiError(hwState.error); return; }
   const d = hwState.data, s = d.summary;
@@ -83,10 +91,11 @@ function hwRender(mount) {
   const notes = issues ? `<div class="insight-box hw-src-box"><ul class="hw-src-issues">${issues}</ul>
       ${uiIsAdmin() && d.sources.some(x => x.never || x.lastError) ? '<button class="btn btn-secondary btn-sm" type="button" data-hw-sync><i data-lucide="refresh-cw"></i>Đồng bộ ngay</button>' : ''}</div>` : '';
   mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${notes}
+    ${hwVerdict(s)}
     ${uiKpiStrip([
       { label: 'Máy chủ', value: uiNumber(s.servers), sub: `${uiNumber(s.vmsOn)} VM đang chạy` },
-      { label: 'Cần xử lý', value: uiNumber(s.byLevel.crit + s.byLevel.bad + s.byLevel.warn), sub: `${uiNumber(s.byLevel.crit)} vượt ngưỡng · ${uiNumber(s.byLevel.bad)} cảnh báo`,
-        status: s.byLevel.crit ? { cls: 'crit', text: 'VƯỢT NGƯỠNG' } : s.byLevel.bad ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined },
+      { label: 'Cần xử lý', value: uiNumber(s.byLevel.crit + s.byLevel.bad + s.byLevel.warn), sub: [[s.byLevel.crit, 'vượt ngưỡng'], [s.byLevel.bad, 'cảnh báo'], [s.byLevel.warn, 'theo dõi']].filter(p => p[0]).map(p => `${uiNumber(p[0])} ${p[1]}`).join(' · ') || 'Không có',
+        status: s.byLevel.crit ? { cls: 'crit', text: 'VƯỢT NGƯỠNG' } : s.byLevel.bad ? { cls: 'bad', text: 'CẢNH BÁO' } : s.byLevel.warn ? { cls: 'warn', text: 'THEO DÕI' } : undefined },
       { label: 'Ổ dự báo hỏng', value: uiNumber(s.disksPredictive), sub: 'SMART', status: s.disksPredictive ? { cls: 'crit', text: 'VƯỢT NGƯỠNG' } : undefined },
       { label: 'Firmware lệch', value: uiNumber(s.firmwareBehind), sub: 'so baseline OME' },
       { label: 'Hết bảo hành Dell', value: uiNumber(s.warrantyExpired), sub: `${uiNumber(s.warrantyExpiring90)} hết trong 90 ngày` },

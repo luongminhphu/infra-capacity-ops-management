@@ -15,3 +15,4 @@ graphify-out/
 .impeccable/live/
 # Per-developer Claude Code settings (Impeccable hook wiring from /impeccable hooks on)
 .claude/settings.local.json
+.vibe/shots/

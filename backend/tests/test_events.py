@@ -351,3 +351,35 @@ def test_vm_ip_on_incident_ci_and_inbox_events(db, monkeypatch):
                          {"title": "vm-x", "entity": {"type": "vm", "name": "vm-x", "vc": "g5vc"}}]}]
     got = inbox._attach_vm_ip(db, items)[0]["events"]
     assert [e.get("ip") for e in got] == ["10.5.5.5", None]
+
+
+def _titled(db, level, ci_id, title, key, source="health", minutes=0):
+    ev.record_transitions(db, {source: {key: (level, ci_id, title, "")}}, now=T0 + dt.timedelta(minutes=minutes))
+
+
+def test_incident_title_follows_worst_event(db):
+    # (i) VM warn opens, host crit on the same CI joins -> title of the crit event
+    cid = _ci(db)
+    _titled(db, "warn", cid, "VM nhẹ", "k1", source="alarm")
+    _titled(db, "crit", cid, "Host hỏng", "k2", minutes=1)
+    assert db.query(OpsIncident).one().title == "Host hỏng"
+    # (iii) equal level keeps the title
+    _titled(db, "crit", cid, "Host hỏng 2", "k3", source="storage", minutes=2)
+    assert db.query(OpsIncident).one().title == "Host hỏng"
+    # (ii) same event turning worse renames it
+    _wipe(db)
+    cid = _ci(db)
+    _titled(db, "warn", cid, "Cũ", "k1")
+    _titled(db, "bad", cid, "Mới", "k1", minutes=1)
+    assert db.query(OpsIncident).one().title == "Mới"
+
+
+def test_merge_takes_title_of_worse_incident(db):
+    mk = lambda t, lv: OpsIncident(source="health", group_key=t, title=t, status="open", peak_level=lv, opened_at=T0, event_count=1)  # noqa: E731
+    a, b = mk("a-warn", "warn"), mk("b-crit", "crit")
+    db.add_all([a, b])
+    db.flush()
+    c = ev._Correlator.__new__(ev._Correlator)
+    c.db, c.incidents, c.by_id = db, {}, {}
+    c._merge(b, a)
+    assert (a.title, a.peak_level) == ("b-crit", "crit")

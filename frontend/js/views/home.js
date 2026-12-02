@@ -159,40 +159,41 @@ function homeVerdict(d) {
     const most = Object.entries(by).sort((a, b) => b[1] - a[1])[0];
     return `${top.length} ${what[lv]}${most && Object.keys(by).length > 1 ? `, nhiều nhất ở ${most[0]}` : most ? ` ở ${most[0]}` : ''}`;
   };
-  const backlog = old.length ? `Tồn đọng từ trước: ${fmtInt(old.length)} việc (${sentence(old, worstOf(old))}).` : '';
+  const total = Object.values(d.sources || {}).reduce((n, x) => n + x.count, 0) || open.length;   // = the sum of the domain chips
+  const backlog = !old.length ? '' : `Đang mở: ${fmtInt(total)} việc (${fmtInt(fresh.length)} mới trong 24 giờ, ${fmtInt(old.length)} tồn đọng từ trước: ${sentence(old, worstOf(old))}).`;
   if (!fresh.length) return { tone: HOME_LEVEL_TONE[worst], label: HOME_LEVEL_TEXT[worst], text: 'Không có việc mới trong 24 giờ qua.', backlog };
   const lv = worstOf(fresh);
   return { tone: HOME_LEVEL_TONE[lv], label: HOME_LEVEL_TEXT[lv],
-    text: `${fmtInt(fresh.length)} việc mới hoặc nặng hơn trong 24 giờ: ${sentence(fresh, lv)}.`, backlog };
+    text: `${fmtInt(fresh.length)} việc mới hoặc nặng hơn trong 24 giờ qua: ${sentence(fresh, lv)}.`, backlog };
 }
 
 /* Domain filter as one compact strip: only the modules with open work, grouped by menu entry (the group count is the
    sidebar badge), and the quiet ones folded into one "N miền không có việc" line. Replaces the 17-tile wall above the inbox. */
 function homeDomainStrip(d) {
-  const per = homeCounts(d.items).per, entryOf = {}, groups = new Map(), safe = [];
+  const per = homeCounts(d.items).per, entryOf = {}, groups = new Map(), safe = [], gsum = {};
   d.items.filter(i => !i.ack).forEach(i => { if (!entryOf[i.source]) entryOf[i.source] = homeEntryOf(i); });
-  const chip = (key, s) => `<button class="hm-chip${homeState.source === key ? ' active' : ''}" type="button" data-home-source="${esc(key)}" aria-pressed="${homeState.source === key}">
+  const chip = (key, s) => `<button class="hm-chip${homeState.source === key ? ' active' : ''}" type="button" data-home-source="${esc(key)}" aria-pressed="${homeState.source === key}"${s.count ? ` title="${esc(fmtInt(s.count))} việc đang mở"` : ''}>
       <span class="hm-lv lv-${esc(s.worst ? HOME_LEVEL_TONE[s.worst] : 'ok')}" aria-hidden="true"></span>${esc(s.label)}${s.count ? ` <b>${esc(fmtInt(s.count))}</b>` : ''}
       <span class="sr-only">: ${esc(s.worst ? HOME_LEVEL_TEXT[s.worst] : 'AN TOÀN')}${s.count ? `, ${fmtInt(s.count)} việc` : ''}</span></button>`;
   Object.entries(d.sources).forEach(([key, s]) => {
     if (!s.count) { safe.push(chip(key, s)); return; }
     const e = entryOf[key] || '';
     if (!groups.has(e)) groups.set(e, []);
-    groups.get(e).push(chip(key, s));
+    groups.get(e).push(chip(key, s)); gsum[e] = (gsum[e] || 0) + s.count;
   });
   const label = (e) => { const r = Object.values(PAGE_ROUTE).find(x => x.entry && x.entry.key === e); return r ? r.entry.label : 'Khác'; };
   const blocks = [...groups].map(([e, chips]) => {
     const lv = per[e] && per[e].crit ? 'crit' : per[e] && per[e].hot ? 'bad' : 'warn';
     const open = chips.some(c => c.includes(' active"'));
     return `<details class="hm-grp"${open ? ' open' : ''}><summary class="hm-grp-h"><span class="hm-lv lv-${lv}" aria-hidden="true"></span>${esc(label(e))}${
-      per[e] ? ` <b>${esc(fmtInt(per[e].n))}</b><span class="sr-only"> việc</span>` : ''}</summary>
+      gsum[e] ? ` <b>${esc(fmtInt(gsum[e]))}</b><span class="sr-only"> việc đang mở</span>` : ''}</summary>
       <div class="hm-chips">${chips.join('')}</div></details>`;
   }).join('');
   const quiet = safe.length ? `<details class="hm-safe"><summary>${esc(fmtInt(safe.length))} miền không có việc</summary><div class="hm-chips">${safe.join('')}</div></details>` : '';
   if (!blocks && !quiet) return '';
   const nav = `<nav class="hm-strip" aria-label="Lọc Inbox theo miền">${blocks}${quiet}</nav>`;
   return matchMedia('(max-width:1023px)').matches
-    ? `<details class="hm-strip-m"${homeState.source ? ' open' : ''}><summary>Lọc theo miền · ${esc(fmtInt(groups.size))} miền có việc</summary>${nav}</details>` : nav;
+    ? `<details class="hm-strip-m"${homeState.source ? ' open' : ''}><summary>Lọc theo miền · ${esc(fmtInt(groups.size))} miền có việc đang mở</summary>${nav}</details>` : nav;
 }
 
 function homeRender() {
@@ -234,7 +235,7 @@ function homeRender() {
         ${homeState.aiOn ? '<button class="btn btn-ghost btn-sm" type="button" data-home-ai><i data-lucide="sparkles"></i>AI tóm tắt hôm nay</button>' : ''}`,
       esc(v.text),
       `${v.backlog ? `<p class="hm-lead">${esc(v.backlog)}</p>` : ''}${b && b.available ? `<p class="hm-lead hm-lead-exec">${b.overall ? `Overcommit ${esc(String(b.overall.text || '').toLowerCase())}: ` : ''}${esc(b.headline || '')}${
-        nContention ? ` Riêng ${esc(fmtInt(nContention))} VM / host đang nghẽn tài nguyên: <button class="link-btn" type="button" data-nav-link="cap-contention">xem nghẽn</button>.` : ''}
+        nContention ? ` Riêng ${esc(fmtInt(nContention))} việc nghẽn tài nguyên (VM / host): <button class="link-btn" type="button" data-nav-link="cap-contention">xem nghẽn</button>.` : ''}
         <button class="link-btn" type="button" data-nav-link="executive">Xem điều hành</button></p>` : ''}`, 'Kết luận hôm nay')}
     <div id="homeAiBrief"></div>
     ${domains}
@@ -397,8 +398,8 @@ function homeVerdictInbox(box, onItems, source) {   // the line under a page ver
     // the sidebar badge; a grouped row of N objects says so, so "2 việc" next to "4 alarm" adds up.
     const obj = items.reduce((n, i) => n + (i.objects || 1), 0), fresh = items.filter(i => i.fresh).length;
     (v.querySelector('.verdict-aside') || v).insertAdjacentHTML('beforeend', `<p class="verdict-inbox"><a class="btn btn-ghost btn-sm" href="#/home${source ? `?source=${encodeURIComponent(source)}` : ''}">Xử lý ${
-      esc(fmtInt(items.length))} việc mở<i data-lucide="arrow-right"></i></a><span>${obj > items.length ? `${esc(fmtInt(obj))} đối tượng · ` : ''}${
-      fresh ? `${esc(fmtInt(fresh))} mới trong 24 giờ` : 'đều tồn đọng từ trước'}</span></p>`);
+      esc(fmtInt(items.length))} việc mở trong Inbox<i data-lucide="arrow-right"></i></a><span>${obj > items.length ? `${esc(fmtInt(obj))} đối tượng gộp trong ${esc(fmtInt(items.length))} việc · ` : ''}${
+      fresh ? `${esc(fmtInt(fresh))} việc mới trong 24 giờ` : 'đều tồn đọng từ trước'}</span></p>`);
     refreshIcons();
   };
   const s = homeInboxShared;
