@@ -196,7 +196,8 @@ def test_images_without_copies_stay_live_by_expiry_and_policy_without_image_is_l
     assert pols["A"]["afterLowTB"] == 0 and pols["A"]["beforeTB"] == 0
     assert pols["Z"]["logicTB"] is None and pols["Z"]["noCatalog"] and pols["Z"]["selected"] and pols["Z"]["afterHighTB"] is None
     assert r["coveragePct"] == 21.1 and r["coverageWarn"]                 # 4 of 19 live TB sit on a known pool
-    assert r["catalog"] == {"images": 4, "withUnits": 1, "live": 3, "livePooled": 1, "unitsKnown": True, "unitsFromJobs": 0, "poolsKnown": True}
+    assert r["catalog"] == {"images": 4, "withUnits": 1, "live": 3, "livePooled": 1, "unitsKnown": True, "unitsFromJobs": 0, "poolsKnown": True,
+                            "unmappedUnits": []}
     assert r["total"] is not None                                                              # a chosen policy: scenario exists, sizes are 0
 
 
@@ -230,3 +231,16 @@ def test_storage_unit_from_policy_jobs_when_catalog_gives_none():
     units = {("nbu-jobs", "stu-a1"): "poolA"}
     r = off.simulate([pool("poolA", "AdvancedDisk", 100, 50, key="nbu-jobs")], units, out, {("nbu-jobs", "A")}, TH, NOW)
     assert by(r["policies"], "A")["beforeTB"] == 12 and r["catalog"]["unitsFromJobs"] == 2 and r["catalog"]["withUnits"] == 1
+
+
+def test_unit_named_after_a_pool_is_mapped_and_unknown_units_are_reported():
+    """A job's storage unit missing from the storage-unit list but named after a disk pool goes on that pool; the rest are listed."""
+    from app.backup import service
+    images = [("nbu", "P", 6 * KB, json.dumps([["stu_disk_Backup_Storage", None]]), NOW, None, True),
+              ("nbu", "P", 4 * KB, json.dumps([["SLP_gold", None]]), NOW, None, True)]
+    rows = [pool("Backup_Storage", "PureDisk", 100, 50), pool("Storage", "PureDisk", 100, 50)]
+    units = service._units_named_like_pools({}, images, rows)
+    assert units == {("nbu", "stu_disk_Backup_Storage"): "Backup_Storage"}                # longest pool name wins, SLP name stays unknown
+    r = off.simulate(rows, units, images, {("nbu", "P")}, TH, NOW)
+    assert by(r["policies"], "P")["beforeTB"] == 6
+    assert r["catalog"]["unmappedUnits"] == [{"unit": "SLP_gold", "images": 1, "logicTB": 4}]
