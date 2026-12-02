@@ -38,4 +38,5 @@ Sửa mọi phát hiện P0–P2 của critique 6 mục ngày 02/12/2026 (`.impe
 | A-02 | Sức khoẻ: OME số cộng + khối kết luận OME; endpoint 0/0 + ghi chú vào kết luận | — | Thấp | todo |
 | A-03 | Capacity: nghẽn danh từ + ô KPI Nghẽn; Phát hiện KPI ↔ danh sách | — | TB | todo |
 | A-04 | Backup câu nối 3 số; Điều hành tông + câu quyết định (report_pdf.py dùng chung PDF); Trang chủ số đếm + SLA ↘ | — | TB | todo |
-| A-05 | Sự cố: tiêu đề sự cố gộp theo CI gốc (events/service.py + test); SLA câu nối; khối top-10 rỗng | — | Cao (events) | todo |
+| A-05 | Sự cố: tiêu đề theo sự kiện đặt peak_level (events/service.py + test); SLA mũi tên, câu nối, top-10 rỗng | — | Cao (events) | todo |
+| A-06 | Spike: Đối soát cột Dell OME (dellEnd ← HwWarranty) / Phát hiện "—" — dữ liệu đúng hay lỗi | — | Thấp | todo |
