@@ -75,7 +75,7 @@ async function loadSources() {
     srcKeyBox(r);
     $('#btnSrcImportEnv').classList.toggle('hidden', !r.items.some(i => i.origin === 'env' && !i.replacedByUi));
     $('#srcTable tbody').innerHTML = r.items.length ? r.items.map(srcRow).join('')
-      : uiEmptyRow(7, 'Chưa có nguồn dữ liệu — bấm “+ vCenter”, “+ Proxmox VE”, “+ Nutanix”, “+ Máy chủ backup”, “+ Pure FlashArray”, “+ NetApp ONTAP”, “+ Dell OME” hoặc “+ GestióIP”.');
+      : uiEmptyRow(7, 'Chưa có nguồn dữ liệu — bấm “Thêm nguồn” rồi chọn loại.');
   } catch (err) { srcSetStatus(err.message, true); }
   loadOrphans();
 }
@@ -281,7 +281,7 @@ function bindSourcesPanel() {
     const sync = e.target.closest('[data-src-sync]');
     if (sync) { srcSyncOne(sync); return; }
     const add = e.target.closest('[data-src-add]');
-    if (add) { openSourceDialog(add.dataset.srcAdd); return; }
+    if (add) { add.closest('details')?.removeAttribute('open'); openSourceDialog(add.dataset.srcAdd); return; }
     const edit = e.target.closest('[data-src-edit]');
     if (edit) {
       const it = srcState.items.find(i => i.id === Number(edit.dataset.srcEdit));

@@ -172,6 +172,7 @@ Nguồn: `--domain product` “Status Page” (status green + incident red + mai
   mã / tên đối tượng, không phải chỉ số mảng.
   Nguồn: quyết định hướng C (16/11/2026); `--domain ux` “Keyboard Navigation”. `search.py` **không có kết quả phù hợp
   trong dữ liệu** cho mẫu list → detail (`master detail list`, `list detail split view`).
+- **Thanh phạm vi chỉ hiện ở tab dùng nó** (`routes.js` `scope`; Sizing giữ phạm vi vCenter vì kiểm hấp thụ vào cluster hiện có), không thêm nút “Phạm vi báo cáo” thứ hai trong form: mọi tab của một trang dùng chung một thanh. Form giả định dài là lưới nhiều cột (`auto-fill minmax(220px,1fr)`, 1 cột ở 390 px), nhóm nâng cao là `details` thu gọn. Nguồn: critique Impeccable 11 (Quy hoạch capacity, H4 / H8).
 - Phạm vi (vCenter / cluster / host) trên điện thoại (< 640 px) gom sau nút “Phạm vi: …” (`aria-expanded`). Nguồn: §7 “không
   quá 3 select hiện cùng lúc”; vòng 2 PR8.
 - **Khối kết luận**: vạch trạng thái 4 px + trạng thái + một câu (Inter 28 px trên web và PDF,

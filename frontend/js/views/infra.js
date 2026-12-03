@@ -403,9 +403,9 @@ async function renderMonthlySettings() {
         <label class="finding-filter-item"><input type="checkbox" id="mrWkOn" ${c.weeklyEnabled ? 'checked' : ''}><span>Bật bản tin vận hành tuần</span></label>
         <label class="finding-filter-item"><input type="checkbox" id="mrWkDry" ${c.weeklyDryRun ? 'checked' : ''}><span>Bản tin tuần: chạy thử (không gửi)</span></label>
       </div>
-      <label class="field"><span>Người nhận (cách nhau dấu phẩy)</span><input id="mrTo" value="${esc(c.recipients)}" placeholder="lanh-dao@congty.vn, ha-tang@congty.vn"></label>
-      <label class="field"><span>Ngày nghỉ lễ (YYYY-MM-DD)</span><textarea id="mrHol" rows="3" placeholder="2027-01-01&#10;2027-02-08">${esc(c.holidays.join('\n'))}</textarea>
-        <small class="muted-sub">Nhập lại mỗi năm; báo cáo gửi vào ngày làm việc đầu tiên không trùng ngày lễ.</small></label>
+      <label class="field"><span>Người nhận</span><input id="mrTo" value="${esc(c.recipients)}" placeholder="lanh-dao@congty.vn, ha-tang@congty.vn"><small class="muted-sub field-help">Nhiều địa chỉ cách nhau dấu phẩy.</small></label>
+      <label class="field"><span>Ngày nghỉ lễ</span><textarea id="mrHol" rows="3" placeholder="01/01/2027&#10;08/02/2027">${esc(c.holidays.map(d => d.split('-').reverse().join('/')).join('\n'))}</textarea>
+        <small class="muted-sub">Mỗi dòng một ngày, dd/mm/yyyy. Nhập lại mỗi năm; báo cáo gửi vào ngày làm việc đầu tiên không trùng ngày lễ.</small></label>
       <div class="sp-inline"><span class="muted-sub">${c.updatedBy ? `Sửa lần cuối: ${esc(c.updatedBy)} · ${esc(c.updatedAt)}` : ''}</span><span class="src-spacer"></span>
         <button class="btn btn-secondary btn-sm" type="button" id="mrWkView">Xem trước bản tin tuần</button>
         <button class="btn btn-secondary btn-sm" type="button" id="mrWkRun">Chạy bản tin tuần</button>
@@ -420,7 +420,7 @@ async function renderMonthlySettings() {
     if (note) uiSetStatus($('#mrMsg'), note[0], note[1]);
     $('#mrSave').onclick = async () => {
       try {
-        const out = await apiRequest('/monthly-report/settings', { method: 'PUT', body: JSON.stringify({ enabled: $('#mrOn').checked, dryRun: $('#mrDry').checked, recipients: $('#mrTo').value, holidays: $('#mrHol').value, weeklyEnabled: $('#mrWkOn').checked, weeklyDryRun: $('#mrWkDry').checked }) });
+        const out = await apiRequest('/monthly-report/settings', { method: 'PUT', body: JSON.stringify({ enabled: $('#mrOn').checked, dryRun: $('#mrDry').checked, recipients: $('#mrTo').value, holidays: $('#mrHol').value.replace(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g, (_, d, m, y) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`), weeklyEnabled: $('#mrWkOn').checked, weeklyDryRun: $('#mrWkDry').checked }) });
         draw(out, ['Đã lưu.', 'ok']);
       } catch (err) { uiSetStatus($('#mrMsg'), err.message, 'error'); }
     };
@@ -496,7 +496,7 @@ async function renderAlertSettings() {
   const chanBox = (r) => chans.length
     ? `<div class="alert-chans">${chans.map(c => `<label class="infra-check"><input type="checkbox" data-al-chan="${esc(r.source)}" value="${esc(c.id)}"${r.channels.includes(c.id) ? ' checked' : ''}> ${esc(c.name)} (${esc(({ discord: 'Discord', teams: 'Teams', slack: 'Slack', telegram: 'Telegram', email: 'email' })[c.kind] || c.kind)})</label>`).join('')}</div>
        <span class="field-help">Không chọn kênh nào = gửi tới mọi kênh nhận cảnh báo vận hành.</span>`
-    : '<span class="muted-sub">Chưa có kênh</span>';
+    : '';
   mount.innerHTML = `
     ${chans.length ? '' : uiNote('Chưa có kênh nào (Discord / Teams / Slack / Telegram / email) bật “Nhận cảnh báo vận hành” — thêm ở Cài đặt → Chi phí & nhắc hạn → Kênh thông báo.', 'warn')}
     <div class="table-scroll" role="region" tabindex="0" aria-label="Quy tắc cảnh báo"><table class="data-table alert-rules">

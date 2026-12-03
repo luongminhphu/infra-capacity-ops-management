@@ -11,13 +11,14 @@ POST /api/systems/proposals/{id}/dismiss
 Registered before routers/owners.py: these paths must not be read as /api/systems/{id}."""
 import datetime as dt
 import json
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import User
+from .. import vm_ip
 from ..owners import rules as engine, service
 from ..owners.models import OwnerProposal, OwnerRule, System
 from .owners import require_owner_admin
@@ -80,7 +81,7 @@ def run_rules(user: User = Depends(require_owner_admin), db: Session = Depends(g
 
 def _proposal_out(p: OwnerProposal, systems: Dict[int, str]) -> Dict[str, Any]:
     return {"id": p.id, "kind": p.key.split(":", 1)[0], "systemName": p.system_name, "ownerEmail": p.owner_email,
-            "vmCount": p.vm_count, "sample": json.loads(p.sample or "[]"), "status": p.status,
+            "vmCount": p.vm_count, "sample": [{"vm": n} for n in json.loads(p.sample or "[]")], "status": p.status,
             "lastSeen": p.last_seen.isoformat() + "Z" if p.last_seen else None, "decidedBy": p.decided_by,
             "system": systems.get(p.system_id)}
 
@@ -92,7 +93,9 @@ def list_proposals(status: str = Query("open", max_length=10), user: User = Depe
     if status != "all":
         q = q.filter(OwnerProposal.status == status)
     systems = {s.id: f"{s.code} — {s.name}" for s in db.query(System)}
-    return {"items": [_proposal_out(p, systems) for p in q.order_by(OwnerProposal.vm_count.desc(), OwnerProposal.id).limit(500)]}
+    items = [_proposal_out(p, systems) for p in q.order_by(OwnerProposal.vm_count.desc(), OwnerProposal.id).limit(500)]
+    vm_ip.attach(db, [r for it in items for r in it["sample"]], vc_key=None)      # one IP lookup for every sample row
+    return {"items": items}
 
 
 def _open(db: Session, pid: int) -> OwnerProposal:

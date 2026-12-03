@@ -32,6 +32,7 @@ async function renderAiSettings(force) {
   const pct = Math.min(100, (u.costUsd / Math.max(1, u.budgetUsd)) * 100);
   const tone = u.costUsd >= u.budgetUsd ? 'crit' : u.costUsd >= u.alertUsd ? 'bad' : 'ok';
   const opt = (v, l, s) => `<option value="${esc(v)}"${String(v) === String(s) ? ' selected' : ''}>${esc(l)}</option>`;
+  const off = d.provider === 'none';
   mount.innerHTML = `
     <div class="ai-usage">
       <div><div class="eyebrow">Chi phí tháng ${esc(u.month.slice(5))}/${esc(u.month.slice(0, 4))}</div>
@@ -42,7 +43,7 @@ async function renderAiSettings(force) {
     <div class="settings-form ai-grid form-grid-aligned">
       <label class="field"><span>Nhà cung cấp</span><select id="aiProv">${opt('none', 'Không dùng AI', d.provider)}${opt('anthropic', 'Anthropic (Claude)', d.provider)}</select></label>
       <label class="field"><span>Model</span><input id="aiModel2" maxlength="64" value="${esc(d.model)}"></label>
-      <label class="field"><span>Mức suy luận</span><select id="aiEffort2">${['low', 'medium', 'high'].map(x => opt(x, x, d.effort)).join('')}</select></label>
+      <label class="field"><span>Mức suy luận</span><select id="aiEffort2">${[['low', 'Thấp'], ['medium', 'Vừa'], ['high', 'Cao']].map(([x, l]) => opt(x, l, d.effort)).join('')}</select></label>
       <label class="field"><span>API key</span><input type="password" id="aiKey2" autocomplete="off" aria-describedby="aiKeyH" placeholder="${d.hasApiKey ? '••••••••' : 'sk-ant-…'}"><span class="muted-sub field-help" id="aiKeyH">${d.hasApiKey ? 'Đã lưu; để trống để giữ.' : 'Chưa lưu key.'}</span></label>
       <label class="field"><span>Hạn mức tháng (USD)</span><input id="aiBudget" type="number" min="1" max="10000" value="${esc(d.budgetUsd)}" aria-describedby="aiBudgetH"><span class="muted-sub field-help" id="aiBudgetH">Chạm hạn mức thì AI tạm dừng.</span></label>
       <label class="field"><span>Ngưỡng cảnh báo (USD)</span><input id="aiAlert" type="number" min="1" max="10000" value="${esc(d.alertUsd)}" aria-describedby="aiAlertH"><span class="muted-sub field-help" id="aiAlertH">Báo Discord và Inbox admin.</span></label>
@@ -53,21 +54,23 @@ async function renderAiSettings(force) {
       <label class="finding-filter-item"><input type="checkbox" id="aiMask" ${d.maskNames ? 'checked' : ''}><span><b>Che tên host, IP, VM / client backup trước khi gửi</b><span class="muted-sub">Thay bằng mã &lt;host:…&gt;, khôi phục trong kết quả.</span></span></label>
       ${d.secretsKeyConfigured ? '' : '<p class="criteria-status">Chưa đặt SECRETS_KEY: API key đang mã hoá bằng khoá suy ra từ JWT_SECRET.</p>'}
       <div class="sp-h">Tác vụ AI</div>
-      ${d.tasks.map(t => `<label class="finding-filter-item"><input type="checkbox" data-ai-task="${esc(t.key)}" ${t.on ? 'checked' : ''}><span><b>${esc(t.label)}</b> — ${esc(t.desc)}</span></label>`).join('')}
+      ${off ? uiNote('Chọn nhà cung cấp để bật tác vụ AI.') : ''}
+      ${d.tasks.map(t => `<label class="finding-filter-item"><input type="checkbox" data-ai-task="${esc(t.key)}" ${t.on ? 'checked' : ''}${off ? ' disabled' : ''}><span><b>${esc(t.label)}</b> — ${esc(t.desc)}</span></label>`).join('')}
     </div>
     <div class="sim-actions"><button class="btn btn-primary btn-sm" type="button" id="aiSave2">Lưu cấu hình AI</button>
       <button class="btn btn-secondary btn-sm" type="button" id="aiTest2">Kiểm tra kết nối</button></div>
     <p class="criteria-status" id="aiMsg" role="status"></p>
     <div class="sp-h">Theo tác vụ (tháng này)</div>
-    <div class="table-scroll"><table class="data-table"><thead><tr><th>Tác vụ</th><th class="num">Lượt gọi</th><th class="num">Dùng lại (cache)</th><th class="num">Bị chặn</th><th class="num">Lỗi</th><th class="num">Chi phí</th></tr></thead><tbody>
+    ${off ? uiNote('AI đang tắt, chưa có lượt gọi để thống kê.') : `<div class="table-scroll"><table class="data-table"><thead><tr><th>Tác vụ</th><th class="num">Lượt gọi</th><th class="num">Dùng lại (cache)</th><th class="num">Bị chặn</th><th class="num">Lỗi</th><th class="num">Chi phí</th></tr></thead><tbody>
       ${Object.values(u.byTask).map(t => `<tr><td>${esc(t.label)}</td><td class="num">${esc(t.calls)}</td><td class="num">${esc(t.cached)}</td><td class="num">${esc(t.blocked)}</td><td class="num">${esc(t.errors)}</td><td class="num">${esc(aiUsd(t.costUsd))}</td></tr>`).join('')}
-    </tbody></table></div>
+    </tbody></table></div>`}
     <details class="sp-history"><summary>30 lượt gần nhất</summary>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Lúc</th><th>Tác vụ</th><th>Người</th><th>Kết quả</th><th>Model</th><th class="num">Token vào / ra</th><th class="num">Chi phí</th><th>Ghi chú</th></tr></thead><tbody>
       ${u.recent.map(r => `<tr><td>${esc(spTimeSafe(r.at))}</td><td>${esc((d.tasks.find(t => t.key === r.task) || { label: r.task }).label)}</td><td>${esc(r.user || '—')}</td>
         <td>${uiTag(AI_RUN[r.status] || r.status)}</td><td>${esc(r.model || '—')}</td>
         <td class="num">${esc(r.inputTokens ?? '—')} / ${esc(r.outputTokens ?? '—')}</td><td class="num">${esc(aiUsd(r.costUsd))}</td><td class="wrap">${esc(r.message || '')}</td></tr>`).join('') || `<tr><td colspan="8">${uiEmpty('Chưa có lượt gọi AI.')}</td></tr>`}
       </tbody></table></div></details>`;
+  $('#aiProv').onchange = (e) => $$('[data-ai-task]').forEach(c => { c.disabled = e.target.value === 'none'; });
   const msg = (t, ok) => uiSetStatus('#aiMsg', t, ok ? 'ok' : 'error');
   $('#aiSave2').onclick = async (e) => {
     const b = e.currentTarget; b.disabled = true;
