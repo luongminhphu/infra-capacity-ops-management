@@ -47,7 +47,7 @@ async function renderOutageView() {
       <p class="panel-sub">Chọn thứ ngừng hoạt động (site, cluster, host, datastore, mảng storage): VM nào dừng, bao lâu chạy lại, hệ thống nào vượt RTO.
         Chỉ đọc dữ liệu đã đồng bộ, không tác động hạ tầng.</p></div></div>
       <div class="out-bar">${outTargetSelect()}
-        <button class="btn btn-primary" type="button" data-out-run><i data-lucide="play"></i>Chạy mô phỏng</button>
+        <button class="btn btn-primary" type="button" data-out-run${p.targets.length ? '' : ' disabled'}><i data-lucide="play"></i>Chạy mô phỏng</button>
         <span class="src-spacer"></span>
         <button class="btn btn-secondary btn-sm" type="button" data-out-dl="pdf" disabled><i data-lucide="file-text"></i>PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-out-dl="xlsx" disabled><i data-lucide="sheet"></i>Excel</button></div>
@@ -67,7 +67,7 @@ function outTargetSelect() {
   const known = new Set(outState.options.map(o => o.id));
   const options = outState.options.map(o => ({ value: o.id, label: o.type === 'site' || o.type === 'vcenter' || o.type === 'array'
     ? `${o.group}: ${o.label}` : `${o.group.split(' · ')[0]} ${o.label} · ${o.group.split(' · ')[1] || ''}` }));
-  return uiMultiSelect('outTargets', 'Mục tiêu', options, outState.targets.filter(t => known.has(t)));
+  return uiMultiSelect('outTargets', 'Mục tiêu', options, outState.targets.filter(t => known.has(t)), false, 'Chưa chọn');
 }
 
 function outCurrent() {
@@ -144,7 +144,7 @@ function outResultHtml(d) {
   if (outBackup()) cells.push({ label: 'Khôi phục từ backup', value: uiNumber(st.restore_local + st.restore_dr), sub: 'tại site hoặc site dự phòng' });
   cells.push({ label: 'Chờ sửa hạ tầng', value: uiNumber(st.wait_repair) });
   if (outBackup()) cells.push({ label: 'Mất hẳn', value: uiNumber(st.lost), sub: 'không có bản sao lưu' });
-  cells.push({ label: 'Chi phí hạ tầng ước tính', value: uiMoney(k.totalCost), sub: k.costMissing ? `${uiNumber(k.costMissing)} VM chưa có đơn giá` : 'showback, không phải thiệt hại' },
+  cells.push({ label: 'Chi phí hạ tầng ước tính', value: k.totalCost || !k.costMissing ? uiMoney(k.totalCost) : '—', sub: k.costMissing ? `${uiNumber(k.costMissing)} VM chưa có đơn giá` : 'showback, không phải thiệt hại' },
     { label: 'Hệ thống vỡ SLA', value: uiNumber(k.slaBreached), sub: 'trong tháng' });
   const sysRows = d.systems.map(s => `<tr><td><b>${esc(s.system)}</b></td><td class="num">${esc(s.criticality ?? '—')}</td><td class="num">${uiNumber(s.vms)}</td>
       <td class="num">${uiNumber(s.recoveryHours, 1)}</td>${outBackup() ? `<td class="num">${uiNumber(s.dataLossHours, 1)}</td>` : ''}
@@ -234,6 +234,8 @@ document.addEventListener('click', (e) => {
   if (dl) uiDownload(`${API_BASE}/outage/report.${dl.dataset.outDl}?${outQuery(outState.targets, outState.opts)}`, { method: 'GET' }, `ICO_Mo_phong_su_co.${dl.dataset.outDl}`).catch(err => uiAlert(err.message));
 });
 document.addEventListener('change', (e) => {
+  const run = e.target.closest && e.target.closest('#outTargets') && $('#outageMount [data-out-run]');
+  if (run) run.disabled = !uiMultiValues('outTargets').length;
   const sel = e.target.closest && e.target.closest('[data-out-state]');
   if (!sel || !outState.data) return;
   outState.state = sel.value;

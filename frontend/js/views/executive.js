@@ -119,7 +119,7 @@ function renderExecutiveByVcenterChart(byVcenter) {
   $('#execByVcenter').innerHTML = uiSmallMultiples(keys.map(k => {
     const m = buildCapacityModel(byVcenter[k].hosts || [], byVcenter[k].vms || []);
     return { name: k === 'import' ? 'Import thủ công' : k, sub: `${fmtInt(m.hostCount)} host · ${fmtInt(m.vmCount)} VM`,
-      status: combineStatus(getStatusForPct(m.cpuPct, 80, 100), getStatusForPct(m.ramPct, 80, 100)),
+      status: cpuRamStatus(m.cpuPct, m.ramPct),
       metrics: [{ label: 'CPU', pct: m.cpuPct }, { label: 'RAM', pct: m.ramPct }] };
   }), { legend: false });
 }

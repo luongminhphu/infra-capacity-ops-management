@@ -425,6 +425,8 @@ async function renderMonthlySettings() {
       } catch (err) { uiSetStatus($('#mrMsg'), err.message, 'error'); }
     };
     $('#mrRun').onclick = async () => {
+      const n = c.recipients.split(',').filter(x => x.trim()).length;   // the run uses the saved settings, not unsaved edits
+      if (!await uiConfirm(c.dryRun ? 'Chạy thử báo cáo tháng: chỉ lập danh sách người nhận, không gửi email.' : `Chạy ngay báo cáo tháng: gửi email thật tới ${n} người nhận. Không hoàn tác được.`, { danger: false })) return;
       try {
         const out = await apiRequest('/monthly-report/run', { method: 'POST' });
         const r = out.result;

@@ -407,7 +407,7 @@ function sizingAbsorptionRows(demand) {
     // N+1 after absorbing: core.js haHeadroomOf = capacity.evaluate_ha_headroom with the project added.
     const ha = haHeadroomOf(hosts, vms.concat([synthetic]));
     const n1 = ha.eligible ? { cpuPct: ha.cpuPctAfter, ramPct: ha.ramPctAfter, ok: ha.survives } : null;
-    const cls = combineStatus(getStatusForPct(after.cpuPct, 80, 100), getStatusForPct(after.ramPct, 80, 100)).cls;
+    const cls = cpuRamStatus(after.cpuPct, after.ramPct).cls;
     // Headroom left after absorbing: how many more project-average VMs fit under 80% of the policy ceiling.
     let extraAvgVms = null;
     if (demand.avgVcpu > 0 && demand.avgRamGB > 0 && isFinite(after.cpuPct) && isFinite(after.ramPct)) {

@@ -88,17 +88,17 @@ def _iso(f, _p):
 
 # key → (scope, label, default level, default param, param label, check)
 RULES: Dict[str, Tuple[str, str, str, Any, str, Check]] = {
-    "esxi_ssh": ("host", "SSH trên ESXi tắt", "bad", None, "", _service("ssh")),
-    "esxi_shell": ("host", "ESXi Shell tắt", "bad", None, "", _service("shell")),
-    "lockdown": ("host", "Lockdown mode bật", "warn", None, "", _lockdown),
-    "ntp": ("host", "NTP có server và ntpd chạy", "bad", None, "", _ntp),
-    "syslog": ("host", "Gửi log tới syslog tập trung", "warn", None, "", _syslog),
-    "cluster_ha": ("cluster", "HA bật + admission control", "bad", None, "", _ha),
-    "cluster_drs": ("cluster", "DRS bật", "warn", None, "", _drs),
-    "build_drift": ("cluster", "Cùng build ESXi trong cluster", "warn", None, "", _builds),
-    "vm_tools": ("vm", "VMware Tools cập nhật", "warn", None, "", _tools),
-    "vm_hw": ("vm", "Phiên bản phần cứng VM tối thiểu", "warn", 14, "vmx tối thiểu", _hw),
-    "vm_iso": ("vm", "Không gắn ISO trên VM đang chạy", "warn", None, "", _iso),
+    "esxi_ssh": ("host", "SSH trên ESXi phải tắt", "bad", None, "", _service("ssh")),
+    "esxi_shell": ("host", "ESXi Shell phải tắt", "bad", None, "", _service("shell")),
+    "lockdown": ("host", "Lockdown mode phải bật", "warn", None, "", _lockdown),
+    "ntp": ("host", "NTP phải có server và ntpd chạy", "bad", None, "", _ntp),
+    "syslog": ("host", "Log phải gửi tới syslog tập trung", "warn", None, "", _syslog),
+    "cluster_ha": ("cluster", "HA và admission control phải bật", "bad", None, "", _ha),
+    "cluster_drs": ("cluster", "DRS phải bật", "warn", None, "", _drs),
+    "build_drift": ("cluster", "Mọi host trong cluster phải cùng build ESXi", "warn", None, "", _builds),
+    "vm_tools": ("vm", "VMware Tools phải cập nhật", "warn", None, "", _tools),
+    "vm_hw": ("vm", "Phần cứng VM phải đạt phiên bản tối thiểu", "warn", 14, "vmx tối thiểu", _hw),
+    "vm_iso": ("vm", "VM đang chạy không được gắn ISO", "warn", None, "", _iso),
 }
 
 

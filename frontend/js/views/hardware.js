@@ -88,7 +88,6 @@ function hwRender(mount) {
     ? `<li>${uiPill('na', 'Chưa đồng bộ')} <b>${esc(x.name)}</b> — chưa đọc lần nào; dữ liệu có sau vòng đồng bộ kế tiếp${uiIsAdmin() ? ' hoặc khi bấm Đồng bộ ngay' : ''}.</li>`
     : x.lastError ? `<li>${uiPill('crit', 'VƯỢT NGƯỠNG', 'Lỗi kết nối')} <b>${esc(x.name)}</b> — ${esc(uiDateTime(x.lastErrorAt, 'short'))}: ${esc(x.lastError)}${x.capturedAt ? ' Đang hiện dữ liệu lần đọc được gần nhất.' : ''}</li>`
     : `<li>${uiPill('warn', 'THEO DÕI', 'Đọc thiếu')} <b>${esc(x.name)}</b> — ${esc(x.lastWarning)}</li>`).join('');
-  const needLv = ['crit', 'bad', 'warn'].find(k => s.byLevel[k]);
   const notes = issues ? `<div class="insight-box hw-src-box"><ul class="hw-src-issues">${issues}</ul>
       ${uiIsAdmin() && d.sources.some(x => x.never || x.lastError) ? '<button class="btn btn-secondary btn-sm" type="button" data-hw-sync><i data-lucide="refresh-cw"></i>Đồng bộ ngay</button>' : ''}</div>` : '';
   mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${notes}
@@ -96,7 +95,7 @@ function hwRender(mount) {
     ${uiKpiStrip([
       { label: 'Máy chủ', value: uiNumber(s.servers), sub: `${uiNumber(s.vmsOn)} VM đang chạy` },
       { label: 'Cần xử lý', value: uiNumber(s.byLevel.crit + s.byLevel.bad + s.byLevel.warn), sub: [[s.byLevel.crit, 'vượt ngưỡng'], [s.byLevel.bad, 'cảnh báo'], [s.byLevel.warn, 'theo dõi']].filter(p => p[0]).map(p => `${uiNumber(p[0])} ${p[1]}`).join(' · ') || 'Không có',
-        status: needLv ? { cls: needLv, text: UI_LEVELS[needLv][1] } : undefined },
+        status: uiLevelStatus(s.byLevel) },
       { label: 'Ổ dự báo hỏng', value: uiNumber(s.disksPredictive), sub: 'SMART', status: s.disksPredictive ? { cls: 'crit', text: 'VƯỢT NGƯỠNG' } : undefined },
       { label: 'Firmware lệch', value: uiNumber(s.firmwareBehind), sub: 'so baseline OME' },
       { label: 'Hết bảo hành Dell', value: uiNumber(s.warrantyExpired), sub: `${uiNumber(s.warrantyExpiring90)} hết trong 90 ngày` },

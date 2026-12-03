@@ -352,6 +352,7 @@ function bpBind() {
     const create = e.target.closest('[data-bp-create]');
     if (create) {
       const y = create.dataset.bpCreate;
+      if (!await uiConfirm(`Tạo bản nháp kế hoạch FY ${y} từ Opex / Capex hiện có? Bản nháp xoá được, chưa gửi đi đâu.`, { danger: false })) return;
       await bpCall('/spend/plans', { method: 'POST', body: JSON.stringify({ fiscalYear: Number(y) }) },
         (r) => `Đã lập kế hoạch FY ${y}: ${r.lines.length} dòng gợi ý từ Opex / Capex hiện có.`);
       return;

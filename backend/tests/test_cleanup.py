@@ -143,3 +143,31 @@ def test_orphan_endpoints_are_admin_only(client):
     assert c.get("/api/admin/sources/orphans").status_code == 403
     assert c.post("/api/admin/sources/orphans/purge", json={"family": "vcenter", "key": "x", "confirm": "x"}).status_code == 403
     assert c.post("/api/admin/sources/rotate-secrets").status_code == 403
+
+
+def test_net_iface_rows_belong_to_their_own_source_family(client):
+    """A live Sophos source's IP rows (net_iface source_kind sophos) are not vCenter orphans, and purging a vCenter key never
+    deletes them."""
+    from app.correlation.models import NetIface
+    client.post("/api/admin/sources", json={"kind": "sophos", "key": "ep-live", "name": "Sophos", "demo": True})
+    db = SessionLocal()
+    db.add_all([NetIface(source_kind="sophos", source_key="ep-live", owner_kind="endpoint", owner_ref="e1", role="other", ip="10.0.0.1"),
+                NetIface(source_kind="sophos", source_key="ep-gone", owner_kind="endpoint", owner_ref="e2", role="other", ip="10.0.0.2"),
+                NetIface(source_kind="vcenter", source_key="vc-nic-gone", owner_kind="vm", owner_ref="v1", role="guest", ip="10.0.0.3")])
+    db.commit()
+    db.close()
+    try:
+        items = {(o["family"], o["key"]) for o in client.get("/api/admin/sources/orphans").json()["items"]}
+        assert ("vcenter", "ep-live") not in items and ("endpoint", "ep-live") not in items     # configured Sophos source
+        assert ("endpoint", "ep-gone") in items and ("vcenter", "ep-gone") not in items
+        assert ("vcenter", "vc-nic-gone") in items
+        r = client.post("/api/admin/sources/orphans/purge", json={"family": "vcenter", "key": "ep-live", "confirm": "ep-live"}).json()
+        assert r["rows"] == 0                                                                    # vCenter purge never touches Sophos rows
+        db = SessionLocal()
+        assert db.query(NetIface).filter_by(source_key="ep-live").count() == 1
+        db.close()
+    finally:
+        db = SessionLocal()
+        db.query(NetIface).filter(NetIface.source_key.in_(("ep-live", "ep-gone", "vc-nic-gone"))).delete(synchronize_session=False)
+        db.commit()
+        db.close()

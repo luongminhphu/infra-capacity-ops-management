@@ -68,10 +68,7 @@ function renderSingleBlock(label, value, unit) {
 
 function buildInsight(clusterName, before, after) {
   // CPU%/RAM% đã tính theo overcommit ratio / ngưỡng overcommit nên dùng ngưỡng cố định 80%/100%.
-  const bStatus = getStatusForPct(before.cpuPct, 80, 100);
-  const aStatusCpu = getStatusForPct(after.cpuPct, 80, 100);
-  const aStatusRam = getStatusForPct(after.ramPct, 80, 100);
-  const worstAfter = combineStatus(aStatusCpu, aStatusRam);
+  const worstAfter = cpuRamStatus(after.cpuPct, after.ramPct);
   let msg = `Cluster <strong>${esc(clusterName)}</strong>: `;
   if (worstAfter.cls === 'crit') msg += 'sau thay đổi sẽ VƯỢT NGƯỠNG năng lực — cần bổ sung tài nguyên trước khi triển khai.';
   else if (worstAfter.cls === 'bad') msg += 'sau thay đổi bước vào vùng CẢNH BÁO — nên có kế hoạch mở rộng trong ngắn hạn.';
@@ -349,7 +346,7 @@ function buildUpgradeExtra(cluster, hosts, upgradeHosts, addHosts) {
     </div>
     <p class="panel-sub wi-note">${combinedLine}Nâng cấp <strong>${changed.length}/${hosts.length}</strong> host hiện hữu: <strong>${dCores >= 0 ? '+' : ''}${fmtInt(dCores)} cores</strong>, <strong>${dRam >= 0 ? '+' : ''}${fmtNum(dRam, 0)} GB RAM</strong>
       — tương đương ${fmtNum(eqCpu, 1)} host (CPU) / ${fmtNum(eqRam, 1)} host (RAM) so với host trung bình hiện có (${fmtInt(avgCores)} cores / ${fmtInt(avgRam)} GB).
-      N+1 sau thay đổi (mất ${biggest ? esc(biggest.host) : 'host lớn nhất'}): ${n1Ok ? uiPill('ok', 'AN TOÀN', 'Đạt N+1') : uiPill('crit', 'VƯỢT NGƯỠNG', 'Không đạt N+1')}
+      N+1 sau thay đổi (mất ${biggest ? esc(biggest.host) : 'host lớn nhất'}): ${uiN1Pill({ ...n1, ok: n1Ok })}
       (CPU ${fmtPct(n1.cpuPct)} · RAM ${fmtPct(n1.ramPct)}). ${addHosts.length ? 'Host mới làm tăng số host nên cải thiện dự phòng N+1; phần nâng cấp tại chỗ chỉ tăng năng lực.' : 'Lưu ý: nâng cấp tại chỗ không tăng số host nên không cải thiện dự phòng N+1.'} Cần xác nhận slot DIMM / socket CPU còn trống và downtime bảo trì từng host.</p>`;
 }
 

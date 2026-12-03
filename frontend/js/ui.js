@@ -382,6 +382,22 @@ function apiShared(path, ttlMs) {
 }
 const UI_LEVELS = { crit: ['crit', 'VƯỢT NGƯỠNG'], bad: ['bad', 'CẢNH BÁO'], warn: ['warn', 'THEO DÕI'], ok: ['ok', 'AN TOÀN'], info: ['na', 'Thông tin'] };   // MASTER §3 words
 const uiLevelPill = (level) => uiPill(...(UI_LEVELS[level] || UI_LEVELS.info));
+/* Worst level with a count in a {crit, bad, warn} block as {cls, text}; undefined when clean. */
+const uiLevelStatus = (byLevel) => {
+  const lv = ['crit', 'bad', 'warn'].find(k => byLevel[k]);
+  return lv ? { cls: lv, text: UI_LEVELS[lv][1] } : undefined;
+};
+/* "Khi mất 1 host" level: same thresholds as the Mô phỏng capacity tab (core.js cpuRamStatus); a failed N+1 is at least CẢNH BÁO. */
+function uiN1Status(n1) {
+  const st = cpuRamStatus(n1.cpuPct, n1.ramPct);
+  if (n1.ok) return st;
+  const cls = uiWorst(st.cls, 'bad');
+  return { cls, text: UI_LEVELS[cls][1] };
+}
+function uiN1Pill(n1) {
+  const st = uiN1Status(n1);
+  return uiPill(st.cls, st.text, n1.ok ? 'Đạt N+1' : 'Không đạt N+1');
+}
 
 /* ---------- Files ---------- */
 function uiSaveBlob(blob, filename) {

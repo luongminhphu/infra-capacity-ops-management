@@ -1688,16 +1688,16 @@ kiểu VMware. Mục không đọc được (tài khoản thiếu quyền, host 
 
 | Quy tắc | Phạm vi | Mức mặc định | Đạt khi |
 |---|---|---|---|
-| SSH trên ESXi tắt | Host | CẢNH BÁO | Dịch vụ TSM-SSH không chạy và không tự khởi động |
-| ESXi Shell tắt | Host | CẢNH BÁO | Dịch vụ TSM không chạy và không tự khởi động |
-| Lockdown mode bật (tắt mặc định — tuỳ chọn, admin bật nếu cần) | Host | THEO DÕI | Normal hoặc strict |
-| NTP | Host | CẢNH BÁO | Có ít nhất 1 server và ntpd đang chạy |
-| Syslog tập trung | Host | THEO DÕI | `Syslog.global.logHost` có giá trị |
-| HA + admission control | Cluster | CẢNH BÁO | Cả hai bật |
-| DRS | Cluster | THEO DÕI | Bật (partially hay fully automated đều đạt) |
-| Cùng build ESXi | Cluster | THEO DÕI | Mọi host trong cluster (cùng vCenter) một build |
-| VMware Tools | VM đang chạy | THEO DÕI | Current / unmanaged (open-vm-tools) |
-| Phiên bản phần cứng VM | VM | THEO DÕI | ≥ vmx tối thiểu (mặc định 14, sửa được) |
+| SSH trên ESXi phải tắt | Host | CẢNH BÁO | Dịch vụ TSM-SSH không chạy và không tự khởi động |
+| ESXi Shell phải tắt | Host | CẢNH BÁO | Dịch vụ TSM không chạy và không tự khởi động |
+| Lockdown mode phải bật (tắt mặc định — tuỳ chọn, admin bật nếu cần) | Host | THEO DÕI | Normal hoặc strict |
+| NTP phải có server và ntpd chạy | Host | CẢNH BÁO | Có ít nhất 1 server và ntpd đang chạy |
+| Log phải gửi tới syslog tập trung | Host | THEO DÕI | `Syslog.global.logHost` có giá trị |
+| HA và admission control phải bật | Cluster | CẢNH BÁO | Cả hai bật |
+| DRS phải bật | Cluster | THEO DÕI | Bật (partially hay fully automated đều đạt) |
+| Mọi host trong cluster phải cùng build ESXi | Cluster | THEO DÕI | Mọi host trong cluster (cùng vCenter) một build |
+| VMware Tools phải cập nhật | VM đang chạy | THEO DÕI | Current / unmanaged (open-vm-tools) |
+| Phần cứng VM phải đạt phiên bản tối thiểu | VM | THEO DÕI | ≥ vmx tối thiểu (mặc định 14, sửa được) |
 | ISO đang gắn | VM đang chạy | THEO DÕI | Không có CD-ROM nối với file ISO |
 
 - Mỗi lệch có **mã đối soát** `CFG-XXXXX` ổn định (FNV-1a của quy tắc + vCenter + cluster + đối tượng).

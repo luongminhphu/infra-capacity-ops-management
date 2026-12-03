@@ -88,12 +88,15 @@ def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.dateti
     keyed = {(r["product"], r["vcenterKey"], r["name"]) for r in res["lifecycle"] if R.build_no(r.get("build")) is not None
              and any(a["product"] == r["product"] and R.in_line(r.get("version"), a["version"]) for a in vmsa)}
     open_keys = {(r["product"], r["vcenterKey"], r["name"]) for r in res["vmsa"]}
+    overdue = [r for r in res["vmsa"] if r["overdue"]]
     days = [r["exposedDays"] for r in res["vmsa"] if r["exposedDays"] is not None]
     patched = round((len(keyed) - len(keyed & open_keys)) * 100 / len(keyed), 1) if keyed else None
     return {**res, "eogsTable": _iso(eogs), "vmsaTable": _iso(vmsa), "ownerScope": osc.describe(db) if fp is not None else "",
             "summary": {"lifecycle": count(res["lifecycle"]), "vmsa": count(res["vmsa"]), "certs": count(res["certs"]),
                         "vmsaHosts": len({(r["vcenterKey"], r["name"]) for r in res["vmsa"]}),
-                        "vmsaOverdue": sum(1 for r in res["vmsa"] if r["overdue"]), "oldestExposedDays": max(days, default=None),
+                        "vmsaOverdue": len(overdue), "vmsaDistinct": len({r["vmsa"] for r in res["vmsa"]}),
+                        "overdueHosts": len({(r["vcenterKey"], r["name"]) for r in overdue}), "overdueVmsa": len({r["vmsa"] for r in overdue}),
+                        "oldestExposedDays": max(days, default=None),
                         "patchedPct": patched,
                         "noLine": sum(1 for r in res["lifecycle"] if r["line"] is None),
                         "certsCheckedAt": max((c["checkedAt"] for c in res["certs"]), default=None)}}

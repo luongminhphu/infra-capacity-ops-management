@@ -96,7 +96,7 @@ function renderSizingVerdict(result, target, canAbsorb, hasClusters) {
     sentence = rec.headline;
   } else if (target) {
     const fits = target.cls === 'ok' && (!target.n1 || target.n1.ok);
-    level = uiWorst(level, target.cls, target.n1 && !target.n1.ok ? 'bad' : 'ok');
+    level = uiWorst(level, target.cls, target.n1 && !target.n1.ok ? uiN1Status(target.n1).cls : 'ok');
     sentence = `Cluster ${target.name} ${fits ? 'hấp thụ được toàn bộ nhu cầu' : SIZING_ABSORB_LABEL[target.cls].toLowerCase()}${target.n1 && !target.n1.ok ? ', mất N+1' : ''}${split ? '; ' + split : '.'}`;
     points = [`CPU ${fmtPct(target.before.cpuPct)} → ${fmtPct(target.after.cpuPct)}, RAM ${fmtPct(target.before.ramPct)} → ${fmtPct(target.after.ramPct)} ngưỡng${target.n1 ? `; khi mất 1 host: CPU ${fmtPct(target.n1.cpuPct)}, RAM ${fmtPct(target.n1.ramPct)}` : ''}.`];
   } else if (canAbsorb.length) {
@@ -130,7 +130,7 @@ function renderSizingAbsorb() {
       <td><b>${esc(a.name)}</b><div class="muted-sub">${a.hostCount} host · ${a.before.poweredOnCount} VM bật</div></td>
       <td class="num">${fmtPct(a.before.cpuPct)} → <b>${fmtPct(a.after.cpuPct)}</b></td>
       <td class="num">${fmtPct(a.before.ramPct)} → <b>${fmtPct(a.after.ramPct)}</b></td>
-      <td class="num">${a.n1 ? `${fmtPct(a.n1.cpuPct)} / ${fmtPct(a.n1.ramPct)} ${a.n1.ok ? uiPill('ok', 'AN TOÀN', 'Đạt N+1') : uiPill('bad', 'CẢNH BÁO', 'Không đạt N+1')}` : '—'}</td>
+      <td class="num">${a.n1 ? `${fmtPct(a.n1.cpuPct)} / ${fmtPct(a.n1.ramPct)} ${uiN1Pill(a.n1)}` : '—'}</td>
       <td>${a.cls === 'na' ? uiTag(SIZING_ABSORB_LABEL.na) : `${uiLevelPill(a.cls)}<span class="muted-sub">${esc(SIZING_ABSORB_LABEL[a.cls])}</span>`}</td>
     </tr>`).join('');
   box.innerHTML = `

@@ -9,7 +9,7 @@ an orphan.
 import datetime as dt
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from sqlalchemy import func
+from sqlalchemy import and_, func
 from sqlalchemy.orm import Session
 
 from .config import get_settings
@@ -38,8 +38,9 @@ KIND_FAMILY = {"vcenter": "vcenter", "proxmox": "vcenter", "nutanix": "vcenter",
 NOT_A_SOURCE = {None, "", "import"}
 CHUNK = 5000
 
-# family → [(label, model, key column)], children before parents (FK run_id → snapshot_runs / backup_sync_runs).
-TABLES: Dict[str, List[Tuple[str, Any, str]]] = {
+# family → [(label, model, key column[, row filter])], children before parents (FK run_id → snapshot_runs / backup_sync_runs).
+# A table shared by several families (net_iface: vCenter and Sophos rows) carries a filter so each family sees only its rows.
+TABLES: Dict[str, List[Tuple[Any, ...]]] = {
     "vcenter": [
         ("VM (lịch sử)", VmSnapshot, "vcenter_key"), ("Host (lịch sử)", HostSnapshot, "vcenter_key"),
         ("Cluster (lịch sử)", ClusterAggregate, "vcenter_key"), ("Phát hiện compliance", ComplianceFindingSnapshot, "vcenter_key"),
@@ -47,7 +48,7 @@ TABLES: Dict[str, List[Tuple[str, Any, str]]] = {
         ("Snapshot VM", VmSnapshotState, "vcenter_key"), ("Alarm", VcAlarmState, "vcenter_key"),
         ("Sức khoẻ host", HostHealthState, "vcenter_key"), ("Phân loại HĐH sửa tay", VmOsOverride, "vcenter_key"),
         ("Phạm vi backup", BackupScopeRule, "vcenter_key"),
-        ("Card mạng / IP (đối soát)", NetIface, "source_key"),
+        ("Card mạng / IP (đối soát)", NetIface, "source_key", NetIface.source_kind == "vcenter"),
     ],
     "netbackup": [
         ("Job backup", BackupJob, "nbu_key"), ("Policy (lịch sử)", BackupPolicySnapshot, "nbu_key"),
@@ -59,7 +60,8 @@ TABLES: Dict[str, List[Tuple[str, Any, str]]] = {
     ],
     "itsm": [("Yêu cầu SDP", ItsmRequest, "source_key"), ("Trạng thái nguồn", ItsmSourceState, "source_key")],
     "endpoint": [("Endpoint (Sophos)", EpEndpoint, "source_key"), ("Alert Sophos", EpAlert, "source_key"), ("Phần mềm (Sophos XDR)", EpSoftware, "source_key"),
-                 ("Ghép endpoint ↔ VM", EpVmMatch, "source_key"), ("Ghép tay endpoint ↔ VM", EpVmPin, "source_key"), ("Trạng thái nguồn", EpSourceState, "source_key")],
+                 ("Ghép endpoint ↔ VM", EpVmMatch, "source_key"), ("Ghép tay endpoint ↔ VM", EpVmPin, "source_key"), ("Trạng thái nguồn", EpSourceState, "source_key"),
+                 ("Card mạng / IP (đối soát)", NetIface, "source_key", NetIface.source_kind == "sophos")],
     "monitoring": [("Host Zabbix", ZbxHost, "source_key"), ("Trạng thái nguồn", ZbxSourceState, "source_key")],
     "ipam": [
         ("IP (IPAM)", IpamHost, "source_key"), ("Network (IPAM)", IpamNetwork, "source_key"), ("VLAN (IPAM)", IpamVlan, "source_key"),
@@ -121,9 +123,9 @@ def scan(db: Session) -> List[Dict[str, Any]]:
     known = configured(db)
     found: Dict[Tuple[str, str], Dict[str, int]] = {}
     for family, tables in TABLES.items():
-        for label, model, col in tables:
+        for label, model, col, *where in tables:
             c = getattr(model, col)
-            for key, n in db.query(c, func.count()).group_by(c):
+            for key, n in db.query(c, func.count()).filter(*where).group_by(c):
                 if key in NOT_A_SOURCE or key in known[family]:
                     continue
                 found.setdefault((family, key), {})[label] = found.get((family, key), {}).get(label, 0) + n
@@ -163,11 +165,12 @@ def purge(db: Session, family: str, key: str) -> Dict[str, int]:
     if key in configured(db)[family]:
         raise ValueError("Nguồn này vẫn đang được cấu hình — xoá nguồn trước rồi mới dọn dữ liệu.")
     out: Dict[str, int] = {}
-    for label, model, col in TABLES[family]:
+    for label, model, col, *where in TABLES[family]:
+        cond = and_(getattr(model, col) == key, *where)
         if hasattr(model, "id"):
-            n = _chunked_delete(db, model, getattr(model, col) == key)
+            n = _chunked_delete(db, model, cond)
         else:
-            n = db.query(model).filter(getattr(model, col) == key).delete(synchronize_session=False)
+            n = db.query(model).filter(cond).delete(synchronize_session=False)
             db.commit()
         if n:
             out[label] = out.get(label, 0) + n

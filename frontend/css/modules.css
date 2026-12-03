@@ -1252,3 +1252,21 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .xc-group{border-top:1px solid var(--border);padding:var(--space-2) 0;}
 .xc-group>summary{cursor:pointer;font-weight:var(--fw-medium);min-height:32px;display:flex;align-items:center;gap:var(--space-2);}
 .xc-group .xc-open{text-align:left;white-space:normal;text-decoration:none;color:var(--text);font-weight:var(--fw-regular);}
+
+/* Cấu hình: object repeated under the rule on phones, where the Đối tượng column is scrolled away */
+.cfg-obj-m{display:none;}
+@media (max-width:639px){.cfg-obj-m{display:block;font-size:var(--fs-body-sm);color:var(--text-secondary);}}
+
+/* Nhu cầu hạ tầng: bảng dự án năm sau vừa khung 1440 px (không cuộn ngang), tiêu đề mục con cách bảng trên */
+.itsm-proj{table-layout:fixed;min-width:760px;}
+.itsm-proj th:nth-child(n+4),.itsm-proj td:nth-child(n+4){width:92px;}
+.itsm-proj input,.itsm-proj select{width:100%;min-width:0;}
+.itsm-sec{margin-top:var(--space-5);}
+
+/* Dự phóng tăng trưởng: kết quả dùng hết chiều ngang (bảng không cắt cột), không tràn ngang ở 390 px; thẻ "Nội dung báo cáo" nhường chỗ khi đã có kết quả */
+#viewPlanning .layout-2col-wide{grid-template-columns:minmax(0,1fr);}
+#viewPlanning .planning-form{max-width:none;}
+#viewPlanning .planning-form > :not(.planning-result){max-width:640px;}
+@media (min-width:1024px){#viewPlanning .layout-2col-wide{grid-template-columns:minmax(0,1fr) 320px;}
+  #viewPlanning .layout-2col-wide:has(#planningResult:not(:empty)){grid-template-columns:minmax(0,1fr);}
+  #viewPlanning .layout-2col-wide:has(#planningResult:not(:empty)) .side-card{display:none;}}
