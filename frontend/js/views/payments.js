@@ -17,8 +17,8 @@ function payBuckets(items) {
 }
 
 /* One-sentence conclusion above the KPIs (MASTER §1). */
-function payVerdict(overdue, missing, d) {
-  const open = d.items.filter(p => p.status !== 'paid').length, label = 'Kết luận thanh toán';
+function payVerdict(open, overdue, missing, d) {
+  const label = 'Kết luận thanh toán';
   if (overdue) return uiVerdict('crit', `${open} đợt chưa thanh toán`, `${overdue} đợt quá hạn, tổng chưa thanh toán ${uiMoney(d.openTotal, 'VND')}.`, missing ? [`${missing} đợt thiếu hồ sơ bắt buộc.`] : [], label);
   if (missing) return uiVerdict('warn', `${open} đợt chưa thanh toán`, `${missing} đợt thiếu hồ sơ bắt buộc, chưa nộp được.`, [], label);
   return uiVerdict('ok', `${open} đợt chưa thanh toán`, open ? 'Không có đợt nào quá hạn hay thiếu hồ sơ.' : 'Không có đợt nào đang chờ thanh toán.', [], label);
@@ -39,15 +39,16 @@ async function renderPaymentsPage(keepPane) {
       <span class="sp-li-m">${esc(p.contractCode)} · ${esc(p.vendor || 'chưa có NCC')}${p.dueDate ? ` · hạn ${esc(spDateSafe(p.dueDate))}` : ''} · hồ sơ ${esc(p.docsDone)}/${esc(p.docsTotal)}</span>
       <span class="sr-only">${esc(p.statusLabel)}; ${esc(p.dueLabel || '')}</span></li>`;
   const groups = payBuckets(d.items).map(g => `<li class="hm-group" role="presentation"><span>${esc(g.label)}</span><span class="num">${uiMoney(g.sum, 'VND', 3)}</span></li>${g.items.map(row).join('')}`).join('');
+  const open = d.items.filter(p => p.status !== 'paid').length;
   const overdue = d.items.filter(p => p.status !== 'paid' && p.tone === 'crit').length;
   const missing = d.items.filter(p => p.status === 'pending' && p.requiredMissing.length).length;
   const keepHtml = keepPane && $('#ctDetail') ? $('#ctDetail').innerHTML : null;
   mount.innerHTML = `
-    ${payVerdict(overdue, missing, d)}
+    ${payVerdict(open, overdue, missing, d)}
     <div class="kpi-strip-wrap">${uiKpiStrip([
-      { label: 'Chưa thanh toán', valueHtml: payListState.status === 'paid' ? '—' : uiMoney(d.openTotal, 'VND', 3), sub: payListState.status === 'paid' ? 'Chọn “Chưa thanh toán” để xem' : `${d.items.filter(p => p.status !== 'paid').length} đợt theo bộ lọc` },
-      { label: 'Quá hạn', value: String(overdue), unit: 'đợt', sub: 'Đã qua hạn thanh toán, chưa ghi nhận', status: overdue ? { cls: 'crit', text: UI_LEVELS.crit[1] } : undefined },
-      { label: 'Thiếu hồ sơ bắt buộc', value: String(missing), unit: 'đợt', sub: 'Chưa nộp được hồ sơ', status: missing ? { cls: 'warn', text: UI_LEVELS.warn[1] } : undefined },
+      { label: 'Chưa thanh toán', valueHtml: payListState.status === 'paid' ? '—' : uiMoney(d.openTotal, 'VND', 3), sub: payListState.status === 'paid' ? 'Chọn “Chưa thanh toán” để xem' : `${open} đợt theo bộ lọc` },
+      { label: 'Quá hạn', value: String(overdue), unit: 'đợt', sub: 'Đã qua hạn thanh toán, chưa ghi nhận', status: uiLevelStatus({ crit: overdue }) },
+      { label: 'Thiếu hồ sơ bắt buộc', value: String(missing), unit: 'đợt', sub: 'Chưa nộp được hồ sơ', status: uiLevelStatus({ warn: missing }) },
     ])}</div>
     <h2 class="sr-only">Danh sách đợt thanh toán</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách đợt thanh toán">

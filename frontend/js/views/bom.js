@@ -41,7 +41,7 @@ function renderBomView() {
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Chuẩn hoá BOM</div>
         <p class="panel-sub">Tải file BOM thô (Dell, Cisco CCW, HPE hoặc bảng kê thường), kiểm tra bản xem trước rồi xuất Excel chuẩn có công thức tổng.</p></div></div>
       <div class="settings-form bom-form">
-        ${uiDropzone('bomFile', 'Chọn file BOM .xlsx / .pdf', 'File chỉ đọc để xem trước, không lưu trên máy chủ.', '.xlsx,.pdf', 'sp-span2')}
+        ${uiDropzone('bomFile', 'Chọn file BOM .xlsx / .pdf', 'File chỉ đọc để xem trước, không lưu trên máy chủ.', '.xlsx,.pdf', 'sp-span2', d ? d.fileName : '')}
         ${field('bomName', 'Tên dự án', p.name, 'maxlength="120"')}
         ${field('bomCustomer', 'Khách hàng', p.customer, 'maxlength="120"')}
         <label class="field"><span>Tiền tệ</span><select id="bomCur"><option value="USD"${cur === 'USD' ? ' selected' : ''}>USD</option><option value="VND"${cur === 'VND' ? ' selected' : ''}>VND</option></select></label>
@@ -112,8 +112,6 @@ function bomBind() {
     } catch (err) { bomStatus(err.message, 'error'); }
   };
   $('#bomFile').onchange = (e) => readFile(e.target.files[0]);
-  const dz = $('#bomFile').closest('.dropzone').querySelector('.dz-main');
-  if (d) dz.innerHTML = `<b>${esc(d.fileName)}</b> — chọn file khác`;
   ['#bomName', '#bomCustomer', '#bomBy', '#bomVat', '#bomNote'].forEach(id => { const el = $(id); if (el) el.onchange = bomReadProject; });
   $('#bomCur').onchange = () => { bomReadProject(); renderBomView(); };
   $('#bomHide').onchange = () => { bomReadProject(); renderBomView(); };

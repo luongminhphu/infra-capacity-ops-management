@@ -1273,6 +1273,7 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 /* License (critique 11): rule actions under the name, whole source note, active row without the "OK" green, calculation folded. */
 .lic-btns{display:flex;flex-wrap:wrap;gap:var(--space-1);margin-top:var(--space-2);}
 .lic-note summary{cursor:pointer;color:var(--text-brand);}
+.lic-table .lic-note{max-width:260px;white-space:normal;font-size:var(--fs-caption);color:var(--text-secondary);}
 .lic-rule-active td{background:var(--selected-bg);}
 .lic-how{margin-bottom:var(--space-4);}
 /* Tổng quan chi phí: dòng lọc gọn + bộ lọc mở rộng (spend_report.js) */

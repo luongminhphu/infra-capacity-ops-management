@@ -42,11 +42,11 @@ async function renderOwnersView() {
 function osVerdict() {
   const c = osState.cov, noOwner = osState.list.filter(s => !s.ownerEmail).length, vms = c.total - c.owned;
   if (c.ownedPct === null) return '';
-  const level = c.ownedPct >= 100 ? 'ok' : c.ownedPct >= 90 ? 'warn' : c.ownedPct >= 50 ? 'bad' : 'crit', [cls, word] = UI_LEVELS[level];
+  const level = c.ownedPct >= 100 ? 'ok' : c.ownedPct >= 90 ? 'warn' : c.ownedPct >= 50 ? 'bad' : 'crit';
   const sentence = vms ? `${fmtInt(vms)} / ${fmtInt(c.total)} VM chưa có owner${noOwner ? ` — ${fmtInt(noOwner)} hệ thống cần người nhận` : ''}.` : 'Mọi VM đều có owner.';
   const acts = [noOwner ? `<a class="btn btn-secondary btn-sm" href="#/owners" data-nav-link="systems">Gán owner cho ${fmtInt(noOwner)} hệ thống</a>` : '',
     c.unassigned ? `<a class="btn btn-secondary btn-sm" href="#/owners/unowned" data-nav-link="systems-unowned">Gán ${fmtInt(c.unassigned)} VM vào hệ thống</a>` : ''].join(' ');
-  return uiVerdictBand(cls, `${uiPill(cls, word)}<span>Độ phủ owner ${esc(uiNumber(c.ownedPct, 1))} %</span>`, esc(sentence), acts.trim() ? `<div class="verdict-decision">${acts}</div>` : '', 'Kết luận owner');
+  return uiVerdict(level, `Độ phủ owner ${uiNumber(c.ownedPct, 1)} %`, sentence, [], 'Kết luận owner', acts.trim());
 }
 
 function osKpis() {

@@ -105,22 +105,24 @@ function sbRender(mount) {
   const by = { system: ['bySystem', 'Hệ thống'], department: ['byDepartment', 'Phòng ban'], cluster: ['byCluster', 'Cluster'] }[sbState.by];
   const inp = (k, v, label) => `<label class="field"><span>${esc(label)} (đ)</span><input data-sb-price="${esc(k)}" value="${esc(v ?? '')}" inputmode="numeric"${edit ? '' : ' disabled'}></label>`;
   const sug = b.suggested || {}, unpriced = sbUnpriced(pr);
-  const verdict = unpriced ? uiVerdictBand('na', `${uiPill('na', 'CHƯA CÓ ĐƠN GIÁ')}<span>Năm tài chính ${esc(d.year)} · ${uiNumber(t.vms)} VM</span>`,
-    esc(`Chưa có đơn giá năm ${d.year}, nên chưa tính được chi phí hạ tầng.`),
-    edit ? '<button class="btn btn-primary btn-sm" type="button" data-sb-focus>Nhập đơn giá</button>' : '<p class="muted-sub">Liên hệ quản trị Chi phí để nhập đơn giá nội bộ của năm này.</p>', 'Kết luận chi phí') : '';
+  const verdict = unpriced ? uiVerdict('info', `Chưa có đơn giá · năm tài chính ${d.year} · ${uiNumber(t.vms)} VM`,
+    `Chưa có đơn giá năm ${d.year}, nên chưa tính được chi phí hạ tầng.`, [], 'Kết luận chi phí',
+    edit ? '<button class="btn btn-primary btn-sm" type="button" data-sb-focus>Nhập đơn giá</button>' : '<p class="muted-sub">Liên hệ quản trị Chi phí để nhập đơn giá nội bộ của năm này.</p>') : '';
+  const priced = unpriced ? '' : `${uiKpiStrip([{ label: 'Tổng / tháng', value: sbMoney(t.total), sub: `${uiNumber(t.vms)} VM` }, { label: 'CPU + RAM', value: sbMoney(t.cpu + t.ram) },
+        { label: 'Disk + backup', value: sbMoney(t.disk + t.backup) }, { label: 'License Windows', value: sbMoney(t.license) }])}`;
+  const pricedAfter = unpriced ? '' : `${sbFlowHtml(sbState.flow)}
+    <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Phân bổ</div>
+      <div class="panel-toolbar"><label class="field"><span>Gom theo</span><select data-sb-by>${[['system', 'Hệ thống'], ['department', 'Phòng ban'], ['cluster', 'Cluster']]
+        .map(([v, l]) => `<option value="${v}"${v === sbState.by ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div></div>
+      ${sbGroupTable(d[by[0]], by[1], sbState.by === 'system')}</section>`;
   mount.innerHTML = `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Chi phí hạ tầng theo hệ thống</div>
       <p class="panel-sub">Showback: tài nguyên đang cấp × đơn giá nội bộ của năm tài chính, đồng / tháng, chưa VAT — để owner thấy chi phí, không thu tiền.
         VM tắt chỉ tính disk và backup; license Windows tính cho VM đang bật.</p></div>
       <div class="panel-toolbar"><label class="field"><span>Năm tài chính</span><select data-sb-year>${years.map(y => `<option${y === d.year ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
         <button class="btn btn-secondary btn-sm" type="button" data-sb-dl="pdf"><i data-lucide="file-text"></i>PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-sb-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></div></div>
-      ${verdict}${unpriced ? '' : uiKpiStrip([{ label: 'Tổng / tháng', value: sbMoney(t.total), sub: `${uiNumber(t.vms)} VM` }, { label: 'CPU + RAM', value: sbMoney(t.cpu + t.ram) },
-        { label: 'Disk + backup', value: sbMoney(t.disk + t.backup) }, { label: 'License Windows', value: sbMoney(t.license) }])}</section>
-    ${unpriced ? '' : sbFlowHtml(sbState.flow)}
-    ${unpriced ? '' : `    <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Phân bổ</div>
-      <div class="panel-toolbar"><label class="field"><span>Gom theo</span><select data-sb-by>${[['system', 'Hệ thống'], ['department', 'Phòng ban'], ['cluster', 'Cluster']]
-        .map(([v, l]) => `<option value="${v}"${v === sbState.by ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div></div>
-      ${sbGroupTable(d[by[0]], by[1], sbState.by === 'system')}</section>`}
+      ${verdict}${priced}</section>
+    ${pricedAfter}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Đơn giá nội bộ năm ${esc(d.year)}</div>
       <p class="panel-sub">Đồng / đơn vị / tháng. ${edit ? 'Lưu là thay toàn bộ đơn giá của năm.' : 'Chỉ quản trị Chi phí được nhập đơn giá.'} ${b.monthly > 0 ? `Gợi ý từ chi phí:
         Opex hạ tầng năm ${esc(d.year)} ${sbMoney(b.opexYear)} / 12 + Capex 5 năm ${sbMoney(b.capex5y)} / 60 = ${sbMoney(b.monthly)} / tháng, chia vCPU 50 % · RAM 35 % · disk 15 %
@@ -128,7 +130,7 @@ function sbRender(mount) {
       <div class="form-grid-aligned" id="sbPriceForm">${SB_PRICE_ITEMS.map(([k, l]) => inp(k, pr[k], l)).join('')}
         ${inp('disk_gb|', pr.disk_gb[''], 'GB disk (mặc định)')}${d.tiers.map(x => inp(`disk_gb|${x.key}`, pr.disk_gb[x.key], `GB disk · ${x.name}`)).join('')}</div>
       ${edit ? '<button class="btn btn-primary btn-sm" type="button" data-sb-save>Lưu đơn giá</button>' : ''}</section>`;
-  sbFlowDraw(mount, sbState.flow, t.total);
+  if (unpriced) { sbState.chart?.dispose(); sbState.chart = null; } else sbFlowDraw(mount, sbState.flow, t.total);
   refreshIcons();
 }
 
@@ -143,7 +145,7 @@ function sbBind(mount) {
   });
   mount.addEventListener('click', async (e) => {
     const dl = e.target.closest('[data-sb-dl]');
-    if (e.target.closest('[data-sb-focus]')) { const f = mount.querySelector('[data-sb-price]'); f?.scrollIntoView({ behavior: 'smooth', block: 'center' }); f?.focus(); return null; }
+    if (e.target.closest('[data-sb-focus]')) { uiFocusForm('[data-sb-price]', mount); return null; }
     try {
       if (dl) return uiDownload(`${API_BASE}/showback/report.${dl.dataset.sbDl}?year=${sbState.year}`, { method: 'GET' }, `ICO_Showback_${sbState.year}.${dl.dataset.sbDl}`);
       if (e.target.closest('[data-sb-save]')) {

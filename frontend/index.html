@@ -631,7 +631,7 @@
           <div class="lic-head-row">
             <div class="lic-head-text">
               <span class="pill na" id="licScopePill">—</span>
-              <span class="lic-head-note" id="licHeadNote">Phạm vi theo bộ lọc vCenter/cluster phía trên. Chọn cluster bên dưới để giới hạn đợt mua license cho một số hệ thống (ví dụ production trước).</span>
+              <span class="lic-head-note" data-tip="Phạm vi theo bộ lọc vCenter/cluster phía trên. Chọn cluster bên dưới để giới hạn đợt mua license cho một số hệ thống (ví dụ production trước)." data-tip-label="Phạm vi license"></span>
             </div>
             <div class="panel-toolbar">
               <button class="btn btn-secondary btn-sm" id="btnLicRefresh" type="button"><i data-lucide="refresh-cw"></i>Tải lại</button>
@@ -655,8 +655,7 @@
             <div id="rptVerdict"></div>
             <section class="panel rpt-intro">
               <div class="panel-head panel-head-tight">
-                <div><div class="panel-title" role="heading" aria-level="2">Nhóm báo cáo</div><p class="panel-sub">Mở “Tuỳ chọn” trên từng báo cáo để tinh chỉnh (được ghi nhớ); bật “Chọn nhiều” để xuất nhiều báo cáo một lần.</p>
-                  <p class="panel-sub" id="rptArchiveState" role="status"></p></div>
+                <div><div class="panel-title" role="heading" aria-level="2">Nhóm báo cáo</div><p class="panel-sub">Mở “Tuỳ chọn” trên từng báo cáo để tinh chỉnh (được ghi nhớ); bật “Chọn nhiều” để xuất nhiều báo cáo một lần.</p></div>
                 <div class="panel-toolbar rpt-batch" id="rptBatch">
                   <button class="btn btn-secondary btn-sm" type="button" data-rpt-batch="toggle"><i data-lucide="list-checks"></i>Chọn nhiều</button>
                   <span class="rpt-batch-on muted" id="rptBatchCount">Đã chọn 0</span>

@@ -193,11 +193,11 @@ function uiPanelDialog(title, body, actions) {
 /* File pickers as a drop zone (no native "Choose File" button, which is English and unstyled):
    <label class="dropzone" data-ui-drop="<idle text>"> wraps an sr-only file input. One document-level
    binding shows the chosen file name and accepts drag & drop; the page keeps its own change handler. */
-function uiDropzone(id, title, sub, accept, extraCls = '') {
+function uiDropzone(id, title, sub, accept, extraCls = '', fileName = '') {
   return `<label class="dropzone dropzone-sm ${extraCls}" data-ui-drop="${esc(title)}">
       <input type="file" id="${esc(id)}" accept="${esc(accept)}" class="sr-only">
       <i data-lucide="upload" aria-hidden="true"></i>
-      <span class="dz-main"><b>${esc(title)}</b> hoặc kéo thả vào đây</span>
+      <span class="dz-main">${fileName ? `<b>${esc(fileName)}</b> — chọn file khác` : `<b>${esc(title)}</b> hoặc kéo thả vào đây`}</span>
       ${sub ? `<span class="dz-sub">${esc(sub)}</span>` : ''}</label>`;
 }
 (function bindUiDropzones() {
@@ -387,6 +387,12 @@ const uiLevelStatus = (byLevel) => {
   const lv = ['crit', 'bad', 'warn'].find(k => byLevel[k]);
   return lv ? { cls: lv, text: UI_LEVELS[lv][1] } : undefined;
 };
+/* Scroll a form control into view and focus it (verdict "enter data" actions). */
+function uiFocusForm(sel, root = document) {
+  const f = root.querySelector(sel);
+  f?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  f?.focus();
+}
 /* "Khi mất 1 host" level: same thresholds as the Mô phỏng capacity tab (core.js cpuRamStatus); a failed N+1 is at least CẢNH BÁO. */
 function uiN1Status(n1) {
   const st = cpuRamStatus(n1.cpuPct, n1.ramPct);
@@ -710,9 +716,10 @@ function uiVerdictInner(metaHtml, h2Html, asideHtml) {
 function uiVerdictBand(cls, metaHtml, h2Html, asideHtml, label) {
   return `<section class="verdict tone-rule-${esc(cls)}" aria-label="${esc(label || 'Kết luận')}">${uiVerdictInner(metaHtml, h2Html, asideHtml)}</section>`;
 }
-function uiVerdict(level, meta, sentence, points, label) {
+function uiVerdict(level, meta, sentence, points, label, actionsHtml = '') {
   const [cls, word] = UI_LEVELS[level] || UI_LEVELS.info;
-  return uiVerdictBand(cls, `${uiPill(cls, word)}${meta ? `<span>${esc(meta)}</span>` : ''}`, esc(sentence), uiVerdictPoints(points), label);
+  return uiVerdictBand(cls, `${uiPill(cls, word)}${meta ? `<span>${esc(meta)}</span>` : ''}`, esc(sentence),
+    uiVerdictPoints(points) + (actionsHtml ? `<div class="verdict-decision">${actionsHtml}</div>` : ''), label);
 }
 
 /* uiKpiStrip: one joined band of KPIs (label, value, small unit, sub, optional bullet + status pill). */

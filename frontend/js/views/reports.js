@@ -140,27 +140,28 @@ async function rptLoadReviews() {
   } catch { sel.dataset.loaded = ''; card.classList.add('hidden'); }
 }
 
-/* Next to the export buttons: say whether a PDF exported now is kept (the toggle sits apart in the side panel, default off). */
-function rptArchiveState() {
-  const el = $('#rptArchiveState');
-  if (el) el.textContent = reportArchiveOn() ? 'PDF xuất ra đang được lưu vào Kho báo cáo.' : 'PDF xuất ra chưa được lưu vào Kho báo cáo.';
-}
 // Saved here, not in archive.js: that module loads only when the Kho tab opens (app.js:363 sets the box from the pref).
-document.addEventListener('change', (e) => { if (e.target && e.target.id === 'rptArchive') { uiSetPref('reportArchive', e.target.checked); setTimeout(() => { rptArchiveState(); rptVerdict(); }, 0); } });
+document.addEventListener('change', (e) => { if (e.target && e.target.id === 'rptArchive') { uiSetPref('reportArchive', e.target.checked); setTimeout(rptVerdictRender, 0); } });
 
-/* One-line conclusion: are exported PDFs being kept, and when the last one (and the last ISO 27001 PDF, for admins) was saved. */
+/* One-line conclusion: are exported PDFs being kept, and when the last one (and the last ISO 27001 PDF, for admins) was saved.
+   The archive is read once per page open; the toggle only redraws from the saved result. */
+let rptArchiveLast = null;
 async function rptVerdict() {
+  if (!$('#rptVerdict')) return;
+  try {
+    const q = async (qs) => ((await apiRequest(`/report-archive?${qs}limit=1`)).items || [])[0] || null;
+    const admin = currentUser && currentUser.isAdmin;
+    const [last, iso] = await Promise.all([q(''), admin ? q('kind=compliance&') : null]);
+    rptArchiveLast = { last, iso };
+  } catch { rptArchiveLast = null; }
+  rptVerdictRender();
+}
+function rptVerdictRender() {
   const box = $('#rptVerdict');
   if (!box) return;
-  let items = [];
-  try { items = (await apiRequest('/report-archive?limit=500')).items || []; } catch { box.innerHTML = ''; return; }
-  const on = reportArchiveOn(), last = items[0];
-  rptArchiveState();   // the preference is loaded by now
-  const points = [];
-  if (currentUser && currentUser.isAdmin) {
-    const iso = items.find(x => x.kind === 'compliance');
-    points.push(iso ? `Gói bằng chứng ISO 27001 (PDF) gần nhất lưu ${uiDateTime(iso.createdAt, 'date')}.` : 'Chưa có PDF bằng chứng ISO 27001 trong Kho báo cáo.');
-  }
+  if (!rptArchiveLast) { box.innerHTML = ''; return; }
+  const { last, iso } = rptArchiveLast, on = reportArchiveOn(), points = [];
+  if (currentUser && currentUser.isAdmin) points.push(iso ? `Gói bằng chứng ISO 27001 (PDF) gần nhất lưu ${uiDateTime(iso.createdAt, 'date')}.` : 'Chưa có PDF bằng chứng ISO 27001 trong Kho báo cáo.');
   box.innerHTML = on
     ? uiVerdict('ok', 'Kho báo cáo', last ? `Đang lưu PDF vào Kho báo cáo; bản gần nhất ${uiDateTime(last.createdAt, 'date')}.` : 'Đang lưu PDF vào Kho báo cáo, chưa có bản nào.', points, 'Kết luận báo cáo')
     : uiVerdict('warn', 'Kho báo cáo', 'PDF xuất ra chưa được lưu vào Kho báo cáo.', ['Bật “Lưu vào Kho báo cáo” ở mục Kho báo cáo bên phải nếu cần giữ bản đúng như lúc xuất làm bằng chứng.', ...points], 'Kết luận báo cáo');

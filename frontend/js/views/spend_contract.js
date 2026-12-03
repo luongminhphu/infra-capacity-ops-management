@@ -61,7 +61,7 @@ function ctRender() {
         <div class="sp-search-row">
           <label class="sr-only" for="ctQ">Tìm hợp đồng</label>
           <input id="ctQ" type="search" data-ct-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên hợp đồng">
-          ${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-ct-new><i data-lucide="plus"></i>Thêm hợp đồng</button>' : ''}
+          ${ctNewBtn()}
         </div>
         ${ctState.error ? `${uiError(ctState.error)}` : ''}
         ${groups ? `<ul class="hm-rows" id="ctList" role="listbox" tabindex="0" aria-label="Hợp đồng, nhóm theo trạng thái">${groups}</ul>`
@@ -75,17 +75,19 @@ function ctRender() {
 
 /* One-sentence conclusion above the KPIs: what needs a person now (MASTER §1). */
 function ctVerdict(list, cnt) {
-  if (!list.length) return uiVerdict('info', 'Hợp đồng', 'Chưa có hợp đồng nào khớp bộ lọc.', [], 'Kết luận hợp đồng');
+  if (!list.length) return '';
   const wait = cnt('final'), neg = cnt('negotiating');
   if (wait) return uiVerdict('warn', `${list.length} hợp đồng`, `${wait} hợp đồng đã chốt, chờ tải lên bản ký.`, neg ? [`${neg} hợp đồng đang đàm phán.`] : [], 'Kết luận hợp đồng');
   return uiVerdict('ok', `${list.length} hợp đồng`, neg ? `${neg} hợp đồng đang đàm phán, không có hợp đồng chờ ký.` : 'Không có hợp đồng nào chờ xử lý.', [], 'Kết luận hợp đồng');
 }
 
+const ctNewBtn = () => spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-ct-new><i data-lucide="plus"></i>Thêm hợp đồng</button>' : '';
+
 /* First-run guide in the empty detail pane (instead of "chọn bên trái" with nothing to choose). */
 function ctFirstRun() {
   const steps = ['Tạo hợp đồng từ khoản Opex / dự án Capex.', 'Tải lên phiên bản đầu tiên (.docx).', 'Đặt các đợt thanh toán trong chi tiết hợp đồng.'];
   return `<div class="empty-state"><b>Bắt đầu với hợp đồng đầu tiên</b><ol>${steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol>
-    ${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-ct-new><i data-lucide="plus"></i>Thêm hợp đồng</button>' : '<span>Cần quyền biên tập để tạo hợp đồng.</span>'}</div>`;
+    ${ctNewBtn() || '<span>Cần quyền biên tập để tạo hợp đồng.</span>'}</div>`;
 }
 
 /* Render the list and open the selected (or first) contract in the pane. */

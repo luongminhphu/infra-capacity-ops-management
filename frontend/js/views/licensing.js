@@ -128,8 +128,6 @@ async function licLoad(force = false) {
     pill.textContent = `${sc.vcenter === 'all' ? 'Tất cả vCenter' : sc.vcenter}${sc.cluster !== 'all' ? ' · ' + sc.cluster : (n ? ` · ${n}/${(st.clusters || []).length} cluster` : ' · tất cả cluster')}`;
     pill.className = `pill ${sc.cluster !== 'all' || n ? 'warn' : 'na'}`;
   }
-  const note = $('#licHeadNote');   // one scope line: the long explanation moves behind ⓘ
-  if (note && !note.dataset.folded) { note.dataset.folded = '1'; note.innerHTML = uiInfo(note.textContent.trim(), 'Phạm vi license'); }
 }
 
 /* ---------- Binding ---------- */
@@ -240,7 +238,7 @@ async function onLicBodyClick(e) {
     }
     else if (act === 'override-delete') { await api.licOverrideDelete(id); st.editing = null; await licLoad(true); renderLicBody(); licSetStatus('Đã xoá override.'); }
     else if (act === 'ent-edit') { st.entEditing = st.ents.find(x => x.id === id); renderLicBody(); $('#licEntProduct')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-    else if (act === 'ent-focus') { const el = $('#licEntProduct'); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); el?.focus(); }
+    else if (act === 'ent-focus') uiFocusForm('#licEntProduct');
     else if (act === 'ent-cancel') { st.entEditing = null; st.entKindDraft = null; renderLicBody(); }
     else if (act === 'ent-save') {
       if (!uiDatesValid(btn.closest('dialog, form, section, .panel'))) return;

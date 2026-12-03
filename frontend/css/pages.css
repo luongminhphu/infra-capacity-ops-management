@@ -213,7 +213,6 @@
 .lic-dist{display:flex;flex-wrap:wrap;gap:var(--space-1);align-items:center;margin-top:var(--space-2);}
 .lic-dist-label{font-size:var(--fs-caption);text-transform:uppercase;letter-spacing:.08em;color:var(--text-secondary);font-weight:var(--fw-semibold);margin-right:var(--space-1);}
 .lic-table td.num,.lic-table th.num{text-align:right;font-variant-numeric:var(--numeric-features);white-space:nowrap;}
-.lic-table .lic-note{max-width:260px;white-space:normal;font-size:var(--fs-caption);color:var(--text-secondary);}
 .lic-cluster-row{cursor:pointer;background:var(--bg-surface-2);}
 .lic-cluster-row:hover td{background:var(--bg-elevated);}
 .lic-caret{display:inline-block;width:1em;color:var(--text-secondary);}
@@ -246,7 +245,6 @@
 .lic-actions{white-space:normal;}
 .lic-actions .lic-btns{display:flex;flex-wrap:wrap;gap:var(--space-1);max-width:200px;}
 .lic-scope-cell{white-space:normal;max-width:220px;}
-.lic-rule-active td{background:var(--row-best);}
 .lic-hash{font-size:var(--fs-caption);font-family:var(--font-mono);}
 #licBody .table-card{margin-bottom:var(--space-4);}
 .lic-scope-bar{flex-wrap:wrap;align-items:center;gap:var(--space-1);margin-top:var(--space-3);padding-top:var(--space-3);border-top:1px solid var(--border-subtle);}

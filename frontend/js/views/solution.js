@@ -282,7 +282,9 @@ async function renderSolCasesView() {
   }
   const items = scState.list;
   let quoteCount = 0;
-  try { quoteCount = (await apiRequest('/solution/quotes')).items.length; } catch (err) { /* only a hint in the empty state */ }
+  if (!items.length) {   // the quote count is only a hint in the empty state
+    try { quoteCount = (solState.list || (await apiRequest('/solution/quotes')).items).length; } catch (err) { /* hint only */ }
+  }
   mount.innerHTML = `
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Phương án giải pháp</div>

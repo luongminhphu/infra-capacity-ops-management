@@ -120,10 +120,15 @@ function srBar(pct) {
   return `<span class="sr-bar" aria-hidden="true"><span style="width:${Math.max(0, Math.min(100, Number(pct) || 0))}%"></span></span> ${esc((pct ?? 0).toLocaleString('vi-VN'))}%`;
 }
 
+/* Opex expiring within 12 months: total and count. */
+function srSoon(r) {
+  return r.expiringByQuarter.reduce((a, g) => ({ soon: a.soon + g.total, soonN: a.soonN + g.count }), { soon: 0, soonN: 0 });
+}
+
 function srVerdictHtml() {
   const r = srState.report;
   if (!r || srState.error) return '';
-  const soonN = r.expiringByQuarter.reduce((n, g) => n + g.count, 0);
+  const { soonN } = srSoon(r);
   const points = r.decisions.map(d => `${d.title} (${uiMoney(d.amount)}) → ${d.decision} · ${d.timeframe}`);
   return uiVerdict(soonN ? 'warn' : 'ok', `${r.scopeLabel} · ${uiNumber(r.totals.count)} dòng · trước VAT ${uiMoney(r.totals.net)}`, r.headline,
     points.length ? points : [soonN ? `Quyết định gia hạn / ngừng ${soonN} khoản hết hạn trong 12 tháng.` : 'Không có khoản nào cần quyết định trong phạm vi lọc.']);
@@ -139,7 +144,7 @@ function srBodyHtml() {
   if (srState.error) return `${uiError(srState.error)}`;
   if (!r) return uiNote('Đang tải…');
   const c = r.compare, t = r.totals;
-  const soon = r.expiringByQuarter.reduce((s, g) => s + g.total, 0), soonN = r.expiringByQuarter.reduce((s, g) => s + g.count, 0);
+  const { soon, soonN } = srSoon(r);
   const delta = c.deltaPct === null ? '—' : `${c.deltaPct > 0 ? '+' : ''}${c.deltaPct.toLocaleString('vi-VN')}%`;
   const maxYear = Math.max(1, ...r.byYear.map(y => y.total));
   const years = r.byYear.map(y => `<div class="sr-year">
@@ -160,7 +165,7 @@ function srBodyHtml() {
     ${uiKpiStrip([
       { label: `FY ${c.current.fiscalYear}`, valueHtml: srShort(c.current.total), sub: `Opex ${srShort(c.current.opex)} · Capex ${srShort(c.current.capex)}` },
       { label: `FY ${c.next.fiscalYear}`, valueHtml: srShort(c.next.total), subHtml: `So với năm nay: <b class="${(c.deltaPct || 0) > 10 ? 'tone-warn' : ''}">${esc(delta)}</b>${c.inFilter ? '' : ' (năm không nằm trong bộ lọc)'}` },
-      { label: 'Opex hết hạn trong 12 tháng', valueHtml: srShort(soon), sub: `${soonN} khoản cần quyết định gia hạn / ngừng`, status: soonN ? { cls: 'warn', text: UI_LEVELS.warn[1] } : { cls: 'ok', text: UI_LEVELS.ok[1] } },
+      { label: 'Opex hết hạn trong 12 tháng', valueHtml: srShort(soon), sub: `${soonN} khoản cần quyết định gia hạn / ngừng`, status: uiLevelStatus({ warn: soonN }) || { cls: 'ok', text: UI_LEVELS.ok[1] } },
       { label: 'Opex phát sinh từ Capex', valueHtml: srShort(r.fromCapex.total), sub: `${r.fromCapex.count} khoản gia hạn trong các năm đã lọc`, tip: 'Khoản Opex (thường là gia hạn bảo hành, bảo trì) sinh ra từ một dự án Capex trong các năm đã lọc.' },
     ])}
     <div class="sr-two">
