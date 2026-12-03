@@ -1310,3 +1310,6 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 .db-sug .field{flex:1 1 200px;min-width:0;}
 .db-linked-b{margin-bottom:var(--space-2);}
 .db-zoom{max-width:100%;height:auto;}
+.db-history{margin:var(--space-3) 0;}
+.db-history summary{cursor:pointer;font-weight:600;}
+.db-history li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);}

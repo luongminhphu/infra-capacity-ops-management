@@ -2374,17 +2374,17 @@ tờ trình PDF, Excel BOM và Word.
 ### Hồ sơ chứng từ (miền Tài chính)
 
 Một file PDF scan tổng (đề nghị thanh toán, hợp đồng, hoá đơn, CO, CQ, biên bản…) được chia thành từng tài liệu riêng,
-mỗi tài liệu một file PDF nhỏ, rồi liên kết vào dự án, hợp đồng, đợt thanh toán hoặc dự án Capex. Vào **Tài chính → Hồ sơ chứng từ**.
+mỗi tài liệu một file PDF nhỏ, rồi liên kết vào dự án, hợp đồng, đợt thanh toán hoặc dự án Capex. Vào **Tài chính → Hồ sơ chứng từ** (mục riêng của miền Tài chính, đường dẫn `#/docbundles`; đường cũ `#/contracts/docs` vẫn mở được).
 
 **Luồng**
 
 1. *Tải lên* file PDF (kèm tiêu đề, có thể chọn liên kết ngay). Hệ thống kiểm file, vẽ ảnh thu nhỏ từng trang một lần,
    cấp mã `HSCT-<năm tài chính>-<số>`; hồ sơ ở trạng thái *Đã tải lên*.
 2. *Phân tích bằng AI* (tuỳ chọn, xem dưới): chạy nền, trang tự cập nhật khi xong. Hồ sơ sang trạng thái *Chờ duyệt* với các đoạn
-   đề xuất. Không dùng AI thì bấm *Chia tay* và tự chia.
+   đề xuất. Đang chạy thì có nút *Huỷ phân tích* (hồ sơ về *Chờ duyệt*, giữ các đoạn hiện có). Không dùng AI thì bấm vạch giữa hai trang và tự chia.
 3. *Sửa đoạn*: xem ảnh thu nhỏ theo lưới, đổi ranh giới trang, loại tài liệu, số, ngày, nhà cung cấp, số tiền, serial.
    Các đoạn phải phủ kín từ trang 1 tới trang cuối, không chồng, không hở; sai thì báo rõ khoảng trang lỗi và không lưu.
-4. *Tách*: mỗi đoạn thành một file PDF `<mã>-<số thứ tự>-<loại>.pdf`; hồ sơ sang *Đã tách*. Mỗi file tải về riêng được.
+4. *Tách* (hoặc *Tách lại*): mỗi đoạn thành một file PDF `<mã>-<số thứ tự>-<loại>.pdf`; hồ sơ sang *Đã tách*. Đoạn giữ nguyên khoảng trang và loại thì giữ file cũ; thông báo ghi "Đã tạo N file mới" hoặc "Không có thay đổi". File bị thay nằm ở mục thu gọn *Các lần tách trước* (loại, trang, tiêu đề, thời điểm thay, tải về được). Mỗi file tải về riêng được. Ô *Số tiền* nhận kiểu Việt Nam, ví dụ `412.000.000`.
 5. *Liên kết* (chọn được nhiều): dự án (DAIT / CTVP), hợp đồng, đợt thanh toán, dự án Capex. Liên kết ở mức cả hồ sơ.
 6. *Gắn vào checklist đợt thanh toán*: xem ở mục dưới.
 

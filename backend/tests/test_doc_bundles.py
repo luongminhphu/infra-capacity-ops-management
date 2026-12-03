@@ -1,5 +1,6 @@
 from sqlalchemy.exc import IntegrityError
 import pytest
+from fastapi import HTTPException
 
 from app.database import Base, SessionLocal, engine
 from app.spend import codes
@@ -120,3 +121,13 @@ def test_ai_row_drops_only_the_bad_field():
     r = _ai_row(seg(1, 2, "invoice", amount="abc", title="Hóa đơn", docNumber="07"), 4)
     assert r["amount"] is None and r["title"] == "Hóa đơn" and r["doc_number"] == "07"
     assert _ai_row(seg(1, 9, "invoice"), 4) is None and _ai_row(seg(1, 2, "zzz"), 4) is None
+
+
+def test_row_amount_accepts_vi_vn_text():
+    from app.spend.doc_bundles import _row
+    base = {"category": "invoice", "pageFrom": 1, "pageTo": 2}
+    for raw, want in (("412.000.000", 412_000_000), ("1.234.567", 1_234_567), (5_000, 5_000), ("", None), (None, None)):
+        assert _row({**base, "amount": raw}, 4)["amount"] == want
+    for bad in ("1.234,5", "abc", "-5"):
+        with pytest.raises(HTTPException):
+            _row({**base, "amount": bad}, 4)

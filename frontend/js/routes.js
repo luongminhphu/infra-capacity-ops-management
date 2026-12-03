@@ -222,7 +222,8 @@ const MENU = [
       ['spend-vendors', '', 'Nhà cung cấp'], ['spend-quotes', 'quotes', 'So sánh báo giá'], ['spend-quote-layouts', 'layouts', 'Mẫu báo giá đã học'],
       ['spend-proposals', 'proposals', 'Tờ trình'], ['spend-renovations', 'renovations', 'Quản lý dự án']] },
     { key: 'solution', label: 'Giải pháp & báo giá', icon: 'briefcase-business', tabs: [['bom', '', 'Chuẩn hoá BOM'], ['sol-quotes', 'quotes', 'Báo giá hãng'], ['sol-cases', 'cases', 'Phương án giải pháp']] },
-    { key: 'contracts', label: 'Hợp đồng & thanh toán', icon: 'scroll-text', tabs: [['spend-contracts', '', 'Hợp đồng'], ['spend-payments', 'payments', 'Đợt thanh toán'], ['spend-docs', 'docs', 'Hồ sơ chứng từ']] },
+    { key: 'contracts', label: 'Hợp đồng & thanh toán', icon: 'scroll-text', tabs: [['spend-contracts', '', 'Hợp đồng'], ['spend-payments', 'payments', 'Đợt thanh toán']] },
+    { key: 'docbundles', label: 'Hồ sơ chứng từ', icon: 'files', tabs: [['spend-docs', '', 'Hồ sơ chứng từ']] },
   ] },
   { label: 'Hệ thống', icon: 'settings', domain: 'system', entries: [
     { key: 'docs', label: 'Báo cáo', icon: 'file-text', tabs: [['reports', '', 'Trung tâm báo cáo'], ['report-archive', 'archive', 'Kho báo cáo']] },
@@ -237,7 +238,7 @@ const MENU = [
 /* Paths of tabs that moved in the 21/11/2026 regrouping (links in e-mails, bookmarks, docs). */
 const PATH_ALIASES = {
   'health/config': 'infra-config', 'health/lifecycle': 'infra-lifecycle', 'health/datastores': 'infra-ds',
-  'simulate/license': 'lic-whatif', 'assets/inventory': 'inventory', 'docs/reports': 'reports', 'procure/bom': 'bom', 'solution/layouts': 'spend-quote-layouts',
+  'simulate/license': 'lic-whatif', 'assets/inventory': 'inventory', 'docs/reports': 'reports', 'procure/bom': 'bom', 'solution/layouts': 'spend-quote-layouts', 'contracts/docs': 'spend-docs',
 };
 
 const callIf = (name, ...args) => { const fn = /** @type {any} */ (window)[name]; if (typeof fn === 'function') fn(...args); };

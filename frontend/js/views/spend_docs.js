@@ -208,6 +208,7 @@ function dbShow(b, focus) {
     <div id="dbPages"></div>
     <h4 class="sp-h">Tài liệu</h4>
     <div id="dbItems"></div>
+    ${dbHistoryHtml(b)}
     <h4 class="sp-h">Liên kết</h4>
     <div id="dbLinks"></div>
     ${dbCanEdit() ? btn('id="dbSaveLinks"', 'Lưu liên kết') : ''}
@@ -216,6 +217,7 @@ function dbShow(b, focus) {
     spCan('admin') ? btn('id="dbDelete"', 'Xoá', 'btn-secondary btn-danger') : '',
     '<span class="src-spacer"></span>',
     btn('id="dbOriginal"', 'Tải bản gốc', 'btn-ghost', 'download'),
+    dbCanEdit() && analyzing ? btn('id="dbCancel"', 'Huỷ phân tích', 'btn-secondary') : '',
     dbCanEdit() && b.aiEnabled && ['uploaded', 'review', 'failed'].includes(b.status) ? btn('id="dbAnalyze"', 'Phân tích bằng AI', 'btn-secondary') : '',
     ed ? btn('id="dbSave"', 'Lưu') : '',
     ed ? btn('id="dbSplit"', b.status === 'split' ? 'Tách lại' : 'Tách', 'btn-primary') : '',
@@ -231,6 +233,10 @@ function dbShow(b, focus) {
   host.oninput = () => { dbState.dirty = true; };
   spOnce('#dbOriginal', async () => { try { await uiDownload(`/api${dbUrl(b.code, 'original')}`, {}, b.file.name); } catch (err) { spMsg(err.message); } });
   spOnce('#dbAnalyze', () => dbAnalyze(b));
+  spOnce('#dbCancel', async () => {
+    try { dbShow({ ...await apiRequest(dbUrl(b.code, 'analyze/cancel'), { method: 'POST' }), aiEnabled: b.aiEnabled }); await dbReloadList(); spMsg('Đã huỷ phân tích.', true); }
+    catch (err) { spMsg(err.message); }
+  });
   spOnce('#dbSave', async () => { if (await dbSave(b)) spMsg('Đã lưu.', true); });
   spOnce('#dbSplit', () => dbSplit(b));
   spOnce('#dbSaveLinks', async () => {
@@ -247,6 +253,17 @@ function dbShow(b, focus) {
       dbState.selected = null; await renderDocsPage();
     } catch (err) { spMsg(err.message); }
   });
+}
+
+/* Earlier splits (superseded items): closed by default, files still downloadable. */
+function dbHistoryHtml(b) {
+  const h = b.history || [];
+  if (!h.length) return '';
+  const lines = h.map(i => `<li>${uiTag((DB_CATS.find(c => c[0] === i.category) || [0, i.category])[1])}
+      <span>Trang ${esc(i.pageFrom)}${i.pageTo !== i.pageFrom ? `–${esc(i.pageTo)}` : ''} · ${esc(i.title || '(không tiêu đề)')}</span>
+      <span class="muted-sub">thay lúc ${esc(spTime(i.supersededAt))}</span>
+      ${i.file ? `<button class="btn btn-ghost btn-sm sp-link" type="button" data-db-dl="${esc(b.code)}:${esc(i.id)}" data-db-name="${esc(i.file.name)}"><i data-lucide="download"></i>${esc(i.file.name)}</button>` : ''}</li>`).join('');
+  return `<details class="db-history"><summary>Các lần tách trước (${h.length})</summary><ul class="sp-files">${lines}</ul></details>`;
 }
 
 /* Refresh the rows (status, counts, links) without redrawing the open detail pane. */
@@ -298,8 +315,7 @@ function dbRead() {
   $$('#dbItems .db-item').forEach(fs => {
     const it = dbState.items[Number(fs.dataset.i)], f = (k) => fs.querySelector(`[data-f="${k}"]`).value.trim();
     it.category = f('category'); it.title = f('title'); it.docNumber = f('docNumber'); it.issuedOn = f('issuedOn'); it.vendor = f('vendor');
-    const amt = f('amount').replace(/[.,\s]/g, '');
-    it.amount = amt === '' ? null : amt;
+    it.amount = f('amount') || null;               // text as typed ("412.000.000"): the server parses vi-VN numbers
     it.serials = f('serials').split(',').map(s => s.trim()).filter(Boolean);
   });
 }
@@ -344,7 +360,7 @@ async function dbSplit(b) {
   if (!await dbSave(b)) return;
   try {
     const r = await apiRequest(dbUrl(b.code, 'split'), { method: 'POST', body: JSON.stringify({ rowVersion: dbState.cur.rowVersion }) });
-    dbShow({ ...r, aiEnabled: b.aiEnabled }); await dbReloadList(); spMsg(`Đã tách thành ${r.files} file.`, true);
+    dbShow({ ...r, aiEnabled: b.aiEnabled }); await dbReloadList(); spMsg(r.created ? `Đã tạo ${r.created} file mới (${r.files} file hiện hành).` : 'Không có thay đổi: các file hiện hành đã khớp khoảng trang và loại.', true);
   } catch (err) { spMsg(err.message); }
 }
 

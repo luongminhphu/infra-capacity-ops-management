@@ -64,6 +64,7 @@ from sqlalchemy.orm import Session  # noqa: E402
 from ..models import User  # noqa: E402
 from ..shared import blobstore, pdf_sandbox  # noqa: E402
 from ..shared.blobstore import BlobError, BlobNotFound, safe_error  # noqa: E402
+from ..shared.text import parse_number  # noqa: E402
 from . import codes, files, fiscal, service  # noqa: E402
 from . import settings as spend_settings  # noqa: E402
 from .models import (  # noqa: E402
@@ -208,6 +209,8 @@ def _row(d: Any, page_count: int) -> Dict[str, Any]:
     if not isinstance(serials, list) or len(serials) > MAX_SERIALS:
         raise HTTPException(400, f"Số serial phải là danh sách tối đa {MAX_SERIALS} mục.")
     amount = d.get("amount")
+    if isinstance(amount, str) and (num := parse_number(amount)) is not None:      # vi-VN "412.000.000" / "1.234,5"
+        amount = str(num)
     conf, src = d.get("confidence"), d.get("source")
     return {
         "pageFrom": a, "pageTo": b, "category": cat,

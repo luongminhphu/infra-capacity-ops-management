@@ -138,6 +138,12 @@ Khu vực pre-sale: chuẩn hoá quote của hãng, sau đó là phương án gi
 
 Hợp đồng, phụ lục, đợt thanh toán và hạn gia hạn. Đợt sắp đến hạn hiện ở Trang chủ.
 
+## Hồ sơ chứng từ
+
+Tải một file PDF scan tổng, xem ảnh từng trang, chia thành các tài liệu theo loại (đề nghị thanh toán, hợp đồng, hoá đơn, CO / CQ…)
+rồi liên kết vào dự án, hợp đồng, đợt thanh toán hoặc Capex. Bấm vạch giữa hai trang để cắt hoặc nối, rồi bấm *Tách*. Các lần tách
+trước nằm ở mục *Các lần tách trước*. Chi tiết trong hướng dẫn chi tiết.
+
 ## Báo cáo
 
 **Xuất báo cáo tháng.**
