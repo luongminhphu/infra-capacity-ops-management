@@ -8,7 +8,7 @@ import time
 from typing import Any, Optional
 
 from .. import ai_platform
-from ..ai_advanced import _money as parse_money
+from ..shared.text import parse_vnd as parse_money
 from ..shared import ai_transport as transport
 from ..shared import pdf_sandbox
 from .doc_bundles import CATEGORIES, merge_batches, validate_segments
