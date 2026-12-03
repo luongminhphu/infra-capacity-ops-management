@@ -39,7 +39,7 @@ Gantt, công việc / người phụ trách chi tiết, phụ thuộc; OCR ảnh
 - D8 Quyền: theo vai Chi phí (viewer xem, editor sửa, approver duyệt mốc nghiệm thu / đóng, admin cấu hình); audit mọi ghi.
 
 # Task (sau Gate 1)
-P-01 schema + model + migration dự án IT (D1) · P-02 mốc + checklist + nhắc hạn (D2) · P-03 tài liệu + CO/CQ + liên kết (D3) · P-04 trích chữ + tìm kiếm + Ctrl K (D4) ·
+P-01 schema + model + migration dự án IT (D1) · P-02 mốc + checklist + nhắc hạn (D2) · P-03 tài liệu + CO/CQ + liên kết (D3; dùng chung bảng `doc_items` của Hồ sơ chứng từ — `bundle_id` NULL = tài liệu tải lẻ, 12 mã loại `spend/models.py::DOC_CATEGORIES`, `doc_links` FK project_id; không tạo bảng tài liệu thứ hai) · P-04 trích chữ + tìm kiếm + Ctrl K (D4) ·
 P-05 so sánh chi phí (D5) · P-06 giao diện + menu + alias (D6) · P-07 báo cáo + Trung tâm báo cáo + docs (D7).
 Làm SAU: tab Lưu trữ dữ liệu, kho file B-02 / B-03.
 
