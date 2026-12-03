@@ -238,6 +238,7 @@ async function onLicBodyClick(e) {
     }
     else if (act === 'override-delete') { await api.licOverrideDelete(id); st.editing = null; await licLoad(true); renderLicBody(); licSetStatus('Đã xoá override.'); }
     else if (act === 'ent-edit') { st.entEditing = st.ents.find(x => x.id === id); renderLicBody(); $('#licEntProduct')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    else if (act === 'ent-focus') uiFocusForm('#licEntProduct');
     else if (act === 'ent-cancel') { st.entEditing = null; st.entKindDraft = null; renderLicBody(); }
     else if (act === 'ent-save') {
       if (!uiDatesValid(btn.closest('dialog, form, section, .panel'))) return;

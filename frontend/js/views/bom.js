@@ -39,23 +39,18 @@ function renderBomView() {
   mount.innerHTML = `
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Chuẩn hoá BOM</div>
-        <p class="panel-sub">Tải file BOM thô (Excel, hoặc PDF có lớp chữ) — Dell Solutions Configurator, Cisco CCW, HPE hoặc bảng kê thông thường. Hệ thống gom theo đầu mục, tóm tắt thông số mỗi cấu hình (CPU, RAM, ổ đĩa, cổng mạng, HBA, license…) và xuất file Excel trình bày chuẩn, có công thức tổng.</p></div></div>
+        <p class="panel-sub">Tải file BOM thô (Dell, Cisco CCW, HPE hoặc bảng kê thường), kiểm tra bản xem trước rồi xuất Excel chuẩn có công thức tổng.</p></div></div>
       <div class="settings-form bom-form">
-        <label class="dropzone sp-span2" id="bomDrop">
-          <input type="file" id="bomFile" accept=".xlsx,.pdf" class="sr-only">
-          <i data-lucide="file-spreadsheet" aria-hidden="true"></i>
-          <span class="dz-main">${d ? `<b>${esc(d.fileName)}</b> — chọn file khác` : '<b>Chọn file BOM .xlsx / .pdf</b> hoặc kéo thả vào đây'}</span>
-          <span class="dz-sub">Dell Solutions Configurator, Cisco CCW, HPE hoặc bảng kê thường. File chỉ đọc để xem trước, không lưu trên máy chủ.</span>
-        </label>
+        ${uiDropzone('bomFile', 'Chọn file BOM .xlsx / .pdf', 'File chỉ đọc để xem trước, không lưu trên máy chủ.', '.xlsx,.pdf', 'sp-span2', d ? d.fileName : '')}
         ${field('bomName', 'Tên dự án', p.name, 'maxlength="120"')}
         ${field('bomCustomer', 'Khách hàng', p.customer, 'maxlength="120"')}
-        ${field('bomBy', 'Người lập', p.preparedBy || (currentUser && currentUser.username) || '', 'maxlength="80"')}
         <label class="field"><span>Tiền tệ</span><select id="bomCur"><option value="USD"${cur === 'USD' ? ' selected' : ''}>USD</option><option value="VND"${cur === 'VND' ? ' selected' : ''}>VND</option></select></label>
-        ${field('bomVat', 'VAT % (để trống = không tính)', p.vatPct, 'type="number" min="0" max="20" step="0.5"')}
+        ${field('bomVat', `VAT (%)${uiInfo('Để trống = không tính VAT. Nhập từ 0 đến 20.', 'VAT')}`, p.vatPct, 'type="number" min="0" max="20" step="0.5" placeholder="Không tính"')}
+        ${field('bomBy', 'Người lập', p.preparedBy || (currentUser && currentUser.username) || '', 'maxlength="80"')}
         <label class="field sp-span2"><span>Ghi chú đầu file</span><input id="bomNote" maxlength="1000" value="${esc(p.note)}" placeholder="Vd: Giá list, chưa gồm chiết khấu; hiệu lực 30 ngày"></label>
       </div>
-      <label class="finding-filter-item"><input type="checkbox" id="bomHide" ${p.hideEmpty ? 'checked' : ''}><span>Ẩn các dòng "No …" / "NONE" / Factory Integrated giá 0 trong file xuất</span></label>
-      <div class="sim-actions"><button class="btn btn-primary btn-sm" type="button" id="bomExport" ${d ? '' : 'disabled'}><i data-lucide="download"></i>Xuất Excel</button></div>
+      <label class="finding-filter-item"><input type="checkbox" id="bomHide" ${p.hideEmpty ? 'checked' : ''}><span>Ẩn dòng giá 0 của hãng${uiInfo('Trong file xuất, ẩn các dòng “No …”, “NONE”, “Factory Integrated” có giá 0.', 'Ẩn dòng giá 0')}</span></label>
+      <div class="sim-actions"><button class="btn btn-primary btn-sm" type="button" id="bomExport" ${d ? '' : 'disabled'}><i data-lucide="download"></i>Xuất Excel</button>${d ? '' : '<span class="field-help">Chọn file BOM để bật xuất Excel.</span>'}</div>
       <p class="criteria-status" id="bomMsg" role="status"></p>
     </section>
     ${body}`;
@@ -117,10 +112,6 @@ function bomBind() {
     } catch (err) { bomStatus(err.message, 'error'); }
   };
   $('#bomFile').onchange = (e) => readFile(e.target.files[0]);
-  const zone = $('#bomDrop');
-  ['dragenter', 'dragover'].forEach(t => zone.addEventListener(t, (e) => { e.preventDefault(); zone.classList.add('over'); }));
-  ['dragleave', 'drop'].forEach(t => zone.addEventListener(t, () => zone.classList.remove('over')));
-  zone.addEventListener('drop', (e) => { e.preventDefault(); readFile(e.dataTransfer.files[0]); });
   ['#bomName', '#bomCustomer', '#bomBy', '#bomVat', '#bomNote'].forEach(id => { const el = $(id); if (el) el.onchange = bomReadProject; });
   $('#bomCur').onchange = () => { bomReadProject(); renderBomView(); };
   $('#bomHide').onchange = () => { bomReadProject(); renderBomView(); };

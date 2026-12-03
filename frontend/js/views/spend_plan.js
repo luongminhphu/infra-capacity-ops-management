@@ -8,6 +8,8 @@
 const bpState = { list: null, planId: null, plan: null, error: null, bound: false, group: 'all', view: 'lines', dossier: null, dossierMsg: '', docxKind: 'A' };
 const BP_STATUS = { draft: ['na', 'Nháp'], submitted: ['warn', 'Chờ duyệt'], approved: ['ok', 'Đã duyệt'], superseded: ['na', 'Đã thay thế'] };
 const BP_SOURCE = { renewal: 'Gia hạn', committed: 'Đã ghi nhận', capex: 'Dự án Capex', replace: 'Thay thế thiết bị', extend: 'Dùng tiếp thiết bị', warranty: 'Bảo hành Dell', capacity: 'Mở rộng ảo hoá', license: 'License host mới', lifecycle: 'Hết hỗ trợ ESXi / vCenter', new: 'Mới đề xuất' };
+/* Draft / replaced are workflow states, not health levels: a neutral tag (MASTER §3). */
+const bpStatusTag = (status, fallback) => { const [tone, label] = BP_STATUS[status] || ['na', fallback]; return tone === 'na' ? uiTag(label) : spPill(tone, label); };
 const BP_DEVICE = (l) => l.source === 'replace' || l.source === 'extend' || l.source === 'warranty' || l.source === 'lifecycle';   /* priced in the plan */
 const BP_DC_DEVICE = (l) => l.source === 'replace' || l.source === 'extend';                          /* DC asset decision */
 const BP_PRIORITY = { must: 'Bắt buộc', should: 'Nên có', could: 'Tuỳ chọn' };
@@ -46,7 +48,7 @@ function bpRender() {
     spOpt(x.id, `FY ${x.fiscalYear} · v${x.version} · ${x.statusLabel}`, bpState.planId)).join('')}</select></label>` : '';
   if (!p) {
     mount.innerHTML = `<section class="panel">
-      <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Kế hoạch ngân sách năm sau</div>
+      <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Ngân sách năm sau</div>
         <p class="panel-sub">Hệ thống tự gợi ý từ dữ liệu đang có: Opex sẽ đến kỳ gia hạn (cộng % tăng giá), Opex đã ghi nhận cho năm sau, dự án Capex của năm sau. Bạn thêm đề xuất mới, đặt mức ưu tiên, trần ngân sách rồi gửi duyệt. Sau khi duyệt, kế hoạch là thước đo để theo dõi thực hiện trong năm.</p></div>
         <div class="panel-toolbar">${newBtn}</div></div>
       ${uiEmpty(spCan('editor') ? `Chưa có kế hoạch — bấm “Lập kế hoạch FY ${nextY}”.` : 'Chưa có kế hoạch nào.')}
@@ -57,10 +59,11 @@ function bpRender() {
   const s = p.summary, can = p.can, cut = new Set(s.cutLineIds || []), act = p.actuals;
   const lines = p.lines.filter(l => bpState.group === 'all' || l.source === bpState.group);
   const editable = can.edit;
+  const emptyPlan = !s.total;
   const actions = [
     editable ? '<button class="btn btn-secondary btn-sm" type="button" data-bp-act="refresh" title="Cập nhật lại các dòng gợi ý theo dữ liệu Opex / Capex mới nhất; giữ nguyên dòng bạn đã sửa"><i data-lucide="refresh-cw"></i>Làm mới gợi ý</button>' : '',
-    editable ? '<button class="btn btn-secondary btn-sm" type="button" data-bp-add><i data-lucide="plus"></i>Thêm đề xuất</button>' : '',
-    can.submit ? '<button class="btn btn-primary btn-sm" type="button" data-bp-act="submit">Gửi duyệt</button>' : '',
+    editable ? `<button class="btn ${emptyPlan ? 'btn-primary' : 'btn-secondary'} btn-sm" type="button" data-bp-add><i data-lucide="plus"></i>Thêm đề xuất</button>` : '',
+    can.submit ? `<button class="btn ${emptyPlan ? 'btn-secondary' : 'btn-primary'} btn-sm" type="button" data-bp-act="submit"${emptyPlan ? ' disabled title="Kế hoạch chưa có số tiền — thêm đề xuất hoặc nhập giá cho các dòng trước khi gửi duyệt"' : ''}>Gửi duyệt</button>` : '',
     can.return ? '<button class="btn btn-secondary btn-sm" type="button" data-bp-act="return">Trả lại</button>' : '',
     can.approve ? '<button class="btn btn-primary btn-sm" type="button" data-bp-act="approve">Duyệt kế hoạch</button>' : '',
     can.apply ? '<button class="btn btn-secondary btn-sm" type="button" data-bp-act="apply" title="Tạo Opex (Dự kiến) / Capex (Nháp) cho các đề xuất mới và dòng thay thế / dùng tiếp thiết bị chưa tạo">Tạo Opex / Capex từ đề xuất mới</button>' : '',
@@ -76,6 +79,7 @@ function bpRender() {
       <td class="num">${spMoney(c.plan)}</td><td class="num ${c.delta > 0 ? 'tone-warn' : ''}">${bpPct(c.deltaPct)}</td></tr>`).join('');
   const groups = [['all', 'Tất cả'], ...Object.entries(BP_SOURCE)].map(([k, t]) => {
     const n = k === 'all' ? p.lines.length : p.lines.filter(l => l.source === k).length;
+    if (!n && k !== bpState.group) return '';          // a chip with no lines filters nothing
     return `<button type="button" class="rpt-chip${bpState.group === k ? ' active' : ''}" data-bp-group="${esc(k)}">${esc(t)} (${n})</button>`;
   }).join('');
   const rows = lines.map(l => {
@@ -107,7 +111,7 @@ function bpRender() {
   mount.innerHTML = `
     <section class="panel">
       <div class="panel-head">
-        <div><div class="panel-title" role="heading" aria-level="2">${esc(p.name)} ${spPill(...(BP_STATUS[p.status] || ['na', p.statusLabel]))}</div>
+        <div><div class="panel-title" role="heading" aria-level="2">${esc(p.name)} ${bpStatusTag(p.status, p.statusLabel)}</div>
           <p class="panel-sub">FY ${esc(p.fiscalYear)} (${spDate(p.fiscalRange[0])} – ${spDate(p.fiscalRange[1])}) · bản v${esc(p.version)} ·
             lập bởi ${esc(p.createdBy)}${p.approvedBy ? ` · duyệt bởi ${esc(p.approvedBy)} ${esc(spTimeSafe(p.approvedAt))}` : ''}</p></div>
         <div class="panel-toolbar">${picker}${newBtn}</div>
@@ -212,7 +216,7 @@ function bpDossierHtml() {
   const need = d.items.reduce((n, it) => n + it.lines.filter(l => !bpUsable(l.price)).length, 0);
   const warns = d.items.flatMap(it => it.warnings.map(w => [it.title, w]));
   return `<section class="panel">
-      <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(d.plan.code)} ${spPill(...(BP_STATUS[p.status] || ['na', d.plan.statusLabel]))}</div>
+      <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(d.plan.code)} ${bpStatusTag(p.status, d.plan.statusLabel)}</div>
         <p class="panel-sub">Dự toán hồ sơ ${spMoney(d.totals.itemsGross)} (sau VAT) · ${esc(d.totals.itemsCount)} dòng${d.totals.outsideGross ? ` · ngoài hồ sơ ${spMoney(d.totals.outsideGross)}` : ''} · <b>${BP_QUOTE}: ${esc(need)} dòng</b></p></div>
         <div class="panel-toolbar">
           <button class="btn btn-secondary btn-sm" type="button" data-bp-dl="dossier.pdf"><i data-lucide="file-text"></i>Tờ trình PDF</button>

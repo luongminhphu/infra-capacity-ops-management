@@ -631,7 +631,7 @@
           <div class="lic-head-row">
             <div class="lic-head-text">
               <span class="pill na" id="licScopePill">—</span>
-              <span class="lic-head-note" id="licHeadNote">Phạm vi theo bộ lọc vCenter/cluster phía trên. Chọn cluster bên dưới để giới hạn đợt mua license cho một số hệ thống (ví dụ production trước).</span>
+              <span class="lic-head-note" data-tip="Phạm vi theo bộ lọc vCenter/cluster phía trên. Chọn cluster bên dưới để giới hạn đợt mua license cho một số hệ thống (ví dụ production trước)." data-tip-label="Phạm vi license"></span>
             </div>
             <div class="panel-toolbar">
               <button class="btn btn-secondary btn-sm" id="btnLicRefresh" type="button"><i data-lucide="refresh-cw"></i>Tải lại</button>
@@ -652,6 +652,7 @@
       <section id="viewReports" class="view-section hidden">
         <div class="reports-layout">
           <div class="reports-main">
+            <div id="rptVerdict"></div>
             <section class="panel rpt-intro">
               <div class="panel-head panel-head-tight">
                 <div><div class="panel-title" role="heading" aria-level="2">Nhóm báo cáo</div><p class="panel-sub">Mở “Tuỳ chọn” trên từng báo cáo để tinh chỉnh (được ghi nhớ); bật “Chọn nhiều” để xuất nhiều báo cáo một lần.</p></div>
@@ -663,7 +664,7 @@
                 </div>
               </div>
               <div class="rpt-filter" id="rptFilter" role="tablist" aria-label="Lọc nhóm báo cáo">
-                <button type="button" class="rpt-chip active" data-rpt-group="all">Tất cả</button>
+                <button type="button" class="rpt-chip" data-rpt-group="all">Tất cả</button>
                 <button type="button" class="rpt-chip" data-rpt-group="capacity"><i data-lucide="layout-dashboard"></i>Capacity</button>
                 <button type="button" class="rpt-chip" data-rpt-group="infra"><i data-lucide="server-cog"></i>Sức khoẻ &amp; cấu hình hạ tầng</button>
                 <button type="button" class="rpt-chip" data-rpt-group="owners"><i data-lucide="users"></i>Hệ thống &amp; Owner</button>
@@ -675,11 +676,50 @@
               </div>
             </section>
 
+            <details class="panel rpt-opts rpt-side-opts rpt-scope">
+              <summary><i data-lucide="sliders-horizontal"></i>Phạm vi chung: cluster, host, loại phát hiện</summary>
+            <section class="rpt-side-sec">
+              <h2>Cluster &amp; host (báo cáo Capacity)</h2>
+              <p class="side-hint" id="scopeFilterSummary">Toàn bộ cluster</p>
+              <div class="scope-quick-group" id="scopeQuickGroup">
+                <button type="button" class="scope-quick-btn" data-scope-quick="all">Toàn dự án</button>
+              </div>
+              <label class="finding-filter-item finding-filter-all">
+                <input type="checkbox" id="pdfClusterAll" checked>
+                <span>Chọn tất cả cluster</span>
+              </label>
+              <div id="pdfClusterList" class="scope-cluster-list"></div>
+              <div class="finding-filter-sep"></div>
+              <label class="finding-filter-item scope-host-toggle">
+                <input type="checkbox" id="pdfHostNarrowToggle">
+                <span>Giới hạn thêm theo host cụ thể</span>
+              </label>
+              <div id="pdfHostList" class="scope-host-list hidden"></div>
+            </section>
+
+            <section class="rpt-side-sec">
+              <h2>Loại phát hiện (PDF Vận hành / Kỹ thuật)</h2>
+              <p class="side-hint" id="pdfFindingFilterSummary">Tất cả loại</p>
+              <label class="finding-filter-item finding-filter-all">
+                <input type="checkbox" id="pdfFindingTypeAll" checked>
+                <span>Chọn tất cả</span>
+              </label>
+              <div class="finding-filter-sep"></div>
+              <label class="finding-filter-item"><input type="checkbox" class="pdfFindingTypeCb" value="host_cpu" checked><span>Host CPU vượt ngưỡng</span></label>
+              <label class="finding-filter-item"><input type="checkbox" class="pdfFindingTypeCb" value="host_ram" checked><span>Host RAM vượt ngưỡng</span></label>
+              <label class="finding-filter-item"><input type="checkbox" class="pdfFindingTypeCb" value="overcommit_cpu" checked><span>Overcommit CPU vượt ngưỡng</span></label>
+              <label class="finding-filter-item"><input type="checkbox" class="pdfFindingTypeCb" value="overcommit_ram" checked><span>Overcommit RAM vượt ngưỡng</span></label>
+              <label class="finding-filter-item"><input type="checkbox" class="pdfFindingTypeCb" value="vm_idle" checked><span>VM idle lâu</span></label>
+              <label class="finding-filter-item"><input type="checkbox" class="pdfFindingTypeCb" value="vm_off" checked><span>VM tắt lâu</span></label>
+              <label class="finding-filter-item"><input type="checkbox" class="pdfFindingTypeCb" value="vm_overprovision" checked><span>VM over-provision</span></label>
+            </section>
+            </details>
+
             <!-- Capacity & vận hành -->
             <section class="panel rpt-group" data-rpt-group="capacity">
               <div class="panel-head">
                 <div><div class="panel-title" role="heading" aria-level="2"><i data-lucide="layout-dashboard"></i>Capacity</div>
-                  <p class="panel-sub">Phạm vi: vCenter trên thanh lọc phía trên; cluster / host và loại phát hiện trong khung “Tuỳ chọn báo cáo Capacity”.</p></div>
+                  <p class="panel-sub">Phạm vi: vCenter trên thanh lọc phía trên; cluster / host và loại phát hiện chọn ở “Phạm vi chung” phía trên.</p></div>
               </div>
               <div class="report-grid">
                 <article class="report-card">
@@ -689,7 +729,7 @@
                   <details class="rpt-opts"><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
                     <label class="field"><span>Tiêu chí Storage</span><select data-opt="exec.storage"><option value="setting">Theo cài đặt hiện tại</option><option value="1">Có đánh giá Storage</option><option value="0">Không đánh giá Storage</option></select></label>
                     <label class="field"><span>Xu hướng &amp; biến động VM</span><select data-opt="exec.months"><option value="3">3 tháng</option><option value="6">6 tháng</option><option value="12" selected>12 tháng</option></select></label>
-                    <p class="rpt-opt-note">Cluster / host và loại phát hiện: khung bên phải.</p>
+                    <p class="rpt-opt-note">Cluster / host và loại phát hiện: “Phạm vi chung” ở đầu trang.</p>
                   </details>
                   <div class="report-card-actions"><button class="btn btn-primary btn-sm" type="button" data-report="cap-exec"><i data-lucide="file-text"></i>PDF</button></div>
                 </article>
@@ -700,7 +740,7 @@
                   <details class="rpt-opts"><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
                     <label class="field"><span>Tiêu chí Storage</span><select data-opt="tech.storage"><option value="setting">Theo cài đặt hiện tại</option><option value="1">Có đánh giá Storage</option><option value="0">Không đánh giá Storage</option></select></label>
                     <label class="field"><span>Xu hướng &amp; biến động VM</span><select data-opt="tech.months"><option value="3">3 tháng</option><option value="6">6 tháng</option><option value="12" selected>12 tháng</option></select></label>
-                    <p class="rpt-opt-note">Cluster / host và loại phát hiện: khung bên phải.</p>
+                    <p class="rpt-opt-note">Cluster / host và loại phát hiện: “Phạm vi chung” ở đầu trang.</p>
                   </details>
                   <div class="report-card-actions"><button class="btn btn-secondary btn-sm" type="button" data-report="cap-tech"><i data-lucide="file-text"></i>PDF</button></div>
                 </article>
@@ -724,7 +764,7 @@
             <section class="panel rpt-group" data-rpt-group="infra">
               <div class="panel-head">
                 <div><div class="panel-title" role="heading" aria-level="2"><i data-lucide="server-cog"></i>Sức khoẻ &amp; cấu hình hạ tầng</div>
-                  <p class="panel-sub">Datastore, storage, snapshot, alarm, sức khoẻ host, máy chủ Dell OME và sổ CI. Phạm vi: vCenter trên thanh lọc, cluster / host ở khung bên phải, bộ lọc Owner.</p></div>
+                  <p class="panel-sub">Datastore, storage, snapshot, alarm, sức khoẻ host, máy chủ Dell OME và sổ CI. Phạm vi: vCenter trên thanh lọc, cluster / host ở “Phạm vi chung” đầu trang, bộ lọc Owner.</p></div>
               </div>
               <div class="report-grid">
                 <article class="report-card">
@@ -899,7 +939,7 @@
                       <label class="field"><span>Node mới: cores</span><input type="number" min="1" data-opt="plan.nodeCores" placeholder="theo host lớn nhất"/></label>
                       <label class="field"><span>Node mới: RAM (GB)</span><input type="number" min="1" data-opt="plan.nodeRam" placeholder="theo host lớn nhất"/></label>
                     </div>
-                    <p class="rpt-opt-note">Phạm vi cluster / host: khung bên phải. <button class="btn btn-ghost btn-sm" type="button" data-rpt-plan-sync>Lấy từ trang Quy hoạch</button></p>
+                    <p class="rpt-opt-note">Phạm vi cluster / host: “Phạm vi chung” ở đầu trang. <button class="btn btn-ghost btn-sm" type="button" data-rpt-plan-sync>Lấy từ trang Quy hoạch</button></p>
                   </details>
                   <div class="report-card-actions">
                     <button class="btn btn-secondary btn-sm" type="button" data-report="plan-pdf"><i data-lucide="file-text"></i>PDF</button>
@@ -1119,48 +1159,10 @@
           <aside class="reports-side">
             <section class="side-card side-card-static">
               <h2>Kho báo cáo</h2>
-              <label class="finding-filter-item"><input type="checkbox" id="rptArchive"><span>Lưu một bản mỗi PDF xuất ra vào <a href="#/docs/archive">Kho báo cáo</a></span></label>
-              <p class="side-hint">Áp dụng cho mọi PDF (Capacity, Sức khoẻ hạ tầng, Phần cứng, VM theo hệ thống, Rà soát owner, Backup, License, Sizing, Ngân sách, Cải tạo). Mỗi người giữ tối đa 100 bản, 400 ngày; báo cáo chi phí chỉ người có vai trò Chi phí xem được.</p>
+              <label class="finding-filter-item"><input type="checkbox" id="rptArchive"><span>Lưu vào <a href="#/docs/archive">Kho báo cáo</a></span></label>
+              <p class="side-hint">Mỗi PDF xuất ra được lưu một bản (mỗi người tối đa 100 bản, 400 ngày). Báo cáo chi phí chỉ người có vai trò Chi phí xem được.</p>
             </section>
-            <details class="side-card side-card-static rpt-side-opts">
-              <summary>Tuỳ chọn báo cáo Capacity (cluster, host, loại phát hiện)</summary>
-            <section class="rpt-side-sec">
-              <h2>Cluster &amp; host (báo cáo Capacity)</h2>
-              <p class="side-hint" id="scopeFilterSummary">Toàn bộ cluster</p>
-              <div class="scope-quick-group" id="scopeQuickGroup">
-                <button type="button" class="scope-quick-btn" data-scope-quick="all">Toàn dự án</button>
-              </div>
-              <label class="finding-filter-item finding-filter-all">
-                <input type="checkbox" id="pdfClusterAll" checked>
-                <span>Chọn tất cả cluster</span>
-              </label>
-              <div id="pdfClusterList" class="scope-cluster-list"></div>
-              <div class="finding-filter-sep"></div>
-              <label class="finding-filter-item scope-host-toggle">
-                <input type="checkbox" id="pdfHostNarrowToggle">
-                <span>Giới hạn thêm theo host cụ thể</span>
-              </label>
-              <div id="pdfHostList" class="scope-host-list hidden"></div>
-            </section>
-
-            <section class="rpt-side-sec">
-              <h2>Loại phát hiện (PDF Vận hành / Kỹ thuật)</h2>
-              <p class="side-hint" id="pdfFindingFilterSummary">Tất cả loại</p>
-              <label class="finding-filter-item finding-filter-all">
-                <input type="checkbox" id="pdfFindingTypeAll" checked>
-                <span>Chọn tất cả</span>
-              </label>
-              <div class="finding-filter-sep"></div>
-              <label class="finding-filter-item"><input type="checkbox" class="pdfFindingTypeCb" value="host_cpu" checked><span>Host CPU vượt ngưỡng</span></label>
-              <label class="finding-filter-item"><input type="checkbox" class="pdfFindingTypeCb" value="host_ram" checked><span>Host RAM vượt ngưỡng</span></label>
-              <label class="finding-filter-item"><input type="checkbox" class="pdfFindingTypeCb" value="overcommit_cpu" checked><span>Overcommit CPU vượt ngưỡng</span></label>
-              <label class="finding-filter-item"><input type="checkbox" class="pdfFindingTypeCb" value="overcommit_ram" checked><span>Overcommit RAM vượt ngưỡng</span></label>
-              <label class="finding-filter-item"><input type="checkbox" class="pdfFindingTypeCb" value="vm_idle" checked><span>VM idle lâu</span></label>
-              <label class="finding-filter-item"><input type="checkbox" class="pdfFindingTypeCb" value="vm_off" checked><span>VM tắt lâu</span></label>
-              <label class="finding-filter-item"><input type="checkbox" class="pdfFindingTypeCb" value="vm_overprovision" checked><span>VM over-provision</span></label>
-            </section>
-            </details>
-            <p class="side-hint">Logo trang bìa: Cài đặt → Thương hiệu. Tổng kết bằng AI: Cài đặt → AI &amp; MCP.</p>
+            <p class="side-hint">Logo trang bìa: <button class="btn btn-ghost btn-sm" type="button" data-nav-link="set-brand">Cài đặt → Thương hiệu</button>. Tổng kết bằng AI: Cài đặt → AI &amp; MCP.</p>
 
           </aside>
         </div>

@@ -167,15 +167,13 @@
 .cpx-item-foot [data-i-preview]{color:var(--text-brand);font-size:var(--fs-caption);}
 @media (max-width:760px){.cpx-item-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
 /* Tổng quan chi phí (spend_report.js) */
-.sr-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--space-2) var(--space-3);}
+.sr-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2) var(--space-3);margin-bottom:var(--space-3);}
 .sr-grid .field > span{font-size:var(--fs-caption);line-height:var(--lh-caption);color:var(--text-secondary);font-weight:var(--fw-medium);}
-.sr-grid select[multiple]{height:auto;padding:var(--space-1);}
 .sr-grid input{height:var(--control-h-sm);width:100%;}
 .sr-grid input[type="checkbox"]{width:16px;height:16px;flex:0 0 auto;}
 .sr-grid .finding-filter-item{padding:0;min-height:24px;}
 .sr-grid .field input + input{margin-top:var(--space-1);}
 .sr-filters .sim-actions input[type="text"]{height:var(--control-h-sm);width:180px;}
-.sr-decisions{margin:var(--space-3) 0 0;padding-left:var(--space-5);display:flex;flex-direction:column;gap:var(--space-2);font-size:var(--fs-body-sm);}
 .sr-inline{display:inline;}
 .sr-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:var(--space-4);}
 .sr-legend{display:flex;gap:var(--space-4);font-size:var(--fs-caption);color:var(--text-secondary);margin:var(--space-2) 0 var(--space-3);}
@@ -193,8 +191,9 @@
 .sr-bar{display:inline-block;width:80px;height:8px;background:var(--track-bg);border-radius:var(--radius-xs);overflow:hidden;vertical-align:middle;}
 .sr-bar > span{display:block;height:100%;background:var(--chart-s1);}
 .data-table tr.sr-group td{background:var(--bg-surface-2);}
-@media (max-width:1240px){.sr-grid{grid-template-columns:repeat(3,minmax(0,1fr));}.sr-two{grid-template-columns:1fr;}}
-@media (max-width:640px){.sr-grid{grid-template-columns:1fr;}.sr-year{grid-template-columns:64px minmax(0,1fr);}.sr-year-val{grid-column:1 / -1;text-align:left;}}
+@media (max-width:1240px){.sr-two{grid-template-columns:1fr;}}
+@media (max-width:760px){.sr-grid{grid-template-columns:1fr;}}
+@media (max-width:640px){.sr-year{grid-template-columns:64px minmax(0,1fr);}.sr-year-val{grid-column:1 / -1;text-align:left;}}
 /* Hợp đồng (spend_contract.js): colour = party that made the change (not a status) */
 .ct-party-legal{--ct-c:var(--chart-s1);}
 .ct-party-finance{--ct-c:var(--chart-s3);}   /* a party is a series, not a status (MASTER §8) */
@@ -1270,3 +1269,20 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 @media (min-width:1024px){#viewPlanning .layout-2col-wide{grid-template-columns:minmax(0,1fr) 320px;}
   #viewPlanning .layout-2col-wide:has(#planningResult:not(:empty)){grid-template-columns:minmax(0,1fr);}
   #viewPlanning .layout-2col-wide:has(#planningResult:not(:empty)) .side-card{display:none;}}
+
+/* License (critique 11): rule actions under the name, whole source note, active row without the "OK" green, calculation folded. */
+.lic-btns{display:flex;flex-wrap:wrap;gap:var(--space-1);margin-top:var(--space-2);}
+.lic-note summary{cursor:pointer;color:var(--text-brand);}
+.lic-table .lic-note{max-width:260px;white-space:normal;font-size:var(--fs-caption);color:var(--text-secondary);}
+.lic-rule-active td{background:var(--selected-bg);}
+.lic-how{margin-bottom:var(--space-4);}
+/* Tổng quan chi phí: dòng lọc gọn + bộ lọc mở rộng (spend_report.js) */
+.sr-bar-top{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-bottom:var(--space-2);}
+.sr-bar-top .hm-views{flex:0 1 auto;}
+.sr-more .sim-actions{margin-top:var(--space-2);}
+
+/* Reports centre: shared scope block above the groups; list search row keeps its action on one line. */
+.rpt-scope{margin-bottom:var(--space-4);}
+.sp-search-row .btn{flex:none;}
+.sp-search-row .hm-views{flex:1 1 100%;}
+.empty-state ol{text-align:left;margin:var(--space-2) auto;padding-left:var(--space-5);max-width:48ch;}

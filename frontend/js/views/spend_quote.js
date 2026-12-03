@@ -80,10 +80,9 @@ function vdRender() {
       ${noShort ? `<p class="criteria-status">${esc(noShort)} nhà cung cấp chưa có tên viết tắt.</p>` : ''}
       <div class="sp-filters"><label class="field sp-search"><span>Tìm</span><input type="text" data-vd-q value="${esc(vdState.q)}" placeholder="Tên, viết tắt, lĩnh vực"></label></div>
       ${vdState.error ? `${uiError(vdState.error)}` : ''}
-      <div class="table-scroll"><table class="data-table sp-table">
-        <thead><tr><th>Tên viết tắt</th><th>Tên đầy đủ</th><th>Lĩnh vực</th><th>Trạng thái</th><th class="num">Báo giá</th><th class="num">Hợp đồng</th><th class="num">Opex + Capex</th></tr></thead>
-        <tbody>${rows || uiEmptyRow(7, 'Chưa có nhà cung cấp — NCC được tạo khi nhập Opex, Capex hoặc upload báo giá.')}</tbody>
-      </table></div>
+      ${spTableOrEmpty('<tr><th>Tên viết tắt</th><th>Tên đầy đủ</th><th>Lĩnh vực</th><th>Trạng thái</th><th class="num">Báo giá</th><th class="num">Hợp đồng</th><th class="num">Opex + Capex</th></tr>', rows,
+        vdState.list && vdState.list.length ? 'Không có nhà cung cấp nào khớp.' : 'Chưa có nhà cung cấp. NCC được tạo khi nhập Opex, Capex hoặc tải lên báo giá.',
+        vdState.list && vdState.list.length ? '' : '<a class="btn btn-secondary btn-sm" href="#/budget/opex">Mở Opex</a> <a class="btn btn-secondary btn-sm" href="#/procure/quotes">Mở So sánh báo giá</a>')}
     </section>`;
   refreshIcons();
 }
@@ -178,8 +177,13 @@ function qtRenderList() {
         <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-qt-prices><i data-lucide="search"></i>Tra cứu đơn giá</button>${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-qt-new><i data-lucide="plus"></i>Tạo gói báo giá</button>' : ''}</div>
       </div>
       ${qtState.error ? `${uiError(qtState.error)}` : ''}
+      ${list.length ? uiKpiStrip([
+        { label: 'Gói đang mở', value: uiNumber(list.filter(r => r.status !== 'closed').length) },
+        { label: 'Đang so sánh', value: uiNumber(list.filter(r => r.status === 'comparing').length), sub: 'Chờ chấm điểm NCC' },
+        { label: 'Đã chọn NCC', value: uiNumber(list.filter(r => r.status === 'selected').length) },
+      ]) : ''}
       ${groups ? `<ul class="hm-rows" id="qtList" role="listbox" tabindex="0" aria-label="Gói báo giá, nhóm theo trạng thái">${groups}</ul>` : uiEmpty(spCan('editor') ? 'Chưa có gói báo giá. Bấm “Tạo gói báo giá”.' : 'Chưa có gói báo giá.')}
-      <p class="hm-hint"><span>${list.length} gói</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển · <kbd>Enter</kbd> mở</span></p>
+      <p class="hm-hint"><span>${list.length} gói</span>${list.length ? '<span><kbd>J</kbd> <kbd>K</kbd> chuyển · <kbd>Enter</kbd> mở</span>' : ''}</p>
     </section>`;
   refreshIcons();
 }
@@ -662,12 +666,10 @@ async function renderQuoteLayoutsPage() {
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Mẫu báo giá đã học</div>
         <p class="panel-sub">Mỗi lần báo giá được bấm “Xác nhận đã kiểm tra” và khớp Trước VAT, cách hiểu bảng được ghi nhớ cho NCC + dạng bảng; báo giá sau cùng dạng được đọc theo cách đó trước.</p></div></div>
-      <dl class="sp-dl"><div class="sp-dl-item"><dt>Báo giá đã kiểm tra, tự khớp không sửa tay</dt><dd>${rate}</dd></div>
-        ${methods ? `<div class="sp-dl-item"><dt>Theo cách đọc</dt><dd>${methods}</dd></div>` : ''}</dl>
-      <div class="table-scroll"><table class="data-table sp-table">
-        <thead><tr><th>Nhà cung cấp</th><th>Dạng bảng</th><th>Cách hiểu đã học</th><th>Cập nhật</th>${canEdit ? '<th></th>' : ''}</tr></thead>
-        <tbody>${rows || uiEmptyRow(canEdit ? 5 : 4, 'Chưa học mẫu nào — mẫu được ghi nhớ khi một báo giá đọc từ file được bấm “Xác nhận đã kiểm tra”.')}</tbody>
-      </table></div>
+      ${s.total ? `<dl class="sp-dl"><div class="sp-dl-item"><dt>${uiInfo('Báo giá đã kiểm tra và tự khớp, không phải sửa tay.', 'Tỷ lệ tự khớp')}Tỷ lệ tự khớp</dt><dd>${rate}</dd></div>
+        ${methods ? `<div class="sp-dl-item"><dt>Theo cách đọc</dt><dd>${methods}</dd></div>` : ''}</dl>` : ''}
+      ${spTableOrEmpty(`<tr><th>Nhà cung cấp</th><th>Dạng bảng</th><th>Cách hiểu đã học</th><th>Cập nhật</th>${canEdit ? '<th></th>' : ''}</tr>`, rows,
+        'Chưa học mẫu nào. Mẫu được ghi nhớ khi một báo giá đọc từ file được bấm “Xác nhận đã kiểm tra”.', '<a class="btn btn-secondary btn-sm" href="#/procure/quotes">Mở So sánh báo giá</a>')}
     </section>`;
   refreshIcons();
   mount.onclick = async (e) => {

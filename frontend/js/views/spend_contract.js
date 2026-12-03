@@ -22,9 +22,9 @@ async function renderContractsPage() {
 }
 
 function ctPurgeText(c) {
-  if (c.purgeDoneAt) return `Đã xoá file version cũ (${spTime(c.purgeDoneAt)})`;
+  if (c.purgeDoneAt) return `Đã xoá file phiên bản cũ (${spTime(c.purgeDoneAt)})`;
   if (c.purgeCancelledAt) return `Đã huỷ lịch xoá (${c.purgeCancelledBy || ''})`;
-  if (c.purgeDueAt) return `Xoá file version cũ lúc ${spTime(c.purgeDueAt)}`;
+  if (c.purgeDueAt) return `Xoá file phiên bản cũ lúc ${spTime(c.purgeDueAt)}`;
   return '';
 }
 
@@ -46,32 +46,48 @@ function ctRender() {
   }).join('');
   const cnt = (k) => list.filter(c => c.status === k).length;
   $('#spendMount').innerHTML = `
+    ${ctVerdict(list, cnt)}
     <div class="kpi-strip-wrap">${uiKpiStrip([
-      { label: 'Đang đàm phán', value: String(cnt('negotiating')), sub: 'Còn nhận version mới' },
-      { label: 'Nháp', value: String(cnt('draft')), sub: 'Chưa chuyển sang đàm phán' },
-      { label: 'Đã chốt, chờ ký', value: String(cnt('final')), sub: 'Cần upload bản ký (scan PDF)' },
-      { label: 'Đã ký', value: String(cnt('signed')), sub: f.status || f.q ? 'Theo bộ lọc hiện tại' : 'Tất cả hợp đồng' },
+      { label: 'Nháp', value: String(cnt('draft')), unit: 'hợp đồng', sub: 'Chưa chuyển sang đàm phán' },
+      { label: 'Đang đàm phán', value: String(cnt('negotiating')), unit: 'hợp đồng', sub: 'Còn nhận phiên bản mới' },
+      { label: 'Đã chốt', value: String(cnt('final')), unit: 'hợp đồng', sub: 'Chờ tải lên bản ký (bản quét PDF)' },
     ])}</div>
     <h2 class="sr-only">Danh sách hợp đồng</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách hợp đồng">
       <div class="hm-list">
         <div class="hm-toolbar">
           <div class="hm-views" role="group" aria-label="Chế độ xem">${CT_VIEWS.map(([v, t]) => `<button class="hm-view" type="button" data-ct-view="${v}" aria-pressed="${f.status === v}">${esc(t)}</button>`).join('')}</div>
-          ${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-ct-new><i data-lucide="plus"></i>Thêm hợp đồng</button>' : ''}
         </div>
         <div class="sp-search-row">
           <label class="sr-only" for="ctQ">Tìm hợp đồng</label>
           <input id="ctQ" type="search" data-ct-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên hợp đồng">
+          ${ctNewBtn()}
         </div>
         ${ctState.error ? `${uiError(ctState.error)}` : ''}
         ${groups ? `<ul class="hm-rows" id="ctList" role="listbox" tabindex="0" aria-label="Hợp đồng, nhóm theo trạng thái">${groups}</ul>`
           : uiEmpty(spCan('editor') ? 'Chưa có hợp đồng khớp bộ lọc. Bấm “Thêm hợp đồng”, hoặc tạo từ một khoản Opex.' : 'Chưa có hợp đồng khớp bộ lọc.')}
-        <div class="hm-hint"><span>${list.length} hợp đồng</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span>
-          <span>Mỗi lần upload tạo một version mới, không sửa được.</span></div>
+        <div class="hm-hint"><span>${list.length} hợp đồng</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>
       </div>
-      <div class="hm-detail sp-detail" id="ctDetail" aria-live="polite" aria-labelledby="spPaneTitle">${list.length ? uiNote('Đang mở…') : uiEmpty('Chọn một hợp đồng ở danh sách bên trái.')}</div>
+      <div class="hm-detail sp-detail" id="ctDetail" aria-live="polite" aria-labelledby="spPaneTitle">${list.length ? uiNote('Đang mở…') : ctFirstRun()}</div>
     </section>`;
   refreshIcons();
+}
+
+/* One-sentence conclusion above the KPIs: what needs a person now (MASTER §1). */
+function ctVerdict(list, cnt) {
+  if (!list.length) return '';
+  const wait = cnt('final'), neg = cnt('negotiating');
+  if (wait) return uiVerdict('warn', `${list.length} hợp đồng`, `${wait} hợp đồng đã chốt, chờ tải lên bản ký.`, neg ? [`${neg} hợp đồng đang đàm phán.`] : [], 'Kết luận hợp đồng');
+  return uiVerdict('ok', `${list.length} hợp đồng`, neg ? `${neg} hợp đồng đang đàm phán, không có hợp đồng chờ ký.` : 'Không có hợp đồng nào chờ xử lý.', [], 'Kết luận hợp đồng');
+}
+
+const ctNewBtn = () => spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-ct-new><i data-lucide="plus"></i>Thêm hợp đồng</button>' : '';
+
+/* First-run guide in the empty detail pane (instead of "chọn bên trái" with nothing to choose). */
+function ctFirstRun() {
+  const steps = ['Tạo hợp đồng từ khoản Opex / dự án Capex.', 'Tải lên phiên bản đầu tiên (.docx).', 'Đặt các đợt thanh toán trong chi tiết hợp đồng.'];
+  return `<div class="empty-state"><b>Bắt đầu với hợp đồng đầu tiên</b><ol>${steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol>
+    ${ctNewBtn() || '<span>Cần quyền biên tập để tạo hợp đồng.</span>'}</div>`;
 }
 
 /* Render the list and open the selected (or first) contract in the pane. */
@@ -178,20 +194,20 @@ async function ctOpenDetail(code, focus) {
       <button class="btn btn-secondary btn-sm" type="button" id="ctCompare">So sánh</button>
       <button class="btn btn-secondary btn-sm hidden" type="button" data-ai-act="contract-diff" data-ai-gate="contract_diff" data-ai-code="${esc(c.code)}">AI tóm tắt thay đổi</button></div>
       <div id="ctAiDiff" class="ai-out" aria-live="polite"></div>
-      <div id="ctDiff"></div>` : '<p class="muted-sub">Cần ít nhất hai version còn nội dung để so sánh.</p>';
+      <div id="ctDiff"></div>` : '<p class="muted-sub">Cần ít nhất hai phiên bản còn nội dung để so sánh.</p>';
   const upload = open && spCan('editor') ? `<div class="ct-upload">
-      <h4 class="sp-h">Upload version mới (v${c.currentVersion + 1})</h4>
-      <p class="panel-sub">Phải dựa trên bản mới nhất (v${c.currentVersion || 0}). Nếu ai đó đã upload bản mới hơn, hệ thống sẽ từ chối và yêu cầu tải bản mới về sửa tiếp.</p>
+      <h4 class="sp-h">Tải lên phiên bản mới (v${c.currentVersion + 1})</h4>
+      <p class="panel-sub">Phải dựa trên bản mới nhất (v${c.currentVersion || 0}). Nếu ai đó đã tải lên bản mới hơn, hệ thống sẽ từ chối và yêu cầu tải bản mới về sửa tiếp.</p>
       <div class="src-grid">
-        <div class="sp-span2">${uiDropzone('ctFile', 'Chọn file .docx', 'Bắt buộc · bản Word của version mới', '.docx')}</div>
+        <div class="sp-span2">${uiDropzone('ctFile', 'Chọn file .docx', 'Bắt buộc · bản Word của phiên bản mới', '.docx')}</div>
         <label class="field"><span>Bên chỉnh sửa *</span><select id="ctParty">${Object.entries(CT_PARTY).map(([k, t]) => spOpt(k, t, 'legal')).join('')}</select></label>
         <label class="field"><span>Ghi chú</span><input type="text" id="ctNote" maxlength="1000" placeholder="Vd: Đối tác đề nghị giảm giá còn 95 triệu"></label>
       </div>
-      <button class="btn btn-primary btn-sm" type="button" id="ctUpload" data-base="${esc(c.currentVersion)}">Upload v${c.currentVersion + 1}</button></div>` : '';
-  const finalize = open && spCan('approver') && c.currentVersion ? `<div class="sp-inline"><label class="field"><span>Version chốt</span><select id="ctFinalV">${c.versions.map(v => spOpt(v.versionNo, `v${v.versionNo} · ${v.partyLabel}`, c.currentVersion)).join('')}</select></label>
+      <button class="btn btn-primary btn-sm" type="button" id="ctUpload" data-base="${esc(c.currentVersion)}">Tải lên v${c.currentVersion + 1}</button></div>` : '';
+  const finalize = open && spCan('approver') && c.currentVersion ? `<div class="sp-inline"><label class="field"><span>Phiên bản chốt</span><select id="ctFinalV">${c.versions.map(v => spOpt(v.versionNo, `v${v.versionNo} · ${v.partyLabel}`, c.currentVersion)).join('')}</select></label>
       <button class="btn btn-primary btn-sm" type="button" id="ctFinalize">Chốt Final</button></div>` : '';
-  const signForm = c.status === 'final' && spCan('approver') ? uiDropzone('ctSigned', 'Chọn bản ký (scan PDF)', 'Tải lên ngay khi chọn file', '.pdf') : '';
-  const purge = c.purgeDueAt ? `<div class="insight-box">${esc(ctPurgeText(c))}. Chỉ giữ bản Final${c.signedFile ? ' và bản ký' : ''}; thông tin version và nhật ký vẫn giữ.
+  const signForm = c.status === 'final' && spCan('approver') ? uiDropzone('ctSigned', 'Chọn bản ký (bản quét PDF)', 'Tải lên ngay khi chọn file', '.pdf') : '';
+  const purge = c.purgeDueAt ? `<div class="insight-box">${esc(ctPurgeText(c))}. Chỉ giữ bản Final${c.signedFile ? ' và bản ký' : ''}; thông tin phiên bản và nhật ký vẫn giữ.
       ${spCan('admin') && !c.purgeDoneAt ? (c.purgeCancelledAt ? '<button class="btn btn-ghost btn-sm" type="button" id="ctPurgeResume">Bật lại lịch xoá</button>'
         : '<button class="btn btn-ghost btn-sm" type="button" id="ctPurgeCancel">Huỷ lịch xoá</button>') : ''}</div>` : '';
   const body = `
@@ -199,7 +215,7 @@ async function ctOpenDetail(code, focus) {
     <dl class="sp-dl">
       ${dl('Gắn với', `${c.linkKind === 'opex' ? 'Opex' : 'Capex'} ${linkBtn}<span class="muted-sub">${esc(c.linkTitle || '')}</span>`)}
       ${dl('Nhà cung cấp', esc(c.vendorName || '—'))}
-      ${dl('Version hiện tại', c.currentVersion ? `v${esc(c.currentVersion)}` : '—')}
+      ${dl('Phiên bản hiện tại', c.currentVersion ? `v${esc(c.currentVersion)}` : '—')}
       ${dl('Chốt Final', c.finalVersion ? `v${esc(c.finalVersion)} · ${esc(c.finalizedBy)} · ${esc(spTime(c.finalizedAt))}` : '—')}
       ${dl('Bản ký', c.signedFile ? `<a href="/api/spend/files/${encodeURIComponent(c.signedFile.id)}" download>${esc(c.signedFile.name)}</a><span class="muted-sub">${esc(c.signedBy)} · ${esc(spTime(c.signedAt))}</span>` : '—')}
       ${dl('Tạo', `${esc(c.createdBy)} · ${esc(spTime(c.createdAt))}`)}
@@ -209,9 +225,10 @@ async function ctOpenDetail(code, focus) {
     <h4 class="sp-h">Thanh toán</h4>
     <div id="ctPayments">${uiLoading('Đang tải…')}</div>
     ${upload}
-    <h4 class="sp-h">Lịch sử version</h4>
-    ${timeline ? `<ol class="ct-timeline">${timeline}</ol>` : '<p class="muted-sub">Chưa có version nào.</p>'}
-    <h4 class="sp-h">So sánh version</h4>
+    <h4 class="sp-h">Lịch sử phiên bản</h4>
+    <p class="panel-sub">Mỗi lần tải lên tạo một phiên bản mới, không sửa được.</p>
+    ${timeline ? `<ol class="ct-timeline">${timeline}</ol>` : '<p class="muted-sub">Chưa có phiên bản nào.</p>'}
+    <h4 class="sp-h">So sánh phiên bản</h4>
     <div class="ct-legend">${Object.entries(CT_PARTY).map(([k, t]) => `<span class="ct-party-${esc(k)}"><i class="ct-swatch"></i>${esc(t)}</span>`).join('')}</div>
     ${compare}
     ${finalize || signForm ? `<h4 class="sp-h">Chốt &amp; ký</h4>${finalize}${signForm}` : ''}`;
@@ -239,7 +256,7 @@ async function ctOpenDetail(code, focus) {
     const fd = new FormData();
     fd.append('file', file); fd.append('editorParty', $('#ctParty').value);
     fd.append('baseVersion', $('#ctUpload').dataset.base); fd.append('note', $('#ctNote').value);
-    try { await apiRequest(`/spend/contracts/${encodeURIComponent(c.code)}/versions`, { method: 'POST', body: fd }); await reopen(); spMsg('Đã upload version mới.', true); }
+    try { await apiRequest(`/spend/contracts/${encodeURIComponent(c.code)}/versions`, { method: 'POST', body: fd }); await reopen(); spMsg('Đã tải lên phiên bản mới.', true); }
     catch (err) { spMsg(err.message); }
   });
   if (typeof aiGate === 'function') aiGate(host);
@@ -250,14 +267,14 @@ async function ctOpenDetail(code, focus) {
     } catch (err) { spMsg(err.message); }
   });
   spOnce('#ctFinalize', async () => {
-    if (!await uiConfirm('Chốt Final? Sau khi chốt không nhận version mới; file các version khác sẽ bị xoá sau thời gian chờ.')) return;
+    if (!await uiConfirm('Chốt Final? Sau khi chốt không nhận phiên bản mới; file các phiên bản khác sẽ bị xoá sau thời gian chờ.')) return;
     try { await post('finalize', { versionNo: Number($('#ctFinalV').value) }); await reopen(); } catch (err) { spMsg(err.message); }
   });
   spOnce('#ctNegotiate', async () => { try { await post('negotiate'); await reopen(); } catch (err) { spMsg(err.message); } });
   spOnce('#ctPurgeCancel', async () => { try { await post('purge/cancel'); await reopen(); } catch (err) { spMsg(err.message); } });
   spOnce('#ctPurgeResume', async () => { try { await post('purge/resume'); await reopen(); } catch (err) { spMsg(err.message); } });
   spOnce('#ctDelete', async () => {
-    if (!await uiConfirm(`Xoá vĩnh viễn ${c.code} và toàn bộ file version? Thao tác được ghi nhật ký.`)) return;
+    if (!await uiConfirm(`Xoá vĩnh viễn ${c.code} và toàn bộ file phiên bản? Thao tác được ghi nhật ký.`)) return;
     try {
       await apiRequest(`/spend/contracts/${encodeURIComponent(c.code)}`, { method: 'DELETE' });
       if ($('#spDialog').open) $('#spDialog').close();
@@ -292,5 +309,5 @@ function ctDiffHtml(d) {
   }).join('');
   const counts = Object.entries(d.changesByParty).filter(([, n]) => n).map(([k, n]) => `${esc(CT_PARTY[k])}: ${esc(n)}`).join(' · ');
   return `<p class="panel-sub">v${esc(d.from)} → v${esc(d.to)} · ${counts || 'không có thay đổi'}. Gạch ngang: bị xoá; gạch chân: thêm mới; màu theo bên đã sửa.</p>
-    <div class="ct-diff">${parts || '<p class="muted-sub">Hai version giống nhau.</p>'}</div>`;
+    <div class="ct-diff">${parts || '<p class="muted-sub">Hai phiên bản giống nhau.</p>'}</div>`;
 }

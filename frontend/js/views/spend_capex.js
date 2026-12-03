@@ -59,10 +59,9 @@ function cpxRender() {
         <label class="field sp-search"><span>Tìm</span><input type="text" data-cpx-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên dự án"></label>
       </div>
       ${cpxState.error ? `${uiError(cpxState.error)}` : ''}
-      <div class="table-scroll"><table class="data-table sp-table">
-        <thead><tr><th>Mã</th><th>Dự án</th><th>Go-live</th><th class="num">Hạng mục</th><th class="num">Giá trị sau VAT</th><th class="num">Opex gia hạn</th><th>Trạng thái</th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="7" class="empty-note">${spCan('editor') ? 'Chưa có dự án — bấm “Thêm dự án”.' : 'Chưa có dự án.'}</td></tr>`}</tbody>
-      </table></div>
+      ${spTableOrEmpty('<tr><th>Mã</th><th>Dự án</th><th>Go-live</th><th class="num">Hạng mục</th><th class="num">Giá trị sau VAT</th><th class="num">Opex gia hạn</th><th>Trạng thái</th></tr>', rows,
+        spCan('editor') ? 'Chưa có dự án nào khớp bộ lọc. Thêm từng dự án hoặc nhập từ file Excel.' : 'Chưa có dự án nào khớp bộ lọc.',
+        spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-cpx-new><i data-lucide="plus"></i>Thêm dự án</button>' : '')}
     </section>`;
   refreshIcons();
 }

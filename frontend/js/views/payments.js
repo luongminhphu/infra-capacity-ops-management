@@ -16,6 +16,14 @@ function payBuckets(items) {
     .filter(g => g.items.length);
 }
 
+/* One-sentence conclusion above the KPIs (MASTER §1). */
+function payVerdict(open, overdue, missing, d) {
+  const label = 'Kết luận thanh toán';
+  if (overdue) return uiVerdict('crit', `${open} đợt chưa thanh toán`, `${overdue} đợt quá hạn, tổng chưa thanh toán ${uiMoney(d.openTotal, 'VND')}.`, missing ? [`${missing} đợt thiếu hồ sơ bắt buộc.`] : [], label);
+  if (missing) return uiVerdict('warn', `${open} đợt chưa thanh toán`, `${missing} đợt thiếu hồ sơ bắt buộc, chưa nộp được.`, [], label);
+  return uiVerdict('ok', `${open} đợt chưa thanh toán`, open ? 'Không có đợt nào quá hạn hay thiếu hồ sơ.' : 'Không có đợt nào đang chờ thanh toán.', [], label);
+}
+
 async function renderPaymentsPage(keepPane) {
   const mount = $('#spendMount');
   let d;
@@ -31,23 +39,25 @@ async function renderPaymentsPage(keepPane) {
       <span class="sp-li-m">${esc(p.contractCode)} · ${esc(p.vendor || 'chưa có NCC')}${p.dueDate ? ` · hạn ${esc(spDateSafe(p.dueDate))}` : ''} · hồ sơ ${esc(p.docsDone)}/${esc(p.docsTotal)}</span>
       <span class="sr-only">${esc(p.statusLabel)}; ${esc(p.dueLabel || '')}</span></li>`;
   const groups = payBuckets(d.items).map(g => `<li class="hm-group" role="presentation"><span>${esc(g.label)}</span><span class="num">${uiMoney(g.sum, 'VND', 3)}</span></li>${g.items.map(row).join('')}`).join('');
+  const open = d.items.filter(p => p.status !== 'paid').length;
   const overdue = d.items.filter(p => p.status !== 'paid' && p.tone === 'crit').length;
   const missing = d.items.filter(p => p.status === 'pending' && p.requiredMissing.length).length;
   const keepHtml = keepPane && $('#ctDetail') ? $('#ctDetail').innerHTML : null;
   mount.innerHTML = `
+    ${payVerdict(open, overdue, missing, d)}
     <div class="kpi-strip-wrap">${uiKpiStrip([
-      { label: 'Chưa thanh toán', valueHtml: payListState.status === 'paid' ? '—' : uiMoney(d.openTotal, 'VND', 3), sub: payListState.status === 'paid' ? 'Chọn “Chưa thanh toán” để xem' : `${d.items.filter(p => p.status !== 'paid').length} đợt theo bộ lọc` },
-      { label: 'Quá hạn', valueHtml: `<span class="${overdue ? 'tone-crit' : ''}">${overdue}</span>`, sub: 'Đã qua hạn thanh toán, chưa ghi nhận' },
-      { label: 'Thiếu hồ sơ bắt buộc', valueHtml: `<span class="${missing ? 'tone-warn' : ''}">${missing}</span>`, sub: 'Chưa nộp được hồ sơ' },
+      { label: 'Chưa thanh toán', valueHtml: payListState.status === 'paid' ? '—' : uiMoney(d.openTotal, 'VND', 3), sub: payListState.status === 'paid' ? 'Chọn “Chưa thanh toán” để xem' : `${open} đợt theo bộ lọc` },
+      { label: 'Quá hạn', value: String(overdue), unit: 'đợt', sub: 'Đã qua hạn thanh toán, chưa ghi nhận', status: uiLevelStatus({ crit: overdue }) },
+      { label: 'Thiếu hồ sơ bắt buộc', value: String(missing), unit: 'đợt', sub: 'Chưa nộp được hồ sơ', status: uiLevelStatus({ warn: missing }) },
     ])}</div>
     <h2 class="sr-only">Danh sách đợt thanh toán</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách đợt thanh toán">
       <div class="hm-list">
         <div class="hm-toolbar"><div class="hm-views" role="group" aria-label="Chế độ xem">${PAY_VIEWS.map(([k, t]) => `<button class="hm-view" type="button" data-paylist="${k}" aria-pressed="${payListState.status === k}">${esc(t)}</button>`).join('')}</div></div>
-        ${groups ? `<ul class="hm-rows" id="payList" role="listbox" tabindex="0" aria-label="Đợt thanh toán, nhóm theo hạn">${groups}</ul>` : uiEmpty('Không có đợt thanh toán nào. Thêm đợt trong chi tiết hợp đồng.')}
+        ${groups ? `<ul class="hm-rows" id="payList" role="listbox" tabindex="0" aria-label="Đợt thanh toán, nhóm theo hạn">${groups}</ul>` : uiEmpty('Không có đợt thanh toán nào. Đợt được thêm trong', navLink('spend-contracts', 'inline-link', 'chi tiết hợp đồng') + '.')}
         <div class="hm-hint"><span>${d.items.length} đợt · sớm nhất trước</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>
       </div>
-      <div class="hm-detail sp-detail" id="ctDetail" aria-live="polite" aria-labelledby="spPaneTitle">${keepHtml !== null ? keepHtml : d.items.length ? uiNote('Đang mở…') : uiEmpty('Chọn một đợt ở danh sách bên trái.')}</div>
+      <div class="hm-detail sp-detail" id="ctDetail" aria-live="polite" aria-labelledby="spPaneTitle">${keepHtml !== null ? keepHtml : d.items.length ? uiNote('Đang mở…') : uiEmpty('Chưa có đợt nào để chọn.', navLink('spend-contracts', 'btn btn-secondary btn-sm', 'Mở Hợp đồng để thêm đợt'))}</div>
     </section>`;
   refreshIcons();
   payBindList();

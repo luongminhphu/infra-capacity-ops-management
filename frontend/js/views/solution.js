@@ -8,7 +8,7 @@
 const solState = { list: null, open: null, dirty: false };
 const solCanEdit = () => !!currentUser && (uiIsAdmin() || spendRoleOk('editor'));   // = require_spend("editor") on the API
 const solAmount = (v, cur) => uiNumber(v, cur === 'USD' ? 2 : 0, cur === 'USD' ? 2 : 0);   // table cells: the currency is in the header
-const solDate = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
+const solDate = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : 'Không ghi');
 const solStatus = (text, tone) => uiSetStatus('#solMsg', text, tone || 'ok');
 const SOL_QUOTES = '#/solution/quotes', SOL_CASES = '#/solution/cases';
 
@@ -50,6 +50,26 @@ function solBar(id, buttons, msgId) {
       <span class="sol-dirty">Có thay đổi chưa lưu</span><p class="criteria-status" id="${msgId}" role="status"></p>
       <span class="src-spacer"></span>${buttons}</div>`;
 }
+/* Search box (+ optional vendor chips) over a list table: filters the rows in place by their text, no re-render. */
+function solSearchHtml(id, placeholder, vendors) {
+  return `<div class="sp-search-row"><label class="sr-only" for="${id}">Tìm</label><input id="${id}" type="search" placeholder="${esc(placeholder)}" data-sol-q>
+    ${vendors && vendors.length > 1 ? `<div class="hm-views" role="group" aria-label="Lọc theo hãng">${vendors.map(v => `<button class="hm-view" type="button" data-sol-vendor="${esc(v)}" aria-pressed="false">${esc(v)}</button>`).join('')}</div>` : ''}</div>`;
+}
+function solBindSearch(mount) {
+  const q = mount.querySelector('[data-sol-q]');
+  if (!q) return;
+  let vendor = '';
+  const apply = () => {
+    const t = q.value.trim().toLowerCase();
+    mount.querySelectorAll('table.sol-list tbody tr').forEach(tr => { tr.hidden = !!((t && !tr.textContent.toLowerCase().includes(t)) || (vendor && tr.dataset.vendor !== vendor)); });
+  };
+  q.addEventListener('input', apply);
+  mount.querySelectorAll('[data-sol-vendor]').forEach(b => b.addEventListener('click', () => {
+    vendor = vendor === b.dataset.solVendor ? '' : b.dataset.solVendor;
+    mount.querySelectorAll('[data-sol-vendor]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.solVendor === vendor)));
+    apply();
+  }));
+}
 function solListRows(mount, attr, base) {
   mount.querySelectorAll(`[${attr}]`).forEach(tr => {
     const open = () => { location.hash = `${base}?id=${tr.getAttribute(attr)}`; };
@@ -73,21 +93,24 @@ async function renderSolQuotesView() {
     try { solState.list = (await apiRequest('/solution/quotes')).items; } catch (err) { mount.innerHTML = uiNote(err.message, 'crit'); return; }
   }
   const items = solState.list;
-  const rows = items.map(q => `<tr data-sol-open="${q.id}" tabindex="0" role="link" aria-label="Mở báo giá ${esc(q.title)}">
+  const vendors = [...new Set(items.map(q => q.vendor).filter(Boolean))];
+  const rows = items.map(q => `<tr data-sol-open="${q.id}" data-vendor="${esc(q.vendor || '')}" tabindex="0" role="link" aria-label="Mở báo giá ${esc(q.title)}">
       <td><b>${esc(q.title)}</b><div class="muted-sub">${esc([q.distributor, q.createdBy].filter(Boolean).join(' · '))}</div></td>
       <td>${esc(q.vendor || '—')}</td><td>${esc(q.quoteNo || '—')}</td><td>${esc(solDate(q.validUntil))}</td>
       <td class="num">${uiNumber(q.configs)}</td><td class="num">${esc(uiMoney(q.total, q.currency))}</td><td>${uiTag(q.stateLabel)}</td></tr>`).join('');
   mount.innerHTML = `
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Báo giá hãng</div>
-        <p class="panel-sub">Lưu quote của hãng ở dạng chuẩn: cấu hình, thông số, giá list / % giảm / net và loại chi phí từng dòng — đầu vào cho phương án và TCO.</p></div></div>
-      ${solCanEdit() ? `<div class="sol-upload">${uiDropzone('solFile', 'Chọn file quote .xlsx / .pdf', 'Dell Solutions Configurator, Cisco CCW, HPE (One Config / IRIS) hoặc bảng kê thường; PDF cần có kẻ bảng (không phải bản scan).', '.xlsx,.pdf')}</div>` : ''}
+        <p class="panel-sub">Lưu báo giá của hãng ở dạng chuẩn: cấu hình, thông số, giá list / % giảm / net và loại chi phí từng dòng — đầu vào cho phương án và TCO.</p></div></div>
+      ${solCanEdit() ? `<div class="sol-upload">${uiDropzone('solFile', 'Chọn file báo giá .xlsx / .pdf', 'Dell Solutions Configurator, Cisco CCW, HPE (One Config / IRIS) hoặc bảng kê thường; PDF cần có kẻ bảng (không phải bản quét).', '.xlsx,.pdf')}</div>` : ''}
       <p class="criteria-status" id="solMsg" role="status"></p>
+      ${items.length > 1 ? solSearchHtml('solQ', 'Tên, hãng hoặc số báo giá', vendors) : ''}
       ${items.length ? `<div class="table-scroll"><table class="data-table sol-list"><thead><tr><th>Báo giá</th><th>Hãng</th><th>Số báo giá</th><th>Hiệu lực đến</th>
         <th class="num">Cấu hình</th><th class="num">Tổng (chưa VAT)</th><th>Trạng thái</th></tr></thead><tbody>${rows}</tbody></table></div>`
-        : uiEmpty('Chưa có báo giá hãng nào.')}
+        : uiEmpty(solCanEdit() ? 'Chưa có báo giá hãng nào. Chọn file báo giá ở trên để tải lên báo giá đầu tiên.' : 'Chưa có báo giá hãng nào.')}
     </section>`;
   refreshIcons();
+  solBindSearch(mount);
   const file = $('#solFile');
   if (file) file.onchange = () => solUpload(file.files[0]);
   solListRows(mount, 'data-sol-open', SOL_QUOTES);
@@ -258,6 +281,10 @@ async function renderSolCasesView() {
     try { scState.list = (await apiRequest('/solution/cases')).items; } catch (err) { mount.innerHTML = uiNote(err.message, 'crit'); return; }
   }
   const items = scState.list;
+  let quoteCount = 0;
+  if (!items.length) {   // the quote count is only a hint in the empty state
+    try { quoteCount = (solState.list || (await apiRequest('/solution/quotes')).items).length; } catch (err) { /* hint only */ }
+  }
   mount.innerHTML = `
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Phương án giải pháp</div>
@@ -267,13 +294,16 @@ async function renderSolCasesView() {
         <label class="field"><span>Khách hàng / dự án</span><input name="customer" maxlength="200"></label>
         <div class="sc-new-act"><button class="btn btn-primary btn-sm" type="submit"><i data-lucide="plus"></i>Tạo hồ sơ</button></div></form>` : ''}
       <p class="criteria-status" id="scMsg" role="status"></p>
+      ${items.length > 1 ? solSearchHtml('scQ', 'Tên hồ sơ hoặc khách hàng') : ''}
       ${items.length ? `<div class="table-scroll"><table class="data-table sol-list"><thead><tr><th>Hồ sơ</th><th>Khách hàng / dự án</th>
         <th class="num">Số VM</th><th class="num">Phương án</th><th>Cập nhật</th></tr></thead><tbody>
         ${items.map(c => `<tr data-sc-open="${c.id}" tabindex="0" role="link" aria-label="Mở hồ sơ ${esc(c.name)}"><td><b>${esc(c.name)}</b><div class="muted-sub">${esc(c.createdBy || '')}</div></td>
           <td>${esc(c.customer || '—')}</td><td class="num">${uiNumber(c.vmCount)}</td><td class="num">${uiNumber(c.options)}</td>
-          <td>${esc(uiDateTime(c.updatedAt))}</td></tr>`).join('')}</tbody></table></div>` : uiEmpty('Chưa có hồ sơ giải pháp nào.')}
+          <td>${esc(uiDateTime(c.updatedAt))}</td></tr>`).join('')}</tbody></table></div>` : uiEmpty(`Chưa có hồ sơ giải pháp nào. Nhập tên hồ sơ rồi bấm “Tạo hồ sơ”. ${quoteCount ? `Đang có ${uiNumber(quoteCount)} báo giá hãng để gắn vào phương án.` : 'Cần ít nhất một báo giá hãng để gắn vào phương án.'}`,
+        quoteCount ? '' : `<a class="inline-link" href="${SOL_QUOTES}">Tải báo giá hãng</a>`)}
     </section>`;
   refreshIcons();
+  solBindSearch(mount);
   const form = $('#scNew');
   if (form) form.onsubmit = async (e) => {
     e.preventDefault();
