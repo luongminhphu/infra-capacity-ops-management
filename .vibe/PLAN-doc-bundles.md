@@ -61,6 +61,9 @@ OCR tại chỗ; tìm kiếm nội dung chữ trong file scan (không có lớp 
 - [ ] `python -m pytest tests -q -m "not slow"` pass; tsc 0 lỗi; ui_audit trang mới 1440 + 390 sáng / tối sạch.
 - [ ] Hướng dẫn chi tiết có mục mới; CLAUDE.md bản đồ code có dòng mới.
 
+# Sau Gate 1
+Xem `.vibe/CHALLENGES-doc-bundles.md` (C-1…C-10): một bảng tài liệu chung với P-03, FK thật cho liên kết, checklist nhận bản sao + người xác nhận, pdfium trong tiến trình con, ảnh thu nhỏ render một lần, AI `doc_split` mặc định tắt, lô ≤ 30 trang / 15 MB chồng 1 trang, trần 20 MB / 100 trang.
+
 # Task (sau Gate 1)
 DB-01 model + migration + mã HSCT + loại tài liệu + kiểm phủ (thuần) + test · DB-02 PDF: đếm / render / tách (pypdfium2) + giới hạn + test ·
 DB-03 AI doc_split (ai_platform, lô, ghép) + test với transport giả · DB-04 router + quyền + liên kết + checklist thanh toán + test ·
