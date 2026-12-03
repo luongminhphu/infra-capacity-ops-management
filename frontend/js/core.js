@@ -72,6 +72,12 @@ function combineStatus(...statuses) {
   return { text:'NA', cls:'na' };
 }
 
+/** CPU + RAM % against the fixed 80 / 100 policy thresholds; null → NaN ("NA"). */
+function cpuRamStatus(cpu, ram) {
+  const x = (v) => (v === null || v === undefined ? NaN : v);
+  return combineStatus(getStatusForPct(x(cpu), 80, 100), getStatusForPct(x(ram), 80, 100));
+}
+
 /** Apply what-if deltas (host adds/removes, vm adds/resizes) to base hosts/vms for a target cluster. */
 function getEffectiveData(overrides) {
   overrides = overrides || {};

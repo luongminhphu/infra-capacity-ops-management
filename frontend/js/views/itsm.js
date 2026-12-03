@@ -112,7 +112,6 @@ function itsmListHtml(d) {
         <div class="kpi-cell"><div class="kpi-l">Đã vào thống kê</div><div class="kpi-v">${uiNumber(s.counted)}</div></div>
         <div class="kpi-cell"><div class="kpi-l">Chờ duyệt</div><div class="kpi-v">${uiNumber(s.pending)}</div></div>
         <div class="kpi-cell"><div class="kpi-l">Bảng đọc tự động</div><div class="kpi-v">${s.autoTablePct === null ? '—' : `${uiNumber(s.autoTablePct, 1)}%`}</div></div></div>
-      <p class="panel-sub">${uiNumber(s.counted)} / ${uiNumber(s.total)} yêu cầu mọi thời gian đã vào thống kê; bảng 12 tháng phía trên chỉ lấy các yêu cầu trong 12 tháng gần nhất nên số nhỏ hơn.</p>
       <div class="form-grid-aligned">
         <label class="field"><span>Trạng thái</span><select data-itsm-filter="status">${[['review', 'Chờ duyệt'], ['parsed', 'Đọc tự động'],
           ['reviewed', 'Đã duyệt'], ['failed', 'Bỏ qua'], ['all', 'Tất cả']].map(([v, t]) => opt(v, t, itsmState.status)).join('')}</select></label>
@@ -385,7 +384,7 @@ function itsmAnnualHtml(d) {
       <td class="num">${uiNumber(x.used90Vcpu, 1)} / ${uiNumber(x.used90RamGB, 1)}<span class="muted-sub">${uiNumber(x.vms90)} VM</span></td>
       <td class="num">${uiNumber(x.used180Vcpu, 1)} / ${uiNumber(x.used180RamGB, 1)}<span class="muted-sub">${uiNumber(x.vms180)} VM</span></td>
       <td class="num">${itsmRatio(x.ratioVcpu)} · ${itsmRatio(x.ratioRamGB)}</td></tr>`;
-  return itsmAnnualVerdict(d) + `<section class="panel"><p class="panel-sub">${uiNumber(t.requests)} yêu cầu năm ${esc(d.year)} = cấp phát mới + nâng cấp (xoá VM không tính); vCPU / RAM / disk xin gồm phần thay đổi To-be − As-is của nâng cấp, nên lớn hơn số “Cấp phát mới” ở tab Yêu cầu ServiceDesk, nơi tính theo 12 tháng gần nhất và cả 3 loại.</p><div class="kpi-strip">
+  return itsmAnnualVerdict(d) + `<section class="panel"><p class="panel-sub">Cấp phát mới + nâng cấp (phần To-be − As-is); xoá VM không tính.</p><div class="kpi-strip">
       <div class="kpi-cell"><div class="kpi-l">Yêu cầu năm ${esc(d.year)}</div><div class="kpi-v">${uiNumber(t.requests)}</div></div>
       <div class="kpi-cell"><div class="kpi-l">VM mới</div><div class="kpi-v">${uiNumber(t.vms)}</div></div>
       <div class="kpi-cell"><div class="kpi-l">vCPU xin (mới + nâng cấp)</div><div class="kpi-v">${uiNumber(t.vcpu)}</div></div>
@@ -402,10 +401,18 @@ function itsmAnnualHtml(d) {
         ${f.departments.length ? frow(f.overall, 'Toàn bộ') : ''}</tbody></table></div></section>`;
 }
 
+function itsmPlanVerdict(d) {
+  const fc = d.forecast, t = fc.totals, n = fc.node;
+  const top = fc.clusters.filter(c => c.nodes > 0).sort((a, b) => b.nodes - a.nodes)[0];
+  return uiVerdict(t.nodes ? 'warn' : 'ok', `Kế hoạch năm ${d.planYear}`,
+    t.nodes ? `Năm ${d.planYear} cần thêm ${uiNumber(t.nodes)} host ${n.name}${top ? `, nhiều nhất cho ${top.name} (CPU ${itsmPct(top.cpuPct)}, RAM ${itsmPct(top.ramPct)} ngưỡng)` : ''}; ${t.amount === null ? 'chưa có đơn giá host nên chưa tính ngân sách' : `ngân sách ${uiMoney(t.amount)} (chưa VAT)`}.`
+      : `Năm ${d.planYear} không cần thêm host với các giả định hiện tại.`, [], 'Kết luận kế hoạch năm sau');
+}
+
 function itsmPlanHtml(d) {
   const fc = d.forecast, t = fc.totals, n = fc.node, p = d.inputs.params, admin = uiIsAdmin();
   const clusterOpts = (name, vc) => fc.clusters.map(c => `<option value="${esc(c.cluster)}" data-vc="${esc(c.vcenterKey)}"${name && c.cluster === name && (c.vcenterKey === (vc || '') || !vc && fc.clusters.filter(x => x.cluster === name).length === 1) ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
-  const pctCell = (c, b) => { const x = (v) => (v === null || v === undefined ? NaN : v), st = combineStatus(getStatusForPct(x(c), 80, 100), getStatusForPct(x(b), 80, 100));
+  const pctCell = (c, b) => { const st = cpuRamStatus(c, b);
     return `${itsmPct(c)} / ${itsmPct(b)}${st.cls === 'na' ? '' : `<span class="muted-sub">${uiPill(st.cls, st.text)}</span>`}`; };
   const unmatched = '<span class="muted-sub">chưa khớp cluster — chọn lại</span>';
   const rows = fc.clusters.map(c => `<tr><td><b>${esc(c.name)}</b><span class="muted-sub">${uiNumber(c.hosts)} host</span></td>
@@ -440,11 +447,7 @@ function itsmPlanHtml(d) {
   const lic = fc.license;
   const licPart = (name, cores, amount) => `${name} ${uiNumber(cores)} core${amount === null ? ' (chưa nhập đơn giá)' : ` = ${uiMoney(amount)}`}`;
   const licenseLine = `License cho host mới: ${[licPart('VMware', lic.vmwareCores, lic.vmwareAmount), ...(lic.windowsCores === null ? [] : [licPart('Windows Datacenter', lic.windowsCores, lic.windowsAmount)])].join(' · ')}${lic.amount === null ? '' : ` · tổng ${uiMoney(lic.amount)} (chưa VAT)`}. Chưa trừ quyền sử dụng đang dư.`;
-  const top = fc.clusters.filter(c => c.nodes > 0).sort((a, b) => b.nodes - a.nodes)[0];
-  const verdict = uiVerdict(t.nodes ? 'warn' : 'ok', `Kế hoạch năm ${d.planYear}`,
-    t.nodes ? `Năm ${d.planYear} cần thêm ${uiNumber(t.nodes)} host ${n.name}${top ? `, nhiều nhất cho ${top.name} (CPU ${itsmPct(top.cpuPct)}, RAM ${itsmPct(top.ramPct)} ngưỡng)` : ''}; ${t.amount === null ? 'chưa có đơn giá host nên chưa tính ngân sách' : `ngân sách ${uiMoney(t.amount)} (chưa VAT)`}.`
-      : `Năm ${d.planYear} không cần thêm host với các giả định hiện tại.`, [], 'Kết luận kế hoạch năm sau');
-  return verdict + `<section class="panel"><p class="panel-sub">Phương pháp: tăng tự nhiên 12 tháng + nhu cầu đã biết − thu hồi, rồi chia cho host chuẩn với N+1. Số host này có thể khác Dự phóng tăng trưởng, vốn chỉ ngoại suy xu hướng sử dụng từng cluster: <a href="#/planning" data-nav-link="planning">mở Quy hoạch → Dự phóng tăng trưởng</a>.</p><div class="kpi-strip">
+  return itsmPlanVerdict(d) + `<section class="panel"><p class="panel-sub">Phương pháp: tăng tự nhiên 12 tháng + nhu cầu đã biết − thu hồi, rồi chia cho host chuẩn với N+1. Số host này có thể khác Dự phóng tăng trưởng, vốn chỉ ngoại suy xu hướng sử dụng từng cluster: <a href="#/planning" data-nav-link="planning">mở Quy hoạch → Dự phóng tăng trưởng</a>.</p><div class="kpi-strip">
       <div class="kpi-cell"><div class="kpi-l">Host cần thêm</div><div class="kpi-v">${uiNumber(t.nodes)}</div><div class="kpi-s">${esc(n.name)}</div></div>
       <div class="kpi-cell"><div class="kpi-l">Ngân sách (chưa VAT)</div><div class="kpi-v">${t.amount === null ? '—' : uiMoney(t.amount)}</div><div class="kpi-s">${n.unitPrice === null ? 'chưa nhập đơn giá' : `${uiMoney(n.unitPrice)} / host`}</div></div>
       <div class="kpi-cell"><div class="kpi-l">vCPU ròng</div><div class="kpi-v">${uiNumber(t.netVcpu)}</div><div class="kpi-s">hiện tại ${uiNumber(t.usedVcpu)}</div></div>

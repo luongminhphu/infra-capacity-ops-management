@@ -135,7 +135,7 @@ function clusterN1Html(h) {
   if (!h || !h.eligible) return `<div class="cl-n1"><span>—</span>${uiTag('chưa đủ host')}</div>`;
   // no capacity left after the loss (Infinity) reads as "na" in getStatusForPct: it is the worst case
   const st = h.survives === false && !(isFinite(h.cpuPctAfter) && isFinite(h.ramPctAfter)) ? { cls: 'crit', text: 'VƯỢT NGƯỠNG' }
-    : combineStatus(getStatusForPct(h.cpuPctAfter, 80, 100), getStatusForPct(h.ramPctAfter, 80, 100));
+    : cpuRamStatus(h.cpuPctAfter, h.ramPctAfter);
   return `<div class="cl-n1"><span class="mono"><span class="nowrap">CPU ${fmtPct(h.cpuPctAfter)}</span> · <span class="nowrap">RAM ${fmtPct(h.ramPctAfter)}</span></span>${uiPill(st.cls, st.text)}</div>`;
 }
 

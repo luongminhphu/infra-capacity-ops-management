@@ -117,7 +117,7 @@ def test_db_report_demo_seed_budget_and_inbox(db, monkeypatch):  # noqa: F811
     assert {(r["name"], r["level"]) for r in rep["lifecycle"]} == {("esx70", "crit"), ("vc1", "crit"), ("esx80", "warn")}   # 8.0 ends 11/10/2027: 324 days
     assert sorted((r["name"], r["vmsa"]) for r in rep["vmsa"]) == [("esx70", "VMSA-2025-0004"), ("esx80", "VMSA-2024-0011"),
                                                                     ("esx80", "VMSA-2025-0004"), ("vc1", "VMSA-2024-0019")]
-    assert len(rep["eogsTable"]) == 4 and rep["summary"]["vmsaHosts"] == 3
+    assert len(rep["eogsTable"]) == 4 and rep["summary"]["vmsaHosts"] == 3 and rep["summary"]["vmsaDistinct"] == 3
     [s] = service.plan_suggestions(db, 2026, dt.date(2026, 1, 1), dt.date(2026, 12, 31))
     assert (s["source"], s["sourceId"], s["kind"], s["startDate"], s["sourceCode"]) == ("lifecycle", 2026, "capex", dt.date(2026, 1, 1), "2 đối tượng")
     assert "1 host ESXi, 1 vCenter" in s["detail"]
@@ -161,6 +161,7 @@ def test_report_patched_pct_and_firmware_pct(db, monkeypatch):  # noqa: F811
     s = service.report(db, dt.date(2026, 11, 28), NOW)["summary"]
     # esx-67: no VMSA row covers 6.7 → not in the patched share
     assert (s["patchedPct"], s["vmsaOverdue"], s["oldestExposedDays"]) == (50.0, 1, 27)
+    assert (s["vmsaDistinct"], s["overdueHosts"], s["overdueVmsa"]) == (1, 1, 1)
     assert kpi._firmware_pct(db) == 75.0
     # a failing value is skipped, the session stays usable
     from sqlalchemy import text

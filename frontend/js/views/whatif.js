@@ -68,10 +68,7 @@ function renderSingleBlock(label, value, unit) {
 
 function buildInsight(clusterName, before, after) {
   // CPU%/RAM% đã tính theo overcommit ratio / ngưỡng overcommit nên dùng ngưỡng cố định 80%/100%.
-  const bStatus = getStatusForPct(before.cpuPct, 80, 100);
-  const aStatusCpu = getStatusForPct(after.cpuPct, 80, 100);
-  const aStatusRam = getStatusForPct(after.ramPct, 80, 100);
-  const worstAfter = combineStatus(aStatusCpu, aStatusRam);
+  const worstAfter = cpuRamStatus(after.cpuPct, after.ramPct);
   let msg = `Cluster <strong>${esc(clusterName)}</strong>: `;
   if (worstAfter.cls === 'crit') msg += 'sau thay đổi sẽ VƯỢT NGƯỠNG năng lực — cần bổ sung tài nguyên trước khi triển khai.';
   else if (worstAfter.cls === 'bad') msg += 'sau thay đổi bước vào vùng CẢNH BÁO — nên có kế hoạch mở rộng trong ngắn hạn.';

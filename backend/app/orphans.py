@@ -40,7 +40,7 @@ CHUNK = 5000
 
 # family → [(label, model, key column[, row filter])], children before parents (FK run_id → snapshot_runs / backup_sync_runs).
 # A table shared by several families (net_iface: vCenter and Sophos rows) carries a filter so each family sees only its rows.
-TABLES: Dict[str, List[Tuple[str, Any, str]]] = {
+TABLES: Dict[str, List[Tuple[Any, ...]]] = {
     "vcenter": [
         ("VM (lịch sử)", VmSnapshot, "vcenter_key"), ("Host (lịch sử)", HostSnapshot, "vcenter_key"),
         ("Cluster (lịch sử)", ClusterAggregate, "vcenter_key"), ("Phát hiện compliance", ComplianceFindingSnapshot, "vcenter_key"),

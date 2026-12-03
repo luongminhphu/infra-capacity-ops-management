@@ -35,12 +35,6 @@ function lcObj(r) {
   return `${link}<span class="muted-sub">${esc(r.productLabel)} · ${esc(r.vcenterKey)}${r.cluster ? ' · ' + esc(r.cluster) : ''}</span>`;
 }
 
-/* KPI cell status = worst level of a block (undefined when clean). */
-function lcSt(b) {
-  const lv = ['crit', 'bad', 'warn'].find(l => b[l]);
-  return lv ? { cls: lv, text: UI_LEVELS[lv][1] } : undefined;
-}
-
 /* Verdict: worst of the three blocks; the sentence names the biggest problems (EoGS, overdue VMSA, certificates). */
 function lcVerdict(d) {
   const s = d.summary;
@@ -54,9 +48,7 @@ function lcVerdict(d) {
   if (s.certs.na) points.push(`${fmtInt(s.certs.na)} chứng chỉ chưa đọc được.`);
   const meta = 'Phiên bản · VMSA · chứng chỉ';
   if (lv === 'ok') return uiVerdict('ok', meta, 'Không có phiên bản hết hỗ trợ hay VMSA quá hạn.', points, 'Kết luận vòng đời');
-  const over = d.vmsa.filter(r => r.overdue);
-  const overHosts = new Set(over.map(r => `${r.vcenterKey}|${r.name}`)).size, overVmsa = new Set(over.map(r => r.vmsa)).size;
-  const parts = [[bad('lifecycle'), 'host / vCenter hết hoặc sắp hết hỗ trợ chung'], [overHosts, `host / vCenter thiếu bản vá quá hạn (${fmtInt(overVmsa)} VMSA)`], [bad('certs'), 'chứng chỉ hết hạn trong 60 ngày']]
+  const parts = [[bad('lifecycle'), 'host / vCenter hết hoặc sắp hết hỗ trợ chung'], [s.overdueHosts, `host / vCenter thiếu bản vá quá hạn (${fmtInt(s.overdueVmsa)} VMSA)`], [bad('certs'), 'chứng chỉ hết hạn trong 60 ngày']]
     .filter(([n]) => n).map(([n, t]) => `${fmtInt(n)} ${t}`);
   return uiVerdict(lv, meta, parts.length ? `${parts.join(', ')}.` : 'Có mục cần theo dõi: hỗ trợ sắp hết hoặc chứng chỉ sắp hết hạn trong 90 ngày.', points, 'Kết luận vòng đời');
 }
@@ -89,10 +81,10 @@ function lcRender(mount) {
       <div class="panel-toolbar">${admin ? '<button class="btn btn-ghost btn-sm" type="button" data-lc-scan><i data-lucide="refresh-cw"></i>Đọc lại chứng chỉ</button>' : ''}
         <button class="btn btn-secondary btn-sm" type="button" data-lc-dl="pdf"><i data-lucide="file-text"></i>PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-lc-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></div></div>
-      ${uiKpiStrip([{ label: 'Hết / sắp hết hỗ trợ', tip: 'ESXi / vCenter có ngày hết hỗ trợ chung (EoGS) trong 180 ngày tới hoặc đã qua; trong 1 năm là THEO DÕI. Ngày EoGS lấy từ bảng admin nhập theo dòng phiên bản.', value: uiNumber(bad('lifecycle')), sub: `${uiNumber(s.lifecycle.warn)} trong 1 năm · ${uiNumber(s.noLine)} chưa có trong bảng`, status: lcSt(s.lifecycle) },
-        { label: 'VMSA chưa vá', tip: 'Số bản tin bảo mật VMware (VMSA) mà build hiện tại của host / vCenter còn thấp hơn build đã vá. Lượt = cặp đối tượng × VMSA.', value: uiNumber(new Set(d.vmsa.map(r => r.vmsa)).size), sub: `${uiNumber(s.vmsaHosts)} đối tượng · ${uiNumber(d.vmsa.length)} lượt`, status: lcSt(s.vmsa) },
-        { label: 'Lượt thiếu vá quá hạn', tip: 'VMSA chưa vá mà số ngày kể từ ngày công bố đã vượt hạn theo CVSS: ≥ 9 trong 14 ngày, ≥ 7 trong 30 ngày, còn lại 90 ngày.', value: uiNumber(s.vmsaOverdue), status: s.vmsaOverdue ? lcSt({ crit: 1 }) : undefined, sub: s.oldestExposedDays === null ? '' : `cũ nhất ${uiNumber(s.oldestExposedDays)} ngày` },
-        { label: 'Chứng chỉ ≤ 60 ngày', value: uiNumber(bad('certs')), sub: `${uiNumber(s.certs.warn)} ≤ 90 ngày`, status: lcSt(s.certs) },
+      ${uiKpiStrip([{ label: 'Hết / sắp hết hỗ trợ', tip: 'ESXi / vCenter có ngày hết hỗ trợ chung (EoGS) trong 180 ngày tới hoặc đã qua; trong 1 năm là THEO DÕI. Ngày EoGS lấy từ bảng admin nhập theo dòng phiên bản.', value: uiNumber(bad('lifecycle')), sub: `${uiNumber(s.lifecycle.warn)} trong 1 năm · ${uiNumber(s.noLine)} chưa có trong bảng`, status: uiLevelStatus(s.lifecycle) },
+        { label: 'VMSA chưa vá', tip: 'Số bản tin bảo mật VMware (VMSA) mà build hiện tại của host / vCenter còn thấp hơn build đã vá. Lượt = cặp đối tượng × VMSA.', value: uiNumber(s.vmsaDistinct), sub: `${uiNumber(s.vmsaHosts)} đối tượng · ${uiNumber(d.vmsa.length)} lượt`, status: uiLevelStatus(s.vmsa) },
+        { label: 'Lượt thiếu vá quá hạn', tip: 'VMSA chưa vá mà số ngày kể từ ngày công bố đã vượt hạn theo CVSS: ≥ 9 trong 14 ngày, ≥ 7 trong 30 ngày, còn lại 90 ngày.', value: uiNumber(s.vmsaOverdue), status: s.vmsaOverdue ? uiLevelStatus({ crit: 1 }) : undefined, sub: s.oldestExposedDays === null ? '' : `cũ nhất ${uiNumber(s.oldestExposedDays)} ngày` },
+        { label: 'Chứng chỉ ≤ 60 ngày', value: uiNumber(bad('certs')), sub: `${uiNumber(s.certs.warn)} ≤ 90 ngày`, status: uiLevelStatus(s.certs) },
         { label: 'Chứng chỉ chưa đọc được', value: uiNumber(s.certs.na), sub: s.certsCheckedAt ? `đọc lúc ${uiDateTime(s.certsCheckedAt, 'short')}` : 'chưa đọc lần nào' }])}
       <div class="form-grid-aligned"><label class="field"><span>Tìm</span><input type="search" data-lc-q value="${esc(lcState.q)}" maxlength="120" placeholder="host, vCenter, VMSA, build"></label></div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Vòng đời ESXi / vCenter</div>

@@ -37,7 +37,7 @@ function cfgObjMobile(f) {
 
 /* Verdict: worst level of the open findings, the rule with the most findings, what to do first. */
 function cfgVerdict(d) {
-  const s = d.summary, lv = ['crit', 'bad', 'warn'].find(k => s.byLevel[k]) || 'ok';
+  const s = d.summary, lv = uiLevelStatus(s.byLevel)?.cls || 'ok';
   if (!s.hosts && !s.vms) return uiNote('Chưa đọc được cấu hình — chờ lần đồng bộ vCenter tới.');
   const meta = `${fmtInt(s.hosts)} host · ${fmtInt(s.vms)} VM đã đọc`;
   if (!s.findings) return uiVerdict('ok', meta, 'Không lệch cấu hình nào so với baseline.', [], 'Kết luận cấu hình');
@@ -68,7 +68,7 @@ function cfgRender(mount) {
       <p class="panel-sub">So cấu hình đọc từ vCenter (chỉ đọc) với baseline: SSH / ESXi Shell, lockdown, NTP, syslog, HA / DRS, build trong cluster, VMware Tools, phiên bản phần cứng VM, ISO đang gắn. Mục không đọc được không tính là lệch.</p></div>
       <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-cfg-dl="pdf"><i data-lucide="file-text"></i>PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-cfg-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></div></div>
-      ${uiKpiStrip([{ label: 'Lệch', value: uiNumber(s.findings), tip: 'Số mục cấu hình khác baseline (SSH / Shell, lockdown, NTP, syslog, HA / DRS, build, VMware Tools, phiên bản phần cứng VM, ISO). Mục không đọc được không tính là lệch.', status: (([cls, text]) => ({ cls, text }))(UI_LEVELS[['crit', 'bad', 'warn'].find(k => s.byLevel[k]) || 'ok']) },
+      ${uiKpiStrip([{ label: 'Lệch', value: uiNumber(s.findings), tip: 'Số mục cấu hình khác baseline (SSH / Shell, lockdown, NTP, syslog, HA / DRS, build, VMware Tools, phiên bản phần cứng VM, ISO). Mục không đọc được không tính là lệch.', status: uiLevelStatus(s.byLevel) || { cls: 'ok', text: UI_LEVELS.ok[1] } },
         { label: 'Cảnh báo', value: uiNumber(s.byLevel.bad + s.byLevel.crit) }, { label: 'Theo dõi', value: uiNumber(s.byLevel.warn) },
         { label: 'Ngoại lệ còn hạn', value: uiNumber(s.excepted), tip: 'Lệch đã được admin chấp nhận có thời hạn: không tính vào số lệch và mức trạng thái cho tới khi ngoại lệ hết hạn.' }, { label: 'Host · VM đã đọc', value: `${uiNumber(s.hosts)} · ${uiNumber(s.vms)}` }])}
       <div class="form-grid-aligned"><label class="field"><span>Quy tắc</span><select data-cfg-filter="rule">${opt('', 'Mọi quy tắc')}${d.rules.map(r => opt(r.rule, r.label)).join('')}</select></label>

@@ -77,17 +77,6 @@ function renderSizingResult(result, payload, scroll = true) {
   }
 }
 
-/* "Khi mất 1 host" level: same thresholds as the Mô phỏng capacity tab (core.js getStatusForPct), never a fixed level; a failed N+1 is at least CẢNH BÁO. */
-function uiN1Status(n1) {
-  let st = getStatusForPct(Math.max(n1.cpuPct, n1.ramPct), 80, 100);
-  if (!n1.ok && (st.cls === 'ok' || st.cls === 'warn' || st.cls === 'na')) st = { text: 'CẢNH BÁO', cls: 'bad' };
-  return st;
-}
-function uiN1Pill(n1) {
-  const st = uiN1Status(n1);
-  return uiPill(st.cls, st.text, n1.ok ? 'Đạt N+1' : 'Không đạt N+1');
-}
-
 /* "Hạ tầng hiện hữu có hấp thụ được không?" — one row per cluster; the chosen "Cluster đích" is highlighted and gets its own verdict. */
 /* One conclusion for the whole result: absorb check + host recommendation, level = worst of readiness and the target cluster. */
 function renderSizingVerdict(result, target, canAbsorb, hasClusters) {
