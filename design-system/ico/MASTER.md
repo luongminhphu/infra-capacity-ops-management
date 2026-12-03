@@ -153,7 +153,7 @@ Nguồn: `--domain product` “Status Page” (status green + incident red + mai
   *Tài chính* (+ *Hệ thống* ở đáy rail), nhãn 11 px dưới icon; **menu con 220 px luôn hiện** = các mục của miền đang mở, có **số việc**
   từng mục (badge Inbox); **< 1024 px** menu con thành dải cuộn ngang dưới topbar; **< 640 px** rail thành **thanh tab đáy 56 px**.
   Skip link, `nav` / `main`, chuyển trang thì focus về `h1`, `scroll-padding` chừa topbar và thanh tab đáy. Bảng route duy nhất
-  `routes.js` (`MENU`, `PAGES`, `VIEWS`, icon từng miền). Mỗi mục ≥ 2 tab (mục một tab gộp vào mục gần nhất); tính năng giống nhau ở
+  `routes.js` (`MENU`, `PAGES`, `VIEWS`, icon từng miền). Mỗi mục ≥ 2 tab (mục một tab gộp vào mục gần nhất; ngoại lệ duy nhất: “Hồ sơ chứng từ” là mục riêng của miền Tài chính, chủ sản phẩm quyết 03/12/2026 — thanh tab ẩn khi chỉ có một tab); tính năng giống nhau ở
   cùng một mục; hai tab không trùng tên (trừ “Tổng quan” — tên mục đã nói là tổng quan của gì); tên tiếng Việt, thuật ngữ ngành (Capacity, Backup, License, Opex) giữ nguyên.
   Đổi vị trí tab thì đường dẫn cũ vào `PATH_ALIASES` (`routes.js`).
   Tab trong trang là **link trong `<nav aria-label="Trang con">`** (nút có `aria-current="page"`), không phải ARIA tab: chúng đổi

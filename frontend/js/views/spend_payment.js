@@ -68,6 +68,7 @@ async function payRender(code) {
           <label class="finding-filter-item"><input type="checkbox" data-pay-newreq="${esc(p.id)}" checked><span>Bắt buộc</span></label>
           <button class="btn btn-ghost btn-sm" type="button" data-pay-adddoc="${esc(p.id)}">Thêm</button></div>` : ''}
         ${paidForm}
+        ${dbLinkedBlock('payment', p.id)}
         <div class="sim-actions">${acts}</div>
       </div></div>`;
   }).join('');
@@ -97,6 +98,7 @@ async function payRender(code) {
     ${form}
     ${spCan('editor') && !form ? '<button class="btn btn-ghost btn-sm" type="button" id="payNew"><i data-lucide="plus"></i>Thêm đợt thanh toán</button>' : ''}`;
   refreshIcons();
+  dbHydrate(mount.querySelectorAll('.pay-item.open'));
   if (typeof aiGate === 'function') aiGate(mount);
   payBind(code);
 }
@@ -151,6 +153,7 @@ function payBind(code) {
       if (payState.open.has(id)) payState.open.delete(id); else payState.open.add(id);
       b.closest('.pay-item').classList.toggle('open');
       b.setAttribute('aria-expanded', payState.open.has(id));
+      if (payState.open.has(id)) dbHydrate(b.closest('.pay-item'));
     }
   };
   mount.onkeydown = (e) => {

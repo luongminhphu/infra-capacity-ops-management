@@ -7,7 +7,7 @@ business (start / end) are Date; timestamps are naive UTC like the rest of the a
 """
 from sqlalchemy import (
     BigInteger, Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, Numeric,
-    String, Text, UniqueConstraint,
+    String, Text, UniqueConstraint, text,
 )
 
 from ..database import Base
@@ -24,6 +24,11 @@ FILE_MIMES = (
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 )
 CHANNEL_KINDS = ("email", "discord", "teams", "slack", "telegram")
+DOC_CATEGORIES = ("payment_request", "contract", "contract_annex", "invoice", "warranty_slip", "warranty_cert",
+                  "co", "cq", "handover", "acceptance", "quotation", "other")
+DOC_BUNDLE_STATUSES = ("uploaded", "analyzing", "review", "split", "failed")
+DOC_CONFIDENCE = ("high", "medium", "low", "manual")
+DOC_LINK_COLS = ("project_id", "contract_id", "payment_id", "capex_project_id")
 REMINDER_STATUSES = ("pending", "sent", "failed", "skipped", "unknown")
 
 
@@ -890,6 +895,83 @@ class BudgetPlanLine(Base):
     updated_by = Column(String(255), nullable=True)
 
 
+class DocBundle(_Audited, Base):
+    """Hồ sơ chứng từ (HSCT-<năm>-<số>): one scanned PDF split into documents (`DocItem`)."""
+    __tablename__ = "doc_bundles"
+    __table_args__ = (
+        CheckConstraint(_in("status", DOC_BUNDLE_STATUSES), name="ck_doc_bundle_status"),
+        CheckConstraint("page_count >= 1", name="ck_doc_bundle_pages"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    code = Column(String(20), nullable=False, unique=True)
+    title = Column(String(255), nullable=False)
+    file_id = Column(Integer, ForeignKey("spend_files.id", ondelete="RESTRICT"), nullable=False, index=True)  # original scan
+    page_count = Column(Integer, nullable=False)
+    status = Column(String(10), nullable=False, default="uploaded")
+    analyze_note = Column(String(500), nullable=True)
+    analyzing_at = Column(DateTime, nullable=True)      # set when status -> analyzing; > 15 minutes = failed
+    split_at = Column(DateTime, nullable=True)
+    row_version = Column(Integer, nullable=False, default=1)
+
+
+class DocItem(Base):
+    """One document. `bundle_id` NULL = uploaded on its own (page range NULL); file_id NULL until the bundle is split."""
+    __tablename__ = "doc_items"
+    __table_args__ = (
+        CheckConstraint(_in("category", DOC_CATEGORIES), name="ck_doc_item_category"),
+        CheckConstraint(_in("confidence", DOC_CONFIDENCE), name="ck_doc_item_confidence"),
+        CheckConstraint("source IN ('ai', 'manual')", name="ck_doc_item_source"),
+        CheckConstraint("(page_from IS NULL AND page_to IS NULL) OR (page_from IS NOT NULL AND page_to IS NOT NULL AND page_from >= 1 AND page_to >= page_from)",
+                        name="ck_doc_item_pages"),
+        CheckConstraint("amount IS NULL OR amount >= 0", name="ck_doc_item_amount"),
+        # only current items are unique by seq; superseded ones are split history
+        Index("uq_doc_item_seq", "bundle_id", "seq", unique=True,
+              postgresql_where=text("superseded_at IS NULL"), sqlite_where=text("superseded_at IS NULL")),
+    )
+
+    id = Column(Integer, primary_key=True)
+    bundle_id = Column(Integer, ForeignKey("doc_bundles.id", ondelete="CASCADE"), nullable=True, index=True)
+    seq = Column(Integer, nullable=False, default=1)
+    category = Column(String(20), nullable=False, default="other")
+    page_from = Column(Integer, nullable=True)
+    page_to = Column(Integer, nullable=True)
+    title = Column(String(255), nullable=True)
+    doc_number = Column(String(100), nullable=True)
+    issued_on = Column(Date, nullable=True)
+    vendor_name = Column(String(255), nullable=True)    # as read by AI / typed
+    vendor_id = Column(Integer, ForeignKey("spend_vendors.id", ondelete="SET NULL"), nullable=True, index=True)
+    amount = Column(BigInteger, nullable=True)          # VND, AI-read amounts are not reconciled
+    serials = Column(Text, nullable=True)               # JSON list
+    confidence = Column(String(6), nullable=False, default="manual")
+    source = Column(String(6), nullable=False, default="manual")
+    file_id = Column(Integer, ForeignKey("spend_files.id", ondelete="RESTRICT"), nullable=True, index=True)
+    superseded_at = Column(DateTime, nullable=True)     # set when a re-split / edit replaced this item (its file is history)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    created_by = Column(String(255), nullable=True)
+
+
+class DocLink(Base):
+    """Links a bundle to exactly one project / contract / payment / Capex project (real FKs, cascade on delete)."""
+    __tablename__ = "doc_links"
+    __table_args__ = (
+        # boolean + boolean is not valid on PostgreSQL: sum CASE expressions instead
+        CheckConstraint(" + ".join(f"(CASE WHEN {c} IS NOT NULL THEN 1 ELSE 0 END)" for c in DOC_LINK_COLS) + " = 1",
+                        name="ck_doc_link_one"),
+        *(Index(f"uq_doc_link_{c}", "bundle_id", c, unique=True,
+                postgresql_where=text(f"{c} IS NOT NULL"), sqlite_where=text(f"{c} IS NOT NULL")) for c in DOC_LINK_COLS),
+    )
+
+    id = Column(Integer, primary_key=True)
+    bundle_id = Column(Integer, ForeignKey("doc_bundles.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id = Column(Integer, ForeignKey("renovation_projects.id", ondelete="CASCADE"), nullable=True, index=True)
+    contract_id = Column(Integer, ForeignKey("contracts.id", ondelete="CASCADE"), nullable=True, index=True)
+    payment_id = Column(Integer, ForeignKey("contract_payments.id", ondelete="CASCADE"), nullable=True, index=True)
+    capex_project_id = Column(Integer, ForeignKey("capex_projects.id", ondelete="CASCADE"), nullable=True, index=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    created_by = Column(String(255), nullable=True)
+
+
 # SCH-10: JSON / CSV kept in Text columns are checked on every ORM write (type stays Text, rule 4).
 from ..shared.stored_text import csv_column as _csv, json_column as _json  # noqa: E402
 
@@ -900,3 +982,4 @@ _json(ProposalTemplate.outline_json, dict, "Cấu trúc mẫu tờ trình", null
 _json(SpendAiConfig.tasks_json, dict, "Danh sách tác vụ AI")
 _json(BudgetPlanLine.plan_assets, list, "Danh sách thiết bị của dòng kế hoạch")
 _json(RenovationProject.scale_json, list, "Quy mô dự án IT")
+_json(DocItem.serials, list, "Số serial của tài liệu")

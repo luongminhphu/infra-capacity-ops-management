@@ -25,7 +25,7 @@ function spOpenLink(link) {
   if (/^CTVP-/.test(v) && typeof rnOpen === 'function') return rnOpen(v);
   return spOpenDetail(v);
 }
-const SP_ROUTE_RE = /^#\/(spend-|budget|procure|contracts|docs)/;
+const SP_ROUTE_RE = /^#\/(spend-|budget|procure|contracts|docs|docbundles)/;
 if (!SP_ROUTE_RE.test(location.hash || '')) spPendingLink = null;
 window.addEventListener('hashchange', () => {
   const m = SP_ROUTE_RE.test(location.hash || '') ? SP_LINK_RE.exec(location.hash || '') : null;
@@ -105,6 +105,7 @@ async function spRenderSpendSub() {
   if (spState.sub === 'quotes' && typeof renderQuotesPage === 'function') { await renderQuotesPage(); return; }
   if (spState.sub === 'quote-layouts' && typeof renderQuoteLayoutsPage === 'function') { await renderQuoteLayoutsPage(); return; }
   if (spState.sub === 'renovations' && typeof renderRenovationsPage === 'function') { await renderRenovationsPage(); return; }
+  if (spState.sub === 'docs' && typeof renderDocsPage === 'function') { await renderDocsPage(); return; }
   if (spState.sub === 'payments' && typeof renderPaymentsPage === 'function') { await renderPaymentsPage(); return; }
   await spLoadList();
   spRenderPage();

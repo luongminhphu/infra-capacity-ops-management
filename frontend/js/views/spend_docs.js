@@ -1,0 +1,426 @@
+/* =========================================================
+   Chi phí & Hợp đồng IT — Hồ sơ chứng từ: tải một file scan PDF tổng, xem ảnh thu nhỏ từng trang, sửa ranh giới
+   các tài liệu (AI đề xuất, người duyệt), tách thành file con, gắn vào dự án / hợp đồng / đợt thanh toán / Capex.
+   Everything (page ranges, thumbnails, files, suggestions) comes from backend/app/routers/spend_docs.py.
+   The checklist of a payment receives a COPY of a document, confirmed line by line here (never automatic).
+   ========================================================= */
+
+const dbState = { list: [], q: '', selected: null, cur: null, items: [], error: null, bound: false, timer: null, dirty: false };
+const DB_STATUS = { uploaded: ['na', 'Mới tải lên'], analyzing: ['warn', 'Đang phân tích'], review: ['warn', 'Chờ duyệt'], split: ['ok', 'Đã tách'], failed: ['bad', 'Phân tích lỗi'] };
+const DB_KIND = { project: 'Dự án', contract: 'Hợp đồng', payment: 'Đợt thanh toán', capex: 'Capex' };
+const DB_QUERY = { project: 'project_id', contract: 'contract_id', payment: 'payment_id', capex: 'capex_project_id' };
+/* Categories grouped into 4 colour classes (MASTER §8: 3 series + grey); the label is always written next to the colour. */
+const DB_CATS = [['payment_request', 'Đề nghị thanh toán', 1], ['contract', 'Hợp đồng', 1], ['contract_annex', 'Phụ lục hợp đồng', 1],
+  ['invoice', 'Hóa đơn', 2], ['quotation', 'Báo giá', 2], ['co', 'CO', 2], ['cq', 'CQ', 2],
+  ['warranty_slip', 'Phiếu bảo hành', 3], ['warranty_cert', 'Warranty (hãng)', 3], ['handover', 'Biên bản bàn giao', 3], ['acceptance', 'Chứng nhận dịch vụ / nghiệm thu', 3],
+  ['other', 'Khác', 4]];
+const dbGroup = (cat) => (DB_CATS.find(c => c[0] === cat) || DB_CATS[11])[2];
+const dbUrl = (code, ...p) => ['/doc-bundles', encodeURIComponent(code), ...p].join('/');
+const dbCanEdit = () => spCan('editor');
+const dbEditable = (b) => dbCanEdit() && ['uploaded', 'review', 'split'].includes(b.status);   // the backend's EDITABLE set
+
+/* ---------------------------------------------------------------- list */
+async function renderDocsPage() {
+  dbBind();
+  try { const d = await apiRequest(`/doc-bundles?limit=500${dbState.q ? `&q=${encodeURIComponent(dbState.q)}` : ''}`); dbState.list = d.items; dbState.error = null; }
+  catch (err) { dbState.list = []; dbState.error = err.message; }
+  dbRenderList();
+  if (dbState.list.length && matchMedia('(min-width: 1024px)').matches) await dbOpen(dbState.list.some(b => b.code === dbState.selected) ? dbState.selected : dbState.list[0].code);
+}
+
+function dbVerdict(list) {
+  if (!list.length) return '';
+  const wait = list.filter(b => ['review', 'failed', 'uploaded'].includes(b.status)).length;
+  return wait
+    ? uiVerdict('warn', `${list.length} bộ hồ sơ`, `${wait} bộ hồ sơ chưa tách xong, cần người duyệt.`, [], 'Kết luận hồ sơ chứng từ')
+    : uiVerdict('ok', `${list.length} bộ hồ sơ`, 'Mọi bộ hồ sơ đã được tách thành từng tài liệu.', [], 'Kết luận hồ sơ chứng từ');
+}
+
+const dbRow = (b) => `<li class="sp-li" role="option" id="db-opt-${esc(b.code)}" data-db-code="${esc(b.code)}" aria-selected="${b.code === dbState.selected}">
+      <span class="hm-lv lv-${esc((DB_STATUS[b.status] || ['na'])[0])}" aria-hidden="true"></span>
+      <span class="sp-li-t">${esc(b.title)}</span>
+      <span class="sp-li-r"><b>${esc((DB_STATUS[b.status] || ['', b.status])[1])}</b>${esc(b.itemCount)} tài liệu · ${esc(b.pageCount)} trang</span>
+      <span class="sp-li-m">${esc(b.code)}${(b.links || []).length ? ` · ${esc(b.links.map(l => `${DB_KIND[l.kind]} ${l.code || ''}`.trim()).join(', '))}` : ' · chưa liên kết'}</span></li>`;
+
+function dbRenderList() {
+  const list = dbState.list;
+  $('#spendMount').innerHTML = `
+    ${dbVerdict(list)}
+    <h2 class="sr-only">Danh sách hồ sơ chứng từ</h2>
+    <section class="hm-split panel sp-split" aria-label="Hồ sơ chứng từ">
+      <div class="hm-list">
+        <div class="sp-search-row">
+          <label class="sr-only" for="dbQ">Tìm hồ sơ</label>
+          <input id="dbQ" type="search" value="${esc(dbState.q)}" placeholder="Mã hoặc tiêu đề hồ sơ">
+          ${dbCanEdit() ? '<button class="btn btn-primary btn-sm" type="button" data-db-new><i data-lucide="upload"></i>Tải hồ sơ</button>' : ''}
+        </div>
+        ${dbState.error ? uiError(dbState.error) : ''}
+        ${list.length ? `<ul class="hm-rows" id="dbList" role="listbox" tabindex="0" aria-label="Bộ hồ sơ chứng từ">${list.map(dbRow).join('')}</ul>`
+          : uiEmpty(dbCanEdit() ? 'Chưa có bộ hồ sơ. Tải một file PDF scan tổng để AI đề xuất cách tách theo loại tài liệu.' : 'Chưa có bộ hồ sơ.')}
+        <div class="hm-hint"><span>${list.length} bộ hồ sơ</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>
+      </div>
+      <div class="hm-detail sp-detail" id="dbDetail" aria-live="polite" aria-labelledby="spPaneTitle">${list.length ? uiNote('Đang mở…') : ''}</div>
+    </section>`;
+  refreshIcons();
+}
+
+let dbSearchTimer = null;
+function dbBind() {
+  if (dbState.bound) return;
+  dbState.bound = true;
+  const mount = $('#spendMount');
+  mount.addEventListener('input', (e) => {
+    if (!e.target.closest('#dbQ')) return;
+    clearTimeout(dbSearchTimer);
+    const v = e.target.value.trim();
+    dbSearchTimer = setTimeout(async () => { dbState.q = v; await renderDocsPage(); const b = $('#dbQ'); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }, 350);
+  });
+  mount.addEventListener('click', (e) => {
+    if (spState.sub !== 'docs') return;
+    const row = e.target.closest('[data-db-code]');
+    if (row) return dbOpen(row.dataset.dbCode);
+    if (e.target.closest('[data-db-new]')) return dbOpenUpload();
+  });
+  mount.addEventListener('keydown', (e) => {
+    if (spState.sub !== 'docs' || !e.target.closest('#dbList')) return;
+    uiListKeys(e, 'dbCode', dbState.selected, (code, focus) => dbOpen(code, focus));
+  });
+  // Shared by the blocks on the project / contract / payment / Capex details.
+  document.addEventListener('click', async (e) => {
+    const dl = e.target.closest('[data-db-dl]');
+    if (dl) {
+      const [code, id] = dl.dataset.dbDl.split(':');
+      try { await uiDownload(`/api${dbUrl(code, 'items', id, 'file')}`, {}, dl.dataset.dbName || 'chung-tu.pdf'); } catch (err) { uiAlert(err.message); }
+      return;
+    }
+    const go = e.target.closest('[data-db-goto]');
+    if (go) { dbState.selected = go.dataset.dbGoto; if ($('#spDialog').open) $('#spDialog').close(); navigateTo('spend-docs'); }
+  });
+}
+
+/* ---------------------------------------------------------------- links picker (shared by the upload dialog and the detail) */
+async function dbLinkTargets(kind, contractCode) {
+  if (kind === 'project') return (await apiRequest('/spend/renovations')).map(p => ({ id: p.id, label: `${p.code} — ${p.name}` }));
+  if (kind === 'contract') return (await apiRequest('/spend/contracts')).map(c => ({ id: c.id, code: c.code, label: `${c.code} — ${c.title}` }));
+  if (kind === 'capex') return (await apiRequest('/spend/capex')).map(c => ({ id: c.id, label: `${c.code} — ${c.name}` }));
+  const d = await apiRequest(`/spend/contracts/${encodeURIComponent(contractCode)}/payments`);
+  return d.items.map(p => ({ id: p.id, label: `${contractCode} · đợt ${p.seq} — ${p.title}` }));
+}
+
+/* Chips of chosen links + kind / target selects. `chosen` is the array the caller reads back (mutated in place). */
+function dbLinkPicker(root, chosen) {
+  const draw = () => {
+    root.innerHTML = `<ul class="db-chips">${chosen.map((l, i) => `<li class="db-chip">${uiTag(DB_KIND[l.kind])}<span>${esc(l.label || `#${l.id}`)}</span>
+        ${dbCanEdit() ? `<button class="btn btn-ghost btn-sm" type="button" data-db-unlink="${i}" aria-label="Bỏ liên kết ${esc(l.label || l.id)}"><i data-lucide="x"></i></button>` : ''}</li>`).join('') || '<li class="muted-sub">Chưa liên kết.</li>'}</ul>
+      ${dbCanEdit() ? `<div class="db-link-add"><label class="field"><span>Liên kết với</span><select data-db-kind>${Object.entries(DB_KIND).map(([k, v]) => spOpt(k, v, 'project')).join('')}</select></label>
+        <label class="field hidden" data-db-ct-wrap><span>Hợp đồng</span><select data-db-ct></select></label>
+        <label class="field"><span>Đối tượng</span><select data-db-target><option value="">Đang tải…</option></select></label>
+        <button class="btn btn-secondary btn-sm" type="button" data-db-addlink>Thêm</button></div>` : ''}`;
+    refreshIcons();
+    if (dbCanEdit()) load();
+  };
+  const sel = (s) => root.querySelector(s);
+  const fill = (el, opts, empty) => { el.innerHTML = opts.length ? `<option value="">— Chọn —</option>${opts.map(o => spOpt(o.id, o.label, '')).join('')}` : `<option value="">${esc(empty)}</option>`; };
+  const load = async () => {
+    const kind = sel('[data-db-kind]').value, wrap = sel('[data-db-ct-wrap]'), tgt = sel('[data-db-target]');
+    wrap.classList.toggle('hidden', kind !== 'payment');
+    tgt.innerHTML = '<option value="">Đang tải…</option>';
+    try {
+      if (kind === 'payment') {
+        const cts = await dbLinkTargets('contract'), ct = sel('[data-db-ct]');
+        if (!ct.options.length || ct.dataset.loaded !== '1') { ct.innerHTML = cts.map(c => spOpt(c.code, c.label, '')).join(''); ct.dataset.loaded = '1'; }
+        if (!ct.value) { fill(tgt, [], 'Chưa có hợp đồng'); return; }
+        fill(tgt, await dbLinkTargets('payment', ct.value), 'Hợp đồng chưa có đợt thanh toán');
+      } else fill(tgt, await dbLinkTargets(kind), 'Chưa có đối tượng nào');
+    } catch (err) { fill(tgt, [], err.message); }
+  };
+  root.onchange = (e) => { if (e.target.matches('[data-db-kind], [data-db-ct]')) load(); };
+  root.onclick = (e) => {
+    const rm = e.target.closest('[data-db-unlink]');
+    if (rm) { chosen.splice(Number(rm.dataset.dbUnlink), 1); draw(); return; }
+    if (!e.target.closest('[data-db-addlink]')) return;
+    const kind = sel('[data-db-kind]').value, tgt = sel('[data-db-target]'), id = Number(tgt.value);
+    if (!id || chosen.some(l => l.kind === kind && l.id === id)) return;
+    chosen.push({ kind, id, label: tgt.options[tgt.selectedIndex].textContent });
+    draw();
+  };
+  draw();
+}
+
+/* ---------------------------------------------------------------- upload */
+function dbOpenUpload() {
+  const chosen = [];
+  uiPanelDialog('Tải hồ sơ chứng từ', `<form id="dbUpForm" class="sp-form" novalidate><div class="src-grid">
+      <div class="sp-span2">${uiDropzone('dbFile', 'Chọn file PDF scan', 'PDF, tối đa 20 MB, 100 trang', '.pdf,application/pdf')}</div>
+      <label class="field sp-span2"><span>Tiêu đề</span><input name="title" maxlength="255" placeholder="Mặc định theo tên file"></label>
+      <div class="sp-span2"><div class="sp-h">Liên kết</div><div id="dbUpLinks"></div></div>
+    </div></form>
+    <p class="muted-sub">${esc(DB_NOTE)}</p>`,
+  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="dbUpSave">Tải lên</button>`);
+  dbLinkPicker($('#dbUpLinks'), chosen);
+  spOnce('#dbUpSave', async () => {
+    const file = $('#dbFile').files[0];
+    if (!file) { spMsg('Chọn file PDF.'); return; }
+    const fd = new FormData();
+    fd.append('file', file);
+    const title = $('#dbUpForm [name="title"]').value.trim();
+    if (title) fd.append('title', title);
+    if (chosen.length) fd.append('links', JSON.stringify(chosen.map(({ kind, id }) => ({ kind, id }))));
+    try {
+      const b = await apiRequest('/doc-bundles', { method: 'POST', body: fd });
+      $('#spDialog').close(); dbState.selected = b.code; dbState.q = '';
+      await renderDocsPage();
+      if (!matchMedia('(min-width: 1024px)').matches) await dbOpen(b.code);
+    } catch (err) { spMsg(err.message); }
+  });
+}
+
+/* ---------------------------------------------------------------- detail */
+const DB_NOTE = 'Bản gốc được giữ; tách có thể làm mất chữ ký số trên hoá đơn điện tử.';
+const dbAmountText = (v) => (v === null || v === undefined || v === '') ? '' : Number(v).toLocaleString('vi-VN');
+const dbCopy = (it) => ({ ...it, serials: [...(it.serials || [])] });
+
+async function dbOpen(code, focus) {
+  clearTimeout(dbState.timer);
+  let b;
+  try { await spLoadMeta(); b = await apiRequest(dbUrl(code)); }
+  catch (err) { uiAlert(err.message); return; }
+  dbState.selected = code;
+  dbShow(b, focus);
+  if (b.status === 'analyzing') dbState.timer = setTimeout(() => { if (dbState.selected === code && appState.view === 'spend' && spState.sub === 'docs') dbOpen(code); }, 3000);
+}
+
+function dbShow(b, focus) {
+  dbState.cur = b;
+  dbState.items = b.items.map(dbCopy);
+  dbState.dirty = false;
+  const ed = dbEditable(b), analyzing = b.status === 'analyzing';
+  const [tone, label] = DB_STATUS[b.status] || ['na', b.status];
+  const btn = (attr, text, cls = 'btn-secondary', icon = '') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${icon ? `<i data-lucide="${icon}"></i>` : ''}${text}</button>`;
+  const body = `
+    <div class="sp-detail-head">${spPill(tone, label)}${uiTag(`${b.pageCount} trang`)}${b.splitAt ? `<span class="muted-sub">Tách lúc ${esc(spTime(b.splitAt))}</span>` : ''}</div>
+    ${uiNote(DB_NOTE)}
+    ${analyzing ? uiLoading('AI đang phân tích — trang tự cập nhật khi xong…') : ''}
+    ${b.analyzeNote ? `<p class="muted-sub">${esc(b.analyzeNote)}</p>` : ''}
+    ${b.status === 'failed' ? uiNote('Phân tích bị lỗi hoặc quá thời gian. Bấm “Phân tích bằng AI” để chạy lại, hoặc chia tay bằng cách bấm giữa hai trang.', 'warn') : ''}
+    <h4 class="sp-h">Các trang</h4>
+    <p class="panel-sub">Bấm ảnh để phóng to; bấm vạch giữa hai trang để cắt hoặc nối. Màu và nhãn phía trên cho biết loại tài liệu.</p>
+    <div id="dbPages"></div>
+    <h4 class="sp-h">Tài liệu</h4>
+    <div id="dbItems"></div>
+    ${dbHistoryHtml(b)}
+    <h4 class="sp-h">Liên kết</h4>
+    <div id="dbLinks"></div>
+    ${dbCanEdit() ? btn('id="dbSaveLinks"', 'Lưu liên kết') : ''}
+    ${b.status === 'split' && b.links.some(l => l.kind === 'payment') ? '<h4 class="sp-h">Gắn vào hồ sơ đợt thanh toán</h4><div id="dbSuggest"></div>' : ''}`;
+  const actions = [
+    spCan('admin') ? btn('id="dbDelete"', 'Xoá', 'btn-secondary btn-danger') : '',
+    '<span class="src-spacer"></span>',
+    btn('id="dbOriginal"', 'Tải bản gốc', 'btn-ghost', 'download'),
+    dbCanEdit() && analyzing ? btn('id="dbCancel"', 'Huỷ phân tích', 'btn-secondary') : '',
+    dbCanEdit() && b.aiEnabled && ['uploaded', 'review', 'failed'].includes(b.status) ? btn('id="dbAnalyze"', 'Phân tích bằng AI', 'btn-secondary') : '',
+    ed ? btn('id="dbSave"', 'Lưu') : '',
+    ed ? btn('id="dbSplit"', b.status === 'split' ? 'Tách lại' : 'Tách', 'btn-primary') : '',
+  ].join('');
+  const host = uiPaneOrDialog('#dbDetail', esc(b.title), b.code, body, actions);
+  uiListSelect('#dbList', 'dbCode', b.code, focus);
+  dbDraw();
+  dbLinkPicker($('#dbLinks'), dbState.links = b.links.map(l => ({ kind: l.kind, id: l.id, label: l.label })));
+  if (b.status === 'split' && b.links.some(l => l.kind === 'payment')) dbLoadSuggest(b);
+  if (!b.aiEnabled && ed && b.status !== 'split') $('#dbPages').insertAdjacentHTML('beforebegin', uiNote('AI chưa bật cho Hồ sơ chứng từ (Cài đặt → AI & MCP). Chia tài liệu bằng cách bấm vạch giữa hai trang.'));
+  host.onclick = (e) => dbDetailClick(e, b);
+  host.onchange = () => { dbState.dirty = true; };
+  host.oninput = () => { dbState.dirty = true; };
+  spOnce('#dbOriginal', async () => { try { await uiDownload(`/api${dbUrl(b.code, 'original')}`, {}, b.file.name); } catch (err) { spMsg(err.message); } });
+  spOnce('#dbAnalyze', () => dbAnalyze(b));
+  spOnce('#dbCancel', async () => {
+    try { dbShow({ ...await apiRequest(dbUrl(b.code, 'analyze/cancel'), { method: 'POST' }), aiEnabled: b.aiEnabled }); await dbReloadList(); spMsg('Đã huỷ phân tích.', true); }
+    catch (err) { spMsg(err.message); }
+  });
+  spOnce('#dbSave', async () => { if (await dbSave(b)) spMsg('Đã lưu.', true); });
+  spOnce('#dbSplit', () => dbSplit(b));
+  spOnce('#dbSaveLinks', async () => {
+    try {
+      const r = await apiRequest(dbUrl(b.code, 'links'), { method: 'PUT', body: JSON.stringify({ links: dbState.links.map(({ kind, id }) => ({ kind, id })), rowVersion: dbState.cur.rowVersion }) });
+      dbState.cur = { ...dbState.cur, rowVersion: r.rowVersion, links: r.links }; spMsg('Đã lưu liên kết.', true); await dbReloadList();
+    } catch (err) { spMsg(err.message); }
+  });
+  spOnce('#dbDelete', async () => {
+    if (!await uiConfirm(`Xoá bộ hồ sơ ${b.code}, các tài liệu đã tách và ảnh thu nhỏ? Bản sao đã gắn vào hồ sơ đợt thanh toán được giữ.`)) return;
+    try {
+      await apiRequest(dbUrl(b.code), { method: 'DELETE' });
+      if ($('#spDialog').open) $('#spDialog').close();
+      dbState.selected = null; await renderDocsPage();
+    } catch (err) { spMsg(err.message); }
+  });
+}
+
+/* Earlier splits (superseded items): closed by default, files still downloadable. */
+function dbHistoryHtml(b) {
+  const h = b.history || [];
+  if (!h.length) return '';
+  const lines = h.map(i => `<li>${uiTag((DB_CATS.find(c => c[0] === i.category) || [0, i.category])[1])}
+      <span>Trang ${esc(i.pageFrom)}${i.pageTo !== i.pageFrom ? `–${esc(i.pageTo)}` : ''} · ${esc(i.title || '(không tiêu đề)')}</span>
+      <span class="muted-sub">thay lúc ${esc(spTime(i.supersededAt))}</span>
+      ${i.file ? `<button class="btn btn-ghost btn-sm sp-link" type="button" data-db-dl="${esc(b.code)}:${esc(i.id)}" data-db-name="${esc(i.file.name)}"><i data-lucide="download"></i>${esc(i.file.name)}</button>` : ''}</li>`).join('');
+  return `<details class="db-history"><summary>Các lần tách trước (${h.length})</summary><ul class="sp-files">${lines}</ul></details>`;
+}
+
+/* Refresh the rows (status, counts, links) without redrawing the open detail pane. */
+async function dbReloadList() {
+  try { dbState.list = (await apiRequest(`/doc-bundles?limit=500${dbState.q ? `&q=${encodeURIComponent(dbState.q)}` : ''}`)).items; } catch (err) { return; }
+  const lb = $('#dbList');
+  if (lb) { lb.innerHTML = dbState.list.map(dbRow).join(''); uiListSelect('#dbList', 'dbCode', dbState.selected); }
+}
+
+/* Thumbnails grid + item forms from dbState.items (kept in sync by dbRead before every structural edit). */
+function dbDraw() {
+  const b = dbState.cur, items = dbState.items, ed = dbEditable(b);
+  const segOf = (n) => items.findIndex(it => it.pageFrom <= n && n <= it.pageTo);
+  const url = (n, size) => `/api${dbUrl(b.code, 'pages', `${n}.png`)}?size=${size}`;
+  let grid = '';
+  for (let n = 1; n <= b.pageCount; n++) {
+    const i = segOf(n), it = items[i], first = it && it.pageFrom === n;
+    grid += `<div class="db-tile db-g${dbGroup(it && it.category)}">
+        <span class="db-lab">${first ? esc(`#${i + 1} ${(DB_CATS.find(c => c[0] === it.category) || [0, it.category])[1]}`) : '&nbsp;'}</span>
+        <button type="button" class="db-thumb" data-db-zoom="${n}" aria-label="Phóng to trang ${n}"><img src="${esc(url(n, 's'))}" alt="Trang ${n}" loading="lazy" width="160"></button>
+        <span class="db-pg">Trang ${n}</span></div>`;
+    if (n < b.pageCount) {
+      const cut = it && it.pageTo === n;
+      grid += ed ? `<button type="button" class="db-cut${cut ? ' on' : ''}" data-db-cut="${n}" aria-pressed="${cut}" aria-label="${cut ? 'Nối' : 'Cắt giữa'} trang ${n} và ${n + 1}">${cut ? '<i data-lucide="link"></i>' : '<i data-lucide="scissors"></i>'}</button>` : `<span class="db-cut${cut ? ' on' : ''}" aria-hidden="true"></span>`;
+    }
+  }
+  $('#dbPages').innerHTML = `<div class="db-grid">${grid}</div>`;
+  const cats = (v) => DB_CATS.map(([k, l]) => spOpt(k, l, v)).join('');
+  $('#dbItems').innerHTML = items.map((it, i) => `<fieldset class="db-item db-g${dbGroup(it.category)}" data-i="${i}"${ed ? '' : ' disabled'}>
+      <legend>#${i + 1} · Trang ${esc(it.pageFrom)}${it.pageTo !== it.pageFrom ? `–${esc(it.pageTo)}` : ''}${it.source === 'ai' ? ` ${uiTag('AI đề xuất')}` : ''}${it.source === 'ai' && it.confidence ? ` ${uiTag(`Độ tin cậy ${({ high: 'cao', medium: 'vừa', low: 'thấp' })[it.confidence] || it.confidence}`)}` : ''}</legend>
+      <div class="src-grid">
+        <label class="field"><span>Loại tài liệu</span><select data-f="category">${cats(it.category)}</select></label>
+        <label class="field"><span>Tiêu đề</span><input data-f="title" maxlength="255" value="${esc(it.title || '')}"></label>
+        <label class="field"><span>Số tài liệu</span><input data-f="docNumber" maxlength="100" value="${esc(it.docNumber || '')}"></label>
+        <label class="field"><span>Ngày tài liệu</span><input data-date data-f="issuedOn" id="dbDate${i}" value="${esc(it.issuedOn || '')}"></label>
+        <label class="field"><span>Nhà cung cấp</span><input data-f="vendor" maxlength="255" value="${esc(it.vendor || '')}"></label>
+        <label class="field"><span>Số tiền (đ) — AI đọc, chưa đối chiếu</span><input data-f="amount" inputmode="numeric" value="${esc(dbAmountText(it.amount))}"></label>
+        <label class="field sp-span2"><span>Serial (cách nhau dấu phẩy)</span><input data-f="serials" value="${esc((it.serials || []).join(', '))}"></label>
+      </div>
+      ${it.file ? `<div class="db-file"><button class="btn btn-ghost btn-sm" type="button" data-db-dl="${esc(b.code)}:${esc(it.id)}" data-db-name="${esc(it.file.name)}"><i data-lucide="download"></i>${esc(it.file.name)}</button>
+        <span class="muted-sub">${esc(uiNumber((it.file.sizeBytes || 0) / 1024, 0))} KB${b.status !== 'split' ? ' · tách lại để cập nhật file' : ''}</span></div>` : ''}
+    </fieldset>`).join('');
+  refreshIcons();
+  uiDateUpgrade($('#dbItems'));
+}
+
+/* Form values → dbState.items (before any redraw or request). */
+function dbRead() {
+  $$('#dbItems .db-item').forEach(fs => {
+    const it = dbState.items[Number(fs.dataset.i)], f = (k) => fs.querySelector(`[data-f="${k}"]`).value.trim();
+    it.category = f('category'); it.title = f('title'); it.docNumber = f('docNumber'); it.issuedOn = f('issuedOn'); it.vendor = f('vendor');
+    it.amount = f('amount') || null;               // text as typed ("412.000.000"): the server parses vi-VN numbers
+    it.serials = f('serials').split(',').map(s => s.trim()).filter(Boolean);
+  });
+}
+
+function dbCut(n) {
+  dbRead();
+  const items = dbState.items, i = items.findIndex(it => it.pageFrom <= n && n <= it.pageTo);
+  if (i < 0) return;
+  if (items[i].pageTo === n) {                        // boundary exists → join with the next document
+    items[i].pageTo = items[i + 1].pageTo; items.splice(i + 1, 1);
+  } else {
+    items.splice(i + 1, 0, { category: 'other', pageFrom: n + 1, pageTo: items[i].pageTo, title: '', docNumber: '', issuedOn: '', vendor: '', amount: null, serials: [], confidence: 'manual', source: 'manual', file: null });
+    items[i].pageTo = n;
+  }
+  dbState.dirty = true;
+  dbDraw();
+}
+
+function dbDetailClick(e, b) {
+  const z = e.target.closest('[data-db-zoom]');
+  if (z) {
+    const n = z.dataset.dbZoom, dlg = uiDialog('dbZoom', { title: `${b.title} — trang ${n}` });
+    dlg.body.innerHTML = `<img class="db-zoom" src="/api${esc(dbUrl(b.code, 'pages', `${n}.png`))}?size=l" alt="Trang ${esc(n)}">`;
+    return dlg.open();
+  }
+  const c = e.target.closest('[data-db-cut]');
+  if (c) return dbCut(Number(c.dataset.dbCut));
+}
+
+async function dbSave(b) {
+  dbRead();
+  const items = dbState.items.map(it => ({ category: it.category, pageFrom: it.pageFrom, pageTo: it.pageTo, title: it.title || null, docNumber: it.docNumber || null,
+    issuedOn: it.issuedOn || null, vendor: it.vendor || null, amount: it.amount, serials: it.serials, confidence: it.confidence, source: it.source }));
+  try {
+    const r = await apiRequest(dbUrl(b.code, 'items'), { method: 'PUT', body: JSON.stringify({ items, rowVersion: dbState.cur.rowVersion }) });
+    dbShow({ ...r, aiEnabled: b.aiEnabled }); await dbReloadList(); return true;
+  } catch (err) { spMsg(err.message); return false; }
+}
+
+async function dbSplit(b) {
+  if (b.status === 'split' && !await uiConfirm('Tách lại? File con cũ được giữ trong lịch sử; bản sao đã gắn vào hồ sơ đợt thanh toán không đổi.')) return;
+  if (!await dbSave(b)) return;
+  try {
+    const r = await apiRequest(dbUrl(b.code, 'split'), { method: 'POST', body: JSON.stringify({ rowVersion: dbState.cur.rowVersion }) });
+    dbShow({ ...r, aiEnabled: b.aiEnabled }); await dbReloadList(); spMsg(r.created ? `Đã tạo ${r.created} file mới (${r.files} file hiện hành).` : 'Không có thay đổi: các file hiện hành đã khớp khoảng trang và loại.', true);
+  } catch (err) { spMsg(err.message); }
+}
+
+async function dbAnalyze(b) {
+  if (b.status === 'review' && dbState.items.some(it => it.source === 'ai') && !await uiConfirm('Phân tích lại sẽ thay các tài liệu AI đã đề xuất; tài liệu bạn tự thêm được giữ. Tiếp tục?')) return;
+  if (dbState.dirty && !await dbSave(b)) return;
+  try { await apiRequest(dbUrl(b.code, 'analyze'), { method: 'POST' }); await dbOpen(b.code); } catch (err) { spMsg(err.message); }
+}
+
+/* ---------------------------------------------------------------- payment checklist (copy + confirm, one line at a time) */
+async function dbLoadSuggest(b) {
+  const mount = $('#dbSuggest');
+  if (!mount) return;
+  const pays = b.links.filter(l => l.kind === 'payment');
+  const blocks = await Promise.all(pays.map(async (l) => {
+    try { return dbSuggestHtml(b, l, await apiRequest(`${dbUrl(b.code, 'payment-suggest')}?payment_id=${l.id}`)); }
+    catch (err) { return uiError(err.message); }
+  }));
+  mount.innerHTML = blocks.join('');
+  mount.onclick = async (e) => {
+    const ok = e.target.closest('[data-db-attach]');
+    if (!ok) return;
+    const row = ok.closest('[data-db-sug]'), documentId = Number(row.querySelector('select').value);
+    if (!documentId) { spMsg('Chọn dòng hồ sơ của đợt thanh toán.'); return; }
+    ok.disabled = true;
+    try { await apiRequest(dbUrl(b.code, 'attach-to-payment'), { method: 'POST', body: JSON.stringify({ itemId: Number(row.dataset.dbSug), documentId }) }); spMsg('Đã gắn bản sao vào hồ sơ đợt thanh toán.', true); await dbLoadSuggest(b); }
+    catch (err) { spMsg(err.message); ok.disabled = false; }
+  };
+}
+
+function dbSuggestHtml(b, link, d) {
+  const free = d.lines.filter(x => !x.hasFile);
+  const pending = d.payment.status === 'pending';
+  const rows = d.suggestions.map(s => `<li class="db-sug" data-db-sug="${esc(s.itemId)}">
+      <span class="db-sug-t"><b>${esc(s.title || s.categoryLabel)}</b><span class="muted-sub">${esc(s.categoryLabel)}</span></span>
+      ${pending && dbCanEdit() ? `<label class="field"><span>Dòng hồ sơ</span><select><option value="">— Chọn —</option>${free.map(x => spOpt(x.id, x.name + (x.required ? ' (bắt buộc)' : ''), s.documentId)).join('')}</select></label>
+        <button class="btn btn-secondary btn-sm" type="button" data-db-attach>Xác nhận gắn</button>` : ''}</li>`).join('');
+  return `<div class="db-pay"><div class="sp-h">${esc(link.label || `Đợt ${d.payment.seq}`)}</div>
+    ${pending ? '<p class="muted-sub">Gợi ý theo tên loại tài liệu; bản sao chỉ được gắn khi bạn xác nhận từng dòng.</p>' : uiNote('Đợt này không còn ở trạng thái chờ hồ sơ nên không gắn thêm được.')}
+    ${rows ? `<ul class="db-sugs">${rows}</ul>` : '<p class="muted-sub">Chưa có tài liệu đã tách.</p>'}</div>`;
+}
+
+/* ---------------------------------------------------------------- block on project / contract / payment / Capex details */
+function dbLinkedBlock(kind, id) {
+  return `<h4 class="sp-h">Hồ sơ chứng từ</h4><div class="db-linked" data-db-kind="${esc(kind)}" data-db-id="${esc(id)}">${uiLoading('Đang tải…')}</div>`;
+}
+
+/* root: an element or a NodeList; a block already filled is not loaded twice. */
+async function dbHydrate(root) {
+  const roots = root instanceof Element ? [root] : [...root];
+  await Promise.all(roots.flatMap(r => [...r.querySelectorAll('.db-linked:not([data-db-done])')]).map(async (el) => {
+    el.dataset.dbDone = '1';
+    try {
+      const list = (await apiRequest(`/doc-bundles?${DB_QUERY[el.dataset.dbKind]}=${encodeURIComponent(el.dataset.dbId)}&limit=10`)).items;
+      const bundles = await Promise.all(list.map(x => apiRequest(dbUrl(x.code))));
+      el.innerHTML = bundles.map(b => `<div class="db-linked-b"><button class="btn btn-ghost btn-sm sp-link" type="button" data-db-goto="${esc(b.code)}">${esc(b.code)}</button>
+          ${esc(b.title)} ${spPill(...(DB_STATUS[b.status] || ['na', b.status]))}
+          <ul class="sp-files">${b.items.filter(i => i.file).map(i => `<li>${uiTag((DB_CATS.find(c => c[0] === i.category) || [0, i.category])[1])}
+            <button class="btn btn-ghost btn-sm sp-link" type="button" data-db-dl="${esc(b.code)}:${esc(i.id)}" data-db-name="${esc(i.file.name)}">${esc(i.title || i.file.name)}</button></li>`).join('')
+            || '<li class="muted-sub">Chưa tách thành file.</li>'}</ul></div>`).join('') || '<p class="muted-sub">Chưa có hồ sơ chứng từ liên kết.</p>';
+    } catch (err) { el.innerHTML = uiError(err.message); }
+  }));
+}

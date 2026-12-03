@@ -75,3 +75,17 @@ def vn_g(v: Any) -> str:
 def like_pattern(q: str) -> str:
     """`%q%` for `.like(pattern, escape="\\")`: `\\`, `%` and `_` in the query match themselves."""
     return "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+def parse_vnd(s: Any) -> Optional[int]:
+    """'1.234.567' / '1,234,567' / '1 234 567 đ' → 1234567 (VND has no decimals). None when unreadable."""
+    t = re.sub(r"[^\d.,]", "", str(s or ""))
+    if not t:
+        return None
+    m = re.match(r"^(.*?)[.,](\d{1,2})$", t)              # drop a 1–2 digit decimal part ("1.000.000,00")
+    if m and re.search(r"[.,]\d{3}", m.group(1) + "x"):
+        t = m.group(1)
+    d = re.sub(r"\D", "", t)
+    if not d or len(d) > 15:
+        return None
+    return int(d)

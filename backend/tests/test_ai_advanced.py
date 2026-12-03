@@ -6,7 +6,8 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from app import ai_advanced, ai_platform
+from app.shared.text import parse_vnd
+from app import ai_platform
 from app.database import SessionLocal
 from app.models import AiCache, AiRun, ReportArchive
 from app.spend import ai as transport
@@ -105,9 +106,9 @@ def test_contract_diff_summary(app_, admin, editor, contract, monkeypatch):
 
 # ---------------------------------------------------------------- A9
 def test_money_parser():
-    assert ai_advanced._money("1.234.567.890") == 1234567890
-    assert ai_advanced._money("1,234,567") == 1234567 and ai_advanced._money("1.000.000,00 đ") == 1000000
-    assert ai_advanced._money("abc") is None and ai_advanced._money("9" * 20) is None
+    assert parse_vnd("1.234.567.890") == 1234567890
+    assert parse_vnd("1,234,567") == 1234567 and parse_vnd("1.000.000,00 đ") == 1000000
+    assert parse_vnd("abc") is None and parse_vnd("9" * 20) is None
 
 
 def test_invoice_read_checks_by_code(app_, admin, editor, monkeypatch):

@@ -17,7 +17,7 @@ from .config import get_settings, jwt_secret_problem
 from .database import SessionLocal, engine, ensure_schema
 from . import mcp_server, observability
 from .routers import infra as infra_router
-from .routers import admin, ai_admin, ai_data as ai_data_router, report_archive as report_archive_router, users_admin as users_admin_router, bom as bom_router, exports as exports_router, appconfig, entities, home, auth, sources as sources_router, backup, compliance, dashboard, data, export, imports, licensing, reports, settings as settings_router, retention as retention_router, sizing, spend, spend_admin, spend_capex, spend_contracts, spend_import, spend_plans, spend_payments, spend_proposals, spend_quotes, spend_renovations, spend_reports, vcenters
+from .routers import admin, ai_admin, ai_data as ai_data_router, report_archive as report_archive_router, users_admin as users_admin_router, bom as bom_router, exports as exports_router, appconfig, entities, home, auth, sources as sources_router, backup, compliance, dashboard, data, export, imports, licensing, reports, settings as settings_router, retention as retention_router, sizing, spend, spend_admin, spend_capex, spend_contracts, spend_docs, spend_import, spend_plans, spend_payments, spend_proposals, spend_quotes, spend_renovations, spend_reports, vcenters
 from .routers import dc_assets as dc_assets_router
 from .routers import cmdb as cmdb_router
 from .routers import incidents as incidents_router
@@ -183,6 +183,7 @@ app.include_router(spend_reports.router)
 app.include_router(spend_contracts.router)
 app.include_router(spend_proposals.router)
 app.include_router(spend_payments.router)
+app.include_router(spend_docs.router)
 app.include_router(spend_quotes.router)
 app.include_router(spend_renovations.router)
 app.include_router(home.router)

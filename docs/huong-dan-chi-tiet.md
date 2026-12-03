@@ -2371,6 +2371,65 @@ tờ trình PDF, Excel BOM và Word.
     - tóm tắt khác biệt (nếu đã chạy);
     - so sánh lịch sử cải tạo (nếu gói gắn dự án cải tạo).
 
+### Hồ sơ chứng từ (miền Tài chính)
+
+Một file PDF scan tổng (đề nghị thanh toán, hợp đồng, hoá đơn, CO, CQ, biên bản…) được chia thành từng tài liệu riêng,
+mỗi tài liệu một file PDF nhỏ, rồi liên kết vào dự án, hợp đồng, đợt thanh toán hoặc dự án Capex. Vào **Tài chính → Hồ sơ chứng từ** (mục riêng của miền Tài chính, đường dẫn `#/docbundles`; đường cũ `#/contracts/docs` vẫn mở được).
+
+**Luồng**
+
+1. *Tải lên* file PDF (kèm tiêu đề, có thể chọn liên kết ngay). Hệ thống kiểm file, vẽ ảnh thu nhỏ từng trang một lần,
+   cấp mã `HSCT-<năm tài chính>-<số>`; hồ sơ ở trạng thái *Đã tải lên*.
+2. *Phân tích bằng AI* (tuỳ chọn, xem dưới): chạy nền, trang tự cập nhật khi xong. Hồ sơ sang trạng thái *Chờ duyệt* với các đoạn
+   đề xuất. Đang chạy thì có nút *Huỷ phân tích* (hồ sơ về *Chờ duyệt*, giữ các đoạn hiện có). Không dùng AI thì bấm vạch giữa hai trang và tự chia.
+3. *Sửa đoạn*: xem ảnh thu nhỏ theo lưới, đổi ranh giới trang, loại tài liệu, số, ngày, nhà cung cấp, số tiền, serial.
+   Các đoạn phải phủ kín từ trang 1 tới trang cuối, không chồng, không hở; sai thì báo rõ khoảng trang lỗi và không lưu.
+4. *Tách* (hoặc *Tách lại*): mỗi đoạn thành một file PDF `<mã>-<số thứ tự>-<loại>.pdf`; hồ sơ sang *Đã tách*. Đoạn giữ nguyên khoảng trang và loại thì giữ file cũ; thông báo ghi "Đã tạo N file mới" hoặc "Không có thay đổi". File bị thay nằm ở mục thu gọn *Các lần tách trước* (loại, trang, tiêu đề, thời điểm thay, tải về được). Mỗi file tải về riêng được. Ô *Số tiền* nhận kiểu Việt Nam, ví dụ `412.000.000`.
+5. *Liên kết* (chọn được nhiều): dự án (DAIT / CTVP), hợp đồng, đợt thanh toán, dự án Capex. Liên kết ở mức cả hồ sơ.
+6. *Gắn vào checklist đợt thanh toán*: xem ở mục dưới.
+
+**12 loại tài liệu** (danh sách cố định): Đề nghị thanh toán · Hợp đồng · Phụ lục hợp đồng · Hoá đơn · Phiếu bảo hành ·
+Warranty (hãng) · CO · CQ · Biên bản bàn giao · Chứng nhận dịch vụ / nghiệm thu · Báo giá · Khác.
+
+**AI mặc định tắt**
+
+- Tác vụ *Chia trang hồ sơ chứng từ* (`doc_split`) **tắt mặc định**. Admin bật ở **Cài đặt → AI & MCP** (cùng chính sách, hạn mức
+  và nhật ký `ai_runs` như các tác vụ AI khác). Tắt hoặc hết hạn mức: hồ sơ vẫn vào *Chờ duyệt* với một đoạn "Khác" phủ cả file,
+  kèm ghi chú để chia tay.
+- **Gửi ra ngoài** khi bật: nội dung PDF của hồ sơ đang phân tích, theo từng lô tối đa 30 trang và 15 MB (lô chồng 1 trang để
+  nối tài liệu nằm vắt qua biên lô), gửi tuần tự tới nhà cung cấp AI đã cấu hình. Không gửi tên người dùng. Kết quả AI chỉ là
+  đề xuất: người duyệt có quyền cuối; số tiền AI đọc ghi "AI đọc, chưa đối chiếu" và không cộng vào tổng nào.
+- Phân tích lại khi đang *Chờ duyệt*: chỉ thay các đoạn do AI tạo, đoạn bạn đã sửa tay được giữ. Hồ sơ đã tách thì không phân
+  tích lại (tách lại thì sửa đoạn rồi tách).
+- Lần phân tích treo quá 15 phút (pod khởi động lại) tự coi là lỗi và bấm phân tích lại được; kết quả từng lô được cache nên chạy lại rẻ.
+
+**Giới hạn và an toàn file**
+
+- Tối đa **20 MB** và **100 trang** mỗi file; khổ trang bất thường bị từ chối.
+- PDF hỏng hoặc đòi mật khẩu mở: báo lỗi 422, không nhận. Đếm trang, vẽ ảnh, tách trang chạy trong tiến trình con có giới hạn
+  thời gian và bộ nhớ (`shared/pdf_sandbox.py`), nên file lỗi không làm sập ứng dụng.
+- Tách trang làm mất chữ ký số trong file (nếu có): bản gốc luôn được giữ và tải về được.
+
+**Checklist đợt thanh toán: bản sao + xác nhận**
+
+- Trong hồ sơ đã tách, chọn đợt thanh toán: giao diện *gợi ý* tài liệu nào hợp với dòng checklist nào (so theo tên loại và tên dòng).
+- Gợi ý **không tự điền**. Người dùng xác nhận từng dòng; hệ thống chép nội dung file con thành **bản sao riêng** trong dòng
+  checklist (cùng quy tắc như tải file lên dòng đó: chỉ đợt còn *chờ nộp hồ sơ*, thay file cũ nếu dòng đã có, ghi nhật ký).
+- Bản sao độc lập với hồ sơ: tách lại hoặc xoá hồ sơ không ảnh hưởng file đã gắn vào checklist.
+
+**Tách lại và xoá**
+
+- Hồ sơ đã tách vẫn sửa đoạn và *tách lại* được. Các file con cũ không bị xoá (giữ lịch sử); tài liệu trỏ sang file mới.
+- Xoá hồ sơ chỉ dành admin: xoá cả tài liệu, liên kết, ảnh thu nhỏ và file con; bản sao trong checklist ở lại.
+
+**Quyền**: Chi phí viewer xem và tải file; editor tải lên, phân tích, sửa đoạn, tách, liên kết, gắn vào checklist; admin xoá.
+Mọi thay đổi ghi nhật ký (`spend.docs.*`). Sửa đồng thời được chặn bằng phiên bản dòng (`rowVersion`).
+Hồ sơ không có file xuất báo cáo riêng nên không có thẻ ở Trung tâm báo cáo. Nội dung file không đưa vào Hỏi ICO hay MCP.
+
+API (module Chi phí `spend`): `/api/doc-bundles` — `POST` tải lên, `GET` danh sách / chi tiết, `GET …/pages/{n}.png?size=s|l` ảnh,
+`POST …/analyze`, `PUT …/items`, `POST …/split`, `PUT …/links`, `GET …/items/{id}/file`, `GET …/payment-suggest`,
+`POST …/attach-to-payment`, `DELETE`.
+
 ## Kiến trúc
 
 Xem [README → Kiến trúc](../README.md#kiến-trúc) và bản đồ code trong `CLAUDE.md`.

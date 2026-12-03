@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from . import ai_platform, ai_tasks
 from .models import User
+from .shared.text import parse_vnd
 
 # ---------------------------------------------------------------- A7 sizing
 SIZING_SCHEMA = {
@@ -182,24 +183,10 @@ def _digits(s: Any) -> str:
     return re.sub(r"\D", "", str(s or ""))
 
 
-def _money(s: Any) -> Optional[int]:
-    """'1.234.567' / '1,234,567' / '1 234 567 đ' → 1234567 (VND has no decimals). None when unreadable."""
-    t = re.sub(r"[^\d.,]", "", str(s or ""))
-    if not t:
-        return None
-    m = re.match(r"^(.*?)[.,](\d{1,2})$", t)              # drop a 1–2 digit decimal part ("1.000.000,00")
-    if m and re.search(r"[.,]\d{3}", m.group(1) + "x"):
-        t = m.group(1)
-    d = re.sub(r"\D", "", t)
-    if not d or len(d) > 15:
-        return None
-    return int(d)
-
-
 def invoice_checks(inv: Dict[str, Any], expected_amount: int, vendor_tax: Optional[str], contract_refs: List[str]) -> List[Dict[str, Any]]:
     """Comparison done by code (never by the model)."""
     checks: List[Dict[str, Any]] = []
-    total = _money(inv.get("totalAmount"))
+    total = parse_vnd(inv.get("totalAmount"))
     if total is None:
         checks.append({"key": "amount", "label": "Tổng tiền thanh toán", "status": "na", "invoice": inv.get("totalAmount") or "—",
                        "expected": expected_amount, "note": "Không đọc được tổng tiền trên hoá đơn."})
@@ -207,7 +194,7 @@ def invoice_checks(inv: Dict[str, Any], expected_amount: int, vendor_tax: Option
         diff = total - int(expected_amount or 0)
         checks.append({"key": "amount", "label": "Tổng tiền thanh toán", "status": "ok" if diff == 0 else "bad", "invoice": total,
                        "expected": expected_amount, "note": "Khớp số tiền đợt." if diff == 0 else f"Lệch {diff:+,} đ so với số tiền đợt.".replace(",", ".")})
-    before, vat = _money(inv.get("amountBeforeTax")), _money(inv.get("vatAmount"))
+    before, vat = parse_vnd(inv.get("amountBeforeTax")), parse_vnd(inv.get("vatAmount"))
     if total is not None and before is not None and vat is not None:
         ok = before + vat == total
         checks.append({"key": "arith", "label": "Tiền trước thuế + VAT = tổng", "status": "ok" if ok else "bad",

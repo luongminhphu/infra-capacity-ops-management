@@ -249,7 +249,7 @@ def _xcheck_hits(db: Session, term: str, sk: str) -> List[Dict[str, Any]]:
 
 def _spend_hits(db: Session, t: str) -> List[Dict[str, Any]]:
     from ..spend import service
-    from ..spend.models import CapexProject, Contract, OpexItem, Proposal, QuoteRequest, RenovationProject, SpendVendor
+    from ..spend.models import CapexProject, Contract, DocBundle, OpexItem, Proposal, QuoteRequest, RenovationProject, SpendVendor
     like = like_pattern(t)
     hits: List[Dict[str, Any]] = []
 
@@ -273,6 +273,8 @@ def _spend_hits(db: Session, t: str) -> List[Dict[str, Any]]:
         lambda r: f"code={r.code}")
     add(db.query(Proposal).filter(or_(func.lower(Proposal.code).like(like, escape="\\"), func.lower(Proposal.subject).like(like, escape="\\"))).limit(PER_TYPE),
         "proposal", "spend-proposals", lambda r: f"{r.code} — {r.subject}", lambda r: "Tờ trình", lambda r: f"code={r.code}")
+    add(db.query(DocBundle).filter(or_(func.lower(DocBundle.code).like(like, escape="\\"), func.lower(DocBundle.title).like(like, escape="\\"))).limit(PER_TYPE),
+        "docbundle", "spend-docs", lambda r: f"{r.code} — {r.title}", lambda r: "Hồ sơ chứng từ", lambda r: f"code={r.code}")
     vendors = (db.query(SpendVendor).filter(or_(func.lower(SpendVendor.name).like(like, escape="\\"), func.lower(SpendVendor.short_name).like(like, escape="\\"),
                                                 func.lower(SpendVendor.aliases).like(like, escape="\\"))).limit(PER_TYPE).all())
     for v in vendors:
