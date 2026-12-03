@@ -8,6 +8,7 @@ import threading
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -17,7 +18,7 @@ from ..downloads import attachment
 from ..features import require_feature
 from ..models import User
 from ..pagination import paginate
-from ..shared.blobstore import BlobError, BlobNotFound, safe_error
+from ..shared.text import like_pattern
 from ..spend import doc_bundles as svc, files, service
 from ..spend.models import Contract, ContractPayment, DocBundle, DocItem, DocLink, PaymentDocument, SpendFile
 from ..spend.roles import require_spend
@@ -31,15 +32,8 @@ def _start(fn, *args) -> None:
     threading.Thread(target=contextvars.copy_context().run, args=(fn, *args), name="doc-split", daemon=True).start()
 
 
-def _analyze_job(bundle_id: int, username: str) -> None:
-    jobruns._timed("doc_split", svc.run_analysis, (bundle_id, username), "error")   # not leader-only: runs in the web pod
-
-
-def _bytes(row: SpendFile) -> bytes:
-    try:
-        return files.read_bytes(row)
-    except BlobError as exc:
-        raise HTTPException(404 if isinstance(exc, BlobNotFound) else 503, safe_error(exc)) from exc
+def _analyze_job(bundle_id: int, username: str, token) -> None:
+    jobruns._timed("doc_split", svc.run_analysis, (bundle_id, username, token), "error")   # not leader-only: runs in the web pod
 
 
 @router.post("")
@@ -49,7 +43,8 @@ async def create_bundle(request: Request, file: UploadFile = File(...), title: O
         parsed = json.loads(links) if links else None
     except ValueError:
         raise HTTPException(400, "Liên kết không phải JSON hợp lệ.") from None
-    b = svc.create(db, user, request, await files.read_upload(file), file.filename, title, parsed)
+    data = await files.read_upload(file)
+    b = await run_in_threadpool(svc.create, db, user, request, data, file.filename, title, parsed)   # PDF child process: keep the event loop free
     return svc.out(db, b)
 
 
@@ -62,10 +57,10 @@ def list_bundles(response: Response, q: str = Query("", max_length=80), project_
         if val is not None:
             query = query.filter(DocBundle.id.in_(db.query(DocLink.bundle_id).filter(getattr(DocLink, col) == val)))
     if q.strip():
-        like = f"%{q.strip().lower()}%"
-        query = query.filter((DocBundle.code.ilike(like)) | (DocBundle.title.ilike(like)))
+        like = like_pattern(q.strip())
+        query = query.filter(DocBundle.code.ilike(like, escape="\\") | DocBundle.title.ilike(like, escape="\\"))
     rows = paginate(query.order_by(DocBundle.id.desc()), response, offset, limit)
-    counts = dict(db.query(DocItem.bundle_id, func.count(DocItem.id)).filter(DocItem.bundle_id.in_([b.id for b in rows] or [0]))
+    counts = dict(db.query(DocItem.bundle_id, func.count(DocItem.id)).filter(DocItem.bundle_id.in_([b.id for b in rows] or [0]), DocItem.superseded_at.is_(None))
                   .group_by(DocItem.bundle_id).all())
     links = svc.link_labels(db, [b.id for b in rows])
     return {"items": [{**svc.out(db, b, detail=False), "itemCount": counts.get(b.id, 0), "links": links[b.id]} for b in rows]}
@@ -88,13 +83,13 @@ def page_image(code: str, n: int, size: str = Query("s", pattern="^[sl]$"), user
 @router.get("/{code}/original")
 def download_original(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     row = db.get(SpendFile, svc.get(db, code).file_id)
-    return attachment(_bytes(row), row.original_name, row.mime)
+    return attachment(svc.read_file(row), row.original_name, row.mime)
 
 
 @router.get("/{code}/items/{item_id}/file")
 def download_item(code: str, item_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     row = _item_file(db, svc.get(db, code), item_id)
-    return attachment(_bytes(row), row.original_name, row.mime)
+    return attachment(svc.read_file(row), row.original_name, row.mime)
 
 
 def _item_file(db: Session, b: DocBundle, item_id: int) -> SpendFile:
@@ -110,14 +105,22 @@ def _item_file(db: Session, b: DocBundle, item_id: int) -> SpendFile:
 @router.post("/{code}/analyze", status_code=202)
 def analyze(code: str, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     b = svc.get(db, code)
-    svc.claim_analysis(db, b, user, request)
+    token = svc.claim_analysis(db, b, user, request)
     try:
-        _start(_analyze_job, b.id, user.username)
+        _start(_analyze_job, b.id, user.username, token)
     except Exception:
-        db.query(DocBundle).filter_by(id=b.id).update({"status": "failed", "analyzing_at": None})
+        db.query(DocBundle).filter_by(id=b.id, analyzing_at=token).update({"status": "failed", "analyzing_at": None})
         db.commit()
         raise
     return {"code": b.code, "status": "analyzing"}
+
+
+@router.post("/{code}/analyze/cancel")
+def cancel_analyze(code: str, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+    """Stop waiting for a running analysis: back to review with the current items; the thread's result is dropped."""
+    b = svc.get(db, code)
+    svc.cancel_analysis(db, b, user, request)
+    return svc.out(db, b)
 
 
 @router.put("/{code}/items")
@@ -133,7 +136,8 @@ def split(code: str, request: Request, data: Dict[str, Any] = Body(default={}), 
           db: Session = Depends(get_db)):
     b = svc.get(db, code)
     n = svc.split(db, user, request, b, data.get("rowVersion"))
-    return {**svc.out(db, b), "files": n}
+    o = svc.out(db, b)
+    return {**o, "files": len(o["items"]), "created": n}
 
 
 @router.put("/{code}/links")
@@ -148,11 +152,9 @@ def put_links(code: str, request: Request, data: Dict[str, Any] = Body(...), use
 def delete_bundle(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
     """Removes the bundle, its documents, links, thumbnails and files. Copies already in a payment checklist stay."""
     b = svc.get(db, code)
-    items = db.query(DocItem).filter_by(bundle_id=b.id).all()
+    items = db.query(DocItem).filter_by(bundle_id=b.id).all()          # current + superseded (history)
     orig = db.get(SpendFile, b.file_id)
-    children = [f for f in db.query(SpendFile).filter(SpendFile.id.in_([i.file_id for i in items if i.file_id] or [0]))]
-    shared_scan = db.query(DocBundle).filter(DocBundle.id != b.id, DocBundle.file_id.in_(
-        db.query(SpendFile.id).filter(SpendFile.sha256 == orig.sha256))).count()
+    children = db.query(SpendFile).filter(SpendFile.id.in_([i.file_id for i in items if i.file_id] or [0])).all()
     service.audit(db, user, request, "spend.docs.delete", code=b.code, pages=b.page_count, items=len(items))
     db.query(DocLink).filter_by(bundle_id=b.id).delete(synchronize_session=False)
     db.query(DocItem).filter_by(bundle_id=b.id).delete(synchronize_session=False)
@@ -163,8 +165,7 @@ def delete_bundle(code: str, request: Request, user: User = Depends(require_spen
     db.commit()
     for f in (orig, *children):
         files.remove(f)
-    if not shared_scan:
-        svc._drop_thumbs(orig.blob_backend or "fs", [svc.thumb_key(orig.sha256, n, s) for n in range(1, b.page_count + 1) for s in svc.THUMB_SIZES.values()])
+    svc.drop_thumbs(orig.blob_backend or "fs", [svc.thumb_key(orig.storage_key, n, s) for n in range(1, b.page_count + 1) for s in svc.THUMB_SIZES.values()])
     return {"deleted": code}
 
 
@@ -178,7 +179,7 @@ def payment_suggest(code: str, payment_id: int = Query(...), user: User = Depend
         raise HTTPException(404, "Không tìm thấy đợt thanh toán.")
     lines = db.query(PaymentDocument).filter_by(payment_id=p.id).order_by(PaymentDocument.sort_order, PaymentDocument.id).all()
     out = []
-    for it in db.query(DocItem).filter(DocItem.bundle_id == b.id, DocItem.file_id.isnot(None)).order_by(DocItem.seq):
+    for it in db.query(DocItem).filter(DocItem.bundle_id == b.id, DocItem.superseded_at.is_(None), DocItem.file_id.isnot(None)).order_by(DocItem.seq):
         label = service.norm_name(svc.CATEGORIES[it.category])
         match = next((d for d in lines if not d.file_id and (label in service.norm_name(d.name) or service.norm_name(d.name) in label)), None)
         out.append({"itemId": it.id, "title": it.title, "category": it.category, "categoryLabel": svc.CATEGORIES[it.category],
@@ -198,5 +199,5 @@ def attach_to_payment(code: str, request: Request, data: Dict[str, Any] = Body(.
     if d is None or p is None:
         raise HTTPException(404, "Không tìm thấy dòng hồ sơ của đợt thanh toán.")
     c = db.get(Contract, p.contract_id)
-    spend_payments.attach_bytes(db, user, request, c, p, d, _bytes(row), row.original_name, bundle=b.code, itemId=data["itemId"])
+    spend_payments.attach_bytes(db, user, request, c, p, d, svc.read_file(row), row.original_name, bundle=b.code, itemId=data["itemId"])
     return spend_payments._out(db, c)

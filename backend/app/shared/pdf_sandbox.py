@@ -7,8 +7,10 @@ no stack trace).
 """
 import base64
 import json
+import os
 import subprocess
 import sys
+import threading
 
 MAX_PAGES = 100
 MAX_EDGE_PT = 5000
@@ -16,6 +18,7 @@ MAX_PIXELS_PAGE = 4_000_000
 MAX_PIXELS_TOTAL = 150_000_000
 MEM_LIMIT = 1 << 30
 TIMEOUTS = {"count": 10, "thumbs": 60, "split": 60}
+_SLOTS = threading.BoundedSemaphore(2)      # at most two child processes (1 GB each) at once per web process
 
 
 class PdfSandboxError(Exception):
@@ -25,9 +28,11 @@ class PdfSandboxError(Exception):
 # ---------------------------------------------------------------- parent side
 def _run(op: str, data: bytes, timeout: float | None = None, **args) -> dict:
     req = json.dumps({"op": op, "args": args, "pdf": base64.b64encode(data).decode()})
+    env = {"PATH": os.environ.get("PATH", ""), "LANG": "C.UTF-8"}      # no secrets from the web process
     try:
-        p = subprocess.run([sys.executable, "-I", __file__], input=req.encode(), capture_output=True,
-                           timeout=TIMEOUTS[op] if timeout is None else timeout)
+        with _SLOTS:
+            p = subprocess.run([sys.executable, "-I", __file__], input=req.encode(), capture_output=True, env=env,
+                               timeout=TIMEOUTS[op] if timeout is None else timeout)
     except subprocess.TimeoutExpired:
         raise PdfSandboxError("Xử lý PDF quá thời gian cho phép.") from None
     try:
@@ -92,20 +97,22 @@ def _child_main() -> None:
         if req["op"] == "count":
             out = {"pages": n}
         elif req["op"] == "thumbs":
+            sizes = sorted(args["sizes"], reverse=True)
             total, thumbs = 0, []
             for i in range(n):
                 w, h = pdf[i].get_size()
-                row = []
-                for width in args["sizes"]:
-                    scale = width / w
-                    px = int(width * h * scale)
-                    total += px
-                    if px > MAX_PIXELS_PAGE or total > MAX_PIXELS_TOTAL:
-                        raise PdfSandboxError("Ảnh thu nhỏ quá lớn, không tạo được.")
+                px = int(sizes[0] * h * sizes[0] / w)
+                total += px
+                if px > MAX_PIXELS_PAGE or total > MAX_PIXELS_TOTAL:
+                    raise PdfSandboxError("Ảnh thu nhỏ quá lớn, không tạo được.")
+                big = pdf[i].render(scale=sizes[0] / w).to_pil().convert("RGB")     # render once, shrink for the other sizes
+                row = {}
+                for width in sizes:
+                    img = big if width == sizes[0] else big.resize((width, max(1, round(big.height * width / big.width))))
                     buf = io.BytesIO()
-                    pdf[i].render(scale=scale).to_pil().convert("RGB").save(buf, "JPEG", quality=80)
-                    row.append(base64.b64encode(buf.getvalue()).decode())
-                thumbs.append(row)
+                    img.save(buf, "JPEG", quality=80)
+                    row[width] = base64.b64encode(buf.getvalue()).decode()
+                thumbs.append([row[x] for x in args["sizes"]])
             out = {"thumbs": thumbs}
         elif req["op"] == "split":
             files = []

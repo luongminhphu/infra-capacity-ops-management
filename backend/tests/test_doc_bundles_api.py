@@ -84,12 +84,11 @@ def test_upload_edit_split_link(dapp, editor):
     assert r.status_code == 200 and {(x["kind"], x["code"]) for x in r.json()["links"]} == {("contract", c["code"]), ("payment", c["code"])}
     assert editor.get(f"/api/doc-bundles?payment_id={pay['id']}").json()["items"][0]["code"] == code
     assert editor.get("/api/doc-bundles?q=thanh toán").json()["items"][0]["itemCount"] == 3
-    # re-split keeps the old child files
+    # splitting again with nothing changed creates no file
     old_ids = {i["file"]["id"] for i in its}
-    assert editor.post(f"/api/doc-bundles/{code}/split").status_code == 200
-    db = SessionLocal()
-    assert db.query(SpendFile).filter(SpendFile.id.in_(old_ids)).count() == 3
-    db.close()
+    r = editor.post(f"/api/doc-bundles/{code}/split")
+    assert r.status_code == 200 and r.json()["created"] == 0 and r.json()["history"] == []
+    assert {i["file"]["id"] for i in r.json()["items"]} == old_ids
 
 
 def test_roles_and_bad_pdf(app_, dapp, editor):
@@ -122,7 +121,8 @@ def test_analyze_ai_fallback_and_single_claim(dapp, editor, sync_threads, monkey
     monkeypatch.setattr(doc_ai, "analyze", lambda db, u, pdf, n: ([seg(1, 3, "invoice", source="ai", confidence="high"), seg(4, 6, "cq", source="ai", confidence="high")], None))
     assert editor.post(f"/api/doc-bundles/{code}/analyze").status_code == 202
     d = editor.get(f"/api/doc-bundles/{code}").json()
-    assert [(i["category"], i["pageFrom"], i["pageTo"], i["source"]) for i in d["items"]] == [("contract", 1, 2, "manual"), ("cq", 4, 6, "ai")]
+    assert [(i["category"], i["pageFrom"], i["pageTo"], i["source"]) for i in d["items"]] == [
+        ("contract", 1, 2, "manual"), ("invoice", 3, 3, "ai"), ("cq", 4, 6, "ai")]      # AI segment cut around the manual one
     # claim is a conditional UPDATE: a bundle already analyzing refuses a second run
     db = SessionLocal()
     db.query(DocBundle).filter_by(code=code).update({"status": "analyzing", "analyzing_at": dt.datetime.utcnow()})
@@ -189,3 +189,126 @@ def test_search_finds_bundle(dapp, editor):
     code = _upload(editor, 2, title="Biên bản kho Hà Nội").json()["code"]
     hits = editor.get("/api/search?q=kho hà").json()["items"]
     assert any(h["type"] == "docbundle" and code in h["label"] for h in hits)
+
+
+def _cnt(model, **kw):
+    db = SessionLocal()
+    try:
+        return db.query(model).filter_by(**kw).count()
+    finally:
+        db.close()
+
+
+def test_failed_duplicate_upload_keeps_other_bundle_thumbs(dapp, editor, monkeypatch):
+    pdf = make_pdf(3)
+    a = editor.post("/api/doc-bundles", files={"file": ("a.pdf", pdf, "application/pdf")}).json()["code"]
+    from app.spend import codes
+
+    def boom(*x, **k):
+        raise RuntimeError("x")
+    monkeypatch.setattr(codes, "next_code", boom)
+    assert editor.post("/api/doc-bundles", files={"file": ("b.pdf", pdf, "application/pdf")}).status_code == 500
+    monkeypatch.undo()
+    assert editor.get(f"/api/doc-bundles/{a}/pages/2.png?size=l").status_code == 200
+
+
+def test_missing_thumb_is_rendered_again(dapp, editor):
+    from app.shared import blobstore
+    from app.spend import doc_bundles as svc, files
+    code = _upload(editor, 2).json()["code"]
+    db = SessionLocal()
+    row = db.get(SpendFile, db.query(DocBundle).filter_by(code=code).one().file_id)
+    blobstore.store(row.blob_backend or "fs").delete(files._bucket(), svc.thumb_key(row.storage_key, 1, 160))
+    db.close()
+    assert editor.get(f"/api/doc-bundles/{code}/pages/1.png?size=s").status_code == 200
+
+
+def test_resplit_history_and_delete(dapp, editor, admin):
+    code = _upload(editor, 6).json()["code"]
+    editor.put(f"/api/doc-bundles/{code}/items", json={"items": [seg(1, 3, "invoice"), seg(4, 6, "cq")]})
+    first = editor.post(f"/api/doc-bundles/{code}/split").json()
+    inv, cq = first["items"]
+    # edit: the invoice keeps its pages (file kept, title only), the cq is cut differently
+    r = editor.put(f"/api/doc-bundles/{code}/items", json={"items": [seg(1, 3, "invoice", title="HĐ 01"), seg(4, 5, "cq"), seg(6, 6, "other")]})
+    assert r.status_code == 200 and r.json()["status"] == "review"
+    assert [h["id"] for h in r.json()["history"]] == [cq["id"]] and r.json()["items"][0]["file"]["id"] == inv["file"]["id"]
+    second = editor.post(f"/api/doc-bundles/{code}/split").json()
+    assert second["created"] == 2 and second["files"] == 3 and second["status"] == "split"
+    hist = second["history"][0]
+    assert hist["file"]["id"] == cq["file"]["id"] and hist["supersededAt"]
+    assert len(pdfium.PdfDocument(editor.get(f"/api/doc-bundles/{code}/items/{hist['id']}/file").content)) == 3
+    assert [i["seq"] for i in second["items"]] == [1, 2, 3]
+    assert editor.get(f"/api/doc-bundles?q={code}").json()["items"][0]["itemCount"] == 3
+    db = SessionLocal()
+    ids = {i.file_id for i in db.query(DocItem).filter(DocItem.file_id.isnot(None))}
+    orig = db.query(DocBundle).filter_by(code=code).one().file_id
+    db.close()
+    assert len(ids) == 4                       # 2 first split + 2 re-cut (the unchanged invoice kept its file)
+    assert admin.delete(f"/api/doc-bundles/{code}").status_code == 200
+    db = SessionLocal()
+    assert db.query(SpendFile).filter(SpendFile.id.in_(ids | {orig})).count() == 0 and db.query(DocItem).count() == 0
+    db.close()
+
+
+def test_stale_analysis_does_not_overwrite(dapp, editor, monkeypatch):
+    from app.spend import doc_bundles as svc
+    code = _upload(editor, 4).json()["code"]
+    monkeypatch.setattr(doc_ai, "enabled", lambda db: True)
+    monkeypatch.setattr(doc_ai, "analyze", lambda db, u, pdf, n: ([seg(1, 4, "cq", source="ai")], None))
+    db = SessionLocal()
+    b = db.query(DocBundle).filter_by(code=code).one()
+    user = db.query(svc.User).first()
+    uname = user.username
+    old = svc.claim_analysis(db, b, user, None)
+    # the first run goes stale (15 min) and a second one takes over with a new token
+    db.query(DocBundle).filter_by(code=code).update({"analyzing_at": dt.datetime.utcnow() - dt.timedelta(minutes=16)})
+    db.commit()
+    db.close()
+    db = SessionLocal()
+    user = db.query(svc.User).filter_by(username=uname).one()
+    new = svc.claim_analysis(db, db.query(DocBundle).filter_by(code=code).one(), user, None)
+    db.close()
+    assert svc.run_analysis(db_id(code), uname, old) is None          # old thread: nothing written
+    assert _cnt(DocItem) == 0 and _status(code) == "analyzing"
+    assert svc.run_analysis(db_id(code), uname, new) == {"pages": 4, "segments": 1}
+    assert _status(code) == "review" and _cnt(DocItem) == 1
+
+
+def db_id(code):
+    db = SessionLocal()
+    try:
+        return db.query(DocBundle).filter_by(code=code).one().id
+    finally:
+        db.close()
+
+
+def _status(code):
+    db = SessionLocal()
+    try:
+        return db.query(DocBundle).filter_by(code=code).one().status
+    finally:
+        db.close()
+
+
+def test_cancel_analysis_and_failed_is_editable(dapp, editor, monkeypatch):
+    from app.spend import doc_bundles as svc
+    code = _upload(editor, 4).json()["code"]
+    editor.put(f"/api/doc-bundles/{code}/items", json={"items": [seg(1, 4, "invoice")]})
+    assert editor.post(f"/api/doc-bundles/{code}/analyze/cancel").status_code == 409      # not analyzing
+    monkeypatch.setattr(svc.threading if hasattr(svc, "threading") else __import__("threading"), "Thread", lambda *a, **k: type("T", (), {"start": lambda self: None})())
+    assert editor.post(f"/api/doc-bundles/{code}/analyze").status_code == 202
+    assert _status(code) == "analyzing"
+    r = editor.post(f"/api/doc-bundles/{code}/analyze/cancel")
+    assert r.status_code == 200 and r.json()["status"] == "review" and len(r.json()["items"]) == 1
+    db = SessionLocal()
+    db.query(DocBundle).filter_by(code=code).update({"status": "failed"})
+    db.commit()
+    db.close()
+    r = editor.put(f"/api/doc-bundles/{code}/items", json={"items": [seg(1, 2, "invoice"), seg(3, 4, "cq")]})
+    assert r.status_code == 200 and r.json()["status"] == "review"
+
+
+def test_link_audit_normalized_and_search_escape(dapp, editor):
+    code = _upload(editor, 2, title="100% hồ_sơ").json()["code"]
+    assert editor.get("/api/doc-bundles?q=100%25").json()["items"][0]["code"] == code
+    assert editor.get("/api/doc-bundles?q=zz%25").json()["items"] == []

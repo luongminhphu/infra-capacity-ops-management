@@ -911,7 +911,6 @@ class DocBundle(_Audited, Base):
     status = Column(String(10), nullable=False, default="uploaded")
     analyze_note = Column(String(500), nullable=True)
     analyzing_at = Column(DateTime, nullable=True)      # set when status -> analyzing; > 15 minutes = failed
-    ai_run_id = Column(Integer, nullable=True)
     split_at = Column(DateTime, nullable=True)
     row_version = Column(Integer, nullable=False, default=1)
 
@@ -926,7 +925,9 @@ class DocItem(Base):
         CheckConstraint("(page_from IS NULL AND page_to IS NULL) OR (page_from IS NOT NULL AND page_to IS NOT NULL AND page_from >= 1 AND page_to >= page_from)",
                         name="ck_doc_item_pages"),
         CheckConstraint("amount IS NULL OR amount >= 0", name="ck_doc_item_amount"),
-        UniqueConstraint("bundle_id", "seq", name="uq_doc_item_seq"),
+        # only current items are unique by seq; superseded ones are split history
+        Index("uq_doc_item_seq", "bundle_id", "seq", unique=True,
+              postgresql_where=text("superseded_at IS NULL"), sqlite_where=text("superseded_at IS NULL")),
     )
 
     id = Column(Integer, primary_key=True)
@@ -945,6 +946,7 @@ class DocItem(Base):
     confidence = Column(String(6), nullable=False, default="manual")
     source = Column(String(6), nullable=False, default="manual")
     file_id = Column(Integer, ForeignKey("spend_files.id", ondelete="RESTRICT"), nullable=True, index=True)
+    superseded_at = Column(DateTime, nullable=True)     # set when a re-split / edit replaced this item (its file is history)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     created_by = Column(String(255), nullable=True)
 
@@ -953,8 +955,9 @@ class DocLink(Base):
     """Links a bundle to exactly one project / contract / payment / Capex project (real FKs, cascade on delete)."""
     __tablename__ = "doc_links"
     __table_args__ = (
-        CheckConstraint("(project_id IS NOT NULL) + (contract_id IS NOT NULL) + (payment_id IS NOT NULL) + "
-                        "(capex_project_id IS NOT NULL) = 1", name="ck_doc_link_one"),
+        # boolean + boolean is not valid on PostgreSQL: sum CASE expressions instead
+        CheckConstraint(" + ".join(f"(CASE WHEN {c} IS NOT NULL THEN 1 ELSE 0 END)" for c in DOC_LINK_COLS) + " = 1",
+                        name="ck_doc_link_one"),
         *(Index(f"uq_doc_link_{c}", "bundle_id", c, unique=True,
                 postgresql_where=text(f"{c} IS NOT NULL"), sqlite_where=text(f"{c} IS NOT NULL")) for c in DOC_LINK_COLS),
     )

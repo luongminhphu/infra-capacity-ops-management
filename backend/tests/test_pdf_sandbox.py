@@ -60,3 +60,23 @@ def test_thumbs_pixel_cap():
 def test_timeout():
     with pytest.raises(sb.PdfSandboxError, match="quá thời gian"):
         sb.page_count(make_pdf(1), timeout=0.001)
+
+
+def test_thumbs_one_render_shrunk(monkeypatch):
+    out = sb.render_thumbs(make_pdf(2), (160, 900))
+    from PIL import Image
+    sizes = [[Image.open(io.BytesIO(x)).size for x in page] for page in out]
+    assert sizes == [[(160, 240), (900, 1350)]] * 2
+
+
+def test_child_env_is_minimal(monkeypatch):
+    seen = {}
+    real = sb.subprocess.run
+
+    def spy(*a, **kw):
+        seen.update(kw["env"])
+        return real(*a, **kw)
+    monkeypatch.setenv("SECRET_KEY", "x")
+    monkeypatch.setattr(sb.subprocess, "run", spy)
+    sb.page_count(make_pdf(1))
+    assert set(seen) == {"PATH", "LANG"}

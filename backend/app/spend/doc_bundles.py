@@ -63,7 +63,7 @@ from sqlalchemy.orm import Session  # noqa: E402
 
 from ..models import User  # noqa: E402
 from ..shared import blobstore, pdf_sandbox  # noqa: E402
-from ..shared.blobstore import BlobError  # noqa: E402
+from ..shared.blobstore import BlobError, BlobNotFound, safe_error  # noqa: E402
 from . import codes, files, fiscal, service  # noqa: E402
 from . import settings as spend_settings  # noqa: E402
 from .models import (  # noqa: E402
@@ -73,13 +73,21 @@ from .models import (  # noqa: E402
 logger = logging.getLogger("vco.spend.docs")
 THUMB_SIZES = {"s": 160, "l": 900}
 STALE_ANALYZING = dt.timedelta(minutes=15)
-EDITABLE = ("uploaded", "review", "split")
+EDITABLE = ("uploaded", "review", "split", "failed")
 LINK_KINDS = dict(zip(("project", "contract", "payment", "capex"), DOC_LINK_COLS))
 MAX_SERIALS = 50
 
 
-def thumb_key(sha: str, page: int, size: int) -> str:
-    return f"thumbs/{sha}/{page}-{size}"
+def thumb_key(storage_key: str, page: int, size: int) -> str:
+    """Per scan file (SpendFile.storage_key is unique per upload), so two bundles never share or delete each other's images."""
+    return f"thumbs/{storage_key}/{page}-{size}"
+
+
+def read_file(row: SpendFile) -> bytes:
+    try:
+        return files.read_bytes(row)
+    except BlobError as exc:
+        raise HTTPException(404 if isinstance(exc, BlobNotFound) else 503, safe_error(exc)) from exc
 
 
 def status_of(b: DocBundle) -> str:
@@ -101,7 +109,25 @@ def _touch(db: Session, b: DocBundle, user: User, expected: Any = None) -> None:
     b.updated_at, b.updated_by = dt.datetime.utcnow(), user.username
 
 
+def _active(db: Session, b: DocBundle):
+    return db.query(DocItem).filter(DocItem.bundle_id == b.id, DocItem.superseded_at.is_(None))
+
+
 # ---------------------------------------------------------------- create
+def _put_thumbs(row: SpendFile, thumbs) -> List[str]:
+    keys: List[str] = []
+    try:
+        for n, page in enumerate(thumbs, 1):
+            for size, img in zip(THUMB_SIZES.values(), page):
+                key = thumb_key(row.storage_key, n, size)
+                blobstore.store(row.blob_backend or "fs").put(files._bucket(), key, img, "image/jpeg")
+                keys.append(key)
+    except BlobError:
+        drop_thumbs(row.blob_backend or "fs", keys)
+        raise
+    return keys
+
+
 def create(db: Session, user: User, request, data: bytes, filename: Optional[str], title: Optional[str],
            links: Optional[list]) -> DocBundle:
     """Store the scan, render both thumbnail sizes once (child process) and add the bundle as `uploaded`."""
@@ -116,11 +142,7 @@ def create(db: Session, user: User, request, data: bytes, filename: Optional[str
     row, tmp, final = files.store(db, data, filename, user.username, allowed=(files.PDF,))
     written: List[str] = []
     try:
-        for n, page in enumerate(thumbs, 1):
-            for size, img in zip(THUMB_SIZES.values(), page):
-                key = thumb_key(row.sha256, n, size)
-                blobstore.store(row.blob_backend).put(files._bucket(), key, img, "image/jpeg")
-                written.append(key)
+        written = _put_thumbs(row, thumbs)
         cfg = spend_settings.load(db)
         b = DocBundle(code=codes.next_code(db, "doc_bundle", fiscal.fiscal_year(fiscal.today_vn(), cfg.fiscal_start_month)),
                       title=service._text(title, "tiêu đề", 255) or files.clean_name(filename, files.PDF)[:-4][:255] or "Hồ sơ chứng từ",
@@ -135,12 +157,12 @@ def create(db: Session, user: User, request, data: bytes, filename: Optional[str
     except Exception:
         db.rollback()
         files.discard(tmp)
-        _drop_thumbs(row.blob_backend, written)
+        drop_thumbs(row.blob_backend or "fs", written)
         raise
     return b
 
 
-def _drop_thumbs(backend: str, keys) -> None:
+def drop_thumbs(backend: str, keys) -> None:
     for k in keys:
         try:
             blobstore.store(backend).delete(files._bucket(), k)
@@ -149,13 +171,25 @@ def _drop_thumbs(backend: str, keys) -> None:
 
 
 def thumb(db: Session, b: DocBundle, page: int, size: int) -> bytes:
+    """The stored image; when the blob is gone (volume restored without thumbnails) render them again from the scan."""
     if not 1 <= page <= b.page_count:
         raise HTTPException(404, "Không có trang này.")
     row = db.get(SpendFile, b.file_id)
+    key = thumb_key(row.storage_key, page, size)
     try:
-        return blobstore.store(row.blob_backend or "fs").get(files._bucket(), thumb_key(row.sha256, page, size))
+        return blobstore.store(row.blob_backend or "fs").get(files._bucket(), key)
+    except BlobNotFound:
+        pass
     except BlobError as exc:
-        raise HTTPException(404, "Ảnh thu nhỏ không còn trong kho.") from exc
+        raise HTTPException(503, safe_error(exc)) from exc
+    try:
+        thumbs = pdf_sandbox.render_thumbs(read_file(row), tuple(THUMB_SIZES.values()))
+        _put_thumbs(row, thumbs)
+    except pdf_sandbox.PdfSandboxError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except BlobError as exc:
+        raise HTTPException(503, safe_error(exc)) from exc
+    return thumbs[page - 1][list(THUMB_SIZES.values()).index(size)]
 
 
 # ---------------------------------------------------------------- items
@@ -188,20 +222,39 @@ def _row(d: Any, page_count: int) -> Dict[str, Any]:
 
 
 def replace_items(db: Session, b: DocBundle, rows: List[Dict[str, Any]], user: User) -> None:
+    """Make `rows` the current items. A split item whose pages + category are unchanged keeps its file; any other split
+    item is marked superseded (its file stays as history); items that were never split are deleted."""
     errors = validate_segments(rows, b.page_count)
     if errors:
         raise HTTPException(422, "; ".join(errors))
-    db.query(DocItem).filter(DocItem.bundle_id == b.id).delete(synchronize_session=False)
+    old = _active(db, b).all()
+    keep = {(i.page_from, i.page_to, i.category): i for i in old if i.file_id}
+    wanted = {(r["pageFrom"], r["pageTo"], r["category"]) for r in rows}
+    now = dt.datetime.utcnow()
+    for i in old:
+        if not i.file_id:
+            db.delete(i)
+        elif (i.page_from, i.page_to, i.category) not in wanted:
+            i.superseded_at = now
+            keep.pop((i.page_from, i.page_to, i.category))
+    for i in keep.values():
+        i.seq = -i.id                       # free the seq numbers before they are reassigned
     db.flush()
     for seq, r in enumerate(sorted(rows, key=lambda r: r["pageFrom"]), 1):
-        db.add(DocItem(bundle_id=b.id, seq=seq, page_from=r["pageFrom"], page_to=r["pageTo"], created_by=user.username,
-                       **{k: v for k, v in r.items() if k not in ("pageFrom", "pageTo")}))
+        cols = {k: v for k, v in r.items() if k not in ("pageFrom", "pageTo")}
+        it = keep.get((r["pageFrom"], r["pageTo"], r["category"]))
+        if it is not None:
+            it.seq = seq
+            for k, v in cols.items():
+                setattr(it, k, v)
+        else:
+            db.add(DocItem(bundle_id=b.id, seq=seq, page_from=r["pageFrom"], page_to=r["pageTo"], created_by=user.username, **cols))
     db.flush()
 
 
 def save_items(db: Session, user: User, request, b: DocBundle, items: Any, expected: Any = None) -> None:
     if status_of(b) not in EDITABLE:
-        raise HTTPException(409, "Hồ sơ đang phân tích hoặc lỗi — chưa sửa được tài liệu.")
+        raise HTTPException(409, "Hồ sơ đang phân tích — chưa sửa được tài liệu.")
     if not isinstance(items, list) or not 1 <= len(items) <= b.page_count:
         raise HTTPException(400, "Danh sách tài liệu không hợp lệ.")
     _touch(db, b, user, expected)
@@ -212,9 +265,9 @@ def save_items(db: Session, user: User, request, b: DocBundle, items: Any, expec
 
 
 # ---------------------------------------------------------------- analyze (background thread)
-def claim_analysis(db: Session, b: DocBundle, user: User, request) -> None:
+def claim_analysis(db: Session, b: DocBundle, user: User, request) -> dt.datetime:
     """uploaded | review | failed (or analyzing for over 15 minutes) -> analyzing, by one conditional UPDATE: of two
-    concurrent requests only one gets rowcount 1."""
+    concurrent requests only one gets rowcount 1. Returns the token (`analyzing_at`) the thread must present to write."""
     now = dt.datetime.utcnow()
     res = db.execute(update(DocBundle).where(
         DocBundle.id == b.id,
@@ -226,48 +279,135 @@ def claim_analysis(db: Session, b: DocBundle, user: User, request) -> None:
         raise HTTPException(409, "Hồ sơ đang được phân tích hoặc đã tách — không phân tích lại được.")
     service.audit(db, user, request, "spend.docs.analyze", code=b.code)
     db.commit()
+    return now
+
+
+def cancel_analysis(db: Session, b: DocBundle, user: User, request) -> None:
+    """analyzing -> review, items kept; the running thread no longer matches the token and drops its result."""
+    now = dt.datetime.utcnow()
+    res = db.execute(update(DocBundle).where(DocBundle.id == b.id, DocBundle.status == "analyzing").values(
+        status="review", analyzing_at=None, analyze_note="Đã huỷ phân tích.", row_version=DocBundle.row_version + 1,
+        updated_at=now, updated_by=user.username))
+    if res.rowcount != 1:
+        db.rollback()
+        raise HTTPException(409, "Hồ sơ không đang được phân tích.")
+    service.audit(db, user, request, "spend.docs.analyze_cancel", code=b.code)
+    db.commit()
+
+
+def _finish(db: Session, bundle_id: int, token: dt.datetime, status: str, note: Optional[str]) -> bool:
+    """Write the end state only while this thread still owns the analysis (status analyzing AND same token)."""
+    res = db.execute(update(DocBundle).where(
+        DocBundle.id == bundle_id, DocBundle.status == "analyzing", DocBundle.analyzing_at == token,
+    ).values(status=status, analyzing_at=None, analyze_note=(note or "")[:500] or None,
+             row_version=DocBundle.row_version + 1, updated_at=dt.datetime.utcnow()))
+    return res.rowcount == 1
 
 
 def _fallback(n: int) -> List[Dict[str, Any]]:
     return [{"pageFrom": 1, "pageTo": n, "category": "other", "confidence": "low", "source": "ai"}]
 
 
-def run_analysis(bundle_id: int, username: str) -> Optional[Dict[str, int]]:
+_AI_OPTIONAL = ("title", "docNumber", "issuedOn", "vendor", "amount", "serials")
+
+
+def _ai_row(s: Any, n: int) -> Optional[Dict[str, Any]]:
+    """An AI segment with the fields that fail validation dropped one by one; None when pages / category are unusable."""
+    if not isinstance(s, dict):
+        return None
+    base = {**{k: s.get(k) for k in ("pageFrom", "pageTo", "category", "confidence")}, "source": "ai"}
+    try:
+        row = _row(base, n)
+    except HTTPException:
+        return None
+    if not 1 <= row["pageFrom"] <= row["pageTo"] <= n:
+        return None
+    good = {}
+    for k in _AI_OPTIONAL:
+        try:
+            _row({**base, k: s.get(k)}, n)
+            good[k] = s.get(k)
+        except HTTPException:
+            pass
+    return _row({**base, **good}, n)
+
+
+def _subtract(a: int, b: int, occupied) -> List[tuple]:
+    pieces = [(a, b)]
+    for oa, ob in occupied:
+        nxt = []
+        for x, y in pieces:
+            if ob < x or oa > y:
+                nxt.append((x, y))
+                continue
+            if x < oa:
+                nxt.append((x, oa - 1))
+            if ob < y:
+                nxt.append((ob + 1, y))
+        pieces = nxt
+    return pieces
+
+
+def fit_ai_rows(fresh: List[Dict[str, Any]], kept: List[Dict[str, Any]], n: int) -> tuple:
+    """AI rows cut around the manual items (and around each other, earlier wins); pages nobody covers become an `other` row.
+    Returns (rows, adjusted) — `adjusted` when anything was cut or filled."""
+    occupied = sorted((k["pageFrom"], k["pageTo"]) for k in kept)
+    out, adjusted = [], False
+    for r in sorted(fresh, key=lambda r: (r["pageFrom"], r["pageTo"])):
+        pieces = _subtract(r["pageFrom"], r["pageTo"], occupied)
+        adjusted = adjusted or pieces != [(r["pageFrom"], r["pageTo"])]
+        for a, b in pieces:
+            out.append({**r, "pageFrom": a, "pageTo": b})
+            occupied.append((a, b))
+    pos = 1
+    for a, b in sorted(occupied):
+        if a > pos:
+            out.append(_row({**_fallback(n)[0], "pageFrom": pos, "pageTo": a - 1}, n))
+            adjusted = True
+        pos = max(pos, b + 1)
+    if pos <= n:
+        out.append(_row({**_fallback(n)[0], "pageFrom": pos, "pageTo": n}, n))
+        adjusted = True
+    return out, adjusted
+
+
+def run_analysis(bundle_id: int, username: str, token: dt.datetime) -> Optional[Dict[str, int]]:
     """Thread body: ask doc_ai for the segments (AI off / failed -> one `other` segment to split by hand), keep manual
-    items and replace only the AI ones. Returns counters for job_runs, None on failure."""
+    items and replace only the AI ones. Every write needs `token` (see `_finish`): a cancelled or superseded run writes
+    nothing. Returns counters for job_runs, None on failure."""
     from ..database import SessionLocal
     from . import doc_ai
     with SessionLocal() as db:
-        b = db.get(DocBundle, bundle_id)
         try:
+            b = db.get(DocBundle, bundle_id)
             user = db.query(User).filter_by(username=username).first()
+            ai_on = bool(doc_ai.enabled(db))
             segs, note = _fallback(b.page_count), "AI chưa bật cho Hồ sơ chứng từ — chia tay các tài liệu."
-            if doc_ai.enabled(db):
+            if ai_on:
                 segs, note = doc_ai.analyze(db, user, files.read_bytes(db.get(SpendFile, b.file_id)), b.page_count)
-            kept = [_row(_item_dict(i), b.page_count) for i in db.query(DocItem).filter_by(bundle_id=b.id, source="manual")]
-            try:
-                fresh = [_row(s, b.page_count) for s in segs]
-                fresh = [r for r in fresh if not any(k["pageFrom"] <= r["pageTo"] and r["pageFrom"] <= k["pageTo"] for k in kept)]
-                bad = not kept and validate_segments(fresh, b.page_count)
-            except HTTPException:
-                bad = True
-            if bad:
-                fresh, note = [_row(s, b.page_count) for s in _fallback(b.page_count)], "AI trả về phân đoạn không hợp lệ — chia tay các tài liệu."
-            db.query(DocItem).filter_by(bundle_id=b.id).delete(synchronize_session=False)
-            db.flush()
-            for seq, r in enumerate(sorted(kept + fresh, key=lambda r: r["pageFrom"]), 1):
-                db.add(DocItem(bundle_id=b.id, seq=seq, page_from=r["pageFrom"], page_to=r["pageTo"], created_by=username,
-                               **{k: v for k, v in r.items() if k not in ("pageFrom", "pageTo")}))
-            b.status, b.analyze_note, b.analyzing_at = "review", (note or "")[:500] or None, None
+            kept = [_row(_item_dict(i), b.page_count) for i in _active(db, b).filter(DocItem.source == "manual")]
+            fresh = [r for r in (_ai_row(s, b.page_count) for s in segs) if r]
+            if not fresh:
+                fresh, note = _fallback_rows(b.page_count), "AI trả về phân đoạn không hợp lệ — chia tay các tài liệu."
+            fresh, adjusted = fit_ai_rows(fresh, kept, b.page_count)
+            if adjusted and ai_on:
+                note = f"{note or ''} Một số trang AI chưa phủ hết hoặc trùng bản sửa tay — kiểm tra lại.".strip()
+            if not _finish(db, bundle_id, token, "review", note):
+                db.rollback()
+                return None
+            replace_items(db, b, kept + fresh, user)
             db.commit()
             return {"pages": b.page_count, "segments": len(fresh)}
         except Exception:  # noqa: BLE001 — recorded in job_runs; the user sees "failed" and retries
             logger.exception("doc_split analysis failed for bundle %s", bundle_id)
             db.rollback()
-            db.query(DocBundle).filter_by(id=bundle_id).update({"status": "failed", "analyzing_at": None,
-                                                                "analyze_note": "Phân tích không thành công — thử lại hoặc chia tay."})
+            _finish(db, bundle_id, token, "failed", "Phân tích không thành công — thử lại hoặc chia tay.")
             db.commit()
             return None
+
+
+def _fallback_rows(n: int) -> List[Dict[str, Any]]:
+    return [_row(s, n) for s in _fallback(n)]
 
 
 def _item_dict(i: DocItem) -> Dict[str, Any]:
@@ -278,25 +418,27 @@ def _item_dict(i: DocItem) -> Dict[str, Any]:
 
 # ---------------------------------------------------------------- split
 def split(db: Session, user: User, request, b: DocBundle, expected: Any = None) -> int:
-    """Cut every item out of the original into its own PDF. Splitting again stores new files and points the items at
-    them; the old child files stay in `spend_files` (history). Returns the number of files."""
+    """Cut every item that has no file yet out of the original into its own PDF. Items whose pages + category did not
+    change keep their file (see `replace_items`); replaced ones stay as history. Returns the number of NEW files."""
     if status_of(b) not in EDITABLE:
-        raise HTTPException(409, "Hồ sơ đang phân tích hoặc lỗi — chưa tách được.")
-    items = db.query(DocItem).filter_by(bundle_id=b.id).order_by(DocItem.seq).all()
+        raise HTTPException(409, "Hồ sơ đang phân tích — chưa tách được.")
+    items = _active(db, b).order_by(DocItem.seq).all()
     errors = validate_segments([{"pageFrom": i.page_from, "pageTo": i.page_to} for i in items], b.page_count)
     if errors:
         raise HTTPException(422, "; ".join(errors))
-    orig = files.read_bytes(db.get(SpendFile, b.file_id))
-    try:
-        parts = pdf_sandbox.split(orig, [(i.page_from, i.page_to) for i in items])
-    except pdf_sandbox.PdfSandboxError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    if sum(map(len, parts)) > 3 * len(orig) + 1024 * 1024:     # a split should never be much bigger than its source
-        raise HTTPException(422, "Các file sau khi tách lớn bất thường — kiểm tra file gốc.")
+    todo, parts = [i for i in items if not i.file_id], []
+    if todo:
+        orig = read_file(db.get(SpendFile, b.file_id))
+        try:
+            parts = pdf_sandbox.split(orig, [(i.page_from, i.page_to) for i in todo])
+        except pdf_sandbox.PdfSandboxError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        if sum(map(len, parts)) > 3 * len(orig) + 1024 * 1024:     # a split should never be much bigger than its source
+            raise HTTPException(422, "Các file sau khi tách lớn bất thường — kiểm tra file gốc.")
     handles = []
     try:
         _touch(db, b, user, expected)
-        for item, data in zip(items, parts):
+        for item, data in zip(todo, parts):
             row, tmp, final = files.store(db, data, f"{b.code}-{item.seq:02d}-{item.category}.pdf", user.username, allowed=(files.PDF,))
             handles.append((tmp, final))
             item.file_id = row.id
@@ -314,7 +456,7 @@ def split(db: Session, user: User, request, b: DocBundle, expected: Any = None) 
 
 
 # ---------------------------------------------------------------- links
-def _set_links(db: Session, b: DocBundle, links: Any, user: User) -> None:
+def _set_links(db: Session, b: DocBundle, links: Any, user: User) -> list:
     if not isinstance(links, list) or len(links) > 50:
         raise HTTPException(400, "Danh sách liên kết không hợp lệ.")
     models = {"project": RenovationProject, "contract": Contract, "payment": ContractPayment, "capex": CapexProject}
@@ -329,12 +471,13 @@ def _set_links(db: Session, b: DocBundle, links: Any, user: User) -> None:
     db.query(DocLink).filter(DocLink.bundle_id == b.id).delete(synchronize_session=False)
     db.flush()
     db.add_all(DocLink(bundle_id=b.id, created_by=user.username, **{LINK_KINDS[k]: i}) for k, i in wanted)
+    return [{"kind": k, "id": i} for k, i in wanted]
 
 
 def save_links(db: Session, user: User, request, b: DocBundle, links: Any, expected: Any = None) -> None:
     _touch(db, b, user, expected)
-    _set_links(db, b, links, user)
-    service.audit(db, user, request, "spend.docs.links", code=b.code, links=links)
+    normalized = _set_links(db, b, links, user)
+    service.audit(db, user, request, "spend.docs.links", code=b.code, links=normalized)
     db.commit()
 
 
@@ -370,11 +513,15 @@ def out(db: Session, b: DocBundle, detail: bool = True) -> Dict[str, Any]:
             "rowVersion": b.row_version}
     if not detail:
         return base
-    items = db.query(DocItem).filter_by(bundle_id=b.id).order_by(DocItem.seq).all()
-    fl = {f.id: f for f in db.query(SpendFile).filter(SpendFile.id.in_([i.file_id for i in items if i.file_id] + [b.file_id]))}
-    return {**base, "file": service.file_out(fl[b.file_id]), "links": link_labels(db, [b.id])[b.id],
-            "items": [{"id": i.id, "seq": i.seq, "category": i.category, "categoryLabel": CATEGORIES[i.category],
-                       "pageFrom": i.page_from, "pageTo": i.page_to, "title": i.title, "docNumber": i.doc_number,
-                       "issuedOn": i.issued_on.isoformat() if i.issued_on else None, "vendor": i.vendor_name, "amount": i.amount,
-                       "serials": json.loads(i.serials) if i.serials else [], "confidence": i.confidence, "source": i.source,
-                       "file": service.file_out(fl[i.file_id]) if i.file_id in fl else None} for i in items]}
+    items = _active(db, b).order_by(DocItem.seq).all()
+    hist = db.query(DocItem).filter(DocItem.bundle_id == b.id, DocItem.superseded_at.isnot(None)).order_by(DocItem.superseded_at.desc(), DocItem.id.desc()).all()
+    fl = {f.id: f for f in db.query(SpendFile).filter(SpendFile.id.in_([i.file_id for i in items + hist if i.file_id] + [b.file_id]))}
+
+    def one(i: DocItem) -> Dict[str, Any]:
+        return {"id": i.id, "seq": i.seq, "category": i.category, "categoryLabel": CATEGORIES[i.category],
+                "pageFrom": i.page_from, "pageTo": i.page_to, "title": i.title, "docNumber": i.doc_number,
+                "issuedOn": i.issued_on.isoformat() if i.issued_on else None, "vendor": i.vendor_name, "amount": i.amount,
+                "serials": json.loads(i.serials) if i.serials else [], "confidence": i.confidence, "source": i.source,
+                "file": service.file_out(fl[i.file_id]) if i.file_id in fl else None}
+    return {**base, "file": service.file_out(fl[b.file_id]), "links": link_labels(db, [b.id])[b.id], "items": [one(i) for i in items],
+            "history": [{**one(i), "supersededAt": service.to_iso_utc(i.superseded_at)} for i in hist]}

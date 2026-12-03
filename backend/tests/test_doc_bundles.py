@@ -88,3 +88,35 @@ def test_link_exactly_one(db):
             with db.begin_nested():
                 db.add(DocLink(bundle_id=b.id, **kw))
                 db.flush()
+
+
+def test_superseded_item_frees_seq(db):
+    import datetime as dt
+    b = _bundle(db)
+    db.add(DocItem(bundle_id=b.id, seq=1, category="other", superseded_at=dt.datetime(2026, 1, 1)))
+    db.add(DocItem(bundle_id=b.id, seq=1, category="other"))            # current item with the same seq is fine
+    db.flush()
+
+
+def test_link_check_has_no_boolean_sum():
+    from sqlalchemy.dialects import postgresql
+    from sqlalchemy.schema import CreateTable
+    ddl = str(CreateTable(DocLink.__table__).compile(dialect=postgresql.dialect()))
+    assert "IS NOT NULL) +" not in ddl and ddl.count("CASE WHEN") == 4 and "= 1" in ddl
+    ddl_items = str(CreateTable(DocItem.__table__).compile(dialect=postgresql.dialect()))
+    assert "ai_run_id" not in ddl_items and "superseded_at" in ddl_items
+
+
+def test_fit_ai_rows_cuts_around_manual_and_fills_gaps():
+    from app.spend.doc_bundles import _ai_row, fit_ai_rows
+    kept = [{"pageFrom": 1, "pageTo": 2, "category": "contract", "source": "manual"}]
+    fresh = [_ai_row(seg(1, 3, "invoice"), 8), _ai_row(seg(4, 6, "cq"), 8)]
+    rows, adjusted = fit_ai_rows(fresh, kept, 8)
+    assert adjusted and sorted((r["pageFrom"], r["pageTo"], r["category"]) for r in rows) == [(3, 3, "invoice"), (4, 6, "cq"), (7, 8, "other")]
+
+
+def test_ai_row_drops_only_the_bad_field():
+    from app.spend.doc_bundles import _ai_row
+    r = _ai_row(seg(1, 2, "invoice", amount="abc", title="Hóa đơn", docNumber="07"), 4)
+    assert r["amount"] is None and r["title"] == "Hóa đơn" and r["doc_number"] == "07"
+    assert _ai_row(seg(1, 9, "invoice"), 4) is None and _ai_row(seg(1, 2, "zzz"), 4) is None
