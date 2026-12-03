@@ -148,9 +148,10 @@ function rnRenderDetail() {
       ${rnQuotesBlock(d)}
       ${['cabling', 'network', 'vc'].map(ws => rnBlock(d, ws, ed)).join('')}
       ${ed ? '<div class="sp-inline"><span class="src-spacer"></span><button class="btn btn-primary btn-sm" type="button" data-rn-act="save-costs">Lưu số liệu</button></div>' : ''}
+      ${dbLinkedBlock('project', d.id)}
       <p class="src-result" id="rnMsg" role="status"></p>
     </section>`;
-  refreshIcons();
+  refreshIcons(); dbHydrate($('#spendMount'));
 }
 
 function rnRenderItDetail() {
@@ -189,9 +190,10 @@ function rnRenderItDetail() {
         <span class="muted-sub sr-inline">${cmp.peers.length} dự án để so (theo ${esc(RN_KIND[cmp.kind] || cmp.kind)}) · ngưỡng ±${esc(Math.round(cmp.threshold * 100))}%</span></div>
       ${metrics ? `<div class="table-scroll"><table class="data-table"><thead><tr><th>Chỉ số</th><th class="num">Giá trị</th><th class="num">Đơn giá hiện tại</th><th class="num">Trung vị</th><th class="num">Chênh</th><th class="num">Số dự án so</th></tr></thead><tbody>${metrics}</tbody></table></div>`
         : uiNote('Chưa đủ dự án IT cùng chỉ số quy mô để so sánh (cần ≥ 2 dự án có giá trị cho cùng chỉ số).')}
+      ${dbLinkedBlock('project', d.id)}
       <p class="src-result" id="rnMsg" role="status"></p>
     </section>`;
-  refreshIcons();
+  refreshIcons(); dbHydrate($('#spendMount'));
 }
 
 function rnQuotesBlock(d) {

@@ -146,6 +146,8 @@ const PAGES = [
       desc: 'Engine đọc báo giá ghi nhớ cách hiểu bảng của từng nhà cung cấp mỗi lần báo giá được kiểm tra; tỷ lệ báo giá tự khớp không phải sửa tay.', scope: [] },
     { id: 'spend-renovations', feature: 'spend', spendRole: 'viewer', view: 'spend', sub: 'renovations', icon: 'building', label: 'Quản lý dự án', title: 'Quản lý dự án — IT và cải tạo văn phòng',
       desc: 'Dự án IT (quy mô tự đặt, tiền từ Capex hoặc nhập tay, so với dự án tương đồng) và cải tạo văn phòng theo tầng với 3 khối Cabling / Network / VC.', scope: [] },
+    { id: 'spend-docs', feature: 'spend', spendRole: 'viewer', view: 'spend', sub: 'docs', icon: 'files', label: 'Hồ sơ chứng từ', title: 'Hồ sơ chứng từ',
+      desc: 'Tải file scan PDF tổng, xem từng trang, tách thành tài liệu theo loại (đề nghị thanh toán, hợp đồng, hoá đơn, bảo hành, CO / CQ…) và gắn vào dự án, hợp đồng, đợt thanh toán, Capex.', scope: [] },
     { id: 'spend-proposals', feature: 'spend', spendRole: 'viewer', view: 'spend', sub: 'proposals', icon: 'file-pen', label: 'Tờ trình', title: 'Tờ trình',
       desc: 'Soạn tờ trình Mẫu A (trình TGĐ) / Mẫu B (trình Ban Mua sắm) từ mẫu .docx của công ty, AI viết nội dung theo dữ liệu Opex / Capex.', scope: [] },
     { id: 'report-archive', view: 'archive', icon: 'archive', label: 'Kho báo cáo', title: 'Kho báo cáo',
@@ -220,7 +222,7 @@ const MENU = [
       ['spend-vendors', '', 'Nhà cung cấp'], ['spend-quotes', 'quotes', 'So sánh báo giá'], ['spend-quote-layouts', 'layouts', 'Mẫu báo giá đã học'],
       ['spend-proposals', 'proposals', 'Tờ trình'], ['spend-renovations', 'renovations', 'Quản lý dự án']] },
     { key: 'solution', label: 'Giải pháp & báo giá', icon: 'briefcase-business', tabs: [['bom', '', 'Chuẩn hoá BOM'], ['sol-quotes', 'quotes', 'Báo giá hãng'], ['sol-cases', 'cases', 'Phương án giải pháp']] },
-    { key: 'contracts', label: 'Hợp đồng & thanh toán', icon: 'scroll-text', tabs: [['spend-contracts', '', 'Hợp đồng'], ['spend-payments', 'payments', 'Đợt thanh toán']] },
+    { key: 'contracts', label: 'Hợp đồng & thanh toán', icon: 'scroll-text', tabs: [['spend-contracts', '', 'Hợp đồng'], ['spend-payments', 'payments', 'Đợt thanh toán'], ['spend-docs', 'docs', 'Hồ sơ chứng từ']] },
   ] },
   { label: 'Hệ thống', icon: 'settings', domain: 'system', entries: [
     { key: 'docs', label: 'Báo cáo', icon: 'file-text', tabs: [['reports', '', 'Trung tâm báo cáo'], ['report-archive', 'archive', 'Kho báo cáo']] },
@@ -244,7 +246,7 @@ const callIf = (name, ...args) => { const fn = /** @type {any} */ (window)[name]
    needed — uiRequire('spend').then(...)). Same ?v= fingerprint as index.html, same origin only. */
 const ASSET_V = (() => { try { return new URL(/** @type {HTMLScriptElement} */ (document.currentScript).src).searchParams.get('v') || ''; } catch (e) { return ''; } })();
 const MODULES = {
-  spend: ['spend', 'spend_admin', 'spend_capex', 'spend_report', 'spend_contract', 'spend_proposal', 'spend_payment', 'spend_quote', 'spend_renovation', 'spend_plan', 'spend_import', 'payments'],
+  spend: ['spend', 'spend_admin', 'spend_capex', 'spend_report', 'spend_contract', 'spend_proposal', 'spend_payment', 'spend_quote', 'spend_renovation', 'spend_docs', 'spend_plan', 'spend_import', 'payments'],
   bom: ['bom', 'solution'],
   infra: ['infra'],
   reports: ['reports'],

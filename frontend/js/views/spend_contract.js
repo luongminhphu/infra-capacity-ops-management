@@ -225,6 +225,7 @@ async function ctOpenDetail(code, focus) {
     <h4 class="sp-h">Thanh toán</h4>
     <div id="ctPayments">${uiLoading('Đang tải…')}</div>
     ${upload}
+    ${dbLinkedBlock('contract', c.id)}
     <h4 class="sp-h">Lịch sử phiên bản</h4>
     <p class="panel-sub">Mỗi lần tải lên tạo một phiên bản mới, không sửa được.</p>
     ${timeline ? `<ol class="ct-timeline">${timeline}</ol>` : '<p class="muted-sub">Chưa có phiên bản nào.</p>'}
@@ -242,6 +243,7 @@ async function ctOpenDetail(code, focus) {
   const host = uiPaneOrDialog('#ctDetail', esc(c.title), c.code, body, actions);
   uiListSelect('#ctList', 'ctCode', c.code, focus);
   if (typeof payRender === 'function') payRender(c.code);
+  dbHydrate(host);
   const reopen = async () => { await ctRefresh(); await ctOpenDetail(c.code); };
   const post = (path, payload) => apiRequest(`/spend/contracts/${encodeURIComponent(c.code)}/${path}`, { method: 'POST', body: JSON.stringify(payload || {}) });
   host.onclick = (e) => {

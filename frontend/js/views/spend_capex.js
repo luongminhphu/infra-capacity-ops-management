@@ -150,7 +150,8 @@ async function cpxOpenDetail(code) {
       <thead><tr><th></th><th>Hạng mục</th><th class="num">Giá trị sau VAT</th><th class="num">Thời hạn đi kèm</th><th>Gia hạn dự kiến</th><th>Opex</th></tr></thead>
       <tbody>${itemRows || uiEmptyRow(6, 'Chưa có hạng mục.')}</tbody></table></div>
     <p class="panel-sub">“Theo Capex”: khoản tự cập nhật khi sửa dự án. Đã xác nhận hoặc sửa tay thì không bị ghi đè — nếu kế hoạch đổi sẽ hiện “Lệch kế hoạch”.</p>
-    ${orphans}`;
+    ${orphans}
+    ${dbLinkedBlock('capex', p.id)}`;
   const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
   const moves = (CPX_MOVES[p.status] || []).filter(([, , role]) => spCan(role))
     .map(([to, label]) => btn(`data-cpx-move="${esc(to)}"`, label, to === 'approved' ? 'btn-primary' : 'btn-secondary')).join('');
@@ -163,6 +164,7 @@ async function cpxOpenDetail(code) {
     moves,
   ].join('');
   uiPanelDialog(`${esc(p.code)} — ${esc(p.name)}`, body, actions);
+  dbHydrate($('#spDialogBody'));
   $('#spDialogBody').onclick = async (e) => {
     const go = e.target.closest('[data-sp-goto]');
     if (go) return spOpenDetail(go.dataset.spGoto);
