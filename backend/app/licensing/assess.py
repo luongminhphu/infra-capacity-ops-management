@@ -16,6 +16,7 @@ from collections import defaultdict
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
+from ..shared.text import vn_num
 from ..shared.money import exponent, from_minor, mul_minor, to_minor
 from .os_classify import summarize
 
@@ -369,7 +370,7 @@ def assess(hosts: List[Dict[str, Any]], vms_classified: List[Dict[str, Any]], ru
     ]
     ws_gaps: List[str] = []
     if unknown_total:
-        ws_gaps.append(f"{unknown_total} VM Other/Unknown có thể là Windows Server → nhu cầu Standard hiển thị dạng khoảng [{std_cores}; {std_cores_max}] core.")
+        ws_gaps.append(f"{unknown_total} VM Other/Unknown có thể là Windows Server → nhu cầu Standard hiển thị dạng khoảng {vn_num(std_cores)} – {vn_num(std_cores_max)} core.")
     lowconf = sum(c["wsVmsLowConfidence"] for c in cluster_rows)
     if lowconf:
         ws_gaps.append(f"{lowconf} VM Windows Server chỉ có bằng chứng từ cấu hình/tên (confidence medium/low) — nên xác nhận bằng VMware Tools hoặc override.")

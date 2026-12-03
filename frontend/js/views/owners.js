@@ -37,9 +37,21 @@ async function renderOwnersView() {
   if (deep && deep !== osOpenId) osOpen(deep);       // not again while that system's dialog is already open (re-render)
 }
 
+/* Conclusion first (MASTER §6): how much of the estate has a responsible owner. Level by coverage — 100 % ok, ≥ 90 % warn,
+   ≥ 50 % bad, below crit — and the two next steps. */
+function osVerdict() {
+  const c = osState.cov, noOwner = osState.list.filter(s => !s.ownerEmail).length, vms = c.total - c.owned;
+  if (c.ownedPct === null) return '';
+  const level = c.ownedPct >= 100 ? 'ok' : c.ownedPct >= 90 ? 'warn' : c.ownedPct >= 50 ? 'bad' : 'crit', [cls, word] = UI_LEVELS[level];
+  const sentence = vms ? `${fmtInt(vms)} / ${fmtInt(c.total)} VM chưa có owner${noOwner ? ` — ${fmtInt(noOwner)} hệ thống cần người nhận` : ''}.` : 'Mọi VM đều có owner.';
+  const acts = [noOwner ? `<a class="btn btn-secondary btn-sm" href="#/owners" data-nav-link="systems">Gán owner cho ${fmtInt(noOwner)} hệ thống</a>` : '',
+    c.unassigned ? `<a class="btn btn-secondary btn-sm" href="#/owners/unowned" data-nav-link="systems-unowned">Gán ${fmtInt(c.unassigned)} VM vào hệ thống</a>` : ''].join(' ');
+  return uiVerdictBand(cls, `${uiPill(cls, word)}<span>Độ phủ owner ${esc(uiNumber(c.ownedPct, 1))} %</span>`, esc(sentence), acts.trim() ? `<div class="verdict-decision">${acts}</div>` : '', 'Kết luận owner');
+}
+
 function osKpis() {
   const c = osState.cov;
-  return uiKpiStrip([
+  return osVerdict() + uiKpiStrip([
     { label: 'Hệ thống', valueHtml: `${fmtInt(osState.list.length)}<small>đang hoạt động</small>`,
       subHtml: `${fmtInt(osState.list.filter(s => !s.ownerEmail).length)} hệ thống chưa có owner` },
     { label: 'VM có owner', valueHtml: c.ownedPct === null ? '—' : `${esc(uiNumber(c.ownedPct, 1))}<small>%</small>`,
@@ -53,13 +65,12 @@ function osHead() {
   const can = osCan();
   return `<div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Hệ thống & Owner</div>
       <p class="panel-sub">Owner là Team Lead đại diện nhóm dự án / phòng ban (email Entra). Mỗi VM thuộc tối đa một hệ thống; gán tay luôn thắng gán tự động.</p></div>
-    <div class="panel-toolbar infra-toolbar">${can ? `<button class="btn btn-secondary btn-sm" type="button" data-os-add><i data-lucide="plus"></i>Thêm hệ thống</button>
+    <div class="panel-toolbar infra-toolbar">${can ? `<button class="btn btn-primary btn-sm" type="button" data-os-add><i data-lucide="plus"></i>Thêm hệ thống</button>
       <button class="btn btn-secondary btn-sm" type="button" data-os-import><i data-lucide="upload"></i>Nhập Excel</button>` : ''}
       ${can ? '<button class="btn btn-secondary btn-sm" type="button" data-os-mail title="Bản nháp email rà soát tài nguyên định kỳ gửi owner (ISO 27001)"><i data-lucide="mail"></i>Email rà soát</button>' : ''}
-      <button class="btn btn-ghost btn-sm" type="button" data-os-report="pdf" title="Danh sách VM theo hệ thống — PDF"><i data-lucide="file-text"></i>Báo cáo PDF</button>
-      <button class="btn btn-ghost btn-sm" type="button" data-os-report="xlsx" title="Danh sách VM theo hệ thống — Excel"><i data-lucide="sheet"></i>Báo cáo Excel</button>
-      <button class="btn btn-ghost btn-sm" type="button" data-os-export title="Danh sách hệ thống và VM, nhập lại được"><i data-lucide="download"></i>Xuất Excel</button>
-      <button class="btn btn-ghost btn-sm" type="button" data-os-reload><i data-lucide="refresh-cw"></i>Tải lại</button></div></div>`;
+      <button class="btn btn-ghost btn-sm" type="button" data-os-report="pdf" title="Danh sách VM theo hệ thống — PDF"><i data-lucide="file-text"></i>PDF VM theo hệ thống</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-os-report="xlsx" title="Danh sách VM theo hệ thống — Excel"><i data-lucide="sheet"></i>Excel VM theo hệ thống</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-os-export title="Danh sách hệ thống và VM, nhập lại được"><i data-lucide="download"></i>Excel để nhập lại</button></div></div>`;
 }
 
 function osRender() {
@@ -120,7 +131,7 @@ function osUnownedHtml() {
       </div>`;
   return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">VM chưa thuộc hệ thống (${fmtInt(c.itemsTotal)})</div>
       <p class="panel-sub">VM đang có trong sổ CI nhưng chưa gán hệ thống. Gán ở đây, trên thẻ VM, hoặc bằng file Excel (sheet VM).</p></div>
-      <div class="panel-toolbar infra-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-os-reload><i data-lucide="refresh-cw"></i>Tải lại</button></div></div>
+</div>
       ${filters}
       ${can ? '<div class="dc-bulk" id="osBulk" role="status"></div>' : ''}
       <div class="table-scroll" role="region" tabindex="0" aria-label="VM chưa có owner"><table class="data-table infra-table">
@@ -272,8 +283,7 @@ async function osProfileInto(id) {
   try {
     const p = await apiRequest(`/systems/${encodeURIComponent(id)}/profile`);
     const host = $('#spDialogBody .sp-dialog-body');
-    const anchor = host && host.querySelector('.sp-h');
-    if (anchor) anchor.insertAdjacentHTML('beforebegin', osProfileHtml(p));
+    if (host) host.insertAdjacentHTML('beforeend', osProfileHtml(p));   // after the VM list: that is the next thing to read
   } catch (err) { /* optional block */ }
 }
 
@@ -605,7 +615,6 @@ function osBind() {
   });
   mount.addEventListener('click', async (e) => {
     if (!e.target.closest('[data-ms]')) osState.msOpen = '';          // a click outside closes the filter menu for good
-    if (e.target.closest('[data-os-reload]')) { mount.innerHTML = uiLoading(); osState.facets = null; await osLoad(); osRender(); return; }
     if (e.target.closest('[data-os-add]')) { osForm(null); return; }
     if (e.target.closest('[data-os-import]')) { osImportDialog(); return; }
     const rep = e.target.closest('[data-os-report]');
@@ -1077,7 +1086,7 @@ function rvResultsHtml(s) {
       ${s.notBatched ? `<div class="sp-dl-item"><dt>Chưa vào đợt</dt><dd>${fmtInt(s.notBatched.systems)} hệ thống, ${fmtInt(s.notBatched.vms)} VM${s.notBatched.newVms ? ` · ${fmtInt(s.notBatched.newVms)} VM mới của hệ thống đã có đợt` : ''}</dd></div>` : ''}
       <div class="sp-dl-item"><dt>Đã leo thang</dt><dd>${fmtInt(t.escalated)} VM</dd></div>
       <div class="sp-dl-item"><dt>Thu hồi đã xác minh</dt><dd>${fmtInt(t.verified)} VM</dd></div></dl>
-    <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-rv-dl="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button>
+    <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-rv-dl="pdf"><i data-lucide="file-text"></i>PDF VM theo hệ thống</button>
       <button class="btn btn-ghost btn-sm" type="button" data-rv-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></div>
     ${undecided.length ? `<div class="sp-h">${closed ? 'Chờ team hạ tầng xác nhận' : 'VM chưa có quyết định'} (${fmtInt(undecided.length)})</div>
       <div class="form-grid-aligned dc-form">

@@ -13,6 +13,8 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
+from ..shared.text import vn_num
+
 SNAPSHOT_DAYS = 7
 KIND_LABELS = {"decommission": "Thu hồi VM tắt lâu", "idle": "Thu hồi VM không dùng", "rightsize": "Giảm vCPU thừa",
                "snapshot": "Xoá snapshot cũ"}
@@ -82,7 +84,7 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
         v = cost[key]
         rows.append({"kind": "snapshot", "kindLabel": KIND_LABELS["snapshot"], "code": None, "vm": s.vm, "ip": v.get("ip"),
                      "vcenterKey": s.vcenter_key, "system": v.get("system"),
-                     "reason": f"{s.snapshot_count} snapshot, cũ nhất {(now - s.oldest_at).days} ngày, {round(s.size_gb or 0, 1)} GB",
+                     "reason": f"{s.snapshot_count} snapshot, cũ nhất {(now - s.oldest_at).days} ngày, {vn_num(s.size_gb or 0, 1)} GB",
                      "vcpu": None, "vcpuAfter": None, "saving": int(round((s.size_gb or 0) * disk_price))})
     rows.sort(key=lambda r: (-r["saving"], r["vm"]))
     by_kind = {k: {"label": lbl, "count": sum(1 for r in rows if r["kind"] == k), "saving": sum(r["saving"] for r in rows if r["kind"] == k)}

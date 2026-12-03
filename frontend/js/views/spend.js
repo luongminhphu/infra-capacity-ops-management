@@ -123,6 +123,10 @@ function spDetailPane() {
    dialog. Same body / ids either way; the dialog's stale copy is cleared so ids stay unique. `title` is escaped HTML. */
 /* List → detail helpers (uiPaneOrDialog, uiListKeys, uiListSelect, uiPanelDialog) live in ui.js (audit FE-20 / FE-25). */
 
+/* A table, or — with no rows — one empty state outside the scroll area, so its sentence is never clipped at 390 px. */
+const spTableOrEmpty = (head, rows, emptyText, action) => rows
+  ? `<div class="table-scroll"><table class="data-table sp-table"><thead>${head}</thead><tbody>${rows}</tbody></table></div>` : uiEmpty(emptyText, action);
+
 const SP_VIEWS = [['open', 'Cần theo dõi'], ['expiring', 'Sắp hết hạn'], ['overdue', 'Quá hạn'], ['all', 'Tất cả']];
 
 /* Time buckets of the page's items (server order: by end date). Money per bucket = sum of the rows shown. */
@@ -157,7 +161,7 @@ function spRenderPage() {
       <div class="hm-list">
         <div class="hm-toolbar">
           <div class="hm-views" role="group" aria-label="Chế độ xem">${SP_VIEWS.map(([v, t]) => `<button class="hm-view" type="button" data-sp-view="${v}" aria-pressed="${f.status === v}">${esc(t)}${v === 'expiring' && c.expiring ? ` <span class="n">${esc(c.expiring)}</span>` : v === 'overdue' && c.overdue ? ` <span class="n">${esc(c.overdue)}</span>` : ''}</button>`).join('')}</div>
-          ${spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="opex" title="Đổ dữ liệu từ file Excel đang quản lý"><i data-lucide="upload"></i><span class="sr-only">Nhập Excel</span></button><button class="btn btn-primary btn-sm" type="button" data-sp-new><i data-lucide="plus"></i>Thêm khoản</button>' : ''}
+          ${spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="opex" title="Đổ dữ liệu từ file Excel đang quản lý"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-sp-new><i data-lucide="plus"></i>Thêm khoản</button>' : ''}
         </div>
         <div class="sp-search-row">
           <label class="sr-only" for="spQ">Tìm Opex</label>
@@ -175,9 +179,9 @@ function spRenderPage() {
         ${groups ? `<ul class="hm-rows" id="spList" role="listbox" tabindex="0" aria-label="Khoản Opex, sắp theo ngày hết hạn">${groups}</ul>`
           : uiEmpty(spCan('editor') ? 'Chưa có khoản nào khớp bộ lọc. Bấm “Thêm khoản” để nhập, hoặc “Nhập Excel”.' : 'Chưa có khoản nào khớp bộ lọc.')}
         <div class="hm-hint sp-pager"><span>${esc(l.total)} khoản · trang ${esc(f.page)}/${esc(pages)}</span>
-          <button class="btn btn-ghost btn-sm" type="button" data-sp-page="${f.page - 1}" ${f.page <= 1 ? 'disabled' : ''}>Trước</button>
-          <button class="btn btn-ghost btn-sm" type="button" data-sp-page="${f.page + 1}" ${f.page >= pages ? 'disabled' : ''}>Sau</button>
-          <span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>
+          ${pages > 1 ? `<button class="btn btn-ghost btn-sm" type="button" data-sp-page="${f.page - 1}" ${f.page <= 1 ? 'disabled' : ''}>Trước</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-sp-page="${f.page + 1}" ${f.page >= pages ? 'disabled' : ''}>Sau</button>` : ''}
+          ${l.total ? '<span><kbd>J</kbd> <kbd>K</kbd> chuyển</span>' : ''}</div>
       </div>
       <div class="hm-detail sp-detail" id="spDetail" aria-live="polite" aria-labelledby="spPaneTitle">${l.items.length ? uiNote('Đang mở…') : uiEmpty('Chọn một khoản ở danh sách bên trái.')}</div>
     </section>`;

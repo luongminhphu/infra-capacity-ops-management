@@ -14,3 +14,13 @@ Thứ tự (mặc định đã đề xuất, chủ sản phẩm bảo chạy ti�
 | D-01 | Quy hoạch: mức N+1 Sizing theo `getStatusForPct` (khớp What-if, PDF / Excel sizing nếu có cùng cột); Dự phóng ghi phương pháp + liên kết sang Nhu cầu năm sau; P1 của A-simulate (390 tràn, pill quý → tag, số vi-VN, Sự cố "Chưa chọn") | TB | todo |
 | D-02 | Cấu hình & bản vá: P1 của A-security (tên quy tắc ngược trạng thái, "40 VMSA", pill bị cắt, 390 mất đối tượng); Cài đặt: "Chạy ngay" báo cáo tháng hỏi lại (nói rõ gửi email thật khi không chạy thử); Ngân sách năm sau: "Lập kế hoạch" hỏi lại | TB | todo |
 | D-03 | Nhu cầu hạ tầng: số đếm lệch giữa tab (giải thích / thống nhất), liên kết ngược sang Dự phóng; các P1 khác của A-demand | TB | todo |
+
+# Nhóm D: PR #268.
+
+# Nhóm E — kết luận, trạng thái trống và mọi P1/P2 của 7 mục (License, Owner, Ngân sách, Mua sắm, Hợp đồng, Giải pháp, Báo cáo)
+| ID | Mục | Trạng thái |
+|----|-----|------------|
+| E-01 | License + Hệ thống & Owner | todo |
+| E-02 | Ngân sách + Mua sắm | todo |
+| E-03 | Hợp đồng & thanh toán + Giải pháp & báo giá + Báo cáo | todo |
+# Nhóm F — Cài đặt (A-settings) + phần còn lại của Quy hoạch (thanh phạm vi nhất quán, form Sizing nhiều cột).

@@ -34,10 +34,9 @@ async function renderProposalsPage() {
       </div>
       ${noTpl ? '<div class="insight-box">Chưa có mẫu tờ trình. Quản trị viên tải Mẫu A / Mẫu B (.docx) ở Cài đặt → Chi phí &amp; nhắc hạn → Tờ trình &amp; AI.</div>' : ''}
       ${ppState.error ? `${uiError(ppState.error)}` : ''}
-      <div class="table-scroll"><table class="data-table sp-table">
-        <thead><tr><th>Mã</th><th>Về việc</th><th>Gắn với</th><th>Trạng thái</th><th>File</th><th>Cập nhật</th></tr></thead>
-        <tbody>${rows || uiEmptyRow(6, 'Chưa có tờ trình.')}</tbody>
-      </table></div>
+      ${spTableOrEmpty('<tr><th>Mã</th><th>Về việc</th><th>Gắn với</th><th>Trạng thái</th><th>File</th><th>Cập nhật</th></tr>', rows,
+        'Chưa có tờ trình. Tờ trình soạn từ một dự án Capex, khoản Opex hoặc gói so sánh báo giá.',
+        spCan('editor') && !noTpl ? '<button class="btn btn-primary btn-sm" type="button" data-pp-new><i data-lucide="plus"></i>Soạn tờ trình</button>' : '<a class="btn btn-secondary btn-sm" href="#/procure/quotes">Mở So sánh báo giá</a>')}
     </section>`;
   refreshIcons();
   if (!ppState.bound) {

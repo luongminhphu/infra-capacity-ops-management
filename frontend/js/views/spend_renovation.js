@@ -54,18 +54,22 @@ function rnRenderList() {
   $('#spendMount').innerHTML = `
     <section class="table-card">
       <div class="panel-head">
-        <div><div class="panel-title" role="heading" aria-level="2">Quản lý dự án — IT và cải tạo văn phòng</div>
-          <p class="panel-sub">Dự án IT: quy mô tự đặt, tiền lấy từ Capex hoặc nhập tay, so với dự án IT tương đồng. Cải tạo văn phòng: mỗi tầng một dự án, 3 khối chi phí.</p></div>
+        <div><div class="panel-title" role="heading" aria-level="2">Quản lý dự án</div>
+          <p class="panel-sub">IT và cải tạo văn phòng. Dự án IT: quy mô tự đặt, tiền lấy từ Capex hoặc nhập tay, so với dự án IT tương đồng. Cải tạo văn phòng: mỗi tầng một dự án, 3 khối chi phí.</p></div>
         <div class="panel-toolbar">
           ${spCan('admin') ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="groups"><i data-lucide="list"></i>Nhóm chi phí</button><button class="btn btn-ghost btn-sm" type="button" data-rn-act="import"><i data-lucide="upload"></i>Nhập lịch sử</button>' : ''}
           ${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-rn-act="new-it"><i data-lucide="plus"></i>Dự án IT mới</button><button class="btn btn-ghost btn-sm" type="button" data-rn-act="new"><i data-lucide="plus"></i>Cải tạo mới</button>' : ''}</div>
       </div>
       <div class="rn-hist" role="radiogroup" aria-label="Lọc theo loại">${chips}</div>
       ${rnState.error ? `${uiError(rnState.error)}` : ''}
-      <div class="table-scroll"><table class="data-table sp-table">
-        <thead><tr><th>Loại</th><th>Dự án</th><th>Năm</th><th>Trạng thái</th>${wsCols ? '<th class="num">Cabling</th><th class="num">Network</th><th class="num">VC</th>' : ''}<th class="num">Tiền chính</th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="${wsCols ? 8 : 5}" class="empty-note">Chưa có dự án.${spCan('admin') ? ' Với cải tạo, bấm “Nhập lịch sử” để nạp các tầng đã làm từ file so sánh (sheet Summarize).' : ''}</td></tr>`}</tbody>
-      </table></div>
+      ${shown.length ? uiKpiStrip([
+        { label: 'Dự án', value: uiNumber(shown.length) },
+        { label: 'Đang chạy', value: uiNumber(shown.filter(p => p.status !== 'closed').length), sub: 'Lập kế hoạch hoặc đang thi công' },
+        { label: 'Tổng giá trị chính', valueHtml: uiMoney(shown.reduce((t, p) => t + (Number(rnMain(p)[0]) || 0), 0)) },
+      ]) : ''}
+      ${spTableOrEmpty(`<tr><th>Loại</th><th>Dự án</th><th>Năm</th><th>Trạng thái</th>${wsCols ? '<th class="num">Cabling</th><th class="num">Network</th><th class="num">VC</th>' : ''}<th class="num">Giá trị chính (đ)</th></tr>`, rows,
+        `Chưa có dự án.${spCan('admin') ? ' Với cải tạo, nạp các tầng đã làm từ file so sánh (sheet “Summarize”).' : ''}`,
+        spCan('admin') ? '<button class="btn btn-secondary btn-sm" type="button" data-rn-act="import"><i data-lucide="upload"></i>Nhập lịch sử</button>' : '')}
     </section>`;
   refreshIcons();
 }
