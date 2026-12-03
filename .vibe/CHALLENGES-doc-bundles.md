@@ -10,3 +10,14 @@
 - C-9 [Major] giới hạn upload → như C-5 (20 MB chung, không trần riêng).
 - C-10 [Minor] ghi nhận: viewer Chi phí tải được file con (nhất quán hiện trạng); `amount` AI đọc ghi "AI đọc, chưa đối chiếu", không cộng vào tổng; CHECK loại thêm thì `_v2`; tách mất chữ ký số → luôn giữ bản gốc + ghi chú; kiểm tổng dung lượng file con; tên file con qua `clean_name`; ghim `pypdfium2` vào requirements.
 - Q tách lại: **cho tách lại**, file con cũ giữ lịch sử (không xoá), bản sao trong checklist không bị ảnh hưởng.
+
+# Gate 2 — backend (DB-01..04), 03/12/2026 → DB-04b
+- C-11 [Blocker] CHECK `ck_doc_link_one` cộng boolean (PostgreSQL lỗi) → tổng `CASE WHEN … THEN 1 ELSE 0 END`; test chạy DDL trên dialect postgresql nếu có cách không cần server (compile), và ghi chú.
+- C-12 [Major] upload chặn event loop → `run_in_threadpool(svc.create…)`; render một lần cỡ lớn rồi thu nhỏ trong tiến trình con.
+- C-13 [Major] ảnh thu nhỏ khoá theo sha256 dùng chung → khoá theo `SpendFile.storage_key` của bộ; bỏ `shared_scan`; `thumb()` render lại khi thiếu blob.
+- C-14 [Major] "tách lại giữ lịch sử" (quyết định chủ sản phẩm giữ nguyên) → item không xoá mà đánh dấu `superseded_at` (cột trên bảng mới, sửa model trực tiếp — bảng chưa lên production), unique seq chỉ cho item hiện hành (partial); API trả `history` (các lần tách trước + tải file); Tách khi khoảng trang / loại không đổi → không tạo file mới; xoá bộ xoá mọi file con kể cả lịch sử (sau commit, `files.remove`).
+- C-15 [Major] thread phân tích ghi đè → token `analyzing_at`; ghi kết quả / `failed` bằng UPDATE có điều kiện `status='analyzing' AND analyzing_at=:token`, 0 dòng thì bỏ.
+- C-16 [Minor] sandbox: `env` tối thiểu cho tiến trình con; semaphore toàn tiến trình (2) cho lời gọi sandbox.
+- C-17 [Minor] `failed` sửa tay được; phân tích lại có item manual: đoạn AI chồng một phần bị cắt quanh manual hoặc báo note + dự phòng nếu không phủ kín; một trường AI sai → bỏ trường đó, không bỏ cả lượt; audit links ghi danh sách đã chuẩn hoá; lọc danh sách dùng `like_pattern` (escape); ghim Pillow; BlobError → 503; `ai_run_id` bỏ cột nếu không gán được (hoặc gán nếu ai_platform.run trả id).
+- Q1 xoá đợt thanh toán làm mất liên kết (CASCADE): chấp nhận — xoá đợt đã có audit riêng.
+- Q2 thêm `POST …/analyze/cancel` (editor) → status review, giữ item hiện có; thread cũ bị bỏ nhờ token C-15.
