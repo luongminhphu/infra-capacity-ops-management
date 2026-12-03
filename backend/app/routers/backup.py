@@ -139,17 +139,7 @@ def jobs(response: Response, server: Optional[str] = Query(default="all"), days:
     offset / limit select the page (audit API-05)."""
     since = dt.datetime.utcnow() - dt.timedelta(days=days)
     needle = (q or "").strip().lower()
-    rows, total = [], 0
-    for j in analysis.iter_jobs(db, _keys(server), since):
-        if category != "all" and j["category"] != category:
-            continue
-        if outcome and j["outcome"] != outcome:
-            continue
-        if needle and not any(needle in str(j.get(f) or "").lower() for f in ("clientName", "policyName", "jobId", "statusText")):
-            continue
-        if offset <= total and len(rows) < limit:
-            rows.append(j)
-        total += 1
+    rows, total = analysis.query_jobs(db, _keys(server), since, category, outcome, needle, offset, limit)
     set_page_headers(response, total, offset, len(rows))
     from .. import vm_ip                                   # IP of the VM behind each client (by client name / FQDN)
     vm_ip.attach(db, rows, vm_key="clientName", vc_key=None)

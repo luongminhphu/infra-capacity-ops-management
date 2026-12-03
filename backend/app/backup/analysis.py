@@ -845,14 +845,49 @@ def build_report(db, keys: Optional[List[str]] = None, days: int = 7, th: Option
                    client_rpo, inp["catalog"])
 
 
+def _full_job_dict(r) -> Dict[str, Any]:
+    d = _job_dict(r)
+    d.update({"scheduleName": r.schedule_name, "scheduleLabel": sc.schedule_label(r.schedule_type), "files": r.files, "storageUnit": r.storage_unit, "mediaServer": r.media_server,
+              "statusText": sc.describe(r.status), "group": sc.GROUPS[sc.group_of(r.status)] if r.status and r.status > 1 else "",
+              "outcome": sc.outcome(r.status)})
+    return d
+
+
 def iter_jobs(db, keys: Optional[List[str]], since: dt.datetime) -> Iterable[Dict[str, Any]]:
     from ..models import BackupJob
     q = db.query(BackupJob).filter(BackupJob.start_time >= since)
     if keys is not None:
         q = q.filter(BackupJob.nbu_key.in_(keys))
     for r in q.order_by(BackupJob.start_time.desc(), BackupJob.id.desc()).limit(20000):
-        d = _job_dict(r)
-        d.update({"scheduleName": r.schedule_name, "scheduleLabel": sc.schedule_label(r.schedule_type), "files": r.files, "storageUnit": r.storage_unit, "mediaServer": r.media_server,
-                  "statusText": sc.describe(r.status), "group": sc.GROUPS[sc.group_of(r.status)] if r.status and r.status > 1 else "",
-                  "outcome": sc.outcome(r.status)})
-        yield d
+        yield _full_job_dict(r)
+
+
+def query_jobs(db, keys: Optional[List[str]], since: dt.datetime, category: Optional[str], outcome: Optional[str], needle: str,
+               offset: int, limit: int) -> Tuple[List[Dict[str, Any]], int]:
+    """One page of jobs, filtered in SQL (newest first) + the number of matching jobs. `needle` is lower-case."""
+    from sqlalchemy import String, and_, cast, func, or_
+    from ..models import BackupJob as J
+    from ..shared.text import like_pattern
+    q = db.query(J).filter(J.start_time >= since)
+    if keys is not None:
+        q = q.filter(J.nbu_key.in_(keys))
+    if category and category != "all":
+        q = q.filter(J.category == category)
+    if outcome:
+        q = q.filter({"success": J.status == 0, "partial": J.status == 1, "running": J.status.is_(None),
+                      "failed": J.status.notin_((0, 1))}[outcome])   # NOT IN is NULL for running rows, so they stay out
+    if needle:
+        pat = like_pattern(needle)
+        conds = [func.lower(J.client_name).like(pat, escape="\\"), func.lower(J.policy_name).like(pat, escape="\\"),
+                 cast(J.job_id, String).like(pat, escape="\\")]
+        codes = [c for c in sc.CODES if needle in sc.describe(c).lower()]
+        if codes:
+            conds.append(J.status.in_(codes))
+        if needle in sc.describe(None).lower():
+            conds.append(J.status.is_(None))
+        conds.append(and_(J.status.notin_(list(sc.CODES)),            # codes missing from CODES are described as "Mã lỗi N"
+                          ("mã lỗi " + cast(J.status, String)).like(pat, escape="\\")))
+        q = q.filter(or_(*conds))
+    total = q.count()
+    rows = q.order_by(J.start_time.desc(), J.id.desc()).offset(offset).limit(limit).all()
+    return [_full_job_dict(r) for r in rows], total
