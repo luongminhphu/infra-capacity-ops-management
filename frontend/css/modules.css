@@ -80,7 +80,7 @@
 .switch input:disabled + .slider{opacity:.5;}
 .login-logo{display:block;max-width:240px;max-height:64px;margin-bottom:var(--space-4);object-fit:contain;}
 .login-logo.hidden,#loginBrandMark.hidden{display:none;}
-.badge-admin{display:inline-block;margin-left:var(--space-2);padding:0 6px;border-radius:999px;font-size:11px;line-height:18px;background:var(--btn-primary-bg);color:var(--btn-primary-fg);vertical-align:middle;}
+.badge-admin{display:inline-block;margin-left:var(--space-2);padding:0 6px;border-radius:var(--radius-sm);border:1px solid var(--border-strong);font-size:var(--fs-caption);font-weight:var(--fw-medium);line-height:18px;color:var(--text-primary);vertical-align:middle;}
 .mcp-create{display:flex;gap:var(--space-2);flex-wrap:wrap;margin:var(--space-3) 0;}
 .mcp-create input{flex:1 1 200px;min-width:0;}
 .mcp-new-token{margin:var(--space-3) 0;padding:var(--space-3);border:1px solid var(--border);border-radius:var(--radius-sm);}
@@ -1313,3 +1313,23 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 .db-history{margin:var(--space-3) 0;}
 .db-history summary{cursor:pointer;font-weight:600;}
 .db-history li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);}
+
+/* CF-01: Cài đặt — menu "Thêm nguồn", bảng cảnh báo gọn ở 390 px */
+.src-add-panel{left:auto;right:0;min-width:200px;gap:0;}
+.src-add-item{justify-content:flex-start;width:100%;}
+@media (max-width:640px){
+  .alert-rules thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
+  .alert-rules,.alert-rules tbody,.alert-rules tr,.alert-rules td{display:block;width:100%;}
+  .alert-rules tr{display:grid;grid-template-columns:1fr auto;gap:var(--space-2);align-items:center;padding:var(--space-3) 0;border-bottom:1px solid var(--border-subtle);}
+  .alert-rules td{padding:0;border:0;}
+  .alert-rules td:empty{display:none;}
+  .alert-rules td:nth-child(3),.alert-rules td:nth-child(4){grid-column:1/-1;}
+  .alert-rules td:nth-child(3) select{width:100%;}
+}
+
+/* Sizing: assumptions as a full-width multi-column grid (1 column at 390 px); what-if insight glyph */
+#viewSizing .sz-layout{grid-template-columns:minmax(0,1fr);}
+#viewSizing .sizing-params{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));align-items:start;}
+#viewSizing .sizing-params .field{min-width:0;}
+.insight-ico{width:1em;height:1em;vertical-align:-.15em;color:var(--text-brand);}
+.src-add-menu[open]>summary{background:var(--btn-primary-bg-hover);}

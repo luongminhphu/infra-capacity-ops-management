@@ -710,7 +710,7 @@ function orRender() {
   const d = orState.data, pend = d.pending;
   const props = orState.proposals.map(p => `<tr><td>${p.kind === 'system' ? `Hệ thống <b>${esc(p.systemName)}</b>` : 'Owner chưa có hệ thống'}
       ${p.ownerEmail ? `<span class="muted-sub mono">${esc(p.ownerEmail)}</span>` : ''}</td>
-      <td class="num">${fmtInt(p.vmCount)}</td><td class="wrap"><span class="muted-sub">${esc(p.sample.join(', '))}</span></td>
+      <td class="num">${fmtInt(p.vmCount)}</td><td class="wrap">${orSampleHtml(p)}</td>
       <td class="or-actions"><button class="btn btn-secondary btn-sm" type="button" data-or-accept="${esc(p.id)}">Tạo hệ thống</button>
         <button class="btn btn-ghost btn-sm" type="button" data-or-dismiss="${esc(p.id)}">Bỏ qua</button></td></tr>`).join('');
   mount.innerHTML = `
@@ -738,6 +738,12 @@ function orRender() {
       <tbody>${props || uiEmptyRow(4, 'Không có đề xuất — mọi giá trị thuộc tính đều khớp một hệ thống.')}</tbody></table></div>`;
   refreshIcons();
   orBind();
+}
+
+function orSampleHtml(p) {
+  const rest = p.vmCount - 3;
+  return p.sample.slice(0, 3).map(v => `<span class="tag">${esc(v.vm)}${v.ip ? ` · ${esc(v.ip)}` : ''}</span>`).join(' ')
+    + (rest > 0 ? ` <span class="muted-sub">và ${fmtInt(rest)} VM khác</span>` : '');
 }
 
 function orBody() {

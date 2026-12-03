@@ -230,7 +230,7 @@ function spOpenChannel(kind, c) {
         <label class="field"><span>Webhook URL</span><input type="password" id="spChHook" autocomplete="off" placeholder="${c ? 'Đã lưu — để trống để giữ' : esc(h[1])}"></label></div>
        <p class="panel-sub">${esc(h[2])} URL là bí mật: lưu mã hoá, không hiển thị lại.</p>${ops}`
     : `<div class="src-grid"><label class="field"><span>Tên kênh</span><input id="spChName" maxlength="128" value="${esc(v.name)}" placeholder="Email nhóm hạ tầng"></label>
-        <label class="field"><span>Người nhận (cách nhau dấu phẩy)</span><input id="spChTo" value="${esc(v.recipients)}" placeholder="infra@congty.vn, finance@congty.vn"></label></div>
+        <label class="field"><span>Người nhận</span><input id="spChTo" value="${esc(v.recipients)}" placeholder="infra@congty.vn, finance@congty.vn" aria-describedby="spChToH"><span class="muted-sub field-help" id="spChToH">Nhiều địa chỉ cách nhau dấu phẩy.</span></label></div>
        <label class="finding-filter-item"><input type="checkbox" id="spChOwner" ${v.includeOwner ? 'checked' : ''}><span>Gửi thêm cho email người phụ trách của từng khoản (chỉ nhắc hạn, chỉ các khoản của họ)</span></label>${ops}`;
   uiPanelDialog(`${c ? 'Sửa' : 'Thêm'} kênh ${SP_CH_KIND[kind] || kind}`, body,
     `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="spChSave">Lưu</button>`);
