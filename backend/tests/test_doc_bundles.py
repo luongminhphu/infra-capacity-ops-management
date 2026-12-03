@@ -1,0 +1,90 @@
+from sqlalchemy.exc import IntegrityError
+import pytest
+
+from app.database import Base, SessionLocal, engine
+from app.spend import codes
+from app.spend.doc_bundles import CATEGORIES, merge_batches, validate_segments
+from app.spend.models import DocBundle, DocItem, DocLink, SpendFile
+
+
+@pytest.fixture()
+def db():
+    Base.metadata.create_all(engine)
+    s = SessionLocal()
+    yield s
+    s.rollback()
+    s.close()
+
+
+def seg(a, b, cat="invoice", **kw):
+    return {"pageFrom": a, "pageTo": b, "category": cat, **kw}
+
+
+def test_categories():
+    assert len(CATEGORIES) == 12 and CATEGORIES["invoice"] == "Hóa đơn"
+
+
+def test_validate_segments():
+    assert validate_segments([seg(1, 3), seg(4, 8), seg(9, 12)], 12) == []
+    assert validate_segments([seg(1, 5), seg(4, 12)], 12) == ["Trang 4-5 bị chồng giữa hai tài liệu"]
+    assert validate_segments([seg(1, 5), seg(7, 12)], 12) == ["Trang 6-6 chưa thuộc tài liệu nào"]
+    assert validate_segments([seg(1, 5)], 12) == ["Trang 6-12 chưa thuộc tài liệu nào"]
+    assert validate_segments([seg(1, 13)], 12) == ["Trang 1-13 nằm ngoài phạm vi 1-12"]
+
+
+def test_merge_different_invoices_not_joined():
+    b1 = (1, [seg(1, 10, "contract"), seg(11, 30, docNumber="001")])
+    b2 = (30, [seg(1, 3, docNumber="002"), seg(4, 26, "acceptance")])      # pages 30-32, 33-55
+    out = merge_batches([b1, b2])
+    assert [(s["pageFrom"], s["pageTo"], s.get("docNumber")) for s in out[:3]] == [
+        (1, 10, None), (11, 30, "001"), (31, 32, "002")]
+    assert out[3]["pageFrom"] == 33 and out[3]["pageTo"] == 55
+    assert validate_segments(out, 55) == []
+
+
+def test_merge_continues_previous():
+    b1 = (1, [seg(1, 30, "contract")])
+    b2 = (30, [seg(1, 10, "contract", continuesPrevious=True)])
+    out = merge_batches([b1, b2])
+    assert len(out) == 1 and out[0]["pageTo"] == 39
+
+
+def test_merge_same_doc_number():
+    out = merge_batches([(1, [seg(1, 30, docNumber="9")]), (30, [seg(1, 5, docNumber="9")])])
+    assert len(out) == 1 and out[0]["pageTo"] == 34
+
+
+def _bundle(db):
+    f = SpendFile(storage_key="k1", sha256="0" * 64, size_bytes=1, mime="application/pdf", original_name="a.pdf", uploaded_by="t")
+    db.add(f)
+    db.flush()
+    b = DocBundle(code=codes.next_code(db, "doc_bundle", 2026), title="x", file_id=f.id, page_count=12, created_by="t")
+    db.add(b)
+    db.flush()
+    return b
+
+
+def test_models(db):
+    b = _bundle(db)
+    assert b.code.startswith("HSCT-2026-")
+    db.add(DocItem(bundle_id=b.id, seq=1, category="invoice", page_from=1, page_to=4, amount=10))
+    db.add(DocItem(bundle_id=None, seq=1, category="other"))            # standalone document
+    db.flush()
+    for bad in (dict(category="zzz"), dict(page_from=5, page_to=4), dict(page_from=2), dict(amount=-1)):
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(DocItem(bundle_id=b.id, seq=9, **{"category": "other", **bad}))
+                db.flush()
+    with pytest.raises(IntegrityError):                                 # unique (bundle, seq)
+        with db.begin_nested():
+            db.add(DocItem(bundle_id=b.id, seq=1, category="other"))
+            db.flush()
+
+
+def test_link_exactly_one(db):
+    b = _bundle(db)
+    for kw in ({}, {"project_id": 1, "contract_id": 1}):
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(DocLink(bundle_id=b.id, **kw))
+                db.flush()
