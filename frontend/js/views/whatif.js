@@ -349,7 +349,7 @@ function buildUpgradeExtra(cluster, hosts, upgradeHosts, addHosts) {
     </div>
     <p class="panel-sub wi-note">${combinedLine}Nâng cấp <strong>${changed.length}/${hosts.length}</strong> host hiện hữu: <strong>${dCores >= 0 ? '+' : ''}${fmtInt(dCores)} cores</strong>, <strong>${dRam >= 0 ? '+' : ''}${fmtNum(dRam, 0)} GB RAM</strong>
       — tương đương ${fmtNum(eqCpu, 1)} host (CPU) / ${fmtNum(eqRam, 1)} host (RAM) so với host trung bình hiện có (${fmtInt(avgCores)} cores / ${fmtInt(avgRam)} GB).
-      N+1 sau thay đổi (mất ${biggest ? esc(biggest.host) : 'host lớn nhất'}): ${n1Ok ? uiPill('ok', 'AN TOÀN', 'Đạt N+1') : uiPill('crit', 'VƯỢT NGƯỠNG', 'Không đạt N+1')}
+      N+1 sau thay đổi (mất ${biggest ? esc(biggest.host) : 'host lớn nhất'}): ${uiN1Pill({ ...n1, ok: n1Ok })}
       (CPU ${fmtPct(n1.cpuPct)} · RAM ${fmtPct(n1.ramPct)}). ${addHosts.length ? 'Host mới làm tăng số host nên cải thiện dự phòng N+1; phần nâng cấp tại chỗ chỉ tăng năng lực.' : 'Lưu ý: nâng cấp tại chỗ không tăng số host nên không cải thiện dự phòng N+1.'} Cần xác nhận slot DIMM / socket CPU còn trống và downtime bảo trì từng host.</p>`;
 }
 

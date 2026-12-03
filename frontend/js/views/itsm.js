@@ -26,7 +26,8 @@ async function renderItsmView() {
     }
     const p = new URLSearchParams(ITSM_FILTERS.filter(k => itsmState[k]).map(k => [k, itsmState[k]]));
     const [list, stats] = await Promise.all([apiRequest(`/itsm/requests?${p}`), apiRequest('/itsm/stats?months=12')]);
-    mount.innerHTML = (uiIsAdmin() ? '<div data-itsm-quality></div>' : '') + itsmStatsHtml(stats) + itsmListHtml(list) + itsmProjectsHtml(await apiRequest('/itsm/projects'));
+    mount.innerHTML = itsmListVerdict(list.summary, stats) + itsmStatsHtml(stats) + itsmListHtml(list) + itsmProjectsHtml(await apiRequest('/itsm/projects'))
+      + (uiIsAdmin() ? '<div data-itsm-quality></div>' : '');       // admin-only reader quality sits last: loading it never moves the answer above
     refreshIcons();
     const q = mount.querySelector('[data-itsm-quality]');      // slow (scores every approved request): after the list is on screen
     if (q) itsmQualityHtml().then(h => { if (q.isConnected) { q.innerHTML = h; refreshIcons(); } });
@@ -48,7 +49,7 @@ async function itsmQualityHtml() {
         <div class="kpi-cell"><div class="kpi-l">Đọc được, còn nhãn lạ</div><div class="kpi-v">${uiNumber(q.parsedWithUnknown)}</div></div>
         <div class="kpi-cell"><div class="kpi-l">Phải sửa tay</div><div class="kpi-v">${itsmQPct(q.editRate)}</div></div>
         <div class="kpi-cell"><div class="kpi-l">Phiếu dùng đo</div><div class="kpi-v">${uiNumber(ev.cases)}<span class="muted-sub">bỏ qua ${uiNumber(ev.skipped)}</span></div></div></div>
-      ${fields ? `<div class="table-scroll"><table class="data-table"><thead><tr><th>Trường</th><th class="num">Precision</th><th class="num">Recall</th></tr></thead><tbody>${fields}</tbody></table></div>` : uiNote('Chưa có phiếu đã duyệt để đo theo trường.')}`;
+      ${fields ? `<div class="table-scroll"><table class="data-table"><thead><tr><th>Trường</th><th class="num">Độ chính xác</th><th class="num">Độ phủ</th></tr></thead><tbody>${fields}</tbody></table></div>` : uiNote('Chưa có phiếu đã duyệt để đo theo trường.')}`;
     pending = q.proposalsPending;
   } catch (err) { body = uiNote(`Chưa đọc được số đo chất lượng: ${err.message}`, 'warn'); }
   return `<section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Chất lượng đọc phiếu</div>
@@ -107,19 +108,27 @@ function itsmListHtml(d) {
       <td>${r.createdAt ? esc(uiDateTime(r.createdAt, 'short')) : '—'}</td></tr>`).join('');
   return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Yêu cầu từ ServiceDesk</div>
       <p class="panel-sub">Bảng tài nguyên trong yêu cầu được đọc tự động. Yêu cầu chưa đọc chắc chắn (chữ tự do, nhãn lạ, AI gợi ý) chờ người duyệt; chỉ yêu cầu đọc tự động hoặc đã duyệt mới vào thống kê.</p>
-      <div class="kpi-strip"><div class="kpi-cell"><div class="kpi-l">Tổng yêu cầu</div><div class="kpi-v">${uiNumber(s.total)}</div></div>
-        <div class="kpi-cell"><div class="kpi-l">Vào thống kê</div><div class="kpi-v">${uiNumber(s.counted)}</div></div>
+      <div class="kpi-strip"><div class="kpi-cell"><div class="kpi-l">Yêu cầu mọi thời gian</div><div class="kpi-v">${uiNumber(s.total)}</div></div>
+        <div class="kpi-cell"><div class="kpi-l">Đã vào thống kê</div><div class="kpi-v">${uiNumber(s.counted)}</div></div>
         <div class="kpi-cell"><div class="kpi-l">Chờ duyệt</div><div class="kpi-v">${uiNumber(s.pending)}</div></div>
         <div class="kpi-cell"><div class="kpi-l">Bảng đọc tự động</div><div class="kpi-v">${s.autoTablePct === null ? '—' : `${uiNumber(s.autoTablePct, 1)}%`}</div></div></div>
+      <p class="panel-sub">${uiNumber(s.counted)} / ${uiNumber(s.total)} yêu cầu mọi thời gian đã vào thống kê; bảng 12 tháng phía trên chỉ lấy các yêu cầu trong 12 tháng gần nhất nên số nhỏ hơn.</p>
       <div class="form-grid-aligned">
         <label class="field"><span>Trạng thái</span><select data-itsm-filter="status">${[['review', 'Chờ duyệt'], ['parsed', 'Đọc tự động'],
           ['reviewed', 'Đã duyệt'], ['failed', 'Bỏ qua'], ['all', 'Tất cả']].map(([v, t]) => opt(v, t, itsmState.status)).join('')}</select></label>
         <label class="field"><span>Loại yêu cầu</span><select data-itsm-filter="kind">${opt('', 'Mọi loại', itsmState.kind)}${d.kinds.map(k => opt(k.key, k.label, itsmState.kind)).join('')}</select></label>
-        <label class="field"><span>Tìm</span><input type="search" data-itsm-filter="q" value="${esc(itsmState.q)}" maxlength="120"></label>
+        <label class="field"><span>Tìm</span><input type="search" data-itsm-filter="q" placeholder="Mã phiếu, tiêu đề, người yêu cầu…" value="${esc(itsmState.q)}" maxlength="120"></label>
       </div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Trạng thái</th><th>Yêu cầu</th><th>Loại</th><th>Người yêu cầu</th><th>Tạo lúc</th></tr></thead>
       <tbody>${rows || uiEmptyRow(5, 'Không có yêu cầu khớp bộ lọc.')}</tbody></table></div>
       ${d.truncated ? '<p class="muted-sub">Chỉ hiện 1.000 yêu cầu mới nhất.</p>' : ''}</section>`;
+}
+
+function itsmListVerdict(s, st) {
+  const t = st.total, n = (k) => t[k].requests;
+  const pts = [`12 tháng gần nhất: ${uiNumber(n('new_vm'))} yêu cầu cấp mới, ${uiNumber(n('resize'))} nâng cấp, ${uiNumber(n('decommission'))} xoá VM.`];
+  return uiVerdict(s.pending ? 'warn' : 'ok', `${uiNumber(s.total)} yêu cầu mọi thời gian`,
+    s.pending ? `${uiNumber(s.pending)} yêu cầu đang chờ duyệt, chưa vào thống kê.` : 'Không có yêu cầu nào chờ duyệt.', pts, 'Kết luận yêu cầu ServiceDesk');
 }
 
 function itsmDetailHtml(r) {
@@ -349,7 +358,7 @@ function itsmYearBar(d) {
       ? `Tổng kết nhu cầu năm ${esc(d.year)}` : `Kế hoạch hạ tầng ảo hoá năm ${esc(d.planYear)}`}</div>
       <p class="panel-sub">${itsmState.sub === 'annual' ? 'Yêu cầu đọc tự động hoặc đã duyệt: VM cấp mới và phần thay đổi của nâng cấp.'
         : `Từ dữ liệu đến hôm nay: tăng tự nhiên 12 tháng + nhu cầu đã biết − thu hồi đã cam kết, theo host chuẩn với N+1.`}</p></div>
-      <div class="panel-toolbar"><label class="field"><span>Năm tổng kết</span><select data-itsm-year>${years.map(y => `<option value="${y}"${y === d.year ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
+      <div class="panel-toolbar"><label class="field"><span>Năm dữ liệu</span><select data-itsm-year>${years.map(y => `<option value="${y}"${y === d.year ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
         <button class="btn btn-secondary btn-sm" type="button" data-itsm-dl="pdf"><i data-lucide="file-text"></i>PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-itsm-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></div></div></section>`;
 }
@@ -362,6 +371,13 @@ function itsmGroupTable(title, rows) {
       <tbody>${body || uiEmptyRow(6, 'Chưa có yêu cầu.')}</tbody></table></div>`;
 }
 
+function itsmAnnualVerdict(d) {
+  const t = d.summary.totals, f = d.fulfilment.overall;
+  const pts = [f && f.vms ? `${uiNumber(f.vms)} VM tạo theo yêu cầu; dùng thật / xin: vCPU ${itsmRatio(f.ratioVcpu)}, RAM ${itsmRatio(f.ratioRamGB)}.` : 'Chưa đủ dữ liệu dùng thật (cần VM tạo theo yêu cầu có 90 ngày lịch sử) — hệ số năm sau mặc định 1.'];
+  return uiVerdict('info', `Năm ${d.year}`, t.requests ? `${uiNumber(t.requests)} yêu cầu xin thêm ${uiNumber(t.vcpu)} vCPU, ${itsmGB(t.ramGB)} RAM, ${itsmGB(t.diskGB)} disk cho ${uiNumber(t.vms)} VM mới.`
+    : `Năm ${d.year} chưa có yêu cầu nào vào thống kê.`, pts, 'Kết luận tổng kết năm');
+}
+
 function itsmAnnualHtml(d) {
   const t = d.summary.totals, f = d.fulfilment;
   const frow = (x, name) => `<tr><td>${esc(name)}</td><td class="num">${uiNumber(x.vms)}</td>
@@ -369,10 +385,10 @@ function itsmAnnualHtml(d) {
       <td class="num">${uiNumber(x.used90Vcpu, 1)} / ${uiNumber(x.used90RamGB, 1)}<span class="muted-sub">${uiNumber(x.vms90)} VM</span></td>
       <td class="num">${uiNumber(x.used180Vcpu, 1)} / ${uiNumber(x.used180RamGB, 1)}<span class="muted-sub">${uiNumber(x.vms180)} VM</span></td>
       <td class="num">${itsmRatio(x.ratioVcpu)} · ${itsmRatio(x.ratioRamGB)}</td></tr>`;
-  return `<section class="panel"><div class="kpi-strip">
-      <div class="kpi-cell"><div class="kpi-l">Yêu cầu</div><div class="kpi-v">${uiNumber(t.requests)}</div></div>
+  return itsmAnnualVerdict(d) + `<section class="panel"><p class="panel-sub">${uiNumber(t.requests)} yêu cầu năm ${esc(d.year)} = cấp phát mới + nâng cấp (xoá VM không tính); vCPU / RAM / disk xin gồm phần thay đổi To-be − As-is của nâng cấp, nên lớn hơn số “Cấp phát mới” ở tab Yêu cầu ServiceDesk, nơi tính theo 12 tháng gần nhất và cả 3 loại.</p><div class="kpi-strip">
+      <div class="kpi-cell"><div class="kpi-l">Yêu cầu năm ${esc(d.year)}</div><div class="kpi-v">${uiNumber(t.requests)}</div></div>
       <div class="kpi-cell"><div class="kpi-l">VM mới</div><div class="kpi-v">${uiNumber(t.vms)}</div></div>
-      <div class="kpi-cell"><div class="kpi-l">vCPU xin</div><div class="kpi-v">${uiNumber(t.vcpu)}</div></div>
+      <div class="kpi-cell"><div class="kpi-l">vCPU xin (mới + nâng cấp)</div><div class="kpi-v">${uiNumber(t.vcpu)}</div></div>
       <div class="kpi-cell"><div class="kpi-l">RAM xin</div><div class="kpi-v">${itsmGB(t.ramGB)}</div></div>
       <div class="kpi-cell"><div class="kpi-l">Disk xin</div><div class="kpi-v">${itsmGB(t.diskGB)}</div></div>
       <div class="kpi-cell"><div class="kpi-l">Xử lý trung vị</div><div class="kpi-v">${t.medianDays === null ? '—' : `${uiNumber(t.medianDays, 1)} ngày`}</div></div></div>
@@ -389,13 +405,15 @@ function itsmAnnualHtml(d) {
 function itsmPlanHtml(d) {
   const fc = d.forecast, t = fc.totals, n = fc.node, p = d.inputs.params, admin = uiIsAdmin();
   const clusterOpts = (name, vc) => fc.clusters.map(c => `<option value="${esc(c.cluster)}" data-vc="${esc(c.vcenterKey)}"${name && c.cluster === name && (c.vcenterKey === (vc || '') || !vc && fc.clusters.filter(x => x.cluster === name).length === 1) ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
+  const pctCell = (c, b) => { const x = (v) => (v === null || v === undefined ? NaN : v), st = combineStatus(getStatusForPct(x(c), 80, 100), getStatusForPct(x(b), 80, 100));
+    return `${itsmPct(c)} / ${itsmPct(b)}${st.cls === 'na' ? '' : `<span class="muted-sub">${uiPill(st.cls, st.text)}</span>`}`; };
   const unmatched = '<span class="muted-sub">chưa khớp cluster — chọn lại</span>';
   const rows = fc.clusters.map(c => `<tr><td><b>${esc(c.name)}</b><span class="muted-sub">${uiNumber(c.hosts)} host</span></td>
       <td class="num">${uiNumber(c.usedVcpu)} / ${uiNumber(c.usedRamGB)}</td>
       <td class="num">${itsmDelta(c.organicVcpu, '+')} / ${itsmDelta(c.organicRamGB, '+')}<span class="muted-sub">${uiNumber(c.organic.spanDays)} ngày lịch sử</span></td>
       <td class="num">${itsmDelta(c.knownVcpu, '+')} / ${itsmDelta(c.knownRamGB, '+')}</td><td class="num">${itsmDelta(c.reclaimVcpu, '−')} / ${itsmDelta(c.reclaimRamGB, '−')}</td>
-      <td class="num"><b>${uiNumber(c.netVcpu)} / ${uiNumber(c.netRamGB)}</b></td><td class="num">${itsmPct(c.cpuPct)} / ${itsmPct(c.ramPct)}</td>
-      <td class="num"><b>${uiNumber(c.nodes)}</b><span class="muted-sub">${esc(c.binding)}</span></td><td class="num">${itsmPct(c.cpuPctAfter)} / ${itsmPct(c.ramPctAfter)}</td></tr>`).join('');
+      <td class="num"><b>${uiNumber(c.netVcpu)} / ${uiNumber(c.netRamGB)}</b></td><td class="num">${pctCell(c.cpuPct, c.ramPct)}</td>
+      <td class="num"><b>${uiNumber(c.nodes)}</b><span class="muted-sub">${esc(c.binding)}</span></td><td class="num">${pctCell(c.cpuPctAfter, c.ramPctAfter)}</td></tr>`).join('');
   const num = (k, v, label, extra = '') => `<label class="field"><span>${label}</span><input data-itsm-param="${k}" value="${esc(v === null || v === undefined ? '' : v)}" inputmode="decimal"${admin ? '' : ' disabled'}${extra}></label>`;
   const params = `<div class="form-grid-aligned">
       ${num('sockets', p.sockets, 'Socket / host')}${num('coresPerSocket', p.coresPerSocket, 'Core / socket')}${num('ramGB', p.ramGB, 'RAM / host (GB)')}
@@ -422,7 +440,11 @@ function itsmPlanHtml(d) {
   const lic = fc.license;
   const licPart = (name, cores, amount) => `${name} ${uiNumber(cores)} core${amount === null ? ' (chưa nhập đơn giá)' : ` = ${uiMoney(amount)}`}`;
   const licenseLine = `License cho host mới: ${[licPart('VMware', lic.vmwareCores, lic.vmwareAmount), ...(lic.windowsCores === null ? [] : [licPart('Windows Datacenter', lic.windowsCores, lic.windowsAmount)])].join(' · ')}${lic.amount === null ? '' : ` · tổng ${uiMoney(lic.amount)} (chưa VAT)`}. Chưa trừ quyền sử dụng đang dư.`;
-  return `<section class="panel"><div class="kpi-strip">
+  const top = fc.clusters.filter(c => c.nodes > 0).sort((a, b) => b.nodes - a.nodes)[0];
+  const verdict = uiVerdict(t.nodes ? 'warn' : 'ok', `Kế hoạch năm ${d.planYear}`,
+    t.nodes ? `Năm ${d.planYear} cần thêm ${uiNumber(t.nodes)} host ${n.name}${top ? `, nhiều nhất cho ${top.name} (CPU ${itsmPct(top.cpuPct)}, RAM ${itsmPct(top.ramPct)} ngưỡng)` : ''}; ${t.amount === null ? 'chưa có đơn giá host nên chưa tính ngân sách' : `ngân sách ${uiMoney(t.amount)} (chưa VAT)`}.`
+      : `Năm ${d.planYear} không cần thêm host với các giả định hiện tại.`, [], 'Kết luận kế hoạch năm sau');
+  return verdict + `<section class="panel"><p class="panel-sub">Phương pháp: tăng tự nhiên 12 tháng + nhu cầu đã biết − thu hồi, rồi chia cho host chuẩn với N+1. Số host này có thể khác Dự phóng tăng trưởng, vốn chỉ ngoại suy xu hướng sử dụng từng cluster: <a href="#/planning" data-nav-link="planning">mở Quy hoạch → Dự phóng tăng trưởng</a>.</p><div class="kpi-strip">
       <div class="kpi-cell"><div class="kpi-l">Host cần thêm</div><div class="kpi-v">${uiNumber(t.nodes)}</div><div class="kpi-s">${esc(n.name)}</div></div>
       <div class="kpi-cell"><div class="kpi-l">Ngân sách (chưa VAT)</div><div class="kpi-v">${t.amount === null ? '—' : uiMoney(t.amount)}</div><div class="kpi-s">${n.unitPrice === null ? 'chưa nhập đơn giá' : `${uiMoney(n.unitPrice)} / host`}</div></div>
       <div class="kpi-cell"><div class="kpi-l">vCPU ròng</div><div class="kpi-v">${uiNumber(t.netVcpu)}</div><div class="kpi-s">hiện tại ${uiNumber(t.usedVcpu)}</div></div>
@@ -436,15 +458,15 @@ function itsmPlanHtml(d) {
         <th class="num">Thu hồi</th><th class="num">Ròng</th><th class="num">% ngưỡng CPU / RAM</th><th class="num">Host thêm</th><th class="num">Sau bổ sung</th></tr></thead>
       <tbody>${rows || uiEmptyRow(9, 'Chưa có dữ liệu host.')}</tbody></table></div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Giả định</div>${stdLine}${params}
-      <div class="panel-title" role="heading" aria-level="3">Dự án năm ${esc(d.planYear)}</div>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Dự án</th><th>Phòng ban</th><th>Cluster</th><th>Số VM</th><th>vCPU</th><th>RAM (GB)</th><th>Disk (GB)</th></tr></thead>
+      <div class="panel-title itsm-sec" role="heading" aria-level="3">Dự án năm ${esc(d.planYear)}</div>
+      <div class="table-scroll"><table class="data-table itsm-proj"><thead><tr><th>Dự án</th><th>Phòng ban</th><th>Cluster</th><th>Số VM</th><th>vCPU</th><th>RAM (GB)</th><th>Disk (GB)</th></tr></thead>
         <tbody>${projRows || uiEmptyRow(7, 'Chưa có dự án.')}</tbody></table></div>
       ${admin ? `<div class="sp-pane-actions"><button class="btn btn-ghost btn-sm" type="button" data-itsm-addproj>Thêm dòng</button>
         <button class="btn btn-primary btn-sm" type="button" data-itsm-save>Lưu và tính lại</button></div>` : ''}</section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Nhu cầu đã biết</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Nhu cầu</th><th>Nguồn</th><th>Phòng ban</th><th>Cluster</th><th class="num">vCPU × hệ số</th><th class="num">RAM × hệ số</th></tr></thead>
         <tbody>${known || uiEmptyRow(6, 'Không có.')}</tbody></table></div>
-      <div class="panel-title" role="heading" aria-level="3">Thu hồi đã cam kết (rà soát owner)</div>
+      <div class="panel-title itsm-sec" role="heading" aria-level="3">Thu hồi đã cam kết (rà soát owner)</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>VM</th><th>Quyết định</th><th>Hệ thống</th><th>Cluster</th><th class="num">vCPU</th><th class="num">RAM (GB)</th></tr></thead>
         <tbody>${recl || uiEmptyRow(6, 'Không có.')}</tbody></table></div></section>`;
 }
@@ -534,10 +556,24 @@ function itsmPvLines(r) {
       <tbody>${rows || uiEmptyRow(4, 'Phiếu chưa có dòng VM.')}</tbody></table></div>`;
 }
 
+function itsmPvVerdict(d) {
+  const s = d.summary, bad = (s.diff || 0) + (s.missing || 0), soft = (s.unlinked || 0) + (s.nodata || 0) + (s.processing || 0);
+  return uiVerdict(bad ? 'bad' : soft ? 'warn' : 'ok', `${uiNumber(d.requests.length)} phiếu cấp VM đã đóng`,
+    bad ? `${uiNumber(bad)} phiếu cấp VM đã đóng lệch cấu hình hoặc chưa thấy VM thật.` : soft ? `${uiNumber(soft)} phiếu chưa đủ dữ liệu để đối soát; không có phiếu lệch.` : 'Mọi phiếu cấp VM đã đóng khớp VM thật.',
+    [], 'Kết luận đối soát cấp mới');
+}
+
+function itsmPvMonths(cur) {
+  const d = new Date(), out = [];
+  for (let i = 0; i < 12; i++) { out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`); d.setMonth(d.getMonth() - 1, 1); }
+  if (cur && !out.includes(cur)) out.push(cur);
+  return `<option value="">Mọi tháng</option>${out.map(m => `<option value="${m}"${m === cur ? ' selected' : ''}>${m.split('-').reverse().join('/')}</option>`).join('')}`;
+}
+
 function itsmPvHtml(d) {
   const pv = itsmState.pv, on = new Set(pv.status ? pv.status.split(',') : []);
   const cards = ITSM_PV_ORDER.filter(k => d.statusLabels[k]).map(k => `<div class="kpi-cell pv-card${on.has(k) ? ' active' : ''}" role="button" tabindex="0"
-      aria-pressed="${on.has(k)}" data-pv-status="${k}"><div class="kpi-l">${itsmPvStatus(k, d.statusLabels[k])}</div><div class="kpi-v">${uiNumber(d.summary[k] || 0)}</div></div>`).join('');
+      aria-pressed="${on.has(k)}" data-pv-status="${k}"><div class="kpi-l">${d.summary[k] ? itsmPvStatus(k, d.statusLabels[k]) : esc(d.statusLabels[k])}</div><div class="kpi-v">${uiNumber(d.summary[k] || 0)}</div></div>`).join('');
   const rows = d.requests.map(r => {
     const open = pv.open.has(r.id);
     const code = r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">#${esc(r.reqId)}</a>` : `#${esc(r.reqId)}`;
@@ -547,14 +583,14 @@ function itsmPvHtml(d) {
       + (open ? `<tr><td colspan="4">${itsmPvLines(r)}</td></tr>` : '');
   }).join('');
   const q = new URLSearchParams(Object.entries({ status: pv.status, month: pv.month }).filter(([, v]) => v)).toString();
-  return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đối soát VM cấp mới</div>
+  return itsmPvVerdict(d) + `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đối soát VM cấp mới</div>
       <p class="panel-sub">Phiếu cấp VM đã đóng so với VM thực tế: cấu hình, IP, subnet, HĐH, backup, giám sát, hệ thống. Chấm theo lần đồng bộ đầu tiên sau khi đóng phiếu (bàn giao); chưa có thì lấy mới nhất.
         Lệch có chủ ý: bấm Bỏ qua ở Kiểm kê → Đối soát dữ liệu (X07).</p></div>
       <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-pv-dl="pdf" data-q="${esc(q)}"><i data-lucide="file-text"></i>PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-pv-dl="xlsx" data-q="${esc(q)}"><i data-lucide="sheet"></i>Excel</button></div></div>
       <div class="kpi-strip">${cards}</div>
-      <div class="form-grid-aligned"><label class="field"><span>Tháng đóng phiếu</span><input type="month" data-pv-month value="${esc(pv.month)}"></label></div>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Phiếu SDP</th><th>Dự án · hệ thống</th><th>Đóng lúc</th><th>Trạng thái</th></tr></thead>
+      <div class="form-grid-aligned"><label class="field"><span>Tháng đóng phiếu</span><select data-pv-month>${itsmPvMonths(pv.month)}</select></label></div>
+      <div class="table-scroll"><table class="data-table"><thead><tr><th>Phiếu ServiceDesk</th><th>Dự án · hệ thống</th><th>Đóng lúc</th><th>Trạng thái</th></tr></thead>
       <tbody>${rows || uiEmptyRow(4, 'Không có phiếu khớp bộ lọc.')}</tbody></table></div></section>`;
 }
 

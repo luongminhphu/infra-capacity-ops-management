@@ -30,6 +30,11 @@ function cfgEntity(f) {
   return `${name}${f.scope === 'vm' ? ` <span class="muted-sub mono sr-inline">${esc(f.ip || '—')}</span>` : ''}<span class="muted-sub">${esc(CFG_SCOPE[f.scope])} · ${esc(f.cluster || '—')} · ${esc(f.vcenterKey)}</span>`;
 }
 
+/* < 640 px the Đối tượng column scrolls out of view: repeat the object under the rule (CSS hides it on wide screens). */
+function cfgObjMobile(f) {
+  return `<span class="cfg-obj-m"><b>${esc(f.entity)}</b>${f.scope === 'vm' && f.ip ? ` · <span class="mono">${esc(f.ip)}</span>` : ''}</span>`;
+}
+
 /* Verdict: worst level of the open findings, the rule with the most findings, what to do first. */
 function cfgVerdict(d) {
   const s = d.summary, lv = ['crit', 'bad', 'warn'].find(k => s.byLevel[k]) || 'ok';
@@ -49,9 +54,9 @@ function cfgRender(mount) {
   const rows = d.findings.filter(cfgMatch);
   const exc = d.excepted.filter(cfgMatch);
   const findRows = rows.slice(0, 500).map(f => `<tr><td>${uiLevelPill(f.level)}<span class="muted-sub mono">${esc(f.code)}</span></td>
-      <td>${esc(f.label)}</td><td>${cfgEntity(f)}</td><td>${esc(f.detail)}</td>
+      <td>${esc(f.label)}${cfgObjMobile(f)}</td><td>${cfgEntity(f)}</td><td>${esc(f.detail)}</td>
       <td>${admin ? `<button class="btn btn-ghost btn-sm" type="button" data-cfg-exc="${esc(f.code)}">Chấp nhận có hạn</button>` : ''}</td></tr>`).join('');
-  const excRows = exc.map(f => `<tr><td>${uiTag('ngoại lệ')}<span class="muted-sub mono">${esc(f.code)}</span></td><td>${esc(f.label)}</td><td>${cfgEntity(f)}</td>
+  const excRows = exc.map(f => `<tr><td>${uiTag('ngoại lệ')}<span class="muted-sub mono">${esc(f.code)}</span></td><td>${esc(f.label)}${cfgObjMobile(f)}</td><td>${cfgEntity(f)}</td>
       <td>${esc(f.exception.reason)}<span class="muted-sub">đến ${esc(f.exception.until.split('-').reverse().join('/'))}</span></td>
       <td>${admin ? `<button class="btn btn-ghost btn-sm" type="button" data-cfg-unexc="${esc(f.exception.id)}">Bỏ ngoại lệ</button>` : ''}</td></tr>`).join('');
   const ruleRows = d.rules.map(r => `<tr><td>${esc(r.label)}<span class="muted-sub">${esc(r.scopeLabel)}</span></td>
@@ -68,11 +73,11 @@ function cfgRender(mount) {
         { label: 'Ngoại lệ còn hạn', value: uiNumber(s.excepted), tip: 'Lệch đã được admin chấp nhận có thời hạn: không tính vào số lệch và mức trạng thái cho tới khi ngoại lệ hết hạn.' }, { label: 'Host · VM đã đọc', value: `${uiNumber(s.hosts)} · ${uiNumber(s.vms)}` }])}
       <div class="form-grid-aligned"><label class="field"><span>Quy tắc</span><select data-cfg-filter="rule">${opt('', 'Mọi quy tắc')}${d.rules.map(r => opt(r.rule, r.label)).join('')}</select></label>
         <label class="field"><span>Tìm</span><input type="search" data-cfg-filter="q" value="${esc(cfgState.q)}" maxlength="120" placeholder="host, VM, IP, cluster, mã"></label></div>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức · mã</th><th>Quy tắc</th><th>Đối tượng</th><th>Chi tiết</th><th></th></tr></thead>
+      <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức · mã</th><th>Quy tắc (yêu cầu)</th><th>Đối tượng</th><th>Hiện tại</th><th><span class="sr-only">Hành động</span></th></tr></thead>
         <tbody>${findRows || uiEmptyRow(5, 'Không có lệch cấu hình khớp bộ lọc.')}</tbody></table></div>
       ${rows.length > 500 ? `<p class="muted-sub">Hiện 500 / ${uiNumber(rows.length)} dòng — lọc thêm hoặc xuất Excel.</p>` : ''}</section>
     ${excRows ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Lệch đã chấp nhận</div>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Mã</th><th>Quy tắc</th><th>Đối tượng</th><th>Lý do</th><th></th></tr></thead><tbody>${excRows}</tbody></table></div></section>` : ''}
+      <div class="table-scroll"><table class="data-table"><thead><tr><th>Mã</th><th>Quy tắc</th><th>Đối tượng</th><th>Lý do</th><th><span class="sr-only">Hành động</span></th></tr></thead><tbody>${excRows}</tbody></table></div></section>` : ''}
     ${admin ? `<details class="panel"><summary class="panel-title">Quy tắc (quản trị)</summary>
       <p class="panel-sub">Đổi bật / tắt, mức hoặc tham số thì lưu ngay; Inbox cập nhật ở lần làm mới tiếp theo.</p>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Quy tắc</th><th>Bật</th><th>Mức</th><th>Tham số</th><th class="num">Đã kiểm</th><th class="num">Lệch</th><th class="num">Ngoại lệ</th></tr></thead>

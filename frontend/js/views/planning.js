@@ -15,20 +15,23 @@ async function runPlanningPreview(btn) {
     const recs = (d.recommendations && d.recommendations.recommendations) || [];
     const canCapex = featureOn('spend') && spendRoleOk('editor');
     const sc = d.scenarios;
+    const base = sc[d.baseIndex] || sc[0] || {};
+    const method = `Giả định tăng ${uiNumber(base.growthPct, 1)} %/quý (kịch bản cơ sở) trong ${uiNumber(d.params.horizonMonths)} tháng, không dựa trên yêu cầu thật. Dự báo từ yêu cầu thật của năm sau (tăng tự nhiên đo được + nhu cầu đã biết − thu hồi) ở ${navLink('itsm-plan', 'inline-link', 'Nhu cầu hạ tầng → Nhu cầu năm sau')}; hai số khác phương pháp nên không bằng nhau.`;
     out.innerHTML = `
       ${d.recommendations && d.recommendations.headline ? `<p class="home-brief-text">${esc(d.recommendations.headline)}</p>` : ''}
-      ${recs.length ? `<ul class="home-list">${recs.map(r => `<li class="home-item"><div class="home-item-main">${uiPill(({ cao: 'bad', tb: 'warn', thap: 'ok' })[r.priority] || 'na', r.timeframe || '—')}
+      <p class="panel-sub">${method}</p>
+      ${recs.length ? `<ul class="home-list">${recs.map(r => `<li class="home-item"><div class="home-item-main">${uiTag(r.timeframe || '—')}
         <b>${esc(r.title)}</b><p class="home-item-detail">${esc(r.decision)}</p></div></li>`).join('')}</ul>` : ''}
       <div class="sp-h">Theo kịch bản tăng trưởng</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Kịch bản</th><th class="num">Node cần thêm</th><th class="num">+ cores</th><th class="num">+ RAM (GB)</th><th>Cần từ</th><th>Đặt hàng trước</th></tr></thead><tbody>
       ${d.totals.map((t, i) => `<tr><td>${esc(sc[i].label || `${sc[i].growthPct}%/quý`)}${i === d.baseIndex ? ' ' + uiTag('cơ sở') : ''}</td>
-        <td class="num">${esc(t.finalNodes)}</td><td class="num">${esc(t.addCores)}</td><td class="num">${esc(t.addRamGB)}</td>
+        <td class="num">${uiNumber(t.finalNodes)}</td><td class="num">${uiNumber(t.addCores)}</td><td class="num">${uiNumber(t.addRamGB)}</td>
         <td>${esc(t.firstNeedLabel || '—')}</td><td>${esc(t.orderByLabel || '—')}</td></tr>`).join('')}</tbody></table></div>
       <div class="sp-h">Theo cluster (kịch bản cơ sở)</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Cluster</th><th class="num">Host</th><th class="num">CPU</th><th class="num">RAM</th><th class="num">Node cần thêm</th><th>Cấu hình node</th><th>Cần từ</th><th>Đặt hàng trước</th><th></th></tr></thead><tbody>
-      ${d.clusters.map((c, i) => `<tr><td><b>${esc(c.label)}</b></td><td class="num">${esc(c.hosts)}</td>
-        <td class="num">${c.cpuPct === null ? '—' : esc(Math.round(c.cpuPct))}%</td><td class="num">${c.ramPct === null ? '—' : esc(Math.round(c.ramPct))}%</td>
-        <td class="num">${esc(c.nodes)}</td><td>${esc(c.nodeSpec.cores)} cores / ${esc(c.nodeSpec.ramGB)} GB</td>
+      ${d.clusters.map((c, i) => `<tr><td><b>${esc(c.label)}</b></td><td class="num">${uiNumber(c.hosts)}</td>
+        <td class="num">${c.cpuPct === null ? '—' : uiNumber(c.cpuPct)}%</td><td class="num">${c.ramPct === null ? '—' : uiNumber(c.ramPct)}%</td>
+        <td class="num">${uiNumber(c.nodes)}</td><td>${uiNumber(c.nodeSpec.cores)} cores / ${uiNumber(c.nodeSpec.ramGB)} GB</td>
         <td>${esc(c.firstNeedLabel || '—')}</td><td>${esc(c.orderByLabel || '—')}</td>
         <td>${c.nodes > 0 && canCapex ? `<button class="btn btn-ghost btn-sm" type="button" data-plan-capex="${i}">Tạo Capex nháp</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
     planState.result = d;
