@@ -284,16 +284,13 @@ def delete_document(code: str, payment_id: int, doc_id: int, request: Request, u
     return _out(db, c)
 
 
-@router.post("/contracts/{code}/payments/{payment_id}/documents/{doc_id}/file")
-async def attach_document_file(code: str, payment_id: int, doc_id: int, request: Request, file: UploadFile = File(...),
-                               user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
-    c = _contract(db, code)
-    p = _payment(db, c, payment_id)
-    d = _doc(db, p, doc_id)
+def attach_bytes(db: Session, user: User, request: Request, c: Contract, p: ContractPayment, d: PaymentDocument, data: bytes,
+                 filename: Optional[str], **audit_extra: Any) -> None:
+    """Store `data` as the checklist file of `d` (replaces the old one) and commit. Shared with the document bundles
+    (copy of a split document): pending instalments only, audited, the old object is deleted after the commit."""
     if p.status != "pending":
         raise HTTPException(409, "Đợt đã nộp hồ sơ / đã thanh toán — mở lại đợt để thay file hồ sơ.")
-    data = await files.read_upload(file)
-    row, tmp, final = files.store(db, data, file.filename, user.username)
+    row, tmp, final = files.store(db, data, filename, user.username)
     old = db.get(SpendFile, d.file_id) if d.file_id else None
     try:
         d.file_id = row.id
@@ -301,7 +298,7 @@ async def attach_document_file(code: str, payment_id: int, doc_id: int, request:
         if old is not None:
             db.delete(old)
         service.audit(db, user, request, "spend.payment.doc_file", code=c.code, seq=p.seq, doc=d.name, file=row.original_name,
-                      sha256=row.sha256)
+                      sha256=row.sha256, **audit_extra)
         db.commit()
         files.finalize(tmp, final)
     except Exception:
@@ -310,6 +307,15 @@ async def attach_document_file(code: str, payment_id: int, doc_id: int, request:
         raise
     if old is not None:
         files.remove(old)
+
+
+@router.post("/contracts/{code}/payments/{payment_id}/documents/{doc_id}/file")
+async def attach_document_file(code: str, payment_id: int, doc_id: int, request: Request, file: UploadFile = File(...),
+                               user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+    c = _contract(db, code)
+    p = _payment(db, c, payment_id)
+    d = _doc(db, p, doc_id)
+    attach_bytes(db, user, request, c, p, d, await files.read_upload(file), file.filename)
     return _out(db, c)
 
 
