@@ -1,0 +1,75 @@
+"""analysis.query_jobs: SQL filter + page must equal the old Python filter over iter_jobs."""
+import datetime as dt
+
+from app.backup import analysis
+from app.database import SessionLocal
+from app.models import BackupJob
+from test_spend_opex import app_  # noqa: F401  (fixture: creates the schema)
+
+NOW = dt.datetime(2026, 11, 11, 3, 0, 0)
+SINCE = NOW - dt.timedelta(days=7)
+# (nbu_key, job_id, category, status, client, policy, hours ago)
+ROWS = [("a", 1001, "backup", 0, "web01.corp", "WIN-FS", 1), ("a", 1002, "backup", 1, "db01.corp", "SQL-PROD", 2),
+        ("a", 1003, "backup", 96, "web01.corp", "SQL-PROD", 3), ("a", 1004, "copy", None, "app_01", "VM-COPY", 4),
+        ("b", 1005, "backup", 9999, "db02.corp", "WIN-FS", 5), ("b", 1006, "copy", 0, "web02", "VM-COPY", 6),
+        ("b", 1007, "backup", 0, "web02", "100%_X", 7), ("a", 1008, "backup", 0, "old01", "WIN-FS", 24 * 30)]
+
+
+def _seed(app_):
+    db = SessionLocal()
+    db.query(BackupJob).delete()
+    for i, (k, jid, cat, st, cl, pol, h) in enumerate(ROWS):
+        db.add(BackupJob(nbu_key=k, job_id=jid, category=cat, status=st, client_name=cl, policy_name=pol, start_time=NOW - dt.timedelta(hours=h)))
+    db.commit()
+    return db
+
+
+def _old(db, keys, category, outcome, needle):
+    out = []
+    for j in analysis.iter_jobs(db, keys, SINCE):
+        if category != "all" and j["category"] != category:
+            continue
+        if outcome and j["outcome"] != outcome:
+            continue
+        if needle and not any(needle in str(j.get(f) or "").lower() for f in ("clientName", "policyName", "jobId", "statusText")):
+            continue
+        out.append(j["jobId"])
+    return out
+
+
+def _ids(db, keys=None, category="all", outcome=None, needle="", offset=0, limit=100):
+    rows, total = analysis.query_jobs(db, keys, SINCE, category, outcome, needle, offset, limit)
+    return [r["jobId"] for r in rows], total
+
+
+def test_filters_match_old_python_filter_with_exact_counts(app_):
+    db = _seed(app_)
+    cases = [  # (keys, category, outcome, needle, expected ids)
+        (None, "all", None, "", [1001, 1002, 1003, 1004, 1005, 1006, 1007]),
+        (["a"], "all", None, "", [1001, 1002, 1003, 1004]),
+        (None, "backup", None, "", [1001, 1002, 1003, 1005, 1007]),
+        (None, "copy", None, "", [1004, 1006]),
+        (None, "all", "success", "", [1001, 1006, 1007]),
+        (None, "all", "partial", "", [1002]),
+        (None, "all", "failed", "", [1003, 1005]),
+        (None, "all", "running", "", [1004]),
+        (None, "all", None, "WEB01".lower(), [1001, 1003]),
+        (None, "all", None, "sql-prod", [1002, 1003]),
+        (None, "all", None, "1005", [1005]),
+        (None, "all", None, "100%_x", [1007]),
+        (None, "all", None, "thành công một phần", [1002]),
+        (None, "all", None, "đang chạy", [1004]),
+        (None, "all", None, "mã lỗi 9999", [1005]),
+        (["b"], "backup", "failed", "mã lỗi", [1005]),
+    ]
+    for keys, cat, out, needle, want in cases:
+        assert _ids(db, keys, cat, out, needle) == (want, len(want)), (keys, cat, out, needle)
+        assert _old(db, keys, cat, out, needle) == want, (keys, cat, out, needle)
+
+
+def test_paging_total_is_unaffected_by_page(app_):
+    db = _seed(app_)
+    assert _ids(db, offset=0, limit=3) == ([1001, 1002, 1003], 7)
+    assert _ids(db, offset=3, limit=3) == ([1004, 1005, 1006], 7)
+    assert _ids(db, offset=6, limit=3) == ([1007], 7)
+    assert _ids(db, offset=9, limit=3) == ([], 7)
