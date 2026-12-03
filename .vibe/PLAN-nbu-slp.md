@@ -26,4 +26,4 @@ Hiển thị SLP trên giao diện; phân tích nhân bản / bản sao theo SLP
 # Task
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
-| SLP-01 | client (2 GET + parser) + demo + model/bảng + lưu ở dr.service + dùng ở backup/service._catalog + test + docs | Cao (client nguồn, schema) | todo |
+| SLP-01 | (hoãn — xem CHALLENGES-nbu-slp.md, spike 03/12) | Cao | deferred |
