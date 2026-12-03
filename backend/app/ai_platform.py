@@ -44,6 +44,7 @@ TASKS: Dict[str, Tuple[str, str, bool]] = {
     "sizing_narrative": ("Nhận định sizing", "Diễn giải phương án sizing, rủi ro và câu hỏi cần làm rõ với khách hàng (số liệu giữ nguyên).", True),
     "contract_diff": ("Tóm tắt thay đổi hợp đồng", "Tóm tắt điều khoản đổi giữa 2 version hợp đồng, đánh dấu điều khoản rủi ro.", True),
     "invoice_read": ("Đọc hoá đơn", "Đọc hoá đơn PDF trong hồ sơ thanh toán để hệ thống đối chiếu số tiền / MST / số hợp đồng.", True),
+    "doc_split": ("Chia trang hồ sơ chứng từ", "Đề xuất cách chia file scan PDF tổng thành từng tài liệu (loại, số, ngày, NCC); người duyệt trước khi tách. Mặc định tắt.", False),
     "ask_ico": ("Hỏi ICO", "Trả lời câu hỏi tiếng Việt bằng công cụ chỉ đọc, theo đúng quyền của người hỏi.", True),
     "itsm_parse": ("Đọc yêu cầu ServiceDesk", "Chép tài nguyên VM của yêu cầu ServiceDesk không đọc được bảng (chữ tự do, bảng lạ) — "
                    "luôn vào hàng chờ duyệt, không tự tin cậy.", True),
@@ -286,7 +287,7 @@ def masker_for(db: Session) -> Masker:
 # ---------------------------------------------------------------- running a task
 PROMPT_VERSION = "2026-11-sa6"
 # Per task, when a task's prompt changes on its own (bump it with the prompt; the cache and ai_runs follow).
-PROMPT_VERSIONS: Dict[str, str] = {"ask_ico": "2026-11-c2", "quote_extract": "2026-11-h"}
+PROMPT_VERSIONS: Dict[str, str] = {"ask_ico": "2026-11-c2", "quote_extract": "2026-11-h", "doc_split": "2026-12-a"}
 _last = threading.local()
 
 
