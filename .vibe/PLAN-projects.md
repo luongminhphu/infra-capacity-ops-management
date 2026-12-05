@@ -62,3 +62,6 @@ Làm SAU: tab Lưu trữ dữ liệu, kho file B-02 / B-03.
 - D14 Nhắc hạn: mốc chưa xong có hạn ≤ 14 ngày / quá hạn → Inbox nguồn `spend` (warn ≤ 14, bad ≤ 3, crit quá hạn) + `/api/agenda` (kind `milestone`);
   không email (Gate 1 F7). Chỉ dự án chưa đóng.
 - D15 Giao diện: khối "Tiến độ" trên chi tiết dự án (dải giai đoạn + bảng mốc + checklist), không thêm tab "Mốc sắp tới" (Inbox / Lịch hạn đã có).
+
+# Thứ tự làm (chủ sản phẩm, 05/12/2026)
+PR2 (P-02) → P-03 → P-04 → P-07 → P-05; mỗi phần một PR, merge khi CI xanh.
