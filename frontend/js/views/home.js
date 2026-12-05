@@ -310,11 +310,7 @@ function homeSelect(key, focusList) {
   uiListSelect('#homeMount .hm-rows', 'key', key, focusList);
   const sheet = !focusList && uiSheetMode();
   if (sheet) { homeRenderDetail(); homeOpenDetail(true); return; }   // full-screen sheet: no cross-fade, focus its back button
-  const swap = () => homeRenderDetail();
-  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const t = document.startViewTransition(swap);
-    t.ready.catch(() => {});        // J pressed again mid-transition skips this one: not an error
-  } else swap();
+  uiViewSwap(() => homeRenderDetail());
 }
 
 /* Below 1024 px the detail is a full-screen sheet over the list (MASTER §1.3), with a way back to the same row. */
