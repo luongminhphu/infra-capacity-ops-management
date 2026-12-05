@@ -10,9 +10,11 @@ outbox that sends it once per recipient per month.
   (month, recipient). A row is claimed (pending/failed → sending, its own commit) before the SMTP call; a crash after the
   claim leaves it "sending" and it is never resent (at most once). dry_run keeps the rows as "preview"."""
 import datetime as dt
+import hashlib
 import html
 import logging
 import re
+import uuid
 from collections import Counter
 from typing import Any, Callable, Dict, List, Optional
 
@@ -20,6 +22,9 @@ from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ..config import get_settings
+from ..shared import blobstore
+from ..shared.blobstore import BlobError, safe_error
 from ..timeutil import to_vn_str
 from .models import MonthlyReportConfig, MonthlyReportNotice, MonthlyReportRun
 
@@ -231,17 +236,36 @@ def _ensure_run(db: Session, month: str) -> MonthlyReportRun:
         return run
     content = build(db, month)
     from ..report_monthly import build_pdf
-    run = MonthlyReportRun(month=month, pdf=build_pdf(content, ARCHIVE_USER), headline=content["headline"][:500])
+    data = build_pdf(content, ARCHIVE_USER)
+    bucket, key = get_settings().s3_bucket_reports, f"monthly/{month}-{uuid.uuid4().hex}"
+    backend = blobstore.put_quiet(bucket, key, data, "application/pdf")
+    run = MonthlyReportRun(month=month, pdf=data, headline=content["headline"][:500], sha256=hashlib.sha256(data).hexdigest(),
+                           storage_key=key if backend else None, blob_backend=backend)
     db.add(run)
     try:
         db.commit()
     except IntegrityError:                  # another pod built it first: use theirs
         db.rollback()
+        blobstore.delete_quiet(backend, bucket, key)
         return db.query(MonthlyReportRun).filter(MonthlyReportRun.month == month).one()
+    except Exception:
+        db.rollback()
+        blobstore.delete_quiet(backend, bucket, key)
+        raise
     from .. import report_archive
     _section(lambda: report_archive.save(ARCHIVE_USER, PDF_PATH, f"month={month}",
-                                         f'attachment; filename="{filename(month)}"', run.pdf))
+                                         f'attachment; filename="{filename(month)}"', data))
     return run
+
+
+def pdf_of(run: MonthlyReportRun) -> bytes:
+    """The month's PDF: from the object store when intact, else the DB column."""
+    if run.storage_key:
+        try:
+            return blobstore.read_verified(run.blob_backend or "fs", get_settings().s3_bucket_reports, run.storage_key, run.sha256)
+        except BlobError as exc:
+            logger.warning("monthly report object unusable, using the database copy: %s", safe_error(exc))
+    return run.pdf
 
 
 def filename(month: str) -> str:
@@ -316,7 +340,7 @@ def _deliver(db: Session, run: MonthlyReportRun, recipients: List[str], send, no
         body = "".join(f"<p>{html.escape(p)}</p>" for p in text.split("\n") if p)
         return (f"[ICO] Báo cáo vận hành tháng {label(run.month)}", text,
                 f"<div style='font-family:Arial,sans-serif;font-size:13px'>{body}</div>",
-                [(filename(run.month), run.pdf, "application/pdf")])
+                [(filename(run.month), pdf_of(run), "application/pdf")])
     return deliver_notices(db, MonthlyReportNotice.month, run.month, recipients, "ICO – Báo cáo tháng", message, send, now)
 
 

@@ -6,6 +6,8 @@
 * `memory` is for tests only: the BLOB_BACKEND setting accepts fs | s3.
 Errors never carry the endpoint, bucket or key (rule 7): callers log `safe_error(exc)`.
 """
+import hashlib
+import logging
 import os
 import re
 import threading
@@ -15,6 +17,7 @@ from typing import Dict, Optional
 
 from ..config import get_settings
 
+logger = logging.getLogger("vco.blobstore")
 _SEGMENT = re.compile(r"[A-Za-z0-9._-]+")
 
 
@@ -182,3 +185,33 @@ def store(backend: Optional[str] = None):
     verify = (s.s3_ca_file or True) if s.s3_verify else False
     cfg = (s.spend_files_dir, s.s3_bucket_files, s.s3_endpoint, s.s3_access_key, s.s3_secret_key, s.s3_region, verify)
     return _build(backend or s.blob_backend, cfg)
+
+
+def read_verified(backend: str, bucket: str, key: str, sha256: str) -> bytes:
+    """The object's bytes, checked against the sha256 kept in the DB. BlobError when missing, unreadable or altered."""
+    data = store(backend).get(bucket, key)
+    if hashlib.sha256(data).hexdigest() != sha256:
+        logger.error("blob sha256 mismatch")
+        raise BlobError("File trong kho lưu trữ không khớp mã băm đã ghi.")
+    return data
+
+
+def put_quiet(bucket: str, key: str, data: bytes, content_type: str) -> Optional[str]:
+    """Write to the configured backend; its name, or None (only logged) when the store failed."""
+    try:
+        backend = configured_backend()
+        store(backend).put(bucket, key, data, content_type)
+        return backend
+    except Exception as exc:  # noqa: BLE001 — a store outage must not break the caller (the DB copy stays)
+        logger.warning("blob put failed: %s", safe_error(exc))
+        return None
+
+
+def delete_quiet(backend: Optional[str], bucket: str, key: Optional[str]) -> None:
+    """Delete an object after the DB decision (no backend = never written); a store error is only logged."""
+    if not key or not backend:
+        return
+    try:
+        store(backend).delete(bucket, key)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("blob delete failed: %s", safe_error(exc))
