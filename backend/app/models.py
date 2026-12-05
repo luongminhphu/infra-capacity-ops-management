@@ -676,7 +676,9 @@ class ReportArchive(Base):
     params = Column(String(1000))                                # query string of the export (without secrets)
     size_bytes = Column(Integer, nullable=False)
     sha256 = Column(String(64), nullable=False)
-    content = Column(LargeBinary, nullable=False)
+    content = Column(LargeBinary, nullable=False)                # always written in full (dual write) while old pods may still read it
+    storage_key = Column(String(80))                             # object in the reports bucket; NULL = only `content`
+    blob_backend = Column(String(8))
     created_by = Column(String(128), nullable=False, index=True)
     created_at = Column(DateTime, nullable=False, default=utcnow, index=True)
 

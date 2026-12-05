@@ -32,7 +32,7 @@ SOURCE_LABELS = {      # sidebar order (Vận hành → Quy hoạch → Danh m�
     "datastore": "Datastore", "snapshot": "Snapshot VM", "alarm": "Alarm vCenter", "storage": "Mảng lưu trữ", "health": "Cảm biến host", "endpoint": "Bảo vệ endpoint",
     "hardware": "Máy chủ Dell (OME)", "backup": "Backup", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
     "license": "License", "xcheck": "Đối soát dữ liệu", "asset": "Thiết bị Data Center", "system": "Hệ thống & Owner", "review": "Rà soát owner",
-    "spend": "Ngân sách & hợp đồng"}
+    "spend": "Ngân sách & hợp đồng", "storage_blob": "Kho file"}
 CACHE_SECONDS = 60
 MAX_PER_SOURCE = 60
 PUSH_LEVEL_PCT = 90.0
@@ -497,6 +497,25 @@ def credential_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
     return out
 
 
+def blob_items(db: Session) -> List[Dict[str, Any]]:
+    """Result of the last daily object-store check (blob_jobs.check): missing objects, store errors, orphans (reported only)."""
+    from . import blob_jobs
+    res = blob_jobs.last_check(db)
+    if not res:
+        return []
+    out = []
+    kw = dict(role="admin")
+    if res.get("error"):
+        out.append(item("storage_blob", "bad", "blob|error", "Không kiểm tra được kho file", str(res["error"]), **kw))
+    if res.get("missing"):
+        out.append(item("storage_blob", "bad", "blob|missing", f"{res['missing']} file có dòng trong database nhưng thiếu trong kho",
+                        "Khôi phục object từ bản sao lưu kho, hoặc tải lại file từ báo cáo / chứng từ gốc.", **kw))
+    if res.get("orphans"):
+        out.append(item("storage_blob", "warn", "blob|orphans", f"{res['orphans']} object trong kho không có dòng database",
+                        "Chỉ báo cáo, chưa xoá. Object ghi dở của lượt tải lên đang chạy cũng được đếm ở đây.", **kw))
+    return out
+
+
 def contention_items(db: Session) -> List[Dict[str, Any]]:
     """G9c: clusters where ≥ 20 % of the VMs are contended (one item each, the VMs as events), then each VM / host at CẢNH BÁO
     that is not already inside a cluster item."""
@@ -867,6 +886,7 @@ PROVIDERS: List[Tuple[str, Callable[..., List[Dict[str, Any]]], bool]] = [
     ("license", license_items, True), ("spend", spend_items, True), ("system", system_items, False),
     ("review", review_items, True), ("hardware", hardware_items, False), ("config", config_items, False),
     ("lifecycle", lifecycle_items, False), ("lifecycle", credential_items, True), ("contention", contention_items, False),
+    ("storage_blob", blob_items, False),
     ("dr", dr_items, False), ("xcheck", xcheck_items, False), ("endpoint", endpoint_items, False),
 ]
 

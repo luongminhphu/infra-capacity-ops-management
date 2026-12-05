@@ -11,10 +11,13 @@ import re
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import parse_qsl, unquote, urlencode
 
+from sqlalchemy.orm import Session
 
 from . import retention_policy
+from .config import get_settings
 from .database import SessionLocal
 from .models import ReportArchive, User
+from .shared import blobstore
 
 logger = logging.getLogger("vco.report_archive")
 
@@ -46,6 +49,31 @@ def _filename(content_disposition: str, path: str) -> str:
     return name if name.lower().endswith(".pdf") else name + ".pdf"
 
 
+def _bucket() -> str:
+    return get_settings().s3_bucket_reports
+
+
+def content_of(row: ReportArchive) -> bytes:
+    """The PDF: from the object store when the row has one and it is intact, else the DB column."""
+    return blobstore.read_or(row.blob_backend or "fs", _bucket(), row.storage_key, row.sha256, lambda: row.content, "report archive")
+
+
+def delete_where(db: Session, cond, chunk: int = 500) -> int:
+    """Delete the rows matching `cond` (chunked, one commit per chunk), then their objects. One query per chunk, no N+1."""
+    total = 0
+    while True:
+        rows = db.query(ReportArchive.id, ReportArchive.storage_key, ReportArchive.blob_backend).filter(cond) \
+            .order_by(ReportArchive.id).limit(chunk).all()
+        if not rows:
+            return total
+        total += db.query(ReportArchive).filter(ReportArchive.id.in_([r.id for r in rows])).delete(synchronize_session=False)
+        db.commit()
+        for r in rows:
+            blobstore.delete_quiet(r.blob_backend, _bucket(), r.storage_key)
+        if len(rows) < chunk:
+            return total
+
+
 def save(username: str, path: str, query: str, content_disposition: str, body: bytes, now: Optional[dt.datetime] = None) -> Optional[int]:
     """Store one archived PDF (own DB session; runs in a worker thread). Returns its id."""
     ks = kind_of(path)
@@ -57,25 +85,35 @@ def save(username: str, path: str, query: str, content_disposition: str, body: b
     fname = _filename(content_disposition, path)
     params = urlencode([(k, v[:100]) for k, v in parse_qsl(query or "", keep_blank_values=False) if not _SECRET_PARAM.search(k)][:30])[:1000]
     db = SessionLocal()
+    key = backend = None
     try:
-        if db.query(ReportArchive.id).filter(ReportArchive.created_by == username, ReportArchive.sha256 == digest).first():
-            return None                                          # same bytes already archived by this user
-        row = ReportArchive(kind=kind, scope=scope,
-                            title=f"{KIND_LABELS[kind]} — {fname[:-4]}"[:255], filename=fname, params=params or None,
-                            size_bytes=len(body), sha256=digest, content=body,
-                            created_by=username, created_at=now)
-        db.add(row)
-        db.flush()
-        db.query(ReportArchive).filter(ReportArchive.created_at < retention_policy.cutoff_of(db, "report_archive", now)).delete(synchronize_session=False)
-        keep = [i for (i,) in db.query(ReportArchive.id).filter(ReportArchive.created_by == username)
-                .order_by(ReportArchive.created_at.desc(), ReportArchive.id.desc()).limit(MAX_PER_USER)]
-        db.query(ReportArchive).filter(ReportArchive.created_by == username, ReportArchive.id.notin_(keep)).delete(synchronize_session=False)
-        db.commit()
-        return row.id
-    except Exception:  # noqa: BLE001 — archiving must never break the download
-        db.rollback()
-        logger.exception("report archive failed")
-        return None
+        try:
+            if db.query(ReportArchive.id).filter(ReportArchive.created_by == username, ReportArchive.sha256 == digest).first():
+                return None                                      # same bytes already archived by this user
+            key = blobstore.report_key("archive")
+            backend = blobstore.put_quiet(_bucket(), key, body, "application/pdf")
+            row = ReportArchive(kind=kind, scope=scope,
+                                title=f"{KIND_LABELS[kind]} — {fname[:-4]}"[:255], filename=fname, params=params or None,
+                                size_bytes=len(body), sha256=digest, content=body,
+                                created_by=username, created_at=now,
+                                storage_key=key if backend else None, blob_backend=backend)
+            db.add(row)
+            db.commit()
+            row_id = row.id
+        except Exception:  # noqa: BLE001 — archiving must never break the download
+            db.rollback()
+            blobstore.delete_quiet(backend, _bucket(), key)
+            logger.exception("report archive failed")
+            return None
+        try:
+            delete_where(db, ReportArchive.created_at < retention_policy.cutoff_of(db, "report_archive", now))
+            keep = [i for (i,) in db.query(ReportArchive.id).filter(ReportArchive.created_by == username)
+                    .order_by(ReportArchive.created_at.desc(), ReportArchive.id.desc()).limit(MAX_PER_USER)]
+            delete_where(db, (ReportArchive.created_by == username) & ReportArchive.id.notin_(keep))
+        except Exception:  # noqa: BLE001 — the copy is saved; trimming is retried by the next save / purge
+            db.rollback()
+            logger.exception("report archive trim failed")
+        return row_id
     finally:
         db.close()
 

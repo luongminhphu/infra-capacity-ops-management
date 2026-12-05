@@ -28,7 +28,7 @@ def list_archive(kind: Optional[str] = Query(default=None, max_length=32), mine:
 
 
 def _row(db: Session, user: User, archive_id: int) -> ReportArchive:
-    r = db.get(ReportArchive, archive_id)
+    r = db.query(ReportArchive).options(defer(ReportArchive.content)).filter(ReportArchive.id == archive_id).first()
     if not r or not ra.can_read(r, user, get_features(db)):
         raise HTTPException(404, "Không tìm thấy báo cáo trong kho.")
     return r
@@ -39,7 +39,7 @@ def download(archive_id: int, user: User = Depends(get_current_user), db: Sessio
     from urllib.parse import quote
     r = _row(db, user, archive_id)
     ascii_name = "".join(ch if ch.isascii() and (ch.isalnum() or ch in "._-") else "_" for ch in r.filename)
-    return Response(r.content, media_type="application/pdf", headers={
+    return Response(ra.content_of(r), media_type="application/pdf", headers={
         "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(r.filename)}",
         "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
 
@@ -49,6 +49,5 @@ def delete(archive_id: int, user: User = Depends(get_current_user), db: Session 
     r = _row(db, user, archive_id)
     if r.created_by != user.username and not is_admin(user):
         raise HTTPException(403, "Chỉ người lưu hoặc admin xoá được báo cáo này.")
-    db.delete(r)
-    db.commit()
+    ra.delete_where(db, ReportArchive.id == r.id)
     return {"ok": True}

@@ -299,8 +299,10 @@ def purge_simple(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, in
     from .models import AiRun, ReportArchive
     vals = values(db)
     now = now or dt.datetime.utcnow()
-    return {k: delete_chunked(db, m, col < cutoff(BY_KEY[k], vals[k], now))
-            for k, m, col in (("ai_runs", AiRun, AiRun.created_at), ("report_archive", ReportArchive, ReportArchive.created_at))}
+    from . import report_archive
+    return {"ai_runs": delete_chunked(db, AiRun, AiRun.created_at < cutoff(BY_KEY["ai_runs"], vals["ai_runs"], now)),
+            "report_archive": report_archive.delete_where(
+                db, ReportArchive.created_at < cutoff(BY_KEY["report_archive"], vals["report_archive"], now))}
 
 
 def run_now() -> Optional[Dict[str, Any]]:

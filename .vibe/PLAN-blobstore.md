@@ -58,6 +58,6 @@ Pha 4 (xoá cột nhị phân trong DB + gỡ PVC) = PR sau, bản phát hành s
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
 | B-01 | shared/blobstore.py (fs / s3 / memory) + config + spend/files.py chuyển qua blobstore | — | Cao | todo |
-| B-02 | report_archive + monthly: storage_key, đọc kép, ghi mới qua blobstore; evidence lưu bất biến | B-01 | Cao | todo |
-| B-03 | job chép dữ liệu cũ + đối soát mồ côi + chip trạng thái + inbox | B-02 | TB | todo |
+| B-02 | report_archive + monthly: storage_key, đọc kép, ghi mới qua blobstore; evidence lưu bất biến | B-01 | Cao | done |
+| B-03 | job chép dữ liệu cũ + đối soát mồ côi + chip trạng thái + inbox | B-02 | TB | done |
 | B-04 | k8s MinIO phân tán + init job + NetworkPolicy + compose profile + docs | B-01 | TB | todo |
