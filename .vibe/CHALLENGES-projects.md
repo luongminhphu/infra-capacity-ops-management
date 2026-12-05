@@ -46,3 +46,23 @@
 - F6 Minor → Accepted: IntegrityError khi xoá dự án → 409.
 - F7 Minor → Accepted: dùng doc_bundles.read_file (không thêm nhánh 410 riêng).
 - Q1 tải biên bản nghiệm thu tick checklist chỉ cần editor: chấp nhận — checklist là thông tin, cổng approver nằm ở mốc (P-02). Q2 bundle nối hợp đồng / thanh toán / Capex: ngoài phạm vi, ghi tài liệu. Q3 CO / CQ ảnh JPG: chỉ PDF / docx / xlsx, thông báo lỗi + tài liệu nói rõ "scan thành PDF".
+
+# Gate 2 — P-04a (Fable, 05/12): PASS WITH CONCERNS
+- F1 Major lỗi kho tạm thời thành error vĩnh viễn → Accepted: `blobstore.BlobCorrupt` (sai sha) + `BlobNotFound` mới ghi error; BlobError khác → dừng vòng, không ghi dòng. Thử lại dòng error tự động: Deferred (xoá dòng để trích lại).
+- F2 Minor ngoại lệ lạ chặn hàng đợi → Accepted: bắt Exception theo file (ghi error + log), guard_zip bọc Exception, bỏ NUL.
+- F3 Minor truncated bị bỏ → Accepted: cột `truncated` (bảng mới, chưa phát hành).
+- F4 Minor file xoá giữa chừng → Accepted: lấy id trước, `db.get` từng file, bỏ file đã xoá / purge.
+- F5 Minor chữ của file purge sót khi race → Accepted một phần: P-04b luôn lọc `purged_at IS NULL`; tick kiểm purged ngay trước khi đọc.
+- Q1 phạm vi file → P-04b chỉ join tài liệu của dự án + test hợp đồng cùng từ khoá không lộ. Q2 tiến độ nạp lùi: Deferred.
+- A2 thông báo "PDF" cho docx/xlsx: Deferred (P-04b không hiện cột error). A3 skipped thừa: giữ (vô hại). A4 docx header/footer: ghi docs.
+
+# Gate 1 — P-07 (Fable, 05/12): PASS WITH CONCERNS
+- F1 Major giá trị chính → Accepted: dựng dòng danh sách dùng chung (`list_projects` và danh mục gọi cùng hàm), backend trả `main` + `mainKind`, `rnMain` chỉ đọc. Quy tắc theo code hiện có (cải tạo: tổng theo nhóm, PREFERENCE_CURRENT / HISTORY; IT: thực chi khi đóng → báo giá trúng → dự toán).
+- F2 Major checklist theo lô → Accepted: một hàm lô `doc_categories_many(db, ps)`; bản một dự án gọi lại nó; test bằng nhau với chi tiết + đếm truy vấn.
+- F3 Major lịch sử / đã đóng → Accepted: dự án lịch sử không chấm checklist / mốc ("—"), hồ sơ PDF / Excel của dự án lịch sử bỏ hai khối; mốc quá hạn chỉ dự án chưa đóng, không áp MILESTONE_STALE_DAYS.
+- F4 Major lọc → Accepted: thẻ có rpt-opts loại + mở / đóng / tất cả; nút trên trang truyền loại đang chọn; không thêm lọc năm; 422 tham số sai; > 500 ghi "đã cắt".
+- F5 Major thứ tự route → Accepted: khai ngay sau /renovations/search, test qua HTTP.
+- F6 Major escape / công thức / serial dài → Accepted.
+- F7 Minor VAT → Accepted: cột "Nguồn số", không cộng tổng chung.
+- F8 Minor → Accepted (chi tiết xuất có tài liệu; viewer đã thấy trên trang).
+- Q1 PDF danh mục: Opus chốt chỉ Excel (theo dõi nội bộ, D7 gốc là hồ sơ PDF + Excel) — PDF danh mục để sau nếu chủ sản phẩm cần. Q2: dự án lịch sử có trong danh mục, không chấm.

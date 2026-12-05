@@ -2341,6 +2341,11 @@ tờ trình PDF, Excel BOM và Word.
   - Sửa trường, xoá (xoá luôn file), tải về. Dự án đã chốt: chỉ quyền Duyệt tải lên / sửa / xoá. Xem và tải về cần quyền Xem.
   - Danh sách gồm cả tài liệu hiện hành của *Hồ sơ chứng từ* liên kết với dự án (hiện mã HSCT, bấm để mở hồ sơ; sửa ở đó). Từ hơn 10 tài
     liệu có ô lọc (ngay trên trình duyệt) theo tên, số, nhà cung cấp hoặc serial (so serial không phân biệt hoa thường, bỏ dấu cách / gạch).
+  - **Tìm kiếm**: ô *Tìm dự án và nội dung tài liệu* trên danh sách dự án (từ 2 ký tự, không phân biệt hoa thường / dấu) tìm theo mã, tên, tầng
+    và theo nội dung tài liệu của dự án (tải lên, hồ sơ chứng từ liên kết đã tin cậy, file báo giá của gói chào giá), hiện đoạn trích có đánh dấu.
+    Chỉ tìm được file đã đọc chữ: PDF scan ảnh không có nội dung để tìm; .docx chỉ đọc đoạn văn và bảng (không đọc header / footer);
+    PDF chỉ 100 trang đầu (file bị cắt có ghi chú “Chỉ tìm trong phần đầu file”). File hợp đồng / thanh toán không gắn dự án không nằm trong kết quả.
+    File mới tải lên tìm được sau khi tác vụ nền đọc xong file (vài phút).
   - Dự án còn tài liệu tải lên thì không xoá được — xoá tài liệu trước. Tài liệu từ hồ sơ nối hợp đồng / thanh toán / Capex không hiện ở đây.
   - **Nhắc hạn**: mốc chưa xong của dự án chưa chốt, hạn trong 14 ngày hoặc đã quá hạn, hiện ở Inbox (nguồn Chi phí; ≤ 14 ngày cần chú ý,
     ≤ 3 ngày cảnh báo, quá hạn vượt ngưỡng) và Lịch hạn (loại *Mốc dự án*; mốc quá hạn trên 90 ngày không còn hiện — xoá mốc hoặc chốt dự án). Không gửi email.

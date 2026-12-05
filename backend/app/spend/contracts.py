@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from ..models import AuditLog
 from . import files
-from .models import Contract, ContractVersion, SpendFile
+from .models import Contract, ContractVersion, SpendFile, SpendFileText
 
 logger = logging.getLogger("vco.spend.purge")
 
@@ -185,6 +185,7 @@ def purge_due(db: Session, now: Optional[dt.datetime] = None, username: str = "s
             f = db.get(SpendFile, v.file_id)
             if f is not None and f.purged_at is None:
                 files.remove(f)
+                db.query(SpendFileText).filter(SpendFileText.file_id == f.id).delete()
                 f.purged_at, f.purged_by, f.purge_reason = now, username, "Hợp đồng đã chốt Final — xoá version cũ theo chính sách"
                 removed.append({"version": v.version_no, "file": f.original_name, "sha256": f.sha256})
             v.text_content = None

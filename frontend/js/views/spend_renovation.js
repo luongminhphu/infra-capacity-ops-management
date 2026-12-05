@@ -5,7 +5,7 @@
    Every number is computed by the backend (spend/renovation.py).
    ========================================================= */
 
-const rnState = { kind: (() => { try { return localStorage.getItem('ico.rnKind') || 'all'; } catch (err) { return 'all'; } })(), list: null, current: null, history: null, mapping: null, bound: false, error: null };
+const rnState = { kind: (() => { try { return localStorage.getItem('ico.rnKind') || 'all'; } catch (err) { return 'all'; } })(), list: null, current: null, history: null, mapping: null, bound: false, error: null, q: '', found: null, timer: null };
 const RN_WS = { cabling: 'IT Facility — Cabling (gồm Hub)', network: 'IT Network', vc: 'Video Conference' };
 const RN_KIND = { estimate: 'Dự toán', awarded: 'Báo giá trúng', actual: 'Thực chi' };
 const RN_TYPE = { it: 'Dự án IT', renovation: 'Cải tạo văn phòng' };
@@ -63,6 +63,9 @@ function rnRenderList() {
           ${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-rn-act="new-it"><i data-lucide="plus"></i>Dự án IT mới</button><button class="btn btn-ghost btn-sm" type="button" data-rn-act="new"><i data-lucide="plus"></i>Cải tạo mới</button>' : ''}</div>
       </div>
       <div class="rn-hist" role="radiogroup" aria-label="Lọc theo loại">${chips}</div>
+      <label class="field rn-doc-q"><span>Tìm dự án và nội dung tài liệu</span><input type="search" id="rnSearch" maxlength="80" autocomplete="off" value="${esc(rnState.q)}"></label>
+      <div id="rnSearchOut"></div>
+      <div id="rnListBody">
       ${rnState.error ? `${uiError(rnState.error)}` : ''}
       ${shown.length ? uiKpiStrip([
         { label: 'Dự án', value: uiNumber(shown.length) },
@@ -72,8 +75,50 @@ function rnRenderList() {
       ${spTableOrEmpty(`<tr><th>Loại</th><th>Dự án</th><th>Năm</th><th>Trạng thái</th><th>Giai đoạn</th>${wsCols ? '<th class="num">Cabling</th><th class="num">Network</th><th class="num">VC</th>' : ''}<th class="num">Giá trị chính (đ)</th></tr>`, rows,
         `Chưa có dự án.${spCan('admin') ? ' Với cải tạo, nạp các tầng đã làm từ file so sánh (sheet “Summarize”).' : ''}`,
         spCan('admin') ? '<button class="btn btn-secondary btn-sm" type="button" data-rn-act="import"><i data-lucide="upload"></i>Nhập lịch sử</button>' : '')}
+      </div>
     </section>`;
+  rnShowSearch();
   refreshIcons();
+}
+
+/* Search: debounce 300 ms, min 2 chars; a reply for an older query is dropped. */
+function rnMark(d) {
+  const t = d.excerpt, [a, b] = d.mark || [0, 0];
+  return d.mark ? `${esc(t.slice(0, a))}<mark>${esc(t.slice(a, b))}</mark>${esc(t.slice(b))}` : esc(t);
+}
+function rnShowSearch() {
+  const out = $('#rnSearchOut'), body = $('#rnListBody');
+  if (!out || !body) return;
+  const on = rnState.q.length >= 2;
+  body.hidden = on;
+  if (!on || !rnState.found) { out.innerHTML = on ? uiNote('Đang tìm…') : ''; return; }
+  if (rnState.found.error) { out.innerHTML = uiError(rnState.found.error); return; }
+  const { projects, documents } = rnState.found;
+  if (!projects.length && !documents.length) { out.innerHTML = uiEmpty('Không tìm thấy.'); return; }
+  const prow = projects.map(p => `<tr data-rn-code="${esc(p.code)}" class="sp-row" tabindex="0"><td>${uiTag(RN_TYPE[p.kind] || p.kind)}</td>
+    <td class="wrap"><b>${esc(p.code)}</b><span class="muted-sub">${p.kind === 'it' ? '' : esc(p.floor) + ' · '}${esc(p.name)}</span></td><td>${esc(p.year)}</td></tr>`).join('');
+  const drow = documents.map(d => `<tr data-rn-code="${esc(d.projectCode)}" class="sp-row" tabindex="0">
+    <td class="wrap"><b>${esc(d.projectCode)}</b><span class="muted-sub">${esc(d.projectName)}</span></td>
+    <td class="wrap">${esc(d.title)}<span class="muted-sub">${esc(d.categoryLabel)}${d.bundleCode ? ' · ' + esc(d.bundleCode) : ''} · ${esc(d.fileName)}</span></td>
+    <td class="wrap">${rnMark(d)}${d.truncated ? '<span class="muted-sub">Chỉ tìm trong phần đầu file.</span>' : ''}</td></tr>`).join('');
+  out.innerHTML = `${projects.length ? `<h3 class="panel-title panel-title-sm">Dự án</h3>${spTableOrEmpty('<tr><th>Loại</th><th>Dự án</th><th>Năm</th></tr>', prow, '')}` : ''}
+    ${documents.length ? `<h3 class="panel-title panel-title-sm">Tài liệu</h3>${spTableOrEmpty('<tr><th>Dự án</th><th>Tài liệu</th><th>Đoạn trích</th></tr>', drow, '')}` : ''}`;
+}
+function rnSearchInput(value) {
+  rnState.q = value.trim();
+  clearTimeout(rnState.timer);
+  rnState.found = null;
+  rnShowSearch();
+  if (rnState.q.length < 2) return;
+  const sent = rnState.q;
+  rnState.timer = setTimeout(async () => {
+    try {
+      const r = await apiRequest('/spend/renovations/search?q=' + encodeURIComponent(sent));
+      if (rnState.q !== sent) return;
+      rnState.found = r;
+    } catch (err) { if (rnState.q !== sent) return; rnState.found = { error: err.message }; }
+    rnShowSearch();
+  }, 300);
 }
 
 function rnBind() {
@@ -101,7 +146,7 @@ function rnBind() {
     rnState.history = $$('[data-rn-hist]').filter(x => x.checked).map(x => x.value);
     rnOpen(rnState.current.code);
   });
-  mount.addEventListener('input', (e) => { if (e.target.id === 'rnDocQ') rnDocFilter(e.target); });
+  mount.addEventListener('input', (e) => { if (e.target.id === 'rnDocQ') rnDocFilter(e.target); else if (e.target.id === 'rnSearch') rnSearchInput(e.target.value); });
   mount.addEventListener('keydown', (e) => {
     const row = spState.sub === 'renovations' && e.target.closest('[data-rn-code]');
     if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); rnOpen(row.dataset.rnCode); }

@@ -10,6 +10,7 @@ import json
 import math
 import re
 import statistics
+import unicodedata
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -18,12 +19,12 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ..shared.identity import norm_serial
-from ..shared.text import norm_text, parse_number, to_int
+from ..shared.text import like_pattern, norm_text, parse_number, to_int
 from ..timeutil import to_iso_utc
 from . import prices
 from .models import (
     PROJECT_PHASES, CapexItem, Contract, ContractPayment, DocBundle, DocItem, DocLink, ProjectMilestone, Quotation,
-    QuotationLine, QuoteRequest, RenovationProject, SpendFile,
+    QuotationLine, QuoteRequest, RenovationProject, SpendFile, SpendFileText,
 )
 
 WORKSTREAMS = ("cabling", "network", "vc")
@@ -72,10 +73,11 @@ def checklist(present: Any, phase: str) -> List[Dict[str, Any]]:
             for ph in PROJECT_PHASES[:upto] for c in PHASE_DOCS.get(ph, ())]
 
 
-def _trusted_bundle_items(db: Session, p: Any):
-    """Current items of the bundles linked to `p` that a person typed, or that AI produced in a bundle someone has saved (split_at) (F2)."""
-    return (db.query(DocItem, DocBundle.code).join(DocLink, DocItem.bundle_id == DocLink.bundle_id).join(DocBundle, DocBundle.id == DocItem.bundle_id)
-            .filter(DocLink.project_id == p.id, DocItem.superseded_at.is_(None), or_(DocItem.source == "manual", DocBundle.split_at.isnot(None))))
+def _trusted_bundle_items(db: Session, link_cond: Any, *cols: Any):
+    """Current items (+ bundle code, + `cols`) of the bundles whose link matches `link_cond` that a person typed, or that AI produced in a
+    bundle someone has saved (split_at) (F2)."""
+    return (db.query(DocItem, DocBundle.code, *cols).join(DocLink, DocItem.bundle_id == DocLink.bundle_id).join(DocBundle, DocBundle.id == DocItem.bundle_id)
+            .filter(link_cond, DocItem.superseded_at.is_(None), or_(DocItem.source == "manual", DocBundle.split_at.isnot(None))))
 
 
 def doc_categories(db: Session, p: Any, docs: set) -> set:
@@ -93,6 +95,91 @@ def doc_categories(db: Session, p: Any, docs: set) -> set:
     return out
 
 
+_EXCERPT = 160
+
+
+def excerpt(text: str, needle: str) -> Dict[str, Any]:
+    """{"excerpt", "mark": [a, b] | None}: ≤ 160 raw characters around the first accent / case-insensitive match of `needle` (already `norm_text`),
+    whitespace collapsed, `mark` = offsets of the match inside the returned string (after the "…" prefix). `norm_text` does not keep length, so
+    the text is folded character by character (with offsets), in blocks, stopping at the first match."""
+    out: List[str] = []
+    pos: List[int] = []
+    folds: Dict[str, str] = {}
+    at = -1
+    for n, ch in enumerate(text):
+        if unicodedata.category(ch) == "Mn":
+            continue
+        f = folds[ch] if ch in folds else folds.setdefault(ch, norm_text(ch))
+        if f:
+            out.append(f)
+            pos.extend([n] * len(f))
+        elif out and out[-1] != " ":
+            out.append(" ")
+            pos.append(n)
+        if (n + 1) % 8192 == 0:
+            at = "".join(out).find(needle)
+            if at >= 0:
+                break
+    if at < 0:
+        at = "".join(out).find(needle)       # the tail (also when the last character is a combining mark)
+    if at < 0:
+        return {"excerpt": "", "mark": None}
+    start, end = pos[at], pos[at + len(needle) - 1] + 1
+    pad = max(0, (_EXCERPT - (end - start)) // 2)
+    a, b = max(0, start - pad), min(len(text), end + pad)
+    squash = lambda t: re.sub(r"\s+", " ", t)
+    before, marked, after = squash(text[a:start]).lstrip(), squash(text[start:end]), squash(text[end:b]).rstrip()
+    lead = "…" if a > 0 else ""
+    m0 = len(lead) + len(before)
+    return {"excerpt": lead + before + marked + after + ("…" if b < len(text) else ""), "mark": [m0, m0 + len(marked)]}
+
+
+_HIT_KEYS = ("projectCode", "projectName", "fileId", "fileName", "uploadedAt", "truncated")
+
+
+def _hit(row: Sequence[Any], category: str, title: Optional[str], source: str, bundle: Optional[str] = None) -> Dict[str, Any]:
+    return {**dict(zip(_HIT_KEYS, row)), "category": category, "title": title, "source": source, "bundleCode": bundle}
+
+
+def search(db: Session, q: str, limit: int = 30) -> Dict[str, Any]:
+    """Projects by code / name / floor and documents reachable from a project (own uploads, trusted items of linked bundles, quotation files of
+    its quote packages) whose extracted text (status ok, file not purged) contains `q`. Raw text excerpts: the caller escapes."""
+    from .doc_bundles import CATEGORIES
+    needle = norm_text(q)
+    if not needle:
+        return {"projects": [], "documents": []}
+    P = RenovationProject
+    ps = [p for p in db.query(P).order_by(P.year.desc(), P.code) if any(needle in norm_text(v) for v in (p.code, p.name, p.floor) if v)][:20]
+    pat = like_pattern(needle)
+    base = lambda qry: (qry.join(SpendFile, SpendFile.id == SpendFileText.file_id).filter(
+        SpendFileText.status == "ok", SpendFileText.text_norm.like(pat, escape="\\"), SpendFile.purged_at.is_(None)))
+    cols = (P.code, P.name, SpendFile.id, SpendFile.original_name, SpendFile.uploaded_at, SpendFileText.truncated)
+    hits: List[Dict[str, Any]] = []
+    for r in (base(db.query(DocItem, *cols).join(P, P.id == DocItem.project_id).join(SpendFileText, SpendFileText.file_id == DocItem.file_id))
+              .order_by(SpendFile.uploaded_at.desc()).limit(limit)):
+        hits.append(_hit(r[1:], r[0].category, r[0].title, "upload"))
+    tb = (_trusted_bundle_items(db, DocLink.project_id.isnot(None), *cols).join(P, P.id == DocLink.project_id)
+          .join(SpendFileText, SpendFileText.file_id == DocItem.file_id))
+    for r in base(tb).order_by(SpendFile.uploaded_at.desc()).limit(limit):
+        hits.append(_hit(r[2:], r[0].category, r[0].title, "bundle", r[1]))
+    capex = or_(QuoteRequest.renovation_project_id == P.id, (P.kind == "it") & P.capex_project_id.isnot(None) & (QuoteRequest.capex_project_id == P.capex_project_id))
+    for r in (base(db.query(Quotation, *cols).join(QuoteRequest, QuoteRequest.id == Quotation.request_id).join(P, capex)
+                   .join(SpendFileText, SpendFileText.file_id == Quotation.file_id)).order_by(SpendFile.uploaded_at.desc()).limit(limit)):
+        hits.append(_hit(r[1:], "quotation", r[0].quote_no, "quotation"))
+    hits.sort(key=lambda h: (h["uploadedAt"], h["fileId"]), reverse=True)
+    docs, seen = [], set()
+    for h in hits:
+        if (h["projectCode"], h["fileId"]) not in seen:
+            seen.add((h["projectCode"], h["fileId"]))
+            docs.append(h)
+    docs = docs[:limit]
+    texts = dict(db.query(SpendFileText.file_id, SpendFileText.text).filter(SpendFileText.file_id.in_({h["fileId"] for h in docs}))) if docs else {}
+    out = [{"projectCode": h["projectCode"], "projectName": h["projectName"], "category": h["category"], "categoryLabel": CATEGORIES.get(h["category"], h["category"]),
+            "title": h["title"] or h["fileName"], "fileName": h["fileName"], "source": h["source"], "bundleCode": h["bundleCode"],
+            **excerpt(texts.get(h["fileId"]) or "", needle), "truncated": bool(h["truncated"])} for h in docs]
+    return {"projects": [{"code": p.code, "name": p.name, "kind": p.kind, "year": p.year, "floor": p.floor} for p in ps], "documents": out}
+
+
 def _doc_out(i: DocItem, f: Optional[SpendFile], bundle: Optional[str], labels: Dict[str, str]) -> Dict[str, Any]:
     serials = json.loads(i.serials) if i.serials else []
     return {"id": i.id, "category": i.category, "categoryLabel": labels[i.category], "title": i.title, "docNumber": i.doc_number,
@@ -106,7 +193,7 @@ def documents(db: Session, p: Any) -> List[Dict[str, Any]]:
     """Own uploaded documents + current trusted items of linked bundles, by category then oldest first. Two queries, no per-row lookups."""
     from .doc_bundles import CATEGORIES
     own = db.query(DocItem).filter(DocItem.project_id == p.id).all()
-    linked = _trusted_bundle_items(db, p).all()
+    linked = _trusted_bundle_items(db, DocLink.project_id == p.id).all()
     fl = {f.id: f for f in db.query(SpendFile).filter(SpendFile.id.in_([i.file_id for i in own + [x for x, _ in linked] if i.file_id] or [0]))}
     rows = [_doc_out(i, fl.get(i.file_id), None, CATEGORIES) for i in own] + [_doc_out(i, fl.get(i.file_id), code, CATEGORIES) for i, code in linked]
     order = {c: n for n, c in enumerate(CATEGORIES)}

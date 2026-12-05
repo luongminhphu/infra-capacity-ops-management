@@ -17,7 +17,10 @@ MAX_EDGE_PT = 5000
 MAX_PIXELS_PAGE = 4_000_000
 MAX_PIXELS_TOTAL = 150_000_000
 MEM_LIMIT = 1 << 30
-TIMEOUTS = {"count": 10, "thumbs": 60, "split": 60}
+TIMEOUTS = {"count": 10, "thumbs": 60, "split": 60, "text": 60}
+MAX_TEXT_CHARS = 200_000
+XLSX_LIMITS = (10, 5000, 40)                # sheets, rows, columns
+_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 _SLOTS = threading.BoundedSemaphore(2)      # at most two child processes (1 GB each) at once per web process
 
 
@@ -60,7 +63,55 @@ def split(data: bytes, ranges: list[tuple[int, int]], timeout: float | None = No
     return [base64.b64decode(x) for x in out["files"]]
 
 
+def extract_text(data: bytes, mime: str, timeout: float | None = None) -> dict:
+    """{"text", "pages" (PDF only, else None), "truncated"} of a PDF / docx / xlsx, read in the child process."""
+    if mime != "application/pdf":
+        from .xlsx_io import XlsxError, guard_zip
+        try:
+            guard_zip(data)             # before the child: the zip sizes are checked without parsing anything
+        except XlsxError as exc:
+            raise PdfSandboxError(str(exc)) from None
+        except Exception:  # noqa: BLE001 — zipfile raises NotImplementedError / UnicodeDecodeError on odd archives
+            raise PdfSandboxError("File không đúng định dạng.") from None
+    out = _run("text", data, timeout, mime=mime)
+    return {"text": out["text"], "pages": out.get("pages"), "truncated": bool(out.get("truncated"))}
+
+
 # ----------------------------------------------------------------- child side
+def _text_of(raw: bytes, mime: str) -> dict:
+    import io
+    import unicodedata
+    parts, pages = [], None
+    if mime == "application/pdf":
+        import pypdfium2 as pdfium
+        try:
+            pdf = pdfium.PdfDocument(raw)
+        except pdfium.PdfiumError:
+            raise PdfSandboxError("File PDF hỏng, có mật khẩu hoặc không đúng định dạng.") from None
+        pages = len(pdf)
+        for i in range(min(pages, MAX_PAGES)):
+            parts.append(pdf[i].get_textpage().get_text_range())
+        truncated = pages > MAX_PAGES
+    elif mime == _DOCX:
+        import docx
+        d = docx.Document(io.BytesIO(raw))
+        parts = [p.text for p in d.paragraphs] + [c.text for t in d.tables for r in t.rows for c in r.cells]
+        truncated = False
+    else:
+        from openpyxl import load_workbook
+        wb = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+        sheets, rows, cols = XLSX_LIMITS
+        truncated = len(wb.worksheets) > sheets
+        for ws in wb.worksheets[:sheets]:
+            for n, row in enumerate(ws.iter_rows(max_col=cols, values_only=True)):
+                if n >= rows:
+                    truncated = True
+                    break
+                parts.append(" ".join(str(v) for v in row if v is not None))
+    text = unicodedata.normalize("NFC", "\n".join(parts)).replace("\x00", "")      # PostgreSQL text rejects NUL
+    return {"text": text[:MAX_TEXT_CHARS], "pages": pages, "truncated": truncated or len(text) > MAX_TEXT_CHARS}
+
+
 def _open(pdfium, raw: bytes):
     try:
         pdf = pdfium.PdfDocument(raw)
@@ -92,6 +143,9 @@ def _child_main() -> None:
         import pypdfium2 as pdfium
         req = json.loads(sys.stdin.read())
         args = req["args"]
+        if req["op"] == "text":
+            sys.stdout.write(json.dumps({"ok": True, **_text_of(base64.b64decode(req["pdf"]), args["mime"])}))
+            return
         pdf = _open(pdfium, base64.b64decode(req["pdf"]))
         n = len(pdf)
         if req["op"] == "count":

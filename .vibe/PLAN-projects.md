@@ -75,3 +75,34 @@ PR2 (P-02, xong) → P-03 → P-04 → P-07 → P-05 → rà soát việc tồn 
 - D19 Checklist tính cả tài liệu lẻ; thêm nguồn sẵn có (Gate 1 Q1): `quotation` = có báo giá trong gói báo giá của dự án; `contract` = có hợp đồng gắn `capex_project_id` của dự án.
 - D20 Xoá dự án: 409 khi còn tài liệu lẻ (giống gói báo giá) — không xoá file ngầm.
 - Ngoài P-03: trích chữ / tìm kiếm (P-04), báo cáo (P-07).
+
+# P-04 (05/12/2026): trích chữ + tìm trong nội dung file dự án (theo Gate 1 F3–F6 đã chốt 01/12 — không chạy lại Gate 1)
+- D21 Bảng mới `spend_file_text` (file_id PK FK spend_files ON DELETE CASCADE, status ok|empty|error|skipped, text (bản gốc có dấu, cắt ≤ 200.000 ký tự),
+  text_norm (`shared/text.norm_text(text)`), pages, error (≤ 255, tiếng Việt, không stack), extracted_at). Bảng mới → `create_all`, không cột additive.
+  Không có dòng = chưa trích. File bị purge (`contracts.py` đặt purged_at) → xoá dòng chữ cùng lúc.
+- D22 Trích ở tiến trình con: thêm op `text` vào `shared/pdf_sandbox.py` (đã có RLIMIT_AS + timeout + giới hạn 2 tiến trình): PDF lớp chữ qua pypdfium2
+  (≤ 100 trang), docx qua python-docx (đoạn + bảng), xlsx qua openpyxl read_only (giá trị ô, ≤ 10 sheet × 5.000 dòng); `xlsx_io.guard_zip` cho docx/xlsx
+  trước khi mở. Không OCR.
+- D23 Job leader `filetext` (sau `blob` trong vòng poll, `jobruns.timed`): mỗi vòng ≤ 20 file chưa có dòng, chưa purge, mới nhất trước; lỗi một file →
+  dòng status error (không thử lại vòng sau; thử lại = xoá dòng). Idempotent hai pod: INSERT, đụng PK thì bỏ qua.
+- D24 `GET /api/spend/projects/search?q=` (require_spend viewer; route trong `routers/spend_renovations.py`), 2–80 ký tự: dự án khớp mã / tên + tài liệu của dự án
+  có chữ khớp (`text_norm LIKE`) — tài liệu lẻ (`doc_items.project_id`), item hiện hành tin cậy của hồ sơ liên kết, báo giá có file trong gói báo giá của dự án.
+  Trả tối đa 30 tài liệu: mã + tên dự án, loại / tiêu đề tài liệu, tên file, đoạn trích ≤ 160 ký tự quanh chỗ khớp (cắt từ `text`). shortcut: LIKE quét
+  toàn bảng — thêm pg_trgm GIN khi > ~20.000 file.
+- D25 Giao diện: ô "Tìm trong dự án và tài liệu" trên danh sách Quản lý dự án; kết quả bảng (Dự án · Tài liệu · Đoạn trích) — mọi chuỗi qua `esc`, chỗ khớp tô
+  bằng `<mark>` dựng sau khi escape. Ctrl K giữ như hiện có (tên + mã, đã có CTVP / DAIT) — không đưa đoạn trích vào Ctrl K / Hỏi ICO / MCP (D-Q3).
+- Task: P-04a (bảng + sandbox op + job + purge + test) → P-04b (API + giao diện + docs + test). Rủi ro Cao: schema, xử lý file không tin cậy → Gate 2 sau P-04a.
+
+# P-07 (05/12/2026): báo cáo Quản lý dự án + Trung tâm báo cáo (D7)
+Hiện có: Hồ sơ dự án PDF / Excel theo từng dự án (`report_renovation.py`, `excel_renovation.py`, `record:spend-renovations`) — chưa có giai đoạn / mốc / checklist / tài liệu (P-02, P-03), và chưa có báo cáo toàn danh mục.
+- D26 Hồ sơ dự án (PDF + Excel, cả IT và cải tạo) thêm: giai đoạn hiện tại + dải giai đoạn, bảng mốc (tên, giai đoạn, hạn, xong ngày / người, trạng thái quá hạn), checklist tài liệu theo
+  giai đoạn (có / thiếu), danh sách tài liệu (loại, tiêu đề, số, ngày, NCC, số tiền, serial, nguồn). Không đưa chữ trích / đoạn trích (D-Q3). Một nguồn số: `build_detail` (bỏ cờ bỏ qua tài liệu
+  khi xuất — `_progress` chỉ bỏ `canEditDocs` / quyền khi không có user). Excel: thêm sheet "Tiến độ" và "Tài liệu".
+- D27 Báo cáo mới "Danh mục dự án" (PDF + Excel) — toàn bộ dự án (lọc loại / năm / trạng thái mở-đóng như trang): mỗi dự án một dòng — mã, tên, loại, năm, giai đoạn, trạng thái,
+  giá trị chính (cùng quy tắc `rnMain`: thực chi khi đã đóng → báo giá trúng → dự toán), mốc kế tiếp + hạn, số mốc quá hạn, tài liệu checklist còn thiếu đến giai đoạn hiện tại.
+  PDF: thẻ số (số dự án theo giai đoạn, mốc quá hạn, dự án thiếu tài liệu), bảng dự án; trang đầy theo quy tắc pdf-report. Một nguồn số: `rv.portfolio(db, kind, year, status)` dùng cho
+  cả hai định dạng (không truy vấn theo từng dự án — gom mốc / checklist theo lô).
+  API `GET /api/spend/renovations/portfolio.pdf|xlsx` (Chi phí viewer); `exports.py` 2 dòng group `renovation`, center `"rn-portfolio-pdf"` / `"rn-portfolio-xlsx"`, archive PDF True;
+  thẻ "Danh mục dự án" trong nhóm Tài chính của `#viewReports` + `RPT_ACTIONS`; nút PDF / Excel trên trang danh sách Quản lý dự án; docs mục Trung tâm báo cáo + Quản lý dự án.
+- Task: P-07a (portfolio service + 2 file + API + Trung tâm báo cáo + nút trang + test) · P-07b (thêm tiến độ / tài liệu vào hồ sơ dự án PDF / Excel + test).
+- Sau Gate 1 (P-07): danh mục chỉ Excel (`portfolio.xlsx`, archive False, center "rn-portfolio-xlsx"); xem CHALLENGES Gate 1 P-07 F1–F8. Thứ tự: P-07b (hồ sơ) → P-07a (danh mục).
