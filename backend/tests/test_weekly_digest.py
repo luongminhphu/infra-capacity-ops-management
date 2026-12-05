@@ -141,7 +141,7 @@ def test_removed_recipient_preview_never_mailed_weekly(db, monkeypatch):  # noqa
 def test_removed_recipient_preview_never_mailed_monthly(db, monkeypatch):  # noqa: F811
     sent = []
     send = lambda cfg, to, *a: sent.extend(to)  # noqa: E731
-    monkeypatch.setattr(service, "_ensure_run", lambda d, m: type("R", (), {"month": m, "headline": "h", "pdf": b"x", "storage_key": None})())
+    monkeypatch.setattr(service, "_ensure_run", lambda d, m: type("R", (), {"month": m, "headline": "h", "pdf": b"x", "storage_key": None, "blob_backend": None, "sha256": ""})())
     _recipients_sent(db, monkeypatch, lambda: service.tick(db, dt.date(2026, 12, 1), send=send), sent)
     assert {n.recipient: n.status for n in db.query(MonthlyReportNotice)} == {"a@example.com": "preview", "b@example.com": "sent"}
 

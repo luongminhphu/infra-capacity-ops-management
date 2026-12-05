@@ -4,6 +4,7 @@ import datetime as dt
 import hashlib
 import json
 import logging
+import time
 from typing import Any, Dict, Optional, Set
 
 from sqlalchemy import func
@@ -44,9 +45,12 @@ def _todo(model):
 
 # Rows whose copy failed for a row-specific reason, per table, for this process: skipped so they cannot block the head of the queue.
 _BAD: Dict[str, Set[int]] = {}
+# Per table: no scan before this monotonic time, set when a pass found nothing left to copy (in-process, so a restart rescans).
+_next_scan: Dict[str, float] = {}
+RESCAN_EVERY = 3600
 
 
-def _models(db: Session) -> list:
+def _models() -> list:
     # report objects exist only beside a non-fs store (fs: the DB column is the one copy); Chi phí files only for s3
     backend = blobstore.configured_backend()
     return ([ReportArchive, MonthlyReportRun] if backend != "fs" else []) + ([SpendFile] if backend == "s3" else [])
@@ -54,20 +58,21 @@ def _models(db: Session) -> list:
 
 def _copy_report_row(db: Session, model, row_id: int) -> int:
     """Copy one row's bytes to the reports bucket; the size copied (0 = row gone / already done)."""
-    row = db.get(model, row_id)
-    if row is None or row.storage_key is not None:
+    archive = model is ReportArchive
+    row = db.query(model.content if archive else model.pdf, model.sha256, *(() if archive else (model.month,))) \
+        .filter(model.id == row_id, _todo(model)).first()
+    if row is None:
         return 0
-    data = row.content if model is ReportArchive else row.pdf
-    sha = row.sha256 or hashlib.sha256(data).hexdigest()
+    data, sha, *month = row
+    sha = sha or hashlib.sha256(data).hexdigest()
     bucket = get_settings().s3_bucket_reports
-    key = blobstore.report_key("archive") if model is ReportArchive else blobstore.report_key("monthly", row.month)
+    key = blobstore.report_key("archive") if archive else blobstore.report_key("monthly", month[0])
     backend = blobstore.configured_backend()
     _put(backend, bucket, key, data, "application/pdf")
     try:
         blobstore.read_verified(backend, bucket, key, sha)
-        done = db.query(model).filter(model.id == row_id, model.storage_key.is_(None)).update(
-            {"storage_key": key, "blob_backend": backend, **({} if model is ReportArchive else {"sha256": sha})},
-            synchronize_session=False)
+        done = db.query(model).filter(model.id == row_id, _todo(model)).update(
+            {"storage_key": key, "blob_backend": backend, **({} if archive else {"sha256": sha})}, synchronize_session=False)
         db.commit()
     except Exception:
         db.rollback()
@@ -79,37 +84,41 @@ def _copy_report_row(db: Session, model, row_id: int) -> int:
 
 
 def _copy_spend_row(db: Session, row_id: int) -> int:
-    row = db.get(SpendFile, row_id)
-    if row is None or row.purged_at is not None or row.blob_backend not in (None, "fs"):
+    row = db.query(SpendFile.storage_key, SpendFile.sha256, SpendFile.mime).filter(SpendFile.id == row_id, _todo(SpendFile)).first()
+    if row is None:
         return 0
     bucket = get_settings().s3_bucket_files
     data = blobstore.read_verified("fs", bucket, row.storage_key, row.sha256)
     _put("s3", bucket, row.storage_key, data, row.mime)
     blobstore.read_verified("s3", bucket, row.storage_key, row.sha256)
-    done = db.query(SpendFile).filter(SpendFile.id == row_id, SpendFile.purged_at.is_(None),
-                                      SpendFile.blob_backend.is_(None) | (SpendFile.blob_backend == "fs")) \
-        .update({"blob_backend": "s3"}, synchronize_session=False)
+    done = db.query(SpendFile).filter(SpendFile.id == row_id, _todo(SpendFile)).update({"blob_backend": "s3"}, synchronize_session=False)
     db.commit()
     if not done:                                   # purged / deleted meanwhile → drop the object just written; another pod's copy stays
-        db.expire_all()
-        now = db.get(SpendFile, row_id)
+        now = db.query(SpendFile.purged_at).filter(SpendFile.id == row_id).first()
         if now is None or now.purged_at is not None:
             blobstore.delete_quiet("s3", bucket, row.storage_key)
     return len(data)
 
 
 def migrate(db: Session, max_rows: int = 200, max_bytes: int = 200 * 1024 * 1024) -> Dict[str, int]:
-    """Copy up to max_rows rows / max_bytes bytes (one row at a time, one commit each). Stops at the first store outage."""
-    copied = failed = used = 0
+    """Copy up to max_rows rows / max_bytes bytes (one row at a time, one commit each). Stops at the first store outage.
+    A table with nothing left to copy is not scanned again for an hour."""
+    copied = failed = used = remaining = 0
     stop = False
-    for model in _models(db):
+    for model in _models():
+        name = model.__tablename__
         if stop or copied + failed >= max_rows or used >= max_bytes:
-            break
-        bad = _BAD.setdefault(model.__tablename__, set())
+            remaining += db.query(func.count(model.id)).filter(_todo(model)).scalar() or 0
+            continue
+        if time.monotonic() < _next_scan.get(name, 0):
+            continue
+        bad = _BAD.setdefault(name, set())
         q = db.query(model.id).filter(_todo(model))
         if bad:
             q = q.filter(model.id.notin_(bad))
-        ids = [i for (i,) in q.order_by(model.id).limit(max_rows - copied - failed)]
+        limit = max_rows - copied - failed
+        ids = [i for (i,) in q.order_by(model.id).limit(limit)]
+        handled = 0
         for row_id in ids:
             if used >= max_bytes:
                 break
@@ -127,9 +136,15 @@ def migrate(db: Session, max_rows: int = 200, max_bytes: int = 200 * 1024 * 1024
                 bad.add(row_id)
                 logger.warning("blob migrate row failed: %s", safe_error(exc))
                 continue
+            handled += 1
             copied += 1 if size else 0
             used += size
-    remaining = sum(db.query(func.count(m.id)).filter(_todo(m)).scalar() or 0 for m in _models(db))
+        if len(ids) < limit and not bad:                 # every row was in `ids`: nothing is left beyond the unhandled ones
+            remaining += len(ids) - handled
+            if handled == len(ids):
+                _next_scan[name] = time.monotonic() + RESCAN_EVERY
+        else:
+            remaining += db.query(func.count(model.id)).filter(_todo(model)).scalar() or 0
     return {"copied": copied, "failed": failed, "remaining": remaining}
 
 
@@ -161,8 +176,7 @@ def check(db: Session) -> Dict[str, Any]:
             """Absent from the listing, still absent now, and the row still exists unchanged."""
             if r.storage_key in listing(backend, bucket) or blobstore.store(backend).stat(bucket, r.storage_key) is not None:
                 return False
-            cur = db.query(model.storage_key, model.blob_backend).filter(model.id == r.id).first()
-            return cur is not None and cur.storage_key == r.storage_key
+            return db.query(model.storage_key).filter(model.id == r.id).scalar() == r.storage_key
 
         missing = 0
         known: Set[str] = set()
@@ -212,13 +226,7 @@ def tick() -> Optional[Dict[str, Any]]:
         if "error" in res and last:                      # keep the numbers of the last good run beside the error
             res = {**{k: v for k, v in last.items() if k in ("missing", "orphans")}, **res}
         value = json.dumps({"at": dt.datetime.utcnow().isoformat(), **res}, ensure_ascii=False)[:255]
-        row = db.get(AppSetting, CHECK_KEY)
-        if row:
-            row.value = value
-        else:
-            db.add(AppSetting(key=CHECK_KEY, value=value))
+        db.merge(AppSetting(key=CHECK_KEY, value=value))
         db.commit()
-        out.update({k: v for k, v in res.items() if isinstance(v, int)})
-        if "error" in res:
-            out["error"] = res["error"]
+        out.update(res)
         return out

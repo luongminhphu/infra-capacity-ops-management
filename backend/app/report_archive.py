@@ -18,7 +18,6 @@ from .config import get_settings
 from .database import SessionLocal
 from .models import ReportArchive, User
 from .shared import blobstore
-from .shared.blobstore import BlobError, safe_error
 
 logger = logging.getLogger("vco.report_archive")
 
@@ -56,12 +55,7 @@ def _bucket() -> str:
 
 def content_of(row: ReportArchive) -> bytes:
     """The PDF: from the object store when the row has one and it is intact, else the DB column."""
-    if row.storage_key:
-        try:
-            return blobstore.read_verified(row.blob_backend or "fs", _bucket(), row.storage_key, row.sha256)
-        except BlobError as exc:
-            logger.warning("report archive object unusable, using the database copy: %s", safe_error(exc))
-    return row.content
+    return blobstore.read_or(row.blob_backend or "fs", _bucket(), row.storage_key, row.sha256, lambda: row.content, "report archive")
 
 
 def delete_where(db: Session, cond, chunk: int = 500) -> int:
@@ -76,6 +70,8 @@ def delete_where(db: Session, cond, chunk: int = 500) -> int:
         db.commit()
         for r in rows:
             blobstore.delete_quiet(r.blob_backend, _bucket(), r.storage_key)
+        if len(rows) < chunk:
+            return total
 
 
 def save(username: str, path: str, query: str, content_disposition: str, body: bytes, now: Optional[dt.datetime] = None) -> Optional[int]:

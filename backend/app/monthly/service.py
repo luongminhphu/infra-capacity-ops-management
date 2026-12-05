@@ -23,7 +23,6 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..shared import blobstore
-from ..shared.blobstore import BlobError, safe_error
 from ..timeutil import to_vn_str
 from .models import MonthlyReportConfig, MonthlyReportNotice, MonthlyReportRun
 
@@ -259,12 +258,8 @@ def _ensure_run(db: Session, month: str) -> MonthlyReportRun:
 
 def pdf_of(run: MonthlyReportRun) -> bytes:
     """The month's PDF: from the object store when intact, else the DB column."""
-    if run.storage_key:
-        try:
-            return blobstore.read_verified(run.blob_backend or "fs", get_settings().s3_bucket_reports, run.storage_key, run.sha256)
-        except BlobError as exc:
-            logger.warning("monthly report object unusable, using the database copy: %s", safe_error(exc))
-    return run.pdf
+    return blobstore.read_or(run.blob_backend or "fs", get_settings().s3_bucket_reports, run.storage_key, run.sha256,
+                             lambda: run.pdf, "monthly report")
 
 
 def filename(month: str) -> str:

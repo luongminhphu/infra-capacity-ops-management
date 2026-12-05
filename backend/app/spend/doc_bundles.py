@@ -165,11 +165,8 @@ def create(db: Session, user: User, request, data: bytes, filename: Optional[str
 
 def drop_thumbs(backend: str, keys) -> None:
     for k in keys:
-        for b in {backend, "fs"} if backend == "s3" else (backend,):     # s3: also a copy left on the volume
-            try:
-                blobstore.store(b).delete(files._bucket(), k)
-            except BlobError:
-                logger.warning("thumbnail delete failed", exc_info=True)
+        for b in files.backends_of(backend):
+            blobstore.delete_quiet(b, files._bucket(), k)
 
 
 def thumb(db: Session, b: DocBundle, page: int, size: int) -> bytes:

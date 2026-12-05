@@ -35,3 +35,7 @@
 2026-12-02T18:54:59Z /simplify đợt style: bỏ qua observer document ô ngày (cần đồng bộ trước vẽ), observer thuộc tính (C-17); để sau: cờ tabs Trang chủ trong MENU, sheet Thêm dùng chung menu tài khoản, gom hàm định dạng ngày cũ của các view.
 - 2026-12-05 13:42 OS-01 owners refresh: latest-load-wins guard, revalidate on return (>5 s), assign marks stale (VM card), alert after reopened dialog. Gate 1/2 skipped: ~12-line frontend fix outside sensitive zones; Playwright repro (VM card → back: 181→180) + ui_audit 0.
 - 2026-12-05 14:23 F-rest: uiDateTime one format (dd/mm/yyyy HH:mm) for web dates, Settings tab 'Đối soát & mô phỏng' (xcheck rules + outage sites out of Cảnh báo), Chi phí category table one 'Lưu loại chi phí' for edited rows. Gate skipped: small UI changes; ui_audit 0 (light/dark), Playwright functional check, pytest 1843 passed.
+
+## 2026-12-05 Blobstore B-02 / B-03
+- BS-06 / BS-07 xong; Gate 2 BLOCK (G2-F1 fs không sang s3) → BS-08 sửa 9 finding; /simplify → BS-09.
+- /simplify không làm (ghi vào PR): hook xoá object trong delete_chunked, staged_put cho ghi kép, quy ước blob_backend thống nhất ba bảng, layout FsStore, đọc kết quả check từ job_runs, bỏ đọc lại sau put (checksum), so khớp dạng luồng trong check.

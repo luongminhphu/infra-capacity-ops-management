@@ -28,7 +28,7 @@ def list_archive(kind: Optional[str] = Query(default=None, max_length=32), mine:
 
 
 def _row(db: Session, user: User, archive_id: int) -> ReportArchive:
-    r = db.get(ReportArchive, archive_id)
+    r = db.query(ReportArchive).options(defer(ReportArchive.content)).filter(ReportArchive.id == archive_id).first()
     if not r or not ra.can_read(r, user, get_features(db)):
         raise HTTPException(404, "Không tìm thấy báo cáo trong kho.")
     return r

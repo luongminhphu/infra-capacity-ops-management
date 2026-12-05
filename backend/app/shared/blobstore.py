@@ -14,7 +14,7 @@ import threading
 import uuid
 from functools import lru_cache
 from pathlib import Path
-from typing import Dict, Iterator, Optional
+from typing import Callable, Dict, Iterator, Optional
 
 from ..config import get_settings
 
@@ -219,6 +219,16 @@ def read_verified(backend: str, bucket: str, key: str, sha256: str) -> bytes:
         logger.error("blob sha256 mismatch")
         raise BlobError("File trong kho lưu trữ không khớp mã băm đã ghi.")
     return data
+
+
+def read_or(backend: str, bucket: str, key: Optional[str], sha256: str, fallback: Callable[[], bytes], what: str) -> bytes:
+    """The verified object when the row has a key and it is intact, else `fallback()` (the DB column, read only when needed)."""
+    if key:
+        try:
+            return read_verified(backend, bucket, key, sha256)
+        except BlobError as exc:
+            logger.warning("%s object unusable, using the database copy: %s", what, safe_error(exc))
+    return fallback()
 
 
 REPORT_PREFIXES = ("archive/", "monthly/")

@@ -50,11 +50,7 @@ def _bucket() -> str:
 
 def read_bytes(row: SpendFile) -> bytes:
     """The stored bytes, checked against the sha256 kept in the DB. BlobError when missing, unreadable or altered."""
-    data = blobstore.store(row.blob_backend or "fs").get(_bucket(), row.storage_key)
-    if hashlib.sha256(data).hexdigest() != row.sha256:
-        logger.error("blob sha256 mismatch for spend_file id=%s", row.id)
-        raise BlobError("File trong kho lưu trữ không khớp mã băm đã ghi.")
-    return data
+    return blobstore.read_verified(row.blob_backend or "fs", _bucket(), row.storage_key, row.sha256)
 
 
 def exists(row: SpendFile) -> bool:
@@ -104,22 +100,18 @@ def finalize(tmp: Handle, final: Handle) -> None:
 
 def discard(tmp: Optional[Handle]) -> None:
     if tmp is not None:
-        _delete(tmp.backend, tmp.key)
+        blobstore.delete_quiet(tmp.backend, _bucket(), tmp.key)
 
 
-def _delete(backend: str, key: str) -> None:
-    try:
-        blobstore.store(backend).delete(_bucket(), key)
-    except BlobError as exc:
-        logger.warning("blob delete failed: %s", safe_error(exc))
+def backends_of(backend: str) -> Tuple[str, ...]:
+    """Backends holding an object: s3 also keeps the volume copy left by the migration (until copy phase 4)."""
+    return (backend, "fs") if backend == "s3" else (backend,)
 
 
 def remove(row: SpendFile) -> None:
     """Delete the bytes after the DB commit (already missing counts as removed; a store error is only logged)."""
-    backend = row.blob_backend or "fs"
-    _delete(backend, row.storage_key)
-    if backend == "s3":                                  # a copy left on the volume by the migration
-        _delete("fs", row.storage_key)
+    for b in backends_of(row.blob_backend or "fs"):
+        blobstore.delete_quiet(b, _bucket(), row.storage_key)
 
 
 def disk_usage() -> dict:

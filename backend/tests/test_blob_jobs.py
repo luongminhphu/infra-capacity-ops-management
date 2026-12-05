@@ -27,6 +27,7 @@ def stores(monkeypatch):
     """fs and s3 are two separate memory stores; configured backend = s3."""
     st = {"fs": MemoryStore(), "s3": MemoryStore()}
     blob_jobs._BAD.clear()
+    blob_jobs._next_scan.clear()
     monkeypatch.setattr(blobstore, "configured_backend", lambda: "s3")
     monkeypatch.setattr(blobstore, "store", lambda backend=None: st[backend or "s3"])
     return st
