@@ -2322,6 +2322,18 @@ tờ trình PDF, Excel BOM và Word.
   - Quy mô: số node mạng, nhân sự (NS), phòng hub, phòng họp, phòng họp có VC, access point, m².
   - Nhãn cấu hình: 10G, Wifi7…
   - Liên kết Capex. Gói báo giá (V1) gắn được với dự án theo khối.
+- **Tiến độ** (mọi dự án chưa chốt, cả IT và cải tạo):
+  - **Giai đoạn**: Khởi tạo → Khảo sát → Chào giá → Phê duyệt → Triển khai → Nghiệm thu → Bàn giao, rồi *Đóng*. Đổi giai đoạn
+    bằng dải giai đoạn trên trang dự án (quyền Sửa). Từ *Triển khai* trở đi trạng thái dự án là “Đang thi công”, trước đó là
+    “Lập kế hoạch”. *Đóng* chỉ có qua nút *Chốt thực chi*; *Mở lại* giữ nguyên giai đoạn cũ. Dự án lịch sử nhập từ file không có khối Tiến độ.
+  - **Mốc**: tên, giai đoạn, hạn (bắt buộc), ghi chú; đánh dấu *Xong* / *Bỏ xong*, sửa, xoá. Dự án đã chốt thì không sửa được mốc.
+  - **Quyền**: quyền Sửa làm được mọi việc trên, trừ việc có chạm giai đoạn *Nghiệm thu* hoặc *Bàn giao* (đổi giai đoạn dự án vào / ra
+    hai giai đoạn này, đánh dấu xong, bỏ xong, xoá, đổi giai đoạn của mốc) — các việc đó cần quyền Duyệt. Mọi thao tác ghi nhật ký kiểm toán.
+  - **Tài liệu theo giai đoạn**: Chào giá → báo giá; Phê duyệt → hợp đồng; Nghiệm thu → biên bản nghiệm thu; Bàn giao → biên bản bàn giao,
+    CO, CQ. Một dòng là “Có” khi *Hồ sơ chứng từ* liên kết với dự án có tài liệu loại đó (tài liệu còn hiệu lực, do người nhập
+    hoặc hồ sơ đã được tách và lưu); chưa thì “Chưa có”. Chỉ để nhắc việc, không chặn đổi giai đoạn.
+  - **Nhắc hạn**: mốc chưa xong của dự án chưa chốt, hạn trong 14 ngày hoặc đã quá hạn, hiện ở Inbox (nguồn Chi phí; ≤ 14 ngày cần chú ý,
+    ≤ 3 ngày cảnh báo, quá hạn vượt ngưỡng) và Lịch hạn (loại *Mốc dự án*; mốc quá hạn trên 90 ngày không còn hiện — xoá mốc hoặc chốt dự án). Không gửi email.
 - **3 khối, mỗi khối có nhóm chi phí chuẩn** (khởi tạo theo file so sánh đang dùng; admin sửa ở nút *Nhóm chi phí*):
   - Cabling gồm Hub: vật tư cáp, cáp quang, ống PVC, rack, access control, camera, sàn nâng, UPS, điều hoà, nhân công,
     điện cho VC, di dời máy tính, quản lý dự án, phát sinh.

@@ -3,6 +3,7 @@ import datetime as dt
 import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from sqlalchemy.exc import IntegrityError
@@ -304,7 +305,7 @@ def assign_item(request: Request, data: Dict[str, Any] = Body(...), user: User =
 @router.get("/agenda")
 def agenda(days: int = Query(default=120, ge=7, le=400), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Dated events of the next `days` days (and overdue ones): Opex expiry, payment instalments,
-    license expiry, quotation validity."""
+    license expiry, quotation validity, project milestones."""
     today = today_vn()
     end = today + dt.timedelta(days=days)
     features = get_features(db)
@@ -351,6 +352,10 @@ def agenda(days: int = Query(default=120, ge=7, le=400), user: User = Depends(ge
                              Quotation.valid_until <= end, Quotation.valid_until >= today).limit(200)):
             add(q.valid_until, "quote", f"{r.code} — báo giá {vendors.get(q.vendor_id, '—')} hết hiệu lực", r.title,
                 "spend-quotes", tone_of(q.valid_until, 14, 7))
+        from ..spend import renovation as rv
+        for m in rv.open_milestones(db, end, since=today - dt.timedelta(days=rv.MILESTONE_STALE_DAYS), limit=400):
+            add(m.due_date, "milestone", f"{m.code} — mốc {m.name}", f"Giai đoạn {rv.PHASE_LABELS[m.phase]} · {m.project}",
+                "spend-renovations", tone_of(m.due_date, rv.MILESTONE_SOON_DAYS, 3), f"code={quote(m.code)}")
     if is_admin(user):
         from ..models import DataSource
         for r in (db.query(DataSource).filter(DataSource.enabled.is_(True), DataSource.credential_expires.isnot(None),

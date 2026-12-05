@@ -50,3 +50,18 @@ Làm SAU: tab Lưu trữ dữ liệu, kho file B-02 / B-03.
 # PR1 (01/12/2026): P-01 backend lõi + so sánh IT, P-06a giao diện. Quyết định thêm:
 - D9 dự án IT không gắn Capex nhập 3 số tổng (`manual_estimate/awarded/actual`) — không dùng nhóm chi phí cải tạo cho IT ở PR1.
 - D10 không quy đổi VAT giữa Capex (net) và thanh toán (sau VAT); trả cờ `vatMixed` để giao diện ghi chú.
+
+# PR2 (05/12/2026): P-02 giai đoạn + mốc + checklist + nhắc hạn
+- D11 Giai đoạn chuẩn (mã → nhãn): init KHỞI TẠO · survey KHẢO SÁT · quote CHÀO GIÁ · approve PHÊ DUYỆT · execute TRIỂN KHAI · accept NGHIỆM THU ·
+  handover BÀN GIAO · closed ĐÓNG. Cột additive `renovation_projects.phase VARCHAR(10) DEFAULT 'init'` + CHECK; `status` cũ giữ nguyên (đóng / mở lại
+  qua endpoint có sẵn đặt phase = closed / execute). Đổi phase = editor; vào accept / handover / closed = approver (D8).
+- D12 Bảng `project_milestones` (project_id FK CASCADE, phase, name, due_date, done_at, done_by, note, seq, created_by/at). Đánh dấu xong mốc của phase
+  accept / handover = approver; còn lại editor. Audit mọi ghi (cách spend đang làm).
+- D13 Checklist tài liệu theo giai đoạn = hằng trong code (`PHASE_DOCS`: quote → quotation; approve → contract; accept → acceptance; handover → handover, co, cq),
+  trạng thái đọc từ `doc_items` qua `doc_links.project_id` (đã có) — một truy vấn, không bảng mới. Tải tài liệu lẻ vào dự án là P-03.
+- D14 Nhắc hạn: mốc chưa xong có hạn ≤ 14 ngày / quá hạn → Inbox nguồn `spend` (warn ≤ 14, bad ≤ 3, crit quá hạn) + `/api/agenda` (kind `milestone`);
+  không email (Gate 1 F7). Chỉ dự án chưa đóng.
+- D15 Giao diện: khối "Tiến độ" trên chi tiết dự án (dải giai đoạn + bảng mốc + checklist), không thêm tab "Mốc sắp tới" (Inbox / Lịch hạn đã có).
+
+# Thứ tự làm (chủ sản phẩm, 05/12/2026)
+PR2 (P-02, xong) → P-03 → P-04 → P-07 → P-05 → rà soát việc tồn đọng → Blobstore pha 4 (`.vibe/PLAN-blobstore.md`) → `/impeccable critique` toàn bộ dự án; mỗi phần một PR, merge khi CI xanh.
