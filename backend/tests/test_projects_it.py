@@ -67,13 +67,13 @@ def test_compare_it_similar_scale():
     out = rv.compare_it(_it(1, "C", [("host", 10)], actual=M), peers, similar=True)
     host = out["metrics"][0]
     assert [p["code"] for p in host["peers"]] == ["DAIT-2026-0002", "DAIT-2026-0003"] and host["excludedBySize"] == 2
-    assert out["excludedBySizeTotal"] == 2 and len(out["peers"]) == 4
+    assert out["excludedBySizeTotal"] == 2 and len(out["peers"]) == 4 and out["compared"] == 2
     # Per metric: host kept, user dropped; all rows lost -> metrics empty, total says why.
     cur = _it(1, "C", [("host", 10), ("user", 500)], actual=M)
     out = rv.compare_it(cur, [_it(2, "A", [("host", 11), ("user", 2000)], actual=M)], similar=True)
     assert [m["name"] for m in out["metrics"]] == ["host"] and out["excludedBySizeTotal"] == 0
     out = rv.compare_it(cur, [_it(2, "A", [("host", 100)], actual=M)], similar=True)
-    assert out["metrics"] == [] and out["excludedBySizeTotal"] == 1
+    assert out["metrics"] == [] and out["excludedBySizeTotal"] == 1 and out["compared"] == 0
 
 
 def test_compare_it_bad_peer_value():

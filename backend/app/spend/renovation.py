@@ -544,10 +544,6 @@ def _unit(total: Optional[int], value: Any) -> Optional[int]:
     return math.ceil(Decimal(total) / Decimal(str(value)))
 
 
-def _is_num(v: Any) -> bool:
-    return isinstance(v, (int, float, Decimal)) and not isinstance(v, bool) and v > 0
-
-
 def compare_it(current: Dict[str, Any], others: Sequence[Dict[str, Any]], tags: bool = False, similar: bool = False,
                threshold: float = THRESHOLD) -> Dict[str, Any]:
     """Cost per scale metric of an IT project against other IT projects sharing a metric name (norm_text).
@@ -567,7 +563,7 @@ def compare_it(current: Dict[str, Any], others: Sequence[Dict[str, Any]], tags: 
     for o in others:
         if o["id"] == current["id"]:
             continue
-        common = {norm_text(x["name"]): x["value"] for x in o.get("scale") or [] if norm_text(x["name"]) in cur_scale}
+        common = {k: x["value"] for x in o.get("scale") or [] if (k := norm_text(x["name"])) in cur_scale}
         if not common:
             continue
         if tags and not same_config(o.get("tags"), current.get("tags")):
@@ -577,17 +573,16 @@ def compare_it(current: Dict[str, Any], others: Sequence[Dict[str, Any]], tags: 
         peers.append({"id": o["id"], "code": o["code"], "name": o["name"], "tags": o.get("tags"), "total": t, "kind": kind, "values": common})
     metrics, kept = [], set()
     for key, x in cur_scale.items():
-        cur_v = Decimal(str(x["value"])) if similar and _is_num(x["value"]) else None
+        cur_v = parse_number(x["value"]) if similar else None
+        lo, hi = (cur_v * (1 - SCALE_BAND), cur_v * (1 + SCALE_BAND)) if cur_v and cur_v > 0 else (None, None)
         rows, out = [], 0
         for pr in peers:
             if key not in pr["values"]:
                 continue
-            if similar:
-                raw = pr["values"][key]
-                v = Decimal(str(raw)) if _is_num(raw) else None
-                if not (cur_v and v and cur_v * (1 - SCALE_BAND) <= v <= cur_v * (1 + SCALE_BAND)):
-                    out += 1
-                    continue
+            v = parse_number(pr["values"][key]) if similar else None
+            if similar and not (lo is not None and v and lo <= v <= hi):
+                out += 1
+                continue
             rows.append({"id": pr["id"], "code": pr["code"], "name": pr["name"], "unit": _unit(pr["total"], pr["values"][key]),
                          "value": pr["values"][key], "kind": pr["kind"]})
             kept.add(pr["id"])
@@ -599,6 +594,7 @@ def compare_it(current: Dict[str, Any], others: Sequence[Dict[str, Any]], tags: 
                         "excludedBySize": out, "peers": rows})
     return {"total": cur_total, "kind": cur_kind, "threshold": threshold, "similar": similar, "band": float(SCALE_BAND),
             "excludedByTags": excluded_tags, "excludedBySizeTotal": len({pr["id"] for pr in peers} - kept) if similar else 0,
+            "compared": len(kept),
             "peers": [{k: v for k, v in pr.items() if k != "values"} for pr in peers],
             "metrics": [m for m in metrics if m["peers"]]}
 
