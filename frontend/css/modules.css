@@ -1343,3 +1343,4 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 .rn-phase .btn{height:auto;padding:0;border:0;font-size:inherit;}
 .rn-phase.is-current{border-color:var(--text-brand);color:var(--text-brand);font-weight:600;}
 .rn-doc-q{max-width:320px;margin-bottom:var(--space-2);}
+#rnSearchOut mark{background:var(--status-warn-bg);color:inherit;border-radius:2px;}
