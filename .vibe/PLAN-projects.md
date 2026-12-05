@@ -106,3 +106,14 @@ Hiện có: Hồ sơ dự án PDF / Excel theo từng dự án (`report_renovati
   thẻ "Danh mục dự án" trong nhóm Tài chính của `#viewReports` + `RPT_ACTIONS`; nút PDF / Excel trên trang danh sách Quản lý dự án; docs mục Trung tâm báo cáo + Quản lý dự án.
 - Task: P-07a (portfolio service + 2 file + API + Trung tâm báo cáo + nút trang + test) · P-07b (thêm tiến độ / tài liệu vào hồ sơ dự án PDF / Excel + test).
 - Sau Gate 1 (P-07): danh mục chỉ Excel (`portfolio.xlsx`, archive False, center "rn-portfolio-xlsx"); xem CHALLENGES Gate 1 P-07 F1–F8. Thứ tự: P-07b (hồ sơ) → P-07a (danh mục).
+
+# P-05 (05/12/2026): so sánh chi phí — phần còn lại của D5
+Đã có từ PR1 / P-01: cải tạo so theo nhóm chi phí với dự án lịch sử chọn tay (`rv.compare`); IT so đơn giá theo chỉ số quy mô trùng tên với trung vị (`rv.compare_it`, lọc cùng thẻ cấu hình,
+ngưỡng ±15 %); bảng trên trang + PDF / Excel hồ sơ. Còn thiếu so với D5: lọc "tương đồng theo quy mô ±50 %" và biểu đồ.
+- D28 IT: tuỳ chọn "Chỉ dự án quy mô tương đồng" — dự án so chỉ giữ khi MỌI chỉ số chung có giá trị trong [0,5×; 1,5×] giá trị của dự án hiện tại (hằng `SCALE_BAND = 0.5`, thuần trong
+  `compare_it(..., similar=False)`); tham số `similar` trên `GET /renovations/{code}` như `sameTags`; nhãn cho biết số dự án bị loại. Kết hợp được với cùng thẻ.
+- D29 Biểu đồ trên trang chi tiết IT: mỗi chỉ số một biểu đồ cột ngang đơn giá (dự án hiện tại tô màu nhấn, dự án so màu trung tính, đường trung vị) bằng Chart.js có sẵn (vendor, theo
+  `chartPalette` / token, không màu mới); dữ liệu = `compare.metrics[*].peers` đã có (thêm `name` của peer). Cải tạo: biểu đồ cột cho mỗi khối (Cabling / Network / VC) chỉ số chính
+  hiện tại vs dự án lịch sử đã chọn, từ số `compare` đã có. Không thêm số mới phía JS (quy tắc 3 tinh thần: số do backend tính).
+- D30 PDF / Excel hồ sơ ghi bộ lọc đã dùng (cùng thẻ / quy mô tương đồng) — hồ sơ xuất dùng mặc định (không lọc) như hiện tại, chỉ thêm dòng ghi chú bộ lọc. Không vẽ biểu đồ trong PDF lần này.
+- Task: P-05a (backend `similar` + test số liệu cụ thể) → P-05b (biểu đồ + tuỳ chọn trên trang; ui_audit).
