@@ -18,3 +18,13 @@
 - F5 Minor NaN / Infinity → Accepted → P-01b.
 - F6 Minor import / kiểm trùng floor không lọc kind → Accepted → P-01b. Thông báo sai trên SQLite cũ: Rejected (chỉ máy dev).
 - A2 estimate gồm Capex draft, không lọc năm: chủ ý (dự án IT theo dõi toàn dự án Capex).
+
+# Gate 1 — PR2 / P-02 (Fable, 05/12): PASS WITH CONCERNS
+- F1 Major phase ↔ status lệch → Accepted: `phase` 7 giá trị init…handover; trả ra `closed` khi status = closed; PUT /phase 409 khi dự án đã chốt, không nhận closed;
+  ô "Trạng thái" bỏ khỏi form, status planning/executing suy từ phase (≥ execute → executing) khi đổi phase; nạp lùi idempotent status=executing ∧ phase=init → execute.
+- F2 Major checklist đếm item cũ / AI chưa xác nhận → Accepted: `superseded_at IS NULL` và (source = manual hoặc bundle đã tách `split_at IS NOT NULL`); nhãn "có trong hồ sơ chứng từ liên kết".
+  Q1 (báo giá / hợp đồng qua Capex): Deferred → P-03 (tài liệu dự án tải lẻ + liên kết); PR2 chỉ đọc bundle nối project_id.
+- F3 Major lách cổng approver → Accepted: cần approver khi phase cũ HOẶC mới thuộc nhóm có cổng (accept, handover) — áp cho done, bỏ done, xoá, đổi phase của mốc và đổi phase dự án.
+- F4 Minor home.js + đọc ?code= → Accepted.
+- F5 Minor crit mãi → Accepted: agenda cắt −90 ngày, Inbox sắp theo hạn + limit; tài liệu ghi "xoá mốc hoặc chốt dự án".
+- F6 Minor → Accepted: xoá mốc tay trong delete_project, PUT /phase bump_version, ẩn tiến độ cho is_historical, due_date bắt buộc khi tạo mốc.
