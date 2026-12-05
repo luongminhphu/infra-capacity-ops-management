@@ -73,7 +73,10 @@ def extract_text(data: bytes, mime: str, timeout: float | None = None) -> dict:
             raise PdfSandboxError(str(exc)) from None
         except Exception:  # noqa: BLE001 — zipfile raises NotImplementedError / UnicodeDecodeError on odd archives
             raise PdfSandboxError("File không đúng định dạng.") from None
-    out = _run("text", data, timeout, mime=mime)
+    try:
+        out = _run("text", data, timeout, mime=mime)
+    except PdfSandboxError as exc:      # the shared child messages say "PDF"; this path also reads docx / xlsx
+        raise PdfSandboxError(str(exc).replace("file PDF", "file").replace("PDF", "file")) from None
     return {"text": out["text"], "pages": out.get("pages"), "truncated": bool(out.get("truncated"))}
 
 
@@ -87,7 +90,7 @@ def _text_of(raw: bytes, mime: str) -> dict:
         try:
             pdf = pdfium.PdfDocument(raw)
         except pdfium.PdfiumError:
-            raise PdfSandboxError("File PDF hỏng, có mật khẩu hoặc không đúng định dạng.") from None
+            raise PdfSandboxError("File hỏng, có mật khẩu hoặc không đúng định dạng.") from None
         pages = len(pdf)
         for i in range(min(pages, MAX_PAGES)):
             parts.append(pdf[i].get_textpage().get_text_range())

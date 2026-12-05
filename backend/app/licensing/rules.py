@@ -92,8 +92,14 @@ SEED_RULE_SETS: List[Dict[str, Any]] = [
 ]
 
 
+_SEEDED: set = set()        # database URLs already seeded by this process: reads skip the 4-query check
+
+
 def seed_rule_sets(db: Session) -> int:
-    """Insert seed rows that do not exist yet (by product+key+version). Idempotent."""
+    """Insert seed rows that do not exist yet (by product+key+version). Idempotent; once per database per process (admin-deleted seeds return on restart)."""
+    bind = str(db.get_bind().url)
+    if bind in _SEEDED:
+        return 0
     added = 0
     for s in SEED_RULE_SETS:
         exists = db.query(LicenseRuleSet).filter_by(product=s["product"], key=s["key"], version=s["version"]).first()
@@ -108,6 +114,7 @@ def seed_rule_sets(db: Session) -> int:
         added += 1
     if added:
         db.commit()
+    _SEEDED.add(bind)
     return added
 
 

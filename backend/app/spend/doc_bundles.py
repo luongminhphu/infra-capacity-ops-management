@@ -64,6 +64,7 @@ from sqlalchemy.orm import Session  # noqa: E402
 from ..models import User  # noqa: E402
 from ..shared import blobstore, pdf_sandbox  # noqa: E402
 from ..shared.blobstore import BlobError, BlobNotFound, safe_error  # noqa: E402
+from ..shared.identity import norm_serial  # noqa: E402
 from ..shared.text import parse_number  # noqa: E402
 from . import codes, files, fiscal, service  # noqa: E402
 from . import settings as spend_settings  # noqa: E402
@@ -200,6 +201,12 @@ def item_fields(d: Any, max_serials: int = MAX_SERIALS) -> Dict[str, Any]:
     if cat not in CATEGORIES:
         raise HTTPException(400, f"Loại tài liệu không hợp lệ: {cat}")
     serials = d.get("serials") or []
+    if isinstance(serials, list):       # one entry per norm_serial key, first spelling kept, before the count limit
+        seen: Dict[str, str] = {}
+        for x in (str(x).strip() for x in serials):
+            if x:
+                seen.setdefault(norm_serial(x) or x, x)
+        serials = list(seen.values())
     if not isinstance(serials, list) or len(serials) > max_serials:
         raise HTTPException(400, f"Số serial phải là danh sách tối đa {max_serials} mục.")
     amount = d.get("amount")

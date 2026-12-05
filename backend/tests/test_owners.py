@@ -312,3 +312,16 @@ def test_delete_is_atomic_against_a_concurrent_assignment(app_, admin, vms, monk
     assert exc.value.status_code == 409 and "vừa được gán thêm VM" in exc.value.detail
     s.rollback()
     s.close()
+
+
+def test_listing_like_is_literal_and_escaped(app_):  # noqa: F811
+    s = SessionLocal()
+    _wipe(s)
+    for i, name in enumerate(["app_db", "web1", "web50%", "50x"]):
+        s.add(System(code=f"S{i}", name=name, name_norm=name, owner_email="o@x.vn", criticality=3, env="prod", status="active", source="manual"))
+    s.commit()
+    names = lambda q: sorted(x.name for x in service.listing(s, q=q))  # noqa: E731
+    assert names("app_db") == ["app_db"] and names("p_d") == ["app_db"] and names("p-d") == []
+    assert names("web_") == [] and names("50%") == ["web50%"] and names("%") == ["web50%"]
+    _wipe(s)
+    s.close()

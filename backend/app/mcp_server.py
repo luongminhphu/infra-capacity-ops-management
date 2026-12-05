@@ -27,6 +27,7 @@ from .config import get_settings
 from .database import get_db
 from .models import ApiToken, AppLog, AuditLog, BackupSyncRun, JobRun, SnapshotRun, User
 from .security import is_admin, local_login_allowed
+from .shared.text import like_pattern
 
 logger = logging.getLogger("vco.mcp")
 router = APIRouter(tags=["mcp"])
@@ -79,11 +80,6 @@ def _iso(t: Optional[dt.datetime]) -> Optional[str]:
 def _level(name: Any) -> int:
     lv = logging.getLevelName(str(name or "WARNING").upper())
     return lv if isinstance(lv, int) else logging.WARNING
-
-
-def _like(text: str) -> str:
-    """Literal substring for LIKE / ILIKE ('%' and '_' typed by the client are not wildcards)."""
-    return "%" + str(text).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
 def _log_out(e: Dict[str, Any], with_trace: bool) -> Dict[str, Any]:
@@ -142,7 +138,7 @@ def tool_search_logs(db: Session, args: Dict[str, Any]) -> Dict[str, Any]:
         if prefix:
             q = q.filter(AppLog.logger.like(str(prefix).replace("%", "").replace("_", "\\_") + "%", escape="\\"))
         if contains:
-            q = q.filter(AppLog.message.ilike(_like(contains), escape="\\"))
+            q = q.filter(AppLog.message.ilike(like_pattern(str(contains)), escape="\\"))
         if rid:
             q = q.filter(AppLog.request_id == rid)
         rows = q.order_by(AppLog.at.desc(), AppLog.id.desc()).offset(offset).limit(limit + 1).all()

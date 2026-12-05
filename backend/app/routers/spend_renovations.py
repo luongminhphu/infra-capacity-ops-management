@@ -19,7 +19,6 @@ from ..database import get_db
 from ..downloads import stamp
 from ..features import require_feature
 from ..models import User
-from ..shared.identity import norm_serial
 from ..spend import codes, doc_bundles, files, quotes as qm, renovation as rv, service
 from ..spend.fiscal import today_vn
 from ..spend.models import (
@@ -769,14 +768,8 @@ IMAGE_HINT = " CO / CQ dạng ảnh hãy scan thành PDF."
 
 
 def _serial_list(v: Any) -> List[str]:
-    """Serials as typed (one per line, comma or semicolon), de-duplicated by `norm_serial`; a list is accepted too."""
-    parts = v if isinstance(v, list) else re.split(r"[\n,;]+", str(v or ""))
-    seen, out = set(), []
-    for x in (str(x).strip() for x in parts):
-        if x and (k := norm_serial(x) or x) not in seen:
-            seen.add(k)
-            out.append(x)
-    return out
+    """Serials as typed (one per line, comma or semicolon); a list is accepted too. De-duplication is in `doc_bundles.item_fields`."""
+    return list(v) if isinstance(v, list) else [x for x in re.split(r"[\n,;]+", str(v or "")) if x.strip()]
 
 
 def _doc_fields(raw: Dict[str, Any]) -> Dict[str, Any]:

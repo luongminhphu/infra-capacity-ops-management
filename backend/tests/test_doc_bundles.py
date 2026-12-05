@@ -1,3 +1,4 @@
+import json
 from sqlalchemy.exc import IntegrityError
 import pytest
 from fastapi import HTTPException
@@ -134,3 +135,11 @@ def test_row_amount_accepts_vi_vn_text():
     for bad in ("1.234,5", "abc", "-5"):
         with pytest.raises(HTTPException):
             _row({**base, "amount": bad}, 4)
+
+
+def test_item_fields_dedupes_serials_before_the_limit():
+    from app.spend.doc_bundles import item_fields
+    f = item_fields({"category": "invoice", "serials": ["ab-12 ", "AB12", " ", "CD34", "ab.12"]}, 2)
+    assert json.loads(f["serials"]) == ["ab-12", "CD34"]       # first spelling kept; 5 typed, 2 distinct = within the limit of 2
+    with pytest.raises(HTTPException):
+        item_fields({"category": "invoice", "serials": ["A1B2", "C3D4", "E5F6"]}, 2)

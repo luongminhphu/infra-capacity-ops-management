@@ -80,3 +80,10 @@ def test_child_env_is_minimal(monkeypatch):
     monkeypatch.setattr(sb.subprocess, "run", spy)
     sb.page_count(make_pdf(1))
     assert set(seen) == {"PATH", "LANG"}
+
+
+def test_extract_text_errors_say_file_not_pdf():
+    from app.shared.pdf_sandbox import PdfSandboxError, extract_text
+    with pytest.raises(PdfSandboxError) as e:
+        extract_text(b"not a pdf at all", "application/pdf")
+    assert "PDF" not in str(e.value)

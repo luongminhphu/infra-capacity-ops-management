@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..cmdb.models import Ci
 from ..models import AuditLog, User
-from ..shared.text import norm_text
+from ..shared.text import like_pattern, norm_text
 from .models import ENVS, SOURCES, OwnerSequence, System, SystemMember
 
 EMAIL = re.compile(r"^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$")
@@ -223,21 +223,21 @@ def listing(db: Session, q: str = "", owner: str = "", department: str = "", pro
             qry = qry.filter(func.lower(col) == val.strip().lower())
     if owner:
         o = _like(owner)
-        qry = qry.filter(or_(System.owner_email.like(o), System.deputy_email.like(o), func.lower(System.owner_name).like(o),
-                             func.lower(System.deputy_name).like(o), System.support_emails.like(o),
-                             func.lower(System.support_name).like(o)))
+        qry = qry.filter(or_(System.owner_email.like(o, escape="\\"), System.deputy_email.like(o, escape="\\"), func.lower(System.owner_name).like(o, escape="\\"),
+                             func.lower(System.deputy_name).like(o, escape="\\"), System.support_emails.like(o, escape="\\"),
+                             func.lower(System.support_name).like(o, escape="\\")))
     if criticality:
         qry = qry.filter(System.criticality == criticality)
     if env:
         qry = qry.filter(System.env == env)
     if q:
         t = _like(q)
-        qry = qry.filter(or_(func.lower(System.code).like(t), func.lower(System.name).like(t), func.lower(System.project).like(t)))
+        qry = qry.filter(or_(func.lower(System.code).like(t, escape="\\"), func.lower(System.name).like(t, escape="\\"), func.lower(System.project).like(t, escape="\\")))
     return qry.order_by(System.criticality, System.name, System.id)
 
 
 def _like(q: str) -> str:
-    return "%" + str(q).strip().lower().replace("\\", " ").replace("%", " ").replace("_", " ")[:80] + "%"
+    return like_pattern(str(q).strip().lower()[:80])
 
 
 def member_counts(db: Session, ids: Iterable[int]) -> Dict[int, int]:
@@ -369,8 +369,8 @@ def coverage(db: Session, q: str = "", vcenter: str = "", offset: int = 0, limit
     if terms:
         from sqlalchemy import select
         from ..cmdb.models import CiKey
-        unq = unq.filter(or_(*[or_(func.lower(Ci.name).like(_like(t).replace("*", "%")),
-                                   Ci.id.in_(select(CiKey.ci_id).where(CiKey.kind == "ip", CiKey.value_norm.like(_like(t).replace("*", "%")))))
+        unq = unq.filter(or_(*[or_(func.lower(Ci.name).like(_like(t).replace("*", "%"), escape="\\"),
+                                   Ci.id.in_(select(CiKey.ci_id).where(CiKey.kind == "ip", CiKey.value_norm.like(_like(t).replace("*", "%"), escape="\\"))))
                                for t in terms]))
     vms = [_vm_out(c) for c in unq.order_by(Ci.name, Ci.id).all()]
     if power in ("on", "off"):

@@ -78,3 +78,20 @@ def test_legacy_duplicates_newest_wins_and_index_waits_for_cleanup(admin, clean)
     ensure_schema()
     assert engine.dialect.name != "sqlite" or clean.execute(text(
         "SELECT 1 FROM sqlite_master WHERE name = 'uq_vm_os_override_uuid'")).first() is not None
+
+
+def test_seed_rule_sets_runs_once_per_database(app_):  # noqa: F811
+    from app.database import SessionLocal
+    from app.licensing import rules as r
+    from app.licensing.models import LicenseRuleSet
+    with SessionLocal() as s:
+        r._SEEDED.discard(str(s.get_bind().url))
+        s.query(LicenseRuleSet).delete()
+        s.commit()
+        n = r.seed_rule_sets(s)
+        assert n == len(r.SEED_RULE_SETS)
+        assert r.seed_rule_sets(s) == 0
+        s.query(LicenseRuleSet).delete()
+        s.commit()
+        assert r.seed_rule_sets(s) == 0          # flagged: reads no longer re-check
+        r._SEEDED.clear()
