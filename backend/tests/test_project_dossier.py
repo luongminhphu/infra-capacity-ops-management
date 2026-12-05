@@ -117,7 +117,7 @@ def test_checklist_sources_edge_cases(admin, editor):
     cpx = CapexProject(code="CPX-2026-0043", fiscal_year=2026, name="Capex", created_by="t")
     v = SpendVendor(name="NCC C", name_norm="ncc c")
     db.add_all([cpx, v])
-    db.flush()
+    db.commit()
     ren = editor.post(U, json={"kind": "renovation", "name": "CT", "year": 2026, "floor": "FL5", "capexCode": cpx.code}).json()["code"]
     it_open = _project(editor, name="Chưa ký", capexCode=None)["code"]
     rid = db.query(RenovationProject.id).filter_by(code=ren).scalar()
@@ -165,6 +165,7 @@ def test_portfolio_query_count_flat(admin, editor):
             event.remove(engine, "before_cursor_execute", listener)
         return len(n)
     _project(editor, name="P0")
+    count()                                                                                # warm caches (first call also loads settings)
     one = count()
     for i in range(1, 5):
         _project(editor, name=f"P{i}")
