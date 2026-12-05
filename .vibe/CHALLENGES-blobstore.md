@@ -33,3 +33,15 @@ ro dự án mới (GA chưa lâu) và cách chuyển sang kho S3 khác bằng đ
 - Q1 dọn tay xếp hàng cho leader → Deferred (giữ thread nền, ghi job_runs "running" lúc bắt đầu là đủ cho bản này).
 - Q2 object mồ côi khi B-02 xoá dòng report_archive → ghi vào brief B-02.
 - A2 rollout: tài liệu ghi "đổi retention sau khi rollout xong" → R-11.
+
+# Gate 2 (B-02 + B-03)
+- G2-F1 [Blocker] dòng báo cáo ghi dưới fs không bao giờ sang s3 → Accepted: chỉ ghi kép / chép object báo cáo khi kho ≠ fs (BS-08).
+- G2-F2 [Major] check: purged → missing, thumbs → orphan → Accepted (BS-08).
+- G2-F3 [Major] nhân đôi PDF lên PVC → Accepted, cùng cách sửa F1.
+- G2-F4 [Major] dòng lỗi chặn đầu hàng → Accepted: set id lỗi trong tiến trình, loại khỏi truy vấn.
+- G2-F5 [Major] bản fs còn lại sau purge / xoá; race migrate ↔ purge → Accepted: remove / drop_thumbs xoá cả fs khi dòng s3; UPDATE 0 dòng thì kiểm dòng rồi mới xoá object s3.
+- G2-F6 [Minor] save() rò session → Accepted.
+- G2-F7 [Minor] HEAD từng dòng, lỗi treo 24 giờ → Accepted: so tập hợp, stat lại ứng viên; lỗi thì thử lại sau 1 giờ, giữ số lần trước.
+- G2-F8 [Minor] race xoá ↔ migrate, pod cũ → Accepted chỉ ghi tài liệu (orphan chỉ báo).
+- G2-F9 [Minor] khoá dựng 3 nơi, job_runs nhiễu → Accepted: `blobstore.report_key`, tick trả None khi không làm gì.
+- Q1 tín hiệu pha 4: `remaining` (sau F1) đủ; Q2: xoá cả hai nơi (F5).
