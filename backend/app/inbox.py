@@ -227,6 +227,14 @@ def license_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
     return out
 
 
+def _due_text(d: int, upcoming: str = "Đến hạn sau") -> str:
+    return f"Quá hạn {-d} ngày" if d < 0 else f"{upcoming} {d} ngày"
+
+
+def _due_level(d: int, bad_days: int) -> str:
+    return "crit" if d < 0 else ("bad" if d <= bad_days else "warn")
+
+
 def spend_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
     from .spend import service, settings as spend_settings
     from .spend.models import Contract, ContractPayment, OpexItem, Proposal, Quotation, QuoteRequest
@@ -241,7 +249,7 @@ def spend_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
             continue
         d = st["daysLeft"]
         out.append(item("spend", level, _key("opx", o.code, level), f"{o.code} — {o.title}",
-                        f"{'Quá hạn ' + str(-d) + ' ngày' if d < 0 else 'Hết hạn sau ' + str(d) + ' ngày'} ({service.date_vn(o.end_date)}) · "
+                        f"{_due_text(d, 'Hết hạn sau')} ({service.date_vn(o.end_date)}) · "
                         f"{service.money_vn(o.amount_gross)}.", page="spend-opex", query=f"code={quote(o.code)}", due=o.end_date,
                         feature="spend", role="spend:viewer"))
     pays = (db.query(ContractPayment, Contract).join(Contract, Contract.id == ContractPayment.contract_id)
@@ -250,9 +258,9 @@ def spend_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
             .order_by(ContractPayment.due_date).limit(MAX_PER_SOURCE).all())
     for p, c in pays:
         d = (p.due_date - today).days
-        level = "crit" if d < 0 else ("bad" if d <= 7 else "warn")
+        level = _due_level(d, 7)
         out.append(item("spend", level, _key("pay", p.id, level), f"{c.code} — đợt {p.seq}: {p.title}",
-                        f"{'Quá hạn ' + str(-d) + ' ngày' if d < 0 else 'Đến hạn sau ' + str(d) + ' ngày'} ({service.date_vn(p.due_date)}) · "
+                        f"{_due_text(d)} ({service.date_vn(p.due_date)}) · "
                         f"{service.money_vn(p.amount)} · {'đã nộp hồ sơ' if p.status == 'submitted' else 'chờ hồ sơ'}.",
                         page="spend-contracts", due=p.due_date, feature="spend", role="spend:viewer"))
     comparing = db.query(QuoteRequest).filter(QuoteRequest.status == "comparing").limit(MAX_PER_SOURCE).all()
@@ -278,17 +286,12 @@ def spend_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
         out.append(item("spend", "task", _key("tt", p.code), f"{p.code} — tờ trình chờ duyệt", p.subject,
                         page="spend-proposals", feature="spend", role="spend:approver"))
     from .spend import renovation as rv
-    from .spend.models import ProjectMilestone, RenovationProject
-    for m, pr in (db.query(ProjectMilestone, RenovationProject).join(RenovationProject, RenovationProject.id == ProjectMilestone.project_id)
-                  .filter(ProjectMilestone.done_at.is_(None), ProjectMilestone.due_date.isnot(None),
-                          ProjectMilestone.due_date <= today + dt.timedelta(days=rv.MILESTONE_SOON_DAYS), RenovationProject.status != "closed")
-                  .order_by(ProjectMilestone.due_date).limit(MAX_PER_SOURCE)):
+    for m in rv.open_milestones(db, today + dt.timedelta(days=rv.MILESTONE_SOON_DAYS), limit=MAX_PER_SOURCE):
         d = (m.due_date - today).days
-        level = "crit" if d < 0 else ("bad" if d <= 3 else "warn")
-        out.append(item("spend", level, _key("ms", m.id, level), f"{pr.code} — mốc {m.name}",
-                        f"{'Quá hạn ' + str(-d) + ' ngày' if d < 0 else 'Đến hạn sau ' + str(d) + ' ngày'} ({service.date_vn(m.due_date)}) · "
-                        f"giai đoạn {rv.PHASE_LABELS[m.phase]} · {pr.name}.", page="spend-renovations", query=f"project={quote(pr.code)}",
-                        due=m.due_date, feature="spend", role="spend:viewer"))
+        level = _due_level(d, 3)
+        out.append(item("spend", level, _key("ms", m.id, level), f"{m.code} — mốc {m.name}",
+                        f"{_due_text(d)} ({service.date_vn(m.due_date)}) · giai đoạn {rv.PHASE_LABELS[m.phase]} · {m.project}.",
+                        page="spend-renovations", query=f"code={quote(m.code)}", due=m.due_date, feature="spend", role="spend:viewer"))
     from .spend.models import BudgetPlan
     for bp in db.query(BudgetPlan).filter(BudgetPlan.status == "submitted").limit(MAX_PER_SOURCE):
         out.append(item("spend", "task", _key("kh", bp.id, bp.row_version), f"Kế hoạch ngân sách FY {bp.fiscal_year} (v{bp.version}) chờ duyệt",

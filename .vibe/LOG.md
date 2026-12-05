@@ -39,3 +39,7 @@
 ## 2026-12-05 Blobstore B-02 / B-03
 - BS-06 / BS-07 xong; Gate 2 BLOCK (G2-F1 fs không sang s3) → BS-08 sửa 9 finding; /simplify → BS-09.
 - /simplify không làm (ghi vào PR): hook xoá object trong delete_chunked, staged_put cho ghi kép, quy ước blob_backend thống nhất ba bảng, layout FsStore, đọc kết quả check từ job_runs, bỏ đọc lại sau put (checksum), so khớp dạng luồng trong check.
+
+## 2026-12-05 Projects PR2 (P-02)
+- Gate 1 PASS WITH CONCERNS (F1–F6 Accepted), Gate 2 PASS WITH CONCERNS (F1–F5 Accepted, P-02b), /simplify → P-02c.
+- /simplify không làm: suy status từ phase / bỏ cột status; helper set_phase ghi hai cột; gộp truy vấn mốc Inbox + agenda; bỏ UPDATE nạp lùi thứ hai (cần khi rollout).

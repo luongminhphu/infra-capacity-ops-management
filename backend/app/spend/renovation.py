@@ -22,7 +22,7 @@ from ..timeutil import to_iso_utc
 from . import prices
 from .models import (
     PROJECT_PHASES, CapexItem, Contract, ContractPayment, DocBundle, DocItem, DocLink, ProjectMilestone, Quotation,
-    QuotationLine, QuoteRequest,
+    QuotationLine, QuoteRequest, RenovationProject,
 )
 
 WORKSTREAMS = ("cabling", "network", "vc")
@@ -50,15 +50,25 @@ def phase_needs_approver(*phases: Optional[str]) -> bool:
     return any(x in PHASE_GATED for x in phases)
 
 
+def phase_list() -> List[Dict[str, Any]]:
+    """Every phase in order (with the derived "closed") — the one source of names and gates for the page."""
+    return [{"key": k, "label": PHASE_LABELS[k], "gated": k in PHASE_GATED} for k in (*PROJECT_PHASES, "closed")]
+
+
+def milestone_needs_approver(old: str, new: str, done_touched: bool, was_done: bool) -> bool:
+    """Moving a milestone in or out of a gated phase, ticking it, or editing / deleting a finished one needs an approver."""
+    return (old != new and phase_needs_approver(old, new)) or (new in PHASE_GATED and (done_touched or was_done))
+
+
 def status_for_phase(phase: str) -> str:
     return "executing" if PROJECT_PHASES.index(phase) >= PROJECT_PHASES.index("execute") else "planning"
 
 
-def checklist(phase_docs: Dict[str, Sequence[str]], present: Any, phase: str) -> List[Dict[str, Any]]:
+def checklist(present: Any, phase: str) -> List[Dict[str, Any]]:
     """One row per expected document of every phase up to the current one (all of them once closed)."""
     upto = len(PROJECT_PHASES) if phase == "closed" else PROJECT_PHASES.index(phase) + 1
     return [{"phase": ph, "category": c, "label": DOC_LABELS.get(c, c), "done": c in present}
-            for ph in PROJECT_PHASES[:upto] for c in phase_docs.get(ph, ())]
+            for ph in PROJECT_PHASES[:upto] for c in PHASE_DOCS.get(ph, ())]
 
 
 def doc_categories(db: Session, project_ids: Sequence[int]) -> Dict[int, set]:
@@ -75,20 +85,40 @@ def doc_categories(db: Session, project_ids: Sequence[int]) -> Dict[int, set]:
     return out
 
 
-def milestone_out(m: ProjectMilestone, today: dt.date) -> Dict[str, Any]:
-    return {"id": m.id, "phase": m.phase, "name": m.name, "dueDate": m.due_date.isoformat() if m.due_date else None,
+def milestone_out(m: Any, today: dt.date) -> Dict[str, Any]:
+    return {"id": m.id, "phase": m.phase, "phaseLabel": PHASE_LABELS[m.phase], "name": m.name,
+            "dueDate": m.due_date.isoformat() if m.due_date else None,
             "doneAt": to_iso_utc(m.done_at) if m.done_at else None, "doneBy": m.done_by, "note": m.note,
             "overdue": m.done_at is None and m.due_date is not None and m.due_date < today}
 
 
-def next_milestones(db: Session, project_ids: Sequence[int]) -> Dict[int, ProjectMilestone]:
-    """Earliest undone milestone with a due date of each project (one query)."""
-    out: Dict[int, ProjectMilestone] = {}
-    if project_ids:
-        for m in (db.query(ProjectMilestone).filter(ProjectMilestone.project_id.in_(list(project_ids)), ProjectMilestone.done_at.is_(None),
-                                                    ProjectMilestone.due_date.isnot(None)).order_by(ProjectMilestone.due_date, ProjectMilestone.id)):
+_NEXT_COLS = (ProjectMilestone.project_id, ProjectMilestone.id, ProjectMilestone.phase, ProjectMilestone.name, ProjectMilestone.due_date,
+              ProjectMilestone.done_at, ProjectMilestone.done_by, ProjectMilestone.note)
+
+
+def next_milestones(db: Session, open_project_ids: Sequence[int]) -> Dict[int, Any]:
+    """Earliest undone milestone with a due date of each (not closed) project (one query)."""
+    out: Dict[int, Any] = {}
+    if open_project_ids:
+        for m in (db.query(*_NEXT_COLS).filter(ProjectMilestone.project_id.in_(list(open_project_ids)), ProjectMilestone.done_at.is_(None),
+                                               ProjectMilestone.due_date.isnot(None)).order_by(ProjectMilestone.due_date, ProjectMilestone.id)):
             out.setdefault(m.project_id, m)
     return out
+
+
+def open_milestones(db: Session, until: dt.date, since: Optional[dt.date] = None, limit: Optional[int] = None) -> List[Any]:
+    """Undone milestones of projects not closed, due from `since` (None = no lower bound) to `until`, by due date.
+    Rows: id, name, phase, due_date, code, project (name) — shared by the Inbox and the agenda."""
+    q = (db.query(ProjectMilestone.id, ProjectMilestone.name, ProjectMilestone.phase, ProjectMilestone.due_date, RenovationProject.code,
+                  RenovationProject.name.label("project"))
+         .join(RenovationProject, RenovationProject.id == ProjectMilestone.project_id)
+         .filter(ProjectMilestone.done_at.is_(None), ProjectMilestone.due_date.isnot(None), ProjectMilestone.due_date <= until,
+                 RenovationProject.status != "closed"))
+    if since is not None:
+        q = q.filter(ProjectMilestone.due_date >= since)
+    q = q.order_by(ProjectMilestone.due_date, ProjectMilestone.id)
+    return (q.limit(limit) if limit else q).all()
+
 
 # Standard cost groups, from the company workbook (Summarize). Aliases map vendor line descriptions.
 DEFAULT_GROUPS: Dict[str, List[Tuple[str, List[str]]]] = {

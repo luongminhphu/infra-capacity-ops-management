@@ -780,7 +780,7 @@ class RenovationProject(_Audited, Base):
 class ProjectMilestone(Base):
     """A dated milestone of a project, tied to one phase. Done = `done_at` set."""
     __tablename__ = "project_milestones"
-    __table_args__ = (CheckConstraint(_in("phase", PROJECT_PHASES), name="ck_pms_phase"),)
+    __table_args__ = (CheckConstraint(_in("phase", PROJECT_PHASES), name="ck_pms_phase"), Index("ix_pms_due", "due_date"))   # Inbox / agenda
 
     id = Column(Integer, primary_key=True)
     project_id = Column(Integer, ForeignKey("renovation_projects.id", ondelete="CASCADE"), nullable=False, index=True)

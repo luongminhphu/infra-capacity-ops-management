@@ -28,13 +28,14 @@ def _ms(c, code, **kw):
 
 # ---------------------------------------------------------------- pure logic
 def test_checklist_and_phase_helpers():
-    docs = rv.PHASE_DOCS
-    assert rv.checklist(docs, {"quotation", "co"}, "approve") == [
+    assert rv.checklist({"quotation", "co"}, "approve") == [
         {"phase": "quote", "category": "quotation", "label": "Báo giá", "done": True},
         {"phase": "approve", "category": "contract", "label": "Hợp đồng", "done": False}]
-    assert [c["category"] for c in rv.checklist(docs, set(), "init")] == []
-    assert [(c["category"], c["done"]) for c in rv.checklist(docs, {"co"}, "closed")][-3:] == [("handover", False), ("co", True), ("cq", False)]
+    assert [c["category"] for c in rv.checklist(set(), "init")] == []
+    assert [(c["category"], c["done"]) for c in rv.checklist({"co"}, "closed")][-3:] == [("handover", False), ("co", True), ("cq", False)]
     assert rv.status_for_phase("approve") == "planning" and rv.status_for_phase("execute") == "executing"
+    assert [p["key"] for p in rv.phase_list() if p["gated"]] == ["accept", "handover"] and rv.phase_list()[-1] == {"key": "closed", "label": "Đóng", "gated": False}
+    assert rv.milestone_needs_approver("accept", "accept", True, False) and not rv.milestone_needs_approver("accept", "accept", False, False)
     assert rv.phase_needs_approver("init", "accept") and rv.phase_needs_approver("handover", None) and not rv.phase_needs_approver("init", "execute")
 
 
@@ -122,6 +123,23 @@ def test_editor_gated_milestone_rules(app_, editor):
     assert editor.delete(f"{U}/{code}/milestones/{late}").status_code == 200
 
 
+def test_milestone_flags_follow_the_gate(app_, editor):
+    approver = _login(app_, "approver1")
+    code = _project(editor)["code"]
+    _ms(editor, code, phase="accept")
+    d = _ms(editor, code).json()
+    flags = {m["phase"]: (m["canTick"], m["canEdit"], m["phaseLabel"]) for m in d["milestones"]}
+    assert flags == {"accept": (False, True, "Nghiệm thu"), "quote": (True, True, "Chào giá")}
+    assert [p["key"] for p in d["phases"]][-1] == "closed"
+    d = approver.get(f"{U}/{code}").json()
+    assert all(m["canTick"] and m["canEdit"] for m in d["milestones"])
+    mid = next(m["id"] for m in d["milestones"] if m["phase"] == "accept")
+    d = approver.put(f"{U}/{code}/milestones/{mid}", json={"done": True}).json()
+    assert next(m for m in editor.get(f"{U}/{code}").json()["milestones"] if m["id"] == mid)["canEdit"] is False
+    d = approver.post(f"{U}/{code}/close").json()
+    assert not any(m["canTick"] or m["canEdit"] for m in d["milestones"])
+
+
 def test_closed_project_has_no_next_milestone_and_done_at_is_utc(app_, editor):
     approver = _login(app_, "approver1")
     code = _project(editor, manualEstimate=10)["code"]
@@ -190,7 +208,7 @@ def test_inbox_and_agenda(app_, admin, editor):
     _ms(editor, code, name="Cũ", dueDate=_iso(-120))
     items = {i["title"].split("mốc ", 1)[1]: i for i in _inbox(editor)}
     assert items["Quá hạn"]["level"] == "crit" and items["Sắp tới"]["level"] == "warn" and "Xa" not in items
-    assert items["Quá hạn"]["query"] == f"project={code}"
+    assert items["Quá hạn"]["query"] == f"code={code}"
     ag = [i for i in editor.get("/api/agenda?days=30").json()["items"] if i["kind"] == "milestone"]
     assert {i["title"].split("mốc ", 1)[1] for i in ag} == {"Quá hạn", "Sắp tới"}          # 120 days late is cut, 60 days ahead is out
     editor.put(f"{U}/{code}/milestones/{late}", json={"done": True})

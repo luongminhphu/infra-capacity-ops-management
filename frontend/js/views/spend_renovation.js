@@ -17,16 +17,9 @@ const rnMoney = (v) => (v === null || v === undefined) ? '<span class="muted-sub
 const rnAmtText = (v) => { const t = String(v ?? '').trim(); if (!/^[\d.\s]+$/.test(t)) return t; return Number(t.replace(/[.\s]/g, '')).toLocaleString('vi-VN'); };
 const rnPct = (v) => (v === null || v === undefined) ? '—' : `${v > 0 ? '+' : ''}${Number(v).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%`;
 
-/* Deep link from Inbox / agenda: #/…?project=DAIT-2026-0001 opens that project once (Back goes to the list). */
-const RN_LINK_RE = /[?&]project=([A-Za-z0-9-]{1,30})/;
-
+/* Deep links (Inbox / agenda `?code=`) are opened by spend.js::spOpenLink -> rnOpen; an unknown code falls back to the list. */
 async function renderRenovationsPage() {
   rnBind();
-  const link = RN_LINK_RE.exec(location.hash || '');
-  if (link) {      // consume once, so Back / later visits show the list
-    history.replaceState(null, '', location.hash.replace(/([?&])project=[A-Za-z0-9-]{1,30}&?/, '$1').replace(/[?&]$/, ''));
-    rnState.current = { code: link[1] };
-  }
   if (rnState.current) { await rnOpen(rnState.current.code); return; }
   try { rnState.list = await apiRequest('/spend/renovations'); rnState.error = null; }
   catch (err) { rnState.list = []; rnState.error = err.message; }
@@ -124,6 +117,13 @@ async function rnOpen(code) {
   rnRenderDetail();
 }
 
+/* Phase / milestone commands return the whole detail: show it as is, unless a custom comparison is on (then reload with it). */
+async function rnApply(d, detail) {
+  if (rnState.history || rnState.sameTags) return rnOpen(d.code);
+  rnState.current = detail;
+  rnRenderDetail();
+}
+
 function rnEditable() {
   const d = rnState.current;
   return spCan('editor') && d && (d.status !== 'closed' || spCan('approver'));
@@ -207,32 +207,29 @@ function rnRenderItDetail() {
   refreshIcons(); dbHydrate($('#spendMount'));
 }
 
-/* Tiến độ: phase strip, milestones, document checklist (all from the backend). Closing / reopening stay the header buttons. */
-const RN_PHASES = ['init', 'survey', 'quote', 'approve', 'execute', 'accept', 'handover', 'closed'];
-const RN_PHASE_NAME = { init: 'Khởi tạo', survey: 'Khảo sát', quote: 'Chào giá', approve: 'Phê duyệt', execute: 'Triển khai', accept: 'Nghiệm thu', handover: 'Bàn giao', closed: 'Đóng' };
-const RN_GATED = ['accept', 'handover'];
-
+/* Tiến độ: phase strip, milestones, document checklist — names, gates and per-milestone rights come from the backend
+   (`phases`, `canTick`, `canEdit`). Closing / reopening stay the header buttons. */
 function rnProgressBlock(d) {
   if (d.isHistorical) return '';
-  const open = d.status !== 'closed', ed = spCan('editor') && open;
-  const gateOk = (...ph) => spCan('approver') || !ph.some(x => RN_GATED.includes(x));
-  const strip = RN_PHASES.map(ph => {
-    const cur = ph === d.phase, can = ed && ph !== 'closed' && !cur && gateOk(d.phase, ph);
-    const inner = cur ? `<span aria-hidden="true">●</span> ${esc(RN_PHASE_NAME[ph])}<span class="sr-inline"> (hiện tại)</span>` : esc(RN_PHASE_NAME[ph]);
+  const ed = spCan('editor') && d.status !== 'closed';
+  const gated = new Set(d.phases.filter(x => x.gated).map(x => x.key));
+  const gateOk = (...ph) => spCan('approver') || !ph.some(x => gated.has(x));
+  const strip = d.phases.map(({ key, label }) => {
+    const cur = key === d.phase, can = ed && key !== 'closed' && !cur && gateOk(d.phase, key);
+    const inner = cur ? `<span aria-hidden="true">●</span> ${esc(label)}<span class="sr-inline"> (hiện tại)</span>` : esc(label);
     return `<li class="rn-phase${cur ? ' is-current' : ''}"${cur ? ' aria-current="step"' : ''}>${can
-      ? `<button class="btn btn-ghost btn-sm" type="button" data-rn-act="phase" data-rn-arg="${ph}">${inner}</button>` : inner}</li>`;
+      ? `<button class="btn btn-ghost btn-sm" type="button" data-rn-act="phase" data-rn-arg="${key}">${inner}</button>` : inner}</li>`;
   }).join('');
   const rows = d.milestones.map(m => {
-    const gated = RN_GATED.includes(m.phase), appr = spCan('approver');
-    const canTick = ed && (!gated || appr), canEdit = ed && (!gated || !m.doneAt || appr);   // same rule as the backend gate
     const st = m.doneAt ? spPill('ok', 'Xong') : m.overdue ? spPill('crit', 'Quá hạn') : spPill('na', 'Chưa xong');
-    return `<tr><td class="wrap">${esc(m.name)}${m.note ? `<span class="muted-sub">${esc(m.note)}</span>` : ''}</td><td>${uiTag(RN_PHASE_NAME[m.phase] || m.phase)}</td>
+    return `<tr><td class="wrap">${esc(m.name)}${m.note ? `<span class="muted-sub">${esc(m.note)}</span>` : ''}</td><td>${uiTag(m.phaseLabel)}</td>
       <td>${uiDateTime(m.dueDate, 'date')}</td><td>${st}${m.doneAt ? `<span class="muted-sub">${uiDateTime(m.doneAt, 'date')} · ${esc(m.doneBy || '')}</span>` : ''}</td>
-      <td>${canTick ? `<button class="btn btn-ghost btn-sm" type="button" data-rn-act="ms-done" data-rn-arg="${esc(m.id)}">${m.doneAt ? 'Bỏ xong' : 'Xong'}</button>` : ''}${canEdit ? `
+      <td>${m.canTick ? `<button class="btn btn-ghost btn-sm" type="button" data-rn-act="ms-done" data-rn-arg="${esc(m.id)}">${m.doneAt ? 'Bỏ xong' : 'Xong'}</button>` : ''}${m.canEdit ? `
         <button class="btn btn-ghost btn-sm" type="button" data-rn-act="ms-edit" data-rn-arg="${esc(m.id)}">Sửa</button>
         <button class="btn btn-ghost btn-sm" type="button" data-rn-act="ms-del" data-rn-arg="${esc(m.id)}">Xoá</button>` : ''}</td></tr>`;
   }).join('');
-  const checks = d.checklist.map(c => `<li>${c.done ? spPill('ok', 'Có') : spPill('na', 'Chưa có')} ${esc(c.label)} <span class="muted-sub sr-inline">${esc(RN_PHASE_NAME[c.phase])}</span></li>`).join('');
+  const phaseName = Object.fromEntries(d.phases.map(x => [x.key, x.label]));
+  const checks = d.checklist.map(c => `<li>${c.done ? spPill('ok', 'Có') : spPill('na', 'Chưa có')} ${esc(c.label)} <span class="muted-sub sr-inline">${esc(phaseName[c.phase])}</span></li>`).join('');
   return `<div class="sp-h">Tiến độ</div>
     <ol class="rn-phases" aria-label="Giai đoạn dự án">${strip}</ol>
     ${spTableOrEmpty('<tr><th>Mốc</th><th>Giai đoạn</th><th>Hạn</th><th>Trạng thái</th><th></th></tr>', rows, 'Chưa có mốc nào.')}
@@ -242,7 +239,7 @@ function rnProgressBlock(d) {
 
 function rnOpenMilestone(d, m) {
   const v = m || { phase: d.phase === 'closed' ? 'init' : d.phase };
-  const opts = RN_PHASES.filter(x => x !== 'closed').map(x => spOpt(x, RN_PHASE_NAME[x], v.phase)).join('');
+  const opts = d.phases.filter(x => x.key !== 'closed').map(x => spOpt(x.key, x.label, v.phase)).join('');
   uiPanelDialog(m ? 'Sửa mốc' : 'Thêm mốc', `<form id="msForm" class="sp-form" novalidate><div class="src-grid">
       <label class="field sp-span2"><span>Tên mốc *</span><input id="msName" maxlength="255" value="${esc(v.name || '')}"></label>
       <label class="field"><span>Giai đoạn</span><select id="msPhase">${opts}</select></label>
@@ -253,8 +250,8 @@ function rnOpenMilestone(d, m) {
   spOnce('#msSave', async () => {
     const body = { name: $('#msName').value.trim(), phase: $('#msPhase').value, dueDate: $('#msDue').value, note: $('#msNote').value.trim() || null };
     try {
-      await apiRequest(rnUrl(d.code, 'milestones', ...(m ? [m.id] : [])), { method: m ? 'PUT' : 'POST', body: JSON.stringify(body) });
-      $('#spDialog').close(); await rnOpen(d.code);
+      const detail = await apiRequest(rnUrl(d.code, 'milestones', ...(m ? [m.id] : [])), { method: m ? 'PUT' : 'POST', body: JSON.stringify(body) });
+      $('#spDialog').close(); await rnApply(d, detail);
     } catch (err) { spMsg(err.message); }
   });
 }
@@ -321,9 +318,9 @@ function rnMsg(text, ok) {
 
 async function rnAction(act, btn) {
   const d = rnState.current;
-  const run = async (fn, ok) => {
+  const run = async (fn, ok, direct) => {      // direct: fn returns the new detail (phase / milestone commands)
     btn.disabled = true;
-    try { await fn(); await rnOpen(d.code); if (ok) rnMsg(ok, true); } catch (err) { rnMsg(err.message); } finally { btn.disabled = false; }
+    try { const r = await fn(); await (direct ? rnApply(d, r) : rnOpen(d.code)); if (ok) rnMsg(ok, true); } catch (err) { rnMsg(err.message); } finally { btn.disabled = false; }
   };
   if (act === 'back') { rnState.current = null; rnState.history = null; return renderRenovationsPage(); }
   if (act === 'new') return rnOpenForm();
@@ -331,13 +328,13 @@ async function rnAction(act, btn) {
   if (act === 'edit') return d.kind === 'it' ? rnOpenItForm(d) : rnOpenForm(d);
   if (act === 'import') return rnOpenImport();
   const arg = btn.dataset.rnArg, ms = d.milestones && d.milestones.find(x => String(x.id) === arg);
-  if (act === 'phase') return run(() => apiRequest(rnUrl(d.code, 'phase'), { method: 'PUT', body: JSON.stringify({ phase: arg }) }), 'Đã đổi giai đoạn.');
+  if (act === 'phase') return run(() => apiRequest(rnUrl(d.code, 'phase'), { method: 'PUT', body: JSON.stringify({ phase: arg }) }), 'Đã đổi giai đoạn.', true);
   if (act === 'ms-add') return rnOpenMilestone(d);
   if (act === 'ms-edit') return ms && rnOpenMilestone(d, ms);
-  if (act === 'ms-done' && ms) return run(() => apiRequest(rnUrl(d.code, 'milestones', ms.id), { method: 'PUT', body: JSON.stringify({ done: !ms.doneAt }) }));
+  if (act === 'ms-done' && ms) return run(() => apiRequest(rnUrl(d.code, 'milestones', ms.id), { method: 'PUT', body: JSON.stringify({ done: !ms.doneAt }) }), '', true);
   if (act === 'ms-del' && ms) {
     if (!await uiConfirm(`Xoá mốc “${ms.name}”?`)) return;
-    return run(() => apiRequest(rnUrl(d.code, 'milestones', ms.id), { method: 'DELETE' }));
+    return run(() => apiRequest(rnUrl(d.code, 'milestones', ms.id), { method: 'DELETE' }), '', true);
   }
   if (act === 'groups') return rnOpenGroups();
   if (act === 'xlsx') return qtDownload(rnUrl(d.code, 'export.xlsx'), `${d.kind === 'it' ? d.code : 'cai-tao-' + d.floor}.xlsx`, btn);

@@ -3,6 +3,7 @@ import datetime as dt
 import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from sqlalchemy.exc import IntegrityError
@@ -352,13 +353,9 @@ def agenda(days: int = Query(default=120, ge=7, le=400), user: User = Depends(ge
             add(q.valid_until, "quote", f"{r.code} — báo giá {vendors.get(q.vendor_id, '—')} hết hiệu lực", r.title,
                 "spend-quotes", tone_of(q.valid_until, 14, 7))
         from ..spend import renovation as rv
-        from ..spend.models import ProjectMilestone, RenovationProject
-        for m, pr in (db.query(ProjectMilestone, RenovationProject).join(RenovationProject, RenovationProject.id == ProjectMilestone.project_id)
-                      .filter(ProjectMilestone.done_at.is_(None), ProjectMilestone.due_date.isnot(None), ProjectMilestone.due_date <= end,
-                              ProjectMilestone.due_date >= today - dt.timedelta(days=rv.MILESTONE_STALE_DAYS),
-                              RenovationProject.status != "closed").order_by(ProjectMilestone.due_date).limit(400)):
-            add(m.due_date, "milestone", f"{pr.code} — mốc {m.name}", f"Giai đoạn {rv.PHASE_LABELS[m.phase]} · {pr.name}",
-                "spend-renovations", tone_of(m.due_date, rv.MILESTONE_SOON_DAYS, 3), f"project={pr.code}")
+        for m in rv.open_milestones(db, end, since=today - dt.timedelta(days=rv.MILESTONE_STALE_DAYS), limit=400):
+            add(m.due_date, "milestone", f"{m.code} — mốc {m.name}", f"Giai đoạn {rv.PHASE_LABELS[m.phase]} · {m.project}",
+                "spend-renovations", tone_of(m.due_date, rv.MILESTONE_SOON_DAYS, 3), f"code={quote(m.code)}")
     if is_admin(user):
         from ..models import DataSource
         for r in (db.query(DataSource).filter(DataSource.enabled.is_(True), DataSource.credential_expires.isnot(None),
