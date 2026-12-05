@@ -105,3 +105,4 @@ Hiện có: Hồ sơ dự án PDF / Excel theo từng dự án (`report_renovati
   API `GET /api/spend/renovations/portfolio.pdf|xlsx` (Chi phí viewer); `exports.py` 2 dòng group `renovation`, center `"rn-portfolio-pdf"` / `"rn-portfolio-xlsx"`, archive PDF True;
   thẻ "Danh mục dự án" trong nhóm Tài chính của `#viewReports` + `RPT_ACTIONS`; nút PDF / Excel trên trang danh sách Quản lý dự án; docs mục Trung tâm báo cáo + Quản lý dự án.
 - Task: P-07a (portfolio service + 2 file + API + Trung tâm báo cáo + nút trang + test) · P-07b (thêm tiến độ / tài liệu vào hồ sơ dự án PDF / Excel + test).
+- Sau Gate 1 (P-07): danh mục chỉ Excel (`portfolio.xlsx`, archive False, center "rn-portfolio-xlsx"); xem CHALLENGES Gate 1 P-07 F1–F8. Thứ tự: P-07b (hồ sơ) → P-07a (danh mục).
