@@ -176,3 +176,89 @@ def test_tick_skips_and_retries_after_error(db, stores, monkeypatch):  # noqa: F
     res = blob_jobs.tick()                                           # error older than 1 h → checked again
     assert res is not None and res["missing"] == 0 and blob_jobs.last_check(db).get("error") is None
     assert blob_jobs.tick() is None                                  # fresh check, nothing copied → skipped
+
+
+@pytest.fixture()
+def flag(monkeypatch):
+    monkeypatch.setattr(get_settings(), "blob_db_release", True)
+
+
+def _released(db, n=2):
+    _archives(db, n)
+    blob_jobs.migrate(db)
+
+
+def test_release_off_and_fs_do_nothing(db, stores, monkeypatch):  # noqa: F811
+    _released(db)
+    assert blob_jobs.release(db) == (0, 0) and db.query(ReportArchive).filter(ReportArchive.content.is_(None)).count() == 0
+    monkeypatch.setattr(get_settings(), "blob_db_release", True)
+    monkeypatch.setattr(blobstore, "configured_backend", lambda: "fs")
+    assert blob_jobs.release(db) == (0, 0) and db.query(ReportArchive).filter(ReportArchive.content.is_(None)).count() == 0
+
+
+def test_release_verified_then_idempotent(db, stores, flag):  # noqa: F811
+    _released(db)                                              # 2 archives + 1 monthly copied
+    assert blob_jobs.pending(db) == {"toCopy": 0, "inDb": 3}
+    assert blob_jobs.release(db) == (3, 0)
+    assert blob_jobs.pending(db) == {"toCopy": 0, "inDb": 0}
+    row = db.query(ReportArchive).order_by(ReportArchive.id).first()
+    assert row.content is None
+    from app import report_archive as ra
+    assert ra.content_of(row) == PDF + b"0"                    # still readable from the object
+    assert blob_jobs.release(db) == (0, 0)
+
+
+def test_release_keeps_bytes_on_sha_mismatch_or_missing(db, stores, flag):  # noqa: F811
+    _released(db)
+    a, b = db.query(ReportArchive).order_by(ReportArchive.id).all()
+    stores["s3"].put(RB, a.storage_key, b"%PDF tampered")
+    stores["s3"].delete(RB, b.storage_key)
+    assert blob_jobs.release(db) == (1, 2)                      # only the monthly row is released
+    assert db.query(ReportArchive).filter(ReportArchive.content.isnot(None)).count() == 2
+    assert db.query(MonthlyReportRun).one().pdf is None
+    assert blob_jobs.pending(db)["inDb"] == 2
+
+
+def test_release_stops_on_store_outage_without_marking_rows(db, stores, flag, monkeypatch):  # noqa: F811
+    _released(db)
+    blob_jobs._BAD.clear()
+    real = blobstore.read_verified
+
+    def down(*a, **k):
+        raise BlobError("down")
+    monkeypatch.setattr(blobstore, "read_verified", down)
+    assert blob_jobs.release(db) == (0, 1)                      # stops at the first row, nothing blacklisted
+    assert not any(blob_jobs._BAD.values())
+    monkeypatch.setattr(blobstore, "read_verified", real)
+    assert blob_jobs.release(db) == (3, 0)
+
+
+def test_release_respects_row_cap(db, stores, flag):  # noqa: F811
+    _released(db)
+    assert blob_jobs.release(db, max_rows=2) == (2, 0)
+    assert blob_jobs.release(db, max_rows=2) == (1, 0)
+
+
+def test_released_row_with_missing_object_is_an_error(db, stores, flag):  # noqa: F811
+    from app import report_archive as ra
+    _released(db, 1)
+    blob_jobs.release(db)
+    row = db.query(ReportArchive).one()
+    stores["s3"].delete(RB, row.storage_key)
+    with pytest.raises(BlobError):
+        ra.content_of(row)
+    assert db.query(ReportArchive).one().content is None
+
+
+def test_tick_reports_release_and_pending(db, stores, flag, monkeypatch):  # noqa: F811
+    from app import database
+    monkeypatch.setattr(database, "SessionLocal", lambda: db)
+    monkeypatch.setattr(db, "close", lambda: None)
+    _archives(db, 1)
+    res = blob_jobs.tick()
+    assert res["copied"] == 2 and res["released"] == 2 and res["toCopy"] == 0 and res["inDb"] == 0
+    assert blob_jobs.last_check(db)["inDb"] == 0
+    assert [i["level"] for i in inbox.blob_items(db)] == []
+    db.merge(AppSetting(key=blob_jobs.CHECK_KEY, value=json.dumps({"at": "2026-12-05T00:00:00", "missing": 1, "orphans": 0})))
+    db.commit()
+    assert [i["level"] for i in inbox.blob_items(db)] == ["crit"]

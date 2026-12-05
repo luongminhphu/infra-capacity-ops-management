@@ -162,6 +162,10 @@ def ensure_schema() -> None:
             conn.execute(text("UPDATE license_entitlements SET unit_price_minor = "
                               "CASE WHEN upper(currency) IN ('VND', 'JPY', 'KRW') THEN ROUND(unit_price) ELSE ROUND(unit_price * 100) END "
                               "WHERE unit_price IS NOT NULL AND unit_price_minor IS NULL"))
+        for t, c in (("report_archive", "content"), ("monthly_report_run", "pdf")):     # bytes may be released to the object store
+            col = _cols(t).get(c)
+            if pg and col and not col.get("nullable", True):
+                conn.execute(text(f"ALTER TABLE {t} ALTER COLUMN {c} DROP NOT NULL"))
         if "cost_usd" in air and "cost_usd_micros" in air:
             conn.execute(text("UPDATE ai_runs SET cost_usd_micros = ROUND(cost_usd * 1000000) "
                               "WHERE cost_usd IS NOT NULL AND cost_usd_micros IS NULL"))

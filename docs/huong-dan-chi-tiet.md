@@ -3029,6 +3029,26 @@ khoá vào database; bản trên PVC và cột cũ giữ nguyên. Tiến độ x
 nguồn **Kho file** (chỉ admin): thiếu object và lỗi kho là CẢNH BÁO, object mồ côi là THEO DÕI — **chỉ báo cáo, không tự xoá**. Kiểm tra lỗi kho thì thử lại sau 1 giờ (giữ số lần trước). Ghi kép và chép dữ liệu cũ của Kho báo cáo / báo cáo tháng / file Chi phí chỉ chạy khi `BLOB_BACKEND=s3`
 (kho `fs` giữ PDF trong database như trước, không nhân đôi lên PVC). Sau rollout có thể có vài object mồ côi (pod cũ xoá dòng hoặc xoá trùng lúc chép): chỉ báo, không ảnh hưởng dữ liệu.
 
+### Pha 4 — bỏ byte trong DB và gỡ PVC
+
+Cờ `BLOB_DB_RELEASE` (mặc định `false`, chỉ có tác dụng khi `BLOB_BACKEND=s3`): bật thì job `blob` làm rỗng cột `report_archive.content` và
+`monthly_report_run.pdf` sau khi đã đọc lại object và thấy sha256 khớp (mỗi lượt có giới hạn số dòng / MB). `blob.check` và Inbox nguồn Kho file thêm
+`toCopy` (còn phải chép) và `inDb` (dòng còn byte trong DB). Chỉ bật khi **mọi pod đã chạy bản có cờ này**. Làm tuần tự:
+
+1. Chờ `toCopy` = 0 và `missing` = 0 ở Inbox / `blob.check`.
+2. Diễn tập khôi phục PVC RustFS (snapshot / backup Longhorn) ra cụm thử, tải vài file và đối chiếu sha256.
+3. Snapshot PVC RustFS phải dày ít nhất bằng lịch backup database.
+4. Lấy một bản `pg_dump` cuối còn đủ byte, giữ theo chính sách lưu trữ.
+5. Đặt `BLOB_DB_RELEASE: "true"` trong `01-configmap.yaml`, apply, rollout. Theo dõi `inDb` giảm về 0; `failed` > 0 là object lệch / thiếu, dòng đó được giữ nguyên byte.
+6. Lấy lại dung lượng PostgreSQL: `VACUUM FULL report_archive, monthly_report_run` (khoá bảng, làm trong cửa sổ bảo trì) hoặc `pg_repack`.
+7. File Chi phí: dòng lỗi còn trên PVC (fs) phải xử lý xong, Inbox sạch, trước khi gỡ PVC; giữ lại snapshot cuối của PVC `ico-files-rwx`.
+8. Chuyển sang overlay: `kubectl apply -k k8s/overlays/s3-only` (base đã bật `08-rustfs.yaml` từ bước 2 ở trên; overlay đặt `BLOB_BACKEND: "s3"`, bỏ volume / mount `/data/files` khỏi `ico-app` và `ico-worker`).
+   Overlay không xoá PVC khỏi cụm: sau khi rollout xong và Inbox vẫn sạch mới xoá thủ công `kubectl delete pvc ico-files-rwx`. Với `s3`, app không ghi vào
+   `/data/files` (không có thư mục tạm ở đó); thiếu thư mục chỉ có nghĩa là bản fs cũ không còn.
+9. Về sau muốn đổi endpoint / kho S3: chép cả hai bucket sang kho mới và chờ `missing` = 0 rồi mới đổi `S3_ENDPOINT` (xem “Đổi sang kho S3 khác”). Sau khi đã làm rỗng: không đổi `S3_BUCKET_REPORTS`, không quay về `BLOB_BACKEND=fs`, không rollback
+   về image trước pha 4 — báo cáo đã làm rỗng chỉ còn trong kho S3, đọc bằng đúng bucket / endpoint đang cấu hình.
+10. Cột nhị phân trong DB (nullable, đã rỗng) được xoá ở bản phát hành sau — dự án không xoá cột cùng bản với thay đổi ngừng dùng (quy tắc 4).
+
 **Mạng và TLS.** Service `ico-rustfs` là ClusterIP, không có NodePort / Ingress, console (9001) tắt. NetworkPolicy chỉ cho pod `ico-app`,
 `ico-worker` và Job init vào cổng 9000; chỉ có tác dụng khi CNI thực thi NetworkPolicy (Canal / Calico). Mặc định dùng HTTP trong cụm. Muốn TLS:
 đặt `RUSTFS_TLS_PATH` + gắn chứng chỉ (README RustFS), cấp chứng chỉ bằng cert-manager nếu cụm có, đổi `S3_ENDPOINT` sang `https://…` và

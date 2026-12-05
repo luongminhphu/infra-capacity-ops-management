@@ -39,7 +39,8 @@ def download(archive_id: int, user: User = Depends(get_current_user), db: Sessio
     from urllib.parse import quote
     r = _row(db, user, archive_id)
     ascii_name = "".join(ch if ch.isascii() and (ch.isalnum() or ch in "._-") else "_" for ch in r.filename)
-    return Response(ra.content_of(r), media_type="application/pdf", headers={
+    data = ra.content_of(r)
+    return Response(data, media_type="application/pdf", headers={
         "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(r.filename)}",
         "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
 

@@ -23,7 +23,7 @@ spec:
       labels:
         app: ico-worker
     spec:
-      # PVC ico-files-rwx (ReadWriteMany) dùng chung với pod web: worker chạy ở node nào cũng được.
+      # PVC ico-files-rwx (chỉ cần khi BLOB_BACKEND=fs; với s3 dùng overlays/s3-only) dùng chung với pod web: worker chạy ở node nào cũng được.
       # Đủ để nhả khoá leader và ghi nốt kết quả một bước đang chạy; đồng bộ đang dở được ghi nguyên tử (hoặc không ghi).
       terminationGracePeriodSeconds: 60
       imagePullSecrets:

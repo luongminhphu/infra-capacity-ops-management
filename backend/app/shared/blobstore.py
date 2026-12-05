@@ -229,13 +229,19 @@ def read_verified(backend: str, bucket: str, key: str, sha256: str) -> bytes:
 
 
 def read_or(backend: str, bucket: str, key: Optional[str], sha256: str, fallback: Callable[[], bytes], what: str) -> bytes:
-    """The verified object when the row has a key and it is intact, else `fallback()` (the DB column, read only when needed)."""
+    """The verified object when the row has a key and it is intact, else `fallback()` (the DB column, read only when needed).
+    A released column (NULL / empty) is no copy: the object's own error is raised again (BlobNotFound when the row has no key)."""
+    err: BlobError = BlobNotFound()
     if key:
         try:
             return read_verified(backend, bucket, key, sha256)
         except BlobError as exc:
+            err = exc
             logger.warning("%s object unusable, using the database copy: %s", what, safe_error(exc))
-    return fallback()
+    data = fallback()
+    if not data:
+        raise err
+    return data
 
 
 REPORT_PREFIXES = ("archive/", "monthly/")

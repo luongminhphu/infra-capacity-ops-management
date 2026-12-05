@@ -42,6 +42,7 @@ from .routers import reviews as reviews_router
 from .routers import owners as owners_router
 from .spend import reminders as spend_reminders, service as spend_service
 from .security import ensure_bootstrap_admin
+from .shared.blobstore import BlobError, BlobNotFound, safe_error
 from .shared.stored_text import InvalidStoredValue
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s [%(request_id)s]: %(message)s")
@@ -135,6 +136,12 @@ async def _db_busy(request: Request, exc: SATimeoutError):
     logger.warning("DB pool exhausted on %s %s", request.method, request.url.path)
     return JSONResponse(status_code=503, headers={"Retry-After": "2"},
                         content={"detail": "Hệ thống đang bận, thử lại sau vài giây."})
+
+
+@app.exception_handler(BlobError)
+async def _blob_error(request: Request, exc: BlobError):
+    """A file the route needs cannot be read from the store: 404 when the object is gone, else 503 (store down / altered)."""
+    return JSONResponse(status_code=404 if isinstance(exc, BlobNotFound) else 503, content={"detail": safe_error(exc)})
 
 settings = get_settings()
 

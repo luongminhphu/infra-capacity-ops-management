@@ -1,0 +1,39 @@
+# Gỡ PVC ico-files-rwx và volume / volumeMount /data/files khỏi ico-app và ico-worker.
+# Backend s3 không ghi vào /data/files; bản fs cũ (nếu còn) chỉ được đọc, thư mục vắng = "không có object".
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ico-files-rwx
+$patch: delete
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ico-app
+spec:
+  template:
+    spec:
+      containers:
+        - name: app
+          volumeMounts:
+            - mountPath: /data/files
+              $patch: delete
+      volumes:
+        - name: ico-files
+          $patch: delete
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ico-worker
+spec:
+  template:
+    spec:
+      containers:
+        - name: worker
+          volumeMounts:
+            - mountPath: /data/files
+              $patch: delete
+      volumes:
+        - name: ico-files
+          $patch: delete

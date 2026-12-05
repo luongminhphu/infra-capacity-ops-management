@@ -12,7 +12,6 @@ from .. import ai_platform, secrets_box
 from ..database import get_db
 from ..features import require_feature
 from ..models import User
-from ..shared.blobstore import BlobError, BlobNotFound, safe_error
 from ..spend import ai, capex, codes, contracts, files, fiscal, proposal_doc, service, settings as spend_settings
 from ..spend.models import (
     QuoteRequest,
@@ -493,10 +492,7 @@ def generate(code: str, request: Request, data: Dict[str, Any] = Body(default={}
         raise HTTPException(409, "Chỉ soạn lại được tờ trình nháp.")
     t = db.get(ProposalTemplate, p.template_id)
     tf = db.get(SpendFile, t.file_id)
-    try:
-        template_bytes = files.read_bytes(tf)
-    except BlobError as exc:
-        raise HTTPException(404 if isinstance(exc, BlobNotFound) else 503, safe_error(exc)) from exc
+    template_bytes = files.read_bytes(tf)
     outline = json.loads(t.outline_json)
     payload = _payload(db, p)
     cfg_ai = db.get(SpendAiConfig, 1)

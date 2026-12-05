@@ -23,7 +23,7 @@ spec:
       labels:
         app: ico-app
     spec:
-      # PVC ico-files-rwx là ReadWriteMany: pod ở node nào cũng gắn được. Ưu tiên (không bắt buộc) mỗi pod web một node
+      # PVC ico-files-rwx (chỉ cần khi BLOB_BACKEND=fs; với s3 dùng overlays/s3-only) là ReadWriteMany: pod ở node nào cũng gắn được. Ưu tiên (không bắt buộc) mỗi pod web một node
       # để hỏng một node vẫn còn pod phục vụ; HPA vượt số node thì pod được xếp chung, không bị Pending.
       affinity:
         podAntiAffinity:
