@@ -16,6 +16,7 @@ from openpyxl.utils import get_column_letter
 
 from .excel_quotes import BOX, HEAD_FILL, _head, _txt
 from .excel_style import MONEY, NAVY, _fill, _font, _print_setup, _sheet_title, _widths, _write_rows, to_bytes
+from .report_renovation import serials_text
 from .spend import renovation as rv
 from .timeutil import VN_TZ
 
@@ -27,6 +28,27 @@ KPI_TEXT = {"cabling": "Chi phí trung bình của 01 node mạng", "network": "
 
 def _count(ws: str, p: Dict[str, Any]) -> Optional[int]:
     return p.get("nodes") if ws in ("cabling", "network") else p.get("vcRooms")
+
+
+def _progress_sheets(wb: Workbook, d: Dict[str, Any]) -> None:
+    """Sheets "Tiến độ" (milestones + checklist) and "Tài liệu"; none for a historical project."""
+    if d["isHistorical"]:
+        return
+    ws = wb.create_sheet("Tiến độ")
+    _widths(ws, {"A": 34, "B": 18, "C": 14, "D": 30, "E": 14})
+    r = _sheet_title(ws, f"Tiến độ — {d['code']}", f"Giai đoạn hiện tại: {d['phaseLabel']}", 5)
+    r = _write_rows(ws, r, ["Mốc", "Giai đoạn", "Hạn", "Xong (ngày · người)", "Trạng thái"],
+                    [[m["name"], m["phaseLabel"], m["dueDate"], f"{m['doneAt'][:10]} · {m['doneBy'] or '—'}" if m["doneAt"] else None,
+                      "Xong" if m["doneAt"] else "Quá hạn" if m["overdue"] else "Chưa xong"] for m in d["milestones"]]) + 2
+    _write_rows(ws, r, ["Tài liệu cần có", "Giai đoạn", "Tình trạng"],
+                [[c["label"], rv.PHASE_LABELS[c["phase"]], "Có" if c["done"] else "Thiếu"] for c in d["checklist"]])
+    dc = wb.create_sheet("Tài liệu")
+    _widths(dc, {"A": 24, "B": 36, "C": 14, "D": 24, "E": 16, "F": 50, "G": 16})
+    r = _sheet_title(dc, f"Tài liệu — {d['code']}", f"{len(d['documents'])} tài liệu", 7)
+    _write_rows(dc, r, ["Loại", "Tiêu đề / số", "Ngày", "NCC", "Số tiền (VND)", "Serial", "Nguồn"],
+                [[x["categoryLabel"], " · ".join(v for v in (x["title"], x["docNumber"]) if v), x["issuedOn"], x["vendor"], x["amount"],
+                  serials_text(x["serials"]), f"Hồ sơ {x['bundleCode']}" if x["bundleCode"] else "Tải lên"] for x in d["documents"]],
+                {5: MONEY}, wrap_cols=(6,))
 
 
 def _build_it_xlsx(d: Dict[str, Any]) -> bytes:
@@ -46,6 +68,7 @@ def _build_it_xlsx(d: Dict[str, Any]) -> bytes:
     _widths(cmp_, {"A": 30, "B": 22, "C": 22, "D": 14, "E": 14})
     _write_rows(cmp_, s, ["Chỉ số", "Đơn giá dự án này", "Trung vị dự án khác", "Chênh lệch %", "Số dự án"],
                 [[x["name"], x["unit"], x["median"], x["deviationPct"], len(x["peers"])] for x in c["metrics"]], {2: MONEY, 3: MONEY})
+    _progress_sheets(wb, d)
     return to_bytes(wb)
 
 
@@ -197,6 +220,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
         r += 1
     if r == s:
         _txt(a, r, 2, "Không có chênh lệch vượt ngưỡng.")
+    _progress_sheets(wb, d)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()

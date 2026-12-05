@@ -2326,6 +2326,7 @@ tờ trình PDF, Excel BOM và Word.
   - **Giai đoạn**: Khởi tạo → Khảo sát → Chào giá → Phê duyệt → Triển khai → Nghiệm thu → Bàn giao, rồi *Đóng*. Đổi giai đoạn
     bằng dải giai đoạn trên trang dự án (quyền Sửa). Từ *Triển khai* trở đi trạng thái dự án là “Đang thi công”, trước đó là
     “Lập kế hoạch”. *Đóng* chỉ có qua nút *Chốt thực chi*; *Mở lại* giữ nguyên giai đoạn cũ. Dự án lịch sử nhập từ file không có khối Tiến độ.
+  - **Hồ sơ dự án xuất PDF / Excel** (IT và cải tạo) có thêm phần *Tiến độ* (giai đoạn, mốc quá hạn / sắp đến / xong, checklist có / thiếu) và *Tài liệu* (loại, số, ngày, NCC, tiền, serial — PDF hiện tối đa 5 serial rồi “… +k”, Excel đủ), cùng số với trang; dự án lịch sử không có hai phần này.
   - **Mốc**: tên, giai đoạn, hạn (bắt buộc), ghi chú; đánh dấu *Xong* / *Bỏ xong*, sửa, xoá. Dự án đã chốt thì không sửa được mốc.
   - **Quyền**: quyền Sửa làm được mọi việc trên, trừ việc có chạm giai đoạn *Nghiệm thu* hoặc *Bàn giao* (đổi giai đoạn dự án vào / ra
     hai giai đoạn này, đánh dấu xong, bỏ xong, xoá, đổi giai đoạn của mốc) — các việc đó cần quyền Duyệt. Mọi thao tác ghi nhật ký kiểm toán.

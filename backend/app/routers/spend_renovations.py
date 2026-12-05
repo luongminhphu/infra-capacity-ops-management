@@ -174,14 +174,16 @@ def _can_edit_docs(user: Optional[User], p: RenovationProject) -> bool:
 
 
 def _progress(db: Session, p: RenovationProject, user: Optional[User]) -> Dict[str, Any]:
+    """Milestones, phases, documents and checklist — the web page and the exports read the same numbers (`user` None = exports: only the
+    permission flags are False). A historical project has none of these (the page hides them)."""
+    if p.is_historical:
+        return {"milestones": [], "phases": rv.phase_list(), "documents": [], "checklist": [], "canEditDocs": False}
     today = today_vn()
     ms = (db.query(ProjectMilestone).filter_by(project_id=p.id)
           .order_by(ProjectMilestone.due_date.is_(None), ProjectMilestone.due_date, ProjectMilestone.id).all())
-    out = {"milestones": [{**rv.milestone_out(m, today), **_milestone_perms(user, p, m)} for m in ms], "phases": rv.phase_list()}
-    if user is None:                                     # exports read neither documents nor the checklist
-        return out
     docs = rv.documents(db, p)
-    return {**out, "checklist": rv.checklist(rv.doc_categories(db, p, {d["category"] for d in docs}), rv.phase_of(p)), "documents": docs,
+    return {"milestones": [{**rv.milestone_out(m, today), **_milestone_perms(user, p, m)} for m in ms], "phases": rv.phase_list(),
+            "checklist": rv.checklist(rv.doc_categories_many(db, [p])[p.id], rv.phase_of(p)), "documents": docs,
             "canEditDocs": _can_edit_docs(user, p)}
 
 

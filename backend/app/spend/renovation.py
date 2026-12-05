@@ -80,18 +80,33 @@ def _trusted_bundle_items(db: Session, link_cond: Any, *cols: Any):
             .filter(link_cond, DocItem.superseded_at.is_(None), or_(DocItem.source == "manual", DocBundle.split_at.isnot(None))))
 
 
-def doc_categories(db: Session, p: Any, docs: set) -> set:
-    """Checklist categories present for project `p`: its own uploaded documents, the trusted items of linked bundles, a quotation file in
-    one of its quote packages (the page's list: renovation link, or an IT project's Capex) and, for an IT project with Capex, a signed contract.
-    `docs` = categories of `documents(db, p)`, computed once by the caller."""
-    out = set(docs)
-    capex = p.capex_project_id if p.kind == "it" else None
-    own = QuoteRequest.renovation_project_id == p.id
-    if db.query(Quotation.id).join(QuoteRequest, QuoteRequest.id == Quotation.request_id).filter(
-            Quotation.file_id.isnot(None), or_(own, QuoteRequest.capex_project_id == capex) if capex else own).first():
-        out.add("quotation")
-    if capex and db.query(Contract.id).filter(Contract.capex_project_id == capex, Contract.status == "signed").first():
-        out.add("contract")
+def doc_categories_many(db: Session, projects: Sequence[Any]) -> Dict[int, set]:
+    """Checklist categories present per project id: its own uploaded documents, the trusted items of linked bundles, a quotation file in one
+    of its quote packages (the page's list: renovation link, or an IT project's Capex) and, for an IT project with Capex, a signed contract.
+    Four queries whatever the number of projects."""
+    out: Dict[int, set] = {p.id: set() for p in projects}
+    if not out:
+        return out
+    ids = list(out)
+    capex: Dict[int, List[int]] = {}
+    for p in projects:
+        if p.kind == "it" and p.capex_project_id:
+            capex.setdefault(p.capex_project_id, []).append(p.id)
+    for pid, cat in db.query(DocItem.project_id, DocItem.category).filter(DocItem.project_id.in_(ids)).distinct():
+        out[pid].add(cat)
+    for i, _code, pid in _trusted_bundle_items(db, DocLink.project_id.in_(ids), DocLink.project_id):
+        out[pid].add(i.category)
+    cond = QuoteRequest.renovation_project_id.in_(ids)
+    if capex:
+        cond = or_(cond, QuoteRequest.capex_project_id.in_(list(capex)))
+    for rid, cid in (db.query(QuoteRequest.renovation_project_id, QuoteRequest.capex_project_id)
+                     .join(Quotation, Quotation.request_id == QuoteRequest.id).filter(Quotation.file_id.isnot(None), cond).distinct()):
+        for pid in ([rid] if rid in out else []) + capex.get(cid, []):
+            out[pid].add("quotation")
+    if capex:
+        for (cid,) in db.query(Contract.capex_project_id).filter(Contract.capex_project_id.in_(list(capex)), Contract.status == "signed").distinct():
+            for pid in capex[cid]:
+                out[pid].add("contract")
     return out
 
 
