@@ -34,6 +34,13 @@ class BlobNotFound(BlobError):
         super().__init__("Không tìm thấy file trong kho lưu trữ.")
 
 
+class BlobCorrupt(BlobError):
+    """The object is there but its bytes do not match the sha256 kept in the DB."""
+
+    def __init__(self):
+        super().__init__("File trong kho lưu trữ không khớp mã băm đã ghi.")
+
+
 def safe_error(exc: BaseException) -> str:
     """One line for logs / jobs / Inbox: our own message, else the exception class only."""
     return str(exc) if isinstance(exc, BlobError) else f"Lỗi kho file ({type(exc).__name__})."
@@ -217,7 +224,7 @@ def read_verified(backend: str, bucket: str, key: str, sha256: str) -> bytes:
     data = store(backend).get(bucket, key)
     if hashlib.sha256(data).hexdigest() != sha256:
         logger.error("blob sha256 mismatch")
-        raise BlobError("File trong kho lưu trữ không khớp mã băm đã ghi.")
+        raise BlobCorrupt()
     return data
 
 

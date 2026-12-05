@@ -5,7 +5,7 @@ import io
 import pytest
 from weasyprint import HTML
 
-from app.shared.blobstore import BlobError
+from app.shared.blobstore import BlobError, BlobNotFound
 from app.spend import contracts, files, filetext
 from app.spend.models import CapexProject, Contract, ContractVersion, SpendFile, SpendFileText
 from test_cmdb import db  # noqa: F401  (fixture: private SQLite)
@@ -65,7 +65,7 @@ def blobs(monkeypatch):
 
     def read(row):
         if row.storage_key not in store:
-            raise BlobError("missing")
+            raise BlobNotFound()
         return store[row.storage_key]
     monkeypatch.setattr(files, "read_bytes", read)
     return store
@@ -86,6 +86,30 @@ def test_tick_batches_and_is_idempotent(db, blobs):  # noqa: F811
     assert missing.status == "error" and missing.error == "Không đọc được file trong kho."
     ok = db.query(SpendFileText).filter_by(status="ok").first()
     assert ok.text_norm and "hello" in ok.text_norm
+
+
+def test_store_outage_writes_nothing_and_bad_file_does_not_block(db, blobs, monkeypatch):  # noqa: F811
+    pdf = HTML(string="<p>hello</p>").write_pdf()
+    for i in range(3):
+        blobs[f"k{i}"] = pdf
+        _file(db, i, pdf)
+
+    def down(row):
+        raise BlobError()
+    monkeypatch.setattr(files, "read_bytes", down)
+    assert filetext.tick(db) == {"done": 0, "failed": 0}       # outage: no rows, retried next round
+    assert db.query(SpendFileText).count() == 0
+    monkeypatch.setattr(files, "read_bytes", lambda row: blobs[row.storage_key])
+    real, calls = filetext.extract, []
+
+    def flaky(data, mime):          # the first file read (newest) crashes the extractor
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("boom")
+        return real(data, mime)
+    monkeypatch.setattr(filetext, "extract", flaky)
+    assert filetext.tick(db) == {"done": 3, "failed": 1}       # newest (k2) fails, the two older ones still get their text
+    assert db.query(SpendFileText).filter_by(status="ok").count() == 2
 
 
 def test_purge_and_cascade_delete(db, blobs, monkeypatch):  # noqa: F811

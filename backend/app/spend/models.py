@@ -237,6 +237,7 @@ class SpendFileText(Base):
     text = Column(Text, nullable=True)
     text_norm = Column(Text, nullable=True)
     pages = Column(Integer, nullable=True)
+    truncated = Column(Boolean, nullable=False, default=False)   # only the first pages / rows / 200 000 characters were read
     error = Column(String(255), nullable=True)
     extracted_at = Column(DateTime, nullable=False, default=utcnow)
 

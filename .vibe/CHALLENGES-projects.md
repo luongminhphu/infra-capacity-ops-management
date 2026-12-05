@@ -46,3 +46,12 @@
 - F6 Minor → Accepted: IntegrityError khi xoá dự án → 409.
 - F7 Minor → Accepted: dùng doc_bundles.read_file (không thêm nhánh 410 riêng).
 - Q1 tải biên bản nghiệm thu tick checklist chỉ cần editor: chấp nhận — checklist là thông tin, cổng approver nằm ở mốc (P-02). Q2 bundle nối hợp đồng / thanh toán / Capex: ngoài phạm vi, ghi tài liệu. Q3 CO / CQ ảnh JPG: chỉ PDF / docx / xlsx, thông báo lỗi + tài liệu nói rõ "scan thành PDF".
+
+# Gate 2 — P-04a (Fable, 05/12): PASS WITH CONCERNS
+- F1 Major lỗi kho tạm thời thành error vĩnh viễn → Accepted: `blobstore.BlobCorrupt` (sai sha) + `BlobNotFound` mới ghi error; BlobError khác → dừng vòng, không ghi dòng. Thử lại dòng error tự động: Deferred (xoá dòng để trích lại).
+- F2 Minor ngoại lệ lạ chặn hàng đợi → Accepted: bắt Exception theo file (ghi error + log), guard_zip bọc Exception, bỏ NUL.
+- F3 Minor truncated bị bỏ → Accepted: cột `truncated` (bảng mới, chưa phát hành).
+- F4 Minor file xoá giữa chừng → Accepted: lấy id trước, `db.get` từng file, bỏ file đã xoá / purge.
+- F5 Minor chữ của file purge sót khi race → Accepted một phần: P-04b luôn lọc `purged_at IS NULL`; tick kiểm purged ngay trước khi đọc.
+- Q1 phạm vi file → P-04b chỉ join tài liệu của dự án + test hợp đồng cùng từ khoá không lộ. Q2 tiến độ nạp lùi: Deferred.
+- A2 thông báo "PDF" cho docx/xlsx: Deferred (P-04b không hiện cột error). A3 skipped thừa: giữ (vô hại). A4 docx header/footer: ghi docs.

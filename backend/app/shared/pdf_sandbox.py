@@ -71,6 +71,8 @@ def extract_text(data: bytes, mime: str, timeout: float | None = None) -> dict:
             guard_zip(data)             # before the child: the zip sizes are checked without parsing anything
         except XlsxError as exc:
             raise PdfSandboxError(str(exc)) from None
+        except Exception:  # noqa: BLE001 — zipfile raises NotImplementedError / UnicodeDecodeError on odd archives
+            raise PdfSandboxError("File không đúng định dạng.") from None
     out = _run("text", data, timeout, mime=mime)
     return {"text": out["text"], "pages": out.get("pages"), "truncated": bool(out.get("truncated"))}
 
