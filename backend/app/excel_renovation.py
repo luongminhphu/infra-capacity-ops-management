@@ -8,7 +8,7 @@ A missing history value is left empty and the KPI says "không có số liệu" 
 Second sheet: KPI history; third: alerts. Text cells are never formulas."""
 import datetime as dt
 import io
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
@@ -239,3 +239,34 @@ def _proj_head(w: str, p: Dict[str, Any]) -> str:
 def _hist_count(w: str, h: Dict[str, Any], main: str) -> Optional[int]:
     """Number of nodes (Facility, Network) or VC rooms of a previous project."""
     return h.get("count") or None
+
+
+_MAIN_SOURCE = {"estimate": "Dự toán", "awarded": "Báo giá trúng", "actual": "Thực chi"}
+_TYPE = {"it": "Dự án IT", "renovation": "Cải tạo văn phòng"}
+_STATUS = {"planning": "Lập kế hoạch", "executing": "Đang thi công", "closed": "Đã chốt"}
+
+
+def build_portfolio_xlsx(rows: List[Dict[str, Any]], cut: bool = False) -> bytes:
+    """One sheet, one row per project (rows of `routers.spend_renovations._list_rows` + overdueCount / missingDocs). No grand total."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Danh mục dự án"
+    head = ["Mã", "Tên", "Loại", "Năm", "Tầng", "Giai đoạn", "Trạng thái", "Giá trị chính (đ)", "Nguồn số", "Mốc kế tiếp", "Hạn",
+            "Mốc quá hạn", "Tài liệu còn thiếu"]
+    _widths(ws, dict(zip("ABCDEFGHIJKLM", (16, 36, 18, 8, 8, 14, 16, 18, 16, 30, 12, 12, 44))))
+    r = _sheet_title(ws, "Danh mục dự án", f"{len(rows)} dự án · cùng số liệu với trang Quản lý dự án", len(head))
+    dash = "—"
+    body = []
+    for x in rows:
+        hist, nm = x["isHistorical"], x["nextMilestone"]
+        source = _MAIN_SOURCE.get(x["mainKind"]) or ("Tổng theo nhóm" if x["main"] is not None else None)
+        body.append([x["code"], x["name"], _TYPE.get(x["kind"], x["kind"]), x["year"], x["floor"], x["phaseLabel"], _STATUS[x["status"]],
+                     x["main"], source, dash if hist or not nm else nm["name"], dash if hist or not nm else nm["dueDate"],
+                     dash if hist or x["overdueCount"] is None else x["overdueCount"],
+                     dash if hist else ", ".join(x["missingDocs"]) or "Đủ"])
+    last = _write_rows(ws, r, head, body, {8: MONEY}, wrap_cols=(2, 10, 13))
+    if cut:
+        ws.cell(row=last + 1, column=1, value="Đã cắt ở 500 dự án")
+    ws.freeze_panes = ws.cell(row=r + 1, column=3)
+    _print_setup(ws)
+    return to_bytes(wb)

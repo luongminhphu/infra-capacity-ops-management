@@ -341,6 +341,8 @@ const RPT_ACTIONS = {
   'sb-xlsx': { label: 'Chi phí hạ tầng theo hệ thống (Excel)', run: () => rptShowback('xlsx') },
   'hw-pdf': { label: 'Phần cứng máy chủ (PDF)', run: () => rptGet('/hardware/report.pdf', rptHwQuery(), 'ICO_Suc_khoe_phan_cung.pdf') },
   'hw-xlsx': { label: 'Phần cứng máy chủ (Excel)', run: () => rptGet('/hardware/report.xlsx', rptHwQuery(), 'ICO_Suc_khoe_phan_cung.xlsx') },
+  'rn-portfolio-xlsx': { label: 'Danh mục dự án (Excel)', run: () => rptGet('/spend/renovations/portfolio.xlsx',
+    new URLSearchParams({ kind: rptOpt('rnp.kind', ''), state: rptOpt('rnp.state', 'all') }), 'danh-muc-du-an.xlsx') },
   'rc-xlsx': { label: 'Thu hồi tài nguyên (Excel)', run: () => rptGet('/showback/reclaim.xlsx', null, 'ICO_Thu_hoi_tai_nguyen.xlsx') },
   'ep-pdf': { label: 'Bảo vệ endpoint (PDF)', run: () => rptGet('/endpoint/report.pdf', null, 'ICO_Bao_ve_endpoint.pdf') },
   'ep-xlsx': { label: 'Bảo vệ endpoint (Excel)', run: () => rptGet('/endpoint/report.xlsx', null, 'ICO_Bao_ve_endpoint.xlsx') },

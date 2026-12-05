@@ -11,11 +11,13 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import excel_renovation, report_renovation
 from ..database import get_db
+from ..downloads import stamp
 from ..features import require_feature
 from ..models import User
 from ..shared.identity import norm_serial
@@ -326,15 +328,9 @@ def _apply(db: Session, p: RenovationProject, data: Dict[str, Any], allow_histor
 
 
 # ================================================================ projects
-@router.get("/renovations")
-def list_projects(kind: Optional[str] = None, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
-    """kind = renovation | it; no kind = both (each row carries `kind`)."""
-    if kind not in (None, "", "renovation", "it"):
-        _invalid("Loại dự án không hợp lệ.")
-    q = db.query(RenovationProject)
-    if kind:
-        q = q.filter(RenovationProject.kind == kind)
-    ps = q.order_by(RenovationProject.year.desc(), RenovationProject.floor, RenovationProject.code).limit(500).all()
+def _list_rows(db: Session, ps: List[RenovationProject]) -> List[Dict[str, Any]]:
+    """Rows of the project list — the page and the portfolio Excel read the same numbers. `main` = the headline money (IT: actual only
+    once closed, then awarded, then estimate; renovation: the sum of workstream totals) and `mainKind` says which (None for renovation)."""
     nxt = rv.next_milestones(db, [p.id for p in ps if p.status != "closed"])
     today = today_vn()
     it_ps = [p for p in ps if p.kind == "it"]
@@ -345,7 +341,8 @@ def list_projects(kind: Optional[str] = None, user: User = Depends(require_spend
     for p in ps:
         base = {**_project_out(p), "nextMilestone": rv.milestone_out(nxt[p.id], today) if p.id in nxt else None}
         if p.kind == "it":
-            out.append({**base, "money": money[p.id]})
+            main, kind = rv.pick(money[p.id], rv.PREFERENCE_CURRENT if p.status == "closed" else rv.PREFERENCE_CURRENT[1:])
+            out.append({**base, "money": money[p.id], "main": main, "mainKind": kind})
             continue
         v = _view(p, costs[p.id], gws)
         order = rv.PREFERENCE_HISTORY if p.is_historical or p.status == "closed" else rv.PREFERENCE_CURRENT
@@ -354,9 +351,26 @@ def list_projects(kind: Optional[str] = None, user: User = Depends(require_spend
             total, _ = rv.ws_total(v, ws, order)
             k = rv.kpis(ws, total, v)
             per[ws] = {"total": total, "kpi": k[rv.MAIN_KPI[ws]]}
-        out.append({**base, "workstreams": per,
-                    "total": sum(x["total"] for x in per.values() if x["total"] is not None) if any(x["total"] is not None for x in per.values()) else None})
+        total = sum(x["total"] for x in per.values() if x["total"] is not None) if any(x["total"] is not None for x in per.values()) else None
+        out.append({**base, "workstreams": per, "total": total, "main": total, "mainKind": None})
     return out
+
+
+def _filtered(db: Session, kind: Optional[str], state: str = "all", limit: int = 500) -> List[RenovationProject]:
+    q = db.query(RenovationProject)
+    if kind:
+        q = q.filter(RenovationProject.kind == kind)
+    if state != "all":
+        q = q.filter(RenovationProject.status == "closed" if state == "closed" else RenovationProject.status != "closed")
+    return q.order_by(RenovationProject.year.desc(), RenovationProject.floor, RenovationProject.code).limit(limit).all()
+
+
+@router.get("/renovations")
+def list_projects(kind: Optional[str] = None, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    """kind = renovation | it; no kind = both (each row carries `kind`)."""
+    if kind not in (None, "", "renovation", "it"):
+        _invalid("Loại dự án không hợp lệ.")
+    return _list_rows(db, _filtered(db, kind))
 
 
 @router.get("/renovations/search")
@@ -366,6 +380,27 @@ def search_projects(q: str = "", user: User = Depends(require_spend("viewer")), 
     if not (2 <= len(rv.norm_text(q)) and len(q) <= 80):
         _invalid("Từ khoá tìm kiếm từ 2 đến 80 ký tự.")
     return rv.search(db, q)
+
+
+@router.get("/renovations/portfolio.xlsx")
+def portfolio_xlsx(kind: str = "", state: str = "all", user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    """One row per project (same numbers as the list). Declared before `/renovations/{code}`."""
+    if kind not in ("", "it", "renovation") or state not in ("all", "open", "closed"):
+        _invalid("Bộ lọc không hợp lệ.")
+    ps = _filtered(db, kind, state, limit=501)
+    cut, ps = len(ps) > 500, ps[:500]
+    rows = _list_rows(db, ps)
+    open_ids = [p.id for p in ps if p.status != "closed" and not p.is_historical]
+    overdue = dict(db.query(ProjectMilestone.project_id, func.count(ProjectMilestone.id))
+                   .filter(ProjectMilestone.project_id.in_(open_ids or [0]), ProjectMilestone.done_at.is_(None),
+                           ProjectMilestone.due_date.isnot(None), ProjectMilestone.due_date < today_vn())
+                   .group_by(ProjectMilestone.project_id).all())
+    cats = rv.doc_categories_many(db, [p for p in ps if not p.is_historical])
+    for p, r in zip(ps, rows):
+        r["overdueCount"] = overdue.get(p.id, 0) if p.id in open_ids else None
+        r["missingDocs"] = None if p.is_historical else [c["label"] for c in rv.checklist(cats[p.id], rv.phase_of(p)) if not c["done"]]
+    return _download(excel_renovation.build_portfolio_xlsx(rows, cut), f"danh-muc-du-an-{stamp()}.xlsx",
+                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 @router.post("/renovations")

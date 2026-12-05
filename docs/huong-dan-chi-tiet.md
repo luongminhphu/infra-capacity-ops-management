@@ -363,7 +363,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới) |
 | Backup & DR | Báo cáo Backup Điều hành + Kỹ thuật (PDF), thống kê backup (Excel) — thẻ Kỹ thuật có tuỳ chọn *Policy giả định chuyển ra NAS* (tên policy, cách nhau dấu phẩy) áp cho cả ba file Backup, Khôi phục & DR (PDF + Excel), **Mô phỏng sự cố** (PDF + Excel; nút *Mở trang* tới Quy hoạch → Mô phỏng sự cố) |
 | **Bằng chứng ISO 27001** (chỉ admin) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói |
-| Tài chính | Tổng quan ngân sách (PDF + Excel); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau (Excel kế hoạch, **Tờ trình mua sắm PDF** — bìa, dự toán theo hạng mục, lý do bằng số, gợi ý giá + nguồn, phụ lục BOM host và danh sách thiết bị — và **Excel hồ sơ**: BOM × số host, Dự toán, Thiết bị; `GET /api/spend/plans/{id}/dossier.pdf`, `/dossier-bom.xlsx`, quyền xem Ngân sách), Hồ sơ dự án, Báo giá, BOM, Báo giá hãng, Phương án & TCO — mỗi hồ sơ xuất từ trang của nó |
+| Tài chính | Tổng quan ngân sách (PDF + Excel); **Danh mục dự án** (Excel, lọc loại / trạng thái); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau (Excel kế hoạch, **Tờ trình mua sắm PDF** — bìa, dự toán theo hạng mục, lý do bằng số, gợi ý giá + nguồn, phụ lục BOM host và danh sách thiết bị — và **Excel hồ sơ**: BOM × số host, Dự toán, Thiết bị; `GET /api/spend/plans/{id}/dossier.pdf`, `/dossier-bom.xlsx`, quyền xem Ngân sách), Hồ sơ dự án, Báo giá, BOM, Báo giá hãng, Phương án & TCO — mỗi hồ sơ xuất từ trang của nó |
 
 - **Quy tắc:** tính năng nào có báo cáo (PDF / Excel / CSV) thì báo cáo đó cũng có ở đây. Báo cáo của một hồ sơ (kế hoạch, cải tạo,
   báo giá, BOM) được dẫn tới trang của hồ sơ qua thẻ *Báo cáo theo hồ sơ*. Test tự động chặn file xuất mới chưa gom về trang này.
@@ -2322,6 +2322,9 @@ tờ trình PDF, Excel BOM và Word.
   - Quy mô: số node mạng, nhân sự (NS), phòng hub, phòng họp, phòng họp có VC, access point, m².
   - Nhãn cấu hình: 10G, Wifi7…
   - Liên kết Capex. Gói báo giá (V1) gắn được với dự án theo khối.
+- **Danh mục dự án (Excel)**: nút *Excel danh mục* ở trang danh sách (theo loại đang chọn) và thẻ *Danh mục dự án* ở Trung tâm báo cáo
+  (lọc loại / trạng thái). Một dòng mỗi dự án, cùng số với danh sách: giá trị chính và nguồn số, mốc kế tiếp, số mốc quá hạn, tài liệu còn
+  thiếu tới giai đoạn hiện tại. Dự án lịch sử ghi “—” ở mốc và tài liệu; không có dòng tổng; tối đa 500 dự án.
 - **Tiến độ** (mọi dự án chưa chốt, cả IT và cải tạo):
   - **Giai đoạn**: Khởi tạo → Khảo sát → Chào giá → Phê duyệt → Triển khai → Nghiệm thu → Bàn giao, rồi *Đóng*. Đổi giai đoạn
     bằng dải giai đoạn trên trang dự án (quyền Sửa). Từ *Triển khai* trở đi trạng thái dự án là “Đang thi công”, trước đó là

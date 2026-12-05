@@ -26,15 +26,6 @@ async function renderRenovationsPage() {
   rnRenderList();
 }
 
-/* Main money of a row: thực chi → báo giá trúng → dự toán (IT rows carry `money`, renovation rows `total`). */
-function rnMain(p) {
-  if (p.kind !== 'it') return [p.total, ''];
-  const m = p.money || {};
-  const order = p.status === 'closed' ? ['actual', 'awarded', 'estimate'] : ['awarded', 'estimate'];   // part-paid actual only counts once closed
-  const k = order.find(x => m[x] !== null && m[x] !== undefined);
-  return k ? [m[k], RN_KIND[k]] : [null, ''];
-}
-
 function rnRenderList() {
   const all = rnState.list || [];
   const shown = all.filter(p => rnState.kind === 'all' || p.kind === rnState.kind);
@@ -42,7 +33,7 @@ function rnRenderList() {
   const chips = [['all', 'Tất cả'], ['it', RN_TYPE.it], ['renovation', RN_TYPE.renovation]].map(([k, l]) =>
     `<label class="rn-chip"><input type="radio" name="rnKind" data-rn-kind value="${k}"${rnState.kind === k ? ' checked' : ''}>${l}</label>`).join('');
   const rows = shown.map(p => {
-    const it = p.kind === 'it', [amt, lab] = rnMain(p);
+    const it = p.kind === 'it', amt = p.main, lab = p.mainKind ? RN_KIND[p.mainKind] : '';
     const sub = it ? [p.configTags || ''] : [p.nodes ? `${p.nodes} node` : '', p.headcount ? `${p.headcount} NS` : '', p.configTags || ''];
     return `<tr data-rn-code="${esc(p.code)}" class="sp-row" tabindex="0">
       <td>${uiTag(RN_TYPE[p.kind] || p.kind)}</td>
@@ -59,6 +50,7 @@ function rnRenderList() {
         <div><div class="panel-title" role="heading" aria-level="2">Quản lý dự án</div>
           <p class="panel-sub">IT và cải tạo văn phòng. Dự án IT: quy mô tự đặt, tiền lấy từ Capex hoặc nhập tay, so với dự án IT tương đồng. Cải tạo văn phòng: mỗi tầng một dự án, 3 khối chi phí.</p></div>
         <div class="panel-toolbar">
+          <button class="btn btn-ghost btn-sm" type="button" data-rn-act="portfolio"><i data-lucide="sheet"></i>Excel danh mục</button>
           ${spCan('admin') ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="groups"><i data-lucide="list"></i>Nhóm chi phí</button><button class="btn btn-ghost btn-sm" type="button" data-rn-act="import"><i data-lucide="upload"></i>Nhập lịch sử</button>' : ''}
           ${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-rn-act="new-it"><i data-lucide="plus"></i>Dự án IT mới</button><button class="btn btn-ghost btn-sm" type="button" data-rn-act="new"><i data-lucide="plus"></i>Cải tạo mới</button>' : ''}</div>
       </div>
@@ -70,7 +62,7 @@ function rnRenderList() {
       ${shown.length ? uiKpiStrip([
         { label: 'Dự án', value: uiNumber(shown.length) },
         { label: 'Đang chạy', value: uiNumber(shown.filter(p => p.status !== 'closed').length), sub: 'Lập kế hoạch hoặc đang thi công' },
-        { label: 'Tổng giá trị chính', valueHtml: uiMoney(shown.reduce((t, p) => t + (Number(rnMain(p)[0]) || 0), 0)) },
+        { label: 'Tổng giá trị chính', valueHtml: uiMoney(shown.reduce((t, p) => t + (Number(p.main) || 0), 0)) },
       ]) : ''}
       ${spTableOrEmpty(`<tr><th>Loại</th><th>Dự án</th><th>Năm</th><th>Trạng thái</th><th>Giai đoạn</th>${wsCols ? '<th class="num">Cabling</th><th class="num">Network</th><th class="num">VC</th>' : ''}<th class="num">Giá trị chính (đ)</th></tr>`, rows,
         `Chưa có dự án.${spCan('admin') ? ' Với cải tạo, nạp các tầng đã làm từ file so sánh (sheet “Summarize”).' : ''}`,
@@ -439,6 +431,7 @@ function rnMsg(text, ok) {
 }
 
 async function rnAction(act, btn) {
+  if (act === 'portfolio') return qtDownload(`/spend/renovations/portfolio.xlsx${rnState.kind === 'all' ? '' : `?kind=${rnState.kind}`}`, 'danh-muc-du-an.xlsx', btn);
   const d = rnState.current;
   const run = async (fn, ok, direct) => {      // direct: fn returns the new detail (phase / milestone commands)
     btn.disabled = true;
