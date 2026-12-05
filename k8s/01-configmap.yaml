@@ -123,6 +123,9 @@ data:
   # "fs": file trên PVC (mặc định). "s3": kho S3 — chỉ bật có chủ đích sau khi apply 08-rustfs.yaml và Job rustfs-init xong.
   # S3_ACCESS_KEY / S3_SECRET_KEY nằm trong Secret ico-secrets.
   BLOB_BACKEND: "fs"
+  # "true" (chỉ khi BLOB_BACKEND=s3): job blob làm rỗng cột byte trong DB sau khi đọc lại object khớp sha256.
+  # Bật theo trình tự "Pha 4" trong docs/huong-dan-chi-tiet.md, không bật sớm.
+  BLOB_DB_RELEASE: "false"
   S3_ENDPOINT: "http://ico-rustfs:9000"   # HTTP nội bộ + NetworkPolicy. Bật TLS: https://… và S3_CA_FILE (xem tài liệu)
   S3_REGION: "us-east-1"
   S3_BUCKET_FILES: "ico-files"

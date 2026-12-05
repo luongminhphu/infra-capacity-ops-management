@@ -1,0 +1,15 @@
+# Kho file là S3 (RustFS): không gắn PVC ico-files-rwx (/data/files) vào pod nào.
+# Chỉ dùng sau các điều kiện ở docs/huong-dan-chi-tiet.md, mục "Pha 4 — bỏ byte trong DB và gỡ PVC".
+# Dựng thử: kubectl kustomize k8s/overlays/s3-only (cần k8s/02-secret.yaml, copy từ 02-secret.example.yaml).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../..
+  - ../../08-rustfs.yaml
+patches:
+  - path: remove-files-volume.yaml
+  - target: { kind: ConfigMap, name: ico-config }
+    patch: |-
+      - op: replace
+        path: /data/BLOB_BACKEND
+        value: "s3"

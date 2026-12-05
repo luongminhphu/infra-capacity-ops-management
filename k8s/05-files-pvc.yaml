@@ -3,6 +3,7 @@
 # cùng gắn được, nên HPA trải pod web ra các node và cụm chịu được hỏng một node.
 # PVC cũ `ico-files` (ReadWriteOnce) không đổi accessModes được: chuyển dữ liệu một lần bằng k8s/migrate-files-rwx.yaml
 # theo docs/huong-dan-chi-tiet.md (mục “Chuyển ico-files sang RWX”), rồi mới xoá PVC cũ.
+# Chỉ cần khi BLOB_BACKEND=fs (mặc định). Kho S3: dùng k8s/overlays/s3-only (gỡ PVC) sau các điều kiện ở mục “Pha 4”.
 # Đưa PVC này vào kế hoạch backup (snapshot / backup Longhorn) cùng với database.
 apiVersion: v1
 kind: PersistentVolumeClaim
