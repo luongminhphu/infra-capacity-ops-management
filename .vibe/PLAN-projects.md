@@ -117,3 +117,12 @@ ngưỡng ±15 %); bảng trên trang + PDF / Excel hồ sơ. Còn thiếu so v�
   hiện tại vs dự án lịch sử đã chọn, từ số `compare` đã có. Không thêm số mới phía JS (quy tắc 3 tinh thần: số do backend tính).
 - D30 PDF / Excel hồ sơ ghi bộ lọc đã dùng (cùng thẻ / quy mô tương đồng) — hồ sơ xuất dùng mặc định (không lọc) như hiện tại, chỉ thêm dòng ghi chú bộ lọc. Không vẽ biểu đồ trong PDF lần này.
 - Task: P-05a (backend `similar` + test số liệu cụ thể) → P-05b (biểu đồ + tuỳ chọn trên trang; ui_audit).
+- Sau Gate 1 (P-05), xem CHALLENGES Gate 1 P-05:
+  - D28 sửa: lọc **theo từng chỉ số** — peer vào dòng chỉ số k khi giá trị k của cả hai > 0 và giá trị peer trong [0,5×; 1,5×] giá trị hiện tại (so bằng `Decimal`, gồm biên).
+    Trả `similar`, `band`, `excludedByTags` (tổng) và `excludedBySize` (mỗi chỉ số). `exceeds` chỉ bật khi ≥ 2 dự án có đơn giá (sửa cả hành vi cũ n = 1).
+  - D29 sửa: **một** biểu đồ cột ngang + `<select>` chỉ số (mặc định chỉ số lệch nhiều nhất), tối đa 12 dự án gần trung vị nhất; trục = mã dự án, dự án hiện tại
+    ghi "· dự án này" (không chỉ phân biệt bằng màu); màu `chartPalette()` (series[0] / other); trung vị bằng `annotationThreshold` màu trung tính; tooltip có loại tiền.
+    Cải tạo: không thêm biểu đồ (bảng đã có cột từng dự án + min / max / trung vị) — Rejected.
+  - D30: Deferred — file xuất vẫn không lọc; truyền bộ lọc xuống file xuất làm sau nếu chủ sản phẩm cần (lệch đã có sẵn với `sameTags`).
+  - Ngoài phạm vi (D5 / D6 / D7 gốc): IT "tổng theo nhóm chi phí" (dự án IT không có nhóm sau F1 Gate 1 P-01); tab "So sánh chi phí" riêng (so cần một dự án mốc → trang chi tiết là chỗ đúng);
+    "Excel so sánh" (hồ sơ Excel đã có bảng so).

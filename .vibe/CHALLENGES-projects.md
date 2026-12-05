@@ -66,3 +66,12 @@
 - F7 Minor VAT → Accepted: cột "Nguồn số", không cộng tổng chung.
 - F8 Minor → Accepted (chi tiết xuất có tài liệu; viewer đã thấy trên trang).
 - Q1 PDF danh mục: Opus chốt chỉ Excel (theo dõi nội bộ, D7 gốc là hồ sơ PDF + Excel) — PDF danh mục để sau nếu chủ sản phẩm cần. Q2: dự án lịch sử có trong danh mục, không chấm.
+
+## Gate 1 P-05 (05/12/2026) — PASS WITH CONCERNS
+- F1 Major giá trị 0 làm mất peer → Accepted: lọc theo từng chỉ số, 0 / None ở một bên = không vào dòng đó.
+- F2 Major "MỌI chỉ số" gộp → Accepted: theo từng chỉ số (Q1); `exceeds` cần ≥ 2 dự án; so `Decimal`, test biên 0,5× / 1,5×.
+- F3 Major thông báo rỗng sai nguyên nhân → Accepted: backend trả số bị loại; JS sửa đủ 3 chỗ `rnState` (reset / query / mở lại sau lưu).
+- F4 Major D30 vô nghĩa → Accepted phương án (b): D30 Deferred.
+- F5 Major biểu đồ → Accepted: một biểu đồ + select, ≤ 12 peer, nhãn chữ "· dự án này", `chartPalette`, trung vị màu trung tính; cải tạo bỏ biểu đồ.
+- F6 Minor → Accepted: ghi Ngoài phạm vi.
+- Q2 → giữ dự án mở (dự toán / báo giá trúng), hiện loại tiền trong tooltip + bảng.
