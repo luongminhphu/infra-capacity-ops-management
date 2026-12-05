@@ -160,7 +160,7 @@ def test_quotation_and_contract_tick_from_linked_records(admin, editor):
     db.close()
 
 
-def test_documents_include_linked_bundle_items_and_filter(admin, editor):
+def test_documents_include_linked_bundle_items(admin, editor):
     code = _project(editor)["code"]
     db = SessionLocal()
     pid = db.query(RenovationProject.id).filter_by(code=code).scalar()
@@ -178,8 +178,6 @@ def test_documents_include_linked_bundle_items_and_filter(admin, editor):
     docs = editor.get(f"{U}/{code}").json()["documents"]
     assert [(d["category"], d["source"], d["bundleCode"]) for d in docs] == [("co", "upload", None), ("acceptance", "bundle", "HSCT-2026-0001")]
     assert docs[1]["fileName"] == "bb.pdf"
-    q = lambda s: [d["category"] for d in editor.get(f"{U}/{code}/documents", params={"q": s}).json()["items"]]
-    assert q("abc 123") == ["co"] and q("ABC123") == ["co"] and q("bbnt") == ["acceptance"] and q("zzz") == []
     db = SessionLocal()
     db.query(DocItem).filter(DocItem.bundle_id.isnot(None)).delete()
     db.query(DocLink).delete()

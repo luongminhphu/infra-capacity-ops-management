@@ -5,7 +5,7 @@
    Every number is computed by the backend (spend/renovation.py).
    ========================================================= */
 
-const rnState = { kind: (() => { try { return localStorage.getItem('ico.rnKind') || 'all'; } catch (err) { return 'all'; } })(), list: null, current: null, history: null, mapping: null, bound: false, error: null, docTimer: 0 };
+const rnState = { kind: (() => { try { return localStorage.getItem('ico.rnKind') || 'all'; } catch (err) { return 'all'; } })(), list: null, current: null, history: null, mapping: null, bound: false, error: null };
 const RN_WS = { cabling: 'IT Facility — Cabling (gồm Hub)', network: 'IT Network', vc: 'Video Conference' };
 const RN_KIND = { estimate: 'Dự toán', awarded: 'Báo giá trúng', actual: 'Thực chi' };
 const RN_TYPE = { it: 'Dự án IT', renovation: 'Cải tạo văn phòng' };
@@ -211,7 +211,7 @@ function rnRenderItDetail() {
 }
 
 /* Tài liệu: uploaded one by one (quotes, contracts, acceptance / handover minutes, CO / CQ with serials) plus the current documents of linked
-   Hồ sơ chứng từ (read-only here). Categories are the ones of Hồ sơ chứng từ (DB_CATS); search runs in the backend (serials by `norm_serial`). */
+   Hồ sơ chứng từ (read-only here). Categories are the ones of Hồ sơ chứng từ (DB_CATS); filter runs in the browser (serials like `identity.norm_serial`). */
 const RN_DOC_FILTER_MIN = 10;
 function rnDocRow(d, x) {
   const edit = x.source === 'upload' && d.canEditDocs;
@@ -242,16 +242,12 @@ function rnDocsBlock(d) {
 }
 
 function rnDocFilter(input) {
-  clearTimeout(rnState.docTimer);
-  rnState.docTimer = setTimeout(async () => {
-    const d = rnState.current, box = $('#rnDocList');
-    if (!d || !box) return;
-    const q = input.value.trim();
-    let html;
-    try { html = rnDocTable(d, (await apiRequest(rnUrl(d.code, 'documents') + `?q=${encodeURIComponent(q)}`)).items); }
-    catch (err) { html = uiError(err.message); }
-    if (input.value.trim() === q) box.innerHTML = html;           // a slower reply for an older query never overwrites a newer one
-  }, 250);
+  const d = rnState.current, box = $('#rnDocList');
+  if (!d || !box) return;
+  const fold = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase();
+  const q = input.value.trim(), needle = fold(q), key = q.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const hit = (x) => [x.title, x.docNumber, x.vendor, x.fileName].some(t => fold(t).includes(needle)) || (key && x.serialKeys.some(k => k.includes(key)));
+  box.innerHTML = rnDocTable(d, q ? d.documents.filter(hit) : d.documents);
 }
 
 function rnOpenDoc(d, x) {
@@ -271,7 +267,7 @@ function rnOpenDoc(d, x) {
     <button class="btn btn-primary btn-sm" type="button" id="docSave">${x ? 'Lưu' : 'Tải lên'}</button>`);
   spOnce('#docSave', async () => {
     const f = { category: $('#docCat').value, title: $('#docTitle').value.trim(), docNumber: $('#docNo').value.trim(), issuedOn: $('#docDate').value,
-      vendorName: $('#docVendor').value.trim(), amount: $('#docAmt').value.trim(), serials: $('#docSerials').value };
+      vendor: $('#docVendor').value.trim(), amount: $('#docAmt').value.trim(), serials: $('#docSerials').value };
     try {
       let opts;
       if (x) opts = { method: 'PUT', body: JSON.stringify(f) };
@@ -282,8 +278,8 @@ function rnOpenDoc(d, x) {
         Object.entries(f).forEach(([k, val]) => fd.append(k, val));
         opts = { method: 'POST', body: fd };
       }
-      await apiRequest(rnUrl(d.code, 'documents', ...(x ? [x.id] : [])), opts);
-      $('#spDialog').close(); await rnOpen(d.code);
+      const detail = await apiRequest(rnUrl(d.code, 'documents', ...(x ? [x.id] : [])), opts);
+      $('#spDialog').close(); await rnApply(d, detail);
     } catch (err) { spMsg(err.message); }
   });
 }
@@ -423,7 +419,7 @@ async function rnAction(act, btn) {
   if (act === 'doc-dl' && doc) return qtDownload(rnUrl(d.code, 'documents', doc.id, 'file'), doc.fileName || 'tai-lieu', btn);
   if (act === 'doc-del' && doc) {
     if (!await uiConfirm(`Xoá tài liệu “${doc.title || doc.fileName}”? File cũng bị xoá.`)) return;
-    return run(() => apiRequest(rnUrl(d.code, 'documents', doc.id), { method: 'DELETE' }), 'Đã xoá tài liệu.');
+    return run(() => apiRequest(rnUrl(d.code, 'documents', doc.id), { method: 'DELETE' }), 'Đã xoá tài liệu.', true);
   }
   if (act === 'groups') return rnOpenGroups();
   if (act === 'xlsx') return qtDownload(rnUrl(d.code, 'export.xlsx'), `${d.kind === 'it' ? d.code : 'cai-tao-' + d.floor}.xlsx`, btn);

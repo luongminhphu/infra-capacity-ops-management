@@ -102,18 +102,13 @@ def _doc_out(i: DocItem, f: Optional[SpendFile], bundle: Optional[str], labels: 
             "createdAt": to_iso_utc(i.created_at), "createdBy": i.created_by}
 
 
-def documents(db: Session, p: Any, q: str = "") -> List[Dict[str, Any]]:
-    """Own uploaded documents + current trusted items of linked bundles, by category then oldest first. `q` matches title / number / vendor /
-    file name, or a serial through `norm_serial` on both sides (F4). Two queries, no per-row lookups."""
+def documents(db: Session, p: Any) -> List[Dict[str, Any]]:
+    """Own uploaded documents + current trusted items of linked bundles, by category then oldest first. Two queries, no per-row lookups."""
     from .doc_bundles import CATEGORIES
     own = db.query(DocItem).filter(DocItem.project_id == p.id).all()
     linked = _trusted_bundle_items(db, p).all()
     fl = {f.id: f for f in db.query(SpendFile).filter(SpendFile.id.in_([i.file_id for i in own + [x for x, _ in linked] if i.file_id] or [0]))}
     rows = [_doc_out(i, fl.get(i.file_id), None, CATEGORIES) for i in own] + [_doc_out(i, fl.get(i.file_id), code, CATEGORIES) for i, code in linked]
-    if q.strip():
-        needle, key = norm_text(q), norm_serial(q)
-        rows = [r for r in rows if any(needle in norm_text(r[k] or "") for k in ("title", "docNumber", "vendor", "fileName"))
-                or (key and any(key in k for k in r["serialKeys"]))]
     order = {c: n for n, c in enumerate(CATEGORIES)}
     return sorted(rows, key=lambda r: (order[r["category"]], r["createdAt"] or "", r["id"]))
 
