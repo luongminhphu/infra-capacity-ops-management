@@ -83,6 +83,7 @@ def ensure_schema() -> None:
         "renovation_projects": [("kind", "VARCHAR(12) NOT NULL DEFAULT 'renovation'"), ("scale_json", "TEXT"),
                                 ("manual_estimate", "BIGINT"), ("manual_awarded", "BIGINT"), ("manual_actual", "BIGINT"),
                                 ("phase", "VARCHAR(10) NOT NULL DEFAULT 'init'")],
+        "doc_items": [("project_id", "INTEGER REFERENCES renovation_projects(id)")],
         "proposals": [("quote_request_id", "INTEGER REFERENCES quote_requests(id)")],
         "spend_notify_channels": [("ops_alerts", "BOOLEAN DEFAULT FALSE"), ("ops_min_level", "VARCHAR(8)"), ("chat_id", "VARCHAR(64)")],
         "budget_plan_lines": [("detail", "VARCHAR(1000)"), ("plan_assets", "TEXT")],

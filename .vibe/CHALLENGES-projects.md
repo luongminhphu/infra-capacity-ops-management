@@ -36,3 +36,13 @@
 - F3 Minor lệch status khi rollout → Accepted: UPDATE đối xứng status='planning' ↔ phase trước execute (status <> 'closed'); có test.
 - F4 Minor reopen dự án chốt trước P-02 về Khởi tạo → Accepted: reopen đặt phase='execute' khi phase trước execute.
 - F5 Minor → Accepted: doneAt qua timeutil.to_iso_utc; nextMilestone bỏ cho dự án đã chốt; done phải là bool (422); POST theo quy tắc F1.
+
+# Gate 1 — P-03 (Fable, 05/12): PASS WITH CONCERNS
+- F1 Major báo giá dự án IT không tick → Accepted: cùng điều kiện danh sách gói báo giá trên trang (renovation_project_id, hoặc kind it ∧ capex_project_id).
+- F2 Major tick khi chưa có file / chưa xác nhận → Accepted: quotation cần Quotation.file_id; contract cần status = 'signed'; nguồn hợp đồng chỉ cho kind it (cải tạo chung Capex nhiều tầng thì không áp).
+- F3 Major SpendFile mồ côi → Accepted: xoá item → flush → db.delete(file) → commit → files.remove (mẫu spend_docs).
+- F4 Major validate thứ hai / serial hai dạng → Accepted: được sửa doc_bundles.py, tách phần trường của `_row` thành helper dùng chung; serial lưu như người gõ, lọc so khớp bằng norm_serial hai vế ở backend.
+- F5 Minor → Accepted: CHECK (bundle_id IS NULL) <> (project_id IS NULL) và project_id IS NULL OR file_id IS NOT NULL.
+- F6 Minor → Accepted: IntegrityError khi xoá dự án → 409.
+- F7 Minor → Accepted: dùng doc_bundles.read_file (không thêm nhánh 410 riêng).
+- Q1 tải biên bản nghiệm thu tick checklist chỉ cần editor: chấp nhận — checklist là thông tin, cổng approver nằm ở mốc (P-02). Q2 bundle nối hợp đồng / thanh toán / Capex: ngoài phạm vi, ghi tài liệu. Q3 CO / CQ ảnh JPG: chỉ PDF / docx / xlsx, thông báo lỗi + tài liệu nói rõ "scan thành PDF".

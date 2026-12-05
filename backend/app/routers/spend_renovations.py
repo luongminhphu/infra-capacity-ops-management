@@ -18,15 +18,17 @@ from .. import excel_renovation, report_renovation
 from ..database import get_db
 from ..features import require_feature
 from ..models import User
-from ..spend import codes, files, quotes as qm, renovation as rv, service
+from ..shared.identity import norm_serial
+from ..spend import codes, doc_bundles, files, quotes as qm, renovation as rv, service
 from ..spend.fiscal import today_vn
 from ..spend.models import (
-    COST_KINDS, PROJECT_PHASES, CapexProject, ProjectMilestone, Quotation, QuotationLine, QuoteRequest, RenovationCost,
-    RenovationCostGroup, RenovationProject, SpendVendor,
+    COST_KINDS, PROJECT_PHASES, CapexProject, DocItem, ProjectMilestone, Quotation, QuotationLine, QuoteRequest, RenovationCost,
+    RenovationCostGroup, RenovationProject, SpendFile, SpendVendor,
 )
 from ..spend.roles import has_role, require_spend
 from ..timeutil import to_iso_utc
 
+DOCS_BLOCK = "Dự án còn tài liệu — xoá tài liệu trước."
 router = APIRouter(prefix="/api/spend", tags=["spend-renovations"], dependencies=[Depends(require_feature("spend"))])
 STATUS_LABELS = {"planning": "Lập kế hoạch", "executing": "Đang thi công", "closed": "Đã chốt"}
 SCALE_FIELDS = (("nodes", "nodes", "số node mạng"), ("headcount", "headcount", "số nhân sự"), ("area_m2", "areaM2", "diện tích"),
@@ -166,12 +168,21 @@ def _milestone_perms(user: Optional[User], p: RenovationProject, m: ProjectMiles
             "canEdit": ok and (appr or not rv.milestone_needs_approver(m.phase, m.phase, False, done))}
 
 
+def _can_edit_docs(user: Optional[User], p: RenovationProject) -> bool:
+    """A closed project is frozen for editors: only an approver changes its documents (D17)."""
+    return user is not None and has_role(user, "approver" if p.status == "closed" else "editor")
+
+
 def _progress(db: Session, p: RenovationProject, user: Optional[User]) -> Dict[str, Any]:
     today = today_vn()
     ms = (db.query(ProjectMilestone).filter_by(project_id=p.id)
           .order_by(ProjectMilestone.due_date.is_(None), ProjectMilestone.due_date, ProjectMilestone.id).all())
-    return {"milestones": [{**rv.milestone_out(m, today), **_milestone_perms(user, p, m)} for m in ms], "phases": rv.phase_list(),
-            "checklist": rv.checklist(rv.doc_categories(db, [p.id])[p.id], rv.phase_of(p))}
+    out = {"milestones": [{**rv.milestone_out(m, today), **_milestone_perms(user, p, m)} for m in ms], "phases": rv.phase_list()}
+    if user is None:                                     # exports read neither documents nor the checklist
+        return out
+    docs = rv.documents(db, p)
+    return {**out, "checklist": rv.checklist(rv.doc_categories(db, p, {d["category"] for d in docs}), rv.phase_of(p)), "documents": docs,
+            "canEditDocs": _can_edit_docs(user, p)}
 
 
 def history_for(db: Session, p: RenovationProject) -> List[RenovationProject]:
@@ -408,11 +419,17 @@ def delete_project(code: str, request: Request, user: User = Depends(require_spe
     p = _project(db, code)
     if db.query(QuoteRequest.id).filter_by(renovation_project_id=p.id).first():
         raise HTTPException(409, "Dự án đang gắn gói báo giá — bỏ liên kết trước khi xoá.")
+    if db.query(DocItem.id).filter_by(project_id=p.id).first():
+        raise HTTPException(409, DOCS_BLOCK)
     service.audit(db, user, request, "spend.renovation.delete", code=p.code, floor=p.floor, year=p.year)
     db.query(RenovationCost).filter_by(project_id=p.id).delete(synchronize_session=False)
     db.query(ProjectMilestone).filter_by(project_id=p.id).delete(synchronize_session=False)
     db.delete(p)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:                        # a document was uploaded after the check
+        db.rollback()
+        raise HTTPException(409, DOCS_BLOCK) from exc
     return {"ok": True}
 
 
@@ -702,6 +719,100 @@ def reopen_project(code: str, request: Request, user: User = Depends(require_spe
     service.audit(db, user, request, "spend.renovation.reopen", code=p.code)
     db.commit()
     return build_detail(db, p, user=user)
+
+
+# ================================================================ project documents (P-03)
+MAX_PROJECT_SERIALS = 200
+IMAGE_HINT = " CO / CQ dạng ảnh hãy scan thành PDF."
+
+
+def _serial_list(v: Any) -> List[str]:
+    """Serials as typed (one per line, comma or semicolon), de-duplicated by `norm_serial`; a list is accepted too."""
+    parts = v if isinstance(v, list) else re.split(r"[\n,;]+", str(v or ""))
+    seen, out = set(), []
+    for x in (str(x).strip() for x in parts):
+        if x and (k := norm_serial(x) or x) not in seen:
+            seen.add(k)
+            out.append(x)
+    return out
+
+
+def _doc_fields(raw: Dict[str, Any]) -> Dict[str, Any]:
+    """Validated doc_items columns from the form / JSON body. PUT is a full replace: a field left out is cleared."""
+    return doc_bundles.item_fields({**raw, "serials": _serial_list(raw.get("serials")), "vendor": raw.get("vendor")}, MAX_PROJECT_SERIALS)
+
+
+def _doc_project(db: Session, code: str, user: User) -> RenovationProject:
+    p = _project(db, code)
+    if not _can_edit_docs(user, p):
+        raise HTTPException(403, "Dự án đã chốt — cần quyền Duyệt để sửa tài liệu.")
+    return p
+
+
+def _project_doc(db: Session, p: RenovationProject, doc_id: int) -> DocItem:
+    it = db.query(DocItem).filter(DocItem.id == doc_id, DocItem.project_id == p.id, DocItem.bundle_id.is_(None)).first()
+    if not it:
+        raise HTTPException(404, "Không tìm thấy tài liệu trong dự án này.")
+    return it
+
+
+@router.post("/renovations/{code}/documents")
+async def add_document(code: str, request: Request, file: UploadFile = File(...), category: str = Form(...), title: Optional[str] = Form(None),
+                       docNumber: Optional[str] = Form(None), issuedOn: Optional[str] = Form(None),
+                       vendor: Optional[str] = Form(None), amount: Optional[str] = Form(None), serials: Optional[str] = Form(None),
+                       user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+    p = _doc_project(db, code, user)
+    cols = _doc_fields(dict(category=category, title=title, docNumber=docNumber, issuedOn=issuedOn,
+                            vendor=vendor, amount=amount, serials=serials))
+    data = await files.read_upload(file)
+    try:
+        row, tmp, final = files.store(db, data, file.filename, user.username)
+    except HTTPException as exc:
+        if exc.status_code == 415:
+            raise HTTPException(415, str(exc.detail) + IMAGE_HINT) from exc
+        raise
+    try:
+        db.add(DocItem(project_id=p.id, seq=1, file_id=row.id, created_by=user.username, **cols))
+        service.audit(db, user, request, "spend.renovation.doc_add", code=p.code, category=cols["category"], sha256=row.sha256)
+        db.commit()
+        files.finalize(tmp, final)
+    except Exception:
+        db.rollback()
+        files.discard(tmp)
+        raise
+    return build_detail(db, p, user=user)
+
+
+@router.put("/renovations/{code}/documents/{doc_id}")
+def update_document(code: str, doc_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
+                    db: Session = Depends(get_db)):
+    p = _doc_project(db, code, user)
+    it = _project_doc(db, p, doc_id)
+    for k, v in _doc_fields(data).items():
+        setattr(it, k, v)
+    service.audit(db, user, request, "spend.renovation.doc_update", code=p.code, id=it.id)
+    db.commit()
+    return build_detail(db, p, user=user)
+
+
+@router.delete("/renovations/{code}/documents/{doc_id}")
+def delete_document(code: str, doc_id: int, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+    p = _doc_project(db, code, user)
+    it = _project_doc(db, p, doc_id)
+    row = db.get(SpendFile, it.file_id)
+    service.audit(db, user, request, "spend.renovation.doc_delete", code=p.code, id=it.id, category=it.category, sha256=row.sha256)
+    db.delete(it)
+    db.flush()
+    db.delete(row)
+    db.commit()
+    files.remove(row)                                    # after the commit: a failed commit keeps the file
+    return build_detail(db, p, user=user)
+
+
+@router.get("/renovations/{code}/documents/{doc_id}/file")
+def download_document(code: str, doc_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    row = db.get(SpendFile, _project_doc(db, _project(db, code), doc_id).file_id)
+    return _download(doc_bundles.read_file(row), row.original_name, row.mime)
 
 
 # ================================================================ import of the Summarize workbook

@@ -101,6 +101,7 @@ function rnBind() {
     rnState.history = $$('[data-rn-hist]').filter(x => x.checked).map(x => x.value);
     rnOpen(rnState.current.code);
   });
+  mount.addEventListener('input', (e) => { if (e.target.id === 'rnDocQ') rnDocFilter(e.target); });
   mount.addEventListener('keydown', (e) => {
     const row = spState.sub === 'renovations' && e.target.closest('[data-rn-code]');
     if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); rnOpen(row.dataset.rnCode); }
@@ -151,6 +152,7 @@ function rnRenderDetail() {
         </div>
       </div>
       ${rnProgressBlock(d)}
+      ${rnDocsBlock(d)}
       <dl class="sp-dl rn-scale">${scale.map(([l, v]) => `<div class="sp-dl-item"><dt>${l}</dt><dd>${v === null || v === undefined ? '—' : esc(v)}</dd></div>`).join('')}</dl>
       ${d.warnings.map(w => `<p class="criteria-status">${esc(w)}</p>`).join('')}
       <div class="rn-hist"><span class="muted-sub sr-inline">So sánh với:</span>
@@ -188,6 +190,7 @@ function rnRenderItDetail() {
         </div>
       </div>
       ${rnProgressBlock(d)}
+      ${rnDocsBlock(d)}
       <div class="sp-h">Tiền</div>
       <dl class="sp-dl rn-money">${['estimate', 'awarded', 'actual'].map(card).join('')}</dl>
       ${m.vatMixed ? uiNote('Dự toán Capex chưa VAT, thực chi sau VAT.', 'warn') : ''}
@@ -205,6 +208,80 @@ function rnRenderItDetail() {
       <p class="src-result" id="rnMsg" role="status"></p>
     </section>`;
   refreshIcons(); dbHydrate($('#spendMount'));
+}
+
+/* Tài liệu: uploaded one by one (quotes, contracts, acceptance / handover minutes, CO / CQ with serials) plus the current documents of linked
+   Hồ sơ chứng từ (read-only here). Categories are the ones of Hồ sơ chứng từ (DB_CATS); filter runs in the browser (serials like `identity.norm_serial`). */
+const RN_DOC_FILTER_MIN = 10;
+function rnDocRow(d, x) {
+  const edit = x.source === 'upload' && d.canEditDocs;
+  const serials = x.serials.length ? `<span class="muted-sub">Serial: ${x.serials.map(esc).join(', ')}</span>` : '';
+  const from = x.source === 'bundle' ? `<button class="btn btn-ghost btn-sm sp-link" type="button" data-db-goto="${esc(x.bundleCode)}">${esc(x.bundleCode)}</button>` : 'Tải lên';
+  const file = x.source === 'upload'
+    ? `<button class="btn btn-ghost btn-sm sp-link" type="button" data-rn-act="doc-dl" data-rn-arg="${esc(x.id)}">${esc(x.fileName || 'Tải về')}</button>` : esc(x.fileName || 'Chưa tách thành file');
+  return `<tr><td>${uiTag(x.categoryLabel)}</td><td class="wrap">${esc(x.title || x.fileName || '—')}${x.docNumber ? `<span class="muted-sub">Số ${esc(x.docNumber)}</span>` : ''}${serials}</td>
+    <td>${x.issuedOn ? uiDateTime(x.issuedOn, 'date') : '—'}</td><td class="wrap">${esc(x.vendor || '—')}</td><td class="num">${rnMoney(x.amount)}</td>
+    <td class="wrap">${file}<span class="muted-sub">${from}</span></td>
+    <td>${edit ? `<button class="btn btn-ghost btn-sm" type="button" data-rn-act="doc-edit" data-rn-arg="${esc(x.id)}">Sửa</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-rn-act="doc-del" data-rn-arg="${esc(x.id)}">Xoá</button>` : ''}</td></tr>`;
+}
+
+function rnDocTable(d, items) {
+  return spTableOrEmpty('<tr><th>Loại</th><th>Tài liệu</th><th>Ngày</th><th>Nhà cung cấp</th><th class="num">Số tiền</th><th>File</th><th></th></tr>',
+    items.map(x => rnDocRow(d, x)).join(''), 'Chưa có tài liệu nào.');
+}
+
+function rnDocsBlock(d) {
+  if (d.isHistorical) return '';
+  const docs = d.documents || [];
+  const filter = docs.length > RN_DOC_FILTER_MIN
+    ? `<label class="field rn-doc-q"><span>Lọc theo serial hoặc tên</span><input type="search" id="rnDocQ" maxlength="80" autocomplete="off"></label>` : '';
+  return `<div class="sp-h">Tài liệu</div>
+    ${filter}<div id="rnDocList">${rnDocTable(d, docs)}</div>
+    ${d.canEditDocs ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="doc-add"><i data-lucide="plus"></i>Thêm tài liệu</button>' : ''}`;
+}
+
+function rnDocFilter(input) {
+  const d = rnState.current, box = $('#rnDocList');
+  if (!d || !box) return;
+  const fold = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase();
+  const q = input.value.trim(), needle = fold(q), key = q.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const hit = (x) => [x.title, x.docNumber, x.vendor, x.fileName].some(t => fold(t).includes(needle)) || (key && x.serialKeys.some(k => k.includes(key)));
+  box.innerHTML = rnDocTable(d, q ? d.documents.filter(hit) : d.documents);
+}
+
+function rnOpenDoc(d, x) {
+  const v = x || { category: 'acceptance', serials: [] };
+  const cats = DB_CATS.map(([k, l]) => spOpt(k, l, v.category)).join('');
+  uiPanelDialog(x ? 'Sửa tài liệu' : 'Thêm tài liệu', `<form id="docForm" class="sp-form" novalidate>
+      ${x ? '' : uiDropzone('docFile', 'Chọn file tài liệu', 'PDF, .docx, .xlsx — ảnh hãy scan thành PDF', '.pdf,.docx,.xlsx')}
+      <div class="src-grid">
+        <label class="field"><span>Loại</span><select id="docCat">${cats}</select></label>
+        <label class="field"><span>Tiêu đề</span><input id="docTitle" maxlength="255" value="${esc(v.title || '')}"></label>
+        <label class="field"><span>Số tài liệu</span><input id="docNo" maxlength="100" value="${esc(v.docNumber || '')}"></label>
+        <label class="field"><span>Ngày</span><input data-date id="docDate" value="${esc(v.issuedOn || '')}"></label>
+        <label class="field"><span>Nhà cung cấp</span><input id="docVendor" maxlength="255" value="${esc(v.vendor || '')}"></label>
+        <label class="field"><span>Số tiền (đ)</span><input id="docAmt" inputmode="numeric" value="${esc(v.amount === null || v.amount === undefined ? '' : rnAmtText(v.amount))}"></label>
+        <label class="field sp-span2"><span>Serial (CO / CQ)</span><textarea id="docSerials" rows="3" placeholder="Mỗi dòng một serial, hoặc cách nhau bằng dấu phẩy">${esc(v.serials.join('\n'))}</textarea></label>
+      </div></form>`, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
+    <button class="btn btn-primary btn-sm" type="button" id="docSave">${x ? 'Lưu' : 'Tải lên'}</button>`);
+  spOnce('#docSave', async () => {
+    const f = { category: $('#docCat').value, title: $('#docTitle').value.trim(), docNumber: $('#docNo').value.trim(), issuedOn: $('#docDate').value,
+      vendor: $('#docVendor').value.trim(), amount: $('#docAmt').value.trim(), serials: $('#docSerials').value };
+    try {
+      let opts;
+      if (x) opts = { method: 'PUT', body: JSON.stringify(f) };
+      else {
+        const file = $('#docFile').files[0];
+        if (!file) throw new Error('Chọn file tài liệu.');
+        const fd = new FormData(); fd.append('file', file);
+        Object.entries(f).forEach(([k, val]) => fd.append(k, val));
+        opts = { method: 'POST', body: fd };
+      }
+      const detail = await apiRequest(rnUrl(d.code, 'documents', ...(x ? [x.id] : [])), opts);
+      $('#spDialog').close(); await rnApply(d, detail);
+    } catch (err) { spMsg(err.message); }
+  });
 }
 
 /* Tiến độ: phase strip, milestones, document checklist — names, gates and per-milestone rights come from the backend
@@ -234,7 +311,7 @@ function rnProgressBlock(d) {
     <ol class="rn-phases" aria-label="Giai đoạn dự án">${strip}</ol>
     ${spTableOrEmpty('<tr><th>Mốc</th><th>Giai đoạn</th><th>Hạn</th><th>Trạng thái</th><th></th></tr>', rows, 'Chưa có mốc nào.')}
     ${ed ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="ms-add"><i data-lucide="plus"></i>Thêm mốc</button>' : ''}
-    ${checks ? `<div class="sp-h">Tài liệu theo giai đoạn</div><ul class="sp-cc">${checks}</ul><p class="muted-sub">“Có” = có trong hồ sơ chứng từ liên kết với dự án.</p>` : ''}`;
+    ${checks ? `<div class="sp-h">Tài liệu theo giai đoạn</div><ul class="sp-cc">${checks}</ul><p class="muted-sub">“Có” = có trong tài liệu dự án, hồ sơ chứng từ, báo giá hoặc hợp đồng liên kết.</p>` : ''}`;
 }
 
 function rnOpenMilestone(d, m) {
@@ -335,6 +412,14 @@ async function rnAction(act, btn) {
   if (act === 'ms-del' && ms) {
     if (!await uiConfirm(`Xoá mốc “${ms.name}”?`)) return;
     return run(() => apiRequest(rnUrl(d.code, 'milestones', ms.id), { method: 'DELETE' }), '', true);
+  }
+  const doc = d.documents && d.documents.find(x => String(x.id) === arg && x.source === 'upload');
+  if (act === 'doc-add') return rnOpenDoc(d);
+  if (act === 'doc-edit') return doc && rnOpenDoc(d, doc);
+  if (act === 'doc-dl' && doc) return qtDownload(rnUrl(d.code, 'documents', doc.id, 'file'), doc.fileName || 'tai-lieu', btn);
+  if (act === 'doc-del' && doc) {
+    if (!await uiConfirm(`Xoá tài liệu “${doc.title || doc.fileName}”? File cũng bị xoá.`)) return;
+    return run(() => apiRequest(rnUrl(d.code, 'documents', doc.id), { method: 'DELETE' }), 'Đã xoá tài liệu.', true);
   }
   if (act === 'groups') return rnOpenGroups();
   if (act === 'xlsx') return qtDownload(rnUrl(d.code, 'export.xlsx'), `${d.kind === 'it' ? d.code : 'cai-tao-' + d.floor}.xlsx`, btn);

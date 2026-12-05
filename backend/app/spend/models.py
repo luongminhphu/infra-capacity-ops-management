@@ -945,6 +945,10 @@ class DocItem(Base):
         CheckConstraint("(page_from IS NULL AND page_to IS NULL) OR (page_from IS NOT NULL AND page_to IS NOT NULL AND page_from >= 1 AND page_to >= page_from)",
                         name="ck_doc_item_pages"),
         CheckConstraint("amount IS NULL OR amount >= 0", name="ck_doc_item_amount"),
+        # a document belongs to a bundle or (uploaded on its own) to one project, and the project's one always has its file
+        CheckConstraint("(bundle_id IS NULL AND project_id IS NOT NULL) OR (bundle_id IS NOT NULL AND project_id IS NULL)",
+                        name="ck_doc_item_owner"),
+        CheckConstraint("project_id IS NULL OR file_id IS NOT NULL", name="ck_doc_item_project_file"),
         # only current items are unique by seq; superseded ones are split history
         Index("uq_doc_item_seq", "bundle_id", "seq", unique=True,
               postgresql_where=text("superseded_at IS NULL"), sqlite_where=text("superseded_at IS NULL")),
@@ -952,6 +956,7 @@ class DocItem(Base):
 
     id = Column(Integer, primary_key=True)
     bundle_id = Column(Integer, ForeignKey("doc_bundles.id", ondelete="CASCADE"), nullable=True, index=True)
+    project_id = Column(Integer, ForeignKey("renovation_projects.id", ondelete="RESTRICT"), nullable=True, index=True)   # uploaded on its own
     seq = Column(Integer, nullable=False, default=1)
     category = Column(String(20), nullable=False, default="other")
     page_from = Column(Integer, nullable=True)

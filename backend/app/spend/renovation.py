@@ -17,12 +17,13 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from ..shared.identity import norm_serial
 from ..shared.text import norm_text, parse_number, to_int
 from ..timeutil import to_iso_utc
 from . import prices
 from .models import (
     PROJECT_PHASES, CapexItem, Contract, ContractPayment, DocBundle, DocItem, DocLink, ProjectMilestone, Quotation,
-    QuotationLine, QuoteRequest, RenovationProject,
+    QuotationLine, QuoteRequest, RenovationProject, SpendFile,
 )
 
 WORKSTREAMS = ("cabling", "network", "vc")
@@ -71,18 +72,45 @@ def checklist(present: Any, phase: str) -> List[Dict[str, Any]]:
             for ph in PROJECT_PHASES[:upto] for c in PHASE_DOCS.get(ph, ())]
 
 
-def doc_categories(db: Session, project_ids: Sequence[int]) -> Dict[int, set]:
-    """Categories of documents linked to each project through a Hồ sơ chứng từ bundle. Only current items
-    that a person typed, or that AI produced in a bundle someone has saved (split_at), count (F2)."""
-    out: Dict[int, set] = {i: set() for i in project_ids}
-    if project_ids:
-        q = (db.query(DocLink.project_id, DocItem.category).join(DocItem, DocItem.bundle_id == DocLink.bundle_id)
-             .join(DocBundle, DocBundle.id == DocLink.bundle_id)
-             .filter(DocLink.project_id.in_(list(project_ids)), DocItem.superseded_at.is_(None),
-                     or_(DocItem.source == "manual", DocBundle.split_at.isnot(None))).distinct())
-        for pid, cat in q:
-            out[pid].add(cat)
+def _trusted_bundle_items(db: Session, p: Any):
+    """Current items of the bundles linked to `p` that a person typed, or that AI produced in a bundle someone has saved (split_at) (F2)."""
+    return (db.query(DocItem, DocBundle.code).join(DocLink, DocItem.bundle_id == DocLink.bundle_id).join(DocBundle, DocBundle.id == DocItem.bundle_id)
+            .filter(DocLink.project_id == p.id, DocItem.superseded_at.is_(None), or_(DocItem.source == "manual", DocBundle.split_at.isnot(None))))
+
+
+def doc_categories(db: Session, p: Any, docs: set) -> set:
+    """Checklist categories present for project `p`: its own uploaded documents, the trusted items of linked bundles, a quotation file in
+    one of its quote packages (the page's list: renovation link, or an IT project's Capex) and, for an IT project with Capex, a signed contract.
+    `docs` = categories of `documents(db, p)`, computed once by the caller."""
+    out = set(docs)
+    capex = p.capex_project_id if p.kind == "it" else None
+    own = QuoteRequest.renovation_project_id == p.id
+    if db.query(Quotation.id).join(QuoteRequest, QuoteRequest.id == Quotation.request_id).filter(
+            Quotation.file_id.isnot(None), or_(own, QuoteRequest.capex_project_id == capex) if capex else own).first():
+        out.add("quotation")
+    if capex and db.query(Contract.id).filter(Contract.capex_project_id == capex, Contract.status == "signed").first():
+        out.add("contract")
     return out
+
+
+def _doc_out(i: DocItem, f: Optional[SpendFile], bundle: Optional[str], labels: Dict[str, str]) -> Dict[str, Any]:
+    serials = json.loads(i.serials) if i.serials else []
+    return {"id": i.id, "category": i.category, "categoryLabel": labels[i.category], "title": i.title, "docNumber": i.doc_number,
+            "issuedOn": i.issued_on.isoformat() if i.issued_on else None, "vendor": i.vendor_name, "vendorId": i.vendor_id, "amount": i.amount,
+            "serials": serials, "serialKeys": [k for k in map(norm_serial, serials) if k], "source": "bundle" if bundle else "upload",
+            "bundleCode": bundle, "fileName": f.original_name if f else None, "sizeBytes": f.size_bytes if f else None,
+            "createdAt": to_iso_utc(i.created_at), "createdBy": i.created_by}
+
+
+def documents(db: Session, p: Any) -> List[Dict[str, Any]]:
+    """Own uploaded documents + current trusted items of linked bundles, by category then oldest first. Two queries, no per-row lookups."""
+    from .doc_bundles import CATEGORIES
+    own = db.query(DocItem).filter(DocItem.project_id == p.id).all()
+    linked = _trusted_bundle_items(db, p).all()
+    fl = {f.id: f for f in db.query(SpendFile).filter(SpendFile.id.in_([i.file_id for i in own + [x for x, _ in linked] if i.file_id] or [0]))}
+    rows = [_doc_out(i, fl.get(i.file_id), None, CATEGORIES) for i in own] + [_doc_out(i, fl.get(i.file_id), code, CATEGORIES) for i, code in linked]
+    order = {c: n for n, c in enumerate(CATEGORIES)}
+    return sorted(rows, key=lambda r: (order[r["category"]], r["createdAt"] or "", r["id"]))
 
 
 def milestone_out(m: Any, today: dt.date) -> Dict[str, Any]:
