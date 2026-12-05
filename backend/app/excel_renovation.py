@@ -8,7 +8,7 @@ A missing history value is left empty and the KPI says "không có số liệu" 
 Second sheet: KPI history; third: alerts. Text cells are never formulas."""
 import datetime as dt
 import io
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
@@ -19,14 +19,40 @@ from .excel_style import MONEY, NAVY, _fill, _font, _print_setup, _sheet_title, 
 from .spend import renovation as rv
 from .timeutil import VN_TZ
 
+DATE = "dd/mm/yyyy"
 ROMAN = {"cabling": "I", "network": "II", "vc": "III"}
 TITLES = {"cabling": "IT FACILITY", "network": "IT NETWORK", "vc": "VIDEO CONFERENCE SYSTEM"}
 KPI_TEXT = {"cabling": "Chi phí trung bình của 01 node mạng", "network": "Chi phí trung bình của 01 node mạng",
             "vc": "Chi phí trung bình của 01 phòng họp VC"}
 
 
+def _date(iso: Optional[str]) -> Optional[dt.date]:
+    return dt.date.fromisoformat(iso) if iso else None
+
+
 def _count(ws: str, p: Dict[str, Any]) -> Optional[int]:
     return p.get("nodes") if ws in ("cabling", "network") else p.get("vcRooms")
+
+
+def _progress_sheets(wb: Workbook, d: Dict[str, Any]) -> None:
+    """Sheets "Tiến độ" (milestones + checklist) and "Tài liệu"; none for a historical project."""
+    if d["isHistorical"]:
+        return
+    ws = wb.create_sheet("Tiến độ")
+    _widths(ws, {"A": 34, "B": 18, "C": 14, "D": 30, "E": 14})
+    r = _sheet_title(ws, f"Tiến độ — {d['code']}", f"Giai đoạn hiện tại: {d['phaseLabel']}", 5)
+    r = _write_rows(ws, r, ["Mốc", "Giai đoạn", "Hạn", "Ngày xong · người", "Trạng thái"],
+                    [[m["name"], m["phaseLabel"], _date(m["dueDate"]), f"{_date(m['doneDate']):%d/%m/%Y} · {m['doneBy'] or '—'}" if m["doneDate"] else None,
+                      m["stateLabel"]] for m in d["milestones"]], {3: DATE}) + 2
+    _write_rows(ws, r, ["Tài liệu cần có", "Giai đoạn", "Tình trạng"],
+                [[c["label"], rv.PHASE_LABELS[c["phase"]], "Có" if c["done"] else "Chưa có"] for c in d["checklist"]])
+    dc = wb.create_sheet("Tài liệu")
+    _widths(dc, {"A": 24, "B": 36, "C": 14, "D": 24, "E": 16, "F": 50, "G": 16})
+    r = _sheet_title(dc, f"Tài liệu — {d['code']}", f"{len(d['documents'])} tài liệu", 7)
+    _write_rows(dc, r, ["Loại", "Tiêu đề / số", "Ngày", "NCC", "Số tiền (VND)", "Serial", "Nguồn"],
+                [[x["categoryLabel"], x["titleText"], _date(x["issuedOn"]), x["vendor"], x["amount"],
+                  rv.serials_text(x["serials"]), x["sourceLabel"]] for x in d["documents"]],
+                {3: DATE, 5: MONEY}, wrap_cols=(6,))
 
 
 def _build_it_xlsx(d: Dict[str, Any]) -> bytes:
@@ -46,6 +72,7 @@ def _build_it_xlsx(d: Dict[str, Any]) -> bytes:
     _widths(cmp_, {"A": 30, "B": 22, "C": 22, "D": 14, "E": 14})
     _write_rows(cmp_, s, ["Chỉ số", "Đơn giá dự án này", "Trung vị dự án khác", "Chênh lệch %", "Số dự án"],
                 [[x["name"], x["unit"], x["median"], x["deviationPct"], len(x["peers"])] for x in c["metrics"]], {2: MONEY, 3: MONEY})
+    _progress_sheets(wb, d)
     return to_bytes(wb)
 
 
@@ -197,6 +224,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
         r += 1
     if r == s:
         _txt(a, r, 2, "Không có chênh lệch vượt ngưỡng.")
+    _progress_sheets(wb, d)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
@@ -215,3 +243,31 @@ def _proj_head(w: str, p: Dict[str, Any]) -> str:
 def _hist_count(w: str, h: Dict[str, Any], main: str) -> Optional[int]:
     """Number of nodes (Facility, Network) or VC rooms of a previous project."""
     return h.get("count") or None
+
+
+
+
+def build_portfolio_xlsx(rows: List[Dict[str, Any]], cut: bool = False) -> bytes:
+    """One sheet, one row per project (rows of `routers.spend_renovations._list_rows` + overdueCount / missingDocs). No grand total."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Danh mục dự án"
+    head = ["Mã", "Tên", "Loại", "Năm", "Tầng", "Giai đoạn", "Trạng thái", "Giá trị chính (đ)", "Nguồn số", "Mốc kế tiếp", "Hạn",
+            "Mốc quá hạn", "Tài liệu còn thiếu"]
+    _widths(ws, dict(zip("ABCDEFGHIJKLM", (16, 36, 18, 8, 8, 14, 16, 18, 16, 30, 12, 12, 44))))
+    r = _sheet_title(ws, "Danh mục dự án", f"{len(rows)} dự án · cùng số liệu với trang Quản lý dự án", len(head))
+    dash = "—"
+    body = []
+    for x in rows:
+        hist, nm = x["isHistorical"], x["nextMilestone"]
+        source = rv.KIND_LABELS.get(x["mainKind"]) or ("Tổng theo nhóm" if x["main"] is not None else None)
+        body.append([x["code"], x["name"], rv.TYPE_LABELS[x["kind"]], x["year"], x["floor"], x["phaseLabel"], x["statusLabel"],
+                     x["main"], source, dash if hist or not nm else nm["name"], dash if hist or not nm else _date(nm["dueDate"]),
+                     dash if hist or x["overdueCount"] is None else x["overdueCount"],
+                     dash if hist else ", ".join(x["missingDocs"]) or "Đủ"])
+    last = _write_rows(ws, r, head, body, {8: MONEY, 11: DATE}, wrap_cols=(2, 10, 13))
+    if cut:
+        ws.cell(row=last + 1, column=1, value="Đã cắt ở 500 dự án")
+    ws.freeze_panes = ws.cell(row=r + 1, column=3)
+    _print_setup(ws)
+    return to_bytes(wb)

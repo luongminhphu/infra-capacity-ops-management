@@ -6,7 +6,8 @@ Numbers come from routers.spend_renovations.build_detail (the same dict as the w
 """
 from typing import Any, Dict, Optional
 
-from .pdf_kit import _base_css, bar_rows_html, _exec_visual_css, _now_str, _stat_tiles_html, esc, html_to_pdf_bytes, vn
+from .pdf_kit import (_base_css, bar_rows_html, _exec_visual_css, _now_str, _stat_tiles_html, data_table, esc, html_to_pdf_bytes,
+                      short_date, vn)
 from .report_spend import _css, _pill, _table, money_short
 from .spend import renovation as rv
 from .spend.service import money_vn
@@ -136,6 +137,33 @@ def _it_body(d: Dict[str, Any]) -> str:
     {_table(["Chỉ số", "Đơn giá dự án này", "Trung vị dự án khác", "Chênh lệch"], rows, (1, 2, 3))}</div>"""
 
 
+_MS_PILL = {"done": "ok", "overdue": "bad", "soon": "warn", "open": "na"}
+
+
+def progress_html(d: Dict[str, Any], n: int) -> str:
+    """Sections "Tiến độ" (phase, milestones, checklist) and "Tài liệu"; empty for a historical project (the page hides them)."""
+    if d["isHistorical"]:
+        return ""
+    strip = " › ".join(f"<b>{esc(p['label'])}</b>" if p["key"] == d["phase"] else esc(p["label"]) for p in d["phases"])
+    ms = data_table(["Mốc", "Giai đoạn", "Hạn", "Xong", "Trạng thái"],
+                    [[esc(m["name"]), esc(m["phaseLabel"]), esc(short_date(m["dueDate"])),
+                      esc(f"{short_date(m['doneDate'])} · {m['doneBy'] or '—'}") if m["doneDate"] else "—",
+                      _pill(m["stateLabel"], _MS_PILL[m["state"]])]
+                     for m in d["milestones"]]) if d["milestones"] else '<div class="small-note">Chưa có mốc.</div>'
+    chk = data_table(["Giai đoạn", "Tài liệu cần có", "Tình trạng"],
+                     [[esc(rv.PHASE_LABELS[c["phase"]]), esc(c["label"]), _pill("Có", "ok") if c["done"] else _pill("Chưa có", "warn")]
+                      for c in d["checklist"]]) if d["checklist"] else ""
+    docs = data_table(["Loại", "Tiêu đề / số", "Ngày", "NCC", "Số tiền", "Serial", "Nguồn"],
+                      [[esc(x["categoryLabel"]), esc(x["titleText"]), esc(short_date(x["issuedOn"])),
+                        esc(x["vendor"] or "—"), esc(money_vn(x["amount"])), f'<span style="overflow-wrap:anywhere;word-break:break-all">{esc(rv.serials_text(x["serials"], rv.SERIALS_SHOWN) or "—")}</span>',
+                        esc(x["sourceLabel"])] for x in d["documents"]], (4,)) if d["documents"] \
+        else '<div class="small-note">Chưa có tài liệu.</div>'
+    return f"""
+  <div class="section"><div class="section-title">{n}. Tiến độ</div><div class="section-sub">Giai đoạn: {strip}</div>{ms}
+    <div style="height:8px"></div>{chk}</div>
+  <div class="section"><div class="section-title">{n + 1}. Tài liệu</div>{docs}</div>"""
+
+
 def render_it_html(d: Dict[str, Any], username: str) -> str:
     generated = _now_str()
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Hồ sơ dự án IT', generated)}{_exec_visual_css()}{_css()}</style></head>
@@ -146,7 +174,7 @@ def render_it_html(d: Dict[str, Any], username: str) -> str:
     <div class="meta-row"><span>Mã: <b>{esc(d['code'])}</b> · năm {d['year']}</span><span>Trạng thái: <b>{esc(d['statusLabel'])}</b></span>
       <span>Capex: <b>{esc(d['capex']['code']) if d['capex'] else 'không gắn'}</b></span><span>Lập bởi: <b>{esc(username)}</b></span></div>
   </div></div>
-  {_it_body(d)}
+  {_it_body(d)}{progress_html(d, 4)}
 </body></html>"""
 
 
@@ -156,7 +184,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     generated = _now_str()
     scale = " · ".join(x for x in [f"{d['nodes']} node" if d["nodes"] else "", f"{d['headcount']} NS" if d["headcount"] else "",
                                    f"{d['vcRooms']} phòng VC" if d["vcRooms"] else ""] if x) or "chưa nhập quy mô"
-    body = _summary(d) + _structure(d) + _vendors(d) + _history(d) + _groups(d)
+    body = _summary(d) + _structure(d) + _vendors(d) + _history(d) + _groups(d) + progress_html(d, 5)
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Cải tạo văn phòng — chi phí IT', generated)}{_exec_visual_css()}{_css()}</style></head>
 <body>
   <div class="cover-header"><div>
