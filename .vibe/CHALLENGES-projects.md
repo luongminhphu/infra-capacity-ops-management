@@ -28,3 +28,11 @@
 - F4 Minor home.js + đọc ?code= → Accepted.
 - F5 Minor crit mãi → Accepted: agenda cắt −90 ngày, Inbox sắp theo hạn + limit; tài liệu ghi "xoá mốc hoặc chốt dự án".
 - F6 Minor → Accepted: xoá mốc tay trong delete_project, PUT /phase bump_version, ẩn tiến độ cho is_historical, due_date bắt buộc khi tạo mốc.
+
+# Gate 2 — P-02 (Fable, 05/12): PASS WITH CONCERNS
+- F1 Major editor sửa mốc nghiệm thu đã xong → Accepted. Q1 Opus chốt: mốc có cổng (accept / handover) — editor được tạo / sửa / xoá khi CHƯA xong (lập kế hoạch);
+  đánh dấu xong, bỏ xong, sửa hoặc xoá khi ĐÃ xong, đổi phase sang / khỏi nhóm cổng cần approver.
+- F2 Minor deep link giữ state cũ → Accepted: tiêu thụ một lần bằng history.replaceState, bỏ rnState.linked; dự án không tồn tại → về danh sách.
+- F3 Minor lệch status khi rollout → Accepted: UPDATE đối xứng status='planning' ↔ phase trước execute (status <> 'closed'); có test.
+- F4 Minor reopen dự án chốt trước P-02 về Khởi tạo → Accepted: reopen đặt phase='execute' khi phase trước execute.
+- F5 Minor → Accepted: doneAt qua timeutil.to_iso_utc; nextMilestone bỏ cho dự án đã chốt; done phải là bool (422); POST theo quy tắc F1.
