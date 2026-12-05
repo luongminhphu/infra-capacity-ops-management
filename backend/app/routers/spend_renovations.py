@@ -11,7 +11,6 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
-from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -184,8 +183,9 @@ def _progress(db: Session, p: RenovationProject, user: Optional[User]) -> Dict[s
     ms = (db.query(ProjectMilestone).filter_by(project_id=p.id)
           .order_by(ProjectMilestone.due_date.is_(None), ProjectMilestone.due_date, ProjectMilestone.id).all())
     docs = rv.documents(db, p)
+    present = {d["category"] for d in docs} | rv.quote_contract_categories(db, [p])[p.id]
     return {"milestones": [{**rv.milestone_out(m, today), **_milestone_perms(user, p, m)} for m in ms], "phases": rv.phase_list(),
-            "checklist": rv.checklist(rv.doc_categories_many(db, [p])[p.id], rv.phase_of(p)), "documents": docs,
+            "checklist": rv.checklist(present, rv.phase_of(p)), "documents": docs,
             "canEditDocs": _can_edit_docs(user, p)}
 
 
@@ -331,17 +331,18 @@ def _apply(db: Session, p: RenovationProject, data: Dict[str, Any], allow_histor
 def _list_rows(db: Session, ps: List[RenovationProject]) -> List[Dict[str, Any]]:
     """Rows of the project list — the page and the portfolio Excel read the same numbers. `main` = the headline money (IT: actual only
     once closed, then awarded, then estimate; renovation: the sum of workstream totals) and `mainKind` says which (None for renovation)."""
-    nxt = rv.next_milestones(db, [p.id for p in ps if p.status != "closed"])
     today = today_vn()
+    nxt, late = rv.next_milestones(db, [p.id for p in ps if p.status != "closed"], today)
     it_ps = [p for p in ps if p.kind == "it"]
     money = rv.it_money(db, it_ps) if it_ps else {}
     gws = {g.id: ws for ws, gs in groups_by_ws(db).items() for g in gs}
     costs = _costs_of(db, [p.id for p in ps])
     out = []
     for p in ps:
-        base = {**_project_out(p), "nextMilestone": rv.milestone_out(nxt[p.id], today) if p.id in nxt else None}
+        base = {**_project_out(p), "nextMilestone": rv.milestone_out(nxt[p.id], today) if p.id in nxt else None,
+                "overdueCount": late.get(p.id, 0) if p.status != "closed" else None}
         if p.kind == "it":
-            main, kind = rv.pick(money[p.id], rv.PREFERENCE_CURRENT if p.status == "closed" else rv.PREFERENCE_CURRENT[1:])
+            main, kind = rv.it_main(money[p.id], p.status == "closed")
             out.append({**base, "money": money[p.id], "main": main, "mainKind": kind})
             continue
         v = _view(p, costs[p.id], gws)
@@ -390,14 +391,8 @@ def portfolio_xlsx(kind: str = "", state: str = "all", user: User = Depends(requ
     ps = _filtered(db, kind, state, limit=501)
     cut, ps = len(ps) > 500, ps[:500]
     rows = _list_rows(db, ps)
-    open_ids = [p.id for p in ps if p.status != "closed" and not p.is_historical]
-    overdue = dict(db.query(ProjectMilestone.project_id, func.count(ProjectMilestone.id))
-                   .filter(ProjectMilestone.project_id.in_(open_ids or [0]), ProjectMilestone.done_at.is_(None),
-                           ProjectMilestone.due_date.isnot(None), ProjectMilestone.due_date < today_vn())
-                   .group_by(ProjectMilestone.project_id).all())
     cats = rv.doc_categories_many(db, [p for p in ps if not p.is_historical])
     for p, r in zip(ps, rows):
-        r["overdueCount"] = overdue.get(p.id, 0) if p.id in open_ids else None
         r["missingDocs"] = None if p.is_historical else [c["label"] for c in rv.checklist(cats[p.id], rv.phase_of(p)) if not c["done"]]
     return _download(excel_renovation.build_portfolio_xlsx(rows, cut), f"danh-muc-du-an-{stamp()}.xlsx",
                      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

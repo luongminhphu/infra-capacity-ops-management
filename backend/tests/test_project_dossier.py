@@ -12,7 +12,7 @@ from app.routers.spend_renovations import _export_data
 from app.spend import renovation as rv
 from app.spend.fiscal import today_vn
 from app.spend.models import (
-    CapexProject, Contract, DocBundle, DocItem, DocLink, Quotation, QuoteRequest, RenovationProject, SpendFile, SpendVendor,
+    CapexProject, Contract, DocBundle, DocItem, DocLink, ProjectMilestone, Quotation, QuoteRequest, RenovationProject, SpendFile, SpendVendor,
 )
 
 from test_project_documents import _file, _project, _up
@@ -110,3 +110,62 @@ def test_export_progress_documents_escaped_and_historical(admin, editor):
     assert dh["isHistorical"] and "Tiến độ" not in report_renovation.render_html(dh, "t")
     assert "Tiến độ" not in load_workbook(io.BytesIO(editor.get(f"{U}/{h}/export.xlsx").content)).sheetnames
     db.close()
+
+
+def test_checklist_sources_edge_cases(admin, editor):
+    db = SessionLocal()
+    cpx = CapexProject(code="CPX-2026-0043", fiscal_year=2026, name="Capex", created_by="t")
+    v = SpendVendor(name="NCC C", name_norm="ncc c")
+    db.add_all([cpx, v])
+    db.flush()
+    ren = editor.post(U, json={"kind": "renovation", "name": "CT", "year": 2026, "floor": "FL5", "capexCode": cpx.code}).json()["code"]
+    it_open = _project(editor, name="Chưa ký", capexCode=None)["code"]
+    rid = db.query(RenovationProject.id).filter_by(code=ren).scalar()
+    # quotation through the renovation link
+    qr = QuoteRequest(code="BG-2026-0043", title="Gói", workstream="cabling", renovation_project_id=rid, created_by="t")
+    db.add(qr)
+    db.flush()
+    db.add(Quotation(request_id=qr.id, vendor_id=v.id, created_by="t", file_id=_file(db, "q.pdf", "dq").id))
+    # a draft contract on the Capex, and a signed one: a renovation project never gets "contract"
+    db.add(Contract(code="HD-2026-0043", title="HĐ", capex_project_id=cpx.id, created_by="t", status="signed", final_version_no=1,
+                    current_version_no=1, signed_file_id=_file(db, "hd.pdf", "dc").id))
+    # superseded trusted item
+    pid = db.query(RenovationProject.id).filter_by(code=it_open).scalar()
+    b = DocBundle(code="HSCT-2026-0043", title="Hồ sơ", file_id=_file(db, "scan.pdf", "db").id, page_count=1, created_by="t", split_at=None)
+    db.add(b)
+    db.flush()
+    db.add(DocLink(bundle_id=b.id, project_id=pid))
+    db.add(DocItem(bundle_id=b.id, seq=1, category="handover", source="manual", page_from=1, page_to=1, title="Cũ", created_by="u",
+                   superseded_at=dt.datetime(2026, 1, 1)))
+    db.commit()
+    ps = db.query(RenovationProject).filter(RenovationProject.code.in_([ren, it_open])).all()
+    many = rv.doc_categories_many(db, ps)
+    by = {p.code: many[p.id] for p in ps}
+    assert by[ren] == {"quotation"} and by[it_open] == set()
+    db.close()
+
+
+def test_milestone_state_and_done_date_vn():
+    today = dt.date(2026, 12, 5)
+    mk = lambda **kw: rv.milestone_out(ProjectMilestone(id=1, phase="quote", name="M", **kw), today)     # noqa: E731
+    assert mk(due_date=today - dt.timedelta(days=1))["state"] == "overdue"
+    assert mk(due_date=today + dt.timedelta(days=14))["state"] == "soon" and mk(due_date=today + dt.timedelta(days=15))["state"] == "open"
+    done = mk(due_date=today, done_at=dt.datetime(2026, 12, 4, 23, 30), done_by="u")                       # 23:30 UTC = 06:30 VN, next day
+    assert (done["state"], done["stateLabel"], done["doneDate"]) == ("done", "Xong", "2026-12-05")
+
+
+def test_portfolio_query_count_flat(admin, editor):
+    def count():
+        n = []
+        listener = lambda *_a: n.append(1)                                                 # noqa: E731
+        event.listen(engine, "before_cursor_execute", listener)
+        try:
+            assert editor.get(f"{U}/portfolio.xlsx").status_code == 200
+        finally:
+            event.remove(engine, "before_cursor_execute", listener)
+        return len(n)
+    _project(editor, name="P0")
+    one = count()
+    for i in range(1, 5):
+        _project(editor, name=f"P{i}")
+    assert count() == one

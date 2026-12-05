@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from ..shared.identity import norm_serial
 from ..shared.text import like_pattern, norm_text, parse_number, to_int
-from ..timeutil import to_iso_utc
+from ..timeutil import to_iso_utc, to_vn_date
 from . import prices
 from .models import (
     PROJECT_PHASES, CapexItem, Contract, ContractPayment, DocBundle, DocItem, DocLink, ProjectMilestone, Quotation,
@@ -30,6 +30,9 @@ from .models import (
 WORKSTREAMS = ("cabling", "network", "vc")
 WS_LABELS = {"cabling": "IT Facility — Cabling (gồm Hub)", "network": "IT Network", "vc": "Video Conference"}
 KIND_LABELS = {"estimate": "Dự toán", "awarded": "Báo giá trúng", "actual": "Thực chi"}
+TYPE_LABELS = {"it": "Dự án IT", "renovation": "Cải tạo văn phòng"}
+MILESTONE_STATES = {"done": "Xong", "overdue": "Quá hạn", "soon": "Sắp đến", "open": "Chưa xong"}
+SERIALS_SHOWN = 5
 THRESHOLD = 0.15
 
 # Phases (D11). "closed" is not stored: it is what a project with status = closed shows.
@@ -80,23 +83,17 @@ def _trusted_bundle_items(db: Session, link_cond: Any, *cols: Any):
             .filter(link_cond, DocItem.superseded_at.is_(None), or_(DocItem.source == "manual", DocBundle.split_at.isnot(None))))
 
 
-def doc_categories_many(db: Session, projects: Sequence[Any]) -> Dict[int, set]:
-    """Checklist categories present per project id: its own uploaded documents, the trusted items of linked bundles, a quotation file in one
-    of its quote packages (the page's list: renovation link, or an IT project's Capex) and, for an IT project with Capex, a signed contract.
-    Four queries whatever the number of projects."""
+def quote_contract_categories(db: Session, projects: Sequence[Any]) -> Dict[int, set]:
+    """Checklist categories a project gets from elsewhere than its documents list: a quotation file in one of its quote packages (the
+    renovation link, or an IT project's Capex) and, for an IT project with Capex, a signed contract. Two queries whatever the number of projects."""
     out: Dict[int, set] = {p.id: set() for p in projects}
-    if not out:
-        return out
-    ids = list(out)
     capex: Dict[int, List[int]] = {}
     for p in projects:
         if p.kind == "it" and p.capex_project_id:
             capex.setdefault(p.capex_project_id, []).append(p.id)
-    for pid, cat in db.query(DocItem.project_id, DocItem.category).filter(DocItem.project_id.in_(ids)).distinct():
-        out[pid].add(cat)
-    for i, _code, pid in _trusted_bundle_items(db, DocLink.project_id.in_(ids), DocLink.project_id):
-        out[pid].add(i.category)
-    cond = QuoteRequest.renovation_project_id.in_(ids)
+    if not out:
+        return out
+    cond = QuoteRequest.renovation_project_id.in_(list(out))
     if capex:
         cond = or_(cond, QuoteRequest.capex_project_id.in_(list(capex)))
     for rid, cid in (db.query(QuoteRequest.renovation_project_id, QuoteRequest.capex_project_id)
@@ -107,6 +104,20 @@ def doc_categories_many(db: Session, projects: Sequence[Any]) -> Dict[int, set]:
         for (cid,) in db.query(Contract.capex_project_id).filter(Contract.capex_project_id.in_(list(capex)), Contract.status == "signed").distinct():
             for pid in capex[cid]:
                 out[pid].add("contract")
+    return out
+
+
+def doc_categories_many(db: Session, projects: Sequence[Any]) -> Dict[int, set]:
+    """Checklist categories present per project id: its own uploaded documents, the trusted items of linked bundles and
+    `quote_contract_categories`. Four queries whatever the number of projects."""
+    out = quote_contract_categories(db, projects)
+    if not out:
+        return out
+    ids = list(out)
+    for pid, cat in db.query(DocItem.project_id, DocItem.category).filter(DocItem.project_id.in_(ids)).distinct():
+        out[pid].add(cat)
+    for pid, cat in _trusted_bundle_items(db, DocLink.project_id.in_(ids)).with_entities(DocLink.project_id, DocItem.category).distinct():
+        out[pid].add(cat)
     return out
 
 
@@ -195,12 +206,19 @@ def search(db: Session, q: str, limit: int = 30) -> Dict[str, Any]:
     return {"projects": [{"code": p.code, "name": p.name, "kind": p.kind, "year": p.year, "floor": p.floor} for p in ps], "documents": out}
 
 
+def serials_text(serials: list, shown: Optional[int] = None) -> str:
+    """Serial numbers joined; `shown` caps the list and appends "… +k"."""
+    cut = serials if shown is None else serials[:shown]
+    return ", ".join(cut) + (f" … +{len(serials) - len(cut)}" if len(cut) < len(serials) else "")
+
+
 def _doc_out(i: DocItem, f: Optional[SpendFile], bundle: Optional[str], labels: Dict[str, str]) -> Dict[str, Any]:
     serials = json.loads(i.serials) if i.serials else []
     return {"id": i.id, "category": i.category, "categoryLabel": labels[i.category], "title": i.title, "docNumber": i.doc_number,
             "issuedOn": i.issued_on.isoformat() if i.issued_on else None, "vendor": i.vendor_name, "vendorId": i.vendor_id, "amount": i.amount,
             "serials": serials, "serialKeys": [k for k in map(norm_serial, serials) if k], "source": "bundle" if bundle else "upload",
-            "bundleCode": bundle, "fileName": f.original_name if f else None, "sizeBytes": f.size_bytes if f else None,
+            "bundleCode": bundle, "titleText": " · ".join(v for v in (i.title, i.doc_number) if v) or "—",
+            "sourceLabel": f"Hồ sơ {bundle}" if bundle else "Tải lên", "fileName": f.original_name if f else None, "sizeBytes": f.size_bytes if f else None,
             "createdAt": to_iso_utc(i.created_at), "createdBy": i.created_by}
 
 
@@ -215,25 +233,35 @@ def documents(db: Session, p: Any) -> List[Dict[str, Any]]:
     return sorted(rows, key=lambda r: (order[r["category"]], r["createdAt"] or "", r["id"]))
 
 
+def _overdue(done_at: Any, due: Optional[dt.date], today: dt.date) -> bool:
+    return done_at is None and due is not None and due < today
+
+
 def milestone_out(m: Any, today: dt.date) -> Dict[str, Any]:
+    """`state` (done / overdue / soon / open) + `stateLabel` and `doneDate` (VN calendar day) are what the page, the PDF and the Excel print."""
+    overdue = _overdue(m.done_at, m.due_date, today)
+    state = ("done" if m.done_at else "overdue" if overdue else
+             "soon" if m.due_date and (m.due_date - today).days <= MILESTONE_SOON_DAYS else "open")
     return {"id": m.id, "phase": m.phase, "phaseLabel": PHASE_LABELS[m.phase], "name": m.name,
             "dueDate": m.due_date.isoformat() if m.due_date else None,
-            "doneAt": to_iso_utc(m.done_at) if m.done_at else None, "doneBy": m.done_by, "note": m.note,
-            "overdue": m.done_at is None and m.due_date is not None and m.due_date < today}
+            "doneAt": to_iso_utc(m.done_at) if m.done_at else None, "doneDate": to_vn_date(m.done_at).isoformat() if m.done_at else None,
+            "doneBy": m.done_by, "note": m.note, "overdue": overdue, "state": state, "stateLabel": MILESTONE_STATES[state]}
 
 
 _NEXT_COLS = (ProjectMilestone.project_id, ProjectMilestone.id, ProjectMilestone.phase, ProjectMilestone.name, ProjectMilestone.due_date,
               ProjectMilestone.done_at, ProjectMilestone.done_by, ProjectMilestone.note)
 
 
-def next_milestones(db: Session, open_project_ids: Sequence[int]) -> Dict[int, Any]:
-    """Earliest undone milestone with a due date of each (not closed) project (one query)."""
-    out: Dict[int, Any] = {}
+def next_milestones(db: Session, open_project_ids: Sequence[int], today: dt.date) -> Tuple[Dict[int, Any], Dict[int, int]]:
+    """(earliest undone milestone with a due date, number of overdue ones) of each (not closed) project, one query."""
+    nxt: Dict[int, Any] = {}
+    late: Dict[int, int] = {}
     if open_project_ids:
         for m in (db.query(*_NEXT_COLS).filter(ProjectMilestone.project_id.in_(list(open_project_ids)), ProjectMilestone.done_at.is_(None),
                                                ProjectMilestone.due_date.isnot(None)).order_by(ProjectMilestone.due_date, ProjectMilestone.id)):
-            out.setdefault(m.project_id, m)
-    return out
+            nxt.setdefault(m.project_id, m)
+            late[m.project_id] = late.get(m.project_id, 0) + _overdue(m.done_at, m.due_date, today)
+    return nxt, late
 
 
 def open_milestones(db: Session, until: dt.date, since: Optional[dt.date] = None, limit: Optional[int] = None) -> List[Any]:
@@ -346,6 +374,11 @@ def pick(kinds: Dict[str, int], order: Sequence[str]) -> Tuple[Optional[int], Op
         if kinds.get(k) is not None:
             return kinds[k], k
     return None, None
+
+
+def it_main(money: Dict[str, Any], closed: bool) -> Tuple[Optional[int], Optional[str]]:
+    """Headline money of an IT project: actual only once closed, then awarded, then estimate (a partial actual is not the project cost)."""
+    return pick(money, PREFERENCE_CURRENT if closed else PREFERENCE_CURRENT[1:])
 
 
 def ws_total(p: ProjectView, ws: str, order: Sequence[str]) -> Tuple[Optional[int], Dict[int, Tuple[int, str]]]:
@@ -519,7 +552,7 @@ def compare_it(current: Dict[str, Any], others: Sequence[Dict[str, Any]], tags: 
     actual is not the project cost). `tags=True` keeps only projects with the
     same config_tags. Per metric: unit prices, the median of the others and the deviation of the current one."""
     def cost(p):
-        return pick(p.get("money") or {}, PREFERENCE_CURRENT if p.get("closed") else PREFERENCE_CURRENT[1:])
+        return it_main(p.get("money") or {}, p.get("closed"))
 
     cur_total, cur_kind = cost(current)
     cur_scale = {norm_text(x["name"]): x for x in current.get("scale") or []}

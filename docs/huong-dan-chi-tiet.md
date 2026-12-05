@@ -2325,6 +2325,8 @@ tờ trình PDF, Excel BOM và Word.
 - **Danh mục dự án (Excel)**: nút *Excel danh mục* ở trang danh sách (theo loại đang chọn) và thẻ *Danh mục dự án* ở Trung tâm báo cáo
   (lọc loại / trạng thái). Một dòng mỗi dự án, cùng số với danh sách: giá trị chính và nguồn số, mốc kế tiếp, số mốc quá hạn, tài liệu còn
   thiếu tới giai đoạn hiện tại. Dự án lịch sử ghi “—” ở mốc và tài liệu; không có dòng tổng; tối đa 500 dự án.
+  Cải tạo đã chốt chỉ có dự toán không có giá trị chính trong danh mục (so sánh lịch sử theo thực chi / báo giá trúng).
+  Dự án đánh dấu lịch sử không hiện tiến độ / tài liệu trên trang và hồ sơ xuất.
 - **Tiến độ** (mọi dự án chưa chốt, cả IT và cải tạo):
   - **Giai đoạn**: Khởi tạo → Khảo sát → Chào giá → Phê duyệt → Triển khai → Nghiệm thu → Bàn giao, rồi *Đóng*. Đổi giai đoạn
     bằng dải giai đoạn trên trang dự án (quyền Sửa). Từ *Triển khai* trở đi trạng thái dự án là “Đang thi công”, trước đó là

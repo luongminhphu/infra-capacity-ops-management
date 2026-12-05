@@ -16,14 +16,18 @@ from openpyxl.utils import get_column_letter
 
 from .excel_quotes import BOX, HEAD_FILL, _head, _txt
 from .excel_style import MONEY, NAVY, _fill, _font, _print_setup, _sheet_title, _widths, _write_rows, to_bytes
-from .report_renovation import serials_text
 from .spend import renovation as rv
 from .timeutil import VN_TZ
 
+DATE = "dd/mm/yyyy"
 ROMAN = {"cabling": "I", "network": "II", "vc": "III"}
 TITLES = {"cabling": "IT FACILITY", "network": "IT NETWORK", "vc": "VIDEO CONFERENCE SYSTEM"}
 KPI_TEXT = {"cabling": "Chi phí trung bình của 01 node mạng", "network": "Chi phí trung bình của 01 node mạng",
             "vc": "Chi phí trung bình của 01 phòng họp VC"}
+
+
+def _date(iso: Optional[str]) -> Optional[dt.date]:
+    return dt.date.fromisoformat(iso) if iso else None
 
 
 def _count(ws: str, p: Dict[str, Any]) -> Optional[int]:
@@ -37,18 +41,18 @@ def _progress_sheets(wb: Workbook, d: Dict[str, Any]) -> None:
     ws = wb.create_sheet("Tiến độ")
     _widths(ws, {"A": 34, "B": 18, "C": 14, "D": 30, "E": 14})
     r = _sheet_title(ws, f"Tiến độ — {d['code']}", f"Giai đoạn hiện tại: {d['phaseLabel']}", 5)
-    r = _write_rows(ws, r, ["Mốc", "Giai đoạn", "Hạn", "Xong (ngày · người)", "Trạng thái"],
-                    [[m["name"], m["phaseLabel"], m["dueDate"], f"{m['doneAt'][:10]} · {m['doneBy'] or '—'}" if m["doneAt"] else None,
-                      "Xong" if m["doneAt"] else "Quá hạn" if m["overdue"] else "Chưa xong"] for m in d["milestones"]]) + 2
+    r = _write_rows(ws, r, ["Mốc", "Giai đoạn", "Hạn", "Ngày xong · người", "Trạng thái"],
+                    [[m["name"], m["phaseLabel"], _date(m["dueDate"]), f"{_date(m['doneDate']):%d/%m/%Y} · {m['doneBy'] or '—'}" if m["doneDate"] else None,
+                      m["stateLabel"]] for m in d["milestones"]], {3: DATE}) + 2
     _write_rows(ws, r, ["Tài liệu cần có", "Giai đoạn", "Tình trạng"],
-                [[c["label"], rv.PHASE_LABELS[c["phase"]], "Có" if c["done"] else "Thiếu"] for c in d["checklist"]])
+                [[c["label"], rv.PHASE_LABELS[c["phase"]], "Có" if c["done"] else "Chưa có"] for c in d["checklist"]])
     dc = wb.create_sheet("Tài liệu")
     _widths(dc, {"A": 24, "B": 36, "C": 14, "D": 24, "E": 16, "F": 50, "G": 16})
     r = _sheet_title(dc, f"Tài liệu — {d['code']}", f"{len(d['documents'])} tài liệu", 7)
     _write_rows(dc, r, ["Loại", "Tiêu đề / số", "Ngày", "NCC", "Số tiền (VND)", "Serial", "Nguồn"],
-                [[x["categoryLabel"], " · ".join(v for v in (x["title"], x["docNumber"]) if v), x["issuedOn"], x["vendor"], x["amount"],
-                  serials_text(x["serials"]), f"Hồ sơ {x['bundleCode']}" if x["bundleCode"] else "Tải lên"] for x in d["documents"]],
-                {5: MONEY}, wrap_cols=(6,))
+                [[x["categoryLabel"], x["titleText"], _date(x["issuedOn"]), x["vendor"], x["amount"],
+                  rv.serials_text(x["serials"]), x["sourceLabel"]] for x in d["documents"]],
+                {3: DATE, 5: MONEY}, wrap_cols=(6,))
 
 
 def _build_it_xlsx(d: Dict[str, Any]) -> bytes:
@@ -241,9 +245,6 @@ def _hist_count(w: str, h: Dict[str, Any], main: str) -> Optional[int]:
     return h.get("count") or None
 
 
-_MAIN_SOURCE = {"estimate": "Dự toán", "awarded": "Báo giá trúng", "actual": "Thực chi"}
-_TYPE = {"it": "Dự án IT", "renovation": "Cải tạo văn phòng"}
-_STATUS = {"planning": "Lập kế hoạch", "executing": "Đang thi công", "closed": "Đã chốt"}
 
 
 def build_portfolio_xlsx(rows: List[Dict[str, Any]], cut: bool = False) -> bytes:
@@ -259,12 +260,12 @@ def build_portfolio_xlsx(rows: List[Dict[str, Any]], cut: bool = False) -> bytes
     body = []
     for x in rows:
         hist, nm = x["isHistorical"], x["nextMilestone"]
-        source = _MAIN_SOURCE.get(x["mainKind"]) or ("Tổng theo nhóm" if x["main"] is not None else None)
-        body.append([x["code"], x["name"], _TYPE.get(x["kind"], x["kind"]), x["year"], x["floor"], x["phaseLabel"], _STATUS[x["status"]],
-                     x["main"], source, dash if hist or not nm else nm["name"], dash if hist or not nm else nm["dueDate"],
+        source = rv.KIND_LABELS.get(x["mainKind"]) or ("Tổng theo nhóm" if x["main"] is not None else None)
+        body.append([x["code"], x["name"], rv.TYPE_LABELS[x["kind"]], x["year"], x["floor"], x["phaseLabel"], x["statusLabel"],
+                     x["main"], source, dash if hist or not nm else nm["name"], dash if hist or not nm else _date(nm["dueDate"]),
                      dash if hist or x["overdueCount"] is None else x["overdueCount"],
                      dash if hist else ", ".join(x["missingDocs"]) or "Đủ"])
-    last = _write_rows(ws, r, head, body, {8: MONEY}, wrap_cols=(2, 10, 13))
+    last = _write_rows(ws, r, head, body, {8: MONEY, 11: DATE}, wrap_cols=(2, 10, 13))
     if cut:
         ws.cell(row=last + 1, column=1, value="Đã cắt ở 500 dự án")
     ws.freeze_panes = ws.cell(row=r + 1, column=3)
