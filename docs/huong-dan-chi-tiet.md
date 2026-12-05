@@ -3042,7 +3042,7 @@ Cờ `BLOB_DB_RELEASE` (mặc định `false`, chỉ có tác dụng khi `BLOB_B
 5. Đặt `BLOB_DB_RELEASE: "true"` trong `01-configmap.yaml`, apply, rollout. Theo dõi `inDb` giảm về 0; `failed` > 0 là object lệch / thiếu, dòng đó được giữ nguyên byte.
 6. Lấy lại dung lượng PostgreSQL: `VACUUM FULL report_archive, monthly_report_run` (khoá bảng, làm trong cửa sổ bảo trì) hoặc `pg_repack`.
 7. File Chi phí: dòng lỗi còn trên PVC (fs) phải xử lý xong, Inbox sạch, trước khi gỡ PVC; giữ lại snapshot cuối của PVC `ico-files-rwx`.
-8. Chuyển sang overlay: `kubectl apply -k k8s/overlays/s3-only` (bật `08-rustfs.yaml`, đặt `BLOB_BACKEND: "s3"`, bỏ volume / mount `/data/files` khỏi `ico-app` và `ico-worker`).
+8. Chuyển sang overlay: `kubectl apply -k k8s/overlays/s3-only` (base đã bật `08-rustfs.yaml` từ bước 2 ở trên; overlay đặt `BLOB_BACKEND: "s3"`, bỏ volume / mount `/data/files` khỏi `ico-app` và `ico-worker`).
    Overlay không xoá PVC khỏi cụm: sau khi rollout xong và Inbox vẫn sạch mới xoá thủ công `kubectl delete pvc ico-files-rwx`. Với `s3`, app không ghi vào
    `/data/files` (không có thư mục tạm ở đó); thiếu thư mục chỉ có nghĩa là bản fs cũ không còn.
 9. Về sau muốn đổi endpoint / kho S3: chép cả hai bucket sang kho mới và chờ `missing` = 0 rồi mới đổi `S3_ENDPOINT` (xem “Đổi sang kho S3 khác”).
