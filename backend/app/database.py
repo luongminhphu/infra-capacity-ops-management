@@ -81,7 +81,8 @@ def ensure_schema() -> None:
         "quote_requests": [("renovation_project_id", "INTEGER REFERENCES renovation_projects(id)"),
                            ("ai_summary", "TEXT"), ("ai_summary_at", "TIMESTAMP"), ("ai_summary_by", "VARCHAR(255)")],
         "renovation_projects": [("kind", "VARCHAR(12) NOT NULL DEFAULT 'renovation'"), ("scale_json", "TEXT"),
-                                ("manual_estimate", "BIGINT"), ("manual_awarded", "BIGINT"), ("manual_actual", "BIGINT")],
+                                ("manual_estimate", "BIGINT"), ("manual_awarded", "BIGINT"), ("manual_actual", "BIGINT"),
+                                ("phase", "VARCHAR(10) NOT NULL DEFAULT 'init'")],
         "proposals": [("quote_request_id", "INTEGER REFERENCES quote_requests(id)")],
         "spend_notify_channels": [("ops_alerts", "BOOLEAN DEFAULT FALSE"), ("ops_min_level", "VARCHAR(8)"), ("chat_id", "VARCHAR(64)")],
         "budget_plan_lines": [("detail", "VARCHAR(1000)"), ("plan_assets", "TEXT")],
@@ -166,6 +167,8 @@ def ensure_schema() -> None:
             if pg and not air["cost_usd"].get("nullable", True):
                 conn.execute(text("ALTER TABLE ai_runs ALTER COLUMN cost_usd DROP NOT NULL"))
         rp = _cols("renovation_projects")
+        if rp:      # the column was just added above (the inspector cache may not show it yet); projects running before phases existed (idempotent: matches nothing afterwards)
+            conn.execute(text("UPDATE renovation_projects SET phase = 'execute' WHERE status = 'executing' AND phase = 'init'"))
         if pg and "floor" in rp and not rp["floor"].get("nullable", True):      # kind = it has no floor
             conn.execute(text("ALTER TABLE renovation_projects ALTER COLUMN floor DROP NOT NULL"))
         if not pg or get_settings().drop_legacy_money_columns:

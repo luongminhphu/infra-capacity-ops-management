@@ -19,8 +19,9 @@ from ..database import get_db
 from ..features import require_feature
 from ..models import User
 from ..spend import codes, files, quotes as qm, renovation as rv, service
+from ..spend.fiscal import today_vn
 from ..spend.models import (
-    COST_KINDS, RENOVATION_STATUSES, CapexProject, Quotation, QuotationLine, QuoteRequest, RenovationCost,
+    COST_KINDS, PROJECT_PHASES, CapexProject, ProjectMilestone, Quotation, QuotationLine, QuoteRequest, RenovationCost,
     RenovationCostGroup, RenovationProject, SpendVendor,
 )
 from ..spend.roles import has_role, require_spend
@@ -146,12 +147,21 @@ def _costs_of(db: Session, ids: List[int]) -> Dict[int, List[RenovationCost]]:
 def _project_out(p: RenovationProject) -> Dict[str, Any]:
     return {"id": p.id, "code": p.code, "kind": p.kind, "name": p.name, "floor": p.floor, "year": p.year, "status": p.status,
             "scale": rv.scale_of(p), "manualEstimate": p.manual_estimate, "manualAwarded": p.manual_awarded, "manualActual": p.manual_actual,
-            "statusLabel": STATUS_LABELS[p.status], "isHistorical": p.is_historical,
+            "statusLabel": STATUS_LABELS[p.status], "phase": rv.phase_of(p), "phaseLabel": rv.PHASE_LABELS[rv.phase_of(p)],
+            "isHistorical": p.is_historical,
             **{key: getattr(p, attr) for attr, key, _ in SCALE_FIELDS},
             "configTags": p.config_tags, "notes": p.notes, "rowVersion": p.row_version,
             "closedAt": to_iso_utc(p.closed_at), "closedBy": p.closed_by,
             "createdBy": p.created_by, "createdAt": to_iso_utc(p.created_at), "updatedBy": p.updated_by,
             "updatedAt": to_iso_utc(p.updated_at)}
+
+
+def _progress(db: Session, p: RenovationProject) -> Dict[str, Any]:
+    today = today_vn()
+    ms = (db.query(ProjectMilestone).filter_by(project_id=p.id)
+          .order_by(ProjectMilestone.due_date.is_(None), ProjectMilestone.due_date, ProjectMilestone.id).all())
+    return {"milestones": [rv.milestone_out(m, today) for m in ms],
+            "checklist": rv.checklist(rv.PHASE_DOCS, rv.doc_categories(db, [p.id])[p.id], rv.phase_of(p))}
 
 
 def history_for(db: Session, p: RenovationProject) -> List[RenovationProject]:
@@ -172,7 +182,7 @@ def build_it_detail(db: Session, p: RenovationProject, same_tags: bool = False) 
     cpx = db.get(CapexProject, p.capex_project_id) if p.capex_project_id else None
     reqs = (db.query(QuoteRequest).filter(QuoteRequest.capex_project_id == p.capex_project_id).order_by(QuoteRequest.id).all()
             if p.capex_project_id else [])
-    return {**_project_out(p), "capex": {"code": cpx.code, "name": cpx.name} if cpx else None, "money": money[p.id],
+    return {**_project_out(p), **_progress(db, p), "capex": {"code": cpx.code, "name": cpx.name} if cpx else None, "money": money[p.id],
             "compare": rv.compare_it(_it_view(p, money[p.id]), [_it_view(o, money[o.id]) for o in others], tags=same_tags),
             "quoteRequests": [{"code": r.code, "title": r.title, "status": r.status} for r in reqs]}
 
@@ -210,7 +220,7 @@ def build_detail(db: Session, p: RenovationProject, history_ids: Optional[List[i
         if getattr(p, attr) is None:
             warnings.append(f"Chưa nhập {label} — không tính được chi phí / {('node' if attr == 'nodes' else 'phòng họp VC')}.")
     return {
-        **_project_out(p), "capex": {"code": cpx.code, "name": cpx.name} if cpx else None,
+        **_project_out(p), **_progress(db, p), "capex": {"code": cpx.code, "name": cpx.name} if cpx else None,
         "groups": {ws: [_group_out(g) for g in gs] for ws, gs in gmap.items()},
         "costs": matrix, "comparison": comp,
         "historyAvailable": [{"id": h.id, "code": h.code, "label": _label(h), "config": h.config_tags}
@@ -273,10 +283,8 @@ def _apply(db: Session, p: RenovationProject, data: Dict[str, Any], allow_histor
         if not allow_historical:
             raise HTTPException(403, "Đánh dấu dự án lịch sử cần quyền Duyệt (hoặc nhập từ file).")
         p.is_historical = bool(data["isHistorical"])
-    st = data.get("status") or p.status or "planning"
-    if st not in RENOVATION_STATUSES or (st == "closed" and p.status != "closed" and not p.is_historical):
-        _bad("Trạng thái không hợp lệ (chốt dự án bằng nút “Chốt thực chi”).")
-    p.status = "closed" if p.is_historical else st
+    if p.is_historical:       # planning / executing follow the phase (PUT /phase); closing is the "Chốt thực chi" button
+        p.status = "closed"
     code = str(data.get("capexCode") or "").strip()
     if code:
         cpx = db.query(CapexProject).filter_by(code=code).first()
@@ -303,14 +311,17 @@ def list_projects(kind: Optional[str] = None, user: User = Depends(require_spend
     if kind:
         q = q.filter(RenovationProject.kind == kind)
     ps = q.order_by(RenovationProject.year.desc(), RenovationProject.floor, RenovationProject.code).limit(500).all()
+    nxt = rv.next_milestones(db, [p.id for p in ps])
+    today = today_vn()
     it_ps = [p for p in ps if p.kind == "it"]
     money = rv.it_money(db, it_ps) if it_ps else {}
     gws = {g.id: ws for ws, gs in groups_by_ws(db).items() for g in gs}
     costs = _costs_of(db, [p.id for p in ps])
     out = []
     for p in ps:
+        base = {**_project_out(p), "nextMilestone": rv.milestone_out(nxt[p.id], today) if p.id in nxt else None}
         if p.kind == "it":
-            out.append({**_project_out(p), "money": money[p.id]})
+            out.append({**base, "money": money[p.id]})
             continue
         v = _view(p, costs[p.id], gws)
         order = rv.PREFERENCE_HISTORY if p.is_historical or p.status == "closed" else rv.PREFERENCE_CURRENT
@@ -319,7 +330,7 @@ def list_projects(kind: Optional[str] = None, user: User = Depends(require_spend
             total, _ = rv.ws_total(v, ws, order)
             k = rv.kpis(ws, total, v)
             per[ws] = {"total": total, "kpi": k[rv.MAIN_KPI[ws]]}
-        out.append({**_project_out(p), "workstreams": per,
+        out.append({**base, "workstreams": per,
                     "total": sum(x["total"] for x in per.values() if x["total"] is not None) if any(x["total"] is not None for x in per.values()) else None})
     return out
 
@@ -357,6 +368,10 @@ def get_project(code: str, history: Optional[str] = None, sameTags: bool = False
     return build_it_detail(db, p, sameTags) if p.kind == "it" else build_detail(db, p, ids)
 
 
+def _detail(db: Session, p: RenovationProject) -> Dict[str, Any]:
+    return build_it_detail(db, p) if p.kind == "it" else build_detail(db, p)
+
+
 @router.put("/renovations/{code}")
 def update_project(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                    db: Session = Depends(get_db)):
@@ -388,6 +403,7 @@ def delete_project(code: str, request: Request, user: User = Depends(require_spe
         raise HTTPException(409, "Dự án đang gắn gói báo giá — bỏ liên kết trước khi xoá.")
     service.audit(db, user, request, "spend.renovation.delete", code=p.code, floor=p.floor, year=p.year)
     db.query(RenovationCost).filter_by(project_id=p.id).delete(synchronize_session=False)
+    db.query(ProjectMilestone).filter_by(project_id=p.id).delete(synchronize_session=False)
     db.delete(p)
     db.commit()
     return {"ok": True}
@@ -545,6 +561,110 @@ def set_line_group(code: str, request: Request, data: Dict[str, Any] = Body(...)
     return quote_mapping(code, user, db)
 
 
+# ================================================================ phase + milestones
+GATE_MESSAGE = "Giai đoạn / mốc nghiệm thu và bàn giao cần quyền Duyệt."
+
+
+def _open_project(db: Session, code: str) -> RenovationProject:
+    p = _project(db, code)
+    if p.status == "closed":
+        raise HTTPException(409, "Dự án đã chốt.")
+    return p
+
+
+def _gate(user: User, *phases: Optional[str]) -> None:
+    if rv.phase_needs_approver(*phases) and not has_role(user, "approver"):
+        raise HTTPException(403, GATE_MESSAGE)
+
+
+def _phase(v: Any) -> str:
+    if v not in PROJECT_PHASES:
+        _invalid("Giai đoạn không hợp lệ (chốt dự án bằng nút “Chốt thực chi”).")
+    return v
+
+
+def _due(v: Any) -> dt.date:
+    try:
+        return dt.date.fromisoformat(str(v))
+    except ValueError:
+        _invalid("Hạn mốc phải là ngày hợp lệ (yyyy-mm-dd).")
+
+
+def _milestone(db: Session, p: RenovationProject, mid: int) -> ProjectMilestone:
+    m = db.query(ProjectMilestone).filter_by(id=mid, project_id=p.id).first()
+    if not m:
+        raise HTTPException(404, "Không tìm thấy mốc.")
+    return m
+
+
+@router.put("/renovations/{code}/phase")
+def set_phase(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
+              db: Session = Depends(get_db)):
+    p = _open_project(db, code)
+    new = _phase(data.get("phase"))
+    _gate(user, p.phase, new)
+    old = p.phase
+    p.phase, p.status = new, rv.status_for_phase(new)
+    p.updated_at, p.updated_by = dt.datetime.utcnow(), user.username
+    service.bump_version(db, p)
+    service.audit(db, user, request, "spend.renovation.phase", code=p.code, old=old, new=new)
+    db.commit()
+    return _detail(db, p)
+
+
+@router.post("/renovations/{code}/milestones")
+def add_milestone(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
+                  db: Session = Depends(get_db)):
+    p = _open_project(db, code)
+    m = ProjectMilestone(project_id=p.id, phase=_phase(data.get("phase") or p.phase), created_by=user.username,
+                         name=service._text(data.get("name"), "tên mốc", 255, required=True), due_date=_due(data.get("dueDate")),
+                         note=service._text(data.get("note"), "ghi chú", 2000))
+    db.add(m)
+    service.audit(db, user, request, "spend.renovation.milestone.create", code=p.code, name=m.name, phase=m.phase)
+    db.commit()
+    return _detail(db, p)
+
+
+@router.put("/renovations/{code}/milestones/{mid}")
+def update_milestone(code: str, mid: int, request: Request, data: Dict[str, Any] = Body(...),
+                     user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+    p = _open_project(db, code)
+    m = _milestone(db, p, mid)
+    old_phase = m.phase
+    if "name" in data:
+        m.name = service._text(data["name"], "tên mốc", 255, required=True)
+    if "dueDate" in data:
+        m.due_date = _due(data["dueDate"])
+    if "note" in data:
+        m.note = service._text(data["note"], "ghi chú", 2000)
+    if "phase" in data:
+        m.phase = _phase(data["phase"])
+    if m.phase != old_phase or "done" in data:
+        _gate(user, old_phase, m.phase)
+    if "done" in data:
+        if data["done"]:
+            if m.done_at is None:
+                m.done_at, m.done_by = dt.datetime.utcnow(), user.username
+        else:
+            m.done_at = m.done_by = None
+    service.audit(db, user, request, "spend.renovation.milestone.update", code=p.code, id=m.id, name=m.name, phase=m.phase,
+                  done=m.done_at is not None)
+    db.commit()
+    return _detail(db, p)
+
+
+@router.delete("/renovations/{code}/milestones/{mid}")
+def delete_milestone(code: str, mid: int, request: Request, user: User = Depends(require_spend("editor")),
+                     db: Session = Depends(get_db)):
+    p = _open_project(db, code)
+    m = _milestone(db, p, mid)
+    _gate(user, m.phase)
+    service.audit(db, user, request, "spend.renovation.milestone.delete", code=p.code, id=m.id, name=m.name, phase=m.phase)
+    db.delete(m)
+    db.commit()
+    return _detail(db, p)
+
+
 # ================================================================ close
 @router.post("/renovations/{code}/close")
 def close_project(code: str, request: Request, user: User = Depends(require_spend("approver")), db: Session = Depends(get_db)):
@@ -574,7 +694,7 @@ def reopen_project(code: str, request: Request, user: User = Depends(require_spe
     p = _project(db, code)
     if p.status != "closed" or p.is_historical:
         raise HTTPException(409, "Chỉ mở lại được dự án đã chốt (không phải dự án lịch sử nhập từ file).")
-    p.status, p.closed_at, p.closed_by = "executing", None, None
+    p.status, p.closed_at, p.closed_by = rv.status_for_phase(p.phase), None, None
     service.bump_version(db, p)
     service.audit(db, user, request, "spend.renovation.reopen", code=p.code)
     db.commit()

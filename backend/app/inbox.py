@@ -277,6 +277,18 @@ def spend_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
     for p in db.query(Proposal).filter(Proposal.status == "submitted").limit(MAX_PER_SOURCE):
         out.append(item("spend", "task", _key("tt", p.code), f"{p.code} — tờ trình chờ duyệt", p.subject,
                         page="spend-proposals", feature="spend", role="spend:approver"))
+    from .spend import renovation as rv
+    from .spend.models import ProjectMilestone, RenovationProject
+    for m, pr in (db.query(ProjectMilestone, RenovationProject).join(RenovationProject, RenovationProject.id == ProjectMilestone.project_id)
+                  .filter(ProjectMilestone.done_at.is_(None), ProjectMilestone.due_date.isnot(None),
+                          ProjectMilestone.due_date <= today + dt.timedelta(days=rv.MILESTONE_SOON_DAYS), RenovationProject.status != "closed")
+                  .order_by(ProjectMilestone.due_date).limit(MAX_PER_SOURCE)):
+        d = (m.due_date - today).days
+        level = "crit" if d < 0 else ("bad" if d <= 3 else "warn")
+        out.append(item("spend", level, _key("ms", m.id, level), f"{pr.code} — mốc {m.name}",
+                        f"{'Quá hạn ' + str(-d) + ' ngày' if d < 0 else 'Đến hạn sau ' + str(d) + ' ngày'} ({service.date_vn(m.due_date)}) · "
+                        f"giai đoạn {rv.PHASE_LABELS[m.phase]} · {pr.name}.", page="spend-renovations", query=f"project={quote(pr.code)}",
+                        due=m.due_date, feature="spend", role="spend:viewer"))
     from .spend.models import BudgetPlan
     for bp in db.query(BudgetPlan).filter(BudgetPlan.status == "submitted").limit(MAX_PER_SOURCE):
         out.append(item("spend", "task", _key("kh", bp.id, bp.row_version), f"Kế hoạch ngân sách FY {bp.fiscal_year} (v{bp.version}) chờ duyệt",

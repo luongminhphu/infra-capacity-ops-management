@@ -724,6 +724,7 @@ class EvaluationScore(Base):
 
 # ---------------------------------------------------------------- office renovation (V2)
 RENOVATION_STATUSES = ("planning", "executing", "closed")
+PROJECT_PHASES = ("init", "survey", "quote", "approve", "execute", "accept", "handover")   # "closed" is derived from status
 RENOVATION_WORKSTREAMS = ("cabling", "network", "vc")
 COST_KINDS = ("estimate", "awarded", "actual")       # dự toán | báo giá trúng | thực chi
 COST_SOURCES = ("manual", "import", "quote")
@@ -741,6 +742,7 @@ class RenovationProject(_Audited, Base):
                         "(vc_rooms IS NULL OR vc_rooms >= 0) AND (area_m2 IS NULL OR area_m2 >= 0) AND "
                         "(access_points IS NULL OR access_points >= 0)", name="ck_renov_scale"),
         CheckConstraint("kind IN ('renovation', 'it')", name="ck_renov_kind"),
+        CheckConstraint(_in("phase", PROJECT_PHASES), name="ck_renov_phase"),
         CheckConstraint("kind = 'it' OR floor IS NOT NULL", name="ck_renov_floor_kind"),
         CheckConstraint("(manual_estimate IS NULL OR manual_estimate >= 0) AND (manual_awarded IS NULL OR manual_awarded >= 0) AND "
                         "(manual_actual IS NULL OR manual_actual >= 0)", name="ck_renov_manual"),
@@ -754,6 +756,7 @@ class RenovationProject(_Audited, Base):
     floor = Column(String(32), nullable=True)                     # FL6, FL12… (NULL for kind = it)
     year = Column(Integer, nullable=False)
     status = Column(String(10), nullable=False, default="planning")
+    phase = Column(String(10), nullable=False, default="init", server_default="init")   # PROJECT_PHASES; status follows it
     is_historical = Column(Boolean, nullable=False, default=False)
     nodes = Column(Integer, nullable=True)
     headcount = Column(Integer, nullable=True)
@@ -772,6 +775,23 @@ class RenovationProject(_Audited, Base):
     closed_at = Column(DateTime, nullable=True)
     closed_by = Column(String(255), nullable=True)
     row_version = Column(Integer, nullable=False, default=1)
+
+
+class ProjectMilestone(Base):
+    """A dated milestone of a project, tied to one phase. Done = `done_at` set."""
+    __tablename__ = "project_milestones"
+    __table_args__ = (CheckConstraint(_in("phase", PROJECT_PHASES), name="ck_pms_phase"),)
+
+    id = Column(Integer, primary_key=True)
+    project_id = Column(Integer, ForeignKey("renovation_projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    phase = Column(String(10), nullable=False)
+    name = Column(String(255), nullable=False)
+    due_date = Column(Date, nullable=True)
+    done_at = Column(DateTime, nullable=True)
+    done_by = Column(String(255), nullable=True)
+    note = Column(Text, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    created_by = Column(String(255), nullable=False)
 
 
 class RenovationCostGroup(Base):

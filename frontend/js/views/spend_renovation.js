@@ -5,7 +5,7 @@
    Every number is computed by the backend (spend/renovation.py).
    ========================================================= */
 
-const rnState = { kind: (() => { try { return localStorage.getItem('ico.rnKind') || 'all'; } catch (err) { return 'all'; } })(), list: null, current: null, history: null, mapping: null, bound: false, error: null };
+const rnState = { kind: (() => { try { return localStorage.getItem('ico.rnKind') || 'all'; } catch (err) { return 'all'; } })(), list: null, current: null, history: null, mapping: null, bound: false, error: null, linked: null };
 const RN_WS = { cabling: 'IT Facility — Cabling (gồm Hub)', network: 'IT Network', vc: 'Video Conference' };
 const RN_KIND = { estimate: 'Dự toán', awarded: 'Báo giá trúng', actual: 'Thực chi' };
 const RN_TYPE = { it: 'Dự án IT', renovation: 'Cải tạo văn phòng' };
@@ -17,8 +17,14 @@ const rnMoney = (v) => (v === null || v === undefined) ? '<span class="muted-sub
 const rnAmtText = (v) => { const t = String(v ?? '').trim(); if (!/^[\d.\s]+$/.test(t)) return t; return Number(t.replace(/[.\s]/g, '')).toLocaleString('vi-VN'); };
 const rnPct = (v) => (v === null || v === undefined) ? '—' : `${v > 0 ? '+' : ''}${Number(v).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%`;
 
+/* Deep link from Inbox / agenda: #/…?project=DAIT-2026-0001 opens that project once (Back goes to the list). */
+const RN_LINK_RE = /[?&]project=([A-Za-z0-9-]{1,30})/;
+
 async function renderRenovationsPage() {
   rnBind();
+  const link = RN_LINK_RE.exec(location.hash || '');
+  if (!link) rnState.linked = null;
+  else if (rnState.linked !== link[1]) { rnState.linked = link[1]; rnState.current = { code: link[1] }; }
   if (rnState.current) { await rnOpen(rnState.current.code); return; }
   try { rnState.list = await apiRequest('/spend/renovations'); rnState.error = null; }
   catch (err) { rnState.list = []; rnState.error = err.message; }
@@ -48,6 +54,7 @@ function rnRenderList() {
       <td class="wrap"><b>${esc(p.code)}</b><span class="muted-sub">${it ? '' : esc(p.floor) + ' · '}${esc(p.name)}${p.isHistorical ? ' · lịch sử' : ''}</span>
         ${sub.filter(Boolean).length ? `<span class="muted-sub">${esc(sub.filter(Boolean).join(' · '))}</span>` : ''}</td>
       <td>${esc(p.year)}</td><td>${spPill(...(RN_STATUS[p.status] || ['na', p.statusLabel]))}</td>
+      <td>${uiTag(p.phaseLabel)}${p.nextMilestone ? `<span class="muted-sub">${esc(p.nextMilestone.name)} · ${uiDateTime(p.nextMilestone.dueDate, 'date')}${p.nextMilestone.overdue ? ' · quá hạn' : ''}</span>` : ''}</td>
       ${wsCols ? ['cabling', 'network', 'vc'].map(ws => `<td class="num">${rnMoney(p.workstreams[ws].total)}<span class="muted-sub">${p.workstreams[ws].kpi !== null ? esc(Number(p.workstreams[ws].kpi).toLocaleString('vi-VN')) + (ws === 'vc' ? ' / phòng' : ' / node') : ''}</span></td>`).join('') : ''}
       <td class="num"><b>${rnMoney(amt)}</b>${lab ? `<span class="muted-sub">${esc(lab)}</span>` : ''}</td></tr>`;
   }).join('');
@@ -67,7 +74,7 @@ function rnRenderList() {
         { label: 'Đang chạy', value: uiNumber(shown.filter(p => p.status !== 'closed').length), sub: 'Lập kế hoạch hoặc đang thi công' },
         { label: 'Tổng giá trị chính', valueHtml: uiMoney(shown.reduce((t, p) => t + (Number(rnMain(p)[0]) || 0), 0)) },
       ]) : ''}
-      ${spTableOrEmpty(`<tr><th>Loại</th><th>Dự án</th><th>Năm</th><th>Trạng thái</th>${wsCols ? '<th class="num">Cabling</th><th class="num">Network</th><th class="num">VC</th>' : ''}<th class="num">Giá trị chính (đ)</th></tr>`, rows,
+      ${spTableOrEmpty(`<tr><th>Loại</th><th>Dự án</th><th>Năm</th><th>Trạng thái</th><th>Giai đoạn</th>${wsCols ? '<th class="num">Cabling</th><th class="num">Network</th><th class="num">VC</th>' : ''}<th class="num">Giá trị chính (đ)</th></tr>`, rows,
         `Chưa có dự án.${spCan('admin') ? ' Với cải tạo, nạp các tầng đã làm từ file so sánh (sheet “Summarize”).' : ''}`,
         spCan('admin') ? '<button class="btn btn-secondary btn-sm" type="button" data-rn-act="import"><i data-lucide="upload"></i>Nhập lịch sử</button>' : '')}
     </section>`;
@@ -141,6 +148,7 @@ function rnRenderDetail() {
           ${spCan('admin') ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="delete"><i data-lucide="trash-2"></i>Xoá</button>' : ''}
         </div>
       </div>
+      ${rnProgressBlock(d)}
       <dl class="sp-dl rn-scale">${scale.map(([l, v]) => `<div class="sp-dl-item"><dt>${l}</dt><dd>${v === null || v === undefined ? '—' : esc(v)}</dd></div>`).join('')}</dl>
       ${d.warnings.map(w => `<p class="criteria-status">${esc(w)}</p>`).join('')}
       <div class="rn-hist"><span class="muted-sub sr-inline">So sánh với:</span>
@@ -177,6 +185,7 @@ function rnRenderItDetail() {
           ${spCan('admin') ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="delete"><i data-lucide="trash-2"></i>Xoá</button>' : ''}
         </div>
       </div>
+      ${rnProgressBlock(d)}
       <div class="sp-h">Tiền</div>
       <dl class="sp-dl rn-money">${['estimate', 'awarded', 'actual'].map(card).join('')}</dl>
       ${m.vatMixed ? uiNote('Dự toán Capex chưa VAT, thực chi sau VAT.', 'warn') : ''}
@@ -194,6 +203,57 @@ function rnRenderItDetail() {
       <p class="src-result" id="rnMsg" role="status"></p>
     </section>`;
   refreshIcons(); dbHydrate($('#spendMount'));
+}
+
+/* Tiến độ: phase strip, milestones, document checklist (all from the backend). Closing / reopening stay the header buttons. */
+const RN_PHASES = ['init', 'survey', 'quote', 'approve', 'execute', 'accept', 'handover', 'closed'];
+const RN_PHASE_NAME = { init: 'Khởi tạo', survey: 'Khảo sát', quote: 'Chào giá', approve: 'Phê duyệt', execute: 'Triển khai', accept: 'Nghiệm thu', handover: 'Bàn giao', closed: 'Đóng' };
+const RN_GATED = ['accept', 'handover'];
+
+function rnProgressBlock(d) {
+  if (d.isHistorical) return '';
+  const open = d.status !== 'closed', ed = spCan('editor') && open;
+  const gateOk = (...ph) => spCan('approver') || !ph.some(x => RN_GATED.includes(x));
+  const strip = RN_PHASES.map(ph => {
+    const cur = ph === d.phase, can = ed && ph !== 'closed' && !cur && gateOk(d.phase, ph);
+    const inner = cur ? `<span aria-hidden="true">●</span> ${esc(RN_PHASE_NAME[ph])}<span class="sr-inline"> (hiện tại)</span>` : esc(RN_PHASE_NAME[ph]);
+    return `<li class="rn-phase${cur ? ' is-current' : ''}"${cur ? ' aria-current="step"' : ''}>${can
+      ? `<button class="btn btn-ghost btn-sm" type="button" data-rn-act="phase" data-rn-arg="${ph}">${inner}</button>` : inner}</li>`;
+  }).join('');
+  const rows = d.milestones.map(m => {
+    const can = ed && gateOk(m.phase);
+    const st = m.doneAt ? spPill('ok', 'Xong') : m.overdue ? spPill('crit', 'Quá hạn') : spPill('na', 'Chưa xong');
+    return `<tr><td class="wrap">${esc(m.name)}${m.note ? `<span class="muted-sub">${esc(m.note)}</span>` : ''}</td><td>${uiTag(RN_PHASE_NAME[m.phase] || m.phase)}</td>
+      <td>${uiDateTime(m.dueDate, 'date')}</td><td>${st}${m.doneAt ? `<span class="muted-sub">${uiDateTime(m.doneAt, 'date')} · ${esc(m.doneBy || '')}</span>` : ''}</td>
+      <td>${can ? `<button class="btn btn-ghost btn-sm" type="button" data-rn-act="ms-done" data-rn-arg="${esc(m.id)}">${m.doneAt ? 'Bỏ xong' : 'Xong'}</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-rn-act="ms-edit" data-rn-arg="${esc(m.id)}">Sửa</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-rn-act="ms-del" data-rn-arg="${esc(m.id)}">Xoá</button>` : ''}</td></tr>`;
+  }).join('');
+  const checks = d.checklist.map(c => `<li>${c.done ? spPill('ok', 'Có') : spPill('na', 'Chưa có')} ${esc(c.label)} <span class="muted-sub sr-inline">${esc(RN_PHASE_NAME[c.phase])}</span></li>`).join('');
+  return `<div class="sp-h">Tiến độ</div>
+    <ol class="rn-phases" aria-label="Giai đoạn dự án">${strip}</ol>
+    ${spTableOrEmpty('<tr><th>Mốc</th><th>Giai đoạn</th><th>Hạn</th><th>Trạng thái</th><th></th></tr>', rows, 'Chưa có mốc nào.')}
+    ${ed ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="ms-add"><i data-lucide="plus"></i>Thêm mốc</button>' : ''}
+    ${checks ? `<div class="sp-h">Tài liệu theo giai đoạn</div><ul class="sp-cc">${checks}</ul><p class="muted-sub">“Có” = có trong hồ sơ chứng từ liên kết với dự án.</p>` : ''}`;
+}
+
+function rnOpenMilestone(d, m) {
+  const v = m || { phase: d.phase === 'closed' ? 'init' : d.phase };
+  const opts = RN_PHASES.filter(x => x !== 'closed').map(x => spOpt(x, RN_PHASE_NAME[x], v.phase)).join('');
+  uiPanelDialog(m ? 'Sửa mốc' : 'Thêm mốc', `<form id="msForm" class="sp-form" novalidate><div class="src-grid">
+      <label class="field sp-span2"><span>Tên mốc *</span><input id="msName" maxlength="255" value="${esc(v.name || '')}"></label>
+      <label class="field"><span>Giai đoạn</span><select id="msPhase">${opts}</select></label>
+      <label class="field"><span>Hạn *</span><input data-date id="msDue" value="${esc(v.dueDate || '')}"></label>
+      <label class="field sp-span2"><span>Ghi chú</span><textarea id="msNote" rows="2" maxlength="2000">${esc(v.note || '')}</textarea></label>
+    </div></form>`, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
+    <button class="btn btn-primary btn-sm" type="button" id="msSave">${m ? 'Lưu' : 'Thêm'}</button>`);
+  spOnce('#msSave', async () => {
+    const body = { name: $('#msName').value.trim(), phase: $('#msPhase').value, dueDate: $('#msDue').value, note: $('#msNote').value.trim() || null };
+    try {
+      await apiRequest(rnUrl(d.code, 'milestones', ...(m ? [m.id] : [])), { method: m ? 'PUT' : 'POST', body: JSON.stringify(body) });
+      $('#spDialog').close(); await rnOpen(d.code);
+    } catch (err) { spMsg(err.message); }
+  });
 }
 
 function rnQuotesBlock(d) {
@@ -267,6 +327,15 @@ async function rnAction(act, btn) {
   if (act === 'new-it') return rnOpenItForm();
   if (act === 'edit') return d.kind === 'it' ? rnOpenItForm(d) : rnOpenForm(d);
   if (act === 'import') return rnOpenImport();
+  const arg = btn.dataset.rnArg, ms = d.milestones && d.milestones.find(x => String(x.id) === arg);
+  if (act === 'phase') return run(() => apiRequest(rnUrl(d.code, 'phase'), { method: 'PUT', body: JSON.stringify({ phase: arg }) }), 'Đã đổi giai đoạn.');
+  if (act === 'ms-add') return rnOpenMilestone(d);
+  if (act === 'ms-edit') return ms && rnOpenMilestone(d, ms);
+  if (act === 'ms-done' && ms) return run(() => apiRequest(rnUrl(d.code, 'milestones', ms.id), { method: 'PUT', body: JSON.stringify({ done: !ms.doneAt }) }));
+  if (act === 'ms-del' && ms) {
+    if (!await uiConfirm(`Xoá mốc “${ms.name}”?`)) return;
+    return run(() => apiRequest(rnUrl(d.code, 'milestones', ms.id), { method: 'DELETE' }));
+  }
   if (act === 'groups') return rnOpenGroups();
   if (act === 'xlsx') return qtDownload(rnUrl(d.code, 'export.xlsx'), `${d.kind === 'it' ? d.code : 'cai-tao-' + d.floor}.xlsx`, btn);
   if (act === 'pdf') return qtDownload(rnUrl(d.code, 'export.pdf'), `${d.kind === 'it' ? d.code : 'cai-tao-' + d.floor}.pdf`, btn);
@@ -304,14 +373,13 @@ async function rnOpenForm(p) {
       ${n('areaM2', 'Diện tích (m²)', v.areaM2)}
       <label class="field"><span>Cấu hình (cách nhau dấu phẩy)</span><input name="configTags" maxlength="255" value="${esc(v.configTags || '')}" placeholder="10G, Wifi7"></label>
       <label class="field"><span>Dự án Capex</span><input name="capexCode" maxlength="20" value="${esc((v.capex && v.capex.code) || '')}"></label>
-      ${p ? `<label class="field"><span>Trạng thái</span><select name="status"${p.status === 'closed' ? ' disabled' : ''}>${spOpt('planning', 'Lập kế hoạch', p.status)}${spOpt('executing', 'Đang thi công', p.status)}${p.status === 'closed' ? spOpt('closed', 'Đã chốt', 'closed') : ''}</select></label>` : ''}
       <label class="field sp-span2"><span>Ghi chú</span><textarea name="notes" rows="2" maxlength="5000">${esc(v.notes || '')}</textarea></label>
     </div></form><p class="muted-sub">Quy mô dùng để tính chi phí / node và / phòng họp VC; cấu hình dùng để chỉ so với các tầng cùng loại.</p>`;
   uiPanelDialog(p ? `Sửa ${esc(p.code)}` : 'Tạo dự án cải tạo', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="rnSave">${p ? 'Lưu' : 'Tạo'}</button>`);
   spOnce('#rnSave', async () => {
     const fd = Object.fromEntries(new FormData($('#rnForm')).entries());
-    if (p) { fd.rowVersion = p.rowVersion; fd.isHistorical = p.isHistorical; if (!fd.status) fd.status = p.status; }
+    if (p) { fd.rowVersion = p.rowVersion; fd.isHistorical = p.isHistorical; }
     try {
       const d = await apiRequest(p ? rnUrl(p.code) : '/spend/renovations', { method: p ? 'PUT' : 'POST', body: JSON.stringify(fd) });
       $('#spDialog').close(); await rnOpen(d.code);
@@ -331,7 +399,6 @@ async function rnOpenItForm(p) {
   const body = `<form id="rnForm" class="sp-form" novalidate><div class="src-grid">
       <label class="field sp-span2"><span>Tên dự án *</span><input name="name" maxlength="255" value="${esc(v.name || '')}"></label>
       <label class="field"><span>Năm *</span><input name="year" type="number" min="2000" max="2100" value="${esc(v.year || '')}"></label>
-      ${p ? `<label class="field"><span>Trạng thái</span><select name="status"${p.status === 'closed' ? ' disabled' : ''}>${spOpt('planning', 'Lập kế hoạch', p.status)}${spOpt('executing', 'Đang thực hiện', p.status)}${p.status === 'closed' ? spOpt('closed', 'Đã chốt', 'closed') : ''}</select></label>` : ''}
       <label class="field sp-span2"><span>Dự án Capex</span><select name="capexCode" id="rnCapex"><option value="">— Không gắn (nhập tay) —</option>${capex.map(c => spOpt(c.code, `${c.code} — ${c.name}`, cur)).join('')}</select></label>
       <div class="rn-manual sp-span2" id="rnManual"><div class="src-grid">${amt('manualEstimate', 'Dự toán (đ)', v.manualEstimate)}${amt('manualAwarded', 'Báo giá trúng (đ)', v.manualAwarded)}${amt('manualActual', 'Thực chi (đ)', v.manualActual)}</div></div>
       <label class="field sp-span2"><span>Thẻ cấu hình (cách nhau dấu phẩy)</span><input name="configTags" maxlength="255" value="${esc(v.configTags || '')}" placeholder="10G, Wifi7"></label>
@@ -357,7 +424,7 @@ async function rnOpenItForm(p) {
     ['manualEstimate', 'manualAwarded', 'manualActual'].forEach(k => {
       if (fd.capexCode) delete fd[k]; else fd[k] = fd[k].trim() === '' ? null : Number(fd[k].replace(/[.\s]/g, ''));
     });
-    if (p) { fd.rowVersion = p.rowVersion; if (!fd.status) fd.status = p.status; } else fd.kind = 'it';
+    if (p) fd.rowVersion = p.rowVersion; else fd.kind = 'it';
     try {
       const d = await apiRequest(p ? rnUrl(p.code) : '/spend/renovations', { method: p ? 'PUT' : 'POST', body: JSON.stringify(fd) });
       $('#spDialog').close(); await rnOpen(d.code);
