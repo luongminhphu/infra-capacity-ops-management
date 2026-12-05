@@ -75,3 +75,11 @@
 - F5 Major biểu đồ → Accepted: một biểu đồ + select, ≤ 12 peer, nhãn chữ "· dự án này", `chartPalette`, trung vị màu trung tính; cải tạo bỏ biểu đồ.
 - F6 Minor → Accepted: ghi Ngoài phạm vi.
 - Q2 → giữ dự án mở (dự toán / báo giá trúng), hiện loại tiền trong tooltip + bảng.
+
+## Gate 2 P-05 (05/12/2026) — PASS WITH CONCERNS
+- F1 Major excludedBySizeTotal đếm cả peer còn ở dòng khác → Accepted (Q1: số sau lọc): tổng = peer không còn ở dòng nào; dòng mô tả "N dự án để so" = peers.length − tổng.
+- F2 Major bộ lọc không reset sau "Danh sách dự án" (lỗi cũ với sameTags) → Accepted: điều kiện `!rnState.current || code khác`.
+- F3 Minor Decimal(None) → Accepted: giá trị không phải số > 0 không vào dòng khi similar; không đổi Decimal khi tắt; test None.
+- F4 Minor pill "ok" khi < 2 peer → Accepted: `exceeds` None khi < 2 đơn giá, JS hiện uiTag trung tính.
+- F5 Minor loại tiền chỉ trong tooltip → Accepted: nhãn trục thêm "(Dự toán)" … khi khác loại dự án hiện tại.
+- F6 Minor → Accepted phần: ẩn biểu đồ khi < 2 cột; tooltip không dòng trống; destroy ở renderRenovationsPage nếu gọn. Theme đổi: giữ như trang khác.

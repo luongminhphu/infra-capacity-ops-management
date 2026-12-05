@@ -2322,6 +2322,7 @@ tờ trình PDF, Excel BOM và Word.
   - Quy mô: số node mạng, nhân sự (NS), phòng hub, phòng họp, phòng họp có VC, access point, m².
   - Nhãn cấu hình: 10G, Wifi7…
   - Liên kết Capex. Gói báo giá (V1) gắn được với dự án theo khối.
+  - So sánh dự án IT: bật *Chỉ dự án quy mô tương đồng (±50 %)* để chỉ giữ dự án có giá trị chỉ số trong 0,5–1,5 lần dự án này (tính theo từng chỉ số, kết hợp được với lọc cùng thẻ); trang ghi số dự án bị loại. Biểu đồ cột ngang cho chỉ số đang chọn (mặc định chỉ số lệch nhiều nhất) hiện đơn giá của dự án này và tối đa 12 dự án gần trung vị nhất, kèm đường trung vị.
 - **Danh mục dự án (Excel)**: nút *Excel danh mục* ở trang danh sách (theo loại đang chọn) và thẻ *Danh mục dự án* ở Trung tâm báo cáo
   (lọc loại / trạng thái). Một dòng mỗi dự án, cùng số với danh sách: giá trị chính và nguồn số, mốc kế tiếp, số mốc quá hạn, tài liệu còn
   thiếu tới giai đoạn hiện tại. Dự án lịch sử ghi “—” ở mốc và tài liệu; không có dòng tổng; tối đa 500 dự án.
