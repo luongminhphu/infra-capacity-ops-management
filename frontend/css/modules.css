@@ -1339,6 +1339,6 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 
 /* Quản lý dự án → Tiến độ: phase strip (current phase carries glyph + weight, not colour alone) */
 .rn-phases{display:flex;flex-wrap:wrap;gap:var(--space-1);list-style:none;margin:0 0 var(--space-3);padding:0;}
-.rn-phase{padding:2px var(--space-2);border:1px solid var(--border);border-radius:var(--radius-pill);font-size:var(--fs-caption);color:var(--text-secondary);}
+.rn-phase{padding:2px var(--space-2);border:1px solid var(--border);border-radius:var(--radius-pill);font-size:var(--fs-caption);color:var(--text-secondary);white-space:nowrap;}
 .rn-phase .btn{height:auto;padding:0;border:0;font-size:inherit;}
 .rn-phase.is-current{border-color:var(--text-brand);color:var(--text-brand);font-weight:600;}
