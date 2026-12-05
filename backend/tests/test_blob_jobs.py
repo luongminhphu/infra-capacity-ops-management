@@ -1,0 +1,127 @@
+"""blob_jobs: copy old rows into the store, integrity check, Inbox items."""
+import hashlib
+import json
+
+import pytest
+
+from app import blob_jobs, inbox
+from app.config import get_settings
+from app.models import AppSetting, ReportArchive
+from app.monthly.models import MonthlyReportRun
+from app.shared import blobstore
+from app.shared.blobstore import BlobError, MemoryStore
+from app.spend.models import SpendFile
+from test_cmdb import db  # noqa: F401  (fixture: private SQLite)
+
+PDF = b"%PDF-1.7\nold\n"
+RB = get_settings().s3_bucket_reports
+FB = get_settings().s3_bucket_files
+
+
+def _sha(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+@pytest.fixture()
+def stores(monkeypatch):
+    """fs and s3 are two separate memory stores; configured backend = s3."""
+    st = {"fs": MemoryStore(), "s3": MemoryStore()}
+    monkeypatch.setattr(blobstore, "configured_backend", lambda: "s3")
+    monkeypatch.setattr(blobstore, "store", lambda backend=None: st[backend or "s3"])
+    return st
+
+
+def _archives(db, n=3):
+    for i in range(n):
+        body = PDF + str(i).encode()
+        db.add(ReportArchive(kind="capacity", scope="all", title="t", filename="a.pdf", size_bytes=len(body), sha256=_sha(body),
+                             content=body, created_by="u"))
+    db.add(MonthlyReportRun(month="2026-10", pdf=PDF, headline="h"))
+    db.commit()
+
+
+def test_migrate_copies_once(db, stores):  # noqa: F811
+    _archives(db)
+    assert blob_jobs.migrate(db) == {"copied": 4, "failed": 0, "remaining": 0}
+    assert len(stores["s3"].objects) == 4
+    row = db.query(ReportArchive).first()
+    assert row.storage_key.startswith("archive/") and row.blob_backend == "s3"
+    run = db.query(MonthlyReportRun).one()
+    assert run.storage_key.startswith("monthly/2026-10-") and run.sha256 == _sha(PDF)
+    assert blob_jobs.migrate(db)["copied"] == 0 and len(stores["s3"].objects) == 4
+
+
+def test_put_failure_stops_without_key(db, stores, monkeypatch):  # noqa: F811
+    _archives(db)
+
+    class Broken(MemoryStore):
+        def put(self, *a, **k):
+            raise BlobError()
+    monkeypatch.setattr(blobstore, "store", lambda backend=None: Broken())
+    assert blob_jobs.migrate(db) == {"copied": 0, "failed": 1, "remaining": 4}
+    assert db.query(ReportArchive).filter(ReportArchive.storage_key.isnot(None)).count() == 0
+
+
+def test_altered_object_not_marked(db, stores, monkeypatch):  # noqa: F811
+    _archives(db, 1)
+
+    class Corrupt(MemoryStore):
+        def get(self, bucket, key):
+            return super().get(bucket, key) + b"x"
+    bad = Corrupt()
+    monkeypatch.setattr(blobstore, "store", lambda backend=None: bad)
+    res = blob_jobs.migrate(db)
+    assert res["copied"] == 0 and res["failed"] == 2 and res["remaining"] == 2
+    assert not bad.objects                                                  # the bad copy was removed again
+
+
+def test_spend_files_only_on_s3(db, stores, monkeypatch):  # noqa: F811
+    data = b"contract"
+    stores["fs"].put(FB, "k1", data)
+    db.add_all([SpendFile(storage_key="k1", sha256=_sha(data), size_bytes=8, mime="application/pdf", original_name="a.pdf", uploaded_by="t"),
+                SpendFile(storage_key="k2", sha256=_sha(data), size_bytes=8, mime="application/pdf", original_name="b.pdf", uploaded_by="t",
+                          purged_at=__import__("datetime").datetime.utcnow())])
+    db.commit()
+    monkeypatch.setattr(blobstore, "configured_backend", lambda: "fs")
+    assert blob_jobs.migrate(db) == {"copied": 0, "failed": 0, "remaining": 0} and not stores["s3"].objects
+    monkeypatch.setattr(blobstore, "configured_backend", lambda: "s3")
+    assert blob_jobs.migrate(db) == {"copied": 1, "failed": 0, "remaining": 0}
+    assert stores["s3"].get(FB, "k1") == data and stores["fs"].exists(FB, "k1")
+    assert db.query(SpendFile).filter(SpendFile.storage_key == "k1").one().blob_backend == "s3"
+    assert db.query(SpendFile).filter(SpendFile.storage_key == "k2").one().blob_backend is None
+
+
+def test_check_counts_and_inbox(db, stores):  # noqa: F811
+    _archives(db, 2)
+    blob_jobs.migrate(db)
+    assert blob_jobs.check(db) == {"missing": 0, "orphans": 0}
+    assert inbox.blob_items(db) == []
+    key = db.query(ReportArchive).first().storage_key
+    stores["s3"].delete(RB, key)
+    stores["s3"].put(RB, "archive/stray", PDF)
+    stores["s3"].put(FB, "loose", PDF)
+    res = blob_jobs.check(db)
+    assert res == {"missing": 1, "orphans": 2}
+    db.add(AppSetting(key=blob_jobs.CHECK_KEY, value=json.dumps({"at": "2026-12-05T00:00:00", **res})))
+    db.commit()
+    items = inbox.blob_items(db)
+    assert {i["key"]: i["level"] for i in items} == {"blob|missing": "bad", "blob|orphans": "warn"}
+    assert all(i["source"] == "storage_blob" and i["role"] == "admin" for i in items)
+
+
+def test_check_store_error(db, stores, monkeypatch):  # noqa: F811
+    class Down(MemoryStore):
+        def keys(self, *a, **k):
+            raise BlobError()
+    monkeypatch.setattr(blobstore, "store", lambda backend=None: Down())
+    assert blob_jobs.check(db) == {"error": "Kho file đang lỗi, thử lại sau."}
+
+
+def test_fs_keys(tmp_path):
+    from app.shared.blobstore import FsStore
+    st = FsStore(tmp_path, "ico-files")
+    st.put("ico-files", "abcd", b"1")
+    st.put("ico-reports", "archive/x1", b"1")
+    st.put("ico-reports", "monthly/m1", b"1")
+    assert list(st.keys("ico-files")) == ["abcd"]
+    assert sorted(st.keys("ico-reports", "archive/")) == ["archive/x1"] and len(list(st.keys("ico-reports"))) == 2

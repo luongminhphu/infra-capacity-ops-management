@@ -2988,6 +2988,12 @@ Policy của user ICO chỉ gồm `GetObject`, `PutObject`, `DeleteObject`, `Lis
 (rồi tải lên lại bằng khoá mới, khoá cũ phải bị từ chối). Cú pháp `rc` chưa kiểm trên RustFS thật; chỉ apply manifest k8s khi chuỗi này chạy sạch.
 Khi kho lỗi, tải / đọc file trả 503 "Kho file đang lỗi, thử lại sau"; 404 chỉ khi object thật sự không có; sha256 lệch cũng báo 503 (log `blob sha256 mismatch`).
 
+**Chép dữ liệu cũ và kiểm tra (pha 3).** Ở pod leader, bước `blob` của mỗi vòng poll tự chép dần PDF cũ của Kho báo cáo và báo cáo tháng vào bucket
+`ico-reports`, và (khi `BLOB_BACKEND=s3`) file Chi phí còn trên PVC sang bucket `ico-files`: mỗi lượt tối đa 200 dòng / 200 MB, mỗi dòng đọc lại kiểm sha256 rồi mới ghi
+khoá vào database; bản trên PVC và cột cũ giữ nguyên. Tiến độ xem ở nhật ký job `blob` (`copied`, `failed`, `remaining`; `remaining` về 0 là xong). Kho lỗi thì lượt
+đó dừng và thử lại vòng sau. Mỗi ngày một lần bước này kiểm: dòng có khoá mà kho thiếu object (`missing`) và object không có dòng (`orphans`). Kết quả hiện ở Inbox
+nguồn **Kho file** (chỉ admin): thiếu object và lỗi kho là CẢNH BÁO, object mồ côi là THEO DÕI — **chỉ báo cáo, không tự xoá**.
+
 **Mạng và TLS.** Service `ico-rustfs` là ClusterIP, không có NodePort / Ingress, console (9001) tắt. NetworkPolicy chỉ cho pod `ico-app`,
 `ico-worker` và Job init vào cổng 9000; chỉ có tác dụng khi CNI thực thi NetworkPolicy (Canal / Calico). Mặc định dùng HTTP trong cụm. Muốn TLS:
 đặt `RUSTFS_TLS_PATH` + gắn chứng chỉ (README RustFS), cấp chứng chỉ bằng cert-manager nếu cụm có, đổi `S3_ENDPOINT` sang `https://…` và

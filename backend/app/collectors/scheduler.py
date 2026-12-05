@@ -703,6 +703,11 @@ async def scheduler_loop(app_settings: Settings):
                 await asyncio.to_thread(jobruns.timed, "tls", tls.maybe_scan, none_is="skipped")
             except Exception:  # noqa: BLE001
                 logger.exception("TLS certificate scan failed")
+            from .. import blob_jobs
+            try:       # copy old files into the object store + daily integrity check (B-03); never stops the round
+                await asyncio.to_thread(jobruns.timed, "blob", blob_jobs.tick, none_is="skipped")
+            except Exception:  # noqa: BLE001
+                logger.exception("Blob store job failed")
             line = round_summary(results, time.monotonic() - started, alerts, purge)
             if rolled:
                 line += " " + " ".join(f"metrics_{k}={v}" for k, v in sorted(rolled.items()))

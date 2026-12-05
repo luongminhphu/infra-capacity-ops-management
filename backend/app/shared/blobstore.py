@@ -13,7 +13,7 @@ import re
 import threading
 from functools import lru_cache
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, Iterator, Optional
 
 from ..config import get_settings
 
@@ -89,6 +89,18 @@ class FsStore:
     def exists(self, bucket: str, key: str) -> bool:
         return self.stat(bucket, key) is not None
 
+    def keys(self, bucket: str, prefix: str = "") -> Iterator[str]:
+        files = bucket == self.files_bucket
+        try:
+            for p in self.root.glob("*/*") if files else (self.root / bucket).rglob("*"):
+                # the files bucket shares the root with other buckets' directories: only its 2-character shards count
+                if p.is_file() and not p.name.startswith(".") and (not files or len(p.parent.name) == 2):
+                    k = p.name if files else p.relative_to(self.root / bucket).as_posix()
+                    if k.startswith(prefix):
+                        yield k
+        except OSError:
+            raise BlobError() from None
+
 
 class MemoryStore:
     def __init__(self):
@@ -113,6 +125,9 @@ class MemoryStore:
 
     def exists(self, bucket: str, key: str) -> bool:
         return (bucket, key) in self.objects
+
+    def keys(self, bucket: str, prefix: str = "") -> Iterator[str]:
+        return (k for b, k in list(self.objects) if b == bucket and k.startswith(prefix))
 
 
 class S3Store:
@@ -161,6 +176,15 @@ class S3Store:
 
     def exists(self, bucket: str, key: str) -> bool:
         return self.stat(bucket, key) is not None
+
+    def keys(self, bucket: str, prefix: str = "") -> Iterator[str]:
+        paginator = self.client.get_paginator("list_objects_v2")
+        try:
+            for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
+                for o in page.get("Contents", []):
+                    yield o["Key"]
+        except Exception:  # noqa: BLE001 — botocore errors must not leak endpoint / bucket
+            raise BlobError() from None
 
 
 @lru_cache(maxsize=8)
