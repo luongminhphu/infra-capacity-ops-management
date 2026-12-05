@@ -307,9 +307,9 @@ def deliver_notices(db: Session, col, period: str, recipients: List[str], smtp_n
         raise ValueError("Chưa cấu hình máy chủ SMTP (Cài đặt → Chi phí & nhắc hạn).")
     try:
         subject, text, body, attachments = make_message()
-    except blobstore.BlobError as exc:        # the PDF cannot be read: count an attempt on each row, send nothing (never an empty attachment)
-        db.query(Model).filter(Model.id.in_(ids)).update({"status": "failed", "error": blobstore.safe_error(exc)[:300],
-                                                          "attempts": Model.attempts + 1}, synchronize_session=False)
+    except blobstore.BlobError as exc:        # the PDF cannot be read: send nothing (never an empty attachment), note why, keep
+        db.query(Model).filter(Model.id.in_(ids), Model.status.in_(("pending", "failed"))).update(   # attempts: retried next round
+            {"error": blobstore.safe_error(exc)[:300]}, synchronize_session=False)
         db.commit()
         return {"sent": 0, "failed": len(ids)}
     for nid in ids:

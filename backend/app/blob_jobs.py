@@ -178,6 +178,15 @@ def release(db: Session, max_rows: int = 200, max_bytes: int = 200 * 1024 * 1024
                     .update({col.key: None}, synchronize_session=False)
                 db.commit()
                 used += len(data)
+            except (blobstore.BlobNotFound, blobstore.BlobCorrupt) as exc:
+                db.rollback()
+                failed += 1
+                bad.add(row.id)
+                logger.warning("blob release row kept: %s", safe_error(exc))
+            except blobstore.BlobError as exc:       # store outage: stop the pass, retry every row next round
+                db.rollback()
+                logger.warning("blob release stopped, store unreachable: %s", safe_error(exc))
+                return released, failed + 1
             except Exception as exc:  # noqa: BLE001 — one bad row keeps its bytes and must not stop the pass
                 db.rollback()
                 failed += 1
@@ -266,6 +275,9 @@ def tick() -> Optional[Dict[str, Any]]:
         if last:
             wait = RETRY_EVERY if "error" in last else CHECK_EVERY
             if dt.datetime.utcnow() - dt.datetime.fromisoformat(last["at"]) < wait:
+                if out["copied"] or out["released"]:     # keep toCopy / inDb current between daily checks
+                    db.merge(AppSetting(key=CHECK_KEY, value=json.dumps({**last, **pending(db)}, ensure_ascii=False)[:255]))
+                    db.commit()
                 return out if out["copied"] or out["failed"] or out["released"] else None
         res = {**check(db), **pending(db)}
         db.rollback()

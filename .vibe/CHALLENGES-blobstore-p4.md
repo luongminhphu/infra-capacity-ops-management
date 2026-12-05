@@ -5,3 +5,11 @@
 - F4 Major backup → Accepted: D7 thêm điều kiện bật cờ (diễn tập khôi phục PVC RustFS, snapshot kho ≥ lịch DB, pg_dump cuối còn byte); đổi endpoint = chép bucket + chờ missing = 0; nâng mức Inbox `missing` khi cờ bật.
 - F5 Minor → Accepted: trần byte dùng lại max_bytes; truy vấn chỉ id / key / sha với `IS NOT NULL`; tick trả kết quả khi làm rỗng; bỏ qua khi cột còn NOT NULL (SQLite cũ); overlay `$patch: delete`, không emptyDir; sửa comment RWX.
 - Q1 trạng thái production chưa rõ → cờ tắt mặc định làm pha 4 vô hại tới khi người vận hành bật. Q2 không viết đường nạp lại; tài liệu.
+
+# Gate 2 (BS4-1)
+## G2-F1 [Major] release coi sự cố kho như dòng hỏng → Accepted: chỉ BlobNotFound / BlobCorrupt vào _BAD; BlobError khác dừng lượt (test outage).
+## G2-F2 [Major] lỗi đọc PDF đốt MAX_ATTEMPTS báo cáo tháng → Accepted: chỉ ghi `error`, giữ status / attempts, vòng sau thử lại.
+## G2-F3 [Minor] UPDATE không điều kiện status → Accepted cùng F2 (lọc status pending / failed, không đổi status).
+## G2-F4 [Minor] toCopy / inDb cũ tới 24 giờ → Accepted: lượt có copied / released ghi lại pending vào blob.check.
+## G2-F5 [Minor] inspector mỗi tick → Rejected: 2 truy vấn catalog khi cờ bật, không đáng thêm cache.
+- Rủi ro cấu hình (đổi bucket / endpoint, quay về fs sau khi làm rỗng; rollback image cũ) → ghi vào docs.

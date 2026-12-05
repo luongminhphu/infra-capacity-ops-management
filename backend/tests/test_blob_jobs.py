@@ -219,6 +219,20 @@ def test_release_keeps_bytes_on_sha_mismatch_or_missing(db, stores, flag):  # no
     assert blob_jobs.pending(db)["inDb"] == 2
 
 
+def test_release_stops_on_store_outage_without_marking_rows(db, stores, flag, monkeypatch):  # noqa: F811
+    _released(db)
+    blob_jobs._BAD.clear()
+    real = blobstore.read_verified
+
+    def down(*a, **k):
+        raise BlobError("down")
+    monkeypatch.setattr(blobstore, "read_verified", down)
+    assert blob_jobs.release(db) == (0, 1)                      # stops at the first row, nothing blacklisted
+    assert not any(blob_jobs._BAD.values())
+    monkeypatch.setattr(blobstore, "read_verified", real)
+    assert blob_jobs.release(db) == (3, 0)
+
+
 def test_release_respects_row_cap(db, stores, flag):  # noqa: F811
     _released(db)
     assert blob_jobs.release(db, max_rows=2) == (2, 0)

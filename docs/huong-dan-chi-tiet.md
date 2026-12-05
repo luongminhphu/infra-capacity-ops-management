@@ -3045,7 +3045,8 @@ Cờ `BLOB_DB_RELEASE` (mặc định `false`, chỉ có tác dụng khi `BLOB_B
 8. Chuyển sang overlay: `kubectl apply -k k8s/overlays/s3-only` (base đã bật `08-rustfs.yaml` từ bước 2 ở trên; overlay đặt `BLOB_BACKEND: "s3"`, bỏ volume / mount `/data/files` khỏi `ico-app` và `ico-worker`).
    Overlay không xoá PVC khỏi cụm: sau khi rollout xong và Inbox vẫn sạch mới xoá thủ công `kubectl delete pvc ico-files-rwx`. Với `s3`, app không ghi vào
    `/data/files` (không có thư mục tạm ở đó); thiếu thư mục chỉ có nghĩa là bản fs cũ không còn.
-9. Về sau muốn đổi endpoint / kho S3: chép cả hai bucket sang kho mới và chờ `missing` = 0 rồi mới đổi `S3_ENDPOINT` (xem “Đổi sang kho S3 khác”).
+9. Về sau muốn đổi endpoint / kho S3: chép cả hai bucket sang kho mới và chờ `missing` = 0 rồi mới đổi `S3_ENDPOINT` (xem “Đổi sang kho S3 khác”). Sau khi đã làm rỗng: không đổi `S3_BUCKET_REPORTS`, không quay về `BLOB_BACKEND=fs`, không rollback
+   về image trước pha 4 — báo cáo đã làm rỗng chỉ còn trong kho S3, đọc bằng đúng bucket / endpoint đang cấu hình.
 10. Cột nhị phân trong DB (nullable, đã rỗng) được xoá ở bản phát hành sau — dự án không xoá cột cùng bản với thay đổi ngừng dùng (quy tắc 4).
 
 **Mạng và TLS.** Service `ico-rustfs` là ClusterIP, không có NodePort / Ingress, console (9001) tắt. NetworkPolicy chỉ cho pod `ico-app`,

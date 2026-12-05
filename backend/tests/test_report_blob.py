@@ -161,4 +161,4 @@ def test_monthly_released_missing_object_sends_nothing(db, mem, monkeypatch):  #
     sent = []
     res = service._deliver(db, run, ["a@example.com"], lambda *a: sent.append(a), dt.datetime.utcnow())
     n = db.query(MonthlyReportNotice).one()
-    assert res == {"sent": 0, "failed": 1} and not sent and n.status == "failed" and n.attempts == 1 and n.error
+    assert res == {"sent": 0, "failed": 1} and not sent and n.status == "pending" and n.attempts == 0 and n.error   # retried next round
