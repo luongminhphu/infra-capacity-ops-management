@@ -2330,8 +2330,18 @@ tờ trình PDF, Excel BOM và Word.
   - **Quyền**: quyền Sửa làm được mọi việc trên, trừ việc có chạm giai đoạn *Nghiệm thu* hoặc *Bàn giao* (đổi giai đoạn dự án vào / ra
     hai giai đoạn này, đánh dấu xong, bỏ xong, xoá, đổi giai đoạn của mốc) — các việc đó cần quyền Duyệt. Mọi thao tác ghi nhật ký kiểm toán.
   - **Tài liệu theo giai đoạn**: Chào giá → báo giá; Phê duyệt → hợp đồng; Nghiệm thu → biên bản nghiệm thu; Bàn giao → biên bản bàn giao,
-    CO, CQ. Một dòng là “Có” khi *Hồ sơ chứng từ* liên kết với dự án có tài liệu loại đó (tài liệu còn hiệu lực, do người nhập
-    hoặc hồ sơ đã được tách và lưu); chưa thì “Chưa có”. Chỉ để nhắc việc, không chặn đổi giai đoạn.
+    CO, CQ. Một dòng là “Có” khi có tài liệu loại đó trong *Tài liệu* của dự án, trong *Hồ sơ chứng từ* liên kết với dự án (tài liệu
+    còn hiệu lực, do người nhập hoặc hồ sơ đã được tách và lưu), hoặc: báo giá — gói báo giá của dự án (gắn dự án, hoặc cùng Capex với
+    dự án IT) có báo giá đã có file; hợp đồng — dự án IT có Capex và hợp đồng của Capex đó đã ký. Chưa thì “Chưa có”. Chỉ để nhắc
+    việc, không chặn đổi giai đoạn; tải biên bản lên chỉ cần quyền Sửa, cổng duyệt nằm ở mốc.
+- **Tài liệu dự án** (khối *Tài liệu* trên trang dự án, dự án IT và cải tạo):
+  - *Thêm tài liệu* (quyền Sửa): chọn file PDF / .docx / .xlsx (kiểm theo nội dung, không theo đuôi; **CO / CQ dạng ảnh hãy scan thành PDF**),
+    loại (12 loại của Hồ sơ chứng từ: báo giá, hợp đồng, biên bản nghiệm thu / bàn giao, CO, CQ…), tiêu đề, số, ngày, nhà cung cấp, số tiền
+    và serial (mỗi dòng một serial hoặc cách nhau dấu phẩy, tối đa 200; CO / CQ hiện serial ngay trong danh sách).
+  - Sửa trường, xoá (xoá luôn file), tải về. Dự án đã chốt: chỉ quyền Duyệt tải lên / sửa / xoá. Xem và tải về cần quyền Xem.
+  - Danh sách gồm cả tài liệu hiện hành của *Hồ sơ chứng từ* liên kết với dự án (hiện mã HSCT, bấm để mở hồ sơ; sửa ở đó). Từ 10 tài liệu
+    trở lên có ô lọc theo tên, số, nhà cung cấp hoặc serial (so serial không phân biệt hoa thường, bỏ dấu cách / gạch).
+  - Dự án còn tài liệu tải lên thì không xoá được — xoá tài liệu trước. Tài liệu từ hồ sơ nối hợp đồng / thanh toán / Capex không hiện ở đây.
   - **Nhắc hạn**: mốc chưa xong của dự án chưa chốt, hạn trong 14 ngày hoặc đã quá hạn, hiện ở Inbox (nguồn Chi phí; ≤ 14 ngày cần chú ý,
     ≤ 3 ngày cảnh báo, quá hạn vượt ngưỡng) và Lịch hạn (loại *Mốc dự án*; mốc quá hạn trên 90 ngày không còn hiện — xoá mốc hoặc chốt dự án). Không gửi email.
 - **3 khối, mỗi khối có nhóm chi phí chuẩn** (khởi tạo theo file so sánh đang dùng; admin sửa ở nút *Nhóm chi phí*):

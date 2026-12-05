@@ -69,8 +69,11 @@ def test_models(db):
     b = _bundle(db)
     assert b.code.startswith("HSCT-2026-")
     db.add(DocItem(bundle_id=b.id, seq=1, category="invoice", page_from=1, page_to=4, amount=10))
-    db.add(DocItem(bundle_id=None, seq=1, category="other"))            # standalone document
     db.flush()
+    with pytest.raises(IntegrityError):                                 # a document needs a bundle or a project (P-03)
+        with db.begin_nested():
+            db.add(DocItem(bundle_id=None, seq=1, category="other"))
+            db.flush()
     for bad in (dict(category="zzz"), dict(page_from=5, page_to=4), dict(page_from=2), dict(amount=-1)):
         with pytest.raises(IntegrityError):
             with db.begin_nested():

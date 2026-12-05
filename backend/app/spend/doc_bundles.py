@@ -192,26 +192,22 @@ def thumb(db: Session, b: DocBundle, page: int, size: int) -> bytes:
 
 
 # ---------------------------------------------------------------- items
-def _row(d: Any, page_count: int) -> Dict[str, Any]:
-    """One validated item from the client (or AI): DB column values + the page range used by `validate_segments`."""
+def item_fields(d: Any, max_serials: int = MAX_SERIALS) -> Dict[str, Any]:
+    """The DB column values of one document typed by a person (or read by AI), validated — shared by bundle items and project documents."""
     if not isinstance(d, dict):
         raise HTTPException(400, "Dòng tài liệu không hợp lệ.")
     cat = d.get("category")
     if cat not in CATEGORIES:
         raise HTTPException(400, f"Loại tài liệu không hợp lệ: {cat}")
-    try:
-        a, b = int(d["pageFrom"]), int(d["pageTo"])
-    except (KeyError, TypeError, ValueError):
-        raise HTTPException(400, "Thiếu khoảng trang của tài liệu.") from None
     serials = d.get("serials") or []
-    if not isinstance(serials, list) or len(serials) > MAX_SERIALS:
-        raise HTTPException(400, f"Số serial phải là danh sách tối đa {MAX_SERIALS} mục.")
+    if not isinstance(serials, list) or len(serials) > max_serials:
+        raise HTTPException(400, f"Số serial phải là danh sách tối đa {max_serials} mục.")
     amount = d.get("amount")
     if isinstance(amount, str) and (num := parse_number(amount)) is not None:      # vi-VN "412.000.000" / "1.234,5"
         amount = str(num)
     conf, src = d.get("confidence"), d.get("source")
     return {
-        "pageFrom": a, "pageTo": b, "category": cat,
+        "category": cat,
         "title": service._text(d.get("title"), "tiêu đề tài liệu", 255),
         "doc_number": service._text(d.get("docNumber"), "số tài liệu", 100),
         "issued_on": service._date(d["issuedOn"], "Ngày tài liệu") if d.get("issuedOn") else None,
@@ -220,6 +216,16 @@ def _row(d: Any, page_count: int) -> Dict[str, Any]:
         "serials": json.dumps([service._text(x, "serial", 64, required=True) for x in serials], ensure_ascii=False) if serials else None,
         "confidence": conf if conf in DOC_CONFIDENCE else "manual", "source": "ai" if src == "ai" else "manual",
     }
+
+
+def _row(d: Any, page_count: int) -> Dict[str, Any]:
+    """One validated item from the client (or AI): DB column values + the page range used by `validate_segments`."""
+    fields = item_fields(d)
+    try:
+        a, b = int(d["pageFrom"]), int(d["pageTo"])
+    except (KeyError, TypeError, ValueError):
+        raise HTTPException(400, "Thiếu khoảng trang của tài liệu.") from None
+    return {"pageFrom": a, "pageTo": b, **fields}
 
 
 def replace_items(db: Session, b: DocBundle, rows: List[Dict[str, Any]], user: User) -> None:
