@@ -47,7 +47,7 @@ def tick(db: Optional[Session] = None) -> Optional[Dict[str, int]]:
             .order_by(SpendFile.id.desc()).limit(BATCH).all())
     retry = (db.query(SpendFile).join(SpendFileText, SpendFileText.file_id == SpendFile.id)
              .filter(SpendFile.purged_at.is_(None), SpendFileText.status == "error", SpendFileText.extracted_at < dt.datetime.utcnow() - RETRY_AFTER)
-             .order_by(SpendFileText.extracted_at).limit(RETRY_PER_ROUND).all())
+             .order_by(SpendFileText.extracted_at).limit(RETRY_PER_ROUND).all()) if len(rows) < BATCH else []   # a full batch uses the budget
     if not rows and not retry:
         return None
     done = failed = 0

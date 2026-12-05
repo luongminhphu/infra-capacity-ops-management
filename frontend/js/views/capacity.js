@@ -436,7 +436,10 @@ let capLastQuery = '';
 function renderInventoryView() {
   const q = uiHashParams().get('q');     // ?q= seeds both search boxes once per hash (deep links); no q = unchanged
   if (q && capLastQuery !== location.hash) {
-    capLastQuery = location.hash; appState.hostTableSearch = appState.vmTableSearch = q; $('#hostSearch').value = $('#vmSearch').value = q; }
+    capLastQuery = location.hash;
+    appState.hostTableSearch = appState.vmTableSearch = q;
+    $('#hostSearch').value = $('#vmSearch').value = q;
+  }
   syncVmClusterFilterOptions();
   renderHostTable();
   renderVmTable();

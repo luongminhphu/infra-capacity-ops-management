@@ -190,7 +190,7 @@ def _child_main() -> None:
     except PdfSandboxError as e:
         out = {"ok": False, "error": str(e)}
     except MemoryError:
-        out = {"ok": False, "error": f"{what[0].upper()}{what[1:]} quá nặng để xử lý."}
+        out = {"ok": False, "error": "File quá nặng để xử lý." if what == "file" else "File PDF quá nặng để xử lý."}
     except Exception:  # never leak a stack trace
         out = {"ok": False, "error": f"Không xử lý được {what}."}
     sys.stdout.write(json.dumps(out))

@@ -12,6 +12,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set
 from sqlalchemy.orm import Session
 
 from ..cmdb.models import vc_key
+from ..shared.text import like_pattern
 from ..timeutil import to_iso_utc as _iso
 from .models import CHANGE_KINDS, ChangeCursor, ChangeLog
 
@@ -92,9 +93,9 @@ def listing(db: Session, kind: Optional[str] = None, user: Optional[str] = None,
     if kind:
         qry = qry.filter(ChangeLog.kind == kind)
     if user:
-        qry = qry.filter(ChangeLog.user_name.ilike(f"%{user.strip()[:80]}%"))
+        qry = qry.filter(ChangeLog.user_name.ilike(like_pattern(user.strip()[:80]), escape="\\"))
     if q:
-        qry = qry.filter(ChangeLog.object_name.ilike(f"%{q.strip()[:80]}%"))
+        qry = qry.filter(ChangeLog.object_name.ilike(like_pattern(q.strip()[:80]), escape="\\"))
     if ci:
         qry = qry.filter(ChangeLog.ci_id == ci)
     ids = scope_ci_ids(db, osc)

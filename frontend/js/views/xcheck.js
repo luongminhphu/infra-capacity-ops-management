@@ -9,7 +9,6 @@ function xcLevel(lv) {
   return lv === 'info' ? uiTag('Thông tin') : uiLevelPill(lv);
 }
 
-
 function xcCiLink(ci) {
   if (!ci) return '—';
   const ip = ci.ip ? ' ' + uiVmIp(ci.ip) : '';     // VM always with its IP (rule 9)
