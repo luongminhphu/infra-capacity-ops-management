@@ -71,9 +71,18 @@ def test_compare_it_similar_scale():
     # Per metric: host kept, user dropped; all rows lost -> metrics empty, total says why.
     cur = _it(1, "C", [("host", 10), ("user", 500)], actual=M)
     out = rv.compare_it(cur, [_it(2, "A", [("host", 11), ("user", 2000)], actual=M)], similar=True)
-    assert [m["name"] for m in out["metrics"]] == ["host"]
+    assert [m["name"] for m in out["metrics"]] == ["host"] and out["excludedBySizeTotal"] == 0
     out = rv.compare_it(cur, [_it(2, "A", [("host", 100)], actual=M)], similar=True)
     assert out["metrics"] == [] and out["excludedBySizeTotal"] == 1
+
+
+def test_compare_it_bad_peer_value():
+    cur = _it(1, "C", [("host", 10)], actual=100)
+    bad = _it(2, "A", [("host", None)], actual=100)
+    for flag in (False, True):
+        out = rv.compare_it(cur, [bad], similar=flag)
+        assert out["metrics"] == [] or out["metrics"][0]["peers"][0]["unit"] is None
+    assert rv.compare_it(cur, [bad], similar=True)["excludedBySizeTotal"] == 1
 
 
 def test_compare_it_tags_excluded_and_exceeds_needs_two():
@@ -81,7 +90,7 @@ def test_compare_it_tags_excluded_and_exceeds_needs_two():
     a, b = _it(2, "A", [("host", 10)], actual=100, tags="y"), _it(3, "B", [("host", 10)], actual=100, tags="x")
     out = rv.compare_it(cur, [a, b, _it(4, "N", [("user", 1)], actual=1)], tags=True)
     assert out["excludedByTags"] == 1 and rv.compare_it(cur, [a, b])["excludedByTags"] == 0
-    assert out["metrics"][0]["deviationPct"] == 100.0 and out["metrics"][0]["exceeds"] is False      # one peer
+    assert out["metrics"][0]["deviationPct"] == 100.0 and out["metrics"][0]["exceeds"] is None       # one peer
     assert rv.compare_it(cur, [a, b])["metrics"][0]["exceeds"] is True                              # two peers
 
 

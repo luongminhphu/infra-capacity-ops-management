@@ -544,6 +544,10 @@ def _unit(total: Optional[int], value: Any) -> Optional[int]:
     return math.ceil(Decimal(total) / Decimal(str(value)))
 
 
+def _is_num(v: Any) -> bool:
+    return isinstance(v, (int, float, Decimal)) and not isinstance(v, bool) and v > 0
+
+
 def compare_it(current: Dict[str, Any], others: Sequence[Dict[str, Any]], tags: bool = False, similar: bool = False,
                threshold: float = THRESHOLD) -> Dict[str, Any]:
     """Cost per scale metric of an IT project against other IT projects sharing a metric name (norm_text).
@@ -552,8 +556,8 @@ def compare_it(current: Dict[str, Any], others: Sequence[Dict[str, Any]], tags: 
     actual, else awarded, else estimate for a closed project (`closed`), awarded else estimate for an open one (a partial
     actual is not the project cost). `tags=True` keeps only projects with the same config_tags. `similar=True` lets a peer
     into a metric row only when both values are > 0 and the peer's lies within current * (1 +- SCALE_BAND), bounds included.
-    Per metric: unit prices, the median of the others and the deviation of the current one; `exceeds` needs >= 2 unit prices.
-    `excludedBySizeTotal` = distinct peers dropped from at least one row by `similar`."""
+    Per metric: unit prices, the median of the others and the deviation of the current one; `exceeds` is None below 2 unit prices.
+    `excludedBySizeTotal` = peers left in no metric row by `similar`."""
     def cost(p):
         return it_main(p.get("money") or {}, p.get("closed"))
 
@@ -571,28 +575,30 @@ def compare_it(current: Dict[str, Any], others: Sequence[Dict[str, Any]], tags: 
             continue
         t, kind = cost(o)
         peers.append({"id": o["id"], "code": o["code"], "name": o["name"], "tags": o.get("tags"), "total": t, "kind": kind, "values": common})
-    metrics, size_out = [], set()
+    metrics, kept = [], set()
     for key, x in cur_scale.items():
-        cur_v = Decimal(str(x["value"]))
+        cur_v = Decimal(str(x["value"])) if similar and _is_num(x["value"]) else None
         rows, out = [], 0
         for pr in peers:
             if key not in pr["values"]:
                 continue
-            v = Decimal(str(pr["values"][key]))
-            if similar and not (cur_v > 0 and v > 0 and cur_v * (1 - SCALE_BAND) <= v <= cur_v * (1 + SCALE_BAND)):
-                out += 1
-                size_out.add(pr["id"])
-                continue
+            if similar:
+                raw = pr["values"][key]
+                v = Decimal(str(raw)) if _is_num(raw) else None
+                if not (cur_v and v and cur_v * (1 - SCALE_BAND) <= v <= cur_v * (1 + SCALE_BAND)):
+                    out += 1
+                    continue
             rows.append({"id": pr["id"], "code": pr["code"], "name": pr["name"], "unit": _unit(pr["total"], pr["values"][key]),
                          "value": pr["values"][key], "kind": pr["kind"]})
+            kept.add(pr["id"])
         vals = [r["unit"] for r in rows if r["unit"] is not None]
         unit, med = _unit(cur_total, x["value"]), _median(vals)
         dev = round((unit - med) * 100 / med, 1) if unit is not None and med else None
         metrics.append({"name": x["name"], "value": x["value"], "unit": unit, "median": med, "deviationPct": dev,
-                        "exceeds": len(vals) >= 2 and dev is not None and abs(dev) > threshold * 100,
+                        "exceeds": (dev is not None and abs(dev) > threshold * 100) if len(vals) >= 2 else None,
                         "excludedBySize": out, "peers": rows})
     return {"total": cur_total, "kind": cur_kind, "threshold": threshold, "similar": similar, "band": float(SCALE_BAND),
-            "excludedByTags": excluded_tags, "excludedBySizeTotal": len(size_out),
+            "excludedByTags": excluded_tags, "excludedBySizeTotal": len({pr["id"] for pr in peers} - kept) if similar else 0,
             "peers": [{k: v for k, v in pr.items() if k != "values"} for pr in peers],
             "metrics": [m for m in metrics if m["peers"]]}
 
