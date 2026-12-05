@@ -453,7 +453,8 @@ async function renderMonthlySettings() {
 }
 
 /* ---------- Cài đặt → Cảnh báo → Quy tắc đối soát (admin, đợt E) ---------- */
-const XC_PARAM = { days: 'Ngưỡng ngày', pct: 'Ngưỡng %' };
+const XC_PARAM = { days: 'Ngưỡng ngày', pct: 'Ngưỡng %', grace_days: 'Ân hạn sau phiếu' };
+const XC_PARAM_SHORT = { days: 'xét', grace_days: 'ân hạn' };     // shown when a rule has several numbers (X06)
 async function renderXcheckRules() {
   const mount = $('#xcheckRulesMount');
   if (!mount) return;
@@ -465,8 +466,8 @@ async function renderXcheckRules() {
       <label class="finding-filter-item"><input type="checkbox" data-on ${r.on ? 'checked' : ''}><span class="mono">${esc(r.rule)}</span></label>
       <span class="xc-rule-name">${esc(r.label)}${r.spend ? ' ' + uiTag('Opex') : ''}<span class="muted-sub">${esc(r.groupLabel)}</span></span>
       <span>${xcLevel(r.level)}</span>
-      <span class="xc-rule-params">${Object.entries(r.params).map(([k, v]) => `<label class="sr-only" for="xc-${esc(r.rule)}-${k}">${esc(XC_PARAM[k] || k)} ${esc(r.rule)}</label>
-        <input id="xc-${esc(r.rule)}-${k}" class="xc-num" type="number" min="1" max="3650" data-param="${k}" value="${Number(v)}"> ${k === 'pct' ? '%' : 'ngày'}`).join(' ')}</span></li>`).join('');
+      <span class="xc-rule-params">${Object.entries(r.params).map(([k, v], _, all) => `<span class="xc-param"><label${all.length > 1 ? '' : ' class="sr-only"'} for="xc-${esc(r.rule)}-${k}">${all.length > 1 ? esc(XC_PARAM_SHORT[k] || k) : `${esc(XC_PARAM[k] || k)} ${esc(r.rule)}`}</label>
+        <input id="xc-${esc(r.rule)}-${k}" class="xc-num" type="number" min="1" max="3650" data-param="${k}" value="${Number(v)}"> ${k === 'pct' ? '%' : 'ngày'}</span>`).join(' ')}</span></li>`).join('');
   mount.innerHTML = `<ul class="xc-rules">${rows}</ul>
     <div class="sp-inline"><span class="src-spacer"></span><button class="btn btn-primary btn-sm" type="button" id="xcSave">Lưu</button></div>
     <p class="src-result" id="xcMsg" role="status"></p>`;

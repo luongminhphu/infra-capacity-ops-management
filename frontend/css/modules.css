@@ -1002,7 +1002,7 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .xc-ip-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,220px) auto;gap:12px;align-items:end;margin-bottom:12px;}
 @media (max-width:640px){.xc-ip-form{grid-template-columns:1fr;}}
 .xc-rules{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px;}
-.xc-rule{display:grid;grid-template-columns:76px minmax(0,1fr) auto 150px;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border-subtle);}
+.xc-rule{display:grid;grid-template-columns:76px minmax(0,1fr) auto 200px;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border-subtle);}
 .xc-rule-name .muted-sub{display:block;}
 @media (max-width:640px){.xc-rule{grid-template-columns:76px minmax(0,1fr);}.xc-rule > :nth-child(n+3){grid-column:2;}}
 /* Cửa sổ bảo trì */
@@ -1333,3 +1333,6 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 #viewSizing .sizing-params .field{min-width:0;}
 .insight-ico{width:1em;height:1em;vertical-align:-.15em;color:var(--text-brand);}
 .src-add-menu[open]>summary{background:var(--btn-primary-bg-hover);}
+
+/* Settings → cross-check rules: label, number and unit of one parameter stay on one line (X06 has two) */
+.xc-param{white-space:nowrap;}

@@ -332,7 +332,7 @@ async function spOpenDetail(code) {
         <div class="sp-dialog-body">${body}</div>`;
       refreshIcons();
     };
-    if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) await document.startViewTransition(render).updateCallbackDone; else render();
+    await uiViewSwap(render);
   } else {
     uiPanelDialog(`${esc(it.code)} — ${esc(it.title)}`, body, actions);
   }

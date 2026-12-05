@@ -3,21 +3,25 @@
    VM thuộc hệ thống; tab "VM chưa có owner" (độ phủ). Data: /api/systems*, nhập / xuất Excel cùng mẫu.
    Ghi: admin hoặc người có quyền "Quản trị Hệ thống & Owner" (Cài đặt → Người dùng & quyền).
    ========================================================= */
-const osState = { sub: 'systems', list: null, total: 0, facets: null, cov: null, error: null, sel: new Set(), file: null,
+const osState = { sub: 'systems', list: null, at: 0, total: 0, facets: null, cov: null, error: null, sel: new Set(), file: null,
   f: { q: '', owner: '', department: '', criticality: '', env: '' }, covQ: '',
   cf: { vcenter: [], cluster: [], power: '', folder: '' }, msOpen: '' };
 const OS_CRIT = { 1: 'crit', 2: 'bad', 3: 'warn', 4: 'ok' };
 
 const osCan = () => !!((osState.facets && osState.facets.canManage) || uiIsAdmin() || (currentUser && currentUser.ownerAdmin));
 
+/* Only the latest call may write the state: a slow answer to an older filter / pre-assign load must not land last. */
+let osSeq = 0;
 async function osLoad() {
+  const seq = ++osSeq;
   try {
     const f = osState.f, qs = new URLSearchParams({ limit: '500' });
     Object.entries(f).forEach(([k, v]) => { if (v) qs.set(k, v); });
     const [list, facets, cov] = await Promise.all([apiRequest(`/systems?${qs}`), osState.facets ? osState.facets : apiRequest('/systems/facets'),
       apiRequest(`/systems/coverage?${osCovQuery()}`)]);
-    osState.list = list.items; osState.facets = facets; osState.cov = cov; osState.error = null;
-  } catch (err) { osState.error = err.message; }
+    if (seq !== osSeq) return;
+    osState.list = list.items; osState.facets = facets; osState.cov = cov; osState.error = null; osState.at = Date.now();
+  } catch (err) { if (seq === osSeq) osState.error = err.message; }
 }
 
 function osCovQuery(extra = {}) {
@@ -33,6 +37,7 @@ async function renderOwnersView() {
   osBind();
   const deep = osState.sub === 'systems' ? Number(uiHashParams().get('id')) : 0;     // #/systems?id=N opens that system
   if (!osState.list) { mount.innerHTML = uiLoading(); await osLoad(); }
+  else if (Date.now() - (osState.at || 0) > 5000) { osRender(); await osLoad(); }   // back on the page: members may have changed elsewhere
   osRender();
   if (deep && deep !== osOpenId) osOpen(deep);       // not again while that system's dialog is already open (re-render)
 }
@@ -172,8 +177,9 @@ async function osAssignDialog(ciIds, label, onDone, opts = {}) {
     try {
       const r = await apiRequest(`/systems/${$('#osaSys').value}/members`, { method: 'POST', body: JSON.stringify({ ciIds, move: $('#osaMove').checked }) });
       $('#spDialog').close();
+      osState.at = 0;                             // the page's lists are stale (also when assigned from the VM card)
+      if (onDone) await onDone();                 // first: a re-opened system dialog must not cover the message
       uiAlert(`Đã gán ${fmtInt(r.added)} VM${r.moved ? `, chuyển ${fmtInt(r.moved)} VM` : ''}${r.unchanged ? `; ${fmtInt(r.unchanged)} VM đã ở hệ thống này` : ''}.`);
-      if (onDone) await onDone();
     } catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); $('#osaSave').disabled = false; }
   };
 }
@@ -353,7 +359,7 @@ async function osOpen(id) {
     : osDelete({ ...s, vmCount: 0 }));
   const ids = vms.map(v => v.ciId);
   const moveAll = $('#osMoveAll');
-  if (moveAll) moveAll.onclick = () => osAssignDialog(ids, `${fmtInt(ids.length)} VM của ${s.code}`, async () => { await osLoad(); osRender(); osOpen(id); },
+  if (moveAll) moveAll.onclick = () => osAssignDialog(ids, `${fmtInt(ids.length)} VM của ${s.code}`, async () => { await osLoad(); osRender(); await osOpen(id); },
     { move: true, exclude: s.id });
   const unAll = $('#osUnassignAll');
   if (unAll) unAll.onclick = async () => {

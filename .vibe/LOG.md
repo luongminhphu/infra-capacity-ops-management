@@ -33,3 +33,4 @@
 - 2026-12-01 U-03: Gate 2 bỏ qua — thay đổi giao diện không chạm vùng nhạy cảm, đã kiểm Playwright 81 route (icon, lỗi console) + ui_audit + tsc.
 2026-12-02T14:35:17Z Nhóm B (CB-01..06): bỏ Gate 1 (chỉ giao diện, không vùng nhạy cảm); B-01 rủi ro TB vì mọi trang.
 2026-12-02T18:54:59Z /simplify đợt style: bỏ qua observer document ô ngày (cần đồng bộ trước vẽ), observer thuộc tính (C-17); để sau: cờ tabs Trang chủ trong MENU, sheet Thêm dùng chung menu tài khoản, gom hàm định dạng ngày cũ của các view.
+- 2026-12-05 13:42 OS-01 owners refresh: latest-load-wins guard, revalidate on return (>5 s), assign marks stale (VM card), alert after reopened dialog. Gate 1/2 skipped: ~12-line frontend fix outside sensitive zones; Playwright repro (VM card → back: 181→180) + ui_audit 0.

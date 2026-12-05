@@ -80,6 +80,14 @@ window.addEventListener('popstate', (e) => {
 const UI_SHEET_MQ = matchMedia('(max-width:1023px)');
 const uiSheetMode = () => UI_SHEET_MQ.matches;
 
+/* Cross-fade a DOM swap (View Transitions) unless unsupported or reduced motion; resolves once the swap has run. */
+function uiViewSwap(swap) {
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) { swap(); return Promise.resolve(); }
+  const t = document.startViewTransition(swap);
+  t.ready.catch(() => {});          // a newer swap mid-transition skips this one: not an error
+  return t.updateCallbackDone;
+}
+
 /* Vietnamese labels for vCenter power state / VMware Tools status (mirrored by backend routers/export.py). */
 const UI_POWER_LABEL = { 'Powered On': 'Bật', 'Powered Off': 'Tắt', Suspended: 'Tạm dừng' };
 const UI_TOOLS_LABEL = { guestToolsRunning: 'Đang chạy', guestToolsNotRunning: 'Không chạy', guestToolsExecutingScripts: 'Đang chạy script', guestToolsNotInstalled: 'Chưa cài' };
