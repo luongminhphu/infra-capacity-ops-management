@@ -83,7 +83,7 @@ def test_legacy_duplicates_newest_wins_and_index_waits_for_cleanup(admin, clean)
 def test_seed_rule_sets_runs_once_per_database(app_):  # noqa: F811
     from app.database import SessionLocal
     from app.licensing import rules as r
-    from app.licensing.models import LicenseRuleSet
+    from app.models import LicenseRuleSet
     with SessionLocal() as s:
         r._SEEDED.discard(str(s.get_bind().url))
         s.query(LicenseRuleSet).delete()

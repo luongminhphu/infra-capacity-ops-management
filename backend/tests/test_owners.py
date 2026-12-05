@@ -318,7 +318,7 @@ def test_listing_like_is_literal_and_escaped(app_):  # noqa: F811
     s = SessionLocal()
     _wipe(s)
     for i, name in enumerate(["app_db", "web1", "web50%", "50x"]):
-        s.add(System(code=f"S{i}", name=name, name_norm=name, owner_email="o@x.vn", criticality=3, env="prod", status="active", source="manual"))
+        s.add(System(code=f"S{i}", name=name, name_norm=name, owner_email="o@x.vn", criticality=3, env="prod", status="active"))
     s.commit()
     names = lambda q: sorted(x.name for x in service.listing(s, q=q))  # noqa: E731
     assert names("app_db") == ["app_db"] and names("p_d") == ["app_db"] and names("p-d") == []
