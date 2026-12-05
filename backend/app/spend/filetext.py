@@ -75,8 +75,10 @@ def tick(db: Optional[Session] = None) -> Optional[Dict[str, int]]:
         vals = dict(status=res["status"], text=text, text_norm=norm_text(text) if text else None, pages=res["pages"],
                     truncated=res["truncated"], error=res["error"], extracted_at=dt.datetime.utcnow())   # stamped even on error: next retry in 7 days
         try:
-            if again:
-                db.query(SpendFileText).filter(SpendFileText.file_id == file_id).update(vals)
+            if again:       # only a row still in error: another pod may have rewritten it already
+                if not db.query(SpendFileText).filter(SpendFileText.file_id == file_id, SpendFileText.status == "error").update(vals):
+                    db.rollback()
+                    continue
             else:
                 db.add(SpendFileText(file_id=file_id, **vals))
             db.commit()

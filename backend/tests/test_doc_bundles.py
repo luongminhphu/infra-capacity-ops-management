@@ -143,3 +143,11 @@ def test_item_fields_dedupes_serials_before_the_limit():
     assert json.loads(f["serials"]) == ["ab-12", "CD34"]       # first spelling kept; 5 typed, 2 distinct = within the limit of 2
     with pytest.raises(HTTPException):
         item_fields({"category": "invoice", "serials": ["A1B2", "C3D4", "E5F6"]}, 2)
+
+
+def test_item_fields_serial_types():
+    from app.spend.doc_bundles import item_fields
+    assert json.loads(item_fields({"category": "invoice", "serials": [None, "A1"]})["serials"]) == ["A1"]
+    with pytest.raises(HTTPException) as e:
+        item_fields({"category": "invoice", "serials": [{"a": 1}]})
+    assert e.value.status_code == 400

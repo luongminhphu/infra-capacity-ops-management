@@ -8,6 +8,7 @@ every result until someone records verified_by / verified_at.
 Nothing here contains prices. Unit prices are user-entered entitlements.
 """
 import json
+import weakref
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -92,12 +93,12 @@ SEED_RULE_SETS: List[Dict[str, Any]] = [
 ]
 
 
-_SEEDED: set = set()        # database URLs already seeded by this process: reads skip the 4-query check
+_SEEDED: "weakref.WeakSet" = weakref.WeakSet()        # engines already seeded by this process: reads skip the 4-query check
 
 
 def seed_rule_sets(db: Session) -> int:
-    """Insert seed rows that do not exist yet (by product+key+version). Idempotent; once per database per process (admin-deleted seeds return on restart)."""
-    bind = str(db.get_bind().url)
+    """Insert seed rows that do not exist yet (by product+key+version). Idempotent; once per engine per process."""
+    bind = db.get_bind()
     if bind in _SEEDED:
         return 0
     added = 0

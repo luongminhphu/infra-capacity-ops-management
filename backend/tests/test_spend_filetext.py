@@ -152,6 +152,24 @@ def test_error_rows_retry_after_seven_days(db, blobs):  # noqa: F811
     assert filetext.tick(db) is None                            # 6-day error, ok, empty stay untouched
 
 
+def test_retry_skips_row_rewritten_meanwhile(db, blobs, monkeypatch):  # noqa: F811
+    pdf = HTML(string="<p>hello</p>").write_pdf()
+    blobs["k0"] = pdf
+    f = _file(db, 0, pdf)
+    db.add(SpendFileText(file_id=f.id, status="error", error="old", truncated=False, extracted_at=dt.datetime.utcnow() - dt.timedelta(days=9)))
+    db.commit()
+    real = filetext.extract
+
+    def other_pod(data, mime):          # another pod finishes the retry while this one extracts
+        with db.get_bind().connect() as c:
+            c.execute(SpendFileText.__table__.update().values(status="ok", text="x"))
+            c.commit()
+        return real(data, mime)
+    monkeypatch.setattr(filetext, "extract", other_pod)
+    assert filetext.tick(db) == {"done": 0, "failed": 0}      # rowcount 0: not counted
+    assert db.query(SpendFileText).one().text == "x"        # not overwritten
+
+
 def test_failed_retry_is_stamped_again(db, blobs):  # noqa: F811
     f = _file(db, 0, b"x")                                      # blob missing -> error again
     db.add(SpendFileText(file_id=f.id, status="error", error="old", truncated=False, extracted_at=dt.datetime.utcnow() - dt.timedelta(days=9)))

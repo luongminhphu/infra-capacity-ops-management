@@ -202,8 +202,10 @@ def item_fields(d: Any, max_serials: int = MAX_SERIALS) -> Dict[str, Any]:
         raise HTTPException(400, f"Loại tài liệu không hợp lệ: {cat}")
     serials = d.get("serials") or []
     if isinstance(serials, list):       # one entry per norm_serial key, first spelling kept, before the count limit
+        if any(x is not None and not isinstance(x, (str, int)) for x in serials):
+            raise HTTPException(400, "Serial phải là chuỗi.")
         seen: Dict[str, str] = {}
-        for x in (str(x).strip() for x in serials):
+        for x in (str(x).strip() for x in serials if x is not None):
             if x:
                 seen.setdefault(norm_serial(x) or x, x)
         serials = list(seen.values())

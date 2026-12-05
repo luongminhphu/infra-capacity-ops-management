@@ -377,7 +377,7 @@ async function renderChangesView() {
   if (!mount) return;
   chgBind(mount);
   const hp = uiHashParams();
-  for (const k of ['q', 'kind', 'user', 'days', 'ci']) if (hp.has(k)) chgState[k] = hp.get(k);     // ?q=<tên đối tượng> · kind · user · days
+  for (const k of ['q', 'kind', 'user', 'days', 'ci']) if (hp.has(k) && (k !== 'ci' || /^\d+$/.test(hp.get(k)))) chgState[k] = hp.get(k);     // ?q=<tên đối tượng> · kind · user · days
   mount.innerHTML = uiLoading();
   try {
     const [d, fail] = await Promise.all([apiRequest(`/changes?${new URLSearchParams(Object.entries(chgState).filter(([, v]) => v))}`),
