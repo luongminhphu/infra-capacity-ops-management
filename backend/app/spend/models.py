@@ -227,6 +227,20 @@ class SpendFile(Base):
     blob_backend = Column(String(8), nullable=True)   # fs | s3 | memory where the bytes live; NULL = fs (rows before S3)
 
 
+class SpendFileText(Base):
+    """Text extracted once from a SpendFile (PDF text layer / docx / xlsx) by `spend/filetext.py`."""
+    __tablename__ = "spend_file_text"
+    __table_args__ = (CheckConstraint(_in("status", ("ok", "empty", "error", "skipped")), name="ck_spend_file_text_status"),)
+
+    file_id = Column(Integer, ForeignKey("spend_files.id", ondelete="CASCADE"), primary_key=True)
+    status = Column(String(8), nullable=False)
+    text = Column(Text, nullable=True)
+    text_norm = Column(Text, nullable=True)
+    pages = Column(Integer, nullable=True)
+    error = Column(String(255), nullable=True)
+    extracted_at = Column(DateTime, nullable=False, default=utcnow)
+
+
 class OpexAttachment(Base):
     __tablename__ = "opex_attachments"
 

@@ -708,6 +708,11 @@ async def scheduler_loop(app_settings: Settings):
                 await asyncio.to_thread(jobruns.timed, "blob", blob_jobs.tick, none_is="skipped")
             except Exception:  # noqa: BLE001
                 logger.exception("Blob store job failed")
+            from ..spend import filetext
+            try:       # extract text of new Chi phí files in a sandbox (P-04a); never stops the round
+                await asyncio.to_thread(jobruns.timed, "filetext", filetext.tick, none_is="skipped")
+            except Exception:  # noqa: BLE001
+                logger.exception("File text job failed")
             line = round_summary(results, time.monotonic() - started, alerts, purge)
             if rolled:
                 line += " " + " ".join(f"metrics_{k}={v}" for k, v in sorted(rolled.items()))
