@@ -319,7 +319,7 @@ def list_projects(kind: Optional[str] = None, user: User = Depends(require_spend
     costs = _costs_of(db, [p.id for p in ps])
     out = []
     for p in ps:
-        base = {**_project_out(p), "nextMilestone": rv.milestone_out(nxt[p.id], today) if p.id in nxt else None}
+        base = {**_project_out(p), "nextMilestone": rv.milestone_out(nxt[p.id], today) if p.id in nxt and p.status != "closed" else None}
         if p.kind == "it":
             out.append({**base, "money": money[p.id]})
             continue
@@ -577,6 +577,12 @@ def _gate(user: User, *phases: Optional[str]) -> None:
         raise HTTPException(403, GATE_MESSAGE)
 
 
+def _gate_milestone(user: User, old: str, new: str, done_touched: bool, was_done: bool) -> None:
+    """Gated phases (accept / handover): moving a milestone in or out, ticking it, or editing / deleting a finished one needs an approver."""
+    if (old != new and rv.phase_needs_approver(old, new)) or (new in rv.PHASE_GATED and (done_touched or was_done)):
+        _gate(user, *rv.PHASE_GATED)
+
+
 def _phase(v: Any) -> str:
     if v not in PROJECT_PHASES:
         _invalid("Giai đoạn không hợp lệ (chốt dự án bằng nút “Chốt thực chi”).")
@@ -616,9 +622,11 @@ def set_phase(code: str, request: Request, data: Dict[str, Any] = Body(...), use
 def add_milestone(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                   db: Session = Depends(get_db)):
     p = _open_project(db, code)
-    m = ProjectMilestone(project_id=p.id, phase=_phase(data.get("phase") or p.phase), created_by=user.username,
+    phase = _phase(data.get("phase") or p.phase)
+    m = ProjectMilestone(project_id=p.id, phase=phase, created_by=user.username,
                          name=service._text(data.get("name"), "tên mốc", 255, required=True), due_date=_due(data.get("dueDate")),
                          note=service._text(data.get("note"), "ghi chú", 2000))
+    _gate_milestone(user, phase, phase, False, False)
     db.add(m)
     service.audit(db, user, request, "spend.renovation.milestone.create", code=p.code, name=m.name, phase=m.phase)
     db.commit()
@@ -630,7 +638,9 @@ def update_milestone(code: str, mid: int, request: Request, data: Dict[str, Any]
                      user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     p = _open_project(db, code)
     m = _milestone(db, p, mid)
-    old_phase = m.phase
+    old_phase, was_done = m.phase, m.done_at is not None
+    if "done" in data and not isinstance(data["done"], bool):
+        _invalid("Trường done phải là true / false.")
     if "name" in data:
         m.name = service._text(data["name"], "tên mốc", 255, required=True)
     if "dueDate" in data:
@@ -639,8 +649,7 @@ def update_milestone(code: str, mid: int, request: Request, data: Dict[str, Any]
         m.note = service._text(data["note"], "ghi chú", 2000)
     if "phase" in data:
         m.phase = _phase(data["phase"])
-    if m.phase != old_phase or "done" in data:
-        _gate(user, old_phase, m.phase)
+    _gate_milestone(user, old_phase, m.phase, "done" in data, was_done)
     if "done" in data:
         if data["done"]:
             if m.done_at is None:
@@ -658,7 +667,7 @@ def delete_milestone(code: str, mid: int, request: Request, user: User = Depends
                      db: Session = Depends(get_db)):
     p = _open_project(db, code)
     m = _milestone(db, p, mid)
-    _gate(user, m.phase)
+    _gate_milestone(user, m.phase, m.phase, False, m.done_at is not None)
     service.audit(db, user, request, "spend.renovation.milestone.delete", code=p.code, id=m.id, name=m.name, phase=m.phase)
     db.delete(m)
     db.commit()
@@ -694,6 +703,8 @@ def reopen_project(code: str, request: Request, user: User = Depends(require_spe
     p = _project(db, code)
     if p.status != "closed" or p.is_historical:
         raise HTTPException(409, "Chỉ mở lại được dự án đã chốt (không phải dự án lịch sử nhập từ file).")
+    if rv.PROJECT_PHASES.index(p.phase) < rv.PROJECT_PHASES.index("execute"):   # closed before phases existed
+        p.phase = "execute"
     p.status, p.closed_at, p.closed_by = rv.status_for_phase(p.phase), None, None
     service.bump_version(db, p)
     service.audit(db, user, request, "spend.renovation.reopen", code=p.code)

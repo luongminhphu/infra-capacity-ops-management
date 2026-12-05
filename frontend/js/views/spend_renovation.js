@@ -5,7 +5,7 @@
    Every number is computed by the backend (spend/renovation.py).
    ========================================================= */
 
-const rnState = { kind: (() => { try { return localStorage.getItem('ico.rnKind') || 'all'; } catch (err) { return 'all'; } })(), list: null, current: null, history: null, mapping: null, bound: false, error: null, linked: null };
+const rnState = { kind: (() => { try { return localStorage.getItem('ico.rnKind') || 'all'; } catch (err) { return 'all'; } })(), list: null, current: null, history: null, mapping: null, bound: false, error: null };
 const RN_WS = { cabling: 'IT Facility — Cabling (gồm Hub)', network: 'IT Network', vc: 'Video Conference' };
 const RN_KIND = { estimate: 'Dự toán', awarded: 'Báo giá trúng', actual: 'Thực chi' };
 const RN_TYPE = { it: 'Dự án IT', renovation: 'Cải tạo văn phòng' };
@@ -23,8 +23,10 @@ const RN_LINK_RE = /[?&]project=([A-Za-z0-9-]{1,30})/;
 async function renderRenovationsPage() {
   rnBind();
   const link = RN_LINK_RE.exec(location.hash || '');
-  if (!link) rnState.linked = null;
-  else if (rnState.linked !== link[1]) { rnState.linked = link[1]; rnState.current = { code: link[1] }; }
+  if (link) {      // consume once, so Back / later visits show the list
+    history.replaceState(null, '', location.hash.replace(/([?&])project=[A-Za-z0-9-]{1,30}&?/, '$1').replace(/[?&]$/, ''));
+    rnState.current = { code: link[1] };
+  }
   if (rnState.current) { await rnOpen(rnState.current.code); return; }
   try { rnState.list = await apiRequest('/spend/renovations'); rnState.error = null; }
   catch (err) { rnState.list = []; rnState.error = err.message; }
@@ -118,7 +120,7 @@ async function rnOpen(code) {
   try {
     rnState.current = await apiRequest(rnUrl(code) + qs);
     rnState.mapping = rnState.current.kind !== 'it' && rnState.current.quoteRequests.length ? await apiRequest(rnUrl(code, 'quote-mapping')) : null;
-  } catch (err) { uiAlert(err.message); rnState.current = null; return; }
+  } catch (err) { uiAlert(err.message); rnState.current = null; return renderRenovationsPage(); }
   rnRenderDetail();
 }
 
@@ -221,11 +223,12 @@ function rnProgressBlock(d) {
       ? `<button class="btn btn-ghost btn-sm" type="button" data-rn-act="phase" data-rn-arg="${ph}">${inner}</button>` : inner}</li>`;
   }).join('');
   const rows = d.milestones.map(m => {
-    const can = ed && gateOk(m.phase);
+    const gated = RN_GATED.includes(m.phase), appr = spCan('approver');
+    const canTick = ed && (!gated || appr), canEdit = ed && (!gated || !m.doneAt || appr);   // same rule as the backend gate
     const st = m.doneAt ? spPill('ok', 'Xong') : m.overdue ? spPill('crit', 'Quá hạn') : spPill('na', 'Chưa xong');
     return `<tr><td class="wrap">${esc(m.name)}${m.note ? `<span class="muted-sub">${esc(m.note)}</span>` : ''}</td><td>${uiTag(RN_PHASE_NAME[m.phase] || m.phase)}</td>
       <td>${uiDateTime(m.dueDate, 'date')}</td><td>${st}${m.doneAt ? `<span class="muted-sub">${uiDateTime(m.doneAt, 'date')} · ${esc(m.doneBy || '')}</span>` : ''}</td>
-      <td>${can ? `<button class="btn btn-ghost btn-sm" type="button" data-rn-act="ms-done" data-rn-arg="${esc(m.id)}">${m.doneAt ? 'Bỏ xong' : 'Xong'}</button>
+      <td>${canTick ? `<button class="btn btn-ghost btn-sm" type="button" data-rn-act="ms-done" data-rn-arg="${esc(m.id)}">${m.doneAt ? 'Bỏ xong' : 'Xong'}</button>` : ''}${canEdit ? `
         <button class="btn btn-ghost btn-sm" type="button" data-rn-act="ms-edit" data-rn-arg="${esc(m.id)}">Sửa</button>
         <button class="btn btn-ghost btn-sm" type="button" data-rn-act="ms-del" data-rn-arg="${esc(m.id)}">Xoá</button>` : ''}</td></tr>`;
   }).join('');

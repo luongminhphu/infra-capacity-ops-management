@@ -18,6 +18,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ..shared.text import norm_text, parse_number, to_int
+from ..timeutil import to_iso_utc
 from . import prices
 from .models import (
     PROJECT_PHASES, CapexItem, Contract, ContractPayment, DocBundle, DocItem, DocLink, ProjectMilestone, Quotation,
@@ -76,7 +77,7 @@ def doc_categories(db: Session, project_ids: Sequence[int]) -> Dict[int, set]:
 
 def milestone_out(m: ProjectMilestone, today: dt.date) -> Dict[str, Any]:
     return {"id": m.id, "phase": m.phase, "name": m.name, "dueDate": m.due_date.isoformat() if m.due_date else None,
-            "doneAt": m.done_at.isoformat() if m.done_at else None, "doneBy": m.done_by, "note": m.note,
+            "doneAt": to_iso_utc(m.done_at) if m.done_at else None, "doneBy": m.done_by, "note": m.note,
             "overdue": m.done_at is None and m.due_date is not None and m.due_date < today}
 
 

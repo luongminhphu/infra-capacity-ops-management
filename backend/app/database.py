@@ -169,6 +169,8 @@ def ensure_schema() -> None:
         rp = _cols("renovation_projects")
         if rp:      # the column was just added above (the inspector cache may not show it yet); projects running before phases existed (idempotent: matches nothing afterwards)
             conn.execute(text("UPDATE renovation_projects SET phase = 'execute' WHERE status = 'executing' AND phase = 'init'"))
+            conn.execute(text("UPDATE renovation_projects SET status = 'executing' "
+                              "WHERE status = 'planning' AND phase IN ('execute', 'accept', 'handover')"))
         if pg and "floor" in rp and not rp["floor"].get("nullable", True):      # kind = it has no floor
             conn.execute(text("ALTER TABLE renovation_projects ALTER COLUMN floor DROP NOT NULL"))
         if not pg or get_settings().drop_legacy_money_columns:

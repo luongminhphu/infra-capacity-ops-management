@@ -84,8 +84,8 @@ def test_gates_need_approver(app_, admin, editor):
     mid = _ms(editor, code, phase="accept").json()["milestones"][0]["id"]
     assert editor.put(f"{U}/{code}/milestones/{mid}", json={"done": True}).status_code == 403
     assert editor.put(f"{U}/{code}/milestones/{mid}", json={"phase": "quote"}).status_code == 403
-    assert editor.delete(f"{U}/{code}/milestones/{mid}").status_code == 403
     assert approver.put(f"{U}/{code}/milestones/{mid}", json={"done": True}).json()["milestones"][0]["doneAt"]
+    assert editor.delete(f"{U}/{code}/milestones/{mid}").status_code == 403         # finished: needs approver
     assert editor.put(f"{U}/{code}/milestones/{mid}", json={"done": False}).status_code == 403     # un-tick too
     assert approver.delete(f"{U}/{code}/milestones/{mid}").json()["milestones"] == []
     # editor may move a plain milestone into accept? no: new phase is gated
@@ -104,7 +104,43 @@ def test_closed_project_is_read_only_and_phase_follows_status(app_, editor):
     assert editor.put(f"{U}/{code}/milestones/{mid}", json={"done": True}).status_code == 409
     assert editor.delete(f"{U}/{code}/milestones/{mid}").status_code == 409
     d = approver.post(f"{U}/{code}/reopen").json()
-    assert d["phase"] == "init" and d["status"] == "planning"             # reopen keeps the phase; status follows it
+    assert d["phase"] == "execute" and d["status"] == "executing"         # closed before phases existed (phase init) -> execute
+
+
+def test_editor_gated_milestone_rules(app_, editor):
+    approver = _login(app_, "approver1")
+    code = _project(editor)["code"]
+    mid = _ms(editor, code, phase="accept").json()["milestones"][0]["id"]               # plan an undone gated milestone: ok
+    assert editor.put(f"{U}/{code}/milestones/{mid}", json={"name": "Nghiệm thu A"}).status_code == 200
+    assert editor.put(f"{U}/{code}/milestones/{mid}", json={"done": "yes"}).status_code == 422
+    assert approver.put(f"{U}/{code}/milestones/{mid}", json={"done": True}).status_code == 200
+    assert editor.put(f"{U}/{code}/milestones/{mid}", json={"name": "Đổi tên"}).status_code == 403   # done: needs approver
+    assert editor.delete(f"{U}/{code}/milestones/{mid}").status_code == 403
+    plain = _ms(editor, code).json()["milestones"][-1]["id"]
+    assert editor.delete(f"{U}/{code}/milestones/{plain}").status_code == 200
+    late = _ms(editor, code, phase="handover").json()["milestones"][-1]["id"]
+    assert editor.delete(f"{U}/{code}/milestones/{late}").status_code == 200
+
+
+def test_closed_project_has_no_next_milestone_and_done_at_is_utc(app_, editor):
+    approver = _login(app_, "approver1")
+    code = _project(editor, manualEstimate=10)["code"]
+    mid = _ms(editor, code).json()["milestones"][0]["id"]
+    assert editor.put(f"{U}/{code}/milestones/{mid}", json={"done": True}).json()["milestones"][0]["doneAt"].endswith("+00:00")
+    _ms(editor, code, name="Mở")
+    approver.post(f"{U}/{code}/close")
+    assert next(r for r in editor.get(U).json() if r["code"] == code)["nextMilestone"] is None
+
+
+def test_status_catch_up_on_rollout():
+    from sqlalchemy import text
+    with SessionLocal() as db:
+        db.add(RenovationProject(code="CU-1", kind="it", name="x", year=2026, status="planning", phase="accept", created_by="t"))
+        db.flush()
+        db.execute(text("UPDATE renovation_projects SET status = 'executing' "
+                        "WHERE status = 'planning' AND phase IN ('execute', 'accept', 'handover')"))
+        assert db.query(RenovationProject).filter_by(code="CU-1").one().status == "executing"
+        db.rollback()
 
 
 def test_status_in_body_is_ignored(editor):
