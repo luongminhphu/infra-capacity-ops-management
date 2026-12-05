@@ -134,6 +134,26 @@ def test_query_events_splits_a_full_window():
     assert len(got) == 750 and until == T0 + dt.timedelta(seconds=750)
 
 
+def test_change_log_filters_by_ci(db, graph):
+    e = [{"id": 20 + i, "at": T0, "kind": "vm_reconfigured", "eventType": "VmReconfiguredEvent", "userName": "CORP\\an",
+          "objectType": "vm", "objectName": n, "message": "x", "detail": {}} for i, n in enumerate(["g6-app01", "g6-db01"])]
+    changes.store(db, VC, e, T0 + dt.timedelta(minutes=5))
+    db.commit()
+    both = changes.listing(db, days=400, now=T0 + dt.timedelta(hours=1))
+    one = changes.listing(db, days=400, now=T0 + dt.timedelta(hours=1), ci=graph["VM1"])
+    assert len(both["items"]) == 2 and [i["ci"]["id"] for i in one["items"]] == [graph["VM1"]]
+
+
+def test_change_log_ci_filter_is_anded_with_owner_scope(db, graph, monkeypatch):
+    e = [{"id": 30, "at": T0, "kind": "vm_reconfigured", "eventType": "VmReconfiguredEvent", "userName": "CORP\\an",
+          "objectType": "vm", "objectName": "g6-app01", "message": "x", "detail": {}}]
+    changes.store(db, VC, e, T0 + dt.timedelta(minutes=5))
+    db.commit()
+    monkeypatch.setattr(ev, "scope_ci_ids", lambda _db, _osc: {graph["VM2"]})      # owner sees only VM2
+    out = changes.listing(db, days=400, now=T0 + dt.timedelta(hours=1), osc=object(), ci=graph["VM1"])
+    assert out["items"] == [] and out["snapshot"] == []
+
+
 def test_change_log_api(db, graph, admin):  # noqa: F811
     changes.store(db, VC, [_ha("g6-app01", 5, dt.datetime.utcnow() - dt.timedelta(hours=1))], dt.datetime.utcnow())
     db.commit()

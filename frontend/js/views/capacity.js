@@ -433,6 +433,8 @@ function renderVmTable() {
 }
 
 function renderInventoryView() {
+  const q = uiHashParams().get('q');     // ?q= seeds both search boxes (deep links); no q = unchanged
+  if (q) { appState.hostTableSearch = appState.vmTableSearch = q; $('#hostSearch').value = $('#vmSearch').value = q; }
   syncVmClusterFilterOptions();
   renderHostTable();
   renderVmTable();

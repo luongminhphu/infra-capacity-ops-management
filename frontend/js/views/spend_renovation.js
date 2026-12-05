@@ -330,6 +330,7 @@ function rnDocFilter(input) {
 function rnOpenDoc(d, x) {
   const v = x || { category: 'acceptance', serials: [] };
   const cats = DB_CATS.map(([k, l]) => spOpt(k, l, v.category)).join('');
+  const vendors = ((spState.meta && spState.meta.vendors) || []).filter(n => n.active).map(n => n.shortName || n.name);   // meta is loaded once by the Chi phí page
   uiPanelDialog(x ? 'Sửa tài liệu' : 'Thêm tài liệu', `<form id="docForm" class="sp-form" novalidate>
       ${x ? '' : uiDropzone('docFile', 'Chọn file tài liệu', 'PDF, .docx, .xlsx — ảnh hãy scan thành PDF', '.pdf,.docx,.xlsx')}
       <div class="src-grid">
@@ -337,7 +338,8 @@ function rnOpenDoc(d, x) {
         <label class="field"><span>Tiêu đề</span><input id="docTitle" maxlength="255" value="${esc(v.title || '')}"></label>
         <label class="field"><span>Số tài liệu</span><input id="docNo" maxlength="100" value="${esc(v.docNumber || '')}"></label>
         <label class="field"><span>Ngày</span><input data-date id="docDate" value="${esc(v.issuedOn || '')}"></label>
-        <label class="field"><span>Nhà cung cấp</span><input id="docVendor" maxlength="255" value="${esc(v.vendor || '')}"></label>
+        <label class="field"><span>Nhà cung cấp</span><input id="docVendor" list="docVendorList" maxlength="255" value="${esc(v.vendor || '')}">
+          <datalist id="docVendorList">${vendors.map(n => `<option value="${esc(n)}"></option>`).join('')}</datalist></label>
         <label class="field"><span>Số tiền (đ)</span><input id="docAmt" inputmode="numeric" value="${esc(v.amount === null || v.amount === undefined ? '' : rnAmtText(v.amount))}"></label>
         <label class="field sp-span2"><span>Serial (CO / CQ)</span><textarea id="docSerials" rows="3" placeholder="Mỗi dòng một serial, hoặc cách nhau bằng dấu phẩy">${esc(v.serials.join('\n'))}</textarea></label>
       </div></form>`, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>

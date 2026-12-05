@@ -83,7 +83,7 @@ def _rows(db: Session, rows: List[ChangeLog]) -> List[Dict[str, Any]]:
 
 
 def listing(db: Session, kind: Optional[str] = None, user: Optional[str] = None, days: int = 7, q: Optional[str] = None,
-            osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+            osc=None, now: Optional[dt.datetime] = None, ci: Optional[int] = None) -> Dict[str, Any]:
     """Nhật ký thay đổi: events (newest first) + snapshot changes no event explains."""
     from .service import scope_ci_ids
     now = now or dt.datetime.utcnow()
@@ -95,12 +95,14 @@ def listing(db: Session, kind: Optional[str] = None, user: Optional[str] = None,
         qry = qry.filter(ChangeLog.user_name.ilike(f"%{user.strip()[:80]}%"))
     if q:
         qry = qry.filter(ChangeLog.object_name.ilike(f"%{q.strip()[:80]}%"))
+    if ci:
+        qry = qry.filter(ChangeLog.ci_id == ci)
     ids = scope_ci_ids(db, osc)
     if ids is not None:
         qry = qry.filter(ChangeLog.ci_id.in_(list(ids) or [-1]))
     rows = qry.order_by(ChangeLog.at.desc(), ChangeLog.id.desc()).limit(MAX_LIST + 1).all()
     users = sorted({u for (u,) in db.query(ChangeLog.user_name).filter(ChangeLog.at >= since, ChangeLog.user_name.isnot(None)).distinct()})
-    snapshot = _unexplained(db, days, rows) if not (kind or user or ids is not None) else []
+    snapshot = _unexplained(db, days, rows) if not (kind or user or ci or ids is not None) else []
     return {"items": _rows(db, rows[:MAX_LIST]), "truncated": len(rows) > MAX_LIST, "users": users,
             "kinds": [{"key": k, "label": KIND_LABELS[k]} for k in CHANGE_KINDS], "snapshot": snapshot, "days": days}
 
