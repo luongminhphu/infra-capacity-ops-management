@@ -8,7 +8,6 @@ import datetime as dt
 import hashlib
 import logging
 import re
-import uuid
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import parse_qsl, unquote, urlencode
 
@@ -92,34 +91,35 @@ def save(username: str, path: str, query: str, content_disposition: str, body: b
     db = SessionLocal()
     key = backend = None
     try:
-        if db.query(ReportArchive.id).filter(ReportArchive.created_by == username, ReportArchive.sha256 == digest).first():
-            return None                                          # same bytes already archived by this user
-        key = f"archive/{uuid.uuid4().hex}"
-        backend = blobstore.put_quiet(_bucket(), key, body, "application/pdf")
-        row = ReportArchive(kind=kind, scope=scope,
-                            title=f"{KIND_LABELS[kind]} — {fname[:-4]}"[:255], filename=fname, params=params or None,
-                            size_bytes=len(body), sha256=digest, content=body,
-                            created_by=username, created_at=now,
-                            storage_key=key if backend else None, blob_backend=backend)
-        db.add(row)
-        db.commit()
-        row_id = row.id
-    except Exception:  # noqa: BLE001 — archiving must never break the download
-        db.rollback()
-        blobstore.delete_quiet(backend, _bucket(), key)
-        logger.exception("report archive failed")
-        return None
-    try:
-        delete_where(db, ReportArchive.created_at < retention_policy.cutoff_of(db, "report_archive", now))
-        keep = [i for (i,) in db.query(ReportArchive.id).filter(ReportArchive.created_by == username)
-                .order_by(ReportArchive.created_at.desc(), ReportArchive.id.desc()).limit(MAX_PER_USER)]
-        delete_where(db, (ReportArchive.created_by == username) & ReportArchive.id.notin_(keep))
-    except Exception:  # noqa: BLE001 — the copy is saved; trimming is retried by the next save / purge
-        db.rollback()
-        logger.exception("report archive trim failed")
+        try:
+            if db.query(ReportArchive.id).filter(ReportArchive.created_by == username, ReportArchive.sha256 == digest).first():
+                return None                                      # same bytes already archived by this user
+            key = blobstore.report_key("archive")
+            backend = blobstore.put_quiet(_bucket(), key, body, "application/pdf")
+            row = ReportArchive(kind=kind, scope=scope,
+                                title=f"{KIND_LABELS[kind]} — {fname[:-4]}"[:255], filename=fname, params=params or None,
+                                size_bytes=len(body), sha256=digest, content=body,
+                                created_by=username, created_at=now,
+                                storage_key=key if backend else None, blob_backend=backend)
+            db.add(row)
+            db.commit()
+            row_id = row.id
+        except Exception:  # noqa: BLE001 — archiving must never break the download
+            db.rollback()
+            blobstore.delete_quiet(backend, _bucket(), key)
+            logger.exception("report archive failed")
+            return None
+        try:
+            delete_where(db, ReportArchive.created_at < retention_policy.cutoff_of(db, "report_archive", now))
+            keep = [i for (i,) in db.query(ReportArchive.id).filter(ReportArchive.created_by == username)
+                    .order_by(ReportArchive.created_at.desc(), ReportArchive.id.desc()).limit(MAX_PER_USER)]
+            delete_where(db, (ReportArchive.created_by == username) & ReportArchive.id.notin_(keep))
+        except Exception:  # noqa: BLE001 — the copy is saved; trimming is retried by the next save / purge
+            db.rollback()
+            logger.exception("report archive trim failed")
+        return row_id
     finally:
         db.close()
-    return row_id
 
 
 def can_read(row: ReportArchive, user: User, features: Dict[str, bool]) -> bool:

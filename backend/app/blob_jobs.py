@@ -4,8 +4,7 @@ import datetime as dt
 import hashlib
 import json
 import logging
-import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional, Set
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -21,6 +20,7 @@ logger = logging.getLogger("vco.blob_jobs")
 
 CHECK_KEY = "blob.check"
 CHECK_EVERY = dt.timedelta(hours=24)
+RETRY_EVERY = dt.timedelta(hours=1)          # after a store error
 BATCH = 1000
 
 
@@ -42,8 +42,14 @@ def _todo(model):
     return model.storage_key.is_(None)
 
 
+# Rows whose copy failed for a row-specific reason, per table, for this process: skipped so they cannot block the head of the queue.
+_BAD: Dict[str, Set[int]] = {}
+
+
 def _models(db: Session) -> list:
-    return [ReportArchive, MonthlyReportRun] + ([SpendFile] if blobstore.configured_backend() == "s3" else [])
+    # report objects exist only beside a non-fs store (fs: the DB column is the one copy); Chi phí files only for s3
+    backend = blobstore.configured_backend()
+    return ([ReportArchive, MonthlyReportRun] if backend != "fs" else []) + ([SpendFile] if backend == "s3" else [])
 
 
 def _copy_report_row(db: Session, model, row_id: int) -> int:
@@ -54,7 +60,7 @@ def _copy_report_row(db: Session, model, row_id: int) -> int:
     data = row.content if model is ReportArchive else row.pdf
     sha = row.sha256 or hashlib.sha256(data).hexdigest()
     bucket = get_settings().s3_bucket_reports
-    key = ("archive/" if model is ReportArchive else f"monthly/{row.month}-") + uuid.uuid4().hex
+    key = blobstore.report_key("archive") if model is ReportArchive else blobstore.report_key("monthly", row.month)
     backend = blobstore.configured_backend()
     _put(backend, bucket, key, data, "application/pdf")
     try:
@@ -80,10 +86,15 @@ def _copy_spend_row(db: Session, row_id: int) -> int:
     data = blobstore.read_verified("fs", bucket, row.storage_key, row.sha256)
     _put("s3", bucket, row.storage_key, data, row.mime)
     blobstore.read_verified("s3", bucket, row.storage_key, row.sha256)
-    db.query(SpendFile).filter(SpendFile.id == row_id, SpendFile.purged_at.is_(None),
-                               SpendFile.blob_backend.is_(None) | (SpendFile.blob_backend == "fs")) \
+    done = db.query(SpendFile).filter(SpendFile.id == row_id, SpendFile.purged_at.is_(None),
+                                      SpendFile.blob_backend.is_(None) | (SpendFile.blob_backend == "fs")) \
         .update({"blob_backend": "s3"}, synchronize_session=False)
     db.commit()
+    if not done:                                   # purged / deleted meanwhile → drop the object just written; another pod's copy stays
+        db.expire_all()
+        now = db.get(SpendFile, row_id)
+        if now is None or now.purged_at is not None:
+            blobstore.delete_quiet("s3", bucket, row.storage_key)
     return len(data)
 
 
@@ -94,7 +105,11 @@ def migrate(db: Session, max_rows: int = 200, max_bytes: int = 200 * 1024 * 1024
     for model in _models(db):
         if stop or copied + failed >= max_rows or used >= max_bytes:
             break
-        ids = [i for (i,) in db.query(model.id).filter(_todo(model)).order_by(model.id).limit(max_rows - copied - failed)]
+        bad = _BAD.setdefault(model.__tablename__, set())
+        q = db.query(model.id).filter(_todo(model))
+        if bad:
+            q = q.filter(model.id.notin_(bad))
+        ids = [i for (i,) in q.order_by(model.id).limit(max_rows - copied - failed)]
         for row_id in ids:
             if used >= max_bytes:
                 break
@@ -109,6 +124,7 @@ def migrate(db: Session, max_rows: int = 200, max_bytes: int = 200 * 1024 * 1024
             except Exception as exc:  # noqa: BLE001 — one bad row must not stop the pass
                 db.rollback()
                 failed += 1
+                bad.add(row_id)
                 logger.warning("blob migrate row failed: %s", safe_error(exc))
                 continue
             copied += 1 if size else 0
@@ -117,8 +133,8 @@ def migrate(db: Session, max_rows: int = 200, max_bytes: int = 200 * 1024 * 1024
     return {"copied": copied, "failed": failed, "remaining": remaining}
 
 
-def _db_keys(db: Session, model):
-    q = db.query(model.id, model.storage_key, model.blob_backend).filter(model.storage_key.isnot(None))
+def _db_keys(db: Session, model, *extra):
+    q = db.query(model.id, model.storage_key, model.blob_backend, *extra).filter(model.storage_key.isnot(None))
     last = 0
     while True:
         rows = q.filter(model.id > last).order_by(model.id).limit(BATCH).all()
@@ -129,27 +145,43 @@ def _db_keys(db: Session, model):
 
 
 def check(db: Session) -> Dict[str, Any]:
-    """{missing, orphans} or {error}. Missing = a row points at an object the store does not have; orphans = objects with no row."""
+    """{missing, orphans} or {error}. Missing = a row points at an object the store does not have; orphans = objects with no row.
+    One listing per (bucket, backend); only the few rows absent from it are stat-ed again."""
     try:
-        reports, files = get_settings().s3_bucket_reports, get_settings().s3_bucket_files
+        s = get_settings()
+        reports, files = s.s3_bucket_reports, s.s3_bucket_files
+        listed: Dict[tuple, Set[str]] = {}
+
+        def listing(backend: str, bucket: str) -> Set[str]:
+            if (backend, bucket) not in listed:
+                listed[(backend, bucket)] = set(blobstore.store(backend).keys(bucket))
+            return listed[(backend, bucket)]
+
+        def gone(model, r, backend: str, bucket: str) -> bool:
+            """Absent from the listing, still absent now, and the row still exists unchanged."""
+            if r.storage_key in listing(backend, bucket) or blobstore.store(backend).stat(bucket, r.storage_key) is not None:
+                return False
+            cur = db.query(model.storage_key, model.blob_backend).filter(model.id == r.id).first()
+            return cur is not None and cur.storage_key == r.storage_key
+
         missing = 0
-        known: List[str] = []
+        known: Set[str] = set()
         for model in (ReportArchive, MonthlyReportRun):
             for r in _db_keys(db, model):
-                known.append(r.storage_key)
-                if blobstore.store(r.blob_backend or "fs").stat(reports, r.storage_key) is None:
-                    missing += 1
-        orphans = 0
-        keep = set(known)
-        for prefix in ("archive/", "monthly/"):
-            orphans += sum(1 for k in blobstore.store().keys(reports, prefix) if k not in keep)
+                known.add(r.storage_key)
+                backend = r.blob_backend or "fs"
+                missing += gone(model, r, backend, reports)
+        orphans = sum(1 for k in listing(blobstore.configured_backend(), reports)
+                      if k.startswith(blobstore.REPORT_PREFIXES) and k not in known)
         if blobstore.configured_backend() == "s3":
-            held = set()
-            for r in _db_keys(db, SpendFile):
+            held: Set[str] = set()
+            for r in _db_keys(db, SpendFile, SpendFile.purged_at):
                 held.add(r.storage_key)
-                if r.blob_backend == "s3" and blobstore.store("s3").stat(files, r.storage_key) is None:
-                    missing += 1
-            orphans += sum(1 for k in blobstore.store("s3").keys(files) if k not in held)
+                if r.blob_backend == "s3" and r.purged_at is None:
+                    missing += gone(SpendFile, r, "s3", files)
+            # thumbnails live at thumbs/<scan key>/<page>-<size>
+            orphans += sum(1 for k in listing("s3", files)
+                           if k not in held and not (k.startswith("thumbs/") and k.split("/")[1] in held))
         return {"missing": missing, "orphans": orphans}
     except Exception as exc:  # noqa: BLE001
         logger.warning("blob check failed: %s", safe_error(exc))
@@ -164,16 +196,21 @@ def last_check(db: Session) -> Optional[Dict[str, Any]]:
         return None
 
 
-def tick() -> Dict[str, Any]:
-    """One round step at the leader: migrate, and run the check when the last one is a day old."""
+def tick() -> Optional[Dict[str, Any]]:
+    """One round step at the leader: migrate, and run the check when the last one is due (a day; an hour after a store error).
+    None (job skipped) when nothing was copied and no check ran."""
     from .database import SessionLocal
     with SessionLocal() as db:
         out: Dict[str, Any] = dict(migrate(db))
         last = last_check(db)
-        if last and dt.datetime.utcnow() - dt.datetime.fromisoformat(last["at"]) < CHECK_EVERY:
-            return out
+        if last:
+            wait = RETRY_EVERY if "error" in last else CHECK_EVERY
+            if dt.datetime.utcnow() - dt.datetime.fromisoformat(last["at"]) < wait:
+                return out if out["copied"] or out["failed"] else None
         res = check(db)
         db.rollback()
+        if "error" in res and last:                      # keep the numbers of the last good run beside the error
+            res = {**{k: v for k, v in last.items() if k in ("missing", "orphans")}, **res}
         value = json.dumps({"at": dt.datetime.utcnow().isoformat(), **res}, ensure_ascii=False)[:255]
         row = db.get(AppSetting, CHECK_KEY)
         if row:

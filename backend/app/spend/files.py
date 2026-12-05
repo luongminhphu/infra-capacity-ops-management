@@ -116,7 +116,10 @@ def _delete(backend: str, key: str) -> None:
 
 def remove(row: SpendFile) -> None:
     """Delete the bytes after the DB commit (already missing counts as removed; a store error is only logged)."""
-    _delete(row.blob_backend or "fs", row.storage_key)
+    backend = row.blob_backend or "fs"
+    _delete(backend, row.storage_key)
+    if backend == "s3":                                  # a copy left on the volume by the migration
+        _delete("fs", row.storage_key)
 
 
 def disk_usage() -> dict:

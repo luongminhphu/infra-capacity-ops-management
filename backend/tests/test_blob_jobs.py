@@ -26,6 +26,7 @@ def _sha(b):
 def stores(monkeypatch):
     """fs and s3 are two separate memory stores; configured backend = s3."""
     st = {"fs": MemoryStore(), "s3": MemoryStore()}
+    blob_jobs._BAD.clear()
     monkeypatch.setattr(blobstore, "configured_backend", lambda: "s3")
     monkeypatch.setattr(blobstore, "store", lambda backend=None: st[backend or "s3"])
     return st
@@ -125,3 +126,52 @@ def test_fs_keys(tmp_path):
     st.put("ico-reports", "monthly/m1", b"1")
     assert list(st.keys("ico-files")) == ["abcd"]
     assert sorted(st.keys("ico-reports", "archive/")) == ["archive/x1"] and len(list(st.keys("ico-reports"))) == 2
+
+
+def test_fs_backend_no_report_objects(db, stores, monkeypatch):  # noqa: F811
+    _archives(db, 1)
+    monkeypatch.setattr(blobstore, "configured_backend", lambda: "fs")
+    assert blobstore.put_quiet(RB, "archive/x", PDF, "application/pdf") is None and not stores["fs"].objects
+    assert blob_jobs.migrate(db) == {"copied": 0, "failed": 0, "remaining": 0}
+    assert db.query(ReportArchive).one().storage_key is None
+    monkeypatch.setattr(blobstore, "configured_backend", lambda: "s3")
+    assert blob_jobs.migrate(db)["copied"] == 2 and len(stores["s3"].objects) == 2
+
+
+def test_bad_rows_do_not_block_queue(db, stores):  # noqa: F811
+    for i in range(5):                                         # bytes of the object are gone: copy fails for the row
+        db.add(SpendFile(storage_key=f"gone{i}", sha256=_sha(b"x"), size_bytes=1, mime="application/pdf", original_name="a.pdf", uploaded_by="t"))
+    stores["fs"].put(FB, "fine", b"ok")
+    db.add(SpendFile(storage_key="fine", sha256=_sha(b"ok"), size_bytes=2, mime="application/pdf", original_name="b.pdf", uploaded_by="t"))
+    db.commit()
+    assert blob_jobs.migrate(db, max_rows=5) == {"copied": 0, "failed": 5, "remaining": 6}
+    assert blob_jobs.migrate(db, max_rows=5) == {"copied": 1, "failed": 0, "remaining": 5}
+
+
+def test_check_purged_and_thumbs(db, stores):  # noqa: F811
+    import datetime as dt
+    db.add_all([SpendFile(storage_key="held", sha256=_sha(b"x"), size_bytes=1, mime="application/pdf", original_name="a.pdf",
+                          uploaded_by="t", blob_backend="s3"),
+                SpendFile(storage_key="purged", sha256=_sha(b"x"), size_bytes=1, mime="application/pdf", original_name="b.pdf",
+                          uploaded_by="t", blob_backend="s3", purged_at=dt.datetime.utcnow())])
+    db.commit()
+    stores["s3"].put(FB, "held", b"x")
+    stores["s3"].put(FB, "thumbs/held/1-120", b"x")
+    assert blob_jobs.check(db) == {"missing": 0, "orphans": 0}       # purged row without object is not missing; thumbnail is not an orphan
+    stores["s3"].put(FB, "thumbs/other/1-120", b"x")
+    assert blob_jobs.check(db) == {"missing": 0, "orphans": 1}
+    stores["s3"].delete(FB, "held")
+    assert blob_jobs.check(db)["missing"] == 1
+
+
+def test_tick_skips_and_retries_after_error(db, stores, monkeypatch):  # noqa: F811
+    import datetime as dt
+    from app import database
+    monkeypatch.setattr(database, "SessionLocal", lambda: db)
+    monkeypatch.setattr(db, "close", lambda: None)
+    at = (dt.datetime.utcnow() - dt.timedelta(hours=2)).isoformat()
+    db.add(AppSetting(key=blob_jobs.CHECK_KEY, value=json.dumps({"at": at, "error": "x", "missing": 3})))
+    db.commit()
+    res = blob_jobs.tick()                                           # error older than 1 h → checked again
+    assert res is not None and res["missing"] == 0 and blob_jobs.last_check(db).get("error") is None
+    assert blob_jobs.tick() is None                                  # fresh check, nothing copied → skipped

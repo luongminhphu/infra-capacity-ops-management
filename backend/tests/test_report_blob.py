@@ -121,3 +121,9 @@ def test_monthly_losing_unique_deletes_own_object(db, mem, monkeypatch):  # noqa
     run = service._ensure_run(db, "2026-09")
     assert run.pdf == b"%PDF-theirs" and not mem.objects
     other.close()
+
+
+def test_fs_backend_keeps_only_the_column(arch, mem, monkeypatch):
+    monkeypatch.setattr(blobstore, "configured_backend", lambda: "fs")
+    row = arch.get(ReportArchive, _save(arch))
+    assert row.storage_key is None and row.blob_backend is None and row.content == PDF and not mem.objects

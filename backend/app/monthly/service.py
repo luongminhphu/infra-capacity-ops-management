@@ -14,7 +14,6 @@ import hashlib
 import html
 import logging
 import re
-import uuid
 from collections import Counter
 from typing import Any, Callable, Dict, List, Optional
 
@@ -237,7 +236,7 @@ def _ensure_run(db: Session, month: str) -> MonthlyReportRun:
     content = build(db, month)
     from ..report_monthly import build_pdf
     data = build_pdf(content, ARCHIVE_USER)
-    bucket, key = get_settings().s3_bucket_reports, f"monthly/{month}-{uuid.uuid4().hex}"
+    bucket, key = get_settings().s3_bucket_reports, blobstore.report_key("monthly", month)
     backend = blobstore.put_quiet(bucket, key, data, "application/pdf")
     run = MonthlyReportRun(month=month, pdf=data, headline=content["headline"][:500], sha256=hashlib.sha256(data).hexdigest(),
                            storage_key=key if backend else None, blob_backend=backend)

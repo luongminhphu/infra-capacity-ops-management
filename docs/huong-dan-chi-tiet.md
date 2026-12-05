@@ -2992,7 +2992,8 @@ Khi kho lỗi, tải / đọc file trả 503 "Kho file đang lỗi, thử lại 
 `ico-reports`, và (khi `BLOB_BACKEND=s3`) file Chi phí còn trên PVC sang bucket `ico-files`: mỗi lượt tối đa 200 dòng / 200 MB, mỗi dòng đọc lại kiểm sha256 rồi mới ghi
 khoá vào database; bản trên PVC và cột cũ giữ nguyên. Tiến độ xem ở nhật ký job `blob` (`copied`, `failed`, `remaining`; `remaining` về 0 là xong). Kho lỗi thì lượt
 đó dừng và thử lại vòng sau. Mỗi ngày một lần bước này kiểm: dòng có khoá mà kho thiếu object (`missing`) và object không có dòng (`orphans`). Kết quả hiện ở Inbox
-nguồn **Kho file** (chỉ admin): thiếu object và lỗi kho là CẢNH BÁO, object mồ côi là THEO DÕI — **chỉ báo cáo, không tự xoá**.
+nguồn **Kho file** (chỉ admin): thiếu object và lỗi kho là CẢNH BÁO, object mồ côi là THEO DÕI — **chỉ báo cáo, không tự xoá**. Kiểm tra lỗi kho thì thử lại sau 1 giờ (giữ số lần trước). Ghi kép và chép dữ liệu cũ của Kho báo cáo / báo cáo tháng / file Chi phí chỉ chạy khi `BLOB_BACKEND=s3`
+(kho `fs` giữ PDF trong database như trước, không nhân đôi lên PVC). Sau rollout có thể có vài object mồ côi (pod cũ xoá dòng hoặc xoá trùng lúc chép): chỉ báo, không ảnh hưởng dữ liệu.
 
 **Mạng và TLS.** Service `ico-rustfs` là ClusterIP, không có NodePort / Ingress, console (9001) tắt. NetworkPolicy chỉ cho pod `ico-app`,
 `ico-worker` và Job init vào cổng 9000; chỉ có tác dụng khi CNI thực thi NetworkPolicy (Canal / Calico). Mặc định dùng HTTP trong cụm. Muốn TLS:

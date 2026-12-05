@@ -11,6 +11,7 @@ import logging
 import os
 import re
 import threading
+import uuid
 from functools import lru_cache
 from pathlib import Path
 from typing import Dict, Iterator, Optional
@@ -220,10 +221,21 @@ def read_verified(backend: str, bucket: str, key: str, sha256: str) -> bytes:
     return data
 
 
+REPORT_PREFIXES = ("archive/", "monthly/")
+
+
+def report_key(kind: str, month: Optional[str] = None) -> str:
+    """Object key of a report PDF: `archive/<uuid>` or `monthly/<YYYY-MM>-<uuid>`."""
+    return f"{kind}/{month + '-' if month else ''}{uuid.uuid4().hex}"
+
+
 def put_quiet(bucket: str, key: str, data: bytes, content_type: str) -> Optional[str]:
-    """Write to the configured backend; its name, or None (only logged) when the store failed."""
+    """Write a report object to the configured backend; its name, or None when nothing was written.
+    None for the `fs` backend (the DB column is the only copy: no doubling on the volume) and when the store failed (only logged)."""
     try:
         backend = configured_backend()
+        if backend == "fs":
+            return None
         store(backend).put(bucket, key, data, content_type)
         return backend
     except Exception as exc:  # noqa: BLE001 — a store outage must not break the caller (the DB copy stays)
