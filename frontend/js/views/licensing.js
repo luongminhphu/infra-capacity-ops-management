@@ -39,7 +39,7 @@ const licNum = (v, d = 0) => (v === null || v === undefined || !isFinite(v)) ? '
 const licMoney = (v, cur) => uiMoney(v, cur && cur !== 'mixed' ? cur : '', 0);
 const licPill = (status) => { const s = LIC_STATUS[status] || { cls: 'na', label: status || '—' }; return s.word ? uiPill(s.cls, s.word, s.label) : uiTag(s.label); };
 const licRulePill = (status) => uiTag(LIC_RULE_STATUS[status] || status);
-const licDate = (iso) => { if (!iso) return '—'; const d = new Date(iso); return isNaN(d) ? esc(iso) : d.toLocaleString('vi-VN', { hour12: false }); };
+const licDate = (iso) => uiDateTime(iso);
 const licBool = (v) => v === true ? 'Bật' : v === false ? 'Tắt' : '—';
 const licRange = (a, b) => (a === b || b === null || b === undefined) ? licNum(a) : `${licNum(a)} – ${licNum(b)}`;
 
@@ -260,7 +260,7 @@ async function onLicBodyClick(e) {
     else if (act === 'rule-activate') { await api.licRuleActivate(id); await licLoad(true); renderLicBody(); }
     else if (act === 'rule-deactivate') { if (!await uiConfirm('Tắt rule này? Assessment sẽ báo thiếu rule cho tới khi kích hoạt version khác.')) return; await api.licRuleDeactivate(id); await licLoad(true); renderLicBody(); }
     else if (act === 'rule-verify') {
-      const note = await uiPrompt('Ghi chú xác minh (tài liệu đã đối chiếu, ngày, người):', `Đối chiếu tài liệu nguồn ngày ${new Date().toLocaleDateString('vi-VN')}`, { okLabel: 'Xác minh' });
+      const note = await uiPrompt('Ghi chú xác minh (tài liệu đã đối chiếu, ngày, người):', `Đối chiếu tài liệu nguồn ngày ${uiDateTime(new Date(), 'date')}`, { okLabel: 'Xác minh' });
       if (note === null) return;
       await api.licRuleVerify(id, note); await licLoad(true); renderLicBody(); licSetStatus('Đã ghi nhận xác minh rule.');
     }

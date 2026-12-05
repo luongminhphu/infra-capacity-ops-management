@@ -61,7 +61,7 @@ function fmtShortDate(iso) {
   if (!iso) return '—';
   const d = new Date(iso.length === 10 ? `${iso}T00:00:00` : iso);
   if (isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return uiDateTime(d, 'date');
 }
 
 function historyPanelTemplate(mountId, opts) {

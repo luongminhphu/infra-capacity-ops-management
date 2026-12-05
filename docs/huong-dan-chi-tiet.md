@@ -1246,7 +1246,7 @@ Thiết kế: `docs/design/ico-correlation.md` (nghiệp vụ) và `docs/design/
   - *lịch sử IP*: IP nào thuộc máy nào, từ khi nào đến khi nào (13 tháng). Nguồn đang lỗi không làm đứt lịch sử của nó; IP mất
     quá 2 chu kỳ poll mới coi là thôi giữ;
   - *bộ quy tắc*: sinh phát hiện có **mã đối soát** ổn định (vd `I01-3F2A1`), mở / hết / mở lại cùng mã.
-- **Quy tắc** (bật / tắt, ngưỡng ngày ở Cài đặt → Cảnh báo → *Quy tắc đối soát*):
+- **Quy tắc** (bật / tắt, ngưỡng ngày ở Cài đặt → Đối soát & mô phỏng → *Quy tắc đối soát*):
   - theo serial — S01 thiết bị đang chạy chưa có trong sổ, S02 tài sản không thấy chạy > 30 ngày, S03 đã thanh lý nhưng vẫn chạy
     (VƯỢT NGƯỠNG), S04 lệch model, S05 một serial nhiều máy, S06 Opex trả bảo hành cho máy không tồn tại, S07 Opex ghi sai host,
     S08 serial rác, S09 ngày đưa vào dùng lệch ngày giao hàng > 90 ngày, S10–S13 bốn ca bảo hành Dell ↔ Opex (giữ mã `WNOP` /
@@ -1902,7 +1902,7 @@ Chỉ đọc dữ liệu đã đồng bộ (vCenter, backup, showback), không t
   từng bước, bảng VM (kèm IP, lọc theo trạng thái) và danh sách *Dữ liệu tắt*. Nút PDF / Excel dùng đúng số liệu trên trang.
 - **Giả định** (mở ô *Giả định*): thời gian HA khởi động lại, tốc độ khôi phục (để trống = suy từ các job FULL thành công, ghi rõ nguồn), số luồng song song,
   thời gian sửa phần cứng, RTO mức 1–4, cách coi cluster chưa rõ HA. Giá trị thực dùng hiện dưới ô sau mỗi lần chạy.
-- **Cấu hình (admin)** ở Cài đặt → Cảnh báo → *Mô phỏng sự cố: site & storage unit*: gom vCenter thành site, chọn site dự phòng; với mỗi storage unit
+- **Cấu hình (admin)** ở Cài đặt → Đối soát & mô phỏng → *Mô phỏng sự cố: site & storage unit*: gom vCenter thành site, chọn site dự phòng; với mỗi storage unit
   NetBackup khai vị trí (tại site, trên mảng storage, ngoài site). Chưa khai thì kết quả ghi “vị trí giả định” trong phần lưu ý.
 - **Giới hạn:** VM chỉ tính theo datastore chính; máy chủ NetBackup, VCSA và hạ tầng ngoài mục tiêu coi là không bị tắt; không mô phỏng DRS / affinity;
   chi phí là showback, không phải thiệt hại kinh doanh. Bộ lọc Owner trên thanh trên thu hẹp kết quả về VM trong phạm vi; cổng Owner không dùng trang này.

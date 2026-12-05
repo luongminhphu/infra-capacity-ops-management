@@ -37,7 +37,7 @@ function epDiagnosticNotes(d) {
   run(g.cmdb, 'Dựng sổ CI', 'chưa ghép agent với VM, chưa đối soát');
   run(g.xcheck, 'Đối soát dữ liệu', 'độ phủ VM chưa cập nhật');
   if (g.p01.paused) notes.push(`Quy tắc P01 tạm dừng: ${g.p01.reason}.`);
-  else if (!g.p01.enabled) notes.push('Quy tắc P01 đang tắt (Cài đặt → Cảnh báo → Quy tắc đối soát) → không có độ phủ.');
+  else if (!g.p01.enabled) notes.push('Quy tắc P01 đang tắt (Cài đặt → Đối soát & mô phỏng → Quy tắc đối soát) → không có độ phủ.');
   const n = g.net;
   if (d.kpi.endpoints && !n.endpointsWithMac) notes.push(`Sophos trả MAC cho 0 / ${uiNumber(d.kpi.endpoints)} agent.`);
   if (d.kpi.endpoints && !n.endpointsWithIp) notes.push(`Sophos trả IP cho 0 / ${uiNumber(d.kpi.endpoints)} agent.`);

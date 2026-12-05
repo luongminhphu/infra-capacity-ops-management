@@ -34,3 +34,4 @@
 2026-12-02T14:35:17Z Nhóm B (CB-01..06): bỏ Gate 1 (chỉ giao diện, không vùng nhạy cảm); B-01 rủi ro TB vì mọi trang.
 2026-12-02T18:54:59Z /simplify đợt style: bỏ qua observer document ô ngày (cần đồng bộ trước vẽ), observer thuộc tính (C-17); để sau: cờ tabs Trang chủ trong MENU, sheet Thêm dùng chung menu tài khoản, gom hàm định dạng ngày cũ của các view.
 - 2026-12-05 13:42 OS-01 owners refresh: latest-load-wins guard, revalidate on return (>5 s), assign marks stale (VM card), alert after reopened dialog. Gate 1/2 skipped: ~12-line frontend fix outside sensitive zones; Playwright repro (VM card → back: 181→180) + ui_audit 0.
+- 2026-12-05 14:23 F-rest: uiDateTime one format (dd/mm/yyyy HH:mm) for web dates, Settings tab 'Đối soát & mô phỏng' (xcheck rules + outage sites out of Cảnh báo), Chi phí category table one 'Lưu loại chi phí' for edited rows. Gate skipped: small UI changes; ui_audit 0 (light/dark), Playwright functional check, pytest 1843 passed.

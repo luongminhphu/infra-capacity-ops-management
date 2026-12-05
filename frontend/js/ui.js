@@ -364,15 +364,16 @@ function uiMoney(v, currency = 'VND', digits) {
   return cur && cur !== 'mixed' ? `${n} ${esc(cur)}` : n;
 }
 
-/* "15/11/2026 09:30:00" (full), "15/11 09:30" (short) or "15/11/2026" (date). Unparsable input is returned as text. */
+/* The one web date format: "15/11/2026 09:30" (full), "15/11 09:30" (short) or "15/11/2026" (date), viewer's local time.
+   Built by hand: vi-VN toLocaleString differs by browser ("09:30 15-11", "09:30:00 15/11/2026"). Accepts a Date.
+   Unparsable input is returned as escaped text. */
 function uiDateTime(iso, style = 'full') {
   if (!iso) return UI_DASH;
-  const d = new Date(iso);
-  if (isNaN(+d)) return esc(String(iso));          // never hand raw input back into HTML (FE-41)
-  if (style === 'date') return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
-  return style === 'short'
-    ? d.toLocaleString('vi-VN', { hour12: false, hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
-    : d.toLocaleString('vi-VN', { hour12: false });
+  const s = String(iso), d = new Date(iso);
+  if (isNaN(+d)) return esc(s);                    // never hand raw input back into HTML (FE-41)
+  const p = (n) => String(n).padStart(2, '0'), dm = `${p(d.getDate())}/${p(d.getMonth() + 1)}`, hm = `${p(d.getHours())}:${p(d.getMinutes())}`;
+  if (style === 'date') return `${dm}/${d.getFullYear()}`;
+  return style === 'short' ? `${dm} ${hm}` : `${dm}/${d.getFullYear()} ${hm}`;
 }
 /* Shared by several modules (Trang chủ, AI, Passkey…): kept under the old name. */
 const spTimeSafe = (iso) => uiDateTime(iso);

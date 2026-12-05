@@ -23,8 +23,7 @@ async function spRenderSettings() {
       <td><input type="text" data-k="name" value="${esc(c.name)}" maxlength="128" ${dis} aria-label="Tên loại"></td>
       <td><select data-k="grp" ${dis} aria-label="Nhóm">${Object.entries(SP_GROUPS).map(([k, t]) => spOpt(k, t, c.grp)).join('')}</select></td>
       <td><input type="number" data-k="renewalPct" min="0" max="100" step="0.01" value="${esc(c.renewalPct ?? '')}" ${dis} placeholder="—" aria-label="% gia hạn"></td>
-      <td><input type="checkbox" data-k="active" ${c.active ? 'checked' : ''} ${dis} aria-label="Đang dùng"></td>
-      <td>${admin ? '<button class="btn btn-ghost btn-sm" type="button" data-cat-save>Lưu</button>' : ''}</td></tr>`).join('');
+      <td><input type="checkbox" data-k="active" ${c.active ? 'checked' : ''} ${dis} aria-label="Đang dùng"></td></tr>`).join('');
   const ccs = m.costCenters.map(c => `<li><b>${esc(c.code)}</b> — ${esc(c.name)}${c.active ? '' : ' ' + uiPill('na', 'Không dùng')}</li>`).join('') || '<li class="muted-sub">Chưa có cost center.</li>';
   mount.innerHTML = `
     <div class="sp-settings-grid">
@@ -50,8 +49,9 @@ async function spRenderSettings() {
       <div class="sp-span-all">
         <h4 class="sp-h">Loại chi phí</h4>
         <p class="panel-sub">% gia hạn dùng để tự tính Opex dự kiến từ Capex (giai đoạn sau). Loại đã dùng không xoá được, chỉ bỏ chọn “Dùng”.</p>
-        <div class="table-scroll table-scroll-flat"><table class="data-table sp-cat-table"><thead><tr><th>Mã</th><th>Tên</th><th>Nhóm</th><th>% gia hạn</th><th>Dùng</th><th></th></tr></thead><tbody>${cats}</tbody></table></div>
-        ${admin ? `<div class="sp-add-row"><input type="text" id="spCatCode" maxlength="32" placeholder="MÃ_MỚI" aria-label="Mã loại"><input type="text" id="spCatName" maxlength="128" placeholder="Tên loại" aria-label="Tên loại mới"><button class="btn btn-secondary btn-sm" type="button" id="spCatAdd">Thêm loại</button></div>` : ''}
+        <div class="table-scroll table-scroll-flat"><table class="data-table sp-cat-table"><thead><tr><th>Mã</th><th>Tên</th><th>Nhóm</th><th>% gia hạn</th><th>Dùng</th></tr></thead><tbody>${cats}</tbody></table></div>
+        ${admin ? `<div class="sim-actions"><button class="btn btn-secondary btn-sm" type="button" id="spCatSave" disabled>Lưu loại chi phí</button></div>
+        <div class="sp-add-row"><input type="text" id="spCatCode" maxlength="32" placeholder="MÃ_MỚI" aria-label="Mã loại"><input type="text" id="spCatName" maxlength="128" placeholder="Tên loại" aria-label="Tên loại mới"><button class="btn btn-secondary btn-sm" type="button" id="spCatAdd">Thêm loại</button></div>` : ''}
       </div>
     </div>
     ${admin ? `<div id="spAdminMount">${uiLoading('Đang tải cấu hình kênh nhắc…')}</div>` : ''}
@@ -74,14 +74,23 @@ async function spRenderSettings() {
     try { await apiRequest('/spend/categories', { method: 'POST', body: JSON.stringify({ code: $('#spCatCode').value, name: $('#spCatName').value, grp: 'other' }) }); await spLoadMeta(true); spRenderSettings(); }
     catch (err) { msg(err.message); }
   });
-  mount.querySelectorAll('[data-cat-save]').forEach(b => b.onclick = async () => {
-    const tr = b.closest('tr'), get = (k) => tr.querySelector(`[data-k="${k}"]`);
+  // One save for the table: only the rows that were edited (the button stays grey until then).
+  const catTable = mount.querySelector('.sp-cat-table'), catSave = $('#spCatSave');
+  const markDirty = (e) => { const tr = e.target.closest('[data-cat]'); if (tr && catSave) { tr.dataset.dirty = '1'; catSave.disabled = false; } };
+  catTable.addEventListener('input', markDirty); catTable.addEventListener('change', markDirty);
+  if (catSave) catSave.onclick = async () => {
+    const rows = [...catTable.querySelectorAll('[data-cat][data-dirty]')];
+    catSave.disabled = true;
     try {
-      await apiRequest(`/spend/categories/${encodeURIComponent(tr.dataset.cat)}`, { method: 'PUT', body: JSON.stringify({
-        name: get('name').value, grp: get('grp').value, renewalPct: get('renewalPct').value === '' ? null : Number(get('renewalPct').value), active: get('active').checked }) });
-      await spLoadMeta(true); msg('Đã lưu loại chi phí.', true);
-    } catch (err) { msg(err.message); }
-  });
+      for (const tr of rows) {
+        const get = (k) => tr.querySelector(`[data-k="${k}"]`);
+        await apiRequest(`/spend/categories/${encodeURIComponent(tr.dataset.cat)}`, { method: 'PUT', body: JSON.stringify({
+          name: get('name').value, grp: get('grp').value, renewalPct: get('renewalPct').value === '' ? null : Number(get('renewalPct').value), active: get('active').checked }) });
+        delete tr.dataset.dirty;
+      }
+      await spLoadMeta(true); msg(`Đã lưu ${fmtInt(rows.length)} loại chi phí.`, true);
+    } catch (err) { catSave.disabled = false; msg(err.message); }   // unsaved rows keep their mark
+  };
   if (admin) spRenderAdmin();
 }
 
