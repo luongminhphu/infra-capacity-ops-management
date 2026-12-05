@@ -65,3 +65,13 @@ Làm SAU: tab Lưu trữ dữ liệu, kho file B-02 / B-03.
 
 # Thứ tự làm (chủ sản phẩm, 05/12/2026)
 PR2 (P-02, xong) → P-03 → P-04 → P-07 → P-05 → rà soát việc tồn đọng → Blobstore pha 4 (`.vibe/PLAN-blobstore.md`) → `/impeccable critique` toàn bộ dự án; mỗi phần một PR, merge khi CI xanh.
+
+# P-03 (05/12/2026): tài liệu dự án + CO/CQ
+- D16 Tài liệu tải lẻ = `DocItem` `bundle_id` NULL + cột additive `doc_items.project_id` (FK renovation_projects, nullable, index) — mỗi tài liệu lẻ thuộc đúng một dự án.
+  Không đổi `doc_links` (vẫn nối bundle). Không tạo bảng tài liệu thứ hai (Gate 1 F8 / D3).
+- D17 Tải lên qua `spend/files.store` (PDF / docx / xlsx, kiểm nội dung, kho file); loại = 12 mã `DOC_CATEGORIES`; trường: tiêu đề, số, ngày, NCC (`vendor_id` hoặc tên), số tiền,
+  serial (CO / CQ, danh sách JSON có sẵn `serials`). Editor tải / sửa / xoá (xoá → `files.remove` sau commit); viewer xem / tải về. Dự án đã chốt: chỉ approver ghi.
+- D18 Danh sách tài liệu trên chi tiết dự án = tài liệu lẻ + tài liệu hiện hành của hồ sơ chứng từ nối `project_id` (đọc, mở hồ sơ để sửa), gom theo loại; lọc CO / CQ theo serial.
+- D19 Checklist tính cả tài liệu lẻ; thêm nguồn sẵn có (Gate 1 Q1): `quotation` = có báo giá trong gói báo giá của dự án; `contract` = có hợp đồng gắn `capex_project_id` của dự án.
+- D20 Xoá dự án: 409 khi còn tài liệu lẻ (giống gói báo giá) — không xoá file ngầm.
+- Ngoài P-03: trích chữ / tìm kiếm (P-04), báo cáo (P-07).
