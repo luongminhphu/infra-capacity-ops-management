@@ -275,7 +275,7 @@ function rnDrawChart() {
     type: 'bar',
     data: { labels: rows.map(r => r.label), datasets: [{ label: 'Đơn giá (đ / đơn vị)', data: rows.map(r => r.p.unit), backgroundColor: rows.map(r => r.own ? colors.series[0] : colors.other), borderRadius: 3 }] },
     options: Object.assign(uiChartBase(colors, { indexAxis: 'y',
-      scales: { x: { beginAtZero: true, ticks: { color: colors.axis, callback: (v) => uiNumber(v, 0) }, grid: { color: colors.grid } },
+      scales: { x: { beginAtZero: true, ticks: { color: colors.axis, maxRotation: 0, autoSkipPadding: 12, callback: (v) => uiNumber(v, 0) }, grid: { color: colors.grid } },
                 y: { ticks: { color: colors.text, autoSkip: false }, grid: { display: false } } } }), {
       plugins: { legend: { display: false },
         tooltip: { callbacks: { title: (it) => rows[it[0].dataIndex].p.name, label: (it) => { const r = rows[it.dataIndex].p; return [`Đơn giá: ${uiNumber(r.unit, 0)} đ`, `${x.name}: ${uiNumber(r.value, 3)}`, RN_KIND[r.kind] || '']; } } },
