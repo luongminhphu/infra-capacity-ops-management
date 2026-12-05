@@ -75,3 +75,20 @@ PR2 (P-02, xong) → P-03 → P-04 → P-07 → P-05 → rà soát việc tồn 
 - D19 Checklist tính cả tài liệu lẻ; thêm nguồn sẵn có (Gate 1 Q1): `quotation` = có báo giá trong gói báo giá của dự án; `contract` = có hợp đồng gắn `capex_project_id` của dự án.
 - D20 Xoá dự án: 409 khi còn tài liệu lẻ (giống gói báo giá) — không xoá file ngầm.
 - Ngoài P-03: trích chữ / tìm kiếm (P-04), báo cáo (P-07).
+
+# P-04 (05/12/2026): trích chữ + tìm trong nội dung file dự án (theo Gate 1 F3–F6 đã chốt 01/12 — không chạy lại Gate 1)
+- D21 Bảng mới `spend_file_text` (file_id PK FK spend_files ON DELETE CASCADE, status ok|empty|error|skipped, text (bản gốc có dấu, cắt ≤ 200.000 ký tự),
+  text_norm (`shared/text.norm_text(text)`), pages, error (≤ 255, tiếng Việt, không stack), extracted_at). Bảng mới → `create_all`, không cột additive.
+  Không có dòng = chưa trích. File bị purge (`contracts.py` đặt purged_at) → xoá dòng chữ cùng lúc.
+- D22 Trích ở tiến trình con: thêm op `text` vào `shared/pdf_sandbox.py` (đã có RLIMIT_AS + timeout + giới hạn 2 tiến trình): PDF lớp chữ qua pypdfium2
+  (≤ 100 trang), docx qua python-docx (đoạn + bảng), xlsx qua openpyxl read_only (giá trị ô, ≤ 10 sheet × 5.000 dòng); `xlsx_io.guard_zip` cho docx/xlsx
+  trước khi mở. Không OCR.
+- D23 Job leader `filetext` (sau `blob` trong vòng poll, `jobruns.timed`): mỗi vòng ≤ 20 file chưa có dòng, chưa purge, mới nhất trước; lỗi một file →
+  dòng status error (không thử lại vòng sau; thử lại = xoá dòng). Idempotent hai pod: INSERT, đụng PK thì bỏ qua.
+- D24 `GET /api/spend/projects/search?q=` (require_spend viewer; route trong `routers/spend_renovations.py`), 2–80 ký tự: dự án khớp mã / tên + tài liệu của dự án
+  có chữ khớp (`text_norm LIKE`) — tài liệu lẻ (`doc_items.project_id`), item hiện hành tin cậy của hồ sơ liên kết, báo giá có file trong gói báo giá của dự án.
+  Trả tối đa 30 tài liệu: mã + tên dự án, loại / tiêu đề tài liệu, tên file, đoạn trích ≤ 160 ký tự quanh chỗ khớp (cắt từ `text`). shortcut: LIKE quét
+  toàn bảng — thêm pg_trgm GIN khi > ~20.000 file.
+- D25 Giao diện: ô "Tìm trong dự án và tài liệu" trên danh sách Quản lý dự án; kết quả bảng (Dự án · Tài liệu · Đoạn trích) — mọi chuỗi qua `esc`, chỗ khớp tô
+  bằng `<mark>` dựng sau khi escape. Ctrl K giữ như hiện có (tên + mã, đã có CTVP / DAIT) — không đưa đoạn trích vào Ctrl K / Hỏi ICO / MCP (D-Q3).
+- Task: P-04a (bảng + sandbox op + job + purge + test) → P-04b (API + giao diện + docs + test). Rủi ro Cao: schema, xử lý file không tin cậy → Gate 2 sau P-04a.
