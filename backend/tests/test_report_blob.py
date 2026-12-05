@@ -130,7 +130,6 @@ def test_fs_backend_keeps_only_the_column(arch, mem, monkeypatch):
 
 
 def test_download_released_row_missing_object_is_503(arch, mem, app_):
-    from fastapi.testclient import TestClient
     rid = _save(arch)
     row = arch.get(ReportArchive, rid)
     row.content = None
@@ -142,7 +141,7 @@ def test_download_released_row_missing_object_is_503(arch, mem, app_):
     from fastapi import HTTPException
     with pytest.raises(HTTPException) as e:
         router.download(rid, user=type("U", (), {"username": "u1", "role": "admin"})(), db=arch)
-    assert e.value.status_code in (404, 503)
+    assert e.value.status_code == 503
 
 
 def test_monthly_released_missing_object_sends_nothing(db, mem, monkeypatch):  # noqa: F811
