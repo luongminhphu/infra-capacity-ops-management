@@ -156,7 +156,7 @@ function syncNavState() {
 }
 
 const PAGE_TAB_GROUPS = {
-  settings: [['Ngưỡng & thông báo', ['settings', 'bk-config', 'set-alerts', 'set-spend']], ['Dữ liệu', ['set-sources', 'set-features', 'set-ai', 'set-retention']],
+  settings: [['Ngưỡng & thông báo', ['settings', 'bk-config', 'set-alerts', 'set-spend']], ['Dữ liệu', ['set-sources', 'set-xcheck', 'set-features', 'set-ai', 'set-retention']],
     ['Owner', ['set-owners', 'set-reviews']], ['Truy cập', ['set-users', 'set-auth', 'set-brand']]],
 };
 
@@ -474,7 +474,7 @@ async function setupLoginOptions() {
 function vcenterStatusInfo(v) {
   const cls = v.demo ? 'demo' : (v.lastStatus === 'ok' ? 'ok' : (v.lastError ? 'error' : ''));
   const label = v.demo ? `${v.name} (DEMO)` : v.name;
-  const when = v.lastSyncAt ? new Date(v.lastSyncAt).toLocaleString('vi-VN', { hour12: false }) : 'chưa đồng bộ';
+  const when = v.lastSyncAt ? uiDateTime(v.lastSyncAt) : 'chưa đồng bộ';
   const statusText = v.demo ? 'Demo' : (v.lastStatus === 'ok' ? 'Kết nối tốt' : (v.lastError ? 'Lỗi' : 'Chưa đồng bộ'));
   return { cls, label, when, statusText };
 }
@@ -564,7 +564,7 @@ async function syncAllSources() {
   const names = failed.map(x => `${x.key}${x.error ? ` (${x.error})` : ''}`);
   return { failed: failed.length, message: failed.length
     ? `Đồng bộ ${r.results.length - failed.length}/${r.results.length} nguồn; lỗi: ${names.join('; ')}`
-    : `Đã đồng bộ ${r.results.length} nguồn lúc ${new Date().toLocaleString('vi-VN', { hour12: false })}.` };
+    : `Đã đồng bộ ${r.results.length} nguồn lúc ${uiDateTime(new Date())}.` };
 }
 
 function renderVcenterStatusChips() {
@@ -734,11 +734,11 @@ function renderSourceMeta(runMeta) {
   const when = r => (r.finishedAt ? new Date(r.finishedAt) : null);
   const times = runMeta.map(when).filter(Boolean);
   const oldest = times.length ? new Date(Math.min(...times)) : null;      // the stalest source is the one that matters
-  const short = d => d.toLocaleString('vi-VN', { hour12: false, hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+  const short = d => uiDateTime(d, 'short');
   const summary = oldest
     ? `Dữ liệu cập nhật ${short(oldest)}${runMeta.length > 1 ? ` · ${runMeta.length} nguồn` : ` · ${name(runMeta[0])}`}`
     : 'Dữ liệu: chưa rõ giờ cập nhật';
-  const detail = runMeta.map(r => `${name(r)} (${when(r) ? when(r).toLocaleString('vi-VN') : 'chưa rõ giờ'})`).join(', ');
+  const detail = runMeta.map(r => `${name(r)} (${when(r) ? uiDateTime(when(r)) : 'chưa rõ giờ'})`).join(', ');
   banner.classList.add('show', 'info');
   banner.classList.remove('error', 'warn', 'ok');
   banner.innerHTML = `<details class="src-meta"><summary>${esc(summary)}</summary><span>${esc(detail)}</span></details>`;

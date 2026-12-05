@@ -1426,16 +1426,16 @@
               <p class="panel-sub">Ngày làm việc đầu mỗi tháng gửi email kèm PDF báo cáo vận hành tháng trước, mỗi người nhận một lần. Chạy thử chỉ lập danh sách, không gửi.</p></div></summary>
             <div id="monthlyReportMount"></div>
           </details>
-          <details class="panel scenario-panel" id="xcheckRulesPanel" data-set-tab="alerts">
-            <summary class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Quy tắc đối soát <span class="badge-admin">Admin</span></div>
-              <p class="panel-sub">Bật / tắt từng quy tắc đối soát serial, IP và tài sản, chỉnh ngưỡng ngày. Thay đổi áp dụng ở lần đồng bộ tới.</p></div></summary>
+          <section class="panel" id="xcheckRulesPanel" data-set-tab="xcheck">
+            <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Quy tắc đối soát <span class="badge-admin">Admin</span></div>
+              <p class="panel-sub">Bật / tắt từng quy tắc đối soát serial, IP và tài sản, chỉnh ngưỡng ngày. Thay đổi áp dụng ở lần đồng bộ tới.</p></div></div>
             <div id="xcheckRulesMount"></div>
-          </details>
-          <details class="panel scenario-panel" id="outageConfigPanel" data-set-tab="alerts">
-            <summary class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Mô phỏng sự cố: site &amp; storage unit <span class="badge-admin">Admin</span></div>
-              <p class="panel-sub">Khai site (nhóm vCenter), site dự phòng và vị trí storage unit NetBackup để mô phỏng khôi phục đúng nơi.</p></div></summary>
+          </section>
+          <section class="panel" id="outageConfigPanel" data-set-tab="xcheck">
+            <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Mô phỏng sự cố: site &amp; storage unit <span class="badge-admin">Admin</span></div>
+              <p class="panel-sub">Khai site (nhóm vCenter), site dự phòng và vị trí storage unit NetBackup để mô phỏng khôi phục đúng nơi.</p></div></div>
             <div id="outageConfigMount"></div>
-          </details>
+          </section>
             <section class="panel" id="rptAiCard" data-set-tab="ai">
               <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Tổng kết bằng AI trong PDF</div><p class="panel-sub">Tuỳ chọn của riêng bạn.</p></div></div>
               <label class="finding-filter-item"><input type="checkbox" id="rptAi"><span>Thêm hộp “Tổng kết (AI soạn)” vào PDF Vận hành / Kỹ thuật, Backup và Kế hoạch ngân sách</span></label>

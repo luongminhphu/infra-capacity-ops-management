@@ -1,5 +1,5 @@
 /* =========================================================
-   Quy hoạch → Mô phỏng sự cố (#/simulate/outage?t=<mục tiêu>&t=…) + Cài đặt → Cảnh báo → site & storage unit.
+   Quy hoạch → Mô phỏng sự cố (#/simulate/outage?t=<mục tiêu>&t=…) + Cài đặt → Đối soát & mô phỏng → site & storage unit.
    Số liệu từ /api/outage (outage/service.py) — cùng query cho trang, PDF, Excel. Địa chỉ giữ mục tiêu và giả định để chia sẻ.
    ========================================================= */
 const OUT_STATES = [['ha', 'Tự chạy lại (HA)'], ['restore_local', 'Khôi phục tại site'], ['restore_dr', 'Khôi phục sang site dự phòng'],

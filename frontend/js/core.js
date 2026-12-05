@@ -42,7 +42,7 @@ function formatReportTime(value) {
   if (!value) return '--';
   const d = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(d.getTime())) return '--';
-  return new Intl.DateTimeFormat('vi-VN', { dateStyle:'medium', timeStyle:'short' }).format(d);
+  return uiDateTime(d);
 }
 
 /* CSV / JSON import parsing and row normalisation live in import.js (audit FE-29): core.js keeps only the

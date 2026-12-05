@@ -164,6 +164,8 @@ const PAGES = [
       desc: 'Năm tài chính, loại chi phí, mốc nhắc, kênh email / Discord, mẫu tờ trình và AI soạn tờ trình.', scope: [], spendRole: 'viewer', feature: 'spend' },
     { id: 'set-alerts', view: 'settings', sub: 'alerts', icon: 'bell', label: 'Cảnh báo', title: 'Cài đặt — cảnh báo vận hành',
       desc: 'Nguồn nào gửi Discord, từ mức nào, tới kênh nào; giờ im lặng (admin).', scope: [] },
+    { id: 'set-xcheck', view: 'settings', sub: 'xcheck', icon: 'git-compare', label: 'Đối soát & mô phỏng', title: 'Cài đặt — đối soát & mô phỏng sự cố',
+      desc: 'Bật / tắt quy tắc đối soát và ngưỡng ngày; site, site dự phòng và storage unit cho mô phỏng sự cố (admin).', scope: [] },
     { id: 'set-ai', view: 'settings', sub: 'ai', icon: 'bot', label: 'AI & MCP', title: 'Cài đặt — AI & MCP',
       desc: 'MCP server chỉ đọc cho AI phân tích log / hiệu suất của app (admin).', scope: [] },
     { id: 'set-users', view: 'settings', sub: 'users', icon: 'users', label: 'Người dùng & quyền', title: 'Cài đặt — người dùng & quyền',
@@ -229,7 +231,7 @@ const MENU = [
     { key: 'docs', label: 'Báo cáo', icon: 'file-text', tabs: [['reports', '', 'Trung tâm báo cáo'], ['report-archive', 'archive', 'Kho báo cáo']] },
     { key: 'settings', label: 'Cài đặt', icon: 'settings', tabs: [
       ['settings', '', 'Tiêu chí & ngưỡng'], ['bk-config', 'backup', 'Ngưỡng backup'], ['set-alerts', 'alerts', 'Cảnh báo'], ['set-spend', 'spend', 'Chi phí & nhắc hạn'],
-      ['set-sources', 'sources', 'Nguồn dữ liệu'], ['set-features', 'features', 'Tính năng'], ['set-ai', 'ai', 'AI & MCP'], ['set-retention', 'retention', 'Lưu trữ dữ liệu'],
+      ['set-sources', 'sources', 'Nguồn dữ liệu'], ['set-xcheck', 'xcheck', 'Đối soát & mô phỏng'], ['set-features', 'features', 'Tính năng'], ['set-ai', 'ai', 'AI & MCP'], ['set-retention', 'retention', 'Lưu trữ dữ liệu'],
       ['set-owners', 'owners', 'Gán owner tự động'], ['set-reviews', 'reviews', 'Rà soát owner'],
       ['set-users', 'users', 'Người dùng & quyền'], ['set-auth', 'auth', 'Đăng nhập & bảo mật'], ['set-brand', 'brand', 'Thương hiệu']] },
   ] },
@@ -346,7 +348,8 @@ const VIEWS = {
   settings: { section: '#viewSettings',
     sub: { get: () => appState.settingsSub || 'criteria', set: (s) => { appState.settingsSub = s || 'criteria'; }, fallback: 'settings' },
     // Settings tabs whose panel is built by a view module when shown.
-    tabRender: { alerts: () => { uiRequire('infra').then(() => { callIf('renderAlertSettings'); callIf('renderMonthlySettings'); callIf('renderXcheckRules'); }, (e) => uiAlert(e.message)); callIf('renderOutageSettings'); }, ai: () => callIf('renderAiSettings'), auth: () => callIf('renderAuthSettings'), users: () => callIf('renderUsersSettings'), owners: () => callIf('renderOwnerSettings'), reviews: () => callIf('renderReviewSettings'), retention: () => uiRequire('retention').then(() => callIf('renderRetentionSettings'), (e) => uiAlert(e.message)),
+    tabRender: { alerts: () => uiRequire('infra').then(() => { callIf('renderAlertSettings'); callIf('renderMonthlySettings'); }, (e) => uiAlert(e.message)),
+      xcheck: () => { uiRequire('infra').then(() => callIf('renderXcheckRules'), (e) => uiAlert(e.message)); callIf('renderOutageSettings'); }, ai: () => callIf('renderAiSettings'), auth: () => callIf('renderAuthSettings'), users: () => callIf('renderUsersSettings'), owners: () => callIf('renderOwnerSettings'), reviews: () => callIf('renderReviewSettings'), retention: () => uiRequire('retention').then(() => callIf('renderRetentionSettings'), (e) => uiAlert(e.message)),
       spend: () => { if (currentUser && currentUser.spendRole && currentUser.spendRole !== 'none') uiRequire('spend').then(() => callIf('initSpendSettings', currentUser), (e) => uiAlert(e.message)); } } },
 };
 

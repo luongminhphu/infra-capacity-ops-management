@@ -1,5 +1,5 @@
 """Leader step "xcheck": serial index + IP history, then the reconciliation rules → xcheck_finding (set-based diff).
-Settings (Cài đặt → Cảnh báo, khối "Quy tắc đối soát"): one app_settings row per rule, key "xcheck.rule.<mã>"."""
+Settings (Cài đặt → Đối soát & mô phỏng, khối "Quy tắc đối soát"): one app_settings row per rule, key "xcheck.rule.<mã>"."""
 import datetime as dt
 import json
 import logging

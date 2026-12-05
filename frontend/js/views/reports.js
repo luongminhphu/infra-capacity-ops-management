@@ -114,7 +114,7 @@ async function rptLoadLicSnapshots() {
     const snaps = await api.licSnapshots();
     const list = Array.isArray(snaps) ? snaps : (snaps.items || snaps.rows || []);
     sel.innerHTML = '<option value="">Hiện tại (theo phạm vi đang chọn)</option>' + list.map(x => {
-      const d = x.createdAt ? new Date(x.createdAt).toLocaleString('vi-VN', { hour12: false }) : '';
+      const d = x.createdAt ? uiDateTime(x.createdAt) : '';
       return `<option value="${x.id}">Snapshot #${x.id}${x.title ? ' — ' + esc(x.title) : ''}${d ? ' · ' + d : ''}</option>`;
     }).join('');
     const saved = rptState.opts['lic.snapshot'];

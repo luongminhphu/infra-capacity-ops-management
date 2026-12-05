@@ -452,7 +452,7 @@ async function renderMonthlySettings() {
   draw(cfg);
 }
 
-/* ---------- Cài đặt → Cảnh báo → Quy tắc đối soát (admin, đợt E) ---------- */
+/* ---------- Cài đặt → Đối soát & mô phỏng → Quy tắc đối soát (admin, đợt E) ---------- */
 const XC_PARAM = { days: 'Ngưỡng ngày', pct: 'Ngưỡng %', grace_days: 'Ân hạn sau phiếu' };
 const XC_PARAM_SHORT = { days: 'xét', grace_days: 'ân hạn' };     // shown when a rule has several numbers (X06)
 async function renderXcheckRules() {
