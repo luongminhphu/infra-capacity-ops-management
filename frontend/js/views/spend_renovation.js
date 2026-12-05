@@ -5,7 +5,7 @@
    Every number is computed by the backend (spend/renovation.py).
    ========================================================= */
 
-const rnState = { kind: (() => { try { return localStorage.getItem('ico.rnKind') || 'all'; } catch (err) { return 'all'; } })(), list: null, current: null, history: null, mapping: null, bound: false, error: null, q: '', found: null, timer: null };
+const rnState = { kind: (() => { try { return localStorage.getItem('ico.rnKind') || 'all'; } catch (err) { return 'all'; } })(), list: null, current: null, history: null, sameTags: false, similar: false, metric: null, chart: null, mapping: null, bound: false, error: null, q: '', found: null, timer: null };
 const RN_WS = { cabling: 'IT Facility — Cabling (gồm Hub)', network: 'IT Network', vc: 'Video Conference' };
 const RN_KIND = { estimate: 'Dự toán', awarded: 'Báo giá trúng', actual: 'Thực chi' };
 const RN_TYPE = { it: 'Dự án IT', renovation: 'Cải tạo văn phòng' };
@@ -134,6 +134,8 @@ function rnBind() {
     }
     if (e.target.matches && e.target.matches('.rn-amt')) { e.target.value = rnAmtText(e.target.value); return; }
     if (spState.sub === 'renovations' && e.target.matches && e.target.matches('[data-rn-same]')) { rnState.sameTags = e.target.checked; return rnOpen(rnState.current.code); }
+    if (spState.sub === 'renovations' && e.target.matches && e.target.matches('[data-rn-similar]')) { rnState.similar = e.target.checked; return rnOpen(rnState.current.code); }
+    if (spState.sub === 'renovations' && e.target.matches && e.target.matches('[data-rn-metric]')) { rnState.metric = e.target.value; return rnDrawChart(); }
     if (spState.sub !== 'renovations' || !e.target.closest('[data-rn-hist]')) return;
     rnState.history = $$('[data-rn-hist]').filter(x => x.checked).map(x => x.value);
     rnOpen(rnState.current.code);
@@ -146,8 +148,9 @@ function rnBind() {
 }
 
 async function rnOpen(code) {
-  if (rnState.current && rnState.current.code !== code) { rnState.history = null; rnState.sameTags = false; }
-  const qs = rnState.sameTags ? '?sameTags=true' : rnState.history ? `?history=${encodeURIComponent(rnState.history.join(',') || '0')}` : '';
+  if (rnState.current && rnState.current.code !== code) { rnState.history = null; rnState.sameTags = false; rnState.similar = false; rnState.metric = null; }
+  const flags = [rnState.sameTags && 'sameTags=true', rnState.similar && 'similar=true'].filter(Boolean).join('&');
+  const qs = flags ? '?' + flags : rnState.history ? `?history=${encodeURIComponent(rnState.history.join(',') || '0')}` : '';
   try {
     rnState.current = await apiRequest(rnUrl(code) + qs);
     rnState.mapping = rnState.current.kind !== 'it' && rnState.current.quoteRequests.length ? await apiRequest(rnUrl(code, 'quote-mapping')) : null;
@@ -157,7 +160,7 @@ async function rnOpen(code) {
 
 /* Phase / milestone commands return the whole detail: show it as is, unless a custom comparison is on (then reload with it). */
 async function rnApply(d, detail) {
-  if (rnState.history || rnState.sameTags) return rnOpen(d.code);
+  if (rnState.history || rnState.sameTags || rnState.similar) return rnOpen(d.code);
   rnState.current = detail;
   rnRenderDetail();
 }
@@ -168,6 +171,7 @@ function rnEditable() {
 }
 
 function rnRenderDetail() {
+  if (rnState.chart) { rnState.chart.destroy(); rnState.chart = null; }
   if (rnState.current.kind === 'it') return rnRenderItDetail();
   const d = rnState.current, ed = rnEditable();
   const chosen = new Set(d.comparison.cabling.history.map(h => String(h.projectId)));
@@ -210,7 +214,9 @@ function rnRenderItDetail() {
   const metrics = cmp.metrics.map(x => `<tr><td class="wrap">${esc(x.name)}</td><td class="num">${esc(uiNumber(x.value, 3))}</td><td class="num">${rnMoney(x.unit)}<span class="muted-sub">đ / đơn vị</span></td>
       <td class="num">${x.median === null || x.median === undefined ? '—' : esc(uiNumber(x.median, 3))}</td>
       <td class="num">${x.deviationPct === null || x.deviationPct === undefined ? '—' : spPill(x.exceeds ? 'warn' : 'ok', rnPct(x.deviationPct))}</td>
-      <td class="num">${esc(x.peers.length)}</td></tr>`).join('');
+      <td class="num">${esc(x.peers.length)}${x.excludedBySize > 0 ? `<span class="muted-sub">loại ${esc(x.excludedBySize)}</span>` : ''}</td></tr>`).join('');
+  const lead = cmp.metrics.reduce((a, x) => Math.abs(x.deviationPct || 0) > Math.abs(a.deviationPct || 0) ? x : a, cmp.metrics[0] || {});
+  if (!cmp.metrics.some(x => x.name === rnState.metric)) rnState.metric = lead.name;
   $('#spendMount').innerHTML = `
     <section class="panel">
       <div class="panel-head">
@@ -238,13 +244,44 @@ function rnRenderItDetail() {
       ${d.quoteRequests.length ? `<div class="sp-h">Gói báo giá</div><ul class="sp-cc">${d.quoteRequests.map(r => `<li><button class="btn btn-ghost btn-sm sp-link" type="button" data-rn-quote="${esc(r.code)}">${esc(r.code)}</button> ${esc(r.title)} · ${esc(r.status)}</li>`).join('')}</ul>` : ''}
       <div class="sp-h">So sánh với dự án IT tương đồng</div>
       <div class="rn-hist"><label class="rn-chip"><input type="checkbox" data-rn-same${rnState.sameTags ? ' checked' : ''}>Chỉ dự án cùng thẻ cấu hình</label>
-        <span class="muted-sub sr-inline">${cmp.peers.length} dự án để so (theo ${esc(RN_KIND[cmp.kind] || cmp.kind)}) · ngưỡng ±${esc(Math.round(cmp.threshold * 100))}%</span></div>
+        <label class="rn-chip"><input type="checkbox" data-rn-similar${rnState.similar ? ' checked' : ''}>Chỉ dự án quy mô tương đồng (±50 %)</label>
+        <span class="muted-sub sr-inline">${cmp.peers.length} dự án để so (theo ${esc(RN_KIND[cmp.kind] || cmp.kind)}) · ngưỡng ±${esc(Math.round(cmp.threshold * 100))}%${cmp.excludedByTags > 0 ? ` · loại ${esc(cmp.excludedByTags)} dự án khác thẻ` : ''}${cmp.excludedBySizeTotal > 0 ? ` · loại ${esc(cmp.excludedBySizeTotal)} dự án khác quy mô` : ''}</span></div>
       ${metrics ? `<div class="table-scroll"><table class="data-table"><thead><tr><th>Chỉ số</th><th class="num">Giá trị</th><th class="num">Đơn giá hiện tại</th><th class="num">Trung vị</th><th class="num">Chênh</th><th class="num">Số dự án so</th></tr></thead><tbody>${metrics}</tbody></table></div>`
-        : uiNote('Chưa đủ dự án IT cùng chỉ số quy mô để so sánh (cần ≥ 2 dự án có giá trị cho cùng chỉ số).')}
+        : uiNote(cmp.excludedBySizeTotal > 0 || cmp.excludedByTags > 0 ? 'Bộ lọc đã loại hết dự án để so. Bỏ bớt bộ lọc để xem.' : 'Chưa đủ dự án IT cùng chỉ số quy mô để so sánh (cần ≥ 2 dự án có giá trị cho cùng chỉ số).')}
+      ${metrics ? `<label class="field rn-metric"><span>Chỉ số</span><select data-rn-metric>${cmp.metrics.map(x => `<option value="${esc(x.name)}"${x.name === rnState.metric ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+        <div class="rn-chart" id="rnChartBox"><canvas id="rnChart" role="img" aria-label="Đơn giá theo dự án, so với trung vị"></canvas></div><p class="muted-sub" id="rnChartNote"></p>` : ''}
       ${dbLinkedBlock('project', d.id)}
       <p class="src-result" id="rnMsg" role="status"></p>
     </section>`;
   refreshIcons(); dbHydrate($('#spendMount'));
+  if (metrics) rnDrawChart();
+}
+
+/* One horizontal bar chart of the unit price for the chosen metric: this project + the 12 peers nearest the median. */
+function rnDrawChart() {
+  const d = rnState.current, x = d.compare.metrics.find(m => m.name === rnState.metric);
+  if (rnState.chart) { rnState.chart.destroy(); rnState.chart = null; }
+  if (!x) return;
+  const MAX = 12, med = x.median;
+  const all = x.peers.filter(p => p.unit !== null && p.unit !== undefined);
+  const peers = all.slice().sort((a, b) => Math.abs(a.unit - med) - Math.abs(b.unit - med)).slice(0, MAX);
+  const rows = peers.map(p => ({ label: p.code, p, own: false }));
+  if (x.unit !== null && x.unit !== undefined) rows.push({ label: `${d.code} · dự án này`, p: { name: d.name, unit: x.unit, value: x.value, kind: d.compare.kind }, own: true });
+  rows.sort((a, b) => a.p.unit - b.p.unit);
+  $('#rnChartBox').style.height = Math.max(160, 28 * rows.length + 60) + 'px';
+  $('#rnChartNote').textContent = all.length > MAX ? `Hiện ${MAX} / ${all.length} dự án gần trung vị nhất` : '';
+  const colors = chartPalette();
+  rnState.chart = uiChart($('#rnChart'), {
+    type: 'bar',
+    data: { labels: rows.map(r => r.label), datasets: [{ label: 'Đơn giá (đ / đơn vị)', data: rows.map(r => r.p.unit), backgroundColor: rows.map(r => r.own ? colors.series[0] : colors.other), borderRadius: 3 }] },
+    options: Object.assign(uiChartBase(colors, { indexAxis: 'y',
+      scales: { x: { beginAtZero: true, ticks: { color: colors.axis, callback: (v) => uiNumber(v, 0) }, grid: { color: colors.grid } },
+                y: { ticks: { color: colors.text, autoSkip: false }, grid: { display: false } } } }), {
+      plugins: { legend: { display: false },
+        tooltip: { callbacks: { title: (it) => rows[it[0].dataIndex].p.name, label: (it) => { const r = rows[it.dataIndex].p; return [`Đơn giá: ${uiNumber(r.unit, 0)} đ`, `${x.name}: ${uiNumber(r.value, 3)}`, RN_KIND[r.kind] || '']; } } },
+        annotationThreshold: med === null || med === undefined ? undefined : { axis: 'x', lines: [{ value: med, label: 'Trung vị', color: colors.axis }] } } }),
+    plugins: [uiThresholdPlugin]
+  });
 }
 
 /* Tài liệu: uploaded one by one (quotes, contracts, acceptance / handover minutes, CO / CQ with serials) plus the current documents of linked
@@ -437,7 +474,7 @@ async function rnAction(act, btn) {
     btn.disabled = true;
     try { const r = await fn(); await (direct ? rnApply(d, r) : rnOpen(d.code)); if (ok) rnMsg(ok, true); } catch (err) { rnMsg(err.message); } finally { btn.disabled = false; }
   };
-  if (act === 'back') { rnState.current = null; rnState.history = null; return renderRenovationsPage(); }
+  if (act === 'back') { if (rnState.chart) { rnState.chart.destroy(); rnState.chart = null; } rnState.current = null; rnState.history = null; return renderRenovationsPage(); }
   if (act === 'new') return rnOpenForm();
   if (act === 'new-it') return rnOpenItForm();
   if (act === 'edit') return d.kind === 'it' ? rnOpenItForm(d) : rnOpenForm(d);

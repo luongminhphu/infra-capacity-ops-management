@@ -201,14 +201,15 @@ def _it_view(p: RenovationProject, money: Dict[str, Any]) -> Dict[str, Any]:
     return {"id": p.id, "code": p.code, "name": p.name, "tags": p.config_tags, "closed": p.status == "closed", "scale": rv.scale_of(p), "money": money}
 
 
-def build_it_detail(db: Session, p: RenovationProject, same_tags: bool = False, user: Optional[User] = None) -> Dict[str, Any]:
+def build_it_detail(db: Session, p: RenovationProject, same_tags: bool = False, user: Optional[User] = None,
+                    similar: bool = False) -> Dict[str, Any]:
     others = db.query(RenovationProject).filter(RenovationProject.kind == "it", RenovationProject.id != p.id).all()
     money = rv.it_money(db, [p] + others)
     cpx = db.get(CapexProject, p.capex_project_id) if p.capex_project_id else None
     reqs = (db.query(QuoteRequest).filter(QuoteRequest.capex_project_id == p.capex_project_id).order_by(QuoteRequest.id).all()
             if p.capex_project_id else [])
     return {**_project_out(p), **_progress(db, p, user), "capex": {"code": cpx.code, "name": cpx.name} if cpx else None, "money": money[p.id],
-            "compare": rv.compare_it(_it_view(p, money[p.id]), [_it_view(o, money[o.id]) for o in others], tags=same_tags),
+            "compare": rv.compare_it(_it_view(p, money[p.id]), [_it_view(o, money[o.id]) for o in others], tags=same_tags, similar=similar),
             "quoteRequests": [{"code": r.code, "title": r.title, "status": r.status} for r in reqs]}
 
 
@@ -420,7 +421,7 @@ def create_project(request: Request, data: Dict[str, Any] = Body(...), user: Use
 
 
 @router.get("/renovations/{code}")
-def get_project(code: str, history: Optional[str] = None, sameTags: bool = False, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def get_project(code: str, history: Optional[str] = None, sameTags: bool = False, similar: bool = False, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     ids = None
     if history:
         try:
@@ -428,7 +429,7 @@ def get_project(code: str, history: Optional[str] = None, sameTags: bool = False
         except ValueError:
             _bad("Danh sách dự án so sánh không hợp lệ.")
     p = _project(db, code)
-    return build_it_detail(db, p, sameTags, user) if p.kind == "it" else build_detail(db, p, ids, user)
+    return build_it_detail(db, p, sameTags, user, similar=similar) if p.kind == "it" else build_detail(db, p, ids, user)
 
 
 @router.put("/renovations/{code}")

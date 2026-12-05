@@ -54,6 +54,37 @@ def test_compare_it_numbers():
     assert rv.compare_it(_it(9, "Z", [("host", 1)], estimate=50), [a, b])["metrics"][0]["deviationPct"] is not None
 
 
+def test_compare_it_similar_scale():
+    M = 600_000_000
+    cur = _it(1, "Hiện tại", [("host", 10), ("TB", 0), ("user", 500)], actual=M)
+    a = _it(2, "A", [("host", 12), ("tb", 50)], actual=M)
+    out = rv.compare_it(cur, [a], similar=True)
+    assert [m["name"] for m in out["metrics"]] == ["host"] and out["similar"] is True and out["band"] == 0.5
+    m = out["metrics"][0]["peers"][0]
+    assert (m["value"], m["kind"], m["unit"]) == (12, "actual", 50_000_000)
+    # Bounds: 5 and 15 stay, 4.9 and 15.1 go.
+    peers = [_it(i, f"P{i}", [("host", v)], actual=M) for i, v in ((2, 5), (3, 15), (4, 4.9), (5, 15.1))]
+    out = rv.compare_it(_it(1, "C", [("host", 10)], actual=M), peers, similar=True)
+    host = out["metrics"][0]
+    assert [p["code"] for p in host["peers"]] == ["DAIT-2026-0002", "DAIT-2026-0003"] and host["excludedBySize"] == 2
+    assert out["excludedBySizeTotal"] == 2 and len(out["peers"]) == 4
+    # Per metric: host kept, user dropped; all rows lost -> metrics empty, total says why.
+    cur = _it(1, "C", [("host", 10), ("user", 500)], actual=M)
+    out = rv.compare_it(cur, [_it(2, "A", [("host", 11), ("user", 2000)], actual=M)], similar=True)
+    assert [m["name"] for m in out["metrics"]] == ["host"]
+    out = rv.compare_it(cur, [_it(2, "A", [("host", 100)], actual=M)], similar=True)
+    assert out["metrics"] == [] and out["excludedBySizeTotal"] == 1
+
+
+def test_compare_it_tags_excluded_and_exceeds_needs_two():
+    cur = _it(1, "C", [("host", 10)], actual=200, tags="x")
+    a, b = _it(2, "A", [("host", 10)], actual=100, tags="y"), _it(3, "B", [("host", 10)], actual=100, tags="x")
+    out = rv.compare_it(cur, [a, b, _it(4, "N", [("user", 1)], actual=1)], tags=True)
+    assert out["excludedByTags"] == 1 and rv.compare_it(cur, [a, b])["excludedByTags"] == 0
+    assert out["metrics"][0]["deviationPct"] == 100.0 and out["metrics"][0]["exceeds"] is False      # one peer
+    assert rv.compare_it(cur, [a, b])["metrics"][0]["exceeds"] is True                              # two peers
+
+
 # ---------------------------------------------------------------- API
 def _make(c, **kw):
     body = {"kind": "it", "name": "Nâng cấp VMware", "year": 2026, **kw}
@@ -181,3 +212,9 @@ def test_it_capex_clash_manual_finite_and_partial(app_, admin, editor):
         r = editor.post("/api/spend/renovations", content=f'{{"kind":"it","name":"N","year":2026,"manualEstimate":{bad}}}',
                         headers={"Content-Type": "application/json"})
         assert r.status_code == 422, r.text
+
+
+def test_similar_flag_in_api(admin, editor):
+    code = _make(editor, scale=[{"name": "host", "value": 12}], manualEstimate=500_000_000).json()["code"]
+    assert editor.get(f"/api/spend/renovations/{code}?similar=true").json()["compare"]["similar"] is True
+    assert editor.get(f"/api/spend/renovations/{code}").json()["compare"]["similar"] is False
