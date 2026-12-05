@@ -67,7 +67,6 @@ def test_validation_and_permissions(admin, editor, app_):
     assert _up(editor, code, category="zzz").status_code == 400
     assert _up(editor, code, serials="\n".join(f"S{i}" for i in range(201))).status_code == 400
     assert _up(editor, code, serials="x" * 65).status_code == 400
-    assert _up(editor, code, vendorId="999999").status_code == 422
     viewer = _login(app_, "viewer1")
     assert _up(viewer, code).status_code == 403
     doc = _up(editor, code).json()["documents"][0]

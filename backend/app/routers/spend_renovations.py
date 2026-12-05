@@ -177,8 +177,9 @@ def _progress(db: Session, p: RenovationProject, user: Optional[User]) -> Dict[s
     today = today_vn()
     ms = (db.query(ProjectMilestone).filter_by(project_id=p.id)
           .order_by(ProjectMilestone.due_date.is_(None), ProjectMilestone.due_date, ProjectMilestone.id).all())
+    docs = rv.documents(db, p)
     return {"milestones": [{**rv.milestone_out(m, today), **_milestone_perms(user, p, m)} for m in ms], "phases": rv.phase_list(),
-            "checklist": rv.checklist(rv.doc_categories(db, p), rv.phase_of(p)), "documents": rv.documents(db, p),
+            "checklist": rv.checklist(rv.doc_categories(db, p, {d["category"] for d in docs}), rv.phase_of(p)), "documents": docs,
             "canEditDocs": _can_edit_docs(user, p)}
 
 
@@ -734,17 +735,9 @@ def _serial_list(v: Any) -> List[str]:
     return out
 
 
-def _doc_fields(db: Session, raw: Dict[str, Any]) -> Dict[str, Any]:
-    """Validated doc_items columns from the form / JSON body; vendorId (a vendor in the list) wins over a typed vendorName."""
-    vendor = raw.get("vendorId")
-    v = None
-    if vendor not in (None, ""):
-        v = db.get(SpendVendor, int(vendor)) if str(vendor).isdigit() else None
-        if v is None:
-            _invalid("Nhà cung cấp không hợp lệ.")
-    fields = doc_bundles.item_fields({**raw, "serials": _serial_list(raw.get("serials")), "vendor": service.vendor_label(v) if v else raw.get("vendorName")},
-                                     MAX_PROJECT_SERIALS)
-    return {**fields, "vendor_id": v.id if v else None}
+def _doc_fields(raw: Dict[str, Any]) -> Dict[str, Any]:
+    """Validated doc_items columns from the form / JSON body. PUT is a full replace: a field left out is cleared."""
+    return doc_bundles.item_fields({**raw, "serials": _serial_list(raw.get("serials")), "vendor": raw.get("vendorName")}, MAX_PROJECT_SERIALS)
 
 
 def _doc_project(db: Session, code: str, user: User) -> RenovationProject:
@@ -768,11 +761,11 @@ def list_documents(code: str, q: str = Query("", max_length=80), user: User = De
 
 @router.post("/renovations/{code}/documents")
 async def add_document(code: str, request: Request, file: UploadFile = File(...), category: str = Form(...), title: Optional[str] = Form(None),
-                       docNumber: Optional[str] = Form(None), issuedOn: Optional[str] = Form(None), vendorId: Optional[str] = Form(None),
+                       docNumber: Optional[str] = Form(None), issuedOn: Optional[str] = Form(None),
                        vendorName: Optional[str] = Form(None), amount: Optional[str] = Form(None), serials: Optional[str] = Form(None),
                        user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     p = _doc_project(db, code, user)
-    cols = _doc_fields(db, dict(category=category, title=title, docNumber=docNumber, issuedOn=issuedOn, vendorId=vendorId,
+    cols = _doc_fields(dict(category=category, title=title, docNumber=docNumber, issuedOn=issuedOn,
                                 vendorName=vendorName, amount=amount, serials=serials))
     data = await files.read_upload(file)
     try:
@@ -798,7 +791,7 @@ def update_document(code: str, doc_id: int, request: Request, data: Dict[str, An
                     db: Session = Depends(get_db)):
     p = _doc_project(db, code, user)
     it = _project_doc(db, p, doc_id)
-    for k, v in _doc_fields(db, data).items():
+    for k, v in _doc_fields(data).items():
         setattr(it, k, v)
     service.audit(db, user, request, "spend.renovation.doc_update", code=p.code, id=it.id)
     db.commit()
@@ -821,9 +814,8 @@ def delete_document(code: str, doc_id: int, request: Request, user: User = Depen
 
 @router.get("/renovations/{code}/documents/{doc_id}/file")
 def download_document(code: str, doc_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
-    from ..downloads import attachment
     row = db.get(SpendFile, _project_doc(db, _project(db, code), doc_id).file_id)
-    return attachment(doc_bundles.read_file(row), row.original_name, row.mime)
+    return _download(doc_bundles.read_file(row), row.original_name, row.mime)
 
 
 # ================================================================ import of the Summarize workbook

@@ -78,11 +78,11 @@ def _trusted_bundle_items(db: Session, p: Any):
             .filter(DocLink.project_id == p.id, DocItem.superseded_at.is_(None), or_(DocItem.source == "manual", DocBundle.split_at.isnot(None))))
 
 
-def doc_categories(db: Session, p: Any) -> set:
+def doc_categories(db: Session, p: Any, docs: set) -> set:
     """Checklist categories present for project `p`: its own uploaded documents, the trusted items of linked bundles, a quotation file in
-    one of its quote packages (the page's list: renovation link, or an IT project's Capex) and, for an IT project with Capex, a signed contract."""
-    out = {c for (c,) in db.query(DocItem.category).filter(DocItem.project_id == p.id).distinct()}
-    out |= {i.category for i, _ in _trusted_bundle_items(db, p)}
+    one of its quote packages (the page's list: renovation link, or an IT project's Capex) and, for an IT project with Capex, a signed contract.
+    `docs` = categories of `documents(db, p)`, computed once by the caller."""
+    out = set(docs)
     capex = p.capex_project_id if p.kind == "it" else None
     own = QuoteRequest.renovation_project_id == p.id
     if db.query(Quotation.id).join(QuoteRequest, QuoteRequest.id == Quotation.request_id).filter(
@@ -103,7 +103,7 @@ def _doc_out(i: DocItem, f: Optional[SpendFile], bundle: Optional[str], labels: 
 
 
 def documents(db: Session, p: Any, q: str = "") -> List[Dict[str, Any]]:
-    """Own uploaded documents + current trusted items of linked bundles, by category then newest. `q` matches title / number / vendor /
+    """Own uploaded documents + current trusted items of linked bundles, by category then oldest first. `q` matches title / number / vendor /
     file name, or a serial through `norm_serial` on both sides (F4). Two queries, no per-row lookups."""
     from .doc_bundles import CATEGORIES
     own = db.query(DocItem).filter(DocItem.project_id == p.id).all()

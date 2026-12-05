@@ -233,10 +233,11 @@ function rnDocTable(d, items) {
 
 function rnDocsBlock(d) {
   if (d.isHistorical) return '';
-  const filter = d.documents.length > RN_DOC_FILTER_MIN
+  const docs = d.documents || [];
+  const filter = docs.length > RN_DOC_FILTER_MIN
     ? `<label class="field rn-doc-q"><span>Lọc theo serial hoặc tên</span><input type="search" id="rnDocQ" maxlength="80" autocomplete="off"></label>` : '';
   return `<div class="sp-h">Tài liệu</div>
-    ${filter}<div id="rnDocList">${rnDocTable(d, d.documents)}</div>
+    ${filter}<div id="rnDocList">${rnDocTable(d, docs)}</div>
     ${d.canEditDocs ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="doc-add"><i data-lucide="plus"></i>Thêm tài liệu</button>' : ''}`;
 }
 
@@ -245,8 +246,11 @@ function rnDocFilter(input) {
   rnState.docTimer = setTimeout(async () => {
     const d = rnState.current, box = $('#rnDocList');
     if (!d || !box) return;
-    try { box.innerHTML = rnDocTable(d, (await apiRequest(rnUrl(d.code, 'documents') + `?q=${encodeURIComponent(input.value.trim())}`)).items); }
-    catch (err) { box.innerHTML = uiError(err.message); }
+    const q = input.value.trim();
+    let html;
+    try { html = rnDocTable(d, (await apiRequest(rnUrl(d.code, 'documents') + `?q=${encodeURIComponent(q)}`)).items); }
+    catch (err) { html = uiError(err.message); }
+    if (input.value.trim() === q) box.innerHTML = html;           // a slower reply for an older query never overwrites a newer one
   }, 250);
 }
 
