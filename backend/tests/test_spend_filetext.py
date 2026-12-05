@@ -133,3 +133,46 @@ def test_purge_and_cascade_delete(db, blobs, monkeypatch):  # noqa: F811
     db.delete(db.get(SpendFile, f2.id))                                     # FK cascade (SQLite foreign_keys=ON)
     db.commit()
     assert db.query(SpendFileText).count() == 0
+
+
+def test_error_rows_retry_after_seven_days(db, blobs):  # noqa: F811
+    pdf = HTML(string="<p>hello</p>").write_pdf()
+    now = dt.datetime.utcnow()
+    ages = {"old": (8, "error"), "young": (6, "error"), "ok": (30, "ok"), "empty": (30, "empty")}
+    for i, (name, (days, status)) in enumerate(ages.items()):
+        blobs[f"k{i}"] = pdf
+        f = _file(db, i, pdf)
+        db.add(SpendFileText(file_id=f.id, status=status, error="x" if status == "error" else None, truncated=False,
+                             extracted_at=now - dt.timedelta(days=days)))
+    db.commit()
+    assert filetext.tick(db) == {"done": 1, "failed": 0}        # only the 8-day-old error row
+    old = db.query(SpendFileText).join(SpendFile).filter(SpendFile.storage_key == "k0").one()
+    assert old.status == "ok" and "hello" in old.text and old.extracted_at > now - dt.timedelta(minutes=1)
+    assert db.query(SpendFileText).count() == 4
+    assert filetext.tick(db) is None                            # 6-day error, ok, empty stay untouched
+
+
+def test_retry_skips_row_rewritten_meanwhile(db, blobs, monkeypatch):  # noqa: F811
+    pdf = HTML(string="<p>hello</p>").write_pdf()
+    blobs["k0"] = pdf
+    f = _file(db, 0, pdf)
+    db.add(SpendFileText(file_id=f.id, status="error", error="old", truncated=False, extracted_at=dt.datetime.utcnow() - dt.timedelta(days=9)))
+    db.commit()
+    real = filetext.extract
+
+    def other_pod(data, mime):          # another pod finishes the retry while this one extracts
+        with db.get_bind().connect() as c:
+            c.execute(SpendFileText.__table__.update().values(status="ok", text="x"))
+            c.commit()
+        return real(data, mime)
+    monkeypatch.setattr(filetext, "extract", other_pod)
+    assert filetext.tick(db) == {"done": 0, "failed": 0}      # rowcount 0: not counted
+    assert db.query(SpendFileText).one().text == "x"        # not overwritten
+
+
+def test_failed_retry_is_stamped_again(db, blobs):  # noqa: F811
+    f = _file(db, 0, b"x")                                      # blob missing -> error again
+    db.add(SpendFileText(file_id=f.id, status="error", error="old", truncated=False, extracted_at=dt.datetime.utcnow() - dt.timedelta(days=9)))
+    db.commit()
+    assert filetext.tick(db) == {"done": 1, "failed": 1}
+    assert filetext.tick(db) is None

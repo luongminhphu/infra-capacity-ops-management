@@ -30,6 +30,7 @@ class PdfSandboxError(Exception):
 
 # ---------------------------------------------------------------- parent side
 def _run(op: str, data: bytes, timeout: float | None = None, **args) -> dict:
+    what = "file" if op == "text" else "file PDF"     # the text op also reads docx / xlsx
     req = json.dumps({"op": op, "args": args, "pdf": base64.b64encode(data).decode()})
     env = {"PATH": os.environ.get("PATH", ""), "LANG": "C.UTF-8"}      # no secrets from the web process
     try:
@@ -37,13 +38,13 @@ def _run(op: str, data: bytes, timeout: float | None = None, **args) -> dict:
             p = subprocess.run([sys.executable, "-I", __file__], input=req.encode(), capture_output=True, env=env,
                                timeout=TIMEOUTS[op] if timeout is None else timeout)
     except subprocess.TimeoutExpired:
-        raise PdfSandboxError("Xử lý PDF quá thời gian cho phép.") from None
+        raise PdfSandboxError(f"Xử lý {what} quá thời gian cho phép.") from None
     try:
         out = json.loads(p.stdout)
     except ValueError:
-        raise PdfSandboxError("Không đọc được file PDF (file hỏng hoặc quá nặng).") from None
+        raise PdfSandboxError(f"Không đọc được {what} (file hỏng hoặc quá nặng).") from None
     if not out.get("ok"):
-        raise PdfSandboxError(str(out.get("error") or "Không đọc được file PDF."))
+        raise PdfSandboxError(str(out.get("error") or f"Không đọc được {what}."))
     return out
 
 
@@ -87,7 +88,7 @@ def _text_of(raw: bytes, mime: str) -> dict:
         try:
             pdf = pdfium.PdfDocument(raw)
         except pdfium.PdfiumError:
-            raise PdfSandboxError("File PDF hỏng, có mật khẩu hoặc không đúng định dạng.") from None
+            raise PdfSandboxError("File hỏng, có mật khẩu hoặc không đúng định dạng.") from None
         pages = len(pdf)
         for i in range(min(pages, MAX_PAGES)):
             parts.append(pdf[i].get_textpage().get_text_range())
@@ -137,6 +138,7 @@ def _child_main() -> None:
         resource.setrlimit(resource.RLIMIT_AS, (MEM_LIMIT, MEM_LIMIT))
     except (ImportError, ValueError, OSError):
         pass  # non-Linux: timeout still applies
+    what = "file PDF"     # the text op also reads docx / xlsx
     try:
         import io
 
@@ -144,6 +146,7 @@ def _child_main() -> None:
         req = json.loads(sys.stdin.read())
         args = req["args"]
         if req["op"] == "text":
+            what = "file"
             sys.stdout.write(json.dumps({"ok": True, **_text_of(base64.b64decode(req["pdf"]), args["mime"])}))
             return
         pdf = _open(pdfium, base64.b64decode(req["pdf"]))
@@ -187,9 +190,9 @@ def _child_main() -> None:
     except PdfSandboxError as e:
         out = {"ok": False, "error": str(e)}
     except MemoryError:
-        out = {"ok": False, "error": "File PDF quá nặng để xử lý."}
+        out = {"ok": False, "error": "File quá nặng để xử lý." if what == "file" else "File PDF quá nặng để xử lý."}
     except Exception:  # never leak a stack trace
-        out = {"ok": False, "error": "Không xử lý được file PDF."}
+        out = {"ok": False, "error": f"Không xử lý được {what}."}
     sys.stdout.write(json.dumps(out))
 
 

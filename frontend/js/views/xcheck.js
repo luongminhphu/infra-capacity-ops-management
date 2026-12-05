@@ -9,8 +9,6 @@ function xcLevel(lv) {
   return lv === 'info' ? uiTag('Thông tin') : uiLevelPill(lv);
 }
 
-function xcDate(iso) { return iso ? uiDateTime(iso) : '—'; }
-
 function xcCiLink(ci) {
   if (!ci) return '—';
   const ip = ci.ip ? ' ' + uiVmIp(ci.ip) : '';     // VM always with its IP (rule 9)
@@ -29,8 +27,8 @@ function xcFindingsHtml(items, opts = {}) {
   if (!items.length) return uiEmpty(opts.empty || 'Không có phát hiện đối soát nào đang mở.');
   return `<ul class="home-list xc-list">${items.map(f => `<li class="home-item"><div class="home-item-main">
       <p class="home-item-title">${xcLevel(f.level)} <span class="mono">${esc(f.code)}</span> ${esc(f.title)}</p>
-      <p class="home-item-detail">${esc(f.ruleLabel)} · từ ${esc(xcDate(f.firstSeen))}${f.state === 'ignored'
-        ? ` · bỏ qua đến ${esc(xcDate(f.ignoredUntil))} (${esc(f.ignoredBy || '')}: ${esc(f.ignoredReason || '')})` : ''}${f.ci && opts.ciLink !== false ? ` · ${xcCiLink(f.ci)}` : ''}</p>
+      <p class="home-item-detail">${esc(f.ruleLabel)} · từ ${esc(uiDateTime(f.firstSeen))}${f.state === 'ignored'
+        ? ` · bỏ qua đến ${esc(uiDateTime(f.ignoredUntil))} (${esc(f.ignoredBy || '')}: ${esc(f.ignoredReason || '')})` : ''}${f.ci && opts.ciLink !== false ? ` · ${xcCiLink(f.ci)}` : ''}</p>
       ${(f.detail || []).length ? `<p class="home-item-detail muted-sub">${f.detail.map(e => `${esc(e.source)} · ${esc(e.field)}: ${esc(e.value)}`).join(' — ')}</p>` : ''}</div>
       ${opts.actions ? `<div class="xc-actions">${xcActionButtons(f, 'btn-ghost')}</div>` : ''}</li>`).join('')}</ul>`;
 }
@@ -54,8 +52,8 @@ function xcFindingDialog(f, onDone) {
       <div class="sp-dl-item"><dt>Quy tắc</dt><dd>${esc(f.rule)} · ${esc(f.ruleLabel)}</dd></div>
       <div class="sp-dl-item"><dt>Mức</dt><dd>${xcLevel(f.level)}</dd></div>
       ${f.ci ? `<div class="sp-dl-item"><dt>Đối tượng</dt><dd>${xcCiLink(f.ci)}</dd></div>` : ''}
-      <div class="sp-dl-item"><dt>Thấy từ</dt><dd>${esc(xcDate(f.firstSeen))}</dd></div>
-      ${f.state === 'ignored' ? `<div class="sp-dl-item"><dt>Bỏ qua</dt><dd>đến ${esc(xcDate(f.ignoredUntil))} (${esc(f.ignoredBy || '')}: ${esc(f.ignoredReason || '')})</dd></div>` : ''}
+      <div class="sp-dl-item"><dt>Thấy từ</dt><dd>${esc(uiDateTime(f.firstSeen))}</dd></div>
+      ${f.state === 'ignored' ? `<div class="sp-dl-item"><dt>Bỏ qua</dt><dd>đến ${esc(uiDateTime(f.ignoredUntil))} (${esc(f.ignoredBy || '')}: ${esc(f.ignoredReason || '')})</dd></div>` : ''}
     </dl><h3 class="panel-subtitle">Bằng chứng</h3>${ev}`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
     ${xcActionButtons(f, 'btn-secondary')}`);
@@ -87,8 +85,8 @@ function xcIpRowsHtml(rows, opts = {}) {
   return `<div class="table-scroll"><table class="data-table"><thead><tr><th>IP</th><th>Vai trò</th><th>Đối tượng</th><th>Nguồn</th>
       <th>Từ</th><th>Đến</th></tr></thead><tbody>${rows.map(b => `<tr><td class="mono">${esc(b.ip)}</td><td>${esc(b.roleLabel)}</td>
       <td class="wrap">${b.ci ? xcCiLink(b.ci) : esc(b.label || '—')}</td>
-      <td>${esc(b.sourceLabel)} <span class="muted-sub">${esc(b.sourceKey)}</span></td><td>${esc(xcDate(b.firstSeen))}</td>
-      <td>${b.current ? uiTag('đang giữ') : esc(xcDate(b.endedAt))}</td></tr>`).join('')}</tbody></table></div>`;
+      <td>${esc(b.sourceLabel)} <span class="muted-sub">${esc(b.sourceKey)}</span></td><td>${esc(uiDateTime(b.firstSeen))}</td>
+      <td>${b.current ? uiTag('đang giữ') : esc(uiDateTime(b.endedAt))}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 /* Hồ sơ thiết bị — the correlation blocks of a physical server card (services/entities.server_card → "xcheck"). */
@@ -96,7 +94,7 @@ function xcDeviceHtml(x) {
   if (!x) return '';
   const seen = x.seenBy.length ? `<div class="table-scroll"><table class="data-table"><thead><tr><th>Nguồn</th><th>Bản ghi</th><th>Model</th><th>Thấy lần cuối</th></tr></thead>
       <tbody>${x.seenBy.map(s => `<tr><td>${esc(s.familyLabel)}</td><td class="wrap">${esc(s.label || '—')}</td><td>${esc(s.model || '—')}</td>
-      <td>${esc(xcDate(s.lastSeen))}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted-sub">Chưa có trong chỉ mục serial (chờ vòng đồng bộ tới).</p>';
+      <td>${esc(uiDateTime(s.lastSeen))}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted-sub">Chưa có trong chỉ mục serial (chờ vòng đồng bộ tới).</p>';
   const keys = x.keys.length ? `<ul class="en-links">${x.keys.map(k => `<li><span class="muted-sub">${esc(k.label)}</span> <span class="mono">${esc(k.value)}</span>
       ${k.strong ? '' : uiTag('khoá yếu', 'Ghép theo tên / IP: chỉ để liên kết, không hợp nhất thiết bị')}</li>`).join('')}</ul>` : '';
   const cur = x.ips.filter(b => b.current), old = x.ips.filter(b => !b.current);

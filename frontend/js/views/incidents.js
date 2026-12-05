@@ -329,7 +329,7 @@ function incBind(mount) {
    Vận hành → Nhật ký thay đổi (ICO v2 G6): vCenter events (ai · gì · khi nào) + snapshot changes no event explains.
    Data: /api/changes?kind=&user=&q=&days= (owner filter added by apiRequest), /api/ci/<id>/changes.
    ========================================================= */
-const chgState = { kind: '', user: '', q: '', days: '7' };
+const chgState = { kind: '', user: '', q: '', days: '7', ci: '' };
 
 /* One change row: object (+ IP for VMs, rule 9), what, who, when. Shared by the page, the entity card and the incident page. */
 function chgRowHtml(c) {
@@ -377,7 +377,7 @@ async function renderChangesView() {
   if (!mount) return;
   chgBind(mount);
   const hp = uiHashParams();
-  for (const k of ['q', 'kind', 'user', 'days']) if (hp.has(k)) chgState[k] = hp.get(k);     // ?q=<tên đối tượng> · kind · user · days
+  for (const k of ['q', 'kind', 'user', 'days', 'ci']) if (hp.has(k) && (k !== 'ci' || /^\d+$/.test(hp.get(k)))) chgState[k] = hp.get(k);     // ?q=<tên đối tượng> · kind · user · days
   mount.innerHTML = uiLoading();
   try {
     const [d, fail] = await Promise.all([apiRequest(`/changes?${new URLSearchParams(Object.entries(chgState).filter(([, v]) => v))}`),
@@ -391,6 +391,7 @@ async function renderChangesView() {
         <label class="field"><span>Thời gian</span><select data-chg-filter="days">${[['1', '24 giờ qua'], ['7', '7 ngày qua'], ['30', '30 ngày qua'], ['90', '90 ngày qua']].map(([v, t]) => opt(v, t, chgState.days)).join('')}</select></label>
         <label class="field"><span>Tìm đối tượng</span><input type="search" data-chg-filter="q" value="${esc(chgState.q)}" maxlength="80"></label>
       </div>
+      ${chgState.ci ? `<p class="muted-sub">Đang lọc theo CI #${esc(chgState.ci)} · <button class="btn btn-ghost btn-sm" type="button" data-chg-clear-ci>Bỏ lọc</button></p>` : ''}
       ${chgListHtml(d.items)}${d.truncated ? '<p class="muted-sub">Chỉ hiện 1.000 thay đổi mới nhất — thu hẹp bộ lọc.</p>' : ''}</section>
     ${d.snapshot.length ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Chỉ thấy qua so sánh snapshot</div>
       <p class="panel-sub">VM thêm / bớt / đổi cấu hình giữa hai lần đồng bộ mà không có event tương ứng (event đã quá hạn lưu của vCenter hoặc chưa đọc).</p>
@@ -405,5 +406,8 @@ function chgBind(mount) {
   mount.addEventListener('change', (e) => {
     const f = e.target.closest('[data-chg-filter]');
     if (f) { chgState[f.dataset.chgFilter] = f.value.trim(); uiSetHashParams(chgState); renderChangesView(); }
+  });
+  mount.addEventListener('click', (e) => {
+    if (e.target.closest('[data-chg-clear-ci]')) { chgState.ci = ''; uiSetHashParams(chgState); renderChangesView(); }
   });
 }
