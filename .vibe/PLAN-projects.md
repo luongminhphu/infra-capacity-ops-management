@@ -92,3 +92,16 @@ PR2 (P-02, xong) → P-03 → P-04 → P-07 → P-05 → rà soát việc tồn 
 - D25 Giao diện: ô "Tìm trong dự án và tài liệu" trên danh sách Quản lý dự án; kết quả bảng (Dự án · Tài liệu · Đoạn trích) — mọi chuỗi qua `esc`, chỗ khớp tô
   bằng `<mark>` dựng sau khi escape. Ctrl K giữ như hiện có (tên + mã, đã có CTVP / DAIT) — không đưa đoạn trích vào Ctrl K / Hỏi ICO / MCP (D-Q3).
 - Task: P-04a (bảng + sandbox op + job + purge + test) → P-04b (API + giao diện + docs + test). Rủi ro Cao: schema, xử lý file không tin cậy → Gate 2 sau P-04a.
+
+# P-07 (05/12/2026): báo cáo Quản lý dự án + Trung tâm báo cáo (D7)
+Hiện có: Hồ sơ dự án PDF / Excel theo từng dự án (`report_renovation.py`, `excel_renovation.py`, `record:spend-renovations`) — chưa có giai đoạn / mốc / checklist / tài liệu (P-02, P-03), và chưa có báo cáo toàn danh mục.
+- D26 Hồ sơ dự án (PDF + Excel, cả IT và cải tạo) thêm: giai đoạn hiện tại + dải giai đoạn, bảng mốc (tên, giai đoạn, hạn, xong ngày / người, trạng thái quá hạn), checklist tài liệu theo
+  giai đoạn (có / thiếu), danh sách tài liệu (loại, tiêu đề, số, ngày, NCC, số tiền, serial, nguồn). Không đưa chữ trích / đoạn trích (D-Q3). Một nguồn số: `build_detail` (bỏ cờ bỏ qua tài liệu
+  khi xuất — `_progress` chỉ bỏ `canEditDocs` / quyền khi không có user). Excel: thêm sheet "Tiến độ" và "Tài liệu".
+- D27 Báo cáo mới "Danh mục dự án" (PDF + Excel) — toàn bộ dự án (lọc loại / năm / trạng thái mở-đóng như trang): mỗi dự án một dòng — mã, tên, loại, năm, giai đoạn, trạng thái,
+  giá trị chính (cùng quy tắc `rnMain`: thực chi khi đã đóng → báo giá trúng → dự toán), mốc kế tiếp + hạn, số mốc quá hạn, tài liệu checklist còn thiếu đến giai đoạn hiện tại.
+  PDF: thẻ số (số dự án theo giai đoạn, mốc quá hạn, dự án thiếu tài liệu), bảng dự án; trang đầy theo quy tắc pdf-report. Một nguồn số: `rv.portfolio(db, kind, year, status)` dùng cho
+  cả hai định dạng (không truy vấn theo từng dự án — gom mốc / checklist theo lô).
+  API `GET /api/spend/renovations/portfolio.pdf|xlsx` (Chi phí viewer); `exports.py` 2 dòng group `renovation`, center `"rn-portfolio-pdf"` / `"rn-portfolio-xlsx"`, archive PDF True;
+  thẻ "Danh mục dự án" trong nhóm Tài chính của `#viewReports` + `RPT_ACTIONS`; nút PDF / Excel trên trang danh sách Quản lý dự án; docs mục Trung tâm báo cáo + Quản lý dự án.
+- Task: P-07a (portfolio service + 2 file + API + Trung tâm báo cáo + nút trang + test) · P-07b (thêm tiến độ / tài liệu vào hồ sơ dự án PDF / Excel + test).
