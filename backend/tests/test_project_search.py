@@ -69,6 +69,8 @@ def test_upload_text_found_with_excerpt_and_accents(editor):
         d = _search(editor, q).json()["documents"]
         assert len(d) == 1 and d[0]["projectCode"] == code and d[0]["source"] == "upload"
         assert q in d[0]["excerpt"].lower() and "FOC1234X" in d[0]["excerpt"]
+        a, b = d[0]["mark"]
+        assert d[0]["excerpt"][a:b].lower() == q
     d = _search(editor, "bien ban").json()["documents"]
     assert len(d) == 1 and d[0]["excerpt"] == "Biên bản nghiệm thu hệ thống" and d[0]["categoryLabel"]
 
@@ -79,7 +81,8 @@ def test_project_matched_by_name_any_kind_and_validation(app_, editor):
     r = _search(editor, "vmware").json()
     assert [p["code"] for p in r["projects"]] == [it] and r["projects"][0]["kind"] == "it"
     assert [p["code"] for p in _search(editor, "tầng").json()["projects"]] == [reno]
-    assert _search(editor, "x").status_code == 422 and _search(editor, " a ").status_code == 422
+    assert _search(editor, "x").status_code == 422 and _search(editor, " a ").status_code == 422 and _search(editor, "a-").status_code == 422
+    assert [p["code"] for p in _search(editor, "nang cap").json()["projects"]] == [it]
     assert _login(app_, "viewer1").get(U + "/search", params={"q": "vmware"}).status_code == 200
     assert _login(app_, "nobody1").get(U + "/search", params={"q": "vmware"}).status_code == 403
 
@@ -142,6 +145,32 @@ def test_linked_bundle_item_found_only_when_trusted(editor):
 
 def test_excerpt_keeps_raw_text_and_ellipsis():
     text = "Phần mở đầu " * 20 + "Biên bản NGHIỆM thu" + " đuôi dài" * 30
-    e = rv.excerpt(text, norm_text("nghiem thu"))
+    r = rv.excerpt(text, norm_text("nghiem thu"))
+    e, (a, b) = r["excerpt"], r["mark"]
     assert "NGHIỆM thu" in e and e.startswith("…") and e.endswith("…") and len(e) <= 165
-    assert rv.excerpt("abc", "zzz") == ""
+    assert e[a:b] == "NGHIỆM thu"
+    assert rv.excerpt("abc", "zzz") == {"excerpt": "", "mark": None}
+
+
+def test_excerpt_nfd_text_ending_in_combining_mark():
+    r = rv.excerpt("Ban giao  nghiệm".replace("ệ", "e\u0323\u0302"), "nghiem")     # NFD: ends with combining marks
+    assert r["excerpt"].endswith("nghiệm".replace("ệ", "e\u0323\u0302")) and r["excerpt"][slice(*r["mark"])].startswith("ngh")
+
+
+def test_quotation_of_same_capex_it_vs_renovation(editor):
+    it = _project(editor)
+    reno = editor.post(U, json={"kind": "renovation", "name": "Cải tạo", "floor": "FL1", "year": 2026}).json()["code"]
+    db = SessionLocal()
+    cpx = CapexProject(code="CPX-2026-0009", fiscal_year=2026, name="C", created_by="t")
+    db.add(cpx)
+    db.flush()
+    db.query(RenovationProject).filter(RenovationProject.code.in_([it, reno])).update({"capex_project_id": cpx.id}, synchronize_session=False)
+    v = SpendVendor(name="NCC C", name_norm="ncc c")
+    db.add(v)
+    qr = QuoteRequest(code="BG-2026-0009", title="Gói", workstream="other", capex_project_id=cpx.id, created_by="t")
+    db.add(qr)
+    db.flush()
+    db.add(Quotation(request_id=qr.id, vendor_id=v.id, quote_no="BG-9", file_id=_text_file(db, "Báo giá firewall zz-capex-77").id, created_by="t"))
+    db.commit()
+    db.close()
+    assert [d["projectCode"] for d in _search(editor, "zz capex 77").json()["documents"]] == [it]

@@ -82,12 +82,9 @@ function rnRenderList() {
 }
 
 /* Search: debounce 300 ms, min 2 chars; a reply for an older query is dropped. */
-const rnFold = (s) => { let out = '', pos = []; for (let i = 0; i < s.length; i++) { const f = s[i].normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, ' '); if (!f) continue; if (f === ' ' && (out === '' || out.endsWith(' '))) continue; out += f; for (let k = 0; k < f.length; k++) pos.push(i); } return [out, pos]; };
-function rnMark(raw, q) {
-  const needle = rnFold(q)[0].trim(), [folded, pos] = rnFold(raw), at = needle ? folded.indexOf(needle) : -1;
-  if (at < 0) return esc(raw);
-  const a = pos[at], b = pos[at + needle.length - 1] + 1;
-  return `${esc(raw.slice(0, a))}<mark>${esc(raw.slice(a, b))}</mark>${esc(raw.slice(b))}`;
+function rnMark(d) {
+  const t = d.excerpt, [a, b] = d.mark || [0, 0];
+  return d.mark ? `${esc(t.slice(0, a))}<mark>${esc(t.slice(a, b))}</mark>${esc(t.slice(b))}` : esc(t);
 }
 function rnShowSearch() {
   const out = $('#rnSearchOut'), body = $('#rnListBody');
@@ -95,14 +92,15 @@ function rnShowSearch() {
   const on = rnState.q.length >= 2;
   body.hidden = on;
   if (!on || !rnState.found) { out.innerHTML = on ? uiNote('Đang tìm…') : ''; return; }
-  const { projects, documents } = rnState.found, q = rnState.q;
+  if (rnState.found.error) { out.innerHTML = uiError(rnState.found.error); return; }
+  const { projects, documents } = rnState.found;
   if (!projects.length && !documents.length) { out.innerHTML = uiEmpty('Không tìm thấy.'); return; }
   const prow = projects.map(p => `<tr data-rn-code="${esc(p.code)}" class="sp-row" tabindex="0"><td>${uiTag(RN_TYPE[p.kind] || p.kind)}</td>
     <td class="wrap"><b>${esc(p.code)}</b><span class="muted-sub">${p.kind === 'it' ? '' : esc(p.floor) + ' · '}${esc(p.name)}</span></td><td>${esc(p.year)}</td></tr>`).join('');
   const drow = documents.map(d => `<tr data-rn-code="${esc(d.projectCode)}" class="sp-row" tabindex="0">
     <td class="wrap"><b>${esc(d.projectCode)}</b><span class="muted-sub">${esc(d.projectName)}</span></td>
     <td class="wrap">${esc(d.title)}<span class="muted-sub">${esc(d.categoryLabel)}${d.bundleCode ? ' · ' + esc(d.bundleCode) : ''} · ${esc(d.fileName)}</span></td>
-    <td class="wrap">${rnMark(d.excerpt, q)}${d.truncated ? '<span class="muted-sub">Chỉ tìm trong phần đầu file.</span>' : ''}</td></tr>`).join('');
+    <td class="wrap">${rnMark(d)}${d.truncated ? '<span class="muted-sub">Chỉ tìm trong phần đầu file.</span>' : ''}</td></tr>`).join('');
   out.innerHTML = `${projects.length ? `<h3 class="panel-title panel-title-sm">Dự án</h3>${spTableOrEmpty('<tr><th>Loại</th><th>Dự án</th><th>Năm</th></tr>', prow, '')}` : ''}
     ${documents.length ? `<h3 class="panel-title panel-title-sm">Tài liệu</h3>${spTableOrEmpty('<tr><th>Dự án</th><th>Tài liệu</th><th>Đoạn trích</th></tr>', drow, '')}` : ''}`;
 }
@@ -116,9 +114,9 @@ function rnSearchInput(value) {
   rnState.timer = setTimeout(async () => {
     try {
       const r = await apiRequest('/spend/renovations/search?q=' + encodeURIComponent(sent));
-      if (rnState.q !== sent || rnState.current) return;
+      if (rnState.q !== sent) return;
       rnState.found = r;
-    } catch (err) { if (rnState.q !== sent) return; rnState.found = { projects: [], documents: [] }; }
+    } catch (err) { if (rnState.q !== sent) return; rnState.found = { error: err.message }; }
     rnShowSearch();
   }, 300);
 }

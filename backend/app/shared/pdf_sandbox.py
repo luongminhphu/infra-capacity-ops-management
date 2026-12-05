@@ -79,6 +79,8 @@ def extract_text(data: bytes, mime: str, timeout: float | None = None) -> dict:
 
 # ----------------------------------------------------------------- child side
 def _text_of(raw: bytes, mime: str) -> dict:
+    import io
+    import unicodedata
     parts, pages = [], None
     if mime == "application/pdf":
         import pypdfium2 as pdfium
@@ -91,15 +93,11 @@ def _text_of(raw: bytes, mime: str) -> dict:
             parts.append(pdf[i].get_textpage().get_text_range())
         truncated = pages > MAX_PAGES
     elif mime == _DOCX:
-        import io
-
         import docx
         d = docx.Document(io.BytesIO(raw))
         parts = [p.text for p in d.paragraphs] + [c.text for t in d.tables for r in t.rows for c in r.cells]
         truncated = False
     else:
-        import io
-
         from openpyxl import load_workbook
         wb = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
         sheets, rows, cols = XLSX_LIMITS
@@ -110,7 +108,7 @@ def _text_of(raw: bytes, mime: str) -> dict:
                     truncated = True
                     break
                 parts.append(" ".join(str(v) for v in row if v is not None))
-    text = "\n".join(parts)
+    text = unicodedata.normalize("NFC", "\n".join(parts)).replace("\x00", "")      # PostgreSQL text rejects NUL
     return {"text": text[:MAX_TEXT_CHARS], "pages": pages, "truncated": truncated or len(text) > MAX_TEXT_CHARS}
 
 

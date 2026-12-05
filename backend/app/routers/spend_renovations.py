@@ -361,7 +361,7 @@ def list_projects(kind: Optional[str] = None, user: User = Depends(require_spend
 def search_projects(q: str = "", user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     """Projects by code / name and documents of projects whose extracted text contains q (declared before `/renovations/{code}`)."""
     q = q.strip()
-    if not 2 <= len(q) <= 80:
+    if not (2 <= len(rv.norm_text(q)) and len(q) <= 80):
         _invalid("Từ khoá tìm kiếm từ 2 đến 80 ký tự.")
     return rv.search(db, q)
 

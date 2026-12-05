@@ -6,6 +6,7 @@ from typing import Any, Dict, Optional
 
 from sqlalchemy import exists
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm.exc import ObjectDeletedError
 from sqlalchemy.orm import Session
 
 from ..shared import pdf_sandbox
@@ -13,7 +14,7 @@ from ..shared.blobstore import BlobCorrupt, BlobError, BlobNotFound
 from ..shared.pdf_sandbox import PdfSandboxError
 from ..shared.text import norm_text
 from . import files
-from .models import FILE_MIMES, SpendFile, SpendFileText
+from .models import SpendFile, SpendFileText
 
 logger = logging.getLogger("vco.spend.filetext")
 BATCH = 20
@@ -22,8 +23,6 @@ BUDGET_SECONDS = 90          # one poll round never waits on more than this (a h
 
 def extract(data: bytes, mime: str) -> Dict[str, Any]:
     """{status, text, pages, error}; never raises."""
-    if mime not in FILE_MIMES:
-        return {"status": "skipped", "text": None, "pages": None, "error": None}
     try:
         out = pdf_sandbox.extract_text(data, mime)
     except PdfSandboxError as exc:
@@ -39,32 +38,34 @@ def tick(db: Optional[Session] = None) -> Optional[Dict[str, int]]:
         from ..database import SessionLocal
         with SessionLocal() as own:
             return tick(own)
-    ids = [i for (i,) in db.query(SpendFile.id).filter(SpendFile.purged_at.is_(None), ~exists().where(SpendFileText.file_id == SpendFile.id))
-           .order_by(SpendFile.id.desc()).limit(BATCH)]
-    if not ids:
+    rows = (db.query(SpendFile).filter(SpendFile.purged_at.is_(None), ~exists().where(SpendFileText.file_id == SpendFile.id))
+            .order_by(SpendFile.id.desc()).limit(BATCH).all())
+    if not rows:
         return None
     done = failed = 0
     started = time.monotonic()
-    for file_id in ids:
+    for f in rows:
         if time.monotonic() - started > BUDGET_SECONDS:
             break
-        f = db.get(SpendFile, file_id)
-        if f is None or f.purged_at is not None:          # deleted / purged meanwhile
+        try:                                                # commits expire the rows: this reloads, and a deleted file raises
+            file_id, purged = f.id, f.purged_at is not None
+        except ObjectDeletedError:
+            continue
+        if purged:                                          # purged meanwhile
             continue
         try:
             res = extract(files.read_bytes(f), f.mime)
-        except BlobError as exc:
-            if not isinstance(exc, (BlobNotFound, BlobCorrupt)):   # store unreachable: retry next round
-                logger.warning("file store unreachable, text extraction stops for this round")
-                break
+        except (BlobNotFound, BlobCorrupt):
             res = _error("Không đọc được file trong kho.")
+        except BlobError:                                   # store unreachable: retry next round
+            logger.warning("file store unreachable, text extraction stops for this round")
+            break
         except Exception:  # noqa: BLE001 — one bad file must not block the older ones behind it
             logger.exception("text extraction failed for file %s", file_id)
             res = _error("Không đọc được nội dung file.")
-        text = res["text"].replace("\x00", "") if res["text"] else None      # PostgreSQL text rejects NUL
+        text = res["text"]
         db.add(SpendFileText(file_id=file_id, status=res["status"], text=text, text_norm=norm_text(text) if text else None,
-                             pages=res["pages"], truncated=res.get("truncated", False), error=res["error"],
-                             extracted_at=dt.datetime.utcnow()))
+                             pages=res["pages"], truncated=res["truncated"], error=res["error"], extracted_at=dt.datetime.utcnow()))
         try:
             db.commit()
         except IntegrityError:      # another pod got there first
@@ -76,4 +77,4 @@ def tick(db: Optional[Session] = None) -> Optional[Dict[str, int]]:
 
 
 def _error(msg: str) -> Dict[str, Any]:
-    return {"status": "error", "text": None, "pages": None, "error": msg}
+    return {"status": "error", "text": None, "pages": None, "truncated": False, "error": msg}

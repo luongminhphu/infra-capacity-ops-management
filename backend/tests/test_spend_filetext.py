@@ -45,11 +45,10 @@ def test_extract_each_format():
     assert r["status"] == "ok" and "ABC 1500" in r["text"]
 
 
-def test_extract_empty_garbage_and_unknown():
+def test_extract_empty_and_garbage():
     assert filetext.extract(HTML(string="<div></div>").write_pdf(), PDF)["status"] == "empty"
     assert filetext.extract(b"not a pdf at all", PDF)["status"] == "error"
     assert filetext.extract(b"not a zip", DOCX)["status"] == "error"
-    assert filetext.extract(b"x", "text/plain")["status"] == "skipped"
 
 
 def _file(db, i, data, mime=PDF, **kw):

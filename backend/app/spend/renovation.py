@@ -98,33 +98,47 @@ def doc_categories(db: Session, p: Any, docs: set) -> set:
 _EXCERPT = 160
 
 
-def excerpt(text: str, needle: str) -> str:
-    """≤ 160 raw characters around the first accent / case-insensitive match of `needle` (already `norm_text`), whitespace collapsed.
-    `norm_text` does not keep length, so the text is folded character by character (with offsets), in blocks, stopping at the first match."""
+def excerpt(text: str, needle: str) -> Dict[str, Any]:
+    """{"excerpt", "mark": [a, b] | None}: ≤ 160 raw characters around the first accent / case-insensitive match of `needle` (already `norm_text`),
+    whitespace collapsed, `mark` = offsets of the match inside the returned string (after the "…" prefix). `norm_text` does not keep length, so
+    the text is folded character by character (with offsets), in blocks, stopping at the first match."""
     out: List[str] = []
     pos: List[int] = []
+    folds: Dict[str, str] = {}
     at = -1
     for n, ch in enumerate(text):
         if unicodedata.category(ch) == "Mn":
             continue
-        f = norm_text(ch)
+        f = folds[ch] if ch in folds else folds.setdefault(ch, norm_text(ch))
         if f:
             out.append(f)
             pos.extend([n] * len(f))
         elif out and out[-1] != " ":
             out.append(" ")
             pos.append(n)
-        if (n + 1) % 8192 == 0 or n + 1 == len(text):
+        if (n + 1) % 8192 == 0:
             at = "".join(out).find(needle)
             if at >= 0:
                 break
     if at < 0:
-        return ""
+        at = "".join(out).find(needle)       # the tail (also when the last character is a combining mark)
+    if at < 0:
+        return {"excerpt": "", "mark": None}
     start, end = pos[at], pos[at + len(needle) - 1] + 1
     pad = max(0, (_EXCERPT - (end - start)) // 2)
     a, b = max(0, start - pad), min(len(text), end + pad)
-    body = re.sub(r"\s+", " ", text[a:b]).strip()
-    return ("…" if a > 0 else "") + body + ("…" if b < len(text) else "")
+    squash = lambda t: re.sub(r"\s+", " ", t)
+    before, marked, after = squash(text[a:start]).lstrip(), squash(text[start:end]), squash(text[end:b]).rstrip()
+    lead = "…" if a > 0 else ""
+    m0 = len(lead) + len(before)
+    return {"excerpt": lead + before + marked + after + ("…" if b < len(text) else ""), "mark": [m0, m0 + len(marked)]}
+
+
+_HIT_KEYS = ("projectCode", "projectName", "fileId", "fileName", "uploadedAt", "truncated")
+
+
+def _hit(row: Sequence[Any], category: str, title: Optional[str], source: str, bundle: Optional[str] = None) -> Dict[str, Any]:
+    return {**dict(zip(_HIT_KEYS, row)), "category": category, "title": title, "source": source, "bundleCode": bundle}
 
 
 def search(db: Session, q: str, limit: int = 30) -> Dict[str, Any]:
@@ -134,38 +148,36 @@ def search(db: Session, q: str, limit: int = 30) -> Dict[str, Any]:
     needle = norm_text(q)
     if not needle:
         return {"projects": [], "documents": []}
-    low = like_pattern(q.strip().lower())
-    ps = (db.query(RenovationProject).filter(or_(*(func.lower(c).like(low, escape="\\") for c in
-                                                   (RenovationProject.code, RenovationProject.name, RenovationProject.floor))))
-          .order_by(RenovationProject.year.desc(), RenovationProject.code).limit(20).all())
-    pat = like_pattern(needle)
     P = RenovationProject
+    ps = [p for p in db.query(P).order_by(P.year.desc(), P.code) if any(needle in norm_text(v) for v in (p.code, p.name, p.floor) if v)][:20]
+    pat = like_pattern(needle)
     base = lambda qry: (qry.join(SpendFile, SpendFile.id == SpendFileText.file_id).filter(
         SpendFileText.status == "ok", SpendFileText.text_norm.like(pat, escape="\\"), SpendFile.purged_at.is_(None)))
-    cols = (P.code, P.name, SpendFile.id, SpendFile.original_name, SpendFile.uploaded_at, SpendFileText.text, SpendFileText.truncated)
-    hits: List[Tuple[Any, ...]] = []        # (project code, name, file id, file name, uploaded_at, text, truncated, category, title, source, bundle)
+    cols = (P.code, P.name, SpendFile.id, SpendFile.original_name, SpendFile.uploaded_at, SpendFileText.truncated)
+    hits: List[Dict[str, Any]] = []
     for r in (base(db.query(DocItem, *cols).join(P, P.id == DocItem.project_id).join(SpendFileText, SpendFileText.file_id == DocItem.file_id))
               .order_by(SpendFile.uploaded_at.desc()).limit(limit)):
-        hits.append((*r[1:], r[0].category, r[0].title, "upload", None))
+        hits.append(_hit(r[1:], r[0].category, r[0].title, "upload"))
     tb = (_trusted_bundle_items(db, DocLink.project_id.isnot(None), *cols).join(P, P.id == DocLink.project_id)
           .join(SpendFileText, SpendFileText.file_id == DocItem.file_id))
     for r in base(tb).order_by(SpendFile.uploaded_at.desc()).limit(limit):
-        hits.append((*r[2:], r[0].category, r[0].title, "bundle", r[1]))
+        hits.append(_hit(r[2:], r[0].category, r[0].title, "bundle", r[1]))
     capex = or_(QuoteRequest.renovation_project_id == P.id, (P.kind == "it") & P.capex_project_id.isnot(None) & (QuoteRequest.capex_project_id == P.capex_project_id))
     for r in (base(db.query(Quotation, *cols).join(QuoteRequest, QuoteRequest.id == Quotation.request_id).join(P, capex)
                    .join(SpendFileText, SpendFileText.file_id == Quotation.file_id)).order_by(SpendFile.uploaded_at.desc()).limit(limit)):
-        hits.append((*r[1:], "quotation", r[0].quote_no, "quotation", None))
-    hits.sort(key=lambda h: (h[4], h[2]), reverse=True)
+        hits.append(_hit(r[1:], "quotation", r[0].quote_no, "quotation"))
+    hits.sort(key=lambda h: (h["uploadedAt"], h["fileId"]), reverse=True)
     docs, seen = [], set()
-    for code, name, fid, fname, _up, text, trunc, cat, title, source, bundle in hits:
-        if (code, fid) in seen:
-            continue
-        seen.add((code, fid))
-        docs.append({"projectCode": code, "projectName": name, "category": cat, "categoryLabel": CATEGORIES.get(cat, cat), "title": title or fname,
-                     "fileName": fname, "source": source, "bundleCode": bundle, "excerpt": excerpt(text or "", needle), "truncated": bool(trunc)})
-        if len(docs) >= limit:
-            break
-    return {"projects": [{"code": p.code, "name": p.name, "kind": p.kind, "year": p.year, "floor": p.floor} for p in ps], "documents": docs}
+    for h in hits:
+        if (h["projectCode"], h["fileId"]) not in seen:
+            seen.add((h["projectCode"], h["fileId"]))
+            docs.append(h)
+    docs = docs[:limit]
+    texts = dict(db.query(SpendFileText.file_id, SpendFileText.text).filter(SpendFileText.file_id.in_({h["fileId"] for h in docs}))) if docs else {}
+    out = [{"projectCode": h["projectCode"], "projectName": h["projectName"], "category": h["category"], "categoryLabel": CATEGORIES.get(h["category"], h["category"]),
+            "title": h["title"] or h["fileName"], "fileName": h["fileName"], "source": h["source"], "bundleCode": h["bundleCode"],
+            **excerpt(texts.get(h["fileId"]) or "", needle), "truncated": bool(h["truncated"])} for h in docs]
+    return {"projects": [{"code": p.code, "name": p.name, "kind": p.kind, "year": p.year, "floor": p.floor} for p in ps], "documents": out}
 
 
 def _doc_out(i: DocItem, f: Optional[SpendFile], bundle: Optional[str], labels: Dict[str, str]) -> Dict[str, Any]:

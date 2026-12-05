@@ -230,7 +230,7 @@ class SpendFile(Base):
 class SpendFileText(Base):
     """Text extracted once from a SpendFile (PDF text layer / docx / xlsx) by `spend/filetext.py`."""
     __tablename__ = "spend_file_text"
-    __table_args__ = (CheckConstraint(_in("status", ("ok", "empty", "error", "skipped")), name="ck_spend_file_text_status"),)
+    __table_args__ = (CheckConstraint(_in("status", ("ok", "empty", "error")), name="ck_spend_file_text_status"),)
 
     file_id = Column(Integer, ForeignKey("spend_files.id", ondelete="CASCADE"), primary_key=True)
     status = Column(String(8), nullable=False)
