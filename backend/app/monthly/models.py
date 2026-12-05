@@ -32,7 +32,7 @@ class MonthlyReportRun(Base):
 
     id = Column(Integer, primary_key=True)
     month = Column(String(7), nullable=False)                     # YYYY-MM covered by the report
-    pdf = Column(LargeBinary, nullable=False)                     # always written in full (dual write) while old pods may still read it
+    pdf = Column(LargeBinary)                                     # written in full (dual write); NULL once blob_jobs released it (BLOB_DB_RELEASE)
     storage_key = Column(String(80))                              # object in the reports bucket; NULL = only `pdf`
     blob_backend = Column(String(8))
     sha256 = Column(String(64))

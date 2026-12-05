@@ -10,6 +10,7 @@ from ..database import get_db
 from ..features import get_features
 from ..models import ReportArchive, User
 from ..security import get_current_user, is_admin
+from ..shared.blobstore import BlobError, safe_error
 
 router = APIRouter(prefix="/api/report-archive", tags=["report-archive"])
 
@@ -39,7 +40,11 @@ def download(archive_id: int, user: User = Depends(get_current_user), db: Sessio
     from urllib.parse import quote
     r = _row(db, user, archive_id)
     ascii_name = "".join(ch if ch.isascii() and (ch.isalnum() or ch in "._-") else "_" for ch in r.filename)
-    return Response(ra.content_of(r), media_type="application/pdf", headers={
+    try:
+        data = ra.content_of(r)
+    except BlobError as exc:
+        raise HTTPException(503, safe_error(exc)) from None
+    return Response(data, media_type="application/pdf", headers={
         "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(r.filename)}",
         "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
 

@@ -515,19 +515,24 @@ def credential_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
 def blob_items(db: Session) -> List[Dict[str, Any]]:
     """Result of the last daily object-store check (blob_jobs.check): missing objects, store errors, orphans (reported only)."""
     from . import blob_jobs
+    from .config import get_settings
     res = blob_jobs.last_check(db)
     if not res:
         return []
+    release = get_settings().blob_db_release
     out = []
     kw = dict(role="admin")
     if res.get("error"):
         out.append(item("storage_blob", "bad", "blob|error", "Không kiểm tra được kho file", str(res["error"]), **kw))
     if res.get("missing"):
-        out.append(item("storage_blob", "bad", "blob|missing", f"{res['missing']} file có dòng trong database nhưng thiếu trong kho",
+        out.append(item("storage_blob", "crit" if release else "bad", "blob|missing", f"{res['missing']} file có dòng trong database nhưng thiếu trong kho",
                         "Khôi phục object từ bản sao lưu kho, hoặc tải lại file từ báo cáo / chứng từ gốc.", **kw))
     if res.get("orphans"):
         out.append(item("storage_blob", "warn", "blob|orphans", f"{res['orphans']} object trong kho không có dòng database",
                         "Chỉ báo cáo, chưa xoá. Object ghi dở của lượt tải lên đang chạy cũng được đếm ở đây.", **kw))
+    if res.get("toCopy") or (release and res.get("inDb")):
+        out.append(item("storage_blob", "info", "blob|pending", f"Kho file: {res.get('toCopy', 0)} dòng chưa chép, {res.get('inDb', 0)} dòng còn byte trong database",
+                        "Gỡ volume hoặc xoá cột chỉ khi cả hai số về 0.", **kw))
     return out
 
 

@@ -127,3 +127,39 @@ def test_fs_backend_keeps_only_the_column(arch, mem, monkeypatch):
     monkeypatch.setattr(blobstore, "configured_backend", lambda: "fs")
     row = arch.get(ReportArchive, _save(arch))
     assert row.storage_key is None and row.blob_backend is None and row.content == PDF and not mem.objects
+
+
+def test_download_released_row_missing_object_is_503(arch, mem, app_):
+    from fastapi.testclient import TestClient
+    rid = _save(arch)
+    row = arch.get(ReportArchive, rid)
+    row.content = None
+    arch.commit()
+    mem.delete(get_settings().s3_bucket_reports, row.storage_key)
+    with pytest.raises(BlobError):
+        ra.content_of(row)
+    from app.routers import report_archive as router
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as e:
+        router.download(rid, user=type("U", (), {"username": "u1", "role": "admin"})(), db=arch)
+    assert e.value.status_code in (404, 503)
+
+
+def test_monthly_released_missing_object_sends_nothing(db, mem, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("app.report_archive.save", lambda *a, **k: None)
+    monkeypatch.setattr("app.report_monthly.build_pdf", lambda *a, **k: PDF)
+    monkeypatch.setattr(service, "build", lambda *a, **k: {"headline": "h"})
+    monkeypatch.setattr("app.spend.notify.smtp_settings", lambda *a, **k: object())
+    run = service._ensure_run(db, "2026-08")
+    run.pdf = None
+    db.commit()
+    mem.delete(get_settings().s3_bucket_reports, run.storage_key)
+    with pytest.raises(BlobError):
+        service.pdf_of(run)
+    from app.monthly.models import MonthlyReportNotice
+    db.add(MonthlyReportNotice(month="2026-08", recipient="a@example.com", status="pending"))
+    db.commit()
+    sent = []
+    res = service._deliver(db, run, ["a@example.com"], lambda *a: sent.append(a), dt.datetime.utcnow())
+    n = db.query(MonthlyReportNotice).one()
+    assert res == {"sent": 0, "failed": 1} and not sent and n.status == "failed" and n.attempts == 1 and n.error

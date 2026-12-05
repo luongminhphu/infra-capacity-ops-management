@@ -32,3 +32,6 @@ Xoá cột vật lý (bản sau); xoá file trên PVC bằng code; lưu bất bi
 |----|-------|--------|------------|
 | BS4-1 | D1 + D2 + D3 + D6 backend + test | Cao (schema, xoá dữ liệu DB) | todo |
 | BS4-2 | D5 k8s overlay + D7 docs | TB | todo |
+
+# Sau Gate 1 (xem CHALLENGES-blobstore-p4.md)
+- D1 bỏ: luôn ghi kép. D3 sau cờ `BLOB_DB_RELEASE` (tắt mặc định). D6 = đếm theo yêu cầu trong `blob.check` / Inbox, không trang mới. `read_or` không trả rỗng. Overlay `k8s/overlays/s3-only` dùng `$patch: delete`.

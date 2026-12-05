@@ -253,6 +253,9 @@ class Settings(BaseSettings):
     s3_verify: bool = Field(default=True)
     s3_bucket_files: str = Field(default="ico-files")
     s3_bucket_reports: str = Field(default="ico-reports")
+    # Set true only once every pod runs the release that reads objects first and `blob.check` shows nothing left to copy:
+    # blob_jobs then empties report_archive.content / monthly_report_run.pdf of rows whose object was read back with a matching sha256.
+    blob_db_release: bool = Field(default=False)
 
     @model_validator(mode="after")
     def _s3_needs_credentials(self):

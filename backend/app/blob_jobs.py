@@ -5,9 +5,9 @@ import hashlib
 import json
 import logging
 import time
-from typing import Any, Dict, Optional, Set
+from typing import Any, Dict, Optional, Set, Tuple
 
-from sqlalchemy import func
+from sqlalchemy import func, inspect
 from sqlalchemy.orm import Session
 
 from .config import get_settings
@@ -148,6 +148,50 @@ def migrate(db: Session, max_rows: int = 200, max_bytes: int = 200 * 1024 * 1024
     return {"copied": copied, "failed": failed, "remaining": remaining}
 
 
+def _released() -> list:
+    """(model, byte column) pairs whose DB bytes can be released: report tables beside a non-fs store."""
+    return [(ReportArchive, ReportArchive.content), (MonthlyReportRun, MonthlyReportRun.pdf)] if blobstore.configured_backend() != "fs" else []
+
+
+def release(db: Session, max_rows: int = 200, max_bytes: int = 200 * 1024 * 1024) -> Tuple[int, int]:
+    """With BLOB_DB_RELEASE on: set the byte column of a row to NULL once its object, read back, matches the sha256 kept in the DB.
+    Anything that fails or differs keeps its bytes (counted by the caller as failed). Returns (released, failed)."""
+    released = failed = used = 0
+    if not get_settings().blob_db_release:
+        return 0, 0
+    backend, bucket = blobstore.configured_backend(), get_settings().s3_bucket_reports
+    insp = inspect(db.get_bind())
+    for model, col in _released():
+        if next((c for c in insp.get_columns(model.__tablename__) if c["name"] == col.key), {}).get("nullable") is False:
+            continue                                 # an old SQLite table keeps NOT NULL: only ever used with fs
+        bad = _BAD.setdefault("release:" + model.__tablename__, set())
+        q = db.query(model.id, model.storage_key, model.sha256).filter(
+            model.storage_key.isnot(None), model.sha256.isnot(None), model.blob_backend == backend, col.isnot(None))
+        if bad:
+            q = q.filter(model.id.notin_(bad))
+        for row in q.order_by(model.id).limit(max(0, max_rows - released - failed)).all():
+            if used >= max_bytes:
+                break
+            try:
+                data = blobstore.read_verified(backend, bucket, row.storage_key, row.sha256)
+                released += db.query(model).filter(model.id == row.id, model.storage_key == row.storage_key) \
+                    .update({col.key: None}, synchronize_session=False)
+                db.commit()
+                used += len(data)
+            except Exception as exc:  # noqa: BLE001 — one bad row keeps its bytes and must not stop the pass
+                db.rollback()
+                failed += 1
+                bad.add(row.id)
+                logger.warning("blob release row kept: %s", safe_error(exc))
+    return released, failed
+
+
+def pending(db: Session) -> Dict[str, int]:
+    """toCopy = rows not yet in the store (as migrate counts them); inDb = report rows still holding bytes beside a non-fs store."""
+    return {"toCopy": sum(db.query(func.count(m.id)).filter(_todo(m)).scalar() or 0 for m in _models()),
+            "inDb": sum(db.query(func.count(m.id)).filter(c.isnot(None)).scalar() or 0 for m, c in _released())}
+
+
 def _db_keys(db: Session, model, *extra):
     q = db.query(model.id, model.storage_key, model.blob_backend, *extra).filter(model.storage_key.isnot(None))
     last = 0
@@ -216,12 +260,14 @@ def tick() -> Optional[Dict[str, Any]]:
     from .database import SessionLocal
     with SessionLocal() as db:
         out: Dict[str, Any] = dict(migrate(db))
+        out["released"], rel_failed = release(db)
+        out["failed"] += rel_failed
         last = last_check(db)
         if last:
             wait = RETRY_EVERY if "error" in last else CHECK_EVERY
             if dt.datetime.utcnow() - dt.datetime.fromisoformat(last["at"]) < wait:
-                return out if out["copied"] or out["failed"] else None
-        res = check(db)
+                return out if out["copied"] or out["failed"] or out["released"] else None
+        res = {**check(db), **pending(db)}
         db.rollback()
         if "error" in res and last:                      # keep the numbers of the last good run beside the error
             res = {**{k: v for k, v in last.items() if k in ("missing", "orphans")}, **res}
