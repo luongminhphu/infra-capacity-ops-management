@@ -7,7 +7,7 @@ import logging
 import time
 from typing import Any, Dict, Optional, Set, Tuple
 
-from sqlalchemy import func, inspect
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .config import get_settings
@@ -50,6 +50,9 @@ _next_scan: Dict[str, float] = {}
 RESCAN_EVERY = 3600
 
 
+_BYTES = {ReportArchive: ReportArchive.content, MonthlyReportRun: MonthlyReportRun.pdf}   # report tables: their byte column
+
+
 def _models() -> list:
     # report objects exist only beside a non-fs store (fs: the DB column is the one copy); Chi phí files only for s3
     backend = blobstore.configured_backend()
@@ -59,7 +62,7 @@ def _models() -> list:
 def _copy_report_row(db: Session, model, row_id: int) -> int:
     """Copy one row's bytes to the reports bucket; the size copied (0 = row gone / already done)."""
     archive = model is ReportArchive
-    row = db.query(model.content if archive else model.pdf, model.sha256, *(() if archive else (model.month,))) \
+    row = db.query(_BYTES[model], model.sha256, *(() if archive else (model.month,))) \
         .filter(model.id == row_id, _todo(model)).first()
     if row is None:
         return 0
@@ -150,20 +153,17 @@ def migrate(db: Session, max_rows: int = 200, max_bytes: int = 200 * 1024 * 1024
 
 def _released() -> list:
     """(model, byte column) pairs whose DB bytes can be released: report tables beside a non-fs store."""
-    return [(ReportArchive, ReportArchive.content), (MonthlyReportRun, MonthlyReportRun.pdf)] if blobstore.configured_backend() != "fs" else []
+    return [(m, _BYTES[m]) for m in _models() if m in _BYTES]
 
 
 def release(db: Session, max_rows: int = 200, max_bytes: int = 200 * 1024 * 1024) -> Tuple[int, int]:
     """With BLOB_DB_RELEASE on: set the byte column of a row to NULL once its object, read back, matches the sha256 kept in the DB.
     Anything that fails or differs keeps its bytes (counted by the caller as failed). Returns (released, failed)."""
-    released = failed = used = 0
     if not get_settings().blob_db_release:
         return 0, 0
+    released = failed = used = 0
     backend, bucket = blobstore.configured_backend(), get_settings().s3_bucket_reports
-    insp = inspect(db.get_bind())
     for model, col in _released():
-        if next((c for c in insp.get_columns(model.__tablename__) if c["name"] == col.key), {}).get("nullable") is False:
-            continue                                 # an old SQLite table keeps NOT NULL: only ever used with fs
         bad = _BAD.setdefault("release:" + model.__tablename__, set())
         q = db.query(model.id, model.storage_key, model.sha256).filter(
             model.storage_key.isnot(None), model.sha256.isnot(None), model.blob_backend == backend, col.isnot(None))
@@ -178,17 +178,11 @@ def release(db: Session, max_rows: int = 200, max_bytes: int = 200 * 1024 * 1024
                     .update({col.key: None}, synchronize_session=False)
                 db.commit()
                 used += len(data)
-            except (blobstore.BlobNotFound, blobstore.BlobCorrupt) as exc:
-                db.rollback()
-                failed += 1
-                bad.add(row.id)
-                logger.warning("blob release row kept: %s", safe_error(exc))
-            except blobstore.BlobError as exc:       # store outage: stop the pass, retry every row next round
-                db.rollback()
-                logger.warning("blob release stopped, store unreachable: %s", safe_error(exc))
-                return released, failed + 1
             except Exception as exc:  # noqa: BLE001 — one bad row keeps its bytes and must not stop the pass
                 db.rollback()
+                if isinstance(exc, blobstore.BlobError) and not isinstance(exc, (blobstore.BlobNotFound, blobstore.BlobCorrupt)):
+                    logger.warning("blob release stopped, store unreachable: %s", safe_error(exc))
+                    return released, failed + 1        # store outage: retry every row next round
                 failed += 1
                 bad.add(row.id)
                 logger.warning("blob release row kept: %s", safe_error(exc))
@@ -233,7 +227,7 @@ def check(db: Session) -> Dict[str, Any]:
 
         missing = 0
         known: Set[str] = set()
-        for model in (ReportArchive, MonthlyReportRun):
+        for model in _BYTES:
             for r in _db_keys(db, model):
                 known.add(r.storage_key)
                 backend = r.blob_backend or "fs"
@@ -263,6 +257,11 @@ def last_check(db: Session) -> Optional[Dict[str, Any]]:
         return None
 
 
+def _save_check(db: Session, res: Dict[str, Any]) -> None:
+    db.merge(AppSetting(key=CHECK_KEY, value=json.dumps(res, ensure_ascii=False)[:255]))
+    db.commit()
+
+
 def tick() -> Optional[Dict[str, Any]]:
     """One round step at the leader: migrate, and run the check when the last one is due (a day; an hour after a store error).
     None (job skipped) when nothing was copied and no check ran."""
@@ -276,15 +275,12 @@ def tick() -> Optional[Dict[str, Any]]:
             wait = RETRY_EVERY if "error" in last else CHECK_EVERY
             if dt.datetime.utcnow() - dt.datetime.fromisoformat(last["at"]) < wait:
                 if out["copied"] or out["released"]:     # keep toCopy / inDb current between daily checks
-                    db.merge(AppSetting(key=CHECK_KEY, value=json.dumps({**last, **pending(db)}, ensure_ascii=False)[:255]))
-                    db.commit()
+                    _save_check(db, {**last, **pending(db)})
                 return out if out["copied"] or out["failed"] or out["released"] else None
         res = {**check(db), **pending(db)}
         db.rollback()
         if "error" in res and last:                      # keep the numbers of the last good run beside the error
             res = {**{k: v for k, v in last.items() if k in ("missing", "orphans")}, **res}
-        value = json.dumps({"at": dt.datetime.utcnow().isoformat(), **res}, ensure_ascii=False)[:255]
-        db.merge(AppSetting(key=CHECK_KEY, value=value))
-        db.commit()
+        _save_check(db, {"at": dt.datetime.utcnow().isoformat(), **res})
         out.update(res)
         return out

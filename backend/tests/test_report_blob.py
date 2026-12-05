@@ -129,7 +129,7 @@ def test_fs_backend_keeps_only_the_column(arch, mem, monkeypatch):
     assert row.storage_key is None and row.blob_backend is None and row.content == PDF and not mem.objects
 
 
-def test_download_released_row_missing_object_is_503(arch, mem, app_):
+def test_download_released_row_missing_object_is_an_error(arch, mem, app_):
     rid = _save(arch)
     row = arch.get(ReportArchive, rid)
     row.content = None
@@ -137,11 +137,11 @@ def test_download_released_row_missing_object_is_503(arch, mem, app_):
     mem.delete(get_settings().s3_bucket_reports, row.storage_key)
     with pytest.raises(BlobError):
         ra.content_of(row)
-    from app.routers import report_archive as router
-    from fastapi import HTTPException
-    with pytest.raises(HTTPException) as e:
-        router.download(rid, user=type("U", (), {"username": "u1", "role": "admin"})(), db=arch)
-    assert e.value.status_code == 503
+    from app.main import _blob_error
+    from app.shared.blobstore import BlobNotFound
+    import asyncio
+    assert asyncio.run(_blob_error(None, BlobNotFound())).status_code == 404     # app-wide handler: gone → 404, store down → 503
+    assert asyncio.run(_blob_error(None, BlobError("x"))).status_code == 503
 
 
 def test_monthly_released_missing_object_sends_nothing(db, mem, monkeypatch):  # noqa: F811
