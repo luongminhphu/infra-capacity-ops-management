@@ -6,3 +6,11 @@
 - F7 Minor `?ci=` → Accepted (gửi BL-3): AND với phạm vi owner, tắt snapshot, int.
 - F8 Minor serial bundle → Accepted: khử trùng theo khoá `norm_serial(x) or x`, giữ chữ hiển thị, trước kiểm `max_serials`; gộp `_serial_list` nếu gọn; dữ liệu cũ không chuẩn hoá lại.
 - F9 Minor → Accepted: grep test / frontend chuỗi cũ.
+
+## Gate 2 backlog (05/12/2026) — PASS WITH CONCERNS
+- F1 Major `?q=` đè ô tìm mỗi lần render → Accepted: nhận một lần mỗi hash (mẫu `infra.js::infraTakeQuery`).
+- F2 Major Xu hướng chưa đọc `?q=` → Rejected: trang Xu hướng không có ô tìm; ghi PR.
+- F3 Minor `_SEEDED` theo URL → Accepted: `WeakSet` theo engine (`db.get_bind()`); bỏ câu "seed bị xoá quay lại khi restart" (Q1).
+- F4 Minor UPDATE retry → Accepted: WHERE status = error, đếm theo rowcount.
+- F5 Minor serial không phải chuỗi → Accepted: bỏ None, 400 cho phần tử không phải str / int.
+- F6 Minor `?ci=` → Accepted phần: chỉ nhận chữ số; link từ thẻ đối tượng → Deferred (ghi PR).
