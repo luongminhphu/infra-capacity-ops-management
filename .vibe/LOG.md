@@ -49,3 +49,8 @@
 - Mức datastore chưa lưu sẵn trên `DatastoreState` lúc đồng bộ (thẻ vẫn tính dự báo cho một datastore).
 - Kết luận Điều hành đọc `sourceStatusCache` toàn cục qua `typeof`; chưa đổi sang sự kiện `sources:updated` hay đưa nguồn vào `/health-score`.
 - entity.js còn nhiều lớp chặn thẻ cũ (`hash0`, `enCi`, `mount.enD`); chưa gộp thành một token mỗi lần render. Backend chưa trả sẵn các phần kết luận của thẻ.
+
+## 2026-12-06 PR-C2 /simplify — điểm chưa sửa (đưa vào mô tả PR)
+- Hồ sơ chứng từ có guard "chưa lưu" riêng; chưa gộp với `solTrackDirty` / `solMayLeave` (beforeunload) của trang Giải pháp.
+- Menu "Khác" chưa chuyển sang `popover` gốc.
+- `renderSubNav` / `markNav` còn nhánh riêng cho trang có `PAGE_TAB_GROUPS` (chỉ Cài đặt); chưa tổng quát hoá cho mọi mục nhiều tab.

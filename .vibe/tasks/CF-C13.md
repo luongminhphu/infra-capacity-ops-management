@@ -1,0 +1,11 @@
+# CF-C13: /simplify PR-C2 (giữ nguyên hành vi)
+## Phạm vi: frontend/js/ui.js, frontend/js/app.js, frontend/index.html, frontend/css/modules.css, frontend/js/views/{spend_plan,spend_capex,spend_contract,spend_docs,backup_restore,sizing_result,sizing,sources}.js
+## Việc
+1. Menu "Khác" của Kế hoạch: dùng cơ chế đóng sẵn có của ui.js cho `details.ms[open]` (ui.js ~1193-1203: click ngoài + Escape + stopPropagation) bằng cách mở rộng selector cho `details.bp-menu`; xoá handler Escape / click ngoài riêng trong spend_plan.js (giữ: bấm một mục thì đóng + focus về summary nếu ui.js chưa làm). CSS `.bp-menu>summary` dùng lại kiểu `details.sp-more>summary` nếu khớp (gộp selector, không đổi giao diện).
+2. Capex: dùng helper điểm gãy sẵn có (spend.js `spDetailPane()` hoặc helper ui.js ~29) thay 3 lần `matchMedia('(min-width: 1024px)')`. `cpxRefresh` gọi `cpxShow`; xoá dùng `cpxRefresh`. `cpxShow` không mở lại chi tiết khi dự án đang chọn vẫn trong danh sách và khung đã có nội dung của đúng dự án đó.
+3. Thêm `uiShowFirst(listSel/items, selected, open)` (hoặc tên tương đương) vào ui.js cho mẫu "mở dự án đang chọn, không có thì mục đầu"; dùng ở spend_capex `cpxShow`, spend_contract `ctShow`, spend_docs (mẫu tương tự ~dòng 29). Chỉ làm nếu ba chỗ thật sự cùng mẫu; không thì ghi lại.
+4. app.js: bỏ `renderVcenterStatusChips` chỉ chuyển tiếp, gọi thẳng `renderSourceStatusChips` (grep mọi chỗ gọi).
+5. backup_restore.js: khai `base: null` trong object `bkRp` ban đầu.
+6. Sizing: `renderSizingResult` (và các chỗ ẩn kết quả) đặt / bỏ class (vd `has-result`) trên khung layout; CSS dùng class đó thay `:has(#sizingResult:not(.hidden))`. `szSummarize` / `szStaleMark` giữ trạng thái trong biến module thay vì dataset; tra `#szSumText` một lần.
+7. sources.js: ghi chú cho người không phải admin đặt tĩnh trong index.html (cạnh `#sourcesPanel`, cùng tab sources), ẩn / hiện theo quyền cùng chỗ đang ẩn `#sourcesPanel`; bỏ insertAdjacentHTML.
+## Tiêu chí: node --check; npx --yes -p typescript@5.6.3 tsc -p frontend/jsconfig.json; cd backend && python -m pytest tests -q -k "route or report_center or sizing" pass. Giao diện không đổi: chạy ui_audit (ICO_URL=http://localhost:<port>, demo riêng port 8786, tắt khi xong) cho budget/capex, budget/plan, sizing, settings/sources ở 1440,390. Không commit.
