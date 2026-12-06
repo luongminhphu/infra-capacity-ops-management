@@ -330,6 +330,9 @@ cho phương án giải pháp và TCO (thiết kế `docs/design/solution-quotes
 - Quyền như Báo giá hãng (vai trò Chi phí). Lưu một lần bằng *Lưu & tính lại* (có khoá phiên bản).
 
 Mục và tab của module đang tắt (Cài đặt → Tính năng) hoặc không đủ quyền (vai trò Chi phí) sẽ tự ẩn.
+**Cài đặt** ở màn rộng (≥ 1024 px) liệt kê các tab theo 4 nhóm ngay trong menu con (Ngưỡng & thông báo · Dữ liệu · Owner · Truy
+cập); màn hẹp dùng ô chọn *Mục*. Trang *Nguồn dữ liệu* chỉ còn một bảng nguồn; nhập thủ công (CSV / JSON) và dữ liệu mẫu nằm trong
+mục gập cuối trang. AI tắt thì danh sách tác vụ AI thu gọn.
 Các thành phần dùng chung (`frontend/js/ui.js`) giúp mọi trang thống nhất: pill 4 trạng thái, dòng trạng thái, hộp xác
 nhận theo design system (thay `confirm()` của trình duyệt), trạng thái rỗng.
 
@@ -2141,6 +2144,8 @@ hoạch backup) hoặc volume `ico_files` trong docker-compose. File lưu dướ
   Mỗi hạng mục có số tiền, số năm bảo hành / license / support đi kèm, ngày bắt đầu (trống = ngày go-live
   của dự án), % gia hạn (trống = % của loại chi phí, cấu hình ở Cài đặt) hoặc số tiền gia hạn nhập tay.
 - **Trạng thái**: Nháp → Đã duyệt → Đang triển khai → Đã đóng. Duyệt / trả về nháp / mở lại cần quyền Duyệt.
+- **Trang Capex** là danh sách → chi tiết như Opex: mỗi dòng có nhãn trạng thái, tổng tiền và số khoản Opex phát sinh; chọn một dự
+  án mở chi tiết bên phải (màn hẹp: hộp thoại). Phím J / K chuyển dòng; tìm và lọc năm tài chính / trạng thái ở thanh trên.
   Dự án **nháp chỉ xem trước** Opex, không đưa vào ngân sách; Opex dự kiến được sinh khi dự án được duyệt.
 - **Quy tắc sinh Opex**: thời hạn đi kèm N năm hết vào ngày cuối kỳ, kỳ gia hạn (1 năm) **bắt đầu ngày hôm
   sau** và thuộc năm tài chính của ngày đó. Ví dụ go-live 15/06/2026: bảo hành 1 năm → gia hạn 15/06/2027
@@ -2199,6 +2204,8 @@ hoạch backup) hoặc volume `ico_files` trong docker-compose. File lưu dướ
   Thêm **đề xuất mới** cho dịch vụ / dự án chưa có.
 - **Mỗi dòng** sửa được: % tăng giá riêng, số tiền nhập tay, ưu tiên (Bắt buộc / Nên có / Tuỳ chọn), nhà cung cấp, ngày
   bắt đầu. Có thể bỏ một dòng khỏi kế hoạch, nhưng phải ghi lý do.
+- **Thanh nút**: một nút chính theo trạng thái (Thêm đề xuất khi rỗng · Gửi duyệt · Duyệt kế hoạch · Tạo Opex / Capex · Sửa đổi);
+  thao tác còn lại trong menu *Khác* (Escape hoặc bấm ra ngoài để đóng); *Xoá bản nháp* tách riêng, có xác nhận.
 - **Trần ngân sách**: dòng làm tổng vượt trần (xếp theo ưu tiên) được đánh dấu *Vượt trần*.
 - **Phân tích**: so với thực tế năm nay, theo loại chi phí, theo quý (dòng tiền).
 - **Làm mới gợi ý**: cập nhật theo dữ liệu mới nhất, không mất phần đã sửa. Nguồn đã đổi thì dòng được đánh dấu để
@@ -2334,6 +2341,9 @@ tờ trình PDF, Excel BOM và Word.
 **V2 — Cải tạo văn phòng, phần IT (đã có)** (menu *Quản lý dự án*; dự án IT: quy mô tự đặt, tiền từ Capex hoặc nhập tay, so sánh theo chỉ số với dự án IT tương đồng)
 
 - **Dự án** `CTVP-<năm>-<số>`, một tầng một năm (FL6 2026…).
+- **Trang dự án**: dòng tóm tắt dưới tiêu đề (giai đoạn · dự toán · thực chi); dự án IT xếp khối So sánh ngay sau Tiền. *Soạn tờ
+  trình* mở form tờ trình điền sẵn Capex + tên dự án (dự án chưa gắn Capex: nút khoá, ghi “Gắn Capex để soạn tờ trình”). Đổi giai
+  đoạn phải xác nhận; *Chốt thực chi* là nút chính ở Nghiệm thu / Bàn giao; *Xoá dự án* ở cuối thanh nút, có xác nhận.
   - Quy mô: số node mạng, nhân sự (NS), phòng hub, phòng họp, phòng họp có VC, access point, m².
   - Nhãn cấu hình: 10G, Wifi7…
   - Liên kết Capex. Gói báo giá (V1) gắn được với dự án theo khối.
@@ -2426,6 +2436,10 @@ Một file PDF scan tổng (đề nghị thanh toán, hợp đồng, hoá đơn,
 mỗi tài liệu một file PDF nhỏ, rồi liên kết vào dự án, hợp đồng, đợt thanh toán hoặc dự án Capex. Vào **Tài chính → Hồ sơ chứng từ** (mục riêng của miền Tài chính, đường dẫn `#/docbundles`; đường cũ `#/contracts/docs` vẫn mở được).
 
 **Luồng**
+
+**Liên kết** (khung chi tiết và hộp thoại Tải lên): chọn Loại → (Hợp đồng) → Đối tượng rồi bấm *Thêm*; Loại / Hợp đồng giữ
+nguyên để thêm tiếp. Liên kết chưa lưu ghi “Chưa lưu”; một nút *Lưu* lưu cả liên kết lẫn tài liệu (chỉ gửi phần đã đổi — thêm liên
+kết không làm hồ sơ đã tách quay về *Chờ duyệt*).
 
 1. *Tải lên* file PDF (kèm tiêu đề, có thể chọn liên kết ngay). Hệ thống kiểm file, vẽ ảnh thu nhỏ từng trang một lần,
    cấp mã `HSCT-<năm tài chính>-<số>`; hồ sơ ở trạng thái *Đã tải lên*.
