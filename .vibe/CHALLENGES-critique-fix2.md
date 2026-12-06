@@ -58,3 +58,13 @@
 - C-43 [Minor] F6 AN TOÀN khi thiếu dữ liệu → Accepted → CF-C5.
 - C-44 [Minor] F7 payments.js thiếu global khi rollout → Accepted (fallback một dòng); openTotal gốc giữ vì test / trang chủ còn đọc.
 - Q1 bất đối xứng thang đo trong / ngoài cluster → Deferred: đã hỏi chủ sản phẩm (có chặn ở CẢNH BÁO không); mặc định theo "mức xấu nhất mọi mảng".
+
+## Gate 2 PR-C2 (Fable: PASS WITH CONCERNS)
+- C-45 [Major] F1 Lưu gộp đổi hồ sơ split → review khi chỉ thêm liên kết → Accepted → CF-C11: chỉ PUT /items khi tài liệu đổi; dbShow lại sau lưu liên kết.
+- C-46 [Major] F2 Δ khi một bên null → Accepted → CF-C12: "—" khi thiếu, làm tròn trước khi gắn dấu.
+- C-47 [Major] F3 chọn là thêm phá bàn phím / reset bộ chọn → Accepted, Opus quyết: giữ nút "Thêm" nhỏ cạnh ô Đối tượng (không thêm khi change), chỉ vẽ lại chip, giữ Loại / Hợp đồng đã chọn, focus về ô Đối tượng; vẫn một nút Lưu → CF-C11.
+- C-48 [Major] F4 Capex mất nhãn trạng thái → Accepted → CF-C12 (nhãn chữ như Opex).
+- C-49..C-53 [Minor] F5 dấu "chưa lưu" + poll không vẽ đè khi dirty; F6 thông báo lưu một phần + reload; F7 tóm tắt Sizing ghi "(đã sửa, chưa tính lại)"; F8 Escape / click ngoài đóng menu Khác; F9 đóng #spDialog khi vẽ vào khung + lỗi vào khung → Accepted.
+- C-54 [Minor] F10 reveal mục con đang mở; người không phải admin ở tab Nguồn → Accepted (kiểm quyền, có ghi chú nếu thấy tab mà không có bảng).
+- Q1 (split giữ khi sửa metadata) → Deferred: thay đổi backend `doc_bundles.save_items`, ngoài PR-C2.
+- Q2 → chấp nhận: lý do khoá hiện ở dòng #bkRpMsg cạnh nút.
