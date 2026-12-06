@@ -144,7 +144,10 @@ def _outside(db: Session, counted: Set[int]) -> List[Dict[str, Any]]:
     from ..inbox import SOURCE_LABELS
     from ..shared.levels import LEVEL_RANK, worst
     by: Dict[str, Dict[str, Any]] = {}
-    q = db.query(OpsEventOpen).filter(OpsEventOpen.level.in_(("warn", "bad", "crit")), OpsEventOpen.source.notin_(_hidden_sources(db) or ["-"]))
+    q = db.query(OpsEventOpen).filter(OpsEventOpen.level.in_(("warn", "bad", "crit")))
+    hidden = _hidden_sources(db)
+    if hidden:
+        q = q.filter(OpsEventOpen.source.notin_(hidden))
     for e in q.order_by(OpsEventOpen.id):
         if e.ci_id in counted and e.source in calc.SOURCE_COMPONENT:
             continue
@@ -165,9 +168,10 @@ def report(db: Session, osc=None) -> Dict[str, Any]:
     clusters = [_cluster_row(cl, ids, cis, events, av) for cl, ids in members.items()]
     sys_cis = _system_cis(db.query(SystemMember.system_id, SystemMember.ci_id), cis, host_of, cluster_of_host)
     systems = [_system_row(s, sys_cis.get(s.id, set()), cis, events, av) for s in db.query(System).filter(System.status == "active")]
-    outside = _outside(db, set().union(*members.values(), *(sys_cis.get(s["id"], set()) for s in systems)))
     fp = osc.footprint(db) if osc is not None else None
-    if fp is not None:
+    if fp is None:
+        outside = _outside(db, set().union(*members.values(), *(sys_cis.get(s["id"], set()) for s in systems)))
+    else:
         clusters = [c for c in clusters if members[c["ciId"]] & fp["ciIds"]]
         systems = [s for s in systems if s["id"] in fp["systemIds"]]
         outside = []                                  # infrastructure-wide items are not an owner's

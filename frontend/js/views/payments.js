@@ -41,7 +41,8 @@ async function renderPaymentsPage(keepPane) {
       <span class="sp-li-m">${esc(p.contractCode)} · ${esc(p.vendor || 'chưa có NCC')}${p.dueDate ? ` · hạn ${esc(spDateSafe(p.dueDate))}` : ''} · hồ sơ ${esc(p.docsDone)}/${esc(p.docsTotal)}</span>
       <span class="sr-only">${esc(p.statusLabel)}; ${esc(p.dueLabel || '')}</span></li>`;
   const groups = payBuckets(d.items).map(g => `<li class="hm-group" role="presentation"><span>${esc(g.label)}</span><span class="num">${uiMoney(g.sum, 'VND', 3)}</span></li>${g.items.map(row).join('')}`).join('');
-  const g = d.global || { open: 0, overdue: 0, missingDocs: 0, openTotal: d.openTotal || 0 }, { open, overdue, missingDocs: missing } = g;
+  const g = d.global || { open: 0, overdue: 0, missingDocs: 0, openTotal: d.openTotal || 0 };
+  const { open, overdue, missingDocs: missing } = g;
   const keepHtml = keepPane && $('#ctDetail') ? $('#ctDetail').innerHTML : null;
   mount.innerHTML = `
     ${payVerdict(g)}

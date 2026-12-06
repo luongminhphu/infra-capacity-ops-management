@@ -136,6 +136,13 @@ def datastore_assess(r: DatastoreState, history) -> tuple:
     return (used, pct, overprov, fc, days, *datastore_level(pct, r.accessible, days, overprov))
 
 
+def datastore_assess_one(db: Session, r: DatastoreState, now: Optional[dt.datetime] = None) -> tuple:
+    """`datastore_assess` of a single state row, with the same history window as `datastores()`."""
+    now = now or dt.datetime.utcnow()
+    e = ds_entity(r.vcenter_key, r.ds_key)
+    return datastore_assess(r, metrics.series(db, "datastore", [e], "usedGB", now - dt.timedelta(days=FORECAST_DAYS), now).get(e, []))
+
+
 def datastores(db: Session, scope: Optional[Scope] = None, now: Optional[dt.datetime] = None) -> List[Dict[str, Any]]:
     now = now or dt.datetime.utcnow()
     rows = [r for r in db.query(DatastoreState).order_by(DatastoreState.vcenter_key, DatastoreState.name)

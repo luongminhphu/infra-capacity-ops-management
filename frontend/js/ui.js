@@ -390,6 +390,7 @@ function apiShared(path, ttlMs) {
   return entry.p;
 }
 const UI_LEVELS = { crit: ['crit', 'VƯỢT NGƯỠNG'], bad: ['bad', 'CẢNH BÁO'], warn: ['warn', 'THEO DÕI'], ok: ['ok', 'AN TOÀN'], info: ['na', 'Thông tin'] };   // MASTER §3 words
+const uiLevelWord = (lv) => String((UI_LEVELS[lv] || [])[1] || '').toLowerCase();   // 'vượt ngưỡng' for running text
 const uiLevelPill = (level) => uiPill(...(UI_LEVELS[level] || UI_LEVELS.info));
 /* Worst level with a count in a {crit, bad, warn} block as {cls, text}; undefined when clean. */
 const uiLevelStatus = (byLevel) => {

@@ -481,6 +481,7 @@ def all_payments(response: Response, status: str = "open", offset: int = Query(d
 
 def _global_counts(db: Session, today: dt.date) -> Dict[str, int]:
     """Counts over every unpaid instalment, independent of the status filter / paging (one aggregate query)."""
+    # "overdue" = same rule as `_tone` (due_date < today)
     missing_doc = (db.query(PaymentDocument.id).filter(PaymentDocument.payment_id == ContractPayment.id,
                                                        PaymentDocument.required.is_(True), PaymentDocument.done.is_(False)).exists())
     o, over, miss, tot = (db.query(func.count(ContractPayment.id),

@@ -148,7 +148,10 @@ function execScoreVerdict(capCls) {
   if (vc === 'all') {
     if (d) (d.outside || []).forEach(o => others.push({ lv: o.level, text: `${o.label}${o.count > 1 ? ` (${uiNumber(o.count)} sự kiện)` : ''}: ${UI_LEVELS[o.level][1]}` }));
     // an owner-scoped report has no infrastructure-wide parts
-    const src = d && d.ownerScope ? [] : (typeof sourceStatusCache !== 'undefined' && sourceStatusCache && sourceStatusCache.items || []).filter(i => i.state === 'error' || i.state === 'stale');
+    // same families as the top-bar chips (summary.families); items only when the summary is missing
+    const sc = d && d.ownerScope ? null : (typeof sourceStatusCache !== 'undefined' ? sourceStatusCache : null);
+    const lost = (x) => x.state === 'error' || x.state === 'stale';
+    const src = !sc ? [] : sc.summary && sc.summary.families ? sc.summary.families.filter(lost) : (sc.items || []).filter(lost);
     if (src.length) others.push({ lv: uiWorst(...src.map(i => i.level)), text: `${uiNumber(src.length)} nguồn mất kết nối` });
   }
   if (!cl.length && !others.length) return null;
@@ -156,7 +159,8 @@ function execScoreVerdict(capCls) {
   const at = items.filter(i => i.x.level === lv).sort((a, b) => a.x.score - b.x.score);
   const cap = capCls || 'na';
   const worse = ['warn', 'bad', 'crit'].includes(lv) && lv !== cap && uiWorst(lv, cap) === lv;
-  return { lv, n: at.length, worst: at.length ? at[0].x : null, kind: at.length ? at[0].kind : '', worse, parts: others.filter(o => o.lv === lv).map(o => o.text), hasOthers: others.length > 0 };
+  return { lv, n: at.length, worst: at.length ? at[0].x : null, kind: at.length ? at[0].kind : '', worse, parts: others.filter(o => o.lv === lv).map(o => o.text), hasOthers: others.length > 0,
+    scored: !!(d && ((d.clusters || []).length || (d.systems || []).length)) };
 }
 
 function renderExecutiveBriefCard(brief) {
@@ -172,8 +176,7 @@ function renderExecutiveBriefCard(brief) {
   const bad = sv?.worse;
   const cls = bad ? sv.lv : (brief.health_cls || 'na');
   const word = bad ? UI_LEVELS[sv.lv][1] : (brief.health_word || '');
-  const scored = !hsState.error && hsState.data && ((hsState.data.clusters || []).length || (hsState.data.systems || []).length);
-  const label = !sv ? 'Kết luận capacity' : scored ? `Kết luận chung (capacity + điểm sức khoẻ${sv.hasOthers ? ' + hạ tầng khác' : ''})` : 'Kết luận chung (capacity + hạ tầng khác)';
+  const label = !sv ? 'Kết luận capacity' : sv.scored ? `Kết luận chung (capacity + điểm sức khoẻ${sv.hasOthers ? ' + hạ tầng khác' : ''})` : 'Kết luận chung (capacity + hạ tầng khác)';
   const storageNote = brief.include_storage ? '' : '<span>Storage không đánh giá (SAN dùng chung)</span>';
   const headline = !bad ? esc(brief.headline || '')
     : (sv.worst ? `${uiNumber(sv.n)} ${sv.kind} điểm sức khoẻ ${esc(word)}: ${esc(sv.worst.name)} ${uiNumber(sv.worst.score, 1)}/100 — ${hsTop(sv.worst)}`

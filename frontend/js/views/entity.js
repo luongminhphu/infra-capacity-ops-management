@@ -86,7 +86,7 @@ async function renderEntityView() {
   // Where am I: the card has no menu entry of its own — show the path back and mark Kiểm kê in the menu.
   const typeLabel = { host: 'Host', vm: 'VM', server: 'Máy chủ vật lý', datastore: 'Datastore', ci: 'Đối tượng' }[p.type] || 'Đối tượng';
   mount.innerHTML = `<nav class="en-crumbs" aria-label="Vị trí"><button class="btn btn-ghost btn-sm" type="button" data-en-back aria-label="Quay lại"><i data-lucide="arrow-left"></i><span class="en-back-t">Quay lại</span></button>
-      <span><a href="${esc(from.href)}">${esc(from.label)}</a> › ${esc(typeLabel)}</span></nav>` + enVerdict(d) + body
+      <span><a href="${esc(from.href)}">${esc(from.label)}</a> › ${esc(typeLabel)}</span></nav>` + enVerdict(mount, d) + body
       + enCiHtml(d.ci, { host: 'hosted_on:in', datastore: 'stored_on:in' }[p.type], enOutageTarget(p, d));   // the card already lists these VMs in a table
   navMarkEntry(from.entry);
   const back = mount.querySelector('[data-en-back]');
@@ -101,8 +101,8 @@ async function renderEntityView() {
     // one level for the cluster: the worse of its events and its health score, both named on the sub-line
     hsIntoEntity(mount, { ci: d.id }).then(x => {
       if (!x || location.hash !== hash0) return;
-      enVerdictAdd(mount, d, { key: 'score', lv: x.level, text: `Điểm sức khoẻ ${uiNumber(x.score, 1)}/100 ${enLow(x.level)}`,
-        sub: `Điểm sức khoẻ: ${uiNumber(x.score, 1)}/100 ${enLow(x.level)}` });
+      enVerdictAdd(mount, d, { key: 'score', lv: x.level, text: `Điểm sức khoẻ ${uiNumber(x.score, 1)}/100 ${uiLevelWord(x.level)}`,
+        sub: `Điểm sức khoẻ: ${uiNumber(x.score, 1)}/100 ${uiLevelWord(x.level)}` });
     });
   }
   if (ciId && typeof incEventsHtml === 'function') enTimeline(mount, d, ciId);
@@ -214,26 +214,23 @@ function enTabs(mount, tab) {
 /* Conclusion of every card (MASTER §1.2): one level = the worst of the parts the card already shows (capacity, datastore, Dell OME,
    contention, config, health score, open events), one sentence naming what pulls it down. No part → no band (DC4).
    Parts come from the backend's own levels; the timeline / health score answer later and call enVerdictAdd. */
-const EN_PARTS = new WeakMap();
 const enCap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-const enLow = (lv) => String((UI_LEVELS[lv] || [])[1] || '').toLowerCase();
 function enSyncParts(d) {
   const out = [], vc = d.vcenterKey || 'import';
   if (d.type === 'host' && d.capacity && d.capacity.overall) {
     const c = d.capacity.overall;
     out.push({ lv: c.cls, text: `Capacity ${String(c.text || '').toLowerCase()}: CPU ${fmtNum(d.capacity.cpuPct || 0, 0)} %, RAM ${fmtNum(d.capacity.ramPct || 0, 0)} % của ngưỡng`, meta: `Host · ${vc}` });
   }
-  if (d.type === 'datastore' && d.level) out.push({ lv: d.level, text: `Datastore ${enLow(d.level)}: ${(d.levelReasons || [])[0] || `đã dùng ${fmtNum(d.capacity.usedPct || 0, 1)} %`}`, meta: `Datastore · ${vc}` });
-  if (d.type === 'server' && d.ome && d.ome.level) out.push({ lv: d.ome.level, text: `Dell OME ${enLow(d.ome.level)}${(d.ome.reasons || [])[0] ? `: ${d.ome.reasons[0]}` : ''}`, meta: 'Máy chủ vật lý' });
+  if (d.type === 'datastore' && d.level) out.push({ lv: d.level, text: `Datastore ${uiLevelWord(d.level)}: ${(d.levelReasons || [])[0] || `đã dùng ${fmtNum(d.capacity.usedPct || 0, 1)} %`}`, meta: `Datastore · ${vc}` });
+  if (d.type === 'server' && d.ome && d.ome.level) out.push({ lv: d.ome.level, text: `Dell OME ${uiLevelWord(d.ome.level)}${(d.ome.reasons || [])[0] ? `: ${d.ome.reasons[0]}` : ''}`, meta: 'Máy chủ vật lý' });
   if (d.type === 'vm') out.push({ meta: `VM · ${vc}` });
-  if (d.contention && d.contention.level) out.push({ lv: d.contention.level, text: `Nghẽn tài nguyên ${enLow(d.contention.level)}${(d.contention.reasons || [])[0] ? `: ${d.contention.reasons[0]}` : ''}` });
+  if (d.contention && d.contention.level) out.push({ lv: d.contention.level, text: `Nghẽn tài nguyên ${uiLevelWord(d.contention.level)}${(d.contention.reasons || [])[0] ? `: ${d.contention.reasons[0]}` : ''}` });
   const cfg = (d.cfgFindings || []).filter(f => !f.exception);
   if (cfg.length) out.push({ lv: uiWorst(...cfg.map(f => f.level)), text: `${fmtInt(cfg.length)} quy tắc cấu hình chưa đạt` });
   return out;
 }
-function enVerdict(d) {
-  const parts = enSyncParts(d);
-  EN_PARTS.set(d, parts);
+function enVerdict(mount, d) {
+  const parts = mount.enParts = enSyncParts(d);
   return `<div id="enVerdict">${enVerdictHtml(d, parts)}</div>`;
 }
 function enVerdictHtml(d, parts) {
@@ -249,8 +246,8 @@ function enVerdictHtml(d, parts) {
 /* Add a late answer (open events, health score) and redraw the band; the band is created after the breadcrumb when the card had none. */
 function enVerdictAdd(mount, d, part) {
   if (mount.enD !== d) return;
-  const parts = (EN_PARTS.get(d) || []).filter(p => p.key !== part.key).concat(part);
-  EN_PARTS.set(d, parts);
+  const parts = (mount.enParts || []).filter(p => p.key !== part.key).concat(part);
+  mount.enParts = parts;
   let box = mount.querySelector('#enVerdict');
   if (!box) {
     const cr = mount.querySelector('.en-crumbs');
@@ -261,8 +258,8 @@ function enVerdictAdd(mount, d, part) {
   box.innerHTML = enVerdictHtml(d, parts);
 }
 function enEventsPart(t) {
-  return { key: 'events', lv: t.openWorst || 'ok', text: t.openWorst ? `${fmtInt(t.openCount)} sự kiện đang mở, mức cao nhất ${enLow(t.openWorst)}` : 'không có sự kiện đang mở',
-    sub: `Sự kiện: ${t.openWorst ? enLow(t.openWorst) : 'không có sự kiện đang mở'}` };
+  return { key: 'events', lv: t.openWorst || 'ok', text: t.openWorst ? `${fmtInt(t.openCount)} sự kiện đang mở, mức cao nhất ${uiLevelWord(t.openWorst)}` : 'không có sự kiện đang mở',
+    sub: `Sự kiện: ${t.openWorst ? uiLevelWord(t.openWorst) : 'không có sự kiện đang mở'}` };
 }
 
 function enFindings(fs) {

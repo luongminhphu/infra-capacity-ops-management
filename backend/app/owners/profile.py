@@ -147,7 +147,15 @@ def overview(db: Session, system_ids: List[int]) -> Dict[str, Any]:
     inc_rows = db.query(OpsIncident.peak_level, OpsIncident.ci_id).filter(
         OpsIncident.status != "resolved", OpsIncident.ci_id.in_(related or {-1})).all()
     inc = [lv for lv, _c in inc_rows]
-    per_system = [(sid, n) for sid in system_ids if (n := sum(1 for _lv, c in inc_rows if c in rel.get(sid, ())))]
+    sys_of: Dict[int, List[int]] = {}
+    for sid in system_ids:
+        for c in rel.get(sid, ()):
+            sys_of.setdefault(c, []).append(sid)
+    n_inc: Dict[int, int] = {}
+    for _lv, c in inc_rows:
+        for sid in sys_of.get(c, ()):
+            n_inc[sid] = n_inc.get(sid, 0) + 1
+    per_system = [(sid, n_inc[sid]) for sid in system_ids if n_inc.get(sid)]
     level = worst(*levels, *inc, *(["bad"] if missing else [])) if levels or inc or missing else "ok"
     return {"systems": len(system_ids), "vms": len(vm_ids), "on": len(on), "noBackup": len(missing), "incidents": len(inc),
             "openEvents": len(levels), "level": level,
