@@ -2,6 +2,12 @@
    Loaded right after views/sizing.js (state, params, VM table, profiles, run, view bindings). */
 
 /* ---------- Result rendering ---------- */
+/* Once a result exists the assumption form folds into one line (CSS keys off #sizingResult); the button reopens it. */
+function szSummarize(p) {
+  const plat = $('#szPlatform option:checked');
+  $('#szSumText').textContent = [plat && plat.textContent, `CPU ${uiNumber(p.cpu_ratio, 1)}x · RAM ${uiNumber(p.ram_ratio, 1)}x`, `dùng tối đa ${uiNumber(p.max_util_pct)}%`,
+    `tăng trưởng ${uiNumber(p.growth_pct)}%`, `N+${p.redundancy}`, p.storage_mode === 'local' ? 'HCI' : 'SAN'].filter(Boolean).join(' · ');
+}
 let szChartsOpen = false;   // the chart fold survives a recalculation (the result is re-rendered each time)
 function renderSizingResult(result, payload, scroll = true) {
   const area = $('#sizingResult');
@@ -66,6 +72,7 @@ function renderSizingResult(result, payload, scroll = true) {
     <div class="sz-assumptions"><b>Giả định:</b> ${result.assumptions.map(esc).join(' ')}</div>
   `;
   area.classList.remove('hidden');
+  szSummarize(p);
   renderSizingAbsorb();
   const fold = $('#szChartsFold');
   if (fold) { fold.open = szChartsOpen; fold.addEventListener('toggle', () => { szChartsOpen = fold.open; }); }

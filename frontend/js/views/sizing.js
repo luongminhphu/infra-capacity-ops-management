@@ -446,6 +446,11 @@ function bindSizingView() {
   });
   $('#btnSizingRun').addEventListener('click', e => runSizing(e.currentTarget));
   bindSizingAdjust();
+  $('#btnSzEdit').addEventListener('click', () => {
+    const on = $('#szAssump').classList.toggle('sz-edit');
+    $('#btnSzEdit').textContent = on ? 'Thu gọn giả định' : 'Sửa giả định';
+    $('#btnSzEdit').setAttribute('aria-expanded', String(on));
+  });
   $('#btnSzAdvReset').addEventListener('click', () => { st.params.advisory = { ...SIZING_DEFAULT_ADVISORY }; persistSizing(); renderSizingAdvisoryFields(); });
   $('#btnSizingExport').addEventListener('click', e => exportSizingXlsx(e.currentTarget));
   $('#btnSizingPdf').addEventListener('click', e => exportSizingPdf(e.currentTarget));
