@@ -1837,6 +1837,9 @@ mình dùng, **không** thu tiền.
 - **Đơn giá nội bộ** theo năm tài chính, đồng / đơn vị / tháng: vCPU, GB RAM, GB disk (mặc định + riêng từng mảng storage đang theo dõi),
   GB backup (front-end), VM Windows (license). Quản trị Chi phí sửa trên trang; *Lưu* thay toàn bộ đơn giá của năm.
   Năm chưa có đơn giá: vCPU / RAM / disk lấy `REVIEW_UNIT_COST_*` như trước. Tiết kiệm của kỳ rà soát owner (G3b) dùng cùng bảng này.
+  Ô chưa lưu để trống, placeholder ghi giá mặc định đang áp dụng (API trả `prices.saved` = khoá đã lưu của năm). *Lưu* hỏi xác nhận khi
+  đổi / xoá giá đã lưu, chặn số âm / số lẻ / chữ, xong báo *Đã lưu đơn giá năm X*. Ô tiền ở Chi phí và đơn giá có dòng chữ ngay dưới
+  ("= 1.250.000.000 đ · ≈ 1,25 tỷ đ") để không gõ thừa / thiếu số 0.
 - **Gợi ý đơn giá** (chỉ để tham khảo): Opex hạ tầng của năm (nhóm bảo hành phần cứng, license, bảo trì DC) / 12 + Capex 5 năm gần nhất / 60,
   chia vCPU 50 % · RAM 35 % · disk 15 % theo tài nguyên đang cấp. Đơn giá dùng là số người duyệt nhập.
 - **Chi phí một VM / tháng** = vCPU × giá + RAM × giá (chỉ VM đang bật) + disk cấp phát × giá tầng storage + disk đã dùng × giá backup (nếu VM
