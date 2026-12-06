@@ -43,3 +43,9 @@
 ## 2026-12-05 Projects PR2 (P-02)
 - Gate 1 PASS WITH CONCERNS (F1–F6 Accepted), Gate 2 PASS WITH CONCERNS (F1–F5 Accepted, P-02b), /simplify → P-02c.
 - /simplify không làm: suy status từ phase / bỏ cột status; helper set_phase ghi hai cột; gộp truy vấn mốc Inbox + agenda; bỏ UPDATE nạp lùi thứ hai (cần khi rollout).
+
+## 2026-12-06 PR-C1 /simplify — điểm chưa sửa (đưa vào mô tả PR)
+- `openTotal` gốc của `GET /spend/payments` giữ lại: trang chủ / test và frontend cũ trong lúc rollout còn đọc; trùng một SUM với `global.openTotal`.
+- Mức datastore chưa lưu sẵn trên `DatastoreState` lúc đồng bộ (thẻ vẫn tính dự báo cho một datastore).
+- Kết luận Điều hành đọc `sourceStatusCache` toàn cục qua `typeof`; chưa đổi sang sự kiện `sources:updated` hay đưa nguồn vào `/health-score`.
+- entity.js còn nhiều lớp chặn thẻ cũ (`hash0`, `enCi`, `mount.enD`); chưa gộp thành một token mỗi lần render. Backend chưa trả sẵn các phần kết luận của thẻ.
