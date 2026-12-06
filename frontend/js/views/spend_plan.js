@@ -359,11 +359,16 @@ function bpBind() {
   if (bpState.bound) return;
   bpState.bound = true;
   const mount = $('#spendMount');
+  mount.addEventListener('keydown', (e) => {
+    const m = e.key === 'Escape' && e.target.closest('.bp-menu[open]');
+    if (m) { m.open = false; m.querySelector('summary').focus(); }
+  });
   mount.addEventListener('click', async (e) => {
     if (spState.sub !== 'plan') return;
     const p = bpState.plan;
     const menu = e.target.closest('.bp-menu');
-    if (menu && e.target.closest('button')) menu.open = false;
+    mount.querySelectorAll('.bp-menu[open]').forEach(m => { if (m !== menu) m.open = false; });   // click outside
+    if (menu && e.target.closest('button')) { menu.open = false; menu.querySelector('summary').focus(); }
     const create = e.target.closest('[data-bp-create]');
     if (create) {
       const y = create.dataset.bpCreate;

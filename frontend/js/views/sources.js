@@ -364,7 +364,10 @@ function initSourcesSettings(isAdmin) {
   const panel = $('#sourcesPanel');
   if (!panel) return;
   panel.classList.toggle('hidden', !isAdmin);
-  if (!isAdmin) return;
+  if (!isAdmin) {
+    if (!$('#srcAdminNote')) panel.insertAdjacentHTML('beforebegin', `<div id="srcAdminNote" data-set-tab="sources">${uiNote('Chỉ admin xem và sửa nguồn; trạng thái kết nối ở chip trên thanh trên.')}</div>`);
+    return;
+  }
   bindSourcesPanel();
   loadSources();
 }

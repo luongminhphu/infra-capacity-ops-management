@@ -446,6 +446,7 @@ function bindSizingView() {
   });
   $('#btnSizingRun').addEventListener('click', e => runSizing(e.currentTarget));
   bindSizingAdjust();
+  ['input', 'change'].forEach(ev => $('#szAssump').addEventListener(ev, szStaleMark));
   $('#btnSzEdit').addEventListener('click', () => {
     const on = $('#szAssump').classList.toggle('sz-edit');
     $('#btnSzEdit').textContent = on ? 'Thu gọn giả định' : 'Sửa giả định';

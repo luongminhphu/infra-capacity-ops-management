@@ -44,9 +44,8 @@ function cpxRender() {
   const rows = list.map(p => `<li class="sp-li" role="option" id="cpx-opt-${esc(p.code)}" data-cpx-code="${esc(p.code)}" aria-selected="${p.code === cpxState.selected}">
       <span class="hm-lv lv-${esc((CPX_STATUS[p.status] || ['na'])[0])}" aria-hidden="true"></span>
       <span class="sp-li-t">${esc(p.name)}</span>
-      <span class="sp-li-r"><b>${spMoney(p.amountGross)}</b>${p.opexCount ? `Opex ${spMoney(p.opexGross)}` : ''}</span>
-      <span class="sp-li-m">${esc(p.code)} · FY ${esc(p.fiscalYear)} · go-live ${spDate(p.goLiveDate)} · ${esc(p.itemCount)} hạng mục${p.ownerName ? ` · ${esc(p.ownerName)}` : ''}</span>
-      <span class="sr-only">${esc((CPX_STATUS[p.status] || ['', p.statusLabel])[1])}</span></li>`).join('');
+      <span class="sp-li-r"><b>${spMoney(p.amountGross)}</b>${esc((CPX_STATUS[p.status] || ['', p.statusLabel])[1])}${p.opexCount ? ` · ${esc(p.opexCount)} khoản Opex ${spMoney(p.opexGross)}` : ''}</span>
+      <span class="sp-li-m">${esc(p.code)} · FY ${esc(p.fiscalYear)} · go-live ${spDate(p.goLiveDate)} · ${esc(p.itemCount)} hạng mục${p.ownerName ? ` · ${esc(p.ownerName)}` : ''}</span></li>`).join('');
   $('#spendMount').innerHTML = `
     <section class="kpi-strip">
       <div class="kpi-cell"><div class="kpi-l">Tổng giá trị Capex (sau VAT)</div><div class="kpi-v">${spMoney(total)}</div><div class="kpi-s">${list.length} dự án theo bộ lọc</div></div>
@@ -124,7 +123,12 @@ function cpxPlanCell(it) {
 async function cpxOpenDetail(code, focus) {
   let p;
   try { await spLoadMeta(); p = await apiRequest(`/spend/capex/${encodeURIComponent(code)}`); }
-  catch (err) { uiAlert(err.message); return; }
+  catch (err) {
+    const pane = $('#cpxDetail');
+    if (pane && matchMedia('(min-width: 1024px)').matches) pane.innerHTML = uiError(err.message); else uiAlert(err.message);
+    return;
+  }
+  if ($('#cpxDetail') && matchMedia('(min-width: 1024px)').matches && $('#spDialog').open) $('#spDialog').close();   // the pane takes over
   const canConfirm = spCan('approver');
   const itemRows = p.items.map(it => {
     const o = it.opex;

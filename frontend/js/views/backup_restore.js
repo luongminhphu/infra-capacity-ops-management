@@ -139,7 +139,9 @@ function bkRpCompare() {
   const [a, b] = bkRp.sim.scenarios, real = bkRp.data.summary;
   // delta = after (b) − before (a), signed, for numeric rows only
   const delta = (k, d) => {
-    const x = b.summary[k] - a.summary[k];
+    const [u, v] = [a.summary[k], b.summary[k]];
+    if (u == null || v == null) return '—';
+    const x = Number((v - u).toFixed(d));   // round first: no "+0,0" / "-0,0"
     return Number.isFinite(x) ? `${x > 0 ? '+' : ''}${uiNumber(x, d)}` : '—';
   };
   const row = (label, f, tip, dk) => `<tr><th scope="row">${esc(label)}${tip ? uiInfo(tip, label) : ''}</th>

@@ -115,8 +115,10 @@ function markNav() {
   const on = (el, yes, cur = 'page') => { el.classList.toggle('active', yes); if (yes) el.setAttribute('aria-current', cur); else el.removeAttribute('aria-current'); };
   $$('#rail .rail-item[data-group]').forEach(b => on(b, !!navEntry && +b.dataset.group === MENU.indexOf(navGroup), 'true'));
   const more = $('#btnMore'); if (more) on(more, !!navEntry && navGroup.domain === 'system', 'true');
-  $$('#mainNav .nav-item').forEach(b => on(b, tabsMode || b.classList.contains('nav-sub') ? b.dataset.navLink === activeNavId : !!navEntry && b.dataset.entry === navEntry));
-  uiRevealInNav($('#mainNav .nav-item.active'));
+  const hasSubs = !!$('#mainNav .nav-sub');   // sub-items carry aria-current="page"; their entry link only marks the branch
+  $$('#mainNav .nav-item').forEach(b => on(b, tabsMode || b.classList.contains('nav-sub') ? b.dataset.navLink === activeNavId : !!navEntry && b.dataset.entry === navEntry,
+    hasSubs && !tabsMode && !b.classList.contains('nav-sub') ? 'true' : 'page'));
+  uiRevealInNav($('#mainNav .nav-sub.active') || $('#mainNav .nav-item.active'));
 }
 
 function navPlace(group, entry) {
