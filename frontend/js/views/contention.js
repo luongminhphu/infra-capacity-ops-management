@@ -49,10 +49,10 @@ function ctRender(mount) {
       <td>${CT_LV(r.level)}</td><td>${uiEntityLink('vm', r.name, r.vcenterKey)} ${uiVmIp(r.ip)}
         <span class="muted-sub">${esc(r.cluster || '—')} · ${uiNumber(r.vcpu)} vCPU</span></td>
       <td class="num">${ctN(r.readyPct, 2)}</td><td class="num">${ctN(r.costopPct, 2)}</td><td class="num">${ctN(r.balloonMB, 0)}</td>
-      <td class="num">${ctN(r.swappedMB, 0)}</td><td class="num">${ctN(r.latencyMs)}</td><td>${esc(r.reasons.join('; '))}</td></tr>`).join('');
+      <td class="num">${ctN(r.swappedMB, 0)}</td><td class="num">${ctN(r.latencyMs)}</td><td class="wrap">${esc(r.reasons.join('; '))}</td></tr>`).join('');
   const hostRows = d.hosts.filter(ctMatch).map(r => `<tr class="infra-row" tabindex="0" data-ct-open="host|${esc(r.vcenterKey)}|${esc(r.name)}">
       <td>${CT_LV(r.level)}</td><td>${uiEntityLink('host', r.name, r.vcenterKey)}<span class="muted-sub">${esc(r.cluster || '—')}</span></td>
-      <td class="num">${ctN(r.latencyMs)}</td><td class="num">${ctN(r.balloonMB, 0)}</td><td>${esc(r.reasons.join('; '))}</td></tr>`).join('');
+      <td class="num">${ctN(r.latencyMs)}</td><td class="num">${ctN(r.balloonMB, 0)}</td><td class="wrap">${esc(r.reasons.join('; '))}</td></tr>`).join('');
   const clRows = d.clusters.filter(c => !ctnState.q || c.cluster.toLowerCase().includes(ctnState.q.toLowerCase())).map(c => `<tr>
       <td>${CT_LV(c.level)}</td><td>${uiEntityLink('cluster', c.cluster, c.vcenterKey)}<span class="muted-sub">${esc(c.vcenterKey)}</span></td>
       <td class="num">${uiNumber(c.hot)} / ${uiNumber(c.vms)}</td><td class="num">${uiNumber(c.sharePct, 1)}%</td><td class="num">${uiNumber(c.readyAvg, 2)}%</td></tr>`).join('');

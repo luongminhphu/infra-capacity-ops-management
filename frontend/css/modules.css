@@ -383,8 +383,7 @@
 .bom-summary th{width:220px;text-align:left;color:var(--text-secondary);font-weight:600;background:var(--bg-elevated);}
 .bom-summary td{white-space:normal;overflow-wrap:anywhere;}
 @media (max-width:640px){.bom-summary th{width:38%;}}
-.bom-summary td input{width:100%;border:1px solid transparent;background:transparent;color:var(--text-primary);padding:2px 4px;}
-.bom-summary td input:hover,.bom-summary td input:focus{border-color:var(--field-border);background:var(--field-bg);}
+.bom-summary td textarea{width:100%;display:block;resize:none;overflow:hidden;font:inherit;border:1px solid var(--field-border);background:var(--field-bg);color:var(--text-primary);padding:2px 4px;}
 .bom-model td{font-weight:600;}
 
 /* ---------- Đăng nhập: SSO Entra ID + Passkey ---------- */
@@ -1357,3 +1356,11 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 .rn-chart{position:relative;width:100%;}
 .money-hint{display:block;margin-top:var(--space-1);font-size:12px;color:var(--text-secondary);font-variant-numeric:tabular-nums;}
 .money-hint.is-bad{color:var(--danger-fg);}
+
+/* Licence what-if: grid cells may shrink; HA pills wrap instead of stretching the page. */
+.lic-2col>*{min-width:0;}
+.lic-table td.wrap{white-space:normal;}
+.lic-table td.wrap .pill{margin:1px 0;}
+
+/* Health-score breakdown: on phones every cell wraps so the event column (pill + title) fits the dialog instead of scrolling. */
+@media (max-width:640px){.hs-table th,.hs-table td{white-space:normal;}.hs-table td.wrap{max-width:none;}}
