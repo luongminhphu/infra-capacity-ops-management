@@ -14,3 +14,8 @@
 ## C-7 [Minor] D4 ghi "(mặc định mức 3)"; kiểm test đếm systemLevels. Accepted.
 ## C-8 [Minor] D7 deep link — Opus đã sửa enTabs (wantTab khi tab chưa có); kiểm bằng trình duyệt ở Verify.
 ## C-9 [Minor] D6 dùng c["label"] nếu đã kèm vCenter. Accepted → brief.
+
+# Gate 2 (Fable, PR-A) — PASS WITH CONCERNS
+## C-10 [Major] "Kết luận chung" chỉ gộp điểm cluster
+- Quyết định: Accepted một phần → CF-A6: gộp thêm điểm sức khoẻ theo hệ thống (`d.systems`, cùng phạm vi owner) và đổi nhãn "Kết luận chung (capacity + điểm sức khoẻ)". Mảng không gắn cluster / hệ thống (VCSA, pool NetBackup, TLS, nguồn mất kết nối) — Deferred: báo chủ sản phẩm, đưa vào PR-C nếu muốn (nguồn Inbox).
+## C-11..C-16 [Minor] → CF-A6: F2 nhãn theo "đã có điểm cho phạm vi"; F3 KPI backup "RPO mục tiêu"; F4 chi phí bù thiếu khi no_entitlement (web + PDF, không cộng tổng); F5 na / lỗi dữ liệu cũ; F6 tab chỉ nhận EN_TABS + xoá wantTab khi timeline lỗi; F7 chữ "hệ thống vượt RTO" gồm nhóm chưa có owner; A3 kẹp max(0) trong chữ biên crit.
