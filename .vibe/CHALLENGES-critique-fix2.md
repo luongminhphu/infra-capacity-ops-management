@@ -19,3 +19,15 @@
 ## C-10 [Major] "Kết luận chung" chỉ gộp điểm cluster
 - Quyết định: Accepted một phần → CF-A6: gộp thêm điểm sức khoẻ theo hệ thống (`d.systems`, cùng phạm vi owner) và đổi nhãn "Kết luận chung (capacity + điểm sức khoẻ)". Mảng không gắn cluster / hệ thống (VCSA, pool NetBackup, TLS, nguồn mất kết nối) — Deferred: báo chủ sản phẩm, đưa vào PR-C nếu muốn (nguồn Inbox).
 ## C-11..C-16 [Minor] → CF-A6: F2 nhãn theo "đã có điểm cho phạm vi"; F3 KPI backup "RPO mục tiêu"; F4 chi phí bù thiếu khi no_entitlement (web + PDF, không cộng tổng); F5 na / lỗi dữ liệu cũ; F6 tab chỉ nhận EN_TABS + xoá wantTab khi timeline lỗi; F7 chữ "hệ thống vượt RTO" gồm nhóm chưa có owner; A3 kẹp max(0) trong chữ biên crit.
+
+# Gate 1 PR-B (06/12)
+## C-17 [Blocker] Ô tiền kiểu ô ẩn bắn change mỗi phím → PUT mỗi phím (Trần ngân sách)
+- Quyết định: Accepted, đổi cách (Q1 của Fable): giữ `type=number`, thêm dòng chữ sống dưới ô "= 1.250.000.000 đ · ≈ 1,25 tỷ đ" qua `data-money` + một listener `input` uỷ quyền trong ui.js. Không đổi cách đọc giá trị → loại luôn C-18, C-19.
+## C-18 [Major] Quy tắc đọc số khi dán → sai 100 lần — Resolved bởi C-17 (type=number tự từ chối chữ, không tách nghìn).
+## C-19 [Major] placeholder / focus / step rơi vào ô ẩn — Resolved bởi C-17.
+## C-20 [Major] B-5 cần biết giá nào đã lưu — Accepted: response `/showback` + PUT thêm `prices.saved` (danh sách khoá đã lưu cho năm, `disk_gb|<tier>`) chỉ đọc; placeholder ghi giá mặc định đang áp dụng; test backend.
+## C-21 [Major] B-2 table-stack không hợp Owner / Phân bổ / bảng dài — Accepted: B-2 chỉ Điều hành (biến thể chữ dài căn trái), Người dùng, Lưu trữ, cluster Dự phóng. Owner + showback Phân bổ giữ `.table-scroll` (MASTER §6 cho phép) → Deferred. Thêm lớp biến thể `.table-stack-prose` (DB2 nới).
+## C-22 [Minor] Ô tiền ở renovation / spend_report / spend_quote — Accepted: gắn `data-money` luôn.
+## C-23 [Minor] Mốc 599 vs 640 — Accepted chấp nhận, không đổi mốc chung.
+## C-24 [Minor] B-4 hướng — chốt: lưu `open` của `<details>` + selector ô đang focus trước `renderBomView()`, khôi phục sau.
+## P1 bỏ sót → PR-C: Capex `spPaneOrDialog`, thanh 9 nút Kế hoạch, Sizing quá dài, `dbLinkPicker` + checklist → Hồ sơ chứng từ, So sánh giả định khôi phục.
