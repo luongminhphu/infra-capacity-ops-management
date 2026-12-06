@@ -57,12 +57,19 @@ def system_out(s: System) -> Dict[str, Any]:
 
 
 def _baseline(db: Session, compare: Union[bool, str]) -> Optional[ReviewCampaign]:
-    """Root review campaign to compare with: the label given, or the newest one not of the current period (dry runs count)."""
+    """Root review campaign to compare with: the label given, or the newest one opened before the current period that has
+    items (dry runs count). The period is decided by time, not by label, so a custom-named campaign never counts as past."""
     q = db.query(ReviewCampaign).filter(ReviewCampaign.parent_id.is_(None))
     if isinstance(compare, str):
         return q.filter(ReviewCampaign.period_label == compare).first()
-    return (q.filter(ReviewCampaign.period_label != review.period_label(review.today_vn()))
-            .order_by(ReviewCampaign.opened_at.desc(), ReviewCampaign.id.desc()).first())
+    current = review.period_label(review.today_vn())
+    for c in q.order_by(ReviewCampaign.opened_at.desc(), ReviewCampaign.id.desc()):
+        if review.period_label((c.opened_at + review.VN_OFFSET).date()) == current:     # opened in this period, whatever its name
+            continue
+        cids = review.campaign_ids(db, c)
+        if cids and db.query(ReviewItem.id).filter(ReviewItem.campaign_id.in_(cids)).first():
+            return c
+    return None
 
 
 def _chunks(ids: Sequence[int], n: int = 500):
@@ -79,15 +86,16 @@ def _apply_diff(db: Session, out: List[Dict[str, Any]], base: ReviewCampaign) ->
         for r in (db.query(ReviewItem.ci_id, ReviewItem.vm_name, ReviewItem.vcenter_key, ReviewItem.system_id, ReviewItem.signals)
                   .filter(ReviewItem.campaign_id.in_(cids), ReviewItem.system_id.in_(part))):
             items.setdefault(r.system_id, []).append(r)
-    in_base = {r.ci_id for rs in items.values() for r in rs if r.ci_id is not None}
     in_base_name = {(r.vcenter_key, r.vm_name.lower()) for rs in items.values() for r in rs if r.ci_id is None}
+    partial = base.batched and base.status != "closed"      # an open batched period holds only the batches sent so far
     removed_all: List[Dict[str, Any]] = []
     gone: Dict[int, List[Dict[str, Any]]] = {}          # ci_id → removed rows (reason is set below in one batch)
+    added_vms: List[Dict[str, Any]] = []
     for s in out:
         rs = items.get(s["id"], [])
-        s["baselineMissing"] = not rs
+        s["baselineMissing"] = partial and not rs
         s["added"], s["removed"] = [], []
-        if rs:
+        if not s["baselineMissing"]:
             cur_ci = {v["ciId"] for v in s["vms"]}
             cur_name = {(v["vcenterKey"], (v["vm"] or "").lower()) for v in s["vms"]}
             was_ci = {r.ci_id for r in rs if r.ci_id is not None}
@@ -95,21 +103,30 @@ def _apply_diff(db: Session, out: List[Dict[str, Any]], base: ReviewCampaign) ->
             for v in s["vms"]:
                 if v["ciId"] in was_ci or (v["vcenterKey"], (v["vm"] or "").lower()) in was_name:
                     continue
-                moved = v["ciId"] in in_base or (v["vcenterKey"], (v["vm"] or "").lower()) in in_base_name
-                v["diff"] = "newMoved" if moved else "new"
+                v["diff"] = "new"
                 s["added"].append(v["ciId"])
+                added_vms.append(v)
             for r in rs:
                 if r.ci_id in cur_ci or (r.ci_id is None and (r.vcenter_key, r.vm_name.lower()) in cur_name):
                     continue
                 sig = json.loads(r.signals or "{}")
                 row = {"ciId": r.ci_id, "name": r.vm_name, "vcenter": r.vcenter_key, "ip": None, "vcpu": sig.get("vcpu"),
                        "ramGB": sig.get("ramGB"), "diskProvGB": sig.get("diskProvGB"), "poweredOn": sig.get("poweredOn"),
-                       "reason": "retired", "_sid": s["id"]}
+                       "reason": None if r.ci_id is None else "retired", "_sid": s["id"]}
                 s["removed"].append(row)
                 removed_all.append(row)
                 if r.ci_id is not None:
                     gone.setdefault(r.ci_id, []).append(row)
         s["diffTotals"] = {"added": len(s["added"]), "removed": len(s["removed"])}
+    # moved in: the VM sat in a system of the baseline (any system, also outside the scope)
+    added_ids = list({v["ciId"] for v in added_vms})
+    had = set()
+    for part in _chunks(added_ids):
+        had.update(i for (i,) in db.query(ReviewItem.ci_id).filter(
+            ReviewItem.campaign_id.in_(cids), ReviewItem.ci_id.in_(part), ReviewItem.system_id.isnot(None)))
+    for v in added_vms:
+        if v["ciId"] in had or (v["vcenterKey"], (v["vm"] or "").lower()) in in_base_name:
+            v["diff"] = "newMoved"
     if not removed_all:
         return
     ids = list(gone)

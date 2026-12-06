@@ -81,9 +81,9 @@ def test_added_removed_moved_retired_and_totals_unchanged(db):  # noqa: F811
     assert [(r["name"], r["reason"], r["vcpu"], r["ramGB"], r["diskProvGB"], r["poweredOn"]) for r in s1["removed"]] == [
         ("a", "moved", 2, 8, 100, True), ("d", "retired", 2, 8, 100, True)]
     assert s1["diffTotals"] == {"added": 1, "removed": 2} and len(s1["vms"]) == 2
-    # a moved to S2: S2 had no item in the baseline → no VM is marked
-    assert s2["baselineMissing"] is True and s2["added"] == [] and s2["removed"] == []
-    assert all("diff" not in v for v in s2["vms"])
+    # a moved to S2: the baseline is complete and S2 had no item → its only VM is new, moved in from S1
+    assert s2["baselineMissing"] is False and s2["added"] == [w["a"]] and s2["removed"] == []
+    assert s2["vms"][0]["diff"] == "newMoved"
 
 
 def test_moved_in_between_two_systems_of_the_baseline(db):  # noqa: F811
@@ -145,7 +145,7 @@ def test_item_without_ci_matches_by_name(db):  # noqa: F811
     _member(db, c, s1)
     db.commit()
     s = _by(inventory.build(db, compare=True))["S1"]
-    assert s["added"] == [c] and [(r["name"], r["reason"], r["ciId"]) for r in s["removed"]] == [("gone", "retired", None)]
+    assert s["added"] == [c] and [(r["name"], r["reason"], r["ciId"]) for r in s["removed"]] == [("gone", None, None)]
 
 
 def test_no_campaign_and_compare_off_keep_old_output(db):  # noqa: F811
@@ -191,7 +191,7 @@ def test_excel_marks_new_and_removed_rows(db):  # noqa: F811
     th = [c.value for c in tot[4]]
     assert th[-3:] == ["+ Mới", "− Đã bỏ", "Ghi chú so sánh"]
     by = {r[0].value: r for r in tot.iter_rows(min_row=5) if r[0].value}
-    assert (by["S1"][17].value, by["S1"][18].value) == (1, 2) and by["S2"][19].value == "Không có trong kỳ 2026-H1"
+    assert (by["S1"][17].value, by["S1"][18].value) == (1, 2) and by["S2"][17].value == 1
 
 
 def test_excel_without_baseline_is_unchanged_plus_note(db):  # noqa: F811
@@ -210,10 +210,65 @@ def test_report_route_compare_param(db, monkeypatch):  # noqa: F811
     from app.routers import owners as r
     seen = []
     monkeypatch.setattr(inventory, "build", lambda db, osc=None, **kw: seen.append(kw.get("compare")) or {
-        "systems": [], "unowned": None, "scope": "", "totals": {"systems": 0, "vms": 0, "on": 0, "vcpu": 0, "ramGB": 0, "diskGB": 0}})
+        "baseline": {"id": 1, "label": "x", "openedAt": ""}, "systems": [], "unowned": None, "scope": "", "totals": {"systems": 0, "vms": 0, "on": 0, "vcpu": 0, "ramGB": 0, "diskGB": 0}})
     call = lambda c: r.report_xlsx(c, None, None, db)  # noqa: E731
     call(None), call("0"), call("2026-H1")
     assert seen == [True, None, "2026-H1"]
     with pytest.raises(HTTPException) as e:
         call("bad!")
     assert e.value.status_code == 400
+
+
+def test_custom_label_in_current_period_is_not_the_baseline(db):  # noqa: F811
+    _world(db)
+    _camp(db, "DOT2-2026", opened=dt.datetime(2026, 7, 7))
+    db.commit()
+    assert inventory.build(db, compare=True)["baseline"]["label"] == "2026-H1"
+
+
+def test_new_system_after_complete_baseline_vs_open_batched(db):  # noqa: F811
+    s9 = _sys(db, "S9")
+    a = _ci(db, "a")
+    _member(db, a, s9)
+    p = _camp(db, "2026-H1", batched=True)
+    _item(db, _camp(db, "2026-H1/1", parent=p), _ci(db, "z"), "z", _sys(db, "S8"))
+    db.commit()
+    assert _by(inventory.build(db, compare=True))["S9"]["baselineMissing"] is True
+    db.get(ReviewCampaign, p).status = "closed"
+    db.commit()
+    s = _by(inventory.build(db, compare=True))["S9"]
+    assert s["baselineMissing"] is False and s["vms"][0]["diff"] == "new"
+
+
+def test_new_moved_from_system_outside_owner_scope(db):  # noqa: F811
+    s1, s3 = _sys(db, "S1"), _sys(db, "S3", owner="other@corp.example")
+    a = _ci(db, "a")
+    _item(db, _camp(db, "2026-H1"), a, "a", s3)
+    _item(db, db.query(ReviewCampaign).first().id, _ci(db, "q"), "q", s1)
+    _member(db, a, s1)
+    db.commit()
+    for kw in ({}, {"owner": "o@corp.example"}):
+        assert _by(inventory.build(db, compare=True, **kw))["S1"]["vms"][0]["diff"] == "newMoved"
+
+
+def test_empty_batched_newer_period_is_skipped(db):  # noqa: F811
+    w = _world(db)
+    _camp(db, "2026-H2", opened=dt.datetime(2026, 6, 1), batched=True)
+    db.commit()
+    assert w and inventory.build(db, compare=True)["baseline"]["label"] == "2026-H1"
+
+
+def test_route_unknown_label_is_404(db):  # noqa: F811
+    from fastapi import HTTPException
+    from app.routers import owners as r
+    with pytest.raises(HTTPException) as e:
+        r.report_xlsx("1999-H1", None, None, db)
+    assert e.value.status_code == 404
+
+
+def test_removed_rows_get_ip(db, monkeypatch):  # noqa: F811
+    from app import vm_ip
+    _world(db)
+    monkeypatch.setattr(vm_ip, "index", lambda db: {("vc1", "a"): "10.0.0.5"})
+    s1 = _by(inventory.build(db, compare=True))["S1"]
+    assert {r["name"]: r["ip"] for r in s1["removed"]} == {"a": "10.0.0.5", "d": None}

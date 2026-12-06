@@ -116,7 +116,10 @@ def report_xlsx(compare: Optional[str] = Query(None, max_length=16), osc: OwnerS
         cmp = compare
     else:
         raise HTTPException(400, "Nhãn kỳ so sánh chỉ gồm chữ, số, “/” và “-” (tối đa 16 ký tự).")
-    data = excel_systems.build_xlsx(inventory.build(db, osc, compare=cmp))
+    res = inventory.build(db, osc, compare=cmp)
+    if isinstance(cmp, str) and res.get("baseline") is None:
+        raise HTTPException(404, f"Không có kỳ rà soát {cmp}.")
+    data = excel_systems.build_xlsx(res)
     return attachment(data, f"vm-theo-he-thong-{stamp()}.xlsx")
 
 
