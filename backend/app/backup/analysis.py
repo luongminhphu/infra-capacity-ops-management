@@ -236,9 +236,9 @@ def storage_table(storage: List[Dict[str, Any]], storage_history: List[Dict[str,
 def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage: List[Dict[str, Any]],
             storage_history: List[Dict[str, Any]], vms: Optional[List[Dict[str, Any]]], th: BackupThresholds,
             now: dt.datetime, days: int = 7, scope: Optional[List[Dict[str, Any]]] = None,
-            schedules: Optional[List[Dict[str, Any]]] = None, client_rpo: Optional[Dict[str, float]] = None,
+            schedules: Optional[List[Dict[str, Any]]] = None, client_rpo: Optional[Dict[str, Tuple[float, int]]] = None,
             catalog: Optional[Callable[[], Dict[Tuple[str, str], Tuple[float, float]]]] = None) -> Dict[str, Any]:
-    """catalog: lazy fallback growth of pools without a usage trend (`storage_table`). client_rpo: backup client key → RPO hours of its system's criticality (G9d, dr/service.client_rpo).
+    """catalog: lazy fallback growth of pools without a usage trend (`storage_table`). client_rpo: backup client key → (RPO hours, criticality) of its most critical system (G9d, dr/service.client_rpo).
     jobs: dicts with nbuKey, jobId, parentJobId, jobType, category, policyName, policyType, scheduleType,
     clientName, clientKey, state, status, startTime, endTime, elapsedSec, kbytes (≥ LOOKBACK_DAYS of history)."""
     start = now - dt.timedelta(days=days)
@@ -328,8 +328,13 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
         name = (last or (js[0] if js else None) or {}).get("clientName") or ck
         pols = sorted({j["policyName"] for j in js if j["policyName"]} | set(active_clients.get(ck, [])))
         # RPO follows the schedule of the client's system (daily ≈ 33 h, weekly ≈ 177 h); else the global target
-        sched_rpo = [policy_rpo[p] for p in pols if p in policy_rpo] + ([client_rpo[ck]] if client_rpo and ck in client_rpo else [])
-        rpo = min(sched_rpo) if sched_rpo else th.rpo_hours
+        sched_rpo = [policy_rpo[p] for p in pols if p in policy_rpo]
+        crit_level = None
+        if client_rpo and ck in client_rpo:   # VM of a system: RPO of its criticality, not loosened or tightened by the schedule
+            rpo, crit_level = client_rpo[ck]
+            rpo_src = "criticality"
+        else:
+            rpo, rpo_src = (min(sched_rpo), "schedule") if sched_rpo else (th.rpo_hours, "global")
         rpo_crit = rpo + max(0.0, th.rpo_crit_hours - th.rpo_hours)
         if not js_done:
             status, label, note = "crit", "Không có job", "Có trong policy đang bật nhưng không có job backup nào trong 35 ngày."
@@ -340,7 +345,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
             note = f"{consec} lần lỗi liên tiếp" if consec else ""
             note = (note + "; " if note else "") + f"bản backup thành công gần nhất cách đây {hrs:.0f} giờ."
         elif hrs > rpo:
-            status, label, note = "warn", "Quá RPO", f"Bản backup thành công gần nhất cách đây {hrs:.0f} giờ (RPO {rpo:.0f} giờ{' theo lịch' if sched_rpo else ''})."
+            status, label, note = "warn", "Quá RPO", f"Bản backup thành công gần nhất cách đây {hrs:.0f} giờ (RPO {rpo:.0f} giờ {f'theo mức {crit_level}' if crit_level else 'theo lịch' if rpo_src == 'schedule' else 'ngưỡng chung'})."
         elif last["status"] > 1:
             status, label, note = "warn", "Lỗi lần gần nhất", sc.describe(last["status"])
         elif last["status"] == 1:
@@ -353,7 +358,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
             "lastStatusText": sc.describe(last["status"]) if last else "—",
             "lastSuccessAt": (last_ok["endTime"] or last_ok["startTime"]) if last_ok else None,
             "hoursSinceSuccess": round(hrs, 1) if hrs is not None else None, "consecutiveFail": consec,
-            "rpoHours": round(rpo, 1), "system": next((covered[p] for p in pols if p in covered), None),
+            "rpoHours": round(rpo, 1), "rpoSource": rpo_src, "criticality": crit_level, "system": next((covered[p] for p in pols if p in covered), None),
             "jobs": len(win), "failed": win_fail, "tb": round(sum(_tb(j["kbytes"]) for j in win if j["status"] <= 1), 3),
             "status": status, "statusLabel": label, "note": note,
         })
@@ -450,7 +455,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
                                      else "Kiểm tra lịch chạy và trạng thái client trong policy."))
     rpo_warn = [c for c in clients if c["status"] == "warn" and c["statusLabel"] == "Quá RPO"]
     if rpo_warn:
-        findings.append(_finding("warning", "Client", f"{len(rpo_warn)} client", f"{len(rpo_warn)} client quá RPO {th.rpo_hours:.0f} giờ",
+        findings.append(_finding("warning", "Client", f"{len(rpo_warn)} client", f"{len(rpo_warn)} client quá RPO mục tiêu",
                                  ", ".join(c["client"] for c in rpo_warn[:10]), "Kiểm tra lịch backup và chạy bù (manual backup) cho các client này."))
     if partial_clients:
         findings.append(_finding("warning", "Job", f"{len(partial_clients)} client", f"{len(partial_clients)} client có job thành công một phần (status 1)",
@@ -732,7 +737,7 @@ def _headline(k: Dict[str, Any], th: BackupThresholds, cov: Dict[str, Any], days
     if k.get("scheduleCompliancePct") is not None:
         parts.append(f"{_fmt(k['scheduleCompliancePct'])}% đêm backup đúng lịch")
     if k["clients"]:
-        parts.append(f"{_fmt(k['rpoCompliancePct'])}% client đạt RPO {_fmt(th.rpo_hours, 0)} giờ")
+        parts.append(f"{_fmt(k['rpoCompliancePct'])}% client đạt RPO mục tiêu")
     if k["clientsCrit"]:
         parts.append(f"{k['clientsCrit']} client cần xử lý ngay")
     if cov.get("available") and cov.get("unprotected"):
@@ -838,7 +843,7 @@ def _storage_dict(s) -> Dict[str, Any]:
 def build_report(db, keys: Optional[List[str]] = None, days: int = 7, th: Optional[BackupThresholds] = None,
                  vms: Optional[List[Dict[str, Any]]] = None, now: Optional[dt.datetime] = None,
                  scope: Optional[List[Dict[str, Any]]] = None,
-                 schedules: Optional[List[Dict[str, Any]]] = None, client_rpo: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
+                 schedules: Optional[List[Dict[str, Any]]] = None, client_rpo: Optional[Dict[str, Tuple[float, int]]] = None) -> Dict[str, Any]:
     now = now or dt.datetime.utcnow()
     inp = load_inputs(db, keys, now, days)
     return analyze(inp["jobs"], inp["policies"], inp["storage"], inp["history"], vms, th or BackupThresholds(), now, days, scope, schedules,

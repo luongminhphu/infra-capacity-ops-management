@@ -478,7 +478,7 @@ def _backup_for_vm(db: Session, v: Dict[str, Any], ci=None) -> Optional[Dict[str
     if state is None and cov.get("available") and v.get("isPoweredOn"):
         state = "protected" if client else None
     return {"coverage": state, "client": {k: client.get(k) for k in ("key", "client", "policies", "lastSuccessAt", "hoursSinceSuccess",
-                                                                    "rpoHours", "consecutiveFail", "status", "statusLabel",
+                                                                    "rpoHours", "rpoSource", "criticality", "consecutiveFail", "status", "statusLabel",
                                                                     "lastStatusText", "note")} if client else None,
             "matchedBy": linked.get(client.get("key")) if client and linked else None}
 

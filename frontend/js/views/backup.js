@@ -306,7 +306,7 @@ function bkClients(s) {
   const sel = list.find(c => c.client === st.clientSel);
   return `
     <section class="table-card">
-      <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Client &amp; RPO</div><p class="panel-sub">RPO = thời gian từ bản backup thành công gần nhất (status 0 hoặc 1). Cảnh báo khi quá ${bkNum(s.thresholds.rpo_hours)} giờ; nghiêm trọng khi quá ${bkNum(s.thresholds.rpo_crit_hours)} giờ hoặc lỗi liên tiếp từ ${s.thresholds.consecutive_fail} lần.</p></div>
+      <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Client &amp; RPO</div><p class="panel-sub">RPO mục tiêu: VM thuộc hệ thống theo mức quan trọng (Cài đặt → Ngưỡng backup), client khác theo lịch backup hoặc ngưỡng chung ${bkNum(s.thresholds.rpo_hours)} giờ. Nghiêm trọng khi quá RPO thêm ${bkNum(s.thresholds.rpo_crit_hours - s.thresholds.rpo_hours)} giờ hoặc lỗi liên tiếp từ ${s.thresholds.consecutive_fail} lần. Tab DR đo theo bản khôi phục được trong catalog.</p></div>
         <div class="panel-toolbar">
           <select data-bk-filter="clientStatus" aria-label="Lọc theo đánh giá">${['all', 'crit', 'warn', 'ok'].map(k => `<option value="${k}" ${f.status === k ? 'selected' : ''}>${k === 'all' ? 'Tất cả' : BK_STATUS[k]} (${cnt(k)})</option>`).join('')}</select>
           <span class="search-box"><i data-lucide="search"></i><input type="text" data-bk-filter="clientQ" placeholder="Tìm client / IP / policy" aria-label="Tìm client, IP hoặc policy" value="${esc(f.q)}"/></span>
@@ -332,6 +332,7 @@ function bkClientDetail(c) {
       ${fact('Job gần nhất', bkDate(c.lastJobAt))}
       ${fact('Thành công gần nhất', bkDate(c.lastSuccessAt))}
       ${fact('Đã qua (RPO)', bkHours(c.hoursSinceSuccess))}
+      ${fact('RPO mục tiêu', `${bkNum(c.rpoHours)} giờ · ${c.rpoSource === 'criticality' ? `theo mức ${esc(String(c.criticality))}` : c.rpoSource === 'schedule' ? 'theo lịch' : 'ngưỡng chung'}`)}
       ${fact('Lỗi liên tiếp', c.consecutiveFail ? String(c.consecutiveFail) : '—')}
       ${fact('Job trong kỳ', `${bkNum(c.jobs)} · lỗi ${bkNum(c.failed)}`)}
       ${fact('Dung lượng', `${bkNum(c.tb, 2)} TB`)}

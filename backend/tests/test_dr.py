@@ -33,11 +33,33 @@ def test_rpo_by_criticality_in_backup_analysis():
     th = analysis.BackupThresholds()
     base = {c["client"]: c for c in analysis.analyze(jobs, [], [], [], None, th, NOW)["clients"]}
     assert (base["core-db01"]["status"], base["core-db01"]["rpoHours"]) == ("warn", 26.0)        # 30 h > global 26 h
-    rep = analysis.analyze(jobs, [], [], [], None, th, NOW, client_rpo={"core-db01": 24.0, "web01": 48.0})
+    rep = analysis.analyze(jobs, [], [], [], None, th, NOW, client_rpo={"core-db01": (24.0, 1), "web01": (48.0, 3)})
     by = {c["client"]: c for c in rep["clients"]}
     assert (by["core-db01"]["status"], by["core-db01"]["statusLabel"], by["core-db01"]["rpoHours"]) == ("warn", "Quá RPO", 24.0)   # level 1
     assert (by["web01"]["status"], by["web01"]["rpoHours"]) == ("ok", 48.0)                    # level 3: within 48 h
-    assert analysis.analyze([_job("x", 30)], [], [], [], None, th, NOW, client_rpo={"other": 24.0})["clients"][0]["rpoHours"] == 26.0
+    assert analysis.analyze([_job("x", 30)], [], [], [], None, th, NOW, client_rpo={"other": (24.0, 1)})["clients"][0]["rpoHours"] == 26.0
+
+
+def test_client_rpo_by_criticality_numbers():
+    th = analysis.BackupThresholds()
+    run = lambda h, rpo: analysis.analyze([_job("c", h)], [], [], [], None, th, NOW, client_rpo=rpo)["clients"][0]
+    c = run(30, {"c": (24.0, 1)})
+    assert (c["status"], c["statusLabel"], c["rpoHours"], c["rpoSource"], c["criticality"]) == ("warn", "Quá RPO", 24.0, "criticality", 1)
+    assert run(80, {"c": (24.0, 1)})["status"] == "crit"            # crit above 24 + (72 - 26) = 70 h
+    assert run(60, {"c": (24.0, 1)})["status"] == "warn"
+    assert run(40, {"c": (48.0, 3)})["status"] == "ok"             # no min() with the nightly schedule
+    plain = run(40, None)
+    assert (plain["rpoSource"], plain["criticality"]) == ("global", None) and plain["rpoHours"] == 26.0
+
+
+def test_client_rpo_picks_most_critical_system(db):  # noqa: F811
+    from app.owners.models import System
+    for i, c in ((1, 1), (2, 3)):
+        db.add(System(id=i, code=f"SYS-000{i}", name=f"s{i}", name_norm=f"s{i}", criticality=c, status="active"))
+    db.flush()
+    vm = {"vm": "shared01"}
+    assert service.client_rpo(db, "24,24,48,168", {1: [vm], 2: [vm]})["shared01"] == (24.0, 1)
+    assert service.client_rpo(db, "24,24,48,168", {2: [vm]})["shared01"] == (48.0, 3)
 
 
 def _img(client, hours_ago, copies):
@@ -122,7 +144,7 @@ def test_db_demo_seed_report_client_rpo_and_inbox(db, monkeypatch):  # noqa: F81
         assert x["level"] == R.worst([x["drill"]["level"], x["immutableCheck"]["level"], "bad" if x["overRpo"] and x["criticality"] in R.CRITICAL else "warn" if x["overRpo"] else "ok"])
         assert len(x["reasons"]) == sum(1 for l in (x["drill"], x["immutableCheck"]) if l["reason"]) + (1 if x["overRpo"] else 0)
     rpo = service.client_rpo(db, "24,24,48,168")
-    assert rpo["core-vm00"] == 24.0 and "core-vm09" not in rpo                                  # VM of no system: global target
+    assert rpo["core-vm00"] == (24.0, 1) and "core-vm09" not in rpo                                  # VM of no system: global target
     titles = [i["title"] for i in inbox.dr_items(db)]
     assert any(t.startswith("VCSA vc2:") for t in titles) and any("Core Banking (demo)" in t for t in titles)
     with pytest.raises(ValueError):

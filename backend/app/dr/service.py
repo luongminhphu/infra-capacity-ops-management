@@ -4,7 +4,7 @@ import datetime as dt
 import json
 import logging
 from collections import defaultdict
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
@@ -234,20 +234,20 @@ def system_members(db: Session) -> Dict[int, List[Dict[str, Any]]]:
     return out
 
 
-def client_rpo(db: Session, rpo_text: str, members: Optional[Dict[int, List[Dict[str, Any]]]] = None) -> Dict[str, float]:
-    """backup client key → RPO hours of its system's criticality (smallest when a client serves several). Feeds backup/analysis.
+def client_rpo(db: Session, rpo_text: str, members: Optional[Dict[int, List[Dict[str, Any]]]] = None) -> Dict[str, Tuple[float, int]]:
+    """backup client key → (RPO hours, criticality) of its most critical system (lowest level number when a client serves several). Feeds backup/analysis.
     members: `system_members(db)` when the caller already read it."""
     from ..owners.models import System
     rpo = R.parse_rpo(rpo_text)
     crit = {s.id: s.criticality for s in db.query(System.id, System.criticality).filter(System.status == "active")}
-    out: Dict[str, float] = {}
+    best: Dict[str, int] = {}
     for sid, vms in (members if members is not None else system_members(db)).items():
         if sid not in crit:
             continue
         for v in vms:
             for k in vm_client_keys(v):
-                out[k] = min(out.get(k, 1e9), rpo[crit[sid]])
-    return out
+                best[k] = min(best.get(k, 99), crit[sid])
+    return {k: (float(rpo[c]), c) for k, c in best.items()}
 
 
 def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.datetime] = None, osc=None, th=None, members=None) -> Dict[str, Any]:

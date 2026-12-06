@@ -206,7 +206,7 @@ def _clients(r: Dict[str, Any]) -> str:
     return f"""
   <div class="section">
     <div class="section-title"><span class="sec-num">#</span>Client cần xử lý — RPO và lỗi lặp lại</div>
-    <div class="section-sub">{vn(len(bad), 0)} / {vn(len(r['clients']), 0)} client chưa đạt RPO của chính nó (RPO theo lịch của nhóm và mức quan trọng của hệ thống; client chưa có lịch dùng mặc định {vn(th['rpo_hours'], 0)} giờ). Nghiêm trọng khi quá RPO thêm {vn(th['rpo_crit_hours'] - th['rpo_hours'], 0)} giờ hoặc lỗi liên tiếp từ {th['consecutive_fail']} lần.</div>
+    <div class="section-sub">{vn(len(bad), 0)} / {vn(len(r['clients']), 0)} client chưa đạt RPO mục tiêu (VM thuộc hệ thống dùng RPO theo mức quan trọng; client khác dùng RPO theo lịch backup, chưa có lịch thì ngưỡng chung {vn(th['rpo_hours'], 0)} giờ). Nghiêm trọng khi quá RPO mục tiêu thêm {vn(th['rpo_crit_hours'] - th['rpo_hours'], 0)} giờ hoặc lỗi liên tiếp từ {th['consecutive_fail']} lần.</div>
     {_table(["Client", "IP", "Policy", "Thành công gần nhất", "Đã qua", "Lỗi liên tiếp", "Kết quả lần cuối", "Đánh giá"], rows,
             widths=["16%", "11%", "15%", "12%", "8%", "7%", "19%", "12%"])}
     {more}
@@ -897,9 +897,9 @@ def _read_box(r: Dict[str, Any], servers: List[Dict[str, Any]]) -> str:
         "<b>schedule</b> = lịch chạy của policy. Job con của một lần chạy VMware hoặc multistream không đếm trùng với job cha.",
         f"<b>Tỷ lệ thành công</b> = (thành công + thành công một phần) / job đã kết thúc trong kỳ. Mục tiêu từ {vn(th.get('success_target_pct'), 0)}%, "
         f"nghiêm trọng khi dưới {vn(th.get('success_crit_pct'), 0)}%. Thành công một phần (mã 1) tính là thành công nhưng cần rà soát.",
-        "<b>RPO</b> = mất tối đa bao nhiêu giờ dữ liệu. RPO của một client là số nhỏ hơn trong hai số: RPO theo lịch của policy "
-        "(mỗi đêm ≈ 1 ngày + cửa sổ + ân hạn) và RPO theo mức quan trọng của hệ thống." + by_level
-        + f" Client chưa có lịch: {vn(th.get('rpo_hours'), 0)} giờ. Nghiêm trọng khi quá RPO thêm {vn((th.get('rpo_crit_hours') or 0) - (th.get('rpo_hours') or 0), 0)} giờ "
+        "<b>RPO</b> = mất tối đa bao nhiêu giờ dữ liệu. VM thuộc hệ thống dùng RPO theo mức quan trọng của hệ thống; "
+        "client khác dùng RPO theo lịch của policy (mỗi đêm ≈ 1 ngày + cửa sổ + ân hạn)." + by_level
+        + f" Client chưa có lịch: ngưỡng chung {vn(th.get('rpo_hours'), 0)} giờ. Nghiêm trọng khi quá RPO mục tiêu thêm {vn((th.get('rpo_crit_hours') or 0) - (th.get('rpo_hours') or 0), 0)} giờ "
           f"hoặc lỗi liên tiếp từ {th.get('consecutive_fail')} lần.",
         "<b>Bản WORM</b> = bản backup ở kho không xoá hoặc sửa được trong thời hạn khoá, chống mã độc tống tiền. Hệ thống có bản WORM khi mọi VM đã backup của nó có một bản ở kho WORM.",
         "<b>SLP</b> (storage lifecycle policy) điều khiển bản sao sang kho dự phòng (duplication / replication). Tỷ lệ sao chép = job sao chép thành công / tổng job sao chép.",
