@@ -59,3 +59,4 @@
 - Gate 1 (C-55..C-61), Gate 2 (C-62..C-68) xử lý; /simplify → SD-4.
 - /simplify chưa sửa (ghi vào PR): `_chunks` ở itsm/fulfil.py + cmdb/registry.py (ngoài diff); hook style theo dòng trong `excel_style._write_rows`; gộp quy tắc "kỳ trước" với `review._prev_decisions` (khác quy tắc); `ReviewItem.signals_dict`; PDF chưa có so sánh.
 - Security review: không endpoint mới; dòng Đã bỏ chỉ từ hệ thống trong phạm vi; newMoved chỉ lộ có / không; ô Excel qua `guard_formula` của `_write_rows`; nhãn kỳ chỉ dùng tham số bind.
+- 2026-12-06 dead-code: graphify + grep → xoá 10 hàm chết + ~20 import thừa (DC-1 Sonnet, phần known_sources/busy_elsewhere/noqa Opus), _platform tra một lần mỗi khoá vCenter. Gate 1 bỏ qua (xoá code đã grep). Local chỉ Python 3.11: pyflakes sạch, pytest đủ chờ CI.

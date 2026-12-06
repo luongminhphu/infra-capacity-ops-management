@@ -115,11 +115,6 @@ def build_capacity_model(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]],
     }
 
 
-def get_cluster_list(hosts, vms) -> List[str]:
-    names = {h.get("cluster") for h in hosts} | {v.get("cluster") for v in vms}
-    return sorted(n for n in names if n)
-
-
 def cluster_groups(hosts, vms) -> List[tuple]:
     """One pass: [(vcenterKey, name, hosts, vms)] per (vCenter, cluster) pair, sorted by (name, vcenterKey)
     by code point — same as core.js buildClusterGroups(). Missing vcenterKey -> "". Same-named clusters on

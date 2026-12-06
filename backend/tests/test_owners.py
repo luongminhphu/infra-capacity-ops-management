@@ -106,10 +106,7 @@ def test_duplicate_assignment_blocked_move_and_manual_wins(app_, admin, vms):  #
     # manual wins over automatic sources
     s = SessionLocal()
     try:
-        assert service.assign_auto(s, vm, a["id"], "rule") == "kept_manual"
-        assert service.assign_auto(s, vms["own-db-01"], a["id"], "attribute") == "added"
-        s.commit()
-        assert service.assign_auto(s, vms["own-db-01"], b["id"], "rule") == "updated"
+        s.add(SystemMember(ci_id=vms["own-db-01"], system_id=b["id"], source="rule", confidence="weak", assigned_by="auto:rule"))
         s.commit()
     finally:
         s.close()

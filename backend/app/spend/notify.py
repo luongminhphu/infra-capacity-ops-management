@@ -7,7 +7,6 @@
 """
 import html
 import re
-import urllib.error
 from dataclasses import dataclass
 from typing import Iterable, List, Optional, Sequence
 
@@ -16,7 +15,7 @@ from ..shared import mailer
 from .models import SpendNotifyChannel, SpendSmtpConfig
 from .service import EMAIL_RE
 
-from ..shared.webhook import (DISCORD_HOSTS, WebhookError as NotifyError, post_json, slack_escape, slack_payload,  # noqa: F401,E402
+from ..shared.webhook import (WebhookError as NotifyError, post_json, slack_escape, slack_payload,  # noqa: E402
                               teams_escape, teams_payload, telegram_payload, validate_discord_url, validate_slack_url,
                               validate_teams_url, validate_telegram_url)
 DISCORD_LIMIT = 1900          # Discord rejects content over 2000 characters

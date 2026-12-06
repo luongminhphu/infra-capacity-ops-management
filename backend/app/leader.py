@@ -16,7 +16,7 @@ import logging
 import threading
 import zlib
 from contextlib import contextmanager
-from typing import Iterator, List
+from typing import Iterator
 
 from sqlalchemy import text
 
@@ -179,17 +179,3 @@ def db_source_lock(kind: str, key: str) -> Iterator[bool]:
                     pass
     finally:
         conn.close()
-
-
-def busy_elsewhere(names: List[str]) -> List[str]:
-    """`kind:key` names whose cross-pod lock is held right now (by any pod)."""
-    if not is_postgres() or not names:
-        return []
-    try:
-        with _engine().connect() as conn:
-            held = {int(r[0]) for r in conn.execute(text(
-                "SELECT objid FROM pg_locks WHERE locktype = 'advisory' AND granted AND classid = :ns"), {"ns": SOURCE_NS})}
-    except Exception:
-        return []
-    return [n for n in names if source_key(*n.split(":", 1)) in held]
-

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ..cmdb.models import Ci
 from ..models import AuditLog, User
 from ..shared.text import like_pattern, norm_text
-from .models import ENVS, SOURCES, OwnerSequence, System, SystemMember
+from .models import ENVS, OwnerSequence, System, SystemMember
 
 EMAIL = re.compile(r"^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$")
 ENV_ALIASES = {"production": "prod", "prd": "prod", "test": "uat", "staging": "uat", "development": "dev",
@@ -320,24 +320,6 @@ def unassign(db: Session, user: User, s: System, ci_ids: List[int], ip: Optional
     audit(db, user, "owners.member.unassign", ip, system=s.code, removed=n, ciIds=ids[:50])
     invalidate_scope_cache()
     return n
-
-
-def assign_auto(db: Session, ci_id: int, system_id: int, source: str, confidence: str = "weak") -> str:
-    """Automatic assignment (attribute / tag / rule / itsm, from G2b): never overrides a manual one.
-    Returns "added" | "updated" | "kept_manual" | "unchanged"."""
-    if source not in SOURCES or source == "manual":
-        raise ValueError("automatic source expected")
-    invalidate_scope_cache()
-    m = db.query(SystemMember).filter(SystemMember.ci_id == ci_id).first()
-    if m is None:
-        db.add(SystemMember(ci_id=ci_id, system_id=system_id, source=source, confidence=confidence, assigned_by=f"auto:{source}"))
-        return "added"
-    if m.source == "manual":
-        return "kept_manual"
-    if (m.system_id, m.source, m.confidence) == (system_id, source, confidence):
-        return "unchanged"
-    m.system_id, m.source, m.confidence, m.assigned_by, m.assigned_at = system_id, source, confidence, f"auto:{source}", dt.datetime.utcnow()
-    return "updated"
 
 
 def system_of_vm(db: Session, ci_id: int) -> Optional[Dict[str, Any]]:

@@ -12,7 +12,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 # ---------------------------------------------------------------- numbers
-from ..shared.text import MAX_ABS, _bounded, norm_text, parse_number, to_int  # noqa: E402,F401  (shared; old names kept)
+from ..shared.text import norm_text, parse_number  # noqa: E402
 
 
 # ---------------------------------------------------------------- reading tables
@@ -183,7 +183,7 @@ def lines_from_rows(rows: Sequence[Sequence[Any]]) -> Extracted:
     return out
 
 
-from ..shared.xlsx_io import MAX_PART, MAX_TOTAL, guard_zip as _guard_zip  # noqa: E402,F401  (shared guard; old name kept)
+from ..shared.xlsx_io import guard_zip as _guard_zip  # noqa: E402
 
 
 def read_xlsx(data: bytes) -> Extracted:

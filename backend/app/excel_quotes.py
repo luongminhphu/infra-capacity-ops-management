@@ -13,7 +13,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from openpyxl import Workbook
-from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.styles import Alignment, Border, Font, Side
 from openpyxl.utils import get_column_letter
 
 from .excel_style import FAINT, MONEY, NAVY, _fill, _font, _print_setup, _section, _sheet_title, _widths

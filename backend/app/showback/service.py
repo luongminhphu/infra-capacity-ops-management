@@ -121,8 +121,3 @@ def report(db: Session, year: Optional[int] = None, system_ids: Optional[Iterabl
     tiers = sorted({(v["tier"], v["tierName"]) for v in vms if v["tier"]}) if with_basis else []
     return {"year": year, "prices": pr, "tiers": [{"key": k, "name": n} for k, n in tiers], **res,
             **({"basis": basis(db, year, used)} if with_basis else {}), "ownerScope": osc.describe(db) if scoped else ""}
-
-
-def system_month(db: Session, system_id: int, rep: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
-    rep = rep or report(db, system_ids=[system_id], with_basis=False)
-    return next((g for g in rep["bySystem"] if g["key"] == system_id), None)

@@ -6,7 +6,7 @@ from app.cmdb.builder import Graph, _physical
 from app.correlation import net
 from app.correlation.models import NetIface
 from app.database import SessionLocal
-from app.shared.identity import ip_for_identity, is_junk_serial, is_virtual_mac, usable_serial
+from app.shared.identity import ip_for_identity, is_junk_serial, usable_serial
 from app.storage import netapp, pure
 from app.vcenter.client import host_vnics, vm_nics
 from test_spend_opex import app_  # noqa: F401  (fixture: app started, schema created)
@@ -20,14 +20,11 @@ def test_junk_serials():
     assert usable_serial("  7fhkz53 ") == "7FHKZ53"
 
 
-def test_identity_ip_and_virtual_mac():
+def test_identity_ip():
     assert ip_for_identity("10.1.2.3") == "10.1.2.3"
     assert ip_for_identity("2001:db8::1") == "2001:db8::1"
     for v in ("169.254.10.1", "fe80::1", "127.0.0.1", "0.0.0.0", "224.0.0.5", "::1", "abc", None):
         assert ip_for_identity(v) is None, v
-    assert is_virtual_mac("00:50:56:aa:bb:cc") and is_virtual_mac("00-15-5D-01-02-03")
-    assert is_virtual_mac("01:00:5e:00:00:01")             # multicast bit
-    assert not is_virtual_mac("b0:7b:25:01:02:03") and not is_virtual_mac("nonsense")
 
 
 def _o(**kw):

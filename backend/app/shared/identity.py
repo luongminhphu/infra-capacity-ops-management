@@ -87,16 +87,6 @@ def ip_for_identity(s: Any) -> Optional[str]:
     return ip
 
 
-# OUI of virtual NICs (VMware, Hyper-V, KVM / QEMU, Xen, VirtualBox): a VM NIC, never a physical port.
-VIRTUAL_MAC_PREFIXES = ("00:50:56", "00:0c:29", "00:05:69", "00:1c:14", "00:15:5d", "52:54:00", "00:16:3e", "08:00:27")
-
-
-def is_virtual_mac(mac: Any) -> bool:
-    """True for a hypervisor-assigned MAC (VIRTUAL_MAC_PREFIXES) or a multicast MAC (low bit of the first octet)."""
-    m = norm_mac(mac)
-    return bool(m) and (m.startswith(VIRTUAL_MAC_PREFIXES) or int(m[:2], 16) & 1 == 1)
-
-
 # Docker bridge (02:42) and VRRP / HSRP virtual routers: shared across machines. Not the locally-administered bit: KVM 52:54:00 is a real VM MAC.
 _NOISE_MAC_PREFIXES = ("02:42:", "00:00:5e:00:01:", "00:00:5e:00:02:")
 

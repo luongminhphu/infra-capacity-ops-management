@@ -4,7 +4,7 @@ Both receive FACTS computed by code (inbox items, capacity brief, backup KPIs, b
 before sending, and return {headline, points[{level, text}], decisions[]} written in Vietnamese. The
 answer never replaces numbers: it is a summary shown with the label "AI soạn", next to the rule-based
 text which stays the reference."""
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, Optional
 
 from sqlalchemy.orm import Session
 
