@@ -35,8 +35,8 @@ async function renderHealthScores() {
   if (!mount) return;
   mount.innerHTML = uiLoading();
   let d;
-  try { d = await apiCached('/health-score', { onFresh: apiFreshRedraw(mount, renderHealthScores) }); } catch (err) { mount.innerHTML = uiError(err.message); return; }
-  hsState.data = d;
+  try { d = await apiCached('/health-score', { onFresh: apiFreshRedraw(mount, renderHealthScores) }); } catch (err) { mount.innerHTML = uiError(err.message); hsState.error = true; hsVerdictNote(); return; }
+  hsState.data = d; hsState.error = false;
   const table = (rows, kind) => `<div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>${kind === 'cluster' ? 'Cluster' : 'Hệ thống'}</th>
       <th class="num">Điểm</th><th>90 ngày</th><th>Trừ nhiều nhất</th></tr></thead><tbody>${rows.map((x, i) => `<tr class="infra-row" tabindex="0" data-hs-open="${kind}|${i}">
       <td>${HS_LV(x.level)}</td><td>${kind === 'cluster' ? uiEntityLink('cluster', x.name, x.vcenterKey, false) : `<b>${esc(x.code)}</b>`}<span class="muted-sub">${esc(kind === 'cluster' ? x.vcenterKey : x.name)} · ${uiNumber(x.vms)} VM</span></td>
@@ -47,16 +47,10 @@ async function renderHealthScores() {
     ${table(d.clusters, 'cluster')}<div class="sp-h">Theo hệ thống</div>${table(d.systems, 'system')}`;
   hsVerdictNote();
 }
-const hsState = { data: null };
+const hsState = { data: null, error: false };
 
-/* Verdict above is Capacity only; surface cluster scores worse than "ok" so the two readings do not contradict. */
-function hsVerdictNote() {
-  const el = $('#execScoreNote');
-  if (!el || !hsState.data) return;
-  const n = (lv) => hsState.data.clusters.filter(c => c.level === lv).length;
-  const [crit, bad] = [n('crit'), n('bad')];
-  el.innerHTML = crit + bad ? `Điểm sức khoẻ: ${uiNumber(crit)} cluster ${uiPill('crit', 'VƯỢT NGƯỠNG')} ${uiNumber(bad)} cluster ${uiPill('bad', 'CẢNH BÁO')} — kết luận trên chỉ xét capacity. <button class="link-btn" type="button" data-scroll-to="execScoreMount">xem bảng điểm</button>` : '';
-}
+/* The Điều hành verdict folds in cluster scores: redraw it from the stored brief. */
+function hsVerdictNote() { if (execBriefLast) renderExecutiveBriefCard(execBriefLast); }
 
 document.addEventListener('click', (e) => {
   const row = e.target.closest('[data-hs-open]');

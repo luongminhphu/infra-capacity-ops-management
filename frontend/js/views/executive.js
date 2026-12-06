@@ -125,8 +125,8 @@ function renderExecutiveByVcenterChart(byVcenter) {
 }
 
 /* ---- Management brief (headline, key points, recommendations, decision
-   register). Fetched from the backend so the web view shows exactly the same
-   wording as the Executive PDF; degrades gracefully when unavailable. ---- */
+   register). Fetched from the backend so the capacity wording matches the Executive PDF; the web verdict can be
+   worse than the PDF because it also folds in the cluster health scores (health_score.js). Degrades gracefully. ---- */
 const PRIORITY_PILL_CLS = { cao: 'prio-cao', tb: 'prio-tb', thap: 'prio-thap', info: 'prio-info' };
 
 function briefPriorityPill(rec) {
@@ -134,22 +134,45 @@ function briefPriorityPill(rec) {
   return `${uiPill(cls, rec.priority_label || rec.priority || '')}`;
 }
 
+let execBriefLast = null;   // re-drawn by hsVerdictNote when the health scores arrive (idempotent)
+
+/* Worst cluster-score level for the selected vCenter, or null when scores are not worse than `capCls`. */
+function execScoreVerdict(capCls) {
+  const vc = historyVcenterParam();
+  const cl = ((hsState.data || {}).clusters || []).filter(c => vc === 'all' || c.vcenterKey === vc);
+  if (!cl.length) return null;
+  const lv = uiWorst(...cl.map(c => c.level));
+  if ((UI_LEVEL_RANK[lv] ?? 9) >= (UI_LEVEL_RANK[capCls || 'na'] ?? 4)) return null;
+  const at = cl.filter(c => c.level === lv).sort((a, b) => a.score - b.score);
+  return { lv, n: at.length, worst: at[0] };
+}
+
 function renderExecutiveBriefCard(brief) {
   const card = $('#execBrief');
   if (!card) return;
+  execBriefLast = brief;
   if (!brief || !brief.available) {
     card.className = 'card exec-brief-card';
     card.innerHTML = `<div class="empty-state">${esc((brief && brief.message) || 'Chưa có dữ liệu để tổng hợp nhận định. Hãy đồng bộ vCenter hoặc import dữ liệu trước.')}</div>`;
     return;
   }
-  card.className = `verdict tone-rule-${brief.health_cls || 'na'}`;
+  const sv = execScoreVerdict(brief.health_cls);
+  const cls = sv ? sv.lv : (brief.health_cls || 'na');
+  const [, word] = sv ? UI_LEVELS[sv.lv] : [cls, brief.health_word || ''];
+  const label = sv ? 'Kết luận chung (capacity + điểm sức khoẻ cluster)' : 'Kết luận capacity';
   const storageNote = brief.include_storage ? '' : '<span>Storage không đánh giá (SAN dùng chung)</span>';
-  card.innerHTML = uiVerdictInner(`${uiPill(brief.health_cls || 'na', brief.health_word || '')}<span>Kết luận capacity · ${esc(brief.scope || '')}</span>${storageNote}`,
-    esc(brief.headline || ''),
-    `<ul class="verdict-points">${(brief.points || []).map(p => `<li>${esc(p)}</li>`).join('')}</ul>
+  const headline = sv
+    ? `${uiNumber(sv.n)} cluster điểm sức khoẻ ${esc(word)}: ${esc(sv.worst.name)} ${uiNumber(sv.worst.score, 1)}/100 — ${hsTop(sv.worst)}`
+    : esc(brief.headline || '');
+  const points = (sv ? [`Capacity: ${brief.headline || ''}`] : []).concat(brief.points || []);
+  const note = sv ? 'Báo cáo PDF Điều hành chỉ xét capacity. ' : (hsState.error ? 'Chưa tải được điểm sức khoẻ. ' : '');
+  const toScores = sv ? '<button class="link-btn" type="button" data-scroll-to="execScoreMount">xem bảng điểm</button>' : '';
+  card.className = `verdict tone-rule-${cls}`;
+  card.innerHTML = uiVerdictInner(`${uiPill(cls, word)}<span>${label} · ${esc(brief.scope || '')}</span>${storageNote}`,
+    headline,
+    `<ul class="verdict-points">${points.map(p => `<li>${esc(p)}</li>`).join('')}</ul>
     <p class="verdict-decision">${esc(brief.decision_line || '')}</p>
-    <p class="verdict-score" id="execScoreNote"></p>`);
-  hsVerdictNote();
+    <p class="verdict-score">${note}${toScores}</p>`);
 }
 
 function renderExecutiveRecommendations(brief) {
@@ -195,7 +218,7 @@ function renderExecutiveDecisionRegister(brief) {
   const panel = $('#execDecisionPanel');
   const tbody = document.querySelector('#execDecisionTable tbody');
   if (!tbody) return;
-  const recs = ((brief && brief.available && brief.recommendations) || []).filter(r => r.priority !== 'info');
+  const recs = ((brief && brief.available && brief.recommendations) || []).filter(r => r.needsDecision);
   panel.classList.toggle('hidden', !recs.length);
   tbody.innerHTML = recs.map((r, i) => `
     <tr>
