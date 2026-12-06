@@ -71,7 +71,9 @@ function renderBomView() {
   refreshIcons();
   bomBind();
   openDet.forEach(i => { const el = mount.querySelector(`details[data-bom-det="${i}"]`); if (el) el.open = true; });
-  mount.querySelectorAll('.bom-summary textarea').forEach(bomGrow);
+  const tas = [...mount.querySelectorAll('.bom-summary textarea')];   // batched: one layout instead of one per box
+  tas.forEach(t => { t.style.height = 'auto'; });
+  tas.map(t => t.scrollHeight + t.offsetHeight - t.clientHeight).forEach((h, i) => { tas[i].style.height = h + 'px'; });
   window.scrollTo(0, scrollY);
   const f = focusSel && mount.querySelector(focusSel);
   if (f) f.focus({ preventScroll: true });

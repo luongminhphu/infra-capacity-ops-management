@@ -1357,7 +1357,7 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 #rnSearchOut mark{background:var(--status-warn-bg);color:inherit;border-radius:2px;}
 .rn-metric{max-width:360px;margin:var(--space-2) 0;}
 .rn-chart{position:relative;width:100%;}
-.money-hint{display:block;margin-top:var(--space-1);font-size:12px;color:var(--text-secondary);font-variant-numeric:tabular-nums;}
+.money-hint{margin-top:var(--space-1);font-variant-numeric:tabular-nums;}   /* with .field-help */
 .money-hint.is-bad{color:var(--danger-fg);}
 
 /* Licence what-if: grid cells may shrink; HA pills wrap instead of stretching the page. */

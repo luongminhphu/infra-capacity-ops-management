@@ -159,8 +159,7 @@ function sbBind(mount) {
           if (msg && !bad) bad = [el, msg];
         }
         if (bad) { uiAlert(bad[1]); bad[0].focus(); return null; }
-        const pr0 = sbState.data.prices, cur = (key) => { const [k, tier] = key.split('|'); return String(k === 'disk_gb' ? pr0.disk_gb[tier || ''] : pr0[k]); };
-        const changed = inputs.filter(el => (pr0.saved || []).includes(el.dataset.sbPrice) && el.value.trim() !== cur(el.dataset.sbPrice));
+        const changed = inputs.filter(el => el.defaultValue !== '' && el.value.trim() !== el.defaultValue);   // only saved prices render a value
         if (changed.length && !(await uiConfirm(`Ghi đè đơn giá năm ${sbState.year}? ${changed.length} đơn giá đã lưu sẽ bị đổi hoặc xoá.`, { okLabel: 'Ghi đè' }))) return null;
         inputs.forEach(el => {
           const [k, tier] = el.dataset.sbPrice.split('|');

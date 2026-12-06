@@ -1007,7 +1007,11 @@ function uiDateUpgrade(root) {
     });
   });
 }
-new MutationObserver((list) => list.forEach(r => r.addedNodes.forEach(n => { if (n.nodeType === 1 && (/** @type {Element} */ (n).firstElementChild || /** @type {Element} */ (n).matches('input[data-date]'))) { uiDateUpgrade(/** @type {Element} */ (n)); uiMoneyHints(/** @type {Element} */ (n)); } })))
+new MutationObserver((list) => list.forEach(r => r.addedNodes.forEach(n => {
+  if (n.nodeType !== 1) return;
+  const el = /** @type {Element} */ (n);
+  if (el.firstElementChild || el.matches('input[data-date]')) { uiDateUpgrade(el); uiMoneyHints(el); }
+})))
   .observe(document.documentElement, { childList: true, subtree: true });
 document.addEventListener('DOMContentLoaded', () => { uiDateUpgrade(document); uiMoneyHints(document); });
 
@@ -1017,7 +1021,7 @@ function uiMoneyHint(/** @type {HTMLInputElement} */ el) {
   let h = /** @type {HTMLElement|null} */ (el.nextElementSibling);
   if (!h || !h.classList.contains('money-hint')) {
     h = document.createElement('small');
-    h.className = 'money-hint';
+    h.className = 'field-help money-hint';
     h.id = `ui-money-${++uiDateSeq}`;
     el.setAttribute('aria-describedby', h.id);
     el.after(h);
@@ -1027,7 +1031,7 @@ function uiMoneyHint(/** @type {HTMLInputElement} */ el) {
   h.hidden = !bad && el.value === '';
   h.classList.toggle('is-bad', bad);
   if (bad) h.textContent = 'Số tiền không hợp lệ';
-  else if (!h.hidden) h.textContent = `= ${uiNumber(n)} đ` + (n >= 1e9 ? ` · ≈ ${uiNumber(n / 1e9, 2)} tỷ đ` : n >= 1e6 ? ` · ≈ ${uiNumber(n / 1e6, 2)} triệu đ` : '');
+  else if (!h.hidden) h.textContent = `= ${uiMoney(n)}` + (n >= 1e9 ? ` · ≈ ${uiNumber(n / 1e9, 2)} tỷ đ` : n >= 1e6 ? ` · ≈ ${uiNumber(n / 1e6, 2)} triệu đ` : '');
 }
 function uiMoneyHints(/** @type {Element} */ root) {
   root.querySelectorAll('input[data-money]').forEach(el => uiMoneyHint(/** @type {HTMLInputElement} */ (el)));

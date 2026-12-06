@@ -6,14 +6,11 @@
 function renderLicWhatif() {
   const st = licState();
   const w = st.whatif;
-  const clusters = [...new Set(st.inv.hosts.map(h => `${h.vcenterKey || ''}||${h.cluster}`))].sort().map(k => { const [vc, cl] = k.split('||'); return { vc, cl }; });
-  const clOpt = (id, cur) => `<select id="${id}">${clusters.map(c => `<option value="${esc(c.vc)}||${esc(c.cl)}"${cur === `${c.vc}||${c.cl}` ? ' selected' : ''}>${esc(c.cl)} (${esc(c.vc || 'import')})</option>`).join('')}</select>`;
+  const clusters = [...new Set(st.inv.hosts.map(h => `${h.vcenterKey || ''}||${h.cluster}`))].sort().map(k => { const [vc, cl] = k.split('||'); return { vc, cl, key: k }; });
+  const clOpt = (id, cur) => `<select id="${id}">${clusters.map(c => `<option value="${esc(c.vc)}||${esc(c.cl)}"${cur === c.key ? ' selected' : ''}>${esc(c.cl)} (${esc(c.vc || 'import')})</option>`).join('')}</select>`;
   const f = w.form;
-  if (w.type === 'move_vms' && !f.target) { // default target = first cluster other than the source (select's first option when unset)
-    const src = f.cluster || (clusters[0] ? `${clusters[0].vc}||${clusters[0].cl}` : '');
-    const other = clusters.find(c => `${c.vc}||${c.cl}` !== src);
-    if (other) f.target = `${other.vc}||${other.cl}`;
-  }
+  // default target = first cluster other than the source (the select's first option when unset)
+  if (w.type === 'move_vms' && !f.target) f.target = clusters.find(c => c.key !== (f.cluster || clusters[0]?.key))?.key;
   let fields = '';
   if (w.type === 'add_host') fields = `<div class="field"><label>Cluster</label>${clOpt('lwCluster', f.cluster)}</div><div class="field"><label>Số host thêm</label><input id="lwCount" type="number" min="1" value="${f.count ?? 1}"></div><div class="field"><label>Core / host ${uiInfo('Trống = như host hiện có')}</label><input id="lwCores" type="number" min="1" value="${f.cores ?? ''}"></div><div class="field"><label>Socket / host</label><input id="lwSockets" type="number" min="1" value="${f.sockets ?? ''}"></div><div class="field"><label>RAM GB / host</label><input id="lwRam" type="number" min="1" value="${f.ramGB ?? ''}"></div>`;
   else if (w.type === 'remove_host') fields = `<div class="field"><label>Cluster</label>${clOpt('lwCluster', f.cluster)}</div><div class="field"><label>Số host giảm ${uiInfo('Bỏ host nhỏ nhất trước')}</label><input id="lwCount" type="number" min="1" value="${f.count ?? 1}"></div>`;
