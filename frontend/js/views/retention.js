@@ -24,17 +24,18 @@ function retRowHtml(it) {
   const last = it.lastPurgeAt ? `${esc(uiDateTime(it.lastPurgeAt, 'short'))}${it.lastPurgeCount ? `<span class="muted-sub">xoá ${uiNumber(it.lastPurgeCount)} dòng</span>` : ''}` : UI_DASH;
   return `<tr data-ret="${esc(it.key)}">
     <td><b>${esc(it.label)}</b>${it.isoNote ? ` ${uiTag(it.isoNote)}` : ''}${it.note ? `<span class="muted-sub">${esc(it.note)}</span>` : ''}</td>
-    <td class="num">${uiNumber(it.rows)}</td><td class="num">${retBytes(it.sizeBytes)}</td>
-    <td>${esc(it.oldest ? uiDateTime(it.oldest, 'date') : UI_DASH)}</td>
-    <td class="num"><input id="ret-${esc(it.key)}" class="ret-num" aria-label="Giữ ${esc(it.label)} (${esc(it.unit)})" type="number" inputmode="numeric" min="${it.min}" max="${it.max}" step="1" value="${it.value}" data-ret-input
+    <td class="num" data-label="Số dòng">${uiNumber(it.rows)}</td><td class="num" data-label="Dung lượng">${retBytes(it.sizeBytes)}</td>
+    <td data-label="Cũ nhất">${esc(it.oldest ? uiDateTime(it.oldest, 'date') : UI_DASH)}</td>
+    <td class="num" data-label="Giữ"><input id="ret-${esc(it.key)}" class="ret-num" aria-label="Giữ ${esc(it.label)} (${esc(it.unit)})" type="number" inputmode="numeric" min="${it.min}" max="${it.max}" step="1" value="${it.value}" data-ret-input
         title="${it.min} – ${it.max} ${esc(it.unit)}${it.custom ? '' : ` · mặc định ${it.default}`}"> <span class="ret-unit">${esc(it.unit)}</span></td>
-    <td class="num" data-ret-will>${it.disabled ? 'Không dọn' : retWill(it, it.willDelete)}</td><td>${last}</td></tr>`;
+    <td class="num" data-label="Sẽ xoá ở lần dọn tới" data-ret-will>${it.disabled ? 'Không dọn' : retWill(it, it.willDelete)}</td><td data-label="Dọn gần nhất">${last}</td></tr>`;
 }
 
 function retRender() {
   const mount = $('#retentionMount'), d = retState.data;
   const groups = d.groups.map(g => `<div class="sp-h">${esc(g)}</div>
-      <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="${esc(g)}"><table class="data-table ret-table">
+      <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="${esc(g)}"><table class="data-table ret-table table-stack">
+        <colgroup><col class="ret-c-name"><col><col><col><col class="ret-c-keep"><col><col></colgroup>
         <thead><tr><th>Loại dữ liệu</th><th class="num">Số dòng</th><th class="num">Dung lượng</th><th>Cũ nhất</th><th class="num">Giữ</th><th class="num">Sẽ xoá ở lần dọn tới</th><th>Dọn gần nhất</th></tr></thead>
         <tbody>${d.items.filter(i => i.group === g).map(retRowHtml).join('')}</tbody></table></div>`).join('');
   mount.innerHTML = `<p class="muted-sub">Quá hạn thì ICO tự xoá, mỗi ngày một lần. Biến môi trường (SNAPSHOT_RETENTION_MONTHS …) chỉ là giá trị mặc định; giá trị đặt ở đây thắng.
