@@ -25,11 +25,13 @@ PR-A (file này, chi tiết): 3 P0 + mọi chỗ số liệu / kết luận sai.
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
 | A-1 | D7 sửa nhỏ (Opus) | — | Thấp | done |
-| A-2 (CF-A2) | D3 RPO theo mức ở backup/analysis + dr.client_rpo trả mức + web Client & RPO (panel-sub, chi tiết ghi RPO mục tiêu + nguồn) + test | — | Cao (backup/analysis) | todo |
-| A-3 (CF-A3, gồm A-6) | D4 outage nhóm chưa có owner + test | — | TB | todo |
-| A-4 (CF-A4) | D1 + D2 Điều hành (executive.js, health_score.js) | — | TB | todo |
-| A-5 (CF-A5) | D5 license summary + web + test | — | Cao (licensing/) | todo |
-| A-6 | D6 planning tiêu đề + test | — | Cao (planning.py) | todo |
+| A-2 (CF-A2) | D3 RPO theo mức ở backup/analysis + dr.client_rpo trả mức + web Client & RPO (panel-sub, chi tiết ghi RPO mục tiêu + nguồn) + test | — | Cao (backup/analysis) | done |
+| A-3 (CF-A3, gồm A-6) | D4 outage nhóm chưa có owner + test | — | TB | done |
+| A-4 (CF-A4) | D1 + D2 Điều hành (executive.js, health_score.js) | — | TB | done |
+| A-5 (CF-A5) | D5 license summary + web + test | — | Cao (licensing/) | done |
+| A-6 | D6 planning tiêu đề + test | — | Cao (planning.py) | done |
+
+PR-A = #283.
 
 # PR-B / PR-C (phác, lập chi tiết sau)
 - PR-B (bảng & form): helper ô tiền vi-VN dùng chung (spend, spend_plan); bảng → thẻ ở < 640 px (Điều hành đề xuất, Thu hồi, showback, Owner, Người dùng, Lưu trữ); What-if license tràn; BOM giữ trạng thái + thông số không cắt; Lưu đơn giá xác nhận / toast / ô trống; cột Lý do / Ghi chú bị cắt.
@@ -37,3 +39,27 @@ PR-A (file này, chi tiết): 3 P0 + mọi chỗ số liệu / kết luận sai.
 
 # Sau PR-C (yêu cầu chủ sản phẩm 06/12)
 - Hệ thống & Owner: Excel danh sách máy chủ của mỗi hệ thống có so sánh với lần rà soát trước — máy chủ bị bỏ gạch ngang, máy chủ mới highlight — để thấy nhanh thêm / bớt mỗi đợt. Lập PLAN riêng (mốc so sánh = kỳ rà soát owner gần nhất `review_campaigns` / `review_items`; dùng `owners/inventory.py` + `excel_systems.py`).
+
+# PR-B chi tiết (bảng & form)
+Nguồn: `.impeccable/critique/2026-12-06T*` (R-budget, R-bom, R-health, R-license, R-settings, R-planning). Chỉ frontend, không đổi API / schema.
+## Quyết định
+- DB1: Ô tiền dùng chung `uiMoneyUpgrade` trong `ui.js`, cùng cách `uiDateUpgrade`: `input[data-money]` → ô hiện chữ vi-VN (`1.250.000.000`, gõ đến đâu tách nghìn đến đó), ô ẩn giữ `id` + số nguyên; đặt `.value` bằng code vẫn cập nhật ô hiện; dòng gợi ý "≈ 1,25 tỷ đ"; số âm / ký tự lạ → `uiRangeError`. Tự nâng cấp qua MutationObserver đã có. Không đổi payload gửi API (vẫn số nguyên).
+- DB2: Bảng → thẻ ở khổ hẹp dùng lại `.table-stack` + `data-label` sẵn có (modules.css:1227), không tạo lớp mới.
+- DB3: Ô chữ dài (Lý do, Ghi chú) xuống dòng, không cắt (`white-space:normal`), tối đa 2 dòng hiện + phần còn lại trong `title`? → không: hiện đủ, xuống dòng (MASTER §6 không cắt chữ thiết yếu).
+## Tiêu chí
+- [ ] Gõ `1250000000` vào Trước VAT (Opex), Trần ngân sách (Kế hoạch), Trước VAT hạng mục Capex, đơn giá Chi phí hệ thống → ô hiện `1.250.000.000`; lưu → API nhận 1250000000 (test Playwright đọc request).
+- [ ] 390 px: bảng Đề xuất Điều hành, Thu hồi, Phân bổ showback, Owner, Người dùng, Lưu trữ, cluster Dự phóng không cuộn ngang trong thẻ (ui_audit + đo DOM).
+- [ ] What-if license sau khi chạy 5 kịch bản: trang không tràn ngang ở 1440 / 390; đích mặc định khác nguồn.
+- [ ] BOM: đổi số lượng → `<details>` đang mở giữ nguyên, focus ở ô vừa sửa; thông số dài không bị cắt.
+- [ ] Lưu đơn giá: ô trống khi chưa có giá (placeholder "Chưa nhập"), hỏi xác nhận khi ghi đè giá năm đã có, báo "Đã lưu đơn giá <năm>", chặn số âm.
+- [ ] Lý do VM nghẽn / Ghi chú EoGS không bị cắt ở 1440; pill dialog điểm sức khoẻ không cắt ở 390.
+- [ ] pytest không vỡ (test_report_center, test frontend nếu có); impeccable hook sạch; ui_audit 1440 + 390.
+## Task
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|----|-------|-----------|--------|------------|
+| B-1 | `uiMoneyUpgrade` + áp cho spend.js / spend_capex.js / spend_plan.js / spend_payment.js | — | Cao (tiền) | todo |
+| B-2 | Bảng → `.table-stack` ở 390: executive (index.html:194), showback Phân bổ + Thu hồi, owners, passkey/users, retention (colgroup chung), planning cluster (tiêu đề cột nút) | — | TB | todo |
+| B-3 | License what-if tràn ngang + đích ≠ nguồn + nhãn thẳng hàng | — | Thấp | todo |
+| B-4 | BOM giữ trạng thái khi sửa + thông số không cắt | — | TB | todo |
+| B-5 | Lưu đơn giá showback: ô trống, ô tiền, xác nhận ghi đè, báo đã lưu, chặn âm | B-1 | TB | todo |
+| B-6 | Chữ bị cắt: contention Lý do, lifecycle Ghi chú, dialog điểm sức khoẻ ở 390 | — | Thấp | todo |
