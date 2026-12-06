@@ -34,3 +34,6 @@ PR-A (file này, chi tiết): 3 P0 + mọi chỗ số liệu / kết luận sai.
 # PR-B / PR-C (phác, lập chi tiết sau)
 - PR-B (bảng & form): helper ô tiền vi-VN dùng chung (spend, spend_plan); bảng → thẻ ở < 640 px (Điều hành đề xuất, Thu hồi, showback, Owner, Người dùng, Lưu trữ); What-if license tràn; BOM giữ trạng thái + thông số không cắt; Lưu đơn giá xác nhận / toast / ô trống; cột Lý do / Ghi chú bị cắt.
 - PR-C (luồng & phân cấp): kết luận cho mọi loại thẻ đối tượng + thẻ CI một mức; cổng Owner; dự án → tờ trình, So sánh lên trên, phase có xác nhận; KPI 0 khi chưa có dữ liệu; heatmap Nghẽn < 2 mốc; Gãy chuỗi có glyph; Cài đặt menu con + trang Nguồn một thẻ + AI tắt thu gọn; form nguồn gợi ý theo loại.
+
+# Sau PR-C (yêu cầu chủ sản phẩm 06/12)
+- Hệ thống & Owner: Excel danh sách máy chủ của mỗi hệ thống có so sánh với lần rà soát trước — máy chủ bị bỏ gạch ngang, máy chủ mới highlight — để thấy nhanh thêm / bớt mỗi đợt. Lập PLAN riêng (mốc so sánh = kỳ rà soát owner gần nhất `review_campaigns` / `review_items`; dùng `owners/inventory.py` + `excel_systems.py`).
