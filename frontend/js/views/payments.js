@@ -17,11 +17,13 @@ function payBuckets(items) {
 }
 
 /* One-sentence conclusion above the KPIs (MASTER §1). */
-function payVerdict(open, overdue, missing, d) {
+function payVerdict(g) {
+  const { open, overdue, missingDocs: missing } = g;
   const label = 'Kết luận thanh toán';
-  if (overdue) return uiVerdict('crit', `${open} đợt chưa thanh toán`, `${overdue} đợt quá hạn, tổng chưa thanh toán ${uiMoney(d.openTotal, 'VND')}.`, missing ? [`${missing} đợt thiếu hồ sơ bắt buộc.`] : [], label);
+  if (!open) return uiNote('Không có đợt nào đang chờ thanh toán.');
+  if (overdue) return uiVerdict('crit', `${open} đợt chưa thanh toán`, `${overdue} đợt quá hạn, tổng chưa thanh toán ${uiMoney(g.openTotal, 'VND')}.`, missing ? [`${missing} đợt thiếu hồ sơ bắt buộc.`] : [], label);
   if (missing) return uiVerdict('warn', `${open} đợt chưa thanh toán`, `${missing} đợt thiếu hồ sơ bắt buộc, chưa nộp được.`, [], label);
-  return uiVerdict('ok', `${open} đợt chưa thanh toán`, open ? 'Không có đợt nào quá hạn hay thiếu hồ sơ.' : 'Không có đợt nào đang chờ thanh toán.', [], label);
+  return uiVerdict('ok', `${open} đợt chưa thanh toán`, 'Không có đợt nào quá hạn hay thiếu hồ sơ.', [], label);
 }
 
 async function renderPaymentsPage(keepPane) {
@@ -39,14 +41,12 @@ async function renderPaymentsPage(keepPane) {
       <span class="sp-li-m">${esc(p.contractCode)} · ${esc(p.vendor || 'chưa có NCC')}${p.dueDate ? ` · hạn ${esc(spDateSafe(p.dueDate))}` : ''} · hồ sơ ${esc(p.docsDone)}/${esc(p.docsTotal)}</span>
       <span class="sr-only">${esc(p.statusLabel)}; ${esc(p.dueLabel || '')}</span></li>`;
   const groups = payBuckets(d.items).map(g => `<li class="hm-group" role="presentation"><span>${esc(g.label)}</span><span class="num">${uiMoney(g.sum, 'VND', 3)}</span></li>${g.items.map(row).join('')}`).join('');
-  const open = d.items.filter(p => p.status !== 'paid').length;
-  const overdue = d.items.filter(p => p.status !== 'paid' && p.tone === 'crit').length;
-  const missing = d.items.filter(p => p.status === 'pending' && p.requiredMissing.length).length;
+  const g = d.global, { open, overdue, missingDocs: missing } = g;
   const keepHtml = keepPane && $('#ctDetail') ? $('#ctDetail').innerHTML : null;
   mount.innerHTML = `
-    ${payVerdict(open, overdue, missing, d)}
+    ${payVerdict(g)}
     <div class="kpi-strip-wrap">${uiKpiStrip([
-      { label: 'Chưa thanh toán', valueHtml: payListState.status === 'paid' ? '—' : uiMoney(d.openTotal, 'VND', 3), sub: payListState.status === 'paid' ? 'Chọn “Chưa thanh toán” để xem' : `${open} đợt theo bộ lọc` },
+      { label: 'Chưa thanh toán', valueHtml: uiMoney(g.openTotal, 'VND', 3), sub: `${open} đợt chưa thanh toán` },
       { label: 'Quá hạn', value: String(overdue), unit: 'đợt', sub: 'Đã qua hạn thanh toán, chưa ghi nhận', status: uiLevelStatus({ crit: overdue }) },
       { label: 'Thiếu hồ sơ bắt buộc', value: String(missing), unit: 'đợt', sub: 'Chưa nộp được hồ sơ', status: uiLevelStatus({ warn: missing }) },
     ])}</div>

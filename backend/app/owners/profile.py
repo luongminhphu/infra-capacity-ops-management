@@ -144,9 +144,13 @@ def overview(db: Session, system_ids: List[int]) -> Dict[str, Any]:
                                                                  IpBinding.ended_at.is_(None), IpBinding.role == "guest").order_by(IpBinding.ip):
         ips.setdefault(cid, ip)
     levels = [lv for (lv,) in db.query(OpsEventOpen.level).filter(OpsEventOpen.ci_id.in_(related or {-1}))]
-    inc = [lv for (lv,) in db.query(OpsIncident.peak_level).filter(
-        OpsIncident.status != "resolved", (OpsIncident.ci_id.in_(related or {-1})) | (OpsIncident.root_ci_id.in_(related or {-1})))]
+    inc_rows = db.query(OpsIncident.peak_level, OpsIncident.ci_id, OpsIncident.root_ci_id).filter(
+        OpsIncident.status != "resolved", (OpsIncident.ci_id.in_(related or {-1})) | (OpsIncident.root_ci_id.in_(related or {-1}))).all()
+    inc = [lv for lv, _c, _r in inc_rows]
+    per_system = [(sid, n) for sid in system_ids
+                  if (n := sum(1 for _lv, c, r in inc_rows if c in rel.get(sid, ()) or r in rel.get(sid, ())))]
     level = worst(*levels, *inc, *(["bad"] if missing else [])) if levels or inc or missing else "ok"
     return {"systems": len(system_ids), "vms": len(vm_ids), "on": len(on), "noBackup": len(missing), "incidents": len(inc),
             "openEvents": len(levels), "level": level,
+            "incidentSystems": [{"id": sid, "incidents": n} for sid, n in per_system],
             "noBackupSample": [{"name": n, "ip": ips.get(c)} for n, c in missing[:3]]}

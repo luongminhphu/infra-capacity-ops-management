@@ -74,6 +74,11 @@ def test_report_maps_events_to_clusters_and_systems(db, monkeypatch):  # noqa: F
     keys = {i["key"] for comp in sysr["components"] for i in comp["issues"]}
     assert keys == {"psu", "incident:" + str(db.query(OpsIncident.id).scalar())}          # its VM, its host, its cluster — not app02's
     assert sysr["vms"] == 1
+    assert rep["outside"] == []                                   # every event above belongs to a cluster / system
+    db.add_all([ev("lifecycle", "crit", None, "vcsa"), ev("lifecycle", "warn", None, "tls")])
+    db.commit()
+    out = service.report(db)["outside"]
+    assert [(o["source"], o["level"], o["count"], o["sample"]) for o in out] == [("lifecycle", "crit", 2, "vcsa")]
 
 
 def test_daily_history_point(db, monkeypatch):  # noqa: F811

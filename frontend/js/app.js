@@ -488,6 +488,7 @@ async function refreshSourceStatus() {
   try { sourceStatusCache = await apiRequest('/sources/status'); }
   catch (err) { console.error('Không tải được trạng thái nguồn', err); return; }
   renderSourceStatusChips();
+  if (typeof hsVerdictNote === 'function') hsVerdictNote();   // Điều hành verdict folds in lost sources
 }
 
 function renderSourceStatusChips() {

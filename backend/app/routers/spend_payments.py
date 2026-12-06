@@ -11,7 +11,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, Response, UploadFile
-from sqlalchemy import func
+from sqlalchemy import and_, case, func
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -476,4 +476,16 @@ def all_payments(response: Response, status: str = "open", offset: int = Query(d
                     "paidAt": p.paid_at.isoformat() if p.paid_at else None, "paidAmount": p.paid_amount,
                     "docsDone": sum(1 for d in ds if d.done), "docsTotal": len(ds),
                     "requiredMissing": [d.name for d in ds if d.required and not d.done], **_tone(p, today)})
-    return {"items": out, "openTotal": open_total}
+    return {"items": out, "openTotal": open_total, "global": _global_counts(db, today)}
+
+
+def _global_counts(db: Session, today: dt.date) -> Dict[str, int]:
+    """Counts over every unpaid instalment, independent of the status filter / paging (one aggregate query)."""
+    missing_doc = (db.query(PaymentDocument.id).filter(PaymentDocument.payment_id == ContractPayment.id,
+                                                       PaymentDocument.required.is_(True), PaymentDocument.done.is_(False)).exists())
+    o, over, miss, tot = (db.query(func.count(ContractPayment.id),
+                                   func.coalesce(func.sum(case((ContractPayment.due_date < today, 1), else_=0)), 0),
+                                   func.coalesce(func.sum(case((and_(ContractPayment.status == "pending", missing_doc), 1), else_=0)), 0),
+                                   func.coalesce(func.sum(ContractPayment.amount), 0))
+                          .filter(ContractPayment.status.in_(("pending", "submitted"))).one())
+    return {"open": int(o), "overdue": int(over), "missingDocs": int(miss), "openTotal": int(tot)}

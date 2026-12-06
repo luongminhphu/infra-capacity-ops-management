@@ -136,6 +136,23 @@ def _system_row(s, ids: Set[int], cis, events, av) -> Dict[str, Any]:
             "vms": sum(1 for i in ids if cis.get(i, ("",))[0] == "vm"), **calc.score(_collect(ids, events), av)}
 
 
+def _outside(db: Session, counted: Set[int]) -> List[Dict[str, Any]]:
+    """Open warn / bad / crit events no cluster or system counts (no CI, or a CI outside both), one row per source, worst first."""
+    from ..events.models import OpsEventOpen
+    from ..inbox import SOURCE_LABELS
+    from ..shared.levels import LEVEL_RANK, worst
+    by: Dict[str, Dict[str, Any]] = {}
+    q = db.query(OpsEventOpen).filter(OpsEventOpen.level.in_(("warn", "bad", "crit")))
+    for e in q.order_by(OpsEventOpen.id):
+        if e.ci_id is not None and e.ci_id in counted:
+            continue
+        r = by.setdefault(e.source, {"source": e.source, "label": SOURCE_LABELS.get(e.source, e.source), "level": e.level, "count": 0, "sample": e.title})
+        if worst(r["level"], e.level) != r["level"]:
+            r["level"], r["sample"] = e.level, e.title
+        r["count"] += 1
+    return sorted(by.values(), key=lambda r: (LEVEL_RANK[r["level"]], r["label"]))
+
+
 def report(db: Session, osc=None) -> Dict[str, Any]:
     """osc (owner filter): the systems selected, and the clusters that run one of their VMs (scored whole)."""
     from ..owners.models import System, SystemMember
@@ -146,14 +163,16 @@ def report(db: Session, osc=None) -> Dict[str, Any]:
     clusters = [_cluster_row(cl, ids, cis, events, av) for cl, ids in members.items()]
     sys_cis = _system_cis(db.query(SystemMember.system_id, SystemMember.ci_id), cis, host_of, cluster_of_host)
     systems = [_system_row(s, sys_cis.get(s.id, set()), cis, events, av) for s in db.query(System).filter(System.status == "active")]
+    outside = _outside(db, set().union(*members.values(), *sys_cis.values()))
     fp = osc.footprint(db) if osc is not None else None
     if fp is not None:
         clusters = [c for c in clusters if members[c["ciId"]] & fp["ciIds"]]
         systems = [s for s in systems if s["id"] in fp["systemIds"]]
+        outside = []                                  # infrastructure-wide items are not an owner's
     key = lambda x: (x["score"], x.get("name") or "")  # noqa: E731
     clusters.sort(key=key)
     systems.sort(key=key)
-    return {"clusters": clusters, "systems": systems, "available": av, "weights": {k: w for k, _l, w, _s in calc.COMPONENTS},
+    return {"clusters": clusters, "systems": systems, "outside": outside, "available": av, "weights": {k: w for k, _l, w, _s in calc.COMPONENTS},
             "ownerScope": osc.describe(db) if fp is not None else ""}
 
 
