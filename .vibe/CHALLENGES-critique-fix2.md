@@ -48,3 +48,13 @@
 ## C-35 [Major] C-3 tờ trình chỉ điền được khi dự án gắn Capex — Accepted: có `d.capex` → `ppOpenCreate({capexCode, subject})`; không có → nút khoá + lý do "Gắn Capex để soạn tờ trình". "Chốt thực chi": chỉ đổi kiểu nút (secondary ngoài Nghiệm thu / Bàn giao), không ẩn.
 ## C-36 [Major] C-4 Đợt thanh toán đếm theo trang đang tải — Accepted: backend trả số đếm toàn cục (chưa thanh toán / quá hạn / thiếu hồ sơ) không phụ thuộc bộ lọc, test số liệu; task riêng.
 ## C-37 [Minor] Phạm vi — Accepted: tách PR-C1 (C-1, C-2, C-4, C-7) / PR-C2 (C-3, C-5, C-6, C-8). C-8 làm cuối, có thể Deferred. CSS: mỗi task thêm ở cuối modules.css, đọc lại file ngay trước khi sửa.
+
+## Gate 2 PR-C1 (Fable: PASS WITH CONCERNS)
+- C-38 [Major] F1 `_outside` bỏ sự kiện xcheck / endpoint trên CI đã thuộc cluster → Accepted → CF-C5: chỉ bỏ khi source ∈ calc.SOURCE_COMPONENT; counted chỉ từ hệ thống active.
+- C-39 [Major] F2 cổng Owner hiện tiêu đề sự cố khớp qua root_ci_id (VM owner khác) → Accepted, Opus quyết: chỉ lấy sự cố có ci_id ∈ related, áp cho cả build và overview → CF-C5.
+- C-40 [Minor] F3 exec: khối nguồn khi owner scope, nhãn khi chưa có điểm, mức nguồn tự quy đổi → Accepted → CF-C5 (dùng item.level).
+- C-41 [Minor] F4 `_outside` không lọc nguồn module đã ẩn → Accepted → CF-C5.
+- C-42 [Minor] F5 entity.js gọi /health-score/entity hai lần, kết luận từ d cũ → Accepted → CF-C5.
+- C-43 [Minor] F6 AN TOÀN khi thiếu dữ liệu → Accepted → CF-C5.
+- C-44 [Minor] F7 payments.js thiếu global khi rollout → Accepted (fallback một dòng); openTotal gốc giữ vì test / trang chủ còn đọc.
+- Q1 bất đối xứng thang đo trong / ngoài cluster → Deferred: đã hỏi chủ sản phẩm (có chặn ở CẢNH BÁO không); mặc định theo "mức xấu nhất mọi mảng".
