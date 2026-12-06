@@ -12,7 +12,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 # ---------------------------------------------------------------- numbers
-from ..shared.text import norm_text, parse_number  # noqa: E402
+from ..shared.text import norm_text, parse_number, to_int  # noqa: E402,F401  (to_int: callers use qm.to_int)
 
 
 # ---------------------------------------------------------------- reading tables

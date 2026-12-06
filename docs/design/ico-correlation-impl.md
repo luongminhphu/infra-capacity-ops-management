@@ -61,7 +61,7 @@ sync_everything → cmdb (build_all) → xcheck (MỚI) → owners → dr → re
 | File | Nội dung | Thuần? |
 |---|---|---|
 | `models.py` | `NetIface`, `SerialAlias`, `SerialIndex`, `IpBinding`, `XcheckFinding` + `stored_text` ở cuối file | — |
-| `normalize.py` | `JUNK_SERIALS`, `usable_serial()`, `usable_ip()`, `is_virtual_mac()`, `norm_model()` | thuần |
+| `normalize.py` | `JUNK_SERIALS`, `usable_serial()`, `usable_ip()`, `norm_model()` | thuần |
 | `index.py` | `load(db) -> Ctx` (đọc mọi bảng nguồn, mỗi bảng **một** truy vấn) · `serial_rows(ctx)` · `ip_rows(ctx)` · `build(db, now)` (ghi chênh lệch) | phần dựng là thuần |
 | `rules.py` | Mỗi quy tắc là một hàm `rule(ctx, cfg) -> List[Finding]`; `RULES = {"S01": (fn, needs, level), …}`; `code(rule, subject)` FNV-1a | thuần |
 | `engine.py` | `run(db, now)`: tính độ tươi nguồn → chạy quy tắc đủ nguồn → diff với `xcheck_finding` | — |
@@ -71,8 +71,8 @@ sync_everything → cmdb (build_all) → xcheck (MỚI) → owners → dr → re
 
 Phần dùng chung đặt đúng tầng:
 - Chuẩn hoá thêm vào **`shared/identity.py`** (không để ở `correlation/`), vì `cmdb/builder.py` cũng phải bỏ serial rác:
-  `is_junk_serial(sk)`, `ip_for_identity(ip) -> Optional[str]` (trả None cho loopback, link-local, `0.0.0.0`, multicast),
-  `is_virtual_mac(mac)`. `correlation/normalize.py` chỉ giữ `norm_model`.
+  `is_junk_serial(sk)`, `ip_for_identity(ip) -> Optional[str]` (trả None cho loopback, link-local, `0.0.0.0`, multicast).
+  `correlation/normalize.py` chỉ giữ `norm_model`.
 - FNV-1a: **gom về một helper `shared/codes.py::fnv_code(prefix, *parts, digits=5)`**. Hiện có hai bản chép
   (`capacity.py`, `hardware/warranty.py::code`), và đợt E sẽ thành bản thứ ba. `warranty.code` chuyển sang helper (test giữ
   đúng mã cũ). `capacity.py` chỉ chuyển nếu đầu ra giống hệt, có test so với mã mà `core.js` sinh (quy tắc 3); không thì để
@@ -242,7 +242,7 @@ Thứ tự: E1 → E2 → E3, sau đó E4, E5, E6, E7 làm theo thứ tự nào 
 
 | Phần | Việc |
 |---|---|
-| `shared/identity.py` | `is_junk_serial` (`TOBEFILLEDBYOEM`, `DEFAULTSTRING`, `NONE`, `NA`, `0123456789`, `SYSTEMSERIALNUMBER`, toàn `0`, < 4 ký tự), `ip_for_identity`, `is_virtual_mac` (tiền tố `00:50:56`, `00:0c:29`, `00:05:69`, `00:15:5d`, `52:54:00`, bit multicast) |
+| `shared/identity.py` | `is_junk_serial` (`TOBEFILLEDBYOEM`, `DEFAULTSTRING`, `NONE`, `NA`, `0123456789`, `SYSTEMSERIALNUMBER`, toàn `0`, < 4 ký tự), `ip_for_identity` |
 | `cmdb/builder.py::_physical` | Bỏ serial rác (hiện giờ `TOBEFILLEDBYOEM` sẽ gom mọi máy whitebox thành **một** `physical_server`, đây là lỗi có thật) |
 | `vcenter/client.py` | `VM_PROPS += ["guest.net"]`; thêm `nics: [{nic, mac, ips[]}]` vào dòng VM (giới hạn 8 × 4). Host: `config.network.vnic` (device, mac, ip) + `config.virtualNicManagerInfo.netConfig` (vai trò management / vmotion / vsan) trong **cùng** PropertyCollector kiểm kê |
 | `hypervisors/nutanix.py`, `proxmox.py` | Nutanix: mọi `vm_nics[*]` (ip + mac); Proxmox: `agent/network-get-interfaces` **chỉ khi** guest agent bật (GET). Không có thì bỏ qua |

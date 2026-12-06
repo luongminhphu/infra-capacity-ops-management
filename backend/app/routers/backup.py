@@ -23,7 +23,7 @@ from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
 from ..timeutil import iso_tree, to_iso_utc
 
-from ..backup.service import _keys, build_summary, schedule_rules, scope_rules, thresholds  # noqa: F401,E402
+from ..backup.service import _keys, build_summary, schedule_rules, scope_rules, thresholds  # noqa: E402
 from ..features import require_feature
 logger = logging.getLogger("vco.routers.backup")
 router = APIRouter(prefix="/api/backup", tags=["backup"], dependencies=[Depends(require_feature("backup"))])

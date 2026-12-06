@@ -103,7 +103,7 @@ def test_duplicate_assignment_blocked_move_and_manual_wins(app_, admin, vms):  #
     assert admin.post(f"/api/systems/{b['id']}/members", json={"ciIds": [vm], "move": True}).json()["moved"] == 1
     assert [m["vm"] for m in admin.get(f"/api/systems/{b['id']}/members").json()["items"]] == ["own-app-01"]
     assert admin.post(f"/api/systems/{a['id']}/members", json={"ciIds": [999999]}).status_code == 400
-    # manual wins over automatic sources
+    # seed an automatic assignment (manual-wins in the rules engine: test_owner_rules.py)
     s = SessionLocal()
     try:
         s.add(SystemMember(ci_id=vms["own-db-01"], system_id=b["id"], source="rule", confidence="weak", assigned_by="auto:rule"))
