@@ -850,6 +850,12 @@ Thẻ đối tượng (Ctrl + K → chọn một kết quả) đọc từ sổ C
     - 2 Chi tiết từng hệ thống: owner, backup, support, quản lý, bảng VM gồm cluster / host, nguồn, cấu hình, HĐH, IP, backup;
     - 3 VM chưa thuộc hệ thống: tối đa 500 dòng trong PDF, đủ trong Excel.
   - Excel: sheet *Tổng hợp*, *VM theo hệ thống* (một dòng một VM), *VM chưa thuộc hệ thống*.
+  - So với kỳ rà soát trước (chỉ Excel): sheet *VM theo hệ thống* có cột cuối *So với <kỳ>*. VM mới thêm nền xanh, chữ đậm
+    (*Mới*, hoặc *Mới — chuyển đến* nếu trước đó thuộc hệ thống khác); VM đã bỏ chữ xám gạch ngang ở cuối nhóm hệ thống, kèm lý do
+    *Đã bỏ — đã xoá* / *chuyển hệ thống khác* / *chưa gán* (cấu hình lấy từ ảnh chụp của kỳ, IP ghi “—” nếu không còn). Sheet *Tổng hợp*
+    thêm cột *+ Mới*, *− Đã bỏ*; kỳ chia đợt chưa đóng mà hệ thống chưa có trong đợt nào thì ghi “Không có trong kỳ …”. Mốc so = kỳ rà soát gốc gần nhất mở trước chu kỳ hiện tại
+    và có dữ liệu (kể cả bản chạy thử); kỳ hiện tại mở lâu vẫn so với kỳ trước; chưa có kỳ nào thì file như cũ, kèm ghi chú. API: `?compare=0` tắt, `?compare=<nhãn kỳ>` (vd `2026-H1`) chọn mốc,
+    nhãn không tồn tại → 404. File Excel đính kèm email rà soát luôn so. PDF không đổi.
   - Theo bộ lọc owner của trang. Khi đang lọc, báo cáo chỉ gồm các hệ thống đó và không có phần VM chưa thuộc hệ thống.
   - Dùng làm sổ tài sản theo ISO/IEC 27001:2022 A.5.9.
   - Cùng một nguồn số với email: `owners/inventory.py`.

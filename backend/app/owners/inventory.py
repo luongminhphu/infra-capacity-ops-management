@@ -8,13 +8,15 @@ build(db, osc) → {"systems": [...], "unowned": [...] | None, "totals": {...}, 
 * Unowned VMs (active, in no system) only without an owner filter — a filtered report is about those systems.
 """
 import json
-from typing import Any, Dict, List, Optional, Sequence
+from itertools import batched
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 from sqlalchemy.orm import Session
 
+from .. import vm_ip
 from ..cmdb.models import Ci
 from . import review, service
-from .models import System, SystemMember
+from .models import ReviewCampaign, ReviewItem, System, SystemMember
 
 BACKUP_LABELS = {"protected": "Có backup", "failing": "Backup lỗi", "unprotected": "Chưa backup", None: "—"}
 
@@ -22,7 +24,7 @@ BACKUP_LABELS = {"protected": "Có backup", "failing": "Backup lỗi", "unprotec
 def _vm(c: Ci, by_name: dict, backup: Optional[dict]) -> Dict[str, Any]:
     a = json.loads(c.attrs or "{}")
     vc = a.get("vcenterKey") or ""
-    key = (vc, (c.name or "").lower())
+    key = _vkey(vc, c.name)
     row = by_name.get(key) or {}
     power = row.get("isPoweredOn") if row else a.get("powerOn")
     if backup is None:
@@ -55,10 +57,94 @@ def system_out(s: System) -> Dict[str, Any]:
             "supportContact": s.support_contact, "costCenter": s.cost_center}
 
 
+def _baseline(db: Session, compare: Union[bool, str]) -> Optional[Tuple[ReviewCampaign, List[int]]]:
+    """(root review campaign, its campaign ids) to compare with: the label given, or the newest one opened before the current
+    period that has items (dry runs count). The period is decided by time, not by label, so a custom-named campaign never counts as past."""
+    q = db.query(ReviewCampaign).filter(ReviewCampaign.parent_id.is_(None))
+    if isinstance(compare, str):
+        c = q.filter(ReviewCampaign.period_label == compare).first()
+        return (c, review.campaign_ids(db, c)) if c else None
+    current = review.period_label(review.today_vn())
+    for c in q.order_by(ReviewCampaign.opened_at.desc(), ReviewCampaign.id.desc()):
+        if review.period_label((c.opened_at + review.VN_OFFSET).date()) == current:     # opened in this period, whatever its name
+            continue
+        cids = review.campaign_ids(db, c)
+        if cids and db.query(ReviewItem.id).filter(ReviewItem.campaign_id.in_(cids)).first():
+            return c, cids
+    return None
+
+
+def _vkey(vc: Optional[str], name: Optional[str]) -> Tuple[Optional[str], str]:
+    return vc, (name or "").lower()
+
+
+def _apply_diff(db: Session, out: List[Dict[str, Any]], base: ReviewCampaign, cids: List[int]) -> None:
+    """Mark VMs added since `base`, list removed ones. Per system: s["baselineMissing"], s["added"] (ciIds), s["removed"]
+    (VM rows from the review items), s["diffTotals"]={added, removed}; vm["diff"] = "new" | "newMoved". Never touches vms / totals."""
+    items: Dict[int, list] = {}
+    for part in batched([s["id"] for s in out], 500):
+        for r in (db.query(ReviewItem.ci_id, ReviewItem.vm_name, ReviewItem.vcenter_key, ReviewItem.system_id, ReviewItem.signals)
+                  .filter(ReviewItem.campaign_id.in_(cids), ReviewItem.system_id.in_(part))):
+            items.setdefault(r.system_id, []).append(r)
+    in_base_name = {_vkey(r.vcenter_key, r.vm_name) for rs in items.values() for r in rs if r.ci_id is None}
+    partial = base.batched and base.status != "closed"      # an open batched period holds only the batches sent so far
+    added_vms: List[Dict[str, Any]] = []
+    for s in out:
+        rs = items.get(s["id"], [])
+        s["added"], s["removed"] = [], []
+        s["baselineMissing"] = partial and not rs
+        if s["baselineMissing"]:
+            s["diffTotals"] = {"added": 0, "removed": 0}
+            continue
+        cur_ci = {v["ciId"] for v in s["vms"]}
+        cur_name = {_vkey(v["vcenterKey"], v["vm"]) for v in s["vms"]}
+        was_ci = {r.ci_id for r in rs if r.ci_id is not None}
+        was_name = {_vkey(r.vcenter_key, r.vm_name) for r in rs if r.ci_id is None}
+        for v in s["vms"]:
+            if v["ciId"] in was_ci or _vkey(v["vcenterKey"], v["vm"]) in was_name:
+                continue
+            v["diff"] = "new"
+            s["added"].append(v["ciId"])
+            added_vms.append(v)
+        for r in rs:
+            if r.ci_id in cur_ci or (r.ci_id is None and _vkey(r.vcenter_key, r.vm_name) in cur_name):
+                continue
+            sig = json.loads(r.signals or "{}")
+            s["removed"].append({"ciId": r.ci_id, "name": r.vm_name, "vcenter": r.vcenter_key, "ip": None, "vcpu": sig.get("vcpu"),
+                                 "ramGB": sig.get("ramGB"), "diskProvGB": sig.get("diskProvGB"), "poweredOn": sig.get("poweredOn"),
+                                 "reason": None if r.ci_id is None else "retired"})
+        s["diffTotals"] = {"added": len(s["added"]), "removed": len(s["removed"])}
+    # moved in: the VM sat in a system of the baseline (any system, also outside the scope)
+    had = set()
+    for part in batched({v["ciId"] for v in added_vms}, 500):
+        had.update(i for (i,) in db.query(ReviewItem.ci_id).filter(
+            ReviewItem.campaign_id.in_(cids), ReviewItem.ci_id.in_(part), ReviewItem.system_id.isnot(None)))
+    for v in added_vms:
+        if v["ciId"] in had or _vkey(v["vcenterKey"], v["vm"]) in in_base_name:
+            v["diff"] = "newMoved"
+    removed_all = [row for s in out for row in s["removed"]]
+    if not removed_all:
+        return
+    state: Dict[int, str] = {}
+    member: Dict[int, set] = {}
+    for part in batched({row["ciId"] for row in removed_all if row["ciId"] is not None}, 500):
+        state.update(db.query(Ci.id, Ci.status).filter(Ci.id.in_(part)).all())
+        for ci_id, sid in db.query(SystemMember.ci_id, SystemMember.system_id).filter(SystemMember.ci_id.in_(part)):
+            member.setdefault(ci_id, set()).add(sid)
+    for s in out:
+        for row in s["removed"]:
+            ci_id = row["ciId"]
+            if ci_id is not None and state.get(ci_id, "retired") != "retired":
+                row["reason"] = "moved" if member.get(ci_id, set()) - {s["id"]} else "unassigned"
+    vm_ip.attach(db, removed_all, vm_key="name", vc_key="vcenter")
+
+
 def build(db: Session, osc=None, include_unowned: bool = True, owner: Optional[str] = None,
-          systems: Optional[Sequence[str]] = None) -> Dict[str, Any]:
+          systems: Optional[Sequence[str]] = None, compare: Union[bool, str, None] = None) -> Dict[str, Any]:
     """owner (e-mail, lower case): only the systems of that owner — one e-mail draft, no rebuild of every system.
-    systems (codes): only those systems, applied before any total is computed."""
+    systems (codes): only those systems, applied before any total is computed.
+    compare: True = against the newest review period before the current one, "<label>" = that period; adds "baseline"
+    ({id, label, openedAt} | None) and the per-system diff fields (see _apply_diff). None / False = output unchanged."""
     picked = set(systems or ())
     by_name, _ = review._vm_rows(db)
     backup = review._backup_states(db)
@@ -70,9 +156,9 @@ def build(db: Session, osc=None, include_unowned: bool = True, owner: Optional[s
         systems = [s for s in systems if s.code in picked]
     sids = [s.id for s in systems]
     members: Dict[int, List[Ci]] = {i: [] for i in sids}
-    for i in range(0, len(sids), 500):
+    for part in batched(sids, 500):
         for sid, c in (db.query(SystemMember.system_id, Ci).join(Ci, Ci.id == SystemMember.ci_id)
-                       .filter(SystemMember.system_id.in_(sids[i:i + 500]), Ci.type == "vm", Ci.status == "active")):
+                       .filter(SystemMember.system_id.in_(part), Ci.type == "vm", Ci.status == "active")):
             members[sid].append(c)
     out = []
     for s in systems:
@@ -86,5 +172,12 @@ def build(db: Session, osc=None, include_unowned: bool = True, owner: Optional[s
     all_vms = [v for s in out for v in s["vms"]]
     totals = {**_totals(all_vms), "systems": len(out), "noOwner": sum(1 for s in out if not s["ownerEmail"]),
               "noVm": sum(1 for s in out if not s["vms"]), "unowned": len(unowned) if unowned is not None else None}
-    return {"systems": out, "unowned": unowned, "totals": totals, "scope": osc.describe(db) if active else "",
-            "backupMonitored": backup is not None}
+    res = {"systems": out, "unowned": unowned, "totals": totals, "scope": osc.describe(db) if active else "",
+           "backupMonitored": backup is not None}
+    if compare:
+        found = _baseline(db, compare)
+        base, cids = found or (None, [])
+        res["baseline"] = {"id": base.id, "label": base.period_label, "openedAt": base.opened_at.isoformat()} if base else None
+        if base:
+            _apply_diff(db, out, base, cids)
+    return res
