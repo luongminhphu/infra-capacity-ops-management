@@ -17,7 +17,6 @@ GET  /api/systems/mail-drafts/preview?owner=&systems=&period=&due=    — subjec
 GET  /api/systems/mail-drafts/download?owner=&systems=&period=&due=  — one .eml (VM list attached as Excel), or every owner as .zip without owner
      systems = system codes (CSV) of that owner: the draft covers only those systems
 """
-import re
 from typing import Any, Dict, Optional, Union
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, Response, UploadFile
@@ -108,14 +107,7 @@ def report_pdf(osc: OwnerScope = Depends(owner_scope_query), user: User = Depend
 def report_xlsx(compare: Optional[str] = Query(None, max_length=16), osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from .. import excel_systems
     from ..owners import inventory
-    if compare is None:
-        cmp: Union[bool, str, None] = True
-    elif compare == "0":
-        cmp = None
-    elif re.fullmatch(r"[0-9A-Za-z/-]{1,16}", compare):
-        cmp = compare
-    else:
-        raise HTTPException(400, "Nhãn kỳ so sánh chỉ gồm chữ, số, “/” và “-” (tối đa 16 ký tự).")
+    cmp: Union[bool, str, None] = None if compare == "0" else (compare or True)
     res = inventory.build(db, osc, compare=cmp)
     if isinstance(cmp, str) and res.get("baseline") is None:
         raise HTTPException(404, f"Không có kỳ rà soát {cmp}.")
@@ -162,10 +154,10 @@ def mail_draft_list(period: str = Query("", max_length=16), due: str = Query("",
             "truncated": res["truncated"], "scope": res["scope"]}
 
 
-def _one_owner(db: Session, osc: OwnerScope, owner: str, systems: Optional[str] = None) -> Dict[str, Any]:
+def _one_owner(db: Session, osc: OwnerScope, owner: str, systems: Optional[str] = None, compare: bool = False) -> Dict[str, Any]:
     email = owner.strip().lower()
     codes = list(dict.fromkeys(split_csv(systems) or []))
-    res = mail_drafts.owners(db, osc, owner=email, systems=codes or None)
+    res = mail_drafts.owners(db, osc, owner=email, systems=codes or None, compare=compare)
     o = next((x for x in res["owners"] if x["email"] == email), None)
     if codes and (o is None or {s["code"] for s in o["systems"]} != set(codes)):
         raise HTTPException(400, "Có hệ thống không thuộc owner này trong phạm vi.")
@@ -204,12 +196,12 @@ def mail_draft_download(owner: str = Query("", max_length=255), systems: str = Q
     sender = _sender(user)
     smtp = mail_drafts.smtp_from(db)
     if owner.strip():
-        o = _one_owner(db, osc, owner, systems)
+        o = _one_owner(db, osc, owner, systems, compare=True)
         name, data = mail_drafts.eml(o, mail_drafts.render(tpl, o, p, d, sender), p, smtp, partial=bool(systems.strip()))
         service.audit(db, user, mail_drafts.DRAFT_ACTION, owners=1, period=p, owner=o["email"], systems=[s["code"] for s in o["systems"]])
         db.commit()
         return attachment(data, name)
-    res = mail_drafts.owners(db, osc)
+    res = mail_drafts.owners(db, osc, compare=True)
     if not res["owners"]:
         raise HTTPException(404, "Không có hệ thống nào có owner trong phạm vi.")
     files = [mail_drafts.eml(o, mail_drafts.render(tpl, o, p, d, sender), p, smtp) for o in res["owners"]]

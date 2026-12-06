@@ -156,10 +156,12 @@ def clean_period(period: Optional[str], due: Optional[str], today: Optional[dt.d
     return p, d
 
 
-def owners(db: Session, osc=None, owner: Optional[str] = None, systems: Optional[Sequence[str]] = None) -> Dict[str, Any]:
+def owners(db: Session, osc=None, owner: Optional[str] = None, systems: Optional[Sequence[str]] = None,
+           compare: bool = False) -> Dict[str, Any]:
     """Systems of the scope grouped by owner e-mail: {"owners": [{email, name, cc, systems, vms, totals}], "noOwner": [...]}.
-    owner: only that owner's group (preview / one draft); systems (codes): only those systems."""
-    inv = inventory.build(db, osc, include_unowned=False, owner=owner, systems=systems, compare=True)
+    owner: only that owner's group (preview / one draft); systems (codes): only those systems;
+    compare: mark VMs against the previous review period (downloaded drafts only — lists / previews skip the extra queries)."""
+    inv = inventory.build(db, osc, include_unowned=False, owner=owner, systems=systems, compare=compare)
     groups: Dict[str, Dict[str, Any]] = {}
     no_owner = []
     for s in inv["systems"]:

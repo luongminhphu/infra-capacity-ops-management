@@ -54,8 +54,7 @@ def build_xlsx(d: Dict[str, Any], title: str = "Danh sách VM theo hệ thống"
             miss = s.get("baselineMissing")
             r += [None if miss else s["diffTotals"]["added"], None if miss else s["diffTotals"]["removed"],
                   f"Không có trong kỳ {base['label']}" if miss else None]
-        rows[-1] += [sum(s["diffTotals"]["added"] for s in systems if not s.get("baselineMissing")),
-                     sum(s["diffTotals"]["removed"] for s in systems if not s.get("baselineMissing")), None]
+        rows[-1] += [sum(s["diffTotals"]["added"] for s in systems), sum(s["diffTotals"]["removed"] for s in systems), None]
     _write_rows(ws, row, head, rows, {15: "#,##0", 16: "#,##0.0", 17: "#,##0.0"})
     _widths(ws, {"A": 11, "B": 30, "C": 18, "D": 18, "E": 12, "F": 18, "G": 30, "H": 20, "I": 30, "J": 20, "K": 36, "L": 28,
                  "M": 8, "N": 8, "O": 9, "P": 10, "Q": 11, "R": 8, "S": 9, "T": 30})
@@ -74,15 +73,17 @@ def build_xlsx(d: Dict[str, Any], title: str = "Danh sách VM theo hệ thống"
             marks.append("gone")
     last = _write_rows(wv, r2, ["Mã hệ thống", "Hệ thống", "Owner (email)"] + VM_HEAD + ([f"So với {base['label']}"] if cmp else []),
                        vm_rows, {11: "#,##0.0", 12: "#,##0.0", 13: "#,##0.0"})
-    gone_font, new_font, new_fill = _font(color=FAINT, strike=True), _font(bold=True), _fill(OK_BG)
+    new = (_font(bold=True), _fill(OK_BG))
+    style = {"gone": (_font(color=FAINT, strike=True), None), "new": new, "newMoved": new}
     for r, m in zip(range(r2 + 1, last + 1), marks):
         if not m:
             continue
+        font, fill = style[m]
         for c in range(1, len(vm_rows[0]) + 1):
             cell = wv.cell(row=r, column=c)
-            cell.font = gone_font if m == "gone" else new_font
-            if m != "gone":
-                cell.fill = new_fill
+            cell.font = font
+            if fill:
+                cell.fill = fill
     _widths(wv, {"A": 11, "B": 26, "C": 28, "D": 32, "E": 26, "F": 10, "G": 16, "H": 15, "I": 18, "J": 7, "K": 6, "L": 9, "M": 10,
                  "N": 30, "O": 20, "P": 13, "Q": 28})
     wv.freeze_panes = wv.cell(row=r2 + 1, column=4)

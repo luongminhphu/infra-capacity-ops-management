@@ -214,9 +214,11 @@ def test_report_route_compare_param(db, monkeypatch):  # noqa: F811
     call = lambda c: r.report_xlsx(c, None, None, db)  # noqa: E731
     call(None), call("0"), call("2026-H1")
     assert seen == [True, None, "2026-H1"]
+    assert call("") and seen[-1] is True        # empty = not given
+    monkeypatch.setattr(inventory, "build", lambda db, osc=None, **kw: {"baseline": None})
     with pytest.raises(HTTPException) as e:
-        call("bad!")
-    assert e.value.status_code == 400
+        call("Kỳ 1")                            # any label is passed through; an unknown one is a 404
+    assert e.value.status_code == 404
 
 
 def test_custom_label_in_current_period_is_not_the_baseline(db):  # noqa: F811
