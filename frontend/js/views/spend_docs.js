@@ -26,7 +26,7 @@ async function renderDocsPage() {
   try { const d = await apiRequest(`/doc-bundles?limit=500${dbState.q ? `&q=${encodeURIComponent(dbState.q)}` : ''}`); dbState.list = d.items; dbState.error = null; }
   catch (err) { dbState.list = []; dbState.error = err.message; }
   dbRenderList();
-  if (dbState.list.length && matchMedia('(min-width: 1024px)').matches) await dbOpen(dbState.list.some(b => b.code === dbState.selected) ? dbState.selected : dbState.list[0].code);
+  await uiShowFirst(dbState.list.map(b => b.code), dbState.selected, dbOpen);
 }
 
 function dbVerdict(list) {

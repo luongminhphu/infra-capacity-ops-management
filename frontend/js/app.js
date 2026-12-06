@@ -573,10 +573,6 @@ async function syncAllSources() {
     : `Đã đồng bộ ${r.results.length} nguồn lúc ${uiDateTime(new Date())}.` };
 }
 
-function renderVcenterStatusChips() {
-  renderSourceStatusChips();
-}
-
 async function refreshVcenterList() {
   try {
     vcentersCache = await api.listVcenters();
@@ -587,7 +583,7 @@ async function refreshVcenterList() {
       `<option value="import">Chỉ dữ liệu import</option>`;
     sel.value = [...sel.options].some(o => o.value === prev) ? prev : 'all';
     currentVcenterFilter = sel.value;
-    renderVcenterStatusChips();
+    renderSourceStatusChips();
     refreshSourceStatus();
   } catch (err) {
     console.error('Không tải được danh sách vCenter', err);

@@ -7,7 +7,7 @@
    ========================================================= */
 const BK_RP_STATE = { ok: 'Restore được', broken: 'Gãy chuỗi', expired: 'Đã hết hạn', future: 'Chưa chạy' };
 const BK_RP_SAME = 'Sửa ít nhất một giả định để so sánh';
-const bkRp = { data: null, sim: null, form: null, pick: {}, dlg: null };
+const bkRp = { data: null, sim: null, form: null, pick: {}, dlg: null, base: null };
 
 const bkRpDay = (ymd) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`;          // calendar dates are 'YYYY-MM-DD' (Việt Nam day)
 const bkRpKind = (r) => r.kind === 'FULL' ? 'Full' : r.kind === 'INCR' ? 'Incr' : 'Khác';

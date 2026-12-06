@@ -3,16 +3,22 @@
 
 /* ---------- Result rendering ---------- */
 /* Once a result exists the assumption form folds into one line (CSS keys off #sizingResult); the button reopens it. */
+/* The class on the layout frame lets CSS fold the form without :has(). */
+function szShowResult(on) {
+  $('#sizingResult').classList.toggle('hidden', !on);
+  $('.sz-layout').classList.toggle('has-result', on);
+}
+let szSumBase = '', szSumSig = '';
 const szFormSig = () => $$('#szAssump input, #szAssump select').map(e => e.type === 'checkbox' ? e.checked : e.value).join('|');
 function szStaleMark() {
-  const el = $('#szSumText'), base = el.dataset.base;
-  if (base) el.textContent = base + (szFormSig() === el.dataset.sig ? '' : ' (đã sửa, chưa tính lại)');
+  if (szSumBase) $('#szSumText').textContent = szSumBase + (szFormSig() === szSumSig ? '' : ' (đã sửa, chưa tính lại)');
 }
 function szSummarize(p) {
   const plat = $('#szPlatform option:checked');
-  $('#szSumText').textContent = [plat && plat.textContent, `CPU ${uiNumber(p.cpu_ratio, 1)}x · RAM ${uiNumber(p.ram_ratio, 1)}x`, `dùng tối đa ${uiNumber(p.max_util_pct)}%`,
+  const text = $('#szSumText');
+  text.textContent = [plat && plat.textContent, `CPU ${uiNumber(p.cpu_ratio, 1)}x · RAM ${uiNumber(p.ram_ratio, 1)}x`, `dùng tối đa ${uiNumber(p.max_util_pct)}%`,
     `tăng trưởng ${uiNumber(p.growth_pct)}%`, `N+${p.redundancy}`, p.storage_mode === 'local' ? 'HCI' : 'SAN'].filter(Boolean).join(' · ');
-  Object.assign($('#szSumText').dataset, { base: $('#szSumText').textContent, sig: szFormSig() });
+  szSumBase = text.textContent; szSumSig = szFormSig();
 }
 let szChartsOpen = false;   // the chart fold survives a recalculation (the result is re-rendered each time)
 function renderSizingResult(result, payload, scroll = true) {
@@ -77,7 +83,7 @@ function renderSizingResult(result, payload, scroll = true) {
     ${sizingAdvisoryHtml(result)}
     <div class="sz-assumptions"><b>Giả định:</b> ${result.assumptions.map(esc).join(' ')}</div>
   `;
-  area.classList.remove('hidden');
+  szShowResult(true);
   szSummarize(p);
   renderSizingAbsorb();
   const fold = $('#szChartsFold');

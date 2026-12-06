@@ -24,9 +24,17 @@ function uiTipFor(label, title) {
 }
 
 /* ---------- List → detail (MASTER §6, audit FE-20): one keyboard model and one pane / dialog for every page ---------- */
+const uiWide = () => matchMedia('(min-width: 1024px)').matches;
+/* Wide screens: open the selected item of a list, else the first. `paneSel` given → skip when the pane already shows that item. */
+async function uiShowFirst(codes, selected, open, paneSel) {
+  if (!codes.length || !uiWide()) return;
+  const code = codes.includes(selected) ? selected : codes[0];
+  if (paneSel && $(`${paneSel} .sp-pane-head .muted-sub`)?.textContent === code) return;
+  await open(code);
+}
 function uiPaneOrDialog(paneSel, title, code, body, actions) {
   const pane = $(paneSel);
-  if (pane && matchMedia('(min-width: 1024px)').matches) {
+  if (pane && uiWide()) {
     if (!$('#spDialog').open) $('#spDialogBody').innerHTML = '';
     const render = () => {
       pane.innerHTML = `<div class="sp-pane-head"><h3 id="spPaneTitle">${title}</h3><span class="muted-sub">${esc(code)}</span></div>
@@ -1191,11 +1199,11 @@ document.addEventListener('input', (e) => {                 // in-menu search: h
   t.closest('.ms').querySelectorAll('.ms-list li').forEach((/** @type {HTMLElement} */ li) => { li.hidden = q && !li.textContent.toLowerCase().includes(q); });
 });
 document.addEventListener('click', (e) => {                 // one menu open at a time; click outside closes it
-  /** @type {NodeListOf<HTMLDetailsElement>} */ (document.querySelectorAll('details.ms[open]')).forEach(d => { if (!d.contains(/** @type {Node} */ (e.target))) d.open = false; });
+  /** @type {NodeListOf<HTMLDetailsElement>} */ (document.querySelectorAll('details.ms[open], details.bp-menu[open]')).forEach(d => { if (!d.contains(/** @type {Node} */ (e.target))) d.open = false; });
 });
 document.addEventListener('keydown', (e) => {               // Esc closes an open menu and gives focus back to its button
   if (e.key !== 'Escape') return;
-  const d = /** @type {HTMLDetailsElement|null} */ (document.querySelector('details.ms[open]'));
+  const d = /** @type {HTMLDetailsElement|null} */ (document.querySelector('details.ms[open], details.bp-menu[open]'));
   if (!d) return;
   d.open = false;
   const s = d.querySelector('summary'); if (s) s.focus();

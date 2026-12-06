@@ -32,9 +32,7 @@ async function renderCapexPage() {
 /* Render the list and open the selected (or first) project in the pane — same list → detail model as Opex / Hợp đồng. */
 async function cpxShow() {
   cpxRender();
-  const list = cpxState.list || [];
-  if (!list.length || !matchMedia('(min-width: 1024px)').matches) return;
-  await cpxOpenDetail(list.some(p => p.code === cpxState.selected) ? cpxState.selected : list[0].code);
+  await uiShowFirst((cpxState.list || []).map(p => p.code), cpxState.selected, cpxOpenDetail, '#cpxDetail');
 }
 
 function cpxRender() {
@@ -110,7 +108,7 @@ function cpxBind() {
 
 async function cpxRefresh() {
   await spLoadMeta(true);
-  if (appState.view === 'spend' && spState.sub === 'capex') { await cpxLoad(); cpxRender(); }
+  if (appState.view === 'spend' && spState.sub === 'capex') { await cpxLoad(); await cpxShow(); }
   else if (appState.view === 'spend') spRefresh();
 }
 
@@ -125,10 +123,10 @@ async function cpxOpenDetail(code, focus) {
   try { await spLoadMeta(); p = await apiRequest(`/spend/capex/${encodeURIComponent(code)}`); }
   catch (err) {
     const pane = $('#cpxDetail');
-    if (pane && matchMedia('(min-width: 1024px)').matches) pane.innerHTML = uiError(err.message); else uiAlert(err.message);
+    if (pane && uiWide()) pane.innerHTML = uiError(err.message); else uiAlert(err.message);
     return;
   }
-  if ($('#cpxDetail') && matchMedia('(min-width: 1024px)').matches && $('#spDialog').open) $('#spDialog').close();   // the pane takes over
+  if ($('#cpxDetail') && uiWide() && $('#spDialog').open) $('#spDialog').close();   // the pane takes over
   const canConfirm = spCan('approver');
   const itemRows = p.items.map(it => {
     const o = it.opex;
@@ -212,8 +210,7 @@ async function cpxOpenDetail(code, focus) {
       await apiRequest(`/spend/capex/${encodeURIComponent(p.code)}`, { method: 'DELETE' });
       if ($('#spDialog').open) $('#spDialog').close();
       cpxState.selected = '';
-      await spLoadMeta(true);
-      if (appState.view === 'spend' && spState.sub === 'capex') { await cpxLoad(); await cpxShow(); } else spRefresh();
+      await cpxRefresh();
     }
     catch (err) { spMsg(err.message); }
   });

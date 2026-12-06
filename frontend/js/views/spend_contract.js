@@ -93,9 +93,7 @@ function ctFirstRun() {
 /* Render the list and open the selected (or first) contract in the pane. */
 async function ctShow() {
   ctRender();
-  const list = ctState.list || [];
-  if (!list.length || !matchMedia('(min-width: 1024px)').matches) return;
-  await ctOpenDetail(list.some(c => c.code === ctState.selected) ? ctState.selected : list[0].code);
+  await uiShowFirst((ctState.list || []).map(c => c.code), ctState.selected, ctOpenDetail);
 }
 
 let ctSearchTimer = null;
