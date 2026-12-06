@@ -1033,9 +1033,9 @@ function uiMoneyHint(/** @type {HTMLInputElement} */ el) {
   if (bad) h.textContent = 'Số tiền không hợp lệ';
   else if (!h.hidden) h.textContent = `= ${uiMoney(n)}` + (n >= 1e9 ? ` · ≈ ${uiNumber(n / 1e9, 2)} tỷ đ` : n >= 1e6 ? ` · ≈ ${uiNumber(n / 1e6, 2)} triệu đ` : '');
 }
-function uiMoneyHints(/** @type {Element} */ root) {
+function uiMoneyHints(/** @type {Element|Document} */ root) {
   root.querySelectorAll('input[data-money]').forEach(el => uiMoneyHint(/** @type {HTMLInputElement} */ (el)));
-  if (root.matches && root.matches('input[data-money]')) uiMoneyHint(/** @type {HTMLInputElement} */ (root));
+  if (root instanceof HTMLInputElement && root.matches('input[data-money]')) uiMoneyHint(root);
 }
 document.addEventListener('input', (e) => {
   const t = /** @type {Element} */ (e.target);
