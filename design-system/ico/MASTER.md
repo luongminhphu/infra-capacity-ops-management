@@ -92,30 +92,6 @@ cam riêng cho CẢNH BÁO (infra-ops chỉ có 3 mức). Nguồn: infra-ops §C
   không glyph. Không mượn `pill ok/crit` để tô một nhãn không phải trạng thái. Không viết `<span class="pill …">` bằng tay:
   `uiPill` / `uiTag` lọc tone và escape nhãn. Nguồn: `--domain ux` “Color Only”; audit FE-23 (vòng 2).
 
-## 3. Trạng thái (4 mức + NA)
-
-Nhãn và class lấy từ `getStatusForPct` / `combineStatus` (core.js) và `derived_status` (Chi phí). Không tự đặt nhãn.
-Token: `--status-ok` / `--status-warn` / `--status-bad` / `--status-crit` (+ `-bg`, `--status-crit-solid`, `--status-crit-ink`)
-— đổi tên ngày 16/11 (Q9); tên cũ `--ok` … `--status-success` / `--tone-bad` đã bỏ.
-Nguồn: `--domain product` “Status Page” (status green + incident red + maintenance amber), `--domain ux` “Color Only”.
-
-| Nhãn | class | Biểu tượng (lucide) | Hình thức | Màu glyph web dark / light |
-|---|---|---|---|---|
-| AN TOÀN | `ok` | `circle-check` | viền mảnh, không nền | lục `#4CC38A` / `#1A7346` |
-| THEO DÕI | `warn` | `eye` | nền hổ phách nhạt | hổ phách `#F2C14E` / `#8A6100` |
-| CẢNH BÁO | `bad` | `triangle-alert` | nền cam nhạt + vạch trái 3 px | cam `#F28C38` / `#A84A0A` |
-| VƯỢT NGƯỠNG | `crit` | `octagon-x` | **khối đặc** đỏ `#C7303D` / `#B42330`, chữ trắng (5,36 / 6,51) | trắng |
-| NA | `na` | `circle-dashed` | nền xám nhạt | chữ phụ |
-
-- **Chữ nhãn luôn là mực** (`--text-primary`), trừ VƯỢT NGƯỠNG (trắng trên khối đặc). Web dùng 4 sắc khác nhau (lục / hổ phách / cam / đỏ); báo cáo PDF giữ sắc HSC (§9).
-- Web: `.pill.<cls>` vẽ glyph bằng `::before` + `mask` (SVG `data:`), nên mọi chỗ gọi `uiPill()` tự đúng.
-- PDF: `report_pdf.status_pill()` vẽ glyph SVG inline, cùng quy tắc.
-- Số to có màu (`.tone-*`) chỉ dùng cho số ≥ 18 px; nhãn nhỏ không tô màu trạng thái.
-- Mức ưu tiên (`prio-cao/tb/thap`) **không phải trạng thái**: không có glyph, chữ mực.
-- **Nhãn trung tính** (loại, nguồn, phân loại HĐH, “Lịch sử”, “Demo”, “ghi đè”) dùng `uiTag(label, title)` — viền mảnh,
-  không glyph. Không mượn `pill ok/crit` để tô một nhãn không phải trạng thái. Không viết `<span class="pill …">` bằng tay:
-  `uiPill` / `uiTag` lọc tone và escape nhãn. Nguồn: `--domain ux` “Color Only”; audit FE-23 (vòng 2).
-
 ## 4. Chữ
 
 - **Web:** **Inter Variable** (subset `latin` + `vietnamese`, woff2 tự host ở `frontend/vendor/inter-5.3.0/`, SIL OFL) cho mọi chữ giao
