@@ -484,6 +484,7 @@ async function rnAction(act, btn) {
   if (act === 'new-it') return rnOpenItForm();
   if (act === 'edit') return d.kind === 'it' ? rnOpenItForm(d) : rnOpenForm(d);
   if (act === 'import') return rnOpenImport();
+  if (act === 'groups') return rnOpenGroups();
   const arg = btn.dataset.rnArg, ms = d.milestones && d.milestones.find(x => String(x.id) === arg);
   if (act === 'phase') return run(() => apiRequest(rnUrl(d.code, 'phase'), { method: 'PUT', body: JSON.stringify({ phase: arg }) }), 'Đã đổi giai đoạn.', true);
   if (act === 'ms-add') return rnOpenMilestone(d);
@@ -501,7 +502,6 @@ async function rnAction(act, btn) {
     if (!await uiConfirm(`Xoá tài liệu “${doc.title || doc.fileName}”? File cũng bị xoá.`)) return;
     return run(() => apiRequest(rnUrl(d.code, 'documents', doc.id), { method: 'DELETE' }), 'Đã xoá tài liệu.', true);
   }
-  if (act === 'groups') return rnOpenGroups();
   if (act === 'xlsx') return qtDownload(rnUrl(d.code, 'export.xlsx'), `${d.kind === 'it' ? d.code : 'cai-tao-' + d.floor}.xlsx`, btn);
   if (act === 'pdf') return qtDownload(rnUrl(d.code, 'export.pdf'), `${d.kind === 'it' ? d.code : 'cai-tao-' + d.floor}.pdf`, btn);
   if (act === 'pull') return run(() => apiRequest(rnUrl(d.code, 'pull-quotes'), { method: 'POST' }), 'Đã lấy báo giá trúng theo nhóm chi phí.');

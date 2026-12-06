@@ -173,8 +173,11 @@ function enTabs(mount, tab) {
   const used = EN_TABS.filter(([k]) => secs.some(s2 => s2.dataset.enTab === k));
   const old = mount.querySelector('.en-tabs');
   if (old) old.remove();
-  if (used.length < 2) { delete mount.dataset.tab; secs.forEach(sec => { sec.hidden = false; }); return; }
-  const cur = used.some(([k]) => k === (tab || mount.dataset.tab)) ? (tab || mount.dataset.tab) : 'overview';
+  if (used.length < 2) { if (tab === 'overview') delete mount.dataset.wantTab; else if (tab) mount.dataset.wantTab = tab; delete mount.dataset.tab; secs.forEach(sec => { sec.hidden = false; }); return; }
+  // a tab asked for before its sections load (shared link to Sự kiện: the timeline comes later) waits in wantTab
+  const has = (k) => used.some(([x]) => x === k), want = tab || mount.dataset.wantTab || mount.dataset.tab;
+  const cur = has(want) ? want : 'overview';
+  if (has(want)) delete mount.dataset.wantTab; else if (tab) mount.dataset.wantTab = tab;
   mount.dataset.tab = cur;
   secs.forEach(sec => { sec.hidden = sec.dataset.enTab !== cur; });
   const n = (k) => secs.filter(s2 => s2.dataset.enTab === k).length;
@@ -185,7 +188,7 @@ function enTabs(mount, tab) {
   tl.onclick = (e) => { const b = e.target.closest('[data-en-tab-btn]'); if (b) enTabs(mount, b.dataset.enTabBtn); };
   // the open tab lives in the URL: a reload or a shared link lands on the same tab (replaceState: no re-render)
   const q = new URLSearchParams((location.hash.split('?')[1]) || '');
-  if (cur === 'overview') q.delete('tab'); else q.set('tab', cur);
+  if (cur !== 'overview') q.set('tab', cur); else if (!mount.dataset.wantTab) q.delete('tab');
   uiReplaceHash(`${location.hash.split('?')[0]}?${q}`);
   tl.onkeydown = (e) => {        // ARIA tabs: ← → Home End move and select, focus follows
     const keys = used.map(([k]) => k), i = keys.indexOf(mount.dataset.tab);
