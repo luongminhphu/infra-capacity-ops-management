@@ -1007,9 +1007,37 @@ function uiDateUpgrade(root) {
     });
   });
 }
-new MutationObserver((list) => list.forEach(r => r.addedNodes.forEach(n => { if (n.nodeType === 1 && (/** @type {Element} */ (n).firstElementChild || /** @type {Element} */ (n).matches('input[data-date]'))) uiDateUpgrade(/** @type {Element} */ (n)); })))
+new MutationObserver((list) => list.forEach(r => r.addedNodes.forEach(n => { if (n.nodeType === 1 && (/** @type {Element} */ (n).firstElementChild || /** @type {Element} */ (n).matches('input[data-date]'))) { uiDateUpgrade(/** @type {Element} */ (n)); uiMoneyHints(/** @type {Element} */ (n)); } })))
   .observe(document.documentElement, { childList: true, subtree: true });
-document.addEventListener('DOMContentLoaded', () => uiDateUpgrade(document));
+document.addEventListener('DOMContentLoaded', () => { uiDateUpgrade(document); uiMoneyHints(document); });
+
+/* Money box (`<input type="number" data-money>`): a live line below it, "= 1.250.000.000 đ · ≈ 1,25 tỷ đ", so a zero is not
+   typed too many or too few. Display only: the box value and its listeners are untouched. */
+function uiMoneyHint(/** @type {HTMLInputElement} */ el) {
+  let h = /** @type {HTMLElement|null} */ (el.nextElementSibling);
+  if (!h || !h.classList.contains('money-hint')) {
+    h = document.createElement('small');
+    h.className = 'money-hint';
+    h.setAttribute('aria-live', 'polite');
+    h.id = `ui-money-${++uiDateSeq}`;
+    el.setAttribute('aria-describedby', h.id);
+    el.after(h);
+  }
+  const n = Number(el.value);
+  const bad = el.validity.badInput || (el.value !== '' && (!isFinite(n) || n < 0));
+  h.hidden = !bad && el.value === '';
+  h.classList.toggle('is-bad', bad);
+  if (bad) h.textContent = 'Số tiền không hợp lệ';
+  else if (!h.hidden) h.textContent = `= ${uiNumber(n)} đ` + (n >= 1e9 ? ` · ≈ ${uiNumber(n / 1e9, 2)} tỷ đ` : n >= 1e6 ? ` · ≈ ${uiNumber(n / 1e6, 2)} triệu đ` : '');
+}
+function uiMoneyHints(/** @type {Element} */ root) {
+  root.querySelectorAll('input[data-money]').forEach(el => uiMoneyHint(/** @type {HTMLInputElement} */ (el)));
+  if (root.matches && root.matches('input[data-money]')) uiMoneyHint(/** @type {HTMLInputElement} */ (root));
+}
+document.addEventListener('input', (e) => {
+  const t = /** @type {Element} */ (e.target);
+  if (t.matches && t.matches('input[data-money]')) uiMoneyHint(/** @type {HTMLInputElement} */ (t));
+});
 /* Save handlers call this first: a date typed wrong is '' in the carrier, so without it the form would save a blank.
    Focuses and reports the first bad box; true = every date box in `root` is fine. */
 function uiDatesValid(root) {

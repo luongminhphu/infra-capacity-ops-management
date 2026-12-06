@@ -213,12 +213,12 @@ function cpxItemRow(m, it = {}) {
       <label class="field"><span>Loại *</span><select data-i="categoryId">${spOpt('', '— Chọn —', it.categoryId || '')}${cats.map(c => spOpt(c.id, `${c.name}${c.renewalPct !== null ? ` (${c.renewalPct}%)` : ''}`, it.categoryId)).join('')}</select></label>
       <label class="field cpx-span2"><span>Mô tả hạng mục *</span><input type="text" data-i="description" maxlength="255" value="${esc(it.description || '')}" placeholder="Vd: 4 máy chủ Dell R760"></label>
       <label class="field"><span>Nhà cung cấp</span><input type="text" data-i="vendorName" list="spVendorList" maxlength="255" value="${esc(it.vendorName || '')}"></label>
-      <label class="field"><span>Trước VAT (đ) *</span><input type="number" data-i="amountNet" min="0" step="1" value="${esc(it.amountNet ?? '')}"></label>
+      <label class="field"><span>Trước VAT (đ) *</span><input type="number" data-money data-i="amountNet" min="0" step="1" value="${esc(it.amountNet ?? '')}"></label>
       <label class="field"><span>VAT (%)</span><input type="number" data-i="vatPct" min="0" max="100" step="0.01" value="${esc(it.vatPct ?? 10)}"></label>
       <label class="field"><span>Bảo hành / license (năm)</span><input type="number" data-i="coverageYears" min="0" max="10" step="1" value="${esc(it.coverageYears ?? 0)}"></label>
       <label class="field"><span>Bắt đầu bảo hành</span><input data-date data-i="startDate" value="${esc(it.startDate || '')}" title="Để trống = ngày go-live của dự án"></label>
       <label class="field"><span>% gia hạn</span><input type="number" data-i="renewalPct" min="0" max="100" step="0.01" value="${esc(it.renewalPct ?? '')}" placeholder="Theo loại"></label>
-      <label class="field"><span>Hoặc số tiền gia hạn (đ)</span><input type="number" data-i="renewalAmount" min="0" step="1" value="${esc(it.renewalAmount ?? '')}" placeholder="Tự tính"></label>
+      <label class="field"><span>Hoặc số tiền gia hạn (đ)</span><input type="number" data-money data-i="renewalAmount" min="0" step="1" value="${esc(it.renewalAmount ?? '')}" placeholder="Tự tính"></label>
     </div>
     <div class="cpx-item-foot"><span class="muted-sub bk-wrap" data-i-preview></span>
       <button class="btn btn-ghost btn-sm btn-danger" type="button" data-cpx-item-del>Bỏ hạng mục</button></div>

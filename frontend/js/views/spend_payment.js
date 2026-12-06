@@ -50,7 +50,7 @@ async function payRender(code) {
     ].join('');
     const paidForm = payState.editing === `paid:${p.id}` ? `<div class="sp-inline pay-paid-form">
         <label class="field"><span>Ngày thanh toán</span><input data-date id="payPaidAt" value="${esc(spState.meta.today)}"></label>
-        <label class="field"><span>Số tiền đã trả (đ)</span><input type="number" id="payPaidAmount" min="0" step="1" value="${esc(p.amount)}"></label>
+        <label class="field"><span>Số tiền đã trả (đ)</span><input type="number" data-money id="payPaidAmount" min="0" step="1" value="${esc(p.amount)}"></label>
         <label class="field"><span>Số chứng từ / UNC</span><input type="text" id="payRef" maxlength="64"></label>
         <button class="btn btn-primary btn-sm" type="button" data-pay-paid-save="${esc(p.id)}">Lưu</button></div>` : '';
     return `<div class="pay-item ${open ? 'open' : ''}">
@@ -77,7 +77,7 @@ async function payRender(code) {
       <div class="src-grid">
         <label class="field sp-span2"><span>Nội dung đợt *</span><input type="text" id="payTitle" maxlength="255" value="${esc(editP ? editP.title : '')}" placeholder="Vd: Tạm ứng 30% khi ký hợp đồng"></label>
         <label class="field"><span>% giá trị hợp đồng</span><input type="number" id="payPct" min="0" max="100" step="0.01" value="${esc(editP && editP.percent !== null ? editP.percent : '')}"></label>
-        <label class="field"><span>Hoặc số tiền (đ, sau VAT)</span><input type="number" id="payAmount" min="0" step="1" value="${esc(editP ? editP.amount : '')}" placeholder="Tự tính theo %"></label>
+        <label class="field"><span>Hoặc số tiền (đ, sau VAT)</span><input type="number" data-money id="payAmount" min="0" step="1" value="${esc(editP ? editP.amount : '')}" placeholder="Tự tính theo %"></label>
         <label class="field"><span>Hạn thanh toán</span><input data-date id="payDue" value="${esc(editP && editP.dueDate ? editP.dueDate : '')}"></label>
         <label class="field"><span>Điều kiện</span><input type="text" id="payCond" maxlength="500" value="${esc(editP ? editP.condition || '' : '')}" placeholder="Vd: sau khi nghiệm thu"></label>
         <label class="field sp-span2"><span>Ghi chú</span><input type="text" id="payNote" maxlength="2000" value="${esc(editP ? editP.note || '' : '')}"></label>

@@ -118,7 +118,7 @@ function bpRender() {
       </div>
       <div class="form-grid-aligned bp-head">
         <label class="field"><span>% tăng giá gia hạn</span><input type="number" min="0" max="100" step="0.5" data-bp-set="upliftPct" value="${esc(p.upliftPct)}" ${editable ? '' : 'disabled'}></label>
-        <label class="field"><span>Trần ngân sách sau VAT (đ)</span><input type="number" min="0" step="1000000" data-bp-set="budgetCap" value="${esc(p.budgetCap ?? '')}" placeholder="Không đặt" ${editable ? '' : 'disabled'}></label>
+        <label class="field"><span>Trần ngân sách sau VAT (đ)</span><input type="number" data-money min="0" step="1000000" data-bp-set="budgetCap" value="${esc(p.budgetCap ?? '')}" placeholder="Không đặt" ${editable ? '' : 'disabled'}></label>
         <label class="field sp-span2"><span>Ghi chú / giả định</span><input type="text" maxlength="5000" data-bp-set="notes" value="${esc(p.notes || '')}" placeholder="vd: tỷ giá 25.500, tăng giá license 8%" ${editable ? '' : 'disabled'}></label>
       </div>
       <div class="sim-actions">${actions}</div>
@@ -271,13 +271,13 @@ function bpLineForm(l) {
     ${isNew ? `<label class="field"><span>Loại</span><select id="bpKind">${spOpt('opex', 'Opex (chi phí vận hành)', v.kind)}${spOpt('capex', 'Capex (đầu tư)', v.kind)}</select></label>
       <label class="field"><span>Nội dung *</span><input id="bpTitle" maxlength="255" value="${esc(v.title || '')}" placeholder="vd: Dịch vụ SOC 24/7"></label>
       <label class="field"><span>Loại chi phí *</span><select id="bpCat">${spOpt('', '— Chọn —', '')}${m.categories.map(c => spOpt(c.id, c.name, v.categoryId)).join('')}</select></label>
-      <label class="field"><span>Số tiền ước tính (trước VAT) *</span><input id="bpBase" type="number" min="0" step="1000" value="${esc(v.baseNet ?? '')}"></label>` : ''}
+      <label class="field"><span>Số tiền ước tính (trước VAT) *</span><input id="bpBase" type="number" data-money min="0" step="1000" value="${esc(v.baseNet ?? '')}"></label>` : ''}
     <label class="field"><span>Nhà cung cấp</span><select id="bpVendor">${spOpt('', '— Chưa xác định —', '')}${m.vendors.map(x => spOpt(x.id, x.name, v.vendorId)).join('')}</select></label>
     <label class="field"><span>Trung tâm chi phí</span><select id="bpCc">${spOpt('', '—', '')}${m.costCenters.map(x => spOpt(x.id, `${x.code} — ${x.name}`, v.costCenterId)).join('')}</select></label>
     <label class="field"><span>Ngày bắt đầu / thanh toán</span><input id="bpStart" data-date value="${esc(v.startDate || '')}" min="${esc(bpState.plan.fiscalRange[0])}" max="${esc(bpState.plan.fiscalRange[1])}"></label>
     <label class="field"><span>VAT (%)</span><input id="bpVat" type="number" min="0" max="100" step="0.5" value="${esc(v.vatPct)}"></label>
     ${BP_DEVICE(v) ? '' : `<label class="field"><span>% tăng${isNew ? '' : ' (để trống = mặc định của kế hoạch)'}</span><input id="bpUplift" type="number" min="0" max="100" step="0.5" value="${esc(v.upliftPct ?? '')}"></label>`}
-    <label class="field"><span>${BP_DEVICE(v) ? 'Giá dự toán (trước VAT)' : 'Số tiền kế hoạch (trước VAT)'}</span><input id="bpAmount" type="number" min="0" step="1000" value="${esc(v.amountMode === 'manual' ? v.amountNet : '')}" placeholder="${BP_DEVICE(v) ? 'Nhập giá dự toán' : 'Tự tính'}"></label>
+    <label class="field"><span>${BP_DEVICE(v) ? 'Giá dự toán (trước VAT)' : 'Số tiền kế hoạch (trước VAT)'}</span><input id="bpAmount" type="number" data-money min="0" step="1000" value="${esc(v.amountMode === 'manual' ? v.amountNet : '')}" placeholder="${BP_DEVICE(v) ? 'Nhập giá dự toán' : 'Tự tính'}"></label>
     <label class="field"><span>Ưu tiên</span><select id="bpPrio">${Object.entries(BP_PRIORITY).map(([k, t]) => spOpt(k, t, v.priority)).join('')}</select></label>
     <label class="field"><span>Đưa vào kế hoạch</span><select id="bpInc">${spOpt('1', 'Có', v.included ? '1' : '0')}${spOpt('0', 'Không', v.included ? '1' : '0')}</select></label>
   </div>

@@ -103,7 +103,9 @@ function sbRender(mount) {
   const now = new Date().getFullYear();
   const years = [now + 1, now, now - 1, now - 2];
   const by = { system: ['bySystem', 'Hệ thống'], department: ['byDepartment', 'Phòng ban'], cluster: ['byCluster', 'Cluster'] }[sbState.by];
-  const inp = (k, v, label) => `<label class="field"><span>${esc(label)} (đ)</span><input data-sb-price="${esc(k)}" value="${esc(v ?? '')}" inputmode="numeric"${edit ? '' : ' disabled'}></label>`;
+  const saved = new Set(pr.saved || []);
+  const inp = (k, v, label) => `<label class="field"><span>${esc(label)} (đ)</span><input data-sb-price="${esc(k)}" data-money type="number" min="0" step="1"
+    value="${saved.has(k) ? esc(v) : ''}" placeholder="${v ? `Mặc định ${uiNumber(v)}` : 'Chưa nhập'}"${edit ? '' : ' disabled'}></label>`;
   const sug = b.suggested || {}, unpriced = sbUnpriced(pr);
   const verdict = unpriced ? uiVerdict('info', `Chưa có đơn giá · năm tài chính ${d.year} · ${uiNumber(t.vms)} VM`,
     `Chưa có đơn giá năm ${d.year}, nên chưa tính được chi phí hạ tầng.`, [], 'Kết luận chi phí',
@@ -129,7 +131,7 @@ function sbRender(mount) {
         theo tài nguyên đang cấp → vCPU ${sug.vcpu == null ? '—' : sbMoney(sug.vcpu)}, GB RAM ${sug.ram_gb == null ? '—' : sbMoney(sug.ram_gb)}, GB disk ${sug.disk_gb == null ? '—' : sbMoney(sug.disk_gb)}.` : 'Chưa có Opex hạ tầng để gợi ý đơn giá.'}</p>
       <div class="form-grid-aligned" id="sbPriceForm">${SB_PRICE_ITEMS.map(([k, l]) => inp(k, pr[k], l)).join('')}
         ${inp('disk_gb|', pr.disk_gb[''], 'GB disk (mặc định)')}${d.tiers.map(x => inp(`disk_gb|${x.key}`, pr.disk_gb[x.key], `GB disk · ${x.name}`)).join('')}</div>
-      ${edit ? '<button class="btn btn-primary btn-sm" type="button" data-sb-save>Lưu đơn giá</button>' : ''}</section>`;
+      ${edit ? '<button class="btn btn-primary btn-sm" type="button" data-sb-save>Lưu đơn giá</button><p class="muted-sub" id="sbPriceStatus" role="status"></p>' : ''}</section>`;
   if (unpriced) { sbState.chart?.dispose(); sbState.chart = null; } else sbFlowDraw(mount, sbState.flow, t.total);
   refreshIcons();
 }
@@ -149,14 +151,25 @@ function sbBind(mount) {
     try {
       if (dl) return uiDownload(`${API_BASE}/showback/report.${dl.dataset.sbDl}?year=${sbState.year}`, { method: 'GET' }, `ICO_Showback_${sbState.year}.${dl.dataset.sbDl}`);
       if (e.target.closest('[data-sb-save]')) {
-        const body = { disk_gb: {} };
-        mount.querySelectorAll('[data-sb-price]').forEach(el => {
+        const body = { disk_gb: {} }, inputs = [...mount.querySelectorAll('[data-sb-price]')];
+        let bad = null;
+        for (const el of inputs) {
+          if (el.value.trim() === '') { el.removeAttribute('aria-invalid'); continue; }
+          const msg = uiRangeError(el, 0, 1e12, 'Đơn giá', true);
+          if (msg && !bad) bad = [el, msg];
+        }
+        if (bad) { uiAlert(bad[1]); bad[0].focus(); return null; }
+        const pr0 = sbState.data.prices, cur = (key) => { const [k, tier] = key.split('|'); return String(k === 'disk_gb' ? pr0.disk_gb[tier || ''] : pr0[k]); };
+        const changed = inputs.filter(el => (pr0.saved || []).includes(el.dataset.sbPrice) && el.value.trim() !== cur(el.dataset.sbPrice));
+        if (changed.length && !(await uiConfirm(`Ghi đè đơn giá năm ${sbState.year}? ${changed.length} đơn giá đã lưu sẽ bị đổi hoặc xoá.`, { okLabel: 'Ghi đè' }))) return null;
+        inputs.forEach(el => {
           const [k, tier] = el.dataset.sbPrice.split('|');
           const v = el.value.trim();
           if (k === 'disk_gb') body.disk_gb[tier || ''] = v; else body[k] = v;
         });
         sbState.data = await apiRequest(`/showback/prices/${sbState.year}`, { method: 'PUT', body: JSON.stringify(body) });
         sbRender(mount);
+        uiSetStatus('#sbPriceStatus', `Đã lưu đơn giá năm ${sbState.year}`, 'ok');
       }
     } catch (err) { uiAlert(err.message); }
     return null;
