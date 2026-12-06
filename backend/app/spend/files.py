@@ -21,8 +21,8 @@ from ..shared import blobstore
 from ..shared.blobstore import BlobError, safe_error
 from .models import SpendFile
 
-from ..shared.filetype import (DOCX, EXT, MAX_UNZIPPED, MAX_ZIP_ENTRIES, PDF, XLSX, FileRejected,  # noqa: E402,F401
-                                 detect_type, office_type as _office_type)
+from ..shared.filetype import (DOCX, EXT, PDF, XLSX, FileRejected,  # noqa: E402
+                                 detect_type)
 
 logger = logging.getLogger("vco.spend.files")
 

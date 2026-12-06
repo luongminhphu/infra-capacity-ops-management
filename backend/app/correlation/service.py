@@ -82,13 +82,6 @@ def cidr_lookup(db: Session, cidr: str) -> Dict[str, Any]:
     return {"cidr": str(net), "rows": [binding_out(b, cis) for b in rows]}
 
 
-def ips_of_ci(db: Session, ci_id: int, history_days: int = 400) -> List[Dict[str, Any]]:
-    since = dt.datetime.utcnow() - dt.timedelta(days=history_days)
-    rows = (db.query(IpBinding).filter(IpBinding.ci_id == ci_id, (IpBinding.ended_at.is_(None)) | (IpBinding.ended_at >= since))
-            .order_by(IpBinding.ended_at.isnot(None), IpBinding.first_seen.desc()).limit(MAX_HISTORY).all())
-    return [binding_out(b, {}) for b in rows]
-
-
 # ---------------------------------------------------------------- serial aliases (admin)
 def aliases(db: Session) -> List[Dict[str, Any]]:
     return [{"alias": a.alias_key, "canonical": a.canonical_key, "reason": a.reason, "createdBy": a.created_by,

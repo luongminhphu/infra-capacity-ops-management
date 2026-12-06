@@ -9,7 +9,7 @@ this round" for the scheduler).
 """
 import threading
 from contextlib import contextmanager
-from typing import Dict, Iterator, List
+from typing import Dict, Iterator
 
 BUSY_MESSAGE = "Đang đồng bộ nguồn này, thử lại sau."
 
@@ -47,22 +47,3 @@ def source_lock(kind: str, key: str) -> Iterator[None]:
             yield
     finally:
         lock.release()
-
-
-def busy_sources() -> List[str]:
-    """`kind:key` of every source being synced right now."""
-    from ..leader import busy_elsewhere
-    with _guard:
-        items = list(_locks.items())
-    here = {name for name, lock in items if lock.locked()}
-    return sorted(here | set(busy_elsewhere(known_sources())))
-
-
-def known_sources():
-    """`kind:key` of every configured source (to ask PostgreSQL which ones another pod is syncing)."""
-    try:
-        from ..config import get_settings
-        s = get_settings()
-        return [f"vcenter:{c.key}" for c in s.vcenters()] + [f"netbackup:{c.key}" for c in s.netbackups()]
-    except Exception:
-        return []

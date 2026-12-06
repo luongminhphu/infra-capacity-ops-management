@@ -24,7 +24,6 @@ plus the window length plus grace (daily ≈ 33 h, weekly ≈ 177 h for a 20:00�
 """
 import datetime as dt
 import fnmatch
-import io
 import re
 from collections import Counter, defaultdict
 from typing import Any, Dict, Iterable, List, Optional, Tuple

@@ -48,11 +48,11 @@ def _platform(key):
         return "vmware" if key and key != "import" else None
 
 
-def _host_to_row(h: HostSnapshot) -> Dict[str, Any]:
+def _host_to_row(h: HostSnapshot, platform: Optional[str]) -> Dict[str, Any]:
     return {
         "cluster": h.cluster, "host": h.host, "cores": h.cores, "cpuMhz": h.cpu_mhz,
         "ramGB": h.ram_gb, "cpuUsagePctRaw": h.cpu_usage_pct_raw, "ramUsagePctRaw": h.ram_usage_pct_raw,
-        "status": h.status, "vcenterKey": h.vcenter_key, "platform": _platform(h.vcenter_key),
+        "status": h.status, "vcenterKey": h.vcenter_key, "platform": platform,
         "vendor": h.vendor, "model": h.model, "esxiVersion": h.esxi_version, "esxiBuild": h.esxi_build,
         "cpuModel": h.cpu_model, "cpuSockets": h.cpu_sockets, "cpuThreads": h.cpu_threads,
         "clusterHa": h.cluster_ha, "clusterDrs": h.cluster_drs, "serial": h.serial, "hwUuid": h.hw_uuid,
@@ -116,7 +116,9 @@ def _rows_of(run: SnapshotRun) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any
     key = (run.id, run.vcenter_key, run.source, run.started_at, run.finished_at)
     hit = _run_rows.get(key)
     if hit is None:
-        hit = ([_host_to_row(h) for h in run.hosts], [_vm_to_row(v) for v in run.vms])
+        # One source lookup per vCenter key, not per host (each lookup scans the merged source lists).
+        platforms = {k: _platform(k) for k in {h.vcenter_key for h in run.hosts}}
+        hit = ([_host_to_row(h, platforms[h.vcenter_key]) for h in run.hosts], [_vm_to_row(v) for v in run.vms])
         _run_rows.put(key, hit)
     return [dict(r) for r in hit[0]], [dict(r) for r in hit[1]]
 

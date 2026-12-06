@@ -338,10 +338,6 @@ def due_drills(db: Session, today: dt.date, days: int) -> List[Dict[str, Any]]:
     return sorted(out, key=lambda x: (x["due"], x["code"]))
 
 
-def for_system(rep: Dict[str, Any], system_id: int) -> Optional[Dict[str, Any]]:
-    return next((s for s in rep["systems"] if s["id"] == system_id), None)
-
-
 # ---------------------------------------------------------------- drills
 def add_drill(db: Session, data: Dict[str, Any], user: str, today: dt.date) -> RestoreDrill:
     from ..owners.models import System

@@ -37,7 +37,6 @@ def test_sqlite_single_process_is_always_leader():
     assert leader.is_leader() and leader.step() and leader.status()["coordinated"] is False
     with leader.db_source_lock("vcenter", "vc1") as got:
         assert got is True
-    assert leader.busy_elsewhere(["vcenter:vc1"]) == []
 
 
 @pg
@@ -66,7 +65,6 @@ def test_leader_lost_when_connection_dies():
 def test_source_lock_across_pods():
     with locks.source_lock("vcenter", "vc-a"):
         assert _other_pod_try(leader.SOURCE_NS, leader.source_key("vcenter", "vc-a")) is False
-        assert leader.busy_elsewhere(["vcenter:vc-a", "vcenter:vc-b"]) == ["vcenter:vc-a"]
         # same source from another pod (other connection, other thread state): SourceBusy
         with leader.db_source_lock("vcenter", "vc-b") as got_b:
             assert got_b is True                                              # another source is free
