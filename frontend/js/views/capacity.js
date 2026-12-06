@@ -78,7 +78,7 @@ function renderCapacityKpis() {
     const worse = items.filter(i => i.source === 'contention' && (UI_LEVEL_RANK[i.level] ?? 9) < (UI_LEVEL_RANK[worst.cls] ?? 9));
     if (!worse.length) return;
     const lv = uiWorst(...worse.map(i => i.level));
-    box.querySelector('.verdict').outerHTML = uiVerdict(lv, `Nghẽn tài nguyên ${String((UI_LEVELS[lv] || [])[1] || '').toLowerCase()} · overcommit ${worst.text.toLowerCase()}`,
+    box.querySelector('.verdict').outerHTML = uiVerdict(lv, `Nghẽn tài nguyên ${uiLevelWord(lv)} · overcommit ${worst.text.toLowerCase()}`,
       `Overcommit ${worst.text.toLowerCase()}, nhưng có VM / host đang nghẽn tài nguyên (CPU ready, co-stop, độ trễ disk).`, [], 'Kết luận capacity');
     box.querySelector('.verdict-aside').insertAdjacentHTML('beforeend', '<p class="verdict-evidence"><a class="btn btn-ghost btn-sm" href="#/capacity/contention">Xem nghẽn tài nguyên<i data-lucide="arrow-right"></i></a></p>');
   });

@@ -553,11 +553,16 @@ def datastore_card(db: Session, user: User, ci_id: int) -> Dict[str, Any]:
     vms = (db.query(Ci).join(CiLink, CiLink.from_ci == Ci.id)
            .filter(CiLink.to_ci == c.id, CiLink.relation == "stored_on", Ci.status == "active").order_by(Ci.name).limit(500).all())
     cap = st.capacity_gb if st else None
-    used_pct = round((cap - st.free_gb) / cap * 100, 1) if st and cap else None
+    used_pct, level, reasons = None, None, []
+    if st is not None:                      # same rule (alert_rules thresholds + days-to-full) as the Datastore list
+        from .. import infra
+        _u, pct, _o, _f, _d, level, reasons = infra.datastore_assess_one(db, st)
+        used_pct = round(pct, 1) if pct is not None else None
     import json
     return {"type": "datastore", "id": c.id, "name": c.name, "vcenterKey": vc, "status": c.status, "dsType": a.get("dsType"),
             "capacity": {"capacityGB": cap, "freeGB": st.free_gb if st else None, "usedPct": used_pct,
                          "accessible": st.accessible if st else None, "clusters": json.loads(st.clusters or "[]") if st else []},
+            "level": level, "levelReasons": reasons, "storageConfigured": bool(get_settings().storages()),
             "storage": {"volume": vol[0].name, "volumeId": vol[0].id, "confidence": vol[1],
                         "matchedBy": json.loads(vol[2] or "{}").get("matchedBy"),
                         "array": array.name if array else None, "arrayId": array.id if array else None,

@@ -132,6 +132,28 @@ def test_idor_foreign_or_guessed_system_answers_404(app_, owners):  # noqa: F811
     assert [v["vm"] for v in b.get(f"/api/owner/vms?owners=owner.a@corp.example").json()["items"]] == ["acc-b1"]
 
 
+def test_overview_lists_only_own_systems_with_open_incidents(app_, owners):  # noqa: F811
+    from app.events.models import OpsIncident
+    s = SessionLocal()
+    s.query(OpsIncident).delete()
+    for vm, n, st in (("acc-a1", 2, "open"), ("acc-a2", 1, "resolved"), ("acc-b1", 1, "open"), ("acc-c1", 3, "open")):
+        for i in range(n):
+            s.add(OpsIncident(ci_id=owners[vm], root_ci_id=owners[vm], group_key=f"ci:{owners[vm]}:{i}", source="vcenter",
+                              title="t", status=st, peak_level="bad"))
+    s.add(OpsIncident(ci_id=owners["acc-c1"], root_ci_id=owners["acc-a1"], group_key="ci:root", source="vcenter",
+                      title="t", status="open", peak_level="bad"))      # another owner's VM, root = A's VM: not A's incident
+    s.commit()
+    try:
+        a, b = _login(app_, "owner.a@corp.example"), _login(app_, "owner.b@corp.example")
+        assert a.get("/api/owner/overview").json()["incidentSystems"] == [{"id": owners["A"], "incidents": 2}, {"id": owners["B"], "incidents": 1}]
+        ob = b.get("/api/owner/overview").json()
+        assert ob["incidentSystems"] == [{"id": owners["B"], "incidents": 1}] and ob["incidents"] == 1   # no id of A / C leaks
+    finally:
+        s.query(OpsIncident).delete()
+        s.commit()
+        s.close()
+
+
 def test_owner_without_systems_sees_nothing(app_, owners):  # noqa: F811
     s = SessionLocal()
     s.query(System).filter(System.id == owners["B"]).update({"deputy_email": None})

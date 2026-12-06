@@ -47,8 +47,11 @@ Mọi trang theo cùng ba quy ước (chi tiết thiết kế: `design-system/ic
 
 **1. Kết luận trước, bằng chứng sau.** Trang chủ và Điều hành mở bằng **khối kết luận**: vạch màu trạng thái, nhãn
 trạng thái, một câu kết luận và câu dẫn. Mức của khối Điều hành trên web = mức xấu nhất giữa capacity và Điểm sức khoẻ
-(cluster theo vCenter đang chọn; thêm hệ thống khi xem mọi vCenter); khi điểm sức khoẻ kéo xuống, câu kết luận nêu mảng đó và
-dòng capacity đứng sau. PDF Capacity vẫn chỉ kết luận theo capacity. Câu ở tab Điều hành trùng với hộp “Tổng kết — vấn đề & quyết định” của PDF Vận hành.
+(cluster theo vCenter đang chọn; thêm hệ thống khi xem mọi vCenter) và **hạ tầng khác**: khi xem mọi vCenter còn tính sự kiện
+đang mở không điểm nào đếm (VCSA, pool NetBackup, chứng chỉ TLS, Sophos, đối soát… — không gắn CI hoặc CI ngoài mọi cluster / hệ
+thống) và nhóm nguồn mất kết nối như chip trên thanh trên; lọc theo owner thì bỏ hai phần này. Khi một mảng kéo xuống, câu kết luận
+nêu mảng đó và dòng capacity đứng sau. **Thẻ đối tượng** (host, VM, datastore, máy chủ, cluster) cũng mở bằng một kết luận = mức
+xấu nhất các phần của thẻ, nêu phần kéo xuống; mức datastore dùng cùng ngưỡng + dự báo đầy như danh sách Datastore. PDF Capacity vẫn chỉ kết luận theo capacity. Câu ở tab Điều hành trùng với hộp “Tổng kết — vấn đề & quyết định” của PDF Vận hành.
 Dưới đó là dải KPI có **bullet bar** (vạch mảnh 80 % = bắt đầu THEO DÕI, vạch đậm 100 % = ngưỡng).
 Các trang vận hành cũng mở bằng khối kết luận: Lệch cấu hình, Vòng đời & bản vá, Nghẽn tài nguyên, Khôi phục & DR, Đối soát
 dữ liệu và cổng Owner (chế độ "Mọi hệ thống"). Mức của khối là mức của chính trang; trang **chưa có dữ liệu** để kết luận
@@ -147,7 +150,8 @@ Trong 30 ngày / theo tháng*:
 
 **Hợp đồng & thanh toán → Đợt thanh toán**: mọi đợt của mọi hợp đồng, nhóm theo hạn (Quá hạn · Trong 30 ngày · 31–90 ngày ·
 Sau 90 ngày · Chưa có hạn · Đã thanh toán) kèm tổng tiền từng nhóm, tình trạng hồ sơ và tổng chưa thanh toán. Chọn một đợt là mở
-hợp đồng của đợt đó ở bên phải để tick hồ sơ, nộp hồ sơ, ghi nhận thanh toán.
+hợp đồng của đợt đó ở bên phải để tick hồ sơ, nộp hồ sơ, ghi nhận thanh toán. Kết luận và KPI (chưa thanh toán, quá hạn, thiếu
+hồ sơ) luôn đếm trên mọi đợt chưa trả, không theo bộ lọc danh sách.
 **Quy hoạch capacity → Dự phóng tăng trưởng**: nút **Xem kết quả** hiện ngay trên màn hình đề xuất, bảng theo kịch bản
 và theo cluster (cùng engine với PDF).
 
@@ -975,6 +979,9 @@ quan trọng (tìm được, chọn nhiều). Nhiều nhóm = VM phải khớp m
 - **Mặc định chặn**: tài khoản owner gọi bất kỳ API nào của app (Capacity, Backup, Hệ thống, Chi phí, tìm kiếm…) nhận **403**. Chỉ
   vào được `/api/auth/me`, đăng xuất và **Cổng Owner** — giao diện riêng, không có menu: hệ thống mà email (UPN) của mình là owner
   hoặc người thay thế, và VM của các hệ thống đó. Hệ thống của người khác (kể cả đoán id) trả 404 như id không tồn tại.
+  Chọn hệ thống ở đầu trang để xem kết luận riêng của hệ thống đó; “N sự cố đang mở” bấm được, mở danh sách sự cố của hệ thống.
+  Owner chỉ thấy sự cố gắn trực tiếp với VM / host / máy chủ / datastore của hệ thống mình. Mở `#/owner-review` không kèm kỳ thì
+  trang liệt kê các kỳ rà soát đang mở.
 - Tài khoản đầy đủ không bị ảnh hưởng; vào `/api/owner/*` thấy mọi hệ thống.
 
 ### Rà soát owner — mở kỳ và email (ICO v2 G3a)

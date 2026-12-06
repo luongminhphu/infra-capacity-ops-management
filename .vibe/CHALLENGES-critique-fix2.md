@@ -39,3 +39,22 @@
 ## C-28 [Minor] aria-live mỗi phím; gợi ý đẩy lệch hàng form Đã thanh toán — Accepted: bỏ aria-live (đã có aria-describedby); gợi ý nổi dưới ô trong `.pay-paid-form`.
 ## C-29 [Minor] BOM mất chữ ô dự án khi tóm tắt lại — Accepted: bomReadProject() trước khi vẽ lại. Giữ chữ đang gõ dở trong ô cấu hình khi response về: Deferred (có từ trước).
 ## C-30 [Minor] Placeholder tầng disk "Chưa nhập"; câu xác nhận chưa tách đổi / xoá; Q1 giá mặc định theo biến môi trường — Deferred (PR-C, cùng nhóm "chưa có đơn giá").
+
+# Gate 1 PR-C (06/12)
+## C-31 [Blocker] C-7 dùng Inbox sai (không có nguồn mất kết nối, không lọc vCenter / owner, khác theo người xem, đếm trùng) — Accepted: `healthscore.service.report` trả thêm khối `outside` = sự kiện `ops_event_open` không gắn cluster / hệ thống, gom theo nguồn + mức; nguồn mất kết nối từ `/api/sources/status` (đã tải ở thanh trên). Khi lọc một vCenter: bỏ khối ngoài (cùng quy ước điểm hệ thống, Q2). Mục ngoài vẫn theo "xấu nhất mọi mảng" (quyết định chủ sản phẩm) — nêu rõ trong câu kết; báo chủ sản phẩm rủi ro đỏ thường trực (Q1).
+## C-32 [Blocker] C-5 tách MENU đổi path + vỡ test — Accepted: giữ MENU; `renderSubNav` vẽ tab theo `PAGE_TAB_GROUPS` vào menu con khi entry có nhóm, ẩn `#pageTabs`; < 1024 px giữ select "Mục".
+## C-33 [Major] C-2 link sự cố không có đích + rủi ro IDOR — Accepted: `/api/owner/overview` trả thêm id hệ thống có sự cố mở (trong tập của owner); link chọn hệ thống đó và cuộn tới danh sách sự cố của Hồ sơ; không mở API sự cố cho owner. Test ở test_owner_access.py. Gate 2 bắt buộc.
+## C-34 [Major] C-1 mức thẻ datastore / VM / máy chủ không có từ backend — Accepted: datastore_card thêm `level` từ hàm sẵn có của infra (cùng ngưỡng alert_rules); VM / máy chủ: mức = xấu nhất của `openWorst` (timeline) và các khối đã có mức trên thẻ; không đặt ngưỡng trong JS. Thẻ CI cluster: một mức, dòng phụ ghi "sự kiện: … · điểm sức khoẻ: …".
+## C-35 [Major] C-3 tờ trình chỉ điền được khi dự án gắn Capex — Accepted: có `d.capex` → `ppOpenCreate({capexCode, subject})`; không có → nút khoá + lý do "Gắn Capex để soạn tờ trình". "Chốt thực chi": chỉ đổi kiểu nút (secondary ngoài Nghiệm thu / Bàn giao), không ẩn.
+## C-36 [Major] C-4 Đợt thanh toán đếm theo trang đang tải — Accepted: backend trả số đếm toàn cục (chưa thanh toán / quá hạn / thiếu hồ sơ) không phụ thuộc bộ lọc, test số liệu; task riêng.
+## C-37 [Minor] Phạm vi — Accepted: tách PR-C1 (C-1, C-2, C-4, C-7) / PR-C2 (C-3, C-5, C-6, C-8). C-8 làm cuối, có thể Deferred. CSS: mỗi task thêm ở cuối modules.css, đọc lại file ngay trước khi sửa.
+
+## Gate 2 PR-C1 (Fable: PASS WITH CONCERNS)
+- C-38 [Major] F1 `_outside` bỏ sự kiện xcheck / endpoint trên CI đã thuộc cluster → Accepted → CF-C5: chỉ bỏ khi source ∈ calc.SOURCE_COMPONENT; counted chỉ từ hệ thống active.
+- C-39 [Major] F2 cổng Owner hiện tiêu đề sự cố khớp qua root_ci_id (VM owner khác) → Accepted, Opus quyết: chỉ lấy sự cố có ci_id ∈ related, áp cho cả build và overview → CF-C5.
+- C-40 [Minor] F3 exec: khối nguồn khi owner scope, nhãn khi chưa có điểm, mức nguồn tự quy đổi → Accepted → CF-C5 (dùng item.level).
+- C-41 [Minor] F4 `_outside` không lọc nguồn module đã ẩn → Accepted → CF-C5.
+- C-42 [Minor] F5 entity.js gọi /health-score/entity hai lần, kết luận từ d cũ → Accepted → CF-C5.
+- C-43 [Minor] F6 AN TOÀN khi thiếu dữ liệu → Accepted → CF-C5.
+- C-44 [Minor] F7 payments.js thiếu global khi rollout → Accepted (fallback một dòng); openTotal gốc giữ vì test / trang chủ còn đọc.
+- Q1 bất đối xứng thang đo trong / ngoài cluster → Deferred: đã hỏi chủ sản phẩm (có chặn ở CẢNH BÁO không); mặc định theo "mức xấu nhất mọi mảng".

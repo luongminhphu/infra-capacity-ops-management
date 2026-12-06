@@ -136,19 +136,31 @@ function briefPriorityPill(rec) {
 
 let execBriefLast = null;   // re-drawn by hsVerdictNote when the health scores arrive (idempotent)
 
-/* Worst score level for the selected vCenter: clusters of that vCenter, plus systems (no vCenter field, so only when not filtered).
-   null = no score data for the scope (not loaded / failed / no cluster); `worse` = pulls the verdict below `capCls`. */
+/* Worst level over every area for the selected scope: cluster / system scores, open events outside any cluster / system
+   (VCSA, NetBackup pools, TLS…) and sources that lost connection (error / stale). With one vCenter picked only its clusters count.
+   null = no data for the scope; `worse` = pulls the verdict below `capCls`; `parts` = areas at the worst level, for the closing line. */
 function execScoreVerdict(capCls) {
-  if (hsState.error || !hsState.data) return null;
   const vc = historyVcenterParam();
-  const cl = (hsState.data.clusters || []).filter(c => vc === 'all' || c.vcenterKey === vc);
-  if (!cl.length) return null;
-  const items = cl.map(x => ({ x, kind: 'cluster' })).concat(vc === 'all' ? (hsState.data.systems || []).map(x => ({ x, kind: 'hệ thống' })) : []);
-  const lv = uiWorst(...items.map(i => i.x.level));
+  const d = hsState.error ? null : hsState.data;
+  const cl = d ? (d.clusters || []).filter(c => vc === 'all' || c.vcenterKey === vc) : [];
+  const items = cl.map(x => ({ x, kind: 'cluster' })).concat(d && vc === 'all' ? (d.systems || []).map(x => ({ x, kind: 'hệ thống' })) : []);
+  const others = [];
+  if (vc === 'all') {
+    if (d) (d.outside || []).forEach(o => others.push({ lv: o.level, text: `${o.label}${o.count > 1 ? ` (${uiNumber(o.count)} sự kiện)` : ''}: ${UI_LEVELS[o.level][1]}` }));
+    // an owner-scoped report has no infrastructure-wide parts
+    // same families as the top-bar chips (summary.families); items only when the summary is missing
+    const sc = d && d.ownerScope ? null : (typeof sourceStatusCache !== 'undefined' ? sourceStatusCache : null);
+    const lost = (x) => x.state === 'error' || x.state === 'stale';
+    const src = !sc ? [] : sc.summary && sc.summary.families ? sc.summary.families.filter(lost) : (sc.items || []).filter(lost);
+    if (src.length) others.push({ lv: uiWorst(...src.map(i => i.level)), text: `${uiNumber(src.length)} nguồn mất kết nối` });
+  }
+  if (!cl.length && !others.length) return null;
+  const lv = uiWorst(...items.map(i => i.x.level), ...others.map(o => o.lv));
   const at = items.filter(i => i.x.level === lv).sort((a, b) => a.x.score - b.x.score);
   const cap = capCls || 'na';
   const worse = ['warn', 'bad', 'crit'].includes(lv) && lv !== cap && uiWorst(lv, cap) === lv;
-  return { lv, n: at.length, worst: at[0].x, kind: at[0].kind, worse };
+  return { lv, n: at.length, worst: at.length ? at[0].x : null, kind: at.length ? at[0].kind : '', worse, parts: others.filter(o => o.lv === lv).map(o => o.text), hasOthers: others.length > 0,
+    scored: !!(d && ((d.clusters || []).length || (d.systems || []).length)) };
 }
 
 function renderExecutiveBriefCard(brief) {
@@ -164,13 +176,13 @@ function renderExecutiveBriefCard(brief) {
   const bad = sv?.worse;
   const cls = bad ? sv.lv : (brief.health_cls || 'na');
   const word = bad ? UI_LEVELS[sv.lv][1] : (brief.health_word || '');
-  const label = sv ? 'Kết luận chung (capacity + điểm sức khoẻ)' : 'Kết luận capacity';
+  const label = !sv ? 'Kết luận capacity' : sv.scored ? `Kết luận chung (capacity + điểm sức khoẻ${sv.hasOthers ? ' + hạ tầng khác' : ''})` : 'Kết luận chung (capacity + hạ tầng khác)';
   const storageNote = brief.include_storage ? '' : '<span>Storage không đánh giá (SAN dùng chung)</span>';
-  const headline = bad
-    ? `${uiNumber(sv.n)} ${sv.kind} điểm sức khoẻ ${esc(word)}: ${esc(sv.worst.name)} ${uiNumber(sv.worst.score, 1)}/100 — ${hsTop(sv.worst)}`
-    : esc(brief.headline || '');
+  const headline = !bad ? esc(brief.headline || '')
+    : (sv.worst ? `${uiNumber(sv.n)} ${sv.kind} điểm sức khoẻ ${esc(word)}: ${esc(sv.worst.name)} ${uiNumber(sv.worst.score, 1)}/100 — ${hsTop(sv.worst)}`
+      : '') + (sv.worst && sv.parts.length ? '. ' : '') + esc(sv.parts.join(' · '));
   const points = (bad ? [`Capacity: ${brief.headline || ''}`] : []).concat(brief.points || []);
-  const note = bad ? 'Báo cáo PDF Điều hành chỉ xét capacity. ' : (hsState.error ? 'Chưa tải được điểm sức khoẻ. ' : '');
+  const note = (bad ? 'Báo cáo PDF Điều hành chỉ xét capacity. ' : '') + (hsState.error ? 'Chưa tải được điểm sức khoẻ. ' : '');
   const toScores = bad ? '<button class="link-btn" type="button" data-scroll-to="execScoreMount">xem bảng điểm</button>' : '';
   card.className = `verdict tone-rule-${cls}`;
   card.innerHTML = uiVerdictInner(`${uiPill(cls, word)}<span>${label} · ${esc(brief.scope || '')}</span>${storageNote}`,

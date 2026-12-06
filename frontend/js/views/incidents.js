@@ -93,7 +93,7 @@ function incListHtml(list, ordered, stats) {
   const open = list.items.filter(i => i.status !== 'resolved');
   const worstLv = uiWorst('ok', ...open.map(i => i.level));
   const verdict = uiVerdict(worstLv, 'Sự cố chưa đóng', open.length
-    ? `${fmtInt(open.length)} sự cố chưa đóng, ${fmtInt(open.filter(i => i.level === worstLv).length)} ở mức ${String((UI_LEVELS[worstLv] || [])[1] || '').toLowerCase()}; ${fmtInt(open.filter(i => i.status === 'open').length)} chưa ai nhận.`
+    ? `${fmtInt(open.length)} sự cố chưa đóng, ${fmtInt(open.filter(i => i.level === worstLv).length)} ở mức ${uiLevelWord(worstLv)}; ${fmtInt(open.filter(i => i.status === 'open').length)} chưa ai nhận.`
     : 'Không có sự cố nào đang mở.', incVerdictPoints(stats, ranked), 'Kết luận sự cố');
   return `${verdict}<section class="panel"><div class="panel-title" role="heading" aria-level="2">Danh sách sự cố</div>
       <p class="panel-sub inc-sub">Sự cố mở khi một đối tượng chuyển sang THEO DÕI trở lên và tự đóng khi mọi sự kiện của nó hết.</p>

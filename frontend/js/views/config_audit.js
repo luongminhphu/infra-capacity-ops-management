@@ -44,8 +44,8 @@ function cfgVerdict(d) {
   const by = {};
   d.findings.forEach(f => { by[f.label] = (by[f.label] || 0) + 1; });
   const [top, n] = Object.entries(by).sort((a, b) => b[1] - a[1])[0];
-  return uiVerdict(lv, meta, `${fmtInt(s.findings)} lệch cấu hình so với baseline, ${fmtInt(s.byLevel[lv])} ở mức ${UI_LEVELS[lv][1].toLowerCase()}.`,
-    [`Nhiều nhất: ${top} (${fmtInt(n)} mục).`, `Xử lý mục ${UI_LEVELS[lv][1].toLowerCase()} trước: lọc theo quy tắc, sửa trên vCenter hoặc chấp nhận có hạn.`], 'Kết luận cấu hình');
+  return uiVerdict(lv, meta, `${fmtInt(s.findings)} lệch cấu hình so với baseline, ${fmtInt(s.byLevel[lv])} ở mức ${uiLevelWord(lv)}.`,
+    [`Nhiều nhất: ${top} (${fmtInt(n)} mục).`, `Xử lý mục ${uiLevelWord(lv)} trước: lọc theo quy tắc, sửa trên vCenter hoặc chấp nhận có hạn.`], 'Kết luận cấu hình');
 }
 
 function cfgRender(mount) {

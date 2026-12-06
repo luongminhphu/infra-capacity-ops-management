@@ -31,7 +31,39 @@ function opVerdict(o) {
   const points = [];
   if (o.noBackupSample.length) points.push(`Chưa có backup: ${o.noBackupSample.map(v => `${v.name} (${v.ip || 'không có IP'})`).join(', ')}${o.noBackup > o.noBackupSample.length ? ' …' : ''}.`);
   points.push('Chọn một hệ thống ở bộ lọc VM để xem tình trạng chi tiết.');
-  return uiVerdict(o.level, meta, parts.length ? `${parts.join(', ')}.` : `${fmtInt(o.openEvents)} cảnh báo hạ tầng đang mở trên VM và máy chủ của bạn.`, points, 'Kết luận hệ thống của bạn');
+  return uiVerdict(o.level, meta, parts.length ? `${parts.join(', ')}.` : `${fmtInt(o.openEvents)} cảnh báo hạ tầng đang mở trên VM và máy chủ của bạn.`, points, 'Kết luận hệ thống của bạn', opIncidentLinks(o));
+}
+
+const opIncBtn = (id, text) => `<button type="button" class="btn btn-secondary btn-sm" data-op-incidents="${esc(id)}">${esc(text)}</button>`;
+/* One review period as a list row: title link, detail line, optional trailing markup. */
+const opReviewItem = (r, href, detail, tail = '') => `<li class="home-item"><div class="home-item-main">
+      <a class="home-item-title" href="${esc(href)}">Rà soát ${esc(r.periodLabel)} — ${fmtInt(r.decided)} / ${fmtInt(r.items)} VM đã xác nhận</a>
+      <p class="home-item-detail">${detail}</p></div>${tail}</li>`;
+
+/* "N sự cố đang mở" → the system's incident list in its Hồ sơ (one system: straight there; several: pick one). Ids come from the
+   owner's own overview, so nothing outside the owner's scope is reachable. */
+function opIncidentLinks(o) {
+  const rows = (o.incidentSystems || []).map(x => ({ ...x, s: opState.systems.find(y => String(y.id) === String(x.id)) })).filter(x => x.s);
+  if (!rows.length) return '';
+  const btn = (x, t) => opIncBtn(x.id, t);
+  if (rows.length === 1) return btn(rows[0], `Xem ${fmtInt(rows[0].incidents)} sự cố của ${rows[0].s.code}`);
+  return `<span class="muted-sub">Sự cố theo hệ thống:</span> ${rows.map(x => btn(x, `${x.s.code} (${fmtInt(x.incidents)})`)).join(' ')}`;
+}
+
+/* Verdict of one chosen system, from the Hồ sơ already loaded (no extra call). */
+function opSystemVerdict(p, sys) {
+  const c = p.counts;
+  const parts = [[c.noBackup, 'VM đang bật chưa có backup'], [c.incidents, 'sự cố đang mở'], [c.findings, 'phát hiện đối soát']].filter(([n]) => n).map(([n, t]) => `${fmtInt(n)} ${t}`);
+  const meta = `${sys.code} — ${sys.name} · ${fmtInt(c.on)} / ${fmtInt(c.vms)} VM đang bật`;
+  const sentence = p.level === 'ok' ? 'Không có vấn đề đang mở trên hệ thống này.' : parts.length ? `${parts.join(', ')}.` : 'Có cảnh báo hạ tầng đang mở trên VM và máy chủ của hệ thống.';
+  return uiVerdict(p.level, meta, sentence, [], 'Kết luận hệ thống', c.incidents ? opIncBtn(sys.id, `Xem ${fmtInt(c.incidents)} sự cố`) : '');
+}
+
+function opIncidentsHtml(p) {
+  if (!p.incidents.length) return '';
+  return `<div class="sp-h" id="opIncidents" tabindex="-1">Sự cố đang mở (${fmtInt(p.counts.incidents)})</div><ul class="home-list">${p.incidents.map(i => `<li class="home-item"><div class="home-item-main">
+      <p class="home-item-title">${uiLevelPill(i.level)} ${esc(i.title)}</p>
+      <p class="home-item-detail">Mở lúc ${esc(spDateSafe(i.openedAt))} · ${i.status === 'acked' ? 'đã tiếp nhận' : 'chưa xử lý'}</p></div></li>`).join('')}</ul>`;
 }
 
 async function renderOwnerPortal() {
@@ -39,10 +71,10 @@ async function renderOwnerPortal() {
   mount.innerHTML = uiLoading();
   try {
     const q = opState.system ? `?system=${encodeURIComponent(opState.system)}` : '';
-    const [sys, vms, rv, sb, ov] = await Promise.all([apiRequest('/owner/systems'), apiRequest(`/owner/vms${q}`), apiRequest('/owner/reviews'),
-      apiRequest('/owner/showback').catch(() => null), opState.system ? null : apiRequest('/owner/overview').catch(() => null)]);
-    opState.systems = sys.items; opState.vms = vms.items; opState.reviews = rv.items; opState.showback = sb; opState.overview = ov;
-    opState.profile = opState.system ? await apiRequest(`/owner/systems/${encodeURIComponent(opState.system)}/profile`).catch(() => null) : null;
+    const [sys, vms, rv, sb, ov, pf] = await Promise.all([apiRequest('/owner/systems'), apiRequest(`/owner/vms${q}`), apiRequest('/owner/reviews'),
+      apiRequest('/owner/showback').catch(() => null), opState.system ? null : apiRequest('/owner/overview').catch(() => null),
+      opState.system ? apiRequest(`/owner/systems/${encodeURIComponent(opState.system)}/profile`).catch(() => null) : null]);
+    opState.systems = sys.items; opState.vms = vms.items; opState.reviews = rv.items; opState.showback = sb; opState.overview = ov; opState.profile = pf;
   } catch (err) { mount.innerHTML = uiError(err.message); return; }
   if (!opState.systems.length) {
     mount.innerHTML = `<section class="panel">${uiEmpty('Tài khoản của bạn chưa là owner hay người thay thế của hệ thống nào. Liên hệ nhóm hạ tầng nếu đây là nhầm lẫn.')}</section>`;
@@ -56,25 +88,34 @@ async function renderOwnerPortal() {
   const rows = opState.vms.map(v => `<tr><td><b>${esc(v.vm)}</b><span class="muted-sub">${esc(v.vcenterKey)} · ${esc(v.cluster || '—')}</span></td>
       <td class="mono">${esc(v.ip || '—')}</td><td>${esc(v.systemCode)}</td><td>${uiPower(v.powerOn)}</td>
       <td class="num">${esc(uiNumber(v.vcpu))}</td><td class="num">${esc(uiNumber(v.ramGB))}</td></tr>`).join('');
-  const reviews = (opState.reviews || []).map(r => `<li class="home-item"><div class="home-item-main">
-      <a class="home-item-title" href="#/owner/review/${esc(r.id)}">Rà soát ${esc(r.periodLabel)} — ${fmtInt(r.decided)} / ${fmtInt(r.items)} VM đã xác nhận</a>
-      <p class="home-item-detail">${r.status === 'open' ? `Hạn ${esc(spDateSafe(r.dueAt))}` : 'Đã đóng'}</p></div>
-      ${r.status === 'open' && r.decided < r.items ? uiPill('warn', 'THEO DÕI', 'Cần xác nhận') : uiTag(r.status === 'open' ? 'Đã xác nhận đủ' : 'Đã đóng')}</li>`).join('');
+  const reviews = (opState.reviews || []).map(r => opReviewItem(r, `#/owner/review/${r.id}`, r.status === 'open' ? `Hạn ${esc(spDateSafe(r.dueAt))}` : 'Đã đóng',
+    r.status === 'open' && r.decided < r.items ? uiPill('warn', 'THEO DÕI', 'Cần xác nhận') : uiTag(r.status === 'open' ? 'Đã xác nhận đủ' : 'Đã đóng'))).join('');
+  const cur = opState.systems.find(s => String(s.id) === String(opState.system));
   mount.innerHTML = `
-    ${opState.overview ? opVerdict(opState.overview) : ''}
+    <div class="panel-toolbar"><label class="field"><span>Hệ thống</span><select id="opSystem">${opt('', 'Mọi hệ thống của bạn')}${opState.systems.map(s => opt(s.id, `${s.code} — ${s.name}`)).join('')}</select></label></div>
+    ${opState.profile && cur ? (opState.profile.counts.vms ? opSystemVerdict(opState.profile, cur) : uiNote('Hệ thống chưa có VM nào được gán.')) : opState.overview ? opVerdict(opState.overview) : ''}
     ${reviews ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Rà soát định kỳ</div><ul class="home-list">${reviews}</ul></section>` : ''}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Hệ thống của bạn (${fmtInt(opState.systems.length)})</div>
       <p class="panel-sub">Hệ thống bạn là owner hoặc người thay thế. Nhóm hạ tầng dùng danh sách này để hỏi bạn xác nhận VM trong đợt rà soát 6 tháng.</p>
       <div class="table-scroll" role="region" tabindex="0" aria-label="Hệ thống"><table class="data-table">
         <thead><tr><th>Hệ thống</th><th>Dự án · phòng ban</th><th>Mức quan trọng</th><th>Môi trường</th><th class="num">VM</th><th class="num">Chi phí hạ tầng / tháng</th></tr></thead>
         <tbody>${cards}</tbody></table></div></section>
-    ${opState.profile ? `<section class="panel">${osProfileHtml(opState.profile)}</section>` : ''}
+    ${opState.profile ? `<section class="panel">${osProfileHtml(opState.profile)}${opIncidentsHtml(opState.profile)}</section>` : ''}
     <section class="table-card"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">VM (${fmtInt(opState.vms.length)})</div>
-      <div class="panel-toolbar"><select id="opSystem" aria-label="Lọc theo hệ thống">${opt('', 'Mọi hệ thống của bạn')}${opState.systems.map(s => opt(s.id, `${s.code} — ${s.name}`)).join('')}</select></div></div>
+      </div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="VM"><table class="data-table">
         <thead><tr><th>VM</th><th>IP</th><th>Hệ thống</th><th>Bật / tắt</th><th class="num">vCPU</th><th class="num">RAM (GB)</th></tr></thead>
         <tbody>${rows || uiEmptyRow(6, 'Hệ thống chưa có VM nào được gán.')}</tbody></table></div></section>`;
   $('#opSystem').onchange = (e) => { opState.system = e.target.value; renderOwnerPortal(); };
+  mount.querySelectorAll('[data-op-incidents]').forEach(b => b.onclick = () => {
+    const id = b.dataset.opIncidents;
+    if (String(opState.system) !== id) { opState.system = id; opState.scrollIncidents = true; renderOwnerPortal(); } else opScrollIncidents();
+  });
+  if (opState.scrollIncidents) { opState.scrollIncidents = false; opScrollIncidents(); }
+}
+function opScrollIncidents() {
+  const el = $('#opIncidents');
+  if (el) { el.scrollIntoView({ block: 'start' }); el.focus({ preventScroll: true }); }
 }
 
 document.addEventListener('click', async (e) => {
@@ -214,10 +255,19 @@ function renderOwnerReviewView() {
   const c = new URLSearchParams((location.hash.split('?')[1]) || '').get('c');
   const mount = $('#ownerReviewMount');
   if (!mount) return;
-  if (!/^\d+$/.test(c || '')) { mount.innerHTML = uiEmpty('Chưa chọn kỳ rà soát — mở từ email hoặc Cổng Owner.'); return; }
+  if (!/^\d+$/.test(c || '')) { renderOwnerReviewList(mount); return; }
   renderOwnerReview(mount, Number(c));
 }
 (function rewriteReviewLink() {
   const m = /^#\/owner\/review\/(\d+)/.exec(location.hash);
   if (m) history.replaceState(null, '', `#/owner-review?c=${m[1]}`);
 }());
+
+/* #/owner-review without c=: the open review periods of the caller, or a way back to the portal. */
+async function renderOwnerReviewList(mount) {
+  mount.innerHTML = uiLoading();
+  let items = [];
+  try { items = ((await apiRequest('/owner/reviews')).items || []).filter(r => r.status === 'open'); } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  mount.innerHTML = items.length ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Kỳ rà soát đang mở</div><ul class="home-list">${items.map(r => opReviewItem(r, `#/owner-review?c=${r.id}`, `Hạn ${esc(spDateSafe(r.dueAt))}`)).join('')}</ul></section>`
+    : `<section class="panel">${uiEmpty('Hiện không có kỳ rà soát nào đang mở cho bạn.', '<a class="btn btn-secondary btn-sm" href="#/">Về trang chủ</a>')}</section>`;
+}

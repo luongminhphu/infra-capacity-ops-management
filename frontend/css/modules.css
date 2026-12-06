@@ -709,6 +709,7 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 .bk-rp-run.full.st-ok{background:var(--status-ok-bg);border-color:var(--status-ok);}
 .bk-rp-run.incr.st-ok{background:var(--bg-elevated);border-color:var(--border-strong);}
 .bk-rp-run.st-broken{background:var(--status-crit-bg);border-color:var(--status-crit-border);color:var(--status-crit-ink);}
+.bk-rp-run.st-broken::before{content:'✕ ';font-weight:700;}
 .bk-rp-run.st-expired{color:var(--text-tertiary);text-decoration:line-through;border-color:var(--border-subtle);}
 .bk-rp-run.st-future{border-style:dashed;border-color:var(--border-strong);color:var(--text-secondary);}
 .bk-rp-legend{display:flex;flex-wrap:wrap;gap:var(--space-2);margin:var(--space-2) 0 0;}

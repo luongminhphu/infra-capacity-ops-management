@@ -81,6 +81,27 @@ def test_payments_paged_and_open_total_over_whole_set(app_):
     assert r.headers["X-Total-Count"] == "1" and r.json()["openTotal"] == 0
 
 
+def test_payments_global_counts_ignore_status_filter(app_):
+    from app.spend.models import PaymentDocument
+    cid = _contracts(app_, 1)[0]
+    db = SessionLocal()
+    today = dt.date.today()
+    db.add_all([
+        ContractPayment(contract_id=cid, seq=1, title="Quá hạn", amount=2_000_000, due_date=today - dt.timedelta(days=400), status="pending", created_by="t"),
+        ContractPayment(contract_id=cid, seq=2, title="Chưa tới hạn", amount=3_000_000, due_date=today + dt.timedelta(days=400), status="pending", created_by="t"),
+        ContractPayment(contract_id=cid, seq=3, title="Đã trả", amount=9_000_000, due_date=today - dt.timedelta(days=500), status="paid", paid_at=today, paid_amount=9_000_000, created_by="t"),
+    ])
+    db.flush()
+    p1 = db.query(ContractPayment.id).filter_by(contract_id=cid, seq=1).scalar()
+    db.add(PaymentDocument(payment_id=p1, name="Biên bản", required=True, done=False))
+    db.commit()
+    db.close()
+    viewer = _login(app_, "viewer1")
+    for st in ("paid", "open", "all"):
+        g = viewer.get(f"/api/spend/payments?status={st}").json()["global"]
+        assert g == {"open": 2, "overdue": 1, "missingDocs": 1, "openTotal": 5_000_000}
+
+
 def test_quotes_and_vendor_profiles_paged(app_):
     db = SessionLocal()
     for i in range(4):
