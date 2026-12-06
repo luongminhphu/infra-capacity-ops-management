@@ -78,7 +78,7 @@ def build(db: Session, system_id: int, spend_ok: bool) -> Dict[str, Any]:
     events = db.query(OpsEventOpen.source, OpsEventOpen.ci_id, OpsEventOpen.level, OpsEventOpen.title).filter(
         OpsEventOpen.ci_id.in_(related)).all()
     incidents = (db.query(OpsIncident).filter(OpsIncident.status != "resolved",
-                                              (OpsIncident.ci_id.in_(related)) | (OpsIncident.root_ci_id.in_(related)))
+                                              OpsIncident.ci_id.in_(related))
                  .order_by(OpsIncident.opened_at.desc()).limit(50).all())
     findings = (visible(db.query(XcheckFinding.code, XcheckFinding.rule, XcheckFinding.level, XcheckFinding.title, XcheckFinding.ci_id),
                         spend_ok)                           # Opex findings only for users who may see Chi phí
@@ -144,11 +144,10 @@ def overview(db: Session, system_ids: List[int]) -> Dict[str, Any]:
                                                                  IpBinding.ended_at.is_(None), IpBinding.role == "guest").order_by(IpBinding.ip):
         ips.setdefault(cid, ip)
     levels = [lv for (lv,) in db.query(OpsEventOpen.level).filter(OpsEventOpen.ci_id.in_(related or {-1}))]
-    inc_rows = db.query(OpsIncident.peak_level, OpsIncident.ci_id, OpsIncident.root_ci_id).filter(
-        OpsIncident.status != "resolved", (OpsIncident.ci_id.in_(related or {-1})) | (OpsIncident.root_ci_id.in_(related or {-1}))).all()
-    inc = [lv for lv, _c, _r in inc_rows]
-    per_system = [(sid, n) for sid in system_ids
-                  if (n := sum(1 for _lv, c, r in inc_rows if c in rel.get(sid, ()) or r in rel.get(sid, ())))]
+    inc_rows = db.query(OpsIncident.peak_level, OpsIncident.ci_id).filter(
+        OpsIncident.status != "resolved", OpsIncident.ci_id.in_(related or {-1})).all()
+    inc = [lv for lv, _c in inc_rows]
+    per_system = [(sid, n) for sid in system_ids if (n := sum(1 for _lv, c in inc_rows if c in rel.get(sid, ())))]
     level = worst(*levels, *inc, *(["bad"] if missing else [])) if levels or inc or missing else "ok"
     return {"systems": len(system_ids), "vms": len(vm_ids), "on": len(on), "noBackup": len(missing), "incidents": len(inc),
             "openEvents": len(levels), "level": level,

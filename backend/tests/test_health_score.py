@@ -75,10 +75,12 @@ def test_report_maps_events_to_clusters_and_systems(db, monkeypatch):  # noqa: F
     assert keys == {"psu", "incident:" + str(db.query(OpsIncident.id).scalar())}          # its VM, its host, its cluster — not app02's
     assert sysr["vms"] == 1
     assert rep["outside"] == []                                   # every event above belongs to a cluster / system
-    db.add_all([ev("lifecycle", "crit", None, "vcsa"), ev("lifecycle", "warn", None, "tls")])
+    db.add_all([ev("lifecycle", "crit", None, "vcsa"), ev("lifecycle", "warn", None, "tls"), ev("endpoint", "bad", vm1, "sophos")])
     db.commit()
-    out = service.report(db)["outside"]
-    assert [(o["source"], o["level"], o["count"], o["sample"]) for o in out] == [("lifecycle", "crit", 2, "vcsa")]
+    out = service.report(db)["outside"]          # endpoint on a cluster VM: no component reads it, so it still shows
+    assert [(o["source"], o["level"], o["count"], o["sample"]) for o in out] == [("lifecycle", "crit", 2, "vcsa"), ("endpoint", "bad", 1, "sophos")]
+    monkeypatch.setattr("app.events.service._hidden_sources", lambda _db: {"lifecycle"})
+    assert [o["source"] for o in service.report(db)["outside"]] == ["endpoint"]
 
 
 def test_daily_history_point(db, monkeypatch):  # noqa: F811

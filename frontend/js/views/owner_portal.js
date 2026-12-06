@@ -89,7 +89,7 @@ async function renderOwnerPortal() {
   const cur = opState.systems.find(s => String(s.id) === String(opState.system));
   mount.innerHTML = `
     <div class="panel-toolbar"><label class="field"><span>Hệ thống</span><select id="opSystem">${opt('', 'Mọi hệ thống của bạn')}${opState.systems.map(s => opt(s.id, `${s.code} — ${s.name}`)).join('')}</select></label></div>
-    ${opState.profile && cur ? opSystemVerdict(opState.profile, cur) : opState.overview ? opVerdict(opState.overview) : ''}
+    ${opState.profile && cur ? (opState.profile.counts.vms ? opSystemVerdict(opState.profile, cur) : uiNote('Hệ thống chưa có VM nào được gán.')) : opState.overview ? opVerdict(opState.overview) : ''}
     ${reviews ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Rà soát định kỳ</div><ul class="home-list">${reviews}</ul></section>` : ''}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Hệ thống của bạn (${fmtInt(opState.systems.length)})</div>
       <p class="panel-sub">Hệ thống bạn là owner hoặc người thay thế. Nhóm hạ tầng dùng danh sách này để hỏi bạn xác nhận VM trong đợt rà soát 6 tháng.</p>

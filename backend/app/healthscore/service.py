@@ -137,14 +137,16 @@ def _system_row(s, ids: Set[int], cis, events, av) -> Dict[str, Any]:
 
 
 def _outside(db: Session, counted: Set[int]) -> List[Dict[str, Any]]:
-    """Open warn / bad / crit events no cluster or system counts (no CI, or a CI outside both), one row per source, worst first."""
+    """Open warn / bad / crit events no score counts, one row per source, worst first: no CI, a CI outside every cluster / active
+    system, or a source no component reads (endpoint…) — and not those of a hidden module."""
     from ..events.models import OpsEventOpen
+    from ..events.service import _hidden_sources
     from ..inbox import SOURCE_LABELS
     from ..shared.levels import LEVEL_RANK, worst
     by: Dict[str, Dict[str, Any]] = {}
-    q = db.query(OpsEventOpen).filter(OpsEventOpen.level.in_(("warn", "bad", "crit")))
+    q = db.query(OpsEventOpen).filter(OpsEventOpen.level.in_(("warn", "bad", "crit")), OpsEventOpen.source.notin_(_hidden_sources(db) or ["-"]))
     for e in q.order_by(OpsEventOpen.id):
-        if e.ci_id is not None and e.ci_id in counted:
+        if e.ci_id in counted and e.source in calc.SOURCE_COMPONENT:
             continue
         r = by.setdefault(e.source, {"source": e.source, "label": SOURCE_LABELS.get(e.source, e.source), "level": e.level, "count": 0, "sample": e.title})
         if worst(r["level"], e.level) != r["level"]:
@@ -163,7 +165,7 @@ def report(db: Session, osc=None) -> Dict[str, Any]:
     clusters = [_cluster_row(cl, ids, cis, events, av) for cl, ids in members.items()]
     sys_cis = _system_cis(db.query(SystemMember.system_id, SystemMember.ci_id), cis, host_of, cluster_of_host)
     systems = [_system_row(s, sys_cis.get(s.id, set()), cis, events, av) for s in db.query(System).filter(System.status == "active")]
-    outside = _outside(db, set().union(*members.values(), *sys_cis.values()))
+    outside = _outside(db, set().union(*members.values(), *(sys_cis.get(s["id"], set()) for s in systems)))
     fp = osc.footprint(db) if osc is not None else None
     if fp is not None:
         clusters = [c for c in clusters if members[c["ciId"]] & fp["ciIds"]]

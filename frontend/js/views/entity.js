@@ -95,15 +95,15 @@ async function renderEntityView() {
   xcBindActions(mount, () => renderEntityView());   // Đối soát: Bỏ qua… / Đã xử lý
   enTabs(mount, p.tab || 'overview');
   enGraphBind(mount);
+  mount.enD = d;                                   // late answers (enVerdictAdd) only apply to the card still shown
   const ciId = d.ci && d.ci.id;
   if (p.type === 'ci' && d.type === 'cluster') {
-    hsIntoEntity(mount, { ci: d.id });
     // one level for the cluster: the worse of its events and its health score, both named on the sub-line
-    apiRequest(`/health-score/entity?ci=${encodeURIComponent(d.id)}`).then(x => {
-      if (location.hash !== hash0) return;
+    hsIntoEntity(mount, { ci: d.id }).then(x => {
+      if (!x || location.hash !== hash0) return;
       enVerdictAdd(mount, d, { key: 'score', lv: x.level, text: `Điểm sức khoẻ ${uiNumber(x.score, 1)}/100 ${enLow(x.level)}`,
         sub: `Điểm sức khoẻ: ${uiNumber(x.score, 1)}/100 ${enLow(x.level)}` });
-    }, () => {});
+    });
   }
   if (ciId && typeof incEventsHtml === 'function') enTimeline(mount, d, ciId);
 }
@@ -238,7 +238,7 @@ function enVerdict(d) {
 }
 function enVerdictHtml(d, parts) {
   const real = parts.filter(p => p.lv);
-  if (!real.length) return '';
+  if (!real.length || real.every(p => p.key === 'events' && p.lv === 'ok')) return '';   // "no open events" alone is not a conclusion
   const level = uiWorst(...real.map(p => p.lv)), pulled = real.filter(p => p.lv === level);
   const meta = (parts.find(p => p.meta) || {}).meta || { server: 'Máy chủ vật lý', datastore: 'Datastore', cluster: 'Cluster' }[d.type] || 'Đối tượng';
   const sub = ['events', 'score'].map(k => (parts.find(p => p.key === k) || {}).sub).filter(Boolean).join(' · ');
@@ -248,6 +248,7 @@ function enVerdictHtml(d, parts) {
 }
 /* Add a late answer (open events, health score) and redraw the band; the band is created after the breadcrumb when the card had none. */
 function enVerdictAdd(mount, d, part) {
+  if (mount.enD !== d) return;
   const parts = (EN_PARTS.get(d) || []).filter(p => p.key !== part.key).concat(part);
   EN_PARTS.set(d, parts);
   let box = mount.querySelector('#enVerdict');

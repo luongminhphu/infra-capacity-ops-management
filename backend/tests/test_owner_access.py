@@ -140,6 +140,8 @@ def test_overview_lists_only_own_systems_with_open_incidents(app_, owners):  # n
         for i in range(n):
             s.add(OpsIncident(ci_id=owners[vm], root_ci_id=owners[vm], group_key=f"ci:{owners[vm]}:{i}", source="vcenter",
                               title="t", status=st, peak_level="bad"))
+    s.add(OpsIncident(ci_id=owners["acc-c1"], root_ci_id=owners["acc-a1"], group_key="ci:root", source="vcenter",
+                      title="t", status="open", peak_level="bad"))      # another owner's VM, root = A's VM: not A's incident
     s.commit()
     try:
         a, b = _login(app_, "owner.a@corp.example"), _login(app_, "owner.b@corp.example")

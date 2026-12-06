@@ -73,7 +73,8 @@ async function hsIntoEntity(mount, params) {
     mount.insertAdjacentHTML('beforeend', `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Điểm sức khoẻ</div>${hsBreakdownHtml(x)}</section>`);
     if (typeof enTabs === 'function') enTabs(mount);
     refreshIcons();
-  } catch (err) { /* no score for this object */ }
+    return x;
+  } catch (err) { return null; /* no score for this object */ }
 }
 
 async function hsIntoSystemDialog(id) {
