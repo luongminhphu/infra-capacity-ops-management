@@ -12,3 +12,14 @@
 ## C-60 [Minor] Tô sau `_write_rows`, dòng Đã bỏ lấy số từ `review_items.signals` (F6) — Accepted.
 ## C-61 [Minor] Thiếu ca test (F7) — Accepted, đưa vào tiêu chí SD-1.
 ## Q3 dry-run làm mốc — Opus: có tính (ảnh thành viên vẫn đúng); nhãn ghi tên kỳ, không khẳng định ngày (A2).
+
+# Gate 2 — SD-1 + SD-2 (Fable)
+## C-62 [Major] Mốc = kỳ hiện tại khi nhãn tự đặt / đổi chu kỳ (F1) — Accepted → SD-3: loại kỳ hiện tại theo thời gian (opened_at giờ VN ≥ ngày đầu chu kỳ hiện tại), không theo nhãn.
+## C-63 [Major] D7 quá rộng (F2) — Accepted → `baselineMissing` chỉ khi mốc chưa đầy đủ: `base.batched and base.status != "closed"`. Mốc đầy đủ: hệ thống không có item → mọi VM là Mới.
+## C-64 [Major] newMoved lệch giữa file toàn bộ và theo owner (F3) — Accepted → một truy vấn theo lô ReviewItem (campaign mốc, ci_id ∈ added, system_id NOT NULL, không lọc phạm vi) quyết định newMoved.
+## C-65 [Minor] Mốc batched trống / draft (F4) — Accepted → mốc tự động = kỳ gốc gần nhất (ngoài kỳ hiện tại) có ít nhất một item.
+## C-66 [Minor] Nhãn không tồn tại trả 200 (F5) — Accepted → 404 ở route, thông báo tiếng Việt.
+## C-67 [Minor] Item ci_id NULL luôn "đã xoá" (F6) — Accepted → reason None → nhãn trung tính "Đã bỏ".
+## C-68 [Minor] Thiếu test IP dòng Đã bỏ + F1–F3 (F7) — Accepted.
+## Q1 (luồng chỉ dùng bản nháp email) — Deferred: báo người dùng; file ghi rõ "Chưa có kỳ rà soát trước".
+## Q2 (kỳ hiện tại mở lâu vẫn so với kỳ trước) — Rejected thay đổi: đúng ý "so với lần review trước"; ghi trong tài liệu.
