@@ -459,8 +459,9 @@
         </section>
 
         <div class="layout-2col sz-layout">
-          <aside class="side-card side-card-static">
+          <aside class="side-card side-card-static" id="szAssump">
             <h2>Giả định sizing</h2>
+            <div class="sz-sum"><p id="szSumText"></p><button class="btn btn-secondary btn-sm" id="btnSzEdit" type="button" aria-expanded="false">Sửa giả định</button></div>
             <div class="sizing-params">
               <div class="field"><label for="szEnv">Tên dự án / hệ thống</label><input id="szEnv" placeholder="VD: Core Banking phase 2"></div>
               <div class="field"><label for="szPlatform" data-tip="Quyết định tên gọi trong báo cáo (hypervisor, HA, lưu trữ HCI, quản trị), quy tắc license và tài nguyên dành cho nền tảng. Chọn 'Trung lập' khi chưa chốt nền tảng.">Nền tảng ảo hoá</label>
@@ -1228,42 +1229,6 @@
             </div>
           </section>
 
-          <section class="panel" data-set-tab="sources">
-            <div class="panel-head">
-              <div><div class="panel-title" role="heading" aria-level="2">Nguồn dữ liệu</div><p class="panel-sub">Dữ liệu live đọc từ vCenter (tài khoản chỉ đọc) và dữ liệu import thủ công; lịch sử được lưu để phân tích xu hướng.</p></div>
-            </div>
-            <div class="table-scroll table-scroll-flat">
-              <table class="data-table" id="vcenterSourceTable">
-                <thead><tr><th>vCenter</th><th>Trạng thái</th><th>Đồng bộ gần nhất</th></tr></thead>
-                <tbody></tbody>
-              </table>
-            </div>
-            <div class="settings-form settings-form-2">
-              <div class="field">
-                <span class="field-label" id="hostFileL">Import host thủ công</span>
-                <label class="dropzone dropzone-sm" data-ui-drop="Chọn file host" aria-labelledby="hostFileL">
-                  <input type="file" id="hostFile" accept=".csv,.json,.txt" class="sr-only">
-                  <i data-lucide="upload" aria-hidden="true"></i>
-                  <span class="dz-main"><b>Chọn file host</b> hoặc kéo thả vào đây</span>
-                  <span class="dz-sub">CSV hoặc JSON</span>
-                </label>
-              </div>
-              <div class="field">
-                <span class="field-label" id="vmFileL">Import VM thủ công</span>
-                <label class="dropzone dropzone-sm" data-ui-drop="Chọn file VM" aria-labelledby="vmFileL">
-                  <input type="file" id="vmFile" accept=".csv,.json,.txt" class="sr-only">
-                  <i data-lucide="upload" aria-hidden="true"></i>
-                  <span class="dz-main"><b>Chọn file VM</b> hoặc kéo thả vào đây</span>
-                  <span class="dz-sub">CSV hoặc JSON</span>
-                </label>
-              </div>
-            </div>
-            <div class="sim-actions">
-              <button class="btn btn-secondary btn-sm" id="btnLoadSample" type="button">Nạp dữ liệu mẫu</button>
-              <button class="btn btn-secondary btn-sm btn-danger" id="btnResetAll" type="button">Đặt lại dữ liệu trên màn hình</button>
-            </div>
-          </section>
-
           <section class="panel" id="featuresPanel" data-set-tab="features">
             <div class="panel-head">
               <div><div class="panel-title" role="heading" aria-level="2">Tính năng</div><p class="panel-sub">Bật / tắt module trên menu, trang và Trung tâm báo cáo cho mọi người dùng. Dữ liệu và việc thu thập vẫn giữ nguyên khi tắt.</p></div>
@@ -1316,7 +1281,7 @@
           <section class="panel hidden" id="sourcesPanel" data-set-tab="sources">
             <div class="panel-head">
               <div><div class="panel-title" role="heading" aria-level="2">Kết nối nguồn dữ liệu <span class="badge-admin">Admin</span></div>
-              <p class="panel-sub">Thêm vCenter, Proxmox VE, Nutanix, máy chủ backup NetBackup, storage, Dell OME và IPAM GestióIP ngay trên giao diện: địa chỉ, tài khoản chỉ đọc, mật khẩu / API key (lưu mã hoá, không hiển thị lại). Thay đổi có hiệu lực ở lần đồng bộ kế tiếp, không cần khởi động lại.</p></div>
+              <p class="panel-sub">Thêm vCenter, Proxmox VE, Nutanix, NetBackup, storage, Dell OME, GestióIP, Zabbix, Sophos Central và ServiceDesk Plus ngay trên giao diện: địa chỉ, tài khoản chỉ đọc, mật khẩu / API key (lưu mã hoá, không hiển thị lại). Thay đổi có hiệu lực ở lần đồng bộ kế tiếp, không cần khởi động lại.</p></div>
               <div class="panel-toolbar">
                 <button class="btn btn-secondary btn-sm hidden" type="button" id="btnSrcImportEnv" title="Chép các nguồn khai báo bằng biến môi trường vào giao diện để sửa tại đây">Chuyển từ biến môi trường</button>
                 <details class="finding-filter-dropdown src-add-menu">
@@ -1348,13 +1313,42 @@
             <div id="srcOrphans" class="src-orphans"></div>
           </section>
 
+          <details class="panel src-manual" id="srcManualPanel" data-set-tab="sources">
+            <summary>Nhập thủ công (CSV / JSON) và dữ liệu mẫu</summary>
+            <p class="panel-sub">Dùng khi chưa có kết nối nguồn: chỉ nằm trên màn hình này, không ghi vào lịch sử.</p>
+            <div class="settings-form settings-form-2">
+              <div class="field">
+                <span class="field-label" id="hostFileL">Import host thủ công</span>
+                <label class="dropzone dropzone-sm" data-ui-drop="Chọn file host" aria-labelledby="hostFileL">
+                  <input type="file" id="hostFile" accept=".csv,.json,.txt" class="sr-only">
+                  <i data-lucide="upload" aria-hidden="true"></i>
+                  <span class="dz-main"><b>Chọn file host</b> hoặc kéo thả vào đây</span>
+                  <span class="dz-sub">CSV hoặc JSON</span>
+                </label>
+              </div>
+              <div class="field">
+                <span class="field-label" id="vmFileL">Import VM thủ công</span>
+                <label class="dropzone dropzone-sm" data-ui-drop="Chọn file VM" aria-labelledby="vmFileL">
+                  <input type="file" id="vmFile" accept=".csv,.json,.txt" class="sr-only">
+                  <i data-lucide="upload" aria-hidden="true"></i>
+                  <span class="dz-main"><b>Chọn file VM</b> hoặc kéo thả vào đây</span>
+                  <span class="dz-sub">CSV hoặc JSON</span>
+                </label>
+              </div>
+            </div>
+            <div class="sim-actions">
+              <button class="btn btn-secondary btn-sm" id="btnLoadSample" type="button">Nạp dữ liệu mẫu</button>
+              <button class="btn btn-secondary btn-sm btn-danger" id="btnResetAll" type="button">Đặt lại dữ liệu trên màn hình</button>
+            </div>
+          </details>
+
           <dialog class="src-dialog" id="srcDialog" aria-labelledby="srcDialogTitle">
             <form method="dialog" id="srcForm" novalidate>
               <div class="src-dialog-head"><div class="panel-title" role="heading" aria-level="2" id="srcDialogTitle">Thêm vCenter</div>
                 <button class="btn btn-ghost btn-sm" type="button" data-src-close aria-label="Đóng"><i data-lucide="x"></i></button></div>
               <div class="src-grid">
-                <div class="field"><label for="srcName">Tên hiển thị</label><input id="srcName" required maxlength="128" placeholder="vCenter HCM DC1"></div>
-                <div class="field"><label for="srcKey">Mã nguồn (không đổi được)</label><input id="srcKey" required maxlength="41" placeholder="vc-hcm-01" pattern="[a-z0-9][a-z0-9-]+"></div>
+                <div class="field"><label for="srcName">Tên hiển thị</label><input id="srcName" required maxlength="128" placeholder="Tên dễ nhận biết, vd vCenter HCM DC1"></div>
+                <div class="field"><label for="srcKey">Mã nguồn (không đổi được)</label><input id="srcKey" required maxlength="41" placeholder="chữ thường, số, gạch ngang, vd vc-hcm-01" pattern="[a-z0-9][a-z0-9-]+"></div>
                 <div class="field"><label for="srcHost">Máy chủ (FQDN hoặc IP)</label><input id="srcHost" placeholder="vcenter01.corp.local" autocomplete="off"></div>
                 <div class="field"><label for="srcPort">Cổng</label><input id="srcPort" type="number" min="1" max="65535"></div>
                 <div class="field src-up"><label for="srcUser">Tài khoản chỉ đọc</label><input id="srcUser" autocomplete="off" placeholder="infra.mon@vsphere.local"></div>

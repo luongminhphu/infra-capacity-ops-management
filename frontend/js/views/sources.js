@@ -6,14 +6,14 @@
 
 const srcState = { items: [], domainTypes: [], editing: null, kind: 'vcenter' };
 const SRC_DEFAULTS = {
-  vcenter: { port: 443, user: 'infra.mon@vsphere.local', title: 'vCenter', label: 'vCenter' },
+  vcenter: { port: 443, user: 'infra.mon@vsphere.local', title: 'vCenter', label: 'vCenter', hostHint: 'vcenter01.corp.local', nameHint: 'vCenter HCM DC1', keyHint: 'vc-hcm-01' },
   proxmox: { port: 8006, user: '', title: 'cụm Proxmox VE', label: 'Proxmox VE', userLabel: 'Token ID (user@realm!token)',
     passLabel: 'Secret của API token', userHint: 'ico@pve!monitor', hostHint: 'pve01.corp.local' },
   nutanix: { port: 9440, user: '', title: 'cụm Nutanix (Prism Element)', label: 'Nutanix AHV', userLabel: 'Tài khoản Viewer (chỉ đọc)',
     userHint: 'ico_ro', hostHint: 'IP ảo của cụm Prism Element' },
-  netbackup: { port: 1556, user: '', title: 'máy chủ backup (NetBackup)', label: 'Backup', keyLabel: 'API key (thay cho user / mật khẩu)' },
-  pure: { port: 443, user: '', title: 'mảng Pure FlashArray', label: 'Pure FlashArray', keyLabel: 'API token (user role readonly)' },
-  netapp: { port: 443, user: 'ico_ro', title: 'cụm NetApp ONTAP', label: 'NetApp ONTAP' },
+  netbackup: { port: 1556, user: '', title: 'máy chủ backup (NetBackup)', label: 'Backup', keyLabel: 'API key (thay cho user / mật khẩu)', hostHint: 'nbu-primary.corp.local', userHint: 'ico_ro (user NetBackup chỉ đọc)', nameHint: 'NetBackup HCM', keyHint: 'nbu-hcm-01' },
+  pure: { port: 443, user: '', title: 'mảng Pure FlashArray', label: 'Pure FlashArray', keyLabel: 'API token (user role readonly)', hostHint: 'pure01.corp.local', nameHint: 'Pure FlashArray HCM', keyHint: 'pure-hcm-01' },
+  netapp: { port: 443, user: 'ico_ro', title: 'cụm NetApp ONTAP', label: 'NetApp ONTAP', hostHint: 'netapp-cluster.corp.local', nameHint: 'NetApp HCM', keyHint: 'ntap-hcm-01' },
   gestioip: { port: 443, user: '', title: 'GestióIP IPAM', label: 'GestióIP', userLabel: 'Tài khoản đọc (API)',
     userHint: 'ico_ro', hostHint: 'ipam.corp.local' },
   sdp: { port: 8443, user: '', title: 'ServiceDesk Plus (On-Premises)', label: 'ServiceDesk Plus',
@@ -214,7 +214,9 @@ function openSourceDialog(kind, item) {
   $('#srcUser').placeholder = d.userHint || (kind === 'netapp' ? 'ico_ro (role readonly, ứng dụng http)' : 'infra.mon@vsphere.local');
   $('label[for="srcUser"]').textContent = d.userLabel || 'Tài khoản chỉ đọc';
   $('label[for="srcPassword"]').textContent = d.passLabel || 'Mật khẩu';
-  $('#srcHost').placeholder = d.hostHint || 'vcenter01.corp.local';
+  $('#srcHost').placeholder = d.hostHint || 'máy chủ.corp.local';
+  $('#srcName').placeholder = d.nameHint || `Tên dễ nhận biết, vd ${d.label} HCM`;
+  $('#srcKey').placeholder = d.keyHint || 'chữ thường, số, gạch ngang';
   $('#srcDomainType').innerHTML = srcState.domainTypes.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
   const v = item || {};
   $('#srcName').value = v.name || '';

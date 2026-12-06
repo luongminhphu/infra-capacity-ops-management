@@ -55,7 +55,8 @@ async function renderAiSettings(force) {
       ${d.secretsKeyConfigured ? '' : '<p class="criteria-status">Chưa đặt SECRETS_KEY: API key đang mã hoá bằng khoá suy ra từ JWT_SECRET.</p>'}
       <div class="sp-h">Tác vụ AI</div>
       ${off ? uiNote('Chọn nhà cung cấp để bật tác vụ AI.') : ''}
-      ${d.tasks.map(t => `<label class="finding-filter-item"><input type="checkbox" data-ai-task="${esc(t.key)}" ${t.on ? 'checked' : ''}${off ? ' disabled' : ''}><span><b>${esc(t.label)}</b> — ${esc(t.desc)}</span></label>`).join('')}
+      <details class="ai-tasks"${off ? '' : ' open'}><summary>${off ? `AI đang tắt — ${d.tasks.length} tác vụ` : `${d.tasks.length} tác vụ`}</summary>
+      ${d.tasks.map(t => `<label class="finding-filter-item"><input type="checkbox" data-ai-task="${esc(t.key)}" ${t.on ? 'checked' : ''}${off ? ' disabled' : ''}><span><b>${esc(t.label)}</b> — ${esc(t.desc)}</span></label>`).join('')}</details>
     </div>
     <div class="sim-actions"><button class="btn btn-primary btn-sm" type="button" id="aiSave2">Lưu cấu hình AI</button>
       <button class="btn btn-secondary btn-sm" type="button" id="aiTest2">Kiểm tra kết nối</button></div>
