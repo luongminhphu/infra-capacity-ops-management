@@ -31,3 +31,11 @@
 ## C-23 [Minor] Mốc 599 vs 640 — Accepted chấp nhận, không đổi mốc chung.
 ## C-24 [Minor] B-4 hướng — chốt: lưu `open` của `<details>` + selector ô đang focus trước `renderBomView()`, khôi phục sau.
 ## P1 bỏ sót → PR-C: Capex `spPaneOrDialog`, thanh 9 nút Kế hoạch, Sizing quá dài, `dbLinkPicker` + checklist → Hồ sơ chứng từ, So sánh giả định khôi phục.
+
+# Gate 2 PR-B (06/12)
+## C-25 [Major] Bảng Lưu trữ table-layout fixed tràn chữ 600–1000 px — Accepted, Opus sửa: th / ô chữ / tag xuống dòng, cột Giữ 10,5rem; đo 620–1440 px: 0 ô tràn.
+## C-26 [Major] Lưu đơn giá coi ô badInput là trống → xoá giá đã lưu — Accepted, Opus sửa: badInput đi qua uiRangeError.
+## C-27 [Minor] Gợi ý tiền làm tròn số lẻ ("1.250000" → "= 1 đ") — Accepted: số không nguyên = không hợp lệ.
+## C-28 [Minor] aria-live mỗi phím; gợi ý đẩy lệch hàng form Đã thanh toán — Accepted: bỏ aria-live (đã có aria-describedby); gợi ý nổi dưới ô trong `.pay-paid-form`.
+## C-29 [Minor] BOM mất chữ ô dự án khi tóm tắt lại — Accepted: bomReadProject() trước khi vẽ lại. Giữ chữ đang gõ dở trong ô cấu hình khi response về: Deferred (có từ trước).
+## C-30 [Minor] Placeholder tầng disk "Chưa nhập"; câu xác nhận chưa tách đổi / xoá; Q1 giá mặc định theo biến môi trường — Deferred (PR-C, cùng nhóm "chưa có đơn giá").

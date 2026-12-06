@@ -154,7 +154,7 @@ function sbBind(mount) {
         const body = { disk_gb: {} }, inputs = [...mount.querySelectorAll('[data-sb-price]')];
         let bad = null;
         for (const el of inputs) {
-          if (el.value.trim() === '') { el.removeAttribute('aria-invalid'); continue; }
+          if (el.value.trim() === '' && !el.validity.badInput) { el.removeAttribute('aria-invalid'); continue; }   // badInput reads as '' too
           const msg = uiRangeError(el, 0, 1e12, 'Đơn giá', true);
           if (msg && !bad) bad = [el, msg];
         }

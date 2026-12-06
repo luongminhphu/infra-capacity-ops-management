@@ -108,6 +108,7 @@ function bomReadProject() {
 
 async function bomResummarise(i) {
   const x = bomState.data.configs[i];
+  bomReadProject();   // the re-render below rebuilds the project boxes too
   try { x.summary = (await apiRequest('/bom/summary', { method: 'POST', body: JSON.stringify(x) })).summary; }
   catch (err) { bomStatus(err.message, 'error'); }
   renderBomView();

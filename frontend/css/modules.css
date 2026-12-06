@@ -241,7 +241,9 @@
 .pay-doc .muted-sub{margin-top:0;}
 .pay-file{cursor:pointer;}
 .pay-form{border:1px dashed var(--border-strong);border-radius:var(--radius-sm);padding:var(--space-3);margin:var(--space-2) 0;}
-.pay-paid-form{align-items:flex-end;margin:var(--space-2) 0;}
+.pay-paid-form{align-items:flex-end;margin:var(--space-2) 0 var(--space-5);}
+.pay-paid-form .field{position:relative;}
+.pay-paid-form .money-hint{position:absolute;top:100%;left:0;white-space:nowrap;}   /* below the box, so the boxes and Lưu stay on one line */
 .pay-paid-form input{height:var(--control-h-sm);}
 .pay-def-row{grid-template-columns:minmax(0,1fr) auto auto auto;}
 @media (max-width:760px){.pay-row{grid-template-columns:1fr 1fr;}}
@@ -1244,7 +1246,8 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 }
 .ret-table{table-layout:fixed;width:100%;}
 .ret-table .ret-c-name{width:26%;}
-.ret-table .ret-c-keep{width:9rem;}
+.ret-table .ret-c-keep{width:10.5rem;}
+.ret-table th,.ret-table td:not(:has(input)),.ret-table .tag{white-space:normal;overflow-wrap:anywhere;}   /* fixed layout: wrap instead of spilling into the next column */
 
 /* Trends: no history yet — limited line length, headers never clipped */
 .history-panel .panel-sub,.history-panel .empty-state,.history-vm-summary,.history-vm-note{max-width:75ch;}
@@ -1359,7 +1362,6 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 
 /* Licence what-if: grid cells may shrink; HA pills wrap instead of stretching the page. */
 .lic-2col>*{min-width:0;}
-.lic-table td.wrap{white-space:normal;}
 .lic-table td.wrap .pill{margin:1px 0;}
 
 /* Health-score breakdown: on phones every cell wraps so the event column (pill + title) fits the dialog instead of scrolling. */

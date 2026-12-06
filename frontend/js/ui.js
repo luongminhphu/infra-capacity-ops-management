@@ -1018,13 +1018,12 @@ function uiMoneyHint(/** @type {HTMLInputElement} */ el) {
   if (!h || !h.classList.contains('money-hint')) {
     h = document.createElement('small');
     h.className = 'money-hint';
-    h.setAttribute('aria-live', 'polite');
     h.id = `ui-money-${++uiDateSeq}`;
     el.setAttribute('aria-describedby', h.id);
     el.after(h);
   }
   const n = Number(el.value);
-  const bad = el.validity.badInput || (el.value !== '' && (!isFinite(n) || n < 0));
+  const bad = el.validity.badInput || (el.value !== '' && (!Number.isInteger(n) || n < 0))   // VND is whole: '1.250000' is a mistyped thousands dot;
   h.hidden = !bad && el.value === '';
   h.classList.toggle('is-bad', bad);
   if (bad) h.textContent = 'Số tiền không hợp lệ';
