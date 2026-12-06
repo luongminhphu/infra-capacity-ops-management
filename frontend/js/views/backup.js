@@ -182,7 +182,7 @@ function bkKpis(s) {
       `24 giờ qua ${bkPct(k.successRate24h)} · ${bkNum(k.jobs)} job · ${bkNum(k.failed)} lỗi · ${bkNum(k.dataTB, 2)} TB · mục tiêu ${bkNum(th.success_target_pct)}%`,
       `Job backup thành công hoặc thành công một phần (mã 0, 1) ÷ mọi job backup đã chạy xong trong ${s.period.days} ngày. Đạt từ ${bkPct(th.success_target_pct, 0)}, VƯỢT NGƯỠNG dưới ${bkPct(th.success_crit_pct, 0)}. Bản sao DR ${bkPct(k.copyRate)} thành công; ${bkNum(k.running)} job đang chạy.`],
     ['Client đạt RPO', bkPct(k.rpoCompliancePct), level(k.rpoCompliancePct, 95, 85),
-      `${bkNum(k.clientsCrit)} cần xử lý · ${bkNum(k.clientsWarn)} theo dõi / ${bkNum(k.clients)} client · RPO ${bkNum(th.rpo_hours)} giờ`,
+      `${bkNum(k.clientsCrit)} cần xử lý · ${bkNum(k.clientsWarn)} theo dõi / ${bkNum(k.clients)} client · RPO mục tiêu`,
       'RPO: thời gian tối đa được phép mất dữ liệu. Client đạt khi bản backup thành công gần nhất còn trong RPO theo mức quan trọng của hệ thống (Cài đặt → Ngưỡng backup).'],
     ['Độ phủ backup VM', cov.available ? bkPct(cov.pct) : '—', cov.available ? level(cov.pct, 95, 90) : null,
       cov.available ? `${bkNum(cov.unprotected)} VM chưa backup · ${bkNum(cov.failing)} lỗi / ${bkNum(cov.total)} VM đang chạy` : 'Chưa có inventory vCenter để đối chiếu',
@@ -306,7 +306,7 @@ function bkClients(s) {
   const sel = list.find(c => c.client === st.clientSel);
   return `
     <section class="table-card">
-      <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Client &amp; RPO</div><p class="panel-sub">RPO mục tiêu: VM thuộc hệ thống theo mức quan trọng (Cài đặt → Ngưỡng backup), client khác theo lịch backup hoặc ngưỡng chung ${bkNum(s.thresholds.rpo_hours)} giờ. Nghiêm trọng khi quá RPO thêm ${bkNum(s.thresholds.rpo_crit_hours - s.thresholds.rpo_hours)} giờ hoặc lỗi liên tiếp từ ${s.thresholds.consecutive_fail} lần. Tab DR đo theo bản khôi phục được trong catalog.</p></div>
+      <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Client &amp; RPO</div><p class="panel-sub">RPO mục tiêu: VM thuộc hệ thống theo mức quan trọng (Cài đặt → Ngưỡng backup), client khác theo lịch backup hoặc ngưỡng chung ${bkNum(s.thresholds.rpo_hours)} giờ. Nghiêm trọng khi quá RPO thêm ${bkNum(Math.max(0, s.thresholds.rpo_crit_hours - s.thresholds.rpo_hours))} giờ hoặc lỗi liên tiếp từ ${s.thresholds.consecutive_fail} lần. Tab DR đo theo bản khôi phục được trong catalog.</p></div>
         <div class="panel-toolbar">
           <select data-bk-filter="clientStatus" aria-label="Lọc theo đánh giá">${['all', 'crit', 'warn', 'ok'].map(k => `<option value="${k}" ${f.status === k ? 'selected' : ''}>${k === 'all' ? 'Tất cả' : BK_STATUS[k]} (${cnt(k)})</option>`).join('')}</select>
           <span class="search-box"><i data-lucide="search"></i><input type="text" data-bk-filter="clientQ" placeholder="Tìm client / IP / policy" aria-label="Tìm client, IP hoặc policy" value="${esc(f.q)}"/></span>

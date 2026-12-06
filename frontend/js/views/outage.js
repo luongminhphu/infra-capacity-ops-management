@@ -99,7 +99,8 @@ const outLevel = (d) => uiWorst('ok', ...d.systems.map(s => s.level).filter(Bool
 function outHeadline(d) {
   const k = d.kpi;
   const over = d.systems.filter(s => s.overRto).length;
-  return `Mất ${uiNumber(k.recoveryHours, 1)} giờ để chạy lại toàn bộ. ${uiNumber(over)} hệ thống vượt RTO` + (outBackup() ? `, ${uiNumber(k.lostVms)} VM mất dữ liệu.` : '.');
+  const noOwner = d.systems.some(s => s.overRto && s.systemId == null);
+  return `Mất ${uiNumber(k.recoveryHours, 1)} giờ để chạy lại toàn bộ. ${uiNumber(over)} hệ thống vượt RTO${noOwner ? ' (gồm VM chưa có owner)' : ''}` + (outBackup() ? `, ${uiNumber(k.lostVms)} VM mất dữ liệu.` : '.');
 }
 
 function outNotes(d) {

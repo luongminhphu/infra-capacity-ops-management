@@ -262,7 +262,7 @@ def _entitlement_table(res: Dict[str, Any]) -> str:
              f'<td style="text-align:right;">{ent_txt(vm_ent, vm["entitledCores"])}</td>'
              f'<td style="text-align:right;">{NOT_COMPARED if vm["status"] == "no_entitlement" else "<b>" + fmt_int(vm["shortfallCores"]) + "</b> core"}{(" (đặt tối thiểu " + fmt_int(vm.get("orderCores")) + ")") if vm.get("orderCores") not in (None, vm["shortfallCores"]) and vm["status"] != "no_entitlement" else ""}</td>'
              f'<td style="text-align:right;">{_money(cost["pricePerCore"], cost.get("currency")) if cost else "—"}{("<div style=\'color:" + COLORS["muted"] + ";font-size:7.2px;\'>" + esc(cost.get("basis") or "") + "</div>") if cost else ""}</td>'
-             f'<td style="text-align:right;">{(_money(cost["shortfallCost"], cost.get("currency")) if cost else "—")}</td>'
+             f'<td style="text-align:right;">{"chưa so" if vm["status"] == "no_entitlement" else (_money(cost["shortfallCost"], cost.get("currency")) if cost else "—")}</td>'
              f'<td style="text-align:center;">{_status_pill(vm["status"])}</td></tr>')
     leg = vm.get("legacy")
     if leg:
@@ -280,7 +280,7 @@ def _entitlement_table(res: Dict[str, Any]) -> str:
                  f'<td style="text-align:right;">{ent_txt(ent, o["entitledCores"])}</td>'
                  f'<td style="text-align:right;">{NOT_COMPARED if o["status"] == "no_entitlement" else "<b>" + _rng(o["shortfallCores"], o.get("shortfallCoresMax")) + "</b> core" + "<div style=\'color:" + COLORS["muted"] + ";font-size:7.2px;\'>" + _packs_txt(o.get("shortfallPacks")) + "</div>"}</td>'
                  f'<td style="text-align:right;">{_money(c["pricePerCore"], c.get("currency")) if c else "—"}</td>'
-                 f'<td style="text-align:right;">{(_money(c["shortfallCost"], c.get("currency")) + ((" – " + _money(c.get("shortfallCostMax"), c.get("currency"))) if c.get("shortfallCostMax") not in (None, c["shortfallCost"]) else "")) if c else "—"}</td>'
+                 f'<td style="text-align:right;">{"chưa so" if o["status"] == "no_entitlement" else (_money(c["shortfallCost"], c.get("currency")) + ((" – " + _money(c.get("shortfallCostMax"), c.get("currency"))) if c.get("shortfallCostMax") not in (None, c["shortfallCost"]) else "")) if c else "—"}</td>'
                  f'<td style="text-align:center;">{_status_pill(o["status"])}</td></tr>')
     rec_txt = ""
     if rec.get("byCores"):

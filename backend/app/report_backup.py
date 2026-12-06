@@ -206,7 +206,7 @@ def _clients(r: Dict[str, Any]) -> str:
     return f"""
   <div class="section">
     <div class="section-title"><span class="sec-num">#</span>Client cần xử lý — RPO và lỗi lặp lại</div>
-    <div class="section-sub">{vn(len(bad), 0)} / {vn(len(r['clients']), 0)} client chưa đạt RPO mục tiêu (VM thuộc hệ thống dùng RPO theo mức quan trọng; client khác dùng RPO theo lịch backup, chưa có lịch thì ngưỡng chung {vn(th['rpo_hours'], 0)} giờ). Nghiêm trọng khi quá RPO mục tiêu thêm {vn(th['rpo_crit_hours'] - th['rpo_hours'], 0)} giờ hoặc lỗi liên tiếp từ {th['consecutive_fail']} lần.</div>
+    <div class="section-sub">{vn(len(bad), 0)} / {vn(len(r['clients']), 0)} client chưa đạt RPO mục tiêu (VM thuộc hệ thống dùng RPO theo mức quan trọng; client khác dùng RPO theo lịch backup, chưa có lịch thì ngưỡng chung {vn(th['rpo_hours'], 0)} giờ). Nghiêm trọng khi quá RPO mục tiêu thêm {vn(max(0, th['rpo_crit_hours'] - th['rpo_hours']), 0)} giờ hoặc lỗi liên tiếp từ {th['consecutive_fail']} lần.</div>
     {_table(["Client", "IP", "Policy", "Thành công gần nhất", "Đã qua", "Lỗi liên tiếp", "Kết quả lần cuối", "Đánh giá"], rows,
             widths=["16%", "11%", "15%", "12%", "8%", "7%", "19%", "12%"])}
     {more}

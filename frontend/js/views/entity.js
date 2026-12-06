@@ -133,6 +133,7 @@ function enTimeline(mount, d, ciId) {
     if (old) old.remove();
     mount.appendChild(sec);
     sec.querySelector('[data-en-retry]').onclick = () => { sec.remove(); enTimeline(mount, d, ciId); };
+    delete mount.dataset.wantTab;
     enTabs(mount);
   };
   Promise.all([apiRequest(`/ci/${encodeURIComponent(ciId)}/timeline`), apiRequest(`/ci/${encodeURIComponent(ciId)}/changes`)]).then(([t, c]) => {
@@ -164,6 +165,7 @@ const EN_TABS = [['overview', 'Tổng quan'], ['events', 'Sự kiện & thay đ�
 const EN_TAB_OF = [[/^(Timeline|Thay đổi|Yêu cầu ServiceDesk)/, 'events'], [/^(Cấu hình|Phát hiện compliance|Dell OME)/, 'config'],
   [/^(VM trên|Liên kết|Bảo hành|Thiết bị|Host ảo hoá|Host trong|Volume)/, 'inventory']];
 function enTabs(mount, tab) {
+  if (tab && !EN_TABS.some(([k]) => k === tab)) tab = undefined;
   const secs = [...mount.querySelectorAll(':scope > section')];
   secs.forEach(sec => {
     const h = sec.querySelector('.panel-title');
