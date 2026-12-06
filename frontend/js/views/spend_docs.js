@@ -114,8 +114,7 @@ function dbLinkPicker(root, chosen) {
         ${dbCanEdit() ? `<button class="btn btn-ghost btn-sm" type="button" data-db-unlink="${i}" aria-label="Bỏ liên kết ${esc(l.label || l.id)}"><i data-lucide="x"></i></button>` : ''}</li>`).join('') || '<li class="muted-sub">Chưa liên kết.</li>'}</ul>
       ${dbCanEdit() ? `<div class="db-link-add"><label class="field"><span>Liên kết với</span><select data-db-kind>${Object.entries(DB_KIND).map(([k, v]) => spOpt(k, v, 'project')).join('')}</select></label>
         <label class="field hidden" data-db-ct-wrap><span>Hợp đồng</span><select data-db-ct></select></label>
-        <label class="field"><span>Đối tượng</span><select data-db-target><option value="">Đang tải…</option></select></label>
-        <button class="btn btn-secondary btn-sm" type="button" data-db-addlink>Thêm</button></div>` : ''}`;
+        <label class="field"><span>Đối tượng</span><select data-db-target><option value="">Đang tải…</option></select></label></div>` : ''}`;
     refreshIcons();
     if (dbCanEdit()) load();
   };
@@ -134,15 +133,17 @@ function dbLinkPicker(root, chosen) {
       } else fill(tgt, await dbLinkTargets(kind), 'Chưa có đối tượng nào');
     } catch (err) { fill(tgt, [], err.message); }
   };
-  root.onchange = (e) => { if (e.target.matches('[data-db-kind], [data-db-ct]')) load(); };
-  root.onclick = (e) => {
-    const rm = e.target.closest('[data-db-unlink]');
-    if (rm) { chosen.splice(Number(rm.dataset.dbUnlink), 1); draw(); return; }
-    if (!e.target.closest('[data-db-addlink]')) return;
-    const kind = sel('[data-db-kind]').value, tgt = sel('[data-db-target]'), id = Number(tgt.value);
+  root.onchange = (e) => {
+    if (e.target.matches('[data-db-kind], [data-db-ct]')) { load(); return; }
+    if (!e.target.matches('[data-db-target]')) return;       // picking a target adds it to the chosen list (saved with the form's own Save)
+    const kind = sel('[data-db-kind]').value, tgt = e.target, id = Number(tgt.value);
     if (!id || chosen.some(l => l.kind === kind && l.id === id)) return;
     chosen.push({ kind, id, label: tgt.options[tgt.selectedIndex].textContent });
     draw();
+  };
+  root.onclick = (e) => {
+    const rm = e.target.closest('[data-db-unlink]');
+    if (rm) { chosen.splice(Number(rm.dataset.dbUnlink), 1); draw(); root.dispatchEvent(new Event('change', { bubbles: true })); }
   };
   draw();
 }
@@ -211,7 +212,6 @@ function dbShow(b, focus) {
     ${dbHistoryHtml(b)}
     <h4 class="sp-h">Liên kết</h4>
     <div id="dbLinks"></div>
-    ${dbCanEdit() ? btn('id="dbSaveLinks"', 'Lưu liên kết') : ''}
     ${b.status === 'split' && b.links.some(l => l.kind === 'payment') ? '<h4 class="sp-h">Gắn vào hồ sơ đợt thanh toán</h4><div id="dbSuggest"></div>' : ''}`;
   const actions = [
     spCan('admin') ? btn('id="dbDelete"', 'Xoá', 'btn-secondary btn-danger') : '',
@@ -219,7 +219,7 @@ function dbShow(b, focus) {
     btn('id="dbOriginal"', 'Tải bản gốc', 'btn-ghost', 'download'),
     dbCanEdit() && analyzing ? btn('id="dbCancel"', 'Huỷ phân tích', 'btn-secondary') : '',
     dbCanEdit() && b.aiEnabled && ['uploaded', 'review', 'failed'].includes(b.status) ? btn('id="dbAnalyze"', 'Phân tích bằng AI', 'btn-secondary') : '',
-    ed ? btn('id="dbSave"', 'Lưu') : '',
+    dbCanEdit() ? btn('id="dbSave"', 'Lưu') : '',
     ed ? btn('id="dbSplit"', b.status === 'split' ? 'Tách lại' : 'Tách', 'btn-primary') : '',
   ].join('');
   const host = uiPaneOrDialog('#dbDetail', esc(b.title), b.code, body, actions);
@@ -239,12 +239,6 @@ function dbShow(b, focus) {
   });
   spOnce('#dbSave', async () => { if (await dbSave(b)) spMsg('Đã lưu.', true); });
   spOnce('#dbSplit', () => dbSplit(b));
-  spOnce('#dbSaveLinks', async () => {
-    try {
-      const r = await apiRequest(dbUrl(b.code, 'links'), { method: 'PUT', body: JSON.stringify({ links: dbState.links.map(({ kind, id }) => ({ kind, id })), rowVersion: dbState.cur.rowVersion }) });
-      dbState.cur = { ...dbState.cur, rowVersion: r.rowVersion, links: r.links }; spMsg('Đã lưu liên kết.', true); await dbReloadList();
-    } catch (err) { spMsg(err.message); }
-  });
   spOnce('#dbDelete', async () => {
     if (!await uiConfirm(`Xoá bộ hồ sơ ${b.code}, các tài liệu đã tách và ảnh thu nhỏ? Bản sao đã gắn vào hồ sơ đợt thanh toán được giữ.`)) return;
     try {
@@ -347,6 +341,15 @@ function dbDetailClick(e, b) {
 
 async function dbSave(b) {
   dbRead();
+  const key = (ls) => ls.map(l => `${l.kind}:${l.id}`).sort().join();
+  if (key(dbState.links) !== key(dbState.cur.links)) {           // links first: it bumps rowVersion, which the items PUT needs
+    try {
+      const r = await apiRequest(dbUrl(b.code, 'links'), { method: 'PUT', body: JSON.stringify({ links: dbState.links.map(({ kind, id }) => ({ kind, id })), rowVersion: dbState.cur.rowVersion }) });
+      dbState.cur = { ...dbState.cur, rowVersion: r.rowVersion, links: r.links };
+    } catch (err) { spMsg(err.message); return false; }
+    if (!dbEditable(dbState.cur)) { dbShow({ ...dbState.cur, aiEnabled: b.aiEnabled }); await dbReloadList(); return true; }   // links only (items locked)
+  }
+  if (!dbEditable(dbState.cur)) return true;
   const items = dbState.items.map(it => ({ category: it.category, pageFrom: it.pageFrom, pageTo: it.pageTo, title: it.title || null, docNumber: it.docNumber || null,
     issuedOn: it.issuedOn || null, vendor: it.vendor || null, amount: it.amount, serials: it.serials, confidence: it.confidence, source: it.source }));
   try {

@@ -105,7 +105,7 @@ function sbRender(mount) {
   const by = { system: ['bySystem', 'Hệ thống'], department: ['byDepartment', 'Phòng ban'], cluster: ['byCluster', 'Cluster'] }[sbState.by];
   const saved = new Set(pr.saved || []);
   const inp = (k, v, label) => `<label class="field"><span>${esc(label)} (đ)</span><input data-sb-price="${esc(k)}" data-money type="number" min="0" step="1"
-    value="${saved.has(k) ? esc(v) : ''}" placeholder="${v ? `Mặc định ${uiNumber(v)}` : 'Chưa nhập'}"${edit ? '' : ' disabled'}></label>`;
+    value="${saved.has(k) ? esc(v) : ''}" placeholder="${k.startsWith('disk_gb|') && k !== 'disk_gb|' && !saved.has(k) ? 'Theo GB disk mặc định' : v ? `Mặc định ${uiNumber(v)}` : 'Chưa nhập'}"${edit ? '' : ' disabled'}></label>`;
   const sug = b.suggested || {}, unpriced = sbUnpriced(pr);
   const verdict = unpriced ? uiVerdict('info', `Chưa có đơn giá · năm tài chính ${d.year} · ${uiNumber(t.vms)} VM`,
     `Chưa có đơn giá năm ${d.year}, nên chưa tính được chi phí hạ tầng.`, [], 'Kết luận chi phí',
@@ -160,7 +160,10 @@ function sbBind(mount) {
         }
         if (bad) { uiAlert(bad[1]); bad[0].focus(); return null; }
         const changed = inputs.filter(el => el.defaultValue !== '' && el.value.trim() !== el.defaultValue);   // only saved prices render a value
-        if (changed.length && !(await uiConfirm(`Ghi đè đơn giá năm ${sbState.year}? ${changed.length} đơn giá đã lưu sẽ bị đổi hoặc xoá.`, { okLabel: 'Ghi đè' }))) return null;
+        const name = (el) => `“${el.closest('label').querySelector('span').textContent.replace(/ \(đ\)$/, '')}”`;
+        const cleared = changed.filter(el => el.value.trim() === ''), edited = changed.filter(el => el.value.trim() !== '');
+        const parts = [edited.length ? `Đổi đơn giá đã lưu: ${edited.map(name).join(', ')}.` : '', cleared.length ? `Xoá đơn giá đã lưu (ô để trống): ${cleared.map(name).join(', ')}.` : ''].filter(Boolean);
+        if (parts.length && !(await uiConfirm(`Ghi đè đơn giá năm ${sbState.year}? ${parts.join(' ')}`, { okLabel: cleared.length && !edited.length ? 'Xoá giá' : 'Ghi đè' }))) return null;
         inputs.forEach(el => {
           const [k, tier] = el.dataset.sbPrice.split('|');
           const v = el.value.trim();
