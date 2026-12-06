@@ -12,9 +12,23 @@ function bomMoney(v, cur) { return uiMoney(v, cur === 'USD' ? 'USD' : 'VND'); }
 
 function bomStatus(text, tone) { uiSetStatus('#bomMsg', text, tone || 'ok'); }
 
+function bomGrow(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + el.offsetHeight - el.clientHeight + 'px'; }
+
+// Selector of the focused control (id or data-bom-*), so a full re-render does not drop focus.
+function bomFocusSelector(mount) {
+  const a = document.activeElement;
+  if (!a || !mount.contains(a)) return null;
+  if (a.id) return '#' + a.id;
+  const at = [...a.attributes].find(x => x.name.startsWith('data-bom-'));
+  return at ? `[${at.name}="${at.value}"]` : null;
+}
+
 function renderBomView() {
   const mount = $('#bomMount');
   if (!mount) return;
+  const openDet = [...mount.querySelectorAll('details[data-bom-det][open]')].map(el => el.dataset.bomDet);
+  const focusSel = bomFocusSelector(mount);
+  const scrollY = window.scrollY;
   const p = bomState.project, d = bomState.data;
   const cur = p.currency;
   const field = (id, label, value, attrs = '') => `<label class="field"><span>${label}</span><input id="${id}" value="${esc(value)}" ${attrs}></label>`;
@@ -56,6 +70,11 @@ function renderBomView() {
     ${body}`;
   refreshIcons();
   bomBind();
+  openDet.forEach(i => { const el = mount.querySelector(`details[data-bom-det="${i}"]`); if (el) el.open = true; });
+  mount.querySelectorAll('.bom-summary textarea').forEach(bomGrow);
+  window.scrollTo(0, scrollY);
+  const f = focusSel && mount.querySelector(focusSel);
+  if (f) f.focus({ preventScroll: true });
 }
 
 function bomConfigCard(x, i, d, cur) {
@@ -71,9 +90,9 @@ function bomConfigCard(x, i, d, cur) {
       <div class="bom-total">${esc(bomMoney(x.total, cur))}</div>
     </div>
     <table class="data-table bom-summary"><tbody>
-      ${x.summary.map((s, k) => `<tr><th scope="row">${esc(s[0])}</th><td><input data-bom-sum="${i}:${k}" value="${esc(s[1])}" maxlength="800" aria-label="${esc(s[0])}"></td></tr>`).join('')}
+      ${x.summary.map((s, k) => `<tr><th scope="row">${esc(s[0])}</th><td><textarea rows="1" data-bom-sum="${i}:${k}" maxlength="800" aria-label="${esc(s[0])}">${esc(s[1])}</textarea></td></tr>`).join('')}
     </tbody></table>
-    <details class="sp-history"><summary>${esc(shown.length)} dòng hàng${x.items.length > shown.length ? ` (ẩn ${x.items.length - shown.length} dòng giá 0)` : ''}</summary>
+    <details class="sp-history" data-bom-det="${i}"><summary>${esc(shown.length)} dòng hàng${x.items.length > shown.length ? ` (ẩn ${x.items.length - shown.length} dòng giá 0)` : ''}</summary>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>P/N</th><th>Mô tả</th><th>Module</th><th class="num">SL</th><th class="num">Đơn giá</th><th class="num">Thành tiền</th></tr></thead><tbody>
       ${shown.map(it => `<tr${it.isModel ? ' class="bom-model"' : ''}><td>${esc(it.pn || '')}</td><td class="wrap">${esc(it.desc)}</td><td>${esc(it.module || '')}</td>
         <td class="num">${esc(it.qty ?? '')}</td><td class="num">${esc(bomMoney(it.price, cur))}</td><td class="num">${esc(bomMoney(it.total, cur))}</td></tr>`).join('')}
@@ -118,7 +137,7 @@ function bomBind() {
   if (!d) return;
   const mount = $('#bomMount');
   mount.querySelectorAll('[data-bom-title]').forEach(el => { el.onchange = () => { d.configs[+el.dataset.bomTitle].title = el.value.trim() || 'Cấu hình'; }; });
-  mount.querySelectorAll('[data-bom-sum]').forEach(el => { el.onchange = () => { const [i, k] = el.dataset.bomSum.split(':').map(Number); d.configs[i].summary[k][1] = el.value; }; });
+  mount.querySelectorAll('[data-bom-sum]').forEach(el => { el.oninput = () => bomGrow(el); el.onchange = () => { const [i, k] = el.dataset.bomSum.split(':').map(Number); d.configs[i].summary[k][1] = el.value; }; });
   mount.querySelectorAll('[data-bom-cat]').forEach(el => { el.onchange = () => { d.configs[+el.dataset.bomCat].category = el.value; bomResummarise(+el.dataset.bomCat); }; });
   mount.querySelectorAll('[data-bom-mode]').forEach(el => { el.onchange = () => { d.configs[+el.dataset.bomMode].qtyMode = el.value; bomResummarise(+el.dataset.bomMode); }; });
   mount.querySelectorAll('[data-bom-qty]').forEach(el => { el.onchange = () => {
