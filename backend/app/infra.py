@@ -126,6 +126,16 @@ def datastore_level(used_pct: Optional[float], accessible: bool, days_to_full: O
     return level, reasons
 
 
+def datastore_assess(r: DatastoreState, history) -> tuple:
+    """(usedGB, usedPct, provisionedPct, forecast, daysToFull, level, reasons) of one state row — one rule for the list and the card."""
+    used = max(0.0, r.capacity_gb - r.free_gb)
+    pct = used * 100 / r.capacity_gb if r.capacity_gb else None
+    overprov = (used + r.uncommitted_gb) * 100 / r.capacity_gb if r.capacity_gb else None
+    fc = metrics.linear_forecast(history, r.capacity_gb) if r.capacity_gb else None
+    days = fc["daysToLimit"] if fc else None
+    return (used, pct, overprov, fc, days, *datastore_level(pct, r.accessible, days, overprov))
+
+
 def datastores(db: Session, scope: Optional[Scope] = None, now: Optional[dt.datetime] = None) -> List[Dict[str, Any]]:
     now = now or dt.datetime.utcnow()
     rows = [r for r in db.query(DatastoreState).order_by(DatastoreState.vcenter_key, DatastoreState.name)
@@ -135,12 +145,7 @@ def datastores(db: Session, scope: Optional[Scope] = None, now: Optional[dt.date
     backing = datastore_backing(db)
     out = []
     for r in rows:
-        used = max(0.0, r.capacity_gb - r.free_gb)
-        pct = used * 100 / r.capacity_gb if r.capacity_gb else None
-        overprov = (used + r.uncommitted_gb) * 100 / r.capacity_gb if r.capacity_gb else None
-        fc = metrics.linear_forecast(hist.get(ds_entity(r.vcenter_key, r.ds_key), []), r.capacity_gb) if r.capacity_gb else None
-        days = fc["daysToLimit"] if fc else None
-        level, reasons = datastore_level(pct, r.accessible, days, overprov)
+        used, pct, overprov, fc, days, level, reasons = datastore_assess(r, hist.get(ds_entity(r.vcenter_key, r.ds_key), []))
         out.append({
             "vcenterKey": r.vcenter_key, "key": r.ds_key, "name": r.name, "type": r.ds_type, "clusters": json.loads(r.clusters or "[]"),
             "storage": backing.get((r.vcenter_key, r.ds_key)),

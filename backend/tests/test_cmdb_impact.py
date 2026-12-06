@@ -164,6 +164,24 @@ def test_datastore_card_opens_array_vms_and_backup(app_, admin, shared):  # noqa
     assert admin.get("/api/entities/datastore/999999").status_code == 404
 
 
+def test_datastore_card_level_uses_list_thresholds(app_, admin, shared, monkeypatch):  # noqa: F811
+    from app import config
+    monkeypatch.setattr("app.infra.get_settings", config.Settings)         # `shared` fakes get_settings (no ds_* limits)
+    from app.database import SessionLocal
+    from app.models import DatastoreState
+    ci = shared[("datastore", "DS1")]
+    def set_free(free):
+        with SessionLocal() as db:
+            db.query(DatastoreState).filter(DatastoreState.vcenter_key == "vct").update({"capacity_gb": 1000, "free_gb": free, "uncommitted_gb": 0, "accessible": True})
+            db.commit()
+    set_free(245)
+    d = admin.get(f"/api/entities/datastore/{ci}").json()
+    assert (d["capacity"]["usedPct"], d["level"], d["levelReasons"]) == (75.5, "ok", [])          # < 80 % watch limit
+    set_free(60)
+    d = admin.get(f"/api/entities/datastore/{ci}").json()
+    assert (d["capacity"]["usedPct"], d["level"]) == (94.0, "bad")                                # 90 ≤ 94 < 95
+
+
 def test_server_card_dc_asset_opex_by_role(app_, admin, shared):  # noqa: F811
     d = admin.get("/api/entities/server/7xk2-q93").json()                     # any spelling of the serial
     assert (d["serial"], d["vendor"], d["model"]) == ("7XK2Q93", "Dell Inc.", "PowerEdge R750")
