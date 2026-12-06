@@ -159,7 +159,7 @@ def clean_period(period: Optional[str], due: Optional[str], today: Optional[dt.d
 def owners(db: Session, osc=None, owner: Optional[str] = None, systems: Optional[Sequence[str]] = None) -> Dict[str, Any]:
     """Systems of the scope grouped by owner e-mail: {"owners": [{email, name, cc, systems, vms, totals}], "noOwner": [...]}.
     owner: only that owner's group (preview / one draft); systems (codes): only those systems."""
-    inv = inventory.build(db, osc, include_unowned=False, owner=owner, systems=systems)
+    inv = inventory.build(db, osc, include_unowned=False, owner=owner, systems=systems, compare=True)
     groups: Dict[str, Dict[str, Any]] = {}
     no_owner = []
     for s in inv["systems"]:
@@ -167,7 +167,7 @@ def owners(db: Session, osc=None, owner: Optional[str] = None, systems: Optional
         if not email:
             no_owner.append({"code": s["code"], "name": s["name"], "vms": s["totals"]["vms"]})
             continue
-        g = groups.setdefault(email, {"email": email, "name": None, "systems": [], "cc": []})
+        g = groups.setdefault(email, {"email": email, "name": None, "systems": [], "cc": [], "baseline": inv.get("baseline")})
         g["name"] = g["name"] or s["ownerName"]
         g["systems"].append(s)
         b = (s["backupEmail"] or "").lower()
@@ -297,7 +297,7 @@ def eml(o: Dict[str, Any], mail: Tuple[str, str, str], period: str, smtp=None, p
     msg.set_content(text, cte="base64")              # base64, not quoted-printable: no soft line breaks for a client to mangle
     msg.add_alternative(body, subtype="html", cte="base64")
     from ..excel_systems import build_xlsx
-    d = {"systems": o["systems"], "unowned": None, "scope": f"Owner: {o['email']}",
+    d = {"systems": o["systems"], "unowned": None, "baseline": o.get("baseline"), "scope": f"Owner: {o['email']}",
          "totals": {**o["totals"], "systems": len(o["systems"])}}
     msg.add_attachment(build_xlsx(d, f"VM cần rà soát — kỳ {period}"), maintype="application",
                        subtype="vnd.openxmlformats-officedocument.spreadsheetml.sheet",

@@ -167,3 +167,53 @@ def test_compare_by_label(db):  # noqa: F811
     res = inventory.build(db, compare="2025-H2")
     assert res["baseline"]["label"] == "2025-H2" and _by(res)["S1"]["added"] == [w["b"]]
     assert inventory.build(db, compare="1999-H1")["baseline"] is None
+
+
+def _sheet(data, name):
+    import io
+    from openpyxl import load_workbook
+    return load_workbook(io.BytesIO(data))[name]
+
+
+def test_excel_marks_new_and_removed_rows(db):  # noqa: F811
+    from app import excel_systems
+    _world(db)
+    ws = _sheet(excel_systems.build_xlsx(inventory.build(db, compare=True)), "VM theo hệ thống")
+    head = [c.value for c in ws[4]]
+    assert head[-1] == "So với 2026-H1"
+    rows = {(r[0].value, r[3].value): r for r in ws.iter_rows(min_row=5) if r[3].value}
+    assert rows[("S1", "c")][16].value == "Mới" and rows[("S1", "c")][3].font.bold and rows[("S1", "c")][3].fill.fgColor.rgb != "00000000"
+    assert rows[("S1", "b")][16].value is None and not rows[("S1", "b")][3].font.strike
+    assert rows[("S1", "a")][16].value == "Đã bỏ — chuyển hệ thống khác" and rows[("S1", "a")][3].font.strike and rows[("S1", "a")][4].value is None
+    assert rows[("S1", "d")][16].value == "Đã bỏ — đã xoá" and rows[("S1", "d")][4].value is None and rows[("S1", "d")][7].value == "—"
+    assert rows[("S1", "d")][10].value == 2 and rows[("S1", "d")][11].value == 8
+    tot = _sheet(excel_systems.build_xlsx(inventory.build(db, compare=True)), "Tổng hợp")
+    th = [c.value for c in tot[4]]
+    assert th[-3:] == ["+ Mới", "− Đã bỏ", "Ghi chú so sánh"]
+    by = {r[0].value: r for r in tot.iter_rows(min_row=5) if r[0].value}
+    assert (by["S1"][17].value, by["S1"][18].value) == (1, 2) and by["S2"][19].value == "Không có trong kỳ 2026-H1"
+
+
+def test_excel_without_baseline_is_unchanged_plus_note(db):  # noqa: F811
+    from app import excel_systems
+    _sys(db, "S1")
+    db.commit()
+    off = _sheet(excel_systems.build_xlsx(inventory.build(db)), "VM theo hệ thống")
+    assert off.max_column == 16
+    res = inventory.build(db, compare=True)
+    ws = _sheet(excel_systems.build_xlsx(res), "Tổng hợp")
+    assert "Chưa có kỳ rà soát trước để so" in ws["A2"].value and ws.max_column == 17
+
+
+def test_report_route_compare_param(db, monkeypatch):  # noqa: F811
+    from fastapi import HTTPException
+    from app.routers import owners as r
+    seen = []
+    monkeypatch.setattr(inventory, "build", lambda db, osc=None, **kw: seen.append(kw.get("compare")) or {
+        "systems": [], "unowned": None, "scope": "", "totals": {"systems": 0, "vms": 0, "on": 0, "vcpu": 0, "ramGB": 0, "diskGB": 0}})
+    call = lambda c: r.report_xlsx(c, None, None, db)  # noqa: E731
+    call(None), call("0"), call("2026-H1")
+    assert seen == [True, None, "2026-H1"]
+    with pytest.raises(HTTPException) as e:
+        call("bad!")
+    assert e.value.status_code == 400

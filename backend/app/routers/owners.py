@@ -17,7 +17,8 @@ GET  /api/systems/mail-drafts/preview?owner=&systems=&period=&due=    — subjec
 GET  /api/systems/mail-drafts/download?owner=&systems=&period=&due=  — one .eml (VM list attached as Excel), or every owner as .zip without owner
      systems = system codes (CSV) of that owner: the draft covers only those systems
 """
-from typing import Any, Dict, Optional
+import re
+from typing import Any, Dict, Optional, Union
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -104,10 +105,18 @@ def report_pdf(osc: OwnerScope = Depends(owner_scope_query), user: User = Depend
 
 
 @router.get("/report.xlsx")
-def report_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_xlsx(compare: Optional[str] = Query(None, max_length=16), osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from .. import excel_systems
     from ..owners import inventory
-    data = excel_systems.build_xlsx(inventory.build(db, osc))
+    if compare is None:
+        cmp: Union[bool, str, None] = True
+    elif compare == "0":
+        cmp = None
+    elif re.fullmatch(r"[0-9A-Za-z/-]{1,16}", compare):
+        cmp = compare
+    else:
+        raise HTTPException(400, "Nhãn kỳ so sánh chỉ gồm chữ, số, “/” và “-” (tối đa 16 ký tự).")
+    data = excel_systems.build_xlsx(inventory.build(db, osc, compare=cmp))
     return attachment(data, f"vm-theo-he-thong-{stamp()}.xlsx")
 
 

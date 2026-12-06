@@ -89,8 +89,8 @@ def _fill(c: str) -> PatternFill:
     return PatternFill("solid", fgColor=c)
 
 
-def _font(size=10, bold=False, color=INK, italic=False) -> Font:
-    return Font(name=FONT, size=size, bold=bold, color=color, italic=italic)
+def _font(size=10, bold=False, color=INK, italic=False, strike=False) -> Font:
+    return Font(name=FONT, size=size, bold=bold, color=color, italic=italic, strike=strike)
 
 
 def _gb(v: Optional[float]) -> str:
