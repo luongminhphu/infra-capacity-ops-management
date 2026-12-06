@@ -120,8 +120,9 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
     srv_vms = [v for v in classified if v.get("isPoweredOn") and v["os"]["category"] in SERVER_CATEGORIES]
     unmatched_vms = [{"vm": v["vm"], "vcenterKey": v.get("vcenterKey"), "ip": v.get("ipAddress"), "category": v["os"]["category"]}
                      for v in srv_vms if (v.get("vcenterKey") or "", v["vm"]) not in matched]
-    missing = [] if pending else unmatched_vms          # not listed while pending; the licence range below still uses the real list
-    protected = None if pending else len(srv_vms) - len(missing)
+    missing = [] if pending or not keys else unmatched_vms          # not listed while pending; the licence range below still uses the real list
+    no_src = not keys                                    # Sophos not declared at all: nothing to measure, not 0 %
+    protected = None if pending or no_src else len(srv_vms) - len(missing)
     unmatched_srv = [e for e in alive if e.type == "server" and e.endpoint_id not in vm_of]
     endpoint = {"configured": bool(keys), "alive": len(alive), "stale": stale,
                 "byTypePlatform": [{"type": t, "platform": p, "alive": a, "stale": s} for (t, p), (a, s) in sorted(by_tp.items())],
@@ -129,7 +130,7 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
                 "coveragePct": round(protected * 100 / len(srv_vms), 1) if srv_vms and protected is not None else None,
                 "unmatchedServers": len(unmatched_srv), "pending": pending, "pendingAgents": pending_agents,
                 "pendingLabel": (NOT_SYNCED if not_synced else WAIT_MATCH) if pending else None,
-                "coverageSub": None if pending else f"{len(missing)} VM máy chủ đang bật chưa ghép agent"
+                "coverageSub": "Chưa khai nguồn Sophos" if no_src else None if pending else f"{len(missing)} VM máy chủ đang bật chưa ghép agent"
                 + (f" · {pending_agents} agent chờ ghép" if pending_agents else "")}
 
     # ---- software (joined to live endpoints in SQL: rows of removed / stale agents are orphans) ----
@@ -182,6 +183,8 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
             row["gaps"] = [g for g in row["gaps"] if not any(w in g.lower() for w in ("entitlement", "quyền sử dụng"))]
         elif given:
             row.update(given)
+            if row["status"] == "no_entitlement":        # nothing entered yet → "missing" is not a fact
+                row["shortfall"] = row["shortfallMax"] = None
         elif ent_products and demand is not None:
             e = _entitled(ents, ent_products, today)
             row["entitled"], row["shortfall"] = e["units"], max(0, demand - e["units"])
@@ -203,13 +206,14 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
         given={"entitled": vmw["entitledCores"], "shortfall": vmw["shortfallCores"], "status": vmw["status"]})]
     for p, label, o in (("ws_std", "Windows Server Standard", std), ("ws_dc", "Windows Server Datacenter", dc)):
         lic.append(line(p, label, "core", o["demandCores"], "Theo từng cluster: mọi host có thể chạy mọi VM Windows Server.", "medium",
-                        [*result["windowsServer"]["dataGaps"], *ws_gap],
-                        given={"entitled": o["entitledCores"], "shortfall": o["shortfallCores"], "status": o["status"]}))
+                        [*result["windowsServer"]["dataGaps"], *ws_gap], demand_max=o["demandCoresMax"],
+                        given={"entitled": o["entitledCores"], "shortfall": o["shortfallCores"],
+                               "shortfallMax": o["shortfallCoresMax"], "status": o["status"]}))
     lic.append(line("sophos_server", "Sophos Intercept X for Server", "máy", ss_min,
                     "Mục tiêu: mọi VM máy chủ bật (Windows Server + Linux) được bảo vệ, cộng agent server ghép VM ngoài nhóm đó"
                     f" ({extra}) và agent server chưa ghép VM ({unm}, khoảng min–max).",
-                    "low" if unm > hwp["bareMetal"] else "medium",
-                    [*gaps_import, *([f"{unm} agent server chưa ghép được VM — có thể trùng VM đang thiếu agent."] if unm else [])],
+                    "low" if unm > hwp["bareMetal"] or no_src else "medium",
+                    [*(["Chưa có nguồn Sophos — nhu cầu là ước tính từ số VM máy chủ."] if no_src else []), *gaps_import, *([f"{unm} agent server chưa ghép được VM — có thể trùng VM đang thiếu agent."] if unm else [])],
                     demand_max=ss_max, ent_products=("sophos_server",), needs_match=True))
     lic.append(line("sophos_computer", "Sophos Intercept X (máy trạm)", "máy", len(comps),
                     f"Agent computer còn hoạt động (thấy trong {ep_service.STALE_DAYS} ngày).", "high", [], ent_products=("sophos_computer",)))

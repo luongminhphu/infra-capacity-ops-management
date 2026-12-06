@@ -295,3 +295,28 @@ def test_not_synced_source_is_pending(env):
     env.commit()
     e = summary.build(env, True, TODAY, NOW)["endpoint"]
     assert (e["pending"], e["pendingLabel"], e["coveragePct"], e["missing"]) == (True, "chưa đồng bộ", None, [])
+
+
+def test_no_entitlement_hides_shortfall_and_ws_uses_max(env):
+    res = summary.build(env, True, TODAY, NOW)
+    hosts, classified, _ = _load_inventory(env, "all")
+    ref = A.assess(hosts, classified, _rules(env), [], {})["windowsServer"]["standard"]
+    std = _line(res, "ws_std")
+    assert std["status"] == "no_entitlement"
+    assert (std["shortfall"], std["shortfallMax"]) == (None, None)
+    assert (std["demand"], std["demandMax"]) == (ref["demandCores"], ref["demandCoresMax"] if ref["demandCoresMax"] != ref["demandCores"] else None)
+    assert _line(res, "vmware")["shortfall"] is None
+    _ent(env, "ws_std", 8, "core")
+    std = _line(summary.build(env, True, TODAY, NOW), "ws_std")
+    assert std["status"] != "no_entitlement"
+    assert std["shortfall"] == max(0, ref["demandCores"] - 8) and std["shortfallMax"] == max(0, ref["demandCoresMax"] - 8)
+
+
+def test_sophos_not_declared_is_not_zero_percent(env, monkeypatch):
+    monkeypatch.setattr(Settings, "endpoint", lambda self: [])
+    res = summary.build(env, True, TODAY, NOW)
+    ep = res["endpoint"]
+    assert (ep["protected"], ep["coveragePct"], ep["missing"], ep["coverageSub"]) == (None, None, [], "Chưa khai nguồn Sophos")
+    ss = _line(res, "sophos_server")
+    assert ss["confidence"] == "low"
+    assert "Chưa có nguồn Sophos — nhu cầu là ước tính từ số VM máy chủ." in ss["gaps"]
