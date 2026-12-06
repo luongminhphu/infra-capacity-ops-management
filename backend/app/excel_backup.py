@@ -205,18 +205,18 @@ def _failures(wb, r, subtitle) -> None:
 
 
 def _clients(wb, r, subtitle) -> None:
-    ws, row = _sheet(wb, "Client & RPO", "Client — RPO và lỗi lặp lại", subtitle, 14)
+    ws, row = _sheet(wb, "Client & RPO", "Client — RPO và lỗi lặp lại", subtitle, 16)
     rows = [[c["client"], c.get("ip"), ", ".join(c["policies"]), ", ".join(c["policyTypes"]), _local(c["lastJobAt"]), c["lastStatus"], c["lastStatusText"],
-             _local(c["lastSuccessAt"]), c["hoursSinceSuccess"], c["consecutiveFail"], c["jobs"], c["failed"], STATUS_TXT[c["status"]],
-             c["note"]] for c in r["clients"]]
+             _local(c["lastSuccessAt"]), c["hoursSinceSuccess"], c["rpoHours"], c["rpoLabel"].capitalize(), c["consecutiveFail"], c["jobs"], c["failed"],
+             STATUS_TXT[c["status"]], c["note"]] for c in r["clients"]]
     last = _write_rows(ws, row, ["Client", "IP", "Policy", "Loại", "Job gần nhất", "Mã", "Kết quả gần nhất", "Thành công gần nhất",
-                                 "Giờ từ lần thành công", "Lỗi liên tiếp", "Job trong kỳ", "Lỗi trong kỳ", "Đánh giá", "Ghi chú"], rows,
-                       fmts={5: DATE_FMT, 8: DATE_FMT, 9: NUM1}, wrap_cols=(3, 14))
+                                 "Giờ từ lần thành công", "RPO mục tiêu (giờ)", "Nguồn RPO", "Lỗi liên tiếp", "Job trong kỳ", "Lỗi trong kỳ", "Đánh giá", "Ghi chú"], rows,
+                       fmts={5: DATE_FMT, 8: DATE_FMT, 9: NUM1, 10: NUM1}, wrap_cols=(3, 16))
     if rows:
-        _table(ws, f"A{row}:N{last}", "ClientRPO")
-        _status_rules(ws, f"M{row + 1}:M{last}")
+        _table(ws, f"A{row}:P{last}", "ClientRPO")
+        _status_rules(ws, f"O{row + 1}:O{last}")
     ws.freeze_panes = ws[f"C{row + 1}"]
-    _widths(ws, {"A": 28, "B": 15, "C": 28, "D": 16, "E": 16, "F": 7, "G": 30, "H": 16, "I": 12, "J": 10, "K": 10, "L": 10, "M": 14, "N": 50})
+    _widths(ws, {"A": 28, "B": 15, "C": 28, "D": 16, "E": 16, "F": 7, "G": 30, "H": 16, "I": 12, "J": 12, "K": 16, "L": 10, "M": 10, "N": 10, "O": 14, "P": 50})
 
 
 def _policies(wb, r, subtitle) -> None:

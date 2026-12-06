@@ -203,3 +203,11 @@ def test_build_plan_keeps_same_named_clusters_of_two_vcenters_apart():
     plan = planning.build_plan(hosts, [], Policy(), planning.PlanningParams(horizon_months=6, growth=(0.0,)))
     got = {(c["vcenterKey"], c["label"]): c["model"]["hostCount"] for c in plan["clusters"]}
     assert got == {("vc1", "DR · vc1"): 3, ("vc2", "DR · vc2"): 2}
+
+
+def test_recommendation_titles_differ_for_same_named_clusters_of_two_vcenters():
+    hosts = [{"host": f"{v}{i}", "cluster": "DR", "vcenterKey": v, "cores": 32, "ramGB": 512} for v in ("vc1", "vc2") for i in (1, 2, 3)]
+    vms = [{"vm": f"{v}-{i}", "cluster": "DR", "vcenterKey": v, "isPoweredOn": True, "vcpu": 8, "ramGB": 64} for v in ("vc1", "vc2") for i in range(40)]
+    plan = planning.build_plan(hosts, vms, Policy(), planning.PlanningParams(horizon_months=6, growth=(0.0,)))
+    titles = [r["title"] for r in planning.plan_recommendations(plan)["recommendations"] if "bổ sung" in r["title"]]
+    assert len(titles) == 2 and titles[0].startswith("DR · vc") and titles[0] != titles[1]

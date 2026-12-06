@@ -51,7 +51,8 @@ def _rpo(d: Dict[str, Any]) -> Dict[int, float]:
 def headline(d: Dict[str, Any]) -> str:
     k = d["kpi"]
     over = sum(bool(s.get("overRto")) for s in d["systems"])
-    return (f"Mất {_vn(k['recoveryHours'], 1)} giờ để chạy lại toàn bộ. {_vn(over)} hệ thống vượt RTO, {_vn(k['lostVms'])} VM mất dữ liệu.")
+    no_owner = " (gồm VM chưa có owner)" if any(s.get("overRto") and s.get("systemId") is None for s in d["systems"]) else ""
+    return (f"Mất {_vn(k['recoveryHours'], 1)} giờ để chạy lại toàn bộ. {_vn(over)} hệ thống vượt RTO{no_owner}, {_vn(k['lostVms'])} VM mất dữ liệu.")
 
 
 def kpi_rows(d: Dict[str, Any]) -> List[Tuple[str, str, str]]:

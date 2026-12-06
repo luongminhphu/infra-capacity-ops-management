@@ -15,6 +15,7 @@ from .shared.money import from_minor, to_minor
 
 PRIORITY_CSS = {"cao": "priority-cao", "tb": "priority-tb", "thap": "priority-thap", "info": "priority-info"}
 PRIORITY_TXT = {"cao": "Quyết định chính", "tb": "Kèm theo", "thap": "Tuỳ chọn", "info": "Thông tin"}
+NOT_COMPARED = "chưa so (chưa nhập quyền sử dụng)"
 STATUS_TXT = {"ok": ("Đủ license", "ok"), "shortfall": ("Thiếu hụt", "crit"), "insufficient_data": ("Chưa đủ dữ liệu", "warn"),
               "no_entitlement": ("Chưa nhập entitlement", "na")}
 ED_TXT = {"standard": "Standard", "datacenter": "Datacenter"}
@@ -144,11 +145,11 @@ def _summary_box(res: Dict[str, Any]) -> str:
                f'<span class="priority-pill {PRIORITY_CSS[it["pri"]]}">{PRIORITY_TXT[it["pri"]]}</span>'
                f'<span class="rec-sum-text"><b>{esc(it["title"])}</b> → {esc(it["decision"])}{time_html}</span></li>')
 
-    ws_short = _rng(ed["shortfallCores"], ed.get("shortfallCoresMax")) if ed else "—"
+    ws_short = "—" if not ed or ed["status"] == "no_entitlement" else _rng(ed["shortfallCores"], ed.get("shortfallCoresMax"))
     stats = [
         {"label": "Cluster / host", "value": f"{n_clusters} / {fmt_int(tot['hosts'])}", "sub": f"{fmt_int(tot['sockets'])} socket · {fmt_int(tot['physicalCores'])} physical core", "cls": "na"},
         {"label": "VM Windows Server", "value": fmt_int(tot.get("windowsServerVms")), "sub": f"trên {fmt_int(tot['vms'])} VM · {fmt_int(tot.get('unknownVms'))} chưa rõ OS", "cls": "warn" if tot.get("unknownVms") else "na"},
-        {"label": "VMware core thiếu", "value": fmt_int(vm["shortfallCores"]), "sub": f"nhu cầu {fmt_int(vm['demandCores'])} · có {fmt_int(vm['entitledCores'])}", "cls": STATUS_TXT.get(vm["status"], ("", "na"))[1]},
+        {"label": "VMware core thiếu", "value": "—" if vm["status"] == "no_entitlement" else fmt_int(vm["shortfallCores"]), "sub": f"nhu cầu {fmt_int(vm['demandCores'])} · có {fmt_int(vm['entitledCores'])}", "cls": STATUS_TXT.get(vm["status"], ("", "na"))[1]},
         {"label": f"WS {ED_TXT.get(ed_key, '')} core thiếu".strip(), "value": ws_short, "sub": (f"nhu cầu {_rng(ed['demandCores'], ed.get('demandCoresMax'))} · có {fmt_int(ed['entitledCores'])}" if ed else "không có VM Windows Server"), "cls": STATUS_TXT.get(ed["status"], ("", "na"))[1] if ed else "na"},
     ]
     total_minor = 0          # DAT-10: summed in integer minor units, converted once for display
@@ -259,9 +260,9 @@ def _entitlement_table(res: Dict[str, Any]) -> str:
     rows += (f'<tr><td><b>VMware per-core</b> (VCF / VVF / vSphere)<div style="color:{COLORS["muted"]};font-size:7.4px;">{esc("; ".join(owned)) if owned else "max(core, 16 × socket) mỗi host"}</div></td>'
              f'<td style="text-align:right;"><b>{fmt_int(vm["demandCores"])}</b> core</td>'
              f'<td style="text-align:right;">{ent_txt(vm_ent, vm["entitledCores"])}</td>'
-             f'<td style="text-align:right;"><b>{fmt_int(vm["shortfallCores"])}</b> core{(" (đặt tối thiểu " + fmt_int(vm.get("orderCores")) + ")") if vm.get("orderCores") not in (None, vm["shortfallCores"]) else ""}</td>'
+             f'<td style="text-align:right;">{NOT_COMPARED if vm["status"] == "no_entitlement" else "<b>" + fmt_int(vm["shortfallCores"]) + "</b> core"}{(" (đặt tối thiểu " + fmt_int(vm.get("orderCores")) + ")") if vm.get("orderCores") not in (None, vm["shortfallCores"]) and vm["status"] != "no_entitlement" else ""}</td>'
              f'<td style="text-align:right;">{_money(cost["pricePerCore"], cost.get("currency")) if cost else "—"}{("<div style=\'color:" + COLORS["muted"] + ";font-size:7.2px;\'>" + esc(cost.get("basis") or "") + "</div>") if cost else ""}</td>'
-             f'<td style="text-align:right;">{(_money(cost["shortfallCost"], cost.get("currency")) if cost else "—")}</td>'
+             f'<td style="text-align:right;">{"chưa so" if vm["status"] == "no_entitlement" else (_money(cost["shortfallCost"], cost.get("currency")) if cost else "—")}</td>'
              f'<td style="text-align:center;">{_status_pill(vm["status"])}</td></tr>')
     leg = vm.get("legacy")
     if leg:
@@ -277,9 +278,9 @@ def _entitlement_table(res: Dict[str, Any]) -> str:
         rows += (f'<tr{hi}><td><b>Windows Server {ED_TXT[key]}</b>{tag}<div style="color:{COLORS["muted"]};font-size:7.4px;">{_packs_txt(o.get("packs"))}{(" (tối đa " + _packs_txt(o.get("packsMax")) + ")") if o.get("demandCoresMax") not in (None, o["demandCores"]) else ""}</div></td>'
                  f'<td style="text-align:right;"><b>{_rng(o["demandCores"], o.get("demandCoresMax"))}</b> core</td>'
                  f'<td style="text-align:right;">{ent_txt(ent, o["entitledCores"])}</td>'
-                 f'<td style="text-align:right;"><b>{_rng(o["shortfallCores"], o.get("shortfallCoresMax"))}</b> core<div style="color:{COLORS["muted"]};font-size:7.2px;">{_packs_txt(o.get("shortfallPacks"))}</div></td>'
+                 f'<td style="text-align:right;">{NOT_COMPARED if o["status"] == "no_entitlement" else "<b>" + _rng(o["shortfallCores"], o.get("shortfallCoresMax")) + "</b> core" + "<div style=\'color:" + COLORS["muted"] + ";font-size:7.2px;\'>" + _packs_txt(o.get("shortfallPacks")) + "</div>"}</td>'
                  f'<td style="text-align:right;">{_money(c["pricePerCore"], c.get("currency")) if c else "—"}</td>'
-                 f'<td style="text-align:right;">{(_money(c["shortfallCost"], c.get("currency")) + ((" – " + _money(c.get("shortfallCostMax"), c.get("currency"))) if c.get("shortfallCostMax") not in (None, c["shortfallCost"]) else "")) if c else "—"}</td>'
+                 f'<td style="text-align:right;">{"chưa so" if o["status"] == "no_entitlement" else (_money(c["shortfallCost"], c.get("currency")) + ((" – " + _money(c.get("shortfallCostMax"), c.get("currency"))) if c.get("shortfallCostMax") not in (None, c["shortfallCost"]) else "")) if c else "—"}</td>'
                  f'<td style="text-align:center;">{_status_pill(o["status"])}</td></tr>')
     rec_txt = ""
     if rec.get("byCores"):

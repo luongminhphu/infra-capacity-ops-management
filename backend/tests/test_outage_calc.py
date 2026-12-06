@@ -388,8 +388,16 @@ def test_assess_cost_and_unowned():
     assert [r["cost"] for r in a["vms"]] == [100_000, 10, 0]        # 10 h of 730 h
     assert a["kpi"]["totalCost"] == 100_010 and a["kpi"]["costMissing"] == 1
     un = next(x for x in a["systems"] if x["systemId"] is None)
-    assert un["system"] == "Chưa có owner" and un["level"] is None and un["reasons"] == []
+    assert un["system"] == "Chưa có owner" and un["level"] == "ok" and un["reasons"] == [] and not un["overRto"]
     assert a["kpi"]["systemLevels"]["crit"] == 1 and a["kpi"]["vmStates"]["ha"] == 3
+
+
+def test_unowned_group_uses_default_level_3_rto():
+    a = assess(_sim([_row("n", "wait_repair", sid=None)]), AT)          # down 72 h vs RTO 24 h of level 3
+    un = a["systems"][0]
+    assert un["level"] == "crit" and un["overRto"] is True
+    assert un["reasons"][0] == "Vượt RTO: 72 giờ / mục tiêu 24 giờ (mặc định mức 3)"
+    assert a["kpi"]["systemLevels"]["crit"] == 1
 
 
 def test_assess_timeline_and_scenario():

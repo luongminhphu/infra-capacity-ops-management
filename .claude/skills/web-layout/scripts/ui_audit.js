@@ -103,7 +103,8 @@ function measure() {
     const p = await (await b.newContext({ viewport: { width: w, height: 900 } })).newPage();
     p.on('pageerror', e => errs.push(`${w}px ${e.message}`));
     await p.goto(BASE + '/');
-    await p.fill('#loginUsername', USER); await p.fill('#loginPassword', PASS); await p.click('#btnLogin'); await p.waitForTimeout(1800);
+    await p.fill('#loginUsername', USER); await p.fill('#loginPassword', PASS); await p.click('#btnLogin');
+    await p.waitForSelector('#loginUsername', { state: 'hidden', timeout: 30000 });   // a fixed wait measured the login page on a slow demo
     if (pages.includes('sizing')) { // run the bundled sample so the result panels exist
       await p.goto(BASE + '/#/sizing'); await p.waitForTimeout(1500);
       const s = await p.$('#btnSizingSample');

@@ -480,32 +480,32 @@ def summarize(rows: List[Dict[str, Any]], at: dt.datetime, params: Optional[Dict
                "recoveryHours": max(r["downHours"] for r in g), "cost": sum(r["cost"] for r in g),
                "dataLossHours": max((r["dataLossHours"] or 0 for r in g), default=0), "level": None, "reasons": [], "overRto": False}
         lost = sum(r["lostData"] for r in g)
-        if sid is not None:
-            lv, why = [], out["reasons"]
-            t = rto[crit]
-            lv.append(_band(out["recoveryHours"], t))
-            if lv[-1] != "ok":
-                out["overRto"] = True
-                why.append(f"Vượt RTO: {_n(out['recoveryHours'])} giờ / mục tiêu {_n(t)} giờ")
-            t = rpo[crit]
-            lv.append(_band(out["dataLossHours"], t))
-            if lv[-1] != "ok":
-                why.append(f"Mất dữ liệu {_n(out['dataLossHours'])} giờ / RPO {_n(t)} giờ")
-            if lost:
+        lv, why = [], out["reasons"]
+        dflt = f" (mặc định mức {crit})" if sid is None else ""
+        t = rto[crit]
+        lv.append(_band(out["recoveryHours"], t))
+        if lv[-1] != "ok":
+            out["overRto"] = True
+            why.append(f"Vượt RTO: {_n(out['recoveryHours'])} giờ / mục tiêu {_n(t)} giờ{dflt}")
+        t = rpo[crit]
+        lv.append(_band(out["dataLossHours"], t))
+        if lv[-1] != "ok":
+            why.append(f"Mất dữ liệu {_n(out['dataLossHours'])} giờ / RPO {_n(t)} giờ{dflt}")
+        if lost:
+            lv.append("crit")
+            why.append(f"VM mất hẳn: {lost}")
+        s = sla.get(sid)
+        if s and s.get("monthMin"):
+            out["slaBreached"] = s["usedMin"] + out["recoveryHours"] * 60 > (100 - s["target"]) / 100 * s["monthMin"]
+            if out["slaBreached"]:
                 lv.append("crit")
-                why.append(f"VM mất hẳn: {lost}")
-            s = sla.get(sid)
-            if s and s.get("monthMin"):
-                out["slaBreached"] = s["usedMin"] + out["recoveryHours"] * 60 > (100 - s["target"]) / 100 * s["monthMin"]
-                if out["slaBreached"]:
-                    lv.append("crit")
-                    why.append("Vỡ SLA tháng")
-            if any(r["restorePoint"] and r["restorePoint"]["assumed"] for r in g):
-                lv.append("warn")
-                why.append("Vị trí bản sao lưu chỉ là giả định")
-            out["level"] = worst("ok", *lv)
-            if sid in drills:
-                out["drillRtoMin"] = drills[sid]
+                why.append("Vỡ SLA tháng")
+        if any(r["restorePoint"] and r["restorePoint"]["assumed"] for r in g):
+            lv.append("warn")
+            why.append("Vị trí bản sao lưu chỉ là giả định")
+        out["level"] = worst("ok", *lv)
+        if sid in drills:
+            out["drillRtoMin"] = drills[sid]
         systems.append(out)
     systems.sort(key=lambda x: (x["criticality"] or 9, str(x["system"])))
 
