@@ -28,12 +28,12 @@ async function runPlanningPreview(btn) {
         <td class="num">${uiNumber(t.finalNodes)}</td><td class="num">${uiNumber(t.addCores)}</td><td class="num">${uiNumber(t.addRamGB)}</td>
         <td>${esc(t.firstNeedLabel || '—')}</td><td>${esc(t.orderByLabel || '—')}</td></tr>`).join('')}</tbody></table></div>
       <div class="sp-h">Theo cluster (kịch bản cơ sở)</div>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Cluster</th><th class="num">Host</th><th class="num">CPU</th><th class="num">RAM</th><th class="num">Node cần thêm</th><th>Cấu hình node</th><th>Cần từ</th><th>Đặt hàng trước</th><th></th></tr></thead><tbody>
-      ${d.clusters.map((c, i) => `<tr><td><b>${esc(c.label)}</b></td><td class="num">${uiNumber(c.hosts)}</td>
-        <td class="num">${c.cpuPct === null ? '—' : uiNumber(c.cpuPct)}%</td><td class="num">${c.ramPct === null ? '—' : uiNumber(c.ramPct)}%</td>
-        <td class="num">${uiNumber(c.nodes)}</td><td>${uiNumber(c.nodeSpec.cores)} cores / ${uiNumber(c.nodeSpec.ramGB)} GB</td>
-        <td>${esc(c.firstNeedLabel || '—')}</td><td>${esc(c.orderByLabel || '—')}</td>
-        <td>${c.nodes > 0 && canCapex ? `<button class="btn btn-ghost btn-sm" type="button" data-plan-capex="${i}">Tạo Capex nháp</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+      <div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Cluster</th><th class="num">Host</th><th class="num">CPU</th><th class="num">RAM</th><th class="num">Node cần thêm</th><th>Cấu hình node</th><th>Cần từ</th><th>Đặt hàng trước</th><th><span class="sr-only">Thao tác</span></th></tr></thead><tbody>
+      ${d.clusters.map((c, i) => `<tr><td><b>${esc(c.label)}</b></td><td class="num" data-label="Host">${uiNumber(c.hosts)}</td>
+        <td class="num" data-label="CPU">${c.cpuPct === null ? '—' : uiNumber(c.cpuPct)}%</td><td class="num" data-label="RAM">${c.ramPct === null ? '—' : uiNumber(c.ramPct)}%</td>
+        <td class="num" data-label="Node cần thêm">${uiNumber(c.nodes)}</td><td data-label="Cấu hình node">${uiNumber(c.nodeSpec.cores)} cores / ${uiNumber(c.nodeSpec.ramGB)} GB</td>
+        <td data-label="Cần từ">${esc(c.firstNeedLabel || '—')}</td><td data-label="Đặt hàng trước">${esc(c.orderByLabel || '—')}</td>
+        <td class="stack-actions">${c.nodes > 0 && canCapex ? `<button class="btn btn-ghost btn-sm" type="button" data-plan-capex="${i}">Tạo Capex nháp</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
     planState.result = d;
     out.onclick = (e) => { const b = e.target.closest('[data-plan-capex]'); if (b) planOpenCapex(d.clusters[Number(b.dataset.planCapex)]); };
   } catch (err) { out.innerHTML = `${uiError(err.message)}`; }

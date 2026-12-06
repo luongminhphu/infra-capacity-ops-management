@@ -24,8 +24,9 @@ def prices(db: Session, year: int) -> Dict[str, Any]:
     from ..config import get_settings
     s = get_settings()
     out: Dict[str, Any] = {"vcpu": s.review_unit_cost_vcpu, "ram_gb": s.review_unit_cost_ram_gb, "disk_gb": {"": s.review_unit_cost_disk_gb},
-                           "backup_gb": 0, "win_vm": 0}
+                           "backup_gb": 0, "win_vm": 0, "saved": []}      # saved: keys stored for `year` (the rest are defaults)
     for p in db.query(UnitPrice).filter(UnitPrice.fiscal_year == year):
+        out["saved"].append(f"disk_gb|{p.tier}" if p.item == "disk_gb" else p.item)
         if p.item == "disk_gb":
             out["disk_gb"][p.tier] = int(p.amount)
         else:

@@ -63,3 +63,29 @@ Nguồn: `.impeccable/critique/2026-12-06T*` (R-budget, R-bom, R-health, R-licen
 | B-4 | BOM giữ trạng thái khi sửa + thông số không cắt | — | TB | todo |
 | B-5 | Lưu đơn giá showback: ô trống, ô tiền, xác nhận ghi đè, báo đã lưu, chặn âm | B-1 | TB | todo |
 | B-6 | Chữ bị cắt: contention Lý do, lifecycle Ghi chú, dialog điểm sức khoẻ ở 390 | — | Thấp | todo |
+
+# PR-C chi tiết (luồng & phân cấp) — PR-B = #284
+Nguồn: `.impeccable/critique/2026-12-06T*` + `$S/crit/R-*.md`; các mục Deferred từ C-10, C-29, C-30, Gate 1 PR-B.
+## Quyết định
+- DC1: Mỗi loại thẻ đối tượng (VM, datastore, máy chủ, CI) mở bằng **một câu kết luận + pill** như thẻ host (`uiVerdict`), mức = xấu nhất của các mảng trên thẻ, nêu mảng kéo xuống. Thẻ CI cluster: một mức (xấu nhất sự kiện / điểm sức khoẻ), dòng phụ ghi nguồn từng mức.
+- DC2: Kết luận Điều hành (web) gộp thêm mảng không gắn cluster qua **Inbox** đã có (`/api/inbox`: nguồn mất kết nối, VCSA, pool NetBackup, TLS / vòng đời) — chỉ đếm mục crit / bad / warn, không tính lại. PDF giữ nguyên.
+- DC3: Không đổi schema. Backend chỉ khi thật cần (ưu tiên dùng API sẵn có).
+- DC4: Trạng thái rỗng không dùng pill AN TOÀN (KPI 0 khi chưa có dữ liệu → "Chưa có dữ liệu").
+## Task
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| C-1 | entity.js: kết luận cho VM / datastore / máy chủ / CI; thẻ CI cluster một mức; datastore pill % dùng; "—" có lý do | TB | todo |
+| C-2 | owner_portal.js: "N sự cố đang mở" có link; kết luận giữ khi chọn hệ thống; bộ chọn hệ thống lên đầu; `#/owner-review` thiếu `c=` → danh sách kỳ | TB (auth phạm vi owner — chỉ frontend) | todo |
+| C-3 | spend_renovation.js: nút "Soạn tờ trình" trong chi tiết dự án (`ppOpenCreate`), So sánh ngay sau Tiền + dòng tóm tắt dưới tiêu đề, khối rỗng một dòng; đổi phase có xác nhận; Chốt thực chi primary chỉ ở Nghiệm thu / Bàn giao, Xoá vào menu | TB | todo |
+| C-4 | Sự thật nhỏ: Đợt thanh toán kết luận / KPI theo tập chưa thanh toán toàn cục + rỗng không pill (payments.js); heatmap Nghẽn < 2 mốc → ghi chú / bảng (contention.js); "Gãy chuỗi" có glyph + nhãn (backup_restore.js + CSS); hộp thoại giả định khôi phục: khoá So sánh khi chưa sửa, cột Δ | Thấp | todo |
+| C-5 | Cài đặt: 4 nhóm vào menu con (routes.js MENU); trang Nguồn một thẻ (bỏ bảng lặp, import thủ công thành mục phụ); AI tắt → thu danh sách tác vụ; form nguồn gợi ý theo loại (sources.js + index.html) | TB (routes.js bảng route duy nhất) | todo |
+| C-6 | Chi phí: Capex mở chi tiết bằng `spPaneOrDialog` như Opex; thanh nút Kế hoạch: một nút chính / trạng thái + "Khác ▾", Xoá tách có xác nhận; `dbLinkPicker` chọn là thêm, một nút Lưu; showback placeholder tầng disk "Theo GB disk mặc định", xác nhận tách đổi / xoá | TB (spend) | todo |
+| C-7 | Điều hành: kết luận chung gộp mảng Inbox không gắn cluster (DC2) | TB | todo |
+| C-8 | Sizing: form thành tóm tắt + "Sửa giả định" sau khi có kết quả; Tuỳ chỉnh báo cáo gập mặc định | TB | todo |
+## Tiêu chí
+- [ ] Demo :8765: mỗi thẻ (VM, host, datastore, máy chủ, CI cluster) có một câu kết luận + một pill; thẻ CI cluster không còn hai mức trái nhau.
+- [ ] Cổng Owner: link sự cố mở được; chọn hệ thống vẫn còn kết luận.
+- [ ] Dự án → "Soạn tờ trình" mở form tờ trình điền sẵn dự án.
+- [ ] Đợt thanh toán lọc "Đã thanh toán" không còn "0 đợt chưa thanh toán · AN TOÀN" khi còn đợt quá hạn.
+- [ ] Cài đặt: menu con có 4 nhóm; trang Nguồn không còn bảng vCenter lặp.
+- [ ] pytest pass; ui_audit 1440 + 390 các route đụng tới; test_report_center pass; routes / owner access test pass.

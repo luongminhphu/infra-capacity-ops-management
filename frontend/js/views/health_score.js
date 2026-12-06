@@ -22,11 +22,11 @@ function hsTop(x) {
 function hsBreakdownHtml(x) {
   const rows = x.components.map(c => `<tr><td><b>${esc(c.label)}</b><span class="muted-sub">trọng số ${uiNumber(c.weight, 1)}</span></td>
       <td class="num">${c.deduction > 0 ? `−${uiNumber(c.deduction, 1)}` : '0'}</td>
-      <td>${c.issues.length ? `<ul class="en-links">${c.issues.slice(0, 8).map(i => `<li>${uiLevelPill(i.level)} ${i.page
+      <td class="wrap">${c.issues.length ? `<ul class="en-links">${c.issues.slice(0, 8).map(i => `<li>${uiLevelPill(i.level)} ${i.page
         ? `<button class="link-btn" type="button" data-nav-link="${esc(i.page)}">${esc(i.title)}</button>` : esc(i.title)}</li>`).join('')}
         ${c.issues.length > 8 ? `<li class="muted-sub">… và ${uiNumber(c.issues.length - 8)} sự kiện khác</li>` : ''}</ul>` : '<span class="muted-sub">Không có sự kiện đang mở</span>'}</td></tr>`).join('');
   return `<p>${HS_LV(x.level)} <b>${uiNumber(x.score, 1)}</b> / 100 ${hsSpark(x.trend)}</p>
-    <div class="table-scroll"><table class="data-table"><thead><tr><th>Thành phần</th><th class="num">Điểm trừ</th><th>Sự kiện đang mở</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="table-scroll"><table class="data-table hs-table"><thead><tr><th>Thành phần</th><th class="num">Điểm trừ</th><th>Sự kiện đang mở</th></tr></thead><tbody>${rows}</tbody></table></div>
     ${x.dropped.length ? `<p class="muted-sub">Không tính (nguồn chưa cấu hình / module tắt): ${esc(x.dropped.map(d => d.label).join(', '))} — trọng số chia lại cho các thành phần còn lại.</p>` : ''}`;
 }
 

@@ -226,13 +226,13 @@ async function renderUsersSettings(force) {
       <button class="btn btn-primary btn-sm" type="button" id="auCreate" title="Tạo tài khoản cục bộ đăng nhập bằng passkey; gửi link mời cho người dùng"><i data-lucide="user-plus"></i>Tạo tài khoản (passkey)</button></div>
     <p class="criteria-status" id="auMsg" role="status"></p>
     <div id="auInvite"></div>
-    <div class="table-scroll"><table class="data-table"><thead><tr><th>Tài khoản</th><th>Nguồn</th><th>Mật khẩu</th><th class="num">Passkey</th>${spendCol ? '<th>Chi phí &amp; HĐ</th>' : ''}<th>Hệ thống &amp; Owner</th><th>Đăng nhập gần nhất</th><th></th></tr></thead><tbody>
+    <div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Tài khoản</th><th>Nguồn</th><th>Mật khẩu</th><th class="num">Passkey</th>${spendCol ? '<th>Chi phí &amp; HĐ</th>' : ''}<th>Hệ thống &amp; Owner</th><th>Đăng nhập gần nhất</th><th><span class="sr-only">Thao tác</span></th></tr></thead><tbody>
       ${users.items.map(u => `<tr><td><b>${esc(u.username)}</b>${u.displayName ? `<span class="muted-sub">${esc(u.displayName)}</span>` : ''}${u.isAdmin ? ' <span class="badge-admin">Admin</span>' : ''}</td>
-        <td>${esc(src[u.source] || u.source)}</td><td>${u.source === 'local' ? (u.hasPassword ? 'Có' : 'Không') : '—'}</td>
-        <td class="num">${u.source === 'local' ? esc(u.passkeys) : '—'}${u.inviteExpiresAt ? `<span class="muted-sub">link mời hạn ${esc(spTimeSafe(u.inviteExpiresAt))}</span>` : ''}</td>
-        ${spendCol ? `<td>${usersRoleCell(u, users.spend.roles)}</td>` : ''}<td>${ownerCell(u)}</td>
-        <td>${esc(u.lastLoginAt ? spTimeSafe(u.lastLoginAt) : '—')}</td>
-        <td>${u.source === 'local' ? `<button class="btn btn-ghost btn-sm" type="button" data-au-invite="${esc(u.id)}">Link mời passkey</button>
+        <td data-label="Nguồn">${esc(src[u.source] || u.source)}</td><td data-label="Mật khẩu">${u.source === 'local' ? (u.hasPassword ? 'Có' : 'Không') : '—'}</td>
+        <td class="num" data-label="Passkey">${u.source === 'local' ? esc(u.passkeys) : '—'}${u.inviteExpiresAt ? `<span class="muted-sub">link mời hạn ${esc(spTimeSafe(u.inviteExpiresAt))}</span>` : ''}</td>
+        ${spendCol ? `<td data-label="Chi phí &amp; HĐ">${usersRoleCell(u, users.spend.roles)}</td>` : ''}<td data-label="Hệ thống &amp; Owner">${ownerCell(u)}</td>
+        <td data-label="Đăng nhập gần nhất">${esc(u.lastLoginAt ? spTimeSafe(u.lastLoginAt) : '—')}</td>
+        <td class="stack-actions">${u.source === 'local' ? `<button class="btn btn-ghost btn-sm" type="button" data-au-invite="${esc(u.id)}">Link mời passkey</button>
           ${u.passkeys ? `<button class="btn btn-ghost btn-sm" type="button" data-au-keys="${esc(u.id)}" data-au-name="${esc(u.username)}">Passkey…</button>` : ''}` : ''}</td></tr>`).join('')}
     </tbody></table></div>
     <p class="panel-sub">${spendCol ? 'Vai trò Chi phí: Xem — đọc dữ liệu; Biên tập — tạo / sửa / gia hạn; Duyệt — xác nhận khoản dự kiến. Tài khoản Entra lấy vai trò từ app role ICO.Spend.*. ' : ''}Quản trị Hệ thống &amp; Owner: tạo / sửa hệ thống, gán VM, nhập Excel. Đổi vai trò có hiệu lực ở lần tải trang kế tiếp của người dùng đó; mọi thay đổi được ghi nhật ký.</p>`;

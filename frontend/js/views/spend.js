@@ -429,9 +429,9 @@ async function spOpenForm(it) {
       <label class="field"><span>Ngày kết thúc *</span><input data-date name="endDate" required value="${esc(v.endDate || '')}"></label>
       <label class="field"><span>Chu kỳ</span><select name="billingCycle">${SP_CYCLES.map(([a, b]) => spOpt(a, b, v.billingCycle)).join('')}</select></label>
       <label class="field"><span>Năm tài chính</span><input type="number" name="fiscalYear" min="2000" max="2100" value="${esc(v.fiscalYear || '')}" placeholder="Tự tính từ ngày bắt đầu"></label>
-      <label class="field"><span>Số tiền trước VAT (đ) *</span><input type="number" name="amountNet" min="0" step="1" required value="${esc(v.amountNet ?? '')}"></label>
+      <label class="field"><span>Số tiền trước VAT (đ) *</span><input type="number" data-money name="amountNet" min="0" step="1" required value="${esc(v.amountNet ?? '')}"></label>
       <label class="field"><span>VAT (%)</span><input type="number" name="vatPct" min="0" max="100" step="0.01" value="${esc(v.vatPct ?? 10)}"></label>
-      <label class="field"><span>Số tiền sau VAT (đ)</span><input type="number" name="amountGross" min="0" step="1" value="${it ? esc(v.amountGross) : ''}" placeholder="Tự tính"></label>
+      <label class="field"><span>Số tiền sau VAT (đ)</span><input type="number" data-money name="amountGross" min="0" step="1" value="${it ? esc(v.amountGross) : ''}" placeholder="Tự tính"></label>
       <label class="field"><span>Trung tâm chi phí</span><select name="costCenterId">${spOpt('', '—', v.costCenterId || '')}${m.costCenters.filter(c => c.active || c.id === v.costCenterId).map(c => spOpt(c.id, `${c.code} — ${c.name}`, v.costCenterId)).join('')}</select></label>
       <label class="field"><span>Mã hợp đồng</span><input name="contractRef" maxlength="64" value="${esc(v.contractRef || '')}"></label>
       <label class="field"><span>Mã PO</span><input name="poRef" maxlength="64" value="${esc(v.poRef || '')}"></label>
@@ -491,7 +491,7 @@ function spOpenRenew(it) {
     <form id="spRenewForm" class="sp-form src-grid" novalidate>
       <label class="field"><span>Ngày bắt đầu kỳ mới</span><input data-date name="startDate" value="${esc(start)}"></label>
       <label class="field"><span>Ngày kết thúc kỳ mới</span><input data-date name="endDate" value="${esc(end)}"></label>
-      <label class="field"><span>Số tiền trước VAT (đ)</span><input type="number" name="amountNet" min="0" step="1" value="${esc(it.amountNet)}"></label>
+      <label class="field"><span>Số tiền trước VAT (đ)</span><input type="number" data-money name="amountNet" min="0" step="1" value="${esc(it.amountNet)}"></label>
       <label class="field"><span>VAT (%)</span><input type="number" name="vatPct" min="0" max="100" step="0.01" value="${esc(it.vatPct)}"></label>
       <label class="field"><span>Mã hợp đồng mới</span><input name="contractRef" maxlength="64" value="${esc(it.contractRef || '')}"></label>
       <label class="field"><span>Mã PO mới</span><input name="poRef" maxlength="64" value=""></label>

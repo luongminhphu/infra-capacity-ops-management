@@ -70,7 +70,7 @@ function lcRender(mount) {
       <td>${esc(c.issuer || '—')}${c.selfSigned ? ' ' + uiTag('tự ký') : ''}</td></tr>`);
   const del = (kind, id, label) => (admin ? `<button class="btn btn-ghost btn-sm" type="button" data-lc-del="${kind}|${esc(id)}" aria-label="Xoá dòng ${esc(kind === 'eogs' ? 'EoGS' : 'VMSA')} ${esc(label)}">Xoá</button>` : '');
   const eogsRows = d.eogsTable.map(e => `<tr><td>${esc(e.product === 'esxi' ? 'ESXi' : 'vCenter')} ${esc(e.version)}</td><td>${lcDate(e.eogs)}</td>
-      <td>${lcDate(e.eotg)}</td><td>${esc(e.note || '')}</td><td>${del('eogs', e.id, `${e.product} ${e.version}`)}</td></tr>`);
+      <td>${lcDate(e.eotg)}</td><td class="wrap">${esc(e.note || '')}</td><td>${del('eogs', e.id, `${e.product} ${e.version}`)}</td></tr>`);
   const vmsaRows = d.vmsaTable.map(a => `<tr><td><b>${esc(a.vmsa)}</b><span class="muted-sub">${esc(a.title || '')}</span></td><td class="num">${uiNumber(a.cvss, 1)}</td>
       <td>${esc(a.product === 'esxi' ? 'ESXi' : 'vCenter')} ${esc(a.version)}</td><td class="num">${esc(a.fixedBuild)}</td><td>${del('vmsa', a.id, a.vmsa)}</td></tr>`);
   const tools = (kind, label) => admin ? `<div class="panel-toolbar">

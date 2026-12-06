@@ -227,11 +227,11 @@ function renderExecutiveDecisionRegister(brief) {
   panel.classList.toggle('hidden', !recs.length);
   tbody.innerHTML = recs.map((r, i) => `
     <tr>
-      <td>${i + 1}</td>
-      <td class="decision-cell"><strong>${esc(r.decision)}</strong><span class="sub">${esc(r.title)}</span>${((r.refs || {}).items || []).length ? `<span class="sub mono">Mã đối soát: ${esc(((r.refs || {}).items || []).slice(0, 5).map(it => it.code).join(', '))}${((r.refs || {}).total || 0) > 5 ? ` (+${(r.refs.total) - 5})` : ''}</span>` : ''}</td>
-      <td>${briefPriorityPill(r)}</td>
-      <td>${esc(r.timeframe || '')}</td>
-      <td class="decision-cell">${esc(r.impact)}</td>
+      <td class="stack-index">${i + 1}</td>
+      <td class="decision-cell" data-label="Đề xuất"><strong>${esc(r.decision)}</strong><span class="sub">${esc(r.title)}</span>${((r.refs || {}).items || []).length ? `<span class="sub mono">Mã đối soát: ${esc(((r.refs || {}).items || []).slice(0, 5).map(it => it.code).join(', '))}${((r.refs || {}).total || 0) > 5 ? ` (+${(r.refs.total) - 5})` : ''}</span>` : ''}</td>
+      <td data-label="Ưu tiên">${briefPriorityPill(r)}</td>
+      <td data-label="Thời điểm">${esc(r.timeframe || '')}</td>
+      <td class="decision-cell" data-label="Rủi ro tránh được / lợi ích">${esc(r.impact)}</td>
     </tr>`).join('');
 }
 

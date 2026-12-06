@@ -61,6 +61,10 @@ def test_prices_per_fiscal_year_and_review_fallback(db, monkeypatch):  # noqa: F
     service.save_prices(db, 2026, {"vcpu": 1}, "t")                    # a save replaces the year
     db.commit()
     assert db.query(UnitPrice).filter_by(fiscal_year=2026).count() == 1
+    assert service.prices(db, 2025)["saved"] == [] and service.prices(db, 2026)["saved"] == ["vcpu"]
+    service.save_prices(db, 2026, {"vcpu": 1, "disk_gb": {"pure-1": 5}}, "t")
+    db.commit()
+    assert sorted(service.prices(db, 2026)["saved"]) == ["disk_gb|pure-1", "vcpu"]
     with pytest.raises(ValueError):
         service.save_prices(db, 2026, {"vcpu": -5}, "t")
 
