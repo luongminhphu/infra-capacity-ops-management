@@ -17,7 +17,7 @@ async function importSizingFile(file) {
     renderSizingVmTable();
     const t = sizingTotals(rows);
     showValidationBanner(parsed.warnings || [], [`Đã import ${rows.length} dòng (${szNum(t.count)} VM · ${szNum(t.vcpu)} vCPU · ${szGB(t.ram)} RAM · ${szGB(t.disk)} disk) từ "${file.name}"${parsed.sheet ? `, sheet "${parsed.sheet}"` : ''}.`]);
-    $('#sizingResult').classList.add('hidden'); $('#sizingAdjust').classList.add('hidden');
+    szShowResult(false); $('#sizingAdjust').classList.add('hidden');
   } catch (err) {
     showValidationBanner([`Import thất bại: ${err.message}`], []);
   }
@@ -31,7 +31,7 @@ async function loadSizingSample() {
     // Sample data never names the project — the user types the real project/system name so titles stay clean.
     persistSizing();
     renderSizingVmTable();
-    $('#sizingResult').classList.add('hidden'); $('#sizingAdjust').classList.add('hidden');
+    szShowResult(false); $('#sizingAdjust').classList.add('hidden');
   } catch (err) {
     showValidationBanner([`Không nạp được ví dụ: ${err.message}`], []);
   }

@@ -22,10 +22,11 @@ const dbEditable = (b) => dbCanEdit() && ['uploaded', 'review', 'split'].include
 /* ---------------------------------------------------------------- list */
 async function renderDocsPage() {
   dbBind();
+  dbState.cur = null; dbState.dirty = false;      // the pane is redrawn below: nothing unsaved survives
   try { const d = await apiRequest(`/doc-bundles?limit=500${dbState.q ? `&q=${encodeURIComponent(dbState.q)}` : ''}`); dbState.list = d.items; dbState.error = null; }
   catch (err) { dbState.list = []; dbState.error = err.message; }
   dbRenderList();
-  if (dbState.list.length && matchMedia('(min-width: 1024px)').matches) await dbOpen(dbState.list.some(b => b.code === dbState.selected) ? dbState.selected : dbState.list[0].code);
+  await uiShowFirst(dbState.list.map(b => b.code), dbState.selected, dbOpen);
 }
 
 function dbVerdict(list) {
@@ -107,16 +108,26 @@ async function dbLinkTargets(kind, contractCode) {
   return d.items.map(p => ({ id: p.id, label: `${contractCode} · đợt ${p.seq} — ${p.title}` }));
 }
 
-/* Chips of chosen links + kind / target selects. `chosen` is the array the caller reads back (mutated in place). */
-function dbLinkPicker(root, chosen) {
-  const draw = () => {
-    root.innerHTML = `<ul class="db-chips">${chosen.map((l, i) => `<li class="db-chip">${uiTag(DB_KIND[l.kind])}<span>${esc(l.label || `#${l.id}`)}</span>
+const dbLinkKey = (ls) => ls.map(l => `${l.kind}:${l.id}`).sort().join();
+const dbLinksDirty = () => !!dbState.cur && dbLinkKey(dbState.links || []) !== dbLinkKey(dbState.cur.links);
+const dbIsDirty = () => !!dbState.cur && (dbState.dirty || dbLinksDirty());
+
+/* Chips of chosen links + kind / target selects. `chosen` is the array the caller reads back (mutated in place).
+   A target is added only by the "Thêm" button; `unsaved()` (optional) tells whether to show "Chưa lưu" next to the chips. */
+function dbLinkPicker(root, chosen, unsaved) {
+  const chips = () => {
+    root.querySelector('[data-db-chips]').innerHTML = `<ul class="db-chips">${chosen.map((l, i) => `<li class="db-chip">${uiTag(DB_KIND[l.kind])}<span>${esc(l.label || `#${l.id}`)}</span>
         ${dbCanEdit() ? `<button class="btn btn-ghost btn-sm" type="button" data-db-unlink="${i}" aria-label="Bỏ liên kết ${esc(l.label || l.id)}"><i data-lucide="x"></i></button>` : ''}</li>`).join('') || '<li class="muted-sub">Chưa liên kết.</li>'}</ul>
+      ${unsaved && unsaved() ? '<span class="field-help">Chưa lưu</span>' : ''}`;
+    refreshIcons();
+  };
+  const draw = () => {
+    root.innerHTML = `<div data-db-chips></div>
       ${dbCanEdit() ? `<div class="db-link-add"><label class="field"><span>Liên kết với</span><select data-db-kind>${Object.entries(DB_KIND).map(([k, v]) => spOpt(k, v, 'project')).join('')}</select></label>
         <label class="field hidden" data-db-ct-wrap><span>Hợp đồng</span><select data-db-ct></select></label>
         <label class="field"><span>Đối tượng</span><select data-db-target><option value="">Đang tải…</option></select></label>
         <button class="btn btn-secondary btn-sm" type="button" data-db-addlink>Thêm</button></div>` : ''}`;
-    refreshIcons();
+    chips();
     if (dbCanEdit()) load();
   };
   const sel = (s) => root.querySelector(s);
@@ -137,12 +148,12 @@ function dbLinkPicker(root, chosen) {
   root.onchange = (e) => { if (e.target.matches('[data-db-kind], [data-db-ct]')) load(); };
   root.onclick = (e) => {
     const rm = e.target.closest('[data-db-unlink]');
-    if (rm) { chosen.splice(Number(rm.dataset.dbUnlink), 1); draw(); return; }
+    if (rm) { chosen.splice(Number(rm.dataset.dbUnlink), 1); chips(); return; }
     if (!e.target.closest('[data-db-addlink]')) return;
     const kind = sel('[data-db-kind]').value, tgt = sel('[data-db-target]'), id = Number(tgt.value);
     if (!id || chosen.some(l => l.kind === kind && l.id === id)) return;
     chosen.push({ kind, id, label: tgt.options[tgt.selectedIndex].textContent });
-    draw();
+    chips(); tgt.value = ''; tgt.focus();
   };
   draw();
 }
@@ -182,12 +193,21 @@ const dbCopy = (it) => ({ ...it, serials: [...(it.serials || [])] });
 
 async function dbOpen(code, focus) {
   clearTimeout(dbState.timer);
+  if (dbIsDirty() && !await uiConfirm('Bỏ thay đổi chưa lưu?')) return;
   let b;
   try { await spLoadMeta(); b = await apiRequest(dbUrl(code)); }
   catch (err) { uiAlert(err.message); return; }
   dbState.selected = code;
   dbShow(b, focus);
-  if (b.status === 'analyzing') dbState.timer = setTimeout(() => { if (dbState.selected === code && appState.view === 'spend' && spState.sub === 'docs') dbOpen(code); }, 3000);
+  if (b.status === 'analyzing') dbPoll(code);
+}
+
+/* Re-read an analyzing bundle every 3 s; an unsaved form is never redrawn under the user. */
+function dbPoll(code) {
+  dbState.timer = setTimeout(() => {
+    if (dbState.selected !== code || appState.view !== 'spend' || spState.sub !== 'docs') return;
+    if (dbIsDirty()) dbPoll(code); else dbOpen(code);
+  }, 3000);
 }
 
 function dbShow(b, focus) {
@@ -211,7 +231,6 @@ function dbShow(b, focus) {
     ${dbHistoryHtml(b)}
     <h4 class="sp-h">Liên kết</h4>
     <div id="dbLinks"></div>
-    ${dbCanEdit() ? btn('id="dbSaveLinks"', 'Lưu liên kết') : ''}
     ${b.status === 'split' && b.links.some(l => l.kind === 'payment') ? '<h4 class="sp-h">Gắn vào hồ sơ đợt thanh toán</h4><div id="dbSuggest"></div>' : ''}`;
   const actions = [
     spCan('admin') ? btn('id="dbDelete"', 'Xoá', 'btn-secondary btn-danger') : '',
@@ -219,18 +238,19 @@ function dbShow(b, focus) {
     btn('id="dbOriginal"', 'Tải bản gốc', 'btn-ghost', 'download'),
     dbCanEdit() && analyzing ? btn('id="dbCancel"', 'Huỷ phân tích', 'btn-secondary') : '',
     dbCanEdit() && b.aiEnabled && ['uploaded', 'review', 'failed'].includes(b.status) ? btn('id="dbAnalyze"', 'Phân tích bằng AI', 'btn-secondary') : '',
-    ed ? btn('id="dbSave"', 'Lưu') : '',
+    dbCanEdit() ? btn('id="dbSave"', 'Lưu') : '',
     ed ? btn('id="dbSplit"', b.status === 'split' ? 'Tách lại' : 'Tách', 'btn-primary') : '',
   ].join('');
   const host = uiPaneOrDialog('#dbDetail', esc(b.title), b.code, body, actions);
   uiListSelect('#dbList', 'dbCode', b.code, focus);
   dbDraw();
-  dbLinkPicker($('#dbLinks'), dbState.links = b.links.map(l => ({ kind: l.kind, id: l.id, label: l.label })));
+  dbLinkPicker($('#dbLinks'), dbState.links = b.links.map(l => ({ kind: l.kind, id: l.id, label: l.label })), dbLinksDirty);
   if (b.status === 'split' && b.links.some(l => l.kind === 'payment')) dbLoadSuggest(b);
   if (!b.aiEnabled && ed && b.status !== 'split') $('#dbPages').insertAdjacentHTML('beforebegin', uiNote('AI chưa bật cho Hồ sơ chứng từ (Cài đặt → AI & MCP). Chia tài liệu bằng cách bấm vạch giữa hai trang.'));
   host.onclick = (e) => dbDetailClick(e, b);
-  host.onchange = () => { dbState.dirty = true; };
-  host.oninput = () => { dbState.dirty = true; };
+  const touch = (e) => { if (!e.target.closest('#dbLinks')) dbState.dirty = true; };   // link picker has its own unsaved check
+  host.onchange = touch;
+  host.oninput = touch;
   spOnce('#dbOriginal', async () => { try { await uiDownload(`/api${dbUrl(b.code, 'original')}`, {}, b.file.name); } catch (err) { spMsg(err.message); } });
   spOnce('#dbAnalyze', () => dbAnalyze(b));
   spOnce('#dbCancel', async () => {
@@ -239,12 +259,6 @@ function dbShow(b, focus) {
   });
   spOnce('#dbSave', async () => { if (await dbSave(b)) spMsg('Đã lưu.', true); });
   spOnce('#dbSplit', () => dbSplit(b));
-  spOnce('#dbSaveLinks', async () => {
-    try {
-      const r = await apiRequest(dbUrl(b.code, 'links'), { method: 'PUT', body: JSON.stringify({ links: dbState.links.map(({ kind, id }) => ({ kind, id })), rowVersion: dbState.cur.rowVersion }) });
-      dbState.cur = { ...dbState.cur, rowVersion: r.rowVersion, links: r.links }; spMsg('Đã lưu liên kết.', true); await dbReloadList();
-    } catch (err) { spMsg(err.message); }
-  });
   spOnce('#dbDelete', async () => {
     if (!await uiConfirm(`Xoá bộ hồ sơ ${b.code}, các tài liệu đã tách và ảnh thu nhỏ? Bản sao đã gắn vào hồ sơ đợt thanh toán được giữ.`)) return;
     try {
@@ -345,14 +359,31 @@ function dbDetailClick(e, b) {
   if (c) return dbCut(Number(c.dataset.dbCut));
 }
 
+/* Items as the server stores them; amount reduced to digits so "412.000.000" equals 412000000. */
+const dbItemsPayload = (list) => list.map(it => ({ category: it.category, pageFrom: it.pageFrom, pageTo: it.pageTo, title: it.title || null, docNumber: it.docNumber || null,
+  issuedOn: it.issuedOn || null, vendor: it.vendor || null, amount: it.amount, serials: it.serials || [], confidence: it.confidence, source: it.source }));
+const dbItemsKey = (list) => JSON.stringify(dbItemsPayload(list).map(i => ({ ...i, amount: String(i.amount ?? '').replace(/\D/g, '') })));
+
 async function dbSave(b) {
   dbRead();
-  const items = dbState.items.map(it => ({ category: it.category, pageFrom: it.pageFrom, pageTo: it.pageTo, title: it.title || null, docNumber: it.docNumber || null,
-    issuedOn: it.issuedOn || null, vendor: it.vendor || null, amount: it.amount, serials: it.serials, confidence: it.confidence, source: it.source }));
+  const linksChanged = dbLinksDirty();
+  if (linksChanged) {                                // links first: it bumps rowVersion, which the items PUT needs
+    try {
+      const r = await apiRequest(dbUrl(b.code, 'links'), { method: 'PUT', body: JSON.stringify({ links: dbState.links.map(({ kind, id }) => ({ kind, id })), rowVersion: dbState.cur.rowVersion }) });
+      dbState.cur = { ...dbState.cur, rowVersion: r.rowVersion, links: r.links };
+    } catch (err) { spMsg(err.message); return false; }
+  }
+  if (!dbEditable(dbState.cur) || dbItemsKey(dbState.items) === dbItemsKey(dbState.cur.items)) {
+    dbShow({ ...dbState.cur, aiEnabled: b.aiEnabled }); await dbReloadList(); return true;
+  }
   try {
-    const r = await apiRequest(dbUrl(b.code, 'items'), { method: 'PUT', body: JSON.stringify({ items, rowVersion: dbState.cur.rowVersion }) });
+    const r = await apiRequest(dbUrl(b.code, 'items'), { method: 'PUT', body: JSON.stringify({ items: dbItemsPayload(dbState.items), rowVersion: dbState.cur.rowVersion }) });
     dbShow({ ...r, aiEnabled: b.aiEnabled }); await dbReloadList(); return true;
-  } catch (err) { spMsg(err.message); return false; }
+  } catch (err) {
+    spMsg(linksChanged ? `Đã lưu liên kết; tài liệu chưa lưu: ${err.message}` : err.message);
+    if (linksChanged) await dbReloadList();
+    return false;
+  }
 }
 
 async function dbSplit(b) {

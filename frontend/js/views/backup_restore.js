@@ -6,7 +6,8 @@
    Calendars come from the server (Việt Nam days); BK_DAYS / bkDaysTxt from backup_schedule.js.
    ========================================================= */
 const BK_RP_STATE = { ok: 'Restore được', broken: 'Gãy chuỗi', expired: 'Đã hết hạn', future: 'Chưa chạy' };
-const bkRp = { data: null, sim: null, form: null, pick: {}, dlg: null };
+const BK_RP_SAME = 'Sửa ít nhất một giả định để so sánh';
+const bkRp = { data: null, sim: null, form: null, pick: {}, dlg: null, base: null };
 
 const bkRpDay = (ymd) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`;          // calendar dates are 'YYYY-MM-DD' (Việt Nam day)
 const bkRpKind = (r) => r.kind === 'FULL' ? 'Full' : r.kind === 'INCR' ? 'Incr' : 'Khác';
@@ -22,6 +23,7 @@ async function bkRestoreOpen(key, client) {
     dlg.el.dataset.bound = '1';
     dlg.el.addEventListener('click', bkRpClick);
     dlg.el.addEventListener('change', bkRpChange);
+    dlg.el.addEventListener('input', (e) => { if (e.target.tagName === 'INPUT') bkRpChange(e); });
   }
   try {
     bkRp.data = await api.bkRestorePoints(key);
@@ -33,6 +35,7 @@ async function bkRestoreOpen(key, client) {
   bkRp.form = { sizeGB: b.sizeGB ?? '', changePct: b.changePct ?? 2, current: cur ? cur.name : '',
     proposal: (cur ? cur.schedules : [{ name: 'full-weekly', type: 'FULL', days: [5], start: '20:00', retentionDays: 42 },
       { name: 'incr-daily', type: 'INCR', days: [0, 1, 2, 3, 4, 6], start: '20:00', retentionDays: 31 }]).map(s => ({ ...s })) };
+  bkRp.base = JSON.stringify(bkRp.form);
   bkRpRender();
 }
 
@@ -134,22 +137,30 @@ function bkRpForm() {
 
 function bkRpCompare() {
   const [a, b] = bkRp.sim.scenarios, real = bkRp.data.summary;
-  const row = (label, f, tip) => `<tr><th scope="row">${esc(label)}${tip ? uiInfo(tip, label) : ''}</th>
-    <td class="num">${f(real, true) ?? '—'}</td><td class="num">${f(a.summary) ?? '—'}</td><td class="num">${f(b.summary) ?? '—'}</td></tr>`;
+  // delta = after (b) − before (a), signed, for numeric rows only
+  const delta = (k, d) => {
+    const [u, v] = [a.summary[k], b.summary[k]];
+    if (u == null || v == null) return '—';
+    const x = Number((v - u).toFixed(d));   // round first: no "+0,0" / "-0,0"
+    return Number.isFinite(x) ? `${x > 0 ? '+' : ''}${uiNumber(x, d)}` : '—';
+  };
+  const row = (label, f, tip, dk) => `<tr><th scope="row">${esc(label)}${tip ? uiInfo(tip, label) : ''}</th>
+    <td class="num">${f(real, true) ?? '—'}</td><td class="num">${f(a.summary) ?? '—'}</td><td class="num">${f(b.summary) ?? '—'}</td>
+    <td class="num">${dk ? delta(dk[0], dk[1]) : '—'}</td></tr>`;
   const n = (k, d = 0) => (s) => uiNumber(s[k], d);
   const simOnly = (f) => (s, isReal) => isReal ? null : f(s);
   return `<div class="table-wrap"><table class="data-table bk-rp-cmp"><caption class="sr-only">So sánh policy hiện tại và giả định</caption>
-    <thead><tr><th>Tiêu chí</th><th>Thực tế (catalog)</th><th>${esc(a.name)} (mô phỏng)</th><th>${esc(b.name)}</th></tr></thead><tbody>
-    ${row('Điểm khôi phục còn hạn', n('points'))}
-    ${row('Restore được', n('restorable'))}
-    ${row('Gãy chuỗi', n('broken'), 'Incremental còn hạn nhưng Full gốc hoặc Incremental trước nó đã hết hạn.')}
-    ${row('Điểm trong 31 ngày', n('pointsLastMonth'))}
+    <thead><tr><th>Tiêu chí</th><th>Thực tế (catalog)</th><th>${esc(a.name)} (mô phỏng)</th><th>${esc(b.name)}</th><th>Δ (sau − trước)</th></tr></thead><tbody>
+    ${row('Điểm khôi phục còn hạn', n('points'), null, ['points', 0])}
+    ${row('Restore được', n('restorable'), null, ['restorable', 0])}
+    ${row('Gãy chuỗi', n('broken'), 'Incremental còn hạn nhưng Full gốc hoặc Incremental trước nó đã hết hạn.', ['broken', 0])}
+    ${row('Điểm trong 31 ngày', n('pointsLastMonth'), null, ['pointsLastMonth', 0])}
     ${row('Điểm cũ nhất restore được', (s) => s.oldestRestorable ? uiDateTime(s.oldestRestorable, 'date') : null)}
-    ${row('RPO tối đa (giờ)', n('rpoHours', 1), 'Khoảng cách lớn nhất giữa hai điểm restore được trong 31 ngày gần nhất.')}
-    ${row('Đọc khi restore – tốt nhất (GB)', n('minReadGB', 1))}
-    ${row('Đọc khi restore – xấu nhất (GB)', n('maxReadGB', 1))}
-    ${row('Dung lượng lưu (GB)', n('storedGB', 1), 'Tổng image còn hạn khi đã ổn định, chưa tính dedup / nén.')}
-    ${row('Ghi mỗi năm (GB)', simOnly(n('writtenPerYearGB', 1)))}
+    ${row('RPO tối đa (giờ)', n('rpoHours', 1), 'Khoảng cách lớn nhất giữa hai điểm restore được trong 31 ngày gần nhất.', ['rpoHours', 1])}
+    ${row('Đọc khi restore – tốt nhất (GB)', n('minReadGB', 1), null, ['minReadGB', 1])}
+    ${row('Đọc khi restore – xấu nhất (GB)', n('maxReadGB', 1), null, ['maxReadGB', 1])}
+    ${row('Dung lượng lưu (GB)', n('storedGB', 1), 'Tổng image còn hạn khi đã ổn định, chưa tính dedup / nén.', ['storedGB', 1])}
+    ${row('Ghi mỗi năm (GB)', simOnly(n('writtenPerYearGB', 1)), null, ['writtenPerYearGB', 1])}
     ${row('Full / Incr mỗi năm', simOnly((s) => `${uiNumber(s.fullsPerYear)} / ${uiNumber(s.incrementalsPerYear)}`))}
     </tbody></table></div>
     <div class="bk-rp-two">${[a, b].map((s, i) => `<div><h4>${esc(s.name)}</h4>${bkRpCalendar(s.calendar, `sim${i}`)}${bkRpChainBox(`sim${i}`)}</div>`).join('')}</div>`;
@@ -166,10 +177,20 @@ function bkRpRender() {
       <p class="muted-sub">Cả hai policy chạy trên cùng baseline lấy từ backup thật của client. Sửa dung lượng hoặc tỷ lệ thay đổi nếu muốn thử mức khác.</p>
       <div id="bkRpForm">${bkRpForm()}</div>
       <div class="hm-d-actions"><button type="button" class="btn btn-secondary btn-sm" data-rp-act="add"><i data-lucide="plus"></i>Thêm schedule</button>
-        <button type="button" class="btn btn-primary btn-sm" data-rp-act="run"><i data-lucide="play"></i>So sánh</button></div>
+        <button type="button" class="btn btn-primary btn-sm" data-rp-act="run" disabled title="${BK_RP_SAME}"><i data-lucide="play"></i>So sánh</button></div>
       <p class="src-result" id="bkRpMsg" role="status"></p>
       <div id="bkRpResult"></div></section>`;
   refreshIcons();
+  bkRpSyncRun();
+}
+
+/* Compare is locked until the form differs from the opening baseline. */
+function bkRpSyncRun() {
+  const btn = $('[data-rp-act="run"]', bkRp.dlg.el), same = JSON.stringify(bkRp.form) === bkRp.base;
+  btn.disabled = same;
+  btn.title = same ? BK_RP_SAME : '';
+  if (same && !bkRp.sim) uiSetStatus('#bkRpMsg', BK_RP_SAME);
+  else if (!same && $('#bkRpMsg', bkRp.dlg.el).textContent === BK_RP_SAME) uiSetStatus('#bkRpMsg', '');
 }
 
 /* Re-render only one part of the dialog. */
@@ -212,11 +233,17 @@ function bkRpClick(e) {
   if (a.dataset.rpAct === 'add') f.proposal.push({ name: `schedule-${f.proposal.length + 1}`, type: 'INCR', days: [0, 1, 2, 3, 4], start: '20:00', retentionDays: 14 });
   else if (a.dataset.rpAct === 'del') f.proposal.splice(Number(a.dataset.i), 1);
   bkRpPart('#bkRpForm', bkRpForm());
+  bkRpSyncRun();
 }
 
 function bkRpChange(e) {
   const t = e.target, k = t.dataset.rpF, f = bkRp.form;
   if (!k) return;
+  bkRpEdit(t, k, f);
+  bkRpSyncRun();
+}
+
+function bkRpEdit(t, k, f) {
   if (k === 'sizeGB' || k === 'changePct') { f[k] = t.value; return; }
   if (k === 'current') { f.current = t.value; bkRpPart('#bkRpForm', bkRpForm()); return; }
   const s = f.proposal[Number(t.dataset.i)];

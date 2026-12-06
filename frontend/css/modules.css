@@ -1367,3 +1367,29 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 
 /* Health-score breakdown: on phones every cell wraps so the event column (pill + title) fits the dialog instead of scrolling. */
 @media (max-width:640px){.hs-table th,.hs-table td{white-space:normal;}.hs-table td.wrap{max-width:none;}}
+
+/* Kế hoạch năm sau: one primary action, "Khác" menu for the rest, Xoá apart. */
+.bp-menu{position:relative;}
+.bp-menu>summary{list-style:none;cursor:pointer;}
+.bp-menu>summary::-webkit-details-marker{display:none;}
+.bp-menu>summary::after{content:"";display:inline-block;width:6px;height:6px;margin:-3px 0 0 8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);vertical-align:middle;}
+.bp-menu-list{position:absolute;z-index:20;top:calc(100% + 4px);left:0;display:flex;flex-direction:column;align-items:stretch;min-width:220px;padding:var(--space-1);background:var(--bg-surface);border:1px solid var(--border-strong);border-radius:var(--radius-md);box-shadow:var(--z400);}
+.bp-menu-list .btn{justify-content:flex-start;white-space:normal;text-align:left;}
+.sim-actions .bp-delete{margin-left:auto;}
+
+/* Cài đặt: the tab groups live in the sub-menu from 1024 px up; below it the "Mục" select of #pageTabs stays. */
+.nav-sub-group{display:flex;flex-direction:column;gap:2px;}
+.nav-sub-label{padding:var(--space-3) var(--space-3) var(--space-1);font-size:var(--fs-caption);font-weight:var(--fw-medium);color:var(--text-tertiary);}
+.nav-sub{padding-left:var(--space-5);}
+@media (min-width:1024px){.page-tabs.page-tabs-in-menu{display:none;}}
+@media (max-width:1023px){.nav-sub-group{display:none;}}
+.ai-tasks>summary{cursor:pointer;font-weight:var(--fw-medium);padding:var(--space-1) 0;}
+.src-manual>summary{cursor:pointer;font-weight:var(--fw-semibold);}
+
+/* Sizing: assumptions fold into one line once a result exists; the report-adjust grid is collapsed by default. */
+.sz-sum{display:none;flex-direction:column;align-items:flex-start;gap:var(--space-2);margin-bottom:var(--space-3);}
+.sz-sum p{margin:0;color:var(--text-secondary);font-size:var(--fs-body-sm);}
+.sz-layout.has-result .sz-sum{display:flex;}
+.sz-layout.has-result #szAssump:not(.sz-edit)>.sizing-params,
+.sz-layout.has-result #szAssump:not(.sz-edit)>details{display:none;}
+.sz-adj-fold>summary{cursor:pointer;font-weight:var(--fw-semibold);font-size:var(--fs-body-sm);margin-bottom:var(--space-2);}

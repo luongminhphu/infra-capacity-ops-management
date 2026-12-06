@@ -83,13 +83,21 @@ function renderRail() {
   $('#moreNav').innerHTML = sys.flatMap(groupEntries).map(en => entryLink(en)).join('');
 }
 
+/* Settings: the open entry lists its tab groups under its link (phones keep the "Mục" select of #pageTabs instead, CSS). */
+function subNavGroups(en) {
+  const groups = PAGE_TAB_GROUPS[en.key];
+  if (!groups) return '';
+  return tabGroups(groups, en.tabs.filter(([id]) => navItemVisible(id))).map(([label, inGroup]) => `<div class="nav-sub-group" role="group"${label ? ` aria-label="${esc(label)}"` : ''}>${
+    label ? `<span class="nav-sub-label" aria-hidden="true">${esc(label)}</span>` : ''}${inGroup.map(([id, , t]) => navLink(id, 'nav-item nav-sub', `<span>${esc(t)}</span>`)).join('')}</div>`).join('');
+}
+
 function renderSubNav() {
   const g = navGroup, es = groupEntries(g), tabsMode = isTabsMode(g);
   $('#subNavTitle').textContent = groupName(g);
   $('#subNav').setAttribute('aria-label', groupName(g));
   $('#mainNav').innerHTML = tabsMode
     ? entryTabs(es[0]).map((id, i) => navLink(id, 'nav-item', `<i data-lucide="${NAV_ITEMS[id].icon}"></i><span>${esc(PAGE_ROUTE[id].tab)}</span>`, i ? '' : ` data-entry="${es[0].key}"`)).join('')
-    : es.map(en => entryLink(en, ` title="${esc(en.tabs.map(t => t[2]).join(' · '))}"`)).join('');
+    : es.map(en => entryLink(en, ` title="${esc(en.tabs.map(t => t[2]).join(' · '))}"`) + (en.key === navEntry ? subNavGroups(en) : '')).join('');
   if (typeof homeApplyBadges === 'function') homeApplyBadges();
   refreshIcons();
 }
@@ -107,12 +115,14 @@ function markNav() {
   const on = (el, yes, cur = 'page') => { el.classList.toggle('active', yes); if (yes) el.setAttribute('aria-current', cur); else el.removeAttribute('aria-current'); };
   $$('#rail .rail-item[data-group]').forEach(b => on(b, !!navEntry && +b.dataset.group === MENU.indexOf(navGroup), 'true'));
   const more = $('#btnMore'); if (more) on(more, !!navEntry && navGroup.domain === 'system', 'true');
-  $$('#mainNav .nav-item').forEach(b => on(b, tabsMode ? b.dataset.navLink === activeNavId : !!navEntry && b.dataset.entry === navEntry));
-  uiRevealInNav($('#mainNav .nav-item.active'));
+  const hasSubs = !!$('#mainNav .nav-sub');   // sub-items carry aria-current="page"; their entry link only marks the branch
+  $$('#mainNav .nav-item').forEach(b => on(b, tabsMode || b.classList.contains('nav-sub') ? b.dataset.navLink === activeNavId : !!navEntry && b.dataset.entry === navEntry,
+    hasSubs && !tabsMode && !b.classList.contains('nav-sub') ? 'true' : 'page'));
+  uiRevealInNav($('#mainNav .nav-sub.active') || $('#mainNav .nav-item.active'));
 }
 
 function navPlace(group, entry) {
-  const changed = group !== navGroup;
+  const changed = group !== navGroup || (entry !== navEntry && [entry, navEntry].some(k => PAGE_TAB_GROUPS[k]));
   navGroup = group; navEntry = entry;
   if (changed) renderSubNav();
   markNav();
@@ -160,6 +170,9 @@ const PAGE_TAB_GROUPS = {
     ['Owner', ['set-owners', 'set-reviews']], ['Truy cập', ['set-users', 'set-auth', 'set-brand']]],
 };
 
+const tabGroups = (groups, tabs) => [...groups, ['', tabs.map(([id]) => id).filter(id => !groups.some(([, ids]) => ids.includes(id)))]]
+  .map(([label, ids]) => [label, tabs.filter(([id]) => ids.includes(id))]).filter(([, inGroup]) => inGroup.length);
+
 /* In-page tabs of the current menu entry (hidden when the entry has a single page): links in a <nav>, the open one
    aria-current="page" (they change the page, so they are not ARIA tabs). */
 function renderPageTabs(route) {
@@ -171,11 +184,11 @@ function renderPageTabs(route) {
     return `<button class="sim-tab${on ? ' active' : ''}" type="button"${on ? ' aria-current="page"' : ''} data-nav-link="${id}">${esc(label)}</button>`; };
   const groups = route && PAGE_TAB_GROUPS[route.entry.key];
   bar.classList.toggle('page-tabs-grouped', !!groups && tabs.length >= 2);
+  bar.classList.toggle('page-tabs-in-menu', !!groups && tabs.length >= 2);   // wide screens: the sub-menu lists them
   bar.classList.toggle('page-tabs-many', !groups && tabs.length > 2);     // phones: one form — a select from 3 tabs up
   // Many tabs (Cài đặt: 12) read as labelled groups instead of one overflowing row.
   // A tab missing from every group still shows, in a last unlabelled group (the Cảnh báo tab once went missing).
-  const all = groups && [...groups, ['', tabs.map(([id]) => id).filter(id => !groups.some(([, ids]) => ids.includes(id)))]]
-    .map(([label, ids]) => [label, tabs.filter(([id]) => ids.includes(id))]).filter(([, inGroup]) => inGroup.length);
+  const all = groups && tabGroups(groups, tabs);
   // Phone: one "Mục" select instead of the tall block of groups (CSS shows one or the other).
   const sections = all || (tabs.length > 2 ? [['', tabs]] : null);
   const pick = sections ? `<label class="page-tabs-pick"><span>Mục</span><select data-page-pick>${sections.map(([label, inGroup]) => {
@@ -471,14 +484,6 @@ async function setupLoginOptions() {
 }
 
 /* ---------- vCenter top bar ---------- */
-function vcenterStatusInfo(v) {
-  const cls = v.demo ? 'demo' : (v.lastStatus === 'ok' ? 'ok' : (v.lastError ? 'error' : ''));
-  const label = v.demo ? `${v.name} (DEMO)` : v.name;
-  const when = v.lastSyncAt ? uiDateTime(v.lastSyncAt) : 'chưa đồng bộ';
-  const statusText = v.demo ? 'Demo' : (v.lastStatus === 'ok' ? 'Kết nối tốt' : (v.lastError ? 'Lỗi' : 'Chưa đồng bộ'));
-  return { cls, label, when, statusText };
-}
-
 /* Top bar: one chip per source family that is not ok (error / stale / never) + the always-present total chip;
    a click lists every source with its last sync (GET /api/sources/status). */
 let sourceStatusCache = null;
@@ -568,20 +573,6 @@ async function syncAllSources() {
     : `Đã đồng bộ ${r.results.length} nguồn lúc ${uiDateTime(new Date())}.` };
 }
 
-function renderVcenterStatusChips() {
-  renderSourceStatusChips();
-  const tbody = document.querySelector('#vcenterSourceTable tbody');
-  if (tbody) {
-    tbody.innerHTML = vcentersCache.length
-      ? vcentersCache.map(v => {
-          const i = vcenterStatusInfo(v);
-          const pill = i.cls === 'ok' ? 'ok' : (i.cls === 'error' ? 'crit' : 'na');
-          return `<tr><td>${esc(v.name)}<span class="sub muted-sub">${esc(v.key || '')}</span></td><td>${i.cls === 'demo' ? uiTag(i.statusText) : uiPill(pill, i.statusText)}${v.lastError ? `<div class="muted-sub">${esc(v.lastError)}</div>` : ''}</td><td>${esc(i.when)}</td></tr>`;
-        }).join('')
-      : '<tr><td colspan="3" class="empty-note">Chưa cấu hình vCenter — dùng import thủ công bên dưới.</td></tr>';
-  }
-}
-
 async function refreshVcenterList() {
   try {
     vcentersCache = await api.listVcenters();
@@ -592,7 +583,7 @@ async function refreshVcenterList() {
       `<option value="import">Chỉ dữ liệu import</option>`;
     sel.value = [...sel.options].some(o => o.value === prev) ? prev : 'all';
     currentVcenterFilter = sel.value;
-    renderVcenterStatusChips();
+    renderSourceStatusChips();
     refreshSourceStatus();
   } catch (err) {
     console.error('Không tải được danh sách vCenter', err);

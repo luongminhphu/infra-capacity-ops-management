@@ -60,16 +60,25 @@ function bpRender() {
   const lines = p.lines.filter(l => bpState.group === 'all' || l.source === bpState.group);
   const editable = can.edit;
   const emptyPlan = !s.total;
+  // One primary action by state; the rest sit in "Khác"; Xoá stays apart (it asks for confirmation).
+  const submitOff = emptyPlan ? ' disabled title="Kế hoạch chưa có số tiền — thêm đề xuất hoặc nhập giá cho các dòng trước khi gửi duyệt"' : '';
+  const items = [
+    ['add', editable, 'data-bp-add', 'Thêm đề xuất', ''],
+    ['submit', can.submit, 'data-bp-act="submit"', 'Gửi duyệt', submitOff],
+    ['approve', can.approve, 'data-bp-act="approve"', 'Duyệt kế hoạch', ''],
+    ['apply', can.apply, 'data-bp-act="apply"', 'Tạo Opex / Capex từ đề xuất mới', ' title="Tạo Opex (Dự kiến) / Capex (Nháp) cho các đề xuất mới và dòng thay thế / dùng tiếp thiết bị chưa tạo"'],
+    ['revise', can.revise, 'data-bp-act="revise"', 'Sửa đổi (bản mới)', ''],
+    ['refresh', editable, 'data-bp-act="refresh"', 'Làm mới gợi ý', ' title="Cập nhật lại các dòng gợi ý theo dữ liệu Opex / Capex mới nhất; giữ nguyên dòng bạn đã sửa"'],
+    ['return', can.return, 'data-bp-act="return"', 'Trả lại', ''],
+    ['export', true, 'data-bp-export', 'Xuất Excel', ''],
+  ].filter(x => x[1]);
+  const primary = (emptyPlan && editable ? items.find(x => x[0] === 'add') : items.find(x => ['submit', 'approve', 'apply', 'revise'].includes(x[0]))) || null;
+  const itemBtn = (x, cls) => `<button class="btn ${cls}" type="button" ${x[2]}${x[4]}>${x[3]}</button>`;
+  const rest = items.filter(x => x !== primary);
   const actions = [
-    editable ? '<button class="btn btn-secondary btn-sm" type="button" data-bp-act="refresh" title="Cập nhật lại các dòng gợi ý theo dữ liệu Opex / Capex mới nhất; giữ nguyên dòng bạn đã sửa"><i data-lucide="refresh-cw"></i>Làm mới gợi ý</button>' : '',
-    editable ? `<button class="btn ${emptyPlan ? 'btn-primary' : 'btn-secondary'} btn-sm" type="button" data-bp-add><i data-lucide="plus"></i>Thêm đề xuất</button>` : '',
-    can.submit ? `<button class="btn ${emptyPlan ? 'btn-secondary' : 'btn-primary'} btn-sm" type="button" data-bp-act="submit"${emptyPlan ? ' disabled title="Kế hoạch chưa có số tiền — thêm đề xuất hoặc nhập giá cho các dòng trước khi gửi duyệt"' : ''}>Gửi duyệt</button>` : '',
-    can.return ? '<button class="btn btn-secondary btn-sm" type="button" data-bp-act="return">Trả lại</button>' : '',
-    can.approve ? '<button class="btn btn-primary btn-sm" type="button" data-bp-act="approve">Duyệt kế hoạch</button>' : '',
-    can.apply ? '<button class="btn btn-secondary btn-sm" type="button" data-bp-act="apply" title="Tạo Opex (Dự kiến) / Capex (Nháp) cho các đề xuất mới và dòng thay thế / dùng tiếp thiết bị chưa tạo">Tạo Opex / Capex từ đề xuất mới</button>' : '',
-    can.revise ? '<button class="btn btn-secondary btn-sm" type="button" data-bp-act="revise">Sửa đổi (bản mới)</button>' : '',
-    '<button class="btn btn-secondary btn-sm" type="button" data-bp-export><i data-lucide="sheet"></i>Excel</button>',
-    editable ? '<button class="btn btn-ghost btn-sm btn-danger" type="button" data-bp-act="delete">Xoá bản nháp</button>' : '',
+    primary ? itemBtn(primary, 'btn-primary btn-sm') : '',
+    `<details class="bp-menu"><summary class="btn btn-secondary btn-sm">Khác</summary><div class="bp-menu-list">${rest.map(x => itemBtn(x, 'btn-ghost btn-sm')).join('')}</div></details>`,
+    editable ? '<button class="btn btn-ghost btn-sm btn-danger bp-delete" type="button" data-bp-act="delete">Xoá bản nháp</button>' : '',
   ].join('');
   const maxQ = Math.max(1, ...s.byQuarter);
   const quarters = s.byQuarter.map((v, i) => `<div class="sr-year"><div class="sr-year-label">Q${i + 1}</div>
@@ -353,6 +362,8 @@ function bpBind() {
   mount.addEventListener('click', async (e) => {
     if (spState.sub !== 'plan') return;
     const p = bpState.plan;
+    const menu = e.target.closest('.bp-menu');
+    if (menu && e.target.closest('button')) { menu.open = false; menu.querySelector('summary').focus(); }
     const create = e.target.closest('[data-bp-create]');
     if (create) {
       const y = create.dataset.bpCreate;

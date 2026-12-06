@@ -93,7 +93,7 @@ async function szSavedApply(id) {
   st.doc = { ...SIZING_DEFAULT_DOC, ...(d.doc || {}) };
   st.report = { ...sizingDefaultReport(), ...(d.report || {}) };
   st.result = null;
-  $('#sizingResult').classList.add('hidden'); $('#sizingAdjust').classList.add('hidden');
+  szShowResult(false); $('#sizingAdjust').classList.add('hidden');
   persistSizing();
   renderSizingView();
   szSavedRemember(r);

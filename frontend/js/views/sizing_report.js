@@ -57,10 +57,13 @@ function renderSizingAdjust(result) {
       <span class="t">${esc(x.title)}</span><button class="btn btn-ghost btn-sm" type="button" data-del-extra="${i}" title="Xoá">✕</button></label>`).join('');
   const changed = rep.pick || rep.hosts || rep.headline || rep.note || (rep.hiddenFindings || []).length || (rep.extraFindings || []).length
     || Object.values(rep.sections || {}).some(v => v === false);
+  const fold = box.querySelector('.sz-adj-fold');
+  const foldOpen = fold ? fold.open : false;   // survives re-render; collapsed on the first result
   box.innerHTML = `
     <div class="sz-adj-head"><div><div class="panel-title panel-title-sm">Tuỳ chỉnh báo cáo</div>
       <p class="panel-sub">Điều chỉnh sau khi tính: giả định và phương án áp dụng cho kết quả trên màn hình, PDF và Excel; mục in và nội dung áp dụng cho PDF báo cáo đầy đủ.</p></div>
       <button class="btn btn-secondary btn-sm" type="button" id="btnSzAdjReset" ${changed ? '' : 'disabled'}>Khôi phục mặc định</button></div>
+    <details class="sz-adj-fold" ${foldOpen ? 'open' : ''}><summary>Mở tuỳ chỉnh</summary>
     <div class="sz-adj-grid">
       <details class="sz-adj-box" open><summary>Chỉnh nhanh giả định</summary>${quick}
         <p class="logo-upload-hint">Thả tay để tính lại; giá trị đồng bộ với cột Giả định bên trái.</p></details>
@@ -85,7 +88,7 @@ function renderSizingAdjust(result) {
             <input id="szExDetail" class="full" placeholder="Chi tiết">
             <input id="szExAction" class="full" placeholder="Khuyến nghị">
             <button class="btn btn-secondary btn-sm" type="button" id="btnSzExAdd">Thêm</button></div></details></details>
-    </div>`;
+    </div></details>`;
   if (box.classList.contains('hidden')) { const dup = $('#szDupParams'); if (dup) dup.open = false; }   // first result: "Chỉnh nhanh giả định" takes over
   box.classList.remove('hidden');
 }
