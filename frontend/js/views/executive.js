@@ -146,7 +146,8 @@ function execScoreVerdict(capCls) {
   const items = cl.map(x => ({ x, kind: 'cluster' })).concat(vc === 'all' ? (hsState.data.systems || []).map(x => ({ x, kind: 'hệ thống' })) : []);
   const lv = uiWorst(...items.map(i => i.x.level));
   const at = items.filter(i => i.x.level === lv).sort((a, b) => a.x.score - b.x.score);
-  const worse = ['warn', 'bad', 'crit'].includes(lv) && (UI_LEVEL_RANK[lv] ?? 9) < (UI_LEVEL_RANK[capCls || 'na'] ?? 4);
+  const cap = capCls || 'na';
+  const worse = ['warn', 'bad', 'crit'].includes(lv) && lv !== cap && uiWorst(lv, cap) === lv;
   return { lv, n: at.length, worst: at[0].x, kind: at[0].kind, worse };
 }
 
@@ -160,9 +161,9 @@ function renderExecutiveBriefCard(brief) {
     return;
   }
   const sv = execScoreVerdict(brief.health_cls);
-  const bad = sv && sv.worse;
+  const bad = sv?.worse;
   const cls = bad ? sv.lv : (brief.health_cls || 'na');
-  const [, word] = bad ? UI_LEVELS[sv.lv] : [cls, brief.health_word || ''];
+  const word = bad ? UI_LEVELS[sv.lv][1] : (brief.health_word || '');
   const label = sv ? 'Kết luận chung (capacity + điểm sức khoẻ)' : 'Kết luận capacity';
   const storageNote = brief.include_storage ? '' : '<span>Storage không đánh giá (SAN dùng chung)</span>';
   const headline = bad

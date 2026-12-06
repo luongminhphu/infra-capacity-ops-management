@@ -332,7 +332,7 @@ function bkClientDetail(c) {
       ${fact('Job gần nhất', bkDate(c.lastJobAt))}
       ${fact('Thành công gần nhất', bkDate(c.lastSuccessAt))}
       ${fact('Đã qua (RPO)', bkHours(c.hoursSinceSuccess))}
-      ${fact('RPO mục tiêu', `${bkNum(c.rpoHours)} giờ · ${c.rpoSource === 'criticality' ? `theo mức ${esc(String(c.criticality))}` : c.rpoSource === 'schedule' ? 'theo lịch' : 'ngưỡng chung'}`)}
+      ${fact('RPO mục tiêu', `${bkNum(c.rpoHours)} giờ · ${esc(c.rpoLabel || '')}`)}
       ${fact('Lỗi liên tiếp', c.consecutiveFail ? String(c.consecutiveFail) : '—')}
       ${fact('Job trong kỳ', `${bkNum(c.jobs)} · lỗi ${bkNum(c.failed)}`)}
       ${fact('Dung lượng', `${bkNum(c.tb, 2)} TB`)}

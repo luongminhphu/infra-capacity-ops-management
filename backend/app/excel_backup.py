@@ -204,14 +204,10 @@ def _failures(wb, r, subtitle) -> None:
     _widths(ws, {"A": 28, "B": 40, "C": 24, "D": 70, "E": 50})
 
 
-def _RPO_SRC(c) -> str:
-    return f"Theo mức {c['criticality']}" if c.get("rpoSource") == "criticality" else "Theo lịch" if c.get("rpoSource") == "schedule" else "Ngưỡng chung"
-
-
 def _clients(wb, r, subtitle) -> None:
     ws, row = _sheet(wb, "Client & RPO", "Client — RPO và lỗi lặp lại", subtitle, 16)
     rows = [[c["client"], c.get("ip"), ", ".join(c["policies"]), ", ".join(c["policyTypes"]), _local(c["lastJobAt"]), c["lastStatus"], c["lastStatusText"],
-             _local(c["lastSuccessAt"]), c["hoursSinceSuccess"], c["rpoHours"], _RPO_SRC(c), c["consecutiveFail"], c["jobs"], c["failed"],
+             _local(c["lastSuccessAt"]), c["hoursSinceSuccess"], c["rpoHours"], c["rpoLabel"].capitalize(), c["consecutiveFail"], c["jobs"], c["failed"],
              STATUS_TXT[c["status"]], c["note"]] for c in r["clients"]]
     last = _write_rows(ws, row, ["Client", "IP", "Policy", "Loại", "Job gần nhất", "Mã", "Kết quả gần nhất", "Thành công gần nhất",
                                  "Giờ từ lần thành công", "RPO mục tiêu (giờ)", "Nguồn RPO", "Lỗi liên tiếp", "Job trong kỳ", "Lỗi trong kỳ", "Đánh giá", "Ghi chú"], rows,

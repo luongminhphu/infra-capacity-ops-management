@@ -46,7 +46,9 @@ Nút **ⓘ** cạnh chỉ số, tiêu đề cột hoặc nhãn: bấm / chạm /
 Mọi trang theo cùng ba quy ước (chi tiết thiết kế: `design-system/ico/MASTER.md`, bối cảnh `docs/design/redesign/`).
 
 **1. Kết luận trước, bằng chứng sau.** Trang chủ và Điều hành mở bằng **khối kết luận**: vạch màu trạng thái, nhãn
-trạng thái, một câu kết luận và câu dẫn. Câu ở tab Điều hành trùng với hộp “Tổng kết — vấn đề & quyết định” của PDF Vận hành.
+trạng thái, một câu kết luận và câu dẫn. Mức của khối Điều hành trên web = mức xấu nhất giữa capacity và Điểm sức khoẻ
+(cluster theo vCenter đang chọn; thêm hệ thống khi xem mọi vCenter); khi điểm sức khoẻ kéo xuống, câu kết luận nêu mảng đó và
+dòng capacity đứng sau. PDF Capacity vẫn chỉ kết luận theo capacity. Câu ở tab Điều hành trùng với hộp “Tổng kết — vấn đề & quyết định” của PDF Vận hành.
 Dưới đó là dải KPI có **bullet bar** (vạch mảnh 80 % = bắt đầu THEO DÕI, vạch đậm 100 % = ngưỡng).
 Các trang vận hành cũng mở bằng khối kết luận: Lệch cấu hình, Vòng đời & bản vá, Nghẽn tài nguyên, Khôi phục & DR, Đối soát
 dữ liệu và cổng Owner (chế độ "Mọi hệ thống"). Mức của khối là mức của chính trang; trang **chưa có dữ liệu** để kết luận
@@ -1086,8 +1088,11 @@ phần kết luận / đề xuất của báo cáo.
 1. **Tỷ lệ backup thành công** = (status 0 + status 1) / job đã kết thúc; mục tiêu 95 %, nghiêm trọng
    dưới 85 %. Chỉ đếm job ở cấp thực thi: job cha (discovery của VMware policy, multistream) không đếm
    trùng với job con; snapshot thành công đi kèm job backup con cũng không đếm hai lần.
-2. **RPO theo client** — thời gian từ bản backup thành công gần nhất: cảnh báo > 26 giờ, nghiêm trọng
-   > 72 giờ hoặc lỗi liên tiếp ≥ 2 lần; client có trong policy đang bật mà không có job → nghiêm trọng.
+2. **RPO theo client** — thời gian từ bản backup thành công gần nhất so với **RPO mục tiêu**: VM thuộc hệ thống dùng RPO
+   theo mức quan trọng (Cài đặt → Ngưỡng backup); client khác dùng RPO theo lịch backup, chưa có lịch thì ngưỡng chung
+   26 giờ. Quá RPO mục tiêu → cảnh báo; quá thêm 46 giờ (chênh lệch ngưỡng chung 72 − 26) hoặc lỗi liên tiếp ≥ 2 lần →
+   nghiêm trọng; client có trong policy đang bật mà không có job → nghiêm trọng. Cột *Nguồn RPO* (Excel) và chi tiết client ghi
+   RPO lấy theo mức / theo lịch / ngưỡng chung.
 3. **Nguyên nhân lỗi** — mã lỗi NetBackup gom theo đầu mối xử lý: kết nối client / mạng, dữ liệu trên
    client, storage / media, snapshot / ảo hoá, cửa sổ backup / huỷ job, cấu hình policy (kèm hướng xử lý).
 4. **Policy** — đang bật nhưng không chạy trong 48 giờ, tỷ lệ lỗi cao, policy đang tắt.

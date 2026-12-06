@@ -245,8 +245,9 @@ def client_rpo(db: Session, rpo_text: str, members: Optional[Dict[int, List[Dict
         if sid not in crit:
             continue
         for v in vms:
+            c = crit[sid]
             for k in vm_client_keys(v):
-                best[k] = min(best.get(k, 99), crit[sid])
+                best[k] = min(best.get(k, c), c)
     return {k: (float(rpo[c]), c) for k, c in best.items()}
 
 

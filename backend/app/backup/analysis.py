@@ -328,13 +328,12 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
         name = (last or (js[0] if js else None) or {}).get("clientName") or ck
         pols = sorted({j["policyName"] for j in js if j["policyName"]} | set(active_clients.get(ck, [])))
         # RPO follows the schedule of the client's system (daily ≈ 33 h, weekly ≈ 177 h); else the global target
-        sched_rpo = [policy_rpo[p] for p in pols if p in policy_rpo]
-        crit_level = None
         if client_rpo and ck in client_rpo:   # VM of a system: RPO of its criticality, not loosened or tightened by the schedule
-            rpo, crit_level = client_rpo[ck]
-            rpo_src = "criticality"
+            (rpo, crit_level), rpo_src = client_rpo[ck], "criticality"
+            rpo_label = f"theo mức {crit_level}"
         else:
-            rpo, rpo_src = (min(sched_rpo), "schedule") if sched_rpo else (th.rpo_hours, "global")
+            crit_level, sched_rpo = None, [policy_rpo[p] for p in pols if p in policy_rpo]
+            rpo, rpo_src, rpo_label = (min(sched_rpo), "schedule", "theo lịch") if sched_rpo else (th.rpo_hours, "global", "ngưỡng chung")
         rpo_crit = rpo + max(0.0, th.rpo_crit_hours - th.rpo_hours)
         if not js_done:
             status, label, note = "crit", "Không có job", "Có trong policy đang bật nhưng không có job backup nào trong 35 ngày."
@@ -345,7 +344,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
             note = f"{consec} lần lỗi liên tiếp" if consec else ""
             note = (note + "; " if note else "") + f"bản backup thành công gần nhất cách đây {hrs:.0f} giờ."
         elif hrs > rpo:
-            status, label, note = "warn", "Quá RPO", f"Bản backup thành công gần nhất cách đây {hrs:.0f} giờ (RPO {rpo:.0f} giờ {f'theo mức {crit_level}' if crit_level else 'theo lịch' if rpo_src == 'schedule' else 'ngưỡng chung'})."
+            status, label, note = "warn", "Quá RPO", f"Bản backup thành công gần nhất cách đây {hrs:.0f} giờ (RPO {rpo:.0f} giờ {rpo_label})."
         elif last["status"] > 1:
             status, label, note = "warn", "Lỗi lần gần nhất", sc.describe(last["status"])
         elif last["status"] == 1:
@@ -358,7 +357,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
             "lastStatusText": sc.describe(last["status"]) if last else "—",
             "lastSuccessAt": (last_ok["endTime"] or last_ok["startTime"]) if last_ok else None,
             "hoursSinceSuccess": round(hrs, 1) if hrs is not None else None, "consecutiveFail": consec,
-            "rpoHours": round(rpo, 1), "rpoSource": rpo_src, "criticality": crit_level, "system": next((covered[p] for p in pols if p in covered), None),
+            "rpoHours": round(rpo, 1), "rpoSource": rpo_src, "rpoLabel": rpo_label, "criticality": crit_level, "system": next((covered[p] for p in pols if p in covered), None),
             "jobs": len(win), "failed": win_fail, "tb": round(sum(_tb(j["kbytes"]) for j in win if j["status"] <= 1), 3),
             "status": status, "statusLabel": label, "note": note,
         })

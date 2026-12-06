@@ -1329,7 +1329,6 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 
 /* Sizing: assumptions as a full-width multi-column grid (1 column at 390 px); what-if insight glyph */
 #viewSizing .sz-layout{grid-template-columns:minmax(0,1fr);}
-#viewSizing .side-card{position:static;}   /* one-column layout: a sticky card would cover the verdict */
 #viewSizing .sizing-params{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));align-items:start;}
 #viewSizing .sizing-params .field{min-width:0;}
 .insight-ico{width:1em;height:1em;vertical-align:-.15em;color:var(--text-brand);}

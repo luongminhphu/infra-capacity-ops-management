@@ -481,7 +481,7 @@ def summarize(rows: List[Dict[str, Any]], at: dt.datetime, params: Optional[Dict
                "dataLossHours": max((r["dataLossHours"] or 0 for r in g), default=0), "level": None, "reasons": [], "overRto": False}
         lost = sum(r["lostData"] for r in g)
         lv, why = [], out["reasons"]
-        dflt = " (mặc định mức 3)" if sid is None else ""
+        dflt = f" (mặc định mức {crit})" if sid is None else ""
         t = rto[crit]
         lv.append(_band(out["recoveryHours"], t))
         if lv[-1] != "ok":

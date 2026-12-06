@@ -120,8 +120,8 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
     srv_vms = [v for v in classified if v.get("isPoweredOn") and v["os"]["category"] in SERVER_CATEGORIES]
     unmatched_vms = [{"vm": v["vm"], "vcenterKey": v.get("vcenterKey"), "ip": v.get("ipAddress"), "category": v["os"]["category"]}
                      for v in srv_vms if (v.get("vcenterKey") or "", v["vm"]) not in matched]
-    missing = [] if pending or not keys else unmatched_vms          # not listed while pending; the licence range below still uses the real list
     no_src = not keys                                    # Sophos not declared at all: nothing to measure, not 0 %
+    missing = [] if pending or no_src else unmatched_vms  # not listed while pending / no source; the licence range below still uses the real list
     protected = None if pending or no_src else len(srv_vms) - len(missing)
     unmatched_srv = [e for e in alive if e.type == "server" and e.endpoint_id not in vm_of]
     endpoint = {"configured": bool(keys), "alive": len(alive), "stale": stale,

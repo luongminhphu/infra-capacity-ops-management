@@ -899,7 +899,7 @@ def _read_box(r: Dict[str, Any], servers: List[Dict[str, Any]]) -> str:
         f"nghiêm trọng khi dưới {vn(th.get('success_crit_pct'), 0)}%. Thành công một phần (mã 1) tính là thành công nhưng cần rà soát.",
         "<b>RPO</b> = mất tối đa bao nhiêu giờ dữ liệu. VM thuộc hệ thống dùng RPO theo mức quan trọng của hệ thống; "
         "client khác dùng RPO theo lịch của policy (mỗi đêm ≈ 1 ngày + cửa sổ + ân hạn)." + by_level
-        + f" Client chưa có lịch: ngưỡng chung {vn(th.get('rpo_hours'), 0)} giờ. Nghiêm trọng khi quá RPO mục tiêu thêm {vn((th.get('rpo_crit_hours') or 0) - (th.get('rpo_hours') or 0), 0)} giờ "
+        + f" Client chưa có lịch: ngưỡng chung {vn(th.get('rpo_hours'), 0)} giờ. Nghiêm trọng khi quá RPO mục tiêu thêm {vn(max(0, (th.get('rpo_crit_hours') or 0) - (th.get('rpo_hours') or 0)), 0)} giờ "
           f"hoặc lỗi liên tiếp từ {th.get('consecutive_fail')} lần.",
         "<b>Bản WORM</b> = bản backup ở kho không xoá hoặc sửa được trong thời hạn khoá, chống mã độc tống tiền. Hệ thống có bản WORM khi mọi VM đã backup của nó có một bản ở kho WORM.",
         "<b>SLP</b> (storage lifecycle policy) điều khiển bản sao sang kho dự phòng (duplication / replication). Tỷ lệ sao chép = job sao chép thành công / tổng job sao chép.",
