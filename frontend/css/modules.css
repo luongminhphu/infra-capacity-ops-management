@@ -1454,3 +1454,4 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 @media (max-width:640px){.pay-docs .pay-doc{grid-template-columns:minmax(0,1fr);}.pay-doc-acts{justify-content:flex-start;padding-left:calc(16px + var(--space-2));}}
 
 .sp-detail-head{flex-wrap:wrap;align-items:center;}
+.pay-pane-lead{margin:0 0 var(--space-2);font-size:var(--fs-body-sm);}
