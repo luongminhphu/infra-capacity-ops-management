@@ -31,3 +31,12 @@ PR2 (#301) đã gom vào `HISTORY.md`; bản đầy đủ `git show 398720b:.vib
 - F5 [Minor] Back hai lần khi đang hỏi → Accepted: single-flight.
 - F6 [Minor] cờ 50 ms → Accepted (hết khi làm F2).
 - F7 [Minor, có từ trước] mục `uiSheet` mồ côi → Accepted: id tăng dần.
+
+## Gate 2 P-6b vòng 2 (07/12, vòng cuối) — PASS WITH CONCERNS; F1/F2/F4/F5/F6 vòng 1 đã hết → P-6c (sau P-7, chung ui.js)
+- F1 [Major] điện thoại: sửa đoạn Hồ sơ chứng từ bằng click rồi × → mất không hỏi, sau đó hỏi nhầm → Accepted: `uiMarkDirty(root)` gọi từ sửa bằng click của spend_docs khi host là `#spDialog`; `uiRegisterUnsaved(dbIsDirty, clear)`. Giữ `uiMayCloseDialog` chỉ xét `uiDirty`.
+- F2 [Minor] id sheet trùng sau reload → Accepted: khởi tạo `uiHist.sheet` từ `history.state`.
+- F3 [Minor] mục không `idx` (owner_portal replaceState null, tab cũ) → Accepted: owner_portal dùng `uiReplaceHash`; lùi về mục không idx thì "Ở lại" không đoán hướng.
+- Lo 1: popstate + hashchange cùng `uiRestore()` → Accepted: restore một lần.
+- Lo 2 / Q1 / A1: `spCloseDialog()` / `close()` trước `goPage` (spend.js ~63, spend_docs.js ~139, ~227) → Accepted: bỏ, để `goPage` đóng (từ chối thì giữ dialog + selection).
+- A2: kiểm tĩnh thêm `history.pushState` / `replaceState` trong views → Accepted.
+- WebKit / Safari iOS chưa kiểm → Deferred: máy không có WebKit; kiểm trên iPhone thật khi staging.
