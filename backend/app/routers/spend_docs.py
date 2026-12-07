@@ -140,6 +140,14 @@ def split(code: str, request: Request, data: Dict[str, Any] = Body(default={}), 
     return {**o, "files": len(o["items"]), "created": n}
 
 
+@router.put("/{code}/title")
+def put_title(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
+              db: Session = Depends(get_db)):
+    b = svc.get(db, code)
+    svc.rename(db, user, request, b, data.get("title"), data.get("rowVersion"))
+    return svc.out(db, b)
+
+
 @router.put("/{code}/links")
 def put_links(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
               db: Session = Depends(get_db)):
