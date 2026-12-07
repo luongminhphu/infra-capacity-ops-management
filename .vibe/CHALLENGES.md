@@ -58,3 +58,14 @@
 - F6 Minor Esc×3 / autofocus "Bỏ thay đổi" → Accepted phần focus vào nút ở lại → G-1b.
 - Q1 form trong khung chi tiết → Deferred: các khung lưu ngay khi bấm (ngày ký, checklist), ghi Hoãn.
 - Q2 `dbState.dirty` còn sau khi rời trang Hồ sơ → G-1b kiểm và sửa.
+
+## Gate 1 G-40 (Fable, 07/12) — BLOCK X-1/X-2/X-3, còn lại PASS WITH CONCERNS
+- F1+F2 Blocker X-2 (không có mã lô, nhập sửa cả khoản có sẵn, trao quyền xoá cho editor) → Deferred: PR riêng, cần chủ sản phẩm trả lời Q2 (editor được xoá thứ mình nhập?).
+- F3+F4 Blocker X-1 (keepalive không có trong api client, báo "Đã xoá" trước khi máy chủ đồng ý, chọi G-3) → Deferred: xoá giữ hộp xác nhận (G-3). Hỏi chủ sản phẩm Q3 (Hoàn tác xoá = tạo lại từ snapshot, mã mới, mất file?) hoặc chờ xoá mềm.
+- F5 Major X-3 (nháp localStorage lộ số liệu, vô hiệu G-1) → Deferred; nếu làm thì sessionStorage + G-1 vẫn hỏi.
+- F6 Major `uiPref` allowlist cứng 4 KB → Accepted: G-5a backend thêm khoá `listFilter.<trang>` có kiểm hình dạng + test, trước G-5. X-8 phần "Gần đây" Deferred; X-10 chỉ Nhân bản (bỏ chế độ xem đã lưu).
+- F7 Major "Xem hướng dẫn" xoá form → Accepted vào X-12 (showGuide chờ `uiMayLeave`, hoặc hiện nơi khác).
+- F8 Major X-5 → Accepted, tách X-5a (backend `_bad` chung + field + handler 422 tiếng Việt + test) / X-5b (frontend).
+- F9 Major X-9 → Deferred cùng PR X-2 (thao tác dữ liệu hàng loạt, đổi người nhận email nhắc hạn).
+- F10 Major X-7 → Accepted: `c` / `x` chỉ khi listbox có focus, `/` toàn trang.
+- F11 Minor thứ tự → Accepted. Q1 → **chấm lại critique sau G-3 + G-5** với demo đủ dữ liệu, rồi chỉ làm X cho tiêu chí còn < 4.

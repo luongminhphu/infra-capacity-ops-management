@@ -324,3 +324,6 @@ Gói chờ câu trả lời: D3 cần Q1(c); H cần Q2 cho phần ngoài danh s
 - Capex Duyệt → về nháp, Đóng → `in_progress` (approver, cùng route status). Kế hoạch Gửi duyệt → `return` (approver). Tờ trình Không duyệt → `reopen` (editor).
 - Không có lệnh ngược (KHÔNG tự thêm — hỏi chủ sản phẩm): hợp đồng đàm phán / chốt / ký; tờ trình đã trình / đã duyệt; Opex xác nhận / gia hạn; Capex triển khai; kế hoạch đã duyệt / đã áp dụng.
 - G2-X Capex / hợp đồng / đợt chưa truyền `reopen` cho `spMsg` → 409 chưa có nút "Mở bản mới nhất"; trùng `id=spDialogMsg` (`ui.js:51` / `:208`).
+- G40-Q2 (chủ sản phẩm) Editor có được xoá dòng mình vừa nhập Excel không? → quyết X-2 (PR riêng cùng X-9).
+- G40-Q3 (chủ sản phẩm) "Hoàn tác xoá" = tạo lại từ snapshot (mã mới, mất file) có chấp nhận không, hay chờ xoá mềm? → quyết X-1.
+- G40-X3 Nháp tự động (sessionStorage) — chỉ làm nếu critique sau G-x còn H5 < 4.
