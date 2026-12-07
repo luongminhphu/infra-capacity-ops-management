@@ -178,7 +178,7 @@ const PAGES = [
       desc: 'Giữ từng loại dữ liệu bao lâu; quá hạn thì ICO tự xoá để cơ sở dữ liệu không phình (admin).', scope: [] },
     { id: 'set-auth', view: 'settings', sub: 'auth', icon: 'shield-check', label: 'Đăng nhập & bảo mật', title: 'Cài đặt — đăng nhập & bảo mật',
       desc: 'SSO Entra ID, passkey cho tài khoản cục bộ, App Proxy (admin).', scope: [] },
-    { id: 'sys-api', admin: true, view: 'apilib', icon: 'code', label: 'Thư viện API', title: 'Thư viện API',
+    { id: 'sys-api', admin: true, view: 'apilib', icon: 'link', label: 'Thư viện API', title: 'Thư viện API',
       desc: 'Mọi API của ICO theo nhóm: đường dẫn, quyền tối thiểu, tham số và hàm JS gọi tương ứng (admin).', scope: [] },
     { id: 'set-brand', view: 'settings', sub: 'brand', icon: 'image', label: 'Thương hiệu', title: 'Cài đặt — thương hiệu',
       desc: 'Logo trang bìa báo cáo PDF và logo màn hình đăng nhập.', scope: [] },
@@ -235,8 +235,7 @@ const MENU = [
       ['settings', '', 'Tiêu chí & ngưỡng'], ['bk-config', 'backup', 'Ngưỡng backup'], ['set-alerts', 'alerts', 'Cảnh báo'], ['set-spend', 'spend', 'Chi phí & nhắc hạn'],
       ['set-sources', 'sources', 'Nguồn dữ liệu'], ['set-xcheck', 'xcheck', 'Đối soát & mô phỏng'], ['set-features', 'features', 'Tính năng'], ['set-ai', 'ai', 'AI & MCP'], ['set-retention', 'retention', 'Lưu trữ dữ liệu'],
       ['set-owners', 'owners', 'Gán owner tự động'], ['set-reviews', 'reviews', 'Rà soát owner'],
-      ['set-users', 'users', 'Người dùng & quyền'], ['set-auth', 'auth', 'Đăng nhập & bảo mật'], ['set-brand', 'brand', 'Thương hiệu']] },
-    { key: 'system', label: 'Thư viện API', icon: 'code', tabs: [['sys-api', 'api', 'Thư viện API']] },
+      ['set-users', 'users', 'Người dùng & quyền'], ['set-auth', 'auth', 'Đăng nhập & bảo mật'], ['set-brand', 'brand', 'Thương hiệu'], ['sys-api', 'api', 'Thư viện API']] },
   ] },
 ];
 

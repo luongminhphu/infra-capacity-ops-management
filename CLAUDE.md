@@ -208,7 +208,7 @@ VCENTER_1_DEMO=true NETBACKUP_1_DEMO=true ...
    - `frontend/js/api_client.js` là file sinh: thêm / sửa route thì chạy `python backend/scripts/gen_api_client.py` và commit kết quả.
      Route `/api` mới phải có `summary=` tiếng Việt (≤ 80 ký tự) và tag thuộc `api_catalog.GROUPS`; tên hàm JS = tên hàm Python dạng camelCase, trùng thì đặt `name=`.
    - Chặn bằng `tests/test_api_catalog.py` + `tests/test_frontend_api_usage.py` (`backend/scripts/check_api_usage.py`, ngoại lệ ghi lý do trong `ALLOWED_LINES`).
-   - Tra cứu: Hệ thống → Thư viện API (`#/system/api`, admin); `/docs` đã đóng.
+   - Tra cứu: Cài đặt → Thư viện API (`#/settings/api`, admin); `/docs` đã đóng.
 
 ## Lộ trình ICO v2
 

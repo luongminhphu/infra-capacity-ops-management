@@ -3433,7 +3433,7 @@ bỏ qua khi render.
 
 Danh mục mọi API của ICO cho quản trị viên, thay cho trang `/docs` / `/redoc` / `/openapi.json` (đã đóng, trả 404).
 
-- **Mở:** Hệ thống → **Thư viện API** (`#/system/api`), chỉ admin. Lọc theo nhóm, tìm theo đường dẫn / mô tả / tên hàm;
+- **Mở:** Cài đặt → **Thư viện API** (`#/settings/api`), chỉ admin. Lọc theo nhóm, tìm theo đường dẫn / mô tả / tên hàm;
   bảng cho biết method, đường dẫn, mô tả tiếng Việt, quyền tối thiểu (suy từ dependency của route), tham số và hàm JS tương ứng.
 - **OpenAPI:** nút *Tải openapi.json* (hoặc `GET /api/admin/openapi.json`, admin) cho công cụ ngoài.
 - **Cho lập trình viên:** frontend chỉ gọi backend qua `api.<nhóm>.<hàm>(…)` trong `frontend/js/api_client.js` — file sinh bằng

@@ -167,7 +167,7 @@ function syncNavState() {
 
 const PAGE_TAB_GROUPS = {
   settings: [['Ngưỡng & thông báo', ['settings', 'bk-config', 'set-alerts', 'set-spend']], ['Dữ liệu', ['set-sources', 'set-xcheck', 'set-features', 'set-ai', 'set-retention']],
-    ['Owner', ['set-owners', 'set-reviews']], ['Truy cập', ['set-users', 'set-auth', 'set-brand']]],
+    ['Owner', ['set-owners', 'set-reviews']], ['Truy cập', ['set-users', 'set-auth', 'set-brand', 'sys-api']]],
 };
 
 const tabGroups = (groups, tabs) => [...groups, ['', tabs.map(([id]) => id).filter(id => !groups.some(([, ids]) => ids.includes(id)))]]
