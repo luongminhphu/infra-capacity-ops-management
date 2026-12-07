@@ -290,6 +290,17 @@ function cpxCollect(p) {
   return out;
 }
 
+/* The project part of cpxCollect, rebuilt from a loaded project (edit undo). Items go back only while the item set is unchanged:
+   a removed item cannot be re-sent by id. */
+function cpxBodyOf(p, withItems) {
+  const out = { name: p.name, fiscalYear: p.fiscalYear || null, goLiveDate: p.goLiveDate || null, costCenterId: p.costCenterId || null,
+    ownerName: p.ownerName || '', description: p.description || '' };
+  if (withItems) out.items = p.items.map(i => ({ id: i.id, categoryId: i.categoryId, description: i.description, vendorName: i.vendorName || '',
+    amountNet: i.amountNet, vatPct: i.vatPct, coverageYears: i.coverageYears || 0, startDate: i.startDate || null,
+    renewalPct: i.renewalPct ?? null, renewalAmount: i.renewalAmount ?? null }));
+  return out;
+}
+
 async function cpxOpenForm(p) {
   const m = spState.meta, v = p || { items: [] };
   const body = `<form id="cpxForm" class="sp-form" novalidate>
@@ -331,7 +342,18 @@ async function cpxOpenForm(p) {
     try {
       const saved = await (p ? api.spendCapex.updateProject(p.code, { body: cpxCollect(p) }) : api.spendCapex.createProject({ body: cpxCollect(p) }));
       if ($('#spDialog').open) $('#spDialog').close();
-      await cpxRefresh(); await cpxOpenDetail(saved.code); cpxReconcileMsg(saved.reconcile, `Đã lưu ${saved.code}`);
+      await cpxRefresh(); await cpxOpenDetail(saved.code);
+      let undo, head = `Đã lưu ${saved.code}`;
+      if (p) {
+        const same = saved.items.length === p.items.length && saved.items.every(i => p.items.some(o => o.id === i.id));
+        if (!same) head += ' (Hoàn tác không khôi phục hạng mục đã thêm / bỏ)';
+        const old = cpxBodyOf(p, same);
+        undo = { reopen: () => cpxOpenDetail(saved.code), run: async () => {
+          await api.spendCapex.updateProject(saved.code, { body: { ...old, rowVersion: saved.rowVersion } });
+          await cpxRefresh(); await cpxOpenDetail(saved.code);
+        } };
+      }
+      cpxReconcileMsg(saved.reconcile, head, { undo });
     } catch (err) { spMsg(err.message); }
   });
 }

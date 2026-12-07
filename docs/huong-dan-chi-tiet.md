@@ -2636,6 +2636,7 @@ Mở từ nút *Mở hồ sơ khoản chi* trên chi tiết Opex / Capex. Số t
 - **Kiểm form tại chỗ**: thông báo tiếng Việt ngay dưới ô sai, con trỏ nhảy ô sai đầu tiên, không gửi request; ngày kết thúc trước ngày bắt đầu bị chặn ở ô; số tiền sau VAT tự xoá khi số trước VAT sai.
 - **Lỗi 409** (người khác vừa sửa): giữ nguyên dữ liệu đang nhập và có nút *Mở bản mới nhất*.
 - **Dòng "Đã …" + Hoàn tác**: sau khi làm xong hiện xác nhận; các lệnh sau có nút *Hoàn tác* gọi lệnh ngược sẵn có (chỉ hiện cho người có vai đủ): ngừng Opex → kích hoạt lại; duyệt / đóng Capex → trả về trạng thái trước; nộp hồ sơ đợt / ghi nhận thanh toán → lệnh huỷ tương ứng.
+- **Hoàn tác lưu và xoá**: lưu Sửa Opex / Capex có *Hoàn tác* ghi lại giá trị trước khi sửa (người khác đã sửa tiếp → 409 + *Mở bản mới nhất*; Capex đã thêm / bỏ hạng mục thì không khôi phục hạng mục). Xoá Opex vẫn hỏi xác nhận và xoá ngay; *Hoàn tác* tạo lại khoản từ dữ liệu trước khi xoá — **mã mới, file đính kèm và liên kết hợp đồng / tờ trình / gia hạn không khôi phục** (quyết định chủ sản phẩm).
 - **Bộ lọc** các danh sách nằm trên URL (gửi link được) và được nhớ theo từng trang trên máy chủ (`uiPref listFilter`). Danh sách trống do lọc hiện *Xoá lọc*.
 - **Thuật ngữ** (Bản chốt, UNC, bước…) có nút ⓘ giải thích; nút bị khoá ghi lý do bằng chữ.
 

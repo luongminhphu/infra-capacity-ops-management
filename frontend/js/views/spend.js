@@ -365,7 +365,7 @@ function spRenderPage() {
     </section>`;
   refreshIcons();
   // a deep link (?code=) is opened by renderSpendView: do not race it with the first row
-  if (!(spPendingLink && spPendingLink.kind === 'code' && !/^(CPX|HD|TT|BG|CTVP|DAIT)-/.test(spPendingLink.value))) uiShowFirst(l.items.map(it => it.code), spState.selected, spOpenDetail, '#spDetail');
+  if (!(spPendingLink && spPendingLink.kind === 'code' && !/^(CPX|HD|TT|BG|CTVP|DAIT)-/.test(spPendingLink.value))) return uiShowFirst(l.items.map(it => it.code), spState.selected, spOpenDetail, '#spDetail');
 }
 
 let spSearchTimer = null;
@@ -409,7 +409,7 @@ function spBindPage() {
 async function spRefresh() {
   await spLoadMeta(true);
   await spLoadList();
-  if (appState.view === 'spend') spRenderPage();
+  if (appState.view === 'spend') await spRenderPage();
 }
 
 /* ---------- Dialog shell ---------- */
@@ -420,7 +420,7 @@ function spMsg(text, ok, reopen, opts) {
   const el = (dlg && dlg.open && $('#spDialogMsg', dlg)) || $('#spDialogMsg');
   if (!el) return;
   const stale = text instanceof Error && text.status === 409 && /người khác sửa/.test(text.message) && reopen;
-  if (stale) text = 'Khoản này vừa được người khác sửa. Dữ liệu bạn nhập vẫn còn — chép phần cần giữ rồi mở bản mới.';
+  if (stale) text = (opts && opts.stale) || 'Khoản này vừa được người khác sửa. Dữ liệu bạn nhập vẫn còn — chép phần cần giữ rồi mở bản mới.';
   else if (text instanceof Error) text = text.message;
   if (ok) uiMarkClean();
   el.classList.add('src-result');
@@ -430,9 +430,13 @@ function spMsg(text, ok, reopen, opts) {
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'btn btn-secondary btn-sm';
   if (undo) {
-    // `undo.run` calls the inverse command and redraws; the confirmation is re-shown after the redraw.
+    // `undo.run` calls the inverse command and redraws (it may return the confirmation text); a lost lock offers `undo.reopen`.
     b.textContent = 'Hoàn tác';
-    b.onclick = async () => { b.disabled = true; try { if (await undo.run() === false) { b.disabled = false; return; } spMsg('Đã hoàn tác', true); } catch (err) { b.disabled = false; spMsg(err.message); } };
+    b.onclick = async () => {
+      b.disabled = true;
+      try { const r = await undo.run(); if (r === false) { b.disabled = false; return; } spMsg(typeof r === 'string' ? r : 'Đã hoàn tác', true); }
+      catch (err) { b.disabled = false; spMsg(err, false, undo.reopen, { stale: 'Không hoàn tác được: khoản vừa được người khác sửa tiếp. Mở bản mới nhất để xem lại.' }); }
+    };
   } else {
     b.textContent = 'Mở bản mới nhất';
     b.onclick = async () => { if (await uiMayLeave()) { b.disabled = true; try { await reopen(); } catch (err) { b.disabled = false; spMsg(err.message); } } };
@@ -573,8 +577,20 @@ async function spOpenDetail(code, focus) {
   spOnce('#spNext', async () => spRunNext(nx, 'opex', it.code, it.title));
   spOnce('#spDelete', async () => {
     if (!await uiConfirm(`Xoá vĩnh viễn ${it.code}? Thao tác được ghi nhật ký kiểm toán. Nếu chỉ không dùng nữa, hãy chọn “Ngừng”.`)) return;
-    try { await api.spend.deleteOpex(it.code); $('#spDialog').close(); spRefresh(); }
-    catch (err) { spMsg(err.message); }
+    try { await api.spend.deleteOpex(it.code); }
+    catch (err) { spMsg(err.message); return; }
+    const dlg = $('#spDialog'), wasDialog = dlg.open;
+    if (wasDialog) dlg.close();
+    await spRefresh();
+    if (wasDialog) uiPanelDialog(`Đã xoá ${esc(it.code)}`, '', '<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>');
+    const note = [it.renewedFromCode && 'Liên kết gia hạn không được đặt lại.',
+      !['planned', 'active'].includes(it.status) && 'Khoản mới ở trạng thái Đang hiệu lực.'].filter(Boolean).join(' ');
+    const run = async () => {      // D20: re-create from the copy held here; new code, no files, no renewal link
+      const n = await api.spend.createOpex({ body: spOpexBody(it, true) });
+      await spRefresh(); await spOpenDetail(n.code);
+      return `Đã tạo lại thành ${n.code}. File đính kèm không khôi phục.${note ? ` ${note}` : ''}`;
+    };
+    spMsg(`Đã xoá ${it.code}`, true, null, { undo: { run } });
   });
 }
 
@@ -607,6 +623,19 @@ function spAssetRow(a = {}) {
     <input type="text" data-a="description" placeholder="Mô tả (model, vị trí…)" maxlength="255" value="${esc(a.description || '')}" aria-label="Mô tả thiết bị">
     <input type="text" data-a="hostName" list="spHostList" placeholder="Host vCenter (tuỳ chọn)" maxlength="255" value="${esc(a.hostName || '')}" aria-label="Host vCenter">
     <button class="btn btn-ghost btn-sm" type="button" data-sp-asset-del aria-label="Bỏ thiết bị"><i data-lucide="x"></i></button></div>`;
+}
+
+/* The payload spOpenForm sends, rebuilt from a loaded record: edit undo (PUT, no contractRef once a contract is attached) and
+   delete undo (POST, creating = true: no code / files / links, status limited to what create accepts). */
+function spOpexBody(it, creating) {
+  const b = { categoryId: it.categoryId, vendorName: it.vendorName, title: it.title, description: it.description || '',
+    startDate: it.startDate, endDate: it.endDate, billingCycle: it.billingCycle, fiscalYear: it.fiscalYear, amountNet: it.amountNet,
+    vatPct: Number(it.vatPct), amountGross: it.amountGross, poRef: it.poRef || '', ownerName: it.ownerName, ownerEmail: it.ownerEmail || '',
+    assets: (it.assets || []).map(a => ({ serial: a.serial, description: a.description || '', hostName: a.hostName || '', vcenterKey: a.vcenterKey || undefined })) };
+  if (it.costCenterId) b.costCenterId = it.costCenterId;
+  if (creating) { b.contractRef = it.contractRef || ''; b.status = it.status === 'planned' ? 'planned' : 'active'; }
+  else if (!(it.contracts || []).length) b.contractRef = it.contractRef || '';
+  return b;
 }
 
 async function spOpenForm(it) {
@@ -667,11 +696,17 @@ async function spOpenForm(it) {
     }).filter(a => a.serial || a.description || a.hostName);
     if (p.assets.some(a => !a.serial)) { spMsg('Mỗi thiết bị cần có serial.'); return; }
     if (it) p.rowVersion = it.rowVersion;
+    const old = it && spOpexBody(it, false);
     try {
       const saved = await (it ? api.spend.updateOpex(it.code, { body: p }) : api.spend.createOpex({ body: p }));
       await spRefresh();
       await spOpenDetail(saved.code);
-      spMsg(`Đã lưu ${saved.code}`, true);
+      const reopen = () => spOpenDetail(saved.code);
+      const undo = it && { reopen, run: async () => {
+        await api.spend.updateOpex(saved.code, { body: { ...old, rowVersion: saved.rowVersion } });
+        await spRefresh(); await spOpenDetail(saved.code);
+      } };
+      spMsg(`Đã lưu ${saved.code}`, true, null, { undo });
     } catch (err) { spMsg(err, false, it && (async () => spOpenForm(await api.spend.getOpex(it.code)))); }
   });
 }
