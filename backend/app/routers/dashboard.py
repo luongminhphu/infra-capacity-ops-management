@@ -16,7 +16,7 @@ from ..scope import OwnerScope, owner_scope_query, scope_keys as _scope_keys, sp
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
 
-@router.get("/trend")
+@router.get("/trend", summary="Chuỗi CPU / RAM toàn tổ chức theo ngày và dự báo đầy")
 def trend_history(
     days: int = Query(default=90, ge=1, le=365),
     db: Session = Depends(get_db),
@@ -131,7 +131,7 @@ def _days_span(trend: List[dict]) -> float:
 
 
 
-@router.get("/history")
+@router.get("/history", summary="Lịch sử tài nguyên theo vCenter hoặc cluster")
 def resource_history(
     vcenter: Optional[str] = Query(default="all"),
     months: int = Query(default=12, description="Look-back window: 3, 6 or 12 months"),
@@ -152,7 +152,7 @@ def resource_history(
     return data
 
 
-@router.get("/vm-changes")
+@router.get("/vm-changes", summary="Biến động số VM theo tháng")
 def vm_changes(
     vcenter: Optional[str] = Query(default="all"),
     months: int = Query(default=12),
@@ -167,7 +167,7 @@ def vm_changes(
     return history.get_vm_changes(db, _scope_keys(vcenter), months, clusters=_split_csv(clusters), hosts=_split_csv(hosts))
 
 
-@router.get("/executive")
+@router.get("/executive", summary="Số liệu tổng quan cho dashboard Điều hành")
 def executive_overview(
     vcenter: Optional[str] = Query(default="all", description="Page vCenter filter ('all', a key or 'import')"),
     storage: Optional[str] = Query(default=None, description="Same as /api/reports/brief?storage="),

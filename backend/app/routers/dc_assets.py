@@ -34,13 +34,13 @@ def _opex_detail(db: Session, user: User) -> bool:
     return _spend_ok(user, get_features(db))
 
 
-@router.get("")
+@router.get("", summary="Danh sách thiết bị Data Center")
 def list_assets(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     s = get_settings()
     return dc_assets.listing(db, today_vn(), s.asset_age_limit_months, s.asset_age_warn_months, _opex_detail(db, user))
 
 
-@router.get("/warranty-check")
+@router.get("/warranty-check", summary="Đối chiếu bảo hành Dell (OME) với Opex")
 def warranty_check(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Dell warranty (OME) ↔ Opex reconciliation (hardware/warranty.py). Opex code / title only for users who may
     see Chi phí; the others get the coverage state and end date."""
@@ -63,7 +63,7 @@ def warranty_check(user: User = Depends(get_current_user), db: Session = Depends
             "items": items}
 
 
-@router.post("/import/preview")
+@router.post("/import/preview", summary="Xem trước nhập danh sách thiết bị từ Excel")
 async def preview(request: Request, file: UploadFile = File(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
     data = await read_upload(request, file, MAX_BYTES)
 
@@ -76,7 +76,7 @@ async def preview(request: Request, file: UploadFile = File(...), user: User = D
         raise HTTPException(422, str(exc))
 
 
-@router.post("/import/commit")
+@router.post("/import/commit", summary="Nhập danh sách thiết bị từ Excel")
 async def commit(request: Request, markMissing: bool = False, file: UploadFile = File(...),
                  user: User = Depends(require_admin), db: Session = Depends(get_db)):
     data = await read_upload(request, file, MAX_BYTES)
@@ -117,13 +117,13 @@ def _save(request: Request, db: Session, user: User, a, data: Dict[str, Any], ac
     return {"id": a.id}
 
 
-@router.post("")
+@router.post("", summary="Thêm thiết bị Data Center")
 def create_asset(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
                  db: Session = Depends(get_db)):
     return _save(request, db, user, None, data, "dc_assets.create")
 
 
-@router.put("/{asset_id}")
+@router.put("/{asset_id}", summary="Sửa thiết bị Data Center")
 def update_asset(asset_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
                  db: Session = Depends(get_db)):
     a = db.get(DcAsset, asset_id)
@@ -141,7 +141,7 @@ def _decider(user: User = Depends(get_current_user), db: Session = Depends(get_d
     raise HTTPException(403, "Cần quyền quản trị hoặc Biên tập Chi phí.")
 
 
-@router.post("/decision")
+@router.post("/decision", summary="Chọn Thay thế / Dùng tiếp cho thiết bị")
 def decide(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(_decider), db: Session = Depends(get_db)):
     """Thay thế / Dùng tiếp for some devices: `ids`, or every device of a plan line (`groupOf` = its sourceId,
     `fiscalYear` = the plan's year)."""
@@ -171,7 +171,7 @@ def decide(request: Request, data: Dict[str, Any] = Body(...), user: User = Depe
     return {"updated": n}
 
 
-@router.delete("/{asset_id}")
+@router.delete("/{asset_id}", summary="Xoá thiết bị Data Center")
 def delete_asset(asset_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     a = db.get(DcAsset, asset_id)
     if not a:

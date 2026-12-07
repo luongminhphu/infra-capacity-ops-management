@@ -32,7 +32,7 @@ def _out(c) -> Dict[str, Any]:
             "updatedBy": c.updated_by if c else None}
 
 
-@router.get("/ai/status")
+@router.get("/ai/status", summary="Các tác vụ AI đang bật cho người dùng")
 def ai_status(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """What the UI may offer: which tasks are on (no key, no budget detail for non-admins)."""
     c = ai_platform.config(db)
@@ -40,7 +40,7 @@ def ai_status(user: User = Depends(get_current_user), db: Session = Depends(get_
     return {"enabled": on, "tasks": {k: on and v for k, v in ai_platform.task_states(c).items()}}
 
 
-@router.get("/admin/ai")
+@router.get("/admin/ai", summary="Cấu hình AI, hạn mức và mức dùng")
 def get_ai(user: User = Depends(require_admin), db: Session = Depends(get_db)):
     return {**_out(ai_platform.config(db)), "usage": ai_platform.usage_report(db)}
 
@@ -55,7 +55,7 @@ def _int(v: Any, label: str, lo: int, hi: int) -> int:
     return n
 
 
-@router.put("/admin/ai")
+@router.put("/admin/ai", summary="Lưu cấu hình AI và hạn mức")
 def put_ai(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
     c = db.get(SpendAiConfig, 1) or SpendAiConfig(id=1, updated_by=user.username)
     provider = data.get("provider", c.provider or "none")
@@ -99,7 +99,7 @@ def put_ai(request: Request, data: Dict[str, Any] = Body(...), user: User = Depe
     return {**_out(db.get(SpendAiConfig, 1)), "usage": ai_platform.usage_report(db)}
 
 
-@router.post("/admin/ai/test")
+@router.post("/admin/ai/test", summary="Thử kết nối AI")
 def test_ai(user: User = Depends(require_admin), db: Session = Depends(get_db)):
     try:
         return {"ok": True, "message": transport.test_connection(ai_platform.config(db))}
@@ -109,7 +109,7 @@ def test_ai(user: User = Depends(require_admin), db: Session = Depends(get_db)):
         return {"ok": False, "message": f"Lỗi: {type(exc).__name__}"}
 
 
-@router.post("/ai/home-brief")
+@router.post("/ai/home-brief", summary="Bản tin AI cho trang chủ")
 def home_brief(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """A1 — bản tin trang chủ from the user's own inbox (role-filtered) and the capacity brief."""
     try:

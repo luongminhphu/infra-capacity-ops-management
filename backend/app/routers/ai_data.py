@@ -32,7 +32,7 @@ def _ai(fn):
 
 
 # ---------------------------------------------------------------- A3
-@router.post("/ai/backup-analysis")
+@router.post("/ai/backup-analysis", summary="AI phân tích lỗi backup trong kỳ")
 def backup_analysis(server: Optional[str] = Query(default="all"), days: int = Query(default=7, ge=1, le=90),
                     user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     _feature(db, "backup")
@@ -55,7 +55,7 @@ def _headers(v: Any):
         raise HTTPException(400, str(exc)) from None
 
 
-@router.post("/import-mappings/lookup")
+@router.post("/import-mappings/lookup", summary="Tìm ánh xạ cột đã lưu cho bố cục file")
 def mapping_lookup(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Saved mapping for this file layout (same set of column names), if any, plus the field list."""
     target, headers = _target(data.get("target")), _headers(data.get("headers"))
@@ -70,13 +70,13 @@ def mapping_lookup(data: Dict[str, Any] = Body(...), user: User = Depends(get_cu
     return {"fields": ai_data.fields_out(target), "saved": saved}
 
 
-@router.post("/ai/column-mapping")
+@router.post("/ai/column-mapping", summary="AI gợi ý ánh xạ cột khi nhập file")
 def column_mapping(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     target, headers = _target(data.get("target")), _headers(data.get("headers"))
     return _ai(lambda: ai_data.suggest_mapping(db, user, target, headers, data.get("samples")))
 
 
-@router.put("/import-mappings")
+@router.put("/import-mappings", summary="Lưu ánh xạ cột đã xác nhận")
 def mapping_save(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Store the mapping the user confirmed, keyed by the layout's header signature."""
     target, headers = _target(data.get("target")), _headers(data.get("headers"))
@@ -107,13 +107,13 @@ def mapping_save(data: Dict[str, Any] = Body(...), user: User = Depends(get_curr
     return ai_data.mapping_out(row)
 
 
-@router.get("/import-mappings")
+@router.get("/import-mappings", summary="Danh sách ánh xạ cột đã lưu")
 def mapping_list(user: User = Depends(require_admin), db: Session = Depends(get_db)):
     return [{**ai_data.mapping_out(r), "headers": json.loads(r.headers_json), "createdBy": r.created_by}
             for r in db.query(ImportMapping).order_by(ImportMapping.updated_at.desc()).limit(ai_data.MAX_MAPPINGS)]
 
 
-@router.delete("/import-mappings/{mapping_id}")
+@router.delete("/import-mappings/{mapping_id}", summary="Xoá ánh xạ cột đã lưu")
 def mapping_delete(mapping_id: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     n = db.query(ImportMapping).filter(ImportMapping.id == mapping_id).delete()
     db.commit()
@@ -123,7 +123,7 @@ def mapping_delete(mapping_id: int, user: User = Depends(require_admin), db: Ses
 
 
 # ---------------------------------------------------------------- A5
-@router.post("/ai/os-classify")
+@router.post("/ai/os-classify", summary="AI phân loại hệ điều hành của VM")
 def os_classify(vcenter: Optional[str] = Query(default="all"), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     # The OS page (Tài sản → Hệ điều hành) is not part of the License module: no feature gate.
     from ..licensing.inventory import _load_inventory
@@ -132,7 +132,7 @@ def os_classify(vcenter: Optional[str] = Query(default="all"), user: User = Depe
 
 
 # ---------------------------------------------------------------- A10 Hỏi ICO
-@router.post("/ai/ask")
+@router.post("/ai/ask", summary="Hỏi ICO: trả lời câu hỏi bằng công cụ chỉ đọc")
 def ask_ico(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Question → answer from read-only tools, run with the asking user's rights (SA6)."""
     from .. import ask_ico as ask_mod
@@ -142,7 +142,7 @@ def ask_ico(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_u
         raise HTTPException(400, str(exc)) from None
 
 
-@router.post("/ai/ask/{run_id}/feedback")
+@router.post("/ai/ask/{run_id}/feedback", summary="Đánh giá câu trả lời của Hỏi ICO")
 def ask_feedback(run_id: int, data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """👍 / 👎 on one Hỏi ICO answer of the caller (value: up | down | null to clear)."""
     from .. import ask_ico as ask_mod
@@ -154,7 +154,7 @@ def ask_feedback(run_id: int, data: Dict[str, Any] = Body(...), user: User = Dep
 
 
 # ---------------------------------------------------------------- A6
-@router.post("/ai/vm-changes")
+@router.post("/ai/vm-changes", summary="AI nhận xét biến động VM theo kỳ")
 def vm_changes(vcenter: Optional[str] = Query(default="all"), months: int = Query(default=12),
                clusters: Optional[str] = Query(default=None), hosts: Optional[str] = Query(default=None),
                user: User = Depends(get_current_user), db: Session = Depends(get_db)):

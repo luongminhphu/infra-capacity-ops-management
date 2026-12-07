@@ -17,12 +17,12 @@ from ..security import get_current_user, require_admin
 router = APIRouter(prefix="/api/correlation", tags=["correlation"])
 
 
-@router.get("/ip")
+@router.get("/ip", summary="Tra các IP trong một dải CIDR và đối tượng đang giữ")
 def cidr(cidr: str = Query(min_length=3, max_length=64), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return service.cidr_lookup(db, cidr)
 
 
-@router.get("/ip/{ip}")
+@router.get("/ip/{ip}", summary="Tra một IP: đối tượng đang giữ và lịch sử gán")
 def ip_lookup(ip: str = Path(min_length=2, max_length=64), at: Optional[dt.datetime] = Query(default=None),
               user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if at is not None and at.tzinfo is not None:
@@ -36,17 +36,17 @@ class AliasIn(BaseModel):
     reason: str = Field(min_length=3, max_length=255)
 
 
-@router.get("/aliases")
+@router.get("/aliases", summary="Danh sách bí danh serial")
 def aliases(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return {"items": service.aliases(db)}
 
 
-@router.post("/aliases")
+@router.post("/aliases", summary="Thêm bí danh serial")
 def add_alias(body: AliasIn, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     return service.add_alias(db, user, body.alias, body.canonical, body.reason)
 
 
-@router.delete("/aliases/{alias}")
+@router.delete("/aliases/{alias}", summary="Xoá bí danh serial")
 def remove_alias(alias: str = Path(min_length=1, max_length=128), user: User = Depends(require_admin),
                  db: Session = Depends(get_db)):
     service.remove_alias(db, user, alias)
@@ -63,7 +63,7 @@ RULE_RX = r"^[SIXP]\d{2}(,[SIXP]\d{2})*$"
 LEVEL_RX = r"^(crit|bad|warn|info)(,(crit|bad|warn|info))*$"
 
 
-@router.get("/findings")
+@router.get("/findings", summary="Danh sách chênh lệch đối soát dữ liệu")
 def findings(rule: Optional[str] = Query(default=None, pattern=RULE_RX), level: Optional[str] = Query(default=None, pattern=LEVEL_RX),
              state: Optional[str] = Query(default="open", pattern="^(open|resolved|ignored)$"),
              q: Optional[str] = Query(default=None, max_length=128), offset: int = Query(default=0, ge=0),
@@ -78,20 +78,20 @@ class DecisionIn(BaseModel):
     until: Optional[dt.date] = None
 
 
-@router.post("/findings/{code}")
+@router.post("/findings/{code}", summary="Quyết định xử lý một chênh lệch đối soát")
 def decide(body: DecisionIn, code: str = Path(min_length=3, max_length=16), user: User = Depends(get_current_user),
            db: Session = Depends(get_db)):
     """Owner admin (or Chi phí editor for the Opex rules) — checked in service.decide."""
     return service.decide(db, user, code, body.action, body.reason, body.until)
 
 
-@router.get("/rules")
+@router.get("/rules", summary="Danh sách quy tắc đối soát và cài đặt")
 def rules_get(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..correlation import engine
     return {"items": service.rules_out(engine.config(db))}
 
 
-@router.put("/rules")
+@router.put("/rules", summary="Lưu cài đặt quy tắc đối soát")
 def rules_put(body: dict, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     from ..correlation import engine
     return {"items": service.rules_out(engine.save_config(db, body.get("rules") or {}))}
@@ -112,7 +112,7 @@ def _devices(db: Session, user: User, osc: OwnerScope, f: dict, offset: int = 0,
     return out
 
 
-@router.get("/devices")
+@router.get("/devices", summary="Ma trận thiết bị theo nguồn dữ liệu")
 def devices(f: dict = Depends(device_filter), offset: int = Query(default=0, ge=0), limit: int = Query(default=500, ge=1, le=500),
             osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return _devices(db, user, osc, f, offset, limit)
@@ -125,14 +125,14 @@ def _report_data(db: Session, user: User, osc: OwnerScope, f: dict):
     return d
 
 
-@router.get("/report.pdf")
+@router.get("/report.pdf", summary="Tải PDF báo cáo đối soát dữ liệu")
 def report_pdf(f: dict = Depends(device_filter), osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user),
                db: Session = Depends(get_db)):
     from ..report_xcheck import build_pdf
     return attachment(build_pdf(_report_data(db, user, osc, f), user.display_name or user.username), "ICO_Doi_soat_du_lieu.pdf")
 
 
-@router.get("/report.xlsx")
+@router.get("/report.xlsx", summary="Tải Excel báo cáo đối soát dữ liệu")
 def report_xlsx(f: dict = Depends(device_filter), osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user),
                 db: Session = Depends(get_db)):
     from ..excel_xcheck import build_xlsx

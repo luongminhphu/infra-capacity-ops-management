@@ -14,7 +14,7 @@ from ..security import get_current_user
 router = APIRouter(prefix="/api/data", tags=["data"])
 
 
-@router.get("/latest")
+@router.get("/latest", summary="Dữ liệu kiểm kê mới nhất của vCenter")
 def latest_data(
     request: Request,
     vcenter: Optional[str] = Query(default="all"),

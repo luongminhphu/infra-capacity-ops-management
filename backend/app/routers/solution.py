@@ -29,12 +29,12 @@ def _get(db: Session, qid: int) -> VendorQuote:
     return q
 
 
-@router.get("/quotes")
+@router.get("/quotes", summary="Danh sách báo giá hãng đã nạp")
 def list_quotes(db: Session = Depends(get_db), user: User = Depends(require_spend("viewer"))):
     return {"items": service.listing(db)}
 
 
-@router.post("/quotes")
+@router.post("/quotes", summary="Nạp báo giá hãng từ file và đọc bảng")
 async def upload(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db), user: User = Depends(require_spend("editor"))):
     parsed = await parse_upload(request, file)
     q = service.create(db, parsed, file_name=parsed["fileName"], user=user.username)
@@ -42,12 +42,12 @@ async def upload(request: Request, file: UploadFile = File(...), db: Session = D
     return service.out(db, q)
 
 
-@router.get("/quotes/{qid}")
+@router.get("/quotes/{qid}", summary="Chi tiết một báo giá hãng")
 def get_quote(qid: int, db: Session = Depends(get_db), user: User = Depends(require_spend("viewer"))):
     return service.out(db, _get(db, qid))
 
 
-@router.put("/quotes/{qid}")
+@router.put("/quotes/{qid}", summary="Cập nhật cách hiểu bảng của báo giá hãng")
 def update_quote(qid: int, data: Dict[str, Any] = Body(...), db: Session = Depends(get_db), user: User = Depends(require_spend("editor"))):
     q = _get(db, qid)
     try:
@@ -59,7 +59,7 @@ def update_quote(qid: int, data: Dict[str, Any] = Body(...), db: Session = Depen
     return service.out(db, q)
 
 
-@router.post("/quotes/{qid}/confirm")
+@router.post("/quotes/{qid}/confirm", summary="Chốt báo giá hãng")
 def confirm_quote(qid: int, data: Dict[str, Any] = Body(...), db: Session = Depends(get_db), user: User = Depends(require_spend("editor"))):
     q = _get(db, qid)
     try:
@@ -70,7 +70,7 @@ def confirm_quote(qid: int, data: Dict[str, Any] = Body(...), db: Session = Depe
     return service.out(db, q)
 
 
-@router.delete("/quotes/{qid}")
+@router.delete("/quotes/{qid}", summary="Xoá một báo giá hãng")
 def delete_quote(qid: int, db: Session = Depends(get_db), user: User = Depends(require_spend("editor"))):
     db.delete(_get(db, qid))
     db.commit()
@@ -81,14 +81,14 @@ def _slug(q: VendorQuote) -> str:
     return "-".join(x for x in (q.vendor, q.quote_no) if x) or f"bao-gia-{q.id}"
 
 
-@router.get("/quotes/{qid}/export.xlsx")
+@router.get("/quotes/{qid}/export.xlsx", summary="Tải Excel BOM của báo giá hãng")
 def export_xlsx(qid: int, db: Session = Depends(get_db), user: User = Depends(require_spend("viewer"))):
     q = _get(db, qid)
     content = excel_bom.build_bom_xlsx(service.excel_input(service.out(db, q), user.username))
     return attachment(content, f"bao-gia-hang-{_slug(q)}-{stamp()}.xlsx")
 
 
-@router.get("/quotes/{qid}/report.pdf")
+@router.get("/quotes/{qid}/report.pdf", summary="Tải PDF báo giá hãng")
 def export_pdf(qid: int, db: Session = Depends(get_db), user: User = Depends(require_spend("viewer"))):
     q = _get(db, qid)
     return attachment(report_solution.build_pdf(service.out(db, q), user.username), f"bao-gia-hang-{_slug(q)}-{stamp()}.pdf")
@@ -122,12 +122,12 @@ def _validated(data: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
-@router.get("/cases")
+@router.get("/cases", summary="Danh sách phương án TCO")
 def list_cases(db: Session = Depends(get_db), user: User = Depends(require_spend("viewer"))):
     return {"items": cases.listing(db)}
 
 
-@router.post("/cases")
+@router.post("/cases", summary="Tạo phương án TCO")
 def create_case(data: Dict[str, Any] = Body(...), db: Session = Depends(get_db), user: User = Depends(require_spend("editor"))):
     name = str(data.get("name") or "").strip()[:200]
     if not name:
@@ -141,17 +141,17 @@ def create_case(data: Dict[str, Any] = Body(...), db: Session = Depends(get_db),
     return cases.out(db, c)
 
 
-@router.post("/cases/vms/import")
+@router.post("/cases/vms/import", summary="Đọc danh sách VM từ file cho phương án TCO")
 async def import_vms(file: UploadFile = File(...), user: User = Depends(require_spend("editor"))):
     return await read_vm_upload(file)
 
 
-@router.get("/cases/{cid}")
+@router.get("/cases/{cid}", summary="Chi tiết một phương án TCO")
 def get_case(cid: int, db: Session = Depends(get_db), user: User = Depends(require_spend("viewer"))):
     return cases.out(db, _case(db, cid))
 
 
-@router.put("/cases/{cid}")
+@router.put("/cases/{cid}", summary="Cập nhật phương án TCO")
 def update_case(cid: int, data: Dict[str, Any] = Body(...), db: Session = Depends(get_db), user: User = Depends(require_spend("editor"))):
     c = _case(db, cid)
     try:
@@ -163,20 +163,20 @@ def update_case(cid: int, data: Dict[str, Any] = Body(...), db: Session = Depend
     return cases.out(db, c)
 
 
-@router.delete("/cases/{cid}")
+@router.delete("/cases/{cid}", summary="Xoá một phương án TCO")
 def delete_case(cid: int, db: Session = Depends(get_db), user: User = Depends(require_spend("editor"))):
     db.delete(_case(db, cid))
     db.commit()
     return {"ok": True}
 
 
-@router.get("/cases/{cid}/report.pdf")
+@router.get("/cases/{cid}/report.pdf", summary="Tải PDF phương án TCO")
 def case_pdf(cid: int, db: Session = Depends(get_db), user: User = Depends(require_spend("viewer"))):
     c = _case(db, cid)
     return attachment(report_solution.build_case_pdf(cases.out(db, c), user.username), f"phuong-an-tco-{c.id}-{stamp()}.pdf")
 
 
-@router.get("/cases/{cid}/report.xlsx")
+@router.get("/cases/{cid}/report.xlsx", summary="Tải Excel phương án TCO")
 def case_xlsx(cid: int, db: Session = Depends(get_db), user: User = Depends(require_spend("viewer"))):
     c = _case(db, cid)
     return attachment(excel_solution.build(cases.out(db, c)), f"phuong-an-tco-{c.id}-{stamp()}.xlsx")

@@ -55,7 +55,7 @@ def _notice(n: ReviewNotice) -> Dict[str, Any]:
             "attempts": n.attempts, "sentAt": n.sent_at.isoformat() + "Z" if n.sent_at else None, "error": n.error}
 
 
-@router.get("")
+@router.get("", summary="Danh sách kỳ rà soát owner gần đây")
 def list_campaigns(user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
     rows = db.query(ReviewCampaign).filter(ReviewCampaign.parent_id.is_(None)) \
         .order_by(ReviewCampaign.opened_at.desc(), ReviewCampaign.id.desc()).limit(50).all()
@@ -80,7 +80,7 @@ def list_campaigns(user: User = Depends(require_owner_admin), db: Session = Depe
             "startMonths": review.start_months(), "batchedDefault": bool(review.get_settings().review_batched)}
 
 
-@router.post("")
+@router.post("", summary="Mở ngay kỳ rà soát owner")
 def open_now(data: Dict[str, Any] = Body(default={}), user: User = Depends(require_admin), db: Session = Depends(get_db)):
     label = data.get("periodLabel")
     if label is not None and (not isinstance(label, str) or not 1 <= len(label.strip()) <= 16):
@@ -103,7 +103,7 @@ def open_now(data: Dict[str, Any] = Body(default={}), user: User = Depends(requi
     return _out(c)
 
 
-@router.post("/{cid}/batches")
+@router.post("/{cid}/batches", summary="Tạo đợt rà soát con cho nhóm hệ thống")
 def create_batch(cid: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
     ids = data.get("systemIds")
     if not isinstance(ids, list) or not ids or len(ids) > 2000 or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
@@ -120,7 +120,7 @@ def create_batch(cid: int, data: Dict[str, Any] = Body(...), user: User = Depend
         raise HTTPException(400, str(exc))
 
 
-@router.get("/{cid}/batch-candidates")
+@router.get("/{cid}/batch-candidates", summary="Hệ thống có thể đưa vào đợt rà soát con")
 def batch_candidates(cid: int, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
     c = _c(db, cid)
     if not c.batched:
@@ -135,7 +135,7 @@ def batch_candidates(cid: int, user: User = Depends(require_owner_admin), db: Se
                        "batch": used.get(s.id)} for s in rows if vms.get(s.id)]}
 
 
-@router.post("/{cid}/close")
+@router.post("/{cid}/close", summary="Đóng kỳ rà soát")
 def close(cid: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     try:
         return _out(review.close_parent(db, _c(db, cid), user.username))
@@ -143,7 +143,7 @@ def close(cid: int, user: User = Depends(require_admin), db: Session = Depends(g
         raise HTTPException(409, str(exc))
 
 
-@router.get("/queue/reassign")
+@router.get("/queue/reassign", summary="Hàng chờ gán lại owner từ kết quả rà soát")
 def reassign_queue(user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
     """"Chuyển owner" / "Không phải của tôi" waiting for an admin to re-assign the VM (never changed automatically)."""
     rows = (db.query(ReviewItem, ReviewCampaign.period_label).join(ReviewCampaign, ReviewCampaign.id == ReviewItem.campaign_id)
@@ -153,7 +153,7 @@ def reassign_queue(user: User = Depends(require_owner_admin), db: Session = Depe
                       for i, p in rows])}
 
 
-@router.get("/{cid}")
+@router.get("/{cid}", summary="Chi tiết kỳ rà soát và tiến độ theo owner")
 def campaign(cid: int, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
     c = _c(db, cid)
     base = db.query(ReviewItem).filter(ReviewItem.campaign_id.in_(review.campaign_ids(db, c)))
@@ -171,7 +171,7 @@ def campaign(cid: int, user: User = Depends(require_owner_admin), db: Session = 
             "unowned": vm_ip.attach(db, [_item(i) for i in unowned]), "notices": [_notice(n) for n in notices]}
 
 
-@router.get("/{cid}/items")
+@router.get("/{cid}/items", summary="Danh sách dòng rà soát của một kỳ")
 def items(cid: int, owner: Optional[str] = Query(default=None, max_length=255), flagged: Optional[bool] = None,
           user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
     c = _c(db, cid)
@@ -183,7 +183,7 @@ def items(cid: int, owner: Optional[str] = Query(default=None, max_length=255), 
     return {"items": vm_ip.attach(db, [_item(i) for i in q.order_by(ReviewItem.owner_email, ReviewItem.flagged.desc(), ReviewItem.vm_name).limit(5000)])}
 
 
-@router.get("/{cid}/notices/{nid}")
+@router.get("/{cid}/notices/{nid}", summary="Nội dung email nhắc của kỳ rà soát")
 def notice(cid: int, nid: int, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
     n = db.get(ReviewNotice, nid)
     if n is None or n.campaign_id != cid:
@@ -191,7 +191,7 @@ def notice(cid: int, nid: int, user: User = Depends(require_owner_admin), db: Se
     return {**_notice(n), "bodyText": n.body_text, "bodyHtml": n.body_html}
 
 
-@router.post("/{cid}/send")
+@router.post("/{cid}/send", summary="Gửi email rà soát tới owner")
 def send(cid: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     c = _c(db, cid)
     try:
@@ -201,12 +201,12 @@ def send(cid: int, user: User = Depends(require_admin), db: Session = Depends(ge
 
 
 # ---------------------------------------------------------------- G3b: results, infra decisions, re-assign queue, reports
-@router.get("/{cid}/summary")
+@router.get("/{cid}/summary", summary="Tổng kết kết quả kỳ rà soát")
 def campaign_summary(cid: int, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
     return review.summary(db, _c(db, cid))
 
 
-@router.put("/{cid}/items")
+@router.put("/{cid}/items", summary="Team hạ tầng xác nhận các dòng rà soát")
 def infra_decide(cid: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
     """Team hạ tầng settles items (also after closing: "chờ team hạ tầng xác nhận")."""
     c = _c(db, cid)
@@ -222,7 +222,7 @@ def infra_decide(cid: int, data: Dict[str, Any] = Body(...), user: User = Depend
         raise HTTPException(400, str(exc))
 
 
-@router.post("/items/{iid}/resolve")
+@router.post("/items/{iid}/resolve", summary="Đánh dấu dòng rà soát đã xử lý")
 def resolve_item(iid: int, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
     it = db.get(ReviewItem, iid)
     if it is None:
@@ -234,7 +234,7 @@ def resolve_item(iid: int, user: User = Depends(require_owner_admin), db: Sessio
     return {"ok": True}
 
 
-@router.get("/{cid}/report.pdf")
+@router.get("/{cid}/report.pdf", summary="Tải PDF báo cáo kỳ rà soát owner")
 def report_pdf(cid: int, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
     from .. import report_review
     c = _c(db, cid)
@@ -242,7 +242,7 @@ def report_pdf(cid: int, user: User = Depends(require_owner_admin), db: Session 
                       f"ICO_Ra_soat_owner_{c.period_label.replace('/', '-')}.pdf")
 
 
-@router.get("/{cid}/report.xlsx")
+@router.get("/{cid}/report.xlsx", summary="Tải Excel báo cáo kỳ rà soát owner")
 def report_xlsx(cid: int, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
     from .. import excel_review
     c = _c(db, cid)

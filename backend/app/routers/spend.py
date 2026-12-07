@@ -63,7 +63,7 @@ def _detail(db: Session, item: OpexItem) -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------- meta & reference lists
-@router.get("/meta")
+@router.get("/meta", summary="Danh mục dùng chung của module Chi phí: nhóm, nhà cung cấp, trung tâm chi phí")
 def meta(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     cfg = spend_settings.load(db)
     today = fiscal.today_vn()
@@ -85,7 +85,7 @@ def meta(user: User = Depends(require_spend("viewer")), db: Session = Depends(ge
     }
 
 
-@router.post("/categories")
+@router.post("/categories", summary="Tạo nhóm chi phí")
 def create_category(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("admin")),
                     db: Session = Depends(get_db)):
     row = SpendCategory(code=str(data.get("code") or "").strip().upper()[:32])
@@ -98,7 +98,7 @@ def create_category(request: Request, data: Dict[str, Any] = Body(...), user: Us
     return {"id": row.id}
 
 
-@router.put("/categories/{cat_id}")
+@router.put("/categories/{cat_id}", summary="Sửa nhóm chi phí")
 def update_category(cat_id: int, request: Request, data: Dict[str, Any] = Body(...),
                     user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
     row = db.get(SpendCategory, cat_id)
@@ -135,7 +135,7 @@ def _apply_category(row: SpendCategory, data: Dict[str, Any]) -> None:
     row.sort_order = int(data.get("sortOrder") or row.sort_order or 0)
 
 
-@router.post("/vendors")
+@router.post("/vendors", summary="Tạo nhà cung cấp")
 def create_vendor(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                   db: Session = Depends(get_db)):
     vid = service.resolve_vendor(db, {"vendorName": data.get("name")}, user, request)
@@ -147,7 +147,7 @@ def create_vendor(request: Request, data: Dict[str, Any] = Body(...), user: User
     return {"id": v.id, "name": v.name}
 
 
-@router.put("/vendors/{vendor_id}")
+@router.put("/vendors/{vendor_id}", summary="Sửa nhà cung cấp")
 def update_vendor(vendor_id: int, request: Request, data: Dict[str, Any] = Body(...),
                   user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     v = db.get(SpendVendor, vendor_id)
@@ -164,7 +164,7 @@ def update_vendor(vendor_id: int, request: Request, data: Dict[str, Any] = Body(
     return {"id": v.id}
 
 
-@router.post("/cost-centers")
+@router.post("/cost-centers", summary="Tạo trung tâm chi phí")
 def create_cost_center(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                        db: Session = Depends(get_db)):
     code, name = str(data.get("code") or "").strip()[:32], str(data.get("name") or "").strip()[:128]
@@ -177,7 +177,7 @@ def create_cost_center(request: Request, data: Dict[str, Any] = Body(...), user:
     return {"id": row.id}
 
 
-@router.put("/cost-centers/{cc_id}")
+@router.put("/cost-centers/{cc_id}", summary="Sửa trung tâm chi phí")
 def update_cost_center(cc_id: int, request: Request, data: Dict[str, Any] = Body(...),
                        user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     row = db.get(SpendCostCenter, cc_id)
@@ -193,12 +193,12 @@ def update_cost_center(cc_id: int, request: Request, data: Dict[str, Any] = Body
 
 
 # ---------------------------------------------------------------- module settings
-@router.get("/settings")
+@router.get("/settings", summary="Cài đặt của module Chi phí")
 def get_module_settings(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     return spend_settings.load(db).public()
 
 
-@router.put("/settings")
+@router.put("/settings", summary="Lưu cài đặt của module Chi phí")
 def put_module_settings(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("admin")),
                         db: Session = Depends(get_db)):
     current = spend_settings.load(db)
@@ -213,7 +213,7 @@ def put_module_settings(request: Request, data: Dict[str, Any] = Body(...), user
 
 
 # ---------------------------------------------------------------- Opex
-@router.get("/opex")
+@router.get("/opex", summary="Danh sách Opex theo năm tài chính")
 def list_opex(fy: Optional[int] = None, status: Optional[str] = None, category: Optional[int] = None,
               vendor: Optional[int] = None, costCenter: Optional[int] = None, q: Optional[str] = None,
               origin: Optional[str] = None, capexProject: Optional[str] = None, step: Optional[str] = None,
@@ -294,12 +294,12 @@ def list_opex(fy: Optional[int] = None, status: Optional[str] = None, category: 
             "counts": {"expiring": int(expiring_n), "overdue": int(overdue_n)}}
 
 
-@router.get("/workflow/summary")
+@router.get("/workflow/summary", summary="Tổng hợp việc cần xử lý theo bước quy trình Chi phí")
 def workflow_summary(fy: Optional[int] = None, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     return workflow.summary(db, fy)
 
 
-@router.post("/opex")
+@router.post("/opex", summary="Tạo khoản Opex")
 def create_opex(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                 db: Session = Depends(get_db)):
     cfg = spend_settings.load(db)
@@ -308,12 +308,12 @@ def create_opex(request: Request, data: Dict[str, Any] = Body(...), user: User =
     return _detail(db, item)
 
 
-@router.get("/opex/{code}")
+@router.get("/opex/{code}", summary="Chi tiết một khoản Opex")
 def get_opex(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     return _detail(db, _item(db, code))
 
 
-@router.put("/opex/{code}")
+@router.put("/opex/{code}", summary="Sửa khoản Opex")
 def update_opex(code: str, request: Request, data: Dict[str, Any] = Body(...),
                 user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     item = _item(db, code)
@@ -336,7 +336,7 @@ def update_opex(code: str, request: Request, data: Dict[str, Any] = Body(...),
     return _detail(db, item)
 
 
-@router.post("/opex/{code}/renew")
+@router.post("/opex/{code}/renew", summary="Gia hạn khoản Opex sang kỳ mới")
 def renew_opex(code: str, request: Request, data: Dict[str, Any] = Body(default={}),
                user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     item = _item(db, code)
@@ -356,12 +356,12 @@ def _command(name: str, minimum: str):
     return handler
 
 
-router.post("/opex/{code}/confirm")(_command("confirm", "approver"))
-router.post("/opex/{code}/stop")(_command("stop", "editor"))
-router.post("/opex/{code}/reactivate")(_command("reactivate", "approver"))
+router.post("/opex/{code}/confirm", summary="Xác nhận khoản Opex đang chờ duyệt")(_command("confirm", "approver"))
+router.post("/opex/{code}/stop", summary="Dừng khoản Opex")(_command("stop", "editor"))
+router.post("/opex/{code}/reactivate", summary="Kích hoạt lại khoản Opex đã dừng")(_command("reactivate", "approver"))
 
 
-@router.delete("/opex/{code}")
+@router.delete("/opex/{code}", summary="Xoá khoản Opex")
 def delete_opex(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
     item = _item(db, code)
     if db.query(OpexItem.id).filter(OpexItem.renewed_from_id == item.id).first():
@@ -391,7 +391,7 @@ def delete_opex(code: str, request: Request, user: User = Depends(require_spend(
     return {"ok": True}
 
 
-@router.get("/opex/{code}/history")
+@router.get("/opex/{code}/history", summary="Lịch sử thay đổi của khoản Opex")
 def opex_history(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     item = _item(db, code)
     # audit detail is JSON with "code": "<code>" — the code format makes the LIKE exact enough.
@@ -403,7 +403,7 @@ def opex_history(code: str, user: User = Depends(require_spend("viewer")), db: S
 
 
 # ---------------------------------------------------------------- attachments
-@router.post("/opex/{code}/attachments")
+@router.post("/opex/{code}/attachments", summary="Tải tệp đính kèm lên khoản Opex")
 async def upload_attachment(code: str, request: Request, file: UploadFile = File(...),
                             user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     item = _item(db, code)
@@ -423,7 +423,7 @@ async def upload_attachment(code: str, request: Request, file: UploadFile = File
     return service.attachments(db, item)
 
 
-@router.delete("/opex/{code}/attachments/{file_id}")
+@router.delete("/opex/{code}/attachments/{file_id}", summary="Xoá tệp đính kèm của khoản Opex")
 def delete_attachment(code: str, file_id: int, request: Request, user: User = Depends(require_spend("editor")),
                       db: Session = Depends(get_db)):
     item = _item(db, code)
@@ -440,7 +440,7 @@ def delete_attachment(code: str, file_id: int, request: Request, user: User = De
     return service.attachments(db, item)
 
 
-@router.get("/files/{file_id}")
+@router.get("/files/{file_id}", summary="Tải tệp đính kèm")
 def download_file(file_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     row = db.get(SpendFile, file_id)
     if not row:
@@ -455,7 +455,7 @@ def download_file(file_id: int, user: User = Depends(require_spend("viewer")), d
 
 
 # ---------------------------------------------------------------- hosts known from vCenter (soft link)
-@router.get("/hosts")
+@router.get("/hosts", summary="Gợi ý tên host đã biết để gắn vào khoản chi")
 def known_hosts(q: Optional[str] = None, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     """Hosts of the latest successful live run per vCenter, to link a device to inventory."""
     latest = (db.query(SnapshotRun.vcenter_key, func.max(SnapshotRun.id))

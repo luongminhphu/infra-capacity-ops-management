@@ -115,7 +115,7 @@ def _detail(db: Session, p: BudgetPlan, user: User) -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------- plans
-@router.get("")
+@router.get("", summary="Danh sách kế hoạch ngân sách các năm")
 def list_plans(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     cfg = spend_settings.load(db)
     cur = fiscal.fiscal_year(fiscal.today_vn(), cfg.fiscal_start_month)
@@ -131,7 +131,7 @@ def list_plans(user: User = Depends(require_spend("viewer")), db: Session = Depe
             "items": [{**_plan_out(p), **totals.get(p.id, {"total": 0, "count": 0})} for p in plans]}
 
 
-@router.post("")
+@router.post("", summary="Tạo kế hoạch ngân sách năm sau")
 def create_plan(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                 db: Session = Depends(get_db)):
     cfg = spend_settings.load(db)
@@ -160,12 +160,12 @@ def create_plan(request: Request, data: Dict[str, Any] = Body(...), user: User =
     return _detail(db, p, user)
 
 
-@router.get("/{plan_id}")
+@router.get("/{plan_id}", summary="Chi tiết kế hoạch ngân sách")
 def get_plan(plan_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     return _detail(db, _plan(db, plan_id), user)
 
 
-@router.put("/{plan_id}")
+@router.put("/{plan_id}", summary="Cập nhật kế hoạch ngân sách nháp")
 def update_plan(plan_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                 db: Session = Depends(get_db)):
     p = _plan(db, plan_id)
@@ -189,7 +189,7 @@ def update_plan(plan_id: int, request: Request, data: Dict[str, Any] = Body(...)
     return _detail(db, p, user)
 
 
-@router.post("/{plan_id}/refresh")
+@router.post("/{plan_id}/refresh", summary="Làm mới các dòng gợi ý của kế hoạch nháp")
 def refresh_plan(plan_id: int, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     p = _plan(db, plan_id)
     _draft(p)
@@ -200,7 +200,7 @@ def refresh_plan(plan_id: int, request: Request, user: User = Depends(require_sp
     return {**_detail(db, p, user), "refreshed": stats}
 
 
-@router.delete("/{plan_id}")
+@router.delete("/{plan_id}", summary="Xoá kế hoạch ngân sách nháp")
 def delete_plan(plan_id: int, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     p = _plan(db, plan_id)
     _draft(p)
@@ -264,7 +264,7 @@ def _apply_line(db: Session, l: BudgetPlanLine, p: BudgetPlan, data: Dict[str, A
     bp.line_amounts(l, p)
 
 
-@router.post("/{plan_id}/lines")
+@router.post("/{plan_id}/lines", summary="Thêm dòng vào kế hoạch ngân sách")
 def add_line(plan_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
              db: Session = Depends(get_db)):
     p = _plan(db, plan_id)
@@ -284,7 +284,7 @@ def add_line(plan_id: int, request: Request, data: Dict[str, Any] = Body(...), u
     return _detail(db, p, user)
 
 
-@router.put("/{plan_id}/lines/{line_id}")
+@router.put("/{plan_id}/lines/{line_id}", summary="Sửa một dòng của kế hoạch ngân sách")
 def update_line(plan_id: int, line_id: int, request: Request, data: Dict[str, Any] = Body(...),
                 user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     p = _plan(db, plan_id)
@@ -302,7 +302,7 @@ def update_line(plan_id: int, line_id: int, request: Request, data: Dict[str, An
     return _detail(db, p, user)
 
 
-@router.delete("/{plan_id}/lines/{line_id}")
+@router.delete("/{plan_id}/lines/{line_id}", summary="Xoá một dòng của kế hoạch ngân sách")
 def delete_line(plan_id: int, line_id: int, request: Request, user: User = Depends(require_spend("editor")),
                 db: Session = Depends(get_db)):
     p = _plan(db, plan_id)
@@ -320,13 +320,13 @@ def delete_line(plan_id: int, line_id: int, request: Request, user: User = Depen
 
 
 # ---------------------------------------------------------------- procurement dossier
-@router.get("/{plan_id}/dossier")
+@router.get("/{plan_id}/dossier", summary="Hồ sơ mua sắm của kế hoạch (dữ liệu JSON)")
 def plan_dossier(plan_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     from ..procurement import dossier
     return dossier.build(db, _plan(db, plan_id))
 
 
-@router.get("/{plan_id}/dossier.pdf")
+@router.get("/{plan_id}/dossier.pdf", summary="Tải PDF hồ sơ mua sắm của kế hoạch")
 def dossier_pdf(plan_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     from .. import report_procurement
     from ..procurement import dossier
@@ -334,7 +334,7 @@ def dossier_pdf(plan_id: int, user: User = Depends(require_spend("viewer")), db:
     return downloads.attachment(report_procurement.build_pdf(dossier.build(db, p), user.username), f"to-trinh-mua-sam-{p.fiscal_year}-v{p.version}.pdf")
 
 
-@router.get("/{plan_id}/dossier.docx")
+@router.get("/{plan_id}/dossier.docx", summary="Tải Word tờ trình hồ sơ mua sắm của kế hoạch")
 def dossier_docx(plan_id: int, template: str = "A", user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     from ..procurement import memo
     if template not in ("A", "B"):
@@ -343,7 +343,7 @@ def dossier_docx(plan_id: int, template: str = "A", user: User = Depends(require
     return downloads.attachment(memo.build_docx(db, p, template), f"To_trinh_mua_sam_{p.fiscal_year}_v{p.version}.docx")
 
 
-@router.get("/{plan_id}/dossier-bom.xlsx")
+@router.get("/{plan_id}/dossier-bom.xlsx", summary="Tải Excel BOM hồ sơ mua sắm của kế hoạch")
 def dossier_xlsx(plan_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     from .. import excel_procurement
     from ..procurement import dossier
@@ -351,7 +351,7 @@ def dossier_xlsx(plan_id: int, user: User = Depends(require_spend("viewer")), db
     return downloads.attachment(excel_procurement.build_xlsx(dossier.build(db, p), user.username), f"ho-so-mua-sam-{p.fiscal_year}-v{p.version}.xlsx")
 
 
-@router.post("/{plan_id}/lines/{line_id}/use-price")
+@router.post("/{plan_id}/lines/{line_id}/use-price", summary="Dùng giá gợi ý cho một dòng của kế hoạch")
 def use_price(plan_id: int, line_id: int, request: Request, data: Optional[Dict[str, Any]] = Body(None),
               user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     """Copy the suggested price of a line (dossier) into it: manual amount + where it came from in the note. Draft plans only.
@@ -384,7 +384,7 @@ def use_price(plan_id: int, line_id: int, request: Request, data: Optional[Dict[
 
 
 # ---------------------------------------------------------------- export
-@router.get("/{plan_id}/export.xlsx")
+@router.get("/{plan_id}/export.xlsx", summary="Tải Excel kế hoạch ngân sách")
 def export_plan(plan_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     from ..excel_budget_plan import build_plan_xlsx
     p = _plan(db, plan_id)
@@ -402,7 +402,7 @@ MOVES = {  # command -> (from, to, minimum role)
 }
 
 
-@router.post("/{plan_id}/{command}")
+@router.post("/{plan_id}/{command}", summary="Chuyển trạng thái kế hoạch: trình, duyệt, áp dụng, sửa đổi")
 def move_plan(plan_id: int, command: str, request: Request, data: Dict[str, Any] = Body(default={}),
               user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     p = _plan(db, plan_id)

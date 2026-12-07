@@ -54,7 +54,7 @@ async def parse_upload(request: Request, file: UploadFile) -> Dict[str, Any]:
     return out
 
 
-@router.post("/parse")
+@router.post("/parse", summary="Đọc file BOM và chuẩn hoá")
 async def parse(request: Request, file: UploadFile = File(...), user: User = Depends(get_current_user)):
     return await parse_upload(request, file)
 
@@ -88,7 +88,7 @@ def _clean_configs(raw: Any) -> List[Dict[str, Any]]:
     return out
 
 
-@router.post("/summary")
+@router.post("/summary", summary="Tóm tắt lại một cấu hình BOM")
 def resummarise(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user)):
     """Summary of one configuration after the user changed its category / quantity mode."""
     _cap(request, MAX_JSON)
@@ -99,7 +99,7 @@ def resummarise(request: Request, data: Dict[str, Any] = Body(...), user: User =
         raise HTTPException(422, "Cấu hình có số liệu không hợp lệ.") from None
 
 
-@router.post("/export")
+@router.post("/export", summary="Tải Excel BOM đã chuẩn hoá")
 def export(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user)):
     _cap(request, MAX_JSON)
     p = data.get("project") if isinstance(data.get("project"), dict) else {}

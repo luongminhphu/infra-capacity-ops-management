@@ -29,16 +29,18 @@ async function payRender(code) {
   const rows = d.items.map(p => {
     const open = payState.open.has(p.id);
     const progress = p.docsTotal ? Math.round(p.docsDone * 100 / p.docsTotal) : 0;
+    const edit = spCan('editor') && p.status === 'pending';
     const docs = p.documents.map(x => `<li class="pay-doc">
-        <label class="finding-filter-item"><input type="checkbox" data-pay-tick="${esc(p.id)}:${esc(x.id)}" ${x.done ? 'checked' : ''}
-          ${p.status !== 'pending' || !spCan('editor') ? 'disabled' : ''}><span>${esc(x.name)}${x.required ? ' ' + uiTag('Bắt buộc') : ''}</span></label>
-        <span class="muted-sub sr-inline">${x.done ? `${esc(x.doneBy || '')} · ${esc(spTime(x.doneAt))}` : (x.file ? 'Chưa xác nhận' : 'Chưa có')}</span>
-        ${x.file ? `<a href="/api/spend/files/${encodeURIComponent(x.file.id)}" download>${esc(x.file.name)}</a>` : ''}
-        ${x.file && /\.pdf$/i.test(x.file.name) && spCan('editor') ? `<button class="btn btn-ghost btn-sm hidden" type="button" data-ai-gate="invoice_read" data-ai-act="invoice" data-ai-url="${esc(`/spend/contracts/${encodeURIComponent(code)}/payments/${p.id}/documents/${x.id}/ai-read`)}" data-ai-out="payAi-${esc(x.id)}">AI đọc hoá đơn</button>` : ''}
+        <div class="pay-doc-main">
+          <label class="finding-filter-item"><input type="checkbox" data-pay-tick="${esc(p.id)}:${esc(x.id)}" ${x.done ? 'checked' : ''}
+            ${edit ? '' : 'disabled'}><span>${esc(x.name)}${x.required ? ' ' + uiTag('Bắt buộc') : ''}</span></label>
+          <span class="pay-doc-meta">${x.done ? `${esc(x.doneBy || '')} · ${esc(spTime(x.doneAt))}` : (x.file ? 'Chưa xác nhận' : 'Chưa có')}${x.file ? ` · <a href="/api/spend/files/${encodeURIComponent(x.file.id)}" download>${esc(x.file.name)}</a>` : ''}</span>
+        </div>
+        <span class="pay-doc-acts">${x.file && /\.pdf$/i.test(x.file.name) && spCan('editor') ? `<button class="btn btn-ghost btn-sm hidden" type="button" data-ai-gate="invoice_read" data-ai-act="invoice" data-ai-url="${esc(`/spend/contracts/${encodeURIComponent(code)}/payments/${p.id}/documents/${x.id}/ai-read`)}" data-ai-out="payAi-${esc(x.id)}">AI đọc hoá đơn</button>` : ''}
+        ${edit ? `<label class="btn btn-ghost btn-sm pay-file">Đính kèm<input type="file" class="hidden" accept=".pdf,.docx,.xlsx" data-pay-file="${esc(p.id)}:${esc(x.id)}"></label>` : ''}
+        ${edit && !x.file ? `<button class="btn btn-ghost btn-sm" type="button" data-pay-pick="${esc(p.id)}:${esc(x.id)}">Chọn từ hồ sơ</button>` : ''}
+        ${edit ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-pay-deldoc="${esc(p.id)}:${esc(x.id)}" aria-label="Xoá hồ sơ ${esc(x.name)}"><i data-lucide="x"></i></button>` : ''}</span>
         <div class="ai-out pay-ai" id="payAi-${esc(x.id)}" aria-live="polite"></div>
-        <span class="pay-doc-acts">${spCan('editor') && p.status === 'pending' ? `<label class="btn btn-ghost btn-sm pay-file">Đính kèm<input type="file" class="hidden" accept=".pdf,.docx,.xlsx" data-pay-file="${esc(p.id)}:${esc(x.id)}"></label>` : ''}
-        ${spCan('editor') && p.status === 'pending' && !x.file ? `<button class="btn btn-ghost btn-sm" type="button" data-pay-pick="${esc(p.id)}:${esc(x.id)}">Chọn từ hồ sơ</button>` : ''}
-        ${spCan('editor') && p.status === 'pending' ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-pay-deldoc="${esc(p.id)}:${esc(x.id)}" aria-label="Xoá hồ sơ ${esc(x.name)}"><i data-lucide="x"></i></button>` : ''}</span>
       </li>`).join('');
     const btn = (attr, label, cls = 'btn-ghost', title = '') => `<button class="btn ${cls} btn-sm" type="button" ${attr}${title ? ` title="${esc(title)}"` : ''}>${label}</button>`;
     const acts = [

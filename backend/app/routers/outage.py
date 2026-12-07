@@ -28,40 +28,40 @@ def _simulation(t: List[str] = Query(default=[], max_length=300), at: Optional[s
     return iso_tree(service.run(db, t, at, params, osc))
 
 
-@router.get("")
+@router.get("", summary="Mô phỏng ảnh hưởng khi mất một cụm hạ tầng")
 def simulate(sim: Dict[str, Any] = Depends(_simulation)):
     return sim
 
 
-@router.get("/report.pdf")
+@router.get("/report.pdf", summary="Tải PDF mô phỏng sự cố")
 def report_pdf(sim: Dict[str, Any] = Depends(_simulation), user: User = Depends(get_current_user)):
     from ..report_outage import build_pdf
     return attachment(build_pdf(sim, user.display_name or user.username), f"ICO_Mo_phong_su_co_{stamp()}.pdf")
 
 
-@router.get("/report.xlsx")
+@router.get("/report.xlsx", summary="Tải Excel mô phỏng sự cố")
 def report_xlsx(sim: Dict[str, Any] = Depends(_simulation)):
     from ..excel_outage import build_xlsx
     return attachment(build_xlsx(sim), f"ICO_Mo_phong_su_co_{stamp()}.xlsx")
 
 
-@router.get("/targets")
+@router.get("/targets", summary="Danh sách đối tượng có thể chọn để mô phỏng")
 def targets(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return {"items": service.targets(db, osc)}
 
 
-@router.get("/config")
+@router.get("/config", summary="Đọc cấu hình site và hạ tầng mô phỏng")
 def get_config(user: User = Depends(require_admin), db: Session = Depends(get_db)):
     return service.config(db)
 
 
-@router.put("/sites")
+@router.put("/sites", summary="Lưu cấu hình site mô phỏng")
 def put_sites(data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
     warnings = service.save_sites(db, user, data)
     return {**service.config(db), "warnings": warnings}
 
 
-@router.put("/storage-units/{unit_id}")
+@router.put("/storage-units/{unit_id}", summary="Lưu cấu hình một storage unit")
 def put_unit(unit_id: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
     service.save_unit(db, user, unit_id, data)
     return service.config(db)

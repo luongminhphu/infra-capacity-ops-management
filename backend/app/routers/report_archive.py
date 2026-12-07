@@ -14,7 +14,7 @@ from ..security import get_current_user, is_admin
 router = APIRouter(prefix="/api/report-archive", tags=["report-archive"])
 
 
-@router.get("")
+@router.get("", summary="Danh sách báo cáo PDF trong Kho báo cáo")
 def list_archive(kind: Optional[str] = Query(default=None, max_length=32), mine: bool = False, limit: int = Query(default=200, ge=1, le=500),
                  user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     q = db.query(ReportArchive).options(defer(ReportArchive.content)).order_by(ReportArchive.created_at.desc(), ReportArchive.id.desc())
@@ -34,7 +34,7 @@ def _row(db: Session, user: User, archive_id: int) -> ReportArchive:
     return r
 
 
-@router.get("/{archive_id}/file")
+@router.get("/{archive_id}/file", summary="Tải một báo cáo từ Kho báo cáo")
 def download(archive_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from urllib.parse import quote
     r = _row(db, user, archive_id)
@@ -45,7 +45,7 @@ def download(archive_id: int, user: User = Depends(get_current_user), db: Sessio
         "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
 
 
-@router.delete("/{archive_id}")
+@router.delete("/{archive_id}", summary="Xoá một báo cáo khỏi Kho báo cáo")
 def delete(archive_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     r = _row(db, user, archive_id)
     if r.created_by != user.username and not is_admin(user):

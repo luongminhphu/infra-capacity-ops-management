@@ -42,7 +42,7 @@ def _user_out(u: User, n_keys: int, invite) -> Dict[str, Any]:
             "ownerAdmin": bool(u.owner_admin)}
 
 
-@router.get("/users")
+@router.get("/users", summary="Danh sách tài khoản kèm số passkey")
 def list_users(user: User = Depends(require_admin), db: Session = Depends(get_db)):
     counts = dict(db.query(UserPasskey.user_id, func.count(UserPasskey.id)).group_by(UserPasskey.user_id).all())
     now = dt.datetime.utcnow()
@@ -52,7 +52,7 @@ def list_users(user: User = Depends(require_admin), db: Session = Depends(get_db
             "spend": {"on": is_on(get_features(db), "spend"), "roles": [{"value": r, "label": SPEND_ROLE_LABELS[r]} for r in SPEND_ROLES]}}
 
 
-@router.post("/users")
+@router.post("/users", summary="Tạo tài khoản cục bộ đăng nhập bằng passkey")
 def create_local_user(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
     """Local account WITHOUT a password: it signs in with the passkey created through the invite link."""
     name = str(data.get("username") or "").strip().lower()
@@ -79,7 +79,7 @@ def _local(db: Session, user_id: int) -> User:
     return u
 
 
-@router.post("/users/{user_id}/passkey-invite")
+@router.post("/users/{user_id}/passkey-invite", summary="Tạo liên kết mời đăng ký passkey")
 def new_invite(user_id: int, request: Request, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     u = _local(db, user_id)
     token, exp = passkeys.create_invite(db, u, admin.username)
@@ -88,13 +88,13 @@ def new_invite(user_id: int, request: Request, admin: User = Depends(require_adm
     return {"inviteUrl": _invite_url(request, token), "expiresAt": to_iso_utc(exp)}
 
 
-@router.get("/users/{user_id}/passkeys")
+@router.get("/users/{user_id}/passkeys", summary="Passkey của một tài khoản")
 def user_passkeys(user_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     u = _local(db, user_id)
     return {"items": [passkeys.passkey_out(p) for p in db.query(UserPasskey).filter(UserPasskey.user_id == u.id).order_by(UserPasskey.created_at)]}
 
 
-@router.delete("/users/{user_id}/passkeys/{passkey_id}")
+@router.delete("/users/{user_id}/passkeys/{passkey_id}", summary="Thu hồi passkey và kết thúc phiên của tài khoản")
 def revoke_passkey(user_id: int, passkey_id: int, request: Request, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     """Lost / replaced phone: the passkey stops working and every session of the account ends."""
     u = _local(db, user_id)
@@ -108,7 +108,7 @@ def revoke_passkey(user_id: int, passkey_id: int, request: Request, admin: User 
     return {"ok": True}
 
 
-@router.get("/auth-status")
+@router.get("/auth-status", summary="Cấu hình đăng nhập và App Proxy cùng phần còn thiếu")
 def auth_status(request: Request, admin: User = Depends(require_admin)):
     """Sign-in / App Proxy settings as the server sees them, with what is missing (no secrets)."""
     s = get_settings()
@@ -145,7 +145,7 @@ def auth_status(request: Request, admin: User = Depends(require_admin)):
             "secureCookies": s.secure_cookies(), "breakglass": s.breakglass(), "request": seen, "checks": checks}
 
 
-@router.put("/users/{user_id}/owner-admin")
+@router.put("/users/{user_id}/owner-admin", summary="Bật hoặc tắt quyền quản lý Hệ thống & Owner")
 def set_owner_admin(user_id: int, request: Request, data: Dict[str, Any] = Body(...), admin: User = Depends(require_admin),
                     db: Session = Depends(get_db)):
     """Quyền quản trị Hệ thống & Owner (tạo / sửa hệ thống, gán VM, nhập Excel). Admins always have it."""

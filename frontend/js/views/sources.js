@@ -57,14 +57,14 @@ function srcRow(it) {
     ? `<label class="switch" title="Bật / tắt đồng bộ"><input type="checkbox" role="switch" data-src-toggle="${it.id}" ${it.enabled ? 'checked' : ''} aria-label="Bật ${esc(it.name)}"><span class="slider"></span></label>`
     : `<span class="muted-sub">${it.replacedByUi ? 'Không dùng' : 'Luôn bật'}</span>`;
   const actions = it.origin === 'ui'
-    ? `${it.enabled ? `<button class="btn btn-ghost btn-sm src-sync-btn" type="button" data-src-sync="${it.id}" title="Đồng bộ ${esc(it.name)} ngay (chỉ đọc)" aria-label="Đồng bộ ${esc(it.name)} ngay"><i data-lucide="refresh-cw"></i></button>` : ''}
+    ? `${it.enabled ? `<button class="btn btn-secondary btn-sm src-sync-btn" type="button" data-src-sync="${it.id}" title="Đồng bộ ${esc(it.name)} ngay (chỉ đọc)" aria-label="Đồng bộ ${esc(it.name)} ngay"><i data-lucide="refresh-cw"></i></button>` : ''}
        <button class="btn btn-secondary btn-sm" type="button" data-src-edit="${it.id}">Sửa</button>
        <button class="btn btn-secondary btn-sm btn-danger" type="button" data-src-del="${it.id}">Xoá</button>`
     : '';
   return `<tr class="${it.origin === 'env' && it.replacedByUi ? 'muted-row' : ''}">
     <td><b>${esc(it.name)}</b><span class="muted-sub">${kind} · ${esc(it.key)}</span></td>
     <td>${esc(it.host)}:${esc(String(it.port))}${it.verifySsl ? '<span class="muted-sub">Kiểm tra TLS</span>' : ''}</td>
-    <td>${srcAuthLabel(it)}${srcExpiryHtml(it)}</td><td>${origin}</td><td>${test}</td><td>${toggle}</td><td class="src-actions">${actions}</td></tr>`;
+    <td>${srcAuthLabel(it)}${srcExpiryHtml(it)}</td><td>${origin}</td><td class="wrap">${test}</td><td>${toggle}</td><td class="src-actions">${actions}</td></tr>`;
 }
 
 async function loadSources() {
@@ -76,6 +76,7 @@ async function loadSources() {
     $('#btnSrcImportEnv').classList.toggle('hidden', !r.items.some(i => i.origin === 'env' && !i.replacedByUi));
     $('#srcTable tbody').innerHTML = r.items.length ? r.items.map(srcRow).join('')
       : uiEmptyRow(7, 'Chưa có nguồn dữ liệu — bấm “Thêm nguồn” rồi chọn loại.');
+    refreshIcons();
   } catch (err) { srcSetStatus(err.message, true); }
   loadOrphans();
 }
@@ -382,7 +383,7 @@ function srcConnHtml(it) {
     parts.push(uiTag(it.enabled === false || it.replacedByUi ? 'Không đồng bộ' : 'Chưa nạp'));
   }
   if (it.lastTest) {
-    parts.push(`<span class="muted-sub">Kiểm tra tay: <span class="${it.lastTest.ok ? 'tone-ok' : 'tone-crit'}">${it.lastTest.ok ? 'OK' : 'lỗi'}</span> ${esc(fmtUtc(it.lastTest.at))}</span>`);
+    parts.push(`<span class="muted-sub">Kiểm tra tay: <span class="${it.lastTest.ok ? 'tone-ok' : 'tone-crit'}">${it.lastTest.ok ? 'OK' : 'lỗi'}</span> ${esc(uiDateTime(it.lastTest.at, 'short'))}</span>`);
   }
   return `<div class="src-conn">${parts.join('')}</div>`;
 }

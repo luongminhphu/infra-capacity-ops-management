@@ -18,13 +18,13 @@ router = APIRouter(prefix="/api/showback", tags=["showback"])
 YEAR = Query(default=None, ge=2000, le=2100)
 
 
-@router.get("")
+@router.get("", summary="Báo cáo chi phí showback theo hệ thống và phòng ban")
 def report(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user),
            db: Session = Depends(get_db)):
     return service.report(db, year, osc=osc)
 
 
-@router.put("/prices/{year}", dependencies=[Depends(require_feature("spend"))])
+@router.put("/prices/{year}", dependencies=[Depends(require_feature("spend"))], summary="Lưu đơn giá showback của một năm tài chính")
 def save_prices(year: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
     """VND per unit per month of a fiscal year; replaces every price of that year."""
     try:
@@ -36,7 +36,7 @@ def save_prices(year: int, data: Dict[str, Any] = Body(...), user: User = Depend
     return service.report(db, year)
 
 
-@router.get("/report.xlsx")
+@router.get("/report.xlsx", summary="Tải Excel báo cáo showback")
 def report_xlsx(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user),
                 db: Session = Depends(get_db)):
     from ..excel_showback import build_xlsx
@@ -44,7 +44,7 @@ def report_xlsx(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scop
     return attachment(build_xlsx(d), f"ICO_Showback_{d['year']}.xlsx")
 
 
-@router.get("/report.pdf")
+@router.get("/report.pdf", summary="Tải PDF báo cáo showback")
 def report_pdf(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user),
                db: Session = Depends(get_db)):
     from ..report_showback import build_pdf
@@ -52,14 +52,14 @@ def report_pdf(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scope
     return attachment(build_pdf(d, user.display_name or user.username), f"ICO_Showback_{d['year']}.pdf")
 
 
-@router.get("/reclaim")
+@router.get("/reclaim", summary="Danh sách VM nên thu hồi và tiền tiết kiệm")
 def reclaim(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Thu hồi tài nguyên: VM tắt lâu / không dùng / thừa vCPU / snapshot cũ, mỗi dòng có tiền tiết kiệm mỗi tháng (showback/reclaim.py)."""
     from ..showback import reclaim as rc
     return rc.report(db, osc)
 
 
-@router.get("/reclaim.xlsx")
+@router.get("/reclaim.xlsx", summary="Tải Excel danh sách thu hồi tài nguyên")
 def reclaim_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..excel_reclaim import build_xlsx
     from ..showback import reclaim as rc

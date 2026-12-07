@@ -17,7 +17,7 @@ from ..security import require_admin
 router = APIRouter(prefix="/api/import", tags=["import"])
 
 
-@router.post("")
+@router.post("", summary="Lưu bộ dữ liệu CSV / Excel nhập tay đã chuẩn hoá")
 def import_data(payload: ImportPayload, db: Session = Depends(get_db), user: User = Depends(require_admin)):
     """Persist a manually-imported CSV/Excel dataset (already parsed & normalized
     client-side, reusing the original app's normalizeHostRow/normalizeVmRow

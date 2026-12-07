@@ -26,7 +26,7 @@ router = APIRouter(prefix="/api/reports", tags=["reports"])
 
 
 
-@router.get("/pdf")
+@router.get("/pdf", summary="Tải PDF báo cáo Điều hành, Kỹ thuật hoặc Quy hoạch")
 def export_pdf(
     view: str = Query(default="executive", pattern="^(executive|technical|planning)$"),
     vcenter: Optional[str] = Query(default="all"),
@@ -134,7 +134,7 @@ def export_pdf(
     )
 
 
-@router.get("/brief")
+@router.get("/brief", summary="Bản tin tóm tắt cho lãnh đạo")
 def management_brief(
     vcenter: Optional[str] = Query(default="all"),
     storage: Optional[str] = Query(default=None, description="'1'/'true' to include Storage criteria, '0'/'false' to exclude (omit = use saved setting)"),
@@ -164,7 +164,7 @@ def _finite_or_none(v):
     return v if isinstance(v, (int, float)) and math.isfinite(v) else None
 
 
-@router.get("/planning", dependencies=[Depends(require_feature("planning"))])
+@router.get("/planning", dependencies=[Depends(require_feature("planning"))], summary="Kết quả quy hoạch tài nguyên theo kỳ")
 def planning_result(
     vcenter: Optional[str] = Query(default="all"),
     horizon: int = Query(default=36, ge=6, le=60),

@@ -46,7 +46,7 @@ async def _read(request: Request, file: UploadFile) -> bytes:
     return data
 
 
-@router.post("/preview")
+@router.post("/preview", summary="Xem trước dữ liệu Opex hoặc Capex nhập từ Excel")
 async def preview(request: Request, kind: str = KIND, file: UploadFile = File(...),
                   user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     _need_role(kind, user)
@@ -61,7 +61,7 @@ async def preview(request: Request, kind: str = KIND, file: UploadFile = File(..
     return importer.public_preview(pv, kind)
 
 
-@router.post("/commit")
+@router.post("/commit", summary="Nhập dữ liệu Opex hoặc Capex từ Excel")
 async def commit(request: Request, kind: str = KIND, skipErrors: bool = False, file: UploadFile = File(...),
                  user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     _need_role(kind, user)
@@ -83,7 +83,7 @@ async def commit(request: Request, kind: str = KIND, skipErrors: bool = False, f
         raise HTTPException(409, "Dữ liệu vừa bị thay đổi bởi thao tác khác — kiểm tra lại rồi nhập lại.") from exc
 
 
-@router.get("/template.xlsx")
+@router.get("/template.xlsx", summary="Tải Excel mẫu để nhập dữ liệu")
 def template(kind: str = KIND, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     from openpyxl import Workbook
     from openpyxl.worksheet.datavalidation import DataValidation

@@ -14,7 +14,7 @@ from ..security import get_current_user
 router = APIRouter(prefix="/api/incidents", tags=["incidents"])
 
 
-@router.get("")
+@router.get("", summary="Danh sách sự cố theo trạng thái, mức và nguồn")
 def incidents(status: Optional[str] = Query(default=None, pattern="^(active|open|acked|resolved)$"),
               level: Optional[str] = Query(default=None, pattern="^(warn|bad|crit)$"),
               source: Optional[str] = Query(default=None, max_length=32), days: Optional[int] = Query(default=None, ge=1, le=400),
@@ -22,7 +22,7 @@ def incidents(status: Optional[str] = Query(default=None, pattern="^(active|open
     return service.list_incidents(db, status, level, source, days, osc)
 
 
-@router.get("/stats")
+@router.get("/stats", summary="Thống kê sự cố, MTTA và MTTR theo tháng")
 def incident_stats(months: int = Query(default=6, ge=1, le=13), osc: OwnerScope = Depends(owner_scope_query),
                    user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return service.stats(db, months, osc)
@@ -42,7 +42,7 @@ def _report(month: Optional[str], osc: OwnerScope, db: Session) -> Tuple[Dict[st
     return report.build(db, start, end, monthly.label(m), osc, month=m), m
 
 
-@router.get("/report.pdf")
+@router.get("/report.pdf", summary="Tải PDF báo cáo sự cố và SLA theo tháng")
 def report_pdf(month: Optional[str] = Query(default=None), osc: OwnerScope = Depends(owner_scope_query),
                user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Sự cố & SLA of a month (default: last month); follows the owner filter."""
@@ -51,7 +51,7 @@ def report_pdf(month: Optional[str] = Query(default=None), osc: OwnerScope = Dep
     return attachment(build_pdf(d, user.display_name or user.username), f"ICO_Su_co_SLA_{m}.pdf")
 
 
-@router.get("/report.xlsx")
+@router.get("/report.xlsx", summary="Tải Excel báo cáo sự cố theo tháng")
 def report_xlsx(month: Optional[str] = Query(default=None), osc: OwnerScope = Depends(owner_scope_query),
                 user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..excel_incidents import build_xlsx
@@ -59,18 +59,18 @@ def report_xlsx(month: Optional[str] = Query(default=None), osc: OwnerScope = De
     return attachment(build_xlsx(d), f"ICO_Su_co_SLA_{m}.xlsx")
 
 
-@router.get("/{iid}")
+@router.get("/{iid}", summary="Chi tiết một sự cố")
 def incident(iid: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return service.incident_detail(db, iid)
 
 
-@router.get("/{iid}/assignees")
+@router.get("/{iid}/assignees", summary="Danh sách người có thể nhận xử lý sự cố")
 def incident_assignees(iid: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """People this incident can be given to (name only — no email, role or login details). Not a user directory."""
     return service.assignees(db, iid)
 
 
-@router.post("/{iid}/{action}")
+@router.post("/{iid}/{action}", summary="Xác nhận, giao, ghi ticket hoặc đóng sự cố")
 def incident_action(iid: int, request: Request, action: str = Path(pattern="^(ack|assign|ticket|resolve)$"),
                     data: Dict[str, Any] = Body(default={}), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """ack / assign {assignee} / ticket {note} / resolve {note?} — audit_log records who did it."""
@@ -82,7 +82,7 @@ def incident_action(iid: int, request: Request, action: str = Path(pattern="^(ac
 changes_router = APIRouter(prefix="/api/changes", tags=["changes"])
 
 
-@changes_router.get("")
+@changes_router.get("", summary="Nhật ký thay đổi từ sự kiện vCenter và so sánh snapshot")
 def change_log(kind: Optional[str] = Query(default=None, max_length=32), user_name: Optional[str] = Query(default=None, alias="user", max_length=255),
                q: Optional[str] = Query(default=None, max_length=255), days: int = Query(default=7, ge=1, le=400),
                ci: Optional[int] = Query(default=None, ge=1), osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -91,7 +91,7 @@ def change_log(kind: Optional[str] = Query(default=None, max_length=32), user_na
     return changes.listing(db, kind, user_name, days, q, osc, ci=ci)
 
 
-@changes_router.get("/stats")
+@changes_router.get("/stats", summary="Tỷ lệ thay đổi dẫn tới sự cố theo tháng")
 def change_failure(months: int = Query(default=12, ge=1, le=13), osc: OwnerScope = Depends(owner_scope_query),
                    user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Thay đổi → sự cố: share of changes followed by an incident on the same object within 24 h."""

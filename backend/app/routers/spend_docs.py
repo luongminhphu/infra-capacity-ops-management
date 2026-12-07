@@ -36,7 +36,7 @@ def _analyze_job(bundle_id: int, username: str, token) -> None:
     jobruns._timed("doc_split", svc.run_analysis, (bundle_id, username, token), "error")   # not leader-only: runs in the web pod
 
 
-@router.post("")
+@router.post("", summary="Tải lên hồ sơ chứng từ PDF")
 async def create_bundle(request: Request, file: UploadFile = File(...), title: Optional[str] = Form(None), links: Optional[str] = Form(None),
                         user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     try:
@@ -48,7 +48,7 @@ async def create_bundle(request: Request, file: UploadFile = File(...), title: O
     return svc.out(db, b)
 
 
-@router.get("")
+@router.get("", summary="Danh sách hồ sơ chứng từ")
 def list_bundles(response: Response, q: str = Query("", max_length=80), project_id: Optional[int] = None, contract_id: Optional[int] = None,
                  payment_id: Optional[int] = None, capex_project_id: Optional[int] = None, opex_id: Optional[int] = None, offset: int = Query(0, ge=0),
                  limit: int = Query(200, ge=1, le=1000), user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
@@ -66,7 +66,7 @@ def list_bundles(response: Response, q: str = Query("", max_length=80), project_
     return {"items": [{**svc.out(db, b, detail=False), "itemCount": counts.get(b.id, 0), "links": links[b.id]} for b in rows]}
 
 
-@router.get("/for-payment/{payment_id}")
+@router.get("/for-payment/{payment_id}", summary="Hồ sơ chứng từ gắn với một đợt thanh toán")
 def for_payment(payment_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     """Split documents of bundles linked to the payment, its contract, or the contract's Opex / Capex — to pick into the checklist."""
     p = db.get(ContractPayment, payment_id)
@@ -90,13 +90,13 @@ def for_payment(payment_id: int, user: User = Depends(require_spend("viewer")), 
                        "matchDocumentIds": [d.id for d in svc.match_lines(i.category, lines)]} for i, b in rows]}
 
 
-@router.get("/{code}")
+@router.get("/{code}", summary="Chi tiết một hồ sơ chứng từ")
 def bundle_detail(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     from ..spend import doc_ai
     return {**svc.out(db, svc.get(db, code)), "aiEnabled": bool(doc_ai.enabled(db))}
 
 
-@router.get("/{code}/pages/{n}.png")
+@router.get("/{code}/pages/{n}.png", summary="Ảnh thu nhỏ một trang của hồ sơ chứng từ")
 def page_image(code: str, n: int, size: str = Query("s", pattern="^[sl]$"), user: User = Depends(require_spend("viewer")),
                db: Session = Depends(get_db)):
     """JPEG thumbnail rendered once after the upload (path keeps `.png` for the page contract)."""
@@ -104,13 +104,13 @@ def page_image(code: str, n: int, size: str = Query("s", pattern="^[sl]$"), user
     return Response(img, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400, immutable"})
 
 
-@router.get("/{code}/original")
+@router.get("/{code}/original", summary="Tải PDF gốc của hồ sơ chứng từ")
 def download_original(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     row = db.get(SpendFile, svc.get(db, code).file_id)
     return attachment(svc.read_file(row), row.original_name, row.mime)
 
 
-@router.get("/{code}/items/{item_id}/file")
+@router.get("/{code}/items/{item_id}/file", summary="Tải PDF của một tài liệu tách từ hồ sơ")
 def download_item(code: str, item_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     row = _item_file(db, svc.get(db, code), item_id)
     return attachment(svc.read_file(row), row.original_name, row.mime)
@@ -126,7 +126,7 @@ def _item_file(db: Session, b: DocBundle, item_id: int) -> SpendFile:
     return row
 
 
-@router.post("/{code}/analyze", status_code=202)
+@router.post("/{code}/analyze", status_code=202, summary="Chạy AI tách hồ sơ thành từng tài liệu")
 def analyze(code: str, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     b = svc.get(db, code)
     token = svc.claim_analysis(db, b, user, request)
@@ -139,7 +139,7 @@ def analyze(code: str, request: Request, user: User = Depends(require_spend("edi
     return {"code": b.code, "status": "analyzing"}
 
 
-@router.post("/{code}/analyze/cancel")
+@router.post("/{code}/analyze/cancel", summary="Huỷ phân tích AI của hồ sơ")
 def cancel_analyze(code: str, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     """Stop waiting for a running analysis: back to review with the current items; the thread's result is dropped."""
     b = svc.get(db, code)
@@ -147,7 +147,7 @@ def cancel_analyze(code: str, request: Request, user: User = Depends(require_spe
     return svc.out(db, b)
 
 
-@router.put("/{code}/items")
+@router.put("/{code}/items", summary="Lưu danh sách tài liệu đã tách của hồ sơ")
 def put_items(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
               db: Session = Depends(get_db)):
     b = svc.get(db, code)
@@ -155,7 +155,7 @@ def put_items(code: str, request: Request, data: Dict[str, Any] = Body(...), use
     return svc.out(db, b)
 
 
-@router.post("/{code}/split")
+@router.post("/{code}/split", summary="Tách hồ sơ thành các tệp theo đoạn trang")
 def split(code: str, request: Request, data: Dict[str, Any] = Body(default={}), user: User = Depends(require_spend("editor")),
           db: Session = Depends(get_db)):
     b = svc.get(db, code)
@@ -164,7 +164,7 @@ def split(code: str, request: Request, data: Dict[str, Any] = Body(default={}), 
     return {**o, "files": len(o["items"]), "created": n}
 
 
-@router.put("/{code}/title")
+@router.put("/{code}/title", summary="Đổi tiêu đề hồ sơ chứng từ")
 def put_title(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
               db: Session = Depends(get_db)):
     b = svc.get(db, code)
@@ -172,7 +172,7 @@ def put_title(code: str, request: Request, data: Dict[str, Any] = Body(...), use
     return svc.out(db, b)
 
 
-@router.put("/{code}/links")
+@router.put("/{code}/links", summary="Lưu liên kết hồ sơ tới dự án, hợp đồng, đợt thanh toán")
 def put_links(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
               db: Session = Depends(get_db)):
     b = svc.get(db, code)
@@ -180,7 +180,7 @@ def put_links(code: str, request: Request, data: Dict[str, Any] = Body(...), use
     return svc.out(db, b)
 
 
-@router.delete("/{code}")
+@router.delete("/{code}", summary="Xoá hồ sơ chứng từ")
 def delete_bundle(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
     """Removes the bundle, its documents, links, thumbnails and files. Copies already in a payment checklist stay."""
     b = svc.get(db, code)
@@ -202,7 +202,7 @@ def delete_bundle(code: str, request: Request, user: User = Depends(require_spen
 
 
 # ---------------------------------------------------------------- payment checklist (copy + confirm)
-@router.get("/{code}/payment-suggest")
+@router.get("/{code}/payment-suggest", summary="Gợi ý tài liệu của hồ sơ cho checklist đợt thanh toán")
 def payment_suggest(code: str, payment_id: int = Query(...), user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     """Which split document could go to which checklist line of the payment — by category name only, a hint."""
     b = svc.get(db, code)
@@ -219,7 +219,7 @@ def payment_suggest(code: str, payment_id: int = Query(...), user: User = Depend
             "lines": [{"id": d.id, "name": d.name, "required": d.required, "hasFile": bool(d.file_id)} for d in lines], "suggestions": out}
 
 
-@router.post("/{code}/attach-to-payment")
+@router.post("/{code}/attach-to-payment", summary="Đính tài liệu của hồ sơ vào checklist đợt thanh toán")
 def attach_to_payment(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                       db: Session = Depends(get_db)):
     """Copy the bytes of a split document into a checklist line (same rules as uploading there: pending instalment only)."""

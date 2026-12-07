@@ -55,6 +55,7 @@ CSS mới cho bố cục thêm vào **cuối `frontend/css/modules.css`** (hoặ
    ```bash
    ICO_PASS='<mật khẩu admin demo>' bash .claude/skills/web-layout/scripts/run_demo.sh 8765 &
    ICO_PASS='<mật khẩu admin demo>' node .claude/skills/web-layout/scripts/ui_audit.js --widths 1440,390 --out /tmp/ui-audit
+   node .claude/skills/web-layout/scripts/api_smoke.js <url> <passFile> <out.json> [width]   # ghi mọi request /api khi mở từng trang; `--diff a.json b.json` so hai lần chạy (baseline trước / sau khi đổi lớp gọi API)
    ```
    `--pages home,sizing` để chạy vài trang; `--theme light`; `--json` lấy số liệu thô. Script đo 44 trang:
    **LỆCH** (ô nhập cùng hàng lệch > 3 px), **CẮT** (chữ bị `overflow:hidden` / ellipsis, tuỳ chọn select rộng hơn ô),

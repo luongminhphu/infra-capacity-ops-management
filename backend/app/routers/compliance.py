@@ -13,7 +13,7 @@ from ..security import get_current_user
 router = APIRouter(prefix="/api/compliance", tags=["compliance"])
 
 
-@router.get("/findings")
+@router.get("/findings", summary="Danh sách phát hiện compliance theo ngưỡng")
 def get_findings(
     vcenter: Optional[str] = Query(default="all"),
     severity: Optional[str] = Query(default=None),

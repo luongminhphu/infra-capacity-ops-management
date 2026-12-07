@@ -11,39 +11,39 @@ from ..services import entities as svc
 router = APIRouter(prefix="/api", tags=["entities"])
 
 
-@router.get("/search")
+@router.get("/search", summary="Tìm nhanh host, VM, client backup, mã chi phí, nhà cung cấp")
 def search(q: str = Query(min_length=2, max_length=80), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Hosts, VMs (name / IP / guest hostname), backup clients and — with a spend role — every
     business code (OPX / CPX / HD / BG / CTVP / TT) and vendors. At most 8 hits per type."""
     return svc.search(db, user, q)
 
 
-@router.get("/entities/host")
+@router.get("/entities/host", summary="Thẻ thông tin một host")
 def host_card(name: str = Query(min_length=1, max_length=255), vcenter: str = Query(default="", max_length=64),
               user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return svc.host_card(db, user, name, vcenter)
 
 
-@router.get("/entities/vm")
+@router.get("/entities/vm", summary="Thẻ thông tin một VM")
 def vm_card(name: str = Query(min_length=1, max_length=255), vcenter: str = Query(default="", max_length=64),
             user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return svc.vm_card(db, user, name, vcenter)
 
 
-@router.get("/entities/server/{serial}")
+@router.get("/entities/server/{serial}", summary="Thẻ máy chủ vật lý theo serial / service tag")
 def server_card(serial: str = Path(min_length=1, max_length=128), user: User = Depends(get_current_user),
                 db: Session = Depends(get_db)):
     """Physical server (CI registry) by serial / service tag."""
     return svc.server_card(db, user, serial)
 
 
-@router.get("/entities/datastore/{ci_id}")
+@router.get("/entities/datastore/{ci_id}", summary="Thẻ datastore: dung lượng, volume mảng, VM, tác động")
 def datastore_card(ci_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Datastore by CI id: capacity, array volume, VMs, impact."""
     return svc.datastore_card(db, user, ci_id)
 
 
-@router.get("/entities/cluster")
+@router.get("/entities/cluster", summary="Tìm CI của cluster theo tên và vCenter")
 def cluster_ci(name: str = Query(min_length=1, max_length=255), vcenter: str = Query(default="", max_length=64),
                user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Cluster by name (+ vCenter) → CI id for the generic CI card."""

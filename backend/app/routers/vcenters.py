@@ -41,13 +41,13 @@ def _vcenter_public(cfg, db: Session, admin: bool = False):
     }
 
 
-@router.get("")
+@router.get("", summary="Danh sách vCenter và trạng thái đồng bộ")
 def list_vcenters(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     settings = get_settings()
     return [_vcenter_public(cfg, db, is_admin(user)) for cfg in settings.vcenters()]
 
 
-@router.post("/{key}/sync")
+@router.post("/{key}/sync", summary="Đồng bộ một vCenter ngay")
 def sync_one(key: str, db: Session = Depends(get_db), user: User = Depends(require_admin)):
     settings = get_settings()
     cfg = next((c for c in settings.vcenters() if c.key == key), None)
@@ -66,7 +66,7 @@ def sync_one(key: str, db: Session = Depends(get_db), user: User = Depends(requi
     return {**out, "finishedAt": to_iso_utc(out["finishedAt"])}
 
 
-@router.post("/sync-all")
+@router.post("/sync-all", summary="Đồng bộ mọi vCenter ngay")
 def sync_all(user: User = Depends(require_admin)):
     # Every vCenter in parallel, each in its own DB session.
     results = sync_vcenters(get_settings())

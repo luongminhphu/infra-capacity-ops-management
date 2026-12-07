@@ -74,7 +74,7 @@ def _iso(d: Optional[dt.date]) -> Optional[str]:
     return d.isoformat() if d else None
 
 
-@router.get("/help/guide")
+@router.get("/help/guide", summary="Hướng dẫn sử dụng chi tiết (Markdown)")
 def help_guide(user: User = Depends(get_current_user)):
     """The detailed user guide (Markdown) for the in-app help dialog; the client escapes everything it renders."""
     try:
@@ -86,7 +86,7 @@ def help_guide(user: User = Depends(get_current_user)):
 INBOX_LIMIT = 300
 
 
-@router.get("/inbox")
+@router.get("/inbox", summary="Hộp việc cần xử lý từ mọi module")
 def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fresh: bool = False,
               user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Items of every module the user may see; `open` hides items marked done or snoozed."""
@@ -160,7 +160,7 @@ def _open_incidents(db: Session) -> Dict[str, Any]:
 MAX_BULK_ACKS = 200
 
 
-@router.post("/inbox/ack")
+@router.post("/inbox/ack", summary="Đánh dấu xong, hoãn hoặc khôi phục mục trong hộp việc")
 def ack_item(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """One item (`key`) or several (`keys`, ≤ MAX_BULK_ACKS: "Ẩn / xong cả nhóm") marked done, snoozed or restored."""
     raw = data.get("keys") if isinstance(data.get("keys"), list) else [data.get("key")]
@@ -241,7 +241,7 @@ def _assignments(db: Session, keys: List[str]) -> Dict[str, Dict[str, Any]]:
                          "assignedAt": r.assigned_at.isoformat() if r.assigned_at else None} for r in rows}
 
 
-@router.get("/inbox/assignees")
+@router.get("/inbox/assignees", summary="Người có thể nhận xử lý một mục trong hộp việc")
 def inbox_assignees(key: str = "", user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """People one item can be given to: only when the caller sees the item, and only people who see it too
     (name only — no email, role or login details). Not a user directory."""
@@ -255,7 +255,7 @@ def inbox_assignees(key: str = "", user: User = Depends(get_current_user), db: S
             if inbox.visible(it, u, features)]
 
 
-@router.post("/inbox/assign")
+@router.post("/inbox/assign", summary="Giao hoặc bỏ giao người xử lý một mục")
 def assign_item(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user),
                 db: Session = Depends(get_db)):
     """Set or clear "Ai xử lý" of an inbox item. The caller must see the item, and the assignee too
@@ -302,7 +302,7 @@ def assign_item(request: Request, data: Dict[str, Any] = Body(...), user: User =
     return {"ok": True, "assignee": _assignments(db, [key]).get(key)}
 
 
-@router.get("/agenda")
+@router.get("/agenda", summary="Lịch việc sắp tới: hết hạn, đợt thanh toán, mốc dự án")
 def agenda(days: int = Query(default=120, ge=7, le=400), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Dated events of the next `days` days (and overdue ones): Opex expiry, payment instalments,
     license expiry, quotation validity, project milestones."""
@@ -367,12 +367,12 @@ def agenda(days: int = Query(default=120, ge=7, le=400), user: User = Depends(ge
     return {"today": today.isoformat(), "days": days, "items": out}
 
 
-@router.get("/me/prefs")
+@router.get("/me/prefs", summary="Đọc tuỳ chọn cá nhân")
 def get_prefs(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return _stored_prefs(db.get(UserPref, user.username))
 
 
-@router.put("/me/prefs")
+@router.put("/me/prefs", summary="Lưu tuỳ chọn cá nhân")
 def put_prefs(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if len(json.dumps(data, ensure_ascii=False, default=str).encode()) > MAX_PREFS_BYTES:
         raise HTTPException(413, "Tuỳ chọn quá lớn.")
@@ -385,7 +385,7 @@ def put_prefs(data: Dict[str, Any] = Body(...), user: User = Depends(get_current
     return clean
 
 
-@router.post("/admin/ops-alerts/run")
+@router.post("/admin/ops-alerts/run", summary="Kiểm tra cảnh báo vận hành ngay")
 def run_ops_alerts(user: User = Depends(require_admin), db: Session = Depends(get_db)):
     """Check operations alerts now (normally after each scheduled sync)."""
     return ops_alerts.check_and_notify(db)

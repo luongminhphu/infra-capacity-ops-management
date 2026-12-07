@@ -14,7 +14,7 @@ from ..shared.fastjson import FastJSON
 router = APIRouter(prefix="/api/health-score", tags=["health-score"])
 
 
-@router.get("")
+@router.get("", summary="Điểm sức khoẻ của mọi cluster và hệ thống")
 def report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Every cluster and system with its score, level and breakdown (component → deduction → open events)."""
     rep = service.report(db, osc)
@@ -24,7 +24,7 @@ def report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(ge
     return FastJSON(rep)
 
 
-@router.get("/entity")
+@router.get("/entity", summary="Chi tiết điểm sức khoẻ của một cluster hoặc hệ thống")
 def one(ci: Optional[int] = Query(default=None, ge=1), system: Optional[int] = Query(default=None, ge=1),
         user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Breakdown of one cluster (CI id) or one system, for its card."""

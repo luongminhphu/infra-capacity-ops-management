@@ -206,7 +206,7 @@ def _build(payload: SizingPayload) -> Dict[str, Any]:
     return sizing.build_sizing(vms, params, profiles)
 
 
-@router.post("/pdf")
+@router.post("/pdf", summary="Tải PDF kết quả sizing")
 def sizing_pdf(payload: SizingPayload, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     vms, params, profiles = _inputs(payload)
     if not vms or not any(v.qty > 0 for v in vms):
@@ -254,7 +254,7 @@ def _override_logo(data_url: Optional[str]) -> Optional[str]:
     return f"data:{m.group(1).lower()};base64,{m.group(2)}"
 
 
-@router.get("/defaults")
+@router.get("/defaults", summary="Tham số và cấu hình host mặc định của sizing")
 def sizing_defaults(user: User = Depends(get_current_user)):
     params = sizing.SizingParams()
     return {"params": {**params.__dict__, "advisory": params.advisory.__dict__.copy()}, "profiles": sizing.DEFAULT_PROFILES,
@@ -263,7 +263,7 @@ def sizing_defaults(user: User = Depends(get_current_user)):
             "platforms": platforms.meta()}
 
 
-@router.post("/ai-narrative")
+@router.post("/ai-narrative", summary="Nhận định AI cho phương án sizing")
 def sizing_ai_narrative(payload: SizingPayload, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """A7 — AI explanation of the computed option, risks, questions for the customer."""
     from .. import ai_advanced, ai_platform
@@ -277,7 +277,7 @@ def sizing_ai_narrative(payload: SizingPayload, user: User = Depends(get_current
         raise HTTPException(422, str(exc)) from exc
 
 
-@router.post("/calc")
+@router.post("/calc", summary="Tính phương án sizing")
 def sizing_calc(payload: SizingPayload, user: User = Depends(get_current_user)):
     return _build(payload)
 
@@ -295,7 +295,7 @@ async def read_vm_upload(file: UploadFile) -> Dict[str, Any]:
     return parsed
 
 
-@router.post("/import")
+@router.post("/import", summary="Đọc danh sách VM từ file nhập sizing")
 async def sizing_import(file: UploadFile = File(...), user: User = Depends(get_current_user)):
     return await read_vm_upload(file)
 
@@ -347,7 +347,7 @@ def _autowidth(ws, min_w: int = 8, max_w: int = 60):
         ws.column_dimensions[get_column_letter(idx)].width = min(max_w, max(min_w, longest + 2))
 
 
-@router.get("/template")
+@router.get("/template", summary="Tải mẫu Excel nhập VM sizing")
 def sizing_template(user: User = Depends(get_current_user)):
     from openpyxl import Workbook
     wb = Workbook()
@@ -371,7 +371,7 @@ def sizing_template(user: User = Depends(get_current_user)):
     return _xlsx_response(wb, "ICO_Sizing_mau_danh_sach_VM")
 
 
-@router.post("/export")
+@router.post("/export", summary="Tải Excel kết quả sizing")
 def sizing_export(payload: SizingPayload, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Dashboard-style workbook (see excel_sizing.py): Dashboard with KPI tiles and native charts,
     then detail sheets as formatted Excel tables."""

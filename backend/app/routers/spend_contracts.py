@@ -82,7 +82,7 @@ def _touch(c: Contract, user: User) -> None:
 
 
 # ---------------------------------------------------------------- list / create
-@router.get("")
+@router.get("", summary="Danh sách hợp đồng")
 def list_contracts(response: Response, status: Optional[str] = None, opex: Optional[str] = None, capex: Optional[str] = None,
                    q: Optional[str] = None, offset: int = Query(default=0, ge=0), limit: int = Query(default=500, ge=1, le=2000),
                    user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
@@ -106,7 +106,7 @@ def list_contracts(response: Response, status: Optional[str] = None, opex: Optio
              "linkBudget": budget.get(("opex", c.opex_id) if c.opex_id else ("capex", c.capex_project_id))} for c in rows]
 
 
-@router.post("")
+@router.post("", summary="Tạo hợp đồng")
 def create_contract(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                     db: Session = Depends(get_db)):
     title = service._text(data.get("title"), "tên hợp đồng", 255, required=True)
@@ -139,12 +139,12 @@ def create_contract(request: Request, data: Dict[str, Any] = Body(...), user: Us
     return _detail(db, c)
 
 
-@router.get("/{code}")
+@router.get("/{code}", summary="Chi tiết một hợp đồng")
 def get_contract(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     return _detail(db, _contract(db, code))
 
 
-@router.put("/{code}")
+@router.put("/{code}", summary="Sửa hợp đồng")
 def update_contract(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                     db: Session = Depends(get_db)):
     """Title, vendor and note only; the link to Opex / Capex never changes (create a new contract)."""
@@ -162,7 +162,7 @@ def update_contract(code: str, request: Request, data: Dict[str, Any] = Body(...
 
 
 # ---------------------------------------------------------------- versions
-@router.post("/{code}/versions")
+@router.post("/{code}/versions", summary="Tải lên phiên bản mới của hợp đồng")
 async def upload_version(code: str, request: Request, file: UploadFile = File(...), editorParty: str = Form(...),
                          baseVersion: int = Form(...), note: Optional[str] = Form(default=None),
                          user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
@@ -207,7 +207,7 @@ async def upload_version(code: str, request: Request, file: UploadFile = File(..
     return _detail(db, c)
 
 
-@router.get("/{code}/diff")
+@router.get("/{code}/diff", summary="So sánh hai phiên bản hợp đồng")
 def diff_versions(code: str, from_: int = Query(alias="from", ge=1), to: int = Query(ge=1),
                   user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     c = _contract(db, code)
@@ -230,7 +230,7 @@ def diff_versions(code: str, from_: int = Query(alias="from", ge=1), to: int = Q
     return out
 
 
-@router.post("/{code}/diff/ai")
+@router.post("/{code}/diff/ai", summary="Tóm tắt bằng AI khác biệt giữa hai phiên bản hợp đồng")
 def diff_ai_summary(code: str, from_: int = Query(alias="from", ge=1), to: int = Query(ge=1),
                     user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     """A8 — AI summary of the from→to changes (topic, risk for the buyer). Same access as the diff."""
@@ -246,7 +246,7 @@ def diff_ai_summary(code: str, from_: int = Query(alias="from", ge=1), to: int =
 
 
 # ---------------------------------------------------------------- status
-@router.post("/{code}/negotiate")
+@router.post("/{code}/negotiate", summary="Chuyển hợp đồng sang đàm phán")
 def start_negotiation(code: str, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     c = _contract(db, code)
     if c.status != "draft":
@@ -258,7 +258,7 @@ def start_negotiation(code: str, request: Request, user: User = Depends(require_
     return _detail(db, c)
 
 
-@router.post("/{code}/finalize")
+@router.post("/{code}/finalize", summary="Chốt phiên bản hợp đồng")
 def finalize(code: str, request: Request, data: Dict[str, Any] = Body(default={}), user: User = Depends(require_spend("approver")),
              db: Session = Depends(get_db)):
     c = _contract(db, code)
@@ -289,7 +289,7 @@ def finalize(code: str, request: Request, data: Dict[str, Any] = Body(default={}
     return _detail(db, c)
 
 
-@router.post("/{code}/sign")
+@router.post("/{code}/sign", summary="Tải bản ký và đánh dấu hợp đồng đã ký")
 async def sign(code: str, request: Request, file: UploadFile = File(...), signedAt: Optional[str] = Form(default=None),
                user: User = Depends(require_spend("approver")), db: Session = Depends(get_db)):
     """Signed scan after Final, or straight away for an old contract archived without Word versions."""
@@ -324,7 +324,7 @@ async def sign(code: str, request: Request, file: UploadFile = File(...), signed
     return _detail(db, c)
 
 
-@router.post("/{code}/purge/cancel")
+@router.post("/{code}/purge/cancel", summary="Huỷ lịch xoá vĩnh viễn hợp đồng")
 def cancel_purge(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
     c = _contract(db, code)
     if c.purge_due_at is None or c.purge_done_at is not None:
@@ -336,7 +336,7 @@ def cancel_purge(code: str, request: Request, user: User = Depends(require_spend
     return _detail(db, c)
 
 
-@router.post("/{code}/purge/resume")
+@router.post("/{code}/purge/resume", summary="Khôi phục lịch xoá vĩnh viễn hợp đồng")
 def resume_purge(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
     c = _contract(db, code)
     if c.purge_cancelled_at is None or c.purge_done_at is not None:
@@ -349,7 +349,7 @@ def resume_purge(code: str, request: Request, user: User = Depends(require_spend
     return _detail(db, c)
 
 
-@router.get("/{code}/history")
+@router.get("/{code}/history", summary="Lịch sử thay đổi của hợp đồng")
 def contract_history(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     c = _contract(db, code)
     rows = (db.query(AuditLog).filter(AuditLog.action.like("spend.contract.%"), AuditLog.detail.like(f'%"code": "{c.code}"%'))
@@ -357,7 +357,7 @@ def contract_history(code: str, user: User = Depends(require_spend("viewer")), d
     return [{"at": to_iso_utc(r.at), "username": r.username, "action": r.action, "detail": r.detail} for r in rows]
 
 
-@router.delete("/{code}")
+@router.delete("/{code}", summary="Xoá hợp đồng")
 def delete_contract(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
     c = _contract(db, code)
     if c.status in ("final", "signed"):
@@ -389,7 +389,7 @@ def delete_contract(code: str, request: Request, user: User = Depends(require_sp
     return {"ok": True}
 
 
-@router.post("/purge/run")
+@router.post("/purge/run", summary="Chạy xoá vĩnh viễn các hợp đồng đã đến hạn")
 def run_purge(request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
     """Run the purge now (the daily job does it too); only contracts whose waiting time is over."""
     service.audit(db, user, request, "spend.contract.purge_run")

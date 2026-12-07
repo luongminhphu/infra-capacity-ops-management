@@ -19,30 +19,30 @@ def _scope(vcenter: Optional[str], clusters: Optional[str], hosts: Optional[str]
     return Scope.from_query(vcenter or "all", clusters, hosts)
 
 
-@router.get("/infra/summary")
+@router.get("/infra/summary", summary="Tổng quan sức khoẻ hạ tầng theo phạm vi")
 def summary(vcenter: Optional[str] = "all", clusters: Optional[str] = None, hosts: Optional[str] = None,
             user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return infra.summary(db, _scope(vcenter, clusters, hosts))
 
 
-@router.get("/infra/datastores")
+@router.get("/infra/datastores", summary="Danh sách datastore và mức đầy")
 def datastores(vcenter: Optional[str] = "all", clusters: Optional[str] = None, hosts: Optional[str] = None,
                user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return infra.datastores(db, _scope(vcenter, clusters, hosts))
 
 
-@router.get("/infra/datastores/{vcenter_key}/{ds_key}/history")
+@router.get("/infra/datastores/{vcenter_key}/{ds_key}/history", summary="Lịch sử dung lượng một datastore")
 def datastore_history(vcenter_key: str, ds_key: str, days: int = 30, user: User = Depends(get_current_user),
                       db: Session = Depends(get_db)):
     return infra.datastore_history(db, vcenter_key, ds_key, days)
 
 
-@router.get("/infra/storage")
+@router.get("/infra/storage", summary="Danh sách mảng lưu trữ và mức dùng")
 def storage(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return infra.storage(db)
 
 
-@router.post("/infra/storage/sync")
+@router.post("/infra/storage/sync", summary="Đọc lại mọi mảng lưu trữ ngay")
 def storage_sync(user: User = Depends(require_admin)):
     """Read every storage array now (read-only), like the scheduler round does."""
     from ..collectors.scheduler import sync_storages
@@ -50,7 +50,7 @@ def storage_sync(user: User = Depends(require_admin)):
     return {"results": sync_storages(get_settings())}
 
 
-@router.get("/infra/storage/{source_key}/history")
+@router.get("/infra/storage/{source_key}/history", summary="Lịch sử dung lượng một mảng lưu trữ")
 def storage_history(source_key: str, days: int = 30, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     import datetime as dt
     from .. import metrics
@@ -62,13 +62,13 @@ def storage_history(source_key: str, days: int = 30, user: User = Depends(get_cu
     return out
 
 
-@router.get("/infra/snapshots")
+@router.get("/infra/snapshots", summary="Danh sách snapshot VM")
 def snapshots(vcenter: Optional[str] = "all", clusters: Optional[str] = None, hosts: Optional[str] = None,
               osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return osc.filter_vms(db, infra.snapshots(db, _scope(vcenter, clusters, hosts)))
 
 
-@router.get("/infra/alarms")
+@router.get("/infra/alarms", summary="Danh sách alarm vCenter")
 def alarms(vcenter: Optional[str] = "all", clusters: Optional[str] = None, hosts: Optional[str] = None,
            osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     rows = infra.alarms(db, _scope(vcenter, clusters, hosts))
@@ -91,7 +91,7 @@ def _scope_label(db: Session, sc: Scope, osc: OwnerScope) -> str:
     return " · ".join(parts + ([label] if label else []))
 
 
-@router.get("/infra/report.pdf")
+@router.get("/infra/report.pdf", summary="Tải PDF báo cáo sức khoẻ hạ tầng")
 def infra_report_pdf(vcenter: Optional[str] = "all", clusters: Optional[str] = None, hosts: Optional[str] = None,
                      osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Sức khoẻ hạ tầng (PDF): datastore, mảng lưu trữ, snapshot VM, alarm, sức khoẻ host — the rows of the pages."""
@@ -101,7 +101,7 @@ def infra_report_pdf(vcenter: Optional[str] = "all", clusters: Optional[str] = N
     return attachment(data, f"suc-khoe-ha-tang-{stamp()}.pdf")
 
 
-@router.get("/infra/report.xlsx")
+@router.get("/infra/report.xlsx", summary="Tải Excel báo cáo sức khoẻ hạ tầng")
 def infra_report_xlsx(vcenter: Optional[str] = "all", clusters: Optional[str] = None, hosts: Optional[str] = None,
                       osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from .. import excel_infra
@@ -110,7 +110,7 @@ def infra_report_xlsx(vcenter: Optional[str] = "all", clusters: Optional[str] = 
     return attachment(data, f"suc-khoe-ha-tang-{stamp()}.xlsx")
 
 
-@router.get("/infra/health")
+@router.get("/infra/health", summary="Sức khoẻ phần cứng các host")
 def health(vcenter: Optional[str] = "all", clusters: Optional[str] = None, hosts: Optional[str] = None,
            user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return infra.host_health(db, _scope(vcenter, clusters, hosts))
@@ -124,12 +124,12 @@ def _ops_channels(db: Session):
             .order_by(SpendNotifyChannel.name).all())
 
 
-@router.get("/settings/alerts")
+@router.get("/settings/alerts", summary="Đọc quy tắc cảnh báo vận hành")
 def get_alert_rules(user: User = Depends(require_admin), db: Session = Depends(get_db)):
     return alert_rules.out(db, _ops_channels(db))
 
 
-@router.put("/settings/alerts")
+@router.put("/settings/alerts", summary="Lưu quy tắc cảnh báo vận hành")
 def put_alert_rules(request: Request, body: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
                     db: Session = Depends(get_db)):
     before = alert_rules.out(db, [])

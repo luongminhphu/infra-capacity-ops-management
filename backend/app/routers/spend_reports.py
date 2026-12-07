@@ -59,7 +59,7 @@ def _download(content: bytes, media: str, name: str) -> Response:
     return attachment(content, name, media)
 
 
-@router.post("/budget")
+@router.post("/budget", summary="Báo cáo ngân sách (dữ liệu JSON)")
 def budget_json(data: Dict[str, Any] = Body(default={}), user: User = Depends(require_spend("viewer")),
                 db: Session = Depends(get_db)):
     f, r = _build(db, data)
@@ -91,25 +91,25 @@ def _xlsx(db: Session, data: Dict[str, Any], request: Request, user: User) -> Re
                      f"ke-hoach-ngan-sach-IT-{fiscal.today_vn():%Y%m%d}.xlsx")
 
 
-@router.post("/budget.pdf")
+@router.post("/budget.pdf", summary="Tải PDF báo cáo ngân sách")
 def budget_pdf_post(request: Request, data: Dict[str, Any] = Body(default={}), user: User = Depends(require_spend("viewer")),
                     db: Session = Depends(get_db)):
     return _pdf(db, data, request, user)
 
 
-@router.get("/budget.pdf")
+@router.get("/budget.pdf", summary="Tải PDF báo cáo ngân sách theo bộ lọc đã lưu")
 def budget_pdf_get(request: Request, filters: Optional[str] = Query(default=None), user: User = Depends(require_spend("viewer")),
                    db: Session = Depends(get_db)):
     return _pdf(db, _from_query(filters), request, user)
 
 
-@router.post("/budget.xlsx")
+@router.post("/budget.xlsx", summary="Tải Excel báo cáo ngân sách")
 def budget_xlsx_post(request: Request, data: Dict[str, Any] = Body(default={}), user: User = Depends(require_spend("viewer")),
                      db: Session = Depends(get_db)):
     return _xlsx(db, data, request, user)
 
 
-@router.get("/budget.xlsx")
+@router.get("/budget.xlsx", summary="Tải Excel báo cáo ngân sách theo bộ lọc đã lưu")
 def budget_xlsx_get(request: Request, filters: Optional[str] = Query(default=None), user: User = Depends(require_spend("viewer")),
                     db: Session = Depends(get_db)):
     return _xlsx(db, _from_query(filters), request, user)
@@ -125,14 +125,14 @@ def _filter_out(row: SpendSavedFilter, user: User) -> Dict[str, Any]:
             "mine": row.owner_username == user.username, "filters": filters, "createdAt": to_iso_utc(row.created_at)}
 
 
-@router.get("/filters")
+@router.get("/filters", summary="Danh sách bộ lọc báo cáo đã lưu")
 def list_filters(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     rows = (db.query(SpendSavedFilter).filter(or_(SpendSavedFilter.owner_username == user.username, SpendSavedFilter.shared.is_(True)))
             .order_by(SpendSavedFilter.name).limit(200).all())
     return [_filter_out(r, user) for r in rows]
 
 
-@router.post("/filters")
+@router.post("/filters", summary="Lưu bộ lọc báo cáo")
 def save_filter(data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     name = str(data.get("name") or "").strip()
     if not name or len(name) > 100:
@@ -159,7 +159,7 @@ def save_filter(data: Dict[str, Any] = Body(...), user: User = Depends(require_s
     return _filter_out(row, user)
 
 
-@router.delete("/filters/{filter_id}")
+@router.delete("/filters/{filter_id}", summary="Xoá bộ lọc báo cáo đã lưu")
 def delete_filter(filter_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     row = db.get(SpendSavedFilter, filter_id)
     # Not found and not yours answer the same (no hint that another user's filter exists).

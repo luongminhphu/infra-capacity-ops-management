@@ -15,25 +15,25 @@ from .owners import require_owner_admin
 router = APIRouter(prefix="/api", tags=["sla"])
 
 
-@router.get("/maintenance")
+@router.get("/maintenance", summary="Danh sách cửa sổ bảo trì")
 def list_windows(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..owners.service import can_manage
     return {"items": sla.list_windows(db), "canManage": can_manage(user)}
 
 
-@router.post("/maintenance")
+@router.post("/maintenance", summary="Tạo cửa sổ bảo trì")
 def create_window(data: Dict[str, Any] = Body(...), user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
     w = sla.save_window(db, user, data)
     return {"id": w.id}
 
 
-@router.delete("/maintenance/{wid}")
+@router.delete("/maintenance/{wid}", summary="Xoá cửa sổ bảo trì")
 def delete_window(wid: int, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
     sla.delete_window(db, user, wid)
     return {"ok": True}
 
 
-@router.get("/sla")
+@router.get("/sla", summary="SLA các hệ thống theo tháng")
 def sla_report(month: Optional[str] = Query(default=None, pattern=r"^\d{4}-\d{2}$"), osc: OwnerScope = Depends(owner_scope_query),
                user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     out = sla.report(db, month, sla.scope_system_ids(db, osc))
@@ -41,7 +41,7 @@ def sla_report(month: Optional[str] = Query(default=None, pattern=r"^\d{4}-\d{2}
     return out
 
 
-@router.get("/kpi")
+@router.get("/kpi", summary="KPI điều hành 12 tháng")
 def kpi_history(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """KPI điều hành 12 tháng (kpi.py): tỷ lệ ghi mỗi ngày + MTTA / MTTR + % hệ thống đạt SLA theo tháng."""
     from .. import kpi

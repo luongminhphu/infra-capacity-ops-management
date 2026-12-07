@@ -33,12 +33,12 @@ def _kind(kind: str) -> str:
     return kind
 
 
-@router.get("")
+@router.get("", summary="Báo cáo vòng đời phiên bản, bản vá và chứng chỉ TLS")
 def report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return service.report(db, osc=osc)
 
 
-@router.post("/scan")
+@router.post("/scan", summary="Đọc chứng chỉ TLS ngay bằng handshake")
 def scan_now(user: User = Depends(require_admin), db: Session = Depends(get_db)):
     """Read every TLS certificate now (TLS handshake only), instead of waiting for the daily scan."""
     from .. import data_access
@@ -49,7 +49,7 @@ def scan_now(user: User = Depends(require_admin), db: Session = Depends(get_db))
     return _changed(db, user, "lifecycle.tls.scan", res)
 
 
-@router.post("/import/{kind}")
+@router.post("/import/{kind}", summary="Thay bảng EoGS hoặc VMSA bằng file Excel")
 async def import_table(kind: str, request: Request, file: UploadFile = File(...), user: User = Depends(require_admin),
                        db: Session = Depends(get_db)):
     """Replace the EoGS or VMSA table with the rows of an .xlsx (layout of the template)."""
@@ -63,7 +63,7 @@ async def import_table(kind: str, request: Request, file: UploadFile = File(...)
     return _changed(db, user, f"lifecycle.{kind}.import", {"rows": n, "file": (file.filename or "")[:120]})
 
 
-@router.post("/eogs")
+@router.post("/eogs", summary="Thêm hoặc sửa một dòng EoGS")
 def add_eogs(data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
     """Add or update one EoGS row (product + version line)."""
     try:
@@ -76,7 +76,7 @@ def add_eogs(data: Dict[str, Any] = Body(...), user: User = Depends(require_admi
     return _changed(db, user, "lifecycle.eogs.save", r)
 
 
-@router.delete("/{kind}/{rid}")
+@router.delete("/{kind}/{rid}", summary="Xoá một dòng EoGS hoặc VMSA")
 def delete_row(kind: str, rid: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     row = db.get(TABLES[_kind(kind)], rid)
     if row is None:
@@ -86,18 +86,18 @@ def delete_row(kind: str, rid: int, user: User = Depends(require_admin), db: Ses
     return _changed(db, user, f"lifecycle.{kind}.delete", detail)
 
 
-@router.get("/template/{kind}.xlsx")
+@router.get("/template/{kind}.xlsx", summary="Tải mẫu Excel nhập EoGS hoặc VMSA")
 def template(kind: str, user: User = Depends(get_current_user)):
     return attachment(service.template(_kind(kind)), f"ICO_mau_{kind}.xlsx")
 
 
-@router.get("/report.xlsx")
+@router.get("/report.xlsx", summary="Tải Excel báo cáo vòng đời và bảo mật")
 def report_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..excel_lifecycle import build_xlsx
     return attachment(build_xlsx(service.report(db, osc=osc)), "ICO_Vong_doi_bao_mat.xlsx")
 
 
-@router.get("/report.pdf")
+@router.get("/report.pdf", summary="Tải PDF báo cáo vòng đời và bảo mật")
 def report_pdf(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..report_lifecycle import build_pdf
     return attachment(build_pdf(service.report(db, osc=osc), user.display_name or user.username), "ICO_Vong_doi_bao_mat.pdf")
