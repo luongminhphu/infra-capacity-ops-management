@@ -8,7 +8,7 @@ Rules (enforced here, never only in the UI):
 """
 import datetime as dt
 from decimal import Decimal
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, Response, UploadFile
 from sqlalchemy import and_, case, func
@@ -19,9 +19,9 @@ from ..database import get_db
 from ..features import require_feature
 from ..models import User
 from ..pagination import paginate
-from ..spend import budget_plan, execution, files, fiscal, payments as payment_ops, service
+from ..spend import budget_plan, doc_bundles, execution, files, fiscal, payments as payment_ops, service
 from ..spend.models import (
-    Contract, ContractPayment, OpexItem, PaymentDocDefault, PaymentDocument, SpendFile, SpendVendor,
+    Contract, ContractPayment, DocBundle, DocItem, OpexItem, PaymentDocDefault, PaymentDocument, SpendFile, SpendVendor,
 )
 from ..spend.roles import require_spend
 from ..timeutil import to_iso_utc
@@ -341,29 +341,81 @@ def delete_document(code: str, payment_id: int, doc_id: int, request: Request, u
     return _out(db, c)
 
 
-def attach_bytes(db: Session, user: User, request: Request, c: Contract, p: ContractPayment, d: PaymentDocument, data: bytes,
-                 filename: Optional[str], **audit_extra: Any) -> None:
-    """Store `data` as the checklist file of `d` (replaces the old one) and commit. Shared with the document bundles
-    (copy of a split document): pending instalments only, audited, the old object is deleted after the commit."""
+def attach_many(db: Session, user: User, request: Request, c: Contract, p: ContractPayment,
+                entries: List[Tuple[PaymentDocument, bytes, Optional[str], Dict[str, Any]]]) -> None:
+    """Store each `(line, data, filename, audit_extra)` as the checklist file of its line (replaces the old one) in ONE
+    commit: any error rolls back and discards every stored object. Pending instalments only, audited per line,
+    old objects deleted after the commit. Shared with the document bundles (copies of split documents)."""
     if p.status != "pending":
         raise HTTPException(409, "Đợt đã nộp hồ sơ / đã thanh toán — mở lại đợt để thay file hồ sơ.")
-    row, tmp, final = files.store(db, data, filename, user.username)
-    old = db.get(SpendFile, d.file_id) if d.file_id else None
+    stored: List[Tuple[Any, Any]] = []
+    olds: List[SpendFile] = []
     try:
-        d.file_id = row.id
-        db.flush()
-        if old is not None:
-            db.delete(old)
-        service.audit(db, user, request, "spend.payment.doc_file", code=c.code, seq=p.seq, doc=d.name, file=row.original_name,
-                      sha256=row.sha256, **audit_extra)
+        for d, data, filename, extra in entries:
+            row, tmp, final = files.store(db, data, filename, user.username)
+            stored.append((tmp, final))
+            old = db.get(SpendFile, d.file_id) if d.file_id else None
+            d.file_id = row.id
+            db.flush()
+            if old is not None:
+                db.delete(old)
+                olds.append(old)
+            service.audit(db, user, request, "spend.payment.doc_file", code=c.code, seq=p.seq, doc=d.name, file=row.original_name,
+                          sha256=row.sha256, **extra)
         db.commit()
-        files.finalize(tmp, final)
+        for tmp, final in stored:
+            files.finalize(tmp, final)
     except Exception:
         db.rollback()
-        files.discard(tmp)
+        for tmp, _ in stored:
+            files.discard(tmp)
         raise
-    if old is not None:
+    for old in olds:
         files.remove(old)
+
+
+def attach_bytes(db: Session, user: User, request: Request, c: Contract, p: ContractPayment, d: PaymentDocument, data: bytes,
+                 filename: Optional[str], **audit_extra: Any) -> None:
+    attach_many(db, user, request, c, p, [(d, data, filename, audit_extra)])
+
+
+MAX_BULK = 50
+
+
+@router.post("/contracts/{code}/payments/{payment_id}/documents/attach-items", summary="Gắn nhiều tài liệu đã tách vào checklist đợt")
+def attach_items(code: str, payment_id: int, request: Request, data: Dict[str, Any] = Body(...),
+                 user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+    """All-or-nothing: copies split documents (possibly of several bundles) into empty checklist lines. Never ticks `done`."""
+    c = _contract(db, code)
+    p = _payment(db, c, payment_id)
+    if p.status != "pending":
+        raise HTTPException(409, "Đợt đã nộp hồ sơ / đã thanh toán — mở lại đợt để thay file hồ sơ.")
+    pairs = data.get("pairs")
+    if not isinstance(pairs, list) or not 1 <= len(pairs) <= MAX_BULK:
+        _bad(f"Cần 1–{MAX_BULK} cặp tài liệu ↔ dòng hồ sơ.")
+    keys = []
+    for x in pairs:
+        if not isinstance(x, dict) or not isinstance(x.get("bundle"), str) or type(x.get("itemId")) is not int or type(x.get("documentId")) is not int:
+            _bad("Mỗi cặp cần bundle, itemId, documentId.")
+        keys.append((x["bundle"], x["itemId"], x["documentId"]))
+    if len({k[2] for k in keys}) != len(keys) or len({k[:2] for k in keys}) != len(keys):
+        _bad("Mỗi tài liệu và mỗi dòng hồ sơ chỉ được chọn một lần.")
+    lines = {d.id: d for d in db.query(PaymentDocument).filter(PaymentDocument.payment_id == p.id, PaymentDocument.id.in_({k[2] for k in keys}))}
+    items = {(b.code, i.id): i for i, b in db.query(DocItem, DocBundle).join(DocBundle, DocBundle.id == DocItem.bundle_id)
+             .filter(DocBundle.code.in_({k[0] for k in keys}), DocItem.id.in_({k[1] for k in keys}), DocItem.superseded_at.is_(None))}
+    blobs = {f.id: f for f in db.query(SpendFile).filter(SpendFile.id.in_([i.file_id for i in items.values() if i.file_id] or [0]))}
+    plan = []
+    for bundle, item_id, doc_id in keys:
+        d, it = lines.get(doc_id), items.get((bundle, item_id))
+        if d is None:
+            raise HTTPException(404, "Không tìm thấy dòng hồ sơ trong đợt này.")
+        if it is None or it.file_id not in blobs:
+            raise HTTPException(404 if it is None else 409, "Không tìm thấy tài liệu đã tách (hoặc chưa tách thành file) trong hồ sơ.")
+        if d.file_id:
+            raise HTTPException(409, f"Dòng “{d.name}” đã có file — xoá file cũ trước khi gắn.")
+        plan.append((d, doc_bundles.read_file(blobs[it.file_id]), blobs[it.file_id].original_name, {"bundle": bundle, "itemId": item_id}))
+    attach_many(db, user, request, c, p, plan)
+    return _out(db, c)
 
 
 @router.post("/contracts/{code}/payments/{payment_id}/documents/{doc_id}/file", summary="Đính tệp vào chứng từ của đợt thanh toán")
