@@ -48,14 +48,16 @@ Chủ sản phẩm chọn: tự động hoá chuỗi trước; phạm vi P0 + P1
 - [ ] `check_api_usage.py` OK; `api_client.js` khớp generator.
 - [ ] `ui_audit.js` 1440 + 390 cho `#/contracts`, `#/budget/opex`, `#/budget/item?...`, `#/docbundles`: không lệch hàng / cắt chữ / cuộn ngang.
 
-# Task
+# Sửa sau Gate 1 (xem CHALLENGES-finance-flow.md C-01..C-10 — ưu tiên hơn D1–D9 ở trên khi mâu thuẫn)
+
+# Task — PR 1 (chuỗi hợp đồng → đợt → chứng từ)
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| F-01 | Backend D1 + D2 + D4: cột `value_amount`, điền sẵn khi tạo (kể cả `proposalCode`), `contract_step`, `step` / `flow` / `related` trong API hợp đồng, endpoint lịch đợt; test | — | Cao (schema, tiền) | todo |
-| F-02 | Backend D5 + D7: bulk attach, `_next` bước docs, ngưỡng trong settings + workflow; test | F-01 | Cao (workflow) | todo |
-| F-03 | Backend D8: endpoint workspace; test số truy vấn; chạy generator | F-01, F-02 | TB | todo |
-| F-04 | Frontend hợp đồng: kết luận, nút bước kế, thanh bước cha, giá trị, Liên quan, hộp thoại lịch đợt theo mẫu | F-01 | TB | todo |
-| F-05 | Frontend D5 + D6: gắn hàng loạt ở checklist + gợi ý trên hồ sơ, tờ trình “Tạo hợp đồng”, `spCodeLink`, điều hướng không setTimeout; ngưỡng ở Quản trị | F-02, F-04 | TB | todo |
-| F-06 | Frontend D8: trang Hồ sơ khoản chi + route + nút từ khung Opex / Capex | F-03, F-05 | TB | todo |
-| F-07 | P2 D9 | F-06 | Thấp | todo |
-| F-08 | Gate 2, `/simplify`, `/security-review`, docs `huong-dan-chi-tiet.md` | tất cả | — | todo |
+| F-01 | Backend hợp đồng: `value_amount` (+CHECK), `contract_value` dùng nó, `PUT /value`, điền sẵn khi tạo (Opex / `proposalCode`), `contract_step` + `_next`, `step` trong danh sách + `GET /contracts/steps`, `related` trong chi tiết, `payments/plan`; generator; test | — | Cao | todo |
+| F-02 | Backend chứng từ: bulk attach-items all-or-nothing, `_next` bước docs (C-01); test | F-01 | Cao | todo |
+| F-03 | Frontend hợp đồng: kết luận từ `/steps`, nút bước kế, thanh bước cha, giá trị + sửa giá trị, Liên quan, hộp thoại lịch theo mẫu | F-01 | TB | todo |
+| F-04 | Frontend: gắn hàng loạt ở checklist, tờ trình → Tạo hợp đồng, `spCodeLink` | F-02, F-03 | TB | todo |
+| F-05 | Gate 2, /simplify, /security-review, docs | tất cả | — | todo |
+
+# Task — PR 2 (sau khi PR 1 merge)
+- F-11 ngưỡng D7 theo C-02; F-12 Hồ sơ khoản chi D8 dùng chung hàm dựng chi tiết; F-13 P2 D9.
