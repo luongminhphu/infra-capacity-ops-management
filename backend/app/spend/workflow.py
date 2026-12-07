@@ -8,6 +8,7 @@ from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from . import execution, fiscal, settings as spend_settings
+from .payments import reached
 from .models import (
     BudgetPlan, BudgetPlanLine, CapexProject, Contract, ContractPayment, DocLink, OpexItem, PaymentDocument, Proposal,
     ProposalOpex, QuoteRequest, RenovationProject,
@@ -26,13 +27,18 @@ def _opt(done: bool, note: Optional[str] = None) -> Tuple[str, Optional[str]]:
     return ("done", note) if done else ("optional", note)
 
 
+def _reached(c: Dict[str, Any]) -> bool:
+    return reached(c["status"], (p["status"] for p in c["payments"]))
+
+
 def contract_step(c: Dict[str, Any]) -> Dict[str, Any]:
     """The one next step of a contract: c = {code, status, versions, payments: [{id, seq, status}]}. `label` never carries the
     contract code (the caller shows it: `code`). A step about one instalment also carries `paymentId` and `seq`."""
     extra: Dict[str, Any] = {}
-    if c["status"] in ("draft", "negotiating"):
+    behind = _reached(c)    # contract stage done: go on with the instalments
+    if not behind and c["status"] in ("draft", "negotiating"):
         key, label, role = ("finalize", "Chốt Final", "approver") if c["versions"] else ("upload", "Tải bản v1", "editor")
-    elif c["status"] == "final":
+    elif not behind and c["status"] == "final":
         key, label, role = "sign", "Tải bản ký", "approver"
     elif not c["payments"]:
         key, label, role = "schedule", "Khai đợt thanh toán", "editor"
@@ -78,7 +84,7 @@ def _next(kind: str, current: Optional[str], f: Dict[str, Any], finished: bool) 
     if current == "approve":
         return {"label": "Duyệt dự án", "action": "cpx-approve", "code": None, "role": "approver"}
     if current == "contract":
-        todo = next((c for c in cts if c["status"] != "signed"), None)
+        todo = next((c for c in cts if not _reached(c)), None)
         if todo is None:
             return {"label": "Tạo hợp đồng", "action": "ct-new", "code": None, "role": "editor"}
         return _next_of(contract_step(todo))
@@ -108,7 +114,7 @@ def steps(kind: str, f: Dict[str, Any]) -> Dict[str, Any]:
         st.update({k: ("optional", note) for k in ("contract", "schedule", "payment", "docs")})
     else:
         pay_done = bool(pays) and all(p["status"] == "paid" for p in pays)
-        st["contract"] = ("done" if cts and all(c["status"] == "signed" for c in cts) else "todo", None)
+        st["contract"] = ("done" if cts and all(_reached(c) for c in cts) else "todo", None)
         st["schedule"] = ("done" if cts and pays and all(c["payments"] for c in cts) else "todo", None)
         st["payment"] = ("done" if pay_done else "todo", None)
         missing = sum(1 for p in pays if p["status"] == "paid" and p.get("docsMissing"))
@@ -122,8 +128,12 @@ def steps(kind: str, f: Dict[str, Any]) -> Dict[str, Any]:
     current = None if terminal else (blocking[0] if blocking else None)
     finished = not blocking and not terminal
     st["done"] = ("done", None) if not blocking else ("todo", None)
-    out = [{"key": k, "label": lbl, "state": "current" if k == current else st[k][0], "note": st[k][1]} for k, lbl in labels]
     keys = [k for k, _ in labels]
+    if current:    # one-way bar (D11): data already present after the current step is not shown as done; optional stays
+        for k in keys[keys.index(current) + 1:]:
+            if st[k][0] in ("done", "warn"):
+                st[k] = ("todo", None)
+    out = [{"key": k, "label": lbl, "state": "current" if k == current else st[k][0], "note": st[k][1]} for k, lbl in labels]
     note = None
     budget, scheduled = f.get("budget") or 0, f.get("scheduled") or 0
     if finished and not inherited and budget > 0 and scheduled < budget:
