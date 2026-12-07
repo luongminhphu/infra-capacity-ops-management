@@ -189,8 +189,8 @@ function srVerdictHtml() {
   if (!r || srState.error) return '';
   const { soonN, status } = srSoon(r);
   const points = r.decisions.map(d => `${d.title} (${uiMoney(d.amount)}) → ${d.decision} · ${d.timeframe}`);
-  return uiVerdict(status.cls, `${r.scopeLabel} · ${uiNumber(r.totals.count)} dòng · trước VAT ${uiMoney(r.totals.net)}`, r.headline,
-    points.length ? points : [soonN ? `Quyết định gia hạn / ngừng ${soonN} khoản hết hạn trong 12 tháng.` : 'Không có khoản nào cần quyết định trong phạm vi lọc.']);
+  return uiVerdict(status.cls, `${r.scopeLabel} · ${uiNumber(r.totals.count)} dòng · sau VAT ${uiMoney(r.totals.total)}`, r.headline,
+    [`Trước VAT: ${uiMoney(r.totals.net)}.`, ...(points.length ? points : [soonN ? `Quyết định gia hạn / ngừng ${soonN} khoản hết hạn trong 12 tháng.` : 'Không có khoản nào cần quyết định trong phạm vi lọc.'])]);
 }
 
 function srIsFirstTime() {

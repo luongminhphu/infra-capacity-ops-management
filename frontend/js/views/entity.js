@@ -656,7 +656,7 @@ function openPalette() {
     dlg.id = 'palDialog';
     dlg.className = 'src-dialog pal-dialog';
     dlg.setAttribute('aria-label', 'Tìm kiếm');
-    dlg.innerHTML = `<input type="text" id="palInput" placeholder="Tìm host, VM, serial, asset tag, datastore, mã OPX / CPX / HD / BG / CTVP / TT, nhà cung cấp, trang…" autocomplete="off" aria-controls="palList">
+    dlg.innerHTML = `<input type="text" id="palInput" placeholder="Tìm host, VM, serial, datastore, mã khoản / hợp đồng, trang…" autocomplete="off" aria-controls="palList">
       <ul class="pal-list" id="palList" role="listbox"></ul><p class="pal-hint">↑ ↓ chọn · Enter mở · Esc đóng</p>`;
     document.body.appendChild(dlg);
     $('#palInput').addEventListener('input', palQuery);

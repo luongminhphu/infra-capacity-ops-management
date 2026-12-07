@@ -60,15 +60,12 @@ function cpxRender() {
       <div class="hm-list">
         ${spToolbar('', spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="capex"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-cpx-new><i data-lucide="plus"></i>Thêm dự án</button>' : '')}
         ${spFilterChip(filterLabels)}
-        <div class="sp-search-row">
-          <label class="sr-only" for="cpxQ">Tìm dự án Capex</label>
-          <input id="cpxQ" type="search" data-cpx-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên dự án">
+        ${spSearchRow('cpxQ', `data-cpx-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên dự án"`, `
           <details class="sp-more"${f.fy || f.status ? ' open' : ''}><summary>Lọc${f.fy || f.status ? ` <span class="n">${(f.fy ? 1 : 0) + (f.status ? 1 : 0)}</span>` : ''}</summary>
             <div class="sp-filters sp-filters-pop">
               <label class="field"><span>Năm tài chính</span><select data-cpx-filter="fy">${spOpt('', 'Tất cả', f.fy)}${m.fiscalYears.map(y => spOpt(y, `FY ${y}`, f.fy)).join('')}</select></label>
               <label class="field"><span>Trạng thái</span><select data-cpx-filter="status">${spOpt('', 'Tất cả', f.status)}${Object.entries(CPX_STATUS).map(([k, [, t]]) => spOpt(k, t, f.status)).join('')}</select></label>
-            </div></details>
-        </div>
+            </div></details>`)}
         ${cpxState.error ? `${uiError(cpxState.error)}` : ''}
         ${rows ? `<ul class="hm-rows" id="cpxList" role="listbox" tabindex="0" aria-label="Dự án Capex">${rows}</ul>
           <div class="hm-hint"><span>${list.length} dự án</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>`
@@ -180,7 +177,7 @@ async function cpxOpenDetail(code, focus) {
     <div class="table-scroll table-scroll-flat"><table class="data-table table-stack table-stack-prose">
       <thead><tr><th></th><th>Hạng mục</th><th class="num">Giá trị sau VAT</th><th>Gia hạn dự kiến</th><th>Opex</th></tr></thead>
       <tbody>${itemRows || uiEmptyRow(5, 'Chưa có hạng mục.')}</tbody></table></div>
-    <p class="panel-sub">“Theo Capex”: khoản tự cập nhật khi sửa dự án. Đã xác nhận hoặc sửa tay thì không bị ghi đè — nếu kế hoạch đổi sẽ hiện “Lệch kế hoạch”.</p>
+    <p class="panel-sub">Cột Opex: “Theo Capex” = khoản tự cập nhật khi sửa dự án. Đã xác nhận hoặc sửa tay thì không bị ghi đè — nếu kế hoạch đổi sẽ hiện “Lệch kế hoạch”.</p>
     ${orphans}
     ${spRefsHtml(p.refs)}
     ${spExecHtml(p.execution, p.contracts, spCan('approver') ? '<button class="btn btn-ghost btn-sm" type="button" data-pp-import-for="1"><i data-lucide="upload"></i>Nhập tờ trình đã duyệt (PDF)</button>' : '')}

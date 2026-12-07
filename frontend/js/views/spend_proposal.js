@@ -55,12 +55,12 @@ function ppRender() {
     <div class="panel-head">
       <div><div class="panel-title" role="heading" aria-level="2">Tờ trình</div><p class="panel-sub">Soạn tờ trình từ mẫu .docx của công ty cho một dự án Capex hoặc một / nhiều khoản Opex. ${ppState.ai.enabled ? 'AI đang bật: nội dung từng mục được soạn sẵn để bạn chỉnh tiếp.' : 'AI đang tắt: file chỉ điền các trường dữ liệu và bảng chi phí.'}</p></div>
     </div>
-    ${noTpl ? '<div class="insight-box">Chưa có mẫu tờ trình. Quản trị viên tải Mẫu A / Mẫu B (.docx) ở Cài đặt → Chi phí &amp; nhắc hạn → Tờ trình &amp; AI.</div>' : ''}
+    ${noTpl ? `<div class="insight-box">Chưa có mẫu tờ trình. ${spCan('admin') ? `Tải Mẫu A / Mẫu B (.docx) ở ${navLink('set-spend', 'inline-link', 'Cài đặt → Chi phí &amp; nhắc hạn')}, mục Tờ trình &amp; AI.` : 'Quản trị viên tải Mẫu A / Mẫu B (.docx) trong Cài đặt.'}</div>` : ''}
     <h2 class="sr-only">Danh sách tờ trình</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách tờ trình">
       <div class="hm-list">
         ${spToolbar('', importBtn + newBtn)}
-        <div class="sp-search-row"><label class="sr-only" for="ppQ">Tìm tờ trình</label><input id="ppQ" type="search" data-pp-q-input placeholder="Mã, tiêu đề, mã khoản…"></div>
+        ${spSearchRow('ppQ', 'data-pp-q-input placeholder="Mã, tiêu đề, mã khoản…"')}
         ${ppState.error ? uiError(ppState.error) : ''}
         ${groups ? `<ul class="hm-rows" id="ppList" role="listbox" tabindex="0" aria-label="Tờ trình, nhóm theo trạng thái">${groups}</ul>`
           : uiEmpty('Chưa có tờ trình. Tờ trình soạn từ một dự án Capex, khoản Opex hoặc gói so sánh báo giá.',

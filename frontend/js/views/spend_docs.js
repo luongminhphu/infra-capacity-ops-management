@@ -5,7 +5,7 @@
    The checklist of a payment receives a COPY of a document, confirmed line by line here (never automatic).
    ========================================================= */
 
-const dbState = { list: [], q: '', selected: null, cur: null, items: [], error: null, bound: false, timer: null, dirty: false };
+const dbState = { list: [], q: '', selected: null, cur: null, items: [], error: null, bound: false, timer: null, dirty: false, ai: false };
 const DB_STATUS = { uploaded: ['na', 'Mới tải lên'], analyzing: ['warn', 'Đang phân tích'], review: ['warn', 'Chờ duyệt'], split: ['ok', 'Đã tách'], failed: ['bad', 'Phân tích lỗi'] };
 const DB_KIND = { project: 'Dự án', contract: 'Hợp đồng', payment: 'Đợt thanh toán', capex: 'Capex', opex: 'Opex' };
 const DB_QUERY = { project: 'project_id', contract: 'contract_id', payment: 'payment_id', capex: 'capex_project_id', opex: 'opex_id' };
@@ -33,6 +33,8 @@ async function renderDocsPage(keepCounts) {
   if (list.status === 'fulfilled') { dbState.list = list.value.items; dbState.error = null; }
   else { dbState.list = []; dbState.error = list.reason.message; }
   dbState.pendingPayments = pend.status === 'fulfilled' ? pend.value : 0;
+  const ai = await aiStatus();
+  dbState.ai = !!(ai.enabled && ai.tasks.doc_split);
   dbRenderList();
   await uiShowFirst(dbState.list.map(b => b.code), dbState.selected, dbOpen);
 }
@@ -59,17 +61,14 @@ function dbRenderList() {
     <h2 class="sr-only">Danh sách hồ sơ chứng từ</h2>
     <section class="hm-split panel sp-split" aria-label="Hồ sơ chứng từ">
       <div class="hm-list">
-        <div class="sp-search-row">
-          <label class="sr-only" for="dbQ">Tìm hồ sơ</label>
-          <input id="dbQ" type="search" value="${esc(dbState.q)}" placeholder="Mã hoặc tiêu đề hồ sơ">
-          ${dbCanEdit() ? '<button class="btn btn-primary btn-sm" type="button" data-db-new><i data-lucide="upload"></i>Tải hồ sơ</button>' : ''}
-        </div>
+        ${spToolbar('', dbCanEdit() ? '<button class="btn btn-primary btn-sm" type="button" data-db-new><i data-lucide="upload"></i>Tải hồ sơ</button>' : '')}
+        ${spSearchRow('dbQ', `value="${esc(dbState.q)}" placeholder="Mã hoặc tiêu đề hồ sơ"`)}
         ${dbState.error ? uiError(dbState.error) : ''}
         ${list.length ? `<ul class="hm-rows" id="dbList" role="listbox" tabindex="0" aria-label="Bộ hồ sơ chứng từ">${list.map(dbRow).join('')}</ul>`
-          : uiEmpty(dbCanEdit() ? 'Chưa có bộ hồ sơ. Tải một file PDF scan tổng để AI đề xuất cách tách theo loại tài liệu.' : 'Chưa có bộ hồ sơ.')}
+          : uiEmpty(dbCanEdit() ? `Chưa có bộ hồ sơ. Tải một file PDF scan tổng để ${dbState.ai ? 'AI đề xuất cách tách' : 'tự chia'} theo loại tài liệu.` : 'Chưa có bộ hồ sơ.')}
         <div class="hm-hint"><span>${list.length} bộ hồ sơ</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>
       </div>
-      <div class="hm-detail sp-detail" id="dbDetail" aria-live="polite" aria-labelledby="spPaneTitle">${list.length ? uiNote('Đang mở…') : ''}</div>
+      <div class="hm-detail sp-detail" id="dbDetail" aria-live="polite" aria-labelledby="spPaneTitle">${list.length ? uiNote('Đang mở…') : uiEmpty('Chọn một bộ hồ sơ ở danh sách bên trái.')}</div>
     </section>`;
   refreshIcons();
 }

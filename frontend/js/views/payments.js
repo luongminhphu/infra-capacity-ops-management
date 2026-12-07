@@ -5,7 +5,7 @@
 /* List → detail (pages/danh-sach.md): payments grouped by due date with a total per group; selecting one opens its own
    pane (checklist, next-step button) beside the list; "Mở hợp đồng" opens the contract. */
 const PAY_DEFAULT = { status: 'open' };
-const payListState = { ...PAY_DEFAULT, selected: null, data: null, bound: false };
+const payListState = { ...PAY_DEFAULT, q: '', selected: null, data: null, bound: false };
 const PAY_VIEWS = [['open', 'Chưa thanh toán'], ['paid', 'Đã thanh toán'], ['all', 'Tất cả']];
 
 function payBuckets(items) {
@@ -35,6 +35,8 @@ async function renderPaymentsPage(keepPane) {
   let d;
   try { d = await api.spendPayments.allPayments({ query: { status: payListState.status } }); }
   catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
+  const q = payListState.q.trim().toLowerCase();
+  if (q) d.items = d.items.filter(p => [p.contractCode, p.contractTitle, p.title, payName(p), p.vendor].some(v => (v || '').toLowerCase().includes(q)));   // client side, like the other lists
   payListState.data = d;
   const pid = (p) => `${p.contractCode}:${p.seq}`;
   if (!d.items.some(p => pid(p) === payListState.selected)) payListState.selected = d.items.length ? pid(d.items[0]) : null;
@@ -61,8 +63,9 @@ async function renderPaymentsPage(keepPane) {
     <section class="hm-split panel sp-split" aria-label="Danh sách đợt thanh toán">
       <div class="hm-list">
         ${spToolbar(spViews('data-paylist', payListState.status, PAY_VIEWS.map(([k, t]) => [k, esc(t)])))}
+        ${spSearchRow('payQ', `value="${esc(payListState.q)}" placeholder="Mã hợp đồng, tên đợt, nhà cung cấp"`)}
         ${spFilterChip(payListState.status === PAY_DEFAULT.status || payListState.status === 'all' ? [] : [payViewLabel])}
-        ${groups ? `<ul class="hm-rows" id="payList" role="listbox" tabindex="0" aria-label="Đợt thanh toán, nhóm theo hạn">${groups}</ul>` : payListState.status !== 'all' ? spFilteredEmpty('đợt', [payViewLabel.toLowerCase()], '<button class="btn btn-ghost btn-sm" type="button" data-paylist="all">Xem tất cả</button>') : uiEmpty('Không có đợt thanh toán nào. Bước 1: ký hợp đồng. Bước 2: lập lịch thanh toán trong', navLink('spend-contracts', 'inline-link', 'chi tiết hợp đồng') + '. Bước 3: đợt hiện ở đây để nộp hồ sơ và ghi nhận thanh toán.')}
+        ${groups ? `<ul class="hm-rows" id="payList" role="listbox" tabindex="0" aria-label="Đợt thanh toán, nhóm theo hạn">${groups}</ul>` : q || payListState.status !== 'all' ? spFilteredEmpty('đợt', [q && `khớp “${q}”`, payListState.status !== 'all' && payViewLabel.toLowerCase()].filter(Boolean), q ? undefined : '<button class="btn btn-ghost btn-sm" type="button" data-paylist="all">Xem tất cả</button>') : uiEmpty('Không có đợt thanh toán nào. Bước 1: ký hợp đồng. Bước 2: lập lịch thanh toán trong', navLink('spend-contracts', 'inline-link', 'chi tiết hợp đồng') + '. Bước 3: đợt hiện ở đây để nộp hồ sơ và ghi nhận thanh toán.')}
         <div class="hm-hint"><span>${d.items.length} đợt · sớm nhất trước</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>
       </div>
       <div class="hm-detail sp-detail" id="ctDetail" aria-live="polite" aria-labelledby="spPaneTitle">${keepHtml !== null ? keepHtml : d.items.length ? uiNote('Đang mở…') : uiEmpty('Chưa có đợt nào để chọn.', navLink('spend-contracts', 'btn btn-secondary btn-sm', 'Mở Hợp đồng để thêm đợt'))}</div>
@@ -116,13 +119,20 @@ async function payShowItem(row) {
   };
 }
 
+let paySearchTimer = null;
 function payBindList() {
   const mount = $('#spendMount');
+  mount.oninput = (e) => {
+    if (spState.sub !== 'payments' || !e.target.closest('#payQ')) return;
+    clearTimeout(paySearchTimer);
+    const v = e.target.value;
+    paySearchTimer = setTimeout(async () => { payListState.q = v; await renderPaymentsPage(true); const b = $('#payQ'); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }, 250);
+  };
   mount.onclick = (e) => {
     if (spState.sub !== 'payments') return;
     const f = e.target.closest('[data-paylist]');
     if (f) { payListState.status = f.dataset.paylist; spFilterSave('payments', payListState, PAY_DEFAULT); return renderPaymentsPage(); }
-    if (e.target.closest('[data-sp-filter-clear]')) { payListState.status = PAY_DEFAULT.status; spFilterSave('payments', payListState, PAY_DEFAULT); return renderPaymentsPage(); }
+    if (e.target.closest('[data-sp-filter-clear]')) { payListState.status = PAY_DEFAULT.status; payListState.q = ''; spFilterSave('payments', payListState, PAY_DEFAULT); return renderPaymentsPage(); }
     const row = e.target.closest('[data-pay-pick]');
     if (row) payOpenPick(row.dataset.payPick);
   };

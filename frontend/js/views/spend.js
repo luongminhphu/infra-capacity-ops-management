@@ -49,6 +49,8 @@ const spFilterChip = (labels) => labels.length
 
 /* One list toolbar for every Tài chính list: [view group] … [secondary action] [primary action]; the search row sits under it. */
 const spViews = (attr, current, items, label = 'Chế độ xem') => `<div class="hm-views" role="group" aria-label="${esc(label)}">${items.map(([v, html]) => `<button class="hm-view" type="button" ${attr}="${esc(v)}" aria-pressed="${current === v}">${html}</button>`).join('')}</div>`;
+/* The search row of every list: a visible short label "Tìm" (MASTER §6), the input, then `extra` (e.g. the Lọc popover). */
+const spSearchRow = (id, attrs, extra = '') => `<div class="sp-search-row"><label class="sp-search-lbl" for="${id}">Tìm</label><input id="${id}" type="search" ${attrs}>${extra}</div>`;
 const spToolbar = (views, actions = '') => views || actions ? `<div class="hm-toolbar">${views || '<span class="src-spacer"></span>'}${actions}</div>` : '';
 
 /* Empty list caused by a filter: say which one and offer the way out (first-time guidance stays for an unfiltered list). */
@@ -384,9 +386,7 @@ function spRenderPage() {
         ${spToolbar(spViews('data-sp-view', f.status, SP_VIEWS.map(([v, t]) => [v, `${esc(t)}${v === 'expiring' && c.expiring ? ` <span class="n">${esc(c.expiring)}</span>` : v === 'overdue' && c.overdue ? ` <span class="n">${esc(c.overdue)}</span>` : ''}`])),
           spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="opex"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-sp-new><i data-lucide="plus"></i>Thêm khoản</button>' : '')}
         ${spFilterChip(filterLabels)}
-        <div class="sp-search-row">
-          <label class="sr-only" for="spQ">Tìm Opex</label>
-          <input id="spQ" type="search" data-sp-filter="q" value="${esc(f.q)}" placeholder="Mã, dịch vụ, NCC, serial…">
+        ${spSearchRow('spQ', `data-sp-filter="q" value="${esc(f.q)}" placeholder="Mã, dịch vụ, NCC, serial…"`, `
           <details class="sp-more"${extraFilters ? ' open' : ''}><summary>Lọc${extraFilters ? ` <span class="n">${extraFilters}</span>` : ''}</summary>
             <div class="sp-filters sp-filters-pop">
               <label class="field"><span>Năm tài chính</span><select data-sp-filter="fy">${spOpt('', 'Tất cả', f.fy)}${m.fiscalYears.map(y => spOpt(y, `FY ${y}`, f.fy)).join('')}</select></label>
@@ -394,8 +394,7 @@ function spRenderPage() {
               <label class="field"><span>Loại chi phí</span><select data-sp-filter="category">${spOpt('', 'Tất cả', f.category)}${m.categories.map(x => spOpt(x.id, x.name, f.category)).join('')}</select></label>
               <label class="field"><span>Nhà cung cấp</span><select data-sp-filter="vendor">${spOpt('', 'Tất cả', f.vendor)}${m.vendors.map(x => spOpt(x.id, x.name, f.vendor)).join('')}</select></label>
               <label class="field"><span>Trung tâm chi phí</span><select data-sp-filter="costCenter">${spOpt('', 'Tất cả', f.costCenter)}${m.costCenters.map(x => spOpt(x.id, `${x.code} — ${x.name}`, f.costCenter)).join('')}</select></label>
-            </div></details>
-        </div>
+            </div></details>`)}
         ${spState.error ? `${uiError(spState.error)}` : ''}
         ${groups ? `<ul class="hm-rows" id="spList" role="listbox" tabindex="0" aria-label="Khoản Opex, sắp theo ngày hết hạn">${groups}</ul>`
           : emptyLabels.length ? spFilteredEmpty('khoản', emptyLabels, filterLabels.length ? undefined : '<button class="btn btn-ghost btn-sm" type="button" data-sp-view="all">Xem tất cả</button>')
@@ -898,7 +897,7 @@ async function spOpenForm(it) {
       <label class="field"><span>VAT (%)</span><input type="number" name="vatPct" min="0" max="100" step="0.01" value="${esc(v.vatPct ?? 10)}"></label>
       <label class="field"><span>Số tiền sau VAT (đ)</span><input type="number" data-money name="amountGross" min="0" step="1" value="${it ? esc(v.amountGross) : ''}" placeholder="Tự tính"></label>
       <label class="field"><span>Trung tâm chi phí</span><select name="costCenterId">${spOpt('', '—', v.costCenterId || '')}${m.costCenters.filter(c => c.active || c.id === v.costCenterId).map(c => spOpt(c.id, `${c.code} — ${c.name}`, v.costCenterId)).join('')}</select></label>
-      ${(v.contracts || []).length ? '' : `<label class="field"><span>Mã hợp đồng (chưa tạo trong hệ thống)</span><input name="contractRef" maxlength="64" value="${esc(v.contractRef || '')}"></label>`}
+      ${(v.contracts || []).length ? '' : `<label class="field"><span data-tip="Số hợp đồng ghi tay khi hợp đồng chưa được tạo trong hệ thống.">Số hợp đồng ngoài</span><input name="contractRef" maxlength="64" value="${esc(v.contractRef || '')}"></label>`}
       <label class="field"><span data-tip="PO (Purchase Order) là đơn đặt hàng gửi nhà cung cấp; dùng mã này để đối chiếu hoá đơn.">Mã PO</span><input name="poRef" maxlength="64" value="${esc(v.poRef || '')}"></label>
       <label class="field"><span>Người phụ trách *</span><input name="ownerName" required maxlength="128" value="${esc(v.ownerName || '')}"></label>
       <label class="field"><span>Email người phụ trách</span><input type="email" name="ownerEmail" maxlength="255" value="${esc(v.ownerEmail || '')}" placeholder="Nhận email nhắc nếu kênh email bật tuỳ chọn này"></label>

@@ -42,7 +42,7 @@ function ctRender() {
       <span class="sp-li-t">${esc(c.title)}</span>
       <span class="sp-li-r"><b>${c.step && c.step.key === 'upload' ? 'chưa có bản' : c.currentVersion ? `v${esc(c.currentVersion)}` : esc((CT_STATUS[c.status] || ['', c.statusLabel])[1])}</b>${esc(spTime(c.updatedAt))}</span>
       <span class="sp-li-m">${esc(c.code)} · ${esc(c.vendorName || 'chưa có nhà cung cấp')} · ${c.linkKind === 'opex' ? 'Opex' : 'Capex'} ${esc(c.linkCode || '')} ${c.value == null ? '' : ` · giá trị ${uiMoney(c.value)}`} · đã trả ${uiMoney(c.paid)} / ngân sách ${c.linkBudget == null ? '—' : uiMoney(c.linkBudget)}${ctPurgeText(c) ? ` · ${esc(ctPurgeText(c))}` : ''}</span>
-      ${c.step && c.step.key !== 'done' ? `<span class="sp-li-m">Bước kế: ${esc(c.step.label)}</span>` : ''}
+      ${c.step && c.step.key !== 'done' ? `<span class="sp-li-m">Bước tiếp: ${esc(c.step.label)}</span>` : ''}
       ${spOverSchedule(c).over ? `<span class="sp-li-s">${spOverHtml(c)}</span>` : ''}
       <span class="sr-only">${esc((CT_STATUS[c.status] || ['', c.statusLabel])[1])}</span></li>`;
   const groups = Object.keys(CT_STATUS).map(k => {
@@ -55,10 +55,7 @@ function ctRender() {
     <section class="hm-split panel sp-split" aria-label="Danh sách hợp đồng">
       <div class="hm-list">
         ${spToolbar(spViews('data-ct-view', f.status, CT_VIEWS.map(([v, t]) => [v, esc(t)])), ctNewBtn())}
-        <div class="sp-search-row">
-          <label class="sr-only" for="ctQ">Tìm hợp đồng</label>
-          <input id="ctQ" type="search" data-ct-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên hợp đồng">
-        </div>
+        ${spSearchRow('ctQ', `data-ct-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên hợp đồng"`)}
         ${ctState.error ? `${uiError(ctState.error)}` : ''}
         ${groups ? `<ul class="hm-rows" id="ctList" role="listbox" tabindex="0" aria-label="Hợp đồng, nhóm theo trạng thái">${groups}</ul>`
           : uiEmpty(spCan('editor') ? 'Chưa có hợp đồng khớp bộ lọc. Bước 1: bấm “Thêm hợp đồng” hoặc tạo từ một khoản Opex. Bước 2: tải phiên bản đầu, chốt bản và ghi bản ký. Bước 3: lập lịch các đợt thanh toán.' : 'Chưa có hợp đồng khớp bộ lọc. Quyền chỉnh sửa do quản trị viên cấp.',

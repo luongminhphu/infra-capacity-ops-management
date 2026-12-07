@@ -64,7 +64,7 @@ Tài chính PR3: `/impeccable critique` từ 29/40 lên ≥ 36/40 (vươn 40). N
 | P-10 | Chấm lại critique dual-agent (tối đa 2 vòng) | P-R | — | vòng 1: 33/40 → P-13..15, vòng 2 sau P-15 |
 | P-13 | Vòng 2 critique (33/40): lịch đợt vượt giá trị một kiểu mọi nơi, bước tiếp Đợt khớp HĐ, một mức sắp hết hạn (H1, H2, H5) | P-10 | TB | done |
 | P-14 | Vòng 2: 390 không cắt cột bảng, bỏ lặp, hết thẻ lồng (H8) | P-13 | Thấp | done |
-| P-15 | Vòng 2: biến thể thanh công cụ / tìm / "Bước tiếp", nhãn ô tìm thấy được, chữ nghiệp vụ (H4, H6, H2) | P-14 | Thấp | doing |
+| P-15 | Vòng 2: biến thể thanh công cụ / tìm / "Bước tiếp", nhãn ô tìm thấy được, chữ nghiệp vụ (H4, H6, H2) | P-14 | Thấp | done |
 
 # Hoãn (rà soát 07/12/2026 — nguồn duy nhất cho việc hoãn; làm xong thì xoá dòng)
 

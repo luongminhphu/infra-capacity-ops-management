@@ -123,8 +123,8 @@ async function payRender(code) {
     <div class="pay-summary">
       <span>Giá trị tham chiếu: <b>${spMoney(d.contractValue)}</b></span>
       <span>Tổng các đợt: <b>${spMoney(d.plannedTotal)}</b></span>
-      <span data-tip="Tổng tiền các đợt đã ghi nhận thanh toán. “Còn lại” = giá trị tham chiếu trừ số này. Lịch thanh toán là danh sách các đợt dự kiến trả.">Đã thanh toán: <b class="tone-ok">${spMoney(d.paidTotal)}</b></span>
-      <span>Còn lại: <b>${spMoney(d.remaining)}</b></span>
+      <span data-tip="Tổng tiền các đợt đã ghi nhận thanh toán. “Còn lại” = giá trị hợp đồng trừ số này; hợp đồng chưa có giá trị thì “Còn theo lịch” = tổng các đợt trừ số này. Lịch thanh toán là danh sách các đợt dự kiến trả.">Đã thanh toán: <b class="tone-ok">${spMoney(d.paidTotal)}</b></span>
+      <span>${d.contractValue ? `Còn lại: <b>${spMoney(d.contractValue - d.paidTotal)}</b>` : `Còn theo lịch: <b>${spMoney(d.remaining)}</b>`}</span>
       ${d.overdue ? `<span>${spPill('crit', `${d.overdue} đợt quá hạn`)}</span>` : ''}
     </div>
     ${spOverSchedule(d).over ? `<p class="bk-wrap">${spOverHtml(d)}</p>` : diff ? `<p class="muted-sub bk-wrap">Tổng các đợt nhỏ hơn giá trị Opex / Capex ${spMoney(Math.abs(diff))}.</p>` : ''}
