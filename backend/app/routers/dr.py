@@ -27,12 +27,12 @@ def _changed(db: Session, user: User, action: str, detail: Dict[str, Any]) -> Di
     return service.report(db)
 
 
-@router.get("")
+@router.get("", summary="Báo cáo khôi phục và DR: RPO, diễn tập, VCSA, WORM")
 def report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return FastJSON(service.report(db, osc=osc))
 
 
-@router.get("/clients/{key}")
+@router.get("/clients/{key}", summary="Điểm khôi phục và baseline của một client backup")
 def client(key: str, osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Restore points of one backup client + the baseline of a what-if (its real Full size and change rate, its policies)."""
     res = service.client_detail(db, key[:255], osc)
@@ -41,7 +41,7 @@ def client(key: str, osc: OwnerScope = Depends(owner_scope_query), user: User = 
     return iso_tree(res)
 
 
-@router.post("/simulate")
+@router.post("/simulate", summary="Mô phỏng điểm khôi phục và dung lượng theo policy")
 def simulate_policies(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user)):
     """What-if: restore points + storage of one VM under up to 3 policies (pure, nothing stored)."""
     from ..dr import simulate
@@ -51,7 +51,7 @@ def simulate_policies(data: Dict[str, Any] = Body(...), user: User = Depends(get
         raise HTTPException(422, str(exc)) from exc
 
 
-@router.post("/drills")
+@router.post("/drills", summary="Ghi một lần diễn tập khôi phục")
 def add_drill(data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
     from ..spend.fiscal import today_vn
     try:
@@ -61,7 +61,7 @@ def add_drill(data: Dict[str, Any] = Body(...), user: User = Depends(require_adm
     return _changed(db, user, "dr.drill.add", {"system": d.system_id, "on": d.drilled_on, "result": d.result})
 
 
-@router.delete("/drills/{did}")
+@router.delete("/drills/{did}", summary="Xoá một lần diễn tập khôi phục")
 def delete_drill(did: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     d = db.get(RestoreDrill, did)
     if d is None:
@@ -71,13 +71,13 @@ def delete_drill(did: int, user: User = Depends(require_admin), db: Session = De
     return _changed(db, user, "dr.drill.delete", detail)
 
 
-@router.get("/report.xlsx")
+@router.get("/report.xlsx", summary="Tải Excel báo cáo khôi phục và DR")
 def report_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..excel_dr import build_xlsx
     return attachment(build_xlsx(service.report(db, osc=osc)), "ICO_Khoi_phuc_DR.xlsx")
 
 
-@router.get("/report.pdf")
+@router.get("/report.pdf", summary="Tải PDF báo cáo khôi phục và DR")
 def report_pdf(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..report_dr import build_pdf
     return attachment(build_pdf(service.report(db, osc=osc), user.display_name or user.username), "ICO_Khoi_phuc_DR.pdf")

@@ -23,12 +23,12 @@ def _changed(db: Session, user: User, action: str, detail: Dict[str, Any]) -> Di
     return service.report(db)
 
 
-@router.get("")
+@router.get("", summary="Báo cáo lệch cấu hình so với baseline")
 def report(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return service.report(db)
 
 
-@router.put("/rules/{rule}")
+@router.put("/rules/{rule}", summary="Bật / tắt hoặc đổi tham số một quy tắc baseline")
 def save_rule(rule: str, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
     try:
         service.save_rule(db, rule, data, user.username)
@@ -37,7 +37,7 @@ def save_rule(rule: str, data: Dict[str, Any] = Body(...), user: User = Depends(
     return _changed(db, user, "baseline.rule", {"rule": rule, **{k: data.get(k) for k in ("enabled", "level", "param")}})
 
 
-@router.post("/exceptions")
+@router.post("/exceptions", summary="Thêm ngoại lệ cho quy tắc baseline")
 def add_exception(data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
     from ..spend.fiscal import today_vn
     try:
@@ -47,7 +47,7 @@ def add_exception(data: Dict[str, Any] = Body(...), user: User = Depends(require
     return _changed(db, user, "baseline.exception.add", {"rule": e.rule, "scope": e.scope, "entity": e.entity, "until": e.until, "reason": e.reason})
 
 
-@router.delete("/exceptions/{eid}")
+@router.delete("/exceptions/{eid}", summary="Xoá ngoại lệ của quy tắc baseline")
 def delete_exception(eid: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     e = db.get(CfgException, eid)
     if e is None:
@@ -57,13 +57,13 @@ def delete_exception(eid: int, user: User = Depends(require_admin), db: Session 
     return _changed(db, user, "baseline.exception.delete", detail)
 
 
-@router.get("/report.xlsx")
+@router.get("/report.xlsx", summary="Tải Excel báo cáo lệch cấu hình")
 def report_xlsx(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..excel_baseline import build_xlsx
     return attachment(build_xlsx(service.report(db)), "ICO_Baseline_cau_hinh.xlsx")
 
 
-@router.get("/report.pdf")
+@router.get("/report.pdf", summary="Tải PDF báo cáo lệch cấu hình")
 def report_pdf(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..report_baseline import build_pdf
     return attachment(build_pdf(service.report(db), user.display_name or user.username), "ICO_Baseline_cau_hinh.pdf")

@@ -39,7 +39,7 @@ def _template_out(t: ProposalTemplate, used: int = 0) -> Dict[str, Any]:
             "outline": outline, "usedBy": used}
 
 
-@router.get("/templates")
+@router.get("/templates", summary="Danh sách mẫu tờ trình")
 def list_templates(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     used = {}
     for (tid,) in db.query(Proposal.template_id):
@@ -47,7 +47,7 @@ def list_templates(user: User = Depends(require_spend("viewer")), db: Session = 
     return [_template_out(t, used.get(t.id, 0)) for t in db.query(ProposalTemplate).order_by(ProposalTemplate.kind, ProposalTemplate.id)]
 
 
-@router.post("/templates")
+@router.post("/templates", summary="Tải lên mẫu tờ trình")
 async def upload_template(request: Request, file: UploadFile = File(...), kind: str = Form(...), name: str = Form(...),
                           description: Optional[str] = Form(default=None), user: User = Depends(require_spend("admin")),
                           db: Session = Depends(get_db)):
@@ -77,7 +77,7 @@ async def upload_template(request: Request, file: UploadFile = File(...), kind: 
     return _template_out(t)
 
 
-@router.put("/templates/{template_id}")
+@router.put("/templates/{template_id}", summary="Sửa mẫu tờ trình")
 def update_template(template_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("admin")),
                     db: Session = Depends(get_db)):
     t = db.get(ProposalTemplate, template_id)
@@ -91,7 +91,7 @@ def update_template(template_id: int, request: Request, data: Dict[str, Any] = B
     return _template_out(t)
 
 
-@router.delete("/templates/{template_id}")
+@router.delete("/templates/{template_id}", summary="Xoá mẫu tờ trình")
 def delete_template(template_id: int, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
     t = db.get(ProposalTemplate, template_id)
     if not t:
@@ -109,7 +109,7 @@ def delete_template(template_id: int, request: Request, user: User = Depends(req
 
 
 # ---------------------------------------------------------------- recipients
-@router.get("/recipients")
+@router.get("/recipients", summary="Danh sách người nhận theo loại tờ trình")
 def list_recipients(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     rows = db.query(ProposalRecipient).order_by(ProposalRecipient.kind, ProposalRecipient.sort_order, ProposalRecipient.id).all()
     return {"roles": [{"value": k, "label": v} for k, v in proposal_doc.ROLE_LABELS.items()],
@@ -117,7 +117,7 @@ def list_recipients(user: User = Depends(require_spend("viewer")), db: Session =
                        "salutation": r.salutation, "name": r.name, "title": r.title} for r in rows]}
 
 
-@router.put("/recipients/{kind}")
+@router.put("/recipients/{kind}", summary="Thay danh sách người nhận theo loại tờ trình")
 def replace_recipients(kind: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("admin")),
                        db: Session = Depends(get_db)):
     """Replace the whole list for one template kind (order = order in the signature table)."""
@@ -151,13 +151,13 @@ def _ai_out(c: Optional[SpendAiConfig]) -> Dict[str, Any]:
             "updatedAt": to_iso_utc(c.updated_at), "secretsKeyConfigured": secrets_box.dedicated_key()}
 
 
-@router.get("/ai")
+@router.get("/ai", summary="Cấu hình AI cho tờ trình")
 def get_ai(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     """Viewers see whether AI is on (to show the button); the key itself is never returned."""
     return _ai_out(db.get(SpendAiConfig, 1))
 
 
-@router.put("/ai")
+@router.put("/ai", summary="Lưu cấu hình AI cho tờ trình")
 def put_ai(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
     c = db.get(SpendAiConfig, 1) or SpendAiConfig(id=1, updated_by=user.username)
     provider = data.get("provider", c.provider or "none")
@@ -183,7 +183,7 @@ def put_ai(request: Request, data: Dict[str, Any] = Body(...), user: User = Depe
     return _ai_out(db.get(SpendAiConfig, 1))
 
 
-@router.post("/ai/test")
+@router.post("/ai/test", summary="Thử kết nối AI cho tờ trình")
 def test_ai(request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
     try:
         return {"ok": True, "message": ai.test_connection(db.get(SpendAiConfig, 1))}
@@ -226,7 +226,7 @@ def _detail(db: Session, p: Proposal) -> Dict[str, Any]:
     }
 
 
-@router.get("")
+@router.get("", summary="Danh sách tờ trình")
 def list_proposals(opex: Optional[str] = None, capex: Optional[str] = None, user: User = Depends(require_spend("viewer")),
                    db: Session = Depends(get_db)):
     q = db.query(Proposal)
@@ -280,7 +280,7 @@ def _links(db: Session, data: Dict[str, Any], quote: Optional[QuoteRequest] = No
     return rows, None
 
 
-@router.post("")
+@router.post("", summary="Tạo tờ trình")
 def create_proposal(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                     db: Session = Depends(get_db)):
     kind = data.get("kind")
@@ -312,7 +312,7 @@ def create_proposal(request: Request, data: Dict[str, Any] = Body(...), user: Us
     return _detail(db, p)
 
 
-@router.post("/import")
+@router.post("/import", summary="Nhập tờ trình đã duyệt từ file")
 async def import_approved(request: Request, file: UploadFile = File(...), kind: str = Form(...), subject: str = Form(...),
                           approvedAt: str = Form(...), opexCodes: Optional[str] = Form(default=None),
                           capexCode: Optional[str] = Form(default=None), department: Optional[str] = Form(default=None),
@@ -352,12 +352,12 @@ async def import_approved(request: Request, file: UploadFile = File(...), kind: 
     return _detail(db, p)
 
 
-@router.get("/{code}")
+@router.get("/{code}", summary="Chi tiết tờ trình")
 def get_proposal(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     return _detail(db, _proposal(db, code))
 
 
-@router.put("/{code}")
+@router.put("/{code}", summary="Cập nhật tờ trình")
 def update_proposal(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                     db: Session = Depends(get_db)):
     p = _proposal(db, code)
@@ -386,7 +386,7 @@ def _set_if_status(db: Session, p: Proposal, expected: str, **values) -> None:
     db.expire(p)
 
 
-@router.post("/{code}/status/{command}")
+@router.post("/{code}/status/{command}", summary="Chuyển trạng thái tờ trình")
 def change_status(code: str, command: str, request: Request, user: User = Depends(require_spend("editor")),
                   db: Session = Depends(get_db)):
     if command not in TRANSITIONS:
@@ -529,7 +529,7 @@ def _safe_name(text: str) -> str:
     return "-".join(keep.split())[:60] or "to-trinh"
 
 
-@router.post("/{code}/generate")
+@router.post("/{code}/generate", summary="Soạn file tờ trình từ mẫu")
 def generate(code: str, request: Request, data: Dict[str, Any] = Body(default={}), user: User = Depends(require_spend("editor")),
              db: Session = Depends(get_db)):
     p = _proposal(db, code)
@@ -579,7 +579,7 @@ def generate(code: str, request: Request, data: Dict[str, Any] = Body(default={}
 
 
 # ---------------------------------------------------------------- contract links
-@router.post("/{code}/contracts")
+@router.post("/{code}/contracts", summary="Liên kết tờ trình với hợp đồng")
 def link_contract(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                   db: Session = Depends(get_db)):
     p = _proposal(db, code)
@@ -593,7 +593,7 @@ def link_contract(code: str, request: Request, data: Dict[str, Any] = Body(...),
     return _detail(db, p)
 
 
-@router.delete("/{code}/contracts/{contract_code}")
+@router.delete("/{code}/contracts/{contract_code}", summary="Gỡ liên kết tờ trình với hợp đồng")
 def unlink_contract(code: str, contract_code: str, request: Request, user: User = Depends(require_spend("editor")),
                     db: Session = Depends(get_db)):
     p = _proposal(db, code)
@@ -607,7 +607,7 @@ def unlink_contract(code: str, contract_code: str, request: Request, user: User 
     return _detail(db, p)
 
 
-@router.delete("/{code}")
+@router.delete("/{code}", summary="Xoá tờ trình")
 def delete_proposal(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
     p = _proposal(db, code)
     if p.status == "approved" and not p.imported:      # an imported one can be removed when typed in by mistake

@@ -27,18 +27,18 @@ def _data(db: Session, osc: OwnerScope):
     return out
 
 
-@router.get("")
+@router.get("", summary="Báo cáo bảo vệ endpoint từ Sophos Central")
 def endpoint_report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return FastJSON(_data(db, osc))
 
 
-@router.get("/report.pdf")
+@router.get("/report.pdf", summary="Tải PDF báo cáo bảo vệ endpoint")
 def report_pdf(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..report_endpoint import build_pdf
     return attachment(build_pdf(_data(db, osc), user.display_name or user.username), "ICO_Bao_ve_endpoint.pdf")
 
 
-@router.get("/report.xlsx")
+@router.get("/report.xlsx", summary="Tải Excel báo cáo bảo vệ endpoint")
 def report_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..excel_endpoint import build_xlsx
     return attachment(build_xlsx(_data(db, osc)), "ICO_Bao_ve_endpoint.xlsx")
@@ -60,7 +60,7 @@ def _pin_changed(db: Session, user: User, action: str, detail: dict) -> dict:
     return {"ok": True, "pendingRebuild": True}        # the match table is rebuilt with the next CI build
 
 
-@router.post("/pins")
+@router.post("/pins", summary="Ghép tay endpoint với VM")
 def pin_add(body: PinBody, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     """Ghép tay endpoint → VM (wins over the automatic match)."""
     if not db.query(EpEndpoint.id).filter_by(source_key=body.sourceKey, endpoint_id=body.endpointId).first():
@@ -75,7 +75,7 @@ def pin_add(body: PinBody, user: User = Depends(require_admin), db: Session = De
     return _pin_changed(db, user, "endpoint.pin.add", body.model_dump())
 
 
-@router.delete("/pins/{source_key}/{endpoint_id}")
+@router.delete("/pins/{source_key}/{endpoint_id}", summary="Bỏ ghép tay endpoint với VM")
 def pin_remove(source_key: str, endpoint_id: str, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     n = db.query(EpVmPin).filter_by(source_key=source_key, endpoint_id=endpoint_id).delete()
     if not n:
@@ -83,7 +83,7 @@ def pin_remove(source_key: str, endpoint_id: str, user: User = Depends(require_a
     return _pin_changed(db, user, "endpoint.pin.remove", {"sourceKey": source_key, "endpointId": endpoint_id})
 
 
-@router.get("/vm-candidates")
+@router.get("/vm-candidates", summary="Tìm VM theo tên hoặc IP để ghép endpoint")
 def vm_candidates(q: str = Query(min_length=2, max_length=80), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """VMs by name or IP for the manual-match dialog (at most 20, IP next to the name)."""
     from .. import vm_ip

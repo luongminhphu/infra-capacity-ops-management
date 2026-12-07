@@ -52,12 +52,12 @@ def _server_public(cfg, db: Session) -> Dict[str, Any]:
     }
 
 
-@router.get("/servers")
+@router.get("/servers", summary="Danh sách máy chủ NetBackup và trạng thái kết nối")
 def list_servers(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return [_server_public(c, db) for c in get_settings().netbackups()]
 
 
-@router.post("/servers/{key}/sync")
+@router.post("/servers/{key}/sync", summary="Đồng bộ ngay một máy chủ NetBackup")
 def sync_one(key: str, db: Session = Depends(get_db), user: User = Depends(require_admin)):
     cfg = _cfg(key)
     try:
@@ -73,14 +73,14 @@ def sync_one(key: str, db: Session = Depends(get_db), user: User = Depends(requi
             "warning": run.error_message, "finishedAt": to_iso_utc(run.finished_at)}
 
 
-@router.post("/sync-all")
+@router.post("/sync-all", summary="Đồng bộ ngay mọi máy chủ NetBackup")
 def sync_all(user: User = Depends(require_admin)):
     # Every backup server in parallel, each in its own DB session.
     results = sync_backups(get_settings())
     return {"results": [{**r, "finishedAt": to_iso_utc(r["finishedAt"])} if r.get("ok") else r for r in results]}
 
 
-@router.get("/summary")
+@router.get("/summary", summary="Tổng quan sao lưu: tỷ lệ thành công, RPO, dung lượng")
 def summary(server: Optional[str] = Query(default="all"), days: int = Query(default=7, ge=1, le=90),
             osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     res = build_summary(db, server, days, osc=osc)
@@ -118,7 +118,7 @@ def offload_scenario(pool: List[str] = Query(default=[], max_length=50), nasTB: 
     return out
 
 
-@router.get("/offload")
+@router.get("/offload", summary="Mô phỏng chuyển backup của các policy sang NAS riêng")
 def offload(server: Optional[str] = Query(default="all"), policy: List[str] = Query(default=[], max_length=50), sc: Dict[str, Any] = Depends(offload_scenario),
             db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """What-if: move the backups of the given policies (repeat `policy=<nbuKey>|<name>`) to a separate NAS (see `offload_scenario` for the other inputs)."""
@@ -129,7 +129,7 @@ def offload(server: Optional[str] = Query(default="all"), policy: List[str] = Qu
         raise HTTPException(422, str(e))
 
 
-@router.get("/jobs")
+@router.get("/jobs", summary="Danh sách job backup trong khoảng ngày chọn")
 def jobs(response: Response, server: Optional[str] = Query(default="all"), days: int = Query(default=7, ge=1, le=90),
          outcome: Optional[str] = Query(default=None, pattern="^(success|partial|failed|running)$"),
          category: Optional[str] = Query(default="backup", pattern="^(backup|copy|restore|other|all)$"),
@@ -187,13 +187,13 @@ def _scope_tree(db: Session) -> List[Dict[str, Any]]:
     return out
 
 
-@router.get("/scope")
+@router.get("/scope", summary="Đọc phạm vi hệ thống / policy được giám sát backup")
 def get_scope(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     rules = scope_rules(db)
     return {"rules": rules, "label": analysis.scope_label(rules), "tree": _scope_tree(db)}
 
 
-@router.put("/scope")
+@router.put("/scope", summary="Lưu phạm vi hệ thống / policy được giám sát backup")
 def put_scope(payload: ScopeIn, db: Session = Depends(get_db), user: User = Depends(require_admin)):
     clean, seen = [], set()
     for r in payload.rules:
@@ -277,12 +277,12 @@ def _save_rules(db: Session, rules: List[Dict[str, Any]], user: User) -> None:
     db.commit()
 
 
-@router.get("/schedules")
+@router.get("/schedules", summary="Danh sách lịch backup theo hệ thống và policy khớp")
 def get_schedules(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return _schedules_out(db)
 
 
-@router.put("/schedules")
+@router.put("/schedules", summary="Lưu lịch backup theo hệ thống")
 def put_schedules(payload: SchedulesIn, db: Session = Depends(get_db), user: User = Depends(require_admin)):
     try:
         rules = [bschedule.validate_rule(r.model_dump()) for r in payload.rules]
@@ -292,7 +292,7 @@ def put_schedules(payload: SchedulesIn, db: Session = Depends(get_db), user: Use
     return _schedules_out(db)
 
 
-@router.post("/schedules/import")
+@router.post("/schedules/import", summary="Nhập lịch backup từ file Excel mẫu")
 def import_schedules(file: UploadFile = File(...), db: Session = Depends(get_db), user: User = Depends(require_admin)):
     """Load the schedule workbook (HSC-Backup-Management template). Systems already defined keep
     their policy mapping; systems not in the file are kept unchanged.
@@ -349,12 +349,12 @@ def _thresholds_out(th: analysis.BackupThresholds) -> Dict[str, Any]:
             "meta": [{"key": k, "label": lbl, "unit": u, "hint": h} for k, lbl, u, h in analysis.THRESHOLD_META]}
 
 
-@router.get("/thresholds")
+@router.get("/thresholds", summary="Đọc ngưỡng cảnh báo backup")
 def get_thresholds(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return _thresholds_out(thresholds(db))
 
 
-@router.put("/thresholds")
+@router.put("/thresholds", summary="Lưu ngưỡng cảnh báo backup")
 def put_thresholds(payload: ThresholdsIn, db: Session = Depends(get_db), user: User = Depends(require_admin)):
     for k, v in payload.model_dump(exclude_none=True).items():
         if isinstance(v, (int, float)) and v < 0:
@@ -403,7 +403,7 @@ def _offload_for_report(db: Session, server: Optional[str], policy: List[str], t
         return None
 
 
-@router.get("/report/pdf")
+@router.get("/report/pdf", summary="Tải PDF báo cáo backup")
 def report_pdf(server: Optional[str] = Query(default="all"), days: int = Query(default=7, ge=1, le=90),
                appendix: bool = Query(default=True), ai: bool = Query(default=False),
                view: str = Query(default="executive", pattern="^(executive|technical)$"), policy: List[str] = Query(default=[], max_length=50),
@@ -432,7 +432,7 @@ def report_pdf(server: Optional[str] = Query(default="all"), days: int = Query(d
                              headers={"Content-Disposition": f'attachment; filename="{_fname("ICO_Bao_cao_backup" + suffix, days, "pdf")}"'})
 
 
-@router.get("/report/xlsx")
+@router.get("/report/xlsx", summary="Tải Excel báo cáo backup")
 def report_xlsx(server: Optional[str] = Query(default="all"), days: int = Query(default=7, ge=1, le=90), policy: List[str] = Query(default=[], max_length=50),
                 sc: Dict[str, Any] = Depends(offload_scenario), osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     from .. import excel_backup
