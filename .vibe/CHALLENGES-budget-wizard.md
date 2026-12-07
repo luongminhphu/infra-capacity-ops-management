@@ -93,3 +93,21 @@
 - Quyết định: Partly — thêm test ngày; by_line kiểm ở BW-1.
 ## Q1 gói Opex → hợp đồng bị chặn khi đã có HĐ cùng NCC — Deferred (ghi mô tả PR, hỏi chủ sản phẩm).
 ## A1 rollout pod cũ vướng CHECK/FK tạm thời — ghi mô tả PR.
+
+## Gate 2 — BW-1 + BW-3 (fable)
+## C-97 [Major] Hợp đồng nhiều năm: đợt chưa trả rơi khỏi Wizard (dòng kế thừa "Hoàn tất" vô điều kiện)
+- Quyết định: Accepted → BW-3b. Dòng gia hạn không có hợp đồng riêng dùng hợp đồng của dòng gần nhất trên chuỗi `renewed_from` (≤ 5 bậc) để tính bước tiền; note "Hợp đồng ở OPX-…"; không note phủ %. Kế thừa từ Capex giữ C-83 (optional).
+## C-98 [Major] Importer khớp tiêu đề kiểu "chứa" → cột "Ngày thanh toán dự kiến" thành ngày trả
+- Quyết định: Accepted → BW-3b: kind contract, `paidAt` / `paidAmount` / `amount` chỉ khớp chính xác; preview trả tiêu đề gốc.
+## C-99 [Major] Có số tiền đã trả / UNC mà thiếu ngày trả bị bỏ lặng lẽ
+- Quyết định: Accepted → lỗi dòng.
+## C-100 [Minor] Kiểm tiền / NCC / tên đợt / câu template
+- Quyết định: Accepted → amount 0 lỗi; paidAmount ≠ amount cảnh báo trong reason; NCC khác nhau trong cùng hợp đồng lỗi; "Đợt N"; sửa câu template.
+## C-101 [Minor] Quy tắc 12: importer nạp cả bảng hợp đồng
+- Quyết định: Accepted (lọc theo dòng trong file, ít cột). Capex detail gọi by_line + for_lines: Deferred (ghi PR).
+## C-102 [Minor] Trạng thái bước sau current giữ trạng thái thật
+- Quyết định: Accepted theo code (đúng thực tế hơn brief); BW-4 vẽ theo `state`.
+## C-103 [Minor] Test hở → BW-3b thêm test số truy vấn có hợp đồng / đợt / renewed_from, lọc step trang 2.
+## Q2 "Gia hạn" cho khoản quá hạn lâu / một lần → BW-3b: dùng cùng điều kiện nút Gia hạn hiện có, bỏ khoản trả một lần.
+## A4 KeyError filter_ids → `flows.get`.
+## Q3 Hợp đồng nhập (draft, 0 phiên bản) → Deferred; next vẫn "Mở hợp đồng" (ở đó có tải bản ký trực tiếp).
