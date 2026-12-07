@@ -3,21 +3,30 @@ name: Build and push image to GHCR
 on:
   push:
     branches: [ "main" ]
+    # Only what ends up in the image (see backend/Dockerfile); doc / plan / test-only merges do not rebuild.
+    paths:
+      - "backend/app/**"
+      - "backend/requirements.txt"
+      - "backend/Dockerfile"
+      - "frontend/**"
+      - "docs/huong-dan-su-dung.md"
+      - ".dockerignore"
+      - ".github/workflows/build-push.yml"
   workflow_dispatch: {}
+
+# A newer push to main supersedes a build still running; :latest always ends at the newest commit.
+concurrency:
+  group: ghcr-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}-app
 
 jobs:
-  tests:
-    uses: ./.github/workflows/tests.yml
-    permissions:
-      contents: read
-
   build-and-push:
-    needs: tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write

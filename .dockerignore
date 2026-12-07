@@ -1,0 +1,8 @@
+# Build context is the repo root (backend/Dockerfile); send only what the image copies.
+*
+!backend/requirements.txt
+!backend/app/
+!frontend/
+!docs/huong-dan-su-dung.md
+**/__pycache__
+**/*.pyc

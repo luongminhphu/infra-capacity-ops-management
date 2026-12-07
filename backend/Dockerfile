@@ -26,13 +26,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     fonts-inter \
     && rm -rf /var/lib/apt/lists/*
 
-# Commit the image was built from — shown by the MCP tools next to errors and timings,
-# so a regression can be tied to a release (set by .github/workflows/build-push.yml).
-ARG GIT_SHA=dev
-ENV APP_VERSION=$GIT_SHA
-
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+
+# Commit the image was built from — shown by the MCP tools next to errors and timings,
+# so a regression can be tied to a release (set by .github/workflows/build-push.yml).
+# Declared after the pip layer: a new SHA every commit would otherwise rebuild the dependencies.
+ARG GIT_SHA=dev
+ENV APP_VERSION=$GIT_SHA
 
 COPY backend/app ./app
 # app/main.py computes FRONTEND_DIR as three parents above main.py itself
