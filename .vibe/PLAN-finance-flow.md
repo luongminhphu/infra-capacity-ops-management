@@ -88,9 +88,9 @@ phạm vi *tất cả + vỏ app*; đợt của hợp đồng chưa ký *hiện,
 |----|-------|-----------|--------|------------|
 | F-11a | D10 + D12 theo C-23/C-24: biểu thức "đến bước" dùng chung, missingDocs / tone thiếu hồ sơ / requiredMissing nhãn / kết luận Hồ sơ chứng từ | — | Cao | done |
 | F-11b | D11 theo C-26 + Gate 2 F3: contract_step dùng `reached` (HĐ nháp đã trả → bước nộp / trả) | F-11a | TB | done |
-| F-11c | D14 theo C-25 (link hợp đồng khi gắn) | F-11a | Cao | todo |
+| F-11c | D14 theo C-25 (link hợp đồng khi gắn) | F-11a | Cao | done |
 | F-12 | Ngưỡng D7 theo C-02 | F-11b | Cao | done |
-| F-13 | Khung đợt D15 + D13 theo C-27 | F-11c | TB | todo |
+| F-13 | Khung đợt D15 + D13 theo C-27 | F-11c | TB | done |
 | F-14a | Hồ sơ khoản chi backend (endpoint + test số truy vấn) | F-12, F-13 | Cao | todo |
 | F-14b | Hồ sơ khoản chi frontend (trang, routes, nút mở) | F-14a | TB | todo |
 | F-15 | P2 + polish + D16 + D17 | F-14b | TB | todo |
@@ -101,5 +101,5 @@ phạm vi *tất cả + vỏ app*; đợt của hợp đồng chưa ký *hiện,
 | G-4b | Thuật ngữ + ⓘ: Hợp đồng / Đợt / Tờ trình / Hồ sơ | F-13, G-4a | Thấp | todo |
 | G-5 | Bộ lọc nhớ được (hash + uiPref), Opex dùng uiListKeys / uiPaneOrDialog | G-4a | TB | todo |
 | G-6 | Tờ trình: danh sách → khung chi tiết | F-15 | TB | todo |
-| G-40 | Phần thêm để lên 40/40 (sau khi có GAP-40, Gate 1) | G-6 | ? | todo |
+| G-40 | Phần thêm để lên 40/40: X-1..X-12 + spike S-1 trong `.vibe/GAP-40.md` (Gate 1 trước khi code) | G-6 | Cao | todo |
 | F-16 | (gồm: tạo dữ liệu demo đủ Opex / đợt / hồ sơ trước critique)  Gate 2, /simplify, /security-review, docs, critique lại | tất cả | — | todo |

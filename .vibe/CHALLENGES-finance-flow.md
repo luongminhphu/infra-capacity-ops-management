@@ -76,3 +76,8 @@
 - F4 [Minor] → Accepted: song song, ô tìm dùng lại số đếm.
 - F5 [Minor] → Accepted: giữ "Còn thiếu: …" sau nhãn "Chưa đến bước thanh toán ·".
 - A1: `contract_payments.contract_id` có index (models.py:388). Q1: giữ quyết định Q2.
+# PR 2 — Gate 2 F-11c
+- F1 [Major] deadlock attach_many ↔ save_links (FK key-share vs FOR UPDATE) → Accepted: khoá đợt `FOR NO KEY UPDATE`.
+- F2 [Major] trang Hồ sơ giữ rowVersion cũ sau gắn hàng loạt → Accepted: callback mở lại bộ khi không có sửa dở.
+- F3 [Minor] bộ chỉ liên kết đợt không hiện ở hợp đồng → Accepted: luôn thêm liên kết hợp đồng (một lần).
+- A2 (>50 liên kết) Deferred.

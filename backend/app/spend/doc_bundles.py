@@ -513,14 +513,15 @@ def save_links(db: Session, user: User, request, b: DocBundle, links: Any, expec
 
 
 def autolink_contract(db: Session, user: User, request, c: Contract, p: ContractPayment, bundle_ids) -> None:
-    """Add (never replace) a link bundle -> contract for bundles not yet linked to the contract or the instalment. Writes in the
+    """Add (never replace) a link bundle -> contract for bundles not yet linked to the contract (a link to the instalment alone does
+    not show on the contract). Writes in the
     caller's transaction (no commit): bundles are locked first, so the existing-link check is race-free. Each new link bumps
     the bundle's row_version, so an open link editor gets 409."""
     ids = sorted({i for i in bundle_ids if i})
     if not ids:
         return
     bundles = db.query(DocBundle).filter(DocBundle.id.in_(ids)).order_by(DocBundle.id).populate_existing().with_for_update().all()
-    have = {i for (i,) in db.query(DocLink.bundle_id).filter(DocLink.bundle_id.in_(ids), or_(DocLink.contract_id == c.id, DocLink.payment_id == p.id))}
+    have = {i for (i,) in db.query(DocLink.bundle_id).filter(DocLink.bundle_id.in_(ids), DocLink.contract_id == c.id)}
     for b in bundles:
         if b.id in have:
             continue

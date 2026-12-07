@@ -503,7 +503,7 @@ async function dbLoadPending(b) {
   mount.onclick = (e) => {
     if (spHandleRef(e)) return;
     const x = e.target.closest('[data-db-bulk]');
-    if (x) { const [code, id] = x.dataset.dbBulk.split(':'); payBulkDialog(code, Number(id), () => dbLoadPending(b)); }
+    if (x) { const [code, id] = x.dataset.dbBulk.split(':'); payBulkDialog(code, Number(id), () => (dbState.dirty ? dbLoadPending(b) : dbOpen(b.code)));   // attach may add a contract link + bump rowVersion }
   };
 }
 

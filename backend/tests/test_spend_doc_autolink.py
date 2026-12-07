@@ -61,13 +61,16 @@ def test_links_contract_once(dapp, editor):
     assert _state(code, cid) == (1, v0 + 1, 1)
 
 
-def test_already_linked_to_payment_adds_nothing(dapp, editor):
+def test_payment_linked_bundle_also_gets_contract_link(dapp, editor):
+    """A link to the instalment alone does not show on the contract card (Gate 2 F3): the contract link is added once."""
     c, o, pay = _contract_payment(editor)
     cid, _ = _ids(c, o)
     code, items = _bundle(editor, ("payment", pay["id"]))
     v0 = _state(code, cid)[1]
     assert editor.post(_url(c, pay), json=_pair(code, items[0], pay["documents"][0])).status_code == 200
-    assert _state(code, cid) == (0, v0, 0)
+    assert _state(code, cid) == (1, v0 + 1, 1)
+    assert editor.post(_url(c, pay), json=_pair(code, items[1] if len(items) > 1 else items[0], pay["documents"][0])).status_code in (200, 409)
+    assert _state(code, cid)[0] == 1
 
 
 def test_bulk_two_bundles_each_linked(dapp, editor):

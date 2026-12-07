@@ -148,7 +148,8 @@ def attach_many(db: Session, user: User, request: Request, c: Contract, p: Contr
     The instalment and the lines are locked and re-read first, so a concurrent submit / attach cannot be overwritten
     (`require_empty`: bulk lines). `bundle_ids` = bundles the split documents came from: each gets a link to the contract in
     the same commit (`doc_bundles.autolink_contract`). `data` may be a callable: the bytes are read only after the lock and every check passed."""
-    p = db.query(ContractPayment).filter_by(id=p.id).with_for_update().populate_existing().one()
+    # NO KEY UPDATE: still exclusive for writers, but a concurrent DocLink insert (FK key-share) does not deadlock with autolink
+    p = db.query(ContractPayment).filter_by(id=p.id).with_for_update(key_share=True).populate_existing().one()
     if p.status != "pending":
         raise HTTPException(409, "Đợt đã nộp hồ sơ / đã thanh toán — mở lại đợt để thay file hồ sơ.")
     db.query(PaymentDocument).filter(PaymentDocument.id.in_([d.id for d, *_ in entries])).populate_existing().with_for_update().all()
