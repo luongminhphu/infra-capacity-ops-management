@@ -1431,3 +1431,10 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
   .sp-legacy-row>.field:first-child{grid-column:1 / -1;}
   .sp-legacy-row>.btn{justify-self:end;margin-top:0;}
 }
+
+/* Hồ sơ chứng từ — xem nhanh trang của một tài liệu */
+.db-view-dialog{width:min(960px,calc(100vw - 32px));}
+.db-view-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;}
+.db-view-pages{display:flex;flex-direction:column;gap:12px;max-height:72vh;overflow-y:auto;}
+.db-view-page{margin:0;text-align:center;}
+.db-view-page img{max-width:100%;height:auto;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-surface);}
