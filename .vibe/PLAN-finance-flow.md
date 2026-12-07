@@ -65,6 +65,7 @@ Nguồn: `.impeccable/critique/2026-12-07T13-15-03Z__frontend-js-views-spend-js.
 phạm vi *tất cả + vỏ app*; đợt của hợp đồng chưa ký *hiện, không báo*.
 
 ## Quyết định thêm
+- D18 — (Chủ sản phẩm, 07/12) **Editor được nhập giá trị hợp đồng** khi tạo / khai lịch; approver vẫn sửa được. Giữ nguyên hành vi hiện tại, không thêm chặn.
 - D10 — **Đợt chưa đến bước**: đợt `pending` của hợp đồng chưa `signed` (nháp / đàm phán / final) không tính “thiếu hồ sơ” ở bất cứ đâu
   (`_global_counts.missingDocs`, Inbox, nhắc hạn, kết luận trang Đợt thanh toán, `requiredMissing` vẫn trả nhưng hàng ghi “Chưa đến bước”,
   tone trung tính). Vẫn tạo / sửa / lập lịch được.
