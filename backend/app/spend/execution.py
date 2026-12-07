@@ -124,8 +124,17 @@ def for_report(db: Session, rows: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 def totals(entries: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
-    t = _entry(0)
+    """Sums of several lines. The level is the worst LINE (one line paid over budget is not hidden by another's headroom)."""
+    t = {**_entry(0), "over": 0, "scheduleOver": 0}
     for e in entries:
         for k in ("budget", "scheduled", "paid", "contracts", "signed", "noSchedule"):
             t[k] += e[k]
-    return _judge(t)
+        t["over"] += e["level"] == "bad"
+        t["scheduleOver"] += e["level"] == "warn"
+    if t["over"]:
+        t["level"], t["note"] = "bad", f"{t['over']} khoản đã trả vượt ngân sách"
+    elif t["scheduleOver"]:
+        t["level"], t["note"] = "warn", f"{t['scheduleOver']} khoản có lịch thanh toán vượt ngân sách"
+    else:
+        _judge(t)
+    return t

@@ -50,7 +50,8 @@ const spPill = (tone, label) => uiPill(tone, label);
 
 /* "Hợp đồng & thanh toán" of one Opex item / Capex project (spend/execution.py): paid and payment schedule against the
    budget, its contracts, and "Tạo hợp đồng" (editor; the click is handled by the detail: data-ct-new-for). */
-function spExecHtml(ex, contracts, extraButtons = '') {
+function spExecHtml(ex, contracts = [], extraButtons = '') {
+  if (!ex) return extraButtons ? `<div class="sp-inline">${extraButtons}</div>` : '';     // pod of the previous release
   const pct = ex.budget ? Math.min(100, ex.paid * 100 / ex.budget) : 0;
   const list = contracts.length ? `<ul class="sp-files">${contracts.map(c => `<li><button class="btn btn-ghost btn-sm sp-link" type="button" data-ct-goto="${esc(c.code)}">${esc(c.code)}</button>
       ${esc(c.title)} ${uiTag(c.statusLabel)}<span class="muted-sub">${c.payments ? `Đã trả ${spMoney(c.paid)} / lịch ${spMoney(c.scheduled)}` : 'Chưa khai đợt thanh toán'}</span></li>`).join('')}</ul>` : '';
@@ -59,7 +60,7 @@ function spExecHtml(ex, contracts, extraButtons = '') {
     <div class="sp-exec">
       <div class="sp-exec-head">${ex.level === 'na' ? uiTag(ex.note) : spPill(ex.level, UI_LEVELS[ex.level][1])}${ex.note && ex.level !== 'na' ? `<b>${esc(ex.note)}</b>` : ''}<span>Đã trả <b>${spMoney(ex.paid)}</b> / ngân sách ${spMoney(ex.budget)}</span></div>
       <span class="sr-bar sp-exec-bar" aria-hidden="true"><span style="width:${pct.toFixed(1)}%"></span></span>
-      <p class="muted-sub">Lịch thanh toán ${spMoney(ex.scheduled)} · ${uiNumber(ex.contracts)} hợp đồng${ex.noSchedule ? ` (${uiNumber(ex.noSchedule)} chưa khai đợt)` : ''}</p>
+      <p class="muted-sub">Lịch thanh toán ${spMoney(ex.scheduled)} · ${uiNumber(ex.contracts)} hợp đồng, ${uiNumber(ex.signed)} đã ký${ex.noSchedule ? ` (${uiNumber(ex.noSchedule)} chưa khai đợt)` : ''}</p>
       ${list}
     </div>
     ${create || extraButtons ? `<div class="sp-inline">${create}${extraButtons}</div>` : ''}`;

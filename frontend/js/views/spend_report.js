@@ -143,8 +143,8 @@ function srBodyHtml() {
   const r = srState.report;
   if (srState.error) return `${uiError(srState.error)}`;
   if (!r) return uiNote('Đang tải…');
-  const c = r.compare, x = r.execution.totals;
-  const paidByYear = Object.fromEntries(r.execution.byYear.map(y => [y.fiscalYear, y]));
+  const c = r.compare, x = r.execution && r.execution.totals;     // absent from a pod of the previous release
+  const paidByYear = Object.fromEntries(((r.execution && r.execution.byYear) || []).map(y => [y.fiscalYear, y]));
   const { soon, soonN } = srSoon(r);
   const delta = c.deltaPct === null ? '—' : `${c.deltaPct > 0 ? '+' : ''}${c.deltaPct.toLocaleString('vi-VN')}%`;
   const maxYear = Math.max(1, ...r.byYear.map(y => y.total));
@@ -168,11 +168,13 @@ function srBodyHtml() {
       { label: `FY ${c.next.fiscalYear}`, valueHtml: srShort(c.next.total), subHtml: `So với năm nay: <b class="${(c.deltaPct || 0) > 10 ? 'tone-warn' : ''}">${esc(delta)}</b>${c.inFilter ? '' : ' (năm không nằm trong bộ lọc)'}` },
       { label: 'Opex hết hạn trong 12 tháng', valueHtml: srShort(soon), sub: `${soonN} khoản cần quyết định gia hạn / ngừng`, status: uiLevelStatus({ warn: soonN }) || { cls: 'ok', text: UI_LEVELS.ok[1] } },
       { label: 'Opex phát sinh từ Capex', valueHtml: srShort(r.fromCapex.total), sub: `${r.fromCapex.count} khoản gia hạn trong các năm đã lọc`, tip: 'Khoản Opex (thường là gia hạn bảo hành, bảo trì) sinh ra từ một dự án Capex trong các năm đã lọc.' },
-      { label: 'Lịch thanh toán hợp đồng', valueHtml: srShort(x.scheduled), sub: `${uiNumber(x.contracts)} hợp đồng${x.noSchedule ? ` · ${uiNumber(x.noSchedule)} chưa khai đợt` : ''}`,
-        tip: 'Tổng các đợt thanh toán đã khai trong hợp đồng của các khoản Opex / dự án Capex có trong bộ lọc.' },
-      { label: 'Đã thanh toán', valueHtml: srShort(x.paid), sub: `${x.note && x.level !== 'na' ? `${x.note} · ` : ''}trên ngân sách ${srShort(x.budget)} của các khoản này`,
-        status: x.level === 'na' ? null : { cls: x.level, text: UI_LEVELS[x.level][1] },
-        tip: 'So với ngân sách đầy đủ của các khoản Opex / dự án Capex có trong bộ lọc (hợp đồng gắn cả dự án, không theo từng hạng mục).' },
+      ...(x ? [
+        { label: 'Lịch thanh toán hợp đồng', valueHtml: srShort(x.scheduled), sub: `${uiNumber(x.contracts)} hợp đồng · ${uiNumber(x.signed)} đã ký${x.noSchedule ? ` · ${uiNumber(x.noSchedule)} chưa khai đợt` : ''}`,
+          tip: 'Tổng các đợt thanh toán đã khai trong hợp đồng (gồm cả hợp đồng chưa ký) của các khoản Opex / dự án Capex thuộc năm tài chính đã lọc.' },
+        { label: 'Đã thanh toán', valueHtml: srShort(x.paid), sub: `${x.note && x.level !== 'na' ? `${x.note} · ` : ''}trên ngân sách ${srShort(x.budget)} của các khoản này`,
+          status: x.level === 'na' ? null : { cls: x.level, text: UI_LEVELS[x.level][1] },
+          tip: 'Tiền đã trả cho các khoản thuộc năm tài chính đã lọc (theo năm của khoản, không theo ngày trả), so với ngân sách đầy đủ của các khoản đó — hợp đồng gắn cả dự án Capex, không theo từng hạng mục.' },
+      ] : []),
     ])}
     <div class="sr-two">
       <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo năm tài chính</div>

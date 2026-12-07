@@ -73,3 +73,23 @@ def test_capex_project_counts_once_against_full_budget(app_, editor):
         assert ex["byYear"] == [{"fiscalYear": 2027, "budget": 10_000_000_000, "scheduled": 10_000_000_000, "paid": 6_000_000_000}]
     d = editor.get(f"/api/spend/capex/{p['code']}").json()
     assert d["execution"]["paid"] == 6_000_000_000 and [c["code"] for c in d["contracts"]] == ["HD-T-3"]
+
+
+def test_overview_level_is_the_worst_line(app_, editor):
+    """One Opex (FY 2026) paid over its budget is not hidden by a Capex (FY 2027) with headroom."""
+    o = editor.post("/api/spend/opex", json=_opex(amountNet=100_000_000, vatPct=0, assets=[])).json()
+    p = editor.post("/api/spend/capex", json={"name": "Dự án dư", "fiscalYear": 2027, "ownerName": "B", "items": [
+        {"categoryId": _cat_id("HW_SERVER"), "description": "Máy chủ", "vendorName": "Dell", "amountNet": 1_000_000_000, "vatPct": 0, "coverageYears": 0}]}).json()
+    db = SessionLocal()
+    oid = db.query(OpexItem.id).filter_by(code=o["code"]).scalar()
+    pid = db.query(CapexProject.id).filter_by(code=p["code"]).scalar()
+    _contract(db, "HD-T-4", [(100_000_000, 150_000_000)], opex_id=oid)          # paid more than the instalment and the budget
+    _contract(db, "HD-T-5", [(300_000_000, None)], capex_id=pid)
+    db.commit()
+    db.close()
+    ex = editor.post("/api/spend/reports/budget", json={"fiscalYears": [2026, 2027], "capexStatuses": ["draft", "approved"]}).json()["execution"]
+    t = ex["totals"]
+    assert (t["budget"], t["scheduled"], t["paid"], t["over"], t["level"], t["note"]) == (
+        1_100_000_000, 400_000_000, 150_000_000, 1, "bad", "1 khoản đã trả vượt ngân sách")
+    assert ex["byYear"] == [{"fiscalYear": 2026, "budget": 100_000_000, "scheduled": 100_000_000, "paid": 150_000_000},
+                            {"fiscalYear": 2027, "budget": 1_000_000_000, "scheduled": 300_000_000, "paid": 0}]
