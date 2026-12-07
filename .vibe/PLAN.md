@@ -61,7 +61,7 @@ Tài chính PR3: `/impeccable critique` từ 29/40 lên ≥ 36/40 (vươn 40). N
 | P-11b | Sửa Gate 2 P-11: trục FY liền, ma trận ≤ 12 quý + "Sau", helper tháng / quý ở fiscal.py, test nối dây endpoint + Capex | P-11 | Cao (tiền) | done |
 | P-12 | Biểu đồ Tổng quan — web: khối năm thành bullet (ngân sách / lịch / đã trả), heatmap hết hạn bảng HTML, dòng tiền theo tháng Chart.js 3 series + độ phủ, dòng Khác NCC + câu top 3; 1440 + 390, sáng / tối, tương phản | P-11 | TB | done |
 | P-R | Agent rà bảng "Mức 4" 9 trang × 2 khổ, ra task bổ sung | P-8c, P-2b, P-6c, P-12 | — | done (gộp vào P-10 vòng 1) |
-| P-10 | Chấm lại critique dual-agent (tối đa 2 vòng) | P-R | — | vòng 1: 33/40 → P-13..15, vòng 2 sau P-15 |
+| P-10 | Chấm lại critique dual-agent (tối đa 2 vòng) | P-R | — | done: vòng 1 33/40 → P-13..15, vòng 2 37/40 |
 | P-13 | Vòng 2 critique (33/40): lịch đợt vượt giá trị một kiểu mọi nơi, bước tiếp Đợt khớp HĐ, một mức sắp hết hạn (H1, H2, H5) | P-10 | TB | done |
 | P-14 | Vòng 2: 390 không cắt cột bảng, bỏ lặp, hết thẻ lồng (H8) | P-13 | Thấp | done |
 | P-15 | Vòng 2: biến thể thanh công cụ / tìm / "Bước tiếp", nhãn ô tìm thấy được, chữ nghiệp vụ (H4, H6, H2) | P-14 | Thấp | done |
