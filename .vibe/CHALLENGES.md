@@ -2,7 +2,7 @@
 PR2 (#301) đã gom vào `HISTORY.md`; bản đầy đủ `git show 398720b:.vibe/CHALLENGES.md`.
 
 ## Gate 1 PR3 (PASS WITH CONCERNS)
-- F1 Major P-6 gốc là cả app `replaceState` → Accepted: push ở cú bấm `data-nav-link` (cờ popstate, giữ `history.state.uiSheet`, không mang `?query` sang trang khác), gộp G1-F5 (`hashchange` hỏi `uiMayLeave`); rủi ro Cao; kiểm Playwright 3 trang ngoài Tài chính + sheet 390. **Hỏi chủ sản phẩm** (đổi Back toàn app).
+- F1 Major P-6 gốc là cả app `replaceState` → Accepted: push ở cú bấm `data-nav-link` (cờ popstate, giữ `history.state.uiSheet`, không mang `?query` sang trang khác), gộp G1-F5 (`hashchange` hỏi `uiMayLeave`); rủi ro Cao; kiểm Playwright 3 trang ngoài Tài chính + sheet 390. Chủ sản phẩm đồng ý đổi Back toàn app (07/12).
 - F2 Major race ở `routes.js` → Accepted vào P-6: `get` ưu tiên `pending`, `set` xoá `pending`, `syncNavState` sau khi áp; spend + infra.
 - F3 Major P-7 → Accepted: một `_bad(msg, field=None)` dùng chung (`spend/errors.py`), danh sách hữu hạn (ngày kết thúc < bắt đầu, số tiền, mã trùng, mã không tồn tại) trên Opex / Capex / HĐ / Đợt; handler chỉ `RequestValidationError`, 422 tự raise giữ nguyên; ô theo `name` = khoá API, không thấy ô thì dòng lỗi khung như cũ; lỗi máy chủ qua `setCustomValidity`, xoá khi gõ lại.
 - F4 Major P-2 → Accepted: sửa trong `budget_plan.summary` (trường mới `deltaOpexPct` / `deltaCapexPct`, giữ `deltaPct` một bản), `byCategory` so cùng loại, Capex chỉ so khi có dòng `kind=capex`, Excel đọc cùng trường + "trong trần" chỉ khi có trần; test 3 ca. Tổng quan "So với năm nay" → P-2b (trang + PDF + Excel + bản tin AI cùng trường).

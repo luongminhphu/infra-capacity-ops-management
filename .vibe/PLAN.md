@@ -48,7 +48,7 @@ Tài chính PR3: `/impeccable critique` từ 29/40 lên ≥ 36/40 (vươn 40). N
 | P-8c | Đợt % ↔ số tiền, tổng / giá trị HĐ, làm tròn chung với `ctPlanSave` + test (H5) | P-8b | TB (tiền) | todo |
 | P-2 | Ngân sách năm sau so cùng loại trong `budget_plan.summary` + Excel + test 3 ca; câu kết luận đầu trang; Trần "Không đặt" (H2) | — | TB (quy tắc 11) | todo |
 | P-2b | Tổng quan "So với năm nay" cùng loại, cùng trường cho trang / PDF / Excel / bản tin AI + test (H2) | P-2 | TB | todo |
-| P-6 | Back / Forward toàn app (push ở cú bấm, cờ popstate, sheet, không mang query), `hashchange` hỏi `uiMayLeave`, race `pending` spend + infra (H3) | chờ chủ sản phẩm | Cao | blocked |
+| P-6 | Back / Forward toàn app (push ở cú bấm, cờ popstate, sheet, không mang query), `hashchange` hỏi `uiMayLeave`, race `pending` spend + infra (H3) | — (chủ sản phẩm đồng ý 07/12) | Cao | doing |
 | P-R | Agent rà bảng "Mức 4" 9 trang × 2 khổ, ra task bổ sung | P-8c, P-2b, P-6 | — | todo |
 | P-10 | Chấm lại critique dual-agent (tối đa 2 vòng) | P-R | — | todo |
 
