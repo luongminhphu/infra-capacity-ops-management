@@ -1,0 +1,144 @@
+# HISTORY — các vòng cowork đã xong (27/11 → 07/12/2026)
+
+Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). Bản đầy đủ: `git show b79dfa9:.vibe/<file>`
+(vd `git show b79dfa9:.vibe/PLAN-projects.md`, `git show b79dfa9:.vibe/archive/2026-11-28-dot-5-capsize-ux/CHALLENGES.md`).
+Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
+Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
+
+## Mở chung (tổng hợp từ backlog 05/12, chưa ai xử lý)
+- Cần đo trên DB / NBU / production thật: (G1) độ phủ job vs catalog backup; (G2) catalog > 30k ảnh / 400 ngày; (G3) dedupRatio theo job; (G4) phân bố MB/s restore; (G5) tỷ lệ phủ owner + backup; (G6) cache tính sẵn Q-02 (chờ p95); (G7) pg_trgm cho tìm nội dung file (> ~20k file); (G8) SLP NetBackup.
+- Cần chủ sản phẩm quyết: (G9) license assess bỏ quyền hết hạn — ô "Hết hạn" là hết quyền dùng hay hết SA, đếm production `owned AND valid_to < now()` trước; (G10) PDF danh mục dự án; (G11) truyền bộ lọc so sánh dự án xuống file xuất (D30); (G12) chi phí backup / capacity bằng tiền (showback trong báo cáo); (G13) vị trí NBU primary / VCSA trong Mô phỏng sự cố; (G14) đẩy lại cấu hình mua sắm sau duyệt; (G15) License VMware tách Opex / Capex; (G16) đơn giá trong kịch bản Sizing chia sẻ; (G17) quyền PVE ≤ 8 (VM.Monitor gồm cả guest-exec).
+- Lớn / đổi hành vi: (G18) bật lọc so sánh tải lại cả chi tiết dự án; (G19) collector đủ datastore cho VM nhiều datastore; (G20) dọn blob xếp hàng cho leader; (G21) cài đặt về mặc định khi PUT null.
+- Đã ghi PR, chưa đụng: (G22) chạy song song 2 truy vấn XDR; (G23) CFG- single-flight; (G24) cờ tabs Trang chủ trong MENU; (G25) sheet Thêm dùng chung menu tài khoản.
+
+## 27–28/11 Tổng hợp tài sản & license
+- M: trang Kiểm kê → Tổng hợp tài sản gom HW + SW + nhu cầu license (VMware, Windows Server / client, Sophos, SQL Server), PDF + Excel.
+- QĐ: `licensing/summary.build` một nguồn số, toàn tổ chức, không lọc vCenter / owner; phần mềm qua Sophos XDR Data Lake (ngoại lệ POST quy tắc 1), ngày một lần, bảng `ep_software`; tenant không có XDR → ghi chú, không hỏng đồng bộ; nhu cầu Sophos server là khoảng min–max (C-24).
+- Mở: (1) `valid_to` trong assess VMware / WS (= G9); (2) đổi tên helper bỏ gạch dưới; (3) coverage theo P01; (4) gaps license khi tắt chỉ lọc theo chuỗi; (5) XDR chưa đối chiếu tài liệu Sophos, role Read-Only có gọi được XDR không (tenant thật); (6) ARP engine khi chỉ cài client tools (tenant thật); (7) khoá source_key + endpoint_id, host import có platform None.
+- Đóng: seed_rule_sets (backlog 05/12); `attrs.sophos` khi 2 agent / VM = chọn agent mới nhất (có chủ đích). (XDR song song = G22.)
+
+## 28/11 Review tổng thể → Đ1a / Đ1b / Đ2 / Đ4 (Đ1b #200, Đ2 #201, Đ4 #202): lỗi, liên kết, địa chỉ đối tượng, báo cáo Vận hành
+- M: sửa lỗi Inbox / job leader, link chéo giữa trang và thẻ đối tượng, bộ lọc trên URL, Ctrl K nhiều loại, báo cáo Vận hành, lịch nghỉ lễ, số phiếu SDP cho sự cố. Báo cáo: `docs/design/review-2026-11-28.md`. "Hộp việc" → "Inbox".
+- QĐ: địa chỉ chuẩn = CI id; `#/entity?type=ci&id=` của CI active tự chuyển sang thẻ đầy đủ (retired giữ thẻ CI); Ctrl K không áp bộ lọc Owner; bộ lọc trang giữ trên URL (`uiReplaceHash`, so hash sau mỗi await); Inbox gắn `ciId` trong `collect()`, không đụng `_compute`; cổng quyền tìm kiếm chỉ qua `_hidden_sources` / `correlation.service.visible` / `cmdb.query.hidden_types`; người nhận sự cố = người thấy được nguồn.
+- Mở: (1) O1-pref nhớ bộ lọc phía server (hỏi chủ sản phẩm sau khi dùng thử); (2) palette Ctrl K lỗi mạng khi đã có kết quả cục bộ; (3) khoá `grp|` đổi khi nhóm đổi; (4) người nhận sự cố lọc theo vai trò từng người; (5) hai resolver CI lệch (CiResolver đoán tên); (6) sự cố xcheck Chi phí thấy bởi mọi user; (7) KPI trong báo cáo Vận hành (chưa lọc owner); (8) `sla._load` không lọc nguồn ẩn; (9) test nhánh hàng cũ `maybe_read_vcsa`, TLS test xoá bảng; (10) VM trên máy chủ OME chưa có id hệ thống; CI retired chưa thử trên demo. (CFG- single-flight = G23.)
+- Đóng: `_like` chép (backlog); Capacity đọc `?q=` (backlog; Xu hướng Rejected — không có ô tìm); Nhật ký thay đổi lọc `?ci=` (backlog).
+
+## 28/11 Đ3 hiệu năng (số đo `docs/design/perf-2026-11-28.md`)
+- M: giảm thời gian các trang nặng ở quy mô ~3.000 VM.
+- QĐ: làm P1 cache `history.get_vm_changes`, P7 Inbox single-flight liên pod + trả bản cũ (< `SHARED_SECONDS`), P4 `latest_runs` theo session, P8 vòng poll ngủ bù (sàn `min(60, interval)`); bỏ P2, P3, P5, P6.
+- Mở: (1) `changes.listing` 1.000 dòng / 421 KB (×10 song song ~3,3 s); (2) nhánh PostgreSQL của khoá build chưa chạy thật; (3) `since` / nhãn vCenter trong cache history lệch tới lần đồng bộ sau.
+
+## 28/11 Đ5 tính năng nhỏ (F8 #209 … F11 #212)
+- M: F1 cluster sắp chạm ngưỡng (Inbox `runway`), F3 X06 thay đổi VM không phiếu, F4 nguồn theo kênh, F5 bản tin tuần, F7 tool MCP hạ tầng, F8 hạn diễn tập, F9 thay đổi → sự cố, F10 tuổi phơi nhiễm VMSA, F11 license host mới → Kế hoạch năm sau. F6 bản tin owner: BỎ.
+- QĐ: `runway` không thuộc `events.SOURCES`; bad ≤ 90 ngày, warn ≤ 180, mốc 100 %, bỏ cluster đã ≥ `PUSH_LEVEL_PCT`, chuỗi cpuPct / ramPct ≥ 60 ngày, sàn `RUNWAY_MIN_PCT` 60 %, điểm cuối ≤ 3 ngày. X06 chỉ tạo / xoá VM (tạo gồm clone / deploy / register), bỏ vCLS và user rỗng. Không thêm cột lọc nguồn theo kênh; flap chỉ Discord. Bản tin tuần chỉ số đếm theo nguồn (không tiêu đề mục), `weekly_enabled` / `weekly_dry_run` độc lập tháng, outbox UNIQUE (tuần, người nhận). MCP hạ tầng: công tắc `infraTools` mặc định tắt, qua `Masker`, cluster / hệ thống / vCenter không che, bỏ `ico_ip_lookup`. F11: một dòng Capex nguồn `license`.
+- Mở: (1) `plan_cluster` (planning.py) tra trend theo tên → rơi về xu hướng tổng khi nhiều vCenter; (2) runway: span theo chiều, test không mock, nhấp nháy mức; (3) X06 nhánh đổi cấu hình VM — cần mẫu `VmReconfiguredEvent.configSpec` từ vCenter thật; (4) kiểm X06 trên vCenter thật; (5) MCP: `_DOTTED` che nhầm số có đơn vị (12.5GB); (6) path URL sau credential; (7) `HwDeviceState.service_tag` vào `_source_names`; (8) tag của `mask_infra` log khác tag hạ tầng. (Tách Opex / Capex license = G15.)
+
+## 28/11 Capacity + Sizing, Proxmox guest agent, rà UI toàn app (#213–#220; cả đợt 28/11 = PR #198–#220)
+- M: cluster định danh theo (vCenter, cluster); sửa đúng + hiệu năng + UI Capacity / Sizing; cột N+1, thu hồi theo cluster, cluster đích Sizing; lưu / chia sẻ kịch bản Sizing; IP / HĐH qua guest agent Proxmox; pill đúng 4 chữ MASTER, khối kết luận 5 trang vận hành.
+- QĐ: cluster = (vcenterKey, cluster) ở cả `capacity.py` và `core.js`, `vcenterKey` None → "" và sắp tường minh giống nhau; mã CCPU / CRAM có vcenterKey (đổi một lần); alertKey giữ `cap|<tên>` khi tên duy nhất. Kịch bản Sizing: shared của người khác 403, private 404, admin thấy hết, `MAX_PER_OWNER` 200, rowVersion bằng `UPDATE … WHERE`. Proxmox agent opt-in theo nguồn (LXC bật sẵn), whitelist path, cache ≤ 24 giờ.
+- Mở: (1) C-129 bản kịch bản chia sẻ lộ đơn giá / tên khách hàng cho người không có quyền Chi phí (= G16).
+- Đóng (đợt "để sau" 29/11): dự báo năm sau gom theo tên (C-121), ★ khi noFit (C-126), thu hồi số thô (C-135), hệ số bảo vệ storage (C-139), Sizing → Hồ sơ giải pháp (C-130), Proxmox 500 "agent bận" (C-154), pill qua map (C-155), link thẻ cluster mục 11.
+
+## 29/11 Việc để sau (T-40…T-43)
+- M: làm các mục "để sau" của đợt 28/11, mỗi nhóm một PR.
+- QĐ: dự báo Kế hoạch năm sau theo (vCenter, cluster), lưu (name, vcenterKey), không khớp → mặc định + cờ `clusterUnmatched` (cả PDF / Excel, `annual.unmatched_note`); pill qua map / wrapper đúng 4 chữ MASTER hoặc `uiTag`, test tĩnh bắt cả map.
+- Mở: (1) C-170 PDF Sizing đầy đủ vẫn tô nền dòng recommended khi noFit; (2) C-178 nhãn trạng thái qua biến còn sót (planning.js ưu tiên, dc_assets.js caseLabel, entity.js statusLabel, nhãn backend) cùng spPill / bkPill — chờ chủ sản phẩm.
+
+## 29/11 Mô phỏng sự cố (T-44…T-49, `backend/app/outage/`)
+- M: tắt host / cluster / datastore / mảng / site → VM ngừng, HA, khôi phục về đâu, backup còn không, vượt RTO / RPO / SLA, chi phí hạ tầng ngừng; PDF / Excel.
+- QĐ: `outage/calc.py` thuần (`now` bắt buộc); site = nhiều vCenter (`outage_site` + `outage_site_member`), storage unit `location` site | array | offsite (NULL / `[]` = giả định, vẫn tính là còn + cảnh báo); `backup_image.storage_units` JSON `[[unit, hạn]]`; 5 trạng thái loại trừ nhau; một sổ sức chứa chung cho HA → restore_local → restore_dr, đích cùng `platform`, một bước DR; `restoreMBps` = trung vị FULL ≥ 10 GB kẹp [20, 1000]; tính trên toàn hạ tầng rồi mới lọc owner (khối "phạm vi sự cố" không lọc).
+- Mở: (1) lưu kịch bản (v1 chỉ trên URL); (2) mạng / điện / DC vật lý, DRS / affinity / restart priority — chỉ ghi giả định. (Đủ datastore của VM = G19; vị trí NBU primary / VCSA = G13; Q3 / Q4 phủ owner, MB/s = G4, G5; catalog > 30k = G2.)
+
+## 29–30/11 Báo cáo Capacity / Backup / Sizing viết lại + lấp đầy trang
+- M: PDF Điều hành 2–3 trang + Kỹ thuật, chữ gần gũi, có hình Hiện tại → Sau khi thực hiện; Sizing 3–4 trang; mọi PDF lấp ≥ 85 % trang (trừ trang cuối phụ lục).
+- QĐ: số giữ nguyên nguồn (`capacity.py`, `history`, `build_management_brief`, `backup.brief.backup_brief`, `sizing_brief`), chỉ đổi trình bày; bộ chữ ở `.vibe/tasks/R-01-copy.md` và `.vibe/tasks/B-01-copy.md` (GIỮ — code trỏ tới); đo độ lấp bằng `tests/pdf_fill.py`; Sizing manual ẩn thẻ tối ưu, thiếu giá → xếp theo core + ghi chú.
+- Mở: (1) `cap` thẻ đề xuất mặc định 8, đổi khi có số production; (2) nhãn web Điều hành "Mã đối soát", "Compliance"; (3) đưa điểm sức khoẻ vào brief PDF Điều hành (rủi ro cao, critique-fix 02/12). (Tiền trong báo cáo = G12; độ phủ job vs catalog = G1.)
+- Đóng: `report_renovation` `.replace('<td>')` đã bỏ.
+
+## 30/11 Rà soát owner theo đợt (V-01…V-05)
+- M: chia email rà soát theo hệ thống tick chọn, cả bản nháp .eml lẫn kỳ 6 tháng.
+- QĐ: đợt = kỳ con (`review_campaigns.parent_id`, nhãn `<kỳ>/<n>`); kỳ mẹ `batched` không item / email, không tự đóng theo hạn; `<kỳ>/x` gom VM còn lại khi đóng kỳ mẹ (ẩn khỏi Cổng Owner / Inbox, xếp "Chưa vào đợt"); `REVIEW_BATCHED` chỉ biến môi trường; cấm "/" trong nhãn tay.
+- Mở: (1) rollback bản cũ khi đã có kỳ theo đợt; (2) kiểm `period_label LIKE '%/%'` trên production trước phát hành.
+
+## 30/11 Hồ sơ mua sắm năm sau (M-01…M-07)
+- M: ICO tự lập bộ hồ sơ mua sắm cả năm từ Kế hoạch năm sau (tờ trình .docx, PDF, Excel BOM).
+- QĐ: một bộ cho cả năm, không bảng mới, `procurement/dossier.build` một nguồn số; giá = `spend/prices.price_for` khớp đúng model chuẩn hoá, báo giá đã xác minh ≤ 18 tháng, không có → để trống; cấu hình chuẩn = chép vào `itsm_year_plan.params`.
+- Mở: (1) khớp "Power Edge" vs "PowerEdge" (shortcut); (2) viền nút primary nền tối 2,63 : 1. (Đẩy lại cấu hình sau duyệt = G14.)
+
+## 30/11 – 03/12 Giả định chuyển backup ra NAS + SLP
+- M: Backup → Lưu trữ backup: chọn policy chuyển ra NAS → kho chính giảm bao nhiêu (as-is / to-be), NAS cần bao nhiêu.
+- QĐ: `backup/offload.simulate` thuần; MSDP = khoảng thấp–cao, không MSDP hệ số 1; luôn ba số trước / sau dedup; cột `outage_storage_unit.disk_pool`.
+- Mở: (1) Q1–Q3, A1–A3 kiểm trên NBU thật; (2) SLP-01 HOÃN — NBU 11.0 không có API storage-unit-groups, cả 2 unit cùng một pool; làm lại khi có SLP nhân bản sang pool khác hoặc NBU ≥ 2 disk pool. (dedupRatio theo job = G3.)
+
+## 01/12 Đối soát endpoint ↔ VM (E-00…E-04)
+- M: ghép agent Sophos với VM chắc chắn, lý do không khớp, ghép tay, P06 / P07.
+- QĐ: điểm MAC 100 · FQDN 60 · tên ngắn 40 · IP vCenter 30 (≤ 60) · IPAM 20; `is_noise_mac` không dùng bit LAA; `ep_vm_match` là nguồn duy nhất endpoint → CI; ghim tay áp lúc đọc; computer 0 ứng viên = workstation; trang có tự chẩn đoán (job cmdb / xcheck, P01 tạm dừng).
+- Mở: (1) sửa lỗi gốc nếu job `cmdb` lỗi trên prod (chưa có dữ liệu, PR riêng khi có).
+
+## 01/12 Hiệu năng chuyển trang + ui-modern (Q-01, Q-03, U-01…U-07)
+- M: trang đã xem hiện ngay khi quay lại, bỏ tính thừa; ts-check, tải nhanh, 4 biểu đồ (đồ thị CI, timeline, sankey, heatmap).
+- QĐ: không Redis; `apiCached` 60 s phía trình duyệt, xoá khi 401 / đăng nhập; giữ classic script + global (CSP chặn import map) — không ES modules / Web Components / `@layer`; ECharts + Cytoscape tự host, nạp lười, theme từ `chartPalette`, có "Xem bảng" (ngoại lệ MASTER §8, `.vibe/CHALLENGES-ui-modern.md` — GIỮ, MASTER trỏ tới); `uiAutoLabel` mỗi control xét một lần.
+- Mở: (1) Q-02 tính sẵn ở leader + `shared/cache.py` kèm F1–F3, F9 (= G6); (2) VM có hai `hosted_on`: entity khác report; (3) `apiCached` chưa có test tự động; (4) `settings/spend` gộp / lười tải khối admin ít dùng.
+- Đóng: `backup/jobs` lọc / phân trang trong SQL (BJ-01).
+- Số đo (perf_audit, demo, 81 route, Chromium 1440): sau sửa `uiAutoLabel` (ấm) settings/spend 2468 → 223 ms, demand 1385 → 141, incidents 1254 → 142, backup 1208 → 345, home/leader 935 → 121.
+
+  | Chỉ số (U-03) | Trước | Sau |
+  |---|---|---|
+  | Script nạp ngay | 60 file · 1.967 KB thô / 598 KB gzip | 50 file · 1.168 KB / 375 KB |
+  | lucide | 487 KB (2.355 icon) | 32 KB / 9 KB gzip (127 icon) |
+  | Tải trang đăng nhập (trung vị 5 lần) | 405 ms | 275 ms |
+  | Chuyển trang lạnh (trung vị / TB / max) | 68 / 81 / 418 ms | 66 / 78 / 276 ms |
+  | Chuyển trang ấm | 70 / 83 / 377 ms | 73 / 85 / 358 ms |
+
+## 01/12 Zabbix · Đối soát VM cấp mới · ITSM tự học
+- M: nguồn Zabbix chỉ đọc (VM được giám sát); đối soát phiếu SDP cấp VM ↔ VM thật (tab, Inbox X07, thẻ VM, PDF / Excel); bộ đọc bảng phiếu học từ chỉnh sửa người duyệt.
+- QĐ: Zabbix chỉ `READ_METHODS`, API token, `attrs.zabbix` trên CI VM. `itsm/fulfil.py` một nguồn số, không schema; chấm lúc bàn giao = snapshot đầu sau `resolved_at`, tài nguyên / HĐH chỉ Lệch khi cả snapshot bàn giao lẫn mới nhất lệch; X07 bật mặc định. Luật học = đề xuất, admin duyệt mới áp; không dùng AI cho gợi ý.
+- Mở: không.
+
+## 01–05/12 Quản lý dự án (P-01…P-07)
+- M: mục lớn "Quản lý dự án" cho dự án IT và cải tạo văn phòng: giai đoạn + mốc, tài liệu, CO / CQ, chi phí, so sánh dự án tương đồng, tìm cả nội dung file.
+- QĐ: mở rộng `renovation_projects` (`kind` renovation | it), bảng `project_milestones` / `project_documents`; full-text PostgreSQL, SQLite LIKE; một Capex chỉ gắn một dự án IT (409); quyền theo vai Chi phí; danh mục dự án chỉ Excel.
+- Mở: (1) tiến độ nạp lùi trích chữ file (Q2); (2) loại dự án cấu hình được; (3) /simplify chưa làm: suy status từ phase / bỏ cột status, helper `set_phase` ghi hai cột, gộp truy vấn mốc Inbox + agenda, bỏ UPDATE nạp lùi thứ hai (cần khi rollout). (D30 = G11, PDF danh mục = G10, lọc so sánh = G18, pg_trgm = G7.)
+- Đóng: thử lại dòng trích chữ lỗi (backlog BL-1); thông báo "PDF" cho docx / xlsx (BL-1); gợi ý nhà cung cấp (BL-3).
+
+## 02/12 Giao diện infra-ops (IS-01…IS-07) + critique 02/12
+- M: ICO dùng UI / font / màu / hiệu ứng của infra-ops (rail + menu con, theme system / sáng / tối, Inter + JetBrains Mono); sửa P0–P2 critique 6 mục + 11 mục.
+- QĐ: `.vibe/PLAN-infraops-style.md` GIỮ (MASTER trỏ tới); tương phản đo bằng `.vibe/ref/contrast.py` → `.vibe/ref/contrast-IS01.txt` (GIỮ); mỗi số mang danh từ đơn vị; chưa tính được ≠ 0 (hiện "—" + lý do, không pill CẢNH BÁO); kết luận trang = mức xấu nhất của thứ trang hiển thị; sửa lỗi lặp ở tầng chung.
+- Mở: (1) /simplify style: observer document ô ngày, observer thuộc tính (bỏ qua có lý do); (2) critique 11 mục — Nhóm E (E-01 License + Owner, E-02 Ngân sách + Mua sắm, E-03 Hợp đồng + Giải pháp + Báo cáo) và Nhóm F (Cài đặt, thanh phạm vi Quy hoạch, form Sizing nhiều cột) còn ghi "todo", không thấy ghi xong; có thể đã phủ bởi critique 06/12 — chi tiết `git show b79dfa9:.vibe/ref/crit11/A-<mục>.md`. (Cờ tabs Trang chủ, sheet Thêm = G24, G25.)
+- Đóng: gom hàm định dạng ngày cũ → `uiDateTime` (backlog).
+
+## 03/12 Hồ sơ chứng từ (DB-01…DB-06, DOC-1)
+- M: tải PDF scan tổng, AI đề xuất chia theo 12 loại tài liệu, người duyệt rồi tách, liên kết dự án / hợp đồng / đợt / Capex; checklist đợt lấy file từ hồ sơ.
+- QĐ: AI `doc_split` mặc định tắt, tắt / lỗi → một đoạn `other`; pdf_sandbox tiến trình con có RLIMIT; tách lại giữ lịch sử (`superseded_at`); xoá đợt CASCADE liên kết (chấp nhận); có huỷ phân tích.
+- Mở: (1) giữ cách chia khi sửa metadata (`doc_bundles.save_items`); (2) N+1 của `dbHydrate`.
+
+## 01–05/12 Kho file S3 (blobstore pha 1–4)
+- M: file và báo cáo lưu ở kho object S3 thay PVC RWX `/data/files` và cột nhị phân DB.
+- QĐ: không MinIO (ngừng duy trì); client S3 chung boto3, kho chạy RustFS (`k8s/08-rustfs.yaml`); không Object Lock / versioning / lifecycle, app duy nhất quyết định xoá; luôn ghi kép (cột cũ + object), đọc object trước; `blob_backend` theo dòng; dọn mồ côi chỉ báo cáo; pha 4 làm rỗng cột sau khi so sha, sau cờ `BLOB_DB_RELEASE` (tắt mặc định).
+- Mở: (1) xoá cột vật lý `report_archive.content` / `monthly_report_run.pdf` ở bản phát hành sau; (2) spike trên RustFS thật (init job xoay khoá); (3) /simplify chưa làm: hook xoá object trong `delete_chunked`, `staged_put` cho ghi kép, quy ước `blob_backend` ba bảng, layout FsStore, đọc kết quả check từ `job_runs`, bỏ đọc lại sau put, so khớp dạng luồng trong check. (PUT null về mặc định = G21; dọn tay xếp hàng leader = G20.)
+
+## 05/12 Rà soát tồn đọng (BL-1, BL-3, BL-4)
+- M: đóng các Deferred nhỏ; danh sách còn treo → mục "Mở chung" ở đầu file.
+- Mở: (1) Nhật ký thay đổi `?ci=`: link từ thẻ đối tượng chưa làm.
+
+## 06/12 Critique toàn dự án (CF-A…, PR-A / B / C1 / C2)
+- M: sửa 3 P0 + mọi số liệu / kết luận sai, rồi P1 giao diện.
+- QĐ: kết luận Điều hành = mức xấu nhất mọi mảng (thêm khối `outside` từ `ops_event_open` không gắn cluster / hệ thống + nguồn mất kết nối; lọc một vCenter thì bỏ khối ngoài); client thuộc hệ thống dùng RPO theo mức quan trọng, ngưỡng 26 / 72 giờ chỉ cho client ngoài hệ thống; trạng thái rỗng không pill AN TOÀN; ô tiền giữ `type=number` + dòng `data-money` dưới ô; thẻ đối tượng mở bằng một câu kết luận + pill.
+- Mở: (1) Owner + showback Phân bổ ở 390 px vẫn `.table-scroll`; (2) BOM giữ chữ đang gõ dở khi response về; (3) giá showback mặc định theo biến môi trường (C-30 Q1); (4) bất đối xứng thang đo trong / ngoài cluster (đã hỏi chủ sản phẩm có chặn ở CẢNH BÁO không); (5) PR-C1 /simplify: `openTotal` gốc của `GET /spend/payments` trùng `global.openTotal`; mức datastore chưa lưu sẵn lúc đồng bộ; kết luận Điều hành đọc `sourceStatusCache` qua `typeof`; entity.js nhiều lớp chặn thẻ cũ (`hash0`, `enCi`, `mount.enD`); (6) PR-C2 /simplify: guard "chưa lưu" Hồ sơ chứng từ chưa gộp với `solTrackDirty` / `solMayLeave` (G-1 của Tài chính sẽ làm); menu "Khác" chưa dùng `popover`; `renderSubNav` / `markNav` nhánh riêng cho `PAGE_TAB_GROUPS`.
+
+## 06/12 Excel VM theo hệ thống so kỳ trước (SD-1…SD-4)
+- M: Excel "Danh sách VM theo hệ thống" tô VM mới, gạch VM đã bỏ so với kỳ rà soát gần nhất.
+- QĐ: mốc = kỳ gốc gần nhất có nhãn khác kỳ hiện tại (hoặc `compare=`), gồm mọi kỳ con kể cả `/x`; `owners/inventory.build(compare=True)` một nguồn số.
+- Mở: (1) luồng chỉ dùng bản nháp email (chưa có kỳ) — file ghi "Chưa có kỳ rà soát trước"; (2) PDF chưa có so sánh; (3) /simplify: `_chunks` ở itsm/fulfil.py + cmdb/registry.py, hook style theo dòng trong `_write_rows`, gộp `review._prev_decisions` với mốc so, `ReviewItem.signals_dict`.
+
+## 06/12 Dọn code chết (DC-1)
+- QĐ: bỏ import phải grep cả `<alias>.<tên>`, không chỉ pyflakes (bài học: `quotes.to_int` re-export giữ + `noqa F401`); giữ móc test `invalidate_*_cache`, `scheduler.sync_hardware_sources`, `proposal_doc.text_of`.
+- Mở: không.
+
+## 07/12 Ngân sách ↔ Hợp đồng (SL-1, SL-2) + Wizard từng bước (BW-1…BW-6) + Thư viện API (AL-1…AL-6)
+- M: khoản ngân sách thấy hợp đồng / đã ký / đã trả; mỗi dòng ngân sách là một wizard có "Bước tiếp" + lối nhập dữ liệu cũ; mọi endpoint `/api` có nhóm + mô tả, client JS sinh tự động (quy tắc 13).
+- QĐ: "Lịch thanh toán" = Σ amount đợt (không gọi là giá trị hợp đồng; giá trị hợp đồng nay là `value_amount`, xem PLAN-finance-flow); mức tổng = xấu nhất theo khoản; `spend/workflow.py` `steps` thuần + `for_lines` + `refs`; đợt `paid` legacy chỉ approver; importer `contract` khớp tiêu đề tiền / ngày trả chính xác; dòng gia hạn không có HĐ riêng dùng HĐ trên chuỗi `renewed_from` (≤ 5 bậc); `api_client.js` là file sinh, `/docs` đóng.
+- Mở: (1) PDF / Excel tổng quan ngân sách chưa có số thực hiện (C-75); (2) hợp đồng nhiều năm / khoản gia hạn trong số thực hiện (C-72); (3) gộp menu Tài chính; (4) mục Inbox "dòng dừng ở bước quá N ngày"; (5) FK báo giá thắng ↔ hợp đồng; (6) gộp 3 kho file; (7) đợt legacy-paid không tick bù checklist (C-95); (8) gói Opex → hợp đồng bị chặn khi đã có HĐ cùng nhà cung cấp (hỏi chủ sản phẩm); (9) Capex detail gọi cả `by_line` + `for_lines`; (10) hợp đồng nhập (nháp, 0 phiên bản) → bước kế vẫn "Mở hợp đồng"; (11) mở hợp đồng trong khung thay hộp thoại và gộp `opex_items.contract_ref` — một phần đã làm ở Tài chính PR1 / D13, kiểm lại khi đóng PR2. (N+1 `dbHydrate` ghi ở Hồ sơ chứng từ.)
+
+## Brief rời (không có PLAN riêng, đã làm)
+N-06 hạn API key / mật khẩu nguồn + nhắc trước 14 ngày; BJ-01 job backup lọc + phân trang trong SQL; K-1…K-3 /simplify Mô phỏng sự cố, Backup, helper PDF dùng chung (`pdf_kit`); U-01 critique trang Bảo vệ endpoint; I-01 Nhu cầu hạ tầng đọc thêm IP / Subnet / Backup / Monitoring; B-07 logo + màu xanh HSC; T-49 PDF Mô phỏng sự cố lấp trang.
