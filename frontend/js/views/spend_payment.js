@@ -17,12 +17,16 @@ function payPrefetch(code) {
 }
 
 const payBtn = (attr, label, cls = 'btn-ghost', title = '') => `<button class="btn ${cls} btn-sm" type="button" ${attr}${title ? ` title="${esc(title)}"` : ''}>${label}</button>`;
-/* The one button of the next step: Nộp hồ sơ (pending) / Ghi nhận đã thanh toán (submitted). */
-function payPrimary(p, cls = 'btn-secondary') {
-  if (p.status === 'pending' && spCan('editor')) return payBtn(`data-pay-submit="${esc(p.id)}"`, 'Nộp hồ sơ', cls);
-  if (p.status === 'submitted' && spCan('approver')) return payBtn(`data-pay-paid="${esc(p.id)}"`, 'Ghi nhận đã thanh toán', cls);
-  return '';
+/* Next step per instalment status (the viewer's role decides button vs "Chờ …"); paid = done. One table, no workflow chain in JS. */
+const PAY_STEP = { pending: ['editor', 'Nộp hồ sơ', 'data-pay-submit'], submitted: ['approver', 'Ghi nhận đã thanh toán', 'data-pay-paid'] };
+const payHead = (p) => { const st = PAY_STEP[p.status]; return spHead({ next: st && { label: st[1] }, role: st && st[0], doneLabel: (PAY_STATUS[p.status] || ['', p.statusLabel])[1] }); };
+/* The one button of the next step: "Bước tiếp: Nộp hồ sơ" (pending) / "Bước tiếp: Ghi nhận đã thanh toán" (submitted); `bare` = the plain step name (a list of instalments). */
+function payPrimary(p, cls = 'btn-secondary', bare = false) {
+  const st = PAY_STEP[p.status], h = payHead(p);
+  return h.primary ? payBtn(`${st[2]}="${esc(p.id)}"`, bare ? esc(st[1]) : h.primary, cls) : '';
 }
+/* Head line without a button (spHead). */
+const payStateText = (p) => payHead(p).state || '';
 
 /* Rare / destructive commands of an instalment (the ⋯ menu): Xoá while pending, Huỷ ghi nhận once paid. */
 function payMore(p) {
@@ -45,15 +49,15 @@ function payItemHtml(p, code, pane) {
       <span class="pay-doc-acts">${x.file && /\.pdf$/i.test(x.file.name) && spCan('editor') ? `<button class="btn btn-ghost btn-sm hidden" type="button" data-ai-gate="invoice_read" data-ai-act="invoice" data-ai-args='${esc(JSON.stringify([code, p.id, x.id]))}' data-ai-out="payAi-${esc(x.id)}">AI đọc hoá đơn</button>` : ''}
       ${edit ? `<label class="btn btn-ghost btn-sm pay-file">Đính kèm<input type="file" class="hidden" accept=".pdf,.docx,.xlsx" data-pay-file="${esc(p.id)}:${esc(x.id)}"></label>` : ''}
       ${edit && !x.file ? `<button class="btn btn-ghost btn-sm" type="button" data-pay-pick="${esc(p.id)}:${esc(x.id)}">Chọn từ hồ sơ</button>` : ''}
-      ${edit ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-pay-deldoc="${esc(p.id)}:${esc(x.id)}" aria-label="Xoá hồ sơ ${esc(x.name)}"><i data-lucide="x"></i></button>` : ''}</span>
+      ${edit ? `<button class="btn btn-ghost btn-sm pay-doc-del" type="button" data-pay-deldoc="${esc(p.id)}:${esc(x.id)}" aria-label="Xoá hồ sơ ${esc(x.name)}"><i data-lucide="x"></i></button>` : ''}</span>
       <div class="ai-out pay-ai" id="payAi-${esc(x.id)}" aria-live="polite"></div>
     </li>`).join('');
   const acts = spActionsHtml({
-    primary: pane ? '' : payPrimary(p, 'btn-primary'),
+    primary: pane || (p.status === 'pending' && p.reached === false) ? '' : payPrimary(p, 'btn-secondary', true),   // not signed yet: the contract's step leads. One "Bước tiếp:" per head (the contract's), so the list keeps bare names and no state tag
     secondary: [
       p.status === 'pending' && spCan('editor') ? payBtn(`data-pay-edit="${esc(p.id)}"`, 'Sửa', 'btn-secondary') : '',
       p.status === 'pending' && spCan('approver') ? payBtn(`data-pay-legacy="${esc(p.id)}"`, 'Đã trả trước đây', 'btn-ghost', 'Ghi nhận đợt đã trả trước khi dùng ICO, không cần nộp hồ sơ') : '',
-      p.status === 'submitted' && spCan('approver') ? payBtn(`data-pay-reopen="${esc(p.id)}"`, 'Mở lại checklist', 'btn-secondary') : '',
+      p.status === 'submitted' && spCan('approver') ? payBtn(`data-pay-reopen="${esc(p.id)}"`, 'Trả lại để bổ sung', 'btn-secondary', 'Đưa đợt đã nộp về trạng thái chờ để người lập bổ sung hồ sơ') : '',
     ],
     more: pane ? [] : payMore(p),
   });
@@ -67,6 +71,7 @@ function payItemHtml(p, code, pane) {
       ${p.requiredMissing.length && p.status === 'pending' ? `<p class="muted-sub bk-wrap">${p.reached === false ? '<span data-tip="Hợp đồng chưa ký và chưa có đợt nào đã nộp hoặc đã trả, nên chưa cần đủ hồ sơ.">Chưa đến bước thanh toán</span> · ' : ''}Còn thiếu: ${esc(p.requiredMissing.join('; '))}</p>` : ''}
       ${p.status === 'paid' && !p.submittedAt && p.requiredMissing.length ? '<p class="muted-sub bk-wrap">Bổ sung chứng từ qua Hồ sơ chứng từ.</p>' : ''}
       ${edit ? `<div class="pay-bulk" data-pay-bulk="${esc(p.id)}"></div>` : ''}
+      ${edit ? '' : `<p class="muted-sub">Chỉ sửa checklist khi đợt đang chờ nộp và bạn có quyền chỉnh sửa.</p>`}
       <ul class="pay-docs">${docs || '<li class="muted-sub">Chưa có hồ sơ nào trong checklist.</li>'}</ul>
       ${spCan('editor') && p.status === 'pending' ? `<div class="sp-inline"><input type="text" data-pay-newdoc="${esc(p.id)}" maxlength="255" placeholder="Thêm hồ sơ, vd: Bảo lãnh bảo hành" aria-label="Tên hồ sơ mới">
         <label class="finding-filter-item"><input type="checkbox" data-pay-newreq="${esc(p.id)}" checked><span>Bắt buộc</span></label>
@@ -94,7 +99,7 @@ async function payRender(code) {
       <div class="pay-row" data-pay-toggle="${esc(p.id)}" tabindex="0" role="button" aria-expanded="${open}">
         <div><b>Đợt ${esc(p.seq)}</b>${payRest(p) ? ` · ${esc(payRest(p))}` : ''}<span class="muted-sub">${p.condition ? esc(p.condition) : ''}${p.note ? ` · ${esc(p.note)}` : ''}</span></div>
         <div class="num">${spMoney(p.amount)}${p.percent !== null ? `<span class="muted-sub">${esc(p.percent)}% giá trị</span>` : ''}</div>
-        <div>${spPill(p.tone, p.dueLabel)}${p.dueDate ? `<span class="muted-sub">Hạn ${spDate(p.dueDate)}</span>` : ''}</div>
+        <div>${p.status === 'paid' ? '' : spPill(p.tone, p.dueLabel)}${p.dueDate ? `<span class="muted-sub">Hạn ${spDate(p.dueDate)}</span>` : ''}</div>
         <div><span class="sr-bar" aria-hidden="true"><span style="width:${progress}%"></span></span> ${esc(p.docsDone)}/${esc(p.docsTotal)} hồ sơ</div>
         <div>${spStatus(...(PAY_STATUS[p.status] || ['na', p.statusLabel]))}${p.status === 'paid' && !p.submittedAt ? ` ${uiTag('Nhập dữ liệu cũ')}` : ''}${p.status === 'paid' ? `<span class="muted-sub">${spDate(p.paidAt)} · ${spMoney(p.paidAmount)}${p.paymentRef ? ` · ${esc(p.paymentRef)}` : ''}</span>` : ''}</div>
       </div>
@@ -103,13 +108,14 @@ async function payRender(code) {
   const editP = payState.editing && payState.editing.startsWith('edit:') ? d.items.find(x => `edit:${x.id}` === payState.editing) : null;
   const form = spCan('editor') && (payState.editing === 'new' || editP) ? `<div class="pay-form">
       <div class="src-grid">
-        <label class="field sp-span2"><span>Nội dung đợt *</span><input type="text" id="payTitle" maxlength="255" value="${esc(editP ? editP.title : '')}" placeholder="Vd: Tạm ứng 30% khi ký hợp đồng"></label>
-        <label class="field"><span>% giá trị hợp đồng</span><input type="number" id="payPct" min="0" max="100" step="0.01" value="${esc(editP && editP.percent !== null ? editP.percent : '')}"></label>
-        <label class="field"><span>Hoặc số tiền (đ, sau VAT)</span><input type="number" data-money id="payAmount" min="0" step="1" value="${esc(editP ? editP.amount : '')}" placeholder="Tự tính theo %"></label>
-        <label class="field"><span>Hạn thanh toán</span><input data-date id="payDue" value="${esc(editP && editP.dueDate ? editP.dueDate : '')}"></label>
+        <label class="field sp-span2"><span>Nội dung đợt *</span><input type="text" id="payTitle" data-field="title" maxlength="255" value="${esc(editP ? editP.title : '')}" placeholder="Vd: Tạm ứng 30% khi ký hợp đồng"></label>
+        <label class="field"><span>% giá trị hợp đồng</span><input type="number" id="payPct" data-field="percent" min="0" max="100" step="0.01" value="${esc(editP && editP.percent !== null ? editP.percent : '')}"><small class="muted-sub" id="payPctHint" hidden></small></label>
+        <label class="field"><span>Hoặc số tiền (đ, sau VAT)</span><input type="number" data-money id="payAmount" data-field="amount" min="0" max="${CT_MAX_MONEY}" step="1" value="${esc(editP ? editP.amount : '')}" placeholder="Tự tính theo %"></label>
+        <label class="field"><span>Hạn thanh toán</span><input data-date id="payDue" data-field="dueDate" value="${esc(editP && editP.dueDate ? editP.dueDate : '')}"></label>
         <label class="field"><span>Điều kiện</span><input type="text" id="payCond" maxlength="500" value="${esc(editP ? editP.condition || '' : '')}" placeholder="Vd: sau khi nghiệm thu"></label>
         <label class="field sp-span2"><span>Ghi chú</span><input type="text" id="payNote" maxlength="2000" value="${esc(editP ? editP.note || '' : '')}"></label>
       </div>
+      <p class="pay-total" id="payTotal" aria-live="polite"></p>
       ${editP ? '' : '<p class="panel-sub">Checklist hồ sơ được tạo sẵn theo danh sách mặc định (Cài đặt), sửa được sau.</p>'}
       <div class="sim-actions"><button class="btn btn-primary btn-sm" type="button" id="paySave" data-edit="${esc(editP ? editP.id : '')}">${editP ? 'Lưu đợt' : 'Thêm đợt'}</button>
         <button class="btn btn-ghost btn-sm" type="button" id="payCancel">Huỷ</button></div></div>` : '';
@@ -117,25 +123,52 @@ async function payRender(code) {
     <div class="pay-summary">
       <span>Giá trị tham chiếu: <b>${spMoney(d.contractValue)}</b></span>
       <span>Tổng các đợt: <b>${spMoney(d.plannedTotal)}</b></span>
-      <span data-tip="Tổng tiền các đợt đã ghi nhận thanh toán. “Còn lại” = giá trị tham chiếu trừ số này. Lịch thanh toán là danh sách các đợt dự kiến trả.">Đã thanh toán: <b class="tone-ok">${spMoney(d.paidTotal)}</b></span>
-      <span>Còn lại: <b>${spMoney(d.remaining)}</b></span>
+      <span data-tip="Tổng tiền các đợt đã ghi nhận thanh toán. “Còn lại” = giá trị hợp đồng trừ số này; hợp đồng chưa có giá trị thì “Còn theo lịch” = tổng các đợt trừ số này. Lịch thanh toán là danh sách các đợt dự kiến trả.">Đã thanh toán: <b class="tone-ok">${spMoney(d.paidTotal)}</b></span>
+      <span>${d.contractValue ? `Còn lại: <b>${spMoney(d.contractValue - d.paidTotal)}</b>` : `Còn theo lịch: <b>${spMoney(d.remaining)}</b>`}</span>
       ${d.overdue ? `<span>${spPill('crit', `${d.overdue} đợt quá hạn`)}</span>` : ''}
     </div>
-    ${diff ? `<p class="muted-sub bk-wrap">Tổng các đợt ${diff > 0 ? 'lớn hơn' : 'nhỏ hơn'} giá trị Opex / Capex ${spMoney(Math.abs(diff))}.</p>` : ''}
+    ${spOverSchedule(d).over ? `<p class="bk-wrap">${spOverHtml(d)}</p>` : diff ? `<p class="muted-sub bk-wrap">Tổng các đợt nhỏ hơn giá trị Opex / Capex ${spMoney(Math.abs(diff))}.</p>` : ''}
     ${rows || `<p class="muted-sub">Chưa có đợt thanh toán. Hợp đồng đã ký thì lập lịch theo mẫu, rồi nộp hồ sơ từng đợt và ghi nhận thanh toán.</p>${spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-ct-plan="1">Lập lịch theo mẫu</button>' : ''}`}
     ${form}
     ${spCan('editor') && !form ? '<button class="btn btn-ghost btn-sm" type="button" id="payNew"><i data-lucide="plus"></i>Thêm đợt thanh toán</button>' : ''}`;
   refreshIcons();
+  if (form) payFormSync();
   dbHydrate(mount.querySelectorAll('.pay-item.open'));
   payBulkHydrate(mount.querySelectorAll('.pay-item.open'));
   if (typeof aiGate === 'function') aiGate(mount);
   payBind(code, mount, () => payRender(code));
 }
 
+/* Contract value, amount of the instalment being typed (null = none yet) and the total of all instalments with it. */
+function payFormState() {
+  const d = payState.data, edit = $('#paySave').dataset.edit, others = d.items.filter(x => String(x.id) !== edit);
+  const p = $('#payPct').value === '' ? null : Number($('#payPct').value);
+  const amount = $('#payAmount').value === '' ? spInstalmentAmount(d.contractValue, p, others) : Number($('#payAmount').value);
+  return { value: d.contractValue, amount, total: others.reduce((s, x) => s + x.amount, 0) + (Number.isInteger(amount) && amount >= 0 ? amount : 0) };
+}
+
+/* Instalment form: % and amount are one value. Typing one empties the other; the amount box then shows what the server will store
+   (payments.share, and the instalment that completes 100 % takes the remainder, routers/spend_payments.py::_apply).
+   `fromBox` = the box just typed in. Under the form: the total of all instalments against the contract value. */
+function payFormSync(fromBox) {
+  const pct = $('#payPct'), amt = $('#payAmount');
+  if (fromBox === pct && pct.value !== '') amt.value = '';        // a changed % replaces the stored amount by the computed one
+  if (fromBox === amt && amt.value !== '') pct.value = '';
+  const { value, amount, total } = payFormState();
+  const over = amount !== null && amount < 0;      // the other instalments already exceed the contract value
+  uiMoneyAuto(amt, amt.value === '' ? amount : null);
+  const hint = $('#payPctHint');
+  hint.hidden = !(amt.value !== '' && value && Number.isInteger(Number(amt.value)));
+  if (!hint.hidden) hint.textContent = `≈ ${uiNumber(Number(amt.value) * 100 / value, 2)} % giá trị hợp đồng`;
+  if (fromBox) uiFieldCheck(fromBox);
+  const left = value ? value - total : null;
+  $('#payTotal').innerHTML = `Tổng các đợt sau khi lưu: <b>${spMoney(total)}</b>${value ? ` · Giá trị HĐ: <b>${spMoney(value)}</b> · Còn lại: <b>${spMoney(left)}</b>` : ''}${over ? ` ${uiPill('bad', 'CẢNH BÁO')} các đợt khác đã vượt giá trị HĐ — nhập số tiền hoặc giảm %` : left < 0 ? ` ${spOverHtml({ scheduleOver: -left })}` : ''}`;
+}
+
 /* `mount` = element whose clicks are handled; `reload` redraws it after a change (the contract dialog, or the instalment pane). */
 function payBind(code, mount, reload) {
   // `done` = confirmation shown after the redraw; `undo` = inverse command (only when the role allows it)
-  const run = async (fn, done, undo) => { try { await fn(); await reload(); if (done) spMsg(done, true, null, { undo }); } catch (err) { spMsg(err.message); } };
+  const run = async (fn, done, undo) => { try { await fn(); await reload(); if (done) spMsg(done, true, null, { undo }); } catch (err) { if (!uiFieldError(mount, err)) spMsg(err.message); } };
   const seq = (id) => (payState.data.items.find(x => String(x.id) === String(id)) || {}).seq;
   const ids = (v) => v.split(':');
   mount.onclick = async (e) => {
@@ -144,11 +177,13 @@ function payBind(code, mount, reload) {
     if (t('#payNew')) { payState.editing = 'new'; return reload(); }
     if (t('#payCancel')) { payState.editing = null; return reload(); }
     if ((b = t('#paySave'))) {
-      if (!uiDatesValid(mount)) return;
+      if (!uiFormValid($('.pay-form')) || !uiDatesValid(mount)) return;
       const body = { title: $('#payTitle').value, percent: $('#payPct').value === '' ? null : Number($('#payPct').value),
         amount: $('#payAmount').value === '' ? null : Number($('#payAmount').value), dueDate: $('#payDue').value || null,
         condition: $('#payCond').value, note: $('#payNote').value };
       const edit = b.dataset.edit;
+      const { value, total } = payFormState();
+      if (value && total > value && !await uiConfirm(`Tổng các đợt sau khi lưu vượt giá trị HĐ ${spMoney(total - value)}. Vẫn lưu?`)) return;
       if (edit) body.rowVersion = payState.data.items.find(x => String(x.id) === edit).rowVersion;
       return run(async () => {
         await (edit ? api.spendPayments.updatePayment(code, edit, { body }) : api.spendPayments.createPayment(code, { body }));
@@ -198,6 +233,7 @@ function payBind(code, mount, reload) {
       if (payState.open.has(id)) { dbHydrate(b.closest('.pay-item')); payBulkHydrate([b.closest('.pay-item')]); }
     }
   };
+  mount.oninput = (e) => { if (e.target.matches('#payPct, #payAmount')) payFormSync(e.target); };
   mount.onkeydown = (e) => {
     const b = e.target.closest('[data-pay-toggle]');
     if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); b.click(); }

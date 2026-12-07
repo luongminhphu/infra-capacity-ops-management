@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, aliased
 from ..models import User
 from ..timeutil import to_iso_utc
 from . import doc_bundles, execution, files, fiscal, service
+from .errors import FieldError
 from .models import Contract, ContractPayment, PaymentDocument, SpendFile
 
 STATUS_LABELS = {"pending": "Chờ hồ sơ", "submitted": "Đã nộp hồ sơ", "paid": "Đã thanh toán"}
@@ -51,9 +52,9 @@ def mark_paid_legacy(db: Session, user: User, request: Optional[Request], contra
 
 
 def positive_money(v: Any) -> int:
-    n = service._money(v, "Giá trị hợp đồng")
+    n = service._money(v, "Giá trị hợp đồng", "value")
     if n == 0:
-        raise HTTPException(400, "Giá trị hợp đồng phải lớn hơn 0.")
+        raise FieldError("Giá trị hợp đồng phải lớn hơn 0.", "value")
     return n
 
 
@@ -71,6 +72,20 @@ def contract_value(db: Session, c: Contract) -> Optional[int]:
         return c.value_amount
     key = ("opex", c.opex_id) if c.opex_id else ("capex", c.capex_project_id)
     return execution.budgets(db, [c.opex_id] if c.opex_id else (), [] if c.opex_id else [c.capex_project_id]).get(key)
+
+
+def schedule_over(value: Optional[int], scheduled: int) -> int:
+    """How much the instalments exceed the contract value (0 when within it or no value to compare with)."""
+    return max(0, scheduled - value) if value else 0
+
+
+def schedule_overs(db: Session, rows: Iterable[Contract]) -> Dict[int, int]:
+    """{contract id: schedule_over} for several contracts with two queries (schedule sums, budgets of their lines)."""
+    rows = list(rows)
+    money = execution.by_contract(db, [c.id for c in rows])
+    budget = execution.budgets(db, {c.opex_id for c in rows if c.opex_id}, {c.capex_project_id for c in rows if c.capex_project_id})
+    return {c.id: schedule_over(c.value_amount or budget.get(("opex", c.opex_id) if c.opex_id else ("capex", c.capex_project_id)),
+                                money[c.id]["scheduled"]) for c in rows}
 
 
 def reached(contract_status: str, payment_statuses: Iterable[str]) -> bool:
@@ -138,6 +153,7 @@ def out(db: Session, c: Contract, value: Optional[int] = None) -> Dict[str, Any]
     return {
         "contractCode": c.code, "contractValue": value, "plannedTotal": planned, "paidTotal": paid,
         "remaining": planned - paid, "differenceFromValue": (planned - value) if value is not None else None,
+        "scheduleOver": schedule_over(value, planned),
         "overdue": sum(1 for i in items if i["tone"] == "crit"), "items": items,
     }
 

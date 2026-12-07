@@ -5,10 +5,12 @@
    The checklist of a payment receives a COPY of a document, confirmed line by line here (never automatic).
    ========================================================= */
 
-const dbState = { list: [], q: '', selected: null, cur: null, items: [], error: null, bound: false, timer: null, dirty: false };
+const dbState = { list: [], q: '', selected: null, cur: null, items: [], error: null, bound: false, timer: null, dirty: false, ai: false };
 const DB_STATUS = { uploaded: ['na', 'Mới tải lên'], analyzing: ['warn', 'Đang phân tích'], review: ['warn', 'Chờ duyệt'], split: ['ok', 'Đã tách'], failed: ['bad', 'Phân tích lỗi'] };
 const DB_KIND = { project: 'Dự án', contract: 'Hợp đồng', payment: 'Đợt thanh toán', capex: 'Capex', opex: 'Opex' };
 const DB_QUERY = { project: 'project_id', contract: 'contract_id', payment: 'payment_id', capex: 'capex_project_id', opex: 'opex_id' };
+/* Next step of a bundle by status: [button id, label]; the viewer's role decides button vs "Chờ …". */
+const DB_STEPS = { save: ['dbSave', 'Lưu → Chờ duyệt'], split: ['dbSplit', 'Duyệt & tách'], link: ['dbNextLink', 'Liên kết hồ sơ'], retry: ['dbAnalyze', 'Phân tích lại bằng AI'] };
 /* The flow a bundle walks through; the detail highlights the current step and makes its next action the primary button. */
 const DB_FLOW = ['Tải lên', 'Chia trang & chọn loại', 'Chờ duyệt', 'Đã tách', 'Liên kết'];
 /* Categories grouped into 4 colour classes (MASTER §8: 3 series + grey); the label is always written next to the colour. */
@@ -31,6 +33,8 @@ async function renderDocsPage(keepCounts) {
   if (list.status === 'fulfilled') { dbState.list = list.value.items; dbState.error = null; }
   else { dbState.list = []; dbState.error = list.reason.message; }
   dbState.pendingPayments = pend.status === 'fulfilled' ? pend.value : 0;
+  const ai = await aiStatus();
+  dbState.ai = !!(ai.enabled && ai.tasks.doc_split);
   dbRenderList();
   await uiShowFirst(dbState.list.map(b => b.code), dbState.selected, dbOpen);
 }
@@ -57,17 +61,14 @@ function dbRenderList() {
     <h2 class="sr-only">Danh sách hồ sơ chứng từ</h2>
     <section class="hm-split panel sp-split" aria-label="Hồ sơ chứng từ">
       <div class="hm-list">
-        <div class="sp-search-row">
-          <label class="sr-only" for="dbQ">Tìm hồ sơ</label>
-          <input id="dbQ" type="search" value="${esc(dbState.q)}" placeholder="Mã hoặc tiêu đề hồ sơ">
-          ${dbCanEdit() ? '<button class="btn btn-primary btn-sm" type="button" data-db-new><i data-lucide="upload"></i>Tải hồ sơ</button>' : ''}
-        </div>
+        ${spToolbar('', dbCanEdit() ? '<button class="btn btn-primary btn-sm" type="button" data-db-new><i data-lucide="upload"></i>Tải hồ sơ</button>' : '')}
+        ${spSearchRow('dbQ', `value="${esc(dbState.q)}" placeholder="Mã hoặc tiêu đề hồ sơ"`)}
         ${dbState.error ? uiError(dbState.error) : ''}
         ${list.length ? `<ul class="hm-rows" id="dbList" role="listbox" tabindex="0" aria-label="Bộ hồ sơ chứng từ">${list.map(dbRow).join('')}</ul>`
-          : uiEmpty(dbCanEdit() ? 'Chưa có bộ hồ sơ. Tải một file PDF scan tổng để AI đề xuất cách tách theo loại tài liệu.' : 'Chưa có bộ hồ sơ.')}
+          : uiEmpty(dbCanEdit() ? `Chưa có bộ hồ sơ. Tải một file PDF scan tổng để ${dbState.ai ? 'AI đề xuất cách tách' : 'tự chia'} theo loại tài liệu.` : 'Chưa có bộ hồ sơ.')}
         <div class="hm-hint"><span>${list.length} bộ hồ sơ</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>
       </div>
-      <div class="hm-detail sp-detail" id="dbDetail" aria-live="polite" aria-labelledby="spPaneTitle">${list.length ? uiNote('Đang mở…') : ''}</div>
+      <div class="hm-detail sp-detail" id="dbDetail" aria-live="polite" aria-labelledby="spPaneTitle">${list.length ? uiNote('Đang mở…') : uiEmpty('Chọn một bộ hồ sơ ở danh sách bên trái.')}</div>
     </section>`;
   refreshIcons();
 }
@@ -134,7 +135,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   const go = e.target.closest('[data-db-goto]');
-  if (go) { dbState.selected = go.dataset.dbGoto; spCloseDialog(); navigateTo('spend-docs'); }
+  if (go) goPage('spend-docs', () => { dbState.selected = go.dataset.dbGoto; });
 });
 
 /* ---------------------------------------------------------------- links picker (shared by the upload dialog and the detail) */
@@ -151,6 +152,7 @@ async function dbLinkTargets(kind, contractCode) {
 const dbLinkKey = (ls) => ls.map(l => `${l.kind}:${l.id}`).sort().join();
 const dbLinksDirty = () => !!dbState.cur && dbLinkKey(dbState.links || []) !== dbLinkKey(dbState.cur.links);
 const dbIsDirty = () => !!dbState.cur && !!$('#dbQ') && (dbState.dirty || dbLinksDirty());
+uiRegisterUnsaved(dbIsDirty, () => { dbState.dirty = false; dbState.cur = null; });
 
 /* Chips of chosen links + kind / target selects. `chosen` is the array the caller reads back (mutated in place).
    A target is added only by the "Thêm" button; `unsaved()` (optional) tells whether to show "Chưa lưu" next to the chips. */
@@ -188,12 +190,12 @@ function dbLinkPicker(root, chosen, unsaved) {
   root.onchange = (e) => { if (e.target.matches('[data-db-kind], [data-db-ct]')) load(); };
   root.onclick = (e) => {
     const rm = e.target.closest('[data-db-unlink]');
-    if (rm) { chosen.splice(Number(rm.dataset.dbUnlink), 1); chips(); return; }
+    if (rm) { chosen.splice(Number(rm.dataset.dbUnlink), 1); uiMarkDirty(root); chips(); return; }
     if (!e.target.closest('[data-db-addlink]')) return;
     const kind = sel('[data-db-kind]').value, tgt = sel('[data-db-target]'), id = Number(tgt.value);
     if (!id || chosen.some(l => l.kind === kind && l.id === id)) return;
     chosen.push({ kind, id, label: tgt.options[tgt.selectedIndex].textContent });
-    chips(); tgt.value = ''; tgt.focus();
+    uiMarkDirty(root); chips(); tgt.value = ''; tgt.focus();
   };
   draw();
 }
@@ -209,7 +211,7 @@ function dbOpenUpload({ link } = {}) {
       <div class="sp-span2"><div class="sp-h">Liên kết</div><div id="dbUpLinks"></div></div>
     </div></form>
     <p class="muted-sub">${esc(DB_NOTE)}</p>`,
-  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="dbUpSave">Tải lên</button>`);
+  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="dbUpSave" data-validate>Tải lên</button>`);
   dbLinkPicker($('#dbUpLinks'), chosen);
   spOnce('#dbUpSave', async () => {
     const file = $('#dbFile').files[0];
@@ -222,7 +224,7 @@ function dbOpenUpload({ link } = {}) {
     try {
       const b = await api.spendDocs.createBundle({ body: fd });
       $('#spDialog').close(); dbState.selected = b.code; dbState.q = '';
-      if (link) return navigateTo('spend-docs');          // opened from a detail: continue in Hồ sơ chứng từ
+      if (link) return goPage('spend-docs');          // opened from a detail: continue in Hồ sơ chứng từ
       await renderDocsPage();
       if (!matchMedia('(min-width: 1024px)').matches) await dbOpen(b.code);
     } catch (err) { spMsg(err.message); }
@@ -242,6 +244,7 @@ async function dbOpen(code, focus) {
   try { await spLoadMeta(); b = await api.spendDocs.bundleDetail(code); }
   catch (err) { uiAlert(err.message); return; }
   dbState.selected = code;
+  spRecent('docbundle', code, b.title);
   dbShow(b, focus);
   if (b.status === 'analyzing') dbPoll(code);
 }
@@ -263,7 +266,7 @@ function dbShow(b, focus) {
   const [tone, label] = DB_STATUS[b.status] || ['na', b.status];
   // flow step 0..4 and which button carries the next action (MASTER: one primary action per pane)
   const step = analyzing ? 1 : { uploaded: 1, failed: 1, review: 2, split: b.links.length ? 4 : 3 }[b.status] ?? 1;
-  const next = ed ? ({ 1: 'save', 2: 'split', 3: 'link' })[step] : null;
+  const key = analyzing ? null : b.status === 'failed' ? 'retry' : ({ 1: 'save', 2: 'split', 3: 'link' })[step];
   const flow = uiFlow(DB_FLOW.map((label, i) => ({ label, state: i < step ? 'done' : i === step ? 'current' : 'todo' })), { label: 'Các bước xử lý hồ sơ' });
   const btn = (attr, text, cls = 'btn-secondary', icon = '') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${icon ? `<i data-lucide="${icon}"></i>` : ''}${text}</button>`;
   const body = `
@@ -273,30 +276,34 @@ function dbShow(b, focus) {
     ${uiNote(DB_NOTE)}
     ${analyzing ? uiLoading('AI đang phân tích — trang tự cập nhật khi xong…') : ''}
     ${b.analyzeNote ? `<p class="muted-sub">${esc(b.analyzeNote)}</p>` : ''}
-    ${b.status === 'failed' ? uiNote('Phân tích bị lỗi hoặc quá thời gian. Bấm “Phân tích bằng AI” để chạy lại, hoặc chia tay bằng cách bấm giữa hai trang.', 'warn') : ''}
-    <h4 class="sp-h">Các trang</h4>
+    ${b.status === 'failed' ? uiNote('Phân tích bị lỗi hoặc quá thời gian. Bấm “Phân tích lại bằng AI” để chạy lại, hoặc tự chia tài liệu bằng cách bấm vạch giữa hai trang.', 'warn') : ''}
+    <h3 class="sp-h">Các trang</h3>
     <p class="panel-sub">Bấm ảnh để phóng to; bấm vạch giữa hai trang để cắt hoặc nối. Màu và nhãn phía trên cho biết loại tài liệu.</p>
     <div id="dbPages"></div>
-    <h4 class="sp-h">Tài liệu</h4>
+    <h3 class="sp-h">Tài liệu</h3>
     <div id="dbItems"></div>
     ${dbHistoryHtml(b)}
-    <h4 class="sp-h">Liên kết</h4>
+    <h3 class="sp-h">Liên kết</h3>
     <div id="dbLinks"></div>
-    ${b.status === 'split' && b.links.some(l => l.kind === 'payment') ? '<h4 class="sp-h">Gắn vào hồ sơ đợt thanh toán</h4><div id="dbSuggest"></div>' : ''}
+    ${b.status === 'split' && b.links.some(l => l.kind === 'payment') ? '<h3 class="sp-h">Gắn vào hồ sơ đợt thanh toán</h3><div id="dbSuggest"></div>' : ''}
     ${b.status === 'split' && dbCanEdit() && b.links.some(l => l.code && ['contract', 'payment', 'opex', 'capex'].includes(l.kind)) ? '<div id="dbPending"></div>' : ''}`;
-  const [primary, ...secondary] = [
-    next === 'save' ? btn('id="dbSave"', 'Lưu → Chờ duyệt', 'btn-primary') : '',
-    next === 'split' ? btn('id="dbSplit"', 'Duyệt & tách', 'btn-primary') : '',
-    next === 'link' ? btn('id="dbNextLink"', 'Tiếp: liên kết', 'btn-primary', 'link') : '',
-    dbCanEdit() && next !== 'save' ? btn('id="dbSave"', 'Lưu', 'btn-secondary') : '',
-    ed && next !== 'split' ? btn('id="dbSplit"', b.status === 'split' ? 'Tách lại' : 'Tách', 'btn-secondary') : '',
-    dbCanEdit() && b.aiEnabled && ['uploaded', 'review', 'failed'].includes(b.status) ? btn('id="dbAnalyze"', 'Phân tích bằng AI', 'btn-secondary') : '',
-    btn('id="dbOriginal"', 'Tải bản gốc', 'btn-ghost', 'download'),
-  ].filter(Boolean);
-  const actions = spActionsHtml({ primary, secondary, more: [
-    dbCanEdit() && analyzing && { attr: 'id="dbCancel"', label: 'Huỷ phân tích' },
-    spCan('admin') && { attr: 'id="dbDelete"', label: 'Xoá', danger: true },
-  ] });
+  const can = key === 'retry' ? dbCanEdit() && b.aiEnabled : !!(key && ed);
+  const head = analyzing ? { state: 'Chờ AI: phân tích xong' }
+    : key === 'retry' && dbCanEdit() && !b.aiEnabled ? { state: 'Chờ quản trị: Bật AI cho Hồ sơ chứng từ' }
+    : spHead({ next: key && { label: DB_STEPS[key][1] }, role: 'editor', can, doneLabel: 'Đã tách và liên kết' });
+  const actions = spActionsHtml({
+    primary: head.primary ? btn(`id="${DB_STEPS[key][0]}"${key === 'link' ? '' : ' data-validate'}`, head.primary, 'btn-primary', key === 'link' ? 'link' : '') : '',
+    state: head.state,
+    secondary: [
+      dbCanEdit() && key !== 'save' ? btn('id="dbSave" data-validate', 'Lưu') : '',
+      ed && key !== 'split' ? btn('id="dbSplit" data-validate', b.status === 'split' ? 'Tách lại' : 'Tách') : '',
+      dbCanEdit() && b.aiEnabled && ['uploaded', 'review', 'failed'].includes(b.status) && key !== 'retry' ? btn('id="dbAnalyze" data-validate', 'Phân tích bằng AI') : '',
+      btn('id="dbOriginal"', 'Tải bản gốc', 'btn-ghost', 'download'),
+    ],
+    more: [
+      dbCanEdit() && analyzing && { attr: 'id="dbCancel"', label: 'Huỷ phân tích' },
+      spCan('admin') && { attr: 'id="dbDelete"', label: 'Xoá', danger: true },
+    ] });
   const host = uiPaneOrDialog('#dbDetail', esc(b.title), b.code, body, actions);
   uiListSelect('#dbList', 'dbCode', b.code, focus);
   dbDraw();
@@ -364,7 +371,7 @@ function dbDraw() {
   }
   $('#dbPages').innerHTML = `<div class="db-grid">${grid}</div>`;
   const cats = (v) => DB_CATS.map(([k, l]) => spOpt(k, l, v)).join('');
-  $('#dbItems').innerHTML = items.map((it, i) => `<fieldset class="db-item db-g${dbGroup(it.category)}" data-i="${i}"${ed ? '' : ' disabled'}>
+  $('#dbItems').innerHTML = (ed ? '' : '<p class="muted-sub">Chỉ xem: bạn không có quyền sửa hồ sơ này.</p>') + items.map((it, i) => `<fieldset class="db-item db-g${dbGroup(it.category)}" data-i="${i}"${ed ? '' : ' disabled'}>
       <legend>#${i + 1} · Trang ${esc(it.pageFrom)}${it.pageTo !== it.pageFrom ? `–${esc(it.pageTo)}` : ''}${it.source === 'ai' ? ` ${uiTag('AI đề xuất')}` : ''}${it.source === 'ai' && it.confidence ? ` ${uiTag(`Độ tin cậy ${({ high: 'cao', medium: 'vừa', low: 'thấp' })[it.confidence] || it.confidence}`)}` : ''}</legend>
       <div class="src-grid">
         <label class="field"><span>Loại tài liệu</span><select data-f="category">${cats(it.category)}</select></label>
@@ -402,7 +409,7 @@ function dbCut(n) {
     items.splice(i + 1, 0, dbBlank(n + 1, items[i].pageTo));
     items[i].pageTo = n;
   }
-  dbState.dirty = true;
+  dbState.dirty = true; uiMarkDirty($('#dbPages'));
   dbDraw();
 }
 
@@ -501,7 +508,7 @@ async function dbLoadPending(b) {
     (await Promise.all(queries.map(q => api.spendPayments.allPayments({ query: { status: 'open', ...q } })))).forEach(r => r.items.forEach(p => found.set(p.id, p)));
     const rows = [...found.values()].filter(p => p.status === 'pending').map(p => `<li class="db-sug"><span class="db-sug-t"><b>${spRefLink(p.contractCode)} · đợt ${esc(p.seq)}</b><span class="muted-sub">${esc(p.title)}${p.reached === false ? ' · chưa đến bước thanh toán' : ''}</span></span>
         <button class="btn btn-secondary btn-sm" type="button" data-db-bulk="${esc(p.contractCode)}:${esc(p.id)}">Gắn vào đợt ${esc(p.seq)}</button></li>`);
-    mount.innerHTML = rows.length ? `<h4 class="sp-h">Đợt chưa nộp hồ sơ</h4><ul class="db-sugs">${rows.join('')}</ul>` : '';
+    mount.innerHTML = rows.length ? `<h3 class="sp-h">Đợt chưa nộp hồ sơ</h3><ul class="db-sugs">${rows.join('')}</ul>` : '';
   } catch (err) { mount.innerHTML = uiError(err.message); return; }
   mount.onclick = (e) => {
     if (spHandleRef(e)) return;
@@ -524,7 +531,7 @@ function dbSuggestHtml(b, link, d) {
 
 /* ---------------------------------------------------------------- block on project / contract / payment / Capex details */
 function dbLinkedBlock(kind, id) {
-  return `<h4 class="sp-h">Hồ sơ chứng từ</h4><div class="db-linked" data-db-kind="${esc(kind)}" data-db-id="${esc(id)}">${uiLoading('Đang tải…')}</div>`;
+  return `<h3 class="sp-h">Hồ sơ chứng từ</h3><div class="db-linked" data-db-kind="${esc(kind)}" data-db-id="${esc(id)}">${uiLoading('Đang tải…')}</div>`;
 }
 
 /* root: an element or a NodeList; a block already filled is not loaded twice. */

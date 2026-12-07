@@ -13,6 +13,7 @@ from ..database import get_db
 from ..features import require_feature
 from ..models import User
 from ..spend import ai, capex, codes, contracts, files, fiscal, proposal_doc, service, settings as spend_settings
+from ..spend.errors import bad as _bad
 from ..spend.models import (
     QuoteRequest,
     PROPOSAL_KINDS, RECIPIENT_ROLES, CapexItem, CapexProject, Contract, OpexAsset, OpexItem, Proposal, ProposalContract,
@@ -25,10 +26,6 @@ router = APIRouter(prefix="/api/spend/proposals", tags=["spend-proposals"], depe
 KIND_LABELS = {"A": "Mẫu A — trình Tổng Giám Đốc", "B": "Mẫu B — trình Ban Mua sắm / COO"}
 STATUS_LABELS = {"draft": "Nháp", "submitted": "Đã trình", "approved": "Đã duyệt", "rejected": "Không duyệt"}
 MAX_OPEX = 50
-
-
-def _bad(msg: str):
-    raise HTTPException(400, msg)
 
 
 # ---------------------------------------------------------------- templates

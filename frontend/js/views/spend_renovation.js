@@ -30,8 +30,7 @@ function rnRenderList() {
   const all = rnState.list || [];
   const shown = all.filter(p => rnState.kind === 'all' || p.kind === rnState.kind);
   const wsCols = rnState.kind === 'renovation';      // workstream totals only make sense for office renovations
-  const chips = [['all', 'Tất cả'], ['it', RN_TYPE.it], ['renovation', RN_TYPE.renovation]].map(([k, l]) =>
-    `<label class="rn-chip"><input type="radio" name="rnKind" data-rn-kind value="${k}"${rnState.kind === k ? ' checked' : ''}>${l}</label>`).join('');
+  const chips = spViews('data-rn-kind', rnState.kind, [['all', 'Tất cả'], ['it', esc(RN_TYPE.it)], ['renovation', esc(RN_TYPE.renovation)]], 'Lọc theo loại');
   const rows = shown.map(p => {
     const it = p.kind === 'it', amt = p.main, lab = p.mainKind ? RN_KIND[p.mainKind] : '';
     const sub = it ? [p.configTags || ''] : [p.nodes ? `${p.nodes} node` : '', p.headcount ? `${p.headcount} NS` : '', p.configTags || ''];
@@ -49,13 +48,12 @@ function rnRenderList() {
       <div class="panel-head">
         <div><div class="panel-title" role="heading" aria-level="2">Quản lý dự án</div>
           <p class="panel-sub">IT và cải tạo văn phòng. Dự án IT: quy mô tự đặt, tiền lấy từ Capex hoặc nhập tay, so với dự án IT tương đồng. Cải tạo văn phòng: mỗi tầng một dự án, 3 khối chi phí.</p></div>
-        <div class="panel-toolbar">
-          <button class="btn btn-ghost btn-sm" type="button" data-rn-act="portfolio"><i data-lucide="sheet"></i>Excel danh mục</button>
-          ${spCan('admin') ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="groups"><i data-lucide="list"></i>Nhóm chi phí</button><button class="btn btn-ghost btn-sm" type="button" data-rn-act="import"><i data-lucide="upload"></i>Nhập lịch sử</button>' : ''}
-          ${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-rn-act="new-it"><i data-lucide="plus"></i>Dự án IT mới</button><button class="btn btn-ghost btn-sm" type="button" data-rn-act="new"><i data-lucide="plus"></i>Cải tạo mới</button>' : ''}</div>
       </div>
-      <div class="rn-hist" role="radiogroup" aria-label="Lọc theo loại">${chips}</div>
-      <label class="field rn-doc-q"><span>Tìm dự án và nội dung tài liệu</span><input type="search" id="rnSearch" maxlength="80" autocomplete="off" value="${esc(rnState.q)}"></label>
+      ${spToolbar(chips, `
+          ${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-rn-act="new-it"><i data-lucide="plus"></i>Dự án IT mới</button><button class="btn btn-secondary btn-sm" type="button" data-rn-act="new"><i data-lucide="plus"></i>Cải tạo mới</button>' : ''}
+          ${uiMoreMenu([{ attr: 'data-rn-act="portfolio"', label: 'Excel danh mục' }, spCan('admin') && { attr: 'data-rn-act="groups"', label: 'Nhóm chi phí' }, spCan('admin') && { attr: 'data-rn-act="import"', label: 'Nhập lịch sử' }])}
+      `)}
+      ${spSearchRow('rnSearch', `maxlength="80" autocomplete="off" value="${esc(rnState.q)}" placeholder="Dự án, nội dung tài liệu"`)}
       <div id="rnSearchOut"></div>
       <div id="rnListBody">
       ${rnState.error ? `${uiError(rnState.error)}` : ''}
@@ -125,13 +123,14 @@ function rnBind() {
     if (quote) { qtState.current = { code: quote.dataset.rnQuote }; qtState.tab = 'quotes'; location.hash = '#/spend-quotes'; return; }
     const act = e.target.closest('[data-rn-act]');
     if (act) return rnAction(act.dataset.rnAct, act);
-  });
-  mount.addEventListener('change', (e) => {
-    if (e.target.matches && e.target.matches('[data-rn-kind]')) {
-      rnState.kind = e.target.value;
+    const kind = e.target.closest('[data-rn-kind]');
+    if (kind) {
+      rnState.kind = kind.dataset.rnKind;
       try { localStorage.setItem('ico.rnKind', rnState.kind); } catch (err) { /* private mode */ }
       return rnRenderList();
     }
+  });
+  mount.addEventListener('change', (e) => {
     if (e.target.matches && e.target.matches('.rn-amt')) { e.target.value = rnAmtText(e.target.value); return; }
     if (spState.sub === 'renovations' && e.target.matches && e.target.matches('[data-rn-same]')) { rnState.sameTags = e.target.checked; return rnOpen(rnState.current.code); }
     if (spState.sub === 'renovations' && e.target.matches && e.target.matches('[data-rn-similar]')) { rnState.similar = e.target.checked; return rnOpen(rnState.current.code); }
@@ -328,9 +327,8 @@ function rnDocsBlock(d) {
 function rnDocFilter(input) {
   const d = rnState.current, box = $('#rnDocList');
   if (!d || !box) return;
-  const fold = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase();
-  const q = input.value.trim(), needle = fold(q), key = q.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const hit = (x) => [x.title, x.docNumber, x.vendor, x.fileName].some(t => fold(t).includes(needle)) || (key && x.serialKeys.some(k => k.includes(key)));
+  const q = input.value.trim(), needle = spFold(q), key = q.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const hit = (x) => [x.title, x.docNumber, x.vendor, x.fileName].some(t => spFold(t).includes(needle)) || (key && x.serialKeys.some(k => k.includes(key)));
   box.innerHTML = rnDocTable(d, q ? d.documents.filter(hit) : d.documents);
 }
 
@@ -350,7 +348,7 @@ function rnOpenDoc(d, x) {
         <label class="field"><span>Số tiền (đ)</span><input id="docAmt" inputmode="numeric" value="${esc(v.amount === null || v.amount === undefined ? '' : rnAmtText(v.amount))}"></label>
         <label class="field sp-span2"><span>Serial (CO / CQ)</span><textarea id="docSerials" rows="3" placeholder="Mỗi dòng một serial, hoặc cách nhau bằng dấu phẩy">${esc(v.serials.join('\n'))}</textarea></label>
       </div></form>`, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-    <button class="btn btn-primary btn-sm" type="button" id="docSave">${x ? 'Lưu' : 'Tải lên'}</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="docSave" data-validate>${x ? 'Lưu' : 'Tải lên'}</button>`);
   spOnce('#docSave', async () => {
     const f = { category: $('#docCat').value, title: $('#docTitle').value.trim(), docNumber: $('#docNo').value.trim(), issuedOn: $('#docDate').value,
       vendor: $('#docVendor').value.trim(), amount: $('#docAmt').value.trim(), serials: $('#docSerials').value };
@@ -409,7 +407,7 @@ function rnOpenMilestone(d, m) {
       <label class="field"><span>Hạn *</span><input data-date id="msDue" value="${esc(v.dueDate || '')}"></label>
       <label class="field sp-span2"><span>Ghi chú</span><textarea id="msNote" rows="2" maxlength="2000">${esc(v.note || '')}</textarea></label>
     </div></form>`, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-    <button class="btn btn-primary btn-sm" type="button" id="msSave">${m ? 'Lưu' : 'Thêm'}</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="msSave" data-validate>${m ? 'Lưu' : 'Thêm'}</button>`);
   spOnce('#msSave', async () => {
     const body = { name: $('#msName').value.trim(), phase: $('#msPhase').value, dueDate: $('#msDue').value, note: $('#msNote').value.trim() || null };
     try {
@@ -427,7 +425,7 @@ function rnQuotesBlock(d) {
   const unmatched = m && m.unmatched.length ? `<div class="sp-h">Dòng báo giá chưa gắn nhóm chi phí</div>
     <div class="table-scroll"><table class="data-table"><thead><tr><th>Gói</th><th>Dòng</th><th class="num">Thành tiền</th><th>Nhóm</th></tr></thead><tbody>
     ${m.unmatched.map(u => `<tr><td>${esc(u.request)}</td><td class="wrap">${esc(u.description)}${u.model ? `<span class="muted-sub">${esc(u.model)}</span>` : ''}</td><td class="num">${rnMoney(u.amount)}</td>
-      <td><select data-rn-line="${esc(u.lineId)}"${rnEditable() ? '' : ' disabled'}><option value="">— chọn —</option>${groupsOf(u.workstream).map(g => spOpt(g.id, g.name, '')).join('')}</select></td></tr>`).join('')}
+      <td><select data-rn-line="${esc(u.lineId)}"${rnEditable() ? '' : ' disabled title="Chỉ người có quyền chỉnh sửa mới gắn nhóm"'}><option value="">— chọn —</option>${groupsOf(u.workstream).map(g => spOpt(g.id, g.name, '')).join('')}</select></td></tr>`).join('')}
     </tbody></table></div>` : '';
   return `<div class="sp-h">Gói báo giá của dự án</div>
     ${reqs ? `<ul class="sp-cc">${reqs}</ul>` : uiNote('Chưa có gói nào — tạo ở trang So sánh báo giá và chọn dự án này.')}
@@ -542,6 +540,7 @@ async function rnAction(act, btn) {
 
 async function rnOpenForm(p) {
   const v = p || { year: new Date().getFullYear() };
+  const lists = await spCodeLists(['capex']);
   const n = (name, label, val) => `<label class="field"><span>${label}</span><input name="${name}" type="number" min="0" value="${esc(val ?? '')}"></label>`;
   const body = `<form id="rnForm" class="sp-form" novalidate><div class="src-grid">
       <label class="field sp-span2"><span>Tên dự án *</span><input name="name" maxlength="255" value="${esc(v.name || '')}" placeholder="Vd: Cải tạo văn phòng tầng 9"></label>
@@ -552,11 +551,12 @@ async function rnOpenForm(p) {
       ${n('hubRooms', 'Số phòng hub', v.hubRooms)}${n('accessPoints', 'Số access point', v.accessPoints)}
       ${n('areaM2', 'Diện tích (m²)', v.areaM2)}
       <label class="field"><span>Cấu hình (cách nhau dấu phẩy)</span><input name="configTags" maxlength="255" value="${esc(v.configTags || '')}" placeholder="10G, Wifi7"></label>
-      <label class="field"><span>Dự án Capex</span><input name="capexCode" maxlength="20" value="${esc((v.capex && v.capex.code) || '')}"></label>
+      ${spCodePicker({ id: 'rnCapexCode', name: 'capexCode', label: 'Dự án Capex', options: lists.capex, value: v.capex && v.capex.code })}
       <label class="field sp-span2"><span>Ghi chú</span><textarea name="notes" rows="2" maxlength="5000">${esc(v.notes || '')}</textarea></label>
     </div></form><p class="muted-sub">Quy mô dùng để tính chi phí / node và / phòng họp VC; cấu hình dùng để chỉ so với các tầng cùng loại.</p>`;
   uiPanelDialog(p ? `Sửa ${esc(p.code)}` : 'Tạo dự án cải tạo', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-    <button class="btn btn-primary btn-sm" type="button" id="rnSave">${p ? 'Lưu' : 'Tạo'}</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="rnSave" data-validate>${p ? 'Lưu' : 'Tạo'}</button>`);
+  spCodeInit($('#rnForm'));
   spOnce('#rnSave', async () => {
     const fd = Object.fromEntries(new FormData($('#rnForm')).entries());
     if (p) { fd.rowVersion = p.rowVersion; fd.isHistorical = p.isHistorical; }
@@ -587,7 +587,7 @@ async function rnOpenItForm(p) {
       <label class="field sp-span2"><span>Ghi chú</span><textarea name="notes" rows="2" maxlength="5000">${esc(v.notes || '')}</textarea></label>
     </div></form><p class="muted-sub">Gắn Capex thì tiền lấy từ Capex, thanh toán và báo giá; ô nhập tay chỉ dùng khi không gắn.</p>`;
   uiPanelDialog(p ? `Sửa ${esc(p.code)}` : 'Dự án IT mới', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-    <button class="btn btn-primary btn-sm" type="button" id="rnSave">${p ? 'Lưu' : 'Tạo'}</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="rnSave" data-validate>${p ? 'Lưu' : 'Tạo'}</button>`);
   const sync = () => { $('#rnManual').hidden = !!$('#rnCapex').value; };
   sync(); refreshIcons();
   $('#rnCapex').addEventListener('change', sync);
@@ -618,7 +618,7 @@ async function rnOpenImport() {
     ${uiDropzone('rnFile', 'Chọn file Excel so sánh', '.xlsx', '.xlsx')}
     <div class="sp-inline"><button class="btn btn-ghost btn-sm" type="button" id="rnPreview">Xem trước</button></div>
     <div id="rnPrev"></div>`, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
-    <button class="btn btn-primary btn-sm" type="button" id="rnApply" disabled>Lưu các dự án đã chọn</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="rnApply" data-validate disabled title="Bấm Xem trước để chọn dự án trước">Lưu các dự án đã chọn</button>`);
   $('#spDialog').classList.add('qt-wide');
   $('#spDialog').addEventListener('close', () => $('#spDialog').classList.remove('qt-wide'), { once: true });
   const send = async (apply) => {
@@ -666,7 +666,7 @@ async function rnOpenGroups() {
     <tbody data-grp-ws="${ws}">${g[ws].map(row).join('')}</tbody></table></div>
     <button class="btn btn-ghost btn-sm" type="button" data-grp-add="${ws}">+ Thêm nhóm</button>`).join('');
   uiPanelDialog('Nhóm chi phí chuẩn', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
-    <button class="btn btn-primary btn-sm" type="button" id="grpSave">Lưu</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="grpSave" data-validate>Lưu</button>`);
   $('#spDialogBody').onclick = (e) => {
     const add = e.target.closest('[data-grp-add]');
     if (add) $(`[data-grp-ws="${add.dataset.grpAdd}"]`).insertAdjacentHTML('beforeend', row());

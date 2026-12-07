@@ -152,6 +152,8 @@ Trong 30 ngày / theo tháng*:
 Sau 90 ngày · Chưa có hạn · Đã thanh toán) kèm tổng tiền từng nhóm, tình trạng hồ sơ và tổng chưa thanh toán. Chọn một đợt là mở
 hợp đồng của đợt đó ở bên phải để tick hồ sơ, nộp hồ sơ, ghi nhận thanh toán. Kết luận và KPI (chưa thanh toán, quá hạn, thiếu
 hồ sơ) luôn đếm trên mọi đợt chưa trả, không theo bộ lọc danh sách.
+Ô **Tìm** lọc theo mã / tên hợp đồng, tên đợt, nhà cung cấp. Đợt của hợp đồng chưa ký ghi bước cần làm ở hợp đồng; hợp
+đồng có lịch đợt vượt giá trị được gắn THEO DÕI ở danh sách, chi tiết và Tổng quan ngân sách, và lưu đợt làm vượt phải xác nhận.
 **Quy hoạch capacity → Dự phóng tăng trưởng**: nút **Xem kết quả** hiện ngay trên màn hình đề xuất, bảng theo kịch bản
 và theo cluster (cùng engine với PDF).
 
@@ -2477,6 +2479,16 @@ chính duy nhất **Bước tiếp: …** dẫn thẳng tới việc cần làm 
   Hồ sơ chứng từ gắn với dòng hiện ngay trong chi tiết; nút *Tải hồ sơ cho mục này* tạo hồ sơ đã gắn sẵn liên kết.
 - **Danh sách**: mỗi hàng ghi “Bước n/N · tên bước”. Tổng quan ngân sách có khối **Theo bước**: số dòng đang dừng ở mỗi
   bước; bấm vào để mở danh sách đã lọc theo bước đó.
+- **Biểu đồ của Tổng quan ngân sách** (số lấy từ cùng báo cáo với PDF / Excel):
+  - *Theo năm tài chính*: thanh nền = ngân sách (Opex + Capex), vạch dọc = lịch thanh toán, phần tô đậm = đã trả. Đã trả / lịch tính
+    theo năm của khoản, không theo ngày trả.
+  - *Dòng tiền theo tháng*: cột chồng đã trả · còn lịch của hợp đồng đã ký · còn lịch của hợp đồng chưa ký, theo ngày trả / ngày hạn của
+    từng đợt (quá 24 tháng thì gộp theo quý; “Trước”, “Sau”, “Chưa có hạn” ở hai đầu). Tháng đã qua có dải nền nhạt: phần còn lịch ở đó
+    là đợt quá hạn chưa trả. Dòng phụ ghi độ phủ (số khoản / dự án có lịch, % ngân sách); dưới 20 % thì không vẽ và nêu bước kế:
+    khai đợt thanh toán trong hợp đồng.
+  - *Opex hết hạn theo tháng*: hàng = loại chi phí, cột = “Quá hạn” rồi các tháng (gộp quý khi cửa sổ dài hơn 18 tháng). Ô đậm hơn = nhiều
+    tiền hơn (5 nấc theo phân vị của các ô có tiền), ô trống = không có khoản. Trên điện thoại bảng xoay: hàng là tháng.
+  - Bảng *Nhà cung cấp lớn nhất* có thêm dòng “Khác (n NCC)”, “Chưa gán NCC” và câu “3 nhà cung cấp lớn nhất chiếm x % tổng”.
 
 **Nhập dữ liệu cũ** (quyền Duyệt). Dùng khi việc đã xảy ra trước khi dùng ICO:
 
@@ -2540,9 +2552,12 @@ mỗi tài liệu một file PDF nhỏ, rồi liên kết vào dự án, hợp �
 **Luồng**
 
 Đầu khung chi tiết có thanh 5 bước *Tải lên → Chia trang & chọn loại → Chờ duyệt → Đã tách → Liên kết*, bước hiện tại tô đậm. Nút
-chính (màu xanh) luôn là việc của bước kế tiếp: *Lưu → Chờ duyệt* (hồ sơ mới tải lên), *Duyệt & tách* (hồ sơ chờ duyệt),
-*Tiếp: liên kết* (đã tách mà chưa liên kết — đưa con trỏ tới ô *Liên kết với*). Hồ sơ sang *Chờ duyệt* khi bấm *Lưu* cách chia
-hoặc khi AI phân tích xong.
+chính (màu xanh) luôn là việc của bước kế tiếp và có tiền tố **Bước tiếp:** — *Bước tiếp: Lưu → Chờ duyệt* (hồ sơ mới tải lên),
+*Bước tiếp: Duyệt & tách* (hồ sơ chờ duyệt), *Bước tiếp: Liên kết hồ sơ* (đã tách mà chưa liên kết — đưa con trỏ tới ô *Liên kết với*),
+*Bước tiếp: Phân tích lại bằng AI* (hồ sơ phân tích lỗi, khi AI đang bật). Người không có quyền làm bước đó thấy thẻ **Chờ <vai trò>: <bước>**
+thay cho nút (vai trò không có tên riêng ghi *người có quyền*); hồ sơ đã tách và liên kết ghi *Đã xong — Đã tách và liên kết*. Cùng cách này áp dụng cho mọi khung
+chi tiết của miền Tài chính. Ở Opex / Capex / hợp đồng, khoản đã đóng chỉ ghi trạng thái, còn ghi chú hoặc bước cần kiểm thì thẻ
+ghi việc còn lại, không ghi *Đã xong*. Hồ sơ sang *Chờ duyệt* khi bấm *Lưu* cách chia hoặc khi AI phân tích xong.
 
 **Tiêu đề hồ sơ** sửa được ở ô *Tiêu đề hồ sơ* đầu khung chi tiết rồi bấm *Lưu* (quyền Chi phí editor, ở mọi trạng thái;
 đổi tên không làm hồ sơ đã tách quay về *Chờ duyệt*, có ghi nhật ký). Gợi ý chuẩn hoá: `Nhà cung cấp - Opex / Capex / Dự án - Nội dung`.

@@ -16,8 +16,9 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 
 from . import fiscal, service
+from .fiscal import fiscal_quarter
 from .models import (
-    OPEX_STATUSES, CapexItem, CapexProject, OpexItem, SpendCategory, SpendCostCenter, SpendVendor,
+    CATEGORY_GROUPS, OPEX_STATUSES, CapexItem, CapexProject, OpexItem, SpendCategory, SpendCostCenter, SpendVendor,
 )
 from .settings import SpendSettings
 
@@ -27,6 +28,10 @@ DEFAULT_CAPEX_STATUSES = ["approved", "in_progress", "closed"]    # drafts are p
 CAPEX_LABELS = {"draft": "Nháp", "approved": "Đã duyệt", "in_progress": "Đang triển khai", "closed": "Đã đóng"}
 JSON_ROW_LIMIT = 500
 EXPIRY_HORIZON_DAYS = 365
+EXPIRY_QUARTER_MONTHS = 18          # expiry matrix: a longer window is grouped by fiscal quarter
+EXPIRY_MAX_QUARTERS = 12            # ... and quarters past this many go to the "Sau" column
+GROUP_LABELS = {"hw_warranty": "Bảo hành phần cứng", "license": "License", "dc_maintenance": "Bảo trì DC",
+                "outsourced": "Thuê ngoài", "other": "Khác"}
 
 
 class FilterError(ValueError):
@@ -89,10 +94,12 @@ def parse_filters(data: Optional[Dict[str, Any]], cfg: SpendSettings, today: dt.
         raise FilterError("Loại báo cáo phải là all, opex hoặc capex.")
     if any(s not in OPEX_STATUSES for s in f["opexStatuses"]) or any(s not in CAPEX_STATUSES for s in f["capexStatuses"]):
         raise FilterError("Trạng thái lọc không hợp lệ.")
-    if any(not 2000 <= y <= 2100 for y in f["fiscalYears"]) or len(f["fiscalYears"]) > 10:
-        raise FilterError("Năm tài chính: tối đa 10 năm, từ 2000 đến 2100.")
-    if f["expiryFrom"] and f["expiryTo"] and f["expiryTo"] < f["expiryFrom"]:
-        raise FilterError("Khoảng ngày hết hạn không hợp lệ.")
+    if any(not 2000 <= y <= 2100 for y in f["fiscalYears"]) or len(f["fiscalYears"]) > 10 or \
+            (f["fiscalYears"] and max(f["fiscalYears"]) - min(f["fiscalYears"]) >= 10):
+        raise FilterError("Năm tài chính: tối đa 10 năm liền nhau, từ 2000 đến 2100.")
+    if f["expiryFrom"] and f["expiryTo"] and f["expiryTo"] < f["expiryFrom"] or \
+            any(d and not 2000 <= d.year <= 2100 for d in (f["expiryFrom"], f["expiryTo"])):
+        raise FilterError("Khoảng ngày hết hạn không hợp lệ (từ năm 2000 đến 2100).")
     if f["amountMin"] is not None and f["amountMax"] is not None and f["amountMax"] < f["amountMin"]:
         raise FilterError("Khoảng số tiền không hợp lệ.")
     return f
@@ -100,12 +107,6 @@ def parse_filters(data: Optional[Dict[str, Any]], cfg: SpendSettings, today: dt.
 
 def public_filters(f: Dict[str, Any]) -> Dict[str, Any]:
     return {k: (v.isoformat() if isinstance(v, dt.date) else v) for k, v in f.items()}
-
-
-def fiscal_quarter(d: dt.date, start_month: int) -> Dict[str, Any]:
-    fy = fiscal.fiscal_year(d, start_month)
-    q = ((d.month - start_month) % 12) // 3 + 1
-    return {"key": f"{fy}-Q{q}", "label": f"Q{q}/FY {fy}", "fiscalYear": fy, "quarter": q}
 
 
 # ---------------------------------------------------------------- rows
@@ -176,6 +177,67 @@ def _pct_change(a: int, b: int) -> Optional[float]:
     return None if not a else round((b - a) * 100.0 / a, 1)
 
 
+def _vn_pct(v: Optional[float]) -> str:
+    return f"{v:+.1f}%".replace(".", ",") if v is not None else "—"
+
+
+def _compare(cur_y: Dict[str, Any], next_y: Dict[str, Any], in_filter: bool) -> Dict[str, Any]:
+    """Next fiscal year against this one, Opex with Opex and Capex with Capex (no Capex comparison while next year has none).
+    `deltaPct` (total) stays for the previous build; `deltaText` is the one wording for web / PDF / Excel."""
+    d_opex = _pct_change(cur_y["opex"], next_y["opex"])
+    d_capex = _pct_change(cur_y["capex"], next_y["capex"]) if next_y["capex"] > 0 else None
+    capex = f"Capex {_vn_pct(d_capex)}" if next_y["capex"] > 0 else "chưa có Capex"
+    return {"current": cur_y, "next": next_y, "deltaPct": _pct_change(cur_y["total"], next_y["total"]),
+            "deltaOpexPct": d_opex, "deltaCapexPct": d_capex, "deltaText": f"Opex {_vn_pct(d_opex)} · {capex}",
+            "inFilter": in_filter}
+
+
+def _headline_compare(cmp_: Dict[str, Any]) -> str:
+    cur_y, next_y = cmp_["current"], cmp_["next"]
+    fy = cur_y["fiscalYear"]
+    d_opex = f" ({_vn_pct(cmp_['deltaOpexPct'])} so với FY {fy})" if cmp_["deltaOpexPct"] is not None else ""
+    d_capex = f" ({_vn_pct(cmp_['deltaCapexPct'])})" if cmp_["deltaCapexPct"] is not None else ""
+    capex = (f"{service.money_vn(next_y['capex'])} Capex{d_capex}" if next_y["capex"] > 0
+             else f"chưa có Capex (FY {fy}: {service.money_vn(cur_y['capex'])})")
+    return f"Ngân sách FY {next_y['fiscalYear']}: {service.money_vn(next_y['opex'])} Opex{d_opex}; {capex}."
+
+
+def _expiry_matrix(cells: Dict[Any, List[int]], lo: dt.date, hi: dt.date, start_month: int) -> Dict[str, Any]:
+    """Category group x (overdue | month / quarter) from cells {(group, "overdue" | first day of month): [count, total]}."""
+    months = []
+    d = lo.replace(day=1)
+    while d <= hi:
+        months.append(d)
+        d = fiscal.add_months(d, 1)
+    quarterly = len(months) > EXPIRY_QUARTER_MONTHS
+    cols: Dict[str, Dict[str, Any]] = {"overdue": {"key": "overdue", "label": "Quá hạn", "quarterKey": None}}
+    col_of: Dict[Any, str] = {"overdue": "overdue"}
+    for m in months:
+        q = fiscal_quarter(m, start_month)
+        key, label = (q["key"], q["label"]) if quarterly else (f"{m:%Y-%m}", f"T{m.month}/{m.year}")
+        if quarterly and key not in cols and len(cols) > EXPIRY_MAX_QUARTERS:
+            key, label = "after", "Sau"
+            q = {"key": None}
+        cols.setdefault(key, {"key": key, "label": label, "quarterKey": q["key"]})
+        col_of[m] = key
+    grid: Dict[str, Dict[str, List[int]]] = {}
+    for (grp, k), (n, amount) in cells.items():
+        c = grid.setdefault(grp, {}).setdefault(col_of.get(k, next(reversed(cols))), [0, 0])   # past 2100: last column
+        c[0] += n
+        c[1] += amount
+    out_rows, tot = [], {k: [0, 0] for k in cols}
+    for grp in (g for g in CATEGORY_GROUPS if g in grid):
+        cs = [{"count": grid[grp].get(k, [0, 0])[0], "total": grid[grp].get(k, [0, 0])[1]} for k in cols]
+        for k, c in zip(cols, cs):
+            tot[k][0] += c["count"]
+            tot[k][1] += c["total"]
+        out_rows.append({"group": grp, "label": GROUP_LABELS[grp], "cells": cs,
+                         "count": sum(c["count"] for c in cs), "total": sum(c["total"] for c in cs)})
+    return {"granularity": "quarter" if quarterly else "month", "columns": list(cols.values()), "rows": out_rows,
+            "totals": {"cells": [{"count": c[0], "total": c[1]} for c in tot.values()],
+                       "count": sum(c[0] for c in tot.values()), "total": sum(c[1] for c in tot.values())}}
+
+
 def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings,
                         today: Optional[dt.date] = None) -> Dict[str, Any]:
     today = today or fiscal.today_vn()
@@ -206,12 +268,15 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
     top = sorted(vendors.values(), key=lambda v: (-v["total"], v["vendor"]))[:10]
     for v in top:
         v["sharePct"] = round(v["total"] * 100.0 / total, 1) if total else 0.0
+    top_total = sum(v["total"] for v in top)
+    vendors_other = {"vendors": len(vendors) - len(top), "unassigned": sum(r["amountGross"] for r in rows if r["vendorId"] is None),
+                     "total": total - top_total}
+    top3 = round(sum(v["total"] for v in top[:3]) * 100.0 / total, 1) if total else 0.0
 
     year_of = {y["fiscalYear"]: y for y in years}
     zero = {"opex": 0, "capex": 0, "total": 0}
     cur_y, next_y = {**zero, **year_of.get(cur, {}), "fiscalYear": cur}, {**zero, **year_of.get(cur + 1, {}), "fiscalYear": cur + 1}
-    compare = {"current": cur_y, "next": next_y, "deltaPct": _pct_change(cur_y["total"], next_y["total"]),
-               "inFilter": cur in filters["fiscalYears"] and cur + 1 in filters["fiscalYears"]}
+    compare = _compare(cur_y, next_y, cur in filters["fiscalYears"] and cur + 1 in filters["fiscalYears"])
 
     # Expiring Opex (still to decide: planned / active), grouped by fiscal quarter of the end date. Read for any fiscal year:
     # a yearly term that started last fiscal year still expires inside this one.
@@ -221,16 +286,24 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
     exp_rows = (_rows(db, {**filters, **window, "kind": "opex", "fiscalYears": None, "opexStatuses": undecided}, lk)
                 if filters["kind"] in ("all", "opex") else [])
     quarters: Dict[str, Dict[str, Any]] = {}
+    cells: Dict[Any, List[int]] = {}
     for r in exp_rows:
         if r["endDate"] is None:
             continue
+        cell = cells.setdefault((r["categoryGroup"], "overdue" if r["endDate"] < today else r["endDate"].replace(day=1)), [0, 0])
+        cell[0] += 1
+        cell[1] += r["amountGross"]
         fq = fiscal_quarter(r["endDate"], cfg.fiscal_start_month)
         g = quarters.setdefault(fq["key"], {**fq, "count": 0, "total": 0, "items": []})
         g["count"] += 1
         g["total"] += r["amountGross"]
         g["items"].append({"code": r["code"], "title": r["title"], "vendor": r["vendor"], "endDate": r["endDate"].isoformat(),
-                           "daysLeft": (r["endDate"] - today).days, "amountGross": r["amountGross"], "owner": r["owner"]})
+                           "daysLeft": (r["endDate"] - today).days,
+                           "tone": service.expiry_tone((r["endDate"] - today).days, cfg), "amountGross": r["amountGross"], "owner": r["owner"]})
     expiring = [quarters[k] for k in sorted(quarters)]
+    ends = [k[1] for k in cells if k[1] != "overdue"]
+    expiry_matrix = _expiry_matrix(cells, max(filters["expiryFrom"] or today, today),
+                                   min(max([filters["expiryTo"] or horizon, *ends]), dt.date(2100, 12, 31)), cfg.fiscal_start_month)
     for g in expiring:
         g["items"].sort(key=lambda i: i["endDate"])
 
@@ -262,10 +335,7 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
         headline = (f"Chưa có Opex / Capex nào cho FY {cur + 1} — lập kế hoạch ở Ngân sách năm sau "
                     f"(FY {cur}: {service.money_vn(cur_y['total'])}).")
     elif compare["inFilter"] and cur_y["total"]:
-        change = compare["deltaPct"]
-        pct = f"{abs(change):.1f}".replace(".", ",")
-        headline = (f"Ngân sách FY {cur + 1} {'tăng' if change >= 0 else 'giảm'} {pct}% so với FY {cur} "
-                    f"({service.money_vn(next_y['total'])} so với {service.money_vn(cur_y['total'])}).")
+        headline = _headline_compare(compare)
     else:
         headline = f"Tổng ngân sách theo bộ lọc: {service.money_vn(total)} ({len(rows)} dòng)."
 
@@ -275,6 +345,7 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
         "totals": {"total": total, "opex": opex_total, "capex": capex_total, "net": sum(r["amountNet"] for r in rows),
                    "count": len(rows), "vendorCount": len(vendors)},
         "byYear": years, "byCategory": cats, "compare": compare, "expiringByQuarter": expiring,
+        "expiryMatrix": expiry_matrix, "vendorsOther": vendors_other, "top3SharePct": top3,
         "fromCapex": {"total": sum(r["amountGross"] for r in from_capex), "count": len(from_capex),
                       "byYear": [{"fiscalYear": y, "total": v} for y, v in sorted(capex_by_year.items())],
                       "items": [{k: r[k] for k in ("code", "title", "fiscalYear", "vendor", "capexCode", "status",

@@ -36,9 +36,9 @@ async function solMayLeave(state) {
   if (!state.dirty) return true;
   return uiConfirm('Có thay đổi chưa lưu. Bỏ các thay đổi này?', { okLabel: 'Bỏ thay đổi', danger: true });
 }
-window.addEventListener('beforeunload', (e) => { if (solState.dirty || scState.dirty) { e.preventDefault(); e.returnValue = ''; } });
+uiRegisterUnsaved(() => solState.dirty || scState.dirty, () => { solState.dirty = false; scState.dirty = false; });
 // Back to a list address (no "?"): the router keeps the page, so the page itself drops the open record.
-window.addEventListener('hashchange', () => {
+window.addEventListener('ico:navigated', () => {
   if (location.hash.includes('?')) return;
   if (location.hash.startsWith(SOL_QUOTES) && solState.open) { solState.open = null; solState.list = null; solState.dirty = false; renderSolQuotesView(); }
   if (location.hash.startsWith(SOL_CASES) && scState.open) { scState.open = null; scState.list = null; scState.dirty = false; renderSolCasesView(); }

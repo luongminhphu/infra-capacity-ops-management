@@ -21,6 +21,7 @@ from ..models import User
 from ..pagination import paginate
 from ..scope import split_csv
 from ..spend import budget_plan, doc_bundles, files, fiscal, payments as payment_ops, service, workflow
+from ..spend.errors import bad as _bad
 from ..spend.models import (
     CapexProject, Contract, ContractPayment, DocBundle, DocItem, OpexItem, PaymentDocDefault, PaymentDocument, SpendFile, SpendVendor,
 )
@@ -29,10 +30,6 @@ from ..spend.roles import require_spend
 router = APIRouter(prefix="/api/spend", tags=["spend-payments"], dependencies=[Depends(require_feature("spend"))])
 MAX_PAYMENTS = 60
 MAX_DOCS = 40
-
-
-def _bad(msg: str):
-    raise HTTPException(400, msg)
 
 
 def _contract(db: Session, code: str) -> Contract:
@@ -71,7 +68,7 @@ def _default_docs(db: Session) -> List[Any]:
 
 
 def _apply(db: Session, c: Contract, p: ContractPayment, data: Dict[str, Any]) -> None:
-    p.title = service._text(data.get("title"), "nội dung đợt", 255, required=True)
+    p.title = service._text(data.get("title"), "nội dung đợt", 255, required=True, field="title")
     pct = data.get("percent")
     if pct in (None, ""):
         p.percent = None
@@ -79,24 +76,26 @@ def _apply(db: Session, c: Contract, p: ContractPayment, data: Dict[str, Any]) -
         try:
             p.percent = Decimal(str(pct)).quantize(Decimal("0.01"))
         except ArithmeticError:
-            _bad("Tỷ lệ % không hợp lệ.")
+            _bad("Tỷ lệ % không hợp lệ.", "percent")
         if not Decimal(0) <= p.percent <= Decimal(100):
-            _bad("Tỷ lệ % phải từ 0 đến 100.")
+            _bad("Tỷ lệ % phải từ 0 đến 100.", "percent")
     if data.get("amount") not in (None, ""):
-        p.amount = service._money(data.get("amount"), "Số tiền đợt")
+        p.amount = service._money(data.get("amount"), "Số tiền đợt", "amount")
     elif p.percent is not None:
         value = payment_ops.contract_value(db, c)
         if not value:
-            _bad("Hợp đồng chưa có giá trị tham chiếu (Opex / Capex) để tính theo % — nhập số tiền.")
+            _bad("Hợp đồng chưa có giá trị tham chiếu (Opex / Capex) để tính theo % — nhập số tiền.", "amount")
         p.amount = payment_ops.share(value, p.percent)
         others = db.query(ContractPayment.percent, ContractPayment.amount).filter(ContractPayment.contract_id == c.id,
                                                                                   ContractPayment.id != (p.id or -1)).all()
         if others and all(pc is not None for pc, _ in others) and sum(pc for pc, _ in others) + p.percent == 100:
             p.amount = value - sum(a for _, a in others)     # the instalment that completes 100 % takes the rounding remainder
+        if p.amount < 0:
+            _bad("Các đợt khác đã vượt giá trị hợp đồng — nhập số tiền hoặc giảm %.", "percent")
     else:
-        _bad("Nhập số tiền hoặc tỷ lệ % của đợt.")
+        _bad("Nhập số tiền hoặc tỷ lệ % của đợt.", "amount")
     due = data.get("dueDate")
-    p.due_date = service._date(due, "Hạn thanh toán") if due else None
+    p.due_date = service._date(due, "Hạn thanh toán", "dueDate") if due else None
     p.condition = service._text(data.get("condition"), "điều kiện thanh toán", 500)
     p.note = service._text(data.get("note"), "ghi chú", 2000)
 
@@ -500,7 +499,9 @@ def all_payments(response: Response, status: str = "open", offset: int = Query(d
     docs: Dict[int, List[PaymentDocument]] = {}
     for d in db.query(PaymentDocument).filter(PaymentDocument.payment_id.in_([p.id for p, _ in rows] or [0])):
         docs.setdefault(d.payment_id, []).append(d)
-    facts = workflow.contract_facts(db, {c.id: c for _, c in rows}.values())
+    contracts = {c.id: c for _, c in rows}
+    facts = workflow.contract_facts(db, contracts.values())
+    over = payment_ops.schedule_overs(db, contracts.values())
     out = []
     for p, c in rows:
         ds = docs.get(p.id, [])
@@ -512,7 +513,7 @@ def all_payments(response: Response, status: str = "open", offset: int = Query(d
                     "paidAt": p.paid_at.isoformat() if p.paid_at else None, "paidAmount": p.paid_amount,
                     "docsDone": sum(1 for d in ds if d.done), "docsTotal": len(ds),
                     "requiredMissing": [d.name for d in ds if d.required and not d.done], "reached": ok,
-                    "nextStep": None if ok else workflow.contract_step(f)["label"], **payment_ops.tone(p, today)})
+                    "nextStep": None if ok else workflow.contract_step(f)["label"], "scheduleOver": over[c.id], **payment_ops.tone(p, today)})
     return {"items": out, "openTotal": open_total, "global": _global_counts(db, today)}
 
 
@@ -521,10 +522,11 @@ def _global_counts(db: Session, today: dt.date) -> Dict[str, int]:
     # "overdue" = same rule as `payment_ops.tone` (due_date < today)
     missing_doc = (db.query(PaymentDocument.id).filter(PaymentDocument.payment_id == ContractPayment.id,
                                                        PaymentDocument.required.is_(True), PaymentDocument.done.is_(False)).exists())
-    o, over, miss, tot = (db.query(func.count(ContractPayment.id),
+    o, over, miss, wait, tot = (db.query(func.count(ContractPayment.id),
                                    func.coalesce(func.sum(case((ContractPayment.due_date < today, 1), else_=0)), 0),
                                    func.coalesce(func.sum(case((and_(ContractPayment.status == "pending", missing_doc, payment_ops.reached_sql()), 1), else_=0)), 0),
+                                   func.coalesce(func.sum(case((and_(ContractPayment.status == "pending", ~payment_ops.reached_sql()), 1), else_=0)), 0),
                                    func.coalesce(func.sum(ContractPayment.amount), 0))
                           .join(Contract, Contract.id == ContractPayment.contract_id)
                           .filter(ContractPayment.status.in_(("pending", "submitted"))).one())
-    return {"open": int(o), "overdue": int(over), "missingDocs": int(miss), "openTotal": int(tot)}
+    return {"open": int(o), "overdue": int(over), "missingDocs": int(miss), "waitingContract": int(wait), "openTotal": int(tot)}

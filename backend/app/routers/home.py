@@ -48,6 +48,8 @@ def _clean_prefs(data: Dict[str, Any]) -> Dict[str, Any]:
         out["ownerScope"] = _clean_owner_scope(data["ownerScope"])
     if isinstance(data.get("listFilter"), str):                 # last filter per spend list page (G-5): JSON text {page: query}
         out["listFilter"] = _clean_list_filter(data["listFilter"])
+    if isinstance(data.get("recentSpend"), str):                # recently opened spend records (palette "Gần đây"): JSON list
+        out["recentSpend"] = _clean_recent_spend(data["recentSpend"])
     return out
 
 
@@ -68,6 +70,21 @@ def _clean_list_filter(raw: str) -> str:
     d = _json_dict(raw, 2000)
     clean = {k: v for k, v in (d or {}).items() if k in LIST_FILTER_PAGES and isinstance(v, str) and _QUERY_SAFE.fullmatch(v)}
     return json.dumps(clean) if clean else ""
+
+
+RECENT_SPEND_TYPES = ("opex", "capex", "contract", "proposal", "payment", "docbundle", "item")
+RECENT_SPEND_MAX = 8
+_RECENT_CODE = re.compile(r"[A-Za-z0-9-]{1,30}")
+
+
+def _clean_recent_spend(raw: str) -> str:
+    try:
+        d = json.loads(raw[:3000]) if raw else []
+    except ValueError:
+        return ""
+    clean = [{"type": x["type"], "code": x["code"], "title": str(x.get("title") or "")[:120]} for x in (d if isinstance(d, list) else [])
+             if isinstance(x, dict) and x.get("type") in RECENT_SPEND_TYPES and isinstance(x.get("code"), str) and _RECENT_CODE.fullmatch(x["code"])]
+    return json.dumps(clean[:RECENT_SPEND_MAX], ensure_ascii=False) if clean else ""
 
 
 OWNER_SCOPE_KEYS = ("systems", "owners", "departments", "projects", "criticality")

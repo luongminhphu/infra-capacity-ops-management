@@ -110,6 +110,7 @@
 .src-result.err,.src-result.error{color:var(--status-crit);}
 .ui-dialog-narrow{width:min(480px,94vw);}
 .sp-import-dlg{width:min(1180px,96vw);}
+.sp-import-dlg .panel-sub{max-width:70ch;}
 .sp-imp-sum{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin:var(--space-3) 0;font-size:var(--fs-caption);color:var(--text-secondary);}
 .sp-imp-table{max-height:52vh;overflow:auto;}
 
@@ -135,7 +136,7 @@
 .sp-dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2) var(--space-5);margin:0 0 var(--space-3);}
 .sp-dl-item{display:flex;flex-direction:column;gap:2px;min-width:0;}
 .sp-dl dt{font-size:var(--fs-caption);line-height:var(--lh-caption);color:var(--text-secondary);}
-.sp-dl dd{margin:0;font-size:var(--fs-body-sm);line-height:var(--lh-body-sm);font-variant-numeric:var(--numeric-features);overflow-wrap:anywhere;}
+.sp-dl dd{margin:0;font-size:var(--fs-body-sm);line-height:var(--lh-body-sm);font-variant-numeric:var(--numeric-features);overflow-wrap:anywhere;text-wrap:pretty;}
 .sp-desc{white-space:pre-wrap;font-size:var(--fs-body-sm);color:var(--text-secondary);margin:0 0 var(--space-3);}
 .sp-h{font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);margin:var(--space-4) 0 var(--space-2);}
 .sp-link{padding:0 var(--space-1);height:auto;min-height:24px;color:var(--text-brand);}
@@ -187,7 +188,6 @@
 .sr-year-val{font-size:var(--fs-body-sm);text-align:right;font-variant-numeric:var(--numeric-features);}
 .bp-out td{color:var(--text-tertiary);}
 .bp-out td b{color:var(--text-secondary);}
-.rpt-chips{display:flex;flex-wrap:wrap;gap:var(--space-2);}
 .sr-bar{display:inline-block;width:80px;height:8px;background:var(--track-bg);border-radius:var(--radius-xs);overflow:hidden;vertical-align:middle;}
 .sr-bar > span{display:block;height:100%;background:var(--chart-s1);}
 .data-table tr.sr-group td{background:var(--bg-surface-2);}
@@ -226,7 +226,7 @@
 @media (max-width:640px){.pp-rec-row{grid-template-columns:1fr 1fr;}}
 /* Thanh toán hợp đồng (spend_payment.js) */
 .pay-summary{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-5);font-size:var(--fs-body-sm);margin-bottom:var(--space-2);font-variant-numeric:var(--numeric-features);}
-.pay-item{border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:var(--space-2);}
+.pay-item{border-top:1px solid var(--border-subtle);}
 .pay-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.1fr);gap:var(--space-3);align-items:center;padding:var(--space-2) var(--space-3);cursor:pointer;font-size:var(--fs-body-sm);}
 .pay-row:hover,.pay-row:focus-visible{background:var(--overlay-hover);}
 .pay-row:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-2px;}
@@ -748,7 +748,7 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 /* Home: domain filter strip (groups of modules with open work + folded "N mục AN TOÀN"); after the inbox on narrow screens. */
 .hm-strip{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--space-3) var(--space-5);}
 .hm-grp{display:flex;flex-direction:column;gap:var(--space-1);min-width:0;}
-.hm-grp-h{white-space:nowrap;font-size:var(--fs-caption);font-weight:var(--fw-semibold);color:var(--text-secondary);}
+.hm-grp-h{white-space:nowrap;font-size:var(--fs-caption);font-weight:var(--fw-medium);color:var(--text-secondary);}
 .hm-chips{display:flex;flex-wrap:wrap;gap:var(--space-1);}
 .hm-chip{display:inline-flex;align-items:center;gap:6px;height:var(--control-h-sm);padding:0 var(--space-2);border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-primary);font-size:var(--fs-body-sm);white-space:nowrap;}
 .hm-chip:hover{background:var(--overlay-hover);}
@@ -1312,7 +1312,7 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .db-cut{align-self:center;display:inline-flex;align-items:center;justify-content:center;width:var(--space-5);min-height:var(--control-h-lg);padding:0;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--text-secondary);}
 button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);color:var(--text-primary);}
 .db-cut.on{color:var(--text-primary);box-shadow:inset 0 0 0 2px var(--db-c,var(--border-strong));}
-.db-item{margin:0 0 var(--space-3);padding:var(--space-3);border:1px solid var(--border-subtle);border-left:4px solid var(--db-c);border-radius:var(--radius-sm);min-width:0;}
+.db-item{margin:0;padding:var(--space-3);border:0;border-top:1px solid var(--border-subtle);border-left:4px solid var(--db-c);min-width:0;}
 .db-item legend{padding:0 var(--space-1);font-weight:var(--fw-semibold);}
 .db-file{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-top:var(--space-2);}
 .db-chips,.db-sugs{list-style:none;margin:0 0 var(--space-2);padding:0;display:flex;flex-wrap:wrap;gap:var(--space-2);}
@@ -1495,3 +1495,92 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 .field input[aria-invalid="true"],.field select[aria-invalid="true"],.field textarea[aria-invalid="true"]{border-color:var(--status-crit);}
 .sp-filter-chip{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);font-size:var(--fs-caption);color:var(--text-secondary);}
 .ws-empty{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);}
+
+/* Finance head state tag ("Chờ <vai trò>: <bước dài>"): wraps inside the pane instead of running past it at 390 px */
+.sp-actions .tag{height:auto;min-height:20px;padding-block:2px;white-space:normal;max-width:100%;line-height:1.3;}
+.sr-range{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-2);}
+.sr-range>label{display:flex;flex-direction:column;gap:var(--space-1);min-width:0;}
+.sr-range>label>span{font-size:var(--fs-caption);line-height:var(--lh-caption);color:var(--text-secondary);}
+.dz-fail{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-top:var(--space-1);}
+/* Tổng quan chi phí (spend_report.js): bullet theo năm, heatmap hết hạn, dòng tiền. Ring = surface so the ink reads on any segment (contrast.py). */
+.sr-bullet{position:relative;height:18px;margin-block:3px;}
+.sr-bullet .sr-year-bars{height:100%;}
+.sr-paid,.sr-sched{position:absolute;background:var(--text-primary);box-shadow:0 0 0 1.5px var(--bg-surface);pointer-events:none;}
+.sr-paid{left:0;top:6px;height:6px;}
+.sr-sched{top:-3px;bottom:-3px;width:3px;margin-left:-1.5px;}
+.sr-key{display:inline-block;vertical-align:middle;margin-right:var(--space-1);background:var(--text-primary);}
+.sr-key-paid{width:14px;height:6px;}
+.sr-key-sched{width:3px;height:14px;}
+.sr-legend{flex-wrap:wrap;}
+.sr-other td{color:var(--text-secondary);}
+.sr-hm-box{max-height:none;}
+.sr-hm-box table{width:100%;}
+.sr-hm{font-size:var(--fs-caption);white-space:nowrap;}
+td.sr-hm-1{background:var(--chart-seq-1);color:var(--text-primary);}
+td.sr-hm-2{background:var(--chart-seq-2);color:var(--text-primary);}
+td.sr-hm-3{background:var(--chart-seq-3);}
+td.sr-hm-4{background:var(--chart-seq-4);}
+td.sr-hm-5{background:var(--chart-seq-5);}
+[data-theme="light"] td.sr-hm-3{color:var(--text-primary);}
+[data-theme="light"] td.sr-hm-4,[data-theme="light"] td.sr-hm-5,[data-theme="dark"] td.sr-hm-3,[data-theme="dark"] td.sr-hm-4,[data-theme="dark"] td.sr-hm-5{color:var(--bg-app);}
+.sr-hm-q{text-align:center;border-left:1px solid var(--border);}
+.sr-hm-scale{display:inline-flex;align-items:center;gap:var(--space-1);}
+.sr-hm-sw{display:inline-block;width:22px;height:12px;border-radius:var(--radius-xs);border:1px solid var(--border);}
+.sr-hm-sw.sr-hm-1{background:var(--chart-seq-1);}.sr-hm-sw.sr-hm-2{background:var(--chart-seq-2);}.sr-hm-sw.sr-hm-3{background:var(--chart-seq-3);}.sr-hm-sw.sr-hm-4{background:var(--chart-seq-4);}.sr-hm-sw.sr-hm-5{background:var(--chart-seq-5);}
+.sr-hm-tall{display:none;}
+@media (max-width:480px){.sr-hm-wide{display:none;}.sr-hm-tall{display:table;}}
+.sr-cash{position:relative;height:300px;margin-top:var(--space-3);}
+.sr-hm-box tbody th{position:static;background:none;text-transform:none;letter-spacing:0;cursor:default;font-weight:var(--fw-medium);text-align:left;}
+.sr-hm-box tr.sr-group th{font-weight:var(--fw-semibold);}
+.sr-hm-box thead th{cursor:default;}
+.sr-hm-wide th,.sr-hm-wide td{padding-inline:var(--space-1);letter-spacing:0;}
+.sr-hm-wide thead th{text-transform:none;}
+/* Year bullets inside the half-width card: figures go under the bar so money never breaks before "đ" */
+.sr-two .sr-year{grid-template-columns:64px minmax(0,1fr);}
+.sr-two .sr-year-val{grid-column:2;text-align:left;}
+.sp-li:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-2px;}
+
+/* Tài chính: nhóm chế độ xem ngoài danh sách tách đôi (Quản lý dự án, Kế hoạch năm sau) dùng chung .hm-views. */
+.panel-toolbar .hm-views{flex:none;}
+
+/* Tài chính: đoạn mô tả không dài quá ~70 ký tự / dòng và không để một chữ đứng một mình ở dòng cuối. */
+#spendMount .panel-head > div:first-child{max-width:60ch;}
+#spendMount p.muted-sub,.sp-dialog p.muted-sub,.sp-detail p.muted-sub{text-wrap:pretty;}
+
+/* Nhập Excel: mô tả dạng gạch đầu dòng, mỗi ý một dòng */
+.sp-imp-help{margin:0 0 var(--space-3,12px);padding-left:1.2em;color:var(--text-muted,inherit);font-size:var(--fs-sm,13px);}
+
+/* spCodePicker: ô chọn mã Opex / Capex / hợp đồng bằng cách gõ tên hoặc mã */
+.cp{position:relative;display:flex;flex-wrap:wrap;gap:var(--space-1);align-items:center;}
+.cp-input{flex:1 1 160px;min-width:0;}
+.cp-chips{display:contents;}
+.cp-chip{display:inline-flex;align-items:center;gap:2px;padding:2px 2px 2px var(--space-2);border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-surface-2);font-family:var(--font-mono);font-size:var(--fs-caption);}
+.cp-x{min-width:24px;min-height:24px;border:0;background:none;color:var(--text-secondary);cursor:pointer;font-size:var(--fs-body);line-height:1;}
+.cp-x:hover{color:var(--text-primary);}
+.cp-list{position:absolute;z-index:30;top:calc(100% + 4px);left:0;right:0;margin:0;padding:var(--space-1);list-style:none;max-height:260px;overflow:auto;
+  background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-sm);box-shadow:var(--shadow-md, 0 8px 24px rgba(0,0,0,.25));}
+.cp-list[hidden],.cp-list li[hidden]{display:none;}
+.cp-list li{padding:6px var(--space-2);border-radius:var(--radius-xs);cursor:pointer;overflow-wrap:anywhere;}
+.cp-list li[role="option"]:hover,.cp-list li.is-active{background:var(--bg-hover, var(--bg-surface-2));}
+.cp-list li[aria-selected="true"]{font-weight:600;}
+.cp-inline .cp-field{flex:1 1 240px;}
+.cp-list li.cp-empty{cursor:default;}
+/* beat `.sp-form .field span` (caption grey, medium) so chips and list status keep their own look */
+.sp-form .field .cp-chip{color:var(--text-primary);font-weight:var(--fw-regular,400);}
+.sp-form .field .cp-list span.muted-sub{color:var(--text-secondary);}
+.pay-total{margin:var(--space-2,8px) 0;color:var(--text-secondary);}
+.pay-total b{color:var(--text-primary);}
+
+/* One layer only: the dialog body is already the card, so its callout and the upload block drop their own frame. */
+.sp-dialog-body .insight-box{padding:0;border:0;background:none;}
+.ct-upload{border:0;padding:0;}
+.pay-doc-del{color:var(--text-secondary);}
+.pay-doc-del:hover,.pay-doc-del:focus-visible{color:var(--danger-fg);}
+
+/* Tài chính search row: visible short label "Tìm" before the input; Quản lý dự án uses the same toolbar + row inside its table card. */
+.sp-search-lbl{align-self:center;flex:none;font-size:var(--fs-caption);font-weight:var(--fw-medium);color:var(--text-secondary);}
+.table-card > .hm-toolbar,.table-card > .sp-search-row{padding-left:0;padding-right:0;}
+.table-card > .hm-toolbar{flex-wrap:wrap;}
+.table-card > .hm-toolbar .hm-views{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;}
+.table-card > .hm-toolbar .hm-view{flex:none;}
+.table-card > .sp-search-row{margin-bottom:var(--space-3);}

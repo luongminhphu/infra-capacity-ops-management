@@ -19,19 +19,23 @@ function wsParams() {
   return { kind: q.get('k') === 'capex' ? 'capex' : 'opex', code: q.get('c') || '' };
 }
 
+const WS_UNIT = { proposal: 'tờ trình', quote: 'gói', contract: 'hợp đồng', payments: 'đợt', docs: 'bộ' };
+// The stepper is one-way (data after the current step shows as "todo"), so a block that already holds records says so instead of "Chưa tới"
 function wsStateHtml(b, terminal) {
+  const n = (b.items || []).length;
+  if (b.state === 'todo' && n) return uiTag(`Đã có ${uiNumber(n)} ${WS_UNIT[b.key]}`);
   if (terminal && b.state === 'todo') return '';     // closed line: an empty block is neither "xong" nor "chưa tới"
   return b.state === 'warn' ? uiPill('warn', 'THEO DÕI') : uiTag(WS_STATE[b.state] || b.state);
 }
 
-function wsItemHtml(key, it) {
+function wsItemHtml(key, it, hasBtn) {
   if (key === 'proposal') return `<li>${spRefLink(it.code)} ${uiTag(it.statusLabel)}</li>`;
   if (key === 'quote') return `<li>${spRefLink(it.code)} ${uiTag((typeof QT_STATUS !== 'undefined' && QT_STATUS[it.status] || ['', it.status])[1])}</li>`;
   if (key === 'contract') {
     const st = typeof CT_STATUS !== 'undefined' && CT_STATUS[it.status];
     return `<li>${spRefLink(it.code)} ${esc(it.title)} ${st ? uiTag(st[1]) : ''}
       <b class="num">${spMoney(it.value)}</b>${it.valueOverridden ? '' : ' <span class="muted-sub">theo ngân sách</span>'}
-      <span class="muted-sub">Bước tiếp: ${esc(it.step.label)}</span></li>`;
+      ${hasBtn ? '' : `<span class="muted-sub">Bước tiếp: ${esc(it.step.label)}</span>`}</li>`;   // the block's own button is that step
   }
   if (key === 'payments') {
     const wait = it.status === 'pending' && it.requiredMissing.length;
@@ -59,7 +63,7 @@ function wsBlockHtml(b, d) {
   if (b.key === 'line') {
     const s = b.summary;
     body = `<p class="ws-line">Ngân sách <b class="num">${spMoney(s.budget)}</b> · ${uiNumber(s.contracts)} hợp đồng · lịch thanh toán <b class="num">${spMoney(s.scheduled)}</b></p>`;
-  } else if (b.items.length) body = `<ul class="sp-files ws-items">${b.items.map(it => wsItemHtml(b.key, it)).join('')}</ul>`;
+  } else if (b.items.length) body = `<ul class="sp-files ws-items">${b.items.map(it => wsItemHtml(b.key, it, !!nx)).join('')}</ul>`;
   else if (b.key === 'contract' && d.inheritedContract) body = uiEmpty(`Hợp đồng của khoản này nằm ở ${d.inheritedContract}.`, spRefLink(d.inheritedContract));
   else body = wsEmptyHtml(b, nx, w.terminal);
   return `<section class="panel ws-block" aria-labelledby="ws-h-${esc(b.key)}">
@@ -82,6 +86,7 @@ async function renderWorkspacePage() {
   try { d = await api.spend.getWorkspace(kind, code); }
   catch (err) { mount.innerHTML = `<div class="panel">${uiError(err.message)}</div>`; return; }
   wsState.data = d;
+  spRecent('item', d.code, d.title);
   const w = d.workflow;
   mount.innerHTML = `
     <nav class="en-crumbs" aria-label="Đường dẫn"><a href="#/budget">Ngân sách</a><span aria-hidden="true">/</span><a href="#/budget/${kind}">${kind === 'capex' ? 'Capex' : 'Opex'}</a><span aria-hidden="true">/</span><span aria-current="page">${esc(d.code)}</span></nav>
@@ -101,7 +106,7 @@ async function renderWorkspacePage() {
     const qk = e.target.closest('[data-ws-quick]');
     if (!qk) return;
     const d = wsState.data;
-    if (qk.dataset.wsQuick === 'docs') navigateTo('spend-docs');
+    if (qk.dataset.wsQuick === 'docs') goPage('spend-docs');
     else spRunNext({ action: qk.dataset.wsQuick }, d.kind, d.code, d.title);
   });
   // a dialog opened from here (new contract, proposal…) may have changed the chain: reload when it closes

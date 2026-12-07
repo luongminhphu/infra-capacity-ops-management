@@ -85,7 +85,7 @@ async function renderHomeView(fresh) {
   if (q.has('source')) {                    // a page verdict's "Xử lý N việc" opens the inbox filtered to its source, once
     homeState.source = q.get('source');
     q.delete('source');
-    history.replaceState(null, '', `${path}${q.toString() ? `?${q}` : ''}`);
+    uiReplaceHash(`${path}${q.toString() ? `?${q}` : ''}`);
   }
   if (!homeState.data) mount.innerHTML = uiNote('Đang tải…');
   homeState.show = homeState.view === 'done' ? 'done' : 'open';

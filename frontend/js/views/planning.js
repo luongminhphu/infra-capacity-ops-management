@@ -57,7 +57,7 @@ async function planOpenCapex(c) {
     </div></form>
     <p class="muted-sub">Theo kịch bản cơ sở: ${esc(c.nodes)} node ${esc(c.nodeSpec.cores)} cores / ${esc(c.nodeSpec.ramGB)} GB, cần vận hành từ ${esc(c.firstNeedLabel || '—')}, đặt hàng trước ${esc(c.orderByLabel || '—')}. Dự án tạo ở trạng thái nháp; bổ sung NCC, bảo hành và báo giá trong Capex (hoặc qua So sánh báo giá).</p>`;
   uiPanelDialog('Tạo Capex nháp từ quy hoạch', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-    <button class="btn btn-primary btn-sm" type="button" id="pcSave">Tạo Capex</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="pcSave" data-validate>Tạo Capex</button>`);
   spOnce('#pcSave', async () => {
     const fd = Object.fromEntries(new FormData($('#pcForm')).entries());
     if (!fd.categoryId) { spMsg('Chọn loại chi phí.'); return; }

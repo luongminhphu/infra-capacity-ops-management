@@ -50,4 +50,12 @@ for th in themes:
     for g in ["--bg-surface", "--bg-surface-2"]:
         row(th, f"--accent on {g}", "--accent", g, 4.5)
     row(th, "--danger-fg on --bg-surface", "--danger-fg", "--bg-surface", 4.5)
+    # P-12 heatmap: ink on --chart-seq-n cells (text 4.5); bullet: ink fill vs surface ring, ring vs budget segment (graphic 3)
+    # ink chosen per level (css .sr-hm-n): light 1-3 text-primary, 4-5 bg-app; dark 1-2 text-primary, 3-5 bg-app
+    for n in range(1, 6):
+        fg = "--text-primary" if n <= (3 if th == "light" else 2) else "--bg-app"
+        row(th, f"{fg} on --chart-seq-{n} (heatmap cell)", fg, f"--chart-seq-{n}", 4.5)
+    row(th, "--text-primary on --bg-surface (bullet fill vs ring)", "--text-primary", "--bg-surface", 3)
+    for s in ["--chart-s1", "--chart-s2"]:
+        row(th, f"--bg-surface on {s} (bullet ring vs segment)", "--bg-surface", s, 3)
 print("FAIL:", bad); sys.exit(1 if bad else 0)

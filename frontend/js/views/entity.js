@@ -119,8 +119,8 @@ async function enFullCard(ci) {
 
 /* L10: the page the user came from names the card's breadcrumb and lights its menu entry. */
 let enFrom = null;
-window.addEventListener('hashchange', (e) => {
-  const old = `#${(e.oldURL || '').split('#')[1] || ''}`;
+window.addEventListener('ico:navigated', (e) => {
+  const old = /** @type {CustomEvent} */ (e).detail.from || '';
   const m = /^#\/([a-z0-9/-]+)/.exec(old);
   if (!m) return;
   const raw = m[1].replace(/\/+$/, ''), id = PATH_PAGE[raw] || PATH_ALIASES[raw] || (NAV_ITEMS[raw] ? raw : null);
@@ -602,10 +602,19 @@ function entityCiHtml(d) {
 const palState = { timer: null, seq: 0, items: [], active: 0 };
 const PAL_TYPE = { ip: 'IP', page: 'Trang', action: 'Thao tác', host: 'Host', vm: 'VM', server: 'Máy chủ', datastore: 'Datastore', client: 'Client backup', opex: 'Opex', capex: 'Capex',
   contract: 'Hợp đồng', incident: 'Sự cố', config: 'Lệch cấu hình', xcheck: 'Đối soát', sdp: 'Phiếu SDP', cluster: 'Cluster',
-  storage_array: 'Mảng', storage_volume: 'Volume', system: 'Hệ thống', endpoint: 'Endpoint', quote: 'Báo giá', renovation: 'Cải tạo', proposal: 'Tờ trình', vendor: 'NCC' };
+  storage_array: 'Mảng', storage_volume: 'Volume', system: 'Hệ thống', endpoint: 'Endpoint', quote: 'Báo giá', renovation: 'Cải tạo', proposal: 'Tờ trình', vendor: 'NCC',
+  payment: 'Đợt thanh toán', docbundle: 'Hồ sơ chứng từ', item: 'Hồ sơ khoản chi' };
 const PAL_ACTIONS = [
   { label: 'Tạo khoản Opex', page: 'spend-opex', run: () => uiRequire('spend').then(() => spOpenForm()), role: 'editor', feature: 'spend' },
   { label: 'Tạo gói báo giá', page: 'spend-quotes', run: () => uiRequire('spend').then(() => qtOpenForm()), role: 'editor', feature: 'spend' },
+  { label: 'Tạo dự án Capex', page: 'spend-capex', run: () => uiRequire('spend').then(() => cpxOpenForm()), role: 'editor', feature: 'spend' },
+  { label: 'Thêm hợp đồng', page: 'spend-contracts', run: () => uiRequire('spend').then(() => ctOpenCreate()), role: 'editor', feature: 'spend' },
+  { label: 'Soạn tờ trình', page: 'spend-proposals', run: () => uiRequire('spend').then(() => ppOpenCreate()), role: 'editor', feature: 'spend' },
+  { label: 'Tạo hồ sơ chứng từ', page: 'spend-docs', run: () => uiRequire('spend').then(() => dbOpenUpload()), role: 'editor', feature: 'spend' },
+  { label: 'Nhập Excel Opex', page: 'spend-opex', run: () => uiRequire('spend').then(() => spImpOpen('opex')), role: 'editor', feature: 'spend' },
+  { label: 'Nhập Excel Capex', page: 'spend-capex', run: () => uiRequire('spend').then(() => spImpOpen('capex')), role: 'editor', feature: 'spend' },
+  { label: 'Nhập Excel hợp đồng', page: 'spend-contracts', run: () => uiRequire('spend').then(() => spImpOpen('contract')), role: 'approver', feature: 'spend' },
+  { label: 'Mở Tổng quan ngân sách', page: 'spend-overview', feature: 'spend' },
   { label: 'Tạo dự án cải tạo văn phòng', page: 'spend-renovations', run: () => uiRequire('spend').then(() => rnOpenForm()), role: 'editor', feature: 'spend' },
   { label: 'Xem kết quả quy hoạch tài nguyên', page: 'planning', run: () => typeof runPlanningPreview === 'function' && runPlanningPreview() },
   { label: 'Đồng bộ dữ liệu ngay', run: () => { const b = $('#btnSyncNow'); if (b) b.click(); }, admin: true },
@@ -624,7 +633,20 @@ function palPages(q) {
 
 function palActions(q) {
   return PAL_ACTIONS.filter(a => (!a.feature || featureOn(a.feature)) && (!a.role || spendRoleOk(a.role)) && (!a.admin || uiIsAdmin()) && (!a.page || navItemVisible(a.page))
-    && (!q || a.label.toLowerCase().includes(q))).map(a => ({ type: 'action', label: a.label, sub: 'Thao tác', action: a }));
+    && (!q || a.label.toLowerCase().includes(q))).map(a => ({ type: 'action', label: a.label, action: a }));
+}
+
+/* Recently opened spend records (spRecent in spend.js) → palette rows linking to the record; empty box only. */
+const PAL_RECENT_PAGE = { opex: 'spend-opex', capex: 'spend-capex', contract: 'spend-contracts', proposal: 'spend-proposals', payment: 'spend-contracts', docbundle: 'spend-docs' };
+function palRecent() {
+  if (!featureOn('spend') || !spendRoleOk('viewer')) return [];
+  let list;
+  try { list = JSON.parse(uiPref('recentSpend', '') || '[]'); } catch (err) { return []; }
+  return (Array.isArray(list) ? list : []).slice(0, 8).map(x => {
+    const it = { type: x.type, label: `${x.code} — ${x.title}`, sub: 'Gần đây' };
+    if (x.type === 'item') return { ...it, page: 'spend-item', query: new URLSearchParams({ k: /^CPX-/.test(x.code) ? 'capex' : 'opex', c: x.code }).toString() };
+    return PAL_RECENT_PAGE[x.type] ? { ...it, page: PAL_RECENT_PAGE[x.type], query: `code=${encodeURIComponent(x.code)}` } : null;
+  }).filter(Boolean);
 }
 
 function openPalette() {
@@ -634,7 +656,7 @@ function openPalette() {
     dlg.id = 'palDialog';
     dlg.className = 'src-dialog pal-dialog';
     dlg.setAttribute('aria-label', 'Tìm kiếm');
-    dlg.innerHTML = `<input type="text" id="palInput" placeholder="Tìm host, VM, serial, asset tag, datastore, mã OPX / CPX / HD / BG / CTVP / TT, nhà cung cấp, trang…" autocomplete="off" aria-controls="palList">
+    dlg.innerHTML = `<input type="text" id="palInput" placeholder="Tìm host, VM, serial, datastore, mã khoản / hợp đồng, trang…" autocomplete="off" aria-controls="palList">
       <ul class="pal-list" id="palList" role="listbox"></ul><p class="pal-hint">↑ ↓ chọn · Enter mở · Esc đóng</p>`;
     document.body.appendChild(dlg);
     $('#palInput').addEventListener('input', palQuery);
@@ -643,7 +665,7 @@ function openPalette() {
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
   }
   $('#palInput').value = '';
-  palShow(palActions('').concat(palPages('')).slice(0, 12));
+  palShow(palRecent().concat(palActions('').concat(palPages('')).slice(0, 12)));
   dlg.showModal();
   $('#palInput').focus();
 }
@@ -689,12 +711,11 @@ function palGo(i) {
   $('#palDialog').close();
   if (it.entity) { location.hash = uiEntityHref(it.entity.type, it.entity.name, it.entity.vcenterKey, it.entity.id); return; }
   if (it.action) {
-    if (it.action.page) navigateTo(it.action.page);
-    setTimeout(() => it.action.run(), 300);
+    Promise.resolve(it.action.page ? goPage(it.action.page) : true).then(ok => { if (ok) setTimeout(() => it.action.run && it.action.run(), 300); });
     return;
   }
   if (it.page && it.query) location.hash = homeLink(it.page, it.query);
-  else if (it.page) navigateTo(it.page);
+  else if (it.page) goPage(it.page);
 }
 
 document.addEventListener('keydown', (e) => {

@@ -222,11 +222,11 @@ function recRefsHtml(r) {
   return `<div class="rec-refs"><strong>Đối soát:</strong> ${chips}${moreHtml}${note ? `<div class="ref-note">${esc(note)}</div>` : ''}</div>`;
 }
 
-document.addEventListener('click', (e) => {
+document.addEventListener('click', async (e) => {
   const btn = e.target.closest('.ref-code[data-code]');
   if (!btn) return;
   // Open the Compliance page and pre-fill the search box with the reconciliation code.
-  if (typeof navigateTo === 'function') navigateTo('compliance');
+  if (!await goPage('compliance')) return;
   const search = $('#complianceSearch');
   if (search) { search.value = btn.dataset.code; search.dispatchEvent(new Event('input', { bubbles: true })); search.scrollIntoView({ block: 'center' }); }
 });

@@ -7,6 +7,14 @@
 
 /* Remembered list filters (G-5). The hash is the source of truth (?q=&status=…: survives reload, can be shared); the server keeps the
    last filter of each list page (uiPref listFilter = JSON {page: query}, shape-checked by backend routers/home.py::_clean_list_filter). */
+/* Recently opened records (Ctrl K "Gần đây"): uiPref recentSpend = JSON [{type, code, title}], newest first, one per type + code, shape-checked by
+   routers/home.py::_clean_recent_spend. type: opex capex contract proposal payment (code = contract code) docbundle item. */
+function spRecent(type, code, title) {
+  let list;
+  try { list = JSON.parse(uiPref('recentSpend', '') || '[]'); } catch (err) { list = []; }
+  list = [{ type, code, title: String(title || '').slice(0, 120) }].concat((Array.isArray(list) ? list : []).filter(x => x.type !== type || x.code !== code)).slice(0, 8);
+  uiSetPref('recentSpend', JSON.stringify(list));
+}
 const SP_OPEX_HASH = { vendor: 'ven' };
 const SP_OPEX_DEFAULT = { fy: '', status: 'open', category: '', vendor: '', costCenter: '', q: '', step: '' };
 function spFilterPrefs() {
@@ -39,6 +47,12 @@ function spFilterSave(page, filter, defaults, alias = {}) {
 const spFilterChip = (labels) => labels.length
   ? `<div class="sp-step-chip sp-filter-chip"><span>Đang lọc: ${labels.map(esc).join(' · ')}</span><button class="chip-x" type="button" data-sp-filter-clear>Xoá lọc ✕</button></div>` : '';
 
+/* One list toolbar for every Tài chính list: [view group] … [secondary action] [primary action]; the search row sits under it. */
+const spViews = (attr, current, items, label = 'Chế độ xem') => `<div class="hm-views" role="group" aria-label="${esc(label)}">${items.map(([v, html]) => `<button class="hm-view" type="button" ${attr}="${esc(v)}" aria-pressed="${current === v}">${html}</button>`).join('')}</div>`;
+/* The search row of every list: a visible short label "Tìm" (MASTER §6), the input, then `extra` (e.g. the Lọc popover). */
+const spSearchRow = (id, attrs, extra = '') => `<div class="sp-search-row"><label class="sp-search-lbl" for="${id}">Tìm</label><input id="${id}" type="search" ${attrs}>${extra}</div>`;
+const spToolbar = (views, actions = '') => views || actions ? `<div class="hm-toolbar">${views || '<span class="src-spacer"></span>'}${actions}</div>` : '';
+
 /* Empty list caused by a filter: say which one and offer the way out (first-time guidance stays for an unfiltered list). */
 const spFilteredEmpty = (noun, labels, action = '<button class="btn btn-ghost btn-sm" type="button" data-sp-filter-clear>Xoá lọc</button>') =>
   uiEmpty(`Không có ${noun} ${labels.join(' · ')}.`, action);
@@ -60,13 +74,13 @@ function spOpenLink(link) {
   if (/^HD-/.test(v) && typeof ctOpenDetail === 'function') return ctOpenDetail(v);
   if (/^TT-/.test(v) && typeof ppOpenDetail === 'function') return ppOpenDetail(v);
   if (/^BG-/.test(v) && typeof qtOpen === 'function') { qtState.tab = 'quotes'; return qtOpen(v); }
-  if (/^HSCT-/.test(v) && typeof dbState !== 'undefined') { dbState.selected = v; spCloseDialog(); return navigateTo('spend-docs'); }
+  if (/^HSCT-/.test(v) && typeof dbState !== 'undefined') return goPage('spend-docs', () => { dbState.selected = v; });
   if (/^(CTVP|DAIT)-/.test(v) && typeof rnOpen === 'function') return rnOpen(v);
   return spOpenDetail(v);
 }
 const SP_ROUTE_RE = /^#\/(spend-|budget|procure|contracts|docs|docbundles)/;
 if (!SP_ROUTE_RE.test(location.hash || '')) spPendingLink = null;
-window.addEventListener('hashchange', () => {
+window.addEventListener('ico:navigated', () => {
   const m = SP_ROUTE_RE.test(location.hash || '') ? SP_LINK_RE.exec(location.hash || '') : null;
   if (!m) { spPendingLink = null; return; }
   const link = { kind: m[1], value: m[2] };
@@ -78,6 +92,26 @@ window.addEventListener('hashchange', () => {
 const SP_RANK = { none: 0, viewer: 1, editor: 2, approver: 3, admin: 4 };
 const spCan = (min) => SP_RANK[(spState.meta && spState.meta.role) || 'none'] >= SP_RANK[min];
 const spMoney = (v) => uiMoney(v, 'VND', 3);
+/* Same rule as spend/payments.py::share / split: ROUND_HALF_UP on whole đồng, the last part takes the remainder.
+   BigInt keeps value x weight exact above 2^53; weights are scaled to hundredths (the form sends 2-decimal percents). */
+function spShare(value, w, whole = 100) {
+  const a = BigInt(Math.round(w * 100)), b = BigInt(Math.round(whole * 100));
+  return Number((2n * BigInt(value) * a + b) / (2n * b));
+}
+function spSplit(value, weights) {
+  const whole = weights.reduce((s, w) => s + w, 0);
+  const out = weights.slice(0, -1).map(w => spShare(value, w, whole));
+  return [...out, value - out.reduce((s, a) => s + a, 0)];
+}
+/* What routers/spend_payments.py::_apply stores for an instalment given as a percent: share of the value, except the instalment
+   that completes 100 % (every other one has a percent) takes value minus the others' amounts. `others` = [{percent, amount}]
+   without the instalment being edited. null = cannot compute; a negative result means the others already exceed the value. */
+function spInstalmentAmount(value, percent, others) {
+  if (!value || percent === null || !(percent >= 0 && percent <= 100)) return null;
+  const h = (x) => Math.round(x * 100);
+  return others.length && others.every(x => x.percent !== null) && others.reduce((s, x) => s + h(x.percent), 0) + h(percent) === 10000
+    ? value - others.reduce((s, x) => s + x.amount, 0) : spShare(value, percent);
+}
 const spDate = (iso) => iso ? esc(String(iso).slice(0, 10).split('-').reverse().join('/')) : '—';
 // API timestamps are UTC (offset attached); a bare one is UTC too. Shown in the viewer's local time.
 const spTime = (iso) => {
@@ -100,7 +134,25 @@ function spFlowHtml(wf) {
 /* The next step the viewer may do, else null. */
 const spNext = (wf) => (wf && wf.next && spCan(wf.next.role) ? wf.next : null);
 const spNextLabel = (nx) => `Bước tiếp: ${esc(nx.label)}`;
+const SP_ROLE = { editor: 'người soạn', approver: 'người duyệt', admin: 'quản trị' };
+/* The one head of every step flow: { primary } = escaped "Bước tiếp: <step>" button text when the viewer may do `next`; else { state } = plain text
+   "Chờ <role>: <step>" (a role outside SP_ROLE reads "người có quyền"), or with no next step `caveat` / "Đã xong — <doneLabel>". `can` overrides spCan(role). */
+function spHead({ next, role = next && next.role, can = spCan(role), doneLabel = '', caveat = '' }) {
+  if (!next) return caveat ? { state: caveat } : { state: `Đã xong — ${doneLabel}`, done: true };   // done: the state line already names the status, so no second tag beside it
+  return can ? { primary: spNextLabel(next) } : { state: `Chờ ${SP_ROLE[role] || 'người có quyền'}: ${next.label}` };
+}
+/* spHead for an Opex / Capex workflow; `cmd` = { label, role } replaces the wizard step (a command by status). "Đã xong" only when nothing is left:
+   a closed line shows its label, an open note or a warned step shows what still needs a look. */
+function spWfHead(wf, cmd) {
+  if (!wf && !cmd) return {};
+  const warn = wf && wf.steps.find(s => s.state === 'warn');
+  const caveat = !wf ? '' : wf.terminal ? wf.label : wf.note || (warn ? `Còn việc cần kiểm: ${warn.label}` : '');
+  return spHead({ next: cmd || (wf && wf.next), doneLabel: wf ? wf.label : '', caveat });
+}
 const spStepLine = (st) => st ? (st.index ? `Bước ${st.index}/${st.total} · ${esc(st.label)}` : esc(st.label || 'Hoàn tất')) : '';
+/* Instalments above the contract value (`scheduleOver` from the server, đ): the one level (THEO DÕI) and sentence everywhere. */
+const spOverSchedule = (o) => { const amount = Number(o && o.scheduleOver) || 0; return { over: amount > 0, amount }; };
+const spOverHtml = (o) => { const { over, amount } = spOverSchedule(o); return over ? `${uiLevelPill('warn')} Lịch đợt vượt giá trị HĐ ${spMoney(amount)}` : ''; };
 const spRefLink = (c) => `<button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-ref="${esc(c)}">${esc(c)}</button>`;
 function spRefsHtml(refs) {
   if (!refs) return '';
@@ -111,7 +163,7 @@ function spRefsHtml(refs) {
     ...(refs.projects || []).map(r => `<li>Dự án ${lk(r.code)} ${esc(r.name)}</li>`),
     ...refs.planLines.map(r => `<li>Kế hoạch FY ${esc(r.fiscalYear)} · v${esc(r.version)} · ${esc(r.title)}${r.applied ? ` ${uiTag('Đã áp dụng')}` : ''}</li>`),
   ];
-  return rows.length ? `<h4 class="sp-h">Liên quan</h4><ul class="sp-files">${rows.join('')}</ul>` : '';
+  return rows.length ? `<h3 class="sp-h">Liên quan</h3><ul class="sp-files">${rows.join('')}</ul>` : '';
 }
 /* Ref links, "Tờ trình" / "Báo giá" codes and the next-step button open objects of other pages; shared by both details. */
 function spHandleRef(e) {
@@ -125,7 +177,7 @@ function spRunNext(nx, kind, code, title) {
   if (nx.action === 'ct-new') ctOpenCreate({ kind, code, title: `Hợp đồng ${title}` });
   else if (nx.action === 'pp-new' && typeof ppOpenCreate === 'function') ppOpenCreate(kind === 'capex' ? { capexCode: code, subject: title } : { opexCodes: [code], subject: title });
   else if (nx.action === 'pp-open') spOpenLink({ kind: 'code', value: nx.code });
-  else if (nx.action === 'qt-goto') { spCloseDialog(); navigateTo('spend-quotes'); }
+  else if (nx.action === 'qt-goto') { spCloseDialog(); goPage('spend-quotes'); }
   else if (nx.action === 'ct-goto' && typeof ctOpenDetail === 'function') ctOpenDetail(nx.code);
 }
 
@@ -137,7 +189,7 @@ function spExecHtml(ex, contracts = [], extraButtons = '') {
   const list = contracts.length ? `<ul class="sp-files">${contracts.map(c => `<li>${spRefLink(c.code)}
       ${esc(c.title)} ${uiTag(c.statusLabel)}<span class="muted-sub">${c.payments ? `Đã trả ${spMoney(c.paid)} / lịch ${spMoney(c.scheduled)}` : 'Chưa khai đợt thanh toán'}</span></li>`).join('')}</ul>` : '';
   const create = spCan('editor') ? '<button class="btn btn-ghost btn-sm" type="button" data-ct-new-for="1"><i data-lucide="plus"></i>Tạo hợp đồng</button>' : '';
-  return `<h4 class="sp-h">Hợp đồng & thanh toán</h4>
+  return `<h3 class="sp-h">Hợp đồng & thanh toán</h3>
     <div class="sp-exec">
       <div class="sp-exec-head">${ex.level === 'na' ? uiTag(ex.note) : spPill(ex.level, UI_LEVELS[ex.level][1])}${ex.note && ex.level !== 'na' ? `<b>${esc(ex.note)}</b>` : ''}<span>Đã trả <b>${spMoney(ex.paid)}</b> / ngân sách ${spMoney(ex.budget)}</span></div>
       <span class="sr-bar sp-exec-bar" aria-hidden="true"><span style="width:${pct.toFixed(1)}%"></span></span>
@@ -169,7 +221,7 @@ function spLegacyHtml(it) {
       <div class="field"><span class="field-label">PDF đã ký</span>${uiDropzone('lgFile', 'Chọn bản ký (PDF)', 'Không bắt buộc', '.pdf')}</div>
       <label class="field"><span>Ngày ký</span><input data-date id="lgSignedAt"></label>
     </div>
-    <h5 class="pp-rec-title">Đợt đã trả</h5>
+    <h4 class="pp-rec-title">Đợt đã trả</h4>
     <div id="lgRows">${spLegacyRow()}</div>
     <p class="src-result" id="spLgMsg" role="status"></p>
     <div class="sim-actions">
@@ -225,12 +277,6 @@ const SP_CYCLES = [['yearly', 'Hằng năm'], ['quarterly', 'Hằng quý'], ['mo
 const SP_STATUS_FILTER = [['open', 'Cần theo dõi'], ['expiring', 'Sắp hết hạn'], ['overdue', 'Quá hạn'],
   ['planned', 'Dự kiến'], ['active', 'Đang hiệu lực'], ['renewed', 'Đã gia hạn'], ['stopped', 'Ngừng'], ['all', 'Tất cả']];
 const SP_GROUPS = { hw_warranty: 'Bảo hành phần cứng', license: 'License', dc_maintenance: 'Bảo trì DC', outsourced: 'Thuê ngoài', other: 'Khác' };
-
-function spDaysCell(it) {
-  if (it.status !== 'active') return '<span class="muted-sub">—</span>';
-  const d = it.daysLeft;
-  return spPill(it.tone, d < 0 ? `Quá ${-d} ngày` : d === 0 ? 'Hôm nay' : `${d} ngày`);
-}
 
 async function spLoadMeta(force) {
   if (spState.meta && !force) return;
@@ -329,7 +375,7 @@ function spRenderPage() {
   $('#spendMount').innerHTML = `
     <div class="kpi-strip-wrap">${uiKpiStrip([
       { label: 'Tổng giá trị sau VAT', tip: 'Opex là chi phí vận hành lặp lại (license, bảo hành, thuê bao). Tổng cộng các khoản theo bộ lọc hiện tại, đã gồm VAT.', valueHtml: spMoney(l.sumGross), sub: `${l.total} khoản theo bộ lọc · trước VAT ${spMoney(l.sumNet)}` },
-      { label: 'Sắp hết hạn', tip: `Khoản đang hiệu lực, chưa quá ngày kết thúc và còn không quá ${maxDays} ngày (mốc nhắc xa nhất trong Cài đặt). Tự tính mỗi ngày, không lưu.`, valueHtml: `<span class="${c.expiring ? 'tone-warn' : ''}">${esc(c.expiring ?? '—')}</span>`, sub: `Đang hiệu lực, hết hạn trong ${maxDays} ngày` },
+      { label: `Sắp hết hạn ≤ ${maxDays} ngày`, tip: `Khoản đang hiệu lực, chưa quá ngày kết thúc và còn không quá ${maxDays} ngày (mốc nhắc xa nhất trong Cài đặt). Tự tính mỗi ngày, không lưu.`, valueHtml: `<span class="${c.expiring ? 'tone-warn' : ''}">${esc(c.expiring ?? '—')}</span>`, sub: 'Đang hiệu lực, chưa quá ngày kết thúc' },
       { label: 'Quá hạn chưa xử lý', tip: 'Khoản đang hiệu lực mà ngày kết thúc đã qua. Gia hạn hoặc Ngừng để khoản thoát trạng thái này.', valueHtml: `<span class="${c.overdue ? 'tone-crit' : ''}">${esc(c.overdue ?? '—')}</span>`, sub: 'Đã qua ngày kết thúc nhưng chưa gia hạn / ngừng' },
       { label: 'Năm tài chính hiện tại', tip: 'FY (năm tài chính) là kỳ ngân sách 12 tháng của tổ chức, đặt ngày bắt đầu ở Cài đặt.', value: String(m.currentFiscalYear), sub: `Bắt đầu tháng ${m.settings.fiscalStartMonth}` },
     ])}</div>
@@ -337,14 +383,10 @@ function spRenderPage() {
     <h2 class="sr-only">Danh sách Opex</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách Opex">
       <div class="hm-list">
-        <div class="hm-toolbar">
-          <div class="hm-views" role="group" aria-label="Chế độ xem">${SP_VIEWS.map(([v, t]) => `<button class="hm-view" type="button" data-sp-view="${v}" aria-pressed="${f.status === v}">${esc(t)}${v === 'expiring' && c.expiring ? ` <span class="n">${esc(c.expiring)}</span>` : v === 'overdue' && c.overdue ? ` <span class="n">${esc(c.overdue)}</span>` : ''}</button>`).join('')}</div>
-          ${spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="opex"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-sp-new><i data-lucide="plus"></i>Thêm khoản</button>' : ''}
-        </div>
+        ${spToolbar(spViews('data-sp-view', f.status, SP_VIEWS.map(([v, t]) => [v, `${esc(t)}${v === 'expiring' && c.expiring ? ` <span class="n">${esc(c.expiring)}</span>` : v === 'overdue' && c.overdue ? ` <span class="n">${esc(c.overdue)}</span>` : ''}`])),
+          spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="opex"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-sp-new><i data-lucide="plus"></i>Thêm khoản</button>' : '')}
         ${spFilterChip(filterLabels)}
-        <div class="sp-search-row">
-          <label class="sr-only" for="spQ">Tìm Opex</label>
-          <input id="spQ" type="search" data-sp-filter="q" value="${esc(f.q)}" placeholder="Mã, dịch vụ, NCC, HĐ / PO, serial…">
+        ${spSearchRow('spQ', `data-sp-filter="q" value="${esc(f.q)}" placeholder="Mã, dịch vụ, NCC, serial…"`, `
           <details class="sp-more"${extraFilters ? ' open' : ''}><summary>Lọc${extraFilters ? ` <span class="n">${extraFilters}</span>` : ''}</summary>
             <div class="sp-filters sp-filters-pop">
               <label class="field"><span>Năm tài chính</span><select data-sp-filter="fy">${spOpt('', 'Tất cả', f.fy)}${m.fiscalYears.map(y => spOpt(y, `FY ${y}`, f.fy)).join('')}</select></label>
@@ -352,8 +394,7 @@ function spRenderPage() {
               <label class="field"><span>Loại chi phí</span><select data-sp-filter="category">${spOpt('', 'Tất cả', f.category)}${m.categories.map(x => spOpt(x.id, x.name, f.category)).join('')}</select></label>
               <label class="field"><span>Nhà cung cấp</span><select data-sp-filter="vendor">${spOpt('', 'Tất cả', f.vendor)}${m.vendors.map(x => spOpt(x.id, x.name, f.vendor)).join('')}</select></label>
               <label class="field"><span>Trung tâm chi phí</span><select data-sp-filter="costCenter">${spOpt('', 'Tất cả', f.costCenter)}${m.costCenters.map(x => spOpt(x.id, `${x.code} — ${x.name}`, f.costCenter)).join('')}</select></label>
-            </div></details>
-        </div>
+            </div></details>`)}
         ${spState.error ? `${uiError(spState.error)}` : ''}
         ${groups ? `<ul class="hm-rows" id="spList" role="listbox" tabindex="0" aria-label="Khoản Opex, sắp theo ngày hết hạn">${groups}</ul>`
           : emptyLabels.length ? spFilteredEmpty('khoản', emptyLabels, filterLabels.length ? undefined : '<button class="btn btn-ghost btn-sm" type="button" data-sp-view="all">Xem tất cả</button>')
@@ -451,21 +492,202 @@ function spMsg(text, ok, reopen, opts) {
 }
 /* `text` of the delete confirmation + its undo goes above the list (selector `#spListMsg`): it outlives the closed detail and shows on an empty list. */
 const spListNotice = (text, undo) => spMsg(text, true, null, { undo, target: '#spListMsg' });
-/* Head of every Finance detail pane / dialog (D16): [primary] [secondary…] [⋯ more]. A primary / secondary entry is ready button HTML
-   or { attr, label, cls }; `more` = [{ attr, label, danger, title }] for rare / destructive commands (Xoá, Ngừng, Huỷ…). */
-function spActionsHtml({ primary = '', secondary = [], more = [] }) {
+const SP_MAX_BUTTONS = 4;
+/* Head of every Finance detail pane / dialog (D16): ([primary] | state) [secondary…] [⋯ more]. A primary / secondary entry is ready button
+   HTML or { attr, label, cls }; `state` = plain text ("Chờ …" / "Đã xong — …", spHead) shown as a neutral tag when there is no primary;
+   `more` = [{ attr, label, danger, title }] for rare / destructive commands (Xoá, Ngừng, Huỷ…); labels are fixed strings, not user data. */
+function spActionsHtml({ primary = '', state = '', secondary = [], more = [] }) {
   const b = (x) => typeof x === 'string' ? x : `<button class="btn ${x.cls || 'btn-secondary'} btn-sm" type="button" ${x.attr}>${x.label}</button>`;
-  return `<div class="sp-actions">${[primary, ...secondary].filter(Boolean).map(b).join('')}${uiMoreMenu(more)}</div>`;
+  const head = primary || (state ? uiTag(state) : '');
+  // at most SP_MAX_BUTTONS buttons (⋯ included): the last plain buttons move into the ⋯ menu with the same attributes
+  const item = (x) => { if (typeof x !== 'string') return { attr: x.attr, label: x.label }; const m = x.match(/^<button class="btn[^"]*" type="button" ([^>]*)>(.*)<\/button>$/s); return m && { attr: m[1], label: m[2] }; };
+  let list = secondary.filter(Boolean), extra = [];
+  const room = SP_MAX_BUTTONS - (primary ? 1 : 0);
+  if (list.length + (more.some(Boolean) ? 1 : 0) > room) {
+    const cut = list.slice(room - 1).map(item);
+    if (cut.every(Boolean)) { extra = cut; list = list.slice(0, room - 1); }
+  }
+  return `<div class="sp-actions">${[head, ...list].filter(Boolean).map(b).join('')}${uiMoreMenu([...extra, ...more])}</div>`;
 }
+/* spCodePicker: pick an Opex / Capex / contract by typing a code or a name (combobox + listbox).
+   options [{code, title, status, kind}]; the real value sits in a hidden input named `name` (comma-joined when multiple),
+   the visible box carries data-field so uiFieldError lands on it. A well-formed typed code is accepted; other text raises a field error. */
+const spFold = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');   // lower first: "Đ" is not a combining mark
+const SP_CODE_RE = /^[A-Za-z]{2,4}-\d{4}-\d+$/;
+const spCodeKind = (c) => ({ OPX: 'opex', CPX: 'capex' })[String(c || '').split('-')[0].toUpperCase()] || '';
+function spCodeOptionsHtml(id, options) {
+  return (options.map((o, i) => `<li role="option" id="${esc(id)}-o${i}" data-code="${esc(o.code)}" data-title="${esc(o.title)}" data-kind="${esc(o.kind || '')}" data-q="${esc(spFold(`${o.code} ${o.title}`))}" aria-selected="false">
+    <b>${esc(o.code)}</b> · ${esc(o.title)}${o.status ? ` · <span class="muted-sub">${esc(o.status)}</span>` : ''}</li>`).join('') || '<li class="muted-sub">Không có lựa chọn.</li>')
+    + '<li class="cp-empty muted-sub" data-cp-empty hidden>Không tìm thấy</li>';
+}
+function spCodePicker({ id, name, field, label, options, multiple = false, value = [], span2 = false }) {
+  const vals = [].concat(value || []).filter(Boolean);
+  return `<div class="field cp-field${span2 ? ' sp-span2' : ''}"><span class="field-label" id="${esc(id)}-l">${esc(label)}</span>
+    <div class="cp" data-cp${multiple ? ' data-multiple' : ''}>
+      ${multiple ? '<div class="cp-chips" data-cp-chips></div>' : ''}
+      <input type="text" class="cp-input" data-cp-input data-nodirty role="combobox" aria-expanded="false" aria-controls="${esc(id)}-lb" aria-autocomplete="list" aria-labelledby="${esc(id)}-l"
+        autocomplete="off" placeholder="Gõ mã hoặc tên để tìm" data-field="${esc(field || name)}">
+      <input type="hidden" id="${esc(id)}" name="${esc(name)}" value="${esc(vals.join(','))}">
+      <ul class="cp-list" role="listbox" id="${esc(id)}-lb" aria-labelledby="${esc(id)}-l" ${multiple ? 'aria-multiselectable="true" ' : ''}hidden>${spCodeOptionsHtml(id, options)}</ul>
+    </div></div>`;
+}
+const spCodeVals = (cp) => cp.querySelector('input[type=hidden]').value.split(',').filter(Boolean);
+/* Draw the visible state (chips or the chosen label) from the hidden value; user = a human edit, so raise input + change + dirty. */
+function spCodeSet(cp, codes, user) {
+  const hid = cp.querySelector('input[type=hidden]'), box = cp.querySelector('[data-cp-input]');
+  const li = (c) => Array.from(cp.querySelectorAll('[data-code]')).find(x => x.dataset.code === c);
+  const multi = cp.hasAttribute('data-multiple');
+  codes = multi ? Array.from(new Set(codes)) : codes.slice(0, 1);
+  const before = hid.value;
+  hid.value = codes.join(',');
+  cp.querySelectorAll('[role=option]').forEach(x => x.setAttribute('aria-selected', String(codes.includes(x.dataset.code))));
+  hid.dataset.kind = (li(codes[0]) || { dataset: {} }).dataset.kind || spCodeKind(codes[0]);
+  if (multi) {
+    const chips = cp.querySelector('[data-cp-chips]'); chips.textContent = '';
+    codes.forEach(c => {
+      const chip = document.createElement('span'); chip.className = 'cp-chip'; chip.append(c);
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'cp-x'; x.dataset.cpDel = c; x.textContent = '×'; x.setAttribute('aria-label', `Bỏ ${c}`);
+      chip.append(x); chips.append(chip);
+    });
+    box.value = '';
+  } else {
+    const o = li(codes[0]);
+    box.value = codes.length ? (o ? `${codes[0]} · ${o.dataset.title}` : codes[0]) : '';
+  }
+  if (user && before !== hid.value) {
+    hid.dispatchEvent(new Event('input', { bubbles: true }));
+    hid.dispatchEvent(new Event('change', { bubbles: true }));
+    uiMarkDirty(cp);                                   // our own events are untrusted: tell the dirty guard by hand
+  }
+}
+const spCodeInit = (root) => root.querySelectorAll('[data-cp]').forEach(cp => spCodeSet(cp, spCodeVals(cp)));
+/* Replace the options of a picker already in the page (a list that loads after render), then redraw its value. */
+function spCodeFill(root, options) {
+  const cp = root.querySelector('[data-cp]'); if (!cp) return;
+  const box = cp.querySelector('[data-cp-input]'), typing = document.activeElement === box, keep = box.value;
+  cp.querySelector('.cp-list').innerHTML = spCodeOptionsHtml(cp.querySelector('input[type=hidden]').id, options);
+  spCodeSet(cp, spCodeVals(cp));
+  if (typing) { box.value = keep; spCodeFilter(cp, box.dataset.q || ''); }       // keep what the user is typing
+}
+function spCodeFilter(cp, q) {
+  const f = spFold(q.trim()), opts = Array.from(cp.querySelectorAll('[role=option]'));
+  opts.forEach(x => { x.hidden = !!f && !x.dataset.q.includes(f); });
+  const vis = opts.filter(x => !x.hidden), none = cp.querySelector('[data-cp-empty]');
+  if (none) none.hidden = !!vis.length || !opts.length;
+  return vis;
+}
+function spCodeOpen(cp, open) {
+  const box = cp.querySelector('[data-cp-input]');
+  cp.querySelector('.cp-list').hidden = !open;
+  box.setAttribute('aria-expanded', String(open));
+  if (!open) { box.removeAttribute('aria-activedescendant'); cp.querySelectorAll('.is-active').forEach(x => x.classList.remove('is-active')); }
+}
+function spCodeMove(cp, dir) {
+  const box = cp.querySelector('[data-cp-input]'), vis = spCodeFilter(cp, box.dataset.q || '');
+  if (!vis.length) return;
+  const cur = vis.findIndex(x => x.classList.contains('is-active'));
+  vis.forEach(x => x.classList.remove('is-active'));
+  const n = vis[cur < 0 ? (dir > 0 ? 0 : vis.length - 1) : (cur + dir + vis.length) % vis.length];
+  n.classList.add('is-active'); n.scrollIntoView({ block: 'nearest' });
+  box.setAttribute('aria-activedescendant', n.id);
+}
+function spCodeClearBad(box) {
+  delete box.dataset.bad; box.setCustomValidity(''); uiFieldCheck(box);
+}
+/* Choose from the list; in a multi picker a chosen code is toggled off. */
+function spCodePick(cp, code) {
+  const multi = cp.hasAttribute('data-multiple'), cur = spCodeVals(cp), box = cp.querySelector('[data-cp-input]');
+  spCodeSet(cp, multi ? (cur.includes(code) ? cur.filter(c => c !== code) : [...cur, code]) : [code], true);
+  box.dataset.q = ''; delete box.dataset.typed; spCodeClearBad(box);
+  spCodeFilter(cp, ''); spCodeOpen(cp, multi);
+}
+/* Leaving the box never loses what was typed: a list item or a well-formed code (OPX-2026-12) is accepted as is
+   (the server judges it), anything else stays in the box with a field error. */
+function spCodeCommit(cp) {
+  const box = cp.querySelector('[data-cp-input]'), multi = cp.hasAttribute('data-multiple');
+  if (box.dataset.typed) {
+    const toks = (multi ? box.value.split(/[,;\s]+/) : [box.value.trim()]).filter(Boolean), hits = [], bad = [];
+    const opts = Array.from(cp.querySelectorAll('[data-code]'));
+    toks.forEach(t => {
+      const o = opts.find(x => x.dataset.code.toLowerCase() === t.toLowerCase());
+      if (o) hits.push(o.dataset.code); else if (SP_CODE_RE.test(t)) hits.push(t.toUpperCase()); else bad.push(t);
+    });
+    delete box.dataset.typed; box.dataset.q = '';
+    if (!bad.length) { spCodeSet(cp, multi ? [...spCodeVals(cp), ...hits] : hits, true); spCodeClearBad(box); }
+    else {
+      if (multi) spCodeSet(cp, [...spCodeVals(cp), ...hits], true);
+      box.value = bad.join(', ');
+      box.dataset.bad = '1'; box.setCustomValidity('Chọn một mục trong danh sách hoặc gõ đúng mã'); uiFieldCheck(box);
+    }
+  } else if (!box.dataset.bad) spCodeSet(cp, spCodeVals(cp));       // redraw the label of the real value
+  spCodeOpen(cp, false);
+}
+document.addEventListener('input', (e) => {
+  const box = e.target.closest && e.target.closest('[data-cp-input]'); if (!box) return;
+  const cp = box.closest('[data-cp]');
+  box.dataset.q = box.value; box.dataset.typed = '1'; delete box.dataset.bad; box.setCustomValidity('');
+  spCodeFilter(cp, box.value); spCodeOpen(cp, true);
+}, true);                                              // capture: lift our message before the form's own re-check runs
+document.addEventListener('focusin', (e) => {
+  const box = e.target.closest && e.target.closest('[data-cp-input]'); if (!box) return;
+  box.dataset.q = '';                                  // no auto-open: a focus from code (field error) must not cover the message
+  if (!box.dataset.bad && !box.closest('[data-cp]').hasAttribute('data-multiple')) box.select();
+});
+document.addEventListener('focusout', (e) => {
+  const cp = e.target.closest && e.target.closest('[data-cp]'); if (!cp || cp.contains(e.relatedTarget)) return;
+  spCodeCommit(cp);
+});
+document.addEventListener('keydown', (e) => {
+  const box = e.target.closest && e.target.closest('[data-cp-input]'); if (!box) return;
+  const cp = box.closest('[data-cp]'), open = !cp.querySelector('.cp-list').hidden;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (!open) { spCodeFilter(cp, box.dataset.q || ''); spCodeOpen(cp, true); }
+    spCodeMove(cp, e.key === 'ArrowDown' ? 1 : -1);
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    const act = cp.querySelector('.is-active:not([hidden])'), vis = spCodeFilter(cp, box.dataset.q || '');
+    if (act) spCodePick(cp, act.dataset.code);
+    else if (vis.length === 1 && box.value.trim() && box.dataset.typed) spCodePick(cp, vis[0].dataset.code);
+    else spCodeCommit(cp);
+  } else if (e.key === 'Tab') {
+    const act = open && cp.querySelector('.is-active:not([hidden])');
+    if (act) spCodePick(cp, act.dataset.code);         // focus moves on; the highlighted item is the choice
+  } else if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); spCodeOpen(cp, false); }
+  else if (e.key === 'Backspace' && !box.value && cp.hasAttribute('data-multiple') && spCodeVals(cp).length) spCodeSet(cp, spCodeVals(cp).slice(0, -1), true);
+}, true);
+document.addEventListener('mousedown', (e) => { if (e.target.closest && e.target.closest('.cp-list')) e.preventDefault(); });   // keep focus in the box
+document.addEventListener('click', (e) => {
+  const o = e.target.closest && e.target.closest('.cp-list [data-code]');
+  if (o) return spCodePick(o.closest('[data-cp]'), o.dataset.code);
+  const x = e.target.closest && e.target.closest('[data-cp-del]');
+  if (x) { const cp = x.closest('[data-cp]'); spCodeSet(cp, spCodeVals(cp).filter(c => c !== x.dataset.cpDel), true); return; }
+  const box = e.target.closest && e.target.closest('[data-cp-input]');
+  if (box) { const cp = box.closest('[data-cp]'); spCodeFilter(cp, box.dataset.q || ''); spCodeOpen(cp, true); }
+});
+/* Opex / Capex lists for the pickers (only the kinds asked for); a failed load leaves them empty: the box still takes a typed code. */
+async function spCodeLists(kinds = ['opex', 'capex']) {
+  const out = { opex: [], capex: [] };
+  try {
+    const [o, c] = await Promise.all([
+      kinds.includes('opex') ? api.spend.listOpex({ query: { status: 'all', size: 200 } }) : { items: [] },
+      kinds.includes('capex') ? api.spendCapex.listProjects() : [],
+    ]);
+    out.opex = o.items.map(x => ({ code: x.code, title: x.title, status: x.statusLabel, kind: 'opex' }));
+    out.capex = c.map(x => ({ code: x.code, title: x.name, status: x.statusLabel, kind: 'capex' }));
+  } catch (err) { /* empty lists */ }
+  return out;
+}
+
 /* Close the Finance dialog when it is open (a pane or another page takes over). */
 function spCloseDialog() { const d = $('#spDialog'); if (d && d.open) d.close(); }
 function spOnce(selector, handler) {
   const el = $(selector);
   if (el) el.onclick = async (e) => {
     e.preventDefault();
-    // a save button (btn-primary) stops on a mistyped date before any request; a typed-wrong date reads as '' in the carrier
+    // a form button (data-validate) stops on a bad field / mistyped date before any request; a typed-wrong date reads as '' in the carrier
     const scope = el.closest('dialog, form, section, .panel');
-    if (el.classList.contains('btn-primary') && !(uiFormValid(scope) && uiDatesValid(scope))) return;
+    if (el.hasAttribute('data-validate') && !(uiFormValid(scope) && uiDatesValid(scope))) return;
     el.disabled = true; try { await handler(e); } finally { el.disabled = false; }
   };
 }
@@ -479,6 +701,7 @@ async function spOpenDetail(code, focus) {
     it = await api.spend.getOpex(code);
   } catch (err) { if (seq === spState.openSeq) uiAlert(err.message); return; }
   if (seq !== spState.openSeq) return;                    // a newer open (deep link, next row) won
+  spRecent('opex', it.code, it.title);
   spState.current = it;
   const dl = (label, value) => `<div class="sp-dl-item"><dt>${label}</dt><dd>${value}</dd></div>`;
   const link = (c) => c ? spRefLink(c) : '—';
@@ -491,10 +714,13 @@ async function spOpenDetail(code, focus) {
       <span class="muted-sub">${fmtInt(f.sizeBytes / 1024)} KB · ${esc(f.uploadedBy)} · ${esc(spTime(f.uploadedAt))}</span>
       ${spCan('editor') ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-sp-detach="${esc(f.id)}">Xoá</button>` : ''}</li>`).join('') || '<li class="muted-sub">Chưa có file.</li>'}</ul>
     ${spCan('editor') ? `<div data-nodirty>${uiDropzone('spAttach', 'Thêm file đính kèm', 'PDF, .docx hoặc .xlsx', '.pdf,.docx,.xlsx')}</div>` : ''}`;
-  const nx = spNext(it.workflow);
+  // planned: confirming is the step (the approver's primary); the wizard step it hides stays reachable below
+  const cmd = it.status === 'planned' ? { label: 'Xác nhận', role: 'approver' } : null;
+  const nx = spNext(it.workflow), headNx = cmd ? null : nx, head = spWfHead(it.workflow, cmd);
   const body = `
     ${spFlowHtml(it.workflow)}
-    <div class="sp-detail-head">${(it.status === 'active' ? spPill : spStatus)(it.tone, it.displayLabel)} ${it.status === 'active' ? spDaysCell(it) : ''}</div>
+    ${it.status === 'active' ? `<div class="sp-detail-head">${spPill(it.tone, `${it.displayLabel} · ${it.daysLeft < 0 ? `quá ${-it.daysLeft} ngày` : it.daysLeft === 0 ? 'hôm nay' : `còn ${it.daysLeft} ngày`}`)}</div>`
+      : head.done || it.workflow && it.workflow.terminal ? '' : `<div class="sp-detail-head">${spStatus(it.tone, it.displayLabel)}</div>`}
     <dl class="sp-dl">
       ${dl('Loại chi phí', esc(it.categoryName || '—'))}
       ${dl('Nhà cung cấp', esc(it.vendorName || '—'))}
@@ -514,27 +740,30 @@ async function spOpenDetail(code, focus) {
       ${dl('Cập nhật', `${esc(it.updatedBy || it.createdBy)} · ${esc(spTime(it.updatedAt || it.createdAt))}`)}
     </dl>
     ${it.description ? `<p class="sp-desc">${esc(it.description)}</p>` : ''}
-    ${spExecHtml(it.execution, it.contracts, spCan('editor') && !(nx && /^pp-(new|open)$/.test(nx.action)) ? '<button class="btn btn-ghost btn-sm" type="button" data-pp-new-for="1"><i data-lucide="file-text"></i>Soạn tờ trình</button>' : '')}
+    ${spExecHtml(it.execution, it.contracts, spCan('editor') && !(headNx && /^pp-(new|open)$/.test(headNx.action)) ? '<button class="btn btn-ghost btn-sm" type="button" data-pp-new-for="1"><i data-lucide="file-text"></i>Soạn tờ trình</button>' : '')}
     ${spRefsHtml(it.refs)}
     ${spLegacyHtml(it)}
     ${dbLinkedBlock('opex', it.id)}
     ${spCan('editor') ? '<div class="sp-inline"><button class="btn btn-ghost btn-sm" type="button" data-sp-upload-docs="1"><i data-lucide="upload"></i>Tải hồ sơ cho mục này</button></div>' : ''}
-    <h4 class="sp-h">Thiết bị liên quan</h4>${assets}
-    <h4 class="sp-h">File đính kèm</h4>${filesHtml}
+    <h3 class="sp-h">Thiết bị liên quan</h3>${assets}
+    <h3 class="sp-h">File đính kèm</h3>${filesHtml}
     <details class="sp-history" id="spHistory"><summary>Lịch sử thay đổi</summary><div class="muted-sub">Đang tải…</div></details>`;
   const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
-  const [primary, ...secondary] = [
-    nx && nx.action !== 'renew' ? btn('id="spNext"', spNextLabel(nx), 'btn-primary') : '',
-    spCan('editor') && it.status === 'active' ? btn('id="spRenew"', nx && nx.action === 'renew' ? spNextLabel(nx) : 'Gia hạn', nx ? (nx.action === 'renew' ? 'btn-primary' : 'btn-secondary') : 'btn-primary') : '',
-    spCan('approver') && it.status === 'planned' ? btn('id="spConfirm"', 'Xác nhận') : '',
-    spCan('approver') && it.status === 'stopped' ? btn('id="spReactivate"', 'Kích hoạt lại') : '',
-    spCan('editor') && editable ? btn('id="spEdit"', 'Sửa') : '',
-    btn('id="spWorkspace"', 'Mở hồ sơ khoản chi'),
-  ].filter(Boolean);
-  const actions = spActionsHtml({ primary, secondary, more: [
-    spCan('editor') && ['planned', 'active'].includes(it.status) && { attr: 'id="spStop"', label: 'Ngừng' },
-    spCan('admin') && { attr: 'id="spDelete"', label: 'Xoá', danger: true },
-  ] });
+  const renewIsStep = nx && nx.action === 'renew';
+  const actions = spActionsHtml({
+    primary: head.primary ? btn(cmd ? 'id="spConfirm"' : renewIsStep ? 'id="spRenew"' : 'id="spNext"', head.primary, 'btn-primary') : '',
+    state: head.state,
+    secondary: [
+      cmd && nx && !/^pp-(new|open)$/.test(nx.action) ? btn('id="spNext"', esc(nx.label)) : '',
+      spCan('editor') && it.status === 'active' && !renewIsStep ? btn('id="spRenew"', 'Gia hạn') : '',
+      spCan('approver') && it.status === 'stopped' ? btn('id="spReactivate"', 'Kích hoạt lại') : '',
+      spCan('editor') && editable ? btn('id="spEdit"', 'Sửa') : '',
+      btn('id="spWorkspace"', 'Mở hồ sơ khoản chi'),
+    ],
+    more: [
+      spCan('editor') && ['planned', 'active'].includes(it.status) && { attr: 'id="spStop"', label: 'Ngừng' },
+      spCan('admin') && { attr: 'id="spDelete"', label: 'Xoá', danger: true },
+    ] });
   // beside the list (wide screens) the dialog of another object is closed first; its stale copy is cleared by uiPaneOrDialog
   if ($('#spDetail') && uiWide()) spCloseDialog();
   spState.selected = it.code;
@@ -558,14 +787,15 @@ async function spOpenDetail(code, focus) {
     }
   };
   const fileInput = $('#spAttach');
-  if (fileInput) fileInput.onchange = async () => {
+  const upload = async () => {
     const file = fileInput.files[0];
     if (!file) return;
     const fd = new FormData(); fd.append('file', file);
     spMsg('Đang tải lên…', true);
     try { await api.spend.uploadAttachment(it.code, { body: fd }); spOpenDetail(it.code); }
-    catch (err) { spMsg(err.message); fileInput.value = ''; }
+    catch (err) { spMsg(''); uiDropzoneFail(fileInput, err.message, upload); }     // the file stays chosen
   };
+  if (fileInput) fileInput.onchange = upload;
   $('#spHistory').addEventListener('toggle', async (e) => {
     if (!e.target.open || e.target.dataset.loaded) return;
     e.target.dataset.loaded = '1';
@@ -667,14 +897,14 @@ async function spOpenForm(it) {
       <label class="field"><span>VAT (%)</span><input type="number" name="vatPct" min="0" max="100" step="0.01" value="${esc(v.vatPct ?? 10)}"></label>
       <label class="field"><span>Số tiền sau VAT (đ)</span><input type="number" data-money name="amountGross" min="0" step="1" value="${it ? esc(v.amountGross) : ''}" placeholder="Tự tính"></label>
       <label class="field"><span>Trung tâm chi phí</span><select name="costCenterId">${spOpt('', '—', v.costCenterId || '')}${m.costCenters.filter(c => c.active || c.id === v.costCenterId).map(c => spOpt(c.id, `${c.code} — ${c.name}`, v.costCenterId)).join('')}</select></label>
-      ${(v.contracts || []).length ? '' : `<label class="field"><span>Mã hợp đồng (chưa tạo trong hệ thống)</span><input name="contractRef" maxlength="64" value="${esc(v.contractRef || '')}"></label>`}
+      ${(v.contracts || []).length ? '' : `<label class="field"><span data-tip="Số hợp đồng ghi tay khi hợp đồng chưa được tạo trong hệ thống.">Số hợp đồng ngoài</span><input name="contractRef" maxlength="64" value="${esc(v.contractRef || '')}"></label>`}
       <label class="field"><span data-tip="PO (Purchase Order) là đơn đặt hàng gửi nhà cung cấp; dùng mã này để đối chiếu hoá đơn.">Mã PO</span><input name="poRef" maxlength="64" value="${esc(v.poRef || '')}"></label>
       <label class="field"><span>Người phụ trách *</span><input name="ownerName" required maxlength="128" value="${esc(v.ownerName || '')}"></label>
       <label class="field"><span>Email người phụ trách</span><input type="email" name="ownerEmail" maxlength="255" value="${esc(v.ownerEmail || '')}" placeholder="Nhận email nhắc nếu kênh email bật tuỳ chọn này"></label>
       ${it ? '' : `<label class="field"><span>Trạng thái</span><select name="status">${spOpt('active', 'Đang hiệu lực', v.status)}${spOpt('planned', 'Dự kiến (kế hoạch)', v.status)}</select></label>`}
       <label class="field sp-span2"><span>Mô tả</span><textarea name="description" rows="2" maxlength="5000">${esc(v.description || '')}</textarea></label>
     </div>
-    <h4 class="sp-h">Thiết bị liên quan</h4>
+    <h3 class="sp-h">Thiết bị liên quan</h3>
     <div id="spAssets">${(v.assets || []).map(spAssetRow).join('')}</div>
     <button class="btn btn-ghost btn-sm" type="button" id="spAssetAdd"><i data-lucide="plus"></i>Thêm thiết bị</button>
     <datalist id="spVendorList">${m.vendors.filter(x => x.active).map(x => `<option value="${esc(x.name)}"></option>`).join('')}</datalist>
@@ -682,13 +912,13 @@ async function spOpenForm(it) {
   </form>`;
   uiPanelDialog(it ? `Sửa ${esc(it.code)}` : 'Thêm khoản Opex', body,
     `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-     <button class="btn btn-primary btn-sm" type="button" id="spSave">Lưu</button>`);
+     <button class="btn btn-primary btn-sm" type="button" id="spSave" data-validate>Lưu</button>`);
   const form = $('#spForm');
-  const grossHint = () => {
+  const grossHint = () => {         // one figure: the hint under the box (a bad net leaves no old figure behind)
     const net = Number(form.amountNet.value), vat = Number(form.vatPct.value || 0);
-    if (form.amountNet.value && net >= 0) { form.amountGross.placeholder = `Tự tính: ${uiNumber(Math.round(net * (100 + vat) / 100))}`; return; }
-    form.amountGross.placeholder = form.amountNet.value ? '—' : 'Tự tính';       // a bad net leaves no old figure behind
-    if (form.amountNet.value) form.amountGross.value = '';
+    const ok = form.amountNet.value !== '' && net >= 0;
+    uiMoneyAuto(form.amountGross, ok ? Math.round(net * (100 + vat) / 100) : null);
+    if (form.amountNet.value && !ok) form.amountGross.value = '';
   };
   form.amountNet.addEventListener('input', grossHint); form.vatPct.addEventListener('input', grossHint); grossHint();
   uiDateAfter(form.startDate, form.endDate);
@@ -718,7 +948,7 @@ async function spOpenForm(it) {
         await spRefresh({ open: saved.code });
       } };
       spMsg(`Đã lưu ${saved.code}`, true, null, { undo });
-    } catch (err) { spMsg(err, false, it && (async () => spOpenForm(await api.spend.getOpex(it.code)))); }
+    } catch (err) { if (!uiFieldError(form, err)) spMsg(err, false, it && (async () => spOpenForm(await api.spend.getOpex(it.code)))); }
   });
 }
 
@@ -740,7 +970,7 @@ function spOpenRenew(it) {
       <label class="field"><span>Trạng thái khoản mới</span><select name="status">${spOpt('active', 'Đang hiệu lực (đã ký)', 'active')}${spOpt('planned', 'Dự kiến (chưa ký)', '')}</select></label>
     </form>`;
   uiPanelDialog(`Gia hạn ${esc(it.code)}`, body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-    <button class="btn btn-primary btn-sm" type="button" id="spRenewSave">Gia hạn</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="spRenewSave" data-validate>Gia hạn</button>`);
   const rf = $('#spRenewForm'); uiDateAfter(rf.startDate, rf.endDate);
   spOnce('#spRenewSave', async () => {
     const p = Object.fromEntries(new FormData($('#spRenewForm')).entries());
@@ -750,7 +980,7 @@ function spOpenRenew(it) {
       const n = await api.spend.renewOpex(it.code, { body: p });
       await spRefresh({ open: n.code });
       spMsg(`Đã tạo khoản gia hạn ${n.code}`, true);
-    } catch (err) { spMsg(err, false, () => spOpenDetail(it.code)); }
+    } catch (err) { if (!uiFieldError(rf, err)) spMsg(err, false, () => spOpenDetail(it.code)); }
   });
 }
 
@@ -758,7 +988,7 @@ function spOpenStop(it) {
   uiPanelDialog(`Ngừng ${esc(it.code)}`, `<p class="panel-sub">Khoản bị ngừng sẽ không còn được nhắc hạn. Người có quyền Duyệt có thể kích hoạt lại.</p>
     <label class="field"><span>Lý do ngừng *</span><textarea id="spStopReason" rows="3" maxlength="500" placeholder="Vd: thiết bị đã thanh lý, chuyển sang nhà cung cấp khác…"></textarea></label>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-   <button class="btn btn-primary btn-sm btn-danger" type="button" id="spStopSave">Ngừng</button>`);
+   <button class="btn btn-primary btn-sm btn-danger" type="button" id="spStopSave" data-validate>Ngừng</button>`);
   spOnce('#spStopSave', async () => {
     try {
       await api.spend.stopOpex(it.code, { body: { reason: $('#spStopReason').value } });

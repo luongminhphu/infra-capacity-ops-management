@@ -18,6 +18,7 @@ from ..spend.models import (
     EDITOR_PARTIES, CapexProject, Contract, ContractVersion, OpexItem, Proposal, ProposalContract, ProposalOpex, Quotation,
     QuoteRequest, SpendFile, SpendVendor,
 )
+from ..spend.errors import bad as _bad
 from ..spend.roles import require_spend
 from ..timeutil import to_iso_utc
 
@@ -151,38 +152,43 @@ def list_contracts(response: Response, status: Optional[str] = None, opex: Optio
     budget = execution.budgets(db, {c.opex_id for c in rows if c.opex_id}, {c.capex_project_id for c in rows if c.capex_project_id})
     facts = workflow.contract_facts(db, rows)
     key = lambda c: ("opex", c.opex_id) if c.opex_id else ("capex", c.capex_project_id)  # noqa: E731
-    return [{**_summary(c, links[c.id], vendors.get(c.vendor_id), budget.get(key(c))), "scheduled": money[c.id]["scheduled"],
-             "paid": money[c.id]["paid"], "linkBudget": budget.get(key(c)), "step": workflow.contract_step(facts[c.id])} for c in rows]
+    out = [{**_summary(c, links[c.id], vendors.get(c.vendor_id), budget.get(key(c))), "scheduled": money[c.id]["scheduled"],
+            "paid": money[c.id]["paid"], "linkBudget": budget.get(key(c)), "step": workflow.contract_step(facts[c.id])} for c in rows]
+    for o in out:
+        o["scheduleOver"] = payment_ops.schedule_over(o["value"], o["scheduled"])
+    return out
 
 
 @router.get("/steps", summary="Đếm hợp đồng theo bước")
 def count_steps(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
-    """Every contract (no filter, no paging) bucketed by its next step; two queries."""
-    facts = workflow.contract_facts(db, db.query(Contract.id, Contract.code, Contract.status, Contract.current_version_no).all())
+    """Every contract (no filter, no paging) bucketed by its next step and counted when its schedule exceeds its value."""
+    rows = db.query(Contract).all()
+    facts = workflow.contract_facts(db, rows)
     counts = dict.fromkeys(("upload", "finalize", "sign", "schedule", "submit", "pay", "done"), 0)
     for f in facts.values():
         counts[workflow.contract_step(f)["key"]] += 1
-    return {"total": len(facts), "counts": counts}
+    over = payment_ops.schedule_overs(db, rows)
+    return {"total": len(facts), "counts": counts, "scheduleOver": sum(1 for v in over.values() if v)}
 
 
 @router.post("", summary="Tạo hợp đồng")
 def create_contract(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                     db: Session = Depends(get_db)):
-    title = service._text(data.get("title"), "tên hợp đồng", 255, required=True)
+    title = service._text(data.get("title"), "tên hợp đồng", 255, required=True, field="title")
     opex_code, capex_code = (data.get("opexCode") or "").strip(), (data.get("capexCode") or "").strip()
     if bool(opex_code) == bool(capex_code):
-        raise HTTPException(400, "Hợp đồng phải gắn với đúng một mã Opex hoặc một mã Capex.")
+        _bad("Hợp đồng phải gắn với đúng một mã Opex hoặc một mã Capex.", "opexCode" if opex_code else "capexCode")
     c = Contract(title=title, status="draft", current_version_no=0, created_by=user.username,
                  note=service._text(data.get("note"), "ghi chú", 5000))
     if opex_code:
         o = db.query(OpexItem).filter_by(code=opex_code).first()
         if not o:
-            raise HTTPException(400, f"Không có khoản Opex {opex_code}.")
+            _bad(f"Không có khoản Opex {opex_code}.", "opexCode")
         c.opex_id, c.vendor_id, year = o.id, o.vendor_id, o.fiscal_year
     else:
         p = db.query(CapexProject).filter_by(code=capex_code).first()
         if not p:
-            raise HTTPException(400, f"Không có dự án Capex {capex_code}.")
+            _bad(f"Không có dự án Capex {capex_code}.", "capexCode")
         c.capex_project_id, year = p.id, p.fiscal_year
     proposal = _proposal_for(db, str(data["proposalCode"]).strip(), o if opex_code else None, None if opex_code else p) \
         if data.get("proposalCode") else None

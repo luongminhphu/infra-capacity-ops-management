@@ -50,7 +50,7 @@ def build_budget_xlsx(r: Dict[str, Any], scope_label: str) -> bytes:
     t, cmp_ = r["totals"], r["compare"]
     _tile(ws, 4, 1, 2, f"FY {cmp_['current']['fiscalYear']}", f"{cmp_['current']['total']:,}".replace(",", "."), "đồng")
     _tile(ws, 4, 3, 2, f"FY {cmp_['next']['fiscalYear']}", f"{cmp_['next']['total']:,}".replace(",", "."),
-          "so với năm nay: " + (f"{cmp_['deltaPct']:+.1f}%" if cmp_["deltaPct"] is not None else "—"))
+          "so với năm nay: " + cmp_["deltaText"])
     _tile(ws, 4, 5, 2, "Tổng theo bộ lọc", f"{t['total']:,}".replace(",", "."), f"{t['count']} dòng")
     _tile(ws, 4, 7, 2, "Opex từ Capex", f"{r['fromCapex']['total']:,}".replace(",", "."), f"{r['fromCapex']['count']} khoản")
     row = _section(ws, 8, "Tổng kết", 8)

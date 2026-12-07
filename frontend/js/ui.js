@@ -56,17 +56,32 @@ function uiPaneOrDialog(paneSel, title, code, body, actions) {
     return pane;
   }
   uiPanelDialog(`${esc(code)} — ${title}`, body, actions);
+  const dlg = $('#spDialog');            // a sheet like the inbox's: one history entry, Back closes it
+  if (!dlg.dataset.sheetId) { dlg.dataset.sheetId = String(++uiHist.sheet); uiPush({ uiSheet: uiHist.sheet }, location.href); }
   return $('#spDialogBody');
 }
+
+/* History bookkeeping, one gate for the whole app. Every entry we create carries `state.idx` (rising; kept by replaceState),
+   so "stay" after a Back / Forward / link step goes back with history.go(stable - idx) instead of pushing a copy.
+   `stable` = idx of the position last let through (survives several steps while asking), `url` = its hash (restore events carry the same hash: ignored). */
+const uiHist = { idx: (history.state && history.state.idx) || 0, stable: 0, url: location.hash, sheet: (history.state && history.state.uiSheet) || 0, asking: false };
+uiHist.stable = uiHist.idx;
+if (!history.state || history.state.idx == null) history.replaceState({ ...history.state, idx: uiHist.idx }, '');
+function uiPush(state, url, replace) {
+  if (replace) history.replaceState({ ...state, idx: uiHist.idx }, '', url);
+  else { history.pushState({ ...state, idx: uiHist.idx + 1 }, '', url); uiHist.idx += 1; }
+  uiHist.stable = uiHist.idx; uiHist.url = location.hash;
+}
+const uiRestore = () => { if (uiHist.stable !== uiHist.idx) history.go(uiHist.stable - uiHist.idx); };
 
 /* Below 1024 px a list → detail split opens its detail as a full-screen sheet (MASTER §1.3): focus its back button;
    closing returns focus to the selected row of the list. One mechanism for the inbox and the incident list. */
 function uiSheet(split, on) {
   if (!split) return;
-  // opening pushes one history entry (same URL: no hashchange, no re-render); closing goes back through it, so the phone's
-  // Back gesture and the "Về danh sách" button take the same path (popstate below)
-  if (on && !split.classList.contains('hm-open')) history.pushState({ uiSheet: 1 }, '', location.href);
-  if (!on && history.state && history.state.uiSheet) { history.back(); return; }
+  // opening pushes one history entry (same URL: no hashchange, no re-render) tagged with the sheet's id; closing goes back
+  // through it, so the phone's Back gesture and the "Về danh sách" button take the same path (popstate below)
+  if (on && !split.classList.contains('hm-open')) { split.dataset.sheetId = String(++uiHist.sheet); uiPush({ uiSheet: uiHist.sheet }, location.href); }
+  if (!on && history.state && split.dataset.sheetId && String(history.state.uiSheet) === split.dataset.sheetId) { history.back(); return; }
   uiSheetSet(split, on);
 }
 function uiSheetSet(split, on) {
@@ -91,9 +106,23 @@ document.addEventListener('keydown', (e) => {     // Esc closes a phone sheet, f
   const open = t.closest && t.closest('.hm-split.hm-open');
   if (open) { e.preventDefault(); uiSheet(open, false); }
 });
-window.addEventListener('popstate', (e) => {
-  const open = document.querySelector('.hm-split.hm-open');
-  if (open && !(e.state && e.state.uiSheet)) uiSheetSet(open, false);
+window.addEventListener('popstate', async (e) => {
+  const st = e.state, sid = st && st.uiSheet != null ? String(st.uiSheet) : '';
+  if (st && st.idx != null) uiHist.idx = st.idx;
+  const open = /** @type {HTMLElement|null} */ (document.querySelector('.hm-split.hm-open'));
+  if (open && open.dataset.sheetId !== sid) uiSheetSet(open, false);
+  // phone Finance detail (#spDialog) shares the mechanism; a step that also changes the page is asked by the hashchange handler
+  const dlg = $('#spDialog');
+  if (dlg && dlg.open && dlg.dataset.sheetId && dlg.dataset.sheetId !== sid && location.hash === uiHist.url) {
+    if (uiDirty) {
+      uiHist.asking = true;                 // the hashchange of the same step must not ask / restore a second time
+      const ok = await uiConfirmDiscard();
+      uiHist.asking = false;
+      if (!ok) { uiRestore(); return; }
+    }
+    uiClearUnsaved(); delete dlg.dataset.sheetId; dlg.close();
+  }
+  if (!uiHist.asking && location.hash === uiHist.url) uiHist.stable = uiHist.idx;     // a sheet step: accepted
 });
 const UI_SHEET_MQ = matchMedia('(max-width:1023px)');
 const uiSheetMode = () => UI_SHEET_MQ.matches;
@@ -116,7 +145,7 @@ const UI_GROUP_LABEL = { crit: 'Vượt ngưỡng', bad: 'Cảnh báo', warn: 'T
 const UI_LEVEL_RANK = { crit: 0, bad: 1, warn: 2, ok: 3, na: 4 };
 const uiWorst = (...levels) => levels.reduce((a, b) => ((UI_LEVEL_RANK[b] ?? 9) < (UI_LEVEL_RANK[a] ?? 9) ? b : a));
 /* Rewrite the hash (selection / tab) without a history step and without dropping the sheet's history state. */
-const uiReplaceHash = (hash) => history.replaceState(history.state, '', hash);
+const uiReplaceHash = (hash) => { history.replaceState(history.state, '', hash); uiHist.url = location.hash; };
 /* Page filters live in the hash (?q=&level=…): read on entry with uiHashParams, write back with uiSetHashParams (empty value drops the key). */
 const uiHashParams = () => new URLSearchParams(location.hash.split('?')[1] || '');
 function uiSetHashParams(obj) {
@@ -188,13 +217,13 @@ function uiListSelect(listSel, keyAttr, key, focus) {
   lb.querySelectorAll('[role="option"]').forEach(o => { const on = o.dataset[keyAttr] === String(key); o.setAttribute('aria-selected', String(on)); if (on) sel = o; });
   if (sel) {
     lb.setAttribute('aria-activedescendant', sel.id);
-    if (focus) sel.scrollIntoView({ block: 'nearest' });
+    if (focus) { sel.tabIndex = -1; sel.focus(); }     // the row itself takes keyboard focus (J / K move it, screen readers announce it)
     else {
       const box = [lb, lb.parentElement].find(x => x && x.scrollHeight > x.clientHeight + 1);
       if (box) { const r = sel.getBoundingClientRect(), bx = box.getBoundingClientRect(); if (r.top < bx.top || r.bottom > bx.bottom) box.scrollTop += r.top - bx.top - 8; }
     }
   } else lb.removeAttribute('aria-activedescendant');
-  if (focus) lb.focus();
+  if (focus && !sel) lb.focus();
 }
 
 
@@ -215,9 +244,13 @@ function uiPanelDialog(title, body, actions) {
     dlg.dataset.bound = '1';
     uiTrackDirty(dlg);
     // Esc / × / Huỷ ask first when the user typed something; closing by code (after a save) never asks
-    dlg.addEventListener('click', async (e) => { if (e.target.closest('[data-sp-close]') && await uiMayLeave()) dlg.close(); });
-    dlg.addEventListener('cancel', async (e) => { if (!uiDirty) return; e.preventDefault(); if (await uiMayLeave()) dlg.close(); });
-    dlg.addEventListener('close', () => { uiDirty = false; dlg.classList.remove('is-dirty'); });
+    dlg.addEventListener('click', async (e) => { if (e.target.closest('[data-sp-close]') && await uiMayCloseDialog()) dlg.close(); });
+    dlg.addEventListener('cancel', async (e) => { if (!uiDirty) return; e.preventDefault(); if (await uiMayCloseDialog()) dlg.close(); });
+    dlg.addEventListener('close', () => {
+      uiDirty = false; dlg.classList.remove('is-dirty');
+      const id = dlg.dataset.sheetId;       // closed by code or a button: step back through the entry the phone detail pushed
+      if (id) { uiClearUnsaved(); delete dlg.dataset.sheetId; if (history.state && String(history.state.uiSheet) === id) history.back(); }
+    });
   }
 }
 
@@ -235,16 +268,27 @@ function uiTrackDirty(root) {
   };
   root.addEventListener('input', mark); root.addEventListener('change', mark);
 }
+/* A click edit (cut a page, drop a link) raises no input event: mark the phone detail dialog dirty by hand. */
+function uiMarkDirty(root) {
+  const dlg = root && root.closest && root.closest('#spDialog');
+  if (dlg) { uiDirty = true; dlg.classList.add('is-dirty'); }
+}
 /* After a save done in place (the dialog stays open): forget the edits so Esc / × do not ask. */
 function uiMarkClean() {
   uiDirty = false; $('#spDialog')?.classList.remove('is-dirty');
 }
-async function uiMayLeave() {
-  return !uiDirty || uiConfirm('Có thay đổi chưa lưu. Bỏ các thay đổi này?', { okLabel: 'Bỏ thay đổi', danger: true, focusCancel: true });
+/* "Is anything unsaved": the dialog form (uiDirty) plus pages that register their own state (spend_docs, solution). */
+const uiUnsaved = [];
+const uiRegisterUnsaved = (isDirty, clear) => uiUnsaved.push({ isDirty, clear });
+const uiHasUnsaved = () => uiDirty || uiUnsaved.some(u => u.isDirty());
+function uiClearUnsaved() { uiMarkClean(); uiUnsaved.forEach(u => u.clear && u.clear()); }
+const uiConfirmDiscard = () => uiConfirm('Có thay đổi chưa lưu. Bỏ các thay đổi này?', { okLabel: 'Bỏ thay đổi', danger: true, focusCancel: true });
+const uiMayCloseDialog = async () => !uiDirty || uiConfirmDiscard();
+async function uiMayLeave() { return !uiHasUnsaved() || uiConfirmDiscard(); }
+function uiCloseDialogs() {
+  document.querySelectorAll('dialog[open]').forEach(d => { delete /** @type {HTMLElement} */ (d).dataset.sheetId; d.close(); });
 }
-window.addEventListener('beforeunload', (e) => {
-  if (uiDirty || (typeof dbIsDirty === 'function' && dbIsDirty())) { e.preventDefault(); e.returnValue = ''; }
-});
+window.addEventListener('beforeunload', (e) => { if (uiHasUnsaved()) { e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('keydown', (e) => {               // Esc in a detail pane hands focus back to the selected row of its list
   if (e.key !== 'Escape') return;
   const t = /** @type {Element} */ (e.target);
@@ -257,7 +301,7 @@ document.addEventListener('keydown', (e) => {               // Esc in a detail p
 });
 
 /* "⋯" menu for rare / destructive commands. items = [{ attr, label, danger, title }]; `attr` is a ready attribute string
-   (id="…" / data-…) so existing handlers keep working. Falsy items are skipped; no items → ''. */
+   (id="…" / data-…) so existing handlers keep working. `label` is not escaped: pass fixed text only, never user data. Falsy items are skipped; no items → ''. */
 function uiMoreMenu(items) {
   const list = (items || []).filter(Boolean);
   if (!list.length) return '';
@@ -307,6 +351,20 @@ function uiDropzone(id, title, sub, accept, extraCls = '', fileName = '') {
       <i data-lucide="upload" aria-hidden="true"></i>
       <span class="dz-main">${fileName ? `<b>${esc(fileName)}</b> — chọn file khác` : `<b>${esc(title)}</b> hoặc kéo thả vào đây`}</span>
       ${sub ? `<span class="dz-sub">${esc(sub)}</span>` : ''}</label>`;
+}
+/* An upload that failed: keep the chosen file in the box, say why under the drop zone with "Thử lại" (`retry()` sends it again). */
+function uiDropzoneFail(/** @type {HTMLInputElement} */ input, /** @type {string} */ message, /** @type {() => unknown} */ retry) {
+  const zone = input.closest('.dropzone');
+  if (!zone) return;
+  zone.nextElementSibling?.matches('.dz-fail') && zone.nextElementSibling.remove();
+  const row = document.createElement('div');
+  row.className = 'dz-fail field-error'; row.setAttribute('role', 'alert');
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'btn btn-secondary btn-sm'; b.textContent = 'Thử lại';
+  b.onclick = () => { row.remove(); retry(); };
+  row.append(`${message} `, b);
+  zone.after(row);
+  input.addEventListener('change', () => row.remove(), { once: true });
 }
 (function bindUiDropzones() {
   const zoneOf = (e) => e.target && e.target.closest ? e.target.closest('.dropzone[data-ui-drop]') : null;
@@ -1019,7 +1077,7 @@ function uiDateUpgrade(root) {
     txt.setAttribute('aria-describedby', errId);
     ['aria-label', 'title'].forEach(k => { if (el.hasAttribute(k)) txt.setAttribute(k, el.getAttribute(k)); });
     if (el.id) { txt.id = `${el.id}-txt`; labels.forEach(l => { if (l.htmlFor) l.setAttribute('for', txt.id); }); }
-    const err = document.createElement('span');
+    const err = document.createElement('small');     // a <small>, like a plain box's message: form rules that colour `.field span` must not reach it
     err.className = 'field-error'; err.id = errId; err.hidden = true;
     const btn = document.createElement('button');
     btn.type = 'button'; btn.className = 'date-btn'; btn.setAttribute('popovertarget', popId);
@@ -1134,10 +1192,17 @@ function uiMoneyHint(/** @type {HTMLInputElement} */ el) {
   }
   const n = Number(el.value);
   const bad = el.validity.badInput || (el.value !== '' && (!Number.isInteger(n) || n < 0))   // VND is whole: '1.250000' is a mistyped thousands dot;
-  h.hidden = !bad && el.value === '';
+  const auto = el.value === '' ? Number(el.dataset.auto) : NaN;   // empty box with a computed figure (data-auto): the one hint shows it
+  h.hidden = !bad && el.value === '' && !(auto >= 0);
   h.classList.toggle('is-bad', bad);
   if (bad) h.textContent = 'Số tiền không hợp lệ';
+  else if (auto >= 0) h.textContent = `Tự tính: ${uiMoney(auto)}`;
   else if (!h.hidden) h.textContent = `= ${uiMoney(n)}` + (n >= 1e9 ? ` · ≈ ${uiNumber(n / 1e9, 2)} tỷ đ` : n >= 1e6 ? ` · ≈ ${uiNumber(n / 1e6, 2)} triệu đ` : '');
+}
+/* Set / clear the computed figure of a money box whose value may be left empty (placeholder stays a plain word). */
+function uiMoneyAuto(/** @type {HTMLInputElement} */ el, /** @type {number|null} */ n) {
+  if (n === null || n === undefined || !(n >= 0)) delete el.dataset.auto; else el.dataset.auto = String(n);
+  uiMoneyHint(el);
 }
 function uiMoneyHints(/** @type {Element|Document} */ root) {
   root.querySelectorAll('input[data-money]').forEach(el => uiMoneyHint(/** @type {HTMLInputElement} */ (el)));
@@ -1198,7 +1263,39 @@ function uiFieldCheck(/** @type {HTMLInputElement} */ el) {
   el.setAttribute('aria-describedby', [...ids, errId].join(' '));
   return true;
 }
+/* A box the server refused (`err.field` = API key, see ApiError): finds it by [name="key"] or [data-field~="key"] (boxes read
+   by id), `items.<row>.<key>` = box [data-i="key"] of the row-th [data-item-id]. Shows the message under it like uiFormValid,
+   focuses it and keeps it until the user types again (a date box clears on its own typing). false = no such box: the caller
+   shows the message in the dialog strip as before. */
+function uiFieldError(/** @type {Element} */ form, /** @type {{ field?: string, message: string }} */ err) {
+  const key = err && err.field;
+  if (!key) return false;
+  const row = /^items\.(\d+)\.(.+)$/.exec(key);
+  let el = row ? form.querySelectorAll('[data-item-id]')[+row[1]]?.querySelector(`[data-i="${CSS.escape(row[2])}"]`)
+    : form.querySelector(`[name="${CSS.escape(key)}"], [data-field~="${CSS.escape(key)}"]`);
+  if (!el) return false;
+  const date = el.matches('[data-date-on]');
+  if (date) el = /** @type {HTMLInputElement} */ (el.previousElementSibling?.querySelector('input'));      // the visible text box
+  if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement)) return false;
+  const box = /** @type {HTMLInputElement} */ (el);
+  const line = date ? box.closest('.date-field')?.querySelector('.field-error') : null;    // a date box owns its message line
+  box.setCustomValidity(err.message);
+  box.setAttribute('data-srv-err', '');                 // uiFormValid lifts it at the start of the next save
+  const frame = (form.closest('dialog') || form.parentElement)?.querySelector('.src-result');
+  if (frame) uiSetStatus(frame, '', '');                // the error now sits on the box, not in the frame
+  if (line) { line.textContent = err.message; line.removeAttribute('hidden'); box.setAttribute('aria-invalid', 'true'); }
+  else uiFieldCheck(box);
+  form.addEventListener('input', () => {                // any edit in the form lifts the server's verdict (it may have depended on another box)
+    if (box.validationMessage !== err.message) return;    // a client check replaced it: leave that one alone
+    box.setCustomValidity(''); box.removeAttribute('data-srv-err');
+    if (line) { if (line.textContent === err.message) { line.textContent = ''; line.setAttribute('hidden', ''); box.removeAttribute('aria-invalid'); } }
+    else uiFieldCheck(box);
+  }, { once: true });
+  el.focus();
+  return true;
+}
 function uiFormValid(/** @type {Element} */ root) {
+  root.querySelectorAll('[data-srv-err]').forEach(b => { /** @type {HTMLInputElement} */ (b).setCustomValidity(''); b.removeAttribute('data-srv-err'); });   // the server judges again
   const NON_BOX = `${UI_NON_FIELD}, [type="hidden"], [data-date-on]`;
   const boxes = () => /** @type {HTMLInputElement[]} */ ([...root.querySelectorAll('input, select, textarea')]
     .filter(e => !e.matches(NON_BOX)));
