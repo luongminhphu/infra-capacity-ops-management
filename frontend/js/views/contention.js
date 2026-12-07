@@ -146,7 +146,7 @@ function ctHmDraw(body, d) {
 }
 
 async function ctOpen(kind, vc, name, days = 7, ip = '') {
-  const body = (h) => `<div class="form-grid-aligned"><label class="field"><span>Khoảng</span><select data-ct-days="${esc(kind)}|${esc(vc)}|${esc(name)}">
+  const body = (h) => `<div class="form-grid-aligned"><label class="field"><span>Khoảng</span><select data-nodirty data-ct-days="${esc(kind)}|${esc(vc)}|${esc(name)}">
       ${[7, 30].map(n => `<option value="${n}"${n === days ? ' selected' : ''}>${n} ngày</option>`).join('')}</select></label></div>${h}`;
   uiPanelDialog(`${kind === 'vm' ? 'VM' : 'Host'} ${esc(name)}${kind === 'vm' ? ` ${uiVmIp(ip)}` : ''}`, body(uiLoading()), '<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>');
   let h;

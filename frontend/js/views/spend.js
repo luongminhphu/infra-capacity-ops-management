@@ -389,6 +389,7 @@ function spMsg(text, ok) {
   const dlg = $('#spDialog');
   const el = (dlg && dlg.open && $('#spDialogMsg', dlg)) || $('#spDialogMsg');
   if (!el) return;
+  if (ok) uiMarkClean();
   el.classList.add('src-result');
   uiSetStatus(el, text, text ? (ok ? 'ok' : 'error') : '');
 }
@@ -428,7 +429,7 @@ async function spOpenDetail(code) {
       <a href="${esc(api.spend.downloadFile.url(f.id))}" download>${esc(f.name)}</a>
       <span class="muted-sub">${fmtInt(f.sizeBytes / 1024)} KB · ${esc(f.uploadedBy)} · ${esc(spTime(f.uploadedAt))}</span>
       ${spCan('editor') ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-sp-detach="${esc(f.id)}">Xoá</button>` : ''}</li>`).join('') || '<li class="muted-sub">Chưa có file.</li>'}</ul>
-    ${spCan('editor') ? uiDropzone('spAttach', 'Thêm file đính kèm', 'PDF, .docx hoặc .xlsx', '.pdf,.docx,.xlsx') : ''}`;
+    ${spCan('editor') ? `<div data-nodirty>${uiDropzone('spAttach', 'Thêm file đính kèm', 'PDF, .docx hoặc .xlsx', '.pdf,.docx,.xlsx')}</div>` : ''}`;
   const nx = spNext(it.workflow);
   const body = `
     ${spFlowHtml(it.workflow)}
@@ -477,7 +478,8 @@ async function spOpenDetail(code) {
   if (pane) {
     // pages/danh-sach.md: the object opens beside the list, actions first. Same content and ids as the dialog;
     // the dialog's stale copy is cleared so the ids stay unique.
-    if (!$('#spDialog').open) $('#spDialogBody').innerHTML = '';
+    if ($('#spDialog').open) $('#spDialog').close();
+    $('#spDialogBody').innerHTML = '';
     spState.selected = it.code;
     $$('#spList [role="option"]').forEach(o => o.setAttribute('aria-selected', String(o.dataset.spCode === it.code)));
     const render = () => {
@@ -632,7 +634,6 @@ async function spOpenForm(it) {
     if (it) p.rowVersion = it.rowVersion;
     try {
       const saved = await (it ? api.spend.updateOpex(it.code, { body: p }) : api.spend.createOpex({ body: p }));
-      $('#spDialog').close();
       await spRefresh();
       spOpenDetail(saved.code);
     } catch (err) { spMsg(err.message); }

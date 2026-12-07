@@ -101,7 +101,7 @@ async function ownerScopeDialog() {
   };
   uiPanelDialog('Lọc theo hệ thống / owner', `
     <p class="muted-sub">Chọn trong nhiều nhóm thì VM phải khớp mọi nhóm; nhiều lựa chọn trong một nhóm khớp bất kỳ. Không chọn gì trong một nhóm = không lọc theo nhóm đó.</p>
-    <div class="osc-grid">${OWNER_SCOPE_KEYS.map(group).join('')}</div>`,
+    <div class="osc-grid" data-nodirty>${OWNER_SCOPE_KEYS.map(group).join('')}</div>`,
   `<button class="btn btn-ghost btn-sm" type="button" id="oscClear">Bỏ lọc</button><span class="src-spacer"></span>
    <button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
    <button class="btn btn-primary btn-sm" type="button" id="oscApply">Áp dụng</button>`);

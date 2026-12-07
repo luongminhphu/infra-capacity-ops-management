@@ -50,7 +50,7 @@ Chủ sản phẩm chọn: tự động hoá chuỗi trước; phạm vi P0 + P1
 | F-14a | Hồ sơ khoản chi backend (endpoint + test số truy vấn) | F-12, F-13 | Cao | done |
 | F-14b | Hồ sơ khoản chi frontend (trang, routes, nút mở) | F-14a | TB | done |
 | F-15 | P2 + polish + D16 + D17 (F-15a seed, F-15b đầu khung, F-15c polish) | F-14b | TB | done |
-| G-1 | Chặn mất dữ liệu: xác nhận đóng / rời khi chưa lưu, Esc trả focus (GAP.md §3) | F-15 | Cao | todo |
+| G-1 | Chặn mất dữ liệu: xác nhận đóng / rời khi chưa lưu, Esc trả focus (GAP.md §3) | F-15 | Cao | done |
 | G-2 | Kiểm form tại chỗ, 409 giữ dữ liệu + "Mở bản mới nhất" | G-1 | TB | todo |
 | G-3 | "Đã …" trong dòng trạng thái + Hoàn tác (ngừng khoản, ghi nhận thanh toán) | G-2 | TB | todo |
 | G-4a | Thuật ngữ + ⓘ + trạng thái rỗng: Ngân sách / Kế hoạch / Nhập Excel | G-3 | Thấp | todo |
@@ -311,3 +311,9 @@ Gói chờ câu trả lời: D3 cần Q1(c); H cần Q2 cho phần ngoài danh s
 | IS-2 | Critique E / F | `scripts/run_demo.sh` + `/impeccable critique` các trang nhóm E / F; so `git show b79dfa9:.vibe/ref/crit11/A-<mục>.md` |
 | S3-1 | Pha 4 trên prod | Xác nhận `BLOB_DB_RELEASE` đã bật, check sha sạch, cột đã rỗng; xong → task xoá cột (S, Cao) |
 | S3-2 | RustFS thật | Compose profile `s3`, chạy init job 2 lần với khoá mới |
+
+### Hoãn từ PR2 (Gate 2 G-1)
+- G1-F5 Back / hashchange đóng form dở không hỏi (`app.js:358`) — cần chặn điều hướng async; làm cùng gói A.
+- G1-Q1 Ô nhập trong khung chi tiết không theo dõi "chưa lưu" — hiện lưu ngay khi bấm; xem lại nếu khung có form chờ nút.
+- G1-F1b Nút thêm / xoá dòng (thiết bị Opex, dòng báo giá, nhóm dự án) không bật cờ "chưa lưu".
+- G1-X Đi từ `#/spend-opex` sang `#/capacity/contention` bằng hash, trang Nghẽn không hiện dòng 15 s (reload thì có) — chưa điều tra, có thể có từ trước.

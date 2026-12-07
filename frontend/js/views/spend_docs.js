@@ -150,7 +150,7 @@ async function dbLinkTargets(kind, contractCode) {
 
 const dbLinkKey = (ls) => ls.map(l => `${l.kind}:${l.id}`).sort().join();
 const dbLinksDirty = () => !!dbState.cur && dbLinkKey(dbState.links || []) !== dbLinkKey(dbState.cur.links);
-const dbIsDirty = () => !!dbState.cur && (dbState.dirty || dbLinksDirty());
+const dbIsDirty = () => !!dbState.cur && !!$('#dbQ') && (dbState.dirty || dbLinksDirty());
 
 /* Chips of chosen links + kind / target selects. `chosen` is the array the caller reads back (mutated in place).
    A target is added only by the "Thêm" button; `unsaved()` (optional) tells whether to show "Chưa lưu" next to the chips. */

@@ -226,20 +226,28 @@ let uiDirty = false;
 function uiTrackDirty(root) {
   const mark = (e) => {
     const t = /** @type {Element} */ (e.target);
-    if (!e.isTrusted || !t.matches('input, select, textarea') || t.matches('[type="search"], [data-ms-find]')) return;
+    if (!t.matches('input, select, textarea') || t.matches('[type="search"], [data-ms-find]') || t.closest('[data-nodirty]') || !t.isConnected) return;
+    // code filling a form never counts, except the events our own widgets raise for a user action (date carrier, dropzone)
+    if (!e.isTrusted && !t.matches('input[data-date-on], input[type="file"]')) return;
     uiDirty = true; root.classList.add('is-dirty');
   };
   root.addEventListener('input', mark); root.addEventListener('change', mark);
 }
+/* After a save done in place (the dialog stays open): forget the edits so Esc / × do not ask. */
+function uiMarkClean() {
+  uiDirty = false; $('#spDialog')?.classList.remove('is-dirty');
+}
 async function uiMayLeave() {
-  return !uiDirty || uiConfirm('Có thay đổi chưa lưu. Bỏ các thay đổi này?', { okLabel: 'Bỏ thay đổi', danger: true });
+  return !uiDirty || uiConfirm('Có thay đổi chưa lưu. Bỏ các thay đổi này?', { okLabel: 'Bỏ thay đổi', danger: true, focusCancel: true });
 }
 window.addEventListener('beforeunload', (e) => {
   if (uiDirty || (typeof dbIsDirty === 'function' && dbIsDirty())) { e.preventDefault(); e.returnValue = ''; }
 });
 document.addEventListener('keydown', (e) => {               // Esc in a detail pane hands focus back to the selected row of its list
   const t = /** @type {Element} */ (e.target);
-  if (e.key !== 'Escape' || e.defaultPrevented || !uiWide() || document.querySelector('dialog[open], .ui-more-btn[aria-expanded="true"]')) return;
+  let pop = null;
+  try { pop = document.querySelector(':popover-open'); } catch { /* old browser without :popover-open */ }
+  if (e.key !== 'Escape' || e.defaultPrevented || !uiWide() || pop || document.querySelector('dialog[open], .ui-more-btn[aria-expanded="true"]')) return;
   const pane = t.closest && t.closest('.hm-detail');
   const row = pane && pane.closest('.hm-split')?.querySelector('[role="listbox"] [role="option"][aria-selected="true"]');
   if (row) { e.preventDefault(); /** @type {HTMLElement} */ (row.closest('[role="listbox"]')).focus(); }
@@ -357,8 +365,8 @@ function uiConfirm(message, opts = {}) {
   dlg.innerHTML = `<form method="dialog">
       <p class="ui-confirm-text" id="uiConfirmText"></p>
       <div class="src-dialog-actions"><span class="src-spacer"></span>
-        ${opts.single ? '' : `<button class="btn btn-ghost btn-sm" value="no" type="submit">${esc(opts.cancelLabel || 'Huỷ')}</button>`}
-        <button class="btn ${opts.danger === false ? 'btn-primary' : 'btn-secondary btn-danger'} btn-sm" value="yes" type="submit" autofocus>${esc(opts.okLabel || 'Đồng ý')}</button>
+        ${opts.single ? '' : `<button class="btn btn-ghost btn-sm" value="no" type="submit"${opts.focusCancel ? ' autofocus' : ''}>${esc(opts.cancelLabel || 'Huỷ')}</button>`}
+        <button class="btn ${opts.danger === false ? 'btn-primary' : 'btn-secondary btn-danger'} btn-sm" value="yes" type="submit"${opts.focusCancel ? '' : ' autofocus'}>${esc(opts.okLabel || 'Đồng ý')}</button>
       </div></form>`;
   $('#uiConfirmText', dlg).textContent = message;
   return new Promise(resolve => {
