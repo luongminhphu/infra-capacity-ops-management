@@ -17,7 +17,7 @@ def _own_contract():
 
 
 def _f(budget, th=TH, **kw):
-    return {"status": "active", "budget": budget, "thresholds": th, "contracts": [], "proposals": [], "quotes": [], **kw}
+    return {"status": "active", "budget": budget, "thresholds": th, "contracts": [], "proposalList": [], "quotes": [], **kw}
 
 
 def _st(w, k):
@@ -41,7 +41,7 @@ def test_boundary_and_off():
 
 
 def test_approved_proposal_clears_step():
-    assert workflow.steps("opex", _f(150_000_000, proposals=["approved"]))["current"] == "contract"
+    assert workflow.steps("opex", _f(150_000_000, proposalList=[{"code": "PP-1", "status": "approved"}]))["current"] == "contract"
 
 
 def test_own_contract_only_warns():
@@ -107,9 +107,9 @@ def test_approved_capex_without_contract_only_warns():
 
 
 def test_open_proposal_is_opened_not_recreated():
-    w = workflow.steps("opex", _f(150_000_000, proposals=["submitted"], proposalList=[{"code": "PP-1", "status": "submitted"}]))
+    w = workflow.steps("opex", _f(150_000_000, proposalList=[{"code": "PP-1", "status": "submitted"}]))
     assert w["next"] == {"label": "Duyệt tờ trình PP-1", "action": "pp-open", "code": "PP-1", "role": "approver"}
-    w = workflow.steps("opex", _f(150_000_000, proposals=["draft"], proposalList=[{"code": "PP-2", "status": "draft"}]))
+    w = workflow.steps("opex", _f(150_000_000, proposalList=[{"code": "PP-2", "status": "draft"}]))
     assert w["next"]["action"] == "pp-open" and w["next"]["code"] == "PP-2" and w["next"]["role"] == "editor"
 
 

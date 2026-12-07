@@ -134,7 +134,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   const go = e.target.closest('[data-db-goto]');
-  if (go) { dbState.selected = go.dataset.dbGoto; if ($('#spDialog').open) $('#spDialog').close(); navigateTo('spend-docs'); }
+  if (go) { dbState.selected = go.dataset.dbGoto; spCloseDialog(); navigateTo('spend-docs'); }
 });
 
 /* ---------------------------------------------------------------- links picker (shared by the upload dialog and the detail) */
@@ -321,7 +321,7 @@ function dbShow(b, focus) {
     if (!await uiConfirm(`Xoá bộ hồ sơ ${b.code}, các tài liệu đã tách và ảnh thu nhỏ? Bản sao đã gắn vào hồ sơ đợt thanh toán được giữ.`)) return;
     try {
       await api.spendDocs.deleteBundle(b.code);
-      if ($('#spDialog').open) $('#spDialog').close();
+      spCloseDialog();
       dbState.selected = null; await renderDocsPage();
     } catch (err) { spMsg(err.message); }
   });

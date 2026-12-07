@@ -4,7 +4,7 @@
    api.spend.getWorkspace (backend/app/spend/workspace.py); this file only renders and navigates.
    ========================================================= */
 
-const WS_STATE = { done: ['Xong'], current: ['Bước hiện tại'], todo: ['Chưa tới'], optional: ['Tuỳ chọn'] };
+const WS_STATE = { done: 'Xong', current: 'Bước hiện tại', todo: 'Chưa tới', optional: 'Tuỳ chọn' };
 const WS_EMPTY = {
   proposal: 'Chưa có tờ trình. Soạn tờ trình để trình duyệt khoản này.',
   quote: 'Chưa có gói báo giá gắn với khoản này. Gắn gói ở trang So sánh báo giá.',
@@ -15,13 +15,13 @@ const WS_EMPTY = {
 const wsState = { data: null, bound: false };
 
 function wsParams() {
-  const q = new URLSearchParams((location.hash.split('?')[1] || ''));
+  const q = uiHashParams();
   return { kind: q.get('k') === 'capex' ? 'capex' : 'opex', code: q.get('c') || '' };
 }
 
 function wsStateHtml(b, terminal) {
   if (terminal && b.state === 'todo') return '';     // closed line: an empty block is neither "xong" nor "chưa tới"
-  return b.state === 'warn' ? uiPill('warn', 'THEO DÕI') : uiTag((WS_STATE[b.state] || [b.state])[0]);
+  return b.state === 'warn' ? uiPill('warn', 'THEO DÕI') : uiTag(WS_STATE[b.state] || b.state);
 }
 
 function wsItemHtml(key, it) {
@@ -30,12 +30,12 @@ function wsItemHtml(key, it) {
   if (key === 'contract') {
     const st = typeof CT_STATUS !== 'undefined' && CT_STATUS[it.status];
     return `<li>${spRefLink(it.code)} ${esc(it.title)} ${st ? uiTag(st[1]) : ''}
-      <b class="num">${it.value == null ? '—' : spMoney(it.value)}</b>${it.valueOverridden ? '' : ' <span class="muted-sub">theo ngân sách</span>'}
+      <b class="num">${spMoney(it.value)}</b>${it.valueOverridden ? '' : ' <span class="muted-sub">theo ngân sách</span>'}
       <span class="muted-sub">Bước tiếp: ${esc(it.step.label)}</span></li>`;
   }
   if (key === 'payments') {
     const wait = it.status === 'pending' && it.requiredMissing.length;
-    return `<li>${spRefLink(it.contractCode)} Đợt ${esc(it.seq)} · ${esc(it.title)} <b class="num">${spMoney(it.amount)}</b>
+    return `<li>${spRefLink(it.contractCode)} ${esc(payName(it))} <b class="num">${spMoney(it.amount)}</b>
       ${spPill(it.tone, it.dueLabel)}${it.dueDate ? `<span class="muted-sub">Hạn ${spDate(it.dueDate)}</span>` : ''}
       ${wait ? `<span class="muted-sub">${it.reached === false ? 'Chưa đến bước thanh toán · ' : ''}Còn thiếu: ${esc(it.requiredMissing.join('; '))}</span>` : ''}</li>`;
   }
@@ -44,9 +44,9 @@ function wsItemHtml(key, it) {
 }
 
 // An empty block is one line; the action is the block's own `next` button, else a fixed one (quote: text only, no action)
-const WS_QUICK = { proposal: ['pp-new', 'Soạn tờ trình', 'editor'], contract: ['ct-new', 'Tạo hợp đồng', 'editor'] };
+const WS_QUICK = { proposal: ['pp-new', 'Soạn tờ trình', 'editor'], contract: ['ct-new', 'Tạo hợp đồng', 'editor'], docs: ['docs', 'Tải hồ sơ chứng từ', 'editor'] };
 function wsEmptyHtml(b, nx, terminal) {
-  const q = WS_QUICK[b.key], go = b.key === 'docs' ? ['docs', 'Tải hồ sơ chứng từ', 'editor'] : q;
+  const go = WS_QUICK[b.key];
   const btn = !nx && !terminal && go && spCan(go[2]) ? `<button class="btn btn-secondary btn-sm" type="button" data-ws-quick="${esc(go[0])}">${esc(go[1])}</button>` : '';
   return `<p class="ws-empty muted-sub">${esc(WS_EMPTY[b.key])}${btn}</p>`;
 }

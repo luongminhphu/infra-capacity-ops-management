@@ -102,7 +102,7 @@ async function payShowItem(row) {
   payBind(code, host, async () => { await renderPaymentsPage(true); await payShowItem(row); });
   const inner = host.onclick;
   host.onclick = (e) => {
-    if (e.target.closest('[data-sp-ref]')) { if ($('#spDialog').open) $('#spDialog').close(); return spHandleRef(e); }
+    if (e.target.closest('[data-sp-ref]')) { spCloseDialog(); return spHandleRef(e); }
     if (e.target.closest('[data-pay-contract]')) return ctOpenDetail(code);
     return inner(e);
   };

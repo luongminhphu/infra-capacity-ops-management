@@ -505,7 +505,7 @@ def all_payments(response: Response, status: str = "open", offset: int = Query(d
     for p, c in rows:
         ds = docs.get(p.id, [])
         f = facts[c.id]
-        ok = payment_ops.reached(c.status, (x["status"] for x in f["payments"]))
+        ok = payment_ops.contract_reached(f)
         out.append({"contractCode": c.code, "contractTitle": c.title, "vendor": vendors.get(c.vendor_id), "seq": p.seq, "id": p.id,
                     "title": p.title, "amount": p.amount, "dueDate": p.due_date.isoformat() if p.due_date else None,
                     "condition": p.condition, "status": p.status, "statusLabel": payment_ops.STATUS_LABELS[p.status],

@@ -47,7 +47,7 @@ function uiPaneOrDialog(paneSel, title, code, body, actions) {
     if (!$('#spDialog').open) $('#spDialogBody').innerHTML = '';
     const render = () => {
       pane.innerHTML = `<div class="sp-pane-head"><h3 id="spPaneTitle">${title}</h3><span class="muted-sub">${esc(code)}</span></div>
-        <div class="sp-pane-actions">${(actions || '').replace('<span class="src-spacer"></span>', '').trim()}</div>
+        <div class="sp-pane-actions">${(actions || '').trim()}</div>
         <p class="src-result" id="spDialogMsg" role="status"></p>
         <div class="sp-dialog-body">${body}</div>`;
       refreshIcons();
@@ -86,8 +86,9 @@ document.addEventListener('keydown', (e) => {     // list keys typed on the page
   lb.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, bubbles: true, cancelable: true }));
 });
 document.addEventListener('keydown', (e) => {     // Esc closes a phone sheet, for every list → detail page
+  if (e.key !== 'Escape') return;
   const t = /** @type {Element} */ (e.target);
-  const open = e.key === 'Escape' && t.closest && t.closest('.hm-split.hm-open');
+  const open = t.closest && t.closest('.hm-split.hm-open');
   if (open) { e.preventDefault(); uiSheet(open, false); }
 });
 window.addEventListener('popstate', (e) => {
@@ -223,10 +224,11 @@ function uiPanelDialog(title, body, actions) {
 /* Unsaved-change guard shared by every form (solution.js keeps its own copy). A real user edit (isTrusted: code filling a
    form never counts; search boxes do not count) inside `root` sets the flag and `.is-dirty` on root, which shows ".ui-dirty". */
 let uiDirty = false;
+const UI_NON_FIELD = '[type="search"], [data-ms-find]';      // boxes that are not form data: no dirty flag, no validation
 function uiTrackDirty(root) {
   const mark = (e) => {
     const t = /** @type {Element} */ (e.target);
-    if (!t.matches('input, select, textarea') || t.matches('[type="search"], [data-ms-find]') || t.closest('[data-nodirty]') || !t.isConnected) return;
+    if (!t.matches('input, select, textarea') || t.matches(UI_NON_FIELD) || t.closest('[data-nodirty]') || !t.isConnected) return;
     // code filling a form never counts, except the events our own widgets raise for a user action (date carrier, dropzone)
     if (!e.isTrusted && !t.matches('input[data-date-on], input[type="file"]')) return;
     uiDirty = true; root.classList.add('is-dirty');
@@ -244,10 +246,11 @@ window.addEventListener('beforeunload', (e) => {
   if (uiDirty || (typeof dbIsDirty === 'function' && dbIsDirty())) { e.preventDefault(); e.returnValue = ''; }
 });
 document.addEventListener('keydown', (e) => {               // Esc in a detail pane hands focus back to the selected row of its list
+  if (e.key !== 'Escape') return;
   const t = /** @type {Element} */ (e.target);
   let pop = null;
   try { pop = document.querySelector(':popover-open'); } catch { /* old browser without :popover-open */ }
-  if (e.key !== 'Escape' || e.defaultPrevented || !uiWide() || pop || document.querySelector('dialog[open], .ui-more-btn[aria-expanded="true"]')) return;
+  if (e.defaultPrevented || !uiWide() || pop || document.querySelector('dialog[open], .ui-more-btn[aria-expanded="true"]')) return;
   const pane = t.closest && t.closest('.hm-detail');
   const row = pane && pane.closest('.hm-split')?.querySelector('[role="listbox"] [role="option"][aria-selected="true"]');
   if (row) { e.preventDefault(); /** @type {HTMLElement} */ (row.closest('[role="listbox"]')).focus(); }
@@ -530,9 +533,11 @@ function reportArchiveOn() { return uiPref('reportArchive', false) === true; }
    localStorage mirrors them (theme is applied before sign-in, no flash) and holds the old values once,
    which are sent up the first time the server has none. */
 const UI_PREF_KEYS = { theme: 'vco.theme', historyMonths: 'vco.historyMonths', historyGroup: 'vco.historyGroupV2',
-  reportAi: 'vco.reportAi', reportArchive: 'vco.reportArchive', ownerScope: 'ico.ownerScope', listFilter: 'ico.listFilter' };   // ownerScope / listFilter: JSON text
+  reportAi: 'vco.reportAi', reportArchive: 'vco.reportArchive', ownerScope: 'ico.ownerScope' };   // ownerScope: JSON text
+// Keys without a local mirror (listFilter: JSON of the last list filters) live on the server only.
 const uiPrefs = { data: {}, loaded: false, loading: null, timer: null, pending: {} };
 function uiPrefLocal(key) {
+  if (!UI_PREF_KEYS[key]) return undefined;
   try {
     const raw = localStorage.getItem(UI_PREF_KEYS[key]);
     if (raw === null) return undefined;
@@ -547,7 +552,7 @@ function uiPref(key, fallback) {
 }
 function uiSetPref(key, value) {
   uiPrefs.data[key] = value;
-  try { localStorage.setItem(UI_PREF_KEYS[key], typeof value === 'boolean' ? (value ? '1' : '0') : String(value)); } catch (err) { /* private mode */ }
+  if (UI_PREF_KEYS[key]) { try { localStorage.setItem(UI_PREF_KEYS[key], typeof value === 'boolean' ? (value ? '1' : '0') : String(value)); } catch (err) { /* private mode */ } }
   uiPrefs.pending[key] = value;
   clearTimeout(uiPrefs.timer);
   uiPrefs.timer = setTimeout(uiFlushPrefs, 400);
@@ -570,7 +575,7 @@ async function uiReadPrefs() {
   uiPrefs.loaded = true;
   Object.keys(UI_PREF_KEYS).forEach((k) => {
     if (!(k in uiPrefs.data)) {
-      const v = k === 'listFilter' ? undefined : uiPrefLocal(k);    // listFilter is server-only: its local mirror is never sent up
+      const v = uiPrefLocal(k);
       if (v !== undefined && !Number.isNaN(v)) uiPrefs.pending[k] = v;
     }
     else { try { const v = uiPrefs.data[k]; localStorage.setItem(UI_PREF_KEYS[k], typeof v === 'boolean' ? (v ? '1' : '0') : String(v)); } catch (err) { /* ignore */ } }
@@ -1178,8 +1183,7 @@ function uiFieldMessage(/** @type {HTMLInputElement} */ el) {
 function uiFieldCheck(/** @type {HTMLInputElement} */ el) {
   const moneyBad = el.matches('[data-money]') && el.nextElementSibling?.classList.contains('is-bad');   // the money hint already says it
   const bad = el.willValidate && !el.checkValidity();
-  el.toggleAttribute('aria-invalid', bad);
-  if (bad) el.setAttribute('aria-invalid', 'true');
+  if (bad) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
   const own = el.closest('.date-field')?.querySelector('.field-error');      // a date box already owns its message line
   if (own) { own.textContent = bad ? uiFieldMessage(el) : ''; own.toggleAttribute('hidden', !bad); return bad; }
   if (!el.id) el.id = `ui-f-${++uiFieldSeq}`;
@@ -1195,11 +1199,12 @@ function uiFieldCheck(/** @type {HTMLInputElement} */ el) {
   return true;
 }
 function uiFormValid(/** @type {Element} */ root) {
+  const NON_BOX = `${UI_NON_FIELD}, [type="hidden"], [data-date-on]`;
   const boxes = () => /** @type {HTMLInputElement[]} */ ([...root.querySelectorAll('input, select, textarea')]
-    .filter(e => !e.matches('[type="hidden"], [data-date-on], [type="search"], [data-ms-find]')));
+    .filter(e => !e.matches(NON_BOX)));
   if (!root.hasAttribute('data-fv')) {
     root.setAttribute('data-fv', '');
-    root.addEventListener('focusout', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (boxes().includes(t)) uiFieldCheck(t); });
+    root.addEventListener('focusout', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (t.matches('input, select, textarea') && !t.matches(NON_BOX)) uiFieldCheck(t); });
     root.addEventListener('input', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (t.getAttribute?.('aria-invalid') === 'true') uiFieldCheck(t); });
   }
   const bad = boxes().filter(uiFieldCheck);

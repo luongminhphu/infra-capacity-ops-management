@@ -60,7 +60,7 @@ function spOpenLink(link) {
   if (/^HD-/.test(v) && typeof ctOpenDetail === 'function') return ctOpenDetail(v);
   if (/^TT-/.test(v) && typeof ppOpenDetail === 'function') return ppOpenDetail(v);
   if (/^BG-/.test(v) && typeof qtOpen === 'function') { qtState.tab = 'quotes'; return qtOpen(v); }
-  if (/^HSCT-/.test(v) && typeof dbState !== 'undefined') { dbState.selected = v; if ($('#spDialog').open) $('#spDialog').close(); return navigateTo('spend-docs'); }
+  if (/^HSCT-/.test(v) && typeof dbState !== 'undefined') { dbState.selected = v; spCloseDialog(); return navigateTo('spend-docs'); }
   if (/^(CTVP|DAIT)-/.test(v) && typeof rnOpen === 'function') return rnOpen(v);
   return spOpenDetail(v);
 }
@@ -125,7 +125,7 @@ function spRunNext(nx, kind, code, title) {
   if (nx.action === 'ct-new') ctOpenCreate({ kind, code, title: `Hợp đồng ${title}` });
   else if (nx.action === 'pp-new' && typeof ppOpenCreate === 'function') ppOpenCreate(kind === 'capex' ? { capexCode: code, subject: title } : { opexCodes: [code], subject: title });
   else if (nx.action === 'pp-open') spOpenLink({ kind: 'code', value: nx.code });
-  else if (nx.action === 'qt-goto') { if ($('#spDialog').open) $('#spDialog').close(); navigateTo('spend-quotes'); }
+  else if (nx.action === 'qt-goto') { spCloseDialog(); navigateTo('spend-quotes'); }
   else if (nx.action === 'ct-goto' && typeof ctOpenDetail === 'function') ctOpenDetail(nx.code);
 }
 
@@ -409,10 +409,13 @@ function spBindPage() {
   });
 }
 
-async function spRefresh() {
-  await spLoadMeta(true);
-  await spLoadList();
-  if (appState.view === 'spend') await spRenderPage();
+/* `open` = code to show afterwards: the page opens `selected` itself on a wide screen (once); narrow / dialog / off-page opens it here. */
+async function spRefresh({ open } = {}) {
+  await Promise.all([spLoadMeta(true), spLoadList()]);
+  if (open) spState.selected = open;
+  const onPage = appState.view === 'spend';
+  if (onPage) await spRenderPage();
+  if (open && !(onPage && uiWide() && ((spState.list || {}).items || []).some(i => i.code === open))) await spOpenDetail(open);
 }
 
 /* ---------- Dialog shell ---------- */
@@ -454,6 +457,8 @@ function spActionsHtml({ primary = '', secondary = [], more = [] }) {
   const b = (x) => typeof x === 'string' ? x : `<button class="btn ${x.cls || 'btn-secondary'} btn-sm" type="button" ${x.attr}>${x.label}</button>`;
   return `<div class="sp-actions">${[primary, ...secondary].filter(Boolean).map(b).join('')}${uiMoreMenu(more)}</div>`;
 }
+/* Close the Finance dialog when it is open (a pane or another page takes over). */
+function spCloseDialog() { const d = $('#spDialog'); if (d && d.open) d.close(); }
 function spOnce(selector, handler) {
   const el = $(selector);
   if (el) el.onclick = async (e) => {
@@ -531,7 +536,7 @@ async function spOpenDetail(code, focus) {
     spCan('admin') && { attr: 'id="spDelete"', label: 'Xoá', danger: true },
   ] });
   // beside the list (wide screens) the dialog of another object is closed first; its stale copy is cleared by uiPaneOrDialog
-  if ($('#spDetail') && uiWide() && $('#spDialog').open) $('#spDialog').close();
+  if ($('#spDetail') && uiWide()) spCloseDialog();
   spState.selected = it.code;
   const body$ = uiPaneOrDialog('#spDetail', esc(it.title), it.code, body, actions);
   uiListSelect('#spList', 'spCode', it.code, focus);
@@ -570,7 +575,7 @@ async function spOpenDetail(code, focus) {
     } catch (err) { e.target.querySelector('div').textContent = err.message; }
   });
   const command = (fn, done) => async () => {
-    try { await fn(it.code, { body: {} }); await spRefresh(); await spOpenDetail(it.code); spMsg(`${done} ${it.code}`, true); }
+    try { await fn(it.code, { body: {} }); await spRefresh({ open: it.code }); spMsg(`${done} ${it.code}`, true); }
     catch (err) { spMsg(err.message); }
   };
   spOnce('#spConfirm', command(api.spend.confirmOpex, 'Đã xác nhận'));
@@ -594,7 +599,7 @@ async function spOpenDetail(code, focus) {
     let created = null;     // set once the new line exists: a failed redraw must not allow a second create
     const run = async () => {
       if (!created) created = await api.spend.createOpex({ body: spOpexBody(it, true) });
-      try { await spRefresh(); await spOpenDetail(created.code); } catch (err) { /* created; the list refreshes on the next action */ }
+      try { await spRefresh({ open: created.code }); } catch (err) { /* created; the list refreshes on the next action */ }
       return `Đã tạo lại thành ${created.code}. File đính kèm không khôi phục. ${note}`;
     };
     spListNotice(`Đã xoá ${it.code}`, { run });
@@ -681,7 +686,7 @@ async function spOpenForm(it) {
   const form = $('#spForm');
   const grossHint = () => {
     const net = Number(form.amountNet.value), vat = Number(form.vatPct.value || 0);
-    if (form.amountNet.value && net >= 0) { form.amountGross.placeholder = `Tự tính: ${Math.round(net * (100 + vat) / 100).toLocaleString('vi-VN')}`; return; }
+    if (form.amountNet.value && net >= 0) { form.amountGross.placeholder = `Tự tính: ${uiNumber(Math.round(net * (100 + vat) / 100))}`; return; }
     form.amountGross.placeholder = form.amountNet.value ? '—' : 'Tự tính';       // a bad net leaves no old figure behind
     if (form.amountNet.value) form.amountGross.value = '';
   };
@@ -706,12 +711,11 @@ async function spOpenForm(it) {
     const old = it && spOpexBody(it, false);
     try {
       const saved = await (it ? api.spend.updateOpex(it.code, { body: p }) : api.spend.createOpex({ body: p }));
-      await spRefresh();
-      await spOpenDetail(saved.code);
+      await spRefresh({ open: saved.code });
       const reopen = () => spOpenDetail(saved.code);
       const undo = it && !it.managedByCapex && { reopen, run: async () => {
         await api.spend.updateOpex(saved.code, { body: { ...old, rowVersion: saved.rowVersion } });
-        await spRefresh(); await spOpenDetail(saved.code);
+        await spRefresh({ open: saved.code });
       } };
       spMsg(`Đã lưu ${saved.code}`, true, null, { undo });
     } catch (err) { spMsg(err, false, it && (async () => spOpenForm(await api.spend.getOpex(it.code)))); }
@@ -744,7 +748,7 @@ function spOpenRenew(it) {
     Object.keys(p).forEach(k => { if (p[k] === '') delete p[k]; });
     try {
       const n = await api.spend.renewOpex(it.code, { body: p });
-      await spRefresh(); await spOpenDetail(n.code);
+      await spRefresh({ open: n.code });
       spMsg(`Đã tạo khoản gia hạn ${n.code}`, true);
     } catch (err) { spMsg(err, false, () => spOpenDetail(it.code)); }
   });
@@ -758,8 +762,8 @@ function spOpenStop(it) {
   spOnce('#spStopSave', async () => {
     try {
       await api.spend.stopOpex(it.code, { body: { reason: $('#spStopReason').value } });
-      await spRefresh(); await spOpenDetail(it.code);
-      const undo = spCan('approver') && { run: async () => { await api.spend.reactivateOpex(it.code, { body: {} }); await spRefresh(); await spOpenDetail(it.code); } };
+      await spRefresh({ open: it.code });
+      const undo = spCan('approver') && { run: async () => { await api.spend.reactivateOpex(it.code, { body: {} }); await spRefresh({ open: it.code }); } };
       spMsg(`Đã ngừng ${it.code}`, true, null, { undo });
     } catch (err) { spMsg(err, false, () => spOpenDetail(it.code)); }
   });

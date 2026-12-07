@@ -277,9 +277,8 @@ async function ctOpenDetail(code, focus) {
   const reopen = async () => { await ctRefresh(); await ctOpenDetail(c.code); };
   const post = (fn, payload) => fn(c.code, { body: payload || {} });
   // opened over an Opex / Capex pane: the dialog closes first so the object shows behind it, not under it
-  const closeDialog = () => { if ($('#spDialog').open) $('#spDialog').close(); };
   host.onclick = (e) => {
-    if (e.target.closest('[data-sp-ref]')) { closeDialog(); return spHandleRef(e); }
+    if (e.target.closest('[data-sp-ref]')) { spCloseDialog(); return spHandleRef(e); }
     if (e.target.closest('[data-ct-plan]')) return ctPlanDialog(c, reopen);
   };
   spOnce('#ctNext', () => ctGoStep(c, reopen));
@@ -314,7 +313,7 @@ async function ctOpenDetail(code, focus) {
     if (!await uiConfirm(`Xoá vĩnh viễn ${c.code} và toàn bộ file phiên bản? Thao tác được ghi nhật ký.`)) return;
     try {
       await api.spendContracts.deleteContract(c.code);
-      if ($('#spDialog').open) $('#spDialog').close();
+      spCloseDialog();
       ctState.selected = null;
       if (appState.view === 'spend' && spState.sub === 'contracts') { await ctLoad(true); await ctShow(); } else await ctRefresh();
     }

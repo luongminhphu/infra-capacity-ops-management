@@ -78,6 +78,11 @@ def reached(contract_status: str, payment_statuses: Iterable[str]) -> bool:
     return contract_status == "signed" or any(s in ("submitted", "paid") for s in payment_statuses)
 
 
+def contract_reached(c: Dict[str, Any]) -> bool:
+    """`reached` for a contract fact dict {status, payments: [{status}]} (workflow facts)."""
+    return reached(c["status"], (p["status"] for p in c["payments"]))
+
+
 def reached_sql():
     """SQL twin of `reached` over ContractPayment + Contract (the query must join both). Keep in sync with `reached`."""
     other = aliased(ContractPayment)

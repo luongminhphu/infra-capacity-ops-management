@@ -268,7 +268,7 @@ async function ppOpenDetail(code, note, focus) {
     if (!await uiConfirm(`Xoá ${p.code} và file tờ trình? Thao tác được ghi nhật ký.`)) return;
     try {
       await api.spendProposals.deleteProposal(p.code);
-      if ($('#spDialog').open) $('#spDialog').close();
+      spCloseDialog();
       ppState.selected = null; await ppRefresh(); await ppShow();
     }
     catch (err) { spMsg(err.message); }

@@ -10,8 +10,7 @@ from sqlalchemy.orm import Session
 from . import execution, fiscal, payments, workflow
 from .models import Contract, ContractPayment, DocBundle, DocLink, PaymentDocument, QuoteRequest, SpendVendor
 
-# workflow step that owns each block; payments follow "schedule" until the schedule is filled, then "payment"
-_STEP = {"proposal": "proposal", "quote": "quote", "contract": "contract", "docs": "docs"}
+# a block reports the workflow step of the same key; payments follow "schedule" until the schedule is filled, then "payment"
 # which block the wizard's current step belongs to
 _OWNER = {"approve": "line", "proposal": "proposal", "quote": "quote", "contract": "contract", "schedule": "payments", "payment": "payments"}
 
@@ -23,7 +22,7 @@ def _step(w: Dict[str, Any], key: str) -> Dict[str, Any]:
         return st["schedule"] if st["schedule"]["state"] != "done" else st["payment"]
     if key == "line":    # Capex: the approval step; Opex has no such step, so "info"
         return st.get("approve") or st["info"]
-    return st.get(_STEP[key]) or {"state": "optional", "note": None}
+    return st.get(key) or {"state": "optional", "note": None}
 
 
 def _owner_block(w: Dict[str, Any]) -> Optional[str]:
@@ -44,6 +43,9 @@ def build(db: Session, kind: str, item: Any) -> Dict[str, Any]:
                                 {r.capex_project_id for r in rows.values() if not r.opex_id and r.capex_project_id})
     pays = ({p.id: p for p in db.query(ContractPayment).filter(ContractPayment.contract_id.in_(rows)).order_by(ContractPayment.contract_id, ContractPayment.seq)}
             if rows else {})
+    pays_of: Dict[int, List[ContractPayment]] = {}
+    for p in pays.values():
+        pays_of.setdefault(p.contract_id, []).append(p)
     missing: Dict[int, List[str]] = {}
     for pid, name in (db.query(PaymentDocument.payment_id, PaymentDocument.name).filter(
             PaymentDocument.payment_id.in_(pays), PaymentDocument.required.is_(True), PaymentDocument.done.is_(False))
@@ -59,8 +61,8 @@ def build(db: Session, kind: str, item: Any) -> Dict[str, Any]:
         step = workflow.contract_step(c)
         contract_items.append({"code": c["code"], "title": row.title, "status": c["status"], "value": value, "valueOverridden": overridden,
                                "step": {"key": step["key"], "label": step["label"]}})
-        reached = payments.reached(c["status"], (p["status"] for p in c["payments"]))
-        for p in (p for p in pays.values() if p.contract_id == c["id"]):
+        reached = payments.contract_reached(c)
+        for p in pays_of.get(c["id"], []):
             pay_items.append({"contractCode": c["code"], "id": p.id, "seq": p.seq, "title": p.title, "amount": p.amount,
                               "dueDate": p.due_date.isoformat() if p.due_date else None, "status": p.status,
                               "statusLabel": payments.STATUS_LABELS[p.status], **payments.tone(p, today),

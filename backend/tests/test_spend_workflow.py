@@ -370,7 +370,7 @@ def _paid_signed():
 
 
 def test_bar_is_one_way_after_current():
-    f = {"status": "draft", "contracts": [_paid_signed()], "proposals": [], "quotes": ["selected"], "budget": 10, "scheduled": 10}
+    f = {"status": "draft", "contracts": [_paid_signed()], "proposalList": [], "quotes": ["selected"], "budget": 10, "scheduled": 10}
     w = workflow.steps("capex", f)
     assert w["current"] == "approve" and w["index"] == 4 and w["label"] == "Duyệt dự án"
     s = {x["key"]: x for x in w["steps"]}
@@ -390,7 +390,7 @@ def test_bar_is_one_way_after_current():
 
 
 def test_stopped_line_without_contract_keeps_contract_step_open():
-    w = workflow.steps("opex", {"status": "stopped", "contracts": [], "proposals": [], "quotes": [], "budget": 10, "scheduled": 0})
+    w = workflow.steps("opex", {"status": "stopped", "contracts": [], "proposalList": [], "quotes": [], "budget": 10, "scheduled": 0})
     s = {x["key"]: x["state"] for x in w["steps"]}
     assert w["terminal"] is True and s["contract"] == "todo" and s["contract"] != "done"
 

@@ -115,10 +115,17 @@ function cpxBind() {
   });
 }
 
-async function cpxRefresh() {
-  await spLoadMeta(true);
-  if (appState.view === 'spend' && spState.sub === 'capex') { await cpxLoad(); await cpxShow(); }
-  else if (appState.view === 'spend') spRefresh();
+async function cpxRefresh({ open } = {}) {
+  const inCapex = appState.view === 'spend' && spState.sub === 'capex';
+  if (inCapex) {
+    await Promise.all([spLoadMeta(true), cpxLoad()]);
+    if (open) cpxState.selected = open;
+    await cpxShow();
+  } else {
+    await spLoadMeta(true);
+    if (appState.view === 'spend') spRefresh();
+  }
+  if (open && !(inCapex && uiWide() && (cpxState.list || []).some(p => p.code === open))) await cpxOpenDetail(open);
 }
 
 function cpxPlanCell(it) {
@@ -135,7 +142,7 @@ async function cpxOpenDetail(code, focus) {
     if (pane && uiWide()) pane.innerHTML = uiError(err.message); else uiAlert(err.message);
     return;
   }
-  if ($('#cpxDetail') && uiWide() && $('#spDialog').open) $('#spDialog').close();   // the pane takes over
+  if ($('#cpxDetail') && uiWide()) spCloseDialog();   // the pane takes over
   const canConfirm = spCan('approver');
   const nx = spNext(p.workflow);
   const itemRows = p.items.map(it => {
@@ -210,12 +217,12 @@ async function cpxOpenDetail(code, focus) {
       mv.disabled = true;
       try {
         const r = await api.spendCapex.changeStatus(p.code, { body: { status: mv.dataset.cpxMove } });
-        await cpxRefresh(); await cpxOpenDetail(p.code);
+        await cpxRefresh({ open: p.code });
         const to = mv.dataset.cpxMove, back = { approved: 'draft', closed: 'in_progress' }[to];
         const head = { approved: `Đã duyệt ${p.code}`, closed: `Đã đóng ${p.code}`, draft: `Đã trả ${p.code} về nháp`, in_progress: `Đã chuyển ${p.code} sang “Đang triển khai”` }[to];
         const undo = back && spCan('approver') && { run: async () => {
           const u = await api.spendCapex.changeStatus(p.code, { body: { status: back } });
-          await cpxRefresh(); await cpxOpenDetail(p.code);
+          await cpxRefresh({ open: p.code });
           return cpxReconcileText(u.reconcile, `Đã hoàn tác: ${p.code} về “${{ draft: 'Nháp', in_progress: 'Đang triển khai' }[back]}”`);
         } };
         cpxReconcileMsg(r.reconcile, head, { undo });
@@ -231,14 +238,14 @@ async function cpxOpenDetail(code, focus) {
     if (!codes.length) { spMsg('Chọn ít nhất một khoản Opex “Theo Capex”.'); return; }
     try {
       await api.spendCapex.confirmOpex(p.code, { body: { codes } });
-      await cpxRefresh(); await cpxOpenDetail(p.code); spMsg(`Đã xác nhận ${codes.length} khoản.`, true);
+      await cpxRefresh({ open: p.code }); spMsg(`Đã xác nhận ${codes.length} khoản.`, true);
     } catch (err) { spMsg(err.message); }
   });
   spOnce('#cpxDelete', async () => {
     if (!await uiConfirm(`Xoá vĩnh viễn ${p.code}? Các Opex dự kiến chưa xác nhận của dự án cũng bị xoá.`)) return;
     try {
       await api.spendCapex.deleteProject(p.code);
-      if ($('#spDialog').open) $('#spDialog').close();
+      spCloseDialog();
       cpxState.selected = '';
       await cpxRefresh();
     }
@@ -248,11 +255,10 @@ async function cpxOpenDetail(code, focus) {
 
 function cpxReconcileText(r, head) {
   const parts = [];
-  if (!r) r = { created: [], updated: [], removed: [], kept: [] };
-  if (r.created.length) parts.push(`sinh ${r.created.length} Opex`);
-  if (r.updated.length) parts.push(`cập nhật ${r.updated.length}`);
-  if (r.removed.length) parts.push(`xoá ${r.removed.length}`);
-  if (r.kept.length) parts.push(`giữ nguyên ${r.kept.length} khoản đã xác nhận / sửa tay`);
+  if (r?.created.length) parts.push(`sinh ${r.created.length} Opex`);
+  if (r?.updated.length) parts.push(`cập nhật ${r.updated.length}`);
+  if (r?.removed.length) parts.push(`xoá ${r.removed.length}`);
+  if (r?.kept.length) parts.push(`giữ nguyên ${r.kept.length} khoản đã xác nhận / sửa tay`);
   return `${head}${parts.length ? ` · Opex dự kiến: ${parts.join(', ')}.` : ''}`;
 }
 const cpxReconcileMsg = (r, head, opts) => spMsg(cpxReconcileText(r, head), true, null, opts);
@@ -346,8 +352,8 @@ async function cpxOpenForm(p) {
   spOnce('#cpxSave', async () => {
     try {
       const saved = await (p ? api.spendCapex.updateProject(p.code, { body: cpxCollect(p) }) : api.spendCapex.createProject({ body: cpxCollect(p) }));
-      if ($('#spDialog').open) $('#spDialog').close();
-      await cpxRefresh(); await cpxOpenDetail(saved.code);
+      spCloseDialog();
+      await cpxRefresh({ open: saved.code });
       let undo, head = `Đã lưu ${saved.code}`;
       if (p) {
         const same = saved.items.length === p.items.length && saved.items.every(i => p.items.some(o => o.id === i.id));
@@ -355,7 +361,7 @@ async function cpxOpenForm(p) {
         const old = cpxBodyOf(p, same);
         undo = { reopen: () => cpxOpenDetail(saved.code), run: async () => {
           await api.spendCapex.updateProject(saved.code, { body: { ...old, rowVersion: saved.rowVersion } });
-          await cpxRefresh(); await cpxOpenDetail(saved.code);
+          await cpxRefresh({ open: saved.code });
         } };
       }
       cpxReconcileMsg(saved.reconcile, head, { undo });
