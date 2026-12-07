@@ -97,8 +97,9 @@ def parse_filters(data: Optional[Dict[str, Any]], cfg: SpendSettings, today: dt.
     if any(not 2000 <= y <= 2100 for y in f["fiscalYears"]) or len(f["fiscalYears"]) > 10 or \
             (f["fiscalYears"] and max(f["fiscalYears"]) - min(f["fiscalYears"]) >= 10):
         raise FilterError("Năm tài chính: tối đa 10 năm liền nhau, từ 2000 đến 2100.")
-    if f["expiryFrom"] and f["expiryTo"] and f["expiryTo"] < f["expiryFrom"]:
-        raise FilterError("Khoảng ngày hết hạn không hợp lệ.")
+    if f["expiryFrom"] and f["expiryTo"] and f["expiryTo"] < f["expiryFrom"] or \
+            any(d and not 2000 <= d.year <= 2100 for d in (f["expiryFrom"], f["expiryTo"])):
+        raise FilterError("Khoảng ngày hết hạn không hợp lệ (từ năm 2000 đến 2100).")
     if f["amountMin"] is not None and f["amountMax"] is not None and f["amountMax"] < f["amountMin"]:
         raise FilterError("Khoảng số tiền không hợp lệ.")
     return f
@@ -221,7 +222,7 @@ def _expiry_matrix(cells: Dict[Any, List[int]], lo: dt.date, hi: dt.date, start_
         col_of[m] = key
     grid: Dict[str, Dict[str, List[int]]] = {}
     for (grp, k), (n, amount) in cells.items():
-        c = grid.setdefault(grp, {}).setdefault(col_of[k], [0, 0])
+        c = grid.setdefault(grp, {}).setdefault(col_of.get(k, next(reversed(cols))), [0, 0])   # past 2100: last column
         c[0] += n
         c[1] += amount
     out_rows, tot = [], {k: [0, 0] for k in cols}
@@ -302,7 +303,7 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
     expiring = [quarters[k] for k in sorted(quarters)]
     ends = [k[1] for k in cells if k[1] != "overdue"]
     expiry_matrix = _expiry_matrix(cells, max(filters["expiryFrom"] or today, today),
-                                   max([filters["expiryTo"] or horizon, *ends]), cfg.fiscal_start_month)
+                                   min(max([filters["expiryTo"] or horizon, *ends]), dt.date(2100, 12, 31)), cfg.fiscal_start_month)
     for g in expiring:
         g["items"].sort(key=lambda i: i["endDate"])
 

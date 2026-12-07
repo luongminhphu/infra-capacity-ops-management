@@ -182,3 +182,9 @@ def test_fiscal_years_span_is_capped_so_the_cashflow_axis_stays_short(editor):
     assert editor.post("/api/spend/reports/budget", json={"fiscalYears": [2000, 2100]}).status_code == 400
     assert editor.post("/api/spend/reports/budget", json={"fiscalYears": [2020, 2030]}).status_code == 400
     assert editor.post("/api/spend/reports/budget", json={"fiscalYears": [2020, 2029]}).status_code == 200
+
+
+def test_expiry_dates_are_bounded_so_the_heatmap_axis_stays_short(editor):
+    assert editor.post("/api/spend/reports/budget", json={"expiryTo": "9999-12-31"}).status_code == 400
+    assert editor.post("/api/spend/reports/budget", json={"expiryFrom": "1999-12-31"}).status_code == 400
+    assert editor.post("/api/spend/reports/budget", json={"expiryFrom": "2026-01-01", "expiryTo": "2100-12-31"}).status_code == 200
