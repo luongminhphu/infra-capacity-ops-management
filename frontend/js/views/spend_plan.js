@@ -9,7 +9,7 @@ const bpState = { list: null, planId: null, plan: null, error: null, bound: fals
 const BP_STATUS = { draft: ['na', 'Nháp'], submitted: ['warn', 'Chờ duyệt'], approved: ['ok', 'Đã duyệt'], superseded: ['na', 'Đã thay thế'] };
 const BP_SOURCE = { renewal: 'Gia hạn', committed: 'Đã ghi nhận', capex: 'Dự án Capex', replace: 'Thay thế thiết bị', extend: 'Dùng tiếp thiết bị', warranty: 'Bảo hành Dell', capacity: 'Mở rộng ảo hoá', license: 'License host mới', lifecycle: 'Hết hỗ trợ ESXi / vCenter', new: 'Mới đề xuất' };
 /* Draft / replaced are workflow states, not health levels: a neutral tag (MASTER §3). */
-const bpStatusTag = (status, fallback) => { const [tone, label] = BP_STATUS[status] || ['na', fallback]; return tone === 'na' ? uiTag(label) : spPill(tone, label); };
+const bpStatusTag = (status, fallback) => { const [tone, label] = BP_STATUS[status] || ['na', fallback]; return spStatus(tone, label); };
 const BP_DEVICE = (l) => l.source === 'replace' || l.source === 'extend' || l.source === 'warranty' || l.source === 'lifecycle';   /* priced in the plan */
 const BP_DC_DEVICE = (l) => l.source === 'replace' || l.source === 'extend';                          /* DC asset decision */
 const BP_PRIORITY = { must: 'Bắt buộc', should: 'Nên có', could: 'Tuỳ chọn' };
@@ -51,7 +51,8 @@ function bpRender() {
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Ngân sách năm sau</div>
         <p class="panel-sub">Hệ thống tự gợi ý từ dữ liệu đang có: Opex sẽ đến kỳ gia hạn (cộng % tăng giá), Opex đã ghi nhận cho năm sau, dự án Capex của năm sau. Bạn thêm đề xuất mới, đặt mức ưu tiên, trần ngân sách rồi gửi duyệt. Sau khi duyệt, kế hoạch là thước đo để theo dõi thực hiện trong năm.</p></div>
         <div class="panel-toolbar">${newBtn}</div></div>
-      ${uiEmpty(spCan('editor') ? `Chưa có kế hoạch — bấm “Lập kế hoạch FY ${nextY}”.` : 'Chưa có kế hoạch nào.')}
+      ${uiEmpty(spCan('editor') ? `Chưa có kế hoạch. Bước 1: bấm “Lập kế hoạch FY ${nextY}”. Bước 2: thêm đề xuất, đặt ưu tiên và trần ngân sách. Bước 3: gửi duyệt.` : 'Chưa có kế hoạch nào. Quyền lập kế hoạch do quản trị viên cấp.',
+        '<button class="btn btn-ghost btn-sm" type="button" data-open-guide>Hướng dẫn</button>')}
     </section>`;
     refreshIcons();
     return;
@@ -61,14 +62,14 @@ function bpRender() {
   const editable = can.edit;
   const emptyPlan = !s.total;
   // One primary action by state; the rest sit in "Khác"; Xoá stays apart (it asks for confirmation).
-  const submitOff = emptyPlan ? ' disabled title="Kế hoạch chưa có số tiền — thêm đề xuất hoặc nhập giá cho các dòng trước khi gửi duyệt"' : '';
+  const submitOff = emptyPlan ? ' disabled' : '';
   const items = [
     ['add', editable, 'data-bp-add', 'Thêm đề xuất', ''],
     ['submit', can.submit, 'data-bp-act="submit"', 'Gửi duyệt', submitOff],
     ['approve', can.approve, 'data-bp-act="approve"', 'Duyệt kế hoạch', ''],
-    ['apply', can.apply, 'data-bp-act="apply"', 'Tạo Opex / Capex từ đề xuất mới', ' title="Tạo Opex (Dự kiến) / Capex (Nháp) cho các đề xuất mới và dòng thay thế / dùng tiếp thiết bị chưa tạo"'],
+    ['apply', can.apply, 'data-bp-act="apply"', 'Tạo Opex / Capex từ đề xuất mới', ''],
     ['revise', can.revise, 'data-bp-act="revise"', 'Sửa đổi (bản mới)', ''],
-    ['refresh', editable, 'data-bp-act="refresh"', 'Làm mới gợi ý', ' title="Cập nhật lại các dòng gợi ý theo dữ liệu Opex / Capex mới nhất; giữ nguyên dòng bạn đã sửa"'],
+    ['refresh', editable, 'data-bp-act="refresh"', 'Làm mới gợi ý', ''],
     ['return', can.return, 'data-bp-act="return"', 'Trả lại', ''],
     ['export', true, 'data-bp-export', 'Xuất Excel', ''],
   ].filter(x => x[1]);
@@ -126,11 +127,14 @@ function bpRender() {
         <div class="panel-toolbar">${picker}${newBtn}</div>
       </div>
       <div class="form-grid-aligned bp-head">
-        <label class="field"><span>% tăng giá gia hạn</span><input type="number" min="0" max="100" step="0.5" data-bp-set="upliftPct" value="${esc(p.upliftPct)}" ${editable ? '' : 'disabled'}></label>
-        <label class="field"><span>Trần ngân sách sau VAT (đ)</span><input type="number" data-money min="0" step="1000000" data-bp-set="budgetCap" value="${esc(p.budgetCap ?? '')}" placeholder="Không đặt" ${editable ? '' : 'disabled'}></label>
+        <label class="field"><span data-tip="Cộng thêm vào giá các khoản Opex đến kỳ gia hạn trong năm kế hoạch (trước VAT).">% tăng giá gia hạn</span><input type="number" min="0" max="100" step="0.5" data-bp-set="upliftPct" value="${esc(p.upliftPct)}" ${editable ? '' : 'disabled'}></label>
+        <label class="field"><span data-tip="Mức tối đa của cả kế hoạch. Vượt trần thì các dòng ưu tiên thấp nằm dưới đường cắt.">Trần ngân sách sau VAT (đ)</span><input type="number" data-money min="0" step="1000000" data-bp-set="budgetCap" value="${esc(p.budgetCap ?? '')}" placeholder="Không đặt" ${editable ? '' : 'disabled'}></label>
         <label class="field sp-span2"><span>Ghi chú / giả định</span><input type="text" maxlength="5000" data-bp-set="notes" value="${esc(p.notes || '')}" placeholder="vd: tỷ giá 25.500, tăng giá license 8%" ${editable ? '' : 'disabled'}></label>
       </div>
       <div class="sim-actions">${actions}</div>
+      ${emptyPlan && can.submit ? '<p class="field-help">Chưa gửi duyệt được: kế hoạch chưa có số tiền. Thêm đề xuất hoặc nhập giá cho các dòng trước.</p>' : ''}
+      ${can.apply ? '<p class="field-help">“Tạo Opex / Capex từ đề xuất mới” tạo Opex (Dự kiến) và Capex (Nháp) cho đề xuất mới và dòng thay thế / dùng tiếp thiết bị chưa tạo.</p>' : ''}
+      ${editable ? '<p class="field-help">“Làm mới gợi ý” cập nhật dòng gợi ý theo dữ liệu Opex / Capex mới nhất, giữ nguyên dòng bạn đã sửa.</p>' : ''}
       <p class="criteria-status" id="bpMsg" role="status"></p>
     </section>
     <div class="rpt-chips bp-views" role="tablist">${[['lines', 'Dòng kế hoạch'], ['dossier', 'Hồ sơ mua sắm']].map(([k, t]) =>

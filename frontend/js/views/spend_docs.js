@@ -22,21 +22,26 @@ const dbCanEdit = () => spCan('editor');
 const dbEditable = (b) => dbCanEdit() && ['uploaded', 'review', 'split'].includes(b.status);   // the backend's EDITABLE set
 
 /* ---------------------------------------------------------------- list */
-async function renderDocsPage() {
+async function renderDocsPage(keepCounts) {
   dbBind();
   dbState.cur = null; dbState.dirty = false;      // the pane is redrawn below: nothing unsaved survives
-  try { const d = await dbListBundles(); dbState.list = d.items; dbState.error = null; }
-  catch (err) { dbState.list = []; dbState.error = err.message; }
+  // the waiting-instalment count only changes with payments, not with the search box: reuse it then
+  const [list, pend] = await Promise.allSettled([dbListBundles(),
+    keepCounts ? Promise.resolve(dbState.pendingPayments) : api.spendPayments.allPayments({ query: { status: 'open', limit: 1 } }).then(r => (r.global || {}).missingDocs || 0)]);
+  if (list.status === 'fulfilled') { dbState.list = list.value.items; dbState.error = null; }
+  else { dbState.list = []; dbState.error = list.reason.message; }
+  dbState.pendingPayments = pend.status === 'fulfilled' ? pend.value : 0;
   dbRenderList();
   await uiShowFirst(dbState.list.map(b => b.code), dbState.selected, dbOpen);
 }
 
 function dbVerdict(list) {
-  if (!list.length) return '';
+  const pend = dbState.pendingPayments || 0;
+  if (!list.length && !pend) return '';
   const wait = list.filter(b => ['review', 'failed', 'uploaded'].includes(b.status)).length;
-  return wait
-    ? uiVerdict('warn', `${list.length} bộ hồ sơ`, `${wait} bộ hồ sơ chưa tách xong, cần người duyệt.`, [], 'Kết luận hồ sơ chứng từ')
-    : uiVerdict('ok', `${list.length} bộ hồ sơ`, 'Mọi bộ hồ sơ đã được tách thành từng tài liệu.', [], 'Kết luận hồ sơ chứng từ');
+  const text = [pend && `${pend} đợt thanh toán đang chờ chứng từ bắt buộc.`,
+    wait ? `${wait} bộ hồ sơ chưa tách xong, cần người duyệt.` : (!pend && 'Mọi bộ hồ sơ đã được tách thành từng tài liệu.')].filter(Boolean).join(' ');
+  return uiVerdict(wait || pend ? 'warn' : 'ok', `${list.length} bộ hồ sơ`, text, [], 'Kết luận hồ sơ chứng từ');
 }
 
 const dbRow = (b) => `<li class="sp-li" role="option" id="db-opt-${esc(b.code)}" data-db-code="${esc(b.code)}" aria-selected="${b.code === dbState.selected}">
@@ -76,7 +81,7 @@ function dbBind() {
     if (!e.target.closest('#dbQ')) return;
     clearTimeout(dbSearchTimer);
     const v = e.target.value.trim();
-    dbSearchTimer = setTimeout(async () => { dbState.q = v; await renderDocsPage(); const b = $('#dbQ'); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }, 350);
+    dbSearchTimer = setTimeout(async () => { dbState.q = v; await renderDocsPage(true); const b = $('#dbQ'); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }, 350);
   });
   mount.addEventListener('click', (e) => {
     if (spState.sub !== 'docs') return;
@@ -129,7 +134,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   const go = e.target.closest('[data-db-goto]');
-  if (go) { dbState.selected = go.dataset.dbGoto; if ($('#spDialog').open) $('#spDialog').close(); navigateTo('spend-docs'); }
+  if (go) { dbState.selected = go.dataset.dbGoto; spCloseDialog(); navigateTo('spend-docs'); }
 });
 
 /* ---------------------------------------------------------------- links picker (shared by the upload dialog and the detail) */
@@ -145,7 +150,7 @@ async function dbLinkTargets(kind, contractCode) {
 
 const dbLinkKey = (ls) => ls.map(l => `${l.kind}:${l.id}`).sort().join();
 const dbLinksDirty = () => !!dbState.cur && dbLinkKey(dbState.links || []) !== dbLinkKey(dbState.cur.links);
-const dbIsDirty = () => !!dbState.cur && (dbState.dirty || dbLinksDirty());
+const dbIsDirty = () => !!dbState.cur && !!$('#dbQ') && (dbState.dirty || dbLinksDirty());
 
 /* Chips of chosen links + kind / target selects. `chosen` is the array the caller reads back (mutated in place).
    A target is added only by the "Thêm" button; `unsaved()` (optional) tells whether to show "Chưa lưu" next to the chips. */
@@ -263,7 +268,7 @@ function dbShow(b, focus) {
   const btn = (attr, text, cls = 'btn-secondary', icon = '') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${icon ? `<i data-lucide="${icon}"></i>` : ''}${text}</button>`;
   const body = `
     ${flow}
-    <div class="sp-detail-head">${spPill(tone, label)}${uiTag(`${b.pageCount} trang`)}${b.splitAt ? `<span class="muted-sub">Tách lúc ${esc(spTime(b.splitAt))}</span>` : ''}</div>
+    <div class="sp-detail-head">${spStatus(tone, label)}${uiTag(`${b.pageCount} trang`)}${b.splitAt ? `<span class="muted-sub">Tách lúc ${esc(spTime(b.splitAt))}</span>` : ''}</div>
     ${dbCanEdit() ? `<label class="field db-title"><span>Tiêu đề hồ sơ</span><input id="dbTitle" maxlength="255" value="${esc(b.title)}" placeholder="Nhà cung cấp - Opex / Capex / Dự án - Nội dung"></label>` : ''}
     ${uiNote(DB_NOTE)}
     ${analyzing ? uiLoading('AI đang phân tích — trang tự cập nhật khi xong…') : ''}
@@ -279,16 +284,19 @@ function dbShow(b, focus) {
     <div id="dbLinks"></div>
     ${b.status === 'split' && b.links.some(l => l.kind === 'payment') ? '<h4 class="sp-h">Gắn vào hồ sơ đợt thanh toán</h4><div id="dbSuggest"></div>' : ''}
     ${b.status === 'split' && dbCanEdit() && b.links.some(l => l.code && ['contract', 'payment', 'opex', 'capex'].includes(l.kind)) ? '<div id="dbPending"></div>' : ''}`;
-  const actions = [
-    spCan('admin') ? btn('id="dbDelete"', 'Xoá', 'btn-secondary btn-danger') : '',
-    '<span class="src-spacer"></span>',
-    btn('id="dbOriginal"', 'Tải bản gốc', 'btn-ghost', 'download'),
-    dbCanEdit() && analyzing ? btn('id="dbCancel"', 'Huỷ phân tích', 'btn-secondary') : '',
-    dbCanEdit() && b.aiEnabled && ['uploaded', 'review', 'failed'].includes(b.status) ? btn('id="dbAnalyze"', 'Phân tích bằng AI', 'btn-secondary') : '',
-    dbCanEdit() ? btn('id="dbSave"', next === 'save' ? 'Lưu → Chờ duyệt' : 'Lưu', next === 'save' ? 'btn-primary' : 'btn-secondary') : '',
-    ed ? btn('id="dbSplit"', b.status === 'split' ? 'Tách lại' : next === 'split' ? 'Duyệt & tách' : 'Tách', next === 'split' ? 'btn-primary' : 'btn-secondary') : '',
+  const [primary, ...secondary] = [
+    next === 'save' ? btn('id="dbSave"', 'Lưu → Chờ duyệt', 'btn-primary') : '',
+    next === 'split' ? btn('id="dbSplit"', 'Duyệt & tách', 'btn-primary') : '',
     next === 'link' ? btn('id="dbNextLink"', 'Tiếp: liên kết', 'btn-primary', 'link') : '',
-  ].join('');
+    dbCanEdit() && next !== 'save' ? btn('id="dbSave"', 'Lưu', 'btn-secondary') : '',
+    ed && next !== 'split' ? btn('id="dbSplit"', b.status === 'split' ? 'Tách lại' : 'Tách', 'btn-secondary') : '',
+    dbCanEdit() && b.aiEnabled && ['uploaded', 'review', 'failed'].includes(b.status) ? btn('id="dbAnalyze"', 'Phân tích bằng AI', 'btn-secondary') : '',
+    btn('id="dbOriginal"', 'Tải bản gốc', 'btn-ghost', 'download'),
+  ].filter(Boolean);
+  const actions = spActionsHtml({ primary, secondary, more: [
+    dbCanEdit() && analyzing && { attr: 'id="dbCancel"', label: 'Huỷ phân tích' },
+    spCan('admin') && { attr: 'id="dbDelete"', label: 'Xoá', danger: true },
+  ] });
   const host = uiPaneOrDialog('#dbDetail', esc(b.title), b.code, body, actions);
   uiListSelect('#dbList', 'dbCode', b.code, focus);
   dbDraw();
@@ -313,7 +321,7 @@ function dbShow(b, focus) {
     if (!await uiConfirm(`Xoá bộ hồ sơ ${b.code}, các tài liệu đã tách và ảnh thu nhỏ? Bản sao đã gắn vào hồ sơ đợt thanh toán được giữ.`)) return;
     try {
       await api.spendDocs.deleteBundle(b.code);
-      if ($('#spDialog').open) $('#spDialog').close();
+      spCloseDialog();
       dbState.selected = null; await renderDocsPage();
     } catch (err) { spMsg(err.message); }
   });
@@ -491,14 +499,14 @@ async function dbLoadPending(b) {
       ...b.links.filter(l => l.code && ['opex', 'capex'].includes(l.kind)).map(l => ({ [l.kind]: l.code }))];
     const found = new Map();   // by payment id: two links can lead to the same instalment
     (await Promise.all(queries.map(q => api.spendPayments.allPayments({ query: { status: 'open', ...q } })))).forEach(r => r.items.forEach(p => found.set(p.id, p)));
-    const rows = [...found.values()].filter(p => p.status === 'pending').map(p => `<li class="db-sug"><span class="db-sug-t"><b>${spRefLink(p.contractCode)} · đợt ${esc(p.seq)}</b><span class="muted-sub">${esc(p.title)}</span></span>
+    const rows = [...found.values()].filter(p => p.status === 'pending').map(p => `<li class="db-sug"><span class="db-sug-t"><b>${spRefLink(p.contractCode)} · đợt ${esc(p.seq)}</b><span class="muted-sub">${esc(p.title)}${p.reached === false ? ' · chưa đến bước thanh toán' : ''}</span></span>
         <button class="btn btn-secondary btn-sm" type="button" data-db-bulk="${esc(p.contractCode)}:${esc(p.id)}">Gắn vào đợt ${esc(p.seq)}</button></li>`);
-    mount.innerHTML = rows.length ? `<h4 class="sp-h">Đợt đang chờ chứng từ</h4><ul class="db-sugs">${rows.join('')}</ul>` : '';
+    mount.innerHTML = rows.length ? `<h4 class="sp-h">Đợt chưa nộp hồ sơ</h4><ul class="db-sugs">${rows.join('')}</ul>` : '';
   } catch (err) { mount.innerHTML = uiError(err.message); return; }
   mount.onclick = (e) => {
     if (spHandleRef(e)) return;
     const x = e.target.closest('[data-db-bulk]');
-    if (x) { const [code, id] = x.dataset.dbBulk.split(':'); payBulkDialog(code, Number(id), () => dbLoadPending(b)); }
+    if (x) { const [code, id] = x.dataset.dbBulk.split(':'); payBulkDialog(code, Number(id), () => (dbState.dirty ? dbLoadPending(b) : dbOpen(b.code))); }   // attach may add a contract link + bump rowVersion
   };
 }
 
@@ -528,7 +536,7 @@ async function dbHydrate(root) {
       const list = (await api.spendDocs.listBundles({ query: { [DB_QUERY[el.dataset.dbKind]]: el.dataset.dbId, limit: 10 } })).items;
       const bundles = await Promise.all(list.map(x => api.spendDocs.bundleDetail(x.code)));
       el.innerHTML = bundles.map(b => `<div class="db-linked-b"><button class="btn btn-ghost btn-sm sp-link" type="button" data-db-goto="${esc(b.code)}">${esc(b.code)}</button>
-          ${esc(b.title)} ${spPill(...(DB_STATUS[b.status] || ['na', b.status]))}
+          ${esc(b.title)} ${spStatus(...(DB_STATUS[b.status] || ['na', b.status]))}
           <ul class="sp-files">${b.items.filter(i => i.file).map(i => `<li>${uiTag((DB_CATS.find(c => c[0] === i.category) || [0, i.category])[1])}
             ${dbFileBtns(b.code, i, i.title || i.file.name)}</li>`).join('')
             || '<li class="muted-sub">Chưa tách thành file.</li>'}</ul></div>`).join('') || '<p class="muted-sub">Chưa có hồ sơ chứng từ liên kết.</p>';

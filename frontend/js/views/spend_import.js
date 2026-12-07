@@ -25,8 +25,7 @@ function spImpOpen(kind) {
       Dòng đã có trong hệ thống được bỏ qua, nên nhập lại cùng một file không tạo trùng.</p>
     <div class="sim-actions">
       <button class="btn btn-secondary btn-sm" type="button" data-imp-template><i data-lucide="download"></i>Tải file mẫu</button>
-      <label class="btn btn-secondary btn-sm"><i data-lucide="upload"></i><span data-imp-name>Chọn file .xlsx</span>
-        <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-imp-file hidden></label>
+      ${uiDropzone('spImpFile', 'Chọn file .xlsx', 'Chỉ nhận .xlsx', '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}
       <button class="btn btn-primary btn-sm" type="button" data-imp-check disabled>Kiểm tra</button>
     </div>
     <p class="criteria-status" id="spImpMsg" role="status"></p>
@@ -37,9 +36,8 @@ function spImpOpen(kind) {
     try { await api.spendImport.template.download({ query: { kind } }, `mau-nhap-${kind}.xlsx`); }
     catch (err) { uiSetStatus('#spImpMsg', err.message, 'error'); }
   };
-  body.querySelector('[data-imp-file]').onchange = (e) => {
+  body.querySelector('#spImpFile').onchange = (e) => {
     spImp.file = e.target.files[0] || null; spImp.preview = null;
-    body.querySelector('[data-imp-name]').textContent = spImp.file ? spImp.file.name : 'Chọn file .xlsx';
     body.querySelector('[data-imp-check]').disabled = !spImp.file;
     body.querySelector('[data-imp-result]').innerHTML = '';
     uiSetStatus('#spImpMsg', '', '');

@@ -15,6 +15,44 @@ function srDefaultFilters() {
     expiryFrom: null, expiryTo: null, amountMin: null, amountMax: null };
 }
 
+/* Filters live in the hash and are remembered per user (spFilterSync); only values that differ from the defaults are written. */
+const SR_URL = [['fiscalYears', 'fy'], ['kind', 'kind'], ['categoryIds', 'cat'], ['vendorIds', 'ven'], ['costCenterIds', 'cc'],
+  ['opexStatuses', 'ost'], ['capexStatuses', 'cst'], ['expiryFrom', 'from'], ['expiryTo', 'to'], ['amountMin', 'min'], ['amountMax', 'max']];
+const SR_ST_OPTIONS = { opexStatuses: SR_OPEX_ST, capexStatuses: SR_CAPEX_ST };
+const srSame = (a, b) => [...a].sort().join() === [...b].sort().join();
+function srSave() {
+  const d = srDefaultFilters(), f = srState.filters;
+  spFilterSync('report', Object.fromEntries(SR_URL.map(([k, key]) => [key,
+    Array.isArray(f[k]) ? (srSame(f[k], d[k]) ? '' : f[k].join(',')) : f[k] === d[k] || f[k] === null ? '' : String(f[k])])));
+}
+function srFromParams(p) {
+  const f = srDefaultFilters();
+  SR_URL.forEach(([k, key]) => {
+    const raw = p.get(key);
+    if (!raw) return;
+    if (SR_ST_OPTIONS[k]) f[k] = raw.split(',').filter(x => SR_ST_OPTIONS[k].some(([v]) => v === x));
+    else if (Array.isArray(f[k])) f[k] = raw.split(',').map(Number).filter(Number.isInteger);
+    else if (k === 'kind') f[k] = ['all', 'opex', 'capex'].includes(raw) ? raw : f[k];
+    else if (k === 'expiryFrom' || k === 'expiryTo') f[k] = /^\d{4}-\d\d-\d\d$/.test(raw) ? raw : null;
+    else f[k] = Number.isFinite(Number(raw)) && Number(raw) >= 0 ? Number(raw) : null;
+    if (Array.isArray(f[k]) && !f[k].length) f[k] = srDefaultFilters()[k];
+  });
+  return f;
+}
+/* "Đang lọc: …": what differs from the defaults, in words. */
+function srFilterLabels(f) {
+  const d = srDefaultFilters();
+  return [
+    !srSame(f.fiscalYears, d.fiscalYears) && `FY ${f.fiscalYears.join(', ')}`,
+    f.kind !== d.kind && (f.kind === 'opex' ? 'Chỉ Opex' : 'Chỉ Capex'),
+    f.categoryIds.length && `${f.categoryIds.length} loại chi phí`, f.vendorIds.length && `${f.vendorIds.length} nhà cung cấp`,
+    f.costCenterIds.length && `${f.costCenterIds.length} trung tâm chi phí`,
+    !srSame(f.opexStatuses, d.opexStatuses) && 'Trạng thái Opex', !srSame(f.capexStatuses, d.capexStatuses) && 'Trạng thái Capex',
+    (f.expiryFrom || f.expiryTo) && `Hết hạn ${f.expiryFrom ? `từ ${spDate(f.expiryFrom)}` : ''} ${f.expiryTo ? `đến ${spDate(f.expiryTo)}` : ''}`.trim(),
+    (f.amountMin !== null || f.amountMax !== null) && 'Khoảng số tiền',
+  ].filter(Boolean);
+}
+
 const srShort = (v) => {
   if (v === null || v === undefined) return '—';
   if (v === 0) return '0 đ';
@@ -35,9 +73,8 @@ async function srLoad() {
 /* "Theo bước": open the Opex / Capex list filtered to one wizard step (same year when the filter has exactly one). */
 function srGoStep(kind, key, label) {
   const years = srState.filters.fiscalYears, fy = years.length === 1 ? String(years[0]) : '';
-  if (kind === 'opex') { Object.assign(spState.filter, { step: key, fy, status: 'open', page: 1 }); spState.stepLabel = label; }
-  else { Object.assign(cpxState.filter, { step: key, fy, status: '' }); cpxState.stepLabel = label; }
-  location.hash = `#/budget/${kind}`;
+  if (kind === 'opex') spState.stepLabel = label; else cpxState.stepLabel = label;
+  location.hash = `#/budget/${kind}?${new URLSearchParams(Object.entries({ step: key, fy, ...(kind === 'opex' ? { status: 'open' } : {}) }).filter(([, v]) => v))}`;
 }
 
 function srStepsHtml() {
@@ -54,7 +91,7 @@ async function srLoadSaved() {
 }
 
 async function renderSpendOverview() {
-  if (!srState.filters) srState.filters = srDefaultFilters();
+  srState.filters = srFromParams(spFilterEnter('report', SR_URL.map(([, key]) => key)));
   await Promise.all([srLoad(), srLoadSaved()]);
   srRender();
   srBind();
@@ -87,8 +124,9 @@ function srFiltersHtml() {
       <button class="btn btn-secondary btn-sm" type="button" data-spend-export="xlsx"><i data-lucide="sheet"></i>Excel</button>
       <button class="btn btn-primary btn-sm" type="button" data-spend-export="pdf"><i data-lucide="file-text"></i>PDF</button>
     </div>
+    ${spFilterChip(srFilterLabels(f))}
     <details class="sp-more sr-more"${n ? ' open' : ''}><summary>Bộ lọc${n ? ` <span class="n">${n}</span>` : ''}</summary>
-      <p class="panel-sub">Khoảng ngày hết hạn chỉ áp dụng cho Opex (Capex bị loại khi có khoảng ngày).</p>
+      <p class="panel-sub">Bộ lọc áp dụng ngay khi đổi. Khoảng ngày hết hạn chỉ áp dụng cho Opex (Capex bị loại khi có khoảng ngày).</p>
       <div class="sr-grid">
         ${m.categories.length ? srMs('srCat', 'Loại chi phí', m.categories.map(c => [c.id, c.name]), f.categoryIds) : none('loại chi phí')}
         ${m.vendors.length ? srMs('srVen', 'Nhà cung cấp', m.vendors.map(v => [v.id, v.name]), f.vendorIds) : none('nhà cung cấp')}
@@ -99,13 +137,10 @@ function srFiltersHtml() {
           <input data-date data-sr="expiryFrom" value="${esc(f.expiryFrom || '')}" aria-label="Hết hạn từ ngày">
           <input data-date data-sr="expiryTo" value="${esc(f.expiryTo || '')}" aria-label="Hết hạn đến ngày"></div>
         <div class="field"><span>Số tiền sau VAT (đ)</span>
-          <input type="number" min="0" step="1" data-sr="amountMin" value="${esc(f.amountMin ?? '')}" placeholder="Từ" aria-label="Số tiền từ">
-          <input type="number" min="0" step="1" data-sr="amountMax" value="${esc(f.amountMax ?? '')}" placeholder="Đến" aria-label="Số tiền đến"></div>
+          <input type="number" data-money min="0" step="1" data-sr="amountMin" value="${esc(f.amountMin ?? '')}" placeholder="Từ" aria-label="Số tiền từ">
+          <input type="number" data-money min="0" step="1" data-sr="amountMax" value="${esc(f.amountMax ?? '')}" placeholder="Đến" aria-label="Số tiền đến"></div>
       </div>
       <div class="sim-actions">
-        <button class="btn btn-primary btn-sm" type="button" data-sr-apply>Áp dụng</button>
-        <button class="btn btn-ghost btn-sm" type="button" data-sr-reset>Đặt lại</button>
-        <span class="src-spacer"></span>
         <select data-sr-saved aria-label="Bộ lọc đã lưu"><option value="">Bộ lọc đã lưu…</option>${srState.saved.map(s => `<option value="${esc(s.id)}">${esc(s.name)}${s.shared ? ' (dùng chung)' : ''}${s.mine ? '' : ` — ${esc(s.owner)}`}</option>`).join('')}</select>
         <button class="btn btn-ghost btn-sm" type="button" data-sr-del-saved>Xoá bộ lọc đã chọn</button>
       </div>
@@ -245,6 +280,8 @@ async function spendExport(kind, btn) {
 }
 // [data-spend-export] clicks are delegated in routes.js (the Reports page works before this file loads).
 
+async function srApply() { srSave(); await srLoad(); srRender(); }
+
 function srBind() {
   if (srState.bound) return;
   srState.bound = true;
@@ -252,21 +289,18 @@ function srBind() {
   mount.addEventListener('click', async (e) => {
     if (!(appState.view === 'spend' && spState.sub === 'overview')) return;
     const t = (s) => e.target.closest(s);
-    if (t('[data-sr-apply]')) {
-      srState.filters = srReadFilters();
-      await srLoad(); srRender();
-    } else if (t('[data-sr-kind]')) {
+    if (t('[data-sr-kind]')) {
       srState.filters = { ...srReadFilters(), kind: t('[data-sr-kind]').dataset.srKind };
-      await srLoad(); srRender();
-    } else if (t('[data-sr-reset]')) {
-      srState.filters = srDefaultFilters(); await srLoad(); srRender();
+      await srApply();
+    } else if (t('[data-sp-filter-clear]')) {
+      srState.filters = srDefaultFilters(); await srApply();
     } else if (t('[data-sr-save]')) {
       const name = mount.querySelector('[data-sr-name]').value.trim();
       if (!name) { srMsg('Nhập tên bộ lọc.'); return; }
       try {
         await api.spendReports.saveFilter({ body: { name, filters: srReadFilters(),
           shared: mount.querySelector('[data-sr-shared]').checked } });
-        await srLoadSaved(); srState.filters = srReadFilters(); srRender(); srMsg(`Đã lưu bộ lọc “${name}”.`, true);
+        await srLoadSaved(); srState.filters = srReadFilters(); srSave(); srRender(); srMsg(`Đã lưu bộ lọc “${name}”.`, true);
       } catch (err) { srMsg(err.message); }
     } else if (t('[data-sr-del-saved]')) {
       const id = mount.querySelector('[data-sr-saved]').value;
@@ -282,9 +316,10 @@ function srBind() {
     }
   });
   mount.addEventListener('change', async (e) => {
-    if (e.target.closest('#srFy')) {                  // the year list applies at once; keep its menu open
-      srState.filters = srReadFilters(); srState.msOpen = 'srFy';
-      await srLoad(); srRender(); srState.msOpen = '';
+    const ms = e.target.closest('#srFy, #srCat, #srVen, #srCc');   // every filter box applies at once; keep an open menu open
+    if (ms || e.target.closest('[data-sr-check], [data-sr]')) {
+      srState.filters = srReadFilters(); srState.msOpen = ms ? ms.id : '';
+      await srApply(); srState.msOpen = '';
       return;
     }
     const sel = e.target.closest('[data-sr-saved]');
@@ -292,7 +327,7 @@ function srBind() {
     const s = srState.saved.find(x => String(x.id) === sel.value);
     if (!s) return;
     srState.filters = { ...srDefaultFilters(), ...s.filters };
-    await srLoad(); srRender();
+    await srApply();
     const again = $('[data-sr-saved]'); if (again) again.value = String(s.id);
     srMsg(`Đang dùng bộ lọc “${s.name}”.`, true);
   });

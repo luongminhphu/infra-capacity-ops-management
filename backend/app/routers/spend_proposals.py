@@ -439,11 +439,14 @@ def _payload(db: Session, p: Proposal) -> Dict[str, Any]:
         devices = {}
         for a in db.query(OpexAsset).filter(OpexAsset.opex_id.in_([o.id for o in rows])):
             devices[a.opex_id] = devices.get(a.opex_id, 0) + 1
+        linked = {}      # contract codes attached to each line; contract_ref is the fallback for old data
+        for oid, ccode in db.query(Contract.opex_id, Contract.code).filter(Contract.opex_id.in_([o.id for o in rows])).order_by(Contract.code):
+            linked.setdefault(oid, []).append(ccode)
         out["khoan_opex"] = [{
             "ma": o.code, "noi_dung": o.title, "loai": cats.get(o.category_id), "nha_cung_cap": vendors.get(o.vendor_id),
             "hieu_luc_tu": o.start_date, "hieu_luc_den": o.end_date, "chu_ky": service.CYCLE_LABELS.get(o.billing_cycle),
             "truoc_vat": o.amount_net, "vat_pct": float(o.vat_pct), "sau_vat": o.amount_gross, "nam_tai_chinh": o.fiscal_year,
-            "trang_thai": service.STATUS_LABELS[o.status], "ma_hop_dong": o.contract_ref, "mo_ta": o.description,
+            "trang_thai": service.STATUS_LABELS[o.status], "ma_hop_dong": ", ".join(linked[o.id]) if o.id in linked else o.contract_ref, "mo_ta": o.description,
             "so_thiet_bi": devices.get(o.id, 0),
         } for o in rows]
         out["tong_truoc_vat"] = sum(o.amount_net for o in rows)

@@ -47,7 +47,7 @@ function uiPaneOrDialog(paneSel, title, code, body, actions) {
     if (!$('#spDialog').open) $('#spDialogBody').innerHTML = '';
     const render = () => {
       pane.innerHTML = `<div class="sp-pane-head"><h3 id="spPaneTitle">${title}</h3><span class="muted-sub">${esc(code)}</span></div>
-        <div class="sp-pane-actions">${(actions || '').replace('<span class="src-spacer"></span>', '').trim()}</div>
+        <div class="sp-pane-actions">${(actions || '').trim()}</div>
         <p class="src-result" id="spDialogMsg" role="status"></p>
         <div class="sp-dialog-body">${body}</div>`;
       refreshIcons();
@@ -86,8 +86,9 @@ document.addEventListener('keydown', (e) => {     // list keys typed on the page
   lb.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, bubbles: true, cancelable: true }));
 });
 document.addEventListener('keydown', (e) => {     // Esc closes a phone sheet, for every list → detail page
+  if (e.key !== 'Escape') return;
   const t = /** @type {Element} */ (e.target);
-  const open = e.key === 'Escape' && t.closest && t.closest('.hm-split.hm-open');
+  const open = t.closest && t.closest('.hm-split.hm-open');
   if (open) { e.preventDefault(); uiSheet(open, false); }
 });
 window.addEventListener('popstate', (e) => {
@@ -206,14 +207,96 @@ function uiPanelDialog(title, body, actions) {
       <button class="btn btn-ghost btn-sm" type="button" data-sp-close aria-label="Đóng"><i data-lucide="x"></i></button></div>
     <div class="sp-dialog-body">${body}</div>
     <p class="src-result" id="spDialogMsg" role="status"></p>
-    <div class="src-dialog-actions">${actions || ''}</div>`;
+    <div class="src-dialog-actions"><span class="ui-dirty">Có thay đổi chưa lưu</span>${actions || ''}</div>`;
   if (!dlg.open) dlg.showModal();
   refreshIcons();
+  uiDirty = false; dlg.classList.remove('is-dirty');
   if (!dlg.dataset.bound) {
     dlg.dataset.bound = '1';
-    dlg.addEventListener('click', (e) => { if (e.target.closest('[data-sp-close]')) dlg.close(); });
+    uiTrackDirty(dlg);
+    // Esc / × / Huỷ ask first when the user typed something; closing by code (after a save) never asks
+    dlg.addEventListener('click', async (e) => { if (e.target.closest('[data-sp-close]') && await uiMayLeave()) dlg.close(); });
+    dlg.addEventListener('cancel', async (e) => { if (!uiDirty) return; e.preventDefault(); if (await uiMayLeave()) dlg.close(); });
+    dlg.addEventListener('close', () => { uiDirty = false; dlg.classList.remove('is-dirty'); });
   }
 }
+
+/* Unsaved-change guard shared by every form (solution.js keeps its own copy). A real user edit (isTrusted: code filling a
+   form never counts; search boxes do not count) inside `root` sets the flag and `.is-dirty` on root, which shows ".ui-dirty". */
+let uiDirty = false;
+const UI_NON_FIELD = '[type="search"], [data-ms-find]';      // boxes that are not form data: no dirty flag, no validation
+function uiTrackDirty(root) {
+  const mark = (e) => {
+    const t = /** @type {Element} */ (e.target);
+    if (!t.matches('input, select, textarea') || t.matches(UI_NON_FIELD) || t.closest('[data-nodirty]') || !t.isConnected) return;
+    // code filling a form never counts, except the events our own widgets raise for a user action (date carrier, dropzone)
+    if (!e.isTrusted && !t.matches('input[data-date-on], input[type="file"]')) return;
+    uiDirty = true; root.classList.add('is-dirty');
+  };
+  root.addEventListener('input', mark); root.addEventListener('change', mark);
+}
+/* After a save done in place (the dialog stays open): forget the edits so Esc / × do not ask. */
+function uiMarkClean() {
+  uiDirty = false; $('#spDialog')?.classList.remove('is-dirty');
+}
+async function uiMayLeave() {
+  return !uiDirty || uiConfirm('Có thay đổi chưa lưu. Bỏ các thay đổi này?', { okLabel: 'Bỏ thay đổi', danger: true, focusCancel: true });
+}
+window.addEventListener('beforeunload', (e) => {
+  if (uiDirty || (typeof dbIsDirty === 'function' && dbIsDirty())) { e.preventDefault(); e.returnValue = ''; }
+});
+document.addEventListener('keydown', (e) => {               // Esc in a detail pane hands focus back to the selected row of its list
+  if (e.key !== 'Escape') return;
+  const t = /** @type {Element} */ (e.target);
+  let pop = null;
+  try { pop = document.querySelector(':popover-open'); } catch { /* old browser without :popover-open */ }
+  if (e.defaultPrevented || !uiWide() || pop || document.querySelector('dialog[open], .ui-more-btn[aria-expanded="true"]')) return;
+  const pane = t.closest && t.closest('.hm-detail');
+  const row = pane && pane.closest('.hm-split')?.querySelector('[role="listbox"] [role="option"][aria-selected="true"]');
+  if (row) { e.preventDefault(); /** @type {HTMLElement} */ (row.closest('[role="listbox"]')).focus(); }
+});
+
+/* "⋯" menu for rare / destructive commands. items = [{ attr, label, danger, title }]; `attr` is a ready attribute string
+   (id="…" / data-…) so existing handlers keep working. Falsy items are skipped; no items → ''. */
+function uiMoreMenu(items) {
+  const list = (items || []).filter(Boolean);
+  if (!list.length) return '';
+  return `<span class="ui-more"><button class="btn btn-secondary btn-sm ui-more-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Thêm thao tác" title="Thêm thao tác"><i data-lucide="ellipsis"></i></button>
+    <span class="ui-more-list" role="menu" hidden>${list.map(i => `<button class="ui-more-item${i.danger ? ' btn-danger' : ''}" type="button" role="menuitem" ${i.attr || ''}${i.title ? ` title="${esc(i.title)}"` : ''}>${i.label}</button>`).join('')}</span></span>`;
+}
+(function bindUiMoreMenus() {
+  const closeAll = (except) => document.querySelectorAll('.ui-more-btn[aria-expanded="true"]').forEach(b => {
+    if (b.closest('.ui-more') === except) return;
+    b.setAttribute('aria-expanded', 'false'); b.nextElementSibling.hidden = true;
+  });
+  const items = (wrap) => Array.from(wrap.querySelectorAll('[role="menuitem"]'));
+  const open = (btn, at) => {
+    closeAll(btn.closest('.ui-more'));
+    btn.setAttribute('aria-expanded', 'true'); btn.nextElementSibling.hidden = false;
+    // flip to the right edge when the menu would run past the viewport
+    btn.closest('.ui-more').classList.toggle('ui-more-end', btn.nextElementSibling.getBoundingClientRect().right > document.documentElement.clientWidth);
+    const its = items(btn.closest('.ui-more')); if (its.length) its[at < 0 ? its.length - 1 : 0].focus();
+  };
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('.ui-more-btn');
+    if (btn) { if (btn.getAttribute('aria-expanded') === 'true') closeAll(); else open(btn, 0); return; }
+    closeAll();
+  });
+  document.addEventListener('keydown', (e) => {
+    const wrap = e.target.closest && e.target.closest('.ui-more');
+    if (!wrap) return;
+    const btn = wrap.querySelector('.ui-more-btn'), expanded = btn.getAttribute('aria-expanded') === 'true';
+    if (e.target === btn && !expanded && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); return open(btn, e.key === 'ArrowUp' ? -1 : 0); }
+    if (!expanded) return;
+    const its = items(wrap), i = its.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAll(); btn.focus(); }
+    else if (e.key === 'Tab') closeAll();
+    else if (e.key === 'ArrowDown') { e.preventDefault(); its[(i + 1) % its.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); its[(i - 1 + its.length) % its.length].focus(); }
+    else if (e.key === 'Home') { e.preventDefault(); its[0].focus(); }
+    else if (e.key === 'End') { e.preventDefault(); its[its.length - 1].focus(); }
+  });
+})();
 
 /* File pickers as a drop zone (no native "Choose File" button, which is English and unstyled):
    <label class="dropzone" data-ui-drop="<idle text>"> wraps an sr-only file input. One document-level
@@ -285,8 +368,8 @@ function uiConfirm(message, opts = {}) {
   dlg.innerHTML = `<form method="dialog">
       <p class="ui-confirm-text" id="uiConfirmText"></p>
       <div class="src-dialog-actions"><span class="src-spacer"></span>
-        ${opts.single ? '' : `<button class="btn btn-ghost btn-sm" value="no" type="submit">${esc(opts.cancelLabel || 'Huỷ')}</button>`}
-        <button class="btn ${opts.danger === false ? 'btn-primary' : 'btn-secondary btn-danger'} btn-sm" value="yes" type="submit" autofocus>${esc(opts.okLabel || 'Đồng ý')}</button>
+        ${opts.single ? '' : `<button class="btn btn-ghost btn-sm" value="no" type="submit"${opts.focusCancel ? ' autofocus' : ''}>${esc(opts.cancelLabel || 'Huỷ')}</button>`}
+        <button class="btn ${opts.danger === false ? 'btn-primary' : 'btn-secondary btn-danger'} btn-sm" value="yes" type="submit"${opts.focusCancel ? '' : ' autofocus'}>${esc(opts.okLabel || 'Đồng ý')}</button>
       </div></form>`;
   $('#uiConfirmText', dlg).textContent = message;
   return new Promise(resolve => {
@@ -450,9 +533,11 @@ function reportArchiveOn() { return uiPref('reportArchive', false) === true; }
    localStorage mirrors them (theme is applied before sign-in, no flash) and holds the old values once,
    which are sent up the first time the server has none. */
 const UI_PREF_KEYS = { theme: 'vco.theme', historyMonths: 'vco.historyMonths', historyGroup: 'vco.historyGroupV2',
-  reportAi: 'vco.reportAi', reportArchive: 'vco.reportArchive', ownerScope: 'ico.ownerScope' };
+  reportAi: 'vco.reportAi', reportArchive: 'vco.reportArchive', ownerScope: 'ico.ownerScope' };   // ownerScope: JSON text
+// Keys without a local mirror (listFilter: JSON of the last list filters) live on the server only.
 const uiPrefs = { data: {}, loaded: false, loading: null, timer: null, pending: {} };
 function uiPrefLocal(key) {
+  if (!UI_PREF_KEYS[key]) return undefined;
   try {
     const raw = localStorage.getItem(UI_PREF_KEYS[key]);
     if (raw === null) return undefined;
@@ -467,7 +552,7 @@ function uiPref(key, fallback) {
 }
 function uiSetPref(key, value) {
   uiPrefs.data[key] = value;
-  try { localStorage.setItem(UI_PREF_KEYS[key], typeof value === 'boolean' ? (value ? '1' : '0') : String(value)); } catch (err) { /* private mode */ }
+  if (UI_PREF_KEYS[key]) { try { localStorage.setItem(UI_PREF_KEYS[key], typeof value === 'boolean' ? (value ? '1' : '0') : String(value)); } catch (err) { /* private mode */ } }
   uiPrefs.pending[key] = value;
   clearTimeout(uiPrefs.timer);
   uiPrefs.timer = setTimeout(uiFlushPrefs, 400);
@@ -489,7 +574,10 @@ async function uiReadPrefs() {
   uiPrefs.data = { ...got, ...uiPrefs.data };   // a toggle clicked while loading wins
   uiPrefs.loaded = true;
   Object.keys(UI_PREF_KEYS).forEach((k) => {
-    if (!(k in uiPrefs.data)) { const v = uiPrefLocal(k); if (v !== undefined && !Number.isNaN(v)) uiPrefs.pending[k] = v; }
+    if (!(k in uiPrefs.data)) {
+      const v = uiPrefLocal(k);
+      if (v !== undefined && !Number.isNaN(v)) uiPrefs.pending[k] = v;
+    }
     else { try { const v = uiPrefs.data[k]; localStorage.setItem(UI_PREF_KEYS[k], typeof v === 'boolean' ? (v ? '1' : '0') : String(v)); } catch (err) { /* ignore */ } }
   });
   if (Object.keys(uiPrefs.pending).length) { Object.assign(uiPrefs.data, uiPrefs.pending); uiFlushPrefs(); }
@@ -891,11 +979,11 @@ function uiParseVnDate(text) {
   return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d ? uiIsoDay(y, mo - 1, d) : null;
 }
 /* Message for a typed value ('' = fine); `iso` is the parse result. */
-function uiDateProblem(text, iso, min, max, required) {
+function uiDateProblem(text, iso, min, max, required, minMsg) {
   if (!text.trim()) return required ? 'Cần nhập ngày.' : '';
   if (iso === undefined) return 'Nhập ngày dạng dd/mm/yyyy.';
   if (iso === null) return 'Ngày này không có trong lịch.';
-  if (min && iso < min) return `Không sớm hơn ${uiVnDate(min)}.`;
+  if (min && iso < min) return minMsg || `Không sớm hơn ${uiVnDate(min)}.`;
   if (max && iso > max) return `Không muộn hơn ${uiVnDate(max)}.`;
   return '';
 }
@@ -953,7 +1041,7 @@ function uiDateUpgrade(root) {
     const commit = (mode = 'fire') => {
       const keep = mode === 'keep';
       const iso = uiParseVnDate(txt.value);
-      const msg = uiDateProblem(txt.value, iso, attr('min'), attr('max'), el.required);
+      const msg = uiDateProblem(txt.value, iso, attr('min'), attr('max'), el.required, attr('data-min-msg'));
       const next = !msg && iso ? iso : '';
       txt.setCustomValidity(msg);
       show(msg);
@@ -1059,6 +1147,12 @@ document.addEventListener('input', (e) => {
   const t = /** @type {Element} */ (e.target);
   if (t.matches && t.matches('input[data-money]')) uiMoneyHint(/** @type {HTMLInputElement} */ (t));
 });
+/* End date must not precede the start date: the end box gets `min` = start and one message under itself. */
+function uiDateAfter(/** @type {HTMLInputElement} */ start, /** @type {HTMLInputElement} */ end) {
+  end.setAttribute('data-min-msg', 'Ngày kết thúc phải sau ngày bắt đầu.');
+  const sync = () => { if (start.value) end.setAttribute('min', start.value); else end.removeAttribute('min'); };
+  start.addEventListener('input', sync); start.addEventListener('change', sync); sync();
+}
 /* Save handlers call this first: a date typed wrong is '' in the carrier, so without it the form would save a blank.
    Focuses and reports the first bad box; true = every date box in `root` is fine. */
 function uiDatesValid(root) {
@@ -1067,6 +1161,55 @@ function uiDatesValid(root) {
     if (box && !box.disabled && !box.checkValidity()) { box.focus(); box.reportValidity(); return false; }
   }
   return true;
+}
+
+/* Inline form validation on the browser's own constraint API (required / min / max / pattern / type), in Vietnamese.
+   `uiFormValid(root)` for a save handler: marks every bad box (aria-invalid + .field-error under it), focuses the first, false = stop.
+   After the first call the same root re-checks a box on focusout (and on input while it shows an error). */
+let uiFieldSeq = 0;
+function uiFieldMessage(/** @type {HTMLInputElement} */ el) {
+  const v = el.validity;
+  if (v.customError) return el.validationMessage;
+  if (v.valueMissing) return el.matches('select') ? 'Cần chọn một mục.' : 'Bắt buộc nhập.';
+  if (v.typeMismatch) return el.type === 'email' ? 'Email không hợp lệ.' : 'Giá trị không đúng định dạng.';
+  if (v.patternMismatch) return 'Giá trị không đúng định dạng.';
+  if (v.rangeUnderflow) return `Tối thiểu ${el.min}.`;
+  if (v.rangeOverflow) return `Tối đa ${el.max}.`;
+  if (v.stepMismatch) return el.step === '1' ? 'Chỉ nhập số nguyên.' : 'Giá trị không hợp lệ.';
+  if (v.tooShort) return `Tối thiểu ${el.minLength} ký tự.`;
+  if (v.tooLong) return `Tối đa ${el.maxLength} ký tự.`;
+  return 'Giá trị không hợp lệ.';
+}
+function uiFieldCheck(/** @type {HTMLInputElement} */ el) {
+  const moneyBad = el.matches('[data-money]') && el.nextElementSibling?.classList.contains('is-bad');   // the money hint already says it
+  const bad = el.willValidate && !el.checkValidity();
+  if (bad) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
+  const own = el.closest('.date-field')?.querySelector('.field-error');      // a date box already owns its message line
+  if (own) { own.textContent = bad ? uiFieldMessage(el) : ''; own.toggleAttribute('hidden', !bad); return bad; }
+  if (!el.id) el.id = `ui-f-${++uiFieldSeq}`;
+  const host = el.closest('.field') || el.parentElement;
+  const errId = `${el.id}-err`;
+  if (bad && moneyBad) { host.querySelector(`[id="${errId}"]`)?.remove(); return true; }
+  let err = /** @type {HTMLElement|null} */ (host.querySelector(`[id="${errId}"]`));
+  const ids = (el.getAttribute('aria-describedby') || '').split(' ').filter(x => x && x !== errId);
+  if (!bad) { err?.remove(); if (ids.length) el.setAttribute('aria-describedby', ids.join(' ')); else el.removeAttribute('aria-describedby'); return false; }
+  if (!err) { err = document.createElement('small'); err.id = errId; err.className = 'field-error'; host.append(err); }
+  err.textContent = uiFieldMessage(el);
+  el.setAttribute('aria-describedby', [...ids, errId].join(' '));
+  return true;
+}
+function uiFormValid(/** @type {Element} */ root) {
+  const NON_BOX = `${UI_NON_FIELD}, [type="hidden"], [data-date-on]`;
+  const boxes = () => /** @type {HTMLInputElement[]} */ ([...root.querySelectorAll('input, select, textarea')]
+    .filter(e => !e.matches(NON_BOX)));
+  if (!root.hasAttribute('data-fv')) {
+    root.setAttribute('data-fv', '');
+    root.addEventListener('focusout', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (t.matches('input, select, textarea') && !t.matches(NON_BOX)) uiFieldCheck(t); });
+    root.addEventListener('input', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (t.getAttribute?.('aria-invalid') === 'true') uiFieldCheck(t); });
+  }
+  const bad = boxes().filter(uiFieldCheck);
+  if (bad[0]) bad[0].focus();
+  return !bad.length;
 }
 
 /* ---------- Contextual help: toggletip ⓘ (MASTER §7 “Trợ giúp ngữ cảnh”) ----------

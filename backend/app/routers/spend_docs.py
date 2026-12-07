@@ -265,5 +265,5 @@ def attach_to_payment(code: str, request: Request, data: Dict[str, Any] = Body(.
     if d is None or p is None:
         raise HTTPException(404, "Không tìm thấy dòng hồ sơ của đợt thanh toán.")
     c = db.get(Contract, p.contract_id)
-    payment_ops.attach_bytes(db, user, request, c, p, d, svc.read_file(row), row.original_name, bundle=b.code, itemId=data["itemId"])
+    payment_ops.attach_bytes(db, user, request, c, p, d, svc.read_file(row), row.original_name, bundle_ids=[b.id], bundle=b.code, itemId=data["itemId"])
     return payment_ops.out(db, c)

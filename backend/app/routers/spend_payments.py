@@ -20,7 +20,7 @@ from ..features import require_feature
 from ..models import User
 from ..pagination import paginate
 from ..scope import split_csv
-from ..spend import budget_plan, doc_bundles, files, fiscal, payments as payment_ops, service
+from ..spend import budget_plan, doc_bundles, files, fiscal, payments as payment_ops, service, workflow
 from ..spend.models import (
     CapexProject, Contract, ContractPayment, DocBundle, DocItem, OpexItem, PaymentDocDefault, PaymentDocument, SpendFile, SpendVendor,
 )
@@ -314,7 +314,7 @@ def attach_items(code: str, payment_id: int, request: Request, data: Dict[str, A
     blobs = {f.id: f for f in db.query(SpendFile).filter(SpendFile.id.in_([i.file_id for i in items.values() if i.file_id] or [0]))}
     if sum(f.size_bytes or 0 for f in blobs.values()) > MAX_BULK_BYTES:
         raise HTTPException(413, "Tổng dung lượng vượt 100 MB — gắn làm nhiều lần.")
-    plan = []
+    plan, used = [], []
     for bundle, item_id, doc_id in keys:
         d, it = lines.get(doc_id), items.get((bundle, item_id))
         if d is None:
@@ -322,8 +322,9 @@ def attach_items(code: str, payment_id: int, request: Request, data: Dict[str, A
         if it is None or it.file_id not in blobs:
             raise HTTPException(404 if it is None else 409, "Không tìm thấy tài liệu đã tách (hoặc chưa tách thành file) trong hồ sơ.")
         f = blobs[it.file_id]
+        used.append(it)
         plan.append((d, lambda f=f: doc_bundles.read_file(f), f.original_name, {"bundle": bundle, "itemId": item_id}))
-    payment_ops.attach_many(db, user, request, c, p, plan, require_empty=True)
+    payment_ops.attach_many(db, user, request, c, p, plan, require_empty=True, bundle_ids={it.bundle_id for it in used})
     return payment_ops.out(db, c)
 
 
@@ -499,15 +500,19 @@ def all_payments(response: Response, status: str = "open", offset: int = Query(d
     docs: Dict[int, List[PaymentDocument]] = {}
     for d in db.query(PaymentDocument).filter(PaymentDocument.payment_id.in_([p.id for p, _ in rows] or [0])):
         docs.setdefault(d.payment_id, []).append(d)
+    facts = workflow.contract_facts(db, {c.id: c for _, c in rows}.values())
     out = []
     for p, c in rows:
         ds = docs.get(p.id, [])
+        f = facts[c.id]
+        ok = payment_ops.contract_reached(f)
         out.append({"contractCode": c.code, "contractTitle": c.title, "vendor": vendors.get(c.vendor_id), "seq": p.seq, "id": p.id,
                     "title": p.title, "amount": p.amount, "dueDate": p.due_date.isoformat() if p.due_date else None,
                     "condition": p.condition, "status": p.status, "statusLabel": payment_ops.STATUS_LABELS[p.status],
                     "paidAt": p.paid_at.isoformat() if p.paid_at else None, "paidAmount": p.paid_amount,
                     "docsDone": sum(1 for d in ds if d.done), "docsTotal": len(ds),
-                    "requiredMissing": [d.name for d in ds if d.required and not d.done], **payment_ops.tone(p, today)})
+                    "requiredMissing": [d.name for d in ds if d.required and not d.done], "reached": ok,
+                    "nextStep": None if ok else workflow.contract_step(f)["label"], **payment_ops.tone(p, today)})
     return {"items": out, "openTotal": open_total, "global": _global_counts(db, today)}
 
 
@@ -518,7 +523,8 @@ def _global_counts(db: Session, today: dt.date) -> Dict[str, int]:
                                                        PaymentDocument.required.is_(True), PaymentDocument.done.is_(False)).exists())
     o, over, miss, tot = (db.query(func.count(ContractPayment.id),
                                    func.coalesce(func.sum(case((ContractPayment.due_date < today, 1), else_=0)), 0),
-                                   func.coalesce(func.sum(case((and_(ContractPayment.status == "pending", missing_doc), 1), else_=0)), 0),
+                                   func.coalesce(func.sum(case((and_(ContractPayment.status == "pending", missing_doc, payment_ops.reached_sql()), 1), else_=0)), 0),
                                    func.coalesce(func.sum(ContractPayment.amount), 0))
+                          .join(Contract, Contract.id == ContractPayment.contract_id)
                           .filter(ContractPayment.status.in_(("pending", "submitted"))).one())
     return {"open": int(o), "overdue": int(over), "missingDocs": int(miss), "openTotal": int(tot)}

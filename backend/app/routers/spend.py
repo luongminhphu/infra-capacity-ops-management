@@ -8,14 +8,14 @@ from typing import Any, Dict, Optional
 from urllib.parse import quote
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, Response, UploadFile
-from sqlalchemy import and_, case, func, or_
+from sqlalchemy import and_, case, exists, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..features import require_feature
 from ..models import AuditLog, HostSnapshot, SnapshotRun, User
-from ..spend import capex, execution, fiscal, files, service, settings as spend_settings, workflow
+from ..spend import capex, execution, fiscal, files, service, settings as spend_settings, workflow, workspace
 from ..spend.models import (
     CATEGORY_GROUPS, CapexProject, Contract, OpexAsset, OpexAttachment, OpexItem, SpendCategory, SpendCostCenter, SpendFile, SpendReminderLog, SpendVendor,
 )
@@ -53,7 +53,7 @@ def _detail(db: Session, item: OpexItem) -> Dict[str, Any]:
                                if item.capex_project_id else None)
     out["managedByCapex"] = capex.is_managed(item)
     out["execution"] = execution.by_line(db, opex_ids=[item.id])[("opex", item.id)]
-    out["contracts"] = execution.contract_rows(db, db.query(Contract).filter(Contract.opex_id == item.id).order_by(Contract.id).all())
+    out["contracts"] = execution.contract_rows(db, db.query(Contract).filter(Contract.opex_id == item.id).order_by(Contract.code).all())
     out["assets"] = [{"id": a.id, "serial": a.serial, "description": a.description, "vcenterKey": a.vcenter_key,
                       "hostName": a.host_name} for a in db.query(OpexAsset).filter_by(opex_id=item.id).order_by(OpexAsset.id)]
     out["attachments"] = service.attachments(db, item)
@@ -253,13 +253,15 @@ def list_opex(fy: Optional[int] = None, status: Optional[str] = None, category: 
         vendor_ids = [v for (v,) in db.query(SpendVendor.id).filter(SpendVendor.name.ilike(like))]
         serial_ids = db.query(OpexAsset.opex_id).filter(OpexAsset.serial.ilike(like))
         qry = qry.filter(or_(OpexItem.code.ilike(like), OpexItem.title.ilike(like), OpexItem.contract_ref.ilike(like),
+                             exists().where(Contract.opex_id == OpexItem.id, Contract.code.ilike(like)),
                              OpexItem.po_ref.ilike(like), OpexItem.owner_name.ilike(like),
                              OpexItem.vendor_id.in_(vendor_ids), OpexItem.id.in_(serial_ids)))
     order = (OpexItem.end_date, OpexItem.id)
     flows: Dict[Any, Any] = {}
+    facts: Dict[Any, Any] = {}
     if step:   # the step is derived, so filter the WHOLE set before paging (total and sums follow the filter)
         every = qry.with_entities(OpexItem.id, OpexItem.amount_net, OpexItem.amount_gross).order_by(*order).all()
-        flows = workflow.for_lines(db, opex_ids=[r[0] for r in every])
+        flows = workflow.for_lines(db, opex_ids=[r[0] for r in every], facts=facts)
         hits = workflow.filter_ids(every, flows, "opex", step)
         total, net, gross = len(hits), sum(h[1] or 0 for h in hits), sum(h[2] or 0 for h in hits)
         page_ids = [h[0] for h in hits[(page - 1) * size:page * size]]
@@ -276,12 +278,14 @@ def list_opex(fy: Optional[int] = None, status: Optional[str] = None, category: 
     preds = dict(db.query(OpexItem.id, OpexItem.code).filter(OpexItem.id.in_(pred_ids)).all()) if pred_ids else {}
     cpx_ids = {r.capex_project_id for r in rows if r.capex_project_id}
     cpx = dict(db.query(CapexProject.id, CapexProject.code).filter(CapexProject.id.in_(cpx_ids)).all()) if cpx_ids else {}
-    flows = {**flows, **workflow.for_lines(db, opex_ids=[i for i in ids if ("opex", i) not in flows])}
+    flows = {**flows, **workflow.for_lines(db, opex_ids=[i for i in ids if ("opex", i) not in flows], facts=facts)}
     items = []
     for r in rows:
         s = service.serialize(r, lk, today, cfg, preds, successors.get(r.id))
         s["capexProjectCode"] = cpx.get(r.capex_project_id)
         s["step"] = workflow.short(flows[("opex", r.id)])
+        f = facts[("opex", r.id)]      # own contracts only: an inherited set belongs to the renewal ancestor
+        s["contracts"] = [] if f.get("inheritedFrom") else [{"code": c["code"], "status": c["status"]} for c in sorted(f["contracts"], key=lambda c: c["code"])]
         items.append(s)
     # Whole-register counters for the list header (independent of the filters above), in the same
     # request instead of two extra calls with status=expiring / overdue (audit API-04).
@@ -469,3 +473,16 @@ def known_hosts(q: Optional[str] = None, user: User = Depends(require_spend("vie
         qry = qry.filter(HostSnapshot.host.ilike(f"%{q.strip()[:100]}%"))
     return [{"vcenterKey": r.vcenter_key, "hostName": r.host, "vendor": r.vendor, "model": r.model, "cluster": r.cluster}
             for r in qry.order_by(HostSnapshot.host).limit(100)]
+
+
+# ---------------------------------------------------------------- workspace of one budget line
+@router.get("/workspace/{kind}/{code}", summary="Hồ sơ khoản chi: chuỗi tờ trình, báo giá, hợp đồng, đợt, chứng từ")
+def get_workspace(kind: str, code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    if kind == "opex":
+        return workspace.build(db, kind, _item(db, code))
+    if kind != "capex":
+        raise HTTPException(400, "Loại khoản chi phải là opex hoặc capex.")
+    row = db.query(CapexProject).filter(CapexProject.code == code).first()
+    if not row:
+        raise HTTPException(404, f"Không tìm thấy dự án Capex {code}.")
+    return workspace.build(db, kind, row)

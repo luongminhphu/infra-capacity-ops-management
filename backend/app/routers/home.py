@@ -1,6 +1,7 @@
 """Trang chủ (Inbox), Lịch việc & nhắc hạn, tuỳ chọn người dùng — super app SA2."""
 import datetime as dt
 import json
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
@@ -45,19 +46,35 @@ def _clean_prefs(data: Dict[str, Any]) -> Dict[str, Any]:
             out[key] = data[key]
     if isinstance(data.get("ownerScope"), str):                 # owner filter of the pages (G2c): JSON text, checked shape
         out["ownerScope"] = _clean_owner_scope(data["ownerScope"])
+    if isinstance(data.get("listFilter"), str):                 # last filter per spend list page (G-5): JSON text {page: query}
+        out["listFilter"] = _clean_list_filter(data["listFilter"])
     return out
+
+
+LIST_FILTER_PAGES = ("opex", "capex", "payments", "report")
+_QUERY_SAFE = re.compile(r"[A-Za-z0-9_.,:=&%+-]{1,300}")
+
+
+def _json_dict(raw: str, cap: int) -> Optional[Dict[str, Any]]:
+    """The JSON object in the first `cap` characters of `raw`, else None."""
+    try:
+        d = json.loads(raw[:cap]) if raw else {}
+    except ValueError:
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def _clean_list_filter(raw: str) -> str:
+    d = _json_dict(raw, 2000)
+    clean = {k: v for k, v in (d or {}).items() if k in LIST_FILTER_PAGES and isinstance(v, str) and _QUERY_SAFE.fullmatch(v)}
+    return json.dumps(clean) if clean else ""
 
 
 OWNER_SCOPE_KEYS = ("systems", "owners", "departments", "projects", "criticality")
 
 
 def _clean_owner_scope(raw: str) -> str:
-    try:
-        d = json.loads(raw[:3000]) if raw else {}
-    except ValueError:
-        return ""
-    if not isinstance(d, dict):
-        return ""
+    d = _json_dict(raw, 3000) or {}
     clean = {k: [str(x)[:255] for x in d[k][:50]] for k in OWNER_SCOPE_KEYS if isinstance(d.get(k), list)}
     return json.dumps(clean, ensure_ascii=False) if clean else ""
 

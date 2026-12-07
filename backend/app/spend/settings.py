@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from ..models import AppSetting
 
 PREFIX = "spend."
+MAX_THRESHOLD = 10 ** 12
 
 
 @dataclass
@@ -20,12 +21,15 @@ class SpendSettings:
     app_base_url: str = ""                 # link in reminders, e.g. https://ico.corp.example
     purge_days: int = 30                   # phase 4: delay before old contract versions are purged
     proposal_department: str = ""          # default "Đề xuất bởi" of a tờ trình
+    proposal_required_from: int = 0        # VND after VAT; budget >= this makes the tờ trình step required (0 = off)
+    quote_required_from: int = 0           # same for the báo giá step
 
     def public(self) -> Dict[str, Any]:
         d = asdict(self)
         return {"fiscalStartMonth": d["fiscal_start_month"], "reminderDays": d["reminder_days"],
                 "reminderHour": d["reminder_hour"], "appBaseUrl": d["app_base_url"], "purgeDays": d["purge_days"],
-                "proposalDepartment": d["proposal_department"]}
+                "proposalDepartment": d["proposal_department"],
+                "proposalRequiredFrom": d["proposal_required_from"], "quoteRequiredFrom": d["quote_required_from"]}
 
 
 class SettingsError(ValueError):
@@ -46,6 +50,12 @@ def load(db: Session) -> SpendSettings:
             s.purge_days = int(rows["purge_days"])
     except ValueError:
         pass   # a hand-edited bad value falls back to the default instead of breaking the module
+    for k in ("proposal_required_from", "quote_required_from"):    # own try: one bad value must not reset the other
+        try:
+            if k in rows:
+                setattr(s, k, int(rows[k]))
+        except ValueError:
+            pass
     s.app_base_url = rows.get("app_base_url", "")
     s.proposal_department = rows.get("proposal_department", "")
     return s
@@ -64,6 +74,12 @@ def validate(data: Dict[str, Any], current: SpendSettings) -> SpendSettings:
             s.purge_days = int(data["purgeDays"])
     except (TypeError, ValueError) as exc:
         raise SettingsError("Giá trị cài đặt phải là số nguyên.") from exc
+    for key, attr in (("proposalRequiredFrom", "proposal_required_from"), ("quoteRequiredFrom", "quote_required_from")):
+        if key in data:
+            v = data[key]
+            if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= MAX_THRESHOLD:
+                raise SettingsError("Ngưỡng bắt buộc phải là số nguyên VND từ 0 đến 1.000.000.000.000.")
+            setattr(s, attr, v)
     if "proposalDepartment" in data:
         s.proposal_department = str(data["proposalDepartment"] or "").strip()[:128]
     if "appBaseUrl" in data:
@@ -86,7 +102,8 @@ def validate(data: Dict[str, Any], current: SpendSettings) -> SpendSettings:
 def save(db: Session, s: SpendSettings) -> None:
     values = {"fiscal_start_month": str(s.fiscal_start_month), "reminder_days": ",".join(map(str, s.reminder_days)),
               "reminder_hour": str(s.reminder_hour), "app_base_url": s.app_base_url, "purge_days": str(s.purge_days),
-              "proposal_department": s.proposal_department}
+              "proposal_department": s.proposal_department,
+              "proposal_required_from": str(s.proposal_required_from), "quote_required_from": str(s.quote_required_from)}
     for k, v in values.items():
         db.merge(AppSetting(key=PREFIX + k, value=v))
 

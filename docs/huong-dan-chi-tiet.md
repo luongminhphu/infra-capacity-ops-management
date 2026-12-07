@@ -2604,6 +2604,44 @@ API (module Chi phí `spend`): `/api/doc-bundles` — `POST` tải lên, `GET` d
 `POST …/analyze`, `PUT …/items`, `POST …/split`, `PUT …/links`, `GET …/items/{id}/file`, `GET …/payment-suggest`,
 `POST …/attach-to-payment`, `DELETE`.
 
+### Tài chính: quy tắc bước, ngưỡng bắt buộc, Hồ sơ khoản chi và thao tác chung
+
+**"Đã đến bước thanh toán"** (`spend/payments.py::reached`): hợp đồng đã ký, hoặc có ít nhất một đợt *đã nộp hồ sơ* / *đã trả*.
+Chỉ hợp đồng đã đến bước này mới bị tính "thiếu hồ sơ chứng từ". Đợt của hợp đồng chưa đến bước vẫn hiện trong danh sách nhưng
+không cảnh báo thiếu hồ sơ. Bản SQL `reached_sql` giữ cùng quy tắc.
+
+**Ngưỡng bắt buộc tờ trình / báo giá** (Cài đặt → Chi phí; `proposalRequiredFrom` / `quoteRequiredFrom`)
+- Khoản có ngân sách **sau VAT** từ ngưỡng trở lên thì bước tương ứng (tờ trình được duyệt / báo giá được chọn) thành bắt buộc. `0` = tắt. Số nguyên VND, tối đa 1.000 tỷ.
+- Chặn **mềm**: khoản đã có hợp đồng riêng, hoặc dự án Capex đã duyệt / đang thực hiện, chỉ hiện cảnh báo, không bị kéo lùi bước.
+- Dòng Opex **sinh từ Capex** không áp ngưỡng (tờ trình của dự án đã bao phủ). Dòng **gia hạn** có áp.
+- Ngưỡng đang tắt thì bước không hiện trong bộ đếm bước, trừ khi còn khoản nằm ở bước đó.
+
+**Tự gắn hồ sơ chứng từ vào hợp đồng**: khi đưa tài liệu đã tách vào checklist một đợt (gắn lẻ hoặc hàng loạt), hồ sơ chứa tài liệu
+được thêm liên kết tới hợp đồng của đợt, nếu chưa có (`doc_bundles.autolink_contract`; chỉ thêm, không thay liên kết cũ; cùng giao dịch với việc gắn).
+
+**Hồ sơ khoản chi** (`#/budget/item`, route `spend-item`; `GET /api/spend/workspace/{kind}/{code}`, quyền Chi phí viewer): một
+trang cho cả chuỗi của một khoản Opex / Capex gồm các khối Khoản · Tờ trình · Báo giá · Hợp đồng · Đợt · Hồ sơ chứng từ, có
+breadcrumb, mỗi khối một nút làm bước kế tiếp (kèm vai cần có) và mã bấm được. Khối chưa có dữ liệu ghi một dòng và nút làm ngay.
+Mở từ nút *Mở hồ sơ khoản chi* trên chi tiết Opex / Capex. Số truy vấn cố định, không theo số hợp đồng.
+
+**Bước và đợt thanh toán**
+- Thanh bước chỉ đi một chiều: không có bước "xong" nằm sau bước hiện tại. Hợp đồng đã chạy đợt nộp / trả coi như đã qua bước hợp đồng.
+- Khoản đã kết thúc (gia hạn, ngừng, dự án Capex đóng) hiện **một dòng đóng** thay cho các bước.
+- Dưới 640 px thanh bước thu thành bước hiện tại + `n/N`. Bước ký hợp đồng gọi là *Chốt bản*.
+- Một đợt mở khung riêng (liên kết hợp đồng, checklist, nút chính theo trạng thái); tên đợt không lặp "Đợt N".
+
+**Thao tác chung trên các trang Tài chính**
+- **Thanh hành động**: [nút chính = bước kế][nút phụ][⋯]. Lệnh hiếm hoặc phá huỷ (Xoá, Ngừng, Huỷ…) nằm trong menu ⋯.
+- **Đóng form đang nhập dở** hỏi "Bỏ thay đổi?"; form đã lưu hoặc chỉ xem thì không hỏi. *(Dev: ô chỉ để tra cứu trong hộp thoại gắn `data-nodirty` để không tính là sửa.)*
+- **Kiểm form tại chỗ**: thông báo tiếng Việt ngay dưới ô sai, con trỏ nhảy ô sai đầu tiên, không gửi request; ngày kết thúc trước ngày bắt đầu bị chặn ở ô; số tiền sau VAT tự xoá khi số trước VAT sai.
+- **Lỗi 409** (người khác vừa sửa): giữ nguyên dữ liệu đang nhập và có nút *Mở bản mới nhất*.
+- **Dòng "Đã …" + Hoàn tác**: sau khi làm xong hiện xác nhận; các lệnh sau có nút *Hoàn tác* gọi lệnh ngược sẵn có (chỉ hiện cho người có vai đủ): ngừng Opex → kích hoạt lại; duyệt / đóng Capex → trả về trạng thái trước; nộp hồ sơ đợt / ghi nhận thanh toán → lệnh huỷ tương ứng.
+- **Hoàn tác lưu và xoá**: lưu Sửa Opex (trừ khoản đang Theo Capex) / Capex có *Hoàn tác* ghi lại giá trị trước khi sửa (người khác đã sửa tiếp → 409 + *Mở bản mới nhất*; Capex đã thêm / bỏ hạng mục thì không khôi phục hạng mục). Xoá Opex vẫn hỏi xác nhận và xoá ngay; dòng “Đã xoá … · Hoàn tác” hiện trên danh sách. *Hoàn tác* chỉ có cho khoản nhập tay đang Dự kiến / Đang hiệu lực (khoản sinh từ Capex, đã ngừng hoặc đã gia hạn thì không), tạo lại khoản từ dữ liệu trước khi xoá — nhắc hạn có thể được gửi lại; **mã mới, file đính kèm và liên kết hợp đồng / tờ trình / gia hạn không khôi phục** (quyết định chủ sản phẩm).
+- **Bộ lọc** các danh sách nằm trên URL (gửi link được) và được nhớ theo từng trang trên máy chủ (`uiPref listFilter`). Danh sách trống do lọc hiện *Xoá lọc*.
+- **Thuật ngữ** (Bản chốt, UNC, bước…) có nút ⓘ giải thích; nút bị khoá ghi lý do bằng chữ.
+
+**Dữ liệu demo Tài chính**: sau khi chạy demo, `ICO_PASS='<mật khẩu admin>' python3 .claude/skills/web-layout/scripts/seed_spend.py --url http://localhost:8765` tạo Opex / Capex / hợp đồng / đợt qua API công khai (chạy lại an toàn).
+
 ## Kiến trúc
 
 Xem [README → Kiến trúc](../README.md#kiến-trúc) và bản đồ code trong `CLAUDE.md`.

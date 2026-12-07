@@ -8,6 +8,7 @@ from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from . import execution, fiscal, settings as spend_settings
+from .payments import contract_reached
 from .models import (
     BudgetPlan, BudgetPlanLine, CapexProject, Contract, ContractPayment, DocLink, OpexItem, PaymentDocument, Proposal,
     ProposalOpex, QuoteRequest, RenovationProject,
@@ -30,9 +31,10 @@ def contract_step(c: Dict[str, Any]) -> Dict[str, Any]:
     """The one next step of a contract: c = {code, status, versions, payments: [{id, seq, status}]}. `label` never carries the
     contract code (the caller shows it: `code`). A step about one instalment also carries `paymentId` and `seq`."""
     extra: Dict[str, Any] = {}
-    if c["status"] in ("draft", "negotiating"):
-        key, label, role = ("finalize", "Chốt Final", "approver") if c["versions"] else ("upload", "Tải bản v1", "editor")
-    elif c["status"] == "final":
+    behind = contract_reached(c)    # contract stage done: go on with the instalments
+    if not behind and c["status"] in ("draft", "negotiating"):
+        key, label, role = ("finalize", "Chốt bản", "approver") if c["versions"] else ("upload", "Tải bản v1", "editor")
+    elif not behind and c["status"] == "final":
         key, label, role = "sign", "Tải bản ký", "approver"
     elif not c["payments"]:
         key, label, role = "schedule", "Khai đợt thanh toán", "editor"
@@ -75,10 +77,19 @@ def _next(kind: str, current: Optional[str], f: Dict[str, Any], finished: bool) 
                 and f["daysLeft"] <= f.get("reminderDays", 0):
             return {"label": "Gia hạn", "action": "renew", "code": None, "role": "editor"}
         return None
+    if current == "proposal":
+        pl = f.get("proposalList") or []    # a proposal already in flight is opened, not duplicated
+        for status, verb, role in (("submitted", "Duyệt", "approver"), ("draft", "Hoàn tất", "editor")):
+            t = next((t for t in pl if t["status"] == status), None)
+            if t:
+                return {"label": f"{verb} tờ trình {t['code']}", "action": "pp-open", "code": t["code"], "role": role}
+        return {"label": "Soạn tờ trình", "action": "pp-new", "code": None, "role": "editor"}
+    if current == "quote":
+        return {"label": "Mở trang báo giá", "action": "qt-goto", "code": None, "role": "editor"}
     if current == "approve":
         return {"label": "Duyệt dự án", "action": "cpx-approve", "code": None, "role": "approver"}
     if current == "contract":
-        todo = next((c for c in cts if c["status"] != "signed"), None)
+        todo = next((c for c in cts if not contract_reached(c)), None)
         if todo is None:
             return {"label": "Tạo hợp đồng", "action": "ct-new", "code": None, "role": "editor"}
         return _next_of(contract_step(todo))
@@ -98,17 +109,28 @@ def steps(kind: str, f: Dict[str, Any]) -> Dict[str, Any]:
     cts = f.get("contracts") or []
     inherited = f.get("inheritedFrom") or (None if cts else f.get("inheritedContract"))
     pays = [p for c in cts for p in c["payments"]]
-    props, quotes = f.get("proposals") or [], f.get("quotes") or []
+    props, quotes = [p["status"] for p in f.get("proposalList") or []], f.get("quotes") or []
     st: Dict[str, Tuple[str, Optional[str]]] = {"info": ("done", None)}
-    st["proposal"] = _opt("approved" in props, "Đang trình" if {"draft", "submitted"} & set(props) and "approved" not in props else None)
+    pnote = "Đang trình" if {"draft", "submitted"} & set(props) and "approved" not in props else None
+    st["proposal"] = _opt("approved" in props, pnote)
     st["quote"] = _opt(bool({"selected", "closed"} & set(quotes)))
+    # Money thresholds (D7): a step becomes required from a budget (after VAT); a line with its own contract only gets a warning.
+    th, budget = f.get("thresholds") or {}, f.get("budget") or 0
+    covered = bool(f.get("inheritedContract")) and not f.get("inheritedFrom")    # Capex-generated Opex: the project's proposal covers it
+    over = {k for k in ("proposal", "quote") if th.get(k) and budget >= th[k] and st[k][0] == "optional" and not covered}
+    # a line already past the step (own contract, approved / running Capex) is only warned, never pulled back
+    own = (bool(cts) and not f.get("inheritedFrom")) or f.get("status") in ("approved", "in_progress") and kind == "capex"
+    for k in over:
+        note = pnote if k == "proposal" else None
+        st[k] = ("warn", note or ("Chưa có tờ trình được duyệt" if k == "proposal" else "Chưa có báo giá được chọn")) if own else ("todo", note)
+    required = REQUIRED | (set() if own else over)
     st["approve"] = ("done", None) if f.get("status") in ("approved", "in_progress", "closed") else ("todo", None)
     if inherited and not cts:
         note = f"Hợp đồng ở {inherited}"
         st.update({k: ("optional", note) for k in ("contract", "schedule", "payment", "docs")})
     else:
         pay_done = bool(pays) and all(p["status"] == "paid" for p in pays)
-        st["contract"] = ("done" if cts and all(c["status"] == "signed" for c in cts) else "todo", None)
+        st["contract"] = ("done" if cts and all(contract_reached(c) for c in cts) else "todo", None)
         st["schedule"] = ("done" if cts and pays and all(c["payments"] for c in cts) else "todo", None)
         st["payment"] = ("done" if pay_done else "todo", None)
         missing = sum(1 for p in pays if p["status"] == "paid" and p.get("docsMissing"))
@@ -117,20 +139,24 @@ def steps(kind: str, f: Dict[str, Any]) -> Dict[str, Any]:
             for k in ("contract", "schedule", "payment", "docs"):
                 st[k] = (st[k][0], " · ".join(x for x in (st[k][1], f"Hợp đồng ở {inherited}") if x))
     labels = STEPS[kind]
-    blocking = [k for k, _ in labels if k in REQUIRED and k != "done" and st[k][0] not in ("done", "warn", "optional")]
+    blocking = [k for k, _ in labels if k in required and k != "done" and st[k][0] not in ("done", "warn", "optional")]
     terminal = TERMINAL[kind].get(f.get("status"))
     current = None if terminal else (blocking[0] if blocking else None)
     finished = not blocking and not terminal
     st["done"] = ("done", None) if not blocking else ("todo", None)
-    out = [{"key": k, "label": lbl, "state": "current" if k == current else st[k][0], "note": st[k][1]} for k, lbl in labels]
     keys = [k for k, _ in labels]
+    if current:    # one-way bar (D11): data already present after the current step is not shown as done; optional stays
+        for k in keys[keys.index(current) + 1:]:
+            if st[k][0] in ("done", "warn"):
+                st[k] = ("todo", None)
+    out = [{"key": k, "label": lbl, "state": "current" if k == current else st[k][0], "note": st[k][1]} for k, lbl in labels]
     note = None
     budget, scheduled = f.get("budget") or 0, f.get("scheduled") or 0
     if finished and not inherited and budget > 0 and scheduled < budget:
         note = f"Lịch thanh toán mới phủ {round(scheduled * 100 / budget)}% ngân sách"
     label = terminal or (dict(labels)[current] if current else "Hoàn tất")
     return {"steps": out, "current": current, "index": keys.index(current) + 1 if current else None, "total": len(keys),
-            "label": label, "next": None if terminal else _next(kind, current, f, finished), "note": note}
+            "label": label, "terminal": bool(terminal), "next": None if terminal else _next(kind, current, f, finished), "note": note}
 
 
 def step_key(w: Dict[str, Any]) -> Optional[str]:
@@ -148,13 +174,14 @@ def _in(ids: Iterable[int]):
 
 
 def for_lines(db: Session, opex_ids: Iterable[int] = (), capex_ids: Iterable[int] = (),
-              facts: Optional[Dict[Tuple[str, int], Dict[str, Any]]] = None) -> Dict[Tuple[str, int], Dict[str, Any]]:
+              facts: Optional[Dict[Tuple[str, int], Dict[str, Any]]] = None, cfg: Any = None) -> Dict[Tuple[str, int], Dict[str, Any]]:
     """{(kind, id): steps(...)}; a fixed number of queries per chunk of 5.000 lines. `facts` (optional dict) receives the raw
     facts of each line (budget, contracts with instalments) so a caller needing both does not read them twice."""
     out: Dict[Tuple[str, int], Dict[str, Any]] = {}
+    cfg = cfg or spend_settings.load(db)
     o_chunks, c_chunks = _in(opex_ids), _in(capex_ids)
     for i in range(max(len(o_chunks), len(c_chunks))):
-        out.update(_chunk(db, o_chunks[i] if i < len(o_chunks) else [], c_chunks[i] if i < len(c_chunks) else [], facts))
+        out.update(_chunk(db, o_chunks[i] if i < len(o_chunks) else [], c_chunks[i] if i < len(c_chunks) else [], facts, cfg))
     return out
 
 
@@ -174,9 +201,10 @@ def _ancestors(db: Session, opex_rows: Dict[int, Any]) -> Dict[int, Tuple[str, O
     return anc
 
 
-def _chunk(db: Session, opex_ids: List[int], capex_ids: List[int], keep: Optional[Dict[Tuple[str, int], Dict[str, Any]]] = None) -> Dict[Tuple[str, int], Dict[str, Any]]:
+def _chunk(db: Session, opex_ids: List[int], capex_ids: List[int], keep: Optional[Dict[Tuple[str, int], Dict[str, Any]]], cfg: Any) -> Dict[Tuple[str, int], Dict[str, Any]]:
     o_ids, c_ids = set(opex_ids), set(capex_ids)
-    today, reminder = fiscal.today_vn(), max(spend_settings.load(db).reminder_days or [0])
+    today = fiscal.today_vn()
+    reminder, thresholds = max(cfg.reminder_days or [0]), {"proposal": cfg.proposal_required_from, "quote": cfg.quote_required_from}
     facts: Dict[Tuple[str, int], Dict[str, Any]] = {}
     opex_rows = {}
     if o_ids:
@@ -190,7 +218,7 @@ def _chunk(db: Session, opex_ids: List[int], capex_ids: List[int], keep: Optiona
             facts[("capex", i)] = {"status": status}
     for key, b in execution.budgets(db, opex_ids=[i for k, i in facts if k == "opex"], capex_ids=[i for k, i in facts if k == "capex"]).items():
         if key in facts:
-            facts[key].update(budget=b, scheduled=0, proposals=[], quotes=[], contracts=[], inheritedContract=None, inheritedFrom=None)
+            facts[key].update(budget=b, thresholds=thresholds, scheduled=0, proposalList=[], quotes=[], contracts=[], inheritedContract=None, inheritedFrom=None)
     anc = _ancestors(db, opex_rows)
     # contracts + instalments of the lines and of their renewal ancestors
     own: Dict[Tuple[str, int], List[Dict[str, Any]]] = {}
@@ -225,13 +253,13 @@ def _chunk(db: Session, opex_ids: List[int], capex_ids: List[int], keep: Optiona
         f["scheduled"] = sum(c["amount"] for c in f["contracts"])
     # proposals / quotes
     if o_ids:
-        for oid, status in db.query(ProposalOpex.opex_id, Proposal.status).join(Proposal, Proposal.id == ProposalOpex.proposal_id).filter(ProposalOpex.opex_id.in_(o_ids)):
-            facts[("opex", oid)]["proposals"].append(status)
+        for oid, status, code in db.query(ProposalOpex.opex_id, Proposal.status, Proposal.code).join(Proposal, Proposal.id == ProposalOpex.proposal_id).filter(ProposalOpex.opex_id.in_(o_ids)):
+            facts[("opex", oid)]["proposalList"].append({"code": code, "status": status})
         for oid, status in db.query(QuoteRequest.opex_id, QuoteRequest.status).filter(QuoteRequest.opex_id.in_(o_ids)):
             facts[("opex", oid)]["quotes"].append(status)
     if c_ids:
-        for cid, status in db.query(Proposal.capex_project_id, Proposal.status).filter(Proposal.capex_project_id.in_(c_ids)):
-            facts[("capex", cid)]["proposals"].append(status)
+        for cid, status, code in db.query(Proposal.capex_project_id, Proposal.status, Proposal.code).filter(Proposal.capex_project_id.in_(c_ids)):
+            facts[("capex", cid)]["proposalList"].append({"code": code, "status": status})
         for cid, status in db.query(QuoteRequest.capex_project_id, QuoteRequest.status).filter(QuoteRequest.capex_project_id.in_(c_ids)):
             facts[("capex", cid)]["quotes"].append(status)
     _inherit(db, facts, opex_rows, anc, own)
@@ -295,17 +323,21 @@ def filter_ids(rows: Iterable[Tuple[Any, ...]], flows: Dict[Tuple[str, int], Dic
 
 
 def summary(db: Session, fy: Optional[int] = None) -> Dict[str, List[Dict[str, Any]]]:
-    """{opex|capex: [{key, label, count}]}: open lines per current step (every step listed, even with 0)."""
+    """{opex|capex: [{key, label, count}]}: open lines per current step. Required steps are always listed, even with 0; proposal /
+    quote (Capex) are listed while their threshold is > 0 (even with 0), else only when a line is on them."""
     oq = db.query(OpexItem.id).filter(OpexItem.status.in_(("planned", "active")))
     cq = db.query(CapexProject.id).filter(CapexProject.status != "closed")
     if fy:
         oq, cq = oq.filter(OpexItem.fiscal_year == fy), cq.filter(CapexProject.fiscal_year == fy)
-    flows = for_lines(db, [i for (i,) in oq], [i for (i,) in cq])
+    cfg = spend_settings.load(db)
+    flows = for_lines(db, [i for (i,) in oq], [i for (i,) in cq], cfg=cfg)
+    shown = {"proposal": cfg.proposal_required_from > 0, "quote": cfg.quote_required_from > 0}
     out = {}
     for kind in ("opex", "capex"):
         counts: Dict[Optional[str], int] = {}
         for (k, _), w in flows.items():
             if k == kind:
                 counts[step_key(w)] = counts.get(step_key(w), 0) + 1
-        out[kind] = [{"key": k, "label": lbl, "count": counts.get(k, 0)} for k, lbl in STEPS[kind] if k in REQUIRED]
+        out[kind] = [{"key": k, "label": lbl, "count": counts.get(k, 0)} for k, lbl in STEPS[kind]
+                     if k in REQUIRED or shown.get(k) or counts.get(k)]
     return out

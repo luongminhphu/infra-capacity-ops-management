@@ -1,3 +1,4 @@
+> Giữ tên: được `design-system/ico/MASTER.md` trích dẫn. Gỡ khi MASTER thôi trích dẫn.
 # Gate 1 — PLAN-ui-modern v1 (Fable, 01/12): BLOCK → kế hoạch viết lại
 - F1 Blocker import map bị CSP chặn → Accepted: bỏ U1 dạng ES modules.
 - F2 Blocker core.js export phá test parity → Accepted: core / api / ui giữ classic script.

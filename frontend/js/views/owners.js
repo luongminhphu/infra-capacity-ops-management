@@ -409,7 +409,7 @@ async function osMailDialog() {
     <p class="muted-sub os-mail-intro">Bản nháp gửi từng owner theo quy trình ISO/IEC 27001 (A.5.9 kiểm kê tài sản, A.5.11 thu hồi, A.5.18 quyền truy cập,
       A.8.6 dung lượng). ICO không tự gửi: tải file .eml, mở bằng Outlook, xem lại rồi gửi. Backup của hệ thống được CC.</p>
     ${l.scope ? `<p class="insight-box">${esc(l.scope)}</p>` : ''}
-    <div class="form-grid-aligned dc-form">
+    <div class="form-grid-aligned dc-form" data-nodirty>
       <label class="field"><span>Kỳ rà soát</span><input id="osmPeriod" value="${esc(l.period)}" maxlength="16"></label>
       <label class="field"><span>Hạn phản hồi</span><input id="osmDue" data-date value="${esc(l.due)}"></label>
     </div>
@@ -422,7 +422,7 @@ async function osMailDialog() {
         <td class="os-row-actions"><button class="btn btn-ghost btn-sm" type="button" data-osm-preview="${esc(o.email)}" aria-label="Xem trước email gửi ${esc(o.email)}"><i data-lucide="eye"></i>Xem</button>
           <button class="btn btn-ghost btn-sm" type="button" data-osm-dl="${esc(o.email)}" aria-label="Tải bản nháp gửi ${esc(o.email)}"><i data-lucide="download"></i>.eml</button></td></tr>`).join('')}
       </tbody></table></div>` : uiEmpty('Chưa có hệ thống nào có owner trong phạm vi.')}
-    <div id="osmSystems"></div>
+    <div id="osmSystems" data-nodirty></div>
     ${l.noOwner.length ? `<p class="muted-sub">${fmtInt(l.noOwner.length)} hệ thống chưa có owner nên không có email: ${l.noOwner.slice(0, 10).map(x => esc(x.code)).join(', ')}${l.noOwner.length > 10 ? '…' : ''}.</p>` : ''}
     <details class="os-mail-tpl"><summary>Mẫu email — ${t.custom ? `đã sửa${t.updatedBy ? ` bởi ${esc(t.updatedBy)}` : ''}` : 'mặc định'}</summary>
       <label class="field"><span>Tiêu đề</span><input id="osmSubject" value="${esc(t.subject)}" maxlength="255"></label>
@@ -516,7 +516,7 @@ async function osMailDialog() {
       osMail.tpl = await api.owners.saveMailTemplate({ body: draft() });
       $('#osmSubject').value = osMail.tpl.subject;
       if (osMail.owner) await preview(osMail.owner);
-      uiSetStatus(msg, 'Đã lưu mẫu email.', 'ok');
+      uiSetStatus(msg, 'Đã lưu mẫu email.', 'ok'); uiMarkClean();
     } catch (err) { uiSetStatus(msg, err.message, 'error'); }
   };
   $('#osmReset').onclick = async () => {
