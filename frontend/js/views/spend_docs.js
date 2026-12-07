@@ -88,18 +88,49 @@ function dbBind() {
     if (spState.sub !== 'docs' || !e.target.closest('#dbList')) return;
     uiListKeys(e, 'dbCode', dbState.selected, (code, focus) => dbOpen(code, focus));
   });
-  // Shared by the blocks on the project / contract / payment / Capex details.
-  document.addEventListener('click', async (e) => {
-    const dl = e.target.closest('[data-db-dl]');
-    if (dl) {
-      const [code, id] = dl.dataset.dbDl.split(':');
-      try { await uiDownload(`/api${dbUrl(code, 'items', id, 'file')}`, {}, dl.dataset.dbName || 'chung-tu.pdf'); } catch (err) { uiAlert(err.message); }
-      return;
-    }
-    const go = e.target.closest('[data-db-goto]');
-    if (go) { dbState.selected = go.dataset.dbGoto; if ($('#spDialog').open) $('#spDialog').close(); navigateTo('spend-docs'); }
-  });
 }
+
+/* One document's buttons: name opens the quick view (page images), icon downloads the file. */
+function dbFileBtns(code, it, label) {
+  const key = `${esc(code)}:${esc(it.id)}`, name = esc(it.file.name);
+  return `<button class="btn btn-ghost btn-sm sp-link" type="button" data-db-view="${key}" data-db-pages="${esc(it.pageFrom)}-${esc(it.pageTo)}" data-db-name="${name}" title="Xem nhanh"><i data-lucide="eye"></i>${esc(label || it.file.name)}</button>
+    <button class="btn btn-ghost btn-sm" type="button" data-db-dl="${key}" data-db-name="${name}" aria-label="Tải ${name}" title="Tải về"><i data-lucide="download"></i></button>`;
+}
+
+const DB_VIEW_MAX = 40;
+function dbQuickView(code, id, pages, name) {
+  const [from, to] = pages.split('-').map(Number);
+  const last = Math.min(to, from + DB_VIEW_MAX - 1);
+  const dlg = uiDialog('dbView', { title: name, className: 'db-view-dialog' });
+  const imgs = [];
+  for (let n = from; n <= last; n += 1) {
+    imgs.push(`<figure class="db-view-page"><img loading="lazy" src="/api${esc(dbUrl(code, 'pages', `${n}.png`))}?size=l" alt="Trang ${n}"><figcaption class="muted-sub">Trang ${n}</figcaption></figure>`);
+  }
+  dlg.body.innerHTML = `<div class="db-view-bar"><span class="muted-sub">${esc(code)} · trang ${from}${to !== from ? `–${to}` : ''}</span>
+      <button class="btn btn-secondary btn-sm" type="button" data-db-dl="${esc(code)}:${esc(id)}" data-db-name="${esc(name)}"><i data-lucide="download"></i>Tải về</button></div>
+    ${to > last ? uiNote(`Hiện ${DB_VIEW_MAX} trang đầu; tải file để xem đủ ${to - from + 1} trang.`) : ''}
+    <div class="db-view-pages">${imgs.join('')}</div>`;
+  refreshIcons();
+  dlg.open();
+}
+
+// Shared by the blocks on the Opex / Capex / contract / payment / project details: bound when this module loads,
+// not when the Documents page first renders, so a detail opened directly still downloads.
+document.addEventListener('click', async (e) => {
+  const view = e.target.closest('[data-db-view]');
+  if (view) {
+    const [code, id] = view.dataset.dbView.split(':');
+    return dbQuickView(code, id, view.dataset.dbPages, view.dataset.dbName || code);
+  }
+  const dl = e.target.closest('[data-db-dl]');
+  if (dl) {
+    const [code, id] = dl.dataset.dbDl.split(':');
+    try { await uiDownload(`/api${dbUrl(code, 'items', id, 'file')}`, {}, dl.dataset.dbName || 'chung-tu.pdf'); } catch (err) { uiAlert(err.message); }
+    return;
+  }
+  const go = e.target.closest('[data-db-goto]');
+  if (go) { dbState.selected = go.dataset.dbGoto; if ($('#spDialog').open) $('#spDialog').close(); navigateTo('spend-docs'); }
+});
 
 /* ---------------------------------------------------------------- links picker (shared by the upload dialog and the detail) */
 async function dbLinkTargets(kind, contractCode) {
@@ -293,7 +324,7 @@ function dbHistoryHtml(b) {
   const lines = h.map(i => `<li>${uiTag((DB_CATS.find(c => c[0] === i.category) || [0, i.category])[1])}
       <span>Trang ${esc(i.pageFrom)}${i.pageTo !== i.pageFrom ? `–${esc(i.pageTo)}` : ''} · ${esc(i.title || '(không tiêu đề)')}</span>
       <span class="muted-sub">thay lúc ${esc(spTime(i.supersededAt))}</span>
-      ${i.file ? `<button class="btn btn-ghost btn-sm sp-link" type="button" data-db-dl="${esc(b.code)}:${esc(i.id)}" data-db-name="${esc(i.file.name)}"><i data-lucide="download"></i>${esc(i.file.name)}</button>` : ''}</li>`).join('');
+      ${i.file ? dbFileBtns(b.code, i) : ''}</li>`).join('');
   return `<details class="db-history"><summary>Các lần tách trước (${h.length})</summary><ul class="sp-files">${lines}</ul></details>`;
 }
 
@@ -334,7 +365,7 @@ function dbDraw() {
         <label class="field"><span>Số tiền (đ) — AI đọc, chưa đối chiếu</span><input data-f="amount" inputmode="numeric" value="${esc(dbAmountText(it.amount))}"></label>
         <label class="field sp-span2"><span>Serial (cách nhau dấu phẩy)</span><input data-f="serials" value="${esc((it.serials || []).join(', '))}"></label>
       </div>
-      ${it.file ? `<div class="db-file"><button class="btn btn-ghost btn-sm" type="button" data-db-dl="${esc(b.code)}:${esc(it.id)}" data-db-name="${esc(it.file.name)}"><i data-lucide="download"></i>${esc(it.file.name)}</button>
+      ${it.file ? `<div class="db-file">${dbFileBtns(b.code, it)}
         <span class="muted-sub">${esc(uiNumber((it.file.sizeBytes || 0) / 1024, 0))} KB${b.status !== 'split' ? ' · tách lại để cập nhật file' : ''}</span></div>` : ''}
     </fieldset>`).join('');
   refreshIcons();
@@ -475,7 +506,7 @@ async function dbHydrate(root) {
       el.innerHTML = bundles.map(b => `<div class="db-linked-b"><button class="btn btn-ghost btn-sm sp-link" type="button" data-db-goto="${esc(b.code)}">${esc(b.code)}</button>
           ${esc(b.title)} ${spPill(...(DB_STATUS[b.status] || ['na', b.status]))}
           <ul class="sp-files">${b.items.filter(i => i.file).map(i => `<li>${uiTag((DB_CATS.find(c => c[0] === i.category) || [0, i.category])[1])}
-            <button class="btn btn-ghost btn-sm sp-link" type="button" data-db-dl="${esc(b.code)}:${esc(i.id)}" data-db-name="${esc(i.file.name)}">${esc(i.title || i.file.name)}</button></li>`).join('')
+            ${dbFileBtns(b.code, i, i.title || i.file.name)}</li>`).join('')
             || '<li class="muted-sub">Chưa tách thành file.</li>'}</ul></div>`).join('') || '<p class="muted-sub">Chưa có hồ sơ chứng từ liên kết.</p>';
     } catch (err) { el.innerHTML = uiError(err.message); }
   }));
