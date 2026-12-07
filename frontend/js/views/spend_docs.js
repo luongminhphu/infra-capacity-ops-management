@@ -298,7 +298,7 @@ function dbDraw() {
   for (let n = 1; n <= b.pageCount; n++) {
     const i = segOf(n), it = items[i], first = it && it.pageFrom === n;
     grid += `<div class="db-tile db-g${dbGroup(it && it.category)}">
-        <span class="db-lab">${first ? esc(`#${i + 1} ${(DB_CATS.find(c => c[0] === it.category) || [0, it.category])[1]}`) : '&nbsp;'}</span>
+        ${first ? ((lab) => `<span class="db-lab" title="${lab}">${lab}</span>`)(esc(`#${i + 1} ${(DB_CATS.find(c => c[0] === it.category) || [0, it.category])[1]}`)) : '<span class="db-lab">&nbsp;</span>'}
         <button type="button" class="db-thumb" data-db-zoom="${n}" aria-label="Phóng to trang ${n}"><img src="${esc(url(n, 's'))}" alt="Trang ${n}" loading="lazy" width="160"></button>
         <span class="db-pg">Trang ${n}</span></div>`;
     if (n < b.pageCount) {
