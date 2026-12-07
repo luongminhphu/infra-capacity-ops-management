@@ -37,6 +37,10 @@ function spFilterSave(page, filter, defaults) {
 const spFilterChip = (labels) => labels.length
   ? `<div class="sp-step-chip sp-filter-chip"><span>Đang lọc: ${labels.map(esc).join(' · ')}</span><button class="chip-x" type="button" data-sp-filter-clear>Xoá lọc ✕</button></div>` : '';
 
+/* Empty list caused by a filter: say which one and offer the way out (first-time guidance stays for an unfiltered list). */
+const spFilteredEmpty = (noun, labels, action = '<button class="btn btn-ghost btn-sm" type="button" data-sp-filter-clear>Xoá lọc</button>') =>
+  uiEmpty(`Không có ${noun} ${labels.join(' · ')}.`, action);
+
 const spState = {
   sub: 'opex', meta: null, list: null, counts: null, loading: false, error: null, bound: false,
   filter: { ...SP_OPEX_DEFAULT, page: 1 }, stepLabel: '',
@@ -80,6 +84,9 @@ const spTime = (iso) => {
   return isNaN(d) ? esc(s) : uiDateTime(d);
 };
 const spPill = (tone, label) => uiPill(tone, label);
+/* Workflow state (Nháp, Đã trình, Dự kiến, Ngừng…) is not a health level: a neutral tag, never an AN TOÀN / THEO DÕI glyph (MASTER §3).
+   Only a real bad / crit outcome (Không duyệt) keeps its pill. */
+const spStatus = (tone, label) => ['ok', 'warn', 'na'].includes(tone) ? uiTag(label) : spPill(tone, label);
 
 /* Wizard parts shared by the Opex and Capex details (spend/workflow.py gives `workflow` and `refs`; absent on an older pod). */
 function spFlowHtml(wf) {
@@ -309,11 +316,13 @@ function spRenderPage() {
       <span class="sr-only">${esc(it.displayLabel)}</span></li>`;
   const groups = spBuckets(l.items).map(g => `<li class="hm-group" role="presentation"><span>${esc(g.label)}</span><span class="num">${spMoney(g.sum)}</span></li>${g.items.map(row).join('')}`).join('');
   const named = (list, v, text) => { const x = list.find(o => String(o.id) === v); return x ? text(x) : v; };
-  const filterLabels = [
-    f.status !== SP_OPEX_DEFAULT.status && (SP_STATUS_FILTER.find(([v]) => v === f.status) || ['', f.status])[1],
+  const statusLabel = f.status !== 'all' && (SP_STATUS_FILTER.find(([v]) => v === f.status) || ['', f.status])[1];
+  const otherLabels = [
     f.fy && `FY ${f.fy}`, f.category && named(m.categories, f.category, x => x.name), f.vendor && named(m.vendors, f.vendor, x => x.name),
     f.costCenter && named(m.costCenters, f.costCenter, x => `${x.code} — ${x.name}`), f.q && `“${f.q}”`, f.step && `Bước: ${spState.stepLabel || f.step}`,
   ].filter(Boolean);
+  const filterLabels = f.status !== SP_OPEX_DEFAULT.status && statusLabel ? [statusLabel, ...otherLabels] : otherLabels;   // chip: only what differs from the default
+  const emptyLabels = [statusLabel && statusLabel.toLowerCase(), ...otherLabels].filter(Boolean);
   const extraFilters = [f.fy, f.category, f.vendor, f.costCenter].filter(v => v !== '' && v !== null).length + (SP_VIEWS.some(([v]) => v === f.status) ? 0 : 1);
   $('#spendMount').innerHTML = `
     <div class="kpi-strip-wrap">${uiKpiStrip([
@@ -344,6 +353,7 @@ function spRenderPage() {
         </div>
         ${spState.error ? `${uiError(spState.error)}` : ''}
         ${groups ? `<ul class="hm-rows" id="spList" role="listbox" tabindex="0" aria-label="Khoản Opex, sắp theo ngày hết hạn">${groups}</ul>`
+          : emptyLabels.length ? spFilteredEmpty('khoản', emptyLabels, filterLabels.length ? undefined : '<button class="btn btn-ghost btn-sm" type="button" data-sp-view="all">Xem tất cả</button>')
           : uiEmpty(spCan('editor') ? 'Chưa có khoản nào khớp bộ lọc. Bước 1: bấm “Thêm khoản” hoặc “Nhập Excel”. Bước 2: chọn khoản ở danh sách để xem, gia hạn hoặc ngừng. Bước 3: theo dõi mục Sắp hết hạn.' : 'Chưa có khoản nào khớp bộ lọc. Quyền chỉnh sửa do quản trị viên cấp.',
             '<button class="btn btn-ghost btn-sm" type="button" data-open-guide>Hướng dẫn</button>')}
         <div class="hm-hint sp-pager"><span>${esc(l.total)} khoản · trang ${esc(f.page)}/${esc(pages)}</span>
@@ -470,7 +480,7 @@ async function spOpenDetail(code, focus) {
   const nx = spNext(it.workflow);
   const body = `
     ${spFlowHtml(it.workflow)}
-    <div class="sp-detail-head">${spPill(it.tone, it.displayLabel)} ${it.status === 'active' ? spDaysCell(it) : ''}</div>
+    <div class="sp-detail-head">${(it.status === 'active' ? spPill : spStatus)(it.tone, it.displayLabel)} ${it.status === 'active' ? spDaysCell(it) : ''}</div>
     <dl class="sp-dl">
       ${dl('Loại chi phí', esc(it.categoryName || '—'))}
       ${dl('Nhà cung cấp', esc(it.vendorName || '—'))}
@@ -635,9 +645,12 @@ async function spOpenForm(it) {
   const form = $('#spForm');
   const grossHint = () => {
     const net = Number(form.amountNet.value), vat = Number(form.vatPct.value || 0);
-    form.amountGross.placeholder = form.amountNet.value ? `Tự tính: ${Math.round(net * (100 + vat) / 100).toLocaleString('vi-VN')}` : 'Tự tính';
+    if (form.amountNet.value && net >= 0) { form.amountGross.placeholder = `Tự tính: ${Math.round(net * (100 + vat) / 100).toLocaleString('vi-VN')}`; return; }
+    form.amountGross.placeholder = form.amountNet.value ? '—' : 'Tự tính';       // a bad net leaves no old figure behind
+    if (form.amountNet.value) form.amountGross.value = '';
   };
   form.amountNet.addEventListener('input', grossHint); form.vatPct.addEventListener('input', grossHint); grossHint();
+  uiDateAfter(form.startDate, form.endDate);
   $('#spAssetAdd').onclick = () => { $('#spAssets').insertAdjacentHTML('beforeend', spAssetRow()); refreshIcons(); };
   $('#spAssets').onclick = (e) => { const b = e.target.closest('[data-sp-asset-del]'); if (b) b.parentElement.remove(); };
   spOnce('#spSave', async () => {
@@ -682,6 +695,7 @@ function spOpenRenew(it) {
     </form>`;
   uiPanelDialog(`Gia hạn ${esc(it.code)}`, body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="spRenewSave">Gia hạn</button>`);
+  const rf = $('#spRenewForm'); uiDateAfter(rf.startDate, rf.endDate);
   spOnce('#spRenewSave', async () => {
     const p = Object.fromEntries(new FormData($('#spRenewForm')).entries());
     ['amountNet', 'vatPct'].forEach(k => { if (p[k] === '') delete p[k]; else p[k] = Number(p[k]); });

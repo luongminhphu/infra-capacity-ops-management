@@ -45,6 +45,7 @@ async function renderPaymentsPage(keepPane) {
   const groups = payBuckets(d.items).map(g => `<li class="hm-group" role="presentation"><span>${esc(g.label)}</span><span class="num">${uiMoney(g.sum, 'VND', 3)}</span></li>${g.items.map(row).join('')}`).join('');
   const g = d.global || { open: 0, overdue: 0, missingDocs: 0, openTotal: d.openTotal || 0 };
   const { open, overdue, missingDocs: missing } = g;
+  const payViewLabel = PAY_VIEWS.find(([k]) => k === payListState.status)?.[1] || payListState.status;
   const keepHtml = keepPane && $('#ctDetail') ? $('#ctDetail').innerHTML : null;
   mount.innerHTML = `
     ${payVerdict(g)}
@@ -57,8 +58,8 @@ async function renderPaymentsPage(keepPane) {
     <section class="hm-split panel sp-split" aria-label="Danh sách đợt thanh toán">
       <div class="hm-list">
         <div class="hm-toolbar"><div class="hm-views" role="group" aria-label="Chế độ xem">${PAY_VIEWS.map(([k, t]) => `<button class="hm-view" type="button" data-paylist="${k}" aria-pressed="${payListState.status === k}">${esc(t)}</button>`).join('')}</div></div>
-        ${spFilterChip(payListState.status === PAY_DEFAULT.status ? [] : [PAY_VIEWS.find(([k]) => k === payListState.status)?.[1] || payListState.status])}
-        ${groups ? `<ul class="hm-rows" id="payList" role="listbox" tabindex="0" aria-label="Đợt thanh toán, nhóm theo hạn">${groups}</ul>` : uiEmpty('Không có đợt thanh toán nào. Bước 1: ký hợp đồng. Bước 2: lập lịch thanh toán trong', navLink('spend-contracts', 'inline-link', 'chi tiết hợp đồng') + '. Bước 3: đợt hiện ở đây để nộp hồ sơ và ghi nhận thanh toán.')}
+        ${spFilterChip(payListState.status === PAY_DEFAULT.status || payListState.status === 'all' ? [] : [payViewLabel])}
+        ${groups ? `<ul class="hm-rows" id="payList" role="listbox" tabindex="0" aria-label="Đợt thanh toán, nhóm theo hạn">${groups}</ul>` : payListState.status !== 'all' ? spFilteredEmpty('đợt', [payViewLabel.toLowerCase()], '<button class="btn btn-ghost btn-sm" type="button" data-paylist="all">Xem tất cả</button>') : uiEmpty('Không có đợt thanh toán nào. Bước 1: ký hợp đồng. Bước 2: lập lịch thanh toán trong', navLink('spend-contracts', 'inline-link', 'chi tiết hợp đồng') + '. Bước 3: đợt hiện ở đây để nộp hồ sơ và ghi nhận thanh toán.')}
         <div class="hm-hint"><span>${d.items.length} đợt · sớm nhất trước</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>
       </div>
       <div class="hm-detail sp-detail" id="ctDetail" aria-live="polite" aria-labelledby="spPaneTitle">${keepHtml !== null ? keepHtml : d.items.length ? uiNote('Đang mở…') : uiEmpty('Chưa có đợt nào để chọn.', navLink('spend-contracts', 'btn btn-secondary btn-sm', 'Mở Hợp đồng để thêm đợt'))}</div>
@@ -91,7 +92,7 @@ async function payShowItem(row) {
   const lead = `<p class="pay-pane-lead">${spRefLink(code)} ${esc(row.contractTitle || '')}${row.vendor ? ` · ${esc(row.vendor)}` : ''}</p>
     <div class="pay-summary"><span>Số tiền: <b>${spMoney(it.amount)}</b></span>
       <span>${spPill(it.tone, it.dueLabel)}${it.dueDate ? ` Hạn ${spDate(it.dueDate)}` : ''}</span>
-      <span>${spPill(...(PAY_STATUS[it.status] || ['na', it.statusLabel]))}</span></div>`;
+      <span>${spStatus(...(PAY_STATUS[it.status] || ['na', it.statusLabel]))}</span></div>`;
   const actions = spActionsHtml({ primary: payPrimary(it, 'btn-primary'),
     secondary: [{ attr: 'data-pay-contract="1"', label: 'Mở hợp đồng' }], more: payMore(it) });
   const host = uiPaneOrDialog('#ctDetail', esc(payName(row)), code, `${lead}<div class="pay-item open"><div class="pay-body">${payItemHtml(it, code, true)}</div></div>`, actions);

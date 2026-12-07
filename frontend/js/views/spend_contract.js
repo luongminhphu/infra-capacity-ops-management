@@ -235,7 +235,7 @@ async function ctOpenDetail(code, focus) {
   const valueDd = `${c.value == null ? '—' : spMoney(c.value)}${c.valueSource ? `<span class="muted-sub">${esc(c.valueSource)}</span>` : ''}
      `;
   const body = `
-    <div class="sp-detail-head">${spPill(...(CT_STATUS[c.status] || ['na', c.statusLabel]))}</div>
+    <div class="sp-detail-head">${spStatus(...(CT_STATUS[c.status] || ['na', c.statusLabel]))}</div>
     ${ctFlow(c, linkBtn)}
     <dl class="sp-dl">
       ${rel ? '' : dl('Gắn với', `${lineLabel} ${linkBtn}<span class="muted-sub">${esc(c.linkTitle || '')}</span>`)}

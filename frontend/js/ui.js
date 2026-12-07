@@ -971,11 +971,11 @@ function uiParseVnDate(text) {
   return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d ? uiIsoDay(y, mo - 1, d) : null;
 }
 /* Message for a typed value ('' = fine); `iso` is the parse result. */
-function uiDateProblem(text, iso, min, max, required) {
+function uiDateProblem(text, iso, min, max, required, minMsg) {
   if (!text.trim()) return required ? 'Cần nhập ngày.' : '';
   if (iso === undefined) return 'Nhập ngày dạng dd/mm/yyyy.';
   if (iso === null) return 'Ngày này không có trong lịch.';
-  if (min && iso < min) return `Không sớm hơn ${uiVnDate(min)}.`;
+  if (min && iso < min) return minMsg || `Không sớm hơn ${uiVnDate(min)}.`;
   if (max && iso > max) return `Không muộn hơn ${uiVnDate(max)}.`;
   return '';
 }
@@ -1033,7 +1033,7 @@ function uiDateUpgrade(root) {
     const commit = (mode = 'fire') => {
       const keep = mode === 'keep';
       const iso = uiParseVnDate(txt.value);
-      const msg = uiDateProblem(txt.value, iso, attr('min'), attr('max'), el.required);
+      const msg = uiDateProblem(txt.value, iso, attr('min'), attr('max'), el.required, attr('data-min-msg'));
       const next = !msg && iso ? iso : '';
       txt.setCustomValidity(msg);
       show(msg);
@@ -1139,6 +1139,12 @@ document.addEventListener('input', (e) => {
   const t = /** @type {Element} */ (e.target);
   if (t.matches && t.matches('input[data-money]')) uiMoneyHint(/** @type {HTMLInputElement} */ (t));
 });
+/* End date must not precede the start date: the end box gets `min` = start and one message under itself. */
+function uiDateAfter(/** @type {HTMLInputElement} */ start, /** @type {HTMLInputElement} */ end) {
+  end.setAttribute('data-min-msg', 'Ngày kết thúc phải sau ngày bắt đầu.');
+  const sync = () => { if (start.value) end.setAttribute('min', start.value); else end.removeAttribute('min'); };
+  start.addEventListener('input', sync); start.addEventListener('change', sync); sync();
+}
 /* Save handlers call this first: a date typed wrong is '' in the carrier, so without it the form would save a blank.
    Focuses and reports the first bad box; true = every date box in `root` is fine. */
 function uiDatesValid(root) {
@@ -1167,6 +1173,7 @@ function uiFieldMessage(/** @type {HTMLInputElement} */ el) {
   return 'Giá trị không hợp lệ.';
 }
 function uiFieldCheck(/** @type {HTMLInputElement} */ el) {
+  const moneyBad = el.matches('[data-money]') && el.nextElementSibling?.classList.contains('is-bad');   // the money hint already says it
   const bad = el.willValidate && !el.checkValidity();
   el.toggleAttribute('aria-invalid', bad);
   if (bad) el.setAttribute('aria-invalid', 'true');
@@ -1175,6 +1182,7 @@ function uiFieldCheck(/** @type {HTMLInputElement} */ el) {
   if (!el.id) el.id = `ui-f-${++uiFieldSeq}`;
   const host = el.closest('.field') || el.parentElement;
   const errId = `${el.id}-err`;
+  if (bad && moneyBad) { host.querySelector(`[id="${errId}"]`)?.remove(); return true; }
   let err = /** @type {HTMLElement|null} */ (host.querySelector(`[id="${errId}"]`));
   const ids = (el.getAttribute('aria-describedby') || '').split(' ').filter(x => x && x !== errId);
   if (!bad) { err?.remove(); if (ids.length) el.setAttribute('aria-describedby', ids.join(' ')); else el.removeAttribute('aria-describedby'); return false; }

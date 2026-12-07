@@ -268,7 +268,7 @@ function dbShow(b, focus) {
   const btn = (attr, text, cls = 'btn-secondary', icon = '') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${icon ? `<i data-lucide="${icon}"></i>` : ''}${text}</button>`;
   const body = `
     ${flow}
-    <div class="sp-detail-head">${spPill(tone, label)}${uiTag(`${b.pageCount} trang`)}${b.splitAt ? `<span class="muted-sub">Tách lúc ${esc(spTime(b.splitAt))}</span>` : ''}</div>
+    <div class="sp-detail-head">${spStatus(tone, label)}${uiTag(`${b.pageCount} trang`)}${b.splitAt ? `<span class="muted-sub">Tách lúc ${esc(spTime(b.splitAt))}</span>` : ''}</div>
     ${dbCanEdit() ? `<label class="field db-title"><span>Tiêu đề hồ sơ</span><input id="dbTitle" maxlength="255" value="${esc(b.title)}" placeholder="Nhà cung cấp - Opex / Capex / Dự án - Nội dung"></label>` : ''}
     ${uiNote(DB_NOTE)}
     ${analyzing ? uiLoading('AI đang phân tích — trang tự cập nhật khi xong…') : ''}
@@ -536,7 +536,7 @@ async function dbHydrate(root) {
       const list = (await api.spendDocs.listBundles({ query: { [DB_QUERY[el.dataset.dbKind]]: el.dataset.dbId, limit: 10 } })).items;
       const bundles = await Promise.all(list.map(x => api.spendDocs.bundleDetail(x.code)));
       el.innerHTML = bundles.map(b => `<div class="db-linked-b"><button class="btn btn-ghost btn-sm sp-link" type="button" data-db-goto="${esc(b.code)}">${esc(b.code)}</button>
-          ${esc(b.title)} ${spPill(...(DB_STATUS[b.status] || ['na', b.status]))}
+          ${esc(b.title)} ${spStatus(...(DB_STATUS[b.status] || ['na', b.status]))}
           <ul class="sp-files">${b.items.filter(i => i.file).map(i => `<li>${uiTag((DB_CATS.find(c => c[0] === i.category) || [0, i.category])[1])}
             ${dbFileBtns(b.code, i, i.title || i.file.name)}</li>`).join('')
             || '<li class="muted-sub">Chưa tách thành file.</li>'}</ul></div>`).join('') || '<p class="muted-sub">Chưa có hồ sơ chứng từ liên kết.</p>';
