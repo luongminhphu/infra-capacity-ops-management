@@ -156,7 +156,7 @@ async function ctOpenCreate(prefill) {
   const body = `<form id="ctForm" class="sp-form" novalidate><div class="src-grid">
       <label class="field sp-span2"><span>Tên hợp đồng *</span><input name="title" maxlength="255" value="${esc(p.title || '')}" placeholder="Vd: Hợp đồng gia hạn bảo hành Dell 2027"></label>
       <label class="field"><span>Gắn với *</span><select name="kind">${spOpt('opex', 'Khoản Opex', p.kind || 'opex')}${spOpt('capex', 'Dự án Capex', p.kind)}</select></label>
-      <label class="field"><span>Mã Opex / Capex *</span><input name="code" list="ctCodeList" maxlength="20" value="${esc(p.code || '')}" placeholder="OPX-2026-0001 hoặc CPX-2026-0001"></label>
+      <label class="field"><span>Mã Opex / Capex *</span><input name="code" data-field="opexCode capexCode" list="ctCodeList" maxlength="20" value="${esc(p.code || '')}" placeholder="OPX-2026-0001 hoặc CPX-2026-0001"></label>
       <label class="field"><span>Nhà cung cấp</span><input name="vendorName" list="spVendorList" maxlength="255" placeholder="Mặc định theo khoản Opex"></label>
       <label class="field sp-span2"><span>Ghi chú</span><textarea name="note" rows="2" maxlength="5000"></textarea></label>
     </div>
@@ -171,7 +171,7 @@ async function ctOpenCreate(prefill) {
     const payload = { title: fd.title, note: fd.note, vendorName: fd.vendorName || undefined, proposalCode: fd.proposalCode || undefined };
     payload[fd.kind === 'capex' ? 'capexCode' : 'opexCode'] = fd.code.trim();
     try { const c = await api.spendContracts.createContract({ body: payload }); $('#spDialog').close(); ctState.selected = c.code; await ctRefresh(); ctOpenDetail(c.code); }
-    catch (err) { spMsg(err.message); }
+    catch (err) { if (!uiFieldError($('#ctForm'), err)) spMsg(err.message); }
   });
 }
 
@@ -359,14 +359,14 @@ const CT_MAX_MONEY = 999999999999999;   // spend/service.py::_money
 
 function ctValueDialog(c, reopen) {
   uiPanelDialog(`Giá trị ${esc(c.code)}`, `<form class="sp-form" novalidate><div class="src-grid">
-      <label class="field"><span>Giá trị hợp đồng (đ, sau VAT)</span><input type="number" data-money id="ctValue" min="1" step="1" value="${esc(c.valueOverridden ? c.value : '')}" placeholder="Theo ngân sách"${!c.valueOverridden && c.value ? ` data-auto="${esc(c.value)}"` : ''}></label>
+      <label class="field"><span>Giá trị hợp đồng (đ, sau VAT)</span><input type="number" data-money id="ctValue" data-field="value" min="1" step="1" value="${esc(c.valueOverridden ? c.value : '')}" placeholder="Theo ngân sách"${!c.valueOverridden && c.value ? ` data-auto="${esc(c.value)}"` : ''}></label>
       <label class="field"><span>Nguồn giá trị</span><input type="text" id="ctValueNote" maxlength="255" value="${esc(c.valueOverridden ? c.valueSource || '' : '')}" placeholder="Vd: Theo bản ký ngày 05/12"></label></div></form>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="ctValueSave" data-validate>Lưu</button>`);
   spOnce('#ctValueSave', async () => {
     const err = uiRangeError($('#ctValue'), 1, CT_MAX_MONEY, 'Giá trị', true);
     if (err) { spMsg(err); return; }
     try { await api.spendContracts.setValue(c.code, { body: { value: Number($('#ctValue').value), note: $('#ctValueNote').value } }); $('#spDialog').close(); await reopen(); }
-    catch (err) { spMsg(err.message); }
+    catch (err) { if (!uiFieldError($('#ctValue').form, err)) spMsg(err.message); }
   });
 }
 

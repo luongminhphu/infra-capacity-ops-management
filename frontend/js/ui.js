@@ -1253,6 +1253,32 @@ function uiFieldCheck(/** @type {HTMLInputElement} */ el) {
   el.setAttribute('aria-describedby', [...ids, errId].join(' '));
   return true;
 }
+/* A box the server refused (`err.field` = API key, see ApiError): finds it by [name="key"] or [data-field~="key"] (boxes read
+   by id), `items.<row>.<key>` = box [data-i="key"] of the row-th [data-item-id]. Shows the message under it like uiFormValid,
+   focuses it and keeps it until the user types again (a date box clears on its own typing). false = no such box: the caller
+   shows the message in the dialog strip as before. */
+function uiFieldError(/** @type {Element} */ form, /** @type {{ field?: string, message: string }} */ err) {
+  const key = err && err.field;
+  if (!key) return false;
+  const row = /^items\.(\d+)\.(.+)$/.exec(key);
+  let el = row ? form.querySelectorAll('[data-item-id]')[+row[1]]?.querySelector(`[data-i="${CSS.escape(row[2])}"]`)
+    : form.querySelector(`[name="${CSS.escape(key)}"], [data-field~="${CSS.escape(key)}"]`);
+  if (!el) return false;
+  const date = el.matches('[data-date-on]');
+  if (date) el = /** @type {HTMLInputElement} */ (el.previousElementSibling?.querySelector('input'));      // the visible text box
+  if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement)) return false;
+  const box = /** @type {HTMLInputElement} */ (el);
+  const line = date ? box.closest('.date-field')?.querySelector('.field-error') : null;    // a date box owns its message line
+  box.setCustomValidity(err.message);
+  if (line) { line.textContent = err.message; line.removeAttribute('hidden'); box.setAttribute('aria-invalid', 'true'); }
+  else uiFieldCheck(box);
+  form.addEventListener('input', () => {                // any edit in the form lifts the server's verdict (it may have depended on another box)
+    box.setCustomValidity('');
+    if (line) { line.textContent = ''; line.setAttribute('hidden', ''); box.removeAttribute('aria-invalid'); } else uiFieldCheck(box);
+  }, { once: true });
+  el.focus();
+  return true;
+}
 function uiFormValid(/** @type {Element} */ root) {
   const NON_BOX = `${UI_NON_FIELD}, [type="hidden"], [data-date-on]`;
   const boxes = () => /** @type {HTMLInputElement[]} */ ([...root.querySelectorAll('input, select, textarea')]

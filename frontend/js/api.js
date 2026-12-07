@@ -9,16 +9,18 @@ const API_BASE = '/api';
 
 
 class ApiError extends Error {
-  constructor(status, message) {
+  /** @param {number} status @param {string} message @param {string} [field] API key of the form box the server refused */
+  constructor(status, message, field) {
     super(message);
     this.status = status;
+    this.field = field;
   }
 }
 
 /* Every failed call says what happened and what to do next (one place for pages, dialogs and downloads):
    the server's detail when it gave one, otherwise the cause by status; a server fault also carries the request id
    an admin traces in Hệ thống → Nhật ký. */
-function apiError(status, detail, res) {
+function apiError(status, detail, res, field) {
   const rid = res && res.headers.get('X-Request-ID');
   const why = {
     0: 'Không kết nối được máy chủ ICO (mạng, VPN hoặc máy chủ đang khởi động lại). Kiểm tra kết nối rồi thử lại.',
@@ -29,7 +31,7 @@ function apiError(status, detail, res) {
     429: 'Gửi quá nhiều yêu cầu. Đợi một phút rồi thử lại.',
   }[status] || (status >= 500 ? 'Máy chủ ICO gặp lỗi khi xử lý. Thử lại sau ít phút; lặp lại thì báo quản trị viên.' : `Yêu cầu không hợp lệ (${status}).`);
   const text = typeof detail === 'string' && detail.trim() ? detail.trim() : why;
-  return new ApiError(status, status >= 500 && rid ? `${text} Mã yêu cầu: ${rid}.` : text);
+  return new ApiError(status, status >= 500 && rid ? `${text} Mã yêu cầu: ${rid}.` : text, typeof field === 'string' ? field : undefined);
 }
 
 /* One retry for a read (GET) that met a pod restarting during a deploy (network error, 502 / 504) or a busy pod (503 +
@@ -74,7 +76,7 @@ async function apiRequest(path, options = {}) {
     try { data = JSON.parse(text); } catch { data = text; }
   }
 
-  if (!res.ok) throw apiError(res.status, data && data.detail, res);
+  if (!res.ok) throw apiError(res.status, data && data.detail, res, data && data.field);
   if (options.method && options.method !== 'GET' && !API_CACHE_KEEP.test(path.split('?')[0])) apiCacheClear();   // a write may change any page's data
   return data;
 }

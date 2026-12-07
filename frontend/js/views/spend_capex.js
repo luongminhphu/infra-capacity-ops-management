@@ -369,6 +369,6 @@ async function cpxOpenForm(p) {
         } };
       }
       cpxReconcileMsg(saved.reconcile, head, { undo });
-    } catch (err) { spMsg(err.message); }
+    } catch (err) { if (!uiFieldError($('#cpxForm'), err)) spMsg(err.message); }
   });
 }

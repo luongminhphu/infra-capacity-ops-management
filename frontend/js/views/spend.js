@@ -741,7 +741,7 @@ async function spOpenForm(it) {
         await spRefresh({ open: saved.code });
       } };
       spMsg(`Đã lưu ${saved.code}`, true, null, { undo });
-    } catch (err) { spMsg(err, false, it && (async () => spOpenForm(await api.spend.getOpex(it.code)))); }
+    } catch (err) { if (!uiFieldError(form, err)) spMsg(err, false, it && (async () => spOpenForm(await api.spend.getOpex(it.code)))); }
   });
 }
 
@@ -773,7 +773,7 @@ function spOpenRenew(it) {
       const n = await api.spend.renewOpex(it.code, { body: p });
       await spRefresh({ open: n.code });
       spMsg(`Đã tạo khoản gia hạn ${n.code}`, true);
-    } catch (err) { spMsg(err, false, () => spOpenDetail(it.code)); }
+    } catch (err) { if (!uiFieldError(rf, err)) spMsg(err, false, () => spOpenDetail(it.code)); }
   });
 }
 

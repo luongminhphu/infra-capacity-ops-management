@@ -22,6 +22,7 @@ from ..features import require_feature
 from ..models import User
 from ..pagination import paginate
 from ..spend import ai, codes, files, fiscal, prices, quote_eval, quote_layout as ql, quotes as qm, service, settings as spend_settings
+from ..spend.errors import bad as _bad
 from ..spend.models import (
     WORKSTREAMS, CapexItem, CapexProject, Contract, EvaluationCriterion, EvaluationScore, OpexItem, QuoteRequest, Quotation,
     QuotationFinding, QuotationLine, RenovationProject, SpendAiConfig, SpendFile, SpendQuoteLayout, SpendVendor,
@@ -34,10 +35,6 @@ STATUS_LABELS = {"draft": "Nháp", "comparing": "Đang so sánh", "selected": "�
 STATE_LABELS = {"pending": "Chưa đọc", "extracted": "Đã đọc — chờ kiểm tra", "verified": "Đã kiểm tra", "failed": "Không đọc được"}
 VENDOR_STATUS = {"active": "Đang dùng", "paused": "Tạm ngừng", "blocked": "Không hợp tác"}
 MAX_LINES = 500
-
-
-def _bad(msg: str):
-    raise HTTPException(400, msg)
 
 
 def _d(v: Any) -> Optional[Decimal]:

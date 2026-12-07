@@ -107,10 +107,10 @@ async function payRender(code) {
   const editP = payState.editing && payState.editing.startsWith('edit:') ? d.items.find(x => `edit:${x.id}` === payState.editing) : null;
   const form = spCan('editor') && (payState.editing === 'new' || editP) ? `<div class="pay-form">
       <div class="src-grid">
-        <label class="field sp-span2"><span>Nội dung đợt *</span><input type="text" id="payTitle" maxlength="255" value="${esc(editP ? editP.title : '')}" placeholder="Vd: Tạm ứng 30% khi ký hợp đồng"></label>
-        <label class="field"><span>% giá trị hợp đồng</span><input type="number" id="payPct" min="0" max="100" step="0.01" value="${esc(editP && editP.percent !== null ? editP.percent : '')}"></label>
-        <label class="field"><span>Hoặc số tiền (đ, sau VAT)</span><input type="number" data-money id="payAmount" min="0" step="1" value="${esc(editP ? editP.amount : '')}" placeholder="Tự tính theo %"></label>
-        <label class="field"><span>Hạn thanh toán</span><input data-date id="payDue" value="${esc(editP && editP.dueDate ? editP.dueDate : '')}"></label>
+        <label class="field sp-span2"><span>Nội dung đợt *</span><input type="text" id="payTitle" data-field="title" maxlength="255" value="${esc(editP ? editP.title : '')}" placeholder="Vd: Tạm ứng 30% khi ký hợp đồng"></label>
+        <label class="field"><span>% giá trị hợp đồng</span><input type="number" id="payPct" data-field="percent" min="0" max="100" step="0.01" value="${esc(editP && editP.percent !== null ? editP.percent : '')}"></label>
+        <label class="field"><span>Hoặc số tiền (đ, sau VAT)</span><input type="number" data-money id="payAmount" data-field="amount" min="0" step="1" value="${esc(editP ? editP.amount : '')}" placeholder="Tự tính theo %"></label>
+        <label class="field"><span>Hạn thanh toán</span><input data-date id="payDue" data-field="dueDate" value="${esc(editP && editP.dueDate ? editP.dueDate : '')}"></label>
         <label class="field"><span>Điều kiện</span><input type="text" id="payCond" maxlength="500" value="${esc(editP ? editP.condition || '' : '')}" placeholder="Vd: sau khi nghiệm thu"></label>
         <label class="field sp-span2"><span>Ghi chú</span><input type="text" id="payNote" maxlength="2000" value="${esc(editP ? editP.note || '' : '')}"></label>
       </div>
@@ -139,7 +139,7 @@ async function payRender(code) {
 /* `mount` = element whose clicks are handled; `reload` redraws it after a change (the contract dialog, or the instalment pane). */
 function payBind(code, mount, reload) {
   // `done` = confirmation shown after the redraw; `undo` = inverse command (only when the role allows it)
-  const run = async (fn, done, undo) => { try { await fn(); await reload(); if (done) spMsg(done, true, null, { undo }); } catch (err) { spMsg(err.message); } };
+  const run = async (fn, done, undo) => { try { await fn(); await reload(); if (done) spMsg(done, true, null, { undo }); } catch (err) { if (!uiFieldError(mount, err)) spMsg(err.message); } };
   const seq = (id) => (payState.data.items.find(x => String(x.id) === String(id)) || {}).seq;
   const ids = (v) => v.split(':');
   mount.onclick = async (e) => {

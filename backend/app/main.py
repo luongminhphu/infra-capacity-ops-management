@@ -5,6 +5,8 @@ from pathlib import Path
 
 from sqlalchemy.exc import IntegrityError, TimeoutError as SATimeoutError
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -41,6 +43,7 @@ from .routers import owner_portal as owner_portal_router
 from .routers import reviews as reviews_router
 from .routers import owners as owners_router
 from .routers import api_catalog as api_catalog_router
+from .spend.errors import FieldError
 from .spend import reminders as spend_reminders, service as spend_service
 from .security import ensure_bootstrap_admin
 from .shared.blobstore import BlobError, BlobNotFound, safe_error
@@ -123,6 +126,49 @@ async def lifespan(app: FastAPI):
 
 # No public Swagger / ReDoc / schema: admins read the API through /api/admin/api-catalog and /api/admin/openapi.json.
 app = FastAPI(title="Infra Capacity Ops Management API", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.exception_handler(FieldError)
+async def _field_error(request: Request, exc: FieldError):
+    """A form box the server refused: 400 with a Vietnamese `detail` (always a string) and, when one box is to blame, its API key in `field`."""
+    body = {"detail": exc.detail}
+    if exc.field:
+        body["field"] = exc.field
+    return JSONResponse(status_code=exc.status_code, content=body)
+
+
+_PYDANTIC_VI = {
+    "missing": "Thiếu trường {f}.", "int_parsing": "{f} phải là số nguyên.", "int_from_float": "{f} phải là số nguyên.",
+    "float_parsing": "{f} phải là số.", "decimal_parsing": "{f} phải là số.", "bool_parsing": "{f} phải là đúng hoặc sai.",
+    "date_parsing": "{f} phải là ngày dạng YYYY-MM-DD.", "date_from_datetime_parsing": "{f} phải là ngày dạng YYYY-MM-DD.",
+    "datetime_parsing": "{f} phải là ngày giờ hợp lệ.", "string_type": "{f} phải là chuỗi chữ.", "list_type": "{f} phải là danh sách.",
+    "dict_type": "{f} phải là một đối tượng.", "json_invalid": "Nội dung gửi lên không phải JSON hợp lệ.",
+    "string_too_long": "{f} quá dài (tối đa {max_length} ký tự).", "string_too_short": "{f} quá ngắn (tối thiểu {min_length} ký tự).",
+    "greater_than": "{f} phải lớn hơn {gt}.", "greater_than_equal": "{f} không được nhỏ hơn {ge}.",
+    "less_than": "{f} phải nhỏ hơn {lt}.", "less_than_equal": "{f} không được lớn hơn {le}.",
+    "too_short": "{f} cần ít nhất {min_length} phần tử.", "too_long": "{f} tối đa {max_length} phần tử.",
+    "string_pattern_mismatch": "{f} không đúng định dạng.", "literal_error": "{f} không thuộc giá trị cho phép.",
+    "enum": "{f} không thuộc giá trị cho phép.",
+}
+
+
+@app.exception_handler(RequestValidationError)
+async def _request_invalid(request: Request, exc: RequestValidationError):
+    """FastAPI's 422 in Vietnamese: `detail` names the first bad input, `field` is its name (last text part of `loc`), `errors` keeps the full list."""
+    errors = exc.errors()
+    first = errors[0] if errors else {}
+    names = [p for p in first.get("loc", ()) if isinstance(p, str) and p not in ("body", "query", "path", "header", "cookie")]
+    field = names[-1] if names else None
+    ctx = first.get("ctx") or {}
+    tpl = _PYDANTIC_VI.get(first.get("type", ""), "{f} không hợp lệ.")
+    try:
+        msg = tpl.format(f=field or "Dữ liệu", **{k: v for k, v in ctx.items() if isinstance(v, (int, float, str))})
+    except (KeyError, IndexError):
+        msg = f"{field or 'Dữ liệu'} không hợp lệ."
+    body = {"detail": msg, "errors": jsonable_encoder(errors, exclude={"input", "ctx", "url"})}
+    if field:
+        body["field"] = field
+    return JSONResponse(status_code=422, content=body)
 
 
 @app.exception_handler(InvalidStoredValue)

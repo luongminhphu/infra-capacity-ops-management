@@ -21,6 +21,7 @@ from ..features import require_feature
 from ..models import User
 from ..spend import codes, doc_bundles, files, quotes as qm, renovation as rv, service
 from ..spend.fiscal import today_vn
+from ..spend.errors import bad as _bad
 from ..spend.models import (
     COST_KINDS, PROJECT_PHASES, CapexProject, DocItem, ProjectMilestone, Quotation, QuotationLine, QuoteRequest, RenovationCost,
     RenovationCostGroup, RenovationProject, SpendFile, SpendVendor,
@@ -37,10 +38,6 @@ SCALE_FIELDS = (("nodes", "nodes", "số node mạng"), ("headcount", "headcount
 MAX_AMOUNT = 10 ** 13
 MAX_GROUPS = 60
 FLOOR_RE = re.compile(r"^[A-Z0-9][A-Z0-9_.-]{0,31}$")
-
-
-def _bad(msg: str):
-    raise HTTPException(400, msg)
 
 
 # ================================================================ groups

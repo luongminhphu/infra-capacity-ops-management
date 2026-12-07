@@ -18,6 +18,7 @@ from sqlalchemy.orm.attributes import set_committed_value
 from ..models import AuditLog, User
 from ..timeutil import to_iso_utc
 from . import codes, fiscal
+from .errors import bad as _bad
 from .models import (
     BILLING_CYCLES, OpexAsset, OpexAttachment, OpexItem, SpendCategory, SpendCostCenter, SpendFile, SpendVendor,
 )
@@ -168,44 +169,40 @@ def serialize(item: OpexItem, lk: Lookups, today: dt.date, cfg: SpendSettings, c
 MAX_ASSETS = 500                       # devices listed on one Opex
 
 
-def _bad(msg: str):
-    raise HTTPException(400, msg)
-
-
-def _date(v: Any, label: str) -> dt.date:
+def _date(v: Any, label: str, field: Optional[str] = None) -> dt.date:
     try:
         return dt.date.fromisoformat(str(v))
     except (TypeError, ValueError):
-        _bad(f"{label} không hợp lệ (định dạng YYYY-MM-DD).")
+        _bad(f"{label} không hợp lệ (định dạng YYYY-MM-DD).", field)
 
 
-def past_date(v: Any, label: str) -> dt.date:
+def past_date(v: Any, label: str, field: Optional[str] = None) -> dt.date:
     """Date of a past event typed by hand (legacy entry): from 2000 up to today VN."""
     from .fiscal import today_vn
-    d = _date(v, label)
+    d = _date(v, label, field)
     if d.year < 2000 or d > today_vn():
-        _bad(f"{label} phải từ năm 2000 đến hôm nay.")
+        _bad(f"{label} phải từ năm 2000 đến hôm nay.", field)
     return d
 
 
-def _money(v: Any, label: str) -> int:
+def _money(v: Any, label: str, field: Optional[str] = None) -> int:
     if isinstance(v, bool) or not isinstance(v, (int, float, str)):
-        _bad(f"{label} phải là số tiền (đồng).")
+        _bad(f"{label} phải là số tiền (đồng).", field)
     try:
         d = Decimal(str(v))
     except ArithmeticError:
-        _bad(f"{label} phải là số tiền (đồng).")
+        _bad(f"{label} phải là số tiền (đồng).", field)
     if d != d.to_integral_value() or d < 0 or d > Decimal("999999999999999"):
-        _bad(f"{label} phải là số nguyên đồng, không âm.")
+        _bad(f"{label} phải là số nguyên đồng, không âm.", field)
     return int(d)
 
 
-def _text(v: Any, label: str, max_len: int, required: bool = False) -> Optional[str]:
+def _text(v: Any, label: str, max_len: int, required: bool = False, field: Optional[str] = None) -> Optional[str]:
     s = str(v).strip() if v is not None else ""
     if required and not s:
-        _bad(f"Thiếu {label}.")
+        _bad(f"Thiếu {label}.", field)
     if len(s) > max_len:
-        _bad(f"{label} dài tối đa {max_len} ký tự.")
+        _bad(f"{label} dài tối đa {max_len} ký tự.", field)
     return s or None
 
 
@@ -238,9 +235,9 @@ def resolve_vendor(db: Session, data: Dict[str, Any], user: User, request: Optio
     if data.get("vendorId"):
         v = db.get(SpendVendor, int(data["vendorId"]))
         if not v:
-            _bad("Nhà cung cấp không tồn tại.")
+            _bad("Nhà cung cấp không tồn tại.", "vendorId")
         return v.id
-    name = _text(data.get("vendorName"), "nhà cung cấp", 255, required=True)
+    name = _text(data.get("vendorName"), "nhà cung cấp", 255, required=True, field="vendorName")
     key = norm_name(name)
     v = find_vendor(db, name)
     if not v:
@@ -255,49 +252,49 @@ def apply_fields(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSe
                  request: Optional[Request], creating: bool) -> None:
     cat = db.get(SpendCategory, int(data.get("categoryId") or 0))
     if not cat:
-        _bad("Chọn loại chi phí.")
+        _bad("Chọn loại chi phí.", "categoryId")
     item.category_id = cat.id
-    item.title = _text(data.get("title"), "nội dung dịch vụ", 255, required=True)
-    item.description = _text(data.get("description"), "mô tả", 5000)
+    item.title = _text(data.get("title"), "nội dung dịch vụ", 255, required=True, field="title")
+    item.description = _text(data.get("description"), "mô tả", 5000, field="description")
     item.vendor_id = resolve_vendor(db, data, user, request)
     if creating or "contractRef" in data:     # the edit form omits the box once a contract is attached: keep the old value
-        item.contract_ref = _text(data.get("contractRef"), "mã hợp đồng", 64)
-    item.po_ref = _text(data.get("poRef"), "mã PO", 64)
-    item.start_date = _date(data.get("startDate"), "Ngày bắt đầu")
-    item.end_date = _date(data.get("endDate"), "Ngày kết thúc")
+        item.contract_ref = _text(data.get("contractRef"), "mã hợp đồng", 64, field="contractRef")
+    item.po_ref = _text(data.get("poRef"), "mã PO", 64, field="poRef")
+    item.start_date = _date(data.get("startDate"), "Ngày bắt đầu", "startDate")
+    item.end_date = _date(data.get("endDate"), "Ngày kết thúc", "endDate")
     if item.end_date < item.start_date:
-        _bad("Ngày kết thúc phải sau ngày bắt đầu.")
+        _bad("Ngày kết thúc phải sau ngày bắt đầu.", "endDate")
     cycle = data.get("billingCycle") or "yearly"
     if cycle not in BILLING_CYCLES:
-        _bad("Chu kỳ không hợp lệ.")
+        _bad("Chu kỳ không hợp lệ.", "billingCycle")
     item.billing_cycle = cycle
     fy = data.get("fiscalYear")
     item.fiscal_year = int(fy) if fy not in (None, "") else fiscal.fiscal_year(item.start_date, cfg.fiscal_start_month)
     if not 2000 <= item.fiscal_year <= 2100:
-        _bad("Năm tài chính không hợp lệ.")
-    item.amount_net = _money(data.get("amountNet"), "Số tiền trước VAT")
+        _bad("Năm tài chính không hợp lệ.", "fiscalYear")
+    item.amount_net = _money(data.get("amountNet"), "Số tiền trước VAT", "amountNet")
     try:
         vat = Decimal(str(data.get("vatPct", 10)))
     except ArithmeticError:
-        _bad("VAT không hợp lệ.")
+        _bad("VAT không hợp lệ.", "vatPct")
     if not Decimal(0) <= vat <= Decimal(100):
-        _bad("VAT phải từ 0 đến 100%.")
+        _bad("VAT phải từ 0 đến 100%.", "vatPct")
     item.vat_pct = vat.quantize(Decimal("0.01"))
     gross = data.get("amountGross")
-    item.amount_gross = _money(gross, "Số tiền sau VAT") if gross not in (None, "") else gross_of(item.amount_net, item.vat_pct)
+    item.amount_gross = _money(gross, "Số tiền sau VAT", "amountGross") if gross not in (None, "") else gross_of(item.amount_net, item.vat_pct)
     if item.amount_gross < item.amount_net:
-        _bad("Số tiền sau VAT không được nhỏ hơn trước VAT.")
+        _bad("Số tiền sau VAT không được nhỏ hơn trước VAT.", "amountGross")
     cc = data.get("costCenterId")
     if cc:
         if not db.get(SpendCostCenter, int(cc)):
-            _bad("Trung tâm chi phí không tồn tại.")
+            _bad("Trung tâm chi phí không tồn tại.", "costCenterId")
         item.cost_center_id = int(cc)
     else:
         item.cost_center_id = None
-    item.owner_name = _text(data.get("ownerName"), "người phụ trách", 128, required=True)
-    email = _text(data.get("ownerEmail"), "email người phụ trách", 255)
+    item.owner_name = _text(data.get("ownerName"), "người phụ trách", 128, required=True, field="ownerName")
+    email = _text(data.get("ownerEmail"), "email người phụ trách", 255, field="ownerEmail")
     if email and not EMAIL_RE.match(email):
-        _bad("Email người phụ trách không hợp lệ.")
+        _bad("Email người phụ trách không hợp lệ.", "ownerEmail")
     item.owner_email = email
     if creating:
         status = data.get("status") or "active"
@@ -351,8 +348,8 @@ def renew(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSettings,
         raise HTTPException(409, "Chỉ khoản đang hiệu lực mới gia hạn được.")
     if db.query(OpexItem.id).filter(OpexItem.renewed_from_id == item.id).first():
         raise HTTPException(409, "Khoản này đã được gia hạn.")
-    start = _date(data["startDate"], "Ngày bắt đầu") if data.get("startDate") else item.end_date + dt.timedelta(days=1)
-    end = _date(data["endDate"], "Ngày kết thúc") if data.get("endDate") else renewal_end(item, start)
+    start = _date(data["startDate"], "Ngày bắt đầu", "startDate") if data.get("startDate") else item.end_date + dt.timedelta(days=1)
+    end = _date(data["endDate"], "Ngày kết thúc", "endDate") if data.get("endDate") else renewal_end(item, start)
     base = {
         "categoryId": item.category_id, "title": item.title, "description": item.description, "vendorId": item.vendor_id,
         "contractRef": item.contract_ref, "poRef": item.po_ref, "billingCycle": item.billing_cycle,

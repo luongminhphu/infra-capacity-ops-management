@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, aliased
 from ..models import User
 from ..timeutil import to_iso_utc
 from . import doc_bundles, execution, files, fiscal, service
+from .errors import FieldError
 from .models import Contract, ContractPayment, PaymentDocument, SpendFile
 
 STATUS_LABELS = {"pending": "Chờ hồ sơ", "submitted": "Đã nộp hồ sơ", "paid": "Đã thanh toán"}
@@ -51,9 +52,9 @@ def mark_paid_legacy(db: Session, user: User, request: Optional[Request], contra
 
 
 def positive_money(v: Any) -> int:
-    n = service._money(v, "Giá trị hợp đồng")
+    n = service._money(v, "Giá trị hợp đồng", "value")
     if n == 0:
-        raise HTTPException(400, "Giá trị hợp đồng phải lớn hơn 0.")
+        raise FieldError("Giá trị hợp đồng phải lớn hơn 0.", "value")
     return n
 
 

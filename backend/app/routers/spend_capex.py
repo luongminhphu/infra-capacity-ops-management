@@ -12,6 +12,7 @@ from ..database import get_db
 from ..features import require_feature
 from ..models import User
 from ..spend import capex, codes, execution, fiscal, service, settings as spend_settings, workflow
+from ..spend.errors import bad as _bad
 from ..spend.models import CapexItem, CapexProject, Contract, OpexItem, SpendCategory, SpendCostCenter, SpendVendor
 from ..spend.roles import has_role, require_spend
 from ..timeutil import to_iso_utc
@@ -35,10 +36,6 @@ def _commit(db: Session, msg: str = "Dữ liệu vừa bị thay đổi bởi th
         raise HTTPException(409, msg) from exc
 
 
-def _bad(msg: str):
-    raise HTTPException(400, msg)
-
-
 def _id(v: Any) -> int:
     try:
         return int(v or 0)
@@ -48,51 +45,52 @@ def _id(v: Any) -> int:
 
 # ---------------------------------------------------------------- input
 def _apply_project(db: Session, p: CapexProject, data: Dict[str, Any], cfg: spend_settings.SpendSettings) -> None:
-    p.name = service._text(data.get("name"), "tên dự án", 255, required=True)
+    p.name = service._text(data.get("name"), "tên dự án", 255, required=True, field="name")
     p.description = service._text(data.get("description"), "mô tả", 5000)
     p.owner_name = service._text(data.get("ownerName"), "người phụ trách", 128)
     gl = data.get("goLiveDate")
-    p.go_live_date = service._date(gl, "Ngày go-live") if gl else None
+    p.go_live_date = service._date(gl, "Ngày go-live", "goLiveDate") if gl else None
     fy = data.get("fiscalYear")
     if fy in (None, ""):
         if not p.go_live_date:
-            _bad("Nhập năm tài chính hoặc ngày go-live.")
+            _bad("Nhập năm tài chính hoặc ngày go-live.", "fiscalYear")
         p.fiscal_year = fiscal.fiscal_year(p.go_live_date, cfg.fiscal_start_month)
     else:
         try:
             p.fiscal_year = int(fy)
         except (TypeError, ValueError):
-            _bad("Năm tài chính không hợp lệ.")
+            _bad("Năm tài chính không hợp lệ.", "fiscalYear")
     if not 2000 <= p.fiscal_year <= 2100:
-        _bad("Năm tài chính không hợp lệ.")
+        _bad("Năm tài chính không hợp lệ.", "fiscalYear")
     cc = data.get("costCenterId")
     if cc:
         if not db.get(SpendCostCenter, _id(cc)):
-            _bad("Trung tâm chi phí không tồn tại.")
+            _bad("Trung tâm chi phí không tồn tại.", "costCenterId")
         p.cost_center_id = _id(cc)
     else:
         p.cost_center_id = None
 
 
-def _pct(v: Any, label: str) -> Optional[Decimal]:
+def _pct(v: Any, label: str, field: Optional[str] = None) -> Optional[Decimal]:
     if v in (None, ""):
         return None
     try:
         d = Decimal(str(v))
     except ArithmeticError:
-        _bad(f"{label} phải là số.")
+        _bad(f"{label} phải là số.", field)
     if not Decimal(0) <= d <= Decimal(100):
-        _bad(f"{label} phải từ 0 đến 100.")
+        _bad(f"{label} phải từ 0 đến 100.", field)
     return d.quantize(Decimal("0.01"))
 
 
 def _apply_item(db: Session, it: CapexItem, d: Dict[str, Any], user: User, request: Request, idx: int) -> None:
     n = f"Hạng mục {idx + 1}: "
+    at = f"items.{idx}."           # field key of an item box: items.<row>.<data-i key>
     cat = db.get(SpendCategory, _id(d.get("categoryId")))
     if not cat:
-        _bad(n + "chọn loại chi phí.")
+        _bad(n + "chọn loại chi phí.", at + "categoryId")
     it.category_id = cat.id
-    it.description = service._text(d.get("description"), n + "mô tả", 255, required=True)
+    it.description = service._text(d.get("description"), n + "mô tả", 255, required=True, field=at + "description")
     if d.get("vendorId") or d.get("vendorName"):
         it.vendor_id = service.resolve_vendor(db, d, user, request)
     else:
@@ -100,26 +98,26 @@ def _apply_item(db: Session, it: CapexItem, d: Dict[str, Any], user: User, reque
     try:
         it.quantity = int(d.get("quantity") or 1)
     except (TypeError, ValueError):
-        _bad(n + "số lượng phải là số nguyên.")
+        _bad(n + "số lượng phải là số nguyên.", at + "quantity")
     if it.quantity <= 0:
-        _bad(n + "số lượng phải lớn hơn 0.")
-    it.amount_net = service._money(d.get("amountNet"), n + "số tiền trước VAT")
-    it.vat_pct = _pct(d.get("vatPct", 10), n + "VAT") or Decimal("0.00")
+        _bad(n + "số lượng phải lớn hơn 0.", at + "quantity")
+    it.amount_net = service._money(d.get("amountNet"), n + "số tiền trước VAT", at + "amountNet")
+    it.vat_pct = _pct(d.get("vatPct", 10), n + "VAT", at + "vatPct") or Decimal("0.00")
     gross = d.get("amountGross")
-    it.amount_gross = service._money(gross, n + "số tiền sau VAT") if gross not in (None, "") else service.gross_of(it.amount_net, it.vat_pct)
+    it.amount_gross = service._money(gross, n + "số tiền sau VAT", at + "amountGross") if gross not in (None, "") else service.gross_of(it.amount_net, it.vat_pct)
     if it.amount_gross < it.amount_net:
-        _bad(n + "số tiền sau VAT không được nhỏ hơn trước VAT.")
+        _bad(n + "số tiền sau VAT không được nhỏ hơn trước VAT.", at + "amountGross")
     sd = d.get("startDate")
-    it.start_date = service._date(sd, n + "ngày bắt đầu bảo hành") if sd else None
+    it.start_date = service._date(sd, n + "ngày bắt đầu bảo hành", at + "startDate") if sd else None
     try:
         it.coverage_years = int(d.get("coverageYears") or 0)
     except (TypeError, ValueError):
-        _bad(n + "số năm bảo hành phải là số nguyên.")
+        _bad(n + "số năm bảo hành phải là số nguyên.", at + "coverageYears")
     if not 0 <= it.coverage_years <= 10:
-        _bad(n + "số năm bảo hành / license từ 0 đến 10.")
-    it.renewal_pct = _pct(d.get("renewalPct"), n + "% gia hạn")
+        _bad(n + "số năm bảo hành / license từ 0 đến 10.", at + "coverageYears")
+    it.renewal_pct = _pct(d.get("renewalPct"), n + "% gia hạn", at + "renewalPct")
     ra = d.get("renewalAmount")
-    it.renewal_amount = service._money(ra, n + "số tiền gia hạn") if ra not in (None, "") else None
+    it.renewal_amount = service._money(ra, n + "số tiền gia hạn", at + "renewalAmount") if ra not in (None, "") else None
     it.sort_order = idx
     if it.coverage_years > 0 and it.vendor_id is None:
         _bad(n + "có thời hạn bảo hành / license nên cần nhà cung cấp (để sinh Opex gia hạn).")

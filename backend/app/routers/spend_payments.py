@@ -21,6 +21,7 @@ from ..models import User
 from ..pagination import paginate
 from ..scope import split_csv
 from ..spend import budget_plan, doc_bundles, files, fiscal, payments as payment_ops, service, workflow
+from ..spend.errors import bad as _bad
 from ..spend.models import (
     CapexProject, Contract, ContractPayment, DocBundle, DocItem, OpexItem, PaymentDocDefault, PaymentDocument, SpendFile, SpendVendor,
 )
@@ -29,10 +30,6 @@ from ..spend.roles import require_spend
 router = APIRouter(prefix="/api/spend", tags=["spend-payments"], dependencies=[Depends(require_feature("spend"))])
 MAX_PAYMENTS = 60
 MAX_DOCS = 40
-
-
-def _bad(msg: str):
-    raise HTTPException(400, msg)
 
 
 def _contract(db: Session, code: str) -> Contract:
@@ -71,7 +68,7 @@ def _default_docs(db: Session) -> List[Any]:
 
 
 def _apply(db: Session, c: Contract, p: ContractPayment, data: Dict[str, Any]) -> None:
-    p.title = service._text(data.get("title"), "nội dung đợt", 255, required=True)
+    p.title = service._text(data.get("title"), "nội dung đợt", 255, required=True, field="title")
     pct = data.get("percent")
     if pct in (None, ""):
         p.percent = None
@@ -79,24 +76,24 @@ def _apply(db: Session, c: Contract, p: ContractPayment, data: Dict[str, Any]) -
         try:
             p.percent = Decimal(str(pct)).quantize(Decimal("0.01"))
         except ArithmeticError:
-            _bad("Tỷ lệ % không hợp lệ.")
+            _bad("Tỷ lệ % không hợp lệ.", "percent")
         if not Decimal(0) <= p.percent <= Decimal(100):
-            _bad("Tỷ lệ % phải từ 0 đến 100.")
+            _bad("Tỷ lệ % phải từ 0 đến 100.", "percent")
     if data.get("amount") not in (None, ""):
-        p.amount = service._money(data.get("amount"), "Số tiền đợt")
+        p.amount = service._money(data.get("amount"), "Số tiền đợt", "amount")
     elif p.percent is not None:
         value = payment_ops.contract_value(db, c)
         if not value:
-            _bad("Hợp đồng chưa có giá trị tham chiếu (Opex / Capex) để tính theo % — nhập số tiền.")
+            _bad("Hợp đồng chưa có giá trị tham chiếu (Opex / Capex) để tính theo % — nhập số tiền.", "amount")
         p.amount = payment_ops.share(value, p.percent)
         others = db.query(ContractPayment.percent, ContractPayment.amount).filter(ContractPayment.contract_id == c.id,
                                                                                   ContractPayment.id != (p.id or -1)).all()
         if others and all(pc is not None for pc, _ in others) and sum(pc for pc, _ in others) + p.percent == 100:
             p.amount = value - sum(a for _, a in others)     # the instalment that completes 100 % takes the rounding remainder
     else:
-        _bad("Nhập số tiền hoặc tỷ lệ % của đợt.")
+        _bad("Nhập số tiền hoặc tỷ lệ % của đợt.", "amount")
     due = data.get("dueDate")
-    p.due_date = service._date(due, "Hạn thanh toán") if due else None
+    p.due_date = service._date(due, "Hạn thanh toán", "dueDate") if due else None
     p.condition = service._text(data.get("condition"), "điều kiện thanh toán", 500)
     p.note = service._text(data.get("note"), "ghi chú", 2000)
 
