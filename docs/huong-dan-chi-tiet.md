@@ -2495,6 +2495,43 @@ chính duy nhất **Bước tiếp: …** dẫn thẳng tới việc cần làm 
   (cột “Ngày thanh toán dự kiến” không được hiểu là ngày trả); màn xem trước hiện cột trong file được hiểu là gì. Nhập lại
   cùng file bỏ qua hợp đồng đã có.
 
+### Luồng hợp đồng: giá trị, bước tiếp, lịch thanh toán, gắn chứng từ hàng loạt
+
+Trang **Hợp đồng & thanh toán** dùng cùng bảng quy tắc bước với wizard Opex / Capex, nên danh sách, chi tiết hợp đồng và
+nút *Bước tiếp* của dòng ngân sách luôn nói cùng một việc.
+
+- **Tình hình chung**: đầu trang đếm hợp đồng theo bước trên toàn bộ hợp đồng (không theo trang đang xem). Mỗi hàng
+  ghi “Bước kế: …”.
+- **Chi tiết hợp đồng**:
+  - thanh bước của dòng Opex / Capex cha và một nút chính cho bước tiếp theo: tải bản v1, chốt Final, tải bản ký,
+    khai đợt, nộp hồ sơ, ghi nhận thanh toán;
+  - khi còn đợt đã trả mà thiếu chứng từ (kể cả đợt nhập dữ liệu cũ), bước chính là “Liên kết hồ sơ chứng từ đợt N”,
+    đứng trước gia hạn;
+  - khối **Liên quan** liệt kê tờ trình, Opex / Capex và hồ sơ chứng từ; mã bấm được.
+- **Giá trị hợp đồng** là cơ sở để tính các đợt theo %.
+  - Chưa nhập thì lấy ngân sách hiện tại của dòng Opex / Capex. Ngân sách đổi thì giá trị đổi theo.
+  - Tạo hợp đồng từ tờ trình đã duyệt có gói báo giá ghi rõ VAT: điền sẵn giá trị sau VAT và nhà cung cấp của phương án
+    đã chọn. Báo giá không ghi VAT thì chỉ điền nhà cung cấp.
+  - Sửa giá trị: chỉ quyền Duyệt, kể cả sau khi ký. Giá trị phải lớn hơn 0; để trống thì quay về theo ngân sách.
+- **Lịch thanh toán theo mẫu** (nút *Lập lịch thanh toán*, khi hợp đồng chưa có đợt):
+  - *Một lần*: một đợt.
+  - *Chia đợt*: N đợt chia đều. Làm tròn nửa lên; đợt cuối nhận phần lẻ, nên tổng luôn đúng bằng giá trị hợp đồng.
+  - *Theo kỳ*: tháng / quý / năm. Các kỳ nối liền nhau, tối đa theo giới hạn số đợt.
+  - Hợp đồng chưa có giá trị riêng: số tiền nhập ở hộp thoại được lưu thành giá trị hợp đồng. Đã có giá trị khác thì
+    hệ thống báo xung đột, không ghi đè.
+- **Gắn chứng từ hàng loạt**:
+  - Mở một đợt đang chờ hồ sơ. Nếu hồ sơ chứng từ đã tách có tài liệu khớp các dòng checklist còn trống, nút
+    *Gắn N tài liệu đã tách* hiện ra. Hộp thoại ghép mỗi tài liệu với một dòng, tích chọn rồi gắn một lần.
+  - Có lỗi thì không gắn tài liệu nào.
+  - Tài liệu đã nằm trong checklist của hợp đồng (cùng nội dung file) được liệt kê riêng là “Đã gắn trước đó”,
+    không gợi ý lại.
+  - Mỗi lần gắn tối đa 50 tài liệu / 100 MB.
+  - Hệ thống không tự đánh dấu “đã có”: người dùng kiểm từng chứng từ rồi đánh dấu.
+  - Ở **Hồ sơ chứng từ**, hồ sơ đã tách và gắn với hợp đồng / đợt / Opex / Capex có khối **Đợt đang chờ chứng từ**.
+    Nút *Gắn vào đợt N* mở cùng hộp thoại.
+- **Tờ trình → hợp đồng**: tờ trình đã duyệt, gắn một dòng Opex hoặc một dự án Capex và chưa có hợp đồng có nút
+  *Tạo hợp đồng*. Hợp đồng mới tự gắn với tờ trình; chỉ gắn được tờ trình đã duyệt của cùng dòng.
+
 ### Hồ sơ chứng từ (miền Tài chính)
 
 Một file PDF scan tổng (đề nghị thanh toán, hợp đồng, hoá đơn, CO, CQ, biên bản…) được chia thành từng tài liệu riêng,
