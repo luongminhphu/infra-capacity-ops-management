@@ -20,3 +20,27 @@
 - Accepted: dùng helper kỳ sẵn có (`budget_plan` / `fiscal`); kỳ lẻ → đợt cuối ngắn; ngày 29–31 kẹp cuối tháng; ≤ MAX_PAYMENTS; IntegrityError → 409; `one_time` / Capex chỉ có `full` / `split`.
 ## C-10 [Minor] Khác (F10)
 - Accepted: đếm bước hợp đồng ở backend (`GET /spend/contracts/steps`); frontend chịu thiếu trường khi gặp pod cũ; CHECK `value_amount >= 0`; chạy full pytest trước khi đóng; setTimeout ở `spend_quote.js` giữ nguyên (vùng báo giá không đổi) — chỉ sửa `spend_renovation.js` nếu có.
+
+# Gate 2 — F-01a/b (07/12/2026)
+## C-11 [Major] Opex value chụp cứng amount_gross → mất fallback ngân sách sống
+- Accepted → F-01c: tạo từ Opex KHÔNG ghi `value_amount` (NULL = theo ngân sách sống); `_detail` trả `referenceValue` = `contract_value()` + `valueSource` "Theo ngân sách khoản Opex <mã>" khi NULL. `contract_value` coi 0 như NULL. Chỉ ghi khi người nhập / lấy từ báo giá.
+## C-12 [Major] plan: IntegrityError ở flush → 500; split ra số âm
+- Accepted → F-01c: bọc cả vòng lặp + commit; đợt ≤ 0 → 400 "Giá trị nhỏ hơn số đợt".
+## C-13 [Minor] Tiêu đề kỳ cycle sai với ngày 29–31
+- Accepted → F-01c: cuối kỳ k = đầu kỳ k+1 − 1 ngày (tính từ gốc); assert tiêu đề.
+## C-14 [Minor] PUT /value thiếu khoá xoá giá trị; plan bỏ qua value khác
+- Accepted → F-01c: thiếu khoá `value` → 400; plan với `value` ≠ giá trị hiện có → 409.
+## C-15 [Minor] Test audit phụ thuộc thứ tự
+- Accepted → F-01c: lọc theo mã hợp đồng.
+## C-16 [Minor] /steps tải dòng thừa, _detail thêm ~12 truy vấn
+- Deferred (số truy vấn cố định, quy mô nhỏ); xem lại ở /simplify.
+## Q1 stated_total có thể trước VAT
+- Accepted → F-01c: chỉ điền giá trị từ báo giá khi `stated_vat` có giá trị; NCC báo giá vẫn áp kể cả khi không điền giá trị (A3).
+## Q2 cycle tạo đợt quá hạn cho kỳ đã qua
+- Deferred → F-03 (frontend): hộp thoại báo "N kỳ đã qua" trước khi tạo; đánh dấu đã trả dùng lối legacy sẵn có.
+## Q3 chia đều theo số kỳ dù kỳ cuối ngắn
+- Rejected (đúng brief, sửa tay được từng đợt; ghi trong docs).
+## Q4 tờ trình chưa duyệt làm nguồn giá trị
+- Accepted → F-01c: `proposalCode` phải `approved` (400 nếu không).
+## A4 hợp đồng nhập cũ đã trả hiện "Liên kết hồ sơ chứng từ" làm bước chính
+- Accepted as intended (đúng bước Hồ sơ đang `warn` từ trước); ghi docs.
