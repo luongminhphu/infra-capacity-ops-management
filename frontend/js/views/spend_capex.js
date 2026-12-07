@@ -141,6 +141,7 @@ async function cpxOpenDetail(code, focus) {
     if (pane && uiWide()) pane.innerHTML = uiError(err.message); else uiAlert(err.message);
     return;
   }
+  spRecent('capex', p.code, p.name);
   if ($('#cpxDetail') && uiWide()) spCloseDialog();   // the pane takes over
   const canConfirm = spCan('approver');
   const nx = spNext(p.workflow);

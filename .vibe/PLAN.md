@@ -49,7 +49,7 @@ Tài chính PR3: `/impeccable critique` từ 29/40 lên ≥ 36/40 (vươn 40). N
 | P-9 | Trợ giúp: đổi nhãn "Chỉ điền dữ liệu" / "Mở lại checklist" / "Khác ▾"; hộp Nhập Excel gạch đầu dòng; Hướng dẫn cho `spend-item`; checkbox khoá nói lý do (H10) | P-4b | Thấp | done |
 | P-8a | Mọi ô gõ mã (gắn HĐ ở Tờ trình, Nhập tờ trình, mã Opex / Capex của HĐ) thành chọn từ danh sách thật (H5, H6) | P-9 | TB | review |
 | P-8a2 | Sửa Gate 2 P-8a: không bỏ mã âm thầm, chữ Đ, phím / a11y, tải theo loại | P-8a | TB | todo |
-| P-8b | Ctrl K "Gần đây" (pref server, chỉ hồ sơ Tài chính, lọc quyền) + thao tác Tài chính, không báo giá (H6) | P-8a | TB | doing |
+| P-8b | Ctrl K "Gần đây" (pref server, chỉ hồ sơ Tài chính, lọc quyền) + thao tác Tài chính, không báo giá (H6) | P-8a | TB | done |
 | P-8c | Đợt % ↔ số tiền, tổng / giá trị HĐ, làm tròn chung với `ctPlanSave` + test (H5) | P-8b | TB (tiền) | todo |
 | P-2 | Ngân sách năm sau so cùng loại trong `budget_plan.summary` + Excel + test 3 ca; câu kết luận đầu trang; Trần "Không đặt" (H2) | — | TB (quy tắc 11) | done (4f0aff0) |
 | P-2b | Tổng quan "So với năm nay" cùng loại, cùng trường cho trang / PDF / Excel / bản tin AI + test (H2) | P-2 | TB | done |

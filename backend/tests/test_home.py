@@ -134,6 +134,16 @@ def test_list_filter_pref_shape(editor):
     assert put('{"opex": "<script>"}') == "" and put("not json") == "" and put('["opex"]') == ""   # "" clears
 
 
+def test_recent_spend_pref_shape(editor):
+    put = lambda v: editor.put("/api/me/prefs", json={"recentSpend": v}).json().get("recentSpend")  # noqa: E731
+    items = [{"type": "opex", "code": f"OPX-2026-{i:04d}", "title": "T" * 200} for i in range(10)]
+    got = json.loads(put(json.dumps(items)))
+    assert len(got) == 8 and got[0]["code"] == "OPX-2026-0000" and len(got[0]["title"]) == 120
+    bad = [{"type": "evil", "code": "OPX-1"}, {"type": "opex", "code": "<x>"}, {"type": "capex", "code": "CPX-2026-0001", "title": "ok"}]
+    assert json.loads(put(json.dumps(bad))) == [{"type": "capex", "code": "CPX-2026-0001", "title": "ok"}]
+    assert put("not json") == "" and put('{"a": 1}') == ""
+
+
 def test_ops_alerts_sent_once_and_rearmed(monkeypatch):
     monkeypatch.setattr(inbox, "PROVIDERS", [("capacity", inbox.capacity_items, False)])
     db = SessionLocal()

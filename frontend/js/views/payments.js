@@ -87,6 +87,7 @@ async function payShowItem(row) {
   const d = await api.spendPayments.listPayments(code);
   const it = d.items.find(x => x.id === row.id);
   if (!it) throw new Error('Đợt thanh toán không còn tồn tại.');
+  spRecent('payment', code, `${payName(row)} · ${row.contractTitle || code}`);
   Object.assign(payState, { code, data: d, open: new Set([it.id]), editing: payState.code === code ? payState.editing : null });
   payState.plans.delete(it.id);
   const lead = `<p class="pay-pane-lead">${spRefLink(code)} ${esc(row.contractTitle || '')}${row.vendor ? ` · ${esc(row.vendor)}` : ''}</p>

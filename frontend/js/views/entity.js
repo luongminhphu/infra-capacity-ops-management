@@ -602,10 +602,19 @@ function entityCiHtml(d) {
 const palState = { timer: null, seq: 0, items: [], active: 0 };
 const PAL_TYPE = { ip: 'IP', page: 'Trang', action: 'Thao tác', host: 'Host', vm: 'VM', server: 'Máy chủ', datastore: 'Datastore', client: 'Client backup', opex: 'Opex', capex: 'Capex',
   contract: 'Hợp đồng', incident: 'Sự cố', config: 'Lệch cấu hình', xcheck: 'Đối soát', sdp: 'Phiếu SDP', cluster: 'Cluster',
-  storage_array: 'Mảng', storage_volume: 'Volume', system: 'Hệ thống', endpoint: 'Endpoint', quote: 'Báo giá', renovation: 'Cải tạo', proposal: 'Tờ trình', vendor: 'NCC' };
+  storage_array: 'Mảng', storage_volume: 'Volume', system: 'Hệ thống', endpoint: 'Endpoint', quote: 'Báo giá', renovation: 'Cải tạo', proposal: 'Tờ trình', vendor: 'NCC',
+  payment: 'Đợt thanh toán', docbundle: 'Hồ sơ chứng từ', item: 'Hồ sơ khoản chi' };
 const PAL_ACTIONS = [
   { label: 'Tạo khoản Opex', page: 'spend-opex', run: () => uiRequire('spend').then(() => spOpenForm()), role: 'editor', feature: 'spend' },
   { label: 'Tạo gói báo giá', page: 'spend-quotes', run: () => uiRequire('spend').then(() => qtOpenForm()), role: 'editor', feature: 'spend' },
+  { label: 'Tạo dự án Capex', page: 'spend-capex', run: () => uiRequire('spend').then(() => cpxOpenForm()), role: 'editor', feature: 'spend' },
+  { label: 'Thêm hợp đồng', page: 'spend-contracts', run: () => uiRequire('spend').then(() => ctOpenCreate()), role: 'editor', feature: 'spend' },
+  { label: 'Soạn tờ trình', page: 'spend-proposals', run: () => uiRequire('spend').then(() => ppOpenCreate()), role: 'editor', feature: 'spend' },
+  { label: 'Tạo hồ sơ chứng từ', page: 'spend-docs', run: () => uiRequire('spend').then(() => dbOpenUpload()), role: 'editor', feature: 'spend' },
+  { label: 'Nhập Excel Opex', page: 'spend-opex', run: () => uiRequire('spend').then(() => spImpOpen('opex')), role: 'editor', feature: 'spend' },
+  { label: 'Nhập Excel Capex', page: 'spend-capex', run: () => uiRequire('spend').then(() => spImpOpen('capex')), role: 'editor', feature: 'spend' },
+  { label: 'Nhập Excel hợp đồng', page: 'spend-contracts', run: () => uiRequire('spend').then(() => spImpOpen('contract')), role: 'approver', feature: 'spend' },
+  { label: 'Mở Tổng quan ngân sách', page: 'spend-overview', feature: 'spend' },
   { label: 'Tạo dự án cải tạo văn phòng', page: 'spend-renovations', run: () => uiRequire('spend').then(() => rnOpenForm()), role: 'editor', feature: 'spend' },
   { label: 'Xem kết quả quy hoạch tài nguyên', page: 'planning', run: () => typeof runPlanningPreview === 'function' && runPlanningPreview() },
   { label: 'Đồng bộ dữ liệu ngay', run: () => { const b = $('#btnSyncNow'); if (b) b.click(); }, admin: true },
@@ -627,6 +636,19 @@ function palActions(q) {
     && (!q || a.label.toLowerCase().includes(q))).map(a => ({ type: 'action', label: a.label, sub: 'Thao tác', action: a }));
 }
 
+/* Recently opened spend records (spRecent in spend.js) → palette rows linking to the record; empty box only. */
+const PAL_RECENT_PAGE = { opex: 'spend-opex', capex: 'spend-capex', contract: 'spend-contracts', proposal: 'spend-proposals', payment: 'spend-contracts', docbundle: 'spend-docs' };
+function palRecent() {
+  if (!featureOn('spend') || !spendRoleOk('viewer')) return [];
+  let list;
+  try { list = JSON.parse(uiPref('recentSpend', '') || '[]'); } catch (err) { return []; }
+  return (Array.isArray(list) ? list : []).slice(0, 8).map(x => {
+    const it = { type: x.type, label: `${x.code} — ${x.title}`, sub: 'Gần đây' };
+    if (x.type === 'item') return { ...it, page: 'spend-item', query: new URLSearchParams({ k: /^CPX-/.test(x.code) ? 'capex' : 'opex', c: x.code }).toString() };
+    return PAL_RECENT_PAGE[x.type] ? { ...it, page: PAL_RECENT_PAGE[x.type], query: `code=${encodeURIComponent(x.code)}` } : null;
+  }).filter(Boolean);
+}
+
 function openPalette() {
   let dlg = $('#palDialog');
   if (!dlg) {
@@ -643,7 +665,7 @@ function openPalette() {
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
   }
   $('#palInput').value = '';
-  palShow(palActions('').concat(palPages('')).slice(0, 12));
+  palShow(palRecent().concat(palActions('').concat(palPages('')).slice(0, 12)));
   dlg.showModal();
   $('#palInput').focus();
 }
@@ -689,7 +711,7 @@ function palGo(i) {
   $('#palDialog').close();
   if (it.entity) { location.hash = uiEntityHref(it.entity.type, it.entity.name, it.entity.vcenterKey, it.entity.id); return; }
   if (it.action) {
-    Promise.resolve(it.action.page ? goPage(it.action.page) : true).then(ok => { if (ok) setTimeout(() => it.action.run(), 300); });
+    Promise.resolve(it.action.page ? goPage(it.action.page) : true).then(ok => { if (ok) setTimeout(() => it.action.run && it.action.run(), 300); });
     return;
   }
   if (it.page && it.query) location.hash = homeLink(it.page, it.query);

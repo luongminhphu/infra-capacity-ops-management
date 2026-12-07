@@ -86,6 +86,7 @@ async function renderWorkspacePage() {
   try { d = await api.spend.getWorkspace(kind, code); }
   catch (err) { mount.innerHTML = `<div class="panel">${uiError(err.message)}</div>`; return; }
   wsState.data = d;
+  spRecent('item', d.code, d.title);
   const w = d.workflow;
   mount.innerHTML = `
     <nav class="en-crumbs" aria-label="Đường dẫn"><a href="#/budget">Ngân sách</a><span aria-hidden="true">/</span><a href="#/budget/${kind}">${kind === 'capex' ? 'Capex' : 'Opex'}</a><span aria-hidden="true">/</span><span aria-current="page">${esc(d.code)}</span></nav>

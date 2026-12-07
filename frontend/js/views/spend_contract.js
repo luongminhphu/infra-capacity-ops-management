@@ -174,6 +174,7 @@ async function ctOpenDetail(code, focus) {
   if (typeof payPrefetch === 'function') payPrefetch(code);
   try { await spLoadMeta(); c = await api.spendContracts.getContract(code); }
   catch (err) { uiAlert(err.message); return; }
+  spRecent('contract', c.code, c.title);
   const open = ['draft', 'negotiating'].includes(c.status);
   const dl = (label, value) => `<div class="sp-dl-item"><dt>${label}</dt><dd>${value}</dd></div>`;
   const linkBtn = spRefLink(c.linkCode);

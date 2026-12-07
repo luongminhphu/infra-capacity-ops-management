@@ -186,6 +186,7 @@ async function ppOpenDetail(code, note, focus) {
   let p;
   try { await spLoadMeta(); await ppLoadCommon(); p = await api.spendProposals.getProposal(code); }
   catch (err) { uiAlert(err.message); return; }
+  spRecent('proposal', p.code, p.subject);
   const draft = p.status === 'draft';
   const dl = (label, value) => `<div class="sp-dl-item"><dt>${label}</dt><dd>${value}</dd></div>`;
   const linked = p.capex

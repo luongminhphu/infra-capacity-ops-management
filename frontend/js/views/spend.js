@@ -7,6 +7,14 @@
 
 /* Remembered list filters (G-5). The hash is the source of truth (?q=&status=…: survives reload, can be shared); the server keeps the
    last filter of each list page (uiPref listFilter = JSON {page: query}, shape-checked by backend routers/home.py::_clean_list_filter). */
+/* Recently opened records (Ctrl K "Gần đây"): uiPref recentSpend = JSON [{type, code, title}], newest first, one per type + code, shape-checked by
+   routers/home.py::_clean_recent_spend. type: opex capex contract proposal payment (code = contract code) docbundle item. */
+function spRecent(type, code, title) {
+  let list;
+  try { list = JSON.parse(uiPref('recentSpend', '') || '[]'); } catch (err) { list = []; }
+  list = [{ type, code, title: String(title || '').slice(0, 120) }].concat((Array.isArray(list) ? list : []).filter(x => x.type !== type || x.code !== code)).slice(0, 8);
+  uiSetPref('recentSpend', JSON.stringify(list));
+}
 const SP_OPEX_HASH = { vendor: 'ven' };
 const SP_OPEX_DEFAULT = { fy: '', status: 'open', category: '', vendor: '', costCenter: '', q: '', step: '' };
 function spFilterPrefs() {
@@ -640,6 +648,7 @@ async function spOpenDetail(code, focus) {
     it = await api.spend.getOpex(code);
   } catch (err) { if (seq === spState.openSeq) uiAlert(err.message); return; }
   if (seq !== spState.openSeq) return;                    // a newer open (deep link, next row) won
+  spRecent('opex', it.code, it.title);
   spState.current = it;
   const dl = (label, value) => `<div class="sp-dl-item"><dt>${label}</dt><dd>${value}</dd></div>`;
   const link = (c) => c ? spRefLink(c) : '—';

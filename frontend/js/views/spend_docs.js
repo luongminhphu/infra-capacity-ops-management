@@ -245,6 +245,7 @@ async function dbOpen(code, focus) {
   try { await spLoadMeta(); b = await api.spendDocs.bundleDetail(code); }
   catch (err) { uiAlert(err.message); return; }
   dbState.selected = code;
+  spRecent('docbundle', code, b.title);
   dbShow(b, focus);
   if (b.status === 'analyzing') dbPoll(code);
 }
