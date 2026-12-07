@@ -53,7 +53,7 @@ function payItemHtml(p, code, pane) {
     secondary: [
       p.status === 'pending' && spCan('editor') ? payBtn(`data-pay-edit="${esc(p.id)}"`, 'Sửa', 'btn-secondary') : '',
       p.status === 'pending' && spCan('approver') ? payBtn(`data-pay-legacy="${esc(p.id)}"`, 'Đã trả trước đây', 'btn-ghost', 'Ghi nhận đợt đã trả trước khi dùng ICO, không cần nộp hồ sơ') : '',
-      p.status === 'submitted' && spCan('approver') ? payBtn(`data-pay-reopen="${esc(p.id)}"`, 'Mở lại', 'btn-secondary') : '',
+      p.status === 'submitted' && spCan('approver') ? payBtn(`data-pay-reopen="${esc(p.id)}"`, 'Mở lại checklist', 'btn-secondary') : '',
     ],
     more: pane ? [] : payMore(p),
   });
@@ -92,7 +92,7 @@ async function payRender(code) {
     const progress = p.docsTotal ? Math.round(p.docsDone * 100 / p.docsTotal) : 0;
     return `<div class="pay-item ${open ? 'open' : ''}">
       <div class="pay-row" data-pay-toggle="${esc(p.id)}" tabindex="0" role="button" aria-expanded="${open}">
-        <div><b>Đợt ${esc(p.seq)}</b> · ${esc(p.title)}<span class="muted-sub">${p.condition ? esc(p.condition) : ''}${p.note ? ` · ${esc(p.note)}` : ''}</span></div>
+        <div><b>Đợt ${esc(p.seq)}</b>${payRest(p) ? ` · ${esc(payRest(p))}` : ''}<span class="muted-sub">${p.condition ? esc(p.condition) : ''}${p.note ? ` · ${esc(p.note)}` : ''}</span></div>
         <div class="num">${spMoney(p.amount)}${p.percent !== null ? `<span class="muted-sub">${esc(p.percent)}% giá trị</span>` : ''}</div>
         <div>${spPill(p.tone, p.dueLabel)}${p.dueDate ? `<span class="muted-sub">Hạn ${spDate(p.dueDate)}</span>` : ''}</div>
         <div><span class="sr-bar" aria-hidden="true"><span style="width:${progress}%"></span></span> ${esc(p.docsDone)}/${esc(p.docsTotal)} hồ sơ</div>

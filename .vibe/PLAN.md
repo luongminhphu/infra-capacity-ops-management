@@ -58,7 +58,7 @@ Chủ sản phẩm chọn: tự động hoá chuỗi trước; phạm vi P0 + P1
 | G-5 | Bộ lọc nhớ được (hash + uiPref), Opex dùng uiListKeys / uiPaneOrDialog | G-4a | TB | done |
 | G-6 | Tờ trình: danh sách → khung chi tiết | F-15 | TB | done |
 | Q-1 | H1 stepper đúng: số bước thật, khoản xong / gia hạn / ngừng đóng stepper (`workflow.py` + `spFlowHtml`) | G-5 | TB | todo |
-| Q-2 | H4 Hợp đồng / Đợt: thanh hành động chung, bỏ "Đợt N" lặp, nhãn động từ, HĐ không mượn stepper Capex, thứ tự thanh công cụ | G-5 | Thấp | todo |
+| Q-2 | H4 Hợp đồng / Đợt: thanh hành động chung, bỏ "Đợt N" lặp, nhãn động từ, HĐ không mượn stepper Capex, thứ tự thanh công cụ | G-5 | Thấp | done |
 | Q-3 | H6/H3/H2 Tờ trình + Hồ sơ khoản chi: ô tìm, gợi ý mã HĐ, nhãn + ⓘ, breadcrumb, khối rỗng một dòng có nút | G-5 | Thấp | todo |
 | Q-4 | H5/H9/H8/H2 Opex + Capex: kiểm khoảng ngày + VAT tại chỗ, một lỗi mỗi ô, chip "Tất cả" ẩn, rỗng do lọc, Capex ⋯, glyph quy trình trung tính | Q-1 | TB | todo |
 | Q-5 | H3 Hoàn tác xoá (D20) + Hoàn tác lưu Sửa Opex / Capex | Q-4 | TB | todo |

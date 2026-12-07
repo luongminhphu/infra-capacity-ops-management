@@ -68,8 +68,9 @@ async function renderPaymentsPage(keepPane) {
   if (!keepPane && payListState.selected && matchMedia('(min-width: 1024px)').matches) payOpenPick(payListState.selected);
 }
 
-/* "Đợt N", plus the name unless it only repeats the number. */
-const payName = (p) => /^đợt\s*\d+$/i.test((p.title || '').trim()) ? `Đợt ${p.seq}` : `Đợt ${p.seq} · ${p.title}`;
+/* The title without a leading "Đợt N" (the number is shown on its own); "Đợt N" plus the rest as the name. */
+const payRest = (p) => (p.title || '').trim().replace(/^đợt\s*\d+\s*[–—:·-]?\s*/i, '');
+const payName = (p) => payRest(p) ? `Đợt ${p.seq} · ${payRest(p)}` : `Đợt ${p.seq}`;
 
 /* Open the instalment's own pane (or dialog): head with contract + amount / due / status, checklist, next-step button. */
 function payOpenPick(key, focus) {
