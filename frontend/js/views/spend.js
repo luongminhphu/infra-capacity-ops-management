@@ -487,27 +487,30 @@ function spActionsHtml({ primary = '', state = '', secondary = [], more = [] }) 
   }
   return `<div class="sp-actions">${[head, ...list].filter(Boolean).map(b).join('')}${uiMoreMenu([...extra, ...more])}</div>`;
 }
-/* spCodePicker: pick an Opex / Capex / contract by typing a code or a name (combobox + listbox, never free text).
+/* spCodePicker: pick an Opex / Capex / contract by typing a code or a name (combobox + listbox).
    options [{code, title, status, kind}]; the real value sits in a hidden input named `name` (comma-joined when multiple),
-   the visible box carries data-field so uiFieldError lands on it. Typing a code exactly and leaving the box still counts. */
-const spFold = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').toLowerCase();
+   the visible box carries data-field so uiFieldError lands on it. A well-formed typed code is accepted; other text raises a field error. */
+const spFold = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');   // lower first: "Đ" is not a combining mark
+const SP_CODE_RE = /^[A-Za-z]{2,4}-\d{4}-\d+$/;
+const spCodeKind = (c) => ({ OPX: 'opex', CPX: 'capex' })[String(c || '').split('-')[0].toUpperCase()] || '';
 function spCodeOptionsHtml(id, options) {
-  return options.map((o, i) => `<li role="option" id="${esc(id)}-o${i}" data-code="${esc(o.code)}" data-title="${esc(o.title)}" data-kind="${esc(o.kind || '')}" data-q="${esc(spFold(`${o.code} ${o.title}`))}" aria-selected="false">
-    <b>${esc(o.code)}</b> · ${esc(o.title)}${o.status ? ` · <span class="muted-sub">${esc(o.status)}</span>` : ''}</li>`).join('') || '<li class="muted-sub">Không có lựa chọn.</li>';
+  return (options.map((o, i) => `<li role="option" id="${esc(id)}-o${i}" data-code="${esc(o.code)}" data-title="${esc(o.title)}" data-kind="${esc(o.kind || '')}" data-q="${esc(spFold(`${o.code} ${o.title}`))}" aria-selected="false">
+    <b>${esc(o.code)}</b> · ${esc(o.title)}${o.status ? ` · <span class="muted-sub">${esc(o.status)}</span>` : ''}</li>`).join('') || '<li class="muted-sub">Không có lựa chọn.</li>')
+    + '<li class="cp-empty muted-sub" data-cp-empty hidden>Không tìm thấy</li>';
 }
 function spCodePicker({ id, name, field, label, options, multiple = false, value = [], span2 = false }) {
   const vals = [].concat(value || []).filter(Boolean);
   return `<div class="field cp-field${span2 ? ' sp-span2' : ''}"><span class="field-label" id="${esc(id)}-l">${esc(label)}</span>
     <div class="cp" data-cp${multiple ? ' data-multiple' : ''}>
       ${multiple ? '<div class="cp-chips" data-cp-chips></div>' : ''}
-      <input type="text" class="cp-input" data-cp-input role="combobox" aria-expanded="false" aria-controls="${esc(id)}-lb" aria-autocomplete="list" aria-labelledby="${esc(id)}-l"
+      <input type="text" class="cp-input" data-cp-input data-nodirty role="combobox" aria-expanded="false" aria-controls="${esc(id)}-lb" aria-autocomplete="list" aria-labelledby="${esc(id)}-l"
         autocomplete="off" placeholder="Gõ mã hoặc tên để tìm" data-field="${esc(field || name)}">
       <input type="hidden" id="${esc(id)}" name="${esc(name)}" value="${esc(vals.join(','))}">
       <ul class="cp-list" role="listbox" id="${esc(id)}-lb" aria-labelledby="${esc(id)}-l" ${multiple ? 'aria-multiselectable="true" ' : ''}hidden>${spCodeOptionsHtml(id, options)}</ul>
     </div></div>`;
 }
 const spCodeVals = (cp) => cp.querySelector('input[type=hidden]').value.split(',').filter(Boolean);
-/* Draw the visible state (chips or the chosen label) from the hidden value; user = a human edit, so raise change + dirty. */
+/* Draw the visible state (chips or the chosen label) from the hidden value; user = a human edit, so raise input + change + dirty. */
 function spCodeSet(cp, codes, user) {
   const hid = cp.querySelector('input[type=hidden]'), box = cp.querySelector('[data-cp-input]');
   const li = (c) => Array.from(cp.querySelectorAll('[data-code]')).find(x => x.dataset.code === c);
@@ -516,7 +519,7 @@ function spCodeSet(cp, codes, user) {
   const before = hid.value;
   hid.value = codes.join(',');
   cp.querySelectorAll('[role=option]').forEach(x => x.setAttribute('aria-selected', String(codes.includes(x.dataset.code))));
-  hid.dataset.kind = (li(codes[0]) || { dataset: {} }).dataset.kind || '';
+  hid.dataset.kind = (li(codes[0]) || { dataset: {} }).dataset.kind || spCodeKind(codes[0]);
   if (multi) {
     const chips = cp.querySelector('[data-cp-chips]'); chips.textContent = '';
     codes.forEach(c => {
@@ -530,6 +533,7 @@ function spCodeSet(cp, codes, user) {
     box.value = codes.length ? (o ? `${codes[0]} · ${o.dataset.title}` : codes[0]) : '';
   }
   if (user && before !== hid.value) {
+    hid.dispatchEvent(new Event('input', { bubbles: true }));
     hid.dispatchEvent(new Event('change', { bubbles: true }));
     uiMarkDirty(cp);                                   // our own events are untrusted: tell the dirty guard by hand
   }
@@ -538,13 +542,17 @@ const spCodeInit = (root) => root.querySelectorAll('[data-cp]').forEach(cp => sp
 /* Replace the options of a picker already in the page (a list that loads after render), then redraw its value. */
 function spCodeFill(root, options) {
   const cp = root.querySelector('[data-cp]'); if (!cp) return;
+  const box = cp.querySelector('[data-cp-input]'), typing = document.activeElement === box, keep = box.value;
   cp.querySelector('.cp-list').innerHTML = spCodeOptionsHtml(cp.querySelector('input[type=hidden]').id, options);
   spCodeSet(cp, spCodeVals(cp));
+  if (typing) { box.value = keep; spCodeFilter(cp, box.dataset.q || ''); }       // keep what the user is typing
 }
 function spCodeFilter(cp, q) {
   const f = spFold(q.trim()), opts = Array.from(cp.querySelectorAll('[role=option]'));
   opts.forEach(x => { x.hidden = !!f && !x.dataset.q.includes(f); });
-  return opts.filter(x => !x.hidden);
+  const vis = opts.filter(x => !x.hidden), none = cp.querySelector('[data-cp-empty]');
+  if (none) none.hidden = !!vis.length || !opts.length;
+  return vis;
 }
 function spCodeOpen(cp, open) {
   const box = cp.querySelector('[data-cp-input]');
@@ -557,36 +565,51 @@ function spCodeMove(cp, dir) {
   if (!vis.length) return;
   const cur = vis.findIndex(x => x.classList.contains('is-active'));
   vis.forEach(x => x.classList.remove('is-active'));
-  const n = vis[(cur + dir + vis.length) % vis.length];
+  const n = vis[cur < 0 ? (dir > 0 ? 0 : vis.length - 1) : (cur + dir + vis.length) % vis.length];
   n.classList.add('is-active'); n.scrollIntoView({ block: 'nearest' });
   box.setAttribute('aria-activedescendant', n.id);
 }
+function spCodeClearBad(box) {
+  delete box.dataset.bad; box.setCustomValidity(''); uiFieldCheck(box);
+}
+/* Choose from the list; in a multi picker a chosen code is toggled off. */
 function spCodePick(cp, code) {
-  const multi = cp.hasAttribute('data-multiple'), cur = spCodeVals(cp);
-  spCodeSet(cp, multi ? [...cur, code] : [code], true);
-  cp.querySelector('[data-cp-input]').dataset.q = '';
+  const multi = cp.hasAttribute('data-multiple'), cur = spCodeVals(cp), box = cp.querySelector('[data-cp-input]');
+  spCodeSet(cp, multi ? (cur.includes(code) ? cur.filter(c => c !== code) : [...cur, code]) : [code], true);
+  box.dataset.q = ''; delete box.dataset.typed; spCodeClearBad(box);
   spCodeFilter(cp, ''); spCodeOpen(cp, multi);
 }
-/* Leaving the box: text equal to a code is accepted; anything else is dropped so a free-typed code never goes out. */
+/* Leaving the box never loses what was typed: a list item or a well-formed code (OPX-2026-12) is accepted as is
+   (the server judges it), anything else stays in the box with a field error. */
 function spCodeCommit(cp) {
-  const box = cp.querySelector('[data-cp-input]'), t = box.value.trim().toLowerCase();
-  const hit = t && Array.from(cp.querySelectorAll('[data-code]')).find(x => x.dataset.code.toLowerCase() === t);
-  if (hit) spCodePick(cp, hit.dataset.code);
-  else if (!t && !cp.hasAttribute('data-multiple')) spCodeSet(cp, [], true);
-  box.dataset.q = '';
-  spCodeSet(cp, spCodeVals(cp));                       // redraw: puts the label of the real value back over stray text
+  const box = cp.querySelector('[data-cp-input]'), multi = cp.hasAttribute('data-multiple');
+  if (box.dataset.typed) {
+    const toks = (multi ? box.value.split(/[,;\s]+/) : [box.value.trim()]).filter(Boolean), hits = [], bad = [];
+    const opts = Array.from(cp.querySelectorAll('[data-code]'));
+    toks.forEach(t => {
+      const o = opts.find(x => x.dataset.code.toLowerCase() === t.toLowerCase());
+      if (o) hits.push(o.dataset.code); else if (SP_CODE_RE.test(t)) hits.push(t.toUpperCase()); else bad.push(t);
+    });
+    delete box.dataset.typed; box.dataset.q = '';
+    if (!bad.length) { spCodeSet(cp, multi ? [...spCodeVals(cp), ...hits] : hits, true); spCodeClearBad(box); }
+    else {
+      if (multi) spCodeSet(cp, [...spCodeVals(cp), ...hits], true);
+      box.value = bad.join(', ');
+      box.dataset.bad = '1'; box.setCustomValidity('Chọn một mục trong danh sách hoặc gõ đúng mã'); uiFieldCheck(box);
+    }
+  } else if (!box.dataset.bad) spCodeSet(cp, spCodeVals(cp));       // redraw the label of the real value
   spCodeOpen(cp, false);
 }
 document.addEventListener('input', (e) => {
   const box = e.target.closest && e.target.closest('[data-cp-input]'); if (!box) return;
   const cp = box.closest('[data-cp]');
-  box.dataset.q = box.value;
+  box.dataset.q = box.value; box.dataset.typed = '1'; delete box.dataset.bad; box.setCustomValidity('');
   spCodeFilter(cp, box.value); spCodeOpen(cp, true);
-});
+}, true);                                              // capture: lift our message before the form's own re-check runs
 document.addEventListener('focusin', (e) => {
   const box = e.target.closest && e.target.closest('[data-cp-input]'); if (!box) return;
-  const cp = box.closest('[data-cp]'); box.dataset.q = ''; spCodeFilter(cp, ''); spCodeOpen(cp, true);
-  if (!cp.hasAttribute('data-multiple')) box.select();
+  box.dataset.q = '';                                  // no auto-open: a focus from code (field error) must not cover the message
+  if (!box.dataset.bad && !box.closest('[data-cp]').hasAttribute('data-multiple')) box.select();
 });
 document.addEventListener('focusout', (e) => {
   const cp = e.target.closest && e.target.closest('[data-cp]'); if (!cp || cp.contains(e.relatedTarget)) return;
@@ -603,8 +626,11 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     const act = cp.querySelector('.is-active:not([hidden])'), vis = spCodeFilter(cp, box.dataset.q || '');
     if (act) spCodePick(cp, act.dataset.code);
-    else if (vis.length === 1 && box.value.trim()) spCodePick(cp, vis[0].dataset.code);
+    else if (vis.length === 1 && box.value.trim() && box.dataset.typed) spCodePick(cp, vis[0].dataset.code);
     else spCodeCommit(cp);
+  } else if (e.key === 'Tab') {
+    const act = open && cp.querySelector('.is-active:not([hidden])');
+    if (act) spCodePick(cp, act.dataset.code);         // focus moves on; the highlighted item is the choice
   } else if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); spCodeOpen(cp, false); }
   else if (e.key === 'Backspace' && !box.value && cp.hasAttribute('data-multiple') && spCodeVals(cp).length) spCodeSet(cp, spCodeVals(cp).slice(0, -1), true);
 }, true);
@@ -613,17 +639,22 @@ document.addEventListener('click', (e) => {
   const o = e.target.closest && e.target.closest('.cp-list [data-code]');
   if (o) return spCodePick(o.closest('[data-cp]'), o.dataset.code);
   const x = e.target.closest && e.target.closest('[data-cp-del]');
-  if (x) { const cp = x.closest('[data-cp]'); spCodeSet(cp, spCodeVals(cp).filter(c => c !== x.dataset.cpDel), true); }
+  if (x) { const cp = x.closest('[data-cp]'); spCodeSet(cp, spCodeVals(cp).filter(c => c !== x.dataset.cpDel), true); return; }
+  const box = e.target.closest && e.target.closest('[data-cp-input]');
+  if (box) { const cp = box.closest('[data-cp]'); spCodeFilter(cp, box.dataset.q || ''); spCodeOpen(cp, true); }
 });
-/* Opex + Capex lists for the pickers; a failed load leaves them empty (the server still validates). */
-async function spCodeLists() {
+/* Opex / Capex lists for the pickers (only the kinds asked for); a failed load leaves them empty: the box still takes a typed code. */
+async function spCodeLists(kinds = ['opex', 'capex']) {
+  const out = { opex: [], capex: [] };
   try {
-    const [o, c] = await Promise.all([api.spend.listOpex({ query: { status: 'all', size: 200 } }), api.spendCapex.listProjects()]);
-    return {
-      opex: o.items.map(x => ({ code: x.code, title: x.title, status: x.statusLabel, kind: 'opex' })),
-      capex: c.map(x => ({ code: x.code, title: x.name, status: x.statusLabel, kind: 'capex' })),
-    };
-  } catch (err) { return { opex: [], capex: [] }; }
+    const [o, c] = await Promise.all([
+      kinds.includes('opex') ? api.spend.listOpex({ query: { status: 'all', size: 200 } }) : { items: [] },
+      kinds.includes('capex') ? api.spendCapex.listProjects() : [],
+    ]);
+    out.opex = o.items.map(x => ({ code: x.code, title: x.title, status: x.statusLabel, kind: 'opex' }));
+    out.capex = c.map(x => ({ code: x.code, title: x.name, status: x.statusLabel, kind: 'capex' }));
+  } catch (err) { /* empty lists */ }
+  return out;
 }
 
 /* Close the Finance dialog when it is open (a pane or another page takes over). */

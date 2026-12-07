@@ -541,7 +541,7 @@ async function rnAction(act, btn) {
 
 async function rnOpenForm(p) {
   const v = p || { year: new Date().getFullYear() };
-  const lists = await spCodeLists();
+  const lists = await spCodeLists(['capex']);
   const n = (name, label, val) => `<label class="field"><span>${label}</span><input name="${name}" type="number" min="0" value="${esc(val ?? '')}"></label>`;
   const body = `<form id="rnForm" class="sp-form" novalidate><div class="src-grid">
       <label class="field sp-span2"><span>Tên dự án *</span><input name="name" maxlength="255" value="${esc(v.name || '')}" placeholder="Vd: Cải tạo văn phòng tầng 9"></label>

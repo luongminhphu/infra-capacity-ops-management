@@ -1563,6 +1563,10 @@ td.sr-hm-5{background:var(--chart-seq-5);}
   background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-sm);box-shadow:var(--shadow-md, 0 8px 24px rgba(0,0,0,.25));}
 .cp-list[hidden],.cp-list li[hidden]{display:none;}
 .cp-list li{padding:6px var(--space-2);border-radius:var(--radius-xs);cursor:pointer;overflow-wrap:anywhere;}
-.cp-list li:hover,.cp-list li.is-active{background:var(--bg-hover, var(--bg-surface-2));}
+.cp-list li[role="option"]:hover,.cp-list li.is-active{background:var(--bg-hover, var(--bg-surface-2));}
 .cp-list li[aria-selected="true"]{font-weight:600;}
 .cp-inline .cp-field{flex:1 1 240px;}
+.cp-list li.cp-empty{cursor:default;}
+/* beat `.sp-form .field span` (caption grey, medium) so chips and list status keep their own look */
+.sp-form .field .cp-chip{color:var(--text-primary);font-weight:var(--fw-regular,400);}
+.sp-form .field .cp-list span.muted-sub{color:var(--text-secondary);}
