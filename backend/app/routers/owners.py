@@ -170,7 +170,8 @@ def _sender(user: User) -> str:
     return user.display_name or user.email or user.username
 
 
-@router.api_route("/mail-drafts/preview", methods=["GET", "POST"])
+@router.get("/mail-drafts/preview", name="get_mail_draft_preview")
+@router.post("/mail-drafts/preview", name="post_mail_draft_preview")
 def mail_draft_preview(owner: str = Query(..., max_length=255), systems: str = Query("", max_length=2000), period: str = Query("", max_length=16), due: str = Query("", max_length=10),
                        data: Optional[Dict[str, Any]] = Body(default=None), osc: OwnerScope = Depends(owner_scope_query),
                        user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):

@@ -40,6 +40,7 @@ from .routers import owner_rules as owner_rules_router
 from .routers import owner_portal as owner_portal_router
 from .routers import reviews as reviews_router
 from .routers import owners as owners_router
+from .routers import api_catalog as api_catalog_router
 from .spend import reminders as spend_reminders, service as spend_service
 from .security import ensure_bootstrap_admin
 from .shared.blobstore import BlobError, BlobNotFound, safe_error
@@ -120,7 +121,8 @@ async def lifespan(app: FastAPI):
     observability.flush(force_all_buckets=True)
 
 
-app = FastAPI(title="Infra Capacity Ops Management API", lifespan=lifespan)
+# No public Swagger / ReDoc / schema: admins read the API through /api/admin/api-catalog and /api/admin/openapi.json.
+app = FastAPI(title="Infra Capacity Ops Management API", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 
 @app.exception_handler(InvalidStoredValue)
@@ -225,6 +227,7 @@ app.include_router(owners_router.router)
 app.include_router(owner_portal_router.router)
 app.include_router(reviews_router.router)
 app.include_router(exports_router.router)
+app.include_router(api_catalog_router.router)
 app.include_router(mcp_server.router)
 # Outermost: measures every /api and /mcp request (route template, latency, DB time).
 app.add_middleware(observability.TimingMiddleware)
@@ -240,14 +243,14 @@ app.add_middleware(SecurityHeadersMiddleware, https=lambda: get_settings().secur
 app.add_middleware(BodyLimitMiddleware, max_bytes=lambda: max(1, get_settings().max_request_mb) * 1024 * 1024)
 
 
-@app.get("/api/health")
+@app.get("/api/health", tags=["health"])
 async def health():
     """Liveness: the process answers. No I/O and `async` (not the threadpool), so a busy
     threadpool or a database outage never gets the pod restarted."""
     return {"status": "ok", "app": "Infra Capacity Ops Management"}
 
 
-@app.get("/api/health/ready")
+@app.get("/api/health/ready", tags=["health"])
 def health_ready():
     """Readiness: the database answers SELECT 1 and, when the scheduler is on and
     READINESS_REQUIRE_SCHEDULER is true (default), its loop ticked recently. The scheduler state is

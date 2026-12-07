@@ -40,6 +40,7 @@ def require_spend(minimum: str = "viewer"):
             need = LABELS[minimum]
             raise HTTPException(status.HTTP_403_FORBIDDEN, f"Cần quyền “{need}” trong module Chi phí & Hợp đồng.")
         return user
+    _dep.role = minimum        # read by api_catalog (minimum access of a route)
     return _dep
 
 
