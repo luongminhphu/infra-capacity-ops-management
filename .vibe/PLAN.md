@@ -49,7 +49,7 @@ Chủ sản phẩm chọn: tự động hoá chuỗi trước; phạm vi P0 + P1
 | F-13 | Khung đợt D15 + D13 theo C-27 | F-11c | TB | done |
 | F-14a | Hồ sơ khoản chi backend (endpoint + test số truy vấn) | F-12, F-13 | Cao | done |
 | F-14b | Hồ sơ khoản chi frontend (trang, routes, nút mở) | F-14a | TB | done |
-| F-15 | P2 + polish + D16 + D17 | F-14b | TB | doing |
+| F-15 | P2 + polish + D16 + D17 (F-15a seed, F-15b đầu khung: done; F-15c polish) | F-14b | TB | doing |
 | G-1 | Chặn mất dữ liệu: xác nhận đóng / rời khi chưa lưu, Esc trả focus (GAP.md §3) | F-15 | Cao | todo |
 | G-2 | Kiểm form tại chỗ, 409 giữ dữ liệu + "Mở bản mới nhất" | G-1 | TB | todo |
 | G-3 | "Đã …" trong dòng trạng thái + Hoàn tác (ngừng khoản, ghi nhận thanh toán) | G-2 | TB | todo |

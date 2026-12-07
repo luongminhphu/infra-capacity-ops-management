@@ -259,11 +259,10 @@ async function ctOpenDetail(code, focus) {
     ${compare}
     ${finalize || (signForm && !direct) ? `<div id="ctCloseBlock"><h4 class="sp-h">Chốt &amp; ký</h4>${finalize}${direct ? '' : signForm}</div>` : ''}`;
   const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
-  const actions = [
-    spCan('admin') && open ? btn('id="ctDelete"', 'Xoá', 'btn-secondary btn-danger') : '',
-    '<span class="src-spacer"></span>',
-    c.status === 'draft' && spCan('editor') && c.currentVersion ? btn('id="ctNegotiate"', 'Chuyển sang đàm phán') : '',
-  ].join('');
+  const actions = spActionsHtml({
+    primary: c.status === 'draft' && spCan('editor') && c.currentVersion ? btn('id="ctNegotiate"', 'Chuyển sang đàm phán', 'btn-primary') : '',
+    more: [spCan('admin') && open && { attr: 'id="ctDelete"', label: 'Xoá', danger: true }],
+  });
   ctState.selected = c.code;
   const host = uiPaneOrDialog('#ctDetail', esc(c.title), c.code, body, actions);
   uiListSelect('#ctList', 'ctCode', c.code, focus);

@@ -284,16 +284,19 @@ function dbShow(b, focus) {
     <div id="dbLinks"></div>
     ${b.status === 'split' && b.links.some(l => l.kind === 'payment') ? '<h4 class="sp-h">Gắn vào hồ sơ đợt thanh toán</h4><div id="dbSuggest"></div>' : ''}
     ${b.status === 'split' && dbCanEdit() && b.links.some(l => l.code && ['contract', 'payment', 'opex', 'capex'].includes(l.kind)) ? '<div id="dbPending"></div>' : ''}`;
-  const actions = [
-    spCan('admin') ? btn('id="dbDelete"', 'Xoá', 'btn-secondary btn-danger') : '',
-    '<span class="src-spacer"></span>',
-    btn('id="dbOriginal"', 'Tải bản gốc', 'btn-ghost', 'download'),
-    dbCanEdit() && analyzing ? btn('id="dbCancel"', 'Huỷ phân tích', 'btn-secondary') : '',
-    dbCanEdit() && b.aiEnabled && ['uploaded', 'review', 'failed'].includes(b.status) ? btn('id="dbAnalyze"', 'Phân tích bằng AI', 'btn-secondary') : '',
-    dbCanEdit() ? btn('id="dbSave"', next === 'save' ? 'Lưu → Chờ duyệt' : 'Lưu', next === 'save' ? 'btn-primary' : 'btn-secondary') : '',
-    ed ? btn('id="dbSplit"', b.status === 'split' ? 'Tách lại' : next === 'split' ? 'Duyệt & tách' : 'Tách', next === 'split' ? 'btn-primary' : 'btn-secondary') : '',
+  const [primary, ...secondary] = [
+    next === 'save' ? btn('id="dbSave"', 'Lưu → Chờ duyệt', 'btn-primary') : '',
+    next === 'split' ? btn('id="dbSplit"', 'Duyệt & tách', 'btn-primary') : '',
     next === 'link' ? btn('id="dbNextLink"', 'Tiếp: liên kết', 'btn-primary', 'link') : '',
-  ].join('');
+    dbCanEdit() && next !== 'save' ? btn('id="dbSave"', 'Lưu', 'btn-secondary') : '',
+    ed && next !== 'split' ? btn('id="dbSplit"', b.status === 'split' ? 'Tách lại' : 'Tách', 'btn-secondary') : '',
+    dbCanEdit() && b.aiEnabled && ['uploaded', 'review', 'failed'].includes(b.status) ? btn('id="dbAnalyze"', 'Phân tích bằng AI', 'btn-secondary') : '',
+    btn('id="dbOriginal"', 'Tải bản gốc', 'btn-ghost', 'download'),
+  ].filter(Boolean);
+  const actions = spActionsHtml({ primary, secondary, more: [
+    dbCanEdit() && analyzing && { attr: 'id="dbCancel"', label: 'Huỷ phân tích' },
+    spCan('admin') && { attr: 'id="dbDelete"', label: 'Xoá', danger: true },
+  ] });
   const host = uiPaneOrDialog('#dbDetail', esc(b.title), b.code, body, actions);
   uiListSelect('#dbList', 'dbCode', b.code, focus);
   dbDraw();

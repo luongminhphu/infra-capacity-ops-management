@@ -215,6 +215,48 @@ function uiPanelDialog(title, body, actions) {
   }
 }
 
+/* "⋯" menu for rare / destructive commands. items = [{ attr, label, danger, title }]; `attr` is a ready attribute string
+   (id="…" / data-…) so existing handlers keep working. Falsy items are skipped; no items → ''. */
+function uiMoreMenu(items) {
+  const list = (items || []).filter(Boolean);
+  if (!list.length) return '';
+  return `<span class="ui-more"><button class="btn btn-secondary btn-sm ui-more-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Thêm thao tác" title="Thêm thao tác"><i data-lucide="ellipsis"></i></button>
+    <span class="ui-more-list" role="menu" hidden>${list.map(i => `<button class="ui-more-item${i.danger ? ' btn-danger' : ''}" type="button" role="menuitem" ${i.attr || ''}${i.title ? ` title="${esc(i.title)}"` : ''}>${i.label}</button>`).join('')}</span></span>`;
+}
+(function bindUiMoreMenus() {
+  const closeAll = (except) => document.querySelectorAll('.ui-more-btn[aria-expanded="true"]').forEach(b => {
+    if (b.closest('.ui-more') === except) return;
+    b.setAttribute('aria-expanded', 'false'); b.nextElementSibling.hidden = true;
+  });
+  const items = (wrap) => Array.from(wrap.querySelectorAll('[role="menuitem"]'));
+  const open = (btn, at) => {
+    closeAll(btn.closest('.ui-more'));
+    btn.setAttribute('aria-expanded', 'true'); btn.nextElementSibling.hidden = false;
+    // flip to the right edge when the menu would run past the viewport
+    btn.closest('.ui-more').classList.toggle('ui-more-end', btn.nextElementSibling.getBoundingClientRect().right > document.documentElement.clientWidth);
+    const its = items(btn.closest('.ui-more')); if (its.length) its[at < 0 ? its.length - 1 : 0].focus();
+  };
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('.ui-more-btn');
+    if (btn) { if (btn.getAttribute('aria-expanded') === 'true') closeAll(); else open(btn, 0); return; }
+    closeAll();
+  });
+  document.addEventListener('keydown', (e) => {
+    const wrap = e.target.closest && e.target.closest('.ui-more');
+    if (!wrap) return;
+    const btn = wrap.querySelector('.ui-more-btn'), expanded = btn.getAttribute('aria-expanded') === 'true';
+    if (e.target === btn && !expanded && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); return open(btn, e.key === 'ArrowUp' ? -1 : 0); }
+    if (!expanded) return;
+    const its = items(wrap), i = its.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAll(); btn.focus(); }
+    else if (e.key === 'Tab') closeAll();
+    else if (e.key === 'ArrowDown') { e.preventDefault(); its[(i + 1) % its.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); its[(i - 1 + its.length) % its.length].focus(); }
+    else if (e.key === 'Home') { e.preventDefault(); its[0].focus(); }
+    else if (e.key === 'End') { e.preventDefault(); its[its.length - 1].focus(); }
+  });
+})();
+
 /* File pickers as a drop zone (no native "Choose File" button, which is English and unstyled):
    <label class="dropzone" data-ui-drop="<idle text>"> wraps an sr-only file input. One document-level
    binding shows the chosen file name and accepts drag & drop; the page keeps its own change handler. */

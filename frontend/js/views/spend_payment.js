@@ -24,6 +24,14 @@ function payPrimary(p, cls = 'btn-secondary') {
   return '';
 }
 
+/* Rare / destructive commands of an instalment (the ⋯ menu): Xoá while pending, Huỷ ghi nhận once paid. */
+function payMore(p) {
+  return [
+    p.status === 'pending' && spCan('editor') && { attr: `data-pay-del="${esc(p.id)}"`, label: 'Xoá', danger: true },
+    p.status === 'paid' && spCan('admin') && { attr: `data-pay-unpay="${esc(p.id)}"`, label: 'Huỷ ghi nhận', danger: true },
+  ];
+}
+
 /* Body of one instalment (checklist, bulk-attach slot, form, actions): shared by the contract dialog (payRender) and the instalment pane.
    `pane` = the primary step button sits in the pane head (payPrimary), not here. */
 function payItemHtml(p, code, pane) {
@@ -40,14 +48,15 @@ function payItemHtml(p, code, pane) {
       ${edit ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-pay-deldoc="${esc(p.id)}:${esc(x.id)}" aria-label="Xoá hồ sơ ${esc(x.name)}"><i data-lucide="x"></i></button>` : ''}</span>
       <div class="ai-out pay-ai" id="payAi-${esc(x.id)}" aria-live="polite"></div>
     </li>`).join('');
-  const acts = [
-    p.status === 'pending' && spCan('editor') ? payBtn(`data-pay-edit="${esc(p.id)}"`, 'Sửa') : '',
-    p.status === 'pending' && spCan('editor') ? payBtn(`data-pay-del="${esc(p.id)}"`, 'Xoá', 'btn-ghost btn-danger') : '',
-    pane ? '' : payPrimary(p),
-    p.status === 'pending' && spCan('approver') ? payBtn(`data-pay-legacy="${esc(p.id)}"`, 'Đã trả trước đây', 'btn-ghost', 'Ghi nhận đợt đã trả trước khi dùng ICO, không cần nộp hồ sơ') : '',
-    p.status === 'submitted' && spCan('approver') ? payBtn(`data-pay-reopen="${esc(p.id)}"`, 'Mở lại') : '',
-    p.status === 'paid' && spCan('admin') ? payBtn(`data-pay-unpay="${esc(p.id)}"`, 'Huỷ ghi nhận') : '',
-  ].join('');
+  const acts = spActionsHtml({
+    primary: pane ? '' : payPrimary(p, 'btn-primary'),
+    secondary: [
+      p.status === 'pending' && spCan('editor') ? payBtn(`data-pay-edit="${esc(p.id)}"`, 'Sửa', 'btn-secondary') : '',
+      p.status === 'pending' && spCan('approver') ? payBtn(`data-pay-legacy="${esc(p.id)}"`, 'Đã trả trước đây', 'btn-ghost', 'Ghi nhận đợt đã trả trước khi dùng ICO, không cần nộp hồ sơ') : '',
+      p.status === 'submitted' && spCan('approver') ? payBtn(`data-pay-reopen="${esc(p.id)}"`, 'Mở lại', 'btn-secondary') : '',
+    ],
+    more: pane ? [] : payMore(p),
+  });
   const legacy = payState.editing === `legacy:${p.id}`;
   const paidForm = payState.editing === `paid:${p.id}` || legacy ? `<div class="sp-inline pay-paid-form">
       <label class="field"><span>${legacy ? 'Ngày trả' : 'Ngày thanh toán'}</span><input data-date id="payPaidAt" value="${legacy ? '' : esc(spState.meta.today)}"></label>

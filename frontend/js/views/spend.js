@@ -389,6 +389,12 @@ function spMsg(text, ok) {
   el.classList.add('src-result');
   uiSetStatus(el, text, text ? (ok ? 'ok' : 'error') : '');
 }
+/* Head of every Finance detail pane / dialog (D16): [primary] [secondary…] [⋯ more]. A primary / secondary entry is ready button HTML
+   or { attr, label, cls }; `more` = [{ attr, label, danger, title }] for rare / destructive commands (Xoá, Ngừng, Huỷ…). */
+function spActionsHtml({ primary = '', secondary = [], more = [] }) {
+  const b = (x) => typeof x === 'string' ? x : `<button class="btn ${x.cls || 'btn-secondary'} btn-sm" type="button" ${x.attr}>${x.label}</button>`;
+  return `<div class="sp-actions">${[primary, ...secondary].filter(Boolean).map(b).join('')}${uiMoreMenu(more)}</div>`;
+}
 function spOnce(selector, handler) {
   const el = $(selector);
   if (el) el.onclick = async (e) => {
@@ -452,17 +458,18 @@ async function spOpenDetail(code) {
     <h4 class="sp-h">File đính kèm</h4>${filesHtml}
     <details class="sp-history" id="spHistory"><summary>Lịch sử thay đổi</summary><div class="muted-sub">Đang tải…</div></details>`;
   const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
-  const actions = [
-    spCan('admin') ? btn('id="spDelete"', 'Xoá', 'btn-secondary btn-danger') : '',
-    '<span class="src-spacer"></span>',
-    btn('id="spWorkspace"', 'Mở hồ sơ khoản chi'),
+  const [primary, ...secondary] = [
+    nx && nx.action !== 'renew' ? btn('id="spNext"', spNextLabel(nx), 'btn-primary') : '',
+    spCan('editor') && it.status === 'active' ? btn('id="spRenew"', nx && nx.action === 'renew' ? spNextLabel(nx) : 'Gia hạn', nx ? (nx.action === 'renew' ? 'btn-primary' : 'btn-secondary') : 'btn-primary') : '',
     spCan('approver') && it.status === 'planned' ? btn('id="spConfirm"', 'Xác nhận') : '',
     spCan('approver') && it.status === 'stopped' ? btn('id="spReactivate"', 'Kích hoạt lại') : '',
-    spCan('editor') && ['planned', 'active'].includes(it.status) ? btn('id="spStop"', 'Ngừng') : '',
     spCan('editor') && editable ? btn('id="spEdit"', 'Sửa') : '',
-    spCan('editor') && it.status === 'active' ? btn('id="spRenew"', nx && nx.action === 'renew' ? spNextLabel(nx) : 'Gia hạn', nx ? (nx.action === 'renew' ? 'btn-primary' : 'btn-secondary') : 'btn-primary') : '',
-    nx && nx.action !== 'renew' ? btn('id="spNext"', spNextLabel(nx), 'btn-primary') : '',
-  ].join('');
+    btn('id="spWorkspace"', 'Mở hồ sơ khoản chi'),
+  ].filter(Boolean);
+  const actions = spActionsHtml({ primary, secondary, more: [
+    spCan('editor') && ['planned', 'active'].includes(it.status) && { attr: 'id="spStop"', label: 'Ngừng' },
+    spCan('admin') && { attr: 'id="spDelete"', label: 'Xoá', danger: true },
+  ] });
   const pane = spDetailPane();
   if (pane) {
     // pages/danh-sach.md: the object opens beside the list, actions first. Same content and ids as the dialog;

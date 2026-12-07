@@ -169,16 +169,18 @@ async function ppOpenDetail(code, note) {
     ${spCan('editor') ? '<div class="sp-inline"><input type="text" id="ppContract" list="ppContractList" maxlength="20" placeholder="Mã hợp đồng HD-…" aria-label="Mã hợp đồng"><button class="btn btn-secondary btn-sm" type="button" id="ppLink">Gắn hợp đồng</button><datalist id="ppContractList"></datalist></div>' : ''}
     ${edit}`;
   const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
-  const actions = [
-    spCan('admin') && (p.status !== 'approved' || p.imported) ? btn('id="ppDelete"', 'Xoá', 'btn-secondary btn-danger') : '',
-    '<span class="src-spacer"></span>',
+  const [primary, ...secondary] = [
     canCreate ? btn('id="ppCreateContract"', 'Tạo hợp đồng', 'btn-primary') : '',
+    p.status === 'submitted' && spCan('approver') ? btn('data-pp-cmd="approve"', 'Duyệt', 'btn-primary') : '',
+    p.status === 'submitted' && spCan('approver') ? btn('data-pp-cmd="reject"', 'Không duyệt') : '',
     p.status === 'rejected' && spCan('editor') ? btn('data-pp-cmd="reopen"', 'Mở lại để sửa') : '',
-    p.status === 'submitted' && spCan('approver') ? btn('data-pp-cmd="reject"', 'Không duyệt') + btn('data-pp-cmd="approve"', 'Duyệt', 'btn-primary') : '',
+    draft && spCan('editor') && ppState.ai.enabled ? btn('data-pp-gen="1"', p.file ? 'Soạn lại bằng AI' : 'Soạn bằng AI', 'btn-primary') : '',
     draft && spCan('editor') && p.file ? btn('data-pp-cmd="submit"', 'Đánh dấu đã trình') : '',
     draft && spCan('editor') ? btn('data-pp-gen="0"', p.file ? 'Tạo lại (chỉ dữ liệu)' : 'Chỉ điền dữ liệu') : '',
-    draft && spCan('editor') && ppState.ai.enabled ? btn('data-pp-gen="1"', p.file ? 'Soạn lại bằng AI' : 'Soạn bằng AI', 'btn-primary') : '',
-  ].join('');
+  ].filter(Boolean);
+  const actions = spActionsHtml({ primary, secondary, more: [
+    spCan('admin') && (p.status !== 'approved' || p.imported) && { attr: 'id="ppDelete"', label: 'Xoá', danger: true },
+  ] });
   uiPanelDialog(`${esc(p.code)} — ${esc(p.subject)}`, body, actions);
   const reopen = async (msg) => { await ppRefresh(); await ppOpenDetail(p.code, msg); };
   $('#spDialogBody').onclick = spHandleRef;

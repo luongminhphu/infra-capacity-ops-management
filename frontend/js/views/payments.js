@@ -88,7 +88,8 @@ async function payShowItem(row) {
     <div class="pay-summary"><span>Số tiền: <b>${spMoney(it.amount)}</b></span>
       <span>${spPill(it.tone, it.dueLabel)}${it.dueDate ? ` Hạn ${spDate(it.dueDate)}` : ''}</span>
       <span>${spPill(...(PAY_STATUS[it.status] || ['na', it.statusLabel]))}</span></div>`;
-  const actions = `${payPrimary(it, 'btn-primary')}<button class="btn btn-secondary btn-sm" type="button" data-pay-contract="1">Mở hợp đồng</button>`;
+  const actions = spActionsHtml({ primary: payPrimary(it, 'btn-primary'),
+    secondary: [{ attr: 'data-pay-contract="1"', label: 'Mở hợp đồng' }], more: payMore(it) });
   const host = uiPaneOrDialog('#ctDetail', esc(payName(row)), code, `${lead}<div class="pay-item open"><div class="pay-body">${payItemHtml(it, code, true)}</div></div>`, actions);
   dbHydrate(host); payBulkHydrate(host.querySelectorAll('.pay-item'));
   if (typeof aiGate === 'function') aiGate(host);

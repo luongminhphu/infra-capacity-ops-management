@@ -176,17 +176,16 @@ async function cpxOpenDetail(code, focus) {
   const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
   const moves = (CPX_MOVES[p.status] || []).filter(([, , role]) => spCan(role))
     .map(([to, label]) => to === 'approved' && nx && nx.action === 'cpx-approve'
-      ? btn(`data-cpx-move="approved"`, spNextLabel(nx), 'btn-primary') : btn(`data-cpx-move="${esc(to)}"`, label, 'btn-secondary')).join('');
-  const actions = [
-    spCan('admin') ? btn('id="cpxDelete"', 'Xoá', 'btn-secondary btn-danger') : '',
-    '<span class="src-spacer"></span>',
-    btn('id="cpxWorkspace"', 'Mở hồ sơ khoản chi'),
+      ? btn(`data-cpx-move="approved"`, spNextLabel(nx), 'btn-primary') : btn(`data-cpx-move="${esc(to)}"`, label, 'btn-secondary'));
+  const [primary, ...secondary] = [
+    nx && nx.action !== 'cpx-approve' ? btn('id="cpxNext"', spNextLabel(nx), 'btn-primary') : '',
+    ...moves,
     canConfirm && p.items.some(i => i.opex && i.opex.state === 'managed') ? btn('id="cpxConfirm"', 'Xác nhận Opex đã chọn') : '',
     spCan('editor') && !(nx && /^pp-(new|open)$/.test(nx.action)) ? btn('id="cpxProposal"', 'Soạn tờ trình') : '',
     spCan('editor') && p.status !== 'closed' ? btn('id="cpxEdit"', 'Sửa') : '',
-    moves,
-    nx && nx.action !== 'cpx-approve' ? btn('id="cpxNext"', spNextLabel(nx), 'btn-primary') : '',
-  ].join('');
+    btn('id="cpxWorkspace"', 'Mở hồ sơ khoản chi'),
+  ].filter(Boolean);
+  const actions = spActionsHtml({ primary, secondary, more: [spCan('admin') && { attr: 'id="cpxDelete"', label: 'Xoá', danger: true }] });
   cpxState.selected = p.code;
   const host = uiPaneOrDialog('#cpxDetail', esc(p.name), p.code, body, actions);
   uiListSelect('#cpxList', 'cpxCode', p.code, focus);
