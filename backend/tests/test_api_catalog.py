@@ -126,3 +126,60 @@ def test_js_client_runtime(items):
     assert post[2]["headers"] == {"Content-Type": "application/json"}
     assert cached == ["cache", "/spend/opex/A", None]
     assert dl[1] == "/api/spend/opex/A?fmt=pdf" and dl[2] == {"method": "GET"} and dl[3] == "x.pdf"
+
+
+JS_MISUSE = r"""
+const fs = require('fs');
+const calls = [];
+globalThis.API_BASE = '/api';
+globalThis.api = {};
+globalThis.apiRequest = (p, o) => { calls.push([p, o]); return 1; };
+globalThis.apiCached = (p, o) => { calls.push(['cache', p]); return 2; };
+globalThis.ownerScopeApply = (u) => u;
+globalThis.uiDownload = (u, o, n) => { calls.push([u, o, n]); return 3; };
+eval(fs.readFileSync(process.argv[1], 'utf8'));
+const g = api.spend.getOpex, c = api.spend.createOpex;
+const bad = {
+  optsNotPlain: () => g('A', new Date()),
+  optsArray: () => g('A', []),
+  payloadAsOpts: () => c({ name: 'x' }),
+  extraArg: () => g('A', {}, 1),
+  urlExtra: () => g.url('A', {}, 1),
+  downloadExtra: () => g.download('A', {}, 'x.pdf', 1),
+  downloadNameInOpts: () => g.download('A', 'x.pdf'),
+  downloadNameNotString: () => g.download('A', {}, 5),
+  cachePost: () => c({ cache: true }),
+  cacheBody: () => g('A', { cache: true, body: {} }),
+  emptyPathParam: () => g(''),
+  queryObject: () => g('A', { query: { a: { b: 1 } } }),
+  bodyDate: () => c({ body: new Date() }),
+  bodyNumber: () => c({ body: 5 }),
+};
+const out = {};
+for (const [k, f] of Object.entries(bad)) { try { f(); out[k] = 'no error'; } catch (e) { out[k] = e instanceof TypeError && e.message.includes('spend.') ? 'ok' : String(e); } }
+const fd = new FormData(), bl = new Blob(['x']), us = new URLSearchParams('a=1');
+c({ body: fd }); c({ body: bl }); c({ body: us }); c({ body: 'raw' }); c({ body: [1] }); g.download('A', { query: { f: 1 } }, 'x.pdf');
+out.calls = calls.map(([p, o]) => [p, o && o.body === fd, o && o.body === bl, o && o.body === us, o && o.body, o && o.headers]);
+console.log(JSON.stringify(out));
+"""
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_js_client_rejects_misuse():
+    r = subprocess.run(["node", "-e", JS_MISUSE, str(gen_api_client.OUT)], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    o = json.loads(r.stdout)
+    calls = o.pop("calls")
+    assert {k: v for k, v in o.items() if v != "ok"} == {}
+    json_h = {"Content-Type": "application/json"}
+    assert calls[0][1] and calls[0][5] is None                      # FormData untouched, no JSON header
+    assert calls[1][2] and calls[1][5] is None                      # Blob
+    assert calls[2][3] and calls[2][5] is None                      # URLSearchParams
+    assert calls[3][4] == "raw" and calls[3][5] is None             # string
+    assert calls[4][4] == "[1]" and calls[4][5] == json_h           # array -> JSON
+    assert calls[5][0] == "/api/spend/opex/A?f=1" and calls[5][5] is None
+
+
+def test_render_rejects_path_converter():
+    with pytest.raises(SystemExit):
+        gen_api_client.render([{"ns": "zz", "method": "GET", "path": "/api/x/{p:path}", "jsName": "f", "pathParams": ["p"]}])

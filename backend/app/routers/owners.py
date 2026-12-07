@@ -43,6 +43,9 @@ def require_owner_admin(user: User = Depends(get_current_user)) -> User:
     return user
 
 
+require_owner_admin.access = "owner_admin"    # read by api_catalog.access_of
+
+
 def _ip(request: Request) -> Optional[str]:
     return request.client.host if request.client else None
 

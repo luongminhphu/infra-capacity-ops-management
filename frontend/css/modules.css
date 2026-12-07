@@ -461,6 +461,8 @@
 @media (max-width:1024px){ .vcenter-status-row{display:flex;} }      /* phones / tablets: the one "all sources" chip */
 .src-conn,.src-status-main{align-items:flex-start;}
 .src-sync-btn{padding:0 var(--space-2);}
+#srcTable td.src-actions{text-align:right;}
+#srcTable td.src-actions .btn{vertical-align:middle;}
 
 /* uiMultiSelect — filter with several values */
 .ms{position:relative;max-width:100%;}

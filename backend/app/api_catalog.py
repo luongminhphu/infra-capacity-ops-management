@@ -10,9 +10,7 @@ from fastapi import params as fa_params
 from fastapi.dependencies.utils import get_flat_dependant
 from fastapi.routing import APIRoute
 
-from .database import get_db
 from .owners.access import get_owner_user, get_reviewer
-from .routers.owners import require_owner_admin
 from .security import get_current_user, get_session_user, require_admin
 from .spend.roles import RANK as SPEND_RANK
 
@@ -81,7 +79,9 @@ GROUPS: Dict[str, tuple] = {
 }
 
 # Dependencies that only turn query parameters into a value; they carry no access rule.
-_PARAM_DEPS = {"get_db", "owner_scope_query", "offload_scenario", "device_filter", "_simulation"}
+# Matched by module + name, not by object: the three router ones cannot be imported here without a cycle.
+_PARAM_DEPS = {"app.database.get_db", "app.scope.owner_scope_query", "app.routers.backup.offload_scenario",
+               "app.routers.correlation.device_filter", "app.routers.outage._simulation"}
 _AUTH_ORDER = ("admin", "spend", "owner_admin", "owner", "user", "session", "public")
 
 
@@ -106,7 +106,7 @@ def access_of(route: APIRoute) -> str:
         fn = d.call
         if fn is require_admin:
             found.add("admin")
-        elif fn is require_owner_admin:
+        elif getattr(fn, "access", None) == "owner_admin":    # set on routers.owners.require_owner_admin
             found.add("owner_admin")
         elif fn in (get_owner_user, get_reviewer):
             found.add("owner")
@@ -116,7 +116,7 @@ def access_of(route: APIRoute) -> str:
             found.add("session")
         elif hasattr(fn, "role"):
             spend_roles.append(fn.role)
-        elif fn is not get_db and getattr(fn, "__name__", "") not in _PARAM_DEPS and fn is not None and _has_auth(d):
+        elif fn is not None and f"{fn.__module__}.{fn.__qualname__}" not in _PARAM_DEPS and _has_auth(d):
             other = fn.__name__
     spend_roles = [r for r in spend_roles if r == "admin" or r in SPEND_RANK]
     if spend_roles:

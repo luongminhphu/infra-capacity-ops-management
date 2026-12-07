@@ -23,53 +23,83 @@ HELPERS = r"""
    same as everywhere else. Usage: api.<group>.<fn>(...pathParams, { query, body, headers, cache }),
    api.<group>.<fn>.url(...pathParams, query), api.<group>.<fn>.download(...pathParams, opts, fallbackName). */
 (function () {
-  function _apiPath(tpl, names, args) {
+  const _OPT_KEYS = ['query', 'body', 'headers', 'cache'];
+  const _isPlain = o => o !== null && typeof o === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(o));
+
+  function _apiPath(tpl, names, args, fn) {
     return tpl.replace(/\{(\w+)\}/g, (_, k) => {
       const v = args[names.indexOf(k)];
-      if (v === undefined || v === null || typeof v === 'object') throw new TypeError(`API: tham số đường dẫn "${k}" thiếu hoặc sai kiểu`);
+      if (v === undefined || v === null || typeof v === 'object' || String(v) === '') throw new TypeError(`API ${fn}: tham số đường dẫn "${k}" thiếu hoặc sai kiểu`);
       return encodeURIComponent(String(v));
     });
   }
 
   /* undefined / null are dropped, '' is kept (an empty filter is a value), an array repeats the key. */
-  function _apiQs(query) {
+  function _apiQs(query, fn) {
     if (query === undefined || query === null) return '';
     let qs;
     if (typeof query === 'string') qs = query.replace(/^\?/, '');
     else if (query instanceof URLSearchParams) qs = query.toString();
+    else if (!_isPlain(query)) throw new TypeError(`API ${fn}: query phải là object, chuỗi hoặc URLSearchParams`);
     else {
       const p = new URLSearchParams();
-      Object.entries(query).forEach(([k, v]) => (Array.isArray(v) ? v : [v]).forEach(x => { if (x !== undefined && x !== null) p.append(k, String(x)); }));
+      Object.entries(query).forEach(([k, v]) => (Array.isArray(v) ? v : [v]).forEach(x => {
+        if (x === undefined || x === null) return;
+        if (typeof x === 'object') throw new TypeError(`API ${fn}: giá trị query "${k}" không được là object`);
+        p.append(k, String(x));
+      }));
       qs = p.toString();
     }
     return qs ? '?' + qs : '';
   }
 
-  /* A FormData or string body is sent as it is, anything else as JSON. */
-  function _apiInit(method, o) {
+  /* FormData / Blob / URLSearchParams / string are sent as they are, a plain object or array as JSON. */
+  function _apiInit(method, o, fn) {
     const init = { method };
     let h = o.headers;
-    if (o.body !== undefined && o.body !== null) {
-      if (o.body instanceof FormData || typeof o.body === 'string') init.body = o.body;
-      else init.body = JSON.stringify(o.body);
+    let json = false;
+    const b = o.body;
+    if (b !== undefined && b !== null) {
+      if (b instanceof FormData || b instanceof Blob || b instanceof URLSearchParams || typeof b === 'string') init.body = b;
+      else if (Array.isArray(b) || _isPlain(b)) { init.body = JSON.stringify(b); json = true; }
+      else throw new TypeError(`API ${fn}: body phải là object, mảng, chuỗi, FormData, Blob hoặc URLSearchParams`);
     }
-    if (!(o.body instanceof FormData) && (h || init.body !== undefined)) h = { 'Content-Type': 'application/json', ...h };
+    if (json || (h && !(b instanceof FormData))) h = { ...(json ? { 'Content-Type': 'application/json' } : {}), ...h };
     if (h) init.headers = h;
     return init;
   }
 
-  function _apiFn(method, tpl, names) {
+  function _apiOpts(o, fn) {
+    if (o === undefined) return {};
+    if (!_isPlain(o)) throw new TypeError(`API ${fn}: tham số cuối phải là object { query, body, headers, cache }`);
+    const bad = Object.keys(o).filter(k => !_OPT_KEYS.includes(k));
+    if (bad.length) throw new TypeError(`API ${fn}: khoá không hợp lệ ${bad.join(', ')} (chỉ có ${_OPT_KEYS.join(', ')})`);
+    return o;
+  }
+
+  function _apiArity(a, max, fn) {
+    if (a.length > max) throw new TypeError(`API ${fn}: thừa đối số (nhận ${a.length}, tối đa ${max})`);
+  }
+
+  function _apiFn(method, tpl, names, fn) {
     const n = names.length;
     const f = (...a) => {
-      const o = a[n] || {};
-      const path = _apiPath(tpl, names, a) + _apiQs(o.query);
+      _apiArity(a, n + 1, fn);
+      const o = _apiOpts(a[n], fn);
+      if (o.cache && (method !== 'GET' || (o.body !== undefined && o.body !== null))) throw new TypeError(`API ${fn}: cache chỉ dùng cho GET không có body`);
+      const path = _apiPath(tpl, names, a, fn) + _apiQs(o.query, fn);
       if (o.cache) return apiCached(path, typeof o.cache === 'object' ? o.cache : undefined);
-      return apiRequest(path, _apiInit(method, o));
+      return apiRequest(path, _apiInit(method, o, fn));
     };
-    f.url = (...a) => ownerScopeApply(API_BASE + _apiPath(tpl, names, a) + _apiQs(a[n]));
+    f.url = (...a) => {
+      _apiArity(a, n + 1, fn + '.url');
+      return ownerScopeApply(API_BASE + _apiPath(tpl, names, a, fn) + _apiQs(a[n], fn));
+    };
     f.download = (...a) => {
-      const o = a[n] || {};
-      return uiDownload(API_BASE + _apiPath(tpl, names, a) + _apiQs(o.query), _apiInit(method, o), a[n + 1]);
+      _apiArity(a, n + 2, fn + '.download');
+      const o = _apiOpts(a[n], fn);
+      if (a[n + 1] !== undefined && typeof a[n + 1] !== 'string') throw new TypeError(`API ${fn}.download: tên file phải là chuỗi`);
+      return uiDownload(API_BASE + _apiPath(tpl, names, a, fn) + _apiQs(o.query, fn), _apiInit(method, o, fn), a[n + 1]);
     };
     return f;
   }
@@ -91,9 +121,11 @@ def render(items) -> str:
         out.append(f"\n  api.{ns} = {{")
         for i in group:
             assert "'" not in i["path"] and "'" not in i["jsName"], i
+            if re.search(r"\{[^}]*:", i["path"]):
+                raise SystemExit(f"{i['path']}: path converter {{x:type}} is not supported by the JS client")
             path = i["path"][len("/api"):]
             names = ", ".join(f"'{p}'" for p in i["pathParams"])
-            out.append(f"    '{i['jsName']}': _apiFn('{i['method']}', '{path}', [{names}]),")
+            out.append(f"    '{i['jsName']}': _apiFn('{i['method']}', '{path}', [{names}], '{ns}.{i['jsName']}'),")
         out.append("  };")
     out.append("})();\n")
     return "\n".join(out)

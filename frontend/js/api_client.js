@@ -5,795 +5,825 @@
    same as everywhere else. Usage: api.<group>.<fn>(...pathParams, { query, body, headers, cache }),
    api.<group>.<fn>.url(...pathParams, query), api.<group>.<fn>.download(...pathParams, opts, fallbackName). */
 (function () {
-  function _apiPath(tpl, names, args) {
+  const _OPT_KEYS = ['query', 'body', 'headers', 'cache'];
+  const _isPlain = o => o !== null && typeof o === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(o));
+
+  function _apiPath(tpl, names, args, fn) {
     return tpl.replace(/\{(\w+)\}/g, (_, k) => {
       const v = args[names.indexOf(k)];
-      if (v === undefined || v === null || typeof v === 'object') throw new TypeError(`API: tham số đường dẫn "${k}" thiếu hoặc sai kiểu`);
+      if (v === undefined || v === null || typeof v === 'object' || String(v) === '') throw new TypeError(`API ${fn}: tham số đường dẫn "${k}" thiếu hoặc sai kiểu`);
       return encodeURIComponent(String(v));
     });
   }
 
   /* undefined / null are dropped, '' is kept (an empty filter is a value), an array repeats the key. */
-  function _apiQs(query) {
+  function _apiQs(query, fn) {
     if (query === undefined || query === null) return '';
     let qs;
     if (typeof query === 'string') qs = query.replace(/^\?/, '');
     else if (query instanceof URLSearchParams) qs = query.toString();
+    else if (!_isPlain(query)) throw new TypeError(`API ${fn}: query phải là object, chuỗi hoặc URLSearchParams`);
     else {
       const p = new URLSearchParams();
-      Object.entries(query).forEach(([k, v]) => (Array.isArray(v) ? v : [v]).forEach(x => { if (x !== undefined && x !== null) p.append(k, String(x)); }));
+      Object.entries(query).forEach(([k, v]) => (Array.isArray(v) ? v : [v]).forEach(x => {
+        if (x === undefined || x === null) return;
+        if (typeof x === 'object') throw new TypeError(`API ${fn}: giá trị query "${k}" không được là object`);
+        p.append(k, String(x));
+      }));
       qs = p.toString();
     }
     return qs ? '?' + qs : '';
   }
 
-  /* A FormData or string body is sent as it is, anything else as JSON. */
-  function _apiInit(method, o) {
+  /* FormData / Blob / URLSearchParams / string are sent as they are, a plain object or array as JSON. */
+  function _apiInit(method, o, fn) {
     const init = { method };
     let h = o.headers;
-    if (o.body !== undefined && o.body !== null) {
-      if (o.body instanceof FormData || typeof o.body === 'string') init.body = o.body;
-      else init.body = JSON.stringify(o.body);
+    let json = false;
+    const b = o.body;
+    if (b !== undefined && b !== null) {
+      if (b instanceof FormData || b instanceof Blob || b instanceof URLSearchParams || typeof b === 'string') init.body = b;
+      else if (Array.isArray(b) || _isPlain(b)) { init.body = JSON.stringify(b); json = true; }
+      else throw new TypeError(`API ${fn}: body phải là object, mảng, chuỗi, FormData, Blob hoặc URLSearchParams`);
     }
-    if (!(o.body instanceof FormData) && (h || init.body !== undefined)) h = { 'Content-Type': 'application/json', ...h };
+    if (json || (h && !(b instanceof FormData))) h = { ...(json ? { 'Content-Type': 'application/json' } : {}), ...h };
     if (h) init.headers = h;
     return init;
   }
 
-  function _apiFn(method, tpl, names) {
+  function _apiOpts(o, fn) {
+    if (o === undefined) return {};
+    if (!_isPlain(o)) throw new TypeError(`API ${fn}: tham số cuối phải là object { query, body, headers, cache }`);
+    const bad = Object.keys(o).filter(k => !_OPT_KEYS.includes(k));
+    if (bad.length) throw new TypeError(`API ${fn}: khoá không hợp lệ ${bad.join(', ')} (chỉ có ${_OPT_KEYS.join(', ')})`);
+    return o;
+  }
+
+  function _apiArity(a, max, fn) {
+    if (a.length > max) throw new TypeError(`API ${fn}: thừa đối số (nhận ${a.length}, tối đa ${max})`);
+  }
+
+  function _apiFn(method, tpl, names, fn) {
     const n = names.length;
     const f = (...a) => {
-      const o = a[n] || {};
-      const path = _apiPath(tpl, names, a) + _apiQs(o.query);
+      _apiArity(a, n + 1, fn);
+      const o = _apiOpts(a[n], fn);
+      if (o.cache && (method !== 'GET' || (o.body !== undefined && o.body !== null))) throw new TypeError(`API ${fn}: cache chỉ dùng cho GET không có body`);
+      const path = _apiPath(tpl, names, a, fn) + _apiQs(o.query, fn);
       if (o.cache) return apiCached(path, typeof o.cache === 'object' ? o.cache : undefined);
-      return apiRequest(path, _apiInit(method, o));
+      return apiRequest(path, _apiInit(method, o, fn));
     };
-    f.url = (...a) => ownerScopeApply(API_BASE + _apiPath(tpl, names, a) + _apiQs(a[n]));
+    f.url = (...a) => {
+      _apiArity(a, n + 1, fn + '.url');
+      return ownerScopeApply(API_BASE + _apiPath(tpl, names, a, fn) + _apiQs(a[n], fn));
+    };
     f.download = (...a) => {
-      const o = a[n] || {};
-      return uiDownload(API_BASE + _apiPath(tpl, names, a) + _apiQs(o.query), _apiInit(method, o), a[n + 1]);
+      _apiArity(a, n + 2, fn + '.download');
+      const o = _apiOpts(a[n], fn);
+      if (a[n + 1] !== undefined && typeof a[n + 1] !== 'string') throw new TypeError(`API ${fn}.download: tên file phải là chuỗi`);
+      return uiDownload(API_BASE + _apiPath(tpl, names, a, fn) + _apiQs(o.query, fn), _apiInit(method, o, fn), a[n + 1]);
     };
     return f;
   }
 
 
   api.admin = {
-    'getApiCatalog': _apiFn('GET', '/admin/api-catalog', []),
-    'mcpInfo': _apiFn('GET', '/admin/mcp', []),
-    'audit': _apiFn('GET', '/admin/mcp/audit', []),
-    'resetConfig': _apiFn('DELETE', '/admin/mcp/config', []),
-    'saveConfig': _apiFn('PUT', '/admin/mcp/config', []),
-    'createToken': _apiFn('POST', '/admin/mcp/tokens', []),
-    'revokeToken': _apiFn('DELETE', '/admin/mcp/tokens/{token_id}', ['token_id']),
-    'getOpenapi': _apiFn('GET', '/admin/openapi.json', []),
+    'getApiCatalog': _apiFn('GET', '/admin/api-catalog', [], 'admin.getApiCatalog'),
+    'mcpInfo': _apiFn('GET', '/admin/mcp', [], 'admin.mcpInfo'),
+    'audit': _apiFn('GET', '/admin/mcp/audit', [], 'admin.audit'),
+    'resetConfig': _apiFn('DELETE', '/admin/mcp/config', [], 'admin.resetConfig'),
+    'saveConfig': _apiFn('PUT', '/admin/mcp/config', [], 'admin.saveConfig'),
+    'createToken': _apiFn('POST', '/admin/mcp/tokens', [], 'admin.createToken'),
+    'revokeToken': _apiFn('DELETE', '/admin/mcp/tokens/{token_id}', ['token_id'], 'admin.revokeToken'),
+    'getOpenapi': _apiFn('GET', '/admin/openapi.json', [], 'admin.getOpenapi'),
   };
 
   api.adminUsers = {
-    'authStatus': _apiFn('GET', '/admin/auth-status', []),
-    'listUsers': _apiFn('GET', '/admin/users', []),
-    'createLocalUser': _apiFn('POST', '/admin/users', []),
-    'setOwnerAdmin': _apiFn('PUT', '/admin/users/{user_id}/owner-admin', ['user_id']),
-    'newInvite': _apiFn('POST', '/admin/users/{user_id}/passkey-invite', ['user_id']),
-    'userPasskeys': _apiFn('GET', '/admin/users/{user_id}/passkeys', ['user_id']),
-    'revokePasskey': _apiFn('DELETE', '/admin/users/{user_id}/passkeys/{passkey_id}', ['user_id', 'passkey_id']),
+    'authStatus': _apiFn('GET', '/admin/auth-status', [], 'adminUsers.authStatus'),
+    'listUsers': _apiFn('GET', '/admin/users', [], 'adminUsers.listUsers'),
+    'createLocalUser': _apiFn('POST', '/admin/users', [], 'adminUsers.createLocalUser'),
+    'setOwnerAdmin': _apiFn('PUT', '/admin/users/{user_id}/owner-admin', ['user_id'], 'adminUsers.setOwnerAdmin'),
+    'newInvite': _apiFn('POST', '/admin/users/{user_id}/passkey-invite', ['user_id'], 'adminUsers.newInvite'),
+    'userPasskeys': _apiFn('GET', '/admin/users/{user_id}/passkeys', ['user_id'], 'adminUsers.userPasskeys'),
+    'revokePasskey': _apiFn('DELETE', '/admin/users/{user_id}/passkeys/{passkey_id}', ['user_id', 'passkey_id'], 'adminUsers.revokePasskey'),
   };
 
   api.ai = {
-    'getAi': _apiFn('GET', '/admin/ai', []),
-    'putAi': _apiFn('PUT', '/admin/ai', []),
-    'testAi': _apiFn('POST', '/admin/ai/test', []),
-    'homeBrief': _apiFn('POST', '/ai/home-brief', []),
-    'aiStatus': _apiFn('GET', '/ai/status', []),
+    'getAi': _apiFn('GET', '/admin/ai', [], 'ai.getAi'),
+    'putAi': _apiFn('PUT', '/admin/ai', [], 'ai.putAi'),
+    'testAi': _apiFn('POST', '/admin/ai/test', [], 'ai.testAi'),
+    'homeBrief': _apiFn('POST', '/ai/home-brief', [], 'ai.homeBrief'),
+    'aiStatus': _apiFn('GET', '/ai/status', [], 'ai.aiStatus'),
   };
 
   api.aiData = {
-    'askIco': _apiFn('POST', '/ai/ask', []),
-    'askFeedback': _apiFn('POST', '/ai/ask/{run_id}/feedback', ['run_id']),
-    'backupAnalysis': _apiFn('POST', '/ai/backup-analysis', []),
-    'columnMapping': _apiFn('POST', '/ai/column-mapping', []),
-    'osClassify': _apiFn('POST', '/ai/os-classify', []),
-    'vmChanges': _apiFn('POST', '/ai/vm-changes', []),
-    'mappingList': _apiFn('GET', '/import-mappings', []),
-    'mappingSave': _apiFn('PUT', '/import-mappings', []),
-    'mappingLookup': _apiFn('POST', '/import-mappings/lookup', []),
-    'mappingDelete': _apiFn('DELETE', '/import-mappings/{mapping_id}', ['mapping_id']),
+    'askIco': _apiFn('POST', '/ai/ask', [], 'aiData.askIco'),
+    'askFeedback': _apiFn('POST', '/ai/ask/{run_id}/feedback', ['run_id'], 'aiData.askFeedback'),
+    'backupAnalysis': _apiFn('POST', '/ai/backup-analysis', [], 'aiData.backupAnalysis'),
+    'columnMapping': _apiFn('POST', '/ai/column-mapping', [], 'aiData.columnMapping'),
+    'osClassify': _apiFn('POST', '/ai/os-classify', [], 'aiData.osClassify'),
+    'vmChanges': _apiFn('POST', '/ai/vm-changes', [], 'aiData.vmChanges'),
+    'mappingList': _apiFn('GET', '/import-mappings', [], 'aiData.mappingList'),
+    'mappingSave': _apiFn('PUT', '/import-mappings', [], 'aiData.mappingSave'),
+    'mappingLookup': _apiFn('POST', '/import-mappings/lookup', [], 'aiData.mappingLookup'),
+    'mappingDelete': _apiFn('DELETE', '/import-mappings/{mapping_id}', ['mapping_id'], 'aiData.mappingDelete'),
   };
 
   api.appConfig = {
-    'branding': _apiFn('GET', '/public/branding', []),
-    'listFeatures': _apiFn('GET', '/settings/features', []),
-    'updateFeatures': _apiFn('PUT', '/settings/features', []),
-    'deleteLoginLogo': _apiFn('DELETE', '/settings/login-logo', []),
-    'getLoginLogo': _apiFn('GET', '/settings/login-logo', []),
-    'uploadLoginLogo': _apiFn('PUT', '/settings/login-logo', []),
+    'branding': _apiFn('GET', '/public/branding', [], 'appConfig.branding'),
+    'listFeatures': _apiFn('GET', '/settings/features', [], 'appConfig.listFeatures'),
+    'updateFeatures': _apiFn('PUT', '/settings/features', [], 'appConfig.updateFeatures'),
+    'deleteLoginLogo': _apiFn('DELETE', '/settings/login-logo', [], 'appConfig.deleteLoginLogo'),
+    'getLoginLogo': _apiFn('GET', '/settings/login-logo', [], 'appConfig.getLoginLogo'),
+    'uploadLoginLogo': _apiFn('PUT', '/settings/login-logo', [], 'appConfig.uploadLoginLogo'),
   };
 
   api.auth = {
-    'authConfig': _apiFn('GET', '/auth/config', []),
-    'login': _apiFn('POST', '/auth/login', []),
-    'logout': _apiFn('POST', '/auth/logout', []),
-    'me': _apiFn('GET', '/auth/me', []),
-    'oidcCallback': _apiFn('GET', '/auth/oidc/callback', []),
-    'oidcLogin': _apiFn('GET', '/auth/oidc/login', []),
-    'passkeyInviteInfo': _apiFn('POST', '/auth/passkey/invite', []),
-    'passkeyLoginOptions': _apiFn('POST', '/auth/passkey/login/options', []),
-    'passkeyLoginVerify': _apiFn('POST', '/auth/passkey/login/verify', []),
-    'passkeyReauthVerify': _apiFn('POST', '/auth/passkey/reauth/verify', []),
-    'passkeyRegisterOptions': _apiFn('POST', '/auth/passkey/register/options', []),
-    'passkeyRegisterVerify': _apiFn('POST', '/auth/passkey/register/verify', []),
-    'myPasskeys': _apiFn('GET', '/auth/passkeys', []),
-    'deleteMyPasskey': _apiFn('DELETE', '/auth/passkeys/{passkey_id}', ['passkey_id']),
-    'reauthPassword': _apiFn('POST', '/auth/reauth', []),
+    'authConfig': _apiFn('GET', '/auth/config', [], 'auth.authConfig'),
+    'login': _apiFn('POST', '/auth/login', [], 'auth.login'),
+    'logout': _apiFn('POST', '/auth/logout', [], 'auth.logout'),
+    'me': _apiFn('GET', '/auth/me', [], 'auth.me'),
+    'oidcCallback': _apiFn('GET', '/auth/oidc/callback', [], 'auth.oidcCallback'),
+    'oidcLogin': _apiFn('GET', '/auth/oidc/login', [], 'auth.oidcLogin'),
+    'passkeyInviteInfo': _apiFn('POST', '/auth/passkey/invite', [], 'auth.passkeyInviteInfo'),
+    'passkeyLoginOptions': _apiFn('POST', '/auth/passkey/login/options', [], 'auth.passkeyLoginOptions'),
+    'passkeyLoginVerify': _apiFn('POST', '/auth/passkey/login/verify', [], 'auth.passkeyLoginVerify'),
+    'passkeyReauthVerify': _apiFn('POST', '/auth/passkey/reauth/verify', [], 'auth.passkeyReauthVerify'),
+    'passkeyRegisterOptions': _apiFn('POST', '/auth/passkey/register/options', [], 'auth.passkeyRegisterOptions'),
+    'passkeyRegisterVerify': _apiFn('POST', '/auth/passkey/register/verify', [], 'auth.passkeyRegisterVerify'),
+    'myPasskeys': _apiFn('GET', '/auth/passkeys', [], 'auth.myPasskeys'),
+    'deleteMyPasskey': _apiFn('DELETE', '/auth/passkeys/{passkey_id}', ['passkey_id'], 'auth.deleteMyPasskey'),
+    'reauthPassword': _apiFn('POST', '/auth/reauth', [], 'auth.reauthPassword'),
   };
 
   api.backup = {
-    'jobs': _apiFn('GET', '/backup/jobs', []),
-    'offload': _apiFn('GET', '/backup/offload', []),
-    'reportPdf': _apiFn('GET', '/backup/report/pdf', []),
-    'reportXlsx': _apiFn('GET', '/backup/report/xlsx', []),
-    'getSchedules': _apiFn('GET', '/backup/schedules', []),
-    'putSchedules': _apiFn('PUT', '/backup/schedules', []),
-    'importSchedules': _apiFn('POST', '/backup/schedules/import', []),
-    'getScope': _apiFn('GET', '/backup/scope', []),
-    'putScope': _apiFn('PUT', '/backup/scope', []),
-    'listServers': _apiFn('GET', '/backup/servers', []),
-    'syncOne': _apiFn('POST', '/backup/servers/{key}/sync', ['key']),
-    'summary': _apiFn('GET', '/backup/summary', []),
-    'syncAll': _apiFn('POST', '/backup/sync-all', []),
-    'getThresholds': _apiFn('GET', '/backup/thresholds', []),
-    'putThresholds': _apiFn('PUT', '/backup/thresholds', []),
+    'jobs': _apiFn('GET', '/backup/jobs', [], 'backup.jobs'),
+    'offload': _apiFn('GET', '/backup/offload', [], 'backup.offload'),
+    'reportPdf': _apiFn('GET', '/backup/report/pdf', [], 'backup.reportPdf'),
+    'reportXlsx': _apiFn('GET', '/backup/report/xlsx', [], 'backup.reportXlsx'),
+    'getSchedules': _apiFn('GET', '/backup/schedules', [], 'backup.getSchedules'),
+    'putSchedules': _apiFn('PUT', '/backup/schedules', [], 'backup.putSchedules'),
+    'importSchedules': _apiFn('POST', '/backup/schedules/import', [], 'backup.importSchedules'),
+    'getScope': _apiFn('GET', '/backup/scope', [], 'backup.getScope'),
+    'putScope': _apiFn('PUT', '/backup/scope', [], 'backup.putScope'),
+    'listServers': _apiFn('GET', '/backup/servers', [], 'backup.listServers'),
+    'syncOne': _apiFn('POST', '/backup/servers/{key}/sync', ['key'], 'backup.syncOne'),
+    'summary': _apiFn('GET', '/backup/summary', [], 'backup.summary'),
+    'syncAll': _apiFn('POST', '/backup/sync-all', [], 'backup.syncAll'),
+    'getThresholds': _apiFn('GET', '/backup/thresholds', [], 'backup.getThresholds'),
+    'putThresholds': _apiFn('PUT', '/backup/thresholds', [], 'backup.putThresholds'),
   };
 
   api.baseline = {
-    'report': _apiFn('GET', '/baseline', []),
-    'addException': _apiFn('POST', '/baseline/exceptions', []),
-    'deleteException': _apiFn('DELETE', '/baseline/exceptions/{eid}', ['eid']),
-    'reportPdf': _apiFn('GET', '/baseline/report.pdf', []),
-    'reportXlsx': _apiFn('GET', '/baseline/report.xlsx', []),
-    'saveRule': _apiFn('PUT', '/baseline/rules/{rule}', ['rule']),
+    'report': _apiFn('GET', '/baseline', [], 'baseline.report'),
+    'addException': _apiFn('POST', '/baseline/exceptions', [], 'baseline.addException'),
+    'deleteException': _apiFn('DELETE', '/baseline/exceptions/{eid}', ['eid'], 'baseline.deleteException'),
+    'reportPdf': _apiFn('GET', '/baseline/report.pdf', [], 'baseline.reportPdf'),
+    'reportXlsx': _apiFn('GET', '/baseline/report.xlsx', [], 'baseline.reportXlsx'),
+    'saveRule': _apiFn('PUT', '/baseline/rules/{rule}', ['rule'], 'baseline.saveRule'),
   };
 
   api.bom = {
-    'export': _apiFn('POST', '/bom/export', []),
-    'parse': _apiFn('POST', '/bom/parse', []),
-    'resummarise': _apiFn('POST', '/bom/summary', []),
+    'export': _apiFn('POST', '/bom/export', [], 'bom.export'),
+    'parse': _apiFn('POST', '/bom/parse', [], 'bom.parse'),
+    'resummarise': _apiFn('POST', '/bom/summary', [], 'bom.resummarise'),
   };
 
   api.changes = {
-    'changeLog': _apiFn('GET', '/changes', []),
-    'changeFailure': _apiFn('GET', '/changes/stats', []),
+    'changeLog': _apiFn('GET', '/changes', [], 'changes.changeLog'),
+    'changeFailure': _apiFn('GET', '/changes/stats', [], 'changes.changeFailure'),
   };
 
   api.cmdb = {
-    'listCis': _apiFn('GET', '/ci', []),
-    'ciExport': _apiFn('GET', '/ci/export.xlsx', []),
-    'ciStats': _apiFn('GET', '/ci/stats', []),
-    'ciDetail': _apiFn('GET', '/ci/{ci_id}', ['ci_id']),
-    'ciChanges': _apiFn('GET', '/ci/{ci_id}/changes', ['ci_id']),
-    'ciImpact': _apiFn('GET', '/ci/{ci_id}/impact', ['ci_id']),
-    'ciTimeline': _apiFn('GET', '/ci/{ci_id}/timeline', ['ci_id']),
+    'listCis': _apiFn('GET', '/ci', [], 'cmdb.listCis'),
+    'ciExport': _apiFn('GET', '/ci/export.xlsx', [], 'cmdb.ciExport'),
+    'ciStats': _apiFn('GET', '/ci/stats', [], 'cmdb.ciStats'),
+    'ciDetail': _apiFn('GET', '/ci/{ci_id}', ['ci_id'], 'cmdb.ciDetail'),
+    'ciChanges': _apiFn('GET', '/ci/{ci_id}/changes', ['ci_id'], 'cmdb.ciChanges'),
+    'ciImpact': _apiFn('GET', '/ci/{ci_id}/impact', ['ci_id'], 'cmdb.ciImpact'),
+    'ciTimeline': _apiFn('GET', '/ci/{ci_id}/timeline', ['ci_id'], 'cmdb.ciTimeline'),
   };
 
   api.compliance = {
-    'getFindings': _apiFn('GET', '/compliance/findings', []),
+    'getFindings': _apiFn('GET', '/compliance/findings', [], 'compliance.getFindings'),
   };
 
   api.contention = {
-    'report': _apiFn('GET', '/contention', []),
-    'heatmap': _apiFn('GET', '/contention/heatmap', []),
-    'history': _apiFn('GET', '/contention/history', []),
+    'report': _apiFn('GET', '/contention', [], 'contention.report'),
+    'heatmap': _apiFn('GET', '/contention/heatmap', [], 'contention.heatmap'),
+    'history': _apiFn('GET', '/contention/history', [], 'contention.history'),
   };
 
   api.correlation = {
-    'aliases': _apiFn('GET', '/correlation/aliases', []),
-    'addAlias': _apiFn('POST', '/correlation/aliases', []),
-    'removeAlias': _apiFn('DELETE', '/correlation/aliases/{alias}', ['alias']),
-    'devices': _apiFn('GET', '/correlation/devices', []),
-    'findings': _apiFn('GET', '/correlation/findings', []),
-    'decide': _apiFn('POST', '/correlation/findings/{code}', ['code']),
-    'cidr': _apiFn('GET', '/correlation/ip', []),
-    'ipLookup': _apiFn('GET', '/correlation/ip/{ip}', ['ip']),
-    'reportPdf': _apiFn('GET', '/correlation/report.pdf', []),
-    'reportXlsx': _apiFn('GET', '/correlation/report.xlsx', []),
-    'rulesGet': _apiFn('GET', '/correlation/rules', []),
-    'rulesPut': _apiFn('PUT', '/correlation/rules', []),
+    'aliases': _apiFn('GET', '/correlation/aliases', [], 'correlation.aliases'),
+    'addAlias': _apiFn('POST', '/correlation/aliases', [], 'correlation.addAlias'),
+    'removeAlias': _apiFn('DELETE', '/correlation/aliases/{alias}', ['alias'], 'correlation.removeAlias'),
+    'devices': _apiFn('GET', '/correlation/devices', [], 'correlation.devices'),
+    'findings': _apiFn('GET', '/correlation/findings', [], 'correlation.findings'),
+    'decide': _apiFn('POST', '/correlation/findings/{code}', ['code'], 'correlation.decide'),
+    'cidr': _apiFn('GET', '/correlation/ip', [], 'correlation.cidr'),
+    'ipLookup': _apiFn('GET', '/correlation/ip/{ip}', ['ip'], 'correlation.ipLookup'),
+    'reportPdf': _apiFn('GET', '/correlation/report.pdf', [], 'correlation.reportPdf'),
+    'reportXlsx': _apiFn('GET', '/correlation/report.xlsx', [], 'correlation.reportXlsx'),
+    'rulesGet': _apiFn('GET', '/correlation/rules', [], 'correlation.rulesGet'),
+    'rulesPut': _apiFn('PUT', '/correlation/rules', [], 'correlation.rulesPut'),
   };
 
   api.dashboard = {
-    'executiveOverview': _apiFn('GET', '/dashboard/executive', []),
-    'resourceHistory': _apiFn('GET', '/dashboard/history', []),
-    'trendHistory': _apiFn('GET', '/dashboard/trend', []),
-    'vmChanges': _apiFn('GET', '/dashboard/vm-changes', []),
+    'executiveOverview': _apiFn('GET', '/dashboard/executive', [], 'dashboard.executiveOverview'),
+    'resourceHistory': _apiFn('GET', '/dashboard/history', [], 'dashboard.resourceHistory'),
+    'trendHistory': _apiFn('GET', '/dashboard/trend', [], 'dashboard.trendHistory'),
+    'vmChanges': _apiFn('GET', '/dashboard/vm-changes', [], 'dashboard.vmChanges'),
   };
 
   api.data = {
-    'latestData': _apiFn('GET', '/data/latest', []),
+    'latestData': _apiFn('GET', '/data/latest', [], 'data.latestData'),
   };
 
   api.dcAssets = {
-    'listAssets': _apiFn('GET', '/assets/dc', []),
-    'createAsset': _apiFn('POST', '/assets/dc', []),
-    'decide': _apiFn('POST', '/assets/dc/decision', []),
-    'commit': _apiFn('POST', '/assets/dc/import/commit', []),
-    'preview': _apiFn('POST', '/assets/dc/import/preview', []),
-    'warrantyCheck': _apiFn('GET', '/assets/dc/warranty-check', []),
-    'deleteAsset': _apiFn('DELETE', '/assets/dc/{asset_id}', ['asset_id']),
-    'updateAsset': _apiFn('PUT', '/assets/dc/{asset_id}', ['asset_id']),
+    'listAssets': _apiFn('GET', '/assets/dc', [], 'dcAssets.listAssets'),
+    'createAsset': _apiFn('POST', '/assets/dc', [], 'dcAssets.createAsset'),
+    'decide': _apiFn('POST', '/assets/dc/decision', [], 'dcAssets.decide'),
+    'commit': _apiFn('POST', '/assets/dc/import/commit', [], 'dcAssets.commit'),
+    'preview': _apiFn('POST', '/assets/dc/import/preview', [], 'dcAssets.preview'),
+    'warrantyCheck': _apiFn('GET', '/assets/dc/warranty-check', [], 'dcAssets.warrantyCheck'),
+    'deleteAsset': _apiFn('DELETE', '/assets/dc/{asset_id}', ['asset_id'], 'dcAssets.deleteAsset'),
+    'updateAsset': _apiFn('PUT', '/assets/dc/{asset_id}', ['asset_id'], 'dcAssets.updateAsset'),
   };
 
   api.dr = {
-    'report': _apiFn('GET', '/dr', []),
-    'client': _apiFn('GET', '/dr/clients/{key}', ['key']),
-    'addDrill': _apiFn('POST', '/dr/drills', []),
-    'deleteDrill': _apiFn('DELETE', '/dr/drills/{did}', ['did']),
-    'reportPdf': _apiFn('GET', '/dr/report.pdf', []),
-    'reportXlsx': _apiFn('GET', '/dr/report.xlsx', []),
-    'simulatePolicies': _apiFn('POST', '/dr/simulate', []),
+    'report': _apiFn('GET', '/dr', [], 'dr.report'),
+    'client': _apiFn('GET', '/dr/clients/{key}', ['key'], 'dr.client'),
+    'addDrill': _apiFn('POST', '/dr/drills', [], 'dr.addDrill'),
+    'deleteDrill': _apiFn('DELETE', '/dr/drills/{did}', ['did'], 'dr.deleteDrill'),
+    'reportPdf': _apiFn('GET', '/dr/report.pdf', [], 'dr.reportPdf'),
+    'reportXlsx': _apiFn('GET', '/dr/report.xlsx', [], 'dr.reportXlsx'),
+    'simulatePolicies': _apiFn('POST', '/dr/simulate', [], 'dr.simulatePolicies'),
   };
 
   api.endpoint = {
-    'endpointReport': _apiFn('GET', '/endpoint', []),
-    'pinAdd': _apiFn('POST', '/endpoint/pins', []),
-    'pinRemove': _apiFn('DELETE', '/endpoint/pins/{source_key}/{endpoint_id}', ['source_key', 'endpoint_id']),
-    'reportPdf': _apiFn('GET', '/endpoint/report.pdf', []),
-    'reportXlsx': _apiFn('GET', '/endpoint/report.xlsx', []),
-    'vmCandidates': _apiFn('GET', '/endpoint/vm-candidates', []),
+    'endpointReport': _apiFn('GET', '/endpoint', [], 'endpoint.endpointReport'),
+    'pinAdd': _apiFn('POST', '/endpoint/pins', [], 'endpoint.pinAdd'),
+    'pinRemove': _apiFn('DELETE', '/endpoint/pins/{source_key}/{endpoint_id}', ['source_key', 'endpoint_id'], 'endpoint.pinRemove'),
+    'reportPdf': _apiFn('GET', '/endpoint/report.pdf', [], 'endpoint.reportPdf'),
+    'reportXlsx': _apiFn('GET', '/endpoint/report.xlsx', [], 'endpoint.reportXlsx'),
+    'vmCandidates': _apiFn('GET', '/endpoint/vm-candidates', [], 'endpoint.vmCandidates'),
   };
 
   api.entities = {
-    'clusterCi': _apiFn('GET', '/entities/cluster', []),
-    'datastoreCard': _apiFn('GET', '/entities/datastore/{ci_id}', ['ci_id']),
-    'hostCard': _apiFn('GET', '/entities/host', []),
-    'serverCard': _apiFn('GET', '/entities/server/{serial}', ['serial']),
-    'vmCard': _apiFn('GET', '/entities/vm', []),
-    'search': _apiFn('GET', '/search', []),
+    'clusterCi': _apiFn('GET', '/entities/cluster', [], 'entities.clusterCi'),
+    'datastoreCard': _apiFn('GET', '/entities/datastore/{ci_id}', ['ci_id'], 'entities.datastoreCard'),
+    'hostCard': _apiFn('GET', '/entities/host', [], 'entities.hostCard'),
+    'serverCard': _apiFn('GET', '/entities/server/{serial}', ['serial'], 'entities.serverCard'),
+    'vmCard': _apiFn('GET', '/entities/vm', [], 'entities.vmCard'),
+    'search': _apiFn('GET', '/search', [], 'entities.search'),
   };
 
   api.evidence = {
-    'evidencePdf': _apiFn('GET', '/evidence/iso27001.pdf', []),
-    'evidenceZip': _apiFn('GET', '/evidence/iso27001.zip', []),
+    'evidencePdf': _apiFn('GET', '/evidence/iso27001.pdf', [], 'evidence.evidencePdf'),
+    'evidenceZip': _apiFn('GET', '/evidence/iso27001.zip', [], 'evidence.evidenceZip'),
   };
 
   api.exportFiles = {
-    'exportCsv': _apiFn('GET', '/export/csv', []),
-    'exportXlsx': _apiFn('POST', '/export/xlsx', []),
+    'exportCsv': _apiFn('GET', '/export/csv', [], 'exportFiles.exportCsv'),
+    'exportXlsx': _apiFn('POST', '/export/xlsx', [], 'exportFiles.exportXlsx'),
   };
 
   api.exports = {
-    'listExports': _apiFn('GET', '/exports', []),
+    'listExports': _apiFn('GET', '/exports', [], 'exports.listExports'),
   };
 
   api.hardware = {
-    'servers': _apiFn('GET', '/hardware', []),
-    'reportPdf': _apiFn('GET', '/hardware/report.pdf', []),
-    'reportXlsx': _apiFn('GET', '/hardware/report.xlsx', []),
-    'serverDetail': _apiFn('GET', '/hardware/servers/{source_key}/{device_id}', ['source_key', 'device_id']),
+    'servers': _apiFn('GET', '/hardware', [], 'hardware.servers'),
+    'reportPdf': _apiFn('GET', '/hardware/report.pdf', [], 'hardware.reportPdf'),
+    'reportXlsx': _apiFn('GET', '/hardware/report.xlsx', [], 'hardware.reportXlsx'),
+    'serverDetail': _apiFn('GET', '/hardware/servers/{source_key}/{device_id}', ['source_key', 'device_id'], 'hardware.serverDetail'),
   };
 
   api.health = {
-    'health': _apiFn('GET', '/health', []),
-    'healthReady': _apiFn('GET', '/health/ready', []),
+    'health': _apiFn('GET', '/health', [], 'health.health'),
+    'healthReady': _apiFn('GET', '/health/ready', [], 'health.healthReady'),
   };
 
   api.healthScore = {
-    'report': _apiFn('GET', '/health-score', []),
-    'one': _apiFn('GET', '/health-score/entity', []),
+    'report': _apiFn('GET', '/health-score', [], 'healthScore.report'),
+    'one': _apiFn('GET', '/health-score/entity', [], 'healthScore.one'),
   };
 
   api.home = {
-    'runOpsAlerts': _apiFn('POST', '/admin/ops-alerts/run', []),
-    'agenda': _apiFn('GET', '/agenda', []),
-    'helpGuide': _apiFn('GET', '/help/guide', []),
-    'getInbox': _apiFn('GET', '/inbox', []),
-    'ackItem': _apiFn('POST', '/inbox/ack', []),
-    'assignItem': _apiFn('POST', '/inbox/assign', []),
-    'inboxAssignees': _apiFn('GET', '/inbox/assignees', []),
-    'getPrefs': _apiFn('GET', '/me/prefs', []),
-    'putPrefs': _apiFn('PUT', '/me/prefs', []),
+    'runOpsAlerts': _apiFn('POST', '/admin/ops-alerts/run', [], 'home.runOpsAlerts'),
+    'agenda': _apiFn('GET', '/agenda', [], 'home.agenda'),
+    'helpGuide': _apiFn('GET', '/help/guide', [], 'home.helpGuide'),
+    'getInbox': _apiFn('GET', '/inbox', [], 'home.getInbox'),
+    'ackItem': _apiFn('POST', '/inbox/ack', [], 'home.ackItem'),
+    'assignItem': _apiFn('POST', '/inbox/assign', [], 'home.assignItem'),
+    'inboxAssignees': _apiFn('GET', '/inbox/assignees', [], 'home.inboxAssignees'),
+    'getPrefs': _apiFn('GET', '/me/prefs', [], 'home.getPrefs'),
+    'putPrefs': _apiFn('PUT', '/me/prefs', [], 'home.putPrefs'),
   };
 
   api.imports = {
-    'importData': _apiFn('POST', '/import', []),
+    'importData': _apiFn('POST', '/import', [], 'imports.importData'),
   };
 
   api.incidents = {
-    'incidents': _apiFn('GET', '/incidents', []),
-    'reportPdf': _apiFn('GET', '/incidents/report.pdf', []),
-    'reportXlsx': _apiFn('GET', '/incidents/report.xlsx', []),
-    'incidentStats': _apiFn('GET', '/incidents/stats', []),
-    'incident': _apiFn('GET', '/incidents/{iid}', ['iid']),
-    'incidentAssignees': _apiFn('GET', '/incidents/{iid}/assignees', ['iid']),
-    'incidentAction': _apiFn('POST', '/incidents/{iid}/{action}', ['iid', 'action']),
+    'incidents': _apiFn('GET', '/incidents', [], 'incidents.incidents'),
+    'reportPdf': _apiFn('GET', '/incidents/report.pdf', [], 'incidents.reportPdf'),
+    'reportXlsx': _apiFn('GET', '/incidents/report.xlsx', [], 'incidents.reportXlsx'),
+    'incidentStats': _apiFn('GET', '/incidents/stats', [], 'incidents.incidentStats'),
+    'incident': _apiFn('GET', '/incidents/{iid}', ['iid'], 'incidents.incident'),
+    'incidentAssignees': _apiFn('GET', '/incidents/{iid}/assignees', ['iid'], 'incidents.incidentAssignees'),
+    'incidentAction': _apiFn('POST', '/incidents/{iid}/{action}', ['iid', 'action'], 'incidents.incidentAction'),
   };
 
   api.infra = {
-    'alarms': _apiFn('GET', '/infra/alarms', []),
-    'datastores': _apiFn('GET', '/infra/datastores', []),
-    'datastoreHistory': _apiFn('GET', '/infra/datastores/{vcenter_key}/{ds_key}/history', ['vcenter_key', 'ds_key']),
-    'health': _apiFn('GET', '/infra/health', []),
-    'infraReportPdf': _apiFn('GET', '/infra/report.pdf', []),
-    'infraReportXlsx': _apiFn('GET', '/infra/report.xlsx', []),
-    'snapshots': _apiFn('GET', '/infra/snapshots', []),
-    'storage': _apiFn('GET', '/infra/storage', []),
-    'storageSync': _apiFn('POST', '/infra/storage/sync', []),
-    'storageHistory': _apiFn('GET', '/infra/storage/{source_key}/history', ['source_key']),
-    'summary': _apiFn('GET', '/infra/summary', []),
-    'getAlertRules': _apiFn('GET', '/settings/alerts', []),
-    'putAlertRules': _apiFn('PUT', '/settings/alerts', []),
+    'alarms': _apiFn('GET', '/infra/alarms', [], 'infra.alarms'),
+    'datastores': _apiFn('GET', '/infra/datastores', [], 'infra.datastores'),
+    'datastoreHistory': _apiFn('GET', '/infra/datastores/{vcenter_key}/{ds_key}/history', ['vcenter_key', 'ds_key'], 'infra.datastoreHistory'),
+    'health': _apiFn('GET', '/infra/health', [], 'infra.health'),
+    'infraReportPdf': _apiFn('GET', '/infra/report.pdf', [], 'infra.infraReportPdf'),
+    'infraReportXlsx': _apiFn('GET', '/infra/report.xlsx', [], 'infra.infraReportXlsx'),
+    'snapshots': _apiFn('GET', '/infra/snapshots', [], 'infra.snapshots'),
+    'storage': _apiFn('GET', '/infra/storage', [], 'infra.storage'),
+    'storageSync': _apiFn('POST', '/infra/storage/sync', [], 'infra.storageSync'),
+    'storageHistory': _apiFn('GET', '/infra/storage/{source_key}/history', ['source_key'], 'infra.storageHistory'),
+    'summary': _apiFn('GET', '/infra/summary', [], 'infra.summary'),
+    'getAlertRules': _apiFn('GET', '/settings/alerts', [], 'infra.getAlertRules'),
+    'putAlertRules': _apiFn('PUT', '/settings/alerts', [], 'infra.putAlertRules'),
   };
 
   api.itsm = {
-    'annualView': _apiFn('GET', '/itsm/annual', []),
-    'annualPdf': _apiFn('GET', '/itsm/annual/report.pdf', []),
-    'annualXlsx': _apiFn('GET', '/itsm/annual/report.xlsx', []),
-    'annualToBudget': _apiFn('POST', '/itsm/annual/{plan_year}/budget', ['plan_year']),
-    'annualInputs': _apiFn('PUT', '/itsm/annual/{plan_year}/inputs', ['plan_year']),
-    'annualStandardStatus': _apiFn('GET', '/itsm/annual/{plan_year}/standard-config', ['plan_year']),
-    'annualStandardConfig': _apiFn('POST', '/itsm/annual/{plan_year}/standard-config', ['plan_year']),
-    'annualStandardOptions': _apiFn('GET', '/itsm/annual/{plan_year}/standard-config/options', ['plan_year']),
-    'labelProposals': _apiFn('GET', '/itsm/label-proposals', []),
-    'decideProposals': _apiFn('POST', '/itsm/label-proposals/decide', []),
-    'getLabels': _apiFn('GET', '/itsm/labels', []),
-    'addLabel': _apiFn('POST', '/itsm/labels', []),
-    'deleteLabel': _apiFn('DELETE', '/itsm/labels/{lid}', ['lid']),
-    'parserStats': _apiFn('GET', '/itsm/parser-stats', []),
-    'projects': _apiFn('GET', '/itsm/projects', []),
-    'mapProject': _apiFn('POST', '/itsm/projects', []),
-    'provision': _apiFn('GET', '/itsm/provision', []),
-    'provisionPdf': _apiFn('GET', '/itsm/provision/report.pdf', []),
-    'provisionXlsx': _apiFn('GET', '/itsm/provision/report.xlsx', []),
-    'requests': _apiFn('GET', '/itsm/requests', []),
-    'requestDetail': _apiFn('GET', '/itsm/requests/{rid}', ['rid']),
-    'review': _apiFn('POST', '/itsm/requests/{rid}/review', ['rid']),
-    'requestStats': _apiFn('GET', '/itsm/stats', []),
+    'annualView': _apiFn('GET', '/itsm/annual', [], 'itsm.annualView'),
+    'annualPdf': _apiFn('GET', '/itsm/annual/report.pdf', [], 'itsm.annualPdf'),
+    'annualXlsx': _apiFn('GET', '/itsm/annual/report.xlsx', [], 'itsm.annualXlsx'),
+    'annualToBudget': _apiFn('POST', '/itsm/annual/{plan_year}/budget', ['plan_year'], 'itsm.annualToBudget'),
+    'annualInputs': _apiFn('PUT', '/itsm/annual/{plan_year}/inputs', ['plan_year'], 'itsm.annualInputs'),
+    'annualStandardStatus': _apiFn('GET', '/itsm/annual/{plan_year}/standard-config', ['plan_year'], 'itsm.annualStandardStatus'),
+    'annualStandardConfig': _apiFn('POST', '/itsm/annual/{plan_year}/standard-config', ['plan_year'], 'itsm.annualStandardConfig'),
+    'annualStandardOptions': _apiFn('GET', '/itsm/annual/{plan_year}/standard-config/options', ['plan_year'], 'itsm.annualStandardOptions'),
+    'labelProposals': _apiFn('GET', '/itsm/label-proposals', [], 'itsm.labelProposals'),
+    'decideProposals': _apiFn('POST', '/itsm/label-proposals/decide', [], 'itsm.decideProposals'),
+    'getLabels': _apiFn('GET', '/itsm/labels', [], 'itsm.getLabels'),
+    'addLabel': _apiFn('POST', '/itsm/labels', [], 'itsm.addLabel'),
+    'deleteLabel': _apiFn('DELETE', '/itsm/labels/{lid}', ['lid'], 'itsm.deleteLabel'),
+    'parserStats': _apiFn('GET', '/itsm/parser-stats', [], 'itsm.parserStats'),
+    'projects': _apiFn('GET', '/itsm/projects', [], 'itsm.projects'),
+    'mapProject': _apiFn('POST', '/itsm/projects', [], 'itsm.mapProject'),
+    'provision': _apiFn('GET', '/itsm/provision', [], 'itsm.provision'),
+    'provisionPdf': _apiFn('GET', '/itsm/provision/report.pdf', [], 'itsm.provisionPdf'),
+    'provisionXlsx': _apiFn('GET', '/itsm/provision/report.xlsx', [], 'itsm.provisionXlsx'),
+    'requests': _apiFn('GET', '/itsm/requests', [], 'itsm.requests'),
+    'requestDetail': _apiFn('GET', '/itsm/requests/{rid}', ['rid'], 'itsm.requestDetail'),
+    'review': _apiFn('POST', '/itsm/requests/{rid}/review', ['rid'], 'itsm.review'),
+    'requestStats': _apiFn('GET', '/itsm/stats', [], 'itsm.requestStats'),
   };
 
   api.licensing = {
-    'assessLive': _apiFn('GET', '/licensing/assess', []),
-    'listSnapshots': _apiFn('GET', '/licensing/assessments', []),
-    'createSnapshot': _apiFn('POST', '/licensing/assessments', []),
-    'deleteSnapshot': _apiFn('DELETE', '/licensing/assessments/{snap_id}', ['snap_id']),
-    'getSnapshot': _apiFn('GET', '/licensing/assessments/{snap_id}', ['snap_id']),
-    'recomputeSnapshot': _apiFn('POST', '/licensing/assessments/{snap_id}/recompute', ['snap_id']),
-    'clustersList': _apiFn('GET', '/licensing/clusters', []),
-    'listEntitlements': _apiFn('GET', '/licensing/entitlements', []),
-    'createEntitlement': _apiFn('POST', '/licensing/entitlements', []),
-    'deleteEntitlement': _apiFn('DELETE', '/licensing/entitlements/{ent_id}', ['ent_id']),
-    'updateEntitlement': _apiFn('PUT', '/licensing/entitlements/{ent_id}', ['ent_id']),
-    'inventory': _apiFn('GET', '/licensing/inventory', []),
-    'listOverrides': _apiFn('GET', '/licensing/overrides', []),
-    'upsertOverride': _apiFn('PUT', '/licensing/overrides', []),
-    'deleteOverride': _apiFn('DELETE', '/licensing/overrides/{override_id}', ['override_id']),
-    'reportPdf': _apiFn('GET', '/licensing/report/pdf', []),
-    'listRules': _apiFn('GET', '/licensing/rules', []),
-    'activateRule': _apiFn('POST', '/licensing/rules/{rule_id}/activate', ['rule_id']),
-    'deactivateRule': _apiFn('POST', '/licensing/rules/{rule_id}/deactivate', ['rule_id']),
-    'verifyRule': _apiFn('POST', '/licensing/rules/{rule_id}/verify', ['rule_id']),
-    'newRuleVersion': _apiFn('POST', '/licensing/rules/{rule_id}/versions', ['rule_id']),
-    'assetSummary': _apiFn('GET', '/licensing/summary', []),
-    'assetSummaryPdf': _apiFn('GET', '/licensing/summary.pdf', []),
-    'assetSummaryXlsx': _apiFn('GET', '/licensing/summary.xlsx', []),
-    'whatif': _apiFn('POST', '/licensing/whatif', []),
+    'assessLive': _apiFn('GET', '/licensing/assess', [], 'licensing.assessLive'),
+    'listSnapshots': _apiFn('GET', '/licensing/assessments', [], 'licensing.listSnapshots'),
+    'createSnapshot': _apiFn('POST', '/licensing/assessments', [], 'licensing.createSnapshot'),
+    'deleteSnapshot': _apiFn('DELETE', '/licensing/assessments/{snap_id}', ['snap_id'], 'licensing.deleteSnapshot'),
+    'getSnapshot': _apiFn('GET', '/licensing/assessments/{snap_id}', ['snap_id'], 'licensing.getSnapshot'),
+    'recomputeSnapshot': _apiFn('POST', '/licensing/assessments/{snap_id}/recompute', ['snap_id'], 'licensing.recomputeSnapshot'),
+    'clustersList': _apiFn('GET', '/licensing/clusters', [], 'licensing.clustersList'),
+    'listEntitlements': _apiFn('GET', '/licensing/entitlements', [], 'licensing.listEntitlements'),
+    'createEntitlement': _apiFn('POST', '/licensing/entitlements', [], 'licensing.createEntitlement'),
+    'deleteEntitlement': _apiFn('DELETE', '/licensing/entitlements/{ent_id}', ['ent_id'], 'licensing.deleteEntitlement'),
+    'updateEntitlement': _apiFn('PUT', '/licensing/entitlements/{ent_id}', ['ent_id'], 'licensing.updateEntitlement'),
+    'inventory': _apiFn('GET', '/licensing/inventory', [], 'licensing.inventory'),
+    'listOverrides': _apiFn('GET', '/licensing/overrides', [], 'licensing.listOverrides'),
+    'upsertOverride': _apiFn('PUT', '/licensing/overrides', [], 'licensing.upsertOverride'),
+    'deleteOverride': _apiFn('DELETE', '/licensing/overrides/{override_id}', ['override_id'], 'licensing.deleteOverride'),
+    'reportPdf': _apiFn('GET', '/licensing/report/pdf', [], 'licensing.reportPdf'),
+    'listRules': _apiFn('GET', '/licensing/rules', [], 'licensing.listRules'),
+    'activateRule': _apiFn('POST', '/licensing/rules/{rule_id}/activate', ['rule_id'], 'licensing.activateRule'),
+    'deactivateRule': _apiFn('POST', '/licensing/rules/{rule_id}/deactivate', ['rule_id'], 'licensing.deactivateRule'),
+    'verifyRule': _apiFn('POST', '/licensing/rules/{rule_id}/verify', ['rule_id'], 'licensing.verifyRule'),
+    'newRuleVersion': _apiFn('POST', '/licensing/rules/{rule_id}/versions', ['rule_id'], 'licensing.newRuleVersion'),
+    'assetSummary': _apiFn('GET', '/licensing/summary', [], 'licensing.assetSummary'),
+    'assetSummaryPdf': _apiFn('GET', '/licensing/summary.pdf', [], 'licensing.assetSummaryPdf'),
+    'assetSummaryXlsx': _apiFn('GET', '/licensing/summary.xlsx', [], 'licensing.assetSummaryXlsx'),
+    'whatif': _apiFn('POST', '/licensing/whatif', [], 'licensing.whatif'),
   };
 
   api.lifecycle = {
-    'report': _apiFn('GET', '/lifecycle', []),
-    'addEogs': _apiFn('POST', '/lifecycle/eogs', []),
-    'importTable': _apiFn('POST', '/lifecycle/import/{kind}', ['kind']),
-    'reportPdf': _apiFn('GET', '/lifecycle/report.pdf', []),
-    'reportXlsx': _apiFn('GET', '/lifecycle/report.xlsx', []),
-    'scanNow': _apiFn('POST', '/lifecycle/scan', []),
-    'template': _apiFn('GET', '/lifecycle/template/{kind}.xlsx', ['kind']),
-    'deleteRow': _apiFn('DELETE', '/lifecycle/{kind}/{rid}', ['kind', 'rid']),
+    'report': _apiFn('GET', '/lifecycle', [], 'lifecycle.report'),
+    'addEogs': _apiFn('POST', '/lifecycle/eogs', [], 'lifecycle.addEogs'),
+    'importTable': _apiFn('POST', '/lifecycle/import/{kind}', ['kind'], 'lifecycle.importTable'),
+    'reportPdf': _apiFn('GET', '/lifecycle/report.pdf', [], 'lifecycle.reportPdf'),
+    'reportXlsx': _apiFn('GET', '/lifecycle/report.xlsx', [], 'lifecycle.reportXlsx'),
+    'scanNow': _apiFn('POST', '/lifecycle/scan', [], 'lifecycle.scanNow'),
+    'template': _apiFn('GET', '/lifecycle/template/{kind}.xlsx', ['kind'], 'lifecycle.template'),
+    'deleteRow': _apiFn('DELETE', '/lifecycle/{kind}/{rid}', ['kind', 'rid'], 'lifecycle.deleteRow'),
   };
 
   api.monthlyReport = {
-    'reportPdf': _apiFn('GET', '/monthly-report/report.pdf', []),
-    'runNow': _apiFn('POST', '/monthly-report/run', []),
-    'runWeeklyNow': _apiFn('POST', '/monthly-report/run-weekly', []),
-    'getSettings': _apiFn('GET', '/monthly-report/settings', []),
-    'putSettings': _apiFn('PUT', '/monthly-report/settings', []),
-    'weeklyPreview': _apiFn('GET', '/monthly-report/weekly/preview', []),
+    'reportPdf': _apiFn('GET', '/monthly-report/report.pdf', [], 'monthlyReport.reportPdf'),
+    'runNow': _apiFn('POST', '/monthly-report/run', [], 'monthlyReport.runNow'),
+    'runWeeklyNow': _apiFn('POST', '/monthly-report/run-weekly', [], 'monthlyReport.runWeeklyNow'),
+    'getSettings': _apiFn('GET', '/monthly-report/settings', [], 'monthlyReport.getSettings'),
+    'putSettings': _apiFn('PUT', '/monthly-report/settings', [], 'monthlyReport.putSettings'),
+    'weeklyPreview': _apiFn('GET', '/monthly-report/weekly/preview', [], 'monthlyReport.weeklyPreview'),
   };
 
   api.outage = {
-    'simulate': _apiFn('GET', '/outage', []),
-    'getConfig': _apiFn('GET', '/outage/config', []),
-    'reportPdf': _apiFn('GET', '/outage/report.pdf', []),
-    'reportXlsx': _apiFn('GET', '/outage/report.xlsx', []),
-    'putSites': _apiFn('PUT', '/outage/sites', []),
-    'putUnit': _apiFn('PUT', '/outage/storage-units/{unit_id}', ['unit_id']),
-    'targets': _apiFn('GET', '/outage/targets', []),
+    'simulate': _apiFn('GET', '/outage', [], 'outage.simulate'),
+    'getConfig': _apiFn('GET', '/outage/config', [], 'outage.getConfig'),
+    'reportPdf': _apiFn('GET', '/outage/report.pdf', [], 'outage.reportPdf'),
+    'reportXlsx': _apiFn('GET', '/outage/report.xlsx', [], 'outage.reportXlsx'),
+    'putSites': _apiFn('PUT', '/outage/sites', [], 'outage.putSites'),
+    'putUnit': _apiFn('PUT', '/outage/storage-units/{unit_id}', ['unit_id'], 'outage.putUnit'),
+    'targets': _apiFn('GET', '/outage/targets', [], 'outage.targets'),
   };
 
   api.ownerPortal = {
-    'myOverview': _apiFn('GET', '/owner/overview', []),
-    'myReviews': _apiFn('GET', '/owner/reviews', []),
-    'myReview': _apiFn('GET', '/owner/reviews/{cid}', ['cid']),
-    'decideMine': _apiFn('PUT', '/owner/reviews/{cid}/items', ['cid']),
-    'myShowback': _apiFn('GET', '/owner/showback', []),
-    'mySystems': _apiFn('GET', '/owner/systems', []),
-    'mySystemProfile': _apiFn('GET', '/owner/systems/{system_id}/profile', ['system_id']),
-    'myVms': _apiFn('GET', '/owner/vms', []),
+    'myOverview': _apiFn('GET', '/owner/overview', [], 'ownerPortal.myOverview'),
+    'myReviews': _apiFn('GET', '/owner/reviews', [], 'ownerPortal.myReviews'),
+    'myReview': _apiFn('GET', '/owner/reviews/{cid}', ['cid'], 'ownerPortal.myReview'),
+    'decideMine': _apiFn('PUT', '/owner/reviews/{cid}/items', ['cid'], 'ownerPortal.decideMine'),
+    'myShowback': _apiFn('GET', '/owner/showback', [], 'ownerPortal.myShowback'),
+    'mySystems': _apiFn('GET', '/owner/systems', [], 'ownerPortal.mySystems'),
+    'mySystemProfile': _apiFn('GET', '/owner/systems/{system_id}/profile', ['system_id'], 'ownerPortal.mySystemProfile'),
+    'myVms': _apiFn('GET', '/owner/vms', [], 'ownerPortal.myVms'),
   };
 
   api.ownerReviews = {
-    'listCampaigns': _apiFn('GET', '/reviews', []),
-    'openNow': _apiFn('POST', '/reviews', []),
-    'resolveItem': _apiFn('POST', '/reviews/items/{iid}/resolve', ['iid']),
-    'reassignQueue': _apiFn('GET', '/reviews/queue/reassign', []),
-    'campaign': _apiFn('GET', '/reviews/{cid}', ['cid']),
-    'batchCandidates': _apiFn('GET', '/reviews/{cid}/batch-candidates', ['cid']),
-    'createBatch': _apiFn('POST', '/reviews/{cid}/batches', ['cid']),
-    'close': _apiFn('POST', '/reviews/{cid}/close', ['cid']),
-    'items': _apiFn('GET', '/reviews/{cid}/items', ['cid']),
-    'infraDecide': _apiFn('PUT', '/reviews/{cid}/items', ['cid']),
-    'notice': _apiFn('GET', '/reviews/{cid}/notices/{nid}', ['cid', 'nid']),
-    'reportPdf': _apiFn('GET', '/reviews/{cid}/report.pdf', ['cid']),
-    'reportXlsx': _apiFn('GET', '/reviews/{cid}/report.xlsx', ['cid']),
-    'send': _apiFn('POST', '/reviews/{cid}/send', ['cid']),
-    'campaignSummary': _apiFn('GET', '/reviews/{cid}/summary', ['cid']),
+    'listCampaigns': _apiFn('GET', '/reviews', [], 'ownerReviews.listCampaigns'),
+    'openNow': _apiFn('POST', '/reviews', [], 'ownerReviews.openNow'),
+    'resolveItem': _apiFn('POST', '/reviews/items/{iid}/resolve', ['iid'], 'ownerReviews.resolveItem'),
+    'reassignQueue': _apiFn('GET', '/reviews/queue/reassign', [], 'ownerReviews.reassignQueue'),
+    'campaign': _apiFn('GET', '/reviews/{cid}', ['cid'], 'ownerReviews.campaign'),
+    'batchCandidates': _apiFn('GET', '/reviews/{cid}/batch-candidates', ['cid'], 'ownerReviews.batchCandidates'),
+    'createBatch': _apiFn('POST', '/reviews/{cid}/batches', ['cid'], 'ownerReviews.createBatch'),
+    'close': _apiFn('POST', '/reviews/{cid}/close', ['cid'], 'ownerReviews.close'),
+    'items': _apiFn('GET', '/reviews/{cid}/items', ['cid'], 'ownerReviews.items'),
+    'infraDecide': _apiFn('PUT', '/reviews/{cid}/items', ['cid'], 'ownerReviews.infraDecide'),
+    'notice': _apiFn('GET', '/reviews/{cid}/notices/{nid}', ['cid', 'nid'], 'ownerReviews.notice'),
+    'reportPdf': _apiFn('GET', '/reviews/{cid}/report.pdf', ['cid'], 'ownerReviews.reportPdf'),
+    'reportXlsx': _apiFn('GET', '/reviews/{cid}/report.xlsx', ['cid'], 'ownerReviews.reportXlsx'),
+    'send': _apiFn('POST', '/reviews/{cid}/send', ['cid'], 'ownerReviews.send'),
+    'campaignSummary': _apiFn('GET', '/reviews/{cid}/summary', ['cid'], 'ownerReviews.campaignSummary'),
   };
 
   api.owners = {
-    'listSystems': _apiFn('GET', '/systems', []),
-    'createSystem': _apiFn('POST', '/systems', []),
-    'coverage': _apiFn('GET', '/systems/coverage', []),
-    'exportXlsx': _apiFn('GET', '/systems/export.xlsx', []),
-    'facets': _apiFn('GET', '/systems/facets', []),
-    'importCommit': _apiFn('POST', '/systems/import/commit', []),
-    'importPreview': _apiFn('POST', '/systems/import/preview', []),
-    'mailDraftList': _apiFn('GET', '/systems/mail-drafts', []),
-    'mailDraftDownload': _apiFn('GET', '/systems/mail-drafts/download', []),
-    'getMailDraftPreview': _apiFn('GET', '/systems/mail-drafts/preview', []),
-    'postMailDraftPreview': _apiFn('POST', '/systems/mail-drafts/preview', []),
-    'resetMailTemplate': _apiFn('DELETE', '/systems/mail-template', []),
-    'mailTemplate': _apiFn('GET', '/systems/mail-template', []),
-    'saveMailTemplate': _apiFn('PUT', '/systems/mail-template', []),
-    'listProposals': _apiFn('GET', '/systems/proposals', []),
-    'acceptProposal': _apiFn('POST', '/systems/proposals/{pid}/accept', ['pid']),
-    'dismissProposal': _apiFn('POST', '/systems/proposals/{pid}/dismiss', ['pid']),
-    'reportPdf': _apiFn('GET', '/systems/report.pdf', []),
-    'reportXlsx': _apiFn('GET', '/systems/report.xlsx', []),
-    'getRules': _apiFn('GET', '/systems/rules', []),
-    'saveRules': _apiFn('PUT', '/systems/rules', []),
-    'previewRules': _apiFn('POST', '/systems/rules/preview', []),
-    'runRules': _apiFn('POST', '/systems/rules/run', []),
-    'systemOfVm': _apiFn('GET', '/systems/vm/{ci_id}', ['ci_id']),
-    'deleteSystem': _apiFn('DELETE', '/systems/{system_id}', ['system_id']),
-    'getSystem': _apiFn('GET', '/systems/{system_id}', ['system_id']),
-    'updateSystem': _apiFn('PUT', '/systems/{system_id}', ['system_id']),
-    'removeMembers': _apiFn('DELETE', '/systems/{system_id}/members', ['system_id']),
-    'getMembers': _apiFn('GET', '/systems/{system_id}/members', ['system_id']),
-    'addMembers': _apiFn('POST', '/systems/{system_id}/members', ['system_id']),
-    'getProfile': _apiFn('GET', '/systems/{system_id}/profile', ['system_id']),
+    'listSystems': _apiFn('GET', '/systems', [], 'owners.listSystems'),
+    'createSystem': _apiFn('POST', '/systems', [], 'owners.createSystem'),
+    'coverage': _apiFn('GET', '/systems/coverage', [], 'owners.coverage'),
+    'exportXlsx': _apiFn('GET', '/systems/export.xlsx', [], 'owners.exportXlsx'),
+    'facets': _apiFn('GET', '/systems/facets', [], 'owners.facets'),
+    'importCommit': _apiFn('POST', '/systems/import/commit', [], 'owners.importCommit'),
+    'importPreview': _apiFn('POST', '/systems/import/preview', [], 'owners.importPreview'),
+    'mailDraftList': _apiFn('GET', '/systems/mail-drafts', [], 'owners.mailDraftList'),
+    'mailDraftDownload': _apiFn('GET', '/systems/mail-drafts/download', [], 'owners.mailDraftDownload'),
+    'getMailDraftPreview': _apiFn('GET', '/systems/mail-drafts/preview', [], 'owners.getMailDraftPreview'),
+    'postMailDraftPreview': _apiFn('POST', '/systems/mail-drafts/preview', [], 'owners.postMailDraftPreview'),
+    'resetMailTemplate': _apiFn('DELETE', '/systems/mail-template', [], 'owners.resetMailTemplate'),
+    'mailTemplate': _apiFn('GET', '/systems/mail-template', [], 'owners.mailTemplate'),
+    'saveMailTemplate': _apiFn('PUT', '/systems/mail-template', [], 'owners.saveMailTemplate'),
+    'listProposals': _apiFn('GET', '/systems/proposals', [], 'owners.listProposals'),
+    'acceptProposal': _apiFn('POST', '/systems/proposals/{pid}/accept', ['pid'], 'owners.acceptProposal'),
+    'dismissProposal': _apiFn('POST', '/systems/proposals/{pid}/dismiss', ['pid'], 'owners.dismissProposal'),
+    'reportPdf': _apiFn('GET', '/systems/report.pdf', [], 'owners.reportPdf'),
+    'reportXlsx': _apiFn('GET', '/systems/report.xlsx', [], 'owners.reportXlsx'),
+    'getRules': _apiFn('GET', '/systems/rules', [], 'owners.getRules'),
+    'saveRules': _apiFn('PUT', '/systems/rules', [], 'owners.saveRules'),
+    'previewRules': _apiFn('POST', '/systems/rules/preview', [], 'owners.previewRules'),
+    'runRules': _apiFn('POST', '/systems/rules/run', [], 'owners.runRules'),
+    'systemOfVm': _apiFn('GET', '/systems/vm/{ci_id}', ['ci_id'], 'owners.systemOfVm'),
+    'deleteSystem': _apiFn('DELETE', '/systems/{system_id}', ['system_id'], 'owners.deleteSystem'),
+    'getSystem': _apiFn('GET', '/systems/{system_id}', ['system_id'], 'owners.getSystem'),
+    'updateSystem': _apiFn('PUT', '/systems/{system_id}', ['system_id'], 'owners.updateSystem'),
+    'removeMembers': _apiFn('DELETE', '/systems/{system_id}/members', ['system_id'], 'owners.removeMembers'),
+    'getMembers': _apiFn('GET', '/systems/{system_id}/members', ['system_id'], 'owners.getMembers'),
+    'addMembers': _apiFn('POST', '/systems/{system_id}/members', ['system_id'], 'owners.addMembers'),
+    'getProfile': _apiFn('GET', '/systems/{system_id}/profile', ['system_id'], 'owners.getProfile'),
   };
 
   api.reportArchive = {
-    'listArchive': _apiFn('GET', '/report-archive', []),
-    'delete': _apiFn('DELETE', '/report-archive/{archive_id}', ['archive_id']),
-    'download': _apiFn('GET', '/report-archive/{archive_id}/file', ['archive_id']),
+    'listArchive': _apiFn('GET', '/report-archive', [], 'reportArchive.listArchive'),
+    'delete': _apiFn('DELETE', '/report-archive/{archive_id}', ['archive_id'], 'reportArchive.delete'),
+    'download': _apiFn('GET', '/report-archive/{archive_id}/file', ['archive_id'], 'reportArchive.download'),
   };
 
   api.reports = {
-    'managementBrief': _apiFn('GET', '/reports/brief', []),
-    'exportPdf': _apiFn('GET', '/reports/pdf', []),
-    'planningResult': _apiFn('GET', '/reports/planning', []),
+    'managementBrief': _apiFn('GET', '/reports/brief', [], 'reports.managementBrief'),
+    'exportPdf': _apiFn('GET', '/reports/pdf', [], 'reports.exportPdf'),
+    'planningResult': _apiFn('GET', '/reports/planning', [], 'reports.planningResult'),
   };
 
   api.retention = {
-    'getRetention': _apiFn('GET', '/admin/retention', []),
-    'updateRetention': _apiFn('PUT', '/admin/retention', []),
-    'preview': _apiFn('GET', '/admin/retention/preview', []),
-    'runNow': _apiFn('POST', '/admin/retention/run', []),
-    'runStatus': _apiFn('GET', '/admin/retention/runs/{run_id}', ['run_id']),
+    'getRetention': _apiFn('GET', '/admin/retention', [], 'retention.getRetention'),
+    'updateRetention': _apiFn('PUT', '/admin/retention', [], 'retention.updateRetention'),
+    'preview': _apiFn('GET', '/admin/retention/preview', [], 'retention.preview'),
+    'runNow': _apiFn('POST', '/admin/retention/run', [], 'retention.runNow'),
+    'runStatus': _apiFn('GET', '/admin/retention/runs/{run_id}', ['run_id'], 'retention.runStatus'),
   };
 
   api.settings = {
-    'getCurrentThresholds': _apiFn('GET', '/settings', []),
-    'updateThresholds': _apiFn('PUT', '/settings', []),
-    'deleteLogo': _apiFn('DELETE', '/settings/logo', []),
-    'getLogo': _apiFn('GET', '/settings/logo', []),
-    'uploadLogo': _apiFn('PUT', '/settings/logo', []),
+    'getCurrentThresholds': _apiFn('GET', '/settings', [], 'settings.getCurrentThresholds'),
+    'updateThresholds': _apiFn('PUT', '/settings', [], 'settings.updateThresholds'),
+    'deleteLogo': _apiFn('DELETE', '/settings/logo', [], 'settings.deleteLogo'),
+    'getLogo': _apiFn('GET', '/settings/logo', [], 'settings.getLogo'),
+    'uploadLogo': _apiFn('PUT', '/settings/logo', [], 'settings.uploadLogo'),
   };
 
   api.showback = {
-    'report': _apiFn('GET', '/showback', []),
-    'savePrices': _apiFn('PUT', '/showback/prices/{year}', ['year']),
-    'reclaim': _apiFn('GET', '/showback/reclaim', []),
-    'reclaimXlsx': _apiFn('GET', '/showback/reclaim.xlsx', []),
-    'reportPdf': _apiFn('GET', '/showback/report.pdf', []),
-    'reportXlsx': _apiFn('GET', '/showback/report.xlsx', []),
+    'report': _apiFn('GET', '/showback', [], 'showback.report'),
+    'savePrices': _apiFn('PUT', '/showback/prices/{year}', ['year'], 'showback.savePrices'),
+    'reclaim': _apiFn('GET', '/showback/reclaim', [], 'showback.reclaim'),
+    'reclaimXlsx': _apiFn('GET', '/showback/reclaim.xlsx', [], 'showback.reclaimXlsx'),
+    'reportPdf': _apiFn('GET', '/showback/report.pdf', [], 'showback.reportPdf'),
+    'reportXlsx': _apiFn('GET', '/showback/report.xlsx', [], 'showback.reportXlsx'),
   };
 
   api.sizing = {
-    'sizingAiNarrative': _apiFn('POST', '/sizing/ai-narrative', []),
-    'sizingCalc': _apiFn('POST', '/sizing/calc', []),
-    'sizingDefaults': _apiFn('GET', '/sizing/defaults', []),
-    'sizingExport': _apiFn('POST', '/sizing/export', []),
-    'sizingImport': _apiFn('POST', '/sizing/import', []),
-    'sizingPdf': _apiFn('POST', '/sizing/pdf', []),
-    'listScenarios': _apiFn('GET', '/sizing/scenarios', []),
-    'createScenario': _apiFn('POST', '/sizing/scenarios', []),
-    'deleteScenario': _apiFn('DELETE', '/sizing/scenarios/{sid}', ['sid']),
-    'getScenario': _apiFn('GET', '/sizing/scenarios/{sid}', ['sid']),
-    'updateScenario': _apiFn('PUT', '/sizing/scenarios/{sid}', ['sid']),
-    'sizingTemplate': _apiFn('GET', '/sizing/template', []),
+    'sizingAiNarrative': _apiFn('POST', '/sizing/ai-narrative', [], 'sizing.sizingAiNarrative'),
+    'sizingCalc': _apiFn('POST', '/sizing/calc', [], 'sizing.sizingCalc'),
+    'sizingDefaults': _apiFn('GET', '/sizing/defaults', [], 'sizing.sizingDefaults'),
+    'sizingExport': _apiFn('POST', '/sizing/export', [], 'sizing.sizingExport'),
+    'sizingImport': _apiFn('POST', '/sizing/import', [], 'sizing.sizingImport'),
+    'sizingPdf': _apiFn('POST', '/sizing/pdf', [], 'sizing.sizingPdf'),
+    'listScenarios': _apiFn('GET', '/sizing/scenarios', [], 'sizing.listScenarios'),
+    'createScenario': _apiFn('POST', '/sizing/scenarios', [], 'sizing.createScenario'),
+    'deleteScenario': _apiFn('DELETE', '/sizing/scenarios/{sid}', ['sid'], 'sizing.deleteScenario'),
+    'getScenario': _apiFn('GET', '/sizing/scenarios/{sid}', ['sid'], 'sizing.getScenario'),
+    'updateScenario': _apiFn('PUT', '/sizing/scenarios/{sid}', ['sid'], 'sizing.updateScenario'),
+    'sizingTemplate': _apiFn('GET', '/sizing/template', [], 'sizing.sizingTemplate'),
   };
 
   api.sla = {
-    'kpiHistory': _apiFn('GET', '/kpi', []),
-    'listWindows': _apiFn('GET', '/maintenance', []),
-    'createWindow': _apiFn('POST', '/maintenance', []),
-    'deleteWindow': _apiFn('DELETE', '/maintenance/{wid}', ['wid']),
-    'slaReport': _apiFn('GET', '/sla', []),
+    'kpiHistory': _apiFn('GET', '/kpi', [], 'sla.kpiHistory'),
+    'listWindows': _apiFn('GET', '/maintenance', [], 'sla.listWindows'),
+    'createWindow': _apiFn('POST', '/maintenance', [], 'sla.createWindow'),
+    'deleteWindow': _apiFn('DELETE', '/maintenance/{wid}', ['wid'], 'sla.deleteWindow'),
+    'slaReport': _apiFn('GET', '/sla', [], 'sla.slaReport'),
   };
 
   api.solution = {
-    'listCases': _apiFn('GET', '/solution/cases', []),
-    'createCase': _apiFn('POST', '/solution/cases', []),
-    'importVms': _apiFn('POST', '/solution/cases/vms/import', []),
-    'deleteCase': _apiFn('DELETE', '/solution/cases/{cid}', ['cid']),
-    'getCase': _apiFn('GET', '/solution/cases/{cid}', ['cid']),
-    'updateCase': _apiFn('PUT', '/solution/cases/{cid}', ['cid']),
-    'casePdf': _apiFn('GET', '/solution/cases/{cid}/report.pdf', ['cid']),
-    'caseXlsx': _apiFn('GET', '/solution/cases/{cid}/report.xlsx', ['cid']),
-    'listQuotes': _apiFn('GET', '/solution/quotes', []),
-    'upload': _apiFn('POST', '/solution/quotes', []),
-    'deleteQuote': _apiFn('DELETE', '/solution/quotes/{qid}', ['qid']),
-    'getQuote': _apiFn('GET', '/solution/quotes/{qid}', ['qid']),
-    'updateQuote': _apiFn('PUT', '/solution/quotes/{qid}', ['qid']),
-    'confirmQuote': _apiFn('POST', '/solution/quotes/{qid}/confirm', ['qid']),
-    'exportXlsx': _apiFn('GET', '/solution/quotes/{qid}/export.xlsx', ['qid']),
-    'exportPdf': _apiFn('GET', '/solution/quotes/{qid}/report.pdf', ['qid']),
+    'listCases': _apiFn('GET', '/solution/cases', [], 'solution.listCases'),
+    'createCase': _apiFn('POST', '/solution/cases', [], 'solution.createCase'),
+    'importVms': _apiFn('POST', '/solution/cases/vms/import', [], 'solution.importVms'),
+    'deleteCase': _apiFn('DELETE', '/solution/cases/{cid}', ['cid'], 'solution.deleteCase'),
+    'getCase': _apiFn('GET', '/solution/cases/{cid}', ['cid'], 'solution.getCase'),
+    'updateCase': _apiFn('PUT', '/solution/cases/{cid}', ['cid'], 'solution.updateCase'),
+    'casePdf': _apiFn('GET', '/solution/cases/{cid}/report.pdf', ['cid'], 'solution.casePdf'),
+    'caseXlsx': _apiFn('GET', '/solution/cases/{cid}/report.xlsx', ['cid'], 'solution.caseXlsx'),
+    'listQuotes': _apiFn('GET', '/solution/quotes', [], 'solution.listQuotes'),
+    'upload': _apiFn('POST', '/solution/quotes', [], 'solution.upload'),
+    'deleteQuote': _apiFn('DELETE', '/solution/quotes/{qid}', ['qid'], 'solution.deleteQuote'),
+    'getQuote': _apiFn('GET', '/solution/quotes/{qid}', ['qid'], 'solution.getQuote'),
+    'updateQuote': _apiFn('PUT', '/solution/quotes/{qid}', ['qid'], 'solution.updateQuote'),
+    'confirmQuote': _apiFn('POST', '/solution/quotes/{qid}/confirm', ['qid'], 'solution.confirmQuote'),
+    'exportXlsx': _apiFn('GET', '/solution/quotes/{qid}/export.xlsx', ['qid'], 'solution.exportXlsx'),
+    'exportPdf': _apiFn('GET', '/solution/quotes/{qid}/report.pdf', ['qid'], 'solution.exportPdf'),
   };
 
   api.sources = {
-    'listSources': _apiFn('GET', '/admin/sources', []),
-    'createSource': _apiFn('POST', '/admin/sources', []),
-    'importEnv': _apiFn('POST', '/admin/sources/import-env', []),
-    'listOrphans': _apiFn('GET', '/admin/sources/orphans', []),
-    'purgeOrphan': _apiFn('POST', '/admin/sources/orphans/purge', []),
-    'rotateSecrets': _apiFn('POST', '/admin/sources/rotate-secrets', []),
-    'testSource': _apiFn('POST', '/admin/sources/test', []),
-    'deleteSource': _apiFn('DELETE', '/admin/sources/{source_id}', ['source_id']),
-    'updateSource': _apiFn('PUT', '/admin/sources/{source_id}', ['source_id']),
-    'syncSource': _apiFn('POST', '/admin/sources/{source_id}/sync', ['source_id']),
-    'sourcesStatus': _apiFn('GET', '/sources/status', []),
-    'syncAllSources': _apiFn('POST', '/sources/sync-all', []),
-    'syncRunStatus': _apiFn('GET', '/sources/sync-runs/{run_id}', ['run_id']),
+    'listSources': _apiFn('GET', '/admin/sources', [], 'sources.listSources'),
+    'createSource': _apiFn('POST', '/admin/sources', [], 'sources.createSource'),
+    'importEnv': _apiFn('POST', '/admin/sources/import-env', [], 'sources.importEnv'),
+    'listOrphans': _apiFn('GET', '/admin/sources/orphans', [], 'sources.listOrphans'),
+    'purgeOrphan': _apiFn('POST', '/admin/sources/orphans/purge', [], 'sources.purgeOrphan'),
+    'rotateSecrets': _apiFn('POST', '/admin/sources/rotate-secrets', [], 'sources.rotateSecrets'),
+    'testSource': _apiFn('POST', '/admin/sources/test', [], 'sources.testSource'),
+    'deleteSource': _apiFn('DELETE', '/admin/sources/{source_id}', ['source_id'], 'sources.deleteSource'),
+    'updateSource': _apiFn('PUT', '/admin/sources/{source_id}', ['source_id'], 'sources.updateSource'),
+    'syncSource': _apiFn('POST', '/admin/sources/{source_id}/sync', ['source_id'], 'sources.syncSource'),
+    'sourcesStatus': _apiFn('GET', '/sources/status', [], 'sources.sourcesStatus'),
+    'syncAllSources': _apiFn('POST', '/sources/sync-all', [], 'sources.syncAllSources'),
+    'syncRunStatus': _apiFn('GET', '/sources/sync-runs/{run_id}', ['run_id'], 'sources.syncRunStatus'),
   };
 
   api.spend = {
-    'createCategory': _apiFn('POST', '/spend/categories', []),
-    'updateCategory': _apiFn('PUT', '/spend/categories/{cat_id}', ['cat_id']),
-    'createCostCenter': _apiFn('POST', '/spend/cost-centers', []),
-    'updateCostCenter': _apiFn('PUT', '/spend/cost-centers/{cc_id}', ['cc_id']),
-    'downloadFile': _apiFn('GET', '/spend/files/{file_id}', ['file_id']),
-    'knownHosts': _apiFn('GET', '/spend/hosts', []),
-    'meta': _apiFn('GET', '/spend/meta', []),
-    'listOpex': _apiFn('GET', '/spend/opex', []),
-    'createOpex': _apiFn('POST', '/spend/opex', []),
-    'deleteOpex': _apiFn('DELETE', '/spend/opex/{code}', ['code']),
-    'getOpex': _apiFn('GET', '/spend/opex/{code}', ['code']),
-    'updateOpex': _apiFn('PUT', '/spend/opex/{code}', ['code']),
-    'uploadAttachment': _apiFn('POST', '/spend/opex/{code}/attachments', ['code']),
-    'deleteAttachment': _apiFn('DELETE', '/spend/opex/{code}/attachments/{file_id}', ['code', 'file_id']),
-    'confirmOpex': _apiFn('POST', '/spend/opex/{code}/confirm', ['code']),
-    'opexHistory': _apiFn('GET', '/spend/opex/{code}/history', ['code']),
-    'reactivateOpex': _apiFn('POST', '/spend/opex/{code}/reactivate', ['code']),
-    'renewOpex': _apiFn('POST', '/spend/opex/{code}/renew', ['code']),
-    'stopOpex': _apiFn('POST', '/spend/opex/{code}/stop', ['code']),
-    'getModuleSettings': _apiFn('GET', '/spend/settings', []),
-    'putModuleSettings': _apiFn('PUT', '/spend/settings', []),
-    'createVendor': _apiFn('POST', '/spend/vendors', []),
-    'updateVendor': _apiFn('PUT', '/spend/vendors/{vendor_id}', ['vendor_id']),
-    'workflowSummary': _apiFn('GET', '/spend/workflow/summary', []),
+    'createCategory': _apiFn('POST', '/spend/categories', [], 'spend.createCategory'),
+    'updateCategory': _apiFn('PUT', '/spend/categories/{cat_id}', ['cat_id'], 'spend.updateCategory'),
+    'createCostCenter': _apiFn('POST', '/spend/cost-centers', [], 'spend.createCostCenter'),
+    'updateCostCenter': _apiFn('PUT', '/spend/cost-centers/{cc_id}', ['cc_id'], 'spend.updateCostCenter'),
+    'downloadFile': _apiFn('GET', '/spend/files/{file_id}', ['file_id'], 'spend.downloadFile'),
+    'knownHosts': _apiFn('GET', '/spend/hosts', [], 'spend.knownHosts'),
+    'meta': _apiFn('GET', '/spend/meta', [], 'spend.meta'),
+    'listOpex': _apiFn('GET', '/spend/opex', [], 'spend.listOpex'),
+    'createOpex': _apiFn('POST', '/spend/opex', [], 'spend.createOpex'),
+    'deleteOpex': _apiFn('DELETE', '/spend/opex/{code}', ['code'], 'spend.deleteOpex'),
+    'getOpex': _apiFn('GET', '/spend/opex/{code}', ['code'], 'spend.getOpex'),
+    'updateOpex': _apiFn('PUT', '/spend/opex/{code}', ['code'], 'spend.updateOpex'),
+    'uploadAttachment': _apiFn('POST', '/spend/opex/{code}/attachments', ['code'], 'spend.uploadAttachment'),
+    'deleteAttachment': _apiFn('DELETE', '/spend/opex/{code}/attachments/{file_id}', ['code', 'file_id'], 'spend.deleteAttachment'),
+    'confirmOpex': _apiFn('POST', '/spend/opex/{code}/confirm', ['code'], 'spend.confirmOpex'),
+    'opexHistory': _apiFn('GET', '/spend/opex/{code}/history', ['code'], 'spend.opexHistory'),
+    'reactivateOpex': _apiFn('POST', '/spend/opex/{code}/reactivate', ['code'], 'spend.reactivateOpex'),
+    'renewOpex': _apiFn('POST', '/spend/opex/{code}/renew', ['code'], 'spend.renewOpex'),
+    'stopOpex': _apiFn('POST', '/spend/opex/{code}/stop', ['code'], 'spend.stopOpex'),
+    'getModuleSettings': _apiFn('GET', '/spend/settings', [], 'spend.getModuleSettings'),
+    'putModuleSettings': _apiFn('PUT', '/spend/settings', [], 'spend.putModuleSettings'),
+    'createVendor': _apiFn('POST', '/spend/vendors', [], 'spend.createVendor'),
+    'updateVendor': _apiFn('PUT', '/spend/vendors/{vendor_id}', ['vendor_id'], 'spend.updateVendor'),
+    'workflowSummary': _apiFn('GET', '/spend/workflow/summary', [], 'spend.workflowSummary'),
   };
 
   api.spendAdmin = {
-    'listChannels': _apiFn('GET', '/spend/admin/channels', []),
-    'createChannel': _apiFn('POST', '/spend/admin/channels', []),
-    'deleteChannel': _apiFn('DELETE', '/spend/admin/channels/{channel_id}', ['channel_id']),
-    'updateChannel': _apiFn('PUT', '/spend/admin/channels/{channel_id}', ['channel_id']),
-    'testChannel': _apiFn('POST', '/spend/admin/channels/{channel_id}/test', ['channel_id']),
-    'reminderLog': _apiFn('GET', '/spend/admin/reminders', []),
-    'runReminders': _apiFn('POST', '/spend/admin/reminders/run', []),
-    'retryReminder': _apiFn('POST', '/spend/admin/reminders/{log_id}/retry', ['log_id']),
-    'getSmtp': _apiFn('GET', '/spend/admin/smtp', []),
-    'putSmtp': _apiFn('PUT', '/spend/admin/smtp', []),
-    'listUsers': _apiFn('GET', '/spend/admin/users', []),
-    'setUserRole': _apiFn('PUT', '/spend/admin/users/{user_id}/role', ['user_id']),
+    'listChannels': _apiFn('GET', '/spend/admin/channels', [], 'spendAdmin.listChannels'),
+    'createChannel': _apiFn('POST', '/spend/admin/channels', [], 'spendAdmin.createChannel'),
+    'deleteChannel': _apiFn('DELETE', '/spend/admin/channels/{channel_id}', ['channel_id'], 'spendAdmin.deleteChannel'),
+    'updateChannel': _apiFn('PUT', '/spend/admin/channels/{channel_id}', ['channel_id'], 'spendAdmin.updateChannel'),
+    'testChannel': _apiFn('POST', '/spend/admin/channels/{channel_id}/test', ['channel_id'], 'spendAdmin.testChannel'),
+    'reminderLog': _apiFn('GET', '/spend/admin/reminders', [], 'spendAdmin.reminderLog'),
+    'runReminders': _apiFn('POST', '/spend/admin/reminders/run', [], 'spendAdmin.runReminders'),
+    'retryReminder': _apiFn('POST', '/spend/admin/reminders/{log_id}/retry', ['log_id'], 'spendAdmin.retryReminder'),
+    'getSmtp': _apiFn('GET', '/spend/admin/smtp', [], 'spendAdmin.getSmtp'),
+    'putSmtp': _apiFn('PUT', '/spend/admin/smtp', [], 'spendAdmin.putSmtp'),
+    'listUsers': _apiFn('GET', '/spend/admin/users', [], 'spendAdmin.listUsers'),
+    'setUserRole': _apiFn('PUT', '/spend/admin/users/{user_id}/role', ['user_id'], 'spendAdmin.setUserRole'),
   };
 
   api.spendCapex = {
-    'listProjects': _apiFn('GET', '/spend/capex', []),
-    'createProject': _apiFn('POST', '/spend/capex', []),
-    'preview': _apiFn('POST', '/spend/capex/preview', []),
-    'deleteProject': _apiFn('DELETE', '/spend/capex/{code}', ['code']),
-    'getProject': _apiFn('GET', '/spend/capex/{code}', ['code']),
-    'updateProject': _apiFn('PUT', '/spend/capex/{code}', ['code']),
-    'confirmOpex': _apiFn('POST', '/spend/capex/{code}/opex/confirm', ['code']),
-    'changeStatus': _apiFn('POST', '/spend/capex/{code}/status', ['code']),
+    'listProjects': _apiFn('GET', '/spend/capex', [], 'spendCapex.listProjects'),
+    'createProject': _apiFn('POST', '/spend/capex', [], 'spendCapex.createProject'),
+    'preview': _apiFn('POST', '/spend/capex/preview', [], 'spendCapex.preview'),
+    'deleteProject': _apiFn('DELETE', '/spend/capex/{code}', ['code'], 'spendCapex.deleteProject'),
+    'getProject': _apiFn('GET', '/spend/capex/{code}', ['code'], 'spendCapex.getProject'),
+    'updateProject': _apiFn('PUT', '/spend/capex/{code}', ['code'], 'spendCapex.updateProject'),
+    'confirmOpex': _apiFn('POST', '/spend/capex/{code}/opex/confirm', ['code'], 'spendCapex.confirmOpex'),
+    'changeStatus': _apiFn('POST', '/spend/capex/{code}/status', ['code'], 'spendCapex.changeStatus'),
   };
 
   api.spendContracts = {
-    'listContracts': _apiFn('GET', '/spend/contracts', []),
-    'createContract': _apiFn('POST', '/spend/contracts', []),
-    'runPurge': _apiFn('POST', '/spend/contracts/purge/run', []),
-    'deleteContract': _apiFn('DELETE', '/spend/contracts/{code}', ['code']),
-    'getContract': _apiFn('GET', '/spend/contracts/{code}', ['code']),
-    'updateContract': _apiFn('PUT', '/spend/contracts/{code}', ['code']),
-    'diffVersions': _apiFn('GET', '/spend/contracts/{code}/diff', ['code']),
-    'diffAiSummary': _apiFn('POST', '/spend/contracts/{code}/diff/ai', ['code']),
-    'finalize': _apiFn('POST', '/spend/contracts/{code}/finalize', ['code']),
-    'contractHistory': _apiFn('GET', '/spend/contracts/{code}/history', ['code']),
-    'startNegotiation': _apiFn('POST', '/spend/contracts/{code}/negotiate', ['code']),
-    'cancelPurge': _apiFn('POST', '/spend/contracts/{code}/purge/cancel', ['code']),
-    'resumePurge': _apiFn('POST', '/spend/contracts/{code}/purge/resume', ['code']),
-    'sign': _apiFn('POST', '/spend/contracts/{code}/sign', ['code']),
-    'uploadVersion': _apiFn('POST', '/spend/contracts/{code}/versions', ['code']),
+    'listContracts': _apiFn('GET', '/spend/contracts', [], 'spendContracts.listContracts'),
+    'createContract': _apiFn('POST', '/spend/contracts', [], 'spendContracts.createContract'),
+    'runPurge': _apiFn('POST', '/spend/contracts/purge/run', [], 'spendContracts.runPurge'),
+    'deleteContract': _apiFn('DELETE', '/spend/contracts/{code}', ['code'], 'spendContracts.deleteContract'),
+    'getContract': _apiFn('GET', '/spend/contracts/{code}', ['code'], 'spendContracts.getContract'),
+    'updateContract': _apiFn('PUT', '/spend/contracts/{code}', ['code'], 'spendContracts.updateContract'),
+    'diffVersions': _apiFn('GET', '/spend/contracts/{code}/diff', ['code'], 'spendContracts.diffVersions'),
+    'diffAiSummary': _apiFn('POST', '/spend/contracts/{code}/diff/ai', ['code'], 'spendContracts.diffAiSummary'),
+    'finalize': _apiFn('POST', '/spend/contracts/{code}/finalize', ['code'], 'spendContracts.finalize'),
+    'contractHistory': _apiFn('GET', '/spend/contracts/{code}/history', ['code'], 'spendContracts.contractHistory'),
+    'startNegotiation': _apiFn('POST', '/spend/contracts/{code}/negotiate', ['code'], 'spendContracts.startNegotiation'),
+    'cancelPurge': _apiFn('POST', '/spend/contracts/{code}/purge/cancel', ['code'], 'spendContracts.cancelPurge'),
+    'resumePurge': _apiFn('POST', '/spend/contracts/{code}/purge/resume', ['code'], 'spendContracts.resumePurge'),
+    'sign': _apiFn('POST', '/spend/contracts/{code}/sign', ['code'], 'spendContracts.sign'),
+    'uploadVersion': _apiFn('POST', '/spend/contracts/{code}/versions', ['code'], 'spendContracts.uploadVersion'),
   };
 
   api.spendDocs = {
-    'listBundles': _apiFn('GET', '/doc-bundles', []),
-    'createBundle': _apiFn('POST', '/doc-bundles', []),
-    'forPayment': _apiFn('GET', '/doc-bundles/for-payment/{payment_id}', ['payment_id']),
-    'deleteBundle': _apiFn('DELETE', '/doc-bundles/{code}', ['code']),
-    'bundleDetail': _apiFn('GET', '/doc-bundles/{code}', ['code']),
-    'analyze': _apiFn('POST', '/doc-bundles/{code}/analyze', ['code']),
-    'cancelAnalyze': _apiFn('POST', '/doc-bundles/{code}/analyze/cancel', ['code']),
-    'attachToPayment': _apiFn('POST', '/doc-bundles/{code}/attach-to-payment', ['code']),
-    'putItems': _apiFn('PUT', '/doc-bundles/{code}/items', ['code']),
-    'downloadItem': _apiFn('GET', '/doc-bundles/{code}/items/{item_id}/file', ['code', 'item_id']),
-    'putLinks': _apiFn('PUT', '/doc-bundles/{code}/links', ['code']),
-    'downloadOriginal': _apiFn('GET', '/doc-bundles/{code}/original', ['code']),
-    'pageImage': _apiFn('GET', '/doc-bundles/{code}/pages/{n}.png', ['code', 'n']),
-    'paymentSuggest': _apiFn('GET', '/doc-bundles/{code}/payment-suggest', ['code']),
-    'split': _apiFn('POST', '/doc-bundles/{code}/split', ['code']),
-    'putTitle': _apiFn('PUT', '/doc-bundles/{code}/title', ['code']),
+    'listBundles': _apiFn('GET', '/doc-bundles', [], 'spendDocs.listBundles'),
+    'createBundle': _apiFn('POST', '/doc-bundles', [], 'spendDocs.createBundle'),
+    'forPayment': _apiFn('GET', '/doc-bundles/for-payment/{payment_id}', ['payment_id'], 'spendDocs.forPayment'),
+    'deleteBundle': _apiFn('DELETE', '/doc-bundles/{code}', ['code'], 'spendDocs.deleteBundle'),
+    'bundleDetail': _apiFn('GET', '/doc-bundles/{code}', ['code'], 'spendDocs.bundleDetail'),
+    'analyze': _apiFn('POST', '/doc-bundles/{code}/analyze', ['code'], 'spendDocs.analyze'),
+    'cancelAnalyze': _apiFn('POST', '/doc-bundles/{code}/analyze/cancel', ['code'], 'spendDocs.cancelAnalyze'),
+    'attachToPayment': _apiFn('POST', '/doc-bundles/{code}/attach-to-payment', ['code'], 'spendDocs.attachToPayment'),
+    'putItems': _apiFn('PUT', '/doc-bundles/{code}/items', ['code'], 'spendDocs.putItems'),
+    'downloadItem': _apiFn('GET', '/doc-bundles/{code}/items/{item_id}/file', ['code', 'item_id'], 'spendDocs.downloadItem'),
+    'putLinks': _apiFn('PUT', '/doc-bundles/{code}/links', ['code'], 'spendDocs.putLinks'),
+    'downloadOriginal': _apiFn('GET', '/doc-bundles/{code}/original', ['code'], 'spendDocs.downloadOriginal'),
+    'pageImage': _apiFn('GET', '/doc-bundles/{code}/pages/{n}.png', ['code', 'n'], 'spendDocs.pageImage'),
+    'paymentSuggest': _apiFn('GET', '/doc-bundles/{code}/payment-suggest', ['code'], 'spendDocs.paymentSuggest'),
+    'split': _apiFn('POST', '/doc-bundles/{code}/split', ['code'], 'spendDocs.split'),
+    'putTitle': _apiFn('PUT', '/doc-bundles/{code}/title', ['code'], 'spendDocs.putTitle'),
   };
 
   api.spendImport = {
-    'commit': _apiFn('POST', '/spend/import/commit', []),
-    'preview': _apiFn('POST', '/spend/import/preview', []),
-    'template': _apiFn('GET', '/spend/import/template.xlsx', []),
+    'commit': _apiFn('POST', '/spend/import/commit', [], 'spendImport.commit'),
+    'preview': _apiFn('POST', '/spend/import/preview', [], 'spendImport.preview'),
+    'template': _apiFn('GET', '/spend/import/template.xlsx', [], 'spendImport.template'),
   };
 
   api.spendPayments = {
-    'listDefaults': _apiFn('GET', '/spend/admin/payment-docs', []),
-    'replaceDefaults': _apiFn('PUT', '/spend/admin/payment-docs', []),
-    'listPayments': _apiFn('GET', '/spend/contracts/{code}/payments', ['code']),
-    'createPayment': _apiFn('POST', '/spend/contracts/{code}/payments', ['code']),
-    'deletePayment': _apiFn('DELETE', '/spend/contracts/{code}/payments/{payment_id}', ['code', 'payment_id']),
-    'updatePayment': _apiFn('PUT', '/spend/contracts/{code}/payments/{payment_id}', ['code', 'payment_id']),
-    'addDocument': _apiFn('POST', '/spend/contracts/{code}/payments/{payment_id}/documents', ['code', 'payment_id']),
-    'deleteDocument': _apiFn('DELETE', '/spend/contracts/{code}/payments/{payment_id}/documents/{doc_id}', ['code', 'payment_id', 'doc_id']),
-    'tickDocument': _apiFn('PUT', '/spend/contracts/{code}/payments/{payment_id}/documents/{doc_id}', ['code', 'payment_id', 'doc_id']),
-    'readDocumentAi': _apiFn('POST', '/spend/contracts/{code}/payments/{payment_id}/documents/{doc_id}/ai-read', ['code', 'payment_id', 'doc_id']),
-    'attachDocumentFile': _apiFn('POST', '/spend/contracts/{code}/payments/{payment_id}/documents/{doc_id}/file', ['code', 'payment_id', 'doc_id']),
-    'markPaid': _apiFn('POST', '/spend/contracts/{code}/payments/{payment_id}/paid', ['code', 'payment_id']),
-    'reopenPayment': _apiFn('POST', '/spend/contracts/{code}/payments/{payment_id}/reopen', ['code', 'payment_id']),
-    'submitPayment': _apiFn('POST', '/spend/contracts/{code}/payments/{payment_id}/submit', ['code', 'payment_id']),
-    'undoPaid': _apiFn('POST', '/spend/contracts/{code}/payments/{payment_id}/unpay', ['code', 'payment_id']),
-    'allPayments': _apiFn('GET', '/spend/payments', []),
+    'listDefaults': _apiFn('GET', '/spend/admin/payment-docs', [], 'spendPayments.listDefaults'),
+    'replaceDefaults': _apiFn('PUT', '/spend/admin/payment-docs', [], 'spendPayments.replaceDefaults'),
+    'listPayments': _apiFn('GET', '/spend/contracts/{code}/payments', ['code'], 'spendPayments.listPayments'),
+    'createPayment': _apiFn('POST', '/spend/contracts/{code}/payments', ['code'], 'spendPayments.createPayment'),
+    'deletePayment': _apiFn('DELETE', '/spend/contracts/{code}/payments/{payment_id}', ['code', 'payment_id'], 'spendPayments.deletePayment'),
+    'updatePayment': _apiFn('PUT', '/spend/contracts/{code}/payments/{payment_id}', ['code', 'payment_id'], 'spendPayments.updatePayment'),
+    'addDocument': _apiFn('POST', '/spend/contracts/{code}/payments/{payment_id}/documents', ['code', 'payment_id'], 'spendPayments.addDocument'),
+    'deleteDocument': _apiFn('DELETE', '/spend/contracts/{code}/payments/{payment_id}/documents/{doc_id}', ['code', 'payment_id', 'doc_id'], 'spendPayments.deleteDocument'),
+    'tickDocument': _apiFn('PUT', '/spend/contracts/{code}/payments/{payment_id}/documents/{doc_id}', ['code', 'payment_id', 'doc_id'], 'spendPayments.tickDocument'),
+    'readDocumentAi': _apiFn('POST', '/spend/contracts/{code}/payments/{payment_id}/documents/{doc_id}/ai-read', ['code', 'payment_id', 'doc_id'], 'spendPayments.readDocumentAi'),
+    'attachDocumentFile': _apiFn('POST', '/spend/contracts/{code}/payments/{payment_id}/documents/{doc_id}/file', ['code', 'payment_id', 'doc_id'], 'spendPayments.attachDocumentFile'),
+    'markPaid': _apiFn('POST', '/spend/contracts/{code}/payments/{payment_id}/paid', ['code', 'payment_id'], 'spendPayments.markPaid'),
+    'reopenPayment': _apiFn('POST', '/spend/contracts/{code}/payments/{payment_id}/reopen', ['code', 'payment_id'], 'spendPayments.reopenPayment'),
+    'submitPayment': _apiFn('POST', '/spend/contracts/{code}/payments/{payment_id}/submit', ['code', 'payment_id'], 'spendPayments.submitPayment'),
+    'undoPaid': _apiFn('POST', '/spend/contracts/{code}/payments/{payment_id}/unpay', ['code', 'payment_id'], 'spendPayments.undoPaid'),
+    'allPayments': _apiFn('GET', '/spend/payments', [], 'spendPayments.allPayments'),
   };
 
   api.spendPlans = {
-    'listPlans': _apiFn('GET', '/spend/plans', []),
-    'createPlan': _apiFn('POST', '/spend/plans', []),
-    'deletePlan': _apiFn('DELETE', '/spend/plans/{plan_id}', ['plan_id']),
-    'getPlan': _apiFn('GET', '/spend/plans/{plan_id}', ['plan_id']),
-    'updatePlan': _apiFn('PUT', '/spend/plans/{plan_id}', ['plan_id']),
-    'planDossier': _apiFn('GET', '/spend/plans/{plan_id}/dossier', ['plan_id']),
-    'dossierXlsx': _apiFn('GET', '/spend/plans/{plan_id}/dossier-bom.xlsx', ['plan_id']),
-    'dossierDocx': _apiFn('GET', '/spend/plans/{plan_id}/dossier.docx', ['plan_id']),
-    'dossierPdf': _apiFn('GET', '/spend/plans/{plan_id}/dossier.pdf', ['plan_id']),
-    'exportPlan': _apiFn('GET', '/spend/plans/{plan_id}/export.xlsx', ['plan_id']),
-    'addLine': _apiFn('POST', '/spend/plans/{plan_id}/lines', ['plan_id']),
-    'deleteLine': _apiFn('DELETE', '/spend/plans/{plan_id}/lines/{line_id}', ['plan_id', 'line_id']),
-    'updateLine': _apiFn('PUT', '/spend/plans/{plan_id}/lines/{line_id}', ['plan_id', 'line_id']),
-    'usePrice': _apiFn('POST', '/spend/plans/{plan_id}/lines/{line_id}/use-price', ['plan_id', 'line_id']),
-    'refreshPlan': _apiFn('POST', '/spend/plans/{plan_id}/refresh', ['plan_id']),
-    'movePlan': _apiFn('POST', '/spend/plans/{plan_id}/{command}', ['plan_id', 'command']),
+    'listPlans': _apiFn('GET', '/spend/plans', [], 'spendPlans.listPlans'),
+    'createPlan': _apiFn('POST', '/spend/plans', [], 'spendPlans.createPlan'),
+    'deletePlan': _apiFn('DELETE', '/spend/plans/{plan_id}', ['plan_id'], 'spendPlans.deletePlan'),
+    'getPlan': _apiFn('GET', '/spend/plans/{plan_id}', ['plan_id'], 'spendPlans.getPlan'),
+    'updatePlan': _apiFn('PUT', '/spend/plans/{plan_id}', ['plan_id'], 'spendPlans.updatePlan'),
+    'planDossier': _apiFn('GET', '/spend/plans/{plan_id}/dossier', ['plan_id'], 'spendPlans.planDossier'),
+    'dossierXlsx': _apiFn('GET', '/spend/plans/{plan_id}/dossier-bom.xlsx', ['plan_id'], 'spendPlans.dossierXlsx'),
+    'dossierDocx': _apiFn('GET', '/spend/plans/{plan_id}/dossier.docx', ['plan_id'], 'spendPlans.dossierDocx'),
+    'dossierPdf': _apiFn('GET', '/spend/plans/{plan_id}/dossier.pdf', ['plan_id'], 'spendPlans.dossierPdf'),
+    'exportPlan': _apiFn('GET', '/spend/plans/{plan_id}/export.xlsx', ['plan_id'], 'spendPlans.exportPlan'),
+    'addLine': _apiFn('POST', '/spend/plans/{plan_id}/lines', ['plan_id'], 'spendPlans.addLine'),
+    'deleteLine': _apiFn('DELETE', '/spend/plans/{plan_id}/lines/{line_id}', ['plan_id', 'line_id'], 'spendPlans.deleteLine'),
+    'updateLine': _apiFn('PUT', '/spend/plans/{plan_id}/lines/{line_id}', ['plan_id', 'line_id'], 'spendPlans.updateLine'),
+    'usePrice': _apiFn('POST', '/spend/plans/{plan_id}/lines/{line_id}/use-price', ['plan_id', 'line_id'], 'spendPlans.usePrice'),
+    'refreshPlan': _apiFn('POST', '/spend/plans/{plan_id}/refresh', ['plan_id'], 'spendPlans.refreshPlan'),
+    'movePlan': _apiFn('POST', '/spend/plans/{plan_id}/{command}', ['plan_id', 'command'], 'spendPlans.movePlan'),
   };
 
   api.spendProposals = {
-    'listProposals': _apiFn('GET', '/spend/proposals', []),
-    'createProposal': _apiFn('POST', '/spend/proposals', []),
-    'getAi': _apiFn('GET', '/spend/proposals/ai', []),
-    'putAi': _apiFn('PUT', '/spend/proposals/ai', []),
-    'testAi': _apiFn('POST', '/spend/proposals/ai/test', []),
-    'importApproved': _apiFn('POST', '/spend/proposals/import', []),
-    'listRecipients': _apiFn('GET', '/spend/proposals/recipients', []),
-    'replaceRecipients': _apiFn('PUT', '/spend/proposals/recipients/{kind}', ['kind']),
-    'listTemplates': _apiFn('GET', '/spend/proposals/templates', []),
-    'uploadTemplate': _apiFn('POST', '/spend/proposals/templates', []),
-    'deleteTemplate': _apiFn('DELETE', '/spend/proposals/templates/{template_id}', ['template_id']),
-    'updateTemplate': _apiFn('PUT', '/spend/proposals/templates/{template_id}', ['template_id']),
-    'deleteProposal': _apiFn('DELETE', '/spend/proposals/{code}', ['code']),
-    'getProposal': _apiFn('GET', '/spend/proposals/{code}', ['code']),
-    'updateProposal': _apiFn('PUT', '/spend/proposals/{code}', ['code']),
-    'linkContract': _apiFn('POST', '/spend/proposals/{code}/contracts', ['code']),
-    'unlinkContract': _apiFn('DELETE', '/spend/proposals/{code}/contracts/{contract_code}', ['code', 'contract_code']),
-    'generate': _apiFn('POST', '/spend/proposals/{code}/generate', ['code']),
-    'changeStatus': _apiFn('POST', '/spend/proposals/{code}/status/{command}', ['code', 'command']),
+    'listProposals': _apiFn('GET', '/spend/proposals', [], 'spendProposals.listProposals'),
+    'createProposal': _apiFn('POST', '/spend/proposals', [], 'spendProposals.createProposal'),
+    'getAi': _apiFn('GET', '/spend/proposals/ai', [], 'spendProposals.getAi'),
+    'putAi': _apiFn('PUT', '/spend/proposals/ai', [], 'spendProposals.putAi'),
+    'testAi': _apiFn('POST', '/spend/proposals/ai/test', [], 'spendProposals.testAi'),
+    'importApproved': _apiFn('POST', '/spend/proposals/import', [], 'spendProposals.importApproved'),
+    'listRecipients': _apiFn('GET', '/spend/proposals/recipients', [], 'spendProposals.listRecipients'),
+    'replaceRecipients': _apiFn('PUT', '/spend/proposals/recipients/{kind}', ['kind'], 'spendProposals.replaceRecipients'),
+    'listTemplates': _apiFn('GET', '/spend/proposals/templates', [], 'spendProposals.listTemplates'),
+    'uploadTemplate': _apiFn('POST', '/spend/proposals/templates', [], 'spendProposals.uploadTemplate'),
+    'deleteTemplate': _apiFn('DELETE', '/spend/proposals/templates/{template_id}', ['template_id'], 'spendProposals.deleteTemplate'),
+    'updateTemplate': _apiFn('PUT', '/spend/proposals/templates/{template_id}', ['template_id'], 'spendProposals.updateTemplate'),
+    'deleteProposal': _apiFn('DELETE', '/spend/proposals/{code}', ['code'], 'spendProposals.deleteProposal'),
+    'getProposal': _apiFn('GET', '/spend/proposals/{code}', ['code'], 'spendProposals.getProposal'),
+    'updateProposal': _apiFn('PUT', '/spend/proposals/{code}', ['code'], 'spendProposals.updateProposal'),
+    'linkContract': _apiFn('POST', '/spend/proposals/{code}/contracts', ['code'], 'spendProposals.linkContract'),
+    'unlinkContract': _apiFn('DELETE', '/spend/proposals/{code}/contracts/{contract_code}', ['code', 'contract_code'], 'spendProposals.unlinkContract'),
+    'generate': _apiFn('POST', '/spend/proposals/{code}/generate', ['code'], 'spendProposals.generate'),
+    'changeStatus': _apiFn('POST', '/spend/proposals/{code}/status/{command}', ['code', 'command'], 'spendProposals.changeStatus'),
   };
 
   api.spendQuotes = {
-    'priceHistory': _apiFn('GET', '/spend/price-history', []),
-    'listQuoteLayouts': _apiFn('GET', '/spend/quote-layouts', []),
-    'forgetQuoteLayout': _apiFn('DELETE', '/spend/quote-layouts/{lid}', ['lid']),
-    'listRequests': _apiFn('GET', '/spend/quotes', []),
-    'createRequest': _apiFn('POST', '/spend/quotes', []),
-    'deleteRequest': _apiFn('DELETE', '/spend/quotes/{code}', ['code']),
-    'getRequest': _apiFn('GET', '/spend/quotes/{code}', ['code']),
-    'updateRequest': _apiFn('PUT', '/spend/quotes/{code}', ['code']),
-    'aiSummary': _apiFn('POST', '/spend/quotes/{code}/ai-summary', ['code']),
-    'createCapexFromQuote': _apiFn('POST', '/spend/quotes/{code}/capex', ['code']),
-    'getComparison': _apiFn('GET', '/spend/quotes/{code}/comparison', ['code']),
-    'exportComparison': _apiFn('GET', '/spend/quotes/{code}/comparison.xlsx', ['code']),
-    'createContractFromQuote': _apiFn('POST', '/spend/quotes/{code}/contract', ['code']),
-    'saveEvaluation': _apiFn('PUT', '/spend/quotes/{code}/evaluation', ['code']),
-    'exportEvaluation': _apiFn('GET', '/spend/quotes/{code}/evaluation.xlsx', ['code']),
-    'setMatch': _apiFn('POST', '/spend/quotes/{code}/match', ['code']),
-    'addQuotation': _apiFn('POST', '/spend/quotes/{code}/quotations', ['code']),
-    'deleteQuotation': _apiFn('DELETE', '/spend/quotes/{code}/quotations/{qid}', ['code', 'qid']),
-    'getQuotation': _apiFn('GET', '/spend/quotes/{code}/quotations/{qid}', ['code', 'qid']),
-    'updateQuotation': _apiFn('PUT', '/spend/quotes/{code}/quotations/{qid}', ['code', 'qid']),
-    'extractQuotation': _apiFn('POST', '/spend/quotes/{code}/quotations/{qid}/extract', ['code', 'qid']),
-    'setLayout': _apiFn('POST', '/spend/quotes/{code}/quotations/{qid}/layout', ['code', 'qid']),
-    'verifyQuotation': _apiFn('POST', '/spend/quotes/{code}/quotations/{qid}/verify', ['code', 'qid']),
-    'reopenRequest': _apiFn('POST', '/spend/quotes/{code}/reopen', ['code']),
-    'selectVendor': _apiFn('POST', '/spend/quotes/{code}/select', ['code']),
-    'listVendorProfiles': _apiFn('GET', '/spend/vendor-profiles', []),
-    'vendorProfile': _apiFn('GET', '/spend/vendor-profiles/{vendor_id}', ['vendor_id']),
-    'updateVendorProfile': _apiFn('PUT', '/spend/vendor-profiles/{vendor_id}', ['vendor_id']),
+    'priceHistory': _apiFn('GET', '/spend/price-history', [], 'spendQuotes.priceHistory'),
+    'listQuoteLayouts': _apiFn('GET', '/spend/quote-layouts', [], 'spendQuotes.listQuoteLayouts'),
+    'forgetQuoteLayout': _apiFn('DELETE', '/spend/quote-layouts/{lid}', ['lid'], 'spendQuotes.forgetQuoteLayout'),
+    'listRequests': _apiFn('GET', '/spend/quotes', [], 'spendQuotes.listRequests'),
+    'createRequest': _apiFn('POST', '/spend/quotes', [], 'spendQuotes.createRequest'),
+    'deleteRequest': _apiFn('DELETE', '/spend/quotes/{code}', ['code'], 'spendQuotes.deleteRequest'),
+    'getRequest': _apiFn('GET', '/spend/quotes/{code}', ['code'], 'spendQuotes.getRequest'),
+    'updateRequest': _apiFn('PUT', '/spend/quotes/{code}', ['code'], 'spendQuotes.updateRequest'),
+    'aiSummary': _apiFn('POST', '/spend/quotes/{code}/ai-summary', ['code'], 'spendQuotes.aiSummary'),
+    'createCapexFromQuote': _apiFn('POST', '/spend/quotes/{code}/capex', ['code'], 'spendQuotes.createCapexFromQuote'),
+    'getComparison': _apiFn('GET', '/spend/quotes/{code}/comparison', ['code'], 'spendQuotes.getComparison'),
+    'exportComparison': _apiFn('GET', '/spend/quotes/{code}/comparison.xlsx', ['code'], 'spendQuotes.exportComparison'),
+    'createContractFromQuote': _apiFn('POST', '/spend/quotes/{code}/contract', ['code'], 'spendQuotes.createContractFromQuote'),
+    'saveEvaluation': _apiFn('PUT', '/spend/quotes/{code}/evaluation', ['code'], 'spendQuotes.saveEvaluation'),
+    'exportEvaluation': _apiFn('GET', '/spend/quotes/{code}/evaluation.xlsx', ['code'], 'spendQuotes.exportEvaluation'),
+    'setMatch': _apiFn('POST', '/spend/quotes/{code}/match', ['code'], 'spendQuotes.setMatch'),
+    'addQuotation': _apiFn('POST', '/spend/quotes/{code}/quotations', ['code'], 'spendQuotes.addQuotation'),
+    'deleteQuotation': _apiFn('DELETE', '/spend/quotes/{code}/quotations/{qid}', ['code', 'qid'], 'spendQuotes.deleteQuotation'),
+    'getQuotation': _apiFn('GET', '/spend/quotes/{code}/quotations/{qid}', ['code', 'qid'], 'spendQuotes.getQuotation'),
+    'updateQuotation': _apiFn('PUT', '/spend/quotes/{code}/quotations/{qid}', ['code', 'qid'], 'spendQuotes.updateQuotation'),
+    'extractQuotation': _apiFn('POST', '/spend/quotes/{code}/quotations/{qid}/extract', ['code', 'qid'], 'spendQuotes.extractQuotation'),
+    'setLayout': _apiFn('POST', '/spend/quotes/{code}/quotations/{qid}/layout', ['code', 'qid'], 'spendQuotes.setLayout'),
+    'verifyQuotation': _apiFn('POST', '/spend/quotes/{code}/quotations/{qid}/verify', ['code', 'qid'], 'spendQuotes.verifyQuotation'),
+    'reopenRequest': _apiFn('POST', '/spend/quotes/{code}/reopen', ['code'], 'spendQuotes.reopenRequest'),
+    'selectVendor': _apiFn('POST', '/spend/quotes/{code}/select', ['code'], 'spendQuotes.selectVendor'),
+    'listVendorProfiles': _apiFn('GET', '/spend/vendor-profiles', [], 'spendQuotes.listVendorProfiles'),
+    'vendorProfile': _apiFn('GET', '/spend/vendor-profiles/{vendor_id}', ['vendor_id'], 'spendQuotes.vendorProfile'),
+    'updateVendorProfile': _apiFn('PUT', '/spend/vendor-profiles/{vendor_id}', ['vendor_id'], 'spendQuotes.updateVendorProfile'),
   };
 
   api.spendRenovations = {
-    'listGroups': _apiFn('GET', '/spend/renovation-groups', []),
-    'saveGroups': _apiFn('PUT', '/spend/renovation-groups', []),
-    'listProjects': _apiFn('GET', '/spend/renovations', []),
-    'createProject': _apiFn('POST', '/spend/renovations', []),
-    'importSummarize': _apiFn('POST', '/spend/renovations/import', []),
-    'portfolioXlsx': _apiFn('GET', '/spend/renovations/portfolio.xlsx', []),
-    'searchProjects': _apiFn('GET', '/spend/renovations/search', []),
-    'deleteProject': _apiFn('DELETE', '/spend/renovations/{code}', ['code']),
-    'getProject': _apiFn('GET', '/spend/renovations/{code}', ['code']),
-    'updateProject': _apiFn('PUT', '/spend/renovations/{code}', ['code']),
-    'closeProject': _apiFn('POST', '/spend/renovations/{code}/close', ['code']),
-    'saveCosts': _apiFn('PUT', '/spend/renovations/{code}/costs', ['code']),
-    'addDocument': _apiFn('POST', '/spend/renovations/{code}/documents', ['code']),
-    'deleteDocument': _apiFn('DELETE', '/spend/renovations/{code}/documents/{doc_id}', ['code', 'doc_id']),
-    'updateDocument': _apiFn('PUT', '/spend/renovations/{code}/documents/{doc_id}', ['code', 'doc_id']),
-    'downloadDocument': _apiFn('GET', '/spend/renovations/{code}/documents/{doc_id}/file', ['code', 'doc_id']),
-    'exportPdf': _apiFn('GET', '/spend/renovations/{code}/export.pdf', ['code']),
-    'exportXlsx': _apiFn('GET', '/spend/renovations/{code}/export.xlsx', ['code']),
-    'setLineGroup': _apiFn('PUT', '/spend/renovations/{code}/line-group', ['code']),
-    'addMilestone': _apiFn('POST', '/spend/renovations/{code}/milestones', ['code']),
-    'deleteMilestone': _apiFn('DELETE', '/spend/renovations/{code}/milestones/{mid}', ['code', 'mid']),
-    'updateMilestone': _apiFn('PUT', '/spend/renovations/{code}/milestones/{mid}', ['code', 'mid']),
-    'setPhase': _apiFn('PUT', '/spend/renovations/{code}/phase', ['code']),
-    'pullQuotes': _apiFn('POST', '/spend/renovations/{code}/pull-quotes', ['code']),
-    'quoteMapping': _apiFn('GET', '/spend/renovations/{code}/quote-mapping', ['code']),
-    'reopenProject': _apiFn('POST', '/spend/renovations/{code}/reopen', ['code']),
+    'listGroups': _apiFn('GET', '/spend/renovation-groups', [], 'spendRenovations.listGroups'),
+    'saveGroups': _apiFn('PUT', '/spend/renovation-groups', [], 'spendRenovations.saveGroups'),
+    'listProjects': _apiFn('GET', '/spend/renovations', [], 'spendRenovations.listProjects'),
+    'createProject': _apiFn('POST', '/spend/renovations', [], 'spendRenovations.createProject'),
+    'importSummarize': _apiFn('POST', '/spend/renovations/import', [], 'spendRenovations.importSummarize'),
+    'portfolioXlsx': _apiFn('GET', '/spend/renovations/portfolio.xlsx', [], 'spendRenovations.portfolioXlsx'),
+    'searchProjects': _apiFn('GET', '/spend/renovations/search', [], 'spendRenovations.searchProjects'),
+    'deleteProject': _apiFn('DELETE', '/spend/renovations/{code}', ['code'], 'spendRenovations.deleteProject'),
+    'getProject': _apiFn('GET', '/spend/renovations/{code}', ['code'], 'spendRenovations.getProject'),
+    'updateProject': _apiFn('PUT', '/spend/renovations/{code}', ['code'], 'spendRenovations.updateProject'),
+    'closeProject': _apiFn('POST', '/spend/renovations/{code}/close', ['code'], 'spendRenovations.closeProject'),
+    'saveCosts': _apiFn('PUT', '/spend/renovations/{code}/costs', ['code'], 'spendRenovations.saveCosts'),
+    'addDocument': _apiFn('POST', '/spend/renovations/{code}/documents', ['code'], 'spendRenovations.addDocument'),
+    'deleteDocument': _apiFn('DELETE', '/spend/renovations/{code}/documents/{doc_id}', ['code', 'doc_id'], 'spendRenovations.deleteDocument'),
+    'updateDocument': _apiFn('PUT', '/spend/renovations/{code}/documents/{doc_id}', ['code', 'doc_id'], 'spendRenovations.updateDocument'),
+    'downloadDocument': _apiFn('GET', '/spend/renovations/{code}/documents/{doc_id}/file', ['code', 'doc_id'], 'spendRenovations.downloadDocument'),
+    'exportPdf': _apiFn('GET', '/spend/renovations/{code}/export.pdf', ['code'], 'spendRenovations.exportPdf'),
+    'exportXlsx': _apiFn('GET', '/spend/renovations/{code}/export.xlsx', ['code'], 'spendRenovations.exportXlsx'),
+    'setLineGroup': _apiFn('PUT', '/spend/renovations/{code}/line-group', ['code'], 'spendRenovations.setLineGroup'),
+    'addMilestone': _apiFn('POST', '/spend/renovations/{code}/milestones', ['code'], 'spendRenovations.addMilestone'),
+    'deleteMilestone': _apiFn('DELETE', '/spend/renovations/{code}/milestones/{mid}', ['code', 'mid'], 'spendRenovations.deleteMilestone'),
+    'updateMilestone': _apiFn('PUT', '/spend/renovations/{code}/milestones/{mid}', ['code', 'mid'], 'spendRenovations.updateMilestone'),
+    'setPhase': _apiFn('PUT', '/spend/renovations/{code}/phase', ['code'], 'spendRenovations.setPhase'),
+    'pullQuotes': _apiFn('POST', '/spend/renovations/{code}/pull-quotes', ['code'], 'spendRenovations.pullQuotes'),
+    'quoteMapping': _apiFn('GET', '/spend/renovations/{code}/quote-mapping', ['code'], 'spendRenovations.quoteMapping'),
+    'reopenProject': _apiFn('POST', '/spend/renovations/{code}/reopen', ['code'], 'spendRenovations.reopenProject'),
   };
 
   api.spendReports = {
-    'budgetJson': _apiFn('POST', '/spend/reports/budget', []),
-    'budgetPdfGet': _apiFn('GET', '/spend/reports/budget.pdf', []),
-    'budgetPdfPost': _apiFn('POST', '/spend/reports/budget.pdf', []),
-    'budgetXlsxGet': _apiFn('GET', '/spend/reports/budget.xlsx', []),
-    'budgetXlsxPost': _apiFn('POST', '/spend/reports/budget.xlsx', []),
-    'listFilters': _apiFn('GET', '/spend/reports/filters', []),
-    'saveFilter': _apiFn('POST', '/spend/reports/filters', []),
-    'deleteFilter': _apiFn('DELETE', '/spend/reports/filters/{filter_id}', ['filter_id']),
+    'budgetJson': _apiFn('POST', '/spend/reports/budget', [], 'spendReports.budgetJson'),
+    'budgetPdfGet': _apiFn('GET', '/spend/reports/budget.pdf', [], 'spendReports.budgetPdfGet'),
+    'budgetPdfPost': _apiFn('POST', '/spend/reports/budget.pdf', [], 'spendReports.budgetPdfPost'),
+    'budgetXlsxGet': _apiFn('GET', '/spend/reports/budget.xlsx', [], 'spendReports.budgetXlsxGet'),
+    'budgetXlsxPost': _apiFn('POST', '/spend/reports/budget.xlsx', [], 'spendReports.budgetXlsxPost'),
+    'listFilters': _apiFn('GET', '/spend/reports/filters', [], 'spendReports.listFilters'),
+    'saveFilter': _apiFn('POST', '/spend/reports/filters', [], 'spendReports.saveFilter'),
+    'deleteFilter': _apiFn('DELETE', '/spend/reports/filters/{filter_id}', ['filter_id'], 'spendReports.deleteFilter'),
   };
 
   api.vcenters = {
-    'listVcenters': _apiFn('GET', '/vcenters', []),
-    'syncAll': _apiFn('POST', '/vcenters/sync-all', []),
-    'syncOne': _apiFn('POST', '/vcenters/{key}/sync', ['key']),
+    'listVcenters': _apiFn('GET', '/vcenters', [], 'vcenters.listVcenters'),
+    'syncAll': _apiFn('POST', '/vcenters/sync-all', [], 'vcenters.syncAll'),
+    'syncOne': _apiFn('POST', '/vcenters/{key}/sync', ['key'], 'vcenters.syncOne'),
   };
 })();
