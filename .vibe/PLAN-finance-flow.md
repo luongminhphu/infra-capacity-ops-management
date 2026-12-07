@@ -41,6 +41,7 @@ Chủ sản phẩm chọn: tự động hoá chuỗi trước; phạm vi P0 + P1
   11 (test số liệu cho lịch đợt / ngưỡng / bước hợp đồng), 12, 13 (gọi qua `api.*`, chạy `gen_api_client.py`).
 
 # Tiêu chí hoàn thành (kiểm chứng được)
+- [ ] (Chủ sản phẩm, 07/12) `/impeccable critique` Tài chính lần tới ≥ **36/40** (lần trước 25: Nielsen 3,3,3,2,2,2,3,2,2,3) → cần ~6 tiêu chí mức 4, còn lại mức 3; khoảng trống theo tiêu chí ở `.vibe/GAP-36.md`.
 - [ ] `pytest tests -q -m "not slow"` pass; test mới: `contract_step` mọi trạng thái; ngưỡng D7 (ngân sách 99 / 100 / 101 triệu với ngưỡng 100 triệu);
   lịch đợt `split` 30/70 của 100.000.001 đ (30.000.000 + 70.000.001), `cycle` quý cho 12 tháng (4 đợt, hạn đúng); bulk attach 2 cặp ok + 1 cặp sai;
   workspace: số truy vấn cố định khi 1 và 5 hợp đồng.
