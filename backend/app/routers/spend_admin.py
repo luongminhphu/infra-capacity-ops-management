@@ -47,12 +47,12 @@ def _smtp_out(row: Optional[SpendSmtpConfig]) -> Dict[str, Any]:
             "secretsKeyConfigured": secrets_box.dedicated_key()}
 
 
-@router.get("/smtp")
+@router.get("/smtp", summary="Cấu hình SMTP gửi nhắc hạn")
 def get_smtp(user: User = Depends(admin), db: Session = Depends(get_db)):
     return _smtp_out(db.get(SpendSmtpConfig, 1))
 
 
-@router.put("/smtp")
+@router.put("/smtp", summary="Lưu cấu hình SMTP gửi nhắc hạn")
 def put_smtp(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(admin), db: Session = Depends(get_db)):
     host = str(data.get("host") or "").strip()
     from_addr = str(data.get("fromAddr") or "").strip()
@@ -91,7 +91,7 @@ def _channel_out(c: SpendNotifyChannel) -> Dict[str, Any]:
             "updatedAt": to_iso_utc(c.updated_at or c.created_at), "updatedBy": c.updated_by or c.created_by}
 
 
-@router.get("/channels")
+@router.get("/channels", summary="Danh sách kênh nhận nhắc hạn và cảnh báo")
 def list_channels(user: User = Depends(admin), db: Session = Depends(get_db)):
     from .. import alert_rules
     rules = [r for r in alert_rules.rules(db).values() if r.enabled]      # once for the whole list
@@ -145,7 +145,7 @@ def _apply_channel(row: SpendNotifyChannel, data: Dict[str, Any]) -> bool:
     return changed
 
 
-@router.post("/channels")
+@router.post("/channels", summary="Tạo kênh nhận nhắc hạn")
 def create_channel(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(admin), db: Session = Depends(get_db)):
     kind = data.get("kind")
     if kind not in CHANNEL_KINDS:
@@ -166,7 +166,7 @@ def _channel(db: Session, channel_id: int) -> SpendNotifyChannel:
     return row
 
 
-@router.put("/channels/{channel_id}")
+@router.put("/channels/{channel_id}", summary="Sửa kênh nhận nhắc hạn")
 def update_channel(channel_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(admin),
                    db: Session = Depends(get_db)):
     row = _channel(db, channel_id)
@@ -178,7 +178,7 @@ def update_channel(channel_id: int, request: Request, data: Dict[str, Any] = Bod
     return _channel_out(row)
 
 
-@router.delete("/channels/{channel_id}")
+@router.delete("/channels/{channel_id}", summary="Xoá kênh nhận nhắc hạn")
 def delete_channel(channel_id: int, request: Request, user: User = Depends(admin), db: Session = Depends(get_db)):
     row = _channel(db, channel_id)
     service.audit(db, user, request, "spend.channel.delete", id=row.id, kind=row.kind, name=row.name)
@@ -188,7 +188,7 @@ def delete_channel(channel_id: int, request: Request, user: User = Depends(admin
     return {"ok": True}
 
 
-@router.post("/channels/{channel_id}/test")
+@router.post("/channels/{channel_id}/test", summary="Gửi thử tin tới kênh nhận nhắc hạn")
 def test_channel(channel_id: int, request: Request, user: User = Depends(admin), db: Session = Depends(get_db)):
     row = _channel(db, channel_id)
     sample = ReminderLine(code="OPX-TEST-0001", title="Tin thử — gia hạn bảo hành máy chủ", vendor="Nhà cung cấp mẫu",
@@ -207,7 +207,7 @@ def test_channel(channel_id: int, request: Request, user: User = Depends(admin),
 
 
 # ---------------------------------------------------------------- reminder log & run
-@router.get("/reminders")
+@router.get("/reminders", summary="Nhật ký gửi nhắc hạn")
 def reminder_log(status: Optional[str] = None, limit: int = Query(default=100, ge=1, le=500),
                  user: User = Depends(admin), db: Session = Depends(get_db)):
     qry = db.query(SpendReminderLog, OpexItem.code, OpexItem.title, SpendNotifyChannel.name) \
@@ -224,7 +224,7 @@ def reminder_log(status: Optional[str] = None, limit: int = Query(default=100, g
                       for r, code, title, ch in rows]}
 
 
-@router.post("/reminders/run")
+@router.post("/reminders/run", summary="Chạy gửi nhắc hạn ngay")
 def run_reminders(request: Request, user: User = Depends(admin), db: Session = Depends(get_db)):
     """Run now, whatever the hour — safe to repeat: the log decides what is still unsent."""
     service.audit(db, user, request, "spend.reminder.run")
@@ -232,7 +232,7 @@ def run_reminders(request: Request, user: User = Depends(admin), db: Session = D
     return reminders.run(db)
 
 
-@router.post("/reminders/{log_id}/retry")
+@router.post("/reminders/{log_id}/retry", summary="Gửi lại một nhắc hạn bị lỗi")
 def retry_reminder(log_id: int, request: Request, user: User = Depends(admin), db: Session = Depends(get_db)):
     """Allow another round of attempts for a failed / unknown delivery (an explicit admin decision)."""
     row = db.get(SpendReminderLog, log_id)
@@ -245,7 +245,7 @@ def retry_reminder(log_id: int, request: Request, user: User = Depends(admin), d
 
 
 # ---------------------------------------------------------------- user roles
-@router.get("/users")
+@router.get("/users", summary="Danh sách người dùng và quyền Chi phí")
 def list_users(user: User = Depends(admin), db: Session = Depends(get_db)):
     return {"roles": [{"value": r, "label": LABELS[r]} for r in ROLES],
             "items": [{"id": u.id, "username": u.username, "displayName": u.display_name, "authSource": u.auth_source or "local",
@@ -253,7 +253,7 @@ def list_users(user: User = Depends(admin), db: Session = Depends(get_db)):
                        "effectiveRole": effective_role(u)} for u in db.query(User).order_by(User.username)]}
 
 
-@router.put("/users/{user_id}/role")
+@router.put("/users/{user_id}/role", summary="Đặt quyền Chi phí cho người dùng")
 def set_user_role(user_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(admin),
                   db: Session = Depends(get_db)):
     target = db.get(User, user_id)
