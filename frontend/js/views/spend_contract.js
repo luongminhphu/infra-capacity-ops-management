@@ -38,7 +38,7 @@ function ctRender() {
       <span class="hm-lv lv-${esc((CT_STATUS[c.status] || ['na'])[0])}" aria-hidden="true"></span>
       <span class="sp-li-t">${esc(c.title)}</span>
       <span class="sp-li-r"><b>${c.currentVersion ? `v${esc(c.currentVersion)}` : 'chưa có bản'}</b>${esc(spTime(c.updatedAt))}</span>
-      <span class="sp-li-m">${esc(c.code)} · ${esc(c.vendorName || 'chưa có NCC')} · ${c.linkKind === 'opex' ? 'Opex' : 'Capex'} ${esc(c.linkCode || '')}${ctPurgeText(c) ? ` · ${esc(ctPurgeText(c))}` : ''}</span>
+      <span class="sp-li-m">${esc(c.code)} · ${esc(c.vendorName || 'chưa có NCC')} · ${c.linkKind === 'opex' ? 'Opex' : 'Capex'} ${esc(c.linkCode || '')} · đã trả ${uiMoney(c.paid)} / ngân sách ${c.linkBudget == null ? '—' : uiMoney(c.linkBudget)}${ctPurgeText(c) ? ` · ${esc(ctPurgeText(c))}` : ''}</span>
       <span class="sr-only">${esc((CT_STATUS[c.status] || ['', c.statusLabel])[1])}</span></li>`;
   const groups = Object.keys(CT_STATUS).map(k => {
     const g = list.filter(c => c.status === k);

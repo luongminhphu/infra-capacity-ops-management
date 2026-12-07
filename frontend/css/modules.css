@@ -1400,3 +1400,7 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 .db-flow li.done::before{content:"✓";background:var(--bg-app);}
 .db-flow li.cur{color:var(--text-primary);font-weight:var(--fw-semibold);}
 .db-flow li.cur::before{background:var(--btn-primary-bg);border-color:var(--btn-primary-bg);color:var(--btn-primary-fg);}
+/* Chi phí: "Hợp đồng & thanh toán" of an Opex item / Capex project */
+.sp-exec{display:grid;gap:var(--space-2);margin-bottom:var(--space-2);}
+.sp-exec-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);}
+.sp-exec-bar{width:100%;max-width:none;}

@@ -18,9 +18,9 @@ from ..database import get_db
 from ..features import require_feature
 from ..models import User
 from ..pagination import paginate
-from ..spend import files, fiscal, service
+from ..spend import execution, files, fiscal, service
 from ..spend.models import (
-    CapexItem, Contract, ContractPayment, OpexItem, PaymentDocDefault, PaymentDocument, SpendFile, SpendVendor,
+    Contract, ContractPayment, PaymentDocDefault, PaymentDocument, SpendFile, SpendVendor,
 )
 from ..spend.roles import require_spend
 from ..timeutil import to_iso_utc
@@ -60,10 +60,8 @@ def _doc(db: Session, p: ContractPayment, doc_id: int) -> PaymentDocument:
 def contract_value(db: Session, c: Contract) -> Optional[int]:
     """Reference value after VAT: the linked Opex item, or the total of the Capex project's items."""
     if c.opex_id:
-        o = db.get(OpexItem, c.opex_id)
-        return o.amount_gross if o else None
-    total = db.query(func.coalesce(func.sum(CapexItem.amount_gross), 0)).filter(CapexItem.project_id == c.capex_project_id).scalar()
-    return int(total or 0)
+        return execution.budgets(db, opex_ids=[c.opex_id]).get(("opex", c.opex_id))
+    return execution.budgets(db, capex_ids=[c.capex_project_id])[("capex", c.capex_project_id)]
 
 
 def _tone(p: ContractPayment, today: dt.date) -> Dict[str, Any]:

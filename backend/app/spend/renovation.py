@@ -21,9 +21,9 @@ from sqlalchemy.orm import Session
 from ..shared.identity import norm_serial
 from ..shared.text import like_pattern, norm_text, parse_number, to_int
 from ..timeutil import to_iso_utc, to_vn_date
-from . import prices
+from . import execution, prices
 from .models import (
-    PROJECT_PHASES, CapexItem, Contract, ContractPayment, DocBundle, DocItem, DocLink, ProjectMilestone, Quotation,
+    PROJECT_PHASES, CapexItem, Contract, DocBundle, DocItem, DocLink, ProjectMilestone, Quotation,
     QuotationLine, QuoteRequest, RenovationProject, SpendFile, SpendFileText,
 )
 
@@ -507,10 +507,7 @@ def it_money(db: Session, projects: Sequence[Any]) -> Dict[int, Dict[str, Any]]:
     if capex_ids:
         est = dict(db.query(CapexItem.project_id, func.sum(CapexItem.amount_net))
                    .filter(CapexItem.project_id.in_(capex_ids)).group_by(CapexItem.project_id).all())
-        paid = dict(db.query(Contract.capex_project_id, func.sum(func.coalesce(ContractPayment.paid_amount, ContractPayment.amount)))
-                    .join(ContractPayment, ContractPayment.contract_id == Contract.id)
-                    .filter(Contract.capex_project_id.in_(capex_ids), ContractPayment.status == "paid")
-                    .group_by(Contract.capex_project_id).all())
+        paid = execution.paid_by(db, "capex", capex_ids)
         rows = (db.query(QuoteRequest.capex_project_id, QuoteRequest.code, Quotation)
                 .join(Quotation, Quotation.id == QuoteRequest.selected_quotation_id)
                 .filter(QuoteRequest.capex_project_id.in_(capex_ids)).order_by(QuoteRequest.id).all())

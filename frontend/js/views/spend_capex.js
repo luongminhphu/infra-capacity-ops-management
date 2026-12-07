@@ -165,6 +165,7 @@ async function cpxOpenDetail(code, focus) {
       <tbody>${itemRows || uiEmptyRow(6, 'Chưa có hạng mục.')}</tbody></table></div>
     <p class="panel-sub">“Theo Capex”: khoản tự cập nhật khi sửa dự án. Đã xác nhận hoặc sửa tay thì không bị ghi đè — nếu kế hoạch đổi sẽ hiện “Lệch kế hoạch”.</p>
     ${orphans}
+    ${spExecHtml(p.execution, p.contracts)}
     ${dbLinkedBlock('capex', p.id)}`;
   const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
   const moves = (CPX_MOVES[p.status] || []).filter(([, , role]) => spCan(role))
@@ -184,6 +185,9 @@ async function cpxOpenDetail(code, focus) {
   host.onclick = async (e) => {
     const go = e.target.closest('[data-sp-goto]');
     if (go) return spOpenDetail(go.dataset.spGoto);
+    const ct = e.target.closest('[data-ct-goto]');
+    if (ct && typeof ctOpenDetail === 'function') return ctOpenDetail(ct.dataset.ctGoto);
+    if (e.target.closest('[data-ct-new-for]') && typeof ctOpenCreate === 'function') return ctOpenCreate({ kind: 'capex', code: p.code, title: `Hợp đồng ${p.name}` });
     const mv = e.target.closest('[data-cpx-move]');
     if (mv) {
       if (mv.dataset.cpxMove === 'draft' && !await uiConfirm('Trả về nháp sẽ xoá các Opex dự kiến chưa xác nhận của dự án. Tiếp tục?')) return;

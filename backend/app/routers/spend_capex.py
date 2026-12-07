@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..features import require_feature
 from ..models import User
-from ..spend import capex, codes, fiscal, service, settings as spend_settings
-from ..spend.models import CapexItem, CapexProject, OpexItem, SpendCategory, SpendCostCenter, SpendVendor
+from ..spend import capex, codes, execution, fiscal, service, settings as spend_settings
+from ..spend.models import CapexItem, CapexProject, Contract, OpexItem, SpendCategory, SpendCostCenter, SpendVendor
 from ..spend.roles import has_role, require_spend
 from ..timeutil import to_iso_utc
 
@@ -177,6 +177,8 @@ def _detail(db: Session, p: CapexProject) -> Dict[str, Any]:
         # Opex of the project no longer tied to an item (item removed after the Opex was confirmed / edited).
         "orphanOpex": [{"code": o.code, "title": o.title, "status": o.status, "fiscalYear": o.fiscal_year,
                         "amountGross": o.amount_gross} for o in opex if o.id not in linked_ids],
+        "execution": execution.by_line(db, capex_ids=[p.id])[("capex", p.id)],
+        "contracts": execution.contract_rows(db, db.query(Contract).filter(Contract.capex_project_id == p.id).order_by(Contract.id)),
         "createdBy": p.created_by, "createdAt": to_iso_utc(p.created_at),
         "updatedBy": p.updated_by, "updatedAt": to_iso_utc(p.updated_at),
     }

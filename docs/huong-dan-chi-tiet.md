@@ -2175,6 +2175,25 @@ hoạch backup) hoặc volume `ico_files` trong docker-compose. File lưu dướ
 - **Nội dung**: tổng theo năm tài chính và theo loại, so sánh năm nay / năm sau, Opex hết hạn theo **quý tài chính**
   (từ 90 ngày trước đến 12 tháng tới), Opex phát sinh từ Capex, 10 nhà cung cấp lớn nhất, danh sách **quyết định
   cần duyệt** (khoản quá hạn, khoản hết hạn trong mốc nhắc lớn nhất, Opex dự kiến của năm sau).
+- **Kế hoạch so với thực hiện** (chỉ trên web, chưa có trong PDF / Excel): thẻ *Lịch thanh toán hợp đồng* và
+  *Đã thanh toán*, dòng “Đã trả · lịch” dưới mỗi năm tài chính. Tính trên hợp đồng của các khoản Opex / dự án Capex có
+  trong bộ lọc, so với **ngân sách đầy đủ** của các khoản đó (hợp đồng gắn cả dự án Capex, nên lọc theo loại / nhà cung
+  cấp không cắt nhỏ số đã trả). Tiền gán theo năm tài chính của khoản, không theo ngày trả. Mức của thẻ là mức xấu nhất
+  trong các khoản (một khoản trả vượt không bị khoản khác còn dư che đi).
+
+**Ngân sách ↔ Hợp đồng & thanh toán.** Ngân sách là kế hoạch; hợp đồng là thực hiện. Mỗi hợp đồng bắt buộc gắn đúng một
+khoản Opex hoặc một dự án Capex; các đợt thanh toán thuộc hợp đồng. Không nhập trùng dữ liệu ở hai nơi.
+- Chi tiết khoản Opex và dự án Capex có khối **Hợp đồng & thanh toán**: *Đã trả / ngân sách* (thanh tiến độ), *Lịch
+  thanh toán* (tổng các đợt đã khai), danh sách hợp đồng kèm trạng thái và số đã trả của từng hợp đồng, nút **Tạo hợp
+  đồng** (điền sẵn mã khoản). Luồng thường dùng: mở khoản → *Tạo hợp đồng* → thêm đợt thanh toán ở hợp đồng.
+- Mức: **CẢNH BÁO** khi đã trả vượt ngân sách; **THEO DÕI** khi lịch thanh toán (gồm cả đợt của hợp đồng chưa ký) vượt
+  ngân sách; nhãn trung tính
+  “Chưa có hợp đồng”, “Chưa khai đợt thanh toán”, “Chưa có ngân sách” khi chưa đủ dữ liệu để đánh giá.
+- Danh sách **Hợp đồng** ghi khoản ngân sách gắn với hợp đồng và “đã trả / ngân sách”.
+- Đã trả = số tiền thực trả (nếu nhập), không thì số tiền của đợt đã ghi nhận thanh toán. Ngân sách: Opex = giá trị sau
+  VAT; Capex = tổng hạng mục sau VAT.
+- Giới hạn: tiền được tính vào khoản mà hợp đồng gắn. Hợp đồng nhiều năm gắn một khoản Opex một năm sẽ dồn cả lịch
+  thanh toán vào khoản đó (có thể báo THEO DÕI); khoản gia hạn năm sau chưa hiện hợp đồng của khoản gốc.
 - **PDF** theo khung báo cáo Vận hành (3 trang, mở bằng hộp “Tổng kết — vấn đề & quyết định đề nghị”).
   **Excel** đủ từng dòng: Tổng quan, Chi tiết, Hết hạn theo quý, Từ Capex, Nhà cung cấp, Bộ lọc. Ô chữ do người
   dùng nhập luôn ghi dạng văn bản (không thành công thức Excel).
