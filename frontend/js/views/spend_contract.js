@@ -11,7 +11,7 @@ const CT_PARTY = { legal: 'Legal (nội bộ)', finance: 'Finance (nội bộ)',
 async function ctLoad() {
   const qs = new URLSearchParams();
   Object.entries(ctState.filter).forEach(([k, v]) => { if (v) qs.set(k, v); });
-  try { ctState.list = await apiRequest(`/spend/contracts?${qs}`); ctState.error = null; }
+  try { ctState.list = await api.spendContracts.listContracts({ query: qs }); ctState.error = null; }
   catch (err) { ctState.error = err.message; ctState.list = []; }
 }
 
@@ -139,7 +139,7 @@ async function ctRefresh() {
 async function ctOpenCreate(prefill) {
   let opex = [], capexList = [];
   try {
-    [opex, capexList] = await Promise.all([apiRequest('/spend/opex?status=all&size=200'), apiRequest('/spend/capex')]);
+    [opex, capexList] = await Promise.all([api.spend.listOpex({ query: { status: 'all', size: 200 } }), api.spendCapex.listProjects()]);
     opex = opex.items;
   } catch (err) { /* lists are only suggestions */ }
   const p = prefill || {};
@@ -159,7 +159,7 @@ async function ctOpenCreate(prefill) {
     const fd = Object.fromEntries(new FormData($('#ctForm')).entries());
     const payload = { title: fd.title, note: fd.note, vendorName: fd.vendorName || undefined };
     payload[fd.kind === 'capex' ? 'capexCode' : 'opexCode'] = fd.code.trim();
-    try { const c = await apiRequest('/spend/contracts', { method: 'POST', body: JSON.stringify(payload) }); $('#spDialog').close(); ctState.selected = c.code; await ctRefresh(); ctOpenDetail(c.code); }
+    try { const c = await api.spendContracts.createContract({ body: payload }); $('#spDialog').close(); ctState.selected = c.code; await ctRefresh(); ctOpenDetail(c.code); }
     catch (err) { spMsg(err.message); }
   });
 }
@@ -169,7 +169,7 @@ async function ctOpenDetail(code, focus) {
   let c;
   // Payments start loading together with the contract, not after it rendered (audit API-06): one round trip.
   if (typeof payPrefetch === 'function') payPrefetch(code);
-  try { await spLoadMeta(); c = await apiRequest(`/spend/contracts/${encodeURIComponent(code)}`); }
+  try { await spLoadMeta(); c = await api.spendContracts.getContract(code); }
   catch (err) { uiAlert(err.message); return; }
   const open = ['draft', 'negotiating'].includes(c.status);
   const dl = (label, value) => `<div class="sp-dl-item"><dt>${label}</dt><dd>${value}</dd></div>`;
@@ -182,7 +182,7 @@ async function ctOpenDetail(code, focus) {
         <div><b>v${esc(v.versionNo)}</b> · <span class="ct-party-tag">${esc(v.partyLabel)}</span>${v.isFinal ? ` ${spPill('ok', 'Final')}` : ''}</div>
         <div class="muted-sub sr-inline">${esc(v.uploadedBy)} · ${esc(spTime(v.uploadedAt))}</div>
         ${v.note ? `<div class="ct-tl-note">${esc(v.note)}</div>` : ''}
-        <div>${v.file && !v.file.purged ? `<a href="/api/spend/files/${encodeURIComponent(v.file.id)}" download>${esc(v.file.name)}</a> <span class="muted-sub sr-inline">${fmtInt(v.file.sizeBytes / 1024)} KB</span>`
+        <div>${v.file && !v.file.purged ? `<a href="${esc(api.spend.downloadFile.url(v.file.id))}" download>${esc(v.file.name)}</a> <span class="muted-sub sr-inline">${fmtInt(v.file.sizeBytes / 1024)} KB</span>`
           : `<span class="muted-sub sr-inline">File đã xoá theo chính sách lưu trữ (còn giữ thông tin kiểm toán)</span>`}</div>
       </div></li>`).join('');
   const comparable = c.versions.filter(v => v.hasText).map(v => v.versionNo).sort((a, b) => a - b);
@@ -220,7 +220,7 @@ async function ctOpenDetail(code, focus) {
       ${dl('Nhà cung cấp', esc(c.vendorName || '—'))}
       ${dl('Phiên bản hiện tại', c.currentVersion ? `v${esc(c.currentVersion)}` : '—')}
       ${dl('Chốt Final', c.finalVersion ? `v${esc(c.finalVersion)} · ${esc(c.finalizedBy)} · ${esc(spTime(c.finalizedAt))}` : '—')}
-      ${dl('Bản ký', c.signedFile ? `<a href="/api/spend/files/${encodeURIComponent(c.signedFile.id)}" download>${esc(c.signedFile.name)}</a><span class="muted-sub">${esc(c.signedBy)} · ${esc(spTime(c.signedAt))}</span>` : '—')}
+      ${dl('Bản ký', c.signedFile ? `<a href="${esc(api.spend.downloadFile.url(c.signedFile.id))}" download>${esc(c.signedFile.name)}</a><span class="muted-sub">${esc(c.signedBy)} · ${esc(spTime(c.signedAt))}</span>` : '—')}
       ${dl('Tạo', `${esc(c.createdBy)} · ${esc(spTime(c.createdAt))}`)}
     </dl>
     ${c.note ? `<p class="sp-desc">${esc(c.note)}</p>` : ''}
@@ -249,7 +249,7 @@ async function ctOpenDetail(code, focus) {
   if (typeof payRender === 'function') payRender(c.code);
   dbHydrate(host);
   const reopen = async () => { await ctRefresh(); await ctOpenDetail(c.code); };
-  const post = (path, payload) => apiRequest(`/spend/contracts/${encodeURIComponent(c.code)}/${path}`, { method: 'POST', body: JSON.stringify(payload || {}) });
+  const post = (fn, payload) => fn(c.code, { body: payload || {} });
   // opened over an Opex / Capex pane: the dialog closes first so the object shows behind it, not under it
   const closeDialog = () => { if ($('#spDialog').open) $('#spDialog').close(); };
   host.onclick = (e) => {
@@ -264,27 +264,27 @@ async function ctOpenDetail(code, focus) {
     const fd = new FormData();
     fd.append('file', file); fd.append('editorParty', $('#ctParty').value);
     fd.append('baseVersion', $('#ctUpload').dataset.base); fd.append('note', $('#ctNote').value);
-    try { await apiRequest(`/spend/contracts/${encodeURIComponent(c.code)}/versions`, { method: 'POST', body: fd }); await reopen(); spMsg('Đã tải lên phiên bản mới.', true); }
+    try { await api.spendContracts.uploadVersion(c.code, { body: fd }); await reopen(); spMsg('Đã tải lên phiên bản mới.', true); }
     catch (err) { spMsg(err.message); }
   });
   if (typeof aiGate === 'function') aiGate(host);
   spOnce('#ctCompare', async () => {
     try {
-      const d = await apiRequest(`/spend/contracts/${encodeURIComponent(c.code)}/diff?from=${encodeURIComponent($('#ctFrom').value)}&to=${encodeURIComponent($('#ctTo').value)}`);
+      const d = await api.spendContracts.diffVersions(c.code, { query: { from: $('#ctFrom').value, to: $('#ctTo').value } });
       $('#ctDiff').innerHTML = ctDiffHtml(d);
     } catch (err) { spMsg(err.message); }
   });
   spOnce('#ctFinalize', async () => {
     if (!await uiConfirm('Chốt Final? Sau khi chốt không nhận phiên bản mới; file các phiên bản khác sẽ bị xoá sau thời gian chờ.')) return;
-    try { await post('finalize', { versionNo: Number($('#ctFinalV').value) }); await reopen(); } catch (err) { spMsg(err.message); }
+    try { await post(api.spendContracts.finalize, { versionNo: Number($('#ctFinalV').value) }); await reopen(); } catch (err) { spMsg(err.message); }
   });
-  spOnce('#ctNegotiate', async () => { try { await post('negotiate'); await reopen(); } catch (err) { spMsg(err.message); } });
-  spOnce('#ctPurgeCancel', async () => { try { await post('purge/cancel'); await reopen(); } catch (err) { spMsg(err.message); } });
-  spOnce('#ctPurgeResume', async () => { try { await post('purge/resume'); await reopen(); } catch (err) { spMsg(err.message); } });
+  spOnce('#ctNegotiate', async () => { try { await post(api.spendContracts.startNegotiation); await reopen(); } catch (err) { spMsg(err.message); } });
+  spOnce('#ctPurgeCancel', async () => { try { await post(api.spendContracts.cancelPurge); await reopen(); } catch (err) { spMsg(err.message); } });
+  spOnce('#ctPurgeResume', async () => { try { await post(api.spendContracts.resumePurge); await reopen(); } catch (err) { spMsg(err.message); } });
   spOnce('#ctDelete', async () => {
     if (!await uiConfirm(`Xoá vĩnh viễn ${c.code} và toàn bộ file phiên bản? Thao tác được ghi nhật ký.`)) return;
     try {
-      await apiRequest(`/spend/contracts/${encodeURIComponent(c.code)}`, { method: 'DELETE' });
+      await api.spendContracts.deleteContract(c.code);
       if ($('#spDialog').open) $('#spDialog').close();
       ctState.selected = null;
       if (appState.view === 'spend' && spState.sub === 'contracts') { await ctLoad(); await ctShow(); } else await ctRefresh();
@@ -298,7 +298,7 @@ async function ctOpenDetail(code, focus) {
     if (!uiDatesValid(host)) { signed.value = ''; return; }
     const fd = new FormData(); fd.append('file', f);
     if ($('#ctSignedAt').value) fd.append('signedAt', $('#ctSignedAt').value);
-    try { await apiRequest(`/spend/contracts/${encodeURIComponent(c.code)}/sign`, { method: 'POST', body: fd }); await reopen(); spMsg('Đã cập nhật bản ký — hợp đồng chuyển sang “Đã ký”.', true); }
+    try { await api.spendContracts.sign(c.code, { body: fd }); await reopen(); spMsg('Đã cập nhật bản ký — hợp đồng chuyển sang “Đã ký”.', true); }
     catch (err) { spMsg(err.message); signed.value = ''; }
   };
 }

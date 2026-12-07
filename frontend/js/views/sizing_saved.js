@@ -38,8 +38,8 @@ async function szSavedWrite(mode, name, shared, status) {
   }
   try {
     const r = mode === 'overwrite'
-      ? await api.updateSizingScenario(szSaved.id, { rowVersion: szSaved.rowVersion, name, shared, data })
-      : await api.createSizingScenario({ name, shared, data });
+      ? await api.sizing.updateScenario(szSaved.id, { body: { rowVersion: szSaved.rowVersion, name, shared, data } })
+      : await api.sizing.createScenario({ body: { name, shared, data } });
     szSavedRemember(r);
     return true;
   } catch (err) {
@@ -82,7 +82,7 @@ async function szSavedApply(id) {
   const st = sizingState();
   if (szDraftSig() !== (szSaved && szSaved.sig) && st.vms.length &&
       !await uiConfirm('Bản nháp hiện tại chưa được lưu và sẽ bị thay bằng kịch bản đã chọn. Tiếp tục mở?', { okLabel: 'Mở kịch bản', danger: false })) return false;
-  const r = await api.getSizingScenario(id);
+  const r = await api.sizing.getScenario(id);
   const d = r.data || {};
   const hadResult = !!st.result;
   st.vms = (d.vms || []).map(v => ({ id: nextSizingId(), name: v.name, qty: v.qty, vcpu: v.vcpu, ramGB: v.ramGB, diskGB: v.diskGB, note: v.note || '' }));
@@ -107,7 +107,7 @@ async function szOpenDialog() {
   d.open();
   const paint = async () => {
     let items;
-    try { items = (await api.listSizingScenarios()).items || []; }
+    try { items = (await api.sizing.listScenarios()).items || []; }
     catch (err) { d.body.innerHTML = `<p class="src-result error">${esc(err.message)}</p>`; return; }
     d.body.innerHTML = items.length ? `<div class="table-scroll"><table class="data-table"><thead><tr>
         <th>Tên</th><th>Người tạo</th><th class="num">Số dòng VM</th><th>Cập nhật</th><th>Chia sẻ</th><th></th></tr></thead><tbody>${items.map(r => `<tr>
@@ -125,11 +125,11 @@ async function szOpenDialog() {
     try {
       if (b.dataset.szOpen) { if (await szSavedApply(b.dataset.szOpen)) d.close(); }
       else if (b.dataset.szDup) {
-        const r = await api.getSizingScenario(b.dataset.szDup);
-        await api.createSizingScenario({ name: `${r.name} (bản sao)`.slice(0, 120), shared: false, data: r.data });
+        const r = await api.sizing.getScenario(b.dataset.szDup);
+        await api.sizing.createScenario({ body: { name: `${r.name} (bản sao)`.slice(0, 120), shared: false, data: r.data } });
         await paint();
       } else if (await uiConfirm(`Xoá kịch bản “${b.dataset.name}”?`)) {
-        await api.deleteSizingScenario(b.dataset.szDel);
+        await api.sizing.deleteScenario(b.dataset.szDel);
         if (szSaved && String(szSaved.id) === b.dataset.szDel) { szSaved = null; szSavedInfo(); }
         await paint();
       }
@@ -163,7 +163,7 @@ function szToCaseDialog() {
     const btn = e.submitter;
     btn.disabled = true;
     try {
-      const r = await api.createSolutionCase({ name: $('#szCaseName', d.el).value.trim(), customer: $('#szCaseCustomer', d.el).value.trim(), vms, params });
+      const r = await api.solution.createCase({ body: { name: $('#szCaseName', d.el).value.trim(), customer: $('#szCaseCustomer', d.el).value.trim(), vms, params } });
       $('#szCaseMsg', d.el).innerHTML = `Đã tạo hồ sơ. <a href="#/solution/cases?id=${Number(r.id)}">Mở hồ sơ</a>`;
       $('#szCaseMsg', d.el).className = 'src-result ok';
       btn.classList.add('hidden');

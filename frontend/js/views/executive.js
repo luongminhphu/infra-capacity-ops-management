@@ -262,9 +262,9 @@ async function renderExecutiveView() {
   renderExecutiveTopRisk();
   let d = null, error = null;
   try {
-    d = await api.getExecutiveOverview({
+    d = await api.dashboard.executiveOverview({ query: {
       vcenter: historyVcenterParam(), storage: appState.policy.includeStorage ? '1' : '0',
-      months: historyState.months, group: historyState.group, days: 90 });
+      months: historyState.months, group: historyState.group, days: 90 } });
   } catch (err) {
     error = err.message || String(err);
   }

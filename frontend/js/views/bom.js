@@ -111,7 +111,7 @@ function bomReadProject() {
 async function bomResummarise(i) {
   const x = bomState.data.configs[i];
   bomReadProject();   // the re-render below rebuilds the project boxes too
-  try { x.summary = (await apiRequest('/bom/summary', { method: 'POST', body: JSON.stringify(x) })).summary; }
+  try { x.summary = (await api.bom.resummarise({ body: x })).summary; }
   catch (err) { bomStatus(err.message, 'error'); }
   renderBomView();
 }
@@ -125,7 +125,7 @@ function bomBind() {
     bomStatus('Đang đọc file…');
     const fd = new FormData(); fd.append('file', f);
     try {
-      const r = await apiRequest('/bom/parse', { method: 'POST', body: fd });
+      const r = await api.bom.parse({ body: fd });
       bomState.data = r;
       bomState.project.currency = r.currency || bomState.project.currency;
       if (!bomState.project.name && r.projectName) bomState.project.name = r.projectName;
@@ -156,8 +156,7 @@ function bomBind() {
     const vat = parseFloat(bomState.project.vatPct);
     b.disabled = true;
     try {
-      await uiDownload(`${API_BASE}/bom/export`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ project: { ...bomState.project, vatPct: isFinite(vat) && vat > 0 ? vat : null }, configs: d.configs }) }, 'BOM.xlsx');
+      await api.bom.export.download({ body: { project: { ...bomState.project, vatPct: isFinite(vat) && vat > 0 ? vat : null }, configs: d.configs } }, 'BOM.xlsx');
       bomStatus('Đã xuất file Excel.');
     } catch (err) { bomStatus(err.message, 'error'); }
     finally { b.disabled = false; }

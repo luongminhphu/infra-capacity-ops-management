@@ -65,9 +65,9 @@ async function loginWithPasskey() {
   $('#loginError').textContent = '';
   btn.disabled = true;
   try {
-    const options = await apiRequest('/auth/passkey/login/options', { method: 'POST' });
+    const options = await api.auth.passkeyLoginOptions();
     const credential = await pkGet(options);
-    await finishLogin(await apiRequest('/auth/passkey/login/verify', { method: 'POST', body: JSON.stringify({ credential }) }));
+    await finishLogin(await api.auth.passkeyLoginVerify({ body: { credential } }));
   } catch (err) { $('#loginError').textContent = pkError(err); }
   finally { btn.disabled = false; }
 }
@@ -75,7 +75,7 @@ async function loginWithPasskey() {
 async function pkShowInvite(token) {
   const box = $('#passkeyInvite');
   try {
-    const info = await apiRequest('/auth/passkey/invite', { method: 'POST', body: JSON.stringify({ token }) });
+    const info = await api.auth.passkeyInviteInfo({ body: { token } });
     $('#passkeyInviteText').textContent = `Tạo passkey cho tài khoản ${info.displayName || info.username} (${info.username}).`;
     box.classList.remove('hidden');
     // Only the invite button while registering; the normal choices come back afterwards (e.g. after sign-out).
@@ -87,13 +87,13 @@ async function pkShowInvite(token) {
     $('#btnInviteRegister').onclick = async (e) => {
       const b = e.currentTarget; b.disabled = true; $('#loginError').textContent = '';
       try {
-        const options = await apiRequest('/auth/passkey/register/options', { method: 'POST', body: JSON.stringify({ invite: token }) });
+        const options = await api.auth.passkeyRegisterOptions({ body: { invite: token } });
         const credential = await pkCreate(options);
-        await apiRequest('/auth/passkey/register/verify', { method: 'POST', body: JSON.stringify({ invite: token, credential }) });
+        await api.auth.passkeyRegisterVerify({ body: { invite: token, credential } });
         window.pkInviteToken = null;
         box.classList.add('hidden');
         box.restore();
-        await finishLogin(await apiRequest('/auth/me'));
+        await finishLogin(await api.auth.me());
       } catch (err) { $('#loginError').textContent = pkError(err); b.disabled = false; }
     };
   } catch (err) { $('#loginError').textContent = err.message; }
@@ -102,14 +102,14 @@ async function pkShowInvite(token) {
 /* ---------- Step-up: Face ID (or password) again before changing passkeys ---------- */
 async function pkReauth(hasPasskeys) {
   if (hasPasskeys) {
-    const options = await apiRequest('/auth/passkey/login/options', { method: 'POST' });
+    const options = await api.auth.passkeyLoginOptions();
     const credential = await pkGet(options);
-    await apiRequest('/auth/passkey/reauth/verify', { method: 'POST', body: JSON.stringify({ credential }) });
+    await api.auth.passkeyReauthVerify({ body: { credential } });
     return;
   }
   const pw = $('#pkPw');
   if (!pw || !pw.value) throw new Error('Nhập mật khẩu hiện tại để xác nhận, rồi bấm lại.');
-  await apiRequest('/auth/reauth', { method: 'POST', body: JSON.stringify({ password: pw.value }) });
+  await api.auth.reauthPassword({ body: { password: pw.value } });
 }
 
 async function pkWithReauth(fn, hasPasskeys) {
@@ -124,7 +124,7 @@ async function pkWithReauth(fn, hasPasskeys) {
 /* ---------- Passkey của tôi (every local user) ---------- */
 async function pkMyDialog() {
   let d;
-  try { d = await apiRequest('/auth/passkeys'); } catch (err) { uiConfirm(err.message, { okLabel: 'Đóng', danger: false }); return; }
+  try { d = await api.auth.myPasskeys(); } catch (err) { uiConfirm(err.message, { okLabel: 'Đóng', danger: false }); return; }
   const rows = d.items.map(p => `<tr><td><b>${esc(p.name)}</b>${p.synced ? ' ' + uiTag('Đồng bộ') : ''}</td>
       <td>${esc(spTimeSafe(p.createdAt))}</td><td>${esc(p.lastUsedAt ? spTimeSafe(p.lastUsedAt) : '—')}</td>
       <td><button class="btn btn-ghost btn-sm btn-danger" type="button" data-pk-del="${esc(p.id)}" aria-label="Xoá ${esc(p.name)}"><i data-lucide="trash-2"></i></button></td></tr>`).join('');
@@ -146,15 +146,15 @@ async function pkMyDialog() {
   if (add) add.onclick = async () => {
     add.disabled = true;
     try {
-      const options = await pkWithReauth(() => apiRequest('/auth/passkey/register/options', { method: 'POST', body: '{}' }), d.items.length > 0);
+      const options = await pkWithReauth(() => api.auth.passkeyRegisterOptions({ body: {} }), d.items.length > 0);
       const credential = await pkCreate(options);
-      await apiRequest('/auth/passkey/register/verify', { method: 'POST', body: JSON.stringify({ credential, name: $('#pkName', dlg).value }) });
+      await api.auth.passkeyRegisterVerify({ body: { credential, name: $('#pkName', dlg).value } });
       pkMyDialog();
     } catch (err) { uiSetStatus('#pkMsg', pkError(err), 'error'); add.disabled = false; }
   };
   dlg.querySelectorAll('[data-pk-del]').forEach(b => { b.onclick = async () => {
     if (!(await uiConfirm('Xoá passkey này? Thiết bị đó sẽ không đăng nhập được nữa.'))) return;
-    try { await pkWithReauth(() => apiRequest(`/auth/passkeys/${encodeURIComponent(b.dataset.pkDel)}`, { method: 'DELETE' }), true); pkMyDialog(); }
+    try { await pkWithReauth(() => api.auth.deleteMyPasskey(b.dataset.pkDel), true); pkMyDialog(); }
     catch (err) { uiSetStatus('#pkMsg', err.message, 'error'); }
   }; });
   ui.open();
@@ -170,7 +170,7 @@ async function renderAuthSettings(force) {
   if (!force && Date.now() - authSettingsAt < 15000 && mount.childElementCount) return;
   authSettingsAt = Date.now();
   let st;
-  try { st = await apiRequest('/admin/auth-status'); }
+  try { st = await api.adminUsers.authStatus(); }
   catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
   const kv = (k, v) => `<div class="sp-dl-item"><dt>${esc(k)}</dt><dd>${v}</dd></div>`;
   mount.innerHTML = `
@@ -213,7 +213,7 @@ async function renderUsersSettings(force) {
   if (!force && Date.now() - usersSettingsAt < 15000 && mount.childElementCount) return;
   usersSettingsAt = Date.now();
   let users;
-  try { users = await apiRequest('/admin/users'); }
+  try { users = await api.adminUsers.listUsers(); }
   catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
   const src = { local: 'Cục bộ', entra: 'Microsoft Entra ID' };
   const spendCol = !!(users.spend && users.spend.on);
@@ -246,24 +246,24 @@ async function renderUsersSettings(force) {
   $('#auCreate').onclick = async (e) => {
     const b = e.currentTarget; b.disabled = true;
     try {
-      const r = await apiRequest('/admin/users', { method: 'POST', body: JSON.stringify({ username: $('#auNewUser').value, displayName: $('#auNewName').value }) });
+      const r = await api.adminUsers.createLocalUser({ body: { username: $('#auNewUser').value, displayName: $('#auNewName').value } });
       await renderUsersSettings(true); showInvite(r, r.user.username); msg('Đã tạo tài khoản (không mật khẩu).');
     } catch (err) { msg(err.message, 'error'); b.disabled = false; }
   };
   mount.querySelectorAll('[data-au-invite]').forEach(b => { b.onclick = async () => {
-    try { const r = await apiRequest(`/admin/users/${encodeURIComponent(b.dataset.auInvite)}/passkey-invite`, { method: 'POST' });
+    try { const r = await api.adminUsers.newInvite(b.dataset.auInvite);
       showInvite(r, b.closest('tr').querySelector('b').textContent); } catch (err) { msg(err.message, 'error'); }
   }; });
   mount.querySelectorAll('[data-au-keys]').forEach(b => { b.onclick = async () => {
     const id = b.dataset.auKeys;
     try {
-      const r = await apiRequest(`/admin/users/${encodeURIComponent(id)}/passkeys`);
+      const r = await api.adminUsers.userPasskeys(id);
       $('#auInvite').innerHTML = `<div class="insight-box"><div><b>Passkey của ${esc(b.dataset.auName)}</b> — thu hồi khi người dùng mất / đổi máy.</div>
         <ul class="home-list">${r.items.map(p => `<li class="home-item"><div class="home-item-main">${esc(p.name)} · tạo ${esc(spTimeSafe(p.createdAt))} · dùng ${esc(p.lastUsedAt ? spTimeSafe(p.lastUsedAt) : '—')}
           <button class="btn btn-ghost btn-sm btn-danger" type="button" data-au-revoke="${esc(p.id)}">Thu hồi</button></div></li>`).join('')}</ul></div>`;
       $('#auInvite').querySelectorAll('[data-au-revoke]').forEach(x => { x.onclick = async () => {
         if (!(await uiConfirm('Thu hồi passkey này? Thiết bị đó không đăng nhập được nữa.'))) return;
-        try { await apiRequest(`/admin/users/${encodeURIComponent(id)}/passkeys/${encodeURIComponent(x.dataset.auRevoke)}`, { method: 'DELETE' });
+        try { await api.adminUsers.revokePasskey(id, x.dataset.auRevoke);
           await renderUsersSettings(true); msg('Đã thu hồi passkey.'); } catch (err) { msg(err.message, 'error'); }
       }; });
     } catch (err) { msg(err.message, 'error'); }
@@ -272,7 +272,7 @@ async function renderUsersSettings(force) {
     const own = e.target.closest('[data-au-owner]');
     if (own) {
       try {
-        await apiRequest(`/admin/users/${encodeURIComponent(own.dataset.auOwner)}/owner-admin`, { method: 'PUT', body: JSON.stringify({ ownerAdmin: own.checked }) });
+        await api.adminUsers.setOwnerAdmin(own.dataset.auOwner, { body: { ownerAdmin: own.checked } });
         msg(own.checked ? 'Đã cấp quyền quản trị Hệ thống & Owner.' : 'Đã bỏ quyền quản trị Hệ thống & Owner.');
       } catch (err) { msg(err.message, 'error'); renderUsersSettings(true); }
       return;
@@ -280,7 +280,7 @@ async function renderUsersSettings(force) {
     const sel = e.target.closest('[data-au-role]');
     if (!sel) return;
     try {
-      await apiRequest(`/spend/admin/users/${encodeURIComponent(sel.dataset.auRole)}/role`, { method: 'PUT', body: JSON.stringify({ role: sel.value }) });
+      await api.spendAdmin.setUserRole(sel.dataset.auRole, { body: { role: sel.value } });
       msg('Đã đổi vai trò Chi phí.');
     } catch (err) { msg(err.message, 'error'); renderUsersSettings(true); }
   };

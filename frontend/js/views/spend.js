@@ -146,17 +146,16 @@ async function spLegacySave(it, root) {
   const btn = $('[data-lg-save]', root); btn.disabled = true;
   let code = null, made = 0;
   try {
-    const c = await apiRequest('/spend/contracts', { method: 'POST', body: JSON.stringify({ title, opexCode: it.code }) });
+    const c = await api.spendContracts.createContract({ body: { title, opexCode: it.code } });
     code = c.code;
-    const base = `/spend/contracts/${encodeURIComponent(code)}`;
     if (file) {
       const fd = new FormData(); fd.append('file', file); fd.append('signedAt', signedAt);
-      await apiRequest(`${base}/sign`, { method: 'POST', body: fd });
+      await api.spendContracts.sign(code, { body: fd });
     }
     for (const [i, r] of rows.entries()) {
-      const out = await apiRequest(`${base}/payments`, { method: 'POST', body: JSON.stringify({ title: `Đợt ${i + 1}`, amount: Number(r.amt) }) });
+      const out = await api.spendPayments.createPayment(code, { body: { title: `Đợt ${i + 1}`, amount: Number(r.amt) } });
       const pid = out.items[out.items.length - 1].id;
-      await apiRequest(`${base}/payments/${pid}/paid`, { method: 'POST', body: JSON.stringify({ legacy: true, paidAt: r.at, paidAmount: Number(r.amt), paymentRef: r.ref }) });
+      await api.spendPayments.markPaid(code, pid, { body: { legacy: true, paidAt: r.at, paidAmount: Number(r.amt), paymentRef: r.ref } });
       made++;
     }
   } catch (err) {
@@ -186,7 +185,7 @@ function spDaysCell(it) {
 
 async function spLoadMeta(force) {
   if (spState.meta && !force) return;
-  spState.meta = await apiRequest('/spend/meta');
+  spState.meta = await api.spend.meta();
 }
 
 async function spLoadList() {
@@ -196,7 +195,7 @@ async function spLoadList() {
   spState.loading = true;
   try {
     // one request: the list carries the whole-register expiring / overdue counters (audit API-04)
-    const list = await apiRequest(`/spend/opex?${qs}`);
+    const list = await api.spend.listOpex({ query: qs });
     spState.list = list;
     spState.counts = list.counts || { expiring: 0, overdue: 0 };
     spState.error = null;
@@ -400,7 +399,7 @@ async function spOpenDetail(code) {
   let it;
   try {
     await spLoadMeta();
-    it = await apiRequest(`/spend/opex/${encodeURIComponent(code)}`);
+    it = await api.spend.getOpex(code);
   } catch (err) { if (seq === spState.openSeq) uiAlert(err.message); return; }
   if (seq !== spState.openSeq) return;                    // a newer open (deep link, next row) won
   spState.current = it;
@@ -411,7 +410,7 @@ async function spOpenDetail(code) {
       ${it.assets.map(a => `<tr><td>${esc(a.serial)}</td><td class="wrap">${esc(a.description || '')}</td><td>${a.hostName ? `${esc(a.hostName)}<span class="muted-sub">${esc(a.vcenterKey || '')}</span>` : '—'}</td></tr>`).join('')}
     </tbody></table></div>` : '<p class="muted-sub">Chưa gắn thiết bị.</p>';
   const filesHtml = `<ul class="sp-files">${it.attachments.map(f => `<li>
-      <a href="/api/spend/files/${encodeURIComponent(f.id)}" download>${esc(f.name)}</a>
+      <a href="${esc(api.spend.downloadFile.url(f.id))}" download>${esc(f.name)}</a>
       <span class="muted-sub">${fmtInt(f.sizeBytes / 1024)} KB · ${esc(f.uploadedBy)} · ${esc(spTime(f.uploadedAt))}</span>
       ${spCan('editor') ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-sp-detach="${esc(f.id)}">Xoá</button>` : ''}</li>`).join('') || '<li class="muted-sub">Chưa có file.</li>'}</ul>
     ${spCan('editor') ? uiDropzone('spAttach', 'Thêm file đính kèm', 'PDF, .docx hoặc .xlsx', '.pdf,.docx,.xlsx') : ''}`;
@@ -493,7 +492,7 @@ async function spOpenDetail(code) {
     if (e.target.closest('[data-ct-new-for]') && typeof ctOpenCreate === 'function') return ctOpenCreate({ kind: 'opex', code: it.code, title: `Hợp đồng ${it.title}` });
     const del = e.target.closest('[data-sp-detach]');
     if (del && await uiConfirm('Xoá file đính kèm này?')) {
-      try { await apiRequest(`/spend/opex/${encodeURIComponent(it.code)}/attachments/${encodeURIComponent(del.dataset.spDetach)}`, { method: 'DELETE' }); spOpenDetail(it.code); }
+      try { await api.spend.deleteAttachment(it.code, del.dataset.spDetach); spOpenDetail(it.code); }
       catch (err) { spMsg(err.message); }
     }
   };
@@ -503,30 +502,30 @@ async function spOpenDetail(code) {
     if (!file) return;
     const fd = new FormData(); fd.append('file', file);
     spMsg('Đang tải lên…', true);
-    try { await apiRequest(`/spend/opex/${encodeURIComponent(it.code)}/attachments`, { method: 'POST', body: fd }); spOpenDetail(it.code); }
+    try { await api.spend.uploadAttachment(it.code, { body: fd }); spOpenDetail(it.code); }
     catch (err) { spMsg(err.message); fileInput.value = ''; }
   };
   $('#spHistory').addEventListener('toggle', async (e) => {
     if (!e.target.open || e.target.dataset.loaded) return;
     e.target.dataset.loaded = '1';
     try {
-      const h = await apiRequest(`/spend/opex/${encodeURIComponent(it.code)}/history`);
+      const h = await api.spend.opexHistory(it.code);
       e.target.querySelector('div').outerHTML = `<ul class="sp-history-list">${h.map(r => `<li><b>${esc(spActionLabel(r.action))}</b> · ${esc(r.username)} · ${esc(spTime(r.at))}${spChanges(r.detail)}</li>`).join('') || '<li>Chưa có thay đổi.</li>'}</ul>`;
     } catch (err) { e.target.querySelector('div').textContent = err.message; }
   });
-  const command = (name, payload) => async () => {
-    try { await apiRequest(`/spend/opex/${encodeURIComponent(it.code)}/${name}`, { method: 'POST', body: JSON.stringify(payload || {}) }); await spRefresh(); spOpenDetail(it.code); }
+  const command = (fn) => async () => {
+    try { await fn(it.code, { body: {} }); await spRefresh(); spOpenDetail(it.code); }
     catch (err) { spMsg(err.message); }
   };
-  spOnce('#spConfirm', command('confirm'));
-  spOnce('#spReactivate', command('reactivate'));
+  spOnce('#spConfirm', command(api.spend.confirmOpex));
+  spOnce('#spReactivate', command(api.spend.reactivateOpex));
   spOnce('#spStop', async () => spOpenStop(it));
   spOnce('#spEdit', async () => spOpenForm(it));
   spOnce('#spRenew', async () => spOpenRenew(it));
   spOnce('#spNext', async () => spRunNext(nx, 'opex', it.code, it.title));
   spOnce('#spDelete', async () => {
     if (!await uiConfirm(`Xoá vĩnh viễn ${it.code}? Thao tác được ghi nhật ký kiểm toán. Nếu chỉ không dùng nữa, hãy chọn “Ngừng”.`)) return;
-    try { await apiRequest(`/spend/opex/${encodeURIComponent(it.code)}`, { method: 'DELETE' }); $('#spDialog').close(); spRefresh(); }
+    try { await api.spend.deleteOpex(it.code); $('#spDialog').close(); spRefresh(); }
     catch (err) { spMsg(err.message); }
   });
 }
@@ -550,7 +549,7 @@ function spChanges(detail) {
 /* ---------- Create / edit ---------- */
 async function spLoadHosts() {
   if (spState.hosts) return spState.hosts;
-  try { spState.hosts = await apiRequest('/spend/hosts'); } catch (err) { spState.hosts = []; }
+  try { spState.hosts = await api.spend.knownHosts(); } catch (err) { spState.hosts = []; }
   return spState.hosts;
 }
 
@@ -618,8 +617,7 @@ async function spOpenForm(it) {
     if (p.assets.some(a => !a.serial)) { spMsg('Mỗi thiết bị cần có serial.'); return; }
     if (it) p.rowVersion = it.rowVersion;
     try {
-      const saved = await apiRequest(it ? `/spend/opex/${encodeURIComponent(it.code)}` : '/spend/opex',
-        { method: it ? 'PUT' : 'POST', body: JSON.stringify(p) });
+      const saved = await (it ? api.spend.updateOpex(it.code, { body: p }) : api.spend.createOpex({ body: p }));
       await spRefresh();
       spOpenDetail(saved.code);
     } catch (err) { spMsg(err.message); }
@@ -650,7 +648,7 @@ function spOpenRenew(it) {
     ['amountNet', 'vatPct'].forEach(k => { if (p[k] === '') delete p[k]; else p[k] = Number(p[k]); });
     Object.keys(p).forEach(k => { if (p[k] === '') delete p[k]; });
     try {
-      const n = await apiRequest(`/spend/opex/${encodeURIComponent(it.code)}/renew`, { method: 'POST', body: JSON.stringify(p) });
+      const n = await api.spend.renewOpex(it.code, { body: p });
       await spRefresh(); spOpenDetail(n.code);
     } catch (err) { spMsg(err.message); }
   });
@@ -663,7 +661,7 @@ function spOpenStop(it) {
    <button class="btn btn-primary btn-sm btn-danger" type="button" id="spStopSave">Ngừng</button>`);
   spOnce('#spStopSave', async () => {
     try {
-      await apiRequest(`/spend/opex/${encodeURIComponent(it.code)}/stop`, { method: 'POST', body: JSON.stringify({ reason: $('#spStopReason').value }) });
+      await api.spend.stopOpex(it.code, { body: { reason: $('#spStopReason').value } });
       await spRefresh(); spOpenDetail(it.code);
     } catch (err) { spMsg(err.message); }
   });

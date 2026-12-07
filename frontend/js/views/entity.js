@@ -11,11 +11,11 @@ function entityParams() {
   return { type, name: q.get('name') || '', vc: q.get('vc') || '', id: q.get('id') || '', tab: q.get('tab') || '' };
 }
 
-function entityUrl(p) {
-  if (p.type === 'server') return `/entities/server/${encodeURIComponent(p.name)}`;
-  if (p.type === 'datastore') return `/entities/datastore/${encodeURIComponent(p.id)}`;
-  if (p.type === 'ci') return `/ci/${encodeURIComponent(p.id)}`;
-  return `/entities/${p.type}?${new URLSearchParams({ name: p.name, vcenter: p.vc })}`;
+function entityFetch(p) {
+  if (p.type === 'server') return api.entities.serverCard(p.name);
+  if (p.type === 'datastore') return api.entities.datastoreCard(p.id);
+  if (p.type === 'ci') return api.cmdb.ciDetail(p.id);
+  return api.entities[`${p.type}Card`]({ query: { name: p.name, vcenter: p.vc } });
 }
 
 const enPct = (v) => (v === null || v === undefined) ? '—' : `${fmtNum(v, 1)}%`;   // one decimal, as on Capacity (MASTER §1.5)
@@ -47,13 +47,13 @@ async function renderEntityView() {
   let d;
   try {
     if (p.type === 'cluster') {                    // name + vCenter → the registry card of that cluster (with its health score)
-      const r = await apiRequest(`/entities/cluster?${new URLSearchParams({ name: p.name, vcenter: p.vc })}`);
+      const r = await api.entities.clusterCi({ query: { name: p.name, vcenter: p.vc } });
       if (location.hash !== hash0) return;
       p = { ...p, type: 'ci', id: String(r.id) };
       uiReplaceHash(`#/entity?type=ci&id=${r.id}`);
       hash0 = location.hash;
     }
-    d = await apiRequest(entityUrl(p));
+    d = await entityFetch(p);
     if (location.hash !== hash0) return;
     if (p.type === 'ci') {
       const full = await enFullCard(d);               // an active VM / host / server / datastore: show its full card, not the registry entry
@@ -61,7 +61,7 @@ async function renderEntityView() {
       if (full) { p = full.p; d = full.d; uiReplaceHash(uiEntityHref(p.type, p.name, p.vc, p.type === 'datastore' ? p.id : '') + (p.tab ? `&tab=${encodeURIComponent(p.tab)}` : '')); }
     }
     if (p.type === 'ci') {             // generic CI card: registry entry + its downstream impact
-      const imp = await apiRequest(`/ci/${encodeURIComponent(p.id)}/impact?direction=down`);
+      const imp = await api.cmdb.ciImpact(p.id, { query: { direction: 'down' } });
       if (location.hash !== hash0) return;
       d.ci = { id: d.id, keys: d.keys, links: d.links, linksTruncated: d.linksTruncated, impact: imp };
     }
@@ -114,7 +114,7 @@ async function enFullCard(ci) {
   const kind = { vm: 'vm', hypervisor_host: 'host', physical_server: 'server', datastore: 'datastore' }[ci.type];
   if (ci.status !== 'active' || !kind || (['vm', 'host'].includes(kind) && !vc)) return null;
   const q = { type: kind, name: ci.name, vc, id: String(ci.id), tab: entityParams().tab };
-  try { return { p: q, d: await apiRequest(entityUrl(q)) }; } catch (err) { return null; }
+  try { return { p: q, d: await entityFetch(q) }; } catch (err) { return null; }
 }
 
 /* L10: the page the user came from names the card's breadcrumb and lights its menu entry. */
@@ -144,7 +144,7 @@ function enTimeline(mount, d, ciId) {
     delete mount.dataset.wantTab;
     enTabs(mount);
   };
-  Promise.all([apiRequest(`/ci/${encodeURIComponent(ciId)}/timeline`), apiRequest(`/ci/${encodeURIComponent(ciId)}/changes`)]).then(([t, c]) => {
+  Promise.all([api.cmdb.ciTimeline(ciId), api.cmdb.ciChanges(ciId)]).then(([t, c]) => {
     if (mount.dataset.enCi !== String(ciId)) return;   // the user moved to another card meanwhile
     const head = mount.querySelector('.panel .panel-title');
     enVerdictAdd(mount, d, enEventsPart(t));
@@ -486,7 +486,7 @@ function enGraphBind(mount) {
     btn.disabled = true;
     try {
       if (!imp) {
-        const [r] = await Promise.all([apiRequest(`/ci/${encodeURIComponent(btn.dataset.enGraph)}/impact?direction=down`), uiRequire('cytoscape')]);
+        const [r] = await Promise.all([api.cmdb.ciImpact(btn.dataset.enGraph, { query: { direction: 'down' } }), uiRequire('cytoscape')]);
         imp = r;
       }
       box.hidden = false; btn.setAttribute('aria-expanded', 'true'); view();
@@ -665,7 +665,7 @@ function palQuery() {
   const seq = ++palState.seq;
   palState.timer = setTimeout(async () => {
     try {
-      const r = await apiRequest(`/search?q=${encodeURIComponent(raw)}`);
+      const r = await api.entities.search({ query: { q: raw } });
       if (seq !== palState.seq) return;
       palShow(r.items.concat(local).slice(0, 40));
     } catch (err) { if (seq === palState.seq && !local.length) palShow([], 'Không tải được kết quả — thử lại.'); }

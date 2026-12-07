@@ -1,6 +1,6 @@
 /* =========================================================
    Capacity → Nghẽn tài nguyên (ICO v2 G9c): CPU ready / co-stop, balloon, swap, disk latency read with QueryPerf
-   (realtime, 15 minutes averaged at each sync). Data: /api/contention (contention/service.report — same as Inbox).
+   (realtime, 15 minutes averaged at each sync). Data: contention (contention/service.report — same as Inbox).
    Separate from the overcommit % of the Capacity tab (allocation vs threshold).
    ========================================================= */
 const ctnState = { q: '', data: null, chart: null, hm: { metric: 'readyP95', days: 7, data: null, chart: null } };
@@ -16,7 +16,7 @@ async function renderContentionView() {
   if (p.has('q')) ctnState.q = p.get('q');
   mount.innerHTML = uiLoading();
   try {
-    ctnState.data = await apiShared('/contention', 60000);
+    ctnState.data = await apiShared(api.contention.report, 60000);
     ctRender(mount);
   } catch (err) { mount.innerHTML = uiError(err.message); }
 }
@@ -85,7 +85,7 @@ function ctRender(mount) {
   ctHmLoad(mount);
 }
 
-/* Heatmap cluster × time from /api/contention/heatmap (metrics kind "cluster", written at each sync). */
+/* Heatmap cluster × time from contention/heatmap (metrics kind "cluster", written at each sync). */
 function ctHmShell() {
   const h = ctnState.hm, sel = (list, cur, attr) => `<select ${attr}>${list.map(([v, l]) => `<option value="${v}"${String(v) === String(cur) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   return `<section class="panel" data-ct-hm><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Bản đồ nhiệt</div>
@@ -100,7 +100,7 @@ async function ctHmLoad(mount) {
   if (!body) return;
   if (!h.data || h.data.metric !== h.metric || h.data.days !== h.days) {
     body.innerHTML = uiLoading();
-    try { h.data = { ...await apiRequest(`/contention/heatmap?${new URLSearchParams({ metric: h.metric, days: h.days })}`), days: h.days }; }
+    try { h.data = { ...await api.contention.heatmap({ query: { metric: h.metric, days: h.days } }), days: h.days }; }
     catch (err) { h.data = null; body.innerHTML = uiError(err.message); return; }
   }
   ctHmDraw(body, h.data);
@@ -150,7 +150,7 @@ async function ctOpen(kind, vc, name, days = 7, ip = '') {
       ${[7, 30].map(n => `<option value="${n}"${n === days ? ' selected' : ''}>${n} ngày</option>`).join('')}</select></label></div>${h}`;
   uiPanelDialog(`${kind === 'vm' ? 'VM' : 'Host'} ${esc(name)}${kind === 'vm' ? ` ${uiVmIp(ip)}` : ''}`, body(uiLoading()), '<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>');
   let h;
-  try { h = await apiRequest(`/contention/history?${new URLSearchParams({ kind, name, vc, days })}`); }
+  try { h = await api.contention.history({ query: { kind, name, vc, days } }); }
   catch (err) { $('#spDialogBody .sp-dialog-body').innerHTML = uiError(err.message); return; }
   const keys = Object.keys(h);
   const n = keys.length ? h[keys[0]].length : 0;

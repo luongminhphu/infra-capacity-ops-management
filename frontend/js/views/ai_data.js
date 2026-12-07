@@ -40,7 +40,7 @@ async function aiBackupAnalysis(btn) {
   const st = bkState();
   const q = new URLSearchParams({ server: st.server || 'all', days: String(st.days || 7) });
   await aiRunInto(btn, $('#bkAiOut'), async () => {
-    const r = await apiRequest(`/ai/backup-analysis?${q}`, { method: 'POST' });
+    const r = await api.aiData.backupAnalysis({ query: q });
     if (r.empty) return uiEmpty(r.headline);
     return `<div class="home-ai">
       <div class="home-brief-head"><span class="eyebrow">Phân tích lỗi bằng AI</span>${aiNote(r.cached)}</div>
@@ -57,7 +57,7 @@ async function aiBackupAnalysis(btn) {
 let aiOsSuggest = [];
 async function aiOsClassify(btn) {
   await aiRunInto(btn, $('#licAiOs'), async () => {
-    const r = await apiRequest(`/ai/os-classify?${new URLSearchParams({ vcenter: licScope().vcenter || 'all' })}`, { method: 'POST' });
+    const r = await api.aiData.osClassify({ query: { vcenter: licScope().vcenter || 'all' } });
     aiOsSuggest = r.items;
     if (!r.total) return uiEmpty('Không có VM nào ở nhóm Other / Unknown chưa ghi đè.');
     const rows = r.items.map((s, i) => `<tr>
@@ -84,8 +84,8 @@ async function aiOsApply(btn) {
   const errs = [];
   for (const s of picks) {
     try {
-      await apiRequest('/licensing/overrides', { method: 'PUT', body: JSON.stringify({ vcenterKey: s.vcenterKey, instanceUuid: s.instanceUuid, vm: s.vm,
-        category: s.category, osVersion: s.osVersion, osEdition: s.osEdition, note: `AI đề xuất (tin cậy ${(AI_CONF[s.confidence] || AI_CONF.low).toLowerCase()}): ${s.reason}`.slice(0, 480) }) });
+      await api.licensing.upsertOverride({ body: { vcenterKey: s.vcenterKey, instanceUuid: s.instanceUuid, vm: s.vm,
+        category: s.category, osVersion: s.osVersion, osEdition: s.osEdition, note: `AI đề xuất (tin cậy ${(AI_CONF[s.confidence] || AI_CONF.low).toLowerCase()}): ${s.reason}`.slice(0, 480) } });
       ok += 1;
     } catch (err) { errs.push(`${s.vm}: ${err.message}`); }
   }
@@ -106,7 +106,7 @@ async function aiVmChanges(btn) {
   if (Array.isArray(clusters)) p.clusters = clusters.join(',');
   if (Array.isArray(hosts)) p.hosts = hosts.join(',');
   await aiRunInto(btn, document.getElementById(`${mountId}AiChanges`), async () => {
-    const s = await apiRequest(`/ai/vm-changes?${new URLSearchParams(p)}`, { method: 'POST' });
+    const s = await api.aiData.vmChanges({ query: p });
     return s.empty ? uiEmpty(s.headline) : aiSummaryHtml(s, 'Tóm tắt biến động VM (AI)');
   });
 }
@@ -134,7 +134,7 @@ async function importMapRows(rows, target, fileName) {
   if (!rows.length || importLooksMapped(rows, target)) return rows;
   const headers = [...new Set(rows.slice(0, 50).flatMap(r => Object.keys(r || {})))].slice(0, 200);
   let lk;
-  try { lk = await apiRequest('/import-mappings/lookup', { method: 'POST', body: JSON.stringify({ target, headers }) }); }
+  try { lk = await api.aiData.mappingLookup({ body: { target, headers } }); }
   catch (err) { return rows; }
   if (lk.saved) {
     return importApplyMapping(rows, lk.saved.mapping, lk.fields);
@@ -163,7 +163,7 @@ function importMapDialog(rows, target, headers, fields, fileName) {
     const b = e.currentTarget; b.disabled = true;
     uiSetStatus('#importMapMsg', 'AI đang đọc tiêu đề cột…', 'ok');
     try {
-      const r = await apiRequest('/ai/column-mapping', { method: 'POST', body: JSON.stringify({ target, headers, samples: rows.slice(0, 5) }) });
+      const r = await api.aiData.columnMapping({ body: { target, headers, samples: rows.slice(0, 5) } });
       dlg.querySelectorAll('[data-map-field]').forEach(s => { s.value = r.mapping[s.dataset.mapField] || ''; });
       source = 'ai';
       const low = Object.entries(r.confidence || {}).filter(([, c]) => c === 'low').map(([k]) => (fields.find(f => f.key === k) || {}).label);
@@ -182,7 +182,7 @@ function importMapDialog(rows, target, headers, fields, fileName) {
       const m = read();
       if ($('#importMapSave', dlg).checked) {
         // Applied anyway; a refusal (layout saved by someone else, cap reached) only means it is not remembered.
-        try { await apiRequest('/import-mappings', { method: 'PUT', body: JSON.stringify({ target, headers, mapping: m, source }) }); } catch (err) { /* not remembered */ }
+        try { await api.aiData.mappingSave({ body: { target, headers, mapping: m, source } }); } catch (err) { /* not remembered */ }
       }
       resolve(m);
     }, { once: true });

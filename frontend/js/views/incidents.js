@@ -1,6 +1,6 @@
 /* =========================================================
    Vận hành → Sự cố (ICO v2 G5): incidents from the event store, list → detail (timeline + nhận / giao / đóng),
-   monthly MTTA / MTTR, top CIs. Owner filter added by apiRequest. Data: /api/incidents*, /api/ci/<id>/timeline.
+   monthly MTTA / MTTR, top CIs. Owner filter added by apiRequest. Data: incidents*, ci/<id>/timeline.
    ========================================================= */
 const INC_DEFAULT = { status: 'active', level: '', source: '', days: '' };
 const incState = { ...INC_DEFAULT, sel: '', stats: null, rows: new Map(), tl: null, tlChart: null };   // stats: 6 months, independent of the filters
@@ -30,8 +30,8 @@ async function renderIncidentsView() {
   mount.innerHTML = uiLoading();
   try {
     const p = new URLSearchParams(Object.keys(INC_DEFAULT).map(k => [k, incState[k]]).filter(([, v]) => v));
-    const [list, stats, tlInc, tlChg] = await Promise.all([apiRequest(`/incidents?${p}`), incState.stats || apiRequest('/incidents/stats?months=6'),
-      apiRequest('/incidents?days=30').catch(() => null), apiRequest('/changes?days=30').catch(() => null)]);   // the timeline is optional
+    const [list, stats, tlInc, tlChg] = await Promise.all([api.incidents.incidents({ query: p }), incState.stats || api.incidents.incidentStats({ query: { months: 6 } }),
+      api.incidents.incidents({ query: { days: 30 } }).catch(() => null), api.changes.changeLog({ query: { days: 30 } }).catch(() => null)]);   // the timeline is optional
     incState.stats = stats;
     const ordered = [...list.items].sort((a, b) => (UI_LEVEL_RANK[a.level] ?? 9) - (UI_LEVEL_RANK[b.level] ?? 9));   // stable: newest first inside a level
     incState.rows = new Map(ordered.map(i => [String(i.id), i]));
@@ -128,9 +128,9 @@ async function incSelect(id, focus, open) {
   if (sheet) uiSheet(box.closest('.hm-split'), true);
   try {
     // the list row already names the CI: detail and impact load together (a deep link outside the list: one after the other)
-    const impact = (ci) => (ci && typeof enImpactText === 'function' ? apiRequest(`/ci/${encodeURIComponent(ci.id)}/impact?direction=down`).catch(() => null) : null);
+    const impact = (ci) => (ci && typeof enImpactText === 'function' ? api.cmdb.ciImpact(ci.id, { query: { direction: 'down' } }).catch(() => null) : null);
     const row = incState.rows.get(String(id));
-    const [i, early] = await Promise.all([apiRequest(`/incidents/${encodeURIComponent(id)}`), row ? impact(row.ci) : null]);
+    const [i, early] = await Promise.all([api.incidents.incident(id), row ? impact(row.ci) : null]);
     const imp = row ? early : await impact(i.ci);
     if (incState.sel !== String(id)) return;      // another row was picked meanwhile
     box.innerHTML = incDetailHtml(i, imp);
@@ -233,7 +233,7 @@ function incTimelinePanelHtml(incs, chg) {
 // Pick from the people who can use the app (name only), like the Inbox "Ai xử lý" select; '' = unassign.
 async function incPickAssignee(id, current, currentName) {
   let people;
-  try { people = await apiRequest(`/incidents/${encodeURIComponent(id)}/assignees`); } catch (e) { uiAlert(e.message); return null; }
+  try { people = await api.incidents.incidentAssignees(id); } catch (e) { uiAlert(e.message); return null; }
   // the current assignee may have left the list (account disabled): keep it selectable so a submit does not clear it
   if (current && !people.some(p => p.username === current)) people.push({ username: current, displayName: `${currentName || current} (không còn trong danh sách)` });
   const dlg = uiDialog('incAssign', { title: 'Giao sự cố', narrow: true });
@@ -284,7 +284,7 @@ function incBind(mount) {
   mount.addEventListener('click', async (e) => {
     let b;
     if ((b = e.target.closest('[data-inc-set]'))) { incState[b.dataset.incSet] = b.dataset.v; reload(); return; }
-    if ((b = e.target.closest('[data-inc-dl]'))) { uiDownload(`${API_BASE}/incidents/report.${b.dataset.incDl}`, { method: 'GET' }, `ICO_Su_co_SLA.${b.dataset.incDl}`); return; }
+    if ((b = e.target.closest('[data-inc-dl]'))) { ({ pdf: api.incidents.reportPdf, xlsx: api.incidents.reportXlsx })[b.dataset.incDl].download(undefined, `ICO_Su_co_SLA.${b.dataset.incDl}`); return; }
     if (e.target.closest('[data-inc-reset]')) { Object.assign(incState, INC_DEFAULT); reload(); return; }
     if (e.target.closest('[data-inc-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
     const a = e.target.closest('[data-inc-act]');
@@ -305,7 +305,7 @@ function incBind(mount) {
         body = { note };
       }
       try {
-        await apiRequest(`/incidents/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify(body) });
+        await api.incidents.incidentAction(id, action, { body });
         if (action === 'ack' || action === 'resolve') incState.stats = null;        // MTTA / MTTR move on ack and resolve
         renderIncidentsView();
       }
@@ -327,7 +327,7 @@ function incBind(mount) {
 
 /* =========================================================
    Vận hành → Nhật ký thay đổi (ICO v2 G6): vCenter events (ai · gì · khi nào) + snapshot changes no event explains.
-   Data: /api/changes?kind=&user=&q=&days= (owner filter added by apiRequest), /api/ci/<id>/changes.
+   Data: changes?kind=&user=&q=&days= (owner filter added by apiRequest), ci/<id>/changes.
    ========================================================= */
 const chgState = { kind: '', user: '', q: '', days: '7', ci: '' };
 
@@ -380,8 +380,8 @@ async function renderChangesView() {
   for (const k of ['q', 'kind', 'user', 'days', 'ci']) if (hp.has(k) && (k !== 'ci' || /^\d+$/.test(hp.get(k)))) chgState[k] = hp.get(k);     // ?q=<tên đối tượng> · kind · user · days
   mount.innerHTML = uiLoading();
   try {
-    const [d, fail] = await Promise.all([apiRequest(`/changes?${new URLSearchParams(Object.entries(chgState).filter(([, v]) => v))}`),
-      apiRequest('/changes/stats').catch(() => null)]);       // the failure panel is optional: no panel when it fails
+    const [d, fail] = await Promise.all([api.changes.changeLog({ query: new URLSearchParams(Object.entries(chgState).filter(([, v]) => v)) }),
+      api.changes.changeFailure().catch(() => null)]);       // the failure panel is optional: no panel when it fails
     const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
     mount.innerHTML = `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Nhật ký thay đổi</div>
       <p class="panel-sub">Đọc từ event vCenter (chỉ đọc). Người thực hiện là tài khoản vCenter; DRS / HA ghi là hệ thống.</p>

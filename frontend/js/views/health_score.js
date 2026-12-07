@@ -1,6 +1,6 @@
 /* =========================================================
    Điểm sức khoẻ (ICO v2 G10a): 0–100 per cluster / system from the open events (G5) and incidents, by component
-   (capacity, contention, config, lifecycle, backup & DR, hardware, incidents). Data: /api/health-score. Every deduction lists
+   (capacity, contention, config, lifecycle, backup & DR, hardware, incidents). Data: health-score. Every deduction lists
    the events behind it, each with its source page. Shown on Trang chủ → Điều hành, the cluster card and the system dialog.
    ========================================================= */
 const HS_LV = (lv) => uiLevelPill(lv);
@@ -35,7 +35,7 @@ async function renderHealthScores() {
   if (!mount) return;
   mount.innerHTML = uiLoading();
   let d;
-  try { d = await apiCached('/health-score', { onFresh: apiFreshRedraw(mount, renderHealthScores) }); } catch (err) { mount.innerHTML = uiError(err.message); hsState.error = true; hsVerdictNote(); return; }
+  try { d = await api.healthScore.report({ cache: { onFresh: apiFreshRedraw(mount, renderHealthScores) } }); } catch (err) { mount.innerHTML = uiError(err.message); hsState.error = true; hsVerdictNote(); return; }
   hsState.data = d; hsState.error = false;
   const table = (rows, kind) => `<div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>${kind === 'cluster' ? 'Cluster' : 'Hệ thống'}</th>
       <th class="num">Điểm</th><th>90 ngày</th><th>Trừ nhiều nhất</th></tr></thead><tbody>${rows.map((x, i) => `<tr class="infra-row" tabindex="0" data-hs-open="${kind}|${i}">
@@ -69,7 +69,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.
 /* Cluster card (CI card) and system dialog: the breakdown of that entity. */
 async function hsIntoEntity(mount, params) {
   try {
-    const x = await apiRequest(`/health-score/entity?${new URLSearchParams(params)}`);
+    const x = await api.healthScore.one({ query: params });
     mount.insertAdjacentHTML('beforeend', `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Điểm sức khoẻ</div>${hsBreakdownHtml(x)}</section>`);
     if (typeof enTabs === 'function') enTabs(mount);
     refreshIcons();
@@ -79,7 +79,7 @@ async function hsIntoEntity(mount, params) {
 
 async function hsIntoSystemDialog(id) {
   try {
-    const x = await apiRequest(`/health-score/entity?system=${encodeURIComponent(id)}`);
+    const x = await api.healthScore.one({ query: { system: id } });
     const host = $('#spDialogBody .sp-dialog-body');
     if (host) host.insertAdjacentHTML('beforeend', `<div class="sp-h">Điểm sức khoẻ</div>${hsBreakdownHtml(x)}`);
   } catch (err) { /* optional block */ }

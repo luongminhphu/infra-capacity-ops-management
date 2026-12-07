@@ -10,12 +10,12 @@ const PP_KIND = { A: 'Mẫu A — trình Tổng Giám Đốc', B: 'Mẫu B — t
 const PP_SECTION_KIND = { editable: ['ok', 'Soạn nội dung'], locked: ['na', 'Giữ nguyên'], opinion: ['na', 'Để trống'], approval: ['warn', 'Bảng ký'], title: ['na', 'Tiêu đề phụ lục'] };
 
 async function ppLoadCommon() {
-  try { [ppState.ai, ppState.templates] = await Promise.all([apiRequest('/spend/proposals/ai'), apiRequest('/spend/proposals/templates')]); }
+  try { [ppState.ai, ppState.templates] = await Promise.all([api.spendProposals.getAi(), api.spendProposals.listTemplates()]); }
   catch (err) { ppState.ai = ppState.ai || { enabled: false }; ppState.templates = ppState.templates || []; }
 }
 
 async function renderProposalsPage() {
-  try { ppState.list = await apiRequest('/spend/proposals'); ppState.error = null; }
+  try { ppState.list = await api.spendProposals.listProposals(); ppState.error = null; }
   catch (err) { ppState.error = err.message; ppState.list = []; }
   await ppLoadCommon();
   const rows = ppState.list.map(p => `<tr data-pp-code="${esc(p.code)}" class="sp-row" tabindex="0">
@@ -64,7 +64,7 @@ async function ppOpenCreate(prefill) {
   await ppLoadCommon();
   const pre = prefill || {};
   let opex = [], capexList = [];
-  try { [opex, capexList] = await Promise.all([apiRequest('/spend/opex?status=all&size=200'), apiRequest('/spend/capex')]); opex = opex.items; }
+  try { [opex, capexList] = await Promise.all([api.spend.listOpex({ query: { status: 'all', size: 200 } }), api.spendCapex.listProjects()]); opex = opex.items; }
   catch (err) { /* suggestions only */ }
   const tplOpts = (kind) => ppState.templates.filter(t => t.active && t.kind === kind).map(t => spOpt(t.id, t.name, '')).join('');
   const linkKind = pre.capexCode ? 'capex' : 'opex';
@@ -94,7 +94,7 @@ async function ppOpenCreate(prefill) {
       department: form.department.value.trim(), contextNote: form.contextNote.value };
     if (form.linkKind.value === 'capex') payload.capexCode = form.capexCode.value;
     else payload.opexCodes = Array.from(form.opexCodes.selectedOptions).map(o => o.value);
-    try { const p = await apiRequest('/spend/proposals', { method: 'POST', body: JSON.stringify(payload) }); await ppRefresh(); ppOpenDetail(p.code); }
+    try { const p = await api.spendProposals.createProposal({ body: payload }); await ppRefresh(); ppOpenDetail(p.code); }
     catch (err) { spMsg(err.message); }
   });
 }
@@ -122,7 +122,7 @@ async function ppOpenImport(prefill) {
     fd.set('file', f);
     ['opexCodes', 'capexCode'].forEach(k => { if (!String(fd.get(k) || '').trim()) fd.delete(k); });
     if (fd.has('opexCodes')) fd.set('opexCodes', fd.get('opexCodes').split(/[,;\s]+/).filter(Boolean).join(','));
-    try { const p = await apiRequest('/spend/proposals/import', { method: 'POST', body: fd }); await ppRefresh(); ppOpenDetail(p.code, 'Đã nhập tờ trình đã duyệt.'); }
+    try { const p = await api.spendProposals.importApproved({ body: fd }); await ppRefresh(); ppOpenDetail(p.code, 'Đã nhập tờ trình đã duyệt.'); }
     catch (err) { spMsg(err.message); }
   });
 }
@@ -130,7 +130,7 @@ async function ppOpenImport(prefill) {
 /* ---------- Detail ---------- */
 async function ppOpenDetail(code, note) {
   let p;
-  try { await spLoadMeta(); await ppLoadCommon(); p = await apiRequest(`/spend/proposals/${encodeURIComponent(code)}`); }
+  try { await spLoadMeta(); await ppLoadCommon(); p = await api.spendProposals.getProposal(code); }
   catch (err) { uiAlert(err.message); return; }
   const draft = p.status === 'draft';
   const dl = (label, value) => `<div class="sp-dl-item"><dt>${label}</dt><dd>${value}</dd></div>`;
@@ -141,7 +141,7 @@ async function ppOpenDetail(code, note) {
   const contracts = p.contracts.length ? `<ul class="sp-files">${p.contracts.map(c => `<li><button class="btn btn-ghost btn-sm sp-link" type="button" data-ct-goto="${esc(c.code)}">${esc(c.code)}</button> ${esc(c.title)}
       ${spCan('editor') ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-pp-unlink="${esc(c.code)}">Bỏ liên kết</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted-sub">Chưa gắn hợp đồng.</p>';
   const file = p.file
-    ? `<a href="/api/spend/files/${encodeURIComponent(p.file.id)}" download>${esc(p.file.name)}</a><span class="muted-sub">${p.imported ? 'Bản PDF đã ký' : `${p.aiProvider === 'anthropic' ? `AI (${esc(p.aiModel || '')})` : 'Chỉ điền dữ liệu'} · ${esc(p.generatedBy || '')} · ${esc(spTime(p.generatedAt))}`}</span>`
+    ? `<a href="${esc(api.spend.downloadFile.url(p.file.id))}" download>${esc(p.file.name)}</a><span class="muted-sub">${p.imported ? 'Bản PDF đã ký' : `${p.aiProvider === 'anthropic' ? `AI (${esc(p.aiModel || '')})` : 'Chỉ điền dữ liệu'} · ${esc(p.generatedBy || '')} · ${esc(spTime(p.generatedAt))}`}</span>`
     : '<span class="muted-sub">Chưa soạn file.</span>';
   const edit = draft && spCan('editor') ? `<details class="sp-history"><summary>Sửa nội dung yêu cầu</summary>
       <div class="src-grid">
@@ -187,31 +187,31 @@ async function ppOpenDetail(code, note) {
     $('#spDialog').querySelectorAll('[data-pp-gen]').forEach(x => { x.disabled = true; });
     spMsg(useAi ? 'AI đang soạn nội dung theo mẫu — có thể mất 1–2 phút…' : 'Đang tạo file…', true);
     try {
-      const r = await apiRequest(`/spend/proposals/${encodeURIComponent(p.code)}/generate`, { method: 'POST', body: JSON.stringify({ useAi }) });
+      const r = await api.spendProposals.generate(p.code, { body: { useAi } });
       await reopen(r.warning || (useAi ? 'AI đã soạn xong — tải file về để kiểm tra và chỉnh tiếp trước khi trình.' : 'Đã tạo file.'));
     } catch (err) { spMsg(err.message); $('#spDialog').querySelectorAll('[data-pp-gen]').forEach(x => { x.disabled = false; }); }
   });
   $('#spDialog').querySelectorAll('[data-pp-cmd]').forEach(b => b.onclick = async () => {
-    try { await apiRequest(`/spend/proposals/${encodeURIComponent(p.code)}/status/${encodeURIComponent(b.dataset.ppCmd)}`, { method: 'POST' }); await reopen(); }
+    try { await api.spendProposals.changeStatus(p.code, b.dataset.ppCmd); await reopen(); }
     catch (err) { spMsg(err.message); }
   });
   $('#spDialogBody').querySelectorAll('[data-pp-unlink]').forEach(b => b.onclick = async () => {
-    try { await apiRequest(`/spend/proposals/${encodeURIComponent(p.code)}/contracts/${encodeURIComponent(b.dataset.ppUnlink)}`, { method: 'DELETE' }); await reopen(); }
+    try { await api.spendProposals.unlinkContract(p.code, b.dataset.ppUnlink); await reopen(); }
     catch (err) { spMsg(err.message); }
   });
   const dlist = $('#ppContractList');
-  if (dlist) apiRequest('/spend/contracts').then(list => { dlist.innerHTML = list.map(c => `<option value="${esc(c.code)}">${esc(c.title)}</option>`).join(''); }).catch(() => {});
+  if (dlist) api.spendContracts.listContracts().then(list => { dlist.innerHTML = list.map(c => `<option value="${esc(c.code)}">${esc(c.title)}</option>`).join(''); }).catch(() => {});
   spOnce('#ppLink', async () => {
-    try { await apiRequest(`/spend/proposals/${encodeURIComponent(p.code)}/contracts`, { method: 'POST', body: JSON.stringify({ contractCode: $('#ppContract').value.trim() }) }); await reopen(); }
+    try { await api.spendProposals.linkContract(p.code, { body: { contractCode: $('#ppContract').value.trim() } }); await reopen(); }
     catch (err) { spMsg(err.message); }
   });
   spOnce('#ppSaveEdit', async () => {
-    try { await apiRequest(`/spend/proposals/${encodeURIComponent(p.code)}`, { method: 'PUT', body: JSON.stringify({ subject: $('#ppSubject').value, department: $('#ppDept').value, contextNote: $('#ppNote').value }) }); await reopen('Đã lưu — bấm soạn lại để cập nhật file.'); }
+    try { await api.spendProposals.updateProposal(p.code, { body: { subject: $('#ppSubject').value, department: $('#ppDept').value, contextNote: $('#ppNote').value } }); await reopen('Đã lưu — bấm soạn lại để cập nhật file.'); }
     catch (err) { spMsg(err.message); }
   });
   spOnce('#ppDelete', async () => {
     if (!await uiConfirm(`Xoá ${p.code} và file tờ trình? Thao tác được ghi nhật ký.`)) return;
-    try { await apiRequest(`/spend/proposals/${encodeURIComponent(p.code)}`, { method: 'DELETE' }); $('#spDialog').close(); ppRefresh(); }
+    try { await api.spendProposals.deleteProposal(p.code); $('#spDialog').close(); ppRefresh(); }
     catch (err) { spMsg(err.message); }
   });
 }
@@ -222,12 +222,12 @@ async function ppOpenDetail(code, note) {
 async function ppRenderAdmin(mount) {
   let aiCfg, templates, recipients;
   try {
-    [aiCfg, templates, recipients] = await Promise.all([apiRequest('/spend/proposals/ai'), apiRequest('/spend/proposals/templates'), apiRequest('/spend/proposals/recipients')]);
+    [aiCfg, templates, recipients] = await Promise.all([api.spendProposals.getAi(), api.spendProposals.listTemplates(), api.spendProposals.listRecipients()]);
   } catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
   const tplRows = templates.map(t => `<tr>
       <td><b>${esc(t.name)}</b><span class="muted-sub">${esc(t.kindLabel)}</span></td>
       <td class="wrap">${t.outline.sections.map(s => `${spPill(...(PP_SECTION_KIND[s.kind] || ['na', s.kind]))} ${esc(s.heading)}`).join('<br>')}</td>
-      <td><a href="/api/spend/files/${encodeURIComponent(t.fileId)}" download>Tải mẫu</a><span class="muted-sub">${esc(t.uploadedBy)} · ${esc(spTime(t.uploadedAt))}</span></td>
+      <td><a href="${esc(api.spend.downloadFile.url(t.fileId))}" download>Tải mẫu</a><span class="muted-sub">${esc(t.uploadedBy)} · ${esc(spTime(t.uploadedAt))}</span></td>
       <td><label class="switch" title="Dùng mẫu này"><input type="checkbox" role="switch" data-tpl-active="${esc(t.id)}" ${t.active ? 'checked' : ''} aria-label="Dùng ${esc(t.name)}"><span class="slider"></span></label></td>
       <td>${t.usedBy ? `<span class="muted-sub">${esc(t.usedBy)} tờ trình</span>` : `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-tpl-del="${esc(t.id)}">Xoá</button>`}</td></tr>`).join('');
   const recEditor = (kind) => {
@@ -268,14 +268,14 @@ async function ppRenderAdmin(mount) {
     const f = $('#tplFile').files[0];
     if (!f) { msg('Chọn file .docx.'); return; }
     const fd = new FormData(); fd.append('file', f); fd.append('kind', $('#tplKind').value); fd.append('name', $('#tplName').value || f.name);
-    try { const t = await apiRequest('/spend/proposals/templates', { method: 'POST', body: fd }); msg(`Đã tải mẫu — nhận diện ${t.outline.sections.length} mục.`, true); rerender(); }
+    try { const t = await api.spendProposals.uploadTemplate({ body: fd }); msg(`Đã tải mẫu — nhận diện ${t.outline.sections.length} mục.`, true); rerender(); }
     catch (err) { msg(err.message); }
   });
   mount.onclick = async (e) => {
     const t = (s) => e.target.closest(s);
     let b;
     try {
-      if ((b = t('[data-tpl-del]')) && await uiConfirm('Xoá mẫu này?')) { await apiRequest(`/spend/proposals/templates/${encodeURIComponent(b.dataset.tplDel)}`, { method: 'DELETE' }); return rerender(); }
+      if ((b = t('[data-tpl-del]')) && await uiConfirm('Xoá mẫu này?')) { await api.spendProposals.deleteTemplate(b.dataset.tplDel); return rerender(); }
       if ((b = t('[data-rec-add]'))) { mount.querySelector(`[data-rec-kind="${b.dataset.recAdd}"] .pp-rec-rows`).insertAdjacentHTML('beforeend', ppRecRow(recipients.roles, {})); return refreshIcons(); }
       if ((b = t('[data-rec-del]'))) { b.closest('.pp-rec-row').remove(); return; }
       if ((b = t('[data-rec-save]'))) {
@@ -283,7 +283,7 @@ async function ppRenderAdmin(mount) {
         const items = Array.from(mount.querySelectorAll(`[data-rec-kind="${kind}"] .pp-rec-row`)).map(r => ({
           role: r.querySelector('[data-r="role"]').value, salutation: r.querySelector('[data-r="salutation"]').value.trim(),
           name: r.querySelector('[data-r="name"]').value.trim(), title: r.querySelector('[data-r="title"]').value.trim() })).filter(x => x.name || x.title);
-        await apiRequest(`/spend/proposals/recipients/${encodeURIComponent(kind)}`, { method: 'PUT', body: JSON.stringify({ items }) });
+        await api.spendProposals.replaceRecipients(kind, { body: { items } });
         msg(`Đã lưu người ký mẫu ${kind}.`, true);
       }
     } catch (err) { msg(err.message); }
@@ -291,7 +291,7 @@ async function ppRenderAdmin(mount) {
   mount.onchange = async (e) => {
     const s = e.target.closest('[data-tpl-active]');
     if (!s) return;
-    try { await apiRequest(`/spend/proposals/templates/${encodeURIComponent(s.dataset.tplActive)}`, { method: 'PUT', body: JSON.stringify({ active: s.checked }) }); msg(s.checked ? 'Đã bật mẫu.' : 'Đã tắt mẫu.', true); }
+    try { await api.spendProposals.updateTemplate(s.dataset.tplActive, { body: { active: s.checked } }); msg(s.checked ? 'Đã bật mẫu.' : 'Đã tắt mẫu.', true); }
     catch (err) { msg(err.message); }
   };
 }

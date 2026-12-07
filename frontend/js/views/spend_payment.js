@@ -11,7 +11,7 @@ const payState = { code: null, data: null, open: new Set(), editing: null };
 /* Started by ctOpenDetail in parallel with the contract request; payRender takes it once. */
 let payPrefetched = null;
 function payPrefetch(code) {
-  const p = apiRequest(`/spend/contracts/${encodeURIComponent(code)}/payments`);
+  const p = api.spendPayments.listPayments(code);
   p.catch(() => {});   // the error is reported by payRender
   payPrefetched = { code, p };
 }
@@ -22,7 +22,7 @@ async function payRender(code) {
   if (payState.code !== code) { payState.code = code; payState.open = new Set(); payState.editing = null; }
   const pre = payPrefetched && payPrefetched.code === code ? payPrefetched.p : null;
   payPrefetched = null;
-  try { payState.data = await (pre || apiRequest(`/spend/contracts/${encodeURIComponent(code)}/payments`)); }
+  try { payState.data = await (pre || api.spendPayments.listPayments(code)); }
   catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
   const d = payState.data;
   const diff = d.differenceFromValue;
@@ -34,9 +34,9 @@ async function payRender(code) {
         <div class="pay-doc-main">
           <label class="finding-filter-item"><input type="checkbox" data-pay-tick="${esc(p.id)}:${esc(x.id)}" ${x.done ? 'checked' : ''}
             ${edit ? '' : 'disabled'}><span>${esc(x.name)}${x.required ? ' ' + uiTag('Bắt buộc') : ''}</span></label>
-          <span class="pay-doc-meta">${x.done ? `${esc(x.doneBy || '')} · ${esc(spTime(x.doneAt))}` : (x.file ? 'Chưa xác nhận' : 'Chưa có')}${x.file ? ` · <a href="/api/spend/files/${encodeURIComponent(x.file.id)}" download>${esc(x.file.name)}</a>` : ''}</span>
+          <span class="pay-doc-meta">${x.done ? `${esc(x.doneBy || '')} · ${esc(spTime(x.doneAt))}` : (x.file ? 'Chưa xác nhận' : 'Chưa có')}${x.file ? ` · <a href="${esc(api.spend.downloadFile.url(x.file.id))}" download>${esc(x.file.name)}</a>` : ''}</span>
         </div>
-        <span class="pay-doc-acts">${x.file && /\.pdf$/i.test(x.file.name) && spCan('editor') ? `<button class="btn btn-ghost btn-sm hidden" type="button" data-ai-gate="invoice_read" data-ai-act="invoice" data-ai-url="${esc(`/spend/contracts/${encodeURIComponent(code)}/payments/${p.id}/documents/${x.id}/ai-read`)}" data-ai-out="payAi-${esc(x.id)}">AI đọc hoá đơn</button>` : ''}
+        <span class="pay-doc-acts">${x.file && /\.pdf$/i.test(x.file.name) && spCan('editor') ? `<button class="btn btn-ghost btn-sm hidden" type="button" data-ai-gate="invoice_read" data-ai-act="invoice" data-ai-args='${esc(JSON.stringify([code, p.id, x.id]))}' data-ai-out="payAi-${esc(x.id)}">AI đọc hoá đơn</button>` : ''}
         ${edit ? `<label class="btn btn-ghost btn-sm pay-file">Đính kèm<input type="file" class="hidden" accept=".pdf,.docx,.xlsx" data-pay-file="${esc(p.id)}:${esc(x.id)}"></label>` : ''}
         ${edit && !x.file ? `<button class="btn btn-ghost btn-sm" type="button" data-pay-pick="${esc(p.id)}:${esc(x.id)}">Chọn từ hồ sơ</button>` : ''}
         ${edit ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-pay-deldoc="${esc(p.id)}:${esc(x.id)}" aria-label="Xoá hồ sơ ${esc(x.name)}"><i data-lucide="x"></i></button>` : ''}</span>
@@ -111,9 +111,8 @@ async function payRender(code) {
 
 function payBind(code) {
   const mount = $('#ctPayments');
-  const base = `/spend/contracts/${encodeURIComponent(code)}/payments`;
   const run = async (fn) => { try { await fn(); await payRender(code); } catch (err) { spMsg(err.message); } };
-  const ids = (v) => v.split(':').map(encodeURIComponent);
+  const ids = (v) => v.split(':');
   mount.onclick = async (e) => {
     const t = (s) => e.target.closest(s);
     let b;
@@ -127,15 +126,15 @@ function payBind(code) {
       const edit = b.dataset.edit;
       if (edit) body.rowVersion = payState.data.items.find(x => String(x.id) === edit).rowVersion;
       return run(async () => {
-        await apiRequest(edit ? `${base}/${encodeURIComponent(edit)}` : base, { method: edit ? 'PUT' : 'POST', body: JSON.stringify(body) });
+        await (edit ? api.spendPayments.updatePayment(code, edit, { body }) : api.spendPayments.createPayment(code, { body }));
         payState.editing = null;
       });
     }
     if ((b = t('[data-pay-edit]'))) { payState.editing = `edit:${b.dataset.payEdit}`; return payRender(code); }
-    if ((b = t('[data-pay-del]')) && await uiConfirm('Xoá đợt thanh toán này cùng checklist hồ sơ?')) return run(() => apiRequest(`${base}/${encodeURIComponent(b.dataset.payDel)}`, { method: 'DELETE' }));
-    if ((b = t('[data-pay-submit]'))) return run(() => apiRequest(`${base}/${encodeURIComponent(b.dataset.paySubmit)}/submit`, { method: 'POST' }));
-    if ((b = t('[data-pay-reopen]'))) return run(() => apiRequest(`${base}/${encodeURIComponent(b.dataset.payReopen)}/reopen`, { method: 'POST' }));
-    if ((b = t('[data-pay-unpay]')) && await uiConfirm('Huỷ ghi nhận thanh toán của đợt này?')) return run(() => apiRequest(`${base}/${encodeURIComponent(b.dataset.payUnpay)}/unpay`, { method: 'POST' }));
+    if ((b = t('[data-pay-del]')) && await uiConfirm('Xoá đợt thanh toán này cùng checklist hồ sơ?')) return run(() => api.spendPayments.deletePayment(code, b.dataset.payDel));
+    if ((b = t('[data-pay-submit]'))) return run(() => api.spendPayments.submitPayment(code, b.dataset.paySubmit));
+    if ((b = t('[data-pay-reopen]'))) return run(() => api.spendPayments.reopenPayment(code, b.dataset.payReopen));
+    if ((b = t('[data-pay-unpay]')) && await uiConfirm('Huỷ ghi nhận thanh toán của đợt này?')) return run(() => api.spendPayments.undoPaid(code, b.dataset.payUnpay));
     if ((b = t('[data-pay-legacy]'))) { payState.editing = `legacy:${b.dataset.payLegacy}`; payState.open.add(Number(b.dataset.payLegacy)); return payRender(code); }
     if ((b = t('[data-pay-paid]'))) { payState.editing = `paid:${b.dataset.payPaid}`; payState.open.add(Number(b.dataset.payPaid)); return payRender(code); }
     if ((b = t('[data-pay-paid-save]'))) {
@@ -143,8 +142,8 @@ function payBind(code) {
       const legacy = !!b.dataset.legacy;
       if (legacy && !$('#payPaidAt').value) return spMsg('Nhập ngày trả.');
       return run(async () => {
-        await apiRequest(`${base}/${encodeURIComponent(b.dataset.payPaidSave)}/paid`, { method: 'POST', body: JSON.stringify({
-          ...(legacy ? { legacy: true } : {}), paidAt: $('#payPaidAt').value, paidAmount: $('#payPaidAmount').value === '' ? null : Number($('#payPaidAmount').value), paymentRef: $('#payRef').value }) });
+        await api.spendPayments.markPaid(code, b.dataset.payPaidSave, { body: {
+          ...(legacy ? { legacy: true } : {}), paidAt: $('#payPaidAt').value, paidAmount: $('#payPaidAmount').value === '' ? null : Number($('#payPaidAmount').value), paymentRef: $('#payRef').value } });
         payState.editing = null;
       });
     }
@@ -152,11 +151,10 @@ function payBind(code) {
       const id = b.dataset.payAdddoc;
       const name = mount.querySelector(`[data-pay-newdoc="${id}"]`).value.trim();
       if (!name) return;
-      return run(() => apiRequest(`${base}/${encodeURIComponent(id)}/documents`, { method: 'POST',
-        body: JSON.stringify({ name, required: mount.querySelector(`[data-pay-newreq="${id}"]`).checked }) }));
+      return run(() => api.spendPayments.addDocument(code, id, { body: { name, required: mount.querySelector(`[data-pay-newreq="${id}"]`).checked } }));
     }
     if ((b = t('[data-pay-pick]'))) { const [p, x] = b.dataset.payPick.split(':').map(Number); return payPick(p, x, () => payRender(code)); }
-    if ((b = t('[data-pay-deldoc]'))) { const [p, x] = ids(b.dataset.payDeldoc); return run(() => apiRequest(`${base}/${p}/documents/${x}`, { method: 'DELETE' })); }
+    if ((b = t('[data-pay-deldoc]'))) { const [p, x] = ids(b.dataset.payDeldoc); return run(() => api.spendPayments.deleteDocument(code, p, x)); }
     if (t('input, label, a, button')) return;
     if ((b = t('[data-pay-toggle]'))) {
       const id = Number(b.dataset.payToggle);
@@ -174,12 +172,12 @@ function payBind(code) {
     let b;
     if ((b = e.target.closest('[data-pay-tick]'))) {
       const [p, x] = ids(b.dataset.payTick);
-      return run(() => apiRequest(`${base}/${p}/documents/${x}`, { method: 'PUT', body: JSON.stringify({ done: b.checked }) }));
+      return run(() => api.spendPayments.tickDocument(code, p, x, { body: { done: b.checked } }));
     }
     if ((b = e.target.closest('[data-pay-file]')) && b.files[0]) {
       const [p, x] = ids(b.dataset.payFile);
       const fd = new FormData(); fd.append('file', b.files[0]);
-      return run(() => apiRequest(`${base}/${p}/documents/${x}/file`, { method: 'POST', body: fd }));
+      return run(() => api.spendPayments.attachDocumentFile(code, p, x, { body: fd }));
     }
   };
 }
@@ -187,7 +185,7 @@ function payBind(code) {
 /* Pick a split document of Hồ sơ chứng từ (linked to the payment / contract / Opex / Capex) into one checklist line. */
 async function payPick(paymentId, lineId, reload) {
   let d;
-  try { d = await apiRequest(`/doc-bundles/for-payment/${encodeURIComponent(paymentId)}`); } catch (err) { return spMsg(err.message); }
+  try { d = await api.spendDocs.forPayment(paymentId); } catch (err) { return spMsg(err.message); }
   const line = d.lines.find(l => l.id === lineId);
   const items = [...d.items].sort((a, b) => Number(b.matchDocumentIds.includes(lineId)) - Number(a.matchDocumentIds.includes(lineId)));
   const dlg = uiDialog('payPickDlg', { title: `Chọn từ hồ sơ${line ? ` · ${line.name}` : ''}`, className: 'pay-pick-dialog' });
@@ -203,7 +201,7 @@ async function payPick(paymentId, lineId, reload) {
     if (!b) return;
     const [bundle, itemId] = b.dataset.pick.split(':');
     try {
-      await apiRequest(`/doc-bundles/${encodeURIComponent(bundle)}/attach-to-payment`, { method: 'POST', body: JSON.stringify({ itemId: Number(itemId), documentId: lineId }) });
+      await api.spendDocs.attachToPayment(bundle, { body: { itemId: Number(itemId), documentId: lineId } });
       dlg.close();
       await reload();
     } catch (err) { spMsg(err.message); }
@@ -215,7 +213,7 @@ async function payPick(paymentId, lineId, reload) {
 async function payRenderDefaults(mount) {
   if (!mount) return;
   let items;
-  try { items = await apiRequest('/spend/admin/payment-docs'); } catch (err) { mount.innerHTML = ''; return; }
+  try { items = await api.spendPayments.listDefaults(); } catch (err) { mount.innerHTML = ''; return; }
   const row = (x = {}) => `<div class="pp-rec-row pay-def-row">
       <input type="text" data-d="name" maxlength="255" value="${esc(x.name || '')}" placeholder="Tên hồ sơ" aria-label="Tên hồ sơ">
       <label class="finding-filter-item"><input type="checkbox" data-d="required" ${x.required !== false ? 'checked' : ''}><span>Bắt buộc</span></label>
@@ -235,7 +233,7 @@ async function payRenderDefaults(mount) {
     if (e.target.closest('#payDefSave')) {
       const body = { items: $$('#payDefRows .pay-def-row').map(r => ({ name: r.querySelector('[data-d="name"]').value.trim(),
         required: r.querySelector('[data-d="required"]').checked, active: r.querySelector('[data-d="active"]').checked })).filter(x => x.name) };
-      try { await apiRequest('/spend/admin/payment-docs', { method: 'PUT', body: JSON.stringify(body) }); msg('Đã lưu checklist mặc định.', true); }
+      try { await api.spendPayments.replaceDefaults({ body }); msg('Đã lưu checklist mặc định.', true); }
       catch (err) { msg(err.message); }
     }
   };

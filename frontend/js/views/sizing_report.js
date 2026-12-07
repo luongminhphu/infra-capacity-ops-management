@@ -175,7 +175,7 @@ async function refreshSizingLogoPreview() {
   let src = ov ? ov.dataUrl : null;
   let note = ov ? `Logo riêng cho báo cáo này: ${ov.name || 'ảnh đã chọn'}.` : '';
   if (!src) {
-    try { const res = await api.getLogo(); src = res && res.dataUrl ? res.dataUrl : null; } catch (e) { src = null; }
+    try { const res = await api.settings.getLogo(); src = res && res.dataUrl ? res.dataUrl : null; } catch (e) { src = null; }
     note = src ? 'Đang dùng logo mặc định trong Cài đặt báo cáo.' : 'Chưa có logo mặc định — PDF sẽ không có logo.';
   }
   img.classList.toggle('hidden', !src);
@@ -209,7 +209,7 @@ async function exportSizingPdf(btn) {
       szPdfStatus('Danh sách VM trống hoặc chưa có dòng hợp lệ (cần số lượng > 0 và vCPU/RAM > 0) — chưa có gì để lập đề xuất.', true);
       return;
     }
-    await api.downloadSizingPdf(payload);
+    await api.sizing.sizingPdf.download({ body: payload }, 'ICO_De_xuat_cau_hinh_may_chu.pdf');
     szPdfStatus('');
     const dd = $('#sizingPdfDropdown'); if (dd) dd.removeAttribute('open');
   } catch (err) {
@@ -225,7 +225,7 @@ async function exportSizingXlsx(btn) {
   if (!payload.vms.length) { showValidationBanner(['Danh sách VM trống — chưa có gì để xuất.'], []); return; }
   const label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Đang tạo Excel…';
-  try { await api.downloadSizingXlsx(payload); }
+  try { await api.sizing.sizingExport.download({ body: payload }, 'ICO_Sizing.xlsx'); }
   catch (err) { showValidationBanner([`Không xuất được Excel: ${err.message}`], []); }
   finally { btn.disabled = false; btn.textContent = label; }
 }

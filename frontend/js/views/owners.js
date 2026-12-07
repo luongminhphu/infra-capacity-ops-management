@@ -1,6 +1,6 @@
 /* =========================================================
    Quản lý thông tin → Hệ thống & Owner (ICO v2 G2a): hệ thống nghiệp vụ, owner (Team Lead, email Entra),
-   VM thuộc hệ thống; tab "VM chưa có owner" (độ phủ). Data: /api/systems*, nhập / xuất Excel cùng mẫu.
+   VM thuộc hệ thống; tab "VM chưa có owner" (độ phủ). Data: api.owners.*, nhập / xuất Excel cùng mẫu.
    Ghi: admin hoặc người có quyền "Quản trị Hệ thống & Owner" (Cài đặt → Người dùng & quyền).
    ========================================================= */
 const osState = { sub: 'systems', list: null, at: 0, total: 0, facets: null, cov: null, error: null, sel: new Set(), file: null,
@@ -17,8 +17,8 @@ async function osLoad() {
   try {
     const f = osState.f, qs = new URLSearchParams({ limit: '500' });
     Object.entries(f).forEach(([k, v]) => { if (v) qs.set(k, v); });
-    const [list, facets, cov] = await Promise.all([apiRequest(`/systems?${qs}`), osState.facets ? osState.facets : apiRequest('/systems/facets'),
-      apiRequest(`/systems/coverage?${osCovQuery()}`)]);
+    const [list, facets, cov] = await Promise.all([api.owners.listSystems({ query: qs }), osState.facets ? osState.facets : api.owners.facets(),
+      api.owners.coverage({ query: osCovQuery() })]);
     if (seq !== osSeq) return;
     osState.list = list.items; osState.facets = facets; osState.cov = cov; osState.error = null; osState.at = Date.now();
   } catch (err) { if (seq === osSeq) osState.error = err.message; }
@@ -163,7 +163,7 @@ function osBulkBar() {
 /* Pick a system and assign the VMs (shared with the VM card). A VM already assigned by hand elsewhere: asks before moving. */
 async function osAssignDialog(ciIds, label, onDone, opts = {}) {
   let systems;
-  try { systems = (await apiRequest('/systems?limit=500')).items.filter(x => x.id !== opts.exclude); } catch (err) { uiAlert(err.message); return; }
+  try { systems = (await api.owners.listSystems({ query: { limit: 500 } })).items.filter(x => x.id !== opts.exclude); } catch (err) { uiAlert(err.message); return; }
   if (!systems.length) { uiAlert(opts.exclude ? 'Chưa có hệ thống khác để chuyển VM sang — tạo hệ thống mới trước.' : 'Chưa có hệ thống nào — tạo hệ thống trước (Danh mục → Hệ thống & Owner).'); return; }
   uiPanelDialog(`Gán hệ thống — ${esc(label)}`, `
     <div class="form-grid-aligned dc-form">
@@ -175,7 +175,7 @@ async function osAssignDialog(ciIds, label, onDone, opts = {}) {
   $('#osaSave').onclick = async () => {
     $('#osaSave').disabled = true;
     try {
-      const r = await apiRequest(`/systems/${$('#osaSys').value}/members`, { method: 'POST', body: JSON.stringify({ ciIds, move: $('#osaMove').checked }) });
+      const r = await api.owners.addMembers($('#osaSys').value, { body: { ciIds, move: $('#osaMove').checked } });
       $('#spDialog').close();
       osState.at = 0;                             // the page's lists are stale (also when assigned from the VM card)
       if (onDone) await onDone();                 // first: a re-opened system dialog must not cover the message
@@ -245,7 +245,7 @@ function osForm(s, opts = {}) {
       criticality: Number(g('#osfCrit')), env: g('#osfEnv'), costCenter: g('#osfCost'), note: g('#osfNote') };
     $('#osfSave').disabled = true;
     try {
-      await apiRequest(editing ? `/systems/${s.id}` : '/systems', { method: editing ? 'PUT' : 'POST', body: JSON.stringify(body) });
+      await (editing ? api.owners.updateSystem(s.id, { body }) : api.owners.createSystem({ body }));
       $('#spDialog').close();
       osState.facets = null; await osLoad(); osRender();
     } catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); $('#osfSave').disabled = false; }
@@ -262,7 +262,7 @@ async function osDelete(s) {
   }
   if (!await uiConfirm(`Xoá hệ thống ${s.code} — ${s.name}? Thao tác được ghi nhật ký, mã ${s.code} không dùng lại.`, { danger: true, okLabel: 'Xoá' })) return;
   try {
-    await apiRequest(`/systems/${s.id}`, { method: 'DELETE' });
+    await api.owners.deleteSystem(s.id);
     if ($('#spDialog').open) $('#spDialog').close();
     osState.facets = null; await osLoad(); osRender();
     uiAlert(`Đã xoá hệ thống ${s.code}.`);
@@ -287,7 +287,7 @@ function osProfileHtml(p) {
 
 async function osProfileInto(id) {
   try {
-    const p = await apiRequest(`/systems/${encodeURIComponent(id)}/profile`);
+    const p = await api.owners.getProfile(id);
     const host = $('#spDialogBody .sp-dialog-body');
     if (host) host.insertAdjacentHTML('beforeend', osProfileHtml(p));   // after the VM list: that is the next thing to read
   } catch (err) { /* optional block */ }
@@ -305,9 +305,9 @@ async function osOpen(id) {
   const h0 = location.hash;
   let s, vms;
   try {
-    s = await apiRequest(`/systems/${encodeURIComponent(id)}`);
+    s = await api.owners.getSystem(id);
     if (location.hash !== h0) return;
-    vms = (await apiRequest(`/systems/${encodeURIComponent(id)}/members`)).items;
+    vms = (await api.owners.getMembers(id)).items;
   } catch (err) {
     if (location.hash === h0) { uiSetHashParams({ id: '' }); uiAlert(err.status === 404 ? `Không tìm thấy hệ thống #${id}.` : err.status === 403 ? `Bạn không có quyền xem hệ thống #${id}.` : err.message); }
     return;
@@ -365,7 +365,7 @@ async function osOpen(id) {
   if (unAll) unAll.onclick = async () => {
     if (!await uiConfirm(`Bỏ gán ${fmtInt(ids.length)} VM khỏi ${s.code}? Các VM sẽ thành chưa có owner (tab “VM chưa có owner”).`, { danger: true })) return;
     try {
-      await apiRequest(`/systems/${id}/members`, { method: 'DELETE', body: JSON.stringify({ ciIds: ids }) });
+      await api.owners.removeMembers(id, { body: { ciIds: ids } });
       await osLoad(); osRender(); osOpen(id);
     } catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); }
   };
@@ -373,7 +373,7 @@ async function osOpen(id) {
     const b = e.target.closest('[data-os-unassign]');
     if (!b) return;
     try {
-      await apiRequest(`/systems/${id}/members`, { method: 'DELETE', body: JSON.stringify({ ciIds: [Number(b.dataset.osUnassign)] }) });
+      await api.owners.removeMembers(id, { body: { ciIds: [Number(b.dataset.osUnassign)] } });
       await osLoad(); osRender(); osOpen(id);
     } catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); }
   };
@@ -400,7 +400,7 @@ function osMailQuery() {
 
 async function osMailDialog() {
   try {
-    [osMail.tpl, osMail.list] = await Promise.all([apiRequest('/systems/mail-template'), apiRequest('/systems/mail-drafts')]);
+    [osMail.tpl, osMail.list] = await Promise.all([api.owners.mailTemplate(), api.owners.mailDraftList()]);
   } catch (err) { uiAlert(err.message); return; }
   const l = osMail.list, t = osMail.tpl;
   osMail.owner = l.owners[0]?.email || '';
@@ -465,7 +465,7 @@ async function osMailDialog() {
     const sy = osMailSystems(email); if (sy) q.set('systems', sy);
     uiSetStatus(msg, 'Đang dựng bản nháp…');
     try {
-      const p = await apiRequest(`/systems/mail-drafts/preview?${q}`, draft ? { method: 'POST', body: JSON.stringify(draft) } : {});
+      const p = await (draft ? api.owners.postMailDraftPreview({ query: q, body: draft }) : api.owners.getMailDraftPreview({ query: q }));
       $('#osmPreview').innerHTML = `<div class="sp-h">Xem trước — ${esc(email)}${draft ? ' (mẫu chưa lưu)' : ''}</div>
         <dl class="os-mail-head"><dt>Đến</dt><dd>${esc(p.to)}</dd><dt>CC</dt><dd>${p.cc.length ? p.cc.map(esc).join(', ') : '—'}</dd><dt>Tiêu đề</dt><dd>${esc(p.subject)}</dd></dl>
         <iframe class="os-mail-frame" title="Nội dung email" sandbox=""></iframe>`;
@@ -482,7 +482,7 @@ async function osMailDialog() {
       pickOwner(dl.dataset.osmDl);
       const q = osMailQuery(); q.set('owner', osMail.owner);
       const sy = osMailSystems(osMail.owner); if (sy) q.set('systems', sy);
-      uiDownload(`${API_BASE}/systems/mail-drafts/download?${q}`, { method: 'GET' }, 'ra-soat.eml')
+      api.owners.mailDraftDownload.download({ query: q }, 'ra-soat.eml')
         .then(n => uiSetStatus(msg, `Đã tải ${n}. Mở bằng Outlook, xem lại rồi gửi.`, 'ok'))
         .catch(err => uiSetStatus(msg, err.message, 'error'));
       return;
@@ -513,7 +513,7 @@ async function osMailDialog() {
   $('#osmTry').onclick = () => { if (osMail.owner && osMail.sel.size) preview(osMail.owner, draft()); else uiSetStatus(msg, 'Chưa có owner để xem trước.', 'error'); };
   $('#osmSave').onclick = async () => {
     try {
-      osMail.tpl = await apiRequest('/systems/mail-template', { method: 'PUT', body: JSON.stringify(draft()) });
+      osMail.tpl = await api.owners.saveMailTemplate({ body: draft() });
       $('#osmSubject').value = osMail.tpl.subject;
       if (osMail.owner) await preview(osMail.owner);
       uiSetStatus(msg, 'Đã lưu mẫu email.', 'ok');
@@ -521,13 +521,13 @@ async function osMailDialog() {
   };
   $('#osmReset').onclick = async () => {
     if (!await uiConfirm('Khôi phục mẫu email mặc định? Nội dung đã sửa sẽ mất.', { danger: true })) return;
-    try { await apiRequest('/systems/mail-template', { method: 'DELETE' }); osMailDialog(); }
+    try { await api.owners.resetMailTemplate(); osMailDialog(); }
     catch (err) { uiSetStatus(msg, err.message, 'error'); }
   };
   $('#osmAll').onclick = () => {
     const q = osMailQuery();
     $('#osmAll').disabled = true;
-    uiDownload(`${API_BASE}/systems/mail-drafts/download?${q}`, { method: 'GET' }, 'email-ra-soat.zip')
+    api.owners.mailDraftDownload.download({ query: q }, 'email-ra-soat.zip')
       .then(n => uiSetStatus(msg, `Đã tải ${n}: ${fmtInt(l.owners.length)} bản nháp .eml.`, 'ok'))
       .catch(err => uiSetStatus(msg, err.message, 'error'))
       .finally(() => { $('#osmAll').disabled = false; });
@@ -549,11 +549,11 @@ function osImportDialog() {
    <button class="btn btn-primary btn-sm" type="button" id="osCommit" disabled>Nhập</button>`);
   const msg = $('#spDialogMsg');
   $('#osFile').addEventListener('change', (e) => { osState.file = e.target.files[0] || null; $('#osPrev').disabled = !osState.file; $('#osCommit').disabled = true; $('#osPreview').innerHTML = ''; });
-  const send = (path) => { const fd = new FormData(); fd.append('file', osState.file); return apiRequest(path, { method: 'POST', body: fd }); };
+  const send = (fn) => { const fd = new FormData(); fd.append('file', osState.file); return fn({ body: fd }); };
   $('#osPrev').onclick = async () => {
     uiSetStatus(msg, 'Đang đọc file…');
     try {
-      const p = await send('/systems/import/preview');
+      const p = await send(api.owners.importPreview);
       $('#osPreview').innerHTML = osPreviewHtml(p);
       uiSetStatus(msg, p.counts.rows ? `Sẵn sàng ghi ${fmtInt(p.counts.rows)} thay đổi.` : 'Không có thay đổi nào.', p.counts.rows ? 'ok' : 'error');
       $('#osCommit').disabled = !p.counts.rows;
@@ -562,7 +562,7 @@ function osImportDialog() {
   $('#osCommit').onclick = async () => {
     $('#osCommit').disabled = true;
     try {
-      const r = await send('/systems/import/commit');
+      const r = await send(api.owners.importCommit);
       $('#spDialog').close();
       osState.facets = null; await osLoad(); osRender();
       uiAlert(`Đã nhập: ${fmtInt(r.systemsNew)} hệ thống mới, ${fmtInt(r.systemsUpdated)} cập nhật; gán ${fmtInt(r.vmsAdded)} VM, chuyển ${fmtInt(r.vmsMoved)} VM${r.errors ? `; ${fmtInt(r.errors)} dòng lỗi bị bỏ qua` : ''}.`);
@@ -627,11 +627,11 @@ function osBind() {
     if (rep) {
       const f = rep.dataset.osReport;
       rep.disabled = true;
-      uiDownload(`${API_BASE}/systems/report.${f}`, { method: 'GET' }, `vm-theo-he-thong.${f}`).catch(err => uiAlert(err.message)).finally(() => { rep.disabled = false; });
+      ({ pdf: api.owners.reportPdf, xlsx: api.owners.reportXlsx })[f].download({}, `vm-theo-he-thong.${f}`).catch(err => uiAlert(err.message)).finally(() => { rep.disabled = false; });
       return;
     }
     if (e.target.closest('[data-os-mail]')) { osMailDialog(); return; }
-    if (e.target.closest('[data-os-export]')) { uiDownload(`${API_BASE}/systems/export.xlsx`, { method: 'GET' }, 'he-thong-owner.xlsx'); return; }
+    if (e.target.closest('[data-os-export]')) { api.owners.exportXlsx.download({}, 'he-thong-owner.xlsx'); return; }
     if (e.target.closest('[data-os-clear]')) {
       osState.sel.clear(); $$('[data-os-sel]').forEach(c => { c.checked = false; });
       const h = $('#osSelShown'); if (h) h.checked = false;
@@ -649,7 +649,7 @@ function osBind() {
     }
     if (e.target.closest('[data-os-sel-all]')) {
       try {
-        const r = await apiRequest(`/systems/coverage?${osCovQuery({ limit: '1', ids: 'true' })}`);
+        const r = await api.owners.coverage({ query: osCovQuery({ limit: '1', ids: 'true' }) });
         r.ids.forEach(x => osState.sel.add(x));
         $$('[data-os-sel]').forEach(x => { x.checked = osState.sel.has(Number(x.dataset.osSel)); });
         osBulkBar();
@@ -680,7 +680,7 @@ async function renderOwnerSettings() {
   if (!osCan()) { mount.innerHTML = uiNote('Cần quyền quản trị Hệ thống & Owner (Cài đặt → Người dùng & quyền).'); return; }
   mount.innerHTML = uiLoading();
   try {
-    const [d, sys, props] = await Promise.all([apiRequest('/systems/rules'), apiRequest('/systems?limit=500'), apiRequest('/systems/proposals')]);
+    const [d, sys, props] = await Promise.all([api.owners.getRules(), api.owners.listSystems({ query: { limit: 500 } }), api.owners.listProposals()]);
     orState.data = d; orState.rules = d.rules.map(r => ({ ...r })); orState.attrs = { ...d.attributes };
     orState.systems = sys.items; orState.proposals = props.items; orState.preview = null;
   } catch (err) { mount.innerHTML = uiError(err.message); return; }
@@ -782,10 +782,10 @@ function orBind() {
       b.disabled = true;
       try {
         if ('orPreview' in d) {
-          orState.preview = await apiRequest('/systems/rules/preview', { method: 'POST', body: JSON.stringify(orBody()) });
+          orState.preview = await api.owners.previewRules({ body: orBody() });
           $('#orPreview').innerHTML = orPreviewHtml(orState.preview); msg('Đã chạy thử — chưa lưu.');
         } else {
-          const r = (await apiRequest('/systems/rules', { method: 'PUT', body: JSON.stringify(orBody()) })).applied;
+          const r = (await api.owners.saveRules({ body: orBody() })).applied;
           await renderOwnerSettings(); osState.list = null;
           msg(`Đã lưu và áp dụng: ${fmtInt(r.add)} gán mới, ${fmtInt(r.change)} đổi hệ thống, ${fmtInt(r.remove)} bỏ gán, ${fmtInt(r.proposals)} đề xuất.`);
         }
@@ -794,7 +794,7 @@ function orBind() {
       return;
     }
     if (d.orDismiss) {
-      try { await apiRequest(`/systems/proposals/${d.orDismiss}/dismiss`, { method: 'POST' }); await renderOwnerSettings(); } catch (err) { msg(err.message, 'error'); }
+      try { await api.owners.dismissProposal(d.orDismiss); await renderOwnerSettings(); } catch (err) { msg(err.message, 'error'); }
       return;
     }
     if (d.orAccept) orAcceptDialog(orState.proposals.find(p => String(p.id) === d.orAccept));
@@ -817,7 +817,7 @@ function orAcceptDialog(p) {
     $('#oraSave').disabled = true;
     try {
       const body = { name: $('#oraName').value.trim(), ownerEmail: $('#oraOwner').value.trim(), department: $('#oraDept').value.trim(), project: $('#oraProject').value.trim() };
-      const r = await apiRequest(`/systems/proposals/${p.id}/accept`, { method: 'POST', body: JSON.stringify(body) });
+      const r = await api.owners.acceptProposal(p.id, { body });
       $('#spDialog').close();
       osState.list = null; osState.facets = null;
       await renderOwnerSettings();
@@ -837,7 +837,7 @@ async function renderReviewSettings() {
   if (!osCan()) { mount.innerHTML = uiNote('Cần quyền quản trị Hệ thống & Owner (Cài đặt → Người dùng & quyền).'); return; }
   mount.innerHTML = uiLoading();
   try {
-    rvState.list = await apiRequest('/reviews');
+    rvState.list = await api.ownerReviews.listCampaigns();
     const all = rvState.list.items.flatMap(c => [c, ...(c.children || [])]);
     const first = rvState.list.items[0];
     rvState.sel = rvState.sel && all.some(c => c.id === rvState.sel) ? rvState.sel : (first ? first.id : null);
@@ -845,9 +845,9 @@ async function renderReviewSettings() {
     const openParent = cur && cur.batched && cur.status === 'open';
     rvState.pick = new Set(); rvState.pickOwner = '';
     [rvState.detail, rvState.summary, rvState.queue, rvState.cands] = rvState.sel
-      ? await Promise.all([apiRequest(`/reviews/${rvState.sel}`), apiRequest(`/reviews/${rvState.sel}/summary`), apiRequest('/reviews/queue/reassign'),
-        openParent ? apiRequest(`/reviews/${rvState.sel}/batch-candidates`) : null])
-      : [null, null, await apiRequest('/reviews/queue/reassign'), null];
+      ? await Promise.all([api.ownerReviews.campaign(rvState.sel), api.ownerReviews.campaignSummary(rvState.sel), api.ownerReviews.reassignQueue(),
+        openParent ? api.ownerReviews.batchCandidates(rvState.sel) : null])
+      : [null, null, await api.ownerReviews.reassignQueue(), null];
   } catch (err) { mount.innerHTML = uiError(err.message); return; }
   rvRender();
 }
@@ -972,18 +972,18 @@ function rvBind() {
     if ('rvClose' in b.dataset) {
       if (!await uiConfirm(`Đóng kỳ ${rvState.detail.periodLabel}? Hệ thống chưa vào đợt được ghi nhận là chưa rà soát; không mở lại được.`)) return;
       b.disabled = true;
-      try { await apiRequest(`/reviews/${rvState.sel}/close`, { method: 'POST' }); await renderReviewSettings(); }
+      try { await api.ownerReviews.close(rvState.sel); await renderReviewSettings(); }
       catch (err) { $('#rvbErr').innerHTML = rvErr(err.message, 'Không đóng được kỳ'); b.disabled = false; }
       return;
     }
     if (b.dataset.rvPreview) { rvPreview(Number(b.dataset.rvPreview)); return; }
     if (b.dataset.rvDl) {
       const c = rvState.detail;
-      uiDownload(`${API_BASE}/reviews/${c.id}/report.${b.dataset.rvDl}`, { method: 'GET' }, `ICO_Ra_soat_owner_${c.periodLabel.replace('/', '-')}.${b.dataset.rvDl}`).catch(err => uiAlert(err.message));
+      ({ pdf: api.ownerReviews.reportPdf, xlsx: api.ownerReviews.reportXlsx })[b.dataset.rvDl].download(c.id, {}, `ICO_Ra_soat_owner_${c.periodLabel.replace('/', '-')}.${b.dataset.rvDl}`).catch(err => uiAlert(err.message));
       return;
     }
     if (b.dataset.rvResolve) {
-      try { await apiRequest(`/reviews/items/${b.dataset.rvResolve}/resolve`, { method: 'POST' }); await renderReviewSettings(); } catch (err) { uiAlert(err.message); }
+      try { await api.ownerReviews.resolveItem(b.dataset.rvResolve); await renderReviewSettings(); } catch (err) { uiAlert(err.message); }
       return;
     }
     if ('rvInfra' in b.dataset) {
@@ -991,7 +991,7 @@ function rvBind() {
       const dec = $('#rvInfraDec').value;
       if (!ids.length || !dec) { uiAlert('Chọn VM và quyết định trước.'); return; }
       try {
-        await apiRequest(`/reviews/${rvState.sel}/items`, { method: 'PUT', body: JSON.stringify({ itemIds: ids, decision: dec, note: $('#rvInfraNote').value.trim() }) });
+        await api.ownerReviews.infraDecide(rvState.sel, { body: { itemIds: ids, decision: dec, note: $('#rvInfraNote').value.trim() } });
         await renderReviewSettings();
       } catch (err) { uiAlert(err.message); }
       return;
@@ -1002,7 +1002,7 @@ function rvBind() {
       if (!await uiConfirm(`Gửi ${what} cho owner? Không thu hồi được sau khi gửi.`)) return;
       b.disabled = true;
       try {
-        const r = await apiRequest(`/reviews/${id}/send`, { method: 'POST' });
+        const r = await api.ownerReviews.send(id);
         await renderReviewSettings();
         uiSetStatus('#rvMsg', r.error ? r.error : `Đã gửi ${fmtInt(r.sent)} email${r.failed ? `, ${fmtInt(r.failed)} lỗi — gửi lại ở vòng đồng bộ kế tiếp` : ''}.`, r.error || r.failed ? 'error' : 'ok');
       } catch (err) { uiSetStatus('#rvMsg', err.message, 'error'); b.disabled = false; }
@@ -1034,7 +1034,7 @@ async function rvCreateBatch(btn) {
   if (!ids.length) { box.innerHTML = rvErr('Chọn ít nhất một hệ thống cho đợt.', 'Chưa chọn hệ thống'); return; }
   btn.disabled = true;
   try {
-    const c = await apiRequest(`/reviews/${rvState.sel}/batches`, { method: 'POST', body: JSON.stringify({ systemIds: ids, due }) });
+    const c = await api.ownerReviews.createBatch(rvState.sel, { body: { systemIds: ids, due } });
     await renderReviewSettings();
     uiSetStatus('#rvMsg', `Đã tạo đợt ${c.periodLabel} (${fmtInt(c.itemCount)} VM).`, 'ok');
   } catch (err) { box.innerHTML = rvErr(err.message, 'Không tạo được đợt'); btn.disabled = false; }
@@ -1058,8 +1058,8 @@ function rvOpenDialog() {
   $('#rvoSave').onclick = async () => {
     $('#rvoSave').disabled = true;
     try {
-      const c = await apiRequest('/reviews', { method: 'POST', body: JSON.stringify({ periodLabel: $('#rvoLabel').value.trim(),
-        dueDays: Number($('#rvoDue').value || 21), dryRun: $('#rvoDry').checked, batched: $('#rvoBatched').checked }) });
+      const c = await api.ownerReviews.openNow({ body: { periodLabel: $('#rvoLabel').value.trim(),
+        dueDays: Number($('#rvoDue').value || 21), dryRun: $('#rvoDry').checked, batched: $('#rvoBatched').checked } });
       $('#spDialog').close();
       rvState.sel = c.id;
       await renderReviewSettings();
@@ -1069,7 +1069,7 @@ function rvOpenDialog() {
 
 async function rvPreview(nid) {
   let n;
-  try { n = await apiRequest(`/reviews/${rvState.sel}/notices/${nid}`); } catch (err) { uiAlert(err.message); return; }
+  try { n = await api.ownerReviews.notice(rvState.sel, nid); } catch (err) { uiAlert(err.message); return; }
   // The e-mail is ICO-generated HTML with every value escaped; it is still shown in a sandboxed frame (no script, no same-origin).
   uiPanelDialog('Xem trước email', `
     <dl class="sp-dl"><div class="sp-dl-item"><dt>Người nhận</dt><dd class="mono">${esc(n.recipient)}</dd></div>

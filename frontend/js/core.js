@@ -574,7 +574,7 @@ function rebuildFromRaw() {
   appState.policy.ramOvercommitMax = Math.max(0.1, cleanNum($('#ramOvercommitInput').value) || 1.0);
   appState.policy.htFactor = Math.max(1, cleanNum($('#htFactorInput').value) || 2);
   // No raw rows staged (data came from a live vCenter sync or was already
-  // loaded from the server via /api/data/latest) — nothing to re-parse.
+  // loaded from the server via data/latest) — nothing to re-parse.
   // Keep the already-normalized appState.hosts/vms as-is; only the policy
   // thresholds above changed, and every render function reads those live.
   if (!appState.hostsRaw.length && !appState.vmsRaw.length) return;

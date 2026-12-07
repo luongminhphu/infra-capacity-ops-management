@@ -2,7 +2,7 @@
    Trang chủ "Hôm nay cần làm" (bản tin + thẻ miền + Inbox),
    Lịch việc & nhắc hạn, Đợt thanh toán, kết quả Quy hoạch
    trên màn hình — super app SA2 (docs/design/super-app.md §2.2).
-   Items come from /api/inbox (filtered by role server-side).
+   Items come from api.home.getInbox (filtered by role server-side).
    ========================================================= */
 
 const homeRows = () => (matchMedia('(max-width:1023px)').matches ? 5 : 20);   // rows per level group before "Xem thêm"
@@ -72,7 +72,7 @@ async function homeLoadPrefs() {
 }
 
 function homeSavePrefs() {
-  apiRequest('/me/prefs', { method: 'PUT', body: JSON.stringify({ inboxFilter: { level: homeState.level, source: homeState.source }, agendaDays: agState.days }) })
+  api.home.putPrefs({ body: { inboxFilter: { level: homeState.level, source: homeState.source }, agendaDays: agState.days } })
     .catch(() => { /* preference only */ });
 }
 
@@ -89,8 +89,8 @@ async function renderHomeView(fresh) {
   }
   if (!homeState.data) mount.innerHTML = uiNote('Đang tải…');
   homeState.show = homeState.view === 'done' ? 'done' : 'open';
-  const inboxReq = homeState.show === 'open' && !fresh ? homeInboxOpen() : apiRequest(`/inbox?show=${homeState.show}${fresh ? '&fresh=true' : ''}`);
-  const [inbox, brief, ai] = await Promise.allSettled([inboxReq, apiCached('/reports/brief', { fresh, onFresh: apiFreshRedraw(mount, renderHomeView) }),
+  const inboxReq = homeState.show === 'open' && !fresh ? homeInboxOpen() : api.home.getInbox({ query: { show: homeState.show, fresh: fresh ? 'true' : undefined } });
+  const [inbox, brief, ai] = await Promise.allSettled([inboxReq, api.reports.managementBrief({ cache: { fresh, onFresh: apiFreshRedraw(mount, renderHomeView) } }),
     typeof aiStatus === 'function' ? aiStatus() : Promise.resolve({ tasks: {} })]);
   homeState.aiOn = ai.status === 'fulfilled' && !!(ai.value.tasks || {}).home_brief;
   homeState.data = inbox.status === 'fulfilled' ? inbox.value : { items: [], counts: {}, sources: {}, unavailable: [], error: inbox.reason.message };
@@ -326,10 +326,10 @@ async function homeAck(key, action) {
       { okLabel: 'Đóng cả sự cố', altLabel: 'Chỉ đánh dấu xong' });
     if (note === null) return;                      // Huỷ: nothing changes
   }
-  await apiRequest('/inbox/ack', { method: 'POST', body: JSON.stringify({ key, action, days: 7 }) });
+  await api.home.ackItem({ body: { key, action, days: 7 } });
   homeInboxShared = null;   // the shared copy predates this change
   if (inc && note !== false) {
-    try { await apiRequest(`/incidents/${encodeURIComponent(inc.id)}/resolve`, { method: 'POST', body: JSON.stringify({ note }) }); }
+    try { await api.incidents.incidentAction(inc.id, 'resolve', { body: { note } }); }
     catch (err) { uiAlert(`Đã đánh dấu xong, nhưng chưa đóng được sự cố #${inc.id}: ${err.message}`); }
   }
   const items = homeVisibleItems(), idx = items.findIndex(i => i.key === key);
@@ -341,7 +341,7 @@ async function homeAck(key, action) {
 
 const HOME_BULK_MAX = 200;      // same cap as the API
 async function homeAckMany(keys, action) {
-  await apiRequest('/inbox/ack', { method: 'POST', body: JSON.stringify({ keys, action, days: 7 }) });
+  await api.home.ackItem({ body: { keys, action, days: 7 } });
   homeInboxShared = null;
   if (action !== 'undo') { homeState.selected = ''; homeState.picked.clear(); }
   await renderHomeView();
@@ -452,7 +452,7 @@ let homeInboxShared = null;
 function homeInboxOpen() {
   const now = Date.now();
   if (!homeInboxShared || now - homeInboxShared.at > 30000) {
-    const p = apiRequest('/inbox?show=open');
+    const p = api.home.getInbox({ query: { show: 'open' } });
     const shared = homeInboxShared = { at: now, p, data: null };
     p.then(d => { shared.data = d; }, () => { if (homeInboxShared === shared) homeInboxShared = null; });
   }
@@ -498,7 +498,7 @@ function homeBind() {
     }
     if ((b = t('.hm-row'))) return homeSelect(b.dataset.key);
     if (t('[data-home-load-people]')) {
-      try { homeState.assignees = { key: homeState.selected, list: await apiRequest(`/inbox/assignees?key=${encodeURIComponent(homeState.selected)}`) }; homeRenderDetail(); const s = $('[data-home-assign]'); if (s) s.focus(); }
+      try { homeState.assignees = { key: homeState.selected, list: await api.home.inboxAssignees({ query: { key: homeState.selected } }) }; homeRenderDetail(); const s = $('[data-home-assign]'); if (s) s.focus(); }
       catch (err) { uiAlert(err.message); }
       return;
     }
@@ -523,7 +523,7 @@ function homeBind() {
     const key = homeState.selected;
     s.disabled = true;
     try {
-      const r = await apiRequest('/inbox/assign', { method: 'POST', body: JSON.stringify({ key, assignee: s.value || null }) });
+      const r = await api.home.assignItem({ body: { key, assignee: s.value || null } });
       const it = homeState.data.items.find(x => x.key === key);
       if (it) it.assignee = r.assignee;
       homeRender();
@@ -561,7 +561,7 @@ async function renderAgendaView() {
       else { agState.kind = el.value; agRender(); }
     });
   }
-  try { agState.data = await apiRequest(`/agenda?days=${agState.days}`); }
+  try { agState.data = await api.home.agenda({ query: { days: agState.days } }); }
   catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
   agRender();
 }

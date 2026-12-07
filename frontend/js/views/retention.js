@@ -14,7 +14,7 @@ async function renderRetentionSettings() {
   if (!mount) return;
   if (!uiIsAdmin()) { mount.innerHTML = uiNote('Chỉ quản trị viên xem và sửa thời gian lưu trữ dữ liệu.'); return; }
   mount.innerHTML = uiLoading();
-  try { retState.data = await apiRequest('/admin/retention'); } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  try { retState.data = await api.retention.getRetention(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   retRender();
 }
 
@@ -64,7 +64,7 @@ function retChanged(input) {
     input.setAttribute('aria-invalid', String(bad));
     if (bad) { will.textContent = `Từ ${uiNumber(it.min)} đến ${uiNumber(it.max)} ${it.unit}`; return; }
     try {
-      const r = await apiRequest(`/admin/retention/preview?key=${encodeURIComponent(it.key)}&value=${v}`);
+      const r = await api.retention.preview({ query: { key: it.key, value: v } });
       if (r.willDelete === null) will.textContent = r.note; else will.innerHTML = retWill(it, r.willDelete);
     } catch (err) { will.textContent = err.message; }
   }, 400);
@@ -77,7 +77,7 @@ async function retSave() {
   }
   const values = {};
   dirty.forEach(i => { values[retItem(i).key] = Number(i.value); });
-  const send = (confirm) => apiRequest('/admin/retention', { method: 'PUT', body: JSON.stringify({ values, confirm }) });
+  const send = (confirm) => api.retention.updateRetention({ body: { values, confirm } });
   try {
     try { await send(false); } catch (err) {
       if (err.status !== 409 || !await uiConfirm(`${err.message} Không khôi phục được.`, { okLabel: 'Xoá và lưu' })) throw err;
@@ -93,11 +93,11 @@ async function retRun() {
   const btn = $('#retRun'), msg = '#retMsg';
   btn.disabled = true;
   try {
-    const { runId } = await apiRequest('/admin/retention/run', { method: 'POST' });
+    const { runId } = await api.retention.runNow();
     uiSetStatus(msg, 'Đang dọn…', '');
     for (let i = 0; i < 300; i++) {
       await new Promise(r => setTimeout(r, 2000));
-      const st = await apiRequest(`/admin/retention/runs/${encodeURIComponent(runId)}`);
+      const st = await api.retention.runStatus(runId);
       if (!st.done) continue;
       const ok = st.run.status === 'ok';
       await renderRetentionSettings();

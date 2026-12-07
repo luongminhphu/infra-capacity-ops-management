@@ -11,7 +11,7 @@ async function aiSizingNarrative(btn) {
   await aiRunInto(btn, $('#sizingAiOut'), async () => {
     const payload = sizingExistingPayload();
     if (!payload.vms.length) return uiEmpty('Danh sách VM trống — nhập VM rồi bấm Tính sizing trước.');
-    const s = await apiRequest('/sizing/ai-narrative', { method: 'POST', body: JSON.stringify(payload) });
+    const s = await api.sizing.sizingAiNarrative({ body: payload });
     if (s.empty) return uiEmpty(s.headline);
     return `<div class="home-ai">
       <div class="home-brief-head"><span class="eyebrow">Nhận định sizing (AI)</span>${aiNote(s.cached)}</div>
@@ -29,7 +29,7 @@ async function aiContractDiff(btn) {
   const code = btn.dataset.aiCode;
   const q = new URLSearchParams({ from: $('#ctFrom').value, to: $('#ctTo').value });
   await aiRunInto(btn, $('#ctAiDiff'), async () => {
-    const s = await apiRequest(`/spend/contracts/${encodeURIComponent(code)}/diff/ai?${q}`, { method: 'POST' });
+    const s = await api.spendContracts.diffAiSummary(code, { query: q });
     if (s.empty) return uiEmpty(s.headline);
     const party = (typeof CT_PARTY !== 'undefined' && CT_PARTY) || {};
     return `<div class="home-ai">
@@ -46,7 +46,7 @@ async function aiContractDiff(btn) {
 /* ---------------------------------------------------------------- A9 Hoá đơn */
 async function aiInvoiceRead(btn) {
   await aiRunInto(btn, document.getElementById(btn.dataset.aiOut), async () => {
-    const r = await apiRequest(btn.dataset.aiUrl, { method: 'POST' });
+    const r = await api.spendPayments.readDocumentAi(...JSON.parse(btn.dataset.aiArgs));
     const inv = r.invoice;
     const val = (v) => (typeof v === 'number' ? uiMoney(v, 'VND', 3) : esc(v ?? '—'));
     return `<div class="home-ai">
@@ -81,7 +81,7 @@ function askDialog() {
       askLog.push({ q, pending: true });
       askRender();
       try {
-        const r = await apiRequest('/ai/ask', { method: 'POST', body: JSON.stringify({ question: q }) });
+        const r = await api.aiData.askIco({ body: { question: q } });
         Object.assign(askLog[askLog.length - 1], { pending: false, answer: r.answer, links: r.links, runId: r.runId });
         input.value = '';
       } catch (err) { Object.assign(askLog[askLog.length - 1], { pending: false, error: err.message }); }
@@ -112,7 +112,7 @@ async function askFeedback(runId, value) {
   if (!x) return;
   const next = x.feedback === value ? null : value;
   try {
-    await apiRequest(`/ai/ask/${runId}/feedback`, { method: 'POST', body: JSON.stringify({ value: next }) });
+    await api.aiData.askFeedback(runId, { body: { value: next } });
     x.feedback = next;
     askRender();
   } catch (err) { uiAlert(err.message); }

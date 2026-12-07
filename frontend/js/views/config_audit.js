@@ -1,5 +1,5 @@
 /* =========================================================
-   Sức khoẻ hạ tầng → Cấu hình (ICO v2 G9a): baseline ESXi / cluster / VM. Data: /api/baseline (baseline/service.report —
+   Sức khoẻ hạ tầng → Cấu hình (ICO v2 G9a): baseline ESXi / cluster / VM. Data: baseline (baseline/service.report —
    the same numbers as the Excel / PDF and Inbox). Rules and exceptions: admin (server-checked).
    ========================================================= */
 const cfgState = { rule: '', q: '', data: null };
@@ -14,7 +14,7 @@ async function renderConfigAuditView() {
   if (p.has('q')) cfgState.q = p.get('q');
   mount.innerHTML = uiLoading();
   try {
-    cfgState.data = await apiRequest('/baseline');
+    cfgState.data = await api.baseline.report();
     cfgRender(mount);
   } catch (err) { mount.innerHTML = uiError(err.message); }
 }
@@ -88,7 +88,7 @@ function cfgRender(mount) {
 async function cfgSaveRule(rule) {
   const r = cfgState.data.rules.find(x => x.rule === rule);
   const val = (k) => { const el = document.querySelector(`[data-cfg-rule="${CSS.escape(rule)}"][data-k="${k}"]`); return el ? (el.type === 'checkbox' ? el.checked : el.value) : r[k]; };
-  cfgState.data = await apiRequest(`/baseline/rules/${encodeURIComponent(rule)}`, { method: 'PUT', body: JSON.stringify({ enabled: val('enabled'), level: val('level'), param: val('param') }) });
+  cfgState.data = await api.baseline.saveRule(rule, { body: { enabled: val('enabled'), level: val('level'), param: val('param') } });
   cfgRender($('#configMount'));
 }
 
@@ -106,9 +106,9 @@ function cfgException(code) {
     if (!uiDatesValid($('#spDialogBody'))) return;
     const scope = $('#cfgExcScope').value;
     try {
-      cfgState.data = await apiRequest('/baseline/exceptions', { method: 'POST', body: JSON.stringify({
+      cfgState.data = await api.baseline.addException({ body: {
         rule: f.rule, scope, vcenterKey: f.vcenterKey, entity: scope === 'cluster' ? f.cluster : f.entity,
-        reason: $('#cfgExcReason').value, until: $('#cfgExcUntil').value }) });
+        reason: $('#cfgExcReason').value, until: $('#cfgExcUntil').value } });
       $('#spDialog').close();
       cfgRender($('#configMount'));
     } catch (err) { $('#spDialogMsg').textContent = err.message; }
@@ -130,13 +130,13 @@ function cfgBind(mount) {
   });
   mount.addEventListener('click', async (e) => {
     const dl = e.target.closest('[data-cfg-dl]');
-    if (dl) { uiDownload(`${API_BASE}/baseline/report.${dl.dataset.cfgDl}`, { method: 'GET' }, `ICO_Baseline_cau_hinh.${dl.dataset.cfgDl}`); return; }
+    if (dl) { ({ pdf: api.baseline.reportPdf, xlsx: api.baseline.reportXlsx })[dl.dataset.cfgDl].download(undefined, `ICO_Baseline_cau_hinh.${dl.dataset.cfgDl}`); return; }
     const x = e.target.closest('[data-cfg-exc]');
     const u = e.target.closest('[data-cfg-unexc]');
     try {
       if (x) cfgException(x.dataset.cfgExc);
       if (u && await uiConfirm('Bỏ ngoại lệ này? Lệch sẽ hiện lại trong danh sách và Inbox.')) {
-        cfgState.data = await apiRequest(`/baseline/exceptions/${encodeURIComponent(u.dataset.cfgUnexc)}`, { method: 'DELETE' });
+        cfgState.data = await api.baseline.deleteException(u.dataset.cfgUnexc);
         cfgRender(mount);
       }
     } catch (err) { uiAlert(err.message); }

@@ -1,7 +1,7 @@
 /* =========================================================
    Sức khoẻ hạ tầng (Giai đoạn 1): Datastore · Snapshot VM · Alarm vCenter · Sức khoẻ host.
-   Data: /api/infra/* (state stored at each vCenter sync — no call to vCenter from here).
-   Cài đặt → Cảnh báo: /api/settings/alerts (admin).
+   Data: infra/* (state stored at each vCenter sync — no call to vCenter from here).
+   Cài đặt → Cảnh báo: settings/alerts (admin).
    ========================================================= */
 const infraState = { sub: 'datastores', q: '', onlyIssues: false, data: {}, summary: null, error: null, loading: false };
 const INFRA_TABS = { datastores: 'infra-ds', snapshots: 'infra-snap', alarms: 'infra-alarm', hosts: 'infra-health', storage: 'infra-storage' };
@@ -20,11 +20,11 @@ async function infraLoad(force) {
   const sub = infraState.sub;
   if (infraState.data[sub] && !force) return;
   infraState.loading = true;
-  const q = `?vcenter=${encodeURIComponent(infraVc())}`;
+  const opts = { query: { vcenter: infraVc() } };
   try {
     const [summary, rows] = await Promise.all([
-      apiRequest(`/infra/summary${q}`),
-      apiRequest(sub === 'storage' ? '/infra/storage' : `/infra/${{ datastores: 'datastores', snapshots: 'snapshots', alarms: 'alarms', hosts: 'health' }[sub]}${q}`)]);
+      api.infra.summary(opts),
+      sub === 'storage' ? api.infra.storage() : api.infra[{ datastores: 'datastores', snapshots: 'snapshots', alarms: 'alarms', hosts: 'health' }[sub]](opts)]);
     infraState.summary = summary;
     infraState.data[sub] = rows;
     infraState.error = null;
@@ -86,7 +86,7 @@ async function infraOpenAlarm(vc, key) {
   let sensors = [];
   if (a.entityType === 'host') {
     try {
-      if (!infraState.data.hosts) infraState.data.hosts = await apiRequest(`/infra/health?vcenter=${encodeURIComponent(infraVc())}`);
+      if (!infraState.data.hosts) infraState.data.hosts = await api.infra.health({ query: { vcenter: infraVc() } });
       const h = infraState.data.hosts.find(x => x.vcenterKey === a.vcenterKey && x.host === a.entity);
       sensors = h ? h.issues || [] : [];
     } catch (err) { sensors = []; }
@@ -329,7 +329,7 @@ function infraBind() {
     if (sync) {
       sync.disabled = true;
       try {
-        const r = await apiRequest('/infra/storage/sync', { method: 'POST' });
+        const r = await api.infra.storageSync();
         const bad = r.results.filter(x => !x.ok);
         if (bad.length) uiAlert(bad.map(x => `${x.key}: ${x.error || 'đang đồng bộ'}`).join('\n'));
         await infraLoad(true); infraRender();
@@ -354,7 +354,7 @@ async function infraOpenDatastore(vc, key) {
   if (!d) return;
   uiPanelDialog(`Datastore ${esc(d.name)}`, `${uiLoading()}`, '<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>');
   let h;
-  try { h = await apiRequest(`/infra/datastores/${encodeURIComponent(vc)}/${encodeURIComponent(key)}/history?days=30`); }
+  try { h = await api.infra.datastoreHistory(vc, key, { query: { days: 30 } }); }
   catch (err) { $('#spDialogBody .sp-dialog-body').innerHTML = uiError(err.message); return; }
   $('#spDialogBody .sp-dialog-body').innerHTML = `
     <dl class="sp-dl">
@@ -390,7 +390,7 @@ async function renderMonthlySettings() {
   if (!uiIsAdmin()) { mount.innerHTML = uiNote('Chỉ quản trị viên xem và sửa người nhận báo cáo tháng.'); return; }
   mount.innerHTML = uiLoading();
   let cfg;
-  try { cfg = await apiRequest('/monthly-report/settings'); } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  try { cfg = await api.monthlyReport.getSettings(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const draw = (c, note) => {
     const rows = c.notices.map(n => `<tr><td>${esc(n.month)}</td><td class="wrap">${esc(n.recipient)}</td>
       <td>${uiTag(MR_STATUS[n.status] || n.status)}</td><td>${esc(n.sentAt || '—')}</td><td class="wrap">${esc(n.error || '')}</td></tr>`).join('');
@@ -420,7 +420,7 @@ async function renderMonthlySettings() {
     if (note) uiSetStatus($('#mrMsg'), note[0], note[1]);
     $('#mrSave').onclick = async () => {
       try {
-        const out = await apiRequest('/monthly-report/settings', { method: 'PUT', body: JSON.stringify({ enabled: $('#mrOn').checked, dryRun: $('#mrDry').checked, recipients: $('#mrTo').value, holidays: $('#mrHol').value.replace(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g, (_, d, m, y) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`), weeklyEnabled: $('#mrWkOn').checked, weeklyDryRun: $('#mrWkDry').checked }) });
+        const out = await api.monthlyReport.putSettings({ body: { enabled: $('#mrOn').checked, dryRun: $('#mrDry').checked, recipients: $('#mrTo').value, holidays: $('#mrHol').value.replace(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g, (_, d, m, y) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`), weeklyEnabled: $('#mrWkOn').checked, weeklyDryRun: $('#mrWkDry').checked } });
         draw(out, ['Đã lưu.', 'ok']);
       } catch (err) { uiSetStatus($('#mrMsg'), err.message, 'error'); }
     };
@@ -428,7 +428,7 @@ async function renderMonthlySettings() {
       const n = c.recipients.split(',').filter(x => x.trim()).length;   // the run uses the saved settings, not unsaved edits
       if (!await uiConfirm(c.dryRun ? 'Chạy thử báo cáo tháng: chỉ lập danh sách người nhận, không gửi email.' : `Chạy ngay báo cáo tháng: gửi email thật tới ${n} người nhận. Không hoàn tác được.`, { danger: false })) return;
       try {
-        const out = await apiRequest('/monthly-report/run', { method: 'POST' });
+        const out = await api.monthlyReport.runNow();
         const r = out.result;
         draw(out, [r ? (r.dryRun ? `Tháng ${r.month}: đã lập danh sách ${r.recipients} người nhận (chạy thử, không gửi).` : `Tháng ${r.month}: gửi ${r.sent}, lỗi ${r.failed}.`)
           : 'Tháng trước đã gửi xong — không gửi lại.', r && r.failed ? 'error' : 'ok']);
@@ -436,7 +436,7 @@ async function renderMonthlySettings() {
     };
     $('#mrWkRun').onclick = async () => {
       try {
-        const out = await apiRequest('/monthly-report/run-weekly', { method: 'POST' });
+        const out = await api.monthlyReport.runWeeklyNow();
         const r = out.result;
         draw(out, [r ? (r.dryRun ? `Tuần ${r.week}: đã lập danh sách ${r.recipients} người nhận (chạy thử, không gửi).` : `Tuần ${r.week}: gửi ${r.sent}, lỗi ${r.failed}.`)
           : 'Tuần trước đã gửi xong — không gửi lại.', r && r.failed ? 'error' : 'ok']);
@@ -444,7 +444,7 @@ async function renderMonthlySettings() {
     };
     $('#mrWkView').onclick = async () => {
       try {
-        const p = await apiRequest('/monthly-report/weekly/preview');
+        const p = await api.monthlyReport.weeklyPreview();
         $('#mrWkPreview').innerHTML = `<p class="muted-sub">${esc(p.subject)}</p><iframe sandbox="" title="Xem trước bản tin tuần" class="mr-preview" srcdoc="${esc(p.html)}"></iframe>`;
       } catch (err) { uiSetStatus($('#mrMsg'), err.message, 'error'); }
     };
@@ -461,7 +461,7 @@ async function renderXcheckRules() {
   if (!uiIsAdmin()) { mount.innerHTML = uiNote('Chỉ quản trị viên xem và sửa quy tắc đối soát.'); return; }
   mount.innerHTML = uiLoading();
   let out;
-  try { out = await apiRequest('/correlation/rules'); } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  try { out = await api.correlation.rulesGet(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const rows = out.items.map(r => `<li class="xc-rule" data-rule="${esc(r.rule)}">
       <label class="finding-filter-item"><input type="checkbox" data-on ${r.on ? 'checked' : ''}><span class="mono">${esc(r.rule)}</span></label>
       <span class="xc-rule-name">${esc(r.label)}${r.spend ? ' ' + uiTag('Opex') : ''}<span class="muted-sub">${esc(r.groupLabel)}</span></span>
@@ -479,7 +479,7 @@ async function renderXcheckRules() {
       rules[tr.dataset.rule] = v;
     });
     try {
-      await apiRequest('/correlation/rules', { method: 'PUT', body: JSON.stringify({ rules }) });
+      await api.correlation.rulesPut({ body: { rules } });
       uiSetStatus($('#xcMsg'), 'Đã lưu. Áp dụng ở lần đồng bộ tới.', 'ok');
     } catch (err) { uiSetStatus($('#xcMsg'), err.message, 'error'); }
   };
@@ -492,7 +492,7 @@ async function renderAlertSettings() {
   if (!uiIsAdmin()) { mount.innerHTML = uiNote('Chỉ quản trị viên xem và sửa quy tắc cảnh báo.'); return; }
   mount.innerHTML = uiLoading();
   let cfg;
-  try { cfg = await apiRequest('/settings/alerts'); } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  try { cfg = await api.infra.getAlertRules(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const chans = cfg.channels;
   const chanBox = (r) => chans.length
     ? `<div class="alert-chans">${chans.map(c => `<label class="infra-check"><input type="checkbox" data-al-chan="${esc(r.source)}" value="${esc(c.id)}"${r.channels.includes(c.id) ? ' checked' : ''}> ${esc(c.name)} (${esc(({ discord: 'Discord', teams: 'Teams', slack: 'Slack', telegram: 'Telegram', email: 'email' })[c.kind] || c.kind)})</label>`).join('')}</div>
@@ -524,7 +524,7 @@ async function renderAlertSettings() {
     const rules = $$('[data-al-row]').map(tr => ({ source: tr.dataset.alRow, enabled: tr.querySelector('[data-al-on]').checked,
       minLevel: tr.querySelector('[data-al-level]').value, channels: $$(`[data-al-chan="${tr.dataset.alRow}"]:checked`).map(c => c.value) }));
     const body = { rules, quiet: { enabled: $('#alQuietOn').checked, start: $('#alQuietStart').value, end: $('#alQuietEnd').value } };
-    try { await apiRequest('/settings/alerts', { method: 'PUT', body: JSON.stringify(body) }); uiSetStatus($('#alertMsg'), 'Đã lưu — áp dụng từ lượt kiểm tra cảnh báo kế tiếp.', 'ok'); }
+    try { await api.infra.putAlertRules({ body }); uiSetStatus($('#alertMsg'), 'Đã lưu — áp dụng từ lượt kiểm tra cảnh báo kế tiếp.', 'ok'); }
     catch (err) { uiSetStatus($('#alertMsg'), err.message, 'error'); }
   };
 }

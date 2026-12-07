@@ -34,7 +34,7 @@ function spImpOpen(kind) {
   refreshIcons();
   const body = dlg.body;
   body.querySelector('[data-imp-template]').onclick = async () => {
-    try { await uiDownload(`/api/spend/import/template.xlsx?kind=${kind}`, {}, `mau-nhap-${kind}.xlsx`); }
+    try { await api.spendImport.template.download({ query: { kind } }, `mau-nhap-${kind}.xlsx`); }
     catch (err) { uiSetStatus('#spImpMsg', err.message, 'error'); }
   };
   body.querySelector('[data-imp-file]').onchange = (e) => {
@@ -49,7 +49,7 @@ function spImpOpen(kind) {
     uiSetStatus('#spImpMsg', 'Đang đọc file…', '');
     try {
       const fd = new FormData(); fd.append('file', spImp.file);
-      spImp.preview = await apiRequest(`/spend/import/preview?kind=${kind}`, { method: 'POST', body: fd });
+      spImp.preview = await api.spendImport.preview({ query: { kind }, body: fd });
       uiSetStatus('#spImpMsg', '', '');
       spImpRender(body);
     } catch (err) { uiSetStatus('#spImpMsg', err.message, 'error'); }
@@ -108,7 +108,7 @@ function spImpRender(body) {
     uiSetStatus('#spImpMsg', 'Đang nhập…', '');
     try {
       const fd = new FormData(); fd.append('file', spImp.file);
-      const r = await apiRequest(`/spend/import/commit?kind=${kind}&skipErrors=${skip && skip.checked ? 'true' : 'false'}`, { method: 'POST', body: fd });
+      const r = await api.spendImport.commit({ query: { kind, skipErrors: skip && skip.checked ? 'true' : 'false' }, body: fd });
       body.querySelector('[data-imp-result]').innerHTML = `<div class="insight-box"><strong>Đã nhập ${esc(r.created.length)} ${SP_IMP_UNIT[kind]}.</strong>
         ${r.created.length ? `<span class="muted-sub">${esc(r.created.slice(0, 30).join(', '))}${r.created.length > 30 ? '…' : ''}</span>` : ''}</div>`;
       uiSetStatus('#spImpMsg', '', '');

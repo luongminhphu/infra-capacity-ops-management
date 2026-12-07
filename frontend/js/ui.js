@@ -398,12 +398,12 @@ const spTimeSafe = (iso) => uiDateTime(iso);
 /* The 4 standard levels (+ info) as [pill tone, label] — same words on every page and report. */
 /* One request per path shared by callers asking within ttlMs; a failed request is dropped so the next caller retries. */
 const uiSharedReqs = new Map();
-function apiShared(path, ttlMs) {
-  const hit = uiSharedReqs.get(path);
+function apiShared(fn, ttlMs) {   // fn = a no-argument library call, e.g. api.contention.report; keyed by the function
+  const hit = uiSharedReqs.get(fn);
   if (hit && Date.now() - hit.at <= ttlMs) return hit.p;
-  const entry = { at: Date.now(), p: apiRequest(path) };
-  uiSharedReqs.set(path, entry);
-  entry.p.catch(() => { if (uiSharedReqs.get(path) === entry) uiSharedReqs.delete(path); });
+  const entry = { at: Date.now(), p: fn() };
+  uiSharedReqs.set(fn, entry);
+  entry.p.catch(() => { if (uiSharedReqs.get(fn) === entry) uiSharedReqs.delete(fn); });
   return entry.p;
 }
 const UI_LEVELS = { crit: ['crit', 'VƯỢT NGƯỠNG'], bad: ['bad', 'CẢNH BÁO'], warn: ['warn', 'THEO DÕI'], ok: ['ok', 'AN TOÀN'], info: ['na', 'Thông tin'] };   // MASTER §3 words
@@ -445,7 +445,7 @@ function uiSaveBlob(blob, filename) {
    only what backend/app/exports.py marks archivable. */
 function reportArchiveOn() { return uiPref('reportArchive', false) === true; }
 
-/* ---------- Per-user preferences, kept on the server (/api/me/prefs) ----------
+/* ---------- Per-user preferences, kept on the server (/me/prefs) ----------
    Theme, history range / grouping, AI summary and archive toggles follow the user across browsers.
    localStorage mirrors them (theme is applied before sign-in, no flash) and holds the old values once,
    which are sent up the first time the server has none. */
@@ -475,8 +475,8 @@ function uiSetPref(key, value) {
 function uiFlushPrefs() {
   const body = uiPrefs.pending;
   uiPrefs.pending = {};
-  if (!Object.keys(body).length || typeof apiRequest !== 'function') return;
-  apiRequest('/me/prefs', { method: 'PUT', body: JSON.stringify(body) }).catch(() => { /* preference only */ });
+  if (!Object.keys(body).length || typeof api !== 'object') return;
+  api.home.putPrefs({ body }).catch(() => { /* preference only */ });
 }
 /* After sign-in: read the server copy; values only this browser knows are sent up once. */
 function uiLoadPrefs() {
@@ -485,7 +485,7 @@ function uiLoadPrefs() {
 }
 async function uiReadPrefs() {
   let got;
-  try { got = (await apiRequest('/me/prefs')) || {}; } catch (err) { return uiPrefs.data; }
+  try { got = (await api.home.getPrefs()) || {}; } catch (err) { return uiPrefs.data; }
   uiPrefs.data = { ...got, ...uiPrefs.data };   // a toggle clicked while loading wins
   uiPrefs.loaded = true;
   Object.keys(UI_PREF_KEYS).forEach((k) => {

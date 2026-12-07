@@ -1,6 +1,6 @@
 /* =========================================================
    Sức khoẻ hạ tầng → Bảo vệ endpoint (Sophos Central, đợt E7) + khối Sophos trên thẻ VM.
-   Số liệu từ /api/endpoint (endpoint/service.report) — cùng nguồn với PDF / Excel và Inbox.
+   Số liệu từ endpoint (endpoint/service.report) — cùng nguồn với PDF / Excel và Inbox.
    ========================================================= */
 const EP_HEALTH = { good: 'Tốt', suspicious: 'Đáng ngờ', bad: 'Xấu', unknown: 'Chưa rõ' };
 const epState = { q: '', m: '', h: '' };
@@ -24,7 +24,7 @@ function epVm(v) {
   return v ? xcCiLink(v) : '<span class="muted-sub">không khớp VM nào</span>';
 }
 
-/* Why agents are not matched to VMs, from /api/endpoint diagnostics; [] when everything is fine. */
+/* Why agents are not matched to VMs, from endpoint diagnostics; [] when everything is fine. */
 function epDiagnosticNotes(d) {
   const g = d.diagnostics;
   if (!g) return [];
@@ -56,7 +56,7 @@ async function renderEndpointView() {
   epState.h = q.get('h') || '';
   mount.innerHTML = uiLoading();
   let d;
-  try { d = await apiCached('/endpoint', { onFresh: apiFreshRedraw(mount, renderEndpointView) }); } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  try { d = await api.endpoint.endpointReport({ cache: { onFresh: apiFreshRedraw(mount, renderEndpointView) } }); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   if (!d.configured) {
     mount.innerHTML = `<section class="panel">${uiIsAdmin()
       ? uiEmpty('Chưa có nguồn Sophos Central — thêm ở Nguồn dữ liệu → “+ Sophos Central”.', '<button class="btn btn-secondary btn-sm" type="button" data-nav-link="set-sources">Mở Nguồn dữ liệu</button>')
@@ -122,7 +122,7 @@ async function renderEndpointView() {
   epList();
   qi.oninput = () => { epState.q = qi.value; uiSetHashParams({ q: epState.q.trim() }); clearTimeout(epState.t); epState.t = setTimeout(epList, 300); };
   mount.querySelectorAll('[data-ep-dl]').forEach(b => {
-    b.onclick = () => uiDownload(`${API_BASE}/endpoint/report.${b.dataset.epDl}`, { method: 'GET' }, `ICO_Bao_ve_endpoint.${b.dataset.epDl}`);
+    b.onclick = () => ({ pdf: api.endpoint.reportPdf, xlsx: api.endpoint.reportXlsx })[b.dataset.epDl].download(undefined, `ICO_Bao_ve_endpoint.${b.dataset.epDl}`);
   });
   $('#epM').onchange = (ev) => { epState.m = ev.target.value; uiSetHashParams({ m: epState.m }); epList(); };
   $('#epH').onchange = (ev) => { epState.h = ev.target.value; uiSetHashParams({ h: epState.h }); epList(); };
@@ -154,7 +154,7 @@ async function epClick(ev) {
   if (pin) { const e = epState.data.endpoints.find(x => `${x.sourceKey}|${x.endpointId}` === pin.dataset.epPin); if (e) epPinDialog(e); }
   if (un && await uiConfirm('Bỏ ghép tay? Endpoint sẽ được ghép lại tự động.', { okLabel: 'Bỏ ghép tay' })) {
     const [src, id] = un.dataset.epUnpin.split('|');
-    try { await apiRequest(`/endpoint/pins/${encodeURIComponent(src)}/${encodeURIComponent(id)}`, { method: 'DELETE' }); await renderEndpointView(); epFocusRow(un.dataset.epUnpin); }
+    try { await api.endpoint.pinRemove(src, id); await renderEndpointView(); epFocusRow(un.dataset.epUnpin); }
     catch (err) { uiAlert(err.message); }
   }
 }
@@ -184,7 +184,7 @@ function epPinDialog(e) {
   let t;
   $('#epPinQ', dlg.el).oninput = (ev) => { clearTimeout(t); const v = ev.target.value.trim();
     t = setTimeout(async () => { if (v.length < 2) return show(e.match.candidates);
-      try { show(await apiRequest(`/endpoint/vm-candidates?q=${encodeURIComponent(v)}`)); } catch (err) { $('#epPinErr', dlg.el).textContent = err.message; } }, 300); };
+      try { show(await api.endpoint.vmCandidates({ query: { q: v } })); } catch (err) { $('#epPinErr', dlg.el).textContent = err.message; } }, 300); };
   dlg.el.querySelector('[data-ui-close2]').onclick = () => dlg.close();
   dlg.el.querySelector('form').onsubmit = async (ev) => {
     ev.preventDefault();
@@ -192,7 +192,7 @@ function epPinDialog(e) {
     if (!sel) { err.textContent = 'Chọn một VM.'; return; }
     if (!why) { err.textContent = 'Nhập lý do.'; return; }
     try {
-      await apiRequest('/endpoint/pins', { method: 'POST', body: JSON.stringify({ sourceKey: e.sourceKey, endpointId: e.endpointId, vcenterKey: sel.vcenterKey, vm: sel.vm, reason: why }) });
+      await api.endpoint.pinAdd({ body: { sourceKey: e.sourceKey, endpointId: e.endpointId, vcenterKey: sel.vcenterKey, vm: sel.vm, reason: why } });
       dlg.close(); await uiAlert('Đã ghép tay — áp dụng ngay.'); await renderEndpointView(); epFocusRow(`${e.sourceKey}|${e.endpointId}`);
     } catch (x) { err.textContent = x.message; }
   };

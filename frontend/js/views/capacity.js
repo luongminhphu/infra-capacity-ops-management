@@ -62,10 +62,10 @@ function renderCapacityKpis() {
     + uiKpiStrip(kpis);
   // The sidebar "Capacity N" counts open inbox items (resource contention): they raise the verdict, and the line under it
   // repeats the badge's number, so the page never reads AN TOÀN next to a CẢNH BÁO badge.
-  // Same numbers as the Nghẽn tab: /api/contention summary (VM + host over threshold, whole organisation). Optional: no data /
+  // Same numbers as the Nghẽn tab: api.contention.report summary (VM + host over threshold, whole organisation). Optional: no data /
   // error -> no cell. One request per minute across re-renders; a newer render wins (gen).
   const gen = (box.dataset.gen = String(Number(box.dataset.gen || 0) + 1));
-  apiShared('/contention', 60000).catch(() => null).then(d => {
+  apiShared(api.contention.report, 60000).catch(() => null).then(d => {
     const strip = box.querySelector('.kpi-strip');
     if (!d || !(d.summary.vms || d.summary.hosts) || box.dataset.gen !== gen || !strip) return;
     const s = d.summary, lv = s.level;
@@ -504,7 +504,7 @@ async function exportInventoryXlsx(kind, btn) {
              appState.vmTableSearch.trim() ? `tìm "${appState.vmTableSearch.trim()}"` : null].filter(Boolean).join(' · ') || 'không' },
       { k: 'Xuất lúc', v: new Date().toLocaleString('vi-VN') },
     ] });
-    await api.downloadXlsx(payload);
+    await api.exportFiles.exportXlsx.download({ body: payload }, `${payload.filename || 'export'}.xlsx`);
   } catch (err) {
     showValidationBanner([`Không thể xuất Excel: ${err.message}`], []);
   } finally {

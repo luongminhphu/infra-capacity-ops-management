@@ -1,6 +1,6 @@
 /* =========================================================
    Sự cố & thay đổi → Cửa sổ bảo trì (#/incidents/maintenance) + SLA hệ thống (#/incidents/sla).
-   Số liệu từ /api/maintenance, /api/sla (events/sla.py) — SLA cũng hiện trong Hồ sơ hệ thống.
+   Số liệu từ maintenance, sla (events/sla.py) — SLA cũng hiện trong Hồ sơ hệ thống.
    ========================================================= */
 const MW_SCOPE = { all: 'Toàn bộ hạ tầng', system: 'Một hệ thống', ci: 'Một đối tượng (host, máy chủ, datastore…)' };
 const MW_STATE = { active: 'Đang bảo trì', planned: 'Sắp tới', done: 'Đã xong' };
@@ -11,8 +11,8 @@ async function renderMaintenanceView() {
   mount.innerHTML = uiLoading();
   let d, systems = [];
   try {
-    d = await apiRequest('/maintenance');
-    if (d.canManage) systems = (await apiRequest('/systems?limit=500')).items;
+    d = await api.sla.listWindows();
+    if (d.canManage) systems = (await api.owners.listSystems({ query: { limit: 500 } })).items;
   } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const rows = d.items.map(w => `<tr><td><b>${esc(w.title)}</b>${w.note ? `<span class="muted-sub">${esc(w.note)}</span>` : ''}</td>
       <td>${esc(MW_SCOPE[w.scope])}${w.scopeName ? `<span class="muted-sub">${esc(w.scopeName)}</span>` : ''}</td>
@@ -44,14 +44,14 @@ async function renderMaintenanceView() {
       const body = { title: $('#mwTitle').value.trim(), scope: scope.value, note: $('#mwNote').value.trim(),
         startsAt: new Date($('#mwStart').value).toISOString(), endsAt: new Date($('#mwEnd').value).toISOString(),
         scopeId: scope.value === 'system' ? Number($('#mwSys').value) : scope.value === 'ci' ? Number($('#mwCi').value) : null };
-      try { await apiRequest('/maintenance', { method: 'POST', body: JSON.stringify(body) }); renderMaintenanceView(); }
+      try { await api.sla.createWindow({ body }); renderMaintenanceView(); }
       catch (err) { uiSetStatus($('#mwMsg'), err.message, 'error'); }
     };
   }
   mount.querySelectorAll('[data-mw-del]').forEach(b => {
     b.onclick = async () => {
       if (!(await uiConfirm('Xoá cửa sổ bảo trì này? Cảnh báo trong khung giờ đó sẽ được xử lý như bình thường ở vòng sau.'))) return;
-      try { await apiRequest(`/maintenance/${encodeURIComponent(b.dataset.mwDel)}`, { method: 'DELETE' }); renderMaintenanceView(); }
+      try { await api.sla.deleteWindow(b.dataset.mwDel); renderMaintenanceView(); }
       catch (err) { uiAlert(err.message); }
     };
   });
@@ -64,7 +64,7 @@ async function renderSlaView() {
   if (!mount) return;
   mount.innerHTML = uiLoading();
   let d;
-  try { d = await apiRequest(`/sla${slaState.month ? `?month=${slaState.month}` : ''}`); } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  try { d = await api.sla.slaReport({ query: { month: slaState.month || undefined } }); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const rows = d.items.map(r => `<tr><td><b>${esc(r.code)}</b> ${esc(r.name)}</td><td>${esc(r.criticality ?? '—')}</td>
       <td class="num">${esc(uiNumber(r.availability))} %</td><td class="num">${esc(uiNumber(r.target))} %</td><td>${uiLevelPill(r.level)}</td>
       <td class="num">${esc(uiNumber(r.downtimeMinutes))}</td><td class="num">${esc(uiNumber(r.maintenanceMinutes))}</td></tr>`).join('');
@@ -96,7 +96,7 @@ async function renderKpiView() {
   if (!mount) return;
   mount.innerHTML = uiLoading();
   let d;
-  try { d = await apiRequest('/kpi'); } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  try { d = await api.sla.kpiHistory(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const mlabel = (m) => `${m.slice(5)}/${m.slice(2, 4)}`;
   const trend = (vals, better) => {
     const xs = vals.filter(v => v != null);

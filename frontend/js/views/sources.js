@@ -69,7 +69,7 @@ function srcRow(it) {
 
 async function loadSources() {
   try {
-    const r = await apiRequest('/admin/sources');
+    const r = await api.sources.listSources();
     srcState.items = r.items;
     srcState.domainTypes = r.domainTypes;
     srcKeyBox(r);
@@ -102,7 +102,7 @@ function srcKeyBox(r) {
   const b = $('#btnSrcRotate');
   if (b) b.onclick = async () => {
     b.disabled = true;
-    try { const x = await apiRequest('/admin/sources/rotate-secrets', { method: 'POST' }); srcSetStatus(`Đã mã hoá lại ${fmtInt(x.rotated)} mật khẩu / API key.`); await loadSources(); }
+    try { const x = await api.sources.rotateSecrets(); srcSetStatus(`Đã mã hoá lại ${fmtInt(x.rotated)} mật khẩu / API key.`); await loadSources(); }
     catch (err) { srcSetStatus(err.message, true); b.disabled = false; }
   };
 }
@@ -112,7 +112,7 @@ async function loadOrphans() {
   const mount = $('#srcOrphans');
   if (!mount) return;
   let r;
-  try { r = await apiRequest('/admin/sources/orphans'); } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  try { r = await api.sources.listOrphans(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const rows = r.items.map(o => `<tr>
       <td><b>${esc(o.key)}</b><span class="muted-sub">${esc(o.familyLabel)}</span></td>
       <td>${o.lastSeen ? uiDateTime(o.lastSeen, 'short') : '—'}</td>
@@ -140,7 +140,7 @@ function purgeOrphanDialog(family, key) {
     btn.disabled = true;
     uiSetStatus($('#spDialogMsg'), 'Đang xoá theo từng lô…');
     try {
-      const x = await apiRequest('/admin/sources/orphans/purge', { method: 'POST', body: JSON.stringify({ family, key, confirm: $('#orphanConfirm').value.trim() }) });
+      const x = await api.sources.purgeOrphan({ body: { family, key, confirm: $('#orphanConfirm').value.trim() } });
       $('#spDialog').close();
       srcSetStatus(`Đã xoá ${fmtInt(x.rows)} dòng dữ liệu của ${key}.`);
       loadOrphans();
@@ -295,7 +295,7 @@ function bindSourcesPanel() {
     if (del) {
       const it = srcState.items.find(i => i.id === Number(del.dataset.srcDel));
       if (!it || !await uiConfirm(`Xoá kết nối "${it.name}"? Dữ liệu lịch sử đã thu thập vẫn được giữ.`)) return;
-      try { await apiRequest(`/admin/sources/${it.id}`, { method: 'DELETE' }); srcSetStatus(`Đã xoá ${it.name}.`); afterSourcesChanged(); }
+      try { await api.sources.deleteSource(it.id); srcSetStatus(`Đã xoá ${it.name}.`); afterSourcesChanged(); }
       catch (err) { srcSetStatus(err.message, true); }
     }
   });
@@ -305,7 +305,7 @@ function bindSourcesPanel() {
     const it = srcState.items.find(i => i.id === Number(t.dataset.srcToggle));
     t.disabled = true;
     try {
-      await apiRequest(`/admin/sources/${it.id}`, { method: 'PUT', body: JSON.stringify({ ...it, enabled: t.checked }) });
+      await api.sources.updateSource(it.id, { body: { ...it, enabled: t.checked } });
       srcSetStatus(`${it.name}: ${t.checked ? 'đã bật' : 'đã tắt'} đồng bộ.`);
       afterSourcesChanged();
     } catch (err) { t.checked = !t.checked; srcSetStatus(err.message, true); }
@@ -314,7 +314,7 @@ function bindSourcesPanel() {
   $('#btnSrcImportEnv').addEventListener('click', async () => {
     if (!await uiConfirm('Sao chép mọi vCenter / NetBackup đang khai báo bằng biến môi trường (kèm mật khẩu, API key) vào giao diện? Sau đó có thể xoá các biến VCENTER_i_* / NETBACKUP_i_* khỏi ConfigMap / Secret.')) return;
     try {
-      const r = await apiRequest('/admin/sources/import-env', { method: 'POST' });
+      const r = await api.sources.importEnv();
       srcSetStatus(r.added.length ? `Đã chuyển ${r.added.length} nguồn: ${r.added.join(', ')}.` : 'Không có nguồn mới để chuyển.');
       afterSourcesChanged();
     } catch (err) { srcSetStatus(err.message, true); }
@@ -331,7 +331,7 @@ function bindSourcesPanel() {
     srcSetResult('Đang kiểm tra kết nối…', true);
     $('#srcResult').className = 'src-result';
     try {
-      const r = await apiRequest('/admin/sources/test', { method: 'POST', body: JSON.stringify(srcFormPayload()) });
+      const r = await api.sources.testSource({ body: srcFormPayload() });
       srcSetResult(r.message, r.ok);
       if (srcState.editing) loadSources();
     } catch (err) { srcSetResult(err.message, false); }
@@ -345,8 +345,8 @@ function bindSourcesPanel() {
     try {
       const p = srcFormPayload();
       const r = srcState.editing
-        ? await apiRequest(`/admin/sources/${srcState.editing.id}`, { method: 'PUT', body: JSON.stringify(p) })
-        : await apiRequest('/admin/sources', { method: 'POST', body: JSON.stringify(p) });
+        ? await api.sources.updateSource(srcState.editing.id, { body: p })
+        : await api.sources.createSource({ body: p });
       closeSourceDialog();
       await afterSourcesChanged();
       if (r.enabled && r.id) {                // read it at once: no waiting for the next scheduler round
@@ -394,7 +394,7 @@ async function srcSyncOne(btn) {
   btn.disabled = true;
   srcSetStatus(`Đang đọc ${it.name}…`);
   try {
-    const r = await apiRequest(`/admin/sources/${it.id}/sync`, { method: 'POST' });
+    const r = await api.sources.syncSource(it.id);
     srcSetStatus(r.ok ? `${it.name}: đồng bộ thành công.` : `${it.name}: ${r.error || 'đồng bộ thất bại'}.`, !r.ok);
     await loadSources();
     if (typeof refreshSourceStatus === 'function') refreshSourceStatus();

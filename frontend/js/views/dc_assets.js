@@ -1,7 +1,7 @@
 /* =========================================================
    Tài sản → Thiết bị Data Center: danh sách nhập từ Excel, tuổi theo chính sách Green (≥ 5 năm),
    bảo hành phần cứng / license – firmware ghép theo số serial với Opex.
-   Data: /api/assets/dc (list), /api/assets/dc/import/preview|commit (admin).
+   Data: assets/dc (list), assets/dc/import/preview|commit (admin).
    ========================================================= */
 const dcState = { data: null, warranty: null, wCase: '', error: null, q: '', cat: '', age: '', level: '', onlyIssues: false, showRemoved: false, file: null, sel: new Set() };
 const DC_AGE = { le3: '≤ 3 năm', '3to5': '3 – 5 năm', ge5: '≥ 5 năm', unknown: 'Chưa có ngày' };
@@ -13,7 +13,7 @@ const DC_COV = { active: ['ok', 'AN TOÀN', 'Còn hiệu lực'], planned: ['war
 
 async function dcLoad() {
   try {
-    [dcState.data, dcState.warranty] = await Promise.all([apiRequest('/assets/dc'), apiRequest('/assets/dc/warranty-check').catch(() => null)]);
+    [dcState.data, dcState.warranty] = await Promise.all([api.dcAssets.listAssets(), api.dcAssets.warrantyCheck().catch(() => null)]);
     dcState.error = null;
   } catch (err) { dcState.error = err.message; }
 }
@@ -198,7 +198,7 @@ function dcOpen(id) {
   const del = $('#dcDel');
   if (del) del.onclick = async () => {
     if (!await uiConfirm(`Xoá thiết bị ${a.deviceId || a.serial}? Lần nhập Excel sau sẽ thêm lại nếu còn trong file.`, { danger: true })) return;
-    try { await apiRequest(`/assets/dc/${a.id}`, { method: 'DELETE' }); $('#spDialog').close(); await dcLoad(); dcRender(); }
+    try { await api.dcAssets.deleteAsset(a.id); $('#spDialog').close(); await dcLoad(); dcRender(); }
     catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); }
   };
 }
@@ -251,7 +251,7 @@ function dcDecisionForm({ title, subtitle, base, current, defaultUntil, onDone }
       until: $('#dcdUntil').value || null, note: $('#dcdNote').value.trim() };
     $('#dcdSave').disabled = true;
     try {
-      await apiRequest('/assets/dc/decision', { method: 'POST', body: JSON.stringify(body) });
+      await api.dcAssets.decide({ body });
       $('#spDialog').close();
       if (onDone) await onDone();
     } catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); $('#dcdSave').disabled = false; }
@@ -292,7 +292,7 @@ function dcForm(a) {
       location: g('#dcfLoc'), qty: Number(g('#dcfQty') || 1), removed: g('#dcfRemoved') === '1', notes: g('#dcfNotes') };
     $('#dcfSave').disabled = true;
     try {
-      await apiRequest(a ? `/assets/dc/${a.id}` : '/assets/dc', { method: a ? 'PUT' : 'POST', body: JSON.stringify(body) });
+      await (a ? api.dcAssets.updateAsset(a.id, { body }) : api.dcAssets.createAsset({ body }));
       $('#spDialog').close();
       await dcLoad(); dcRender();
     } catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); $('#dcfSave').disabled = false; }
@@ -317,7 +317,7 @@ function dcImportDialog() {
     const fd = new FormData(); fd.append('file', dcState.file);
     uiSetStatus(msg, 'Đang đọc file…');
     try {
-      const p = await apiRequest('/assets/dc/import/preview', { method: 'POST', body: fd });
+      const p = await api.dcAssets.preview({ body: fd });
       $('#dcPreview').innerHTML = dcPreviewHtml(p);
       uiSetStatus(msg, p.counts.rows ? `Sẵn sàng nhập ${fmtInt(p.counts.rows)} dòng.` : 'Không có dòng hợp lệ.', p.counts.rows ? 'ok' : 'error');
       $('#dcCommit').disabled = !p.counts.rows;
@@ -327,7 +327,7 @@ function dcImportDialog() {
     const fd = new FormData(); fd.append('file', dcState.file);
     $('#dcCommit').disabled = true;
     try {
-      const r = await apiRequest(`/assets/dc/import/commit?markMissing=${$('#dcMarkMissing').checked}`, { method: 'POST', body: fd });
+      const r = await api.dcAssets.commit({ query: { markMissing: $('#dcMarkMissing').checked }, body: fd });
       $('#spDialog').close();
       await dcLoad(); dcRender();
       uiAlert(`Đã nhập: ${fmtInt(r.new)} mới, ${fmtInt(r.update)} cập nhật, ${fmtInt(r.same)} không đổi${r.removed ? `, ${fmtInt(r.removed)} đánh dấu đã thanh lý` : ''}${r.errors ? `; ${fmtInt(r.errors)} dòng lỗi bị bỏ qua` : ''}.`);

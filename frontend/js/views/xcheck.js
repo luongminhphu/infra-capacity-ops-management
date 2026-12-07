@@ -2,7 +2,7 @@
    Đối soát dữ liệu (đợt E): serial / IP / tài sản.
    - Hồ sơ thiết bị: khối Đối soát · Định danh & khoá · Mạng / IP · Linh kiện trên thẻ máy chủ (entity.js gọi xcDeviceHtml).
    - Trang Kiểm kê → Đối soát (#/assets/xcheck) và Tra IP (#/assets/ip).
-   Mọi số lấy từ /api/correlation/* (correlation/service.py) — cùng nguồn với PDF / Excel và Inbox.
+   Mọi số lấy từ correlation/* (correlation/service.py) — cùng nguồn với PDF / Excel và Inbox.
    ========================================================= */
 
 function xcLevel(lv) {
@@ -73,7 +73,7 @@ function xcBindActions(root, onDone) {
         return;
       }
       try {
-        await apiRequest(`/correlation/findings/${encodeURIComponent(code)}`, { method: 'POST', body: JSON.stringify({ action, reason }) });
+        await api.correlation.decide(code, { body: { action, reason } });
         if (onDone) onDone();
       } catch (err) { uiAlert(err.message); }
     };
@@ -138,8 +138,8 @@ async function renderXcheckView(only) {
   if (!only || !xcState.dev) mount.innerHTML = uiLoading();
   try {
     const [dev, fnd] = await Promise.all([
-      only === 'findings' && xcState.dev ? xcState.dev : apiRequest(`/correlation/devices?${xcQuery()}`),
-      only === 'devices' && xcState.fnd ? xcState.fnd : apiRequest(`/correlation/findings?${xcQuery({ state: xcState.state })}`)]);
+      only === 'findings' && xcState.dev ? xcState.dev : api.correlation.devices({ query: xcQuery() }),
+      only === 'devices' && xcState.fnd ? xcState.fnd : api.correlation.findings({ query: xcQuery({ state: xcState.state }) })]);
     xcState.dev = dev; xcState.fnd = fnd;
     xcDraw(mount, dev, fnd);
   } catch (err) { mount.innerHTML = uiError(err.message); }
@@ -212,7 +212,7 @@ function xcDraw(mount, dev, fnd) {
   const ms = $('#xcMissing'); if (ms) ms.onchange = (e) => { xcState.missing = e.target.value; xcSyncUrl(); renderXcheckView('devices'); };
   const st = $('#xcStateSel'); if (st) st.onchange = (e) => { xcState.state = e.target.value; xcSyncUrl(); renderXcheckView('findings'); };
   mount.querySelectorAll('[data-xc-dl]').forEach(b => {
-    b.onclick = () => uiDownload(`${API_BASE}/correlation/report.${b.dataset.xcDl}?${xcQuery()}`, { method: 'GET' }, `ICO_Doi_soat_du_lieu.${b.dataset.xcDl}`);
+    b.onclick = () => ({ pdf: api.correlation.reportPdf, xlsx: api.correlation.reportXlsx })[b.dataset.xcDl].download({ query: xcQuery() }, `ICO_Doi_soat_du_lieu.${b.dataset.xcDl}`);
   });
   mount.querySelectorAll('[data-xc-open]').forEach(b => {
     b.onclick = () => xcFindingDialog(fnd.items.find(f => f.code === b.dataset.xcOpen), () => renderXcheckView('findings'));
@@ -247,12 +247,12 @@ async function ipLookup() {
   out.innerHTML = uiLoading();
   try {
     if (v.includes('/')) {
-      const r = await apiRequest(`/correlation/ip?cidr=${encodeURIComponent(v)}`);
+      const r = await api.correlation.cidr({ query: { cidr: v } });
       out.innerHTML = `<p class="muted-sub">${esc(r.cidr)}: ${fmtInt(r.rows.length)} gán đang mở.</p>${xcIpRowsHtml(r.rows, { empty: 'Không IP nào trong dải này đang được nguồn báo.' })}`;
       return;
     }
     const at = $('#ipAt').value ? new Date($('#ipAt').value).toISOString() : '';
-    const r = await apiRequest(`/correlation/ip/${encodeURIComponent(v)}${at ? `?at=${encodeURIComponent(at)}` : ''}`);
+    const r = await api.correlation.ipLookup(v, { query: at ? { at } : undefined });
     out.innerHTML = `${r.conflict ? `<div class="insight-box">${uiLevelPill('bad')} IP ${esc(r.ip)} đang ở nhiều máy cùng lúc — xem phát hiện I01.</div>` : ''}
       <div class="panel-title" role="heading" aria-level="3">${at ? 'Đang giữ tại thời điểm đã chọn' : 'Đang giữ'}</div>
       ${xcIpRowsHtml(r.holders, { empty: at ? 'Không ai giữ IP này tại thời điểm đó.' : 'Không nguồn nào đang báo IP này.' })}

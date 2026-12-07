@@ -383,7 +383,7 @@ async function runSizing(btn, scroll = true) {
   const label = btn ? btn.textContent : '';
   if (btn) { btn.disabled = true; btn.textContent = 'Đang tính…'; }
   try {
-    const result = await api.calcSizing(payload);
+    const result = await api.sizing.sizingCalc({ body: payload });
     sizingState().result = result;
     renderSizingAdjust(result);
     renderSizingResult(result, payload, scroll);
@@ -434,7 +434,7 @@ function bindSizingView() {
   $('#sizingFile').addEventListener('change', e => { importSizingFile(e.target.files && e.target.files[0]); e.target.value = ''; });
   $('#btnSizingTemplate').addEventListener('click', async e => {
     const b = e.currentTarget; const l = b.textContent; b.disabled = true; b.textContent = 'Đang tải…';
-    try { await api.downloadSizingTemplate(); } catch (err) { showValidationBanner([`Không tải được file mẫu: ${err.message}`], []); }
+    try { await api.sizing.sizingTemplate.download({}, 'ICO_Sizing_mau.xlsx'); } catch (err) { showValidationBanner([`Không tải được file mẫu: ${err.message}`], []); }
     finally { b.disabled = false; b.textContent = l; }
   });
   $('#btnSizingSample').addEventListener('click', loadSizingSample);

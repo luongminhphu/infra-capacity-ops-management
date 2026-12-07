@@ -1,6 +1,6 @@
 /* =========================================================
    Quy hoạch → Mô phỏng sự cố (#/simulate/outage?t=<mục tiêu>&t=…) + Cài đặt → Đối soát & mô phỏng → site & storage unit.
-   Số liệu từ /api/outage (outage/service.py) — cùng query cho trang, PDF, Excel. Địa chỉ giữ mục tiêu và giả định để chia sẻ.
+   Số liệu từ outage (outage/service.py) — cùng query cho trang, PDF, Excel. Địa chỉ giữ mục tiêu và giả định để chia sẻ.
    ========================================================= */
 const OUT_STATES = [['ha', 'Tự chạy lại (HA)'], ['restore_local', 'Khôi phục tại site'], ['restore_dr', 'Khôi phục sang site dự phòng'],
   ['wait_repair', 'Chờ sửa hạ tầng'], ['lost', 'Mất hẳn']];
@@ -40,7 +40,7 @@ async function renderOutageView() {
   outState.opts = p.opts;
   outState.state = '';
   mount.innerHTML = uiLoading();
-  try { if (!outState.options) outState.options = (await apiRequest('/outage/targets')).items; }
+  try { if (!outState.options) outState.options = (await api.outage.targets()).items; }
   catch (err) { mount.innerHTML = uiError(err.message); return; }
   if (seq !== outState.seq) return;
   mount.innerHTML = `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Mô phỏng sự cố</div>
@@ -82,7 +82,7 @@ async function outRun(seq = outState.seq) {
   const dl = (on) => $$('#outageMount [data-out-dl]').forEach(b => { b.disabled = !on; });
   dl(false);
   let d;
-  try { d = await apiRequest(`/outage?${outQuery(targets, opts)}`); }
+  try { d = await api.outage.simulate({ query: outQuery(targets, opts) }); }
   catch (err) { if (seq === outState.seq && box) box.innerHTML = `<section class="panel">${uiError(err.message, 'data-out-run', '', 'Không chạy được mô phỏng')}</section>`; return; }
   if (seq !== outState.seq || !box) return;
   outState.data = d;
@@ -232,7 +232,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   const dl = e.target.closest('[data-out-dl]');
-  if (dl) uiDownload(`${API_BASE}/outage/report.${dl.dataset.outDl}?${outQuery(outState.targets, outState.opts)}`, { method: 'GET' }, `ICO_Mo_phong_su_co.${dl.dataset.outDl}`).catch(err => uiAlert(err.message));
+  if (dl) ({ pdf: api.outage.reportPdf, xlsx: api.outage.reportXlsx })[dl.dataset.outDl].download({ query: outQuery(outState.targets, outState.opts) }, `ICO_Mo_phong_su_co.${dl.dataset.outDl}`).catch(err => uiAlert(err.message));
 });
 document.addEventListener('change', (e) => {
   const run = e.target.closest && e.target.closest('#outTargets') && $('#outageMount [data-out-run]');
@@ -252,7 +252,7 @@ async function renderOutageSettings() {
   if (!uiIsAdmin()) { mount.innerHTML = uiNote('Chỉ quản trị viên xem và sửa cấu hình mô phỏng sự cố.'); return; }
   mount.innerHTML = uiLoading();
   let cfg;
-  try { cfg = await apiRequest('/outage/config'); } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  try { cfg = await api.outage.getConfig(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const vcOpts = cfg.vcenters.map(v => ({ value: v.key, label: v.name || v.key }));
   const siteRow = (s, i) => `<tr data-oc-site><td><input data-oc-name maxlength="64" value="${esc(s.name)}" aria-label="Tên site"></td>
       <td>${uiMultiSelect(`ocVc${i}`, 'vCenter', vcOpts, s.vcenters)}</td>
@@ -301,7 +301,7 @@ async function renderOutageSettings() {
       const body = { sites: $$('#ocSites [data-oc-site]').map(tr => ({ name: tr.querySelector('[data-oc-name]').value.trim(),
         vcenters: uiMultiValues(tr.querySelector('[data-ms]').id), drSite: tr.querySelector('[data-oc-dr]').value || null })) };
       try {
-        const r = await apiRequest('/outage/sites', { method: 'PUT', body: JSON.stringify(body) });
+        const r = await api.outage.putSites({ body });
         outState.options = null;
         uiSetStatus($('#ocSiteMsg'), r.warnings.length ? `Đã lưu. ${r.warnings.join(' ')}` : 'Đã lưu.', r.warnings.length ? '' : 'ok');
       } catch (err) { uiSetStatus($('#ocSiteMsg'), err.message, 'error'); }
@@ -309,7 +309,7 @@ async function renderOutageSettings() {
       const tr = e.target.closest('[data-oc-unit]'), loc = tr.querySelector('[data-oc-loc]').value, w = tr.querySelector('[data-oc-where]').value;
       const body = { location: loc || null, site: loc === 'site' ? w : null, arraySourceKey: loc === 'array' ? w : null };
       try {
-        await apiRequest(`/outage/storage-units/${encodeURIComponent(tr.dataset.ocUnit)}`, { method: 'PUT', body: JSON.stringify(body) });
+        await api.outage.putUnit(tr.dataset.ocUnit, { body });
         uiSetStatus($('#ocUnitMsg'), 'Đã lưu storage unit.', 'ok');
       } catch (err) { uiSetStatus($('#ocUnitMsg'), err.message, 'error'); }
     }

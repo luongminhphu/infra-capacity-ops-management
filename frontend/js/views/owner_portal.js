@@ -1,6 +1,6 @@
 /* =========================================================
    Cổng Owner (ICO v2 G2c): the whole UI of an owner-scope account (Entra app role ICO.Owner only).
-   Separate shell — no menu, no app data: only /api/auth/me, /api/owner/* and sign-out (the server refuses the rest).
+   Separate shell — no menu, no app data: only auth.me, ownerPortal.* and sign-out (the server refuses the rest).
    ========================================================= */
 const opState = { systems: [], vms: [], system: '' };
 
@@ -70,10 +70,10 @@ async function renderOwnerPortal() {
   const mount = $('#ownerMount');
   mount.innerHTML = uiLoading();
   try {
-    const q = opState.system ? `?system=${encodeURIComponent(opState.system)}` : '';
-    const [sys, vms, rv, sb, ov, pf] = await Promise.all([apiRequest('/owner/systems'), apiRequest(`/owner/vms${q}`), apiRequest('/owner/reviews'),
-      apiRequest('/owner/showback').catch(() => null), opState.system ? null : apiRequest('/owner/overview').catch(() => null),
-      opState.system ? apiRequest(`/owner/systems/${encodeURIComponent(opState.system)}/profile`).catch(() => null) : null]);
+    const q = { system: opState.system || undefined };
+    const [sys, vms, rv, sb, ov, pf] = await Promise.all([api.ownerPortal.mySystems(), api.ownerPortal.myVms({ query: q }), api.ownerPortal.myReviews(),
+      api.ownerPortal.myShowback().catch(() => null), opState.system ? null : api.ownerPortal.myOverview().catch(() => null),
+      opState.system ? api.ownerPortal.mySystemProfile(opState.system).catch(() => null) : null]);
     opState.systems = sys.items; opState.vms = vms.items; opState.reviews = rv.items; opState.showback = sb; opState.overview = ov; opState.profile = pf;
   } catch (err) { mount.innerHTML = uiError(err.message); return; }
   if (!opState.systems.length) {
@@ -120,7 +120,7 @@ function opScrollIncidents() {
 
 document.addEventListener('click', async (e) => {
   if (!e.target.closest('#ownerLogout')) return;
-  try { const r = await api.logout(); if (r && r.logoutUrl) { location.href = r.logoutUrl; return; } } catch (err) { /* already signed out */ }
+  try { const r = await api.auth.logout(); if (r && r.logoutUrl) { location.href = r.logoutUrl; return; } } catch (err) { /* already signed out */ }
   location.reload();
 });
 
@@ -151,7 +151,7 @@ function orvPayload(prefix, decision) {
 async function renderOwnerReview(mount, cid) {
   orvState.mount = mount; orvState.cid = cid; orvState.sel = new Set();
   mount.innerHTML = uiLoading();
-  try { orvState.data = await apiRequest(`/owner/reviews/${encodeURIComponent(cid)}`); }
+  try { orvState.data = await api.ownerPortal.myReview(cid); }
   catch (err) { mount.innerHTML = `<section class="panel">${uiError(err.message)}</section>`; return; }
   orvRender();
 }
@@ -215,8 +215,8 @@ async function orvSave(ids, prefix) {
   if (!dec) { uiSetStatus('#orvMsg', 'Chọn quyết định trước.', 'error'); return; }
   if (!uiDatesValid(document.getElementById(`${prefix}Date`)?.closest('.field')?.parentElement)) return;
   try {
-    await apiRequest(`/owner/reviews/${encodeURIComponent(orvState.cid)}/items`, { method: 'PUT', body: JSON.stringify({ itemIds: ids, ...orvPayload(prefix, dec) }) });
-    orvState.data = await apiRequest(`/owner/reviews/${encodeURIComponent(orvState.cid)}`);
+    await api.ownerPortal.decideMine(orvState.cid, { body: { itemIds: ids, ...orvPayload(prefix, dec) } });
+    orvState.data = await api.ownerPortal.myReview(orvState.cid);
     orvState.sel = new Set();
     orvRender();
     uiSetStatus('#orvMsg', `Đã lưu ${fmtInt(ids.length)} VM.`, 'ok');
@@ -267,7 +267,7 @@ function renderOwnerReviewView() {
 async function renderOwnerReviewList(mount) {
   mount.innerHTML = uiLoading();
   let items = [];
-  try { items = ((await apiRequest('/owner/reviews')).items || []).filter(r => r.status === 'open'); } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  try { items = ((await api.ownerPortal.myReviews()).items || []).filter(r => r.status === 'open'); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   mount.innerHTML = items.length ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Kỳ rà soát đang mở</div><ul class="home-list">${items.map(r => opReviewItem(r, `#/owner-review?c=${r.id}`, `Hạn ${esc(spDateSafe(r.dueAt))}`)).join('')}</ul></section>`
     : `<section class="panel">${uiEmpty('Hiện không có kỳ rà soát nào đang mở cho bạn.', '<a class="btn btn-secondary btn-sm" href="#/">Về trang chủ</a>')}</section>`;
 }

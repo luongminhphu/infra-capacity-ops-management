@@ -17,7 +17,7 @@ const DB_CATS = [['payment_request', 'Đề nghị thanh toán', 1], ['contract'
   ['warranty_slip', 'Phiếu bảo hành', 3], ['warranty_cert', 'Warranty (hãng)', 3], ['handover', 'Biên bản bàn giao', 3], ['acceptance', 'Chứng nhận dịch vụ / nghiệm thu', 3],
   ['other', 'Khác', 4]];
 const dbGroup = (cat) => (DB_CATS.find(c => c[0] === cat) || DB_CATS[11])[2];
-const dbUrl = (code, ...p) => ['/doc-bundles', encodeURIComponent(code), ...p].join('/');
+const dbListBundles = () => api.spendDocs.listBundles({ query: { limit: 500, q: dbState.q || undefined } });
 const dbCanEdit = () => spCan('editor');
 const dbEditable = (b) => dbCanEdit() && ['uploaded', 'review', 'split'].includes(b.status);   // the backend's EDITABLE set
 
@@ -25,7 +25,7 @@ const dbEditable = (b) => dbCanEdit() && ['uploaded', 'review', 'split'].include
 async function renderDocsPage() {
   dbBind();
   dbState.cur = null; dbState.dirty = false;      // the pane is redrawn below: nothing unsaved survives
-  try { const d = await apiRequest(`/doc-bundles?limit=500${dbState.q ? `&q=${encodeURIComponent(dbState.q)}` : ''}`); dbState.list = d.items; dbState.error = null; }
+  try { const d = await dbListBundles(); dbState.list = d.items; dbState.error = null; }
   catch (err) { dbState.list = []; dbState.error = err.message; }
   dbRenderList();
   await uiShowFirst(dbState.list.map(b => b.code), dbState.selected, dbOpen);
@@ -104,7 +104,7 @@ function dbQuickView(code, id, pages, name) {
   const dlg = uiDialog('dbView', { title: name, className: 'db-view-dialog' });
   const imgs = [];
   for (let n = from; n <= last; n += 1) {
-    imgs.push(`<figure class="db-view-page"><img loading="lazy" src="/api${esc(dbUrl(code, 'pages', `${n}.png`))}?size=l" alt="Trang ${n}"><figcaption class="muted-sub">Trang ${n}</figcaption></figure>`);
+    imgs.push(`<figure class="db-view-page"><img loading="lazy" src="${esc(api.spendDocs.pageImage.url(code, n, { size: 'l' }))}" alt="Trang ${n}"><figcaption class="muted-sub">Trang ${n}</figcaption></figure>`);
   }
   dlg.body.innerHTML = `<div class="db-view-bar"><span class="muted-sub">${esc(code)} · trang ${from}${to !== from ? `–${to}` : ''}</span>
       <button class="btn btn-secondary btn-sm" type="button" data-db-dl="${esc(code)}:${esc(id)}" data-db-name="${esc(name)}"><i data-lucide="download"></i>Tải về</button></div>
@@ -125,7 +125,7 @@ document.addEventListener('click', async (e) => {
   const dl = e.target.closest('[data-db-dl]');
   if (dl) {
     const [code, id] = dl.dataset.dbDl.split(':');
-    try { await uiDownload(`/api${dbUrl(code, 'items', id, 'file')}`, {}, dl.dataset.dbName || 'chung-tu.pdf'); } catch (err) { uiAlert(err.message); }
+    try { await api.spendDocs.downloadItem.download(code, id, {}, dl.dataset.dbName || 'chung-tu.pdf'); } catch (err) { uiAlert(err.message); }
     return;
   }
   const go = e.target.closest('[data-db-goto]');
@@ -134,12 +134,12 @@ document.addEventListener('click', async (e) => {
 
 /* ---------------------------------------------------------------- links picker (shared by the upload dialog and the detail) */
 async function dbLinkTargets(kind, contractCode) {
-  if (kind === 'project') return (await apiRequest('/spend/renovations')).map(p => ({ id: p.id, label: `${p.code} — ${p.name}` }));
-  if (kind === 'contract') return (await apiRequest('/spend/contracts')).map(c => ({ id: c.id, code: c.code, label: `${c.code} — ${c.title}` }));
-  if (kind === 'capex') return (await apiRequest('/spend/capex')).map(c => ({ id: c.id, label: `${c.code} — ${c.name}` }));
+  if (kind === 'project') return (await api.spendRenovations.listProjects()).map(p => ({ id: p.id, label: `${p.code} — ${p.name}` }));
+  if (kind === 'contract') return (await api.spendContracts.listContracts()).map(c => ({ id: c.id, code: c.code, label: `${c.code} — ${c.title}` }));
+  if (kind === 'capex') return (await api.spendCapex.listProjects()).map(c => ({ id: c.id, label: `${c.code} — ${c.name}` }));
   // shortcut: open items only (planned + active, first 200 by end date); an older Opex is linked from a search later if ever needed
-  if (kind === 'opex') return (await apiRequest('/spend/opex?status=open&size=200')).items.map(o => ({ id: o.id, label: `${o.code} — ${o.title}` }));
-  const d = await apiRequest(`/spend/contracts/${encodeURIComponent(contractCode)}/payments`);
+  if (kind === 'opex') return (await api.spend.listOpex({ query: { status: 'open', size: 200 } })).items.map(o => ({ id: o.id, label: `${o.code} — ${o.title}` }));
+  const d = await api.spendPayments.listPayments(contractCode);
   return d.items.map(p => ({ id: p.id, label: `${contractCode} · đợt ${p.seq} — ${p.title}` }));
 }
 
@@ -215,7 +215,7 @@ function dbOpenUpload({ link } = {}) {
     if (title) fd.append('title', title);
     if (chosen.length) fd.append('links', JSON.stringify(chosen.map(({ kind, id }) => ({ kind, id }))));
     try {
-      const b = await apiRequest('/doc-bundles', { method: 'POST', body: fd });
+      const b = await api.spendDocs.createBundle({ body: fd });
       $('#spDialog').close(); dbState.selected = b.code; dbState.q = '';
       if (link) return navigateTo('spend-docs');          // opened from a detail: continue in Hồ sơ chứng từ
       await renderDocsPage();
@@ -234,7 +234,7 @@ async function dbOpen(code, focus) {
   clearTimeout(dbState.timer);
   if (dbIsDirty() && !await uiConfirm('Bỏ thay đổi chưa lưu?')) return;
   let b;
-  try { await spLoadMeta(); b = await apiRequest(dbUrl(code)); }
+  try { await spLoadMeta(); b = await api.spendDocs.bundleDetail(code); }
   catch (err) { uiAlert(err.message); return; }
   dbState.selected = code;
   dbShow(b, focus);
@@ -298,10 +298,10 @@ function dbShow(b, focus) {
   const touch = (e) => { if (!e.target.closest('#dbLinks')) dbState.dirty = true; };   // link picker has its own unsaved check
   host.onchange = touch;
   host.oninput = touch;
-  spOnce('#dbOriginal', async () => { try { await uiDownload(`/api${dbUrl(b.code, 'original')}`, {}, b.file.name); } catch (err) { spMsg(err.message); } });
+  spOnce('#dbOriginal', async () => { try { await api.spendDocs.downloadOriginal.download(b.code, {}, b.file.name); } catch (err) { spMsg(err.message); } });
   spOnce('#dbAnalyze', () => dbAnalyze(b));
   spOnce('#dbCancel', async () => {
-    try { dbShow({ ...await apiRequest(dbUrl(b.code, 'analyze/cancel'), { method: 'POST' }), aiEnabled: b.aiEnabled }); await dbReloadList(); spMsg('Đã huỷ phân tích.', true); }
+    try { dbShow({ ...await api.spendDocs.cancelAnalyze(b.code), aiEnabled: b.aiEnabled }); await dbReloadList(); spMsg('Đã huỷ phân tích.', true); }
     catch (err) { spMsg(err.message); }
   });
   spOnce('#dbSave', async () => { if (await dbSave(b)) spMsg('Đã lưu.', true); });
@@ -310,7 +310,7 @@ function dbShow(b, focus) {
   spOnce('#dbDelete', async () => {
     if (!await uiConfirm(`Xoá bộ hồ sơ ${b.code}, các tài liệu đã tách và ảnh thu nhỏ? Bản sao đã gắn vào hồ sơ đợt thanh toán được giữ.`)) return;
     try {
-      await apiRequest(dbUrl(b.code), { method: 'DELETE' });
+      await api.spendDocs.deleteBundle(b.code);
       if ($('#spDialog').open) $('#spDialog').close();
       dbState.selected = null; await renderDocsPage();
     } catch (err) { spMsg(err.message); }
@@ -330,7 +330,7 @@ function dbHistoryHtml(b) {
 
 /* Refresh the rows (status, counts, links) without redrawing the open detail pane. */
 async function dbReloadList() {
-  try { dbState.list = (await apiRequest(`/doc-bundles?limit=500${dbState.q ? `&q=${encodeURIComponent(dbState.q)}` : ''}`)).items; } catch (err) { return; }
+  try { dbState.list = (await dbListBundles()).items; } catch (err) { return; }
   const lb = $('#dbList');
   if (lb) { lb.innerHTML = dbState.list.map(dbRow).join(''); uiListSelect('#dbList', 'dbCode', dbState.selected); }
 }
@@ -339,7 +339,7 @@ async function dbReloadList() {
 function dbDraw() {
   const b = dbState.cur, items = dbState.items, ed = dbEditable(b);
   const segOf = (n) => items.findIndex(it => it.pageFrom <= n && n <= it.pageTo);
-  const url = (n, size) => `/api${dbUrl(b.code, 'pages', `${n}.png`)}?size=${size}`;
+  const url = (n, size) => api.spendDocs.pageImage.url(b.code, n, { size });
   let grid = '';
   for (let n = 1; n <= b.pageCount; n++) {
     const i = segOf(n), it = items[i], first = it && it.pageFrom === n;
@@ -400,7 +400,7 @@ function dbDetailClick(e, b) {
   const z = e.target.closest('[data-db-zoom]');
   if (z) {
     const n = z.dataset.dbZoom, dlg = uiDialog('dbZoom', { title: `${b.title} — trang ${n}` });
-    dlg.body.innerHTML = `<img class="db-zoom" src="/api${esc(dbUrl(b.code, 'pages', `${n}.png`))}?size=l" alt="Trang ${esc(n)}">`;
+    dlg.body.innerHTML = `<img class="db-zoom" src="${esc(api.spendDocs.pageImage.url(b.code, n, { size: 'l' }))}" alt="Trang ${esc(n)}">`;
     return dlg.open();
   }
   const c = e.target.closest('[data-db-cut]');
@@ -418,14 +418,14 @@ async function dbSave(b) {
   if (title !== undefined && title !== dbState.cur.title) {   // first: each PUT bumps rowVersion, the next one sends the new value
     if (!title) { spMsg('Tiêu đề hồ sơ không được để trống.'); return false; }
     try {
-      const r = await apiRequest(dbUrl(b.code, 'title'), { method: 'PUT', body: JSON.stringify({ title, rowVersion: dbState.cur.rowVersion }) });
+      const r = await api.spendDocs.putTitle(b.code, { body: { title, rowVersion: dbState.cur.rowVersion } });
       dbState.cur = { ...dbState.cur, rowVersion: r.rowVersion, title: r.title };
     } catch (err) { spMsg(err.message); return false; }
   }
   const linksChanged = dbLinksDirty();
   if (linksChanged) {                                // links first: it bumps rowVersion, which the items PUT needs
     try {
-      const r = await apiRequest(dbUrl(b.code, 'links'), { method: 'PUT', body: JSON.stringify({ links: dbState.links.map(({ kind, id }) => ({ kind, id })), rowVersion: dbState.cur.rowVersion }) });
+      const r = await api.spendDocs.putLinks(b.code, { body: { links: dbState.links.map(({ kind, id }) => ({ kind, id })), rowVersion: dbState.cur.rowVersion } });
       dbState.cur = { ...dbState.cur, rowVersion: r.rowVersion, links: r.links };
     } catch (err) { spMsg(err.message); return false; }
   }
@@ -433,7 +433,7 @@ async function dbSave(b) {
     dbShow({ ...dbState.cur, aiEnabled: b.aiEnabled }); await dbReloadList(); return true;
   }
   try {
-    const r = await apiRequest(dbUrl(b.code, 'items'), { method: 'PUT', body: JSON.stringify({ items: dbItemsPayload(dbState.items), rowVersion: dbState.cur.rowVersion }) });
+    const r = await api.spendDocs.putItems(b.code, { body: { items: dbItemsPayload(dbState.items), rowVersion: dbState.cur.rowVersion } });
     dbShow({ ...r, aiEnabled: b.aiEnabled }); await dbReloadList(); return true;
   } catch (err) {
     spMsg(linksChanged ? `Đã lưu liên kết; tài liệu chưa lưu: ${err.message}` : err.message);
@@ -446,7 +446,7 @@ async function dbSplit(b) {
   if (b.status === 'split' && !await uiConfirm('Tách lại? File con cũ được giữ trong lịch sử; bản sao đã gắn vào hồ sơ đợt thanh toán không đổi.')) return;
   if (!await dbSave(b)) return;
   try {
-    const r = await apiRequest(dbUrl(b.code, 'split'), { method: 'POST', body: JSON.stringify({ rowVersion: dbState.cur.rowVersion }) });
+    const r = await api.spendDocs.split(b.code, { body: { rowVersion: dbState.cur.rowVersion } });
     dbShow({ ...r, aiEnabled: b.aiEnabled }); await dbReloadList(); spMsg(r.created ? `Đã tạo ${r.created} file mới (${r.files} file hiện hành).` : 'Không có thay đổi: các file hiện hành đã khớp khoảng trang và loại.', true);
   } catch (err) { spMsg(err.message); }
 }
@@ -454,7 +454,7 @@ async function dbSplit(b) {
 async function dbAnalyze(b) {
   if (b.status === 'review' && dbState.items.some(it => it.source === 'ai') && !await uiConfirm('Phân tích lại sẽ thay các tài liệu AI đã đề xuất; tài liệu bạn tự thêm được giữ. Tiếp tục?')) return;
   if (dbState.dirty && !await dbSave(b)) return;
-  try { await apiRequest(dbUrl(b.code, 'analyze'), { method: 'POST' }); await dbOpen(b.code); } catch (err) { spMsg(err.message); }
+  try { await api.spendDocs.analyze(b.code); await dbOpen(b.code); } catch (err) { spMsg(err.message); }
 }
 
 /* ---------------------------------------------------------------- payment checklist (copy + confirm, one line at a time) */
@@ -463,7 +463,7 @@ async function dbLoadSuggest(b) {
   if (!mount) return;
   const pays = b.links.filter(l => l.kind === 'payment');
   const blocks = await Promise.all(pays.map(async (l) => {
-    try { return dbSuggestHtml(b, l, await apiRequest(`${dbUrl(b.code, 'payment-suggest')}?payment_id=${l.id}`)); }
+    try { return dbSuggestHtml(b, l, await api.spendDocs.paymentSuggest(b.code, { query: { payment_id: l.id } })); }
     catch (err) { return uiError(err.message); }
   }));
   mount.innerHTML = blocks.join('');
@@ -473,7 +473,7 @@ async function dbLoadSuggest(b) {
     const row = ok.closest('[data-db-sug]'), documentId = Number(row.querySelector('select').value);
     if (!documentId) { spMsg('Chọn dòng hồ sơ của đợt thanh toán.'); return; }
     ok.disabled = true;
-    try { await apiRequest(dbUrl(b.code, 'attach-to-payment'), { method: 'POST', body: JSON.stringify({ itemId: Number(row.dataset.dbSug), documentId }) }); spMsg('Đã gắn bản sao vào hồ sơ đợt thanh toán.', true); await dbLoadSuggest(b); }
+    try { await api.spendDocs.attachToPayment(b.code, { body: { itemId: Number(row.dataset.dbSug), documentId } }); spMsg('Đã gắn bản sao vào hồ sơ đợt thanh toán.', true); await dbLoadSuggest(b); }
     catch (err) { spMsg(err.message); ok.disabled = false; }
   };
 }
@@ -501,8 +501,8 @@ async function dbHydrate(root) {
   await Promise.all(roots.flatMap(r => [...r.querySelectorAll('.db-linked:not([data-db-done])')]).map(async (el) => {
     el.dataset.dbDone = '1';
     try {
-      const list = (await apiRequest(`/doc-bundles?${DB_QUERY[el.dataset.dbKind]}=${encodeURIComponent(el.dataset.dbId)}&limit=10`)).items;
-      const bundles = await Promise.all(list.map(x => apiRequest(dbUrl(x.code))));
+      const list = (await api.spendDocs.listBundles({ query: { [DB_QUERY[el.dataset.dbKind]]: el.dataset.dbId, limit: 10 } })).items;
+      const bundles = await Promise.all(list.map(x => api.spendDocs.bundleDetail(x.code)));
       el.innerHTML = bundles.map(b => `<div class="db-linked-b"><button class="btn btn-ghost btn-sm sp-link" type="button" data-db-goto="${esc(b.code)}">${esc(b.code)}</button>
           ${esc(b.title)} ${spPill(...(DB_STATUS[b.status] || ['na', b.status]))}
           <ul class="sp-files">${b.items.filter(i => i.file).map(i => `<li>${uiTag((DB_CATS.find(c => c[0] === i.category) || [0, i.category])[1])}

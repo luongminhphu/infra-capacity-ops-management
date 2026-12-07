@@ -1,6 +1,6 @@
 /* =========================================================
    Sức khoẻ hạ tầng → Vòng đời & bản vá (ICO v2 G9b): ESXi / vCenter vs End of General Support, VMSA not patched, TLS
-   certificates. Data: /api/lifecycle (lifecycle/service.report — same numbers as the Excel / PDF and Inbox).
+   certificates. Data: lifecycle (lifecycle/service.report — same numbers as the Excel / PDF and Inbox).
    EoGS / VMSA tables, certificate scan: admin (server-checked). Nothing is fetched from the Internet.
    ========================================================= */
 const lcState = { q: '', data: null };
@@ -15,7 +15,7 @@ async function renderLifecycleView() {
   if (p.has('q')) lcState.q = p.get('q');
   mount.innerHTML = uiLoading();
   try {
-    lcState.data = await apiRequest('/lifecycle');
+    lcState.data = await api.lifecycle.report();
     lcRender(mount);
   } catch (err) { mount.innerHTML = uiError(err.message); }
 }
@@ -126,28 +126,28 @@ function lcBind(mount) {
     try {
       const kind = f.dataset.lcImport;
       if (!await uiConfirm(`Thay toàn bộ bảng ${kind === 'eogs' ? 'EoGS' : 'VMSA'} bằng nội dung file ${f.files[0].name}?`, { danger: false })) return;
-      redraw(await apiRequest(`/lifecycle/import/${encodeURIComponent(kind)}`, { method: 'POST', body: fd }));
+      redraw(await api.lifecycle.importTable(kind, { body: fd }));
     } catch (err) { uiAlert(err.message); } finally { f.value = ''; }
   });
   mount.addEventListener('click', async (e) => {
     const dl = e.target.closest('[data-lc-dl]');
     const tpl = e.target.closest('[data-lc-tpl]');
     try {
-      if (dl) return uiDownload(`${API_BASE}/lifecycle/report.${dl.dataset.lcDl}`, { method: 'GET' }, `ICO_Vong_doi_bao_mat.${dl.dataset.lcDl}`);
-      if (tpl) return uiDownload(`${API_BASE}/lifecycle/template/${tpl.dataset.lcTpl}.xlsx`, { method: 'GET' }, `ICO_mau_${tpl.dataset.lcTpl}.xlsx`);
+      if (dl) return ({ pdf: api.lifecycle.reportPdf, xlsx: api.lifecycle.reportXlsx })[dl.dataset.lcDl].download(undefined, `ICO_Vong_doi_bao_mat.${dl.dataset.lcDl}`);
+      if (tpl) return api.lifecycle.template.download(tpl.dataset.lcTpl, undefined, `ICO_mau_${tpl.dataset.lcTpl}.xlsx`);
       if (e.target.closest('[data-lc-scan]')) {
         e.target.closest('[data-lc-scan]').disabled = true;
-        return redraw(await apiRequest('/lifecycle/scan', { method: 'POST' }));
+        return redraw(await api.lifecycle.scanNow());
       }
       if (e.target.closest('[data-lc-add-eogs]')) {
         if (!uiDatesValid(e.target.closest('dialog, form, section, .panel'))) return;
-        return redraw(await apiRequest('/lifecycle/eogs', { method: 'POST', body: JSON.stringify({
-          product: $('#lcProd').value, version: $('#lcVer').value.trim(), eogs: $('#lcEogs').value, eotg: $('#lcEotg').value }) }));
+        return redraw(await api.lifecycle.addEogs({ body: {
+          product: $('#lcProd').value, version: $('#lcVer').value.trim(), eogs: $('#lcEogs').value, eotg: $('#lcEotg').value } }));
       }
       const del = e.target.closest('[data-lc-del]');
       if (del && await uiConfirm('Xoá dòng này khỏi bảng?')) {
         const [kind, id] = del.dataset.lcDel.split('|');
-        return redraw(await apiRequest(`/lifecycle/${kind}/${encodeURIComponent(id)}`, { method: 'DELETE' }));
+        return redraw(await api.lifecycle.deleteRow(kind, id));
       }
     } catch (err) { uiAlert(err.message); }
     return null;
