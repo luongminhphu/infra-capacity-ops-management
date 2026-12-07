@@ -76,7 +76,7 @@ function spHandleRef(e) {
   return true;
 }
 function spRunNext(nx, kind, code, title) {
-  if (nx.action === 'ct-new' && typeof ctOpenCreate === 'function') ctOpenCreate({ kind, code, title: `Hợp đồng ${title}` });
+  if (nx.action === 'ct-new') ctOpenCreate({ kind, code, title: `Hợp đồng ${title}` });
   else if (nx.action === 'ct-goto' && typeof ctOpenDetail === 'function') ctOpenDetail(nx.code);
 }
 
@@ -85,7 +85,7 @@ function spRunNext(nx, kind, code, title) {
 function spExecHtml(ex, contracts = [], extraButtons = '') {
   if (!ex) return extraButtons ? `<div class="sp-inline">${extraButtons}</div>` : '';     // pod of the previous release
   const pct = ex.budget ? Math.min(100, ex.paid * 100 / ex.budget) : 0;
-  const list = contracts.length ? `<ul class="sp-files">${contracts.map(c => `<li><button class="btn btn-ghost btn-sm sp-link" type="button" data-ct-goto="${esc(c.code)}">${esc(c.code)}</button>
+  const list = contracts.length ? `<ul class="sp-files">${contracts.map(c => `<li>${spRefLink(c.code)}
       ${esc(c.title)} ${uiTag(c.statusLabel)}<span class="muted-sub">${c.payments ? `Đã trả ${spMoney(c.paid)} / lịch ${spMoney(c.scheduled)}` : 'Chưa khai đợt thanh toán'}</span></li>`).join('')}</ul>` : '';
   const create = spCan('editor') ? '<button class="btn btn-ghost btn-sm" type="button" data-ct-new-for="1"><i data-lucide="plus"></i>Tạo hợp đồng</button>' : '';
   return `<h4 class="sp-h">Hợp đồng & thanh toán</h4>
@@ -404,7 +404,7 @@ async function spOpenDetail(code) {
   if (seq !== spState.openSeq) return;                    // a newer open (deep link, next row) won
   spState.current = it;
   const dl = (label, value) => `<div class="sp-dl-item"><dt>${label}</dt><dd>${value}</dd></div>`;
-  const link = (c) => c ? `<button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-goto="${esc(c)}">${esc(c)}</button>` : '—';
+  const link = (c) => c ? spRefLink(c) : '—';
   const editable = !['renewed', 'stopped'].includes(it.status);
   const assets = it.assets.length ? `<div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Serial</th><th>Mô tả</th><th>Host vCenter</th></tr></thead><tbody>
       ${it.assets.map(a => `<tr><td>${esc(a.serial)}</td><td class="wrap">${esc(a.description || '')}</td><td>${a.hostName ? `${esc(a.hostName)}<span class="muted-sub">${esc(a.vcenterKey || '')}</span>` : '—'}</td></tr>`).join('')}
@@ -428,7 +428,7 @@ async function spOpenDetail(code) {
       ${dl('Mã hợp đồng / PO', `${esc(it.contractRef || '—')} / ${esc(it.poRef || '—')}`)}
       ${dl('Trung tâm chi phí', esc(it.costCenterName || '—'))}
       ${dl('Người phụ trách', `${esc(it.ownerName)}${it.ownerEmail ? `<span class="muted-sub">${esc(it.ownerEmail)}</span>` : ''}`)}
-      ${dl('Nguồn gốc', `${esc(it.originLabel)}${it.renewedFromCode ? ` từ ${link(it.renewedFromCode)}` : ''}${it.capexProjectCode ? ` — dự án <button class="btn btn-ghost btn-sm sp-link" type="button" data-cpx-goto="${esc(it.capexProjectCode)}">${esc(it.capexProjectCode)}</button>` : ''}${it.managedByCapex ? '<span class="muted-sub">Tự cập nhật theo Capex cho tới khi được xác nhận hoặc sửa tay</span>' : ''}`)}
+      ${dl('Nguồn gốc', `${esc(it.originLabel)}${it.renewedFromCode ? ` từ ${link(it.renewedFromCode)}` : ''}${it.capexProjectCode ? ` — dự án ${spRefLink(it.capexProjectCode)}` : ''}${it.managedByCapex ? '<span class="muted-sub">Tự cập nhật theo Capex cho tới khi được xác nhận hoặc sửa tay</span>' : ''}`)}
       ${it.renewedToCode ? dl('Đã gia hạn sang', link(it.renewedToCode)) : ''}
       ${it.stopReason ? dl('Lý do ngừng', esc(it.stopReason)) : ''}
       ${it.confirmedBy ? dl('Xác nhận', `${esc(it.confirmedBy)} · ${esc(spTime(it.confirmedAt))}`) : ''}
@@ -482,14 +482,8 @@ async function spOpenDetail(code) {
     if (e.target.closest('[data-lg-save]')) return spLegacySave(it, body$);
     if (e.target.closest('[data-lg-proposal]') && typeof ppOpenImport === 'function') return ppOpenImport({ opexCodes: [it.code], subject: it.title });
     if (e.target.closest('[data-sp-upload-docs]')) return dbOpenUpload({ link: { opexId: it.id, label: `${it.code} — ${it.title}` } });
-    const go = e.target.closest('[data-sp-goto]');
-    if (go) return spOpenDetail(go.dataset.spGoto);
-    const cpx = e.target.closest('[data-cpx-goto]');
-    if (cpx && typeof cpxOpenDetail === 'function') return cpxOpenDetail(cpx.dataset.cpxGoto);
-    const ct = e.target.closest('[data-ct-goto]');
-    if (ct && typeof ctOpenDetail === 'function') return ctOpenDetail(ct.dataset.ctGoto);
     if (e.target.closest('[data-pp-new-for]') && typeof ppOpenCreate === 'function') return ppOpenCreate({ opexCodes: [it.code], subject: it.title });
-    if (e.target.closest('[data-ct-new-for]') && typeof ctOpenCreate === 'function') return ctOpenCreate({ kind: 'opex', code: it.code, title: `Hợp đồng ${it.title}` });
+    if (e.target.closest('[data-ct-new-for]')) return ctOpenCreate({ kind: 'opex', code: it.code, title: `Hợp đồng ${it.title}` });
     const del = e.target.closest('[data-sp-detach]');
     if (del && await uiConfirm('Xoá file đính kèm này?')) {
       try { await api.spend.deleteAttachment(it.code, del.dataset.spDetach); spOpenDetail(it.code); }

@@ -6,7 +6,7 @@
    ========================================================= */
 
 const PAY_STATUS = { pending: ['na', 'Chờ hồ sơ'], submitted: ['warn', 'Đã nộp hồ sơ'], paid: ['ok', 'Đã thanh toán'] };
-const payState = { code: null, data: null, open: new Set(), editing: null };
+const payState = { code: null, data: null, open: new Set(), editing: null, plans: new Map() };   // plans: payment id → payment-plan response, loaded once by payBulkHydrate
 
 /* Started by ctOpenDetail in parallel with the contract request; payRender takes it once. */
 let payPrefetched = null;
@@ -25,6 +25,7 @@ async function payRender(code) {
   try { payState.data = await (pre || api.spendPayments.listPayments(code)); }
   catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
   const d = payState.data;
+  d.items.forEach(p => payState.plans.delete(p.id));
   const diff = d.differenceFromValue;
   const rows = d.items.map(p => {
     const open = payState.open.has(p.id);
@@ -155,7 +156,7 @@ function payBind(code) {
       if (!name) return;
       return run(() => api.spendPayments.addDocument(code, id, { body: { name, required: mount.querySelector(`[data-pay-newreq="${id}"]`).checked } }));
     }
-    if ((b = t('[data-pay-bulk-open]'))) return payBulkDialog(code, Number(b.dataset.payBulkOpen), () => payRender(code));
+    if ((b = t('[data-pay-bulk-open]'))) { const id = Number(b.dataset.payBulkOpen); return payBulkDialog(code, id, () => payRender(code), payState.plans.get(id)); }
     if ((b = t('[data-pay-pick]'))) { const [p, x] = b.dataset.payPick.split(':').map(Number); return payPick(p, x, () => payRender(code)); }
     if ((b = t('[data-pay-deldoc]'))) { const [p, x] = ids(b.dataset.payDeldoc); return run(() => api.spendPayments.deleteDocument(code, p, x)); }
     if (t('input, label, a, button')) return;
@@ -220,17 +221,19 @@ function payBulkHydrate(items) {
     if (!el) return;
     el.dataset.done = '1';
     try {
-      const n = (await api.spendDocs.paymentPlan(el.dataset.payBulk)).pairs.length;
+      const plan = await api.spendDocs.paymentPlan(el.dataset.payBulk), n = plan.pairs.length;
+      payState.plans.set(Number(el.dataset.payBulk), plan);
       if (n) el.innerHTML = `<button class="btn btn-secondary btn-sm" type="button" data-pay-bulk-open="${esc(el.dataset.payBulk)}"><i data-lucide="link"></i>Gắn ${esc(n)} tài liệu đã tách</button>`;
       refreshIcons();
     } catch (err) { /* only a hint: the per-line "Chọn từ hồ sơ" still works */ }
   });
 }
 
-/* Confirm dialog shared by the checklist and Hồ sơ chứng từ: tick the pairs to copy into the checklist; never ticks "đã có". */
-async function payBulkDialog(contractCode, paymentId, reload) {
-  let d;
-  try { d = await api.spendDocs.paymentPlan(paymentId); } catch (err) { return spMsg(err.message); }
+/* Confirm dialog shared by the checklist and Hồ sơ chứng từ: tick the pairs to copy into the checklist; never ticks "đã có".
+   `plan` = the payment-plan response when the caller already has it (the checklist button), else loaded here. */
+async function payBulkDialog(contractCode, paymentId, reload, plan) {
+  let d = plan;
+  if (!d) { try { d = await api.spendDocs.paymentPlan(paymentId); } catch (err) { return spMsg(err.message); } }
   const dlg = uiDialog('payBulkDlg', { title: `Gắn tài liệu đã tách · đợt ${d.payment.seq}`, className: 'pay-pick-dialog' });
   const names = (list) => list.map(x => esc(x.title || x.categoryLabel || x.fileName || x.bundle)).join(', ');
   const pairs = d.pairs.map((x, i) => `<li class="pay-pick-item"><label class="finding-filter-item"><input type="checkbox" data-bulk="${i}" checked>
@@ -248,6 +251,7 @@ async function payBulkDialog(contractCode, paymentId, reload) {
     if (!chosen.length) return spMsg('Chọn ít nhất một tài liệu.');
     try {
       await api.spendPayments.attachItems(contractCode, paymentId, { body: { pairs: chosen.map(x => ({ bundle: x.bundle, itemId: x.itemId, documentId: x.documentId })) } });
+      payState.plans.delete(paymentId);
       dlg.close();
       await reload();
     } catch (err) { spMsg(err.message); }

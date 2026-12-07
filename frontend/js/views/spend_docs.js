@@ -485,20 +485,20 @@ async function dbLoadPending(b) {
   const mount = $('#dbPending');
   if (!mount) return;
   try {
-    const codes = new Set(b.links.filter(l => l.code && ['contract', 'payment'].includes(l.kind)).map(l => l.code));
-    await Promise.all(b.links.filter(l => l.code && ['opex', 'capex'].includes(l.kind)).map(async (l) => {
-      (await api.spendContracts.listContracts({ query: { [l.kind]: l.code } })).forEach(c => codes.add(c.code));
-    }));
-    const lists = await Promise.all([...codes].map(async (code) => ({ code, items: (await api.spendPayments.listPayments(code)).items.filter(p => p.status === 'pending') })));
-    const rows = lists.flatMap(({ code, items }) => items.map(p => `<li class="db-sug"><span class="db-sug-t"><b>${spRefLink(code)} · đợt ${esc(p.seq)}</b><span class="muted-sub">${esc(p.title)}</span></span>
-        <button class="btn btn-secondary btn-sm" type="button" data-db-bulk="${esc(code)}:${esc(p.id)}">Gắn vào đợt ${esc(p.seq)}</button></li>`));
+    // the payments endpoint ANDs its filters, so each link source is its own request (usually one)
+    const codes = b.links.filter(l => l.code && ['contract', 'payment'].includes(l.kind)).map(l => l.code);
+    const queries = [...(codes.length ? [{ contract: codes.join(',') }] : []),
+      ...b.links.filter(l => l.code && ['opex', 'capex'].includes(l.kind)).map(l => ({ [l.kind]: l.code }))];
+    const found = new Map();   // by payment id: two links can lead to the same instalment
+    (await Promise.all(queries.map(q => api.spendPayments.allPayments({ query: { status: 'open', ...q } })))).forEach(r => r.items.forEach(p => found.set(p.id, p)));
+    const rows = [...found.values()].filter(p => p.status === 'pending').map(p => `<li class="db-sug"><span class="db-sug-t"><b>${spRefLink(p.contractCode)} · đợt ${esc(p.seq)}</b><span class="muted-sub">${esc(p.title)}</span></span>
+        <button class="btn btn-secondary btn-sm" type="button" data-db-bulk="${esc(p.contractCode)}:${esc(p.id)}">Gắn vào đợt ${esc(p.seq)}</button></li>`);
     mount.innerHTML = rows.length ? `<h4 class="sp-h">Đợt đang chờ chứng từ</h4><ul class="db-sugs">${rows.join('')}</ul>` : '';
   } catch (err) { mount.innerHTML = uiError(err.message); return; }
   mount.onclick = (e) => {
-    const r = e.target.closest('[data-sp-ref]');
-    if (r) return spHandleRef(e);
+    if (spHandleRef(e)) return;
     const x = e.target.closest('[data-db-bulk]');
-    if (x && typeof payBulkDialog === 'function') { const [code, id] = x.dataset.dbBulk.split(':'); payBulkDialog(code, Number(id), () => dbLoadPending(b)); }
+    if (x) { const [code, id] = x.dataset.dbBulk.split(':'); payBulkDialog(code, Number(id), () => dbLoadPending(b)); }
   };
 }
 

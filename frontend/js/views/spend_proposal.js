@@ -143,9 +143,9 @@ async function ppOpenDetail(code, note) {
   const file = p.file
     ? `<a href="${esc(api.spend.downloadFile.url(p.file.id))}" download>${esc(p.file.name)}</a><span class="muted-sub">${p.imported ? 'Bản PDF đã ký' : `${p.aiProvider === 'anthropic' ? `AI (${esc(p.aiModel || '')})` : 'Chỉ điền dữ liệu'} · ${esc(p.generatedBy || '')} · ${esc(spTime(p.generatedAt))}`}</span>`
     : '<span class="muted-sub">Chưa soạn file.</span>';
-  // Approved, one Opex / one Capex, no contract yet: create it from here (the backend fills vendor / value from the chosen quote)
+  // Approved, one Opex / one Capex, no contract yet (p.canCreateContract): the backend fills vendor / value from the chosen quote
   const line = p.capex ? { kind: 'capex', code: p.capex.code, title: p.capex.name } : p.opex.length === 1 ? { kind: 'opex', code: p.opex[0].code, title: p.opex[0].title } : null;
-  const canCreate = p.status === 'approved' && spCan('editor') && line && !p.contracts.length && typeof ctOpenCreate === 'function';
+  const canCreate = p.canCreateContract && line;
   const edit = draft && spCan('editor') ? `<details class="sp-history"><summary>Sửa nội dung yêu cầu</summary>
       <div class="src-grid">
         <label class="field sp-span2"><span>Về việc *</span><input type="text" id="ppSubject" maxlength="255" value="${esc(p.subject)}"></label>

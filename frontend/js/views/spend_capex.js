@@ -135,7 +135,7 @@ async function cpxOpenDetail(code, focus) {
   const itemRows = p.items.map(it => {
     const o = it.opex;
     const st = o ? CPX_OPEX_STATE[o.state] : null;
-    const opexCell = o ? `<button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-goto="${esc(o.code)}">${esc(o.code)}</button>
+    const opexCell = o ? `${spRefLink(o.code)}
         ${spPill(st[0], st[1])}${o.differsFromPlan ? ` ${spPill('bad', 'Lệch kế hoạch')}` : ''}<span class="muted-sub">${spMoney(o.amountGross)} · FY ${esc(o.fiscalYear)}</span>`
       : (p.generating && it.plan ? '<span class="muted-sub">Chưa sinh</span>' : '—');
     const box = canConfirm && o && o.state === 'managed'
@@ -148,7 +148,7 @@ async function cpxOpenDetail(code, focus) {
   }).join('');
   const orphans = p.orphanOpex.length ? `<h4 class="sp-h">Opex của dự án không còn gắn hạng mục</h4>
     <p class="panel-sub">Hạng mục đã bị xoá sau khi khoản Opex được xác nhận hoặc sửa tay — xem lại và ngừng nếu không còn cần.</p>
-    <ul class="sp-files">${p.orphanOpex.map(o => `<li><button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-goto="${esc(o.code)}">${esc(o.code)}</button> ${esc(o.title)} <span class="muted-sub">FY ${esc(o.fiscalYear)} · ${spMoney(o.amountGross)}</span></li>`).join('')}</ul>` : '';
+    <ul class="sp-files">${p.orphanOpex.map(o => `<li>${spRefLink(o.code)} ${esc(o.title)} <span class="muted-sub">FY ${esc(o.fiscalYear)} · ${spMoney(o.amountGross)}</span></li>`).join('')}</ul>` : '';
   const dl = (label, value) => `<div class="sp-dl-item"><dt>${label}</dt><dd>${value}</dd></div>`;
   const body = `
     ${spFlowHtml(p.workflow)}
@@ -192,11 +192,7 @@ async function cpxOpenDetail(code, focus) {
   dbHydrate(host);
   host.onclick = async (e) => {
     if (spHandleRef(e)) return;
-    const go = e.target.closest('[data-sp-goto]');
-    if (go) return spOpenDetail(go.dataset.spGoto);
-    const ct = e.target.closest('[data-ct-goto]');
-    if (ct && typeof ctOpenDetail === 'function') return ctOpenDetail(ct.dataset.ctGoto);
-    if (e.target.closest('[data-ct-new-for]') && typeof ctOpenCreate === 'function') return ctOpenCreate({ kind: 'capex', code: p.code, title: `Hợp đồng ${p.name}` });
+    if (e.target.closest('[data-ct-new-for]')) return ctOpenCreate({ kind: 'capex', code: p.code, title: `Hợp đồng ${p.name}` });
     if (e.target.closest('[data-pp-import-for]') && typeof ppOpenImport === 'function') return ppOpenImport({ capexCode: p.code, subject: p.name });
     const mv = e.target.closest('[data-cpx-move]');
     if (mv) {
