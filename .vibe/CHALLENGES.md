@@ -48,3 +48,13 @@
 - F4 [Minor] nhóm bước nhảy chỗ → Accepted: hiện khi ngưỡng > 0.
 - F5 [Minor] → Accepted phần settings try riêng, nút trùng, đóng dialog; `ppOpenCreate size 200` Deferred (có từ trước).
 - Q1 dòng gia hạn đang trả bị nhắc tờ trình → giữ luật chủ sản phẩm "mỗi năm một tờ trình" (chặn mềm, thanh toán vẫn làm được ở Hợp đồng / Đợt thanh toán); nêu trong báo cáo PR.
+
+## Gate 2 G-1 (Fable, 07/12) — PASS WITH CONCERNS
+- F1 Major ô ngày / dropzone phát sự kiện tổng hợp → cờ không bật → Accepted → G-1b. Nút thêm/xoá dòng không bật cờ: Deferred (Minor).
+- F2 Major Gia hạn / Ngừng ≥1024 px dialog kẹt + nhãn "chưa lưu" → Accepted → G-1b (đóng dialog ở nhánh pane của `spOpenDetail`, bỏ dòng 635).
+- F3 Major hộp thoại lưu tại chỗ / chỉ xem hỏi sai → Accepted → G-1b (`uiMarkClean` trong `spMsg(ok)`, `data-nodirty`, bỏ target đã rời DOM).
+- F4 Minor Esc trong lịch ở khung → Accepted → G-1b (`:popover-open`).
+- F5 Minor hashchange đóng form dở không hỏi → Deferred (cần chặn điều hướng async; ghi Hoãn).
+- F6 Minor Esc×3 / autofocus "Bỏ thay đổi" → Accepted phần focus vào nút ở lại → G-1b.
+- Q1 form trong khung chi tiết → Deferred: các khung lưu ngay khi bấm (ngày ký, checklist), ghi Hoãn.
+- Q2 `dbState.dirty` còn sau khi rời trang Hồ sơ → G-1b kiểm và sửa.
