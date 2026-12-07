@@ -40,3 +40,13 @@ PR2 (#301) đã gom vào `HISTORY.md`; bản đầy đủ `git show 398720b:.vib
 - Lo 2 / Q1 / A1: `spCloseDialog()` / `close()` trước `goPage` (spend.js ~63, spend_docs.js ~139, ~227) → Accepted: bỏ, để `goPage` đóng (từ chối thì giữ dialog + selection).
 - A2: kiểm tĩnh thêm `history.pushState` / `replaceState` trong views → Accepted.
 - WebKit / Safari iOS chưa kiểm → Deferred: máy không có WebKit; kiểm trên iPhone thật khi staging.
+
+## Gate 1 biểu đồ Tổng quan (07/12) — PASS WITH CONCERNS
+- F1 [Blocker] dòng tiền theo tháng chưa định nghĩa → Accepted: cùng tập khoản / hợp đồng với `execution.for_report` (dùng lại `ids`, hàm ở `execution.py`, không trong `build_budget_report`); trục = tháng của các FY đã lọc + cột "Trước" / "Sau" / "Chưa có hạn", > 24 tháng gom quý; đã trả theo `paid_at` (số `coalesce(paid_amount, amount)`), chưa trả theo `due_date`; test hằng đẳng thức Σ đã trả = `execution.totals.paid`, Σ chưa trả = Σ `amount` đợt chưa trả; ca `paid_amount ≠ amount`, `due_date` None, `fiscal_start_month ≠ 1`.
+- Q1 (Opus quyết, không hỏi): giữ cả hai, nhãn nói rõ "theo năm của khoản" (khối năm) và "theo ngày trả / ngày hạn" (dòng tiền).
+- Q2: tách 3 series đã trả / còn lịch — đã ký / còn lịch — chưa ký (đúng ≤ 3 màu MASTER §8).
+- F2 [Major] 3 biểu đồ lặp bảng → Accepted: bỏ cột chồng năm, thanh ngang loại / NCC; khối năm thành bullet (ngân sách = thanh, lịch = vạch, đã trả = phần tô); bảng NCC thêm dòng "Khác (n NCC + chưa gán)" từ backend + câu "3 NCC lớn nhất chiếm x %".
+- F3 [Major] heatmap → Accepted: hàng = `categoryGroup` + Tổng, cột "Quá hạn" + tháng của đúng cửa sổ (> 18 tháng gom quý), dựng từ `exp_rows` cùng vòng với `quarters` (test Σ = Σ `expiringByQuarter.total`), bảng HTML tô nền nấc phân vị, 390 px xoay trục, tương phản 5 nấc × 2 theme đo trong `.vibe/ref/contrast.py`.
+- F4 [Major] độ phủ lịch thanh toán → Accepted: dòng phụ "Theo lịch thanh toán đã khai: x / y khoản, phủ z % ngân sách"; thấp (< 20 %) thì trạng thái rỗng nói bước kế; `totals` thêm số khoản chưa có hợp đồng.
+- F5 → Accepted (giữ handle, destroy, tắt animation). F6 → Accepted (trường mới tuỳ chọn ở JS). F7 → Accepted (bỏ ô bấm; tiêu đề tháng không tương tác lần này).
+- Q3 (dữ liệu thật) → Deferred: không có DB staging trong phiên; dòng phụ độ phủ + trạng thái rỗng thay cho spike.
