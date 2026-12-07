@@ -65,7 +65,7 @@ def budget_json(data: Dict[str, Any] = Body(default={}), user: User = Depends(re
     f, r = _build(db, data)
     out = report.to_json(r)
     out["scopeLabel"] = report.filter_summary(db, f)
-    out["execution"] = execution.for_report(db, r["rows"])     # web only: the PDF / Excel do not carry it yet
+    out["execution"] = execution.for_report(db, r["rows"], f["fiscalYears"], spend_settings.load(db).fiscal_start_month)     # web only: the PDF / Excel do not carry it yet
     return out
 
 

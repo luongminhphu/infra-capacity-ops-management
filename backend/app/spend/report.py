@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from . import fiscal, service
 from .models import (
-    OPEX_STATUSES, CapexItem, CapexProject, OpexItem, SpendCategory, SpendCostCenter, SpendVendor,
+    CATEGORY_GROUPS, OPEX_STATUSES, CapexItem, CapexProject, OpexItem, SpendCategory, SpendCostCenter, SpendVendor,
 )
 from .settings import SpendSettings
 
@@ -27,6 +27,9 @@ DEFAULT_CAPEX_STATUSES = ["approved", "in_progress", "closed"]    # drafts are p
 CAPEX_LABELS = {"draft": "Nháp", "approved": "Đã duyệt", "in_progress": "Đang triển khai", "closed": "Đã đóng"}
 JSON_ROW_LIMIT = 500
 EXPIRY_HORIZON_DAYS = 365
+EXPIRY_QUARTER_MONTHS = 18          # expiry matrix: a longer window is grouped by fiscal quarter
+GROUP_LABELS = {"hw_warranty": "Bảo hành phần cứng", "license": "License", "dc_maintenance": "Bảo trì DC",
+                "outsourced": "Thuê ngoài", "other": "Khác"}
 
 
 class FilterError(ValueError):
@@ -201,6 +204,39 @@ def _headline_compare(cmp_: Dict[str, Any]) -> str:
     return f"Ngân sách FY {next_y['fiscalYear']}: {service.money_vn(next_y['opex'])} Opex{d_opex}; {capex}."
 
 
+def _expiry_matrix(cells: Dict[Any, List[int]], lo: dt.date, hi: dt.date, start_month: int) -> Dict[str, Any]:
+    """Category group x (overdue | month / quarter) from cells {(group, "overdue" | first day of month): [count, total]}."""
+    months = []
+    d = lo.replace(day=1)
+    while d <= hi:
+        months.append(d)
+        d = (d.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
+    quarterly = len(months) > EXPIRY_QUARTER_MONTHS
+    cols: Dict[str, Dict[str, Any]] = {"overdue": {"key": "overdue", "label": "Quá hạn", "quarterKey": None}}
+    col_of: Dict[Any, str] = {"overdue": "overdue"}
+    for m in months:
+        q = fiscal_quarter(m, start_month)
+        key, label = (q["key"], q["label"]) if quarterly else (f"{m:%Y-%m}", f"T{m.month}/{m.year}")
+        cols.setdefault(key, {"key": key, "label": label, "quarterKey": q["key"]})
+        col_of[m] = key
+    grid: Dict[str, Dict[str, List[int]]] = {}
+    for (grp, k), (n, amount) in cells.items():
+        c = grid.setdefault(grp, {}).setdefault(col_of[k], [0, 0])
+        c[0] += n
+        c[1] += amount
+    out_rows, tot = [], {k: [0, 0] for k in cols}
+    for grp in (g for g in CATEGORY_GROUPS if g in grid):
+        cs = [{"count": grid[grp].get(k, [0, 0])[0], "total": grid[grp].get(k, [0, 0])[1]} for k in cols]
+        for k, c in zip(cols, cs):
+            tot[k][0] += c["count"]
+            tot[k][1] += c["total"]
+        out_rows.append({"group": grp, "label": GROUP_LABELS[grp], "cells": cs,
+                         "count": sum(c["count"] for c in cs), "total": sum(c["total"] for c in cs)})
+    return {"granularity": "quarter" if quarterly else "month", "columns": list(cols.values()), "rows": out_rows,
+            "totals": {"cells": [{"count": c[0], "total": c[1]} for c in tot.values()],
+                       "count": sum(c[0] for c in tot.values()), "total": sum(c[1] for c in tot.values())}}
+
+
 def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings,
                         today: Optional[dt.date] = None) -> Dict[str, Any]:
     today = today or fiscal.today_vn()
@@ -231,6 +267,10 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
     top = sorted(vendors.values(), key=lambda v: (-v["total"], v["vendor"]))[:10]
     for v in top:
         v["sharePct"] = round(v["total"] * 100.0 / total, 1) if total else 0.0
+    top_total = sum(v["total"] for v in top)
+    vendors_other = {"vendors": len(vendors) - len(top), "unassigned": sum(r["amountGross"] for r in rows if r["vendorId"] is None),
+                     "total": total - top_total}
+    top3 = round(sum(v["total"] for v in top[:3]) * 100.0 / total, 1) if total else 0.0
 
     year_of = {y["fiscalYear"]: y for y in years}
     zero = {"opex": 0, "capex": 0, "total": 0}
@@ -245,9 +285,13 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
     exp_rows = (_rows(db, {**filters, **window, "kind": "opex", "fiscalYears": None, "opexStatuses": undecided}, lk)
                 if filters["kind"] in ("all", "opex") else [])
     quarters: Dict[str, Dict[str, Any]] = {}
+    cells: Dict[Any, List[int]] = {}
     for r in exp_rows:
         if r["endDate"] is None:
             continue
+        cell = cells.setdefault((r["categoryGroup"], "overdue" if r["endDate"] < today else r["endDate"].replace(day=1)), [0, 0])
+        cell[0] += 1
+        cell[1] += r["amountGross"]
         fq = fiscal_quarter(r["endDate"], cfg.fiscal_start_month)
         g = quarters.setdefault(fq["key"], {**fq, "count": 0, "total": 0, "items": []})
         g["count"] += 1
@@ -255,6 +299,9 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
         g["items"].append({"code": r["code"], "title": r["title"], "vendor": r["vendor"], "endDate": r["endDate"].isoformat(),
                            "daysLeft": (r["endDate"] - today).days, "amountGross": r["amountGross"], "owner": r["owner"]})
     expiring = [quarters[k] for k in sorted(quarters)]
+    ends = [k[1] for k in cells if k[1] != "overdue"]
+    expiry_matrix = _expiry_matrix(cells, max(filters["expiryFrom"] or today, today),
+                                   max([filters["expiryTo"] or horizon, *ends]), cfg.fiscal_start_month)
     for g in expiring:
         g["items"].sort(key=lambda i: i["endDate"])
 
@@ -296,6 +343,7 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
         "totals": {"total": total, "opex": opex_total, "capex": capex_total, "net": sum(r["amountNet"] for r in rows),
                    "count": len(rows), "vendorCount": len(vendors)},
         "byYear": years, "byCategory": cats, "compare": compare, "expiringByQuarter": expiring,
+        "expiryMatrix": expiry_matrix, "vendorsOther": vendors_other, "top3SharePct": top3,
         "fromCapex": {"total": sum(r["amountGross"] for r in from_capex), "count": len(from_capex),
                       "byYear": [{"fiscalYear": y, "total": v} for y, v in sorted(capex_by_year.items())],
                       "items": [{k: r[k] for k in ("code", "title", "fiscalYear", "vendor", "capexCode", "status",
