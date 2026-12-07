@@ -73,3 +73,11 @@ def test_explicit_value_and_proposal_link(editor, tpl):
     assert editor.post("/api/spend/contracts", json={**body, "proposalCode": p["code"]}).status_code == 400
     assert editor.post("/api/spend/contracts", json={**body, "proposalCode": "TT-0000-0000"}).status_code == 400
     assert editor.post("/api/spend/contracts", json={**body, "value": -5}).status_code == 400
+
+
+def test_zero_value_rejected(app_, editor):
+    o, c = _contract(editor)
+    assert editor.post("/api/spend/contracts", json={"title": "HĐ", "opexCode": o["code"], "value": 0}).status_code == 400
+    r = _login(app_, "approver1").put(f"/api/spend/contracts/{c['code']}/value", json={"value": 0})
+    assert r.status_code == 400 and "lớn hơn 0" in r.text
+    assert editor.get(f"/api/spend/contracts/{c['code']}").json()["referenceValue"] == 110_000_000

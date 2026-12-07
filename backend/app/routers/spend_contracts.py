@@ -194,7 +194,7 @@ def create_contract(request: Request, data: Dict[str, Any] = Body(...), user: Us
             req = db.get(QuoteRequest, q.request_id)
             c.value_amount, c.value_note = total, f"Theo báo giá {service.vendor_label(db.get(SpendVendor, q.vendor_id))} · {req.code}"
     if data.get("value") is not None:
-        c.value_amount, c.value_note = service._money(data["value"], "Giá trị hợp đồng"), service._text(data.get("valueNote"), "nguồn giá trị", 255)
+        c.value_amount, c.value_note = spend_payments.positive_money(data["value"]), service._text(data.get("valueNote"), "nguồn giá trị", 255)
     if data.get("vendorId") or data.get("vendorName"):
         c.vendor_id = service.resolve_vendor(db, data, user, request)
     c.code = codes.next_code(db, "contract", year)
@@ -242,7 +242,7 @@ def set_value(code: str, request: Request, data: Dict[str, Any] = Body(...), use
     if "value" not in data:
         raise HTTPException(400, "Thiếu trường value (null = quay về ngân sách khoản Opex / dự án Capex).")
     before = {"value": c.value_amount, "note": c.value_note}
-    c.value_amount = None if data.get("value") is None else service._money(data["value"], "Giá trị hợp đồng")
+    c.value_amount = None if data.get("value") is None else spend_payments.positive_money(data["value"])
     c.value_note = service._text(data.get("note"), "nguồn giá trị", 255) if c.value_amount is not None else None
     _touch(c, user)
     service.audit(db, user, request, "spend.contract.value", code=c.code, before=before, after={"value": c.value_amount, "note": c.value_note})

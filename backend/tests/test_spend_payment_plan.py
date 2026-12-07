@@ -43,7 +43,10 @@ def test_split_and_full(editor, app_):
     assert _plan(editor, c3, template="split", parts=[50, 49]).status_code == 400
     assert _plan(editor, c3, template="split", parts=[100]).status_code == 400
     assert _plan(editor, c3, template="nope").status_code == 400
-    assert _plan(editor, c3, template="split", parts=[60, 40], value=1_000).json()["contractValue"] == 1_000       # no own value yet: stored
+    r = _plan(editor, c3, template="split", parts=[60, 40], value=1_000)                       # Opex budget already gives a value: no override
+    assert r.status_code == 409 and "100.000.000" in r.text
+    assert editor.get(f"/api/spend/contracts/{c3['code']}").json()["value"] is None          # still follows the budget
+    assert _plan(editor, c3, template="full", value=0).status_code == 400
     _, c5 = _opex_contract(editor, cycle="yearly", value=7_000_000)
     r = _plan(editor, c5, template="full", value=8_000_000)                                                  # differs from stored value
     assert r.status_code == 409 and "7.000.000" in r.text

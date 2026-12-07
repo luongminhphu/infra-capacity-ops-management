@@ -106,16 +106,23 @@ def payment_plan(payment_id: int, user: User = Depends(require_spend("viewer")),
     p, lines, q = _payment_items(db, payment_id)
     rows = q.order_by(DocBundle.id, DocItem.seq).all()
     names = dict(db.query(SpendFile.id, SpendFile.original_name).filter(SpendFile.id.in_([i.file_id for i, _ in rows] or [0])).all())
-    free, pairs, unmatched = list(lines), [], []
+    sibling = db.query(ContractPayment.id).filter_by(contract_id=p.contract_id)
+    used = {h for (h,) in db.query(SpendFile.sha256).join(PaymentDocument, PaymentDocument.file_id == SpendFile.id)
+            .filter(PaymentDocument.payment_id.in_(sibling))}       # already in a checklist of any instalment of the contract
+    sha = dict(db.query(SpendFile.id, SpendFile.sha256).filter(SpendFile.id.in_([i.file_id for i, _ in rows] or [0])).all())
+    free, pairs, unmatched, attached = list(lines), [], [], []
     for i, b in rows:
         base = {"bundle": b.code, "itemId": i.id, "title": i.title, "categoryLabel": svc.CATEGORIES[i.category]}
+        if sha.get(i.file_id) in used:
+            attached.append({"bundle": b.code, "itemId": i.id, "title": i.title})
+            continue
         line = next(iter(svc.match_lines(i.category, free)), None)
         if line is None:
             unmatched.append({**base, "fileName": names.get(i.file_id)})
             continue
         free.remove(line)
         pairs.append({**base, "documentId": line.id, "documentName": line.name})
-    return {"payment": {"id": p.id, "seq": p.seq, "status": p.status, "title": p.title}, "pairs": pairs, "unmatched": unmatched,
+    return {"payment": {"id": p.id, "seq": p.seq, "status": p.status, "title": p.title}, "pairs": pairs, "unmatched": unmatched, "attached": attached,
             "filled": [d.name for d in lines if d.file_id]}
 
 

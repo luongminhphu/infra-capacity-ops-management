@@ -105,3 +105,84 @@ def test_attach_items_conflicts_and_roles(dapp, editor):
     db.commit()
     db.close()
     assert editor.post(_url(c, pay), json={"pairs": [{"bundle": code, "itemId": items[1]["id"], "documentId": mine[1]["documentId"]}]}).status_code == 409
+
+
+def _all_pairs(editor, pay):
+    plan = editor.get(f"/api/doc-bundles/payment-plan/{pay['id']}").json()["pairs"]
+    return [{"bundle": p["bundle"], "itemId": p["itemId"], "documentId": p["documentId"]} for p in plan]
+
+
+def test_plan_skips_attached_across_payments(dapp, editor):
+    c, pay, code, items = _setup(editor, ["invoice", "invoice"])
+    body = {"pairs": _all_pairs(editor, pay)}
+    assert editor.post(_url(c, pay), json=body).status_code == 200
+    plan = editor.get(f"/api/doc-bundles/payment-plan/{pay['id']}").json()
+    assert plan["pairs"] == [] and [a["itemId"] for a in plan["attached"]] == [items[0]["id"], items[1]["id"]]
+    pay2 = editor.post(f"/api/spend/contracts/{c['code']}/payments", json={"title": "Đợt 2", "amount": 1000}).json()["items"][-1]
+    db = SessionLocal()
+    cid = db.query(ContractPayment.contract_id).filter_by(id=pay["id"]).scalar()
+    db.close()
+    editor.put(f"/api/doc-bundles/{code}/links", json={"links": [{"kind": "payment", "id": pay["id"]}, {"kind": "contract", "id": cid}]})
+    assert editor.get(f"/api/doc-bundles/for-payment/{pay2['id']}").json()["items"] != []        # visible to the 2nd instalment...
+    plan2 = editor.get(f"/api/doc-bundles/payment-plan/{pay2['id']}").json()
+    assert plan2["pairs"] == [] and len(plan2["attached"]) == 2                                   # ...but not suggested again
+
+
+def test_attach_items_race_status_and_line(dapp, editor, monkeypatch):
+    from app.spend import doc_bundles
+    c, pay, code, items = _setup(editor, ["invoice", "invoice"])
+    body = {"pairs": _all_pairs(editor, pay)}
+    real = doc_bundles.read_file
+
+    def submit_first(row):
+        other = SessionLocal()
+        other.query(ContractPayment).filter_by(id=pay["id"]).update({"status": "submitted"})
+        other.commit()
+        other.close()
+        return real(row)
+    before = _blobs()
+    monkeypatch.setattr(doc_bundles, "read_file", submit_first)
+    assert editor.post(_url(c, pay), json=body).status_code == 409
+    assert all(v[0] is None for v in _lines(pay["id"]).values()) and _blobs() == before
+    other = SessionLocal()
+    other.query(ContractPayment).filter_by(id=pay["id"]).update({"status": "pending"})
+    other.commit()
+    other.close()
+
+    def fill_second(row):
+        if len(done) == 1:
+            return real(row)
+        done.append(1)
+        o = SessionLocal()
+        d = o.query(PaymentDocument).filter_by(id=body["pairs"][1]["documentId"]).one()
+        f, tmp, final = files.store(o, b"%PDF-1.4 other", "other.pdf", "t")
+        d.file_id = f.id
+        o.commit()
+        files.finalize(tmp, final)
+        o.close()
+        return real(row)
+    done = []
+    monkeypatch.setattr(doc_bundles, "read_file", fill_second)
+    before = _blobs()
+    r = editor.post(_url(c, pay), json=body)
+    assert r.status_code == 409 and "đã có file" in r.json()["detail"]
+    st = _lines(pay["id"])
+    assert st[body_name(pay, body, 0)][0] is None and len(_blobs() - before) == 1      # only the competitor's own file; ours discarded
+
+
+def body_name(pay, body, k):
+    db = SessionLocal()
+    try:
+        return db.get(PaymentDocument, body["pairs"][k]["documentId"]).name
+    finally:
+        db.close()
+
+
+def test_attach_items_total_size_limit(dapp, editor, monkeypatch):
+    from app.routers import spend_payments
+    c, pay, code, items = _setup(editor, ["invoice", "invoice"])
+    monkeypatch.setattr(spend_payments, "MAX_BULK_BYTES", 10)
+    before = _blobs()
+    r = editor.post(_url(c, pay), json={"pairs": _all_pairs(editor, pay)})
+    assert r.status_code == 413 and "100 MB" in r.json()["detail"]
+    assert all(v[0] is None for v in _lines(pay["id"]).values()) and _blobs() == before

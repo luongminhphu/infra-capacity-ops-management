@@ -67,6 +67,13 @@ def contract_value(db: Session, c: Contract) -> Optional[int]:
     return execution.budgets(db, capex_ids=[c.capex_project_id])[("capex", c.capex_project_id)]
 
 
+def positive_money(v: Any) -> int:
+    n = service._money(v, "Giá trị hợp đồng")
+    if n == 0:
+        _bad("Giá trị hợp đồng phải lớn hơn 0.")
+    return n
+
+
 def _tone(p: ContractPayment, today: dt.date) -> Dict[str, Any]:
     if p.status == "paid":
         return {"tone": "ok", "dueLabel": "Đã thanh toán"}
@@ -198,10 +205,11 @@ def plan_payments(code: str, request: Request, data: Dict[str, Any] = Body(...),
     if db.query(ContractPayment.id).filter_by(contract_id=c.id).first():
         raise HTTPException(409, "Hợp đồng đã có đợt thanh toán — xoá các đợt hiện có trước khi tạo lịch theo mẫu.")
     if data.get("value") is not None:
-        given = service._money(data["value"], "Giá trị hợp đồng")
-        if c.value_amount and given != c.value_amount:
-            raise HTTPException(409, f"Hợp đồng đã có giá trị {c.value_amount:,} — sửa giá trị trước.".replace(",", "."))
-        if not c.value_amount:
+        given = positive_money(data["value"])
+        ref = contract_value(db, c)
+        if ref and given != ref:
+            raise HTTPException(409, f"Hợp đồng đã có giá trị {ref:,} — sửa giá trị trước.".replace(",", "."))
+        if not ref:
             c.value_amount, c.value_note = given, "Nhập khi lập lịch đợt thanh toán"
             service.audit(db, user, request, "spend.contract.value", code=c.code, before={"value": None, "note": None},
                           after={"value": c.value_amount, "note": c.value_note})
@@ -348,12 +356,18 @@ def delete_document(code: str, payment_id: int, doc_id: int, request: Request, u
 
 
 def attach_many(db: Session, user: User, request: Request, c: Contract, p: ContractPayment,
-                entries: List[Tuple[PaymentDocument, bytes, Optional[str], Dict[str, Any]]]) -> None:
+                entries: List[Tuple[PaymentDocument, bytes, Optional[str], Dict[str, Any]]], require_empty: bool = False) -> None:
     """Store each `(line, data, filename, audit_extra)` as the checklist file of its line (replaces the old one) in ONE
     commit: any error rolls back and discards every stored object. Pending instalments only, audited per line,
-    old objects deleted after the commit. Shared with the document bundles (copies of split documents)."""
+    old objects deleted after the commit. Shared with the document bundles (copies of split documents).
+    The instalment is locked and re-read first, so a concurrent submit / attach cannot be overwritten (`require_empty`: bulk lines)."""
+    p = db.query(ContractPayment).filter_by(id=p.id).with_for_update().populate_existing().one()
     if p.status != "pending":
         raise HTTPException(409, "Đợt đã nộp hồ sơ / đã thanh toán — mở lại đợt để thay file hồ sơ.")
+    for d, *_ in entries:
+        db.refresh(d)
+        if require_empty and d.file_id:
+            raise HTTPException(409, f"Dòng “{d.name}” đã có file — xoá file cũ trước khi gắn.")
     stored: List[Tuple[Any, Any]] = []
     olds: List[SpendFile] = []
     try:
@@ -386,6 +400,7 @@ def attach_bytes(db: Session, user: User, request: Request, c: Contract, p: Cont
 
 
 MAX_BULK = 50
+MAX_BULK_BYTES = 100 * 1024 * 1024
 
 
 @router.post("/contracts/{code}/payments/{payment_id}/documents/attach-items", summary="Gắn nhiều tài liệu đã tách vào checklist đợt")
@@ -410,6 +425,8 @@ def attach_items(code: str, payment_id: int, request: Request, data: Dict[str, A
     items = {(b.code, i.id): i for i, b in db.query(DocItem, DocBundle).join(DocBundle, DocBundle.id == DocItem.bundle_id)
              .filter(DocBundle.code.in_({k[0] for k in keys}), DocItem.id.in_({k[1] for k in keys}), DocItem.superseded_at.is_(None))}
     blobs = {f.id: f for f in db.query(SpendFile).filter(SpendFile.id.in_([i.file_id for i in items.values() if i.file_id] or [0]))}
+    if sum(f.size_bytes or 0 for f in blobs.values()) > MAX_BULK_BYTES:
+        raise HTTPException(413, "Tổng dung lượng vượt 100 MB — gắn làm nhiều lần.")
     plan = []
     for bundle, item_id, doc_id in keys:
         d, it = lines.get(doc_id), items.get((bundle, item_id))
@@ -420,7 +437,7 @@ def attach_items(code: str, payment_id: int, request: Request, data: Dict[str, A
         if d.file_id:
             raise HTTPException(409, f"Dòng “{d.name}” đã có file — xoá file cũ trước khi gắn.")
         plan.append((d, doc_bundles.read_file(blobs[it.file_id]), blobs[it.file_id].original_name, {"bundle": bundle, "itemId": item_id}))
-    attach_many(db, user, request, c, p, plan)
+    attach_many(db, user, request, c, p, plan, require_empty=True)
     return _out(db, c)
 
 
