@@ -289,7 +289,7 @@ async function payRenderDefaults(mount) {
       <label class="finding-filter-item"><input type="checkbox" data-d="required" ${x.required !== false ? 'checked' : ''}><span>Bắt buộc</span></label>
       <label class="finding-filter-item"><input type="checkbox" data-d="active" ${x.active !== false ? 'checked' : ''}><span>Dùng</span></label>
       <button class="btn btn-ghost btn-sm" type="button" data-def-del aria-label="Bỏ dòng"><i data-lucide="x"></i></button></div>`;
-  mount.innerHTML = `<h5 class="pp-rec-title">Checklist hồ sơ thanh toán mặc định</h5>
+  mount.innerHTML = `<h4 class="pp-rec-title">Checklist hồ sơ thanh toán mặc định</h4>
     <p class="panel-sub">Tự thêm vào mỗi đợt thanh toán mới; hồ sơ “Bắt buộc” phải tick đủ mới nộp hồ sơ được. Sửa ở đây không đổi các đợt đã tạo.</p>
     <div id="payDefRows">${items.map(row).join('')}</div>
     <div class="sim-actions"><button class="btn btn-ghost btn-sm" type="button" id="payDefAdd"><i data-lucide="plus"></i>Thêm hồ sơ</button>

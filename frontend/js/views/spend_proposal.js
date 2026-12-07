@@ -241,15 +241,15 @@ async function ppRenderAdmin(mount) {
         <button class="btn btn-secondary btn-sm" type="button" data-rec-save="${kind}">Lưu người ký ${kind}</button></div></div>`;
   };
   mount.innerHTML = `
-    <h4 class="sp-h">Tờ trình &amp; AI <span class="badge-admin">Admin</span></h4>
+    <h3 class="sp-h">Tờ trình &amp; AI <span class="badge-admin">Admin</span></h3>
     <div class="sp-settings-grid">
       <div>
-        <h5 class="pp-rec-title">AI soạn tờ trình</h5>
+        <h4 class="pp-rec-title">AI soạn tờ trình</h4>
         <p class="panel-sub">Trạng thái: <b>${aiCfg.enabled ? 'AI đang bật' : 'AI đang tắt'}</b>. Cấu hình nhà cung cấp, API key, công tắc từng tác vụ và hạn mức chi phí nằm ở
           <a href="#/settings/ai" data-nav-link="set-ai">Cài đặt → AI &amp; MCP</a> (dùng chung cho mọi tính năng AI).</p>
       </div>
       <div>
-        <h5 class="pp-rec-title">Tải mẫu tờ trình (.docx)</h5>
+        <h4 class="pp-rec-title">Tải mẫu tờ trình (.docx)</h4>
         <div class="settings-form">
           <label class="field"><span>Loại</span><select id="tplKind">${spOpt('A', PP_KIND.A, 'A')}${spOpt('B', PP_KIND.B, '')}</select></label>
           <label class="field"><span>Tên mẫu</span><input type="text" id="tplName" maxlength="128" placeholder="Vd: Mẫu A — trình TGĐ 2026"></label>
@@ -261,7 +261,7 @@ async function ppRenderAdmin(mount) {
     </div>
     <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Mẫu</th><th>Các mục nhận diện được</th><th>File</th><th>Dùng</th><th></th></tr></thead>
       <tbody>${tplRows || uiEmptyRow(5, 'Chưa có mẫu.')}</tbody></table></div>
-    <h5 class="pp-rec-title">Người ký / người nhận theo loại mẫu</h5>
+    <h4 class="pp-rec-title">Người ký / người nhận theo loại mẫu</h4>
     <p class="panel-sub">Điền vào bảng ký theo đúng thứ tự vai trò trong mẫu; người “Phê duyệt” đầu tiên được ghi vào “Trình đến” và “Kính gửi”. Để trống thì giữ nguyên tên trong mẫu.</p>
     <div class="sp-settings-grid">${recEditor('A')}${recEditor('B')}</div>`;
   refreshIcons();

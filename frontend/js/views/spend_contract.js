@@ -41,7 +41,7 @@ function ctRender() {
       <span class="hm-lv lv-${esc((CT_STATUS[c.status] || ['na'])[0])}" aria-hidden="true"></span>
       <span class="sp-li-t">${esc(c.title)}</span>
       <span class="sp-li-r"><b>${c.currentVersion ? `v${esc(c.currentVersion)}` : 'chưa có bản'}</b>${esc(spTime(c.updatedAt))}</span>
-      <span class="sp-li-m">${esc(c.code)} · ${esc(c.vendorName || 'chưa có NCC')} · ${c.linkKind === 'opex' ? 'Opex' : 'Capex'} ${esc(c.linkCode || '')} · đã trả ${uiMoney(c.paid)} / ngân sách ${c.linkBudget == null ? '—' : uiMoney(c.linkBudget)}${ctPurgeText(c) ? ` · ${esc(ctPurgeText(c))}` : ''}</span>
+      <span class="sp-li-m">${esc(c.code)} · ${esc(c.vendorName || 'chưa có NCC')} · ${c.linkKind === 'opex' ? 'Opex' : 'Capex'} ${esc(c.linkCode || '')} ${c.value == null ? '' : ` · giá trị ${uiMoney(c.value)}`} · đã trả ${uiMoney(c.paid)} / ngân sách ${c.linkBudget == null ? '—' : uiMoney(c.linkBudget)}${ctPurgeText(c) ? ` · ${esc(ctPurgeText(c))}` : ''}</span>
       ${c.step && c.step.key !== 'done' ? `<span class="sp-li-m">Bước kế: ${esc(c.step.label)}</span>` : ''}
       <span class="sr-only">${esc((CT_STATUS[c.status] || ['', c.statusLabel])[1])}</span></li>`;
   const groups = Object.keys(CT_STATUS).map(k => {
@@ -55,6 +55,7 @@ function ctRender() {
       { label: 'Nháp', value: String(cnt('draft')), unit: 'hợp đồng', sub: 'Chưa chuyển sang đàm phán' },
       { label: 'Đang đàm phán', value: String(cnt('negotiating')), unit: 'hợp đồng', sub: 'Còn nhận phiên bản mới' },
       { label: 'Đã chốt', value: String(cnt('final')), unit: 'hợp đồng', sub: 'Chờ tải lên bản ký (bản quét PDF)' },
+      { label: 'Đã ký', value: String(cnt('signed')), unit: 'hợp đồng', sub: 'Đã có bản ký, sang đợt thanh toán' },
     ])}</div>
     <h2 class="sr-only">Danh sách hợp đồng</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách hợp đồng">

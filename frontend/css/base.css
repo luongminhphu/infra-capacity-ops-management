@@ -38,7 +38,7 @@ svg.lucide{width:1em;height:1em;flex:0 0 auto;}
 .rail-item.active:hover{color:var(--text-brand);}
 .rail-more{display:none;}
 .rail-label{max-width:100%;overflow-wrap:anywhere;}
-.rail-item .rail-count{position:absolute;top:2px;left:calc(50% + 9px);margin:0;min-width:16px;height:16px;padding:0 3px;font-size:10px;line-height:16px;}
+.rail-item .rail-count{position:absolute;top:2px;left:calc(50% + 9px);margin:0;min-width:16px;height:16px;padding:0 3px;font-size:11px;line-height:16px;}
 
 .subnav{position:sticky;top:0;height:100dvh;min-width:0;display:flex;flex-direction:column;background:var(--bg-surface);border-right:1px solid var(--border);z-index:39;}
 .subnav-title{flex:none;display:flex;align-items:center;height:var(--topbar-h);padding:0 var(--space-4);border-bottom:1px solid var(--border);font-size:var(--fs-body);font-weight:var(--fw-semibold);}

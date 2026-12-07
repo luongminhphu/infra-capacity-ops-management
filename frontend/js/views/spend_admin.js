@@ -28,7 +28,7 @@ async function spRenderSettings() {
   mount.innerHTML = `
     <div class="sp-settings-grid">
       <div>
-        <h4 class="sp-h">Năm tài chính &amp; mốc nhắc</h4>
+        <h3 class="sp-h">Năm tài chính &amp; mốc nhắc</h3>
         <div class="settings-form form-grid-aligned sp-form-2">
           <label class="field"><span>Tháng bắt đầu năm tài chính</span><select id="spSetMonth" ${dis}>${months}</select><span class="field-help"></span></label>
           <label class="field"><span>Mốc nhắc (ngày trước hạn)</span><input type="text" id="spSetDays" value="${esc(s.reminderDays.join(', '))}" ${dis} placeholder="90, 60, 30" aria-describedby="spSetDaysH"><span class="field-help" id="spSetDaysH">Phân cách bằng dấu phẩy.</span></label>
@@ -43,13 +43,13 @@ async function spRenderSettings() {
         ${admin ? '<div class="sim-actions"><button class="btn btn-primary btn-sm" type="button" id="spSetSave">Lưu cài đặt</button><span class="criteria-status" id="spSetStatus"></span></div>' : ''}
       </div>
       <div>
-        <h4 class="sp-h">Trung tâm chi phí</h4>
+        <h3 class="sp-h">Trung tâm chi phí</h3>
         <p class="panel-sub">Bộ phận chịu chi phí, dùng để lọc và tổng hợp Opex / Capex.</p>
         <ul class="sp-cc">${ccs}</ul>
         ${spCan('editor') ? `<div class="sp-add-row"><input type="text" id="spCcCode" maxlength="32" placeholder="Mã" aria-label="Mã trung tâm chi phí"><input type="text" id="spCcName" maxlength="128" placeholder="Tên bộ phận" aria-label="Tên trung tâm chi phí"><button class="btn btn-secondary btn-sm" type="button" id="spCcAdd">Thêm</button></div>` : ''}
       </div>
       <div class="sp-span-all">
-        <h4 class="sp-h">Loại chi phí</h4>
+        <h3 class="sp-h">Loại chi phí</h3>
         <p class="panel-sub">% gia hạn dùng để tự tính Opex dự kiến từ Capex (giai đoạn sau). Loại đã dùng không xoá được, chỉ bỏ chọn “Dùng”.</p>
         <div class="table-scroll table-scroll-flat"><table class="data-table sp-cat-table"><thead><tr><th>Mã</th><th>Tên</th><th>Nhóm</th><th>% gia hạn</th><th>Dùng</th></tr></thead><tbody>${cats}</tbody></table></div>
         ${admin ? `<div class="sim-actions"><button class="btn btn-secondary btn-sm" type="button" id="spCatSave" disabled>Lưu loại chi phí</button></div>
@@ -130,7 +130,7 @@ async function spRenderAdmin() {
   mount.innerHTML = `
     <div class="sp-settings-grid">
       <div>
-        <h4 class="sp-h">Máy chủ SMTP <span class="badge-admin">Admin</span></h4>
+        <h3 class="sp-h">Máy chủ SMTP <span class="badge-admin">Admin</span></h3>
         ${smtp.secretsKeyConfigured ? '' : '<div class="insight-box src-warning"><strong>Chưa đặt SECRETS_KEY.</strong> Mật khẩu SMTP / webhook đang mã hoá bằng khoá suy ra từ JWT_SECRET.</div>'}
         <div class="settings-form form-grid-aligned sp-form-2">
           <label class="field"><span>Máy chủ</span><input type="text" id="spSmtpHost" value="${esc(smtp.host)}" placeholder="smtp.congty.vn"></label>
@@ -141,13 +141,13 @@ async function spRenderAdmin() {
           <label class="field"><span>Mật khẩu</span><input type="password" id="spSmtpPw" autocomplete="new-password" placeholder="${smtp.hasPassword ? (smtp.passwordReadable === false ? 'Không giải mã được — nhập lại' : 'Đã lưu — để trống để giữ') : ''}"></label>
         </div>
         <div class="sim-actions"><button class="btn btn-primary btn-sm" type="button" id="spSmtpSave">Lưu SMTP</button></div>
-        <h4 class="sp-h">Vai trò người dùng</h4>
+        <h3 class="sp-h">Vai trò người dùng</h3>
         <p class="panel-sub">Xem: đọc dữ liệu. Biên tập: tạo / sửa / gia hạn / ngừng. Duyệt: thêm xác nhận khoản dự kiến, kích hoạt lại. Tài khoản Entra lấy vai trò từ app role ICO.Spend.Viewer / Editor / Approver.</p>
         ${currentUser && currentUser.isAdmin ? '<p class="panel-sub">Quản lý cùng tài khoản và passkey ở <a href="#/settings/users" data-nav-link="set-users">Cài đặt → Người dùng &amp; quyền</a>.</p>'
           : `<div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Người dùng</th><th>Nguồn</th><th>Vai trò Chi phí</th></tr></thead><tbody>${userRows}</tbody></table></div>`}
       </div>
       <div>
-        <h4 class="sp-h">Kênh nhắc hạn <span class="badge-admin">Admin</span></h4>
+        <h3 class="sp-h">Kênh nhắc hạn <span class="badge-admin">Admin</span></h3>
         <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Kênh</th><th>Gửi tới</th><th>Thử gần nhất</th><th>Bật</th><th></th></tr></thead>
           <tbody>${chRows || uiEmptyRow(5, 'Chưa có kênh — thêm email, Discord, Teams, Slack hoặc Telegram để bắt đầu nhắc hạn.')}</tbody></table></div>
         <div class="sim-actions"><button class="btn btn-secondary btn-sm" type="button" data-ch-add="email"><i data-lucide="plus"></i>Email</button>
@@ -155,7 +155,7 @@ async function spRenderAdmin() {
           <button class="btn btn-secondary btn-sm" type="button" data-ch-add="teams"><i data-lucide="plus"></i>Teams</button>
           <button class="btn btn-secondary btn-sm" type="button" data-ch-add="slack"><i data-lucide="plus"></i>Slack</button>
           <button class="btn btn-secondary btn-sm" type="button" data-ch-add="telegram"><i data-lucide="plus"></i>Telegram</button></div>
-        <h4 class="sp-h">Nhật ký nhắc hạn</h4>
+        <h3 class="sp-h">Nhật ký nhắc hạn</h3>
         <p class="panel-sub">Lần chạy gần nhất: ${st.at ? esc(spTime(st.at)) : 'chưa chạy'}
           ${st.at ? ` · gửi ${esc(st.sent)} · lỗi ${esc(st.failed)} · bỏ qua ${esc(st.skipped)}` : ''} · volume file: ${esc(free)}</p>
         <div class="sim-actions"><button class="btn btn-secondary btn-sm" type="button" id="spRunNow">Chạy nhắc hạn ngay</button></div>

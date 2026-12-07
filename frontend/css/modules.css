@@ -1475,3 +1475,16 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 .ui-more-item.btn-danger{color:var(--danger-fg);}
 .ui-more-item:hover,.ui-more-item:focus-visible{background:var(--bg-surface-2);}
 .ui-more-item:focus-visible{outline:2px solid var(--text-brand);outline-offset:-2px;}
+
+/* Tài chính lists: view chips stay on one row (scroll inside it), toolbar actions and search row share one control height. */
+.sp-split .hm-views{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;}
+.sp-split .hm-view{flex:none;}
+.sp-split .hm-toolbar{flex-wrap:wrap;}
+.sp-search-row .btn,.sp-search-row input[type="search"]{height:var(--control-h-md);}
+.sp-flow{position:relative;}
+.sp-flow-n{display:none;}
+@media (max-width:640px){
+  .sp-flow .ui-flow:has(li.cur) li:not(.cur){display:none;}
+  .sp-flow-n{display:inline;position:absolute;right:0;top:0;font-size:var(--fs-caption);color:var(--text-secondary);font-variant-numeric:var(--numeric-features);}
+  .sp-flow .ui-flow{padding-right:var(--space-8,32px);}
+}
