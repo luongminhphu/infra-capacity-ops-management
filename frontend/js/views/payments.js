@@ -5,7 +5,7 @@
 /* List → detail (pages/danh-sach.md): payments grouped by due date with a total per group; selecting one opens its own
    pane (checklist, next-step button) beside the list; "Mở hợp đồng" opens the contract. */
 const PAY_DEFAULT = { status: 'open' };
-const payListState = { ...PAY_DEFAULT, q: '', selected: null, data: null, bound: false };
+const payListState = { ...PAY_DEFAULT, q: '', selected: null, data: null, raw: null, bound: false };
 const PAY_VIEWS = [['open', 'Chưa thanh toán'], ['paid', 'Đã thanh toán'], ['all', 'Tất cả']];
 
 function payBuckets(items) {
@@ -29,12 +29,14 @@ function payVerdict(g) {
   return uiVerdict('ok', `${open} đợt chưa thanh toán`, 'Không có đợt nào quá hạn hay thiếu hồ sơ.', [], label);
 }
 
-async function renderPaymentsPage(keepPane) {
+async function renderPaymentsPage(keepPane, reuse) {
   const mount = $('#spendMount');
   if (!keepPane) spFilterLoad('payments', payListState, PAY_DEFAULT);
-  let d;
-  try { d = await api.spendPayments.allPayments({ query: { status: payListState.status } }); }
-  catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
+  if (!(reuse && payListState.raw)) {   // a search keystroke re-filters the last load
+    try { payListState.raw = await api.spendPayments.allPayments({ query: { status: payListState.status } }); }
+    catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
+  }
+  const d = { ...payListState.raw };
   const q = payListState.q.trim().toLowerCase();
   if (q) d.items = d.items.filter(p => [p.contractCode, p.contractTitle, p.title, payName(p), p.vendor].some(v => (v || '').toLowerCase().includes(q)));   // client side, like the other lists
   payListState.data = d;
@@ -126,7 +128,7 @@ function payBindList() {
     if (spState.sub !== 'payments' || !e.target.closest('#payQ')) return;
     clearTimeout(paySearchTimer);
     const v = e.target.value;
-    paySearchTimer = setTimeout(async () => { payListState.q = v; await renderPaymentsPage(true); const b = $('#payQ'); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }, 250);
+    paySearchTimer = setTimeout(async () => { payListState.q = v; await renderPaymentsPage(true, true); const b = $('#payQ'); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }, 250);
   };
   mount.onclick = (e) => {
     if (spState.sub !== 'payments') return;

@@ -161,12 +161,13 @@ def list_contracts(response: Response, status: Optional[str] = None, opex: Optio
 
 @router.get("/steps", summary="Đếm hợp đồng theo bước")
 def count_steps(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
-    """Every contract (no filter, no paging) bucketed by its next step; two queries."""
-    facts = workflow.contract_facts(db, db.query(Contract.id, Contract.code, Contract.status, Contract.current_version_no).all())
+    """Every contract (no filter, no paging) bucketed by its next step and counted when its schedule exceeds its value."""
+    rows = db.query(Contract).all()
+    facts = workflow.contract_facts(db, rows)
     counts = dict.fromkeys(("upload", "finalize", "sign", "schedule", "submit", "pay", "done"), 0)
     for f in facts.values():
         counts[workflow.contract_step(f)["key"]] += 1
-    over = payment_ops.schedule_overs(db, db.query(Contract).all())
+    over = payment_ops.schedule_overs(db, rows)
     return {"total": len(facts), "counts": counts, "scheduleOver": sum(1 for v in over.values() if v)}
 
 
