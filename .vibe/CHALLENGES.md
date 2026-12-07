@@ -69,3 +69,14 @@
 - F9 Major X-9 → Deferred cùng PR X-2 (thao tác dữ liệu hàng loạt, đổi người nhận email nhắc hạn).
 - F10 Major X-7 → Accepted: `c` / `x` chỉ khi listbox có focus, `/` toàn trang.
 - F11 Minor thứ tự → Accepted. Q1 → **chấm lại critique sau G-3 + G-5** với demo đủ dữ liệu, rồi chỉ làm X cho tiêu chí còn < 4.
+
+## Gate 2 milestone G-2..G-6 + Q-1..Q-5 (PASS WITH CONCERNS) → G-7
+- F1 Major bộ lọc NCC Opex ghi `?vendor=` trùng deep link → Accepted: khoá hash `ven`.
+- F2 Major Hoàn tác xoá Opex lệch bản gốc → Accepted: chỉ hiện khi `origin=manual` và trạng thái planned / active; câu báo nêu nhắc hạn có thể gửi lại; lỗi vẽ lại không bật lại nút.
+- F3 Major Hoàn tác Sửa khoản Theo Capex → Accepted: không hiện Hoàn tác khi `managedByCapex`.
+- F4 Major Q-1 đổi bước ở tầng dữ liệu → Accepted: bỏ ở `workflow.py`, `spFlowHtml` dựa `wf.terminal`; test workspace cho khoản `stopped`.
+- F5 Minor → Accepted: Hoàn tác Duyệt trả `cpxReconcileMsg`.
+- F6 Minor → Rejected (đã có chú thích trong câu "Đã lưu").
+- F7 Minor → Accepted: dòng "Đã xoá · Hoàn tác" ghi ngoài khung chi tiết.
+- F8 Minor → Accepted: `listFilter` chỉ lưu server, không đẩy localStorage lên.
+- Q2 → Deferred (chưa có form nào lỗi; kiểm khi làm X-5b).
