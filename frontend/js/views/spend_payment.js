@@ -98,7 +98,7 @@ async function payRender(code) {
       <div class="pay-row" data-pay-toggle="${esc(p.id)}" tabindex="0" role="button" aria-expanded="${open}">
         <div><b>Đợt ${esc(p.seq)}</b>${payRest(p) ? ` · ${esc(payRest(p))}` : ''}<span class="muted-sub">${p.condition ? esc(p.condition) : ''}${p.note ? ` · ${esc(p.note)}` : ''}</span></div>
         <div class="num">${spMoney(p.amount)}${p.percent !== null ? `<span class="muted-sub">${esc(p.percent)}% giá trị</span>` : ''}</div>
-        <div>${spPill(p.tone, p.dueLabel)}${p.dueDate ? `<span class="muted-sub">Hạn ${spDate(p.dueDate)}</span>` : ''}</div>
+        <div>${p.status === 'paid' ? '' : spPill(p.tone, p.dueLabel)}${p.dueDate ? `<span class="muted-sub">Hạn ${spDate(p.dueDate)}</span>` : ''}</div>
         <div><span class="sr-bar" aria-hidden="true"><span style="width:${progress}%"></span></span> ${esc(p.docsDone)}/${esc(p.docsTotal)} hồ sơ</div>
         <div>${spStatus(...(PAY_STATUS[p.status] || ['na', p.statusLabel]))}${p.status === 'paid' && !p.submittedAt ? ` ${uiTag('Nhập dữ liệu cũ')}` : ''}${p.status === 'paid' ? `<span class="muted-sub">${spDate(p.paidAt)} · ${spMoney(p.paidAmount)}${p.paymentRef ? ` · ${esc(p.paymentRef)}` : ''}</span>` : ''}</div>
       </div>

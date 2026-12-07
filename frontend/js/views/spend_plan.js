@@ -142,18 +142,13 @@ function bpRender() {
     <div class="bp-views">${spViews('data-bp-view', bpState.view, [['lines', 'Dòng kế hoạch'], ['dossier', 'Hồ sơ mua sắm']], 'Nội dung kế hoạch')}</div>
     ${bpState.view === 'dossier' ? bpDossierHtml() : `
     <div class="insight-box"><p><strong>${verdict}</strong></p></div>
-    <section class="kpi-strip">
-      <div class="kpi-cell"><div class="kpi-l">Kế hoạch FY ${esc(p.fiscalYear)}</div><div class="kpi-v">${spMoney(s.total)}</div>
-        <div class="kpi-s">${esc(s.count)} dòng · Opex <b>${bpPct(s.deltaOpexPct)}</b>${s.capexPlanned > 0 ? ` · Capex <b>${bpPct(s.deltaCapexPct)}</b>` : ''}</div></div>
-      <div class="kpi-cell"><div class="kpi-l">Thực tế FY ${esc(s.baseline.fiscalYear)}</div><div class="kpi-v">${spMoney(s.baseline.total)}</div>
-        <div class="kpi-s">Opex ${spMoney(s.baseline.opex)} · Capex ${spMoney(s.baseline.capex)}</div></div>
-      <div class="kpi-cell"><div class="kpi-l">Opex kế hoạch</div><div class="kpi-v">${spMoney(s.byKind.opex)}</div>
-        <div class="kpi-s">Capex ${spMoney(s.byKind.capex)} · tăng giá gia hạn ${spMoney(s.renewalUplift)} (trước VAT)</div></div>
-      ${act ? `<div class="kpi-cell"><div class="kpi-l">Đã thực hiện</div><div class="kpi-v"><span class="${act.variance > 0 ? 'tone-bad' : ''}">${spMoney(act.actualTotal)}</span></div>
-        <div class="kpi-s">${act.usedPct === null ? '—' : uiNumber(act.usedPct, 1) + '% kế hoạch'} · ngoài kế hoạch ${spMoney(act.unplannedTotal)}</div></div>`
-      : `<div class="kpi-cell"><div class="kpi-l">Trần ngân sách</div><div class="kpi-v"><span class="${s.cap === null ? '' : capTone}">${s.cap === null ? 'Không đặt' : spMoney(s.cap)}</span></div>
-        <div class="kpi-s">${s.overCap ? `Vượt ${spMoney(s.overCap)} — ${esc(s.cutLineIds.length)} dòng dưới đường cắt (theo ưu tiên)` : s.cap === null ? 'Chưa đặt trần' : 'Trong trần'}</div></div>`}
-    </section>
+    <div class="kpi-strip-wrap">${uiKpiStrip([
+      { label: `Kế hoạch FY ${p.fiscalYear}`, valueHtml: spMoney(s.total), subHtml: `${esc(s.count)} dòng · Opex <b>${bpPct(s.deltaOpexPct)}</b>${s.capexPlanned > 0 ? ` · Capex <b>${bpPct(s.deltaCapexPct)}</b>` : ''}` },
+      { label: `Thực tế FY ${s.baseline.fiscalYear}`, valueHtml: spMoney(s.baseline.total), subHtml: `Opex ${spMoney(s.baseline.opex)} · Capex ${spMoney(s.baseline.capex)}` },
+      { label: 'Opex kế hoạch', valueHtml: spMoney(s.byKind.opex), subHtml: `Capex ${spMoney(s.byKind.capex)} · tăng giá gia hạn ${spMoney(s.renewalUplift)} (trước VAT)` },
+      act ? { label: 'Đã thực hiện', valueHtml: `<span class="${act.variance > 0 ? 'tone-bad' : ''}">${spMoney(act.actualTotal)}</span>`, subHtml: `${act.usedPct === null ? '—' : uiNumber(act.usedPct, 1) + '% kế hoạch'} · ngoài kế hoạch ${spMoney(act.unplannedTotal)}` }
+        : { label: 'Trần ngân sách', valueHtml: `<span class="${s.cap === null ? '' : capTone}">${s.cap === null ? 'Không đặt' : spMoney(s.cap)}</span>`, subHtml: s.overCap ? `Vượt ${spMoney(s.overCap)} — ${esc(s.cutLineIds.length)} dòng dưới đường cắt (theo ưu tiên)` : s.cap === null ? 'Chưa đặt trần' : 'Trong trần' },
+    ])}</div>
     ${s.staleCount ? `<div class="insight-box src-warning"><strong>${esc(s.staleCount)} dòng có nguồn đã thay đổi</strong> (Opex đã gia hạn / ngừng, dự án bị xoá). Kiểm tra rồi bỏ khỏi kế hoạch hoặc xoá.</div>` : ''}
     <div class="sr-two">
       <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo quý tài chính</div>

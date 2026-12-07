@@ -49,12 +49,12 @@ function cpxRender() {
       <span class="sp-li-m">${esc(p.code)} · FY ${esc(p.fiscalYear)} · go-live ${spDate(p.goLiveDate)} · ${esc(p.itemCount)} hạng mục${p.ownerName ? ` · ${esc(p.ownerName)}` : ''}${p.opexCount ? ` · ${esc(p.opexCount)} khoản Opex ${spMoney(p.opexGross)}` : ''}</span>
       ${p.step ? `<span class="sp-li-s">${spStepLine(p.step)}</span>` : ''}</li>`).join('');
   $('#spendMount').innerHTML = `
-    <section class="kpi-strip">
-      <div class="kpi-cell"><div class="kpi-l">Tổng giá trị Capex (sau VAT)${uiInfo('Capex là chi phí đầu tư mua sắm thiết bị, phần mềm một lần. Tổng các dự án theo bộ lọc, đã gồm VAT.', 'Capex')}</div><div class="kpi-v">${spMoney(total)}</div><div class="kpi-s">${list.length} dự án theo bộ lọc</div></div>
-      <div class="kpi-cell"><div class="kpi-l">Opex gia hạn phát sinh${uiInfo('Khi dự án Capex được duyệt, hệ thống tạo khoản Opex gia hạn (bảo hành, license) cho từng hạng mục có số năm bảo hành. Số này là tổng các kỳ đã tạo.', 'Opex gia hạn')}</div><div class="kpi-v">${spMoney(opex)}</div><div class="kpi-s">Tổng các kỳ gia hạn đã sinh từ các dự án này</div></div>
-      <div class="kpi-cell"><div class="kpi-l">Dự án chờ duyệt${uiInfo('Dự án ở trạng thái Nháp. Khoản Opex gia hạn chỉ được tạo sau khi người có quyền Duyệt duyệt dự án.', 'Dự án chờ duyệt')}</div><div class="kpi-v"><span class="${drafts ? 'tone-warn' : ''}">${drafts}</span></div><div class="kpi-s">Nháp chưa sinh Opex — cần quyền Duyệt</div></div>
-      <div class="kpi-cell"><div class="kpi-l">Năm tài chính hiện tại${uiInfo('FY (năm tài chính) là kỳ ngân sách 12 tháng; ngày bắt đầu đặt ở Cài đặt.', 'Năm tài chính')}</div><div class="kpi-v">${esc(m.currentFiscalYear)}</div><div class="kpi-s">Bắt đầu tháng ${esc(m.settings.fiscalStartMonth)}</div></div>
-    </section>
+    <div class="kpi-strip-wrap">${uiKpiStrip([
+      { label: 'Tổng giá trị Capex (sau VAT)', tip: 'Capex là chi phí đầu tư mua sắm thiết bị, phần mềm một lần. Tổng các dự án theo bộ lọc, đã gồm VAT.', valueHtml: spMoney(total), sub: `${list.length} dự án theo bộ lọc` },
+      { label: 'Opex gia hạn phát sinh', tip: 'Khi dự án Capex được duyệt, hệ thống tạo khoản Opex gia hạn (bảo hành, license) cho từng hạng mục có số năm bảo hành. Số này là tổng các kỳ đã tạo.', valueHtml: spMoney(opex), sub: 'Tổng các kỳ gia hạn đã sinh từ các dự án này' },
+      { label: 'Dự án chờ duyệt', tip: 'Dự án ở trạng thái Nháp. Khoản Opex gia hạn chỉ được tạo sau khi người có quyền Duyệt duyệt dự án.', valueHtml: `<span class="${drafts ? 'tone-warn' : ''}">${drafts}</span>`, sub: 'Nháp chưa sinh Opex — cần quyền Duyệt' },
+      { label: 'Năm tài chính hiện tại', tip: 'FY (năm tài chính) là kỳ ngân sách 12 tháng; ngày bắt đầu đặt ở Cài đặt.', value: String(m.currentFiscalYear), sub: `Bắt đầu tháng ${m.settings.fiscalStartMonth}` },
+    ])}</div>
     <h2 class="sr-only">Dự án Capex</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách dự án Capex">
       <div class="hm-list">

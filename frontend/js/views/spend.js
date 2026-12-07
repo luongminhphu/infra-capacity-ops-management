@@ -108,7 +108,7 @@ const SP_ROLE = { editor: 'người soạn', approver: 'người duyệt', admin
 /* The one head of every step flow: { primary } = escaped "Bước tiếp: <step>" button text when the viewer may do `next`; else { state } = plain text
    "Chờ <role>: <step>" (a role outside SP_ROLE reads "người có quyền"), or with no next step `caveat` / "Đã xong — <doneLabel>". `can` overrides spCan(role). */
 function spHead({ next, role = next && next.role, can = spCan(role), doneLabel = '', caveat = '' }) {
-  if (!next) return { state: caveat || `Đã xong — ${doneLabel}` };
+  if (!next) return caveat ? { state: caveat } : { state: `Đã xong — ${doneLabel}`, done: true };   // done: the state line already names the status, so no second tag beside it
   return can ? { primary: spNextLabel(next) } : { state: `Chờ ${SP_ROLE[role] || 'người có quyền'}: ${next.label}` };
 }
 /* spHead for an Opex / Capex workflow; `cmd` = { label, role } replaces the wizard step (a command by status). "Đã xong" only when nothing is left:
@@ -245,12 +245,6 @@ const SP_STATUS_FILTER = [['open', 'Cần theo dõi'], ['expiring', 'Sắp hết
   ['planned', 'Dự kiến'], ['active', 'Đang hiệu lực'], ['renewed', 'Đã gia hạn'], ['stopped', 'Ngừng'], ['all', 'Tất cả']];
 const SP_GROUPS = { hw_warranty: 'Bảo hành phần cứng', license: 'License', dc_maintenance: 'Bảo trì DC', outsourced: 'Thuê ngoài', other: 'Khác' };
 
-function spDaysCell(it) {
-  if (it.status !== 'active') return '<span class="muted-sub">—</span>';
-  const d = it.daysLeft;
-  return spPill(it.tone, d < 0 ? `Quá ${-d} ngày` : d === 0 ? 'Hôm nay' : `${d} ngày`);
-}
-
 async function spLoadMeta(force) {
   if (spState.meta && !force) return;
   spState.meta = await api.spend.meta();
@@ -348,7 +342,7 @@ function spRenderPage() {
   $('#spendMount').innerHTML = `
     <div class="kpi-strip-wrap">${uiKpiStrip([
       { label: 'Tổng giá trị sau VAT', tip: 'Opex là chi phí vận hành lặp lại (license, bảo hành, thuê bao). Tổng cộng các khoản theo bộ lọc hiện tại, đã gồm VAT.', valueHtml: spMoney(l.sumGross), sub: `${l.total} khoản theo bộ lọc · trước VAT ${spMoney(l.sumNet)}` },
-      { label: 'Sắp hết hạn', tip: `Khoản đang hiệu lực, chưa quá ngày kết thúc và còn không quá ${maxDays} ngày (mốc nhắc xa nhất trong Cài đặt). Tự tính mỗi ngày, không lưu.`, valueHtml: `<span class="${c.expiring ? 'tone-warn' : ''}">${esc(c.expiring ?? '—')}</span>`, sub: `Đang hiệu lực, hết hạn trong ${maxDays} ngày` },
+      { label: `Sắp hết hạn ≤ ${maxDays} ngày`, tip: `Khoản đang hiệu lực, chưa quá ngày kết thúc và còn không quá ${maxDays} ngày (mốc nhắc xa nhất trong Cài đặt). Tự tính mỗi ngày, không lưu.`, valueHtml: `<span class="${c.expiring ? 'tone-warn' : ''}">${esc(c.expiring ?? '—')}</span>`, sub: 'Đang hiệu lực, chưa quá ngày kết thúc' },
       { label: 'Quá hạn chưa xử lý', tip: 'Khoản đang hiệu lực mà ngày kết thúc đã qua. Gia hạn hoặc Ngừng để khoản thoát trạng thái này.', valueHtml: `<span class="${c.overdue ? 'tone-crit' : ''}">${esc(c.overdue ?? '—')}</span>`, sub: 'Đã qua ngày kết thúc nhưng chưa gia hạn / ngừng' },
       { label: 'Năm tài chính hiện tại', tip: 'FY (năm tài chính) là kỳ ngân sách 12 tháng của tổ chức, đặt ngày bắt đầu ở Cài đặt.', value: String(m.currentFiscalYear), sub: `Bắt đầu tháng ${m.settings.fiscalStartMonth}` },
     ])}</div>
@@ -515,7 +509,8 @@ async function spOpenDetail(code, focus) {
   const nx = spNext(it.workflow), headNx = cmd ? null : nx, head = spWfHead(it.workflow, cmd);
   const body = `
     ${spFlowHtml(it.workflow)}
-    <div class="sp-detail-head">${(it.status === 'active' ? spPill : spStatus)(it.tone, it.displayLabel)} ${it.status === 'active' ? spDaysCell(it) : ''}</div>
+    ${it.status === 'active' ? `<div class="sp-detail-head">${spPill(it.tone, `${it.displayLabel} · ${it.daysLeft < 0 ? `quá ${-it.daysLeft} ngày` : it.daysLeft === 0 ? 'hôm nay' : `còn ${it.daysLeft} ngày`}`)}</div>`
+      : head.done || it.workflow && it.workflow.terminal ? '' : `<div class="sp-detail-head">${spStatus(it.tone, it.displayLabel)}</div>`}
     <dl class="sp-dl">
       ${dl('Loại chi phí', esc(it.categoryName || '—'))}
       ${dl('Nhà cung cấp', esc(it.vendorName || '—'))}
