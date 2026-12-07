@@ -82,3 +82,15 @@
 - **Q3** — nhóm lấy theo tag. Tag lệch tiền tố path (`home` phủ `/api/admin/...`) được giữ: nhóm theo tính năng, không theo path.
 - **Q4** — ai đang dùng `/docs`: hỏi chủ sản phẩm trước khi đóng.
 - **A5** — không có EventSource / XHR / `fetch` riêng; bỏ `opts.signal` khỏi D7.
+
+## Gate 2 — AL-1 (PASS WITH CONCERNS)
+- C-11 [Major] `_apiFn` không báo lỗi khi gọi sai dạng (payload đặt vào chỗ opts, cache kèm POST, tên file đặt vào chỗ opts, thừa đối số) → Accepted → AL-1b: ném `TypeError`.
+- C-12 [Minor] Tham số path là `''` thì gọi nhầm sang route danh sách → Accepted → AL-1b: chặn chuỗi rỗng.
+- C-13 [Minor] Body / query không phải kiểu được hỗ trợ bị đổi thành `"{}"` / `[object Object]` → Accepted → AL-1b: `Blob` / `URLSearchParams` gửi nguyên; giá trị query là object thì ném lỗi.
+- C-14 [Minor] Path có converter `{x:path}` lệch giữa Python và JS → Accepted → AL-1b: `render()` báo lỗi khi gặp.
+- C-15 [Minor] `_PARAM_DEPS` so theo tên → Accepted → AL-1b: so theo đối tượng hàm.
+- C-16 [Minor] `api_catalog` import từ router → Accepted → AL-1b: gắn thuộc tính lên `require_owner_admin`, bỏ import router.
+- Q1 — `build(app)` chạy lại mỗi request → AL-1b: đo; cache theo tiến trình nếu > 300 ms.
+- A1 — pyflakes báo fixture import trong test: chấp nhận, cùng mẫu với `test_ai_data.py`.
+- A2 — tài liệu cho endpoint admin: làm ở AL-5.
+- Bẫy cho AL-4: `_apiQs` giữ `''`. Nơi gọi cũ đang tự bỏ `''` (`bkJobs`, `downloadPdfReport(extra)`) thì giữ việc lọc đó ở nơi gọi.
