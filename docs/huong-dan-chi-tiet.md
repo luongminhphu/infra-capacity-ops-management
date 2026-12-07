@@ -2458,6 +2458,43 @@ tờ trình PDF, Excel BOM và Word.
     - tóm tắt khác biệt (nếu đã chạy);
     - so sánh lịch sử cải tạo (nếu gói gắn dự án cải tạo).
 
+### Wizard theo dòng ngân sách và nhập dữ liệu cũ (Ngân sách → Opex / Capex)
+
+Mỗi dòng Opex / Capex là một hồ sơ làm việc theo bước. Mở chi tiết dòng: thanh bước ở đầu cho biết hồ sơ đang ở đâu, nút
+chính duy nhất **Bước tiếp: …** dẫn thẳng tới việc cần làm (tạo hợp đồng, chốt Final, tải bản ký, khai đợt, nộp hồ sơ
+đợt, ghi nhận thanh toán, duyệt dự án, gia hạn). Lần sau vào chỉ cần bấm lại nút này.
+
+- **Các bước**
+  - Opex: Thông tin → Tờ trình (tuỳ chọn) → Hợp đồng → Đợt thanh toán → Thanh toán → Hồ sơ → Hoàn tất.
+  - Capex: Thông tin → Báo giá (tuỳ chọn) → Tờ trình (tuỳ chọn) → Duyệt → Hợp đồng → Đợt thanh toán → Thanh toán → Hồ sơ →
+    Hoàn tất.
+  - Không bước nào bị khoá: tờ trình và báo giá là tuỳ chọn, có thể làm hợp đồng trước.
+  - Đợt đã trả nhưng thiếu chứng từ vẫn tính *Hoàn tất*; bước Hồ sơ hiện cảnh báo “Thiếu chứng từ ở N đợt”.
+  - Lịch thanh toán chưa phủ hết ngân sách thì có ghi chú “Lịch thanh toán mới phủ N% ngân sách”.
+- **Khoản gia hạn**: khoản không có hợp đồng riêng dùng hợp đồng của khoản gần nhất trên chuỗi gia hạn (tối đa 5 đời),
+  ghi “Hợp đồng ở OPX-…”. Hợp đồng nhiều năm gắn ở năm đầu vẫn nhắc các đợt của các năm sau.
+- **Liên quan**: tờ trình, gói báo giá, dự án cải tạo, dòng Ngân sách năm sau trỏ tới dòng này. Mã bấm được.
+  Hồ sơ chứng từ gắn với dòng hiện ngay trong chi tiết; nút *Tải hồ sơ cho mục này* tạo hồ sơ đã gắn sẵn liên kết.
+- **Danh sách**: mỗi hàng ghi “Bước n/N · tên bước”. Tổng quan ngân sách có khối **Theo bước**: số dòng đang dừng ở mỗi
+  bước; bấm vào để mở danh sách đã lọc theo bước đó.
+
+**Nhập dữ liệu cũ** (quyền Duyệt). Dùng khi việc đã xảy ra trước khi dùng ICO:
+
+- Khối *Nhập dữ liệu cũ* trên chi tiết Opex: tên hợp đồng, PDF đã ký + ngày ký, các đợt đã trả (số tiền, ngày trả, số
+  UNC). Hệ thống tạo hợp đồng, lưu bản ký, tạo đợt và ghi nhận đã trả. Lỗi giữa chừng thì dừng và mở hợp đồng để làm tiếp.
+- Nút *Đã trả trước đây* trên đợt đang chờ hồ sơ: ghi nhận đã trả không qua checklist. Ngày trả phải **trước ngày tạo
+  đợt** trong ICO và từ năm 2000; đợt mới trả thì nộp hồ sơ rồi ghi nhận như thường. Đợt nhập kiểu này mang nhãn
+  *Nhập dữ liệu cũ*; chứng từ bổ sung qua Hồ sơ chứng từ. Bỏ ghi nhận đưa đợt về *Chờ hồ sơ*.
+- Hợp đồng chưa có version .docx: khi tải bản ký nhập thêm **ngày ký** thật.
+- *Nhập tờ trình đã duyệt (PDF)*: lưu tờ trình ở trạng thái Đã duyệt với ngày duyệt thật, gắn Opex / Capex. Mã tờ trình theo
+  năm tài chính của ngày duyệt (hoặc của dự án Capex). Nhập nhầm thì admin xoá được (chỉ tờ trình *Nhập từ PDF*).
+- Gói báo giá gắn được vào một khoản Opex (hoặc một dự án Capex, không cả hai) và chuyển thẳng thành hợp đồng của khoản đó.
+- **Nhập Excel hợp đồng & đợt** (mẫu `template.xlsx?kind=contract`): mỗi dòng một đợt; dòng cùng mã Opex / Capex và cùng tên
+  hợp đồng gộp thành một hợp đồng (trạng thái Nháp, tải bản ký sau). Có ngày trả thì đợt được ghi đã trả như trên (ngày phải
+  trước hôm nay); có số tiền đã trả / số UNC mà thiếu ngày trả là lỗi dòng. Cột tiền và ngày trả phải đúng tên trong mẫu
+  (cột “Ngày thanh toán dự kiến” không được hiểu là ngày trả); màn xem trước hiện cột trong file được hiểu là gì. Nhập lại
+  cùng file bỏ qua hợp đồng đã có.
+
 ### Hồ sơ chứng từ (miền Tài chính)
 
 Một file PDF scan tổng (đề nghị thanh toán, hợp đồng, hoá đơn, CO, CQ, biên bản…) được chia thành từng tài liệu riêng,
