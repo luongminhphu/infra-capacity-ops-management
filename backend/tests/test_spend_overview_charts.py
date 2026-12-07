@@ -176,3 +176,9 @@ def test_vendors_other_and_top3(data, editor):
     assert r["vendorsOther"]["unassigned"] == 108_000_000 and r["vendorsOther"]["total"] == 2_000_000 + 108_000_000
     assert top + r["vendorsOther"]["total"] == r["totals"]["total"]
     assert r["top3SharePct"] == round(sum(v["total"] for v in r["topVendors"][:3]) * 100.0 / r["totals"]["total"], 1)
+
+
+def test_fiscal_years_span_is_capped_so_the_cashflow_axis_stays_short(editor):
+    assert editor.post("/api/spend/reports/budget", json={"fiscalYears": [2000, 2100]}).status_code == 400
+    assert editor.post("/api/spend/reports/budget", json={"fiscalYears": [2020, 2030]}).status_code == 400
+    assert editor.post("/api/spend/reports/budget", json={"fiscalYears": [2020, 2029]}).status_code == 200

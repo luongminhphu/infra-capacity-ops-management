@@ -94,8 +94,9 @@ def parse_filters(data: Optional[Dict[str, Any]], cfg: SpendSettings, today: dt.
         raise FilterError("Loại báo cáo phải là all, opex hoặc capex.")
     if any(s not in OPEX_STATUSES for s in f["opexStatuses"]) or any(s not in CAPEX_STATUSES for s in f["capexStatuses"]):
         raise FilterError("Trạng thái lọc không hợp lệ.")
-    if any(not 2000 <= y <= 2100 for y in f["fiscalYears"]) or len(f["fiscalYears"]) > 10:
-        raise FilterError("Năm tài chính: tối đa 10 năm, từ 2000 đến 2100.")
+    if any(not 2000 <= y <= 2100 for y in f["fiscalYears"]) or len(f["fiscalYears"]) > 10 or \
+            (f["fiscalYears"] and max(f["fiscalYears"]) - min(f["fiscalYears"]) >= 10):
+        raise FilterError("Năm tài chính: tối đa 10 năm liền nhau, từ 2000 đến 2100.")
     if f["expiryFrom"] and f["expiryTo"] and f["expiryTo"] < f["expiryFrom"]:
         raise FilterError("Khoảng ngày hết hạn không hợp lệ.")
     if f["amountMin"] is not None and f["amountMax"] is not None and f["amountMax"] < f["amountMin"]:

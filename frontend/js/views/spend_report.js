@@ -199,7 +199,10 @@ function srIsFirstTime() {
 /* ---------- Charts of the overview (MASTER §8) ---------- */
 /* Year block as a bullet: bar = budget (Opex + Capex), tick = payment schedule, dark fill = paid. Newer fields are optional (older pod). */
 function srYearsHtml(r, paidByYear) {
-  const ex = (y) => paidByYear[y.fiscalYear];
+  const f = srState.filters || {};
+  // paid / schedule are whole items; a vendor / category / amount filter shrinks only the budget bar, so drop the marks then
+  const narrowed = !!(f.categoryIds?.length || f.vendorIds?.length || f.amountMin != null || f.amountMax != null);
+  const ex = (y) => narrowed ? null : paidByYear[y.fiscalYear];
   const scale = Math.max(1, ...r.byYear.flatMap(y => [y.total, ex(y) ? ex(y).scheduled : 0, ex(y) ? ex(y).paid : 0]));
   const w = (v) => (v / scale * 100).toFixed(2);
   const rows = r.byYear.map(y => {
@@ -216,6 +219,7 @@ function srYearsHtml(r, paidByYear) {
   const hasEx = r.byYear.some(ex);
   return `<div class="sr-legend"><span><i class="sr-dot sr-opex"></i>Ngân sách Opex</span><span><i class="sr-dot sr-capex"></i>Ngân sách Capex</span>${hasEx ? '<span><i class="sr-key sr-key-sched"></i>Lịch thanh toán</span><span><i class="sr-key sr-key-paid"></i>Đã trả</span>' : ''}</div>
     ${hasEx ? '<p class="panel-sub">Đã trả / lịch: theo năm của khoản, không theo ngày trả.</p>' : ''}
+    ${narrowed && Object.keys(paidByYear).length ? '<p class="panel-sub">Đang lọc theo loại / NCC / số tiền: thanh chỉ còn ngân sách, vì đã trả và lịch tính theo cả khoản.</p>' : ''}
     ${rows || '<p class="empty-note">Không có dữ liệu.</p>'}`;
 }
 
@@ -247,8 +251,8 @@ function srExpiryHtml(m) {
     <tbody>${cols.map((c, i) => `<tr><th scope="row">${esc(c.label)}</th>${rows.map(g => cell(g.cells[i], g.label, c.label)).join('')}${sum(m.totals.cells[i])}</tr>`).join('')}
     <tr class="sr-group"><th scope="row">Tổng</th>${rows.map(sum).join('')}${sum(m.totals)}</tr></tbody></table>`;
   const scale = [1, 2, 3, 4, 5].map(n => `<i class="sr-hm-sw sr-hm-${n}"></i>`).join('');
-  return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Opex hết hạn theo tháng</div>
-    <p class="panel-sub">Tổng tiền sau VAT của khoản dự kiến / đang hiệu lực, theo loại và tháng hết hạn${quarterly ? ' (gộp theo quý vì cửa sổ dài hơn 18 tháng)' : ''}. Ô càng đậm càng nhiều tiền; ô trống là không có khoản.</p>
+  return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Opex hết hạn theo ${quarterly ? 'quý' : 'tháng'}</div>
+    <p class="panel-sub">Tổng tiền sau VAT của khoản dự kiến / đang hiệu lực, theo loại và tháng hết hạn${quarterly ? ' (gộp theo quý vì cửa sổ dài hơn 18 tháng)' : ''}. Màu ô theo thang Ít → Nhiều ở chú giải; ô trống là không có khoản.</p>
     <div class="sr-legend"><span class="sr-hm-scale">Ít ${scale} Nhiều</span></div>
     <div class="table-scroll table-scroll-flat sr-hm-box">${wide}${tall}</div></section>`;
 }
@@ -265,7 +269,7 @@ function srCashHtml(cf, noContract) {
       + `Khai đợt thanh toán trong hợp đồng của từng khoản${noContract ? `; ${uiNumber(noContract)} khoản chưa có hợp đồng` : ''}.`)}</section>`;
   }
   return `<section class="panel">${head}
-    <p class="panel-sub">Theo lịch thanh toán đã khai: ${uiNumber(cov.itemsWithSchedule)} / ${uiNumber(cov.items)} khoản / dự án, phủ ${uiNumber(pct, 1)} % ngân sách · theo ngày trả / ngày hạn của từng đợt. Dải nền nhạt: tháng đã qua, phần còn lịch là đã quá hạn chưa trả.</p>
+    <p class="panel-sub">Theo lịch thanh toán đã khai: ${uiNumber(cov.itemsWithSchedule)} / ${uiNumber(cov.items)} khoản / dự án, phủ ${uiNumber(pct, 1)} % ngân sách · theo ngày trả / ngày hạn của từng đợt.${cf.granularity === 'quarter' ? '' : ' Dải nền nhạt: tháng đã qua, phần còn lịch là đã quá hạn chưa trả.'}</p>
     <div class="sr-cash"><canvas id="srCash" role="img" aria-label="Dòng tiền theo tháng: đã trả, còn lịch của hợp đồng đã ký và chưa ký"></canvas></div></section>`;
 }
 
@@ -275,7 +279,8 @@ function srDrawCash() {
   const c = chartPalette();
   // "Trước" / "Sau" / "Chưa có hạn" stay at the ends, but only when something sits there
   const cols = cf.columns.filter(x => !['before', 'after', 'none'].includes(x.key) || x.paid || x.dueSigned || x.dueUnsigned);
-  const ym = new Date().toISOString().slice(0, 7), past = (i) => /^\d{4}-\d\d$/.test(cols[i].key) && cols[i].key < ym;   // month columns only (quarters / ends have no single month)
+  const ym = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).slice(0, 7);
+  const past = (i) => cols[i].key === 'before' || (/^\d{4}-\d\d$/.test(cols[i].key) && cols[i].key < ym);   // quarters have no single month: never marked
   const overdueBand = { id: 'srOverdue', beforeDatasetsDraw(ch) {
     const { ctx, chartArea: a, scales: { x } } = ch, step = a.width / cols.length;
     ctx.save(); ctx.fillStyle = c.bandWarn;
@@ -334,7 +339,7 @@ function srBodyHtml() {
         ${srYearsHtml(r, paidByYear)}</section>
       <section class="panel"><div class="panel-title" role="heading" aria-level="2">Nhà cung cấp lớn nhất</div>
         ${r.top3SharePct !== undefined && r.topVendors.length ? `<p class="panel-sub">3 nhà cung cấp lớn nhất chiếm ${uiNumber(r.top3SharePct, 1)} % tổng.</p>` : ''}
-        <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>#</th><th>Nhà cung cấp</th><th class="num">Dòng</th><th class="num">Opex</th><th class="num">Capex</th><th class="num">Tổng</th><th>Tỷ trọng</th></tr></thead><tbody>${vendors || empty(7)}${vendorMore}</tbody></table></div></section>
+        <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>#</th><th>Nhà cung cấp</th><th class="num">Dòng</th><th class="num">Opex</th><th class="num">Capex</th><th class="num">Tổng</th><th>Tỷ trọng</th></tr></thead><tbody>${vendors || vendorMore ? vendors + vendorMore : empty(7)}</tbody></table></div></section>
     </div>
     ${srCashHtml(r.execution && r.execution.cashflow, x && x.noContract)}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo loại chi phí</div>

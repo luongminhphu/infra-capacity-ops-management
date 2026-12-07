@@ -64,3 +64,9 @@ PR2 (#301) đã gom vào `HISTORY.md`; bản đầy đủ `git show 398720b:.vib
 - F4 [Minor] quy tắc 12 → Accepted: `add_months` / `fiscal_quarter` về `fiscal.py`, không load settings lần hai, truyền totals xuống, import đầu file, nhãn nhóm một nguồn (backend `label`, P-12 không dùng `SP_GROUPS` cho ma trận), dọn test.
 - F5 [Minor] test nối dây endpoint + Capex → Accepted.
 - Q1 đợt quá hạn chưa trả → P-12: không thêm màu (≤ 3 series); tháng đã qua có nền dải nhạt + tooltip "quá hạn chưa trả". Q2: bỏ `quarterKey` của cashflow nếu P-12 không dùng. A1 ghi P-12 không nói "tổng cột = Lịch thanh toán". A2 chấp nhận 43 cột.
+
+## Gate 2 P-11b + P-12 (biểu đồ Tổng quan)
+- F1 [Major] bullet so đã trả cả khoản với ngân sách đã lọc → Accepted: lọc loại / NCC / số tiền thì bỏ phần tô + vạch, ghi một câu (Q1: khối execution vẫn theo cả khoản, đã ghi chú).
+- F2 trục dòng tiền dài khi lọc năm xa nhau → Accepted: năm lọc cách nhau < 10 (test). F3 bảng NCC rỗng + "Chưa gán" → Accepted.
+- F4 quá hạn: "Trước" tính là đã qua, tháng theo giờ VN, bỏ câu dải nền khi gộp quý → Accepted (quý không tô dải: chấp nhận).
+- F5a chữ "càng đậm" sai ở theme tối → Accepted. F5b vẽ lại khi đổi theme → Deferred (chung mọi Chart.js, sửa ở `uiChart` nếu làm). F6 tiêu đề theo quý / tháng → Accepted; số khoản chỉ ở `title` → Rejected (số tiền đã hiện, bảng xem kèm).
