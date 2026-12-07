@@ -2467,6 +2467,9 @@ chính (màu xanh) luôn là việc của bước kế tiếp: *Lưu → Chờ d
 *Tiếp: liên kết* (đã tách mà chưa liên kết — đưa con trỏ tới ô *Liên kết với*). Hồ sơ sang *Chờ duyệt* khi bấm *Lưu* cách chia
 hoặc khi AI phân tích xong.
 
+**Tiêu đề hồ sơ** sửa được ở ô *Tiêu đề hồ sơ* đầu khung chi tiết rồi bấm *Lưu* (quyền Chi phí editor, ở mọi trạng thái;
+đổi tên không làm hồ sơ đã tách quay về *Chờ duyệt*, có ghi nhật ký). Gợi ý chuẩn hoá: `Nhà cung cấp - Opex / Capex / Dự án - Nội dung`.
+
 **Liên kết** (khung chi tiết và hộp thoại Tải lên): chọn Loại → (Hợp đồng) → Đối tượng rồi bấm *Thêm*; Loại / Hợp đồng giữ
 nguyên để thêm tiếp. Liên kết chưa lưu ghi “Chưa lưu”; một nút *Lưu* lưu cả liên kết lẫn tài liệu (chỉ gửi phần đã đổi — thêm liên
 kết không làm hồ sơ đã tách quay về *Chờ duyệt*).

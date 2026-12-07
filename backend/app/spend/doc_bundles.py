@@ -490,6 +490,15 @@ def _set_links(db: Session, b: DocBundle, links: Any, user: User) -> list:
     return [{"kind": k, "id": i} for k, i in wanted]
 
 
+def rename(db: Session, user: User, request, b: DocBundle, title: Any, expected: Any = None) -> None:
+    """Any status: the title is not part of the split files or of the analysis result."""
+    new = service._text(title, "tiêu đề hồ sơ", 255, required=True)
+    _touch(db, b, user, expected)
+    old, b.title = b.title, new
+    service.audit(db, user, request, "spend.docs.rename", code=b.code, before=old, after=new)
+    db.commit()
+
+
 def save_links(db: Session, user: User, request, b: DocBundle, links: Any, expected: Any = None) -> None:
     _touch(db, b, user, expected)
     normalized = _set_links(db, b, links, user)

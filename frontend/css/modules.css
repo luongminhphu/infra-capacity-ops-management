@@ -1404,3 +1404,4 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 .sp-exec{display:grid;gap:var(--space-2);margin-bottom:var(--space-2);}
 .sp-exec-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);}
 .sp-exec-bar{width:100%;max-width:none;}
+.db-title{max-width:640px;margin-bottom:var(--space-3);}

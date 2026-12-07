@@ -231,6 +231,7 @@ function dbShow(b, focus) {
   const body = `
     ${flow}
     <div class="sp-detail-head">${spPill(tone, label)}${uiTag(`${b.pageCount} trang`)}${b.splitAt ? `<span class="muted-sub">Tách lúc ${esc(spTime(b.splitAt))}</span>` : ''}</div>
+    ${dbCanEdit() ? `<label class="field db-title"><span>Tiêu đề hồ sơ</span><input id="dbTitle" maxlength="255" value="${esc(b.title)}" placeholder="Nhà cung cấp - Opex / Capex / Dự án - Nội dung"></label>` : ''}
     ${uiNote(DB_NOTE)}
     ${analyzing ? uiLoading('AI đang phân tích — trang tự cập nhật khi xong…') : ''}
     ${b.analyzeNote ? `<p class="muted-sub">${esc(b.analyzeNote)}</p>` : ''}
@@ -380,6 +381,14 @@ const dbItemsKey = (list) => JSON.stringify(dbItemsPayload(list).map(i => ({ ...
 
 async function dbSave(b) {
   dbRead();
+  const title = ($('#dbTitle') || {}).value?.trim();
+  if (title !== undefined && title !== dbState.cur.title) {   // first: each PUT bumps rowVersion, the next one sends the new value
+    if (!title) { spMsg('Tiêu đề hồ sơ không được để trống.'); return false; }
+    try {
+      const r = await apiRequest(dbUrl(b.code, 'title'), { method: 'PUT', body: JSON.stringify({ title, rowVersion: dbState.cur.rowVersion }) });
+      dbState.cur = { ...dbState.cur, rowVersion: r.rowVersion, title: r.title };
+    } catch (err) { spMsg(err.message); return false; }
+  }
   const linksChanged = dbLinksDirty();
   if (linksChanged) {                                // links first: it bumps rowVersion, which the items PUT needs
     try {

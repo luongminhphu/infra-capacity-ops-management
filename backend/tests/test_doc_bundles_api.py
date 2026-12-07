@@ -95,6 +95,13 @@ def test_upload_edit_split_link(dapp, editor):
     r = editor.post(f"/api/doc-bundles/{code}/split")
     assert r.status_code == 200 and r.json()["created"] == 0 and r.json()["history"] == []
     assert {i["file"]["id"] for i in r.json()["items"]} == old_ids
+    # renaming a split bundle keeps it split; empty title and a stale rowVersion are refused
+    rv = r.json()["rowVersion"]
+    assert editor.put(f"/api/doc-bundles/{code}/title", json={"title": "  ", "rowVersion": rv}).status_code == 400
+    r = editor.put(f"/api/doc-bundles/{code}/title", json={"title": " CMC - Opex - Renew bảo hành NetApp ", "rowVersion": rv})
+    assert r.status_code == 200 and (r.json()["title"], r.json()["status"]) == ("CMC - Opex - Renew bảo hành NetApp", "split")
+    assert editor.put(f"/api/doc-bundles/{code}/title", json={"title": "x", "rowVersion": rv}).status_code == 409
+    assert editor.get("/api/doc-bundles?q=Renew bảo hành").json()["items"][0]["code"] == code
 
 
 def test_roles_and_bad_pdf(app_, dapp, editor):
@@ -107,6 +114,7 @@ def test_roles_and_bad_pdf(app_, dapp, editor):
     assert viewer.post(f"/api/doc-bundles/{code}/split").status_code == 403
     assert viewer.post(f"/api/doc-bundles/{code}/analyze").status_code == 403
     assert viewer.put(f"/api/doc-bundles/{code}/links", json={"links": []}).status_code == 403
+    assert viewer.put(f"/api/doc-bundles/{code}/title", json={"title": "x"}).status_code == 403
     assert editor.delete(f"/api/doc-bundles/{code}").status_code == 403
     assert editor.post("/api/doc-bundles", files={"file": ("x.pdf", b"%PDF-1.4 garbage", "application/pdf")}).status_code == 422
     assert editor.post("/api/doc-bundles", files={"file": ("x.pdf", make_pdf(101), "application/pdf")}).status_code == 422
