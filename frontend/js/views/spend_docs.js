@@ -190,6 +190,7 @@ function dbOpenUpload() {
 const DB_NOTE = 'Bản gốc được giữ; tách có thể làm mất chữ ký số trên hoá đơn điện tử.';
 const dbAmountText = (v) => (v === null || v === undefined || v === '') ? '' : Number(v).toLocaleString('vi-VN');
 const dbCopy = (it) => ({ ...it, serials: [...(it.serials || [])] });
+const dbBlank = (pageFrom, pageTo) => ({ category: 'other', pageFrom, pageTo, title: '', docNumber: '', issuedOn: '', vendor: '', amount: null, serials: [], confidence: 'manual', source: 'manual', file: null });
 
 async function dbOpen(code, focus) {
   clearTimeout(dbState.timer);
@@ -212,7 +213,8 @@ function dbPoll(code) {
 
 function dbShow(b, focus) {
   dbState.cur = b;
-  dbState.items = b.items.map(dbCopy);
+  // a bundle with no items yet (just uploaded, AI off) starts as one document over every page, so the cuts have something to split
+  dbState.items = b.items.length ? b.items.map(dbCopy) : [dbBlank(1, b.pageCount)];
   dbState.dirty = false;
   const ed = dbEditable(b), analyzing = b.status === 'analyzing';
   const [tone, label] = DB_STATUS[b.status] || ['na', b.status];
@@ -296,7 +298,7 @@ function dbDraw() {
   for (let n = 1; n <= b.pageCount; n++) {
     const i = segOf(n), it = items[i], first = it && it.pageFrom === n;
     grid += `<div class="db-tile db-g${dbGroup(it && it.category)}">
-        <span class="db-lab">${first ? esc(`#${i + 1} ${(DB_CATS.find(c => c[0] === it.category) || [0, it.category])[1]}`) : '&nbsp;'}</span>
+        ${first ? ((lab) => `<span class="db-lab" title="${lab}">${lab}</span>`)(esc(`#${i + 1} ${(DB_CATS.find(c => c[0] === it.category) || [0, it.category])[1]}`)) : '<span class="db-lab">&nbsp;</span>'}
         <button type="button" class="db-thumb" data-db-zoom="${n}" aria-label="Phóng to trang ${n}"><img src="${esc(url(n, 's'))}" alt="Trang ${n}" loading="lazy" width="160"></button>
         <span class="db-pg">Trang ${n}</span></div>`;
     if (n < b.pageCount) {
@@ -341,7 +343,7 @@ function dbCut(n) {
   if (items[i].pageTo === n) {                        // boundary exists → join with the next document
     items[i].pageTo = items[i + 1].pageTo; items.splice(i + 1, 1);
   } else {
-    items.splice(i + 1, 0, { category: 'other', pageFrom: n + 1, pageTo: items[i].pageTo, title: '', docNumber: '', issuedOn: '', vendor: '', amount: null, serials: [], confidence: 'manual', source: 'manual', file: null });
+    items.splice(i + 1, 0, dbBlank(n + 1, items[i].pageTo));
     items[i].pageTo = n;
   }
   dbState.dirty = true;

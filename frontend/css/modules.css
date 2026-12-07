@@ -1303,7 +1303,7 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .db-g1{--db-c:var(--chart-s1);} .db-g2{--db-c:var(--chart-s2);} .db-g3{--db-c:var(--chart-s3);} .db-g4{--db-c:var(--chart-s4);}
 .db-grid{display:flex;flex-wrap:wrap;align-items:stretch;gap:var(--space-1);}
 .db-tile{display:flex;flex-direction:column;gap:var(--space-1);width:112px;border-top:4px solid var(--db-c);padding-top:var(--space-1);}
-.db-lab{font-size:var(--fs-caption);font-weight:var(--fw-semibold);color:var(--text-primary);min-height:1.5em;overflow-wrap:anywhere;}
+.db-lab{font-size:var(--fs-caption);font-weight:var(--fw-semibold);color:var(--text-primary);line-height:1.35;height:2.7em;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;}   /* two lines for every tile, so the page images line up; full label in title */
 .db-thumb{display:block;padding:0;border:1px solid var(--border-subtle);border-radius:var(--radius-sm);background:var(--bg-surface);cursor:zoom-in;line-height:0;}
 .db-thumb img{width:100%;height:auto;min-height:120px;}
 .db-pg{font-size:var(--fs-caption);color:var(--text-secondary);}
