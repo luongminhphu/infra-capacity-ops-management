@@ -1,9 +1,9 @@
-"""Chi phí & Hợp đồng — nhập Opex / Capex từ file Excel (spend/importer.py).
+"""Chi phí & Hợp đồng — nhập Opex / Capex / Hợp đồng & đợt từ file Excel (spend/importer.py).
 
-GET  /api/spend/import/template.xlsx?kind=opex|capex  — file mẫu có hướng dẫn và danh mục
+GET  /api/spend/import/template.xlsx?kind=opex|capex|contract  — file mẫu có hướng dẫn và danh mục
 POST /api/spend/import/preview?kind=…                 — kiểm tra, không ghi gì
 POST /api/spend/import/commit?kind=…&skipErrors=…     — kiểm tra lại rồi ghi trong một giao dịch
-Quyền: Biên tập. File .xlsx tối đa 10 MB, 2000 dòng."""
+Quyền: Biên tập (Opex / Capex); Duyệt cho kind=contract (có thể ghi đợt đã trả). File .xlsx tối đa 10 MB, 2000 dòng."""
 import datetime as dt
 import io
 
@@ -19,11 +19,17 @@ from ..models import User
 from ..shared.filetype import XLSX, FileRejected, detect_type
 from ..spend import importer, settings as spend_settings
 from ..spend.models import SpendCategory, SpendCostCenter
-from ..spend.roles import require_spend
+from ..spend.roles import has_role, require_spend
 
 router = APIRouter(prefix="/api/spend/import", tags=["spend-import"], dependencies=[Depends(require_feature("spend"))])
 MAX_BYTES = 10 * 1024 * 1024
-KIND = Query(..., pattern="^(opex|capex)$")
+KIND_LABEL = {"opex": "Opex", "capex": "Capex", "contract": "hợp đồng & đợt"}
+KIND = Query(..., pattern="^(opex|capex|contract)$")
+
+
+def _need_role(kind: str, user: User) -> None:
+    if kind == "contract" and not has_role(user, "approver"):
+        raise HTTPException(403, "Nhập hợp đồng & đợt cần quyền Duyệt.")
 
 
 async def _read(request: Request, file: UploadFile) -> bytes:
@@ -43,6 +49,7 @@ async def _read(request: Request, file: UploadFile) -> bytes:
 @router.post("/preview")
 async def preview(request: Request, kind: str = KIND, file: UploadFile = File(...),
                   user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+    _need_role(kind, user)
     data = await _read(request, file)
 
     def _run():   # every DB call on one worker thread, none on the event loop (audit BEQ-08)
@@ -57,6 +64,7 @@ async def preview(request: Request, kind: str = KIND, file: UploadFile = File(..
 @router.post("/commit")
 async def commit(request: Request, kind: str = KIND, skipErrors: bool = False, file: UploadFile = File(...),
                  user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+    _need_role(kind, user)
     data = await _read(request, file)
 
     def _run():   # load settings, write, commit / rollback on the same worker thread (audit BEQ-08)
@@ -111,6 +119,25 @@ def template(kind: str = KIND, user: User = Depends(require_spend("editor")), db
             "Nhà cung cấp chưa có sẽ được tạo; tên gần giống (khác dấu / hoa thường / tên viết tắt đã khai báo) được gộp.",
             "Có thể dùng file đang quản lý: chỉ cần dòng tiêu đề có các cột tương ứng (tên cột tiếng Việt hoặc tiếng Anh).",
         ]
+    elif kind == "contract":
+        ws.title = "Hợp đồng & đợt"
+        header = [importer.CONTRACT_COLUMNS[f][0] for f in importer.CONTRACT_COLUMNS]
+        rows = [[vals.get(f) for f in importer.CONTRACT_COLUMNS] for vals in (
+            {"line": "OPX-2024-001", "title": "HĐ bảo hành Dell 2024", "vendor": "Dell Việt Nam", "seq": "Đợt 1", "amount": 300000000,
+             "dueDate": dt.date(y - 1, 3, 15), "paidAt": dt.date(y - 1, 3, 15), "paidAmount": 300000000, "paymentRef": "UNC-01"},
+            {"line": "OPX-2024-001", "title": "HĐ bảo hành Dell 2024", "seq": "Đợt 2", "amount": 180000000,
+             "dueDate": dt.date(y - 1, 9, 15), "note": "Chưa trả: để trống Ngày trả"},
+            {"line": "CPX-2024-001", "title": "HĐ mua máy chủ", "vendor": "Dell Việt Nam", "amount": 2200000000})]
+        widths = {"A": 18, "B": 30, "C": 24, "D": 12, "E": 18, "F": 16, "G": 14, "H": 18, "I": 14, "J": 30}
+        lists = {}
+        cols = list(importer.CONTRACT_COLUMNS)
+        notes = [
+            "Mỗi dòng là một đợt thanh toán; các dòng cùng Mã + Tên hợp đồng gộp thành một hợp đồng (đợt đánh số theo thứ tự dòng).",
+            "Bắt buộc: Mã Opex / Capex (khoản đã có), Tên hợp đồng, Số tiền đợt. Nhà cung cấp để trống thì dùng nhà cung cấp của khoản Opex.",
+            "Hợp đồng được tạo ở trạng thái Nháp; tải bản ký PDF sau trên trang hợp đồng.",
+            "Đợt có Ngày trả được ghi là đã trả (cần quyền Duyệt, ghi nhật ký từng đợt); Số tiền đã trả trống = bằng Số tiền đợt. Ngày trả không sau hôm nay.",
+            "Hợp đồng trùng tên trong cùng dòng ngân sách bị bỏ qua — nhập lại file không tạo trùng.",
+        ]
     else:
         ws.title = "Capex"
         header = [importer.CAPEX_COLUMNS[f][0] for f in importer.CAPEX_COLUMNS]
@@ -133,9 +160,9 @@ def template(kind: str = KIND, user: User = Depends(require_spend("editor")), db
             "Dự án đã có (cùng tên, cùng năm tài chính) được bỏ qua — nhập lại file không tạo trùng.",
         ]
     _widths(ws, widths)
-    last = _write_rows(ws, 1, header, rows, {cols.index(f) + 1: "DD/MM/YYYY" for f in ("startDate", "endDate", "goLive") if f in cols})
+    last = _write_rows(ws, 1, header, rows, {cols.index(f) + 1: "DD/MM/YYYY" for f in ("startDate", "endDate", "goLive", "dueDate", "paidAt") if f in cols})
     from openpyxl.utils import get_column_letter
-    for f in ("amountNet", "amountGross", "renewalAmount"):
+    for f in ("amountNet", "amountGross", "renewalAmount", "amount", "paidAmount"):
         if f in cols:
             for r in range(2, last + 1):
                 ws.cell(row=r, column=cols.index(f) + 1).number_format = "#,##0"
@@ -155,7 +182,7 @@ def template(kind: str = KIND, user: User = Depends(require_spend("editor")), db
     ref.sheet_state = "hidden"
     ws.freeze_panes = "A2"
     g = wb.create_sheet("Hướng dẫn")
-    _sheet_title(g, f"Hướng dẫn nhập {'Opex' if kind == 'opex' else 'Capex'}", "Ngân sách & chi phí → Nhập Excel", 1)
+    _sheet_title(g, f"Hướng dẫn nhập {KIND_LABEL[kind]}", "Ngân sách & chi phí → Nhập Excel", 1)
     _widths(g, {"A": 130})
     row = _section(g, 4, "Quy tắc", 1)
     for i, n in enumerate(notes):

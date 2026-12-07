@@ -49,9 +49,9 @@ def test_legacy_paid_from_pending(app_, admin, editor, contract):
         "paid", "2024-03-01", 450_000_000, "UNC-77", None)
     db = SessionLocal()
     try:
-        assert db.query(ContractPayment).one().submitted_by is None
-        a = db.query(AuditLog).filter_by(action="spend.payment.paid_legacy").one()
-        assert '"seq": 1' in a.detail and '"paymentRef": "UNC-77"' in a.detail
+        assert db.get(ContractPayment, pid).submitted_by is None
+        a = db.query(AuditLog).filter_by(action="spend.payment.paid_legacy").order_by(AuditLog.id.desc()).first()
+        assert contract["code"] in a.detail and '"seq": 1' in a.detail and '"paymentRef": "UNC-77"' in a.detail
     finally:
         db.close()
     assert admin.post(_pay_url(contract, pid, "unpay")).json()["items"][0]["status"] == "pending"
@@ -67,7 +67,7 @@ def test_sign_with_signing_date(app_, editor, contract):
     assert r.json()["signedAt"].startswith("2024-03-15")
     db = SessionLocal()
     try:
-        assert db.query(Contract).one().signed_at == dt.datetime(2024, 3, 15, 5, 0)
+        assert db.query(Contract).filter_by(code=code).one().signed_at == dt.datetime(2024, 3, 15, 5, 0)
     finally:
         db.close()
 

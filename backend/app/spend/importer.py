@@ -1,4 +1,4 @@
-"""Nhập Opex / Capex từ file Excel đang quản lý (docs/design/spend-import.md).
+"""Nhập Opex / Capex / Hợp đồng & đợt từ file Excel đang quản lý (docs/design/spend-import.md).
 
 Two steps, both stateless — the file is sent again on commit so what is written is exactly what
 was checked:
@@ -14,6 +14,10 @@ was checked:
 History: an Opex row followed in the file by the next term of the same service (same title and
 vendor, starting within 31 days after it ends) is imported as "Đã gia hạn" and linked to its
 successor (renewed_from), so renewal chains, the budget plan and plan-vs-actual work on old data.
+
+Kind `contract` (BW-3): each row is one instalment; rows with the same budget code + contract title become one
+`draft` contract (a signed one needs its PDF, uploaded later). A row with a paid date is recorded through
+`payments.mark_paid_legacy` (one audit entry per instalment, no checklist). Approver role, enforced by the router.
 """
 import datetime as dt
 import re
@@ -30,7 +34,7 @@ from ..models import User
 from ..shared.text import norm_text, parse_number, to_int
 from ..shared.xlsx_io import XlsxError, read_rows
 from . import fiscal, service
-from .models import CapexProject, OpexItem, SpendCategory, SpendCostCenter, SpendSequence, SpendVendor
+from .models import CapexProject, Contract, ContractPayment, OpexItem, SpendCategory, SpendCostCenter, SpendSequence, SpendVendor
 from .settings import SpendSettings
 
 MAX_ROWS = 2000
@@ -80,7 +84,21 @@ CAPEX_COLUMNS: Dict[str, List[str]] = {
     "renewalPct": ["% gia hạn", "phan tram gia han", "ty le gia han", "renewal pct", "renewal %"],
     "renewalAmount": ["Số tiền gia hạn", "tien gia han", "renewal amount"],
 }
-REQUIRED = {"opex": ("category", "title", "vendor", "startDate", "amountNet"), "capex": ("project", "category", "item", "amountNet")}
+CONTRACT_COLUMNS: Dict[str, List[str]] = {
+    "line": ["Mã Opex / Capex", "ma opex", "ma capex", "ma dong ngan sach", "opex", "capex", "budget code"],
+    "title": ["Tên hợp đồng", "ten hop dong", "hop dong", "contract"],
+    "vendor": ["Nhà cung cấp", "ncc", "nha cung cap", "vendor", "supplier"],
+    "seq": ["Đợt", "dot", "dot thanh toan", "installment"],
+    "amount": ["Số tiền đợt", "so tien dot", "so tien", "amount"],
+    "dueDate": ["Hạn thanh toán", "han thanh toan", "due date"],
+    "paidAt": ["Ngày trả", "ngay tra", "ngay thanh toan", "paid date"],
+    "paidAmount": ["Số tiền đã trả", "so tien da tra", "paid amount"],
+    "paymentRef": ["Số UNC", "unc", "so chung tu", "payment ref"],
+    "note": ["Ghi chú", "ghi chu", "note", "notes"],
+}
+REQUIRED = {"opex": ("category", "title", "vendor", "startDate", "amountNet"), "capex": ("project", "category", "item", "amountNet"),
+            "contract": ("line", "title", "amount")}
+COLUMNS = {"opex": OPEX_COLUMNS, "capex": CAPEX_COLUMNS, "contract": CONTRACT_COLUMNS}
 
 CYCLES = {"yearly": ["hang nam", "nam", "yearly", "annual", "annually", "12 thang"], "monthly": ["hang thang", "thang", "monthly"],
           "quarterly": ["hang quy", "quy", "quarterly"], "one_time": ["mot lan", "1 lan", "one time", "once", "onetime"]}
@@ -210,7 +228,7 @@ class _Refs:
 
 
 def _sheet(data: bytes, kind: str) -> Tuple[str, int, Dict[str, int], List[List[Any]]]:
-    columns = OPEX_COLUMNS if kind == "opex" else CAPEX_COLUMNS
+    columns = COLUMNS[kind]
     try:
         sheets = read_rows(data, max_rows=MAX_ROWS + HEADER_SCAN, max_cols=40)
     except XlsxError as exc:
@@ -548,6 +566,88 @@ def _capex_commit(db: Session, projects: List[Dict[str, Any]], cfg: SpendSetting
     return created
 
 
+# ---------------------------------------------------------------- Contracts & instalments
+def _contract_rows(db: Session, data: bytes, cfg: SpendSettings, user: User, today: dt.date) -> Dict[str, Any]:
+    title, h, cols, rows = _sheet(data, "contract")
+    refs = _Refs(db)
+    get = lambda r, f: (r[cols[f]] if f in cols and cols[f] < len(r) else None)  # noqa: E731
+    groups: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    n = 0
+    for i, r in enumerate(rows[h + 1:], start=h + 2):
+        if not any(c not in (None, "") for c in r):
+            continue
+        n += 1
+        if n > MAX_ROWS:
+            raise ImportError_(f"Tối đa {MAX_ROWS} dòng mỗi lần nhập.")
+        code, name = _text(get(r, "line"), 20).upper(), _text(get(r, "title"), 255)
+        g = groups.setdefault((code, norm_text(name)), {"row": i, "line": code, "title": name, "vendorName": _text(get(r, "vendor"), 255),
+                                                       "errors": [], "payments": []})
+        try:
+            if not name:
+                raise ValueError("Thiếu tên hợp đồng")
+            amount = _money(get(r, "amount"), "Số tiền đợt")
+            if amount is None:
+                raise ValueError("Thiếu số tiền đợt")
+            paid_at, paid_amount = _date(get(r, "paidAt")), _money(get(r, "paidAmount"), "Số tiền đã trả")
+            if paid_at and (paid_at >= today or paid_at.year < 2000):   # legacy = before the instalment exists in ICO
+                raise ValueError("Ngày trả phải từ năm 2000 đến trước hôm nay")
+            seq = len(g["payments"]) + 1
+            g["payments"].append({"seq": seq, "title": _text(get(r, "seq"), 255) or f"Đợt {seq}", "amount": amount,
+                                  "dueDate": _date(get(r, "dueDate")), "paidAt": paid_at, "paidAmount": paid_amount,
+                                  "paymentRef": _text(get(r, "paymentRef"), 64) or None, "note": _text(get(r, "note"), 5000) or None})
+        except ValueError as exc:
+            g["errors"].append(f"Dòng {i}: {exc}")
+    opex = {o.code: o for o in db.query(OpexItem).filter(OpexItem.code.in_({g["line"] for g in groups.values()}))}
+    capex = {p.code: p for p in db.query(CapexProject).filter(CapexProject.code.in_({g["line"] for g in groups.values()}))}
+    have: Dict[Tuple[str, int], Dict[str, str]] = defaultdict(dict)       # (opex|capex, id) -> norm title -> contract code
+    for c in db.query(Contract):
+        have[("opex", c.opex_id) if c.opex_id else ("capex", c.capex_project_id)][norm_text(c.title)] = c.code
+    out = []
+    for g in groups.values():
+        o, p = opex.get(g["line"]), capex.get(g["line"])
+        line = o or p
+        if line is None:
+            g["errors"].append(f"Mã “{g['line'][:20]}” không có trong Opex / Capex")
+        key = (("opex", o.id) if o else ("capex", p.id)) if line else None
+        g.update({"opexId": o.id if o else None, "capexProjectId": p.id if p else None, "year": line.fiscal_year if line else None,
+                  "vendorId": None})
+        if g["vendorName"]:
+            v = refs.vendor(g["vendorName"])
+            g["vendorId"] = v.id if v else None
+        elif o is not None:
+            g["vendorId"] = o.vendor_id
+        if g["errors"]:
+            g["action"], g["reason"] = "error", "; ".join(g["errors"])
+        elif norm_text(g["title"]) in have.get(key, {}):
+            g["action"], g["reason"] = "skip", f"Đã có hợp đồng {have[key][norm_text(g['title'])]} cùng tên"
+        else:
+            g["action"], g["reason"] = "create", ""
+        out.append(g)
+    return {"sheet": title, "headerRow": h + 1, "columns": {f: CONTRACT_COLUMNS[f][0] for f in cols}, "contracts": out}
+
+
+def _contract_commit(db: Session, contracts: List[Dict[str, Any]], user: User, request: Optional[Request]) -> List[str]:
+    from . import codes, payments
+    created = []
+    for g in contracts:
+        vendor_id = g["vendorId"] or (service.resolve_vendor(db, {"vendorName": g["vendorName"]}, user, request) if g["vendorName"] else None)
+        c = Contract(status="draft", current_version_no=0, opex_id=g["opexId"], capex_project_id=g["capexProjectId"], vendor_id=vendor_id,
+                     title=g["title"], note="Nhập từ Excel (dữ liệu cũ).", created_by=user.username)
+        c.code = codes.next_code(db, "contract", g["year"])
+        db.add(c)
+        db.flush()
+        service.audit(db, user, request, "spend.contract.create", code=c.code, title=c.title, source="import")
+        for p in g["payments"]:
+            cp = ContractPayment(contract_id=c.id, seq=p["seq"], title=p["title"], amount=p["amount"], due_date=p["dueDate"],
+                                 note=p["note"], status="pending", created_by=user.username)
+            db.add(cp)
+            db.flush()
+            if p["paidAt"]:
+                payments.mark_paid_legacy(db, user, request, c, cp, p["paidAt"], p["paidAmount"], p["paymentRef"])
+        created.append(c.code)
+    return created
+
+
 # ---------------------------------------------------------------- entry points
 def preview(db: Session, kind: str, data: bytes, cfg: SpendSettings, user: User, today: Optional[dt.date] = None) -> Dict[str, Any]:
     today = today or fiscal.today_vn()
@@ -567,10 +667,19 @@ def preview(db: Session, kind: str, data: bytes, cfg: SpendSettings, user: User,
                         "skip": sum(1 for p in ps if p["action"] == "skip"), "error": sum(1 for p in ps if p["action"] == "error"),
                         "items": sum(len(p["rows"]) for p in ps if p["action"] == "create"), "orphans": len(r["orphans"])}
         return r
-    raise ImportError_("Loại nhập phải là opex hoặc capex.")
+    if kind == "contract":
+        r = _contract_rows(db, data, cfg, user, today)
+        cs = r["contracts"]
+        paid = [p for c in cs if c["action"] == "create" for p in c["payments"] if p["paidAt"]]
+        r["summary"] = {"total": len(cs), "create": sum(1 for c in cs if c["action"] == "create"),
+                        "skip": sum(1 for c in cs if c["action"] == "skip"), "error": sum(1 for c in cs if c["action"] == "error"),
+                        "payments": sum(len(c["payments"]) for c in cs if c["action"] == "create"), "paid": len(paid),
+                        "amountPaid": sum(p["amount"] if p["paidAmount"] is None else p["paidAmount"] for p in paid)}
+        return r
+    raise ImportError_("Loại nhập phải là opex, capex hoặc contract.")
 
 
-IMPORT_LOCK_KEYS = {"opex": "IMP-OPX", "capex": "IMP-CPX"}
+IMPORT_LOCK_KEYS = {"opex": "IMP-OPX", "capex": "IMP-CPX", "contract": "IMP-CT"}
 
 
 def _claim_import_lock(db: Session, kind: str) -> None:
@@ -603,6 +712,8 @@ def commit(db: Session, kind: str, data: bytes, cfg: SpendSettings, user: User, 
             if r.get("predecessorRow") not in rows_ok:
                 r.pop("predecessorRow", None)
         created = _opex_commit(db, good, cfg, user, request)
+    elif kind == "contract":
+        created = _contract_commit(db, [c for c in pv["contracts"] if c["action"] == "create"], user, request)
     else:
         created = _capex_commit(db, [p for p in pv["projects"] if p["action"] == "create"], cfg, user, request)
     service.audit(db, user, request, f"spend.import.{kind}", created=len(created), codes=created[:200],

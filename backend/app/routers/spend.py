@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..features import require_feature
 from ..models import AuditLog, HostSnapshot, SnapshotRun, User
-from ..spend import capex, execution, fiscal, files, service, settings as spend_settings
+from ..spend import capex, execution, fiscal, files, service, settings as spend_settings, workflow
 from ..spend.models import (
     CATEGORY_GROUPS, CapexProject, Contract, OpexAsset, OpexAttachment, OpexItem, SpendCategory, SpendCostCenter, SpendFile, SpendReminderLog, SpendVendor,
 )
@@ -57,6 +57,8 @@ def _detail(db: Session, item: OpexItem) -> Dict[str, Any]:
     out["assets"] = [{"id": a.id, "serial": a.serial, "description": a.description, "vcenterKey": a.vcenter_key,
                       "hostName": a.host_name} for a in db.query(OpexAsset).filter_by(opex_id=item.id).order_by(OpexAsset.id)]
     out["attachments"] = service.attachments(db, item)
+    out["workflow"] = workflow.for_lines(db, opex_ids=[item.id])[("opex", item.id)]
+    out["refs"] = workflow.refs(db, "opex", item)
     return out
 
 
@@ -214,7 +216,7 @@ def put_module_settings(request: Request, data: Dict[str, Any] = Body(...), user
 @router.get("/opex")
 def list_opex(fy: Optional[int] = None, status: Optional[str] = None, category: Optional[int] = None,
               vendor: Optional[int] = None, costCenter: Optional[int] = None, q: Optional[str] = None,
-              origin: Optional[str] = None, capexProject: Optional[str] = None,
+              origin: Optional[str] = None, capexProject: Optional[str] = None, step: Optional[str] = None,
               expiringWithin: Optional[int] = Query(default=None, ge=0, le=3650),
               page: int = Query(default=1, ge=1), size: int = Query(default=50, ge=1, le=PAGE_MAX),
               user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
@@ -253,9 +255,20 @@ def list_opex(fy: Optional[int] = None, status: Optional[str] = None, category: 
         qry = qry.filter(or_(OpexItem.code.ilike(like), OpexItem.title.ilike(like), OpexItem.contract_ref.ilike(like),
                              OpexItem.po_ref.ilike(like), OpexItem.owner_name.ilike(like),
                              OpexItem.vendor_id.in_(vendor_ids), OpexItem.id.in_(serial_ids)))
-    total, net, gross = qry.with_entities(func.count(OpexItem.id), func.coalesce(func.sum(OpexItem.amount_net), 0),
-                                          func.coalesce(func.sum(OpexItem.amount_gross), 0)).one()
-    rows = qry.order_by(OpexItem.end_date, OpexItem.id).offset((page - 1) * size).limit(size).all()
+    order = (OpexItem.end_date, OpexItem.id)
+    flows: Dict[Any, Any] = {}
+    if step:   # the step is derived, so filter the WHOLE set before paging (total and sums follow the filter)
+        every = qry.with_entities(OpexItem.id, OpexItem.amount_net, OpexItem.amount_gross).order_by(*order).all()
+        flows = workflow.for_lines(db, opex_ids=[r[0] for r in every])
+        hits = workflow.filter_ids(every, flows, "opex", step)
+        total, net, gross = len(hits), sum(h[1] or 0 for h in hits), sum(h[2] or 0 for h in hits)
+        page_ids = [h[0] for h in hits[(page - 1) * size:page * size]]
+        by_id = {r.id: r for r in db.query(OpexItem).filter(OpexItem.id.in_(page_ids))} if page_ids else {}
+        rows = [by_id[i] for i in page_ids]
+    else:
+        total, net, gross = qry.with_entities(func.count(OpexItem.id), func.coalesce(func.sum(OpexItem.amount_net), 0),
+                                              func.coalesce(func.sum(OpexItem.amount_gross), 0)).one()
+        rows = qry.order_by(*order).offset((page - 1) * size).limit(size).all()
     lk = service.Lookups(db)
     ids = [r.id for r in rows]
     successors = dict(db.query(OpexItem.renewed_from_id, OpexItem.code).filter(OpexItem.renewed_from_id.in_(ids)).all()) if ids else {}
@@ -263,10 +276,12 @@ def list_opex(fy: Optional[int] = None, status: Optional[str] = None, category: 
     preds = dict(db.query(OpexItem.id, OpexItem.code).filter(OpexItem.id.in_(pred_ids)).all()) if pred_ids else {}
     cpx_ids = {r.capex_project_id for r in rows if r.capex_project_id}
     cpx = dict(db.query(CapexProject.id, CapexProject.code).filter(CapexProject.id.in_(cpx_ids)).all()) if cpx_ids else {}
+    flows = {**flows, **workflow.for_lines(db, opex_ids=[i for i in ids if ("opex", i) not in flows])}
     items = []
     for r in rows:
         s = service.serialize(r, lk, today, cfg, preds, successors.get(r.id))
         s["capexProjectCode"] = cpx.get(r.capex_project_id)
+        s["step"] = workflow.short(flows[("opex", r.id)])
         items.append(s)
     # Whole-register counters for the list header (independent of the filters above), in the same
     # request instead of two extra calls with status=expiring / overdue (audit API-04).
@@ -277,6 +292,11 @@ def list_opex(fy: Optional[int] = None, status: Optional[str] = None, category: 
     ).one()
     return {"total": total, "page": page, "size": size, "sumNet": int(net), "sumGross": int(gross), "items": items,
             "counts": {"expiring": int(expiring_n), "overdue": int(overdue_n)}}
+
+
+@router.get("/workflow/summary")
+def workflow_summary(fy: Optional[int] = None, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    return workflow.summary(db, fy)
 
 
 @router.post("/opex")
