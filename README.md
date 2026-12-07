@@ -64,7 +64,7 @@ Trình duyệt ──HTTPS──▶ (Microsoft Entra App Proxy, tuỳ chọn) �
 | `backend/app/` | FastAPI, SQLAlchemy 2.0. `vcenter/`, `backup/` (thu thập + chế độ DEMO); `capacity.py`, `planning.py`, `sizing*.py`, `licensing/`; `spend/` (chi phí, hợp đồng, báo giá); `bom.py`; `shared/` (đọc xlsx an toàn, AI transport, webhook); `report_*.py` / `excel_*.py`; `routers/` |
 | `frontend/` | HTML + vanilla JS, **không build step**. `js/routes.js` là bảng route duy nhất; `js/core.js` là mô hình capacity (khớp `capacity.py`); `js/ui.js` chứa helper dùng chung; `js/views/*.js` là các trang (Chi phí, BOM nạp khi mở trang); `vendor/` có Chart.js, lucide (ghim phiên bản, không dùng CDN) |
 | `k8s/` | Manifest Rancher / RKE (ConfigMap, Secret mẫu, Postgres, app, PVC file) |
-| `.github/workflows/` | `tests.yml` (pytest); `build-push.yml` (build image lên GHCR khi push `main`) |
+| `.github/workflows/` | `build-push.yml` (build image lên GHCR khi push `main` có thay đổi vào image; không chạy test — chạy `pytest` trên máy trước khi merge) |
 
 Schema DB tự cập nhật khi app khởi động (`ensure_schema`, chỉ thêm cột), không có bước migrate riêng.
 
