@@ -1502,3 +1502,39 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 .sr-range>label{display:flex;flex-direction:column;gap:var(--space-1);min-width:0;}
 .sr-range>label>span{font-size:var(--fs-caption);line-height:var(--lh-caption);color:var(--text-secondary);}
 .dz-fail{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-top:var(--space-1);}
+/* Tổng quan chi phí (spend_report.js): bullet theo năm, heatmap hết hạn, dòng tiền. Ring = surface so the ink reads on any segment (contrast.py). */
+.sr-bullet{position:relative;height:18px;margin-block:3px;}
+.sr-bullet .sr-year-bars{height:100%;}
+.sr-paid,.sr-sched{position:absolute;background:var(--text-primary);box-shadow:0 0 0 1.5px var(--bg-surface);pointer-events:none;}
+.sr-paid{left:0;top:6px;height:6px;}
+.sr-sched{top:-3px;bottom:-3px;width:3px;margin-left:-1.5px;}
+.sr-key{display:inline-block;vertical-align:middle;margin-right:var(--space-1);background:var(--text-primary);}
+.sr-key-paid{width:14px;height:6px;}
+.sr-key-sched{width:3px;height:14px;}
+.sr-legend{flex-wrap:wrap;}
+.sr-other td{color:var(--text-secondary);}
+.sr-hm-box{max-height:none;}
+.sr-hm-box table{width:100%;}
+.sr-hm{font-size:var(--fs-caption);white-space:nowrap;}
+td.sr-hm-1{background:var(--chart-seq-1);color:var(--text-primary);}
+td.sr-hm-2{background:var(--chart-seq-2);color:var(--text-primary);}
+td.sr-hm-3{background:var(--chart-seq-3);}
+td.sr-hm-4{background:var(--chart-seq-4);}
+td.sr-hm-5{background:var(--chart-seq-5);}
+[data-theme="light"] td.sr-hm-3{color:var(--text-primary);}
+[data-theme="light"] td.sr-hm-4,[data-theme="light"] td.sr-hm-5,[data-theme="dark"] td.sr-hm-3,[data-theme="dark"] td.sr-hm-4,[data-theme="dark"] td.sr-hm-5{color:var(--bg-app);}
+.sr-hm-q{text-align:center;border-left:1px solid var(--border);}
+.sr-hm-scale{display:inline-flex;align-items:center;gap:var(--space-1);}
+.sr-hm-sw{display:inline-block;width:22px;height:12px;border-radius:var(--radius-xs);border:1px solid var(--border);}
+.sr-hm-sw.sr-hm-1{background:var(--chart-seq-1);}.sr-hm-sw.sr-hm-2{background:var(--chart-seq-2);}.sr-hm-sw.sr-hm-3{background:var(--chart-seq-3);}.sr-hm-sw.sr-hm-4{background:var(--chart-seq-4);}.sr-hm-sw.sr-hm-5{background:var(--chart-seq-5);}
+.sr-hm-tall{display:none;}
+@media (max-width:480px){.sr-hm-wide{display:none;}.sr-hm-tall{display:table;}}
+.sr-cash{position:relative;height:300px;margin-top:var(--space-3);}
+.sr-hm-box tbody th{position:static;background:none;text-transform:none;letter-spacing:0;cursor:default;font-weight:var(--fw-medium);text-align:left;}
+.sr-hm-box tr.sr-group th{font-weight:var(--fw-semibold);}
+.sr-hm-box thead th{cursor:default;}
+.sr-hm-wide th,.sr-hm-wide td{padding-inline:var(--space-1);letter-spacing:0;}
+.sr-hm-wide thead th{text-transform:none;}
+/* Year bullets inside the half-width card: figures go under the bar so money never breaks before "đ" */
+.sr-two .sr-year{grid-template-columns:64px minmax(0,1fr);}
+.sr-two .sr-year-val{grid-column:2;text-align:left;}

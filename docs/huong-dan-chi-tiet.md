@@ -2477,6 +2477,16 @@ chính duy nhất **Bước tiếp: …** dẫn thẳng tới việc cần làm 
   Hồ sơ chứng từ gắn với dòng hiện ngay trong chi tiết; nút *Tải hồ sơ cho mục này* tạo hồ sơ đã gắn sẵn liên kết.
 - **Danh sách**: mỗi hàng ghi “Bước n/N · tên bước”. Tổng quan ngân sách có khối **Theo bước**: số dòng đang dừng ở mỗi
   bước; bấm vào để mở danh sách đã lọc theo bước đó.
+- **Biểu đồ của Tổng quan ngân sách** (số lấy từ cùng báo cáo với PDF / Excel):
+  - *Theo năm tài chính*: thanh nền = ngân sách (Opex + Capex), vạch dọc = lịch thanh toán, phần tô đậm = đã trả. Đã trả / lịch tính
+    theo năm của khoản, không theo ngày trả.
+  - *Dòng tiền theo tháng*: cột chồng đã trả · còn lịch của hợp đồng đã ký · còn lịch của hợp đồng chưa ký, theo ngày trả / ngày hạn của
+    từng đợt (quá 24 tháng thì gộp theo quý; “Trước”, “Sau”, “Chưa có hạn” ở hai đầu). Tháng đã qua có dải nền nhạt: phần còn lịch ở đó
+    là đợt quá hạn chưa trả. Dòng phụ ghi độ phủ (số khoản / dự án có lịch, % ngân sách); dưới 20 % thì không vẽ và nêu bước kế:
+    khai đợt thanh toán trong hợp đồng.
+  - *Opex hết hạn theo tháng*: hàng = loại chi phí, cột = “Quá hạn” rồi các tháng (gộp quý khi cửa sổ dài hơn 18 tháng). Ô đậm hơn = nhiều
+    tiền hơn (5 nấc theo phân vị của các ô có tiền), ô trống = không có khoản. Trên điện thoại bảng xoay: hàng là tháng.
+  - Bảng *Nhà cung cấp lớn nhất* có thêm dòng “Khác (n NCC)”, “Chưa gán NCC” và câu “3 nhà cung cấp lớn nhất chiếm x % tổng”.
 
 **Nhập dữ liệu cũ** (quyền Duyệt). Dùng khi việc đã xảy ra trước khi dùng ICO:
 
