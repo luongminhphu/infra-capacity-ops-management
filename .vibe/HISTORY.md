@@ -5,7 +5,7 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## 07/12 Tài chính PR3: critique 29 → 37/40, biểu đồ Tổng quan ngân sách (PR #PRNUM)
+## 07/12 Tài chính PR3: critique 29 → 37/40, biểu đồ Tổng quan ngân sách (PR #302)
 - M: Tổng quan ngân sách có biểu đồ năm (Opex / Capex / đã trả), heatmap hết hạn theo quý / tháng, dòng tiền theo tháng (`execution.cashflow`, `report.expiryMatrix`); một kiểu đầu khung + "Bước tiếp:" + `spActionsHtml` ≤ 4 nút; lỗi máy chủ về đúng ô (`spend/errors.bad`, `uiFieldError`, 422 tiếng Việt); Back / Forward cả app (`goPage`, không view nào tự ghi history); chọn mã qua `spCodePicker`, Ctrl K có Gần đây (`recentSpend`); đợt vượt giá trị HĐ gắn THEO DÕI mọi nơi + xác nhận khi lưu; bảng xếp chồng < 600 px; hàng "Tìm" có nhãn chung (`spSearchRow`), tìm ở Đợt thanh toán.
 - QĐ: D18–D20 giữ; Back toàn app (chủ SP đồng ý); mức sắp hết hạn chỉ từ `service.expiry_tone`; năm tài chính lọc ≤ 10 năm liền nhau; Còn lại = giá trị HĐ − đã trả (HĐ chưa có giá trị: "Còn theo lịch"); không thêm liên kết Giải pháp & báo giá.
 - Mở: PLAN.md "Hoãn §6" (F3-1..F3-7).
