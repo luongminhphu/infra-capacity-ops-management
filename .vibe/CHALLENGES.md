@@ -22,3 +22,12 @@ PR2 (#301) đã gom vào `HISTORY.md`; bản đầy đủ `git show 398720b:.vib
 - F5 [Minor] nhiều "Bước tiếp:" trong khung HĐ → Accepted: danh sách đợt nhãn trần + `btn-secondary`, không tag state.
 - F6 [Minor] Hướng dẫn lệch nhãn → Accepted.
 - A1 (tag dài ở 390) → kiểm trong P-3c bằng ui_audit; A2 (`SP_ROLE` thiếu vai trò) → fallback "Chờ người có quyền".
+
+## Gate 2 P-6 (07/12) — PASS WITH CONCERNS, sửa ở P-6b (sau P-1 vì chung ui.js / spend*.js)
+- F1 [Major] `navigateTo()` trực tiếp từ view (palGo Ctrl K, spend, spend_docs, spend_workspace, executive) không push, mang `?query`, không hỏi → Accepted (Q2 = mở phạm vi): view gọi `goPage`; `goPage` hỏi `uiMayLeave()` + đóng dialog; kiểm tĩnh "view không gọi `navigateTo(`" (A2).
+- F2 [Major] "Ở lại" pushState(oldURL) phá stack → Accepted: ghi chỉ số vào `history.state`, hoàn tác bằng `history.go(±n)` / `history.back()` + cờ bỏ một hashchange; chi tiết điện thoại dùng cơ chế `uiSheet` (push khi mở, Back đóng) thay nhánh riêng (Q1 tự hết).
+- F3 [Major] `uiMayLeave` chỉ biết `uiDirty` → Accepted: một hàm "có gì chưa lưu" chung cho `beforeunload` và `uiMayLeave` (gồm `dbIsDirty`, `solState` / `scState`).
+- F4 [Minor] listener hashchange của view chạy trước khi trả lời → Accepted: router phát sự kiện "đã cho đi", view nghe sự kiện đó.
+- F5 [Minor] Back hai lần khi đang hỏi → Accepted: single-flight.
+- F6 [Minor] cờ 50 ms → Accepted (hết khi làm F2).
+- F7 [Minor, có từ trước] mục `uiSheet` mồ côi → Accepted: id tăng dần.
