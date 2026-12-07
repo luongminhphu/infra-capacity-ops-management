@@ -13,7 +13,7 @@ from ..database import get_db
 from ..features import require_feature
 from ..models import AuditLog, User
 from ..pagination import paginate
-from ..spend import codes, contracts, execution, files, prices, service, settings as spend_settings
+from ..spend import codes, contracts, execution, files, prices, service, settings as spend_settings, workflow
 from ..spend.models import (
     EDITOR_PARTIES, CapexProject, Contract, ContractVersion, OpexItem, Proposal, ProposalContract, ProposalOpex, Quotation,
     QuoteRequest, SpendFile, SpendVendor,
@@ -58,13 +58,33 @@ def _links(db: Session, rows: List[Contract]) -> Dict[int, Dict[str, Any]]:
     return out
 
 
+def _flow_related(db: Session, c: Contract, link: Dict[str, Any]) -> Dict[str, Any]:
+    """Step bar of the parent line (same source as the Opex / Capex wizard) + the records around the contract."""
+    kind, line_id = ("opex", c.opex_id) if c.opex_id else ("capex", c.capex_project_id)
+    w = workflow.for_lines(db, **{f"{kind}_ids": [line_id]})[(kind, line_id)]
+    quote_col = QuoteRequest.opex_id if c.opex_id else QuoteRequest.capex_project_id
+    return {
+        "flow": {**workflow.short(w), "steps": w["steps"]},
+        "related": {
+            "line": {"kind": kind, "code": link["linkCode"], "title": link["linkTitle"]},
+            "proposals": [{"code": p.code, "subject": p.subject, "status": p.status, "statusLabel": workflow.PROPOSAL_LABELS[p.status]}
+                          for p in db.query(Proposal).join(ProposalContract, ProposalContract.proposal_id == Proposal.id)
+                          .filter(ProposalContract.contract_id == c.id).order_by(Proposal.id)],
+            "quotes": [{"code": q.code, "title": q.title, "status": q.status}
+                       for q in db.query(QuoteRequest).filter(quote_col == line_id).order_by(QuoteRequest.id)],
+        },
+    }
+
+
 def _detail(db: Session, c: Contract) -> Dict[str, Any]:
     vendor = db.get(SpendVendor, c.vendor_id) if c.vendor_id else None
     versions = db.query(ContractVersion).filter_by(contract_id=c.id).order_by(ContractVersion.version_no).all()
     fl = {f.id: f for f in db.query(SpendFile).filter(SpendFile.id.in_([v.file_id for v in versions] + [c.signed_file_id or 0]))}
     signed = fl.get(c.signed_file_id)
+    link = _links(db, [c])[c.id]
     return {
-        **_summary(c, _links(db, [c])[c.id], vendor.name if vendor else None),
+        **_summary(c, link, vendor.name if vendor else None),
+        "step": workflow.contract_step(workflow.contract_facts(db, [c])[c.id]), **_flow_related(db, c, link),
         "note": c.note, "createdBy": c.created_by, "createdAt": to_iso_utc(c.created_at),
         "finalizedAt": to_iso_utc(c.finalized_at), "finalizedBy": c.finalized_by,
         "signedAt": to_iso_utc(c.signed_at), "signedBy": c.signed_by,
@@ -122,8 +142,20 @@ def list_contracts(response: Response, status: Optional[str] = None, opex: Optio
     vendors = dict(db.query(SpendVendor.id, SpendVendor.name).filter(SpendVendor.id.in_({c.vendor_id for c in rows if c.vendor_id})))
     money = execution.by_contract(db, [c.id for c in rows])
     budget = execution.budgets(db, {c.opex_id for c in rows if c.opex_id}, {c.capex_project_id for c in rows if c.capex_project_id})
+    facts = workflow.contract_facts(db, rows)
     return [{**_summary(c, links[c.id], vendors.get(c.vendor_id)), "scheduled": money[c.id]["scheduled"], "paid": money[c.id]["paid"],
-             "linkBudget": budget.get(("opex", c.opex_id) if c.opex_id else ("capex", c.capex_project_id))} for c in rows]
+             "linkBudget": budget.get(("opex", c.opex_id) if c.opex_id else ("capex", c.capex_project_id)),
+             "step": workflow.contract_step(facts[c.id])} for c in rows]
+
+
+@router.get("/steps", summary="Đếm hợp đồng theo bước")
+def count_steps(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    """Every contract (no filter, no paging) bucketed by its next step; two queries."""
+    facts = workflow.contract_facts(db, db.query(Contract.id, Contract.code, Contract.status, Contract.current_version_no).all())
+    counts = dict.fromkeys(("upload", "finalize", "sign", "schedule", "submit", "pay", "done"), 0)
+    for f in facts.values():
+        counts[workflow.contract_step(f)["key"]] += 1
+    return {"total": len(facts), "counts": counts}
 
 
 @router.post("", summary="Tạo hợp đồng")

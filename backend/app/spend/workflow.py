@@ -26,9 +26,45 @@ def _opt(done: bool, note: Optional[str] = None) -> Tuple[str, Optional[str]]:
     return ("done", note) if done else ("optional", note)
 
 
+def contract_step(c: Dict[str, Any]) -> Dict[str, Any]:
+    """The one next step of a contract: c = {code, status, versions, payments: [{seq, status}]}. Single rule table shared by
+    the contract list / detail and by the wizard's `_next` (same labels)."""
+    code = c["code"]
+    if c["status"] in ("draft", "negotiating"):
+        key, label, role = ("finalize", f"Chốt Final {code}", "approver") if c["versions"] else ("upload", f"Tải bản v1 · {code}", "editor")
+    elif c["status"] == "final":
+        key, label, role = "sign", f"Tải bản ký {code}", "approver"
+    elif not c["payments"]:
+        key, label, role = "schedule", f"Khai đợt thanh toán · {code}", "editor"
+    else:
+        p = next((p for p in sorted(c["payments"], key=lambda p: p["seq"]) if p["status"] != "paid"), None)
+        if p is None:
+            return {"key": "done", "label": "Hoàn tất", "action": None, "role": None, "code": code}
+        if p["status"] == "submitted":
+            key, label, role = "pay", f"Ghi nhận thanh toán đợt {p['seq']} · {code}", "approver"
+        else:
+            key, label, role = "submit", f"Nộp hồ sơ đợt {p['seq']} · {code}", "editor"
+    return {"key": key, "label": label, "action": "ct-goto", "role": role, "code": code}
+
+
+def contract_facts(db: Session, rows: Iterable[Any]) -> Dict[int, Dict[str, Any]]:
+    """{contract id: facts for contract_step}; rows expose id / code / status / current_version_no. One query per chunk."""
+    out = {r.id: {"code": r.code, "status": r.status, "versions": r.current_version_no, "payments": []} for r in rows}
+    for ids in _in(out):
+        for cid, seq, st in db.query(ContractPayment.contract_id, ContractPayment.seq, ContractPayment.status).filter(
+                ContractPayment.contract_id.in_(ids)).order_by(ContractPayment.contract_id, ContractPayment.seq):
+            out[cid]["payments"].append({"seq": seq, "status": st})
+    return out
+
+
 def _next(kind: str, current: Optional[str], f: Dict[str, Any], finished: bool) -> Optional[Dict[str, Any]]:
     cts = sorted(f.get("contracts") or [], key=lambda c: c["id"])
     if finished:
+        if not f.get("inheritedFrom"):      # paid instalments without documents, in the line's own contracts
+            for c in cts:
+                p = next((p for p in sorted(c["payments"], key=lambda p: p["seq"]) if p["status"] == "paid" and p.get("docsMissing")), None)
+                if p:
+                    return {"label": f"Liên kết hồ sơ chứng từ đợt {p['seq']} · {c['code']}", "action": "ct-goto", "code": c["code"], "role": "editor"}
         if kind == "opex" and f.get("status") == "active" and f.get("cycle") != "one_time" and f.get("daysLeft") is not None \
                 and f["daysLeft"] <= f.get("reminderDays", 0):
             return {"label": "Gia hạn", "action": "renew", "code": None, "role": "editor"}
@@ -39,25 +75,21 @@ def _next(kind: str, current: Optional[str], f: Dict[str, Any], finished: bool) 
         todo = next((c for c in cts if c["status"] != "signed"), None)
         if todo is None:
             return {"label": "Tạo hợp đồng", "action": "ct-new", "code": None, "role": "editor"}
-        if todo["status"] == "final":
-            label, role = f"Tải bản ký {todo['code']}", "approver"
-        elif not todo["versions"]:
-            label, role = f"Mở hợp đồng {todo['code']}", "editor"
-        else:
-            label, role = f"Chốt Final {todo['code']}", "approver"
-        return {"label": label, "action": "ct-goto", "code": todo["code"], "role": role}
+        return _brief(contract_step(todo))
     if current == "schedule":
         c = next((c for c in cts if not c["payments"]), None)
         if c:
-            return {"label": f"Khai đợt thanh toán · {c['code']}", "action": "ct-goto", "code": c["code"], "role": "editor"}
+            return _brief(contract_step(c))
     if current == "payment":
         for c in cts:
-            for p in sorted(c["payments"], key=lambda p: p["seq"]):
-                if p["status"] != "paid":
-                    submitted = p["status"] == "submitted"
-                    return {"label": f"{'Ghi nhận thanh toán đợt' if submitted else 'Nộp hồ sơ đợt'} {p['seq']} · {c['code']}",
-                            "action": "ct-goto", "code": c["code"], "role": "approver" if submitted else "editor"}
+            s = contract_step(c)
+            if s["key"] in ("submit", "pay"):
+                return _brief(s)
     return None
+
+
+def _brief(s: Dict[str, Any]) -> Dict[str, Any]:
+    return {k: s[k] for k in ("label", "action", "code", "role")}
 
 
 def steps(kind: str, f: Dict[str, Any]) -> Dict[str, Any]:

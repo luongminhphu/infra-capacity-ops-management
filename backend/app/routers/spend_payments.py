@@ -7,20 +7,21 @@ Rules (enforced here, never only in the UI):
 * every id in a path is looked up inside the contract named by the path (no cross-contract access).
 """
 import datetime as dt
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, Response, UploadFile
 from sqlalchemy import and_, case, func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..features import require_feature
 from ..models import User
 from ..pagination import paginate
-from ..spend import execution, files, fiscal, payments as payment_ops, service
+from ..spend import budget_plan, execution, files, fiscal, payments as payment_ops, service
 from ..spend.models import (
-    Contract, ContractPayment, PaymentDocDefault, PaymentDocument, SpendFile, SpendVendor,
+    Contract, ContractPayment, OpexItem, PaymentDocDefault, PaymentDocument, SpendFile, SpendVendor,
 )
 from ..spend.roles import require_spend
 from ..timeutil import to_iso_utc
@@ -125,6 +126,10 @@ def _snapshot(p: ContractPayment) -> Dict[str, Any]:
             "paidAt": p.paid_at, "paidAmount": p.paid_amount}
 
 
+def _default_docs(db: Session) -> List[Any]:
+    return [(d.name, d.required) for d in db.query(PaymentDocDefault).filter_by(active=True).order_by(PaymentDocDefault.sort_order, PaymentDocDefault.id)]
+
+
 def _apply(db: Session, c: Contract, p: ContractPayment, data: Dict[str, Any]) -> None:
     p.title = service._text(data.get("title"), "nội dung đợt", 255, required=True)
     pct = data.get("percent")
@@ -143,7 +148,7 @@ def _apply(db: Session, c: Contract, p: ContractPayment, data: Dict[str, Any]) -
         value = contract_value(db, c)
         if not value:
             _bad("Hợp đồng chưa có giá trị tham chiếu (Opex / Capex) để tính theo % — nhập số tiền.")
-        p.amount = int((Decimal(value) * p.percent / Decimal(100)).quantize(Decimal(1), ROUND_HALF_UP))
+        p.amount = payment_ops.share(value, p.percent)
         others = db.query(ContractPayment.percent, ContractPayment.amount).filter(ContractPayment.contract_id == c.id,
                                                                                   ContractPayment.id != (p.id or -1)).all()
         if others and all(pc is not None for pc, _ in others) and sum(pc for pc, _ in others) + p.percent == 100:
@@ -175,14 +180,67 @@ def create_payment(code: str, request: Request, data: Dict[str, Any] = Body(...)
     db.flush()
     names = data.get("documents")
     if names is None:      # default checklist from Settings
-        defaults = db.query(PaymentDocDefault).filter_by(active=True).order_by(PaymentDocDefault.sort_order, PaymentDocDefault.id).all()
-        rows = [(d.name, d.required) for d in defaults]
+        rows = _default_docs(db)
     else:
         rows = [(service._text(n.get("name") if isinstance(n, dict) else n, "tên hồ sơ", 255, required=True),
                  bool(n.get("required", True)) if isinstance(n, dict) else True) for n in names[:MAX_DOCS]]
     db.add_all([PaymentDocument(payment_id=p.id, name=n, required=r, sort_order=i) for i, (n, r) in enumerate(rows)])
     service.audit(db, user, request, "spend.payment.create", code=c.code, seq=seq, after=_snapshot(p))
     db.commit()
+    return _out(db, c)
+
+
+@router.post("/contracts/{code}/payments/plan", summary="Tạo lịch đợt thanh toán theo mẫu")
+def plan_payments(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
+                  db: Session = Depends(get_db)):
+    """One click: `full` (1 đợt 100 %), `split` (parts = % list, sum 100) or `cycle` (one per billing period of the Opex item)."""
+    c = _contract(db, code)
+    if db.query(ContractPayment.id).filter_by(contract_id=c.id).first():
+        raise HTTPException(409, "Hợp đồng đã có đợt thanh toán — xoá các đợt hiện có trước khi tạo lịch theo mẫu.")
+    if data.get("value") is not None and c.value_amount is None:
+        c.value_amount, c.value_note = service._money(data["value"], "Giá trị hợp đồng"), "Nhập khi lập lịch đợt thanh toán"
+        service.audit(db, user, request, "spend.contract.value", code=c.code, before={"value": None, "note": None},
+                      after={"value": c.value_amount, "note": c.value_note})
+    value = contract_value(db, c)
+    if not value:
+        _bad("Hợp đồng chưa có giá trị — nhập giá trị hợp đồng để chia đợt.")
+    template = data.get("template")
+    if template == "full":
+        rows = [("Thanh toán 100%", Decimal(100), None, value)]
+    elif template == "split":
+        parts = data.get("parts")
+        if not isinstance(parts, list) or not 2 <= len(parts) <= 12 or any(isinstance(x, bool) or not isinstance(x, int) or x <= 0 for x in parts) \
+                or sum(parts) != 100:
+            _bad("Chia đợt cần 2–12 phần là số nguyên dương, tổng đúng 100%.")
+        rows = [(f"Đợt {k} ({x}%)", Decimal(x), None, a) for k, (x, a) in enumerate(zip(parts, payment_ops.split(value, [Decimal(x) for x in parts])), 1)]
+    elif template == "cycle":
+        o = db.get(OpexItem, c.opex_id) if c.opex_id else None
+        months = {"monthly": 1, "quarterly": 3, "yearly": 12}.get(o.billing_cycle) if o else None
+        if not months:
+            _bad("Lịch theo kỳ chỉ dùng cho hợp đồng gắn khoản Opex thanh toán định kỳ.")
+        starts = []
+        while (s := budget_plan.add_months(o.start_date, months * len(starts))) <= o.end_date:
+            starts.append(s)
+            if len(starts) > MAX_PAYMENTS:
+                _bad(f"Lịch theo kỳ có hơn {MAX_PAYMENTS} đợt — kiểm tra lại thời hạn khoản Opex.")
+        ends = [min(budget_plan.add_months(s, months) - dt.timedelta(days=1), o.end_date) for s in starts]
+        amounts = payment_ops.split(value, [Decimal(1)] * len(starts))
+        rows = [(f"Kỳ {s:%d/%m/%Y} – {e:%d/%m/%Y}", None, s, a) for s, e, a in zip(starts, ends, amounts)]
+    else:
+        _bad("Mẫu lịch phải là full, split hoặc cycle.")
+    docs = _default_docs(db)
+    for seq, (title, pct, due, amount) in enumerate(rows, 1):
+        p = ContractPayment(contract_id=c.id, seq=seq, status="pending", created_by=user.username, row_version=1, title=title,
+                            percent=pct, amount=amount, due_date=due if template == "cycle" else None)
+        db.add(p)
+        db.flush()
+        db.add_all([PaymentDocument(payment_id=p.id, name=n, required=r, sort_order=i) for i, (n, r) in enumerate(docs)])
+    service.audit(db, user, request, "spend.payment.plan", code=c.code, template=template, count=len(rows), value=value)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, "Lịch đợt vừa được tạo bởi người khác — tải lại.") from exc
     return _out(db, c)
 
 
