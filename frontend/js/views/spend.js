@@ -84,6 +84,7 @@ const spPill = (tone, label) => uiPill(tone, label);
 /* Wizard parts shared by the Opex and Capex details (spend/workflow.py gives `workflow` and `refs`; absent on an older pod). */
 function spFlowHtml(wf) {
   if (!wf) return '';
+  if (wf.terminal) return `<p class="sp-flow-closed"><span aria-hidden="true">✓</span>${esc(wf.label)}</p>`;   // renewed / stopped / closed: no open step
   const cur = wf.steps.findIndex(x => x.state === 'current');   // < 640 px only the current step + "n/N" shows (modules.css)
   return `<div class="sp-flow">${uiFlow(wf.steps, { label: 'Các bước của khoản này' })}<span class="sp-flow-n" aria-hidden="true">${cur < 0 ? wf.steps.length : cur + 1}/${wf.steps.length}</span></div>${wf.note ? uiNote(wf.note, 'warn') : ''}`;
 }

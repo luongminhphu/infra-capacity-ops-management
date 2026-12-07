@@ -37,7 +37,7 @@ def contract_step(c: Dict[str, Any]) -> Dict[str, Any]:
     extra: Dict[str, Any] = {}
     behind = _reached(c)    # contract stage done: go on with the instalments
     if not behind and c["status"] in ("draft", "negotiating"):
-        key, label, role = ("finalize", "Chốt Final", "approver") if c["versions"] else ("upload", "Tải bản v1", "editor")
+        key, label, role = ("finalize", "Chốt bản", "approver") if c["versions"] else ("upload", "Tải bản v1", "editor")
     elif not behind and c["status"] == "final":
         key, label, role = "sign", "Tải bản ký", "approver"
     elif not c["payments"]:
@@ -153,6 +153,8 @@ def steps(kind: str, f: Dict[str, Any]) -> Dict[str, Any]:
         for k in keys[keys.index(current) + 1:]:
             if st[k][0] in ("done", "warn"):
                 st[k] = ("todo", None)
+    if terminal:    # closed line (renewed / stopped / closed): no open step is shown
+        st = {k: ("done" if v[0] == "todo" else v[0], v[1]) for k, v in st.items()}
     out = [{"key": k, "label": lbl, "state": "current" if k == current else st[k][0], "note": st[k][1]} for k, lbl in labels]
     note = None
     budget, scheduled = f.get("budget") or 0, f.get("scheduled") or 0
@@ -160,7 +162,7 @@ def steps(kind: str, f: Dict[str, Any]) -> Dict[str, Any]:
         note = f"Lịch thanh toán mới phủ {round(scheduled * 100 / budget)}% ngân sách"
     label = terminal or (dict(labels)[current] if current else "Hoàn tất")
     return {"steps": out, "current": current, "index": keys.index(current) + 1 if current else None, "total": len(keys),
-            "label": label, "next": None if terminal else _next(kind, current, f, finished), "note": note}
+            "label": label, "terminal": bool(terminal), "next": None if terminal else _next(kind, current, f, finished), "note": note}
 
 
 def step_key(w: Dict[str, Any]) -> Optional[str]:

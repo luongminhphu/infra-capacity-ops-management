@@ -87,7 +87,7 @@ def test_contract_next_labels(editor, db):
     _contract(db, "HD-W-1", "draft", 0, opex_id=oid)
     assert _brief(_flow(db, "opex", oid))[2] == ("Tải bản v1 · HD-W-1", "editor")
     db.query(Contract).filter_by(code="HD-W-1").update({"current_version_no": 2})
-    assert _brief(_flow(db, "opex", oid))[2] == ("Chốt Final HD-W-1", "approver")
+    assert _brief(_flow(db, "opex", oid))[2] == ("Chốt bản HD-W-1", "approver")
     db.query(Contract).filter_by(code="HD-W-1").update({"status": "final", "final_version_no": 2})
     w = _flow(db, "opex", oid)
     assert _brief(w) == ("contract", 3, ("Tải bản ký HD-W-1", "approver")) and w["next"]["code"] == "HD-W-1"
@@ -331,8 +331,8 @@ def test_api_list_filter_detail_summary(editor, db):
 
 
 def test_contract_step_every_state_matches_next(editor, db):
-    cases = [("draft", 0, [], "upload", "Tải bản v1", "editor"), ("negotiating", 2, [], "finalize", "Chốt Final", "approver"),
-             ("draft", 1, [], "finalize", "Chốt Final", "approver"), ("final", 1, [], "sign", "Tải bản ký", "approver"),
+    cases = [("draft", 0, [], "upload", "Tải bản v1", "editor"), ("negotiating", 2, [], "finalize", "Chốt bản", "approver"),
+             ("draft", 1, [], "finalize", "Chốt bản", "approver"), ("final", 1, [], "sign", "Tải bản ký", "approver"),
              ("signed", 1, [], "schedule", "Khai đợt thanh toán", "editor"),
              ("signed", 1, [(1, "paid"), (1, "pending"), (1, "submitted")], "submit", "Nộp hồ sơ đợt 2", "editor"),
              ("signed", 1, [(1, "paid"), (1, "submitted")], "pay", "Ghi nhận thanh toán đợt 2", "approver")]
@@ -380,6 +380,13 @@ def test_bar_is_one_way_after_current():
     # terminal: nothing masked
     t = {x["key"]: x["state"] for x in workflow.steps("capex", {**f, "status": "closed"})["steps"]}
     assert t["contract"] == t["schedule"] == t["payment"] == "done" and t["docs"] == "warn"
+    # terminal lines never show an open step: 7 Opex steps all done, flagged terminal
+    for kind, status, label in (("opex", "renewed", "Đã gia hạn"), ("opex", "stopped", "Đã ngừng"), ("capex", "closed", "Đã đóng")):
+        w = workflow.steps(kind, {**f, "status": status, "contracts": []})
+        assert w["terminal"] is True and w["label"] == label
+        assert not {x["state"] for x in w["steps"]} & {"current", "todo"}
+        assert len(w["steps"]) == (7 if kind == "opex" else 9)
+    assert workflow.steps("opex", {"status": "active"})["terminal"] is False
 
 
 def test_opex_draft_contract_all_paid_is_done():
