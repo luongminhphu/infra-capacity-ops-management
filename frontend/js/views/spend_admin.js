@@ -35,6 +35,8 @@ async function spRenderSettings() {
           <label class="field"><span>Giờ gửi nhắc (giờ VN)</span><select id="spSetHour" ${dis}>${hours}</select><span class="field-help">Gửi một lần mỗi ngày.</span></label>
           <label class="field"><span>Địa chỉ ứng dụng</span><input type="text" id="spSetUrl" value="${esc(s.appBaseUrl)}" ${dis} placeholder="https://ico.congty.vn" aria-describedby="spSetUrlH"><span class="field-help" id="spSetUrlH">Dùng làm link trong tin nhắc.</span></label>
           <label class="field"><span>Đơn vị đề xuất (tờ trình)</span><input type="text" id="spSetDept" maxlength="128" value="${esc(s.proposalDepartment || '')}" ${dis} placeholder="Phòng Hạ tầng IT"><span class="field-help">Mặc định khi soạn tờ trình.</span></label>
+          <label class="field"><span>Bắt buộc tờ trình từ (VND)</span><input type="number" data-money id="spSetPropFrom" min="0" step="1000000" value="${esc(s.proposalRequiredFrom || 0)}" ${dis} aria-describedby="spSetThrH"><span class="field-help" id="spSetThrH">0 = không bắt buộc. So với ngân sách sau VAT của dòng.</span></label>
+          <label class="field"><span>Bắt buộc báo giá từ (VND)</span><input type="number" data-money id="spSetQuoteFrom" min="0" step="1000000" value="${esc(s.quoteRequiredFrom || 0)}" ${dis} aria-describedby="spSetThrH"><span class="field-help">Áp dụng cho dự án Capex.</span></label>
           <label class="field"><span>Giữ version hợp đồng cũ (ngày)</span><input type="number" id="spSetPurge" min="1" max="365" value="${esc(s.purgeDays)}" ${dis} aria-describedby="spSetPurgeH"><span class="field-help" id="spSetPurgeH">Sau đó chỉ giữ bản Final và bản ký.</span></label>
         </div>
         <p class="panel-sub">Năm tài chính đặt tên theo năm bắt đầu (tháng 4: 04/2026–03/2027 = FY 2026). Đổi tháng bắt đầu không làm thay đổi năm tài chính của các khoản đã lưu.</p>
@@ -62,7 +64,8 @@ async function spRenderSettings() {
     try {
       await api.spend.putModuleSettings({ body: { fiscalStartMonth: Number($('#spSetMonth').value),
         reminderDays: days, reminderHour: Number($('#spSetHour').value), appBaseUrl: $('#spSetUrl').value.trim(),
-        proposalDepartment: $('#spSetDept').value.trim(), purgeDays: Number($('#spSetPurge').value) } });
+        proposalDepartment: $('#spSetDept').value.trim(), proposalRequiredFrom: Number($('#spSetPropFrom').value || 0),
+        quoteRequiredFrom: Number($('#spSetQuoteFrom').value || 0), purgeDays: Number($('#spSetPurge').value) } });
       await spLoadMeta(true); spRenderSettings(); msg('Đã lưu cài đặt.', true);
     } catch (err) { msg(err.message); }
   });

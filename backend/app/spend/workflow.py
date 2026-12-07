@@ -81,6 +81,10 @@ def _next(kind: str, current: Optional[str], f: Dict[str, Any], finished: bool) 
                 and f["daysLeft"] <= f.get("reminderDays", 0):
             return {"label": "Gia hạn", "action": "renew", "code": None, "role": "editor"}
         return None
+    if current == "proposal":
+        return {"label": "Soạn tờ trình", "action": "pp-new", "code": None, "role": "editor"}
+    if current == "quote":
+        return {"label": "Mở trang báo giá", "action": "qt-goto", "code": None, "role": "editor"}
     if current == "approve":
         return {"label": "Duyệt dự án", "action": "cpx-approve", "code": None, "role": "approver"}
     if current == "contract":
@@ -106,8 +110,17 @@ def steps(kind: str, f: Dict[str, Any]) -> Dict[str, Any]:
     pays = [p for c in cts for p in c["payments"]]
     props, quotes = f.get("proposals") or [], f.get("quotes") or []
     st: Dict[str, Tuple[str, Optional[str]]] = {"info": ("done", None)}
-    st["proposal"] = _opt("approved" in props, "Đang trình" if {"draft", "submitted"} & set(props) and "approved" not in props else None)
+    pnote = "Đang trình" if {"draft", "submitted"} & set(props) and "approved" not in props else None
+    st["proposal"] = _opt("approved" in props, pnote)
     st["quote"] = _opt(bool({"selected", "closed"} & set(quotes)))
+    # Money thresholds (D7): a step becomes required from a budget (after VAT); a line with its own contract only gets a warning.
+    th, budget = f.get("thresholds") or {}, f.get("budget") or 0
+    over = {k for k in ("proposal", "quote") if th.get(k) and budget >= th[k] and st[k][0] == "optional"}
+    own = bool(cts) and not f.get("inheritedFrom")
+    for k in over:
+        note = pnote if k == "proposal" else None
+        st[k] = ("warn", note or ("Chưa có tờ trình được duyệt" if k == "proposal" else "Chưa có báo giá được chọn")) if own else ("todo", note)
+    required = REQUIRED | (set() if own else over)
     st["approve"] = ("done", None) if f.get("status") in ("approved", "in_progress", "closed") else ("todo", None)
     if inherited and not cts:
         note = f"Hợp đồng ở {inherited}"
@@ -123,7 +136,7 @@ def steps(kind: str, f: Dict[str, Any]) -> Dict[str, Any]:
             for k in ("contract", "schedule", "payment", "docs"):
                 st[k] = (st[k][0], " · ".join(x for x in (st[k][1], f"Hợp đồng ở {inherited}") if x))
     labels = STEPS[kind]
-    blocking = [k for k, _ in labels if k in REQUIRED and k != "done" and st[k][0] not in ("done", "warn", "optional")]
+    blocking = [k for k, _ in labels if k in required and k != "done" and st[k][0] not in ("done", "warn", "optional")]
     terminal = TERMINAL[kind].get(f.get("status"))
     current = None if terminal else (blocking[0] if blocking else None)
     finished = not blocking and not terminal
@@ -186,7 +199,8 @@ def _ancestors(db: Session, opex_rows: Dict[int, Any]) -> Dict[int, Tuple[str, O
 
 def _chunk(db: Session, opex_ids: List[int], capex_ids: List[int], keep: Optional[Dict[Tuple[str, int], Dict[str, Any]]] = None) -> Dict[Tuple[str, int], Dict[str, Any]]:
     o_ids, c_ids = set(opex_ids), set(capex_ids)
-    today, reminder = fiscal.today_vn(), max(spend_settings.load(db).reminder_days or [0])
+    today, cfg = fiscal.today_vn(), spend_settings.load(db)
+    reminder, thresholds = max(cfg.reminder_days or [0]), {"proposal": cfg.proposal_required_from, "quote": cfg.quote_required_from}
     facts: Dict[Tuple[str, int], Dict[str, Any]] = {}
     opex_rows = {}
     if o_ids:
@@ -200,7 +214,7 @@ def _chunk(db: Session, opex_ids: List[int], capex_ids: List[int], keep: Optiona
             facts[("capex", i)] = {"status": status}
     for key, b in execution.budgets(db, opex_ids=[i for k, i in facts if k == "opex"], capex_ids=[i for k, i in facts if k == "capex"]).items():
         if key in facts:
-            facts[key].update(budget=b, scheduled=0, proposals=[], quotes=[], contracts=[], inheritedContract=None, inheritedFrom=None)
+            facts[key].update(budget=b, thresholds=thresholds, scheduled=0, proposals=[], quotes=[], contracts=[], inheritedContract=None, inheritedFrom=None)
     anc = _ancestors(db, opex_rows)
     # contracts + instalments of the lines and of their renewal ancestors
     own: Dict[Tuple[str, int], List[Dict[str, Any]]] = {}
@@ -317,5 +331,6 @@ def summary(db: Session, fy: Optional[int] = None) -> Dict[str, List[Dict[str, A
         for (k, _), w in flows.items():
             if k == kind:
                 counts[step_key(w)] = counts.get(step_key(w), 0) + 1
-        out[kind] = [{"key": k, "label": lbl, "count": counts.get(k, 0)} for k, lbl in STEPS[kind] if k in REQUIRED]
+        out[kind] = [{"key": k, "label": lbl, "count": counts.get(k, 0)} for k, lbl in STEPS[kind]
+                     if k in REQUIRED or counts.get(k)]    # proposal / quote only when a threshold makes them the current step
     return out
