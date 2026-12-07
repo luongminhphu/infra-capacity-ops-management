@@ -60,10 +60,7 @@ function ctRender() {
     <h2 class="sr-only">Danh sách hợp đồng</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách hợp đồng">
       <div class="hm-list">
-        <div class="hm-toolbar">
-          <div class="hm-views" role="group" aria-label="Chế độ xem">${CT_VIEWS.map(([v, t]) => `<button class="hm-view" type="button" data-ct-view="${v}" aria-pressed="${f.status === v}">${esc(t)}</button>`).join('')}</div>
-          ${ctNewBtn()}
-        </div>
+        ${spToolbar(spViews('data-ct-view', f.status, CT_VIEWS.map(([v, t]) => [v, esc(t)])), ctNewBtn())}
         <div class="sp-search-row">
           <label class="sr-only" for="ctQ">Tìm hợp đồng</label>
           <input id="ctQ" type="search" data-ct-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên hợp đồng">

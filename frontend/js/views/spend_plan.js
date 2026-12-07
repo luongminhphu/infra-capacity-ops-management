@@ -87,11 +87,10 @@ function bpRender() {
       <div class="sr-year-val num">${spMoney(v)}</div></div>`).join('');
   const cats = s.byCategory.map(c => `<tr><td class="wrap">${esc(c.category)}</td><td class="num">${spMoney(c.baseline)}</td>
       <td class="num">${spMoney(c.plan)}</td><td class="num ${c.delta > 0 ? 'tone-warn' : ''}">${bpPct(c.deltaPct)}</td></tr>`).join('');
-  const groups = [['all', 'Tất cả'], ...Object.entries(BP_SOURCE)].map(([k, t]) => {
+  const groups = spViews('data-bp-group', bpState.group, [['all', 'Tất cả'], ...Object.entries(BP_SOURCE)].flatMap(([k, t]) => {
     const n = k === 'all' ? p.lines.length : p.lines.filter(l => l.source === k).length;
-    if (!n && k !== bpState.group) return '';          // a chip with no lines filters nothing
-    return `<button type="button" class="rpt-chip${bpState.group === k ? ' active' : ''}" data-bp-group="${esc(k)}">${esc(t)} (${n})</button>`;
-  }).join('');
+    return !n && k !== bpState.group ? [] : [[k, `${esc(t)} (${n})`]];   // a view with no lines filters nothing
+  }), 'Lọc theo nguồn');
   const rows = lines.map(l => {
     const a = act && act.lines[l.id];
     const noVendor = l.source === 'new' && l.kind === 'opex' && !l.vendorId && !l.appliedCode && l.included;
@@ -140,8 +139,7 @@ function bpRender() {
       ${editable ? '<p class="field-help">“Làm mới gợi ý” cập nhật dòng gợi ý theo dữ liệu Opex / Capex mới nhất, giữ nguyên dòng bạn đã sửa.</p>' : ''}
       <p class="criteria-status" id="bpMsg" role="status"></p>
     </section>
-    <div class="rpt-chips bp-views" role="tablist">${[['lines', 'Dòng kế hoạch'], ['dossier', 'Hồ sơ mua sắm']].map(([k, t]) =>
-      `<button type="button" role="tab" aria-selected="${bpState.view === k}" class="rpt-chip${bpState.view === k ? ' active' : ''}" data-bp-view="${k}">${t}</button>`).join('')}</div>
+    <div class="bp-views">${spViews('data-bp-view', bpState.view, [['lines', 'Dòng kế hoạch'], ['dossier', 'Hồ sơ mua sắm']], 'Nội dung kế hoạch')}</div>
     ${bpState.view === 'dossier' ? bpDossierHtml() : `
     <div class="insight-box"><p><strong>${verdict}</strong></p></div>
     <section class="kpi-strip">
@@ -168,7 +166,7 @@ function bpRender() {
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Các dòng kế hoạch</div>
         <p class="panel-sub">${editable ? 'Bấm một dòng để sửa % tăng, số tiền, ưu tiên, ghi chú. Bỏ chọn để loại khỏi kế hoạch (cần lý do).' : 'Bấm một dòng để xem chi tiết.'}
           Bỏ khỏi kế hoạch: ${spMoney(s.excludedTotal)} (${esc(s.excludedCount)} dòng).</p></div>
-        <div class="panel-toolbar rpt-chips">${groups}</div></div>
+        <div class="panel-toolbar">${groups}</div></div>
       <div class="table-scroll"><table class="data-table sp-table">
         <thead><tr><th></th><th>Nguồn</th><th>Nội dung</th><th>Bắt đầu</th><th class="num">Hiện tại (trước VAT)</th><th class="num">% tăng</th>
           <th class="num">Kế hoạch (sau VAT)</th><th>Ưu tiên</th>${act ? '<th class="num">Thực hiện</th><th class="num">Chênh lệch</th>' : ''}<th>Ghi chú</th></tr></thead>

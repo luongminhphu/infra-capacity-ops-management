@@ -60,7 +60,7 @@ function ppRender() {
     <h2 class="sr-only">Danh sách tờ trình</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách tờ trình">
       <div class="hm-list">
-        ${importBtn || newBtn ? `<div class="hm-toolbar"><span class="src-spacer"></span>${importBtn}${newBtn}</div>` : ''}
+        ${spToolbar('', importBtn + newBtn)}
         <div class="sp-search-row"><label class="sr-only" for="ppQ">Tìm tờ trình</label><input id="ppQ" type="search" data-pp-q-input placeholder="Mã, tiêu đề, mã khoản…"></div>
         ${ppState.error ? uiError(ppState.error) : ''}
         ${groups ? `<ul class="hm-rows" id="ppList" role="listbox" tabindex="0" aria-label="Tờ trình, nhóm theo trạng thái">${groups}</ul>`

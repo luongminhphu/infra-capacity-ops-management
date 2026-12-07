@@ -30,8 +30,7 @@ function rnRenderList() {
   const all = rnState.list || [];
   const shown = all.filter(p => rnState.kind === 'all' || p.kind === rnState.kind);
   const wsCols = rnState.kind === 'renovation';      // workstream totals only make sense for office renovations
-  const chips = [['all', 'Tất cả'], ['it', RN_TYPE.it], ['renovation', RN_TYPE.renovation]].map(([k, l]) =>
-    `<label class="rn-chip"><input type="radio" name="rnKind" data-rn-kind value="${k}"${rnState.kind === k ? ' checked' : ''}>${l}</label>`).join('');
+  const chips = spViews('data-rn-kind', rnState.kind, [['all', 'Tất cả'], ['it', esc(RN_TYPE.it)], ['renovation', esc(RN_TYPE.renovation)]], 'Lọc theo loại');
   const rows = shown.map(p => {
     const it = p.kind === 'it', amt = p.main, lab = p.mainKind ? RN_KIND[p.mainKind] : '';
     const sub = it ? [p.configTags || ''] : [p.nodes ? `${p.nodes} node` : '', p.headcount ? `${p.headcount} NS` : '', p.configTags || ''];
@@ -54,7 +53,7 @@ function rnRenderList() {
           ${spCan('admin') ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="groups"><i data-lucide="list"></i>Nhóm chi phí</button><button class="btn btn-ghost btn-sm" type="button" data-rn-act="import"><i data-lucide="upload"></i>Nhập lịch sử</button>' : ''}
           ${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-rn-act="new-it"><i data-lucide="plus"></i>Dự án IT mới</button><button class="btn btn-ghost btn-sm" type="button" data-rn-act="new"><i data-lucide="plus"></i>Cải tạo mới</button>' : ''}</div>
       </div>
-      <div class="rn-hist" role="radiogroup" aria-label="Lọc theo loại">${chips}</div>
+      <div class="rn-views">${chips}</div>
       <label class="field rn-doc-q"><span>Tìm dự án và nội dung tài liệu</span><input type="search" id="rnSearch" maxlength="80" autocomplete="off" value="${esc(rnState.q)}"></label>
       <div id="rnSearchOut"></div>
       <div id="rnListBody">
@@ -125,13 +124,14 @@ function rnBind() {
     if (quote) { qtState.current = { code: quote.dataset.rnQuote }; qtState.tab = 'quotes'; location.hash = '#/spend-quotes'; return; }
     const act = e.target.closest('[data-rn-act]');
     if (act) return rnAction(act.dataset.rnAct, act);
-  });
-  mount.addEventListener('change', (e) => {
-    if (e.target.matches && e.target.matches('[data-rn-kind]')) {
-      rnState.kind = e.target.value;
+    const kind = e.target.closest('[data-rn-kind]');
+    if (kind) {
+      rnState.kind = kind.dataset.rnKind;
       try { localStorage.setItem('ico.rnKind', rnState.kind); } catch (err) { /* private mode */ }
       return rnRenderList();
     }
+  });
+  mount.addEventListener('change', (e) => {
     if (e.target.matches && e.target.matches('.rn-amt')) { e.target.value = rnAmtText(e.target.value); return; }
     if (spState.sub === 'renovations' && e.target.matches && e.target.matches('[data-rn-same]')) { rnState.sameTags = e.target.checked; return rnOpen(rnState.current.code); }
     if (spState.sub === 'renovations' && e.target.matches && e.target.matches('[data-rn-similar]')) { rnState.similar = e.target.checked; return rnOpen(rnState.current.code); }
