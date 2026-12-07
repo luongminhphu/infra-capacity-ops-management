@@ -1280,16 +1280,22 @@ function uiFieldError(/** @type {Element} */ form, /** @type {{ field?: string, 
   const box = /** @type {HTMLInputElement} */ (el);
   const line = date ? box.closest('.date-field')?.querySelector('.field-error') : null;    // a date box owns its message line
   box.setCustomValidity(err.message);
+  box.setAttribute('data-srv-err', '');                 // uiFormValid lifts it at the start of the next save
+  const frame = (form.closest('dialog') || form.parentElement)?.querySelector('.src-result');
+  if (frame) uiSetStatus(frame, '', '');                // the error now sits on the box, not in the frame
   if (line) { line.textContent = err.message; line.removeAttribute('hidden'); box.setAttribute('aria-invalid', 'true'); }
   else uiFieldCheck(box);
   form.addEventListener('input', () => {                // any edit in the form lifts the server's verdict (it may have depended on another box)
-    box.setCustomValidity('');
-    if (line) { line.textContent = ''; line.setAttribute('hidden', ''); box.removeAttribute('aria-invalid'); } else uiFieldCheck(box);
+    if (box.validationMessage !== err.message) return;    // a client check replaced it: leave that one alone
+    box.setCustomValidity(''); box.removeAttribute('data-srv-err');
+    if (line) { if (line.textContent === err.message) { line.textContent = ''; line.setAttribute('hidden', ''); box.removeAttribute('aria-invalid'); } }
+    else uiFieldCheck(box);
   }, { once: true });
   el.focus();
   return true;
 }
 function uiFormValid(/** @type {Element} */ root) {
+  root.querySelectorAll('[data-srv-err]').forEach(b => { /** @type {HTMLInputElement} */ (b).setCustomValidity(''); b.removeAttribute('data-srv-err'); });   // the server judges again
   const NON_BOX = `${UI_NON_FIELD}, [type="hidden"], [data-date-on]`;
   const boxes = () => /** @type {HTMLInputElement[]} */ ([...root.querySelectorAll('input, select, textarea')]
     .filter(e => !e.matches(NON_BOX)));

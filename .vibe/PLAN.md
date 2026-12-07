@@ -41,7 +41,7 @@ Tài chính PR3: `/impeccable critique` từ 29/40 lên ≥ 36/40 (vươn 40). N
 | P-3c | Sửa Gate 2 P-3a: helper đầu khung chung, không "Đã xong" sai, nhãn Soạn AI, data-validate tách, một "Bước tiếp" mỗi khung HĐ, docs (H1, H4) | P-3a | TB | done |
 | P-1 | Ô sau VAT một giá trị; lỗi ngày cùng kiểu (xác định phần tử trước); Bộ lọc khoảng ngày có nhãn Từ / Đến; tải file lỗi giữ file + "Thử lại" (H5, H9, H6) | P-3c, P-6 | TB | done |
 | P-7 | Lỗi máy chủ chỉ đúng ô (C Gate 1 F3) + handler `RequestValidationError` tiếng Việt (H9) | P-1 | Cao | done (3e800f8), Gate 2 → P-7b |
-| P-7b | Sửa Gate 2 P-7 phía web: listener chỉ gỡ đúng lỗi máy chủ, xoá lỗi khung khi lỗi về ô, gỡ lỗi máy chủ đầu lần Lưu kế (H9) | P-7, P-6c | TB | todo |
+| P-7b | Sửa Gate 2 P-7 phía web: listener chỉ gỡ đúng lỗi máy chủ, xoá lỗi khung khi lỗi về ô, gỡ lỗi máy chủ đầu lần Lưu kế (H9) | P-7, P-6c | TB | done |
 | P-5 | Nhãn khối Hồ sơ khoản chi từ dữ liệu; J / K chuyển focus; HĐ danh sách "chưa có bản" khớp Bản ký (H1) | P-7 | TB | todo |
 | P-3b | Một kiểu tab trạng thái + một thứ tự thanh công cụ danh sách (H4) | P-5 | TB | todo |
 | P-4a | Không lặp trạng thái (HĐ, Đợt), 1 pill mỗi dòng Opex, KPI Capex / Kế hoạch qua `uiKpiStrip`, nhãn "Hết hạn trong 12 tháng" / "Sắp hết hạn ≤ N ngày" (H8) | P-3b | Thấp | todo |
