@@ -135,14 +135,17 @@ async function ppOpenDetail(code, note) {
   const draft = p.status === 'draft';
   const dl = (label, value) => `<div class="sp-dl-item"><dt>${label}</dt><dd>${value}</dd></div>`;
   const linked = p.capex
-    ? `Capex <button class="btn btn-ghost btn-sm sp-link" type="button" data-cpx-goto="${esc(p.capex.code)}">${esc(p.capex.code)}</button><span class="muted-sub">${esc(p.capex.name)}</span>`
-    : `<ul class="sp-files">${p.opex.map(o => `<li><button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-goto="${esc(o.code)}">${esc(o.code)}</button> ${esc(o.title)} <span class="muted-sub sr-inline">${esc(spMoney(o.amountGross))}</span></li>`).join('')}</ul>`
+    ? `Capex ${spRefLink(p.capex.code)}<span class="muted-sub">${esc(p.capex.name)}</span>`
+    : `<ul class="sp-files">${p.opex.map(o => `<li>${spRefLink(o.code)} ${esc(o.title)} <span class="muted-sub sr-inline">${esc(spMoney(o.amountGross))}</span></li>`).join('')}</ul>`
   const linkedQuote = p.quote ? `<p>So sánh báo giá <b>${esc(p.quote.code)}</b> — ${esc(p.quote.title)}</p>` : '';
-  const contracts = p.contracts.length ? `<ul class="sp-files">${p.contracts.map(c => `<li><button class="btn btn-ghost btn-sm sp-link" type="button" data-ct-goto="${esc(c.code)}">${esc(c.code)}</button> ${esc(c.title)}
+  const contracts = p.contracts.length ? `<ul class="sp-files">${p.contracts.map(c => `<li>${spRefLink(c.code)} ${esc(c.title)}
       ${spCan('editor') ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-pp-unlink="${esc(c.code)}">Bỏ liên kết</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted-sub">Chưa gắn hợp đồng.</p>';
   const file = p.file
     ? `<a href="${esc(api.spend.downloadFile.url(p.file.id))}" download>${esc(p.file.name)}</a><span class="muted-sub">${p.imported ? 'Bản PDF đã ký' : `${p.aiProvider === 'anthropic' ? `AI (${esc(p.aiModel || '')})` : 'Chỉ điền dữ liệu'} · ${esc(p.generatedBy || '')} · ${esc(spTime(p.generatedAt))}`}</span>`
     : '<span class="muted-sub">Chưa soạn file.</span>';
+  // Approved, one Opex / one Capex, no contract yet: create it from here (the backend fills vendor / value from the chosen quote)
+  const line = p.capex ? { kind: 'capex', code: p.capex.code, title: p.capex.name } : p.opex.length === 1 ? { kind: 'opex', code: p.opex[0].code, title: p.opex[0].title } : null;
+  const canCreate = p.status === 'approved' && spCan('editor') && line && !p.contracts.length && typeof ctOpenCreate === 'function';
   const edit = draft && spCan('editor') ? `<details class="sp-history"><summary>Sửa nội dung yêu cầu</summary>
       <div class="src-grid">
         <label class="field sp-span2"><span>Về việc *</span><input type="text" id="ppSubject" maxlength="255" value="${esc(p.subject)}"></label>
@@ -169,6 +172,7 @@ async function ppOpenDetail(code, note) {
   const actions = [
     spCan('admin') && (p.status !== 'approved' || p.imported) ? btn('id="ppDelete"', 'Xoá', 'btn-secondary btn-danger') : '',
     '<span class="src-spacer"></span>',
+    canCreate ? btn('id="ppCreateContract"', 'Tạo hợp đồng', 'btn-primary') : '',
     p.status === 'rejected' && spCan('editor') ? btn('data-pp-cmd="reopen"', 'Mở lại để sửa') : '',
     p.status === 'submitted' && spCan('approver') ? btn('data-pp-cmd="reject"', 'Không duyệt') + btn('data-pp-cmd="approve"', 'Duyệt', 'btn-primary') : '',
     draft && spCan('editor') && p.file ? btn('data-pp-cmd="submit"', 'Đánh dấu đã trình') : '',
@@ -177,11 +181,8 @@ async function ppOpenDetail(code, note) {
   ].join('');
   uiPanelDialog(`${esc(p.code)} — ${esc(p.subject)}`, body, actions);
   const reopen = async (msg) => { await ppRefresh(); await ppOpenDetail(p.code, msg); };
-  $('#spDialogBody').onclick = (e) => {
-    const go = e.target.closest('[data-sp-goto]'); if (go) return spOpenDetail(go.dataset.spGoto);
-    const cpx = e.target.closest('[data-cpx-goto]'); if (cpx && typeof cpxOpenDetail === 'function') return cpxOpenDetail(cpx.dataset.cpxGoto);
-    const ct = e.target.closest('[data-ct-goto]'); if (ct && typeof ctOpenDetail === 'function') return ctOpenDetail(ct.dataset.ctGoto);
-  };
+  $('#spDialogBody').onclick = spHandleRef;
+  spOnce('#ppCreateContract', () => ctOpenCreate({ ...line, title: `Hợp đồng ${line.title}`.slice(0, 255), proposalCode: p.code }));
   $('#spDialog').querySelectorAll('[data-pp-gen]').forEach(b => b.onclick = async () => {
     const useAi = b.dataset.ppGen === '1';
     $('#spDialog').querySelectorAll('[data-pp-gen]').forEach(x => { x.disabled = true; });

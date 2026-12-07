@@ -277,7 +277,8 @@ function dbShow(b, focus) {
     ${dbHistoryHtml(b)}
     <h4 class="sp-h">Liên kết</h4>
     <div id="dbLinks"></div>
-    ${b.status === 'split' && b.links.some(l => l.kind === 'payment') ? '<h4 class="sp-h">Gắn vào hồ sơ đợt thanh toán</h4><div id="dbSuggest"></div>' : ''}`;
+    ${b.status === 'split' && b.links.some(l => l.kind === 'payment') ? '<h4 class="sp-h">Gắn vào hồ sơ đợt thanh toán</h4><div id="dbSuggest"></div>' : ''}
+    ${b.status === 'split' && dbCanEdit() && b.links.some(l => l.code && ['contract', 'payment', 'opex', 'capex'].includes(l.kind)) ? '<div id="dbPending"></div>' : ''}`;
   const actions = [
     spCan('admin') ? btn('id="dbDelete"', 'Xoá', 'btn-secondary btn-danger') : '',
     '<span class="src-spacer"></span>',
@@ -293,6 +294,7 @@ function dbShow(b, focus) {
   dbDraw();
   dbLinkPicker($('#dbLinks'), dbState.links = b.links.map(l => ({ kind: l.kind, id: l.id, label: l.label })), dbLinksDirty);
   if (b.status === 'split' && b.links.some(l => l.kind === 'payment')) dbLoadSuggest(b);
+  if ($('#dbPending')) dbLoadPending(b);
   if (!b.aiEnabled && ed && b.status !== 'split') $('#dbPages').insertAdjacentHTML('beforebegin', uiNote('AI chưa bật cho Hồ sơ chứng từ (Cài đặt → AI & MCP). Chia tài liệu bằng cách bấm vạch giữa hai trang.'));
   host.onclick = (e) => dbDetailClick(e, b);
   const touch = (e) => { if (!e.target.closest('#dbLinks')) dbState.dirty = true; };   // link picker has its own unsaved check
@@ -475,6 +477,28 @@ async function dbLoadSuggest(b) {
     ok.disabled = true;
     try { await api.spendDocs.attachToPayment(b.code, { body: { itemId: Number(row.dataset.dbSug), documentId } }); spMsg('Đã gắn bản sao vào hồ sơ đợt thanh toán.', true); await dbLoadSuggest(b); }
     catch (err) { spMsg(err.message); ok.disabled = false; }
+  };
+}
+
+/* Pending payments of the contracts linked to this bundle (directly, by payment, or through its Opex / Capex): one "Gắn vào đợt N" each. */
+async function dbLoadPending(b) {
+  const mount = $('#dbPending');
+  if (!mount) return;
+  try {
+    const codes = new Set(b.links.filter(l => l.code && ['contract', 'payment'].includes(l.kind)).map(l => l.code));
+    await Promise.all(b.links.filter(l => l.code && ['opex', 'capex'].includes(l.kind)).map(async (l) => {
+      (await api.spendContracts.listContracts({ query: { [l.kind]: l.code } })).forEach(c => codes.add(c.code));
+    }));
+    const lists = await Promise.all([...codes].map(async (code) => ({ code, items: (await api.spendPayments.listPayments(code)).items.filter(p => p.status === 'pending') })));
+    const rows = lists.flatMap(({ code, items }) => items.map(p => `<li class="db-sug"><span class="db-sug-t"><b>${spRefLink(code)} · đợt ${esc(p.seq)}</b><span class="muted-sub">${esc(p.title)}</span></span>
+        <button class="btn btn-secondary btn-sm" type="button" data-db-bulk="${esc(code)}:${esc(p.id)}">Gắn vào đợt ${esc(p.seq)}</button></li>`));
+    mount.innerHTML = rows.length ? `<h4 class="sp-h">Đợt đang chờ chứng từ</h4><ul class="db-sugs">${rows.join('')}</ul>` : '';
+  } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  mount.onclick = (e) => {
+    const r = e.target.closest('[data-sp-ref]');
+    if (r) return spHandleRef(e);
+    const x = e.target.closest('[data-db-bulk]');
+    if (x && typeof payBulkDialog === 'function') { const [code, id] = x.dataset.dbBulk.split(':'); payBulkDialog(code, Number(id), () => dbLoadPending(b)); }
   };
 }
 

@@ -167,6 +167,7 @@ async function ctOpenCreate(prefill) {
       <label class="field"><span>Nhà cung cấp</span><input name="vendorName" list="spVendorList" maxlength="255" placeholder="Mặc định theo khoản Opex"></label>
       <label class="field sp-span2"><span>Ghi chú</span><textarea name="note" rows="2" maxlength="5000"></textarea></label>
     </div>
+    ${p.proposalCode ? `<input type="hidden" name="proposalCode" value="${esc(p.proposalCode)}">` : ''}
     <datalist id="ctCodeList">${opex.map(o => `<option value="${esc(o.code)}">${esc(o.title)}</option>`).join('')}${capexList.map(c => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join('')}</datalist>
     <datalist id="spVendorList">${spState.meta.vendors.filter(x => x.active).map(x => `<option value="${esc(x.name)}"></option>`).join('')}</datalist>
   </form>`;
@@ -174,7 +175,7 @@ async function ctOpenCreate(prefill) {
     <button class="btn btn-primary btn-sm" type="button" id="ctSave">Tạo</button>`);
   spOnce('#ctSave', async () => {
     const fd = Object.fromEntries(new FormData($('#ctForm')).entries());
-    const payload = { title: fd.title, note: fd.note, vendorName: fd.vendorName || undefined };
+    const payload = { title: fd.title, note: fd.note, vendorName: fd.vendorName || undefined, proposalCode: fd.proposalCode || undefined };
     payload[fd.kind === 'capex' ? 'capexCode' : 'opexCode'] = fd.code.trim();
     try { const c = await api.spendContracts.createContract({ body: payload }); $('#spDialog').close(); ctState.selected = c.code; await ctRefresh(); ctOpenDetail(c.code); }
     catch (err) { spMsg(err.message); }
@@ -190,9 +191,7 @@ async function ctOpenDetail(code, focus) {
   catch (err) { uiAlert(err.message); return; }
   const open = ['draft', 'negotiating'].includes(c.status);
   const dl = (label, value) => `<div class="sp-dl-item"><dt>${label}</dt><dd>${value}</dd></div>`;
-  const linkBtn = c.linkKind === 'opex'
-    ? `<button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-goto="${esc(c.linkCode)}">${esc(c.linkCode)}</button>`
-    : `<button class="btn btn-ghost btn-sm sp-link" type="button" data-cpx-goto="${esc(c.linkCode)}">${esc(c.linkCode)}</button>`;
+  const linkBtn = spRefLink(c.linkCode);
   const timeline = c.versions.map(v => `<li class="ct-tl-item ct-party-${esc(v.party)}">
       <span class="ct-tl-dot" aria-hidden="true"></span>
       <div class="ct-tl-body">
@@ -287,10 +286,6 @@ async function ctOpenDetail(code, focus) {
   host.onclick = (e) => {
     if (e.target.closest('[data-sp-ref]')) { closeDialog(); return spHandleRef(e); }
     if (e.target.closest('[data-ct-plan]')) return ctPlanDialog(c, reopen);
-    const go = e.target.closest('[data-sp-goto]');
-    if (go) { closeDialog(); return spOpenDetail(go.dataset.spGoto); }
-    const cpx = e.target.closest('[data-cpx-goto]');
-    if (cpx && typeof cpxOpenDetail === 'function') { closeDialog(); return cpxOpenDetail(cpx.dataset.cpxGoto); }
   };
   spOnce('#ctNext', () => ctGoStep(c, reopen));
   spOnce('#ctValueEdit', () => ctValueDialog(c, reopen));

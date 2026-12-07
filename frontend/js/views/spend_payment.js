@@ -69,6 +69,7 @@ async function payRender(code) {
       <div class="pay-body">
         ${p.requiredMissing.length && p.status === 'pending' ? `<p class="muted-sub bk-wrap">Còn thiếu: ${esc(p.requiredMissing.join('; '))}</p>` : ''}
         ${p.status === 'paid' && !p.submittedAt && p.requiredMissing.length ? '<p class="muted-sub bk-wrap">Bổ sung chứng từ qua Hồ sơ chứng từ.</p>' : ''}
+        ${edit ? `<div class="pay-bulk" data-pay-bulk="${esc(p.id)}"></div>` : ''}
         <ul class="pay-docs">${docs || '<li class="muted-sub">Chưa có hồ sơ nào trong checklist.</li>'}</ul>
         ${spCan('editor') && p.status === 'pending' ? `<div class="sp-inline"><input type="text" data-pay-newdoc="${esc(p.id)}" maxlength="255" placeholder="Thêm hồ sơ, vd: Bảo lãnh bảo hành" aria-label="Tên hồ sơ mới">
           <label class="finding-filter-item"><input type="checkbox" data-pay-newreq="${esc(p.id)}" checked><span>Bắt buộc</span></label>
@@ -105,6 +106,7 @@ async function payRender(code) {
     ${spCan('editor') && !form ? '<button class="btn btn-ghost btn-sm" type="button" id="payNew"><i data-lucide="plus"></i>Thêm đợt thanh toán</button>' : ''}`;
   refreshIcons();
   dbHydrate(mount.querySelectorAll('.pay-item.open'));
+  payBulkHydrate(mount.querySelectorAll('.pay-item.open'));
   if (typeof aiGate === 'function') aiGate(mount);
   payBind(code);
 }
@@ -153,6 +155,7 @@ function payBind(code) {
       if (!name) return;
       return run(() => api.spendPayments.addDocument(code, id, { body: { name, required: mount.querySelector(`[data-pay-newreq="${id}"]`).checked } }));
     }
+    if ((b = t('[data-pay-bulk-open]'))) return payBulkDialog(code, Number(b.dataset.payBulkOpen), () => payRender(code));
     if ((b = t('[data-pay-pick]'))) { const [p, x] = b.dataset.payPick.split(':').map(Number); return payPick(p, x, () => payRender(code)); }
     if ((b = t('[data-pay-deldoc]'))) { const [p, x] = ids(b.dataset.payDeldoc); return run(() => api.spendPayments.deleteDocument(code, p, x)); }
     if (t('input, label, a, button')) return;
@@ -161,7 +164,7 @@ function payBind(code) {
       if (payState.open.has(id)) payState.open.delete(id); else payState.open.add(id);
       b.closest('.pay-item').classList.toggle('open');
       b.setAttribute('aria-expanded', payState.open.has(id));
-      if (payState.open.has(id)) dbHydrate(b.closest('.pay-item'));
+      if (payState.open.has(id)) { dbHydrate(b.closest('.pay-item')); payBulkHydrate([b.closest('.pay-item')]); }
     }
   };
   mount.onkeydown = (e) => {
@@ -202,6 +205,49 @@ async function payPick(paymentId, lineId, reload) {
     const [bundle, itemId] = b.dataset.pick.split(':');
     try {
       await api.spendDocs.attachToPayment(bundle, { body: { itemId: Number(itemId), documentId: lineId } });
+      dlg.close();
+      await reload();
+    } catch (err) { spMsg(err.message); }
+  };
+  dlg.open();
+}
+
+/* One button on top of an open pending checklist: "Gắn N tài liệu đã tách" when the split documents of linked bundles fit empty lines.
+   One payment-plan request per opened payment (not per list); a mount already filled is not loaded twice. */
+function payBulkHydrate(items) {
+  [...items].forEach(async (item) => {
+    const el = item.querySelector('[data-pay-bulk]:not([data-done])');
+    if (!el) return;
+    el.dataset.done = '1';
+    try {
+      const n = (await api.spendDocs.paymentPlan(el.dataset.payBulk)).pairs.length;
+      if (n) el.innerHTML = `<button class="btn btn-secondary btn-sm" type="button" data-pay-bulk-open="${esc(el.dataset.payBulk)}"><i data-lucide="link"></i>Gắn ${esc(n)} tài liệu đã tách</button>`;
+      refreshIcons();
+    } catch (err) { /* only a hint: the per-line "Chọn từ hồ sơ" still works */ }
+  });
+}
+
+/* Confirm dialog shared by the checklist and Hồ sơ chứng từ: tick the pairs to copy into the checklist; never ticks "đã có". */
+async function payBulkDialog(contractCode, paymentId, reload) {
+  let d;
+  try { d = await api.spendDocs.paymentPlan(paymentId); } catch (err) { return spMsg(err.message); }
+  const dlg = uiDialog('payBulkDlg', { title: `Gắn tài liệu đã tách · đợt ${d.payment.seq}`, className: 'pay-pick-dialog' });
+  const names = (list) => list.map(x => esc(x.title || x.categoryLabel || x.fileName || x.bundle)).join(', ');
+  const pairs = d.pairs.map((x, i) => `<li class="pay-pick-item"><label class="finding-filter-item"><input type="checkbox" data-bulk="${i}" checked>
+      <span><b>${esc(x.title || x.categoryLabel)}</b> (${esc(x.categoryLabel)}) → ${esc(x.documentName)}<span class="muted-sub">${esc(x.bundle)}</span></span></label></li>`).join('');
+  dlg.body.innerHTML = `${uiNote('Sau khi gắn, kiểm từng chứng từ rồi đánh dấu “đã có”; hệ thống không tự đánh dấu.')}
+    <ul class="pay-pick-list">${pairs}</ul>
+    ${d.unmatched.length ? `<p class="muted-sub bk-wrap">Không có dòng khớp: ${names(d.unmatched)}.</p>` : ''}
+    ${(d.attached || []).length ? `<p class="muted-sub bk-wrap">Đã gắn trước đó: ${names(d.attached)}.</p>` : ''}
+    <div class="sim-actions"><span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-ui-close>Huỷ</button>
+      <button class="btn btn-primary btn-sm" type="button" id="payBulkOk">Gắn tài liệu đã chọn</button></div>`;
+  dlg.body.querySelector('[data-ui-close]').onclick = dlg.close;
+  dlg.body.onclick = async (e) => {
+    if (!e.target.closest('#payBulkOk')) return;
+    const chosen = [...dlg.body.querySelectorAll('[data-bulk]:checked')].map(c => d.pairs[Number(c.dataset.bulk)]);
+    if (!chosen.length) return spMsg('Chọn ít nhất một tài liệu.');
+    try {
+      await api.spendPayments.attachItems(contractCode, paymentId, { body: { pairs: chosen.map(x => ({ bundle: x.bundle, itemId: x.itemId, documentId: x.documentId })) } });
       dlg.close();
       await reload();
     } catch (err) { spMsg(err.message); }
