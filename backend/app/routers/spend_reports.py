@@ -32,7 +32,7 @@ def _build(db: Session, data: Optional[Dict[str, Any]]):
         f = report.parse_filters(data, cfg, fiscal.today_vn())
     except report.FilterError as exc:
         raise HTTPException(400, str(exc)) from exc
-    return f, report.build_budget_report(db, f, cfg)
+    return f, report.build_budget_report(db, f, cfg), cfg
 
 
 def _from_query(filters: Optional[str]) -> Dict[str, Any]:
@@ -62,15 +62,15 @@ def _download(content: bytes, media: str, name: str) -> Response:
 @router.post("/budget", summary="Báo cáo ngân sách (dữ liệu JSON)")
 def budget_json(data: Dict[str, Any] = Body(default={}), user: User = Depends(require_spend("viewer")),
                 db: Session = Depends(get_db)):
-    f, r = _build(db, data)
+    f, r, cfg = _build(db, data)
     out = report.to_json(r)
     out["scopeLabel"] = report.filter_summary(db, f)
-    out["execution"] = execution.for_report(db, r["rows"], f["fiscalYears"], spend_settings.load(db).fiscal_start_month)     # web only: the PDF / Excel do not carry it yet
+    out["execution"] = execution.for_report(db, r["rows"], f["fiscalYears"], cfg.fiscal_start_month)     # web only: the PDF / Excel do not carry it yet
     return out
 
 
 def _pdf(db: Session, data: Dict[str, Any], request: Request, user: User) -> Response:
-    f, r = _build(db, data)
+    f, r, _ = _build(db, data)
     label = report.filter_summary(db, f)
     if data.get("ai") or request.query_params.get("ai") in ("1", "true"):
         from ..ai_tasks import budget_facts
@@ -83,7 +83,7 @@ def _pdf(db: Session, data: Dict[str, Any], request: Request, user: User) -> Res
 
 
 def _xlsx(db: Session, data: Dict[str, Any], request: Request, user: User) -> Response:
-    f, r = _build(db, data)
+    f, r, _ = _build(db, data)
     content = excel_spend.build_budget_xlsx(r, report.filter_summary(db, f))
     service.audit(db, user, request, "spend.report.xlsx", filters=report.public_filters(f))
     db.commit()

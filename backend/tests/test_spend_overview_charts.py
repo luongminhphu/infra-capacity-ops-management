@@ -6,7 +6,8 @@ import pytest
 
 from app.database import SessionLocal
 from app.spend import execution
-from app.spend.models import Contract, ContractPayment, CapexItem, OpexItem, SpendFile
+from app.models import AppSetting
+from app.spend.models import CapexProject, Contract, ContractPayment, CapexItem, OpexItem, SpendFile
 
 from test_spend_opex import _cat_id, _opex, app_, editor  # noqa: F401  (fixtures)
 from test_spend_report import CFG, TODAY, _report, data  # noqa: F401  (fixtures)
@@ -72,18 +73,28 @@ def test_cashflow_identities_and_special_columns(flows):
     assert (cols["2026-11"]["dueSigned"], cols["2026-11"]["dueUnsigned"]) == (20_000_000, 50_000_000)
     assert cols["none"]["dueUnsigned"] == 10_000_000 and cols["none"]["dueSigned"] == 0
     assert cols["after"]["dueUnsigned"] == 5_000_000
-    assert cols["2027-03"]["quarterKey"] == "2027-Q1"
 
 
 def test_cashflow_fiscal_start_month_4(flows):
     r = _report()
     wide = _cols(_ex(r, [2026, 2027], 4)["cashflow"])
-    assert (wide["2027-03"]["quarterKey"], wide["2027-04"]["quarterKey"]) == ("2026-Q4", "2027-Q1")
     assert wide["2027-03"]["dueUnsigned"] == 30_000_000 and wide["2027-04"]["dueUnsigned"] == 40_000_000
     one = _cols(_ex(r, [2026], 4)["cashflow"])
     assert one["2027-03"]["dueUnsigned"] == 30_000_000                # 15/03/2027 is FY 2026
     assert one["after"]["dueUnsigned"] == 40_000_000 + 5_000_000      # 15/04/2027 is FY 2027, outside the filter
     assert one["before"]["paid"] == 105_000_000 - 0   # 05/03/2026 is FY 2025 when FY starts in April
+
+
+def test_cashflow_axis_has_no_gap_between_filtered_years(flows, data):
+    db = SessionLocal()
+    _add(db, "HD-C-3", data["a"]["code"], "draft", [(7_000_000, D(2026, 6, 10), None, None)])
+    db.commit()
+    db.close()
+    cf = _ex(_report(), [2025, 2027], 1)["cashflow"]          # 36 months in a row: 2026 is on the axis
+    cols = _cols(cf)
+    assert cf["granularity"] == "quarter" and "quarterKey" not in cf["columns"][1]
+    assert cols["2026-Q2"]["dueUnsigned"] == 7_000_000
+    assert cols["after"]["dueUnsigned"] == 5_000_000            # only the 2029 instalment
 
 
 def test_cashflow_quarters_past_24_months_and_coverage(flows):
@@ -117,6 +128,37 @@ def test_expiry_matrix_sums_match_quarters(data, editor):
     long = _report({"expiryFrom": "2026-11-01", "expiryTo": "2029-12-31"})["expiryMatrix"]
     long_q = _report({"expiryFrom": "2026-11-01", "expiryTo": "2029-12-31"})
     assert long["granularity"] == "quarter" and long["totals"]["total"] == sum(g["total"] for g in long_q["expiringByQuarter"]) > 340_000_000
+
+
+def test_expiry_matrix_caps_columns_and_keeps_the_sum(data, editor):
+    editor.post("/api/spend/opex", json=_opex(assets=[], title="Rất xa", vendorName="Dell", startDate="2041-01-01", endDate="2041-06-30",
+                                              amountNet=10_000_000, vatPct=0))
+    r = _report({"expiryFrom": "2026-11-01", "expiryTo": "2042-01-01"})
+    m = r["expiryMatrix"]
+    keys = [c["key"] for c in m["columns"]]
+    assert m["granularity"] == "quarter" and len(keys) == 1 + 12 + 1 and keys[-1] == "after"
+    assert m["totals"]["cells"][-1] == {"count": 1, "total": 10_000_000}                # the 2041 item
+    assert m["totals"]["total"] == sum(g["total"] for g in r["expiringByQuarter"])
+    assert m["totals"]["count"] == sum(g["count"] for g in r["expiringByQuarter"])
+
+
+def test_budget_endpoint_fiscal_start_april_and_capex_counted_once(data, editor):
+    db = SessionLocal()
+    db.add(AppSetting(key="spend.fiscal_start_month", value="4"))
+    pid = db.query(CapexProject.id).filter_by(code=data["capex"]["code"]).scalar()
+    c = Contract(code="HD-CX-1", title="Hợp đồng dự án", capex_project_id=pid, status="draft", created_by="t")
+    db.add(c)
+    db.flush()
+    for seq, due in enumerate([D(2027, 3, 31), D(2027, 4, 15)], 1):      # last day of FY 2026, first day of FY 2027
+        db.add(ContractPayment(contract_id=c.id, seq=seq, title=f"Đợt {seq}", amount=10_000_000, due_date=due, created_by="t"))
+    db.commit()
+    db.close()
+    ex = editor.post("/api/spend/reports/budget", json={"fiscalYears": [2025, 2026, 2027]}).json()["execution"]
+    cols = _cols(ex["cashflow"])
+    assert ex["cashflow"]["granularity"] == "quarter"
+    assert (cols["2026-Q4"]["dueUnsigned"], cols["2027-Q1"]["dueUnsigned"]) == (10_000_000, 10_000_000)
+    assert ex["cashflow"]["coverage"]["items"] == ex["totals"]["items"] and ex["totals"]["scheduled"] == 20_000_000
+    assert ex["totals"]["contracts"] == 1                                # a two-item project: one line, one contract
 
 
 def test_vendors_other_and_top3(data, editor):

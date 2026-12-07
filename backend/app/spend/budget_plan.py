@@ -29,7 +29,6 @@ A plan for fiscal year Y is built from what the module already knows, then adjus
 plan without losing what people changed. `summary` and `actuals` compute every number shown on
 screen and in Excel, so the two can never disagree.
 """
-import calendar
 import datetime as dt
 import json
 from collections import defaultdict
@@ -43,6 +42,7 @@ from sqlalchemy.orm.attributes import set_committed_value
 
 from ..models import User
 from . import codes, fiscal, service
+from .fiscal import add_months
 from .models import (
     BudgetPlan, BudgetPlanLine, CapexItem, CapexProject, OpexItem, SpendCategory,
 )
@@ -64,13 +64,6 @@ MAX_LINES = 2000
 # ---------------------------------------------------------------- arithmetic (pure)
 def uplifted(base_net: int, pct: Decimal) -> int:
     return int((Decimal(base_net) * (Decimal(100) + Decimal(pct)) / Decimal(100)).quantize(Decimal(1), ROUND_HALF_UP))
-
-
-def add_months(d: dt.date, months: int) -> dt.date:
-    """Same day `months` later, clamped to the end of a shorter month (31/01 + 1 -> 28/02)."""
-    m = d.month - 1 + months
-    y, m = d.year + m // 12, m % 12 + 1
-    return dt.date(y, m, min(d.day, calendar.monthrange(y, m)[1]))
 
 
 def _term_months(start: dt.date, end: dt.date) -> int:

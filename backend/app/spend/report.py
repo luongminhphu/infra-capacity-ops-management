@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 
 from . import fiscal, service
+from .fiscal import fiscal_quarter
 from .models import (
     CATEGORY_GROUPS, OPEX_STATUSES, CapexItem, CapexProject, OpexItem, SpendCategory, SpendCostCenter, SpendVendor,
 )
@@ -28,6 +29,7 @@ CAPEX_LABELS = {"draft": "Nháp", "approved": "Đã duyệt", "in_progress": "Đ
 JSON_ROW_LIMIT = 500
 EXPIRY_HORIZON_DAYS = 365
 EXPIRY_QUARTER_MONTHS = 18          # expiry matrix: a longer window is grouped by fiscal quarter
+EXPIRY_MAX_QUARTERS = 12            # ... and quarters past this many go to the "Sau" column
 GROUP_LABELS = {"hw_warranty": "Bảo hành phần cứng", "license": "License", "dc_maintenance": "Bảo trì DC",
                 "outsourced": "Thuê ngoài", "other": "Khác"}
 
@@ -103,12 +105,6 @@ def parse_filters(data: Optional[Dict[str, Any]], cfg: SpendSettings, today: dt.
 
 def public_filters(f: Dict[str, Any]) -> Dict[str, Any]:
     return {k: (v.isoformat() if isinstance(v, dt.date) else v) for k, v in f.items()}
-
-
-def fiscal_quarter(d: dt.date, start_month: int) -> Dict[str, Any]:
-    fy = fiscal.fiscal_year(d, start_month)
-    q = ((d.month - start_month) % 12) // 3 + 1
-    return {"key": f"{fy}-Q{q}", "label": f"Q{q}/FY {fy}", "fiscalYear": fy, "quarter": q}
 
 
 # ---------------------------------------------------------------- rows
@@ -210,13 +206,16 @@ def _expiry_matrix(cells: Dict[Any, List[int]], lo: dt.date, hi: dt.date, start_
     d = lo.replace(day=1)
     while d <= hi:
         months.append(d)
-        d = (d.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
+        d = fiscal.add_months(d, 1)
     quarterly = len(months) > EXPIRY_QUARTER_MONTHS
     cols: Dict[str, Dict[str, Any]] = {"overdue": {"key": "overdue", "label": "Quá hạn", "quarterKey": None}}
     col_of: Dict[Any, str] = {"overdue": "overdue"}
     for m in months:
         q = fiscal_quarter(m, start_month)
         key, label = (q["key"], q["label"]) if quarterly else (f"{m:%Y-%m}", f"T{m.month}/{m.year}")
+        if quarterly and key not in cols and len(cols) > EXPIRY_MAX_QUARTERS:
+            key, label = "after", "Sau"
+            q = {"key": None}
         cols.setdefault(key, {"key": key, "label": label, "quarterKey": q["key"]})
         col_of[m] = key
     grid: Dict[str, Dict[str, List[int]]] = {}

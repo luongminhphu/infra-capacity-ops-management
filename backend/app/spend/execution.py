@@ -5,7 +5,6 @@ One source of numbers for the Opex and Capex details, the contracts list and the
 - scheduled = Σ amount of every instalment of every contract of the line (the payment schedule, after VAT);
 - paid      = Σ paid_amount (else amount) of the instalments marked paid.
 Contracts carry no value of their own, so "scheduled" is the payment schedule, not a signed price."""
-import datetime as dt
 from typing import Any, Dict, Iterable, Optional, Tuple
 
 from sqlalchemy import case, func
@@ -103,27 +102,21 @@ def by_line(db: Session, opex_ids: Iterable[int] = (), capex_ids: Iterable[int] 
     return {k: _judge(e) for k, e in out.items()}
 
 
-def cashflow(db: Session, ids: Dict[Tuple[str, int], str], lines: Dict[Tuple[str, int], Dict[str, Any]],
-             years: Iterable[int], start_month: int) -> Dict[str, Any]:
-    """Instalments of the same lines as `for_report`, by month (quarter past 24 months): paid (paid_at, paid amount) and
-    still to pay (due_date, instalment amount) split by whether the contract is signed (Contract.status == "signed", as
-    `by_line`). Outside the axis: "before" / "after" (a gap between non-contiguous years counts as "after"); no date: "none"."""
-    from .report import fiscal_quarter
+def cashflow(db: Session, ids: Dict[Tuple[str, int], str], t: Dict[str, Any], years: Iterable[int], start_month: int) -> Dict[str, Any]:
+    """Instalments of the same lines as `for_report` (`t` = their `totals`), by month (quarter past 24 months): paid (paid_at,
+    paid amount) and still to pay (due_date, instalment amount) split by whether the contract is signed (Contract.status ==
+    "signed", as `by_line`). The axis runs without gaps from the first to the last fiscal year of the filter. Outside it:
+    "before" / "after"; no date: "none"."""
     years = sorted(set(years))
-    months = []
-    for y in years:
-        d = fiscal.fiscal_range(y, start_month)[0]
-        for _ in range(12):
-            months.append(d)
-            d = (d.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
+    first = fiscal.fiscal_range(years[0], start_month)[0]
+    months = [fiscal.add_months(first, i) for i in range((years[-1] - years[0] + 1) * 12)]
     quarterly = len(months) > 24
     cols = {}
     for d in months:
-        q = fiscal_quarter(d, start_month)
+        q = fiscal.fiscal_quarter(d, start_month)
         key, label = (q["key"], q["label"]) if quarterly else (f"{d:%Y-%m}", f"T{d.month}/{d.year}")
-        cols.setdefault(key, {"key": key, "label": label, "quarterKey": q["key"]})
-    order = [{"key": "before", "label": "Trước", "quarterKey": None}, *cols.values(),
-             {"key": "after", "label": "Sau", "quarterKey": None}, {"key": "none", "label": "Chưa có hạn", "quarterKey": None}]
+        cols.setdefault(key, {"key": key, "label": label})
+    order = [{"key": "before", "label": "Trước"}, *cols.values(), {"key": "after", "label": "Sau"}, {"key": "none", "label": "Chưa có hạn"}]
     out = {c["key"]: {**c, "paid": 0, "dueSigned": 0, "dueUnsigned": 0} for c in order}
     opex = {i for k, i in ids if k == "opex"}
     capex = {i for k, i in ids if k == "capex"}
@@ -136,7 +129,7 @@ def cashflow(db: Session, ids: Dict[Tuple[str, int], str], lines: Dict[Tuple[str
             if d is None:
                 key = "none"
             else:
-                key = fiscal_quarter(d, start_month)["key"] if quarterly else f"{d:%Y-%m}"
+                key = fiscal.fiscal_quarter(d, start_month)["key"] if quarterly else f"{d:%Y-%m}"
                 if key not in out:
                     key = "before" if d < months[0] else "after"
             c = out[key]
@@ -144,9 +137,8 @@ def cashflow(db: Session, ids: Dict[Tuple[str, int], str], lines: Dict[Tuple[str
                 c["paid"] += int(paid)
             else:
                 c["dueSigned" if cstatus == "signed" else "dueUnsigned"] += int(amount)
-    t = totals(lines.values())
     return {"granularity": "quarter" if quarterly else "month", "columns": [out[c["key"]] for c in order],
-            "coverage": {"itemsWithSchedule": sum(e["scheduled"] > 0 for e in lines.values()), "items": len(lines),
+            "coverage": {"itemsWithSchedule": t["withSchedule"], "items": t["items"],
                          "scheduled": t["scheduled"], "budget": t["budget"],
                          "pct": round(t["scheduled"] * 100.0 / t["budget"], 1) if t["budget"] else None}}
 
@@ -168,21 +160,24 @@ def for_report(db: Session, rows: Iterable[Dict[str, Any]], fiscal_years: Iterab
     by_year: Dict[int, list] = {}
     for key, e in lines.items():
         by_year.setdefault(years[(key[0], ids[key])], []).append(e)
-    out = {"totals": totals(lines.values()),
+    t = totals(lines.values())
+    out = {"totals": t,
            "byYear": [{"fiscalYear": y, **{k: v for k, v in totals(es).items() if k in ("budget", "scheduled", "paid")}}
                       for y, es in sorted(by_year.items())]}
     if fiscal_years:
-        out["cashflow"] = cashflow(db, ids, lines, fiscal_years, start_month)
+        out["cashflow"] = cashflow(db, ids, t, fiscal_years, start_month)
     return out
 
 
 def totals(entries: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
     """Sums of several lines. The level is the worst LINE (one line paid over budget is not hidden by another's headroom)."""
-    t = {**_entry(0), "over": 0, "scheduleOver": 0, "noContract": 0}
+    t = {**_entry(0), "over": 0, "scheduleOver": 0, "noContract": 0, "items": 0, "withSchedule": 0}
     for e in entries:
         for k in ("budget", "scheduled", "paid", "contracts", "signed", "noSchedule"):
             t[k] += e[k]
         t["noContract"] += e["contracts"] == 0
+        t["items"] += 1
+        t["withSchedule"] += e["scheduled"] > 0
         t["over"] += e["level"] == "bad"
         t["scheduleOver"] += e["level"] == "warn"
     if t["over"]:
