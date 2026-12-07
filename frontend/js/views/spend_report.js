@@ -281,7 +281,7 @@ function srDrawCash() {
   const c = chartPalette();
   // "Trước" / "Sau" / "Chưa có hạn" stay at the ends, but only when something sits there
   const cols = cf.columns.filter(x => !['before', 'after', 'none'].includes(x.key) || x.paid || x.dueSigned || x.dueUnsigned);
-  const ym = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).slice(0, 7);
+  const ym = uiTodayVn().slice(0, 7);
   const past = (i) => cols[i].key === 'before' || (/^\d{4}-\d\d$/.test(cols[i].key) && cols[i].key < ym);   // quarters have no single month: never marked
   const overdueBand = { id: 'srOverdue', beforeDatasetsDraw(ch) {
     const { ctx, chartArea: a, scales: { x } } = ch, step = a.width / cols.length;
@@ -295,7 +295,7 @@ function srDrawCash() {
     data: { labels: cols.map(x => x.label), datasets: [
       set('Đã trả', 'paid', c.series[0]), set('Còn lịch — HĐ đã ký', 'dueSigned', c.series[1]), set('Còn lịch — HĐ chưa ký', 'dueUnsigned', c.series[2])] },
     options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
-      plugins: { legend: { labels: { color: c.text, boxWidth: 10 } }, title: { display: false, text: 'Dòng tiền theo tháng' },
+      plugins: { legend: { labels: { color: c.text, boxWidth: 10 } },
         tooltip: { callbacks: { label: (t) => `${t.dataset.label}${t.datasetIndex > 0 && t.parsed.y && past(t.dataIndex) ? ' (đã quá hạn)' : ''}: ${spMoney(t.parsed.y)}`, footer: (ts) => `Tổng: ${spMoney(ts.reduce((a, t) => a + t.parsed.y, 0))}` } } },
       scales: { x: { stacked: true, ticks: { color: c.axis }, grid: { display: false } },
         y: { stacked: true, beginAtZero: true, ticks: { color: c.axis, maxTicksLimit: 6, callback: (v) => srShort(v) }, grid: { color: c.grid } } } },

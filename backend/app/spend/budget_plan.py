@@ -246,21 +246,17 @@ def _quarter(d: Optional[dt.date], cfg: SpendSettings, year: int) -> int:
 def baseline(db: Session, year: int) -> Dict[str, Any]:
     """What fiscal year `year` costs today (same statuses as the budget report): Opex planned /
     active / renewed + Capex approved and later. Gross, by category id."""
-    by_cat: Dict[int, int] = defaultdict(int)
     by_kind_cat: Dict[str, Dict[int, int]] = {"opex": defaultdict(int), "capex": defaultdict(int)}
     opex = capex = 0
     for o in db.query(OpexItem).filter(OpexItem.fiscal_year == year, OpexItem.status.in_(OPEX_SPENT)):
         opex += o.amount_gross
-        by_cat[o.category_id] += o.amount_gross
         by_kind_cat["opex"][o.category_id] += o.amount_gross
     rows = (db.query(CapexItem).join(CapexProject, CapexProject.id == CapexItem.project_id)
             .filter(CapexProject.fiscal_year == year, CapexProject.status.in_(CAPEX_SPENT)).all())
     for i in rows:
         capex += i.amount_gross
-        by_cat[i.category_id] += i.amount_gross
         by_kind_cat["capex"][i.category_id] += i.amount_gross
-    return {"fiscalYear": year, "opex": opex, "capex": capex, "total": opex + capex, "byCategory": dict(by_cat),
-            "byKindCategory": by_kind_cat}
+    return {"fiscalYear": year, "opex": opex, "capex": capex, "total": opex + capex, "byKindCategory": by_kind_cat}
 
 
 def summary(db: Session, plan: BudgetPlan, lines: List[BudgetPlanLine], cfg: SpendSettings) -> Dict[str, Any]:

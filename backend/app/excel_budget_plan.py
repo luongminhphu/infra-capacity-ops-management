@@ -11,13 +11,10 @@ from openpyxl import Workbook
 from openpyxl.utils import get_column_letter
 
 from .excel_style import MONEY, _print_setup, _section, _sheet_title, _table, _tile, _widths, _write_rows
+from .spend.report import _vn_pct
 from .timeutil import VN_TZ
 
 PCT = '0.0"%"'
-
-
-def _pct(v: Any) -> str:
-    return f"{v:+.1f}%" if v is not None else "—"
 
 
 def _m(v: int) -> str:
@@ -50,7 +47,7 @@ def build_plan_xlsx(d: Dict[str, Any]) -> bytes:
     base = s["baseline"]
     _tile(ws, 4, 1, 2, f"Kế hoạch FY {d['fiscalYear']}", _m(s["total"]), f"{s['count']} dòng · sau VAT")
     _tile(ws, 4, 3, 2, f"Thực tế FY {base['fiscalYear']}", _m(base["total"]),
-          "Opex " + _pct(s["deltaOpexPct"]) + (" · Capex " + _pct(s["deltaCapexPct"]) if s["capexPlanned"] > 0
+          "Opex " + _vn_pct(s["deltaOpexPct"]) + (" · Capex " + _vn_pct(s["deltaCapexPct"]) if s["capexPlanned"] > 0
                                                          else f" · chưa có Capex trong kế hoạch (FY {base['fiscalYear']}: {_m(base['capex'])})"))
     _tile(ws, 4, 5, 2, "Opex / Capex", f"{_m(s['byKind']['opex'])} / {_m(s['byKind']['capex'])}", "sau VAT")
     cap = s["cap"]

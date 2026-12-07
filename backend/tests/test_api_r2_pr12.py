@@ -99,7 +99,7 @@ def test_payments_global_counts_ignore_status_filter(app_):
     viewer = _login(app_, "viewer1")
     for st in ("paid", "open", "all"):
         g = viewer.get(f"/api/spend/payments?status={st}").json()["global"]
-        assert g == {"open": 2, "overdue": 1, "missingDocs": 1, "openTotal": 5_000_000}
+        assert g == {"open": 2, "overdue": 1, "missingDocs": 1, "waitingContract": 0, "openTotal": 5_000_000}
 
 
 def test_quotes_and_vendor_profiles_paged(app_):

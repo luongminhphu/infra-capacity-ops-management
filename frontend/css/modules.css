@@ -188,7 +188,6 @@
 .sr-year-val{font-size:var(--fs-body-sm);text-align:right;font-variant-numeric:var(--numeric-features);}
 .bp-out td{color:var(--text-tertiary);}
 .bp-out td b{color:var(--text-secondary);}
-.rpt-chips{display:flex;flex-wrap:wrap;gap:var(--space-2);}
 .sr-bar{display:inline-block;width:80px;height:8px;background:var(--track-bg);border-radius:var(--radius-xs);overflow:hidden;vertical-align:middle;}
 .sr-bar > span{display:block;height:100%;background:var(--chart-s1);}
 .data-table tr.sr-group td{background:var(--bg-surface-2);}
