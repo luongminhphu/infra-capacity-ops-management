@@ -34,7 +34,7 @@ function ppRender() {
   const row = (p) => {
     const [tone, label] = PP_STATUS[p.status] || ['na', p.statusLabel];
     const link = p.capexCode ? `Capex ${p.capexCode}` : (p.opexCount ? `${p.opexCount} khoản Opex` : '');
-    return `<li class="sp-li" role="option" id="pp-opt-${esc(p.code)}" data-pp-code="${esc(p.code)}" aria-selected="${p.code === ppState.selected}">
+    return `<li class="sp-li" role="option" id="pp-opt-${esc(p.code)}" data-pp-code="${esc(p.code)}" data-pp-q="${esc(`${p.code} ${p.subject} ${p.capexCode || ''}`.toLowerCase())}" aria-selected="${p.code === ppState.selected}">
       <span class="hm-lv lv-${esc(tone)}" aria-hidden="true"></span>
       <span class="sp-li-t">${esc(p.subject)}</span>
       <span class="sp-li-r"><b>${esc(label)}</b>${esc(spTime(p.updatedAt))}</span>
@@ -57,7 +57,8 @@ function ppRender() {
     <h2 class="sr-only">Danh sách tờ trình</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách tờ trình">
       <div class="hm-list">
-        <div class="sp-search-row">${importBtn}${newBtn}</div>
+        ${importBtn || newBtn ? `<div class="hm-toolbar"><span class="src-spacer"></span>${importBtn}${newBtn}</div>` : ''}
+        <div class="sp-search-row"><label class="sr-only" for="ppQ">Tìm tờ trình</label><input id="ppQ" type="search" data-pp-q-input placeholder="Mã, tiêu đề, mã khoản…"></div>
         ${ppState.error ? uiError(ppState.error) : ''}
         ${groups ? `<ul class="hm-rows" id="ppList" role="listbox" tabindex="0" aria-label="Tờ trình, nhóm theo trạng thái">${groups}</ul>`
           : uiEmpty('Chưa có tờ trình. Tờ trình soạn từ một dự án Capex, khoản Opex hoặc gói so sánh báo giá.',
@@ -85,6 +86,19 @@ function ppBind() {
     if (row) return ppOpenDetail(row.dataset.ppCode);
     if (e.target.closest('[data-pp-import]')) return ppOpenImport();
     if (e.target.closest('[data-pp-new]')) return ppOpenCreate();
+  });
+  mount.addEventListener('input', (e) => {
+    const box = e.target.closest('[data-pp-q-input]');
+    if (!box) return;
+    const q = box.value.trim().toLowerCase();
+    let shown = 0, head = null, n = 0;
+    const flush = () => { if (head) { head.hidden = !n; shown += n; } };
+    $('#ppList').querySelectorAll(':scope > li').forEach(li => {
+      if (li.classList.contains('hm-group')) { flush(); head = li; n = 0; return; }
+      li.hidden = !!q && !li.dataset.ppQ.includes(q);
+      if (!li.hidden) n++;
+    });
+    flush();
   });
   mount.addEventListener('keydown', (e) => {
     if (!(appState.view === 'spend' && spState.sub === 'proposals') || !e.target.closest('#ppList')) return;
@@ -212,7 +226,7 @@ async function ppOpenDetail(code, note, focus) {
     p.status === 'rejected' && spCan('editor') ? btn('data-pp-cmd="reopen"', 'Mở lại để sửa') : '',
     draft && spCan('editor') && ppState.ai.enabled ? btn('data-pp-gen="1"', p.file ? 'Soạn lại bằng AI' : 'Soạn bằng AI', 'btn-primary') : '',
     draft && spCan('editor') && p.file ? btn('data-pp-cmd="submit"', 'Đánh dấu đã trình') : '',
-    draft && spCan('editor') ? btn('data-pp-gen="0"', p.file ? 'Tạo lại (chỉ dữ liệu)' : 'Chỉ điền dữ liệu') : '',
+    draft && spCan('editor') ? btn('data-pp-gen="0"', p.file ? 'Soạn lại file (chỉ dữ liệu)' : 'Soạn file (chỉ dữ liệu)') + uiInfo('Chỉ điền các trường dữ liệu và bảng chi phí vào mẫu .docx, không nhờ AI viết nội dung. Bạn tự chỉnh phần lời văn trong file.', 'Soạn file chỉ dữ liệu') : '',
   ].filter(Boolean);
   const actions = spActionsHtml({ primary, secondary, more: [
     spCan('admin') && (p.status !== 'approved' || p.imported) && { attr: 'id="ppDelete"', label: 'Xoá', danger: true },
@@ -241,7 +255,7 @@ async function ppOpenDetail(code, note, focus) {
     catch (err) { spMsg(err.message); }
   });
   const dlist = $('#ppContractList');
-  if (dlist) api.spendContracts.listContracts().then(list => { dlist.innerHTML = list.map(c => `<option value="${esc(c.code)}">${esc(c.title)}</option>`).join(''); }).catch(() => {});
+  if (dlist) api.spendContracts.listContracts().then(list => { dlist.innerHTML = list.map(c => `<option value="${esc(c.code)}" label="${esc(`${c.code} — ${c.title}`)}"></option>`).join(''); }).catch(() => {});
   spOnce('#ppLink', async () => {
     try { await api.spendProposals.linkContract(p.code, { body: { contractCode: $('#ppContract').value.trim() } }); await reopen(); }
     catch (err) { spMsg(err.message); }

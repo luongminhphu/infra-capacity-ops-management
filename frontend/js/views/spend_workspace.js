@@ -42,6 +42,14 @@ function wsItemHtml(key, it) {
   return `<li>${spRefLink(it.code)} ${esc(it.title)} ${st ? uiTag(st[1]) : ''}</li>`;
 }
 
+// An empty block is one line; the action is the block's own `next` button, else a fixed one (quote: text only, no action)
+const WS_QUICK = { proposal: ['pp-new', 'Soạn tờ trình', 'editor'], contract: ['ct-new', 'Tạo hợp đồng', 'editor'] };
+function wsEmptyHtml(b, nx) {
+  const q = WS_QUICK[b.key], go = b.key === 'docs' ? ['docs', 'Tải hồ sơ chứng từ', 'editor'] : q;
+  const btn = !nx && go && spCan(go[2]) ? `<button class="btn btn-secondary btn-sm" type="button" data-ws-quick="${esc(go[0])}">${esc(go[1])}</button>` : '';
+  return `<p class="ws-empty muted-sub">${esc(WS_EMPTY[b.key])}${btn}</p>`;
+}
+
 function wsBlockHtml(b, d) {
   const w = d.workflow, nx = b.next && spCan(b.next.role) ? b.next : null;                          // `next` only on the block that owns the wizard's current step
   const btn = nx ? `<button class="btn btn-primary btn-sm" type="button" data-ws-next="${esc(b.key)}">${esc(nx.label)}</button>` : '';
@@ -52,7 +60,7 @@ function wsBlockHtml(b, d) {
     body = `<p class="ws-line">Ngân sách <b class="num">${spMoney(s.budget)}</b> · ${uiNumber(s.contracts)} hợp đồng · lịch thanh toán <b class="num">${spMoney(s.scheduled)}</b></p>`;
   } else if (b.items.length) body = `<ul class="sp-files ws-items">${b.items.map(it => wsItemHtml(b.key, it)).join('')}</ul>`;
   else if (b.key === 'contract' && d.inheritedContract) body = uiEmpty(`Hợp đồng của khoản này nằm ở ${d.inheritedContract}.`, spRefLink(d.inheritedContract));
-  else body = uiEmpty(WS_EMPTY[b.key]);
+  else body = wsEmptyHtml(b, nx);
   return `<section class="panel ws-block" aria-labelledby="ws-h-${esc(b.key)}">
     <div class="ws-block-head"><h3 id="ws-h-${esc(b.key)}">${esc(b.label)}</h3>${wsStateHtml(b)}${from}<span class="src-spacer"></span>${btn}</div>
     ${b.note ? `<p class="muted-sub ws-note">${esc(b.note)}</p>` : ''}${body}</section>`;
@@ -75,6 +83,7 @@ async function renderWorkspacePage() {
   wsState.data = d;
   const w = d.workflow;
   mount.innerHTML = `
+    <nav class="en-crumbs" aria-label="Đường dẫn"><a href="#/budget">Ngân sách</a><span aria-hidden="true">/</span><a href="#/budget/${kind}">${kind === 'capex' ? 'Capex' : 'Opex'}</a><span aria-hidden="true">/</span><span aria-current="page">${esc(d.code)}</span></nav>
     <section class="panel ws-head">
       <h2 class="ws-title">${esc(d.title)} <span class="muted-sub">${esc(d.code)}</span></h2>
       <p class="ws-sub">FY ${esc(d.fiscalYear)} · ${spMoney(d.budget)} · ${esc(d.vendor || 'chưa có NCC')} · ${esc(d.owner || 'chưa có owner')}</p>
@@ -87,7 +96,12 @@ async function renderWorkspacePage() {
   mount.addEventListener('click', (e) => {
     if (!wsState.data || spState.sub !== 'item' || spHandleRef(e)) return;
     const nx = e.target.closest('[data-ws-next]');
-    if (nx) wsRunNext(wsState.data, nx.dataset.wsNext);
+    if (nx) return wsRunNext(wsState.data, nx.dataset.wsNext);
+    const qk = e.target.closest('[data-ws-quick]');
+    if (!qk) return;
+    const d = wsState.data;
+    if (qk.dataset.wsQuick === 'docs') navigateTo('spend-docs');
+    else spRunNext({ action: qk.dataset.wsQuick }, d.kind, d.code, d.title);
   });
   // a dialog opened from here (new contract, proposal…) may have changed the chain: reload when it closes
   $('#spDialog').addEventListener('close', () => { if (appState.view === 'spend' && spState.sub === 'item') renderWorkspacePage(); });
