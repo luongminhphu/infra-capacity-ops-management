@@ -50,3 +50,9 @@ PR2 (#301) đã gom vào `HISTORY.md`; bản đầy đủ `git show 398720b:.vib
 - F4 [Major] độ phủ lịch thanh toán → Accepted: dòng phụ "Theo lịch thanh toán đã khai: x / y khoản, phủ z % ngân sách"; thấp (< 20 %) thì trạng thái rỗng nói bước kế; `totals` thêm số khoản chưa có hợp đồng.
 - F5 → Accepted (giữ handle, destroy, tắt animation). F6 → Accepted (trường mới tuỳ chọn ở JS). F7 → Accepted (bỏ ô bấm; tiêu đề tháng không tương tác lần này).
 - Q3 (dữ liệu thật) → Deferred: không có DB staging trong phiên; dòng phụ độ phủ + trạng thái rỗng thay cho spike.
+
+## Gate 2 P-7 (07/12) — PASS WITH CONCERNS
+- F1 [Major] listener `input` một lần của `uiFieldError` xoá nhầm lỗi ngày của client → Accepted → P-7b: chỉ gỡ khi `validationMessage` còn đúng lỗi máy chủ; ô ngày để tự chấm lại. Q1: chấp nhận lỗi máy chủ ở ô ngày mất khi blur (ô tự chấm lại giá trị).
+- F2 [Minor] `value_error` của validator tự viết thành "Dữ liệu không hợp lệ." → Accepted, Opus sửa trong main.py (lấy `msg` bỏ tiền tố, ≤ 200).
+- F3 [Minor] `field` lặp khoá client gửi / mất chỉ số dòng → Accepted, Opus sửa: `field` chỉ khi một cấp và khớp `[A-Za-z_]\w{0,63}`; `except Exception`.
+- F4 [Minor] lỗi khung cũ còn khi lỗi chuyển sang ô → Accepted → P-7b: `uiFieldError` true thì xoá lỗi khung; customValidity máy chủ gỡ ở đầu lần Lưu kế.

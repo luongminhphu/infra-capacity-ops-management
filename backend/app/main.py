@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -152,19 +153,27 @@ _PYDANTIC_VI = {
 }
 
 
+_FIELD_RE = re.compile(r"[A-Za-z_]\w{0,63}")
+
+
 @app.exception_handler(RequestValidationError)
 async def _request_invalid(request: Request, exc: RequestValidationError):
     """FastAPI's 422 in Vietnamese: `detail` names the first bad input, `field` is its name (last text part of `loc`), `errors` keeps the full list."""
     errors = exc.errors()
     first = errors[0] if errors else {}
-    names = [p for p in first.get("loc", ()) if isinstance(p, str) and p not in ("body", "query", "path", "header", "cookie")]
-    field = names[-1] if names else None
+    loc = list(first.get("loc", ()))
+    rest = loc[1:] if loc and loc[0] in ("body", "query", "path", "header", "cookie") else loc
+    # only a plain, single-level name of ours: a key the client sent (Dict bodies) or a nested path never comes back as `field`
+    field = rest[0] if len(rest) == 1 and isinstance(rest[0], str) and _FIELD_RE.fullmatch(rest[0]) else None
     ctx = first.get("ctx") or {}
-    tpl = _PYDANTIC_VI.get(first.get("type", ""), "{f} không hợp lệ.")
-    try:
-        msg = tpl.format(f=field or "Dữ liệu", **{k: v for k, v in ctx.items() if isinstance(v, (int, float, str))})
-    except (KeyError, IndexError):
-        msg = f"{field or 'Dữ liệu'} không hợp lệ."
+    if first.get("type") == "value_error":         # our own validators already speak Vietnamese
+        msg = str(first.get("msg", "")).removeprefix("Value error, ")[:200] or "Dữ liệu không hợp lệ."
+    else:
+        tpl = _PYDANTIC_VI.get(first.get("type", ""), "{f} không hợp lệ.")
+        try:
+            msg = tpl.format(f=field or "Dữ liệu", **{k: v for k, v in ctx.items() if isinstance(v, (int, float, str)) and k != "f"})
+        except Exception:
+            msg = f"{field or 'Dữ liệu'} không hợp lệ."
     body = {"detail": msg, "errors": jsonable_encoder(errors, exclude={"input", "ctx", "url"})}
     if field:
         body["field"] = field
