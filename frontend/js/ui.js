@@ -569,7 +569,10 @@ async function uiReadPrefs() {
   uiPrefs.data = { ...got, ...uiPrefs.data };   // a toggle clicked while loading wins
   uiPrefs.loaded = true;
   Object.keys(UI_PREF_KEYS).forEach((k) => {
-    if (!(k in uiPrefs.data)) { const v = uiPrefLocal(k); if (v !== undefined && !Number.isNaN(v)) uiPrefs.pending[k] = v; }
+    if (!(k in uiPrefs.data)) {
+      const v = k === 'listFilter' ? undefined : uiPrefLocal(k);    // listFilter is server-only: its local mirror is never sent up
+      if (v !== undefined && !Number.isNaN(v)) uiPrefs.pending[k] = v;
+    }
     else { try { const v = uiPrefs.data[k]; localStorage.setItem(UI_PREF_KEYS[k], typeof v === 'boolean' ? (v ? '1' : '0') : String(v)); } catch (err) { /* ignore */ } }
   });
   if (Object.keys(uiPrefs.pending).length) { Object.assign(uiPrefs.data, uiPrefs.pending); uiFlushPrefs(); }

@@ -7,6 +7,7 @@
 
 /* Remembered list filters (G-5). The hash is the source of truth (?q=&status=…: survives reload, can be shared); the server keeps the
    last filter of each list page (uiPref listFilter = JSON {page: query}, shape-checked by backend routers/home.py::_clean_list_filter). */
+const SP_OPEX_HASH = { vendor: 'ven' };
 const SP_OPEX_DEFAULT = { fy: '', status: 'open', category: '', vendor: '', costCenter: '', q: '', step: '' };
 function spFilterPrefs() {
   try { const o = JSON.parse(uiPref('listFilter', '') || '{}'); return o && typeof o === 'object' ? o : {}; } catch (err) { return {}; }
@@ -26,12 +27,13 @@ function spFilterSync(page, query) {
   if (q && q.length <= 300) prefs[page] = q; else delete prefs[page];     // over the server's cap: not remembered
   uiSetPref('listFilter', JSON.stringify(prefs));
 }
-function spFilterLoad(page, filter, defaults) {
-  const p = spFilterEnter(page, Object.keys(defaults));
-  Object.keys(defaults).forEach(k => { filter[k] = p.get(k) ?? defaults[k]; });
+/* `alias` = {filterKey: hashKey} when the hash key differs (Opex vendor → `ven`: `?vendor=` stays the deep link to a vendor file). */
+function spFilterLoad(page, filter, defaults, alias = {}) {
+  const p = spFilterEnter(page, Object.keys(defaults).map(k => alias[k] || k));
+  Object.keys(defaults).forEach(k => { filter[k] = p.get(alias[k] || k) ?? defaults[k]; });
 }
-function spFilterSave(page, filter, defaults) {
-  spFilterSync(page, Object.fromEntries(Object.keys(defaults).map(k => [k, filter[k] === defaults[k] ? '' : String(filter[k])])));
+function spFilterSave(page, filter, defaults, alias = {}) {
+  spFilterSync(page, Object.fromEntries(Object.keys(defaults).map(k => [alias[k] || k, filter[k] === defaults[k] ? '' : String(filter[k])])));
 }
 /* "Đang lọc: …" with one button that returns the page to its defaults (handled by the page: data-sp-filter-clear). */
 const spFilterChip = (labels) => labels.length
@@ -279,7 +281,7 @@ async function spRenderSpendSub() {
   if (spState.sub === 'docs' && typeof renderDocsPage === 'function') { await renderDocsPage(); return; }
   if (spState.sub === 'item' && typeof renderWorkspacePage === 'function') { await renderWorkspacePage(); return; }
   if (spState.sub === 'payments' && typeof renderPaymentsPage === 'function') { await renderPaymentsPage(); return; }
-  spFilterLoad('opex', spState.filter, SP_OPEX_DEFAULT);
+  spFilterLoad('opex', spState.filter, SP_OPEX_DEFAULT, SP_OPEX_HASH);
   spState.filter.page = 1;
   await spLoadList();
   spRenderPage();
@@ -331,6 +333,7 @@ function spRenderPage() {
       { label: 'Quá hạn chưa xử lý', tip: 'Khoản đang hiệu lực mà ngày kết thúc đã qua. Gia hạn hoặc Ngừng để khoản thoát trạng thái này.', valueHtml: `<span class="${c.overdue ? 'tone-crit' : ''}">${esc(c.overdue ?? '—')}</span>`, sub: 'Đã qua ngày kết thúc nhưng chưa gia hạn / ngừng' },
       { label: 'Năm tài chính hiện tại', tip: 'FY (năm tài chính) là kỳ ngân sách 12 tháng của tổ chức, đặt ngày bắt đầu ở Cài đặt.', value: String(m.currentFiscalYear), sub: `Bắt đầu tháng ${m.settings.fiscalStartMonth}` },
     ])}</div>
+    <p class="src-result" id="spListMsg" role="status"></p>
     <h2 class="sr-only">Danh sách Opex</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách Opex">
       <div class="hm-list">
@@ -373,7 +376,7 @@ function spBindPage() {
   const mount = $('#spendMount');
   if (spState.bound) return;
   spState.bound = true;
-  const apply = async () => { spState.filter.page = 1; spFilterSave('opex', spState.filter, SP_OPEX_DEFAULT); await spLoadList(); spRenderPage(); };
+  const apply = async () => { spState.filter.page = 1; spFilterSave('opex', spState.filter, SP_OPEX_DEFAULT, SP_OPEX_HASH); await spLoadList(); spRenderPage(); };
   mount.addEventListener('change', async (e) => {
     const el = e.target.closest('[data-sp-filter]');
     if (!el || el.dataset.spFilter === 'q') return;
@@ -417,7 +420,7 @@ async function spRefresh() {
    "Mở bản mới nhất" (`reopen` loads the current record after uiMayLeave); the form is never closed or marked clean. */
 function spMsg(text, ok, reopen, opts) {
   const dlg = $('#spDialog');
-  const el = (dlg && dlg.open && $('#spDialogMsg', dlg)) || $('#spDialogMsg');
+  const el = (opts && opts.target && $(opts.target)) || (dlg && dlg.open && $('#spDialogMsg', dlg)) || $('#spDialogMsg');
   if (!el) return;
   const stale = text instanceof Error && text.status === 409 && /người khác sửa/.test(text.message) && reopen;
   if (stale) text = (opts && opts.stale) || 'Khoản này vừa được người khác sửa. Dữ liệu bạn nhập vẫn còn — chép phần cần giữ rồi mở bản mới.';
@@ -434,8 +437,8 @@ function spMsg(text, ok, reopen, opts) {
     b.textContent = 'Hoàn tác';
     b.onclick = async () => {
       b.disabled = true;
-      try { const r = await undo.run(); if (r === false) { b.disabled = false; return; } spMsg(typeof r === 'string' ? r : 'Đã hoàn tác', true); }
-      catch (err) { b.disabled = false; spMsg(err, false, undo.reopen, { stale: 'Không hoàn tác được: khoản vừa được người khác sửa tiếp. Mở bản mới nhất để xem lại.' }); }
+      try { const r = await undo.run(); if (r === false) { b.disabled = false; return; } spMsg(typeof r === 'string' ? r : 'Đã hoàn tác', true, null, { target: opts.target }); }
+      catch (err) { b.disabled = false; spMsg(err, false, undo.reopen, { target: opts.target, stale: 'Không hoàn tác được: khoản vừa được người khác sửa tiếp. Mở bản mới nhất để xem lại.' }); }
     };
   } else {
     b.textContent = 'Mở bản mới nhất';
@@ -443,6 +446,8 @@ function spMsg(text, ok, reopen, opts) {
   }
   el.append(undo ? ' · ' : ' ', b);
 }
+/* `text` of the delete confirmation + its undo goes above the list (selector `#spListMsg`): it outlives the closed detail and shows on an empty list. */
+const spListNotice = (text, undo) => spMsg(text, true, null, { undo, target: '#spListMsg' });
 /* Head of every Finance detail pane / dialog (D16): [primary] [secondary…] [⋯ more]. A primary / secondary entry is ready button HTML
    or { attr, label, cls }; `more` = [{ attr, label, danger, title }] for rare / destructive commands (Xoá, Ngừng, Huỷ…). */
 function spActionsHtml({ primary = '', secondary = [], more = [] }) {
@@ -579,18 +584,20 @@ async function spOpenDetail(code, focus) {
     if (!await uiConfirm(`Xoá vĩnh viễn ${it.code}? Thao tác được ghi nhật ký kiểm toán. Nếu chỉ không dùng nữa, hãy chọn “Ngừng”.`)) return;
     try { await api.spend.deleteOpex(it.code); }
     catch (err) { spMsg(err.message); return; }
-    const dlg = $('#spDialog'), wasDialog = dlg.open;
-    if (wasDialog) dlg.close();
+    const dlg = $('#spDialog');
+    if (dlg.open) dlg.close();
     await spRefresh();
-    if (wasDialog) uiPanelDialog(`Đã xoá ${esc(it.code)}`, '', '<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>');
-    const note = [it.renewedFromCode && 'Liên kết gia hạn không được đặt lại.',
-      !['planned', 'active'].includes(it.status) && 'Khoản mới ở trạng thái Đang hiệu lực.'].filter(Boolean).join(' ');
-    const run = async () => {      // D20: re-create from the copy held here; new code, no files, no renewal link
-      const n = await api.spend.createOpex({ body: spOpexBody(it, true) });
-      await spRefresh(); await spOpenDetail(n.code);
-      return `Đã tạo lại thành ${n.code}. File đính kèm không khôi phục.${note ? ` ${note}` : ''}`;
+    // D20: re-create from the copy held here; new code, no files, no renewal link. Only a plain manual line in planned / active
+    // comes back as it was: a Capex-generated or stopped / renewed line would return in a different state.
+    if (it.origin === 'capex' || !['planned', 'active'].includes(it.status)) { spListNotice(`Đã xoá ${it.code}`); return; }
+    const note = ['Nhắc hạn có thể được gửi lại.', it.renewedFromCode && 'Liên kết gia hạn không được đặt lại.'].filter(Boolean).join(' ');
+    let created = null;     // set once the new line exists: a failed redraw must not allow a second create
+    const run = async () => {
+      if (!created) created = await api.spend.createOpex({ body: spOpexBody(it, true) });
+      try { await spRefresh(); await spOpenDetail(created.code); } catch (err) { /* created; the list refreshes on the next action */ }
+      return `Đã tạo lại thành ${created.code}. File đính kèm không khôi phục. ${note}`;
     };
-    spMsg(`Đã xoá ${it.code}`, true, null, { undo: { run } });
+    spListNotice(`Đã xoá ${it.code}`, { run });
   });
 }
 
@@ -702,7 +709,7 @@ async function spOpenForm(it) {
       await spRefresh();
       await spOpenDetail(saved.code);
       const reopen = () => spOpenDetail(saved.code);
-      const undo = it && { reopen, run: async () => {
+      const undo = it && !it.managedByCapex && { reopen, run: async () => {
         await api.spend.updateOpex(saved.code, { body: { ...old, rowVersion: saved.rowVersion } });
         await spRefresh(); await spOpenDetail(saved.code);
       } };

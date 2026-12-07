@@ -213,7 +213,11 @@ async function cpxOpenDetail(code, focus) {
         await cpxRefresh(); await cpxOpenDetail(p.code);
         const to = mv.dataset.cpxMove, back = { approved: 'draft', closed: 'in_progress' }[to];
         const head = { approved: `Đã duyệt ${p.code}`, closed: `Đã đóng ${p.code}`, draft: `Đã trả ${p.code} về nháp`, in_progress: `Đã chuyển ${p.code} sang “Đang triển khai”` }[to];
-        const undo = back && spCan('approver') && { run: async () => { await api.spendCapex.changeStatus(p.code, { body: { status: back } }); await cpxRefresh(); await cpxOpenDetail(p.code); } };
+        const undo = back && spCan('approver') && { run: async () => {
+          const u = await api.spendCapex.changeStatus(p.code, { body: { status: back } });
+          await cpxRefresh(); await cpxOpenDetail(p.code);
+          return cpxReconcileText(u.reconcile, `Đã hoàn tác: ${p.code} về “${{ draft: 'Nháp', in_progress: 'Đang triển khai' }[back]}”`);
+        } };
         cpxReconcileMsg(r.reconcile, head, { undo });
       } catch (err) { spMsg(err.message); mv.disabled = false; }
     }
@@ -242,15 +246,16 @@ async function cpxOpenDetail(code, focus) {
   });
 }
 
-function cpxReconcileMsg(r, head, opts) {
+function cpxReconcileText(r, head) {
   const parts = [];
   if (!r) r = { created: [], updated: [], removed: [], kept: [] };
   if (r.created.length) parts.push(`sinh ${r.created.length} Opex`);
   if (r.updated.length) parts.push(`cập nhật ${r.updated.length}`);
   if (r.removed.length) parts.push(`xoá ${r.removed.length}`);
   if (r.kept.length) parts.push(`giữ nguyên ${r.kept.length} khoản đã xác nhận / sửa tay`);
-  spMsg(`${head}${parts.length ? ` · Opex dự kiến: ${parts.join(', ')}.` : ''}`, true, null, opts);
+  return `${head}${parts.length ? ` · Opex dự kiến: ${parts.join(', ')}.` : ''}`;
 }
+const cpxReconcileMsg = (r, head, opts) => spMsg(cpxReconcileText(r, head), true, null, opts);
 
 /* ---------- Create / edit ---------- */
 function cpxItemRow(m, it = {}) {

@@ -153,8 +153,6 @@ def steps(kind: str, f: Dict[str, Any]) -> Dict[str, Any]:
         for k in keys[keys.index(current) + 1:]:
             if st[k][0] in ("done", "warn"):
                 st[k] = ("todo", None)
-    if terminal:    # closed line (renewed / stopped / closed): no open step is shown
-        st = {k: ("done" if v[0] == "todo" else v[0], v[1]) for k, v in st.items()}
     out = [{"key": k, "label": lbl, "state": "current" if k == current else st[k][0], "note": st[k][1]} for k, lbl in labels]
     note = None
     budget, scheduled = f.get("budget") or 0, f.get("scheduled") or 0

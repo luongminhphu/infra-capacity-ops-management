@@ -380,13 +380,19 @@ def test_bar_is_one_way_after_current():
     # terminal: nothing masked
     t = {x["key"]: x["state"] for x in workflow.steps("capex", {**f, "status": "closed"})["steps"]}
     assert t["contract"] == t["schedule"] == t["payment"] == "done" and t["docs"] == "warn"
-    # terminal lines never show an open step: 7 Opex steps all done, flagged terminal
+    # terminal lines have no current step and no next action; the flag (not the step states) drives the closed bar
     for kind, status, label in (("opex", "renewed", "Đã gia hạn"), ("opex", "stopped", "Đã ngừng"), ("capex", "closed", "Đã đóng")):
         w = workflow.steps(kind, {**f, "status": status, "contracts": []})
-        assert w["terminal"] is True and w["label"] == label
-        assert not {x["state"] for x in w["steps"]} & {"current", "todo"}
+        assert w["terminal"] is True and w["label"] == label and w["current"] is None and w["next"] is None
+        assert "current" not in {x["state"] for x in w["steps"]}
         assert len(w["steps"]) == (7 if kind == "opex" else 9)
     assert workflow.steps("opex", {"status": "active"})["terminal"] is False
+
+
+def test_stopped_line_without_contract_keeps_contract_step_open():
+    w = workflow.steps("opex", {"status": "stopped", "contracts": [], "proposals": [], "quotes": [], "budget": 10, "scheduled": 0})
+    s = {x["key"]: x["state"] for x in w["steps"]}
+    assert w["terminal"] is True and s["contract"] == "todo" and s["contract"] != "done"
 
 
 def test_opex_draft_contract_all_paid_is_done():

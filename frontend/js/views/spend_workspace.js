@@ -19,7 +19,8 @@ function wsParams() {
   return { kind: q.get('k') === 'capex' ? 'capex' : 'opex', code: q.get('c') || '' };
 }
 
-function wsStateHtml(b) {
+function wsStateHtml(b, terminal) {
+  if (terminal && b.state === 'todo') return '';     // closed line: an empty block is neither "xong" nor "chưa tới"
   return b.state === 'warn' ? uiPill('warn', 'THEO DÕI') : uiTag((WS_STATE[b.state] || [b.state])[0]);
 }
 
@@ -44,9 +45,9 @@ function wsItemHtml(key, it) {
 
 // An empty block is one line; the action is the block's own `next` button, else a fixed one (quote: text only, no action)
 const WS_QUICK = { proposal: ['pp-new', 'Soạn tờ trình', 'editor'], contract: ['ct-new', 'Tạo hợp đồng', 'editor'] };
-function wsEmptyHtml(b, nx) {
+function wsEmptyHtml(b, nx, terminal) {
   const q = WS_QUICK[b.key], go = b.key === 'docs' ? ['docs', 'Tải hồ sơ chứng từ', 'editor'] : q;
-  const btn = !nx && go && spCan(go[2]) ? `<button class="btn btn-secondary btn-sm" type="button" data-ws-quick="${esc(go[0])}">${esc(go[1])}</button>` : '';
+  const btn = !nx && !terminal && go && spCan(go[2]) ? `<button class="btn btn-secondary btn-sm" type="button" data-ws-quick="${esc(go[0])}">${esc(go[1])}</button>` : '';
   return `<p class="ws-empty muted-sub">${esc(WS_EMPTY[b.key])}${btn}</p>`;
 }
 
@@ -60,9 +61,9 @@ function wsBlockHtml(b, d) {
     body = `<p class="ws-line">Ngân sách <b class="num">${spMoney(s.budget)}</b> · ${uiNumber(s.contracts)} hợp đồng · lịch thanh toán <b class="num">${spMoney(s.scheduled)}</b></p>`;
   } else if (b.items.length) body = `<ul class="sp-files ws-items">${b.items.map(it => wsItemHtml(b.key, it)).join('')}</ul>`;
   else if (b.key === 'contract' && d.inheritedContract) body = uiEmpty(`Hợp đồng của khoản này nằm ở ${d.inheritedContract}.`, spRefLink(d.inheritedContract));
-  else body = wsEmptyHtml(b, nx);
+  else body = wsEmptyHtml(b, nx, w.terminal);
   return `<section class="panel ws-block" aria-labelledby="ws-h-${esc(b.key)}">
-    <div class="ws-block-head"><h3 id="ws-h-${esc(b.key)}">${esc(b.label)}</h3>${wsStateHtml(b)}${from}<span class="src-spacer"></span>${btn}</div>
+    <div class="ws-block-head"><h3 id="ws-h-${esc(b.key)}">${esc(b.label)}</h3>${wsStateHtml(b, w.terminal)}${from}<span class="src-spacer"></span>${btn}</div>
     ${b.note ? `<p class="muted-sub ws-note">${esc(b.note)}</p>` : ''}${body}</section>`;
 }
 
