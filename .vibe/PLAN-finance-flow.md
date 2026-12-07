@@ -84,9 +84,12 @@ phạm vi *tất cả + vỏ app*; đợt của hợp đồng chưa ký *hiện,
 ## Task PR 2
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| F-11 | Trạng thái khớp: D10 (đếm / Inbox / nhắc / tone), D11 (`workflow.steps`), D12 (kết luận Hồ sơ chứng từ), D14 (DocLink khi gắn); test số liệu | — | Cao | todo |
-| F-12 | Ngưỡng D7 theo C-02 (settings + `workflow.steps` / `summary` / `_next` + Quản trị); test 99/100/101 triệu, dòng đang trả, gia hạn | F-11 | Cao | todo |
-| F-13 | Khung đợt thanh toán D15 + D13 mã hợp đồng suy ra trên Opex | F-11 | TB | todo |
-| F-14 | Hồ sơ khoản chi D8 (`GET /api/spend/workspace/{kind}/{code}`, trang `#/budget/item`), truy vấn cố định | F-12, F-13 | Cao | todo |
-| F-15 | P2 + polish: D16 menu ⋯, KPI hợp đồng thêm “Đã ký”, dòng giá trị, thanh bước gọn, chip lọc 1 hàng cuộn, Opex 390, cấp tiêu đề, D17 rail | F-13 | TB | todo |
+| F-11a | D10 + D12 theo C-23/C-24: biểu thức "đến bước" dùng chung, missingDocs / tone thiếu hồ sơ / requiredMissing nhãn / kết luận Hồ sơ chứng từ | — | Cao | todo |
+| F-11b | D11 theo C-26 | F-11a | TB | todo |
+| F-11c | D14 theo C-25 (link hợp đồng khi gắn) | F-11a | Cao | todo |
+| F-12 | Ngưỡng D7 theo C-02 | F-11b | Cao | todo |
+| F-13 | Khung đợt D15 + D13 theo C-27 | F-11c | TB | todo |
+| F-14a | Hồ sơ khoản chi backend (endpoint + test số truy vấn) | F-12, F-13 | Cao | todo |
+| F-14b | Hồ sơ khoản chi frontend (trang, routes, nút mở) | F-14a | TB | todo |
+| F-15 | P2 + polish + D16 + D17 | F-14b | TB | todo |
 | F-16 | Gate 2, /simplify, /security-review, docs, critique lại | tất cả | — | todo |

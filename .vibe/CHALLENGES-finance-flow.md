@@ -53,3 +53,18 @@
 ## C-21 [Minor] dung lượng lô → Accepted: Σ size_bytes > 100 MB → 413.
 ## C-22 [Minor] test nhánh commit lỗi → phủ bằng test tranh chấp của C-18.
 ## A1 hợp đồng không có Opex/Capex → Rejected: create_contract bắt buộc đúng một (400), FK RESTRICT.
+
+# PR 2 — Gate 1 (07/12/2026)
+## C-23 [Blocker] D10 giấu hợp đồng nhập cũ + cảnh báo đến hạn (F1)
+- Accepted. "Đến bước" = hợp đồng `signed` HOẶC có đợt `submitted` / `paid` (hợp đồng cũ đã chạy). Một biểu thức dùng chung ở `spend/payments.py`
+  (Python + SQL). D10 chỉ áp cho số / nhãn "thiếu hồ sơ"; đến hạn / quá hạn / Inbox giữ nguyên. Không chặn nộp hồ sơ trước khi ký (nộp xong = đến bước).
+  Hợp đồng nhập Excel chưa có đợt trả: thiếu hồ sơ hiện "Chưa đến bước · tải bản ký" cho tới khi tải bản ký (đường sẵn có).
+## C-24 [Major] Kết luận Đợt thanh toán lệch tone (F2)
+- Accepted. `tone` giữ mức đến hạn / quá hạn; chỉ phần thiếu hồ sơ dùng "đến bước". `_global_counts.missingDocs` + D12 dùng cùng biểu thức; `overdue` / `open` không đổi.
+## C-25 [Major] D14 liên kết sai đối tượng (F3)
+- Accepted. Gắn tài liệu đã tách → `DocLink(bundle → contract)` (không phải payment), kiểm tồn tại sau khoá trong `attach_many`, cùng commit; tăng `row_version` của hồ sơ nếu có để trình sửa liên kết đang mở nhận 409.
+## C-26 [Minor] D11 che sau khi tính blocking, giữ optional (F4) — Accepted; test Σ summary không đổi.
+## C-27 [Minor] D13 tìm kiếm / tờ trình đọc contract_ref (F5) — Accepted: tìm kiếm Opex khớp cả mã hợp đồng gắn; tờ trình dùng mã hợp đồng gắn trước, contract_ref sau.
+## C-28 [Major] Kích cỡ task (F6) — Accepted: F-11a (D10+D12), F-11b (D11), F-11c (D14); F-14a backend / F-14b frontend; F-15 sau F-14.
+- Q2: D12 đếm đợt `pending` đến bước còn thiếu bắt buộc (= missingDocs); đợt đã trả thiếu chứng từ vẫn do bước Hồ sơ (C-01).
+- A1: `reminders.py` không nhắc theo đợt → không sửa.
