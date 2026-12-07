@@ -4,7 +4,8 @@
 /* ---------------------------------------------------------------- Hợp đồng & thanh toán → Đợt thanh toán */
 /* List → detail (pages/danh-sach.md): payments grouped by due date with a total per group; selecting one opens its own
    pane (checklist, next-step button) beside the list; "Mở hợp đồng" opens the contract. */
-const payListState = { status: 'open', selected: null, data: null, bound: false };
+const PAY_DEFAULT = { status: 'open' };
+const payListState = { ...PAY_DEFAULT, selected: null, data: null, bound: false };
 const PAY_VIEWS = [['open', 'Chưa thanh toán'], ['paid', 'Đã thanh toán'], ['all', 'Tất cả']];
 
 function payBuckets(items) {
@@ -28,6 +29,7 @@ function payVerdict(g) {
 
 async function renderPaymentsPage(keepPane) {
   const mount = $('#spendMount');
+  if (!keepPane) spFilterLoad('payments', payListState, PAY_DEFAULT);
   let d;
   try { d = await api.spendPayments.allPayments({ query: { status: payListState.status } }); }
   catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
@@ -55,6 +57,7 @@ async function renderPaymentsPage(keepPane) {
     <section class="hm-split panel sp-split" aria-label="Danh sách đợt thanh toán">
       <div class="hm-list">
         <div class="hm-toolbar"><div class="hm-views" role="group" aria-label="Chế độ xem">${PAY_VIEWS.map(([k, t]) => `<button class="hm-view" type="button" data-paylist="${k}" aria-pressed="${payListState.status === k}">${esc(t)}</button>`).join('')}</div></div>
+        ${spFilterChip(payListState.status === PAY_DEFAULT.status ? [] : [PAY_VIEWS.find(([k]) => k === payListState.status)?.[1] || payListState.status])}
         ${groups ? `<ul class="hm-rows" id="payList" role="listbox" tabindex="0" aria-label="Đợt thanh toán, nhóm theo hạn">${groups}</ul>` : uiEmpty('Không có đợt thanh toán nào. Bước 1: ký hợp đồng. Bước 2: lập lịch thanh toán trong', navLink('spend-contracts', 'inline-link', 'chi tiết hợp đồng') + '. Bước 3: đợt hiện ở đây để nộp hồ sơ và ghi nhận thanh toán.')}
         <div class="hm-hint"><span>${d.items.length} đợt · sớm nhất trước</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>
       </div>
@@ -108,7 +111,8 @@ function payBindList() {
   mount.onclick = (e) => {
     if (spState.sub !== 'payments') return;
     const f = e.target.closest('[data-paylist]');
-    if (f) { payListState.status = f.dataset.paylist; return renderPaymentsPage(); }
+    if (f) { payListState.status = f.dataset.paylist; spFilterSave('payments', payListState, PAY_DEFAULT); return renderPaymentsPage(); }
+    if (e.target.closest('[data-sp-filter-clear]')) { payListState.status = PAY_DEFAULT.status; spFilterSave('payments', payListState, PAY_DEFAULT); return renderPaymentsPage(); }
     const row = e.target.closest('[data-pay-pick]');
     if (row) payOpenPick(row.dataset.payPick);
   };

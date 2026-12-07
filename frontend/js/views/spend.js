@@ -5,9 +5,41 @@
    again by the API — the UI only hides what the user cannot do.
    ========================================================= */
 
+/* Remembered list filters (G-5). The hash is the source of truth (?q=&status=…: survives reload, can be shared); the server keeps the
+   last filter of each list page (uiPref listFilter = JSON {page: query}, shape-checked by backend routers/home.py::_clean_list_filter). */
+const SP_OPEX_DEFAULT = { fy: '', status: 'open', category: '', vendor: '', costCenter: '', q: '', step: '' };
+function spFilterPrefs() {
+  try { const o = JSON.parse(uiPref('listFilter', '') || '{}'); return o && typeof o === 'object' ? o : {}; } catch (err) { return {}; }
+}
+/* Entering a page: a hash with filters (or a ?code= deep link) wins; a bare hash gets the page's last filter, written back with replace. */
+function spFilterEnter(page, keys) {
+  const p = uiHashParams();
+  if (keys.some(k => p.has(k)) || p.has('code')) return p;
+  const saved = new URLSearchParams(spFilterPrefs()[page] || '');
+  uiSetHashParams(Object.fromEntries(keys.map(k => [k, saved.get(k) || ''])));
+  return saved;
+}
+/* `query` = {hashKey: value} for the values that differ from the defaults ('' drops the key). */
+function spFilterSync(page, query) {
+  uiSetHashParams(query);
+  const prefs = spFilterPrefs(), q = new URLSearchParams(Object.entries(query).filter(([, v]) => v)).toString().replace(/\*/g, '%2A');
+  if (q && q.length <= 300) prefs[page] = q; else delete prefs[page];     // over the server's cap: not remembered
+  uiSetPref('listFilter', JSON.stringify(prefs));
+}
+function spFilterLoad(page, filter, defaults) {
+  const p = spFilterEnter(page, Object.keys(defaults));
+  Object.keys(defaults).forEach(k => { filter[k] = p.get(k) ?? defaults[k]; });
+}
+function spFilterSave(page, filter, defaults) {
+  spFilterSync(page, Object.fromEntries(Object.keys(defaults).map(k => [k, filter[k] === defaults[k] ? '' : String(filter[k])])));
+}
+/* "Đang lọc: …" with one button that returns the page to its defaults (handled by the page: data-sp-filter-clear). */
+const spFilterChip = (labels) => labels.length
+  ? `<div class="sp-step-chip sp-filter-chip"><span>Đang lọc: ${labels.map(esc).join(' · ')}</span><button class="chip-x" type="button" data-sp-filter-clear>Xoá lọc ✕</button></div>` : '';
+
 const spState = {
   sub: 'opex', meta: null, list: null, counts: null, loading: false, error: null, bound: false,
-  filter: { fy: '', status: 'open', category: '', vendor: '', costCenter: '', q: '', step: '', page: 1 }, stepLabel: '',
+  filter: { ...SP_OPEX_DEFAULT, page: 1 }, stepLabel: '',
   hosts: null, current: null, settings: {}, selected: '', openSeq: 0,
 };
 // Deep links: #/budget/opex?code=OPX-2026-0001 (reminder e-mails, inbox, search), ?vendor=<id>.
@@ -239,22 +271,15 @@ async function spRenderSpendSub() {
   if (spState.sub === 'docs' && typeof renderDocsPage === 'function') { await renderDocsPage(); return; }
   if (spState.sub === 'item' && typeof renderWorkspacePage === 'function') { await renderWorkspacePage(); return; }
   if (spState.sub === 'payments' && typeof renderPaymentsPage === 'function') { await renderPaymentsPage(); return; }
+  spFilterLoad('opex', spState.filter, SP_OPEX_DEFAULT);
+  spState.filter.page = 1;
   await spLoadList();
   spRenderPage();
   spBindPage();
-
 }
 
-/* Opex list → detail (design-system/ico/pages/danh-sach.md). The pane exists only here and on wide screens;
-   spOpenDetail falls back to the dialog everywhere else (Capex, deep links on phones). */
-function spDetailPane() {
-  const pane = $('#spDetail');
-  return pane && matchMedia('(min-width: 1024px)').matches ? pane : null;
-}
-
-/* Shared by Hợp đồng / Đợt thanh toán: render an object's detail in the page's pane on wide screens, else in the
-   dialog. Same body / ids either way; the dialog's stale copy is cleared so ids stay unique. `title` is escaped HTML. */
-/* List → detail helpers (uiPaneOrDialog, uiListKeys, uiListSelect, uiPanelDialog) live in ui.js (audit FE-20 / FE-25). */
+/* Opex list → detail (design-system/ico/pages/danh-sach.md): the same uiPaneOrDialog / uiListKeys model as Hợp đồng and Tờ trình
+   (ui.js, audit FE-20 / FE-25). The pane exists only here, on wide screens; elsewhere the detail opens in the dialog. */
 
 /* A table, or — with no rows — one empty state outside the scroll area, so its sentence is never clipped at 390 px. */
 const spTableOrEmpty = (head, rows, emptyText, action) => rows
@@ -282,6 +307,12 @@ function spRenderPage() {
       ${it.step ? `<span class="sp-li-s">${spStepLine(it.step)}</span>` : ''}
       <span class="sr-only">${esc(it.displayLabel)}</span></li>`;
   const groups = spBuckets(l.items).map(g => `<li class="hm-group" role="presentation"><span>${esc(g.label)}</span><span class="num">${spMoney(g.sum)}</span></li>${g.items.map(row).join('')}`).join('');
+  const named = (list, v, text) => { const x = list.find(o => String(o.id) === v); return x ? text(x) : v; };
+  const filterLabels = [
+    f.status !== SP_OPEX_DEFAULT.status && (SP_STATUS_FILTER.find(([v]) => v === f.status) || ['', f.status])[1],
+    f.fy && `FY ${f.fy}`, f.category && named(m.categories, f.category, x => x.name), f.vendor && named(m.vendors, f.vendor, x => x.name),
+    f.costCenter && named(m.costCenters, f.costCenter, x => `${x.code} — ${x.name}`), f.q && `“${f.q}”`, f.step && `Bước: ${spState.stepLabel || f.step}`,
+  ].filter(Boolean);
   const extraFilters = [f.fy, f.category, f.vendor, f.costCenter].filter(v => v !== '' && v !== null).length + (SP_VIEWS.some(([v]) => v === f.status) ? 0 : 1);
   $('#spendMount').innerHTML = `
     <div class="kpi-strip-wrap">${uiKpiStrip([
@@ -297,7 +328,7 @@ function spRenderPage() {
           <div class="hm-views" role="group" aria-label="Chế độ xem">${SP_VIEWS.map(([v, t]) => `<button class="hm-view" type="button" data-sp-view="${v}" aria-pressed="${f.status === v}">${esc(t)}${v === 'expiring' && c.expiring ? ` <span class="n">${esc(c.expiring)}</span>` : v === 'overdue' && c.overdue ? ` <span class="n">${esc(c.overdue)}</span>` : ''}</button>`).join('')}</div>
           ${spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="opex"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-sp-new><i data-lucide="plus"></i>Thêm khoản</button>' : ''}
         </div>
-        ${f.step ? `<div class="sp-step-chip"><button class="chip-x" type="button" data-sp-step-clear>Bước: ${esc(spState.stepLabel || f.step)} ✕</button></div>` : ''}
+        ${spFilterChip(filterLabels)}
         <div class="sp-search-row">
           <label class="sr-only" for="spQ">Tìm Opex</label>
           <input id="spQ" type="search" data-sp-filter="q" value="${esc(f.q)}" placeholder="Mã, dịch vụ, NCC, HĐ / PO, serial…">
@@ -322,11 +353,8 @@ function spRenderPage() {
       <div class="hm-detail sp-detail" id="spDetail" aria-live="polite" aria-labelledby="spPaneTitle">${l.items.length ? uiNote('Đang mở…') : uiEmpty('Chọn một khoản ở danh sách bên trái.')}</div>
     </section>`;
   refreshIcons();
-  if (spDetailPane() && l.items.length) {
-    // a deep link (?code=) is opened by renderSpendView: do not race it with the first row
-    const code = l.items.some(it => it.code === spState.selected) ? spState.selected : l.items[0].code;
-    if (!(spPendingLink && spPendingLink.kind === 'code' && !/^(CPX|HD|TT|BG|CTVP|DAIT)-/.test(spPendingLink.value))) spOpenDetail(code);
-  }
+  // a deep link (?code=) is opened by renderSpendView: do not race it with the first row
+  if (!(spPendingLink && spPendingLink.kind === 'code' && !/^(CPX|HD|TT|BG|CTVP|DAIT)-/.test(spPendingLink.value))) uiShowFirst(l.items.map(it => it.code), spState.selected, spOpenDetail, '#spDetail');
 }
 
 let spSearchTimer = null;
@@ -334,27 +362,27 @@ function spBindPage() {
   const mount = $('#spendMount');
   if (spState.bound) return;
   spState.bound = true;
+  const apply = async () => { spState.filter.page = 1; spFilterSave('opex', spState.filter, SP_OPEX_DEFAULT); await spLoadList(); spRenderPage(); };
   mount.addEventListener('change', async (e) => {
     const el = e.target.closest('[data-sp-filter]');
     if (!el || el.dataset.spFilter === 'q') return;
     spState.filter[el.dataset.spFilter] = el.value;
-    spState.filter.page = 1;
-    await spLoadList(); spRenderPage();
+    await apply();
   });
   mount.addEventListener('input', (e) => {
     const el = e.target.closest('[data-sp-filter="q"]');
     if (!el) return;
     clearTimeout(spSearchTimer);
     spSearchTimer = setTimeout(async () => {
-      spState.filter.q = el.value.trim(); spState.filter.page = 1;
-      await spLoadList(); spRenderPage();
+      spState.filter.q = el.value.trim();
+      await apply();
       const box = $('[data-sp-filter="q"]'); if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
     }, 350);
   });
   mount.addEventListener('click', async (e) => {
     const view = e.target.closest('[data-sp-view]');
-    if (view) { spState.filter.status = view.dataset.spView; spState.filter.page = 1; await spLoadList(); spRenderPage(); return; }
-    if (e.target.closest('[data-sp-step-clear]')) { spState.filter.step = ''; spState.filter.page = 1; await spLoadList(); spRenderPage(); return; }
+    if (view) { spState.filter.status = view.dataset.spView; return apply(); }
+    if (spState.sub === 'opex' && e.target.closest('[data-sp-filter-clear]')) { Object.assign(spState.filter, SP_OPEX_DEFAULT); spState.stepLabel = ''; return apply(); }
     const row = e.target.closest('[data-sp-code]');
     if (row) return spOpenDetail(row.dataset.spCode);
     if (e.target.closest('[data-sp-new]')) return spOpenForm(null);
@@ -362,19 +390,8 @@ function spBindPage() {
     if (pg && !pg.disabled) { spState.filter.page = Number(pg.dataset.spPage); await spLoadList(); spRenderPage(); }
   });
   mount.addEventListener('keydown', (e) => {
-    const lb = e.target.closest('#spList');
-    if (!lb || e.ctrlKey || e.metaKey || e.altKey) return;
-    const codes = [...lb.querySelectorAll('[role="option"]')].map(o => o.dataset.spCode);
-    const i = codes.indexOf(spState.selected), k = e.key.toLowerCase();
-    let next = null;
-    if (k === 'arrowdown' || k === 'j') next = codes[Math.min(i + 1, codes.length - 1)];
-    else if (k === 'arrowup' || k === 'k') next = codes[Math.max(i - 1, 0)];
-    else if (k === 'enter' || k === ' ') next = spState.selected || codes[0];
-    if (!next) return;
-    e.preventDefault();
-    const opt = lb.querySelector(`[data-sp-code="${CSS.escape(next)}"]`);
-    if (opt) { lb.setAttribute('aria-activedescendant', opt.id); opt.scrollIntoView({ block: 'nearest' }); }
-    spOpenDetail(next);
+    if (spState.sub !== 'opex' || !e.target.closest('#spList')) return;
+    uiListKeys(e, 'spCode', spState.selected, (code, focus) => spOpenDetail(code, focus));
   });
 }
 
@@ -429,7 +446,7 @@ function spOnce(selector, handler) {
 }
 
 /* ---------- Detail ---------- */
-async function spOpenDetail(code) {
+async function spOpenDetail(code, focus) {
   const seq = ++spState.openSeq;
   let it;
   try {
@@ -493,26 +510,11 @@ async function spOpenDetail(code) {
     spCan('editor') && ['planned', 'active'].includes(it.status) && { attr: 'id="spStop"', label: 'Ngừng' },
     spCan('admin') && { attr: 'id="spDelete"', label: 'Xoá', danger: true },
   ] });
-  const pane = spDetailPane();
-  if (pane) {
-    // pages/danh-sach.md: the object opens beside the list, actions first. Same content and ids as the dialog;
-    // the dialog's stale copy is cleared so the ids stay unique.
-    if ($('#spDialog').open) $('#spDialog').close();
-    $('#spDialogBody').innerHTML = '';
-    spState.selected = it.code;
-    $$('#spList [role="option"]').forEach(o => o.setAttribute('aria-selected', String(o.dataset.spCode === it.code)));
-    const render = () => {
-      pane.innerHTML = `<div class="sp-pane-head"><h3 id="spPaneTitle">${esc(it.title)}</h3><span class="muted-sub">${esc(it.code)}</span></div>
-        <div class="sp-pane-actions">${actions.replace('<span class="src-spacer"></span>', '')}</div>
-        <p class="src-result" id="spDialogMsg" role="status"></p>
-        <div class="sp-dialog-body">${body}</div>`;
-      refreshIcons();
-    };
-    await uiViewSwap(render);
-  } else {
-    uiPanelDialog(`${esc(it.code)} — ${esc(it.title)}`, body, actions);
-  }
-  const body$ = pane || $('#spDialogBody');
+  // beside the list (wide screens) the dialog of another object is closed first; its stale copy is cleared by uiPaneOrDialog
+  if ($('#spDetail') && uiWide() && $('#spDialog').open) $('#spDialog').close();
+  spState.selected = it.code;
+  const body$ = uiPaneOrDialog('#spDetail', esc(it.title), it.code, body, actions);
+  uiListSelect('#spList', 'spCode', it.code, focus);
   dbHydrate(body$);
   body$.onclick = async (e) => {
     if (spHandleRef(e)) return;

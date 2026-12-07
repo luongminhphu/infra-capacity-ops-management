@@ -5,7 +5,8 @@
    of re-implementing the rules here. Shares spState / helpers with spend.js.
    ========================================================= */
 
-const cpxState = { list: null, filter: { fy: '', status: '', q: '', step: '' }, stepLabel: '', bound: false, error: null, selected: '' };
+const CPX_DEFAULT = { fy: '', status: '', q: '', step: '' };
+const cpxState = { list: null, filter: { ...CPX_DEFAULT }, stepLabel: '', bound: false, error: null, selected: '' };
 const CPX_STATUS = { draft: ['na', 'Nháp'], approved: ['ok', 'Đã duyệt'], in_progress: ['ok', 'Đang triển khai'], closed: ['na', 'Đã đóng'] };
 const CPX_OPEX_STATE = { managed: ['na', 'Theo Capex'], confirmed: ['ok', 'Đã xác nhận'], edited: ['warn', 'Đã sửa tay'] };
 // Allowed moves and the role they need — mirrors PROJECT_TRANSITIONS in capex.py (the API re-checks).
@@ -24,6 +25,7 @@ async function cpxLoad() {
 }
 
 async function renderCapexPage() {
+  spFilterLoad('capex', cpxState.filter, CPX_DEFAULT);
   cpxBind();
   await cpxLoad();
   await cpxShow();
@@ -57,7 +59,7 @@ function cpxRender() {
       <div class="hm-list">
         <div class="hm-toolbar">
           ${spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="capex"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-cpx-new><i data-lucide="plus"></i>Thêm dự án</button>' : ''}</div>
-        ${f.step ? `<div class="sp-step-chip"><button class="chip-x" type="button" data-cpx-step-clear>Bước: ${esc(cpxState.stepLabel || f.step)} ✕</button></div>` : ''}
+        ${spFilterChip([f.status && (CPX_STATUS[f.status] || ['', f.status])[1], f.fy && `FY ${f.fy}`, f.q && `“${f.q}”`, f.step && `Bước: ${cpxState.stepLabel || f.step}`].filter(Boolean))}
         <div class="sp-search-row">
           <label class="sr-only" for="cpxQ">Tìm dự án Capex</label>
           <input id="cpxQ" type="search" data-cpx-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên dự án">
@@ -78,6 +80,7 @@ function cpxRender() {
   refreshIcons();
 }
 
+const cpxApply = async () => { spFilterSave('capex', cpxState.filter, CPX_DEFAULT); await cpxLoad(); await cpxShow(); };
 let cpxSearchTimer = null;
 function cpxBind() {
   if (cpxState.bound) return;
@@ -87,19 +90,19 @@ function cpxBind() {
     const el = e.target.closest('[data-cpx-filter]');
     if (!el || el.dataset.cpxFilter === 'q') return;
     cpxState.filter[el.dataset.cpxFilter] = el.value;
-    await cpxLoad(); await cpxShow();
+    await cpxApply();
   });
   mount.addEventListener('input', (e) => {
     const el = e.target.closest('[data-cpx-filter="q"]');
     if (!el) return;
     clearTimeout(cpxSearchTimer);
     cpxSearchTimer = setTimeout(async () => {
-      cpxState.filter.q = el.value.trim(); await cpxLoad(); await cpxShow();
+      cpxState.filter.q = el.value.trim(); await cpxApply();
       const box = $('[data-cpx-filter="q"]'); if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
     }, 350);
   });
   mount.addEventListener('click', (e) => {
-    if (e.target.closest('[data-cpx-step-clear]')) { cpxState.filter.step = ''; return cpxLoad().then(cpxShow); }
+    if (spState.sub === 'capex' && e.target.closest('[data-sp-filter-clear]')) { Object.assign(cpxState.filter, CPX_DEFAULT); cpxState.stepLabel = ''; return cpxApply(); }
     const row = e.target.closest('[data-cpx-code]');
     if (row) return cpxOpenDetail(row.dataset.cpxCode);
     if (e.target.closest('[data-cpx-new]')) return cpxOpenForm(null);
