@@ -119,8 +119,8 @@ async function enFullCard(ci) {
 
 /* L10: the page the user came from names the card's breadcrumb and lights its menu entry. */
 let enFrom = null;
-window.addEventListener('hashchange', (e) => {
-  const old = `#${(e.oldURL || '').split('#')[1] || ''}`;
+window.addEventListener('ico:navigated', (e) => {
+  const old = /** @type {CustomEvent} */ (e).detail.from || '';
   const m = /^#\/([a-z0-9/-]+)/.exec(old);
   if (!m) return;
   const raw = m[1].replace(/\/+$/, ''), id = PATH_PAGE[raw] || PATH_ALIASES[raw] || (NAV_ITEMS[raw] ? raw : null);
@@ -689,12 +689,11 @@ function palGo(i) {
   $('#palDialog').close();
   if (it.entity) { location.hash = uiEntityHref(it.entity.type, it.entity.name, it.entity.vcenterKey, it.entity.id); return; }
   if (it.action) {
-    if (it.action.page) navigateTo(it.action.page);
-    setTimeout(() => it.action.run(), 300);
+    Promise.resolve(it.action.page ? goPage(it.action.page) : true).then(ok => { if (ok) setTimeout(() => it.action.run(), 300); });
     return;
   }
   if (it.page && it.query) location.hash = homeLink(it.page, it.query);
-  else if (it.page) navigateTo(it.page);
+  else if (it.page) goPage(it.page);
 }
 
 document.addEventListener('keydown', (e) => {

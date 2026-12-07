@@ -136,7 +136,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   const go = e.target.closest('[data-db-goto]');
-  if (go) { dbState.selected = go.dataset.dbGoto; spCloseDialog(); navigateTo('spend-docs'); }
+  if (go) { dbState.selected = go.dataset.dbGoto; spCloseDialog(); goPage('spend-docs'); }
 });
 
 /* ---------------------------------------------------------------- links picker (shared by the upload dialog and the detail) */
@@ -153,6 +153,7 @@ async function dbLinkTargets(kind, contractCode) {
 const dbLinkKey = (ls) => ls.map(l => `${l.kind}:${l.id}`).sort().join();
 const dbLinksDirty = () => !!dbState.cur && dbLinkKey(dbState.links || []) !== dbLinkKey(dbState.cur.links);
 const dbIsDirty = () => !!dbState.cur && !!$('#dbQ') && (dbState.dirty || dbLinksDirty());
+uiRegisterUnsaved(dbIsDirty);
 
 /* Chips of chosen links + kind / target selects. `chosen` is the array the caller reads back (mutated in place).
    A target is added only by the "Thêm" button; `unsaved()` (optional) tells whether to show "Chưa lưu" next to the chips. */
@@ -224,7 +225,7 @@ function dbOpenUpload({ link } = {}) {
     try {
       const b = await api.spendDocs.createBundle({ body: fd });
       $('#spDialog').close(); dbState.selected = b.code; dbState.q = '';
-      if (link) return navigateTo('spend-docs');          // opened from a detail: continue in Hồ sơ chứng từ
+      if (link) return goPage('spend-docs');          // opened from a detail: continue in Hồ sơ chứng từ
       await renderDocsPage();
       if (!matchMedia('(min-width: 1024px)').matches) await dbOpen(b.code);
     } catch (err) { spMsg(err.message); }

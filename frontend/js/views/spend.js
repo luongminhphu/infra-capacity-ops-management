@@ -60,13 +60,13 @@ function spOpenLink(link) {
   if (/^HD-/.test(v) && typeof ctOpenDetail === 'function') return ctOpenDetail(v);
   if (/^TT-/.test(v) && typeof ppOpenDetail === 'function') return ppOpenDetail(v);
   if (/^BG-/.test(v) && typeof qtOpen === 'function') { qtState.tab = 'quotes'; return qtOpen(v); }
-  if (/^HSCT-/.test(v) && typeof dbState !== 'undefined') { dbState.selected = v; spCloseDialog(); return navigateTo('spend-docs'); }
+  if (/^HSCT-/.test(v) && typeof dbState !== 'undefined') { dbState.selected = v; spCloseDialog(); return goPage('spend-docs'); }
   if (/^(CTVP|DAIT)-/.test(v) && typeof rnOpen === 'function') return rnOpen(v);
   return spOpenDetail(v);
 }
 const SP_ROUTE_RE = /^#\/(spend-|budget|procure|contracts|docs|docbundles)/;
 if (!SP_ROUTE_RE.test(location.hash || '')) spPendingLink = null;
-window.addEventListener('hashchange', () => {
+window.addEventListener('ico:navigated', () => {
   const m = SP_ROUTE_RE.test(location.hash || '') ? SP_LINK_RE.exec(location.hash || '') : null;
   if (!m) { spPendingLink = null; return; }
   const link = { kind: m[1], value: m[2] };
@@ -140,7 +140,7 @@ function spRunNext(nx, kind, code, title) {
   if (nx.action === 'ct-new') ctOpenCreate({ kind, code, title: `Hợp đồng ${title}` });
   else if (nx.action === 'pp-new' && typeof ppOpenCreate === 'function') ppOpenCreate(kind === 'capex' ? { capexCode: code, subject: title } : { opexCodes: [code], subject: title });
   else if (nx.action === 'pp-open') spOpenLink({ kind: 'code', value: nx.code });
-  else if (nx.action === 'qt-goto') { spCloseDialog(); navigateTo('spend-quotes'); }
+  else if (nx.action === 'qt-goto') { spCloseDialog(); goPage('spend-quotes'); }
   else if (nx.action === 'ct-goto' && typeof ctOpenDetail === 'function') ctOpenDetail(nx.code);
 }
 

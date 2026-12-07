@@ -43,7 +43,7 @@ function applyFeatures(features) {
   // Shortcuts to pages (Mở trang, report of one record) follow the page's own module / role switch.
   $$('#viewReports [data-nav-link]').forEach(el => el.classList.toggle('hidden', !navItemVisible(el.dataset.navLink)));
   if (!navItemVisible(currentNavId())) {
-    history.replaceState(null, '', '#/home');
+    uiReplaceHash('#/home');
     applyInitialRoute();
   }
   syncNavState();
@@ -162,7 +162,7 @@ function syncNavState() {
   updateScopeControls(item);
   const want = `#/${route ? route.path : activeNavId}`;
   const keep = (location.hash.match(/\?.*$/) || [''])[0];     // ?code=… links of reminders stay usable
-  if (location.hash.replace(/\?.*$/, '') !== want) history.replaceState(history.state, '', want + keep);
+  if (location.hash.replace(/\?.*$/, '') !== want) uiReplaceHash(want + keep);
 }
 
 const PAGE_TAB_GROUPS = {
@@ -294,12 +294,21 @@ function navigateTo(id) {
   if (!at || at === document.body || !at.offsetParent || at.closest('#rail, #subNav, dialog')) { const h = $('#pageTitle'); h.tabIndex = -1; h.focus({ preventScroll: true }); }
 }
 
-/* A menu / tab pick: one history entry (Back / Forward = hashchange below); the new page starts without the old page's ?query. */
-function goPage(id) {
-  const to = PAGE_ROUTE[id] && `#/${PAGE_ROUTE[id].path}`;
-  if (to && to !== location.hash) history.pushState(null, '', to);
+/* The one door for a page change the user asks for (menu, tab, Ctrl K, code link): asks before dropping unsaved edits, closes
+   open dialogs, pushes one history entry (a phone detail's entry is replaced) without the old page's ?query. Resolves false if refused. */
+async function goPage(id) {
+  if (!await uiMayLeave()) return false;
+  const to = PAGE_ROUTE[id] && `#/${PAGE_ROUTE[id].path}`, from = uiHist.url;
+  uiClearUnsaved(); uiCloseDialogs();
+  document.querySelectorAll('.hm-split.hm-open').forEach(el => el.classList.remove('hm-open'));
+  if (to && to !== location.hash) uiPush(null, to, !!(history.state && history.state.uiSheet));
   navigateTo(id);
+  uiHist.url = location.hash;
+  uiNavigated(from);
+  return true;
 }
+/* Raised once the router let a page change through; views listen to this, not to hashchange (which fires before the answer to "unsaved?"). */
+const uiNavigated = (from) => window.dispatchEvent(new CustomEvent('ico:navigated', { detail: { hash: location.hash, from } }));
 
 /* #/backup/jobs (new path) or #/bk-jobs (old page id, kept working). */
 function navIdFromHash() {
@@ -332,7 +341,7 @@ function routeUnknown(asked) {
   navPlace(MENU[0], '');
   document.title = 'Không có trang này — Infra Capacity Ops Management';
   activeNavId = '';                       // any menu entry, the previous page included, navigates again
-  history.replaceState(null, '', asked);
+  uiReplaceHash(asked);
 }
 function applyInitialRoute() {
   const id = navIdFromHash() || DEFAULT_PAGE;
@@ -365,25 +374,32 @@ function bindNavigation() {
       if (proxy) { sheet.close(); /** @type {HTMLElement} */ ($(proxy.dataset.proxy)).click(); }
     }
   });
-  // popstate precedes the hashchange of a Back / Forward step; a link click raises hashchange alone
-  let viaHistory = false;
-  window.addEventListener('popstate', () => { viaHistory = true; setTimeout(() => { viaHistory = false; }, 50); });
-  window.addEventListener('hashchange', async e => {
-    const stepped = viaHistory; viaHistory = false;
+  // Back / Forward / link / `location.hash =`: popstate (ui.js) has already noted the step; here the page change is decided
+  window.addEventListener('hashchange', async () => {
+    if (location.hash === uiHist.url) return;                       // our own "stay" restore
+    if (!history.state || history.state.idx == null) {              // a plain link or `location.hash =`: a new entry of ours
+      history.replaceState({ ...history.state, idx: uiHist.idx + 1 }, '');
+      uiHist.idx += 1;
+    }
+    if (uiHist.asking) return;                                      // quick extra steps while asking: the answer decides for all
+    const from = uiHist.url;
     // a new address is a new page: a dialog left open would sit over the wrong page (critique 23/11/2026);
-    // unsaved edits ask first, and "stay" puts the old address back
-    const open = [...document.querySelectorAll('dialog[open]')];
-    if ((open.length || uiDirty) && !await uiMayLeave()) { history.pushState(history.state, '', e.oldURL); return; }
-    uiDirty = false;
-    open.forEach(d => d.close());
-    // phone: the detail is a dialog (no sheet entry), so Back closes it and stays on the list
-    if (stepped && !uiWide() && open.some(d => d.id === 'spDialog')) { history.pushState(history.state, '', e.oldURL); return; }
+    // unsaved edits ask first, and "stay" returns to the entry we were on
+    if (document.querySelector('dialog[open]') || uiHasUnsaved()) {
+      uiHist.asking = true;
+      const ok = await uiMayLeave();
+      uiHist.asking = false;
+      if (!ok) { uiRestore(); return; }
+      if (location.hash === from) { uiHist.stable = uiHist.idx; return; }
+    }
+    uiClearUnsaved(); uiCloseDialogs();
+    uiHist.url = location.hash; uiHist.stable = uiHist.idx;
     const id = navIdFromHash();
     // entity / hardware / any ?query deep link: same page, other object; leaving one (#/demand?id=1 → #/demand) renders the list again
     // (uiSetHashParams uses replaceState, so filter edits never reach this handler)
-    const wasDeep = (e.oldURL || '').includes('#') && e.oldURL.split('#')[1].includes('?');
-    if (id && (routeMissing || id !== activeNavId || id === 'entity' || id === 'hardware' || location.hash.includes('?') || wasDeep)) navigateTo(id);
+    if (id && (routeMissing || id !== activeNavId || id === 'entity' || id === 'hardware' || location.hash.includes('?') || from.includes('?'))) navigateTo(id);
     else if (!id) { const asked = location.hash; syncNavState(); routeUnknown(asked); }   // unknown / switched-off page: keep the current one, say so
+    uiNavigated(from);
   });
 }
 
@@ -451,7 +467,7 @@ async function handleLogout() {
 async function setupLoginOptions() {
   // Invite link: /#passkey_invite=<token> — the fragment never reaches the server; drop it from the address bar now.
   const inv = /^#passkey_invite=([A-Za-z0-9_-]{20,200})$/.exec(window.location.hash || '');
-  if (inv) { window.pkInviteToken = inv[1]; history.replaceState(null, '', window.location.pathname + window.location.search); }
+  if (inv) { window.pkInviteToken = inv[1]; history.replaceState(history.state, '', window.location.pathname + window.location.search); }
   loadLoginBranding();
   const params = new URLSearchParams(window.location.search);
   const loginError = params.get('login_error');
@@ -459,7 +475,7 @@ async function setupLoginOptions() {
     $('#loginError').textContent = loginError;
     params.delete('login_error');
     const q = params.toString();
-    history.replaceState(null, '', window.location.pathname + (q ? '?' + q : '') + window.location.hash);
+    history.replaceState(history.state, '', window.location.pathname + (q ? '?' + q : '') + window.location.hash);
   }
   let cfg = { local: true, entra: false };
   try { cfg = await api.auth.authConfig(); } catch (err) { /* keep local login */ }

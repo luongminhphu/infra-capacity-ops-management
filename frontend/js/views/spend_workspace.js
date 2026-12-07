@@ -101,7 +101,7 @@ async function renderWorkspacePage() {
     const qk = e.target.closest('[data-ws-quick]');
     if (!qk) return;
     const d = wsState.data;
-    if (qk.dataset.wsQuick === 'docs') navigateTo('spend-docs');
+    if (qk.dataset.wsQuick === 'docs') goPage('spend-docs');
     else spRunNext({ action: qk.dataset.wsQuick }, d.kind, d.code, d.title);
   });
   // a dialog opened from here (new contract, proposal…) may have changed the chain: reload when it closes

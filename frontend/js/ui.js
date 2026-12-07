@@ -56,17 +56,32 @@ function uiPaneOrDialog(paneSel, title, code, body, actions) {
     return pane;
   }
   uiPanelDialog(`${esc(code)} — ${title}`, body, actions);
+  const dlg = $('#spDialog');            // a sheet like the inbox's: one history entry, Back closes it
+  if (!dlg.dataset.sheetId) { dlg.dataset.sheetId = String(++uiHist.sheet); uiPush({ uiSheet: uiHist.sheet }, location.href); }
   return $('#spDialogBody');
 }
+
+/* History bookkeeping, one gate for the whole app. Every entry we create carries `state.idx` (rising; kept by replaceState),
+   so "stay" after a Back / Forward / link step goes back with history.go(stable - idx) instead of pushing a copy.
+   `stable` = idx of the position last let through (survives several steps while asking), `url` = its hash (restore events carry the same hash: ignored). */
+const uiHist = { idx: (history.state && history.state.idx) || 0, stable: 0, url: location.hash, sheet: 0, asking: false };
+uiHist.stable = uiHist.idx;
+if (!history.state || history.state.idx == null) history.replaceState({ ...history.state, idx: uiHist.idx }, '');
+function uiPush(state, url, replace) {
+  if (replace) history.replaceState({ ...state, idx: uiHist.idx }, '', url);
+  else { history.pushState({ ...state, idx: uiHist.idx + 1 }, '', url); uiHist.idx += 1; }
+  uiHist.stable = uiHist.idx; uiHist.url = location.hash;
+}
+const uiRestore = () => { if (uiHist.stable !== uiHist.idx) history.go(uiHist.stable - uiHist.idx); };
 
 /* Below 1024 px a list → detail split opens its detail as a full-screen sheet (MASTER §1.3): focus its back button;
    closing returns focus to the selected row of the list. One mechanism for the inbox and the incident list. */
 function uiSheet(split, on) {
   if (!split) return;
-  // opening pushes one history entry (same URL: no hashchange, no re-render); closing goes back through it, so the phone's
-  // Back gesture and the "Về danh sách" button take the same path (popstate below)
-  if (on && !split.classList.contains('hm-open')) history.pushState({ uiSheet: 1 }, '', location.href);
-  if (!on && history.state && history.state.uiSheet) { history.back(); return; }
+  // opening pushes one history entry (same URL: no hashchange, no re-render) tagged with the sheet's id; closing goes back
+  // through it, so the phone's Back gesture and the "Về danh sách" button take the same path (popstate below)
+  if (on && !split.classList.contains('hm-open')) { split.dataset.sheetId = String(++uiHist.sheet); uiPush({ uiSheet: uiHist.sheet }, location.href); }
+  if (!on && history.state && split.dataset.sheetId && String(history.state.uiSheet) === split.dataset.sheetId) { history.back(); return; }
   uiSheetSet(split, on);
 }
 function uiSheetSet(split, on) {
@@ -91,9 +106,18 @@ document.addEventListener('keydown', (e) => {     // Esc closes a phone sheet, f
   const open = t.closest && t.closest('.hm-split.hm-open');
   if (open) { e.preventDefault(); uiSheet(open, false); }
 });
-window.addEventListener('popstate', (e) => {
-  const open = document.querySelector('.hm-split.hm-open');
-  if (open && !(e.state && e.state.uiSheet)) uiSheetSet(open, false);
+window.addEventListener('popstate', async (e) => {
+  const st = e.state, sid = st && st.uiSheet != null ? String(st.uiSheet) : '';
+  if (st && st.idx != null) uiHist.idx = st.idx;
+  const open = /** @type {HTMLElement|null} */ (document.querySelector('.hm-split.hm-open'));
+  if (open && open.dataset.sheetId !== sid) uiSheetSet(open, false);
+  // phone Finance detail (#spDialog) shares the mechanism; a step that also changes the page is asked by the hashchange handler
+  const dlg = $('#spDialog');
+  if (dlg && dlg.open && dlg.dataset.sheetId && dlg.dataset.sheetId !== sid && location.hash === uiHist.url) {
+    if (uiDirty && !await uiConfirmDiscard()) { uiRestore(); return; }
+    delete dlg.dataset.sheetId; dlg.close();
+  }
+  if (!uiHist.asking && location.hash === uiHist.url) uiHist.stable = uiHist.idx;     // a sheet step: accepted
 });
 const UI_SHEET_MQ = matchMedia('(max-width:1023px)');
 const uiSheetMode = () => UI_SHEET_MQ.matches;
@@ -116,7 +140,7 @@ const UI_GROUP_LABEL = { crit: 'Vượt ngưỡng', bad: 'Cảnh báo', warn: 'T
 const UI_LEVEL_RANK = { crit: 0, bad: 1, warn: 2, ok: 3, na: 4 };
 const uiWorst = (...levels) => levels.reduce((a, b) => ((UI_LEVEL_RANK[b] ?? 9) < (UI_LEVEL_RANK[a] ?? 9) ? b : a));
 /* Rewrite the hash (selection / tab) without a history step and without dropping the sheet's history state. */
-const uiReplaceHash = (hash) => history.replaceState(history.state, '', hash);
+const uiReplaceHash = (hash) => { history.replaceState(history.state, '', hash); uiHist.url = location.hash; };
 /* Page filters live in the hash (?q=&level=…): read on entry with uiHashParams, write back with uiSetHashParams (empty value drops the key). */
 const uiHashParams = () => new URLSearchParams(location.hash.split('?')[1] || '');
 function uiSetHashParams(obj) {
@@ -215,9 +239,13 @@ function uiPanelDialog(title, body, actions) {
     dlg.dataset.bound = '1';
     uiTrackDirty(dlg);
     // Esc / × / Huỷ ask first when the user typed something; closing by code (after a save) never asks
-    dlg.addEventListener('click', async (e) => { if (e.target.closest('[data-sp-close]') && await uiMayLeave()) dlg.close(); });
-    dlg.addEventListener('cancel', async (e) => { if (!uiDirty) return; e.preventDefault(); if (await uiMayLeave()) dlg.close(); });
-    dlg.addEventListener('close', () => { uiDirty = false; dlg.classList.remove('is-dirty'); });
+    dlg.addEventListener('click', async (e) => { if (e.target.closest('[data-sp-close]') && await uiMayCloseDialog()) dlg.close(); });
+    dlg.addEventListener('cancel', async (e) => { if (!uiDirty) return; e.preventDefault(); if (await uiMayCloseDialog()) dlg.close(); });
+    dlg.addEventListener('close', () => {
+      uiDirty = false; dlg.classList.remove('is-dirty');
+      const id = dlg.dataset.sheetId;       // closed by code or a button: step back through the entry the phone detail pushed
+      if (id) { delete dlg.dataset.sheetId; if (history.state && String(history.state.uiSheet) === id) history.back(); }
+    });
   }
 }
 
@@ -239,12 +267,18 @@ function uiTrackDirty(root) {
 function uiMarkClean() {
   uiDirty = false; $('#spDialog')?.classList.remove('is-dirty');
 }
-async function uiMayLeave() {
-  return !uiDirty || uiConfirm('Có thay đổi chưa lưu. Bỏ các thay đổi này?', { okLabel: 'Bỏ thay đổi', danger: true, focusCancel: true });
+/* "Is anything unsaved": the dialog form (uiDirty) plus pages that register their own state (spend_docs, solution). */
+const uiUnsaved = [];
+const uiRegisterUnsaved = (isDirty, clear) => uiUnsaved.push({ isDirty, clear });
+const uiHasUnsaved = () => uiDirty || uiUnsaved.some(u => u.isDirty());
+function uiClearUnsaved() { uiMarkClean(); uiUnsaved.forEach(u => u.clear && u.clear()); }
+const uiConfirmDiscard = () => uiConfirm('Có thay đổi chưa lưu. Bỏ các thay đổi này?', { okLabel: 'Bỏ thay đổi', danger: true, focusCancel: true });
+const uiMayCloseDialog = async () => !uiDirty || uiConfirmDiscard();
+async function uiMayLeave() { return !uiHasUnsaved() || uiConfirmDiscard(); }
+function uiCloseDialogs() {
+  document.querySelectorAll('dialog[open]').forEach(d => { delete /** @type {HTMLElement} */ (d).dataset.sheetId; d.close(); });
 }
-window.addEventListener('beforeunload', (e) => {
-  if (uiDirty || (typeof dbIsDirty === 'function' && dbIsDirty())) { e.preventDefault(); e.returnValue = ''; }
-});
+window.addEventListener('beforeunload', (e) => { if (uiHasUnsaved()) { e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('keydown', (e) => {               // Esc in a detail pane hands focus back to the selected row of its list
   if (e.key !== 'Escape') return;
   const t = /** @type {Element} */ (e.target);

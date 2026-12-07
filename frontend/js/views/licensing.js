@@ -141,7 +141,7 @@ function bindLicensingView() {
   if (st.bound) return;
   st.bound = true;
   // Sub-pages (hardware / os / assess / whatif / snapshots) are chosen from the
-  // sidebar; navigateTo() sets st.sub before calling renderLicensingView().
+  // sidebar; the router sets st.sub before calling renderLicensingView().
   $('#btnLicRefresh').addEventListener('click', async () => { await licLoad(true); renderLicBody(); });
   $('#licScopeBar').addEventListener('click', async (e) => {
     const chip = e.target.closest('[data-lic-scope]');
