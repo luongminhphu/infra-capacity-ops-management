@@ -220,6 +220,7 @@ def _detail(db: Session, p: Proposal) -> Dict[str, Any]:
         "file": service.file_out(f) if f else None, "aiProvider": p.ai_provider_used, "aiModel": p.ai_model,
         "generatedAt": to_iso_utc(p.generated_at), "generatedBy": p.generated_by,
         "contracts": [{"code": c.code, "title": c.title, "status": c.status} for c in linked],
+        "approvedAt": to_iso_utc(p.approved_at), "approvedBy": p.approved_by, "imported": bool(p.imported),
         "createdBy": p.created_by, "createdAt": to_iso_utc(p.created_at), "updatedBy": p.updated_by,
         "updatedAt": to_iso_utc(p.updated_at),
     }
@@ -260,6 +261,8 @@ def _links(db: Session, data: Dict[str, Any], quote: Optional[QuoteRequest] = No
     opex_codes = [str(c).strip() for c in (data.get("opexCodes") or []) if str(c).strip()]
     capex_code = str(data.get("capexCode") or "").strip()
     if quote is not None and not opex_codes and not capex_code:
+        if quote.opex_id:
+            return [db.get(OpexItem, quote.opex_id)], None
         return [], (db.get(CapexProject, quote.capex_project_id) if quote.capex_project_id else None)
     if bool(opex_codes) == bool(capex_code):
         _bad("Tờ trình gắn với một dự án Capex, một / nhiều khoản Opex (không cả hai) hoặc một gói so sánh báo giá.")
@@ -306,6 +309,48 @@ def create_proposal(request: Request, data: Dict[str, Any] = Body(...), user: Us
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(409, "Không tạo được mã tờ trình (trùng do thao tác đồng thời) — thử lại.") from exc
+    return _detail(db, p)
+
+
+@router.post("/import")
+async def import_approved(request: Request, file: UploadFile = File(...), kind: str = Form(...), subject: str = Form(...),
+                          approvedAt: str = Form(...), opexCodes: Optional[str] = Form(default=None),
+                          capexCode: Optional[str] = Form(default=None), department: Optional[str] = Form(default=None),
+                          user: User = Depends(require_spend("approver")), db: Session = Depends(get_db)):
+    """An already approved tờ trình entered from its signed PDF (old data): status approved, no Word draft."""
+    if kind not in PROPOSAL_KINDS:
+        _bad("Loại tờ trình phải là A hoặc B.")
+    approved_on = service._date(approvedAt, "Ngày duyệt")
+    if approved_on > fiscal.today_vn():
+        _bad("Ngày duyệt không được sau hôm nay.")
+    subject = service._text(subject, "nội dung “Về việc”", 255, required=True)
+    opex_rows, cpx = _links(db, {"opexCodes": [c for c in (opexCodes or "").split(",")], "capexCode": capexCode})
+    t = (db.query(ProposalTemplate).filter_by(kind=kind).order_by(ProposalTemplate.active.desc(), ProposalTemplate.id).first())
+    if t is None:
+        raise HTTPException(409, f"Chưa có mẫu tờ trình loại {kind} — thêm ở Cài đặt → Chi phí & nhắc hạn → Mẫu tờ trình trước khi nhập.")
+    row, tmp, final = files.store(db, await files.read_upload(file), file.filename, user.username, allowed=(files.PDF,))
+    try:
+        cfg = spend_settings.load(db)
+        p = Proposal(kind=kind, template_id=t.id, status="approved", imported=True, created_by=user.username, subject=subject,
+                     department=service._text(department or cfg.proposal_department, "đơn vị đề xuất", 128),
+                     capex_project_id=cpx.id if cpx else None, file_id=row.id,
+                     approved_at=dt.datetime.combine(approved_on, dt.time(5, 0)), approved_by=user.username)
+        p.code = codes.next_code(db, "proposal", cpx.fiscal_year if cpx else fiscal.fiscal_year(approved_on, cfg.fiscal_start_month))
+        db.add(p)
+        db.flush()
+        db.add_all([ProposalOpex(proposal_id=p.id, opex_id=o.id) for o in opex_rows])
+        service.audit(db, user, request, "spend.proposal.import", code=p.code, kind=kind, approvedAt=approved_on.isoformat(),
+                      opex=[o.code for o in opex_rows], capex=cpx.code if cpx else None, file=row.original_name, sha256=row.sha256)
+        db.commit()
+        files.finalize(tmp, final)
+    except IntegrityError as exc:
+        db.rollback()
+        files.discard(tmp)
+        raise HTTPException(409, "Không tạo được mã tờ trình (trùng do thao tác đồng thời) — thử lại.") from exc
+    except Exception:
+        db.rollback()
+        files.discard(tmp)
+        raise
     return _detail(db, p)
 
 
@@ -357,7 +402,9 @@ def change_status(code: str, command: str, request: Request, user: User = Depend
         raise HTTPException(409, f"Tờ trình đang ở trạng thái “{STATUS_LABELS[p.status]}”.")
     if command == "submit" and not p.file_id:
         raise HTTPException(409, "Soạn file tờ trình trước khi trình.")
-    _set_if_status(db, p, src, status=dst, updated_at=dt.datetime.utcnow(), updated_by=user.username)
+    now = dt.datetime.utcnow()
+    extra = {"approved_at": now, "approved_by": user.username} if command == "approve" else {}
+    _set_if_status(db, p, src, status=dst, updated_at=now, updated_by=user.username, **extra)
     service.audit(db, user, request, "spend.proposal.status", code=p.code, status=[src, dst])
     db.commit()
     return _detail(db, p)

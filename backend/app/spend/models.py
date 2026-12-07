@@ -456,6 +456,9 @@ class Proposal(_Audited, Base):
     ai_model = Column(String(64), nullable=True)
     generated_at = Column(DateTime, nullable=True)
     generated_by = Column(String(255), nullable=True)
+    approved_at = Column(DateTime, nullable=True)
+    approved_by = Column(String(255), nullable=True)
+    imported = Column(Boolean, nullable=True, default=False, server_default=text("false"))   # approved tờ trình entered from its PDF
 
 
 class ProposalOpex(Base):
@@ -584,6 +587,7 @@ class QuoteRequest(_Audited, Base):
         CheckConstraint("min_quotes BETWEEN 1 AND 10", name="ck_quote_min"),
         CheckConstraint("(status IN ('selected', 'closed')) = (selected_quotation_id IS NOT NULL)", name="ck_quote_selected"),
         CheckConstraint("estimate_amount IS NULL OR estimate_amount >= 0", name="ck_quote_estimate"),
+        CheckConstraint("opex_id IS NULL OR capex_project_id IS NULL", name="ck_quote_one_budget"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -593,6 +597,7 @@ class QuoteRequest(_Audited, Base):
     description = Column(Text, nullable=True)
     capex_project_id = Column(Integer, ForeignKey("capex_projects.id", ondelete="RESTRICT"), nullable=True, index=True)
     renovation_project_id = Column(Integer, ForeignKey("renovation_projects.id", ondelete="RESTRICT"), nullable=True, index=True)
+    opex_id = Column(Integer, ForeignKey("opex_items.id", ondelete="RESTRICT"), nullable=True, index=True)
     estimate_amount = Column(BigInteger, nullable=True)          # dự toán (before VAT), compared with the chosen quote
     min_quotes = Column(Integer, nullable=False, default=3)
     status = Column(String(10), nullable=False, default="draft")

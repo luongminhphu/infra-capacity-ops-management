@@ -18,7 +18,7 @@ from ..database import get_db
 from ..features import require_feature
 from ..models import User
 from ..pagination import paginate
-from ..spend import execution, files, fiscal, service
+from ..spend import execution, files, fiscal, payments as payment_ops, service
 from ..spend.models import (
     Contract, ContractPayment, PaymentDocDefault, PaymentDocument, SpendFile, SpendVendor,
 )
@@ -386,6 +386,13 @@ def mark_paid(code: str, payment_id: int, request: Request, data: Dict[str, Any]
               user: User = Depends(require_spend("approver")), db: Session = Depends(get_db)):
     c = _contract(db, code)
     p = _payment(db, c, payment_id)
+    if data.get("legacy") is True and p.status == "pending":
+        payment_ops.mark_paid_legacy(
+            db, user, request, c, p, service._date(data["paidAt"], "Ngày thanh toán") if data.get("paidAt") else None,
+            service._money(data["paidAmount"], "Số tiền đã trả") if data.get("paidAmount") not in (None, "") else None,
+            service._text(data.get("paymentRef"), "số chứng từ", 64))
+        db.commit()
+        return _out(db, c)
     if p.status != "submitted":
         raise HTTPException(409, "Chỉ ghi nhận thanh toán cho đợt đã nộp đủ hồ sơ.")
     p.paid_at = service._date(data["paidAt"], "Ngày thanh toán") if data.get("paidAt") else fiscal.today_vn()
@@ -407,7 +414,7 @@ def undo_paid(code: str, payment_id: int, request: Request, user: User = Depends
     if p.status != "paid":
         raise HTTPException(409, "Đợt chưa được ghi nhận thanh toán.")
     before = _snapshot(p)
-    p.status, p.paid_at, p.paid_by, p.paid_amount, p.payment_ref = "submitted", None, None, None, None
+    p.status, p.paid_at, p.paid_by, p.paid_amount, p.payment_ref = ("submitted" if p.submitted_at else "pending"), None, None, None, None
     _touch(db, p, user)
     service.audit(db, user, request, "spend.payment.unpay", code=c.code, seq=p.seq, before=before)
     db.commit()
