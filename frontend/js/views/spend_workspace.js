@@ -19,7 +19,11 @@ function wsParams() {
   return { kind: q.get('k') === 'capex' ? 'capex' : 'opex', code: q.get('c') || '' };
 }
 
+const WS_UNIT = { proposal: 'tờ trình', quote: 'gói', contract: 'hợp đồng', payments: 'đợt', docs: 'bộ' };
+// The stepper is one-way (data after the current step shows as "todo"), so a block that already holds records says so instead of "Chưa tới"
 function wsStateHtml(b, terminal) {
+  const n = (b.items || []).length;
+  if (b.state === 'todo' && n) return uiTag(`Đã có ${uiNumber(n)} ${WS_UNIT[b.key]}`);
   if (terminal && b.state === 'todo') return '';     // closed line: an empty block is neither "xong" nor "chưa tới"
   return b.state === 'warn' ? uiPill('warn', 'THEO DÕI') : uiTag(WS_STATE[b.state] || b.state);
 }

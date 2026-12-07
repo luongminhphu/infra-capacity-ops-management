@@ -1538,3 +1538,4 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 /* Year bullets inside the half-width card: figures go under the bar so money never breaks before "đ" */
 .sr-two .sr-year{grid-template-columns:64px minmax(0,1fr);}
 .sr-two .sr-year-val{grid-column:2;text-align:left;}
+.sp-li:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-2px;}

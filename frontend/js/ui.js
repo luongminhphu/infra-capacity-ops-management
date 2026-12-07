@@ -217,13 +217,13 @@ function uiListSelect(listSel, keyAttr, key, focus) {
   lb.querySelectorAll('[role="option"]').forEach(o => { const on = o.dataset[keyAttr] === String(key); o.setAttribute('aria-selected', String(on)); if (on) sel = o; });
   if (sel) {
     lb.setAttribute('aria-activedescendant', sel.id);
-    if (focus) sel.scrollIntoView({ block: 'nearest' });
+    if (focus) { sel.tabIndex = -1; sel.focus(); }     // the row itself takes keyboard focus (J / K move it, screen readers announce it)
     else {
       const box = [lb, lb.parentElement].find(x => x && x.scrollHeight > x.clientHeight + 1);
       if (box) { const r = sel.getBoundingClientRect(), bx = box.getBoundingClientRect(); if (r.top < bx.top || r.bottom > bx.bottom) box.scrollTop += r.top - bx.top - 8; }
     }
   } else lb.removeAttribute('aria-activedescendant');
-  if (focus) lb.focus();
+  if (focus && !sel) lb.focus();
 }
 
 
