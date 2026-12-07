@@ -3,11 +3,13 @@ Tài chính PR3: `/impeccable critique` từ 29/40 lên ≥ 36/40 (vươn 40). N
 (dual-agent, 1440 + 390, demo có seed). Mỗi heuristic đang 3 → 4 và H4 2 → 4, trừ H7 (chọn nhiều = gói X-2 + X-9, PR riêng theo D19).
 
 # Ngoài phạm vi
+- Biểu đồ trong PDF / Excel Tổng quan ngân sách (lần này chỉ web; báo cáo giữ bảng như cũ).
 - Giải pháp & báo giá (`spend_quote.js`): không thêm liên kết / nút.
 - X-2 hoàn tác nhập Excel, X-9 chọn nhiều Opex (PR riêng, D19); X-1 xoá trễ, X-3 nháp tự động, X-10 nhân bản (H7 / H5 đã có Hoàn tác + G-1).
 - Đổi token / font / bảng màu (MASTER).
 
 # Ràng buộc & quyết định
+- D5 (07/12, yêu cầu chủ sản phẩm): Tổng quan ngân sách có thống kê trực quan (biểu đồ, heatmap) — theo MASTER §8: ≤ 3 màu series + xám "Khác", thang `--chart-seq` một sắc cho độ lớn, một trục Y, chú giải + "Xem bảng", trạng thái 4 mức chỉ dùng cho trạng thái; vẽ bằng `uiChart` (Chart.js đã vendor) hoặc lưới HTML cho heatmap, không thêm thư viện.
 - D1: mọi helper mới ở `ui.js` / `spend.js` dùng chung, không vá riêng từng trang (quy tắc 12; mức 4 = "mọi nơi").
 - D2: "Hồ sơ khoản chi", "Bước tiếp:", stepper, Hoàn tác giữ nguyên hành vi PR #301 (D18–D20 trong HISTORY).
 - D3: so sánh kế hoạch năm sau là logic `spend/budget_plan.py` → test số liệu cụ thể (quy tắc 11).
@@ -52,7 +54,9 @@ Tài chính PR3: `/impeccable critique` từ 29/40 lên ≥ 36/40 (vươn 40). N
 | P-6 | Back / Forward toàn app (push ở cú bấm, cờ popstate, sheet, không mang query), `hashchange` hỏi `uiMayLeave`, race `pending` spend + infra (H3) | — (chủ sản phẩm đồng ý 07/12) | Cao | done (3ab3a1a), Gate 2 |
 | P-6b | Sửa Gate 2 P-6: goPage một cửa (Ctrl K, link view), hoàn tác bằng idx, chi tiết điện thoại theo uiSheet, uiHasUnsaved chung, sự kiện ico:navigated, single-flight (H3) | P-6, P-1 | Cao | done (b608aa3), Gate 2 vòng 2 → P-6c |
 | P-6c | Sửa Gate 2 vòng 2 P-6b: uiMarkDirty Hồ sơ chứng từ, id sheet sau reload, mục không idx, restore một lần, không đóng dialog trước goPage, kiểm tĩnh pushState (H3) | P-6b, P-7 | Cao | todo |
-| P-R | Agent rà bảng "Mức 4" 9 trang × 2 khổ, ra task bổ sung | P-8c, P-2b, P-6 | — | todo |
+| P-11 | Biểu đồ Tổng quan ngân sách — dữ liệu: `spend/report.py` thêm ma trận hết hạn Opex 12 tháng × loại chi phí, dòng tiền theo tháng (đã trả / còn lịch) từ đợt thanh toán; một nguồn số cho web (PDF / Excel giữ nguyên lần này) + test số liệu | P-2b | TB (tiền, quy tắc 11) | todo |
+| P-12 | Biểu đồ Tổng quan ngân sách — web: theo năm (cột chồng Opex / Capex), loại chi phí + NCC (thanh ngang top N + "Khác"), heatmap hết hạn (thang `--chart-seq`, ô bấm mở danh sách), dòng tiền theo tháng; `uiChart` + `icoDataTable`, ≤ 3 màu, một trục, tooltip, 1440 + 390, sáng / tối | P-11 | TB | todo |
+| P-R | Agent rà bảng "Mức 4" 9 trang × 2 khổ, ra task bổ sung | P-8c, P-2b, P-6c, P-12 | — | todo |
 | P-10 | Chấm lại critique dual-agent (tối đa 2 vòng) | P-R | — | todo |
 
 # Hoãn (rà soát 07/12/2026 — nguồn duy nhất cho việc hoãn; làm xong thì xoá dòng)
