@@ -260,7 +260,8 @@ def apply_fields(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSe
     item.title = _text(data.get("title"), "nội dung dịch vụ", 255, required=True)
     item.description = _text(data.get("description"), "mô tả", 5000)
     item.vendor_id = resolve_vendor(db, data, user, request)
-    item.contract_ref = _text(data.get("contractRef"), "mã hợp đồng", 64)
+    if creating or "contractRef" in data:     # the edit form omits the box once a contract is attached: keep the old value
+        item.contract_ref = _text(data.get("contractRef"), "mã hợp đồng", 64)
     item.po_ref = _text(data.get("poRef"), "mã PO", 64)
     item.start_date = _date(data.get("startDate"), "Ngày bắt đầu")
     item.end_date = _date(data.get("endDate"), "Ngày kết thúc")
