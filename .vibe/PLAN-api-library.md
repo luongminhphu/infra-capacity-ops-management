@@ -39,30 +39,31 @@ Quy tắc mới trong CLAUDE.md (quy tắc 13), có test chặn: endpoint mới 
     - không có gì → công khai (chỉ các route trong allowlist sẵn có).
   - Tính năng (`require_feature`) suy cùng cách.
   - Tham số path / query, có body hay không, kiểu trả (JSON hay file) suy từ `route.dependant` + `response_class`.
-- **D6 — Client JS sinh tự động, commit kết quả**
-  - `backend/scripts/gen_api_client.py` đọc `api_catalog.build(app)` và ghi:
-    - `frontend/js/api/<namespace>.js` (mỗi nhóm một file);
-    - `frontend/js/api/index.js` (`const api = {}` và helper).
-  - Test so file trên đĩa với output sinh trong bộ nhớ; lệch thì fail, báo lệnh chạy lại.
-  - Tên hàm = tên hàm Python của endpoint, chuyển sang camelCase.
-  - Trùng tên trong cùng namespace thì generator báo lỗi; sửa bằng `name=` trên decorator.
-- **D7 — Chữ ký hàm**
-  - Dạng gọi: `api.spend.getOpex(code, opts)`. Tham số path theo thứ tự trong path, rồi `opts = {query, body, signal, headers}`.
-    - `body` là object thì tự `JSON.stringify`; là `FormData` thì gửi nguyên.
-    - `query` đi qua `apiQuery`: mảng thì lặp khoá.
-  - `.url(pathParams…, query)` trả đường dẫn đầy đủ `/api/…`, dùng cho `uiDownload`, `<a href>`, `<img src>`.
-  - Mọi lời gọi vẫn qua `apiRequest`, nên giữ nguyên retry, lỗi tiếng Việt, xử lý 401 và bộ lọc owner.
-- **D8 — Nạp script**
-  - `index.html` nạp `js/api/index.js` và mọi file nhóm trước `js/views/*`. Tổng dự kiến 60–80 KB chưa nén.
-  - Không nạp theo trang: thư viện phải có trước mọi view, kể cả view nạp bằng `uiRequire`.
-- **D9 — Chuyển toàn bộ view**
-  - Sau khi chuyển, `apiRequest(`, `uiDownload(` và chuỗi `'/api/'` chỉ còn được phép trong `js/api.js`, `js/api/*`, `js/owner_scope.js`.
-  - Test quét `frontend/js/**/*.js` và `index.html`; allowlist rỗng ở cuối PR.
+- **D6 — Client JS sinh tự động, commit kết quả** (C-01, C-06, C-10)
+  - `backend/scripts/gen_api_client.py` đọc `api_catalog.build(app)` và ghi **một file** `frontend/js/api_client.js`, gắn namespace vào object `api` sẵn có (`api.spend = {…}`); không khai `const` mới.
+  - File sinh không chứa `summary` / quyền (C-05). Test so file trên đĩa với output sinh trong bộ nhớ.
+  - Tên hàm = tên hàm Python dạng camelCase. Trùng tên trong namespace thì sửa bằng `name=` ở AL-1; sau AL-1 tên đóng băng.
+- **D7 — Chữ ký hàm** (C-02, C-04)
+  - Gọi thường: `api.spend.getOpex(code, opts)`, với `opts = {query, body, headers, cache}`.
+    - Tham số path theo thứ tự trong path; ném lỗi nếu là `undefined` / `null` / object.
+    - `body` là object thì `JSON.stringify`; là `FormData` thì gửi nguyên.
+    - `query` nhận object, `URLSearchParams` hoặc chuỗi. Bỏ `undefined` / `null`, giữ `''`; mảng thì lặp khoá.
+    - `cache: true` → `apiCached`.
+  - `.url(path…, query)`: đường dẫn `/api/…` đã gắn bộ lọc owner, dùng cho `<a href>` / `<img src>`.
+  - `.download(path…, opts, tênMặcĐịnh)`: qua `uiDownload`, giữ method và body.
+  - Mọi lời gọi qua `apiRequest`. Không có `signal`.
+- **D8 — Nạp script:** `index.html` nạp `js/api_client.js` ngay sau `js/api.js`, trước mọi view.
+- **D9 — Chặn đường gọi thẳng** (C-08)
+  - Ngoài lõi (`js/api.js` phần lõi, `js/api_client.js`, `js/owner_scope.js`) không còn `apiRequest(`, `apiCached(`, `uiDownload(`, `API_BASE` hay chuỗi `/api[/'"\`$]`.
+  - Allowlist từng mục kèm lý do: `ui.js` định nghĩa `uiDownload`; link SSO `/api/auth/oidc/login` ở `index.html` / `app.js`.
 - **D10 — Trang tra cứu admin**
-  - Vị trí: Hệ thống → **Thư viện API** (`#/system/api`), `require_admin`, đọc `GET /api/admin/api-catalog`.
-  - Nội dung: lọc theo nhóm; ô tìm theo đường dẫn / mô tả / tên hàm JS; bảng gồm Method, Đường dẫn, Mô tả, Quyền, Tham số, Hàm JS.
-  - Nút "Tải openapi.json".
-  - Không xuất báo cáo, nên quy tắc 10 không áp dụng.
+  - Hệ thống → **Thư viện API** (`#/system/api`), `require_admin`, đọc `GET /api/admin/api-catalog`.
+  - Bộ lọc nhóm; ô tìm; bảng Method · Đường dẫn · Mô tả · Quyền tối thiểu · Tham số · Hàm JS.
+  - Nút tải `openapi.json`.
+- **D11 — Kiểm chứng tĩnh trong pytest** (C-03; CI không có node)
+  - Mọi `api.<ns>.<fn>` trong `frontend/js` có trong catalog.
+  - Không có `encodeURIComponent(` trong đối số `api.*.*(`.
+  - Khoá literal trong `query: {…}` thuộc tham số query của route (ngoại lệ ghi rõ).
 
 # Tiêu chí hoàn thành
 - [ ] `/docs`, `/redoc`, `/openapi.json` trả 404. `/api/admin/openapi.json` và `/api/admin/api-catalog`: admin xem được, user nhận 403, chưa đăng nhập nhận 401.
@@ -82,14 +83,16 @@ Quy tắc mới trong CLAUDE.md (quy tắc 13), có test chặn: endpoint mới 
 # Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| AL-1 | Đóng docs công khai; `api_catalog.py` (GROUPS, build, suy quyền); `/api/admin/api-catalog` + `/api/admin/openapi.json`; generator + test khớp; sinh `js/api/` lần đầu + nạp trong `index.html` | — | Cao (auth) | todo |
-| AL-2a..d | `summary=` tiếng Việt cho 557 route, chia 4 nhóm router không trùng file | AL-1 | Thấp | todo |
-| AL-3 | Script smoke Playwright quét mọi route trước khi chuyển (baseline request lỗi) | AL-1 | Thấp | todo |
-| AL-4a..e | Chuyển view sang `api.*`, chia 5 nhóm file JS không trùng | AL-1, AL-3 | TB | todo |
-| AL-5 | Test chặn frontend (allowlist rỗng), trang admin Thư viện API, CLAUDE.md quy tắc 13, docs | AL-2, AL-4 | Thấp | todo |
-| AL-6 | Smoke sau chuyển so với baseline, `/simplify`, Gate 2, `/security-review` | tất cả | — | todo |
+| AL-3 | Smoke baseline Playwright: mở mọi trang + đăng nhập owner, ghi tập (method, path, query) | — | Thấp | todo |
+| AL-1 | Đóng docs; `api_catalog.py` (GROUPS, build, quyền tối thiểu); 2 endpoint admin; sửa trùng tên bằng `name=`; generator + `api_client.js` + nạp trong `index.html`; test khớp + test D11 (chế độ báo cáo) | AL-3 | Cao (auth) | todo |
+| AL-2a..d | `summary=` cho 557 route, 4 nhóm router không trùng file | AL-1 | Thấp | todo |
+| AL-4a..d | Chuyển `views/*.js` sang `api.*`, 4 nhóm file không trùng | AL-1 | TB | todo |
+| AL-4e | Chuyển file ngoài `views/` (`app.js`, `core.js`, `ui.js`, `import.js`, `settings_page.js`, `scope_filter.js`) | AL-1 | TB | todo |
+| AL-4f | Chuyển 91 lời gọi `api.<phẳng>(`, xoá wrapper trong `api.js` | AL-4a..e | TB | todo |
+| AL-5 | Bật test chặn D9 / D11, trang Thư viện API, CLAUDE.md quy tắc 13, docs | AL-2, AL-4f | Thấp | todo |
+| AL-6 | Smoke so tập với baseline, `/simplify`, Gate 2, `/security-review` | tất cả | — | todo |
 
-# Câu hỏi mở cho Gate 1
-- Tên hàm lấy từ tên hàm Python: đổi tên hàm Python là vỡ frontend. Test generator bắt được, nhưng có nên dùng `operation_id` cố định không?
-- Endpoint trả file / streaming / SSE: còn chỗ nào dùng `fetch` trực tiếp (EventSource, upload có tiến độ bằng XHR) cần ngoại lệ không?
-- 496 lời gọi viết tay ghép query theo nhiều kiểu. Chuyển sang object `query` có thể đổi nghĩa (thứ tự, encode, giá trị rỗng).
+Challenge: `.vibe/CHALLENGES-api-library.md` (C-01..C-10).
+
+# Câu hỏi đã trả lời
+Xem Q1–Q4 trong CHALLENGES-api-library.md. Q4 (ai đang dùng `/docs`) chờ chủ sản phẩm.
