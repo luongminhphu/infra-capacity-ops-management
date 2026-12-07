@@ -180,6 +180,7 @@ async function cpxOpenDetail(code, focus) {
   const actions = [
     spCan('admin') ? btn('id="cpxDelete"', 'Xoá', 'btn-secondary btn-danger') : '',
     '<span class="src-spacer"></span>',
+    btn('id="cpxWorkspace"', 'Mở hồ sơ khoản chi'),
     canConfirm && p.items.some(i => i.opex && i.opex.state === 'managed') ? btn('id="cpxConfirm"', 'Xác nhận Opex đã chọn') : '',
     spCan('editor') && !(nx && /^pp-(new|open)$/.test(nx.action)) ? btn('id="cpxProposal"', 'Soạn tờ trình') : '',
     spCan('editor') && p.status !== 'closed' ? btn('id="cpxEdit"', 'Sửa') : '',
@@ -205,6 +206,7 @@ async function cpxOpenDetail(code, focus) {
     }
   };
   spOnce('#cpxEdit', async () => cpxOpenForm(p));
+  spOnce('#cpxWorkspace', async () => spOpenWorkspace('capex', p.code));
   spOnce('#cpxNext', async () => spRunNext(nx, 'capex', p.code, p.name));
   spOnce('#cpxProposal', async () => { if (typeof ppOpenCreate === 'function') ppOpenCreate({ capexCode: p.code, subject: p.name }); });
   spOnce('#cpxConfirm', async () => {

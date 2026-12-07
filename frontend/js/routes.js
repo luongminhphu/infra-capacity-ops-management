@@ -128,6 +128,8 @@ const PAGES = [
       desc: 'Bảo hành, license, bảo trì, dịch vụ thuê ngoài theo năm tài chính; hạn hết hiệu lực và nhắc gia hạn.', scope: [] },
     { id: 'spend-capex', feature: 'spend', spendRole: 'viewer', view: 'spend', sub: 'capex', icon: 'package-plus', label: 'Capex', title: 'Dự án đầu tư (Capex)',
       desc: 'Dự án mua mới gồm nhiều hạng mục; tự sinh Opex gia hạn bảo hành / license dự kiến cho các năm sau.', scope: [] },
+    { id: 'spend-item', feature: 'spend', spendRole: 'viewer', view: 'spend', sub: 'item', icon: 'wallet', label: 'Hồ sơ khoản chi', title: 'Hồ sơ khoản chi',
+      desc: 'Cả chuỗi của một khoản chi: dòng ngân sách, tờ trình, báo giá, hợp đồng, đợt thanh toán và hồ sơ chứng từ — trạng thái từng khối và bước tiếp theo.', scope: [] },
     { id: 'spend-plan', feature: 'spend', spendRole: 'viewer', view: 'spend', sub: 'plan', icon: 'piggy-bank', label: 'Ngân sách năm sau', title: 'Ngân sách năm sau',
       desc: 'Gợi ý từ Opex sắp gia hạn, Opex đã ghi nhận và Capex của năm sau; thêm đề xuất, ưu tiên, trần ngân sách, duyệt và theo dõi thực hiện.', scope: [] },
     { id: 'spend-contracts', feature: 'spend', spendRole: 'viewer', view: 'spend', sub: 'contracts', icon: 'scroll-text', label: 'Hợp đồng', title: 'Hợp đồng',
@@ -242,7 +244,7 @@ const MENU = [
 /* Paths of tabs that moved in the 21/11/2026 regrouping (links in e-mails, bookmarks, docs). */
 const PATH_ALIASES = {
   'health/config': 'infra-config', 'health/lifecycle': 'infra-lifecycle', 'health/datastores': 'infra-ds',
-  'simulate/license': 'lic-whatif', 'assets/inventory': 'inventory', 'docs/reports': 'reports', 'procure/bom': 'bom', 'solution/layouts': 'spend-quote-layouts', 'contracts/docs': 'spend-docs',
+  'simulate/license': 'lic-whatif', 'assets/inventory': 'inventory', 'docs/reports': 'reports', 'procure/bom': 'bom', 'solution/layouts': 'spend-quote-layouts', 'contracts/docs': 'spend-docs', 'budget/item': 'spend-item',
 };
 
 const callIf = (name, ...args) => { const fn = /** @type {any} */ (window)[name]; if (typeof fn === 'function') fn(...args); };
@@ -251,7 +253,7 @@ const callIf = (name, ...args) => { const fn = /** @type {any} */ (window)[name]
    needed — uiRequire('spend').then(...)). Same ?v= fingerprint as index.html, same origin only. */
 const ASSET_V = (() => { try { return new URL(/** @type {HTMLScriptElement} */ (document.currentScript).src).searchParams.get('v') || ''; } catch (e) { return ''; } })();
 const MODULES = {
-  spend: ['spend', 'spend_admin', 'spend_capex', 'spend_report', 'spend_contract', 'spend_proposal', 'spend_payment', 'spend_quote', 'spend_renovation', 'spend_docs', 'spend_plan', 'spend_import', 'payments'],
+  spend: ['spend', 'spend_admin', 'spend_capex', 'spend_report', 'spend_contract', 'spend_proposal', 'spend_payment', 'spend_quote', 'spend_renovation', 'spend_docs', 'spend_workspace', 'spend_plan', 'spend_import', 'payments'],
   bom: ['bom', 'solution'],
   infra: ['infra'],
   reports: ['reports'],

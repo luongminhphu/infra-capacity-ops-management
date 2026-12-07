@@ -22,6 +22,7 @@ function spOpenLink(link) {
   if (/^HD-/.test(v) && typeof ctOpenDetail === 'function') return ctOpenDetail(v);
   if (/^TT-/.test(v) && typeof ppOpenDetail === 'function') return ppOpenDetail(v);
   if (/^BG-/.test(v) && typeof qtOpen === 'function') { qtState.tab = 'quotes'; return qtOpen(v); }
+  if (/^HSCT-/.test(v) && typeof dbState !== 'undefined') { dbState.selected = v; if ($('#spDialog').open) $('#spDialog').close(); return navigateTo('spend-docs'); }
   if (/^(CTVP|DAIT)-/.test(v) && typeof rnOpen === 'function') return rnOpen(v);
   return spOpenDetail(v);
 }
@@ -75,6 +76,7 @@ function spHandleRef(e) {
   spOpenLink({ kind: 'code', value: r.dataset.spRef });
   return true;
 }
+const spOpenWorkspace = (kind, code) => { location.hash = `#/spend-item?${new URLSearchParams({ k: kind, c: code })}`; };
 function spRunNext(nx, kind, code, title) {
   if (nx.action === 'ct-new') ctOpenCreate({ kind, code, title: `Hợp đồng ${title}` });
   else if (nx.action === 'pp-new' && typeof ppOpenCreate === 'function') ppOpenCreate(kind === 'capex' ? { capexCode: code, subject: title } : { opexCodes: [code], subject: title });
@@ -233,6 +235,7 @@ async function spRenderSpendSub() {
   if (spState.sub === 'quote-layouts' && typeof renderQuoteLayoutsPage === 'function') { await renderQuoteLayoutsPage(); return; }
   if (spState.sub === 'renovations' && typeof renderRenovationsPage === 'function') { await renderRenovationsPage(); return; }
   if (spState.sub === 'docs' && typeof renderDocsPage === 'function') { await renderDocsPage(); return; }
+  if (spState.sub === 'item' && typeof renderWorkspacePage === 'function') { await renderWorkspacePage(); return; }
   if (spState.sub === 'payments' && typeof renderPaymentsPage === 'function') { await renderPaymentsPage(); return; }
   await spLoadList();
   spRenderPage();
@@ -452,6 +455,7 @@ async function spOpenDetail(code) {
   const actions = [
     spCan('admin') ? btn('id="spDelete"', 'Xoá', 'btn-secondary btn-danger') : '',
     '<span class="src-spacer"></span>',
+    btn('id="spWorkspace"', 'Mở hồ sơ khoản chi'),
     spCan('approver') && it.status === 'planned' ? btn('id="spConfirm"', 'Xác nhận') : '',
     spCan('approver') && it.status === 'stopped' ? btn('id="spReactivate"', 'Kích hoạt lại') : '',
     spCan('editor') && ['planned', 'active'].includes(it.status) ? btn('id="spStop"', 'Ngừng') : '',
@@ -521,6 +525,7 @@ async function spOpenDetail(code) {
   spOnce('#spStop', async () => spOpenStop(it));
   spOnce('#spEdit', async () => spOpenForm(it));
   spOnce('#spRenew', async () => spOpenRenew(it));
+  spOnce('#spWorkspace', async () => spOpenWorkspace('opex', it.code));
   spOnce('#spNext', async () => spRunNext(nx, 'opex', it.code, it.title));
   spOnce('#spDelete', async () => {
     if (!await uiConfirm(`Xoá vĩnh viễn ${it.code}? Thao tác được ghi nhật ký kiểm toán. Nếu chỉ không dùng nữa, hãy chọn “Ngừng”.`)) return;
