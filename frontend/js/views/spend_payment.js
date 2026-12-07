@@ -49,7 +49,7 @@ function payItemHtml(p, code, pane) {
       <span class="pay-doc-acts">${x.file && /\.pdf$/i.test(x.file.name) && spCan('editor') ? `<button class="btn btn-ghost btn-sm hidden" type="button" data-ai-gate="invoice_read" data-ai-act="invoice" data-ai-args='${esc(JSON.stringify([code, p.id, x.id]))}' data-ai-out="payAi-${esc(x.id)}">AI đọc hoá đơn</button>` : ''}
       ${edit ? `<label class="btn btn-ghost btn-sm pay-file">Đính kèm<input type="file" class="hidden" accept=".pdf,.docx,.xlsx" data-pay-file="${esc(p.id)}:${esc(x.id)}"></label>` : ''}
       ${edit && !x.file ? `<button class="btn btn-ghost btn-sm" type="button" data-pay-pick="${esc(p.id)}:${esc(x.id)}">Chọn từ hồ sơ</button>` : ''}
-      ${edit ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-pay-deldoc="${esc(p.id)}:${esc(x.id)}" aria-label="Xoá hồ sơ ${esc(x.name)}"><i data-lucide="x"></i></button>` : ''}</span>
+      ${edit ? `<button class="btn btn-ghost btn-sm pay-doc-del" type="button" data-pay-deldoc="${esc(p.id)}:${esc(x.id)}" aria-label="Xoá hồ sơ ${esc(x.name)}"><i data-lucide="x"></i></button>` : ''}</span>
       <div class="ai-out pay-ai" id="payAi-${esc(x.id)}" aria-live="polite"></div>
     </li>`).join('');
   const acts = spActionsHtml({

@@ -28,14 +28,14 @@ function wsStateHtml(b, terminal) {
   return b.state === 'warn' ? uiPill('warn', 'THEO DÕI') : uiTag(WS_STATE[b.state] || b.state);
 }
 
-function wsItemHtml(key, it) {
+function wsItemHtml(key, it, hasBtn) {
   if (key === 'proposal') return `<li>${spRefLink(it.code)} ${uiTag(it.statusLabel)}</li>`;
   if (key === 'quote') return `<li>${spRefLink(it.code)} ${uiTag((typeof QT_STATUS !== 'undefined' && QT_STATUS[it.status] || ['', it.status])[1])}</li>`;
   if (key === 'contract') {
     const st = typeof CT_STATUS !== 'undefined' && CT_STATUS[it.status];
     return `<li>${spRefLink(it.code)} ${esc(it.title)} ${st ? uiTag(st[1]) : ''}
       <b class="num">${spMoney(it.value)}</b>${it.valueOverridden ? '' : ' <span class="muted-sub">theo ngân sách</span>'}
-      <span class="muted-sub">Bước tiếp: ${esc(it.step.label)}</span></li>`;
+      ${hasBtn ? '' : `<span class="muted-sub">Bước tiếp: ${esc(it.step.label)}</span>`}</li>`;   // the block's own button is that step
   }
   if (key === 'payments') {
     const wait = it.status === 'pending' && it.requiredMissing.length;
@@ -63,7 +63,7 @@ function wsBlockHtml(b, d) {
   if (b.key === 'line') {
     const s = b.summary;
     body = `<p class="ws-line">Ngân sách <b class="num">${spMoney(s.budget)}</b> · ${uiNumber(s.contracts)} hợp đồng · lịch thanh toán <b class="num">${spMoney(s.scheduled)}</b></p>`;
-  } else if (b.items.length) body = `<ul class="sp-files ws-items">${b.items.map(it => wsItemHtml(b.key, it)).join('')}</ul>`;
+  } else if (b.items.length) body = `<ul class="sp-files ws-items">${b.items.map(it => wsItemHtml(b.key, it, !!nx)).join('')}</ul>`;
   else if (b.key === 'contract' && d.inheritedContract) body = uiEmpty(`Hợp đồng của khoản này nằm ở ${d.inheritedContract}.`, spRefLink(d.inheritedContract));
   else body = wsEmptyHtml(b, nx, w.terminal);
   return `<section class="panel ws-block" aria-labelledby="ws-h-${esc(b.key)}">

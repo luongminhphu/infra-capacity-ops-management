@@ -49,15 +49,8 @@ function ctRender() {
     const g = list.filter(c => c.status === k);
     return g.length ? `<li class="hm-group" role="presentation"><span>${esc(CT_STATUS[k][1])}</span><span>${g.length}</span></li>${g.map(row).join('')}` : '';
   }).join('');
-  const cnt = (k) => list.filter(c => c.status === k).length;
   $('#spendMount').innerHTML = `
     ${ctVerdict()}
-    <div class="kpi-strip-wrap">${uiKpiStrip([
-      { label: 'Nháp', value: String(cnt('draft')), unit: 'hợp đồng', sub: 'Chưa chuyển sang đàm phán' },
-      { label: 'Đang đàm phán', value: String(cnt('negotiating')), unit: 'hợp đồng', sub: 'Còn nhận phiên bản mới' },
-      { label: 'Đã chốt', tip: 'Hai bên đã thống nhất một phiên bản cuối; không nhận phiên bản mới nữa.', value: String(cnt('final')), unit: 'hợp đồng', sub: 'Chờ tải lên bản ký (bản quét PDF)' },
-      { label: 'Đã ký', value: String(cnt('signed')), unit: 'hợp đồng', sub: 'Đã có bản ký, sang đợt thanh toán' },
-    ])}</div>
     <h2 class="sr-only">Danh sách hợp đồng</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách hợp đồng">
       <div class="hm-list">

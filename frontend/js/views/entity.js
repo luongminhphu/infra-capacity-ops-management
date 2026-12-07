@@ -633,7 +633,7 @@ function palPages(q) {
 
 function palActions(q) {
   return PAL_ACTIONS.filter(a => (!a.feature || featureOn(a.feature)) && (!a.role || spendRoleOk(a.role)) && (!a.admin || uiIsAdmin()) && (!a.page || navItemVisible(a.page))
-    && (!q || a.label.toLowerCase().includes(q))).map(a => ({ type: 'action', label: a.label, sub: 'Thao tác', action: a }));
+    && (!q || a.label.toLowerCase().includes(q))).map(a => ({ type: 'action', label: a.label, action: a }));
 }
 
 /* Recently opened spend records (spRecent in spend.js) → palette rows linking to the record; empty box only. */

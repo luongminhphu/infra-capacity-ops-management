@@ -153,11 +153,11 @@ async function cpxOpenDetail(code, focus) {
       : (p.generating && it.plan ? '<span class="muted-sub">Chưa sinh</span>' : '—');
     const box = canConfirm && o && o.state === 'managed'
       ? `<input type="checkbox" data-cpx-pick="${esc(o.code)}" aria-label="Chọn ${esc(o.code)} để xác nhận">` : '';
-    return `<tr><td>${box}</td>
-      <td class="wrap">${esc(it.description)}<span class="muted-sub">${esc(it.categoryName || '')} · ${esc(it.vendorName || 'chưa có NCC')}</span>
+    return `<tr><td class="stack-actions">${box}</td>
+      <td class="wrap" data-label="Hạng mục">${esc(it.description)}<span class="muted-sub">${esc(it.categoryName || '')} · ${esc(it.vendorName || 'chưa có NCC')}</span>
         <span class="muted-sub">${it.coverageYears ? `Đi kèm ${esc(it.coverageYears)} năm` : 'Không có thời hạn đi kèm'} · từ ${spDate(it.startDate || p.goLiveDate)}</span></td>
-      <td class="num">${spMoney(it.amountGross)}</td>
-      <td>${cpxPlanCell(it)}</td><td>${opexCell}</td></tr>`;
+      <td class="num" data-label="Giá trị sau VAT">${spMoney(it.amountGross)}</td>
+      <td data-label="Gia hạn dự kiến">${cpxPlanCell(it)}</td><td data-label="Opex">${opexCell}</td></tr>`;
   }).join('');
   const orphans = p.orphanOpex.length ? `<h3 class="sp-h">Opex của dự án không còn gắn hạng mục</h3>
     <p class="panel-sub">Hạng mục đã bị xoá sau khi khoản Opex được xác nhận hoặc sửa tay — xem lại và ngừng nếu không còn cần.</p>
@@ -165,8 +165,7 @@ async function cpxOpenDetail(code, focus) {
   const dl = (label, value) => `<div class="sp-dl-item"><dt>${label}</dt><dd>${value}</dd></div>`;
   const body = `
     ${spFlowHtml(p.workflow)}
-    <div class="sp-detail-head">${spStatus(...(CPX_STATUS[p.status] || ['na', p.statusLabel]))}</div>
-    ${p.generating ? '' : '<div class="insight-box"><strong>Dự án nháp.</strong> Cột “Gia hạn dự kiến” là bản xem trước; Opex chỉ được sinh khi người có quyền Duyệt duyệt dự án.</div>'}
+    ${p.generating ? `<div class="sp-detail-head">${spStatus(...(CPX_STATUS[p.status] || ['na', p.statusLabel]))}</div>` : '<div class="insight-box"><strong>Dự án nháp.</strong> Cột “Gia hạn dự kiến” là bản xem trước; Opex chỉ được sinh khi người có quyền Duyệt duyệt dự án.</div>'}
     <dl class="sp-dl">
       ${dl('Năm tài chính', `FY ${esc(p.fiscalYear)}`)}
       ${dl('Go-live' + uiInfo('Ngày đưa vào dùng. Thời hạn bảo hành và kỳ Opex gia hạn tính từ ngày này.', 'Go-live'), spDate(p.goLiveDate))}
@@ -178,7 +177,7 @@ async function cpxOpenDetail(code, focus) {
     </dl>
     ${p.description ? `<p class="sp-desc">${esc(p.description)}</p>` : ''}
     <h3 class="sp-h">Hạng mục và Opex gia hạn${uiInfo('Tạo khoản Opex gia hạn: khi duyệt dự án, mỗi hạng mục có số năm bảo hành sinh một khoản Opex cho kỳ sau bảo hành, số tiền = % gia hạn × giá trị hạng mục.', 'Opex gia hạn')}</h3>
-    <div class="table-scroll table-scroll-flat"><table class="data-table">
+    <div class="table-scroll table-scroll-flat"><table class="data-table table-stack table-stack-prose">
       <thead><tr><th></th><th>Hạng mục</th><th class="num">Giá trị sau VAT</th><th>Gia hạn dự kiến</th><th>Opex</th></tr></thead>
       <tbody>${itemRows || uiEmptyRow(5, 'Chưa có hạng mục.')}</tbody></table></div>
     <p class="panel-sub">“Theo Capex”: khoản tự cập nhật khi sửa dự án. Đã xác nhận hoặc sửa tay thì không bị ghi đè — nếu kế hoạch đổi sẽ hiện “Lệch kế hoạch”.</p>

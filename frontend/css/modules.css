@@ -1572,3 +1572,9 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 .sp-form .field .cp-list span.muted-sub{color:var(--text-secondary);}
 .pay-total{margin:var(--space-2,8px) 0;color:var(--text-secondary);}
 .pay-total b{color:var(--text-primary);}
+
+/* One layer only: the dialog body is already the card, so its callout and the upload block drop their own frame. */
+.sp-dialog-body .insight-box{padding:0;border:0;background:none;}
+.ct-upload{border:0;padding:0;}
+.pay-doc-del{color:var(--text-secondary);}
+.pay-doc-del:hover,.pay-doc-del:focus-visible{color:var(--danger-fg);}
