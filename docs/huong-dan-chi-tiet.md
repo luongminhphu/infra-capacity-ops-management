@@ -152,6 +152,8 @@ Trong 30 ngày / theo tháng*:
 Sau 90 ngày · Chưa có hạn · Đã thanh toán) kèm tổng tiền từng nhóm, tình trạng hồ sơ và tổng chưa thanh toán. Chọn một đợt là mở
 hợp đồng của đợt đó ở bên phải để tick hồ sơ, nộp hồ sơ, ghi nhận thanh toán. Kết luận và KPI (chưa thanh toán, quá hạn, thiếu
 hồ sơ) luôn đếm trên mọi đợt chưa trả, không theo bộ lọc danh sách.
+Ô **Tìm** lọc theo mã / tên hợp đồng, tên đợt, nhà cung cấp. Đợt của hợp đồng chưa ký ghi bước cần làm ở hợp đồng; hợp
+đồng có lịch đợt vượt giá trị được gắn THEO DÕI ở danh sách, chi tiết và Tổng quan ngân sách, và lưu đợt làm vượt phải xác nhận.
 **Quy hoạch capacity → Dự phóng tăng trưởng**: nút **Xem kết quả** hiện ngay trên màn hình đề xuất, bảng theo kịch bản
 và theo cluster (cùng engine với PDF).
 

@@ -1,70 +1,5 @@
 # Mục tiêu
-Tài chính PR3: `/impeccable critique` từ 29/40 lên ≥ 36/40 (vươn 40). Nguồn: `.impeccable/critique/2026-12-07T16-50-42Z__frontend-js-views-spend-js.md`
-(dual-agent, 1440 + 390, demo có seed). Mỗi heuristic đang 3 → 4 và H4 2 → 4, trừ H7 (chọn nhiều = gói X-2 + X-9, PR riêng theo D19).
-
-# Ngoài phạm vi
-- Biểu đồ trong PDF / Excel Tổng quan ngân sách (lần này chỉ web; báo cáo giữ bảng như cũ).
-- Giải pháp & báo giá (`spend_quote.js`): không thêm liên kết / nút.
-- X-2 hoàn tác nhập Excel, X-9 chọn nhiều Opex (PR riêng, D19); X-1 xoá trễ, X-3 nháp tự động, X-10 nhân bản (H7 / H5 đã có Hoàn tác + G-1).
-- Đổi token / font / bảng màu (MASTER).
-
-# Ràng buộc & quyết định
-- D5 (07/12, yêu cầu chủ sản phẩm): Tổng quan ngân sách có thống kê trực quan (biểu đồ, heatmap) — theo MASTER §8: ≤ 3 màu series + xám "Khác", thang `--chart-seq` một sắc cho độ lớn, một trục Y, chú giải + "Xem bảng", trạng thái 4 mức chỉ dùng cho trạng thái; vẽ bằng `uiChart` (Chart.js đã vendor) hoặc lưới HTML cho heatmap, không thêm thư viện.
-- D1: mọi helper mới ở `ui.js` / `spend.js` dùng chung, không vá riêng từng trang (quy tắc 12; mức 4 = "mọi nơi").
-- D2: "Hồ sơ khoản chi", "Bước tiếp:", stepper, Hoàn tác giữ nguyên hành vi PR #301 (D18–D20 trong HISTORY).
-- D3: so sánh kế hoạch năm sau là logic `spend/budget_plan.py` → test số liệu cụ thể (quy tắc 11).
-- D4: sửa giao diện → `ui_audit.js` 1440 + 390, hook Impeccable bật.
-
-# Tiêu chí hoàn thành
-- [ ] `cd backend && python -m pytest tests -q` pass; `node --check` mọi JS sửa; pyflakes .py sửa
-- [ ] `ui_audit.js` (web-layout) trên các trang Tài chính 1440 + 390: không lệch hàng / cắt chữ / cuộn ngang
-- [ ] `impeccable detect --cdp` các trang Tài chính: không còn finding thật (nested card, skipped heading, line-length, straggler)
-- [ ] `/impeccable critique` Tài chính dual-agent ≥ 36/40
-
-# Mức 4 nghĩa là gì (kiểm trên mọi trang Tài chính × 1440 / 390, không chỉ trang bị nêu)
-| H | Kiểm được |
-|---|---|
-| 1 | Mỗi khung / khối nói trạng thái đúng dữ liệu; nhãn khối suy từ workflow + số mục; J / K chuyển focus |
-| 2 | Mọi so sánh cùng loại, cùng kỳ; nhãn là động từ / danh từ nghiệp vụ, không thuật ngữ nội bộ |
-| 3 | Back / Forward đúng ở mọi trang; mọi thao tác ghi có Hoàn tác hoặc xác nhận; đóng / rời form chưa lưu luôn hỏi |
-| 4 | Một mẫu đầu khung (một nút chính hoặc "Chờ …" / đã xong), một kiểu tab, một thứ tự thanh công cụ, một kiểu lỗi ô |
-| 5 | Không ô nào phải gõ mã; số tiền hiện một giá trị; ràng buộc ngày / % kiểm tại ô |
-| 6 | Mọi ô có nhãn thấy được; chọn từ danh sách; Ctrl K có Gần đây |
-| 8 | Không thông tin lặp trong một màn hình; không bảng cắt cột; ≤ 4 nút một hàng; không thẻ lồng thẻ |
-| 9 | Mọi lỗi (cả máy chủ) hiện ở đúng ô, một kiểu, focus vào ô; không mất dữ liệu đã nhập / file đã chọn |
-| 10 | Nhãn khó có ⓘ hoặc đổi chữ; Hướng dẫn mở đúng mục mọi trang (kể cả Hồ sơ khoản chi); trạng thái rỗng nói bước kế |
-
-# Task (thứ tự: P-3a → P-1 → P-7 → P-5 → P-3b → P-4a → P-4b → P-9 → P-8a/b/c; P-2, P-2b, P-6 song song)
-| ID | Mô tả (heuristic) | Phụ thuộc | Rủi ro | Trạng thái |
-|----|-------|-----------|--------|------------|
-| P-3a | `spOnce` kiểm form theo `data-validate`; dòng đầu khung 3 trạng thái (làm được / "Chờ <vai trò>: …" / đã xong) cho Opex, Capex, HĐ, Đợt, Tờ trình, Hồ sơ; bước kế của Tờ trình / Hồ sơ / Đợt theo trạng thái hồ sơ (một bảng mỗi loại); nhãn nút chính cùng dạng "Bước tiếp: …" (H4, H1) | — | Cao | done (1ea1010), Gate 2 → P-3c |
-| P-3c | Sửa Gate 2 P-3a: helper đầu khung chung, không "Đã xong" sai, nhãn Soạn AI, data-validate tách, một "Bước tiếp" mỗi khung HĐ, docs (H1, H4) | P-3a | TB | done |
-| P-1 | Ô sau VAT một giá trị; lỗi ngày cùng kiểu (xác định phần tử trước); Bộ lọc khoảng ngày có nhãn Từ / Đến; tải file lỗi giữ file + "Thử lại" (H5, H9, H6) | P-3c, P-6 | TB | done |
-| P-7 | Lỗi máy chủ chỉ đúng ô (C Gate 1 F3) + handler `RequestValidationError` tiếng Việt (H9) | P-1 | Cao | done (3e800f8), Gate 2 → P-7b |
-| P-7b | Sửa Gate 2 P-7 phía web: listener chỉ gỡ đúng lỗi máy chủ, xoá lỗi khung khi lỗi về ô, gỡ lỗi máy chủ đầu lần Lưu kế (H9) | P-7, P-6c | TB | done |
-| P-5 | Nhãn khối Hồ sơ khoản chi từ dữ liệu; J / K chuyển focus; HĐ danh sách "chưa có bản" khớp Bản ký (H1) | P-7 | TB | done |
-| P-3b | Một kiểu tab trạng thái + một thứ tự thanh công cụ danh sách (H4) | P-5 | TB | done |
-| P-4a | Không lặp trạng thái (HĐ, Đợt), 1 pill mỗi dòng Opex, KPI Capex / Kế hoạch qua `uiKpiStrip`, nhãn "Hết hạn trong 12 tháng" / "Sắp hết hạn ≤ N ngày" (H8) | P-3b | Thấp | done |
-| P-4b | Bố cục: bảng NCC / hạng mục Capex không cắt, ≤ 4 nút một hàng, sheet ≤ 2 hàng nút, placeholder tìm, thẻ lồng, heading, dòng dài, chữ đứng một mình; kiểm tĩnh heading / tiền tố lặp (H8) | P-4a | Thấp | done |
-| P-9 | Trợ giúp: đổi nhãn "Chỉ điền dữ liệu" / "Mở lại checklist" / "Khác ▾"; hộp Nhập Excel gạch đầu dòng; Hướng dẫn cho `spend-item`; checkbox khoá nói lý do (H10) | P-4b | Thấp | done |
-| P-8a | Mọi ô gõ mã (gắn HĐ ở Tờ trình, Nhập tờ trình, mã Opex / Capex của HĐ) thành chọn từ danh sách thật (H5, H6) | P-9 | TB | done |
-| P-8a2 | Sửa Gate 2 P-8a: không bỏ mã âm thầm, chữ Đ, phím / a11y, tải theo loại | P-8a | TB | done |
-| P-8b | Ctrl K "Gần đây" (pref server, chỉ hồ sơ Tài chính, lọc quyền) + thao tác Tài chính, không báo giá (H6) | P-8a | TB | done |
-| P-8c | Đợt % ↔ số tiền, tổng / giá trị HĐ, làm tròn chung với `ctPlanSave` + test (H5) | P-8b | TB (tiền) | done |
-| P-8c2 | Sửa Gate 2 P-8c: sửa đợt giữ số tiền, hàm tiền thuần + parity API, phần dư âm 400 | P-8c | TB (tiền) | done |
-| P-2 | Ngân sách năm sau so cùng loại trong `budget_plan.summary` + Excel + test 3 ca; câu kết luận đầu trang; Trần "Không đặt" (H2) | — | TB (quy tắc 11) | done (4f0aff0) |
-| P-2b | Tổng quan "So với năm nay" cùng loại, cùng trường cho trang / PDF / Excel / bản tin AI + test (H2) | P-2 | TB | done |
-| P-6 | Back / Forward toàn app (push ở cú bấm, cờ popstate, sheet, không mang query), `hashchange` hỏi `uiMayLeave`, race `pending` spend + infra (H3) | — (chủ sản phẩm đồng ý 07/12) | Cao | done (3ab3a1a), Gate 2 |
-| P-6b | Sửa Gate 2 P-6: goPage một cửa (Ctrl K, link view), hoàn tác bằng idx, chi tiết điện thoại theo uiSheet, uiHasUnsaved chung, sự kiện ico:navigated, single-flight (H3) | P-6, P-1 | Cao | done (b608aa3), Gate 2 vòng 2 → P-6c |
-| P-6c | Sửa Gate 2 vòng 2 P-6b: uiMarkDirty Hồ sơ chứng từ, id sheet sau reload, mục không idx, restore một lần, không đóng dialog trước goPage, kiểm tĩnh pushState (H3) | P-6b, P-7 | Cao | done |
-| P-11 | Biểu đồ Tổng quan — dữ liệu (C Gate 1 biểu đồ F1, F3, F4, F2 NCC "Khác"): dòng tiền theo tháng ở `execution.py` + hằng đẳng thức, ma trận hết hạn nhóm loại × tháng từ `exp_rows`, độ phủ lịch, dòng Khác NCC; test số liệu | P-2b | Cao (tiền) | done |
-| P-11b | Sửa Gate 2 P-11: trục FY liền, ma trận ≤ 12 quý + "Sau", helper tháng / quý ở fiscal.py, test nối dây endpoint + Capex | P-11 | Cao (tiền) | done |
-| P-12 | Biểu đồ Tổng quan — web: khối năm thành bullet (ngân sách / lịch / đã trả), heatmap hết hạn bảng HTML, dòng tiền theo tháng Chart.js 3 series + độ phủ, dòng Khác NCC + câu top 3; 1440 + 390, sáng / tối, tương phản | P-11 | TB | done |
-| P-R | Agent rà bảng "Mức 4" 9 trang × 2 khổ, ra task bổ sung | P-8c, P-2b, P-6c, P-12 | — | done (gộp vào P-10 vòng 1) |
-| P-10 | Chấm lại critique dual-agent (tối đa 2 vòng) | P-R | — | done: vòng 1 33/40 → P-13..15, vòng 2 37/40 |
-| P-13 | Vòng 2 critique (33/40): lịch đợt vượt giá trị một kiểu mọi nơi, bước tiếp Đợt khớp HĐ, một mức sắp hết hạn (H1, H2, H5) | P-10 | TB | done |
-| P-14 | Vòng 2: 390 không cắt cột bảng, bỏ lặp, hết thẻ lồng (H8) | P-13 | Thấp | done |
-| P-15 | Vòng 2: biến thể thanh công cụ / tìm / "Bước tiếp", nhãn ô tìm thấy được, chữ nghiệp vụ (H4, H6, H2) | P-14 | Thấp | done |
+(chưa có tính năng đang làm — PR3 Tài chính đã đóng, xem HISTORY.md)
 
 # Hoãn (rà soát 07/12/2026 — nguồn duy nhất cho việc hoãn; làm xong thì xoá dòng)
 
@@ -336,3 +271,12 @@ Gói chờ câu trả lời: D3 cần Q1(c); H cần Q2 cho phần ngoài danh s
 - G5-X Trần pref 4 KB chung: `ownerScope` lớn + `listFilter` có thể 413 lặng lẽ; Hợp đồng / Tờ trình chưa có bộ lọc trong hash; chip bước sau reload hiện khoá thay vì tên.
 - Q3-X Tìm tờ trình theo mã Opex cần `opexCodes` trong danh sách (`routers/spend_proposals.py:246`).
 - Q4-X `spend_renovation.js` (RN_STATUS), `spend_quote.js` (QT/VD) còn dùng glyph sức khoẻ cho trạng thái quy trình; chưa có test tự động cho `uiDateAfter` / `spFilteredEmpty`.
+
+## Hoãn §6. Từ Tài chính PR3 (07/12, critique 37/40)
+- F3-1 Tổng quan ở 390 dài (~6.800 px): ẩn cột / dòng toàn 0 khi Capex = 0 (NCC, Theo loại), gộp bước bằng 0 (`spend_report.js`). Làm được, S.
+- F3-2 H7 chọn nhiều / thao tác hàng loạt + tab trạng thái Capex = gói X-2 + X-9 (D19). L.
+- F3-3 Lời văn: tách tiêu đề Tổng quan (lời khuyên năm sau / tổng năm nay); Hồ sơ chứng từ khi AI tắt ("tự chia"); phụ đề "Thiếu hồ sơ bắt buộc". S.
+- F3-4 Dòng bước trong danh sách 3 dạng (Capex "Bước 4/9", HĐ "Bước tiếp:", Đợt "Chưa đến bước thanh toán"). S.
+- F3-5 /simplify chưa sửa: trục tháng / quý dựng 2 nơi (`execution.cashflow`, `report._expiry_matrix` → một `fiscal` helper); `budget_plan.summary` nên trả `deltaText` như `report._compare` (bỏ chữ tự dựng ở Excel / JS, `capexPlanned`); `FieldError` chuyển `shared/errors.py` + `spMsg` tự thử `uiFieldError`; một handler tìm chung cho `.sp-search-row`; `spActionsHtml` nhận object thay vì parse HTML; `#spDialog` trong `ui.js` (một cơ chế sheet); cờ `narrowed` nên từ server; `budget_key(c)` dùng chung; `spOverSchedule` gộp vào `spOverHtml`; đọc pref `recentSpend` 2 nơi; cache `spCodeLists`. M.
+- F3-6 Vẽ lại biểu đồ khi đổi theme (`uiChart` toàn app); tìm phía server cho ô chọn mã (Q1); kiểm WebKit; bảng "Xem bảng" của biểu đồ tràn ở 390 (`ui.js`); PDF / Excel Tổng quan chưa có `scheduleOverLines` / `tone`; `spend_plan.js` `bp-menu` chưa `uiMoreMenu`; `dc_assets._add_months` trùng `fiscal.add_months`; J / K ghi vào Gần đây; placeholder / datalist `spend_quote.js` (file cấm).
+- F3-7 `test_pdf_fill[backup-pdf]` fail cả trên main (trang 4 đầy 0,84) — không thuộc Tài chính.
