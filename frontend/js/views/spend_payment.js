@@ -100,7 +100,7 @@ async function payRender(code) {
       ${d.overdue ? `<span>${spPill('crit', `${d.overdue} đợt quá hạn`)}</span>` : ''}
     </div>
     ${diff ? `<p class="muted-sub bk-wrap">Tổng các đợt ${diff > 0 ? 'lớn hơn' : 'nhỏ hơn'} giá trị Opex / Capex ${spMoney(Math.abs(diff))}.</p>` : ''}
-    ${rows || '<p class="muted-sub">Chưa có đợt thanh toán.</p>'}
+    ${rows || `<p class="muted-sub">Chưa có đợt thanh toán.</p>${spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-ct-plan="1">Lập lịch theo mẫu</button>' : ''}`}
     ${form}
     ${spCan('editor') && !form ? '<button class="btn btn-ghost btn-sm" type="button" id="payNew"><i data-lucide="plus"></i>Thêm đợt thanh toán</button>' : ''}`;
   refreshIcons();
