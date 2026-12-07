@@ -7,7 +7,7 @@
 const ppState = { list: null, selected: null, bound: false, error: null, ai: null, templates: null };
 const PP_STATUS = { draft: ['na', 'Nháp'], submitted: ['warn', 'Đã trình'], approved: ['ok', 'Đã duyệt'], rejected: ['crit', 'Không duyệt'] };
 /* Next step by proposal status (role who does it, label); approved → only "Tạo hợp đồng" while a contract can still be made. */
-const PP_STEPS = { gen: ['editor', 'Soạn file'], submit: ['editor', 'Đánh dấu đã trình'], approve: ['approver', 'Duyệt'], reopen: ['editor', 'Mở lại để sửa'], contract: ['editor', 'Tạo hợp đồng'] };
+const PP_STEPS = { gen: ['editor', 'Soạn file (chỉ dữ liệu)'], submit: ['editor', 'Đánh dấu đã trình'], approve: ['approver', 'Duyệt'], reopen: ['editor', 'Mở lại để sửa'], contract: ['editor', 'Tạo hợp đồng'] };
 const ppStepKey = (p, canCreate) => ({ draft: p.file ? 'submit' : 'gen', submitted: 'approve', rejected: 'reopen', approved: canCreate ? 'contract' : null })[p.status] || null;
 const PP_KIND = { A: 'Mẫu A — trình Tổng Giám Đốc', B: 'Mẫu B — trình Ban Mua sắm / COO' };
 const PP_SECTION_KIND = { editable: ['ok', 'Soạn nội dung'], locked: ['na', 'Giữ nguyên'], opinion: ['na', 'Để trống'], approval: ['warn', 'Bảng ký'], title: ['na', 'Tiêu đề phụ lục'] };
@@ -223,13 +223,14 @@ async function ppOpenDetail(code, note, focus) {
     ${edit}`;
   const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
   const key = ppStepKey(p, canCreate), [role, label] = key ? PP_STEPS[key] : [];
+  const head = spHead({ next: key && { label: key === 'gen' && ppState.ai.enabled ? 'Soạn bằng AI' : label }, role, doneLabel: (PP_STATUS[p.status] || ['', p.statusLabel])[1] });
   const attr = { gen: `data-pp-gen="${ppState.ai.enabled ? 1 : 0}"`, contract: 'id="ppCreateContract"' }[key] || `data-pp-cmd="${key}"`;
   const gens = draft && spCan('editor') ? [...(ppState.ai.enabled ? [['1', p.file ? 'Soạn lại bằng AI' : 'Soạn bằng AI']] : []),
     ['0', p.file ? 'Soạn lại file (chỉ dữ liệu)' : 'Soạn file (chỉ dữ liệu)']] : [];
   const genBtn = ([g, text]) => btn(`data-pp-gen="${g}"`, text) + (g === '0' ? uiInfo('Chỉ điền các trường dữ liệu và bảng chi phí vào mẫu .docx, không nhờ AI viết nội dung. Bạn tự chỉnh phần lời văn trong file.', 'Soạn file chỉ dữ liệu') : '');
   const actions = spActionsHtml({
-    primary: key && spCan(role) ? btn(attr, `Bước tiếp: ${label}`, 'btn-primary') : '',
-    state: key ? `Chờ ${SP_ROLE[role]}: ${label}` : `Đã xong — ${(PP_STATUS[p.status] || ['', p.statusLabel])[1]}`,
+    primary: head.primary ? btn(attr, head.primary, 'btn-primary') : '',
+    state: head.state,
     secondary: [
       p.status === 'submitted' && spCan('approver') ? btn('data-pp-cmd="reject"', 'Không duyệt') : '',
       ...gens.slice(key === 'gen' ? 1 : 0).map(genBtn),

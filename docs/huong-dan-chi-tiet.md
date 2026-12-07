@@ -2540,9 +2540,12 @@ mỗi tài liệu một file PDF nhỏ, rồi liên kết vào dự án, hợp �
 **Luồng**
 
 Đầu khung chi tiết có thanh 5 bước *Tải lên → Chia trang & chọn loại → Chờ duyệt → Đã tách → Liên kết*, bước hiện tại tô đậm. Nút
-chính (màu xanh) luôn là việc của bước kế tiếp: *Lưu → Chờ duyệt* (hồ sơ mới tải lên), *Duyệt & tách* (hồ sơ chờ duyệt),
-*Tiếp: liên kết* (đã tách mà chưa liên kết — đưa con trỏ tới ô *Liên kết với*). Hồ sơ sang *Chờ duyệt* khi bấm *Lưu* cách chia
-hoặc khi AI phân tích xong.
+chính (màu xanh) luôn là việc của bước kế tiếp và có tiền tố **Bước tiếp:** — *Bước tiếp: Lưu → Chờ duyệt* (hồ sơ mới tải lên),
+*Bước tiếp: Duyệt & tách* (hồ sơ chờ duyệt), *Bước tiếp: Liên kết hồ sơ* (đã tách mà chưa liên kết — đưa con trỏ tới ô *Liên kết với*),
+*Bước tiếp: Phân tích lại bằng AI* (hồ sơ phân tích lỗi, khi AI đang bật). Người không có quyền làm bước đó thấy thẻ **Chờ <vai trò>: <bước>**
+thay cho nút (vai trò không có tên riêng ghi *người có quyền*); hồ sơ đã tách và liên kết ghi *Đã xong — Đã tách và liên kết*. Cùng cách này áp dụng cho mọi khung
+chi tiết của miền Tài chính. Ở Opex / Capex / hợp đồng, khoản đã đóng chỉ ghi trạng thái, còn ghi chú hoặc bước cần kiểm thì thẻ
+ghi việc còn lại, không ghi *Đã xong*. Hồ sơ sang *Chờ duyệt* khi bấm *Lưu* cách chia hoặc khi AI phân tích xong.
 
 **Tiêu đề hồ sơ** sửa được ở ô *Tiêu đề hồ sơ* đầu khung chi tiết rồi bấm *Lưu* (quyền Chi phí editor, ở mọi trạng thái;
 đổi tên không làm hồ sơ đã tách quay về *Chờ duyệt*, có ghi nhật ký). Gợi ý chuẩn hoá: `Nhà cung cấp - Opex / Capex / Dự án - Nội dung`.

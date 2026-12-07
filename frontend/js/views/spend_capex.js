@@ -193,12 +193,15 @@ async function cpxOpenDetail(code, focus) {
     ...moves.filter(([to]) => to === 'closed').map(([to, label]) => ({ attr: `data-cpx-move="${esc(to)}"`, label })),
     canConfirm && p.items.some(i => i.opex && i.opex.state === 'managed') && { attr: 'id="cpxConfirm"', label: 'Xác nhận Opex đã chọn' },
   ].filter(Boolean);
-  const approveStep = nx && nx.action === 'cpx-approve';   // the step is itself a status move
+  // no wizard step left: the status command (approved → Bắt đầu triển khai) is the step
+  const startMove = !(p.workflow && p.workflow.next) && p.status === 'approved' ? CPX_MOVES.approved[0] : null;
+  const head = spWfHead(p.workflow, startMove && { label: startMove[1], role: startMove[2] });
+  const headMove = startMove ? startMove[0] : nx && nx.action === 'cpx-approve' ? 'approved' : null;   // the step is itself a status move
   const actions = spActionsHtml({
-    primary: nx ? (approveStep ? btn('data-cpx-move="approved"', spNextLabel(nx), 'btn-primary') : btn('id="cpxNext"', spNextLabel(nx), 'btn-primary')) : '',
-    state: spStateText(p.workflow),
+    primary: head.primary ? btn(headMove ? `data-cpx-move="${headMove}"` : 'id="cpxNext"', head.primary, 'btn-primary') : '',
+    state: head.state,
     secondary: [
-      ...moves.filter(([to]) => to !== 'closed' && !(approveStep && to === 'approved')).map(([to, label]) => btn(`data-cpx-move="${esc(to)}"`, label)),
+      ...moves.filter(([to]) => to !== 'closed' && !(head.primary && to === headMove)).map(([to, label]) => btn(`data-cpx-move="${esc(to)}"`, label)),
       spCan('editor') && !(nx && /^pp-(new|open)$/.test(nx.action)) ? btn('id="cpxProposal"', 'Soạn tờ trình') : '',
       spCan('editor') && p.status !== 'closed' ? btn('id="cpxEdit"', 'Sửa') : '',
       btn('id="cpxWorkspace"', 'Mở hồ sơ khoản chi'),

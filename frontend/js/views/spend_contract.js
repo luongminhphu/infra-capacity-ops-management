@@ -230,6 +230,7 @@ async function ctOpenDetail(code, focus) {
       ${rel.proposals.map(r => `<li>Tờ trình ${spRefLink(r.code)} ${esc(r.subject)} ${uiTag(r.statusLabel)}</li>`).join('')}
       ${rel.quotes.map(r => `<li>Gói báo giá ${esc(r.code)} · ${esc(r.title)}</li>`).join('')}</ul>` : '';
   const st = c.step, nx = st && st.key !== 'done' && spCan(st.role) ? st : null;
+  const head = st ? spHead({ next: st.key === 'done' ? null : st, doneLabel: c.statusLabel }) : {};
   const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
   const negotiate = c.status === 'draft' && spCan('editor') && c.currentVersion;
   const valueDd = `${c.value == null ? '—' : spMoney(c.value)}${c.valueSource ? `<span class="muted-sub">${esc(c.valueSource)}</span>` : ''}
@@ -262,8 +263,8 @@ async function ctOpenDetail(code, focus) {
     ${compare}
     ${finalize || (signForm && !direct) ? `<div id="ctCloseBlock"><h4 class="sp-h">Chốt &amp; ký</h4>${finalize}${direct ? '' : signForm}</div>` : ''}`;
   const actions = spActionsHtml({
-    primary: nx ? btn('id="ctNext"', `Bước tiếp: ${esc(nx.label)}`, 'btn-primary') : '',
-    state: st ? (st.key === 'done' ? `Đã xong — ${c.statusLabel}` : `Chờ ${SP_ROLE[st.role] || st.role}: ${st.label}`) : '',
+    primary: head.primary ? btn('id="ctNext"', head.primary, 'btn-primary') : '',
+    state: head.state,
     secondary: [
       negotiate && btn('id="ctNegotiate"', 'Chuyển sang đàm phán'),
       spCan('approver') && btn('id="ctValueEdit"', 'Sửa giá trị'),

@@ -101,8 +101,20 @@ function spFlowHtml(wf) {
 const spNext = (wf) => (wf && wf.next && spCan(wf.next.role) ? wf.next : null);
 const spNextLabel = (nx) => `Bước tiếp: ${esc(nx.label)}`;
 const SP_ROLE = { editor: 'người soạn', approver: 'người duyệt', admin: 'quản trị' };
-/* Head line when the viewer has no step to do: "Chờ <role>: <step>" (a later step needs a higher role) or "Đã xong — <state>". '' = a step button shows. */
-const spStateText = (wf) => !wf || spNext(wf) ? '' : wf.next ? `Chờ ${SP_ROLE[wf.next.role] || wf.next.role}: ${wf.next.label}` : `Đã xong — ${wf.label}`;
+/* The one head of every step flow: { primary } = escaped "Bước tiếp: <step>" button text when the viewer may do `next`; else { state } = plain text
+   "Chờ <role>: <step>" (a role outside SP_ROLE reads "người có quyền"), or with no next step `caveat` / "Đã xong — <doneLabel>". `can` overrides spCan(role). */
+function spHead({ next, role = next && next.role, can = spCan(role), doneLabel = '', caveat = '' }) {
+  if (!next) return { state: caveat || `Đã xong — ${doneLabel}` };
+  return can ? { primary: spNextLabel(next) } : { state: `Chờ ${SP_ROLE[role] || 'người có quyền'}: ${next.label}` };
+}
+/* spHead for an Opex / Capex workflow; `cmd` = { label, role } replaces the wizard step (a command by status). "Đã xong" only when nothing is left:
+   a closed line shows its label, an open note or a warned step shows what still needs a look. */
+function spWfHead(wf, cmd) {
+  if (!wf && !cmd) return {};
+  const warn = wf && wf.steps.find(s => s.state === 'warn');
+  const caveat = !wf ? '' : wf.terminal ? wf.label : wf.note || (warn ? `Còn việc cần kiểm: ${warn.label}` : '');
+  return spHead({ next: cmd || (wf && wf.next), doneLabel: wf ? wf.label : '', caveat });
+}
 const spStepLine = (st) => st ? (st.index ? `Bước ${st.index}/${st.total} · ${esc(st.label)}` : esc(st.label || 'Hoàn tất')) : '';
 const spRefLink = (c) => `<button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-ref="${esc(c)}">${esc(c)}</button>`;
 function spRefsHtml(refs) {
@@ -455,7 +467,7 @@ function spMsg(text, ok, reopen, opts) {
 /* `text` of the delete confirmation + its undo goes above the list (selector `#spListMsg`): it outlives the closed detail and shows on an empty list. */
 const spListNotice = (text, undo) => spMsg(text, true, null, { undo, target: '#spListMsg' });
 /* Head of every Finance detail pane / dialog (D16): ([primary] | state) [secondary…] [⋯ more]. A primary / secondary entry is ready button
-   HTML or { attr, label, cls }; `state` = plain text ("Chờ …" / "Đã xong — …", spStateText) shown as a neutral tag when there is no primary;
+   HTML or { attr, label, cls }; `state` = plain text ("Chờ …" / "Đã xong — …", spHead) shown as a neutral tag when there is no primary;
    `more` = [{ attr, label, danger, title }] for rare / destructive commands (Xoá, Ngừng, Huỷ…); labels are fixed strings, not user data. */
 function spActionsHtml({ primary = '', state = '', secondary = [], more = [] }) {
   const b = (x) => typeof x === 'string' ? x : `<button class="btn ${x.cls || 'btn-secondary'} btn-sm" type="button" ${x.attr}>${x.label}</button>`;
@@ -496,7 +508,9 @@ async function spOpenDetail(code, focus) {
       <span class="muted-sub">${fmtInt(f.sizeBytes / 1024)} KB · ${esc(f.uploadedBy)} · ${esc(spTime(f.uploadedAt))}</span>
       ${spCan('editor') ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-sp-detach="${esc(f.id)}">Xoá</button>` : ''}</li>`).join('') || '<li class="muted-sub">Chưa có file.</li>'}</ul>
     ${spCan('editor') ? `<div data-nodirty>${uiDropzone('spAttach', 'Thêm file đính kèm', 'PDF, .docx hoặc .xlsx', '.pdf,.docx,.xlsx')}</div>` : ''}`;
-  const nx = spNext(it.workflow);
+  // planned: confirming is the step (the approver's primary); the wizard step it hides stays reachable below
+  const cmd = it.status === 'planned' ? { label: 'Xác nhận', role: 'approver' } : null;
+  const nx = spNext(it.workflow), headNx = cmd ? null : nx, head = spWfHead(it.workflow, cmd);
   const body = `
     ${spFlowHtml(it.workflow)}
     <div class="sp-detail-head">${(it.status === 'active' ? spPill : spStatus)(it.tone, it.displayLabel)} ${it.status === 'active' ? spDaysCell(it) : ''}</div>
@@ -519,7 +533,7 @@ async function spOpenDetail(code, focus) {
       ${dl('Cập nhật', `${esc(it.updatedBy || it.createdBy)} · ${esc(spTime(it.updatedAt || it.createdAt))}`)}
     </dl>
     ${it.description ? `<p class="sp-desc">${esc(it.description)}</p>` : ''}
-    ${spExecHtml(it.execution, it.contracts, spCan('editor') && !(nx && /^pp-(new|open)$/.test(nx.action)) ? '<button class="btn btn-ghost btn-sm" type="button" data-pp-new-for="1"><i data-lucide="file-text"></i>Soạn tờ trình</button>' : '')}
+    ${spExecHtml(it.execution, it.contracts, spCan('editor') && !(headNx && /^pp-(new|open)$/.test(headNx.action)) ? '<button class="btn btn-ghost btn-sm" type="button" data-pp-new-for="1"><i data-lucide="file-text"></i>Soạn tờ trình</button>' : '')}
     ${spRefsHtml(it.refs)}
     ${spLegacyHtml(it)}
     ${dbLinkedBlock('opex', it.id)}
@@ -530,11 +544,11 @@ async function spOpenDetail(code, focus) {
   const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
   const renewIsStep = nx && nx.action === 'renew';
   const actions = spActionsHtml({
-    primary: nx ? btn(renewIsStep ? 'id="spRenew"' : 'id="spNext"', spNextLabel(nx), 'btn-primary') : '',
-    state: spStateText(it.workflow),
+    primary: head.primary ? btn(cmd ? 'id="spConfirm"' : renewIsStep ? 'id="spRenew"' : 'id="spNext"', head.primary, 'btn-primary') : '',
+    state: head.state,
     secondary: [
+      cmd && nx && !/^pp-(new|open)$/.test(nx.action) ? btn('id="spNext"', esc(nx.label)) : '',
       spCan('editor') && it.status === 'active' && !renewIsStep ? btn('id="spRenew"', 'Gia hạn') : '',
-      spCan('approver') && it.status === 'planned' ? btn('id="spConfirm"', 'Xác nhận') : '',
       spCan('approver') && it.status === 'stopped' ? btn('id="spReactivate"', 'Kích hoạt lại') : '',
       spCan('editor') && editable ? btn('id="spEdit"', 'Sửa') : '',
       btn('id="spWorkspace"', 'Mở hồ sơ khoản chi'),

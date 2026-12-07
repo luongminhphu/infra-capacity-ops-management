@@ -275,7 +275,7 @@ function dbShow(b, focus) {
     ${uiNote(DB_NOTE)}
     ${analyzing ? uiLoading('AI đang phân tích — trang tự cập nhật khi xong…') : ''}
     ${b.analyzeNote ? `<p class="muted-sub">${esc(b.analyzeNote)}</p>` : ''}
-    ${b.status === 'failed' ? uiNote('Phân tích bị lỗi hoặc quá thời gian. Bấm “Phân tích bằng AI” để chạy lại, hoặc chia tay bằng cách bấm giữa hai trang.', 'warn') : ''}
+    ${b.status === 'failed' ? uiNote('Phân tích bị lỗi hoặc quá thời gian. Bấm “Phân tích lại bằng AI” để chạy lại, hoặc tự chia tài liệu bằng cách bấm vạch giữa hai trang.', 'warn') : ''}
     <h4 class="sp-h">Các trang</h4>
     <p class="panel-sub">Bấm ảnh để phóng to; bấm vạch giữa hai trang để cắt hoặc nối. Màu và nhãn phía trên cho biết loại tài liệu.</p>
     <div id="dbPages"></div>
@@ -287,16 +287,16 @@ function dbShow(b, focus) {
     ${b.status === 'split' && b.links.some(l => l.kind === 'payment') ? '<h4 class="sp-h">Gắn vào hồ sơ đợt thanh toán</h4><div id="dbSuggest"></div>' : ''}
     ${b.status === 'split' && dbCanEdit() && b.links.some(l => l.code && ['contract', 'payment', 'opex', 'capex'].includes(l.kind)) ? '<div id="dbPending"></div>' : ''}`;
   const can = key === 'retry' ? dbCanEdit() && b.aiEnabled : !!(key && ed);
-  const state = analyzing ? 'Chờ AI: phân tích xong'
-    : key === 'retry' && dbCanEdit() && !b.aiEnabled ? 'Chờ quản trị: Bật AI cho Hồ sơ chứng từ'
-    : key ? `Chờ ${SP_ROLE.editor}: ${DB_STEPS[key][1]}` : 'Đã xong — Đã tách và liên kết';
+  const head = analyzing ? { state: 'Chờ AI: phân tích xong' }
+    : key === 'retry' && dbCanEdit() && !b.aiEnabled ? { state: 'Chờ quản trị: Bật AI cho Hồ sơ chứng từ' }
+    : spHead({ next: key && { label: DB_STEPS[key][1] }, role: 'editor', can, doneLabel: 'Đã tách và liên kết' });
   const actions = spActionsHtml({
-    primary: can ? btn(`id="${DB_STEPS[key][0]}"${key === 'save' ? ' data-validate' : ''}`, `Bước tiếp: ${DB_STEPS[key][1]}`, 'btn-primary', key === 'link' ? 'link' : '') : '',
-    state,
+    primary: head.primary ? btn(`id="${DB_STEPS[key][0]}"${key === 'link' ? '' : ' data-validate'}`, head.primary, 'btn-primary', key === 'link' ? 'link' : '') : '',
+    state: head.state,
     secondary: [
       dbCanEdit() && key !== 'save' ? btn('id="dbSave" data-validate', 'Lưu') : '',
-      ed && key !== 'split' ? btn('id="dbSplit"', b.status === 'split' ? 'Tách lại' : 'Tách') : '',
-      dbCanEdit() && b.aiEnabled && ['uploaded', 'review', 'failed'].includes(b.status) && key !== 'retry' ? btn('id="dbAnalyze"', 'Phân tích bằng AI') : '',
+      ed && key !== 'split' ? btn('id="dbSplit" data-validate', b.status === 'split' ? 'Tách lại' : 'Tách') : '',
+      dbCanEdit() && b.aiEnabled && ['uploaded', 'review', 'failed'].includes(b.status) && key !== 'retry' ? btn('id="dbAnalyze" data-validate', 'Phân tích bằng AI') : '',
       btn('id="dbOriginal"', 'Tải bản gốc', 'btn-ghost', 'download'),
     ],
     more: [

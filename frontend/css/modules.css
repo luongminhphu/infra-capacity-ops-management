@@ -1495,3 +1495,6 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 .field input[aria-invalid="true"],.field select[aria-invalid="true"],.field textarea[aria-invalid="true"]{border-color:var(--status-crit);}
 .sp-filter-chip{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);font-size:var(--fs-caption);color:var(--text-secondary);}
 .ws-empty{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);}
+
+/* Finance head state tag ("Chờ <vai trò>: <bước dài>"): wraps inside the pane instead of running past it at 390 px */
+.sp-actions .tag{height:auto;min-height:20px;padding-block:2px;white-space:normal;max-width:100%;line-height:1.3;}

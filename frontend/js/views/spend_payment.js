@@ -19,16 +19,14 @@ function payPrefetch(code) {
 const payBtn = (attr, label, cls = 'btn-ghost', title = '') => `<button class="btn ${cls} btn-sm" type="button" ${attr}${title ? ` title="${esc(title)}"` : ''}>${label}</button>`;
 /* Next step per instalment status (the viewer's role decides button vs "Chờ …"); paid = done. One table, no workflow chain in JS. */
 const PAY_STEP = { pending: ['editor', 'Nộp hồ sơ', 'data-pay-submit'], submitted: ['approver', 'Ghi nhận đã thanh toán', 'data-pay-paid'] };
-/* The one button of the next step: Bước tiếp: Nộp hồ sơ (pending) / Bước tiếp: Ghi nhận đã thanh toán (submitted). */
-function payPrimary(p, cls = 'btn-secondary') {
-  const st = PAY_STEP[p.status];
-  return st && spCan(st[0]) ? payBtn(`${st[2]}="${esc(p.id)}"`, `Bước tiếp: ${st[1]}`, cls) : '';
+const payHead = (p) => { const st = PAY_STEP[p.status]; return spHead({ next: st && { label: st[1] }, role: st && st[0], doneLabel: (PAY_STATUS[p.status] || ['', p.statusLabel])[1] }); };
+/* The one button of the next step: "Bước tiếp: Nộp hồ sơ" (pending) / "Bước tiếp: Ghi nhận đã thanh toán" (submitted); `bare` = the plain step name (a list of instalments). */
+function payPrimary(p, cls = 'btn-secondary', bare = false) {
+  const st = PAY_STEP[p.status], h = payHead(p);
+  return h.primary ? payBtn(`${st[2]}="${esc(p.id)}"`, bare ? esc(st[1]) : h.primary, cls) : '';
 }
-/* Head line without a button: "Chờ <role>: <step>" or "Đã xong — <status>". */
-function payStateText(p) {
-  const st = PAY_STEP[p.status];
-  return st ? (spCan(st[0]) ? '' : `Chờ ${SP_ROLE[st[0]]}: ${st[1]}`) : `Đã xong — ${(PAY_STATUS[p.status] || ['', p.statusLabel])[1]}`;
-}
+/* Head line without a button (spHead). */
+const payStateText = (p) => payHead(p).state || '';
 
 /* Rare / destructive commands of an instalment (the ⋯ menu): Xoá while pending, Huỷ ghi nhận once paid. */
 function payMore(p) {
@@ -55,8 +53,7 @@ function payItemHtml(p, code, pane) {
       <div class="ai-out pay-ai" id="payAi-${esc(x.id)}" aria-live="polite"></div>
     </li>`).join('');
   const acts = spActionsHtml({
-    primary: pane ? '' : payPrimary(p, 'btn-primary'),
-    state: pane ? '' : payStateText(p),
+    primary: pane ? '' : payPrimary(p, 'btn-secondary', true),   // one "Bước tiếp:" per head (the contract's), so the list keeps bare names and no state tag
     secondary: [
       p.status === 'pending' && spCan('editor') ? payBtn(`data-pay-edit="${esc(p.id)}"`, 'Sửa', 'btn-secondary') : '',
       p.status === 'pending' && spCan('approver') ? payBtn(`data-pay-legacy="${esc(p.id)}"`, 'Đã trả trước đây', 'btn-ghost', 'Ghi nhận đợt đã trả trước khi dùng ICO, không cần nộp hồ sơ') : '',
