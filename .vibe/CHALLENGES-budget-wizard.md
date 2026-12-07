@@ -77,3 +77,19 @@
 - Quyết định: **Rejected.** Chủ sản phẩm yêu cầu làm tất cả trong một PR. Bù lại: chạy Gate 2 riêng sau BW-2 / BW-3 (vùng
   quyền và tiền), rồi Gate 2 chung ở cuối.
 - Q4 (approver tự nhập / tự duyệt): chủ ý, giống luồng hiện tại.
+
+## Gate 2 — BW-2 (fable)
+## C-91 [Major] Lối legacy bỏ checklist cho mọi đợt
+- Quyết định: Accepted — `mark_paid_legacy` buộc paidAt < ngày tạo đợt (giờ VN); đợt đang chạy đi lối thường.
+## C-92 [Major] Tờ trình nhập nhầm không xoá được
+- Quyết định: Accepted — admin xoá được tờ trình `imported`.
+## C-93 [Major] FK quote→opex kẹt reconcile Capex (`capex._drop`)
+- Quyết định: Accepted — có gói báo giá thì giữ khoản (kept). Test `test_capex_back_to_draft_keeps_opex_with_quote_package`.
+## C-94 [Minor] Ngày nhập không có cận dưới
+- Quyết định: Accepted — `service.past_date` (2000 → hôm nay) cho ngày ký / duyệt; paidAt cùng cận.
+## C-95 [Minor] Đợt legacy-paid còn checklist mặc định không tick bù
+- Quyết định: Deferred → BW-5 kiểm hồ sơ chứng từ gắn đợt `paid` (C-87) và câu 409.
+## C-96 [Minor] Test hở (legacy trên submitted, by_line sau unpay)
+- Quyết định: Partly — thêm test ngày; by_line kiểm ở BW-1.
+## Q1 gói Opex → hợp đồng bị chặn khi đã có HĐ cùng NCC — Deferred (ghi mô tả PR, hỏi chủ sản phẩm).
+## A1 rollout pod cũ vướng CHECK/FK tạm thời — ghi mô tả PR.

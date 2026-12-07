@@ -157,9 +157,10 @@ def reconcile(db: Session, project: CapexProject, cfg: SpendSettings, user: User
 
 
 def _drop(db: Session, o: OpexItem, out, user: User, request, project: CapexProject) -> None:
-    from .models import ProposalOpex
+    from .models import ProposalOpex, QuoteRequest
     has_contract = (db.query(Contract.id).filter(Contract.opex_id == o.id).first() is not None
-                    or db.query(ProposalOpex.opex_id).filter(ProposalOpex.opex_id == o.id).first() is not None)
+                    or db.query(ProposalOpex.opex_id).filter(ProposalOpex.opex_id == o.id).first() is not None
+                    or db.query(QuoteRequest.id).filter(QuoteRequest.opex_id == o.id).first() is not None)
     if is_managed(o) and not has_contract:
         out["removed"].append(o.code)
         service.audit(db, user, request, "spend.opex.delete", code=o.code, capex=project.code, before=service.snapshot(o),

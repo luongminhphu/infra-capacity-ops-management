@@ -13,7 +13,7 @@ from ..database import get_db
 from ..features import require_feature
 from ..models import AuditLog, User
 from ..pagination import paginate
-from ..spend import codes, contracts, execution, files, fiscal, service, settings as spend_settings
+from ..spend import codes, contracts, execution, files, service, settings as spend_settings
 from ..spend.models import (
     EDITOR_PARTIES, CapexProject, Contract, ContractVersion, OpexItem, SpendFile, SpendVendor,
 )
@@ -298,9 +298,7 @@ async def sign(code: str, request: Request, file: UploadFile = File(...), signed
     if c.status != "final" and not direct:
         raise HTTPException(409, "Chỉ hợp đồng đã chốt Final, hoặc hợp đồng chưa có phiên bản Word nào, mới cập nhật bản ký.")
     before, seen_versions = c.status, c.current_version_no
-    signed_on = service._date(signedAt, "Ngày ký") if signedAt else None
-    if signed_on and signed_on > fiscal.today_vn():
-        raise HTTPException(400, "Ngày ký không được sau hôm nay.")
+    signed_on = service.past_date(signedAt, "Ngày ký") if signedAt else None
     data = await files.read_upload(file)
     row, tmp, final = files.store(db, data, file.filename, user.username, allowed=(files.PDF,))
     try:

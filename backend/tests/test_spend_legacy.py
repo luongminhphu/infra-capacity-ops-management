@@ -39,6 +39,9 @@ def test_legacy_paid_from_pending(app_, admin, editor, contract):
     assert approver.post(url, json={"legacy": True}).status_code == 400            # paidAt required
     future = (today_vn() + dt.timedelta(days=1)).isoformat()
     assert approver.post(url, json={"legacy": True, "paidAt": future}).status_code == 400
+    # instalment created today: paid today is a live payment (checklist route), 1999 is a typo
+    assert approver.post(url, json={"legacy": True, "paidAt": today_vn().isoformat()}).status_code == 400
+    assert approver.post(url, json={"legacy": True, "paidAt": "1999-12-31"}).status_code == 400
     r = approver.post(url, json={"legacy": True, "paidAt": "2024-03-01", "paidAmount": 450_000_000, "paymentRef": "UNC-77"})
     assert r.status_code == 200, r.text
     it = r.json()["items"][0]
@@ -107,6 +110,10 @@ def test_import_approved_proposal(app_, admin, editor, opex):
     assert (p["status"], p["imported"], p["approvedBy"], [o["code"] for o in p["opex"]]) == ("approved", True, "approver1", [opex["code"]])
     assert p["approvedAt"].startswith("2024-02-20") and p["code"].split("-")[1] == "2024"
     assert editor.get(f"/api/spend/files/{p['file']['id']}").content == PDF
+    assert approver.post("/api/spend/proposals/import", data={**form, "approvedAt": "0204-02-20"}, files=files).status_code == 400
+    # typed in by mistake: admin can delete an imported one, never a normally approved one
+    assert admin.delete(f"/api/spend/proposals/{p['code']}").status_code == 200
+    assert admin.get(f"/api/spend/proposals/{p['code']}").status_code == 404
 
 
 def test_quote_package_tied_to_opex(app_, editor, opex):
@@ -141,3 +148,17 @@ def test_quote_opex_to_capex_and_contract_and_delete(app_, admin, editor, opex):
     editor.put(f"/api/spend/quotes/{cp['code']}", json={"title": "x", "opexCode": o2["code"]})
     d = admin.delete(f"/api/spend/opex/{o2['code']}")
     assert d.status_code == 409 and "gói báo giá" in d.json()["detail"]
+
+
+def test_capex_back_to_draft_keeps_opex_with_quote_package(app_, editor):
+    from test_spend_capex import _opex_of, _project
+    approver = _login(app_, "approver1")
+    p = editor.post("/api/spend/capex", json=_project()).json()
+    approver.post(f"/api/spend/capex/{p['code']}/status", json={"status": "approved"})
+    codes = sorted(c for c, *_ in _opex_of(p["code"]).values())
+    assert len(codes) == 2
+    assert editor.post("/api/spend/quotes", json={"title": "Chào giá gia hạn", "workstream": "network",
+                                                  "opexCode": codes[0]}).status_code == 200
+    r = approver.post(f"/api/spend/capex/{p['code']}/status", json={"status": "draft"})
+    assert r.status_code == 200, r.text
+    assert r.json()["reconcile"]["kept"] == [codes[0]] and r.json()["reconcile"]["removed"] == [codes[1]]

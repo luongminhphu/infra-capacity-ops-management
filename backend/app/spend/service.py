@@ -179,6 +179,15 @@ def _date(v: Any, label: str) -> dt.date:
         _bad(f"{label} không hợp lệ (định dạng YYYY-MM-DD).")
 
 
+def past_date(v: Any, label: str) -> dt.date:
+    """Date of a past event typed by hand (legacy entry): from 2000 up to today VN."""
+    from .fiscal import today_vn
+    d = _date(v, label)
+    if d.year < 2000 or d > today_vn():
+        _bad(f"{label} phải từ năm 2000 đến hôm nay.")
+    return d
+
+
 def _money(v: Any, label: str) -> int:
     if isinstance(v, bool) or not isinstance(v, (int, float, str)):
         _bad(f"{label} phải là số tiền (đồng).")

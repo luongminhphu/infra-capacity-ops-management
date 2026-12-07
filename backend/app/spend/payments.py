@@ -18,8 +18,11 @@ def mark_paid_legacy(db: Session, user: User, request: Optional[Request], contra
         raise HTTPException(409, "Chỉ nhập dữ liệu cũ cho đợt đang chờ hồ sơ.")
     if paid_at is None:
         raise HTTPException(400, "Nhập ngày thanh toán cho đợt đã trả.")
-    if paid_at > fiscal.today_vn():
-        raise HTTPException(400, "Ngày thanh toán không được sau hôm nay.")
+    if paid_at.year < 2000 or paid_at > fiscal.today_vn():
+        raise HTTPException(400, "Ngày thanh toán phải từ năm 2000 đến hôm nay.")
+    created = fiscal.today_vn(payment.created_at) if payment.created_at else fiscal.today_vn()
+    if paid_at >= created:     # legacy = paid before the instalment existed in ICO; a live one goes through the checklist
+        raise HTTPException(400, f"Ngày thanh toán phải trước ngày tạo đợt ({created:%d/%m/%Y}). Đợt mới trả thì nộp hồ sơ rồi ghi nhận như thường.")
     payment.paid_at, payment.paid_by, payment.status = paid_at, user.username, "paid"
     payment.paid_amount = payment.amount if paid_amount is None else paid_amount
     payment.payment_ref = payment_ref

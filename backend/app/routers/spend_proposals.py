@@ -320,9 +320,7 @@ async def import_approved(request: Request, file: UploadFile = File(...), kind: 
     """An already approved tờ trình entered from its signed PDF (old data): status approved, no Word draft."""
     if kind not in PROPOSAL_KINDS:
         _bad("Loại tờ trình phải là A hoặc B.")
-    approved_on = service._date(approvedAt, "Ngày duyệt")
-    if approved_on > fiscal.today_vn():
-        _bad("Ngày duyệt không được sau hôm nay.")
+    approved_on = service.past_date(approvedAt, "Ngày duyệt")
     subject = service._text(subject, "nội dung “Về việc”", 255, required=True)
     opex_rows, cpx = _links(db, {"opexCodes": [c for c in (opexCodes or "").split(",")], "capexCode": capexCode})
     t = (db.query(ProposalTemplate).filter_by(kind=kind).order_by(ProposalTemplate.active.desc(), ProposalTemplate.id).first())
@@ -612,7 +610,7 @@ def unlink_contract(code: str, contract_code: str, request: Request, user: User 
 @router.delete("/{code}")
 def delete_proposal(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
     p = _proposal(db, code)
-    if p.status == "approved":
+    if p.status == "approved" and not p.imported:      # an imported one can be removed when typed in by mistake
         raise HTTPException(409, "Tờ trình đã duyệt không xoá được.")
     f = db.get(SpendFile, p.file_id) if p.file_id else None
     service.audit(db, user, request, "spend.proposal.delete", code=p.code, subject=p.subject)
