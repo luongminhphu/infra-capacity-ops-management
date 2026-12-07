@@ -44,3 +44,12 @@
 - Accepted → F-01c: `proposalCode` phải `approved` (400 nếu không).
 ## A4 hợp đồng nhập cũ đã trả hiện "Liên kết hồ sơ chứng từ" làm bước chính
 - Accepted as intended (đúng bước Hồ sơ đang `warn` từ trước); ghi docs.
+
+# Gate 2 vòng 2 — F-01c + F-02 (07/12/2026) — PASS WITH CONCERNS
+## C-17 [Major] payment-plan gợi ý lại tài liệu đã gắn → Accepted → F-02b: bỏ item có sha256 trùng file đang ở checklist của BẤT KỲ đợt nào cùng hợp đồng (trả nhóm `attached`); cũng giải quyết Q1 (hồ sơ mức Opex gợi ý cho mọi kỳ).
+## C-18 [Major] attach-items không khoá → Accepted → F-02b: `attach_many` khoá `ContractPayment` (`with_for_update`), refresh + kiểm lại `status` và `file_id` (dòng lô phải còn trống) trước khi ghi.
+## C-19 [Major] editor đặt giá trị qua plan → Accepted (phương án 1): plan chỉ ghi `value` khi `contract_value()` không có (None/0); có giá trị tham chiếu mà `value` khác → 409.
+## C-20 [Minor] giá trị 0 → Accepted: PUT /value và plan từ chối 0 (400 "Giá trị hợp đồng phải lớn hơn 0"); null mới là "theo ngân sách".
+## C-21 [Minor] dung lượng lô → Accepted: Σ size_bytes > 100 MB → 413.
+## C-22 [Minor] test nhánh commit lỗi → phủ bằng test tranh chấp của C-18.
+## A1 hợp đồng không có Opex/Capex → Rejected: create_contract bắt buộc đúng một (400), FK RESTRICT.
