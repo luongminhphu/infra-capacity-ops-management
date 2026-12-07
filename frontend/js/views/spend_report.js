@@ -203,7 +203,7 @@ function srBodyHtml() {
   const c = r.compare, x = r.execution && r.execution.totals;     // absent from a pod of the previous release
   const paidByYear = Object.fromEntries(((r.execution && r.execution.byYear) || []).map(y => [y.fiscalYear, y]));
   const { soon, soonN } = srSoon(r);
-  const delta = c.next.total === 0 ? 'Chưa có dữ liệu' : c.deltaPct === null ? '—' : `${c.deltaPct > 0 ? '+' : ''}${c.deltaPct.toLocaleString('vi-VN')}%`;
+  const delta = c.next.total === 0 ? 'Chưa có dữ liệu' : c.deltaText;
   const maxYear = Math.max(1, ...r.byYear.map(y => y.total));
   const years = r.byYear.map(y => `<div class="sr-year">
       <div class="sr-year-label">FY ${esc(y.fiscalYear)}</div>
@@ -222,7 +222,7 @@ function srBodyHtml() {
   return `
     ${uiKpiStrip([
       { label: `FY ${c.current.fiscalYear}`, valueHtml: srShort(c.current.total), sub: `Opex ${srShort(c.current.opex)} · Capex ${srShort(c.current.capex)}` },
-      { label: `FY ${c.next.fiscalYear}`, valueHtml: srShort(c.next.total), subHtml: `So với năm nay: <b class="${(c.deltaPct || 0) > 10 ? 'tone-warn' : ''}">${esc(delta)}</b>${c.inFilter ? '' : ' (năm không nằm trong bộ lọc)'}` },
+      { label: `FY ${c.next.fiscalYear}`, valueHtml: srShort(c.next.total), subHtml: `So với năm nay: <b class="${(c.deltaOpexPct || 0) > 10 ? 'tone-warn' : ''}">${esc(delta)}</b>${c.inFilter ? '' : ' (năm không nằm trong bộ lọc)'}` },
       { label: 'Opex hết hạn trong 12 tháng', valueHtml: srShort(soon), sub: `${soonN} khoản cần quyết định gia hạn / ngừng`, status: uiLevelStatus({ warn: soonN }) || { cls: 'ok', text: UI_LEVELS.ok[1] } },
       { label: 'Opex phát sinh từ Capex', valueHtml: srShort(r.fromCapex.total), sub: `${r.fromCapex.count} khoản gia hạn trong các năm đã lọc`, tip: 'Khoản Opex (thường là gia hạn bảo hành, bảo trì) sinh ra từ một dự án Capex trong các năm đã lọc.' },
       ...(x ? [

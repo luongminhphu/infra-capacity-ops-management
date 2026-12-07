@@ -123,6 +123,7 @@ def budget_facts(r: Dict[str, Any]) -> Dict[str, Any]:
     c = r.get("compare") or {}
     return {"tong_quan": r.get("headline"), "tong": r.get("totals"),
             "nam_nay": c.get("current"), "nam_sau": c.get("next"), "chenh_pct": c.get("deltaPct"),
+            "chenh_opex_pct": c.get("deltaOpexPct"), "chenh_capex_pct": c.get("deltaCapexPct"),
             "quyet_dinh": [{k: d.get(k) for k in ("title", "amount", "decision", "timeframe")} for d in (r.get("decisions") or [])[:8]],
             "het_han_theo_quy": [{"quy": g.get("label"), "so_khoan": g.get("count"), "tong": g.get("total")} for g in (r.get("expiringByQuarter") or [])]}
 

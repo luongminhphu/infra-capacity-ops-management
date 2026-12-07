@@ -10,7 +10,7 @@ spend.report.build_budget_report — the same dict the web dashboard and the Exc
 from .pdf_kit import status_pill as _status_mark  # one status mark for every report (MASTER.md §3)
 from typing import Any, Dict, List, Optional
 
-from .pdf_kit import (COLORS, STATUS_COLOR, _base_css, _exec_visual_css, _now_str, _stat_tiles_html, bar_cell, esc,
+from .pdf_kit import (COLORS, _base_css, _exec_visual_css, _now_str, _stat_tiles_html, bar_cell, esc,
                          html_to_pdf_bytes, svg_bar_chart)
 from .spend.service import date_vn, money_vn
 
@@ -64,8 +64,8 @@ def _summary(r: Dict[str, Any]) -> str:
         {"label": f"FY {cmp_['current']['fiscalYear']}", "value": money_short(cmp_["current"]["total"]),
          "sub": f"Opex {money_short(cmp_['current']['opex'])} · Capex {money_short(cmp_['current']['capex'])}"},
         {"label": f"FY {cmp_['next']['fiscalYear']}", "value": money_short(cmp_["next"]["total"]),
-         "sub": "so với năm nay: " + (f"{cmp_['deltaPct']:+.1f}%".replace(".", ",") if cmp_["deltaPct"] is not None else "—"),
-         "cls": "warn" if (cmp_["deltaPct"] or 0) > 10 else "na"},
+         "sub": "so với năm nay: " + cmp_["deltaText"],
+         "cls": "warn" if (cmp_["deltaOpexPct"] or 0) > 10 else "na"},
         {"label": "Hết hạn 12 tháng", "value": money_short(soon_total),
          "sub": f"{sum(g['count'] for g in r['expiringByQuarter'])} khoản Opex", "cls": "bad" if soon_total else "na"},
         {"label": "Opex từ Capex", "value": money_short(r["fromCapex"]["total"]), "sub": f"{r['fromCapex']['count']} khoản gia hạn"},
@@ -166,8 +166,8 @@ def _vendors(r: Dict[str, Any]) -> str:
 
 
 def _css() -> str:
-    return f"""
-td.num, th.num {{ text-align:right; white-space:nowrap; }}
+    return """
+td.num, th.num { text-align:right; white-space:nowrap; }
 """
 
 

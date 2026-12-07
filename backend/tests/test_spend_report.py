@@ -60,7 +60,7 @@ def test_totals_by_year_category_vendor(data):
         ("Bảo hành máy chủ", 1_210_000_000), ("License VMware", 330_000_000), ("License firewall", 220_000_000), ("Khác", 108_000_000)]
     assert r["byCategory"][0]["sharePct"] == 64.8
     assert [(v["vendor"], v["total"]) for v in r["topVendors"]] == [("Dell", 1_210_000_000), ("Broadcom", 330_000_000), ("FPT", 328_000_000)]
-    assert "tăng 366,1%" in r["headline"]
+    assert r["headline"] == "Ngân sách FY 2027: 330.000.000 đ Opex (+0,0% so với FY 2026); 1.208.000.000 đ Capex."
     # next year empty under the filter: no "giảm 100%" conclusion
     fw = _report({"categoryIds": [_cat_id("LIC_FIREWALL")]})
     assert fw["headline"].startswith("Chưa có Opex / Capex nào cho FY 2027") and "giảm" not in fw["headline"]
@@ -153,3 +153,30 @@ def test_saved_filters_private_unless_shared(app_, editor):
     assert editor.post("/api/spend/reports/filters", json={"name": "x", "filters": {"kind": "bad"}}).status_code == 400
     assert editor.delete(f"/api/spend/reports/filters/{r.json()['id']}").status_code == 200
     assert _login(app_, "nobody1").post("/api/spend/reports/budget", json={}).status_code == 403
+
+
+def _fy(year, opex, capex):
+    return {"fiscalYear": year, "opex": opex, "capex": capex, "total": opex + capex}
+
+
+def test_compare_is_like_for_like():
+    c = report._compare(_fy(2026, 1_000_000_000, 500_000_000), _fy(2027, 1_100_000_000, 0), True)
+    assert c["deltaOpexPct"] == 10.0 and c["deltaCapexPct"] is None and c["deltaPct"] == -26.7
+    assert c["deltaText"] == "Opex +10,0% · chưa có Capex"
+    h = report._headline_compare(c)
+    assert "1.100.000.000" in h and "(+10,0% so với FY 2026)" in h and "chưa có Capex (FY 2026: 500.000.000" in h and "-100" not in h
+    c = report._compare(_fy(2026, 1_000_000_000, 500_000_000), _fy(2027, 1_100_000_000, 250_000_000), True)
+    assert c["deltaCapexPct"] == -50.0 and c["deltaText"] == "Opex +10,0% · Capex -50,0%"
+    assert "250.000.000" in report._headline_compare(c) and "Capex (-50,0%)" in report._headline_compare(c)
+
+
+def test_compare_text_in_excel_pdf_and_headline(data, editor):
+    body = {"fiscalYears": [2026, 2027]}
+    r = _report(body)
+    c = r["compare"]
+    assert c["deltaText"].startswith("Opex ") and ("chưa có Capex" not in c["deltaText"])   # FY2027 has approved Capex
+    assert "so với FY 2026" in r["headline"]
+    x = editor.post("/api/spend/reports/budget.xlsx", json=body)
+    ws = load_workbook(io.BytesIO(x.content))["Tổng quan"]
+    assert any(c["deltaText"] in str(cell.value) for row in ws.iter_rows(min_row=1, max_row=6) for cell in row if cell.value)
+    assert c["deltaText"] in report_spend.render_budget_html(r, "FY 2026, 2027")

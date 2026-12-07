@@ -176,6 +176,31 @@ def _pct_change(a: int, b: int) -> Optional[float]:
     return None if not a else round((b - a) * 100.0 / a, 1)
 
 
+def _vn_pct(v: Optional[float]) -> str:
+    return f"{v:+.1f}%".replace(".", ",") if v is not None else "—"
+
+
+def _compare(cur_y: Dict[str, Any], next_y: Dict[str, Any], in_filter: bool) -> Dict[str, Any]:
+    """Next fiscal year against this one, Opex with Opex and Capex with Capex (no Capex comparison while next year has none).
+    `deltaPct` (total) stays for the previous build; `deltaText` is the one wording for web / PDF / Excel."""
+    d_opex = _pct_change(cur_y["opex"], next_y["opex"])
+    d_capex = _pct_change(cur_y["capex"], next_y["capex"]) if next_y["capex"] > 0 else None
+    capex = f"Capex {_vn_pct(d_capex)}" if next_y["capex"] > 0 else "chưa có Capex"
+    return {"current": cur_y, "next": next_y, "deltaPct": _pct_change(cur_y["total"], next_y["total"]),
+            "deltaOpexPct": d_opex, "deltaCapexPct": d_capex, "deltaText": f"Opex {_vn_pct(d_opex)} · {capex}",
+            "inFilter": in_filter}
+
+
+def _headline_compare(cmp_: Dict[str, Any]) -> str:
+    cur_y, next_y = cmp_["current"], cmp_["next"]
+    fy = cur_y["fiscalYear"]
+    d_opex = f" ({_vn_pct(cmp_['deltaOpexPct'])} so với FY {fy})" if cmp_["deltaOpexPct"] is not None else ""
+    d_capex = f" ({_vn_pct(cmp_['deltaCapexPct'])})" if cmp_["deltaCapexPct"] is not None else ""
+    capex = (f"{service.money_vn(next_y['capex'])} Capex{d_capex}" if next_y["capex"] > 0
+             else f"chưa có Capex (FY {fy}: {service.money_vn(cur_y['capex'])})")
+    return f"Ngân sách FY {next_y['fiscalYear']}: {service.money_vn(next_y['opex'])} Opex{d_opex}; {capex}."
+
+
 def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings,
                         today: Optional[dt.date] = None) -> Dict[str, Any]:
     today = today or fiscal.today_vn()
@@ -210,8 +235,7 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
     year_of = {y["fiscalYear"]: y for y in years}
     zero = {"opex": 0, "capex": 0, "total": 0}
     cur_y, next_y = {**zero, **year_of.get(cur, {}), "fiscalYear": cur}, {**zero, **year_of.get(cur + 1, {}), "fiscalYear": cur + 1}
-    compare = {"current": cur_y, "next": next_y, "deltaPct": _pct_change(cur_y["total"], next_y["total"]),
-               "inFilter": cur in filters["fiscalYears"] and cur + 1 in filters["fiscalYears"]}
+    compare = _compare(cur_y, next_y, cur in filters["fiscalYears"] and cur + 1 in filters["fiscalYears"])
 
     # Expiring Opex (still to decide: planned / active), grouped by fiscal quarter of the end date. Read for any fiscal year:
     # a yearly term that started last fiscal year still expires inside this one.
@@ -262,10 +286,7 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
         headline = (f"Chưa có Opex / Capex nào cho FY {cur + 1} — lập kế hoạch ở Ngân sách năm sau "
                     f"(FY {cur}: {service.money_vn(cur_y['total'])}).")
     elif compare["inFilter"] and cur_y["total"]:
-        change = compare["deltaPct"]
-        pct = f"{abs(change):.1f}".replace(".", ",")
-        headline = (f"Ngân sách FY {cur + 1} {'tăng' if change >= 0 else 'giảm'} {pct}% so với FY {cur} "
-                    f"({service.money_vn(next_y['total'])} so với {service.money_vn(cur_y['total'])}).")
+        headline = _headline_compare(compare)
     else:
         headline = f"Tổng ngân sách theo bộ lọc: {service.money_vn(total)} ({len(rows)} dòng)."
 
