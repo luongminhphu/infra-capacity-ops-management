@@ -108,10 +108,10 @@ function rptRenderState() {
 
 async function rptLoadLicSnapshots() {
   const sel = $('#rptLicSnapshot');
-  if (!sel || sel.dataset.loaded || typeof api.licSnapshots !== 'function') return;
+  if (!sel || sel.dataset.loaded || typeof api.licensing?.listSnapshots !== 'function') return;
   sel.dataset.loaded = '1';
   try {
-    const snaps = await api.licSnapshots();
+    const snaps = await api.licensing.listSnapshots();
     const list = Array.isArray(snaps) ? snaps : (snaps.items || snaps.rows || []);
     sel.innerHTML = '<option value="">Hiện tại (theo phạm vi đang chọn)</option>' + list.map(x => {
       const d = x.createdAt ? uiDateTime(x.createdAt) : '';
@@ -122,7 +122,7 @@ async function rptLoadLicSnapshots() {
   } catch { sel.dataset.loaded = ''; }
 }
 
-/* Review campaigns (owner admin only: /api/reviews answers 403 to others — the card is hidden then). */
+/* Review campaigns (owner admin only: reviews API answers 403 to others — the card is hidden then). */
 async function rptLoadReviews() {
   const sel = $('#rptReviewCampaign'), card = $('#rptReviewCard');
   if (!sel || sel.dataset.loaded) return;
@@ -131,7 +131,7 @@ async function rptLoadReviews() {
   if (!can) return;
   sel.dataset.loaded = '1';
   try {
-    const items = (await apiRequest('/reviews')).items || [];
+    const items = (await api.ownerReviews.listCampaigns()).items || [];
     sel.innerHTML = items.length ? items.map(c => `<option value="${esc(c.id)}">Kỳ ${esc(c.periodLabel)} · ${c.status === 'closed' ? 'đã đóng' : 'đang mở'}${c.dryRun ? ' · chạy thử' : ''}</option>`).join('')
       : '<option value="">Chưa có kỳ rà soát</option>';
     const saved = rptState.opts['rv.campaign'];
@@ -149,9 +149,9 @@ let rptArchiveLast = null;
 async function rptVerdict() {
   if (!$('#rptVerdict')) return;
   try {
-    const q = async (qs) => ((await apiRequest(`/report-archive?${qs}limit=1`)).items || [])[0] || null;
+    const q = async (query) => ((await api.reportArchive.listArchive({ query: { ...query, limit: 1 } })).items || [])[0] || null;
     const admin = currentUser && currentUser.isAdmin;
-    const [last, iso] = await Promise.all([q(''), admin ? q('kind=compliance&') : null]);
+    const [last, iso] = await Promise.all([q({}), admin ? q({ kind: 'compliance' }) : null]);
     rptArchiveLast = { last, iso };
   } catch { rptArchiveLast = null; }
   rptVerdictRender();
@@ -191,8 +191,14 @@ function rptStorage(key) {
 }
 
 async function rptCapacityPdf(view, prefix, extra) {
-  await api.downloadPdfReport(view, rptVcenter(), getSelectedPdfFindingTypes(), getSelectedPdfClusters(), getSelectedPdfHosts(),
-    rptStorage(`${prefix}.storage`), Number(rptOpt(`${prefix}.months`, 12)) || 12, extra || null);
+  const types = getSelectedPdfFindingTypes(), clusters = getSelectedPdfClusters(), hosts = getSelectedPdfHosts();
+  // storage is always sent so the PDF matches what the user sees; clusters / hosts null = no filter, an empty array = "filter to nothing".
+  const query = { ...Object.fromEntries(Object.entries(extra || {}).filter(([, v]) => v !== null && v !== undefined && v !== '')),
+    view, vcenter: rptVcenter() || 'all', months: Number(rptOpt(`${prefix}.months`, 12)) || 12, storage: rptStorage(`${prefix}.storage`) ? '1' : '0',
+    types: types && types.length ? types.join(',') : undefined,
+    clusters: clusters ? clusters.join(',') : undefined, hosts: hosts ? hosts.join(',') : undefined,
+    ai: (view === 'executive' || view === 'technical') && typeof reportAiOn === 'function' && reportAiOn() ? '1' : undefined };
+  await api.reports.exportPdf.download({ query }, `ico_report_${view}_${Date.now()}.pdf`);
 }
 
 function rptPlanningParams() {
@@ -226,17 +232,15 @@ function rptScopeQuery() {
 function rptIso(fmt) {
   const now = new Date(), q = Math.floor(now.getMonth() / 3);
   const period = (rptOpt('iso.period', '') || '').trim().toUpperCase() || (q ? `${now.getFullYear()}-Q${q}` : `${now.getFullYear() - 1}-Q4`);
-  return rptGet(`/evidence/iso27001.${fmt}`, new URLSearchParams({ period }), `ICO_Bang_chung_ISO27001_${period}.${fmt}`);
+  return ({ zip: api.evidence.evidenceZip, pdf: api.evidence.evidencePdf })[fmt].download({ query: { period } }, `ICO_Bang_chung_ISO27001_${period}.${fmt}`);
 }
 
-function rptGet(path, params, name) {
-  const q = params && params.toString();
-  return uiDownload(`${API_BASE}${path}${q ? `?${q}` : ''}`, { method: 'GET' }, name);
-}
+/* PDF / Excel pair of one report: the library function of the format asked for. */
+const rptFmt = (fmt, pdf, xlsx) => ({ pdf, xlsx })[fmt];
 
 function rptIncidents(ext) {
   const m = rptOpt('incidents.month', '');
-  return rptGet(`/incidents/report.${ext}`, m ? new URLSearchParams({ month: m }) : null, `ICO_Su_co_SLA${m ? '_' + m : ''}.${ext}`);
+  return rptFmt(ext, api.incidents.reportPdf, api.incidents.reportXlsx).download({ query: m ? { month: m } : null }, `ICO_Su_co_SLA${m ? '_' + m : ''}.${ext}`);
 }
 
 function rptXcQuery() {
@@ -256,30 +260,30 @@ function rptOutage(fmt) {
   const p = new URLSearchParams();
   String(rptOpt('outage.targets', '')).split('\n').map(x => x.trim()).filter(Boolean).forEach(x => p.append('t', x));
   if (!p.has('t')) throw new Error('Nhập ít nhất một mục tiêu ngừng hoạt động (tuỳ chọn của thẻ Mô phỏng sự cố).');
-  return rptGet(`/outage/report.${fmt}`, p, `ICO_Mo_phong_su_co.${fmt}`);
+  return rptFmt(fmt, api.outage.reportPdf, api.outage.reportXlsx).download({ query: p }, `ICO_Mo_phong_su_co.${fmt}`);
 }
 
 function rptReview(fmt) {
   const id = rptOpt('rv.campaign', '');
   if (!id) throw new Error('Chưa có kỳ rà soát owner nào.');
-  return rptGet(`/reviews/${encodeURIComponent(id)}/report.${fmt}`, null, `ICO_Ra_soat_owner.${fmt}`);
+  return rptFmt(fmt, api.ownerReviews.reportPdf, api.ownerReviews.reportXlsx).download(id, {}, `ICO_Ra_soat_owner.${fmt}`);
 }
 
 /* Nhu cầu hạ tầng (G8): same endpoint as the Tổng kết năm / Kế hoạch năm sau tabs; the year from the card option. */
 function rptAnnual(fmt) {
   const y = rptOpt('annual.year', '');
-  return rptGet(`/itsm/annual/report.${fmt}`, y ? new URLSearchParams({ year: y }) : null, `ICO_Nhu_cau_ha_tang.${fmt}`);
+  return rptFmt(fmt, api.itsm.annualPdf, api.itsm.annualXlsx).download({ query: y ? { year: y } : null }, `ICO_Nhu_cau_ha_tang.${fmt}`);
 }
 
 /* Đối soát VM cấp mới: same endpoint as the page, month from the card option. */
 function rptProvision(fmt) {
   const m = rptOpt('pv.month', '');
-  return rptGet(`/itsm/provision/report.${fmt}`, m ? new URLSearchParams({ month: m }) : null, `ICO_Doi_soat_cap_VM_moi.${fmt}`);
+  return rptFmt(fmt, api.itsm.provisionPdf, api.itsm.provisionXlsx).download({ query: m ? { month: m } : null }, `ICO_Doi_soat_cap_VM_moi.${fmt}`);
 }
 
 function rptShowback(fmt) {
   const y = rptOpt('sb.year', '');
-  return rptGet(`/showback/report.${fmt}`, y ? new URLSearchParams({ year: y }) : null, `ICO_Showback.${fmt}`);
+  return rptFmt(fmt, api.showback.reportPdf, api.showback.reportXlsx).download({ query: y ? { year: y } : null }, `ICO_Showback.${fmt}`);
 }
 
 async function rptLicense(run, ready) {
@@ -293,6 +297,12 @@ function rptBkPolicies() {
   return String(rptOpt('bk.policy', '')).split(',').map(x => x.trim()).filter(Boolean).slice(0, 50);
 }
 
+function rptBkPdf(appendix, view) {
+  return api.backup.reportPdf.download({ query: { server: rptOpt('bk.server', 'all') || 'all', days: Number(rptOpt('bk.days', 7)) || 7, appendix: appendix ? 'true' : 'false', view,
+    ai: typeof reportAiOn === 'function' && reportAiOn() ? '1' : undefined, policy: rptBkPolicies() } },
+    `ICO_Bao_cao_backup_${view === 'technical' ? 'ky_thuat' : 'dieu_hanh'}.pdf`);
+}
+
 const RPT_ACTIONS = {
   'cap-exec': { label: 'Báo cáo Vận hành (PDF)', run: () => rptCapacityPdf('executive', 'exec') },
   'cap-tech': { label: 'Báo cáo Kỹ thuật (PDF)', run: () => rptCapacityPdf('technical', 'tech') },
@@ -303,59 +313,58 @@ const RPT_ACTIONS = {
   'sizing-full': { label: 'Sizing — PDF đầy đủ', run: (btn) => rptSizingPdf(btn, 'full') },
   'sizing-brief': { label: 'Sizing — PDF bản đề xuất', run: (btn) => rptSizingPdf(btn, 'brief') },
   'sizing-xlsx': { label: 'Sizing — Excel', run: async (btn) => { rptEnsureSizing(); await exportSizingXlsx(btn); } },
-  'sizing-template': { label: 'Mẫu nhập liệu Sizing', run: () => api.downloadSizingTemplate() },
+  'sizing-template': { label: 'Mẫu nhập liệu Sizing', run: () => api.sizing.sizingTemplate.download({}, 'ICO_Sizing_mau.xlsx') },
   'lic-pdf': { label: 'Tổng quan license (PDF)', run: async () => {
     const snap = rptOpt('lic.snapshot', '');
-    if (snap) return api.licReportPdf('all', null, [], Number(snap));
+    if (snap) return licReportPdf('all', null, [], Number(snap));
     await licLoad(false);
     const sc = licScope();
-    return api.licReportPdf(sc.vcenter, sc.cluster, sc.clusters, null);
+    return licReportPdf(sc.vcenter, sc.cluster, sc.clusters, null);
   } },
   'lic-assess': { label: 'Đánh giá license (Excel)', run: () => rptLicense(() => licExportAssess(), st => st.assess || st.viewingSnapshot) },
   'lic-hw': { label: 'ESXi & phần cứng (Excel)', run: () => rptLicense(() => licExportHardware(), st => st.inv) },
   'lic-os': { label: 'Hệ điều hành guest (Excel)', run: () => rptLicense(() => licExportOs(), st => st.inv) },
-  'as-pdf': { label: 'Tổng hợp tài sản & license (PDF)', run: () => rptGet('/licensing/summary.pdf', null, 'ICO_Tong_hop_tai_san.pdf') },
-  'as-xlsx': { label: 'Tổng hợp tài sản & license (Excel)', run: () => rptGet('/licensing/summary.xlsx', null, 'ICO_Tong_hop_tai_san.xlsx') },
-  'bk-exec': { label: 'Báo cáo Backup — Điều hành (PDF)', run: () => api.bkReportPdf(rptOpt('bk.server', 'all'), Number(rptOpt('bk.days', 7)) || 7, true, 'executive', rptBkPolicies()) },
-  'bk-tech': { label: 'Báo cáo Backup — Kỹ thuật (PDF)', run: () => api.bkReportPdf(rptOpt('bk.server', 'all'), Number(rptOpt('bk.days', 7)) || 7, !!rptOpt('bk.appendix', true), 'technical', rptBkPolicies()) },
-  'bk-xlsx': { label: 'Thống kê backup (Excel)', run: () => api.bkReportXlsx(rptOpt('bk.server', 'all'), Number(rptOpt('bk.days', 7)) || 7, rptBkPolicies()) },
+  'as-pdf': { label: 'Tổng hợp tài sản & license (PDF)', run: () => api.licensing.assetSummaryPdf.download({}, 'ICO_Tong_hop_tai_san.pdf') },
+  'as-xlsx': { label: 'Tổng hợp tài sản & license (Excel)', run: () => api.licensing.assetSummaryXlsx.download({}, 'ICO_Tong_hop_tai_san.xlsx') },
+  'bk-exec': { label: 'Báo cáo Backup — Điều hành (PDF)', run: () => rptBkPdf(true, 'executive') },
+  'bk-tech': { label: 'Báo cáo Backup — Kỹ thuật (PDF)', run: () => rptBkPdf(!!rptOpt('bk.appendix', true), 'technical') },
+  'bk-xlsx': { label: 'Thống kê backup (Excel)', run: () => api.backup.reportXlsx.download({ query: { server: rptOpt('bk.server', 'all') || 'all', days: Number(rptOpt('bk.days', 7)) || 7, policy: rptBkPolicies() } }, 'ICO_Thong_ke_backup.xlsx') },
   'iso-zip': { label: 'Gói bằng chứng ISO 27001 (.zip)', run: () => rptIso('zip') },
   'iso-pdf': { label: 'Tổng hợp bằng chứng ISO 27001 (PDF)', run: () => rptIso('pdf') },
   'monthly-pdf': { label: 'Báo cáo vận hành tháng (PDF)', run: () => {
     const m = rptOpt('monthly.month', '');
-    return rptGet('/monthly-report/report.pdf', m ? new URLSearchParams({ month: m }) : null, `ICO_Bao_cao_thang${m ? '_' + m : ''}.pdf`);
+    return api.monthlyReport.reportPdf.download({ query: m ? new URLSearchParams({ month: m }) : null }, `ICO_Bao_cao_thang${m ? '_' + m : ''}.pdf`);
   } },
   'inc-pdf': { label: 'Sự cố & SLA tháng (PDF)', run: () => rptIncidents('pdf') },
   'inc-xlsx': { label: 'Sự cố & SLA tháng (Excel)', run: () => rptIncidents('xlsx') },
-  'infra-pdf': { label: 'Sức khoẻ hạ tầng (PDF)', run: () => rptGet('/infra/report.pdf', rptScopeQuery(), 'suc-khoe-ha-tang.pdf') },
-  'infra-xlsx': { label: 'Sức khoẻ hạ tầng (Excel)', run: () => rptGet('/infra/report.xlsx', rptScopeQuery(), 'suc-khoe-ha-tang.xlsx') },
-  'cfg-pdf': { label: 'Baseline cấu hình (PDF)', run: () => rptGet('/baseline/report.pdf', null, 'ICO_Baseline_cau_hinh.pdf') },
-  'cfg-xlsx': { label: 'Baseline cấu hình (Excel)', run: () => rptGet('/baseline/report.xlsx', null, 'ICO_Baseline_cau_hinh.xlsx') },
-  'lc-pdf': { label: 'Vòng đời & bản vá (PDF)', run: () => rptGet('/lifecycle/report.pdf', null, 'ICO_Vong_doi_bao_mat.pdf') },
-  'lc-xlsx': { label: 'Vòng đời & bản vá (Excel)', run: () => rptGet('/lifecycle/report.xlsx', null, 'ICO_Vong_doi_bao_mat.xlsx') },
-  'dr-pdf': { label: 'Khôi phục & DR (PDF)', run: () => rptGet('/dr/report.pdf', null, 'ICO_Khoi_phuc_DR.pdf') },
-  'dr-xlsx': { label: 'Khôi phục & DR (Excel)', run: () => rptGet('/dr/report.xlsx', null, 'ICO_Khoi_phuc_DR.xlsx') },
+  'infra-pdf': { label: 'Sức khoẻ hạ tầng (PDF)', run: () => api.infra.infraReportPdf.download({ query: rptScopeQuery() }, 'suc-khoe-ha-tang.pdf') },
+  'infra-xlsx': { label: 'Sức khoẻ hạ tầng (Excel)', run: () => api.infra.infraReportXlsx.download({ query: rptScopeQuery() }, 'suc-khoe-ha-tang.xlsx') },
+  'cfg-pdf': { label: 'Baseline cấu hình (PDF)', run: () => api.baseline.reportPdf.download({}, 'ICO_Baseline_cau_hinh.pdf') },
+  'cfg-xlsx': { label: 'Baseline cấu hình (Excel)', run: () => api.baseline.reportXlsx.download({}, 'ICO_Baseline_cau_hinh.xlsx') },
+  'lc-pdf': { label: 'Vòng đời & bản vá (PDF)', run: () => api.lifecycle.reportPdf.download({}, 'ICO_Vong_doi_bao_mat.pdf') },
+  'lc-xlsx': { label: 'Vòng đời & bản vá (Excel)', run: () => api.lifecycle.reportXlsx.download({}, 'ICO_Vong_doi_bao_mat.xlsx') },
+  'dr-pdf': { label: 'Khôi phục & DR (PDF)', run: () => api.dr.reportPdf.download({}, 'ICO_Khoi_phuc_DR.pdf') },
+  'dr-xlsx': { label: 'Khôi phục & DR (Excel)', run: () => api.dr.reportXlsx.download({}, 'ICO_Khoi_phuc_DR.xlsx') },
   'outage-pdf': { label: 'Mô phỏng sự cố (PDF)', run: () => rptOutage('pdf') },
   'outage-xlsx': { label: 'Mô phỏng sự cố (Excel)', run: () => rptOutage('xlsx') },
   'sb-pdf': { label: 'Chi phí hạ tầng theo hệ thống (PDF)', run: () => rptShowback('pdf') },
   'sb-xlsx': { label: 'Chi phí hạ tầng theo hệ thống (Excel)', run: () => rptShowback('xlsx') },
-  'hw-pdf': { label: 'Phần cứng máy chủ (PDF)', run: () => rptGet('/hardware/report.pdf', rptHwQuery(), 'ICO_Suc_khoe_phan_cung.pdf') },
-  'hw-xlsx': { label: 'Phần cứng máy chủ (Excel)', run: () => rptGet('/hardware/report.xlsx', rptHwQuery(), 'ICO_Suc_khoe_phan_cung.xlsx') },
-  'rn-portfolio-xlsx': { label: 'Danh mục dự án (Excel)', run: () => rptGet('/spend/renovations/portfolio.xlsx',
-    new URLSearchParams({ kind: rptOpt('rnp.kind', ''), state: rptOpt('rnp.state', 'all') }), 'danh-muc-du-an.xlsx') },
-  'rc-xlsx': { label: 'Thu hồi tài nguyên (Excel)', run: () => rptGet('/showback/reclaim.xlsx', null, 'ICO_Thu_hoi_tai_nguyen.xlsx') },
-  'ep-pdf': { label: 'Bảo vệ endpoint (PDF)', run: () => rptGet('/endpoint/report.pdf', null, 'ICO_Bao_ve_endpoint.pdf') },
-  'ep-xlsx': { label: 'Bảo vệ endpoint (Excel)', run: () => rptGet('/endpoint/report.xlsx', null, 'ICO_Bao_ve_endpoint.xlsx') },
-  'xc-pdf': { label: 'Đối soát dữ liệu hạ tầng (PDF)', run: () => rptGet('/correlation/report.pdf', rptXcQuery(), 'ICO_Doi_soat_du_lieu.pdf') },
-  'xc-xlsx': { label: 'Đối soát dữ liệu hạ tầng (Excel)', run: () => rptGet('/correlation/report.xlsx', rptXcQuery(), 'ICO_Doi_soat_du_lieu.xlsx') },
+  'hw-pdf': { label: 'Phần cứng máy chủ (PDF)', run: () => api.hardware.reportPdf.download({ query: rptHwQuery() }, 'ICO_Suc_khoe_phan_cung.pdf') },
+  'hw-xlsx': { label: 'Phần cứng máy chủ (Excel)', run: () => api.hardware.reportXlsx.download({ query: rptHwQuery() }, 'ICO_Suc_khoe_phan_cung.xlsx') },
+  'rn-portfolio-xlsx': { label: 'Danh mục dự án (Excel)', run: () => api.spendRenovations.portfolioXlsx.download({ query: { kind: rptOpt('rnp.kind', ''), state: rptOpt('rnp.state', 'all') } }, 'danh-muc-du-an.xlsx') },
+  'rc-xlsx': { label: 'Thu hồi tài nguyên (Excel)', run: () => api.showback.reclaimXlsx.download({}, 'ICO_Thu_hoi_tai_nguyen.xlsx') },
+  'ep-pdf': { label: 'Bảo vệ endpoint (PDF)', run: () => api.endpoint.reportPdf.download({}, 'ICO_Bao_ve_endpoint.pdf') },
+  'ep-xlsx': { label: 'Bảo vệ endpoint (Excel)', run: () => api.endpoint.reportXlsx.download({}, 'ICO_Bao_ve_endpoint.xlsx') },
+  'xc-pdf': { label: 'Đối soát dữ liệu hạ tầng (PDF)', run: () => api.correlation.reportPdf.download({ query: rptXcQuery() }, 'ICO_Doi_soat_du_lieu.pdf') },
+  'xc-xlsx': { label: 'Đối soát dữ liệu hạ tầng (Excel)', run: () => api.correlation.reportXlsx.download({ query: rptXcQuery() }, 'ICO_Doi_soat_du_lieu.xlsx') },
   'ci-xlsx': { label: 'Sổ CI (Excel)', run: () => {
     const p = new URLSearchParams({ status: rptOpt('ci.status', 'active') });
     if (rptOpt('ci.type', '')) p.set('type', rptOpt('ci.type', ''));
-    return rptGet('/ci/export.xlsx', p, 'so-ci.xlsx');
+    return api.cmdb.ciExport.download({ query: p }, 'so-ci.xlsx');
   } },
-  'sys-pdf': { label: 'VM theo hệ thống (PDF)', run: () => rptGet('/systems/report.pdf', null, 'vm-theo-he-thong.pdf') },
-  'sys-xlsx': { label: 'VM theo hệ thống (Excel)', run: () => rptGet('/systems/report.xlsx', null, 'vm-theo-he-thong.xlsx') },
-  'sys-export': { label: 'Hệ thống & Owner (Excel nhập lại được)', run: () => rptGet('/systems/export.xlsx', null, 'he-thong-owner.xlsx') },
+  'sys-pdf': { label: 'VM theo hệ thống (PDF)', run: () => api.owners.reportPdf.download({}, 'vm-theo-he-thong.pdf') },
+  'sys-xlsx': { label: 'VM theo hệ thống (Excel)', run: () => api.owners.reportXlsx.download({}, 'vm-theo-he-thong.xlsx') },
+  'sys-export': { label: 'Hệ thống & Owner (Excel nhập lại được)', run: () => api.owners.exportXlsx.download({}, 'he-thong-owner.xlsx') },
   'annual-pdf': { label: 'Tổng kết nhu cầu năm & kế hoạch năm sau (PDF)', run: () => rptAnnual('pdf') },
   'provision-pdf': { label: 'Đối soát VM cấp mới (PDF)', run: () => rptProvision('pdf') },
   'provision-xlsx': { label: 'Đối soát VM cấp mới (Excel)', run: () => rptProvision('xlsx') },

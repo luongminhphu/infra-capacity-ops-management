@@ -18,8 +18,10 @@ CLIENT = FRONTEND / "js" / "api_client.js"
 CORE = {"js/api.js", "js/api_client.js", "js/owner_scope.js"}
 ALLOWED_LINES = {
     "js/ui.js": [r"async function uiDownload\(", r"await fetch\(url"],                     # defines uiDownload
-    "index.html": [r'href="/api/auth/oidc/login"'],                                         # static SSO link
+    "index.html": [r'href="/api/auth/oidc/login"', r'placeholder="/gestioip/api/api\.cgi"'],                                         # static SSO link
     "js/app.js": [r"/api/auth/oidc/login"],                                                 # SSO redirect
+    "js/views/passkey.js": [r"<code>PUBLIC_URL/api/auth/oidc/callback</code>"],              # help text
+    "js/views/spend_admin.js": [r"https://discord\.com/api/webhooks/"],                     # placeholder URL
 }
 DIRECT = re.compile(r"\b(apiRequest|apiCached|uiDownload)\(|\bAPI_BASE\b|/api[/'\"`$]")
 CALL = re.compile(r"\bapi\.(\w+)(?:\.(\w+))?")

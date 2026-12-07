@@ -11,7 +11,6 @@ const RN_KIND = { estimate: 'Dự toán', awarded: 'Báo giá trúng', actual: '
 const RN_TYPE = { it: 'Dự án IT', renovation: 'Cải tạo văn phòng' };
 const RN_STATUS = { planning: ['na', 'Lập kế hoạch'], executing: ['warn', 'Đang thi công'], closed: ['ok', 'Đã chốt'] };
 const RN_KPI = { perNode: 'đ / node', perHead: 'đ / nhân sự', perAp: 'đ / AP', perRoom: 'đ / phòng VC' };
-const rnUrl = (code, ...parts) => ['/spend/renovations', encodeURIComponent(code), ...parts].join('/');
 const rnMoney = (v) => (v === null || v === undefined) ? '<span class="muted-sub sr-inline">không có số liệu</span>' : esc(uiNumber(v, 3));
 /* Money in an input: grouped like the read-only cells (412.000.000); the backend parses 412.000.000 / 412000000. */
 const rnAmtText = (v) => { const t = String(v ?? '').trim(); if (!/^[\d.\s]+$/.test(t)) return t; return Number(t.replace(/[.\s]/g, '')).toLocaleString('vi-VN'); };
@@ -22,7 +21,7 @@ async function renderRenovationsPage() {
   rnBind();
   destroyChart('rnUnit');
   if (rnState.current) { await rnOpen(rnState.current.code); return; }
-  try { rnState.list = await apiRequest('/spend/renovations'); rnState.error = null; }
+  try { rnState.list = await api.spendRenovations.listProjects(); rnState.error = null; }
   catch (err) { rnState.list = []; rnState.error = err.message; }
   rnRenderList();
 }
@@ -106,7 +105,7 @@ function rnSearchInput(value) {
   const sent = rnState.q;
   rnState.timer = setTimeout(async () => {
     try {
-      const r = await apiRequest('/spend/renovations/search?q=' + encodeURIComponent(sent));
+      const r = await api.spendRenovations.searchProjects({ query: { q: sent } });
       if (rnState.q !== sent) return;
       rnState.found = r;
     } catch (err) { if (rnState.q !== sent) return; rnState.found = { error: err.message }; }
@@ -153,8 +152,8 @@ async function rnOpen(code) {
   const flags = [rnState.sameTags && 'sameTags=true', rnState.similar && 'similar=true'].filter(Boolean).join('&');
   const qs = flags ? '?' + flags : rnState.history ? `?history=${encodeURIComponent(rnState.history.join(',') || '0')}` : '';
   try {
-    rnState.current = await apiRequest(rnUrl(code) + qs);
-    rnState.mapping = rnState.current.kind !== 'it' && rnState.current.quoteRequests.length ? await apiRequest(rnUrl(code, 'quote-mapping')) : null;
+    rnState.current = await api.spendRenovations.getProject(code, { query: qs });
+    rnState.mapping = rnState.current.kind !== 'it' && rnState.current.quoteRequests.length ? await api.spendRenovations.quoteMapping(code) : null;
   } catch (err) { uiAlert(err.message); rnState.current = null; return renderRenovationsPage(); }
   rnRenderDetail();
 }
@@ -357,15 +356,15 @@ function rnOpenDoc(d, x) {
       vendor: $('#docVendor').value.trim(), amount: $('#docAmt').value.trim(), serials: $('#docSerials').value };
     try {
       let opts;
-      if (x) opts = { method: 'PUT', body: JSON.stringify(f) };
+      if (x) opts = { body: f };
       else {
         const file = $('#docFile').files[0];
         if (!file) throw new Error('Chọn file tài liệu.');
         const fd = new FormData(); fd.append('file', file);
         Object.entries(f).forEach(([k, val]) => fd.append(k, val));
-        opts = { method: 'POST', body: fd };
+        opts = { body: fd };
       }
-      const detail = await apiRequest(rnUrl(d.code, 'documents', ...(x ? [x.id] : [])), opts);
+      const detail = await (x ? api.spendRenovations.updateDocument(d.code, x.id, opts) : api.spendRenovations.addDocument(d.code, opts));
       $('#spDialog').close(); await rnApply(d, detail);
     } catch (err) { spMsg(err.message); }
   });
@@ -414,7 +413,7 @@ function rnOpenMilestone(d, m) {
   spOnce('#msSave', async () => {
     const body = { name: $('#msName').value.trim(), phase: $('#msPhase').value, dueDate: $('#msDue').value, note: $('#msNote').value.trim() || null };
     try {
-      const detail = await apiRequest(rnUrl(d.code, 'milestones', ...(m ? [m.id] : [])), { method: m ? 'PUT' : 'POST', body: JSON.stringify(body) });
+      const detail = await (m ? api.spendRenovations.updateMilestone(d.code, m.id, { body }) : api.spendRenovations.addMilestone(d.code, { body }));
       $('#spDialog').close(); await rnApply(d, detail);
     } catch (err) { spMsg(err.message); }
   });
@@ -481,7 +480,7 @@ function rnMsg(text, ok) {
 }
 
 async function rnAction(act, btn) {
-  if (act === 'portfolio') return qtDownload(`/spend/renovations/portfolio.xlsx${rnState.kind === 'all' ? '' : `?kind=${rnState.kind}`}`, 'danh-muc-du-an.xlsx', btn);
+  if (act === 'portfolio') return qtDownload(() => api.spendRenovations.portfolioXlsx.download({ query: rnState.kind === 'all' ? undefined : { kind: rnState.kind } }, 'danh-muc-du-an.xlsx'), btn);
   const d = rnState.current;
   const run = async (fn, ok, direct) => {      // direct: fn returns the new detail (phase / milestone commands)
     btn.disabled = true;
@@ -501,42 +500,42 @@ async function rnAction(act, btn) {
   }
   if (act === 'phase') {
     if (!await uiConfirm(`Đổi giai đoạn từ “${rnPhaseLabel(d, d.phase)}” sang “${rnPhaseLabel(d, arg)}”?`)) return;
-    return run(() => apiRequest(rnUrl(d.code, 'phase'), { method: 'PUT', body: JSON.stringify({ phase: arg }) }), 'Đã đổi giai đoạn.', true);
+    return run(() => api.spendRenovations.setPhase(d.code, { body: { phase: arg } }), 'Đã đổi giai đoạn.', true);
   }
   if (act === 'ms-add') return rnOpenMilestone(d);
   if (act === 'ms-edit') return ms && rnOpenMilestone(d, ms);
-  if (act === 'ms-done' && ms) return run(() => apiRequest(rnUrl(d.code, 'milestones', ms.id), { method: 'PUT', body: JSON.stringify({ done: !ms.doneAt }) }), '', true);
+  if (act === 'ms-done' && ms) return run(() => api.spendRenovations.updateMilestone(d.code, ms.id, { body: { done: !ms.doneAt } }), '', true);
   if (act === 'ms-del' && ms) {
     if (!await uiConfirm(`Xoá mốc “${ms.name}”?`)) return;
-    return run(() => apiRequest(rnUrl(d.code, 'milestones', ms.id), { method: 'DELETE' }), '', true);
+    return run(() => api.spendRenovations.deleteMilestone(d.code, ms.id), '', true);
   }
   const doc = d.documents && d.documents.find(x => String(x.id) === arg && x.source === 'upload');
   if (act === 'doc-add') return rnOpenDoc(d);
   if (act === 'doc-edit') return doc && rnOpenDoc(d, doc);
-  if (act === 'doc-dl' && doc) return qtDownload(rnUrl(d.code, 'documents', doc.id, 'file'), doc.fileName || 'tai-lieu', btn);
+  if (act === 'doc-dl' && doc) return qtDownload(() => api.spendRenovations.downloadDocument.download(d.code, doc.id, {}, doc.fileName || 'tai-lieu'), btn);
   if (act === 'doc-del' && doc) {
     if (!await uiConfirm(`Xoá tài liệu “${doc.title || doc.fileName}”? File cũng bị xoá.`)) return;
-    return run(() => apiRequest(rnUrl(d.code, 'documents', doc.id), { method: 'DELETE' }), 'Đã xoá tài liệu.', true);
+    return run(() => api.spendRenovations.deleteDocument(d.code, doc.id), 'Đã xoá tài liệu.', true);
   }
-  if (act === 'xlsx') return qtDownload(rnUrl(d.code, 'export.xlsx'), `${d.kind === 'it' ? d.code : 'cai-tao-' + d.floor}.xlsx`, btn);
-  if (act === 'pdf') return qtDownload(rnUrl(d.code, 'export.pdf'), `${d.kind === 'it' ? d.code : 'cai-tao-' + d.floor}.pdf`, btn);
-  if (act === 'pull') return run(() => apiRequest(rnUrl(d.code, 'pull-quotes'), { method: 'POST' }), 'Đã lấy báo giá trúng theo nhóm chi phí.');
+  if (act === 'xlsx') return qtDownload(() => api.spendRenovations.exportXlsx.download(d.code, {}, `${d.kind === 'it' ? d.code : 'cai-tao-' + d.floor}.xlsx`), btn);
+  if (act === 'pdf') return qtDownload(() => api.spendRenovations.exportPdf.download(d.code, {}, `${d.kind === 'it' ? d.code : 'cai-tao-' + d.floor}.pdf`), btn);
+  if (act === 'pull') return run(() => api.spendRenovations.pullQuotes(d.code), 'Đã lấy báo giá trúng theo nhóm chi phí.');
   if (act === 'close') {
     if (!await uiConfirm('Chốt thực chi? Nhóm chưa có thực chi sẽ lấy theo báo giá trúng; dự án trở thành dữ liệu lịch sử cho các tầng sau.')) return;
-    return run(() => apiRequest(rnUrl(d.code, 'close'), { method: 'POST' }), 'Đã chốt.');
+    return run(() => api.spendRenovations.closeProject(d.code), 'Đã chốt.');
   }
-  if (act === 'reopen') return run(() => apiRequest(rnUrl(d.code, 'reopen'), { method: 'POST' }));
+  if (act === 'reopen') return run(() => api.spendRenovations.reopenProject(d.code));
   if (act === 'delete') {
     if (!await uiConfirm(`Xoá dự án ${d.code} và toàn bộ số liệu? Không hoàn tác được.`)) return;
-    try { await apiRequest(rnUrl(d.code), { method: 'DELETE' }); rnState.current = null; renderRenovationsPage(); } catch (err) { rnMsg(err.message); }
+    try { await api.spendRenovations.deleteProject(d.code); rnState.current = null; renderRenovationsPage(); } catch (err) { rnMsg(err.message); }
     return;
   }
   if (act === 'save-costs') {
     const costs = $$('.rn-amt').map(i => ({ groupId: Number(i.dataset.g), kind: i.dataset.k, amount: i.value.trim() || null }));
     const lines = $$('[data-rn-line]').filter(s => s.value);
     return run(async () => {
-      for (const s of lines) await apiRequest(rnUrl(d.code, 'line-group'), { method: 'PUT', body: JSON.stringify({ lineId: Number(s.dataset.rnLine), groupId: Number(s.value) }) });
-      await apiRequest(rnUrl(d.code, 'costs'), { method: 'PUT', body: JSON.stringify({ costs }) });
+      for (const s of lines) await api.spendRenovations.setLineGroup(d.code, { body: { lineId: Number(s.dataset.rnLine), groupId: Number(s.value) } });
+      await api.spendRenovations.saveCosts(d.code, { body: { costs } });
     }, 'Đã lưu.');
   }
 }
@@ -562,7 +561,7 @@ async function rnOpenForm(p) {
     const fd = Object.fromEntries(new FormData($('#rnForm')).entries());
     if (p) { fd.rowVersion = p.rowVersion; fd.isHistorical = p.isHistorical; }
     try {
-      const d = await apiRequest(p ? rnUrl(p.code) : '/spend/renovations', { method: p ? 'PUT' : 'POST', body: JSON.stringify(fd) });
+      const d = await (p ? api.spendRenovations.updateProject(p.code, { body: fd }) : api.spendRenovations.createProject({ body: fd }));
       $('#spDialog').close(); await rnOpen(d.code);
     } catch (err) { spMsg(err.message); }
   });
@@ -571,7 +570,7 @@ async function rnOpenForm(p) {
 async function rnOpenItForm(p) {
   const v = p || { year: new Date().getFullYear(), scale: [] };
   let capex = [];
-  try { capex = await apiRequest('/spend/capex'); } catch (err) { /* list stays empty; manual money still works */ }
+  try { capex = await api.spendCapex.listProjects(); } catch (err) { /* list stays empty; manual money still works */ }
   const cur = p && p.capex ? p.capex.code : '';
   const scaleRow = (x = {}) => `<div class="rn-scale-row"><input class="rn-sname" maxlength="40" aria-label="Tên chỉ số" placeholder="Vd: Số node" value="${esc(x.name || '')}">
     <input class="rn-sval" inputmode="decimal" aria-label="Giá trị" placeholder="Giá trị" value="${x.value === undefined ? '' : esc(x.value)}">
@@ -607,7 +606,7 @@ async function rnOpenItForm(p) {
     });
     if (p) fd.rowVersion = p.rowVersion; else fd.kind = 'it';
     try {
-      const d = await apiRequest(p ? rnUrl(p.code) : '/spend/renovations', { method: p ? 'PUT' : 'POST', body: JSON.stringify(fd) });
+      const d = await (p ? api.spendRenovations.updateProject(p.code, { body: fd }) : api.spendRenovations.createProject({ body: fd }));
       $('#spDialog').close(); await rnOpen(d.code);
     } catch (err) { spMsg(err.message); }
   });
@@ -626,7 +625,7 @@ async function rnOpenImport() {
     const f = $('#rnFile').files[0];
     if (!f) throw new Error('Chọn file .xlsx.');
     const fd = new FormData(); fd.append('file', f); if (apply) fd.append('apply', JSON.stringify(apply));
-    return apiRequest('/spend/renovations/import', { method: 'POST', body: fd });
+    return api.spendRenovations.importSummarize({ body: fd });
   };
   spOnce('#rnPreview', async () => {
     try {
@@ -651,14 +650,14 @@ async function rnOpenImport() {
     try {
       const r = await send({ projects });
       spMsg(`Đã tạo ${r.created.length}, cập nhật ${r.updated.length} dự án.`, true);
-      if (!rnState.current) { rnState.list = await apiRequest('/spend/renovations'); rnRenderList(); }
+      if (!rnState.current) { rnState.list = await api.spendRenovations.listProjects(); rnRenderList(); }
     } catch (err) { spMsg(err.message); }
   });
 }
 
 async function rnOpenGroups() {
   let g;
-  try { g = await apiRequest('/spend/renovation-groups'); } catch (err) { uiAlert(err.message); return; }
+  try { g = await api.spendRenovations.listGroups(); } catch (err) { uiAlert(err.message); return; }
   const row = (x = {}) => `<tr data-grp="${esc(x.id || '')}"><td><input class="rn-gname" maxlength="255" value="${esc(x.name || '')}"></td>
     <td><input class="rn-galias" value="${esc((x.aliases || []).join('; '))}" placeholder="từ khoá trên báo giá, cách nhau ;"></td>
     <td><input type="checkbox" class="rn-gactive"${x.active === false ? '' : ' checked'}></td></tr>`;
@@ -679,7 +678,7 @@ async function rnOpenGroups() {
         id: tr.dataset.grp ? Number(tr.dataset.grp) : null, name: tr.querySelector('.rn-gname').value.trim(),
         aliases: tr.querySelector('.rn-galias').value.split(';').map(s => s.trim()).filter(Boolean), active: tr.querySelector('.rn-gactive').checked }));
     });
-    try { await apiRequest('/spend/renovation-groups', { method: 'PUT', body: JSON.stringify(payload) }); spMsg('Đã lưu.', true); }
+    try { await api.spendRenovations.saveGroups({ body: payload }); spMsg('Đã lưu.', true); }
     catch (err) { spMsg(err.message); }
   });
 }

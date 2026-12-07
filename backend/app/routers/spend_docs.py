@@ -9,7 +9,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import func, or_
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .. import jobruns
@@ -19,10 +19,9 @@ from ..features import require_feature
 from ..models import User
 from ..pagination import paginate
 from ..shared.text import like_pattern
-from ..spend import doc_bundles as svc, files, service
+from ..spend import doc_bundles as svc, files, payments as payment_ops, service
 from ..spend.models import Contract, ContractPayment, DocBundle, DocItem, DocLink, PaymentDocument, SpendFile
 from ..spend.roles import require_spend
-from . import spend_payments
 
 router = APIRouter(prefix="/api/doc-bundles", tags=["spend-docs"], dependencies=[Depends(require_feature("spend"))])
 
@@ -66,28 +65,64 @@ def list_bundles(response: Response, q: str = Query("", max_length=80), project_
     return {"items": [{**svc.out(db, b, detail=False), "itemCount": counts.get(b.id, 0), "links": links[b.id]} for b in rows]}
 
 
-@router.get("/for-payment/{payment_id}", summary="Hồ sơ chứng từ gắn với một đợt thanh toán")
-def for_payment(payment_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
-    """Split documents of bundles linked to the payment, its contract, or the contract's Opex / Capex — to pick into the checklist."""
+def _payment_items(db: Session, payment_id: int):
+    """(payment, checklist lines, query of (item, bundle)) for the split documents linked to the payment, its contract, or the contract's Opex / Capex."""
     p = db.get(ContractPayment, payment_id)
     if p is None:
         raise HTTPException(404, "Không tìm thấy đợt thanh toán.")
     c = db.get(Contract, p.contract_id)
-    conds = [DocLink.payment_id == p.id, DocLink.contract_id == p.contract_id]
-    if c.opex_id:
-        conds.append(DocLink.opex_id == c.opex_id)
-    if c.capex_project_id:
-        conds.append(DocLink.capex_project_id == c.capex_project_id)
     lines = db.query(PaymentDocument).filter_by(payment_id=p.id).order_by(PaymentDocument.sort_order, PaymentDocument.id).all()
     rows = (db.query(DocItem, DocBundle).join(DocBundle, DocBundle.id == DocItem.bundle_id)
-            .filter(DocItem.bundle_id.in_(db.query(DocLink.bundle_id).filter(or_(*conds))), DocItem.superseded_at.is_(None), DocItem.file_id.isnot(None))
-            .order_by(DocBundle.id.desc(), DocItem.seq).all())
-    names = dict(db.query(SpendFile.id, SpendFile.original_name).filter(SpendFile.id.in_([i.file_id for i, _ in rows] or [0])).all())
+            .filter(DocItem.bundle_id.in_(svc.linked_bundle_ids(db, c, p)), DocItem.superseded_at.is_(None), DocItem.file_id.isnot(None)))
+    return p, lines, rows
+
+
+def _file_info(db: Session, rows) -> Dict[int, Any]:
+    """{file id: (name, sha256)} of the split documents in `rows` ((item, bundle) pairs), one query."""
+    return {i: (n, h) for i, n, h in db.query(SpendFile.id, SpendFile.original_name, SpendFile.sha256)
+            .filter(SpendFile.id.in_([i.file_id for i, _ in rows] or [0]))}
+
+
+def _line_out(d: PaymentDocument) -> Dict[str, Any]:
+    return {"id": d.id, "name": d.name, "required": d.required, "hasFile": bool(d.file_id)}
+
+
+@router.get("/for-payment/{payment_id}", summary="Hồ sơ chứng từ gắn với một đợt thanh toán")
+def for_payment(payment_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    """Split documents of bundles linked to the payment, its contract, or the contract's Opex / Capex — to pick into the checklist."""
+    p, lines, q = _payment_items(db, payment_id)
+    rows = q.order_by(DocBundle.id.desc(), DocItem.seq).all()
+    names = _file_info(db, rows)
     return {"payment": {"id": p.id, "seq": p.seq, "status": p.status},
-            "lines": [{"id": d.id, "name": d.name, "required": d.required, "hasFile": bool(d.file_id)} for d in lines],
+            "lines": [_line_out(d) for d in lines],
             "items": [{"bundleCode": b.code, "bundleTitle": b.title, "itemId": i.id, "title": i.title, "category": i.category,
-                       "categoryLabel": svc.CATEGORIES[i.category], "pageFrom": i.page_from, "pageTo": i.page_to, "fileName": names.get(i.file_id),
+                       "categoryLabel": svc.CATEGORIES[i.category], "pageFrom": i.page_from, "pageTo": i.page_to, "fileName": names[i.file_id][0],
                        "matchDocumentIds": [d.id for d in svc.match_lines(i.category, lines)]} for i, b in rows]}
+
+
+@router.get("/payment-plan/{payment_id}", summary="Gợi ý ghép tài liệu đã tách vào checklist một đợt")
+def payment_plan(payment_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    """One-to-one hint for the whole checklist: each document takes the first still-empty matching line not taken before it."""
+    p, lines, q = _payment_items(db, payment_id)
+    rows = q.order_by(DocBundle.id, DocItem.seq).all()
+    info = _file_info(db, rows)
+    sibling = db.query(ContractPayment.id).filter_by(contract_id=p.contract_id)
+    used = {h for (h,) in db.query(SpendFile.sha256).join(PaymentDocument, PaymentDocument.file_id == SpendFile.id)
+            .filter(PaymentDocument.payment_id.in_(sibling))}       # already in a checklist of any instalment of the contract
+    free, pairs, unmatched, attached = list(lines), [], [], []
+    for i, b in rows:
+        base = {"bundle": b.code, "itemId": i.id, "title": i.title, "categoryLabel": svc.CATEGORIES[i.category]}
+        name, sha = info[i.file_id]
+        if sha in used:
+            attached.append(base)
+            continue
+        line = next(iter(svc.match_lines(i.category, free)), None)
+        if line is None:
+            unmatched.append({**base, "fileName": name})
+            continue
+        free.remove(line)
+        pairs.append({**base, "documentId": line.id, "documentName": line.name})
+    return {"payment": {"id": p.id, "seq": p.seq, "status": p.status, "title": p.title}, "pairs": pairs, "unmatched": unmatched, "attached": attached}
 
 
 @router.get("/{code}", summary="Chi tiết một hồ sơ chứng từ")
@@ -216,7 +251,7 @@ def payment_suggest(code: str, payment_id: int = Query(...), user: User = Depend
         out.append({"itemId": it.id, "title": it.title, "category": it.category, "categoryLabel": svc.CATEGORIES[it.category],
                     "documentId": match.id if match else None, "documentName": match.name if match else None})
     return {"payment": {"id": p.id, "seq": p.seq, "status": p.status, "title": p.title},
-            "lines": [{"id": d.id, "name": d.name, "required": d.required, "hasFile": bool(d.file_id)} for d in lines], "suggestions": out}
+            "lines": [_line_out(d) for d in lines], "suggestions": out}
 
 
 @router.post("/{code}/attach-to-payment", summary="Đính tài liệu của hồ sơ vào checklist đợt thanh toán")
@@ -230,5 +265,5 @@ def attach_to_payment(code: str, request: Request, data: Dict[str, Any] = Body(.
     if d is None or p is None:
         raise HTTPException(404, "Không tìm thấy dòng hồ sơ của đợt thanh toán.")
     c = db.get(Contract, p.contract_id)
-    spend_payments.attach_bytes(db, user, request, c, p, d, svc.read_file(row), row.original_name, bundle=b.code, itemId=data["itemId"])
-    return spend_payments._out(db, c)
+    payment_ops.attach_bytes(db, user, request, c, p, d, svc.read_file(row), row.original_name, bundle=b.code, itemId=data["itemId"])
+    return payment_ops.out(db, c)

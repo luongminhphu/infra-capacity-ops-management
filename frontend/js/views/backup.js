@@ -38,7 +38,7 @@ function bkSetStatus(msg, isErr) { uiSetStatus('#bkStatus', msg, isErr ? 'error'
 
 async function bkLoadServers() {
   const st = bkState();
-  try { st.servers = await api.bkServers(); } catch (err) { st.servers = []; bkSetStatus(`Không tải được danh sách máy chủ backup: ${err.message}`, true); }
+  try { st.servers = await api.backup.listServers(); } catch (err) { st.servers = []; bkSetStatus(`Không tải được danh sách máy chủ backup: ${err.message}`, true); }
 }
 
 async function bkLoad(force) {
@@ -49,7 +49,7 @@ async function bkLoad(force) {
   renderBackupBody();
   try {
     if (!st.servers || force) await bkLoadServers();
-    st.summary = await api.bkSummary(st.server, st.days);
+    st.summary = await api.backup.summary({ query: { server: st.server || 'all', days: st.days || 7 } });
     st.lastKey = key;
     st.loadedAt = Date.now();
     st.jobs = null;
@@ -69,7 +69,7 @@ async function bkLoadJobs() {
   st.jobs = { loading: true };
   draw();
   let res;
-  try { res = await api.bkJobs({ server: st.server, days: st.days, outcome: f.outcome === 'all' ? '' : f.outcome, category: f.category, q: f.q, limit: 1000 }); }
+  try { res = await api.backup.jobs({ query: Object.fromEntries(Object.entries({ server: st.server, days: st.days, outcome: f.outcome === 'all' ? '' : f.outcome, category: f.category, q: f.q, limit: 1000 }).filter(([, v]) => v !== '' && v !== null && v !== undefined)) }); }
   catch (err) { res = { error: err.message }; }
   if (seq !== st.jobSeq) return;
   st.jobs = res;
@@ -135,7 +135,7 @@ function bindBackupHead() {
     if (btn.id === 'bkSync') {
       const orig = btn.innerHTML; btn.disabled = true; btn.textContent = 'Đang đồng bộ...';
       try {
-        const res = { results: [await api.bkSync(st.server)].map(r => ({ ...r, ok: true })) };
+        const res = { results: [await api.backup.syncOne(st.server)].map(r => ({ ...r, ok: true })) };
         const bad = (res.results || []).filter(r => !r.ok);
         bkSetStatus(bad.length ? `Đồng bộ lỗi: ${bad.map(r => `${r.key}: ${r.error}`).join('; ')}` : `Đã đồng bộ backup lúc ${new Date().toLocaleTimeString('vi-VN')}.`, bad.length > 0);
         await bkLoad(true);
@@ -144,7 +144,7 @@ function bindBackupHead() {
       finally { btn.disabled = false; btn.innerHTML = orig; refreshIcons(); }
     } else if (btn.id === 'bkPdf' || btn.id === 'bkPdfTech' || btn.id === 'bkXlsx') {
       const orig = btn.innerHTML; btn.disabled = true; btn.textContent = btn.id !== 'bkXlsx' ? 'Đang tạo PDF...' : 'Đang tạo Excel...';
-      try { await (btn.id !== 'bkXlsx' ? api.bkReportPdf(st.server, st.days, !!uiPref('bk.appendix', true), btn.id === 'bkPdfTech' ? 'technical' : 'executive') : api.bkReportXlsx(st.server, st.days)); }
+      try { await bkExport(btn.id !== 'bkXlsx' ? 'pdf' : 'xlsx', { view: btn.id === 'bkPdfTech' ? 'technical' : 'executive' }); }
       catch (err) { bkSetStatus(`Không xuất được báo cáo: ${err.message}`, true); }
       finally { btn.disabled = false; btn.innerHTML = orig; refreshIcons(); }
     }
@@ -459,7 +459,7 @@ function bkStorage(s) {
     </section>`;
 }
 
-/* ---------- Storage: giả định chuyển policy ra NAS (GET /api/backup/offload, mọi số do backend tính) ---------- */
+/* ---------- Storage: giả định chuyển policy ra NAS (GET backup/offload, mọi số do backend tính) ---------- */
 const bkTb = (v, d = 1) => (v === null || v === undefined) ? '—' : `${bkNum(v, d)} TB`;
 const bkRange = (lo, hi, d = 1) => (lo === null || lo === undefined) ? '—' : (lo === hi ? bkTb(lo, d) : `${bkNum(lo, d)}–${bkNum(hi, d)} TB`);
 const bkRatio = (lo, hi) => (lo === null || lo === undefined) ? '—' : `${lo === hi ? bkNum(lo, 1) : `${bkNum(lo, 1)}–${bkNum(hi, 1)}`}:1`;
@@ -472,6 +472,17 @@ function bkOffQuery(o) {
   const q = { pool: o.pools, nasTB: bkOffNum(o.nasTB), nasRatio: bkOffNum(o.ratio), start: o.start, growthPct: bkOffNum(o.growth) };
   return Object.fromEntries(Object.entries(q).filter(([, v]) => (Array.isArray(v) ? v.length : v !== '' && v !== null)));
 }
+/* PDF / Excel of the backup report; `extra` is the what-if scenario (bkOffQuery), `policies` the policies it moves. */
+function bkExport(fmt, { view = 'executive', policies = [], extra = {} } = {}) {
+  const st = bkState(), query = { server: st.server || 'all', days: st.days || 7, ...extra, policy: policies };
+  if (fmt === 'xlsx') return api.backup.reportXlsx.download({ query }, 'ICO_Thong_ke_backup.xlsx');
+  Object.assign(query, { appendix: uiPref('bk.appendix', true) ? 'true' : 'false', view, ...(typeof reportAiOn === 'function' && reportAiOn() ? { ai: '1' } : {}) });
+  return api.backup.reportPdf.download({ query }, `ICO_Bao_cao_backup_${view === 'technical' ? 'ky_thuat' : 'dieu_hanh'}.pdf`);
+}
+function bkImportSchedules(file) {
+  const fd = new FormData(); fd.append('file', file);
+  return api.backup.importSchedules({ body: fd });
+}
 function bkOffReadForm() {
   const o = bkState().off, v = (id) => ($(id) || {}).value;
   o.sel = uiMultiValues('bkOffPol'); o.pools = uiMultiValues('bkOffPool');
@@ -483,10 +494,7 @@ async function bkOffLoad() {
   if (o.server !== st.server) { Object.assign(o, { server: st.server, sel: [], pools: [], data: null }); }
   const seq = ++o.seq;
   try {
-    const qs = new URLSearchParams({ server: st.server || 'all', ...Object.fromEntries(Object.entries(bkOffQuery(o)).filter(([, v]) => !Array.isArray(v))) });
-    o.sel.forEach(k => qs.append('policy', k));
-    o.pools.forEach(k => qs.append('pool', k));
-    const d = await apiRequest(`/backup/offload?${qs}`);
+    const d = await api.backup.offload({ query: { server: st.server || 'all', ...bkOffQuery(o), policy: o.sel } });
     if (seq !== o.seq) return;
     o.data = d; o.error = null;
   } catch (err) { if (seq !== o.seq) return; o.error = err.message; }
@@ -728,7 +736,7 @@ function bindBackupBody() {
     }
     if (t.dataset.bkAction === 'sched-import' && t.files && t.files[0]) {
       try {
-        st.sched = await api.bkSchedulesImport(t.files[0]);
+        st.sched = await bkImportSchedules(t.files[0]);
         st.schedMsg = `Đã import ${st.sched.imported.length} hệ thống: ${st.sched.imported.join(', ')}. Gán policy cho từng hệ thống rồi bấm Lưu lịch.`;
         await bkLoad(true);
       } catch (err) { st.schedMsg = `Import thất bại: ${err.message}`; }
@@ -765,7 +773,7 @@ function bindBackupBody() {
     if (ex) {
       bkOffReadForm();
       const orig = ex.innerHTML; ex.disabled = true; ex.textContent = 'Đang tạo...';
-      try { await (ex.dataset.bkOffExport === 'xlsx' ? api.bkReportXlsx(st.server, st.days, st.off.sel, bkOffQuery(st.off)) : api.bkReportPdf(st.server, st.days, !!uiPref('bk.appendix', true), 'technical', st.off.sel, bkOffQuery(st.off))); }
+      try { await bkExport(ex.dataset.bkOffExport === 'xlsx' ? 'xlsx' : 'pdf', { view: 'technical', policies: st.off.sel, extra: bkOffQuery(st.off) }); }
       catch (err) { bkSetStatus(`Không xuất được báo cáo: ${err.message}`, true); }
       finally { ex.disabled = false; ex.innerHTML = orig; refreshIcons(); }
       return;
@@ -784,7 +792,7 @@ function bindBackupBody() {
     const syncBtn = e.target.closest('[data-bk-sync]');
     if (syncBtn) {
       syncBtn.disabled = true; syncBtn.textContent = 'Đang đồng bộ...';
-      try { await api.bkSync(syncBtn.dataset.bkSync); bkSetStatus(`Đã đồng bộ ${syncBtn.dataset.bkSync}.`); }
+      try { await api.backup.syncOne(syncBtn.dataset.bkSync); bkSetStatus(`Đã đồng bộ ${syncBtn.dataset.bkSync}.`); }
       catch (err) { bkSetStatus(`Đồng bộ ${syncBtn.dataset.bkSync} thất bại: ${err.message}`, true); }
       await bkLoad(true); renderBackupView();
       return;
@@ -798,7 +806,7 @@ function bindBackupBody() {
     if (act === 'sched-save') {
       a.disabled = true;
       try {
-        st.sched = await api.bkSchedulesSave(bkScheduleCollect());
+        st.sched = await api.backup.putSchedules({ body: { rules: bkScheduleCollect() } });
         st.schedMsg = 'Đã lưu lịch.';
         await bkLoad(true);
       } catch (err) { st.schedMsg = `Không lưu được: ${err.message}`; }
@@ -806,7 +814,7 @@ function bindBackupBody() {
       return;
     }
     if (act === 'scope-edit') {
-      try { st.scope = await api.bkScope(); } catch (err) { bkSetStatus(`Không tải được phạm vi: ${err.message}`, true); return; }
+      try { st.scope = await api.backup.getScope(); } catch (err) { bkSetStatus(`Không tải được phạm vi: ${err.message}`, true); return; }
       bkScopeStartEdit(); renderBackupBody(); bkScopeRerender(); return;
     }
     if (act === 'scope-cancel') { st.scopeEdit = null; renderBackupBody(); return; }
@@ -823,7 +831,7 @@ function bindBackupBody() {
       if (st.scopeEdit.mode === 'selected' && !rules.length) { bkSetStatus('Chưa chọn vCenter / cluster / host nào cho phạm vi backup.', true); return; }
       a.disabled = true;
       try {
-        st.scope = await api.bkScopeSave(rules);
+        st.scope = await api.backup.putScope({ body: { rules } });
         st.scopeEdit = null;
         bkSetStatus(rules.length ? `Đã lưu phạm vi cần backup: ${st.scope.label}.` : 'Đã lưu: tính độ phủ trên toàn bộ hệ thống.');
         await bkLoad(true);
@@ -847,7 +855,7 @@ function bindBackupBody() {
         else payload[key] = typeof def === 'string' ? inp.value : Number(inp.value);
       });
       try {
-        st.thresholds = await api.bkThresholdsSave(payload);
+        st.thresholds = await api.backup.putThresholds({ body: payload });
         bkSetStatus('Đã lưu ngưỡng giám sát backup.');
         await bkLoad(true);
         renderBackupBody();
@@ -864,7 +872,7 @@ async function renderBackupView() {
   bindBackupHead();
   bindBackupBody();
   if (st.sub === 'config') {
-    if (!st.thresholds) { try { st.thresholds = await api.bkThresholds(); } catch (err) { bkSetStatus(err.message, true); } }
+    if (!st.thresholds) { try { st.thresholds = await api.backup.getThresholds(); } catch (err) { bkSetStatus(err.message, true); } }
     renderBackupBody();
     return;
   }

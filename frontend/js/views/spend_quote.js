@@ -43,17 +43,16 @@ function qtMoneyFix(input) {
 const qtVatLabel = (q) => (q.vatRates && q.vatRates.length > 1)
   ? `VAT ${q.vatRates.map(r => r === 0 ? 'KCT' : `${qtNum(r, 2)}%`).join(' / ')}`
   : (q.vatPct !== null ? `VAT ${qtNum(q.vatPct, 2)}%` : '');
-const qtUrl = (code, ...parts) => ['/spend/quotes', encodeURIComponent(code), ...parts.map(p => encodeURIComponent(p))].join('/');
 
-async function qtDownload(path, fallback, btn) {
+async function qtDownload(download, btn) {
   if (btn) btn.disabled = true;
-  try { await uiDownload(`/api${path}`, {}, fallback); }
+  try { await download(); }
   catch (err) { uiAlert(err.message); } finally { if (btn) btn.disabled = false; }
 }
 
 /* =================================================================== Nhà cung cấp */
 async function renderVendorsPage() {
-  try { vdState.list = await apiRequest('/spend/vendor-profiles'); vdState.error = null; }
+  try { vdState.list = await api.spendQuotes.listVendorProfiles(); vdState.error = null; }
   catch (err) { vdState.list = []; vdState.error = err.message; }
   vdRender();
   vdBind();
@@ -110,7 +109,7 @@ function vdBind() {
 
 async function vdOpen(id) {
   let v;
-  try { v = await apiRequest(`/spend/vendor-profiles/${encodeURIComponent(id)}`); } catch (err) { uiAlert(err.message); return; }
+  try { v = await api.spendQuotes.vendorProfile(id); } catch (err) { uiAlert(err.message); return; }
   const ro = !spCan('editor') ? ' disabled' : '';
   const hist = (title, rows, empty) => `<div class="sp-h">${title}</div>${rows.length ? `<ul class="sp-cc">${rows.join('')}</ul>` : `<p class="muted-sub">${empty}</p>`}`;
   const body = `<form id="vdForm" class="sp-form" novalidate><div class="src-grid">
@@ -139,9 +138,9 @@ async function vdOpen(id) {
     const payload = { ...fd, aliases: fd.aliases.split('\n').map(s => s.trim()).filter(Boolean),
       tags: fd.tags.split(',').map(s => s.trim()).filter(Boolean) };
     try {
-      await apiRequest(`/spend/vendor-profiles/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) });
+      await api.spendQuotes.updateVendorProfile(id, { body: payload });
       spMsg('Đã lưu.', true);
-      if (spState.sub === 'vendors') { vdState.list = await apiRequest('/spend/vendor-profiles'); vdRender(); }
+      if (spState.sub === 'vendors') { vdState.list = await api.spendQuotes.listVendorProfiles(); vdRender(); }
     } catch (err) { spMsg(err.message); }
   });
 }
@@ -150,7 +149,7 @@ async function vdOpen(id) {
 async function renderQuotesPage() {
   qtBind();
   if (qtState.current) { await qtOpen(qtState.current.code); return; }
-  try { qtState.list = await apiRequest('/spend/quotes'); qtState.error = null; }
+  try { qtState.list = await api.spendQuotes.listRequests(); qtState.error = null; }
   catch (err) { qtState.list = []; qtState.error = err.message; }
   qtRenderList();
 }
@@ -225,7 +224,7 @@ function qtBind() {
 async function qtOpenForm(r) {
   let capex = [], renov = [], opex = [];
   try {
-    [capex, renov, opex] = await Promise.all([apiRequest('/spend/capex'), apiRequest('/spend/renovations'), apiRequest('/spend/opex?status=all&size=200')]);
+    [capex, renov, opex] = await Promise.all([api.spendCapex.listProjects(), api.spendRenovations.listProjects(), api.spend.listOpex({ query: { status: 'all', size: 200 } })]);
     opex = opex.items;
   } catch (err) { /* suggestions only */ }
   const p = r || { workstream: 'cabling', minQuotes: 3 };
@@ -247,7 +246,7 @@ async function qtOpenForm(r) {
   spOnce('#qtSave', async () => {
     const fd = Object.fromEntries(new FormData($('#qtForm')).entries());
     try {
-      const d = await apiRequest(r ? qtUrl(r.code) : '/spend/quotes', { method: r ? 'PUT' : 'POST', body: JSON.stringify(fd) });
+      const d = await (r ? api.spendQuotes.updateRequest(r.code, { body: fd }) : api.spendQuotes.createRequest({ body: fd }));
       $('#spDialog').close();
       await qtOpen(d.code);
     } catch (err) { spMsg(err.message); }
@@ -256,7 +255,7 @@ async function qtOpenForm(r) {
 
 async function qtOpen(code) {
   try {
-    const [d, c] = await Promise.all([apiRequest(qtUrl(code)), apiRequest(qtUrl(code, 'comparison'))]);
+    const [d, c] = await Promise.all([api.spendQuotes.getRequest(code), api.spendQuotes.getComparison(code)]);
     qtState.current = d; qtState.comparison = c;
   } catch (err) { uiAlert(err.message); qtState.current = null; return; }
   qtRenderDetail();
@@ -299,7 +298,7 @@ function qtTabQuotes(d) {
         <div class="sp-dl-item"><dt>Trước VAT (cộng dòng)</dt><dd>${spMoney(q.subtotalVnd)}</dd></div>
         <div class="sp-dl-item"><dt>Tổng NCC ghi</dt><dd>${spMoney(q.totalVnd)}${qtVatLabel(q) ? ` <span class="muted-sub sr-inline">${esc(qtVatLabel(q))}</span>` : ''}</dd></div>
         <div class="sp-dl-item"><dt>Dòng hàng</dt><dd>${esc(q.itemCount)}${q.method ? ` <span class="muted-sub sr-inline">${esc(QT_METHOD[q.method] || q.method)}</span>` : ''}</dd></div>
-        <div class="sp-dl-item"><dt>File</dt><dd>${q.file ? `<a href="/api/spend/files/${encodeURIComponent(q.file.id)}" download>${esc(q.file.name)}</a>` : '—'}</dd></div>
+        <div class="sp-dl-item"><dt>File</dt><dd>${q.file ? `<a href="${esc(api.spend.downloadFile.url(q.file.id))}" download>${esc(q.file.name)}</a>` : '—'}</dd></div>
       </dl>
       ${q.message ? `<p class="muted-sub">${esc(q.message)}</p>` : ''}
       ${q.findings.length ? qtFindingsHtml(q.findings)
@@ -485,27 +484,27 @@ async function qtAction(act, qid, btn) {
   if (act === 'edit') return qtOpenForm(d);
   if (act === 'delete') {
     if (!await uiConfirm(`Xoá gói ${code} và mọi báo giá, file đính kèm?`)) return;
-    try { await apiRequest(qtUrl(code), { method: 'DELETE' }); qtState.current = null; renderQuotesPage(); } catch (err) { uiAlert(err.message); }
+    try { await api.spendQuotes.deleteRequest(code); qtState.current = null; renderQuotesPage(); } catch (err) { uiAlert(err.message); }
     return;
   }
   if (act === 'upload') {
     const vendor = $('#qtVendor').value.trim(), file = $('#qtFile').files[0];
     if (!vendor) { qtMsg('Nhập nhà cung cấp.'); return; }
     const fd = new FormData(); fd.append('vendorName', vendor); if (file) fd.append('file', file);
-    return run(() => apiRequest(qtUrl(code, 'quotations'), { method: 'POST', body: fd }), file ? 'Đã thêm báo giá.' : 'Đã thêm báo giá — nhập dòng bằng tay.');
+    return run(() => api.spendQuotes.addQuotation(code, { body: fd }), file ? 'Đã thêm báo giá.' : 'Đã thêm báo giá — nhập dòng bằng tay.');
   }
-  if (act === 'extract') return run(() => apiRequest(qtUrl(code, 'quotations', qid, 'extract'), { method: 'POST' }), 'Đã đọc lại — kiểm tra từng dòng với file gốc.');
+  if (act === 'extract') return run(() => api.spendQuotes.extractQuotation(code, qid), 'Đã đọc lại — kiểm tra từng dòng với file gốc.');
   if (act === 'verify') {
     const q = d.quotations.find(x => String(x.id) === String(qid));
-    return run(() => apiRequest(qtUrl(code, 'quotations', qid, 'verify'), { method: 'POST', body: JSON.stringify({ rowVersion: q && q.rowVersion }) }), 'Đã đánh dấu kiểm tra.');
+    return run(() => api.spendQuotes.verifyQuotation(code, qid, { body: { rowVersion: q && q.rowVersion } }), 'Đã đánh dấu kiểm tra.');
   }
   if (act === 'remove') {
     if (!await uiConfirm('Xoá báo giá này và file đính kèm?')) return;
-    return run(() => apiRequest(qtUrl(code, 'quotations', qid), { method: 'DELETE' }));
+    return run(() => api.spendQuotes.deleteQuotation(code, qid));
   }
   if (act === 'lines') return qtOpenLines(qid);
-  if (act === 'xlsx-compare') return qtDownload(qtUrl(code, 'comparison.xlsx'), `so-sanh-bao-gia-${code}.xlsx`, btn);
-  if (act === 'xlsx-eval') return qtDownload(qtUrl(code, 'evaluation.xlsx'), `evaluation-form-${code}.xlsx`, btn);
+  if (act === 'xlsx-compare') return qtDownload(() => api.spendQuotes.exportComparison.download(code, {}, `so-sanh-bao-gia-${code}.xlsx`), btn);
+  if (act === 'xlsx-eval') return qtDownload(() => api.spendQuotes.exportEvaluation.download(code, {}, `evaluation-form-${code}.xlsx`), btn);
   if (act === 'crit-add') {
     const rows = $$('#qtCrit [data-crit][data-sec="B"]');
     if (rows.length >= 4) { qtMsg('Khung mở rộng tối đa 04 tiêu chí.'); return; }
@@ -521,19 +520,19 @@ async function qtAction(act, qid, btn) {
   }
   if (act === 'crit-del') { btn.closest('tr').remove(); return; }
   if (act === 'eval-suggest') return qtEvalApplySuggestion(d);
-  if (act === 'eval-save') return run(() => apiRequest(qtUrl(code, 'evaluation'), { method: 'PUT', body: JSON.stringify(qtReadEval()) }), 'Đã lưu đánh giá.');
+  if (act === 'eval-save') return run(() => api.spendQuotes.saveEvaluation(code, { body: qtReadEval() }), 'Đã lưu đánh giá.');
   if (act === 'select') {
     const pick = $('input[name="qtPick"]:checked');
     if (!pick) { qtMsg('Chọn một báo giá đã kiểm tra.'); return; }
-    return run(() => apiRequest(qtUrl(code, 'select'), { method: 'POST', body: JSON.stringify({ quotationId: Number(pick.value), reason: $('#qtReason').value }) }), 'Đã chọn nhà cung cấp.');
+    return run(() => api.spendQuotes.selectVendor(code, { body: { quotationId: Number(pick.value), reason: $('#qtReason').value } }), 'Đã chọn nhà cung cấp.');
   }
-  if (act === 'ai-summary') return run(() => apiRequest(qtUrl(code, 'ai-summary'), { method: 'POST' }), 'AI đã tóm tắt khác biệt — đọc và đối chiếu trước khi dùng.');
+  if (act === 'ai-summary') return run(() => api.spendQuotes.aiSummary(code), 'AI đã tóm tắt khác biệt — đọc và đối chiếu trước khi dùng.');
   if (act === 'to-capex') return qtOpenToCapex(d);
-  if (act === 'to-contract') return run(async () => { const r = await apiRequest(qtUrl(code, 'contract'), { method: 'POST' }); qtMsg(`Đã tạo hợp đồng ${r.contractCode}.`, true); }, 'Đã tạo hợp đồng.');
+  if (act === 'to-contract') return run(async () => { const r = await api.spendQuotes.createContractFromQuote(code); qtMsg(`Đã tạo hợp đồng ${r.contractCode}.`, true); }, 'Đã tạo hợp đồng.');
   if (act === 'to-proposal') return qtOpenToProposal(d);
   if (act === 'reopen') {
     if (!await uiConfirm('Mở lại gói để sửa? Lựa chọn NCC hiện tại sẽ bị huỷ.')) return;
-    return run(() => apiRequest(qtUrl(code, 'reopen'), { method: 'POST' }));
+    return run(() => api.spendQuotes.reopenRequest(code));
   }
 }
 
@@ -588,7 +587,7 @@ function qtLinesLive() {
 
 async function qtOpenLines(qid, q) {
   const code = qtState.current.code;
-  if (!q) try { q = await apiRequest(qtUrl(code, 'quotations', qid)); } catch (err) { uiAlert(err.message); return; }
+  if (!q) try { q = await api.spendQuotes.getQuotation(code, qid); } catch (err) { uiAlert(err.message); return; }
   const ro = !(spCan('editor') && !qtLocked()) ? ' disabled' : '';
   const bad = new Set(q.findings.filter(f => f.lineId).map(f => f.lineId));
   const adv = (q.lines || []).some(l => l.vatPct !== null || l.sets !== null);    // VAT % / Số bộ columns only when used
@@ -626,7 +625,7 @@ async function qtOpenLines(qid, q) {
     if (e.target.id === 'qlAdv') { $('#spDialogBody .qt-lines').classList.toggle('qt-adv', e.target.checked); return; }
     if (e.target.id === 'qlLayout') {
       try {
-        const next = await apiRequest(qtUrl(code, 'quotations', qid, 'layout'), { method: 'POST', body: JSON.stringify({ layout: e.target.value, rowVersion: q.rowVersion }) });
+        const next = await api.spendQuotes.setLayout(code, qid, { body: { layout: e.target.value, rowVersion: q.rowVersion } });
         $('#spDialog').close();
         await qtOpen(code);
         qtOpenLines(qid, next);   // the POST answers with the re-read quotation
@@ -650,7 +649,7 @@ async function qtOpenLines(qid, q) {
       amount: tr.querySelector('.ql-amount').value, vatPct: tr.querySelector('.ql-vat').value.trim(),
       vatAmount: tr.querySelector('.ql-vatamt').value, sets: tr.querySelector('.ql-sets').value.trim() })).filter(l => l.description.trim());
     try {
-      await apiRequest(qtUrl(code, 'quotations', qid), { method: 'PUT', body: JSON.stringify(payload) });
+      await api.spendQuotes.updateQuotation(code, qid, { body: payload });
       $('#spDialog').close();
       await qtOpen(code);
     } catch (err) { spMsg(err.message); }
@@ -662,7 +661,7 @@ async function qtOpenLines(qid, q) {
 async function renderQuoteLayoutsPage() {
   const mount = $('#spendMount');
   let d;
-  try { d = await apiRequest('/spend/quote-layouts'); } catch (err) { mount.innerHTML = `<div class="panel">${uiError(err.message)}</div>`; return; }
+  try { d = await api.spendQuotes.listQuoteLayouts(); } catch (err) { mount.innerHTML = `<div class="panel">${uiError(err.message)}</div>`; return; }
   const s = d.stats, canEdit = spCan('editor');
   const rate = s.total ? `${uiNumber(s.auto)} / ${uiNumber(s.total)} (${uiNumber(s.rate * 100)}%)` : '—';
   const methods = Object.entries(s.byMethod).map(([m, t]) => `${esc(QT_METHOD[m] || m)} ${uiNumber(t.auto)} / ${uiNumber(t.total)}`).join(' · ');
@@ -682,7 +681,7 @@ async function renderQuoteLayoutsPage() {
   mount.onclick = async (e) => {
     const b = e.target.closest('[data-ql-forget]');
     if (!b || !(await uiConfirm('Quên mẫu này? Báo giá sau của NCC sẽ được đọc lại từ đầu.'))) return;
-    try { await apiRequest(`/spend/quote-layouts/${encodeURIComponent(b.dataset.qlForget)}`, { method: 'DELETE' }); await renderQuoteLayoutsPage(); }
+    try { await api.spendQuotes.forgetQuoteLayout(b.dataset.qlForget); await renderQuoteLayoutsPage(); }
     catch (err) { uiAlert(err.message); }
   };
 }
@@ -712,7 +711,7 @@ async function qtOpenPrices() {
   $('#spDialog').addEventListener('close', () => $('#spDialog').classList.remove('qt-wide'), { once: true });
   const go = async () => {
     try {
-      const r = await apiRequest(`/spend/price-history?q=${encodeURIComponent($('#qpQ').value.trim())}`);
+      const r = await api.spendQuotes.priceHistory({ query: { q: $('#qpQ').value.trim() } });
       const stats = r.byModel.filter(m => m.model !== '—').map(m => `<tr><td><b>${esc(m.model)}</b></td><td>${m.years.map(y => `${esc(y.year)}: ${esc(qtNum(y.min))} – <b>${esc(qtNum(y.median))}</b> – ${esc(qtNum(y.max))} <span class="muted-sub sr-inline">(${esc(y.count)} báo giá)</span>`).join('<br>')}</td></tr>`).join('');
       $('#qpOut').innerHTML = `${stats ? `<div class="sp-h">Theo model và năm (thấp nhất – trung vị – cao nhất)</div><div class="table-scroll"><table class="data-table"><tbody>${stats}</tbody></table></div>` : ''}
         <div class="sp-h">Chi tiết (${esc(r.items.length)}${r.truncated ? '+' : ''} dòng)</div>
@@ -744,14 +743,14 @@ function qtOpenToCapex(d) {
     const fd = Object.fromEntries(new FormData($('#qcForm')).entries());
     if (!fd.categoryId) { spMsg('Chọn loại chi phí.'); return; }
     if (!fd.startDate) delete fd.startDate;
-    try { const r = await apiRequest(qtUrl(d.code, 'capex'), { method: 'POST', body: JSON.stringify(fd) }); $('#spDialog').close(); await qtOpen(d.code); qtMsg(`Đã tạo dự án ${r.capexCode}.`, true); }
+    try { const r = await api.spendQuotes.createCapexFromQuote(d.code, { body: fd }); $('#spDialog').close(); await qtOpen(d.code); qtMsg(`Đã tạo dự án ${r.capexCode}.`, true); }
     catch (err) { spMsg(err.message); }
   });
 }
 
 async function qtOpenToProposal(d) {
   let tpls = [];
-  try { tpls = (await apiRequest('/spend/proposals/templates')).filter(t => t.active && t.kind === 'B'); } catch (err) { /* shown below */ }
+  try { tpls = (await api.spendProposals.listTemplates()).filter(t => t.active && t.kind === 'B'); } catch (err) { /* shown below */ }
   if (!tpls.length) { qtMsg('Chưa có mẫu tờ trình Mẫu B đang dùng — admin tải mẫu ở Cài đặt → Tờ trình & AI.'); return; }
   const sel = d.quotations.find(q => q.id === d.selectedQuotationId);
   uiPanelDialog('Soạn tờ trình Mẫu B từ gói báo giá', `<form id="qpForm" class="sp-form" novalidate><div class="src-grid">
@@ -763,7 +762,7 @@ async function qtOpenToProposal(d) {
   spOnce('#qpSave', async () => {
     const fd = Object.fromEntries(new FormData($('#qpForm')).entries());
     try {
-      const p = await apiRequest('/spend/proposals', { method: 'POST', body: JSON.stringify({ ...fd, kind: 'B', templateId: Number(fd.templateId), quoteCode: d.code }) });
+      const p = await api.spendProposals.createProposal({ body: { ...fd, kind: 'B', templateId: Number(fd.templateId), quoteCode: d.code } });
       $('#spDialog').close();
       location.hash = '#/spend-proposals';
       setTimeout(() => { if (typeof ppOpenDetail === 'function') ppOpenDetail(p.code); }, 400);

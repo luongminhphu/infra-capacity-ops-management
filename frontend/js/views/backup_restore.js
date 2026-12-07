@@ -2,7 +2,7 @@
    Backup → Client & RPO → “Điểm khôi phục & giả định”: one client's restore points from the NetBackup catalog
    (6-week calendar, long-term points, the images a restore of each day needs) and a what-if: the client's current
    policy against a policy typed here, both on the baseline of its real backups (newest Full size, daily change of
-   its Incrementals). Data: GET /api/dr/clients/{key}, POST /api/dr/simulate (dr/simulate — pure, nothing stored).
+   its Incrementals). Data: dr/clients/{key}, dr/simulate (dr/simulate — pure, nothing stored).
    Calendars come from the server (Việt Nam days); BK_DAYS / bkDaysTxt from backup_schedule.js.
    ========================================================= */
 const BK_RP_STATE = { ok: 'Restore được', broken: 'Gãy chuỗi', expired: 'Đã hết hạn', future: 'Chưa chạy' };
@@ -26,7 +26,7 @@ async function bkRestoreOpen(key, client) {
     dlg.el.addEventListener('input', (e) => { if (e.target.tagName === 'INPUT') bkRpChange(e); });
   }
   try {
-    bkRp.data = await api.bkRestorePoints(key);
+    bkRp.data = await api.dr.client(key);
   } catch (err) {
     dlg.body.innerHTML = uiError(`Không đọc được điểm khôi phục: ${err.message}`);
     return;
@@ -209,8 +209,8 @@ async function bkRpRun() {
   }
   uiSetStatus('#bkRpMsg', 'Đang mô phỏng…');
   try {
-    bkRp.sim = await api.bkSimulate({ sizeGB: Number(f.sizeGB), changePct: Number(f.changePct),
-      scenarios: [{ name: cur.name, schedules: cur.schedules }, { name: 'Giả định', schedules: f.proposal }] });
+    bkRp.sim = await api.dr.simulatePolicies({ body: { sizeGB: Number(f.sizeGB), changePct: Number(f.changePct),
+      scenarios: [{ name: cur.name, schedules: cur.schedules }, { name: 'Giả định', schedules: f.proposal }] } });
     bkRp.pick.sim0 = bkRp.pick.sim1 = null;
     bkRpPart('#bkRpResult', bkRpCompare());
     uiSetStatus('#bkRpMsg', '');

@@ -94,12 +94,17 @@ function renderLicScopeBar() {
 
 function licSetStatus(msg, isError = false) { uiSetStatus('#licStatus', msg, isError ? 'error' : '', { hideWhenEmpty: true }); }
 
+/* Scope query shared by the inventory / assess / PDF calls. */
+const licQuery = (vcenter, cluster, clusters) => ({ vcenter: vcenter || 'all', cluster: cluster && cluster !== 'all' ? cluster : undefined, clusters: clusters && clusters.length ? clusters.join(',') : undefined });
+const licReportPdf = (vcenter, cluster, clusters, snapshotId) => api.licensing.reportPdf.download({ query: { ...licQuery(vcenter, cluster, clusters), snapshot: snapshotId || undefined } }, 'ICO_License_executive_summary.pdf');
+const licDownloadXlsx = (payload) => api.exportFiles.exportXlsx.download({ body: payload }, `${payload.filename || 'export'}.xlsx`);
+
 /* ---------- Data loading ---------- */
 async function licLoad(force = false) {
   const st = licState();
   const vc0 = licScope().vcenter;
   if (force || !st.clusters || st.clustersVc !== vc0) {
-    try { st.clusters = await api.licClusters(vc0); st.clustersVc = vc0; } catch (e) { st.clusters = st.clusters || []; }
+    try { st.clusters = await api.licensing.clustersList({query: {vcenter: vc0 || 'all'}}); st.clustersVc = vc0; } catch (e) { st.clusters = st.clusters || []; }
   }
   const sc = licScope();
   const key = `${sc.vcenter}|${sc.cluster}|${sc.clusters.join(',')}`;
@@ -111,8 +116,8 @@ async function licLoad(force = false) {
     // ESXi / Hệ điều hành belong to Tài sản: with the License module off only the inventory is loaded.
     const licOn = featureOn('license');
     const [inv, assess, rules, ents, snaps] = await Promise.all([
-      api.licInventory(sc.vcenter, sc.cluster, sc.clusters), licOn ? api.licAssess(sc.vcenter, sc.cluster, sc.clusters) : null,
-      licOn ? api.licRules() : [], licOn ? api.licEntitlements() : { items: [] }, licOn ? api.licSnapshots() : [],
+      api.licensing.inventory({query: licQuery(sc.vcenter, sc.cluster, sc.clusters)}), licOn ? api.licensing.assessLive({query: licQuery(sc.vcenter, sc.cluster, sc.clusters)}) : null,
+      licOn ? api.licensing.listRules() : [], licOn ? api.licensing.listEntitlements() : { items: [] }, licOn ? api.licensing.listSnapshots() : [],
     ]);
     st.inv = inv; st.assess = assess; st.rules = rules; st.ents = ents.items; st.entMeta = ents; st.snaps = snaps;
     st.lastScopeKey = key; st.viewingSnapshot = null;
@@ -224,19 +229,19 @@ async function onLicBodyClick(e) {
     else if (act === 'export-pdf') {
       const sc = licScope();
       licSetStatus('Đang tạo PDF executive summary…');
-      await api.licReportPdf(sc.vcenter, sc.cluster, sc.clusters, st.viewingSnapshot ? st.viewingSnapshot.id : null);
+      await licReportPdf(sc.vcenter, sc.cluster, sc.clusters, st.viewingSnapshot ? st.viewingSnapshot.id : null);
       licSetStatus('Đã xuất PDF executive summary.');
     }
-    else if (act === 'snap-pdf') { licSetStatus(`Đang tạo PDF từ snapshot #${id}…`); await api.licReportPdf('all', null, [], id); licSetStatus(`Đã xuất PDF snapshot #${id}.`); }
+    else if (act === 'snap-pdf') { licSetStatus(`Đang tạo PDF từ snapshot #${id}…`); await licReportPdf('all', null, [], id); licSetStatus(`Đã xuất PDF snapshot #${id}.`); }
     else if (act === 'export-whatif') await licExportWhatif();
-    else if (act === 'override') { const vm = st.inv.vms[Number(btn.dataset.idx)]; st.overrides = await api.licOverrides(); st.editing = vm; renderLicOverrideEditor(vm); }
+    else if (act === 'override') { const vm = st.inv.vms[Number(btn.dataset.idx)]; st.overrides = await api.licensing.listOverrides(); st.editing = vm; renderLicOverrideEditor(vm); }
     else if (act === 'override-cancel') { st.editing = null; renderLicOverrideEditor(null); }
     else if (act === 'override-save') {
       const vm = st.editing;
-      await api.licOverrideSave({ vcenterKey: vm.vcenterKey || null, instanceUuid: vm.instanceUuid || null, vm: vm.vm, category: $('#licOvCat').value, osVersion: $('#licOvVer').value.trim() || null, osEdition: $('#licOvEd').value.trim() || null, note: $('#licOvNote').value.trim() || null });
+      await api.licensing.upsertOverride({body: { vcenterKey: vm.vcenterKey || null, instanceUuid: vm.instanceUuid || null, vm: vm.vm, category: $('#licOvCat').value, osVersion: $('#licOvVer').value.trim() || null, osEdition: $('#licOvEd').value.trim() || null, note: $('#licOvNote').value.trim() || null }});
       st.editing = null; await licLoad(true); renderLicBody(); licSetStatus(`Đã lưu override cho ${vm.vm}.`);
     }
-    else if (act === 'override-delete') { await api.licOverrideDelete(id); st.editing = null; await licLoad(true); renderLicBody(); licSetStatus('Đã xoá override.'); }
+    else if (act === 'override-delete') { await api.licensing.deleteOverride(id); st.editing = null; await licLoad(true); renderLicBody(); licSetStatus('Đã xoá override.'); }
     else if (act === 'ent-edit') { st.entEditing = st.ents.find(x => x.id === id); renderLicBody(); $('#licEntProduct')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (act === 'ent-focus') uiFocusForm('#licEntProduct');
     else if (act === 'ent-cancel') { st.entEditing = null; st.entKindDraft = null; renderLicBody(); }
@@ -245,37 +250,37 @@ async function onLicBodyClick(e) {
       const kind = $('#licEntKind')?.value || 'owned';
       const payload = { product: $('#licEntProduct').value, kind, metric: $('#licEntMetric').value, quantity: kind === 'none' ? 0 : Number($('#licEntQty').value || 0), unitPrice: $('#licEntPrice').value === '' ? null : Number($('#licEntPrice').value), currency: $('#licEntCur').value.trim() || 'VND', hasSa: $('#licEntSa').value === '1', scopeVcenter: $('#licEntVc').value || null, scopeCluster: $('#licEntCl').value || null, validTo: $('#licEntValid').value || null, note: $('#licEntNote').value.trim() || null };
       if (kind === 'owned' && !(payload.quantity > 0)) { licSetStatus('Số lượng entitlement phải lớn hơn 0 — hoặc chọn tình trạng "Chưa có" nếu chưa mua license.', true); return; }
-      if (st.entEditing?.id) await api.licEntitlementUpdate(st.entEditing.id, payload); else await api.licEntitlementCreate(payload);
+      if (st.entEditing?.id) await api.licensing.updateEntitlement(st.entEditing.id, {body: payload}); else await api.licensing.createEntitlement({body: payload});
       st.entEditing = null; st.entKindDraft = null; await licLoad(true); renderLicBody(); licSetStatus(kind === 'none' ? 'Đã ghi nhận "Chưa có license" và tính lại assessment.' : 'Đã lưu entitlement và tính lại assessment.');
     }
-    else if (act === 'ent-delete') { if (!await uiConfirm('Xoá entitlement này?')) return; await api.licEntitlementDelete(id); await licLoad(true); renderLicBody(); }
+    else if (act === 'ent-delete') { if (!await uiConfirm('Xoá entitlement này?')) return; await api.licensing.deleteEntitlement(id); await licLoad(true); renderLicBody(); }
     else if (act === 'rule-edit') { st.ruleEditing = st.rules.find(r => r.id === id); renderLicBody(); $('#licRuleParams')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (act === 'rule-cancel') { st.ruleEditing = null; renderLicBody(); }
     else if (act === 'rule-save') {
       let params;
       try { params = JSON.parse($('#licRuleParams').value); } catch (err) { const el = $('#licRuleErr'); el.classList.remove('hidden'); el.style.color = 'var(--status-bad)'; el.textContent = `JSON không hợp lệ: ${err.message}`; return; }
-      await api.licRuleVersion(id, { params, name: $('#licRuleName').value.trim() || null, sourceUrl: $('#licRuleUrl').value.trim() || null, sourceNote: $('#licRuleNote').value.trim() || null, activate: btn.dataset.activate === '1' });
+      await api.licensing.newRuleVersion(id, {body: { params, name: $('#licRuleName').value.trim() || null, sourceUrl: $('#licRuleUrl').value.trim() || null, sourceNote: $('#licRuleNote').value.trim() || null, activate: btn.dataset.activate === '1' }});
       st.ruleEditing = null; await licLoad(true); renderLicBody(); licSetStatus('Đã tạo version rule mới.');
     }
-    else if (act === 'rule-activate') { await api.licRuleActivate(id); await licLoad(true); renderLicBody(); }
-    else if (act === 'rule-deactivate') { if (!await uiConfirm('Tắt rule này? Assessment sẽ báo thiếu rule cho tới khi kích hoạt version khác.')) return; await api.licRuleDeactivate(id); await licLoad(true); renderLicBody(); }
+    else if (act === 'rule-activate') { await api.licensing.activateRule(id); await licLoad(true); renderLicBody(); }
+    else if (act === 'rule-deactivate') { if (!await uiConfirm('Tắt rule này? Assessment sẽ báo thiếu rule cho tới khi kích hoạt version khác.')) return; await api.licensing.deactivateRule(id); await licLoad(true); renderLicBody(); }
     else if (act === 'rule-verify') {
       const note = await uiPrompt('Ghi chú xác minh (tài liệu đã đối chiếu, ngày, người):', `Đối chiếu tài liệu nguồn ngày ${uiDateTime(new Date(), 'date')}`, { okLabel: 'Xác minh' });
       if (note === null) return;
-      await api.licRuleVerify(id, note); await licLoad(true); renderLicBody(); licSetStatus('Đã ghi nhận xác minh rule.');
+      await api.licensing.verifyRule(id, {body: {note}}); await licLoad(true); renderLicBody(); licSetStatus('Đã ghi nhận xác minh rule.');
     }
     else if (act === 'whatif-run') await licRunWhatif();
     else if (act === 'snap-save') {
       const sc = licScope();
       const title = $('#licSnapTitle')?.value.trim() || null;
-      const s = await api.licSnapshotCreate({ vcenter: sc.vcenter, cluster: sc.cluster !== 'all' ? sc.cluster : null, clusters: sc.clusters.length ? sc.clusters : null, title });
-      st.snaps = await api.licSnapshots(); licSetStatus(`Đã lưu snapshot #${s.id} (hash ${s.resultHash}).`);
+      const s = await api.licensing.createSnapshot({body: { vcenter: sc.vcenter, cluster: sc.cluster !== 'all' ? sc.cluster : null, clusters: sc.clusters.length ? sc.clusters : null, title }});
+      st.snaps = await api.licensing.listSnapshots(); licSetStatus(`Đã lưu snapshot #${s.id} (hash ${s.resultHash}).`);
       if (st.sub === 'snapshots') renderLicBody();
     }
-    else if (act === 'snap-view') { const full = await api.licSnapshotGet(id); st.viewingSnapshot = full; st.sub = 'assess'; if (typeof syncNavState === 'function') syncNavState(); renderLicBody(); }
+    else if (act === 'snap-view') { const full = await api.licensing.getSnapshot(id); st.viewingSnapshot = full; st.sub = 'assess'; if (typeof syncNavState === 'function') syncNavState(); renderLicBody(); }
     else if (act === 'snap-close') { st.viewingSnapshot = null; renderLicBody(); }
-    else if (act === 'snap-recompute') { const r = await api.licSnapshotRecompute(id); const el = $(`#licRecomp${id}`); if (el) el.innerHTML = r.reproducible ? ' ' + uiPill('ok', 'AN TOÀN', 'Tái lập đúng') : ` ${uiPill('crit', 'VƯỢT NGƯỠNG', `Khác: ${r.recomputedHash}`)}`; }
-    else if (act === 'snap-delete') { if (!await uiConfirm(`Xoá snapshot #${id}?`)) return; await api.licSnapshotDelete(id); st.snaps = await api.licSnapshots(); renderLicBody(); }
+    else if (act === 'snap-recompute') { const r = await api.licensing.recomputeSnapshot(id); const el = $(`#licRecomp${id}`); if (el) el.innerHTML = r.reproducible ? ' ' + uiPill('ok', 'AN TOÀN', 'Tái lập đúng') : ` ${uiPill('crit', 'VƯỢT NGƯỠNG', `Khác: ${r.recomputedHash}`)}`; }
+    else if (act === 'snap-delete') { if (!await uiConfirm(`Xoá snapshot #${id}?`)) return; await api.licensing.deleteSnapshot(id); st.snaps = await api.licensing.listSnapshots(); renderLicBody(); }
   } catch (err) {
     licSetStatus(`Thao tác thất bại: ${err.message}`, true);
   }
@@ -305,7 +310,7 @@ async function licRunWhatif() {
   w.busy = true; renderLicBody();
   try {
     const sc = licScope();
-    w.result = await api.licWhatif({ vcenter: sc.vcenter, cluster: sc.cluster !== 'all' ? sc.cluster : null, clusters: sc.clusters.length ? sc.clusters : null, scenario });
+    w.result = await api.licensing.whatif({body: { vcenter: sc.vcenter, cluster: sc.cluster !== 'all' ? sc.cluster : null, clusters: sc.clusters.length ? sc.clusters : null, scenario }});
   } catch (e) {
     w.result = null;
     renderLicBody();
@@ -322,13 +327,13 @@ async function licExportHardware() {
   const st = licState();
   const cols = [['vcenterKey', 'vCenter'], ['cluster', 'Cluster'], ['host', 'Host'], ['vendor', 'Vendor'], ['model', 'Model'], ['esxiVersion', 'Hypervisor'], ['esxiBuild', 'Build'], ['cpuModel', 'CPU model'], ['sockets', 'CPU socket'], ['cores', 'Core vật lý'], ['threads', 'Logical thread'], ['ramGB', 'RAM GB'], ['vmCount', 'Số VM'], ['clusterHa', 'HA'], ['clusterDrs', 'DRS'], ['wsLicensableCores', 'WS licensable core'], ['vmwareCores', 'VMware core'], ['flags', 'Giả định']].map(([key, label]) => ({ key, label }));
   const rows = st.inv.hosts.map(h => ({ ...h, clusterHa: licBool(h.clusterHa), clusterDrs: licBool(h.clusterDrs), flags: (h.flags || []).join(', ') }));
-  await api.downloadXlsx({ filename: `ICO_ESXi_inventory_${licScopeSlug()}`, sheets: [{ name: 'ESXi hosts', columns: cols, rows }] });
+  await licDownloadXlsx({ filename: `ICO_ESXi_inventory_${licScopeSlug()}`, sheets: [{ name: 'ESXi hosts', columns: cols, rows }] });
 }
 
 async function licExportOs() {
   const rows = licFilteredVms().map(v => ({ vcenterKey: v.vcenterKey, cluster: v.cluster, host: v.host, vm: v.vm, ipAddress: v.ipAddress || '', hostname: v.os.evidence?.guestHostname || '', power: v.isPoweredOn ? 'Bật' : 'Tắt', vcpu: v.vcpu, ramGB: v.ramGB, category: v.os.categoryLabel, osVersion: v.os.osVersion || '', osEdition: v.os.osEdition || '', source: LIC_SOURCE_LABEL[v.os.source] || v.os.source, confidence: LIC_CONF_LABEL[v.os.confidence] || v.os.confidence, guestId: v.os.evidence?.guestId || '', guestFullName: v.os.evidence?.guestFullName || '', toolsGuestFullName: v.os.evidence?.toolsGuestFullName || '', toolsStatus: UI_TOOLS_LABEL[v.os.evidence?.toolsStatus] || v.os.evidence?.toolsStatus || '', note: v.os.note || '' }));
   const cols = [['vcenterKey', 'vCenter'], ['cluster', 'Cluster'], ['host', 'Host'], ['vm', 'VM'], ['ipAddress', 'IP address'], ['hostname', 'Hostname (guest)'], ['power', 'Trạng thái'], ['vcpu', 'vCPU'], ['ramGB', 'RAM GB'], ['category', 'Phân loại'], ['osVersion', 'OS version'], ['osEdition', 'Edition'], ['source', 'Nguồn'], ['confidence', 'Độ tin cậy'], ['guestId', 'guestId'], ['guestFullName', 'Cấu hình VM'], ['toolsGuestFullName', 'VMware Tools'], ['toolsStatus', 'Tools status'], ['note', 'Ghi chú']].map(([key, label]) => ({ key, label }));
-  await api.downloadXlsx({ filename: `ICO_VM_OS_inventory_${licScopeSlug()}`, sheets: [{ name: 'VM OS', columns: cols, rows }] });
+  await licDownloadXlsx({ filename: `ICO_VM_OS_inventory_${licScopeSlug()}`, sheets: [{ name: 'VM OS', columns: cols, rows }] });
 }
 
 async function licExportAssess() {
@@ -355,7 +360,7 @@ async function licExportAssess() {
   const hcols = [['vcenterKey', 'vCenter'], ['cluster', 'Cluster'], ['host', 'Host'], ['model', 'Model'], ['esxiVersion', 'Hypervisor'], ['sockets', 'Socket'], ['cores', 'Core vật lý'], ['threads', 'Logical thread'], ['wsLicensableCores', 'WS licensable core'], ['vmwareCores', 'VMware core'], ['wsVmsOnHost', 'WS VM trên host'], ['vmCount', 'VM']].map(([key, label]) => ({ key, label }));
   const ents = (a.entitlementsUsed || []).map(e => ({ product: e.label || e.product, kind: LIC_KIND_LABEL[e.kind || 'owned'], metric: e.metric, quantity: e.quantity, unitPrice: e.unitPrice, currency: e.currency, hasSa: licBool(e.hasSa), scope: `${e.scopeVcenter || 'Tất cả'} / ${e.scopeCluster || 'Tất cả'}`, note: e.note || '' }));
   const ecols = [['product', 'Sản phẩm'], ['kind', 'Tình trạng'], ['metric', 'Đơn vị'], ['quantity', 'Số lượng'], ['unitPrice', 'Đơn giá'], ['currency', 'Tiền tệ'], ['hasSa', 'SA'], ['scope', 'Phạm vi'], ['note', 'Ghi chú']].map(([key, label]) => ({ key, label }));
-  await api.downloadXlsx({ filename: `ICO_License_assessment_${licScopeSlug()}${st.viewingSnapshot ? '_snapshot' + st.viewingSnapshot.id : ''}`, sheets: [
+  await licDownloadXlsx({ filename: `ICO_License_assessment_${licScopeSlug()}${st.viewingSnapshot ? '_snapshot' + st.viewingSnapshot.id : ''}`, sheets: [
     { name: 'Tóm tắt', columns: [{ key: 'k', label: 'Chỉ tiêu' }, { key: 'v', label: 'Giá trị' }], rows: summary },
     { name: 'Theo cluster', columns: ccols, rows: clusters }, { name: 'Theo host', columns: hcols, rows: a.hosts }, { name: 'Entitlement', columns: ecols, rows: ents },
   ] });
@@ -365,7 +370,7 @@ async function licExportWhatif() {
   const r = licState().whatif.result; if (!r) return;
   const rows = Object.entries(r.delta).filter(([, x]) => x && x.before !== null && x.before !== undefined).map(([k, x]) => ({ k, before: x.before, after: x.after, delta: x.delta }));
   const cap = r.capacityAfter.map((a, i) => ({ cluster: a.cluster, hostsBefore: r.capacityBefore[i].hosts, hostsAfter: a.hosts, cpuBefore: r.capacityBefore[i].cpuPct, cpuAfter: a.cpuPct, ramBefore: r.capacityBefore[i].ramPct, ramAfter: a.ramPct, haBefore: r.capacityBefore[i].haSurvives, haAfter: a.haSurvives }));
-  await api.downloadXlsx({ filename: `ICO_License_whatif_${licScopeSlug()}`, sheets: [
+  await licDownloadXlsx({ filename: `ICO_License_whatif_${licScopeSlug()}`, sheets: [
     { name: 'Kịch bản', columns: [{ key: 'k', label: 'Mục' }, { key: 'v', label: 'Giá trị' }], rows: [{ k: 'Mô tả', v: r.description }, { k: 'Kết luận capacity', v: r.capacityVerdict }, { k: 'Đề xuất được', v: r.recommendable ? 'Có' : 'Không' }, ...r.insights.map((x, i) => ({ k: `Insight ${i + 1}`, v: x }))] },
     { name: 'License delta', columns: [{ key: 'k', label: 'Chỉ số' }, { key: 'before', label: 'Trước' }, { key: 'after', label: 'Sau' }, { key: 'delta', label: 'Δ' }], rows },
     { name: 'Capacity', columns: [{ key: 'cluster', label: 'Cluster' }, { key: 'hostsBefore', label: 'Host trước' }, { key: 'hostsAfter', label: 'Host sau' }, { key: 'cpuBefore', label: 'CPU % trước' }, { key: 'cpuAfter', label: 'CPU % sau' }, { key: 'ramBefore', label: 'RAM % trước' }, { key: 'ramAfter', label: 'RAM % sau' }, { key: 'haBefore', label: 'N+1 trước' }, { key: 'haAfter', label: 'N+1 sau' }], rows: cap },

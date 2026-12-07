@@ -1,7 +1,7 @@
 /* =========================================================
    Quản lý thông tin → Nhu cầu hạ tầng → Yêu cầu ServiceDesk (ICO v2 G7b): requests read from ServiceDesk Plus,
    the review queue (body table → resource lines), the original body side by side with the result, approve / skip,
-   new table labels. Data: /api/itsm/requests*, /api/itsm/labels. Decisions and labels: admin only (server-checked).
+   new table labels. Data: api.itsm requests / labels. Decisions and labels: admin only (server-checked).
    The original body is shown in an iframe with sandbox="" (no script, no form, no navigation) from server-cleaned HTML.
    ========================================================= */
 const itsmState = { status: 'review', kind: '', q: '', sub: 'requests', year: 0, pv: { status: '', month: '', open: new Set(), data: null } };
@@ -20,13 +20,13 @@ async function renderItsmView() {
     if (itsmState.sub === 'provision') { await itsmProvRender(mount); return; }
     if (itsmState.sub !== 'requests') { await itsmAnnualRender(mount); return; }
     if (id) {
-      const r = await apiRequest(`/itsm/requests/${encodeURIComponent(id)}`).catch(() => null);
+      const r = await api.itsm.requestDetail(id).catch(() => null);
       if (r) { mount.innerHTML = itsmDetailHtml(r); refreshIcons(); return; }
       uiSetHashParams({ id: '' });                    // stale link (request gone / other database): back to the list
     }
     const p = new URLSearchParams(ITSM_FILTERS.filter(k => itsmState[k]).map(k => [k, itsmState[k]]));
-    const [list, stats] = await Promise.all([apiRequest(`/itsm/requests?${p}`), apiRequest('/itsm/stats?months=12')]);
-    mount.innerHTML = itsmListVerdict(list.summary, stats) + itsmStatsHtml(stats) + itsmListHtml(list) + itsmProjectsHtml(await apiRequest('/itsm/projects'))
+    const [list, stats] = await Promise.all([api.itsm.requests({ query: p }), api.itsm.requestStats({ query: { months: 12 } })]);
+    mount.innerHTML = itsmListVerdict(list.summary, stats) + itsmStatsHtml(stats) + itsmListHtml(list) + itsmProjectsHtml(await api.itsm.projects())
       + (uiIsAdmin() ? '<div data-itsm-quality></div>' : '');       // admin-only reader quality sits last: loading it never moves the answer above
     refreshIcons();
     const q = mount.querySelector('[data-itsm-quality]');      // slow (scores every approved request): after the list is on screen
@@ -35,14 +35,14 @@ async function renderItsmView() {
 }
 
 /* Reader quality (admin): auto-read share, unknown labels, hand-edit rate, per-field precision / recall on the labelled set,
-   plus the learned label proposals dialog. Data: /api/itsm/parser-stats, /api/itsm/label-proposals*. */
+   plus the learned label proposals dialog. Data: api.itsm parser-stats / label-proposals. */
 const itsmQPct = (v, ratio = true) => v === null || v === undefined ? '—' : `${uiNumber(ratio ? v * 100 : v, 1)}%`;   // API: autoPct / exactPct are 0–100, the rest 0–1
 const ITSM_REASON = { learned: (p) => `học từ sửa tay · ${uiNumber(p.requests)} phiếu`, similar: (p) => `gần giống nhãn đã biết · ${uiNumber(p.score, 2)}`, value_type: () => 'theo kiểu giá trị' };
 
 async function itsmQualityHtml() {
   let body, pending;
   try {
-    const q = await apiRequest('/itsm/parser-stats');
+    const q = await api.itsm.parserStats();
     const ev = q.eval || {};
     const fields = Object.entries(ev.fields || {}).map(([f, m]) => `<tr><td>${esc((q.fieldLabels || {})[f] || f)}</td><td class="num">${itsmQPct(m.precision)}</td><td class="num">${itsmQPct(m.recall)}</td></tr>`).join('');
     body = `<div class="kpi-strip"><div class="kpi-cell"><div class="kpi-l">Tự đọc</div><div class="kpi-v">${itsmQPct(q.autoPct, false)}</div></div>
@@ -72,7 +72,7 @@ async function itsmProposalsDialog() {
   ui.body.innerHTML = uiLoading();
   ui.open();
   let d;
-  try { d = await apiRequest('/itsm/label-proposals?status=pending'); }
+  try { d = await api.itsm.labelProposals({ query: { status: 'pending' } }); }
   catch (err) { ui.body.innerHTML = uiError(err.message); return; }
   if (!d.proposals.length) { ui.body.innerHTML = uiEmpty('Chưa có nhãn nào cần duyệt.'); return; }
   ui.body.innerHTML = `<p class="panel-sub">Chỉ nhãn có bằng chứng từ phiếu thật mới được đề xuất; không có gì tự áp dụng. Tick các dòng rồi bấm Áp dụng.</p>
@@ -85,7 +85,7 @@ async function itsmProposalsDialog() {
     const out = ui.body.querySelector('[data-prop-result]');
     if (!items.length) { out.innerHTML = uiNote('Chưa tick dòng nào.'); return; }
     try {
-      const r = await apiRequest('/itsm/label-proposals/decide', { method: 'POST', body: JSON.stringify({ items }) });
+      const r = await api.itsm.decideProposals({ body: { items } });
       out.innerHTML = uiNote(r.queued ? `Đang đọc lại ${uiNumber(r.queued)} phiếu ở nền.`
         : r.reparsed ? `Đã đọc lại ${uiNumber(r.reparsed.requests)} phiếu, ${uiNumber(r.reparsed.changed)} phiếu đổi.` : 'Đã lưu quyết định.');
       const done = new Set(r.processed || []);                 // rows another admin decided meanwhile stay, flagged
@@ -189,13 +189,13 @@ function itsmBind(mount) {
     const pm = e.target.closest('[data-itsm-project]');
     if (pm) {
       const body = { project: pm.dataset.itsmProject, systemId: pm.value ? Number(pm.value) : null };
-      try { await apiRequest('/itsm/projects', { method: 'POST', body: JSON.stringify(body) }); renderItsmView(); }
+      try { await api.itsm.mapProject({ body }); renderItsmView(); }
       catch (err) { uiAlert(err.message); }
       return;
     }
     const l = e.target.closest('[data-itsm-label]');
     if (l && l.value) {
-      try { await apiRequest('/itsm/labels', { method: 'POST', body: JSON.stringify({ label: l.dataset.itsmLabel, field: l.value }) }); renderItsmView(); }
+      try { await api.itsm.addLabel({ body: { label: l.dataset.itsmLabel, field: l.value } }); renderItsmView(); }
       catch (err) { uiAlert(err.message); }
     }
   });
@@ -216,7 +216,7 @@ function itsmBind(mount) {
     const a = e.target.closest('[data-itsm-act]');
     if (a) {
       const body = a.dataset.itsmAct === 'approve' ? { action: 'approve', lines: itsmLines(mount), kind: $('#itsmKind').value } : { action: 'skip' };
-      try { await apiRequest(`/itsm/requests/${encodeURIComponent(id())}/review`, { method: 'POST', body: JSON.stringify(body) }); renderItsmView(); }
+      try { await api.itsm.review(id(), { body }); renderItsmView(); }
       catch (err) { uiAlert(err.message); }
       return;
     }
@@ -282,7 +282,7 @@ function itsmStatsHtml(s) {
 }
 
 /* =========================================================
-   Tổng kết năm + Kế hoạch năm sau (ICO v2 G8). One call /api/itsm/annual?year= gives both tabs (itsm/annual.build — the
+   Tổng kết năm + Kế hoạch năm sau (ICO v2 G8). One call api.itsm.annualView({query: {year}}) gives both tabs (itsm/annual.build — the
    same numbers as the PDF / Excel). Inputs (projects of next year, factor, standard host): admin; “Đưa vào Kế hoạch ngân
    sách”: spend editor (server-checked) — one Capex line per year, updated on every push.
    ========================================================= */
@@ -293,8 +293,7 @@ const itsmRatio = (v) => (v === null || v === undefined ? '—' : `${uiNumber(v 
 const ITSM_KNOWN_SRC = { approved: 'Yêu cầu đã duyệt, chưa cấp', manual: 'Dự án năm sau' };
 
 async function itsmAnnualRender(mount) {
-  const q = itsmState.year ? `?year=${encodeURIComponent(itsmState.year)}` : '';
-  const d = await apiRequest(`/itsm/annual${q}`);
+  const d = await api.itsm.annualView({ query: { year: itsmState.year || undefined } });
   itsmState.year = d.year;
   itsmState.annual = d;
   mount.innerHTML = itsmYearBar(d) + (itsmState.sub === 'annual' ? itsmAnnualHtml(d) : itsmPlanHtml(d));
@@ -310,7 +309,7 @@ async function itsmStdStatus(mount) {
   const box = mount.querySelector('[data-itsm-std-warn]');
   if (!box || !itsmState.annual.inputs.params.standardConfig) return;
   try {
-    const r = await apiRequest(`/itsm/annual/${encodeURIComponent(itsmState.annual.planYear)}/standard-config`);
+    const r = await api.itsm.annualStandardStatus(itsmState.annual.planYear);
     if (r.state === 'changed') box.textContent = r.unitPriceNow == null ? ITSM_STD_WARN.changed : `${ITSM_STD_WARN.changed} Giá hiện tại: ${uiMoney(r.unitPriceNow)} / host.`;
     else if (r.state === 'missing') box.textContent = `${ITSM_STD_WARN.missing}: ${r.message}`;
   } catch (err) { /* the warning is optional */ }
@@ -318,7 +317,7 @@ async function itsmStdStatus(mount) {
 
 async function itsmStdDialog(mount) {
   const y = itsmState.annual.planYear;
-  const { items } = await apiRequest(`/itsm/annual/${encodeURIComponent(y)}/standard-config/options`);
+  const { items } = await api.itsm.annualStandardOptions(y);
   const ui = uiDialog('itsmStdDlg', { title: 'Cấu hình chuẩn từ báo giá' });
   if (!items.length) {
     ui.body.innerHTML = uiNote('Chưa có cấu hình máy chủ nào trong báo giá đã kiểm tra có đủ socket, core và RAM. Kiểm tra báo giá ở Giải pháp & báo giá → Báo giá hãng.');
@@ -339,7 +338,7 @@ async function itsmStdDialog(mount) {
   ui.body.querySelector('[data-itsm-std-apply]').onclick = async () => {
     const r = ui.body.querySelector('input[name="itsmStd"]:checked');
     try {
-      const d = await apiRequest(`/itsm/annual/${encodeURIComponent(y)}/standard-config`, { method: 'POST', body: JSON.stringify({ configId: Number(r.value), fxRate: fx.value.trim() }) });
+      const d = await api.itsm.annualStandardConfig(y, { body: { configId: Number(r.value), fxRate: fx.value.trim() } });
       ui.close();
       itsmState.annual = d;
       mount.innerHTML = itsmYearBar(d) + itsmPlanHtml(d);
@@ -495,7 +494,7 @@ async function itsmAnnualClick(e, mount) {
   const dl = e.target.closest('[data-itsm-dl]');
   if (dl) {
     const fmt = dl.dataset.itsmDl;
-    return uiDownload(`${API_BASE}/itsm/annual/report.${fmt}?year=${encodeURIComponent(itsmState.year)}`, { method: 'GET' }, `ICO_Nhu_cau_ha_tang.${fmt}`);
+    return ({ pdf: api.itsm.annualPdf, xlsx: api.itsm.annualXlsx })[fmt].download({ query: { year: itsmState.year } }, `ICO_Nhu_cau_ha_tang.${fmt}`);
   }
   if (e.target.closest('[data-itsm-addproj]')) {
     const tb = e.target.closest('section').querySelector('tbody');
@@ -505,7 +504,7 @@ async function itsmAnnualClick(e, mount) {
     return null;
   }
   if (e.target.closest('[data-itsm-save]')) {
-    const d = await apiRequest(`/itsm/annual/${encodeURIComponent(itsmState.annual.planYear)}/inputs`, { method: 'PUT', body: JSON.stringify(itsmPlanBody(mount)) });
+    const d = await api.itsm.annualInputs(itsmState.annual.planYear, { body: itsmPlanBody(mount) });
     mount.innerHTML = itsmYearBar(d) + itsmPlanHtml(d);
     itsmState.annual = d;
     refreshIcons();
@@ -516,7 +515,7 @@ async function itsmAnnualClick(e, mount) {
   if (e.target.closest('[data-itsm-push]')) {
     const y = itsmState.annual.planYear;
     if (!await uiConfirm(`Tạo / cập nhật dòng Capex “Mở rộng hạ tầng ảo hoá ${y}” và “License cho host mới ${y}” trong Kế hoạch ngân sách năm ${y} theo số trên trang?`)) return null;
-    const r = await apiRequest(`/itsm/annual/${encodeURIComponent(y)}/budget`, { method: 'POST' });
+    const r = await api.itsm.annualToBudget(y);
     const lic = r.snapshot.license && r.snapshot.license.amount !== null ? ` · license ${uiMoney(r.snapshot.license.amount)}` : '';
     await uiAlert(r.plan ? `Đã cập nhật ${r.plan.label}: ${uiNumber(r.snapshot.nodes)} host · ${uiMoney(r.snapshot.amount)}${lic}.`
       : `Đã lưu ${uiNumber(r.snapshot.nodes)} host · ${uiMoney(r.snapshot.amount)}${lic}. Năm ${y} chưa có kế hoạch ngân sách nháp — dòng sẽ có khi tạo kế hoạch.`);
@@ -525,7 +524,7 @@ async function itsmAnnualClick(e, mount) {
   return null;
 }
 
-/* Đối soát cấp mới (G7d): new-VM requests against the VM that was built. Data: /api/itsm/provision (one source for the page,
+/* Đối soát cấp mới (G7d): new-VM requests against the VM that was built. Data: api.itsm.provision (one source for the page,
    the VM card, PDF and Excel). A status maps to a MASTER level; "retired" is a fact, so a neutral tag. */
 const ITSM_PV_LEVEL = { ok: 'ok', wait: 'warn', processing: 'warn', unlinked: 'warn', nodata: 'warn', diff: 'bad', missing: 'bad' };
 const ITSM_PV_POINT = { ok: 'Đạt', diff: 'Lệch', wait: 'Chờ', nodata: 'Thiếu dữ liệu', na: 'Không áp dụng' };
@@ -600,7 +599,7 @@ function itsmPvHtml(d) {
 async function itsmProvRender(mount) {
   const pv = itsmState.pv;
   const p = new URLSearchParams(Object.entries({ status: pv.status, month: pv.month }).filter(([, v]) => v));
-  pv.data = await apiRequest(`/itsm/provision?${p}`);
+  pv.data = await api.itsm.provision({ query: p });
   mount.innerHTML = itsmPvHtml(pv.data);
   refreshIcons();
 }
@@ -608,7 +607,7 @@ async function itsmProvRender(mount) {
 function itsmProvClick(e, mount) {
   const pv = itsmState.pv;
   const dl = e.target.closest('[data-pv-dl]');
-  if (dl) { uiDownload(`${API_BASE}/itsm/provision/report.${dl.dataset.pvDl}?${dl.dataset.q}`, { method: 'GET' }, `ICO_Doi_soat_cap_VM_moi.${dl.dataset.pvDl}`); return; }
+  if (dl) { ({ pdf: api.itsm.provisionPdf, xlsx: api.itsm.provisionXlsx })[dl.dataset.pvDl].download({ query: dl.dataset.q }, `ICO_Doi_soat_cap_VM_moi.${dl.dataset.pvDl}`); return; }
   const card = e.target.closest('[data-pv-status]');
   if (card) {
     const on = new Set(pv.status ? pv.status.split(',') : []);

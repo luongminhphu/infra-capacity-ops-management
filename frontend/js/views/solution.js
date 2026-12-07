@@ -84,13 +84,13 @@ async function renderSolQuotesView() {
   const id = solHashId(SOL_QUOTES);
   if (id && (!solState.open || solState.open.id !== id)) {
     mount.innerHTML = uiNote('Đang mở báo giá…');
-    try { solState.open = await apiRequest(`/solution/quotes/${id}`); } catch (err) { mount.innerHTML = uiNote(err.message, 'crit'); return; }
+    try { solState.open = await api.solution.getQuote(id); } catch (err) { mount.innerHTML = uiNote(err.message, 'crit'); return; }
   }
   if (!id) solState.open = null;
   if (solState.open) return solRenderDetail();
   if (!solState.list) {
     mount.innerHTML = uiNote('Đang tải danh sách báo giá…');
-    try { solState.list = (await apiRequest('/solution/quotes')).items; } catch (err) { mount.innerHTML = uiNote(err.message, 'crit'); return; }
+    try { solState.list = (await api.solution.listQuotes()).items; } catch (err) { mount.innerHTML = uiNote(err.message, 'crit'); return; }
   }
   const items = solState.list;
   const vendors = [...new Set(items.map(q => q.vendor).filter(Boolean))];
@@ -122,7 +122,7 @@ async function solUpload(f) {
   solStatus('Đang đọc file…');
   const fd = new FormData(); fd.append('file', f);
   try {
-    solState.open = await apiRequest('/solution/quotes', { method: 'POST', body: fd });
+    solState.open = await api.solution.upload({ body: fd });
     solState.list = null;
     location.hash = `${SOL_QUOTES}?id=${solState.open.id}`;
   } catch (err) { solStatus(err.message, 'error'); }
@@ -220,7 +220,7 @@ function solBindDetail() {
   $$('[data-sol-dl]').forEach(b => { b.onclick = async () => {
     if (solState.dirty) { solStatus('File xuất theo bản đã lưu — lưu trước để có thay đổi mới.', 'error'); return; }
     b.disabled = true;
-    try { await uiDownload(`${API_BASE}/solution/quotes/${q.id}/${b.dataset.solDl}`, {}, `bao-gia-hang.${b.dataset.solDl.split('.')[1]}`); }
+    try { const ext = b.dataset.solDl.split('.')[1]; await ({ xlsx: api.solution.exportXlsx, pdf: api.solution.exportPdf })[ext].download(q.id, {}, `bao-gia-hang.${ext}`); }
     catch (err) { solStatus(err.message, 'error'); }
     finally { b.disabled = false; }
   }; });
@@ -231,7 +231,7 @@ function solBindDetail() {
     if (bad) { solStatus(uiRangeError(bad, 1, 120, 'Số tháng', true), 'error'); bad.focus(); }
     return !bad;
   };
-  const save = () => apiRequest(`/solution/quotes/${q.id}`, { method: 'PUT', body: JSON.stringify(solCollect()) });
+  const save = () => api.solution.updateQuote(q.id, { body: solCollect() });
   const act = async (btn, fn, done) => {
     if (!valid() || !uiDatesValid($('#solMount'))) return;
     btn.disabled = true;
@@ -242,11 +242,11 @@ function solBindDetail() {
   // Confirming with unsaved edits saves them first, then confirms the saved version (the edits used to be dropped).
   $('#solConfirm').onclick = (e) => act(e.currentTarget, async () => {
     const v = solState.dirty ? (await save()).rowVersion : q.rowVersion;
-    return apiRequest(`/solution/quotes/${q.id}/confirm`, { method: 'POST', body: JSON.stringify({ rowVersion: v }) });
+    return api.solution.confirmQuote(q.id, { body: { rowVersion: v } });
   }, solState.dirty ? 'Đã lưu thay đổi và xác nhận đã kiểm tra.' : 'Đã xác nhận đã kiểm tra.');
   $('#solDelete').onclick = async () => {
     if (!(await uiConfirm(`Xoá báo giá “${q.title}”? Không hoàn tác được.`, { okLabel: 'Xoá', danger: true }))) return;
-    try { await apiRequest(`/solution/quotes/${q.id}`, { method: 'DELETE' }); solState.dirty = false; solState.list = null; location.hash = SOL_QUOTES; }
+    try { await api.solution.deleteQuote(q.id); solState.dirty = false; solState.list = null; location.hash = SOL_QUOTES; }
     catch (err) { solStatus(err.message, 'error'); }
   };
 }
@@ -272,18 +272,18 @@ async function renderSolCasesView() {
   const id = solHashId(SOL_CASES);
   if (id && (!scState.open || scState.open.id !== id)) {
     mount.innerHTML = uiNote('Đang mở hồ sơ…');
-    try { scState.open = await apiRequest(`/solution/cases/${id}`); } catch (err) { mount.innerHTML = uiNote(err.message, 'crit'); return; }
+    try { scState.open = await api.solution.getCase(id); } catch (err) { mount.innerHTML = uiNote(err.message, 'crit'); return; }
   }
   if (!id) scState.open = null;
   if (scState.open) return scRenderDetail();
   if (!scState.list) {
     mount.innerHTML = uiNote('Đang tải danh sách hồ sơ…');
-    try { scState.list = (await apiRequest('/solution/cases')).items; } catch (err) { mount.innerHTML = uiNote(err.message, 'crit'); return; }
+    try { scState.list = (await api.solution.listCases()).items; } catch (err) { mount.innerHTML = uiNote(err.message, 'crit'); return; }
   }
   const items = scState.list;
   let quoteCount = 0;
   if (!items.length) {   // the quote count is only a hint in the empty state
-    try { quoteCount = (solState.list || (await apiRequest('/solution/quotes')).items).length; } catch (err) { /* hint only */ }
+    try { quoteCount = (solState.list || (await api.solution.listQuotes()).items).length; } catch (err) { /* hint only */ }
   }
   mount.innerHTML = `
     <section class="table-card">
@@ -310,7 +310,7 @@ async function renderSolCasesView() {
     const fd = new FormData(form);
     if (!String(fd.get('name') || '').trim()) { scStatus('Cần tên hồ sơ.', 'error'); form.name.focus(); return; }
     try {
-      scState.open = await apiRequest('/solution/cases', { method: 'POST', body: JSON.stringify({ name: fd.get('name'), customer: fd.get('customer') }) });
+      scState.open = await api.solution.createCase({ body: { name: fd.get('name'), customer: fd.get('customer') } });
       scState.list = null;
       location.hash = `${SOL_CASES}?id=${scState.open.id}`;
     } catch (err) { scStatus(err.message, 'error'); }
@@ -511,7 +511,7 @@ function scBind() {
   $$('[data-sc-dl]').forEach(b => { b.onclick = async () => {
     if (scState.dirty) { scStatus('File xuất theo bản đã lưu — bấm Lưu & tính lại trước.', 'error'); return; }
     b.disabled = true;
-    try { await uiDownload(`${API_BASE}/solution/cases/${c.id}/${b.dataset.scDl}`, {}, `phuong-an-tco.${b.dataset.scDl.split('.')[1]}`); }
+    try { const ext = b.dataset.scDl.split('.')[1]; await ({ pdf: api.solution.casePdf, xlsx: api.solution.caseXlsx })[ext].download(c.id, {}, `phuong-an-tco.${ext}`); }
     catch (err) { scStatus(err.message, 'error'); }
     finally { b.disabled = false; }
   }; });
@@ -553,7 +553,7 @@ function scBind() {
     if (!f) return;
     const fd = new FormData(); fd.append('file', f);
     try {
-      const r = await apiRequest('/solution/cases/vms/import', { method: 'POST', body: fd });
+      const r = await api.solution.importVms({ body: fd });
       if (!r.rows.length) { scStatus(r.warnings.join(' ') || 'File không có dòng VM hợp lệ.', 'error'); return; }
       $('#scVms').innerHTML = r.rows.map(v => scVmRow(v)).join(''); refreshIcons(); mark();
       scStatus(`Đã đọc ${uiNumber(r.rows.length)} dòng VM${r.warnings.length ? ` — ${r.warnings.join(' ')}` : ''}. Bấm Lưu & tính lại.`);
@@ -564,13 +564,13 @@ function scBind() {
     if (bad) { $('#scParams').closest('details').open = true; scStatus(bad[1], 'error'); bad[0].focus(); return; }
     const b = e.currentTarget; b.disabled = true;
     try {
-      scState.open = await apiRequest(`/solution/cases/${c.id}`, { method: 'PUT', body: JSON.stringify(scCollect()) });
+      scState.open = await api.solution.updateCase(c.id, { body: scCollect() });
       scState.dirty = false; renderSolCasesView(); scStatus('Đã lưu và tính lại.'); window.scrollTo(0, 0);
     } catch (err) { scStatus(err.message, 'error'); b.disabled = false; }
   };
   $('#scDelete').onclick = async () => {
     if (!(await uiConfirm(`Xoá hồ sơ “${c.name}”? Không hoàn tác được.`, { okLabel: 'Xoá', danger: true }))) return;
-    try { await apiRequest(`/solution/cases/${c.id}`, { method: 'DELETE' }); scState.dirty = false; scState.list = null; location.hash = SOL_CASES; }
+    try { await api.solution.deleteCase(c.id); scState.dirty = false; scState.list = null; location.hash = SOL_CASES; }
     catch (err) { scStatus(err.message, 'error'); }
   };
 }

@@ -5,7 +5,8 @@
 async function importSizingFile(file) {
   if (!file) return;
   try {
-    const parsed = await api.importSizingFile(file);
+    const fd = new FormData(); fd.append('file', file, file.name);
+    const parsed = await api.sizing.sizingImport({ body: fd });
     const st = sizingState();
     const rows = (parsed.rows || []).map(r => ({ id: nextSizingId(), name: r.name, qty: r.qty, vcpu: r.vcpu, ramGB: r.ramGB, diskGB: r.diskGB, note: r.note || '' }));
     if (!rows.length) {
@@ -25,7 +26,7 @@ async function importSizingFile(file) {
 
 async function loadSizingSample() {
   try {
-    const defaults = await api.getSizingDefaults();
+    const defaults = await api.sizing.sizingDefaults();
     const st = sizingState();
     st.vms = (defaults.sampleVms || []).map(r => ({ id: nextSizingId(), name: r.name, qty: r.qty, vcpu: r.vcpu, ramGB: r.ramGB, diskGB: r.diskGB, note: r.note || '' }));
     // Sample data never names the project — the user types the real project/system name so titles stay clean.

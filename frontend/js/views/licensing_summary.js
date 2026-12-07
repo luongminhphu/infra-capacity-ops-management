@@ -1,6 +1,6 @@
 /* =========================================================
    Kiểm kê → Tổng hợp tài sản & license (#/assets/summary).
-   Số liệu từ GET /api/licensing/summary (licensing/summary.build) — cùng nguồn với PDF / Excel.
+   Số liệu từ api.licensing.assetSummary (licensing/summary.build) — cùng nguồn với PDF / Excel.
    ========================================================= */
 const AS_PLATFORM = { vmware: 'VMware', proxmox: 'Proxmox VE', nutanix: 'Nutanix AHV' };
 const AS_SW = { sql_server: 'SQL Server', office: 'Office / 365 Apps', visio: 'Visio', project: 'Project' };
@@ -77,7 +77,7 @@ function asDraw(mount) {
     </div>
     ${ep.configured ? asPanel(`VM máy chủ chưa có agent (${fmtInt(ep.missing.length)})`, 'VM Windows / Linux đang bật, không khớp agent Sophos nào.', asMissingHtml(ep)) : ''}`;
   mount.querySelectorAll('[data-as-dl]').forEach(b => {
-    b.onclick = () => uiDownload(`${API_BASE}/licensing/summary.${b.dataset.asDl}`, { method: 'GET' }, `ICO_Tong_hop_tai_san.${b.dataset.asDl}`);
+    b.onclick = () => ({ pdf: api.licensing.assetSummaryPdf, xlsx: api.licensing.assetSummaryXlsx })[b.dataset.asDl].download({}, `ICO_Tong_hop_tai_san.${b.dataset.asDl}`);
   });
   const more = mount.querySelector('[data-as-more]');
   if (more) more.onclick = () => { asState.allMissing = true; asDraw(mount); };
@@ -88,7 +88,7 @@ async function renderAssetSummaryView() {
   const mount = $('#assetSummaryMount');
   if (!mount) return;
   mount.innerHTML = uiLoading();
-  try { asState.d = await apiRequest('/licensing/summary'); } catch (err) {
+  try { asState.d = await api.licensing.assetSummary(); } catch (err) {
     mount.innerHTML = uiError(err.message, 'data-as-retry');
     mount.querySelector('[data-as-retry]').onclick = renderAssetSummaryView;
     return;

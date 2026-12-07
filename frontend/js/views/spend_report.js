@@ -1,6 +1,6 @@
 /* =========================================================
    Chi phí & Hợp đồng IT — Tổng quan chi phí (kế hoạch ngân sách).
-   Every number comes from POST /api/spend/reports/budget, the same builder
+   Every number comes from POST spend/reports/budget, the same builder
    as the PDF and the Excel (backend/app/spend/report.py), so the three agree.
    ========================================================= */
 
@@ -24,9 +24,9 @@ const srShort = (v) => {
 
 async function srLoad() {
   const years = srState.filters.fiscalYears;
-  const steps = apiRequest(`/spend/workflow/summary${years.length === 1 ? `?fy=${encodeURIComponent(years[0])}` : ''}`).catch(() => null);   // absent on an older pod
+  const steps = api.spend.workflowSummary({ query: { fy: years.length === 1 ? years[0] : undefined } }).catch(() => null);   // absent on an older pod
   try {
-    srState.report = await apiRequest('/spend/reports/budget', { method: 'POST', body: JSON.stringify(srState.filters) });
+    srState.report = await api.spendReports.budgetJson({ body: srState.filters });
     srState.error = null;
   } catch (err) { srState.error = err.message; }
   srState.steps = await steps;
@@ -50,7 +50,7 @@ function srStepsHtml() {
 }
 
 async function srLoadSaved() {
-  try { srState.saved = await apiRequest('/spend/reports/filters'); } catch (err) { srState.saved = []; }
+  try { srState.saved = await api.spendReports.listFilters(); } catch (err) { srState.saved = []; }
 }
 
 async function renderSpendOverview() {
@@ -236,8 +236,8 @@ async function spendExport(kind, btn) {
   const filters = (appState.view === 'spend' && spState.sub === 'overview' && $('#srFy')) ? srReadFilters() : {};
   if (btn) btn.disabled = true;
   try {
-    await uiDownload(`/api/spend/reports/budget.${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(kind === 'pdf' && typeof reportAiOn === 'function' && reportAiOn() ? { ...filters, ai: true } : filters) },
+    await ({ pdf: api.spendReports.budgetPdfPost, xlsx: api.spendReports.budgetXlsxPost })[kind].download(
+      { body: kind === 'pdf' && typeof reportAiOn === 'function' && reportAiOn() ? { ...filters, ai: true } : filters },
       `ke-hoach-ngan-sach.${kind}`);
   } catch (err) {
     if ($('#srMsg')) srMsg(err.message); else uiAlert(err.message);
@@ -264,14 +264,14 @@ function srBind() {
       const name = mount.querySelector('[data-sr-name]').value.trim();
       if (!name) { srMsg('Nhập tên bộ lọc.'); return; }
       try {
-        await apiRequest('/spend/reports/filters', { method: 'POST', body: JSON.stringify({ name, filters: srReadFilters(),
-          shared: mount.querySelector('[data-sr-shared]').checked }) });
+        await api.spendReports.saveFilter({ body: { name, filters: srReadFilters(),
+          shared: mount.querySelector('[data-sr-shared]').checked } });
         await srLoadSaved(); srState.filters = srReadFilters(); srRender(); srMsg(`Đã lưu bộ lọc “${name}”.`, true);
       } catch (err) { srMsg(err.message); }
     } else if (t('[data-sr-del-saved]')) {
       const id = mount.querySelector('[data-sr-saved]').value;
       if (!id) { srMsg('Chọn một bộ lọc đã lưu.'); return; }
-      try { await apiRequest(`/spend/reports/filters/${encodeURIComponent(id)}`, { method: 'DELETE' }); await srLoadSaved(); srRender(); srMsg('Đã xoá bộ lọc.', true); }
+      try { await api.spendReports.deleteFilter(id); await srLoadSaved(); srRender(); srMsg('Đã xoá bộ lọc.', true); }
       catch (err) { srMsg(err.message); }
     } else if (t('[data-sr-step]')) {
       const b = t('[data-sr-step]'), [kind, key] = b.dataset.srStep.split(':');

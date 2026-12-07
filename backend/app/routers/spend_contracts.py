@@ -13,9 +13,10 @@ from ..database import get_db
 from ..features import require_feature
 from ..models import AuditLog, User
 from ..pagination import paginate
-from ..spend import codes, contracts, execution, files, service, settings as spend_settings
+from ..spend import codes, contracts, execution, files, payments as payment_ops, prices, service, settings as spend_settings, workflow
 from ..spend.models import (
-    EDITOR_PARTIES, CapexProject, Contract, ContractVersion, OpexItem, SpendFile, SpendVendor,
+    EDITOR_PARTIES, CapexProject, Contract, ContractVersion, OpexItem, Proposal, ProposalContract, ProposalOpex, Quotation,
+    QuoteRequest, SpendFile, SpendVendor,
 )
 from ..spend.roles import require_spend
 from ..timeutil import to_iso_utc
@@ -30,10 +31,12 @@ def _contract(db: Session, code: str) -> Contract:
     return c
 
 
-def _summary(c: Contract, links: Dict[str, Any], vendor: Optional[str]) -> Dict[str, Any]:
+def _summary(c: Contract, links: Dict[str, Any], vendor: Optional[str], budget: Optional[int]) -> Dict[str, Any]:
+    value, overridden, source = payment_ops.contract_value_info(c, budget, links)
     return {
         "id": c.id, "code": c.code, "title": c.title, "status": c.status, "statusLabel": contracts.STATUS_LABELS[c.status],
-        "vendorId": c.vendor_id, "vendorName": vendor, **links,
+        "vendorId": c.vendor_id, "vendorName": vendor, **links, "value": value, "valueOverridden": overridden,
+        "valueSource": source,
         "currentVersion": c.current_version_no, "finalVersion": c.final_version_no,
         "purgeDueAt": to_iso_utc(c.purge_due_at), "purgeCancelledAt": to_iso_utc(c.purge_cancelled_at),
         "purgeCancelledBy": c.purge_cancelled_by, "purgeDoneAt": to_iso_utc(c.purge_done_at),
@@ -57,13 +60,36 @@ def _links(db: Session, rows: List[Contract]) -> Dict[int, Dict[str, Any]]:
     return out
 
 
+def _flow_related(db: Session, c: Contract, link: Dict[str, Any]) -> Dict[str, Any]:
+    """Contract step + step bar of the parent line (same source as the Opex / Capex wizard) + the records around the contract.
+    Budget and facts come from one `workflow.for_lines` read."""
+    kind, line_id = ("opex", c.opex_id) if c.opex_id else ("capex", c.capex_project_id)
+    facts: Dict[Any, Any] = {}
+    w = workflow.for_lines(db, **{f"{kind}_ids": [line_id]}, facts=facts)[(kind, line_id)]
+    f = facts[(kind, line_id)]
+    return {
+        "budget": f["budget"],
+        "step": workflow.contract_step(next(x for x in f["contracts"] if x["id"] == c.id)),
+        "flow": {**workflow.short(w), "steps": w["steps"]},
+        "related": {
+            "line": {"kind": kind, "code": link["linkCode"], "title": link["linkTitle"]},
+            "proposals": [{"code": p.code, "subject": p.subject, "status": p.status, "statusLabel": workflow.PROPOSAL_LABELS[p.status]}
+                          for p in db.query(Proposal).join(ProposalContract, ProposalContract.proposal_id == Proposal.id)
+                          .filter(ProposalContract.contract_id == c.id).order_by(Proposal.id)],
+            "quotes": workflow.refs(db, kind, db.get(OpexItem if kind == "opex" else CapexProject, line_id))["quotes"],
+        },
+    }
+
+
 def _detail(db: Session, c: Contract) -> Dict[str, Any]:
     vendor = db.get(SpendVendor, c.vendor_id) if c.vendor_id else None
     versions = db.query(ContractVersion).filter_by(contract_id=c.id).order_by(ContractVersion.version_no).all()
     fl = {f.id: f for f in db.query(SpendFile).filter(SpendFile.id.in_([v.file_id for v in versions] + [c.signed_file_id or 0]))}
     signed = fl.get(c.signed_file_id)
+    link = _links(db, [c])[c.id]
+    flow = _flow_related(db, c, link)
     return {
-        **_summary(c, _links(db, [c])[c.id], vendor.name if vendor else None),
+        **_summary(c, link, vendor.name if vendor else None, flow.pop("budget")), **flow,
         "note": c.note, "createdBy": c.created_by, "createdAt": to_iso_utc(c.created_at),
         "finalizedAt": to_iso_utc(c.finalized_at), "finalizedBy": c.finalized_by,
         "signedAt": to_iso_utc(c.signed_at), "signedBy": c.signed_by,
@@ -79,6 +105,27 @@ def _detail(db: Session, c: Contract) -> Dict[str, Any]:
 
 def _touch(c: Contract, user: User) -> None:
     c.updated_at, c.updated_by = dt.datetime.utcnow(), user.username
+
+
+def _proposal_for(db: Session, code: str, opex: Optional[OpexItem], capex: Optional[CapexProject]) -> Proposal:
+    """The tờ trình named at creation must be about the same Opex item / Capex project as the contract."""
+    p = db.query(Proposal).filter_by(code=code).first()
+    if not p:
+        raise HTTPException(400, f"Không có tờ trình {code}.")
+    if p.status != "approved":
+        raise HTTPException(400, f"Tờ trình {code} chưa được duyệt.")
+    ok = (p.capex_project_id == capex.id) if capex else bool(db.get(ProposalOpex, (p.id, opex.id)))
+    if not ok:
+        raise HTTPException(400, f"Tờ trình {code} không thuộc cùng khoản Opex / dự án Capex với hợp đồng.")
+    return p
+
+
+def _chosen_quote(db: Session, p: Proposal) -> Optional[Quotation]:
+    """Quotation selected in the proposal's quote package; None when the proposal spans several Opex items (no single total)."""
+    if not p.quote_request_id or db.query(ProposalOpex).filter_by(proposal_id=p.id).count() > 1:
+        return None
+    r = db.get(QuoteRequest, p.quote_request_id)
+    return db.get(Quotation, r.selected_quotation_id) if r and r.selected_quotation_id else None
 
 
 # ---------------------------------------------------------------- list / create
@@ -102,8 +149,20 @@ def list_contracts(response: Response, status: Optional[str] = None, opex: Optio
     vendors = dict(db.query(SpendVendor.id, SpendVendor.name).filter(SpendVendor.id.in_({c.vendor_id for c in rows if c.vendor_id})))
     money = execution.by_contract(db, [c.id for c in rows])
     budget = execution.budgets(db, {c.opex_id for c in rows if c.opex_id}, {c.capex_project_id for c in rows if c.capex_project_id})
-    return [{**_summary(c, links[c.id], vendors.get(c.vendor_id)), "scheduled": money[c.id]["scheduled"], "paid": money[c.id]["paid"],
-             "linkBudget": budget.get(("opex", c.opex_id) if c.opex_id else ("capex", c.capex_project_id))} for c in rows]
+    facts = workflow.contract_facts(db, rows)
+    key = lambda c: ("opex", c.opex_id) if c.opex_id else ("capex", c.capex_project_id)  # noqa: E731
+    return [{**_summary(c, links[c.id], vendors.get(c.vendor_id), budget.get(key(c))), "scheduled": money[c.id]["scheduled"],
+             "paid": money[c.id]["paid"], "linkBudget": budget.get(key(c)), "step": workflow.contract_step(facts[c.id])} for c in rows]
+
+
+@router.get("/steps", summary="Đếm hợp đồng theo bước")
+def count_steps(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    """Every contract (no filter, no paging) bucketed by its next step; two queries."""
+    facts = workflow.contract_facts(db, db.query(Contract.id, Contract.code, Contract.status, Contract.current_version_no).all())
+    counts = dict.fromkeys(("upload", "finalize", "sign", "schedule", "submit", "pay", "done"), 0)
+    for f in facts.values():
+        counts[workflow.contract_step(f)["key"]] += 1
+    return {"total": len(facts), "counts": counts}
 
 
 @router.post("", summary="Tạo hợp đồng")
@@ -125,12 +184,26 @@ def create_contract(request: Request, data: Dict[str, Any] = Body(...), user: Us
         if not p:
             raise HTTPException(400, f"Không có dự án Capex {capex_code}.")
         c.capex_project_id, year = p.id, p.fiscal_year
+    proposal = _proposal_for(db, str(data["proposalCode"]).strip(), o if opex_code else None, None if opex_code else p) \
+        if data.get("proposalCode") else None
+    q = _chosen_quote(db, proposal) if proposal else None
+    if q:
+        c.vendor_id = q.vendor_id
+        total = prices.quote_total_vnd(q)
+        if total and q.stated_vat is not None:      # a total without a stated VAT may be pre-VAT: not a safe contract value
+            req = db.get(QuoteRequest, q.request_id)
+            c.value_amount, c.value_note = total, f"Theo báo giá {service.vendor_label(db.get(SpendVendor, q.vendor_id))} · {req.code}"
+    if data.get("value") is not None:
+        c.value_amount, c.value_note = payment_ops.positive_money(data["value"]), service._text(data.get("valueNote"), "nguồn giá trị", 255)
     if data.get("vendorId") or data.get("vendorName"):
         c.vendor_id = service.resolve_vendor(db, data, user, request)
     c.code = codes.next_code(db, "contract", year)
     db.add(c)
     db.flush()
-    service.audit(db, user, request, "spend.contract.create", code=c.code, title=title, opex=opex_code or None, capex=capex_code or None)
+    if proposal:
+        contracts.link_proposal(db, user, request, proposal, c)
+    service.audit(db, user, request, "spend.contract.create", code=c.code, title=title, opex=opex_code or None, capex=capex_code or None,
+                  value=c.value_amount, proposal=proposal.code if proposal else None)
     try:
         db.commit()
     except IntegrityError as exc:
@@ -157,6 +230,22 @@ def update_contract(code: str, request: Request, data: Dict[str, Any] = Body(...
         c.vendor_id = service.resolve_vendor(db, data, user, request)
     _touch(c, user)
     service.audit(db, user, request, "spend.contract.update", code=c.code, title=c.title)
+    db.commit()
+    return _detail(db, c)
+
+
+@router.put("/{code}/value", summary="Sửa giá trị hợp đồng")
+def set_value(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("approver")),
+              db: Session = Depends(get_db)):
+    """Any status, signed included: the signed value may differ from the quotation. null = back to the Opex / Capex budget."""
+    c = _contract(db, code)
+    if "value" not in data:
+        raise HTTPException(400, "Thiếu trường value (null = quay về ngân sách khoản Opex / dự án Capex).")
+    before = {"value": c.value_amount, "note": c.value_note}
+    c.value_amount = None if data.get("value") is None else payment_ops.positive_money(data["value"])
+    c.value_note = service._text(data.get("note"), "nguồn giá trị", 255) if c.value_amount is not None else None
+    _touch(c, user)
+    service.audit(db, user, request, "spend.contract.value", code=c.code, before=before, after={"value": c.value_amount, "note": c.value_note})
     db.commit()
     return _detail(db, c)
 
@@ -366,7 +455,7 @@ def delete_contract(code: str, request: Request, user: User = Depends(require_sp
     fl = db.query(SpendFile).filter(SpendFile.id.in_([v.file_id for v in versions])).all() if versions else []
     service.audit(db, user, request, "spend.contract.delete", code=c.code, title=c.title,
                   files=[{"name": f.original_name, "sha256": f.sha256} for f in fl])
-    from ..spend.models import ContractPayment, PaymentDocument, ProposalContract
+    from ..spend.models import ContractPayment, PaymentDocument
     payments = db.query(ContractPayment).filter(ContractPayment.contract_id == c.id).all()
     if any(pm.status != "pending" for pm in payments):
         raise HTTPException(409, "Hợp đồng đã có đợt nộp hồ sơ / đã thanh toán — không xoá được.")

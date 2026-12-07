@@ -1452,3 +1452,5 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 .pay-doc-acts{display:inline-flex;align-items:center;justify-content:flex-end;gap:var(--space-1);flex-wrap:wrap;}
 .pay-doc .pay-ai{grid-column:1/-1;}
 @media (max-width:640px){.pay-docs .pay-doc{grid-template-columns:minmax(0,1fr);}.pay-doc-acts{justify-content:flex-start;padding-left:calc(16px + var(--space-2));}}
+
+.sp-detail-head{flex-wrap:wrap;align-items:center;}

@@ -18,7 +18,7 @@ from ..spend.models import (
     PROPOSAL_KINDS, RECIPIENT_ROLES, CapexItem, CapexProject, Contract, OpexAsset, OpexItem, Proposal, ProposalContract,
     ProposalOpex, ProposalRecipient, ProposalTemplate, SpendAiConfig, SpendCategory, SpendFile, SpendVendor,
 )
-from ..spend.roles import require_spend
+from ..spend.roles import has_role, require_spend
 from ..timeutil import to_iso_utc
 
 router = APIRouter(prefix="/api/spend/proposals", tags=["spend-proposals"], dependencies=[Depends(require_feature("spend"))])
@@ -201,7 +201,7 @@ def _proposal(db: Session, code: str) -> Proposal:
     return p
 
 
-def _detail(db: Session, p: Proposal) -> Dict[str, Any]:
+def _detail(db: Session, p: Proposal, user: User) -> Dict[str, Any]:
     t = db.get(ProposalTemplate, p.template_id)
     opex = (db.query(OpexItem).join(ProposalOpex, ProposalOpex.opex_id == OpexItem.id)
             .filter(ProposalOpex.proposal_id == p.id).order_by(OpexItem.code).all())
@@ -220,6 +220,7 @@ def _detail(db: Session, p: Proposal) -> Dict[str, Any]:
         "file": service.file_out(f) if f else None, "aiProvider": p.ai_provider_used, "aiModel": p.ai_model,
         "generatedAt": to_iso_utc(p.generated_at), "generatedBy": p.generated_by,
         "contracts": [{"code": c.code, "title": c.title, "status": c.status} for c in linked],
+        "canCreateContract": p.status == "approved" and not linked and (len(opex) == 1) != (cpx is not None) and has_role(user, "editor"),
         "approvedAt": to_iso_utc(p.approved_at), "approvedBy": p.approved_by, "imported": bool(p.imported),
         "createdBy": p.created_by, "createdAt": to_iso_utc(p.created_at), "updatedBy": p.updated_by,
         "updatedAt": to_iso_utc(p.updated_at),
@@ -309,7 +310,7 @@ def create_proposal(request: Request, data: Dict[str, Any] = Body(...), user: Us
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(409, "Không tạo được mã tờ trình (trùng do thao tác đồng thời) — thử lại.") from exc
-    return _detail(db, p)
+    return _detail(db, p, user)
 
 
 @router.post("/import", summary="Nhập tờ trình đã duyệt từ file")
@@ -349,12 +350,12 @@ async def import_approved(request: Request, file: UploadFile = File(...), kind: 
         db.rollback()
         files.discard(tmp)
         raise
-    return _detail(db, p)
+    return _detail(db, p, user)
 
 
 @router.get("/{code}", summary="Chi tiết tờ trình")
 def get_proposal(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
-    return _detail(db, _proposal(db, code))
+    return _detail(db, _proposal(db, code), user)
 
 
 @router.put("/{code}", summary="Cập nhật tờ trình")
@@ -369,7 +370,7 @@ def update_proposal(code: str, request: Request, data: Dict[str, Any] = Body(...
     p.updated_at, p.updated_by = dt.datetime.utcnow(), user.username
     service.audit(db, user, request, "spend.proposal.update", code=p.code)
     db.commit()
-    return _detail(db, p)
+    return _detail(db, p, user)
 
 
 TRANSITIONS = {"submit": ("draft", "submitted", "editor"), "approve": ("submitted", "approved", "approver"),
@@ -405,7 +406,7 @@ def change_status(code: str, command: str, request: Request, user: User = Depend
     _set_if_status(db, p, src, status=dst, updated_at=now, updated_by=user.username, **extra)
     service.audit(db, user, request, "spend.proposal.status", code=p.code, status=[src, dst])
     db.commit()
-    return _detail(db, p)
+    return _detail(db, p, user)
 
 
 # ---------------------------------------------------------------- generation
@@ -575,7 +576,7 @@ def generate(code: str, request: Request, data: Dict[str, Any] = Body(default={}
         raise
     if old is not None:
         files.remove(old)
-    return {**_detail(db, p), "warning": warning}
+    return {**_detail(db, p, user), "warning": warning}
 
 
 # ---------------------------------------------------------------- contract links
@@ -586,11 +587,9 @@ def link_contract(code: str, request: Request, data: Dict[str, Any] = Body(...),
     c = db.query(Contract).filter_by(code=str(data.get("contractCode") or "").strip()).first()
     if not c:
         _bad("Không có hợp đồng này.")
-    if not db.get(ProposalContract, (p.id, c.id)):
-        db.add(ProposalContract(proposal_id=p.id, contract_id=c.id))
-        service.audit(db, user, request, "spend.proposal.link_contract", code=p.code, contract=c.code)
+    if contracts.link_proposal(db, user, request, p, c):
         db.commit()
-    return _detail(db, p)
+    return _detail(db, p, user)
 
 
 @router.delete("/{code}/contracts/{contract_code}", summary="Gỡ liên kết tờ trình với hợp đồng")
@@ -604,7 +603,7 @@ def unlink_contract(code: str, contract_code: str, request: Request, user: User 
     db.delete(link)
     service.audit(db, user, request, "spend.proposal.unlink_contract", code=p.code, contract=c.code)
     db.commit()
-    return _detail(db, p)
+    return _detail(db, p, user)
 
 
 @router.delete("/{code}", summary="Xoá tờ trình")

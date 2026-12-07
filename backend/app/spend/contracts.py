@@ -21,11 +21,12 @@ import zipfile
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 from xml.etree import ElementTree as ET
 
+from fastapi import Request
 from sqlalchemy.orm import Session
 
-from ..models import AuditLog
-from . import files
-from .models import Contract, ContractVersion, SpendFile, SpendFileText
+from ..models import AuditLog, User
+from . import files, service
+from .models import Contract, ContractVersion, Proposal, ProposalContract, SpendFile, SpendFileText
 
 logger = logging.getLogger("vco.spend.purge")
 
@@ -196,3 +197,12 @@ def purge_due(db: Session, now: Optional[dt.datetime] = None, username: str = "s
         logger.info("Purged %d old version file(s) of contract %s", len(removed), c.code)
         done.append(c.code)
     return done
+
+
+def link_proposal(db: Session, user: User, request: Optional[Request], p: Proposal, c: Contract) -> bool:
+    """Link a tờ trình to a contract (idempotent) and audit it; written in the caller's transaction (no commit)."""
+    if db.get(ProposalContract, (p.id, c.id)):
+        return False
+    db.add(ProposalContract(proposal_id=p.id, contract_id=c.id))
+    service.audit(db, user, request, "spend.proposal.link_contract", code=p.code, contract=c.code)
+    return True

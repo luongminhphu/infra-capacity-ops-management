@@ -8,7 +8,7 @@
 let aiStatusCache = null;
 async function aiStatus(force) {
   if (!aiStatusCache || force) {
-    try { aiStatusCache = await apiRequest('/ai/status'); } catch (err) { return { enabled: false, tasks: {} }; }   // not cached: retried after login
+    try { aiStatusCache = await api.ai.aiStatus(); } catch (err) { return { enabled: false, tasks: {} }; }   // not cached: retried after login
   }
   return aiStatusCache;
 }
@@ -27,7 +27,7 @@ async function renderAiSettings(force) {
   if (!(currentUser && currentUser.isAdmin)) { panel.classList.add('hidden'); return; }
   panel.classList.remove('hidden');
   let d;
-  try { d = await apiRequest('/admin/ai'); } catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
+  try { d = await api.ai.getAi(); } catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
   const u = d.usage;
   const pct = Math.min(100, (u.costUsd / Math.max(1, u.budgetUsd)) * 100);
   const tone = u.costUsd >= u.budgetUsd ? 'crit' : u.costUsd >= u.alertUsd ? 'bad' : 'ok';
@@ -78,16 +78,16 @@ async function renderAiSettings(force) {
     const tasks = {};
     $$('[data-ai-task]').forEach(c => { tasks[c.dataset.aiTask] = c.checked; });
     try {
-      await apiRequest('/admin/ai', { method: 'PUT', body: JSON.stringify({ provider: $('#aiProv').value, model: $('#aiModel2').value, effort: $('#aiEffort2').value,
+      await api.ai.putAi({ body: { provider: $('#aiProv').value, model: $('#aiModel2').value, effort: $('#aiEffort2').value,
         apiKey: $('#aiKey2').value, allowExternal: $('#aiAllow2').checked, maskNames: $('#aiMask').checked,
-        budgetUsd: Number($('#aiBudget').value), alertUsd: Number($('#aiAlert').value), ratePerHour: Number($('#aiRate').value), tasks }) });
+        budgetUsd: Number($('#aiBudget').value), alertUsd: Number($('#aiAlert').value), ratePerHour: Number($('#aiRate').value), tasks } });
       aiStatusCache = null;
       await renderAiSettings(true); uiSetStatus('#aiMsg', 'Đã lưu cấu hình AI.', 'ok');
     } catch (err) { msg(err.message); b.disabled = false; }
   };
   $('#aiTest2').onclick = async (e) => {
     const b = e.currentTarget; b.disabled = true;
-    try { const r = await apiRequest('/admin/ai/test', { method: 'POST' }); msg(r.message, r.ok); } catch (err) { msg(err.message); }
+    try { const r = await api.ai.testAi(); msg(r.message, r.ok); } catch (err) { msg(err.message); }
     finally { b.disabled = false; }
   };
 }
@@ -99,7 +99,7 @@ async function homeAiBrief(btn) {
   btn.disabled = true;
   out.innerHTML = uiNote('AI đang tóm tắt…');
   try {
-    const s = await apiRequest('/ai/home-brief', { method: 'POST' });
+    const s = await api.ai.homeBrief();
     out.innerHTML = `<div class="home-ai">
       <div class="home-brief-head"><span class="eyebrow">Bản tin AI${s.cached ? ' · dùng lại' : ''}</span><span class="muted-sub sr-inline">AI soạn từ Inbox của bạn — đối chiếu trước khi quyết định</span></div>
       <p class="home-brief-text">${esc(s.headline)}</p>

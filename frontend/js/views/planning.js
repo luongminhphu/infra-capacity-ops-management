@@ -11,7 +11,7 @@ async function runPlanningPreview(btn) {
   if (btn) btn.disabled = true;
   out.innerHTML = uiNote('Đang tính…');
   try {
-    const d = await apiRequest(`/reports/planning?${qs}`);
+    const d = await api.reports.planningResult({query: qs});
     const recs = (d.recommendations && d.recommendations.recommendations) || [];
     const canCapex = featureOn('spend') && spendRoleOk('editor');
     const sc = d.scenarios;
@@ -67,7 +67,7 @@ async function planOpenCapex(c) {
       items: [{ categoryId: Number(fd.categoryId), description: `${c.nodes} node máy chủ ${c.nodeSpec.cores} cores / ${c.nodeSpec.ramGB} GB — cluster ${c.label}`.slice(0, 255),
         quantity: c.nodes, amountNet: price * c.nodes, vatPct: 10, coverageYears: 0 }] };
     try {
-      const p = await apiRequest('/spend/capex', { method: 'POST', body: JSON.stringify(payload) });
+      const p = await api.spendCapex.createProject({body: payload});
       $('#spDialog').close();
       location.hash = homeLink('spend-capex', `code=${p.code}`);
     } catch (err) { spMsg(err.message); }

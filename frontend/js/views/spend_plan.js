@@ -16,14 +16,14 @@ const BP_PRIORITY = { must: 'Bắt buộc', should: 'Nên có', could: 'Tuỳ ch
 
 async function bpLoad() {
   try {
-    bpState.list = await apiRequest('/spend/plans');
+    bpState.list = await api.spendPlans.listPlans();
     const items = bpState.list.items;
     if (!bpState.planId || !items.some(p => p.id === bpState.planId)) {
       // Default: the newest plan of next year, else the newest plan.
       const next = items.find(p => p.fiscalYear === bpState.list.nextFiscalYear);
       bpState.planId = (next || items[0] || {}).id || null;
     }
-    bpState.plan = bpState.planId ? await apiRequest(`/spend/plans/${bpState.planId}`) : null;
+    bpState.plan = bpState.planId ? await api.spendPlans.getPlan(bpState.planId) : null;
     bpState.error = null;
   } catch (err) { bpState.error = err.message; }
 }
@@ -177,7 +177,7 @@ const bpUsable = (pr) => !!(pr && pr.complete && !pr.reference);
 async function bpLoadDossier() {
   bpState.dossier = null;
   bpRender();
-  try { bpState.dossier = await apiRequest(`/spend/plans/${bpState.planId}/dossier`); }
+  try { bpState.dossier = await api.spendPlans.planDossier(bpState.planId); }
   catch (err) { bpState.dossier = { error: err.message }; }
   bpRender();
 }
@@ -241,8 +241,7 @@ function bpDossierHtml() {
 async function bpUsePrice(btn) {
   const p = bpState.plan;
   try {
-    bpState.plan = await apiRequest(`/spend/plans/${p.id}/lines/${btn.dataset.bpUseprice}/use-price`,
-      { method: 'POST', body: JSON.stringify({ expectedAmountNet: Number(btn.dataset.bpExpect) }) });
+    bpState.plan = await api.spendPlans.usePrice(p.id, btn.dataset.bpUseprice, { body: { expectedAmountNet: Number(btn.dataset.bpExpect) } });
     bpState.dossierMsg = 'Đã dùng giá gợi ý cho dòng.';
   } catch (err) { bpState.dossierMsg = err.status === 409 ? 'Giá vừa đổi — tải lại.' : err.message; }
   await bpLoadDossier();
@@ -250,11 +249,11 @@ async function bpUsePrice(btn) {
 
 function bpMsg(text, ok) { uiSetStatus('#bpMsg', text, ok ? 'ok' : 'error'); }
 
-async function bpCall(path, opts, okText) {
+async function bpCall(call, okText) {
   try {
-    const r = await apiRequest(path, opts);
+    const r = await call();
     if (r && r.id) { bpState.plan = r; bpState.planId = r.id; }
-    bpState.list = await apiRequest('/spend/plans');
+    bpState.list = await api.spendPlans.listPlans();
     bpRender();
     if (bpState.view === 'dossier') bpLoadDossier();
     if (okText) bpMsg(typeof okText === 'function' ? okText(r) : okText, !(r && r.applied && r.applied.skipped.length));
@@ -324,7 +323,7 @@ function bpOpenLine(id) {
     <button class="btn btn-primary btn-sm" type="button" id="bpSave">Lưu</button>`);
   spOnce('#bpSave', async () => {
     try {
-      const r = await apiRequest(`/spend/plans/${p.id}/lines/${l.id}`, { method: 'PUT', body: JSON.stringify(bpFormData(isNew)) });
+      const r = await api.spendPlans.updateLine(p.id, l.id, { body: bpFormData(isNew) });
       bpState.plan = r; $('#spDialog').close(); bpRender(); bpMsg('Đã lưu dòng.', true);
     } catch (err) { spMsg(err.message); }
   });
@@ -334,12 +333,12 @@ function bpOpenLine(id) {
     current: l.source === 'replace' ? { decision: 'extend' } : { decision: 'replace' },
     defaultUntil: p.fiscalRange[1],
     onDone: async () => {
-      bpState.plan = await apiRequest(`/spend/plans/${p.id}/refresh`, { method: 'POST' });
+      bpState.plan = await api.spendPlans.refreshPlan(p.id);
       bpRender(); bpMsg('Đã lưu quyết định và làm mới gợi ý.', true);
     } }));
   spOnce('#bpDel', async () => {
     if (!(await uiConfirm(`Xoá dòng “${l.title}” khỏi kế hoạch?`))) return;
-    try { bpState.plan = await apiRequest(`/spend/plans/${p.id}/lines/${l.id}`, { method: 'DELETE' }); $('#spDialog').close(); bpRender(); }
+    try { bpState.plan = await api.spendPlans.deleteLine(p.id, l.id); $('#spDialog').close(); bpRender(); }
     catch (err) { spMsg(err.message); }
   });
 }
@@ -349,7 +348,7 @@ function bpOpenNew() {
     <button class="btn btn-primary btn-sm" type="button" id="bpSave">Thêm</button>`);
   spOnce('#bpSave', async () => {
     try {
-      bpState.plan = await apiRequest(`/spend/plans/${bpState.plan.id}/lines`, { method: 'POST', body: JSON.stringify(bpFormData(true)) });
+      bpState.plan = await api.spendPlans.addLine(bpState.plan.id, { body: bpFormData(true) });
       $('#spDialog').close(); bpRender(); bpMsg('Đã thêm đề xuất.', true);
     } catch (err) { spMsg(err.message); }
   });
@@ -368,7 +367,7 @@ function bpBind() {
     if (create) {
       const y = create.dataset.bpCreate;
       if (!await uiConfirm(`Tạo bản nháp kế hoạch FY ${y} từ Opex / Capex hiện có? Bản nháp xoá được, chưa gửi đi đâu.`, { danger: false })) return;
-      await bpCall('/spend/plans', { method: 'POST', body: JSON.stringify({ fiscalYear: Number(y) }) },
+      await bpCall(() => api.spendPlans.createPlan({ body: { fiscalYear: Number(y) } }),
         (r) => `Đã lập kế hoạch FY ${y}: ${r.lines.length} dòng gợi ý từ Opex / Capex hiện có.`);
       return;
     }
@@ -379,8 +378,8 @@ function bpBind() {
     const dl = e.target.closest('[data-bp-dl]');
     if (dl) {
       const f = dl.dataset.bpDl;                          // file name comes from the server (Content-Disposition)
-      const url = f === 'dossier.docx' ? `${f}?template=${bpState.docxKind}` : f;
-      try { await uiDownload(`/api/spend/plans/${p.id}/${url}`, {}, `ho-so-mua-sam-${p.fiscalYear}-v${p.version}.${f.split('.').pop()}`); }
+      const fn = { 'dossier.pdf': api.spendPlans.dossierPdf, 'dossier-bom.xlsx': api.spendPlans.dossierXlsx, 'dossier.docx': api.spendPlans.dossierDocx }[f];
+      try { await fn.download(p.id, f === 'dossier.docx' ? { query: { template: bpState.docxKind } } : undefined, `ho-so-mua-sam-${p.fiscalYear}-v${p.version}.${f.split('.').pop()}`); }
       catch (err) { bpState.dossierMsg = err.message; bpRender(); }
       return;
     }
@@ -388,7 +387,7 @@ function bpBind() {
     if (grp) { bpState.group = grp.dataset.bpGroup; bpRender(); return; }
     if (e.target.closest('[data-bp-add]')) { bpOpenNew(); return; }
     if (e.target.closest('[data-bp-export]')) {
-      try { await uiDownload(`/api/spend/plans/${p.id}/export.xlsx`, {}, `ke-hoach-ngan-sach-${p.fiscalYear}.xlsx`); } catch (err) { bpMsg(err.message); }
+      try { await api.spendPlans.exportPlan.download(p.id, undefined, `ke-hoach-ngan-sach-${p.fiscalYear}.xlsx`); } catch (err) { bpMsg(err.message); }
       return;
     }
     const act = e.target.closest('[data-bp-act]');
@@ -396,7 +395,7 @@ function bpBind() {
       const cmd = act.dataset.bpAct;
       if (cmd === 'delete') {
         if (!(await uiConfirm('Xoá bản nháp kế hoạch này?'))) return;
-        try { await apiRequest(`/spend/plans/${p.id}`, { method: 'DELETE' }); bpState.planId = null; await renderPlanPage(); } catch (err) { bpMsg(err.message); }
+        try { await api.spendPlans.deletePlan(p.id); bpState.planId = null; await renderPlanPage(); } catch (err) { bpMsg(err.message); }
         return;
       }
       const confirmText = { approve: 'Duyệt kế hoạch này? Bản đã duyệt trước đó của cùng năm (nếu có) sẽ được thay thế.',
@@ -408,11 +407,11 @@ function bpBind() {
         if (reason === null) return;
         body.reason = reason;
       }
-      if (cmd === 'refresh') { await bpCall(`/spend/plans/${p.id}/refresh`, { method: 'POST' }, (r) => {
+      if (cmd === 'refresh') { await bpCall(() => api.spendPlans.refreshPlan(p.id), (r) => {
         const s = r.refreshed; return `Đã làm mới: thêm ${s.added}, cập nhật ${s.updated}, bỏ ${s.removed}, cần kiểm tra ${s.stale}.`; }); return; }
       const ok = { submit: 'Đã gửi duyệt.', return: 'Đã trả lại để sửa.', approve: 'Đã duyệt kế hoạch.', revise: 'Đã tạo bản sửa đổi (nháp).',
         apply: (r) => `Đã tạo ${r.applied.created.length} khoản${r.applied.created.length ? ': ' + r.applied.created.join(', ') : ''}.${r.applied.skipped.length ? ' Bỏ qua: ' + r.applied.skipped.join('; ') : ''}` }[cmd];
-      await bpCall(`/spend/plans/${p.id}/${cmd}`, { method: 'POST', body: JSON.stringify(body) }, ok);
+      await bpCall(() => api.spendPlans.movePlan(p.id, cmd, { body }), ok);
       return;
     }
     if (spHandleRef(e)) return;
@@ -429,7 +428,7 @@ function bpBind() {
     if (pick) { bpState.planId = Number(pick.value); bpState.dossier = null; await renderPlanPage(); if (bpState.view === 'dossier') await bpLoadDossier(); return; }
     const set = e.target.closest('[data-bp-set]');
     if (set) {
-      await bpCall(`/spend/plans/${p.id}`, { method: 'PUT', body: JSON.stringify({ [set.dataset.bpSet]: set.value, rowVersion: p.rowVersion }) }, 'Đã lưu.');
+      await bpCall(() => api.spendPlans.updatePlan(p.id, { body: { [set.dataset.bpSet]: set.value, rowVersion: p.rowVersion } }), 'Đã lưu.');
       return;
     }
     const inc = e.target.closest('[data-bp-inc]');
@@ -441,7 +440,7 @@ function bpBind() {
         if (!reason) { inc.checked = true; return; }
         body.note = reason;
       }
-      await bpCall(`/spend/plans/${p.id}/lines/${l.id}`, { method: 'PUT', body: JSON.stringify(body) });
+      await bpCall(() => api.spendPlans.updateLine(p.id, l.id, { body }));
     }
   });
   mount.addEventListener('keydown', (e) => {

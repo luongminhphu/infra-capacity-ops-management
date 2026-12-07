@@ -22,6 +22,13 @@ def fx(q: Quotation) -> Decimal:
     return Decimal(1) if (q.currency or "VND") == "VND" else Decimal(q.fx_rate or 0)
 
 
+def quote_total_vnd(q: Quotation) -> Optional[int]:
+    """Total the vendor printed (after VAT), in VND."""
+    if q.stated_total is None:
+        return None
+    return qm.to_int(Decimal(q.stated_total) * fx(q)) if q.currency != "VND" else q.stated_total
+
+
 def line_total(l: QuotationLine) -> Optional[Decimal]:
     """Thành tiền × số bộ, in the quotation currency."""
     d = lambda v: None if v is None else Decimal(v)  # noqa: E731

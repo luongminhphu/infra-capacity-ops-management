@@ -1,6 +1,6 @@
 /* =========================================================
    Backup → Khôi phục & DR (ICO v2 G9d): per system (criticality → RPO, immutable copy, last restore drill), VCSA health and
-   file-based backup, restore drill log. Data: /api/dr (dr/service.report — same as the PDF / Excel and Inbox).
+   file-based backup, restore drill log. Data: dr (dr/service.report — same as the PDF / Excel and Inbox).
    Drills: admin (server-checked).
    ========================================================= */
 const drState = { q: '', data: null };
@@ -15,7 +15,7 @@ async function renderDrView() {
   if (p.has('q')) drState.q = p.get('q');
   mount.innerHTML = uiLoading();
   try {
-    drState.data = await apiCached('/dr', { onFresh: apiFreshRedraw(mount, renderDrView) });
+    drState.data = await api.dr.report({ cache: { onFresh: apiFreshRedraw(mount, renderDrView) } });
     drRender(mount);
   } catch (err) { mount.innerHTML = uiError(err.message); }
 }
@@ -132,7 +132,7 @@ function drVmTable(s) {
 async function drIntoSystemDialog(id) {
   if (!featureOn('backup')) return;
   try {
-    const d = await apiRequest('/dr');
+    const d = await api.dr.report();
     const s = d.systems.find(x => x.id === id);
     const host = $('#spDialogBody .sp-dialog-body');
     if (s && host) host.insertAdjacentHTML('beforeend', `<div class="sp-h">Khôi phục &amp; DR ${DR_LV(s.level)}</div>${drVmTable(s)}`);
@@ -172,15 +172,15 @@ function drBind(mount) {
     open(e);
     const dl = e.target.closest('[data-dr-dl]');
     try {
-      if (dl) return uiDownload(`${API_BASE}/dr/report.${dl.dataset.drDl}`, { method: 'GET' }, `ICO_Khoi_phuc_DR.${dl.dataset.drDl}`);
+      if (dl) return ({ pdf: api.dr.reportPdf, xlsx: api.dr.reportXlsx })[dl.dataset.drDl].download(undefined, `ICO_Khoi_phuc_DR.${dl.dataset.drDl}`);
       if (e.target.closest('[data-dr-add]')) {
         if (!uiDatesValid(e.target.closest('dialog, form, section, .panel'))) return null;   // empty or not a real day: say why, send nothing
-        return redraw(await apiRequest('/dr/drills', { method: 'POST', body: JSON.stringify({
+        return redraw(await api.dr.addDrill({ body: {
           systemId: Number($('#drSys').value), on: $('#drOn').value, vm: $('#drVm').value, performedBy: $('#drWho').value, backupRef: $('#drRef').value,
-          rtoMinutes: $('#drRto').value.trim(), result: $('#drRes').value, evidence: $('#drEv').value }) }));
+          rtoMinutes: $('#drRto').value.trim(), result: $('#drRes').value, evidence: $('#drEv').value } }));
       }
       const del = e.target.closest('[data-dr-del]');
-      if (del && await uiConfirm('Xoá lần diễn tập này khỏi sổ?')) return redraw(await apiRequest(`/dr/drills/${encodeURIComponent(del.dataset.drDel)}`, { method: 'DELETE' }));
+      if (del && await uiConfirm('Xoá lần diễn tập này khỏi sổ?')) return redraw(await api.dr.deleteDrill(del.dataset.drDel));
     } catch (err) { uiAlert(err.message); }
     return null;
   });

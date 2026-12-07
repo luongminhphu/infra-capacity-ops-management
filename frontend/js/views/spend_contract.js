@@ -4,19 +4,22 @@
    Comparison and attribution are computed by the backend (spend/contracts.py).
    ========================================================= */
 
-const ctState = { list: null, filter: { status: '', q: '' }, bound: false, error: null, selected: null };
+const ctState = { list: null, filter: { status: '', q: '' }, bound: false, error: null, selected: null, steps: null };
 const CT_STATUS = { draft: ['na', 'Nháp'], negotiating: ['warn', 'Đang đàm phán'], final: ['ok', 'Đã chốt (Final)'], signed: ['ok', 'Đã ký'] };
 const CT_PARTY = { legal: 'Legal (nội bộ)', finance: 'Finance (nội bộ)', partner: 'Đối tác' };
 
-async function ctLoad() {
+/* The step counts cover every contract, not the filtered list: loaded with the page and after a change (withSteps), not on a filter. */
+async function ctLoad(withSteps = false) {
   const qs = new URLSearchParams();
   Object.entries(ctState.filter).forEach(([k, v]) => { if (v) qs.set(k, v); });
-  try { ctState.list = await apiRequest(`/spend/contracts?${qs}`); ctState.error = null; }
-  catch (err) { ctState.error = err.message; ctState.list = []; }
+  try {
+    const [list, steps] = await Promise.all([api.spendContracts.listContracts({ query: qs }), withSteps ? api.spendContracts.countSteps() : ctState.steps]);
+    ctState.list = list; ctState.steps = steps; ctState.error = null;
+  } catch (err) { ctState.error = err.message; ctState.list = []; }
 }
 
 async function renderContractsPage() {
-  await ctLoad();
+  await ctLoad(true);
   ctBind();
   await ctShow();
 }
@@ -39,6 +42,7 @@ function ctRender() {
       <span class="sp-li-t">${esc(c.title)}</span>
       <span class="sp-li-r"><b>${c.currentVersion ? `v${esc(c.currentVersion)}` : 'chưa có bản'}</b>${esc(spTime(c.updatedAt))}</span>
       <span class="sp-li-m">${esc(c.code)} · ${esc(c.vendorName || 'chưa có NCC')} · ${c.linkKind === 'opex' ? 'Opex' : 'Capex'} ${esc(c.linkCode || '')} · đã trả ${uiMoney(c.paid)} / ngân sách ${c.linkBudget == null ? '—' : uiMoney(c.linkBudget)}${ctPurgeText(c) ? ` · ${esc(ctPurgeText(c))}` : ''}</span>
+      ${c.step && c.step.key !== 'done' ? `<span class="sp-li-m">Bước kế: ${esc(c.step.label)}</span>` : ''}
       <span class="sr-only">${esc((CT_STATUS[c.status] || ['', c.statusLabel])[1])}</span></li>`;
   const groups = Object.keys(CT_STATUS).map(k => {
     const g = list.filter(c => c.status === k);
@@ -46,7 +50,7 @@ function ctRender() {
   }).join('');
   const cnt = (k) => list.filter(c => c.status === k).length;
   $('#spendMount').innerHTML = `
-    ${ctVerdict(list, cnt)}
+    ${ctVerdict()}
     <div class="kpi-strip-wrap">${uiKpiStrip([
       { label: 'Nháp', value: String(cnt('draft')), unit: 'hợp đồng', sub: 'Chưa chuyển sang đàm phán' },
       { label: 'Đang đàm phán', value: String(cnt('negotiating')), unit: 'hợp đồng', sub: 'Còn nhận phiên bản mới' },
@@ -73,12 +77,16 @@ function ctRender() {
   refreshIcons();
 }
 
-/* One-sentence conclusion above the KPIs: what needs a person now (MASTER §1). */
-function ctVerdict(list, cnt) {
-  if (!list.length) return '';
-  const wait = cnt('final'), neg = cnt('negotiating');
-  if (wait) return uiVerdict('warn', `${list.length} hợp đồng`, `${wait} hợp đồng đã chốt, chờ tải lên bản ký.`, neg ? [`${neg} hợp đồng đang đàm phán.`] : [], 'Kết luận hợp đồng');
-  return uiVerdict('ok', `${list.length} hợp đồng`, neg ? `${neg} hợp đồng đang đàm phán, không có hợp đồng chờ ký.` : 'Không có hợp đồng nào chờ xử lý.', [], 'Kết luận hợp đồng');
+/* One-sentence conclusion above the KPIs: which step the contracts wait at, counted over all contracts (MASTER §1). */
+const CT_WAIT = { upload: 'chưa có bản v1', finalize: 'chờ chốt Final', sign: 'chờ bản ký', schedule: 'đã ký chưa khai đợt', submit: 'đợt chờ nộp hồ sơ', pay: 'đợt chờ ghi nhận thanh toán' };
+function ctVerdict() {
+  const st = ctState.steps;
+  if (!st || !st.total) return '';
+  const c = st.counts, meta = `${st.total} hợp đồng`;
+  const points = Object.entries(CT_WAIT).filter(([k]) => c[k]).map(([k, t]) => `${c[k]} ${t}`);
+  if (c.sign + c.finalize) return uiVerdict('bad', meta, `${c.sign + c.finalize} hợp đồng chờ chốt / ký.`, points, 'Kết luận hợp đồng');
+  if (points.length) return uiVerdict('warn', meta, `${c.upload + c.schedule + c.submit + c.pay} hợp đồng còn việc ở bước kế.`, points, 'Kết luận hợp đồng');
+  return uiVerdict('ok', meta, 'Mọi hợp đồng đã xong các bước.', [], 'Kết luận hợp đồng');
 }
 
 const ctNewBtn = () => (spCan('approver') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="contract" title="Đổ hợp đồng và đợt thanh toán từ file Excel"><i data-lucide="upload"></i>Nhập Excel</button>' : '')
@@ -131,7 +139,7 @@ function ctBind() {
 }
 
 async function ctRefresh() {
-  if (appState.view === 'spend' && spState.sub === 'contracts') { await ctLoad(); ctRender(); }
+  if (appState.view === 'spend' && spState.sub === 'contracts') { await ctLoad(true); ctRender(); }
   else if (appState.view === 'spend' && spState.sub === 'payments' && typeof renderPaymentsPage === 'function') await renderPaymentsPage(true);
 }
 
@@ -139,7 +147,7 @@ async function ctRefresh() {
 async function ctOpenCreate(prefill) {
   let opex = [], capexList = [];
   try {
-    [opex, capexList] = await Promise.all([apiRequest('/spend/opex?status=all&size=200'), apiRequest('/spend/capex')]);
+    [opex, capexList] = await Promise.all([api.spend.listOpex({ query: { status: 'all', size: 200 } }), api.spendCapex.listProjects()]);
     opex = opex.items;
   } catch (err) { /* lists are only suggestions */ }
   const p = prefill || {};
@@ -150,6 +158,7 @@ async function ctOpenCreate(prefill) {
       <label class="field"><span>Nhà cung cấp</span><input name="vendorName" list="spVendorList" maxlength="255" placeholder="Mặc định theo khoản Opex"></label>
       <label class="field sp-span2"><span>Ghi chú</span><textarea name="note" rows="2" maxlength="5000"></textarea></label>
     </div>
+    ${p.proposalCode ? `<input type="hidden" name="proposalCode" value="${esc(p.proposalCode)}">` : ''}
     <datalist id="ctCodeList">${opex.map(o => `<option value="${esc(o.code)}">${esc(o.title)}</option>`).join('')}${capexList.map(c => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join('')}</datalist>
     <datalist id="spVendorList">${spState.meta.vendors.filter(x => x.active).map(x => `<option value="${esc(x.name)}"></option>`).join('')}</datalist>
   </form>`;
@@ -157,9 +166,9 @@ async function ctOpenCreate(prefill) {
     <button class="btn btn-primary btn-sm" type="button" id="ctSave">Tạo</button>`);
   spOnce('#ctSave', async () => {
     const fd = Object.fromEntries(new FormData($('#ctForm')).entries());
-    const payload = { title: fd.title, note: fd.note, vendorName: fd.vendorName || undefined };
+    const payload = { title: fd.title, note: fd.note, vendorName: fd.vendorName || undefined, proposalCode: fd.proposalCode || undefined };
     payload[fd.kind === 'capex' ? 'capexCode' : 'opexCode'] = fd.code.trim();
-    try { const c = await apiRequest('/spend/contracts', { method: 'POST', body: JSON.stringify(payload) }); $('#spDialog').close(); ctState.selected = c.code; await ctRefresh(); ctOpenDetail(c.code); }
+    try { const c = await api.spendContracts.createContract({ body: payload }); $('#spDialog').close(); ctState.selected = c.code; await ctRefresh(); ctOpenDetail(c.code); }
     catch (err) { spMsg(err.message); }
   });
 }
@@ -169,20 +178,18 @@ async function ctOpenDetail(code, focus) {
   let c;
   // Payments start loading together with the contract, not after it rendered (audit API-06): one round trip.
   if (typeof payPrefetch === 'function') payPrefetch(code);
-  try { await spLoadMeta(); c = await apiRequest(`/spend/contracts/${encodeURIComponent(code)}`); }
+  try { await spLoadMeta(); c = await api.spendContracts.getContract(code); }
   catch (err) { uiAlert(err.message); return; }
   const open = ['draft', 'negotiating'].includes(c.status);
   const dl = (label, value) => `<div class="sp-dl-item"><dt>${label}</dt><dd>${value}</dd></div>`;
-  const linkBtn = c.linkKind === 'opex'
-    ? `<button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-goto="${esc(c.linkCode)}">${esc(c.linkCode)}</button>`
-    : `<button class="btn btn-ghost btn-sm sp-link" type="button" data-cpx-goto="${esc(c.linkCode)}">${esc(c.linkCode)}</button>`;
+  const linkBtn = spRefLink(c.linkCode);
   const timeline = c.versions.map(v => `<li class="ct-tl-item ct-party-${esc(v.party)}">
       <span class="ct-tl-dot" aria-hidden="true"></span>
       <div class="ct-tl-body">
         <div><b>v${esc(v.versionNo)}</b> · <span class="ct-party-tag">${esc(v.partyLabel)}</span>${v.isFinal ? ` ${spPill('ok', 'Final')}` : ''}</div>
         <div class="muted-sub sr-inline">${esc(v.uploadedBy)} · ${esc(spTime(v.uploadedAt))}</div>
         ${v.note ? `<div class="ct-tl-note">${esc(v.note)}</div>` : ''}
-        <div>${v.file && !v.file.purged ? `<a href="/api/spend/files/${encodeURIComponent(v.file.id)}" download>${esc(v.file.name)}</a> <span class="muted-sub sr-inline">${fmtInt(v.file.sizeBytes / 1024)} KB</span>`
+        <div>${v.file && !v.file.purged ? `<a href="${esc(api.spend.downloadFile.url(v.file.id))}" download>${esc(v.file.name)}</a> <span class="muted-sub sr-inline">${fmtInt(v.file.sizeBytes / 1024)} KB</span>`
           : `<span class="muted-sub sr-inline">File đã xoá theo chính sách lưu trữ (còn giữ thông tin kiểm toán)</span>`}</div>
       </div></li>`).join('');
   const comparable = c.versions.filter(v => v.hasText).map(v => v.versionNo).sort((a, b) => a - b);
@@ -194,7 +201,7 @@ async function ctOpenDetail(code, focus) {
       <button class="btn btn-secondary btn-sm hidden" type="button" data-ai-act="contract-diff" data-ai-gate="contract_diff" data-ai-code="${esc(c.code)}">AI tóm tắt thay đổi</button></div>
       <div id="ctAiDiff" class="ai-out" aria-live="polite"></div>
       <div id="ctDiff"></div>` : '<p class="muted-sub">Cần ít nhất hai phiên bản còn nội dung để so sánh.</p>';
-  const upload = open && spCan('editor') ? `<div class="ct-upload">
+  const upload = open && spCan('editor') ? `<div class="ct-upload" id="ctUploadBlock">
       <h4 class="sp-h">Tải lên phiên bản mới (v${c.currentVersion + 1})</h4>
       <p class="panel-sub">Phải dựa trên bản mới nhất (v${c.currentVersion || 0}). Nếu ai đó đã tải lên bản mới hơn, hệ thống sẽ từ chối và yêu cầu tải bản mới về sửa tiếp.</p>
       <div class="src-grid">
@@ -203,24 +210,37 @@ async function ctOpenDetail(code, focus) {
         <label class="field"><span>Ghi chú</span><input type="text" id="ctNote" maxlength="1000" placeholder="Vd: Đối tác đề nghị giảm giá còn 95 triệu"></label>
       </div>
       <button class="btn btn-primary btn-sm" type="button" id="ctUpload" data-base="${esc(c.currentVersion)}">Tải lên v${c.currentVersion + 1}</button></div>` : '';
-  const finalize = open && spCan('approver') && c.currentVersion ? `<div class="sp-inline"><label class="field"><span>Phiên bản chốt</span><select id="ctFinalV">${c.versions.map(v => spOpt(v.versionNo, `v${v.versionNo} · ${v.partyLabel}`, c.currentVersion)).join('')}</select></label>
+  const finalize = open && spCan('approver') && c.currentVersion ? `<div class="sp-inline" id="ctFinalBlock"><label class="field"><span>Phiên bản chốt</span><select id="ctFinalV">${c.versions.map(v => spOpt(v.versionNo, `v${v.versionNo} · ${v.partyLabel}`, c.currentVersion)).join('')}</select></label>
       <button class="btn btn-primary btn-sm" type="button" id="ctFinalize">Chốt Final</button></div>` : '';
   // An old contract with no Word version may be archived straight from its signed scan (skips negotiation / Final).
   const direct = open && !c.currentVersion;
-  const signForm = (c.status === 'final' || direct) && spCan('approver') ? `${direct ? '<p class="panel-sub">Hợp đồng cũ đã ký: tải thẳng bản ký PDF để lưu trữ, bỏ qua các bước review bản Word. Hợp đồng chuyển sang “Đã ký”.</p>' : ''}
+  const signForm = (c.status === 'final' || direct) && spCan('approver') ? `<div id="ctSignBlock">${direct ? '<p class="panel-sub">Hợp đồng cũ đã ký: tải thẳng bản ký PDF để lưu trữ, bỏ qua các bước review bản Word. Hợp đồng chuyển sang “Đã ký”.</p>' : ''}
       <label class="field ct-signed-at"><span>Ngày ký</span><input data-date id="ctSignedAt" value="${esc(spState.meta.today)}"></label>
-      ${uiDropzone('ctSigned', 'Chọn bản ký (bản quét PDF)', 'Tải lên ngay khi chọn file', '.pdf')}` : '';
+      ${uiDropzone('ctSigned', 'Chọn bản ký (bản quét PDF)', 'Tải lên ngay khi chọn file', '.pdf')}</div>` : '';
   const purge = c.purgeDueAt ? `<div class="insight-box">${esc(ctPurgeText(c))}. Chỉ giữ bản Final${c.signedFile ? ' và bản ký' : ''}; thông tin phiên bản và nhật ký vẫn giữ.
       ${spCan('admin') && !c.purgeDoneAt ? (c.purgeCancelledAt ? '<button class="btn btn-ghost btn-sm" type="button" id="ctPurgeResume">Bật lại lịch xoá</button>'
         : '<button class="btn btn-ghost btn-sm" type="button" id="ctPurgeCancel">Huỷ lịch xoá</button>') : ''}</div>` : '';
+  const rel = c.related;
+  const lineLabel = c.linkKind === 'opex' ? 'Opex' : 'Capex';
+  // Liên quan: parent line, tờ trình (opens the proposal), quote package (code + title only, no link)
+  const related = rel ? `<h4 class="sp-h">Liên quan</h4><ul class="sp-files">
+      <li>${lineLabel} ${linkBtn} <span class="muted-sub">${esc(c.linkTitle || '')}</span></li>
+      ${rel.proposals.map(r => `<li>Tờ trình ${spRefLink(r.code)} ${esc(r.subject)} ${uiTag(r.statusLabel)}</li>`).join('')}
+      ${rel.quotes.map(r => `<li>Gói báo giá ${esc(r.code)} · ${esc(r.title)}</li>`).join('')}</ul>` : '';
+  const st = c.step, nx = st && st.key !== 'done' && spCan(st.role) ? st : null;
+  const nextBtn = nx ? `<button class="btn btn-primary btn-sm" type="button" id="ctNext">${esc(nx.label)}</button>` : '';
+  const valueDd = `${c.value == null ? '—' : spMoney(c.value)}${c.valueSource ? `<span class="muted-sub">${esc(c.valueSource)}</span>` : ''}
+      ${spCan('approver') ? `<span class="sp-inline"><button class="btn btn-ghost btn-sm" type="button" id="ctValueEdit">Sửa</button>${c.valueOverridden ? '<button class="btn btn-ghost btn-sm" type="button" id="ctValueReset">Theo ngân sách</button>' : ''}</span>` : ''}`;
   const body = `
-    <div class="sp-detail-head">${spPill(...(CT_STATUS[c.status] || ['na', c.statusLabel]))}</div>
+    <div class="sp-detail-head">${spPill(...(CT_STATUS[c.status] || ['na', c.statusLabel]))}${nextBtn}</div>
+    ${c.flow ? spFlowHtml(c.flow) : ''}
     <dl class="sp-dl">
-      ${dl('Gắn với', `${c.linkKind === 'opex' ? 'Opex' : 'Capex'} ${linkBtn}<span class="muted-sub">${esc(c.linkTitle || '')}</span>`)}
+      ${rel ? '' : dl('Gắn với', `${lineLabel} ${linkBtn}<span class="muted-sub">${esc(c.linkTitle || '')}</span>`)}
+      ${dl('Giá trị', valueDd)}
       ${dl('Nhà cung cấp', esc(c.vendorName || '—'))}
       ${dl('Phiên bản hiện tại', c.currentVersion ? `v${esc(c.currentVersion)}` : '—')}
       ${dl('Chốt Final', c.finalVersion ? `v${esc(c.finalVersion)} · ${esc(c.finalizedBy)} · ${esc(spTime(c.finalizedAt))}` : '—')}
-      ${dl('Bản ký', c.signedFile ? `<a href="/api/spend/files/${encodeURIComponent(c.signedFile.id)}" download>${esc(c.signedFile.name)}</a><span class="muted-sub">${esc(c.signedBy)} · ${esc(spTime(c.signedAt))}</span>` : '—')}
+      ${dl('Bản ký', c.signedFile ? `<a href="${esc(api.spend.downloadFile.url(c.signedFile.id))}" download>${esc(c.signedFile.name)}</a><span class="muted-sub">${esc(c.signedBy)} · ${esc(spTime(c.signedAt))}</span>` : '—')}
       ${dl('Tạo', `${esc(c.createdBy)} · ${esc(spTime(c.createdAt))}`)}
     </dl>
     ${c.note ? `<p class="sp-desc">${esc(c.note)}</p>` : ''}
@@ -229,6 +249,7 @@ async function ctOpenDetail(code, focus) {
     <div id="ctPayments">${uiLoading('Đang tải…')}</div>
     ${direct && signForm ? `<h4 class="sp-h">Lưu trữ hợp đồng đã ký</h4>${signForm}` : ''}
     ${upload}
+    ${related}
     ${dbLinkedBlock('contract', c.id)}
     <h4 class="sp-h">Lịch sử phiên bản</h4>
     <p class="panel-sub">Mỗi lần tải lên tạo một phiên bản mới, không sửa được.</p>
@@ -236,7 +257,7 @@ async function ctOpenDetail(code, focus) {
     <h4 class="sp-h">So sánh phiên bản</h4>
     <div class="ct-legend">${Object.entries(CT_PARTY).map(([k, t]) => `<span class="ct-party-${esc(k)}"><i class="ct-swatch"></i>${esc(t)}</span>`).join('')}</div>
     ${compare}
-    ${finalize || (signForm && !direct) ? `<h4 class="sp-h">Chốt &amp; ký</h4>${finalize}${direct ? '' : signForm}` : ''}`;
+    ${finalize || (signForm && !direct) ? `<div id="ctCloseBlock"><h4 class="sp-h">Chốt &amp; ký</h4>${finalize}${direct ? '' : signForm}</div>` : ''}`;
   const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
   const actions = [
     spCan('admin') && open ? btn('id="ctDelete"', 'Xoá', 'btn-secondary btn-danger') : '',
@@ -249,45 +270,48 @@ async function ctOpenDetail(code, focus) {
   if (typeof payRender === 'function') payRender(c.code);
   dbHydrate(host);
   const reopen = async () => { await ctRefresh(); await ctOpenDetail(c.code); };
-  const post = (path, payload) => apiRequest(`/spend/contracts/${encodeURIComponent(c.code)}/${path}`, { method: 'POST', body: JSON.stringify(payload || {}) });
+  const post = (fn, payload) => fn(c.code, { body: payload || {} });
   // opened over an Opex / Capex pane: the dialog closes first so the object shows behind it, not under it
   const closeDialog = () => { if ($('#spDialog').open) $('#spDialog').close(); };
   host.onclick = (e) => {
-    const go = e.target.closest('[data-sp-goto]');
-    if (go) { closeDialog(); return spOpenDetail(go.dataset.spGoto); }
-    const cpx = e.target.closest('[data-cpx-goto]');
-    if (cpx && typeof cpxOpenDetail === 'function') { closeDialog(); return cpxOpenDetail(cpx.dataset.cpxGoto); }
+    if (e.target.closest('[data-sp-ref]')) { closeDialog(); return spHandleRef(e); }
+    if (e.target.closest('[data-ct-plan]')) return ctPlanDialog(c, reopen);
   };
+  spOnce('#ctNext', () => ctGoStep(c, reopen));
+  spOnce('#ctValueEdit', () => ctValueDialog(c, reopen));
+  spOnce('#ctValueReset', async () => {
+    try { await api.spendContracts.setValue(c.code, { body: { value: null } }); await reopen(); } catch (err) { spMsg(err.message); }
+  });
   spOnce('#ctUpload', async () => {
     const file = $('#ctFile').files[0];
     if (!file) { spMsg('Chọn file .docx.'); return; }
     const fd = new FormData();
     fd.append('file', file); fd.append('editorParty', $('#ctParty').value);
     fd.append('baseVersion', $('#ctUpload').dataset.base); fd.append('note', $('#ctNote').value);
-    try { await apiRequest(`/spend/contracts/${encodeURIComponent(c.code)}/versions`, { method: 'POST', body: fd }); await reopen(); spMsg('Đã tải lên phiên bản mới.', true); }
+    try { await api.spendContracts.uploadVersion(c.code, { body: fd }); await reopen(); spMsg('Đã tải lên phiên bản mới.', true); }
     catch (err) { spMsg(err.message); }
   });
   if (typeof aiGate === 'function') aiGate(host);
   spOnce('#ctCompare', async () => {
     try {
-      const d = await apiRequest(`/spend/contracts/${encodeURIComponent(c.code)}/diff?from=${encodeURIComponent($('#ctFrom').value)}&to=${encodeURIComponent($('#ctTo').value)}`);
+      const d = await api.spendContracts.diffVersions(c.code, { query: { from: $('#ctFrom').value, to: $('#ctTo').value } });
       $('#ctDiff').innerHTML = ctDiffHtml(d);
     } catch (err) { spMsg(err.message); }
   });
   spOnce('#ctFinalize', async () => {
     if (!await uiConfirm('Chốt Final? Sau khi chốt không nhận phiên bản mới; file các phiên bản khác sẽ bị xoá sau thời gian chờ.')) return;
-    try { await post('finalize', { versionNo: Number($('#ctFinalV').value) }); await reopen(); } catch (err) { spMsg(err.message); }
+    try { await post(api.spendContracts.finalize, { versionNo: Number($('#ctFinalV').value) }); await reopen(); } catch (err) { spMsg(err.message); }
   });
-  spOnce('#ctNegotiate', async () => { try { await post('negotiate'); await reopen(); } catch (err) { spMsg(err.message); } });
-  spOnce('#ctPurgeCancel', async () => { try { await post('purge/cancel'); await reopen(); } catch (err) { spMsg(err.message); } });
-  spOnce('#ctPurgeResume', async () => { try { await post('purge/resume'); await reopen(); } catch (err) { spMsg(err.message); } });
+  spOnce('#ctNegotiate', async () => { try { await post(api.spendContracts.startNegotiation); await reopen(); } catch (err) { spMsg(err.message); } });
+  spOnce('#ctPurgeCancel', async () => { try { await post(api.spendContracts.cancelPurge); await reopen(); } catch (err) { spMsg(err.message); } });
+  spOnce('#ctPurgeResume', async () => { try { await post(api.spendContracts.resumePurge); await reopen(); } catch (err) { spMsg(err.message); } });
   spOnce('#ctDelete', async () => {
     if (!await uiConfirm(`Xoá vĩnh viễn ${c.code} và toàn bộ file phiên bản? Thao tác được ghi nhật ký.`)) return;
     try {
-      await apiRequest(`/spend/contracts/${encodeURIComponent(c.code)}`, { method: 'DELETE' });
+      await api.spendContracts.deleteContract(c.code);
       if ($('#spDialog').open) $('#spDialog').close();
       ctState.selected = null;
-      if (appState.view === 'spend' && spState.sub === 'contracts') { await ctLoad(); await ctShow(); } else await ctRefresh();
+      if (appState.view === 'spend' && spState.sub === 'contracts') { await ctLoad(true); await ctShow(); } else await ctRefresh();
     }
     catch (err) { spMsg(err.message); }
   });
@@ -298,9 +322,74 @@ async function ctOpenDetail(code, focus) {
     if (!uiDatesValid(host)) { signed.value = ''; return; }
     const fd = new FormData(); fd.append('file', f);
     if ($('#ctSignedAt').value) fd.append('signedAt', $('#ctSignedAt').value);
-    try { await apiRequest(`/spend/contracts/${encodeURIComponent(c.code)}/sign`, { method: 'POST', body: fd }); await reopen(); spMsg('Đã cập nhật bản ký — hợp đồng chuyển sang “Đã ký”.', true); }
+    try { await api.spendContracts.sign(c.code, { body: fd }); await reopen(); spMsg('Đã cập nhật bản ký — hợp đồng chuyển sang “Đã ký”.', true); }
     catch (err) { spMsg(err.message); signed.value = ''; }
   };
+}
+
+/* ---------- Next step / value / schedule template ---------- */
+/* The primary button: jump to the block that does the step (the schedule step opens the template dialog). */
+async function ctGoStep(c, reopen) {
+  const k = c.step.key;
+  if (k === 'schedule') return ctPlanDialog(c, reopen);
+  if ((k === 'submit' || k === 'pay') && c.step.paymentId) {
+    payState.open.add(c.step.paymentId); await payRender(c.code);
+    return uiFocusForm(`[data-pay-toggle="${c.step.paymentId}"]`);
+  }
+  const block = { upload: '#ctUploadBlock', finalize: '#ctFinalBlock', sign: '#ctSignBlock' }[k] || '#ctPayments';
+  uiFocusForm(`${block} input, ${block} select, ${block} button`);
+}
+
+const CT_MAX_MONEY = 999999999999999;   // spend/service.py::_money
+
+function ctValueDialog(c, reopen) {
+  uiPanelDialog(`Giá trị ${esc(c.code)}`, `<form class="sp-form" novalidate><div class="src-grid">
+      <label class="field"><span>Giá trị hợp đồng (đ, sau VAT)</span><input type="number" data-money id="ctValue" min="1" step="1" value="${esc(c.valueOverridden ? c.value : '')}"${!c.valueOverridden && c.value ? ` placeholder="Theo ngân sách: ${esc(uiNumber(c.value))}"` : ''}></label>
+      <label class="field"><span>Nguồn giá trị</span><input type="text" id="ctValueNote" maxlength="255" value="${esc(c.valueOverridden ? c.valueSource || '' : '')}" placeholder="Vd: Theo bản ký ngày 05/12"></label></div></form>`,
+  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="ctValueSave">Lưu</button>`);
+  spOnce('#ctValueSave', async () => {
+    const err = uiRangeError($('#ctValue'), 1, CT_MAX_MONEY, 'Giá trị', true);
+    if (err) { spMsg(err); return; }
+    try { await api.spendContracts.setValue(c.code, { body: { value: Number($('#ctValue').value), note: $('#ctValueNote').value } }); $('#spDialog').close(); await reopen(); }
+    catch (err) { spMsg(err.message); }
+  });
+}
+
+/* "Lập lịch theo mẫu": one click to a payment schedule; amounts shown here are a preview, the backend computes the real ones. */
+function ctPlanDialog(c, reopen) {
+  const ref = c.value, canCycle = c.linkKind === 'opex';
+  const tpl = [['full', 'Một đợt (100%)'], ['split', 'Chia theo tỷ lệ'], ...(canCycle ? [['cycle', 'Theo kỳ thanh toán của Opex']] : [])];
+  uiPanelDialog(`Lập lịch theo mẫu · ${esc(c.code)}`, `<form class="sp-form" novalidate><div class="src-grid">
+      <label class="field"><span>Mẫu</span><select id="ctPlanTpl">${tpl.map(([k, t]) => spOpt(k, t, 'full')).join('')}</select></label>
+      <label class="field hidden" id="ctPlanPartsF"><span>Tỷ lệ các đợt (tổng 100)</span><input type="text" id="ctPlanParts" value="30/70" placeholder="30/70"></label>
+      ${ref ? '' : '<label class="field"><span>Giá trị hợp đồng (đ)</span><input type="number" data-money id="ctPlanValue" min="1" step="1"></label>'}</div>
+      <p class="panel-sub" id="ctPlanPreview"></p>
+      <p class="panel-sub hidden" id="ctPlanCycleNote">Các kỳ đã qua sẽ hiện quá hạn — đánh dấu đã trả nếu đã thanh toán trước khi dùng ICO.</p></form>`,
+  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="ctPlanSave">Tạo lịch</button>`);
+  const parts = () => $('#ctPlanParts').value.split('/').map(x => Number(x.trim()));
+  const partsOk = () => { const p = parts(); return p.length >= 2 && p.length <= 12 && p.every(x => Number.isInteger(x) && x > 0) && p.reduce((a, b) => a + b, 0) === 100; };
+  const sync = () => {
+    const t = $('#ctPlanTpl').value, v = ref ?? (Number($('#ctPlanValue') ? $('#ctPlanValue').value : 0) || null);
+    $('#ctPlanPartsF').classList.toggle('hidden', t !== 'split');
+    $('#ctPlanCycleNote').classList.toggle('hidden', t !== 'cycle');
+    // same rule as spend/payments.py::split: ROUND_HALF_UP on whole đồng, the last instalment takes the remainder
+    const amounts = v && partsOk() ? parts().map((x, i, a) => (i < a.length - 1 ? Math.floor((v * x + 50) / 100) : 0)) : [];
+    if (amounts.length) amounts[amounts.length - 1] = v - amounts.reduce((s, a) => s + a, 0);
+    let txt = v ? `Giá trị chia: ${uiMoney(v)}.` : 'Nhập giá trị hợp đồng để chia đợt.';
+    if (t === 'full') txt += ' 1 đợt.';
+    else if (t === 'split') txt += partsOk() ? ` ${parts().length} đợt: ${parts().map((x, i) => `${x}%${v ? ` = ${uiMoney(amounts[i])}` : ''}`).join(' · ')}.` : ' Tỷ lệ phải là 2–12 số nguyên dương, tổng 100.';
+    else txt += ' Số đợt theo số kỳ của khoản Opex.';
+    $('#ctPlanPreview').textContent = txt;
+  };
+  ['ctPlanTpl', 'ctPlanParts', 'ctPlanValue'].forEach(id => { const el = $('#' + id); if (el) el.addEventListener('input', sync); });
+  sync();
+  spOnce('#ctPlanSave', async () => {
+    const t = $('#ctPlanTpl').value, body = { template: t };
+    if (t === 'split') { if (!partsOk()) { spMsg('Tỷ lệ phải là 2–12 số nguyên dương, tổng 100 (vd 30/70).'); return; } body.parts = parts(); }
+    if (!ref) { const err = uiRangeError($('#ctPlanValue'), 1, CT_MAX_MONEY, 'Giá trị hợp đồng', true); if (err) { spMsg(err); return; } body.value = Number($('#ctPlanValue').value); }
+    try { await api.spendPayments.planPayments(c.code, { body }); $('#spDialog').close(); await reopen(); }
+    catch (err) { spMsg(err.message); }
+  });
 }
 
 /* ---------- Diff rendering ---------- */

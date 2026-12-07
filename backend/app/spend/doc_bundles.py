@@ -58,7 +58,7 @@ import logging  # noqa: E402
 from typing import Any, Dict, List, Optional  # noqa: E402
 
 from fastapi import HTTPException  # noqa: E402
-from sqlalchemy import update  # noqa: E402
+from sqlalchemy import or_, update  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from ..models import User  # noqa: E402
@@ -556,3 +556,14 @@ def out(db: Session, b: DocBundle, detail: bool = True) -> Dict[str, Any]:
                 "file": service.file_out(fl[i.file_id]) if i.file_id in fl else None}
     return {**base, "file": service.file_out(fl[b.file_id]), "links": link_labels(db, [b.id])[b.id], "items": [one(i) for i in items],
             "history": [{**one(i), "supersededAt": service.to_iso_utc(i.superseded_at)} for i in hist]}
+
+
+def linked_bundle_ids(db: Session, c: Contract, p: ContractPayment):
+    """Subquery of the bundles linked to the instalment, its contract, or the contract's Opex / Capex: the only bundles whose
+    split documents may go into this instalment's checklist (suggestion and bulk attach use the same scope)."""
+    conds = [DocLink.payment_id == p.id, DocLink.contract_id == c.id]
+    if c.opex_id:
+        conds.append(DocLink.opex_id == c.opex_id)
+    if c.capex_project_id:
+        conds.append(DocLink.capex_project_id == c.capex_project_id)
+    return db.query(DocLink.bundle_id).filter(or_(*conds))

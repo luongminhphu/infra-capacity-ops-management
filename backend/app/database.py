@@ -98,6 +98,7 @@ def ensure_schema() -> None:
         "quotation_lines": [("cost_group_id", "INTEGER REFERENCES renovation_cost_groups(id) ON DELETE SET NULL"),
                             ("vat_pct", "NUMERIC(5, 2)"), ("vat_amount", "NUMERIC(18, 2)"), ("sets", "NUMERIC(10, 3)"),
                             ("raw_type", "VARCHAR(8)"), ("seq_label", "VARCHAR(16)")],
+        "contracts": [("value_amount", "BIGINT"), ("value_note", "VARCHAR(255)")],
         "quotations": [("layout", "VARCHAR(120)"), ("layout_sig", "VARCHAR(32)")],
         "datastore_states": [("backing", "TEXT")],
         "app_logs": [("request_id", "VARCHAR(64)"), ("pod", "VARCHAR(64)")],

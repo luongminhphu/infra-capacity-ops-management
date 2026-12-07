@@ -102,7 +102,7 @@ function bkScheduleEditor() {
 
 async function bkScheduleOpen() {
   const st = bkState();
-  try { st.sched = await api.bkSchedules(); st.schedMsg = ''; }
+  try { st.sched = await api.backup.getSchedules(); st.schedMsg = ''; }
   catch (err) { bkSetStatus(`Không tải được lịch: ${err.message}`, true); return; }
   renderBackupBody();
 }

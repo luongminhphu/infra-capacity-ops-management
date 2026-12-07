@@ -29,7 +29,7 @@ function payVerdict(g) {
 async function renderPaymentsPage(keepPane) {
   const mount = $('#spendMount');
   let d;
-  try { d = await apiRequest(`/spend/payments?status=${payListState.status}`); }
+  try { d = await api.spendPayments.allPayments({ query: { status: payListState.status } }); }
   catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
   payListState.data = d;
   const pid = (p) => `${p.contractCode}:${p.seq}`;

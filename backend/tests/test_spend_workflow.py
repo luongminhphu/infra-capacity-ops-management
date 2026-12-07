@@ -85,7 +85,7 @@ def test_new_opex_starts_at_contract(editor, db):
 def test_contract_next_labels(editor, db):
     _, oid = _new_opex(editor)
     _contract(db, "HD-W-1", "draft", 0, opex_id=oid)
-    assert _brief(_flow(db, "opex", oid))[2] == ("Mở hợp đồng HD-W-1", "editor")
+    assert _brief(_flow(db, "opex", oid))[2] == ("Tải bản v1 · HD-W-1", "editor")
     db.query(Contract).filter_by(code="HD-W-1").update({"current_version_no": 2})
     assert _brief(_flow(db, "opex", oid))[2] == ("Chốt Final HD-W-1", "approver")
     db.query(Contract).filter_by(code="HD-W-1").update({"status": "final", "final_version_no": 2})
@@ -99,7 +99,7 @@ def test_two_contracts_one_signed(editor, db):
     _contract(db, "HD-W-2", "draft", 0, opex_id=oid)
     w = _flow(db, "opex", oid)
     assert _states(w)["contract"] == "current"
-    assert w["next"]["label"] == "Mở hợp đồng HD-W-2" and w["next"]["code"] == "HD-W-2"
+    assert w["next"]["label"] == "Tải bản v1 · HD-W-2" and w["next"]["code"] == "HD-W-2"
 
 
 def test_signed_without_schedule_then_pending_payment(editor, db):
@@ -121,7 +121,9 @@ def test_all_paid_legacy_docs_warn_and_coverage_note(editor, db):
     _contract(db, "HD-W-1", "signed", 1, [(300_000_000, "paid"), (360_000_000, "paid")], opex_id=oid)
     w = _flow(db, "opex", oid)
     st = _states(w)
-    assert (w["current"], w["index"], w["label"], w["next"]) == (None, None, "Hoàn tất", None) or w["next"]["action"] == "renew"
+    assert (w["current"], w["index"], w["label"]) == (None, None, "Hoàn tất")
+    assert w["next"] == {"label": "Liên kết hồ sơ chứng từ đợt 1 · HD-W-1", "action": "ct-goto", "code": "HD-W-1", "role": "editor",
+                    "paymentId": w["next"]["paymentId"], "seq": 1}
     assert (st["payment"], st["docs"], st["done"]) == ("done", "warn", "done")
     assert [s["note"] for s in w["steps"] if s["key"] == "docs"] == ["Thiếu chứng từ ở 2 đợt"]
     assert w["note"] == "Lịch thanh toán mới phủ 60% ngân sách"     # 660.000.000 / 1.100.000.000
@@ -326,3 +328,37 @@ def test_api_list_filter_detail_summary(editor, db):
     assert editor.get("/api/spend/capex?step=payment").json() == []
     code, _ = db.query(CapexProject.code, CapexProject.id).first()
     assert editor.get(f"/api/spend/capex/{code}").json()["workflow"]["current"] == "approve"
+
+
+def test_contract_step_every_state_matches_next(editor, db):
+    cases = [("draft", 0, [], "upload", "Tải bản v1", "editor"), ("negotiating", 2, [], "finalize", "Chốt Final", "approver"),
+             ("draft", 1, [], "finalize", "Chốt Final", "approver"), ("final", 1, [], "sign", "Tải bản ký", "approver"),
+             ("signed", 1, [], "schedule", "Khai đợt thanh toán", "editor"),
+             ("signed", 1, [(1, "paid"), (1, "pending"), (1, "submitted")], "submit", "Nộp hồ sơ đợt 2", "editor"),
+             ("signed", 1, [(1, "paid"), (1, "submitted")], "pay", "Ghi nhận thanh toán đợt 2", "approver")]
+    for status, versions, pays, key, step_label, role in cases:
+        facts = {"code": "HD-X", "status": status, "versions": versions,
+                 "payments": [{"id": 100 + i, "seq": i, "status": s} for i, (_, s) in enumerate(pays, 1)]}
+        on_payment = {"paymentId": 102, "seq": 2} if key in ("submit", "pay") else {}
+        assert workflow.contract_step(facts) == {"key": key, "label": step_label, "action": "ct-goto", "role": role, "code": "HD-X", **on_payment}
+        label = step_label + (" " if key in ("finalize", "sign") else " · ") + "HD-X"      # wizard wording is unchanged
+        # wizard `_next` of a line holding only this contract speaks the same label
+        f = {"contracts": [{"id": 1, **facts}]}
+        cur = {"upload": "contract", "finalize": "contract", "sign": "contract", "schedule": "schedule"}.get(key, "payment")
+        assert workflow._next("opex", cur, f, False)["label"] == label
+    done = {"code": "HD-X", "status": "signed", "versions": 1, "payments": [{"seq": 1, "status": "paid"}]}
+    assert workflow.contract_step(done) == {"key": "done", "label": "Hoàn tất", "action": None, "role": None, "code": "HD-X"}
+
+
+def test_docs_step_before_renew(editor, db):
+    _, oid = _new_opex(editor)
+    _contract(db, "HD-D-1", "signed", 1, [(1_100_000_000, "paid")], opex_id=oid)
+    w = _flow(db, "opex", oid)
+    assert w["next"]["label"] == "Liên kết hồ sơ chứng từ đợt 1 · HD-D-1" and w["next"]["role"] == "editor"
+    f = {"status": "active", "cycle": "yearly", "daysLeft": 5, "reminderDays": 30, "contracts": [
+        {"id": 1, "code": "HD-D-1", "status": "signed", "versions": 1, "payments": [{"seq": 1, "status": "paid", "docsMissing": 0}]}]}
+    assert workflow._next("opex", None, f, True)["label"] == "Gia hạn"
+    f["contracts"][0]["payments"][0]["docsMissing"] = 1
+    assert workflow._next("opex", None, f, True)["label"] == "Liên kết hồ sơ chứng từ đợt 1 · HD-D-1"
+    f["inheritedFrom"] = "OPX-OLD"              # borrowed contract: nothing to link here
+    assert workflow._next("opex", None, f, True)["label"] == "Gia hạn"

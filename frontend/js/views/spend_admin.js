@@ -60,18 +60,18 @@ async function spRenderSettings() {
   spOnce('#spSetSave', async () => {
     const days = $('#spSetDays').value.split(/[,;\s]+/).filter(Boolean).map(Number);
     try {
-      await apiRequest('/spend/settings', { method: 'PUT', body: JSON.stringify({ fiscalStartMonth: Number($('#spSetMonth').value),
+      await api.spend.putModuleSettings({ body: { fiscalStartMonth: Number($('#spSetMonth').value),
         reminderDays: days, reminderHour: Number($('#spSetHour').value), appBaseUrl: $('#spSetUrl').value.trim(),
-        proposalDepartment: $('#spSetDept').value.trim(), purgeDays: Number($('#spSetPurge').value) }) });
+        proposalDepartment: $('#spSetDept').value.trim(), purgeDays: Number($('#spSetPurge').value) } });
       await spLoadMeta(true); spRenderSettings(); msg('Đã lưu cài đặt.', true);
     } catch (err) { msg(err.message); }
   });
   spOnce('#spCcAdd', async () => {
-    try { await apiRequest('/spend/cost-centers', { method: 'POST', body: JSON.stringify({ code: $('#spCcCode').value, name: $('#spCcName').value }) }); await spLoadMeta(true); spRenderSettings(); }
+    try { await api.spend.createCostCenter({ body: { code: $('#spCcCode').value, name: $('#spCcName').value } }); await spLoadMeta(true); spRenderSettings(); }
     catch (err) { msg(err.message); }
   });
   spOnce('#spCatAdd', async () => {
-    try { await apiRequest('/spend/categories', { method: 'POST', body: JSON.stringify({ code: $('#spCatCode').value, name: $('#spCatName').value, grp: 'other' }) }); await spLoadMeta(true); spRenderSettings(); }
+    try { await api.spend.createCategory({ body: { code: $('#spCatCode').value, name: $('#spCatName').value, grp: 'other' } }); await spLoadMeta(true); spRenderSettings(); }
     catch (err) { msg(err.message); }
   });
   // One save for the table: only the rows that were edited (the button stays grey until then).
@@ -84,8 +84,8 @@ async function spRenderSettings() {
     try {
       for (const tr of rows) {
         const get = (k) => tr.querySelector(`[data-k="${k}"]`);
-        await apiRequest(`/spend/categories/${encodeURIComponent(tr.dataset.cat)}`, { method: 'PUT', body: JSON.stringify({
-          name: get('name').value, grp: get('grp').value, renewalPct: get('renewalPct').value === '' ? null : Number(get('renewalPct').value), active: get('active').checked }) });
+        await api.spend.updateCategory(tr.dataset.cat, { body: {
+          name: get('name').value, grp: get('grp').value, renewalPct: get('renewalPct').value === '' ? null : Number(get('renewalPct').value), active: get('active').checked } });
         delete tr.dataset.dirty;
       }
       await spLoadMeta(true); msg(`Đã lưu ${fmtInt(rows.length)} loại chi phí.`, true);
@@ -99,8 +99,8 @@ async function spRenderAdmin() {
   const mount = $('#spAdminMount');
   let smtp, channels, log, users;
   try {
-    [smtp, channels, log, users] = await Promise.all([apiRequest('/spend/admin/smtp'), apiRequest('/spend/admin/channels'),
-      apiRequest('/spend/admin/reminders?limit=50'), apiRequest('/spend/admin/users')]);
+    [smtp, channels, log, users] = await Promise.all([api.spendAdmin.getSmtp(), api.spendAdmin.listChannels(),
+      api.spendAdmin.reminderLog({ query: { limit: 50 } }), api.spendAdmin.listUsers()]);
   } catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
   const chRows = channels.map(c => `<tr>
       <td><b>${esc(c.name)}</b><span class="muted-sub">${SP_CH_KIND[c.kind] || esc(c.kind)}${c.opsAlerts ? ' · cảnh báo vận hành' + (c.opsMinLevel ? ' từ ' + esc(SP_CH_LEVEL[c.opsMinLevel]) : '') + ` · ${(c.opsSources || []).length} nguồn` : ''}</span></td>
@@ -168,13 +168,13 @@ async function spRenderAdmin() {
   const msg = (t, ok) => { const el = $('#spSettingsMsg'); el.textContent = t || ''; el.className = 'criteria-status' + (t ? (ok ? ' ok' : ' error') : ''); };
   spOnce('#spSmtpSave', async () => {
     try {
-      await apiRequest('/spend/admin/smtp', { method: 'PUT', body: JSON.stringify({ host: $('#spSmtpHost').value, port: Number($('#spSmtpPort').value),
-        security: $('#spSmtpSec').value, fromAddr: $('#spSmtpFrom').value, username: $('#spSmtpUser').value, password: $('#spSmtpPw').value }) });
+      await api.spendAdmin.putSmtp({ body: { host: $('#spSmtpHost').value, port: Number($('#spSmtpPort').value),
+        security: $('#spSmtpSec').value, fromAddr: $('#spSmtpFrom').value, username: $('#spSmtpUser').value, password: $('#spSmtpPw').value } });
       msg('Đã lưu cấu hình SMTP.', true); spRenderAdmin();
     } catch (err) { msg(err.message); }
   });
   spOnce('#spRunNow', async () => {
-    try { const r = await apiRequest('/spend/admin/reminders/run', { method: 'POST' }); msg(`Đã chạy: gửi ${r.sent}, lỗi ${r.failed}, bỏ qua ${r.skipped}.`, !r.failed); spRenderAdmin(); }
+    try { const r = await api.spendAdmin.runReminders(); msg(`Đã chạy: gửi ${r.sent}, lỗi ${r.failed}, bỏ qua ${r.skipped}.`, !r.failed); spRenderAdmin(); }
     catch (err) { msg(err.message); }
   });
   mount.onclick = async (e) => {
@@ -185,14 +185,14 @@ async function spRenderAdmin() {
       if ((b = t('[data-ch-edit]'))) return spOpenChannel(null, channels.find(c => String(c.id) === b.dataset.chEdit));
       if ((b = t('[data-ch-test]'))) {
         b.disabled = true;
-        const r = await apiRequest(`/spend/admin/channels/${encodeURIComponent(b.dataset.chTest)}/test`, { method: 'POST' });
+        const r = await api.spendAdmin.testChannel(b.dataset.chTest);
         msg(r.message, r.ok); return spRenderAdmin();
       }
       if ((b = t('[data-ch-del]')) && await uiConfirm('Xoá kênh nhắc này? Nhật ký gửi của kênh cũng bị xoá.')) {
-        await apiRequest(`/spend/admin/channels/${encodeURIComponent(b.dataset.chDel)}`, { method: 'DELETE' }); return spRenderAdmin();
+        await api.spendAdmin.deleteChannel(b.dataset.chDel); return spRenderAdmin();
       }
       if ((b = t('[data-log-retry]'))) {
-        await apiRequest(`/spend/admin/reminders/${encodeURIComponent(b.dataset.logRetry)}/retry`, { method: 'POST' });
+        await api.spendAdmin.retryReminder(b.dataset.logRetry);
         msg('Đã đánh dấu gửi lại — sẽ gửi ở lần chạy kế tiếp (hoặc bấm “Chạy nhắc hạn ngay”).', true); return spRenderAdmin();
       }
     } catch (err) { msg(err.message); }
@@ -202,11 +202,11 @@ async function spRenderAdmin() {
     try {
       if (tg) {
         const c = channels.find(x => String(x.id) === tg.dataset.chToggle);
-        await apiRequest(`/spend/admin/channels/${encodeURIComponent(c.id)}`, { method: 'PUT', body: JSON.stringify({ name: c.name, enabled: tg.checked, recipients: c.recipients, includeOwner: c.includeOwner }) });
+        await api.spendAdmin.updateChannel(c.id, { body: { name: c.name, enabled: tg.checked, recipients: c.recipients, includeOwner: c.includeOwner } });
         msg(tg.checked ? 'Đã bật kênh.' : 'Đã tắt kênh.', true);
       }
       if (ur) {
-        await apiRequest(`/spend/admin/users/${encodeURIComponent(ur.dataset.userRole)}/role`, { method: 'PUT', body: JSON.stringify({ role: ur.value }) });
+        await api.spendAdmin.setUserRole(ur.dataset.userRole, { body: { role: ur.value } });
         msg('Đã đổi vai trò — có hiệu lực ở lần tải trang kế tiếp của người dùng đó.', true);
       }
     } catch (err) { msg(err.message); spRenderAdmin(); }
@@ -250,7 +250,7 @@ function spOpenChannel(kind, c) {
     else { p.recipients = $('#spChTo').value; p.includeOwner = $('#spChOwner').checked; }
     p.opsAlerts = $('#spChOps').checked; p.opsMinLevel = $('#spChMin').value;
     try {
-      await apiRequest(c ? `/spend/admin/channels/${encodeURIComponent(c.id)}` : '/spend/admin/channels', { method: c ? 'PUT' : 'POST', body: JSON.stringify(p) });
+      await (c ? api.spendAdmin.updateChannel(c.id, { body: p }) : api.spendAdmin.createChannel({ body: p }));
       $('#spDialog').close(); spRenderAdmin();
     } catch (err) { spMsg(err.message); }
   });

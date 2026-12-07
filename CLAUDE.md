@@ -202,6 +202,13 @@ VCENTER_1_DEMO=true NETBACKUP_1_DEMO=true ...
    - Sửa đúng gốc ở tầng dùng chung thay vì thêm ngoại lệ ở từng nơi gọi.
    - Gỡ / chuyển CSS thì chụp ảnh trước / sau ở 1440 + 390 px để chắc giao diện không đổi.
    - Điểm `/simplify` nêu ra mà chưa sửa (thay đổi lớn, đổi hành vi) thì ghi lại trong mô tả PR.
+13. **Frontend gọi backend chỉ qua thư viện API** (quyết định của chủ sản phẩm).
+   - Mọi lời gọi là `api.<nhóm>.<hàm>(…path, {query, body, headers, cache})`; link / ảnh dùng `.url(…)`, tải file dùng `.download(…)`.
+     Không `apiRequest(` / `apiCached(` / `uiDownload(` / chuỗi `/api/` trong view; không `encodeURIComponent` cho tham số path.
+   - `frontend/js/api_client.js` là file sinh: thêm / sửa route thì chạy `python backend/scripts/gen_api_client.py` và commit kết quả.
+     Route `/api` mới phải có `summary=` tiếng Việt (≤ 80 ký tự) và tag thuộc `api_catalog.GROUPS`; tên hàm JS = tên hàm Python dạng camelCase, trùng thì đặt `name=`.
+   - Chặn bằng `tests/test_api_catalog.py` + `tests/test_frontend_api_usage.py` (`backend/scripts/check_api_usage.py`, ngoại lệ ghi lý do trong `ALLOWED_LINES`).
+   - Tra cứu: Cài đặt → Thư viện API (`#/settings/api`, admin); `/docs` đã đóng.
 
 ## Lộ trình ICO v2
 

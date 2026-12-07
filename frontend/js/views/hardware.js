@@ -3,7 +3,7 @@
    List: overall status (OME rollup, failing parts, disks predicting failure, firmware behind the baseline),
    Dell warranty vs Opex, host / systems / VMs from the CI registry. Filters: status, model, warranty ending within
    N days, owner (global owner filter, G2c — added by apiRequest / uiDownload).
-   Data: /api/hardware, /api/hardware/servers/<source>/<device>, /api/hardware/report.pdf|xlsx.
+   Data: hardware, hardware/servers/<source>/<device>, hardware/report.pdf|xlsx.
    ========================================================= */
 const hwState = { data: null, error: null, status: '', model: '', days: '', q: '', detail: null };
 const HW_DAYS = [['', 'Mọi hạn bảo hành'], ['30', 'Hết trong 30 ngày'], ['90', 'Hết trong 90 ngày'], ['180', 'Hết trong 180 ngày'], ['365', 'Hết trong 1 năm']];
@@ -19,7 +19,7 @@ function hwQuery() {
 }
 
 async function hwLoad(onFresh) {
-  try { hwState.data = await apiCached(`/hardware${hwQuery() ? `?${hwQuery()}` : ''}`, { onFresh }); hwState.error = null; }
+  try { hwState.data = await api.hardware.servers({ query: hwQuery(), cache: { onFresh } }); hwState.error = null; }
   catch (err) { hwState.error = err.message; }
 }
 
@@ -124,7 +124,7 @@ function hwRender(mount) {
 
 async function hwOpenDetail(mount, source, device) {
   mount.innerHTML = uiLoading();
-  try { hwState.detail = await apiRequest(`/hardware/servers/${encodeURIComponent(source)}/${encodeURIComponent(device)}`); }
+  try { hwState.detail = await api.hardware.serverDetail(source, device); }
   catch (err) { mount.innerHTML = uiError(err.message); return; }
   mount.innerHTML = hwDetailHtml(hwState.detail);
   refreshIcons();
@@ -206,7 +206,7 @@ function hwBind(mount) {
     const dl = e.target.closest('[data-hw-dl]');
     if (dl) {
       const f = dl.dataset.hwDl;
-      uiDownload(`${API_BASE}/hardware/report.${f}${hwQuery() ? `?${hwQuery()}` : ''}`, { method: 'GET' }, `ICO_Suc_khoe_phan_cung.${f}`).catch(err => uiAlert(err.message));
+      ({ pdf: api.hardware.reportPdf, xlsx: api.hardware.reportXlsx })[f].download({ query: hwQuery() }, `ICO_Suc_khoe_phan_cung.${f}`).catch(err => uiAlert(err.message));
       return;
     }
     if (e.target.closest('[data-hw-back]')) { location.hash = '#/hardware'; return; }

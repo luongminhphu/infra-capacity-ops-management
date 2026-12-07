@@ -1,6 +1,6 @@
 /* =========================================================
    Hệ thống & Owner → Chi phí (showback, ICO v2 G9e): monthly cost of the infrastructure each system / department uses, at the
-   internal unit prices of the fiscal year. Data: /api/showback (showback/service.report — same as the PDF / Excel, system dialog
+   internal unit prices of the fiscal year. Data: showback (showback/service.report — same as the PDF / Excel, system dialog
    and Owner portal). Prices: Chi phí admin (server-checked).
    ========================================================= */
 const sbState = { year: 0, data: null, by: 'system', flow: null, chart: null };
@@ -18,7 +18,7 @@ async function renderShowbackView() {
   sbBind(mount);
   mount.innerHTML = uiLoading();
   try {
-    sbState.data = await apiRequest(`/showback${sbState.year ? `?year=${sbState.year}` : ''}`);
+    sbState.data = await api.showback.report({ query: { year: sbState.year || undefined } });
     sbState.year = sbState.data.year;
     sbRender(mount);
   } catch (err) { mount.innerHTML = uiError(err.message); }
@@ -149,7 +149,7 @@ function sbBind(mount) {
     const dl = e.target.closest('[data-sb-dl]');
     if (e.target.closest('[data-sb-focus]')) { uiFocusForm('[data-sb-price]', mount); return null; }
     try {
-      if (dl) return uiDownload(`${API_BASE}/showback/report.${dl.dataset.sbDl}?year=${sbState.year}`, { method: 'GET' }, `ICO_Showback_${sbState.year}.${dl.dataset.sbDl}`);
+      if (dl) return ({ pdf: api.showback.reportPdf, xlsx: api.showback.reportXlsx })[dl.dataset.sbDl].download({ query: { year: sbState.year } }, `ICO_Showback_${sbState.year}.${dl.dataset.sbDl}`);
       if (e.target.closest('[data-sb-save]')) {
         const body = { disk_gb: {} }, inputs = [...mount.querySelectorAll('[data-sb-price]')];
         let bad = null;
@@ -169,7 +169,7 @@ function sbBind(mount) {
           const v = el.value.trim();
           if (k === 'disk_gb') body.disk_gb[tier || ''] = v; else body[k] = v;
         });
-        sbState.data = await apiRequest(`/showback/prices/${sbState.year}`, { method: 'PUT', body: JSON.stringify(body) });
+        sbState.data = await api.showback.savePrices(sbState.year, { body });
         sbRender(mount);
         uiSetStatus('#sbPriceStatus', `Đã lưu đơn giá năm ${sbState.year}`, 'ok');
       }
@@ -181,7 +181,7 @@ function sbBind(mount) {
 /* Hệ thống & Owner → system dialog: monthly cost of that system. */
 async function sbIntoSystemDialog(id) {
   try {
-    const d = await apiRequest('/showback');
+    const d = await api.showback.report();
     const g = d.bySystem.find(x => x.key === id);
     const host = $('#spDialogBody .sp-dialog-body');
     if (g && host) host.insertAdjacentHTML('beforeend', `<div class="sp-h">Chi phí hạ tầng (showback, năm ${esc(d.year)})</div>
@@ -198,7 +198,7 @@ async function renderReclaimView() {
   if (!mount) return;
   mount.innerHTML = uiLoading();
   let d;
-  try { d = await apiRequest('/showback/reclaim'); } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  try { d = await api.showback.reclaim(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const list = rcState.kind ? d.items.filter(r => r.kind === rcState.kind) : d.items;
   const rows = list.slice(0, 1000).map(r => `<tr><td>${uiTag(r.kindLabel)}${r.code ? `<span class="muted-sub mono">${esc(r.code)}</span>` : ''}</td>
       <td>${uiEntityLink('vm', r.vm, r.vcenterKey, false)}<span class="muted-sub mono">${esc(r.ip || '—')}</span></td>
@@ -222,6 +222,6 @@ async function renderReclaimView() {
         <tbody>${rows || uiEmptyRow(5, 'Không có đề xuất.')}</tbody></table></div>
       <p class="muted-sub">VM tắt lâu / không dùng: toàn bộ chi phí VM; vCPU thừa: phần vCPU vượt mức đủ dùng (tối thiểu 2); snapshot cũ hơn 7 ngày: dung lượng × đơn giá disk.</p></section>`;
   $('#rcKind').onchange = (e) => { rcState.kind = e.target.value; renderReclaimView(); };
-  mount.querySelector('[data-rc-dl]').onclick = () => uiDownload(`${API_BASE}/showback/reclaim.xlsx`, { method: 'GET' }, 'ICO_Thu_hoi_tai_nguyen.xlsx');
+  mount.querySelector('[data-rc-dl]').onclick = () => api.showback.reclaimXlsx.download(undefined, 'ICO_Thu_hoi_tai_nguyen.xlsx');
   refreshIcons();
 }

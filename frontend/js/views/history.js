@@ -2,8 +2,8 @@
    Snapshot history panel — CPU/RAM change over time per vCenter or
    cluster, with a 3 / 6 / 12-month look-back selector, first-vs-now
    delta summary and (Technical view) the list of VMs added / removed in
-   the window. Data comes from /api/dashboard/history and
-   /api/dashboard/vm-changes; the same backend functions feed the PDF
+   the window. Data comes from api.dashboard.resourceHistory and
+   api.dashboard.vmChanges; the same backend functions feed the PDF
    reports so the numbers always agree.
 
    One panel template is mounted into any container (#execHistoryMount,
@@ -430,8 +430,8 @@ async function renderHistoryPanel(mountId, opts = {}, preload = null) {
   } else {
     try {
       const vcenter = historyVcenterParam();
-      const jobs = [api.getResourceHistory(vcenter, historyState.months, historyState.group, clusters)];
-      jobs.push(api.getVmChanges(vcenter, historyState.months, clusters, hosts));
+      const jobs = [api.dashboard.resourceHistory({ query: { vcenter: vcenter || 'all', months: historyState.months || 12, group: historyState.group || 'cluster', clusters: Array.isArray(clusters) ? clusters.join(',') : undefined } })];
+      jobs.push(api.dashboard.vmChanges({ query: { vcenter: vcenter || 'all', months: historyState.months || 12, clusters: Array.isArray(clusters) ? clusters.join(',') : undefined, hosts: Array.isArray(hosts) ? hosts.join(',') : undefined } }));
       [data, changes] = await Promise.all(jobs);
     } catch (err) {
       historyEmpty(mountId, `Không tải được lịch sử snapshot: ${err.message || err}`);

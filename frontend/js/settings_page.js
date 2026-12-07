@@ -19,7 +19,7 @@ async function handleStorageCriteriaToggle(e) {
     return;
   }
   try {
-    await api.updateSettings({ include_storage: enabled });
+    await api.settings.updateThresholds({ body: { include_storage: enabled } });
     setCriteriaStatus(enabled ? 'Đã bật đánh giá Storage (đã lưu cho toàn hệ thống).' : 'Đã tắt đánh giá Storage (đã lưu cho toàn hệ thống).', 'ok');
   } catch (err) {
     setCriteriaStatus(`Áp dụng cục bộ; không lưu được lên server: ${err.message}`, 'error');
@@ -76,12 +76,12 @@ async function handleSaveThresholds(e) {
   btn.disabled = true;
   setThresholdStatus('Đang lưu...', null);
   try {
-    await api.updateSettings({
+    await api.settings.updateThresholds({ body: {
       idle_days: appState.policy.idleDays,
       cpu_overcommit_max: appState.policy.cpuOvercommitMax,
       ram_overcommit_max: appState.policy.ramOvercommitMax,
       ht_factor: appState.policy.htFactor,
-    });
+    } });
     setThresholdStatus(`Đã lưu cho toàn hệ thống lúc ${new Date().toLocaleTimeString('vi-VN', { hour12: false })}: ${thresholdSummary()}.`, 'ok');
   } catch (err) {
     setThresholdStatus(`Chưa lưu (đang áp dụng trên màn hình của bạn): ${err.message}`, 'error');
@@ -118,7 +118,7 @@ function renderLogoPreview(dataUrl) {
 
 async function loadCompanyLogo() {
   try {
-    const res = await api.getLogo();
+    const res = await api.settings.getLogo();
     renderLogoPreview(res && res.dataUrl ? res.dataUrl : null);
   } catch (err) {
     renderLogoPreview(null);
@@ -143,7 +143,7 @@ async function handleLogoFileSelected(e) {
       reader.onerror = () => reject(new Error('Không đọc được tệp ảnh.'));
       reader.readAsDataURL(file);
     });
-    const res = await api.saveLogo(dataUrl, file.name);
+    const res = await api.settings.uploadLogo({ body: { data_url: dataUrl, filename: file.name } });
     renderLogoPreview(res && res.dataUrl ? res.dataUrl : dataUrl);
     setLogoStatus('Đã lưu logo. Logo sẽ xuất hiện trên báo cáo PDF tiếp theo.', 'ok');
   } catch (err) {
@@ -154,7 +154,7 @@ async function handleLogoFileSelected(e) {
 async function handleRemoveLogo() {
   setLogoStatus('Đang xóa logo...', null);
   try {
-    await api.deleteLogo();
+    await api.settings.deleteLogo();
     renderLogoPreview(null);
     setLogoStatus('Đã xóa logo công ty.', 'ok');
   } catch (err) {
@@ -189,6 +189,20 @@ function bindLogoUploadDropdown() {
   if (removeBtn) removeBtn.addEventListener('click', handleRemoveLogo);
 }
 
+/* PDF of the dashboard views. `includeStorage` is always sent when known so the PDF matches the screen; `clusters` / `hosts`:
+   null = no filter (param omitted), an array (even empty) = explicit scope; `extra` = report-specific values, empty ones skipped. */
+function exportPdfReport(view, vcenter, types, clusters, hosts, includeStorage, months, extra) {
+  const query = { view, vcenter: vcenter || 'all' };
+  Object.entries(extra || {}).forEach(([k, v]) => { if (v !== null && v !== undefined && v !== '') query[k] = String(v); });
+  if (months) query.months = String(months);
+  if (includeStorage !== null && includeStorage !== undefined) query.storage = includeStorage ? '1' : '0';
+  if (types && types.length) query.types = types.join(',');
+  if (clusters !== null && clusters !== undefined) query.clusters = clusters.join(',');
+  if (hosts !== null && hosts !== undefined) query.hosts = hosts.join(',');
+  if ((view === 'executive' || view === 'technical') && typeof reportAiOn === 'function' && reportAiOn()) query.ai = '1';
+  return api.reports.exportPdf.download({ query }, `ico_report_${view}_${Date.now()}.pdf`);
+}
+
 function getPlanningParams() {
   const growthRaw = ($('#planGrowth').value || '').split(',').map(s => parseFloat(s.trim())).filter(n => isFinite(n) && n >= 0);
   if (!growthRaw.length) throw new Error('Tăng trưởng %/quý không hợp lệ (ví dụ: 5,10,20).');
@@ -214,7 +228,7 @@ async function handleExportPdf(view, btn) {
     const hosts = getSelectedPdfHosts();
     const months = (typeof historyState !== 'undefined' && historyState.months) ? historyState.months : 12;
     const extra = view === 'planning' ? getPlanningParams() : null;
-    await api.downloadPdfReport(view, vcenterParam, findingTypes, clusters, hosts, !!appState.policy.includeStorage, months, extra);
+    await exportPdfReport(view, vcenterParam, findingTypes, clusters, hosts, !!appState.policy.includeStorage, months, extra);
   } catch (err) {
     showValidationBanner([`Không thể xuất báo cáo PDF: ${err.message}`], []);
   } finally {
@@ -231,7 +245,7 @@ async function handleExportLicSummaryPdf(btn) {
   try {
     if (typeof licLoad === 'function') await licLoad(false);
     const sc = licScope();
-    await api.licReportPdf(sc.vcenter, sc.cluster, sc.clusters, null);
+    await licReportPdf(sc.vcenter, sc.cluster, sc.clusters, null);
   } catch (err) {
     showValidationBanner([`Không thể xuất báo cáo license: ${err.message}`], []);
   } finally {
@@ -250,7 +264,7 @@ async function handleSyncNow() {
     if (currentVcenterFilter === 'all' || currentVcenterFilter === 'import') {
       res = await syncAllSources();             // every source: vCenter, backup, storage, Dell OME
     } else {
-      await api.syncVcenter(currentVcenterFilter);
+      await api.vcenters.syncOne(currentVcenterFilter);
     }
     await refreshVcenterList();
     await loadLiveData();

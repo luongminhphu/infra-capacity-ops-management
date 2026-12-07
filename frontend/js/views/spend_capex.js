@@ -19,7 +19,7 @@ const CPX_MOVES = {
 async function cpxLoad() {
   const f = cpxState.filter, qs = new URLSearchParams();
   Object.entries(f).forEach(([k, v]) => { if (v) qs.set(k, v); });
-  try { cpxState.list = await apiRequest(`/spend/capex?${qs}`); cpxState.error = null; }
+  try { cpxState.list = await api.spendCapex.listProjects({ query: qs }); cpxState.error = null; }
   catch (err) { cpxState.error = err.message; cpxState.list = []; }
 }
 
@@ -123,7 +123,7 @@ function cpxPlanCell(it) {
 /* ---------- Detail ---------- */
 async function cpxOpenDetail(code, focus) {
   let p;
-  try { await spLoadMeta(); p = await apiRequest(`/spend/capex/${encodeURIComponent(code)}`); }
+  try { await spLoadMeta(); p = await api.spendCapex.getProject(code); }
   catch (err) {
     const pane = $('#cpxDetail');
     if (pane && uiWide()) pane.innerHTML = uiError(err.message); else uiAlert(err.message);
@@ -135,7 +135,7 @@ async function cpxOpenDetail(code, focus) {
   const itemRows = p.items.map(it => {
     const o = it.opex;
     const st = o ? CPX_OPEX_STATE[o.state] : null;
-    const opexCell = o ? `<button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-goto="${esc(o.code)}">${esc(o.code)}</button>
+    const opexCell = o ? `${spRefLink(o.code)}
         ${spPill(st[0], st[1])}${o.differsFromPlan ? ` ${spPill('bad', 'Lệch kế hoạch')}` : ''}<span class="muted-sub">${spMoney(o.amountGross)} · FY ${esc(o.fiscalYear)}</span>`
       : (p.generating && it.plan ? '<span class="muted-sub">Chưa sinh</span>' : '—');
     const box = canConfirm && o && o.state === 'managed'
@@ -148,7 +148,7 @@ async function cpxOpenDetail(code, focus) {
   }).join('');
   const orphans = p.orphanOpex.length ? `<h4 class="sp-h">Opex của dự án không còn gắn hạng mục</h4>
     <p class="panel-sub">Hạng mục đã bị xoá sau khi khoản Opex được xác nhận hoặc sửa tay — xem lại và ngừng nếu không còn cần.</p>
-    <ul class="sp-files">${p.orphanOpex.map(o => `<li><button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-goto="${esc(o.code)}">${esc(o.code)}</button> ${esc(o.title)} <span class="muted-sub">FY ${esc(o.fiscalYear)} · ${spMoney(o.amountGross)}</span></li>`).join('')}</ul>` : '';
+    <ul class="sp-files">${p.orphanOpex.map(o => `<li>${spRefLink(o.code)} ${esc(o.title)} <span class="muted-sub">FY ${esc(o.fiscalYear)} · ${spMoney(o.amountGross)}</span></li>`).join('')}</ul>` : '';
   const dl = (label, value) => `<div class="sp-dl-item"><dt>${label}</dt><dd>${value}</dd></div>`;
   const body = `
     ${spFlowHtml(p.workflow)}
@@ -192,18 +192,14 @@ async function cpxOpenDetail(code, focus) {
   dbHydrate(host);
   host.onclick = async (e) => {
     if (spHandleRef(e)) return;
-    const go = e.target.closest('[data-sp-goto]');
-    if (go) return spOpenDetail(go.dataset.spGoto);
-    const ct = e.target.closest('[data-ct-goto]');
-    if (ct && typeof ctOpenDetail === 'function') return ctOpenDetail(ct.dataset.ctGoto);
-    if (e.target.closest('[data-ct-new-for]') && typeof ctOpenCreate === 'function') return ctOpenCreate({ kind: 'capex', code: p.code, title: `Hợp đồng ${p.name}` });
+    if (e.target.closest('[data-ct-new-for]')) return ctOpenCreate({ kind: 'capex', code: p.code, title: `Hợp đồng ${p.name}` });
     if (e.target.closest('[data-pp-import-for]') && typeof ppOpenImport === 'function') return ppOpenImport({ capexCode: p.code, subject: p.name });
     const mv = e.target.closest('[data-cpx-move]');
     if (mv) {
       if (mv.dataset.cpxMove === 'draft' && !await uiConfirm('Trả về nháp sẽ xoá các Opex dự kiến chưa xác nhận của dự án. Tiếp tục?')) return;
       mv.disabled = true;
       try {
-        const r = await apiRequest(`/spend/capex/${encodeURIComponent(p.code)}/status`, { method: 'POST', body: JSON.stringify({ status: mv.dataset.cpxMove }) });
+        const r = await api.spendCapex.changeStatus(p.code, { body: { status: mv.dataset.cpxMove } });
         await cpxRefresh(); await cpxOpenDetail(p.code); cpxReconcileMsg(r.reconcile);
       } catch (err) { spMsg(err.message); mv.disabled = false; }
     }
@@ -215,14 +211,14 @@ async function cpxOpenDetail(code, focus) {
     const codes = $$('[data-cpx-pick]:checked').map(b => b.dataset.cpxPick);
     if (!codes.length) { spMsg('Chọn ít nhất một khoản Opex “Theo Capex”.'); return; }
     try {
-      await apiRequest(`/spend/capex/${encodeURIComponent(p.code)}/opex/confirm`, { method: 'POST', body: JSON.stringify({ codes }) });
+      await api.spendCapex.confirmOpex(p.code, { body: { codes } });
       await cpxRefresh(); await cpxOpenDetail(p.code); spMsg(`Đã xác nhận ${codes.length} khoản.`, true);
     } catch (err) { spMsg(err.message); }
   });
   spOnce('#cpxDelete', async () => {
     if (!await uiConfirm(`Xoá vĩnh viễn ${p.code}? Các Opex dự kiến chưa xác nhận của dự án cũng bị xoá.`)) return;
     try {
-      await apiRequest(`/spend/capex/${encodeURIComponent(p.code)}`, { method: 'DELETE' });
+      await api.spendCapex.deleteProject(p.code);
       if ($('#spDialog').open) $('#spDialog').close();
       cpxState.selected = '';
       await cpxRefresh();
@@ -304,7 +300,7 @@ async function cpxOpenForm(p) {
   $('#cpxItems').onclick = (e) => { const b = e.target.closest('[data-cpx-item-del]'); if (b) b.closest('.cpx-item').remove(); };
   spOnce('#cpxPreview', async () => {
     try {
-      const r = await apiRequest('/spend/capex/preview', { method: 'POST', body: JSON.stringify(cpxCollect(null)) });
+      const r = await api.spendCapex.preview({ body: cpxCollect(null) });
       const rows = $$('#cpxItems .cpx-item');
       r.items.forEach(x => {
         const el = rows[x.index] && rows[x.index].querySelector('[data-i-preview]');
@@ -318,8 +314,7 @@ async function cpxOpenForm(p) {
   });
   spOnce('#cpxSave', async () => {
     try {
-      const saved = await apiRequest(p ? `/spend/capex/${encodeURIComponent(p.code)}` : '/spend/capex',
-        { method: p ? 'PUT' : 'POST', body: JSON.stringify(cpxCollect(p)) });
+      const saved = await (p ? api.spendCapex.updateProject(p.code, { body: cpxCollect(p) }) : api.spendCapex.createProject({ body: cpxCollect(p) }));
       if ($('#spDialog').open) $('#spDialog').close();
       await cpxRefresh(); await cpxOpenDetail(saved.code); cpxReconcileMsg(saved.reconcile);
     } catch (err) { spMsg(err.message); }

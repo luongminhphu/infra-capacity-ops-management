@@ -29,7 +29,7 @@ const featureOn = (f) => !f || appFeatures[f] !== false;
 /* Pages of the Chi phí & Hợp đồng module also need a spend role (the API checks it again). */
 const SPEND_RANK = { none: 0, viewer: 1, editor: 2, approver: 3, admin: 4 };
 const spendRoleOk = (min) => !min || !currentUser || (SPEND_RANK[(currentUser && currentUser.spendRole) || 'none'] || 0) >= SPEND_RANK[min];
-const navItemVisible = (id) => !!NAV_ITEMS[id] && featureOn(NAV_ITEMS[id].feature) && spendRoleOk(NAV_ITEMS[id].spendRole);
+const navItemVisible = (id) => !!NAV_ITEMS[id] && featureOn(NAV_ITEMS[id].feature) && spendRoleOk(NAV_ITEMS[id].spendRole) && (!NAV_ITEMS[id].admin || uiIsAdmin());
 
 function applyFeatures(features) {
   appFeatures = features || {};
@@ -50,7 +50,7 @@ function applyFeatures(features) {
 }
 
 async function loadFeatures() {
-  try { const r = await apiRequest('/settings/features'); applyFeatures(r.features); }
+  try { const r = await api.appConfig.listFeatures(); applyFeatures(r.features); }
   catch (err) { applyFeatures({}); }
 }
 
@@ -167,7 +167,7 @@ function syncNavState() {
 
 const PAGE_TAB_GROUPS = {
   settings: [['Ngưỡng & thông báo', ['settings', 'bk-config', 'set-alerts', 'set-spend']], ['Dữ liệu', ['set-sources', 'set-xcheck', 'set-features', 'set-ai', 'set-retention']],
-    ['Owner', ['set-owners', 'set-reviews']], ['Truy cập', ['set-users', 'set-auth', 'set-brand']]],
+    ['Owner', ['set-owners', 'set-reviews']], ['Truy cập', ['set-users', 'set-auth', 'set-brand', 'sys-api']]],
 };
 
 const tabGroups = (groups, tabs) => [...groups, ['', tabs.map(([id]) => id).filter(id => !groups.some(([, ids]) => ids.includes(id)))]]
@@ -253,7 +253,7 @@ async function showGuide() {
   uiPanelDialog('Hướng dẫn sử dụng', uiLoading(), '<button class="btn btn-secondary btn-sm" type="button" data-sp-close>Đóng</button>');
   const box = $('#spDialogBody .sp-dialog-body');
   try {
-    guideMarkdown = guideMarkdown || (await apiRequest('/help/guide')).markdown;
+    guideMarkdown = guideMarkdown || (await api.home.helpGuide()).markdown;
     box.innerHTML = `<div class="guide">${guideHtml(guideMarkdown)}</div>`;
     // each "##" section is titled like a menu entry (test_home.py keeps them in step): open the current page's one
     const route = PAGE_ROUTE[activeNavId], want = route && route.entry.label;
@@ -408,7 +408,7 @@ async function handleLoginSubmit(e) {
   btn.disabled = true;
   btn.textContent = 'Đang đăng nhập...';
   try {
-    await finishLogin(await api.login(username, password));
+    await finishLogin(await api.auth.login({ body: { username, password } }));
   } catch (err) {
     $('#loginError').textContent = err.message || 'Đăng nhập thất bại.';
   } finally {
@@ -422,7 +422,7 @@ async function handleLogout() {
   uiResetPrefs();
   try { sessionStorage.setItem('ico.noAuto', '1'); } catch (err) { /* stay on the login page after sign-out */ }
   let res = null;
-  try { res = await api.logout(); } catch (err) { /* ignore */ }
+  try { res = await api.auth.logout(); } catch (err) { /* ignore */ }
   if (res && res.logoutUrl) { window.location.href = res.logoutUrl; return; }  // also end the Microsoft session
   showLoginScreen();
 }
@@ -442,7 +442,7 @@ async function setupLoginOptions() {
     history.replaceState(null, '', window.location.pathname + (q ? '?' + q : '') + window.location.hash);
   }
   let cfg = { local: true, entra: false };
-  try { cfg = await api.authConfig(); } catch (err) { /* keep local login */ }
+  try { cfg = await api.auth.authConfig(); } catch (err) { /* keep local login */ }
   const entraBtn = $('#btnLoginEntra');
   const local = $('#localLoginFields');
   if (cfg.entra) {
@@ -485,12 +485,12 @@ async function setupLoginOptions() {
 
 /* ---------- vCenter top bar ---------- */
 /* Top bar: one chip per source family that is not ok (error / stale / never) + the always-present total chip;
-   a click lists every source with its last sync (GET /api/sources/status). */
+   a click lists every source with its last sync (GET /sources/status). */
 let sourceStatusCache = null;
 const SRC_STATE_CLS = { ok: 'ok', error: 'error', stale: 'stale', never: '' };
 
 async function refreshSourceStatus() {
-  try { sourceStatusCache = await apiRequest('/sources/status'); }
+  try { sourceStatusCache = await api.sources.sourcesStatus(); }
   catch (err) { console.error('Không tải được trạng thái nguồn', err); return; }
   renderSourceStatusChips();
   if (typeof hsVerdictNote === 'function') hsVerdictNote();   // Điều hành verdict folds in lost sources
@@ -554,12 +554,12 @@ function openSourceStatusDialog(family) {
 /* "Đồng bộ ngay": started in the background (202 + runId), then followed every 2 s until its job runs are written —
    a long sync no longer holds one HTTP request open past the App Proxy timeout. */
 async function syncAllSources() {
-  const start = await apiRequest('/sources/sync-all?background=1', { method: 'POST' });
+  const start = await api.sources.syncAllSources({ query: { background: 1 } });
   const until = Date.now() + (start.deadlineSeconds * 2 + 60) * 1000;
   let r;
   for (;;) {
     await new Promise(ok => setTimeout(ok, 2000));
-    r = await apiRequest(`/sources/sync-runs/${encodeURIComponent(start.runId)}`);
+    r = await api.sources.syncRunStatus(start.runId);
     if (r.done) break;
     if (Date.now() > until) throw new Error('Đồng bộ chưa xong sau thời gian chờ — xem trạng thái nguồn sau ít phút.');
   }
@@ -575,7 +575,7 @@ async function syncAllSources() {
 
 async function refreshVcenterList() {
   try {
-    vcentersCache = await api.listVcenters();
+    vcentersCache = await api.vcenters.listVcenters();
     const sel = $('#vcenterSelect');
     const prev = sel.value || 'all';
     sel.innerHTML = `<option value="all">Tất cả vCenter</option>` +
@@ -601,7 +601,7 @@ async function loadLiveData() {
       // so only the manual-import snapshot comes back.
       params.vcenter = '__none__';
     }
-    const data = await api.getLatestData(params);
+    const data = await api.data.latestData({ query: params });
     appState.hostsRaw = [];
     appState.vmsRaw = [];
     appState.hosts = data.hosts || [];
@@ -626,7 +626,7 @@ async function persistImportIfReady() {
   if (!appState.hosts.length && !appState.vms.length) return;
   if (!uiIsAdmin()) return;            // import feeds the shared dashboard: admins only; others see it locally
   try {
-    await api.importData({ hosts: appState.hosts, vms: appState.vms, label: 'manual-import' });
+    await api.imports.importData({ body: { hosts: appState.hosts, vms: appState.vms, label: 'manual-import' } });
     await refreshVcenterList();
   } catch (err) {
     console.warn('Không lưu được dữ liệu import lên server (dữ liệu vẫn hiển thị cục bộ):', err.message);
@@ -642,7 +642,7 @@ async function initAppData() {
   applySharedConfigGates();
   if (typeof homeRefreshBadges === 'function') homeRefreshBadges();   // menu counts (MASTER.md §6)
   try {
-    const policy = await api.getSettings();
+    const policy = await api.settings.getCurrentThresholds();
     if (policy) {
       appState.policy.idleDays = policy.idle_days ?? policy.idleDays ?? appState.policy.idleDays;
       appState.policy.cpuOvercommitMax = policy.cpu_overcommit_max ?? policy.cpuOvercommitMax ?? appState.policy.cpuOvercommitMax;
@@ -703,7 +703,7 @@ async function bootstrap() {
   syncNavState();
   refreshIcons();
   try {
-    const user = await api.me();
+    const user = await api.auth.me();
     currentUser = user;
     if (user.accessScope === 'owner') { showOwnerShell(user); refreshIcons(); return; }  // owner portal only (G2c)
     $('#currentUserLabel').textContent = user.displayName || user.username;

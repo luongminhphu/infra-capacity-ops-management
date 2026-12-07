@@ -26,9 +26,51 @@ def _opt(done: bool, note: Optional[str] = None) -> Tuple[str, Optional[str]]:
     return ("done", note) if done else ("optional", note)
 
 
+def contract_step(c: Dict[str, Any]) -> Dict[str, Any]:
+    """The one next step of a contract: c = {code, status, versions, payments: [{id, seq, status}]}. `label` never carries the
+    contract code (the caller shows it: `code`). A step about one instalment also carries `paymentId` and `seq`."""
+    extra: Dict[str, Any] = {}
+    if c["status"] in ("draft", "negotiating"):
+        key, label, role = ("finalize", "Chốt Final", "approver") if c["versions"] else ("upload", "Tải bản v1", "editor")
+    elif c["status"] == "final":
+        key, label, role = "sign", "Tải bản ký", "approver"
+    elif not c["payments"]:
+        key, label, role = "schedule", "Khai đợt thanh toán", "editor"
+    else:
+        p = next((p for p in sorted(c["payments"], key=lambda p: p["seq"]) if p["status"] != "paid"), None)
+        if p is None:
+            key, label, role = "done", "Hoàn tất", None
+        else:
+            extra = {"paymentId": p.get("id"), "seq": p["seq"]}
+            key, label, role = ("pay", f"Ghi nhận thanh toán đợt {p['seq']}", "approver") if p["status"] == "submitted" \
+                else ("submit", f"Nộp hồ sơ đợt {p['seq']}", "editor")
+    return {"key": key, "label": label, "action": "ct-goto" if role else None, "role": role, "code": c["code"], **extra}
+
+
+def contract_facts(db: Session, rows: Iterable[Any]) -> Dict[int, Dict[str, Any]]:
+    """{contract id: facts for contract_step}; rows expose id / code / status / current_version_no. One query per chunk."""
+    out = {r.id: {"code": r.code, "status": r.status, "versions": r.current_version_no, "payments": []} for r in rows}
+    for ids in _in(out):
+        for cid, pid, seq, st in db.query(ContractPayment.contract_id, ContractPayment.id, ContractPayment.seq, ContractPayment.status).filter(
+                ContractPayment.contract_id.in_(ids)).order_by(ContractPayment.contract_id, ContractPayment.seq):
+            out[cid]["payments"].append({"id": pid, "seq": seq, "status": st})
+    return out
+
+
+def _next_of(s: Dict[str, Any]) -> Dict[str, Any]:
+    """Contract step as the wizard's "next" action: the label names the contract (wording kept from before: no dot after Final / sign)."""
+    return {**s, "label": f"{s['label']}{' ' if s['key'] in ('finalize', 'sign') else ' · '}{s['code']}"}
+
+
 def _next(kind: str, current: Optional[str], f: Dict[str, Any], finished: bool) -> Optional[Dict[str, Any]]:
     cts = sorted(f.get("contracts") or [], key=lambda c: c["id"])
     if finished:
+        if not f.get("inheritedFrom"):      # paid instalments without documents, in the line's own contracts
+            for c in cts:
+                p = next((p for p in sorted(c["payments"], key=lambda p: p["seq"]) if p["status"] == "paid" and p.get("docsMissing")), None)
+                if p:
+                    return {"label": f"Liên kết hồ sơ chứng từ đợt {p['seq']} · {c['code']}", "action": "ct-goto", "code": c["code"],
+                            "role": "editor", "paymentId": p.get("id"), "seq": p["seq"]}
         if kind == "opex" and f.get("status") == "active" and f.get("cycle") != "one_time" and f.get("daysLeft") is not None \
                 and f["daysLeft"] <= f.get("reminderDays", 0):
             return {"label": "Gia hạn", "action": "renew", "code": None, "role": "editor"}
@@ -39,24 +81,16 @@ def _next(kind: str, current: Optional[str], f: Dict[str, Any], finished: bool) 
         todo = next((c for c in cts if c["status"] != "signed"), None)
         if todo is None:
             return {"label": "Tạo hợp đồng", "action": "ct-new", "code": None, "role": "editor"}
-        if todo["status"] == "final":
-            label, role = f"Tải bản ký {todo['code']}", "approver"
-        elif not todo["versions"]:
-            label, role = f"Mở hợp đồng {todo['code']}", "editor"
-        else:
-            label, role = f"Chốt Final {todo['code']}", "approver"
-        return {"label": label, "action": "ct-goto", "code": todo["code"], "role": role}
+        return _next_of(contract_step(todo))
     if current == "schedule":
         c = next((c for c in cts if not c["payments"]), None)
         if c:
-            return {"label": f"Khai đợt thanh toán · {c['code']}", "action": "ct-goto", "code": c["code"], "role": "editor"}
+            return _next_of(contract_step(c))
     if current == "payment":
         for c in cts:
-            for p in sorted(c["payments"], key=lambda p: p["seq"]):
-                if p["status"] != "paid":
-                    submitted = p["status"] == "submitted"
-                    return {"label": f"{'Ghi nhận thanh toán đợt' if submitted else 'Nộp hồ sơ đợt'} {p['seq']} · {c['code']}",
-                            "action": "ct-goto", "code": c["code"], "role": "approver" if submitted else "editor"}
+            s = contract_step(c)
+            if s["key"] in ("submit", "pay"):
+                return _next_of(s)
     return None
 
 
@@ -113,12 +147,14 @@ def _in(ids: Iterable[int]):
     return [ids[i:i + CHUNK] for i in range(0, len(ids), CHUNK)]
 
 
-def for_lines(db: Session, opex_ids: Iterable[int] = (), capex_ids: Iterable[int] = ()) -> Dict[Tuple[str, int], Dict[str, Any]]:
-    """{(kind, id): steps(...)}; a fixed number of queries per chunk of 5.000 lines."""
+def for_lines(db: Session, opex_ids: Iterable[int] = (), capex_ids: Iterable[int] = (),
+              facts: Optional[Dict[Tuple[str, int], Dict[str, Any]]] = None) -> Dict[Tuple[str, int], Dict[str, Any]]:
+    """{(kind, id): steps(...)}; a fixed number of queries per chunk of 5.000 lines. `facts` (optional dict) receives the raw
+    facts of each line (budget, contracts with instalments) so a caller needing both does not read them twice."""
     out: Dict[Tuple[str, int], Dict[str, Any]] = {}
     o_chunks, c_chunks = _in(opex_ids), _in(capex_ids)
     for i in range(max(len(o_chunks), len(c_chunks))):
-        out.update(_chunk(db, o_chunks[i] if i < len(o_chunks) else [], c_chunks[i] if i < len(c_chunks) else []))
+        out.update(_chunk(db, o_chunks[i] if i < len(o_chunks) else [], c_chunks[i] if i < len(c_chunks) else [], facts))
     return out
 
 
@@ -138,7 +174,7 @@ def _ancestors(db: Session, opex_rows: Dict[int, Any]) -> Dict[int, Tuple[str, O
     return anc
 
 
-def _chunk(db: Session, opex_ids: List[int], capex_ids: List[int]) -> Dict[Tuple[str, int], Dict[str, Any]]:
+def _chunk(db: Session, opex_ids: List[int], capex_ids: List[int], keep: Optional[Dict[Tuple[str, int], Dict[str, Any]]] = None) -> Dict[Tuple[str, int], Dict[str, Any]]:
     o_ids, c_ids = set(opex_ids), set(capex_ids)
     today, reminder = fiscal.today_vn(), max(spend_settings.load(db).reminder_days or [0])
     facts: Dict[Tuple[str, int], Dict[str, Any]] = {}
@@ -199,6 +235,8 @@ def _chunk(db: Session, opex_ids: List[int], capex_ids: List[int]) -> Dict[Tuple
         for cid, status in db.query(QuoteRequest.capex_project_id, QuoteRequest.status).filter(QuoteRequest.capex_project_id.in_(c_ids)):
             facts[("capex", cid)]["quotes"].append(status)
     _inherit(db, facts, opex_rows, anc, own)
+    if keep is not None:
+        keep.update(facts)
     return {k: steps(k[0], f) for k, f in facts.items()}
 
 

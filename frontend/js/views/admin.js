@@ -6,7 +6,7 @@
 /* ---------- Login screen branding (no sign-in needed) ---------- */
 async function loadLoginBranding() {
   try {
-    const b = await apiRequest('/public/branding');
+    const b = await api.appConfig.branding();
     setLoginBrandLogo(b && b.loginLogo);
   } catch (err) { /* keep default mark */ }
 }
@@ -54,7 +54,7 @@ function renderFeatureSwitches(catalog, isAdmin) {
 
 async function loadFeatureSettings(isAdmin) {
   try {
-    const r = await apiRequest('/settings/features');
+    const r = await api.appConfig.listFeatures();
     renderFeatureSwitches(r.catalog, isAdmin);
     if (!isAdmin) $('#featureStatus').textContent = 'Chỉ quản trị viên được bật / tắt tính năng.';
   } catch (err) { $('#featureStatus').textContent = err.message; }
@@ -70,7 +70,7 @@ function bindFeatureSwitches() {
     const status = $('#featureStatus');
     input.disabled = true;
     try {
-      const r = await apiRequest('/settings/features', { method: 'PUT', body: JSON.stringify({ features: { [input.dataset.feature]: input.checked } }) });
+      const r = await api.appConfig.updateFeatures({ body: { features: { [input.dataset.feature]: input.checked } } });
       applyFeatures(r.features);
       const f = r.catalog.find(x => x.key === input.dataset.feature);
       status.textContent = `${f.label}: ${f.enabled ? 'đã bật' : 'đã ẩn'} cho mọi người dùng.`;
@@ -92,7 +92,7 @@ function showLoginLogoPreview(dataUrl) {
 
 async function loadLoginLogoSettings(isAdmin) {
   $$('#loginLogoPanel .admin-only').forEach(el => el.classList.toggle('hidden', !isAdmin));
-  try { showLoginLogoPreview((await apiRequest('/settings/login-logo')).dataUrl); } catch (err) { /* ignore */ }
+  try { showLoginLogoPreview((await api.appConfig.getLoginLogo()).dataUrl); } catch (err) { /* ignore */ }
   const input = $('#loginLogoInput');
   if (!input || input.dataset.bound) return;
   input.dataset.bound = '1';
@@ -105,14 +105,14 @@ async function loadLoginLogoSettings(isAdmin) {
     status.textContent = 'Đang tải lên…';
     try {
       const dataUrl = await readFileAsDataUrl(file);
-      const r = await apiRequest('/settings/login-logo', { method: 'PUT', body: JSON.stringify({ data_url: dataUrl, filename: file.name }) });
+      const r = await api.appConfig.uploadLoginLogo({ body: { data_url: dataUrl, filename: file.name } });
       showLoginLogoPreview(r.dataUrl);
       status.textContent = `Đã cập nhật logo màn hình đăng nhập (${file.name}).`;
     } catch (err) { status.textContent = err.message; }
   });
   $('#btnRemoveLoginLogo').addEventListener('click', async () => {
     try {
-      await apiRequest('/settings/login-logo', { method: 'DELETE' });
+      await api.appConfig.deleteLoginLogo();
       showLoginLogoPreview(null);
       status.textContent = 'Đã xoá logo — màn hình đăng nhập dùng biểu tượng mặc định.';
     } catch (err) { status.textContent = err.message; }
@@ -125,7 +125,7 @@ const mcpDiff = (b = {}, a = {}) => Object.keys(a).filter(k => JSON.stringify(a[
 
 async function loadMcpPanel() {
   let info;
-  try { info = await apiRequest('/admin/mcp'); } catch (err) { $('#mcpState').textContent = err.message; return; }
+  try { info = await api.admin.mcpInfo(); } catch (err) { $('#mcpState').textContent = err.message; return; }
   mcpFillConfig(info);
   $('#mcpState').innerHTML = info.enabled
     ? `MCP đang <b>bật</b>. Token tối đa ${esc(info.maxDays)} ngày; ${info.maskHosts ? 'host / IP trong log được che.' : '<b>host / IP KHÔNG được che</b>.'} Tool dữ liệu hạ tầng: <b>${info.config && info.config.infraTools ? 'bật' : 'tắt'}</b>.`
@@ -140,7 +140,7 @@ async function loadMcpPanel() {
       <td>${t.status === 'active' ? `<button type="button" class="btn btn-secondary btn-sm btn-danger" data-revoke="${t.id}">Thu hồi</button>` : ''}</td>
     </tr>`).join('') : '<tr><td colspan="6">Chưa có token.</td></tr>';
   try {
-    const audit = await apiRequest('/admin/mcp/audit?limit=50');
+    const audit = await api.admin.audit({ query: { limit: 50 } });
     $('#mcpAuditTable tbody').innerHTML = audit.length ? audit.map(a => `
       <tr><td>${fmtUtc(a.at)}</td><td>${esc(a.user || '')}</td><td>${esc(a.action)}</td>
       <td><code>${esc(a.detail.tool || a.detail.name || a.detail.prefix || (a.detail.after ? mcpDiff(a.detail.before, a.detail.after) : ''))}</code></td></tr>`).join('')
@@ -181,7 +181,7 @@ async function mcpSaveConfig() {
   const body = Object.fromEntries(Object.entries(form).filter(([k, v]) => norm(k, v) !== norm(k, was[k] ?? '')));
   const msg = $('#mcpCfgMsg');
   if (!Object.keys(body).length) { uiSetStatus(msg, 'Không có thay đổi để lưu.', 'ok'); return; }
-  const send = () => apiRequest('/admin/mcp/config', { method: 'PUT', body: JSON.stringify(body) });
+  const send = () => api.admin.saveConfig({ body });
   try {
     try { await send(); }
     catch (err) {
@@ -203,13 +203,13 @@ function bindMcpPanel() {
   $('#btnMcpCfgSave').addEventListener('click', mcpSaveConfig);
   $('#btnMcpCfgReset').addEventListener('click', async () => {
     if (!await uiConfirm('Bỏ các giá trị đã lưu và dùng lại cấu hình trong ConfigMap ico-config?')) return;
-    try { await apiRequest('/admin/mcp/config', { method: 'DELETE' }); uiSetStatus($('#mcpCfgMsg'), 'Đã về mặc định ConfigMap.', 'ok'); loadMcpPanel(); }
+    try { await api.admin.resetConfig(); uiSetStatus($('#mcpCfgMsg'), 'Đã về mặc định ConfigMap.', 'ok'); loadMcpPanel(); }
     catch (err) { uiSetStatus($('#mcpCfgMsg'), err.message, 'error'); }
   });
   $('#btnCreateMcpToken').addEventListener('click', async () => {
     const name = $('#mcpTokenName').value.trim() || 'claude-code';
     try {
-      const r = await apiRequest('/admin/mcp/tokens', { method: 'POST', body: JSON.stringify({ name, days: Number($('#mcpTokenDays').value) }) });
+      const r = await api.admin.createToken({ body: { name, days: Number($('#mcpTokenDays').value) } });
       $('#mcpNewTokenValue').textContent = r.token;
       $('#mcpCommand').textContent = `claude mcp add --transport http ico ${location.origin}/mcp --header "Authorization: Bearer ${r.token}"`;
       $('#mcpNewToken').classList.remove('hidden');
@@ -224,7 +224,7 @@ function bindMcpPanel() {
   panel.addEventListener('click', async e => {
     const b = e.target.closest('[data-revoke]');
     if (!b || !await uiConfirm('Thu hồi token này? AI client đang dùng token sẽ mất quyền truy cập ngay.')) return;
-    try { await apiRequest(`/admin/mcp/tokens/${b.dataset.revoke}`, { method: 'DELETE' }); loadMcpPanel(); }
+    try { await api.admin.revokeToken(b.dataset.revoke); loadMcpPanel(); }
     catch (err) { $('#mcpState').textContent = err.message; }
   });
 }
