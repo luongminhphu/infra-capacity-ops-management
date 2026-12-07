@@ -17,7 +17,7 @@ Chủ sản phẩm chọn: tự động hoá chuỗi trước; phạm vi P0 + P1
 - Gắn hàng loạt `POST …/payments/{pid}/documents/attach-items` all-or-nothing, khoá đợt, Σ > 100 MB → 413, không tick `done` (người xác nhận từng dòng); bước `docs` → "Liên kết hồ sơ chứng từ đợt N · HĐ" (D5, C-01, C-05, C-17, C-18, C-21).
 - Khung hợp đồng: thanh bước của khoản cha + khối Liên quan; tờ trình đã duyệt → "Tạo hợp đồng" (`ProposalContract`); mọi mã chứng từ qua `spCodeLink(kind, code)`; điều hướng bằng helper chờ render, không `setTimeout` (D3, D6).
 
-# Ràng buộc & quyết định (PR2) — mâu thuẫn với CHALLENGES-finance-flow.md thì theo CHALLENGES
+# Ràng buộc & quyết định (PR2) — mâu thuẫn với CHALLENGES.md thì theo CHALLENGES
 - D7 — **Bước tuỳ chọn theo ngưỡng tiền**: `SpendSettings.proposal_required_from`, `quote_required_from` (VND, 0 = tắt). Ngân sách dòng ≥ ngưỡng → bước bắt buộc (là bước hiện tại, chặn bước sau). Sửa ở Chi phí → Quản trị (admin). Luật chi tiết: C-02.
 - D8 — **Hồ sơ khoản chi**: trang `#/budget/item?k=opex|capex&c=<mã>`; `GET /api/spend/workspace/{kind}/{code}` (viewer) một nguồn số: dòng + `workflow` + tờ trình + mã gói báo giá + hợp đồng (giá trị, bước D2) + đợt (trạng thái, chứng từ thiếu) + hồ sơ chứng từ liên kết. Mỗi khối có trạng thái và đúng một nút chính (mở khung / hộp thoại sẵn có). Khung Opex / Capex có "Mở hồ sơ khoản chi". Số truy vấn cố định (dùng chung hàm dựng `_detail`, C-07).
 - D9 — P2: thanh công cụ Opex 390 px không cắt nút, chip lọc xếp ngang cuộn được, ô nhập / nút cùng hàng cao bằng nhau (cuối `modules.css`), tiêu đề hộp thoại không nhảy h2 → h4. (Ô `contractRef`: theo D13.)

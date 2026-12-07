@@ -1,6 +1,6 @@
 # Challenges — finance flow
 
-## PR1 (#300, đã merge) — gọn, chi tiết: `git show b79dfa9:.vibe/CHALLENGES-finance-flow.md`
+## PR1 (#300, đã merge) — gọn, chi tiết: `git show b79dfa9:.vibe/CHALLENGES.md`
 ### Gate 1 (07/12)
 - C-01 [Blocker] Bước docs dẫn vào checklist đã khoá → Accepted: bước `docs` = "Liên kết hồ sơ chứng từ đợt N · HĐ" (nhánh `finished` của `_next`, trước "Gia hạn"); gắn hàng loạt thuộc bước `payment`.
 - C-02 [Blocker] Ngưỡng D7 làm mất dòng khỏi tổng hợp / kéo lùi dòng → Accepted, chuyển PR2. Chủ sản phẩm: so **sau VAT**, **mỗi năm một tờ trình** (dòng gia hạn cũng áp), **chặn mềm**. Bước theo ngưỡng chỉ bắt buộc khi dòng chưa có hợp đồng **riêng**; có hợp đồng riêng mà thiếu → `warn` (không kéo lùi). `summary` liệt kê cả `proposal` / `quote`; `_next` có nhánh `proposal` (soạn tờ trình) và `quote` (chỉ điều hướng trang báo giá). Test: dòng đang trả + bật ngưỡng; dòng kế thừa; Σ summary = số dòng mở.

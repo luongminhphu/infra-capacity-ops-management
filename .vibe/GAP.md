@@ -2,7 +2,7 @@
 
 Nguồn: rubric `.claude/skills/impeccable/reference/critique-rubric.md` (mức 3 = "most / minor gaps"; mức 4 = "every action / everywhere /
 nearly impossible / right info at the right moment"); critique 06/12 (spend-js, spend-docs) + 07/12 (08:15, 10:44, 13:15 = 25/40).
-Đọc code 07/12/2026, chỉ đọc. "KH" = đã có trong `PLAN-finance-flow.md` PR2 (D10–D18, F-11a…F-16), không đề xuất lại.
+Đọc code 07/12/2026, chỉ đọc. "KH" = đã có trong `PLAN.md` PR2 (D10–D18, F-11a…F-16), không đề xuất lại.
 Phạm vi: Ngân sách, Tờ trình, Hợp đồng, Đợt thanh toán, Hồ sơ chứng từ, Báo cáo chi phí, Nhập Excel, Kế hoạch. Không đụng `spend_quote.js` / `solution.js`.
 
 ## 1. Điểm theo tiêu chí
