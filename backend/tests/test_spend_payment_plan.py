@@ -45,7 +45,7 @@ def test_split_and_full(editor, app_):
     assert _plan(editor, c3, template="nope").status_code == 400
     r = _plan(editor, c3, template="split", parts=[60, 40], value=1_000)                       # Opex budget already gives a value: no override
     assert r.status_code == 409 and "100.000.000" in r.text
-    assert editor.get(f"/api/spend/contracts/{c3['code']}").json()["value"] is None          # still follows the budget
+    assert editor.get(f"/api/spend/contracts/{c3['code']}").json()["valueOverridden"] is False          # still follows the budget
     assert _plan(editor, c3, template="full", value=0).status_code == 400
     _, c5 = _opex_contract(editor, cycle="yearly", value=7_000_000)
     r = _plan(editor, c5, template="full", value=8_000_000)                                                  # differs from stored value
@@ -126,7 +126,7 @@ def test_steps_count_list_and_detail(editor, app_):
     r = editor.get("/api/spend/contracts/steps").json()
     assert r["total"] == 3 and r["counts"] == {"upload": 1, "finalize": 0, "sign": 0, "schedule": 1, "submit": 1, "pay": 0, "done": 0}
     rows = {x["code"]: x for x in editor.get("/api/spend/contracts").json()}
-    assert rows[c1["code"]]["step"]["key"] == "upload" and rows[c3["code"]]["step"]["label"] == f"Nộp hồ sơ đợt 1 · {c3['code']}"
+    assert rows[c1["code"]]["step"]["key"] == "upload" and rows[c3["code"]]["step"]["label"] == "Nộp hồ sơ đợt 1" and rows[c3["code"]]["step"]["seq"] == 1
     assert rows[c2["code"]]["step"]["role"] == "editor"
     d = editor.get(f"/api/spend/contracts/{c3['code']}").json()
     assert d["step"]["key"] == "submit" and d["flow"]["steps"] and d["related"]["line"] == {"kind": "opex", "code": o3["code"], "title": d["related"]["line"]["title"]}
@@ -153,7 +153,7 @@ def test_value_from_chosen_quote(editor, tpl):
     c = editor.post("/api/spend/contracts", json={"title": "HĐ", "opexCode": o["code"], "proposalCode": p["code"]})
     assert c.status_code == 200, c.text
     c = c.json()
-    assert c["value"] is None and c["vendorId"] == vid          # no stated VAT: vendor applies, value does not
+    assert c["valueOverridden"] is False and c["vendorId"] == vid          # no stated VAT: vendor applies, value does not
     db = SessionLocal()
     db.query(Quotation).filter_by(id=qid).update({"stated_vat": 5_000_000})
     db.commit()

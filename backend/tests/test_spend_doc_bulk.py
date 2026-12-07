@@ -44,7 +44,7 @@ def test_plan_is_one_to_one(dapp, editor):
     plan = editor.get(f"/api/doc-bundles/payment-plan/{pay['id']}").json()
     assert [p["bundle"] for p in plan["pairs"]] == [code, code] and len({p["documentId"] for p in plan["pairs"]}) == 2
     assert [p["itemId"] for p in plan["pairs"]] == [items[0]["id"], items[1]["id"]]
-    assert [u["itemId"] for u in plan["unmatched"]] == [items[2]["id"]] and plan["filled"] == []
+    assert [u["itemId"] for u in plan["unmatched"]] == [items[2]["id"]] and plan["attached"] == []
     assert editor.get("/api/doc-bundles/payment-plan/999999").status_code == 404
     assert _login(dapp, "viewer1").get(f"/api/doc-bundles/payment-plan/{pay['id']}").status_code == 200
 
@@ -56,7 +56,7 @@ def test_attach_items_ok_keeps_done_false(dapp, editor):
     assert r.status_code == 200, r.text
     st = _lines(pay["id"])
     assert all(st[p["documentName"]][0] and st[p["documentName"]][1] is False for p in plan)
-    assert editor.get(f"/api/doc-bundles/payment-plan/{pay['id']}").json()["filled"] != []
+    assert editor.get(f"/api/doc-bundles/payment-plan/{pay['id']}").json()["attached"] != []
 
 
 def test_attach_items_foreign_document_writes_nothing(dapp, editor):
@@ -128,46 +128,30 @@ def test_plan_skips_attached_across_payments(dapp, editor):
     assert plan2["pairs"] == [] and len(plan2["attached"]) == 2                                   # ...but not suggested again
 
 
-def test_attach_items_race_status_and_line(dapp, editor, monkeypatch):
+def test_attach_items_conflicts_are_found_before_any_blob_is_read(dapp, editor, monkeypatch):
     from app.spend import doc_bundles
     c, pay, code, items = _setup(editor, ["invoice", "invoice"])
     body = {"pairs": _all_pairs(editor, pay)}
+    reads = []
     real = doc_bundles.read_file
-
-    def submit_first(row):
-        other = SessionLocal()
-        other.query(ContractPayment).filter_by(id=pay["id"]).update({"status": "submitted"})
-        other.commit()
-        other.close()
-        return real(row)
+    monkeypatch.setattr(doc_bundles, "read_file", lambda row: reads.append(row.id) or real(row))
     before = _blobs()
-    monkeypatch.setattr(doc_bundles, "read_file", submit_first)
-    assert editor.post(_url(c, pay), json=body).status_code == 409
-    assert all(v[0] is None for v in _lines(pay["id"]).values()) and _blobs() == before
     other = SessionLocal()
-    other.query(ContractPayment).filter_by(id=pay["id"]).update({"status": "pending"})
+    other.query(ContractPayment).filter_by(id=pay["id"]).update({"status": "submitted"})      # submitted meanwhile
     other.commit()
+    assert editor.post(_url(c, pay), json=body).status_code == 409
+    other.query(ContractPayment).filter_by(id=pay["id"]).update({"status": "pending"})
+    d = other.query(PaymentDocument).filter_by(id=body["pairs"][1]["documentId"]).one()
+    f, tmp, final = files.store(other, b"%PDF-1.4 other", "other.pdf", "t")                    # a competitor filled line 2
+    d.file_id = f.id
+    other.commit()
+    files.finalize(tmp, final)
     other.close()
-
-    def fill_second(row):
-        if len(done) == 1:
-            return real(row)
-        done.append(1)
-        o = SessionLocal()
-        d = o.query(PaymentDocument).filter_by(id=body["pairs"][1]["documentId"]).one()
-        f, tmp, final = files.store(o, b"%PDF-1.4 other", "other.pdf", "t")
-        d.file_id = f.id
-        o.commit()
-        files.finalize(tmp, final)
-        o.close()
-        return real(row)
-    done = []
-    monkeypatch.setattr(doc_bundles, "read_file", fill_second)
-    before = _blobs()
+    kept = _blobs() - before
     r = editor.post(_url(c, pay), json=body)
     assert r.status_code == 409 and "đã có file" in r.json()["detail"]
-    st = _lines(pay["id"])
-    assert st[body_name(pay, body, 0)][0] is None and len(_blobs() - before) == 1      # only the competitor's own file; ours discarded
+    assert reads == [] and _blobs() - before == kept and len(kept) == 1                        # nothing read, only the competitor's file
+    assert _lines(pay["id"])[body_name(pay, body, 0)][0] is None
 
 
 def body_name(pay, body, k):

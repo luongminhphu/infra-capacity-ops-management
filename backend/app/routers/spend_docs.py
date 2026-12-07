@@ -19,10 +19,9 @@ from ..features import require_feature
 from ..models import User
 from ..pagination import paginate
 from ..shared.text import like_pattern
-from ..spend import doc_bundles as svc, files, service
+from ..spend import doc_bundles as svc, files, payments as payment_ops, service
 from ..spend.models import Contract, ContractPayment, DocBundle, DocItem, DocLink, PaymentDocument, SpendFile
 from ..spend.roles import require_spend
-from . import spend_payments
 
 router = APIRouter(prefix="/api/doc-bundles", tags=["spend-docs"], dependencies=[Depends(require_feature("spend"))])
 
@@ -83,6 +82,12 @@ def _payment_items(db: Session, payment_id: int):
     return p, lines, rows
 
 
+def _file_info(db: Session, rows) -> Dict[int, Any]:
+    """{file id: (name, sha256)} of the split documents in `rows` ((item, bundle) pairs), one query."""
+    return {i: (n, h) for i, n, h in db.query(SpendFile.id, SpendFile.original_name, SpendFile.sha256)
+            .filter(SpendFile.id.in_([i.file_id for i, _ in rows] or [0]))}
+
+
 def _line_out(d: PaymentDocument) -> Dict[str, Any]:
     return {"id": d.id, "name": d.name, "required": d.required, "hasFile": bool(d.file_id)}
 
@@ -92,11 +97,11 @@ def for_payment(payment_id: int, user: User = Depends(require_spend("viewer")), 
     """Split documents of bundles linked to the payment, its contract, or the contract's Opex / Capex — to pick into the checklist."""
     p, lines, q = _payment_items(db, payment_id)
     rows = q.order_by(DocBundle.id.desc(), DocItem.seq).all()
-    names = dict(db.query(SpendFile.id, SpendFile.original_name).filter(SpendFile.id.in_([i.file_id for i, _ in rows] or [0])).all())
+    names = _file_info(db, rows)
     return {"payment": {"id": p.id, "seq": p.seq, "status": p.status},
             "lines": [_line_out(d) for d in lines],
             "items": [{"bundleCode": b.code, "bundleTitle": b.title, "itemId": i.id, "title": i.title, "category": i.category,
-                       "categoryLabel": svc.CATEGORIES[i.category], "pageFrom": i.page_from, "pageTo": i.page_to, "fileName": names.get(i.file_id),
+                       "categoryLabel": svc.CATEGORIES[i.category], "pageFrom": i.page_from, "pageTo": i.page_to, "fileName": names[i.file_id][0],
                        "matchDocumentIds": [d.id for d in svc.match_lines(i.category, lines)]} for i, b in rows]}
 
 
@@ -105,25 +110,24 @@ def payment_plan(payment_id: int, user: User = Depends(require_spend("viewer")),
     """One-to-one hint for the whole checklist: each document takes the first still-empty matching line not taken before it."""
     p, lines, q = _payment_items(db, payment_id)
     rows = q.order_by(DocBundle.id, DocItem.seq).all()
-    names = dict(db.query(SpendFile.id, SpendFile.original_name).filter(SpendFile.id.in_([i.file_id for i, _ in rows] or [0])).all())
+    info = _file_info(db, rows)
     sibling = db.query(ContractPayment.id).filter_by(contract_id=p.contract_id)
     used = {h for (h,) in db.query(SpendFile.sha256).join(PaymentDocument, PaymentDocument.file_id == SpendFile.id)
             .filter(PaymentDocument.payment_id.in_(sibling))}       # already in a checklist of any instalment of the contract
-    sha = dict(db.query(SpendFile.id, SpendFile.sha256).filter(SpendFile.id.in_([i.file_id for i, _ in rows] or [0])).all())
     free, pairs, unmatched, attached = list(lines), [], [], []
     for i, b in rows:
         base = {"bundle": b.code, "itemId": i.id, "title": i.title, "categoryLabel": svc.CATEGORIES[i.category]}
-        if sha.get(i.file_id) in used:
-            attached.append({"bundle": b.code, "itemId": i.id, "title": i.title})
+        name, sha = info[i.file_id]
+        if sha in used:
+            attached.append(base)
             continue
         line = next(iter(svc.match_lines(i.category, free)), None)
         if line is None:
-            unmatched.append({**base, "fileName": names.get(i.file_id)})
+            unmatched.append({**base, "fileName": name})
             continue
         free.remove(line)
         pairs.append({**base, "documentId": line.id, "documentName": line.name})
-    return {"payment": {"id": p.id, "seq": p.seq, "status": p.status, "title": p.title}, "pairs": pairs, "unmatched": unmatched, "attached": attached,
-            "filled": [d.name for d in lines if d.file_id]}
+    return {"payment": {"id": p.id, "seq": p.seq, "status": p.status, "title": p.title}, "pairs": pairs, "unmatched": unmatched, "attached": attached}
 
 
 @router.get("/{code}", summary="Chi tiết một hồ sơ chứng từ")
@@ -266,5 +270,5 @@ def attach_to_payment(code: str, request: Request, data: Dict[str, Any] = Body(.
     if d is None or p is None:
         raise HTTPException(404, "Không tìm thấy dòng hồ sơ của đợt thanh toán.")
     c = db.get(Contract, p.contract_id)
-    spend_payments.attach_bytes(db, user, request, c, p, d, svc.read_file(row), row.original_name, bundle=b.code, itemId=data["itemId"])
-    return spend_payments._out(db, c)
+    payment_ops.attach_bytes(db, user, request, c, p, d, svc.read_file(row), row.original_name, bundle=b.code, itemId=data["itemId"])
+    return payment_ops.out(db, c)
