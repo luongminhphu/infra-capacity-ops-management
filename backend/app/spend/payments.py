@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, aliased
 
 from ..models import User
 from ..timeutil import to_iso_utc
-from . import execution, files, fiscal, service
+from . import doc_bundles, execution, files, fiscal, service
 from .models import Contract, ContractPayment, PaymentDocument, SpendFile
 
 STATUS_LABELS = {"pending": "Chờ hồ sơ", "submitted": "Đã nộp hồ sơ", "paid": "Đã thanh toán"}
@@ -141,12 +141,13 @@ Entry = Tuple[PaymentDocument, Union[bytes, Callable[[], bytes]], Optional[str],
 
 
 def attach_many(db: Session, user: User, request: Request, c: Contract, p: ContractPayment, entries: List[Entry],
-                require_empty: bool = False) -> None:
+                require_empty: bool = False, bundle_ids: Iterable[int] = ()) -> None:
     """Store each `(line, data, filename, audit_extra)` as the checklist file of its line (replaces the old one) in ONE
     commit: any error rolls back and discards every stored object. Pending instalments only, audited per line,
     old objects deleted after the commit. Shared with the document bundles (copies of split documents).
     The instalment and the lines are locked and re-read first, so a concurrent submit / attach cannot be overwritten
-    (`require_empty`: bulk lines). `data` may be a callable: the bytes are read only after the lock and every check passed."""
+    (`require_empty`: bulk lines). `bundle_ids` = bundles the split documents came from: each gets a link to the contract in
+    the same commit (`doc_bundles.autolink_contract`). `data` may be a callable: the bytes are read only after the lock and every check passed."""
     p = db.query(ContractPayment).filter_by(id=p.id).with_for_update().populate_existing().one()
     if p.status != "pending":
         raise HTTPException(409, "Đợt đã nộp hồ sơ / đã thanh toán — mở lại đợt để thay file hồ sơ.")
@@ -170,6 +171,7 @@ def attach_many(db: Session, user: User, request: Request, c: Contract, p: Contr
                 olds.append(old)
             service.audit(db, user, request, "spend.payment.doc_file", code=c.code, seq=p.seq, doc=d.name, file=row.original_name,
                           sha256=row.sha256, **extra)
+        doc_bundles.autolink_contract(db, user, request, c, p, bundle_ids)
         db.commit()
         for tmp, final in stored:
             files.finalize(tmp, final)
@@ -183,5 +185,5 @@ def attach_many(db: Session, user: User, request: Request, c: Contract, p: Contr
 
 
 def attach_bytes(db: Session, user: User, request: Request, c: Contract, p: ContractPayment, d: PaymentDocument, data: bytes,
-                 filename: Optional[str], **audit_extra: Any) -> None:
-    attach_many(db, user, request, c, p, [(d, data, filename, audit_extra)])
+                 filename: Optional[str], bundle_ids: Iterable[int] = (), **audit_extra: Any) -> None:
+    attach_many(db, user, request, c, p, [(d, data, filename, audit_extra)], bundle_ids=bundle_ids)

@@ -314,7 +314,7 @@ def attach_items(code: str, payment_id: int, request: Request, data: Dict[str, A
     blobs = {f.id: f for f in db.query(SpendFile).filter(SpendFile.id.in_([i.file_id for i in items.values() if i.file_id] or [0]))}
     if sum(f.size_bytes or 0 for f in blobs.values()) > MAX_BULK_BYTES:
         raise HTTPException(413, "Tổng dung lượng vượt 100 MB — gắn làm nhiều lần.")
-    plan = []
+    plan, used = [], []
     for bundle, item_id, doc_id in keys:
         d, it = lines.get(doc_id), items.get((bundle, item_id))
         if d is None:
@@ -322,8 +322,9 @@ def attach_items(code: str, payment_id: int, request: Request, data: Dict[str, A
         if it is None or it.file_id not in blobs:
             raise HTTPException(404 if it is None else 409, "Không tìm thấy tài liệu đã tách (hoặc chưa tách thành file) trong hồ sơ.")
         f = blobs[it.file_id]
+        used.append(it)
         plan.append((d, lambda f=f: doc_bundles.read_file(f), f.original_name, {"bundle": bundle, "itemId": item_id}))
-    payment_ops.attach_many(db, user, request, c, p, plan, require_empty=True)
+    payment_ops.attach_many(db, user, request, c, p, plan, require_empty=True, bundle_ids={it.bundle_id for it in used})
     return payment_ops.out(db, c)
 
 
