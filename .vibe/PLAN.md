@@ -43,7 +43,7 @@ Tài chính PR3: `/impeccable critique` từ 29/40 lên ≥ 36/40 (vươn 40). N
 | P-7 | Lỗi máy chủ chỉ đúng ô (C Gate 1 F3) + handler `RequestValidationError` tiếng Việt (H9) | P-1 | Cao | done (3e800f8), Gate 2 → P-7b |
 | P-7b | Sửa Gate 2 P-7 phía web: listener chỉ gỡ đúng lỗi máy chủ, xoá lỗi khung khi lỗi về ô, gỡ lỗi máy chủ đầu lần Lưu kế (H9) | P-7, P-6c | TB | done |
 | P-5 | Nhãn khối Hồ sơ khoản chi từ dữ liệu; J / K chuyển focus; HĐ danh sách "chưa có bản" khớp Bản ký (H1) | P-7 | TB | done |
-| P-3b | Một kiểu tab trạng thái + một thứ tự thanh công cụ danh sách (H4) | P-5 | TB | todo |
+| P-3b | Một kiểu tab trạng thái + một thứ tự thanh công cụ danh sách (H4) | P-5 | TB | doing |
 | P-4a | Không lặp trạng thái (HĐ, Đợt), 1 pill mỗi dòng Opex, KPI Capex / Kế hoạch qua `uiKpiStrip`, nhãn "Hết hạn trong 12 tháng" / "Sắp hết hạn ≤ N ngày" (H8) | P-3b | Thấp | todo |
 | P-4b | Bố cục: bảng NCC / hạng mục Capex không cắt, ≤ 4 nút một hàng, sheet ≤ 2 hàng nút, placeholder tìm, thẻ lồng, heading, dòng dài, chữ đứng một mình; kiểm tĩnh heading / tiền tố lặp (H8) | P-4a | Thấp | todo |
 | P-9 | Trợ giúp: đổi nhãn "Chỉ điền dữ liệu" / "Mở lại checklist" / "Khác ▾"; hộp Nhập Excel gạch đầu dòng; Hướng dẫn cho `spend-item`; checkbox khoá nói lý do (H10) | P-4b | Thấp | todo |
