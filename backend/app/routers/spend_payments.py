@@ -90,6 +90,8 @@ def _apply(db: Session, c: Contract, p: ContractPayment, data: Dict[str, Any]) -
                                                                                   ContractPayment.id != (p.id or -1)).all()
         if others and all(pc is not None for pc, _ in others) and sum(pc for pc, _ in others) + p.percent == 100:
             p.amount = value - sum(a for _, a in others)     # the instalment that completes 100 % takes the rounding remainder
+        if p.amount < 0:
+            _bad("Các đợt khác đã vượt giá trị hợp đồng — nhập số tiền hoặc giảm %.", "percent")
     else:
         _bad("Nhập số tiền hoặc tỷ lệ % của đợt.", "amount")
     due = data.get("dueDate")

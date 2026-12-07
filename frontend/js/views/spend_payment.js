@@ -110,7 +110,7 @@ async function payRender(code) {
       <div class="src-grid">
         <label class="field sp-span2"><span>Nội dung đợt *</span><input type="text" id="payTitle" data-field="title" maxlength="255" value="${esc(editP ? editP.title : '')}" placeholder="Vd: Tạm ứng 30% khi ký hợp đồng"></label>
         <label class="field"><span>% giá trị hợp đồng</span><input type="number" id="payPct" data-field="percent" min="0" max="100" step="0.01" value="${esc(editP && editP.percent !== null ? editP.percent : '')}"><small class="muted-sub" id="payPctHint" hidden></small></label>
-        <label class="field"><span>Hoặc số tiền (đ, sau VAT)</span><input type="number" data-money id="payAmount" data-field="amount" min="0" max="${CT_MAX_MONEY}" step="1" value="${esc(editP && editP.percent === null ? editP.amount : '')}" placeholder="Tự tính theo %"></label>
+        <label class="field"><span>Hoặc số tiền (đ, sau VAT)</span><input type="number" data-money id="payAmount" data-field="amount" min="0" max="${CT_MAX_MONEY}" step="1" value="${esc(editP ? editP.amount : '')}" placeholder="Tự tính theo %"></label>
         <label class="field"><span>Hạn thanh toán</span><input data-date id="payDue" data-field="dueDate" value="${esc(editP && editP.dueDate ? editP.dueDate : '')}"></label>
         <label class="field"><span>Điều kiện</span><input type="text" id="payCond" maxlength="500" value="${esc(editP ? editP.condition || '' : '')}" placeholder="Vd: sau khi nghiệm thu"></label>
         <label class="field sp-span2"><span>Ghi chú</span><input type="text" id="payNote" maxlength="2000" value="${esc(editP ? editP.note || '' : '')}"></label>
@@ -144,23 +144,20 @@ async function payRender(code) {
    `fromBox` = the box just typed in. Under the form: the total of all instalments against the contract value. */
 function payFormSync(fromBox) {
   const d = payState.data, pct = $('#payPct'), amt = $('#payAmount'), value = d.contractValue;
-  if (fromBox === pct && pct.value !== '') amt.value = '';
+  if (fromBox === pct && pct.value !== '') amt.value = '';        // a changed % replaces the stored amount by the computed one
   if (fromBox === amt && amt.value !== '') pct.value = '';
   const edit = $('#paySave').dataset.edit, others = d.items.filter(x => String(x.id) !== edit);
   const p = pct.value === '' ? null : Number(pct.value);
   let amount = amt.value === '' ? null : Number(amt.value);
-  if (amount === null && p !== null && p >= 0 && p <= 100 && value) {
-    const hundredths = (x) => Math.round(x * 100);
-    amount = others.length && others.every(x => x.percent !== null) && others.reduce((s, x) => s + hundredths(x.percent), 0) + hundredths(p) === 10000
-      ? value - others.reduce((s, x) => s + x.amount, 0) : spShare(value, p);
-  }
+  if (amount === null) amount = spInstalmentAmount(value, p, others);
+  const over = amount !== null && amount < 0;      // the other instalments already exceed the contract value
   uiMoneyAuto(amt, amt.value === '' ? amount : null);
   const hint = $('#payPctHint');
   hint.hidden = !(amt.value !== '' && value && Number.isInteger(Number(amt.value)));
   if (!hint.hidden) hint.textContent = `≈ ${uiNumber(Number(amt.value) * 100 / value, 2)} % giá trị hợp đồng`;
   if (fromBox) uiFieldCheck(fromBox);
   const total = others.reduce((s, x) => s + x.amount, 0) + (Number.isInteger(amount) && amount >= 0 ? amount : 0), left = value ? value - total : null;
-  $('#payTotal').innerHTML = `Tổng các đợt sau khi lưu: <b>${spMoney(total)}</b>${value ? ` · Giá trị HĐ: <b>${spMoney(value)}</b> · Còn lại: <b>${spMoney(left)}</b>` : ''}${left < 0 ? ` ${uiPill('bad', 'CẢNH BÁO')} vượt giá trị HĐ` : ''}`;
+  $('#payTotal').innerHTML = `Tổng các đợt sau khi lưu: <b>${spMoney(total)}</b>${value ? ` · Giá trị HĐ: <b>${spMoney(value)}</b> · Còn lại: <b>${spMoney(left)}</b>` : ''}${over ? ` ${uiPill('bad', 'CẢNH BÁO')} các đợt khác đã vượt giá trị HĐ — nhập số tiền hoặc giảm %` : left < 0 ? ` ${uiPill('bad', 'CẢNH BÁO')} vượt giá trị HĐ` : ''}`;
 }
 
 /* `mount` = element whose clicks are handled; `reload` redraws it after a change (the contract dialog, or the instalment pane). */

@@ -101,6 +101,15 @@ function spSplit(value, weights) {
   const out = weights.slice(0, -1).map(w => spShare(value, w, whole));
   return [...out, value - out.reduce((s, a) => s + a, 0)];
 }
+/* What routers/spend_payments.py::_apply stores for an instalment given as a percent: share of the value, except the instalment
+   that completes 100 % (every other one has a percent) takes value minus the others' amounts. `others` = [{percent, amount}]
+   without the instalment being edited. null = cannot compute; a negative result means the others already exceed the value. */
+function spInstalmentAmount(value, percent, others) {
+  if (!value || percent === null || !(percent >= 0 && percent <= 100)) return null;
+  const h = (x) => Math.round(x * 100);
+  return others.length && others.every(x => x.percent !== null) && others.reduce((s, x) => s + h(x.percent), 0) + h(percent) === 10000
+    ? value - others.reduce((s, x) => s + x.amount, 0) : spShare(value, percent);
+}
 const spDate = (iso) => iso ? esc(String(iso).slice(0, 10).split('-').reverse().join('/')) : '—';
 // API timestamps are UTC (offset attached); a bare one is UTC too. Shown in the viewer's local time.
 const spTime = (iso) => {

@@ -383,7 +383,7 @@ function ctPlanDialog(c, reopen) {
     const amounts = Number.isInteger(v) && v > 0 && partsOk() ? spSplit(v, parts()) : [];
     let txt = v ? `Giá trị chia: ${uiMoney(v)}.` : 'Nhập giá trị hợp đồng để chia đợt.';
     if (t === 'full') txt += ' 1 đợt.';
-    else if (t === 'split') txt += partsOk() ? ` ${parts().length} đợt: ${parts().map((x, i) => `${x}%${v ? ` = ${uiMoney(amounts[i])}` : ''}`).join(' · ')}.` : ' Tỷ lệ phải là 2–12 số nguyên dương, tổng 100.';
+    else if (t === 'split') txt += partsOk() ? ` ${parts().length} đợt: ${parts().map((x, i) => `${x}%${amounts.length ? ` = ${uiMoney(amounts[i])}` : ''}`).join(' · ')}.` : ' Tỷ lệ phải là 2–12 số nguyên dương, tổng 100.';
     else txt += ' Số đợt theo số kỳ của khoản Opex.';
     $('#ctPlanPreview').textContent = txt;
   };
