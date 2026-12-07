@@ -29,7 +29,7 @@ const featureOn = (f) => !f || appFeatures[f] !== false;
 /* Pages of the Chi phí & Hợp đồng module also need a spend role (the API checks it again). */
 const SPEND_RANK = { none: 0, viewer: 1, editor: 2, approver: 3, admin: 4 };
 const spendRoleOk = (min) => !min || !currentUser || (SPEND_RANK[(currentUser && currentUser.spendRole) || 'none'] || 0) >= SPEND_RANK[min];
-const navItemVisible = (id) => !!NAV_ITEMS[id] && featureOn(NAV_ITEMS[id].feature) && spendRoleOk(NAV_ITEMS[id].spendRole);
+const navItemVisible = (id) => !!NAV_ITEMS[id] && featureOn(NAV_ITEMS[id].feature) && spendRoleOk(NAV_ITEMS[id].spendRole) && (!NAV_ITEMS[id].admin || uiIsAdmin());
 
 function applyFeatures(features) {
   appFeatures = features || {};

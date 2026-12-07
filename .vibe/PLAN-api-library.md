@@ -86,10 +86,10 @@ Quy tắc mới trong CLAUDE.md (quy tắc 13), có test chặn: endpoint mới 
 | AL-3 | Smoke baseline Playwright: mở mọi trang + đăng nhập owner, ghi tập (method, path, query) | — | Thấp | done |
 | AL-1 | Đóng docs; `api_catalog.py` (GROUPS, build, quyền tối thiểu); 2 endpoint admin; sửa trùng tên bằng `name=`; generator + `api_client.js` + nạp trong `index.html`; test khớp + test D11 (chế độ báo cáo) | AL-3 | Cao (auth) | done |
 | AL-2a..d | `summary=` cho 557 route, 4 nhóm router không trùng file | AL-1 | Thấp | todo |
-| AL-4a..d | Chuyển `views/*.js` sang `api.*`, 4 nhóm file không trùng | AL-1 | TB | todo |
-| AL-4e | Chuyển file ngoài `views/` (`app.js`, `core.js`, `ui.js`, `import.js`, `settings_page.js`, `scope_filter.js`) | AL-1 | TB | todo |
-| AL-4f | Chuyển 91 lời gọi `api.<phẳng>(`, xoá wrapper trong `api.js` | AL-4a..e | TB | todo |
-| AL-5 | Bật test chặn D9 / D11, trang Thư viện API, CLAUDE.md quy tắc 13, docs | AL-2, AL-4f | Thấp | todo |
+| AL-4a..d | Chuyển `views/*.js` sang `api.*`, 4 nhóm file không trùng | AL-1 | TB | done |
+| AL-4e | Chuyển file ngoài `views/` (`app.js`, `core.js`, `ui.js`, `import.js`, `settings_page.js`, `scope_filter.js`) | AL-1 | TB | done |
+| AL-4f | Chuyển 91 lời gọi `api.<phẳng>(`, xoá wrapper trong `api.js` | AL-4a..e | TB | done |
+| AL-5 | Bật test chặn D9 / D11, trang Thư viện API, CLAUDE.md quy tắc 13, docs | AL-2, AL-4f | Thấp | done |
 | AL-6 | Smoke so tập với baseline, `/simplify`, Gate 2, `/security-review` | tất cả | — | todo |
 
 Challenge: `.vibe/CHALLENGES-api-library.md` (C-01..C-10).

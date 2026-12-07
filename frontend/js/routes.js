@@ -178,6 +178,8 @@ const PAGES = [
       desc: 'Giữ từng loại dữ liệu bao lâu; quá hạn thì ICO tự xoá để cơ sở dữ liệu không phình (admin).', scope: [] },
     { id: 'set-auth', view: 'settings', sub: 'auth', icon: 'shield-check', label: 'Đăng nhập & bảo mật', title: 'Cài đặt — đăng nhập & bảo mật',
       desc: 'SSO Entra ID, passkey cho tài khoản cục bộ, App Proxy (admin).', scope: [] },
+    { id: 'sys-api', admin: true, view: 'apilib', icon: 'code', label: 'Thư viện API', title: 'Thư viện API',
+      desc: 'Mọi API của ICO theo nhóm: đường dẫn, quyền tối thiểu, tham số và hàm JS gọi tương ứng (admin).', scope: [] },
     { id: 'set-brand', view: 'settings', sub: 'brand', icon: 'image', label: 'Thương hiệu', title: 'Cài đặt — thương hiệu',
       desc: 'Logo trang bìa báo cáo PDF và logo màn hình đăng nhập.', scope: [] },
 ];
@@ -234,6 +236,7 @@ const MENU = [
       ['set-sources', 'sources', 'Nguồn dữ liệu'], ['set-xcheck', 'xcheck', 'Đối soát & mô phỏng'], ['set-features', 'features', 'Tính năng'], ['set-ai', 'ai', 'AI & MCP'], ['set-retention', 'retention', 'Lưu trữ dữ liệu'],
       ['set-owners', 'owners', 'Gán owner tự động'], ['set-reviews', 'reviews', 'Rà soát owner'],
       ['set-users', 'users', 'Người dùng & quyền'], ['set-auth', 'auth', 'Đăng nhập & bảo mật'], ['set-brand', 'brand', 'Thương hiệu']] },
+    { key: 'system', label: 'Thư viện API', icon: 'code', tabs: [['sys-api', 'api', 'Thư viện API']] },
   ] },
 ];
 
@@ -259,6 +262,7 @@ const MODULES = {
   dcassets: ['dc_assets'],
   lifecycle: ['lifecycle'],
   retention: ['retention'],
+  apilib: ['api_library'],
   cytoscape: ['vendor/cytoscape-3.30.4.min.js'],
   echarts: ['vendor/echarts-5.5.1.min.js'],
   chart: ['vendor/chart-4.6.1.umd.min.js'],   // a path = a file outside js/views/
@@ -341,6 +345,7 @@ const VIEWS = {
            set: (s) => { if (typeof spState !== 'undefined') spState.sub = s || 'opex'; else VIEWS.spend.sub.pending = s || 'opex'; },
            fallback: 'spend-opex' } },
   reports: { module: 'reports', section: '#viewReports', render: () => callIf('renderReportsView') },
+  apilib: { module: 'apilib', section: '#viewApiLib', render: () => callIf('renderApiLibraryView') },
   archive: { module: 'archive', section: '#viewArchive', render: () => callIf('renderArchiveView') },
   bom: { section: '#viewBom', module: 'bom', render: () => callIf('renderBomView') },
   solquotes: { section: '#viewSolQuotes', module: 'bom', render: () => callIf('renderSolQuotesView') },
