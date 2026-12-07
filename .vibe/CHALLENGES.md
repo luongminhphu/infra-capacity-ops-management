@@ -56,3 +56,11 @@ PR2 (#301) đã gom vào `HISTORY.md`; bản đầy đủ `git show 398720b:.vib
 - F2 [Minor] `value_error` của validator tự viết thành "Dữ liệu không hợp lệ." → Accepted, Opus sửa trong main.py (lấy `msg` bỏ tiền tố, ≤ 200).
 - F3 [Minor] `field` lặp khoá client gửi / mất chỉ số dòng → Accepted, Opus sửa: `field` chỉ khi một cấp và khớp `[A-Za-z_]\w{0,63}`; `except Exception`.
 - F4 [Minor] lỗi khung cũ còn khi lỗi chuyển sang ô → Accepted → P-7b: `uiFieldError` true thì xoá lỗi khung; customValidity máy chủ gỡ ở đầu lần Lưu kế.
+
+## Gate 2 P-11 (07/12) — PASS WITH CONCERNS → P-11b
+- F1 [Major] FY không liền nhau → tiền năm giữa vào "Sau" → Accepted: trục liền min..max FY + test.
+- F2 [Minor] ma trận hết hạn không giới hạn cột → Accepted: tối đa 12 quý (hoặc 18 tháng) + cột "Sau", hằng đẳng thức giữ.
+- F3 [Minor] mẫu số `coverage` khác số trang → Accepted ở P-12 (nhãn "khoản / dự án", dùng `coverage.*`, thanh chặn 100 %); backend giữ.
+- F4 [Minor] quy tắc 12 → Accepted: `add_months` / `fiscal_quarter` về `fiscal.py`, không load settings lần hai, truyền totals xuống, import đầu file, nhãn nhóm một nguồn (backend `label`, P-12 không dùng `SP_GROUPS` cho ma trận), dọn test.
+- F5 [Minor] test nối dây endpoint + Capex → Accepted.
+- Q1 đợt quá hạn chưa trả → P-12: không thêm màu (≤ 3 series); tháng đã qua có nền dải nhạt + tooltip "quá hạn chưa trả". Q2: bỏ `quarterKey` của cashflow nếu P-12 không dùng. A1 ghi P-12 không nói "tổng cột = Lịch thanh toán". A2 chấp nhận 43 cột.
