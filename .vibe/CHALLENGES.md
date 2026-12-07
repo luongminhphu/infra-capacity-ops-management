@@ -76,3 +76,8 @@ PR2 (#301) đã gom vào `HISTORY.md`; bản đầy đủ `git show 398720b:.vib
 - F2 [Major] `spFold` thay `đ` trước khi hạ chữ → Accepted + assert.
 - F3–F6 [Minor] danh sách che lỗi ô (mở chỉ khi gõ / ↓ / click), chọn chuột phát `input`, `spCodeFill` giữ chữ đang gõ, ↑ đầu tiên, "Không tìm thấy", Tab chọn mục đang tô, bấm lại bỏ chọn → Accepted.
 - F7 tải thừa → Accepted: `spCodeLists(kinds)`; CSS chip bị `.sp-form .field span` đè → Accepted. Q1 tìm phía máy chủ → Deferred (F1 đủ an toàn).
+
+## Gate 2 P-8c (đợt % ↔ tiền) — PASS WITH CONCERNS → P-8c2
+- F1 [Major] sửa đợt có % mà ô tiền rỗng → máy chủ tính lại amount (hồi quy) → Accepted: chế độ sửa luôn điền `editP.amount` như trước; chỉ khi người dùng đổi ô % mới xoá tiền và tự tính. Test API "PUT chỉ đổi tiêu đề giữ amount".
+- F2 [Major] quy tắc tiền của form (% + đợt hoàn tất 100 % nhận dư, loại chính nó) chép tay trong `payFormSync`, không test → Accepted: hàm thuần `spInstalmentAmount` cạnh `spSplit`, parity với API thật.
+- F3 [Minor] phần dư âm → 500 → Accepted: backend 400 `field="percent"` + test. F4 [Minor] "30% = —" → Accepted.
