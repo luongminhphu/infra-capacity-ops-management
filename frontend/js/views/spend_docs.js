@@ -163,8 +163,10 @@ function dbLinkPicker(root, chosen, unsaved) {
 }
 
 /* ---------------------------------------------------------------- upload */
-function dbOpenUpload() {
+/* link: {opexId | capexId, label} pre-links the new bundle (the create call already takes `links`). */
+function dbOpenUpload({ link } = {}) {
   const chosen = [];
+  if (link) chosen.push(link.opexId ? { kind: 'opex', id: link.opexId, label: link.label } : { kind: 'capex', id: link.capexId, label: link.label });
   uiPanelDialog('Tải hồ sơ chứng từ', `<form id="dbUpForm" class="sp-form" novalidate><div class="src-grid">
       <div class="sp-span2">${uiDropzone('dbFile', 'Chọn file PDF scan', 'PDF, tối đa 20 MB, 100 trang', '.pdf,application/pdf')}</div>
       <label class="field sp-span2"><span>Tiêu đề</span><input name="title" maxlength="255" placeholder="Mặc định theo tên file"></label>
@@ -184,6 +186,7 @@ function dbOpenUpload() {
     try {
       const b = await apiRequest('/doc-bundles', { method: 'POST', body: fd });
       $('#spDialog').close(); dbState.selected = b.code; dbState.q = '';
+      if (link) return navigateTo('spend-docs');          // opened from a detail: continue in Hồ sơ chứng từ
       await renderDocsPage();
       if (!matchMedia('(min-width: 1024px)').matches) await dbOpen(b.code);
     } catch (err) { spMsg(err.message); }
@@ -225,8 +228,7 @@ function dbShow(b, focus) {
   // flow step 0..4 and which button carries the next action (MASTER: one primary action per pane)
   const step = analyzing ? 1 : { uploaded: 1, failed: 1, review: 2, split: b.links.length ? 4 : 3 }[b.status] ?? 1;
   const next = ed ? ({ 1: 'save', 2: 'split', 3: 'link' })[step] : null;
-  const flow = `<ol class="db-flow" aria-label="Các bước xử lý hồ sơ">${DB_FLOW.map((t, i) =>
-    `<li class="${i < step ? 'done' : i === step ? 'cur' : ''}"${i === step ? ' aria-current="step"' : ''}>${esc(t)}</li>`).join('')}</ol>`;
+  const flow = uiFlow(DB_FLOW.map((label, i) => ({ label, state: i < step ? 'done' : i === step ? 'current' : 'todo' })), { label: 'Các bước xử lý hồ sơ' });
   const btn = (attr, text, cls = 'btn-secondary', icon = '') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${icon ? `<i data-lucide="${icon}"></i>` : ''}${text}</button>`;
   const body = `
     ${flow}

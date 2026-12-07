@@ -248,11 +248,13 @@ async function ctOpenDetail(code, focus) {
   dbHydrate(host);
   const reopen = async () => { await ctRefresh(); await ctOpenDetail(c.code); };
   const post = (path, payload) => apiRequest(`/spend/contracts/${encodeURIComponent(c.code)}/${path}`, { method: 'POST', body: JSON.stringify(payload || {}) });
+  // opened over an Opex / Capex pane: the dialog closes first so the object shows behind it, not under it
+  const closeDialog = () => { if ($('#spDialog').open) $('#spDialog').close(); };
   host.onclick = (e) => {
     const go = e.target.closest('[data-sp-goto]');
-    if (go) return spOpenDetail(go.dataset.spGoto);
+    if (go) { closeDialog(); return spOpenDetail(go.dataset.spGoto); }
     const cpx = e.target.closest('[data-cpx-goto]');
-    if (cpx && typeof cpxOpenDetail === 'function') return cpxOpenDetail(cpx.dataset.cpxGoto);
+    if (cpx && typeof cpxOpenDetail === 'function') { closeDialog(); return cpxOpenDetail(cpx.dataset.cpxGoto); }
   };
   spOnce('#ctUpload', async () => {
     const file = $('#ctFile').files[0];

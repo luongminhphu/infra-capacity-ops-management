@@ -23,6 +23,15 @@ function uiTipFor(label, title) {
   return title && !String(label).includes(String(title)) ? uiInfo(title, label) : '';
 }
 
+/* Step bar. steps: [{label, state: done|current|todo|optional|warn, note}] (spend/workflow.py or any flow). */
+function uiFlow(steps, { label = 'Các bước' } = {}) {
+  const cls = { done: 'done', current: 'cur', optional: 'opt', warn: 'warn' };
+  return `<ol class="ui-flow" aria-label="${esc(label)}">${steps.map(s => {
+    const mark = s.state === 'optional' ? ' <small>(tuỳ chọn)</small>' : s.state === 'done' ? '<span class="sr-only"> (xong)</span>' : s.state === 'warn' ? '<span class="sr-only"> (cần chú ý)</span>' : '';
+    return `<li class="${cls[s.state] || 'todo'}"${s.state === 'current' ? ' aria-current="step"' : ''}><span>${esc(s.label)}${mark}</span>${s.note ? `<small>${esc(s.note)}</small>` : ''}</li>`;
+  }).join('')}</ol>`;
+}
+
 /* ---------- List → detail (MASTER §6, audit FE-20): one keyboard model and one pane / dialog for every page ---------- */
 const uiWide = () => matchMedia('(min-width: 1024px)').matches;
 /* Wide screens: open the selected item of a list, else the first. `paneSel` given → skip when the pane already shows that item. */

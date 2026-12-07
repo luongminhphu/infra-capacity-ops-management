@@ -1393,15 +1393,20 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 .sz-layout.has-result #szAssump:not(.sz-edit)>.sizing-params,
 .sz-layout.has-result #szAssump:not(.sz-edit)>details{display:none;}
 .sz-adj-fold>summary{cursor:pointer;font-weight:var(--fw-semibold);font-size:var(--fs-body-sm);margin-bottom:var(--space-2);}
-/* Hồ sơ chứng từ: flow steps above the detail */
-.db-flow{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-3);list-style:none;margin:0 0 var(--space-3);padding:0;font-size:var(--fs-caption);color:var(--text-secondary);counter-reset:dbf;}
-.db-flow li{counter-increment:dbf;display:flex;align-items:center;gap:var(--space-1);}
-.db-flow li::before{content:counter(dbf);display:inline-grid;place-items:center;width:1.5em;height:1.5em;border-radius:50%;border:1px solid var(--border-strong);font-weight:var(--fw-semibold);}
-.db-flow li.done::before{content:"✓";background:var(--bg-app);}
-.db-flow li.cur{color:var(--text-primary);font-weight:var(--fw-semibold);}
-.db-flow li.cur::before{background:var(--btn-primary-bg);border-color:var(--btn-primary-bg);color:var(--btn-primary-fg);}
+/* uiFlow (ui.js): step bar above a detail — Hồ sơ chứng từ, Opex / Capex wizard. State = glyph + label, never colour alone */
+.ui-flow{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-3);list-style:none;margin:0 0 var(--space-3);padding:0;font-size:var(--fs-caption);color:var(--text-secondary);counter-reset:dbf;}
+.ui-flow li{counter-increment:dbf;display:flex;align-items:baseline;gap:var(--space-1);min-width:0;}
+.ui-flow li::before{content:counter(dbf);flex:none;align-self:center;display:inline-grid;place-items:center;width:1.5em;height:1.5em;border-radius:50%;border:1px solid var(--border-strong);font-weight:var(--fw-semibold);}
+.ui-flow li.done::before{content:"✓";background:var(--bg-app);}
+.ui-flow li.warn::before{content:"!";border-color:var(--text-secondary);font-weight:var(--fw-bold,700);}
+.ui-flow li.opt{font-style:italic;}
+.ui-flow li.cur{color:var(--text-primary);font-weight:var(--fw-semibold);}
+.ui-flow li.cur::before{background:var(--btn-primary-bg);border-color:var(--btn-primary-bg);color:var(--btn-primary-fg);}
+.ui-flow small{font-size:var(--fs-caption);font-weight:var(--fw-regular,400);color:var(--text-secondary);overflow-wrap:anywhere;}
 /* Chi phí: "Hợp đồng & thanh toán" of an Opex item / Capex project */
 .sp-exec{display:grid;gap:var(--space-2);margin-bottom:var(--space-2);}
 .sp-exec-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);}
 .sp-exec-bar{width:100%;max-width:none;}
 .db-title{max-width:640px;margin-bottom:var(--space-3);}
+/* Wizard Opex / Capex: "Liên quan" list and list-row step line */
+.sp-li-s{grid-column:2;font-size:var(--fs-caption);line-height:var(--lh-caption);color:var(--text-secondary);overflow-wrap:anywhere;min-width:0;}
