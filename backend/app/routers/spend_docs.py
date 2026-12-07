@@ -9,7 +9,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from .. import jobruns
@@ -64,6 +64,30 @@ def list_bundles(response: Response, q: str = Query("", max_length=80), project_
                   .group_by(DocItem.bundle_id).all())
     links = svc.link_labels(db, [b.id for b in rows])
     return {"items": [{**svc.out(db, b, detail=False), "itemCount": counts.get(b.id, 0), "links": links[b.id]} for b in rows]}
+
+
+@router.get("/for-payment/{payment_id}")
+def for_payment(payment_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    """Split documents of bundles linked to the payment, its contract, or the contract's Opex / Capex — to pick into the checklist."""
+    p = db.get(ContractPayment, payment_id)
+    if p is None:
+        raise HTTPException(404, "Không tìm thấy đợt thanh toán.")
+    c = db.get(Contract, p.contract_id)
+    conds = [DocLink.payment_id == p.id, DocLink.contract_id == p.contract_id]
+    if c.opex_id:
+        conds.append(DocLink.opex_id == c.opex_id)
+    if c.capex_project_id:
+        conds.append(DocLink.capex_project_id == c.capex_project_id)
+    lines = db.query(PaymentDocument).filter_by(payment_id=p.id).order_by(PaymentDocument.sort_order, PaymentDocument.id).all()
+    rows = (db.query(DocItem, DocBundle).join(DocBundle, DocBundle.id == DocItem.bundle_id)
+            .filter(DocItem.bundle_id.in_(db.query(DocLink.bundle_id).filter(or_(*conds))), DocItem.superseded_at.is_(None), DocItem.file_id.isnot(None))
+            .order_by(DocBundle.id.desc(), DocItem.seq).all())
+    names = dict(db.query(SpendFile.id, SpendFile.original_name).filter(SpendFile.id.in_([i.file_id for i, _ in rows] or [0])).all())
+    return {"payment": {"id": p.id, "seq": p.seq, "status": p.status},
+            "lines": [{"id": d.id, "name": d.name, "required": d.required, "hasFile": bool(d.file_id)} for d in lines],
+            "items": [{"bundleCode": b.code, "bundleTitle": b.title, "itemId": i.id, "title": i.title, "category": i.category,
+                       "categoryLabel": svc.CATEGORIES[i.category], "pageFrom": i.page_from, "pageTo": i.page_to, "fileName": names.get(i.file_id),
+                       "matchDocumentIds": [d.id for d in svc.match_lines(i.category, lines)]} for i, b in rows]}
 
 
 @router.get("/{code}")
@@ -188,8 +212,7 @@ def payment_suggest(code: str, payment_id: int = Query(...), user: User = Depend
     lines = db.query(PaymentDocument).filter_by(payment_id=p.id).order_by(PaymentDocument.sort_order, PaymentDocument.id).all()
     out = []
     for it in db.query(DocItem).filter(DocItem.bundle_id == b.id, DocItem.superseded_at.is_(None), DocItem.file_id.isnot(None)).order_by(DocItem.seq):
-        label = service.norm_name(svc.CATEGORIES[it.category])
-        match = next((d for d in lines if not d.file_id and (label in service.norm_name(d.name) or service.norm_name(d.name) in label)), None)
+        match = next(iter(svc.match_lines(it.category, lines)), None)
         out.append({"itemId": it.id, "title": it.title, "category": it.category, "categoryLabel": svc.CATEGORIES[it.category],
                     "documentId": match.id if match else None, "documentName": match.name if match else None})
     return {"payment": {"id": p.id, "seq": p.seq, "status": p.status, "title": p.title},

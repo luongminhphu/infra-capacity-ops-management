@@ -1438,3 +1438,11 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 .db-view-pages{display:flex;flex-direction:column;gap:12px;max-height:72vh;overflow-y:auto;}
 .db-view-page{margin:0;text-align:center;}
 .db-view-page img{max-width:100%;height:auto;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-surface);}
+.pay-pick-dialog{width:min(720px,calc(100vw - 32px));}
+.pay-pick-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;}
+.pay-pick-item{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px;border:1px solid var(--border);border-radius:var(--radius-sm);}
+.pay-pick-item>div{flex:1 1 220px;min-width:0;}
+.pay-pick-item .muted-sub{display:block;}
+.pay-doc-acts{display:inline-flex;align-items:center;gap:var(--space-1);margin-left:auto;flex-wrap:nowrap;}
+.pay-doc .pay-ai{flex-basis:100%;}
+.pay-doc .pay-ai:empty{display:none;}

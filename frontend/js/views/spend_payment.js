@@ -32,12 +32,13 @@ async function payRender(code) {
     const docs = p.documents.map(x => `<li class="pay-doc">
         <label class="finding-filter-item"><input type="checkbox" data-pay-tick="${esc(p.id)}:${esc(x.id)}" ${x.done ? 'checked' : ''}
           ${p.status !== 'pending' || !spCan('editor') ? 'disabled' : ''}><span>${esc(x.name)}${x.required ? ' ' + uiTag('Bắt buộc') : ''}</span></label>
-        <span class="muted-sub sr-inline">${x.done ? `${esc(x.doneBy || '')} · ${esc(spTime(x.doneAt))}` : 'Chưa có'}</span>
+        <span class="muted-sub sr-inline">${x.done ? `${esc(x.doneBy || '')} · ${esc(spTime(x.doneAt))}` : (x.file ? 'Chưa xác nhận' : 'Chưa có')}</span>
         ${x.file ? `<a href="/api/spend/files/${encodeURIComponent(x.file.id)}" download>${esc(x.file.name)}</a>` : ''}
         ${x.file && /\.pdf$/i.test(x.file.name) && spCan('editor') ? `<button class="btn btn-ghost btn-sm hidden" type="button" data-ai-gate="invoice_read" data-ai-act="invoice" data-ai-url="${esc(`/spend/contracts/${encodeURIComponent(code)}/payments/${p.id}/documents/${x.id}/ai-read`)}" data-ai-out="payAi-${esc(x.id)}">AI đọc hoá đơn</button>` : ''}
         <div class="ai-out pay-ai" id="payAi-${esc(x.id)}" aria-live="polite"></div>
-        ${spCan('editor') && p.status === 'pending' ? `<label class="btn btn-ghost btn-sm pay-file">Đính kèm<input type="file" class="hidden" accept=".pdf,.docx,.xlsx" data-pay-file="${esc(p.id)}:${esc(x.id)}"></label>` : ''}
-        ${spCan('editor') && p.status === 'pending' ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-pay-deldoc="${esc(p.id)}:${esc(x.id)}" aria-label="Xoá hồ sơ ${esc(x.name)}"><i data-lucide="x"></i></button>` : ''}
+        <span class="pay-doc-acts">${spCan('editor') && p.status === 'pending' ? `<label class="btn btn-ghost btn-sm pay-file">Đính kèm<input type="file" class="hidden" accept=".pdf,.docx,.xlsx" data-pay-file="${esc(p.id)}:${esc(x.id)}"></label>` : ''}
+        ${spCan('editor') && p.status === 'pending' && !x.file ? `<button class="btn btn-ghost btn-sm" type="button" data-pay-pick="${esc(p.id)}:${esc(x.id)}">Chọn từ hồ sơ</button>` : ''}
+        ${spCan('editor') && p.status === 'pending' ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-pay-deldoc="${esc(p.id)}:${esc(x.id)}" aria-label="Xoá hồ sơ ${esc(x.name)}"><i data-lucide="x"></i></button>` : ''}</span>
       </li>`).join('');
     const btn = (attr, label, cls = 'btn-ghost', title = '') => `<button class="btn ${cls} btn-sm" type="button" ${attr}${title ? ` title="${esc(title)}"` : ''}>${label}</button>`;
     const acts = [
@@ -152,6 +153,7 @@ function payBind(code) {
       return run(() => apiRequest(`${base}/${encodeURIComponent(id)}/documents`, { method: 'POST',
         body: JSON.stringify({ name, required: mount.querySelector(`[data-pay-newreq="${id}"]`).checked }) }));
     }
+    if ((b = t('[data-pay-pick]'))) { const [p, x] = b.dataset.payPick.split(':').map(Number); return payPick(p, x, () => payRender(code)); }
     if ((b = t('[data-pay-deldoc]'))) { const [p, x] = ids(b.dataset.payDeldoc); return run(() => apiRequest(`${base}/${p}/documents/${x}`, { method: 'DELETE' })); }
     if (t('input, label, a, button')) return;
     if ((b = t('[data-pay-toggle]'))) {
@@ -178,6 +180,33 @@ function payBind(code) {
       return run(() => apiRequest(`${base}/${p}/documents/${x}/file`, { method: 'POST', body: fd }));
     }
   };
+}
+
+/* Pick a split document of Hồ sơ chứng từ (linked to the payment / contract / Opex / Capex) into one checklist line. */
+async function payPick(paymentId, lineId, reload) {
+  let d;
+  try { d = await apiRequest(`/doc-bundles/for-payment/${encodeURIComponent(paymentId)}`); } catch (err) { return spMsg(err.message); }
+  const line = d.lines.find(l => l.id === lineId);
+  const items = [...d.items].sort((a, b) => Number(b.matchDocumentIds.includes(lineId)) - Number(a.matchDocumentIds.includes(lineId)));
+  const dlg = uiDialog('payPickDlg', { title: `Chọn từ hồ sơ${line ? ` · ${line.name}` : ''}`, className: 'pay-pick-dialog' });
+  dlg.body.innerHTML = items.length ? `<ul class="pay-pick-list">${items.map(i => `<li class="pay-pick-item">
+      <div><b>${esc(i.title || i.categoryLabel)}</b>${i.matchDocumentIds.includes(lineId) ? ' ' + uiTag('Khớp loại') : ''}
+        <span class="muted-sub">${esc(i.categoryLabel)} · ${esc(i.bundleCode)}</span></div>
+      ${dbFileBtns(i.bundleCode, { id: i.itemId, pageFrom: i.pageFrom, pageTo: i.pageTo, file: { name: i.fileName || i.title || i.bundleCode } })}
+      <button class="btn btn-secondary btn-sm" type="button" data-pick="${esc(i.bundleCode)}:${esc(i.itemId)}">Gắn vào dòng này</button></li>`).join('')}</ul>`
+    : uiEmpty('Chưa có tài liệu nào. Gắn hồ sơ vào hợp đồng / khoản Opex ở Hồ sơ chứng từ, rồi tách file.');
+  refreshIcons();
+  dlg.body.onclick = async (e) => {
+    const b = e.target.closest('[data-pick]');
+    if (!b) return;
+    const [bundle, itemId] = b.dataset.pick.split(':');
+    try {
+      await apiRequest(`/doc-bundles/${encodeURIComponent(bundle)}/attach-to-payment`, { method: 'POST', body: JSON.stringify({ itemId: Number(itemId), documentId: lineId }) });
+      dlg.close();
+      await reload();
+    } catch (err) { spMsg(err.message); }
+  };
+  dlg.open();
 }
 
 /* ---------- Settings: default checklist (admin) ---------- */
