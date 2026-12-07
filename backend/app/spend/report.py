@@ -258,7 +258,10 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
 
     opex_total = sum(r["amountGross"] for r in rows if r["kind"] == "opex")
     capex_total = total - opex_total
-    if compare["inFilter"] and cur_y["total"]:
+    if compare["inFilter"] and cur_y["total"] and not next_y["total"]:
+        headline = (f"Chưa có Opex / Capex nào cho FY {cur + 1} — lập kế hoạch ở Ngân sách năm sau "
+                    f"(FY {cur}: {service.money_vn(cur_y['total'])}).")
+    elif compare["inFilter"] and cur_y["total"]:
         change = compare["deltaPct"]
         pct = f"{abs(change):.1f}".replace(".", ",")
         headline = (f"Ngân sách FY {cur + 1} {'tăng' if change >= 0 else 'giảm'} {pct}% so với FY {cur} "

@@ -333,8 +333,10 @@ def _detail(db: Session, r: QuoteRequest) -> Dict[str, Any]:
     quotations = db.query(Quotation).filter_by(request_id=r.id).order_by(Quotation.id).all()
     vendors = {v.id: v for v in db.query(SpendVendor).filter(SpendVendor.id.in_([q.vendor_id for q in quotations] or [0]))}
     cpx = db.get(CapexProject, r.capex_project_id) if r.capex_project_id else None
+    opx = db.get(OpexItem, r.opex_id) if r.opex_id else None
     rp = db.get(RenovationProject, r.renovation_project_id) if r.renovation_project_id else None
     sel = next((q for q in quotations if q.id == r.selected_quotation_id), None)
+    link = {"capex_project_id": r.capex_project_id} if r.capex_project_id else {"opex_id": r.opex_id} if r.opex_id else {}
     warnings = []
     if r.estimate_amount is not None and sel is not None:
         sub = _quotation_out(db, sel, vendors)["subtotalVnd"]
@@ -347,7 +349,7 @@ def _detail(db: Session, r: QuoteRequest) -> Dict[str, Any]:
         warnings.append("Chưa có tên viết tắt: " + ", ".join(no_short) + " — nhập ở trang Nhà cung cấp để dùng thống nhất trong tài liệu.")
     return {
         "id": r.id, "code": r.code, "title": r.title, "workstream": r.workstream, "workstreamLabel": qm.WORKSTREAM_LABELS[r.workstream],
-        "description": r.description, "capex": {"code": cpx.code, "name": cpx.name} if cpx else None,
+        "description": r.description, "capex": {"code": cpx.code, "name": cpx.name} if cpx else None, "opexCode": opx.code if opx else None,
         "renovation": {"code": rp.code, "name": rp.name, "floor": rp.floor} if rp else None,
         "estimateAmount": r.estimate_amount, "minQuotes": r.min_quotes, "status": r.status, "statusLabel": STATUS_LABELS[r.status],
         "selectedQuotationId": r.selected_quotation_id, "selectionReason": r.selection_reason,
@@ -357,8 +359,7 @@ def _detail(db: Session, r: QuoteRequest) -> Dict[str, Any]:
         "aiEnabled": ai_platform.enabled(db.get(SpendAiConfig, 1), "quote_extract"),
         "aiCompareEnabled": ai_platform.enabled(db.get(SpendAiConfig, 1), "quote_compare"),
         "aiSummary": _ai_summary_out(r),
-        "contracts": [{"code": c.code, "title": c.title} for c in db.query(Contract).filter_by(capex_project_id=r.capex_project_id)]
-        if r.capex_project_id else [],
+        "contracts": [{"code": c.code, "title": c.title} for c in db.query(Contract).filter_by(**link)] if link else [],
         "createdBy": r.created_by, "createdAt": to_iso_utc(r.created_at), "updatedBy": r.updated_by, "updatedAt": to_iso_utc(r.updated_at),
     }
 
@@ -399,6 +400,13 @@ def list_requests(response: Response, offset: int = Query(default=0, ge=0), limi
              "updatedAt": to_iso_utc(r.updated_at or r.created_at)} for r in rows]
 
 
+def _budget_id(db: Session, model, code: str, label: str) -> int:
+    row = db.query(model.id).filter_by(code=code).first()
+    if not row:
+        _bad(f"Không có {label} {code}.")
+    return row[0]
+
+
 def _apply_request(db: Session, r: QuoteRequest, data: Dict[str, Any]) -> None:
     r.title = service._text(data.get("title"), "tên gói", 255, required=True)
     ws = data.get("workstream") or r.workstream or "other"
@@ -414,14 +422,14 @@ def _apply_request(db: Session, r: QuoteRequest, data: Dict[str, Any]) -> None:
         _bad("Số báo giá tối thiểu không hợp lệ.")
     if not 1 <= r.min_quotes <= 10:
         _bad("Số báo giá tối thiểu từ 1 đến 10.")
-    code = str(data.get("capexCode") or "").strip()
-    if code:
-        p = db.query(CapexProject).filter_by(code=code).first()
-        if not p:
-            _bad(f"Không có dự án Capex {code}.")
-        r.capex_project_id = p.id
-    else:
-        r.capex_project_id = None
+    if "capexCode" in data:       # absent key = keep the link (an old client PUT must not drop it)
+        code = str(data.get("capexCode") or "").strip()
+        r.capex_project_id = _budget_id(db, CapexProject, code, "dự án Capex") if code else None
+    if "opexCode" in data:
+        code = str(data.get("opexCode") or "").strip()
+        r.opex_id = _budget_id(db, OpexItem, code, "khoản Opex") if code else None
+    if r.opex_id and r.capex_project_id:
+        _bad("Gói báo giá gắn với một dự án Capex hoặc một khoản Opex, không cả hai.")
     rcode = str(data.get("renovationCode") or "").strip()
     if rcode:
         rp = db.query(RenovationProject).filter_by(code=rcode).first()
@@ -1122,6 +1130,8 @@ def create_capex_from_quote(code: str, request: Request, data: Dict[str, Any] = 
     q = _selected(db, r)
     if r.capex_project_id:
         raise HTTPException(409, "Gói đã gắn dự án Capex.")
+    if r.opex_id:
+        raise HTTPException(409, f"Gói đã gắn khoản Opex {db.get(OpexItem, r.opex_id).code}.")
     v = db.get(SpendVendor, q.vendor_id)
     vat = Decimal(q.vat_pct) if q.vat_pct is not None else Decimal(10)
     mode = data.get("mode") or "total"
@@ -1168,17 +1178,22 @@ def create_capex_from_quote(code: str, request: Request, data: Dict[str, Any] = 
 def create_contract_from_quote(code: str, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     r = db.query(QuoteRequest).filter(QuoteRequest.code == code).with_for_update().first() or _request(db, code)
     q = _selected(db, r)
-    if not r.capex_project_id:
-        raise HTTPException(409, "Tạo (hoặc gắn) dự án Capex cho gói trước, hợp đồng gắn với dự án Capex.")
-    cpx = db.get(CapexProject, r.capex_project_id)
+    if not (r.capex_project_id or r.opex_id):
+        raise HTTPException(409, "Gắn dự án Capex hoặc khoản Opex cho gói trước.")
     v = db.get(SpendVendor, q.vendor_id)
-    existing = db.query(Contract).filter_by(capex_project_id=cpx.id, vendor_id=v.id).first()
+    if r.opex_id:
+        opx = db.get(OpexItem, r.opex_id)
+        link, owner, year = {"opex_id": opx.id}, opx, opx.fiscal_year
+    else:
+        cpx = db.get(CapexProject, r.capex_project_id)
+        link, owner, year = {"capex_project_id": cpx.id}, cpx, cpx.fiscal_year
+    existing = db.query(Contract).filter_by(vendor_id=v.id, **link).first()
     if existing:
-        raise HTTPException(409, f"Đã có hợp đồng {existing.code} với {service.vendor_label(v)} cho dự án {cpx.code}.")
+        raise HTTPException(409, f"Đã có hợp đồng {existing.code} với {service.vendor_label(v)} cho {owner.code}.")
     c = Contract(title=f"Hợp đồng {r.title} — {service.vendor_label(v)}"[:255], status="draft", current_version_no=0,
-                 created_by=user.username, capex_project_id=cpx.id, vendor_id=v.id, note=f"Tạo từ gói báo giá {r.code}.")
+                 created_by=user.username, vendor_id=v.id, note=f"Tạo từ gói báo giá {r.code}.", **link)
     try:
-        c.code = codes.next_code(db, "contract", cpx.fiscal_year)
+        c.code = codes.next_code(db, "contract", year)
         db.add(c)
         service.audit(db, user, request, "spend.quote.to_contract", code=r.code, contract=c.code)
         db.commit()

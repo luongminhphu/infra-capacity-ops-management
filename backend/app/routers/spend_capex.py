@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..features import require_feature
 from ..models import User
-from ..spend import capex, codes, execution, fiscal, service, settings as spend_settings
+from ..spend import capex, codes, execution, fiscal, service, settings as spend_settings, workflow
 from ..spend.models import CapexItem, CapexProject, Contract, OpexItem, SpendCategory, SpendCostCenter, SpendVendor
 from ..spend.roles import has_role, require_spend
 from ..timeutil import to_iso_utc
@@ -178,6 +178,8 @@ def _detail(db: Session, p: CapexProject) -> Dict[str, Any]:
         "orphanOpex": [{"code": o.code, "title": o.title, "status": o.status, "fiscalYear": o.fiscal_year,
                         "amountGross": o.amount_gross} for o in opex if o.id not in linked_ids],
         "execution": execution.by_line(db, capex_ids=[p.id])[("capex", p.id)],
+        "workflow": workflow.for_lines(db, capex_ids=[p.id])[("capex", p.id)],
+        "refs": workflow.refs(db, "capex", p),
         "contracts": execution.contract_rows(db, db.query(Contract).filter(Contract.capex_project_id == p.id).order_by(Contract.id)),
         "createdBy": p.created_by, "createdAt": to_iso_utc(p.created_at),
         "updatedBy": p.updated_by, "updatedAt": to_iso_utc(p.updated_at),
@@ -193,7 +195,7 @@ def _summary(p: CapexProject, net: int, gross: int, n_items: int) -> Dict[str, A
 
 # ---------------------------------------------------------------- endpoints
 @router.get("")
-def list_projects(fy: Optional[int] = None, status: Optional[str] = None, q: Optional[str] = None,
+def list_projects(fy: Optional[int] = None, status: Optional[str] = None, q: Optional[str] = None, step: Optional[str] = None,
                   user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     qry = db.query(CapexProject)
     if fy:
@@ -203,7 +205,16 @@ def list_projects(fy: Optional[int] = None, status: Optional[str] = None, q: Opt
     if q:
         like = f"%{q.strip()[:100]}%"
         qry = qry.filter((CapexProject.code.ilike(like)) | (CapexProject.name.ilike(like)))
-    projects = qry.order_by(CapexProject.fiscal_year.desc(), CapexProject.id.desc()).limit(500).all()
+    qry = qry.order_by(CapexProject.fiscal_year.desc(), CapexProject.id.desc())
+    if step:   # derived step: filter the whole set, then keep the same 500-row cap
+        every = [(i,) for (i,) in qry.with_entities(CapexProject.id)]
+        flows = workflow.for_lines(db, capex_ids=[r[0] for r in every])
+        keep = [r[0] for r in workflow.filter_ids(every, flows, "capex", step)][:500]
+        by_id = {p.id: p for p in db.query(CapexProject).filter(CapexProject.id.in_(keep))} if keep else {}
+        projects = [by_id[i] for i in keep]
+    else:
+        projects = qry.limit(500).all()
+        flows = workflow.for_lines(db, capex_ids=[p.id for p in projects])
     ids = [p.id for p in projects]
     totals = {pid: (n, g, c) for pid, n, g, c in db.query(
         CapexItem.project_id, func.sum(CapexItem.amount_net), func.sum(CapexItem.amount_gross), func.count(CapexItem.id))
@@ -215,7 +226,7 @@ def list_projects(fy: Optional[int] = None, status: Optional[str] = None, q: Opt
     for p in projects:
         n, g, c = totals.get(p.id, (0, 0, 0))
         on, og = opex.get(p.id, (0, 0))
-        out.append({**_summary(p, n, g, c), "opexCount": on, "opexGross": int(og or 0)})
+        out.append({**_summary(p, n, g, c), "opexCount": on, "opexGross": int(og or 0), "step": workflow.short(flows[("capex", p.id)])})
     return out
 
 

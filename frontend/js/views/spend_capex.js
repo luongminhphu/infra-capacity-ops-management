@@ -5,7 +5,7 @@
    of re-implementing the rules here. Shares spState / helpers with spend.js.
    ========================================================= */
 
-const cpxState = { list: null, filter: { fy: '', status: '', q: '' }, bound: false, error: null, selected: '' };
+const cpxState = { list: null, filter: { fy: '', status: '', q: '', step: '' }, stepLabel: '', bound: false, error: null, selected: '' };
 const CPX_STATUS = { draft: ['na', 'Nháp'], approved: ['ok', 'Đã duyệt'], in_progress: ['ok', 'Đang triển khai'], closed: ['na', 'Đã đóng'] };
 const CPX_OPEX_STATE = { managed: ['na', 'Theo Capex'], confirmed: ['ok', 'Đã xác nhận'], edited: ['warn', 'Đã sửa tay'] };
 // Allowed moves and the role they need — mirrors PROJECT_TRANSITIONS in capex.py (the API re-checks).
@@ -43,7 +43,8 @@ function cpxRender() {
       <span class="hm-lv lv-${esc((CPX_STATUS[p.status] || ['na'])[0])}" aria-hidden="true"></span>
       <span class="sp-li-t">${esc(p.name)}</span>
       <span class="sp-li-r"><b>${spMoney(p.amountGross)}</b>${esc((CPX_STATUS[p.status] || ['', p.statusLabel])[1])}${p.opexCount ? ` · ${esc(p.opexCount)} khoản Opex ${spMoney(p.opexGross)}` : ''}</span>
-      <span class="sp-li-m">${esc(p.code)} · FY ${esc(p.fiscalYear)} · go-live ${spDate(p.goLiveDate)} · ${esc(p.itemCount)} hạng mục${p.ownerName ? ` · ${esc(p.ownerName)}` : ''}</span></li>`).join('');
+      <span class="sp-li-m">${esc(p.code)} · FY ${esc(p.fiscalYear)} · go-live ${spDate(p.goLiveDate)} · ${esc(p.itemCount)} hạng mục${p.ownerName ? ` · ${esc(p.ownerName)}` : ''}</span>
+      ${p.step ? `<span class="sp-li-s">${spStepLine(p.step)}</span>` : ''}</li>`).join('');
   $('#spendMount').innerHTML = `
     <section class="kpi-strip">
       <div class="kpi-cell"><div class="kpi-l">Tổng giá trị Capex (sau VAT)</div><div class="kpi-v">${spMoney(total)}</div><div class="kpi-s">${list.length} dự án theo bộ lọc</div></div>
@@ -56,6 +57,7 @@ function cpxRender() {
       <div class="hm-list">
         <div class="hm-toolbar">
           ${spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="capex" title="Đổ dữ liệu từ file Excel đang quản lý"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-cpx-new><i data-lucide="plus"></i>Thêm dự án</button>' : ''}</div>
+        ${f.step ? `<div class="sp-step-chip"><button class="chip-x" type="button" data-cpx-step-clear>Bước: ${esc(cpxState.stepLabel || f.step)} ✕</button></div>` : ''}
         <div class="sp-search-row">
           <label class="sr-only" for="cpxQ">Tìm dự án Capex</label>
           <input id="cpxQ" type="search" data-cpx-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên dự án">
@@ -96,6 +98,7 @@ function cpxBind() {
     }, 350);
   });
   mount.addEventListener('click', (e) => {
+    if (e.target.closest('[data-cpx-step-clear]')) { cpxState.filter.step = ''; return cpxLoad().then(cpxShow); }
     const row = e.target.closest('[data-cpx-code]');
     if (row) return cpxOpenDetail(row.dataset.cpxCode);
     if (e.target.closest('[data-cpx-new]')) return cpxOpenForm(null);
@@ -128,6 +131,7 @@ async function cpxOpenDetail(code, focus) {
   }
   if ($('#cpxDetail') && uiWide() && $('#spDialog').open) $('#spDialog').close();   // the pane takes over
   const canConfirm = spCan('approver');
+  const nx = spNext(p.workflow);
   const itemRows = p.items.map(it => {
     const o = it.opex;
     const st = o ? CPX_OPEX_STATE[o.state] : null;
@@ -147,6 +151,7 @@ async function cpxOpenDetail(code, focus) {
     <ul class="sp-files">${p.orphanOpex.map(o => `<li><button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-goto="${esc(o.code)}">${esc(o.code)}</button> ${esc(o.title)} <span class="muted-sub">FY ${esc(o.fiscalYear)} · ${spMoney(o.amountGross)}</span></li>`).join('')}</ul>` : '';
   const dl = (label, value) => `<div class="sp-dl-item"><dt>${label}</dt><dd>${value}</dd></div>`;
   const body = `
+    ${spFlowHtml(p.workflow)}
     <div class="sp-detail-head">${spPill(...(CPX_STATUS[p.status] || ['na', p.statusLabel]))}</div>
     ${p.generating ? '' : '<div class="insight-box"><strong>Dự án nháp.</strong> Cột “Gia hạn dự kiến” là bản xem trước; Opex chỉ được sinh khi người có quyền Duyệt duyệt dự án.</div>'}
     <dl class="sp-dl">
@@ -165,11 +170,13 @@ async function cpxOpenDetail(code, focus) {
       <tbody>${itemRows || uiEmptyRow(6, 'Chưa có hạng mục.')}</tbody></table></div>
     <p class="panel-sub">“Theo Capex”: khoản tự cập nhật khi sửa dự án. Đã xác nhận hoặc sửa tay thì không bị ghi đè — nếu kế hoạch đổi sẽ hiện “Lệch kế hoạch”.</p>
     ${orphans}
-    ${spExecHtml(p.execution, p.contracts)}
+    ${spRefsHtml(p.refs)}
+    ${spExecHtml(p.execution, p.contracts, spCan('approver') ? '<button class="btn btn-ghost btn-sm" type="button" data-pp-import-for="1"><i data-lucide="upload"></i>Nhập tờ trình đã duyệt (PDF)</button>' : '')}
     ${dbLinkedBlock('capex', p.id)}`;
   const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
   const moves = (CPX_MOVES[p.status] || []).filter(([, , role]) => spCan(role))
-    .map(([to, label]) => btn(`data-cpx-move="${esc(to)}"`, label, to === 'approved' ? 'btn-primary' : 'btn-secondary')).join('');
+    .map(([to, label]) => to === 'approved' && nx && nx.action === 'cpx-approve'
+      ? btn(`data-cpx-move="approved"`, spNextLabel(nx), 'btn-primary') : btn(`data-cpx-move="${esc(to)}"`, label, 'btn-secondary')).join('');
   const actions = [
     spCan('admin') ? btn('id="cpxDelete"', 'Xoá', 'btn-secondary btn-danger') : '',
     '<span class="src-spacer"></span>',
@@ -177,17 +184,20 @@ async function cpxOpenDetail(code, focus) {
     spCan('editor') ? btn('id="cpxProposal"', 'Soạn tờ trình') : '',
     spCan('editor') && p.status !== 'closed' ? btn('id="cpxEdit"', 'Sửa') : '',
     moves,
+    nx && nx.action !== 'cpx-approve' ? btn('id="cpxNext"', spNextLabel(nx), 'btn-primary') : '',
   ].join('');
   cpxState.selected = p.code;
   const host = uiPaneOrDialog('#cpxDetail', esc(p.name), p.code, body, actions);
   uiListSelect('#cpxList', 'cpxCode', p.code, focus);
   dbHydrate(host);
   host.onclick = async (e) => {
+    if (spHandleRef(e)) return;
     const go = e.target.closest('[data-sp-goto]');
     if (go) return spOpenDetail(go.dataset.spGoto);
     const ct = e.target.closest('[data-ct-goto]');
     if (ct && typeof ctOpenDetail === 'function') return ctOpenDetail(ct.dataset.ctGoto);
     if (e.target.closest('[data-ct-new-for]') && typeof ctOpenCreate === 'function') return ctOpenCreate({ kind: 'capex', code: p.code, title: `Hợp đồng ${p.name}` });
+    if (e.target.closest('[data-pp-import-for]') && typeof ppOpenImport === 'function') return ppOpenImport({ capexCode: p.code, subject: p.name });
     const mv = e.target.closest('[data-cpx-move]');
     if (mv) {
       if (mv.dataset.cpxMove === 'draft' && !await uiConfirm('Trả về nháp sẽ xoá các Opex dự kiến chưa xác nhận của dự án. Tiếp tục?')) return;
@@ -199,6 +209,7 @@ async function cpxOpenDetail(code, focus) {
     }
   };
   spOnce('#cpxEdit', async () => cpxOpenForm(p));
+  spOnce('#cpxNext', async () => spRunNext(nx, 'capex', p.code, p.name));
   spOnce('#cpxProposal', async () => { if (typeof ppOpenCreate === 'function') ppOpenCreate({ capexCode: p.code, subject: p.name }); });
   spOnce('#cpxConfirm', async () => {
     const codes = $$('[data-cpx-pick]:checked').map(b => b.dataset.cpxPick);

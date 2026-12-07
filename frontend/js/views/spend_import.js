@@ -7,15 +7,19 @@
 
 const spImp = { kind: null, file: null, preview: null };
 const SP_IMP_ACTION = { create: ['ok', 'Tạo mới'], skip: ['na', 'Bỏ qua'], error: ['crit', 'Lỗi'] };
+const SP_IMP_LABEL = { opex: 'Opex', capex: 'Capex', contract: 'Hợp đồng & đợt' };
+const SP_IMP_UNIT = { opex: 'khoản Opex', capex: 'dự án Capex', contract: 'hợp đồng' };
 const SP_IMP_STATUS = { planned: 'Dự kiến', active: 'Đang hiệu lực', renewed: 'Đã gia hạn', stopped: 'Ngừng',
   draft: 'Nháp', approved: 'Đã duyệt', in_progress: 'Đang triển khai', closed: 'Đã đóng' };
 
 function spImpOpen(kind) {
   spImp.kind = kind; spImp.file = null; spImp.preview = null;
-  const label = kind === 'opex' ? 'Opex' : 'Capex';
+  const label = SP_IMP_LABEL[kind];
   const dlg = uiDialog('spImportDlg', { title: `Nhập ${label} từ Excel`, className: 'sp-import-dlg' });
   dlg.body.innerHTML = `
-    <p class="panel-sub">${kind === 'opex'
+    <p class="panel-sub">${kind === 'contract'
+      ? 'Mỗi dòng là một đợt thanh toán; các dòng cùng Mã Opex / Capex và Tên hợp đồng gộp thành một hợp đồng ở trạng thái Nháp (bản ký PDF tải sau). Dòng có Ngày trả được ghi là đã trả trước khi dùng ICO.'
+      : kind === 'opex'
       ? 'Dùng file mẫu hoặc chính file Excel đang theo dõi: chỉ cần một dòng tiêu đề có các cột Loại chi phí, Nội dung dịch vụ, Nhà cung cấp, Ngày bắt đầu, Số tiền (tên cột tiếng Việt hoặc tiếng Anh, có thể có dòng tiêu đề bảng phía trên). Các kỳ nối tiếp của cùng dịch vụ được tự liên kết “Đã gia hạn”.'
       : 'Mỗi dòng là một hạng mục; các dòng cùng Tên dự án (+ Năm tài chính) gộp thành một dự án, ô tên dự án để trống = dự án của dòng trên. Dự án đã duyệt sẽ tự sinh Opex gia hạn cho hạng mục có số năm bảo hành.'}
       Dòng đã có trong hệ thống được bỏ qua, nên nhập lại cùng một file không tạo trùng.</p>
@@ -64,11 +68,17 @@ function spImpRender(body) {
   const pv = spImp.preview, s = pv.summary, kind = spImp.kind;
   const head = `<div class="sp-imp-sum">
       <span>Sheet “${esc(pv.sheet)}”, tiêu đề dòng ${esc(pv.headerRow)} · nhận ${esc(Object.keys(pv.columns).length)} cột</span>
-      ${spPill('ok', `${s.create} ${kind === 'opex' ? 'dòng' : 'dự án'} tạo mới`)} ${s.skip ? spPill('na', `${s.skip} bỏ qua`) : ''} ${s.error ? spPill('crit', `${s.error} lỗi`) : ''}
-      ${kind === 'opex' ? `${s.renewedLinks ? spPill('ok', `${s.renewedLinks} liên kết gia hạn`) : ''} · tổng sau VAT ${spMoney(s.amountGross)}` : ` · ${esc(s.items)} hạng mục${s.orphans ? ` · ${esc(s.orphans)} dòng không có tên dự án` : ''}`}
+      ${spPill('ok', `${s.create} ${kind === 'opex' ? 'dòng' : kind === 'capex' ? 'dự án' : 'hợp đồng'} tạo mới`)} ${s.skip ? spPill('na', `${s.skip} bỏ qua`) : ''} ${s.error ? spPill('crit', `${s.error} lỗi`) : ''}
+      ${kind === 'contract' ? ` ${esc(s.payments)} đợt · ${esc(s.paid)} đã trả · tổng đã trả ${spMoney(s.amountPaid)}`
+      : kind === 'opex' ? `${s.renewedLinks ? spPill('ok', `${s.renewedLinks} liên kết gia hạn`) : ''} · tổng sau VAT ${spMoney(s.amountGross)}` : ` · ${esc(s.items)} hạng mục${s.orphans ? ` · ${esc(s.orphans)} dòng không có tên dự án` : ''}`}
     </div>`;
   let table;
-  if (kind === 'opex') {
+  if (kind === 'contract') {
+    table = `<table class="data-table"><thead><tr><th></th><th>Hợp đồng</th><th>Gắn với</th><th class="num">Đợt</th><th class="num">Đã trả</th><th>Ghi chú</th></tr></thead><tbody>
+      ${pv.contracts.map(c => `<tr><td>${spPill(...SP_IMP_ACTION[c.action])}</td><td class="wrap">${esc(c.title || '—')}<span class="muted-sub">dòng ${esc(c.row)}${c.vendorName ? ` · ${esc(c.vendorName)}` : ''}</span></td>
+        <td>${esc(c.line || '—')}</td><td class="num">${esc(c.payments.length)}</td><td class="num">${esc(c.payments.filter(p => p.paidAt).length)}</td>
+        <td class="wrap">${c.action === 'create' ? esc(c.reason || '') : (c.errors || []).map(t => `<span class="tone-crit">${esc(t)}</span>`).join('<br>') || esc(c.reason || '')}</td></tr>`).join('')}</tbody></table>`;
+  } else if (kind === 'opex') {
     table = `<table class="data-table"><thead><tr><th>Dòng</th><th></th><th>Nội dung</th><th>Nhà cung cấp</th><th>Thời hạn</th><th class="num">Trước VAT</th><th>Trạng thái</th><th>Ghi chú</th></tr></thead><tbody>
       ${pv.rows.map(r => `<tr><td class="num">${esc(r.row)}</td><td>${spPill(...SP_IMP_ACTION[r.action])}</td>
         <td class="wrap">${esc(r.title || '—')}<span class="muted-sub">${esc(r.categoryName || '')}</span></td><td class="wrap">${esc(r.vendorName || '—')}</td>
@@ -82,11 +92,14 @@ function spImpRender(body) {
         <td class="wrap">${spImpIssues(p)}${p.rows.filter(r => r.errors.length).map(r => `<br><span class="tone-crit">Dòng ${esc(r.row)}: ${esc(r.errors.join('; '))}</span>`).join('')}</td></tr>`).join('')}</tbody></table>`;
   }
   const n = s.create;
-  body.querySelector('[data-imp-result]').innerHTML = `${head}<div class="table-scroll sp-imp-table">${table}</div>
+  const mapped = Object.entries(pv.headers || {}).filter(([f]) => pv.columns[f]);
+  const mapHtml = mapped.length ? `<details class="sp-imp-map"><summary>Cột trong file → hiểu là</summary><div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Cột trong file</th><th>Hiểu là</th></tr></thead><tbody>
+      ${mapped.map(([f, h]) => `<tr><td class="wrap">${esc(h)}</td><td>${esc(pv.columns[f])}</td></tr>`).join('')}</tbody></table></div></details>` : '';
+  body.querySelector('[data-imp-result]').innerHTML = `${head}${mapHtml}<div class="table-scroll sp-imp-table">${table}</div>
     <div class="sim-actions">
-      ${s.error ? `<label class="finding-filter-item"><input type="checkbox" data-imp-skip><span>Chỉ nhập ${n} ${kind === 'opex' ? 'dòng' : 'dự án'} hợp lệ, bỏ qua dòng lỗi</span></label>` : ''}
+      ${s.error ? `<label class="finding-filter-item"><input type="checkbox" data-imp-skip><span>Chỉ nhập ${n} ${kind === 'opex' ? 'dòng' : kind === 'capex' ? 'dự án' : 'hợp đồng'} hợp lệ, bỏ qua dòng lỗi</span></label>` : ''}
       <span class="src-spacer"></span>
-      <button class="btn btn-primary btn-sm" type="button" data-imp-commit ${n && !s.error ? '' : 'disabled'}>Nhập ${n} ${kind === 'opex' ? 'khoản Opex' : 'dự án Capex'}</button>
+      <button class="btn btn-primary btn-sm" type="button" data-imp-commit ${n && !s.error ? '' : 'disabled'}>Nhập ${n} ${SP_IMP_UNIT[kind]}</button>
     </div>`;
   const skip = body.querySelector('[data-imp-skip]'), go = body.querySelector('[data-imp-commit]');
   if (skip) skip.onchange = () => { go.disabled = !(skip.checked && n); };
@@ -96,7 +109,7 @@ function spImpRender(body) {
     try {
       const fd = new FormData(); fd.append('file', spImp.file);
       const r = await apiRequest(`/spend/import/commit?kind=${kind}&skipErrors=${skip && skip.checked ? 'true' : 'false'}`, { method: 'POST', body: fd });
-      body.querySelector('[data-imp-result]').innerHTML = `<div class="insight-box"><strong>Đã nhập ${esc(r.created.length)} ${kind === 'opex' ? 'khoản Opex' : 'dự án Capex'}.</strong>
+      body.querySelector('[data-imp-result]').innerHTML = `<div class="insight-box"><strong>Đã nhập ${esc(r.created.length)} ${SP_IMP_UNIT[kind]}.</strong>
         ${r.created.length ? `<span class="muted-sub">${esc(r.created.slice(0, 30).join(', '))}${r.created.length > 30 ? '…' : ''}</span>` : ''}</div>`;
       uiSetStatus('#spImpMsg', '', '');
       spImpReload();
@@ -109,6 +122,7 @@ async function spImpReload() {
     await spLoadMeta(true);              // new vendors
     if (spState.sub === 'capex' && typeof renderCapexPage === 'function') await renderCapexPage();
     else if (spState.sub === 'opex') { await spLoadList(); spRenderPage(); }
+    else if (spState.sub === 'contracts' && typeof ctRefresh === 'function') await ctRefresh();
   } catch (err) { /* the list refreshes on the next visit */ }
 }
 

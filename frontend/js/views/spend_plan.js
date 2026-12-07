@@ -97,7 +97,7 @@ function bpRender() {
     const noPrice = BP_DEVICE(l) && !l.amountNet && l.included && !l.appliedCode;
     const flags = [l.stale ? spPill('warn', 'Nguồn đã thay đổi') : '', cut.has(l.id) ? spPill('crit', 'Vượt trần') : '',
       noVendor ? spPill('warn', 'Thiếu nhà cung cấp') : '', noPrice ? spPill('warn', 'Chưa có giá dự toán') : '',
-      l.appliedCode ? spPill('ok', `Đã tạo ${l.appliedCode}`) : ''].join(' ');
+      l.appliedCode ? `${spPill('ok', 'Đã tạo')} ${spRefLink(l.appliedCode)}` : ''].join(' ');
     return `<tr class="sp-row${l.included ? '' : ' bp-out'}" data-bp-line="${esc(l.id)}" tabindex="0">
       <td>${editable ? `<input type="checkbox" data-bp-inc="${esc(l.id)}" ${l.included ? 'checked' : ''} aria-label="Đưa vào kế hoạch">` : (l.included ? '✓' : '—')}</td>
       <td><b>${esc(BP_SOURCE[l.source])}</b><span class="muted-sub">${esc(l.sourceCode || l.kind.toUpperCase())}</span></td>
@@ -107,7 +107,7 @@ function bpRender() {
       <td class="num">${l.amountMode === 'manual' ? 'Nhập tay' : bpPct(l.effectiveUpliftPct)}</td>
       <td class="num"><b>${spMoney(l.amountGross)}</b><span class="muted-sub">trước VAT ${spMoney(l.amountNet)}</span></td>
       <td>${esc(BP_PRIORITY[l.priority])}</td>
-      ${act ? `<td class="num">${spMoney(a ? a.actual : 0)}${a && a.refs.length ? `<span class="muted-sub">${esc(a.refs.join(', '))}</span>` : ''}</td>
+      ${act ? `<td class="num">${spMoney(a ? a.actual : 0)}${a && a.refs.length ? `<span class="muted-sub">${a.refs.map(spRefLink).join(' ')}</span>` : ''}</td>
                <td class="num ${a && a.variance > 0 ? 'tone-bad' : ''}">${a ? spMoney(a.variance) : '—'}</td>` : ''}
       <td class="wrap">${esc(l.note || '')}</td></tr>`;
   }).join('');
@@ -116,7 +116,7 @@ function bpRender() {
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Phát sinh ngoài kế hoạch</div>
         <p class="panel-sub">Opex / Capex của FY ${esc(p.fiscalYear)} không thuộc dòng nào của kế hoạch — tổng ${spMoney(act.unplannedTotal)}.</p></div></div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mã</th><th>Nội dung</th><th class="num">Sau VAT</th></tr></thead>
-      <tbody>${act.unplanned.map(u => `<tr><td><b>${esc(u.code)}</b></td><td class="wrap">${esc(u.title)}</td><td class="num">${spMoney(u.amountGross)}</td></tr>`).join('')}</tbody></table></div></section>` : '';
+      <tbody>${act.unplanned.map(u => `<tr><td>${spRefLink(u.code)}</td><td class="wrap">${esc(u.title)}</td><td class="num">${spMoney(u.amountGross)}</td></tr>`).join('')}</tbody></table></div></section>` : '';
   mount.innerHTML = `
     <section class="panel">
       <div class="panel-head">
@@ -415,6 +415,7 @@ function bpBind() {
       await bpCall(`/spend/plans/${p.id}/${cmd}`, { method: 'POST', body: JSON.stringify(body) }, ok);
       return;
     }
+    if (spHandleRef(e)) return;
     if (e.target.closest('[data-bp-inc]')) return;           // handled by change
     const row = e.target.closest('[data-bp-line]');
     if (row) bpOpenLine(Number(row.dataset.bpLine));
