@@ -60,8 +60,8 @@ Tài chính PR3: `/impeccable critique` từ 29/40 lên ≥ 36/40 (vươn 40). N
 | P-11 | Biểu đồ Tổng quan — dữ liệu (C Gate 1 biểu đồ F1, F3, F4, F2 NCC "Khác"): dòng tiền theo tháng ở `execution.py` + hằng đẳng thức, ma trận hết hạn nhóm loại × tháng từ `exp_rows`, độ phủ lịch, dòng Khác NCC; test số liệu | P-2b | Cao (tiền) | done |
 | P-11b | Sửa Gate 2 P-11: trục FY liền, ma trận ≤ 12 quý + "Sau", helper tháng / quý ở fiscal.py, test nối dây endpoint + Capex | P-11 | Cao (tiền) | done |
 | P-12 | Biểu đồ Tổng quan — web: khối năm thành bullet (ngân sách / lịch / đã trả), heatmap hết hạn bảng HTML, dòng tiền theo tháng Chart.js 3 series + độ phủ, dòng Khác NCC + câu top 3; 1440 + 390, sáng / tối, tương phản | P-11 | TB | done |
-| P-R | Agent rà bảng "Mức 4" 9 trang × 2 khổ, ra task bổ sung | P-8c, P-2b, P-6c, P-12 | — | todo |
-| P-10 | Chấm lại critique dual-agent (tối đa 2 vòng) | P-R | — | todo |
+| P-R | Agent rà bảng "Mức 4" 9 trang × 2 khổ, ra task bổ sung | P-8c, P-2b, P-6c, P-12 | — | doing |
+| P-10 | Chấm lại critique dual-agent (tối đa 2 vòng) | P-R | — | doing |
 
 # Hoãn (rà soát 07/12/2026 — nguồn duy nhất cho việc hoãn; làm xong thì xoá dòng)
 
