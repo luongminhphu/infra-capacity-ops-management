@@ -34,7 +34,7 @@ class _SafeCsvWriter:
 
 
 
-@router.get("/csv")
+@router.get("/csv", summary="Tải CSV host, VM hoặc phát hiện compliance")
 def export_csv(
     type: str = Query(default="hosts", pattern="^(hosts|vms|findings)$"),
     vcenter: Optional[str] = Query(default="all"),
@@ -115,7 +115,7 @@ def _safe_sheet_name(name: str) -> str:
     return "".join(c for c in name if c not in bad)[:31] or "Sheet"
 
 
-@router.post("/xlsx")
+@router.post("/xlsx", summary="Tải Excel từ dữ liệu bảng đã dựng sẵn ở giao diện")
 def export_xlsx(payload: XlsxPayload, user: User = Depends(get_current_user)):
     try:
         from openpyxl import Workbook

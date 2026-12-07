@@ -15,7 +15,7 @@ from ..security import get_current_user, require_admin
 router = APIRouter(prefix="/api/monthly-report", tags=["monthly-report"])
 
 
-@router.get("/report.pdf")
+@router.get("/report.pdf", summary="Tải PDF báo cáo tháng")
 def report_pdf(month: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..report_monthly import build_pdf
     from ..spend.fiscal import today_vn
@@ -26,12 +26,12 @@ def report_pdf(month: Optional[str] = Query(None), user: User = Depends(get_curr
     return attachment(build_pdf(service.build(db, m), user.display_name or user.username), service.filename(m))
 
 
-@router.get("/settings")
+@router.get("/settings", summary="Đọc cài đặt báo cáo tháng")
 def get_settings_(user: User = Depends(require_admin), db: Session = Depends(get_db)):
     return service.config_out(db)
 
 
-@router.put("/settings")
+@router.put("/settings", summary="Lưu cài đặt báo cáo tháng")
 def put_settings(data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
     try:
         row = service.save_config(db, data, user.username)
@@ -44,7 +44,7 @@ def put_settings(data: Dict[str, Any] = Body(...), user: User = Depends(require_
     return service.config_out(db)
 
 
-@router.post("/run")
+@router.post("/run", summary="Dựng và gửi báo cáo tháng trước ngay")
 def run_now(user: User = Depends(require_admin), db: Session = Depends(get_db)):
     """Build / queue last month's report now (outside the first working day); still one e-mail per recipient per month."""
     if not service.config(db).enabled:
@@ -58,7 +58,7 @@ def run_now(user: User = Depends(require_admin), db: Session = Depends(get_db)):
     return {"result": res, **service.config_out(db)}
 
 
-@router.post("/run-weekly")
+@router.post("/run-weekly", summary="Gửi bản tin tuần trước ngay")
 def run_weekly_now(user: User = Depends(require_admin), db: Session = Depends(get_db)):
     """Queue / send last week's digest now (outside the due day); still one e-mail per recipient per week. A dry run only queues."""
     c = service.config(db)
@@ -73,7 +73,7 @@ def run_weekly_now(user: User = Depends(require_admin), db: Session = Depends(ge
     return {"result": res, **service.config_out(db)}
 
 
-@router.get("/weekly/preview")
+@router.get("/weekly/preview", summary="Xem trước bản tin tuần, không gửi")
 def weekly_preview(user: User = Depends(require_admin), db: Session = Depends(get_db)):
     """Last week's digest as it would be mailed (subject + HTML for a sandboxed iframe); sends nothing."""
     from ..spend.fiscal import today_vn

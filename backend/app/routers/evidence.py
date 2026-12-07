@@ -25,7 +25,7 @@ def _build(db: Session, period: str, user: User):
     return d, build_pdf(d, name)
 
 
-@router.get("/iso27001.zip")
+@router.get("/iso27001.zip", summary="Tải gói bằng chứng ISO 27001 (.zip) theo kỳ")
 def evidence_zip(period: str = Query(..., max_length=7), user: User = Depends(require_admin), db: Session = Depends(get_db)):
     from .. import report_archive
     d, summary = _build(db, period, user)
@@ -37,7 +37,7 @@ def evidence_zip(period: str = Query(..., max_length=7), user: User = Depends(re
     return attachment(data, service.filename(d["period"], "zip"))
 
 
-@router.get("/iso27001.pdf")
+@router.get("/iso27001.pdf", summary="Tải PDF tổng hợp bằng chứng ISO 27001 theo kỳ")
 def evidence_pdf(period: str = Query(..., max_length=7), user: User = Depends(require_admin), db: Session = Depends(get_db)):
     d, summary = _build(db, period, user)
     return attachment(summary, service.filename(d["period"], "pdf"))
