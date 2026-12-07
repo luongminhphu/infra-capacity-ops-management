@@ -35,8 +35,9 @@ Tài chính PR3: `/impeccable critique` từ 29/40 lên ≥ 36/40 (vươn 40). N
 # Task (thứ tự: P-3a → P-1 → P-7 → P-5 → P-3b → P-4a → P-4b → P-9 → P-8a/b/c; P-2, P-2b, P-6 song song)
 | ID | Mô tả (heuristic) | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| P-3a | `spOnce` kiểm form theo `data-validate`; dòng đầu khung 3 trạng thái (làm được / "Chờ <vai trò>: …" / đã xong) cho Opex, Capex, HĐ, Đợt, Tờ trình, Hồ sơ; bước kế của Tờ trình / Hồ sơ / Đợt theo trạng thái hồ sơ (một bảng mỗi loại); nhãn nút chính cùng dạng "Bước tiếp: …" (H4, H1) | — | Cao | todo |
-| P-1 | Ô sau VAT một giá trị; lỗi ngày cùng kiểu (xác định phần tử trước); Bộ lọc khoảng ngày có nhãn Từ / Đến; tải file lỗi giữ file + "Thử lại" (H5, H9, H6) | P-3a | TB | todo |
+| P-3a | `spOnce` kiểm form theo `data-validate`; dòng đầu khung 3 trạng thái (làm được / "Chờ <vai trò>: …" / đã xong) cho Opex, Capex, HĐ, Đợt, Tờ trình, Hồ sơ; bước kế của Tờ trình / Hồ sơ / Đợt theo trạng thái hồ sơ (một bảng mỗi loại); nhãn nút chính cùng dạng "Bước tiếp: …" (H4, H1) | — | Cao | done (1ea1010), Gate 2 → P-3c |
+| P-3c | Sửa Gate 2 P-3a: helper đầu khung chung, không "Đã xong" sai, nhãn Soạn AI, data-validate tách, một "Bước tiếp" mỗi khung HĐ, docs (H1, H4) | P-3a | TB | doing |
+| P-1 | Ô sau VAT một giá trị; lỗi ngày cùng kiểu (xác định phần tử trước); Bộ lọc khoảng ngày có nhãn Từ / Đến; tải file lỗi giữ file + "Thử lại" (H5, H9, H6) | P-3c, P-6 | TB | todo |
 | P-7 | Lỗi máy chủ chỉ đúng ô (C Gate 1 F3) + handler `RequestValidationError` tiếng Việt (H9) | P-1 | Cao | todo |
 | P-5 | Nhãn khối Hồ sơ khoản chi từ dữ liệu; J / K chuyển focus; HĐ danh sách "chưa có bản" khớp Bản ký (H1) | P-7 | TB | todo |
 | P-3b | Một kiểu tab trạng thái + một thứ tự thanh công cụ danh sách (H4) | P-5 | TB | todo |
@@ -46,7 +47,7 @@ Tài chính PR3: `/impeccable critique` từ 29/40 lên ≥ 36/40 (vươn 40). N
 | P-8a | Mọi ô gõ mã (gắn HĐ ở Tờ trình, Nhập tờ trình, mã Opex / Capex của HĐ) thành chọn từ danh sách thật (H5, H6) | P-9 | TB | todo |
 | P-8b | Ctrl K "Gần đây" (pref server, chỉ hồ sơ Tài chính, lọc quyền) + thao tác Tài chính, không báo giá (H6) | P-8a | TB | todo |
 | P-8c | Đợt % ↔ số tiền, tổng / giá trị HĐ, làm tròn chung với `ctPlanSave` + test (H5) | P-8b | TB (tiền) | todo |
-| P-2 | Ngân sách năm sau so cùng loại trong `budget_plan.summary` + Excel + test 3 ca; câu kết luận đầu trang; Trần "Không đặt" (H2) | — | TB (quy tắc 11) | todo |
+| P-2 | Ngân sách năm sau so cùng loại trong `budget_plan.summary` + Excel + test 3 ca; câu kết luận đầu trang; Trần "Không đặt" (H2) | — | TB (quy tắc 11) | done (4f0aff0) |
 | P-2b | Tổng quan "So với năm nay" cùng loại, cùng trường cho trang / PDF / Excel / bản tin AI + test (H2) | P-2 | TB | todo |
 | P-6 | Back / Forward toàn app (push ở cú bấm, cờ popstate, sheet, không mang query), `hashchange` hỏi `uiMayLeave`, race `pending` spend + infra (H3) | — (chủ sản phẩm đồng ý 07/12) | Cao | doing |
 | P-R | Agent rà bảng "Mức 4" 9 trang × 2 khổ, ra task bổ sung | P-8c, P-2b, P-6 | — | todo |

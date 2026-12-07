@@ -13,3 +13,12 @@ PR2 (#301) đã gom vào `HISTORY.md`; bản đầy đủ `git show 398720b:.vib
 - F9 Minor → Accepted: không đổi phép đếm; đổi nhãn ("Hết hạn trong 12 tháng" / "Sắp hết hạn ≤ N ngày").
 - Q4 dao động critique → Deferred (tốn 2 lượt chấm; P-10 chấm dual-agent như cũ).
 - A1–A4 → ghi vào brief P-1 / P-9 / P-3a (xác định đúng phần tử trước khi sửa; Hướng dẫn hỏng ở `spend-item`; nhãn "Chỉ điền dữ liệu" đổi động từ).
+
+## Gate 2 P-3a (07/12) — PASS WITH CONCERNS, sửa ở P-3c
+- F1 [Major] nút chính Tờ trình nháp ghi "Soạn file" nhưng gọi AI → Accepted: nhãn theo cờ AI ("Soạn bằng AI" khi bật).
+- F2 [Major] "Đã xong — Hoàn tất" khi còn việc vai trò khác → Accepted: helper không nói "Đã xong" khi `wf.terminal` (chỉ nhãn), có `wf.note` hoặc bước `warn`; Opex `planned` → nút chính "Xác nhận" cho approver, "Chờ người duyệt: Xác nhận" cho người khác; Capex có lệnh theo `status` còn lại cũng vậy. Q1: suy theo `status` ở JS (dữ liệu hồ sơ, không phải suy chuỗi workflow) — đổi backend để sau nếu P-R thấy lệch.
+- F3 [Major, quy tắc 12] mẫu 3 trạng thái chép 5 nơi → Accepted: một helper `spHead` ở `spend.js`, bảng bước chỉ giữ dữ liệu, dùng `spNextLabel`.
+- F4 [Minor] `split` / `retry` / Tách mất kiểm ngày → Accepted: `data-validate`.
+- F5 [Minor] nhiều "Bước tiếp:" trong khung HĐ → Accepted: danh sách đợt nhãn trần + `btn-secondary`, không tag state.
+- F6 [Minor] Hướng dẫn lệch nhãn → Accepted.
+- A1 (tag dài ở 390) → kiểm trong P-3c bằng ui_audit; A2 (`SP_ROLE` thiếu vai trò) → fallback "Chờ người có quyền".
