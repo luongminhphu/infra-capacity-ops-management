@@ -90,6 +90,17 @@ window.addEventListener('ico:navigated', () => {
 const SP_RANK = { none: 0, viewer: 1, editor: 2, approver: 3, admin: 4 };
 const spCan = (min) => SP_RANK[(spState.meta && spState.meta.role) || 'none'] >= SP_RANK[min];
 const spMoney = (v) => uiMoney(v, 'VND', 3);
+/* Same rule as spend/payments.py::share / split: ROUND_HALF_UP on whole đồng, the last part takes the remainder.
+   BigInt keeps value x weight exact above 2^53; weights are scaled to hundredths (the form sends 2-decimal percents). */
+function spShare(value, w, whole = 100) {
+  const a = BigInt(Math.round(w * 100)), b = BigInt(Math.round(whole * 100));
+  return Number((2n * BigInt(value) * a + b) / (2n * b));
+}
+function spSplit(value, weights) {
+  const whole = weights.reduce((s, w) => s + w, 0);
+  const out = weights.slice(0, -1).map(w => spShare(value, w, whole));
+  return [...out, value - out.reduce((s, a) => s + a, 0)];
+}
 const spDate = (iso) => iso ? esc(String(iso).slice(0, 10).split('-').reverse().join('/')) : '—';
 // API timestamps are UTC (offset attached); a bare one is UTC too. Shown in the viewer's local time.
 const spTime = (iso) => {

@@ -380,9 +380,7 @@ function ctPlanDialog(c, reopen) {
     const t = $('#ctPlanTpl').value, v = ref ?? (Number($('#ctPlanValue') ? $('#ctPlanValue').value : 0) || null);
     $('#ctPlanPartsF').classList.toggle('hidden', t !== 'split');
     $('#ctPlanCycleNote').classList.toggle('hidden', t !== 'cycle');
-    // same rule as spend/payments.py::split: ROUND_HALF_UP on whole đồng, the last instalment takes the remainder
-    const amounts = v && partsOk() ? parts().map((x, i, a) => (i < a.length - 1 ? Math.floor((v * x + 50) / 100) : 0)) : [];
-    if (amounts.length) amounts[amounts.length - 1] = v - amounts.reduce((s, a) => s + a, 0);
+    const amounts = Number.isInteger(v) && v > 0 && partsOk() ? spSplit(v, parts()) : [];
     let txt = v ? `Giá trị chia: ${uiMoney(v)}.` : 'Nhập giá trị hợp đồng để chia đợt.';
     if (t === 'full') txt += ' 1 đợt.';
     else if (t === 'split') txt += partsOk() ? ` ${parts().length} đợt: ${parts().map((x, i) => `${x}%${v ? ` = ${uiMoney(amounts[i])}` : ''}`).join(' · ')}.` : ' Tỷ lệ phải là 2–12 số nguyên dương, tổng 100.';

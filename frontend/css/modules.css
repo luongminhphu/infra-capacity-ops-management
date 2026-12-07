@@ -1570,3 +1570,5 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 /* beat `.sp-form .field span` (caption grey, medium) so chips and list status keep their own look */
 .sp-form .field .cp-chip{color:var(--text-primary);font-weight:var(--fw-regular,400);}
 .sp-form .field .cp-list span.muted-sub{color:var(--text-secondary);}
+.pay-total{margin:var(--space-2,8px) 0;color:var(--text-secondary);}
+.pay-total b{color:var(--text-primary);}
