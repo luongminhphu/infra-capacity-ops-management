@@ -291,8 +291,8 @@ const VIEWS = {
   agenda: { section: '#viewAgenda', render: () => callIf('renderAgendaView') },
   infra: { section: '#viewInfra', module: 'infra', render: () => callIf('renderInfraView'),
     sub: { pending: null,
-           get: () => (typeof infraState !== 'undefined' ? infraState.sub : VIEWS.infra.sub.pending) || 'datastores',
-           set: (s) => { if (typeof infraState !== 'undefined') infraState.sub = s || 'datastores'; else VIEWS.infra.sub.pending = s || 'datastores'; }, fallback: 'infra-ds' } },
+           get: () => VIEWS.infra.sub.pending || (typeof infraState !== 'undefined' && infraState.sub) || 'datastores',
+           set: (s) => { const v = s || 'datastores'; if (typeof infraState !== 'undefined') { infraState.sub = v; VIEWS.infra.sub.pending = null; } else VIEWS.infra.sub.pending = v; }, fallback: 'infra-ds' } },
   entity: { section: '#viewEntity', render: () => callIf('renderEntityView') },
   ownerreview: { section: '#viewOwnerReview', render: () => callIf('renderOwnerReviewView') },
   executive: { section: '#viewExecutive', render: () => callIf('renderExecutiveView') },
@@ -342,8 +342,8 @@ const VIEWS = {
   spend: { section: '#viewSpend', module: 'spend', render: () => callIf('renderSpendView'),
     // Before spend.js is loaded the wanted tab waits in `pending` (applied once the module is in).
     sub: { pending: null,
-           get: () => (typeof spState !== 'undefined' ? spState.sub : VIEWS.spend.sub.pending) || 'opex',
-           set: (s) => { if (typeof spState !== 'undefined') spState.sub = s || 'opex'; else VIEWS.spend.sub.pending = s || 'opex'; },
+           get: () => VIEWS.spend.sub.pending || (typeof spState !== 'undefined' && spState.sub) || 'opex',
+           set: (s) => { const v = s || 'opex'; if (typeof spState !== 'undefined') { spState.sub = v; VIEWS.spend.sub.pending = null; } else VIEWS.spend.sub.pending = v; },
            fallback: 'spend-opex' } },
   reports: { module: 'reports', section: '#viewReports', render: () => callIf('renderReportsView') },
   apilib: { module: 'apilib', section: '#viewApiLib', render: () => callIf('renderApiLibraryView') },
@@ -368,7 +368,7 @@ function renderView(name) {
   if (mount && !mount.querySelector('[data-lazy-note]')) mount.insertAdjacentHTML('afterbegin', '<div class="empty-note" data-lazy-note>Đang tải…</div>');
   uiRequire(v.module).then(() => {
     if (mount) mount.querySelectorAll('[data-lazy-note]').forEach(el => el.remove());
-    if (v.sub && v.sub.pending) { v.sub.set(v.sub.pending); v.sub.pending = null; }
+    if (v.sub && v.sub.pending) { v.sub.set(v.sub.pending); if (appState.view === name) syncNavState(); }
     if (appState.view === name) v.render();
   }, (e) => { if (mount) mount.querySelectorAll('[data-lazy-note]').forEach(el => { el.textContent = e.message; el.classList.add('tone-crit'); }); });
 }

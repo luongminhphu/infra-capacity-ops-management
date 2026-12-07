@@ -162,7 +162,7 @@ function syncNavState() {
   updateScopeControls(item);
   const want = `#/${route ? route.path : activeNavId}`;
   const keep = (location.hash.match(/\?.*$/) || [''])[0];     // ?code=… links of reminders stay usable
-  if (location.hash.replace(/\?.*$/, '') !== want) history.replaceState(null, '', want + keep);
+  if (location.hash.replace(/\?.*$/, '') !== want) history.replaceState(history.state, '', want + keep);
 }
 
 const PAGE_TAB_GROUPS = {
@@ -198,7 +198,7 @@ function renderPageTabs(route) {
   bar.innerHTML = pick + (all ? all.map(([label, inGroup], i) => `<div class="tab-group" role="group"${label ? ` aria-labelledby="ptg-${i}"` : ''}>${
     label ? `<span class="tab-group-label" id="ptg-${i}">${esc(label)}</span>` : ''}${inGroup.map(tab).join('')}</div>`).join('') : tabs.map(tab).join(''));
 }
-document.addEventListener('change', (e) => { if (e.target.matches('[data-page-pick]')) navigateTo(e.target.value); });
+document.addEventListener('change', (e) => { if (e.target.matches('[data-page-pick]')) goPage(e.target.value); });
 function showShortcuts() {
   const row = ([k, t]) => `<div class="sp-dl-item"><dt>${k.split(' ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</dt><dd>${esc(t)}</dd></div>`;
   uiPanelDialog('Phím tắt', `<dl class="sp-dl kb-sheet">${[['Ctrl K', 'Tìm host, VM, datastore, serial'], ['J K', 'Chuyển dòng trong danh sách (cũng ↑ ↓, Home, End)'],
@@ -294,6 +294,13 @@ function navigateTo(id) {
   if (!at || at === document.body || !at.offsetParent || at.closest('#rail, #subNav, dialog')) { const h = $('#pageTitle'); h.tabIndex = -1; h.focus({ preventScroll: true }); }
 }
 
+/* A menu / tab pick: one history entry (Back / Forward = hashchange below); the new page starts without the old page's ?query. */
+function goPage(id) {
+  const to = PAGE_ROUTE[id] && `#/${PAGE_ROUTE[id].path}`;
+  if (to && to !== location.hash) history.pushState(null, '', to);
+  navigateTo(id);
+}
+
 /* #/backup/jobs (new path) or #/bk-jobs (old page id, kept working). */
 function navIdFromHash() {
   const m = /^#\/([a-z0-9/-]+)/.exec(location.hash || '');
@@ -347,7 +354,10 @@ function bindNavigation() {
   document.addEventListener('click', e => {
     const t = /** @type {Element} */ (e.target), link = t.closest('[data-nav-link]');
     if (link && link.tagName === 'A' && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return;   // new tab / window: leave it to the browser
-    if (link) { e.preventDefault(); if (sheet.open) sheet.close(); navigateTo(/** @type {HTMLElement} */ (link).dataset.navLink); }
+    if (link) {
+      e.preventDefault(); if (sheet.open) sheet.close();
+      goPage(/** @type {HTMLElement} */ (link).dataset.navLink);
+    }
     else if (t.closest('#btnMore')) { $('#moreUser').textContent = $('#currentUserLabel').textContent; sheet.showModal(); }
     else if (t === sheet && !sheetBox(e) || t.closest('[data-more-close]')) sheet.close();
     else {
@@ -355,9 +365,19 @@ function bindNavigation() {
       if (proxy) { sheet.close(); /** @type {HTMLElement} */ ($(proxy.dataset.proxy)).click(); }
     }
   });
-  window.addEventListener('hashchange', e => {
-    // a new address is a new page: a dialog left open would sit over the wrong page (critique 23/11/2026)
-    document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  // popstate precedes the hashchange of a Back / Forward step; a link click raises hashchange alone
+  let viaHistory = false;
+  window.addEventListener('popstate', () => { viaHistory = true; setTimeout(() => { viaHistory = false; }, 50); });
+  window.addEventListener('hashchange', async e => {
+    const stepped = viaHistory; viaHistory = false;
+    // a new address is a new page: a dialog left open would sit over the wrong page (critique 23/11/2026);
+    // unsaved edits ask first, and "stay" puts the old address back
+    const open = [...document.querySelectorAll('dialog[open]')];
+    if ((open.length || uiDirty) && !await uiMayLeave()) { history.pushState(history.state, '', e.oldURL); return; }
+    uiDirty = false;
+    open.forEach(d => d.close());
+    // phone: the detail is a dialog (no sheet entry), so Back closes it and stays on the list
+    if (stepped && !uiWide() && open.some(d => d.id === 'spDialog')) { history.pushState(history.state, '', e.oldURL); return; }
     const id = navIdFromHash();
     // entity / hardware / any ?query deep link: same page, other object; leaving one (#/demand?id=1 → #/demand) renders the list again
     // (uiSetHashParams uses replaceState, so filter edits never reach this handler)

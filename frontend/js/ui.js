@@ -257,7 +257,7 @@ document.addEventListener('keydown', (e) => {               // Esc in a detail p
 });
 
 /* "⋯" menu for rare / destructive commands. items = [{ attr, label, danger, title }]; `attr` is a ready attribute string
-   (id="…" / data-…) so existing handlers keep working. Falsy items are skipped; no items → ''. */
+   (id="…" / data-…) so existing handlers keep working. `label` is not escaped: pass fixed text only, never user data. Falsy items are skipped; no items → ''. */
 function uiMoreMenu(items) {
   const list = (items || []).filter(Boolean);
   if (!list.length) return '';
