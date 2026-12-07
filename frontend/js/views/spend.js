@@ -385,13 +385,23 @@ async function spRefresh() {
 }
 
 /* ---------- Dialog shell ---------- */
-function spMsg(text, ok) {
+/* `text` may be an ApiError. A lost optimistic lock (409 "người khác sửa") keeps the typed data on screen and offers
+   "Mở bản mới nhất" (`reopen` loads the current record after uiMayLeave); the form is never closed or marked clean. */
+function spMsg(text, ok, reopen) {
   const dlg = $('#spDialog');
   const el = (dlg && dlg.open && $('#spDialogMsg', dlg)) || $('#spDialogMsg');
   if (!el) return;
+  const stale = text instanceof Error && text.status === 409 && /người khác sửa/.test(text.message) && reopen;
+  if (stale) text = 'Khoản này vừa được người khác sửa. Dữ liệu bạn nhập vẫn còn — chép phần cần giữ rồi mở bản mới.';
+  else if (text instanceof Error) text = text.message;
   if (ok) uiMarkClean();
   el.classList.add('src-result');
   uiSetStatus(el, text, text ? (ok ? 'ok' : 'error') : '');
+  if (!stale) return;
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'btn btn-secondary btn-sm'; b.textContent = 'Mở bản mới nhất';
+  b.onclick = async () => { if (await uiMayLeave()) { b.disabled = true; try { await reopen(); } catch (err) { b.disabled = false; spMsg(err.message); } } };
+  el.append(' ', b);
 }
 /* Head of every Finance detail pane / dialog (D16): [primary] [secondary…] [⋯ more]. A primary / secondary entry is ready button HTML
    or { attr, label, cls }; `more` = [{ attr, label, danger, title }] for rare / destructive commands (Xoá, Ngừng, Huỷ…). */
@@ -404,7 +414,8 @@ function spOnce(selector, handler) {
   if (el) el.onclick = async (e) => {
     e.preventDefault();
     // a save button (btn-primary) stops on a mistyped date before any request; a typed-wrong date reads as '' in the carrier
-    if (el.classList.contains('btn-primary') && !uiDatesValid(el.closest('dialog, form, section, .panel'))) return;
+    const scope = el.closest('dialog, form, section, .panel');
+    if (el.classList.contains('btn-primary') && !(uiFormValid(scope) && uiDatesValid(scope))) return;
     el.disabled = true; try { await handler(e); } finally { el.disabled = false; }
   };
 }
@@ -636,7 +647,7 @@ async function spOpenForm(it) {
       const saved = await (it ? api.spend.updateOpex(it.code, { body: p }) : api.spend.createOpex({ body: p }));
       await spRefresh();
       spOpenDetail(saved.code);
-    } catch (err) { spMsg(err.message); }
+    } catch (err) { spMsg(err, false, it && (async () => spOpenForm(await api.spend.getOpex(it.code)))); }
   });
 }
 
@@ -666,7 +677,7 @@ function spOpenRenew(it) {
     try {
       const n = await api.spend.renewOpex(it.code, { body: p });
       await spRefresh(); spOpenDetail(n.code);
-    } catch (err) { spMsg(err.message); }
+    } catch (err) { spMsg(err, false, () => spOpenDetail(it.code)); }
   });
 }
 
@@ -679,6 +690,6 @@ function spOpenStop(it) {
     try {
       await api.spend.stopOpex(it.code, { body: { reason: $('#spStopReason').value } });
       await spRefresh(); spOpenDetail(it.code);
-    } catch (err) { spMsg(err.message); }
+    } catch (err) { spMsg(err, false, () => spOpenDetail(it.code)); }
   });
 }

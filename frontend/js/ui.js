@@ -1149,6 +1149,53 @@ function uiDatesValid(root) {
   return true;
 }
 
+/* Inline form validation on the browser's own constraint API (required / min / max / pattern / type), in Vietnamese.
+   `uiFormValid(root)` for a save handler: marks every bad box (aria-invalid + .field-error under it), focuses the first, false = stop.
+   After the first call the same root re-checks a box on focusout (and on input while it shows an error). */
+let uiFieldSeq = 0;
+function uiFieldMessage(/** @type {HTMLInputElement} */ el) {
+  const v = el.validity;
+  if (v.customError) return el.validationMessage;
+  if (v.valueMissing) return el.matches('select') ? 'Cần chọn một mục.' : 'Bắt buộc nhập.';
+  if (v.typeMismatch) return el.type === 'email' ? 'Email không hợp lệ.' : 'Giá trị không đúng định dạng.';
+  if (v.patternMismatch) return 'Giá trị không đúng định dạng.';
+  if (v.rangeUnderflow) return `Tối thiểu ${el.min}.`;
+  if (v.rangeOverflow) return `Tối đa ${el.max}.`;
+  if (v.stepMismatch) return el.step === '1' ? 'Chỉ nhập số nguyên.' : 'Giá trị không hợp lệ.';
+  if (v.tooShort) return `Tối thiểu ${el.minLength} ký tự.`;
+  if (v.tooLong) return `Tối đa ${el.maxLength} ký tự.`;
+  return 'Giá trị không hợp lệ.';
+}
+function uiFieldCheck(/** @type {HTMLInputElement} */ el) {
+  const bad = el.willValidate && !el.checkValidity();
+  el.toggleAttribute('aria-invalid', bad);
+  if (bad) el.setAttribute('aria-invalid', 'true');
+  const own = el.closest('.date-field')?.querySelector('.field-error');      // a date box already owns its message line
+  if (own) { own.textContent = bad ? uiFieldMessage(el) : ''; own.toggleAttribute('hidden', !bad); return bad; }
+  if (!el.id) el.id = `ui-f-${++uiFieldSeq}`;
+  const host = el.closest('.field') || el.parentElement;
+  const errId = `${el.id}-err`;
+  let err = /** @type {HTMLElement|null} */ (host.querySelector(`[id="${errId}"]`));
+  const ids = (el.getAttribute('aria-describedby') || '').split(' ').filter(x => x && x !== errId);
+  if (!bad) { err?.remove(); if (ids.length) el.setAttribute('aria-describedby', ids.join(' ')); else el.removeAttribute('aria-describedby'); return false; }
+  if (!err) { err = document.createElement('small'); err.id = errId; err.className = 'field-error'; host.append(err); }
+  err.textContent = uiFieldMessage(el);
+  el.setAttribute('aria-describedby', [...ids, errId].join(' '));
+  return true;
+}
+function uiFormValid(/** @type {Element} */ root) {
+  const boxes = () => /** @type {HTMLInputElement[]} */ ([...root.querySelectorAll('input, select, textarea')]
+    .filter(e => !e.matches('[type="hidden"], [data-date-on], [type="search"], [data-ms-find]')));
+  if (!root.hasAttribute('data-fv')) {
+    root.setAttribute('data-fv', '');
+    root.addEventListener('focusout', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (boxes().includes(t)) uiFieldCheck(t); });
+    root.addEventListener('input', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (t.getAttribute?.('aria-invalid') === 'true') uiFieldCheck(t); });
+  }
+  const bad = boxes().filter(uiFieldCheck);
+  if (bad[0]) bad[0].focus();
+  return !bad.length;
+}
+
 /* ---------- Contextual help: toggletip ⓘ (MASTER §7 “Trợ giúp ngữ cảnh”) ----------
    A real button next to a metric, column or field; opens on click, tap or Enter / Space, closes on Esc, a click
    outside or scroll (native popover="auto"). Works on touch and keyboard, unlike `title`. `uiInfo(text, label)` for

@@ -1490,3 +1490,4 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 }
 .ui-dirty{display:none;font-weight:var(--fw-semibold);color:var(--status-warn);}
 .is-dirty .ui-dirty{display:inline;}
+.field input[aria-invalid="true"],.field select[aria-invalid="true"],.field textarea[aria-invalid="true"]{border-color:var(--status-crit);}
