@@ -19,21 +19,38 @@ Tài chính PR3: `/impeccable critique` từ 29/40 lên ≥ 36/40 (vươn 40). N
 - [ ] `impeccable detect --cdp` các trang Tài chính: không còn finding thật (nested card, skipped heading, line-length, straggler)
 - [ ] `/impeccable critique` Tài chính dual-agent ≥ 36/40
 
-# Task
+# Mức 4 nghĩa là gì (kiểm trên mọi trang Tài chính × 1440 / 390, không chỉ trang bị nêu)
+| H | Kiểm được |
+|---|---|
+| 1 | Mỗi khung / khối nói trạng thái đúng dữ liệu; nhãn khối suy từ workflow + số mục; J / K chuyển focus |
+| 2 | Mọi so sánh cùng loại, cùng kỳ; nhãn là động từ / danh từ nghiệp vụ, không thuật ngữ nội bộ |
+| 3 | Back / Forward đúng ở mọi trang; mọi thao tác ghi có Hoàn tác hoặc xác nhận; đóng / rời form chưa lưu luôn hỏi |
+| 4 | Một mẫu đầu khung (một nút chính hoặc "Chờ …" / đã xong), một kiểu tab, một thứ tự thanh công cụ, một kiểu lỗi ô |
+| 5 | Không ô nào phải gõ mã; số tiền hiện một giá trị; ràng buộc ngày / % kiểm tại ô |
+| 6 | Mọi ô có nhãn thấy được; chọn từ danh sách; Ctrl K có Gần đây |
+| 8 | Không thông tin lặp trong một màn hình; không bảng cắt cột; ≤ 4 nút một hàng; không thẻ lồng thẻ |
+| 9 | Mọi lỗi (cả máy chủ) hiện ở đúng ô, một kiểu, focus vào ô; không mất dữ liệu đã nhập / file đã chọn |
+| 10 | Nhãn khó có ⓘ hoặc đổi chữ; Hướng dẫn mở đúng mục mọi trang (kể cả Hồ sơ khoản chi); trạng thái rỗng nói bước kế |
+
+# Task (thứ tự: P-3a → P-1 → P-7 → P-5 → P-3b → P-4a → P-4b → P-9 → P-8a/b/c; P-2, P-2b, P-6 song song)
 | ID | Mô tả (heuristic) | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| P-1 | Form tiền & lỗi (H5, H9, H6): dòng gợi ý sau VAT đọc giá trị có hiệu lực + ẩn khi sai, placeholder "Tự tính"; lỗi ngày dùng `.field-error` màu lỗi; Bộ lọc khoảng ngày có nhãn Từ / Đến; tải file lỗi giữ file + "Thử lại" (X-6) | — | TB | todo |
-| P-2 | Ngân sách năm sau so cùng loại (H2): Opex với Opex FY trước, "Capex chưa lập" khi kế hoạch chưa có Capex; thẻ Trần "Không đặt" không kèm "Trong trần"; câu kết luận đầu trang | — | TB (quy tắc 11) | todo |
-| P-3a | Khung chi tiết một mẫu (H4): mọi khung có đúng một nút chính "Bước tiếp: …" (Opex, Capex, HĐ, Đợt, Tờ trình, Hồ sơ chứng từ) hoặc dòng "Không còn việc — …"; `Lưu` không làm nút chính | — | TB | todo |
-| P-3b | Một kiểu tab trạng thái + một thứ tự thanh công cụ danh sách (tab → tìm → Lọc → Nhập / Thêm) cho Opex, Capex, Tờ trình, HĐ, Đợt, Hồ sơ (H4) | P-3a | TB | todo |
-| P-4a | Tối giản (H8, X-11): trạng thái không lặp 3 lần (HĐ, Đợt), 1 pill mỗi dòng Opex, KPI Capex / Kế hoạch qua `uiKpiStrip`, khớp số "Sắp hết hạn" Opex ↔ Tổng quan, chân trang Tài chính đúng nội dung | P-3b | Thấp | todo |
-| P-4b | Bố cục 1440 / 390 (H8 + detector): bảng NCC / hạng mục Capex không cắt, thanh hành động ≤ 4 nút, sheet điện thoại ≤ 2 hàng nút, placeholder tìm không cắt, bỏ thẻ lồng `pay-item` / `db-item`, h2 → h4, dòng dài hộp Nhập Excel, chữ đứng một mình | P-4a | Thấp | todo |
-| P-5 | Trạng thái đúng (H1): nhãn khối Hồ sơ khoản chi suy từ workflow + số mục thật, tên khối khớp tên bước; J / K chuyển focus vào dòng; HĐ danh sách "chưa có bản" khớp Bản ký | — | TB | todo |
-| P-6 | Điều hướng (H3): tab con ghi lịch sử (Back về tab trước); sửa race mở thẳng `#/budget` (tab Opex sáng, nội dung Tổng quan) | — | TB (`app.js` dùng chung) | todo |
-| P-7 | Lỗi máy chủ chỉ đúng ô (H9, X-5): `_bad(msg, field)` + header `X-Error-Field`, `ApiError.field`, `spMsg` gắn lỗi vào ô; 422 FastAPI ra câu tiếng Việt | P-1 | Cao (handler toàn app) | todo |
-| P-8 | Nhận ra hơn nhớ (H6, H5, X-8, X-4b): chọn HĐ bằng danh sách khi gắn ở Tờ trình; Ctrl K "Gần đây" + thao tác Tài chính (không báo giá); đợt % ↔ số tiền + tổng / giá trị HĐ | — | TB | todo |
-| P-9 | Trợ giúp (H10, X-12): ⓘ cho "Mở lại checklist", "Khác ▾", "Chỉ điền dữ liệu"; hộp Nhập Excel thành gạch đầu dòng; Hướng dẫn mở đúng mục trang; checkbox khoá nói lý do | P-3a | Thấp | todo |
-| P-10 | Chấm lại critique dual-agent; còn < 36 thì task bổ sung | tất cả | — | todo |
+| P-3a | `spOnce` kiểm form theo `data-validate`; dòng đầu khung 3 trạng thái (làm được / "Chờ <vai trò>: …" / đã xong) cho Opex, Capex, HĐ, Đợt, Tờ trình, Hồ sơ; bước kế của Tờ trình / Hồ sơ / Đợt theo trạng thái hồ sơ (một bảng mỗi loại); nhãn nút chính cùng dạng "Bước tiếp: …" (H4, H1) | — | Cao | todo |
+| P-1 | Ô sau VAT một giá trị; lỗi ngày cùng kiểu (xác định phần tử trước); Bộ lọc khoảng ngày có nhãn Từ / Đến; tải file lỗi giữ file + "Thử lại" (H5, H9, H6) | P-3a | TB | todo |
+| P-7 | Lỗi máy chủ chỉ đúng ô (C Gate 1 F3) + handler `RequestValidationError` tiếng Việt (H9) | P-1 | Cao | todo |
+| P-5 | Nhãn khối Hồ sơ khoản chi từ dữ liệu; J / K chuyển focus; HĐ danh sách "chưa có bản" khớp Bản ký (H1) | P-7 | TB | todo |
+| P-3b | Một kiểu tab trạng thái + một thứ tự thanh công cụ danh sách (H4) | P-5 | TB | todo |
+| P-4a | Không lặp trạng thái (HĐ, Đợt), 1 pill mỗi dòng Opex, KPI Capex / Kế hoạch qua `uiKpiStrip`, nhãn "Hết hạn trong 12 tháng" / "Sắp hết hạn ≤ N ngày" (H8) | P-3b | Thấp | todo |
+| P-4b | Bố cục: bảng NCC / hạng mục Capex không cắt, ≤ 4 nút một hàng, sheet ≤ 2 hàng nút, placeholder tìm, thẻ lồng, heading, dòng dài, chữ đứng một mình; kiểm tĩnh heading / tiền tố lặp (H8) | P-4a | Thấp | todo |
+| P-9 | Trợ giúp: đổi nhãn "Chỉ điền dữ liệu" / "Mở lại checklist" / "Khác ▾"; hộp Nhập Excel gạch đầu dòng; Hướng dẫn cho `spend-item`; checkbox khoá nói lý do (H10) | P-4b | Thấp | todo |
+| P-8a | Mọi ô gõ mã (gắn HĐ ở Tờ trình, Nhập tờ trình, mã Opex / Capex của HĐ) thành chọn từ danh sách thật (H5, H6) | P-9 | TB | todo |
+| P-8b | Ctrl K "Gần đây" (pref server, chỉ hồ sơ Tài chính, lọc quyền) + thao tác Tài chính, không báo giá (H6) | P-8a | TB | todo |
+| P-8c | Đợt % ↔ số tiền, tổng / giá trị HĐ, làm tròn chung với `ctPlanSave` + test (H5) | P-8b | TB (tiền) | todo |
+| P-2 | Ngân sách năm sau so cùng loại trong `budget_plan.summary` + Excel + test 3 ca; câu kết luận đầu trang; Trần "Không đặt" (H2) | — | TB (quy tắc 11) | todo |
+| P-2b | Tổng quan "So với năm nay" cùng loại, cùng trường cho trang / PDF / Excel / bản tin AI + test (H2) | P-2 | TB | todo |
+| P-6 | Back / Forward toàn app (push ở cú bấm, cờ popstate, sheet, không mang query), `hashchange` hỏi `uiMayLeave`, race `pending` spend + infra (H3) | chờ chủ sản phẩm | Cao | blocked |
+| P-R | Agent rà bảng "Mức 4" 9 trang × 2 khổ, ra task bổ sung | P-8c, P-2b, P-6 | — | todo |
+| P-10 | Chấm lại critique dual-agent (tối đa 2 vòng) | P-R | — | todo |
 
 # Hoãn (rà soát 07/12/2026 — nguồn duy nhất cho việc hoãn; làm xong thì xoá dòng)
 
