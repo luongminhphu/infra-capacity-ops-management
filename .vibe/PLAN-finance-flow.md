@@ -59,5 +59,34 @@ Chủ sản phẩm chọn: tự động hoá chuỗi trước; phạm vi P0 + P1
 | F-04 | Frontend: gắn hàng loạt ở checklist, tờ trình → Tạo hợp đồng, `spCodeLink` | F-02, F-03 | TB | done |
 | F-05 | Gate 2, /simplify, /security-review, docs | tất cả | — | done |
 
-# Task — PR 2 (sau khi PR 1 merge)
-- F-11 ngưỡng D7 theo C-02; F-12 Hồ sơ khoản chi D8 dùng chung hàm dựng chi tiết; F-13 P2 D9.
+# PR 2 (PR #300 đã merge) — critique 07/12/2026 lần 2: 25/40
+Nguồn: `.impeccable/critique/2026-12-07T13-15-03Z__frontend-js-views-spend-js.md`. Chủ sản phẩm chọn: ưu tiên *trạng thái khớp nhau*;
+phạm vi *tất cả + vỏ app*; đợt của hợp đồng chưa ký *hiện, không báo*.
+
+## Quyết định thêm
+- D10 — **Đợt chưa đến bước**: đợt `pending` của hợp đồng chưa `signed` (nháp / đàm phán / final) không tính “thiếu hồ sơ” ở bất cứ đâu
+  (`_global_counts.missingDocs`, Inbox, nhắc hạn, kết luận trang Đợt thanh toán, `requiredMissing` vẫn trả nhưng hàng ghi “Chưa đến bước”,
+  tone trung tính). Vẫn tạo / sửa / lập lịch được.
+- D11 — **Thanh bước một chiều**: trong `workflow.steps`, mọi bước sau bước hiện tại hiện `todo` (không `done`) dù dữ liệu đã có;
+  bước hiện tại = bước chưa xong đầu tiên.
+- D12 — **Kết luận Hồ sơ chứng từ** lấy số “đợt đang chờ chứng từ” (D10: chỉ hợp đồng đã ký) thay vì chỉ trạng thái tách; không còn AN TOÀN khi có đợt chờ.
+- D13 — **Mã hợp đồng trên Opex suy ra**: chi tiết / danh sách Opex hiện mã các hợp đồng đã gắn (link); ô `contractRef` chỉ hiện chỉ đọc khi có giá trị cũ
+  và không có hợp đồng gắn (thay D9 cũ). Nhập Excel giữ nguyên cột.
+- D14 — **Gắn tài liệu đã tách = liên kết**: gắn hàng loạt (và `attach-to-payment` từng dòng) thêm `DocLink(bundle → payment)` nếu hồ sơ chưa liên kết
+  với đợt / hợp đồng đó (idempotent, cùng commit); khối Liên quan của hợp đồng thấy hồ sơ.
+- D15 — **Khung đợt thanh toán**: bấm một đợt (trang Đợt thanh toán, Inbox, bước tiếp) mở khung của đợt: đầu khung = hợp đồng (link) + dòng Opex/Capex (link) +
+  số tiền / hạn / trạng thái; checklist (dùng lại renderer `payRender` cho một đợt); tài liệu đã tách khớp + nút gắn hàng loạt; nút chính theo bước
+  (Nộp hồ sơ / Ghi nhận thanh toán). Hàng đợt có nội dung hợp đồng; bỏ lặp “Đợt 1 · Đợt 1”.
+- D16 — **Mẫu đầu khung**: mọi khung chi tiết Tài chính (Opex, Capex, hợp đồng, đợt, tờ trình, hồ sơ chứng từ): [nút chính] [phụ] … [⋯ menu: Xoá…].
+  Một helper dùng chung (`spActionsHtml` hoặc tương đương), không chép.
+- D17 — **Vỏ app**: số đếm trên rail ≥ 11 px (`base.css`), kiểm không vỡ ở 390 px (tab đáy).
+
+## Task PR 2
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|----|-------|-----------|--------|------------|
+| F-11 | Trạng thái khớp: D10 (đếm / Inbox / nhắc / tone), D11 (`workflow.steps`), D12 (kết luận Hồ sơ chứng từ), D14 (DocLink khi gắn); test số liệu | — | Cao | todo |
+| F-12 | Ngưỡng D7 theo C-02 (settings + `workflow.steps` / `summary` / `_next` + Quản trị); test 99/100/101 triệu, dòng đang trả, gia hạn | F-11 | Cao | todo |
+| F-13 | Khung đợt thanh toán D15 + D13 mã hợp đồng suy ra trên Opex | F-11 | TB | todo |
+| F-14 | Hồ sơ khoản chi D8 (`GET /api/spend/workspace/{kind}/{code}`, trang `#/budget/item`), truy vấn cố định | F-12, F-13 | Cao | todo |
+| F-15 | P2 + polish: D16 menu ⋯, KPI hợp đồng thêm “Đã ký”, dòng giá trị, thanh bước gọn, chip lọc 1 hàng cuộn, Opex 390, cấp tiêu đề, D17 rail | F-13 | TB | todo |
+| F-16 | Gate 2, /simplify, /security-review, docs, critique lại | tất cả | — | todo |
