@@ -301,9 +301,9 @@ async function ctOpenDetail(code, focus) {
   });
   spOnce('#ctFinalize', async () => {
     if (!await uiConfirm('Chốt bản? Sau khi chốt không nhận phiên bản mới; file các phiên bản khác sẽ bị xoá sau thời gian chờ.')) return;
-    try { await post(api.spendContracts.finalize, { versionNo: Number($('#ctFinalV').value) }); await reopen(); } catch (err) { spMsg(err.message); }
+    try { const v = Number($('#ctFinalV').value); await post(api.spendContracts.finalize, { versionNo: v }); await reopen(); spMsg(`Đã chốt bản v${v} ${c.code}`, true); } catch (err) { spMsg(err.message); }
   });
-  spOnce('#ctNegotiate', async () => { try { await post(api.spendContracts.startNegotiation); await reopen(); } catch (err) { spMsg(err.message); } });
+  spOnce('#ctNegotiate', async () => { try { await post(api.spendContracts.startNegotiation); await reopen(); spMsg(`Đã chuyển ${c.code} sang đàm phán`, true); } catch (err) { spMsg(err.message); } });
   spOnce('#ctPurgeCancel', async () => { try { await post(api.spendContracts.cancelPurge); await reopen(); } catch (err) { spMsg(err.message); } });
   spOnce('#ctPurgeResume', async () => { try { await post(api.spendContracts.resumePurge); await reopen(); } catch (err) { spMsg(err.message); } });
   spOnce('#ctDelete', async () => {

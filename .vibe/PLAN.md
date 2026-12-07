@@ -52,7 +52,7 @@ Chủ sản phẩm chọn: tự động hoá chuỗi trước; phạm vi P0 + P1
 | F-15 | P2 + polish + D16 + D17 (F-15a seed, F-15b đầu khung, F-15c polish) | F-14b | TB | done |
 | G-1 | Chặn mất dữ liệu: xác nhận đóng / rời khi chưa lưu, Esc trả focus (GAP.md §3) | F-15 | Cao | done |
 | G-2 | Kiểm form tại chỗ, 409 giữ dữ liệu + "Mở bản mới nhất" | G-1 | TB | done |
-| G-3 | "Đã …" trong dòng trạng thái + Hoàn tác (ngừng khoản, ghi nhận thanh toán) | G-2 | TB | todo |
+| G-3 | "Đã …" trong dòng trạng thái + Hoàn tác (ngừng khoản, ghi nhận thanh toán) | G-2 | TB | done |
 | G-4a | Thuật ngữ + ⓘ + trạng thái rỗng: Ngân sách / Kế hoạch / Nhập Excel | G-3 | Thấp | done |
 | G-4b | Thuật ngữ + ⓘ: Hợp đồng / Đợt / Tờ trình / Hồ sơ | F-13, G-4a | Thấp | done |
 | G-5 | Bộ lọc nhớ được (hash + uiPref), Opex dùng uiListKeys / uiPaneOrDialog | G-4a | TB | todo |

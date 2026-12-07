@@ -134,7 +134,9 @@ async function payRender(code) {
 
 /* `mount` = element whose clicks are handled; `reload` redraws it after a change (the contract dialog, or the instalment pane). */
 function payBind(code, mount, reload) {
-  const run = async (fn) => { try { await fn(); await reload(); } catch (err) { spMsg(err.message); } };
+  // `done` = confirmation shown after the redraw; `undo` = inverse command (only when the role allows it)
+  const run = async (fn, done, undo) => { try { await fn(); await reload(); if (done) spMsg(done, true, null, { undo }); } catch (err) { spMsg(err.message); } };
+  const seq = (id) => (payState.data.items.find(x => String(x.id) === String(id)) || {}).seq;
   const ids = (v) => v.split(':');
   mount.onclick = async (e) => {
     const t = (s) => e.target.closest(s);
@@ -155,7 +157,11 @@ function payBind(code, mount, reload) {
     }
     if ((b = t('[data-pay-edit]'))) { payState.editing = `edit:${b.dataset.payEdit}`; return reload(); }
     if ((b = t('[data-pay-del]')) && await uiConfirm('Xoá đợt thanh toán này cùng checklist hồ sơ?')) return run(() => api.spendPayments.deletePayment(code, b.dataset.payDel));
-    if ((b = t('[data-pay-submit]'))) return run(() => api.spendPayments.submitPayment(code, b.dataset.paySubmit));
+    if ((b = t('[data-pay-submit]'))) {
+      const id = b.dataset.paySubmit, n = seq(id);
+      return run(() => api.spendPayments.submitPayment(code, id), `Đã nộp hồ sơ đợt ${n}`,
+        spCan('approver') && { run: async () => { await api.spendPayments.reopenPayment(code, id); await reload(); } });
+    }
     if ((b = t('[data-pay-reopen]'))) return run(() => api.spendPayments.reopenPayment(code, b.dataset.payReopen));
     if ((b = t('[data-pay-unpay]')) && await uiConfirm('Huỷ ghi nhận thanh toán của đợt này?')) return run(() => api.spendPayments.undoPaid(code, b.dataset.payUnpay));
     if ((b = t('[data-pay-legacy]'))) { payState.editing = `legacy:${b.dataset.payLegacy}`; payState.open.add(Number(b.dataset.payLegacy)); return reload(); }
@@ -164,11 +170,15 @@ function payBind(code, mount, reload) {
       if (!uiDatesValid(mount)) return;
       const legacy = !!b.dataset.legacy;
       if (legacy && !$('#payPaidAt').value) return spMsg('Nhập ngày trả.');
+      const id = b.dataset.payPaidSave, n = seq(id);
       return run(async () => {
-        await api.spendPayments.markPaid(code, b.dataset.payPaidSave, { body: {
+        await api.spendPayments.markPaid(code, id, { body: {
           ...(legacy ? { legacy: true } : {}), paidAt: $('#payPaidAt').value, paidAmount: $('#payPaidAmount').value === '' ? null : Number($('#payPaidAmount').value), paymentRef: $('#payRef').value } });
         payState.editing = null;
-      });
+      }, `Đã ghi nhận thanh toán đợt ${n}`, spCan('admin') && { run: async () => {
+        if (!await uiConfirm('Huỷ ghi nhận thanh toán của đợt này?')) return false;
+        await api.spendPayments.undoPaid(code, id); await reload();
+      } });
     }
     if ((b = t('[data-pay-adddoc]'))) {
       const id = b.dataset.payAdddoc;

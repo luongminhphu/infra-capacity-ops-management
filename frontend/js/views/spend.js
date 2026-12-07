@@ -387,7 +387,7 @@ async function spRefresh() {
 /* ---------- Dialog shell ---------- */
 /* `text` may be an ApiError. A lost optimistic lock (409 "người khác sửa") keeps the typed data on screen and offers
    "Mở bản mới nhất" (`reopen` loads the current record after uiMayLeave); the form is never closed or marked clean. */
-function spMsg(text, ok, reopen) {
+function spMsg(text, ok, reopen, opts) {
   const dlg = $('#spDialog');
   const el = (dlg && dlg.open && $('#spDialogMsg', dlg)) || $('#spDialogMsg');
   if (!el) return;
@@ -397,11 +397,19 @@ function spMsg(text, ok, reopen) {
   if (ok) uiMarkClean();
   el.classList.add('src-result');
   uiSetStatus(el, text, text ? (ok ? 'ok' : 'error') : '');
-  if (!stale) return;
+  const undo = ok && opts && opts.undo;
+  if (!stale && !undo) return;
   const b = document.createElement('button');
-  b.type = 'button'; b.className = 'btn btn-secondary btn-sm'; b.textContent = 'Mở bản mới nhất';
-  b.onclick = async () => { if (await uiMayLeave()) { b.disabled = true; try { await reopen(); } catch (err) { b.disabled = false; spMsg(err.message); } } };
-  el.append(' ', b);
+  b.type = 'button'; b.className = 'btn btn-secondary btn-sm';
+  if (undo) {
+    // `undo.run` calls the inverse command and redraws; the confirmation is re-shown after the redraw.
+    b.textContent = 'Hoàn tác';
+    b.onclick = async () => { b.disabled = true; try { if (await undo.run() === false) { b.disabled = false; return; } spMsg('Đã hoàn tác', true); } catch (err) { b.disabled = false; spMsg(err.message); } };
+  } else {
+    b.textContent = 'Mở bản mới nhất';
+    b.onclick = async () => { if (await uiMayLeave()) { b.disabled = true; try { await reopen(); } catch (err) { b.disabled = false; spMsg(err.message); } } };
+  }
+  el.append(undo ? ' · ' : ' ', b);
 }
 /* Head of every Finance detail pane / dialog (D16): [primary] [secondary…] [⋯ more]. A primary / secondary entry is ready button HTML
    or { attr, label, cls }; `more` = [{ attr, label, danger, title }] for rare / destructive commands (Xoá, Ngừng, Huỷ…). */
@@ -539,12 +547,12 @@ async function spOpenDetail(code) {
       e.target.querySelector('div').outerHTML = `<ul class="sp-history-list">${h.map(r => `<li><b>${esc(spActionLabel(r.action))}</b> · ${esc(r.username)} · ${esc(spTime(r.at))}${spChanges(r.detail)}</li>`).join('') || '<li>Chưa có thay đổi.</li>'}</ul>`;
     } catch (err) { e.target.querySelector('div').textContent = err.message; }
   });
-  const command = (fn) => async () => {
-    try { await fn(it.code, { body: {} }); await spRefresh(); spOpenDetail(it.code); }
+  const command = (fn, done) => async () => {
+    try { await fn(it.code, { body: {} }); await spRefresh(); await spOpenDetail(it.code); spMsg(`${done} ${it.code}`, true); }
     catch (err) { spMsg(err.message); }
   };
-  spOnce('#spConfirm', command(api.spend.confirmOpex));
-  spOnce('#spReactivate', command(api.spend.reactivateOpex));
+  spOnce('#spConfirm', command(api.spend.confirmOpex, 'Đã xác nhận'));
+  spOnce('#spReactivate', command(api.spend.reactivateOpex, 'Đã kích hoạt lại'));
   spOnce('#spStop', async () => spOpenStop(it));
   spOnce('#spEdit', async () => spOpenForm(it));
   spOnce('#spRenew', async () => spOpenRenew(it));
@@ -646,7 +654,8 @@ async function spOpenForm(it) {
     try {
       const saved = await (it ? api.spend.updateOpex(it.code, { body: p }) : api.spend.createOpex({ body: p }));
       await spRefresh();
-      spOpenDetail(saved.code);
+      await spOpenDetail(saved.code);
+      spMsg(`Đã lưu ${saved.code}`, true);
     } catch (err) { spMsg(err, false, it && (async () => spOpenForm(await api.spend.getOpex(it.code)))); }
   });
 }
@@ -676,7 +685,8 @@ function spOpenRenew(it) {
     Object.keys(p).forEach(k => { if (p[k] === '') delete p[k]; });
     try {
       const n = await api.spend.renewOpex(it.code, { body: p });
-      await spRefresh(); spOpenDetail(n.code);
+      await spRefresh(); await spOpenDetail(n.code);
+      spMsg(`Đã tạo khoản gia hạn ${n.code}`, true);
     } catch (err) { spMsg(err, false, () => spOpenDetail(it.code)); }
   });
 }
@@ -689,7 +699,9 @@ function spOpenStop(it) {
   spOnce('#spStopSave', async () => {
     try {
       await api.spend.stopOpex(it.code, { body: { reason: $('#spStopReason').value } });
-      await spRefresh(); spOpenDetail(it.code);
+      await spRefresh(); await spOpenDetail(it.code);
+      const undo = spCan('approver') && { run: async () => { await api.spend.reactivateOpex(it.code, { body: {} }); await spRefresh(); await spOpenDetail(it.code); } };
+      spMsg(`Đã ngừng ${it.code}`, true, null, { undo });
     } catch (err) { spMsg(err, false, () => spOpenDetail(it.code)); }
   });
 }
