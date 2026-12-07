@@ -26,6 +26,7 @@ async function spRenderSettings() {
       <td><input type="checkbox" data-k="active" ${c.active ? 'checked' : ''} ${dis} aria-label="Đang dùng"></td></tr>`).join('');
   const ccs = m.costCenters.map(c => `<li><b>${esc(c.code)}</b> — ${esc(c.name)}${c.active ? '' : ' ' + uiPill('na', 'Không dùng')}</li>`).join('') || '<li class="muted-sub">Chưa có cost center.</li>';
   mount.innerHTML = `
+    ${admin ? '' : '<p class="panel-sub">Chỉ quản trị viên được sửa cài đặt này.</p>'}
     <div class="sp-settings-grid">
       <div>
         <h3 class="sp-h">Năm tài chính &amp; mốc nhắc</h3>
@@ -52,7 +53,7 @@ async function spRenderSettings() {
         <h3 class="sp-h">Loại chi phí</h3>
         <p class="panel-sub">% gia hạn dùng để tự tính Opex dự kiến từ Capex (giai đoạn sau). Loại đã dùng không xoá được, chỉ bỏ chọn “Dùng”.</p>
         <div class="table-scroll table-scroll-flat"><table class="data-table sp-cat-table"><thead><tr><th>Mã</th><th>Tên</th><th>Nhóm</th><th>% gia hạn</th><th>Dùng</th></tr></thead><tbody>${cats}</tbody></table></div>
-        ${admin ? `<div class="sim-actions"><button class="btn btn-secondary btn-sm" type="button" id="spCatSave" disabled>Lưu loại chi phí</button></div>
+        ${admin ? `<div class="sim-actions"><button class="btn btn-secondary btn-sm" type="button" id="spCatSave" disabled title="Sửa một dòng loại chi phí để bật nút này">Lưu loại chi phí</button></div>
         <div class="sp-add-row"><input type="text" id="spCatCode" maxlength="32" placeholder="MÃ_MỚI" aria-label="Mã loại"><input type="text" id="spCatName" maxlength="128" placeholder="Tên loại" aria-label="Tên loại mới"><button class="btn btn-secondary btn-sm" type="button" id="spCatAdd">Thêm loại</button></div>` : ''}
       </div>
     </div>

@@ -54,7 +54,7 @@ function ctRender() {
     <div class="kpi-strip-wrap">${uiKpiStrip([
       { label: 'Nháp', value: String(cnt('draft')), unit: 'hợp đồng', sub: 'Chưa chuyển sang đàm phán' },
       { label: 'Đang đàm phán', value: String(cnt('negotiating')), unit: 'hợp đồng', sub: 'Còn nhận phiên bản mới' },
-      { label: 'Đã chốt', value: String(cnt('final')), unit: 'hợp đồng', sub: 'Chờ tải lên bản ký (bản quét PDF)' },
+      { label: 'Đã chốt', tip: 'Hai bên đã thống nhất một phiên bản cuối; không nhận phiên bản mới nữa.', value: String(cnt('final')), unit: 'hợp đồng', sub: 'Chờ tải lên bản ký (bản quét PDF)' },
       { label: 'Đã ký', value: String(cnt('signed')), unit: 'hợp đồng', sub: 'Đã có bản ký, sang đợt thanh toán' },
     ])}</div>
     <h2 class="sr-only">Danh sách hợp đồng</h2>
@@ -240,8 +240,8 @@ async function ctOpenDetail(code, focus) {
       ${dl('Giá trị', valueDd)}
       ${dl('Nhà cung cấp', esc(c.vendorName || '—'))}
       ${dl('Phiên bản hiện tại', c.currentVersion ? `v${esc(c.currentVersion)}` : '—')}
-      ${dl('Bản chốt', c.finalVersion ? `v${esc(c.finalVersion)} · ${esc(c.finalizedBy)} · ${esc(spTime(c.finalizedAt))}` : '—')}
-      ${dl('Bản ký', c.signedFile ? `<a href="${esc(api.spend.downloadFile.url(c.signedFile.id))}" download>${esc(c.signedFile.name)}</a><span class="muted-sub">${esc(c.signedBy)} · ${esc(spTime(c.signedAt))}</span>` : '—')}
+      ${dl(`Bản chốt${uiInfo('Phiên bản hai bên đã thống nhất, chưa ký. Sau khi chốt không thêm phiên bản mới.', 'Bản chốt')}`, c.finalVersion ? `v${esc(c.finalVersion)} · ${esc(c.finalizedBy)} · ${esc(spTime(c.finalizedAt))}` : '—')}
+      ${dl(`Bản ký${uiInfo('Bản quét PDF hợp đồng đã ký. Có bản ký thì mới sang đợt thanh toán.', 'Bản ký')}`, c.signedFile ? `<a href="${esc(api.spend.downloadFile.url(c.signedFile.id))}" download>${esc(c.signedFile.name)}</a><span class="muted-sub">${esc(c.signedBy)} · ${esc(spTime(c.signedAt))}</span>` : '—')}
       ${dl('Tạo', `${esc(c.createdBy)} · ${esc(spTime(c.createdAt))}`)}
     </dl>
     ${c.note ? `<p class="sp-desc">${esc(c.note)}</p>` : ''}

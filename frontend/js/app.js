@@ -256,7 +256,7 @@ async function showGuide() {
     guideMarkdown = guideMarkdown || (await api.home.helpGuide()).markdown;
     box.innerHTML = `<div class="guide">${guideHtml(guideMarkdown)}</div>`;
     // each "##" section is titled like a menu entry (test_home.py keeps them in step): open the current page's one
-    const route = PAGE_ROUTE[activeNavId], want = route && route.entry.label;
+    const route = PAGE_ROUTE[activeNavId], want = route ? route.entry.label : (NAV_ITEMS[activeNavId] || {}).label;   // pages outside MENU (Hồ sơ khoản chi) use their own label
     const hit = want && [...box.querySelectorAll('.guide-h')].find(h => h.textContent === want);
     if (hit) hit.scrollIntoView({ block: 'start' });
   } catch (err) { box.innerHTML = uiError(err.message); }

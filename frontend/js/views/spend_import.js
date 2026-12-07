@@ -17,16 +17,23 @@ function spImpOpen(kind) {
   const label = SP_IMP_LABEL[kind];
   const dlg = uiDialog('spImportDlg', { title: `Nhập ${label} từ Excel`, className: 'sp-import-dlg' });
   dlg.body.innerHTML = `
-    <p class="panel-sub">${kind === 'contract'
-      ? 'Mỗi dòng là một đợt thanh toán; các dòng cùng Mã Opex / Capex và Tên hợp đồng gộp thành một hợp đồng ở trạng thái Nháp (bản ký PDF tải sau). Dòng có Ngày trả được ghi là đã trả trước khi dùng ICO.'
-      : kind === 'opex'
-      ? 'Dùng file mẫu hoặc chính file Excel đang theo dõi: chỉ cần một dòng tiêu đề có các cột Loại chi phí, Nội dung dịch vụ, Nhà cung cấp, Ngày bắt đầu, Số tiền (tên cột tiếng Việt hoặc tiếng Anh, có thể có dòng tiêu đề bảng phía trên). Các kỳ nối tiếp của cùng dịch vụ được tự liên kết “Đã gia hạn”.'
-      : 'Mỗi dòng là một hạng mục; các dòng cùng Tên dự án (+ Năm tài chính) gộp thành một dự án, ô tên dự án để trống = dự án của dòng trên. Dự án đã duyệt sẽ tự sinh Opex gia hạn cho hạng mục có số năm bảo hành.'}
-      Dòng đã có trong hệ thống được bỏ qua, nên nhập lại cùng một file không tạo trùng.</p>
+    <ul class="sp-imp-help">${(kind === 'contract' ? [
+      'Mỗi dòng là một đợt thanh toán.',
+      'Các dòng cùng Mã Opex / Capex và Tên hợp đồng gộp thành một hợp đồng Nháp (bản ký PDF tải sau).',
+      'Dòng có Ngày trả được ghi là đã trả trước khi dùng ICO.']
+      : kind === 'opex' ? [
+      'Dùng file mẫu hoặc file Excel đang theo dõi, có một dòng tiêu đề.',
+      'Cột cần có: Loại chi phí, Nội dung dịch vụ, Nhà cung cấp, Ngày bắt đầu, Số tiền.',
+      'Tên cột tiếng Việt hoặc tiếng Anh; được có dòng tiêu đề bảng phía trên.',
+      'Các kỳ nối tiếp của cùng dịch vụ tự liên kết “Đã gia hạn”.']
+      : [
+      'Mỗi dòng là một hạng mục; cùng Tên dự án (+ Năm tài chính) gộp thành một dự án.',
+      'Ô tên dự án để trống = dự án của dòng trên.',
+      'Dự án đã duyệt tự sinh Opex gia hạn cho hạng mục có số năm bảo hành.']).concat(['Dòng đã có trong hệ thống bị bỏ qua, nhập lại cùng file không tạo trùng.']).map(t => `<li>${esc(t)}</li>`).join('')}</ul>
     <div class="sim-actions">
       <button class="btn btn-secondary btn-sm" type="button" data-imp-template><i data-lucide="download"></i>Tải file mẫu</button>
       ${uiDropzone('spImpFile', 'Chọn file .xlsx', 'Chỉ nhận .xlsx', '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}
-      <button class="btn btn-primary btn-sm" type="button" data-imp-check disabled>Kiểm tra</button>
+      <button class="btn btn-primary btn-sm" type="button" data-imp-check disabled title="Chọn file .xlsx trước">Kiểm tra</button>
     </div>
     <p class="criteria-status" id="spImpMsg" role="status"></p>
     <div data-imp-result></div>`;
@@ -97,7 +104,7 @@ function spImpRender(body) {
     <div class="sim-actions">
       ${s.error ? `<label class="finding-filter-item"><input type="checkbox" data-imp-skip><span>Chỉ nhập ${n} ${kind === 'opex' ? 'dòng' : kind === 'capex' ? 'dự án' : 'hợp đồng'} hợp lệ, bỏ qua dòng lỗi</span></label>` : ''}
       <span class="src-spacer"></span>
-      <button class="btn btn-primary btn-sm" type="button" data-imp-commit ${n && !s.error ? '' : 'disabled'}>Nhập ${n} ${SP_IMP_UNIT[kind]}</button>
+      <button class="btn btn-primary btn-sm" type="button" data-imp-commit ${n && !s.error ? '' : `disabled title="${n ? 'Tick “Chỉ nhập … hợp lệ” để bỏ qua dòng lỗi' : 'Không có dòng hợp lệ để nhập'}"`}>Nhập ${n} ${SP_IMP_UNIT[kind]}</button>
     </div>`;
   const skip = body.querySelector('[data-imp-skip]'), go = body.querySelector('[data-imp-commit]');
   if (skip) skip.onchange = () => { go.disabled = !(skip.checked && n); };

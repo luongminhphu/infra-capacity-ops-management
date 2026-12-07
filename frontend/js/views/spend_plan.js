@@ -62,7 +62,7 @@ function bpRender() {
   const editable = can.edit;
   const emptyPlan = !s.total;
   // One primary action by state; the rest sit in "Khác"; Xoá stays apart (it asks for confirmation).
-  const submitOff = emptyPlan ? ' disabled' : '';
+  const submitOff = emptyPlan ? ' disabled title="Thêm ít nhất một đề xuất trước khi gửi duyệt"' : '';
   const items = [
     ['add', editable, 'data-bp-add', 'Thêm đề xuất', ''],
     ['submit', can.submit, 'data-bp-act="submit"', 'Gửi duyệt', submitOff],
@@ -78,7 +78,7 @@ function bpRender() {
   const rest = items.filter(x => x !== primary);
   const actions = [
     primary ? itemBtn(primary, 'btn-primary btn-sm') : '',
-    `<details class="bp-menu"><summary class="btn btn-secondary btn-sm">Khác</summary><div class="bp-menu-list">${rest.map(x => itemBtn(x, 'btn-ghost btn-sm')).join('')}</div></details>`,
+    `<details class="bp-menu"><summary class="btn btn-secondary btn-sm">Thêm thao tác</summary><div class="bp-menu-list">${rest.map(x => itemBtn(x, 'btn-ghost btn-sm')).join('')}</div></details>`,
     editable ? '<button class="btn btn-ghost btn-sm btn-danger bp-delete" type="button" data-bp-act="delete">Xoá bản nháp</button>' : '',
   ].join('');
   const maxQ = Math.max(1, ...s.byQuarter);
@@ -128,6 +128,7 @@ function bpRender() {
             lập bởi ${esc(p.createdBy)}${p.approvedBy ? ` · duyệt bởi ${esc(p.approvedBy)} ${esc(spTimeSafe(p.approvedAt))}` : ''}</p></div>
         <div class="panel-toolbar">${picker}${newBtn}</div>
       </div>
+      ${editable ? '' : '<p class="muted-sub">Kế hoạch đã gửi duyệt hoặc bạn không có quyền sửa: các ô chỉ để xem.</p>'}
       <div class="form-grid-aligned bp-head">
         <label class="field"><span data-tip="Cộng thêm vào giá các khoản Opex đến kỳ gia hạn trong năm kế hoạch (trước VAT).">% tăng giá gia hạn</span><input type="number" min="0" max="100" step="0.5" data-bp-set="upliftPct" value="${esc(p.upliftPct)}" ${editable ? '' : 'disabled'}></label>
         <label class="field"><span data-tip="Mức tối đa của cả kế hoạch. Vượt trần thì các dòng ưu tiên thấp nằm dưới đường cắt.">Trần ngân sách sau VAT (đ)</span><input type="number" data-money min="0" step="1000000" data-bp-set="budgetCap" value="${esc(p.budgetCap ?? '')}" placeholder="Không đặt" ${editable ? '' : 'disabled'}></label>
@@ -146,8 +147,8 @@ function bpRender() {
       { label: `Kế hoạch FY ${p.fiscalYear}`, valueHtml: spMoney(s.total), subHtml: `${esc(s.count)} dòng · Opex <b>${bpPct(s.deltaOpexPct)}</b>${s.capexPlanned > 0 ? ` · Capex <b>${bpPct(s.deltaCapexPct)}</b>` : ''}` },
       { label: `Thực tế FY ${s.baseline.fiscalYear}`, valueHtml: spMoney(s.baseline.total), subHtml: `Opex ${spMoney(s.baseline.opex)} · Capex ${spMoney(s.baseline.capex)}` },
       { label: 'Opex kế hoạch', valueHtml: spMoney(s.byKind.opex), subHtml: `Capex ${spMoney(s.byKind.capex)} · tăng giá gia hạn ${spMoney(s.renewalUplift)} (trước VAT)` },
-      act ? { label: 'Đã thực hiện', valueHtml: `<span class="${act.variance > 0 ? 'tone-bad' : ''}">${spMoney(act.actualTotal)}</span>`, subHtml: `${act.usedPct === null ? '—' : uiNumber(act.usedPct, 1) + '% kế hoạch'} · ngoài kế hoạch ${spMoney(act.unplannedTotal)}` }
-        : { label: 'Trần ngân sách', valueHtml: `<span class="${s.cap === null ? '' : capTone}">${s.cap === null ? 'Không đặt' : spMoney(s.cap)}</span>`, subHtml: s.overCap ? `Vượt ${spMoney(s.overCap)} — ${esc(s.cutLineIds.length)} dòng dưới đường cắt (theo ưu tiên)` : s.cap === null ? 'Chưa đặt trần' : 'Trong trần' },
+      act ? { label: 'Đã thực hiện', tip: 'Số đã chi thực tế trong năm kế hoạch (Opex, Capex đến hạn), so với kế hoạch.', valueHtml: `<span class="${act.variance > 0 ? 'tone-bad' : ''}">${spMoney(act.actualTotal)}</span>`, subHtml: `${act.usedPct === null ? '—' : uiNumber(act.usedPct, 1) + '% kế hoạch'} · ngoài kế hoạch ${spMoney(act.unplannedTotal)}` }
+        : { label: 'Trần ngân sách', tip: 'Mức chi tối đa của cả kế hoạch. “Không đặt” là chưa giới hạn, nên không có đường cắt.', valueHtml: `<span class="${s.cap === null ? '' : capTone}">${s.cap === null ? 'Không đặt' : spMoney(s.cap)}</span>`, subHtml: s.overCap ? `Vượt ${spMoney(s.overCap)} — ${esc(s.cutLineIds.length)} dòng dưới đường cắt (theo ưu tiên)` : s.cap === null ? 'Chưa đặt trần' : 'Trong trần' },
     ])}</div>
     ${s.staleCount ? `<div class="insight-box src-warning"><strong>${esc(s.staleCount)} dòng có nguồn đã thay đổi</strong> (Opex đã gia hạn / ngừng, dự án bị xoá). Kiểm tra rồi bỏ khỏi kế hoạch hoặc xoá.</div>` : ''}
     <div class="sr-two">

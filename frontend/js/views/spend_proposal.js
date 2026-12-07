@@ -41,7 +41,7 @@ function ppRender() {
       <span class="hm-lv lv-${esc(tone)}" aria-hidden="true"></span>
       <span class="sp-li-t">${esc(p.subject)}</span>
       <span class="sp-li-r"><b>${esc(label)}</b>${esc(spTime(p.updatedAt))}</span>
-      <span class="sp-li-m">${esc(p.code)} · Mẫu ${esc(p.kind)}${link ? ` · ${esc(link)}` : ''}${p.quoteCode ? ` · So sánh ${esc(p.quoteCode)}` : ''} · ${p.hasFile ? (p.aiProvider === 'anthropic' ? 'AI soạn' : 'Chỉ điền dữ liệu') : 'Chưa soạn file'}</span>
+      <span class="sp-li-m">${esc(p.code)} · Mẫu ${esc(p.kind)}${link ? ` · ${esc(link)}` : ''}${p.quoteCode ? ` · So sánh ${esc(p.quoteCode)}` : ''} · ${p.hasFile ? (p.aiProvider === 'anthropic' ? 'AI soạn' : 'Điền theo mẫu') : 'Chưa soạn file'}</span>
       <span class="sr-only">${esc(label)}</span></li>`;
   };
   const groups = Object.keys(PP_STATUS).map(k => {
@@ -49,7 +49,7 @@ function ppRender() {
     return g.length ? `<li class="hm-group" role="presentation"><span>${esc(PP_STATUS[k][1])}</span><span>${g.length}</span></li>${g.map(row).join('')}` : '';
   }).join('');
   const noTpl = !ppState.templates.some(t => t.active);
-  const newBtn = spCan('editor') ? `<button class="btn btn-primary btn-sm" type="button" data-pp-new ${noTpl ? 'disabled' : ''}><i data-lucide="plus"></i>Soạn tờ trình</button>` : '';
+  const newBtn = spCan('editor') ? `<button class="btn btn-primary btn-sm" type="button" data-pp-new ${noTpl ? 'disabled title="Chưa có mẫu tờ trình đang dùng — thêm mẫu ở Cài đặt"' : ''}><i data-lucide="plus"></i>Soạn tờ trình</button>` : '';
   const importBtn = spCan('approver') ? '<button class="btn btn-secondary btn-sm" type="button" data-pp-import title="Nhập tờ trình đã duyệt từ bản PDF đã ký"><i data-lucide="upload"></i>Nhập tờ trình đã duyệt</button>' : '';
   $('#spendMount').innerHTML = `
     <div class="panel-head">
@@ -194,7 +194,7 @@ async function ppOpenDetail(code, note, focus) {
   const contracts = p.contracts.length ? `<ul class="sp-files">${p.contracts.map(c => `<li>${spRefLink(c.code)} ${esc(c.title)}
       ${spCan('editor') ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-pp-unlink="${esc(c.code)}">Bỏ liên kết</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted-sub">Chưa gắn hợp đồng.</p>';
   const file = p.file
-    ? `<a href="${esc(api.spend.downloadFile.url(p.file.id))}" download>${esc(p.file.name)}</a><span class="muted-sub">${p.imported ? 'Bản PDF đã ký' : `${p.aiProvider === 'anthropic' ? `AI (${esc(p.aiModel || '')})` : 'Chỉ điền dữ liệu'} · ${esc(p.generatedBy || '')} · ${esc(spTime(p.generatedAt))}`}</span>`
+    ? `<a href="${esc(api.spend.downloadFile.url(p.file.id))}" download>${esc(p.file.name)}</a><span class="muted-sub">${p.imported ? 'Bản PDF đã ký' : `${p.aiProvider === 'anthropic' ? `AI (${esc(p.aiModel || '')})` : 'Điền theo mẫu'} · ${esc(p.generatedBy || '')} · ${esc(spTime(p.generatedAt))}`}</span>`
     : '<span class="muted-sub">Chưa soạn file.</span>';
   // Approved, one Opex / one Capex, no contract yet (p.canCreateContract): the backend fills vendor / value from the chosen quote
   const line = p.capex ? { kind: 'capex', code: p.capex.code, title: p.capex.name } : p.opex.length === 1 ? { kind: 'opex', code: p.opex[0].code, title: p.opex[0].title } : null;

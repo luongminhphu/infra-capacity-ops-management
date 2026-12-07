@@ -1548,3 +1548,6 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 /* Tài chính: đoạn mô tả không dài quá ~70 ký tự / dòng và không để một chữ đứng một mình ở dòng cuối. */
 #spendMount .panel-head > div:first-child{max-width:60ch;}
 #spendMount p.muted-sub,.sp-dialog p.muted-sub,.sp-detail p.muted-sub{text-wrap:pretty;}
+
+/* Nhập Excel: mô tả dạng gạch đầu dòng, mỗi ý một dòng */
+.sp-imp-help{margin:0 0 var(--space-3,12px);padding-left:1.2em;color:var(--text-muted,inherit);font-size:var(--fs-sm,13px);}

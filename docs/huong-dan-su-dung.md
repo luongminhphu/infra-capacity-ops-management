@@ -114,6 +114,16 @@ Danh sách host, VM (kèm IP), thông số phần cứng, hệ điều hành gue
 
 Theo dõi Opex (chi phí định kỳ), Capex (dự án đầu tư) và lập ngân sách năm sau. Hạn thanh toán và gia hạn tự hiện ở Inbox và *Lịch hạn*.
 
+## Hồ sơ khoản chi
+
+Trang một khoản Opex / Capex gom mọi việc của khoản đó, theo thứ tự từ trên xuống.
+
+- Dải bước ở đầu cho biết khoản đang ở đâu; nút *Bước tiếp:* làm đúng việc kế tiếp.
+- Mỗi khối là một phần hồ sơ, theo chuỗi: tờ trình, báo giá, hợp đồng, đợt thanh toán, chứng từ.
+- Nhãn trạng thái của khối: *Xong*, *Bước hiện tại*, *Chưa tới* hoặc *Tuỳ chọn*.
+- Nút bị mờ có chữ hoặc gợi ý nói rõ vì sao chưa dùng được.
+- Thao tác ít dùng nằm trong menu ⋯ *Thêm thao tác*.
+
 ## Mua sắm
 
 Hồ sơ nhà cung cấp, so sánh báo giá, soạn tờ trình. Trong *Xem / sửa báo giá* của một báo giá, ô *Cách hiểu bảng* đổi cách

@@ -371,7 +371,7 @@ function dbDraw() {
   }
   $('#dbPages').innerHTML = `<div class="db-grid">${grid}</div>`;
   const cats = (v) => DB_CATS.map(([k, l]) => spOpt(k, l, v)).join('');
-  $('#dbItems').innerHTML = items.map((it, i) => `<fieldset class="db-item db-g${dbGroup(it.category)}" data-i="${i}"${ed ? '' : ' disabled'}>
+  $('#dbItems').innerHTML = (ed ? '' : '<p class="muted-sub">Chỉ xem: bạn không có quyền sửa hồ sơ này.</p>') + items.map((it, i) => `<fieldset class="db-item db-g${dbGroup(it.category)}" data-i="${i}"${ed ? '' : ' disabled'}>
       <legend>#${i + 1} · Trang ${esc(it.pageFrom)}${it.pageTo !== it.pageFrom ? `–${esc(it.pageTo)}` : ''}${it.source === 'ai' ? ` ${uiTag('AI đề xuất')}` : ''}${it.source === 'ai' && it.confidence ? ` ${uiTag(`Độ tin cậy ${({ high: 'cao', medium: 'vừa', low: 'thấp' })[it.confidence] || it.confidence}`)}` : ''}</legend>
       <div class="src-grid">
         <label class="field"><span>Loại tài liệu</span><select data-f="category">${cats(it.category)}</select></label>

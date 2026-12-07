@@ -57,7 +57,7 @@ function payItemHtml(p, code, pane) {
     secondary: [
       p.status === 'pending' && spCan('editor') ? payBtn(`data-pay-edit="${esc(p.id)}"`, 'Sửa', 'btn-secondary') : '',
       p.status === 'pending' && spCan('approver') ? payBtn(`data-pay-legacy="${esc(p.id)}"`, 'Đã trả trước đây', 'btn-ghost', 'Ghi nhận đợt đã trả trước khi dùng ICO, không cần nộp hồ sơ') : '',
-      p.status === 'submitted' && spCan('approver') ? payBtn(`data-pay-reopen="${esc(p.id)}"`, 'Mở lại checklist', 'btn-secondary') : '',
+      p.status === 'submitted' && spCan('approver') ? payBtn(`data-pay-reopen="${esc(p.id)}"`, 'Trả lại để bổ sung', 'btn-secondary', 'Đưa đợt đã nộp về trạng thái chờ để người lập bổ sung hồ sơ') : '',
     ],
     more: pane ? [] : payMore(p),
   });
@@ -71,6 +71,7 @@ function payItemHtml(p, code, pane) {
       ${p.requiredMissing.length && p.status === 'pending' ? `<p class="muted-sub bk-wrap">${p.reached === false ? '<span data-tip="Hợp đồng chưa ký và chưa có đợt nào đã nộp hoặc đã trả, nên chưa cần đủ hồ sơ.">Chưa đến bước thanh toán</span> · ' : ''}Còn thiếu: ${esc(p.requiredMissing.join('; '))}</p>` : ''}
       ${p.status === 'paid' && !p.submittedAt && p.requiredMissing.length ? '<p class="muted-sub bk-wrap">Bổ sung chứng từ qua Hồ sơ chứng từ.</p>' : ''}
       ${edit ? `<div class="pay-bulk" data-pay-bulk="${esc(p.id)}"></div>` : ''}
+      ${edit ? '' : `<p class="muted-sub">Chỉ sửa checklist khi đợt đang chờ nộp và bạn có quyền chỉnh sửa.</p>`}
       <ul class="pay-docs">${docs || '<li class="muted-sub">Chưa có hồ sơ nào trong checklist.</li>'}</ul>
       ${spCan('editor') && p.status === 'pending' ? `<div class="sp-inline"><input type="text" data-pay-newdoc="${esc(p.id)}" maxlength="255" placeholder="Thêm hồ sơ, vd: Bảo lãnh bảo hành" aria-label="Tên hồ sơ mới">
         <label class="finding-filter-item"><input type="checkbox" data-pay-newreq="${esc(p.id)}" checked><span>Bắt buộc</span></label>

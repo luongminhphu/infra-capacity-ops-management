@@ -426,7 +426,7 @@ function rnQuotesBlock(d) {
   const unmatched = m && m.unmatched.length ? `<div class="sp-h">Dòng báo giá chưa gắn nhóm chi phí</div>
     <div class="table-scroll"><table class="data-table"><thead><tr><th>Gói</th><th>Dòng</th><th class="num">Thành tiền</th><th>Nhóm</th></tr></thead><tbody>
     ${m.unmatched.map(u => `<tr><td>${esc(u.request)}</td><td class="wrap">${esc(u.description)}${u.model ? `<span class="muted-sub">${esc(u.model)}</span>` : ''}</td><td class="num">${rnMoney(u.amount)}</td>
-      <td><select data-rn-line="${esc(u.lineId)}"${rnEditable() ? '' : ' disabled'}><option value="">— chọn —</option>${groupsOf(u.workstream).map(g => spOpt(g.id, g.name, '')).join('')}</select></td></tr>`).join('')}
+      <td><select data-rn-line="${esc(u.lineId)}"${rnEditable() ? '' : ' disabled title="Chỉ người có quyền chỉnh sửa mới gắn nhóm"'}><option value="">— chọn —</option>${groupsOf(u.workstream).map(g => spOpt(g.id, g.name, '')).join('')}</select></td></tr>`).join('')}
     </tbody></table></div>` : '';
   return `<div class="sp-h">Gói báo giá của dự án</div>
     ${reqs ? `<ul class="sp-cc">${reqs}</ul>` : uiNote('Chưa có gói nào — tạo ở trang So sánh báo giá và chọn dự án này.')}
@@ -617,7 +617,7 @@ async function rnOpenImport() {
     ${uiDropzone('rnFile', 'Chọn file Excel so sánh', '.xlsx', '.xlsx')}
     <div class="sp-inline"><button class="btn btn-ghost btn-sm" type="button" id="rnPreview">Xem trước</button></div>
     <div id="rnPrev"></div>`, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
-    <button class="btn btn-primary btn-sm" type="button" id="rnApply" data-validate disabled>Lưu các dự án đã chọn</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="rnApply" data-validate disabled title="Bấm Xem trước để chọn dự án trước">Lưu các dự án đã chọn</button>`);
   $('#spDialog').classList.add('qt-wide');
   $('#spDialog').addEventListener('close', () => $('#spDialog').classList.remove('qt-wide'), { once: true });
   const send = async (apply) => {
