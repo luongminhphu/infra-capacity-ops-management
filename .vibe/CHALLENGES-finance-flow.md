@@ -68,3 +68,11 @@
 ## C-28 [Major] Kích cỡ task (F6) — Accepted: F-11a (D10+D12), F-11b (D11), F-11c (D14); F-14a backend / F-14b frontend; F-15 sau F-14.
 - Q2: D12 đếm đợt `pending` đến bước còn thiếu bắt buộc (= missingDocs); đợt đã trả thiếu chứng từ vẫn do bước Hồ sơ (C-01).
 - A1: `reminders.py` không nhắc theo đợt → không sửa.
+
+# PR 2 — Gate 2 F-11a
+- F1 [Major] kết luận mất khi danh sách rỗng mà có đợt chờ → Accepted, sửa (Opus).
+- F2 [Minor] → Accepted: tiêu đề khung "Đợt chưa nộp hồ sơ" + ghi "chưa đến bước thanh toán" theo `reached`.
+- F3 [Minor] KPI trang Hợp đồng theo signed → Accepted vào F-11b (contract_step dùng `reached`).
+- F4 [Minor] → Accepted: song song, ô tìm dùng lại số đếm.
+- F5 [Minor] → Accepted: giữ "Còn thiếu: …" sau nhãn "Chưa đến bước thanh toán ·".
+- A1: `contract_payments.contract_id` có index (models.py:388). Q1: giữ quyết định Q2.

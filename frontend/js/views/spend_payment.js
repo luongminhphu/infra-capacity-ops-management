@@ -68,7 +68,7 @@ async function payRender(code) {
         <div>${spPill(...(PAY_STATUS[p.status] || ['na', p.statusLabel]))}${p.status === 'paid' && !p.submittedAt ? ` ${uiTag('Nhập dữ liệu cũ')}` : ''}${p.status === 'paid' ? `<span class="muted-sub">${spDate(p.paidAt)} · ${spMoney(p.paidAmount)}${p.paymentRef ? ` · ${esc(p.paymentRef)}` : ''}</span>` : ''}</div>
       </div>
       <div class="pay-body">
-        ${p.requiredMissing.length && p.status === 'pending' ? (p.reached === false ? '<p class="muted-sub bk-wrap">Chưa đến bước thanh toán</p>' : `<p class="muted-sub bk-wrap">Còn thiếu: ${esc(p.requiredMissing.join('; '))}</p>`) : ''}
+        ${p.requiredMissing.length && p.status === 'pending' ? `<p class="muted-sub bk-wrap">${p.reached === false ? 'Chưa đến bước thanh toán · ' : ''}Còn thiếu: ${esc(p.requiredMissing.join('; '))}</p>` : ''}
         ${p.status === 'paid' && !p.submittedAt && p.requiredMissing.length ? '<p class="muted-sub bk-wrap">Bổ sung chứng từ qua Hồ sơ chứng từ.</p>' : ''}
         ${edit ? `<div class="pay-bulk" data-pay-bulk="${esc(p.id)}"></div>` : ''}
         <ul class="pay-docs">${docs || '<li class="muted-sub">Chưa có hồ sơ nào trong checklist.</li>'}</ul>

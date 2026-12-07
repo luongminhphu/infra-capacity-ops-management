@@ -84,8 +84,8 @@ phạm vi *tất cả + vỏ app*; đợt của hợp đồng chưa ký *hiện,
 ## Task PR 2
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| F-11a | D10 + D12 theo C-23/C-24: biểu thức "đến bước" dùng chung, missingDocs / tone thiếu hồ sơ / requiredMissing nhãn / kết luận Hồ sơ chứng từ | — | Cao | todo |
-| F-11b | D11 theo C-26 | F-11a | TB | todo |
+| F-11a | D10 + D12 theo C-23/C-24: biểu thức "đến bước" dùng chung, missingDocs / tone thiếu hồ sơ / requiredMissing nhãn / kết luận Hồ sơ chứng từ | — | Cao | done |
+| F-11b | D11 theo C-26 + Gate 2 F3: contract_step dùng `reached` (HĐ nháp đã trả → bước nộp / trả) | F-11a | TB | todo |
 | F-11c | D14 theo C-25 (link hợp đồng khi gắn) | F-11a | Cao | todo |
 | F-12 | Ngưỡng D7 theo C-02 | F-11b | Cao | todo |
 | F-13 | Khung đợt D15 + D13 theo C-27 | F-11c | TB | todo |

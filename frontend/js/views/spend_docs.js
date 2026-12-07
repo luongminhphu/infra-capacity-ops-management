@@ -22,21 +22,23 @@ const dbCanEdit = () => spCan('editor');
 const dbEditable = (b) => dbCanEdit() && ['uploaded', 'review', 'split'].includes(b.status);   // the backend's EDITABLE set
 
 /* ---------------------------------------------------------------- list */
-async function renderDocsPage() {
+async function renderDocsPage(keepCounts) {
   dbBind();
   dbState.cur = null; dbState.dirty = false;      // the pane is redrawn below: nothing unsaved survives
-  try { const d = await dbListBundles(); dbState.list = d.items; dbState.error = null; }
-  catch (err) { dbState.list = []; dbState.error = err.message; }
-  try { dbState.pendingPayments = ((await api.spendPayments.allPayments({ query: { status: 'open', limit: 1 } })).global || {}).missingDocs || 0; }
-  catch (err) { dbState.pendingPayments = 0; }
+  // the waiting-instalment count only changes with payments, not with the search box: reuse it then
+  const [list, pend] = await Promise.allSettled([dbListBundles(),
+    keepCounts ? Promise.resolve(dbState.pendingPayments) : api.spendPayments.allPayments({ query: { status: 'open', limit: 1 } }).then(r => (r.global || {}).missingDocs || 0)]);
+  if (list.status === 'fulfilled') { dbState.list = list.value.items; dbState.error = null; }
+  else { dbState.list = []; dbState.error = list.reason.message; }
+  dbState.pendingPayments = pend.status === 'fulfilled' ? pend.value : 0;
   dbRenderList();
   await uiShowFirst(dbState.list.map(b => b.code), dbState.selected, dbOpen);
 }
 
 function dbVerdict(list) {
-  if (!list.length) return '';
-  const wait = list.filter(b => ['review', 'failed', 'uploaded'].includes(b.status)).length;
   const pend = dbState.pendingPayments || 0;
+  if (!list.length && !pend) return '';
+  const wait = list.filter(b => ['review', 'failed', 'uploaded'].includes(b.status)).length;
   const text = [pend && `${pend} đợt thanh toán đang chờ chứng từ bắt buộc.`,
     wait ? `${wait} bộ hồ sơ chưa tách xong, cần người duyệt.` : (!pend && 'Mọi bộ hồ sơ đã được tách thành từng tài liệu.')].filter(Boolean).join(' ');
   return uiVerdict(wait || pend ? 'warn' : 'ok', `${list.length} bộ hồ sơ`, text, [], 'Kết luận hồ sơ chứng từ');
@@ -79,7 +81,7 @@ function dbBind() {
     if (!e.target.closest('#dbQ')) return;
     clearTimeout(dbSearchTimer);
     const v = e.target.value.trim();
-    dbSearchTimer = setTimeout(async () => { dbState.q = v; await renderDocsPage(); const b = $('#dbQ'); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }, 350);
+    dbSearchTimer = setTimeout(async () => { dbState.q = v; await renderDocsPage(true); const b = $('#dbQ'); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }, 350);
   });
   mount.addEventListener('click', (e) => {
     if (spState.sub !== 'docs') return;
@@ -494,9 +496,9 @@ async function dbLoadPending(b) {
       ...b.links.filter(l => l.code && ['opex', 'capex'].includes(l.kind)).map(l => ({ [l.kind]: l.code }))];
     const found = new Map();   // by payment id: two links can lead to the same instalment
     (await Promise.all(queries.map(q => api.spendPayments.allPayments({ query: { status: 'open', ...q } })))).forEach(r => r.items.forEach(p => found.set(p.id, p)));
-    const rows = [...found.values()].filter(p => p.status === 'pending').map(p => `<li class="db-sug"><span class="db-sug-t"><b>${spRefLink(p.contractCode)} · đợt ${esc(p.seq)}</b><span class="muted-sub">${esc(p.title)}</span></span>
+    const rows = [...found.values()].filter(p => p.status === 'pending').map(p => `<li class="db-sug"><span class="db-sug-t"><b>${spRefLink(p.contractCode)} · đợt ${esc(p.seq)}</b><span class="muted-sub">${esc(p.title)}${p.reached === false ? ' · chưa đến bước thanh toán' : ''}</span></span>
         <button class="btn btn-secondary btn-sm" type="button" data-db-bulk="${esc(p.contractCode)}:${esc(p.id)}">Gắn vào đợt ${esc(p.seq)}</button></li>`);
-    mount.innerHTML = rows.length ? `<h4 class="sp-h">Đợt đang chờ chứng từ</h4><ul class="db-sugs">${rows.join('')}</ul>` : '';
+    mount.innerHTML = rows.length ? `<h4 class="sp-h">Đợt chưa nộp hồ sơ</h4><ul class="db-sugs">${rows.join('')}</ul>` : '';
   } catch (err) { mount.innerHTML = uiError(err.message); return; }
   mount.onclick = (e) => {
     if (spHandleRef(e)) return;
