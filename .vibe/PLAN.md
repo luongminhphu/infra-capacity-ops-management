@@ -47,7 +47,7 @@ Tài chính PR3: `/impeccable critique` từ 29/40 lên ≥ 36/40 (vươn 40). N
 | P-4a | Không lặp trạng thái (HĐ, Đợt), 1 pill mỗi dòng Opex, KPI Capex / Kế hoạch qua `uiKpiStrip`, nhãn "Hết hạn trong 12 tháng" / "Sắp hết hạn ≤ N ngày" (H8) | P-3b | Thấp | done |
 | P-4b | Bố cục: bảng NCC / hạng mục Capex không cắt, ≤ 4 nút một hàng, sheet ≤ 2 hàng nút, placeholder tìm, thẻ lồng, heading, dòng dài, chữ đứng một mình; kiểm tĩnh heading / tiền tố lặp (H8) | P-4a | Thấp | done |
 | P-9 | Trợ giúp: đổi nhãn "Chỉ điền dữ liệu" / "Mở lại checklist" / "Khác ▾"; hộp Nhập Excel gạch đầu dòng; Hướng dẫn cho `spend-item`; checkbox khoá nói lý do (H10) | P-4b | Thấp | done |
-| P-8a | Mọi ô gõ mã (gắn HĐ ở Tờ trình, Nhập tờ trình, mã Opex / Capex của HĐ) thành chọn từ danh sách thật (H5, H6) | P-9 | TB | doing |
+| P-8a | Mọi ô gõ mã (gắn HĐ ở Tờ trình, Nhập tờ trình, mã Opex / Capex của HĐ) thành chọn từ danh sách thật (H5, H6) | P-9 | TB | review |
 | P-8b | Ctrl K "Gần đây" (pref server, chỉ hồ sơ Tài chính, lọc quyền) + thao tác Tài chính, không báo giá (H6) | P-8a | TB | todo |
 | P-8c | Đợt % ↔ số tiền, tổng / giá trị HĐ, làm tròn chung với `ctPlanSave` + test (H5) | P-8b | TB (tiền) | todo |
 | P-2 | Ngân sách năm sau so cùng loại trong `budget_plan.summary` + Excel + test 3 ca; câu kết luận đầu trang; Trần "Không đặt" (H2) | — | TB (quy tắc 11) | done (4f0aff0) |

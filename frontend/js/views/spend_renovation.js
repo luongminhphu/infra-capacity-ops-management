@@ -541,6 +541,7 @@ async function rnAction(act, btn) {
 
 async function rnOpenForm(p) {
   const v = p || { year: new Date().getFullYear() };
+  const lists = await spCodeLists();
   const n = (name, label, val) => `<label class="field"><span>${label}</span><input name="${name}" type="number" min="0" value="${esc(val ?? '')}"></label>`;
   const body = `<form id="rnForm" class="sp-form" novalidate><div class="src-grid">
       <label class="field sp-span2"><span>Tên dự án *</span><input name="name" maxlength="255" value="${esc(v.name || '')}" placeholder="Vd: Cải tạo văn phòng tầng 9"></label>
@@ -551,11 +552,12 @@ async function rnOpenForm(p) {
       ${n('hubRooms', 'Số phòng hub', v.hubRooms)}${n('accessPoints', 'Số access point', v.accessPoints)}
       ${n('areaM2', 'Diện tích (m²)', v.areaM2)}
       <label class="field"><span>Cấu hình (cách nhau dấu phẩy)</span><input name="configTags" maxlength="255" value="${esc(v.configTags || '')}" placeholder="10G, Wifi7"></label>
-      <label class="field"><span>Dự án Capex</span><input name="capexCode" maxlength="20" value="${esc((v.capex && v.capex.code) || '')}"></label>
+      ${spCodePicker({ id: 'rnCapexCode', name: 'capexCode', label: 'Dự án Capex', options: lists.capex, value: v.capex && v.capex.code })}
       <label class="field sp-span2"><span>Ghi chú</span><textarea name="notes" rows="2" maxlength="5000">${esc(v.notes || '')}</textarea></label>
     </div></form><p class="muted-sub">Quy mô dùng để tính chi phí / node và / phòng họp VC; cấu hình dùng để chỉ so với các tầng cùng loại.</p>`;
   uiPanelDialog(p ? `Sửa ${esc(p.code)}` : 'Tạo dự án cải tạo', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="rnSave" data-validate>${p ? 'Lưu' : 'Tạo'}</button>`);
+  spCodeInit($('#rnForm'));
   spOnce('#rnSave', async () => {
     const fd = Object.fromEntries(new FormData($('#rnForm')).entries());
     if (p) { fd.rowVersion = p.rowVersion; fd.isHistorical = p.isHistorical; }

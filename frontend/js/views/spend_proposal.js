@@ -155,18 +155,20 @@ async function ppOpenCreate(prefill) {
 /* ---------- Import an approved tờ trình from its signed PDF (old data; approver) ---------- */
 async function ppOpenImport(prefill) {
   await spLoadMeta();
+  const lists = await spCodeLists();
   const pre = prefill || {};
   const body = `<form id="ppImpForm" class="sp-form" novalidate><div class="src-grid">
       <div class="field sp-span2"><span class="field-label">File PDF đã ký *</span>${uiDropzone('ppImpFile', 'Chọn file .pdf', 'Bản quét tờ trình đã duyệt', '.pdf')}</div>
       <label class="field"><span>Loại mẫu *</span><select name="kind">${spOpt('A', PP_KIND.A, pre.kind || 'A')}${spOpt('B', PP_KIND.B, pre.kind)}</select></label>
       <label class="field"><span>Ngày duyệt *</span><input data-date name="approvedAt" id="ppImpAt"></label>
       <label class="field sp-span2"><span>Về việc *</span><input name="subject" maxlength="255" value="${esc(pre.subject || '')}"></label>
-      <label class="field"><span>Khoản Opex</span><input name="opexCodes" maxlength="200" value="${esc((pre.opexCodes || []).join(', '))}" placeholder="OPX-…, cách nhau dấu phẩy"></label>
-      <label class="field"><span>Dự án Capex</span><input name="capexCode" maxlength="20" value="${esc(pre.capexCode || '')}" placeholder="CPX-…"></label>
+      ${spCodePicker({ id: 'ppImpOpex', name: 'opexCodes', label: 'Khoản Opex', options: lists.opex, multiple: true, value: pre.opexCodes })}
+      ${spCodePicker({ id: 'ppImpCapex', name: 'capexCode', label: 'Dự án Capex', options: lists.capex, value: pre.capexCode })}
     </div>
     <p class="panel-sub">Tờ trình được ghi là đã duyệt, gắn với khoản Opex hoặc dự án Capex; chỉ chọn một trong hai.</p></form>`;
   uiPanelDialog('Nhập tờ trình đã duyệt', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="ppImpSave" data-validate>Nhập</button>`);
+  spCodeInit($('#ppImpForm'));
   spOnce('#ppImpSave', async () => {
     const f = $('#ppImpFile').files[0], form = $('#ppImpForm');
     if (!f) return spMsg('Chọn file PDF.');
@@ -174,7 +176,6 @@ async function ppOpenImport(prefill) {
     const fd = new FormData(form);
     fd.set('file', f);
     ['opexCodes', 'capexCode'].forEach(k => { if (!String(fd.get(k) || '').trim()) fd.delete(k); });
-    if (fd.has('opexCodes')) fd.set('opexCodes', fd.get('opexCodes').split(/[,;\s]+/).filter(Boolean).join(','));
     try { const p = await api.spendProposals.importApproved({ body: fd }); $('#spDialog').close(); ppState.selected = p.code; await ppRefresh(); ppOpenDetail(p.code, 'Đã nhập tờ trình đã duyệt.'); }
     catch (err) { spMsg(err.message); }
   });
@@ -219,7 +220,7 @@ async function ppOpenDetail(code, note, focus) {
     ${p.contextNote ? `<p class="sp-desc">${esc(p.contextNote)}</p>` : ''}
     <h3 class="sp-h">Gắn với</h3>${linkedQuote}${p.capex || p.opex.length ? linked : ""}
     <h3 class="sp-h">Hợp đồng liên quan</h3>${contracts}
-    ${spCan('editor') ? '<div class="sp-inline"><input type="text" id="ppContract" list="ppContractList" maxlength="20" placeholder="Mã hợp đồng HD-…" aria-label="Mã hợp đồng"><button class="btn btn-secondary btn-sm" type="button" id="ppLink">Gắn hợp đồng</button><datalist id="ppContractList"></datalist></div>' : ''}
+    ${spCan('editor') ? `<div class="sp-inline cp-inline">${spCodePicker({ id: 'ppContract', name: 'contractCode', label: 'Hợp đồng', options: [] })}<button class="btn btn-secondary btn-sm" type="button" id="ppLink">Gắn hợp đồng</button></div>` : ''}
     ${edit}`;
   const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
   const key = ppStepKey(p, canCreate), [role, label] = key ? PP_STEPS[key] : [];
@@ -259,10 +260,9 @@ async function ppOpenDetail(code, note, focus) {
     try { await api.spendProposals.unlinkContract(p.code, b.dataset.ppUnlink); await reopen(); }
     catch (err) { spMsg(err.message); }
   });
-  const dlist = $('#ppContractList');
-  if (dlist) api.spendContracts.listContracts().then(list => { dlist.innerHTML = list.map(c => `<option value="${esc(c.code)}" label="${esc(`${c.code} — ${c.title}`)}"></option>`).join(''); }).catch(() => {});
+  if ($('#ppContract')) api.spendContracts.listContracts().then(list => spCodeFill(host, list.map(c => ({ code: c.code, title: c.title, status: c.statusLabel })))).catch(() => {});
   spOnce('#ppLink', async () => {
-    try { await api.spendProposals.linkContract(p.code, { body: { contractCode: $('#ppContract').value.trim() } }); await reopen(); }
+    try { await api.spendProposals.linkContract(p.code, { body: { contractCode: $('#ppContract').value } }); await reopen(); }
     catch (err) { spMsg(err.message); }
   });
   spOnce('#ppSaveEdit', async () => {

@@ -144,29 +144,24 @@ async function ctRefresh() {
 
 /* ---------- Create ---------- */
 async function ctOpenCreate(prefill) {
-  let opex = [], capexList = [];
-  try {
-    [opex, capexList] = await Promise.all([api.spend.listOpex({ query: { status: 'all', size: 200 } }), api.spendCapex.listProjects()]);
-    opex = opex.items;
-  } catch (err) { /* lists are only suggestions */ }
+  const lists = await spCodeLists();
   const p = prefill || {};
   const body = `<form id="ctForm" class="sp-form" novalidate><div class="src-grid">
       <label class="field sp-span2"><span>Tên hợp đồng *</span><input name="title" maxlength="255" value="${esc(p.title || '')}" placeholder="Vd: Hợp đồng gia hạn bảo hành Dell 2027"></label>
-      <label class="field"><span>Gắn với *</span><select name="kind">${spOpt('opex', 'Khoản Opex', p.kind || 'opex')}${spOpt('capex', 'Dự án Capex', p.kind)}</select></label>
-      <label class="field"><span>Mã Opex / Capex *</span><input name="code" data-field="opexCode capexCode" list="ctCodeList" maxlength="20" value="${esc(p.code || '')}" placeholder="OPX-2026-0001 hoặc CPX-2026-0001"></label>
+      ${spCodePicker({ id: 'ctCode', name: 'code', field: 'opexCode capexCode', label: 'Khoản Opex / Dự án Capex *', options: [...lists.opex, ...lists.capex], value: p.code })}
       <label class="field"><span>Nhà cung cấp</span><input name="vendorName" list="spVendorList" maxlength="255" placeholder="Mặc định theo khoản Opex"></label>
       <label class="field sp-span2"><span>Ghi chú</span><textarea name="note" rows="2" maxlength="5000"></textarea></label>
     </div>
     ${p.proposalCode ? `<input type="hidden" name="proposalCode" value="${esc(p.proposalCode)}">` : ''}
-    <datalist id="ctCodeList">${opex.map(o => `<option value="${esc(o.code)}">${esc(o.title)}</option>`).join('')}${capexList.map(c => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join('')}</datalist>
     <datalist id="spVendorList">${spState.meta.vendors.filter(x => x.active).map(x => `<option value="${esc(x.name)}"></option>`).join('')}</datalist>
   </form>`;
   uiPanelDialog('Thêm hợp đồng', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="ctSave" data-validate>Tạo</button>`);
+  spCodeInit($('#ctForm'));
   spOnce('#ctSave', async () => {
     const fd = Object.fromEntries(new FormData($('#ctForm')).entries());
     const payload = { title: fd.title, note: fd.note, vendorName: fd.vendorName || undefined, proposalCode: fd.proposalCode || undefined };
-    payload[fd.kind === 'capex' ? 'capexCode' : 'opexCode'] = fd.code.trim();
+    payload[($('#ctCode').dataset.kind || p.kind) === 'capex' ? 'capexCode' : 'opexCode'] = fd.code;
     try { const c = await api.spendContracts.createContract({ body: payload }); $('#spDialog').close(); ctState.selected = c.code; await ctRefresh(); ctOpenDetail(c.code); }
     catch (err) { if (!uiFieldError($('#ctForm'), err)) spMsg(err.message); }
   });
