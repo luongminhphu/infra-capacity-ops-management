@@ -2439,9 +2439,14 @@ tờ trình PDF, Excel BOM và Word.
 ### Hồ sơ chứng từ (miền Tài chính)
 
 Một file PDF scan tổng (đề nghị thanh toán, hợp đồng, hoá đơn, CO, CQ, biên bản…) được chia thành từng tài liệu riêng,
-mỗi tài liệu một file PDF nhỏ, rồi liên kết vào dự án, hợp đồng, đợt thanh toán hoặc dự án Capex. Vào **Tài chính → Hồ sơ chứng từ** (mục riêng của miền Tài chính, đường dẫn `#/docbundles`; đường cũ `#/contracts/docs` vẫn mở được).
+mỗi tài liệu một file PDF nhỏ, rồi liên kết vào dự án, hợp đồng, đợt thanh toán, dự án Capex hoặc khoản Opex. Vào **Tài chính → Hồ sơ chứng từ** (mục riêng của miền Tài chính, đường dẫn `#/docbundles`; đường cũ `#/contracts/docs` vẫn mở được).
 
 **Luồng**
+
+Đầu khung chi tiết có thanh 5 bước *Tải lên → Chia trang & chọn loại → Chờ duyệt → Đã tách → Liên kết*, bước hiện tại tô đậm. Nút
+chính (màu xanh) luôn là việc của bước kế tiếp: *Lưu → Chờ duyệt* (hồ sơ mới tải lên), *Duyệt & tách* (hồ sơ chờ duyệt),
+*Tiếp: liên kết* (đã tách mà chưa liên kết — đưa con trỏ tới ô *Liên kết với*). Hồ sơ sang *Chờ duyệt* khi bấm *Lưu* cách chia
+hoặc khi AI phân tích xong.
 
 **Liên kết** (khung chi tiết và hộp thoại Tải lên): chọn Loại → (Hợp đồng) → Đối tượng rồi bấm *Thêm*; Loại / Hợp đồng giữ
 nguyên để thêm tiếp. Liên kết chưa lưu ghi “Chưa lưu”; một nút *Lưu* lưu cả liên kết lẫn tài liệu (chỉ gửi phần đã đổi — thêm liên
@@ -2454,7 +2459,8 @@ kết không làm hồ sơ đã tách quay về *Chờ duyệt*).
 3. *Sửa đoạn*: xem ảnh thu nhỏ theo lưới, đổi ranh giới trang, loại tài liệu, số, ngày, nhà cung cấp, số tiền, serial.
    Các đoạn phải phủ kín từ trang 1 tới trang cuối, không chồng, không hở; sai thì báo rõ khoảng trang lỗi và không lưu.
 4. *Tách* (hoặc *Tách lại*): mỗi đoạn thành một file PDF `<mã>-<số thứ tự>-<loại>.pdf`; hồ sơ sang *Đã tách*. Đoạn giữ nguyên khoảng trang và loại thì giữ file cũ; thông báo ghi "Đã tạo N file mới" hoặc "Không có thay đổi". File bị thay nằm ở mục thu gọn *Các lần tách trước* (loại, trang, tiêu đề, thời điểm thay, tải về được). Mỗi file tải về riêng được. Ô *Số tiền* nhận kiểu Việt Nam, ví dụ `412.000.000`.
-5. *Liên kết* (chọn được nhiều): dự án (DAIT / CTVP), hợp đồng, đợt thanh toán, dự án Capex. Liên kết ở mức cả hồ sơ.
+5. *Liên kết* (chọn được nhiều): dự án (DAIT / CTVP), hợp đồng, đợt thanh toán, dự án Capex, khoản Opex (BAU / chi phí hằng năm
+   như gia hạn bảo hành, license — danh sách gồm khoản dự kiến và đang hiệu lực). Liên kết ở mức cả hồ sơ.
 6. *Gắn vào checklist đợt thanh toán*: xem ở mục dưới.
 
 **12 loại tài liệu** (danh sách cố định): Đề nghị thanh toán · Hợp đồng · Phụ lục hợp đồng · Hoá đơn · Phiếu bảo hành ·

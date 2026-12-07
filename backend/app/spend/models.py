@@ -28,7 +28,7 @@ DOC_CATEGORIES = ("payment_request", "contract", "contract_annex", "invoice", "w
                   "co", "cq", "handover", "acceptance", "quotation", "other")
 DOC_BUNDLE_STATUSES = ("uploaded", "analyzing", "review", "split", "failed")
 DOC_CONFIDENCE = ("high", "medium", "low", "manual")
-DOC_LINK_COLS = ("project_id", "contract_id", "payment_id", "capex_project_id")
+DOC_LINK_COLS = ("project_id", "contract_id", "payment_id", "capex_project_id", "opex_id")
 REMINDER_STATUSES = ("pending", "sent", "failed", "skipped", "unknown")
 
 
@@ -992,12 +992,12 @@ class DocItem(Base):
 
 
 class DocLink(Base):
-    """Links a bundle to exactly one project / contract / payment / Capex project (real FKs, cascade on delete)."""
+    """Links a bundle to exactly one project / contract / payment / Capex project / Opex item (real FKs, cascade on delete)."""
     __tablename__ = "doc_links"
     __table_args__ = (
         # boolean + boolean is not valid on PostgreSQL: sum CASE expressions instead
         CheckConstraint(" + ".join(f"(CASE WHEN {c} IS NOT NULL THEN 1 ELSE 0 END)" for c in DOC_LINK_COLS) + " = 1",
-                        name="ck_doc_link_one"),
+                        name="ck_doc_link_one_v2"),
         *(Index(f"uq_doc_link_{c}", "bundle_id", c, unique=True,
                 postgresql_where=text(f"{c} IS NOT NULL"), sqlite_where=text(f"{c} IS NOT NULL")) for c in DOC_LINK_COLS),
     )
@@ -1008,6 +1008,7 @@ class DocLink(Base):
     contract_id = Column(Integer, ForeignKey("contracts.id", ondelete="CASCADE"), nullable=True, index=True)
     payment_id = Column(Integer, ForeignKey("contract_payments.id", ondelete="CASCADE"), nullable=True, index=True)
     capex_project_id = Column(Integer, ForeignKey("capex_projects.id", ondelete="CASCADE"), nullable=True, index=True)
+    opex_id = Column(Integer, ForeignKey("opex_items.id", ondelete="CASCADE"), nullable=True, index=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     created_by = Column(String(255), nullable=True)
 
