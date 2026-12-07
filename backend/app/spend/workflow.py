@@ -82,6 +82,11 @@ def _next(kind: str, current: Optional[str], f: Dict[str, Any], finished: bool) 
             return {"label": "Gia hạn", "action": "renew", "code": None, "role": "editor"}
         return None
     if current == "proposal":
+        pl = f.get("proposalList") or []    # a proposal already in flight is opened, not duplicated
+        for status, verb, role in (("submitted", "Duyệt", "approver"), ("draft", "Hoàn tất", "editor")):
+            t = next((t for t in pl if t["status"] == status), None)
+            if t:
+                return {"label": f"{verb} tờ trình {t['code']}", "action": "pp-open", "code": t["code"], "role": role}
         return {"label": "Soạn tờ trình", "action": "pp-new", "code": None, "role": "editor"}
     if current == "quote":
         return {"label": "Mở trang báo giá", "action": "qt-goto", "code": None, "role": "editor"}
@@ -115,8 +120,10 @@ def steps(kind: str, f: Dict[str, Any]) -> Dict[str, Any]:
     st["quote"] = _opt(bool({"selected", "closed"} & set(quotes)))
     # Money thresholds (D7): a step becomes required from a budget (after VAT); a line with its own contract only gets a warning.
     th, budget = f.get("thresholds") or {}, f.get("budget") or 0
-    over = {k for k in ("proposal", "quote") if th.get(k) and budget >= th[k] and st[k][0] == "optional"}
-    own = bool(cts) and not f.get("inheritedFrom")
+    covered = bool(f.get("inheritedContract")) and not f.get("inheritedFrom")    # Capex-generated Opex: the project's proposal covers it
+    over = {k for k in ("proposal", "quote") if th.get(k) and budget >= th[k] and st[k][0] == "optional" and not covered}
+    # a line already past the step (own contract, approved / running Capex) is only warned, never pulled back
+    own = (bool(cts) and not f.get("inheritedFrom")) or f.get("status") in ("approved", "in_progress") and kind == "capex"
     for k in over:
         note = pnote if k == "proposal" else None
         st[k] = ("warn", note or ("Chưa có tờ trình được duyệt" if k == "proposal" else "Chưa có báo giá được chọn")) if own else ("todo", note)
@@ -214,7 +221,7 @@ def _chunk(db: Session, opex_ids: List[int], capex_ids: List[int], keep: Optiona
             facts[("capex", i)] = {"status": status}
     for key, b in execution.budgets(db, opex_ids=[i for k, i in facts if k == "opex"], capex_ids=[i for k, i in facts if k == "capex"]).items():
         if key in facts:
-            facts[key].update(budget=b, thresholds=thresholds, scheduled=0, proposals=[], quotes=[], contracts=[], inheritedContract=None, inheritedFrom=None)
+            facts[key].update(budget=b, thresholds=thresholds, scheduled=0, proposals=[], proposalList=[], quotes=[], contracts=[], inheritedContract=None, inheritedFrom=None)
     anc = _ancestors(db, opex_rows)
     # contracts + instalments of the lines and of their renewal ancestors
     own: Dict[Tuple[str, int], List[Dict[str, Any]]] = {}
@@ -249,13 +256,15 @@ def _chunk(db: Session, opex_ids: List[int], capex_ids: List[int], keep: Optiona
         f["scheduled"] = sum(c["amount"] for c in f["contracts"])
     # proposals / quotes
     if o_ids:
-        for oid, status in db.query(ProposalOpex.opex_id, Proposal.status).join(Proposal, Proposal.id == ProposalOpex.proposal_id).filter(ProposalOpex.opex_id.in_(o_ids)):
+        for oid, status, code in db.query(ProposalOpex.opex_id, Proposal.status, Proposal.code).join(Proposal, Proposal.id == ProposalOpex.proposal_id).filter(ProposalOpex.opex_id.in_(o_ids)):
             facts[("opex", oid)]["proposals"].append(status)
+            facts[("opex", oid)]["proposalList"].append({"code": code, "status": status})
         for oid, status in db.query(QuoteRequest.opex_id, QuoteRequest.status).filter(QuoteRequest.opex_id.in_(o_ids)):
             facts[("opex", oid)]["quotes"].append(status)
     if c_ids:
-        for cid, status in db.query(Proposal.capex_project_id, Proposal.status).filter(Proposal.capex_project_id.in_(c_ids)):
+        for cid, status, code in db.query(Proposal.capex_project_id, Proposal.status, Proposal.code).filter(Proposal.capex_project_id.in_(c_ids)):
             facts[("capex", cid)]["proposals"].append(status)
+            facts[("capex", cid)]["proposalList"].append({"code": code, "status": status})
         for cid, status in db.query(QuoteRequest.capex_project_id, QuoteRequest.status).filter(QuoteRequest.capex_project_id.in_(c_ids)):
             facts[("capex", cid)]["quotes"].append(status)
     _inherit(db, facts, opex_rows, anc, own)
@@ -319,12 +328,15 @@ def filter_ids(rows: Iterable[Tuple[Any, ...]], flows: Dict[Tuple[str, int], Dic
 
 
 def summary(db: Session, fy: Optional[int] = None) -> Dict[str, List[Dict[str, Any]]]:
-    """{opex|capex: [{key, label, count}]}: open lines per current step (every step listed, even with 0)."""
+    """{opex|capex: [{key, label, count}]}: open lines per current step. Required steps are always listed, even with 0; proposal /
+    quote (Capex) are listed while their threshold is > 0 (even with 0), else only when a line is on them."""
     oq = db.query(OpexItem.id).filter(OpexItem.status.in_(("planned", "active")))
     cq = db.query(CapexProject.id).filter(CapexProject.status != "closed")
     if fy:
         oq, cq = oq.filter(OpexItem.fiscal_year == fy), cq.filter(CapexProject.fiscal_year == fy)
     flows = for_lines(db, [i for (i,) in oq], [i for (i,) in cq])
+    cfg = spend_settings.load(db)
+    shown = {"proposal": cfg.proposal_required_from > 0, "quote": cfg.quote_required_from > 0}
     out = {}
     for kind in ("opex", "capex"):
         counts: Dict[Optional[str], int] = {}
@@ -332,5 +344,5 @@ def summary(db: Session, fy: Optional[int] = None) -> Dict[str, List[Dict[str, A
             if k == kind:
                 counts[step_key(w)] = counts.get(step_key(w), 0) + 1
         out[kind] = [{"key": k, "label": lbl, "count": counts.get(k, 0)} for k, lbl in STEPS[kind]
-                     if k in REQUIRED or counts.get(k)]    # proposal / quote only when a threshold makes them the current step
+                     if k in REQUIRED or shown.get(k) or counts.get(k)]
     return out

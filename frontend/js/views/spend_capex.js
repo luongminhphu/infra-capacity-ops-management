@@ -181,7 +181,7 @@ async function cpxOpenDetail(code, focus) {
     spCan('admin') ? btn('id="cpxDelete"', 'Xoá', 'btn-secondary btn-danger') : '',
     '<span class="src-spacer"></span>',
     canConfirm && p.items.some(i => i.opex && i.opex.state === 'managed') ? btn('id="cpxConfirm"', 'Xác nhận Opex đã chọn') : '',
-    spCan('editor') ? btn('id="cpxProposal"', 'Soạn tờ trình') : '',
+    spCan('editor') && !(nx && /^pp-(new|open)$/.test(nx.action)) ? btn('id="cpxProposal"', 'Soạn tờ trình') : '',
     spCan('editor') && p.status !== 'closed' ? btn('id="cpxEdit"', 'Sửa') : '',
     moves,
     nx && nx.action !== 'cpx-approve' ? btn('id="cpxNext"', spNextLabel(nx), 'btn-primary') : '',

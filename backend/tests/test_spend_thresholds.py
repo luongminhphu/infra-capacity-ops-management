@@ -3,7 +3,7 @@ import pytest
 
 from app.spend import settings as ss, workflow
 
-from test_spend_opex import _opex, app_, editor  # noqa: F401  (fixtures)
+from test_spend_opex import _opex, admin, app_, editor  # noqa: F401  (fixtures)
 
 TH = {"proposal": 100_000_000, "quote": 200_000_000}
 
@@ -53,7 +53,6 @@ def test_own_contract_only_warns():
 
 
 def test_inherited_line_still_required():
-    assert workflow.steps("opex", _f(150_000_000, inheritedContract="DA-1"))["current"] == "proposal"
     chain = _f(150_000_000, contracts=_own_contract(), inheritedFrom="OPX-OLD")
     assert workflow.steps("opex", chain)["current"] == "proposal"
 
@@ -93,3 +92,62 @@ def test_validate_rejects_bad(bad):
 def test_validate_roundtrip():
     s = ss.validate({"proposalRequiredFrom": 100_000_000, "quoteRequiredFrom": 0}, ss.SpendSettings())
     assert s.public()["proposalRequiredFrom"] == 100_000_000 and s.public()["quoteRequiredFrom"] == 0
+
+
+def test_capex_inherited_contract_not_pulled_back():
+    # Capex-generated Opex (inheritedContract only): the project's proposal covers it, same as thresholds off
+    f = _f(150_000_000, inheritedContract="DA-1")
+    off = workflow.steps("opex", {**f, "thresholds": {"proposal": 0, "quote": 0}})
+    assert workflow.steps("opex", f) == off
+
+
+def test_approved_capex_without_contract_only_warns():
+    w = workflow.steps("capex", _f(150_000_000, status="approved"))
+    assert w["current"] == "contract" and _st(w, "proposal")["state"] == "warn"
+
+
+def test_open_proposal_is_opened_not_recreated():
+    w = workflow.steps("opex", _f(150_000_000, proposals=["submitted"], proposalList=[{"code": "PP-1", "status": "submitted"}]))
+    assert w["next"] == {"label": "Duyệt tờ trình PP-1", "action": "pp-open", "code": "PP-1", "role": "approver"}
+    w = workflow.steps("opex", _f(150_000_000, proposals=["draft"], proposalList=[{"code": "PP-2", "status": "draft"}]))
+    assert w["next"]["action"] == "pp-open" and w["next"]["code"] == "PP-2" and w["next"]["role"] == "editor"
+
+
+def test_summary_lists_threshold_groups(app_):
+    from app.database import SessionLocal
+    db = SessionLocal()
+    try:
+        assert "proposal" not in [g["key"] for g in workflow.summary(db)["opex"]]
+        ss.save(db, ss.validate({"proposalRequiredFrom": 100_000_000, "quoteRequiredFrom": 10 ** 12}, ss.load(db)))
+        db.commit()
+        out = workflow.summary(db)
+        assert "proposal" in [g["key"] for g in out["opex"]] and "quote" in [g["key"] for g in out["capex"]]
+    finally:
+        ss.save(db, ss.SpendSettings())
+        db.commit()
+        db.close()
+
+
+def test_load_one_bad_threshold_keeps_other(app_):
+    from app.database import SessionLocal
+    from app.models import AppSetting
+    db = SessionLocal()
+    try:
+        db.merge(AppSetting(key="spend.quote_required_from", value="abc"))
+        db.merge(AppSetting(key="spend.proposal_required_from", value="5"))
+        db.commit()
+        c = ss.load(db)
+        assert c.proposal_required_from == 5 and c.quote_required_from == 0
+    finally:
+        db.query(AppSetting).filter(AppSetting.key.in_(["spend.quote_required_from", "spend.proposal_required_from"])).delete(synchronize_session=False)
+        db.commit()
+        db.close()
+
+
+def test_settings_api_roundtrip(admin):
+    r = admin.put("/api/spend/settings", json={"proposalRequiredFrom": 100_000_000})
+    assert r.status_code == 200, r.text
+    try:
+        assert admin.get("/api/spend/settings").json()["proposalRequiredFrom"] == 100_000_000
+    finally:
+        admin.put("/api/spend/settings", json={"proposalRequiredFrom": 0})

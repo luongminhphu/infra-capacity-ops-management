@@ -48,11 +48,14 @@ def load(db: Session) -> SpendSettings:
             s.reminder_hour = int(rows["reminder_hour"])
         if "purge_days" in rows:
             s.purge_days = int(rows["purge_days"])
-        for k in ("proposal_required_from", "quote_required_from"):
-            if k in rows:
-                setattr(s, k, int(rows[k]))
     except ValueError:
         pass   # a hand-edited bad value falls back to the default instead of breaking the module
+    for k in ("proposal_required_from", "quote_required_from"):    # own try: one bad value must not reset the other
+        try:
+            if k in rows:
+                setattr(s, k, int(rows[k]))
+        except ValueError:
+            pass
     s.app_base_url = rows.get("app_base_url", "")
     s.proposal_department = rows.get("proposal_department", "")
     return s

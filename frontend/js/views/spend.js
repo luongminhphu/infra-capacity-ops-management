@@ -78,7 +78,8 @@ function spHandleRef(e) {
 function spRunNext(nx, kind, code, title) {
   if (nx.action === 'ct-new') ctOpenCreate({ kind, code, title: `Hợp đồng ${title}` });
   else if (nx.action === 'pp-new' && typeof ppOpenCreate === 'function') ppOpenCreate(kind === 'capex' ? { capexCode: code, subject: title } : { opexCodes: [code], subject: title });
-  else if (nx.action === 'qt-goto') navigateTo('spend-quotes');
+  else if (nx.action === 'pp-open') spOpenLink({ kind: 'code', value: nx.code });
+  else if (nx.action === 'qt-goto') { if ($('#spDialog').open) $('#spDialog').close(); navigateTo('spend-quotes'); }
   else if (nx.action === 'ct-goto' && typeof ctOpenDetail === 'function') ctOpenDetail(nx.code);
 }
 
@@ -272,7 +273,7 @@ function spRenderPage() {
       <span class="hm-lv lv-${esc(it.tone)}" aria-hidden="true"></span>
       <span class="sp-li-t">${esc(it.title)}</span>
       <span class="sp-li-r"><b class="num">${spMoney(it.amountGross)}</b>${it.status === 'active' ? esc(it.daysLeft < 0 ? `quá ${-it.daysLeft} ngày` : it.daysLeft === 0 ? 'hết hạn hôm nay' : `còn ${it.daysLeft} ngày`) : esc(it.displayLabel)}</span>
-      <span class="sp-li-m">${esc(it.code)} · ${esc(it.vendorName || 'chưa có NCC')} · ${spDate(it.endDate)}${it.ownerName ? ` · ${esc(it.ownerName)}` : ''}</span>
+      <span class="sp-li-m">${esc(it.code)} · ${esc(it.vendorName || 'chưa có NCC')}${it.contracts.length ? ` · ${esc(it.contracts[0].code)}${it.contracts.length > 1 ? ` +${it.contracts.length - 1}` : ''}` : ''} · ${spDate(it.endDate)}${it.ownerName ? ` · ${esc(it.ownerName)}` : ''}</span>
       ${it.step ? `<span class="sp-li-s">${spStepLine(it.step)}</span>` : ''}
       <span class="sr-only">${esc(it.displayLabel)}</span></li>`;
   const groups = spBuckets(l.items).map(g => `<li class="hm-group" role="presentation"><span>${esc(g.label)}</span><span class="num">${spMoney(g.sum)}</span></li>${g.items.map(row).join('')}`).join('');
@@ -427,7 +428,9 @@ async function spOpenDetail(code) {
       ${dl('Chu kỳ / FY', `${esc(it.billingCycleLabel)} · FY ${esc(it.fiscalYear)}`)}
       ${dl('Trước VAT', spMoney(it.amountNet))}
       ${dl('Sau VAT', `<b>${spMoney(it.amountGross)}</b> <span class="muted-sub">VAT ${esc(it.vatPct)}%</span>`)}
-      ${dl('Mã hợp đồng / PO', `${esc(it.contractRef || '—')} / ${esc(it.poRef || '—')}`)}
+      ${dl('Hợp đồng', it.contracts.length ? it.contracts.map(c => spRefLink(c.code)).join(' ')
+        : it.contractRef ? `${esc(it.contractRef)} ${uiTag('Dữ liệu cũ')}` : '<span class="muted-sub">Chưa có hợp đồng</span>')}
+      ${it.poRef ? dl('PO', esc(it.poRef)) : ''}
       ${dl('Trung tâm chi phí', esc(it.costCenterName || '—'))}
       ${dl('Người phụ trách', `${esc(it.ownerName)}${it.ownerEmail ? `<span class="muted-sub">${esc(it.ownerEmail)}</span>` : ''}`)}
       ${dl('Nguồn gốc', `${esc(it.originLabel)}${it.renewedFromCode ? ` từ ${link(it.renewedFromCode)}` : ''}${it.capexProjectCode ? ` — dự án ${spRefLink(it.capexProjectCode)}` : ''}${it.managedByCapex ? '<span class="muted-sub">Tự cập nhật theo Capex cho tới khi được xác nhận hoặc sửa tay</span>' : ''}`)}
@@ -437,7 +440,7 @@ async function spOpenDetail(code) {
       ${dl('Cập nhật', `${esc(it.updatedBy || it.createdBy)} · ${esc(spTime(it.updatedAt || it.createdAt))}`)}
     </dl>
     ${it.description ? `<p class="sp-desc">${esc(it.description)}</p>` : ''}
-    ${spExecHtml(it.execution, it.contracts, spCan('editor') ? '<button class="btn btn-ghost btn-sm" type="button" data-pp-new-for="1"><i data-lucide="file-text"></i>Soạn tờ trình</button>' : '')}
+    ${spExecHtml(it.execution, it.contracts, spCan('editor') && !(nx && /^pp-(new|open)$/.test(nx.action)) ? '<button class="btn btn-ghost btn-sm" type="button" data-pp-new-for="1"><i data-lucide="file-text"></i>Soạn tờ trình</button>' : '')}
     ${spRefsHtml(it.refs)}
     ${spLegacyHtml(it)}
     ${dbLinkedBlock('opex', it.id)}
@@ -574,7 +577,7 @@ async function spOpenForm(it) {
       <label class="field"><span>VAT (%)</span><input type="number" name="vatPct" min="0" max="100" step="0.01" value="${esc(v.vatPct ?? 10)}"></label>
       <label class="field"><span>Số tiền sau VAT (đ)</span><input type="number" data-money name="amountGross" min="0" step="1" value="${it ? esc(v.amountGross) : ''}" placeholder="Tự tính"></label>
       <label class="field"><span>Trung tâm chi phí</span><select name="costCenterId">${spOpt('', '—', v.costCenterId || '')}${m.costCenters.filter(c => c.active || c.id === v.costCenterId).map(c => spOpt(c.id, `${c.code} — ${c.name}`, v.costCenterId)).join('')}</select></label>
-      <label class="field"><span>Mã hợp đồng</span><input name="contractRef" maxlength="64" value="${esc(v.contractRef || '')}"></label>
+      ${(v.contracts || []).length ? '' : `<label class="field"><span>Mã hợp đồng (chưa tạo trong hệ thống)</span><input name="contractRef" maxlength="64" value="${esc(v.contractRef || '')}"></label>`}
       <label class="field"><span>Mã PO</span><input name="poRef" maxlength="64" value="${esc(v.poRef || '')}"></label>
       <label class="field"><span>Người phụ trách *</span><input name="ownerName" required maxlength="128" value="${esc(v.ownerName || '')}"></label>
       <label class="field"><span>Email người phụ trách</span><input type="email" name="ownerEmail" maxlength="255" value="${esc(v.ownerEmail || '')}" placeholder="Nhận email nhắc nếu kênh email bật tuỳ chọn này"></label>
