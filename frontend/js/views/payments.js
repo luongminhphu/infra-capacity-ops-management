@@ -38,7 +38,7 @@ async function renderPaymentsPage(keepPane) {
       <span class="hm-lv lv-${esc(p.status === 'paid' ? 'ok' : p.tone)}" aria-hidden="true"></span>
       <span class="sp-li-t">Đợt ${esc(p.seq)} · ${esc(p.title)}</span>
       <span class="sp-li-r"><b class="num">${uiMoney(p.amount, 'VND', 3)}</b>${p.status === 'paid' ? esc(p.statusLabel) : esc(p.dueLabel)}</span>
-      <span class="sp-li-m">${esc(p.contractCode)} · ${esc(p.vendor || 'chưa có NCC')}${p.dueDate ? ` · hạn ${esc(spDateSafe(p.dueDate))}` : ''} · hồ sơ ${esc(p.docsDone)}/${esc(p.docsTotal)}</span>
+      <span class="sp-li-m">${esc(p.contractCode)} · ${esc(p.vendor || 'chưa có NCC')}${p.dueDate ? ` · hạn ${esc(spDateSafe(p.dueDate))}` : ''} · hồ sơ ${esc(p.docsDone)}/${esc(p.docsTotal)}${p.status === 'pending' && p.requiredMissing.length && p.reached === false ? ` · Chưa đến bước thanh toán${p.nextStep ? ` · ${esc(p.nextStep)}` : ''}` : ''}</span>
       <span class="sr-only">${esc(p.statusLabel)}; ${esc(p.dueLabel || '')}</span></li>`;
   const groups = payBuckets(d.items).map(g => `<li class="hm-group" role="presentation"><span>${esc(g.label)}</span><span class="num">${uiMoney(g.sum, 'VND', 3)}</span></li>${g.items.map(row).join('')}`).join('');
   const g = d.global || { open: 0, overdue: 0, missingDocs: 0, openTotal: d.openTotal || 0 };

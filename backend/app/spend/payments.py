@@ -1,10 +1,11 @@
 """Chi phí & Hợp đồng — shared payment operations (router and Excel importer call the same code)."""
 import datetime as dt
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union
 
 from fastapi import HTTPException, Request
-from sqlalchemy.orm import Session
+from sqlalchemy import exists
+from sqlalchemy.orm import Session, aliased
 
 from ..models import User
 from ..timeutil import to_iso_utc
@@ -72,6 +73,18 @@ def contract_value(db: Session, c: Contract) -> Optional[int]:
     return execution.budgets(db, [c.opex_id] if c.opex_id else (), [] if c.opex_id else [c.capex_project_id]).get(key)
 
 
+def reached(contract_status: str, payment_statuses: Iterable[str]) -> bool:
+    """Contract reached the payment step: signed, or already has a submitted / paid instalment. Keep in sync with `reached_sql`."""
+    return contract_status == "signed" or any(s in ("submitted", "paid") for s in payment_statuses)
+
+
+def reached_sql():
+    """SQL twin of `reached` over ContractPayment + Contract (the query must join both). Keep in sync with `reached`."""
+    other = aliased(ContractPayment)
+    return (Contract.status == "signed") | exists().where(other.contract_id == ContractPayment.contract_id,
+                                                          other.status.in_(("submitted", "paid")))
+
+
 def tone(p: ContractPayment, today: dt.date) -> Dict[str, Any]:
     if p.status == "paid":
         return {"tone": "ok", "dueLabel": "Đã thanh toán"}
@@ -99,6 +112,7 @@ def out(db: Session, c: Contract, value: Optional[int] = None) -> Dict[str, Any]
     planned = sum(p.amount for p in payments)
     paid = sum((p.paid_amount if p.paid_amount is not None else p.amount) for p in payments if p.status == "paid")
     items = []
+    is_reached = reached(c.status, (p.status for p in payments))
     for p in payments:
         ds = docs.get(p.id, [])
         req = [d for d in ds if d.required]
@@ -111,7 +125,7 @@ def out(db: Session, c: Contract, value: Optional[int] = None) -> Dict[str, Any]
             "paidAt": p.paid_at.isoformat() if p.paid_at else None, "paidBy": p.paid_by, "paidAmount": p.paid_amount,
             "paymentRef": p.payment_ref, "note": p.note, "rowVersion": p.row_version,
             "docsDone": sum(1 for d in ds if d.done), "docsTotal": len(ds),
-            "requiredMissing": [d.name for d in req if not d.done],
+            "requiredMissing": [d.name for d in req if not d.done], "reached": is_reached,
             "documents": [{"id": d.id, "name": d.name, "required": d.required, "done": d.done, "doneAt": to_iso_utc(d.done_at),
                            "doneBy": d.done_by, "note": d.note,
                            "file": service.file_out(fl[d.file_id]) if d.file_id in fl else None} for d in ds],

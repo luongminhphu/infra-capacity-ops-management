@@ -27,6 +27,8 @@ async function renderDocsPage() {
   dbState.cur = null; dbState.dirty = false;      // the pane is redrawn below: nothing unsaved survives
   try { const d = await dbListBundles(); dbState.list = d.items; dbState.error = null; }
   catch (err) { dbState.list = []; dbState.error = err.message; }
+  try { dbState.pendingPayments = ((await api.spendPayments.allPayments({ query: { status: 'open', limit: 1 } })).global || {}).missingDocs || 0; }
+  catch (err) { dbState.pendingPayments = 0; }
   dbRenderList();
   await uiShowFirst(dbState.list.map(b => b.code), dbState.selected, dbOpen);
 }
@@ -34,9 +36,10 @@ async function renderDocsPage() {
 function dbVerdict(list) {
   if (!list.length) return '';
   const wait = list.filter(b => ['review', 'failed', 'uploaded'].includes(b.status)).length;
-  return wait
-    ? uiVerdict('warn', `${list.length} bộ hồ sơ`, `${wait} bộ hồ sơ chưa tách xong, cần người duyệt.`, [], 'Kết luận hồ sơ chứng từ')
-    : uiVerdict('ok', `${list.length} bộ hồ sơ`, 'Mọi bộ hồ sơ đã được tách thành từng tài liệu.', [], 'Kết luận hồ sơ chứng từ');
+  const pend = dbState.pendingPayments || 0;
+  const text = [pend && `${pend} đợt thanh toán đang chờ chứng từ bắt buộc.`,
+    wait ? `${wait} bộ hồ sơ chưa tách xong, cần người duyệt.` : (!pend && 'Mọi bộ hồ sơ đã được tách thành từng tài liệu.')].filter(Boolean).join(' ');
+  return uiVerdict(wait || pend ? 'warn' : 'ok', `${list.length} bộ hồ sơ`, text, [], 'Kết luận hồ sơ chứng từ');
 }
 
 const dbRow = (b) => `<li class="sp-li" role="option" id="db-opt-${esc(b.code)}" data-db-code="${esc(b.code)}" aria-selected="${b.code === dbState.selected}">
