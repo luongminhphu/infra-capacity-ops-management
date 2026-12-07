@@ -9,7 +9,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import func, or_
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .. import jobruns
@@ -71,14 +71,9 @@ def _payment_items(db: Session, payment_id: int):
     if p is None:
         raise HTTPException(404, "Không tìm thấy đợt thanh toán.")
     c = db.get(Contract, p.contract_id)
-    conds = [DocLink.payment_id == p.id, DocLink.contract_id == p.contract_id]
-    if c.opex_id:
-        conds.append(DocLink.opex_id == c.opex_id)
-    if c.capex_project_id:
-        conds.append(DocLink.capex_project_id == c.capex_project_id)
     lines = db.query(PaymentDocument).filter_by(payment_id=p.id).order_by(PaymentDocument.sort_order, PaymentDocument.id).all()
     rows = (db.query(DocItem, DocBundle).join(DocBundle, DocBundle.id == DocItem.bundle_id)
-            .filter(DocItem.bundle_id.in_(db.query(DocLink.bundle_id).filter(or_(*conds))), DocItem.superseded_at.is_(None), DocItem.file_id.isnot(None)))
+            .filter(DocItem.bundle_id.in_(svc.linked_bundle_ids(db, c, p)), DocItem.superseded_at.is_(None), DocItem.file_id.isnot(None)))
     return p, lines, rows
 
 

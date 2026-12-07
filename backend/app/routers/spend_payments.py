@@ -309,7 +309,8 @@ def attach_items(code: str, payment_id: int, request: Request, data: Dict[str, A
         _bad("Mỗi tài liệu và mỗi dòng hồ sơ chỉ được chọn một lần.")
     lines = {d.id: d for d in db.query(PaymentDocument).filter(PaymentDocument.payment_id == p.id, PaymentDocument.id.in_({k[2] for k in keys}))}
     items = {(b.code, i.id): i for i, b in db.query(DocItem, DocBundle).join(DocBundle, DocBundle.id == DocItem.bundle_id)
-             .filter(DocBundle.code.in_({k[0] for k in keys}), DocItem.id.in_({k[1] for k in keys}), DocItem.superseded_at.is_(None))}
+             .filter(DocBundle.code.in_({k[0] for k in keys}), DocItem.id.in_({k[1] for k in keys}), DocItem.superseded_at.is_(None),
+                     DocItem.bundle_id.in_(doc_bundles.linked_bundle_ids(db, c, p)))}
     blobs = {f.id: f for f in db.query(SpendFile).filter(SpendFile.id.in_([i.file_id for i in items.values() if i.file_id] or [0]))}
     if sum(f.size_bytes or 0 for f in blobs.values()) > MAX_BULK_BYTES:
         raise HTTPException(413, "Tổng dung lượng vượt 100 MB — gắn làm nhiều lần.")

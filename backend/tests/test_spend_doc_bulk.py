@@ -170,3 +170,13 @@ def test_attach_items_total_size_limit(dapp, editor, monkeypatch):
     r = editor.post(_url(c, pay), json={"pairs": _all_pairs(editor, pay)})
     assert r.status_code == 413 and "100 MB" in r.json()["detail"]
     assert all(v[0] is None for v in _lines(pay["id"]).values()) and _blobs() == before
+
+
+def test_attach_items_rejects_bundle_not_linked_to_the_payment(dapp, editor):
+    """Only bundles linked to the instalment / contract / its Opex or Capex — same scope as the suggestion."""
+    c, pay, code, items = _setup(editor, ["invoice"])
+    c2, pay2, code2, items2 = _setup(editor, ["invoice"])      # another contract's bundle
+    line = editor.get(f"/api/doc-bundles/payment-plan/{pay['id']}").json()["pairs"][0]["documentId"]
+    r = editor.post(_url(c, pay), json={"pairs": [{"bundle": code2, "itemId": items2[0]["id"], "documentId": line}]})
+    assert r.status_code == 404
+    assert all(v[0] is None for v in _lines(pay["id"]).values())
