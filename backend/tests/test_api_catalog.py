@@ -52,6 +52,12 @@ def test_every_route_has_a_known_group_and_access(items):
     assert not [i for i in items if not i["access"] or not i["ns"] or not i["jsName"]]
 
 
+def test_every_route_has_a_vietnamese_summary(items):
+    """Rule 13: a new endpoint states what it does, for the API library page."""
+    bad = [f"{i['method']} {i['path']}" for i in items if not i["summary"] or len(i["summary"]) > 80]
+    assert not bad, "Thêm summary=\"<tiếng Việt, ≤ 80 ký tự>\" vào decorator: " + ", ".join(bad[:20])
+
+
 def test_js_names_unique_per_namespace(items):
     c = collections.Counter((i["ns"], i["jsName"]) for i in items)
     assert [k for k, n in c.items() if n > 1] == [], "add name=... on the decorator"

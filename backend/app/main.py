@@ -243,14 +243,14 @@ app.add_middleware(SecurityHeadersMiddleware, https=lambda: get_settings().secur
 app.add_middleware(BodyLimitMiddleware, max_bytes=lambda: max(1, get_settings().max_request_mb) * 1024 * 1024)
 
 
-@app.get("/api/health", tags=["health"])
+@app.get("/api/health", tags=["health"], summary="Kiểm tra tiến trình còn sống")
 async def health():
     """Liveness: the process answers. No I/O and `async` (not the threadpool), so a busy
     threadpool or a database outage never gets the pod restarted."""
     return {"status": "ok", "app": "Infra Capacity Ops Management"}
 
 
-@app.get("/api/health/ready", tags=["health"])
+@app.get("/api/health/ready", tags=["health"], summary="Kiểm tra sẵn sàng: cơ sở dữ liệu và bộ lập lịch")
 def health_ready():
     """Readiness: the database answers SELECT 1 and, when the scheduler is on and
     READINESS_REQUIRE_SCHEDULER is true (default), its loop ticked recently. The scheduler state is

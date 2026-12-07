@@ -18,14 +18,14 @@ MAX_LOGO_BYTES = 2 * 1024 * 1024  # 2MB cap keeps the base64 blob small in Postg
 DATA_URL_RE = re.compile(r"^data:(image/(?:png|jpeg|jpg|svg\+xml|webp));base64,(.+)$", re.IGNORECASE | re.DOTALL)
 
 
-@router.get("")
+@router.get("", summary="Ngưỡng và tiêu chí đang áp dụng")
 def get_current_thresholds(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     settings = get_settings()
     policy = data_access.get_effective_policy(db, settings)
     return vars(policy)
 
 
-@router.put("")
+@router.put("", summary="Cập nhật ngưỡng và tiêu chí")
 def update_thresholds(payload: SettingsUpdate, db: Session = Depends(get_db), user: User = Depends(require_admin)):
     updates = payload.dict(exclude_none=True)
     for key, value in updates.items():
@@ -43,7 +43,7 @@ def update_thresholds(payload: SettingsUpdate, db: Session = Depends(get_db), us
     return vars(policy)
 
 
-@router.get("/logo")
+@router.get("/logo", summary="Logo công ty dùng trong báo cáo")
 def get_logo(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Returns the stored company logo as a ready-to-use data URI, or null
     fields when none has been uploaded yet."""
@@ -57,7 +57,7 @@ def get_logo(db: Session = Depends(get_db), user: User = Depends(get_current_use
     }
 
 
-@router.put("/logo")
+@router.put("/logo", summary="Tải lên logo công ty cho báo cáo")
 def upload_logo(payload: LogoUpload, db: Session = Depends(get_db), user: User = Depends(require_admin)):
     """Stores the company logo (sent as a data URL from FileReader) so it can be
     embedded on Executive/Technical PDF report covers."""
@@ -82,7 +82,7 @@ def upload_logo(payload: LogoUpload, db: Session = Depends(get_db), user: User =
     return {"dataUrl": f"data:{row.mime_type};base64,{row.data_base64}", "filename": row.filename}
 
 
-@router.delete("/logo")
+@router.delete("/logo", summary="Xoá logo công ty")
 def delete_logo(db: Session = Depends(get_db), user: User = Depends(require_admin)):
     row = db.query(ReportLogo).filter(ReportLogo.id == 1).first()
     if row:

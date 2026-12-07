@@ -32,12 +32,12 @@ def _audit(db: Session, user: User, request: Request, action: str, **detail) -> 
                     detail=json.dumps(detail, ensure_ascii=False)))
 
 
-@router.get("")
+@router.get("", summary="Thời gian lưu dữ liệu và lượng dữ liệu hiện có")
 def get_retention(user: User = Depends(require_admin), db: Session = Depends(get_db)):
     return rp.report(db)
 
 
-@router.get("/preview")
+@router.get("/preview", summary="Số dòng sẽ bị xoá nếu đổi thời gian lưu")
 def preview(key: str = Query(...), value: int = Query(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
     """Rows the next purge would delete with a trial value (nothing is changed)."""
     try:
@@ -52,7 +52,7 @@ def preview(key: str = Query(...), value: int = Query(...), user: User = Depends
         return {"key": key, "value": value, "willDelete": None, "note": "Bảng quá lớn, chưa đếm được số dòng sẽ xoá."}
 
 
-@router.put("")
+@router.put("", summary="Cập nhật thời gian lưu dữ liệu")
 def update_retention(payload: RetentionUpdate, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     try:
         new = rp.validate(payload.values)
@@ -95,7 +95,7 @@ def _run_background() -> None:
         _bg.release()
 
 
-@router.post("/run")
+@router.post("/run", summary="Dọn dữ liệu quá hạn ngay")
 def run_now(request: Request, response: Response, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     """Purge every kind now, in the background (same code as the daily pass); progress at GET /runs/{runId}."""
     if not _bg.acquire(blocking=False):
@@ -112,7 +112,7 @@ def run_now(request: Request, response: Response, user: User = Depends(require_a
     return {"runId": rid}
 
 
-@router.get("/runs/{run_id}")
+@router.get("/runs/{run_id}", summary="Tiến độ lần dọn dữ liệu")
 def run_status(run_id: str, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     if not _RUN_ID.match(run_id):
         raise HTTPException(400, "Mã lần chạy không hợp lệ.")

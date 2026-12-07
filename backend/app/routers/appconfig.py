@@ -18,14 +18,14 @@ router = APIRouter(tags=["app-config"])
 LOGIN_LOGO_ID = 2          # report_logo row 1 = PDF cover logo, row 2 = login screen logo
 
 
-@router.get("/api/public/branding")
+@router.get("/api/public/branding", summary="Nhận diện hiển thị ở màn hình đăng nhập")
 def branding(db: Session = Depends(get_db)):
     """No sign-in needed: what the login screen shows."""
     row = db.get(ReportLogo, LOGIN_LOGO_ID)
     return {"loginLogo": f"data:{row.mime_type};base64,{row.data_base64}" if row else None}
 
 
-@router.put("/api/settings/login-logo")
+@router.put("/api/settings/login-logo", summary="Tải lên logo màn hình đăng nhập")
 def upload_login_logo(payload: LogoUpload, db: Session = Depends(get_db), user: User = Depends(require_admin)):
     match = DATA_URL_RE.match(payload.data_url.strip())
     if not match:
@@ -48,7 +48,7 @@ def upload_login_logo(payload: LogoUpload, db: Session = Depends(get_db), user: 
     return {"dataUrl": f"data:{mime_type};base64,{b64}", "filename": payload.filename}
 
 
-@router.get("/api/settings/login-logo")
+@router.get("/api/settings/login-logo", summary="Logo màn hình đăng nhập")
 def get_login_logo(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     row = db.get(ReportLogo, LOGIN_LOGO_ID)
     if not row:
@@ -57,7 +57,7 @@ def get_login_logo(db: Session = Depends(get_db), user: User = Depends(get_curre
             "uploadedAt": to_iso_utc(row.uploaded_at)}
 
 
-@router.delete("/api/settings/login-logo")
+@router.delete("/api/settings/login-logo", summary="Xoá logo màn hình đăng nhập")
 def delete_login_logo(db: Session = Depends(get_db), user: User = Depends(require_admin)):
     row = db.get(ReportLogo, LOGIN_LOGO_ID)
     if row:
@@ -75,12 +75,12 @@ def _features_out(db: Session):
     return {"features": on, "catalog": [{"key": k, **v, "enabled": on[k]} for k, v in FEATURES.items()]}
 
 
-@router.get("/api/settings/features")
+@router.get("/api/settings/features", summary="Danh sách tính năng bật tắt")
 def list_features(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return _features_out(db)
 
 
-@router.put("/api/settings/features")
+@router.put("/api/settings/features", summary="Bật hoặc tắt tính năng")
 def update_features(body: FeaturesUpdate, db: Session = Depends(get_db), user: User = Depends(require_admin)):
     unknown = set(body.features) - set(FEATURES)
     if unknown:
