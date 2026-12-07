@@ -41,7 +41,7 @@ Chủ sản phẩm chọn: tự động hoá chuỗi trước; phạm vi P0 + P1
   11 (test số liệu cho lịch đợt / ngưỡng / bước hợp đồng), 12, 13 (gọi qua `api.*`, chạy `gen_api_client.py`).
 
 # Tiêu chí hoàn thành (kiểm chứng được)
-- [ ] (Chủ sản phẩm, 07/12) `/impeccable critique` Tài chính lần tới ≥ **36/40** (lần trước 25: Nielsen 3,3,3,2,2,2,3,2,2,3) → cần ~6 tiêu chí mức 4, còn lại mức 3; khoảng trống theo tiêu chí ở `.vibe/GAP-36.md`.
+- [ ] (Chủ sản phẩm, 07/12) `/impeccable critique` Tài chính lần tới ≥ **36/40** (lần trước 25: Nielsen 3,3,3,2,2,2,3,2,2,3) → cần ~6 tiêu chí mức 4, còn lại mức 3; khoảng trống theo tiêu chí ở `.vibe/GAP-36.md`. Mục tiêu vươn tới (chủ sản phẩm, 07/12): **40/40**, mọi tiêu chí mức 4, phần từ 36 lên 40 ở `.vibe/GAP-40.md`.
 - [ ] `pytest tests -q -m "not slow"` pass; test mới: `contract_step` mọi trạng thái; ngưỡng D7 (ngân sách 99 / 100 / 101 triệu với ngưỡng 100 triệu);
   lịch đợt `split` 30/70 của 100.000.001 đ (30.000.000 + 70.000.001), `cycle` quý cho 12 tháng (4 đợt, hạn đúng); bulk attach 2 cặp ok + 1 cặp sai;
   workspace: số truy vấn cố định khi 1 và 5 hợp đồng.
@@ -87,9 +87,9 @@ phạm vi *tất cả + vỏ app*; đợt của hợp đồng chưa ký *hiện,
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
 | F-11a | D10 + D12 theo C-23/C-24: biểu thức "đến bước" dùng chung, missingDocs / tone thiếu hồ sơ / requiredMissing nhãn / kết luận Hồ sơ chứng từ | — | Cao | done |
-| F-11b | D11 theo C-26 + Gate 2 F3: contract_step dùng `reached` (HĐ nháp đã trả → bước nộp / trả) | F-11a | TB | todo |
+| F-11b | D11 theo C-26 + Gate 2 F3: contract_step dùng `reached` (HĐ nháp đã trả → bước nộp / trả) | F-11a | TB | done |
 | F-11c | D14 theo C-25 (link hợp đồng khi gắn) | F-11a | Cao | todo |
-| F-12 | Ngưỡng D7 theo C-02 | F-11b | Cao | todo |
+| F-12 | Ngưỡng D7 theo C-02 | F-11b | Cao | done |
 | F-13 | Khung đợt D15 + D13 theo C-27 | F-11c | TB | todo |
 | F-14a | Hồ sơ khoản chi backend (endpoint + test số truy vấn) | F-12, F-13 | Cao | todo |
 | F-14b | Hồ sơ khoản chi frontend (trang, routes, nút mở) | F-14a | TB | todo |
