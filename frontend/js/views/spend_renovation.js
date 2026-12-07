@@ -350,7 +350,7 @@ function rnOpenDoc(d, x) {
         <label class="field"><span>Số tiền (đ)</span><input id="docAmt" inputmode="numeric" value="${esc(v.amount === null || v.amount === undefined ? '' : rnAmtText(v.amount))}"></label>
         <label class="field sp-span2"><span>Serial (CO / CQ)</span><textarea id="docSerials" rows="3" placeholder="Mỗi dòng một serial, hoặc cách nhau bằng dấu phẩy">${esc(v.serials.join('\n'))}</textarea></label>
       </div></form>`, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-    <button class="btn btn-primary btn-sm" type="button" id="docSave">${x ? 'Lưu' : 'Tải lên'}</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="docSave" data-validate>${x ? 'Lưu' : 'Tải lên'}</button>`);
   spOnce('#docSave', async () => {
     const f = { category: $('#docCat').value, title: $('#docTitle').value.trim(), docNumber: $('#docNo').value.trim(), issuedOn: $('#docDate').value,
       vendor: $('#docVendor').value.trim(), amount: $('#docAmt').value.trim(), serials: $('#docSerials').value };
@@ -409,7 +409,7 @@ function rnOpenMilestone(d, m) {
       <label class="field"><span>Hạn *</span><input data-date id="msDue" value="${esc(v.dueDate || '')}"></label>
       <label class="field sp-span2"><span>Ghi chú</span><textarea id="msNote" rows="2" maxlength="2000">${esc(v.note || '')}</textarea></label>
     </div></form>`, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-    <button class="btn btn-primary btn-sm" type="button" id="msSave">${m ? 'Lưu' : 'Thêm'}</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="msSave" data-validate>${m ? 'Lưu' : 'Thêm'}</button>`);
   spOnce('#msSave', async () => {
     const body = { name: $('#msName').value.trim(), phase: $('#msPhase').value, dueDate: $('#msDue').value, note: $('#msNote').value.trim() || null };
     try {
@@ -556,7 +556,7 @@ async function rnOpenForm(p) {
       <label class="field sp-span2"><span>Ghi chú</span><textarea name="notes" rows="2" maxlength="5000">${esc(v.notes || '')}</textarea></label>
     </div></form><p class="muted-sub">Quy mô dùng để tính chi phí / node và / phòng họp VC; cấu hình dùng để chỉ so với các tầng cùng loại.</p>`;
   uiPanelDialog(p ? `Sửa ${esc(p.code)}` : 'Tạo dự án cải tạo', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-    <button class="btn btn-primary btn-sm" type="button" id="rnSave">${p ? 'Lưu' : 'Tạo'}</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="rnSave" data-validate>${p ? 'Lưu' : 'Tạo'}</button>`);
   spOnce('#rnSave', async () => {
     const fd = Object.fromEntries(new FormData($('#rnForm')).entries());
     if (p) { fd.rowVersion = p.rowVersion; fd.isHistorical = p.isHistorical; }
@@ -587,7 +587,7 @@ async function rnOpenItForm(p) {
       <label class="field sp-span2"><span>Ghi chú</span><textarea name="notes" rows="2" maxlength="5000">${esc(v.notes || '')}</textarea></label>
     </div></form><p class="muted-sub">Gắn Capex thì tiền lấy từ Capex, thanh toán và báo giá; ô nhập tay chỉ dùng khi không gắn.</p>`;
   uiPanelDialog(p ? `Sửa ${esc(p.code)}` : 'Dự án IT mới', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-    <button class="btn btn-primary btn-sm" type="button" id="rnSave">${p ? 'Lưu' : 'Tạo'}</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="rnSave" data-validate>${p ? 'Lưu' : 'Tạo'}</button>`);
   const sync = () => { $('#rnManual').hidden = !!$('#rnCapex').value; };
   sync(); refreshIcons();
   $('#rnCapex').addEventListener('change', sync);
@@ -618,7 +618,7 @@ async function rnOpenImport() {
     ${uiDropzone('rnFile', 'Chọn file Excel so sánh', '.xlsx', '.xlsx')}
     <div class="sp-inline"><button class="btn btn-ghost btn-sm" type="button" id="rnPreview">Xem trước</button></div>
     <div id="rnPrev"></div>`, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
-    <button class="btn btn-primary btn-sm" type="button" id="rnApply" disabled>Lưu các dự án đã chọn</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="rnApply" data-validate disabled>Lưu các dự án đã chọn</button>`);
   $('#spDialog').classList.add('qt-wide');
   $('#spDialog').addEventListener('close', () => $('#spDialog').classList.remove('qt-wide'), { once: true });
   const send = async (apply) => {
@@ -666,7 +666,7 @@ async function rnOpenGroups() {
     <tbody data-grp-ws="${ws}">${g[ws].map(row).join('')}</tbody></table></div>
     <button class="btn btn-ghost btn-sm" type="button" data-grp-add="${ws}">+ Thêm nhóm</button>`).join('');
   uiPanelDialog('Nhóm chi phí chuẩn', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
-    <button class="btn btn-primary btn-sm" type="button" id="grpSave">Lưu</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="grpSave" data-validate>Lưu</button>`);
   $('#spDialogBody').onclick = (e) => {
     const add = e.target.closest('[data-grp-add]');
     if (add) $(`[data-grp-ws="${add.dataset.grpAdd}"]`).insertAdjacentHTML('beforeend', row());

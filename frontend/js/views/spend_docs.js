@@ -9,6 +9,8 @@ const dbState = { list: [], q: '', selected: null, cur: null, items: [], error: 
 const DB_STATUS = { uploaded: ['na', 'Mới tải lên'], analyzing: ['warn', 'Đang phân tích'], review: ['warn', 'Chờ duyệt'], split: ['ok', 'Đã tách'], failed: ['bad', 'Phân tích lỗi'] };
 const DB_KIND = { project: 'Dự án', contract: 'Hợp đồng', payment: 'Đợt thanh toán', capex: 'Capex', opex: 'Opex' };
 const DB_QUERY = { project: 'project_id', contract: 'contract_id', payment: 'payment_id', capex: 'capex_project_id', opex: 'opex_id' };
+/* Next step of a bundle by status: [button id, label]; the viewer's role decides button vs "Chờ …". */
+const DB_STEPS = { save: ['dbSave', 'Lưu → Chờ duyệt'], split: ['dbSplit', 'Duyệt & tách'], link: ['dbNextLink', 'Liên kết hồ sơ'], retry: ['dbAnalyze', 'Phân tích lại bằng AI'] };
 /* The flow a bundle walks through; the detail highlights the current step and makes its next action the primary button. */
 const DB_FLOW = ['Tải lên', 'Chia trang & chọn loại', 'Chờ duyệt', 'Đã tách', 'Liên kết'];
 /* Categories grouped into 4 colour classes (MASTER §8: 3 series + grey); the label is always written next to the colour. */
@@ -209,7 +211,7 @@ function dbOpenUpload({ link } = {}) {
       <div class="sp-span2"><div class="sp-h">Liên kết</div><div id="dbUpLinks"></div></div>
     </div></form>
     <p class="muted-sub">${esc(DB_NOTE)}</p>`,
-  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="dbUpSave">Tải lên</button>`);
+  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="dbUpSave" data-validate>Tải lên</button>`);
   dbLinkPicker($('#dbUpLinks'), chosen);
   spOnce('#dbUpSave', async () => {
     const file = $('#dbFile').files[0];
@@ -263,7 +265,7 @@ function dbShow(b, focus) {
   const [tone, label] = DB_STATUS[b.status] || ['na', b.status];
   // flow step 0..4 and which button carries the next action (MASTER: one primary action per pane)
   const step = analyzing ? 1 : { uploaded: 1, failed: 1, review: 2, split: b.links.length ? 4 : 3 }[b.status] ?? 1;
-  const next = ed ? ({ 1: 'save', 2: 'split', 3: 'link' })[step] : null;
+  const key = analyzing ? null : b.status === 'failed' ? 'retry' : ({ 1: 'save', 2: 'split', 3: 'link' })[step];
   const flow = uiFlow(DB_FLOW.map((label, i) => ({ label, state: i < step ? 'done' : i === step ? 'current' : 'todo' })), { label: 'Các bước xử lý hồ sơ' });
   const btn = (attr, text, cls = 'btn-secondary', icon = '') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${icon ? `<i data-lucide="${icon}"></i>` : ''}${text}</button>`;
   const body = `
@@ -284,19 +286,23 @@ function dbShow(b, focus) {
     <div id="dbLinks"></div>
     ${b.status === 'split' && b.links.some(l => l.kind === 'payment') ? '<h4 class="sp-h">Gắn vào hồ sơ đợt thanh toán</h4><div id="dbSuggest"></div>' : ''}
     ${b.status === 'split' && dbCanEdit() && b.links.some(l => l.code && ['contract', 'payment', 'opex', 'capex'].includes(l.kind)) ? '<div id="dbPending"></div>' : ''}`;
-  const [primary, ...secondary] = [
-    next === 'save' ? btn('id="dbSave"', 'Lưu → Chờ duyệt', 'btn-primary') : '',
-    next === 'split' ? btn('id="dbSplit"', 'Duyệt & tách', 'btn-primary') : '',
-    next === 'link' ? btn('id="dbNextLink"', 'Tiếp: liên kết', 'btn-primary', 'link') : '',
-    dbCanEdit() && next !== 'save' ? btn('id="dbSave"', 'Lưu', 'btn-secondary') : '',
-    ed && next !== 'split' ? btn('id="dbSplit"', b.status === 'split' ? 'Tách lại' : 'Tách', 'btn-secondary') : '',
-    dbCanEdit() && b.aiEnabled && ['uploaded', 'review', 'failed'].includes(b.status) ? btn('id="dbAnalyze"', 'Phân tích bằng AI', 'btn-secondary') : '',
-    btn('id="dbOriginal"', 'Tải bản gốc', 'btn-ghost', 'download'),
-  ].filter(Boolean);
-  const actions = spActionsHtml({ primary, secondary, more: [
-    dbCanEdit() && analyzing && { attr: 'id="dbCancel"', label: 'Huỷ phân tích' },
-    spCan('admin') && { attr: 'id="dbDelete"', label: 'Xoá', danger: true },
-  ] });
+  const can = key === 'retry' ? dbCanEdit() && b.aiEnabled : !!(key && ed);
+  const state = analyzing ? 'Chờ AI: phân tích xong'
+    : key === 'retry' && dbCanEdit() && !b.aiEnabled ? 'Chờ quản trị: Bật AI cho Hồ sơ chứng từ'
+    : key ? `Chờ ${SP_ROLE.editor}: ${DB_STEPS[key][1]}` : 'Đã xong — Đã tách và liên kết';
+  const actions = spActionsHtml({
+    primary: can ? btn(`id="${DB_STEPS[key][0]}"${key === 'save' ? ' data-validate' : ''}`, `Bước tiếp: ${DB_STEPS[key][1]}`, 'btn-primary', key === 'link' ? 'link' : '') : '',
+    state,
+    secondary: [
+      dbCanEdit() && key !== 'save' ? btn('id="dbSave" data-validate', 'Lưu') : '',
+      ed && key !== 'split' ? btn('id="dbSplit"', b.status === 'split' ? 'Tách lại' : 'Tách') : '',
+      dbCanEdit() && b.aiEnabled && ['uploaded', 'review', 'failed'].includes(b.status) && key !== 'retry' ? btn('id="dbAnalyze"', 'Phân tích bằng AI') : '',
+      btn('id="dbOriginal"', 'Tải bản gốc', 'btn-ghost', 'download'),
+    ],
+    more: [
+      dbCanEdit() && analyzing && { attr: 'id="dbCancel"', label: 'Huỷ phân tích' },
+      spCan('admin') && { attr: 'id="dbDelete"', label: 'Xoá', danger: true },
+    ] });
   const host = uiPaneOrDialog('#dbDetail', esc(b.title), b.code, body, actions);
   uiListSelect('#dbList', 'dbCode', b.code, focus);
   dbDraw();

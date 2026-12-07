@@ -40,7 +40,7 @@ async function spRenderSettings() {
           <label class="field"><span>Giữ version hợp đồng cũ (ngày)</span><input type="number" id="spSetPurge" min="1" max="365" value="${esc(s.purgeDays)}" ${dis} aria-describedby="spSetPurgeH"><span class="field-help" id="spSetPurgeH">Sau đó chỉ giữ bản Final và bản ký.</span></label>
         </div>
         <p class="panel-sub">Năm tài chính đặt tên theo năm bắt đầu (tháng 4: 04/2026–03/2027 = FY 2026). Đổi tháng bắt đầu không làm thay đổi năm tài chính của các khoản đã lưu.</p>
-        ${admin ? '<div class="sim-actions"><button class="btn btn-primary btn-sm" type="button" id="spSetSave">Lưu cài đặt</button><span class="criteria-status" id="spSetStatus"></span></div>' : ''}
+        ${admin ? '<div class="sim-actions"><button class="btn btn-primary btn-sm" type="button" id="spSetSave" data-validate>Lưu cài đặt</button><span class="criteria-status" id="spSetStatus"></span></div>' : ''}
       </div>
       <div>
         <h3 class="sp-h">Trung tâm chi phí</h3>
@@ -140,7 +140,7 @@ async function spRenderAdmin() {
           <label class="field"><span>Tài khoản</span><input type="text" id="spSmtpUser" value="${esc(smtp.username)}" autocomplete="off"></label>
           <label class="field"><span>Mật khẩu</span><input type="password" id="spSmtpPw" autocomplete="new-password" placeholder="${smtp.hasPassword ? (smtp.passwordReadable === false ? 'Không giải mã được — nhập lại' : 'Đã lưu — để trống để giữ') : ''}"></label>
         </div>
-        <div class="sim-actions"><button class="btn btn-primary btn-sm" type="button" id="spSmtpSave">Lưu SMTP</button></div>
+        <div class="sim-actions"><button class="btn btn-primary btn-sm" type="button" id="spSmtpSave" data-validate>Lưu SMTP</button></div>
         <h3 class="sp-h">Vai trò người dùng</h3>
         <p class="panel-sub">Xem: đọc dữ liệu. Biên tập: tạo / sửa / gia hạn / ngừng. Duyệt: thêm xác nhận khoản dự kiến, kích hoạt lại. Tài khoản Entra lấy vai trò từ app role ICO.Spend.Viewer / Editor / Approver.</p>
         ${currentUser && currentUser.isAdmin ? '<p class="panel-sub">Quản lý cùng tài khoản và passkey ở <a href="#/settings/users" data-nav-link="set-users">Cài đặt → Người dùng &amp; quyền</a>.</p>'
@@ -245,7 +245,7 @@ function spOpenChannel(kind, c) {
         <label class="field"><span>Người nhận</span><input id="spChTo" value="${esc(v.recipients)}" placeholder="infra@congty.vn, finance@congty.vn" aria-describedby="spChToH"><span class="muted-sub field-help" id="spChToH">Nhiều địa chỉ cách nhau dấu phẩy.</span></label></div>
        <label class="finding-filter-item"><input type="checkbox" id="spChOwner" ${v.includeOwner ? 'checked' : ''}><span>Gửi thêm cho email người phụ trách của từng khoản (chỉ nhắc hạn, chỉ các khoản của họ)</span></label>${ops}`;
   uiPanelDialog(`${c ? 'Sửa' : 'Thêm'} kênh ${SP_CH_KIND[kind] || kind}`, body,
-    `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="spChSave">Lưu</button>`);
+    `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="spChSave" data-validate>Lưu</button>`);
   spOnce('#spChSave', async () => {
     const p = { kind, name: $('#spChName').value, enabled: v.enabled };
     if (kind === 'telegram') { const t = $('#spChHook').value.trim(); if (t) p.botToken = t; p.chatId = $('#spChChat').value.trim(); }

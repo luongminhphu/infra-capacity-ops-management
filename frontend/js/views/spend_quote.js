@@ -132,7 +132,7 @@ async function vdOpen(id) {
     ${hist('Opex', v.opex.map(o => `<li><b>${esc(o.code)}</b> — ${esc(o.title)} · FY ${esc(o.fiscalYear)} · ${spMoney(o.amountGross)}</li>`), 'Chưa có khoản Opex.')}
     ${hist('Hạng mục Capex', v.capexItems.map(i => `<li><b>${esc(i.projectCode)}</b> — ${esc(i.description)} · ${spMoney(i.amountGross)}</li>`), 'Chưa có hạng mục Capex.')}`;
   uiPanelDialog(`Nhà cung cấp — ${esc(v.label)}`, body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
-    ${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" id="vdSave">Lưu</button>' : ''}`);
+    ${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" id="vdSave" data-validate>Lưu</button>' : ''}`);
   spOnce('#vdSave', async () => {
     const fd = Object.fromEntries(new FormData($('#vdForm')).entries());
     const payload = { ...fd, aliases: fd.aliases.split('\n').map(s => s.trim()).filter(Boolean),
@@ -242,7 +242,7 @@ async function qtOpenForm(r) {
     <p class="panel-sub">Chỉ gắn một trong hai: dự án Capex hoặc khoản Opex.</p></form>
     ${r ? '' : '<p class="muted-sub">Phiếu đánh giá được tạo sẵn: khung tiêu chuẩn 70% (6 tiêu chí) và khung mở rộng 30% theo khối — sửa được ở tab Đánh giá.</p>'}`;
   uiPanelDialog(r ? `Sửa gói ${esc(r.code)}` : 'Tạo gói báo giá', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-    <button class="btn btn-primary btn-sm" type="button" id="qtSave">${r ? 'Lưu' : 'Tạo'}</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="qtSave" data-validate>${r ? 'Lưu' : 'Tạo'}</button>`);
   spOnce('#qtSave', async () => {
     const fd = Object.fromEntries(new FormData($('#qtForm')).entries());
     try {
@@ -617,7 +617,7 @@ async function qtOpenLines(qid, q) {
     <p class="muted-sub">Sửa cho khớp file gốc của NCC — không “sửa hộ” lỗi tính toán của NCC; lỗi đó cần NCC xác nhận lại. Lưu sẽ bỏ dấu “Đã kiểm tra”.</p>`;
   uiPanelDialog(`Báo giá — ${esc(q.vendorLabel)}`, body, `<div class="qt-recon" id="qlLive" role="status"></div>${layout}
     <span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
-    ${ro ? '' : '<button class="btn btn-primary btn-sm" type="button" id="qlSave">Lưu &amp; kiểm tra lại</button>'}`);
+    ${ro ? '' : '<button class="btn btn-primary btn-sm" type="button" id="qlSave" data-validate>Lưu &amp; kiểm tra lại</button>'}`);
   $('#spDialog').classList.add('qt-wide');
   $('#spDialog').addEventListener('close', () => $('#spDialog').classList.remove('qt-wide'), { once: true });
   $('#spDialogBody').onchange = async (e) => {
@@ -738,7 +738,7 @@ function qtOpenToCapex(d) {
       <label class="field"><span>Bắt đầu bảo hành</span><input name="startDate" data-date></label>
     </div></form><p class="muted-sub">NCC: <b>${esc(sel ? sel.vendorLabel : '')}</b>, VAT theo báo giá. Có số năm bảo hành thì Capex tự sinh Opex gia hạn dự kiến.</p>`;
   uiPanelDialog('Tạo dự án Capex từ báo giá được chọn', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-    <button class="btn btn-primary btn-sm" type="button" id="qcSave">Tạo Capex</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="qcSave" data-validate>Tạo Capex</button>`);
   spOnce('#qcSave', async () => {
     const fd = Object.fromEntries(new FormData($('#qcForm')).entries());
     if (!fd.categoryId) { spMsg('Chọn loại chi phí.'); return; }
@@ -758,7 +758,7 @@ async function qtOpenToProposal(d) {
       <label class="field"><span>Mẫu</span><select name="templateId">${tpls.map(t => spOpt(t.id, t.name, tpls[0].id)).join('')}</select></label>
       <label class="field sp-span2"><span>Bối cảnh cho AI</span><textarea name="contextNote" rows="3" placeholder="Tuỳ chọn" maxlength="8000">${esc(sel ? `Đề xuất chọn ${sel.vendorLabel}. ${d.selectionReason || ''}` : '')}</textarea></label>
     </div></form>`, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-    <button class="btn btn-primary btn-sm" type="button" id="qpSave">Tạo tờ trình</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="qpSave" data-validate>Tạo tờ trình</button>`);
   spOnce('#qpSave', async () => {
     const fd = Object.fromEntries(new FormData($('#qpForm')).entries());
     try {

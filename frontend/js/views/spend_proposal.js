@@ -6,6 +6,9 @@
 
 const ppState = { list: null, selected: null, bound: false, error: null, ai: null, templates: null };
 const PP_STATUS = { draft: ['na', 'Nháp'], submitted: ['warn', 'Đã trình'], approved: ['ok', 'Đã duyệt'], rejected: ['crit', 'Không duyệt'] };
+/* Next step by proposal status (role who does it, label); approved → only "Tạo hợp đồng" while a contract can still be made. */
+const PP_STEPS = { gen: ['editor', 'Soạn file'], submit: ['editor', 'Đánh dấu đã trình'], approve: ['approver', 'Duyệt'], reopen: ['editor', 'Mở lại để sửa'], contract: ['editor', 'Tạo hợp đồng'] };
+const ppStepKey = (p, canCreate) => ({ draft: p.file ? 'submit' : 'gen', submitted: 'approve', rejected: 'reopen', approved: canCreate ? 'contract' : null })[p.status] || null;
 const PP_KIND = { A: 'Mẫu A — trình Tổng Giám Đốc', B: 'Mẫu B — trình Ban Mua sắm / COO' };
 const PP_SECTION_KIND = { editable: ['ok', 'Soạn nội dung'], locked: ['na', 'Giữ nguyên'], opinion: ['na', 'Để trống'], approval: ['warn', 'Bảng ký'], title: ['na', 'Tiêu đề phụ lục'] };
 
@@ -130,7 +133,7 @@ async function ppOpenCreate(prefill) {
     </div>
     <p class="panel-sub">${ppState.ai.enabled ? 'Khi bấm “Soạn bằng AI”, dữ liệu các khoản đã chọn và phần bối cảnh được gửi tới Anthropic. Không ghi mật khẩu hay thông tin cá nhân vào bối cảnh.' : 'AI đang tắt: chỉ điền các trường dữ liệu vào mẫu.'}</p></form>`;
   uiPanelDialog('Soạn tờ trình', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-    <button class="btn btn-primary btn-sm" type="button" id="ppCreate">Tạo</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="ppCreate" data-validate>Tạo</button>`);
   const form = $('#ppForm');
   const sync = () => {
     const k = form.linkKind.value;
@@ -163,7 +166,7 @@ async function ppOpenImport(prefill) {
     </div>
     <p class="panel-sub">Tờ trình được ghi là đã duyệt, gắn với khoản Opex hoặc dự án Capex; chỉ chọn một trong hai.</p></form>`;
   uiPanelDialog('Nhập tờ trình đã duyệt', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-    <button class="btn btn-primary btn-sm" type="button" id="ppImpSave">Nhập</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="ppImpSave" data-validate>Nhập</button>`);
   spOnce('#ppImpSave', async () => {
     const f = $('#ppImpFile').files[0], form = $('#ppImpForm');
     if (!f) return spMsg('Chọn file PDF.');
@@ -201,7 +204,7 @@ async function ppOpenDetail(code, note, focus) {
         <label class="field sp-span2"><span>Về việc *</span><input type="text" id="ppSubject" maxlength="255" value="${esc(p.subject)}"></label>
         <label class="field"><span>Đề xuất bởi</span><input type="text" id="ppDept" maxlength="128" value="${esc(p.department || '')}"></label>
         <label class="field sp-span2"><span>Bối cảnh (AI dùng để viết)</span><textarea id="ppNote" rows="4" maxlength="8000">${esc(p.contextNote || '')}</textarea></label>
-      </div><button class="btn btn-secondary btn-sm" type="button" id="ppSaveEdit">Lưu</button></details>` : '';
+      </div><button class="btn btn-secondary btn-sm" type="button" id="ppSaveEdit" data-validate>Lưu</button></details>` : '';
   const body = `
     <div class="sp-detail-head">${spStatus(...(PP_STATUS[p.status] || ['na', p.statusLabel]))} ${uiTag(p.kindLabel)}${p.imported ? ` ${uiTag('Nhập từ PDF')}` : ''}</div>
     ${note ? `<div class="insight-box">${esc(note)}</div>` : ''}
@@ -219,18 +222,19 @@ async function ppOpenDetail(code, note, focus) {
     ${spCan('editor') ? '<div class="sp-inline"><input type="text" id="ppContract" list="ppContractList" maxlength="20" placeholder="Mã hợp đồng HD-…" aria-label="Mã hợp đồng"><button class="btn btn-secondary btn-sm" type="button" id="ppLink">Gắn hợp đồng</button><datalist id="ppContractList"></datalist></div>' : ''}
     ${edit}`;
   const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
-  const [primary, ...secondary] = [
-    canCreate ? btn('id="ppCreateContract"', 'Tạo hợp đồng', 'btn-primary') : '',
-    p.status === 'submitted' && spCan('approver') ? btn('data-pp-cmd="approve"', 'Duyệt', 'btn-primary') : '',
-    p.status === 'submitted' && spCan('approver') ? btn('data-pp-cmd="reject"', 'Không duyệt') : '',
-    p.status === 'rejected' && spCan('editor') ? btn('data-pp-cmd="reopen"', 'Mở lại để sửa') : '',
-    draft && spCan('editor') && ppState.ai.enabled ? btn('data-pp-gen="1"', p.file ? 'Soạn lại bằng AI' : 'Soạn bằng AI', 'btn-primary') : '',
-    draft && spCan('editor') && p.file ? btn('data-pp-cmd="submit"', 'Đánh dấu đã trình') : '',
-    draft && spCan('editor') ? btn('data-pp-gen="0"', p.file ? 'Soạn lại file (chỉ dữ liệu)' : 'Soạn file (chỉ dữ liệu)') + uiInfo('Chỉ điền các trường dữ liệu và bảng chi phí vào mẫu .docx, không nhờ AI viết nội dung. Bạn tự chỉnh phần lời văn trong file.', 'Soạn file chỉ dữ liệu') : '',
-  ].filter(Boolean);
-  const actions = spActionsHtml({ primary, secondary, more: [
-    spCan('admin') && (p.status !== 'approved' || p.imported) && { attr: 'id="ppDelete"', label: 'Xoá', danger: true },
-  ] });
+  const key = ppStepKey(p, canCreate), [role, label] = key ? PP_STEPS[key] : [];
+  const attr = { gen: `data-pp-gen="${ppState.ai.enabled ? 1 : 0}"`, contract: 'id="ppCreateContract"' }[key] || `data-pp-cmd="${key}"`;
+  const gens = draft && spCan('editor') ? [...(ppState.ai.enabled ? [['1', p.file ? 'Soạn lại bằng AI' : 'Soạn bằng AI']] : []),
+    ['0', p.file ? 'Soạn lại file (chỉ dữ liệu)' : 'Soạn file (chỉ dữ liệu)']] : [];
+  const genBtn = ([g, text]) => btn(`data-pp-gen="${g}"`, text) + (g === '0' ? uiInfo('Chỉ điền các trường dữ liệu và bảng chi phí vào mẫu .docx, không nhờ AI viết nội dung. Bạn tự chỉnh phần lời văn trong file.', 'Soạn file chỉ dữ liệu') : '');
+  const actions = spActionsHtml({
+    primary: key && spCan(role) ? btn(attr, `Bước tiếp: ${label}`, 'btn-primary') : '',
+    state: key ? `Chờ ${SP_ROLE[role]}: ${label}` : `Đã xong — ${(PP_STATUS[p.status] || ['', p.statusLabel])[1]}`,
+    secondary: [
+      p.status === 'submitted' && spCan('approver') ? btn('data-pp-cmd="reject"', 'Không duyệt') : '',
+      ...gens.slice(key === 'gen' ? 1 : 0).map(genBtn),
+    ],
+    more: [spCan('admin') && (p.status !== 'approved' || p.imported) && { attr: 'id="ppDelete"', label: 'Xoá', danger: true }] });
   ppState.selected = p.code;
   const host = uiPaneOrDialog('#ppDetail', esc(p.subject), p.code, body, actions);
   uiListSelect('#ppList', 'ppCode', p.code, focus);
@@ -312,7 +316,7 @@ async function ppRenderAdmin(mount) {
           <div class="field sp-span2"><span class="field-label">File mẫu</span>${uiDropzone('tplFile', 'Chọn file .docx', 'Word (.docx)', '.docx')}</div>
         </div>
         <p class="panel-sub">Mẫu cần các tiêu đề mục đánh số (1., 2., …) như tờ trình hiện có; phụ lục bắt đầu bằng “Phụ lục …”. Hệ thống tự nhận mục nào soạn nội dung, mục nào giữ nguyên (xung đột lợi ích), mục để trống (Ý kiến …) và bảng ký.</p>
-        <div class="sim-actions"><button class="btn btn-primary btn-sm" type="button" id="tplUpload">Tải mẫu lên</button></div>
+        <div class="sim-actions"><button class="btn btn-primary btn-sm" type="button" id="tplUpload" data-validate>Tải mẫu lên</button></div>
       </div>
     </div>
     <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Mẫu</th><th>Các mục nhận diện được</th><th>File</th><th>Dùng</th><th></th></tr></thead>

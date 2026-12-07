@@ -165,7 +165,7 @@ async function ctOpenCreate(prefill) {
     <datalist id="spVendorList">${spState.meta.vendors.filter(x => x.active).map(x => `<option value="${esc(x.name)}"></option>`).join('')}</datalist>
   </form>`;
   uiPanelDialog('Thêm hợp đồng', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-    <button class="btn btn-primary btn-sm" type="button" id="ctSave">Tạo</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="ctSave" data-validate>Tạo</button>`);
   spOnce('#ctSave', async () => {
     const fd = Object.fromEntries(new FormData($('#ctForm')).entries());
     const payload = { title: fd.title, note: fd.note, vendorName: fd.vendorName || undefined, proposalCode: fd.proposalCode || undefined };
@@ -211,9 +211,9 @@ async function ctOpenDetail(code, focus) {
         <label class="field"><span>Bên chỉnh sửa *</span><select id="ctParty">${Object.entries(CT_PARTY).map(([k, t]) => spOpt(k, t, 'legal')).join('')}</select></label>
         <label class="field"><span>Ghi chú</span><input type="text" id="ctNote" maxlength="1000" placeholder="Vd: Đối tác đề nghị giảm giá còn 95 triệu"></label>
       </div>
-      <button class="btn btn-primary btn-sm" type="button" id="ctUpload" data-base="${esc(c.currentVersion)}">Tải lên v${c.currentVersion + 1}</button></div>` : '';
+      <button class="btn btn-primary btn-sm" type="button" id="ctUpload" data-validate data-base="${esc(c.currentVersion)}">Tải lên v${c.currentVersion + 1}</button></div>` : '';
   const finalize = open && spCan('approver') && c.currentVersion ? `<div class="sp-inline" id="ctFinalBlock"><label class="field"><span data-tip="Bản chốt là phiên bản hai bên đã thống nhất. Sau khi chốt không nhận phiên bản mới; file các phiên bản khác bị xoá sau thời gian chờ.">Phiên bản chốt</span><select id="ctFinalV">${c.versions.map(v => spOpt(v.versionNo, `v${v.versionNo} · ${v.partyLabel}`, c.currentVersion)).join('')}</select></label>
-      <button class="btn btn-primary btn-sm" type="button" id="ctFinalize">Chốt bản</button></div>` : '';
+      <button class="btn btn-primary btn-sm" type="button" id="ctFinalize" data-validate>Chốt bản</button></div>` : '';
   // An old contract with no Word version may be archived straight from its signed scan (skips negotiation / finalizing).
   const direct = open && !c.currentVersion;
   const signForm = (c.status === 'final' || direct) && spCan('approver') ? `<div id="ctSignBlock">${direct ? '<p class="panel-sub">Hợp đồng cũ đã ký: tải thẳng bản ký PDF để lưu trữ, bỏ qua các bước review bản Word. Hợp đồng chuyển sang “Đã ký”.</p>' : ''}
@@ -261,14 +261,15 @@ async function ctOpenDetail(code, focus) {
     <div class="ct-legend">${Object.entries(CT_PARTY).map(([k, t]) => `<span class="ct-party-${esc(k)}"><i class="ct-swatch"></i>${esc(t)}</span>`).join('')}</div>
     ${compare}
     ${finalize || (signForm && !direct) ? `<div id="ctCloseBlock"><h4 class="sp-h">Chốt &amp; ký</h4>${finalize}${direct ? '' : signForm}</div>` : ''}`;
-  const [primary, ...secondary] = [
-    nx && btn('id="ctNext"', esc(nx.label), 'btn-primary'),
-    negotiate && btn('id="ctNegotiate"', 'Chuyển sang đàm phán', nx ? 'btn-secondary' : 'btn-primary'),
-    spCan('approver') && btn('id="ctValueEdit"', 'Sửa giá trị'),
-  ].filter(Boolean);
-  const more = [spCan('approver') && c.valueOverridden && { attr: 'id="ctValueReset"', label: 'Đặt lại theo ngân sách' },
-    spCan('admin') && open && { attr: 'id="ctDelete"', label: 'Xoá', danger: true }];
-  const actions = primary || more.some(Boolean) ? spActionsHtml({ primary, secondary, more }) : '';
+  const actions = spActionsHtml({
+    primary: nx ? btn('id="ctNext"', `Bước tiếp: ${esc(nx.label)}`, 'btn-primary') : '',
+    state: st ? (st.key === 'done' ? `Đã xong — ${c.statusLabel}` : `Chờ ${SP_ROLE[st.role] || st.role}: ${st.label}`) : '',
+    secondary: [
+      negotiate && btn('id="ctNegotiate"', 'Chuyển sang đàm phán'),
+      spCan('approver') && btn('id="ctValueEdit"', 'Sửa giá trị'),
+    ],
+    more: [spCan('approver') && c.valueOverridden && { attr: 'id="ctValueReset"', label: 'Đặt lại theo ngân sách' },
+      spCan('admin') && open && { attr: 'id="ctDelete"', label: 'Xoá', danger: true }] });
   ctState.selected = c.code;
   const host = uiPaneOrDialog('#ctDetail', esc(c.title), c.code, body, actions);
   uiListSelect('#ctList', 'ctCode', c.code, focus);
@@ -358,7 +359,7 @@ function ctValueDialog(c, reopen) {
   uiPanelDialog(`Giá trị ${esc(c.code)}`, `<form class="sp-form" novalidate><div class="src-grid">
       <label class="field"><span>Giá trị hợp đồng (đ, sau VAT)</span><input type="number" data-money id="ctValue" min="1" step="1" value="${esc(c.valueOverridden ? c.value : '')}"${!c.valueOverridden && c.value ? ` placeholder="Theo ngân sách: ${esc(uiNumber(c.value))}"` : ''}></label>
       <label class="field"><span>Nguồn giá trị</span><input type="text" id="ctValueNote" maxlength="255" value="${esc(c.valueOverridden ? c.valueSource || '' : '')}" placeholder="Vd: Theo bản ký ngày 05/12"></label></div></form>`,
-  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="ctValueSave">Lưu</button>`);
+  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="ctValueSave" data-validate>Lưu</button>`);
   spOnce('#ctValueSave', async () => {
     const err = uiRangeError($('#ctValue'), 1, CT_MAX_MONEY, 'Giá trị', true);
     if (err) { spMsg(err); return; }
@@ -377,7 +378,7 @@ function ctPlanDialog(c, reopen) {
       ${ref ? '' : '<label class="field"><span>Giá trị hợp đồng (đ)</span><input type="number" data-money id="ctPlanValue" min="1" step="1"></label>'}</div>
       <p class="panel-sub" id="ctPlanPreview"></p>
       <p class="panel-sub hidden" id="ctPlanCycleNote">Các kỳ đã qua sẽ hiện quá hạn — đánh dấu đã trả nếu đã thanh toán trước khi dùng ICO.</p></form>`,
-  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="ctPlanSave">Tạo lịch</button>`);
+  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="ctPlanSave" data-validate>Tạo lịch</button>`);
   const parts = () => $('#ctPlanParts').value.split('/').map(x => Number(x.trim()));
   const partsOk = () => { const p = parts(); return p.length >= 2 && p.length <= 12 && p.every(x => Number.isInteger(x) && x > 0) && p.reduce((a, b) => a + b, 0) === 100; };
   const sync = () => {

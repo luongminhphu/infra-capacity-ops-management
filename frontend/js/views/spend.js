@@ -100,6 +100,9 @@ function spFlowHtml(wf) {
 /* The next step the viewer may do, else null. */
 const spNext = (wf) => (wf && wf.next && spCan(wf.next.role) ? wf.next : null);
 const spNextLabel = (nx) => `Bước tiếp: ${esc(nx.label)}`;
+const SP_ROLE = { editor: 'người soạn', approver: 'người duyệt', admin: 'quản trị' };
+/* Head line when the viewer has no step to do: "Chờ <role>: <step>" (a later step needs a higher role) or "Đã xong — <state>". '' = a step button shows. */
+const spStateText = (wf) => !wf || spNext(wf) ? '' : wf.next ? `Chờ ${SP_ROLE[wf.next.role] || wf.next.role}: ${wf.next.label}` : `Đã xong — ${wf.label}`;
 const spStepLine = (st) => st ? (st.index ? `Bước ${st.index}/${st.total} · ${esc(st.label)}` : esc(st.label || 'Hoàn tất')) : '';
 const spRefLink = (c) => `<button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-ref="${esc(c)}">${esc(c)}</button>`;
 function spRefsHtml(refs) {
@@ -451,11 +454,13 @@ function spMsg(text, ok, reopen, opts) {
 }
 /* `text` of the delete confirmation + its undo goes above the list (selector `#spListMsg`): it outlives the closed detail and shows on an empty list. */
 const spListNotice = (text, undo) => spMsg(text, true, null, { undo, target: '#spListMsg' });
-/* Head of every Finance detail pane / dialog (D16): [primary] [secondary…] [⋯ more]. A primary / secondary entry is ready button HTML
-   or { attr, label, cls }; `more` = [{ attr, label, danger, title }] for rare / destructive commands (Xoá, Ngừng, Huỷ…). */
-function spActionsHtml({ primary = '', secondary = [], more = [] }) {
+/* Head of every Finance detail pane / dialog (D16): ([primary] | state) [secondary…] [⋯ more]. A primary / secondary entry is ready button
+   HTML or { attr, label, cls }; `state` = plain text ("Chờ …" / "Đã xong — …", spStateText) shown as a neutral tag when there is no primary;
+   `more` = [{ attr, label, danger, title }] for rare / destructive commands (Xoá, Ngừng, Huỷ…); labels are fixed strings, not user data. */
+function spActionsHtml({ primary = '', state = '', secondary = [], more = [] }) {
   const b = (x) => typeof x === 'string' ? x : `<button class="btn ${x.cls || 'btn-secondary'} btn-sm" type="button" ${x.attr}>${x.label}</button>`;
-  return `<div class="sp-actions">${[primary, ...secondary].filter(Boolean).map(b).join('')}${uiMoreMenu(more)}</div>`;
+  const head = primary || (state ? uiTag(state) : '');
+  return `<div class="sp-actions">${[head, ...secondary].filter(Boolean).map(b).join('')}${uiMoreMenu(more)}</div>`;
 }
 /* Close the Finance dialog when it is open (a pane or another page takes over). */
 function spCloseDialog() { const d = $('#spDialog'); if (d && d.open) d.close(); }
@@ -463,9 +468,9 @@ function spOnce(selector, handler) {
   const el = $(selector);
   if (el) el.onclick = async (e) => {
     e.preventDefault();
-    // a save button (btn-primary) stops on a mistyped date before any request; a typed-wrong date reads as '' in the carrier
+    // a form button (data-validate) stops on a bad field / mistyped date before any request; a typed-wrong date reads as '' in the carrier
     const scope = el.closest('dialog, form, section, .panel');
-    if (el.classList.contains('btn-primary') && !(uiFormValid(scope) && uiDatesValid(scope))) return;
+    if (el.hasAttribute('data-validate') && !(uiFormValid(scope) && uiDatesValid(scope))) return;
     el.disabled = true; try { await handler(e); } finally { el.disabled = false; }
   };
 }
@@ -523,18 +528,21 @@ async function spOpenDetail(code, focus) {
     <h4 class="sp-h">File đính kèm</h4>${filesHtml}
     <details class="sp-history" id="spHistory"><summary>Lịch sử thay đổi</summary><div class="muted-sub">Đang tải…</div></details>`;
   const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
-  const [primary, ...secondary] = [
-    nx && nx.action !== 'renew' ? btn('id="spNext"', spNextLabel(nx), 'btn-primary') : '',
-    spCan('editor') && it.status === 'active' ? btn('id="spRenew"', nx && nx.action === 'renew' ? spNextLabel(nx) : 'Gia hạn', nx ? (nx.action === 'renew' ? 'btn-primary' : 'btn-secondary') : 'btn-primary') : '',
-    spCan('approver') && it.status === 'planned' ? btn('id="spConfirm"', 'Xác nhận') : '',
-    spCan('approver') && it.status === 'stopped' ? btn('id="spReactivate"', 'Kích hoạt lại') : '',
-    spCan('editor') && editable ? btn('id="spEdit"', 'Sửa') : '',
-    btn('id="spWorkspace"', 'Mở hồ sơ khoản chi'),
-  ].filter(Boolean);
-  const actions = spActionsHtml({ primary, secondary, more: [
-    spCan('editor') && ['planned', 'active'].includes(it.status) && { attr: 'id="spStop"', label: 'Ngừng' },
-    spCan('admin') && { attr: 'id="spDelete"', label: 'Xoá', danger: true },
-  ] });
+  const renewIsStep = nx && nx.action === 'renew';
+  const actions = spActionsHtml({
+    primary: nx ? btn(renewIsStep ? 'id="spRenew"' : 'id="spNext"', spNextLabel(nx), 'btn-primary') : '',
+    state: spStateText(it.workflow),
+    secondary: [
+      spCan('editor') && it.status === 'active' && !renewIsStep ? btn('id="spRenew"', 'Gia hạn') : '',
+      spCan('approver') && it.status === 'planned' ? btn('id="spConfirm"', 'Xác nhận') : '',
+      spCan('approver') && it.status === 'stopped' ? btn('id="spReactivate"', 'Kích hoạt lại') : '',
+      spCan('editor') && editable ? btn('id="spEdit"', 'Sửa') : '',
+      btn('id="spWorkspace"', 'Mở hồ sơ khoản chi'),
+    ],
+    more: [
+      spCan('editor') && ['planned', 'active'].includes(it.status) && { attr: 'id="spStop"', label: 'Ngừng' },
+      spCan('admin') && { attr: 'id="spDelete"', label: 'Xoá', danger: true },
+    ] });
   // beside the list (wide screens) the dialog of another object is closed first; its stale copy is cleared by uiPaneOrDialog
   if ($('#spDetail') && uiWide()) spCloseDialog();
   spState.selected = it.code;
@@ -682,7 +690,7 @@ async function spOpenForm(it) {
   </form>`;
   uiPanelDialog(it ? `Sửa ${esc(it.code)}` : 'Thêm khoản Opex', body,
     `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-     <button class="btn btn-primary btn-sm" type="button" id="spSave">Lưu</button>`);
+     <button class="btn btn-primary btn-sm" type="button" id="spSave" data-validate>Lưu</button>`);
   const form = $('#spForm');
   const grossHint = () => {
     const net = Number(form.amountNet.value), vat = Number(form.vatPct.value || 0);
@@ -740,7 +748,7 @@ function spOpenRenew(it) {
       <label class="field"><span>Trạng thái khoản mới</span><select name="status">${spOpt('active', 'Đang hiệu lực (đã ký)', 'active')}${spOpt('planned', 'Dự kiến (chưa ký)', '')}</select></label>
     </form>`;
   uiPanelDialog(`Gia hạn ${esc(it.code)}`, body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-    <button class="btn btn-primary btn-sm" type="button" id="spRenewSave">Gia hạn</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="spRenewSave" data-validate>Gia hạn</button>`);
   const rf = $('#spRenewForm'); uiDateAfter(rf.startDate, rf.endDate);
   spOnce('#spRenewSave', async () => {
     const p = Object.fromEntries(new FormData($('#spRenewForm')).entries());
@@ -758,7 +766,7 @@ function spOpenStop(it) {
   uiPanelDialog(`Ngừng ${esc(it.code)}`, `<p class="panel-sub">Khoản bị ngừng sẽ không còn được nhắc hạn. Người có quyền Duyệt có thể kích hoạt lại.</p>
     <label class="field"><span>Lý do ngừng *</span><textarea id="spStopReason" rows="3" maxlength="500" placeholder="Vd: thiết bị đã thanh lý, chuyển sang nhà cung cấp khác…"></textarea></label>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-   <button class="btn btn-primary btn-sm btn-danger" type="button" id="spStopSave">Ngừng</button>`);
+   <button class="btn btn-primary btn-sm btn-danger" type="button" id="spStopSave" data-validate>Ngừng</button>`);
   spOnce('#spStopSave', async () => {
     try {
       await api.spend.stopOpex(it.code, { body: { reason: $('#spStopReason').value } });

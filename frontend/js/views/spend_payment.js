@@ -17,11 +17,17 @@ function payPrefetch(code) {
 }
 
 const payBtn = (attr, label, cls = 'btn-ghost', title = '') => `<button class="btn ${cls} btn-sm" type="button" ${attr}${title ? ` title="${esc(title)}"` : ''}>${label}</button>`;
-/* The one button of the next step: Nộp hồ sơ (pending) / Ghi nhận đã thanh toán (submitted). */
+/* Next step per instalment status (the viewer's role decides button vs "Chờ …"); paid = done. One table, no workflow chain in JS. */
+const PAY_STEP = { pending: ['editor', 'Nộp hồ sơ', 'data-pay-submit'], submitted: ['approver', 'Ghi nhận đã thanh toán', 'data-pay-paid'] };
+/* The one button of the next step: Bước tiếp: Nộp hồ sơ (pending) / Bước tiếp: Ghi nhận đã thanh toán (submitted). */
 function payPrimary(p, cls = 'btn-secondary') {
-  if (p.status === 'pending' && spCan('editor')) return payBtn(`data-pay-submit="${esc(p.id)}"`, 'Nộp hồ sơ', cls);
-  if (p.status === 'submitted' && spCan('approver')) return payBtn(`data-pay-paid="${esc(p.id)}"`, 'Ghi nhận đã thanh toán', cls);
-  return '';
+  const st = PAY_STEP[p.status];
+  return st && spCan(st[0]) ? payBtn(`${st[2]}="${esc(p.id)}"`, `Bước tiếp: ${st[1]}`, cls) : '';
+}
+/* Head line without a button: "Chờ <role>: <step>" or "Đã xong — <status>". */
+function payStateText(p) {
+  const st = PAY_STEP[p.status];
+  return st ? (spCan(st[0]) ? '' : `Chờ ${SP_ROLE[st[0]]}: ${st[1]}`) : `Đã xong — ${(PAY_STATUS[p.status] || ['', p.statusLabel])[1]}`;
 }
 
 /* Rare / destructive commands of an instalment (the ⋯ menu): Xoá while pending, Huỷ ghi nhận once paid. */
@@ -50,6 +56,7 @@ function payItemHtml(p, code, pane) {
     </li>`).join('');
   const acts = spActionsHtml({
     primary: pane ? '' : payPrimary(p, 'btn-primary'),
+    state: pane ? '' : payStateText(p),
     secondary: [
       p.status === 'pending' && spCan('editor') ? payBtn(`data-pay-edit="${esc(p.id)}"`, 'Sửa', 'btn-secondary') : '',
       p.status === 'pending' && spCan('approver') ? payBtn(`data-pay-legacy="${esc(p.id)}"`, 'Đã trả trước đây', 'btn-ghost', 'Ghi nhận đợt đã trả trước khi dùng ICO, không cần nộp hồ sơ') : '',

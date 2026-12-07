@@ -187,22 +187,23 @@ async function cpxOpenDetail(code, focus) {
     ${spExecHtml(p.execution, p.contracts, spCan('approver') ? '<button class="btn btn-ghost btn-sm" type="button" data-pp-import-for="1"><i data-lucide="upload"></i>Nhập tờ trình đã duyệt (PDF)</button>' : '')}
     ${dbLinkedBlock('capex', p.id)}`;
   const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
-  const moveBtn = ([to, label]) => to === 'approved' && nx && nx.action === 'cpx-approve'
-    ? btn(`data-cpx-move="approved"`, spNextLabel(nx), 'btn-primary') : btn(`data-cpx-move="${esc(to)}"`, label, 'btn-secondary');
   const moves = (CPX_MOVES[p.status] || []).filter(([, , role]) => spCan(role));
   // closing and confirming Opex are occasional: in ⋯ unless the step bar names no other action
   const rare = [
     ...moves.filter(([to]) => to === 'closed').map(([to, label]) => ({ attr: `data-cpx-move="${esc(to)}"`, label })),
     canConfirm && p.items.some(i => i.opex && i.opex.state === 'managed') && { attr: 'id="cpxConfirm"', label: 'Xác nhận Opex đã chọn' },
   ].filter(Boolean);
-  const [primary, ...secondary] = [
-    nx && nx.action !== 'cpx-approve' ? btn('id="cpxNext"', spNextLabel(nx), 'btn-primary') : '',
-    ...moves.filter(([to]) => to !== 'closed').map(moveBtn),
-    spCan('editor') && !(nx && /^pp-(new|open)$/.test(nx.action)) ? btn('id="cpxProposal"', 'Soạn tờ trình') : '',
-    spCan('editor') && p.status !== 'closed' ? btn('id="cpxEdit"', 'Sửa') : '',
-    btn('id="cpxWorkspace"', 'Mở hồ sơ khoản chi'),
-  ].filter(Boolean);
-  const actions = spActionsHtml({ primary, secondary, more: [...rare, spCan('admin') && { attr: 'id="cpxDelete"', label: 'Xoá', danger: true }] });
+  const approveStep = nx && nx.action === 'cpx-approve';   // the step is itself a status move
+  const actions = spActionsHtml({
+    primary: nx ? (approveStep ? btn('data-cpx-move="approved"', spNextLabel(nx), 'btn-primary') : btn('id="cpxNext"', spNextLabel(nx), 'btn-primary')) : '',
+    state: spStateText(p.workflow),
+    secondary: [
+      ...moves.filter(([to]) => to !== 'closed' && !(approveStep && to === 'approved')).map(([to, label]) => btn(`data-cpx-move="${esc(to)}"`, label)),
+      spCan('editor') && !(nx && /^pp-(new|open)$/.test(nx.action)) ? btn('id="cpxProposal"', 'Soạn tờ trình') : '',
+      spCan('editor') && p.status !== 'closed' ? btn('id="cpxEdit"', 'Sửa') : '',
+      btn('id="cpxWorkspace"', 'Mở hồ sơ khoản chi'),
+    ],
+    more: [...rare, spCan('admin') && { attr: 'id="cpxDelete"', label: 'Xoá', danger: true }] });
   cpxState.selected = p.code;
   const host = uiPaneOrDialog('#cpxDetail', esc(p.name), p.code, body, actions);
   uiListSelect('#cpxList', 'cpxCode', p.code, focus);
@@ -332,7 +333,7 @@ async function cpxOpenForm(p) {
   </form>`;
   uiPanelDialog(p ? `Sửa ${esc(p.code)}` : 'Thêm dự án Capex', body,
     `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-     <button class="btn btn-primary btn-sm" type="button" id="cpxSave">Lưu</button>`);
+     <button class="btn btn-primary btn-sm" type="button" id="cpxSave" data-validate>Lưu</button>`);
   $('#cpxItemAdd').onclick = () => { $('#cpxItems').insertAdjacentHTML('beforeend', cpxItemRow(m)); refreshIcons(); };
   $('#cpxItems').onclick = (e) => { const b = e.target.closest('[data-cpx-item-del]'); if (b) b.closest('.cpx-item').remove(); };
   spOnce('#cpxPreview', async () => {
