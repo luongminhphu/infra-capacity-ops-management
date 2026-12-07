@@ -97,7 +97,7 @@ def vendor_profile(vendor_id: int, user: User = Depends(require_spend("viewer"))
                         "amountGross": i.amount_gross} for i, p in items],
         "contracts": [{"code": c.code, "title": c.title, "status": c.status} for c in cts],
         "quotes": [{"code": r.code, "title": r.title, "status": r.status, "won": r.selected_quotation_id == q.id,
-                    "total": _quote_total_vnd(q), "evalTotal": _num(totals.get((r.id, q.id))),
+                    "total": prices.quote_total_vnd(q), "evalTotal": _num(totals.get((r.id, q.id))),
                     "evalClass": qm.classify(totals.get((r.id, q.id)))} for q, r in qs],
     }
 
@@ -193,12 +193,6 @@ def _editable(r: QuoteRequest) -> None:
 _fx = prices.fx
 
 
-def _quote_total_vnd(q: Quotation) -> Optional[int]:
-    if q.stated_total is None:
-        return None
-    return qm.to_int(Decimal(q.stated_total) * _fx(q)) if q.currency != "VND" else q.stated_total
-
-
 def _lines(db: Session, q: Quotation) -> List[QuotationLine]:
     return db.query(QuotationLine).filter_by(quotation_id=q.id).order_by(QuotationLine.seq).all()
 
@@ -282,7 +276,7 @@ def _quotation_out(db: Session, q: Quotation, vendors: Dict[int, SpendVendor], w
         "vatRates": rates,
         "statedSubtotal": q.stated_subtotal, "statedDiscount": q.stated_discount, "statedVat": q.stated_vat, "statedTotal": q.stated_total,
         "computedSubtotal": qm.to_int(computed) if items else None,
-        "subtotalVnd": prices.subtotal_vnd(q, items), "totalVnd": _quote_total_vnd(q),
+        "subtotalVnd": prices.subtotal_vnd(q, items), "totalVnd": prices.quote_total_vnd(q),
         "deliveryTerms": q.delivery_terms, "warrantyTerms": q.warranty_terms, "paymentTerms": q.payment_terms, "notes": q.notes,
         "state": q.state, "stateLabel": STATE_LABELS[q.state], "method": q.extraction_method, "message": q.extraction_message,
         "verifiedBy": q.verified_by, "verifiedAt": to_iso_utc(q.verified_at), "rowVersion": q.row_version,
@@ -313,7 +307,7 @@ def _evaluation_out(db: Session, r: QuoteRequest, quotations: List[Quotation], v
     scores = {(s.criterion_id, s.quotation_id): Decimal(s.score)
               for s in db.query(EvaluationScore).filter(EvaluationScore.criterion_id.in_([c.id for c in crit] or [0]))}
     totals = {q.id: qm.weighted_total((Decimal(c.weight), scores.get((c.id, q.id))) for c in crit) for q in quotations}
-    price_hint = qm.suggest_price_score({q.id: _dec(_quote_total_vnd(q)) for q in quotations})
+    price_hint = qm.suggest_price_score({q.id: _dec(prices.quote_total_vnd(q)) for q in quotations})
     return {
         "department": r.eval_department, "date": _iso(r.eval_date), "service": r.eval_service or r.title,
         "conclusion": r.eval_conclusion, "evaluator": r.eval_evaluator, "approver": r.eval_approver,
@@ -323,7 +317,7 @@ def _evaluation_out(db: Session, r: QuoteRequest, quotations: List[Quotation], v
         "classes": {str(qid): qm.classify(t) for qid, t in totals.items()},
         "priceScoreHint": {str(k): float(v) for k, v in price_hint.items()},
         "suggestion": _suggestion_out(qm.suggest_evaluation(
-            [(c.id, c.name) for c in crit], {q.id: _dec(_quote_total_vnd(q)) for q in quotations},
+            [(c.id, c.name) for c in crit], {q.id: _dec(prices.quote_total_vnd(q)) for q in quotations},
             {q.id: service.vendor_label(vendors.get(q.vendor_id)) for q in quotations})),
         "columns": [{"quotationId": q.id, "label": service.vendor_label(vendors.get(q.vendor_id))} for q in quotations],
     }
@@ -396,7 +390,7 @@ def list_requests(response: Response, offset: int = Query(default=0, ge=0), limi
     return [{"code": r.code, "title": r.title, "workstream": r.workstream, "workstreamLabel": qm.WORKSTREAM_LABELS[r.workstream],
              "status": r.status, "statusLabel": STATUS_LABELS[r.status], "quotations": counts.get(r.id, 0), "minQuotes": r.min_quotes,
              "selectedVendor": service.vendor_label(vendors.get(sel[r.selected_quotation_id].vendor_id)) if r.selected_quotation_id in sel else None,
-             "selectedTotal": _quote_total_vnd(sel[r.selected_quotation_id]) if r.selected_quotation_id in sel else None,
+             "selectedTotal": prices.quote_total_vnd(sel[r.selected_quotation_id]) if r.selected_quotation_id in sel else None,
              "updatedAt": to_iso_utc(r.updated_at or r.created_at)} for r in rows]
 
 
@@ -995,7 +989,7 @@ def select_vendor(code: str, request: Request, data: Dict[str, Any] = Body(...),
     if not r.eval_conclusion:
         r.eval_conclusion = f"Đề xuất chọn {service.vendor_label(v)}"
     service.audit(db, user, request, "spend.quote.select", code=r.code, quotation=q.id, vendor=service.vendor_label(v),
-                  total=_quote_total_vnd(q), verified=verified)
+                  total=prices.quote_total_vnd(q), verified=verified)
     db.commit()
     return _detail(db, r)
 
@@ -1048,7 +1042,7 @@ def ai_payload(db: Session, r: QuoteRequest) -> Dict[str, Any]:
         lines = [l for l in _lines(db, q) if l.line_type in ("item", "note")][:AI_LINES_PER_QUOTE]
         out.append({
             "ncc": service.vendor_label(vendors.get(q.vendor_id)), "da_kiem_tra": q.state == "verified",
-            "tong_truoc_vat_vnd": _quotation_out(db, q, vendors)["subtotalVnd"], "tong_ncc_ghi_vnd": _quote_total_vnd(q),
+            "tong_truoc_vat_vnd": _quotation_out(db, q, vendors)["subtotalVnd"], "tong_ncc_ghi_vnd": prices.quote_total_vnd(q),
             "vat_pct": _num(q.vat_pct), "hieu_luc_den": _iso(q.valid_until), "giao_hang": q.delivery_terms,
             "bao_hanh": q.warranty_terms, "thanh_toan": q.payment_terms,
             "dong": [{"loai": l.line_type, "mo_ta": l.description[:300], "model": l.model, "dvt": l.unit, "sl": _num(l.qty),

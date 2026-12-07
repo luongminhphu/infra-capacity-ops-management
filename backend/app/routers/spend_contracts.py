@@ -13,9 +13,10 @@ from ..database import get_db
 from ..features import require_feature
 from ..models import AuditLog, User
 from ..pagination import paginate
-from ..spend import codes, contracts, execution, files, service, settings as spend_settings
+from ..spend import codes, contracts, execution, files, prices, service, settings as spend_settings
 from ..spend.models import (
-    EDITOR_PARTIES, CapexProject, Contract, ContractVersion, OpexItem, SpendFile, SpendVendor,
+    EDITOR_PARTIES, CapexProject, Contract, ContractVersion, OpexItem, Proposal, ProposalContract, ProposalOpex, Quotation,
+    QuoteRequest, SpendFile, SpendVendor,
 )
 from ..spend.roles import require_spend
 from ..timeutil import to_iso_utc
@@ -33,7 +34,7 @@ def _contract(db: Session, code: str) -> Contract:
 def _summary(c: Contract, links: Dict[str, Any], vendor: Optional[str]) -> Dict[str, Any]:
     return {
         "id": c.id, "code": c.code, "title": c.title, "status": c.status, "statusLabel": contracts.STATUS_LABELS[c.status],
-        "vendorId": c.vendor_id, "vendorName": vendor, **links,
+        "vendorId": c.vendor_id, "vendorName": vendor, **links, "value": c.value_amount, "valueSource": c.value_note,
         "currentVersion": c.current_version_no, "finalVersion": c.final_version_no,
         "purgeDueAt": to_iso_utc(c.purge_due_at), "purgeCancelledAt": to_iso_utc(c.purge_cancelled_at),
         "purgeCancelledBy": c.purge_cancelled_by, "purgeDoneAt": to_iso_utc(c.purge_done_at),
@@ -81,6 +82,25 @@ def _touch(c: Contract, user: User) -> None:
     c.updated_at, c.updated_by = dt.datetime.utcnow(), user.username
 
 
+def _proposal_for(db: Session, code: str, opex: Optional[OpexItem], capex: Optional[CapexProject]) -> Proposal:
+    """The tờ trình named at creation must be about the same Opex item / Capex project as the contract."""
+    p = db.query(Proposal).filter_by(code=code).first()
+    if not p:
+        raise HTTPException(400, f"Không có tờ trình {code}.")
+    ok = (p.capex_project_id == capex.id) if capex else bool(db.get(ProposalOpex, (p.id, opex.id)))
+    if not ok:
+        raise HTTPException(400, f"Tờ trình {code} không thuộc cùng khoản Opex / dự án Capex với hợp đồng.")
+    return p
+
+
+def _chosen_quote(db: Session, p: Proposal) -> Optional[Quotation]:
+    """Quotation selected in the proposal's quote package; None when the proposal spans several Opex items (no single total)."""
+    if not p.quote_request_id or db.query(ProposalOpex).filter_by(proposal_id=p.id).count() > 1:
+        return None
+    r = db.get(QuoteRequest, p.quote_request_id)
+    return db.get(Quotation, r.selected_quotation_id) if r and r.selected_quotation_id else None
+
+
 # ---------------------------------------------------------------- list / create
 @router.get("", summary="Danh sách hợp đồng")
 def list_contracts(response: Response, status: Optional[str] = None, opex: Optional[str] = None, capex: Optional[str] = None,
@@ -125,12 +145,27 @@ def create_contract(request: Request, data: Dict[str, Any] = Body(...), user: Us
         if not p:
             raise HTTPException(400, f"Không có dự án Capex {capex_code}.")
         c.capex_project_id, year = p.id, p.fiscal_year
+    if opex_code:
+        c.value_amount, c.value_note = o.amount_gross, f"Theo khoản Opex {o.code}"
+    proposal = _proposal_for(db, str(data["proposalCode"]).strip(), o if opex_code else None, None if opex_code else p) \
+        if data.get("proposalCode") else None
+    q = _chosen_quote(db, proposal) if proposal else None
+    total = prices.quote_total_vnd(q) if q else None
+    if total:
+        req = db.get(QuoteRequest, q.request_id)
+        c.value_amount, c.value_note = total, f"Theo báo giá {service.vendor_label(db.get(SpendVendor, q.vendor_id))} · {req.code}"
+        c.vendor_id = q.vendor_id
+    if data.get("value") is not None:
+        c.value_amount, c.value_note = service._money(data["value"], "Giá trị hợp đồng"), service._text(data.get("valueNote"), "nguồn giá trị", 255)
     if data.get("vendorId") or data.get("vendorName"):
         c.vendor_id = service.resolve_vendor(db, data, user, request)
     c.code = codes.next_code(db, "contract", year)
     db.add(c)
     db.flush()
-    service.audit(db, user, request, "spend.contract.create", code=c.code, title=title, opex=opex_code or None, capex=capex_code or None)
+    if proposal:
+        db.add(ProposalContract(proposal_id=proposal.id, contract_id=c.id))
+    service.audit(db, user, request, "spend.contract.create", code=c.code, title=title, opex=opex_code or None, capex=capex_code or None,
+                  value=c.value_amount, proposal=proposal.code if proposal else None)
     try:
         db.commit()
     except IntegrityError as exc:
@@ -157,6 +192,20 @@ def update_contract(code: str, request: Request, data: Dict[str, Any] = Body(...
         c.vendor_id = service.resolve_vendor(db, data, user, request)
     _touch(c, user)
     service.audit(db, user, request, "spend.contract.update", code=c.code, title=c.title)
+    db.commit()
+    return _detail(db, c)
+
+
+@router.put("/{code}/value", summary="Sửa giá trị hợp đồng")
+def set_value(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("approver")),
+              db: Session = Depends(get_db)):
+    """Any status, signed included: the signed value may differ from the quotation. null = back to the Opex / Capex budget."""
+    c = _contract(db, code)
+    before = {"value": c.value_amount, "note": c.value_note}
+    c.value_amount = None if data.get("value") is None else service._money(data["value"], "Giá trị hợp đồng")
+    c.value_note = service._text(data.get("note"), "nguồn giá trị", 255) if c.value_amount is not None else None
+    _touch(c, user)
+    service.audit(db, user, request, "spend.contract.value", code=c.code, before=before, after={"value": c.value_amount, "note": c.value_note})
     db.commit()
     return _detail(db, c)
 
@@ -366,7 +415,7 @@ def delete_contract(code: str, request: Request, user: User = Depends(require_sp
     fl = db.query(SpendFile).filter(SpendFile.id.in_([v.file_id for v in versions])).all() if versions else []
     service.audit(db, user, request, "spend.contract.delete", code=c.code, title=c.title,
                   files=[{"name": f.original_name, "sha256": f.sha256} for f in fl])
-    from ..spend.models import ContractPayment, PaymentDocument, ProposalContract
+    from ..spend.models import ContractPayment, PaymentDocument
     payments = db.query(ContractPayment).filter(ContractPayment.contract_id == c.id).all()
     if any(pm.status != "pending" for pm in payments):
         raise HTTPException(409, "Hợp đồng đã có đợt nộp hồ sơ / đã thanh toán — không xoá được.")

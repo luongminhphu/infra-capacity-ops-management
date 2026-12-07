@@ -348,6 +348,7 @@ class Contract(_Audited, Base):
                         "OR (status IN ('draft', 'negotiating') AND final_version_no IS NULL)", name="ck_contract_final_v2"),
         CheckConstraint("(status = 'signed') = (signed_file_id IS NOT NULL)", name="ck_contract_signed"),
         CheckConstraint("current_version_no >= 0", name="ck_contract_version"),
+        CheckConstraint("value_amount IS NULL OR value_amount >= 0", name="ck_contract_value"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -369,6 +370,8 @@ class Contract(_Audited, Base):
     purge_cancelled_at = Column(DateTime, nullable=True)
     purge_cancelled_by = Column(String(255), nullable=True)
     purge_done_at = Column(DateTime, nullable=True)
+    value_amount = Column(BigInteger, nullable=True)       # VND after VAT; NULL = fall back to the linked Opex / Capex budget
+    value_note = Column(String(255), nullable=True)        # display only: where the value came from
 
 
 class ContractVersion(Base):

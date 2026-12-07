@@ -58,7 +58,9 @@ def _doc(db: Session, p: ContractPayment, doc_id: int) -> PaymentDocument:
 
 
 def contract_value(db: Session, c: Contract) -> Optional[int]:
-    """Reference value after VAT: the linked Opex item, or the total of the Capex project's items."""
+    """Value after VAT: the contract's own, else the linked Opex item / total of the Capex project's items."""
+    if c.value_amount is not None:
+        return c.value_amount
     if c.opex_id:
         return execution.budgets(db, opex_ids=[c.opex_id]).get(("opex", c.opex_id))
     return execution.budgets(db, capex_ids=[c.capex_project_id])[("capex", c.capex_project_id)]

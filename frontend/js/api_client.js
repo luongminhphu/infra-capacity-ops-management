@@ -662,6 +662,7 @@
     'cancelPurge': _apiFn('POST', '/spend/contracts/{code}/purge/cancel', ['code'], 'spendContracts.cancelPurge'),
     'resumePurge': _apiFn('POST', '/spend/contracts/{code}/purge/resume', ['code'], 'spendContracts.resumePurge'),
     'sign': _apiFn('POST', '/spend/contracts/{code}/sign', ['code'], 'spendContracts.sign'),
+    'setValue': _apiFn('PUT', '/spend/contracts/{code}/value', ['code'], 'spendContracts.setValue'),
     'uploadVersion': _apiFn('POST', '/spend/contracts/{code}/versions', ['code'], 'spendContracts.uploadVersion'),
   };
 
