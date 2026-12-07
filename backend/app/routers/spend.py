@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..features import require_feature
 from ..models import AuditLog, HostSnapshot, SnapshotRun, User
-from ..spend import capex, execution, fiscal, files, service, settings as spend_settings, workflow
+from ..spend import capex, execution, fiscal, files, service, settings as spend_settings, workflow, workspace
 from ..spend.models import (
     CATEGORY_GROUPS, CapexProject, Contract, OpexAsset, OpexAttachment, OpexItem, SpendCategory, SpendCostCenter, SpendFile, SpendReminderLog, SpendVendor,
 )
@@ -473,3 +473,16 @@ def known_hosts(q: Optional[str] = None, user: User = Depends(require_spend("vie
         qry = qry.filter(HostSnapshot.host.ilike(f"%{q.strip()[:100]}%"))
     return [{"vcenterKey": r.vcenter_key, "hostName": r.host, "vendor": r.vendor, "model": r.model, "cluster": r.cluster}
             for r in qry.order_by(HostSnapshot.host).limit(100)]
+
+
+# ---------------------------------------------------------------- workspace of one budget line
+@router.get("/workspace/{kind}/{code}", summary="Hồ sơ khoản chi: chuỗi tờ trình, báo giá, hợp đồng, đợt, chứng từ")
+def get_workspace(kind: str, code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    if kind == "opex":
+        return workspace.build(db, kind, _item(db, code))
+    if kind != "capex":
+        raise HTTPException(400, "Loại khoản chi phải là opex hoặc capex.")
+    row = db.query(CapexProject).filter(CapexProject.code == code).first()
+    if not row:
+        raise HTTPException(404, f"Không tìm thấy dự án Capex {code}.")
+    return workspace.build(db, kind, row)

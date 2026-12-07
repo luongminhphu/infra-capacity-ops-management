@@ -619,6 +619,7 @@
     'createVendor': _apiFn('POST', '/spend/vendors', [], 'spend.createVendor'),
     'updateVendor': _apiFn('PUT', '/spend/vendors/{vendor_id}', ['vendor_id'], 'spend.updateVendor'),
     'workflowSummary': _apiFn('GET', '/spend/workflow/summary', [], 'spend.workflowSummary'),
+    'getWorkspace': _apiFn('GET', '/spend/workspace/{kind}/{code}', ['kind', 'code'], 'spend.getWorkspace'),
   };
 
   api.spendAdmin = {
