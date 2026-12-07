@@ -143,7 +143,8 @@ function srBodyHtml() {
   const r = srState.report;
   if (srState.error) return `${uiError(srState.error)}`;
   if (!r) return uiNote('Đang tải…');
-  const c = r.compare, t = r.totals;
+  const c = r.compare, x = r.execution.totals;
+  const paidByYear = Object.fromEntries(r.execution.byYear.map(y => [y.fiscalYear, y]));
   const { soon, soonN } = srSoon(r);
   const delta = c.deltaPct === null ? '—' : `${c.deltaPct > 0 ? '+' : ''}${c.deltaPct.toLocaleString('vi-VN')}%`;
   const maxYear = Math.max(1, ...r.byYear.map(y => y.total));
@@ -152,7 +153,7 @@ function srBodyHtml() {
       <div class="sr-year-bars" aria-hidden="true">
         <span class="sr-seg sr-opex" style="width:${(y.opex / maxYear * 100).toFixed(2)}%"></span><span class="sr-seg sr-capex" style="width:${(y.capex / maxYear * 100).toFixed(2)}%"></span>
       </div>
-      <div class="sr-year-val num">${spMoney(y.total)}<span class="muted-sub">Opex ${srShort(y.opex)} · Capex ${srShort(y.capex)}</span></div></div>`).join('');
+      <div class="sr-year-val num">${spMoney(y.total)}<span class="muted-sub">Opex ${srShort(y.opex)} · Capex ${srShort(y.capex)}</span>${paidByYear[y.fiscalYear] ? `<span class="muted-sub">Đã trả ${srShort(paidByYear[y.fiscalYear].paid)} · lịch ${srShort(paidByYear[y.fiscalYear].scheduled)}</span>` : ''}</div></div>`).join('');
   const cats = r.byCategory.map(x => `<tr><td>${esc(x.category)}</td><td class="num">${esc(x.count)}</td><td class="num">${spMoney(x.opex)}</td><td class="num">${spMoney(x.capex)}</td><td class="num"><b>${spMoney(x.total)}</b></td><td>${srBar(x.sharePct)}</td></tr>`).join('');
   const quarters = r.expiringByQuarter.map(g => `<tr class="sr-group"><td colspan="5"><b>${esc(g.label)}</b> · ${esc(g.count)} khoản · ${spMoney(g.total)}</td></tr>` +
     g.items.map(i => `<tr data-sp-goto-row="${esc(i.code)}" class="sp-row" tabindex="0"><td><b>${esc(i.code)}</b></td><td class="wrap">${esc(i.title)}<span class="muted-sub">${esc(i.vendor)}</span></td>
@@ -167,6 +168,11 @@ function srBodyHtml() {
       { label: `FY ${c.next.fiscalYear}`, valueHtml: srShort(c.next.total), subHtml: `So với năm nay: <b class="${(c.deltaPct || 0) > 10 ? 'tone-warn' : ''}">${esc(delta)}</b>${c.inFilter ? '' : ' (năm không nằm trong bộ lọc)'}` },
       { label: 'Opex hết hạn trong 12 tháng', valueHtml: srShort(soon), sub: `${soonN} khoản cần quyết định gia hạn / ngừng`, status: uiLevelStatus({ warn: soonN }) || { cls: 'ok', text: UI_LEVELS.ok[1] } },
       { label: 'Opex phát sinh từ Capex', valueHtml: srShort(r.fromCapex.total), sub: `${r.fromCapex.count} khoản gia hạn trong các năm đã lọc`, tip: 'Khoản Opex (thường là gia hạn bảo hành, bảo trì) sinh ra từ một dự án Capex trong các năm đã lọc.' },
+      { label: 'Lịch thanh toán hợp đồng', valueHtml: srShort(x.scheduled), sub: `${uiNumber(x.contracts)} hợp đồng${x.noSchedule ? ` · ${uiNumber(x.noSchedule)} chưa khai đợt` : ''}`,
+        tip: 'Tổng các đợt thanh toán đã khai trong hợp đồng của các khoản Opex / dự án Capex có trong bộ lọc.' },
+      { label: 'Đã thanh toán', valueHtml: srShort(x.paid), sub: `${x.note && x.level !== 'na' ? `${x.note} · ` : ''}trên ngân sách ${srShort(x.budget)} của các khoản này`,
+        status: x.level === 'na' ? null : { cls: x.level, text: UI_LEVELS[x.level][1] },
+        tip: 'So với ngân sách đầy đủ của các khoản Opex / dự án Capex có trong bộ lọc (hợp đồng gắn cả dự án, không theo từng hạng mục).' },
     ])}
     <div class="sr-two">
       <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo năm tài chính</div>

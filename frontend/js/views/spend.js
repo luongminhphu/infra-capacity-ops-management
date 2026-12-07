@@ -47,6 +47,23 @@ const spTime = (iso) => {
   return isNaN(d) ? esc(s) : uiDateTime(d);
 };
 const spPill = (tone, label) => uiPill(tone, label);
+
+/* "Hợp đồng & thanh toán" of one Opex item / Capex project (spend/execution.py): paid and payment schedule against the
+   budget, its contracts, and "Tạo hợp đồng" (editor; the click is handled by the detail: data-ct-new-for). */
+function spExecHtml(ex, contracts, extraButtons = '') {
+  const pct = ex.budget ? Math.min(100, ex.paid * 100 / ex.budget) : 0;
+  const list = contracts.length ? `<ul class="sp-files">${contracts.map(c => `<li><button class="btn btn-ghost btn-sm sp-link" type="button" data-ct-goto="${esc(c.code)}">${esc(c.code)}</button>
+      ${esc(c.title)} ${uiTag(c.statusLabel)}<span class="muted-sub">${c.payments ? `Đã trả ${spMoney(c.paid)} / lịch ${spMoney(c.scheduled)}` : 'Chưa khai đợt thanh toán'}</span></li>`).join('')}</ul>` : '';
+  const create = spCan('editor') ? '<button class="btn btn-ghost btn-sm" type="button" data-ct-new-for="1"><i data-lucide="plus"></i>Tạo hợp đồng</button>' : '';
+  return `<h4 class="sp-h">Hợp đồng & thanh toán</h4>
+    <div class="sp-exec">
+      <div class="sp-exec-head">${ex.level === 'na' ? uiTag(ex.note) : spPill(ex.level, UI_LEVELS[ex.level][1])}${ex.note && ex.level !== 'na' ? `<b>${esc(ex.note)}</b>` : ''}<span>Đã trả <b>${spMoney(ex.paid)}</b> / ngân sách ${spMoney(ex.budget)}</span></div>
+      <span class="sr-bar sp-exec-bar" aria-hidden="true"><span style="width:${pct.toFixed(1)}%"></span></span>
+      <p class="muted-sub">Lịch thanh toán ${spMoney(ex.scheduled)} · ${uiNumber(ex.contracts)} hợp đồng${ex.noSchedule ? ` (${uiNumber(ex.noSchedule)} chưa khai đợt)` : ''}</p>
+      ${list}
+    </div>
+    ${create || extraButtons ? `<div class="sp-inline">${create}${extraButtons}</div>` : ''}`;
+}
 const spOpt = (value, label, sel) => `<option value="${esc(value)}"${String(sel) === String(value) ? ' selected' : ''}>${esc(label)}</option>`;
 const SP_CYCLES = [['yearly', 'Hằng năm'], ['quarterly', 'Hằng quý'], ['monthly', 'Hằng tháng'], ['one_time', 'Một lần']];
 const SP_STATUS_FILTER = [['open', 'Cần theo dõi'], ['expiring', 'Sắp hết hạn'], ['overdue', 'Quá hạn'],
@@ -303,8 +320,7 @@ async function spOpenDetail(code) {
       ${dl('Cập nhật', `${esc(it.updatedBy || it.createdBy)} · ${esc(spTime(it.updatedAt || it.createdAt))}`)}
     </dl>
     ${it.description ? `<p class="sp-desc">${esc(it.description)}</p>` : ''}
-    <h4 class="sp-h">Hợp đồng</h4>${(it.contracts || []).length ? `<ul class="sp-files">${it.contracts.map(c => `<li><button class="btn btn-ghost btn-sm sp-link" type="button" data-ct-goto="${esc(c.code)}">${esc(c.code)}</button> ${esc(c.title)}</li>`).join('')}</ul>` : '<p class="muted-sub">Chưa có hợp đồng.</p>'}
-    ${spCan('editor') ? '<div class="sp-inline"><button class="btn btn-ghost btn-sm" type="button" data-ct-new-for="1"><i data-lucide="plus"></i>Tạo hợp đồng cho khoản này</button><button class="btn btn-ghost btn-sm" type="button" data-pp-new-for="1"><i data-lucide="file-text"></i>Soạn tờ trình</button></div>' : ''}
+    ${spExecHtml(it.execution, it.contracts, spCan('editor') ? '<button class="btn btn-ghost btn-sm" type="button" data-pp-new-for="1"><i data-lucide="file-text"></i>Soạn tờ trình</button>' : '')}
     <h4 class="sp-h">Thiết bị liên quan</h4>${assets}
     <h4 class="sp-h">File đính kèm</h4>${filesHtml}
     <details class="sp-history" id="spHistory"><summary>Lịch sử thay đổi</summary><div class="muted-sub">Đang tải…</div></details>`;

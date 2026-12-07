@@ -13,7 +13,7 @@ from ..database import get_db
 from ..features import require_feature
 from ..models import AuditLog, User
 from ..pagination import paginate
-from ..spend import codes, contracts, files, service, settings as spend_settings
+from ..spend import codes, contracts, execution, files, service, settings as spend_settings
 from ..spend.models import (
     EDITOR_PARTIES, CapexProject, Contract, ContractVersion, OpexItem, SpendFile, SpendVendor,
 )
@@ -100,7 +100,10 @@ def list_contracts(response: Response, status: Optional[str] = None, opex: Optio
     rows = paginate(qry.order_by(Contract.id.desc()), response, offset, limit)
     links = _links(db, rows)
     vendors = dict(db.query(SpendVendor.id, SpendVendor.name).filter(SpendVendor.id.in_({c.vendor_id for c in rows if c.vendor_id})))
-    return [_summary(c, links[c.id], vendors.get(c.vendor_id)) for c in rows]
+    money = execution.by_contract(db, [c.id for c in rows])
+    budget = execution.budgets(db, {c.opex_id for c in rows if c.opex_id}, {c.capex_project_id for c in rows if c.capex_project_id})
+    return [{**_summary(c, links[c.id], vendors.get(c.vendor_id)), "scheduled": money[c.id]["scheduled"], "paid": money[c.id]["paid"],
+             "linkBudget": budget.get(("opex", c.opex_id) if c.opex_id else ("capex", c.capex_project_id))} for c in rows]
 
 
 @router.post("")

@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..features import require_feature
 from ..models import AuditLog, HostSnapshot, SnapshotRun, User
-from ..spend import capex, fiscal, files, service, settings as spend_settings
+from ..spend import capex, execution, fiscal, files, service, settings as spend_settings
 from ..spend.models import (
     CATEGORY_GROUPS, CapexProject, Contract, OpexAsset, OpexAttachment, OpexItem, SpendCategory, SpendCostCenter, SpendFile, SpendReminderLog, SpendVendor,
 )
@@ -52,8 +52,8 @@ def _detail(db: Session, item: OpexItem) -> Dict[str, Any]:
     out["capexProjectCode"] = (db.query(CapexProject.code).filter(CapexProject.id == item.capex_project_id).scalar()
                                if item.capex_project_id else None)
     out["managedByCapex"] = capex.is_managed(item)
-    out["contracts"] = [{"code": c.code, "title": c.title, "status": c.status}
-                        for c in db.query(Contract).filter(Contract.opex_id == item.id).order_by(Contract.id)]
+    out["execution"] = execution.by_line(db, opex_ids=[item.id])[("opex", item.id)]
+    out["contracts"] = execution.contract_rows(db, db.query(Contract).filter(Contract.opex_id == item.id).order_by(Contract.id).all())
     out["assets"] = [{"id": a.id, "serial": a.serial, "description": a.description, "vcenterKey": a.vcenter_key,
                       "hostName": a.host_name} for a in db.query(OpexAsset).filter_by(opex_id=item.id).order_by(OpexAsset.id)]
     out["attachments"] = service.attachments(db, item)

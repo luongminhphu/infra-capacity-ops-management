@@ -1,0 +1,131 @@
+"""Budget execution: what the contracts of an Opex item / Capex project scheduled and paid against its budget.
+
+One source of numbers for the Opex and Capex details, the contracts list and the budget overview.
+- budget    = Opex amount_gross, or Σ amount_gross of the Capex project's items (after VAT);
+- scheduled = Σ amount of every instalment of every contract of the line (the payment schedule, after VAT);
+- paid      = Σ paid_amount (else amount) of the instalments marked paid.
+Contracts carry no value of their own, so "scheduled" is the payment schedule, not a signed price."""
+from typing import Any, Dict, Iterable, Optional, Tuple
+
+from sqlalchemy import case, func
+from sqlalchemy.orm import Session
+
+from .contracts import STATUS_LABELS
+from .models import CapexItem, CapexProject, Contract, ContractPayment, OpexItem
+
+PAID = func.coalesce(ContractPayment.paid_amount, ContractPayment.amount)
+_COLS = {"opex": Contract.opex_id, "capex": Contract.capex_project_id}
+
+
+def level(budget: int, scheduled: int, paid: int, contracts: int, no_schedule: int) -> Tuple[str, Optional[str]]:
+    """(level, note) of one line or a total; levels as shared/levels.py plus "na" (nothing to judge yet)."""
+    if paid > budget:
+        return "bad", "Đã trả vượt ngân sách"
+    if scheduled > budget:
+        return "warn", "Lịch thanh toán vượt ngân sách"
+    if contracts == 0:
+        return "na", "Chưa có hợp đồng"
+    if budget == 0:
+        return "na", "Chưa có ngân sách"
+    if contracts == no_schedule and paid == 0:
+        return "na", "Chưa khai đợt thanh toán"
+    return "ok", None
+
+
+def budgets(db: Session, opex_ids: Iterable[int] = (), capex_ids: Iterable[int] = ()) -> Dict[Tuple[str, int], int]:
+    opex_ids, capex_ids = set(opex_ids), set(capex_ids)
+    out: Dict[Tuple[str, int], int] = {("capex", i): 0 for i in capex_ids}
+    if opex_ids:
+        out.update((("opex", i), int(v or 0)) for i, v in db.query(OpexItem.id, OpexItem.amount_gross).filter(OpexItem.id.in_(opex_ids)))
+    if capex_ids:
+        out.update((("capex", i), int(v or 0)) for i, v in db.query(CapexItem.project_id, func.sum(CapexItem.amount_gross))
+                   .filter(CapexItem.project_id.in_(capex_ids)).group_by(CapexItem.project_id))
+    return out
+
+
+def paid_by(db: Session, kind: str, ids: Iterable[int]) -> Dict[int, int]:
+    """{line id: paid} — only lines with at least one paid instalment."""
+    ids, col = set(ids), _COLS[kind]
+    if not ids:
+        return {}
+    return {i: int(v) for i, v in db.query(col, func.sum(PAID)).join(ContractPayment, ContractPayment.contract_id == Contract.id)
+            .filter(col.in_(ids), ContractPayment.status == "paid").group_by(col)}
+
+
+def by_contract(db: Session, contract_ids: Iterable[int]) -> Dict[int, Dict[str, int]]:
+    ids = set(contract_ids)
+    out = {i: {"scheduled": 0, "paid": 0, "payments": 0} for i in ids}
+    if ids:
+        for cid, sched, paid, n in (db.query(ContractPayment.contract_id, func.sum(ContractPayment.amount),
+                                             func.sum(case((ContractPayment.status == "paid", PAID), else_=0)), func.count(ContractPayment.id))
+                                    .filter(ContractPayment.contract_id.in_(ids)).group_by(ContractPayment.contract_id)):
+            out[cid] = {"scheduled": int(sched or 0), "paid": int(paid or 0), "payments": int(n)}
+    return out
+
+
+def contract_rows(db: Session, rows: Iterable[Contract]) -> list:
+    """Contracts of one budget line for its detail: code, title, status and their own schedule / paid."""
+    rows = list(rows)
+    money = by_contract(db, [c.id for c in rows])
+    return [{"code": c.code, "title": c.title, "status": c.status, "statusLabel": STATUS_LABELS[c.status],
+             "scheduled": money[c.id]["scheduled"], "paid": money[c.id]["paid"], "payments": money[c.id]["payments"]} for c in rows]
+
+
+def _entry(budget: int) -> Dict[str, Any]:
+    return {"budget": budget, "scheduled": 0, "paid": 0, "contracts": 0, "signed": 0, "noSchedule": 0}
+
+
+def _judge(e: Dict[str, Any]) -> Dict[str, Any]:
+    e["level"], e["note"] = level(e["budget"], e["scheduled"], e["paid"], e["contracts"], e["noSchedule"])
+    return e
+
+
+def by_line(db: Session, opex_ids: Iterable[int] = (), capex_ids: Iterable[int] = ()) -> Dict[Tuple[str, int], Dict[str, Any]]:
+    """{(kind, id): {budget, scheduled, paid, contracts, signed, noSchedule, level, note}}; a fixed number of queries."""
+    opex_ids, capex_ids = set(opex_ids), set(capex_ids)
+    out = {k: _entry(v) for k, v in budgets(db, opex_ids, capex_ids).items()}
+    if opex_ids or capex_ids:
+        rows = db.query(Contract.id, Contract.opex_id, Contract.capex_project_id, Contract.status).filter(
+            Contract.opex_id.in_(opex_ids or {0}) | Contract.capex_project_id.in_(capex_ids or {0})).all()
+        money = by_contract(db, [r.id for r in rows])
+        for r in rows:
+            e = out.get(("opex", r.opex_id) if r.opex_id else ("capex", r.capex_project_id))
+            if e is None:
+                continue
+            m = money[r.id]
+            e["scheduled"] += m["scheduled"]
+            e["paid"] += m["paid"]
+            e["contracts"] += 1
+            e["signed"] += r.status == "signed"
+            e["noSchedule"] += m["payments"] == 0
+    return {k: _judge(e) for k, e in out.items()}
+
+
+def for_report(db: Session, rows: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
+    """Execution of the Opex items / Capex projects present in the budget overview rows ({kind, code, fiscalYear}).
+    Against their FULL budget (contracts are per item / project, not per filtered Capex item line); a project with
+    several rows counts once."""
+    years: Dict[Tuple[str, str], int] = {}
+    for r in rows:
+        years[(r["kind"], r["code"])] = r["fiscalYear"]
+    codes = {k: {c for kind, c in years if kind == k} for k in ("opex", "capex")}
+    ids: Dict[Tuple[str, int], str] = {}
+    if codes["opex"]:
+        ids.update((("opex", i), c) for i, c in db.query(OpexItem.id, OpexItem.code).filter(OpexItem.code.in_(codes["opex"])))
+    if codes["capex"]:
+        ids.update((("capex", i), c) for i, c in db.query(CapexProject.id, CapexProject.code).filter(CapexProject.code.in_(codes["capex"])))
+    lines = by_line(db, [i for k, i in ids if k == "opex"], [i for k, i in ids if k == "capex"])
+    by_year: Dict[int, list] = {}
+    for key, e in lines.items():
+        by_year.setdefault(years[(key[0], ids[key])], []).append(e)
+    return {"totals": totals(lines.values()),
+            "byYear": [{"fiscalYear": y, **{k: v for k, v in totals(es).items() if k in ("budget", "scheduled", "paid")}}
+                       for y, es in sorted(by_year.items())]}
+
+
+def totals(entries: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
+    t = _entry(0)
+    for e in entries:
+        for k in ("budget", "scheduled", "paid", "contracts", "signed", "noSchedule"):
+            t[k] += e[k]
+    return _judge(t)
