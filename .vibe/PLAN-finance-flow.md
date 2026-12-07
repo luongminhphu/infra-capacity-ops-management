@@ -53,11 +53,11 @@ Chủ sản phẩm chọn: tự động hoá chuỗi trước; phạm vi P0 + P1
 # Task — PR 1 (chuỗi hợp đồng → đợt → chứng từ)
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| F-01 | Backend hợp đồng: `value_amount` (+CHECK), `contract_value` dùng nó, `PUT /value`, điền sẵn khi tạo (Opex / `proposalCode`), `contract_step` + `_next`, `step` trong danh sách + `GET /contracts/steps`, `related` trong chi tiết, `payments/plan`; generator; test | — | Cao | todo |
-| F-02 | Backend chứng từ: bulk attach-items all-or-nothing, `_next` bước docs (C-01); test | F-01 | Cao | todo |
-| F-03 | Frontend hợp đồng: kết luận từ `/steps`, nút bước kế, thanh bước cha, giá trị + sửa giá trị, Liên quan, hộp thoại lịch theo mẫu | F-01 | TB | todo |
-| F-04 | Frontend: gắn hàng loạt ở checklist, tờ trình → Tạo hợp đồng, `spCodeLink` | F-02, F-03 | TB | todo |
-| F-05 | Gate 2, /simplify, /security-review, docs | tất cả | — | todo |
+| F-01 | Backend hợp đồng: `value_amount` (+CHECK), `contract_value` dùng nó, `PUT /value`, điền sẵn khi tạo (Opex / `proposalCode`), `contract_step` + `_next`, `step` trong danh sách + `GET /contracts/steps`, `related` trong chi tiết, `payments/plan`; generator; test | — | Cao | done |
+| F-02 | Backend chứng từ: bulk attach-items all-or-nothing, `_next` bước docs (C-01); test | F-01 | Cao | done |
+| F-03 | Frontend hợp đồng: kết luận từ `/steps`, nút bước kế, thanh bước cha, giá trị + sửa giá trị, Liên quan, hộp thoại lịch theo mẫu | F-01 | TB | done |
+| F-04 | Frontend: gắn hàng loạt ở checklist, tờ trình → Tạo hợp đồng, `spCodeLink` | F-02, F-03 | TB | done |
+| F-05 | Gate 2, /simplify, /security-review, docs | tất cả | — | done |
 
 # Task — PR 2 (sau khi PR 1 merge)
 - F-11 ngưỡng D7 theo C-02; F-12 Hồ sơ khoản chi D8 dùng chung hàm dựng chi tiết; F-13 P2 D9.

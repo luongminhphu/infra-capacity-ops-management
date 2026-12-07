@@ -61,3 +61,9 @@
 - Security review: không endpoint mới; dòng Đã bỏ chỉ từ hệ thống trong phạm vi; newMoved chỉ lộ có / không; ô Excel qua `guard_formula` của `_write_rows`; nhãn kỳ chỉ dùng tham số bind.
 - 2026-12-06 dead-code: graphify + grep → xoá 10 hàm chết + ~20 import thừa (DC-1 Sonnet, phần known_sources/busy_elsewhere/noqa Opus), _platform tra một lần mỗi khoá vCenter. Gate 1 bỏ qua (xoá code đã grep). Local chỉ Python 3.11: pyflakes sạch, pytest đủ chờ CI.
 - 2026-12-06 dead-code Gate 2 (Fable): F1 Blocker — bỏ re-export `quotes.to_int` làm vỡ 13 chỗ `qm.to_int` (pyflakes không thấy truy cập qua alias) → trả lại + noqa F401. F2 docs ico-correlation-impl bỏ is_virtual_mac; F3 comment test_owners; F4 noqa backup.py. Bài học: bỏ import phải grep cả `<alias>.<tên>`, không chỉ pyflakes.
+
+## 2026-12-07 — Tài chính PR1 đóng
+- F-04 xong (gắn hàng loạt, Đợt đang chờ, tờ trình → hợp đồng). Thư viện API chuyển vào tab Cài đặt (test menu).
+- /simplify 4 hướng → F-05a (backend) + F-05b (frontend). Không làm: khối Liên quan hợp đồng giữ renderer riêng (shape khác `spRefsHtml`); guard `typeof` ngoài phạm vi.
+- /security-review: không lỗi chặn; sửa phạm vi gắn hàng loạt (chỉ hồ sơ liên kết). Để chủ sản phẩm quyết: editor ghi giá trị khi tạo hợp đồng / lập lịch (hiện cho phép).
+- Full pytest 2027 passed; ui_audit tài chính sáng + tối 1440/390 sạch.
