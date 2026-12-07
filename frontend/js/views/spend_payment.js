@@ -61,10 +61,10 @@ function payItemHtml(p, code, pane) {
   const paidForm = payState.editing === `paid:${p.id}` || legacy ? `<div class="sp-inline pay-paid-form">
       <label class="field"><span>${legacy ? 'Ngày trả' : 'Ngày thanh toán'}</span><input data-date id="payPaidAt" value="${legacy ? '' : esc(spState.meta.today)}"></label>
       <label class="field"><span>Số tiền đã trả (đ)</span><input type="number" data-money id="payPaidAmount" min="0" step="1" value="${esc(p.amount)}"></label>
-      <label class="field"><span>Số chứng từ / UNC</span><input type="text" id="payRef" maxlength="64"></label>
+      <label class="field"><span data-tip="UNC là uỷ nhiệm chi: chứng từ ngân hàng xác nhận lệnh chuyển tiền cho nhà cung cấp.">Số uỷ nhiệm chi (UNC)</span><input type="text" id="payRef" maxlength="64"></label>
       <button class="btn btn-primary btn-sm" type="button" data-pay-paid-save="${esc(p.id)}"${legacy ? ' data-legacy="1"' : ''}>Lưu</button></div>` : '';
   return `
-      ${p.requiredMissing.length && p.status === 'pending' ? `<p class="muted-sub bk-wrap">${p.reached === false ? 'Chưa đến bước thanh toán · ' : ''}Còn thiếu: ${esc(p.requiredMissing.join('; '))}</p>` : ''}
+      ${p.requiredMissing.length && p.status === 'pending' ? `<p class="muted-sub bk-wrap">${p.reached === false ? '<span data-tip="Hợp đồng chưa ký và chưa có đợt nào đã nộp hoặc đã trả, nên chưa cần đủ hồ sơ.">Chưa đến bước thanh toán</span> · ' : ''}Còn thiếu: ${esc(p.requiredMissing.join('; '))}</p>` : ''}
       ${p.status === 'paid' && !p.submittedAt && p.requiredMissing.length ? '<p class="muted-sub bk-wrap">Bổ sung chứng từ qua Hồ sơ chứng từ.</p>' : ''}
       ${edit ? `<div class="pay-bulk" data-pay-bulk="${esc(p.id)}"></div>` : ''}
       <ul class="pay-docs">${docs || '<li class="muted-sub">Chưa có hồ sơ nào trong checklist.</li>'}</ul>
@@ -117,12 +117,12 @@ async function payRender(code) {
     <div class="pay-summary">
       <span>Giá trị tham chiếu: <b>${spMoney(d.contractValue)}</b></span>
       <span>Tổng các đợt: <b>${spMoney(d.plannedTotal)}</b></span>
-      <span>Đã thanh toán: <b class="tone-ok">${spMoney(d.paidTotal)}</b></span>
+      <span data-tip="Tổng tiền các đợt đã ghi nhận thanh toán. “Còn lại” = giá trị tham chiếu trừ số này. Lịch thanh toán là danh sách các đợt dự kiến trả.">Đã thanh toán: <b class="tone-ok">${spMoney(d.paidTotal)}</b></span>
       <span>Còn lại: <b>${spMoney(d.remaining)}</b></span>
       ${d.overdue ? `<span>${spPill('crit', `${d.overdue} đợt quá hạn`)}</span>` : ''}
     </div>
     ${diff ? `<p class="muted-sub bk-wrap">Tổng các đợt ${diff > 0 ? 'lớn hơn' : 'nhỏ hơn'} giá trị Opex / Capex ${spMoney(Math.abs(diff))}.</p>` : ''}
-    ${rows || `<p class="muted-sub">Chưa có đợt thanh toán.</p>${spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-ct-plan="1">Lập lịch theo mẫu</button>' : ''}`}
+    ${rows || `<p class="muted-sub">Chưa có đợt thanh toán. Hợp đồng đã ký thì lập lịch theo mẫu, rồi nộp hồ sơ từng đợt và ghi nhận thanh toán.</p>${spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-ct-plan="1">Lập lịch theo mẫu</button>' : ''}`}
     ${form}
     ${spCan('editor') && !form ? '<button class="btn btn-ghost btn-sm" type="button" id="payNew"><i data-lucide="plus"></i>Thêm đợt thanh toán</button>' : ''}`;
   refreshIcons();

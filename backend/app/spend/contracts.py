@@ -34,7 +34,7 @@ W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 MAX_PARAGRAPHS = 20000
 MAX_DOC_XML = 50 * 1024 * 1024
 PARTY_LABELS = {"legal": "Legal (nội bộ)", "finance": "Finance (nội bộ)", "partner": "Đối tác"}
-STATUS_LABELS = {"draft": "Nháp", "negotiating": "Đang đàm phán", "final": "Đã chốt (Final)", "signed": "Đã ký"}
+STATUS_LABELS = {"draft": "Nháp", "negotiating": "Đang đàm phán", "final": "Bản chốt", "signed": "Đã ký"}
 
 
 class DocxTextError(ValueError):
