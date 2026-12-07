@@ -70,3 +70,9 @@ PR2 (#301) đã gom vào `HISTORY.md`; bản đầy đủ `git show 398720b:.vib
 - F2 trục dòng tiền dài khi lọc năm xa nhau → Accepted: năm lọc cách nhau < 10 (test). F3 bảng NCC rỗng + "Chưa gán" → Accepted.
 - F4 quá hạn: "Trước" tính là đã qua, tháng theo giờ VN, bỏ câu dải nền khi gộp quý → Accepted (quý không tô dải: chấp nhận).
 - F5a chữ "càng đậm" sai ở theme tối → Accepted. F5b vẽ lại khi đổi theme → Deferred (chung mọi Chart.js, sửa ở `uiChart` nếu làm). F6 tiêu đề theo quý / tháng → Accepted; số khoản chỉ ở `title` → Rejected (số tiền đã hiện, bảng xem kèm).
+
+## Gate 2 P-8a (ô chọn mã) — PASS WITH CONCERNS → P-8a2
+- F1 [Major] mã ngoài danh sách đã tải (> 200 Opex, tải lỗi) bị bỏ âm thầm → Accepted: chữ khớp dạng mã (`^[A-Z]{2,4}-\d{4}-\d+$`) nhận nguyên văn (kind theo tiền tố), máy chủ kiểm như cũ; chữ khác → `setCustomValidity("Chọn một mục trong danh sách")`, không xoá; dán "A, B" tách như code cũ.
+- F2 [Major] `spFold` thay `đ` trước khi hạ chữ → Accepted + assert.
+- F3–F6 [Minor] danh sách che lỗi ô (mở chỉ khi gõ / ↓ / click), chọn chuột phát `input`, `spCodeFill` giữ chữ đang gõ, ↑ đầu tiên, "Không tìm thấy", Tab chọn mục đang tô, bấm lại bỏ chọn → Accepted.
+- F7 tải thừa → Accepted: `spCodeLists(kinds)`; CSS chip bị `.sp-form .field span` đè → Accepted. Q1 tìm phía máy chủ → Deferred (F1 đủ an toàn).
