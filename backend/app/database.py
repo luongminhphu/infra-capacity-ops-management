@@ -276,6 +276,7 @@ RETIRED_CHECKS = (("budget_plan_lines", "ck_bpl_source"), ("dc_assets", "ck_dc_a
                   ("xcheck_finding", "ck_xcheck_rule"), ("xcheck_finding", "ck_xcheck_rule_v2"), ("xcheck_finding", "ck_xcheck_rule_v3"),
                   ("itsm_label_map", "ck_itsm_label_field"),
                   ("doc_links", "ck_doc_link_one"),       # v2 also counts opex_id
+                  ("contracts", "ck_contract_final"),     # v2: signed without Final (old contract archived from its scan)
                   ("itsm_label_map", "uq_itsm_label_map"))       # old UNIQUE(label_norm): replaced by index uq_itsm_label_map_tpl
 
 
