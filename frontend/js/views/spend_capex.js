@@ -5,7 +5,7 @@
    of re-implementing the rules here. Shares spState / helpers with spend.js.
    ========================================================= */
 
-const cpxState = { list: null, filter: { fy: '', status: '', q: '' }, bound: false, error: null, selected: '' };
+const cpxState = { list: null, filter: { fy: '', status: '', q: '', step: '' }, stepLabel: '', bound: false, error: null, selected: '' };
 const CPX_STATUS = { draft: ['na', 'Nháp'], approved: ['ok', 'Đã duyệt'], in_progress: ['ok', 'Đang triển khai'], closed: ['na', 'Đã đóng'] };
 const CPX_OPEX_STATE = { managed: ['na', 'Theo Capex'], confirmed: ['ok', 'Đã xác nhận'], edited: ['warn', 'Đã sửa tay'] };
 // Allowed moves and the role they need — mirrors PROJECT_TRANSITIONS in capex.py (the API re-checks).
@@ -57,6 +57,7 @@ function cpxRender() {
       <div class="hm-list">
         <div class="hm-toolbar">
           ${spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="capex" title="Đổ dữ liệu từ file Excel đang quản lý"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-cpx-new><i data-lucide="plus"></i>Thêm dự án</button>' : ''}</div>
+        ${f.step ? `<div class="sp-step-chip"><button class="chip-x" type="button" data-cpx-step-clear>Bước: ${esc(cpxState.stepLabel || f.step)} ✕</button></div>` : ''}
         <div class="sp-search-row">
           <label class="sr-only" for="cpxQ">Tìm dự án Capex</label>
           <input id="cpxQ" type="search" data-cpx-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên dự án">
@@ -97,6 +98,7 @@ function cpxBind() {
     }, 350);
   });
   mount.addEventListener('click', (e) => {
+    if (e.target.closest('[data-cpx-step-clear]')) { cpxState.filter.step = ''; return cpxLoad().then(cpxShow); }
     const row = e.target.closest('[data-cpx-code]');
     if (row) return cpxOpenDetail(row.dataset.cpxCode);
     if (e.target.closest('[data-cpx-new]')) return cpxOpenForm(null);
@@ -169,7 +171,7 @@ async function cpxOpenDetail(code, focus) {
     <p class="panel-sub">“Theo Capex”: khoản tự cập nhật khi sửa dự án. Đã xác nhận hoặc sửa tay thì không bị ghi đè — nếu kế hoạch đổi sẽ hiện “Lệch kế hoạch”.</p>
     ${orphans}
     ${spRefsHtml(p.refs)}
-    ${spExecHtml(p.execution, p.contracts)}
+    ${spExecHtml(p.execution, p.contracts, spCan('approver') ? '<button class="btn btn-ghost btn-sm" type="button" data-pp-import-for="1"><i data-lucide="upload"></i>Nhập tờ trình đã duyệt (PDF)</button>' : '')}
     ${dbLinkedBlock('capex', p.id)}`;
   const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
   const moves = (CPX_MOVES[p.status] || []).filter(([, , role]) => spCan(role))
@@ -195,6 +197,7 @@ async function cpxOpenDetail(code, focus) {
     const ct = e.target.closest('[data-ct-goto]');
     if (ct && typeof ctOpenDetail === 'function') return ctOpenDetail(ct.dataset.ctGoto);
     if (e.target.closest('[data-ct-new-for]') && typeof ctOpenCreate === 'function') return ctOpenCreate({ kind: 'capex', code: p.code, title: `Hợp đồng ${p.name}` });
+    if (e.target.closest('[data-pp-import-for]') && typeof ppOpenImport === 'function') return ppOpenImport({ capexCode: p.code, subject: p.name });
     const mv = e.target.closest('[data-cpx-move]');
     if (mv) {
       if (mv.dataset.cpxMove === 'draft' && !await uiConfirm('Trả về nháp sẽ xoá các Opex dự kiến chưa xác nhận của dự án. Tiếp tục?')) return;

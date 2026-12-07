@@ -39,30 +39,33 @@ async function payRender(code) {
         ${spCan('editor') && p.status === 'pending' ? `<label class="btn btn-ghost btn-sm pay-file">Đính kèm<input type="file" class="hidden" accept=".pdf,.docx,.xlsx" data-pay-file="${esc(p.id)}:${esc(x.id)}"></label>` : ''}
         ${spCan('editor') && p.status === 'pending' ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-pay-deldoc="${esc(p.id)}:${esc(x.id)}" aria-label="Xoá hồ sơ ${esc(x.name)}"><i data-lucide="x"></i></button>` : ''}
       </li>`).join('');
-    const btn = (attr, label, cls = 'btn-ghost') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
+    const btn = (attr, label, cls = 'btn-ghost', title = '') => `<button class="btn ${cls} btn-sm" type="button" ${attr}${title ? ` title="${esc(title)}"` : ''}>${label}</button>`;
     const acts = [
       p.status === 'pending' && spCan('editor') ? btn(`data-pay-edit="${esc(p.id)}"`, 'Sửa') : '',
       p.status === 'pending' && spCan('editor') ? btn(`data-pay-del="${esc(p.id)}"`, 'Xoá', 'btn-ghost btn-danger') : '',
       p.status === 'pending' && spCan('editor') ? btn(`data-pay-submit="${esc(p.id)}"`, 'Nộp hồ sơ', 'btn-secondary') : '',
+      p.status === 'pending' && spCan('approver') ? btn(`data-pay-legacy="${esc(p.id)}"`, 'Đã trả trước đây', 'btn-ghost', 'Ghi nhận đợt đã trả trước khi dùng ICO, không cần nộp hồ sơ') : '',
       p.status === 'submitted' && spCan('approver') ? btn(`data-pay-reopen="${esc(p.id)}"`, 'Mở lại') : '',
       p.status === 'submitted' && spCan('approver') ? btn(`data-pay-paid="${esc(p.id)}"`, 'Ghi nhận đã thanh toán', 'btn-secondary') : '',
       p.status === 'paid' && spCan('admin') ? btn(`data-pay-unpay="${esc(p.id)}"`, 'Huỷ ghi nhận') : '',
     ].join('');
-    const paidForm = payState.editing === `paid:${p.id}` ? `<div class="sp-inline pay-paid-form">
-        <label class="field"><span>Ngày thanh toán</span><input data-date id="payPaidAt" value="${esc(spState.meta.today)}"></label>
+    const legacy = payState.editing === `legacy:${p.id}`;
+    const paidForm = payState.editing === `paid:${p.id}` || legacy ? `<div class="sp-inline pay-paid-form">
+        <label class="field"><span>${legacy ? 'Ngày trả' : 'Ngày thanh toán'}</span><input data-date id="payPaidAt" value="${legacy ? '' : esc(spState.meta.today)}"></label>
         <label class="field"><span>Số tiền đã trả (đ)</span><input type="number" data-money id="payPaidAmount" min="0" step="1" value="${esc(p.amount)}"></label>
         <label class="field"><span>Số chứng từ / UNC</span><input type="text" id="payRef" maxlength="64"></label>
-        <button class="btn btn-primary btn-sm" type="button" data-pay-paid-save="${esc(p.id)}">Lưu</button></div>` : '';
+        <button class="btn btn-primary btn-sm" type="button" data-pay-paid-save="${esc(p.id)}"${legacy ? ' data-legacy="1"' : ''}>Lưu</button></div>` : '';
     return `<div class="pay-item ${open ? 'open' : ''}">
       <div class="pay-row" data-pay-toggle="${esc(p.id)}" tabindex="0" role="button" aria-expanded="${open}">
         <div><b>Đợt ${esc(p.seq)}</b> · ${esc(p.title)}<span class="muted-sub">${p.condition ? esc(p.condition) : ''}${p.note ? ` · ${esc(p.note)}` : ''}</span></div>
         <div class="num">${spMoney(p.amount)}${p.percent !== null ? `<span class="muted-sub">${esc(p.percent)}% giá trị</span>` : ''}</div>
         <div>${spPill(p.tone, p.dueLabel)}${p.dueDate ? `<span class="muted-sub">Hạn ${spDate(p.dueDate)}</span>` : ''}</div>
         <div><span class="sr-bar" aria-hidden="true"><span style="width:${progress}%"></span></span> ${esc(p.docsDone)}/${esc(p.docsTotal)} hồ sơ</div>
-        <div>${spPill(...(PAY_STATUS[p.status] || ['na', p.statusLabel]))}${p.status === 'paid' ? `<span class="muted-sub">${spDate(p.paidAt)} · ${spMoney(p.paidAmount)}${p.paymentRef ? ` · ${esc(p.paymentRef)}` : ''}</span>` : ''}</div>
+        <div>${spPill(...(PAY_STATUS[p.status] || ['na', p.statusLabel]))}${p.status === 'paid' && !p.submittedAt ? ` ${uiTag('Nhập dữ liệu cũ')}` : ''}${p.status === 'paid' ? `<span class="muted-sub">${spDate(p.paidAt)} · ${spMoney(p.paidAmount)}${p.paymentRef ? ` · ${esc(p.paymentRef)}` : ''}</span>` : ''}</div>
       </div>
       <div class="pay-body">
         ${p.requiredMissing.length && p.status === 'pending' ? `<p class="muted-sub bk-wrap">Còn thiếu: ${esc(p.requiredMissing.join('; '))}</p>` : ''}
+        ${p.status === 'paid' && !p.submittedAt && p.requiredMissing.length ? '<p class="muted-sub bk-wrap">Bổ sung chứng từ qua Hồ sơ chứng từ.</p>' : ''}
         <ul class="pay-docs">${docs || '<li class="muted-sub">Chưa có hồ sơ nào trong checklist.</li>'}</ul>
         ${spCan('editor') && p.status === 'pending' ? `<div class="sp-inline"><input type="text" data-pay-newdoc="${esc(p.id)}" maxlength="255" placeholder="Thêm hồ sơ, vd: Bảo lãnh bảo hành" aria-label="Tên hồ sơ mới">
           <label class="finding-filter-item"><input type="checkbox" data-pay-newreq="${esc(p.id)}" checked><span>Bắt buộc</span></label>
@@ -130,12 +133,15 @@ function payBind(code) {
     if ((b = t('[data-pay-submit]'))) return run(() => apiRequest(`${base}/${encodeURIComponent(b.dataset.paySubmit)}/submit`, { method: 'POST' }));
     if ((b = t('[data-pay-reopen]'))) return run(() => apiRequest(`${base}/${encodeURIComponent(b.dataset.payReopen)}/reopen`, { method: 'POST' }));
     if ((b = t('[data-pay-unpay]')) && await uiConfirm('Huỷ ghi nhận thanh toán của đợt này?')) return run(() => apiRequest(`${base}/${encodeURIComponent(b.dataset.payUnpay)}/unpay`, { method: 'POST' }));
+    if ((b = t('[data-pay-legacy]'))) { payState.editing = `legacy:${b.dataset.payLegacy}`; payState.open.add(Number(b.dataset.payLegacy)); return payRender(code); }
     if ((b = t('[data-pay-paid]'))) { payState.editing = `paid:${b.dataset.payPaid}`; payState.open.add(Number(b.dataset.payPaid)); return payRender(code); }
     if ((b = t('[data-pay-paid-save]'))) {
       if (!uiDatesValid(mount)) return;
+      const legacy = !!b.dataset.legacy;
+      if (legacy && !$('#payPaidAt').value) return spMsg('Nhập ngày trả.');
       return run(async () => {
         await apiRequest(`${base}/${encodeURIComponent(b.dataset.payPaidSave)}/paid`, { method: 'POST', body: JSON.stringify({
-          paidAt: $('#payPaidAt').value, paidAmount: $('#payPaidAmount').value === '' ? null : Number($('#payPaidAmount').value), paymentRef: $('#payRef').value }) });
+          ...(legacy ? { legacy: true } : {}), paidAt: $('#payPaidAt').value, paidAmount: $('#payPaidAmount').value === '' ? null : Number($('#payPaidAmount').value), paymentRef: $('#payRef').value }) });
         payState.editing = null;
       });
     }

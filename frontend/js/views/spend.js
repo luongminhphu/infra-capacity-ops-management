@@ -7,7 +7,7 @@
 
 const spState = {
   sub: 'opex', meta: null, list: null, counts: null, loading: false, error: null, bound: false,
-  filter: { fy: '', status: 'open', category: '', vendor: '', costCenter: '', q: '', page: 1 },
+  filter: { fy: '', status: 'open', category: '', vendor: '', costCenter: '', q: '', step: '', page: 1 }, stepLabel: '',
   hosts: null, current: null, settings: {}, selected: '', openSeq: 0,
 };
 // Deep links: #/budget/opex?code=OPX-2026-0001 (reminder e-mails, inbox, search), ?vendor=<id>.
@@ -56,9 +56,10 @@ function spFlowHtml(wf) {
 const spNext = (wf) => (wf && wf.next && spCan(wf.next.role) ? wf.next : null);
 const spNextLabel = (nx) => `Bước tiếp: ${esc(nx.label)}`;
 const spStepLine = (st) => st ? (st.index ? `Bước ${st.index}/${st.total} · ${esc(st.label)}` : esc(st.label || 'Hoàn tất')) : '';
+const spRefLink = (c) => `<button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-ref="${esc(c)}">${esc(c)}</button>`;
 function spRefsHtml(refs) {
   if (!refs) return '';
-  const lk = (c) => `<button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-ref="${esc(c)}">${esc(c)}</button>`;
+  const lk = spRefLink;
   const rows = [
     ...refs.proposals.map(r => `<li>Tờ trình ${lk(r.code)} ${uiTag(r.statusLabel)}${r.imported ? ` ${uiTag('Nhập từ bản cũ')}` : ''}</li>`),
     ...refs.quotes.map(r => `<li>Báo giá ${lk(r.code)} ${esc(r.title)} ${uiTag((typeof QT_STATUS !== 'undefined' && QT_STATUS[r.status] || ['', r.status])[1])}</li>`),
@@ -96,6 +97,81 @@ function spExecHtml(ex, contracts = [], extraButtons = '') {
     </div>
     ${create || extraButtons ? `<div class="sp-inline">${create}${extraButtons}</div>` : ''}`;
 }
+/* "Nhập dữ liệu cũ" of an Opex item (approver): an old contract with its signed scan + signing date and the instalments
+   already paid, entered through the normal APIs one after another (spLegacySave). Shown when the line has no contract
+   yet or a contract still has unpaid / unscheduled instalments. */
+let spLgSeq = 0;
+function spLegacyRow() {
+  const n = ++spLgSeq;
+  return `<div class="sp-legacy-row" data-n="${n}">
+      <label class="field"><span>Số tiền (đ)</span><input type="number" data-money id="lgAmt${n}" min="1" step="1"></label>
+      <label class="field"><span>Ngày trả</span><input data-date id="lgAt${n}"></label>
+      <label class="field"><span>Số UNC</span><input type="text" id="lgRef${n}" maxlength="64"></label>
+      <button class="btn btn-ghost btn-sm" type="button" data-lg-del aria-label="Bỏ dòng"><i data-lucide="x"></i></button></div>`;
+}
+function spLegacyHtml(it) {
+  const cs = it.contracts || [];
+  if (!spCan('approver') || (cs.length && !cs.some(c => c.payments === 0 || c.scheduled > c.paid))) return '';
+  return `<details class="sp-legacy" id="spLegacy"><summary>Nhập dữ liệu cũ</summary>
+    <p class="panel-sub">${cs.length ? 'Khoản đã có hợp đồng: đợt đã trả trước đây của hợp đồng đó ghi ở nút “Đã trả trước đây” trong từng đợt. Form này tạo thêm một hợp đồng cũ.'
+      : 'Hợp đồng đã ký và các đợt đã trả trước khi dùng ICO. Hồ sơ chứng từ của đợt bổ sung sau ở Hồ sơ chứng từ.'}</p>
+    <div class="src-grid">
+      <label class="field sp-span2"><span>Tên hợp đồng</span><input type="text" id="lgTitle" maxlength="255" value="${esc(`Hợp đồng ${it.title}`)}"></label>
+      <div class="field"><span class="field-label">PDF đã ký</span>${uiDropzone('lgFile', 'Chọn bản ký (PDF)', 'Không bắt buộc', '.pdf')}</div>
+      <label class="field"><span>Ngày ký</span><input data-date id="lgSignedAt"></label>
+    </div>
+    <h5 class="pp-rec-title">Đợt đã trả</h5>
+    <div id="lgRows">${spLegacyRow()}</div>
+    <p class="src-result" id="spLgMsg" role="status"></p>
+    <div class="sim-actions">
+      <button class="btn btn-ghost btn-sm" type="button" data-lg-add><i data-lucide="plus"></i>Thêm đợt</button>
+      <span class="src-spacer"></span>
+      <button class="btn btn-ghost btn-sm" type="button" data-sp-import="contract"><i data-lucide="upload"></i>Nhập Excel hợp đồng</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-lg-proposal><i data-lucide="upload"></i>Nhập tờ trình đã duyệt (PDF)</button>
+      <button class="btn btn-primary btn-sm" type="button" data-lg-save>Lưu dữ liệu cũ</button>
+    </div></details>`;
+}
+async function spLegacySave(it, root) {
+  const msg = (t, ok) => uiSetStatus('#spLgMsg', t, t ? (ok ? 'ok' : 'error') : '');
+  const title = $('#lgTitle').value.trim(), file = $('#lgFile').files[0], signedAt = $('#lgSignedAt').value;
+  if (!uiDatesValid(root)) return;
+  if (!title) return msg('Nhập tên hợp đồng.');
+  if (file && !signedAt) return msg('Nhập ngày ký của bản ký.');
+  const rows = $$('#lgRows .sp-legacy-row', root).map(r => {
+    const [amt, at, ref] = ['lgAmt', 'lgAt', 'lgRef'].map(k => $(`#${k}${r.dataset.n}`).value.trim());
+    return { amt, at, ref };
+  }).filter(r => r.amt || r.at || r.ref);
+  const bad = rows.findIndex(r => !(Number(r.amt) > 0) || !r.at);
+  if (bad >= 0) return msg(`Đợt ${bad + 1}: nhập số tiền và ngày trả.`);
+  const btn = $('[data-lg-save]', root); btn.disabled = true;
+  let code = null, made = 0;
+  try {
+    const c = await apiRequest('/spend/contracts', { method: 'POST', body: JSON.stringify({ title, opexCode: it.code }) });
+    code = c.code;
+    const base = `/spend/contracts/${encodeURIComponent(code)}`;
+    if (file) {
+      const fd = new FormData(); fd.append('file', file); fd.append('signedAt', signedAt);
+      await apiRequest(`${base}/sign`, { method: 'POST', body: fd });
+    }
+    for (const [i, r] of rows.entries()) {
+      const out = await apiRequest(`${base}/payments`, { method: 'POST', body: JSON.stringify({ title: `Đợt ${i + 1}`, amount: Number(r.amt) }) });
+      const pid = out.items[out.items.length - 1].id;
+      await apiRequest(`${base}/payments/${pid}/paid`, { method: 'POST', body: JSON.stringify({ legacy: true, paidAt: r.at, paidAmount: Number(r.amt), paymentRef: r.ref }) });
+      made++;
+    }
+  } catch (err) {
+    btn.disabled = false;
+    if (!code) return msg(err.message);
+    await spRefresh();
+    // the pane was re-rendered: say where it stopped in the contract's dialog, where the rest is done by hand
+    if (typeof ctOpenDetail === 'function') await ctOpenDetail(code);
+    spMsg(`Đã tạo ${code}${file ? ', bản ký' : ''}${made ? `, ${made} đợt đã trả` : ''}; dừng vì: ${err.message} Làm tiếp ở hợp đồng này.`);
+    return;
+  }
+  await spRefresh();
+  if (typeof ctOpenDetail === 'function') ctOpenDetail(code);
+}
+
 const spOpt = (value, label, sel) => `<option value="${esc(value)}"${String(sel) === String(value) ? ' selected' : ''}>${esc(label)}</option>`;
 const SP_CYCLES = [['yearly', 'Hằng năm'], ['quarterly', 'Hằng quý'], ['monthly', 'Hằng tháng'], ['one_time', 'Một lần']];
 const SP_STATUS_FILTER = [['open', 'Cần theo dõi'], ['expiring', 'Sắp hết hạn'], ['overdue', 'Quá hạn'],
@@ -116,7 +192,7 @@ async function spLoadMeta(force) {
 async function spLoadList() {
   const f = spState.filter;
   const qs = new URLSearchParams({ page: f.page, size: 50 });
-  ['fy', 'status', 'category', 'vendor', 'costCenter', 'q'].forEach(k => { if (f[k] !== '' && f[k] !== null) qs.set(k, f[k]); });
+  ['fy', 'status', 'category', 'vendor', 'costCenter', 'q', 'step'].forEach(k => { if (f[k] !== '' && f[k] !== null) qs.set(k, f[k]); });
   spState.loading = true;
   try {
     // one request: the list carries the whole-register expiring / overdue counters (audit API-04)
@@ -214,6 +290,7 @@ function spRenderPage() {
           <div class="hm-views" role="group" aria-label="Chế độ xem">${SP_VIEWS.map(([v, t]) => `<button class="hm-view" type="button" data-sp-view="${v}" aria-pressed="${f.status === v}">${esc(t)}${v === 'expiring' && c.expiring ? ` <span class="n">${esc(c.expiring)}</span>` : v === 'overdue' && c.overdue ? ` <span class="n">${esc(c.overdue)}</span>` : ''}</button>`).join('')}</div>
           ${spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="opex" title="Đổ dữ liệu từ file Excel đang quản lý"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-sp-new><i data-lucide="plus"></i>Thêm khoản</button>' : ''}
         </div>
+        ${f.step ? `<div class="sp-step-chip"><button class="chip-x" type="button" data-sp-step-clear>Bước: ${esc(spState.stepLabel || f.step)} ✕</button></div>` : ''}
         <div class="sp-search-row">
           <label class="sr-only" for="spQ">Tìm Opex</label>
           <input id="spQ" type="search" data-sp-filter="q" value="${esc(f.q)}" placeholder="Mã, dịch vụ, NCC, HĐ / PO, serial…">
@@ -269,6 +346,7 @@ function spBindPage() {
   mount.addEventListener('click', async (e) => {
     const view = e.target.closest('[data-sp-view]');
     if (view) { spState.filter.status = view.dataset.spView; spState.filter.page = 1; await spLoadList(); spRenderPage(); return; }
+    if (e.target.closest('[data-sp-step-clear]')) { spState.filter.step = ''; spState.filter.page = 1; await spLoadList(); spRenderPage(); return; }
     const row = e.target.closest('[data-sp-code]');
     if (row) return spOpenDetail(row.dataset.spCode);
     if (e.target.closest('[data-sp-new]')) return spOpenForm(null);
@@ -360,6 +438,7 @@ async function spOpenDetail(code) {
     ${it.description ? `<p class="sp-desc">${esc(it.description)}</p>` : ''}
     ${spExecHtml(it.execution, it.contracts, spCan('editor') ? '<button class="btn btn-ghost btn-sm" type="button" data-pp-new-for="1"><i data-lucide="file-text"></i>Soạn tờ trình</button>' : '')}
     ${spRefsHtml(it.refs)}
+    ${spLegacyHtml(it)}
     ${dbLinkedBlock('opex', it.id)}
     ${spCan('editor') ? '<div class="sp-inline"><button class="btn btn-ghost btn-sm" type="button" data-sp-upload-docs="1"><i data-lucide="upload"></i>Tải hồ sơ cho mục này</button></div>' : ''}
     <h4 class="sp-h">Thiết bị liên quan</h4>${assets}
@@ -398,6 +477,11 @@ async function spOpenDetail(code) {
   dbHydrate(body$);
   body$.onclick = async (e) => {
     if (spHandleRef(e)) return;
+    if (e.target.closest('[data-lg-add]')) { $('#lgRows').insertAdjacentHTML('beforeend', spLegacyRow()); return refreshIcons(); }
+    const lgDel = e.target.closest('[data-lg-del]');
+    if (lgDel) { if ($$('#lgRows .sp-legacy-row').length > 1) lgDel.closest('.sp-legacy-row').remove(); return; }
+    if (e.target.closest('[data-lg-save]')) return spLegacySave(it, body$);
+    if (e.target.closest('[data-lg-proposal]') && typeof ppOpenImport === 'function') return ppOpenImport({ opexCodes: [it.code], subject: it.title });
     if (e.target.closest('[data-sp-upload-docs]')) return dbOpenUpload({ link: { opexId: it.id, label: `${it.code} — ${it.title}` } });
     const go = e.target.closest('[data-sp-goto]');
     if (go) return spOpenDetail(go.dataset.spGoto);

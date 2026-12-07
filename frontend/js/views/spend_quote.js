@@ -199,6 +199,7 @@ function qtBind() {
   });
   mount.addEventListener('click', (e) => {
     if (spState.sub !== 'quotes') return;
+    if (spHandleRef(e)) return;
     const row = e.target.closest('[data-qt-code]');
     if (row) return qtOpen(row.dataset.qtCode);
     if (e.target.closest('[data-qt-new]')) return qtOpenForm();
@@ -222,8 +223,11 @@ function qtBind() {
 }
 
 async function qtOpenForm(r) {
-  let capex = [], renov = [];
-  try { [capex, renov] = await Promise.all([apiRequest('/spend/capex'), apiRequest('/spend/renovations')]); } catch (err) { /* suggestions only */ }
+  let capex = [], renov = [], opex = [];
+  try {
+    [capex, renov, opex] = await Promise.all([apiRequest('/spend/capex'), apiRequest('/spend/renovations'), apiRequest('/spend/opex?status=all&size=200')]);
+    opex = opex.items;
+  } catch (err) { /* suggestions only */ }
   const p = r || { workstream: 'cabling', minQuotes: 3 };
   const body = `<form id="qtForm" class="sp-form" novalidate><div class="src-grid">
       <label class="field sp-span2"><span>Tên gói *</span><input name="title" maxlength="255" value="${esc(p.title || '')}" placeholder="Vd: Thi công hạ tầng cáp FL9"></label>
@@ -231,9 +235,12 @@ async function qtOpenForm(r) {
       <label class="field"><span>Số báo giá tối thiểu</span><input name="minQuotes" type="number" min="1" max="10" value="${esc(p.minQuotes || 3)}"></label>
       <label class="field"><span>Dự toán trước VAT (đ)</span><input name="estimateAmount" inputmode="numeric" value="${esc(qtRaw(p.estimateAmount))}"></label>
       <label class="field"><span>Dự án Capex</span><input name="capexCode" list="qtCapexList" maxlength="20" value="${esc((p.capex && p.capex.code) || '')}" placeholder="CPX-2026-0001"></label>
+      <label class="field"><span>Khoản Opex</span><input name="opexCode" list="qtOpexList" maxlength="20" value="${esc(p.opexCode || '')}" placeholder="OPX-2026-0001"></label>
       <label class="field"><span>Dự án cải tạo văn phòng</span><select name="renovationCode">${spOpt('', '— không —', (p.renovation && p.renovation.code) || '')}${renov.filter(x => !x.isHistorical).map(x => spOpt(x.code, `${x.floor} (${x.year}) — ${x.name}`, (p.renovation && p.renovation.code) || '')).join('')}</select></label>
       <label class="field sp-span2"><span>Mô tả / phạm vi</span><textarea name="description" rows="3" maxlength="5000">${esc(p.description || '')}</textarea></label>
-    </div><datalist id="qtCapexList">${capex.map(c => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join('')}</datalist></form>
+    </div><datalist id="qtCapexList">${capex.map(c => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join('')}</datalist>
+    <datalist id="qtOpexList">${opex.map(o => `<option value="${esc(o.code)}">${esc(o.title)}</option>`).join('')}</datalist>
+    <p class="panel-sub">Chỉ gắn một trong hai: dự án Capex hoặc khoản Opex.</p></form>
     ${r ? '' : '<p class="muted-sub">Phiếu đánh giá được tạo sẵn: khung tiêu chuẩn 70% (6 tiêu chí) và khung mở rộng 30% theo khối — sửa được ở tab Đánh giá.</p>'}`;
   uiPanelDialog(r ? `Sửa gói ${esc(r.code)}` : 'Tạo gói báo giá', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="qtSave">${r ? 'Lưu' : 'Tạo'}</button>`);
@@ -266,7 +273,7 @@ function qtRenderDetail() {
       <div class="panel-head">
         <div><button class="btn btn-ghost btn-sm" type="button" data-qt-back><i data-lucide="arrow-left"></i>Danh sách gói</button>
           <div class="panel-title" role="heading" aria-level="2">${esc(d.code)} — ${esc(d.title)}</div>
-          <p class="panel-sub">${esc(d.workstreamLabel)} · dự toán ${spMoney(d.estimateAmount)}${d.capex ? ` · Capex ${esc(d.capex.code)}` : ''}${d.renovation ? ` · cải tạo ${esc(d.renovation.floor)} (${esc(d.renovation.code)})` : ''} · ${uiTag((QT_STATUS[d.status] || ['', d.statusLabel])[1])}</p></div>
+          <p class="panel-sub">${esc(d.workstreamLabel)} · dự toán ${spMoney(d.estimateAmount)}${d.capex ? ` · Capex ${esc(d.capex.code)}` : ''}${d.opexCode ? ` · Opex <button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-ref="${esc(d.opexCode)}">${esc(d.opexCode)}</button>` : ''}${d.renovation ? ` · cải tạo ${esc(d.renovation.floor)} (${esc(d.renovation.code)})` : ''} · ${uiTag((QT_STATUS[d.status] || ['', d.statusLabel])[1])}</p></div>
         <div class="panel-toolbar">
           ${spCan('editor') && !qtLocked() ? '<button class="btn btn-ghost btn-sm" type="button" data-qt-act="edit"><i data-lucide="pencil"></i>Sửa gói</button>' : ''}
           ${spCan('admin') && !qtLocked() ? '<button class="btn btn-ghost btn-sm" type="button" data-qt-act="delete"><i data-lucide="trash-2"></i>Xoá</button>' : ''}

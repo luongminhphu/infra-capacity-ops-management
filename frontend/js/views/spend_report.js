@@ -4,7 +4,7 @@
    as the PDF and the Excel (backend/app/spend/report.py), so the three agree.
    ========================================================= */
 
-const srState = { filters: null, report: null, saved: [], error: null, bound: false, msOpen: '' };
+const srState = { filters: null, report: null, steps: null, saved: [], error: null, bound: false, msOpen: '' };
 const SR_OPEX_ST = [['planned', 'Dự kiến'], ['active', 'Đang hiệu lực'], ['renewed', 'Đã gia hạn'], ['stopped', 'Ngừng']];
 const SR_CAPEX_ST = [['draft', 'Nháp'], ['approved', 'Đã duyệt'], ['in_progress', 'Đang triển khai'], ['closed', 'Đã đóng']];
 
@@ -23,10 +23,30 @@ const srShort = (v) => {
 };
 
 async function srLoad() {
+  const years = srState.filters.fiscalYears;
+  const steps = apiRequest(`/spend/workflow/summary${years.length === 1 ? `?fy=${encodeURIComponent(years[0])}` : ''}`).catch(() => null);   // absent on an older pod
   try {
     srState.report = await apiRequest('/spend/reports/budget', { method: 'POST', body: JSON.stringify(srState.filters) });
     srState.error = null;
   } catch (err) { srState.error = err.message; }
+  srState.steps = await steps;
+}
+
+/* "Theo bước": open the Opex / Capex list filtered to one wizard step (same year when the filter has exactly one). */
+function srGoStep(kind, key, label) {
+  const years = srState.filters.fiscalYears, fy = years.length === 1 ? String(years[0]) : '';
+  if (kind === 'opex') { Object.assign(spState.filter, { step: key, fy, status: 'open', page: 1 }); spState.stepLabel = label; }
+  else { Object.assign(cpxState.filter, { step: key, fy, status: '' }); cpxState.stepLabel = label; }
+  location.hash = `#/budget/${kind}`;
+}
+
+function srStepsHtml() {
+  const st = srState.steps;
+  if (!st) return '';
+  const col = (kind, title, list) => `<div><h3 class="sr-steps-h">${title}</h3><ul class="sr-steps">${list.map(s => `<li><button class="btn btn-ghost btn-sm sr-step" type="button" data-sr-step="${kind}:${esc(s.key)}" data-label="${esc(s.label)}"${s.count ? '' : ' disabled'}><span>${esc(s.label)}</span><b class="num">${uiNumber(s.count)}</b></button></li>`).join('')}</ul></div>`;
+  return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo bước</div>
+    <p class="panel-sub">Số dòng đang dừng ở từng bước. Bấm một bước để mở danh sách đã lọc.</p>
+    <div class="sr-steps-grid">${col('opex', 'Opex', st.opex)}${col('capex', 'Capex', st.capex)}</div></section>`;
 }
 
 async function srLoadSaved() {
@@ -146,7 +166,7 @@ function srBodyHtml() {
   const c = r.compare, x = r.execution && r.execution.totals;     // absent from a pod of the previous release
   const paidByYear = Object.fromEntries(((r.execution && r.execution.byYear) || []).map(y => [y.fiscalYear, y]));
   const { soon, soonN } = srSoon(r);
-  const delta = c.deltaPct === null ? '—' : `${c.deltaPct > 0 ? '+' : ''}${c.deltaPct.toLocaleString('vi-VN')}%`;
+  const delta = c.next.total === 0 ? 'Chưa có dữ liệu' : c.deltaPct === null ? '—' : `${c.deltaPct > 0 ? '+' : ''}${c.deltaPct.toLocaleString('vi-VN')}%`;
   const maxYear = Math.max(1, ...r.byYear.map(y => y.total));
   const years = r.byYear.map(y => `<div class="sr-year">
       <div class="sr-year-label">FY ${esc(y.fiscalYear)}</div>
@@ -176,6 +196,7 @@ function srBodyHtml() {
           tip: 'Tiền đã trả cho các khoản thuộc năm tài chính đã lọc (theo năm của khoản, không theo ngày trả), so với ngân sách đầy đủ của các khoản đó — hợp đồng gắn cả dự án Capex, không theo từng hạng mục.' },
       ] : []),
     ])}
+    ${srStepsHtml()}
     <div class="sr-two">
       <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo năm tài chính</div>
         <div class="sr-legend"><span><i class="sr-dot sr-opex"></i>Opex</span><span><i class="sr-dot sr-capex"></i>Capex</span></div>
@@ -252,6 +273,9 @@ function srBind() {
       if (!id) { srMsg('Chọn một bộ lọc đã lưu.'); return; }
       try { await apiRequest(`/spend/reports/filters/${encodeURIComponent(id)}`, { method: 'DELETE' }); await srLoadSaved(); srRender(); srMsg('Đã xoá bộ lọc.', true); }
       catch (err) { srMsg(err.message); }
+    } else if (t('[data-sr-step]')) {
+      const b = t('[data-sr-step]'), [kind, key] = b.dataset.srStep.split(':');
+      srGoStep(kind, key, b.dataset.label);
     } else {
       const row = t('[data-sp-goto-row]');
       if (row) spOpenDetail(row.dataset.spGotoRow);

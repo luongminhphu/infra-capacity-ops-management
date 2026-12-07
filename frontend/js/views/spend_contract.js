@@ -81,7 +81,8 @@ function ctVerdict(list, cnt) {
   return uiVerdict('ok', `${list.length} hợp đồng`, neg ? `${neg} hợp đồng đang đàm phán, không có hợp đồng chờ ký.` : 'Không có hợp đồng nào chờ xử lý.', [], 'Kết luận hợp đồng');
 }
 
-const ctNewBtn = () => spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-ct-new><i data-lucide="plus"></i>Thêm hợp đồng</button>' : '';
+const ctNewBtn = () => (spCan('approver') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="contract" title="Đổ hợp đồng và đợt thanh toán từ file Excel"><i data-lucide="upload"></i>Nhập Excel</button>' : '')
+  + (spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-ct-new><i data-lucide="plus"></i>Thêm hợp đồng</button>' : '');
 
 /* First-run guide in the empty detail pane (instead of "chọn bên trái" with nothing to choose). */
 function ctFirstRun() {
@@ -207,6 +208,7 @@ async function ctOpenDetail(code, focus) {
   // An old contract with no Word version may be archived straight from its signed scan (skips negotiation / Final).
   const direct = open && !c.currentVersion;
   const signForm = (c.status === 'final' || direct) && spCan('approver') ? `${direct ? '<p class="panel-sub">Hợp đồng cũ đã ký: tải thẳng bản ký PDF để lưu trữ, bỏ qua các bước review bản Word. Hợp đồng chuyển sang “Đã ký”.</p>' : ''}
+      <label class="field ct-signed-at"><span>Ngày ký</span><input data-date id="ctSignedAt" value="${esc(spState.meta.today)}"></label>
       ${uiDropzone('ctSigned', 'Chọn bản ký (bản quét PDF)', 'Tải lên ngay khi chọn file', '.pdf')}` : '';
   const purge = c.purgeDueAt ? `<div class="insight-box">${esc(ctPurgeText(c))}. Chỉ giữ bản Final${c.signedFile ? ' và bản ký' : ''}; thông tin phiên bản và nhật ký vẫn giữ.
       ${spCan('admin') && !c.purgeDoneAt ? (c.purgeCancelledAt ? '<button class="btn btn-ghost btn-sm" type="button" id="ctPurgeResume">Bật lại lịch xoá</button>'
@@ -293,7 +295,9 @@ async function ctOpenDetail(code, focus) {
   if (signed) signed.onchange = async () => {
     const f = signed.files[0];
     if (!f) return;
+    if (!uiDatesValid(host)) { signed.value = ''; return; }
     const fd = new FormData(); fd.append('file', f);
+    if ($('#ctSignedAt').value) fd.append('signedAt', $('#ctSignedAt').value);
     try { await apiRequest(`/spend/contracts/${encodeURIComponent(c.code)}/sign`, { method: 'POST', body: fd }); await reopen(); spMsg('Đã cập nhật bản ký — hợp đồng chuyển sang “Đã ký”.', true); }
     catch (err) { spMsg(err.message); signed.value = ''; }
   };

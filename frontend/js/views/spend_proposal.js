@@ -30,7 +30,7 @@ async function renderProposalsPage() {
     <section class="table-card">
       <div class="panel-head">
         <div><div class="panel-title" role="heading" aria-level="2">Tờ trình</div><p class="panel-sub">Soạn tờ trình từ mẫu .docx của công ty cho một dự án Capex hoặc một / nhiều khoản Opex. ${ppState.ai.enabled ? 'AI đang bật: nội dung từng mục được soạn sẵn để bạn chỉnh tiếp.' : 'AI đang tắt: file chỉ điền các trường dữ liệu và bảng chi phí.'}</p></div>
-        <div class="panel-toolbar">${spCan('editor') ? `<button class="btn btn-primary btn-sm" type="button" data-pp-new ${noTpl ? 'disabled title="Chưa có mẫu — admin tải mẫu ở Cài đặt"' : ''}><i data-lucide="plus"></i>Soạn tờ trình</button>` : ''}</div>
+        <div class="panel-toolbar">${spCan('approver') ? '<button class="btn btn-secondary btn-sm" type="button" data-pp-import title="Nhập tờ trình đã duyệt từ bản PDF đã ký"><i data-lucide="upload"></i>Nhập tờ trình đã duyệt</button>' : ''}${spCan('editor') ? `<button class="btn btn-primary btn-sm" type="button" data-pp-new ${noTpl ? 'disabled title="Chưa có mẫu — admin tải mẫu ở Cài đặt"' : ''}><i data-lucide="plus"></i>Soạn tờ trình</button>` : ''}</div>
       </div>
       ${noTpl ? '<div class="insight-box">Chưa có mẫu tờ trình. Quản trị viên tải Mẫu A / Mẫu B (.docx) ở Cài đặt → Chi phí &amp; nhắc hạn → Tờ trình &amp; AI.</div>' : ''}
       ${ppState.error ? `${uiError(ppState.error)}` : ''}
@@ -46,6 +46,7 @@ async function renderProposalsPage() {
       if (!(appState.view === 'spend' && spState.sub === 'proposals')) return;
       const row = e.target.closest('[data-pp-code]');
       if (row) return ppOpenDetail(row.dataset.ppCode);
+      if (e.target.closest('[data-pp-import]')) return ppOpenImport();
       if (e.target.closest('[data-pp-new]')) return ppOpenCreate();
     });
     mount.addEventListener('keydown', (e) => {
@@ -98,6 +99,34 @@ async function ppOpenCreate(prefill) {
   });
 }
 
+/* ---------- Import an approved tờ trình from its signed PDF (old data; approver) ---------- */
+async function ppOpenImport(prefill) {
+  await spLoadMeta();
+  const pre = prefill || {};
+  const body = `<form id="ppImpForm" class="sp-form" novalidate><div class="src-grid">
+      <div class="field sp-span2"><span class="field-label">File PDF đã ký *</span>${uiDropzone('ppImpFile', 'Chọn file .pdf', 'Bản quét tờ trình đã duyệt', '.pdf')}</div>
+      <label class="field"><span>Loại mẫu *</span><select name="kind">${spOpt('A', PP_KIND.A, pre.kind || 'A')}${spOpt('B', PP_KIND.B, pre.kind)}</select></label>
+      <label class="field"><span>Ngày duyệt *</span><input data-date name="approvedAt" id="ppImpAt"></label>
+      <label class="field sp-span2"><span>Về việc *</span><input name="subject" maxlength="255" value="${esc(pre.subject || '')}"></label>
+      <label class="field"><span>Khoản Opex</span><input name="opexCodes" maxlength="200" value="${esc((pre.opexCodes || []).join(', '))}" placeholder="OPX-…, cách nhau dấu phẩy"></label>
+      <label class="field"><span>Dự án Capex</span><input name="capexCode" maxlength="20" value="${esc(pre.capexCode || '')}" placeholder="CPX-…"></label>
+    </div>
+    <p class="panel-sub">Tờ trình được ghi là đã duyệt, gắn với khoản Opex hoặc dự án Capex; chỉ chọn một trong hai.</p></form>`;
+  uiPanelDialog('Nhập tờ trình đã duyệt', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
+    <button class="btn btn-primary btn-sm" type="button" id="ppImpSave">Nhập</button>`);
+  spOnce('#ppImpSave', async () => {
+    const f = $('#ppImpFile').files[0], form = $('#ppImpForm');
+    if (!f) return spMsg('Chọn file PDF.');
+    if (!form.approvedAt.value) return spMsg('Nhập ngày duyệt.');
+    const fd = new FormData(form);
+    fd.set('file', f);
+    ['opexCodes', 'capexCode'].forEach(k => { if (!String(fd.get(k) || '').trim()) fd.delete(k); });
+    if (fd.has('opexCodes')) fd.set('opexCodes', fd.get('opexCodes').split(/[,;\s]+/).filter(Boolean).join(','));
+    try { const p = await apiRequest('/spend/proposals/import', { method: 'POST', body: fd }); await ppRefresh(); ppOpenDetail(p.code, 'Đã nhập tờ trình đã duyệt.'); }
+    catch (err) { spMsg(err.message); }
+  });
+}
+
 /* ---------- Detail ---------- */
 async function ppOpenDetail(code, note) {
   let p;
@@ -112,7 +141,7 @@ async function ppOpenDetail(code, note) {
   const contracts = p.contracts.length ? `<ul class="sp-files">${p.contracts.map(c => `<li><button class="btn btn-ghost btn-sm sp-link" type="button" data-ct-goto="${esc(c.code)}">${esc(c.code)}</button> ${esc(c.title)}
       ${spCan('editor') ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-pp-unlink="${esc(c.code)}">Bỏ liên kết</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted-sub">Chưa gắn hợp đồng.</p>';
   const file = p.file
-    ? `<a href="/api/spend/files/${encodeURIComponent(p.file.id)}" download>${esc(p.file.name)}</a><span class="muted-sub">${p.aiProvider === 'anthropic' ? `AI (${esc(p.aiModel || '')})` : 'Chỉ điền dữ liệu'} · ${esc(p.generatedBy || '')} · ${esc(spTime(p.generatedAt))}</span>`
+    ? `<a href="/api/spend/files/${encodeURIComponent(p.file.id)}" download>${esc(p.file.name)}</a><span class="muted-sub">${p.imported ? 'Bản PDF đã ký' : `${p.aiProvider === 'anthropic' ? `AI (${esc(p.aiModel || '')})` : 'Chỉ điền dữ liệu'} · ${esc(p.generatedBy || '')} · ${esc(spTime(p.generatedAt))}`}</span>`
     : '<span class="muted-sub">Chưa soạn file.</span>';
   const edit = draft && spCan('editor') ? `<details class="sp-history"><summary>Sửa nội dung yêu cầu</summary>
       <div class="src-grid">
@@ -121,7 +150,7 @@ async function ppOpenDetail(code, note) {
         <label class="field sp-span2"><span>Bối cảnh (AI dùng để viết)</span><textarea id="ppNote" rows="4" maxlength="8000">${esc(p.contextNote || '')}</textarea></label>
       </div><button class="btn btn-secondary btn-sm" type="button" id="ppSaveEdit">Lưu</button></details>` : '';
   const body = `
-    <div class="sp-detail-head">${spPill(...(PP_STATUS[p.status] || ['na', p.statusLabel]))} ${uiTag(p.kindLabel)}</div>
+    <div class="sp-detail-head">${spPill(...(PP_STATUS[p.status] || ['na', p.statusLabel]))} ${uiTag(p.kindLabel)}${p.imported ? ` ${uiTag('Nhập từ PDF')}` : ''}</div>
     ${note ? `<div class="insight-box">${esc(note)}</div>` : ''}
     <dl class="sp-dl">
       ${dl('Về việc', esc(p.subject))}
@@ -129,6 +158,7 @@ async function ppOpenDetail(code, note) {
       ${dl('Mẫu', `${esc(p.template ? p.template.name : '—')}${p.template && !p.template.active ? ' ' + uiPill('na', 'Đã tắt') : ''}`)}
       ${dl('File tờ trình', file)}
       ${dl('Tạo', `${esc(p.createdBy)} · ${esc(spTime(p.createdAt))}`)}
+      ${p.approvedAt ? dl('Duyệt', `${esc(p.approvedBy || '')} · ${spDate(p.approvedAt)}`) : ''}
     </dl>
     ${p.contextNote ? `<p class="sp-desc">${esc(p.contextNote)}</p>` : ''}
     <h4 class="sp-h">Gắn với</h4>${linkedQuote}${p.capex || p.opex.length ? linked : ""}
@@ -137,7 +167,7 @@ async function ppOpenDetail(code, note) {
     ${edit}`;
   const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
   const actions = [
-    spCan('admin') && p.status !== 'approved' ? btn('id="ppDelete"', 'Xoá', 'btn-secondary btn-danger') : '',
+    spCan('admin') && (p.status !== 'approved' || p.imported) ? btn('id="ppDelete"', 'Xoá', 'btn-secondary btn-danger') : '',
     '<span class="src-spacer"></span>',
     p.status === 'rejected' && spCan('editor') ? btn('data-pp-cmd="reopen"', 'Mở lại để sửa') : '',
     p.status === 'submitted' && spCan('approver') ? btn('data-pp-cmd="reject"', 'Không duyệt') + btn('data-pp-cmd="approve"', 'Duyệt', 'btn-primary') : '',
