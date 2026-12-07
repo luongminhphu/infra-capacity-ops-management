@@ -295,11 +295,12 @@ function navigateTo(id) {
 }
 
 /* The one door for a page change the user asks for (menu, tab, Ctrl K, code link): asks before dropping unsaved edits, closes
-   open dialogs, pushes one history entry (a phone detail's entry is replaced) without the old page's ?query. Resolves false if refused. */
-async function goPage(id) {
+   open dialogs, pushes one history entry (a phone detail's entry is replaced) without the old page's ?query. Resolves false if refused; `onAccept` runs only when it is not. */
+async function goPage(id, onAccept) {
   if (!await uiMayLeave()) return false;
   const to = PAGE_ROUTE[id] && `#/${PAGE_ROUTE[id].path}`, from = uiHist.url;
   uiClearUnsaved(); uiCloseDialogs();
+  if (onAccept) onAccept();                  // e.g. select the record the page opens on
   document.querySelectorAll('.hm-split.hm-open').forEach(el => el.classList.remove('hm-open'));
   if (to && to !== location.hash) uiPush(null, to, !!(history.state && history.state.uiSheet));
   navigateTo(id);
@@ -377,7 +378,8 @@ function bindNavigation() {
   // Back / Forward / link / `location.hash =`: popstate (ui.js) has already noted the step; here the page change is decided
   window.addEventListener('hashchange', async () => {
     if (location.hash === uiHist.url) return;                       // our own "stay" restore
-    if (!history.state || history.state.idx == null) {              // a plain link or `location.hash =`: a new entry of ours
+    const unnumbered = !history.state || history.state.idx == null;
+    if (unnumbered) {                                               // a plain link, `location.hash =` or an old entry without idx
       history.replaceState({ ...history.state, idx: uiHist.idx + 1 }, '');
       uiHist.idx += 1;
     }
@@ -389,7 +391,12 @@ function bindNavigation() {
       uiHist.asking = true;
       const ok = await uiMayLeave();
       uiHist.asking = false;
-      if (!ok) { uiRestore(); return; }
+      if (!ok) {
+        // an entry we never numbered has no known direction: keep the page shown and rewrite that entry to its address
+        if (unnumbered) { history.replaceState({ ...history.state, idx: uiHist.stable }, '', uiHist.url); uiHist.idx = uiHist.stable; }
+        else uiRestore();
+        return;
+      }
       if (location.hash === from) { uiHist.stable = uiHist.idx; return; }
     }
     uiClearUnsaved(); uiCloseDialogs();

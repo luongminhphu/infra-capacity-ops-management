@@ -60,7 +60,7 @@ function spOpenLink(link) {
   if (/^HD-/.test(v) && typeof ctOpenDetail === 'function') return ctOpenDetail(v);
   if (/^TT-/.test(v) && typeof ppOpenDetail === 'function') return ppOpenDetail(v);
   if (/^BG-/.test(v) && typeof qtOpen === 'function') { qtState.tab = 'quotes'; return qtOpen(v); }
-  if (/^HSCT-/.test(v) && typeof dbState !== 'undefined') { dbState.selected = v; spCloseDialog(); return goPage('spend-docs'); }
+  if (/^HSCT-/.test(v) && typeof dbState !== 'undefined') return goPage('spend-docs', () => { dbState.selected = v; });
   if (/^(CTVP|DAIT)-/.test(v) && typeof rnOpen === 'function') return rnOpen(v);
   return spOpenDetail(v);
 }

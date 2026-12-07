@@ -136,7 +136,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   const go = e.target.closest('[data-db-goto]');
-  if (go) { dbState.selected = go.dataset.dbGoto; spCloseDialog(); goPage('spend-docs'); }
+  if (go) goPage('spend-docs', () => { dbState.selected = go.dataset.dbGoto; });
 });
 
 /* ---------------------------------------------------------------- links picker (shared by the upload dialog and the detail) */
@@ -153,7 +153,7 @@ async function dbLinkTargets(kind, contractCode) {
 const dbLinkKey = (ls) => ls.map(l => `${l.kind}:${l.id}`).sort().join();
 const dbLinksDirty = () => !!dbState.cur && dbLinkKey(dbState.links || []) !== dbLinkKey(dbState.cur.links);
 const dbIsDirty = () => !!dbState.cur && !!$('#dbQ') && (dbState.dirty || dbLinksDirty());
-uiRegisterUnsaved(dbIsDirty);
+uiRegisterUnsaved(dbIsDirty, () => { dbState.dirty = false; dbState.cur = null; });
 
 /* Chips of chosen links + kind / target selects. `chosen` is the array the caller reads back (mutated in place).
    A target is added only by the "Thêm" button; `unsaved()` (optional) tells whether to show "Chưa lưu" next to the chips. */
@@ -191,12 +191,12 @@ function dbLinkPicker(root, chosen, unsaved) {
   root.onchange = (e) => { if (e.target.matches('[data-db-kind], [data-db-ct]')) load(); };
   root.onclick = (e) => {
     const rm = e.target.closest('[data-db-unlink]');
-    if (rm) { chosen.splice(Number(rm.dataset.dbUnlink), 1); chips(); return; }
+    if (rm) { chosen.splice(Number(rm.dataset.dbUnlink), 1); uiMarkDirty(root); chips(); return; }
     if (!e.target.closest('[data-db-addlink]')) return;
     const kind = sel('[data-db-kind]').value, tgt = sel('[data-db-target]'), id = Number(tgt.value);
     if (!id || chosen.some(l => l.kind === kind && l.id === id)) return;
     chosen.push({ kind, id, label: tgt.options[tgt.selectedIndex].textContent });
-    chips(); tgt.value = ''; tgt.focus();
+    uiMarkDirty(root); chips(); tgt.value = ''; tgt.focus();
   };
   draw();
 }
@@ -409,7 +409,7 @@ function dbCut(n) {
     items.splice(i + 1, 0, dbBlank(n + 1, items[i].pageTo));
     items[i].pageTo = n;
   }
-  dbState.dirty = true;
+  dbState.dirty = true; uiMarkDirty($('#dbPages'));
   dbDraw();
 }
 

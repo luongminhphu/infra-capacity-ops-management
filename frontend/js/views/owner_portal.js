@@ -11,7 +11,7 @@ function showOwnerShell(user) {
   $('#ownerUserLabel').textContent = user.displayName || user.username;
   document.title = 'Cổng Owner — Infra Capacity Ops Management';
   const m = /^#\/owner-review\?c=(\d+)/.exec(location.hash);       // e-mail link already rewritten for the app shell
-  if (m) history.replaceState(null, '', `#/owner/review/${m[1]}`);
+  if (m) uiReplaceHash(`#/owner/review/${m[1]}`);
   ownerShellRoute();
 }
 
@@ -260,7 +260,7 @@ function renderOwnerReviewView() {
 }
 (function rewriteReviewLink() {
   const m = /^#\/owner\/review\/(\d+)/.exec(location.hash);
-  if (m) history.replaceState(null, '', `#/owner-review?c=${m[1]}`);
+  if (m) uiReplaceHash(`#/owner-review?c=${m[1]}`);
 }());
 
 /* #/owner-review without c=: the open review periods of the caller, or a way back to the portal. */

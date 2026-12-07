@@ -64,7 +64,7 @@ function uiPaneOrDialog(paneSel, title, code, body, actions) {
 /* History bookkeeping, one gate for the whole app. Every entry we create carries `state.idx` (rising; kept by replaceState),
    so "stay" after a Back / Forward / link step goes back with history.go(stable - idx) instead of pushing a copy.
    `stable` = idx of the position last let through (survives several steps while asking), `url` = its hash (restore events carry the same hash: ignored). */
-const uiHist = { idx: (history.state && history.state.idx) || 0, stable: 0, url: location.hash, sheet: 0, asking: false };
+const uiHist = { idx: (history.state && history.state.idx) || 0, stable: 0, url: location.hash, sheet: (history.state && history.state.uiSheet) || 0, asking: false };
 uiHist.stable = uiHist.idx;
 if (!history.state || history.state.idx == null) history.replaceState({ ...history.state, idx: uiHist.idx }, '');
 function uiPush(state, url, replace) {
@@ -114,8 +114,13 @@ window.addEventListener('popstate', async (e) => {
   // phone Finance detail (#spDialog) shares the mechanism; a step that also changes the page is asked by the hashchange handler
   const dlg = $('#spDialog');
   if (dlg && dlg.open && dlg.dataset.sheetId && dlg.dataset.sheetId !== sid && location.hash === uiHist.url) {
-    if (uiDirty && !await uiConfirmDiscard()) { uiRestore(); return; }
-    delete dlg.dataset.sheetId; dlg.close();
+    if (uiDirty) {
+      uiHist.asking = true;                 // the hashchange of the same step must not ask / restore a second time
+      const ok = await uiConfirmDiscard();
+      uiHist.asking = false;
+      if (!ok) { uiRestore(); return; }
+    }
+    uiClearUnsaved(); delete dlg.dataset.sheetId; dlg.close();
   }
   if (!uiHist.asking && location.hash === uiHist.url) uiHist.stable = uiHist.idx;     // a sheet step: accepted
 });
@@ -244,7 +249,7 @@ function uiPanelDialog(title, body, actions) {
     dlg.addEventListener('close', () => {
       uiDirty = false; dlg.classList.remove('is-dirty');
       const id = dlg.dataset.sheetId;       // closed by code or a button: step back through the entry the phone detail pushed
-      if (id) { delete dlg.dataset.sheetId; if (history.state && String(history.state.uiSheet) === id) history.back(); }
+      if (id) { uiClearUnsaved(); delete dlg.dataset.sheetId; if (history.state && String(history.state.uiSheet) === id) history.back(); }
     });
   }
 }
@@ -262,6 +267,11 @@ function uiTrackDirty(root) {
     uiDirty = true; root.classList.add('is-dirty');
   };
   root.addEventListener('input', mark); root.addEventListener('change', mark);
+}
+/* A click edit (cut a page, drop a link) raises no input event: mark the phone detail dialog dirty by hand. */
+function uiMarkDirty(root) {
+  const dlg = root && root.closest && root.closest('#spDialog');
+  if (dlg) { uiDirty = true; dlg.classList.add('is-dirty'); }
 }
 /* After a save done in place (the dialog stays open): forget the edits so Esc / × do not ask. */
 function uiMarkClean() {
