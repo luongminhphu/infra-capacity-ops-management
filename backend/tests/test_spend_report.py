@@ -61,6 +61,9 @@ def test_totals_by_year_category_vendor(data):
     assert r["byCategory"][0]["sharePct"] == 64.8
     assert [(v["vendor"], v["total"]) for v in r["topVendors"]] == [("Dell", 1_210_000_000), ("Broadcom", 330_000_000), ("FPT", 328_000_000)]
     assert "tăng 366,1%" in r["headline"]
+    # next year empty under the filter: no "giảm 100%" conclusion
+    fw = _report({"categoryIds": [_cat_id("LIC_FIREWALL")]})
+    assert fw["headline"].startswith("Chưa có Opex / Capex nào cho FY 2027") and "giảm" not in fw["headline"]
 
 
 def test_expiring_by_fiscal_quarter_and_decisions(data):
