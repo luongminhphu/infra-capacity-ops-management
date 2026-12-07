@@ -5,7 +5,7 @@ from sqlalchemy import event
 
 from app.database import engine
 from app.spend.models import (
-    ContractPayment, DocBundle, DocLink, PaymentDocument, Proposal, ProposalOpex, QuoteRequest,
+    ContractPayment, DocBundle, OpexItem, DocLink, PaymentDocument, Proposal, ProposalOpex, QuoteRequest,
 )
 
 from test_spend_opex import _login, app_, editor  # noqa: F401  (fixtures)
@@ -48,10 +48,12 @@ def test_opex_chain(editor, db):
     pi = bl["payments"]["items"]
     assert [(x["seq"], x["status"]) for x in pi] == [(1, "paid"), (2, "pending")]
     assert pi[0]["requiredMissing"] == [] and pi[1]["requiredMissing"] == ["Biên bản"] and pi[1]["reached"] is True
-    assert bl["payments"]["state"] == "current" and bl["payments"]["action"]["nav"] == "ct-goto"
+    assert bl["payments"]["state"] == "current"
+    nxt = [b["key"] for b in d["blocks"] if b["next"]]
+    assert nxt == ["payments"] and bl["payments"]["next"]["action"] == "ct-goto" and bl["payments"]["next"]["role"] == "editor"
+    assert all("action" not in b for b in d["blocks"]) and d["inheritedFrom"] is None
     assert [x["code"] for x in bl["docs"]["items"]] == ["HSCT-WS-1"]
     assert bl["quote"]["items"] == [] and bl["quote"]["state"] == "optional"
-    assert all(b["action"]["label"] for b in d["blocks"])
 
 
 def test_capex_quote_and_roles(editor, db, app_):
@@ -67,6 +69,19 @@ def test_capex_quote_and_roles(editor, db, app_):
     assert _get(editor, "other", code).status_code == 400
 
 
+def _count(editor, kind, code):
+    n = [0]
+
+    def count(*a, **k):
+        n[0] += 1
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        assert _get(editor, kind, code).status_code == 200
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+    return n[0]
+
+
 def test_query_count_is_fixed(editor, db):
     counts = []
     for n_contracts in (1, 5):
@@ -74,14 +89,63 @@ def test_query_count_is_fixed(editor, db):
         for i in range(n_contracts):
             _contract(db, f"HD-Q{oid}-{i}", "signed", 1, [(1, "pending")] * (2 if n_contracts == 1 else 4), opex_id=oid)
         db.commit()
-        n = [0]
-
-        def count(*a, **k):
-            n[0] += 1
-        event.listen(engine, "before_cursor_execute", count)
-        try:
-            assert _get(editor, "opex", code).status_code == 200
-        finally:
-            event.remove(engine, "before_cursor_execute", count)
-        counts.append(n[0])
+        counts.append(_count(editor, "opex", code))
     assert counts[0] == counts[1]
+
+
+def test_query_count_paid_capex_renewal(editor, db):
+    paid, capex, renew = [], [], []
+    for n in (1, 4):
+        code, oid = _new_opex(editor)
+        for i in range(n):
+            _contract(db, f"HD-P{oid}-{i}", "signed", 1, [(1, "paid")] * (n + 1), opex_id=oid)
+        db.commit()
+        paid.append(_count(editor, "opex", code))
+        code, pid = _capex(editor)
+        for i in range(n):
+            _contract(db, f"HD-C{pid}-{i}", "signed", 1, [(1, "pending")] * (n + 1), capex_id=pid)
+        db.commit()
+        capex.append(_count(editor, "capex", code))
+        a_code, aid = _new_opex(editor)
+        for i in range(n):
+            _contract(db, f"HD-R{aid}-{i}", "signed", 1, [(1, "pending")] * (n + 1), opex_id=aid)
+        db.commit()
+        b_code, bid = _new_opex(editor)
+        db.query(OpexItem).filter_by(id=bid).update({"renewed_from_id": aid})
+        db.commit()
+        renew.append(_count(editor, "opex", b_code))
+    assert paid[0] == paid[1] and capex[0] == capex[1] and renew[0] == renew[1]
+
+
+def test_renewal_inherits_contract_and_budget(editor, db):
+    a_code, aid = _new_opex(editor)
+    _contract(db, "HD-INH-1", "signed", 1, [(1, "pending")], opex_id=aid)
+    db.commit()
+    b_code, bid = _new_opex(editor)
+    db.query(OpexItem).filter_by(id=bid).update({"renewed_from_id": aid, "amount_gross": 777, "amount_net": 777})
+    db.commit()
+    d = _get(editor, "opex", b_code).json()
+    bl = {b["key"]: b for b in d["blocks"]}
+    assert d["inheritedFrom"] == a_code and d["budget"] == 777
+    ct = bl["contract"]
+    assert ct["inheritedFrom"] == a_code and ct["items"][0]["value"] == 1_100_000_000 and ct["items"][0]["valueOverridden"] is False
+    assert bl["payments"]["inheritedFrom"] == a_code and bl["docs"]["inheritedFrom"] == a_code
+    assert bl["line"]["summary"]["contracts"] == 0 and "inheritedFrom" not in bl["line"]
+
+
+def test_capex_line_state_and_warn_note(editor, db):
+    code, pid = _capex(editor)
+    bl = _blocks(_get(editor, "capex", code))
+    assert bl["line"]["state"] == "current" and bl["line"]["next"]["action"] == "cpx-approve"
+    # paid instalment without documents -> docs block warns with a note
+    ocode, oid = _new_opex(editor)
+    _contract(db, "HD-W-9", "signed", 1, [(1, "paid")], opex_id=oid)
+    db.commit()
+    docs = _blocks(_get(editor, "opex", ocode))["docs"]
+    assert docs["state"] == "warn" and docs["note"]
+
+
+def test_viewer_still_sees_role(editor, db, app_):
+    code, pid = _capex(editor)
+    r = _get(_login(app_, "viewer1"), "capex", code)
+    assert _blocks(r)["line"]["next"]["role"] == "approver"
