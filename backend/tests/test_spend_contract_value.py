@@ -3,7 +3,7 @@ import json
 
 from app.database import SessionLocal
 from app.models import AuditLog
-from app.spend.models import ProposalContract
+from app.spend.models import Proposal, ProposalContract
 
 from test_spend_opex import _login, _opex, admin, app_, editor  # noqa: F401  (fixtures)
 from test_spend_proposals import _create, tpl  # noqa: F401  (fixtures / helper)
@@ -15,10 +15,28 @@ def _contract(editor, **kw):
     return o, c
 
 
+def _approve(code):
+    db = SessionLocal()
+    db.query(Proposal).filter_by(code=code).update({"status": "approved"})
+    db.commit()
+    db.close()
+
+
+def test_opex_contract_follows_live_budget(editor):
+    o, c = _contract(editor)
+    assert c["value"] is None and c["referenceValue"] == 110_000_000 and c["valueSource"] == f"Theo ngân sách khoản Opex {o['code']}"
+    r = editor.put(f"/api/spend/opex/{o['code']}", json={**_opex(assets=[], amountNet=120_000_000), "rowVersion": o["rowVersion"]})
+    assert r.status_code == 200, r.text
+    assert editor.get(f"/api/spend/contracts/{c['code']}").json()["referenceValue"] == 132_000_000
+    r = editor.post(f"/api/spend/contracts/{c['code']}/payments", json={"title": "Đợt", "percent": 30}).json()
+    assert r["items"][0]["amount"] == 39_600_000
+
+
 def test_created_from_opex_and_edited_after_signing(app_, editor):
     approver = _login(app_, "approver1")
     o, c = _contract(editor)
-    assert (c["value"], c["valueSource"]) == (110_000_000, f"Theo khoản Opex {o['code']}")
+    assert approver.put(f"/api/spend/contracts/{c['code']}/value", json={}).status_code == 400      # key missing: not a clear
+    approver.put(f"/api/spend/contracts/{c['code']}/value", json={"value": 110_000_000, "note": f"Theo khoản Opex {o['code']}"})
     ok = approver.post(f"/api/spend/contracts/{c['code']}/sign", files={"file": ("ky.pdf", b"%PDF-1.7 signed")})
     assert ok.status_code == 200 and ok.json()["status"] == "signed"
     url = f"/api/spend/contracts/{c['code']}/value"
@@ -27,8 +45,8 @@ def test_created_from_opex_and_edited_after_signing(app_, editor):
     d = approver.put(url, json={"value": 99_000_000, "note": "Theo hợp đồng đã ký"}).json()
     assert (d["value"], d["valueSource"]) == (99_000_000, "Theo hợp đồng đã ký")
     db = SessionLocal()
-    row = db.query(AuditLog).filter_by(action="spend.contract.value").one()
-    detail = json.loads(row.detail)
+    rows = [json.loads(r.detail) for r in db.query(AuditLog).filter_by(action="spend.contract.value")]
+    detail = next(d for d in rows if d["code"] == c["code"] and d["after"]["value"] == 99_000_000)
     db.close()
     assert detail["before"]["value"] == 110_000_000 and detail["after"]["value"] == 99_000_000
     # Percent instalments use the contract value, not the Opex budget; the one completing 100 % takes the remainder.
@@ -41,6 +59,8 @@ def test_created_from_opex_and_edited_after_signing(app_, editor):
 
 def test_explicit_value_and_proposal_link(editor, tpl):
     p, o = _create(editor, tpl)
+    assert editor.post("/api/spend/contracts", json={"title": "HĐ", "opexCode": o["code"], "proposalCode": p["code"]}).status_code == 400
+    _approve(p["code"])
     c = editor.post("/api/spend/contracts", json={"title": "HĐ", "opexCode": o["code"], "proposalCode": p["code"],
                                                   "value": 50_000_000, "valueNote": "Theo thương lượng"}).json()
     assert (c["value"], c["valueSource"]) == (50_000_000, "Theo thương lượng")

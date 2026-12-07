@@ -2,7 +2,7 @@
 from app.database import SessionLocal
 from app.spend import payments as payment_ops
 from app.spend.models import (
-    OpexItem, Proposal, Quotation, QuoteRequest, SpendVendor,
+    Contract, ContractPayment, OpexItem, Proposal, Quotation, QuoteRequest, SpendVendor,
 )
 
 from test_spend_opex import _login, _opex, admin, app_, editor  # noqa: F401  (fixtures)
@@ -43,11 +43,33 @@ def test_split_and_full(editor, app_):
     assert _plan(editor, c3, template="split", parts=[50, 49]).status_code == 400
     assert _plan(editor, c3, template="split", parts=[100]).status_code == 400
     assert _plan(editor, c3, template="nope").status_code == 400
-    assert _plan(editor, c3, template="split", parts=[60, 40], value=1).json()["contractValue"] == 100_000_000   # value ignored: contract has one
+    assert _plan(editor, c3, template="split", parts=[60, 40], value=1_000).json()["contractValue"] == 1_000       # no own value yet: stored
+    _, c5 = _opex_contract(editor, cycle="yearly", value=7_000_000)
+    r = _plan(editor, c5, template="full", value=8_000_000)                                                  # differs from stored value
+    assert r.status_code == 409 and "7.000.000" in r.text
+    assert _plan(editor, c5, template="full", value=7_000_000).status_code == 200                           # same value: ignored
     approver = _login(app_, "approver1")
     _, c4 = _opex_contract(editor, cycle="yearly")
     approver.put(f"/api/spend/contracts/{c4['code']}/value", json={"value": None})                  # back to the Opex budget: still usable
     assert _plan(editor, c4, template="full").json()["items"][0]["amount"] == 100_000_000
+
+
+def test_plan_rejects_tiny_value_and_survives_race(editor, monkeypatch):
+    _, c = _opex_contract(editor, cycle="yearly", value=3)
+    assert _plan(editor, c, template="split", parts=[1] * 6).status_code == 400      # 3 đ over 6 instalments -> 0 / negative
+    assert editor.get(f"/api/spend/contracts/{c['code']}/payments").json()["items"] == []
+    from app.routers import spend_payments
+    _, c = _opex_contract(editor, cycle="yearly")
+
+    def racer(db):      # another request wins after the "no instalments yet" check
+        other = SessionLocal()
+        cid = other.query(Contract.id).filter_by(code=c["code"]).scalar()
+        other.add(ContractPayment(contract_id=cid, seq=1, status="pending", title="x", amount=1, row_version=1, created_by="t"))
+        other.commit()
+        other.close()
+        return []
+    monkeypatch.setattr(spend_payments, "_default_docs", racer)
+    assert _plan(editor, c, template="split", parts=[50, 50]).status_code == 409
 
 
 def test_checklist_defaults(editor):
@@ -71,6 +93,10 @@ def test_cycle_quarters_and_edges(editor):
     d = _plan(editor, c, template="cycle").json()
     assert [i["dueDate"] for i in d["items"]] == ["2027-01-31", "2027-02-28", "2027-03-31"]
     assert sum(i["amount"] for i in d["items"]) == 100_000_000
+    _, c = _opex_contract(editor, cycle="monthly", start="2027-01-31", end="2027-04-30")      # day 31: periods tile
+    d = _plan(editor, c, template="cycle").json()
+    assert [i["title"] for i in d["items"]] == ["Kỳ 31/01/2027 – 27/02/2027", "Kỳ 28/02/2027 – 30/03/2027",
+                                                "Kỳ 31/03/2027 – 29/04/2027", "Kỳ 30/04/2027 – 30/04/2027"]
     _, c = _opex_contract(editor, cycle="monthly", start="2027-01-01", end="2032-12-31")      # 72 periods
     assert _plan(editor, c, template="cycle").status_code == 400
     _, c = _opex_contract(editor, cycle="one_time")
@@ -117,13 +143,19 @@ def test_value_from_chosen_quote(editor, tpl):
     db.add(q)
     db.flush()
     qr.selected_quotation_id, qr.status = q.id, "selected"
-    db.query(Proposal).filter_by(code=p["code"]).update({"quote_request_id": qr.id})
+    db.query(Proposal).filter_by(code=p["code"]).update({"quote_request_id": qr.id, "status": "approved"})
     db.commit()
-    vid = v.id
+    vid, qid = v.id, q.id
     db.close()
     c = editor.post("/api/spend/contracts", json={"title": "HĐ", "opexCode": o["code"], "proposalCode": p["code"]})
     assert c.status_code == 200, c.text
     c = c.json()
+    assert c["value"] is None and c["vendorId"] == vid          # no stated VAT: vendor applies, value does not
+    db = SessionLocal()
+    db.query(Quotation).filter_by(id=qid).update({"stated_vat": 5_000_000})
+    db.commit()
+    db.close()
+    c = editor.post("/api/spend/contracts", json={"title": "HĐ", "opexCode": o["code"], "proposalCode": p["code"]}).json()
     assert c["value"] == 55_000_000 and c["vendorId"] == vid and c["valueSource"] == "Theo báo giá NCCB · BG-2026-9001"
     d = editor.get(f"/api/spend/contracts/{c['code']}").json()
     assert [x["code"] for x in d["related"]["proposals"]] == [p["code"]] and [x["code"] for x in d["related"]["quotes"]] == ["BG-2026-9001"]

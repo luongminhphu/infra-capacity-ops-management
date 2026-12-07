@@ -60,7 +60,7 @@ def _doc(db: Session, p: ContractPayment, doc_id: int) -> PaymentDocument:
 
 def contract_value(db: Session, c: Contract) -> Optional[int]:
     """Value after VAT: the contract's own, else the linked Opex item / total of the Capex project's items."""
-    if c.value_amount is not None:
+    if c.value_amount:      # 0 counts as unset: the live budget applies
         return c.value_amount
     if c.opex_id:
         return execution.budgets(db, opex_ids=[c.opex_id]).get(("opex", c.opex_id))
@@ -197,10 +197,14 @@ def plan_payments(code: str, request: Request, data: Dict[str, Any] = Body(...),
     c = _contract(db, code)
     if db.query(ContractPayment.id).filter_by(contract_id=c.id).first():
         raise HTTPException(409, "Hợp đồng đã có đợt thanh toán — xoá các đợt hiện có trước khi tạo lịch theo mẫu.")
-    if data.get("value") is not None and c.value_amount is None:
-        c.value_amount, c.value_note = service._money(data["value"], "Giá trị hợp đồng"), "Nhập khi lập lịch đợt thanh toán"
-        service.audit(db, user, request, "spend.contract.value", code=c.code, before={"value": None, "note": None},
-                      after={"value": c.value_amount, "note": c.value_note})
+    if data.get("value") is not None:
+        given = service._money(data["value"], "Giá trị hợp đồng")
+        if c.value_amount and given != c.value_amount:
+            raise HTTPException(409, f"Hợp đồng đã có giá trị {c.value_amount:,} — sửa giá trị trước.".replace(",", "."))
+        if not c.value_amount:
+            c.value_amount, c.value_note = given, "Nhập khi lập lịch đợt thanh toán"
+            service.audit(db, user, request, "spend.contract.value", code=c.code, before={"value": None, "note": None},
+                          after={"value": c.value_amount, "note": c.value_note})
     value = contract_value(db, c)
     if not value:
         _bad("Hợp đồng chưa có giá trị — nhập giá trị hợp đồng để chia đợt.")
@@ -223,20 +227,22 @@ def plan_payments(code: str, request: Request, data: Dict[str, Any] = Body(...),
             starts.append(s)
             if len(starts) > MAX_PAYMENTS:
                 _bad(f"Lịch theo kỳ có hơn {MAX_PAYMENTS} đợt — kiểm tra lại thời hạn khoản Opex.")
-        ends = [min(budget_plan.add_months(s, months) - dt.timedelta(days=1), o.end_date) for s in starts]
+        ends = [n - dt.timedelta(days=1) for n in starts[1:]] + [o.end_date]       # periods tile exactly, even for day 29-31
         amounts = payment_ops.split(value, [Decimal(1)] * len(starts))
         rows = [(f"Kỳ {s:%d/%m/%Y} – {e:%d/%m/%Y}", None, s, a) for s, e, a in zip(starts, ends, amounts)]
     else:
         _bad("Mẫu lịch phải là full, split hoặc cycle.")
-    docs = _default_docs(db)
-    for seq, (title, pct, due, amount) in enumerate(rows, 1):
-        p = ContractPayment(contract_id=c.id, seq=seq, status="pending", created_by=user.username, row_version=1, title=title,
-                            percent=pct, amount=amount, due_date=due if template == "cycle" else None)
-        db.add(p)
-        db.flush()
-        db.add_all([PaymentDocument(payment_id=p.id, name=n, required=r, sort_order=i) for i, (n, r) in enumerate(docs)])
-    service.audit(db, user, request, "spend.payment.plan", code=c.code, template=template, count=len(rows), value=value)
+    if any(r[3] <= 0 for r in rows):
+        _bad("Giá trị nhỏ hơn số đợt — giảm số đợt hoặc nhập số tiền tay.")
     try:
+        docs = _default_docs(db)
+        for seq, (title, pct, due, amount) in enumerate(rows, 1):
+            p = ContractPayment(contract_id=c.id, seq=seq, status="pending", created_by=user.username, row_version=1, title=title,
+                                percent=pct, amount=amount, due_date=due if template == "cycle" else None)
+            db.add(p)
+            db.flush()
+            db.add_all([PaymentDocument(payment_id=p.id, name=n, required=r, sort_order=i) for i, (n, r) in enumerate(docs)])
+        service.audit(db, user, request, "spend.payment.plan", code=c.code, template=template, count=len(rows), value=value)
         db.commit()
     except IntegrityError as exc:
         db.rollback()

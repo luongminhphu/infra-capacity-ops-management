@@ -19,6 +19,7 @@ from ..spend.models import (
     QuoteRequest, SpendFile, SpendVendor,
 )
 from ..spend.roles import require_spend
+from . import spend_payments
 from ..timeutil import to_iso_utc
 
 router = APIRouter(prefix="/api/spend/contracts", tags=["spend-contracts"], dependencies=[Depends(require_feature("spend"))])
@@ -82,8 +83,12 @@ def _detail(db: Session, c: Contract) -> Dict[str, Any]:
     fl = {f.id: f for f in db.query(SpendFile).filter(SpendFile.id.in_([v.file_id for v in versions] + [c.signed_file_id or 0]))}
     signed = fl.get(c.signed_file_id)
     link = _links(db, [c])[c.id]
+    ref = spend_payments.contract_value(db, c)
+    summary = _summary(c, link, vendor.name if vendor else None)
+    if not c.value_amount:
+        summary["valueSource"] = f"Theo ngân sách {'khoản Opex' if link['linkKind'] == 'opex' else 'dự án Capex'} {link['linkCode']}"
     return {
-        **_summary(c, link, vendor.name if vendor else None),
+        **summary, "referenceValue": ref,
         "step": workflow.contract_step(workflow.contract_facts(db, [c])[c.id]), **_flow_related(db, c, link),
         "note": c.note, "createdBy": c.created_by, "createdAt": to_iso_utc(c.created_at),
         "finalizedAt": to_iso_utc(c.finalized_at), "finalizedBy": c.finalized_by,
@@ -107,6 +112,8 @@ def _proposal_for(db: Session, code: str, opex: Optional[OpexItem], capex: Optio
     p = db.query(Proposal).filter_by(code=code).first()
     if not p:
         raise HTTPException(400, f"Không có tờ trình {code}.")
+    if p.status != "approved":
+        raise HTTPException(400, f"Tờ trình {code} chưa được duyệt.")
     ok = (p.capex_project_id == capex.id) if capex else bool(db.get(ProposalOpex, (p.id, opex.id)))
     if not ok:
         raise HTTPException(400, f"Tờ trình {code} không thuộc cùng khoản Opex / dự án Capex với hợp đồng.")
@@ -177,16 +184,15 @@ def create_contract(request: Request, data: Dict[str, Any] = Body(...), user: Us
         if not p:
             raise HTTPException(400, f"Không có dự án Capex {capex_code}.")
         c.capex_project_id, year = p.id, p.fiscal_year
-    if opex_code:
-        c.value_amount, c.value_note = o.amount_gross, f"Theo khoản Opex {o.code}"
     proposal = _proposal_for(db, str(data["proposalCode"]).strip(), o if opex_code else None, None if opex_code else p) \
         if data.get("proposalCode") else None
     q = _chosen_quote(db, proposal) if proposal else None
-    total = prices.quote_total_vnd(q) if q else None
-    if total:
-        req = db.get(QuoteRequest, q.request_id)
-        c.value_amount, c.value_note = total, f"Theo báo giá {service.vendor_label(db.get(SpendVendor, q.vendor_id))} · {req.code}"
+    if q:
         c.vendor_id = q.vendor_id
+        total = prices.quote_total_vnd(q)
+        if total and q.stated_vat is not None:      # a total without a stated VAT may be pre-VAT: not a safe contract value
+            req = db.get(QuoteRequest, q.request_id)
+            c.value_amount, c.value_note = total, f"Theo báo giá {service.vendor_label(db.get(SpendVendor, q.vendor_id))} · {req.code}"
     if data.get("value") is not None:
         c.value_amount, c.value_note = service._money(data["value"], "Giá trị hợp đồng"), service._text(data.get("valueNote"), "nguồn giá trị", 255)
     if data.get("vendorId") or data.get("vendorName"):
@@ -233,6 +239,8 @@ def set_value(code: str, request: Request, data: Dict[str, Any] = Body(...), use
               db: Session = Depends(get_db)):
     """Any status, signed included: the signed value may differ from the quotation. null = back to the Opex / Capex budget."""
     c = _contract(db, code)
+    if "value" not in data:
+        raise HTTPException(400, "Thiếu trường value (null = quay về ngân sách khoản Opex / dự án Capex).")
     before = {"value": c.value_amount, "note": c.value_note}
     c.value_amount = None if data.get("value") is None else service._money(data["value"], "Giá trị hợp đồng")
     c.value_note = service._text(data.get("note"), "nguồn giá trị", 255) if c.value_amount is not None else None
