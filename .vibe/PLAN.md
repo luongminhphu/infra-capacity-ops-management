@@ -56,7 +56,7 @@ Chủ sản phẩm chọn: tự động hoá chuỗi trước; phạm vi P0 + P1
 | G-4a | Thuật ngữ + ⓘ + trạng thái rỗng: Ngân sách / Kế hoạch / Nhập Excel | G-3 | Thấp | done |
 | G-4b | Thuật ngữ + ⓘ: Hợp đồng / Đợt / Tờ trình / Hồ sơ | F-13, G-4a | Thấp | done |
 | G-5 | Bộ lọc nhớ được (hash + uiPref), Opex dùng uiListKeys / uiPaneOrDialog | G-4a | TB | todo |
-| G-6 | Tờ trình: danh sách → khung chi tiết | F-15 | TB | todo |
+| G-6 | Tờ trình: danh sách → khung chi tiết | F-15 | TB | done |
 | G-40 | Phần thêm để lên 40/40: X-1..X-12 + spike S-1 trong `.vibe/GAP.md` §4 (Gate 1 trước khi code) | G-6 | Cao | todo |
 | F-16 | Tạo dữ liệu demo đủ Opex / đợt / hồ sơ trước critique; Gate 2, /simplify, /security-review, docs, critique lại | tất cả | — | todo |
 
