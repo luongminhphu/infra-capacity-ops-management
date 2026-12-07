@@ -217,8 +217,8 @@ async function ppOpenDetail(code, note, focus) {
       ${p.approvedAt ? dl('Duyệt', `${esc(p.approvedBy || '')} · ${spDate(p.approvedAt)}`) : ''}
     </dl>
     ${p.contextNote ? `<p class="sp-desc">${esc(p.contextNote)}</p>` : ''}
-    <h4 class="sp-h">Gắn với</h4>${linkedQuote}${p.capex || p.opex.length ? linked : ""}
-    <h4 class="sp-h">Hợp đồng liên quan</h4>${contracts}
+    <h3 class="sp-h">Gắn với</h3>${linkedQuote}${p.capex || p.opex.length ? linked : ""}
+    <h3 class="sp-h">Hợp đồng liên quan</h3>${contracts}
     ${spCan('editor') ? '<div class="sp-inline"><input type="text" id="ppContract" list="ppContractList" maxlength="20" placeholder="Mã hợp đồng HD-…" aria-label="Mã hợp đồng"><button class="btn btn-secondary btn-sm" type="button" id="ppLink">Gắn hợp đồng</button><datalist id="ppContractList"></datalist></div>' : ''}
     ${edit}`;
   const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;

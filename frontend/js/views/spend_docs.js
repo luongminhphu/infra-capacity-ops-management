@@ -277,15 +277,15 @@ function dbShow(b, focus) {
     ${analyzing ? uiLoading('AI đang phân tích — trang tự cập nhật khi xong…') : ''}
     ${b.analyzeNote ? `<p class="muted-sub">${esc(b.analyzeNote)}</p>` : ''}
     ${b.status === 'failed' ? uiNote('Phân tích bị lỗi hoặc quá thời gian. Bấm “Phân tích lại bằng AI” để chạy lại, hoặc tự chia tài liệu bằng cách bấm vạch giữa hai trang.', 'warn') : ''}
-    <h4 class="sp-h">Các trang</h4>
+    <h3 class="sp-h">Các trang</h3>
     <p class="panel-sub">Bấm ảnh để phóng to; bấm vạch giữa hai trang để cắt hoặc nối. Màu và nhãn phía trên cho biết loại tài liệu.</p>
     <div id="dbPages"></div>
-    <h4 class="sp-h">Tài liệu</h4>
+    <h3 class="sp-h">Tài liệu</h3>
     <div id="dbItems"></div>
     ${dbHistoryHtml(b)}
-    <h4 class="sp-h">Liên kết</h4>
+    <h3 class="sp-h">Liên kết</h3>
     <div id="dbLinks"></div>
-    ${b.status === 'split' && b.links.some(l => l.kind === 'payment') ? '<h4 class="sp-h">Gắn vào hồ sơ đợt thanh toán</h4><div id="dbSuggest"></div>' : ''}
+    ${b.status === 'split' && b.links.some(l => l.kind === 'payment') ? '<h3 class="sp-h">Gắn vào hồ sơ đợt thanh toán</h3><div id="dbSuggest"></div>' : ''}
     ${b.status === 'split' && dbCanEdit() && b.links.some(l => l.code && ['contract', 'payment', 'opex', 'capex'].includes(l.kind)) ? '<div id="dbPending"></div>' : ''}`;
   const can = key === 'retry' ? dbCanEdit() && b.aiEnabled : !!(key && ed);
   const head = analyzing ? { state: 'Chờ AI: phân tích xong' }
@@ -508,7 +508,7 @@ async function dbLoadPending(b) {
     (await Promise.all(queries.map(q => api.spendPayments.allPayments({ query: { status: 'open', ...q } })))).forEach(r => r.items.forEach(p => found.set(p.id, p)));
     const rows = [...found.values()].filter(p => p.status === 'pending').map(p => `<li class="db-sug"><span class="db-sug-t"><b>${spRefLink(p.contractCode)} · đợt ${esc(p.seq)}</b><span class="muted-sub">${esc(p.title)}${p.reached === false ? ' · chưa đến bước thanh toán' : ''}</span></span>
         <button class="btn btn-secondary btn-sm" type="button" data-db-bulk="${esc(p.contractCode)}:${esc(p.id)}">Gắn vào đợt ${esc(p.seq)}</button></li>`);
-    mount.innerHTML = rows.length ? `<h4 class="sp-h">Đợt chưa nộp hồ sơ</h4><ul class="db-sugs">${rows.join('')}</ul>` : '';
+    mount.innerHTML = rows.length ? `<h3 class="sp-h">Đợt chưa nộp hồ sơ</h3><ul class="db-sugs">${rows.join('')}</ul>` : '';
   } catch (err) { mount.innerHTML = uiError(err.message); return; }
   mount.onclick = (e) => {
     if (spHandleRef(e)) return;
@@ -531,7 +531,7 @@ function dbSuggestHtml(b, link, d) {
 
 /* ---------------------------------------------------------------- block on project / contract / payment / Capex details */
 function dbLinkedBlock(kind, id) {
-  return `<h4 class="sp-h">Hồ sơ chứng từ</h4><div class="db-linked" data-db-kind="${esc(kind)}" data-db-id="${esc(id)}">${uiLoading('Đang tải…')}</div>`;
+  return `<h3 class="sp-h">Hồ sơ chứng từ</h3><div class="db-linked" data-db-kind="${esc(kind)}" data-db-id="${esc(id)}">${uiLoading('Đang tải…')}</div>`;
 }
 
 /* root: an element or a NodeList; a block already filled is not loaded twice. */

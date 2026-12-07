@@ -110,6 +110,7 @@
 .src-result.err,.src-result.error{color:var(--status-crit);}
 .ui-dialog-narrow{width:min(480px,94vw);}
 .sp-import-dlg{width:min(1180px,96vw);}
+.sp-import-dlg .panel-sub{max-width:70ch;}
 .sp-imp-sum{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin:var(--space-3) 0;font-size:var(--fs-caption);color:var(--text-secondary);}
 .sp-imp-table{max-height:52vh;overflow:auto;}
 
@@ -135,7 +136,7 @@
 .sp-dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2) var(--space-5);margin:0 0 var(--space-3);}
 .sp-dl-item{display:flex;flex-direction:column;gap:2px;min-width:0;}
 .sp-dl dt{font-size:var(--fs-caption);line-height:var(--lh-caption);color:var(--text-secondary);}
-.sp-dl dd{margin:0;font-size:var(--fs-body-sm);line-height:var(--lh-body-sm);font-variant-numeric:var(--numeric-features);overflow-wrap:anywhere;}
+.sp-dl dd{margin:0;font-size:var(--fs-body-sm);line-height:var(--lh-body-sm);font-variant-numeric:var(--numeric-features);overflow-wrap:anywhere;text-wrap:pretty;}
 .sp-desc{white-space:pre-wrap;font-size:var(--fs-body-sm);color:var(--text-secondary);margin:0 0 var(--space-3);}
 .sp-h{font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);margin:var(--space-4) 0 var(--space-2);}
 .sp-link{padding:0 var(--space-1);height:auto;min-height:24px;color:var(--text-brand);}
@@ -226,7 +227,7 @@
 @media (max-width:640px){.pp-rec-row{grid-template-columns:1fr 1fr;}}
 /* Thanh toán hợp đồng (spend_payment.js) */
 .pay-summary{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-5);font-size:var(--fs-body-sm);margin-bottom:var(--space-2);font-variant-numeric:var(--numeric-features);}
-.pay-item{border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:var(--space-2);}
+.pay-item{border-top:1px solid var(--border-subtle);}
 .pay-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.1fr);gap:var(--space-3);align-items:center;padding:var(--space-2) var(--space-3);cursor:pointer;font-size:var(--fs-body-sm);}
 .pay-row:hover,.pay-row:focus-visible{background:var(--overlay-hover);}
 .pay-row:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-2px;}
@@ -1312,7 +1313,7 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .db-cut{align-self:center;display:inline-flex;align-items:center;justify-content:center;width:var(--space-5);min-height:var(--control-h-lg);padding:0;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--text-secondary);}
 button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);color:var(--text-primary);}
 .db-cut.on{color:var(--text-primary);box-shadow:inset 0 0 0 2px var(--db-c,var(--border-strong));}
-.db-item{margin:0 0 var(--space-3);padding:var(--space-3);border:1px solid var(--border-subtle);border-left:4px solid var(--db-c);border-radius:var(--radius-sm);min-width:0;}
+.db-item{margin:0;padding:var(--space-3);border:0;border-top:1px solid var(--border-subtle);border-left:4px solid var(--db-c);min-width:0;}
 .db-item legend{padding:0 var(--space-1);font-weight:var(--fw-semibold);}
 .db-file{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-top:var(--space-2);}
 .db-chips,.db-sugs{list-style:none;margin:0 0 var(--space-2);padding:0;display:flex;flex-wrap:wrap;gap:var(--space-2);}
@@ -1543,3 +1544,7 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 /* Tài chính: nhóm chế độ xem ngoài danh sách tách đôi (Quản lý dự án, Kế hoạch năm sau) dùng chung .hm-views. */
 .rn-views{margin:var(--space-2) 0 var(--space-3);}
 .panel-toolbar .hm-views{flex:none;}
+
+/* Tài chính: đoạn mô tả không dài quá ~70 ký tự / dòng và không để một chữ đứng một mình ở dòng cuối. */
+#spendMount .panel-head > div:first-child{max-width:60ch;}
+#spendMount p.muted-sub,.sp-dialog p.muted-sub,.sp-detail p.muted-sub{text-wrap:pretty;}

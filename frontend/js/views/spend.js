@@ -130,7 +130,7 @@ function spRefsHtml(refs) {
     ...(refs.projects || []).map(r => `<li>Dự án ${lk(r.code)} ${esc(r.name)}</li>`),
     ...refs.planLines.map(r => `<li>Kế hoạch FY ${esc(r.fiscalYear)} · v${esc(r.version)} · ${esc(r.title)}${r.applied ? ` ${uiTag('Đã áp dụng')}` : ''}</li>`),
   ];
-  return rows.length ? `<h4 class="sp-h">Liên quan</h4><ul class="sp-files">${rows.join('')}</ul>` : '';
+  return rows.length ? `<h3 class="sp-h">Liên quan</h3><ul class="sp-files">${rows.join('')}</ul>` : '';
 }
 /* Ref links, "Tờ trình" / "Báo giá" codes and the next-step button open objects of other pages; shared by both details. */
 function spHandleRef(e) {
@@ -156,7 +156,7 @@ function spExecHtml(ex, contracts = [], extraButtons = '') {
   const list = contracts.length ? `<ul class="sp-files">${contracts.map(c => `<li>${spRefLink(c.code)}
       ${esc(c.title)} ${uiTag(c.statusLabel)}<span class="muted-sub">${c.payments ? `Đã trả ${spMoney(c.paid)} / lịch ${spMoney(c.scheduled)}` : 'Chưa khai đợt thanh toán'}</span></li>`).join('')}</ul>` : '';
   const create = spCan('editor') ? '<button class="btn btn-ghost btn-sm" type="button" data-ct-new-for="1"><i data-lucide="plus"></i>Tạo hợp đồng</button>' : '';
-  return `<h4 class="sp-h">Hợp đồng & thanh toán</h4>
+  return `<h3 class="sp-h">Hợp đồng & thanh toán</h3>
     <div class="sp-exec">
       <div class="sp-exec-head">${ex.level === 'na' ? uiTag(ex.note) : spPill(ex.level, UI_LEVELS[ex.level][1])}${ex.note && ex.level !== 'na' ? `<b>${esc(ex.note)}</b>` : ''}<span>Đã trả <b>${spMoney(ex.paid)}</b> / ngân sách ${spMoney(ex.budget)}</span></div>
       <span class="sr-bar sp-exec-bar" aria-hidden="true"><span style="width:${pct.toFixed(1)}%"></span></span>
@@ -188,7 +188,7 @@ function spLegacyHtml(it) {
       <div class="field"><span class="field-label">PDF đã ký</span>${uiDropzone('lgFile', 'Chọn bản ký (PDF)', 'Không bắt buộc', '.pdf')}</div>
       <label class="field"><span>Ngày ký</span><input data-date id="lgSignedAt"></label>
     </div>
-    <h5 class="pp-rec-title">Đợt đã trả</h5>
+    <h4 class="pp-rec-title">Đợt đã trả</h4>
     <div id="lgRows">${spLegacyRow()}</div>
     <p class="src-result" id="spLgMsg" role="status"></p>
     <div class="sim-actions">
@@ -355,7 +355,7 @@ function spRenderPage() {
         ${spFilterChip(filterLabels)}
         <div class="sp-search-row">
           <label class="sr-only" for="spQ">Tìm Opex</label>
-          <input id="spQ" type="search" data-sp-filter="q" value="${esc(f.q)}" placeholder="Mã, dịch vụ, NCC, HĐ / PO, serial…">
+          <input id="spQ" type="search" data-sp-filter="q" value="${esc(f.q)}" placeholder="Mã, dịch vụ, NCC, serial…">
           <details class="sp-more"${extraFilters ? ' open' : ''}><summary>Lọc${extraFilters ? ` <span class="n">${extraFilters}</span>` : ''}</summary>
             <div class="sp-filters sp-filters-pop">
               <label class="field"><span>Năm tài chính</span><select data-sp-filter="fy">${spOpt('', 'Tất cả', f.fy)}${m.fiscalYears.map(y => spOpt(y, `FY ${y}`, f.fy)).join('')}</select></label>
@@ -462,13 +462,22 @@ function spMsg(text, ok, reopen, opts) {
 }
 /* `text` of the delete confirmation + its undo goes above the list (selector `#spListMsg`): it outlives the closed detail and shows on an empty list. */
 const spListNotice = (text, undo) => spMsg(text, true, null, { undo, target: '#spListMsg' });
+const SP_MAX_BUTTONS = 4;
 /* Head of every Finance detail pane / dialog (D16): ([primary] | state) [secondary…] [⋯ more]. A primary / secondary entry is ready button
    HTML or { attr, label, cls }; `state` = plain text ("Chờ …" / "Đã xong — …", spHead) shown as a neutral tag when there is no primary;
    `more` = [{ attr, label, danger, title }] for rare / destructive commands (Xoá, Ngừng, Huỷ…); labels are fixed strings, not user data. */
 function spActionsHtml({ primary = '', state = '', secondary = [], more = [] }) {
   const b = (x) => typeof x === 'string' ? x : `<button class="btn ${x.cls || 'btn-secondary'} btn-sm" type="button" ${x.attr}>${x.label}</button>`;
   const head = primary || (state ? uiTag(state) : '');
-  return `<div class="sp-actions">${[head, ...secondary].filter(Boolean).map(b).join('')}${uiMoreMenu(more)}</div>`;
+  // at most SP_MAX_BUTTONS buttons (⋯ included): the last plain buttons move into the ⋯ menu with the same attributes
+  const item = (x) => { if (typeof x !== 'string') return { attr: x.attr, label: x.label }; const m = x.match(/^<button class="btn[^"]*" type="button" ([^>]*)>(.*)<\/button>$/s); return m && { attr: m[1], label: m[2] }; };
+  let list = secondary.filter(Boolean), extra = [];
+  const room = SP_MAX_BUTTONS - (primary ? 1 : 0);
+  if (list.length + (more.some(Boolean) ? 1 : 0) > room) {
+    const cut = list.slice(room - 1).map(item);
+    if (cut.every(Boolean)) { extra = cut; list = list.slice(0, room - 1); }
+  }
+  return `<div class="sp-actions">${[head, ...list].filter(Boolean).map(b).join('')}${uiMoreMenu([...extra, ...more])}</div>`;
 }
 /* Close the Finance dialog when it is open (a pane or another page takes over). */
 function spCloseDialog() { const d = $('#spDialog'); if (d && d.open) d.close(); }
@@ -535,8 +544,8 @@ async function spOpenDetail(code, focus) {
     ${spLegacyHtml(it)}
     ${dbLinkedBlock('opex', it.id)}
     ${spCan('editor') ? '<div class="sp-inline"><button class="btn btn-ghost btn-sm" type="button" data-sp-upload-docs="1"><i data-lucide="upload"></i>Tải hồ sơ cho mục này</button></div>' : ''}
-    <h4 class="sp-h">Thiết bị liên quan</h4>${assets}
-    <h4 class="sp-h">File đính kèm</h4>${filesHtml}
+    <h3 class="sp-h">Thiết bị liên quan</h3>${assets}
+    <h3 class="sp-h">File đính kèm</h3>${filesHtml}
     <details class="sp-history" id="spHistory"><summary>Lịch sử thay đổi</summary><div class="muted-sub">Đang tải…</div></details>`;
   const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
   const renewIsStep = nx && nx.action === 'renew';
@@ -694,7 +703,7 @@ async function spOpenForm(it) {
       ${it ? '' : `<label class="field"><span>Trạng thái</span><select name="status">${spOpt('active', 'Đang hiệu lực', v.status)}${spOpt('planned', 'Dự kiến (kế hoạch)', v.status)}</select></label>`}
       <label class="field sp-span2"><span>Mô tả</span><textarea name="description" rows="2" maxlength="5000">${esc(v.description || '')}</textarea></label>
     </div>
-    <h4 class="sp-h">Thiết bị liên quan</h4>
+    <h3 class="sp-h">Thiết bị liên quan</h3>
     <div id="spAssets">${(v.assets || []).map(spAssetRow).join('')}</div>
     <button class="btn btn-ghost btn-sm" type="button" id="spAssetAdd"><i data-lucide="plus"></i>Thêm thiết bị</button>
     <datalist id="spVendorList">${m.vendors.filter(x => x.active).map(x => `<option value="${esc(x.name)}"></option>`).join('')}</datalist>

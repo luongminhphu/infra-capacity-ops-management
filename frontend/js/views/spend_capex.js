@@ -153,12 +153,12 @@ async function cpxOpenDetail(code, focus) {
     const box = canConfirm && o && o.state === 'managed'
       ? `<input type="checkbox" data-cpx-pick="${esc(o.code)}" aria-label="Chọn ${esc(o.code)} để xác nhận">` : '';
     return `<tr><td>${box}</td>
-      <td class="wrap">${esc(it.description)}<span class="muted-sub">${esc(it.categoryName || '')} · ${esc(it.vendorName || 'chưa có NCC')}</span></td>
+      <td class="wrap">${esc(it.description)}<span class="muted-sub">${esc(it.categoryName || '')} · ${esc(it.vendorName || 'chưa có NCC')}</span>
+        <span class="muted-sub">${it.coverageYears ? `Đi kèm ${esc(it.coverageYears)} năm` : 'Không có thời hạn đi kèm'} · từ ${spDate(it.startDate || p.goLiveDate)}</span></td>
       <td class="num">${spMoney(it.amountGross)}</td>
-      <td class="num">${it.coverageYears ? `${esc(it.coverageYears)} năm` : '—'}<span class="muted-sub">từ ${spDate(it.startDate || p.goLiveDate)}</span></td>
       <td>${cpxPlanCell(it)}</td><td>${opexCell}</td></tr>`;
   }).join('');
-  const orphans = p.orphanOpex.length ? `<h4 class="sp-h">Opex của dự án không còn gắn hạng mục</h4>
+  const orphans = p.orphanOpex.length ? `<h3 class="sp-h">Opex của dự án không còn gắn hạng mục</h3>
     <p class="panel-sub">Hạng mục đã bị xoá sau khi khoản Opex được xác nhận hoặc sửa tay — xem lại và ngừng nếu không còn cần.</p>
     <ul class="sp-files">${p.orphanOpex.map(o => `<li>${spRefLink(o.code)} ${esc(o.title)} <span class="muted-sub">FY ${esc(o.fiscalYear)} · ${spMoney(o.amountGross)}</span></li>`).join('')}</ul>` : '';
   const dl = (label, value) => `<div class="sp-dl-item"><dt>${label}</dt><dd>${value}</dd></div>`;
@@ -176,10 +176,10 @@ async function cpxOpenDetail(code, focus) {
       ${dl('Cập nhật', `${esc(p.updatedBy || p.createdBy)} · ${esc(spTime(p.updatedAt || p.createdAt))}`)}
     </dl>
     ${p.description ? `<p class="sp-desc">${esc(p.description)}</p>` : ''}
-    <h4 class="sp-h">Hạng mục và Opex gia hạn${uiInfo('Tạo khoản Opex gia hạn: khi duyệt dự án, mỗi hạng mục có số năm bảo hành sinh một khoản Opex cho kỳ sau bảo hành, số tiền = % gia hạn × giá trị hạng mục.', 'Opex gia hạn')}</h4>
+    <h3 class="sp-h">Hạng mục và Opex gia hạn${uiInfo('Tạo khoản Opex gia hạn: khi duyệt dự án, mỗi hạng mục có số năm bảo hành sinh một khoản Opex cho kỳ sau bảo hành, số tiền = % gia hạn × giá trị hạng mục.', 'Opex gia hạn')}</h3>
     <div class="table-scroll table-scroll-flat"><table class="data-table">
-      <thead><tr><th></th><th>Hạng mục</th><th class="num">Giá trị sau VAT</th><th class="num">Thời hạn đi kèm</th><th>Gia hạn dự kiến</th><th>Opex</th></tr></thead>
-      <tbody>${itemRows || uiEmptyRow(6, 'Chưa có hạng mục.')}</tbody></table></div>
+      <thead><tr><th></th><th>Hạng mục</th><th class="num">Giá trị sau VAT</th><th>Gia hạn dự kiến</th><th>Opex</th></tr></thead>
+      <tbody>${itemRows || uiEmptyRow(5, 'Chưa có hạng mục.')}</tbody></table></div>
     <p class="panel-sub">“Theo Capex”: khoản tự cập nhật khi sửa dự án. Đã xác nhận hoặc sửa tay thì không bị ghi đè — nếu kế hoạch đổi sẽ hiện “Lệch kế hoạch”.</p>
     ${orphans}
     ${spRefsHtml(p.refs)}
@@ -326,7 +326,7 @@ async function cpxOpenForm(p) {
       <label class="field"><span>Người phụ trách</span><input name="ownerName" maxlength="128" value="${esc(v.ownerName || '')}"></label>
       <label class="field sp-span2"><span>Mô tả</span><textarea name="description" rows="2" maxlength="5000">${esc(v.description || '')}</textarea></label>
     </div>
-    <h4 class="sp-h">Hạng mục</h4>
+    <h3 class="sp-h">Hạng mục</h3>
     <p class="panel-sub">Gia hạn bắt đầu ngày sau khi hết thời hạn đi kèm; số tiền = % gia hạn × giá trị trước VAT (hoặc số nhập tay). Bấm “Xem trước Opex” để kiểm tra trước khi lưu.</p>
     <div id="cpxItems">${(v.items.length ? v.items : [{}]).map(it => cpxItemRow(m, it)).join('')}</div>
     <div class="sim-actions"><button class="btn btn-ghost btn-sm" type="button" id="cpxItemAdd"><i data-lucide="plus"></i>Thêm hạng mục</button>

@@ -49,9 +49,8 @@ function rnRenderList() {
         <div><div class="panel-title" role="heading" aria-level="2">Quản lý dự án</div>
           <p class="panel-sub">IT và cải tạo văn phòng. Dự án IT: quy mô tự đặt, tiền lấy từ Capex hoặc nhập tay, so với dự án IT tương đồng. Cải tạo văn phòng: mỗi tầng một dự án, 3 khối chi phí.</p></div>
         <div class="panel-toolbar">
-          <button class="btn btn-ghost btn-sm" type="button" data-rn-act="portfolio"><i data-lucide="sheet"></i>Excel danh mục</button>
-          ${spCan('admin') ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="groups"><i data-lucide="list"></i>Nhóm chi phí</button><button class="btn btn-ghost btn-sm" type="button" data-rn-act="import"><i data-lucide="upload"></i>Nhập lịch sử</button>' : ''}
-          ${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-rn-act="new-it"><i data-lucide="plus"></i>Dự án IT mới</button><button class="btn btn-ghost btn-sm" type="button" data-rn-act="new"><i data-lucide="plus"></i>Cải tạo mới</button>' : ''}</div>
+          ${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-rn-act="new-it"><i data-lucide="plus"></i>Dự án IT mới</button><button class="btn btn-secondary btn-sm" type="button" data-rn-act="new"><i data-lucide="plus"></i>Cải tạo mới</button>' : ''}
+          ${uiMoreMenu([{ attr: 'data-rn-act="portfolio"', label: 'Excel danh mục' }, spCan('admin') && { attr: 'data-rn-act="groups"', label: 'Nhóm chi phí' }, spCan('admin') && { attr: 'data-rn-act="import"', label: 'Nhập lịch sử' }])}</div>
       </div>
       <div class="rn-views">${chips}</div>
       <label class="field rn-doc-q"><span>Tìm dự án và nội dung tài liệu</span><input type="search" id="rnSearch" maxlength="80" autocomplete="off" value="${esc(rnState.q)}"></label>

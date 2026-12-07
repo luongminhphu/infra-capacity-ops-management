@@ -201,12 +201,12 @@ async function ctOpenDetail(code, focus) {
       <div id="ctAiDiff" class="ai-out" aria-live="polite"></div>
       <div id="ctDiff"></div>` : '<p class="muted-sub">Cần ít nhất hai phiên bản còn nội dung để so sánh.</p>';
   const upload = open && spCan('editor') ? `<div class="ct-upload" id="ctUploadBlock">
-      <h4 class="sp-h">Tải lên phiên bản mới (v${c.currentVersion + 1})</h4>
+      <h3 class="sp-h">Tải lên phiên bản mới (v${c.currentVersion + 1})</h3>
       <p class="panel-sub">Phải dựa trên bản mới nhất (v${c.currentVersion || 0}). Nếu ai đó đã tải lên bản mới hơn, hệ thống sẽ từ chối và yêu cầu tải bản mới về sửa tiếp.</p>
       <div class="src-grid">
         <div class="sp-span2">${uiDropzone('ctFile', 'Chọn file .docx', 'Bắt buộc · bản Word của phiên bản mới', '.docx')}</div>
         <label class="field"><span>Bên chỉnh sửa *</span><select id="ctParty">${Object.entries(CT_PARTY).map(([k, t]) => spOpt(k, t, 'legal')).join('')}</select></label>
-        <label class="field"><span>Ghi chú</span><input type="text" id="ctNote" maxlength="1000" placeholder="Vd: Đối tác đề nghị giảm giá còn 95 triệu"></label>
+        <label class="field"><span>Ghi chú</span><input type="text" id="ctNote" maxlength="1000" placeholder="Vd: giảm giá còn 95 triệu"></label>
       </div>
       <button class="btn btn-primary btn-sm" type="button" id="ctUpload" data-validate data-base="${esc(c.currentVersion)}">Tải lên v${c.currentVersion + 1}</button></div>` : '';
   const finalize = open && spCan('approver') && c.currentVersion ? `<div class="sp-inline" id="ctFinalBlock"><label class="field"><span data-tip="Bản chốt là phiên bản hai bên đã thống nhất. Sau khi chốt không nhận phiên bản mới; file các phiên bản khác bị xoá sau thời gian chờ.">Phiên bản chốt</span><select id="ctFinalV">${c.versions.map(v => spOpt(v.versionNo, `v${v.versionNo} · ${v.partyLabel}`, c.currentVersion)).join('')}</select></label>
@@ -222,7 +222,7 @@ async function ctOpenDetail(code, focus) {
   const rel = c.related;
   const lineLabel = c.linkKind === 'opex' ? 'Opex' : 'Capex';
   // Liên quan: parent line, tờ trình (opens the proposal), quote package (code + title only, no link)
-  const related = rel ? `<h4 class="sp-h">Liên quan</h4><ul class="sp-files">
+  const related = rel ? `<h3 class="sp-h">Liên quan</h3><ul class="sp-files">
       <li>${lineLabel} ${linkBtn} <span class="muted-sub">${esc(c.linkTitle || '')}</span></li>
       ${rel.proposals.map(r => `<li>Tờ trình ${spRefLink(r.code)} ${esc(r.subject)} ${uiTag(r.statusLabel)}</li>`).join('')}
       ${rel.quotes.map(r => `<li>Gói báo giá ${esc(r.code)} · ${esc(r.title)}</li>`).join('')}</ul>` : '';
@@ -246,19 +246,19 @@ async function ctOpenDetail(code, focus) {
     </dl>
     ${c.note ? `<p class="sp-desc">${esc(c.note)}</p>` : ''}
     ${purge}
-    <h4 class="sp-h">Thanh toán</h4>
+    <h3 class="sp-h">Thanh toán</h3>
     <div id="ctPayments">${uiLoading('Đang tải…')}</div>
-    ${direct && signForm ? `<h4 class="sp-h">Lưu trữ hợp đồng đã ký</h4>${signForm}` : ''}
+    ${direct && signForm ? `<h3 class="sp-h">Lưu trữ hợp đồng đã ký</h3>${signForm}` : ''}
     ${upload}
     ${related}
     ${dbLinkedBlock('contract', c.id)}
-    <h4 class="sp-h">Lịch sử phiên bản</h4>
+    <h3 class="sp-h">Lịch sử phiên bản</h3>
     <p class="panel-sub">Mỗi lần tải lên tạo một phiên bản mới, không sửa được.</p>
     ${timeline ? `<ol class="ct-timeline">${timeline}</ol>` : '<p class="muted-sub">Chưa có phiên bản nào.</p>'}
-    <h4 class="sp-h">So sánh phiên bản</h4>
+    <h3 class="sp-h">So sánh phiên bản</h3>
     <div class="ct-legend">${Object.entries(CT_PARTY).map(([k, t]) => `<span class="ct-party-${esc(k)}"><i class="ct-swatch"></i>${esc(t)}</span>`).join('')}</div>
     ${compare}
-    ${finalize || (signForm && !direct) ? `<div id="ctCloseBlock"><h4 class="sp-h">Chốt &amp; ký</h4>${finalize}${direct ? '' : signForm}</div>` : ''}`;
+    ${finalize || (signForm && !direct) ? `<div id="ctCloseBlock"><h3 class="sp-h">Chốt &amp; ký</h3>${finalize}${direct ? '' : signForm}</div>` : ''}`;
   const actions = spActionsHtml({
     primary: head.primary ? btn('id="ctNext"', head.primary, 'btn-primary') : '',
     state: head.state,

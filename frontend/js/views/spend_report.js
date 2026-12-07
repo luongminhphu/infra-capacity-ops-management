@@ -314,9 +314,9 @@ function srBodyHtml() {
       <td>${spDate(i.endDate)}</td><td>${spPill(i.daysLeft < 0 ? 'crit' : i.daysLeft <= 30 ? 'bad' : i.daysLeft <= 90 ? 'warn' : 'ok', i.daysLeft < 0 ? `Quá ${-i.daysLeft} ngày` : `${i.daysLeft} ngày`)}</td>
       <td class="num">${spMoney(i.amountGross)}</td></tr>`).join('')).join('');
   const fromCapex = r.fromCapex.items.map(i => `<tr data-sp-goto-row="${esc(i.code)}" class="sp-row" tabindex="0"><td><b>${esc(i.code)}</b></td><td class="wrap">${esc(i.title)}</td><td>FY ${esc(i.fiscalYear)}</td><td>${esc(i.capexCode || '—')}</td><td>${spPill(i.status === 'planned' ? 'na' : 'ok', i.statusLabel)}</td><td class="num">${spMoney(i.amountGross)}</td></tr>`).join('');
-  const vendors = r.topVendors.map((v, i) => `<tr><td>${i + 1}</td><td>${esc(v.vendor)}</td><td class="num">${esc(v.count)}</td><td class="num">${spMoney(v.opex)}</td><td class="num">${spMoney(v.capex)}</td><td class="num"><b>${spMoney(v.total)}</b></td><td>${srBar(v.sharePct)}</td></tr>`).join('');
+  const vendors = r.topVendors.map((v, i) => `<tr><td>${i + 1}. ${esc(v.vendor)}<span class="muted-sub">${esc(v.count)} dòng</span></td><td class="num">${spMoney(v.opex)}</td><td class="num">${spMoney(v.capex)}</td><td class="num"><b>${spMoney(v.total)}</b></td><td>${srBar(v.sharePct)}</td></tr>`).join('');
   const vo = r.vendorsOther, shareOf = (v) => r.totals.total ? v * 100 / r.totals.total : 0;
-  const vendorExtra = (label, total) => `<tr class="sr-other"><td></td><td>${esc(label)}</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num"><b>${spMoney(total)}</b></td><td>${srBar(shareOf(total))}</td></tr>`;
+  const vendorExtra = (label, total) => `<tr class="sr-other"><td>${esc(label)}</td><td class="num">—</td><td class="num">—</td><td class="num"><b>${spMoney(total)}</b></td><td>${srBar(shareOf(total))}</td></tr>`;
   const vendorMore = vo ? (vo.vendors > 0 ? vendorExtra(`Khác (${uiNumber(vo.vendors)} NCC)`, vo.total - vo.unassigned) : '') + (vo.unassigned > 0 ? vendorExtra('Chưa gán NCC', vo.unassigned) : '') : '';
   const empty = (n) => uiEmptyRow(n, 'Không có dòng nào theo bộ lọc.');
   return `
@@ -339,7 +339,7 @@ function srBodyHtml() {
         ${srYearsHtml(r, paidByYear)}</section>
       <section class="panel"><div class="panel-title" role="heading" aria-level="2">Nhà cung cấp lớn nhất</div>
         ${r.top3SharePct !== undefined && r.topVendors.length ? `<p class="panel-sub">3 nhà cung cấp lớn nhất chiếm ${uiNumber(r.top3SharePct, 1)} % tổng.</p>` : ''}
-        <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>#</th><th>Nhà cung cấp</th><th class="num">Dòng</th><th class="num">Opex</th><th class="num">Capex</th><th class="num">Tổng</th><th>Tỷ trọng</th></tr></thead><tbody>${vendors || vendorMore ? vendors + vendorMore : empty(7)}</tbody></table></div></section>
+        <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Nhà cung cấp</th><th class="num">Opex</th><th class="num">Capex</th><th class="num">Tổng</th><th>Tỷ trọng</th></tr></thead><tbody>${vendors || vendorMore ? vendors + vendorMore : empty(5)}</tbody></table></div></section>
     </div>
     ${srCashHtml(r.execution && r.execution.cashflow, x && x.noContract)}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo loại chi phí</div>

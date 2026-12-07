@@ -21,3 +21,11 @@ def test_views_do_not_write_history():
             for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
             if "history.pushState" in line or "history.replaceState" in line]
     assert [h for h in hits if h not in HISTORY_ALLOWED] == []
+
+
+def test_finance_toolbars_have_at_most_four_buttons():
+    """A Finance `panel-toolbar` shows at most 4 literal buttons; the rest go into the ⋯ menu (uiMoreMenu)."""
+    import re
+    for f in sorted(VIEWS.glob("spend*.js")):
+        for block in re.findall(r'class="panel-toolbar">(.*?)</div>', f.read_text(encoding="utf-8"), re.S):
+            assert block.count("<button") <= 4, f"{f.name}: panel-toolbar has more than 4 buttons"
