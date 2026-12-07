@@ -81,3 +81,10 @@
 - F2 [Major] trang Hồ sơ giữ rowVersion cũ sau gắn hàng loạt → Accepted: callback mở lại bộ khi không có sửa dở.
 - F3 [Minor] bộ chỉ liên kết đợt không hiện ở hợp đồng → Accepted: luôn thêm liên kết hợp đồng (một lần).
 - A2 (>50 liên kết) Deferred.
+# PR 2 — Gate 2 F-12
+- F1 [Major] Capex đã duyệt chưa HĐ bị kéo lùi → Accepted (F-12b): "qua bước" = HĐ riêng hoặc Capex approved / in_progress → warn.
+- F2 [Major] đang trình vẫn "Soạn tờ trình" → Accepted (F-12b): next = mở tờ đang có (pp-open).
+- F3 [Minor] Opex sinh từ Capex → Accepted: không áp ngưỡng khi chỉ có inheritedContract; gia hạn vẫn áp (C-02).
+- F4 [Minor] nhóm bước nhảy chỗ → Accepted: hiện khi ngưỡng > 0.
+- F5 [Minor] → Accepted phần settings try riêng, nút trùng, đóng dialog; `ppOpenCreate size 200` Deferred (có từ trước).
+- Q1 dòng gia hạn đang trả bị nhắc tờ trình → giữ luật chủ sản phẩm "mỗi năm một tờ trình" (chặn mềm, thanh toán vẫn làm được ở Hợp đồng / Đợt thanh toán); nêu trong báo cáo PR.
