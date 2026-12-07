@@ -113,6 +113,9 @@ function bpRender() {
       <td class="wrap">${esc(l.note || '')}</td></tr>`;
   }).join('');
   const capTone = s.overCap ? 'tone-crit' : 'tone-ok';
+  const vs = (v) => v === null || v === undefined ? '' : ` (${bpPct(v)} so với FY ${esc(s.baseline.fiscalYear)})`;
+  const verdict = `Kế hoạch FY ${esc(p.fiscalYear)}: ${spMoney(s.byKind.opex)} Opex${vs(s.deltaOpexPct)}; ` +
+    (s.capexPlanned > 0 ? `${spMoney(s.byKind.capex)} Capex${vs(s.deltaCapexPct)}.` : `chưa có Capex trong kế hoạch (FY ${esc(s.baseline.fiscalYear)}: ${spMoney(s.baseline.capex)}).`);
   const unplanned = act && act.unplanned.length ? `<section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Phát sinh ngoài kế hoạch</div>
         <p class="panel-sub">Opex / Capex của FY ${esc(p.fiscalYear)} không thuộc dòng nào của kế hoạch — tổng ${spMoney(act.unplannedTotal)}.</p></div></div>
@@ -140,9 +143,10 @@ function bpRender() {
     <div class="rpt-chips bp-views" role="tablist">${[['lines', 'Dòng kế hoạch'], ['dossier', 'Hồ sơ mua sắm']].map(([k, t]) =>
       `<button type="button" role="tab" aria-selected="${bpState.view === k}" class="rpt-chip${bpState.view === k ? ' active' : ''}" data-bp-view="${k}">${t}</button>`).join('')}</div>
     ${bpState.view === 'dossier' ? bpDossierHtml() : `
+    <div class="insight-box"><p><strong>${verdict}</strong></p></div>
     <section class="kpi-strip">
       <div class="kpi-cell"><div class="kpi-l">Kế hoạch FY ${esc(p.fiscalYear)}</div><div class="kpi-v">${spMoney(s.total)}</div>
-        <div class="kpi-s">${esc(s.count)} dòng · so với FY ${esc(s.baseline.fiscalYear)}: <b>${bpPct(s.deltaPct)}</b></div></div>
+        <div class="kpi-s">${esc(s.count)} dòng · Opex <b>${bpPct(s.deltaOpexPct)}</b>${s.capexPlanned > 0 ? ` · Capex <b>${bpPct(s.deltaCapexPct)}</b>` : ''}</div></div>
       <div class="kpi-cell"><div class="kpi-l">Thực tế FY ${esc(s.baseline.fiscalYear)}</div><div class="kpi-v">${spMoney(s.baseline.total)}</div>
         <div class="kpi-s">Opex ${spMoney(s.baseline.opex)} · Capex ${spMoney(s.baseline.capex)}</div></div>
       <div class="kpi-cell"><div class="kpi-l">Opex kế hoạch</div><div class="kpi-v">${spMoney(s.byKind.opex)}</div>
@@ -150,7 +154,7 @@ function bpRender() {
       ${act ? `<div class="kpi-cell"><div class="kpi-l">Đã thực hiện</div><div class="kpi-v"><span class="${act.variance > 0 ? 'tone-bad' : ''}">${spMoney(act.actualTotal)}</span></div>
         <div class="kpi-s">${act.usedPct === null ? '—' : uiNumber(act.usedPct, 1) + '% kế hoạch'} · ngoài kế hoạch ${spMoney(act.unplannedTotal)}</div></div>`
       : `<div class="kpi-cell"><div class="kpi-l">Trần ngân sách</div><div class="kpi-v"><span class="${s.cap === null ? '' : capTone}">${s.cap === null ? 'Không đặt' : spMoney(s.cap)}</span></div>
-        <div class="kpi-s">${s.overCap ? `Vượt ${spMoney(s.overCap)} — ${esc(s.cutLineIds.length)} dòng dưới đường cắt (theo ưu tiên)` : 'Trong trần'}</div></div>`}
+        <div class="kpi-s">${s.overCap ? `Vượt ${spMoney(s.overCap)} — ${esc(s.cutLineIds.length)} dòng dưới đường cắt (theo ưu tiên)` : s.cap === null ? 'Chưa đặt trần' : 'Trong trần'}</div></div>`}
     </section>
     ${s.staleCount ? `<div class="insight-box src-warning"><strong>${esc(s.staleCount)} dòng có nguồn đã thay đổi</strong> (Opex đã gia hạn / ngừng, dự án bị xoá). Kiểm tra rồi bỏ khỏi kế hoạch hoặc xoá.</div>` : ''}
     <div class="sr-two">
@@ -324,7 +328,7 @@ function bpOpenLine(id) {
   uiPanelDialog(`Sửa dòng — ${esc(l.title)}`, bpLineForm(l), `${isNew || l.stale ? '<button class="btn btn-ghost btn-sm btn-danger" type="button" id="bpDel">Xoá dòng</button>' : ''}
     ${device ? `<button class="btn btn-secondary btn-sm" type="button" id="bpKeep">${l.source === 'replace' ? 'Không thay — dùng tiếp' : 'Chuyển sang thay thế'}</button>` : ''}
     <span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-    <button class="btn btn-primary btn-sm" type="button" id="bpSave">Lưu</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="bpSave" data-validate>Lưu</button>`);
   spOnce('#bpSave', async () => {
     try {
       const r = await api.spendPlans.updateLine(p.id, l.id, { body: bpFormData(isNew) });
@@ -349,7 +353,7 @@ function bpOpenLine(id) {
 
 function bpOpenNew() {
   uiPanelDialog('Thêm đề xuất mới', bpLineForm(null), `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-    <button class="btn btn-primary btn-sm" type="button" id="bpSave">Thêm</button>`);
+    <button class="btn btn-primary btn-sm" type="button" id="bpSave" data-validate>Thêm</button>`);
   spOnce('#bpSave', async () => {
     try {
       bpState.plan = await api.spendPlans.addLine(bpState.plan.id, { body: bpFormData(true) });

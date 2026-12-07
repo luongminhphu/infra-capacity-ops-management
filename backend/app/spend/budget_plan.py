@@ -254,16 +254,20 @@ def baseline(db: Session, year: int) -> Dict[str, Any]:
     """What fiscal year `year` costs today (same statuses as the budget report): Opex planned /
     active / renewed + Capex approved and later. Gross, by category id."""
     by_cat: Dict[int, int] = defaultdict(int)
+    by_kind_cat: Dict[str, Dict[int, int]] = {"opex": defaultdict(int), "capex": defaultdict(int)}
     opex = capex = 0
     for o in db.query(OpexItem).filter(OpexItem.fiscal_year == year, OpexItem.status.in_(OPEX_SPENT)):
         opex += o.amount_gross
         by_cat[o.category_id] += o.amount_gross
+        by_kind_cat["opex"][o.category_id] += o.amount_gross
     rows = (db.query(CapexItem).join(CapexProject, CapexProject.id == CapexItem.project_id)
             .filter(CapexProject.fiscal_year == year, CapexProject.status.in_(CAPEX_SPENT)).all())
     for i in rows:
         capex += i.amount_gross
         by_cat[i.category_id] += i.amount_gross
-    return {"fiscalYear": year, "opex": opex, "capex": capex, "total": opex + capex, "byCategory": dict(by_cat)}
+        by_kind_cat["capex"][i.category_id] += i.amount_gross
+    return {"fiscalYear": year, "opex": opex, "capex": capex, "total": opex + capex, "byCategory": dict(by_cat),
+            "byKindCategory": by_kind_cat}
 
 
 def summary(db: Session, plan: BudgetPlan, lines: List[BudgetPlanLine], cfg: SpendSettings) -> Dict[str, Any]:
@@ -278,9 +282,17 @@ def summary(db: Session, plan: BudgetPlan, lines: List[BudgetPlanLine], cfg: Spe
     for l in inc:
         quarters[_quarter(l.start_date, cfg, plan.fiscal_year) - 1] += l.amount_gross
     base = baseline(db, plan.fiscal_year - 1)
+    # Like for like: Capex baseline counts only in categories where the plan carries Capex > 0.
+    capex_cat: Dict[int, int] = defaultdict(int)
+    for l in inc:
+        if l.kind == "capex":
+            capex_cat[l.category_id] += l.amount_gross
     by_cat: Dict[int, Dict[str, Any]] = {}
-    for cid, amt in base["byCategory"].items():
-        by_cat.setdefault(cid, {"plan": 0, "baseline": 0})["baseline"] = amt
+    for kind, per_cat in base["byKindCategory"].items():
+        for cid, amt in per_cat.items():
+            if kind == "capex" and not capex_cat[cid]:
+                continue
+            by_cat.setdefault(cid, {"plan": 0, "baseline": 0})["baseline"] += amt
     for l in inc:
         by_cat.setdefault(l.category_id, {"plan": 0, "baseline": 0})["plan"] += l.amount_gross
     cat_rows = []
@@ -304,7 +316,11 @@ def summary(db: Session, plan: BudgetPlan, lines: List[BudgetPlanLine], cfg: Spe
         "excludedTotal": sum(l.amount_gross for l in lines if not l.included),
         "byKind": by_kind, "bySource": by_source, "byPriority": by_priority, "byQuarter": quarters,
         "byCategory": cat_rows, "baseline": {k: base[k] for k in ("fiscalYear", "opex", "capex", "total")},
-        "deltaPct": _pct(base["total"], total), "renewalUplift": renew_plan - renew_base,
+        "deltaPct": _pct(base["total"], total),      # kept for the previous build; new readers use the two below
+        "deltaOpexPct": _pct(base["opex"], by_kind["opex"]),
+        "deltaCapexPct": _pct(base["capex"], by_kind["capex"]) if by_kind["capex"] > 0 else None,
+        "capexPlanned": by_kind["capex"],
+        "renewalUplift": renew_plan - renew_base,
         "cap": plan.budget_cap, "overCap": (total - plan.budget_cap) if plan.budget_cap is not None and total > plan.budget_cap else 0,
         "cutLineIds": cut, "staleCount": sum(1 for l in lines if l.stale),
     }

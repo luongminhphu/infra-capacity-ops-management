@@ -277,3 +277,48 @@ def test_push_annual_plan_creates_capacity_and_license_lines(app_, admin, monkey
     s.query(ItsmYearPlan).delete()
     s.commit()
     s.close()
+
+
+# ---------------------------------------------------------------- summary: like-for-like deltas
+def _sum(monkeypatch, base_opex, base_capex, lines):
+    from types import SimpleNamespace as NS
+    from app.spend import budget_plan as bp
+    from app.spend.settings import SpendSettings
+    kc = {"opex": {1: base_opex}, "capex": {1: base_capex}}
+    monkeypatch.setattr(bp, "baseline", lambda db, y: {
+        "fiscalYear": y, "opex": base_opex, "capex": base_capex, "total": base_opex + base_capex,
+        "byCategory": {1: base_opex + base_capex}, "byKindCategory": kc})
+    ls = [NS(id=i, included=inc, kind=k, amount_gross=a, amount_net=a, base_net=a, source="new", priority="must",
+             start_date=None, category_id=1, stale=False, sort_order=i) for i, (k, a, inc) in enumerate(lines, 1)]
+    db = SessionLocal()
+    try:
+        return bp.summary(db, NS(fiscal_year=2027, budget_cap=None), ls, SpendSettings())
+    finally:
+        db.close()
+
+
+def test_summary_opex_only_plan_ignores_capex_baseline(app_, monkeypatch):
+    s = _sum(monkeypatch, 1_000_000, 9_000_000, [("opex", 1_100_000, True)])
+    assert s["deltaOpexPct"] == 10.0
+    assert s["deltaCapexPct"] is None
+    assert s["deltaPct"] == -89.0                       # legacy total, unchanged
+    assert [(c["baseline"], c["plan"], c["deltaPct"]) for c in s["byCategory"]] == [(1_000_000, 1_100_000, 10.0)]
+
+
+def test_summary_with_capex_line_compares_both_kinds(app_, monkeypatch):
+    s = _sum(monkeypatch, 1_000_000, 9_000_000, [("opex", 900_000, True), ("capex", 4_500_000, True)])
+    assert s["deltaOpexPct"] == -10.0 and s["deltaCapexPct"] == -50.0
+    assert [(c["baseline"], c["plan"], c["deltaPct"]) for c in s["byCategory"]] == [(10_000_000, 5_400_000, -46.0)]
+
+
+def test_summary_zero_or_excluded_capex_is_not_compared(app_, monkeypatch):
+    for capex_line in (("capex", 0, True), ("capex", 4_500_000, False)):
+        s = _sum(monkeypatch, 1_000_000, 9_000_000, [("opex", 1_000_000, True), capex_line])
+        assert s["capexPlanned"] == 0 and s["deltaCapexPct"] is None
+        assert [(c["baseline"], c["plan"], c["deltaPct"]) for c in s["byCategory"]] == [(1_000_000, 1_000_000, 0.0)]
+
+
+def test_summary_zero_baseline_gives_no_percentage(app_, monkeypatch):
+    s = _sum(monkeypatch, 0, 0, [("opex", 500_000, True), ("capex", 700_000, True)])
+    assert s["deltaOpexPct"] is None and s["deltaCapexPct"] is None and s["deltaPct"] is None
+    assert s["byCategory"][0]["deltaPct"] is None

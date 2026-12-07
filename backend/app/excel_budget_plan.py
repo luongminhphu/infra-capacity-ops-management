@@ -16,6 +16,10 @@ from .timeutil import VN_TZ
 PCT = '0.0"%"'
 
 
+def _pct(v: Any) -> str:
+    return f"{v:+.1f}%" if v is not None else "—"
+
+
 def _m(v: int) -> str:
     return f"{v:,}".replace(",", ".")
 
@@ -46,11 +50,12 @@ def build_plan_xlsx(d: Dict[str, Any]) -> bytes:
     base = s["baseline"]
     _tile(ws, 4, 1, 2, f"Kế hoạch FY {d['fiscalYear']}", _m(s["total"]), f"{s['count']} dòng · sau VAT")
     _tile(ws, 4, 3, 2, f"Thực tế FY {base['fiscalYear']}", _m(base["total"]),
-          "thay đổi: " + (f"{s['deltaPct']:+.1f}%" if s["deltaPct"] is not None else "—"))
+          "Opex " + _pct(s["deltaOpexPct"]) + (" · Capex " + _pct(s["deltaCapexPct"]) if s["capexPlanned"] > 0
+                                                         else f" · chưa có Capex trong kế hoạch (FY {base['fiscalYear']}: {_m(base['capex'])})"))
     _tile(ws, 4, 5, 2, "Opex / Capex", f"{_m(s['byKind']['opex'])} / {_m(s['byKind']['capex'])}", "sau VAT")
     cap = s["cap"]
     _tile(ws, 4, 7, 2, "Trần ngân sách", _m(cap) if cap is not None else "Không đặt",
-          f"vượt {_m(s['overCap'])}" if s["overCap"] else "trong trần")
+          f"vượt {_m(s['overCap'])}" if s["overCap"] else ("trong trần" if cap is not None else ""))
     row = _section(ws, 8, "Theo nguồn và mức ưu tiên", 8)
     src = [["Gia hạn (đã tính tăng giá)", s["bySource"]["renewal"]], ["Đã ghi nhận trong năm", s["bySource"]["committed"]],
            ["Dự án Capex", s["bySource"]["capex"]], ["Mới đề xuất", s["bySource"]["new"]],
