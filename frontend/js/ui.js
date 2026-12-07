@@ -206,14 +206,44 @@ function uiPanelDialog(title, body, actions) {
       <button class="btn btn-ghost btn-sm" type="button" data-sp-close aria-label="Đóng"><i data-lucide="x"></i></button></div>
     <div class="sp-dialog-body">${body}</div>
     <p class="src-result" id="spDialogMsg" role="status"></p>
-    <div class="src-dialog-actions">${actions || ''}</div>`;
+    <div class="src-dialog-actions"><span class="ui-dirty">Có thay đổi chưa lưu</span>${actions || ''}</div>`;
   if (!dlg.open) dlg.showModal();
   refreshIcons();
+  uiDirty = false; dlg.classList.remove('is-dirty');
   if (!dlg.dataset.bound) {
     dlg.dataset.bound = '1';
-    dlg.addEventListener('click', (e) => { if (e.target.closest('[data-sp-close]')) dlg.close(); });
+    uiTrackDirty(dlg);
+    // Esc / × / Huỷ ask first when the user typed something; closing by code (after a save) never asks
+    dlg.addEventListener('click', async (e) => { if (e.target.closest('[data-sp-close]') && await uiMayLeave()) dlg.close(); });
+    dlg.addEventListener('cancel', async (e) => { if (!uiDirty) return; e.preventDefault(); if (await uiMayLeave()) dlg.close(); });
+    dlg.addEventListener('close', () => { uiDirty = false; dlg.classList.remove('is-dirty'); });
   }
 }
+
+/* Unsaved-change guard shared by every form (solution.js keeps its own copy). A real user edit (isTrusted: code filling a
+   form never counts; search boxes do not count) inside `root` sets the flag and `.is-dirty` on root, which shows ".ui-dirty". */
+let uiDirty = false;
+function uiTrackDirty(root) {
+  const mark = (e) => {
+    const t = /** @type {Element} */ (e.target);
+    if (!e.isTrusted || !t.matches('input, select, textarea') || t.matches('[type="search"], [data-ms-find]')) return;
+    uiDirty = true; root.classList.add('is-dirty');
+  };
+  root.addEventListener('input', mark); root.addEventListener('change', mark);
+}
+async function uiMayLeave() {
+  return !uiDirty || uiConfirm('Có thay đổi chưa lưu. Bỏ các thay đổi này?', { okLabel: 'Bỏ thay đổi', danger: true });
+}
+window.addEventListener('beforeunload', (e) => {
+  if (uiDirty || (typeof dbIsDirty === 'function' && dbIsDirty())) { e.preventDefault(); e.returnValue = ''; }
+});
+document.addEventListener('keydown', (e) => {               // Esc in a detail pane hands focus back to the selected row of its list
+  const t = /** @type {Element} */ (e.target);
+  if (e.key !== 'Escape' || e.defaultPrevented || !uiWide() || document.querySelector('dialog[open], .ui-more-btn[aria-expanded="true"]')) return;
+  const pane = t.closest && t.closest('.hm-detail');
+  const row = pane && pane.closest('.hm-split')?.querySelector('[role="listbox"] [role="option"][aria-selected="true"]');
+  if (row) { e.preventDefault(); /** @type {HTMLElement} */ (row.closest('[role="listbox"]')).focus(); }
+});
 
 /* "⋯" menu for rare / destructive commands. items = [{ attr, label, danger, title }]; `attr` is a ready attribute string
    (id="…" / data-…) so existing handlers keep working. Falsy items are skipped; no items → ''. */

@@ -1488,3 +1488,5 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
   .sp-flow-n{display:inline;position:absolute;right:0;top:0;font-size:var(--fs-caption);color:var(--text-secondary);font-variant-numeric:var(--numeric-features);}
   .sp-flow .ui-flow{padding-right:var(--space-8,32px);}
 }
+.ui-dirty{display:none;font-weight:var(--fw-semibold);color:var(--status-warn);}
+.is-dirty .ui-dirty{display:inline;}

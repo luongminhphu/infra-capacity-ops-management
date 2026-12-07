@@ -285,17 +285,17 @@ function spRenderPage() {
   const extraFilters = [f.fy, f.category, f.vendor, f.costCenter].filter(v => v !== '' && v !== null).length + (SP_VIEWS.some(([v]) => v === f.status) ? 0 : 1);
   $('#spendMount').innerHTML = `
     <div class="kpi-strip-wrap">${uiKpiStrip([
-      { label: 'Tổng giá trị sau VAT', valueHtml: spMoney(l.sumGross), sub: `${l.total} khoản theo bộ lọc · trước VAT ${spMoney(l.sumNet)}` },
-      { label: 'Sắp hết hạn', valueHtml: `<span class="${c.expiring ? 'tone-warn' : ''}">${esc(c.expiring ?? '—')}</span>`, sub: `Đang hiệu lực, hết hạn trong ${maxDays} ngày` },
-      { label: 'Quá hạn chưa xử lý', valueHtml: `<span class="${c.overdue ? 'tone-crit' : ''}">${esc(c.overdue ?? '—')}</span>`, sub: 'Đã qua ngày kết thúc nhưng chưa gia hạn / ngừng' },
-      { label: 'Năm tài chính hiện tại', value: String(m.currentFiscalYear), sub: `Bắt đầu tháng ${m.settings.fiscalStartMonth} · vai trò của bạn: ${m.roleLabel}` },
+      { label: 'Tổng giá trị sau VAT', tip: 'Opex là chi phí vận hành lặp lại (license, bảo hành, thuê bao). Tổng cộng các khoản theo bộ lọc hiện tại, đã gồm VAT.', valueHtml: spMoney(l.sumGross), sub: `${l.total} khoản theo bộ lọc · trước VAT ${spMoney(l.sumNet)}` },
+      { label: 'Sắp hết hạn', tip: `Khoản đang hiệu lực, chưa quá ngày kết thúc và còn không quá ${maxDays} ngày (mốc nhắc xa nhất trong Cài đặt). Tự tính mỗi ngày, không lưu.`, valueHtml: `<span class="${c.expiring ? 'tone-warn' : ''}">${esc(c.expiring ?? '—')}</span>`, sub: `Đang hiệu lực, hết hạn trong ${maxDays} ngày` },
+      { label: 'Quá hạn chưa xử lý', tip: 'Khoản đang hiệu lực mà ngày kết thúc đã qua. Gia hạn hoặc Ngừng để khoản thoát trạng thái này.', valueHtml: `<span class="${c.overdue ? 'tone-crit' : ''}">${esc(c.overdue ?? '—')}</span>`, sub: 'Đã qua ngày kết thúc nhưng chưa gia hạn / ngừng' },
+      { label: 'Năm tài chính hiện tại', tip: 'FY (năm tài chính) là kỳ ngân sách 12 tháng của tổ chức, đặt ngày bắt đầu ở Cài đặt.', value: String(m.currentFiscalYear), sub: `Bắt đầu tháng ${m.settings.fiscalStartMonth}` },
     ])}</div>
     <h2 class="sr-only">Danh sách Opex</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách Opex">
       <div class="hm-list">
         <div class="hm-toolbar">
           <div class="hm-views" role="group" aria-label="Chế độ xem">${SP_VIEWS.map(([v, t]) => `<button class="hm-view" type="button" data-sp-view="${v}" aria-pressed="${f.status === v}">${esc(t)}${v === 'expiring' && c.expiring ? ` <span class="n">${esc(c.expiring)}</span>` : v === 'overdue' && c.overdue ? ` <span class="n">${esc(c.overdue)}</span>` : ''}</button>`).join('')}</div>
-          ${spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="opex" title="Đổ dữ liệu từ file Excel đang quản lý"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-sp-new><i data-lucide="plus"></i>Thêm khoản</button>' : ''}
+          ${spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="opex"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-sp-new><i data-lucide="plus"></i>Thêm khoản</button>' : ''}
         </div>
         ${f.step ? `<div class="sp-step-chip"><button class="chip-x" type="button" data-sp-step-clear>Bước: ${esc(spState.stepLabel || f.step)} ✕</button></div>` : ''}
         <div class="sp-search-row">
@@ -304,7 +304,7 @@ function spRenderPage() {
           <details class="sp-more"${extraFilters ? ' open' : ''}><summary>Lọc${extraFilters ? ` <span class="n">${extraFilters}</span>` : ''}</summary>
             <div class="sp-filters sp-filters-pop">
               <label class="field"><span>Năm tài chính</span><select data-sp-filter="fy">${spOpt('', 'Tất cả', f.fy)}${m.fiscalYears.map(y => spOpt(y, `FY ${y}`, f.fy)).join('')}</select></label>
-              <label class="field"><span title="Cần theo dõi = dự kiến + đang hiệu lực">Trạng thái</span><select data-sp-filter="status">${SP_STATUS_FILTER.map(([v, t]) => spOpt(v, t, f.status)).join('')}</select></label>
+              <label class="field"><span data-tip="Cần theo dõi gồm khoản Dự kiến và Đang hiệu lực.">Trạng thái</span><select data-sp-filter="status">${SP_STATUS_FILTER.map(([v, t]) => spOpt(v, t, f.status)).join('')}</select></label>
               <label class="field"><span>Loại chi phí</span><select data-sp-filter="category">${spOpt('', 'Tất cả', f.category)}${m.categories.map(x => spOpt(x.id, x.name, f.category)).join('')}</select></label>
               <label class="field"><span>Nhà cung cấp</span><select data-sp-filter="vendor">${spOpt('', 'Tất cả', f.vendor)}${m.vendors.map(x => spOpt(x.id, x.name, f.vendor)).join('')}</select></label>
               <label class="field"><span>Trung tâm chi phí</span><select data-sp-filter="costCenter">${spOpt('', 'Tất cả', f.costCenter)}${m.costCenters.map(x => spOpt(x.id, `${x.code} — ${x.name}`, f.costCenter)).join('')}</select></label>
@@ -312,7 +312,8 @@ function spRenderPage() {
         </div>
         ${spState.error ? `${uiError(spState.error)}` : ''}
         ${groups ? `<ul class="hm-rows" id="spList" role="listbox" tabindex="0" aria-label="Khoản Opex, sắp theo ngày hết hạn">${groups}</ul>`
-          : uiEmpty(spCan('editor') ? 'Chưa có khoản nào khớp bộ lọc. Bấm “Thêm khoản” để nhập, hoặc “Nhập Excel”.' : 'Chưa có khoản nào khớp bộ lọc.')}
+          : uiEmpty(spCan('editor') ? 'Chưa có khoản nào khớp bộ lọc. Bước 1: bấm “Thêm khoản” hoặc “Nhập Excel”. Bước 2: chọn khoản ở danh sách để xem, gia hạn hoặc ngừng. Bước 3: theo dõi mục Sắp hết hạn.' : 'Chưa có khoản nào khớp bộ lọc. Quyền chỉnh sửa do quản trị viên cấp.',
+            '<button class="btn btn-ghost btn-sm" type="button" data-open-guide>Hướng dẫn</button>')}
         <div class="hm-hint sp-pager"><span>${esc(l.total)} khoản · trang ${esc(f.page)}/${esc(pages)}</span>
           ${pages > 1 ? `<button class="btn btn-ghost btn-sm" type="button" data-sp-page="${f.page - 1}" ${f.page <= 1 ? 'disabled' : ''}>Trước</button>
           <button class="btn btn-ghost btn-sm" type="button" data-sp-page="${f.page + 1}" ${f.page >= pages ? 'disabled' : ''}>Sau</button>` : ''}
@@ -592,7 +593,7 @@ async function spOpenForm(it) {
       <label class="field"><span>Số tiền sau VAT (đ)</span><input type="number" data-money name="amountGross" min="0" step="1" value="${it ? esc(v.amountGross) : ''}" placeholder="Tự tính"></label>
       <label class="field"><span>Trung tâm chi phí</span><select name="costCenterId">${spOpt('', '—', v.costCenterId || '')}${m.costCenters.filter(c => c.active || c.id === v.costCenterId).map(c => spOpt(c.id, `${c.code} — ${c.name}`, v.costCenterId)).join('')}</select></label>
       ${(v.contracts || []).length ? '' : `<label class="field"><span>Mã hợp đồng (chưa tạo trong hệ thống)</span><input name="contractRef" maxlength="64" value="${esc(v.contractRef || '')}"></label>`}
-      <label class="field"><span>Mã PO</span><input name="poRef" maxlength="64" value="${esc(v.poRef || '')}"></label>
+      <label class="field"><span data-tip="PO (Purchase Order) là đơn đặt hàng gửi nhà cung cấp; dùng mã này để đối chiếu hoá đơn.">Mã PO</span><input name="poRef" maxlength="64" value="${esc(v.poRef || '')}"></label>
       <label class="field"><span>Người phụ trách *</span><input name="ownerName" required maxlength="128" value="${esc(v.ownerName || '')}"></label>
       <label class="field"><span>Email người phụ trách</span><input type="email" name="ownerEmail" maxlength="255" value="${esc(v.ownerEmail || '')}" placeholder="Nhận email nhắc nếu kênh email bật tuỳ chọn này"></label>
       ${it ? '' : `<label class="field"><span>Trạng thái</span><select name="status">${spOpt('active', 'Đang hiệu lực', v.status)}${spOpt('planned', 'Dự kiến (kế hoạch)', v.status)}</select></label>`}
@@ -631,6 +632,7 @@ async function spOpenForm(it) {
     if (it) p.rowVersion = it.rowVersion;
     try {
       const saved = await (it ? api.spend.updateOpex(it.code, { body: p }) : api.spend.createOpex({ body: p }));
+      $('#spDialog').close();
       await spRefresh();
       spOpenDetail(saved.code);
     } catch (err) { spMsg(err.message); }
@@ -651,7 +653,7 @@ function spOpenRenew(it) {
       <label class="field"><span>Số tiền trước VAT (đ)</span><input type="number" data-money name="amountNet" min="0" step="1" value="${esc(it.amountNet)}"></label>
       <label class="field"><span>VAT (%)</span><input type="number" name="vatPct" min="0" max="100" step="0.01" value="${esc(it.vatPct)}"></label>
       <label class="field"><span>Mã hợp đồng mới</span><input name="contractRef" maxlength="64" value="${esc(it.contractRef || '')}"></label>
-      <label class="field"><span>Mã PO mới</span><input name="poRef" maxlength="64" value=""></label>
+      <label class="field"><span data-tip="PO (Purchase Order) là đơn đặt hàng gửi nhà cung cấp; kỳ gia hạn thường có PO mới.">Mã PO mới</span><input name="poRef" maxlength="64" value=""></label>
       <label class="field"><span>Trạng thái khoản mới</span><select name="status">${spOpt('active', 'Đang hiệu lực (đã ký)', 'active')}${spOpt('planned', 'Dự kiến (chưa ký)', '')}</select></label>
     </form>`;
   uiPanelDialog(`Gia hạn ${esc(it.code)}`, body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
