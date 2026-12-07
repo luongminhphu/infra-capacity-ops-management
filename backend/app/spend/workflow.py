@@ -29,7 +29,7 @@ def _opt(done: bool, note: Optional[str] = None) -> Tuple[str, Optional[str]]:
 def _next(kind: str, current: Optional[str], f: Dict[str, Any], finished: bool) -> Optional[Dict[str, Any]]:
     cts = sorted(f.get("contracts") or [], key=lambda c: c["id"])
     if finished:
-        if kind == "opex" and f.get("status") == "active" and f.get("daysLeft") is not None \
+        if kind == "opex" and f.get("status") == "active" and f.get("cycle") != "one_time" and f.get("daysLeft") is not None \
                 and f["daysLeft"] <= f.get("reminderDays", 0):
             return {"label": "Gia hạn", "action": "renew", "code": None, "role": "editor"}
         return None
@@ -62,14 +62,14 @@ def _next(kind: str, current: Optional[str], f: Dict[str, Any], finished: bool) 
 
 def steps(kind: str, f: Dict[str, Any]) -> Dict[str, Any]:
     cts = f.get("contracts") or []
-    inherited = None if cts else f.get("inheritedContract")
+    inherited = f.get("inheritedFrom") or (None if cts else f.get("inheritedContract"))
     pays = [p for c in cts for p in c["payments"]]
     props, quotes = f.get("proposals") or [], f.get("quotes") or []
     st: Dict[str, Tuple[str, Optional[str]]] = {"info": ("done", None)}
     st["proposal"] = _opt("approved" in props, "Đang trình" if {"draft", "submitted"} & set(props) and "approved" not in props else None)
     st["quote"] = _opt(bool({"selected", "closed"} & set(quotes)))
     st["approve"] = ("done", None) if f.get("status") in ("approved", "in_progress", "closed") else ("todo", None)
-    if inherited:
+    if inherited and not cts:
         note = f"Hợp đồng ở {inherited}"
         st.update({k: ("optional", note) for k in ("contract", "schedule", "payment", "docs")})
     else:
@@ -79,6 +79,9 @@ def steps(kind: str, f: Dict[str, Any]) -> Dict[str, Any]:
         st["payment"] = ("done" if pay_done else "todo", None)
         missing = sum(1 for p in pays if p["status"] == "paid" and p.get("docsMissing"))
         st["docs"] = (("warn", f"Thiếu chứng từ ở {missing} đợt") if missing else ("done", None)) if pay_done else ("todo", None)
+        if inherited:    # contracts of an earlier renewal in the chain
+            for k in ("contract", "schedule", "payment", "docs"):
+                st[k] = (st[k][0], " · ".join(x for x in (st[k][1], f"Hợp đồng ở {inherited}") if x))
     labels = STEPS[kind]
     blocking = [k for k, _ in labels if k in REQUIRED and k != "done" and st[k][0] not in ("done", "warn", "optional")]
     terminal = TERMINAL[kind].get(f.get("status"))
@@ -119,38 +122,56 @@ def for_lines(db: Session, opex_ids: Iterable[int] = (), capex_ids: Iterable[int
     return out
 
 
+CHAIN_DEPTH = 5
+
+
+def _ancestors(db: Session, opex_rows: Dict[int, Any]) -> Dict[int, Tuple[str, Optional[int]]]:
+    """{id: (code, renewed_from_id)} of the renewal ancestors (up to CHAIN_DEPTH levels), one query per level for the whole batch."""
+    anc: Dict[int, Tuple[str, Optional[int]]] = {}
+    todo = {r.renewed_from_id for r in opex_rows.values() if r.renewed_from_id}
+    for _ in range(CHAIN_DEPTH):
+        if not todo:
+            break
+        rows = db.query(OpexItem.id, OpexItem.code, OpexItem.renewed_from_id).filter(OpexItem.id.in_(todo)).all()
+        anc.update({i: (c, p) for i, c, p in rows})
+        todo = {p for _, _, p in rows if p and p not in anc}
+    return anc
+
+
 def _chunk(db: Session, opex_ids: List[int], capex_ids: List[int]) -> Dict[Tuple[str, int], Dict[str, Any]]:
     o_ids, c_ids = set(opex_ids), set(capex_ids)
     today, reminder = fiscal.today_vn(), max(spend_settings.load(db).reminder_days or [0])
     facts: Dict[Tuple[str, int], Dict[str, Any]] = {}
     opex_rows = {}
     if o_ids:
-        for r in db.query(OpexItem.id, OpexItem.status, OpexItem.renewed_from_id, OpexItem.capex_project_id, OpexItem.end_date).filter(OpexItem.id.in_(o_ids)):
+        for r in db.query(OpexItem.id, OpexItem.status, OpexItem.renewed_from_id, OpexItem.capex_project_id, OpexItem.end_date,
+                          OpexItem.billing_cycle).filter(OpexItem.id.in_(o_ids)):
             opex_rows[r.id] = r
-            facts[("opex", r.id)] = {"status": r.status, "reminderDays": reminder,
+            facts[("opex", r.id)] = {"status": r.status, "reminderDays": reminder, "cycle": r.billing_cycle,
                                      "daysLeft": (r.end_date - today).days if r.end_date else None}
     if c_ids:
         for i, status in db.query(CapexProject.id, CapexProject.status).filter(CapexProject.id.in_(c_ids)):
             facts[("capex", i)] = {"status": status}
     for key, b in execution.budgets(db, opex_ids=[i for k, i in facts if k == "opex"], capex_ids=[i for k, i in facts if k == "capex"]).items():
         if key in facts:
-            facts[key].update(budget=b, scheduled=0, proposals=[], quotes=[], contracts=[], inheritedContract=None)
-    # contracts + instalments
+            facts[key].update(budget=b, scheduled=0, proposals=[], quotes=[], contracts=[], inheritedContract=None, inheritedFrom=None)
+    anc = _ancestors(db, opex_rows)
+    # contracts + instalments of the lines and of their renewal ancestors
+    own: Dict[Tuple[str, int], List[Dict[str, Any]]] = {}
     by_id: Dict[int, Dict[str, Any]] = {}
     if facts:
         for r in db.query(Contract.id, Contract.code, Contract.status, Contract.current_version_no, Contract.opex_id, Contract.capex_project_id).filter(
-                Contract.opex_id.in_(o_ids or {0}) | Contract.capex_project_id.in_(c_ids or {0})).order_by(Contract.id):
-            c = {"id": r.id, "code": r.code, "status": r.status, "versions": r.current_version_no, "payments": []}
+                Contract.opex_id.in_((o_ids | set(anc)) or {0}) | Contract.capex_project_id.in_((c_ids | {r.capex_project_id for r in opex_rows.values() if r.capex_project_id}) or {0})).order_by(Contract.id):
+            c = {"id": r.id, "code": r.code, "status": r.status, "versions": r.current_version_no, "payments": [], "amount": 0}
             by_id[r.id] = c
-            facts[("opex", r.opex_id) if r.opex_id else ("capex", r.capex_project_id)]["contracts"].append(c)
+            own.setdefault(("opex", r.opex_id) if r.opex_id else ("capex", r.capex_project_id), []).append(c)
     paid_ids = set()
     if by_id:
         pay_rows = db.query(ContractPayment.id, ContractPayment.contract_id, ContractPayment.seq, ContractPayment.status,
                             ContractPayment.amount).filter(ContractPayment.contract_id.in_(by_id)).order_by(ContractPayment.contract_id, ContractPayment.seq).all()
-        owner = {c["id"]: k for k, f in facts.items() for c in f["contracts"]}
         for pid, cid, seq, status, amount in pay_rows:
             by_id[cid]["payments"].append({"id": pid, "seq": seq, "status": status, "docsMissing": 0})
-            facts[owner[cid]]["scheduled"] += int(amount or 0)
+            by_id[cid]["amount"] += int(amount or 0)
             if status == "paid":
                 paid_ids.add(pid)
     if paid_ids:
@@ -163,6 +184,9 @@ def _chunk(db: Session, opex_ids: List[int], capex_ids: List[int]) -> Dict[Tuple
                 if p["id"] in paid_ids and p["id"] not in linked:
                     n, undone = req.get(p["id"], (0, 0))
                     p["docsMissing"] = int(undone or 0) if n else 1
+    for key, f in facts.items():
+        f["contracts"] = own.get(key, [])
+        f["scheduled"] = sum(c["amount"] for c in f["contracts"])
     # proposals / quotes
     if o_ids:
         for oid, status in db.query(ProposalOpex.opex_id, Proposal.status).join(Proposal, Proposal.id == ProposalOpex.proposal_id).filter(ProposalOpex.opex_id.in_(o_ids)):
@@ -174,23 +198,33 @@ def _chunk(db: Session, opex_ids: List[int], capex_ids: List[int]) -> Dict[Tuple
             facts[("capex", cid)]["proposals"].append(status)
         for cid, status in db.query(QuoteRequest.capex_project_id, QuoteRequest.status).filter(QuoteRequest.capex_project_id.in_(c_ids)):
             facts[("capex", cid)]["quotes"].append(status)
-    _inherit(db, facts, opex_rows)
+    _inherit(db, facts, opex_rows, anc, own)
     return {k: steps(k[0], f) for k, f in facts.items()}
 
 
-def _inherit(db: Session, facts: Dict[Tuple[str, int], Dict[str, Any]], opex_rows: Dict[int, Any]) -> None:
-    """An Opex with no contract of its own points at the contract of the line it was renewed from, else of its Capex project."""
-    bare = [r for i, r in opex_rows.items() if not facts[("opex", i)]["contracts"] and (r.renewed_from_id or r.capex_project_id)]
-    if not bare:
-        return
-    src_o, src_c = {r.renewed_from_id for r in bare if r.renewed_from_id}, {r.capex_project_id for r in bare if r.capex_project_id}
-    has_o = {i for (i,) in db.query(Contract.opex_id).filter(Contract.opex_id.in_(src_o)).distinct()} if src_o else set()
-    has_c = {i for (i,) in db.query(Contract.capex_project_id).filter(Contract.capex_project_id.in_(src_c)).distinct()} if src_c else set()
-    codes_o = dict(db.query(OpexItem.id, OpexItem.code).filter(OpexItem.id.in_(has_o))) if has_o else {}
-    codes_c = dict(db.query(CapexProject.id, CapexProject.code).filter(CapexProject.id.in_(has_c))) if has_c else {}
-    for r in bare:
-        facts[("opex", r.id)]["inheritedContract"] = (codes_o.get(r.renewed_from_id) if r.renewed_from_id in has_o else None) \
-            or (codes_c.get(r.capex_project_id) if r.capex_project_id in has_c else None)
+def _inherit(db: Session, facts: Dict[Tuple[str, int], Dict[str, Any]], opex_rows: Dict[int, Any],
+             anc: Dict[int, Tuple[str, Optional[int]]], own: Dict[Tuple[str, int], List[Dict[str, Any]]]) -> None:
+    """An Opex with no contract of its own borrows the contracts of the nearest renewal ancestor that has some (inheritedFrom);
+    else, if its Capex project has contracts, only the code is noted (inheritedContract, steps optional)."""
+    need_capex = []
+    for i, r in opex_rows.items():
+        f = facts[("opex", i)]
+        if f["contracts"]:
+            continue
+        p = r.renewed_from_id
+        for _ in range(CHAIN_DEPTH):
+            if p is None or p not in anc:
+                break
+            if own.get(("opex", p)):
+                f["contracts"], f["inheritedFrom"] = own[("opex", p)], anc[p][0]
+                break
+            p = anc[p][1]
+        if not f["inheritedFrom"] and r.capex_project_id:
+            need_capex.append(r)
+    src_c = {r.capex_project_id for r in need_capex if ("capex", r.capex_project_id) in own}
+    codes_c = dict(db.query(CapexProject.id, CapexProject.code).filter(CapexProject.id.in_(src_c))) if src_c else {}
+    for r in need_capex:
+        facts[("opex", r.id)]["inheritedContract"] = codes_c.get(r.capex_project_id)
 
 
 def refs(db: Session, kind: str, row: Any) -> Dict[str, Any]:
@@ -219,7 +253,7 @@ def refs(db: Session, kind: str, row: Any) -> Dict[str, Any]:
 
 def filter_ids(rows: Iterable[Tuple[Any, ...]], flows: Dict[Tuple[str, int], Dict[str, Any]], kind: str, step: str) -> List[Tuple[Any, ...]]:
     """Keep the rows (first column = line id) whose step bucket is `step`."""
-    return [r for r in rows if step_key(flows[(kind, r[0])]) == step]
+    return [r for r in rows if (kind, r[0]) in flows and step_key(flows[(kind, r[0])]) == step]
 
 
 def summary(db: Session, fy: Optional[int] = None) -> Dict[str, List[Dict[str, Any]]]:

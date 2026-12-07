@@ -74,3 +74,52 @@ def test_contract_template(app_, admin):
     wb = load_workbook(io.BytesIO(r.content))
     assert [c.value for c in wb["Hợp đồng & đợt"][1]][:5] == ["Mã Opex / Capex", "Tên hợp đồng", "Nhà cung cấp", "Đợt", "Số tiền đợt"]
     assert "Hướng dẫn" in wb.sheetnames
+
+
+def test_contract_import_row_error_fails_whole_contract_and_creates_nothing(app_, admin):
+    o, c = _lines(admin)
+    appr = _login(app_, "approver1")
+    data = _xlsx([HEAD,
+                  [o, "HĐ lỗi", None, None, 100, None, None, None, None],
+                  [o, "HĐ lỗi", None, None, "abc", None, None, None, None]])
+    pv = _post(appr, PV, data).json()
+    assert (pv["summary"]["error"], pv["summary"]["create"]) == (1, 0)
+    assert _post(appr, CM, data).json()["created"] == []
+    db = SessionLocal()
+    assert db.query(Contract).count() == 0
+    db.close()
+
+
+def test_contract_import_paid_without_date_zero_amount_vendor_mismatch(app_, admin):
+    o, c = _lines(admin)
+    appr = _login(app_, "approver1")
+    pv = _post(appr, PV, _xlsx([HEAD,
+                                [o, "HĐ A", None, None, 100, None, None, 100, None],
+                                [o, "HĐ B", None, None, 0, None, None, None, None],
+                                [o, "HĐ C", "NCC 1", None, 100, None, None, None, None],
+                                [o, "HĐ C", "NCC 2", None, 100, None, None, None, None]])).json()
+    by = {x["title"]: x for x in pv["contracts"]}
+    assert all(x["action"] == "error" for x in by.values())
+    assert "Thiếu ngày trả" in by["HĐ A"]["reason"] and "lớn hơn 0" in by["HĐ B"]["reason"] and "nhà cung cấp khác" in by["HĐ C"]["reason"]
+
+
+def test_contract_import_vendor_from_later_row_amount_warning_and_numeric_seq(app_, admin):
+    o, c = _lines(admin)
+    appr = _login(app_, "approver1")
+    data = _xlsx([HEAD,
+                  [o, "HĐ D", None, 1, 300, "15/03/2024", "15/03/2024", 250, None],
+                  [o, "HĐ D", "Dell Việt Nam", 2, 200, None, None, None, None]])
+    pv = _post(appr, PV, data).json()
+    g = pv["contracts"][0]
+    assert g["action"] == "create" and g["vendorName"] == "Dell Việt Nam" and "Đã trả khác số tiền đợt" in g["reason"]
+    assert [p["title"] for p in g["payments"]] == ["Đợt 1", "Đợt 2"]
+    assert pv["headers"]["paidAt"] == "Ngày trả"
+
+
+def test_contract_import_expected_payment_date_is_not_paid(app_, admin):
+    o, c = _lines(admin)
+    appr = _login(app_, "approver1")
+    head = [h if h != "Ngày trả" else "Ngày thanh toán dự kiến" for h in HEAD]
+    pv = _post(appr, PV, _xlsx([head, [o, "HĐ E", None, None, 100, "15/03/2024", "15/03/2024", None, None]])).json()
+    assert "paidAt" not in pv["columns"] and pv["summary"]["paid"] == 0
+    assert pv["contracts"][0]["payments"][0]["paidAt"] is None

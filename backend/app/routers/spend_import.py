@@ -135,7 +135,7 @@ def template(kind: str = KIND, user: User = Depends(require_spend("editor")), db
             "Mỗi dòng là một đợt thanh toán; các dòng cùng Mã + Tên hợp đồng gộp thành một hợp đồng (đợt đánh số theo thứ tự dòng).",
             "Bắt buộc: Mã Opex / Capex (khoản đã có), Tên hợp đồng, Số tiền đợt. Nhà cung cấp để trống thì dùng nhà cung cấp của khoản Opex.",
             "Hợp đồng được tạo ở trạng thái Nháp; tải bản ký PDF sau trên trang hợp đồng.",
-            "Đợt có Ngày trả được ghi là đã trả (cần quyền Duyệt, ghi nhật ký từng đợt); Số tiền đã trả trống = bằng Số tiền đợt. Ngày trả không sau hôm nay.",
+            "Đợt có Ngày trả được ghi là đã trả (cần quyền Duyệt, ghi nhật ký từng đợt); Số tiền đã trả trống = bằng Số tiền đợt. Ngày trả phải trước hôm nay.",
             "Hợp đồng trùng tên trong cùng dòng ngân sách bị bỏ qua — nhập lại file không tạo trùng.",
         ]
     else:

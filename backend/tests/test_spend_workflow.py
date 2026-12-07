@@ -239,11 +239,56 @@ def test_plan_lines_refs(editor, db):
         (f"renewal-{oid}", False, 2027, 1, "draft"), ("new-None", True, 2027, 1, "draft")]
 
 
+def _renewal(db, code, src_id, status="planned", cycle="yearly"):
+    src = db.get(OpexItem, src_id)
+    o = OpexItem(code=code, fiscal_year=2027, category_id=_cat_id(), title="t", vendor_id=src.vendor_id, billing_cycle=cycle,
+                 start_date=dt.date(2027, 1, 1), end_date=dt.date(2027, 12, 31), amount_net=1, vat_pct=0, amount_gross=1,
+                 owner_name="x", status=status, origin="renewal", renewed_from_id=src_id, created_by="t")
+    db.add(o)
+    db.flush()
+    return o
+
+
+def _chain(editor, db):
+    """A (renewed, contract with 3 instalments: paid + 2 pending) <- B <- C."""
+    ca, a = _new_opex(editor)
+    db.query(OpexItem).filter_by(id=a).update({"status": "renewed"})
+    _contract(db, f"HD-{ca}", "signed", 1, [(1, "paid"), (2, "pending"), (3, "pending")], opex_id=a)
+    b = _renewal(db, f"OPX-{ca}-B", a)
+    c = _renewal(db, f"OPX-{ca}-C", b.id)
+    db.commit()
+    return ca, a, b, c
+
+
+def test_inherited_chain_keeps_unpaid_instalments(editor, db):
+    ca, a, b, c = _chain(editor, db)
+    flows = workflow.for_lines(db, opex_ids=[a, b.id, c.id])
+    assert flows[("opex", a)]["label"] == "Đã gia hạn"
+    for line in (b, c):
+        w = flows[("opex", line.id)]
+        assert (w["current"], w["next"]["action"], w["next"]["code"], w["note"]) == ("payment", "ct-goto", f"HD-{ca}", None)
+        assert all(ca in s["note"] for s in w["steps"] if s["key"] in ("contract", "schedule", "payment", "docs"))
+        assert _states(w)["schedule"] == "done"
+    assert [workflow.step_key(flows[("opex", x.id)]) for x in (b, c)] == ["payment", "payment"]
+    counts = {x["key"]: x["count"] for x in workflow.summary(db)["opex"]}
+    assert counts["payment"] >= 2 and counts["done"] == 0
+
+
+def test_renew_next_skips_one_time():
+    paid = {"id": 1, "code": "HD-1", "status": "signed", "versions": 1, "payments": [{"seq": 1, "status": "paid", "docsMissing": 0}]}
+    f = {"status": "active", "contracts": [paid], "daysLeft": 20, "reminderDays": 90, "budget": 10, "scheduled": 10}
+    assert workflow.steps("opex", {**f, "cycle": "yearly"})["next"]["action"] == "renew"
+    assert workflow.steps("opex", {**f, "cycle": "one_time"})["next"] is None
+    assert workflow.steps("opex", {**f, "cycle": "yearly", "daysLeft": -30})["next"]["action"] == "renew"
+    assert workflow.filter_ids([(1,), (2,)], {("opex", 1): workflow.steps("opex", {"status": "stopped"})}, "opex", "contract") == []
+
+
 def test_query_count_is_fixed(editor, db):
-    ids = [_new_opex(editor)[1] for _ in range(30)]
+    ca, a, b, c = _chain(editor, db)
+    ids = [b.id, a, c.id] + [_new_opex(editor)[1] for _ in range(30)]
     db.commit()
     counts = []
-    for subset in (ids[:1], ids):
+    for subset in ([b.id], ids):
         n = [0]
 
         def count(*a, **k):
@@ -265,6 +310,9 @@ def test_api_list_filter_detail_summary(editor, db):
     r = editor.get("/api/spend/opex?step=contract&size=1").json()
     assert (r["total"], len(r["items"]), r["sumGross"]) == (2, 1, 2_200_000_000)
     assert r["items"][0]["step"]["key"] == "contract" and r["items"][0]["step"]["label"] == "Hợp đồng"
+    r = editor.get("/api/spend/opex?step=contract&size=1&page=2").json()
+    assert (r["total"], len(r["items"]), r["page"]) == (2, 1, 2) and r["items"][0]["step"]["key"] == "contract"
+    assert editor.get("/api/spend/opex?step=done").json()["total"] == 0
     r = editor.get("/api/spend/opex?step=schedule").json()
     assert [i["code"] for i in r["items"]] == [c3] and r["total"] == 1
     assert editor.get("/api/spend/opex").json()["items"][0]["step"]["total"] == 7

@@ -23,7 +23,7 @@ import datetime as dt
 import re
 from collections import defaultdict
 from decimal import Decimal
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from fastapi import HTTPException, Request
 from sqlalchemy import exists, update
@@ -96,6 +96,7 @@ CONTRACT_COLUMNS: Dict[str, List[str]] = {
     "paymentRef": ["Số UNC", "unc", "so chung tu", "payment ref"],
     "note": ["Ghi chú", "ghi chu", "note", "notes"],
 }
+EXACT_ONLY = {"contract": ("paidAt", "paidAmount", "amount")}    # "Ngày thanh toán dự kiến" must not read as the paid date
 REQUIRED = {"opex": ("category", "title", "vendor", "startDate", "amountNet"), "capex": ("project", "category", "item", "amountNet"),
             "contract": ("line", "title", "amount")}
 COLUMNS = {"opex": OPEX_COLUMNS, "capex": CAPEX_COLUMNS, "contract": CONTRACT_COLUMNS}
@@ -123,8 +124,8 @@ def _match(value: Any, table: Dict[str, List[str]]) -> Optional[str]:
     return None
 
 
-def _find_header(rows: List[List[Any]], columns: Dict[str, List[str]]) -> Tuple[int, Dict[str, int]]:
-    """Index of the header row and field -> column. Exact alias first, then 'header contains alias'."""
+def _find_header(rows: List[List[Any]], columns: Dict[str, List[str]], exact: Iterable[str] = ()) -> Tuple[int, Dict[str, int]]:
+    """Index of the header row and field -> column. Exact alias first, then 'header contains alias' (not for `exact` fields)."""
     best = (-1, {})
     norm_alias = {f: [norm_text(a) for a in al] for f, al in columns.items()}
     for i, row in enumerate(rows[:HEADER_SCAN]):
@@ -136,7 +137,7 @@ def _find_header(rows: List[List[Any]], columns: Dict[str, List[str]]) -> Tuple[
                     found[f] = j
                     break
         for f, al in norm_alias.items():
-            if f in found:
+            if f in found or f in exact:
                 continue
             for j, c in enumerate(cells):
                 if c and j not in found.values() and any(len(a) >= 4 and a in c for a in al):
@@ -235,7 +236,7 @@ def _sheet(data: bytes, kind: str) -> Tuple[str, int, Dict[str, int], List[List[
         raise ImportError_(str(exc)) from None
     best = None
     for title, rows in sheets:
-        h, cols = _find_header(rows, columns)
+        h, cols = _find_header(rows, columns, EXACT_ONLY.get(kind, ()))
         if h >= 0 and (best is None or len(cols) > len(best[2])):
             best = (title, h, cols, rows)
     need = REQUIRED[kind]
@@ -580,28 +581,43 @@ def _contract_rows(db: Session, data: bytes, cfg: SpendSettings, user: User, tod
         if n > MAX_ROWS:
             raise ImportError_(f"Tối đa {MAX_ROWS} dòng mỗi lần nhập.")
         code, name = _text(get(r, "line"), 20).upper(), _text(get(r, "title"), 255)
-        g = groups.setdefault((code, norm_text(name)), {"row": i, "line": code, "title": name, "vendorName": _text(get(r, "vendor"), 255),
-                                                       "errors": [], "payments": []})
+        g = groups.setdefault((code, norm_text(name)), {"row": i, "line": code, "title": name, "vendorName": "",
+                                                       "errors": [], "warnings": [], "payments": []})
+        vendor = _text(get(r, "vendor"), 255)
+        if vendor and g["vendorName"] and norm_text(vendor) != norm_text(g["vendorName"]):
+            g["errors"].append(f"Dòng {i}: nhà cung cấp khác các dòng trước của cùng hợp đồng")
+        g["vendorName"] = g["vendorName"] or vendor
         try:
             if not name:
                 raise ValueError("Thiếu tên hợp đồng")
             amount = _money(get(r, "amount"), "Số tiền đợt")
             if amount is None:
                 raise ValueError("Thiếu số tiền đợt")
+            if amount <= 0:
+                raise ValueError("Số tiền đợt phải lớn hơn 0")
             paid_at, paid_amount = _date(get(r, "paidAt")), _money(get(r, "paidAmount"), "Số tiền đã trả")
+            payment_ref = _text(get(r, "paymentRef"), 64) or None
+            if paid_at is None and (paid_amount is not None or payment_ref):
+                raise ValueError("Thiếu ngày trả")
+            if paid_amount is not None and paid_amount != amount:
+                g["warnings"].append(f"Dòng {i}: Đã trả khác số tiền đợt")
             if paid_at and (paid_at >= today or paid_at.year < 2000):   # legacy = before the instalment exists in ICO
                 raise ValueError("Ngày trả phải từ năm 2000 đến trước hôm nay")
             seq = len(g["payments"]) + 1
-            g["payments"].append({"seq": seq, "title": _text(get(r, "seq"), 255) or f"Đợt {seq}", "amount": amount,
+            label = _text(get(r, "seq"), 255)
+            g["payments"].append({"seq": seq, "title": (f"Đợt {label}" if label.isdigit() else label) or f"Đợt {seq}", "amount": amount,
                                   "dueDate": _date(get(r, "dueDate")), "paidAt": paid_at, "paidAmount": paid_amount,
-                                  "paymentRef": _text(get(r, "paymentRef"), 64) or None, "note": _text(get(r, "note"), 5000) or None})
+                                  "paymentRef": payment_ref, "note": _text(get(r, "note"), 5000) or None})
         except ValueError as exc:
             g["errors"].append(f"Dòng {i}: {exc}")
     opex = {o.code: o for o in db.query(OpexItem).filter(OpexItem.code.in_({g["line"] for g in groups.values()}))}
     capex = {p.code: p for p in db.query(CapexProject).filter(CapexProject.code.in_({g["line"] for g in groups.values()}))}
     have: Dict[Tuple[str, int], Dict[str, str]] = defaultdict(dict)       # (opex|capex, id) -> norm title -> contract code
-    for c in db.query(Contract):
-        have[("opex", c.opex_id) if c.opex_id else ("capex", c.capex_project_id)][norm_text(c.title)] = c.code
+    o_ids, c_ids = {o.id for o in opex.values()}, {p.id for p in capex.values()}
+    if o_ids or c_ids:
+        for c in db.query(Contract.opex_id, Contract.capex_project_id, Contract.title, Contract.code).filter(
+                Contract.opex_id.in_(o_ids or {0}) | Contract.capex_project_id.in_(c_ids or {0})):
+            have[("opex", c.opex_id) if c.opex_id else ("capex", c.capex_project_id)][norm_text(c.title)] = c.code
     out = []
     for g in groups.values():
         o, p = opex.get(g["line"]), capex.get(g["line"])
@@ -621,9 +637,10 @@ def _contract_rows(db: Session, data: bytes, cfg: SpendSettings, user: User, tod
         elif norm_text(g["title"]) in have.get(key, {}):
             g["action"], g["reason"] = "skip", f"Đã có hợp đồng {have[key][norm_text(g['title'])]} cùng tên"
         else:
-            g["action"], g["reason"] = "create", ""
+            g["action"], g["reason"] = "create", "; ".join(g["warnings"])
         out.append(g)
-    return {"sheet": title, "headerRow": h + 1, "columns": {f: CONTRACT_COLUMNS[f][0] for f in cols}, "contracts": out}
+    return {"sheet": title, "headerRow": h + 1, "columns": {f: CONTRACT_COLUMNS[f][0] for f in cols},
+            "headers": {f: _text(rows[h][j], 120) for f, j in cols.items() if j < len(rows[h])}, "contracts": out}
 
 
 def _contract_commit(db: Session, contracts: List[Dict[str, Any]], user: User, request: Optional[Request]) -> List[str]:
