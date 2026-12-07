@@ -86,6 +86,10 @@ Nguồn: critique `.impeccable/critique/2026-12-07T08-15-47Z__frontend-js-views-
   - Nút "Thêm khoản" bị cắt ở 390 px.
   - Hộp thoại hợp đồng mở trên Opex: bấm mã OPX / CPX trong hộp thoại thì đóng hộp thoại trước.
 
+# Sau Gate 1 (xem .vibe/CHALLENGES-budget-wizard.md C-81..C-90, đều Accepted trừ phần cắt phạm vi)
+- D5, D7, D9 bổ sung theo C-82..C-90. Schema thêm: `quote_requests.opex_id` + CHECK `ck_quote_one_budget`; `proposals.approved_at`, `approved_by`, `imported`.
+- Gate 2 riêng sau BW-2 + BW-3.
+
 # Ngoài phạm vi (Deferred, ghi vào PR)
 - Gộp menu Tài chính (D1).
 - Mở hợp đồng trong khung thay hộp thoại.
