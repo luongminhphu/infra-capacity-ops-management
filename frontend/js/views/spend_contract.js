@@ -204,7 +204,10 @@ async function ctOpenDetail(code, focus) {
       <button class="btn btn-primary btn-sm" type="button" id="ctUpload" data-base="${esc(c.currentVersion)}">Tải lên v${c.currentVersion + 1}</button></div>` : '';
   const finalize = open && spCan('approver') && c.currentVersion ? `<div class="sp-inline"><label class="field"><span>Phiên bản chốt</span><select id="ctFinalV">${c.versions.map(v => spOpt(v.versionNo, `v${v.versionNo} · ${v.partyLabel}`, c.currentVersion)).join('')}</select></label>
       <button class="btn btn-primary btn-sm" type="button" id="ctFinalize">Chốt Final</button></div>` : '';
-  const signForm = c.status === 'final' && spCan('approver') ? uiDropzone('ctSigned', 'Chọn bản ký (bản quét PDF)', 'Tải lên ngay khi chọn file', '.pdf') : '';
+  // An old contract with no Word version may be archived straight from its signed scan (skips negotiation / Final).
+  const direct = open && !c.currentVersion;
+  const signForm = (c.status === 'final' || direct) && spCan('approver') ? `${direct ? '<p class="panel-sub">Hợp đồng cũ đã ký: tải thẳng bản ký PDF để lưu trữ, bỏ qua các bước review bản Word. Hợp đồng chuyển sang “Đã ký”.</p>' : ''}
+      ${uiDropzone('ctSigned', 'Chọn bản ký (bản quét PDF)', 'Tải lên ngay khi chọn file', '.pdf')}` : '';
   const purge = c.purgeDueAt ? `<div class="insight-box">${esc(ctPurgeText(c))}. Chỉ giữ bản Final${c.signedFile ? ' và bản ký' : ''}; thông tin phiên bản và nhật ký vẫn giữ.
       ${spCan('admin') && !c.purgeDoneAt ? (c.purgeCancelledAt ? '<button class="btn btn-ghost btn-sm" type="button" id="ctPurgeResume">Bật lại lịch xoá</button>'
         : '<button class="btn btn-ghost btn-sm" type="button" id="ctPurgeCancel">Huỷ lịch xoá</button>') : ''}</div>` : '';
@@ -222,6 +225,7 @@ async function ctOpenDetail(code, focus) {
     ${purge}
     <h4 class="sp-h">Thanh toán</h4>
     <div id="ctPayments">${uiLoading('Đang tải…')}</div>
+    ${direct && signForm ? `<h4 class="sp-h">Lưu trữ hợp đồng đã ký</h4>${signForm}` : ''}
     ${upload}
     ${dbLinkedBlock('contract', c.id)}
     <h4 class="sp-h">Lịch sử phiên bản</h4>
@@ -230,7 +234,7 @@ async function ctOpenDetail(code, focus) {
     <h4 class="sp-h">So sánh phiên bản</h4>
     <div class="ct-legend">${Object.entries(CT_PARTY).map(([k, t]) => `<span class="ct-party-${esc(k)}"><i class="ct-swatch"></i>${esc(t)}</span>`).join('')}</div>
     ${compare}
-    ${finalize || signForm ? `<h4 class="sp-h">Chốt &amp; ký</h4>${finalize}${signForm}` : ''}`;
+    ${finalize || (signForm && !direct) ? `<h4 class="sp-h">Chốt &amp; ký</h4>${finalize}${direct ? '' : signForm}` : ''}`;
   const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
   const actions = [
     spCan('admin') && open ? btn('id="ctDelete"', 'Xoá', 'btn-secondary btn-danger') : '',

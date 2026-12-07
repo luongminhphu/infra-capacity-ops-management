@@ -196,3 +196,18 @@ def test_docx_paragraph_extraction():
         contracts.docx_paragraphs(buf.getvalue())
     with pytest.raises(contracts.DocxTextError):
         contracts.docx_paragraphs(docx("A", doctype=True))
+
+
+def test_old_contract_archived_from_signed_scan(app_, admin, contract, editor):
+    approver = _login(app_, "approver1")
+    code = contract["code"]
+    pdf = {"file": ("hd-cu.pdf", b"%PDF-1.7 old signed")}
+    assert editor.post(f"/api/spend/contracts/{code}/sign", files=pdf).status_code == 403
+    s = approver.post(f"/api/spend/contracts/{code}/sign", files=pdf)
+    assert s.status_code == 200, s.text
+    assert s.json()["status"] == "signed" and s.json()["finalVersion"] is None and s.json()["purgeDueAt"] is None
+    assert approver.post(f"/api/spend/contracts/{code}/sign", files=pdf).status_code == 409   # already signed
+    # A contract that already has Word versions must go through Final first.
+    other = editor.post("/api/spend/contracts", json={"title": "HĐ mới", "opexCode": contract["linkCode"]}).json()["code"]
+    assert _up(editor, other, docx(*BASE)).status_code == 200
+    assert approver.post(f"/api/spend/contracts/{other}/sign", files=pdf).status_code == 409

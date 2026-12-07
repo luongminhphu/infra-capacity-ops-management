@@ -343,7 +343,9 @@ class Contract(_Audited, Base):
         CheckConstraint("(opex_id IS NOT NULL AND capex_project_id IS NULL) OR "
                         "(opex_id IS NULL AND capex_project_id IS NOT NULL)", name="ck_contract_one_link"),
         CheckConstraint(_in("status", CONTRACT_STATUSES), name="ck_contract_status"),
-        CheckConstraint("(status IN ('final', 'signed')) = (final_version_no IS NOT NULL)", name="ck_contract_final"),
+        # Final always names its version; signed may not (an old contract archived from its scan, no Word versions).
+        CheckConstraint("(status = 'final' AND final_version_no IS NOT NULL) OR status = 'signed' "
+                        "OR (status IN ('draft', 'negotiating') AND final_version_no IS NULL)", name="ck_contract_final_v2"),
         CheckConstraint("(status = 'signed') = (signed_file_id IS NOT NULL)", name="ck_contract_signed"),
         CheckConstraint("current_version_no >= 0", name="ck_contract_version"),
     )

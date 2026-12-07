@@ -2274,6 +2274,9 @@ tờ trình PDF, Excel BOM và Word.
   dòng thời gian.
 - **Trạng thái**: Nháp → Đang đàm phán (tự chuyển khi có v2) → Đã chốt (Final, quyền Duyệt, chọn version chốt) →
   Đã ký (tải bản scan PDF).
+- **Hợp đồng cũ đã ký**: hợp đồng chưa có version .docx nào có khối *Lưu trữ hợp đồng đã ký*. Người có quyền Duyệt tải thẳng
+  bản ký PDF lên, hợp đồng chuyển sang Đã ký mà không qua đàm phán / Final, nên không có lịch xoá version. Khi đã có
+  version .docx thì vẫn phải chốt Final trước.
 - **Tự xoá version cũ**: khi chốt Final, file và nội dung văn bản của các version không phải Final bị xoá sau thời gian
   chờ (Cài đặt → mặc định 30 ngày; job chạy hằng ngày cùng job nhắc hạn). Admin **huỷ** hoặc bật lại lịch xoá trên
   chi tiết hợp đồng. Giữ lại bản Final, bản ký, thông tin version (người upload, thời gian, hash) và nhật ký xoá

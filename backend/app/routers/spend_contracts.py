@@ -292,15 +292,27 @@ def finalize(code: str, request: Request, data: Dict[str, Any] = Body(default={}
 @router.post("/{code}/sign")
 async def sign(code: str, request: Request, file: UploadFile = File(...), user: User = Depends(require_spend("approver")),
                db: Session = Depends(get_db)):
+    """Signed scan after Final, or straight away for an old contract archived without Word versions."""
     c = _contract(db, code)
-    if c.status != "final":
-        raise HTTPException(409, "Chỉ hợp đồng đã chốt Final mới cập nhật bản ký.")
+    direct = c.status in ("draft", "negotiating") and c.current_version_no == 0
+    if c.status != "final" and not direct:
+        raise HTTPException(409, "Chỉ hợp đồng đã chốt Final, hoặc hợp đồng chưa có phiên bản Word nào, mới cập nhật bản ký.")
+    before, seen_versions = c.status, c.current_version_no
     data = await files.read_upload(file)
     row, tmp, final = files.store(db, data, file.filename, user.username, allowed=(files.PDF,))
     try:
-        c.status, c.signed_file_id, c.signed_at, c.signed_by = "signed", row.id, dt.datetime.utcnow(), user.username
-        _touch(c, user)
-        service.audit(db, user, request, "spend.contract.sign", code=c.code, file=row.original_name, sha256=row.sha256)
+        now = dt.datetime.utcnow()
+        # Conditional UPDATE: a Word version uploaded meanwhile (or another sign) → 409 instead of signing over it.
+        res = db.execute(update(Contract).where(Contract.id == c.id, Contract.status == before,
+                                                Contract.current_version_no == seen_versions)
+                         .values(status="signed", signed_file_id=row.id, signed_at=now, signed_by=user.username,
+                                 updated_at=now, updated_by=user.username)
+                         .execution_options(synchronize_session=False))
+        if res.rowcount != 1:
+            raise HTTPException(409, "Hợp đồng vừa được người khác thay đổi — tải lại rồi thử lại.")
+        db.expire(c)
+        service.audit(db, user, request, "spend.contract.sign", code=c.code, status=[before, "signed"], direct=direct or None,
+                      file=row.original_name, sha256=row.sha256)
         db.commit()
         files.finalize(tmp, final)
     except Exception:
