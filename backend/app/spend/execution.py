@@ -162,6 +162,8 @@ def for_report(db: Session, rows: Iterable[Dict[str, Any]], fiscal_years: Iterab
         by_year.setdefault(years[(key[0], ids[key])], []).append(e)
     t = totals(lines.values())
     out = {"totals": t,
+           "scheduleOverLines": [{"kind": key[0], "code": ids[key], "over": e["scheduled"] - e["budget"]}
+                                 for key, e in lines.items() if e["scheduled"] > e["budget"]],
            "byYear": [{"fiscalYear": y, **{k: v for k, v in totals(es).items() if k in ("budget", "scheduled", "paid")}}
                       for y, es in sorted(by_year.items())]}
     if fiscal_years:

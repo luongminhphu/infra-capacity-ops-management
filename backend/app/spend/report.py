@@ -297,7 +297,8 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
         g["count"] += 1
         g["total"] += r["amountGross"]
         g["items"].append({"code": r["code"], "title": r["title"], "vendor": r["vendor"], "endDate": r["endDate"].isoformat(),
-                           "daysLeft": (r["endDate"] - today).days, "amountGross": r["amountGross"], "owner": r["owner"]})
+                           "daysLeft": (r["endDate"] - today).days,
+                           "tone": service.expiry_tone((r["endDate"] - today).days, cfg), "amountGross": r["amountGross"], "owner": r["owner"]})
     expiring = [quarters[k] for k in sorted(quarters)]
     ends = [k[1] for k in cells if k[1] != "overdue"]
     expiry_matrix = _expiry_matrix(cells, max(filters["expiryFrom"] or today, today),

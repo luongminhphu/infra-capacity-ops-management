@@ -53,7 +53,7 @@ function payItemHtml(p, code, pane) {
       <div class="ai-out pay-ai" id="payAi-${esc(x.id)}" aria-live="polite"></div>
     </li>`).join('');
   const acts = spActionsHtml({
-    primary: pane ? '' : payPrimary(p, 'btn-secondary', true),   // one "Bước tiếp:" per head (the contract's), so the list keeps bare names and no state tag
+    primary: pane || (p.status === 'pending' && p.reached === false) ? '' : payPrimary(p, 'btn-secondary', true),   // not signed yet: the contract's step leads. One "Bước tiếp:" per head (the contract's), so the list keeps bare names and no state tag
     secondary: [
       p.status === 'pending' && spCan('editor') ? payBtn(`data-pay-edit="${esc(p.id)}"`, 'Sửa', 'btn-secondary') : '',
       p.status === 'pending' && spCan('approver') ? payBtn(`data-pay-legacy="${esc(p.id)}"`, 'Đã trả trước đây', 'btn-ghost', 'Ghi nhận đợt đã trả trước khi dùng ICO, không cần nộp hồ sơ') : '',
@@ -127,7 +127,7 @@ async function payRender(code) {
       <span>Còn lại: <b>${spMoney(d.remaining)}</b></span>
       ${d.overdue ? `<span>${spPill('crit', `${d.overdue} đợt quá hạn`)}</span>` : ''}
     </div>
-    ${diff ? `<p class="muted-sub bk-wrap">Tổng các đợt ${diff > 0 ? 'lớn hơn' : 'nhỏ hơn'} giá trị Opex / Capex ${spMoney(Math.abs(diff))}.</p>` : ''}
+    ${spOverSchedule(d).over ? `<p class="bk-wrap">${spOverHtml(d)}</p>` : diff ? `<p class="muted-sub bk-wrap">Tổng các đợt nhỏ hơn giá trị Opex / Capex ${spMoney(Math.abs(diff))}.</p>` : ''}
     ${rows || `<p class="muted-sub">Chưa có đợt thanh toán. Hợp đồng đã ký thì lập lịch theo mẫu, rồi nộp hồ sơ từng đợt và ghi nhận thanh toán.</p>${spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-ct-plan="1">Lập lịch theo mẫu</button>' : ''}`}
     ${form}
     ${spCan('editor') && !form ? '<button class="btn btn-ghost btn-sm" type="button" id="payNew"><i data-lucide="plus"></i>Thêm đợt thanh toán</button>' : ''}`;
@@ -139,25 +139,30 @@ async function payRender(code) {
   payBind(code, mount, () => payRender(code));
 }
 
+/* Contract value, amount of the instalment being typed (null = none yet) and the total of all instalments with it. */
+function payFormState() {
+  const d = payState.data, edit = $('#paySave').dataset.edit, others = d.items.filter(x => String(x.id) !== edit);
+  const p = $('#payPct').value === '' ? null : Number($('#payPct').value);
+  const amount = $('#payAmount').value === '' ? spInstalmentAmount(d.contractValue, p, others) : Number($('#payAmount').value);
+  return { value: d.contractValue, amount, total: others.reduce((s, x) => s + x.amount, 0) + (Number.isInteger(amount) && amount >= 0 ? amount : 0) };
+}
+
 /* Instalment form: % and amount are one value. Typing one empties the other; the amount box then shows what the server will store
    (payments.share, and the instalment that completes 100 % takes the remainder, routers/spend_payments.py::_apply).
    `fromBox` = the box just typed in. Under the form: the total of all instalments against the contract value. */
 function payFormSync(fromBox) {
-  const d = payState.data, pct = $('#payPct'), amt = $('#payAmount'), value = d.contractValue;
+  const pct = $('#payPct'), amt = $('#payAmount');
   if (fromBox === pct && pct.value !== '') amt.value = '';        // a changed % replaces the stored amount by the computed one
   if (fromBox === amt && amt.value !== '') pct.value = '';
-  const edit = $('#paySave').dataset.edit, others = d.items.filter(x => String(x.id) !== edit);
-  const p = pct.value === '' ? null : Number(pct.value);
-  let amount = amt.value === '' ? null : Number(amt.value);
-  if (amount === null) amount = spInstalmentAmount(value, p, others);
+  const { value, amount, total } = payFormState();
   const over = amount !== null && amount < 0;      // the other instalments already exceed the contract value
   uiMoneyAuto(amt, amt.value === '' ? amount : null);
   const hint = $('#payPctHint');
   hint.hidden = !(amt.value !== '' && value && Number.isInteger(Number(amt.value)));
   if (!hint.hidden) hint.textContent = `≈ ${uiNumber(Number(amt.value) * 100 / value, 2)} % giá trị hợp đồng`;
   if (fromBox) uiFieldCheck(fromBox);
-  const total = others.reduce((s, x) => s + x.amount, 0) + (Number.isInteger(amount) && amount >= 0 ? amount : 0), left = value ? value - total : null;
-  $('#payTotal').innerHTML = `Tổng các đợt sau khi lưu: <b>${spMoney(total)}</b>${value ? ` · Giá trị HĐ: <b>${spMoney(value)}</b> · Còn lại: <b>${spMoney(left)}</b>` : ''}${over ? ` ${uiPill('bad', 'CẢNH BÁO')} các đợt khác đã vượt giá trị HĐ — nhập số tiền hoặc giảm %` : left < 0 ? ` ${uiPill('bad', 'CẢNH BÁO')} vượt giá trị HĐ` : ''}`;
+  const left = value ? value - total : null;
+  $('#payTotal').innerHTML = `Tổng các đợt sau khi lưu: <b>${spMoney(total)}</b>${value ? ` · Giá trị HĐ: <b>${spMoney(value)}</b> · Còn lại: <b>${spMoney(left)}</b>` : ''}${over ? ` ${uiPill('bad', 'CẢNH BÁO')} các đợt khác đã vượt giá trị HĐ — nhập số tiền hoặc giảm %` : left < 0 ? ` ${spOverHtml({ scheduleOver: -left })}` : ''}`;
 }
 
 /* `mount` = element whose clicks are handled; `reload` redraws it after a change (the contract dialog, or the instalment pane). */
@@ -177,6 +182,8 @@ function payBind(code, mount, reload) {
         amount: $('#payAmount').value === '' ? null : Number($('#payAmount').value), dueDate: $('#payDue').value || null,
         condition: $('#payCond').value, note: $('#payNote').value };
       const edit = b.dataset.edit;
+      const { value, total } = payFormState();
+      if (value && total > value && !await uiConfirm(`Tổng các đợt sau khi lưu vượt giá trị HĐ ${spMoney(total - value)}. Vẫn lưu?`)) return;
       if (edit) body.rowVersion = payState.data.items.find(x => String(x.id) === edit).rowVersion;
       return run(async () => {
         await (edit ? api.spendPayments.updatePayment(code, edit, { body }) : api.spendPayments.createPayment(code, { body }));

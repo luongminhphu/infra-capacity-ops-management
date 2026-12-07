@@ -74,6 +74,20 @@ def contract_value(db: Session, c: Contract) -> Optional[int]:
     return execution.budgets(db, [c.opex_id] if c.opex_id else (), [] if c.opex_id else [c.capex_project_id]).get(key)
 
 
+def schedule_over(value: Optional[int], scheduled: int) -> int:
+    """How much the instalments exceed the contract value (0 when within it or no value to compare with)."""
+    return max(0, scheduled - value) if value else 0
+
+
+def schedule_overs(db: Session, rows: Iterable[Contract]) -> Dict[int, int]:
+    """{contract id: schedule_over} for several contracts with two queries (schedule sums, budgets of their lines)."""
+    rows = list(rows)
+    money = execution.by_contract(db, [c.id for c in rows])
+    budget = execution.budgets(db, {c.opex_id for c in rows if c.opex_id}, {c.capex_project_id for c in rows if c.capex_project_id})
+    return {c.id: schedule_over(c.value_amount or budget.get(("opex", c.opex_id) if c.opex_id else ("capex", c.capex_project_id)),
+                                money[c.id]["scheduled"]) for c in rows}
+
+
 def reached(contract_status: str, payment_statuses: Iterable[str]) -> bool:
     """Contract reached the payment step: signed, or already has a submitted / paid instalment. Keep in sync with `reached_sql`."""
     return contract_status == "signed" or any(s in ("submitted", "paid") for s in payment_statuses)
@@ -139,6 +153,7 @@ def out(db: Session, c: Contract, value: Optional[int] = None) -> Dict[str, Any]
     return {
         "contractCode": c.code, "contractValue": value, "plannedTotal": planned, "paidTotal": paid,
         "remaining": planned - paid, "differenceFromValue": (planned - value) if value is not None else None,
+        "scheduleOver": schedule_over(value, planned),
         "overdue": sum(1 for i in items if i["tone"] == "crit"), "items": items,
     }
 

@@ -37,7 +37,7 @@ def test_missing_docs_counts_only_reached_contracts(editor, db):
     db.commit()
 
     r = editor.get("/api/spend/payments?status=open").json()
-    assert r["global"] == {"open": 5, "overdue": 4, "missingDocs": 3, "openTotal": 100 + 300 + 400 + 500 + 600}
+    assert r["global"] == {"open": 5, "overdue": 4, "missingDocs": 3, "waitingContract": 1, "openTotal": 100 + 300 + 400 + 500 + 600}
     rows = {(i["contractCode"], i["seq"]): i for i in r["items"]}
     assert rows[("HD-A", 1)]["reached"] is False and rows[("HD-A", 1)]["nextStep"]
     assert rows[("HD-A", 1)]["tone"] == "crit"
@@ -46,3 +46,28 @@ def test_missing_docs_counts_only_reached_contracts(editor, db):
     # per-contract list agrees
     assert editor.get("/api/spend/contracts/HD-A/payments").json()["items"][0]["reached"] is False
     assert editor.get("/api/spend/contracts/HD-B/payments").json()["items"][1]["reached"] is True
+
+
+def test_schedule_over_value(editor, db):
+    """Budget 1.100.000.000 (no VAT) is the value of a contract without its own: instalments above it are reported everywhere."""
+    _, oid = _new_opex(editor)
+    _contract(db, "HD-OVER", "signed", payments=[(800_000_000, "pending"), (400_000_000, "pending")], opex_id=oid)
+    _contract(db, "HD-FIT", "signed", payments=[(300_000_000, "pending")], opex_id=oid)
+    db.commit()
+
+    assert pay.schedule_over(1_100_000_000, 1_200_000_000) == 100_000_000
+    assert pay.schedule_over(1_100_000_000, 900) == 0 and pay.schedule_over(None, 900) == 0
+    rows = {c["code"]: c for c in editor.get("/api/spend/contracts").json()}
+    assert rows["HD-OVER"]["scheduleOver"] == 100_000_000 and rows["HD-FIT"]["scheduleOver"] == 0
+    assert editor.get("/api/spend/contracts/HD-OVER/payments").json()["scheduleOver"] == 100_000_000
+    items = editor.get("/api/spend/payments?status=open").json()["items"]
+    assert {i["contractCode"]: i["scheduleOver"] for i in items} == {"HD-OVER": 100_000_000, "HD-FIT": 0}
+    assert editor.get("/api/spend/contracts/steps").json()["scheduleOver"] == 1
+
+
+def test_expiry_tone_levels():
+    """One rule for every "sắp hết hạn" pill (reminders 90 / 30): quá hạn crit, ≤ 30 bad, ≤ 90 warn, else ok."""
+    from types import SimpleNamespace
+    from app.spend.service import expiry_tone
+    cfg = SimpleNamespace(reminder_days=[90, 30])
+    assert [expiry_tone(d, cfg) for d in (-1, 0, 30, 31, 90, 91)] == ["crit", "bad", "bad", "warn", "warn", "ok"]

@@ -97,6 +97,15 @@ def date_vn(d: Optional[dt.date]) -> str:
     return d.strftime("%d/%m/%Y") if d else "—"
 
 
+def expiry_tone(days_left: int, cfg: SpendSettings) -> str:
+    """Level of an active item by days to its end date: the one rule behind every "sắp hết hạn" pill."""
+    if days_left < 0:
+        return "crit"                        # VƯỢT NGƯỠNG
+    if days_left <= min(cfg.reminder_days):
+        return "bad"                         # CẢNH BÁO
+    return "warn" if days_left <= max(cfg.reminder_days) else "ok"   # THEO DÕI / AN TOÀN
+
+
 def derived_status(item: OpexItem, today: dt.date, cfg: SpendSettings) -> Dict[str, Any]:
     """Display status (5 labels) and the HSC tone. "Sắp hết hạn" / "Quá hạn" are computed,
     never stored: a stored copy would be wrong the first day the job does not run."""
@@ -107,16 +116,7 @@ def derived_status(item: OpexItem, today: dt.date, cfg: SpendSettings) -> Dict[s
             status = "overdue"
         elif days_left <= max(cfg.reminder_days):
             status = "expiring"
-    if item.status != "active":
-        tone = {"planned": "na", "renewed": "ok", "stopped": "na"}[item.status]
-    elif days_left < 0:
-        tone = "crit"                        # VƯỢT NGƯỠNG
-    elif days_left <= min(cfg.reminder_days):
-        tone = "bad"                         # CẢNH BÁO
-    elif days_left <= max(cfg.reminder_days):
-        tone = "warn"                        # THEO DÕI
-    else:
-        tone = "ok"                          # AN TOÀN
+    tone = {"planned": "na", "renewed": "ok", "stopped": "na"}[item.status] if item.status != "active" else expiry_tone(days_left, cfg)
     return {"displayStatus": status, "displayLabel": STATUS_LABELS[status], "tone": tone, "daysLeft": days_left}
 
 

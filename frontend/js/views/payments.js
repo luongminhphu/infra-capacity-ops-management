@@ -19,11 +19,13 @@ function payBuckets(items) {
 
 /* One-sentence conclusion above the KPIs (MASTER §1). */
 function payVerdict(g) {
-  const { open, overdue, missingDocs: missing } = g;
+  const { open, overdue, missingDocs: missing, waitingContract: waiting = 0 } = g;
   const label = 'Kết luận thanh toán';
+  const points = [...(missing ? [`${missing} đợt thiếu hồ sơ bắt buộc.`] : []), ...(waiting ? [`${waiting} đợt chờ hợp đồng ký.`] : [])];
   if (!open) return uiNote('Không có đợt nào đang chờ thanh toán.');
-  if (overdue) return uiVerdict('crit', `${open} đợt chưa thanh toán`, `${overdue} đợt quá hạn, tổng chưa thanh toán ${uiMoney(g.openTotal, 'VND')}.`, missing ? [`${missing} đợt thiếu hồ sơ bắt buộc.`] : [], label);
-  if (missing) return uiVerdict('warn', `${open} đợt chưa thanh toán`, `${missing} đợt thiếu hồ sơ bắt buộc, chưa nộp được.`, [], label);
+  if (overdue) return uiVerdict('crit', `${open} đợt chưa thanh toán`, `${overdue} đợt quá hạn, tổng chưa thanh toán ${uiMoney(g.openTotal, 'VND')}.`, points, label);
+  if (missing) return uiVerdict('warn', `${open} đợt chưa thanh toán`, `${missing} đợt thiếu hồ sơ bắt buộc, chưa nộp được.`, waiting ? points.slice(1) : [], label);
+  if (waiting) return uiVerdict('warn', `${open} đợt chưa thanh toán`, `${waiting} đợt chờ hợp đồng ký, chưa nộp được hồ sơ.`, [], label);
   return uiVerdict('ok', `${open} đợt chưa thanh toán`, 'Không có đợt nào quá hạn hay thiếu hồ sơ.', [], label);
 }
 
@@ -41,6 +43,7 @@ async function renderPaymentsPage(keepPane) {
       <span class="sp-li-t">${esc(payName(p))}</span>
       <span class="sp-li-r"><b class="num">${uiMoney(p.amount, 'VND', 3)}</b>${p.status === 'paid' ? esc(p.statusLabel) : esc(p.dueLabel)}</span>
       <span class="sp-li-m">${esc(p.contractCode)}${p.contractTitle ? ` · ${esc(p.contractTitle)}` : ''} · ${esc(p.vendor || 'chưa có nhà cung cấp')}${p.dueDate ? ` · hạn ${esc(spDateSafe(p.dueDate))}` : ''} · hồ sơ ${esc(p.docsDone)}/${esc(p.docsTotal)}${p.status === 'pending' && p.requiredMissing.length && p.reached === false ? ` · Chưa đến bước thanh toán${p.nextStep ? ` · ${esc(p.nextStep)}` : ''}` : ''}</span>
+      ${spOverSchedule(p).over ? `<span class="sp-li-s">${spOverHtml(p)}</span>` : ''}
       <span class="sr-only">${esc(p.statusLabel)}; ${esc(p.dueLabel || '')}</span></li>`;
   const groups = payBuckets(d.items).map(g => `<li class="hm-group" role="presentation"><span>${esc(g.label)}</span><span class="num">${uiMoney(g.sum, 'VND', 3)}</span></li>${g.items.map(row).join('')}`).join('');
   const g = d.global || { open: 0, overdue: 0, missingDocs: 0, openTotal: d.openTotal || 0 };
@@ -93,9 +96,13 @@ async function payShowItem(row) {
   const lead = `<p class="pay-pane-lead">${spRefLink(code)} ${esc(row.contractTitle || '')}${row.vendor ? ` · ${esc(row.vendor)}` : ''}</p>
     <div class="pay-summary"><span>Số tiền: <b>${spMoney(it.amount)}</b></span>
       <span>${it.status === 'paid' ? '' : spPill(it.tone, it.dueLabel)}${it.dueDate ? ` Hạn ${spDate(it.dueDate)}` : ''}</span>
+      ${spOverSchedule(row).over ? `<span>${spOverHtml(row)}</span>` : ''}
       ${payHead(it).done ? '' : `<span>${spStatus(...(PAY_STATUS[it.status] || ['na', it.statusLabel]))}</span>`}</div>`;
-  const actions = spActionsHtml({ primary: payPrimary(it, 'btn-primary'), state: payStateText(it),
-    secondary: [{ attr: 'data-pay-contract="1"', label: 'Mở hợp đồng' }], more: payMore(it) });
+  // a contract not yet signed: the step is the contract's (row.nextStep), not "Nộp hồ sơ"
+  const waiting = it.status === 'pending' && it.reached === false;
+  const actions = spActionsHtml({
+    primary: waiting ? `<button class="btn btn-primary btn-sm" type="button" data-pay-contract="1">Mở hợp đồng${row.nextStep ? `: ${esc(row.nextStep)}` : ''}</button>` : payPrimary(it, 'btn-primary'),
+    state: waiting ? '' : payStateText(it), secondary: waiting ? [] : [{ attr: 'data-pay-contract="1"', label: 'Mở hợp đồng' }], more: payMore(it) });
   const host = uiPaneOrDialog('#ctDetail', esc(payName(row)), code, `${lead}<div class="pay-item open"><div class="pay-body">${payItemHtml(it, code, true)}</div></div>`, actions);
   dbHydrate(host); payBulkHydrate(host.querySelectorAll('.pay-item'));
   if (typeof aiGate === 'function') aiGate(host);

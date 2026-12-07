@@ -43,6 +43,7 @@ function ctRender() {
       <span class="sp-li-r"><b>${c.step && c.step.key === 'upload' ? 'chưa có bản' : c.currentVersion ? `v${esc(c.currentVersion)}` : esc((CT_STATUS[c.status] || ['', c.statusLabel])[1])}</b>${esc(spTime(c.updatedAt))}</span>
       <span class="sp-li-m">${esc(c.code)} · ${esc(c.vendorName || 'chưa có nhà cung cấp')} · ${c.linkKind === 'opex' ? 'Opex' : 'Capex'} ${esc(c.linkCode || '')} ${c.value == null ? '' : ` · giá trị ${uiMoney(c.value)}`} · đã trả ${uiMoney(c.paid)} / ngân sách ${c.linkBudget == null ? '—' : uiMoney(c.linkBudget)}${ctPurgeText(c) ? ` · ${esc(ctPurgeText(c))}` : ''}</span>
       ${c.step && c.step.key !== 'done' ? `<span class="sp-li-m">Bước kế: ${esc(c.step.label)}</span>` : ''}
+      ${spOverSchedule(c).over ? `<span class="sp-li-s">${spOverHtml(c)}</span>` : ''}
       <span class="sr-only">${esc((CT_STATUS[c.status] || ['', c.statusLabel])[1])}</span></li>`;
   const groups = Object.keys(CT_STATUS).map(k => {
     const g = list.filter(c => c.status === k);
@@ -82,9 +83,13 @@ function ctVerdict() {
   const st = ctState.steps;
   if (!st || !st.total) return '';
   const c = st.counts, meta = `${st.total} hợp đồng`;
-  const points = Object.entries(CT_WAIT).filter(([k]) => c[k]).map(([k, t]) => `${c[k]} ${t}`);
+  const over = st.scheduleOver || 0, overText = 'lịch đợt vượt giá trị HĐ';
+  const points = [...Object.entries(CT_WAIT).filter(([k]) => c[k]).map(([k, t]) => `${c[k]} ${t}`), ...(over ? [`${over} ${overText}`] : [])];
   if (c.sign + c.finalize) return uiVerdict('bad', meta, `${c.sign + c.finalize} hợp đồng chờ chốt / ký.`, points, 'Kết luận hợp đồng');
-  if (points.length) return uiVerdict('warn', meta, `${c.upload + c.schedule + c.submit + c.pay} hợp đồng còn việc ở bước kế.`, points, 'Kết luận hợp đồng');
+  if (points.length) {
+    const work = c.upload + c.schedule + c.submit + c.pay;
+    return uiVerdict('warn', meta, work ? `${work} hợp đồng còn việc ở bước kế${over ? `, ${over} có ${overText}` : ''}.` : `${over} hợp đồng có ${overText}.`, points, 'Kết luận hợp đồng');
+  }
   return uiVerdict('ok', meta, 'Mọi hợp đồng đã xong các bước.', [], 'Kết luận hợp đồng');
 }
 

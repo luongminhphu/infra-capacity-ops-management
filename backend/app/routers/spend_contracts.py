@@ -152,8 +152,11 @@ def list_contracts(response: Response, status: Optional[str] = None, opex: Optio
     budget = execution.budgets(db, {c.opex_id for c in rows if c.opex_id}, {c.capex_project_id for c in rows if c.capex_project_id})
     facts = workflow.contract_facts(db, rows)
     key = lambda c: ("opex", c.opex_id) if c.opex_id else ("capex", c.capex_project_id)  # noqa: E731
-    return [{**_summary(c, links[c.id], vendors.get(c.vendor_id), budget.get(key(c))), "scheduled": money[c.id]["scheduled"],
-             "paid": money[c.id]["paid"], "linkBudget": budget.get(key(c)), "step": workflow.contract_step(facts[c.id])} for c in rows]
+    out = [{**_summary(c, links[c.id], vendors.get(c.vendor_id), budget.get(key(c))), "scheduled": money[c.id]["scheduled"],
+            "paid": money[c.id]["paid"], "linkBudget": budget.get(key(c)), "step": workflow.contract_step(facts[c.id])} for c in rows]
+    for o in out:
+        o["scheduleOver"] = payment_ops.schedule_over(o["value"], o["scheduled"])
+    return out
 
 
 @router.get("/steps", summary="Đếm hợp đồng theo bước")
@@ -163,7 +166,8 @@ def count_steps(user: User = Depends(require_spend("viewer")), db: Session = Dep
     counts = dict.fromkeys(("upload", "finalize", "sign", "schedule", "submit", "pay", "done"), 0)
     for f in facts.values():
         counts[workflow.contract_step(f)["key"]] += 1
-    return {"total": len(facts), "counts": counts}
+    over = payment_ops.schedule_overs(db, db.query(Contract).all())
+    return {"total": len(facts), "counts": counts, "scheduleOver": sum(1 for v in over.values() if v)}
 
 
 @router.post("", summary="Tạo hợp đồng")

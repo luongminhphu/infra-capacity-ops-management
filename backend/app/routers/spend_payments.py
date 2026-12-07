@@ -499,7 +499,9 @@ def all_payments(response: Response, status: str = "open", offset: int = Query(d
     docs: Dict[int, List[PaymentDocument]] = {}
     for d in db.query(PaymentDocument).filter(PaymentDocument.payment_id.in_([p.id for p, _ in rows] or [0])):
         docs.setdefault(d.payment_id, []).append(d)
-    facts = workflow.contract_facts(db, {c.id: c for _, c in rows}.values())
+    contracts = {c.id: c for _, c in rows}
+    facts = workflow.contract_facts(db, contracts.values())
+    over = payment_ops.schedule_overs(db, contracts.values())
     out = []
     for p, c in rows:
         ds = docs.get(p.id, [])
@@ -511,7 +513,7 @@ def all_payments(response: Response, status: str = "open", offset: int = Query(d
                     "paidAt": p.paid_at.isoformat() if p.paid_at else None, "paidAmount": p.paid_amount,
                     "docsDone": sum(1 for d in ds if d.done), "docsTotal": len(ds),
                     "requiredMissing": [d.name for d in ds if d.required and not d.done], "reached": ok,
-                    "nextStep": None if ok else workflow.contract_step(f)["label"], **payment_ops.tone(p, today)})
+                    "nextStep": None if ok else workflow.contract_step(f)["label"], "scheduleOver": over[c.id], **payment_ops.tone(p, today)})
     return {"items": out, "openTotal": open_total, "global": _global_counts(db, today)}
 
 
@@ -520,10 +522,11 @@ def _global_counts(db: Session, today: dt.date) -> Dict[str, int]:
     # "overdue" = same rule as `payment_ops.tone` (due_date < today)
     missing_doc = (db.query(PaymentDocument.id).filter(PaymentDocument.payment_id == ContractPayment.id,
                                                        PaymentDocument.required.is_(True), PaymentDocument.done.is_(False)).exists())
-    o, over, miss, tot = (db.query(func.count(ContractPayment.id),
+    o, over, miss, wait, tot = (db.query(func.count(ContractPayment.id),
                                    func.coalesce(func.sum(case((ContractPayment.due_date < today, 1), else_=0)), 0),
                                    func.coalesce(func.sum(case((and_(ContractPayment.status == "pending", missing_doc, payment_ops.reached_sql()), 1), else_=0)), 0),
+                                   func.coalesce(func.sum(case((and_(ContractPayment.status == "pending", ~payment_ops.reached_sql()), 1), else_=0)), 0),
                                    func.coalesce(func.sum(ContractPayment.amount), 0))
                           .join(Contract, Contract.id == ContractPayment.contract_id)
                           .filter(ContractPayment.status.in_(("pending", "submitted"))).one())
-    return {"open": int(o), "overdue": int(over), "missingDocs": int(miss), "openTotal": int(tot)}
+    return {"open": int(o), "overdue": int(over), "missingDocs": int(miss), "waitingContract": int(wait), "openTotal": int(tot)}

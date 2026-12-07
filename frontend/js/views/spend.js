@@ -148,6 +148,9 @@ function spWfHead(wf, cmd) {
   return spHead({ next: cmd || (wf && wf.next), doneLabel: wf ? wf.label : '', caveat });
 }
 const spStepLine = (st) => st ? (st.index ? `Bước ${st.index}/${st.total} · ${esc(st.label)}` : esc(st.label || 'Hoàn tất')) : '';
+/* Instalments above the contract value (`scheduleOver` from the server, đ): the one level (THEO DÕI) and sentence everywhere. */
+const spOverSchedule = (o) => { const amount = Number(o && o.scheduleOver) || 0; return { over: amount > 0, amount }; };
+const spOverHtml = (o) => { const { over, amount } = spOverSchedule(o); return over ? `${uiLevelPill('warn')} Lịch đợt vượt giá trị HĐ ${spMoney(amount)}` : ''; };
 const spRefLink = (c) => `<button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-ref="${esc(c)}">${esc(c)}</button>`;
 function spRefsHtml(refs) {
   if (!refs) return '';

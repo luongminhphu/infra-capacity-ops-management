@@ -179,15 +179,17 @@ function srBar(pct) {
 
 /* Opex expiring within 12 months: total and count. */
 function srSoon(r) {
-  return r.expiringByQuarter.reduce((a, g) => ({ soon: a.soon + g.total, soonN: a.soonN + g.count }), { soon: 0, soonN: 0 });
+  const by = {};      // items per server level (spend/service.py::expiry_tone), worst one → status
+  const soon = r.expiringByQuarter.reduce((a, g) => { g.items.forEach(i => { by[i.tone] = (by[i.tone] || 0) + 1; }); return { soon: a.soon + g.total, soonN: a.soonN + g.count }; }, { soon: 0, soonN: 0 });
+  return { ...soon, status: uiLevelStatus(by) || { cls: 'ok', text: UI_LEVELS.ok[1] } };
 }
 
 function srVerdictHtml() {
   const r = srState.report;
   if (!r || srState.error) return '';
-  const { soonN } = srSoon(r);
+  const { soonN, status } = srSoon(r);
   const points = r.decisions.map(d => `${d.title} (${uiMoney(d.amount)}) → ${d.decision} · ${d.timeframe}`);
-  return uiVerdict(soonN ? 'warn' : 'ok', `${r.scopeLabel} · ${uiNumber(r.totals.count)} dòng · trước VAT ${uiMoney(r.totals.net)}`, r.headline,
+  return uiVerdict(status.cls, `${r.scopeLabel} · ${uiNumber(r.totals.count)} dòng · trước VAT ${uiMoney(r.totals.net)}`, r.headline,
     points.length ? points : [soonN ? `Quyết định gia hạn / ngừng ${soonN} khoản hết hạn trong 12 tháng.` : 'Không có khoản nào cần quyết định trong phạm vi lọc.']);
 }
 
@@ -300,18 +302,26 @@ function srDrawCash() {
   });
 }
 
+/* Lines whose payment schedule exceeds their budget: named, with a link to each (same level / words as the contract pages). */
+function srOverHtml(lines) {
+  if (!lines.length) return '';
+  const item = (l) => `${l.kind === 'opex' ? 'Opex' : 'Capex'} ${spRefLink(l.code)} (+${spMoney(l.over)})`;
+  return `<p class="panel-sub bk-wrap">${uiLevelPill('warn')} Lịch thanh toán hợp đồng vượt ngân sách: ${lines.slice(0, 3).map(item).join(', ')}${lines.length > 3 ? ` và ${lines.length - 3} khoản khác` : ''}.</p>`;
+}
+
 function srBodyHtml() {
   const r = srState.report;
   if (srState.error) return `${uiError(srState.error)}`;
   if (!r) return uiNote('Đang tải…');
   const c = r.compare, x = r.execution && r.execution.totals;     // absent from a pod of the previous release
+  const overLines = (r.execution && r.execution.scheduleOverLines) || [];
   const paidByYear = Object.fromEntries(((r.execution && r.execution.byYear) || []).map(y => [y.fiscalYear, y]));
-  const { soon, soonN } = srSoon(r);
+  const { soon, soonN, status: soonStatus } = srSoon(r);
   const delta = c.next.total === 0 ? 'Chưa có dữ liệu' : c.deltaText;
   const cats = r.byCategory.map(x => `<tr><td>${esc(x.category)}</td><td class="num">${esc(x.count)}</td><td class="num">${spMoney(x.opex)}</td><td class="num">${spMoney(x.capex)}</td><td class="num"><b>${spMoney(x.total)}</b></td><td>${srBar(x.sharePct)}</td></tr>`).join('');
   const quarters = r.expiringByQuarter.map(g => `<tr class="sr-group"><td colspan="5"><b>${esc(g.label)}</b> · ${esc(g.count)} khoản · ${spMoney(g.total)}</td></tr>` +
     g.items.map(i => `<tr data-sp-goto-row="${esc(i.code)}" class="sp-row" tabindex="0"><td><b>${esc(i.code)}</b></td><td class="wrap">${esc(i.title)}<span class="muted-sub">${esc(i.vendor)}</span></td>
-      <td>${spDate(i.endDate)}</td><td>${spPill(i.daysLeft < 0 ? 'crit' : i.daysLeft <= 30 ? 'bad' : i.daysLeft <= 90 ? 'warn' : 'ok', i.daysLeft < 0 ? `Quá ${-i.daysLeft} ngày` : `${i.daysLeft} ngày`)}</td>
+      <td>${spDate(i.endDate)}</td><td>${spPill(i.tone, i.daysLeft < 0 ? `Quá ${-i.daysLeft} ngày` : `${i.daysLeft} ngày`)}</td>
       <td class="num">${spMoney(i.amountGross)}</td></tr>`).join('')).join('');
   const fromCapex = r.fromCapex.items.map(i => `<tr data-sp-goto-row="${esc(i.code)}" class="sp-row" tabindex="0"><td><b>${esc(i.code)}</b></td><td class="wrap">${esc(i.title)}</td><td>FY ${esc(i.fiscalYear)}</td><td>${esc(i.capexCode || '—')}</td><td>${spPill(i.status === 'planned' ? 'na' : 'ok', i.statusLabel)}</td><td class="num">${spMoney(i.amountGross)}</td></tr>`).join('');
   const vendors = r.topVendors.map((v, i) => `<tr><td>${i + 1}. ${esc(v.vendor)}<span class="muted-sub">${esc(v.count)} dòng</span></td><td class="num">${spMoney(v.opex)}</td><td class="num">${spMoney(v.capex)}</td><td class="num"><b>${spMoney(v.total)}</b></td><td>${srBar(v.sharePct)}</td></tr>`).join('');
@@ -323,16 +333,18 @@ function srBodyHtml() {
     ${uiKpiStrip([
       { label: `FY ${c.current.fiscalYear}`, valueHtml: srShort(c.current.total), sub: `Opex ${srShort(c.current.opex)} · Capex ${srShort(c.current.capex)}` },
       { label: `FY ${c.next.fiscalYear}`, valueHtml: srShort(c.next.total), subHtml: `So với năm nay: <b class="${(c.deltaOpexPct || 0) > 10 ? 'tone-warn' : ''}">${esc(delta)}</b>${c.inFilter ? '' : ' (năm không nằm trong bộ lọc)'}` },
-      { label: 'Opex hết hạn trong 12 tháng', valueHtml: srShort(soon), sub: `${soonN} khoản cần quyết định gia hạn / ngừng`, status: uiLevelStatus({ warn: soonN }) || { cls: 'ok', text: UI_LEVELS.ok[1] } },
+      { label: 'Opex hết hạn trong 12 tháng', valueHtml: srShort(soon), sub: `${soonN} khoản cần quyết định gia hạn / ngừng`, status: soonStatus },
       { label: 'Opex phát sinh từ Capex', valueHtml: srShort(r.fromCapex.total), sub: `${r.fromCapex.count} khoản gia hạn trong các năm đã lọc`, tip: 'Khoản Opex (thường là gia hạn bảo hành, bảo trì) sinh ra từ một dự án Capex trong các năm đã lọc.' },
       ...(x ? [
         { label: 'Lịch thanh toán hợp đồng', valueHtml: srShort(x.scheduled), sub: `${uiNumber(x.contracts)} hợp đồng · ${uiNumber(x.signed)} đã ký${x.noSchedule ? ` · ${uiNumber(x.noSchedule)} chưa khai đợt` : ''}`,
+          status: overLines.length ? { cls: 'warn', text: UI_LEVELS.warn[1] } : null,
           tip: 'Tổng các đợt thanh toán đã khai trong hợp đồng (gồm cả hợp đồng chưa ký) của các khoản Opex / dự án Capex thuộc năm tài chính đã lọc.' },
-        { label: 'Đã thanh toán', valueHtml: srShort(x.paid), sub: `${x.note && x.level !== 'na' ? `${x.note} · ` : ''}trên ngân sách ${srShort(x.budget)} của các khoản này`,
-          status: x.level === 'na' ? null : { cls: x.level, text: UI_LEVELS[x.level][1] },
+        { label: 'Đã thanh toán', valueHtml: srShort(x.paid), sub: `${x.note && x.level !== 'na' && x.level !== 'warn' ? `${x.note} · ` : ''}trên ngân sách ${srShort(x.budget)} của các khoản này`,
+          status: x.level === 'na' ? null : (lv => ({ cls: lv, text: UI_LEVELS[lv][1] }))(x.level === 'warn' ? 'ok' : x.level),   // a schedule over budget belongs to the schedule cell
           tip: 'Tiền đã trả cho các khoản thuộc năm tài chính đã lọc (theo năm của khoản, không theo ngày trả), so với ngân sách đầy đủ của các khoản đó — hợp đồng gắn cả dự án Capex, không theo từng hạng mục.' },
       ] : []),
     ])}
+    ${srOverHtml(overLines)}
     ${srStepsHtml()}
     <div class="sr-two">
       <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo năm tài chính</div>
@@ -416,6 +428,8 @@ function srBind() {
     } else if (t('[data-sr-step]')) {
       const b = t('[data-sr-step]'), [kind, key] = b.dataset.srStep.split(':');
       srGoStep(kind, key, b.dataset.label);
+    } else if (t('[data-sp-ref]')) {
+      spHandleRef(e);
     } else {
       const row = t('[data-sp-goto-row]');
       if (row) spOpenDetail(row.dataset.spGotoRow);
