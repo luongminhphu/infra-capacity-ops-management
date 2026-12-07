@@ -107,7 +107,7 @@ def test_link_check_has_no_boolean_sum():
     from sqlalchemy.dialects import postgresql
     from sqlalchemy.schema import CreateTable
     ddl = str(CreateTable(DocLink.__table__).compile(dialect=postgresql.dialect()))
-    assert "IS NOT NULL) +" not in ddl and ddl.count("CASE WHEN") == 4 and "= 1" in ddl
+    assert "IS NOT NULL) +" not in ddl and ddl.count("CASE WHEN") == 5 and "= 1" in ddl
     ddl_items = str(CreateTable(DocItem.__table__).compile(dialect=postgresql.dialect()))
     assert "ai_run_id" not in ddl_items and "superseded_at" in ddl_items
 

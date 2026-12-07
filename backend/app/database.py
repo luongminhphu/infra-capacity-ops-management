@@ -84,6 +84,7 @@ def ensure_schema() -> None:
                                 ("manual_estimate", "BIGINT"), ("manual_awarded", "BIGINT"), ("manual_actual", "BIGINT"),
                                 ("phase", "VARCHAR(10) NOT NULL DEFAULT 'init'")],
         "doc_items": [("project_id", "INTEGER REFERENCES renovation_projects(id)")],
+        "doc_links": [("opex_id", "INTEGER REFERENCES opex_items(id) ON DELETE CASCADE")],
         "proposals": [("quote_request_id", "INTEGER REFERENCES quote_requests(id)")],
         "spend_notify_channels": [("ops_alerts", "BOOLEAN DEFAULT FALSE"), ("ops_min_level", "VARCHAR(8)"), ("chat_id", "VARCHAR(64)")],
         "budget_plan_lines": [("detail", "VARCHAR(1000)"), ("plan_assets", "TEXT")],
@@ -274,6 +275,7 @@ RETIRED_CHECKS = (("budget_plan_lines", "ck_bpl_source"), ("dc_assets", "ck_dc_a
                   ("spend_notify_channels", "ck_notify_target"),
                   ("xcheck_finding", "ck_xcheck_rule"), ("xcheck_finding", "ck_xcheck_rule_v2"), ("xcheck_finding", "ck_xcheck_rule_v3"),
                   ("itsm_label_map", "ck_itsm_label_field"),
+                  ("doc_links", "ck_doc_link_one"),       # v2 also counts opex_id
                   ("itsm_label_map", "uq_itsm_label_map"))       # old UNIQUE(label_norm): replaced by index uq_itsm_label_map_tpl
 
 

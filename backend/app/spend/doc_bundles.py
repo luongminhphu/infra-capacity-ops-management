@@ -69,14 +69,14 @@ from ..shared.text import parse_number  # noqa: E402
 from . import codes, files, fiscal, service  # noqa: E402
 from . import settings as spend_settings  # noqa: E402
 from .models import (  # noqa: E402
-    DOC_CONFIDENCE, DOC_LINK_COLS, CapexProject, Contract, ContractPayment, DocBundle, DocItem, DocLink, RenovationProject, SpendFile,
+    DOC_CONFIDENCE, DOC_LINK_COLS, CapexProject, Contract, ContractPayment, DocBundle, DocItem, DocLink, OpexItem, RenovationProject, SpendFile,
 )
 
 logger = logging.getLogger("vco.spend.docs")
 THUMB_SIZES = {"s": 160, "l": 900}
 STALE_ANALYZING = dt.timedelta(minutes=15)
 EDITABLE = ("uploaded", "review", "split", "failed")
-LINK_KINDS = dict(zip(("project", "contract", "payment", "capex"), DOC_LINK_COLS))
+LINK_KINDS = dict(zip(("project", "contract", "payment", "capex", "opex"), DOC_LINK_COLS))
 MAX_SERIALS = 50
 
 
@@ -475,12 +475,12 @@ def split(db: Session, user: User, request, b: DocBundle, expected: Any = None) 
 def _set_links(db: Session, b: DocBundle, links: Any, user: User) -> list:
     if not isinstance(links, list) or len(links) > 50:
         raise HTTPException(400, "Danh sách liên kết không hợp lệ.")
-    models = {"project": RenovationProject, "contract": Contract, "payment": ContractPayment, "capex": CapexProject}
+    models = {"project": RenovationProject, "contract": Contract, "payment": ContractPayment, "capex": CapexProject, "opex": OpexItem}
     wanted = {}
     for ln in links:
         kind, tid = (ln.get("kind"), ln.get("id")) if isinstance(ln, dict) else (None, None)
         if kind not in LINK_KINDS or isinstance(tid, bool) or not isinstance(tid, int):
-            raise HTTPException(400, "Liên kết phải có kind (project / contract / payment / capex) và id.")
+            raise HTTPException(400, "Liên kết phải có kind (project / contract / payment / capex / opex) và id.")
         if db.get(models[kind], tid) is None:
             raise HTTPException(404, f"Không tìm thấy đối tượng liên kết ({kind} #{tid}).")
         wanted[(kind, tid)] = None
@@ -505,7 +505,7 @@ def link_labels(db: Session, bundle_ids: List[int]) -> Dict[int, List[Dict[str, 
     rows = db.query(DocLink).filter(DocLink.bundle_id.in_(bundle_ids)).order_by(DocLink.id).all()
     names: Dict[tuple, tuple] = {}
     for kind, model, col in (("project", RenovationProject, "project_id"), ("contract", Contract, "contract_id"),
-                             ("capex", CapexProject, "capex_project_id")):
+                             ("capex", CapexProject, "capex_project_id"), ("opex", OpexItem, "opex_id")):
         ids = {getattr(r, col) for r in rows if getattr(r, col)}
         for o in (db.query(model).filter(model.id.in_(ids)) if ids else []):
             names[(kind, o.id)] = (o.code, getattr(o, "title", None) or getattr(o, "name", None))

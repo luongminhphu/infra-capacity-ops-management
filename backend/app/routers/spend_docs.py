@@ -50,10 +50,10 @@ async def create_bundle(request: Request, file: UploadFile = File(...), title: O
 
 @router.get("")
 def list_bundles(response: Response, q: str = Query("", max_length=80), project_id: Optional[int] = None, contract_id: Optional[int] = None,
-                 payment_id: Optional[int] = None, capex_project_id: Optional[int] = None, offset: int = Query(0, ge=0),
+                 payment_id: Optional[int] = None, capex_project_id: Optional[int] = None, opex_id: Optional[int] = None, offset: int = Query(0, ge=0),
                  limit: int = Query(200, ge=1, le=1000), user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     query = db.query(DocBundle)
-    for col, val in (("project_id", project_id), ("contract_id", contract_id), ("payment_id", payment_id), ("capex_project_id", capex_project_id)):
+    for col, val in (("project_id", project_id), ("contract_id", contract_id), ("payment_id", payment_id), ("capex_project_id", capex_project_id), ("opex_id", opex_id)):
         if val is not None:
             query = query.filter(DocBundle.id.in_(db.query(DocLink.bundle_id).filter(getattr(DocLink, col) == val)))
     if q.strip():

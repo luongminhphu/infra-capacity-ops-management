@@ -83,6 +83,12 @@ def test_upload_edit_split_link(dapp, editor):
     r = editor.put(f"/api/doc-bundles/{code}/links", json={"links": [{"kind": "contract", "id": cid}, {"kind": "payment", "id": pay["id"]}]})
     assert r.status_code == 200 and {(x["kind"], x["code"]) for x in r.json()["links"]} == {("contract", c["code"]), ("payment", c["code"])}
     assert editor.get(f"/api/doc-bundles?payment_id={pay['id']}").json()["items"][0]["code"] == code
+    # an Opex item (BAU renewal) is a link target too
+    oid = next(x["id"] for x in editor.get("/api/spend/opex?status=open&size=200").json()["items"] if x["code"] == o["code"])
+    r = editor.put(f"/api/doc-bundles/{code}/links", json={"links": [{"kind": "opex", "id": oid}]})
+    assert r.status_code == 200 and [(x["kind"], x["code"], x["label"]) for x in r.json()["links"]] == [("opex", o["code"], o["title"])]
+    assert editor.get(f"/api/doc-bundles?opex_id={oid}").json()["items"][0]["code"] == code
+    editor.put(f"/api/doc-bundles/{code}/links", json={"links": [{"kind": "contract", "id": cid}, {"kind": "payment", "id": pay["id"]}]})
     assert editor.get("/api/doc-bundles?q=thanh toán").json()["items"][0]["itemCount"] == 3
     # splitting again with nothing changed creates no file
     old_ids = {i["file"]["id"] for i in its}
