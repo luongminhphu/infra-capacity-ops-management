@@ -98,7 +98,7 @@ def note_lines(d: Dict[str, Any]) -> List[str]:
     return [HAS_ASSUMED[k].format(_vn(v)) for k, v in a.items() if v and k in HAS_ASSUMED] + list(d["assumptions"]) + list(d["warnings"])
 
 
-def timeline_svg(d: Dict[str, Any], width: int = 680, height: int = 215) -> str:
+def timeline_svg(d: Dict[str, Any], width: int = 680, height: int = 190) -> str:
     """Step chart: % of stopped VMs running again by hour; dashed marks = RTO of criticality 1 and 2."""
     total = sum(d["kpi"]["vmStates"].values())
     rto = _rto(d)
