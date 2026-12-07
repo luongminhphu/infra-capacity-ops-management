@@ -99,6 +99,12 @@ def status_of(b: DocBundle) -> str:
     return b.status
 
 
+def match_lines(category: str, lines) -> list:
+    """Checklist lines still without a file whose name matches the category label (a hint, never automatic)."""
+    label = service.norm_name(CATEGORIES[category])
+    return [d for d in lines if not d.file_id and (label in service.norm_name(d.name) or service.norm_name(d.name) in label)]
+
+
 def get(db: Session, code: str) -> DocBundle:
     b = db.query(DocBundle).filter(DocBundle.code == code).first()
     if not b:

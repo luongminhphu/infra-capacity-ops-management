@@ -326,3 +326,24 @@ def test_link_audit_normalized_and_search_escape(dapp, editor):
     code = _upload(editor, 2, title="100% hồ_sơ").json()["code"]
     assert editor.get("/api/doc-bundles?q=100%25").json()["items"][0]["code"] == code
     assert editor.get("/api/doc-bundles?q=zz%25").json()["items"] == []
+
+
+def test_for_payment_picks_from_opex_bundle(app_, dapp, editor):
+    c, o, pay = _contract_payment(editor)
+    code = _upload(editor, 4).json()["code"]
+    editor.put(f"/api/doc-bundles/{code}/links", json={"links": [{"kind": "opex", "id": o["id"]}]})
+    editor.put(f"/api/doc-bundles/{code}/items", json={"items": [seg(1, 2, "contract"), seg(3, 4, "invoice")]})
+    editor.post(f"/api/doc-bundles/{code}/split")
+    other = _upload(editor, 2).json()["code"]                       # not linked to this contract / Opex
+    editor.put(f"/api/doc-bundles/{other}/items", json={"items": [seg(1, 2, "invoice")]})
+    editor.post(f"/api/doc-bundles/{other}/split")
+    r = editor.get(f"/api/doc-bundles/for-payment/{pay['id']}")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    inv = next(x for x in pay["documents"] if x["name"] == "Hóa đơn GTGT")
+    assert [(i["bundleCode"], i["category"]) for i in d["items"]] == [(code, "contract"), (code, "invoice")]
+    con = [x["id"] for x in pay["documents"] if "hợp đồng" in x["name"].lower()]      # the default checklist has a contract line too
+    assert [i["matchDocumentIds"] for i in d["items"]] == [con, [inv["id"]]] and len(con) == 1
+    assert d["payment"]["id"] == pay["id"] and any(x["name"] == "Hóa đơn GTGT" and not x["hasFile"] for x in d["lines"])
+    assert editor.get("/api/doc-bundles/for-payment/999999").status_code == 404
+    assert _login(app_, "viewer1").get(f"/api/doc-bundles/for-payment/{pay['id']}").status_code == 200
