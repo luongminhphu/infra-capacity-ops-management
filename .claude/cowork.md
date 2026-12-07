@@ -27,7 +27,24 @@ Subagent **không thấy hội thoại** của Opus. Mọi ngữ cảnh phải t
 └── LOG.md           # Nhật ký từng vòng (ngắn gọn, có ngày giờ)
 ```
 
-Nếu `.vibe/` chưa có, hãy tạo nó ở lần chạy đầu. Khi bắt đầu một tính năng mới mà PLAN.md đang chứa tính năng cũ đã xong, chuyển PLAN.md / CHALLENGES.md cũ vào `.vibe/archive/<yyyy-mm-dd>-<tên>/` rồi viết mới.
+Nếu `.vibe/` chưa có, hãy tạo nó ở lần chạy đầu.
+
+### Giữ `.vibe/` gọn (không để file lẻ thành rác)
+- **Danh sách file cố định**: `PLAN.md`, `CHALLENGES.md`, `LOG.md`, `HISTORY.md`, `tasks/`. Thêm vào đó `ref/` (dữ liệu đo đạc mà file khác trích dẫn) và `shots/` (ảnh tạm, không commit). Không tạo `PLAN-<chủ đề>.md`, `CHALLENGES-<chủ đề>.md`, `NOTES.md`, `TODO.md`, `REVIEW-*.md`… Nội dung mới đưa vào **mục** của file có sẵn:
+  - phân tích khoảng trống / việc hoãn → một mục trong PLAN.md;
+  - kết luận rà soát → CHALLENGES.md.
+- **Cập nhật tại chỗ, không viết thêm bản mới.**
+  - Trạng thái task: sửa ô trong bảng, không ghi dòng "update".
+  - Challenge đã xử lý: còn đúng một dòng quyết định.
+  - LOG.md: mỗi vòng ≤ 2 dòng; chỉ giữ các vòng của tính năng đang làm.
+- **Đóng tính năng** (Bước 7):
+  1. Gộp PLAN + CHALLENGES + LOG thành **một mục ≤ 15 dòng** ở đầu `HISTORY.md`, gồm: mục tiêu, PR, quyết định còn hiệu lực (D-xx), việc hoãn (mỗi việc một dòng, có lý do và điều kiện để làm).
+  2. Viết lại `PLAN.md` / `CHALLENGES.md` / `LOG.md` cho tính năng mới.
+  3. Không tạo `archive/`. Bản cũ lấy lại bằng `git show <commit>:.vibe/<file>`.
+- **Brief** `tasks/*.md`: xoá khi task đã `done` và tính năng đã merge. Trước khi xoá, chép nội dung còn giá trị (bẫy đã gặp, quyết định) vào HISTORY.md.
+- **Việc hoãn** chỉ ghi ở một nơi: mục *Hoãn* của PLAN.md, sau đó chuyển sang HISTORY.md. Mỗi lần đóng tính năng, rà lại mục *Hoãn* và đánh dấu việc nào đã làm hoặc bỏ.
+- **Ngoại lệ**: file mà tài liệu ngoài `.vibe/` đang trích dẫn (như MASTER) thì giữ nguyên tên. Ghi chỗ trích dẫn ở dòng đầu file, và gỡ file khi tài liệu kia thôi trích dẫn.
+- **Giới hạn kích thước**: `HISTORY.md` ≤ 200 dòng. Vượt thì gộp các mục cũ nhất thành một dòng mỗi tính năng (tên, PR, quyết định còn hiệu lực).
 
 ### PLAN.md (mẫu)
 ```markdown
