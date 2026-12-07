@@ -37,7 +37,7 @@ Tài chính PR3: `/impeccable critique` từ 29/40 lên ≥ 36/40 (vươn 40). N
 |----|-------|-----------|--------|------------|
 | P-3a | `spOnce` kiểm form theo `data-validate`; dòng đầu khung 3 trạng thái (làm được / "Chờ <vai trò>: …" / đã xong) cho Opex, Capex, HĐ, Đợt, Tờ trình, Hồ sơ; bước kế của Tờ trình / Hồ sơ / Đợt theo trạng thái hồ sơ (một bảng mỗi loại); nhãn nút chính cùng dạng "Bước tiếp: …" (H4, H1) | — | Cao | done (1ea1010), Gate 2 → P-3c |
 | P-3c | Sửa Gate 2 P-3a: helper đầu khung chung, không "Đã xong" sai, nhãn Soạn AI, data-validate tách, một "Bước tiếp" mỗi khung HĐ, docs (H1, H4) | P-3a | TB | done |
-| P-1 | Ô sau VAT một giá trị; lỗi ngày cùng kiểu (xác định phần tử trước); Bộ lọc khoảng ngày có nhãn Từ / Đến; tải file lỗi giữ file + "Thử lại" (H5, H9, H6) | P-3c, P-6 | TB | doing |
+| P-1 | Ô sau VAT một giá trị; lỗi ngày cùng kiểu (xác định phần tử trước); Bộ lọc khoảng ngày có nhãn Từ / Đến; tải file lỗi giữ file + "Thử lại" (H5, H9, H6) | P-3c, P-6 | TB | done |
 | P-7 | Lỗi máy chủ chỉ đúng ô (C Gate 1 F3) + handler `RequestValidationError` tiếng Việt (H9) | P-1 | Cao | todo |
 | P-5 | Nhãn khối Hồ sơ khoản chi từ dữ liệu; J / K chuyển focus; HĐ danh sách "chưa có bản" khớp Bản ký (H1) | P-7 | TB | todo |
 | P-3b | Một kiểu tab trạng thái + một thứ tự thanh công cụ danh sách (H4) | P-5 | TB | todo |

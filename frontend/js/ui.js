@@ -308,6 +308,20 @@ function uiDropzone(id, title, sub, accept, extraCls = '', fileName = '') {
       <span class="dz-main">${fileName ? `<b>${esc(fileName)}</b> — chọn file khác` : `<b>${esc(title)}</b> hoặc kéo thả vào đây`}</span>
       ${sub ? `<span class="dz-sub">${esc(sub)}</span>` : ''}</label>`;
 }
+/* An upload that failed: keep the chosen file in the box, say why under the drop zone with "Thử lại" (`retry()` sends it again). */
+function uiDropzoneFail(/** @type {HTMLInputElement} */ input, /** @type {string} */ message, /** @type {() => unknown} */ retry) {
+  const zone = input.closest('.dropzone');
+  if (!zone) return;
+  zone.nextElementSibling?.matches('.dz-fail') && zone.nextElementSibling.remove();
+  const row = document.createElement('div');
+  row.className = 'dz-fail field-error'; row.setAttribute('role', 'alert');
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'btn btn-secondary btn-sm'; b.textContent = 'Thử lại';
+  b.onclick = () => { row.remove(); retry(); };
+  row.append(`${message} `, b);
+  zone.after(row);
+  input.addEventListener('change', () => row.remove(), { once: true });
+}
 (function bindUiDropzones() {
   const zoneOf = (e) => e.target && e.target.closest ? e.target.closest('.dropzone[data-ui-drop]') : null;
   document.addEventListener('change', (e) => {
@@ -1019,7 +1033,7 @@ function uiDateUpgrade(root) {
     txt.setAttribute('aria-describedby', errId);
     ['aria-label', 'title'].forEach(k => { if (el.hasAttribute(k)) txt.setAttribute(k, el.getAttribute(k)); });
     if (el.id) { txt.id = `${el.id}-txt`; labels.forEach(l => { if (l.htmlFor) l.setAttribute('for', txt.id); }); }
-    const err = document.createElement('span');
+    const err = document.createElement('small');     // a <small>, like a plain box's message: form rules that colour `.field span` must not reach it
     err.className = 'field-error'; err.id = errId; err.hidden = true;
     const btn = document.createElement('button');
     btn.type = 'button'; btn.className = 'date-btn'; btn.setAttribute('popovertarget', popId);
@@ -1134,10 +1148,17 @@ function uiMoneyHint(/** @type {HTMLInputElement} */ el) {
   }
   const n = Number(el.value);
   const bad = el.validity.badInput || (el.value !== '' && (!Number.isInteger(n) || n < 0))   // VND is whole: '1.250000' is a mistyped thousands dot;
-  h.hidden = !bad && el.value === '';
+  const auto = el.value === '' ? Number(el.dataset.auto) : NaN;   // empty box with a computed figure (data-auto): the one hint shows it
+  h.hidden = !bad && el.value === '' && !(auto >= 0);
   h.classList.toggle('is-bad', bad);
   if (bad) h.textContent = 'Số tiền không hợp lệ';
+  else if (auto >= 0) h.textContent = `Tự tính: ${uiMoney(auto)}`;
   else if (!h.hidden) h.textContent = `= ${uiMoney(n)}` + (n >= 1e9 ? ` · ≈ ${uiNumber(n / 1e9, 2)} tỷ đ` : n >= 1e6 ? ` · ≈ ${uiNumber(n / 1e6, 2)} triệu đ` : '');
+}
+/* Set / clear the computed figure of a money box whose value may be left empty (placeholder stays a plain word). */
+function uiMoneyAuto(/** @type {HTMLInputElement} */ el, /** @type {number|null} */ n) {
+  if (n === null || n === undefined || !(n >= 0)) delete el.dataset.auto; else el.dataset.auto = String(n);
+  uiMoneyHint(el);
 }
 function uiMoneyHints(/** @type {Element|Document} */ root) {
   root.querySelectorAll('input[data-money]').forEach(el => uiMoneyHint(/** @type {HTMLInputElement} */ (el)));

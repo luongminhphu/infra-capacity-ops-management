@@ -580,14 +580,15 @@ async function spOpenDetail(code, focus) {
     }
   };
   const fileInput = $('#spAttach');
-  if (fileInput) fileInput.onchange = async () => {
+  const upload = async () => {
     const file = fileInput.files[0];
     if (!file) return;
     const fd = new FormData(); fd.append('file', file);
     spMsg('Đang tải lên…', true);
     try { await api.spend.uploadAttachment(it.code, { body: fd }); spOpenDetail(it.code); }
-    catch (err) { spMsg(err.message); fileInput.value = ''; }
+    catch (err) { spMsg(''); uiDropzoneFail(fileInput, err.message, upload); }     // the file stays chosen
   };
+  if (fileInput) fileInput.onchange = upload;
   $('#spHistory').addEventListener('toggle', async (e) => {
     if (!e.target.open || e.target.dataset.loaded) return;
     e.target.dataset.loaded = '1';
@@ -706,11 +707,11 @@ async function spOpenForm(it) {
     `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
      <button class="btn btn-primary btn-sm" type="button" id="spSave" data-validate>Lưu</button>`);
   const form = $('#spForm');
-  const grossHint = () => {
+  const grossHint = () => {         // one figure: the hint under the box (a bad net leaves no old figure behind)
     const net = Number(form.amountNet.value), vat = Number(form.vatPct.value || 0);
-    if (form.amountNet.value && net >= 0) { form.amountGross.placeholder = `Tự tính: ${uiNumber(Math.round(net * (100 + vat) / 100))}`; return; }
-    form.amountGross.placeholder = form.amountNet.value ? '—' : 'Tự tính';       // a bad net leaves no old figure behind
-    if (form.amountNet.value) form.amountGross.value = '';
+    const ok = form.amountNet.value !== '' && net >= 0;
+    uiMoneyAuto(form.amountGross, ok ? Math.round(net * (100 + vat) / 100) : null);
+    if (form.amountNet.value && !ok) form.amountGross.value = '';
   };
   form.amountNet.addEventListener('input', grossHint); form.vatPct.addEventListener('input', grossHint); grossHint();
   uiDateAfter(form.startDate, form.endDate);

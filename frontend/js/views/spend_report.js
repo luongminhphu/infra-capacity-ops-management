@@ -134,11 +134,13 @@ function srFiltersHtml() {
         <div class="field"><span>Trạng thái Opex</span>${srChecks('opexStatuses', SR_OPEX_ST, f.opexStatuses)}</div>
         <div class="field"><span>Trạng thái Capex</span>${srChecks('capexStatuses', SR_CAPEX_ST, f.capexStatuses)}</div>
         <div class="field"><span>Hết hạn (Opex)</span>
-          <input data-date data-sr="expiryFrom" value="${esc(f.expiryFrom || '')}" aria-label="Hết hạn từ ngày">
-          <input data-date data-sr="expiryTo" value="${esc(f.expiryTo || '')}" aria-label="Hết hạn đến ngày"></div>
+          <div class="sr-range">
+            <label><span>Từ</span><input data-date data-sr="expiryFrom" value="${esc(f.expiryFrom || '')}"></label>
+            <label><span>Đến</span><input data-date data-sr="expiryTo" value="${esc(f.expiryTo || '')}"></label></div></div>
         <div class="field"><span>Số tiền sau VAT (đ)</span>
-          <input type="number" data-money min="0" step="1" data-sr="amountMin" value="${esc(f.amountMin ?? '')}" placeholder="Từ" aria-label="Số tiền từ">
-          <input type="number" data-money min="0" step="1" data-sr="amountMax" value="${esc(f.amountMax ?? '')}" placeholder="Đến" aria-label="Số tiền đến"></div>
+          <div class="sr-range">
+            <label><span>Từ</span><input type="number" data-money min="0" step="1" data-sr="amountMin" value="${esc(f.amountMin ?? '')}"></label>
+            <label><span>Đến</span><input type="number" data-money min="0" step="1" data-sr="amountMax" value="${esc(f.amountMax ?? '')}"></label></div></div>
       </div>
       <div class="sim-actions">
         <select data-sr-saved aria-label="Bộ lọc đã lưu"><option value="">Bộ lọc đã lưu…</option>${srState.saved.map(s => `<option value="${esc(s.id)}">${esc(s.name)}${s.shared ? ' (dùng chung)' : ''}${s.mine ? '' : ` — ${esc(s.owner)}`}</option>`).join('')}</select>

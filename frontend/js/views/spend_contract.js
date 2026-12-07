@@ -322,15 +322,16 @@ async function ctOpenDetail(code, focus) {
     catch (err) { spMsg(err.message); }
   });
   const signed = $('#ctSigned');
-  if (signed) signed.onchange = async () => {
+  const sendSigned = async () => {
     const f = signed.files[0];
     if (!f) return;
     if (!uiDatesValid(host)) { signed.value = ''; return; }
     const fd = new FormData(); fd.append('file', f);
     if ($('#ctSignedAt').value) fd.append('signedAt', $('#ctSignedAt').value);
     try { await api.spendContracts.sign(c.code, { body: fd }); await reopen(); spMsg('Đã cập nhật bản ký — hợp đồng chuyển sang “Đã ký”.', true); }
-    catch (err) { spMsg(err.message); signed.value = ''; }
+    catch (err) { uiDropzoneFail(signed, err.message, sendSigned); }     // the file stays chosen
   };
+  if (signed) signed.onchange = sendSigned;
 }
 
 /* A Capex-generated contract shows its own steps (contract → instalments → documents) and a link to the project, not the project's 9-step bar. */
@@ -358,7 +359,7 @@ const CT_MAX_MONEY = 999999999999999;   // spend/service.py::_money
 
 function ctValueDialog(c, reopen) {
   uiPanelDialog(`Giá trị ${esc(c.code)}`, `<form class="sp-form" novalidate><div class="src-grid">
-      <label class="field"><span>Giá trị hợp đồng (đ, sau VAT)</span><input type="number" data-money id="ctValue" min="1" step="1" value="${esc(c.valueOverridden ? c.value : '')}"${!c.valueOverridden && c.value ? ` placeholder="Theo ngân sách: ${esc(uiNumber(c.value))}"` : ''}></label>
+      <label class="field"><span>Giá trị hợp đồng (đ, sau VAT)</span><input type="number" data-money id="ctValue" min="1" step="1" value="${esc(c.valueOverridden ? c.value : '')}" placeholder="Theo ngân sách"${!c.valueOverridden && c.value ? ` data-auto="${esc(c.value)}"` : ''}></label>
       <label class="field"><span>Nguồn giá trị</span><input type="text" id="ctValueNote" maxlength="255" value="${esc(c.valueOverridden ? c.valueSource || '' : '')}" placeholder="Vd: Theo bản ký ngày 05/12"></label></div></form>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="ctValueSave" data-validate>Lưu</button>`);
   spOnce('#ctValueSave', async () => {
