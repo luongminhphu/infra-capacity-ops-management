@@ -1,3 +1,4 @@
+> Giữ tên: được `design-system/ico/MASTER.md` trích dẫn. Gỡ khi MASTER thôi trích dẫn.
 # Mục tiêu
 ICO dùng UI/UX, font, màu, hiệu ứng của dự án infra-ops (`luongminhphu/infra-ops`, `docs/design-system.md`,
 `frontend/src/core/styles/tokens.css`, `core/layout/AppShell.tsx`, `core/ui/*`): sáng và tĩnh, nét kẻ mảnh, một màu nhấn xanh logo
