@@ -2213,6 +2213,11 @@ khoản Opex hoặc một dự án Capex; các đợt thanh toán thuộc hợp 
   cả dự án Capex Đã duyệt kèm Opex sinh ra nếu chưa ai đụng; Opex sinh ra có file đính kèm thì giữ dự án lại. Khoản cũ bị chuyển *Đã gia
   hạn* bởi lần nhập trở về trạng thái trước. Mã đã cấp không dùng lại, nhà cung cấp tạo mới giữ lại. Nhập hợp đồng & đợt
   không hoàn tác được (đợt có thể đã ghi nhận thanh toán).
+- **Chọn nhiều (trang Opex, quyền Biên tập):** bấm *Chọn nhiều*, rồi bấm dòng (hoặc phím `x` trên dòng đang chọn; Shift + bấm chọn cả đoạn,
+  Esc thoát) để chọn tối đa 100 khoản; lựa chọn giữ khi đổi trang hoặc bộ lọc. Thanh ở đầu danh sách (cố định ở đáy màn hình hẹp)
+  cho *Đổi người phụ trách* (tên + email) hoặc *Đổi trung tâm chi phí* một lần. Chỉ đổi hai thông tin này; số tiền, ngày, trạng
+  thái giữ nguyên. Khoản *Đã gia hạn* / *Đã ngừng* không chọn được; tất cả hoặc không khoản nào được đổi, và nếu có khoản bị người
+  khác sửa trước thì thông báo nêu mã, danh sách nạp lại để chọn tiếp.
 - **Không tạo trùng:** khoản đã có (cùng nội dung + nhà cung cấp + ngày bắt đầu, hoặc trùng mã) và dự án đã có (cùng
   tên + năm tài chính) được bỏ qua. Nhập lại cùng một file là an toàn.
 - **Opex nhiều năm:** các kỳ nối tiếp của cùng dịch vụ được tự liên kết *Đã gia hạn*, nên lịch sử gia hạn và kế hoạch

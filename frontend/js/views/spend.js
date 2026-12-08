@@ -77,6 +77,7 @@ const spState = {
   sub: 'opex', meta: null, list: null, counts: null, loading: false, error: null, bound: false,
   filter: { ...SP_OPEX_DEFAULT, page: 1 }, stepLabel: '',
   hosts: null, current: null, settings: {}, selected: '', openSeq: 0,
+  pick: { on: false, items: new Map(), last: '' },   // bulk edit: code -> { rowVersion, gross }; kept across pages / filters
 };
 // Deep links: #/budget/opex?code=OPX-2026-0001 (reminder e-mails, inbox, search), ?vendor=<id>.
 // The code prefix decides which detail opens; kept before the router rewrites the hash.
@@ -357,6 +358,8 @@ async function spRenderSpendSub() {
 const spTableOrEmpty = (head, rows, emptyText, action) => rows
   ? `<div class="table-scroll"><table class="data-table sp-table"><thead>${head}</thead><tbody>${rows}</tbody></table></div>` : uiEmpty(emptyText, action);
 
+const SP_CLOSED = ['renewed', 'stopped'];   // the server refuses bulk edits of these
+const SP_PICK_MAX = 100;
 const SP_VIEWS = [['open', 'Cần theo dõi'], ['expiring', 'Sắp hết hạn'], ['overdue', 'Quá hạn'], ['all', 'Tất cả']];
 
 /* Time buckets of the page's items (server order: by end date). Money per bucket = sum of the rows shown. */
@@ -373,7 +376,7 @@ function spRenderPage() {
   const pages = Math.max(1, Math.ceil(l.total / 50));
   const row = (it) => `<li class="sp-li" role="option" id="sp-opt-${esc(it.code)}" data-sp-code="${esc(it.code)}" aria-selected="${it.code === spState.selected}">
       <span class="hm-lv lv-${esc(it.tone)}" aria-hidden="true"></span>
-      <span class="sp-li-t">${esc(it.title)}</span>
+      <span class="sp-li-t">${spCan('editor') && !SP_CLOSED.includes(it.status) ? `<input type="checkbox" class="sp-pick" tabindex="-1" data-sp-pick aria-label="Chọn ${esc(it.code)}"> ` : ''}${esc(it.title)}</span>
       <span class="sp-li-r"><b class="num">${spMoney(it.amountGross)}</b>${it.status === 'active' ? esc(it.daysLeft < 0 ? `quá ${-it.daysLeft} ngày` : it.daysLeft === 0 ? 'hết hạn hôm nay' : `còn ${it.daysLeft} ngày`) : esc(it.displayLabel)}</span>
       <span class="sp-li-m">${esc(it.code)} · ${esc(it.vendorName || 'chưa có NCC')}${it.contracts.length ? ` · ${esc(it.contracts[0].code)}${it.contracts.length > 1 ? ` +${it.contracts.length - 1}` : ''}` : ''} · ${spDate(it.endDate)}${it.ownerName ? ` · ${esc(it.ownerName)}` : ''}</span>
       ${it.step ? `<span class="sp-li-s">${spStepLine(it.step)}</span>` : ''}
@@ -400,7 +403,12 @@ function spRenderPage() {
     <section class="hm-split panel sp-split" aria-label="Danh sách Opex">
       <div class="hm-list">
         ${spToolbar(spViews('data-sp-view', f.status, SP_VIEWS.map(([v, t]) => [v, `${esc(t)}${v === 'expiring' && c.expiring ? ` <span class="n">${esc(c.expiring)}</span>` : v === 'overdue' && c.overdue ? ` <span class="n">${esc(c.overdue)}</span>` : ''}`])),
-          spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="opex"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-sp-new><i data-lucide="plus"></i>Thêm khoản</button>' : '')}
+          spCan('editor') ? `<button class="btn btn-secondary btn-sm" type="button" data-sp-pick-mode aria-pressed="${spState.pick.on}"><i data-lucide="list-checks"></i>Chọn nhiều</button><button class="btn btn-secondary btn-sm" type="button" data-sp-import="opex"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-sp-new><i data-lucide="plus"></i>Thêm khoản</button>` : '')}
+        ${spCan('editor') ? `<div class="sp-pickbar" id="spPickBar" role="region" aria-label="Khoản Opex đã chọn" hidden>
+          <span class="sp-pickbar-n"><b class="num" id="spPickN" aria-live="polite"></b> khoản · tổng <b class="num" id="spPickSum"></b></span>
+          <button class="btn btn-secondary btn-sm" type="button" data-sp-pick-act="owner">Đổi người phụ trách</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-sp-pick-act="cc">Đổi trung tâm chi phí</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-sp-pick-act="clear">Bỏ chọn</button></div>` : ''}
         ${spFilterChip(filterLabels)}
         ${spSearchRow('spQ', `data-sp-filter="q" value="${esc(f.q)}" placeholder="Mã, dịch vụ, NCC, serial…"`, `
           <details class="sp-more"${extraFilters ? ' open' : ''}><summary>Lọc${extraFilters ? ` <span class="n">${extraFilters}</span>` : ''}</summary>
@@ -412,7 +420,7 @@ function spRenderPage() {
               <label class="field"><span>Trung tâm chi phí</span><select data-sp-filter="costCenter">${spOpt('', 'Tất cả', f.costCenter)}${m.costCenters.map(x => spOpt(x.id, `${x.code} — ${x.name}`, f.costCenter)).join('')}</select></label>
             </div></details>`)}
         ${spState.error ? `${uiError(spState.error)}` : ''}
-        ${groups ? `<ul class="hm-rows" id="spList" role="listbox" tabindex="0" aria-label="Khoản Opex, sắp theo ngày hết hạn">${groups}</ul>`
+        ${groups ? `<ul class="hm-rows" id="spList" role="listbox" tabindex="0" aria-label="Khoản Opex, sắp theo ngày hết hạn"${spState.pick.on ? ' class="is-pick"' : ''}>${groups}</ul>`
           : emptyLabels.length ? spFilteredEmpty('khoản', emptyLabels, filterLabels.length ? undefined : '<button class="btn btn-ghost btn-sm" type="button" data-sp-view="all">Xem tất cả</button>')
           : uiEmpty(spCan('editor') ? 'Chưa có khoản nào khớp bộ lọc. Bước 1: bấm “Thêm khoản” hoặc “Nhập Excel”. Bước 2: chọn khoản ở danh sách để xem, gia hạn hoặc ngừng. Bước 3: theo dõi mục Sắp hết hạn.' : 'Chưa có khoản nào khớp bộ lọc. Quyền chỉnh sửa do quản trị viên cấp.',
             '<button class="btn btn-ghost btn-sm" type="button" data-open-guide>Hướng dẫn</button>')}
@@ -424,6 +432,7 @@ function spRenderPage() {
       <div class="hm-detail sp-detail" id="spDetail" aria-live="polite" aria-labelledby="spPaneTitle">${l.items.length ? uiNote('Đang mở…') : uiEmpty('Chọn một khoản ở danh sách bên trái.')}</div>
     </section>`;
   refreshIcons();
+  spPickSync(l.items);
   // a deep link (?code=) is opened by renderSpendView: do not race it with the first row
   if (!(spPendingLink && spPendingLink.kind === 'code' && !/^(CPX|HD|TT|BG|CTVP|DAIT)-/.test(spPendingLink.value))) return uiShowFirst(l.items.map(it => it.code), spState.selected, spOpenDetail, '#spDetail');
 }
@@ -444,15 +453,107 @@ function spBindPage() {
     const view = e.target.closest('[data-sp-view]');
     if (view) { spState.filter.status = view.dataset.spView; return apply(); }
     if (spState.sub === 'opex' && e.target.closest('[data-sp-filter-clear]')) { Object.assign(spState.filter, SP_OPEX_DEFAULT); spState.stepLabel = ''; return apply(); }
+    if (e.target.closest('[data-sp-pick-mode]')) return spPickMode(!spState.pick.on);
+    const act = e.target.closest('[data-sp-pick-act]');
+    if (act) return spPickAct(act.dataset.spPickAct);
     const row = e.target.closest('[data-sp-code]');
+    if (row && spState.pick.on && row.querySelector('[data-sp-pick]')) return spPickToggle(row.dataset.spCode, e.shiftKey);
     if (row) return spOpenDetail(row.dataset.spCode);
     if (e.target.closest('[data-sp-new]')) return spOpenForm(null);
     const pg = e.target.closest('[data-sp-page]');
     if (pg && !pg.disabled) { spState.filter.page = Number(pg.dataset.spPage); await spLoadList(); spRenderPage(); }
   });
   mount.addEventListener('keydown', (e) => {
-    if (spState.sub !== 'opex' || !e.target.closest('#spList')) return;
+    if (spState.sub !== 'opex') return;
+    if (e.key === 'Escape' && spState.pick.on) return spPickMode(false);
+    if (!e.target.closest('#spList')) return;
+    if (e.key.toLowerCase() === 'x' && spState.pick.on && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const code = (e.target.closest('[data-sp-code]') || {}).dataset?.spCode || spState.selected;
+      if (code && $(`#spList [data-sp-code="${CSS.escape(code)}"] [data-sp-pick]`)) { e.preventDefault(); spPickToggle(code, false); }
+      return;
+    }
     uiListKeys(e, 'spCode', spState.selected, (code, focus) => spOpenDetail(code, focus));
+  });
+}
+
+/* ---------- Bulk edit (D4): pick lines, change owner / cost centre once ---------- */
+const spPickRows = () => $$('#spList [data-sp-code]').filter(r => r.querySelector('[data-sp-pick]')).map(r => r.dataset.spCode);
+
+/* Repaint boxes + bar from spState.pick; rows of this page refresh the kept rowVersion / amount (or drop a line that is no longer editable). */
+function spPickSync(items) {
+  const P = spState.pick;
+  (items || []).forEach(it => {
+    if (!P.items.has(it.code)) return;
+    if (SP_CLOSED.includes(it.status)) P.items.delete(it.code); else P.items.set(it.code, { rowVersion: it.rowVersion, gross: Number(it.amountGross) || 0 });
+  });
+  $$('#spList [data-sp-code]').forEach(r => {
+    const on = P.items.has(r.dataset.spCode), box = r.querySelector('[data-sp-pick]');
+    r.classList.toggle('is-picked', on);
+    if (box) box.checked = on;
+  });
+  const bar = $('#spPickBar');
+  if (!bar) return;
+  bar.hidden = !P.on || !P.items.size;
+  $('#spPickN').textContent = P.items.size;
+  $('#spPickSum').textContent = spMoney([...P.items.values()].reduce((t, x) => t + x.gross, 0));
+}
+
+function spPickMode(on) {
+  const P = spState.pick;
+  P.on = on;
+  if (!on) { P.items.clear(); P.last = ''; }
+  const list = $('#spList'), btn = $('[data-sp-pick-mode]');
+  if (list) list.classList.toggle('is-pick', on);
+  if (btn) btn.setAttribute('aria-pressed', String(on));
+  spPickSync();
+}
+
+function spPickToggle(code, range) {
+  const P = spState.pick, rows = spPickRows();
+  const it = ((spState.list || {}).items || []).find(i => i.code === code);
+  if (!it) return;
+  let codes = [code];
+  const a = rows.indexOf(P.last), b = rows.indexOf(code);
+  if (range && a >= 0 && b >= 0) codes = rows.slice(Math.min(a, b), Math.max(a, b) + 1);
+  const turnOn = range ? true : !P.items.has(code);
+  for (const c of codes) {
+    const x = ((spState.list || {}).items || []).find(i => i.code === c);
+    if (!turnOn) { P.items.delete(c); continue; }
+    if (!P.items.has(c) && P.items.size >= SP_PICK_MAX) { spMsg(`Chỉ chọn tối đa ${SP_PICK_MAX} khoản mỗi lần.`, false, null, { target: '#spListMsg' }); break; }
+    P.items.set(c, { rowVersion: x.rowVersion, gross: Number(x.amountGross) || 0 });
+  }
+  P.last = code;
+  spPickSync();
+}
+
+function spPickAct(act) {
+  if (act === 'clear') return spPickMode(false);
+  const m = spState.meta, n = spState.pick.items.size;
+  const isOwner = act === 'owner';
+  const body = `<p class="panel-sub">Áp dụng cho ${esc(n)} khoản đã chọn. Số tiền, ngày và trạng thái giữ nguyên.</p>
+    <form id="spBulkForm" class="sp-form" novalidate>${isOwner ? `
+      <label class="field"><span>Người phụ trách *</span><input name="ownerName" required maxlength="128"></label>
+      <label class="field"><span>Email người phụ trách</span><input type="email" name="ownerEmail" maxlength="255"></label>` : `
+      <label class="field"><span>Trung tâm chi phí</span><select name="costCenterId">${spOpt('', '— Không —', '')}${m.costCenters.filter(c => c.active).map(c => spOpt(c.id, `${c.code} — ${c.name}`, '')).join('')}</select></label>`}
+    </form>`;
+  uiPanelDialog(isOwner ? 'Đổi người phụ trách' : 'Đổi trung tâm chi phí', body,
+    `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
+     <button class="btn btn-primary btn-sm" type="button" id="spBulkSave" data-validate>Áp dụng</button>`);
+  const form = $('#spBulkForm');
+  spOnce('#spBulkSave', async () => {
+    const set = isOwner ? { ownerName: form.ownerName.value.trim(), ownerEmail: form.ownerEmail.value.trim() || null }
+      : { costCenterId: form.costCenterId.value === '' ? null : Number(form.costCenterId.value) };
+    const items = [...spState.pick.items].map(([code, x]) => ({ code, rowVersion: x.rowVersion }));
+    try {
+      const r = await api.spend.bulkUpdateOpex({ body: { items, set } });
+      spCloseDialog();
+      spPickMode(false);
+      await spRefresh();
+      spListNotice(`Đã cập nhật ${r.updated} khoản.`);
+    } catch (err) {
+      spMsg(err, false, null, { form });
+      if (err.status === 409 || err.status === 404) await spRefresh();     // fresh rowVersion; the pick stays
+    }
   });
 }
 
