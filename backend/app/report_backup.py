@@ -155,9 +155,9 @@ def _schedule(r: Dict[str, Any]) -> str:
         pct = x.get("compliancePct")
         col = COLORS["ok"] if pct is not None and pct >= 95 else (COLORS["warn"] if pct is not None and pct >= 80 else COLORS["crit"])
         rows.append(f"<tr><td><b>{esc(x['system'])}</b><div style='font-size:7px;color:{COLORS['muted']}'>{SRC_LABEL.get(x.get('source'), 'Lịch thủ công')}</div></td>"
-                    f"<td style='font-size:7.6px'>{full}<br/>{esc(x['startTime'])}→{esc(x['endTime'])}</td>{cells}"
+                    f"<td style='font-size:7.6px'>{full}<br/>{esc(x['windowLabel'])}</td>{cells}"
                     f"<td style='text-align:right'><b style='color:{col}'>{vn(pct)}%</b></td></tr>" if pct is not None else
-                    f"<tr><td><b>{esc(x['system'])}</b></td><td style='font-size:7.6px'>{full}<br/>{esc(x['startTime'])}→{esc(x['endTime'])}</td>{cells}<td>—</td></tr>")
+                    f"<tr><td><b>{esc(x['system'])}</b></td><td style='font-size:7.6px'>{full}<br/>{esc(x['windowLabel'])}</td>{cells}<td>—</td></tr>")
     legend = " · ".join(f"{s} {l}" for s, l in [("✓", "Đạt"), ("½", "Một phần"), ("T", "Trễ"), ("S", "Sai loại (đêm Full không chạy Full)"),
                                                  ("✕", "Lỗi"), ("!", "Thiếu"), ("…", "Đang chạy"), ("·", "Chưa đến lịch")])
     return f"""

@@ -243,7 +243,7 @@ def test_sizing_vm_sheet_keeps_code_formulas_and_blocks_vm_names():
 def test_backup_sync_error_is_generic(client, monkeypatch, caplog):
     from app.routers import backup as backup_router
 
-    def boom(db, cfg):
+    def boom(db, cfg, **kw):
         raise RuntimeError("postgresql://ico:pw@db/internal")
 
     monkeypatch.setattr(backup_router, "sync_netbackup", boom)

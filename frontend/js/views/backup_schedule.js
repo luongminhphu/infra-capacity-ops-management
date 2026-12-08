@@ -39,7 +39,7 @@ function bkSchedule(s) {
       + (r.calendar && Object.keys(r.calendar).length ? `<span class="muted-sub">Lịch theo ngày trong tháng: ${Object.entries(r.calendar).map(([k, c]) => `${k === 'full' ? 'Full' : 'Incr'} ngày ${[...(c.monthDays || []), ...(c.lastDayOfMonth ? ['cuối tháng'] : [])].join(', ') || (c.dates || []).join(', ')}`).join(' · ')}</span>` : '');
     const full = r.source === 'fixed' ? 'Mỗi đêm (không xét Full / Incr)' : r.fullEveryDays ? `Full mỗi ${r.fullEveryDays} ngày` : `Full ${bkDaysTxt(r.fullDays)}`;
     const extra = [r.retentionIssues && r.retentionIssues.length ? `${uiPill('warn', 'THEO DÕI', `Retention lệch: ${r.retentionIssues.join('; ')}`)}` : ''].join('');
-    const sched = `${full}<span class="muted-sub">${r.source === 'fixed' ? '' : 'Incr ' + bkDaysTxt(r.incrDays) + ' · '}${esc(r.startTime)}→${esc(r.endTime)}${r.retentionDays ? ' · giữ Full ' + r.retentionDays + ' ngày' : ''}</span>`;
+    const sched = `${full}<span class="muted-sub">${r.source === 'fixed' ? '' : 'Incr ' + bkDaysTxt(r.incrDays) + ' · '}${esc(r.windowLabel)}${r.retentionDays ? ' · giữ Full ' + r.retentionDays + ' ngày' : ''}</span>`;
     // Below 640 px the schedule, RPO and warnings fold into the first cell so policy + 7 nights + compliance fit the screen.
     return `<tr><td><b>${esc(r.system)}</b> ${src}${pols}
         <details class="bk-sched-det"><summary>Lịch${r.rpoHours ? ` · RPO ${bkNum(r.rpoHours)} giờ` : ''}</summary>${sched}${extra}</details></td>

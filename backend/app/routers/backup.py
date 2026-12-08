@@ -61,7 +61,7 @@ def list_servers(db: Session = Depends(get_db), user: User = Depends(get_current
 def sync_one(key: str, db: Session = Depends(get_db), user: User = Depends(require_admin)):
     cfg = _cfg(key)
     try:
-        run = sync_netbackup(db, cfg)
+        run = sync_netbackup(db, cfg, deep=True)        # manual run re-reads a week (collector.DEEP_LOOKBACK)
     except SourceBusy as exc:            # the scheduler (or another click) is syncing it right now
         raise HTTPException(409, str(exc)) from exc
     except NetBackupError as exc:
