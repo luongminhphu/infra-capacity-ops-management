@@ -24,6 +24,7 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | — | **Trang chủ** | Hôm nay (Inbox chung) · Điều hành (tóm tắt, KPI, xu hướng, quyết định) · Lịch hạn (mọi mốc có ngày) |
 | Vận hành | **Capacity** | Tổng quan · Phát hiện (vi phạm ngưỡng, VM idle / tắt lâu / thừa cấu hình) · Xu hướng & biến động · Nghẽn tài nguyên |
 | | **Sức khoẻ hạ tầng** | Datastore · Snapshot VM · Alarm vCenter · Mảng lưu trữ (Pure / NetApp) · Cảm biến host · Máy chủ Dell (OME) |
+| | **Tuân thủ** | Agent tiêu chuẩn (ma trận VM × agent) · Miễn trừ · Agent không khớp VM |
 | | **Backup & DR** | Tổng quan · Client & RPO · Job backup · Tuân thủ lịch · Độ phủ VM · Dung lượng · Lưu trữ backup (disk pool & policy) · Giả định (chuyển policy ra NAS) · Khôi phục & DR |
 | | **Sự cố & thay đổi** | Sự cố · Nhật ký thay đổi |
 | | **Cấu hình & bản vá** | Lệch cấu hình (baseline) · Vòng đời & bản vá (EoGS, VMSA, chứng chỉ TLS) |
@@ -368,7 +369,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | Nhóm | Báo cáo |
 |---|---|
 | Capacity | Báo cáo Vận hành / Kỹ thuật (PDF), danh sách host & VM (Excel), dữ liệu tổng hợp (CSV) |
-| **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sự cố & SLA tháng** (PDF + Excel; chọn tháng), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
+| **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sự cố & SLA tháng** (PDF + Excel; chọn tháng), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Tuân thủ agent tiêu chuẩn** (PDF kỹ thuật + PDF điều hành + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Thu hồi tài nguyên** (Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
 | Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), **Đối soát VM cấp mới** (PDF, Excel; chọn tháng đóng phiếu), Sizing (PDF đầy đủ / bản đề xuất 2–4 trang, Excel, mẫu nhập) |
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới) |
@@ -1364,6 +1365,68 @@ PDF / Excel ở trang và ở Trung tâm báo cáo → License & kiểm kê dùn
   bằng chứng ISO 27001.
 - DEMO: thêm nguồn Sophos Central với *Chế độ DEMO* — agent khớp VM demo, cố ý có VM thiếu agent, 2 agent xấu, 1 tắt tamper, 1 mất
   liên lạc, 1 endpoint mồ côi và 3 cảnh báo mức cao.
+
+### Tuân thủ agent tiêu chuẩn (Vận hành → Tuân thủ, `#/conform`)
+
+Trả lời một câu: VM nào chưa cài đủ agent tiêu chuẩn của tổ chức, thiếu agent nào, bao nhiêu phần trăm đạt.
+
+- **Tập gốc**: VM đang bật của mọi nền tảng ảo hoá (vCenter, Proxmox VE, Nutanix), từ sổ CI; bỏ template và appliance
+  (VCSA, NSX, vCLS, Photon… xem *Miễn trừ* bên dưới). Mỗi VM kèm IP, cluster, hệ thống.
+- **Bốn cột agent**, mỗi cột một nguồn riêng; cột nào chưa khai nguồn thì ghi *Chưa có nguồn*, không tính %:
+
+  | Cột | Nguồn | Đạt khi |
+  |---|---|---|
+  | HSOC | Elastic Fleet | Agent `online` / `updating` / `enrolling` và liên lạc ≤ 7 ngày |
+  | Sophos | Sophos Central (kết quả ghép VM của Bảo vệ endpoint) | Liên lạc ≤ 7 ngày |
+  | Patch Mgmt | Patch Manager Plus | Máy đã cài agent (`installation_status` 22), liên lạc ≤ 7 ngày |
+  | SDP | Kho máy ServiceDesk Plus (`workstations`) | Có trong kho, liên lạc ≤ 14 ngày |
+
+- **Trạng thái một ô** (xét theo thứ tự): *Miễn trừ* ⊘ > *Không áp dụng* – > *Chưa xác định* ? > *Đạt* ✓ > *Mất liên lạc* ◐
+  (có agent nhưng quá hạn / offline) > *Thiếu* ✕. Ô nào cũng có glyph + nhãn.
+  - *Không áp dụng* và *Miễn trừ* nằm ngoài mẫu số. VM mới tạo chưa quá số ngày `days` của quy tắc P01 (mặc định 7, Cài đặt →
+    Đối soát & mô phỏng) cũng là *Không áp dụng*; sổ CI mới dựng thì chưa coi VM nào là mới.
+  - *Chưa xác định*: nguồn lỗi / quá hạn đồng bộ, agent ghép nhiều VM, hoặc nguồn mới đồng bộ và đang chờ ghép (sổ CI dựng lại sau lần đồng bộ).
+    Ô này ngoài mẫu số; nguồn lỗi thì cột **không công bố %** và kết luận nêu rõ cột chưa xác định.
+- **% đạt** mỗi agent = Đạt / (Đạt + Mất liên lạc + Thiếu). Mức: ≥ 95 % AN TOÀN · ≥ 85 % THEO DÕI · ≥ 70 % CẢNH BÁO · thấp hơn VƯỢT NGƯỠNG.
+  Dòng kết luận đầu trang = % VM đủ mọi agent đã có nguồn và agent thấp nhất. Cột *Đạt x/y* ở ma trận; VM thiếu nhiều xếp đầu.
+- **Một con số VM thiếu Sophos**: ma trận, trang Bảo vệ endpoint, quy tắc đối soát P01 (Inbox, ISO A.8.7) và Tổng hợp tài sản dùng
+  cùng một định nghĩa (ô Sophos = *Thiếu*). Số ở các nơi khác có thể trễ tới lượt đối soát kế tiếp (bước `xcheck` chạy sau mỗi
+  lần dựng sổ CI). Bỏ qua finding P01 không đổi số — muốn loại VM thì dùng *Miễn trừ*.
+- **Ghép agent ↔ VM**, từng nguồn riêng: MAC > tên đầy đủ (FQDN) > tên ngắn > IP; chỉ nhận khi đúng một VM khớp. Ghép chỉ theo tên ngắn
+  là độ tin cậy vừa, ô ghi *ghép theo tên* (vẫn đếm là Đạt; số ô này có ở bảng nguồn). Kết quả lưu ở `std_agent_host.match_state`
+  (builder sổ CI ghi), Sophos đọc kết quả ghép của endpoint.
+- **Agent không khớp VM** (đối soát ngược): agent có trong nguồn nhưng không gắn được VM nào — *Trùng nhiều VM* hoặc *Không thấy VM theo
+  tên / IP / MAC* — kèm máy, IP, HĐH, liên lạc cuối, nguồn. Máy trạm (`workstation`) chỉ đếm, không liệt kê. Mỗi agent có
+  "tổng · đã ghép VM · không khớp"; *đã ghép* tính cả VM đang tắt nên có thể lớn hơn số VM đạt. Có ở Excel và PDF kỹ thuật;
+  lọc theo owner thì không hiện (agent không thuộc hệ thống nào).
+- **Miễn trừ** (admin ghi, người dùng chỉ xem): chọn VM ở ma trận → *Miễn trừ agent…* (một agent, lý do ≥ 3 ký tự, hạn tuỳ chọn,
+  tính hết ngày giờ VN) hoặc *Đánh dấu appliance* (mọi cột = *Không áp dụng*, lý do bắt buộc). Hết hạn thì VM tính lại như thường,
+  dòng hết hạn còn hiện 90 ngày ở tab *Miễn trừ*.
+- **Quy tắc appliance** (tab *Miễn trừ*, admin sửa): tên VM chứa / bắt đầu bằng, hoặc HĐH chứa một chuỗi, kèm lý do; lưu
+  `app_settings` khoá `agents.appliance_rules.NNN`. Quy tắc mặc định (VCSA, NSX, vRO / vRLI, Aria, OME, NetBackup, ESXi, vCLS, Photon…)
+  hiện chung danh sách và không xoá được. Mỗi quy tắc ghi số VM đang khớp; khớp hơn 20 % số VM tính mẫu số thì có ghi chú quy tắc quá rộng. Quy tắc có hiệu lực ở
+  lần dựng sổ CI kế tiếp (sau lần đồng bộ), không tức thì; cùng lúc áp cho P01.
+- **Quyền**: mọi người dùng xem; ghi miễn trừ / quy tắc cần admin (có ghi nhật ký). Theo **bộ lọc Owner** (chỉ VM của hệ thống đã chọn).
+- **Báo cáo** (Trung tâm báo cáo → Sức khoẻ & cấu hình hạ tầng → *Tuân thủ agent tiêu chuẩn*; nút Excel nhanh ở trang, cùng số liệu):
+  - **Excel**: sheet Tóm tắt (theo agent), Ma trận (VM · IP · cluster · hệ thống · HĐH · 4 ô · Đạt), VM thiếu agent, Miễn trừ,
+    Nguồn dữ liệu, Agent không khớp VM, VM không áp dụng;
+  - **PDF điều hành** (một trang): kết luận, % đạt theo agent, hệ thống / cluster thiếu nhiều nhất, đề xuất hành động;
+  - **PDF kỹ thuật**: thêm ma trận VM × agent, VM thiếu theo agent, ô ghép yếu, miễn trừ, trạng thái nguồn, agent không khớp VM,
+    VM không áp dụng.
+- API: `/api/agent-compliance` (+ `/report.xlsx`, `/report-technical.pdf`, `/report-executive.pdf`, `/exemptions`, `/appliances`, `/appliance-rules`).
+- DEMO: nguồn Elastic Fleet / Patch Manager Plus / ServiceDesk Plus ở chế độ *DEMO* sinh agent khớp VM demo, có ca thiếu, offline, trùng tên.
+
+#### Khai nguồn agent (Cài đặt → Nguồn dữ liệu)
+
+Cả ba **chỉ đọc**: client chỉ gửi `GET` tới đúng một đường dẫn, từ chối mọi phương thức khác (quy tắc 1 của dự án); lời gọi cài / gỡ / nâng cấp
+agent, vá, quét đều bị chặn.
+- **+ Elastic Fleet (HSOC)**: địa chỉ Kibana (host, cổng, http / https) và *Đường dẫn gốc* nếu Kibana chạy sau basePath
+  (vd `/kibana`); *API key Fleet* quyền đọc agent (lưu mã hoá, không trả về). Chỉ gọi `GET {basePath}/api/fleet/agents`, tối đa 10.000 agent.
+- **+ Patch Manager Plus**: `host:8383`, *Authtoken* tạo sẵn trong Patch Manager Plus (dán vào, ICO không đăng nhập thay). Chỉ gọi
+  `GET /api/1.4/som/computers`, chỉ nhận máy đã cài agent.
+- **SDP kho máy**: không có nguồn riêng, dùng nguồn *ServiceDesk Plus* sẵn có; sau mỗi lần đồng bộ yêu cầu, đọc thêm
+  `GET /api/v3/workstations`, tối đa mỗi 6 giờ. Nguồn quá 18 giờ không đọc được thì cột SDP là *Chưa xác định*.
+- Trạng thái kết nối hiện ở chip nhóm *Agent tiêu chuẩn* trên thanh trên; mất nguồn thì cột tương ứng không công bố %.
 
 ### Giám sát — nguồn Zabbix (Cài đặt → Nguồn dữ liệu → + Zabbix)
 
