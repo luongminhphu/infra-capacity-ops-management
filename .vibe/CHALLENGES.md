@@ -11,3 +11,9 @@
 - F9 [Minor] uiChart theo theme → Accepted (D7), rủi ro Q-2 lên TB.
 - F10 [Minor] trục khác ngưỡng → Accepted (D8).
 - Q2 hoàn tác sau khi rời trang → "Lần nhập gần đây của tôi (24 giờ)" (D2). Q3 nhắc hạn đã gửi → giữ lại. Q4 NCC + lỗ mã → chấp nhận như D20, ghi docs.
+## Gate 2 Q-5a + Q-5b (08/12): BLOCK (sửa nhỏ)
+- F1 [Blocker] undo xoá Opex có file đính kèm (tải file không bump version; nhánh Capex để SpendFile mồ côi) → Accepted → Q-5c: guard file ở nhánh undo.
+- F2 [Major] tiền nhiệm cùng lô bị giữ còn `renewed` không kế nhiệm → Accepted → Q-5c: sau vòng xoá, dòng cùng lô còn `renewed` mất kế nhiệm trả về trạng thái theo ngày.
+- F3 [Minor] audit LIKE từng dòng khi giữ khoá → Accepted → Q-5c: đọc audit renew 24 giờ một lần.
+- F4 [Minor] thiếu test, nút hiện khi nhập 0 mục → Accepted → Q-5c. Audit từng dòng không mang source: Rejected (dòng tổng đủ truy vết).
+- Q1 dòng kế hoạch năm sau trỏ mềm tới id đã xoá → Q-5c kiểm bằng test (refresh có tự bỏ không); Q2 editor hoàn tác Capex đã duyệt → ghi rõ trong docs.
