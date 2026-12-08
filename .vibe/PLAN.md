@@ -55,6 +55,12 @@ cho VM thiếu agent (để sau khi số liệu thật ổn định). Agent khá
   (máy trạm / máy vật lý / trùng nhiều VM / không tìm thấy VM tên–IP–MAC), lần liên lạc cuối, nguồn; có trong Excel + PDF kỹ thuật.
   Kết quả ghép std agent lưu trên `std_agent_host` (`match_state`, `match_reason`, `ci_id`) do builder ghi; Sophos đọc `ep_vm_match`. Task A-03d.
 
+- D16 (người dùng 08/12): admin loại trừ VM appliance không cài được agent, hai cách, đều thành ô "Không áp dụng" ở mọi cột (và không tính P01 — D14):
+  (a) chọn nhiều VM trên ma trận → "Đánh dấu appliance" (lý do bắt buộc) = miễn trừ agent `all` trong `std_agent_exemption` (CHECK thêm `all`);
+  (b) danh sách quy tắc appliance (tên VM chứa / bắt đầu bằng, HĐH chứa; lý do) ở tab Miễn trừ, lưu `app_settings` khoá `agents.appliance_rules`,
+  áp trong `shared/vm_scope.protected_vm` (builder `agentScope` = "Appliance: <lý do quy tắc>"); quy tắc mặc định có sẵn (VCSA / NSX / vCLS / Photon…) hiện cùng danh sách, không xoá được.
+  Task A-03e (backend) + phần UI ở A-05.
+
 ## Tiêu chí hoàn thành
 - [ ] `cd backend && python -m pytest tests -q` pass; test mới: parser Fleet + MEEC (fixture JSON), allow chặn POST/PUT/DELETE,
       ma trận + % với số liệu cụ thể (vd 10 VM, 2 thiếu HSOC, 1 miễn trừ → 7/9 = 77,8 %), demo đủ 3 cột.
@@ -71,6 +77,7 @@ cho VM thiếu agent (để sau khi số liệu thật ổn định). Agent khá
 | A-03b | Sửa Gate 2 A-03 (C-12) | A-03 | Cao | doing |
 | A-03c | Một số VM thiếu Sophos (D14) | A-03b | Cao | todo |
 | A-03d | Đối soát ngược + lưu kết quả ghép std agent (D15) | A-03c | Cao | todo |
+| A-03e | Loại trừ appliance theo danh sách VM + quy tắc (D16) | A-03d | Cao | todo |
 | A-02 | Nối nguồn: `sources.py` kind `elastic` / `pmp` (form Cài đặt → Nguồn dữ liệu, test kết nối), `Settings.agents()`, scheduler task, `source_status` nhóm "Agent", `orphans.py`, quy tắc 1 CLAUDE.md | A-01 | Cao | todo |
 | A-03 | `cmdb/builder.py::_agents` + `std_agents/compliance.py` (ma trận + thống kê + miễn trừ, ghép qua `endpoint/match`, Sophos qua `endpoint/service.matches`, `na` qua P01 dùng chung) + bảng `agent_exemption`; test số liệu | A-01 | Cao | todo |
 | A-04 | Router `/api/agents/compliance` (+ `.xlsx`, `report.pdf?view=`), miễn trừ CRUD admin; `excel_agents.py`, `report_agents.py`; `exports.py`; regen api_client | A-03 | TB | todo |
