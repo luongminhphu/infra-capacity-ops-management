@@ -376,7 +376,29 @@ function bkJobsList() {
   return `<div class="table-scroll bk-job-table"><table class="data-table"><thead><tr><th>Job ID</th><th>Loại</th><th>Client</th><th>IP</th><th>Policy / lịch</th><th>Bắt đầu</th><th class="num">Thời lượng</th><th class="num">GB</th><th>Kết quả</th><th>Mã · mô tả</th></tr></thead>
       <tbody>${rows || uiEmptyRow(10, 'Không có job phù hợp.')}</tbody></table></div>
     <ul class="bk-job-cards" aria-label="Job backup">${cards || `<li>${uiEmpty('Không có job phù hợp.')}</li>`}</ul>
-    <div class="row-count">${j.rows.length < j.total ? `Hiển thị ${j.rows.length} / ` : ''}${bkNum(j.total)} job — danh sách đầy đủ trong file Excel.</div>`;
+    <div class="row-count">${j.rows.length < j.total ? `Hiển thị ${j.rows.length} / ` : ''}${bkNum(j.total)} job — danh sách đầy đủ trong file Excel.</div>
+    ${bkProbeBox()}`;
+}
+
+/* A job ID searched but not in ICO: an admin asks NetBackup directly (read-only) why. */
+function bkProbeBox() {
+  const st = bkState(), q = String(st.jobFilter.q || '').trim();
+  if (!uiIsAdmin() || !/^\d{1,12}$/.test(q) || (st.jobs.rows || []).length) return '';
+  return `<div class="bk-probe" id="bkProbe"><button class="btn btn-secondary btn-sm" type="button" data-bk-action="probe-job" data-job="${esc(q)}"><i data-lucide="search-check"></i>Tra job ${esc(q)} trên NetBackup</button>
+    <div id="bkProbeOut" role="status" aria-live="polite"></div></div>`;
+}
+
+/* Plain-language verdict of one probe answer (backup/collector.probe_job). */
+function bkProbeVerdict(name, r) {
+  const d = r.direct;
+  const head = d ? `NetBackup trả job ${esc(String(d.jobId))}: ${esc(d.policyName || '—')} · ${esc(d.scheduleName || '—')} · ${esc(d.clientName || '—')} · bắt đầu ${bkDate(d.startTime)} (API: ${esc(r.rawStartTime || '—')}) · mã ${esc(String(d.status ?? '—'))}.`
+    : `NetBackup không trả job này${r.directError ? `: ${esc(r.directError)}` : '.'}`;
+  const why = !d ? 'Tài khoản API của ICO không thấy job — kiểm tra quyền View job trong RBAC role của tài khoản này (policy / client của job).'
+    : r.inIco ? 'ICO đã lưu job này.'
+    : r.listError ? `Danh sách job lỗi: ${esc(r.listError)}`
+    : r.inSyncFilter ? 'Danh sách job có trả job này nhưng ICO chưa lưu — bấm Đồng bộ ngay rồi tra lại; còn thiếu thì báo lại kết quả này.'
+    : 'Danh sách job (bộ lọc thời gian mà ICO dùng khi đồng bộ) KHÔNG trả job này dù gọi trực tiếp thì có — báo lại kết quả này để sửa bộ lọc.';
+  return `<p><b>${esc(name)}</b> — ${head}<br>${why}</p>`;
 }
 
 function bkJobs() {
@@ -790,6 +812,15 @@ function bindBackupBody() {
     const cl = e.target.closest('[data-bk-client]');
     if (cl) { bkClientSelect(cl.dataset.bkClient); return; }
     const a = e.target.closest('[data-bk-action]');
+    if (a && a.dataset.bkAction === 'probe-job') {
+      const out = $('#bkProbeOut'), servers = (bkState().servers || []).filter(x => bkState().server === 'all' || x.key === bkState().server);
+      a.disabled = true; out.innerHTML = uiNote('Đang hỏi NetBackup…');
+      const parts = await Promise.all(servers.map(x => api.backup.probeJob(x.key, a.dataset.job)
+        .then(r => bkProbeVerdict(x.name || x.key, r)).catch(err => `<p><b>${esc(x.name || x.key)}</b> — ${esc(err.message)}</p>`)));
+      out.innerHTML = parts.join('') || uiNote('Chưa cấu hình máy chủ backup.');
+      a.disabled = false;
+      return;
+    }
     const syncBtn = e.target.closest('[data-bk-sync]');
     if (syncBtn) {
       syncBtn.disabled = true; syncBtn.textContent = 'Đang đồng bộ...';

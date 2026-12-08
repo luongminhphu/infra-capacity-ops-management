@@ -421,3 +421,15 @@ def test_entitlement_price_written_as_integer_too(client):
 def test_capacity_settings_out_of_range_are_rejected(client, body):
     """Audit: ram_overcommit_max=0 crashed planning (division by zero) and split web (core.js floors) from the PDF."""
     assert client.put("/api/settings", json=body).status_code == 422
+
+
+
+def test_probe_job_endpoint_is_admin_only(client, non_admin):
+    key = get_settings().netbackups()[0].key
+    assert client.get(f"/api/backup/servers/{key}/jobs/1/probe").status_code == 403
+
+
+def test_probe_job_endpoint_works_in_demo(client):
+    key = get_settings().netbackups()[0].key
+    r = client.get(f"/api/backup/servers/{key}/jobs/1/probe")
+    assert r.status_code == 200 and r.json()["inIco"] is False and r.json()["direct"] is None

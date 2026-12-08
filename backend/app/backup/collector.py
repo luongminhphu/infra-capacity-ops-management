@@ -259,3 +259,22 @@ def _sync_netbackup_locked(db: Session, cfg: NetBackupConfig, settings: Settings
             except Exception:  # noqa: BLE001
                 pass
         raise
+
+
+def probe_job(db: Session, cfg: NetBackupConfig, job_id: int, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    """Admin check 'why is job N missing': what NetBackup returns for it (read-only) and whether ICO stored it."""
+    now = now or dt.datetime.utcnow()
+    since = now - DEEP_LOOKBACK
+    if cfg.demo:
+        items = [x for x in demo_generator.jobs_payload(cfg, since, _known_vm_names(db, None), now)
+                 if str((x.get("attributes") or {}).get("jobId")) == str(job_id)]
+        res = {"direct": nbu_client.parse_job(items[0]) if items else None,
+               "directError": None if items else "Không tìm thấy job (demo).", "inSyncFilter": bool(items), "listError": None,
+               "rawStartTime": (items[0]["attributes"].get("startTime") if items else None)}
+    else:
+        db.rollback()                       # never hold a read transaction across the network
+        res = nbu_client.probe_job(cfg, job_id, since)
+    stored = db.query(BackupJob).filter(BackupJob.nbu_key == cfg.key, BackupJob.job_id == job_id).first()
+    res["inIco"] = stored is not None
+    res["since"] = since
+    return res

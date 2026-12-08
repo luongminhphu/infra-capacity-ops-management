@@ -481,6 +481,24 @@ class NetBackupClient:
         self.truncated.append(path)
 
     # -- collection ------------------------------------------------------
+    def probe_job(self, job_id: int, since: dt.datetime) -> Dict[str, Any]:
+        """Read-only check of one job: GET /admin/jobs/{id}, then the list endpoint with the sync's own filter
+        narrowed to that id. Tells 'the API never returns it' (RBAC / not found) from 'the sync filter drops it'."""
+        out: Dict[str, Any] = {"direct": None, "directError": None, "inSyncFilter": None, "listError": None}
+        try:
+            res = self.get(f"/admin/jobs/{int(job_id)}")
+            item = (res or {}).get("data") or res or {}
+            out["direct"] = parse_job(item)
+            out["rawStartTime"] = (item.get("attributes") or {}).get("startTime")
+        except NetBackupError as exc:
+            out["directError"] = str(exc)
+        try:
+            res = self.get("/admin/jobs", {"filter": f"startTime ge {nb_time(since)} and jobId eq {int(job_id)}"})
+            out["inSyncFilter"] = bool((res or {}).get("data"))
+        except NetBackupError as exc:
+            out["listError"] = str(exc)
+        return out
+
     def fetch_jobs(self, since: dt.datetime) -> List[Dict[str, Any]]:
         out = []
         for it in self.paginate("/admin/jobs", {"filter": f"startTime ge {nb_time(since)}", "sort": "-jobId"}):
@@ -562,3 +580,12 @@ def collect(cfg: NetBackupConfig, since: dt.datetime) -> Tuple[List[Dict[str, An
         warnings.insert(0, f"Job: chỉ đọc {MAX_JOB_PAGES * PAGE_LIMIT} job mới nhất (giới hạn {MAX_JOB_PAGES} trang); "
                            "các job cũ hơn trong khoảng đồng bộ chưa được đọc, RPO / tỉ lệ lỗi có thể thiếu.")
     return jobs, policies, pools, warnings
+
+
+def probe_job(cfg: NetBackupConfig, job_id: int, since: dt.datetime) -> Dict[str, Any]:
+    c = NetBackupClient(cfg)
+    c.login()
+    try:
+        return c.probe_job(job_id, since)
+    finally:
+        c.logout()
