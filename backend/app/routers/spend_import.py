@@ -3,11 +3,12 @@
 GET  /api/spend/import/template.xlsx?kind=opex|capex|contract  — file mẫu có hướng dẫn và danh mục
 POST /api/spend/import/preview?kind=…                 — kiểm tra, không ghi gì
 POST /api/spend/import/commit?kind=…&skipErrors=…     — kiểm tra lại rồi ghi trong một giao dịch
+GET  /api/spend/import/batches · POST /undo {batch}   — hoàn tác lần nhập Opex / Capex của chính mình trong 24 giờ
 Quyền: Biên tập (Opex / Capex); Duyệt cho kind=contract (có thể ghi đợt đã trả). File .xlsx tối đa 10 MB, 2000 dòng."""
 import datetime as dt
 import io
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from sqlalchemy.exc import IntegrityError
@@ -17,7 +18,7 @@ from ..database import get_db
 from ..features import require_feature
 from ..models import User
 from ..shared.filetype import XLSX, FileRejected, detect_type
-from ..spend import importer, settings as spend_settings
+from ..spend import files, importer, settings as spend_settings
 from ..spend.models import SpendCategory, SpendCostCenter
 from ..spend.roles import has_role, require_spend
 
@@ -81,6 +82,31 @@ async def commit(request: Request, kind: str = KIND, skipErrors: bool = False, f
         raise HTTPException(422, str(exc))
     except IntegrityError as exc:
         raise HTTPException(409, "Dữ liệu vừa bị thay đổi bởi thao tác khác — kiểm tra lại rồi nhập lại.") from exc
+
+
+@router.get("/batches", summary="Lần nhập Opex / Capex gần đây của tôi (24 giờ)")
+def batches(user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+    return {"batches": importer.recent_batches(db, user)}
+
+
+@router.post("/undo", summary="Hoàn tác lần nhập Opex hoặc Capex")
+async def undo(request: Request, batch: str = Body(..., embed=True, pattern="^[0-9a-f]{16}$"),
+               user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+    def _run():
+        try:
+            out, file_rows = importer.undo(db, batch, user, request)
+            db.commit()
+            return out, file_rows
+        except BaseException:
+            db.rollback()
+            raise
+    try:
+        out, file_rows = await run_in_threadpool(_run)
+    except IntegrityError as exc:
+        raise HTTPException(409, "Dữ liệu vừa bị thay đổi bởi thao tác khác — thử lại.") from exc
+    for f in file_rows:
+        files.remove(f)
+    return out
 
 
 @router.get("/template.xlsx", summary="Tải Excel mẫu để nhập dữ liệu")

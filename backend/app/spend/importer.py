@@ -20,21 +20,25 @@ Kind `contract` (BW-3): each row is one instalment; rows with the same budget co
 `payments.mark_paid_legacy` (one audit entry per instalment, no checklist). Approver role, enforced by the router.
 """
 import datetime as dt
+import json
 import re
+import secrets
 from collections import defaultdict
 from decimal import Decimal
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from fastapi import HTTPException, Request
 from sqlalchemy import exists, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased
 from sqlalchemy.orm import Session
 
-from ..models import User
+from ..models import AuditLog, User
 from ..shared.text import norm_text, parse_number, to_int
 from ..shared.xlsx_io import XlsxError, read_rows
 from . import fiscal, service
-from .models import CapexProject, Contract, ContractPayment, OpexItem, SpendCategory, SpendCostCenter, SpendSequence, SpendVendor
+from .models import (CapexProject, Contract, ContractPayment, OpexItem, SpendCategory, SpendCostCenter, SpendReminderLog,
+                     SpendSequence, SpendVendor)
 from .settings import SpendSettings
 
 MAX_ROWS = 2000
@@ -400,7 +404,8 @@ def _opex_rows(db: Session, data: bytes, cfg: SpendSettings, user: User, today: 
     return {"sheet": title, "headerRow": h + 1, "columns": {f: OPEX_COLUMNS[f][0] for f in cols}, "rows": out}
 
 
-def _opex_commit(db: Session, rows: List[Dict[str, Any]], cfg: SpendSettings, user: User, request: Optional[Request]) -> List[str]:
+def _opex_commit(db: Session, rows: List[Dict[str, Any]], cfg: SpendSettings, user: User, request: Optional[Request],
+                 batch: str) -> List[str]:
     created, by_row = [], {}
     codes = {r["predecessorCode"] for r in rows if r.get("predecessorCode")}
     stored = {o.code: o for o in db.query(OpexItem).filter(OpexItem.code.in_(codes))} if codes else {}
@@ -413,6 +418,7 @@ def _opex_commit(db: Session, rows: List[Dict[str, Any]], cfg: SpendSettings, us
                    "status": "planned" if r["status"] == "planned" else "active",
                    "assets": [{"serial": s} for s in r["serials"]]}
         o = service.create(db, payload, cfg, user, request, origin="manual")
+        o.import_batch = batch
         if r["status"] in ("renewed", "stopped"):
             o.status = r["status"]
             o.stop_reason = r["stopReason"] if r["status"] == "stopped" else None
@@ -543,12 +549,12 @@ def _capex_rows(db: Session, data: bytes, cfg: SpendSettings, user: User, today:
 
 
 def _capex_commit(db: Session, projects: List[Dict[str, Any]], cfg: SpendSettings, user: User,
-                  request: Optional[Request]) -> List[str]:
+                  request: Optional[Request], batch: str) -> List[str]:
     from ..routers.spend_capex import _apply_items     # same validation as the Capex screen
     from . import capex, codes
     created = []
     for p in projects:
-        proj = CapexProject(status=p["status"], created_by=user.username, row_version=1, name=p["name"][:255],
+        proj = CapexProject(status=p["status"], created_by=user.username, row_version=1, import_batch=batch, name=p["name"][:255],
                             fiscal_year=p["fiscalYear"], go_live_date=p["goLive"], owner_name=p["owner"],
                             cost_center_id=p["costCenterId"])
         proj.code = codes.next_code(db, "capex", proj.fiscal_year)
@@ -718,6 +724,7 @@ def _claim_import_lock(db: Session, kind: str) -> None:
 def commit(db: Session, kind: str, data: bytes, cfg: SpendSettings, user: User, request: Optional[Request],
            skip_errors: bool) -> Dict[str, Any]:
     _claim_import_lock(db, kind)      # before the duplicate check, so it runs on committed data
+    batch = secrets.token_hex(8) if kind in ("opex", "capex") else None
     pv = preview(db, kind, data, cfg, user)
     if pv["summary"]["error"] and not skip_errors:
         raise HTTPException(400, f"Còn {pv['summary']['error']} dòng lỗi — sửa file hoặc chọn “Chỉ nhập dòng hợp lệ”.")
@@ -728,14 +735,114 @@ def commit(db: Session, kind: str, data: bytes, cfg: SpendSettings, user: User, 
         for r in good:
             if r.get("predecessorRow") not in rows_ok:
                 r.pop("predecessorRow", None)
-        created = _opex_commit(db, good, cfg, user, request)
+        created = _opex_commit(db, good, cfg, user, request, batch)
     elif kind == "contract":
         created = _contract_commit(db, [c for c in pv["contracts"] if c["action"] == "create"], user, request)
     else:
-        created = _capex_commit(db, [p for p in pv["projects"] if p["action"] == "create"], cfg, user, request)
+        created = _capex_commit(db, [p for p in pv["projects"] if p["action"] == "create"], cfg, user, request, batch)
     service.audit(db, user, request, f"spend.import.{kind}", created=len(created), codes=created[:200],
                   skipped=pv["summary"]["skip"], errors=pv["summary"]["error"])
-    return {"created": created, "summary": pv["summary"]}
+    out = {"created": created, "summary": pv["summary"]}
+    if batch:
+        out["batch"] = batch
+    return out
+
+
+# ---------------------------------------------------------------- Undo (Opex / Capex only)
+UNDO_HOURS = 24
+# Opex generated by `capex.reconcile` carry no batch of their own: they hang off the project
+# (`capex_project_id`) and `capex.delete_project` removes them only while all are still managed.
+
+
+def _own_batch(db: Session, model, user: User, now: dt.datetime):
+    """Rows the caller may still undo — checked on the database, never on what the client says."""
+    return db.query(model).filter(model.import_batch.isnot(None), model.created_by == user.username,
+                                  model.created_at >= now - dt.timedelta(hours=UNDO_HOURS))
+
+
+def recent_batches(db: Session, user: User) -> List[Dict[str, Any]]:
+    from ..timeutil import to_iso_utc
+    out: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    for kind, model in (("opex", OpexItem), ("capex", CapexProject)):
+        for batch, code, at in (_own_batch(db, model, user, dt.datetime.utcnow())
+                                .with_entities(model.import_batch, model.code, model.created_at).order_by(model.code)):
+            b = out.setdefault((kind, batch), {"batch": batch, "kind": kind, "at": at, "count": 0, "codes": []})
+            b["count"] += 1
+            b["at"] = min(b["at"], at)
+            if len(b["codes"]) < 3:
+                b["codes"].append(code)
+    rows = sorted(out.values(), key=lambda b: b["at"], reverse=True)
+    return [{**b, "at": to_iso_utc(b["at"])} for b in rows]
+
+
+def _renew_status_before(db: Session, code: str) -> Optional[str]:
+    """Status the predecessor had before `spend.opex.renew` closed it (None = not found)."""
+    row = (db.query(AuditLog).filter(AuditLog.action == "spend.opex.renew", AuditLog.detail.like(f'%"newCode": "{code}"%'))
+           .order_by(AuditLog.at.desc()).first())
+    try:
+        return json.loads(row.detail)["status"][0] if row else None
+    except (ValueError, KeyError, TypeError, IndexError):
+        return None
+
+
+def undo(db: Session, batch: str, user: User, request: Optional[Request]) -> Tuple[Dict[str, Any], list]:
+    """Delete what an import wrote and nobody touched since; keep the rest with the reason.
+    Returns ({deleted, kept}, SpendFile rows) — the caller removes the blobs after commit.
+    Not undone: vendors created by the import, and the codes it used (never reused)."""
+    for kind in ("opex", "capex"):             # fixed order; a commit only ever holds one of them
+        _claim_import_lock(db, kind)
+    now = dt.datetime.utcnow()
+    deleted: List[str] = []
+    kept: List[Dict[str, str]] = []
+    files: list = []
+
+    def attempt(code: str, work) -> None:
+        sp = db.begin_nested()                 # a refused row must not keep its version bump or half a delete
+        try:
+            got = work()
+            sp.commit()
+            deleted.append(code)
+            files.extend(got or [])
+        except (HTTPException, IntegrityError) as exc:
+            sp.rollback()
+            kept.append({"code": code, "reason": exc.detail if isinstance(exc, HTTPException)
+                         else "Còn dữ liệu liên quan — giữ lại."})
+
+    opex = (_own_batch(db, OpexItem, user, now).filter(OpexItem.import_batch == batch)
+            .order_by(OpexItem.start_date.desc(), OpexItem.id.desc()).all())       # successors before predecessors
+    reminded = {i for (i,) in db.query(SpendReminderLog.opex_id)
+                .filter(SpendReminderLog.opex_id.in_([o.id for o in opex] or [0]), SpendReminderLog.status == "sent")}
+    for o in opex:
+        code = o.code
+        if o.id in reminded:
+            kept.append({"code": code, "reason": "Đã gửi nhắc hạn — giữ lại."})
+            continue
+
+        def work(o=o):
+            service.bump_version(db, o, expected=1, message="Đã có người sửa khoản này — giữ lại.")
+            pred = db.get(OpexItem, o.renewed_from_id) if o.renewed_from_id else None
+            before = _renew_status_before(db, o.code) if pred is not None and pred.import_batch != batch else None
+            rows = service.delete_opex(db, o, user, request, keep_doc_links=True)
+            if before in ("planned", "active") and pred.status == "renewed":      # the import closed it, give it back
+                service.bump_version(db, pred)
+                pred.status = before
+                pred.updated_at, pred.updated_by = dt.datetime.utcnow(), user.username
+                service.audit(db, user, request, "spend.opex.renew.undo", code=pred.code, newCode=code,
+                              status=["renewed", before])
+            return rows
+        attempt(code, work)
+
+    from . import capex
+    for p in (_own_batch(db, CapexProject, user, now).filter(CapexProject.import_batch == batch)
+              .order_by(CapexProject.id.desc()).all()):
+        def work(p=p):
+            service.bump_version(db, p, expected=1, message="Đã có người sửa dự án này — giữ lại.")
+            capex.delete_project(db, p, user, request, keep_doc_links=True)
+        attempt(p.code, work)
+    if deleted or kept:
+        service.audit(db, user, request, "spend.import.undo", batch=batch, deleted=deleted[:200], kept=kept[:50],
+                      source="import-undo")
+    return {"deleted": deleted, "kept": kept}, files
 
 
 def public_preview(pv: Dict[str, Any], kind: str) -> Dict[str, Any]:

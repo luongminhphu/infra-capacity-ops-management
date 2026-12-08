@@ -689,9 +689,11 @@
   };
 
   api.spendImport = {
+    'batches': _apiFn('GET', '/spend/import/batches', [], 'spendImport.batches'),
     'commit': _apiFn('POST', '/spend/import/commit', [], 'spendImport.commit'),
     'preview': _apiFn('POST', '/spend/import/preview', [], 'spendImport.preview'),
     'template': _apiFn('GET', '/spend/import/template.xlsx', [], 'spendImport.template'),
+    'undo': _apiFn('POST', '/spend/import/undo', [], 'spendImport.undo'),
   };
 
   api.spendPayments = {

@@ -36,9 +36,15 @@ function spImpOpen(kind) {
       <button class="btn btn-primary btn-sm" type="button" data-imp-check disabled title="Chọn file .xlsx trước">Kiểm tra</button>
     </div>
     <p class="criteria-status" id="spImpMsg" role="status"></p>
-    <div data-imp-result></div>`;
+    <div data-imp-result></div>
+    <div data-imp-recent></div>`;
   refreshIcons();
   const body = dlg.body;
+  spImpRecent(body);
+  body.addEventListener('click', (e) => {
+    const u = e.target.closest('[data-imp-undo]');
+    if (u) spImpUndo(body, u.dataset.impUndo);
+  });
   body.querySelector('[data-imp-template]').onclick = async () => {
     try { await api.spendImport.template.download({ query: { kind } }, `mau-nhap-${kind}.xlsx`); }
     catch (err) { uiSetStatus('#spImpMsg', err.message, 'error'); }
@@ -115,11 +121,39 @@ function spImpRender(body) {
       const fd = new FormData(); fd.append('file', spImp.file);
       const r = await api.spendImport.commit({ query: { kind, skipErrors: skip && skip.checked ? 'true' : 'false' }, body: fd });
       body.querySelector('[data-imp-result]').innerHTML = `<div class="insight-box"><strong>Đã nhập ${esc(r.created.length)} ${SP_IMP_UNIT[kind]}.</strong>
-        ${r.created.length ? `<span class="muted-sub">${esc(r.created.slice(0, 30).join(', '))}${r.created.length > 30 ? '…' : ''}</span>` : ''}</div>`;
+        ${r.created.length ? `<span class="muted-sub">${esc(r.created.slice(0, 30).join(', '))}${r.created.length > 30 ? '…' : ''}</span>` : ''}
+        ${r.batch ? `<div class="sim-actions"><button class="btn btn-secondary btn-sm" type="button" data-imp-undo="${esc(r.batch)}">Hoàn tác lần nhập</button></div>` : ''}</div>`;
       uiSetStatus('#spImpMsg', '', '');
       spImpReload();
+      spImpRecent(body);
     } catch (err) { uiSetStatus('#spImpMsg', err.message, 'error'); go.disabled = false; }
   };
+}
+
+/* "Lần nhập gần đây của tôi (24 giờ)": undo stays reachable after the dialog is closed. Only Opex / Capex
+   batches exist (the server returns none for contracts). */
+async function spImpRecent(body) {
+  const box = body.querySelector('[data-imp-recent]');
+  try {
+    const { batches } = await api.spendImport.batches();
+    box.innerHTML = batches.length ? `<h3 class="panel-sub">Lần nhập gần đây của tôi (24 giờ)</h3>
+      <ul class="sp-imp-recent">${batches.map(b => `<li><span>${esc(SP_IMP_LABEL[b.kind])} · ${uiDateTime(b.at)} · ${esc(b.count)} mục còn
+        <span class="muted-sub">${esc(b.codes.join(', '))}${b.count > b.codes.length ? '…' : ''}</span></span>
+        <button class="btn btn-secondary btn-sm" type="button" data-imp-undo="${esc(b.batch)}">Hoàn tác</button></li>`).join('')}</ul>` : '';
+  } catch (err) { box.innerHTML = ''; }
+}
+
+async function spImpUndo(body, batch) {
+  if (!await uiConfirm('Hoàn tác lần nhập này? Mục chưa ai sửa hoặc gắn hồ sơ / hợp đồng sẽ bị xoá; mục đã đụng được giữ lại kèm lý do. '
+    + 'Mã đã cấp không dùng lại; nhà cung cấp tạo mới được giữ.', { okLabel: 'Hoàn tác' })) return;
+  try {
+    const r = await api.spendImport.undo({ body: { batch } });
+    body.querySelector('[data-imp-result]').innerHTML = `<div class="insight-box"><strong>Đã xoá ${esc(r.deleted.length)} · Giữ lại ${esc(r.kept.length)}</strong>
+      ${r.kept.length ? `<ul>${r.kept.map(k => `<li>${esc(k.code)}: ${esc(k.reason)}</li>`).join('')}</ul>` : ''}</div>`;
+    uiSetStatus('#spImpMsg', '', '');
+    spImpReload();
+    spImpRecent(body);
+  } catch (err) { uiSetStatus('#spImpMsg', err.message, 'error'); }
 }
 
 async function spImpReload() {
