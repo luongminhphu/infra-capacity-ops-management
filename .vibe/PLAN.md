@@ -1,5 +1,52 @@
-# PLAN
-(chưa có tính năng đang làm — vòng Hoãn §6 đã đóng 08/12, xem HISTORY.md)
+# PLAN — Tuân thủ agent tiêu chuẩn (Vận hành → Tuân thủ) + đổi tên miền Danh mục
+
+## Mục tiêu
+Trang **Vận hành → Tuân thủ → Agent tiêu chuẩn**: ma trận VM (hàng, kèm IP) × agent tiêu chuẩn (cột: HSOC = Elastic Agent,
+Sophos, ManageEngine Endpoint Central / Patch), thống kê mỗi agent còn bao nhiêu VM thiếu + % đạt, xuất Excel nhanh; Trung tâm
+báo cáo có PDF Kỹ thuật / Điều hành + Excel. Đổi tên miền "Danh mục" → "Tài sản & Hệ thống".
+
+## Ngoài phạm vi (làm sau, mỗi mục một PR, đã được chủ sản phẩm chọn 08/12)
+Sổ CI & bản đồ phụ thuộc · Vòng đời tài sản · Danh mục dịch vụ · Phần mềm theo máy (miền Tài sản & Hệ thống). Cảnh báo Inbox / Discord
+cho VM thiếu agent (để sau khi số liệu thật ổn định). Agent khác ngoài 3 agent (khung cho phép thêm, chưa có nguồn).
+
+## Ràng buộc & quyết định
+- D1: HSOC đọc **Kibana Fleet API** `GET /api/fleet/agents` (chỉ GET, header `Authorization: ApiKey …`, phân trang `page`/`perPage`,
+  `showInactive=true`) — kind nguồn mới `elastic`. ManageEngine đọc **Endpoint Central / Patch Manager Plus API** (chỉ GET,
+  danh sách computer có agent) — kind `meec`. Cả hai qua `storage/http.py::JsonClient` với `allow` từ chối mọi phương thức ≠ GET.
+  Thêm vào quy tắc 1 CLAUDE.md trong cùng PR.
+- D2: Sophos **không** đọc lại: dùng kết quả ghép VM sẵn có `endpoint/service.matches` (ep_endpoint ↔ VM).
+- D3: Ghép agent ↔ VM của Elastic / MEEC dùng lại `endpoint/match.match` (MAC > FQDN > tên > IP, điểm + độ tin cậy) — không viết bộ ghép mới.
+- D4: Gói mới `backend/app/agents/` theo khuôn `monitoring/` (Zabbix): `__init__` (Config, Error, KINDS), `fleet.py`, `meec.py`,
+  `models.py` (`agent_source_state`, `agent_host` — thay theo nguồn, giữ `first_seen`), `collector.py`, `demo_generator.py` (khớp VM demo,
+  có ca thiếu / offline / trùng tên), `compliance.py` (một nguồn số cho trang / PDF / Excel).
+- D5: Danh mục agent cố định trong code `AGENTS = [{code: hsoc, label, kind: elastic}, {sophos, kind: sophos}, {meec, kind: meec}]`;
+  agent mới = thêm một dòng + nguồn. Agent không có nguồn cấu hình → cột "Chưa có nguồn" (không tính %).
+- D6: Hàng = VM đang bật, không phải template (từ snapshot vCenter / Proxmox / Nutanix mới nhất), kèm IP (`vm_ip.attach`), cluster,
+  hệ thống / owner; lọc owner (`OwnerScope`). Ô: `ok` (agent online, thấy ≤ 7 ngày) · `stale` (agent có nhưng không liên lạc > 7 ngày /
+  offline) · `missing` · `exempt` (miễn trừ có lý do). % đạt = ok / (VM − exempt) theo từng agent; VM đạt đủ = mọi agent có nguồn đều ok/exempt.
+- D7: Miễn trừ: bảng `agent_exemption` (ci_key VM, agent code, lý do, người, ngày hết hạn tuỳ chọn) — admin ghi; hiển thị trong ma trận.
+- D8: Route: MENU Vận hành thêm entry key `conform` (không dùng `compliance` — trùng id trang Capacity → Phát hiện), nhãn "Tuân thủ",
+  tab đầu "Agent tiêu chuẩn" (`#/conform`). Trang `frontend/js/views/agents.js`.
+- D9: Báo cáo: `exports.py` 3 dòng (xlsx, pdf technical, pdf executive), thẻ ở Trung tâm báo cáo nhóm "Sức khoẻ & cấu hình hạ tầng",
+  `report_agents.py`, `excel_agents.py`; nút Excel nhanh trên trang dùng cùng endpoint.
+
+## Tiêu chí hoàn thành
+- [ ] `cd backend && python -m pytest tests -q` pass; test mới: parser Fleet + MEEC (fixture JSON), allow chặn POST/PUT/DELETE,
+      ma trận + % với số liệu cụ thể (vd 10 VM, 2 thiếu HSOC, 1 miễn trừ → 7/9 = 77,8 %), demo đủ 3 cột.
+- [ ] Route mới có `get_current_user` / `require_admin`; `test_owner_access` route test pass; `gen_api_client.py` chạy, `test_api_catalog` pass.
+- [ ] `test_report_center.py` pass (3 file xuất có chỗ).
+- [ ] ui_audit 1440 + 390 px trang Tuân thủ: không cuộn ngang trang (bảng cuộn trong khung), không cắt chữ.
+- [ ] Menu hiển thị "Tài sản & Hệ thống".
+
+## Task
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|----|-------|-----------|--------|------------|
+| A-01 | Gói `agents/`: Config/Error, models + đăng ký `models.py`, client Fleet (`fleet.py`) + MEEC (`meec.py`) chỉ GET, parser, demo, collector; test parser + allow | — | Cao | todo |
+| A-02 | Nối nguồn: `sources.py` kind `elastic` / `meec` (form Cài đặt → Nguồn dữ liệu, test kết nối), `Settings.agents()`, scheduler task, `source_status` nhóm "Agent", `orphans.py`, quy tắc 1 CLAUDE.md | A-01 | Cao | todo |
+| A-03 | `agents/compliance.py` (ma trận + thống kê + miễn trừ, ghép qua `endpoint/match`, Sophos qua `endpoint/service.matches`) + bảng `agent_exemption`; test số liệu | A-01 | TB | todo |
+| A-04 | Router `/api/agents/compliance` (+ `.xlsx`, `report.pdf?view=`), miễn trừ CRUD admin; `excel_agents.py`, `report_agents.py`; `exports.py`; regen api_client | A-03 | TB | todo |
+| A-05 | Frontend: routes (entry Tuân thủ, đổi tên miền), `views/agents.js` ma trận + thống kê + Excel nhanh + miễn trừ, Trung tâm báo cáo thẻ + `RPT_ACTIONS`, CSS cuối `modules.css` | A-04 | TB | todo |
+| A-06 | Tài liệu `docs/huong-dan-chi-tiet.md` (mục Tuân thủ, nhóm báo cáo), bản đồ code CLAUDE.md | A-05 | Thấp | todo |
 
 # Hoãn (rà soát 07/12/2026 — nguồn duy nhất cho việc hoãn; làm xong thì xoá dòng)
 
