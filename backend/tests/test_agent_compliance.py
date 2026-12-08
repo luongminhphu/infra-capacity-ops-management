@@ -104,17 +104,16 @@ def test_expired_exemption_ignored_new_vm_na_by_name_flag(db, monkeypatch):
     assert {x["code"]: x for x in r["stats"]}["hsoc"]["weak"] == 1
 
 
-def test_failed_source_makes_column_unknown_ambiguous_unknown_and_unconfigured(db, monkeypatch):
+def test_ambiguous_missing_unknown_and_unconfigured_column(db, monkeypatch):
     _ci(db, "vm-a", {"hsoc": _agent(), "pmp": _agent()})
     _ci(db, "vm-b", {"hsoc": _agent()}, agentsUnknown=["pmp", "sophos"])
     _ci(db, "vm-c", {"hsoc": _agent()})
     r = _build(db, monkeypatch, _sources(pmp={"ok": False}, sdp={"configured": False}, sophos={"ok": True}))
     st = {x["code"]: x for x in r["stats"]}
-    assert st["pmp"]["unknown"] == 3 and st["pmp"]["pct"] is None and st["pmp"]["level"] is None
+    assert (st["pmp"]["ok"], st["pmp"]["unknown"]) == (1, 2) and st["pmp"]["pct"] == 100.0
     assert st["sdp"]["configured"] is False and st["sdp"]["na"] == 3
     assert st["sophos"]["unknown"] == 1 and st["sophos"]["missing"] == 2          # vm-b: ambiguous, not missing
     assert st["hsoc"]["pct"] == 100.0 and st["hsoc"]["level"] == "ok"
-    assert r["total"]["den"] == 0 and r["total"]["pct"] is None and r["conclusion"].startswith("Chưa đủ dữ liệu")
 
 
 def test_levels():
@@ -168,7 +167,63 @@ def test_fresh_install_does_not_mark_every_vm_new(db, monkeypatch):
     assert by == {"vm-x": "missing", "vm-y": "ok"}
 
 
-def test_ip_only_match_flagged_as_ip(db, monkeypatch):
-    _ci(db, "vm-ip", {"hsoc": {**_agent(conf="medium"), "matchedBy": ["ip"]}})
-    r = _build(db, monkeypatch, {**_sources(), **{c: {"configured": False, "ok": True} for c in ("sophos", "pmp", "sdp")}})
-    assert r["rows"][0]["cells"]["hsoc"]["weak"] == "ip"
+NO_OTHERS = {c: {"configured": False, "ok": True} for c in ("sophos", "pmp", "sdp")}
+
+
+def test_same_mac_in_fleet_and_pmp_matches_the_right_vm_of_two_same_name_vms(db, monkeypatch):
+    from app.correlation.models import NetIface
+    vms = [{"vm": "app01", "vcenterKey": k, "instanceUuid": u, "ipAddress": None, "isPoweredOn": True} for k, u in (("vcA", "ua"), ("vcB", "ub"))]
+    for k, u, mac in (("vcA", "ua", "00:50:56:aa:aa:aa"), ("vcB", "ub", "00:50:56:bb:bb:bb")):
+        db.add(NetIface(source_kind="vcenter", source_key=k, owner_kind="vm", owner_ref=u, role="guest", mac=mac, ip=None))
+    now = dt.datetime.utcnow()
+    for key, kind in (("ag-e", "elastic"), ("ag-p", "pmp")):
+        db.add(StdAgentHost(source_key=key, kind=kind, agent_id="a1", hostname="app01", ips_json="[]",
+                            macs_json='["00:50:56:aa:aa:aa"]', status="online", last_checkin=now))
+    db.commit()
+    monkeypatch.setattr(builder, "get_settings", lambda: NS(
+        std_agents=lambda: [NS(key="ag-e", kind="elastic"), NS(key="ag-p", kind="pmp")]))
+    g = Graph()
+    vm_ci = {(v["vcenterKey"], v["vm"]): g.ci("vm", "vcenter", "u" + v["vcenterKey"], v["vm"]) for v in vms}
+    _std_agents(db, g, vms, vm_ci, now)
+    a = g.cis[vm_ci[("vcA", "app01")]]["attrs"]["agents"]
+    assert {c: (x["confidence"], "mac" in x["matchedBy"]) for c, x in a.items()} == {"hsoc": ("high", True), "pmp": ("high", True)}
+    assert a["hsoc"]["lastCheckin"] == now.date().isoformat()
+    assert "agents" not in g.cis[vm_ci[("vcB", "app01")]]["attrs"]
+
+
+def test_sdp_column_follows_inventory_state_not_tickets(db, monkeypatch):
+    from app import source_status
+    monkeypatch.setattr(source_status, "status_all", lambda _db, _now: [])
+    monkeypatch.setattr("app.config.get_settings", lambda: NS(itsm=lambda: [NS(key="sdp-1")]))
+    assert compliance._sources(db, NOW)["sdp"] == {"configured": True, "ok": False}            # no inventory read yet
+    db.add(StdAgentSourceState(source_key="sdp-1", kind="sdp", name="SDP", last_ok_at=NOW - dt.timedelta(hours=2)))
+    db.commit()
+    assert compliance._sources(db, NOW)["sdp"] == {"configured": True, "ok": True}
+    assert compliance._sources(db, NOW + dt.timedelta(hours=20))["sdp"]["ok"] is False          # older than 18 h
+
+
+def test_failed_source_only_turns_non_ok_cells_unknown(db, monkeypatch):
+    _ci(db, "vm-ok", {"hsoc": _agent(), "pmp": _agent()})
+    _ci(db, "vm-gap", {"hsoc": _agent(days_ago=10)})                                              # stale hsoc + pmp unknown
+    _ci(db, "vm-unk", {"hsoc": _agent()})                                                         # pmp unknown only
+    r = _build(db, monkeypatch, {**NO_OTHERS, "hsoc": {"configured": True, "ok": True}, "pmp": {"configured": True, "ok": False}})
+    by = {x["name"]: x["cells"]["pmp"]["state"] for x in r["rows"]}
+    assert by == {"vm-ok": "ok", "vm-gap": "unknown", "vm-unk": "unknown"}
+    assert r["total"]["den"] == 2 and r["total"]["full"] == 1                                    # vm-unk outside, vm-gap counted as not full
+
+
+def test_fleet_updating_counts_as_online_and_checkin_compared_by_date(db, monkeypatch):
+    _ci(db, "vm-u", {"hsoc": {**_agent(), "status": "updating"}})
+    _ci(db, "vm-d", {"hsoc": {**_agent(days_ago=7), "lastCheckin": (NOW - dt.timedelta(days=7)).date().isoformat()}})
+    _ci(db, "vm-o", {"hsoc": {**_agent(days_ago=8), "lastCheckin": (NOW - dt.timedelta(days=8)).date().isoformat()}})
+    r = _build(db, monkeypatch, {**_sources(), **NO_OTHERS})
+    assert {x["name"]: x["cells"]["hsoc"]["state"] for x in r["rows"]} == {"vm-u": "ok", "vm-d": "ok", "vm-o": "stale"}
+
+
+def test_vm_not_in_latest_build_is_left_out(db, monkeypatch):
+    _ci(db, "vm-now")
+    gone = _ci(db, "vm-gone")
+    gone.last_seen = NOW - dt.timedelta(days=3)
+    db.commit()
+    r = _build(db, monkeypatch, {**_sources(), **NO_OTHERS})
+    assert [x["name"] for x in r["rows"]] == ["vm-now"]

@@ -74,7 +74,7 @@ cho VM thiếu agent (để sau khi số liệu thật ổn định). Agent khá
 |----|-------|-----------|--------|------------|
 | A-01 | Gói `std_agents/`: Config/Error, models + đăng ký `models.py`, client Fleet (`fleet.py`) + PMP (`pmp.py`) chỉ GET, parser, demo, collector; test parser + allow | — | Cao | todo |
 | A-01b | SDP: đọc kho máy (`GET /api/v3/workstations`) qua client `itsm/sdp.py` sẵn có, lưu `std_agent_host` kind `sdp` theo nguồn sdp, demo; test | A-01 | Cao | todo |
-| A-03b | Sửa Gate 2 A-03 (C-12) | A-03 | Cao | doing |
+| A-03b | Sửa Gate 2 A-03 (C-12) | A-03 | Cao | done |
 | A-03c | Một số VM thiếu Sophos (D14) | A-03b | Cao | todo |
 | A-03d | Đối soát ngược + lưu kết quả ghép std agent (D15) | A-03c | Cao | todo |
 | A-03e | Loại trừ appliance theo danh sách VM + quy tắc (D16) | A-03d | Cao | todo |

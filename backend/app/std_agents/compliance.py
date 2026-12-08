@@ -11,7 +11,7 @@ from ..cmdb.models import Ci
 from ..cmdb.query import parse_attrs
 from ..models import utcnow
 from ..shared.text import vn_num
-from .models import AGENT_CODES, StdAgentExemption
+from .models import AGENT_CODES, StdAgentExemption, StdAgentSourceState
 
 AGENTS = [{"code": "hsoc", "label": "HSOC", "desc": "Elastic Agent", "kind": "elastic"},
           {"code": "sophos", "label": "Sophos", "desc": "Sophos Central", "kind": "sophos"},
@@ -19,7 +19,9 @@ AGENTS = [{"code": "hsoc", "label": "HSOC", "desc": "Elastic Agent", "kind": "el
           {"code": "sdp", "label": "SDP", "desc": "ManageEngine SDP", "kind": "sdp"}]
 assert tuple(a["code"] for a in AGENTS) == AGENT_CODES
 CODE_OF_KIND = {a["kind"]: a["code"] for a in AGENTS}
-STALE_DAYS = {"hsoc": 7, "sophos": 7, "pmp": 7, "sdp": 14}      # no contact for longer = not ok
+STALE_DAYS = {"hsoc": 7, "sophos": 7, "pmp": 7, "sdp": 14}      # no contact for longer = not ok (compared by date)
+ONLINE = ("online", "updating", "enrolling")                    # Fleet states that still count as reachable
+SDP_STALE = dt.timedelta(hours=18)                              # 3 × the 6-hour read of the SDP inventory
 NEW_VM_DAYS = 7                                                 # a VM younger than this is not expected to carry agents yet
 STATES = ("ok", "stale", "missing", "exempt", "unknown", "na")
 LEVELS = ((95, "ok"), (85, "warn"), (70, "bad"))                # % ok → level, below = crit (D13)
@@ -40,21 +42,27 @@ def _dt(v: Optional[str]) -> Optional[dt.datetime]:
 
 def _sources(db: Session, now: dt.datetime) -> Dict[str, Dict[str, Any]]:
     """{code: {"configured": bool, "ok": bool}} from the real sync state (one source_status call)."""
-    from ..source_status import status_all
+    from ..config import get_settings
+    from ..source_status import state_of, status_all
     out = {a["code"]: {"configured": False, "ok": True} for a in AGENTS}
     for it in status_all(db, now):
         code = CODE_OF_KIND.get(it["kind"])
-        if code and it["family"] in ("std_agents", "itsm", "endpoint"):
+        if code and code != "sdp" and it["family"] in ("std_agents", "endpoint"):
             out[code]["configured"] = True
             out[code]["ok"] = out[code]["ok"] and it["state"] == "ok"
+    # SDP column = the workstation inventory read (StdAgentSourceState), not the ticket sync of the same source
+    keys = [c.key for c in get_settings().itsm()]
+    if keys:
+        st = {k: (a, e) for k, a, e in db.query(StdAgentSourceState.source_key, StdAgentSourceState.last_ok_at,
+                                                StdAgentSourceState.last_error_at).filter(StdAgentSourceState.kind == "sdp",
+                                                                                           StdAgentSourceState.source_key.in_(keys))}
+        out["sdp"] = {"configured": True, "ok": all(k in st and state_of(*st[k], now, SDP_STALE) == "ok" for k in keys)}
     return out
 
 
 def _weak(a: Dict[str, Any]) -> Optional[str]:
-    """Medium-confidence match: 'ip' when only the address matched, else 'name' (short host name)."""
-    if a.get("confidence") != "medium":
-        return None
-    return "ip" if (a.get("matchedBy") or []) == ["ip"] else "name"
+    """Medium-confidence match = matched by the short host name only."""
+    return "name" if a.get("confidence") == "medium" else None
 
 
 def _cell(code: str, attrs: Dict[str, Any], src: Dict[str, Any], exempt: Optional[StdAgentExemption], new: bool,
@@ -66,16 +74,33 @@ def _cell(code: str, attrs: Dict[str, Any], src: Dict[str, Any], exempt: Optiona
     if attrs.get("agentScope") or new:
         return {"state": "na", "weak": None, "detail": {"reason": attrs.get("agentScope") or f"VM mới < {NEW_VM_DAYS} ngày"}}
     a = attrs.get("sophos") if code == "sophos" else (attrs.get("agents") or {}).get(code)
-    if not src["ok"] or (a is None and code in attrs.get("agentsUnknown", [])):
-        return {"state": "unknown", "weak": None, "detail": {"reason": "Nguồn không đồng bộ được" if not src["ok"] else "Ghép chưa rõ"}}
     if a is None:
+        if not src["ok"] or code in attrs.get("agentsUnknown", []):
+            return {"state": "unknown", "weak": None, "detail": {"reason": "Nguồn không đồng bộ được" if not src["ok"] else "Ghép chưa rõ"}}
         return {"state": "missing", "weak": None, "detail": None}
     last = _dt(a.get("lastSeen") if code == "sophos" else a.get("lastCheckin"))
-    online = code == "sophos" or a.get("status") == "online"
-    fresh = last is not None and last >= now - dt.timedelta(days=STALE_DAYS[code])
+    online = code == "sophos" or a.get("status") in ONLINE
+    fresh = last is not None and last.date() >= (now - dt.timedelta(days=STALE_DAYS[code])).date()
+    if not (online and fresh) and not src["ok"]:        # only a cell that is not ok becomes unknown when its source is down
+        return {"state": "unknown", "weak": None, "detail": {"reason": "Nguồn không đồng bộ được"}}
     return {"state": "ok" if online and fresh else "stale", "weak": _weak(a),
             "detail": {"source": a.get("source"), "lastCheckin": last.isoformat() if last else None,
                        "matchedBy": a.get("matchedBy") or []}}
+
+
+def _vm_cis(db: Session, scope: Optional[set]):
+    """Active VM CIs seen in the latest registry build (last_seen within 2 h of the newest): a deleted VM drops out at once."""
+    base = db.query(Ci.id, Ci.name, Ci.attrs, Ci.first_seen, Ci.last_seen).filter(Ci.type == "vm", Ci.status == "active")
+    newest = base.with_entities(func.max(Ci.last_seen)).scalar()
+    if newest is None:
+        return
+    base = base.filter(Ci.last_seen >= newest - dt.timedelta(hours=2))
+    if scope is None:
+        yield from base
+        return
+    ids = list(scope)
+    for i in range(0, len(ids), 900):                  # SQLite caps bound parameters
+        yield from base.filter(Ci.id.in_(ids[i:i + 900]))
 
 
 def build(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
@@ -93,9 +118,9 @@ def build(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str,
     rows: List[Dict[str, Any]] = []
     # "new VM" only once the registry is older than the VM: a fresh install would otherwise show every cell as N/A for a week
     oldest = db.query(func.min(Ci.first_seen)).filter(Ci.type == "vm").scalar()
-    for ci in db.query(Ci).filter(Ci.type == "vm", Ci.status == "active"):
+    for ci in _vm_cis(db, scope):
         attrs = parse_attrs(ci.attrs)
-        if not attrs.get("powerOn") or attrs.get("template") or (scope is not None and ci.id not in scope):
+        if not attrs.get("powerOn") or attrs.get("template"):
             continue
         new = ci.first_seen > now - dt.timedelta(days=NEW_VM_DAYS) and oldest is not None and ci.first_seen > oldest + dt.timedelta(days=1)
         cells = {c: _cell(c, attrs, sources[c], exempt.get((ci.id, c)), new, now) if c in cols
@@ -128,10 +153,11 @@ def _stats(agent: Dict[str, str], rows: List[Dict[str, Any]], configured: bool) 
 
 
 def _overall(rows: List[Dict[str, Any]], cols: List[str], stats: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """VMs with at least one applicable cell; `full` = every applicable cell ok / exempt. A VM with an unknown cell is not
-    counted either way (outside the denominator, like the per-agent numbers)."""
+    """VMs with at least one applicable cell; `full` = every applicable cell ok / exempt. A VM whose only gaps are unknown cells
+    is outside the denominator; one with a missing / stale cell is already "not full" whatever the unknown cells say."""
     scoped = [r for r in rows if r["applicable"]]
-    sure = [r for r in scoped if all(r["cells"][c]["state"] != "unknown" for c in cols)]
+    sure = [r for r in scoped if all(r["cells"][c]["state"] != "unknown" for c in cols)
+            or any(r["cells"][c]["state"] in ("stale", "missing") for c in cols)]
     full = sum(r["okCount"] == r["applicable"] for r in sure)
     pct = round(full * 100 / len(sure), 1) if sure else None
     ranked = [s for s in stats if s["pct"] is not None]
