@@ -5,7 +5,7 @@ A fiscal year is named after the calendar year it STARTS in: with start month 4,
 """
 import calendar
 import datetime as dt
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from ..timeutil import VN_TZ
 
@@ -33,6 +33,32 @@ def fiscal_quarter(d: dt.date, start_month: int) -> Dict[str, Any]:
     fy = fiscal_year(d, start_month)
     q = ((d.month - start_month) % 12) // 3 + 1
     return {"key": f"{fy}-Q{q}", "label": f"Q{q}/FY {fy}", "fiscalYear": fy, "quarter": q}
+
+
+def month_span(lo: dt.date, hi: dt.date) -> List[dt.date]:
+    """First day of every month from lo's month to hi's month, no gaps."""
+    out, d = [], lo.replace(day=1)
+    while d <= hi:
+        out.append(d)
+        d = add_months(d, 1)
+    return out
+
+
+def period_label(d: dt.date, start_month: int, quarterly: bool) -> Tuple[str, str, str]:
+    """(key, label, quarterKey) of the month / fiscal quarter holding `d`; quarterKey is always the quarter's."""
+    q = fiscal_quarter(d, start_month)
+    if quarterly:
+        return q["key"], q["label"], q["key"]
+    return f"{d:%Y-%m}", f"T{d.month}/{d.year}", q["key"]
+
+
+def pct_change(old: int, new: int) -> Optional[float]:
+    """Change from old to new in percent (1 decimal); None when there is no base."""
+    return round((new - old) * 100.0 / old, 1) if old else None
+
+
+def vn_pct(v: Optional[float]) -> str:
+    return f"{v:+.1f}%".replace(".", ",") if v is not None else "—"
 
 
 def add_years(d: dt.date, years: int) -> dt.date:

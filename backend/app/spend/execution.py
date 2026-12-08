@@ -108,13 +108,11 @@ def cashflow(db: Session, ids: Dict[Tuple[str, int], str], t: Dict[str, Any], ye
     "signed", as `by_line`). The axis runs without gaps from the first to the last fiscal year of the filter. Outside it:
     "before" / "after"; no date: "none"."""
     years = sorted(set(years))
-    first = fiscal.fiscal_range(years[0], start_month)[0]
-    months = [fiscal.add_months(first, i) for i in range((years[-1] - years[0] + 1) * 12)]
+    months = fiscal.month_span(fiscal.fiscal_range(years[0], start_month)[0], fiscal.fiscal_range(years[-1], start_month)[1])
     quarterly = len(months) > 24
     cols = {}
     for d in months:
-        q = fiscal.fiscal_quarter(d, start_month)
-        key, label = (q["key"], q["label"]) if quarterly else (f"{d:%Y-%m}", f"T{d.month}/{d.year}")
+        key, label, _ = fiscal.period_label(d, start_month, quarterly)
         cols.setdefault(key, {"key": key, "label": label})
     order = [{"key": "before", "label": "Trước"}, *cols.values(), {"key": "after", "label": "Sau"}, {"key": "none", "label": "Chưa có hạn"}]
     out = {c["key"]: {**c, "paid": 0, "dueSigned": 0, "dueUnsigned": 0} for c in order}
@@ -129,7 +127,7 @@ def cashflow(db: Session, ids: Dict[Tuple[str, int], str], t: Dict[str, Any], ye
             if d is None:
                 key = "none"
             else:
-                key = fiscal.fiscal_quarter(d, start_month)["key"] if quarterly else f"{d:%Y-%m}"
+                key = fiscal.period_label(d, start_month, quarterly)[0]
                 if key not in out:
                     key = "before" if d < months[0] else "after"
             c = out[key]

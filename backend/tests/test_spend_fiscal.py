@@ -62,3 +62,26 @@ def test_gross_rounds_half_up_to_dong():
     assert gross_of(100_000_000, Decimal("10")) == 110_000_000
     assert gross_of(1_234_567, Decimal("8")) == 1_333_332      # 1,333,332.36
     assert gross_of(15, Decimal("10")) == 17                   # 16.5 -> 17
+
+
+def test_period_label_month_and_quarter():
+    from app.spend.fiscal import month_span, period_label
+    d = dt.date(2026, 5, 17)   # FY starts in April -> Q1/FY 2026
+    assert period_label(d, 4, False) == ("2026-05", "T5/2026", "2026-Q1")
+    assert period_label(d, 4, True) == ("2026-Q1", "Q1/FY 2026", "2026-Q1")
+    assert period_label(dt.date(2027, 2, 1), 4, True)[:2] == ("2026-Q4", "Q4/FY 2026")
+    span = month_span(dt.date(2026, 4, 1), dt.date(2027, 3, 31))
+    assert len(span) == 12 and span[0] == dt.date(2026, 4, 1) and span[-1] == dt.date(2027, 3, 1)
+
+
+def test_pct_helpers_vi_vn():
+    from app.spend.fiscal import pct_change, vn_pct
+    assert pct_change(1000, 1100) == 10.0 and pct_change(0, 5) is None
+    assert vn_pct(10.0) == "+10,0%" and vn_pct(-2.5) == "-2,5%" and vn_pct(None) == "—"
+
+
+def test_budget_plan_delta_text():
+    from app.spend.budget_plan import _delta_text
+    base = {"fiscalYear": 2026, "opex": 1000, "capex": 2000}
+    assert _delta_text(base, {"opex": 1100, "capex": 2200}) == "Opex +10,0% · Capex +10,0%"
+    assert _delta_text(base, {"opex": 900, "capex": 0}) == "Opex -10,0% · chưa có Capex trong kế hoạch (FY 2026: 2.000 đ)"

@@ -288,7 +288,7 @@ def summary(db: Session, plan: BudgetPlan, lines: List[BudgetPlanLine], cfg: Spe
     for cid, v in by_cat.items():
         c = cats.get(cid)
         cat_rows.append({"categoryId": cid, "category": c.name if c else "—", "plan": v["plan"], "baseline": v["baseline"],
-                         "delta": v["plan"] - v["baseline"], "deltaPct": _pct(v["baseline"], v["plan"])})
+                         "delta": v["plan"] - v["baseline"], "deltaPct": fiscal.pct_change(v["baseline"], v["plan"])})
     cat_rows.sort(key=lambda r: -r["plan"])
     # Ceiling: lines ranked by priority (then their order); what does not fit is above the cut line.
     cut = []
@@ -305,18 +305,23 @@ def summary(db: Session, plan: BudgetPlan, lines: List[BudgetPlanLine], cfg: Spe
         "excludedTotal": sum(l.amount_gross for l in lines if not l.included),
         "byKind": by_kind, "bySource": by_source, "byPriority": by_priority, "byQuarter": quarters,
         "byCategory": cat_rows, "baseline": {k: base[k] for k in ("fiscalYear", "opex", "capex", "total")},
-        "deltaPct": _pct(base["total"], total),      # kept for the previous build; new readers use the two below
-        "deltaOpexPct": _pct(base["opex"], by_kind["opex"]),
-        "deltaCapexPct": _pct(base["capex"], by_kind["capex"]) if by_kind["capex"] > 0 else None,
+        "deltaPct": fiscal.pct_change(base["total"], total),      # kept for the previous build; new readers use the two below
+        "deltaOpexPct": fiscal.pct_change(base["opex"], by_kind["opex"]),
+        "deltaCapexPct": fiscal.pct_change(base["capex"], by_kind["capex"]) if by_kind["capex"] > 0 else None,
         "capexPlanned": by_kind["capex"],
+        "deltaText": _delta_text(base, by_kind),
         "renewalUplift": renew_plan - renew_base,
         "cap": plan.budget_cap, "overCap": (total - plan.budget_cap) if plan.budget_cap is not None and total > plan.budget_cap else 0,
         "cutLineIds": cut, "staleCount": sum(1 for l in lines if l.stale),
     }
 
 
-def _pct(old: int, new: int) -> Optional[float]:
-    return round((new - old) * 100.0 / old, 1) if old else None
+def _delta_text(base: Dict[str, Any], by_kind: Dict[str, int]) -> str:
+    """The one wording of plan against last actuals for web / Excel (Opex with Opex, Capex with Capex)."""
+    opex = f"Opex {fiscal.vn_pct(fiscal.pct_change(base['opex'], by_kind['opex']))}"
+    if by_kind["capex"] > 0:
+        return f"{opex} · Capex {fiscal.vn_pct(fiscal.pct_change(base['capex'], by_kind['capex']))}"
+    return f"{opex} · chưa có Capex trong kế hoạch (FY {base['fiscalYear']}: {service.money_vn(base['capex'])})"
 
 
 # ---------------------------------------------------------------- plan vs actual (approved plans)

@@ -173,30 +173,22 @@ def _rows(db: Session, f: Dict[str, Any], lk: service.Lookups) -> List[Dict[str,
 
 
 # ---------------------------------------------------------------- aggregates
-def _pct_change(a: int, b: int) -> Optional[float]:
-    return None if not a else round((b - a) * 100.0 / a, 1)
-
-
-def _vn_pct(v: Optional[float]) -> str:
-    return f"{v:+.1f}%".replace(".", ",") if v is not None else "—"
-
-
 def _compare(cur_y: Dict[str, Any], next_y: Dict[str, Any], in_filter: bool) -> Dict[str, Any]:
     """Next fiscal year against this one, Opex with Opex and Capex with Capex (no Capex comparison while next year has none).
     `deltaPct` (total) stays for the previous build; `deltaText` is the one wording for web / PDF / Excel."""
-    d_opex = _pct_change(cur_y["opex"], next_y["opex"])
-    d_capex = _pct_change(cur_y["capex"], next_y["capex"]) if next_y["capex"] > 0 else None
-    capex = f"Capex {_vn_pct(d_capex)}" if next_y["capex"] > 0 else "chưa có Capex"
-    return {"current": cur_y, "next": next_y, "deltaPct": _pct_change(cur_y["total"], next_y["total"]),
-            "deltaOpexPct": d_opex, "deltaCapexPct": d_capex, "deltaText": f"Opex {_vn_pct(d_opex)} · {capex}",
+    d_opex = fiscal.pct_change(cur_y["opex"], next_y["opex"])
+    d_capex = fiscal.pct_change(cur_y["capex"], next_y["capex"]) if next_y["capex"] > 0 else None
+    capex = f"Capex {fiscal.vn_pct(d_capex)}" if next_y["capex"] > 0 else "chưa có Capex"
+    return {"current": cur_y, "next": next_y, "deltaPct": fiscal.pct_change(cur_y["total"], next_y["total"]),
+            "deltaOpexPct": d_opex, "deltaCapexPct": d_capex, "deltaText": f"Opex {fiscal.vn_pct(d_opex)} · {capex}",
             "inFilter": in_filter}
 
 
 def _headline_compare(cmp_: Dict[str, Any]) -> str:
     cur_y, next_y = cmp_["current"], cmp_["next"]
     fy = cur_y["fiscalYear"]
-    d_opex = f" ({_vn_pct(cmp_['deltaOpexPct'])} so với FY {fy})" if cmp_["deltaOpexPct"] is not None else ""
-    d_capex = f" ({_vn_pct(cmp_['deltaCapexPct'])})" if cmp_["deltaCapexPct"] is not None else ""
+    d_opex = f" ({fiscal.vn_pct(cmp_['deltaOpexPct'])} so với FY {fy})" if cmp_["deltaOpexPct"] is not None else ""
+    d_capex = f" ({fiscal.vn_pct(cmp_['deltaCapexPct'])})" if cmp_["deltaCapexPct"] is not None else ""
     capex = (f"{service.money_vn(next_y['capex'])} Capex{d_capex}" if next_y["capex"] > 0
              else f"chưa có Capex (FY {fy}: {service.money_vn(cur_y['capex'])})")
     return f"Ngân sách FY {next_y['fiscalYear']}: {service.money_vn(next_y['opex'])} Opex{d_opex}; {capex}."
@@ -204,21 +196,15 @@ def _headline_compare(cmp_: Dict[str, Any]) -> str:
 
 def _expiry_matrix(cells: Dict[Any, List[int]], lo: dt.date, hi: dt.date, start_month: int) -> Dict[str, Any]:
     """Category group x (overdue | month / quarter) from cells {(group, "overdue" | first day of month): [count, total]}."""
-    months = []
-    d = lo.replace(day=1)
-    while d <= hi:
-        months.append(d)
-        d = fiscal.add_months(d, 1)
+    months = fiscal.month_span(lo, hi)
     quarterly = len(months) > EXPIRY_QUARTER_MONTHS
     cols: Dict[str, Dict[str, Any]] = {"overdue": {"key": "overdue", "label": "Quá hạn", "quarterKey": None}}
     col_of: Dict[Any, str] = {"overdue": "overdue"}
     for m in months:
-        q = fiscal_quarter(m, start_month)
-        key, label = (q["key"], q["label"]) if quarterly else (f"{m:%Y-%m}", f"T{m.month}/{m.year}")
+        key, label, qkey = fiscal.period_label(m, start_month, quarterly)
         if quarterly and key not in cols and len(cols) > EXPIRY_MAX_QUARTERS:
-            key, label = "after", "Sau"
-            q = {"key": None}
-        cols.setdefault(key, {"key": key, "label": label, "quarterKey": q["key"]})
+            key, label, qkey = "after", "Sau", None
+        cols.setdefault(key, {"key": key, "label": label, "quarterKey": qkey})
         col_of[m] = key
     grid: Dict[str, Dict[str, List[int]]] = {}
     for (grp, k), (n, amount) in cells.items():

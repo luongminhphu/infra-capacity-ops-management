@@ -64,7 +64,7 @@ def _links(db: Session, rows: List[Contract]) -> Dict[int, Dict[str, Any]]:
 def _flow_related(db: Session, c: Contract, link: Dict[str, Any]) -> Dict[str, Any]:
     """Contract step + step bar of the parent line (same source as the Opex / Capex wizard) + the records around the contract.
     Budget and facts come from one `workflow.for_lines` read."""
-    kind, line_id = ("opex", c.opex_id) if c.opex_id else ("capex", c.capex_project_id)
+    kind, line_id = payment_ops.budget_key(c)
     facts: Dict[Any, Any] = {}
     w = workflow.for_lines(db, **{f"{kind}_ids": [line_id]}, facts=facts)[(kind, line_id)]
     f = facts[(kind, line_id)]
@@ -151,7 +151,7 @@ def list_contracts(response: Response, status: Optional[str] = None, opex: Optio
     money = execution.by_contract(db, [c.id for c in rows])
     budget = execution.budgets(db, {c.opex_id for c in rows if c.opex_id}, {c.capex_project_id for c in rows if c.capex_project_id})
     facts = workflow.contract_facts(db, rows)
-    key = lambda c: ("opex", c.opex_id) if c.opex_id else ("capex", c.capex_project_id)  # noqa: E731
+    key = payment_ops.budget_key
     out = [{**_summary(c, links[c.id], vendors.get(c.vendor_id), budget.get(key(c))), "scheduled": money[c.id]["scheduled"],
             "paid": money[c.id]["paid"], "linkBudget": budget.get(key(c)), "step": workflow.contract_step(facts[c.id])} for c in rows]
     for o in out:
