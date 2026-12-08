@@ -12,7 +12,6 @@ const CMP_MATCH = { name_contains: 'Tên chứa', name_prefix: 'Tên bắt đầ
 const CMP_PAGE = 500, CMP_MAX_PICK = 500;      // the batch API takes at most 500 VMs per call
 const cmpState = { tab: 'matrix', q: '', miss: [], st: '', vc: '', cl: '', sys: '', limit: CMP_PAGE, sel: new Set(), msOpen: '',
   uq: '', ulimit: CMP_PAGE, err: '', data: null, ex: null, rules: null, rulesDraft: null, note: '' };
-const cmpDate = (iso) => (iso ? uiDateTime(iso, 'date') : '—');
 const cmpAgents = () => cmpState.data.stats.filter(s => s.configured);
 
 async function renderConformView() {
@@ -44,7 +43,7 @@ function cmpChips(d) {
   return `<div class="ag-chips">${d.stats.map(s => {
     if (!s.configured) return uiTag(`${s.label}: chưa cấu hình nguồn`);
     return s.sourceOk ? uiTag(`${s.label}: nguồn đồng bộ ổn`) : (s.sourceNote ? uiTag(`${s.label}: đang chờ ghép VM, cột chưa xác định`)
-      : `<span class="ag-chip">${uiPill('bad', 'CẢNH BÁO')} ${esc(s.label)}: nguồn lỗi, cột chưa xác định</span>`);
+      : `<span>${uiLevelPill('bad')} ${esc(s.label)}: nguồn lỗi, cột chưa xác định</span>`);
   }).join('')}</div>`;
 }
 
@@ -75,18 +74,18 @@ function cmpCards(d) {
 function cmpCell(c) {
   const [g, label, tone] = CMP_CELL[c.state] || CMP_CELL.unknown;
   const dt = c.detail || {};
-  const seen = dt.lastCheckin ? `liên lạc cuối ${cmpDate(dt.lastCheckin)}` : '';
+  const seen = dt.lastCheckin ? `liên lạc cuối ${uiDateTime(dt.lastCheckin, 'date')}` : '';
   const parts = c.state === 'ok' ? [c.weak ? 'ghép theo tên' : '', dt.source, seen]
     : c.state === 'stale' ? [seen, dt.source]
-    : c.state === 'exempt' ? [dt.reason, dt.expiresOn ? `đến ${cmpDate(dt.expiresOn)}` : '']
+    : c.state === 'exempt' ? [dt.reason, dt.expiresOn ? `đến ${uiDateTime(dt.expiresOn, 'date')}` : '']
     : (c.state === 'na' || c.state === 'unknown') ? [dt.reason] : [];
   const sub = parts.filter(Boolean).join(' · ');
   return `<td class="ag-c"><span class="ag-cell is-${tone}">${g} ${esc(label)}${c.weak && c.state === 'ok' ? '*' : ''}</span>${sub ? `<span class="muted-sub ag-sub">${esc(sub)}</span>` : ''}</td>`;
 }
 
 function cmpRows() {
-  const s = cmpState, miss = s.miss, q = s.q.trim().toLowerCase();
-  const has = (r, st) => cmpAgents().some(a => r.cells[a.code].state === st);
+  const s = cmpState, miss = s.miss, q = s.q.trim().toLowerCase(), on = cmpAgents();
+  const has = (r, st) => on.some(a => r.cells[a.code].state === st);
   let rows = s.data.rows.filter(r => (!q || `${r.name} ${r.ip || ''}`.toLowerCase().includes(q))
     && (!miss.length || miss.some(c => r.cells[c].state === 'missing'))
     && (!s.st || has(r, s.st)) && (!s.vc || r.vcenterKey === s.vc) && (!s.cl || r.cluster === s.cl) && (!s.sys || (r.system || '') === s.sys));
@@ -94,8 +93,8 @@ function cmpRows() {
     : key === 'ok' ? r.okCount : CMP_RANK.na - CMP_RANK[r.cells[key].state]));      // descending = the worst cells first
 }
 
-function cmpTable() {
-  const admin = uiIsAdmin(), on = cmpAgents(), rows = cmpRows(), shown = rows.slice(0, cmpState.limit);
+function cmpTable(rows) {
+  const admin = uiIsAdmin(), on = cmpAgents(), shown = rows.slice(0, cmpState.limit);
   const sortTh = (key, label, cls = '', extra = '') => `<th class="${cls}" data-key="${key}">${esc(label)}${extra}</th>`;
   const head = `<tr>${admin ? `<th class="ag-pick"><input type="checkbox" data-cmp-all aria-label="Chọn mọi VM đang hiện"${shown.length && shown.every(r => cmpState.sel.has(r.ciId)) ? ' checked' : ''}></th>` : ''}
     ${sortTh('name', 'VM · IP', 'ag-vm')}${sortTh('system', 'Hệ thống')}
@@ -108,25 +107,29 @@ function cmpTable() {
     <td class="ag-c ag-sum">${r.applicable ? `${uiNumber(r.okCount)}/${uiNumber(r.applicable)}` : '—'}</td></tr>`).join('');
   const cols = on.length + 3 + (admin ? 1 : 0);
   return `<div class="ag-legend">${Object.values(CMP_CELL).map(([g, l, t]) => `<span class="ag-cell is-${t}">${g} ${esc(l)}</span>`).join('')}<span class="muted-sub">* ghép theo tên</span></div>
-    <div class="table-scroll table-scroll-flat ag-frame" role="region" tabindex="0" aria-label="Ma trận VM theo agent"><table class="data-table ag-table" id="cmpMatrix">
+    <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Ma trận VM theo agent"><table class="data-table ag-table" id="cmpMatrix">
       <caption class="sr-only">VM theo agent tiêu chuẩn: đạt, mất liên lạc, thiếu, không áp dụng, chưa xác định, miễn trừ</caption>
       <thead>${head}</thead><tbody>${body || uiEmptyRow(cols, 'Không có VM khớp bộ lọc.')}</tbody></table></div>
     <p class="muted-sub">${uiNumber(shown.length)} / ${uiNumber(rows.length)} VM${rows.length > shown.length ? ` · <button class="btn btn-ghost btn-sm" type="button" data-cmp-more>Xem thêm ${uiNumber(CMP_PAGE)}</button>` : ''}</p>`;
 }
 
 /* Draw the matrix into #cmpTable and wire the shared sortable headers (the table is rebuilt on every redraw). */
-function cmpDrawTable() {
-  $('#cmpTable').innerHTML = cmpTable();
-  bindSortableHeaders('cmpMatrix', 'cmpMatrix', cmpDrawTable);
+function cmpDrawTable(rows = cmpRows()) {
+  $('#cmpTable').innerHTML = cmpTable(rows);
+  bindSortableHeaders('cmpMatrix', 'cmpMatrix', () => cmpDrawTable());
   highlightSortHeaders('cmpMatrix', 'cmpMatrix');
 }
 
 function cmpPickBar() {
   const n = cmpState.sel.size;
-  return `<div class="ag-pickbar" ${n ? '' : 'hidden'}><span class="ag-pickbar-n"><b>${uiNumber(n)}</b> VM đã chọn</span>
+  return `<div class="sp-pickbar" ${n ? '' : 'hidden'}><span class="sp-pickbar-n"><b>${uiNumber(n)}</b> VM đã chọn</span>
     <button class="btn btn-secondary btn-sm" type="button" data-cmp-act="exempt">Miễn trừ agent…</button>
     <button class="btn btn-secondary btn-sm" type="button" data-cmp-act="appliance">Đánh dấu appliance…</button>
     <button class="btn btn-ghost btn-sm" type="button" data-cmp-act="clear">Bỏ chọn</button></div>`;
+}
+
+function cmpMissSelect() {
+  return uiMultiSelect('cmpMiss', 'Thiếu agent', cmpAgents().map(a => ({ value: a.code, label: a.label })), cmpState.miss, cmpState.msOpen === 'cmpMiss', 'Mọi VM');
 }
 
 function cmpFilters(d) {
@@ -135,12 +138,12 @@ function cmpFilters(d) {
   const vcs = uniq('vcenterKey'), cls = uniq('cluster'), sys = uniq('system');
   return `<div class="panel-toolbar infra-toolbar dc-filters ag-filters">
     <input type="search" id="cmpQ" placeholder="Tìm VM hoặc IP" value="${esc(cmpState.q)}" aria-label="Tìm VM hoặc IP">
-    ${uiMultiSelect('cmpMiss', 'Thiếu agent', cmpAgents().map(a => ({ value: a.code, label: a.label })), cmpState.miss, cmpState.msOpen === 'cmpMiss', 'Mọi VM')}
+    ${cmpMissSelect()}
     <select id="cmpSt" aria-label="Trạng thái ô">${CMP_STATUS.map(([v, t]) => `<option value="${v}"${v === cmpState.st ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
     ${vcs.length > 1 ? `<select id="cmpVc" aria-label="vCenter">${opt(vcs, cmpState.vc, 'Mọi vCenter')}</select>` : ''}
     ${cls.length ? `<select id="cmpCl" aria-label="Cluster">${opt(cls, cmpState.cl, 'Mọi cluster')}</select>` : ''}
     ${sys.length ? `<select id="cmpSys" aria-label="Hệ thống">${opt(sys, cmpState.sys, 'Mọi hệ thống')}</select>` : ''}
-    <span class="ag-spacer"></span>
+    <span class="src-spacer"></span>
     <button class="btn btn-secondary btn-sm" type="button" data-cmp-dl="xlsx"><i data-lucide="sheet"></i>Excel nhanh</button>
     <button class="btn btn-secondary btn-sm" type="button" data-cmp-dl="technical"><i data-lucide="file-text"></i>PDF kỹ thuật</button>
     <button class="btn btn-secondary btn-sm" type="button" data-cmp-dl="executive"><i data-lucide="file-text"></i>PDF điều hành</button></div>`;
@@ -152,7 +155,7 @@ function cmpExemptTab() {
   const agentName = (c) => (c === 'all' ? 'Tất cả (appliance)' : (cmpState.data.agents.find(a => a.code === c) || {}).label || c);
   const rows = ex.map(e => `<tr><td><a class="entity-link" href="${esc(uiEntityHref('ci', e.vm, '', e.ciId))}"><strong>${esc(e.vm)}</strong></a>${uiVmIp(e.ip)}</td>
     <td>${esc(agentName(e.agent))}</td><td class="ag-wrap">${esc(e.reason)}</td><td>${esc(e.createdBy || '—')}</td>
-    <td>${e.expiresOn ? cmpDate(e.expiresOn) : 'Không hạn'}</td>
+    <td>${e.expiresOn ? uiDateTime(e.expiresOn, 'date') : 'Không hạn'}</td>
     <td>${e.retired ? uiTag('CI đã gỡ') : e.expired ? uiTag('Hết hạn') : uiTag('Còn hạn')}</td>
     ${admin ? `<td><button class="btn btn-ghost btn-sm" type="button" data-cmp-del="${e.id}">Xoá</button></td>` : ''}</tr>`).join('');
   const d = rules.defaults, den = rules.vmTotal;       // the matches count the same VMs: active, powered-on, non-template
@@ -192,7 +195,7 @@ function cmpUnmatchedTable(d) {
     <caption class="sr-only">Agent không ghép được VM nào</caption>
     <thead><tr><th>Agent</th><th>Nguồn</th><th>Hostname</th><th>IP</th><th>HĐH</th><th>Liên lạc cuối</th><th>Lý do</th><th>Ứng viên</th></tr></thead>
     <tbody>${shown.map(u => `<tr><td>${esc(label(u.agent))}</td><td>${esc(u.source || '—')}</td><td><strong>${esc(u.hostname || '—')}</strong></td>
-      <td class="mono">${esc((u.ips || []).join(', ') || '—')}</td><td>${esc(u.os || '—')}</td><td>${cmpDate(u.lastCheckin)}</td><td>${esc(u.reason)}</td>
+      <td class="mono">${esc((u.ips || []).join(', ') || '—')}</td><td>${esc(u.os || '—')}</td><td>${uiDateTime(u.lastCheckin, 'date')}</td><td>${esc(u.reason)}</td>
       <td>${esc((u.candidates || []).join(', ') || '—')}</td></tr>`).join('') || uiEmptyRow(8, d.unmatched.length ? 'Không có agent khớp từ khoá.' : 'Mọi agent đều ghép được với VM.')}</tbody></table></div>
     <p class="muted-sub">${uiNumber(shown.length)} / ${uiNumber(rows.length)} agent không khớp VM${rows.length > shown.length ? ` · <button class="btn btn-ghost btn-sm" type="button" data-cmp-umore>Xem thêm ${uiNumber(CMP_PAGE)}</button>` : ''}.</p>`;
 }
@@ -249,11 +252,10 @@ function cmpDialog(kind) {
     const btn = dlg.el.querySelector('[type=submit]');
     btn.disabled = true; err.textContent = '';
     try {
-      let pending = false;
       if (isEx) await api.agentCompliance.exemptionsBatch({ body: { ciIds: ids, agents, reason, expiresOn } });
-      else pending = !!((await api.agentCompliance.appliancesSet({ body: { ciIds: ids, reason, expiresOn } }) || {}).pendingRebuild);
+      else await api.agentCompliance.appliancesSet({ body: { ciIds: ids, reason, expiresOn } });
       dlg.close();
-      await cmpReload(pending ? 'Áp dụng ở lần dựng sổ CI kế tiếp.' : '');
+      await cmpReload();
     } catch (ex) { dlg.close(); await cmpReload(`Không lưu được: ${ex.message}`); }       // one transaction: reload so the page shows the real state
   };
   dlg.open();
@@ -264,9 +266,9 @@ async function cmpSaveRules() {
   const bad = rules.findIndex(r => !r.value || !r.reason);
   if (bad >= 0) { cmpState.note = `Quy tắc ${bad + 1}: giá trị và lý do không được để trống.`; $('#cmpNote').innerHTML = uiNote(cmpState.note, 'crit'); return; }
   try {
-    const r = await api.agentCompliance.applianceRulesPut({ body: { rules } });
+    await api.agentCompliance.applianceRulesPut({ body: { rules } });
     cmpState.rulesDraft = null;
-    await cmpReload(r && r.pendingRebuild ? 'Đã lưu. Áp dụng ở lần dựng sổ CI kế tiếp.' : 'Đã lưu.');
+    await cmpReload('Đã lưu. Áp dụng ở lần dựng sổ CI kế tiếp.');
   } catch (err) { $('#cmpNote').innerHTML = uiNote(err.message, 'crit'); }       // 422: the server says which rule is wrong
 }
 
@@ -274,12 +276,12 @@ async function cmpSaveRules() {
 function cmpBind(mount) {
   if (mount.dataset.cmpBound) return;
   mount.dataset.cmpBound = '1';
-  const redrawBar = () => { const b = $('.ag-pickbar'); if (b) b.outerHTML = cmpPickBar(); };
+  const redrawBar = () => { const b = $('.sp-pickbar'); if (b) b.outerHTML = cmpPickBar(); };
   const redrawTable = () => {       // a new filter: back to the first page, and the selection keeps only the rows still listed
     cmpState.limit = CMP_PAGE;
-    const shown = new Set(cmpRows().map(r => r.ciId));
+    const rows = cmpRows(), shown = new Set(rows.map(r => r.ciId));
     cmpState.sel.forEach(id => { if (!shown.has(id)) cmpState.sel.delete(id); });
-    cmpDrawTable(); redrawBar();
+    cmpDrawTable(rows); redrawBar();
   };
   const full = () => cmpRender(mount);
   mount.addEventListener('click', async (e) => {
@@ -309,17 +311,20 @@ function cmpBind(mount) {
   });
   mount.addEventListener('change', (e) => {
     const t = /** @type {HTMLInputElement} */ (e.target);
-    if (t.matches('[data-ms-opt]')) { cmpState.miss = uiMultiValues('cmpMiss'); cmpState.msOpen = 'cmpMiss'; return full(); }
+    if (t.matches('[data-ms-opt]')) { cmpState.miss = uiMultiValues('cmpMiss'); cmpState.msOpen = 'cmpMiss'; $('#cmpMiss').outerHTML = cmpMissSelect(); return redrawTable(); }
     const map = { cmpSt: 'st', cmpVc: 'vc', cmpCl: 'cl', cmpSys: 'sys' };
     if (map[t.id]) { cmpState[map[t.id]] = t.value; return redrawTable(); }
-    if (t.matches('[data-cmp-all]')) { cmpRows().slice(0, cmpState.limit).forEach(r => (t.checked ? cmpState.sel.add(r.ciId) : cmpState.sel.delete(r.ciId))); cmpDrawTable(); return redrawBar(); }
+    if (t.matches('[data-cmp-all]')) { const rows = cmpRows(); rows.slice(0, cmpState.limit).forEach(r => (t.checked ? cmpState.sel.add(r.ciId) : cmpState.sel.delete(r.ciId))); cmpDrawTable(rows); return redrawBar(); }
     if (t.matches('[data-cmp-pick]')) { t.checked ? cmpState.sel.add(Number(t.dataset.cmpPick)) : cmpState.sel.delete(Number(t.dataset.cmpPick)); t.closest('tr').classList.toggle('is-picked', t.checked); return redrawBar(); }
     if (t.matches('[data-cmp-rule]')) cmpState.rulesDraft[Number(t.dataset.cmpRule)][t.dataset.f] = t.value;
   });
   mount.addEventListener('input', (e) => {
     const t = /** @type {HTMLInputElement} */ (e.target);
-    if (t.id === 'cmpQ') { cmpState.q = t.value; uiSetHashParams({ q: cmpState.q.trim() }); clearTimeout(cmpBind.t); cmpBind.t = setTimeout(redrawTable, 250); }
-    else if (t.id === 'cmpUq') { cmpState.uq = t.value; cmpState.ulimit = CMP_PAGE; $('#cmpUTable').innerHTML = cmpUnmatchedTable(cmpState.data); }
+    if (t.id === 'cmpQ') { cmpState.q = t.value; clearTimeout(cmpBind.t); cmpBind.t = setTimeout(() => { uiSetHashParams({ q: cmpState.q.trim() }); redrawTable(); }, 250); }
+    else if (t.id === 'cmpUq') {
+      cmpState.uq = t.value; cmpState.ulimit = CMP_PAGE; clearTimeout(cmpBind.u);
+      cmpBind.u = setTimeout(() => { $('#cmpUTable').innerHTML = cmpUnmatchedTable(cmpState.data); }, 250);
+    }
     else if (t.matches('[data-cmp-rule]')) cmpState.rulesDraft[Number(t.dataset.cmpRule)][t.dataset.f] = t.value;
   });
   mount.addEventListener('click', (e) => { if (!/** @type {HTMLElement} */ (e.target).closest('[data-ms]')) cmpState.msOpen = ''; });
