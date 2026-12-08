@@ -68,7 +68,7 @@ function payItemHtml(p, code, pane) {
       <label class="field"><span data-tip="UNC là uỷ nhiệm chi: chứng từ ngân hàng xác nhận lệnh chuyển tiền cho nhà cung cấp.">Số uỷ nhiệm chi (UNC)</span><input type="text" id="payRef" maxlength="64"></label>
       <button class="btn btn-primary btn-sm" type="button" data-pay-paid-save="${esc(p.id)}"${legacy ? ' data-legacy="1"' : ''}>Lưu</button></div>` : '';
   return `
-      ${p.requiredMissing.length && p.status === 'pending' ? `<p class="muted-sub bk-wrap">${p.reached === false ? '<span data-tip="Hợp đồng chưa ký và chưa có đợt nào đã nộp hoặc đã trả, nên chưa cần đủ hồ sơ.">Chưa đến bước thanh toán</span> · ' : ''}Còn thiếu: ${esc(p.requiredMissing.join('; '))}</p>` : ''}
+      ${p.requiredMissing.length && p.status === 'pending' ? `<p class="muted-sub bk-wrap">${p.reached === false ? '<span data-tip="Hợp đồng chưa ký và chưa có đợt nào đã nộp hoặc đã trả, nên chưa cần đủ hồ sơ.">Chờ hợp đồng</span> · ' : ''}Còn thiếu: ${esc(p.requiredMissing.join('; '))}</p>` : ''}
       ${p.status === 'paid' && !p.submittedAt && p.requiredMissing.length ? '<p class="muted-sub bk-wrap">Bổ sung chứng từ qua Hồ sơ chứng từ.</p>' : ''}
       ${edit ? `<div class="pay-bulk" data-pay-bulk="${esc(p.id)}"></div>` : ''}
       ${edit ? '' : `<p class="muted-sub">Chỉ sửa checklist khi đợt đang chờ nộp và bạn có quyền chỉnh sửa.</p>`}

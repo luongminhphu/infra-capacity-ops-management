@@ -41,7 +41,7 @@ function wsItemHtml(key, it, hasBtn) {
     const wait = it.status === 'pending' && it.requiredMissing.length;
     return `<li>${spRefLink(it.contractCode)} ${esc(payName(it))} <b class="num">${spMoney(it.amount)}</b>
       ${spPill(it.tone, it.dueLabel)}${it.dueDate ? `<span class="muted-sub">Hạn ${spDate(it.dueDate)}</span>` : ''}
-      ${wait ? `<span class="muted-sub">${it.reached === false ? 'Chưa đến bước thanh toán · ' : ''}Còn thiếu: ${esc(it.requiredMissing.join('; '))}</span>` : ''}</li>`;
+      ${wait ? `<span class="muted-sub">${it.reached === false ? 'Chờ hợp đồng · ' : ''}Còn thiếu: ${esc(it.requiredMissing.join('; '))}</span>` : ''}</li>`;
   }
   const st = typeof DB_STATUS !== 'undefined' && DB_STATUS[it.status];
   return `<li>${spRefLink(it.code)} ${esc(it.title)} ${st ? uiTag(st[1]) : ''}</li>`;
