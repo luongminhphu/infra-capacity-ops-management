@@ -11,7 +11,7 @@ phong cách infra-ops (nền sáng, một màu nhấn xanh logo, font Inter); b�
 
 Vỏ app: **thanh miền (icon rail)** bên trái chọn miền, **menu con** bên cạnh liệt kê mục của miền đang mở (kèm số việc).
 Menu chia theo **công việc**, không theo nguồn dữ liệu (gom lại 21/11/2026): **Vận hành** (theo dõi sống, cảnh báo, sự cố),
-**Quy hoạch** (mô phỏng, nhu cầu, license), **Danh mục** (kiểm kê, hệ thống & owner), **Tài chính** (ngân sách, mua sắm,
+**Quy hoạch** (mô phỏng, nhu cầu, license), **Tài sản & Hệ thống** (kiểm kê, hệ thống & owner), **Tài chính** (ngân sách, mua sắm,
 hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính năng giống nhau nằm cùng một mục; không còn mục chỉ có một tab.
 - Mỗi mục menu gom nhiều trang thành **tab trong trang**.
 - Địa chỉ có dạng `#/<mục>/<tab>`, vd `#/backup/jobs`, `#/procure/quotes`, `#/settings/sources`. Địa chỉ giữ được khi
@@ -30,7 +30,7 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | Quy hoạch | **Quy hoạch capacity** | Mô phỏng capacity · Dự phóng tăng trưởng · Sizing máy chủ |
 | | **Nhu cầu hạ tầng** | Yêu cầu ServiceDesk · Tổng kết năm · Nhu cầu năm sau · Đối soát cấp mới |
 | | **License** | Đánh giá & quyền sử dụng · Mô phỏng license · Ảnh chụp đánh giá |
-| Danh mục | **Kiểm kê** | Host & VM · Thông số host · HĐH guest · Thiết bị Data Center |
+| Tài sản & Hệ thống | **Kiểm kê** | Host & VM · Thông số host · HĐH guest · Thiết bị Data Center |
 | | **Hệ thống & Owner** | Hệ thống · VM chưa có owner · Chi phí theo hệ thống (showback) |
 | Tài chính | **Ngân sách** | Tổng quan ngân sách · Opex · Capex · Ngân sách năm sau |
 | | **Mua sắm** | Nhà cung cấp · So sánh báo giá · Mẫu báo giá đã học · Tờ trình · Quản lý dự án (dự án IT + cải tạo văn phòng) |
@@ -822,7 +822,7 @@ Thẻ đối tượng (Ctrl + K → chọn một kết quả) đọc từ sổ C
 
 ### Hệ thống & Owner (ICO v2 G2a)
 
-**Danh mục → Hệ thống & Owner**: mỗi VM thuộc tối đa một **hệ thống** nghiệp vụ; mỗi hệ thống có **owner** là Team Lead
+**Tài sản & Hệ thống → Hệ thống & Owner**: mỗi VM thuộc tối đa một **hệ thống** nghiệp vụ; mỗi hệ thống có **owner** là Team Lead
 đại diện nhóm dự án / phòng ban (email đăng nhập Microsoft Entra, UPN).
 
 - **Hệ thống**: mã `SYS-0001` (tự cấp, không dùng lại), tên (không trùng, không phân biệt hoa thường / dấu cách), dự án, phòng ban,
@@ -1048,7 +1048,7 @@ Mỗi kỳ (mặc định 6 tháng) ICO lập danh sách **mọi VM có owner** 
   Kỳ chạy thử chỉ lập email để xem trước, như G3a.
 - **Sau khi đóng kỳ**, team hạ tầng (admin hoặc owner admin) quyết định thay owner ở Cài đặt → Rà soát owner (*Còn dùng* /
   *Không xác định được owner*). VM **Chuyển owner** / **Không phải của tôi** vào hàng **Cần gán lại owner**: gán lại ở
-  Danh mục → Hệ thống & Owner rồi bấm *Đã gán lại*.
+  Tài sản & Hệ thống → Hệ thống & Owner rồi bấm *Đã gán lại*.
 - **Kết quả kỳ**: tỷ lệ phản hồi (VM có quyết định / VM có owner), số VM theo quyết định, tài nguyên thu hồi
   (Thu hồi = toàn bộ vCPU / RAM / disk của VM; Giảm cấu hình = phần giảm), quy ra tiền bằng đơn giá `REVIEW_UNIT_COST_VCPU`,
   `REVIEW_UNIT_COST_RAM_GB`, `REVIEW_UNIT_COST_DISK_GB` (VND / đơn vị / tháng; × 12 cho năm — để 0 thì không quy tiền).
@@ -1849,7 +1849,7 @@ API: `GET /api/dr/clients/{client}` (điểm khôi phục, VM, policy, baseline;
 
 ### Chi phí hạ tầng theo hệ thống — showback (ICO v2 G9e)
 
-Menu **Danh mục → Hệ thống & Owner → Chi phí (showback)** (`#/owners/showback`). Showback: cho owner / phòng ban thấy chi phí hạ tầng
+Menu **Tài sản & Hệ thống → Hệ thống & Owner → Chi phí (showback)** (`#/owners/showback`). Showback: cho owner / phòng ban thấy chi phí hạ tầng
 mình dùng, **không** thu tiền.
 
 - **Đơn giá nội bộ** theo năm tài chính, đồng / đơn vị / tháng: vCPU, GB RAM, GB disk (mặc định + riêng từng mảng storage đang theo dõi),

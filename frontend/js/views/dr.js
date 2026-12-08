@@ -47,7 +47,7 @@ function drSystemRow(s) {
 /* Verdict: worst level over systems and VCSA; the sentence counts what the KPI strip does not say together. */
 function drVerdict(d) {
   const s = d.summary;
-  if (!d.systems.length) return uiNote('Chưa có hệ thống mức 1–2 để đánh giá — tạo ở Danh mục → Hệ thống & Owner.');
+  if (!d.systems.length) return uiNote('Chưa có hệ thống mức 1–2 để đánh giá — tạo ở Tài sản & Hệ thống → Hệ thống & Owner.');
   const lv = d.systems.concat(d.vcsa).reduce((w, r) => uiWorst(w, r.level), 'ok');
   const meta = `${fmtInt(s.systems)} hệ thống · ${fmtInt(s.critical)} mức 1–2`;
   const overRpo = d.systems.reduce((n, x) => n + (x.overRpo || 0), 0);
@@ -93,7 +93,7 @@ function drRender(mount) {
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo hệ thống</div><p class="panel-sub">Bấm một dòng để xem từng VM.</p>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>Hệ thống</th><th class="num">Mức QT</th><th class="num">VM có backup</th>
         <th class="num">Immutable</th><th>Diễn tập gần nhất</th><th>Lý do</th></tr></thead>
-        <tbody>${systems.map(drSystemRow).join('') || uiEmptyRow(7, 'Chưa có hệ thống — tạo ở Danh mục → Hệ thống & Owner.')}</tbody></table></div></section>
+        <tbody>${systems.map(drSystemRow).join('') || uiEmptyRow(7, 'Chưa có hệ thống — tạo ở Tài sản & Hệ thống → Hệ thống & Owner.')}</tbody></table></div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">VCSA — sức khoẻ và backup</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>vCenter</th><th>Sức khoẻ</th><th>Backup gần nhất</th><th>Lý do</th></tr></thead>
         <tbody>${vcsa || uiEmptyRow(5, 'Chưa đọc VCSA nào (mỗi 6 giờ một lần).')}</tbody></table></div></section>
