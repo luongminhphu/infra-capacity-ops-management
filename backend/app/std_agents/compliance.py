@@ -13,7 +13,7 @@ from ..cmdb.query import parse_attrs
 from ..models import AppSetting, utcnow
 from ..timeutil import to_vn_date
 from ..shared.text import vn_num
-from ..shared.vm_scope import RULE_MATCHES
+from ..shared.vm_scope import RULE_MATCHES, default_hit, rule_hit
 from .models import AGENT_CODES, StdAgentExemption, StdAgentHost, StdAgentSourceState
 
 AGENTS = [{"code": "hsoc", "label": "HSOC", "desc": "Elastic Agent", "kind": "elastic"},
@@ -25,8 +25,8 @@ CODE_OF_KIND = {a["kind"]: a["code"] for a in AGENTS}
 STALE_DAYS = {"hsoc": 7, "sophos": 7, "pmp": 7, "sdp": 14}      # no contact for longer = not ok (compared by date)
 ONLINE = ("online", "updating", "enrolling")                    # Fleet states that still count as reachable
 SDP_STALE = dt.timedelta(hours=18)                              # 3 × the 6-hour read of the SDP inventory
-UNMATCHED = {"workstation": "Máy trạm / máy không phải VM", "ambiguous": "Trùng nhiều VM",
-             "none": "Không thấy VM theo tên / IP / MAC"}      # match states of an agent no VM was assigned to
+UNMATCHED = {"ambiguous": "Trùng nhiều VM", "none": "Không thấy VM theo tên / IP / MAC"}      # listed agents with no VM assigned
+COUNT_KEYS = ("agentsTotal", "agentsMatched", "agentsUnmatched", "agentsWorkstation", "agentsPending")   # total = the other four added up
 STATES = ("ok", "stale", "missing", "exempt", "unknown", "na")
 LEVELS = ((95, "ok"), (85, "warn"), (70, "bad"))                # % ok → level, below = crit (D13)
 
@@ -121,11 +121,30 @@ def appliance_rules(db: Session) -> List[Dict[str, str]]:
     return out
 
 
+def rule_counts(db: Session, rules: List[Dict[str, str]]):
+    """(VMs the built-in words match, [VMs each of `rules` matches]) over the active, powered-on, non-template VM CIs: one pass,
+    so an over-broad rule shows its reach before the next CI build applies it."""
+    default, per = 0, [0] * len(rules)
+    for ci in _vm_cis(db, None):
+        attrs = parse_attrs(ci.attrs)
+        if not attrs.get("powerOn") or attrs.get("template"):
+            continue
+        vm = {"vm": ci.name, "guestFullName": attrs.get("os")}
+        default += default_hit(vm)
+        for i, r in enumerate(rules):
+            per[i] += rule_hit(vm, r)
+    return default, per
+
+
+def check_rule(r: Dict[str, str]) -> bool:
+    """A rule must fit one app_settings value (255 chars) once stored as JSON."""
+    return len(json.dumps(r, ensure_ascii=False, sort_keys=True)) <= 255
+
+
 def save_appliance_rules(db: Session, rules: List[Dict[str, str]]) -> None:
-    """Replace the whole list (the caller validated it); the next CI build applies it."""
+    """Replace the whole list (the caller validated it); the next CI build applies it. Caller commits (with its audit row)."""
     db.query(AppSetting).filter(AppSetting.key.like(RULES_KEY + "%")).delete(synchronize_session=False)
     db.add_all(AppSetting(key=f"{RULES_KEY}{i:03d}", value=json.dumps(r, ensure_ascii=False, sort_keys=True)) for i, r in enumerate(rules))
-    db.commit()
 
 
 def _vm_cis(db: Session, scope: Optional[set]):
@@ -172,7 +191,8 @@ def sophos_missing(db: Session, now: Optional[dt.datetime] = None, sources: Opti
 
 
 def build(db: Session, osc=None, now: Optional[dt.datetime] = None, sources: Optional[Dict[str, Dict[str, Any]]] = None,
-          days: Optional[int] = None, scope: Any = False) -> Dict[str, Any]:
+          days: Optional[int] = None, scope: Any = False, reverse: bool = False) -> Dict[str, Any]:
+    """`reverse` adds the agent → VM view (`unmatched` + the agents* counters): only the compliance page / PDF / Excel ask for it."""
     from ..correlation.service import scope_ci_ids
     from ..owners.models import System, SystemMember
     from ..vm_ip import attach
@@ -193,16 +213,16 @@ def build(db: Session, osc=None, now: Optional[dt.datetime] = None, sources: Opt
         del r["_gap"]
     attach(db, rows, vm_key="name")
     stats = [_stats(a, rows, sources[a["code"]]["configured"], sources[a["code"]]["ok"]) for a in AGENTS]
-    unmatched, counts = _reverse(db, cols) if ci_scope is None else ([], {})      # an owner filter cannot place an agent in a system
+    unmatched, counts = _reverse(db, cols) if reverse and ci_scope is None else ([], {})      # an owner filter cannot place an agent in a system
     for st in stats:
-        st.update(counts.get(st["code"], {"agentsTotal": None, "agentsMatched": None, "agentsUnmatched": None}))
+        st.update(counts.get(st["code"], dict.fromkeys(COUNT_KEYS)))
     return {"agents": AGENTS, "stats": stats, "rows": rows, "unmatched": unmatched, **_overall(rows, cols, stats)}
 
 
 def _reverse(db: Session, cols: List[str]):
-    """Agent → VM view (D15) for the configured columns: (agents no VM was matched to, {code: agentsTotal / Matched / Unmatched}).
-    Organisation-wide: build() skips it under an owner filter, so `unmatched` is [] there. Agents whose match is still NULL
-    (the CI build has not run since the last sync) count in the total only. Every state read is the builder's stored result."""
+    """Agent → VM view (D15) for the configured columns: (agents no VM was matched to, {code: COUNT_KEYS}).
+    Organisation-wide: build() skips it under an owner filter, so `unmatched` is [] there. Workstations are counted, not listed;
+    agents whose match is still NULL (the CI build has not run for them) count as pending. States are the builder's stored result."""
     from ..config import get_settings
     from ..correlation.models import NetIface
     from ..endpoint.models import EpEndpoint, EpVmMatch
@@ -213,22 +233,25 @@ def _reverse(db: Session, cols: List[str]):
     counts: Dict[str, Dict[str, int]] = {}
 
     def add(code: str, state: Optional[str]) -> bool:
-        c = counts.setdefault(code, {"agentsTotal": 0, "agentsMatched": 0, "agentsUnmatched": 0})
+        c = counts[code]
         c["agentsTotal"] += 1
         c["agentsMatched"] += state in ("matched", "pinned")
         c["agentsUnmatched"] += state in UNMATCHED
+        c["agentsWorkstation"] += state == "workstation"
+        c["agentsPending"] += state is None
         return state in UNMATCHED
 
     for code in cols:
-        counts[code] = {"agentsTotal": 0, "agentsMatched": 0, "agentsUnmatched": 0}
+        counts[code] = dict.fromkeys(COUNT_KEYS, 0)
         if code == "sophos":
             q = db.query(EpEndpoint, EpVmMatch.state, EpVmMatch.candidates).outerjoin(
                 EpVmMatch, (EpVmMatch.source_key == EpEndpoint.source_key) & (EpVmMatch.endpoint_id == EpEndpoint.endpoint_id)
             ).filter(EpEndpoint.source_key.in_(keys["sophos"]))
             hit = [(e, st, cand) for e, st, cand in q if add(code, st)]
             ips: Dict[str, List[str]] = {}
-            for ref, ip in db.query(NetIface.owner_ref, NetIface.ip).filter(NetIface.source_kind == "sophos", NetIface.ip.isnot(None),
-                                                                           NetIface.owner_ref.in_([e.endpoint_id for e, _s, _c in hit])):
+            for ref, ip in db.query(NetIface.owner_ref, NetIface.ip).filter(
+                    NetIface.source_kind == "sophos", NetIface.source_key.in_(keys["sophos"]), NetIface.ip.isnot(None),
+                    NetIface.owner_ref.in_([e.endpoint_id for e, _s, _c in hit])):
                 ips.setdefault(ref, []).append(ip)
             out += [{"agent": code, "source": e.source_key, "hostname": e.hostname, "ips": sorted(set(ips.get(e.endpoint_id, []))),
                      "os": e.os_name, "lastCheckin": e.last_seen_at.isoformat() if e.last_seen_at else None, "state": st,

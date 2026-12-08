@@ -63,9 +63,9 @@ def _agent(days_ago=0, status="online", conf="high"):
             "matchedBy": ["mac"], "confidence": conf}
 
 
-def _build(db, monkeypatch, sources):
+def _build(db, monkeypatch, sources, **kw):
     monkeypatch.setattr(compliance, "_sources", lambda _db, _now, _st=None: sources)
-    return compliance.build(db, None, NOW)
+    return compliance.build(db, None, NOW, **kw)
 
 
 def test_matrix_hsoc_7_of_9_is_bad(db, monkeypatch):
@@ -243,12 +243,14 @@ def test_reverse_check_lists_unmatched_agents_and_counts(db, monkeypatch):
     db.commit()
     monkeypatch.setattr("app.config.get_settings", lambda: NS(std_agents=lambda: [NS(key="ag-e", kind="elastic")],
                                                               endpoint=lambda: [], itsm=lambda: []))
-    r = _build(db, monkeypatch, {**_sources(), **{c: {"configured": False, "ok": True} for c in ("sophos", "pmp", "sdp")}})
-    got = {u["hostname"]: (u["reason"], u["ips"], u["agent"]) for u in r["unmatched"]}
-    assert got == {"ws-demo-01": ("Máy trạm / máy không phải VM", ["10.9.9.9"], "hsoc"), "db-x": ("Trùng nhiều VM", [], "hsoc"),
-                   "ghost": ("Không thấy VM theo tên / IP / MAC", [], "hsoc")}
+    srcs = {**_sources(), **{c: {"configured": False, "ok": True} for c in ("sophos", "pmp", "sdp")}}
+    off = _build(db, monkeypatch, srcs)                                    # the reverse view is opt-in (F4)
+    assert off["unmatched"] == [] and off["stats"][0]["agentsTotal"] is None and off["stats"][0]["agentsPending"] is None
+    r = _build(db, monkeypatch, srcs, reverse=True)
+    got = {u["hostname"]: (u["reason"], u["agent"]) for u in r["unmatched"]}
+    assert got == {"db-x": ("Trùng nhiều VM", "hsoc"), "ghost": ("Không thấy VM theo tên / IP / MAC", "hsoc")}       # workstation is not listed
     hs = next(s for s in r["stats"] if s["code"] == "hsoc")
-    assert (hs["agentsTotal"], hs["agentsMatched"], hs["agentsUnmatched"]) == (5, 1, 3)       # + 1 pending = total
+    assert (hs["agentsTotal"], hs["agentsMatched"], hs["agentsUnmatched"], hs["agentsWorkstation"], hs["agentsPending"]) == (5, 1, 2, 1, 1)
     assert r["unmatched"][0]["lastCheckin"]                                                   # stale agents stay listed
 
 
@@ -257,7 +259,7 @@ def test_reverse_check_empty_under_owner_scope(db, monkeypatch):
                         match_state="workstation"))
     db.commit()
     monkeypatch.setattr(compliance, "_sources", lambda _db, _now, _st=None: _sources())
-    r = compliance.build(db, None, NOW, scope=set())
+    r = compliance.build(db, None, NOW, scope=set(), reverse=True)
     assert r["unmatched"] == [] and r["stats"][0]["agentsTotal"] is None
 
 
@@ -269,10 +271,41 @@ def test_builder_stores_std_match_in_one_bulk_update(db):
     g = Graph()
     g.std_match = {a: {"state": "matched", "reason": "", "ciKey": ("vm", "vcenter", "u1")},
                    b: {"state": "workstation", "reason": "x", "ciKey": None}}
-    builder._store_std_matches(db, g, {("vm", "vcenter", "u1"): 77})
+    g.std_match[b + 1000] = {"state": "none", "reason": "", "ciKey": None}                     # a row a sync replaced meanwhile: skipped
+    builder._store_std_matches(db, g)
     db.commit()
-    rows = {h.id: (h.match_state, h.match_reason, h.ci_id) for h in db.query(StdAgentHost)}
-    assert rows == {a: ("matched", None, 77), b: ("workstation", "x", None)}
+    assert {h.id: h.match_state for h in db.query(StdAgentHost)} == {a: "matched", b: "workstation"}
+
+
+def test_sync_carries_match_state_over(db):
+    cfg = AgentSourceConfig(key="ag-e", name="e", host="d", kind="elastic")
+    data = {"agents": [{"agentId": "1", "hostname": "h1", "ips": [], "macs": [], "status": "online"},
+                       {"agentId": "2", "hostname": "h2", "ips": [], "macs": [], "status": "online"}]}
+    collector.store(db, cfg, data, NOW)
+    db.query(StdAgentHost).filter_by(agent_id="1").update({"match_state": "matched"})
+    db.commit()
+    collector.store(db, cfg, data, NOW)
+    db.commit()
+    assert {h.agent_id: h.match_state for h in db.query(StdAgentHost)} == {"1": "matched", "2": None}
+
+
+def test_default_appliance_words_match_name_tokens_not_substrings():
+    from app.shared.vm_scope import agent_scope
+    for n in ("mariadb-prod-01", "home-portal", "chrome-ci", "welcome-web", "variable-app"):
+        assert agent_scope({"vm": n, "guestFullName": "Ubuntu Linux 22.04"}) is None, n
+    for n in ("vcsa01", "nsx-mgr-01", "VCENTER_prod", "ome.corp", "aria-ops", "esxi01", "nbu-appliance-1", "vrops01"):
+        assert agent_scope({"vm": n, "guestFullName": "Ubuntu Linux 22.04"}) == "Appliance VMware (mặc định)", n
+
+
+def test_rule_counts_matched_per_rule(db):
+    _ci(db, "f5-lb01")
+    _ci(db, "f5-lb02")
+    _ci(db, "vcsa01")
+    _ci(db, "app01")
+    db.commit()
+    assert compliance.rule_counts(db, [{"match": "name_prefix", "value": "f5-", "reason": "LB"},
+                                        {"match": "name_contains", "value": "01", "reason": "x"}]) == (1, [2, 3])
+    assert compliance.check_rule({"match": "name_contains", "value": '"' * 100, "reason": '\\' * 40}) is False
 
 
 # ---- A-03e: appliance rules + "all" exemption
@@ -293,8 +326,10 @@ def test_appliance_rules_name_prefix_os_and_defaults():
 def test_appliance_rules_roundtrip_and_builder_scope(db):
     rules = [{"match": "name_prefix", "value": "f5-", "reason": "LB"}, {"match": "os_contains", "value": "bsd", "reason": "BSD"}]
     compliance.save_appliance_rules(db, rules)
+    db.commit()
     assert compliance.appliance_rules(db) == rules
     compliance.save_appliance_rules(db, [])
+    db.commit()
     assert compliance.appliance_rules(db) == []
 
 

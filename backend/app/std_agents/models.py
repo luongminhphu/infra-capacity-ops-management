@@ -39,15 +39,13 @@ class StdAgentHost(Base):
     last_checkin = Column(DateTime)                                       # naive UTC
     first_seen = Column(DateTime, nullable=False, default=utcnow)
     match_state = Column(String(16))                                      # matched | pinned | ambiguous | none | workstation; NULL = CI build pending
-    match_reason = Column(String(255))
-    ci_id = Column(Integer)                                               # VM CI of the match; no FK (CIs are rebuilt by the same job)
 
 
 class StdAgentExemption(Base):
     """A VM (CI) excused from one standard agent, with a reason and an optional end date (admin-written)."""
     __tablename__ = "std_agent_exemption"
     __table_args__ = (UniqueConstraint("ci_id", "agent", name="uq_std_agent_exemption"),
-                      CheckConstraint(in_check("agent", EXEMPT_AGENTS), name="ck_std_agent_exemption_agent_v2"))
+                      CheckConstraint(in_check("agent", EXEMPT_AGENTS), name="ck_std_agent_exemption_agent"))
 
     id = Column(Integer, primary_key=True)
     ci_id = Column(Integer, nullable=False, index=True)

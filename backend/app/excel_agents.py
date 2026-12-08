@@ -4,7 +4,7 @@ from typing import Any, Dict
 from openpyxl import Workbook
 
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
-from .report_agents import gap_lines, state_text, unmatched_lines
+from .report_agents import gap_lines, na_lines, state_text, unmatched_lines
 from .shared.levels import LEVEL_TEXT
 
 
@@ -47,4 +47,8 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     _write_rows(wu, r, ["Agent", "Nguồn", "Máy", "IP", "HĐH", "Liên lạc cuối", "Trạng thái", "Lý do"],
                 [[u["agent"], u["source"], u["hostname"], u["ips"], u["os"], u["lastCheckin"], u["state"], u["reason"]] for u in unmatched_lines(d)])
     _widths(wu, {"A": 14, "B": 18, "C": 28, "D": 24, "E": 26, "F": 22, "G": 14, "H": 40})
+    wa = wb.create_sheet("VM không áp dụng")
+    r = _sheet_title(wa, "VM không áp dụng agent", "Appliance, thiết bị ngoài phạm vi HĐH, VM mới tạo: không tính vào mẫu số", 3)
+    _write_rows(wa, r, ["VM", "IP", "Lý do"], [[x["vm"], x["ip"], x["reason"]] for x in na_lines(d)])
+    _widths(wa, {"A": 28, "B": 16, "C": 60})
     return to_bytes(wb)

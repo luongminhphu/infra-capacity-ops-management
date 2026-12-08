@@ -65,7 +65,7 @@ def test_report_owner_scope_and_files(seeded, app_):
     x = c.get("/api/agent-compliance/report.xlsx")
     assert x.status_code == 200
     wb = load_workbook(io.BytesIO(x.content))
-    assert wb.sheetnames == ["Tóm tắt", "Ma trận", "VM thiếu agent", "Miễn trừ", "Nguồn dữ liệu", "Agent không khớp VM"]
+    assert wb.sheetnames == ["Tóm tắt", "Ma trận", "VM thiếu agent", "Miễn trừ", "Nguồn dữ liệu", "Agent không khớp VM", "VM không áp dụng"]
     mx = [[cell.value for cell in r] for r in wb["Ma trận"].iter_rows()]
     row = next(r for r in mx if r[0] == "web01")
     assert row[1] == "10.0.0.1" and "Đạt (ghép theo tên)" in row
@@ -136,7 +136,7 @@ def test_unmatched_agents_in_pdf_and_excel():
     html = render_html(d, "t", "technical")
     assert "Agent không khớp VM" in html and "&lt;i&gt;orphan&lt;/i&gt;" in html and "<i>orphan</i>" not in html
     wb = load_workbook(io.BytesIO(build_xlsx(d)))
-    assert wb.sheetnames[-1] == "Agent không khớp VM"
+    assert "Agent không khớp VM" in wb.sheetnames and wb.sheetnames[-1] == "VM không áp dụng"
     rows = [[c.value for c in r] for r in wb["Agent không khớp VM"].iter_rows()]
     assert ["HSOC", "fleet-1", "<i>orphan</i>", "10.9.9.9", "Linux", "2026-12-01T00:00:00", "online", "Không có VM cùng tên / IP"] in rows
     assert [c.value for c in wb["Tóm tắt"][4]][10:] == ["Tổng agent", "Agent đã ghép VM", "Agent không khớp VM"]
@@ -152,9 +152,16 @@ def test_appliance_rules_and_bulk_mark_api(seeded, app_):
     for bad in ({**ok, "match": "regex"}, {**ok, "value": ""}, {**ok, "value": "x" * 101}, {**ok, "reason": ""}):
         assert admin.put("/api/agent-compliance/appliance-rules", json={"rules": [bad]}).status_code == 422
     assert admin.put("/api/agent-compliance/appliance-rules", json={"rules": [ok] * 201}).status_code == 422
-    assert admin.put("/api/agent-compliance/appliance-rules", json={"rules": [ok]}).json() == {"ok": True, "pendingRebuild": True}
+    long = {"match": "name_contains", "value": '"' * 100, "reason": '"' * 80}          # JSON-escaped > 255 chars
+    assert admin.put("/api/agent-compliance/appliance-rules", json={"rules": [long]}).status_code == 422
+    put = admin.put("/api/agent-compliance/appliance-rules", json={"rules": [ok]}).json()
+    assert put["ok"] and put["pendingRebuild"] and put["rules"] == [{**ok, "matched": 0}]
     g = viewer.get("/api/agent-compliance/appliance-rules").json()
-    assert g["rules"] == [ok] and "vcsa" in g["defaults"]["nameWords"]
+    assert g["rules"] == [{**ok, "matched": 0}] and "vcsa" in g["defaults"]["nameWords"] and "matched" in g["defaults"]
+    db = SessionLocal()
+    a = db.query(AuditLog).filter_by(action="agent.appliance_rules.set").order_by(AuditLog.id.desc()).first()
+    assert json.loads(a.detail)["rules"] == [ok]
+    db.close()
     assert admin.put("/api/agent-compliance/appliance-rules", json={"rules": []}).status_code == 200
     assert viewer.get("/api/agent-compliance/appliance-rules").json()["rules"] == []
 

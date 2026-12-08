@@ -43,6 +43,16 @@ def unmatched_lines(d: Dict[str, Any]) -> List[Dict[str, Any]]:
              "reason": u.get("reason")} for u in d.get("unmatched") or []]
 
 
+def na_lines(d: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """VMs whose every cell is "Không áp dụng" with the reason (appliance rule / marked / out-of-scope OS / new VM); shared with the Excel."""
+    out = []
+    for r in d["rows"]:
+        why = [(c.get("detail") or {}).get("reason") for c in r["cells"].values()]
+        if all(c["state"] == "na" for c in r["cells"].values()) and any(why):
+            out.append({"vm": r["name"], "ip": r.get("ip"), "reason": next(w for w in why if w)})
+    return out
+
+
 def _top_groups(d: Dict[str, Any]) -> List[tuple]:
     """(name, kind, VMs with a gap) ranked, system first and the cluster when the VM has no system."""
     n: Dict[tuple, int] = {}
@@ -123,12 +133,17 @@ def _tech_part(d: Dict[str, Any]) -> str:
                _table(["Agent", "Máy", "IP", "Trạng thái", "Liên lạc cuối", "Lý do"],
                       [[esc(u["agent"]), esc(u["hostname"] or "—"), esc(u["ips"] or "—"), esc(u["state"] or "—"), esc(short_date(u["lastCheckin"])), esc(u["reason"] or "—")]
                        for u in um[:GAP_ROWS]])) if um else '<div class="small-note">Mọi agent đã ghép được với một VM.</div>'
+    na = na_lines(d)
+    na_html = (f'<div class="small-note">{_vn(len(na))} VM' + (f" (hiển thị {GAP_ROWS}, xem Excel)" if len(na) > GAP_ROWS else "") + "</div>" +
+               _table(["VM", "Lý do"], [[name_ip_cell(x["vm"], x["ip"]), esc(x["reason"])] for x in na[:GAP_ROWS]])) \
+        if na else '<div class="small-note">Không có VM nào bị loại khỏi phạm vi agent.</div>'
     return f"""<div class="section"><div class="section-title">4. Ma trận VM × agent</div>{matrix}{cut}</div>
   <div class="section"><div class="section-title">5. VM thiếu hoặc mất liên lạc theo agent</div>{gap_html or '<div class="small-note">Không có.</div>'}</div>
   <div class="section"><div class="section-title">6. Ô ghép yếu</div>{weak}</div>
   <div class="section"><div class="section-title">7. Miễn trừ</div>{exm_html}</div>
   <div class="section"><div class="section-title">8. Trạng thái nguồn dữ liệu</div>{src}</div>
-  <div class="section"><div class="section-title">9. Agent không khớp VM</div>{um_html}</div>"""
+  <div class="section"><div class="section-title">9. Agent không khớp VM</div>{um_html}</div>
+  <div class="section"><div class="section-title">10. VM không áp dụng agent</div>{na_html}</div>"""
 
 
 def render_html(d: Dict[str, Any], author: str, view: str = "technical") -> str:

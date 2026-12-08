@@ -471,15 +471,16 @@ def _store_matches(db: Session, g: Graph, ids: Dict[Identity, int], now: dt.date
         logger.exception("ep_vm_match not written")
 
 
-def _store_std_matches(db: Session, g: Graph, ids: Dict[Identity, int]) -> None:
-    """Write match state / reason / CI id on std_agent_host (one bulk UPDATE; the next sync replaces the rows and clears them)."""
+def _store_std_matches(db: Session, g: Graph) -> None:
+    """Write the match state on std_agent_host: one executemany UPDATE by id (a row a sync replaced meanwhile is skipped, not an error)."""
     if not g.std_match:
         return
+    from sqlalchemy import bindparam, update
     from ..std_agents.models import StdAgentHost
     try:
         with db.begin_nested():
-            db.bulk_update_mappings(StdAgentHost, [{"id": i, "match_state": r["state"], "match_reason": (r["reason"] or "")[:255] or None,
-                                                    "ci_id": ids.get(r["ciKey"])} for i, r in g.std_match.items()])
+            db.execute(update(StdAgentHost.__table__).where(StdAgentHost.__table__.c.id == bindparam("hid")).values(match_state=bindparam("st")),
+                       [{"hid": i, "st": r["state"]} for i, r in g.std_match.items()])
     except Exception:
         logger.exception("std_agent_host match not written")
 
@@ -570,7 +571,7 @@ def build_all(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
         g = collect(db, now, days)
         ids, ci_n = registry.upsert_cis(db, g.cis, now)
         _store_matches(db, g, ids, now)
-        _store_std_matches(db, g, ids)
+        _store_std_matches(db, g)
         db.commit()
         key_n = registry.set_keys(db, {ids[i]: k for i, k in g.keys.items() if i in ids} |
                                   {cid: set() for i, cid in ids.items() if i not in g.keys})

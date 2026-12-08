@@ -26,7 +26,7 @@ EXPIRED_SHOWN_DAYS = 90         # an expired exemption stays listed this long; r
 
 
 def _data(db: Session, osc: OwnerScope):
-    out = compliance.build(db, osc)
+    out = compliance.build(db, osc, reverse=True)
     out["ownerScope"] = osc.describe(db) if osc.active else ""
     return out
 
@@ -137,18 +137,32 @@ class RulesBody(BaseModel):
     rules: List[RuleBody] = Field(max_length=compliance.MAX_RULES)
 
 
+def _rules_view(db: Session) -> dict:
+    """Rules + how many active, powered-on VMs each one (and the built-in words) matches right now."""
+    rules = compliance.appliance_rules(db)
+    default, per = compliance.rule_counts(db, rules)
+    return {"defaults": {"reason": DEFAULT_REASON, "nameWords": list(APPLIANCE_WORDS), "nameStartsWith": "vcls-", "osContains": "photon",
+                         "matched": default},
+            "rules": [{**r, "matched": n} for r, n in zip(rules, per)]}
+
+
 @router.get("/appliance-rules", summary="Quy tắc loại trừ appliance khỏi agent")
 def appliance_rules_get(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return {"defaults": {"reason": DEFAULT_REASON, "nameWords": list(APPLIANCE_WORDS), "nameStartsWith": "vcls-", "osContains": "photon"},
-            "rules": compliance.appliance_rules(db)}
+    return _rules_view(db)
 
 
 @router.put("/appliance-rules", summary="Thay danh sách quy tắc loại trừ appliance")
 def appliance_rules_put(body: RulesBody, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     rules = [r.model_dump() for r in body.rules]
-    compliance.save_appliance_rules(db, rules)
-    _audit(db, user, "agent.appliance_rules.set", {"count": len(rules)})
-    return {"ok": True, "pendingRebuild": True}         # attrs.agentScope is rewritten by the next CI build
+    if not all(compliance.check_rule(r) for r in rules):
+        raise HTTPException(422, "Giá trị hoặc lý do của một quy tắc quá dài.")
+    try:
+        compliance.save_appliance_rules(db, rules)
+        _audit(db, user, "agent.appliance_rules.set", {"count": len(rules), "rules": rules})       # one commit: rules + audit
+    except IntegrityError:                                # a concurrent PUT wrote the same rule keys first
+        db.rollback()
+        raise HTTPException(409, "Quy tắc vừa được người khác lưu — tải lại rồi sửa tiếp.")
+    return {"ok": True, "pendingRebuild": True, **_rules_view(db)}         # attrs.agentScope is rewritten by the next CI build
 
 
 class AppliancesBody(BaseModel):
@@ -166,16 +180,19 @@ def appliances_set(body: AppliancesBody, user: User = Depends(require_admin), db
     found = {i for (i,) in db.query(Ci.id).filter(Ci.id.in_(ids), Ci.type == "vm", Ci.status == "active")}
     if found != ids:
         raise HTTPException(404, "Có VM không còn trong sổ CI.")
-    have = {e.ci_id: e for e in db.query(StdAgentExemption).filter(StdAgentExemption.ci_id.in_(ids), StdAgentExemption.agent == "all")}
-    for cid in ids:
-        ex = have.get(cid) or StdAgentExemption(ci_id=cid, agent="all")
-        ex.reason, ex.expires_on, ex.created_by, ex.created_at = body.reason, body.expiresOn, user.username, utcnow()
-        db.add(ex)
-    try:
-        db.flush()
-    except IntegrityError:                                # a concurrent POST inserted one of the pairs first
-        db.rollback()
-        raise HTTPException(409, "Có VM vừa được đánh dấu đồng thời, hãy thử lại.")
+    for _try in range(2):          # the 2nd pass re-reads after a concurrent POST inserted one of the pairs first
+        have = {e.ci_id: e for e in db.query(StdAgentExemption).filter(StdAgentExemption.ci_id.in_(ids), StdAgentExemption.agent == "all")}
+        for cid in ids:
+            ex = have.get(cid) or StdAgentExemption(ci_id=cid, agent="all")
+            ex.reason, ex.expires_on, ex.created_by, ex.created_at = body.reason, body.expiresOn, user.username, utcnow()
+            db.add(ex)
+        try:
+            db.flush()
+            break
+        except IntegrityError:
+            db.rollback()
+    else:
+        raise HTTPException(409, "Không lưu được do xung đột dữ liệu, hãy tải lại rồi thử lại.")
     _audit(db, user, "agent.appliance.set", {"ciIds": sorted(ids), "reason": body.reason,
                                             "expiresOn": body.expiresOn.isoformat() if body.expiresOn else None})
     return {"ok": True, "count": len(ids)}

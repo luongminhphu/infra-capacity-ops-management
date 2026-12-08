@@ -77,6 +77,7 @@ cho VM thiếu agent (để sau khi số liệu thật ổn định). Agent khá
 | A-03b | Sửa Gate 2 A-03 (C-12) | A-03 | Cao | done |
 | A-03c | Một số VM thiếu Sophos (D14) | A-03b | Cao | done |
 | A-03f | Sửa Gate 2 A-03c + A-04 (C-13) | A-03c, A-04 | Cao | done |
+| A-03g | Sửa Gate 2 A-03d + A-03e (C-14) | A-03e | Cao | done |
 | A-03d | Đối soát ngược + lưu kết quả ghép std agent (D15) | A-03c | Cao | done |
 | A-03e | Loại trừ appliance theo danh sách VM + quy tắc (D16) | A-03d | Cao | done |
 | A-02 | Nối nguồn: `sources.py` kind `elastic` / `pmp` (form Cài đặt → Nguồn dữ liệu, test kết nối), `Settings.agents()`, scheduler task, `source_status` nhóm "Agent", `orphans.py`, quy tắc 1 CLAUDE.md | A-01 | Cao | todo |
