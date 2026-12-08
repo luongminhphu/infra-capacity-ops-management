@@ -1587,3 +1587,16 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 .sp-imp-recent{list-style:none;margin:0 0 var(--space-3);padding:0;display:grid;gap:var(--space-2);}
 .sp-imp-recent li{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap;font-size:var(--fs-caption);}
 [data-imp-recent]:not(:empty){margin-top:var(--space-4);}
+/* Tổng quan ngân sách ở 390 px: ô 0 đ ẩn trong thẻ xếp chồng; bảng dữ liệu biểu đồ / heatmap vừa khung, không che cột cuối. */
+@media (max-width:599px){.table-stack td.is-zero{display:none;}}
+@media (max-width:480px){
+  .chart-table table{width:100%;min-width:0;}
+  .chart-table th,.chart-table td{padding-inline:var(--space-2);white-space:normal;}
+  .sr-hm-tall th,.sr-hm-tall td{padding-inline:var(--space-2);}
+  .sr-hm-tall thead th{white-space:normal;overflow-wrap:anywhere;}
+}
+@media (max-width:599px){
+  .table-stack-inline tr{display:flex;flex-wrap:wrap;column-gap:var(--space-4);align-items:baseline;}
+  .table-stack-inline td{flex:0 1 auto;gap:var(--space-2);}
+  .table-stack-inline td:first-child,.table-stack-inline td.wrap,.table-stack-inline td[colspan]{flex:1 0 100%;}
+}

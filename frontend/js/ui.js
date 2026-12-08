@@ -759,10 +759,12 @@ function chartAlpha(color, a) {
 }
 
 /* Chart.js is a lazy vendor module (routes.js MODULES.chart). uiChart(canvas, config) is the only place that calls
-   `new Chart`: it returns a handle at once (destroy() works before the library has loaded) and draws when ready. */
+   `new Chart`: it returns a handle at once (destroy() works before the library has loaded) and draws when ready.
+   `config` may be a function: it is called for every draw and again on 'ico-theme', so palette colours follow the theme. */
 let uiChartInit = false;
 function uiChart(el, config) {
-  const h = { chart: null, dead: false, destroy() { this.dead = true; if (this.chart) { this.chart.destroy(); this.chart = null; } } };
+  const onTheme = () => make();
+  const h = { chart: null, dead: false, destroy() { this.dead = true; document.removeEventListener('ico-theme', onTheme); if (this.chart) { this.chart.destroy(); this.chart = null; } } };
   const make = () => {
     if (h.dead || !el || !el.isConnected) return;
     if (!uiChartInit) {
@@ -774,8 +776,9 @@ function uiChart(el, config) {
     }
     const old = Chart.getChart(el);
     if (old) old.destroy();
-    h.chart = new Chart(el, config);
+    h.chart = new Chart(el, typeof config === 'function' ? config() : config);
   };
+  if (typeof config === 'function') document.addEventListener('ico-theme', onTheme);
   if (typeof Chart !== 'undefined') make(); else uiRequire('chart').then(make, (e) => uiAlert(e.message));
   return h;
 }

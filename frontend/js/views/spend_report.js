@@ -80,7 +80,11 @@ function srGoStep(kind, key, label) {
 function srStepsHtml() {
   const st = srState.steps;
   if (!st) return '';
-  const col = (kind, title, list) => `<div><h3 class="sr-steps-h">${title}</h3><ul class="sr-steps">${list.map(s => `<li><button class="btn btn-ghost btn-sm sr-step" type="button" data-sr-step="${kind}:${esc(s.key)}" data-label="${esc(s.label)}"${s.count ? '' : ' disabled'}><span>${esc(s.label)}</span><b class="num">${uiNumber(s.count)}</b></button></li>`).join('')}</ul></div>`;
+  const col = (kind, title, list) => {
+    const live = list.filter(s => s.count), zero = list.filter(s => !s.count);
+    return `<div><h3 class="sr-steps-h">${title}</h3><ul class="sr-steps">${live.map(s => `<li><button class="btn btn-ghost btn-sm sr-step" type="button" data-sr-step="${kind}:${esc(s.key)}" data-label="${esc(s.label)}"><span>${esc(s.label)}</span><b class="num">${uiNumber(s.count)}</b></button></li>`).join('')}</ul>
+      ${zero.length ? `<p class="muted-sub">${live.length ? '' : 'Không có dòng nào đang dừng ở bước nào. '}${uiNumber(zero.length)} bước không có khoản: ${esc(zero.map(s => s.label).join(', '))}.</p>` : ''}</div>`;
+  };
   return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo bước</div>
     <p class="panel-sub">Số dòng đang dừng ở từng bước. Bấm một bước để mở danh sách đã lọc.</p>
     <div class="sr-steps-grid">${col('opex', 'Opex', st.opex)}${col('capex', 'Capex', st.capex)}</div></section>`;
@@ -189,8 +193,8 @@ function srVerdictHtml() {
   if (!r || srState.error) return '';
   const { soonN, status } = srSoon(r);
   const points = r.decisions.map(d => `${d.title} (${uiMoney(d.amount)}) → ${d.decision} · ${d.timeframe}`);
-  return uiVerdict(status.cls, `${r.scopeLabel} · ${uiNumber(r.totals.count)} dòng · sau VAT ${uiMoney(r.totals.total)}`, r.headline,
-    [`Trước VAT: ${uiMoney(r.totals.net)}.`, ...(points.length ? points : [soonN ? `Quyết định gia hạn / ngừng ${soonN} khoản hết hạn trong 12 tháng.` : 'Không có khoản nào cần quyết định trong phạm vi lọc.'])]);
+  return uiVerdict(status.cls, r.scopeLabel, `${uiNumber(r.totals.count)} dòng · sau VAT ${uiMoney(r.totals.total)} (trước VAT ${uiMoney(r.totals.net)}).`,
+    [r.headline, ...(points.length ? points : [soonN ? `Quyết định gia hạn / ngừng ${soonN} khoản hết hạn trong 12 tháng.` : 'Không có khoản nào cần quyết định trong phạm vi lọc.'])]);
 }
 
 function srIsFirstTime() {
@@ -203,11 +207,13 @@ function srIsFirstTime() {
 function srYearsHtml(r, paidByYear) {
   const f = srState.filters || {};
   // paid / schedule are whole items; a vendor / category / amount filter shrinks only the budget bar, so drop the marks then
-  const narrowed = !!(f.categoryIds?.length || f.vendorIds?.length || f.amountMin != null || f.amountMax != null);
+  const sv = r.execution && r.execution.itemScope;   // server flag; absent on an older pod → derive from the filters
+  const narrowed = sv === false || (sv === undefined && !!(f.categoryIds?.length || f.vendorIds?.length || f.amountMin != null || f.amountMax != null));
   const ex = (y) => narrowed ? null : paidByYear[y.fiscalYear];
   const scale = Math.max(1, ...r.byYear.flatMap(y => [y.total, ex(y) ? ex(y).scheduled : 0, ex(y) ? ex(y).paid : 0]));
   const w = (v) => (v / scale * 100).toFixed(2);
-  const rows = r.byYear.map(y => {
+  const idle = r.byYear.filter(y => !y.total && !(ex(y) && (ex(y).scheduled || ex(y).paid)));   // nothing to draw: one line instead of a blank bar
+  const rows = r.byYear.filter(y => !idle.includes(y)).map(y => {
     const e = ex(y);
     const alt = `FY ${y.fiscalYear}: ngân sách ${uiMoney(y.total)}${e ? `, lịch thanh toán ${uiMoney(e.scheduled)}, đã trả ${uiMoney(e.paid)}` : ''}`;
     return `<div class="sr-year">
@@ -222,7 +228,8 @@ function srYearsHtml(r, paidByYear) {
   return `<div class="sr-legend"><span><i class="sr-dot sr-opex"></i>Ngân sách Opex</span><span><i class="sr-dot sr-capex"></i>Ngân sách Capex</span>${hasEx ? '<span><i class="sr-key sr-key-sched"></i>Lịch thanh toán</span><span><i class="sr-key sr-key-paid"></i>Đã trả</span>' : ''}</div>
     ${hasEx ? '<p class="panel-sub">Đã trả / lịch: theo năm của khoản, không theo ngày trả.</p>' : ''}
     ${narrowed && Object.keys(paidByYear).length ? '<p class="panel-sub">Đang lọc theo loại / NCC / số tiền: thanh chỉ còn ngân sách, vì đã trả và lịch tính theo cả khoản.</p>' : ''}
-    ${rows || '<p class="empty-note">Không có dữ liệu.</p>'}`;
+    ${rows || '<p class="empty-note">Không có dữ liệu.</p>'}
+    ${idle.length && rows ? `<p class="muted-sub">${esc(idle.map(y => `FY ${y.fiscalYear}`).join(', '))}: chưa có khoản nào.</p>` : ''}`;
 }
 
 /* Heatmap of Opex expiring by category group x month (quarter past 18 months). Cells shaded by quintile of the non-zero totals
@@ -250,7 +257,7 @@ function srExpiryHtml(m) {
     <tbody>${rows.map(g => `<tr><th scope="row">${esc(g.label)}</th>${g.cells.map((c, i) => cell(c, g.label, cols[i].label)).join('')}${sum(g)}</tr>`).join('')}
     <tr class="sr-group"><th scope="row">Tổng</th>${m.totals.cells.map(sum).join('')}${sum(m.totals)}</tr></tbody></table>`;
   const tall = `<table class="data-table sr-hm-tall"><thead><tr><th scope="col">Thời điểm</th>${rows.map(g => `<th class="num" scope="col">${esc(g.label)}</th>`).join('')}<th class="num" scope="col">Tổng</th></tr></thead>
-    <tbody>${cols.map((c, i) => `<tr><th scope="row">${esc(c.label)}</th>${rows.map(g => cell(g.cells[i], g.label, c.label)).join('')}${sum(m.totals.cells[i])}</tr>`).join('')}
+    <tbody>${cols.map((c, i) => m.totals.cells[i].total > 0 ? `<tr><th scope="row">${esc(c.label)}</th>${rows.map(g => cell(g.cells[i], g.label, c.label)).join('')}${sum(m.totals.cells[i])}</tr>` : '').join('')}
     <tr class="sr-group"><th scope="row">Tổng</th>${rows.map(sum).join('')}${sum(m.totals)}</tr></tbody></table>`;
   const scale = [1, 2, 3, 4, 5].map(n => `<i class="sr-hm-sw sr-hm-${n}"></i>`).join('');
   return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Opex hết hạn theo ${quarterly ? 'quý' : 'tháng'}</div>
@@ -278,20 +285,19 @@ function srCashHtml(cf, noContract) {
 function srDrawCash() {
   const el = $('#srCash'), cf = srState.report && srState.report.execution && srState.report.execution.cashflow;
   if (!el || !cf) return;
-  const c = chartPalette();
   // "Trước" / "Sau" / "Chưa có hạn" stay at the ends, but only when something sits there
   const cols = cf.columns.filter(x => !['before', 'after', 'none'].includes(x.key) || x.paid || x.dueSigned || x.dueUnsigned);
   const ym = uiTodayVn().slice(0, 7);
   const past = (i) => cols[i].key === 'before' || (/^\d{4}-\d\d$/.test(cols[i].key) && cols[i].key < ym);   // quarters have no single month: never marked
-  const overdueBand = { id: 'srOverdue', beforeDatasetsDraw(ch) {
+  const overdueBand = (c) => ({ id: 'srOverdue', beforeDatasetsDraw(ch) {
     const { ctx, chartArea: a, scales: { x } } = ch, step = a.width / cols.length;
     ctx.save(); ctx.fillStyle = c.bandWarn;
     cols.forEach((_, i) => { if (past(i)) ctx.fillRect(x.getPixelForValue(i) - step / 2, a.top, step, a.height); });
     ctx.restore();
-  } };
+  } });
   const set = (label, key, color) => ({ label, data: cols.map(x => x[key]), backgroundColor: color, stack: 'cash' });
-  srState.cash = uiChart(el, {
-    type: 'bar', plugins: [overdueBand],
+  srState.cash = uiChart(el, () => { const c = chartPalette(); return {   // rebuilt on theme change, so the palette is read per draw
+    type: 'bar', plugins: [overdueBand(c)],
     data: { labels: cols.map(x => x.label), datasets: [
       set('Đã trả', 'paid', c.series[0]), set('Còn lịch — HĐ đã ký', 'dueSigned', c.series[1]), set('Còn lịch — HĐ chưa ký', 'dueUnsigned', c.series[2])] },
     options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
@@ -299,7 +305,7 @@ function srDrawCash() {
         tooltip: { callbacks: { label: (t) => `${t.dataset.label}${t.datasetIndex > 0 && t.parsed.y && past(t.dataIndex) ? ' (đã quá hạn)' : ''}: ${spMoney(t.parsed.y)}`, footer: (ts) => `Tổng: ${spMoney(ts.reduce((a, t) => a + t.parsed.y, 0))}` } } },
       scales: { x: { stacked: true, ticks: { color: c.axis }, grid: { display: false } },
         y: { stacked: true, beginAtZero: true, ticks: { color: c.axis, maxTicksLimit: 6, callback: (v) => srShort(v) }, grid: { color: c.grid } } } },
-  });
+  }; });
 }
 
 /* Lines whose payment schedule exceeds their budget: named, with a link to each (same level / words as the contract pages). */
@@ -318,15 +324,20 @@ function srBodyHtml() {
   const paidByYear = Object.fromEntries(((r.execution && r.execution.byYear) || []).map(y => [y.fiscalYear, y]));
   const { soon, status: soonStatus } = srSoon(r);
   const delta = c.next.total === 0 ? 'Chưa có dữ liệu' : c.deltaText;
-  const cats = r.byCategory.map(x => `<tr><td>${esc(x.category)}</td><td class="num" data-label="Dòng">${esc(x.count)}</td><td class="num" data-label="Opex">${spMoney(x.opex)}</td><td class="num" data-label="Capex">${spMoney(x.capex)}</td><td class="num" data-label="Tổng"><b>${spMoney(x.total)}</b></td><td data-label="Tỷ trọng">${srBar(x.sharePct)}</td></tr>`).join('');
+  const hasCapex = r.totals.capex > 0;   // no Capex in the block → no Capex column (and no "Capex 0 đ" line per row when stacked)
+  const mc = (v, label) => `<td class="num${v ? '' : ' is-zero'}" data-label="${label}">${spMoney(v)}</td>`;   // is-zero: hidden in the stacked (< 600 px) card
+  const cx = (v) => hasCapex ? mc(v, 'Capex') : '';
+  const ox = (v) => hasCapex ? mc(v, 'Opex') : '';   // Opex = Tổng when there is no Capex: one column says it
+  const cxHead = hasCapex ? '<th class="num">Opex</th><th class="num">Capex</th>' : '';
+  const cats = r.byCategory.map(x => `<tr><td>${esc(x.category)}</td><td class="num" data-label="Dòng">${esc(x.count)}</td>${ox(x.opex)}${cx(x.capex)}<td class="num" data-label="Tổng"><b>${spMoney(x.total)}</b></td><td data-label="Tỷ trọng">${srBar(x.sharePct)}</td></tr>`).join('');
   const quarters = r.expiringByQuarter.map(g => `<tr class="sr-group"><td colspan="5"><b>${esc(g.label)}</b> · ${esc(g.count)} khoản · ${spMoney(g.total)}</td></tr>` +
     g.items.map(i => `<tr data-sp-goto-row="${esc(i.code)}" class="sp-row" tabindex="0"><td><b>${esc(i.code)}</b></td><td class="wrap" data-label="Dịch vụ">${esc(i.title)}<span class="muted-sub">${esc(i.vendor)}</span></td>
       <td data-label="Hết hạn">${spDate(i.endDate)}</td><td data-label="Còn">${spPill(i.tone, i.daysLeft < 0 ? `Quá ${-i.daysLeft} ngày` : `${i.daysLeft} ngày`)}</td>
       <td class="num" data-label="Sau VAT">${spMoney(i.amountGross)}</td></tr>`).join('')).join('');
   const fromCapex = r.fromCapex.items.map(i => `<tr data-sp-goto-row="${esc(i.code)}" class="sp-row" tabindex="0"><td><b>${esc(i.code)}</b></td><td class="wrap" data-label="Gia hạn">${esc(i.title)}</td><td data-label="FY">FY ${esc(i.fiscalYear)}</td><td data-label="Dự án">${esc(i.capexCode || '—')}</td><td data-label="Trạng thái">${spPill(i.status === 'planned' ? 'na' : 'ok', i.statusLabel)}</td><td class="num" data-label="Sau VAT">${spMoney(i.amountGross)}</td></tr>`).join('');
-  const vendors = r.topVendors.map((v, i) => `<tr><td>${i + 1}. ${esc(v.vendor)}<span class="muted-sub">${esc(v.count)} dòng</span></td><td class="num" data-label="Opex">${spMoney(v.opex)}</td><td class="num" data-label="Capex">${spMoney(v.capex)}</td><td class="num" data-label="Tổng"><b>${spMoney(v.total)}</b></td><td data-label="Tỷ trọng">${srBar(v.sharePct)}</td></tr>`).join('');
+  const vendors = r.topVendors.map((v, i) => `<tr><td>${i + 1}. ${esc(v.vendor)}<span class="muted-sub">${esc(v.count)} dòng</span></td>${ox(v.opex)}${cx(v.capex)}<td class="num" data-label="Tổng"><b>${spMoney(v.total)}</b></td><td data-label="Tỷ trọng">${srBar(v.sharePct)}</td></tr>`).join('');
   const vo = r.vendorsOther, shareOf = (v) => r.totals.total ? v * 100 / r.totals.total : 0;
-  const vendorExtra = (label, total) => `<tr class="sr-other"><td>${esc(label)}</td><td class="num" data-label="Opex">—</td><td class="num" data-label="Capex">—</td><td class="num" data-label="Tổng"><b>${spMoney(total)}</b></td><td data-label="Tỷ trọng">${srBar(shareOf(total))}</td></tr>`;
+  const vendorExtra = (label, total) => `<tr class="sr-other"><td>${esc(label)}</td>${hasCapex ? '<td class="num" data-label="Opex">—</td><td class="num" data-label="Capex">—</td>' : ''}<td class="num" data-label="Tổng"><b>${spMoney(total)}</b></td><td data-label="Tỷ trọng">${srBar(shareOf(total))}</td></tr>`;
   const vendorMore = vo ? (vo.vendors > 0 ? vendorExtra(`Khác (${uiNumber(vo.vendors)} NCC)`, vo.total - vo.unassigned) : '') + (vo.unassigned > 0 ? vendorExtra('Chưa gán NCC', vo.unassigned) : '') : '';
   const empty = (n) => uiEmptyRow(n, 'Không có dòng nào theo bộ lọc.');
   return `
@@ -334,7 +345,7 @@ function srBodyHtml() {
       { label: `FY ${c.current.fiscalYear}`, valueHtml: srShort(c.current.total), sub: `Opex ${srShort(c.current.opex)} · Capex ${srShort(c.current.capex)}` },
       { label: `FY ${c.next.fiscalYear}`, valueHtml: srShort(c.next.total), subHtml: `So với năm nay: <b class="${(c.deltaOpexPct || 0) > 10 ? 'tone-warn' : ''}">${esc(delta)}</b>${c.inFilter ? '' : ' (năm không nằm trong bộ lọc)'}` },
       { label: 'Opex hết hạn trong 12 tháng', valueHtml: srShort(soon), status: soonStatus },
-      { label: 'Opex phát sinh từ Capex', valueHtml: srShort(r.fromCapex.total), sub: `${r.fromCapex.count} khoản gia hạn trong các năm đã lọc`, tip: 'Khoản Opex (thường là gia hạn bảo hành, bảo trì) sinh ra từ một dự án Capex trong các năm đã lọc.' },
+      ...(r.fromCapex.count ? [{ label: 'Opex phát sinh từ Capex', valueHtml: srShort(r.fromCapex.total), sub: `${r.fromCapex.count} khoản gia hạn trong các năm đã lọc`, tip: 'Khoản Opex (thường là gia hạn bảo hành, bảo trì) sinh ra từ một dự án Capex trong các năm đã lọc.' }] : []),
       ...(x ? [
         { label: 'Lịch thanh toán hợp đồng', valueHtml: srShort(x.scheduled), sub: `${uiNumber(x.contracts)} hợp đồng · ${uiNumber(x.signed)} đã ký${x.noSchedule ? ` · ${uiNumber(x.noSchedule)} chưa khai đợt` : ''}`,
           status: overLines.length ? { cls: 'warn', text: UI_LEVELS.warn[1] } : null,
@@ -351,17 +362,17 @@ function srBodyHtml() {
         ${srYearsHtml(r, paidByYear)}</section>
       <section class="panel"><div class="panel-title" role="heading" aria-level="2">Nhà cung cấp lớn nhất</div>
         ${r.top3SharePct !== undefined && r.topVendors.length ? `<p class="panel-sub">3 nhà cung cấp lớn nhất chiếm ${uiNumber(r.top3SharePct, 1)} % tổng.</p>` : ''}
-        <div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Nhà cung cấp</th><th class="num">Opex</th><th class="num">Capex</th><th class="num">Tổng</th><th>Tỷ trọng</th></tr></thead><tbody>${vendors || vendorMore ? vendors + vendorMore : empty(5)}</tbody></table></div></section>
+        <div class="table-scroll table-scroll-flat"><table class="data-table table-stack table-stack-inline"><thead><tr><th>Nhà cung cấp</th>${cxHead}<th class="num">Tổng</th><th>Tỷ trọng</th></tr></thead><tbody>${vendors || vendorMore ? vendors + vendorMore : empty(3 + 2 * hasCapex)}</tbody></table></div></section>
     </div>
     ${srCashHtml(r.execution && r.execution.cashflow, x && x.noContract)}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo loại chi phí</div>
-      <div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Loại</th><th class="num">Dòng</th><th class="num">Opex</th><th class="num">Capex</th><th class="num">Tổng</th><th>Tỷ trọng</th></tr></thead><tbody>${cats || empty(6)}</tbody></table></div></section>
+      <div class="table-scroll table-scroll-flat"><table class="data-table table-stack table-stack-inline"><thead><tr><th>Loại</th><th class="num">Dòng</th>${cxHead}<th class="num">Tổng</th><th>Tỷ trọng</th></tr></thead><tbody>${cats || empty(4 + 2 * hasCapex)}</tbody></table></div></section>
     ${srExpiryHtml(r.expiryMatrix)}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Opex hết hạn theo quý tài chính</div>
       <p class="panel-sub">Khoản dự kiến / đang hiệu lực thuộc các năm tài chính đã lọc, hết hạn từ 90 ngày trước đến 12 tháng tới (hoặc theo khoảng ngày đã lọc). Bấm một dòng để mở khoản.</p>
-      <div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Mã</th><th>Dịch vụ</th><th>Hết hạn</th><th>Còn</th><th class="num">Sau VAT</th></tr></thead><tbody>${quarters || empty(5)}</tbody></table></div></section>
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Opex phát sinh từ Capex</div>
-      <div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Mã Opex</th><th>Gia hạn</th><th>FY</th><th>Dự án</th><th>Trạng thái</th><th class="num">Sau VAT</th></tr></thead><tbody>${fromCapex || empty(6)}</tbody></table></div></section>
+      <div class="table-scroll table-scroll-flat"><table class="data-table table-stack table-stack-inline"><thead><tr><th>Mã</th><th>Dịch vụ</th><th>Hết hạn</th><th>Còn</th><th class="num">Sau VAT</th></tr></thead><tbody>${quarters || empty(5)}</tbody></table></div></section>
+    ${fromCapex ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Opex phát sinh từ Capex</div>
+      <div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Mã Opex</th><th>Gia hạn</th><th>FY</th><th>Dự án</th><th>Trạng thái</th><th class="num">Sau VAT</th></tr></thead><tbody>${fromCapex}</tbody></table></div></section>` : ''}
     ${r.rowsTotal > r.rows.length ? `<p class="muted-sub">Màn hình hiển thị số tổng hợp; danh sách đủ ${r.rowsTotal} dòng có trong file Excel.</p>` : ''}`;
 }
 
