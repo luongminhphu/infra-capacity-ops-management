@@ -1,0 +1,174 @@
+"""Standard-agent compliance: protected_vm (vCLS), matrix + per-agent % (PLAN D6 / D11 / D13), builder ↔ demo agent sources."""
+import datetime as dt
+import json
+from types import SimpleNamespace as NS
+
+import pytest
+
+from app.cmdb import builder
+from app.cmdb.builder import Graph, _std_agents
+from app.cmdb.models import Ci
+from app.database import Base, SessionLocal, engine
+from app.shared.vm_scope import protected_vm
+from app.std_agents import AgentSourceConfig, collector, compliance, demo_generator
+from app.std_agents.models import StdAgentExemption, StdAgentHost, StdAgentSourceState
+
+NOW = dt.datetime(2026, 12, 8, 9, 0, 0)
+OLD = NOW - dt.timedelta(days=60)
+
+
+@pytest.fixture()
+def db():
+    Base.metadata.create_all(engine)
+    s = SessionLocal()
+    for m in (StdAgentExemption, StdAgentHost, StdAgentSourceState, Ci):
+        s.query(m).delete()
+    s.commit()
+    yield s
+    for m in (StdAgentExemption, StdAgentHost, StdAgentSourceState, Ci):
+        s.query(m).delete()
+    s.commit()
+    s.close()
+
+
+def test_protected_vm_vcls_and_p01_unchanged():
+    assert not protected_vm({"vm": "vCLS-1a2b", "guestFullName": "Other 3.x Linux (64-bit)"})
+    assert protected_vm({"vm": "app-vcls-01", "guestFullName": "Ubuntu Linux"})      # only a name prefix marks vCLS
+    assert not protected_vm({"vm": "vcsa01", "guestFullName": "Windows Server 2019"})   # vendor appliance word
+    assert not protected_vm({"vm": "x", "guestFullName": "VMware Photon OS (64-bit)"})
+    assert protected_vm({"vm": "app1", "guestFullName": "SLES 15"})
+    from app.correlation import rules
+    assert rules._protected_vm({"vm": "db1", "guestId": "windows2019srv_64Guest"})
+
+
+def _sources(ok=True, **override):
+    base = {a["code"]: {"configured": True, "ok": ok} for a in compliance.AGENTS}
+    for k, v in override.items():
+        base[k] = {**base[k], **v}
+    return base
+
+
+def _ci(db, name, agents=None, first_seen=None, **attrs):
+    attrs = {"powerOn": True, "vcenterKey": "vc1", "cluster": "PRD", "os": "Windows Server 2019", **attrs}
+    if agents is not None:
+        attrs["agents"] = agents
+    ci = Ci(type="vm", name=name, source_kind="vcenter", source_key=name, first_seen=first_seen or OLD, last_seen=NOW,
+            attrs=json.dumps(attrs))
+    db.add(ci)
+    db.flush()
+    return ci
+
+
+def _agent(days_ago=0, status="online", conf="high"):
+    return {"source": "s", "agentId": "a", "status": status, "lastCheckin": (NOW - dt.timedelta(days=days_ago)).isoformat(),
+            "matchedBy": ["mac"], "confidence": conf}
+
+
+def _build(db, monkeypatch, sources):
+    monkeypatch.setattr(compliance, "_sources", lambda _db, _now: sources)
+    return compliance.build(db, None, NOW)
+
+
+def test_matrix_hsoc_7_of_9_is_bad(db, monkeypatch):
+    cis = [_ci(db, f"vm-{i:02d}", {"hsoc": _agent()}) for i in range(7)]
+    stale = _ci(db, "vm-07", {"hsoc": _agent(days_ago=10)})
+    miss = _ci(db, "vm-08")
+    ex = _ci(db, "vm-09")
+    appl = _ci(db, "vcls-1", agentScope="Appliance / HĐH ngoài phạm vi")
+    db.add(StdAgentExemption(ci_id=ex.id, agent="hsoc", reason="Máy cách ly", created_by="admin", expires_on=NOW.date()))
+    db.commit()
+    r = _build(db, monkeypatch, {**_sources(), **{c: {"configured": False, "ok": True} for c in ("sophos", "pmp", "sdp")}})
+    s = {x["code"]: x for x in r["stats"]}["hsoc"]
+    assert (s["ok"], s["stale"], s["missing"], s["exempt"], s["na"]) == (7, 1, 1, 1, 1)
+    assert s["den"] == 9 and s["pct"] == 77.8 and s["level"] == "bad"
+    assert {x["code"]: x["configured"] for x in r["stats"]}["pmp"] is False and {x["code"]: x for x in r["stats"]}["pmp"]["pct"] is None
+    by = {x["name"]: x for x in r["rows"]}
+    assert all(c["state"] == "na" for c in by["vcls-1"]["cells"].values()) and by["vcls-1"]["applicable"] == 0
+    assert by["vm-09"]["cells"]["hsoc"]["state"] == "exempt" and by["vm-09"]["cells"]["hsoc"]["detail"]["reason"] == "Máy cách ly"
+    assert r["total"]["vms"] == 10 and r["total"]["full"] == 8 and r["total"]["den"] == 10 and r["total"]["pct"] == 80.0
+    assert [x["name"] for x in r["rows"][:2]] == ["vm-07", "vm-08"]                 # most gaps first
+    assert "80,0% VM có đủ 1 agent" in r["conclusion"] and "Thấp nhất: HSOC 77,8% (1 VM thiếu, 1 mất liên lạc)" in r["conclusion"]
+    assert r["worst"] == "hsoc" and cis and stale and miss and appl
+
+
+def test_expired_exemption_ignored_new_vm_na_by_name_flag(db, monkeypatch):
+    a = _ci(db, "vm-a", {"hsoc": _agent(conf="medium")})
+    b = _ci(db, "vm-b")
+    _ci(db, "vm-new", first_seen=NOW - dt.timedelta(days=3))
+    db.add(StdAgentExemption(ci_id=b.id, agent="hsoc", reason="x", expires_on=NOW.date() - dt.timedelta(days=1)))
+    db.commit()
+    r = _build(db, monkeypatch, {**_sources(), **{c: {"configured": False, "ok": True} for c in ("sophos", "pmp", "sdp")}})
+    by = {x["name"]: x["cells"]["hsoc"] for x in r["rows"]}
+    assert by["vm-new"]["state"] == "na" and by["vm-b"]["state"] == "missing"
+    assert by["vm-a"]["state"] == "ok" and by["vm-a"]["weak"] == "name" and a
+    assert {x["code"]: x for x in r["stats"]}["hsoc"]["weak"] == 1
+
+
+def test_failed_source_makes_column_unknown_ambiguous_unknown_and_unconfigured(db, monkeypatch):
+    _ci(db, "vm-a", {"hsoc": _agent(), "pmp": _agent()})
+    _ci(db, "vm-b", {"hsoc": _agent()}, agentsUnknown=["pmp", "sophos"])
+    _ci(db, "vm-c", {"hsoc": _agent()})
+    r = _build(db, monkeypatch, _sources(pmp={"ok": False}, sdp={"configured": False}, sophos={"ok": True}))
+    st = {x["code"]: x for x in r["stats"]}
+    assert st["pmp"]["unknown"] == 3 and st["pmp"]["pct"] is None and st["pmp"]["level"] is None
+    assert st["sdp"]["configured"] is False and st["sdp"]["na"] == 3
+    assert st["sophos"]["unknown"] == 1 and st["sophos"]["missing"] == 2          # vm-b: ambiguous, not missing
+    assert st["hsoc"]["pct"] == 100.0 and st["hsoc"]["level"] == "ok"
+    assert r["total"]["den"] == 0 and r["total"]["pct"] is None and r["conclusion"].startswith("Chưa đủ dữ liệu")
+
+
+def test_levels():
+    assert [compliance.level_of(x) for x in (100, 95, 94.9, 85, 84.9, 70, 69.9, None)] == ["ok", "ok", "warn", "warn", "bad", "bad", "crit", None]
+
+
+# ---- builder + demo sources
+def test_builder_matches_demo_agents(db, monkeypatch):
+    vms = [{"vm": f"vm-{i:02d}", "vcenterKey": "vc1", "ipAddress": f"10.1.0.{i + 2}", "isPoweredOn": True,
+            "guestFullName": "Windows Server 2019"} for i in range(10)]
+    monkeypatch.setattr(demo_generator, "_demo_vms", lambda: vms)
+    for kind, key in (("elastic", "ag-e"), ("pmp", "ag-p")):
+        collector.sync(db, AgentSourceConfig(key=key, name=key, host="d", demo=True, kind=kind))
+    from app.itsm import ItsmConfig
+    collector.sync_sdp(db, ItsmConfig("sdp-d", "SDP demo", "d", demo=True))
+    monkeypatch.setattr(builder, "get_settings", lambda: NS(
+        std_agents=lambda: [NS(key="ag-e", kind="elastic"), NS(key="ag-p", kind="pmp")], itsm=lambda: [NS(key="sdp-d")]))
+    g = Graph()
+    vm_ci = {("vc1", v["vm"]): g.ci("vm", "vcenter", "u" + v["vm"], v["vm"]) for v in vms}
+    _std_agents(db, g, vms, vm_ci, dt.datetime.utcnow())
+    got = {v["vm"]: g.cis[vm_ci[("vc1", v["vm"])]]["attrs"].get("agents", {}) for v in vms}
+    assert [n for n, a in got.items() if "hsoc" not in a] == ["vm-04"]                         # i % 9 == 4
+    assert [n for n, a in got.items() if "pmp" not in a] == ["vm-02", "vm-09"]                 # i % 7 == 2
+    assert [n for n, a in got.items() if "sdp" not in a] == ["vm-01", "vm-07"]                 # i % 6 == 1
+    a = got["vm-03"]["hsoc"]
+    assert a["source"] == "ag-e" and a["status"] == "online" and a["lastCheckin"] and a["confidence"] in ("high", "medium")
+    assert not any("agentsUnknown" in g.cis[i]["attrs"] for i in vm_ci.values())
+
+
+def test_builder_ambiguous_agent_marks_agents_unknown(db, monkeypatch):
+    vms = [{"vm": n, "vcenterKey": "vc1", "ipAddress": ip, "isPoweredOn": True} for n, ip in (("web01", "10.0.0.1"), ("web01", "10.0.0.2"))]
+    vms[1]["vcenterKey"] = "vc2"                                                              # same short name in two vCenters
+    db.add(StdAgentHost(source_key="ag-e", kind="elastic", agent_id="a1", hostname="web01", ips_json="[]", macs_json="[]",
+                        status="online", last_checkin=dt.datetime.utcnow()))
+    db.commit()
+    monkeypatch.setattr(builder, "get_settings", lambda: NS(std_agents=lambda: [NS(key="ag-e", kind="elastic")]))
+    g = Graph()
+    vm_ci = {(v["vcenterKey"], v["vm"]): g.ci("vm", "vcenter", "u" + v["vcenterKey"], v["vm"]) for v in vms}
+    g.ep_match = {("sx", "e1"): {"state": "ambiguous", "ciKey": None, "candidates": [{"ciKey": i} for i in vm_ci.values()]}}
+    _std_agents(db, g, vms, vm_ci)
+    for i in vm_ci.values():
+        assert g.cis[i]["attrs"]["agentsUnknown"] == ["hsoc", "sophos"] and "agents" not in g.cis[i]["attrs"]
+
+
+def test_fresh_install_does_not_mark_every_vm_new(db, monkeypatch):
+    """All CIs seen for the first time 2 days ago (ICO just installed): no cell is N/A for being new."""
+    _ci(db, "vm-x", first_seen=NOW - dt.timedelta(days=2))
+    _ci(db, "vm-y", {"hsoc": _agent()}, first_seen=NOW - dt.timedelta(days=2))
+    r = _build(db, monkeypatch, {**_sources(), **{c: {"configured": False, "ok": True} for c in ("sophos", "pmp", "sdp")}})
+    by = {x["name"]: x["cells"]["hsoc"]["state"] for x in r["rows"]}
+    assert by == {"vm-x": "missing", "vm-y": "ok"}
+
+
+def test_ip_only_match_flagged_as_ip(db, monkeypatch):
+    _ci(db, "vm-ip", {"hsoc": {**_agent(conf="medium"), "matchedBy": ["ip"]}})
+    r = _build(db, monkeypatch, {**_sources(), **{c: {"configured": False, "ok": True} for c in ("sophos", "pmp", "sdp")}})
+    assert r["rows"][0]["cells"]["hsoc"]["weak"] == "ip"

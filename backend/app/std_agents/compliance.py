@@ -1,0 +1,147 @@
+"""Standard-agent compliance (Vận hành → Tuân thủ): one source of numbers for the page, Excel and PDF.
+Rows = active, powered-on VM CIs of the registry; the agent ↔ VM match is done by cmdb/builder.py (attrs.agents / attrs.sophos
+/ attrs.agentsUnknown), so this module only reads the registry, the exemption table and the source status."""
+import datetime as dt
+from typing import Any, Dict, List, Optional
+
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from ..cmdb.models import Ci
+from ..cmdb.query import parse_attrs
+from ..models import utcnow
+from ..shared.text import vn_num
+from .models import AGENT_CODES, StdAgentExemption
+
+AGENTS = [{"code": "hsoc", "label": "HSOC", "desc": "Elastic Agent", "kind": "elastic"},
+          {"code": "sophos", "label": "Sophos", "desc": "Sophos Central", "kind": "sophos"},
+          {"code": "pmp", "label": "Patch Mgmt", "desc": "ManageEngine PMP", "kind": "pmp"},
+          {"code": "sdp", "label": "SDP", "desc": "ManageEngine SDP", "kind": "sdp"}]
+assert tuple(a["code"] for a in AGENTS) == AGENT_CODES
+CODE_OF_KIND = {a["kind"]: a["code"] for a in AGENTS}
+STALE_DAYS = {"hsoc": 7, "sophos": 7, "pmp": 7, "sdp": 14}      # no contact for longer = not ok
+NEW_VM_DAYS = 7                                                 # a VM younger than this is not expected to carry agents yet
+STATES = ("ok", "stale", "missing", "exempt", "unknown", "na")
+LEVELS = ((95, "ok"), (85, "warn"), (70, "bad"))                # % ok → level, below = crit (D13)
+
+
+def level_of(pct: Optional[float]) -> Optional[str]:
+    if pct is None:
+        return None
+    return next((lv for lo, lv in LEVELS if pct >= lo), "crit")
+
+
+def _dt(v: Optional[str]) -> Optional[dt.datetime]:
+    try:
+        return dt.datetime.fromisoformat(v) if v else None
+    except ValueError:
+        return None
+
+
+def _sources(db: Session, now: dt.datetime) -> Dict[str, Dict[str, Any]]:
+    """{code: {"configured": bool, "ok": bool}} from the real sync state (one source_status call)."""
+    from ..source_status import status_all
+    out = {a["code"]: {"configured": False, "ok": True} for a in AGENTS}
+    for it in status_all(db, now):
+        code = CODE_OF_KIND.get(it["kind"])
+        if code and it["family"] in ("std_agents", "itsm", "endpoint"):
+            out[code]["configured"] = True
+            out[code]["ok"] = out[code]["ok"] and it["state"] == "ok"
+    return out
+
+
+def _weak(a: Dict[str, Any]) -> Optional[str]:
+    """Medium-confidence match: 'ip' when only the address matched, else 'name' (short host name)."""
+    if a.get("confidence") != "medium":
+        return None
+    return "ip" if (a.get("matchedBy") or []) == ["ip"] else "name"
+
+
+def _cell(code: str, attrs: Dict[str, Any], src: Dict[str, Any], exempt: Optional[StdAgentExemption], new: bool,
+          now: dt.datetime) -> Dict[str, Any]:
+    """Cell of one VM × agent. Order: exempt > na > unknown > ok > stale > missing (PLAN D11)."""
+    if exempt is not None:
+        return {"state": "exempt", "weak": None, "detail": {"reason": exempt.reason, "by": exempt.created_by,
+                                                                 "expiresOn": exempt.expires_on.isoformat() if exempt.expires_on else None}}
+    if attrs.get("agentScope") or new:
+        return {"state": "na", "weak": None, "detail": {"reason": attrs.get("agentScope") or f"VM mới < {NEW_VM_DAYS} ngày"}}
+    a = attrs.get("sophos") if code == "sophos" else (attrs.get("agents") or {}).get(code)
+    if not src["ok"] or (a is None and code in attrs.get("agentsUnknown", [])):
+        return {"state": "unknown", "weak": None, "detail": {"reason": "Nguồn không đồng bộ được" if not src["ok"] else "Ghép chưa rõ"}}
+    if a is None:
+        return {"state": "missing", "weak": None, "detail": None}
+    last = _dt(a.get("lastSeen") if code == "sophos" else a.get("lastCheckin"))
+    online = code == "sophos" or a.get("status") == "online"
+    fresh = last is not None and last >= now - dt.timedelta(days=STALE_DAYS[code])
+    return {"state": "ok" if online and fresh else "stale", "weak": _weak(a),
+            "detail": {"source": a.get("source"), "lastCheckin": last.isoformat() if last else None,
+                       "matchedBy": a.get("matchedBy") or []}}
+
+
+def build(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    from ..correlation.service import scope_ci_ids
+    from ..owners.models import System, SystemMember
+    from ..vm_ip import attach
+    now = now or utcnow()
+    sources = _sources(db, now)
+    scope = scope_ci_ids(db, osc)
+    today = now.date()
+    exempt = {(e.ci_id, e.agent): e for e in db.query(StdAgentExemption)
+              if e.expires_on is None or e.expires_on >= today}
+    systems = dict(db.query(SystemMember.ci_id, System.name).join(System, System.id == SystemMember.system_id))
+    cols = [a["code"] for a in AGENTS if sources[a["code"]]["configured"]]
+    rows: List[Dict[str, Any]] = []
+    # "new VM" only once the registry is older than the VM: a fresh install would otherwise show every cell as N/A for a week
+    oldest = db.query(func.min(Ci.first_seen)).filter(Ci.type == "vm").scalar()
+    for ci in db.query(Ci).filter(Ci.type == "vm", Ci.status == "active"):
+        attrs = parse_attrs(ci.attrs)
+        if not attrs.get("powerOn") or attrs.get("template") or (scope is not None and ci.id not in scope):
+            continue
+        new = ci.first_seen > now - dt.timedelta(days=NEW_VM_DAYS) and oldest is not None and ci.first_seen > oldest + dt.timedelta(days=1)
+        cells = {c: _cell(c, attrs, sources[c], exempt.get((ci.id, c)), new, now) if c in cols
+                 else {"state": "na", "weak": None, "detail": None} for c in (a["code"] for a in AGENTS)}
+        live = [cells[c]["state"] for c in cols if cells[c]["state"] != "na"]
+        rows.append({"ciId": ci.id, "name": ci.name, "vcenterKey": attrs.get("vcenterKey"), "cluster": attrs.get("cluster"),
+                     "system": systems.get(ci.id), "os": attrs.get("os"), "cells": cells,
+                     "okCount": sum(s in ("ok", "exempt") for s in live), "applicable": len(live),
+                     "_gap": sum(s in ("stale", "missing") for s in live)})
+    rows.sort(key=lambda r: (-r["_gap"], r["name"].lower()))
+    for r in rows:
+        del r["_gap"]
+    attach(db, rows, vm_key="name")
+    stats = [_stats(a, rows, sources[a["code"]]["configured"]) for a in AGENTS]
+    return {"agents": AGENTS, "stats": stats, "rows": rows, **_overall(rows, cols, stats)}
+
+
+def _stats(agent: Dict[str, str], rows: List[Dict[str, Any]], configured: bool) -> Dict[str, Any]:
+    code = agent["code"]
+    n = {s: 0 for s in STATES}
+    by_name = 0
+    for r in rows:
+        c = r["cells"][code]
+        n[c["state"]] += 1
+        by_name += bool(c["weak"] and c["state"] == "ok")
+    den = n["ok"] + n["stale"] + n["missing"]
+    pct = round(n["ok"] * 100 / den, 1) if configured and den else None
+    return {"code": code, "label": agent["label"], "desc": agent["desc"], "configured": configured, **n, "den": den,
+            "pct": pct, "level": level_of(pct), "weak": by_name}
+
+
+def _overall(rows: List[Dict[str, Any]], cols: List[str], stats: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """VMs with at least one applicable cell; `full` = every applicable cell ok / exempt. A VM with an unknown cell is not
+    counted either way (outside the denominator, like the per-agent numbers)."""
+    scoped = [r for r in rows if r["applicable"]]
+    sure = [r for r in scoped if all(r["cells"][c]["state"] != "unknown" for c in cols)]
+    full = sum(r["okCount"] == r["applicable"] for r in sure)
+    pct = round(full * 100 / len(sure), 1) if sure else None
+    ranked = [s for s in stats if s["pct"] is not None]
+    worst = min(ranked, key=lambda s: s["pct"]) if ranked else None
+    if pct is None:
+        text = "Chưa đủ dữ liệu để kết luận: chưa có nguồn agent nào đồng bộ được hoặc chưa có VM trong phạm vi."
+    else:
+        text = f"{vn_num(pct, 1)}% VM có đủ {len(cols)} agent tiêu chuẩn — {vn_num(len(sure) - full)} VM còn thiếu ít nhất một agent."
+        if worst:
+            parts = [f"{vn_num(worst['missing'])} VM thiếu"] + ([f"{vn_num(worst['stale'])} mất liên lạc"] if worst["stale"] else [])
+            text += f" Thấp nhất: {worst['label']} {vn_num(worst['pct'], 1)}% ({', '.join(parts)})."
+    return {"total": {"vms": len(scoped), "full": full, "den": len(sure), "pct": pct, "level": level_of(pct)},
+            "worst": worst["code"] if worst else None, "conclusion": text}

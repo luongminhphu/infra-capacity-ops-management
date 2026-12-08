@@ -1,7 +1,10 @@
 """Latest standard-agent state per source (Elastic Fleet / Patch Manager Plus), replaced at each sync."""
-from sqlalchemy import Column, DateTime, Integer, String, Text, UniqueConstraint
+from sqlalchemy import CheckConstraint, Column, Date, DateTime, Integer, String, Text, UniqueConstraint
 
 from ..models import Base, utcnow
+from ..shared.schema import in_check
+
+AGENT_CODES = ("hsoc", "sophos", "pmp", "sdp")      # columns of the compliance matrix (std_agents/compliance.AGENTS)
 
 
 class StdAgentSourceState(Base):
@@ -34,6 +37,21 @@ class StdAgentHost(Base):
     status = Column(String(16), nullable=False, default="unknown")        # online | offline | error | degraded | updating | inactive | unknown
     last_checkin = Column(DateTime)                                       # naive UTC
     first_seen = Column(DateTime, nullable=False, default=utcnow)
+
+
+class StdAgentExemption(Base):
+    """A VM (CI) excused from one standard agent, with a reason and an optional end date (admin-written)."""
+    __tablename__ = "std_agent_exemption"
+    __table_args__ = (UniqueConstraint("ci_id", "agent", name="uq_std_agent_exemption"),
+                      CheckConstraint(in_check("agent", AGENT_CODES), name="ck_std_agent_exemption_agent"))
+
+    id = Column(Integer, primary_key=True)
+    ci_id = Column(Integer, nullable=False, index=True)
+    agent = Column(String(16), nullable=False)
+    reason = Column(String(500), nullable=False)
+    created_by = Column(String(255))
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    expires_on = Column(Date)
 
 
 from ..shared.stored_text import json_column as _json  # noqa: E402

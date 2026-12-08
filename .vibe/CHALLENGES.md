@@ -40,3 +40,8 @@
 - F3 Đồng bộ ngay không đọc lại kho SDP → Accepted: `force` bỏ ngưỡng 6 giờ. Lỗi kho SDP hiện ở trang tuân thủ (chip nguồn) — A-05.
 - F4 deadline / SourceBusy log: Deferred (đo trên máy thật, Q1 số workstation). F5 đổi host giữ key: có sẵn ở mọi nguồn → Deferred, ghi PLAN Hoãn.
 - F6 test thiếu: thêm test trùng mã; còn lại Deferred. F7 tài liệu: A-06 (thêm `fqdn` vào Masker: Deferred).
+
+## C-11 [Major] Opus kiểm A-03
+- "VM mới < 7 ngày = na" làm bản cài mới toàn `na` một tuần → chỉ tính VM mới khi sổ CI cũ hơn VM ≥ 1 ngày. Test.
+- `byName` gán cả ghép chỉ theo IP → đổi thành `weak`: "name" | "ip" | None, UI ghi "ghép theo tên" / "ghép theo IP". Test.
+- Fleet `degraded` / `error` = stale (không ok); Sophos không xét health — giữ (đơn giản, khớp "có agent online"). `isTemplate` không có trong data_access: Deferred.

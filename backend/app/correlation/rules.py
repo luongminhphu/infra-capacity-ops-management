@@ -19,6 +19,7 @@ from ..itsm import fulfil
 from ..shared.codes import fnv_code
 from ..timeutil import to_vn_str
 from ..shared.identity import is_noise_ip, norm_mac, short_name, usable_serial
+from ..shared.vm_scope import protected_vm as _protected_vm
 
 RUNNING = ("host", "ome_device", "storage_controller")        # serial rows proving a device is running
 TOOLS_OK = ("guestToolsRunning",)
@@ -684,19 +685,6 @@ GROUP_LABELS = {"serial": "Theo serial", "ip": "Theo IP", "chain": "Theo chuỗi
 
 
 # ---------------------------------------------------------------- P: endpoint protection (Sophos, E7)
-APPLIANCE_WORDS = ("vcsa", "vcenter", "nsx", "vrops", "vrli", "aria", "ome", "netbackup", "nbu-appliance", "esxi")
-SERVER_OS = ("windows", "linux", "rhel", "red hat", "centos", "ubuntu", "debian", "suse", "oracle", "rocky", "alma", "sles")
-
-
-def _protected_vm(vm) -> bool:
-    """A server VM that should carry an agent: Windows / Linux, not a vendor appliance (Photon OS or a known name)."""
-    name = (vm.get("vm") or "").lower()
-    os_ = " ".join(str(vm.get(k) or "") for k in ("guestFullName", "toolsGuestFullName", "guestId")).lower()
-    if "photon" in os_ or any(w in name for w in APPLIANCE_WORDS):
-        return False
-    return any(w in os_ for w in SERVER_OS)
-
-
 @rule("P01", "VM chưa có bảo vệ endpoint", "bad", ("endpoint", "virtualization"), {"days": 7}, group="endpoint")
 def p01(c, p):
     if not c.configured.get("endpoint"):
