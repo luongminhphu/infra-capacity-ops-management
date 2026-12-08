@@ -55,6 +55,15 @@ def test_api_error_field_raises(monkeypatch):
         gestioip.GestioIpClient(CFG).call("listHosts")
 
 
+def test_missing_api_path_explains_where_to_look(monkeypatch):
+    def nf(self, path, params=None):
+        raise IpamError("generic", status=404)
+    monkeypatch.setattr(http.JsonClient, "get", nf)
+    with pytest.raises(IpamError, match=r"Không thấy API GestióIP tại /gestioip/api/api.cgi \(404\).*Đường dẫn API") as e:
+        gestioip.GestioIpClient(CFG).call("version")
+    assert e.value.status == 404 and "REST" not in str(e.value)
+
+
 # ---------------------------------------------------------------- read-only
 @pytest.mark.parametrize("rt", ["createHost", "updateHost", "deleteHost", "createNetwork", "deleteNetwork",
                                 "reserveFirstFreeNetworkAddress", "firstFreeNetwork", "createVlan", "deleteVlan",

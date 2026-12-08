@@ -1222,7 +1222,7 @@ OME, storage và backup báo (Hồ sơ thiết bị / Đối soát — `docs/des
   - **Client GestióIP** (mặc định `DEFAULT`);
   - **Đường dẫn API** (mặc định `/gestioip/api/api.cgi`);
   - tuỳ chọn tên **cột tuỳ chỉnh chứa serial** (vd `SN`) và **chứa MAC** — để so với service tag / MAC thực tế.
-- **Kiểm tra kết nối** đọc phiên bản API và một trang host.
+- **Kiểm tra kết nối** đọc phiên bản API và một trang host. Báo **404** nghĩa là máy chủ trả lời nhưng không có `api.cgi` ở đường dẫn đã khai: mở `https://<máy>:<cổng><đường dẫn>?request_type=version` trên trình duyệt; GestióIP cài ở gốc web thì đường dẫn thường là `/api/api.cgi`; chưa có thư mục `api` thì cần cài / bật module API (GestióIP 3.5 trở lên).
 - **Đọc gì** (mỗi vòng poll):
   - mọi network (CIDR, site, category, VLAN);
   - mọi IP (hostname, mô tả, site, category, trạng thái alive, cột tuỳ chỉnh);
