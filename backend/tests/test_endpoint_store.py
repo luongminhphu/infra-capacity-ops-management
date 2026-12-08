@@ -31,7 +31,7 @@ def db(tmp_path, monkeypatch):
     for mod in (builder, service, index):
         monkeypatch.setattr(mod, "get_settings", lambda: fake)
     from app.std_agents import compliance
-    monkeypatch.setattr(compliance, "_sources", lambda _db, _now: {a["code"]: {"configured": a["code"] == "sophos", "ok": True}
+    monkeypatch.setattr(compliance, "_sources", lambda _db, _now, _st=None: {a["code"]: {"configured": a["code"] == "sophos", "ok": True}
                                                                   for a in compliance.AGENTS})    # source_status reads the real settings
     from app import vm_ip
     vm_ip.invalidate()                                  # process-wide 60 s cache may hold another test's DB

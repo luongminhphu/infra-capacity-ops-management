@@ -19,8 +19,8 @@ OLD = NOW - dt.timedelta(days=60)
 @pytest.fixture()
 def db(monkeypatch):
     Base.metadata.create_all(db_engine)
-    monkeypatch.setattr(compliance, "_sources", lambda _db, _now: {a["code"]: {"configured": a["code"] == "sophos", "ok": True}
-                                                                  for a in compliance.AGENTS})
+    monkeypatch.setattr(compliance, "_sources", lambda _db, _now, _st=None: {a["code"]: {"configured": a["code"] == "sophos", "ok": True}
+                                                                           for a in compliance.AGENTS})
     s = SessionLocal()
     wipe = lambda: [s.query(m).delete() for m in (StdAgentExemption, Ci)] + [s.query(AppSetting).filter(AppSetting.key == "xcheck.rule.P01").delete(), s.commit()]  # noqa: E731
     wipe()
@@ -82,3 +82,24 @@ def test_p01_days_parameter_drives_both_places(db):
     db.commit()
     m, kpi, p01, page = _three(db)
     assert m == p01 == page == {"s5", "s6", "new"} and kpi["vmsMissing"] == 3       # 3-day-old VM is no longer "new"
+
+
+def test_source_down_is_unknown_not_hundred_percent(db, monkeypatch):
+    _seed(db)
+    from app.correlation.models import XcheckFinding
+    for n in ("s5", "s6"):
+        ci = db.query(Ci).filter(Ci.name == n).one()
+        db.add(XcheckFinding(code=f"P01-{n}", rule="P01", state="open", level="bad", title=f"VM {n} thiếu Sophos", ci_id=ci.id,
+                             first_seen=NOW, last_seen=NOW, subject_kind="ci", subject=str(ci.id)))
+    db.commit()
+    monkeypatch.setattr(compliance, "_sources", lambda _db, _now, _st=None: {a["code"]: {"configured": a["code"] == "sophos", "ok": a["code"] != "sophos"}
+                                                                           for a in compliance.AGENTS})
+    comp = compliance.build(db, None, NOW)
+    sp = next(x for x in comp["stats"] if x["code"] == "sophos")
+    assert sp["sourceOk"] is False and sp["pct"] is None and sp["level"] is None
+    assert comp["total"]["pct"] is None and "Chưa xác định: Sophos" in comp["conclusion"]
+    k = service.report(db, None, NOW)
+    assert k["kpi"]["coveragePct"] is None and k["kpi"]["vmsMissing"] == 2 and len(k["missing"]) == 2
+    assert "không đồng bộ được" in k["note"]
+    db.query(XcheckFinding).filter(XcheckFinding.rule == "P01").delete()
+    db.commit()

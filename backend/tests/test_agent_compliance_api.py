@@ -23,7 +23,7 @@ OLD = NOW - dt.timedelta(days=60)
 @pytest.fixture()
 def seeded(app_, monkeypatch):
     monkeypatch.setattr(vm_ip, "index", lambda db: {("vc1", "web01"): "10.0.0.1", ("vc1", "<script>x</script>"): "10.0.0.2", ("", "web01"): "10.0.0.1"})
-    monkeypatch.setattr(compliance, "_sources", lambda db, now: {a["code"]: {"configured": a["code"] in ("hsoc", "sophos"), "ok": True}
+    monkeypatch.setattr(compliance, "_sources", lambda db, now, st=None: {a["code"]: {"configured": a["code"] in ("hsoc", "sophos"), "ok": True}
                                                                 for a in compliance.AGENTS})
     db = SessionLocal()
     ids = {}
@@ -93,6 +93,7 @@ def test_exemptions_admin_only_and_audited(seeded, app_):
     assert viewer.delete("/api/agent-compliance/exemptions/1").status_code == 403
     assert admin.post("/api/agent-compliance/exemptions", json={**body, "ciId": 999999}).status_code == 404
     assert admin.post("/api/agent-compliance/exemptions", json={**body, "reason": "ab"}).status_code == 422
+    assert admin.post("/api/agent-compliance/exemptions", json={**body, "reason": "  a   "}).status_code == 422      # length counts after strip
     past = (dt.date.today() - dt.timedelta(days=1)).isoformat()
     assert admin.post("/api/agent-compliance/exemptions", json={**body, "expiresOn": past}).status_code == 422
     eid = admin.post("/api/agent-compliance/exemptions", json=body).json()["id"]

@@ -64,7 +64,7 @@ def _agent(days_ago=0, status="online", conf="high"):
 
 
 def _build(db, monkeypatch, sources):
-    monkeypatch.setattr(compliance, "_sources", lambda _db, _now: sources)
+    monkeypatch.setattr(compliance, "_sources", lambda _db, _now, _st=None: sources)
     return compliance.build(db, None, NOW)
 
 
@@ -109,7 +109,9 @@ def test_ambiguous_missing_unknown_and_unconfigured_column(db, monkeypatch):
     _ci(db, "vm-c", {"hsoc": _agent()})
     r = _build(db, monkeypatch, _sources(pmp={"ok": False}, sdp={"configured": False}, sophos={"ok": True}))
     st = {x["code"]: x for x in r["stats"]}
-    assert (st["pmp"]["ok"], st["pmp"]["unknown"]) == (1, 2) and st["pmp"]["pct"] == 100.0
+    assert (st["pmp"]["ok"], st["pmp"]["unknown"]) == (1, 2) and st["pmp"]["pct"] is None   # source down: not 100 %
+    assert st["pmp"]["sourceOk"] is False and st["pmp"]["level"] is None
+    assert "Chưa xác định: Patch Mgmt" in r["conclusion"]
     assert st["sdp"]["configured"] is False and st["sdp"]["na"] == 3
     assert st["sophos"]["unknown"] == 1 and st["sophos"]["missing"] == 2          # vm-b: ambiguous, not missing
     assert st["hsoc"]["pct"] == 100.0 and st["hsoc"]["level"] == "ok"
@@ -192,7 +194,7 @@ def test_same_mac_in_fleet_and_pmp_matches_the_right_vm_of_two_same_name_vms(db,
 
 def test_sdp_column_follows_inventory_state_not_tickets(db, monkeypatch):
     from app import source_status
-    monkeypatch.setattr(source_status, "status_all", lambda _db, _now: [])
+    monkeypatch.setattr(source_status, "status_all", lambda _db, _now=None: [])
     monkeypatch.setattr("app.config.get_settings", lambda: NS(itsm=lambda: [NS(key="sdp-1")]))
     assert compliance._sources(db, NOW)["sdp"] == {"configured": True, "ok": False}            # no inventory read yet
     db.add(StdAgentSourceState(source_key="sdp-1", kind="sdp", name="SDP", last_ok_at=NOW - dt.timedelta(hours=2)))
@@ -208,7 +210,7 @@ def test_failed_source_only_turns_non_ok_cells_unknown(db, monkeypatch):
     r = _build(db, monkeypatch, {**NO_OTHERS, "hsoc": {"configured": True, "ok": True}, "pmp": {"configured": True, "ok": False}})
     by = {x["name"]: x["cells"]["pmp"]["state"] for x in r["rows"]}
     assert by == {"vm-ok": "ok", "vm-gap": "unknown", "vm-unk": "unknown"}
-    assert r["total"]["den"] == 2 and r["total"]["full"] == 1                                    # vm-unk outside, vm-gap counted as not full
+    assert r["total"]["den"] == 3 and r["total"]["full"] == 2              # PMP (source down) is left out: only the hsoc cells decide
 
 
 def test_fleet_updating_counts_as_online_and_checkin_compared_by_date(db, monkeypatch):

@@ -13,7 +13,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "Tóm tắt"
-    row = _sheet_title(ws, "Tuân thủ agent tiêu chuẩn", d["conclusion"], 13)
+    row = _sheet_title(ws, "Tuân thủ agent tiêu chuẩn", f"{d['conclusion']} Phạm vi: {d.get('ownerScope') or 'toàn bộ'}.", 13)
     _write_rows(ws, row, ["Agent", "Nguồn", "Đạt", "Mất liên lạc", "Thiếu", "Chưa rõ", "Miễn trừ", "Không áp dụng", "% đạt", "Mức",
                               "Tổng agent", "Agent đã ghép VM", "Agent không khớp VM"],
                 [[s["label"], "Đã khai báo" if s["configured"] else "Chưa khai báo", s["ok"], s["stale"], s["missing"], s["unknown"], s["exempt"], s["na"],

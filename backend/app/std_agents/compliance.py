@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from ..cmdb.models import Ci
 from ..cmdb.query import parse_attrs
 from ..models import utcnow
+from ..timeutil import to_vn_date
 from ..shared.text import vn_num
 from .models import AGENT_CODES, StdAgentExemption, StdAgentSourceState
 
@@ -39,12 +40,12 @@ def _dt(v: Optional[str]) -> Optional[dt.datetime]:
         return None
 
 
-def _sources(db: Session, now: dt.datetime) -> Dict[str, Dict[str, Any]]:
-    """{code: {"configured": bool, "ok": bool}} from the real sync state (one source_status call)."""
+def _sources(db: Session, now: dt.datetime, statuses=None) -> Dict[str, Dict[str, Any]]:
+    """{code: {"configured": bool, "ok": bool}} from the real sync state (one source_status call, or the caller's `statuses`)."""
     from ..config import get_settings
     from ..source_status import state_of, status_all
     out = {a["code"]: {"configured": False, "ok": True} for a in AGENTS}
-    for it in status_all(db, now):
+    for it in statuses if statuses is not None else status_all(db, now):
         code = CODE_OF_KIND.get(it["kind"])
         if code and code != "sdp" and it["family"] in ("std_agents", "endpoint"):
             out[code]["configured"] = True
@@ -113,12 +114,14 @@ def _vm_cis(db: Session, scope: Optional[set]):
         yield from base.filter(Ci.id.in_(ids[i:i + 900]))
 
 
-def _matrix(db: Session, scope: Optional[set], now: dt.datetime, sources: Dict[str, Dict[str, Any]], cols: List[str]):
+def _matrix(db: Session, scope: Optional[set], now: dt.datetime, sources: Dict[str, Dict[str, Any]], cols: List[str],
+            days: Optional[int] = None):
     """Yield (ci row, attrs, {code: cell}) for every active, powered-on, non-template VM CI: the one definition of the matrix."""
+    today = to_vn_date(now)                            # an exemption lasts through its Vietnam-time expiry date
     exempt = {(e.ci_id, e.agent): e for e in db.query(StdAgentExemption)
-              if e.expires_on is None or e.expires_on >= now.date()}
+              if e.expires_on is None or e.expires_on >= today}
     oldest = db.query(func.min(Ci.first_seen)).filter(Ci.type == "vm").scalar()
-    days = new_days(db)
+    days = new_days(db) if days is None else days
     for ci in _vm_cis(db, scope):
         attrs = parse_attrs(ci.attrs)
         if not attrs.get("powerOn") or attrs.get("template"):
@@ -128,25 +131,28 @@ def _matrix(db: Session, scope: Optional[set], now: dt.datetime, sources: Dict[s
                           else {"state": "na", "weak": None, "detail": None} for c in (a["code"] for a in AGENTS)}
 
 
-def sophos_missing(db: Session, now: Optional[dt.datetime] = None) -> set:
-    """VM CI ids whose Sophos cell is `missing` (D14): the set rule P01 reports, the page KPI counts and the matrix shows."""
+def sophos_missing(db: Session, now: Optional[dt.datetime] = None, sources: Optional[Dict[str, Dict[str, Any]]] = None,
+                   days: Optional[int] = None) -> set:
+    """VM CI ids whose Sophos cell is `missing` (D14): the set rule P01 reports, the page KPI counts and the matrix shows.
+    `sources` / `days` = values the caller already computed (`_sources`, `new_days`)."""
     now = now or utcnow()
-    sources = _sources(db, now)
+    sources = sources or _sources(db, now)
     if not sources["sophos"]["configured"]:
         return set()
-    return {ci.id for ci, _a, cells in _matrix(db, None, now, sources, ["sophos"]) if cells["sophos"]["state"] == "missing"}
+    return {ci.id for ci, _a, cells in _matrix(db, None, now, sources, ["sophos"], days) if cells["sophos"]["state"] == "missing"}
 
 
-def build(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+def build(db: Session, osc=None, now: Optional[dt.datetime] = None, sources: Optional[Dict[str, Dict[str, Any]]] = None,
+          days: Optional[int] = None, scope: Any = False) -> Dict[str, Any]:
     from ..correlation.service import scope_ci_ids
     from ..owners.models import System, SystemMember
     from ..vm_ip import attach
     now = now or utcnow()
-    sources = _sources(db, now)
+    sources = sources or _sources(db, now)
     systems = dict(db.query(SystemMember.ci_id, System.name).join(System, System.id == SystemMember.system_id))
     cols = [a["code"] for a in AGENTS if sources[a["code"]]["configured"]]
     rows: List[Dict[str, Any]] = []
-    for ci, attrs, cells in _matrix(db, scope_ci_ids(db, osc), now, sources, cols):
+    for ci, attrs, cells in _matrix(db, scope_ci_ids(db, osc) if scope is False else scope, now, sources, cols, days):
         live = [cells[c]["state"] for c in cols if cells[c]["state"] != "na"]
         rows.append({"ciId": ci.id, "name": ci.name, "vcenterKey": attrs.get("vcenterKey"), "cluster": attrs.get("cluster"),
                      "system": systems.get(ci.id), "os": attrs.get("os"), "cells": cells,
@@ -156,11 +162,11 @@ def build(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str,
     for r in rows:
         del r["_gap"]
     attach(db, rows, vm_key="name")
-    stats = [_stats(a, rows, sources[a["code"]]["configured"]) for a in AGENTS]
+    stats = [_stats(a, rows, sources[a["code"]]["configured"], sources[a["code"]]["ok"]) for a in AGENTS]
     return {"agents": AGENTS, "stats": stats, "rows": rows, **_overall(rows, cols, stats)}
 
 
-def _stats(agent: Dict[str, str], rows: List[Dict[str, Any]], configured: bool) -> Dict[str, Any]:
+def _stats(agent: Dict[str, str], rows: List[Dict[str, Any]], configured: bool, source_ok: bool = True) -> Dict[str, Any]:
     code = agent["code"]
     n = {s: 0 for s in STATES}
     by_name = 0
@@ -169,27 +175,33 @@ def _stats(agent: Dict[str, str], rows: List[Dict[str, Any]], configured: bool) 
         n[c["state"]] += 1
         by_name += bool(c["weak"] and c["state"] == "ok")
     den = n["ok"] + n["stale"] + n["missing"]
-    pct = round(n["ok"] * 100 / den, 1) if configured and den else None
-    return {"code": code, "label": agent["label"], "desc": agent["desc"], "configured": configured, **n, "den": den,
+    # a down source turns its missing / stale cells into unknown, so the % of the cells left would read 100 for a wrong reason
+    pct = round(n["ok"] * 100 / den, 1) if configured and source_ok and den else None
+    return {"code": code, "label": agent["label"], "desc": agent["desc"], "configured": configured, "sourceOk": source_ok, **n, "den": den,
             "pct": pct, "level": level_of(pct), "weak": by_name}
 
 
 def _overall(rows: List[Dict[str, Any]], cols: List[str], stats: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """VMs with at least one applicable cell; `full` = every applicable cell ok / exempt. A VM whose only gaps are unknown cells
-    is outside the denominator; one with a missing / stale cell is already "not full" whatever the unknown cells say."""
+    """VMs with at least one applicable cell in a column whose source is ok; `full` = every such cell ok / exempt. A VM whose only
+    gaps are unknown cells is outside the denominator; one with a missing / stale cell is already "not full" whatever the unknown
+    cells say. A column whose source cannot be read is left out of every number and named in the conclusion."""
+    down = [s for s in stats if s["configured"] and not s["sourceOk"]]
+    use = [c for c in cols if c not in {s["code"] for s in down}]
+    live = {r["ciId"]: [r["cells"][c]["state"] for c in use if r["cells"][c]["state"] != "na"] for r in rows}
     scoped = [r for r in rows if r["applicable"]]
-    sure = [r for r in scoped if all(r["cells"][c]["state"] != "unknown" for c in cols)
-            or any(r["cells"][c]["state"] in ("stale", "missing") for c in cols)]
-    full = sum(r["okCount"] == r["applicable"] for r in sure)
+    sure = [r for r in scoped if live[r["ciId"]] and ("unknown" not in live[r["ciId"]] or any(s in ("stale", "missing") for s in live[r["ciId"]]))]
+    full = sum(all(s in ("ok", "exempt") for s in live[r["ciId"]]) for r in sure)
     pct = round(full * 100 / len(sure), 1) if sure else None
     ranked = [s for s in stats if s["pct"] is not None]
     worst = min(ranked, key=lambda s: s["pct"]) if ranked else None
     if pct is None:
         text = "Chưa đủ dữ liệu để kết luận: chưa có nguồn agent nào đồng bộ được hoặc chưa có VM trong phạm vi."
     else:
-        text = f"{vn_num(pct, 1)}% VM có đủ {len(cols)} agent tiêu chuẩn — {vn_num(len(sure) - full)} VM còn thiếu ít nhất một agent."
+        text = f"{vn_num(pct, 1)}% VM có đủ {len(use)} agent tiêu chuẩn — {vn_num(len(sure) - full)} VM còn thiếu ít nhất một agent."
         if worst:
             parts = [f"{vn_num(worst['missing'])} VM thiếu"] + ([f"{vn_num(worst['stale'])} mất liên lạc"] if worst["stale"] else [])
             text += f" Thấp nhất: {worst['label']} {vn_num(worst['pct'], 1)}% ({', '.join(parts)})."
+    if down:
+        text += f" Chưa xác định: {', '.join(s['label'] for s in down)} (nguồn không đồng bộ được)."
     return {"total": {"vms": len(scoped), "full": full, "den": len(sure), "pct": pct, "level": level_of(pct)},
             "worst": worst["code"] if worst else None, "conclusion": text}

@@ -694,7 +694,11 @@ def p01(c, p):
     by_ci = {c.uuid_ci.get(str(v.get("instanceUuid") or "").lower()): v for v in c.vms}
     out = []
     for ci in sorted(c.sophos_missing):
-        v = by_ci.get(ci) or {"vm": (c.cis.get(ci) or {}).get("name")}
+        v = by_ci.get(ci)
+        if v is None:                                            # VM not in the vCenter list (e.g. Proxmox / Nutanix): name, OS, IP from the CI + NICs
+            reg = c.cis.get(ci) or {}
+            nics = sorted((n for n in c.nets if n.owner_kind == "vm" and n.ip and n.owner_ref == reg.get("key")), key=lambda n: n.role != "guest")
+            v = {"vm": reg.get("name"), "guestFullName": (reg.get("attrs") or {}).get("os"), "ipAddress": nics[0].ip if nics else None}
         crit = (c.systems.get(ci) or {}).get("criticality")
         level = "crit" if crit is not None and crit <= 2 else "bad"
         out.append(Finding("P01", "ci", str(ci), level, f"VM {v['vm']} ({v.get('ipAddress') or 'không có IP'}) đang chạy nhưng không có agent Sophos",

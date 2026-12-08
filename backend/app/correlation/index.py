@@ -70,6 +70,7 @@ class Ctx:
     hw_status: Dict[str, str] = field(default_factory=dict)
     systems: Dict[int, Dict[str, Any]] = field(default_factory=dict)  # VM CI → {code, name, criticality, hasOwner}
     guest_names: Dict[int, Set[str]] = field(default_factory=dict)
+    statuses: List[Dict[str, Any]] = field(default_factory=list)   # source_status.status_all rows of this round
     sophos_missing: Optional[Set[int]] = None                       # VM CIs with a missing Sophos cell (P01); None = not loaded
     itsm_backfilled: bool = True                                    # every ServiceDesk source finished its backfill (X06)
     vm_changes: List[Tuple[int, str, dt.datetime, Optional[str], Optional[str]]] = field(default_factory=list)  # (ci, kind, at, user, name)
@@ -95,7 +96,8 @@ def load(db: Session, now: Optional[dt.datetime] = None) -> Ctx:
     from ..ipam.models import IpamHost, IpamNetwork
     from ..models import DcAsset, StorageArrayState
     c = Ctx(now=now or dt.datetime.utcnow())
-    for s in source_status.status_all(db, c.now):
+    c.statuses = source_status.status_all(db, c.now)
+    for s in c.statuses:
         c.configured.setdefault(s["family"], []).append(s["key"])
         if s["state"] == "ok":
             c.ok.add((s["family"], s["key"]))

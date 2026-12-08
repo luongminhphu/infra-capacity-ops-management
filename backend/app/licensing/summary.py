@@ -16,6 +16,7 @@ from ..endpoint import service as ep_service
 from ..endpoint.models import EpEndpoint, EpSoftware, EpSourceState
 from ..hardware.models import HwDeviceState
 from ..models import DcAsset
+from ..std_agents import compliance
 from ..timeutil import to_iso_utc
 from . import assess as assess_mod
 from . import os_classify
@@ -25,6 +26,7 @@ SERVER_CATEGORIES = ("windows_server", "linux")
 SQL_MIN_CORES = 4
 NOT_SYNCED = "chưa đồng bộ"
 WAIT_MATCH = "chờ ghép agent ↔ VM"
+DOWN = "nguồn Sophos không đồng bộ được"
 GAP_PENDING = "Chờ ghép agent ↔ VM (lần dựng sổ CI kế tiếp)."
 
 
@@ -121,16 +123,22 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
     unmatched_vms = [{"vm": v["vm"], "vcenterKey": v.get("vcenterKey"), "ip": v.get("ipAddress"), "category": v["os"]["category"]}
                      for v in srv_vms if (v.get("vcenterKey") or "", v["vm"]) not in matched]
     no_src = not keys                                    # Sophos not declared at all: nothing to measure, not 0 %
-    missing = [] if pending or no_src else unmatched_vms  # not listed while pending / no source; the licence range below still uses the real list
-    protected = None if pending or no_src else len(srv_vms) - len(missing)
+    # D14: "VM without Sophos" = the Sophos column of the compliance matrix (whole organisation), the same number as the Endpoint page
+    comp = compliance.build(db, None, now)
+    sp = next(x for x in comp["stats"] if x["code"] == "sophos")
+    shown = not (pending or no_src or not sp["sourceOk"])
+    category = {(v.get("vcenterKey") or "", v["vm"]): v["os"]["category"] for v in classified}
+    missing = [{"vm": r["name"], "vcenterKey": r["vcenterKey"], "ip": r.get("ip"), "category": category.get((r["vcenterKey"] or "", r["name"]))}
+               for r in comp["rows"] if r["cells"]["sophos"]["state"] == "missing"] if shown else []
+    protected = sp["ok"] + sp["stale"] if shown else None
     unmatched_srv = [e for e in alive if e.type == "server" and e.endpoint_id not in vm_of]
     endpoint = {"configured": bool(keys), "alive": len(alive), "stale": stale,
                 "byTypePlatform": [{"type": t, "platform": p, "alive": a, "stale": s} for (t, p), (a, s) in sorted(by_tp.items())],
                 "serverVms": len(srv_vms), "protected": protected, "missing": missing,
-                "coveragePct": round(protected * 100 / len(srv_vms), 1) if srv_vms and protected is not None else None,
-                "unmatchedServers": len(unmatched_srv), "pending": pending, "pendingAgents": pending_agents,
-                "pendingLabel": (NOT_SYNCED if not_synced else WAIT_MATCH) if pending else None,
-                "coverageSub": "Chưa khai nguồn Sophos" if no_src else None if pending else f"{len(missing)} VM máy chủ đang bật chưa ghép agent"
+                "coveragePct": sp["pct"] if shown else None,
+                "unmatchedServers": len(unmatched_srv), "pending": not shown and not no_src, "pendingAgents": pending_agents,
+                "pendingLabel": (NOT_SYNCED if not_synced else WAIT_MATCH if pending else DOWN) if not shown and not no_src else None,
+                "coverageSub": "Chưa khai nguồn Sophos" if no_src else None if not shown else f"{len(missing)} VM máy chủ đang bật chưa có agent"
                 + (f" · {pending_agents} agent chờ ghép" if pending_agents else "")}
 
     # ---- software (joined to live endpoints in SQL: rows of removed / stale agents are orphans) ----

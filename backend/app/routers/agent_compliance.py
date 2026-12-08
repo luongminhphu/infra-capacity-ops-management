@@ -5,7 +5,8 @@ import json
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..cmdb.models import Ci
@@ -15,6 +16,7 @@ from ..models import AuditLog, User, utcnow
 from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
 from ..shared.fastjson import FastJSON
+from ..timeutil import to_vn_date
 from ..std_agents import compliance
 from ..std_agents.models import StdAgentExemption
 
@@ -58,13 +60,13 @@ def report_executive(osc: OwnerScope = Depends(owner_scope_query), user: User = 
 def exemptions(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..correlation.service import scope_ci_ids
     from ..vm_ip import attach
-    since = utcnow().date() - dt.timedelta(days=EXPIRED_SHOWN_DAYS)
+    since = to_vn_date(utcnow()) - dt.timedelta(days=EXPIRED_SHOWN_DAYS)
     scope = scope_ci_ids(db, osc)
     q = db.query(StdAgentExemption, Ci.name, Ci.attrs, Ci.status).join(Ci, Ci.id == StdAgentExemption.ci_id).filter(
         (StdAgentExemption.expires_on.is_(None)) | (StdAgentExemption.expires_on >= since) | (Ci.status != "active"))
     if scope is not None:
         q = q.filter(StdAgentExemption.ci_id.in_(scope))
-    today = utcnow().date()
+    today = to_vn_date(utcnow())
     from ..cmdb.query import parse_attrs
     rows = [{"id": e.id, "ciId": e.ci_id, "vm": name, "vcenterKey": parse_attrs(a).get("vcenterKey"), "agent": e.agent, "reason": e.reason,
              "createdBy": e.created_by, "createdAt": e.created_at.isoformat() if e.created_at else None,
@@ -74,6 +76,7 @@ def exemptions(osc: OwnerScope = Depends(owner_scope_query), user: User = Depend
 
 
 class ExemptionBody(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)       # length is checked after the spaces are gone
     ciId: int
     agent: Literal["hsoc", "sophos", "pmp", "sdp"]
     reason: str = Field(min_length=3, max_length=500)
@@ -89,17 +92,23 @@ def _audit(db: Session, user: User, action: str, detail: dict) -> None:
 
 @router.post("/exemptions", summary="Đặt hoặc cập nhật miễn trừ agent cho VM")
 def exemption_set(body: ExemptionBody, user: User = Depends(require_admin), db: Session = Depends(get_db)):
-    if body.expiresOn and body.expiresOn < utcnow().date():
+    if body.expiresOn and body.expiresOn < to_vn_date(utcnow()):
         raise HTTPException(422, "Ngày hết hạn phải từ hôm nay trở đi.")
     ci = db.query(Ci).filter_by(id=body.ciId, type="vm", status="active").first()
     if not ci:
         raise HTTPException(404, "Không tìm thấy VM này trong sổ CI.")
-    ex = db.query(StdAgentExemption).filter_by(ci_id=ci.id, agent=body.agent).first() or StdAgentExemption(
-        ci_id=ci.id, agent=body.agent)
     # the (ci, agent) pair is UNIQUE and expired rows stay in the table: a repeat updates the row, never inserts
-    ex.reason, ex.expires_on, ex.created_by, ex.created_at = body.reason.strip(), body.expiresOn, user.username, utcnow()
-    db.add(ex)
-    db.flush()
+    for _try in range(2):
+        ex = db.query(StdAgentExemption).filter_by(ci_id=ci.id, agent=body.agent).first() or StdAgentExemption(ci_id=ci.id, agent=body.agent)
+        ex.reason, ex.expires_on, ex.created_by, ex.created_at = body.reason, body.expiresOn, user.username, utcnow()
+        db.add(ex)
+        try:
+            db.flush()
+            break
+        except IntegrityError:                       # a concurrent POST inserted the pair first: read it back and update it
+            db.rollback()
+    else:
+        raise HTTPException(409, "Miễn trừ này vừa được đặt đồng thời, hãy thử lại.")
     _audit(db, user, "agent.exemption.set", {"id": ex.id, "ciId": ci.id, "vm": ci.name, "agent": body.agent, "reason": ex.reason,
                                             "expiresOn": body.expiresOn.isoformat() if body.expiresOn else None})
     return {"ok": True, "id": ex.id}
