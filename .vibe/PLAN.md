@@ -49,6 +49,12 @@ cho VM thiếu agent (để sau khi số liệu thật ổn định). Agent khá
   quy tắc P01 (Inbox, ISO A.8.7, Đối soát) dùng cùng hàm ô trên CI VM → finding P01 = ô `missing`. Số ngày "VM mới" = tham số `days` của P01 (một cấu hình).
   Miễn trừ Sophos ở ma trận = không phát hiện P01; bỏ qua finding P01 (dismiss) = không đổi số (ghi chú: dùng miễn trừ thay vì bỏ qua).
 
+- D15 (người dùng 08/12): tập gốc = VM đang bật của mọi nền tảng ảo hoá (vCenter + Proxmox + Nutanix), appliance tự `na` (giữ D6/D11).
+  Mỗi agent đối soát với tập gốc: thẻ/bảng tóm tắt mỗi agent ghi "VM gốc N · VM có agent (đạt + mất liên lạc) · VM thiếu · agent không khớp VM M".
+  Thêm **đối soát ngược**: tab "Agent không khớp VM" (Sophos / HSOC / PMP / SDP): agent không ghép được VM nào, kèm lý do
+  (máy trạm / máy vật lý / trùng nhiều VM / không tìm thấy VM tên–IP–MAC), lần liên lạc cuối, nguồn; có trong Excel + PDF kỹ thuật.
+  Kết quả ghép std agent lưu trên `std_agent_host` (`match_state`, `match_reason`, `ci_id`) do builder ghi; Sophos đọc `ep_vm_match`. Task A-03d.
+
 ## Tiêu chí hoàn thành
 - [ ] `cd backend && python -m pytest tests -q` pass; test mới: parser Fleet + MEEC (fixture JSON), allow chặn POST/PUT/DELETE,
       ma trận + % với số liệu cụ thể (vd 10 VM, 2 thiếu HSOC, 1 miễn trừ → 7/9 = 77,8 %), demo đủ 3 cột.
@@ -62,6 +68,9 @@ cho VM thiếu agent (để sau khi số liệu thật ổn định). Agent khá
 |----|-------|-----------|--------|------------|
 | A-01 | Gói `std_agents/`: Config/Error, models + đăng ký `models.py`, client Fleet (`fleet.py`) + PMP (`pmp.py`) chỉ GET, parser, demo, collector; test parser + allow | — | Cao | todo |
 | A-01b | SDP: đọc kho máy (`GET /api/v3/workstations`) qua client `itsm/sdp.py` sẵn có, lưu `std_agent_host` kind `sdp` theo nguồn sdp, demo; test | A-01 | Cao | todo |
+| A-03b | Sửa Gate 2 A-03 (C-12) | A-03 | Cao | doing |
+| A-03c | Một số VM thiếu Sophos (D14) | A-03b | Cao | todo |
+| A-03d | Đối soát ngược + lưu kết quả ghép std agent (D15) | A-03c | Cao | todo |
 | A-02 | Nối nguồn: `sources.py` kind `elastic` / `pmp` (form Cài đặt → Nguồn dữ liệu, test kết nối), `Settings.agents()`, scheduler task, `source_status` nhóm "Agent", `orphans.py`, quy tắc 1 CLAUDE.md | A-01 | Cao | todo |
 | A-03 | `cmdb/builder.py::_agents` + `std_agents/compliance.py` (ma trận + thống kê + miễn trừ, ghép qua `endpoint/match`, Sophos qua `endpoint/service.matches`, `na` qua P01 dùng chung) + bảng `agent_exemption`; test số liệu | A-01 | Cao | todo |
 | A-04 | Router `/api/agents/compliance` (+ `.xlsx`, `report.pdf?view=`), miễn trừ CRUD admin; `excel_agents.py`, `report_agents.py`; `exports.py`; regen api_client | A-03 | TB | todo |
