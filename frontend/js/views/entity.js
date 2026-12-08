@@ -638,11 +638,13 @@ function palActions(q) {
 
 /* Recently opened spend records (spRecent in spend.js) → palette rows linking to the record; empty box only. */
 const PAL_RECENT_PAGE = { opex: 'spend-opex', capex: 'spend-capex', contract: 'spend-contracts', proposal: 'spend-proposals', payment: 'spend-contracts', docbundle: 'spend-docs' };
+const RECENT_SPEND_MAX = 8;       // = routers/home.py RECENT_SPEND_MAX
+function recentSpendList() {
+  try { const l = JSON.parse(uiPref('recentSpend', '') || '[]'); return Array.isArray(l) ? l.slice(0, RECENT_SPEND_MAX) : []; } catch (err) { return []; }
+}
 function palRecent() {
   if (!featureOn('spend') || !spendRoleOk('viewer')) return [];
-  let list;
-  try { list = JSON.parse(uiPref('recentSpend', '') || '[]'); } catch (err) { return []; }
-  return (Array.isArray(list) ? list : []).slice(0, 8).map(x => {
+  return recentSpendList().map(x => {
     const it = { type: x.type, label: `${x.code} — ${x.title}`, sub: 'Gần đây' };
     if (x.type === 'item') return { ...it, page: 'spend-item', query: new URLSearchParams({ k: /^CPX-/.test(x.code) ? 'capex' : 'opex', c: x.code }).toString() };
     return PAL_RECENT_PAGE[x.type] ? { ...it, page: PAL_RECENT_PAGE[x.type], query: `code=${encodeURIComponent(x.code)}` } : null;

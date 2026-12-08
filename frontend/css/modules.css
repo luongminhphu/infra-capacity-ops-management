@@ -1371,12 +1371,6 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 @media (max-width:640px){.hs-table th,.hs-table td{white-space:normal;}.hs-table td.wrap{max-width:none;}}
 
 /* Kế hoạch năm sau: one primary action, "Khác" menu for the rest, Xoá apart. */
-.bp-menu{position:relative;}
-.bp-menu>summary{list-style:none;cursor:pointer;}
-.bp-menu>summary::-webkit-details-marker{display:none;}
-.bp-menu>summary::after{content:"";display:inline-block;width:6px;height:6px;margin:-3px 0 0 8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);vertical-align:middle;}
-.bp-menu-list{position:absolute;z-index:20;top:calc(100% + 4px);left:0;display:flex;flex-direction:column;align-items:stretch;min-width:220px;padding:var(--space-1);background:var(--bg-surface);border:1px solid var(--border-strong);border-radius:var(--radius-md);box-shadow:var(--z400);}
-.bp-menu-list .btn{justify-content:flex-start;white-space:normal;text-align:left;}
 .sim-actions .bp-delete{margin-left:auto;}
 
 /* Cài đặt: the tab groups live in the sub-menu from 1024 px up; below it the "Mục" select of #pageTabs stays. */

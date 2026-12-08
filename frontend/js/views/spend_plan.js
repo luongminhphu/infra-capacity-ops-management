@@ -74,11 +74,10 @@ function bpRender() {
     ['export', true, 'data-bp-export', 'Xuất Excel', ''],
   ].filter(x => x[1]);
   const primary = (emptyPlan && editable ? items.find(x => x[0] === 'add') : items.find(x => ['submit', 'approve', 'apply', 'revise'].includes(x[0]))) || null;
-  const itemBtn = (x, cls) => `<button class="btn ${cls}" type="button" ${x[2]}${x[4]}>${x[3]}</button>`;
   const rest = items.filter(x => x !== primary);
   const actions = [
-    primary ? itemBtn(primary, 'btn-primary btn-sm') : '',
-    `<details class="bp-menu"><summary class="btn btn-secondary btn-sm">Thêm thao tác</summary><div class="bp-menu-list">${rest.map(x => itemBtn(x, 'btn-ghost btn-sm')).join('')}</div></details>`,
+    primary ? `<button class="btn btn-primary btn-sm" type="button" ${primary[2]}${primary[4]}>${primary[3]}</button>` : '',
+    uiMoreMenu(rest.map(x => ({ attr: x[2] + x[4], label: x[3] }))),
     editable ? '<button class="btn btn-ghost btn-sm btn-danger bp-delete" type="button" data-bp-act="delete">Xoá bản nháp</button>' : '',
   ].join('');
   const maxQ = Math.max(1, ...s.byQuarter);
@@ -363,8 +362,6 @@ function bpBind() {
   mount.addEventListener('click', async (e) => {
     if (spState.sub !== 'plan') return;
     const p = bpState.plan;
-    const menu = e.target.closest('.bp-menu');
-    if (menu && e.target.closest('button')) { menu.open = false; menu.querySelector('summary').focus(); }
     const create = e.target.closest('[data-bp-create]');
     if (create) {
       const y = create.dataset.bpCreate;

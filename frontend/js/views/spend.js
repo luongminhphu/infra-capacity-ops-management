@@ -9,11 +9,14 @@
    last filter of each list page (uiPref listFilter = JSON {page: query}, shape-checked by backend routers/home.py::_clean_list_filter). */
 /* Recently opened records (Ctrl K "Gần đây"): uiPref recentSpend = JSON [{type, code, title}], newest first, one per type + code, shape-checked by
    routers/home.py::_clean_recent_spend. type: opex capex contract proposal payment (code = contract code) docbundle item. */
+let spRecentTimer = 0;
+/* Written 1,5 s after the last call: J / K browsing opens each row through the same path, and only the row the user stops on counts. */
 function spRecent(type, code, title) {
-  let list;
-  try { list = JSON.parse(uiPref('recentSpend', '') || '[]'); } catch (err) { list = []; }
-  list = [{ type, code, title: String(title || '').slice(0, 120) }].concat((Array.isArray(list) ? list : []).filter(x => x.type !== type || x.code !== code)).slice(0, 8);
-  uiSetPref('recentSpend', JSON.stringify(list));
+  clearTimeout(spRecentTimer);
+  spRecentTimer = setTimeout(() => {
+    const list = [{ type, code, title: String(title || '').slice(0, 120) }].concat(recentSpendList().filter(x => x.type !== type || x.code !== code)).slice(0, RECENT_SPEND_MAX);
+    uiSetPref('recentSpend', JSON.stringify(list));
+  }, 1500);
 }
 const SP_OPEX_HASH = { vendor: 'ven' };
 const SP_OPEX_DEFAULT = { fy: '', status: 'open', category: '', vendor: '', costCenter: '', q: '', step: '' };
