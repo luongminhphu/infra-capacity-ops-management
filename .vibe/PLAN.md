@@ -28,7 +28,7 @@ chọn nhiều Opex + hoàn tác lần nhập Excel (X-9 + X-2, D19), tab trạn
 | ID | Mô tả (mục §6) | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
 | Q-1a | Phép tính dùng chung + test số: `fiscal.period_label` (D8) cho cashflow + heatmap, `budget_plan.summary.deltaText` (+ `_vn_pct` chung) → Excel kế hoạch đọc, `payments.budget_key`, `dc_assets` dùng `fiscal.add_months` (F3-5, F3-6) | — | TB | done |
-| Q-1b | `execution.for_report` trả `itemScope`; PDF / Excel Tổng quan có `scheduleOverLines` + `tone` (F3-5, F3-6) | Q-1a | Thấp | todo |
+| Q-1b | `execution.for_report` trả `itemScope`; PDF / Excel Tổng quan có `scheduleOverLines` + `tone` (F3-5, F3-6) | Q-1a | Thấp | doing |
 | Q-2 | Tổng quan: ẩn cột / dòng toàn 0, gộp bước 0, tách tiêu đề, dùng `itemScope`, "Xem bảng" không tràn 390, `uiChart` vẽ lại theo theme (D7); lời văn Hồ sơ chứng từ khi AI tắt + phụ đề thiếu hồ sơ; một dạng dòng bước Capex / HĐ / Đợt; Đợt không lặp "Chưa có hạn" (F3-1, F3-3, F3-4, F3-6) | Q-1b | TB | todo |
 | Q-3a | `spCodePicker` tìm phía server khi danh sách vượt trần (D6) (F3-6) | — | TB | doing |
 | Q-3b | Gộp helper `sp*`: `spMsg` thử `uiFieldError`; một handler tìm `.sp-search-row`; `spActionsHtml` nhận object; `spOverHtml` gộp `spOverSchedule` (F3-5) | Q-2, Q-3a | TB | todo |
