@@ -55,3 +55,11 @@
 - F6 một nguồn lỗi xoá cả cột → Accepted: chỉ ô chưa ok thành unknown; VM có ô missing/stale tính "chưa đủ" dù có ô unknown. (A-03b)
 - F7 nhánh `weak == "ip"` không thể xảy ra → bỏ, `weak` chỉ "name". Miễn trừ: gia hạn = UPDATE, hiện dòng của CI retired (A-04).
 - Q2 Fleet `updating` / `enrolling` → tính như online nếu check-in còn hạn. (A-03b)
+
+## C-13 Gate 2 A-03c + A-04 (commit 0d44050)
+- F1 [Blocker] nguồn Sophos lỗi → 100 % / 0 VM thiếu: Accepted → A-03f (nguồn không ok: pct/level None + `sourceOk` false, `_overall` bỏ cột đó; endpoint: coveragePct None + ghi chú, danh sách thiếu = finding P01 đang mở). Q1 tự quyết theo mặc định an toàn.
+- F2 [Major] Tổng hợp tài sản đếm khác: Accepted → A-03f (`licensing/summary` lấy cột Sophos của compliance). Q2 = có.
+- F3 match_pending đếm hết VM thiếu: Accepted → A-03f. F4 IP / HĐH dự phòng từ `c.cis`: Accepted → A-03f.
+- F5 tính lặp + prepare không try: Accepted → A-03f. F6: `code None` + chữ "7 ngày" → A-03f; lệch tạm thời khi miễn trừ / vCenter lỗi → ghi tài liệu A-06.
+- F7 strip lý do, IntegrityError, hạn theo ngày giờ VN: Accepted → A-03f; created_by ghi đè: Rejected (audit giữ người đặt ban đầu).
+- F8: `unmatched` → A-03d, trang → A-05; Excel ghi phạm vi owner → A-03f. Q3 (đợt P01 mới lần đầu) → ghi mô tả PR.
