@@ -2,7 +2,7 @@
 
 ## Mục tiêu
 Trang **Vận hành → Tuân thủ → Agent tiêu chuẩn**: ma trận VM (hàng, kèm IP) × agent tiêu chuẩn (cột: HSOC = Elastic Agent,
-Sophos, ManageEngine Endpoint Central / Patch), thống kê mỗi agent còn bao nhiêu VM thiếu + % đạt, xuất Excel nhanh; Trung tâm
+Sophos, ManageEngine Patch Manager Plus, ManageEngine ServiceDesk Plus), thống kê mỗi agent còn bao nhiêu VM thiếu + % đạt, xuất Excel nhanh; Trung tâm
 báo cáo có PDF Kỹ thuật / Điều hành + Excel. Đổi tên miền "Danh mục" → "Tài sản & Hệ thống".
 
 ## Ngoài phạm vi (làm sau, mỗi mục một PR, đã được chủ sản phẩm chọn 08/12)
@@ -16,11 +16,11 @@ cho VM thiếu agent (để sau khi số liệu thật ổn định). Agent khá
   Thêm vào quy tắc 1 CLAUDE.md trong cùng PR.
 - D2: Sophos **không** đọc lại: dùng kết quả ghép VM sẵn có `endpoint/service.matches` (ep_endpoint ↔ VM).
 - D3: Ghép agent ↔ VM của Elastic / MEEC dùng lại `endpoint/match.match` (MAC > FQDN > tên > IP, điểm + độ tin cậy) — không viết bộ ghép mới.
-- D4: Gói mới `backend/app/std_agents/` (C-07) theo khuôn `monitoring/` (Zabbix): `__init__` (Config, Error, KINDS), `fleet.py`, `meec.py`,
+- D4: Gói mới `backend/app/std_agents/` (C-07) theo khuôn `monitoring/` (Zabbix): `__init__` (Config, Error, KINDS), `fleet.py`, `pmp.py`,
   `models.py` (`agent_source_state`, `agent_host` — thay theo nguồn, giữ `first_seen`), `collector.py`, `demo_generator.py` (khớp VM demo,
   có ca thiếu / offline / trùng tên), `compliance.py` (một nguồn số cho trang / PDF / Excel). Ghép ở `cmdb/builder.py::_agents`
   (khuôn `_zabbix`) ghi `attrs.agents.<code>` lên CI VM; `compliance.py` chỉ đọc CI VM active (C-01).
-- D5: Danh mục agent cố định trong code `AGENTS = [{code: hsoc, label, kind: elastic}, {sophos, kind: sophos}, {meec, kind: meec}]`;
+- D5: Danh mục agent cố định trong code `AGENTS = [{code: hsoc, label, kind: elastic}, {sophos, kind: sophos}, {pmp, kind: pmp}, {sdp, kind: sdp}]`;
   agent mới = thêm một dòng + nguồn. Agent không có nguồn cấu hình → cột "Chưa có nguồn" (không tính %).
 - D6: Hàng = VM đang bật, không phải template (từ snapshot vCenter / Proxmox / Nutanix mới nhất), kèm IP (`vm_ip.attach`), cluster,
   hệ thống / owner; lọc owner (`OwnerScope`). Ô: `ok` (agent online, thấy ≤ 7 ngày) · `stale` (agent có nhưng không liên lạc > 7 ngày /
@@ -31,9 +31,10 @@ cho VM thiếu agent (để sau khi số liệu thật ổn định). Agent khá
 - D9: Báo cáo: `exports.py` 3 dòng (xlsx, pdf technical, pdf executive), thẻ ở Trung tâm báo cáo nhóm "Sức khoẻ & cấu hình hạ tầng",
   `report_agents.py`, `excel_agents.py`; nút Excel nhanh trên trang dùng cùng endpoint.
 
-- D10 (người dùng 08/12): HSOC đạt = có Elastic Agent online (không xét policy). ManageEngine on-prem, EC và PMP là hai máy chủ:
-  cùng kind `meec` (API 1.4 dùng chung), mỗi máy chủ một nguồn; cột ManageEngine = ok nếu thấy ở bất kỳ nguồn `meec` nào (ô ghi tên nguồn).
-  Xác thực: admin dán API key / authtoken tạo sẵn (không login qua API), chỉ GET, whitelist path, chỉ nhận `installation_status == 22` (C-02).
+- D10 (người dùng 08/12): HSOC đạt = có Elastic Agent online (không xét policy). Không có Endpoint Central: có **ServiceDesk Plus**
+  và **Patch Manager Plus** là hai server riêng → **hai cột**: `pmp` (Patch Manager Plus agent, API 1.4 `som/computers`, kind nguồn mới `pmp`,
+  admin dán authtoken tạo sẵn, chỉ GET, whitelist path, chỉ nhận `installation_status == 22`) và `sdp` (máy có trong kho tài sản SDP do agent quét —
+  dùng lại nguồn `sdp` đã có của `itsm/`, đọc thêm `GET /api/v3/workstations` chỉ GET; task A-01b, rủi ro Cao).
   Linux bắt buộc đủ 3 agent; ngoại lệ = miễn trừ từng VM.
 - D11: Ô thêm `unknown` (ghép ambiguous / CI chưa dựng / nguồn không ok — ngoài mẫu số) và `na` theo quy tắc P01 dùng chung
   (appliance / vCLS / VM mới < 7 ngày — ngoài mẫu số). Mẫu số = VM − na − exempt − unknown (C-03, C-04).
@@ -50,8 +51,9 @@ cho VM thiếu agent (để sau khi số liệu thật ổn định). Agent khá
 ## Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| A-01 | Gói `std_agents/`: Config/Error, models + đăng ký `models.py`, client Fleet (`fleet.py`) + MEEC (`meec.py`) chỉ GET, parser, demo, collector; test parser + allow | — | Cao | todo |
-| A-02 | Nối nguồn: `sources.py` kind `elastic` / `meec` (form Cài đặt → Nguồn dữ liệu, test kết nối), `Settings.agents()`, scheduler task, `source_status` nhóm "Agent", `orphans.py`, quy tắc 1 CLAUDE.md | A-01 | Cao | todo |
+| A-01 | Gói `std_agents/`: Config/Error, models + đăng ký `models.py`, client Fleet (`fleet.py`) + PMP (`pmp.py`) chỉ GET, parser, demo, collector; test parser + allow | — | Cao | todo |
+| A-01b | SDP: đọc kho máy (`GET /api/v3/workstations`) qua client `itsm/sdp.py` sẵn có, lưu `std_agent_host` kind `sdp` theo nguồn sdp, demo; test | A-01 | Cao | todo |
+| A-02 | Nối nguồn: `sources.py` kind `elastic` / `pmp` (form Cài đặt → Nguồn dữ liệu, test kết nối), `Settings.agents()`, scheduler task, `source_status` nhóm "Agent", `orphans.py`, quy tắc 1 CLAUDE.md | A-01 | Cao | todo |
 | A-03 | `cmdb/builder.py::_agents` + `std_agents/compliance.py` (ma trận + thống kê + miễn trừ, ghép qua `endpoint/match`, Sophos qua `endpoint/service.matches`, `na` qua P01 dùng chung) + bảng `agent_exemption`; test số liệu | A-01 | Cao | todo |
 | A-04 | Router `/api/agents/compliance` (+ `.xlsx`, `report.pdf?view=`), miễn trừ CRUD admin; `excel_agents.py`, `report_agents.py`; `exports.py`; regen api_client | A-03 | TB | todo |
 | A-05 | Frontend: routes (entry Tuân thủ, đổi tên miền), `views/agents.js` ma trận + thống kê + Excel nhanh + miễn trừ, Trung tâm báo cáo thẻ + `RPT_ACTIONS`, CSS cuối `modules.css` | A-04 | TB | todo |
