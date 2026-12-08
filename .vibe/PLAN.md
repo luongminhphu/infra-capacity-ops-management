@@ -1,5 +1,37 @@
 # Mục tiêu
-(chưa có tính năng đang làm — PR3 Tài chính đã đóng, xem HISTORY.md)
+Xử lý Hoãn §6 (F3-1..F3-7) sau PR #302: Tổng quan gọn ở 390, lời văn / dòng bước thống nhất, các điểm /simplify còn lại, biểu đồ theo theme,
+chọn nhiều Opex + hoàn tác lần nhập Excel (X-9 + X-2, D19), tab trạng thái Capex, test `backup-pdf` đầy trang. Critique Tài chính giữ ≥ 37/40 (H7 lên 4).
+
+# Ngoài phạm vi
+- Kiểm WebKit: container chỉ có Chromium, không được cài trình duyệt khác → giữ Hoãn (cần máy có Safari / WebKit).
+- Giải pháp & báo giá (`spend_quote.js`): không thêm liên kết / hành động. Chỉ đổi ô "Dự án Capex" sang `spCodePicker` (không phải liên kết) — xem D3.
+- Nháp tự động X-3, nhân bản X-10.
+
+# Ràng buộc & quyết định
+- D1: không đổi tên / xoá trường API đang có trong cùng bản phát hành (quy tắc 4: hai pod song song) — `capexPlanned`, `byCategory` của summary giữ; chỉ thêm `deltaText`, `itemScope`.
+- D2: X-2 theo GAP: `POST /api/spend/import/undo` (editor, đúng người nhập, ≤ 24 giờ), xoá mục chưa ai đụng (row_version ban đầu, không HĐ / đợt / file), một transaction, audit `source=import-undo`; mã lô `import_batch` cột nullable mới (dict `additive`). D19: editor xoá được dòng mình nhập.
+- D3: `spend_quote.js` chỉ thay ô gõ mã Capex bằng `spCodePicker` (cùng helper các form khác) — chủ sản phẩm cấm thêm liên kết / hành động, không cấm sửa ô nhập. Nếu Gate 1 thấy rủi ro thì bỏ.
+- D4: X-9 bulk chỉ sửa người phụ trách / email / trung tâm chi phí / loại; không tiền / ngày / trạng thái; ≤ 100 mục; all-or-nothing theo rowVersion; audit từng khoản.
+- D5: một cơ chế sheet trong `ui.js` thay cho nhánh riêng `#spDialog` — giữ nguyên hành vi Back (test `test_frontend_navigation.py`).
+
+# Tiêu chí hoàn thành
+- [ ] `cd backend && python -m pytest tests -q` pass, gồm `test_pdf_fill[backup-pdf]`; `node --check` JS sửa; pyflakes .py sửa
+- [ ] Test số: trục tháng / quý chung (cashflow + heatmap cùng nhãn), `deltaText` kế hoạch năm sau (vi-VN), undo nhập (nhập 3, sửa 1 → xoá 2 giữ 1; người khác / quá 24 giờ → 403 / 409), bulk Opex (409 nêu mã lệch, không đổi tiền)
+- [ ] `ui_audit.js` 1440 + 390 các trang Tài chính sạch; Tổng quan ở 390 ngắn hơn ≥ 30 % so với 6.772 px trên demo seed
+- [ ] Đổi theme: biểu đồ Tổng quan đổi màu không cần tải lại (Playwright)
+- [ ] Critique Tài chính ≥ 37/40, H7 = 4
+
+# Task
+| ID | Mô tả (mục §6) | Phụ thuộc | Rủi ro | Trạng thái |
+|----|-------|-----------|--------|------------|
+| Q-1 | Backend dùng chung: `fiscal.period_axis` cho `execution.cashflow` + `report._expiry_matrix`; `budget_plan.summary` thêm `deltaText` (dùng `_vn_pct` chuyển vào chỗ chung) → Excel kế hoạch đọc nó; `FieldError`/`bad` → `shared/errors.py` (spend/errors re-export bỏ); `payments.budget_key`; `itemScope` từ `execution.for_report`; PDF / Excel Tổng quan có `scheduleOverLines` + `tone`; `dc_assets` dùng `fiscal.add_months` (F3-5, F3-6) | — | TB | todo |
+| Q-2 | Tổng quan + lời văn + dòng bước: ẩn cột / dòng toàn 0, gộp bước 0, tách tiêu đề, dùng `itemScope`, "Xem bảng" không tràn 390 (ui.js), biểu đồ đổi theo theme; Hồ sơ chứng từ khi AI tắt, phụ đề thiếu hồ sơ; một dạng dòng bước Capex / HĐ / Đợt; Đợt không lặp "Chưa có hạn" (F3-1, F3-3, F3-4, F3-6) | Q-1 | Thấp | todo |
+| Q-3 | Frontend dùng chung: `spMsg` thử `uiFieldError`; một handler tìm `.sp-search-row`; `spActionsHtml` nhận object; `spOverHtml` gộp `spOverSchedule`; một đọc `recentSpend`; cache `spCodeLists` (xoá khi tạo); `bp-menu` → `uiMoreMenu`; J / K không ghi Gần đây; `spCodePicker` tìm phía server khi danh sách vượt trần; ô Capex ở `spend_quote.js` (D3) (F3-5, F3-6) | Q-2 | TB | todo |
+| Q-4 | Một cơ chế sheet trong `ui.js` (bỏ nhánh `#spDialog` riêng ở popstate / `uiPaneOrDialog` / `uiPanelDialog` / `uiMarkDirty`) (F3-5, D5) | Q-3 | Cao | todo |
+| Q-5 | X-2 hoàn tác lần nhập Excel: cột `import_batch` (Opex / Capex / HĐ / đợt), `POST /api/spend/import/undo`, nút "Hoàn tác lần nhập" ở kết quả nhập, test (F3-2, D2) | — | Cao | todo |
+| Q-6 | X-9 chọn nhiều Opex (`POST /api/spend/opex/bulk`, thanh chọn, `x` / Shift) + tab trạng thái Capex (`spViews`) (F3-2, D4) | Q-3 | Cao | todo |
+| Q-7 | `test_pdf_fill[backup-pdf]`: trang 4 đầy ≥ 0,85 (F3-7) | — | Thấp | todo |
+| Q-8 | Critique Tài chính lại (≥ 37, H7 = 4), /simplify, /security-review, docs, HISTORY | Q-1..Q-7 | — | todo |
 
 # Hoãn (rà soát 07/12/2026 — nguồn duy nhất cho việc hoãn; làm xong thì xoá dòng)
 
