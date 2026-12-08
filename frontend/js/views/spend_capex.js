@@ -83,7 +83,6 @@ function cpxRender() {
 }
 
 const cpxApply = async () => { spFilterSave('capex', cpxState.filter, CPX_DEFAULT); await cpxLoad(); await cpxShow(); };
-let cpxSearchTimer = null;
 function cpxBind() {
   if (cpxState.bound) return;
   cpxState.bound = true;
@@ -94,15 +93,7 @@ function cpxBind() {
     cpxState.filter[el.dataset.cpxFilter] = el.value;
     await cpxApply();
   });
-  mount.addEventListener('input', (e) => {
-    const el = e.target.closest('[data-cpx-filter="q"]');
-    if (!el) return;
-    clearTimeout(cpxSearchTimer);
-    cpxSearchTimer = setTimeout(async () => {
-      cpxState.filter.q = el.value.trim(); await cpxApply();
-      const box = $('[data-cpx-filter="q"]'); if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
-    }, 350);
-  });
+  mount.addEventListener('input', spSearchHandler('[data-cpx-filter="q"]', async (q) => { cpxState.filter.q = q; await cpxApply(); }));
   mount.addEventListener('click', (e) => {
     if (spState.sub === 'capex' && e.target.closest('[data-sp-filter-clear]')) { Object.assign(cpxState.filter, CPX_DEFAULT); cpxState.stepLabel = ''; return cpxApply(); }
     const view = e.target.closest('[data-cpx-view]');
@@ -188,7 +179,7 @@ async function cpxOpenDetail(code, focus) {
     ${spRefsHtml(p.refs)}
     ${spExecHtml(p.execution, p.contracts, spCan('approver') ? '<button class="btn btn-ghost btn-sm" type="button" data-pp-import-for="1"><i data-lucide="upload"></i>Nhập tờ trình đã duyệt (PDF)</button>' : '')}
     ${dbLinkedBlock('capex', p.id)}`;
-  const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
+  const btn = (attr, label, cls = 'btn-secondary') => ({ attr, label, cls });
   const moves = (CPX_MOVES[p.status] || []).filter(([, , role]) => spCan(role));
   // closing and confirming Opex are occasional: in ⋯ unless the step bar names no other action
   const rare = [
@@ -371,6 +362,6 @@ async function cpxOpenForm(p) {
         } };
       }
       cpxReconcileMsg(saved.reconcile, head, { undo });
-    } catch (err) { if (!uiFieldError($('#cpxForm'), err)) spMsg(err.message); }
+    } catch (err) { spMsg(err, false, null, { form: $('#cpxForm') }); }
   });
 }

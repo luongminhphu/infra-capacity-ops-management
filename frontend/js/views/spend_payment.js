@@ -16,7 +16,7 @@ function payPrefetch(code) {
   payPrefetched = { code, p };
 }
 
-const payBtn = (attr, label, cls = 'btn-ghost', title = '') => `<button class="btn ${cls} btn-sm" type="button" ${attr}${title ? ` title="${esc(title)}"` : ''}>${label}</button>`;
+const payBtn = (attr, label, cls = 'btn-ghost', title = '') => ({ attr: `${attr}${title ? ` title="${esc(title)}"` : ''}`, label, cls });
 /* Next step per instalment status (the viewer's role decides button vs "Chờ …"); paid = done. One table, no workflow chain in JS. */
 const PAY_STEP = { pending: ['editor', 'Nộp hồ sơ', 'data-pay-submit'], submitted: ['approver', 'Ghi nhận đã thanh toán', 'data-pay-paid'] };
 const payHead = (p) => { const st = PAY_STEP[p.status]; return spHead({ next: st && { label: st[1] }, role: st && st[0], doneLabel: (PAY_STATUS[p.status] || ['', p.statusLabel])[1] }); };
@@ -127,7 +127,7 @@ async function payRender(code) {
       <span>${d.contractValue ? `Còn lại: <b>${spMoney(d.contractValue - d.paidTotal)}</b>` : `Còn theo lịch: <b>${spMoney(d.remaining)}</b>`}</span>
       ${d.overdue ? `<span>${spPill('crit', `${d.overdue} đợt quá hạn`)}</span>` : ''}
     </div>
-    ${spOverSchedule(d).over ? `<p class="bk-wrap">${spOverHtml(d)}</p>` : diff ? `<p class="muted-sub bk-wrap">Tổng các đợt nhỏ hơn giá trị Opex / Capex ${spMoney(Math.abs(diff))}.</p>` : ''}
+    ${spOverHtml(d, (h) => `<p class="bk-wrap">${h}</p>`) || (diff ? `<p class="muted-sub bk-wrap">Tổng các đợt nhỏ hơn giá trị Opex / Capex ${spMoney(Math.abs(diff))}.</p>` : '')}
     ${rows || `<p class="muted-sub">Chưa có đợt thanh toán. Hợp đồng đã ký thì lập lịch theo mẫu, rồi nộp hồ sơ từng đợt và ghi nhận thanh toán.</p>${spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-ct-plan="1">Lập lịch theo mẫu</button>' : ''}`}
     ${form}
     ${spCan('editor') && !form ? '<button class="btn btn-ghost btn-sm" type="button" id="payNew"><i data-lucide="plus"></i>Thêm đợt thanh toán</button>' : ''}`;
@@ -168,7 +168,7 @@ function payFormSync(fromBox) {
 /* `mount` = element whose clicks are handled; `reload` redraws it after a change (the contract dialog, or the instalment pane). */
 function payBind(code, mount, reload) {
   // `done` = confirmation shown after the redraw; `undo` = inverse command (only when the role allows it)
-  const run = async (fn, done, undo) => { try { await fn(); await reload(); if (done) spMsg(done, true, null, { undo }); } catch (err) { if (!uiFieldError(mount, err)) spMsg(err.message); } };
+  const run = async (fn, done, undo) => { try { await fn(); await reload(); if (done) spMsg(done, true, null, { undo }); } catch (err) { spMsg(err, false, null, { form: mount }); } };
   const seq = (id) => (payState.data.items.find(x => String(x.id) === String(id)) || {}).seq;
   const ids = (v) => v.split(':');
   mount.onclick = async (e) => {

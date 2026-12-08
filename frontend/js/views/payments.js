@@ -50,7 +50,7 @@ async function renderPaymentsPage(keepPane, reuse) {
       <span class="sp-li-t">${esc(payName(p))}</span>
       <span class="sp-li-r"><b class="num">${uiMoney(p.amount, 'VND', 3)}</b>${p.status === 'paid' ? esc(p.statusLabel) : esc(payDue(p))}</span>
       <span class="sp-li-m">${esc(p.contractCode)}${p.contractTitle ? ` · ${esc(p.contractTitle)}` : ''} · ${esc(p.vendor || 'chưa có nhà cung cấp')}${p.dueDate ? ` · hạn ${esc(spDateSafe(p.dueDate))}` : ''} · hồ sơ ${esc(p.docsDone)}/${esc(p.docsTotal)}${p.status === 'pending' && p.requiredMissing.length && p.reached === false ? ` · Chờ hợp đồng${p.nextStep ? `: ${esc(p.nextStep)}` : ''}` : ''}</span>
-      ${spOverSchedule(p).over ? `<span class="sp-li-s">${spOverHtml(p)}</span>` : ''}
+      ${spOverHtml(p, (h) => `<span class="sp-li-s">${h}</span>`)}
       <span class="sr-only">${esc(p.statusLabel)}; ${esc(payDue(p))}</span></li>`;
   const groups = payBuckets(d.items).map(g => `<li class="hm-group" role="presentation"><span>${esc(g.label)}</span><span class="num">${uiMoney(g.sum, 'VND', 3)}</span></li>${g.items.map(row).join('')}`).join('');
   const g = d.global || { open: 0, overdue: 0, missingDocs: 0, openTotal: d.openTotal || 0 };
@@ -104,12 +104,12 @@ async function payShowItem(row) {
   const lead = `<p class="pay-pane-lead">${spRefLink(code)} ${esc(row.contractTitle || '')}${row.vendor ? ` · ${esc(row.vendor)}` : ''}</p>
     <div class="pay-summary"><span>Số tiền: <b>${spMoney(it.amount)}</b></span>
       <span>${it.status === 'paid' ? '' : spPill(it.tone, it.dueLabel)}${it.dueDate ? ` Hạn ${spDate(it.dueDate)}` : ''}</span>
-      ${spOverSchedule(row).over ? `<span>${spOverHtml(row)}</span>` : ''}
+      ${spOverHtml(row, (h) => `<span>${h}</span>`)}
       ${payHead(it).done ? '' : `<span>${spStatus(...(PAY_STATUS[it.status] || ['na', it.statusLabel]))}</span>`}</div>`;
   // a contract not yet signed: the step is the contract's (row.nextStep), not "Nộp hồ sơ"
   const waiting = it.status === 'pending' && it.reached === false;
   const actions = spActionsHtml({
-    primary: waiting ? `<button class="btn btn-primary btn-sm" type="button" data-pay-contract="1">Mở hợp đồng${row.nextStep ? `: ${esc(row.nextStep)}` : ''}</button>` : payPrimary(it, 'btn-primary'),
+    primary: waiting ? { attr: 'data-pay-contract="1"', label: `Mở hợp đồng${row.nextStep ? `: ${esc(row.nextStep)}` : ''}`, cls: 'btn-primary' } : payPrimary(it, 'btn-primary'),
     state: waiting ? '' : payStateText(it), secondary: waiting ? [] : [{ attr: 'data-pay-contract="1"', label: 'Mở hợp đồng' }], more: payMore(it) });
   const host = uiPaneOrDialog('#ctDetail', esc(payName(row)), code, `${lead}<div class="pay-item open"><div class="pay-body">${payItemHtml(it, code, true)}</div></div>`, actions);
   dbHydrate(host); payBulkHydrate(host.querySelectorAll('.pay-item'));
@@ -124,15 +124,10 @@ async function payShowItem(row) {
   };
 }
 
-let paySearchTimer = null;
 function payBindList() {
   const mount = $('#spendMount');
-  mount.oninput = (e) => {
-    if (spState.sub !== 'payments' || !e.target.closest('#payQ')) return;
-    clearTimeout(paySearchTimer);
-    const v = e.target.value;
-    paySearchTimer = setTimeout(async () => { payListState.q = v; await renderPaymentsPage(true, true); const b = $('#payQ'); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }, 250);
-  };
+  const onSearch = spSearchHandler('#payQ', async (q) => { payListState.q = q; await renderPaymentsPage(true, true); });
+  mount.oninput = (e) => { if (spState.sub === 'payments') onSearch(e); };
   mount.onclick = (e) => {
     if (spState.sub !== 'payments') return;
     const f = e.target.closest('[data-paylist]');

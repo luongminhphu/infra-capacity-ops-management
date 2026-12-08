@@ -50,6 +50,19 @@ const spFilterChip = (labels) => labels.length
 /* One list toolbar for every Tài chính list: [view group] … [secondary action] [primary action]; the search row sits under it. */
 const spViews = (attr, current, items, label = 'Chế độ xem') => `<div class="hm-views" role="group" aria-label="${esc(label)}">${items.map(([v, html]) => `<button class="hm-view" type="button" ${attr}="${esc(v)}" aria-pressed="${current === v}">${html}</button>`).join('')}</div>`;
 /* The search row of every list: a visible short label "Tìm" (MASTER §6), the input, then `extra` (e.g. the Lọc popover). */
+/* Input handler for a .sp-search-row box: debounce 250 ms, run onSearch(trimmed value), then give the box focus back with the caret at the end. */
+function spSearchHandler(selector, onSearch) {
+  let timer = null;
+  return (e) => {
+    const el = e.target.closest(selector);
+    if (!el) return;
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      await onSearch(el.value.trim());
+      const box = $(selector); if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
+    }, 250);
+  };
+}
 const spSearchRow = (id, attrs, extra = '') => `<div class="sp-search-row"><label class="sp-search-lbl" for="${id}">Tìm</label><input id="${id}" type="search" ${attrs}>${extra}</div>`;
 const spToolbar = (views, actions = '') => views || actions ? `<div class="hm-toolbar">${views || '<span class="src-spacer"></span>'}${actions}</div>` : '';
 
@@ -151,8 +164,8 @@ function spWfHead(wf, cmd) {
 }
 const spStepLine = (st) => st ? (st.index ? `Bước ${st.index}/${st.total} · ${esc(st.label)}` : esc(st.label || 'Hoàn tất')) : '';
 /* Instalments above the contract value (`scheduleOver` from the server, đ): the one level (THEO DÕI) and sentence everywhere. */
-const spOverSchedule = (o) => { const amount = Number(o && o.scheduleOver) || 0; return { over: amount > 0, amount }; };
-const spOverHtml = (o) => { const { over, amount } = spOverSchedule(o); return over ? `${uiLevelPill('warn')} Lịch đợt vượt giá trị HĐ ${spMoney(amount)}` : ''; };
+/* '' when the schedule does not exceed the value; `wrap` puts the message in its element only then. */
+const spOverHtml = (o, wrap = (h) => h) => { const amount = Number(o && o.scheduleOver) || 0; return amount > 0 ? wrap(`${uiLevelPill('warn')} Lịch đợt vượt giá trị HĐ ${spMoney(amount)}`) : ''; };
 const spRefLink = (c) => `<button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-ref="${esc(c)}">${esc(c)}</button>`;
 function spRefsHtml(refs) {
   if (!refs) return '';
@@ -412,7 +425,6 @@ function spRenderPage() {
   if (!(spPendingLink && spPendingLink.kind === 'code' && !/^(CPX|HD|TT|BG|CTVP|DAIT)-/.test(spPendingLink.value))) return uiShowFirst(l.items.map(it => it.code), spState.selected, spOpenDetail, '#spDetail');
 }
 
-let spSearchTimer = null;
 function spBindPage() {
   const mount = $('#spendMount');
   if (spState.bound) return;
@@ -424,16 +436,7 @@ function spBindPage() {
     spState.filter[el.dataset.spFilter] = el.value;
     await apply();
   });
-  mount.addEventListener('input', (e) => {
-    const el = e.target.closest('[data-sp-filter="q"]');
-    if (!el) return;
-    clearTimeout(spSearchTimer);
-    spSearchTimer = setTimeout(async () => {
-      spState.filter.q = el.value.trim();
-      await apply();
-      const box = $('[data-sp-filter="q"]'); if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
-    }, 350);
-  });
+  mount.addEventListener('input', spSearchHandler('[data-sp-filter="q"]', async (q) => { spState.filter.q = q; await apply(); }));
   mount.addEventListener('click', async (e) => {
     const view = e.target.closest('[data-sp-view]');
     if (view) { spState.filter.status = view.dataset.spView; return apply(); }
@@ -463,6 +466,7 @@ async function spRefresh({ open } = {}) {
 /* `text` may be an ApiError. A lost optimistic lock (409 "người khác sửa") keeps the typed data on screen and offers
    "Mở bản mới nhất" (`reopen` loads the current record after uiMayLeave); the form is never closed or marked clean. */
 function spMsg(text, ok, reopen, opts) {
+  if (opts && opts.form && uiFieldError(opts.form, text)) return;   // a server error naming a field lands on that field
   const dlg = $('#spDialog');
   const el = (opts && opts.target && $(opts.target)) || (dlg && dlg.open && $('#spDialogMsg', dlg)) || $('#spDialogMsg');
   if (!el) return;
@@ -493,21 +497,19 @@ function spMsg(text, ok, reopen, opts) {
 /* `text` of the delete confirmation + its undo goes above the list (selector `#spListMsg`): it outlives the closed detail and shows on an empty list. */
 const spListNotice = (text, undo) => spMsg(text, true, null, { undo, target: '#spListMsg' });
 const SP_MAX_BUTTONS = 4;
-/* Head of every Finance detail pane / dialog (D16): ([primary] | state) [secondary…] [⋯ more]. A primary / secondary entry is ready button
-   HTML or { attr, label, cls }; `state` = plain text ("Chờ …" / "Đã xong — …", spHead) shown as a neutral tag when there is no primary;
+/* Head of every Finance detail pane / dialog (D16): ([primary] | state) [secondary…] [⋯ more]. A primary / secondary entry is { attr, label, cls, after? } (`after` = HTML next to the button, which then stays out of ⋯); `state` = plain text ("Chờ …" / "Đã xong — …", spHead) shown as a neutral tag when there is no primary;
    `more` = [{ attr, label, danger, title }] for rare / destructive commands (Xoá, Ngừng, Huỷ…); labels are fixed strings, not user data. */
 function spActionsHtml({ primary = '', state = '', secondary = [], more = [] }) {
-  const b = (x) => typeof x === 'string' ? x : `<button class="btn ${x.cls || 'btn-secondary'} btn-sm" type="button" ${x.attr}>${x.label}</button>`;
-  const head = primary || (state ? uiTag(state) : '');
+  const b = (x) => `<button class="btn ${x.cls || 'btn-secondary'} btn-sm" type="button" ${x.attr}>${x.label}</button>${x.after || ''}`;
   // at most SP_MAX_BUTTONS buttons (⋯ included): the last plain buttons move into the ⋯ menu with the same attributes
-  const item = (x) => { if (typeof x !== 'string') return { attr: x.attr, label: x.label }; const m = x.match(/^<button class="btn[^"]*" type="button" ([^>]*)>(.*)<\/button>$/s); return m && { attr: m[1], label: m[2] }; };
+  const item = (x) => !x.after && { attr: x.attr, label: x.label };
   let list = secondary.filter(Boolean), extra = [];
   const room = SP_MAX_BUTTONS - (primary ? 1 : 0);
   if (list.length + (more.some(Boolean) ? 1 : 0) > room) {
     const cut = list.slice(room - 1).map(item);
     if (cut.every(Boolean)) { extra = cut; list = list.slice(0, room - 1); }
   }
-  return `<div class="sp-actions">${[head, ...list].filter(Boolean).map(b).join('')}${uiMoreMenu([...extra, ...more])}</div>`;
+  return `<div class="sp-actions">${primary ? b(primary) : state ? uiTag(state) : ''}${list.map(b).join('')}${uiMoreMenu([...extra, ...more])}</div>`;
 }
 /* spCodePicker: pick an Opex / Capex / contract by typing a code or a name (combobox + listbox).
    options [{code, title, status, kind}]; the real value sits in a hidden input named `name` (comma-joined when multiple),
@@ -778,7 +780,7 @@ async function spOpenDetail(code, focus) {
     <h3 class="sp-h">Thiết bị liên quan</h3>${assets}
     <h3 class="sp-h">File đính kèm</h3>${filesHtml}
     <details class="sp-history" id="spHistory"><summary>Lịch sử thay đổi</summary><div class="muted-sub">Đang tải…</div></details>`;
-  const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
+  const btn = (attr, label, cls = 'btn-secondary') => ({ attr, label, cls });
   const renewIsStep = nx && nx.action === 'renew';
   const actions = spActionsHtml({
     primary: head.primary ? btn(cmd ? 'id="spConfirm"' : renewIsStep ? 'id="spRenew"' : 'id="spNext"', head.primary, 'btn-primary') : '',
@@ -978,7 +980,7 @@ async function spOpenForm(it) {
         await spRefresh({ open: saved.code });
       } };
       spMsg(`Đã lưu ${saved.code}`, true, null, { undo });
-    } catch (err) { if (!uiFieldError(form, err)) spMsg(err, false, it && (async () => spOpenForm(await api.spend.getOpex(it.code)))); }
+    } catch (err) { spMsg(err, false, it && (async () => spOpenForm(await api.spend.getOpex(it.code))), { form }); }
   });
 }
 
@@ -1010,7 +1012,7 @@ function spOpenRenew(it) {
       const n = await api.spend.renewOpex(it.code, { body: p });
       await spRefresh({ open: n.code });
       spMsg(`Đã tạo khoản gia hạn ${n.code}`, true);
-    } catch (err) { if (!uiFieldError(rf, err)) spMsg(err, false, () => spOpenDetail(it.code)); }
+    } catch (err) { spMsg(err, false, () => spOpenDetail(it.code), { form: rf }); }
   });
 }
 

@@ -43,7 +43,7 @@ function ctRender() {
       <span class="sp-li-r"><b>${c.step && c.step.key === 'upload' ? 'chưa có bản' : c.currentVersion ? `v${esc(c.currentVersion)}` : esc((CT_STATUS[c.status] || ['', c.statusLabel])[1])}</b>${esc(spTime(c.updatedAt))}</span>
       <span class="sp-li-m">${esc(c.code)} · ${esc(c.vendorName || 'chưa có nhà cung cấp')} · ${c.linkKind === 'opex' ? 'Opex' : 'Capex'} ${esc(c.linkCode || '')} ${c.value == null ? '' : ` · giá trị ${uiMoney(c.value)}`} · đã trả ${uiMoney(c.paid)} / ngân sách ${c.linkBudget == null ? '—' : uiMoney(c.linkBudget)}${ctPurgeText(c) ? ` · ${esc(ctPurgeText(c))}` : ''}</span>
       ${c.step && c.step.key !== 'done' ? `<span class="sp-li-s">${spStepLine(c.step)}</span>` : ''}
-      ${spOverSchedule(c).over ? `<span class="sp-li-s">${spOverHtml(c)}</span>` : ''}
+      ${spOverHtml(c, (h) => `<span class="sp-li-s">${h}</span>`)}
       <span class="sr-only">${esc((CT_STATUS[c.status] || ['', c.statusLabel])[1])}</span></li>`;
   const groups = Object.keys(CT_STATUS).map(k => {
     const g = list.filter(c => c.status === k);
@@ -99,7 +99,6 @@ async function ctShow() {
   await uiShowFirst((ctState.list || []).map(c => c.code), ctState.selected, ctOpenDetail);
 }
 
-let ctSearchTimer = null;
 function ctBind() {
   if (ctState.bound) return;
   ctState.bound = true;
@@ -109,15 +108,7 @@ function ctBind() {
     if (!el || el.dataset.ctFilter === 'q') return;
     ctState.filter[el.dataset.ctFilter] = el.value; await ctLoad(); await ctShow();
   });
-  mount.addEventListener('input', (e) => {
-    const el = e.target.closest('[data-ct-filter="q"]');
-    if (!el) return;
-    clearTimeout(ctSearchTimer);
-    ctSearchTimer = setTimeout(async () => {
-      ctState.filter.q = el.value.trim(); await ctLoad(); await ctShow();
-      const box = $('[data-ct-filter="q"]'); if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
-    }, 350);
-  });
+  mount.addEventListener('input', spSearchHandler('[data-ct-filter="q"]', async (q) => { ctState.filter.q = q; await ctLoad(); await ctShow(); }));
   mount.addEventListener('click', async (e) => {
     if (spState.sub !== 'contracts') return;
     const view = e.target.closest('[data-ct-view]');
@@ -158,7 +149,7 @@ async function ctOpenCreate(prefill) {
     const payload = { title: fd.title, note: fd.note, vendorName: fd.vendorName || undefined, proposalCode: fd.proposalCode || undefined };
     payload[($('#ctCode').dataset.kind || p.kind) === 'capex' ? 'capexCode' : 'opexCode'] = fd.code;
     try { const c = await api.spendContracts.createContract({ body: payload }); $('#spDialog').close(); ctState.selected = c.code; await ctRefresh(); ctOpenDetail(c.code); }
-    catch (err) { if (!uiFieldError($('#ctForm'), err)) spMsg(err.message); }
+    catch (err) { spMsg(err, false, null, { form: $('#ctForm') }); }
   });
 }
 
@@ -219,7 +210,7 @@ async function ctOpenDetail(code, focus) {
       ${rel.quotes.map(r => `<li>Gói báo giá ${esc(r.code)} · ${esc(r.title)}</li>`).join('')}</ul>` : '';
   const st = c.step, nx = st && st.key !== 'done' && spCan(st.role) ? st : null;
   const head = st ? spHead({ next: st.key === 'done' ? null : st, doneLabel: c.statusLabel }) : {};
-  const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
+  const btn = (attr, label, cls = 'btn-secondary') => ({ attr, label, cls });
   const negotiate = c.status === 'draft' && spCan('editor') && c.currentVersion;
   const valueDd = `${c.value == null ? '—' : spMoney(c.value)}${c.valueSource ? `<span class="muted-sub">${esc(c.valueSource)}</span>` : ''}
      `;
@@ -354,7 +345,7 @@ function ctValueDialog(c, reopen) {
     const err = uiRangeError($('#ctValue'), 1, CT_MAX_MONEY, 'Giá trị', true);
     if (err) { spMsg(err); return; }
     try { await api.spendContracts.setValue(c.code, { body: { value: Number($('#ctValue').value), note: $('#ctValueNote').value } }); $('#spDialog').close(); await reopen(); }
-    catch (err) { if (!uiFieldError($('#ctValue').form, err)) spMsg(err.message); }
+    catch (err) { spMsg(err, false, null, { form: $('#ctValue').form }); }
   });
 }
 

@@ -31,7 +31,7 @@ chọn nhiều Opex + hoàn tác lần nhập Excel (X-9 + X-2, D19), tab trạn
 | Q-1b | `execution.for_report` trả `itemScope`; PDF / Excel Tổng quan có `scheduleOverLines` + `tone` (F3-5, F3-6) | Q-1a | Thấp | done |
 | Q-2 | Tổng quan: ẩn cột / dòng toàn 0, gộp bước 0, tách tiêu đề, dùng `itemScope`, "Xem bảng" không tràn 390, `uiChart` vẽ lại theo theme (D7); lời văn Hồ sơ chứng từ khi AI tắt + phụ đề thiếu hồ sơ; một dạng dòng bước Capex / HĐ / Đợt; Đợt không lặp "Chưa có hạn" (F3-1, F3-3, F3-4, F3-6) | Q-1b | TB | done |
 | Q-3a | `spCodePicker` tìm phía server khi danh sách vượt trần (D6) (F3-6) | — | TB | done |
-| Q-3b | Gộp helper `sp*`: `spMsg` thử `uiFieldError`; một handler tìm `.sp-search-row`; `spActionsHtml` nhận object; `spOverHtml` gộp `spOverSchedule` (F3-5) | Q-2, Q-3a | TB | doing |
+| Q-3b | Gộp helper `sp*`: `spMsg` thử `uiFieldError`; một handler tìm `.sp-search-row`; `spActionsHtml` nhận object; `spOverHtml` gộp `spOverSchedule` (F3-5) | Q-2, Q-3a | TB | done |
 | Q-3c | `bp-menu` → `uiMoreMenu`; J / K không ghi Gần đây; một đọc `recentSpend` (F3-5, F3-6) | Q-3b | Thấp | todo |
 | Q-5a | Tách `service.delete_opex` / `capex.delete_project` (guard + xoá con, không commit) khỏi router, thêm guard QuoteRequest / RenovationProject / DocLink cho Capex; hành vi route giữ nguyên | — | Cao | done |
 | Q-5b | X-2 hoàn tác nhập Opex / Capex theo D2: cột `import_batch`, `POST /api/spend/import/undo`, "Lần nhập gần đây của tôi", nút ở kết quả nhập, test (F3-2) | Q-5a | Cao | done → Q-5c |
