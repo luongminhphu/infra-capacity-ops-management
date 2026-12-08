@@ -40,6 +40,10 @@ cho VM thiếu agent (để sau khi số liệu thật ổn định). Agent khá
   (appliance / vCLS / VM mới < 7 ngày — ngoài mẫu số). Mẫu số = VM − na − exempt − unknown (C-03, C-04).
 - D12: PDF hai path riêng `report-technical.pdf` / `report-executive.pdf` (C-06).
 
+- D13 (người dùng 08/12): mức % đạt mỗi agent: ≥ 95 AN TOÀN, ≥ 85 THEO DÕI, ≥ 70 CẢNH BÁO, thấp hơn VƯỢT NGƯỠNG.
+  Giao diện theo bản nháp đã duyệt (https://claude.ai/artifact/U9xWpGVkGMrQEQgHgQWD6A): dòng kết luận, thẻ mỗi agent, bộ lọc,
+  ma trận cột VM · IP dính trái, ô glyph + nhãn, cột tổng "Đạt x/y", VM thiếu nhiều xếp đầu; tab Miễn trừ.
+
 ## Tiêu chí hoàn thành
 - [ ] `cd backend && python -m pytest tests -q` pass; test mới: parser Fleet + MEEC (fixture JSON), allow chặn POST/PUT/DELETE,
       ma trận + % với số liệu cụ thể (vd 10 VM, 2 thiếu HSOC, 1 miễn trừ → 7/9 = 77,8 %), demo đủ 3 cột.
