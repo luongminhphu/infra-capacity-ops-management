@@ -23,8 +23,7 @@ from sqlalchemy.orm import Session
 from ..models import User
 from . import codes, fiscal, service
 from .models import (
-    CapexItem, CapexProject, Contract, DocLink, OpexAsset, OpexAttachment, OpexItem, Proposal, ProposalOpex, QuoteRequest,
-    RenovationProject, SpendCategory, SpendReminderLog,
+    CapexItem, CapexProject, Contract, DocLink, OpexItem, Proposal, ProposalOpex, QuoteRequest, RenovationProject, SpendCategory,
 )
 from .settings import SpendSettings
 
@@ -107,9 +106,7 @@ def _plan_fields(o: OpexItem) -> Dict[str, object]:
 
 
 def _delete_opex(db: Session, o: OpexItem) -> None:
-    db.query(OpexAttachment).filter(OpexAttachment.opex_id == o.id).delete(synchronize_session=False)
-    db.query(OpexAsset).filter(OpexAsset.opex_id == o.id).delete(synchronize_session=False)
-    db.query(SpendReminderLog).filter(SpendReminderLog.opex_id == o.id).delete(synchronize_session=False)
+    service.delete_opex_children(db, [o.id])
     db.delete(o)
 
 
@@ -135,8 +132,9 @@ def delete_project(db: Session, p: CapexProject, user: User, request: Optional[R
     if keep_doc_links and links.first():
         raise HTTPException(409, "Dự án đã có hồ sơ chứng từ liên kết — giữ lại.")
     links.delete(synchronize_session=False)
+    service.delete_opex_children(db, [o.id for o in opex])
     for o in opex:
-        _delete_opex(db, o)
+        db.delete(o)
     db.flush()
     db.query(CapexItem).filter(CapexItem.project_id == p.id).delete(synchronize_session=False)
     service.audit(db, user, request, "spend.capex.delete", code=p.code, name=p.name, removedOpex=[o.code for o in opex])

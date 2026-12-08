@@ -225,7 +225,8 @@ def _expiry_matrix(cells: Dict[Any, List[int]], lo: dt.date, hi: dt.date, start_
 
 
 def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings,
-                        today: Optional[dt.date] = None) -> Dict[str, Any]:
+                        today: Optional[dt.date] = None, cashflow: bool = True) -> Dict[str, Any]:
+    """`cashflow` False (PDF / Excel) skips the monthly instalment series only the web chart reads."""
     today = today or fiscal.today_vn()
     lk = service.Lookups(db)
     rows = _rows(db, filters, lk)
@@ -325,6 +326,15 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
     else:
         headline = f"Tổng ngân sách theo bộ lọc: {service.money_vn(total)} ({len(rows)} dòng)."
 
+    # paid / scheduled count whole items: a category / vendor / amount filter shrinks only the budget side (itemScope False)
+    ex = execution.for_report(db, rows, filters["fiscalYears"], cfg.fiscal_start_month,
+                              item_scope=not (filters["categoryIds"] or filters["vendorIds"]
+                                              or filters["amountMin"] is not None or filters["amountMax"] is not None),
+                              with_cashflow=cashflow)
+    if ex["itemScope"]:       # one source per year for the page, the PDF and the Excel
+        done = {e["fiscalYear"]: e for e in ex["byYear"]}
+        for y in years:
+            y["scheduled"], y["paid"] = (done.get(y["fiscalYear"]) or {}).get("scheduled", 0), (done.get(y["fiscalYear"]) or {}).get("paid", 0)
     return {
         "generatedFor": today.isoformat(), "currentFiscalYear": cur, "filters": public_filters(filters),
         "headline": headline,
@@ -337,10 +347,7 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
                       "items": [{k: r[k] for k in ("code", "title", "fiscalYear", "vendor", "capexCode", "status",
                                                    "statusLabel", "amountGross")} for r in from_capex]},
         "topVendors": top, "decisions": decisions, "rows": rows,
-        # paid / scheduled count whole items: a category / vendor / amount filter shrinks only the budget side (itemScope False)
-        "execution": execution.for_report(db, rows, filters["fiscalYears"], cfg.fiscal_start_month,
-                                          item_scope=not (filters["categoryIds"] or filters["vendorIds"]
-                                                          or filters["amountMin"] is not None or filters["amountMax"] is not None)),
+        "execution": ex,
     }
 
 

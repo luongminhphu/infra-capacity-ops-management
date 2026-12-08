@@ -218,3 +218,21 @@ def test_item_scope_flag_and_exports_carry_schedule_over_lines(flows, data):
     assert levels
     narrow_wb = load_workbook(io.BytesIO(excel_spend.build_budget_xlsx(_report({"amountMin": 1}), "test")))
     assert "Lịch thanh toán" not in [str(c.value) for row in narrow_wb["Tổng quan"].iter_rows() for c in row]
+
+
+def test_by_year_carries_scheduled_paid_only_under_item_scope_and_exports_skip_cashflow(flows, data):
+    ex = _report()["execution"]
+    sched = {e["fiscalYear"]: (e["scheduled"], e["paid"]) for e in ex["byYear"]}
+    r = _report()
+    assert {y["fiscalYear"]: (y["scheduled"], y["paid"]) for y in r["byYear"]} == {y: sched.get(y, (0, 0)) for y in (2026, 2027)}
+    assert any(s for s, _ in sched.values()), "fixture has scheduled instalments"
+    narrowed = _report({"amountMin": 1})
+    assert all("scheduled" not in y and "paid" not in y for y in narrowed["byYear"])
+    db = SessionLocal()
+    try:
+        from app.spend import report
+        lean = report.build_budget_report(db, report.parse_filters(None, CFG, TODAY), CFG, TODAY, cashflow=False)
+    finally:
+        db.close()
+    assert "cashflow" in ex and "cashflow" not in lean["execution"]
+    assert lean["byYear"] == r["byYear"]

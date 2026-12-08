@@ -53,8 +53,9 @@ def test_totals_by_year_category_vendor(data):
     assert r["filters"]["fiscalYears"] == [2026, 2027]
     assert r["totals"] == {"total": 1_868_000_000, "opex": 660_000_000, "capex": 1_208_000_000, "net": 1_700_000_000,
                            "count": 5, "vendorCount": 3}
-    assert r["byYear"] == [{"fiscalYear": 2026, "opex": 330_000_000, "capex": 0, "total": 330_000_000},
-                           {"fiscalYear": 2027, "opex": 330_000_000, "capex": 1_208_000_000, "total": 1_538_000_000}]
+    assert r["byYear"] == [{"fiscalYear": 2026, "opex": 330_000_000, "capex": 0, "total": 330_000_000, "scheduled": 0, "paid": 0},
+                           {"fiscalYear": 2027, "opex": 330_000_000, "capex": 1_208_000_000, "total": 1_538_000_000,
+                            "scheduled": 0, "paid": 0}]
     assert r["compare"]["deltaPct"] == 366.1 and r["compare"]["inFilter"]
     assert [(c["category"], c["total"]) for c in r["byCategory"]] == [
         ("Bảo hành máy chủ", 1_210_000_000), ("License VMware", 330_000_000), ("License firewall", 220_000_000), ("Khác", 108_000_000)]

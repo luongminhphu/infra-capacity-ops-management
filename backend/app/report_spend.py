@@ -88,12 +88,11 @@ def _years(r: Dict[str, Any]) -> str:
     ], width=690, height=230, unit="")
     ex = r["execution"]
     done = ex["itemScope"]
-    paid = {y["fiscalYear"]: y for y in ex["byYear"]}
     head = ["Năm", "Opex", "Capex", "Tổng"] + (["Lịch thanh toán", "Đã trả"] if done else [])
     cols = (1, 2, 3) + ((4, 5) if done else ())
     extra = lambda e: [esc(money_vn(e["scheduled"])), esc(money_vn(e["paid"]))] if done else []  # noqa: E731
     rows = [[f"FY {y['fiscalYear']}", esc(money_vn(y["opex"])), esc(money_vn(y["capex"])), f"<b>{esc(money_vn(y['total']))}</b>"]
-            + extra(paid.get(y["fiscalYear"], {"scheduled": 0, "paid": 0})) for y in ys]
+            + extra(y) for y in ys]
     rows.append(["<b>Tổng</b>", esc(money_vn(r["totals"]["opex"])), esc(money_vn(r["totals"]["capex"])),
                  f"<b>{esc(money_vn(r['totals']['total']))}</b>"] + extra(ex["totals"]))
     note = ("" if done else '<div class="small-note">Đang lọc theo loại / NCC / số tiền: không in lịch thanh toán và đã trả, '

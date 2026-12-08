@@ -17,6 +17,7 @@ from ..models import utcnow
 CATEGORY_GROUPS = ("hw_warranty", "license", "dc_maintenance", "outsourced", "other")
 BILLING_CYCLES = ("one_time", "monthly", "quarterly", "yearly")
 OPEX_STATUSES = ("planned", "active", "renewed", "stopped")
+CLOSED_STATUSES = ("renewed", "stopped")      # no longer editable / spent
 OPEX_ORIGINS = ("manual", "capex", "renewal")
 FILE_MIMES = (
     "application/pdf",

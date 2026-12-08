@@ -405,6 +405,14 @@ def mark_renewed(db: Session, item: OpexItem, new: OpexItem, user: User, request
     audit(db, user, request, "spend.opex.renew", code=item.code, newCode=new.code, status=[before, item.status])
 
 
+def unmark_renewed(db: Session, pred: OpexItem, status: str, user: User, request: Optional[Request], **detail) -> None:
+    """Give `pred` back its pre-renewal `status` (undo of `mark_renewed`), audit."""
+    bump_version(db, pred)
+    pred.status = status
+    pred.updated_at, pred.updated_by = dt.datetime.utcnow(), user.username
+    audit(db, user, request, "spend.opex.renew.undo", code=pred.code, status=["renewed", status], **detail)
+
+
 TRANSITIONS = {
     "confirm": ({"planned"}, "active"),
     "stop": ({"planned", "active"}, "stopped"),
@@ -462,6 +470,13 @@ def file_out(f: SpendFile) -> Dict[str, Any]:
             "uploadedBy": f.uploaded_by, "uploadedAt": to_iso_utc(f.uploaded_at), "purged": f.purged_at is not None}
 
 
+def delete_opex_children(db: Session, ids: List[int]) -> None:
+    """Bulk-delete the attachment links, assets and reminder log of Opex `ids` (explicit: SQLite, used by tests and dev,
+    does not enforce ON DELETE CASCADE by default)."""
+    for model in (OpexAttachment, OpexAsset, SpendReminderLog):
+        db.query(model).filter(model.opex_id.in_(ids)).delete(synchronize_session=False)
+
+
 def delete_opex(db: Session, item: OpexItem, user: User, request: Optional[Request],
                 keep_doc_links: bool = False) -> List[SpendFile]:
     """Guard + delete one Opex and its children in the caller's transaction (no commit).
@@ -481,11 +496,8 @@ def delete_opex(db: Session, item: OpexItem, user: User, request: Optional[Reque
                  .filter(OpexAttachment.opex_id == item.id).all())
     audit(db, user, request, "spend.opex.delete", code=item.code, before=snapshot(item),
           files=[{"name": f.original_name, "sha256": f.sha256} for f in file_rows])
-    # Explicit child deletes: SQLite (tests, dev) does not enforce ON DELETE CASCADE by default.
     doc_links.delete(synchronize_session=False)
-    db.query(OpexAttachment).filter(OpexAttachment.opex_id == item.id).delete(synchronize_session=False)
-    db.query(OpexAsset).filter(OpexAsset.opex_id == item.id).delete(synchronize_session=False)
-    db.query(SpendReminderLog).filter(SpendReminderLog.opex_id == item.id).delete(synchronize_session=False)
+    delete_opex_children(db, [item.id])
     for f in file_rows:
         db.delete(f)
     db.flush()

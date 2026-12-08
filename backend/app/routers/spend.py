@@ -17,7 +17,7 @@ from ..features import require_feature
 from ..models import AuditLog, HostSnapshot, SnapshotRun, User
 from ..spend import capex, execution, fiscal, files, service, settings as spend_settings, workflow, workspace
 from ..spend.models import (
-    CATEGORY_GROUPS, CapexProject, Contract, OpexAsset, OpexAttachment, OpexItem, SpendCategory, SpendCostCenter, SpendFile, SpendVendor,
+    CATEGORY_GROUPS, CLOSED_STATUSES, CapexProject, Contract, OpexAsset, OpexAttachment, OpexItem, SpendCategory, SpendCostCenter, SpendFile, SpendVendor,
 )
 from ..spend.roles import LABELS, effective_role, require_spend
 from ..timeutil import to_iso_utc
@@ -350,7 +350,7 @@ def bulk_update_opex(request: Request, data: Dict[str, Any] = Body(...), user: U
     missing = [c for c in versions if c not in rows]
     if missing:
         raise HTTPException(404, f"Không tìm thấy khoản Opex: {', '.join(missing)}.")
-    closed = [c for c, r in rows.items() if r.status in ("renewed", "stopped")]
+    closed = [c for c, r in rows.items() if r.status in CLOSED_STATUSES]
     if closed:
         raise HTTPException(409, f"Khoản đã gia hạn hoặc đã ngừng không sửa được: {', '.join(closed)}.")
     managed = [c for c, r in rows.items() if capex.is_managed(r)]
@@ -379,7 +379,7 @@ def get_opex(code: str, user: User = Depends(require_spend("viewer")), db: Sessi
 def update_opex(code: str, request: Request, data: Dict[str, Any] = Body(...),
                 user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     item = _item(db, code)
-    if item.status in ("renewed", "stopped"):
+    if item.status in CLOSED_STATUSES:
         raise HTTPException(409, "Khoản đã gia hạn hoặc đã ngừng không sửa được — kích hoạt lại hoặc sửa khoản kế nhiệm.")
     try:
         version = int(data.get("rowVersion"))

@@ -28,7 +28,7 @@ from decimal import Decimal
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from fastapi import HTTPException, Request
-from sqlalchemy import exists, update
+from sqlalchemy import exists, func, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased
 from sqlalchemy.orm import Session
@@ -37,7 +37,7 @@ from ..models import AuditLog, User
 from ..shared.text import norm_text, parse_number, to_int
 from ..shared.xlsx_io import XlsxError, read_rows
 from . import fiscal, service
-from .models import (CapexProject, Contract, ContractPayment, OpexAttachment, OpexItem, SpendCategory, SpendCostCenter, SpendReminderLog,
+from .models import (CLOSED_STATUSES, CapexProject, Contract, ContractPayment, OpexAttachment, OpexItem, SpendCategory, SpendCostCenter, SpendReminderLog,
                      SpendSequence, SpendVendor)
 from .settings import SpendSettings
 
@@ -419,7 +419,7 @@ def _opex_commit(db: Session, rows: List[Dict[str, Any]], cfg: SpendSettings, us
                    "assets": [{"serial": s} for s in r["serials"]]}
         o = service.create(db, payload, cfg, user, request, origin="manual")
         o.import_batch = batch
-        if r["status"] in ("renewed", "stopped"):
+        if r["status"] in CLOSED_STATUSES:
             o.status = r["status"]
             o.stop_reason = r["stopReason"] if r["status"] == "stopped" else None
         pred = by_row.get(r.get("predecessorRow"))
@@ -762,17 +762,14 @@ def _own_batch(db: Session, model, user: User, now: dt.datetime):
 
 def recent_batches(db: Session, user: User) -> List[Dict[str, Any]]:
     from ..timeutil import to_iso_utc
-    out: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    out: List[Dict[str, Any]] = []
     for kind, model in (("opex", OpexItem), ("capex", CapexProject)):
-        for batch, code, at in (_own_batch(db, model, user, dt.datetime.utcnow())
-                                .with_entities(model.import_batch, model.code, model.created_at).order_by(model.code)):
-            b = out.setdefault((kind, batch), {"batch": batch, "kind": kind, "at": at, "count": 0, "codes": []})
-            b["count"] += 1
-            b["at"] = min(b["at"], at)
-            if len(b["codes"]) < 3:
-                b["codes"].append(code)
-    rows = sorted(out.values(), key=lambda b: b["at"], reverse=True)
-    return [{**b, "at": to_iso_utc(b["at"])} for b in rows]
+        own = _own_batch(db, model, user, dt.datetime.utcnow())
+        for batch, count, at in own.with_entities(model.import_batch, func.count(), func.min(model.created_at)).group_by(model.import_batch):
+            codes = [c for (c,) in own.filter(model.import_batch == batch).with_entities(model.code).order_by(model.code).limit(3)]
+            out.append({"batch": batch, "kind": kind, "at": at, "count": count, "codes": codes})
+    out.sort(key=lambda b: b["at"], reverse=True)
+    return [{**b, "at": to_iso_utc(b["at"])} for b in out]
 
 
 def _renew_statuses(db: Session, now: dt.datetime) -> Dict[str, str]:
@@ -813,7 +810,9 @@ def undo(db: Session, batch: str, user: User, request: Optional[Request]) -> Tup
 
     opex = (_own_batch(db, OpexItem, user, now).filter(OpexItem.import_batch == batch)
             .order_by(OpexItem.start_date.desc(), OpexItem.id.desc()).all())       # successors before predecessors
-    renew_before = _renew_statuses(db, now)
+    in_batch = {o.id for o in opex}
+    renew_before = (_renew_statuses(db, now) if any(o.renewed_from_id and o.renewed_from_id not in in_batch for o in opex)
+                    else {})                   # the audit read is only needed for a predecessor outside the batch
     orphaned: set = set()                      # same-batch predecessors that lose their successor here
     reminded = {i for (i,) in db.query(SpendReminderLog.opex_id)
                 .filter(SpendReminderLog.opex_id.in_([o.id for o in opex] or [0]), SpendReminderLog.status.in_(("sent", "pending", "unknown")))}
@@ -827,18 +826,13 @@ def undo(db: Session, batch: str, user: User, request: Optional[Request]) -> Tup
             service.bump_version(db, o, expected=1, message="Đã có người sửa khoản này — giữ lại.")
             pred = db.get(OpexItem, o.renewed_from_id) if o.renewed_from_id else None
             before = renew_before.get(o.code) if pred is not None and pred.import_batch != batch else None
-            rows = service.delete_opex(db, o, user, request, keep_doc_links=True)
-            if rows:                           # someone uploaded a file after the import; checked under the row lock
-                raise HTTPException(409, "Đã có file đính kèm — giữ lại.")
+            if db.query(OpexAttachment.opex_id).filter(OpexAttachment.opex_id == o.id).first():
+                raise HTTPException(409, "Đã có file đính kèm — giữ lại.")     # uploaded after the import; checked under the row lock
+            service.delete_opex(db, o, user, request, keep_doc_links=True)
             if before in ("planned", "active") and pred.status == "renewed":      # the import closed it, give it back
-                service.bump_version(db, pred)
-                pred.status = before
-                pred.updated_at, pred.updated_by = dt.datetime.utcnow(), user.username
-                service.audit(db, user, request, "spend.opex.renew.undo", code=pred.code, newCode=code,
-                              status=["renewed", before])
+                service.unmark_renewed(db, pred, before, user, request, newCode=code)
             if pred is not None and pred.import_batch == batch:
                 orphaned.add(pred.id)
-            return rows
         attempt(code, work)
 
     # A term the import closed as "renewed" whose successor is gone (kept predecessor, e.g. it has a document link)
@@ -848,11 +842,7 @@ def undo(db: Session, batch: str, user: User, request: Optional[Request]) -> Tup
     for pred in (db.query(OpexItem).filter(OpexItem.id.in_(orphaned or {0}), OpexItem.status == "renewed",
                                            ~exists().where(succ.renewed_from_id == OpexItem.id))
                  .populate_existing().all()):         # a rolled-back attempt leaves a stale row_version in memory
-        before = "planned" if pred.start_date > today else "active"
-        service.bump_version(db, pred)
-        pred.status = before
-        pred.updated_at, pred.updated_by = dt.datetime.utcnow(), user.username
-        service.audit(db, user, request, "spend.opex.renew.undo", code=pred.code, status=["renewed", before])
+        service.unmark_renewed(db, pred, "planned" if pred.start_date > today else "active", user, request)
 
     from . import capex
     projects = (_own_batch(db, CapexProject, user, now).filter(CapexProject.import_batch == batch)

@@ -62,11 +62,10 @@ def build_budget_xlsx(r: Dict[str, Any], scope_label: str) -> bytes:
         row += 1
     row = _section(ws, row + 1, "Theo năm tài chính", 8)
     ex = r["execution"]
-    paid = {y["fiscalYear"]: y for y in ex["byYear"]}
     done = ex["itemScope"]       # False under a category / vendor / amount filter: paid / scheduled count whole items
     last = _rows_table(ws, row, "TheoNam", ["Năm tài chính", "Opex", "Capex", "Tổng"] + (["Lịch thanh toán", "Đã trả"] if done else []),
                        [[y["fiscalYear"], y["opex"], y["capex"], y["total"]]
-                        + ([paid.get(y["fiscalYear"], {}).get("scheduled", 0), paid.get(y["fiscalYear"], {}).get("paid", 0)] if done else [])
+                        + ([y["scheduled"], y["paid"]] if done else [])
                         for y in r["byYear"]], {2: MONEY, 3: MONEY, 4: MONEY, 5: MONEY, 6: MONEY})
     if not done:
         last += 1

@@ -47,6 +47,23 @@ async def _read(request: Request, file: UploadFile) -> bytes:
     return data
 
 
+async def _write(db: Session, work, conflict: str):
+    """Run `work` and commit on one worker thread (every DB call off the event loop, audit BEQ-08); roll back on any
+    error; a concurrent change (IntegrityError) answers 409 `conflict`."""
+    def _run():
+        try:
+            out = work()
+            db.commit()
+            return out
+        except BaseException:
+            db.rollback()
+            raise
+    try:
+        return await run_in_threadpool(_run)
+    except IntegrityError as exc:
+        raise HTTPException(409, conflict) from exc
+
+
 @router.post("/preview", summary="Xem trước dữ liệu Opex hoặc Capex nhập từ Excel")
 async def preview(request: Request, kind: str = KIND, file: UploadFile = File(...),
                   user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
@@ -68,20 +85,11 @@ async def commit(request: Request, kind: str = KIND, skipErrors: bool = False, f
     _need_role(kind, user)
     data = await _read(request, file)
 
-    def _run():   # load settings, write, commit / rollback on the same worker thread (audit BEQ-08)
-        try:
-            out = importer.commit(db, kind, data, spend_settings.load(db), user, request, skipErrors)
-            db.commit()
-            return out
-        except BaseException:
-            db.rollback()
-            raise
     try:
-        return await run_in_threadpool(_run)
+        return await _write(db, lambda: importer.commit(db, kind, data, spend_settings.load(db), user, request, skipErrors),
+                            "Dữ liệu vừa bị thay đổi bởi thao tác khác — kiểm tra lại rồi nhập lại.")
     except importer.ImportError_ as exc:
         raise HTTPException(422, str(exc))
-    except IntegrityError as exc:
-        raise HTTPException(409, "Dữ liệu vừa bị thay đổi bởi thao tác khác — kiểm tra lại rồi nhập lại.") from exc
 
 
 @router.get("/batches", summary="Lần nhập Opex / Capex gần đây của tôi (24 giờ)")
@@ -92,18 +100,8 @@ def batches(user: User = Depends(require_spend("editor")), db: Session = Depends
 @router.post("/undo", summary="Hoàn tác lần nhập Opex hoặc Capex")
 async def undo(request: Request, batch: str = Body(..., embed=True, pattern="^[0-9a-f]{16}$"),
                user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
-    def _run():
-        try:
-            out, file_rows = importer.undo(db, batch, user, request)
-            db.commit()
-            return out, file_rows
-        except BaseException:
-            db.rollback()
-            raise
-    try:
-        out, file_rows = await run_in_threadpool(_run)
-    except IntegrityError as exc:
-        raise HTTPException(409, "Dữ liệu vừa bị thay đổi bởi thao tác khác — thử lại.") from exc
+    out, file_rows = await _write(db, lambda: importer.undo(db, batch, user, request),
+                                  "Dữ liệu vừa bị thay đổi bởi thao tác khác — thử lại.")
     for f in file_rows:
         files.remove(f)
     return out

@@ -284,3 +284,16 @@ def test_undo_keeps_opex_with_pending_reminder(app_, admin):
     db.query(SpendNotifyChannel).delete()
     db.commit()
     db.close()
+
+
+def test_recent_batches_groups_in_sql_with_three_sample_codes(app_, admin):
+    ed = _login(app_, "editor1")
+    four = THREE + [["Bảo hành máy chủ", "Dịch vụ D", "HPE", f"01/04/{Y}", f"31/03/{Y + 1}", 400_000_000, 10]]
+    first = _import(ed, four)
+    second = _import(ed, CAPEX, "capex")
+    lst = ed.get("/api/spend/import/batches").json()["batches"]
+    by = {b["batch"]: b for b in lst}
+    assert set(by[first["batch"]]) == {"batch", "kind", "at", "count", "codes"}
+    assert (by[first["batch"]]["kind"], by[first["batch"]]["count"]) == ("opex", 4)
+    assert by[first["batch"]]["codes"] == sorted(first["created"])[:3]
+    assert (by[second["batch"]]["kind"], by[second["batch"]]["count"], by[second["batch"]]["codes"]) == ("capex", 1, second["created"])
