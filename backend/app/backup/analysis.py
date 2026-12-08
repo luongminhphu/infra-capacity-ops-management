@@ -55,7 +55,7 @@ class BackupThresholds:
     window_end_hour: int = 7
     coverage_days: int = 7
     coverage_exclude: str = "vCLS,template,tmpl"
-    schedule_grace_minutes: int = 60
+    schedule_grace_minutes: int = 120
     backup_day_cutoff_hour: int = 12
     schedule_mode: str = "netbackup"
     fixed_window_start: str = "20:00"

@@ -165,7 +165,7 @@ def _schedule(r: Dict[str, Any]) -> str:
   <div class="section">
     <div class="section-title"><span class="sec-num">#</span>Tuân thủ lịch backup</div>
     <div class="section-sub">Tỷ lệ đêm đạt: <b>{vn(sc.get('compliancePct'))}%</b> ({sc.get('evaluated', 0)} đêm có lịch). Mỗi đêm tính từ {sc.get('cutoffHour', 12)}:00 hôm đó đến trước {sc.get('cutoffHour', 12)}:00 hôm sau
-    (job 20:00 → 04:00 thuộc đêm bắt đầu). Đạt = mọi client thành công, đúng loại Full / Incremental, xong trước giờ kết thúc + {sc.get('graceMinutes', 60)} phút. Ô viền đậm = đêm Full.</div>
+    (job 20:00 → 04:00 thuộc đêm bắt đầu). Đạt = mọi client thành công, đúng loại Full / Incremental, xong trước giờ kết thúc + {sc.get('graceMinutes', 120)} phút. Ô viền đậm = đêm Full.</div>
     <table class="sched-grid"><thead><tr><th>Hệ thống / policy</th><th>Lịch</th>{head}<th style='text-align:right'>Tuân thủ</th></tr></thead><tbody>{''.join(rows)}</tbody></table>
     <div class="small-note">{legend}</div>
     {f'<div class="small-note">Lịch chưa gán policy NetBackup (chưa kiểm tra): {esc(", ".join(unmapped))}.</div>' if unmapped else ''}

@@ -436,7 +436,7 @@ def test_weekly_schedule_rpo_not_flagged():
     r = analysis.analyze(jobs, [{"nbuKey": "n1", "name": "OTBK-TRADE", "policyType": "Standard", "active": True, "clients": [],
                                   "schedules": []}], [], [], None, analysis.BackupThresholds(), now, days=7, schedules=[rule])
     c = next(c for c in r["clients"] if c["key"] == "otbk1")
-    assert c["status"] == "ok" and c["rpoHours"] == 175.0
+    assert c["status"] == "ok" and c["rpoHours"] == 176.0   # 7 days + 8 h window + 2 h grace
     assert not any(p["statusLabel"] == "Không chạy" for p in r["policies"])
     night = {n["date"]: n["status"] for n in r["schedule"]["rules"][0]["nights"]}
     assert night["2026-11-05"] == "ok" and r["kpis"]["scheduleCompliancePct"] == 100.0
@@ -488,7 +488,7 @@ def test_fixed_window_mode():
     pols = [{"name": "P1", "active": True, "schedules": [{"name": "F", "type": "FULL", "kind": "Calendar", "calendarDays": [4],
                                                           "windows": [{"day": 4, "startMin": 1200, "durationMin": 480}]}]},
             {"name": "OLD", "active": False, "schedules": []}]
-    res = bs.evaluate([], jobs, pols, _vn_utc(2026, 11, 6, 10), days=4, auto=True, mode="fixed")
+    res = bs.evaluate([], jobs, pols, _vn_utc(2026, 11, 6, 10), days=4, grace_minutes=60, auto=True, mode="fixed")
     assert [r["system"] for r in res["rules"]] == ["P1"] and res["rules"][0]["source"] == "fixed"
     assert [c["status"] for c in res["rules"][0]["nights"]] == ["ok", "late", "ok", "missing"]
     assert round(bs.rule_rpo_hours(res["rules"][0], 60)) == 33
@@ -735,3 +735,18 @@ def test_report_pdf_reads_inventory_thresholds_and_scope_once_per_view():
         for view in ("executive", "technical"):
             run(view, 7)                                  # warm the per-request caches (run cache, vm_ip) so both counts start equal
             assert run(view, 30) - run(view, 7) <= 10, view
+
+
+def test_default_grace_is_120_minutes_after_window_end():
+    """Late = finished after window end + 120 min by default (owner decision 08/12/2026)."""
+    from app.backup import schedule as bs
+    from app.backup.analysis import BackupThresholds
+    assert BackupThresholds().schedule_grace_minutes == 120
+    jobs = [_sjob(1, "a", 0, _vn_utc(2026, 11, 2, 21), _vn_utc(2026, 11, 3, 5, 30), policy="P1"),    # 04:00 + 90 min → ok
+            _sjob(2, "a", 0, _vn_utc(2026, 11, 3, 21), _vn_utc(2026, 11, 4, 6, 30), policy="P1")]    # 04:00 + 150 min → late
+    pols = [{"name": "P1", "active": True, "schedules": [{"name": "F", "type": "FULL", "kind": "Calendar", "calendarDays": [4],
+                                                          "windows": [{"day": 4, "startMin": 1200, "durationMin": 480}]}]}]
+    res = bs.evaluate([], jobs, pols, _vn_utc(2026, 11, 4, 11), days=2, auto=True, mode="fixed")
+    nights = res["rules"][0]["nights"]
+    assert [c["status"] for c in nights] == ["ok", "late"] and nights[1]["lateMinutes"] == 150
+    assert round(bs.rule_rpo_hours(res["rules"][0], 120)) == 34
