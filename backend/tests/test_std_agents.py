@@ -7,6 +7,7 @@ import pytest
 
 from app.database import Base, SessionLocal, engine
 from app.std_agents import AgentSourceConfig, AgentSourceError, collector, demo_generator, fleet, pmp
+from app.std_agents import dedupe
 from app.std_agents.models import StdAgentHost, StdAgentSourceState
 from app.storage.http import JsonClient
 
@@ -48,16 +49,48 @@ def test_parse_agent_fixture():
 def test_fleet_collect_dedupes_reenrolled(monkeypatch):
     f = Fake(monkeypatch, lambda url: fx("fleet_agents.json"))
     data = fleet.collect(cfg(base_path="s/soc/"))
-    assert {a["agentId"] for a in data["agents"]} == {"a-001", "a-002"}          # a-005 = older re-enroll of srv-a01
+    assert {a["agentId"] for a in data["agents"]} == {"a-001", "a-002", "a-005"}  # a-005 "SRV-A01" is a different full name from srv-a01.corp.local: kept
     method, url, hdr = f.sent[0]
     assert method == "GET" and "/s/soc/api/fleet/agents?" in url and "perPage=500" in url and "showInactive=true" in url
     assert hdr["authorization"] == "ApiKey SECRET-KEY"
 
 
 def test_fleet_dedupe_keeps_newest():
-    mk = lambda i, h, d: {"agentId": i, "hostname": h, "lastCheckin": d}  # noqa: E731
-    out = fleet._dedupe([mk("old", "SRV-A01", dt.datetime(2026, 11, 1)), mk("new", "srv-a01.corp", dt.datetime(2026, 12, 1))])
+    mk = lambda i, h, d: {"agentId": i, "hostname": h, "lastCheckin": d, "macs": []}  # noqa: E731
+    out = dedupe([mk("old", "SRV-A01.corp", dt.datetime(2026, 11, 1)), mk("new", "srv-a01.corp.", dt.datetime(2026, 12, 1))])
     assert [a["agentId"] for a in out] == ["new"]
+    assert len(dedupe([mk("1", "web01.a.local", None), mk("2", "web01.b.local", None)])) == 2
+    mac = lambda i, m: {**mk(i, "localhost", dt.datetime(2026, 12, 1)), "macs": m}  # noqa: E731
+    assert len(dedupe([mac("1", ["aa:bb:cc:00:00:01"]), mac("2", ["aa:bb:cc:00:00:02"])])) == 2
+    assert [a["agentId"] for a in dedupe([mac("1", ["aa:bb:cc:00:00:01"]), mac("2", ["aa:bb:cc:00:00:01"])])] == ["1"]
+
+
+def test_fleet_no_total_pages_and_bad_total(monkeypatch):
+    def page(url):
+        n = int(url.split("page=")[1].split("&")[0])
+        return {"items": [{"id": f"x{n}-{i}", "status": "online", "local_metadata": {"host": {"hostname": f"h{n}-{i}"}}}
+                          for i in range(500 if n == 1 else 120)], "total": "n/a"}
+    f = Fake(monkeypatch, page)
+    data = fleet.collect(cfg())
+    assert len(data["agents"]) == 620 and data["raw"] == 620 and len(f.sent) == 2
+
+
+def test_fleet_path_key_and_detail(monkeypatch):
+    for bad in ("/api/status?x=", "/../x", "a/./b"):
+        with pytest.raises(AgentSourceError, match="Đường dẫn gốc"):
+            fleet._path(cfg(base_path=bad))
+    assert fleet._path(cfg(base_path="/s/soc")) == "/s/soc" + fleet.PATH
+    c = cfg()
+    c.api_key = "sekret-ạ"
+    with pytest.raises(AgentSourceError, match="dán lại key"):
+        fleet.test(c)
+    Fake(monkeypatch, lambda url: {})
+    def boom(s, req, path):
+        raise AgentSourceError("HTTP 403", status=403, detail="denied SECRET-KEY")
+    monkeypatch.setattr(JsonClient, "_open", boom)
+    with pytest.raises(AgentSourceError) as e:
+        fleet.test(cfg())
+    assert "denied" in str(e.value) and "SECRET-KEY" not in str(e.value)
 
 
 def test_fleet_pagination_and_limit(monkeypatch):
@@ -142,17 +175,17 @@ def test_collector_keeps_first_seen_and_old_data_when_empty(monkeypatch, db):
     answer = {"v": fx("fleet_agents.json")}
     Fake(monkeypatch, lambda url: answer["v"])
     c = cfg()
-    assert collector.sync(db, c)["agents"] == 2
+    assert collector.sync(db, c)["agents"] == 3
     old = dt.datetime(2020, 1, 1)
     db.query(StdAgentHost).update({"first_seen": old})
     db.commit()
     collector.sync(db, c)
     assert {h.first_seen for h in db.query(StdAgentHost)} == {old}
-    assert db.get(StdAgentSourceState, "ag-t").agent_count == 2
+    assert db.get(StdAgentSourceState, "ag-t").agent_count == 3
     answer["v"] = {"items": [], "total": 0}
     with pytest.raises(AgentSourceError, match="không trả agent"):
         collector.sync(db, c)
-    assert db.query(StdAgentHost).count() == 2 and db.get(StdAgentSourceState, "ag-t").last_error
+    assert db.query(StdAgentHost).count() == 3 and db.get(StdAgentSourceState, "ag-t").last_error
 
 
 def test_demo_cases(monkeypatch, db):
@@ -220,3 +253,10 @@ def test_sdp_demo_and_sync_keeps_first_seen(monkeypatch, db):
     collector.sync_sdp(db, d)
     rows = db.query(StdAgentHost).filter_by(source_key="sdp-d").all()
     assert {r.kind for r in rows} == {"sdp"} and {r.first_seen for r in rows} == {first}
+
+
+def test_collector_zero_valid_reports_raw_count(db):
+    with pytest.raises(AgentSourceError, match="đọc 7 bản ghi, không bản ghi nào hợp lệ"):
+        collector.sync(db, cfg(), lambda c: {"agents": [], "raw": 7})
+    with pytest.raises(AgentSourceError, match="không trả agent"):
+        collector.sync(db, cfg(), lambda c: {"agents": [], "raw": 0})

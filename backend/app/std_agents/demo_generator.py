@@ -4,8 +4,8 @@ new online), one agent on a non-VM (ws-demo-01). PMP: VMs with i % 7 == 2 missin
 import datetime as dt
 from typing import Any, Dict, List
 
-from . import AgentSourceConfig
-from .fleet import _dedupe, parse_agent
+from . import AgentSourceConfig, dedupe
+from .fleet import parse_agent
 from .pmp import parse_computer
 
 
@@ -72,5 +72,5 @@ def collect(cfg: AgentSourceConfig) -> Dict[str, Any]:
     if cfg.kind == "pmp":
         agents = [c for c in map(parse_computer, _pmp(vms, now)) if c]
     else:
-        agents = _dedupe([a for a in map(parse_agent, _fleet(vms, now)) if a])
+        agents = dedupe([a for a in map(parse_agent, _fleet(vms, now)) if a])
     return {"version": None, "agents": agents}

@@ -1,5 +1,5 @@
 """Latest standard-agent state per source (Elastic Fleet / Patch Manager Plus), replaced at each sync."""
-from sqlalchemy import Column, DateTime, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Column, DateTime, Integer, String, Text, UniqueConstraint
 
 from ..models import Base, utcnow
 
@@ -19,7 +19,7 @@ class StdAgentSourceState(Base):
 
 class StdAgentHost(Base):
     __tablename__ = "std_agent_host"
-    __table_args__ = (UniqueConstraint("source_key", "agent_id", name="uq_std_agent_host"), Index("ix_std_agent_host_source", "source_key"))
+    __table_args__ = (UniqueConstraint("source_key", "agent_id", name="uq_std_agent_host"),)
 
     id = Column(Integer, primary_key=True)
     source_key = Column(String(64), nullable=False)

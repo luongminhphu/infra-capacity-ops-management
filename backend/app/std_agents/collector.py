@@ -49,7 +49,9 @@ def sync(db: Session, cfg: AgentSourceConfig, reader: Optional[Callable[[AgentSo
         try:
             data = (reader or read)(cfg)
             if not cfg.demo and not data["agents"]:
-                raise AgentSourceError("Nguồn không trả agent nào — kiểm tra quyền của key / token; giữ dữ liệu cũ.")
+                raw = data.get("raw") or 0
+                raise AgentSourceError(f"Nguồn đọc {raw} bản ghi, không bản ghi nào hợp lệ — kiểm tra phiên bản API; giữ dữ liệu cũ."
+                                       if raw else "Nguồn không trả agent nào — kiểm tra quyền của key / token; giữ dữ liệu cũ.")
         except Exception as exc:  # noqa: BLE001 — recorded on the source row, then re-raised
             msg = str(exc) if isinstance(exc, AgentSourceError) else f"Lỗi đọc nguồn agent: {type(exc).__name__}"
             logger.warning("Agent source sync failed for %s: %s", cfg.key, msg)

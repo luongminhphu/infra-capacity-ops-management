@@ -3,8 +3,7 @@ SDP field names are tolerant guesses (several candidates per value) — verify a
 from typing import Any, Dict, Optional
 
 from ..itsm import ItsmConfig, ItsmError, sdp
-from . import norm_ips, norm_macs
-from .fleet import _dedupe
+from . import dedupe, norm_ips, norm_macs
 
 MAX_ROWS = 50000
 
@@ -31,13 +30,14 @@ def parse_workstation(w: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 
 def collect(cfg: ItsmConfig) -> Dict[str, Any]:
-    c, agents, start = sdp.client(cfg), [], 1
+    c, agents, start, raw = sdp.client(cfg), [], 1, 0
     while True:
         rows, more = c.list_workstations(start)
         agents += [a for a in map(parse_workstation, rows) if a]
         start += len(rows)
+        raw += len(rows)
         if start > MAX_ROWS:
             raise ItsmError(f"ServiceDesk Plus có quá {MAX_ROWS:,} máy".replace(",", ".") + " — dừng đọc.")
         if not more or not rows:
             break
-    return {"version": None, "agents": _dedupe(agents)}
+    return {"version": None, "agents": dedupe(agents), "raw": raw}
