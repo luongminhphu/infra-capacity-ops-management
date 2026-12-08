@@ -82,7 +82,7 @@ cho VM thiếu agent (để sau khi số liệu thật ổn định). Agent khá
 | A-02 | Nối nguồn: `sources.py` kind `elastic` / `pmp` (form Cài đặt → Nguồn dữ liệu, test kết nối), `Settings.agents()`, scheduler task, `source_status` nhóm "Agent", `orphans.py`, quy tắc 1 CLAUDE.md | A-01 | Cao | todo |
 | A-03 | `cmdb/builder.py::_agents` + `std_agents/compliance.py` (ma trận + thống kê + miễn trừ, ghép qua `endpoint/match`, Sophos qua `endpoint/service.matches`, `na` qua P01 dùng chung) + bảng `agent_exemption`; test số liệu | A-01 | Cao | todo |
 | A-04 | Router `/api/agents/compliance` (+ `.xlsx`, `report.pdf?view=`), miễn trừ CRUD admin; `excel_agents.py`, `report_agents.py`; `exports.py`; regen api_client | A-03 | TB | done |
-| A-05 | Frontend: routes (entry Tuân thủ, đổi tên miền), `views/agents.js` ma trận + thống kê + Excel nhanh + miễn trừ, Trung tâm báo cáo thẻ + `RPT_ACTIONS`, CSS cuối `modules.css` | A-04 | TB | done |
+| A-05 | Frontend: routes (entry Tuân thủ, đổi tên miền), `views/agents.js` ma trận + thống kê + Excel nhanh + miễn trừ, Trung tâm báo cáo thẻ + `RPT_ACTIONS`, CSS cuối `modules.css` | A-04 | TB | todo |
 | A-06 | Tài liệu `docs/huong-dan-chi-tiet.md` (mục Tuân thủ, nhóm báo cáo), bản đồ code CLAUDE.md | A-05 | Thấp | todo |
 
 # Hoãn (rà soát 07/12/2026 — nguồn duy nhất cho việc hoãn; làm xong thì xoá dòng)
