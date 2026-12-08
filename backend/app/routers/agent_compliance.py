@@ -140,8 +140,8 @@ class RulesBody(BaseModel):
 def _rules_view(db: Session) -> dict:
     """Rules + how many active, powered-on VMs each one (and the built-in words) matches right now."""
     rules = compliance.appliance_rules(db)
-    default, per = compliance.rule_counts(db, rules)
-    return {"defaults": {"reason": DEFAULT_REASON, "nameWords": list(APPLIANCE_WORDS), "nameStartsWith": "vcls-", "osContains": "photon",
+    default, per, total = compliance.rule_counts(db, rules)
+    return {"vmTotal": total, "defaults": {"reason": DEFAULT_REASON, "nameWords": list(APPLIANCE_WORDS), "nameStartsWith": "vcls-", "osContains": "photon",
                          "matched": default},
             "rules": [{**r, "matched": n} for r, n in zip(rules, per)]}
 
@@ -172,20 +172,25 @@ class AppliancesBody(BaseModel):
     expiresOn: Optional[dt.date] = None
 
 
-@router.post("/appliances", summary="Đánh dấu VM là appliance, không áp dụng agent")
-def appliances_set(body: AppliancesBody, user: User = Depends(require_admin), db: Session = Depends(get_db)):
-    if body.expiresOn and body.expiresOn < to_vn_date(utcnow()):
+class ExemptionBatchBody(AppliancesBody):
+    agents: List[Literal["hsoc", "sophos", "pmp", "sdp"]] = Field(min_length=1, max_length=4)
+
+
+def _upsert_exemptions(db: Session, user: User, ids: set, agents: List[str], reason: str, expires_on: Optional[dt.date], action: str,
+                       extra: dict) -> None:
+    """Upsert one exemption per (VM, agent) in ONE transaction + ONE audit row: all of them or none."""
+    if expires_on and expires_on < to_vn_date(utcnow()):
         raise HTTPException(422, "Ngày hết hạn phải từ hôm nay trở đi.")
-    ids = set(body.ciIds)
     found = {i for (i,) in db.query(Ci.id).filter(Ci.id.in_(ids), Ci.type == "vm", Ci.status == "active")}
     if found != ids:
-        raise HTTPException(404, "Có VM không còn trong sổ CI.")
+        raise HTTPException(404, f"{len(ids - found)} VM không còn trong sổ CI — tải lại trang rồi chọn lại.")
     for _try in range(2):          # the 2nd pass re-reads after a concurrent POST inserted one of the pairs first
-        have = {e.ci_id: e for e in db.query(StdAgentExemption).filter(StdAgentExemption.ci_id.in_(ids), StdAgentExemption.agent == "all")}
+        have = {(e.ci_id, e.agent): e for e in db.query(StdAgentExemption).filter(StdAgentExemption.ci_id.in_(ids), StdAgentExemption.agent.in_(agents))}
         for cid in ids:
-            ex = have.get(cid) or StdAgentExemption(ci_id=cid, agent="all")
-            ex.reason, ex.expires_on, ex.created_by, ex.created_at = body.reason, body.expiresOn, user.username, utcnow()
-            db.add(ex)
+            for ag in agents:
+                ex = have.get((cid, ag)) or StdAgentExemption(ci_id=cid, agent=ag)
+                ex.reason, ex.expires_on, ex.created_by, ex.created_at = reason, expires_on, user.username, utcnow()
+                db.add(ex)
         try:
             db.flush()
             break
@@ -193,6 +198,18 @@ def appliances_set(body: AppliancesBody, user: User = Depends(require_admin), db
             db.rollback()
     else:
         raise HTTPException(409, "Không lưu được do xung đột dữ liệu, hãy tải lại rồi thử lại.")
-    _audit(db, user, "agent.appliance.set", {"ciIds": sorted(ids), "reason": body.reason,
-                                            "expiresOn": body.expiresOn.isoformat() if body.expiresOn else None})
+    _audit(db, user, action, {"ciIds": sorted(ids), **extra, "reason": reason, "expiresOn": expires_on.isoformat() if expires_on else None})
+
+
+@router.post("/exemptions/batch", summary="Miễn trừ nhiều agent cho nhiều VM một lần")
+def exemptions_batch(body: ExemptionBatchBody, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    ids, agents = set(body.ciIds), sorted(set(body.agents))
+    _upsert_exemptions(db, user, ids, agents, body.reason, body.expiresOn, "agent.exemption.batch", {"agents": agents})
+    return {"ok": True, "count": len(ids) * len(agents)}
+
+
+@router.post("/appliances", summary="Đánh dấu VM là appliance, không áp dụng agent")
+def appliances_set(body: AppliancesBody, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    ids = set(body.ciIds)
+    _upsert_exemptions(db, user, ids, ["all"], body.reason, body.expiresOn, "agent.appliance.set", {})
     return {"ok": True, "count": len(ids)}

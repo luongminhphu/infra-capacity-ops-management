@@ -70,12 +70,21 @@ PENDING = "Đang chờ ghép với VM (sổ CI dựng lại sau lần đồng b�
 
 def _pending(db: Session, out: Dict[str, Dict[str, Any]]) -> None:
     """A column whose agents were synced but never matched yet (first sync, CI registry not rebuilt) reads "unknown", not "missing"."""
+    from ..config import get_settings
     from ..endpoint.models import EpEndpoint, EpVmMatch
-    seen = {CODE_OF_KIND[k]: (n, m) for k, n, m in db.query(StdAgentHost.kind, func.count(), func.count(StdAgentHost.match_state))
-            .group_by(StdAgentHost.kind)}
-    seen["sophos"] = (db.query(func.count(EpEndpoint.id)).scalar(), db.query(func.count(EpVmMatch.id)).scalar())
+    cfg = get_settings()      # rows left behind by a removed source must not hide the pending state of the current one
+    std, sdp = cfg.std_agents(), [c.key for c in cfg.itsm()]
+    seen = {}
+    for kind, code in CODE_OF_KIND.items():
+        keys = sdp if kind == "sdp" else [c.key for c in std if c.kind == kind] if kind != "sophos" else []
+        if keys:
+            seen[code] = db.query(func.count(), func.count(StdAgentHost.match_state)).filter(StdAgentHost.kind == kind,
+                                                                                            StdAgentHost.source_key.in_(keys)).one()
+    sk = [c.key for c in cfg.endpoint()]
+    seen["sophos"] = (db.query(func.count(EpEndpoint.id)).filter(EpEndpoint.source_key.in_(sk)).scalar(),
+                      db.query(func.count(EpVmMatch.id)).filter(EpVmMatch.source_key.in_(sk)).scalar()) if sk else (0, 0)
     for code, (n, m) in seen.items():
-        if out[code]["configured"] and n and not m:
+        if out[code]["configured"] and out[code]["ok"] and n and not m:     # a real error stays an error, not "pending"
             out[code].update(ok=False, reason=PENDING)
 
 
@@ -137,18 +146,19 @@ def appliance_rules(db: Session) -> List[Dict[str, str]]:
 
 
 def rule_counts(db: Session, rules: List[Dict[str, str]]):
-    """(VMs the built-in words match, [VMs each of `rules` matches]) over the active, powered-on, non-template VM CIs: one pass,
+    """(VMs the built-in words match, [VMs each of `rules` matches], VMs counted) over the active, powered-on, non-template VM CIs: one pass,
     so an over-broad rule shows its reach before the next CI build applies it."""
-    default, per = 0, [0] * len(rules)
+    default, per, total = 0, [0] * len(rules), 0
     for ci in _vm_cis(db, None):
         attrs = parse_attrs(ci.attrs)
         if not attrs.get("powerOn") or attrs.get("template"):
             continue
+        total += 1
         vm = {"vm": ci.name, "guestFullName": attrs.get("os")}
         default += default_hit(vm)
         for i, r in enumerate(rules):
             per[i] += rule_hit(vm, r)
-    return default, per
+    return default, per, total
 
 
 def check_rule(r: Dict[str, str]) -> bool:
@@ -196,13 +206,15 @@ def _matrix(db: Session, scope: Optional[set], now: dt.datetime, sources: Dict[s
 
 
 def sophos_missing(db: Session, now: Optional[dt.datetime] = None, sources: Optional[Dict[str, Dict[str, Any]]] = None,
-                   days: Optional[int] = None) -> set:
+                   days: Optional[int] = None) -> Optional[set]:
     """VM CI ids whose Sophos cell is `missing` (D14): the set rule P01 reports, the page KPI counts and the matrix shows.
     `sources` / `days` = values the caller already computed (`_sources`, `new_days`)."""
     now = now or utcnow()
     sources = sources or _sources(db, now)
     if not sources["sophos"]["configured"]:
         return set()
+    if sources["sophos"].get("reason") == PENDING:       # not matched yet: every VM would read missing, so P01 pauses (None)
+        return None
     return {ci.id for ci, _a, cells in _matrix(db, None, now, sources, ["sophos"], days) if cells["sophos"]["state"] == "missing"}
 
 

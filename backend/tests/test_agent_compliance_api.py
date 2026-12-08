@@ -179,3 +179,25 @@ def test_appliance_rules_and_bulk_mark_api(seeded, app_):
     db.query(AuditLog).filter(AuditLog.action.like("agent.appliance%")).delete(synchronize_session=False)
     db.commit()
     db.close()
+
+
+def test_exemptions_batch_one_transaction_one_audit(seeded, app_):
+    admin, viewer = _login(app_, ADMIN["username"], ADMIN["password"]), _login(app_, "viewer1")
+    ids = list(seeded["ids"].values())
+    body = {"ciIds": ids, "agents": ["hsoc", "sophos"], "reason": "Máy lab"}
+    url = "/api/agent-compliance/exemptions/batch"
+    assert viewer.post(url, json=body).status_code == 403
+    for bad in ({**body, "ciIds": []}, {**body, "agents": []}, {**body, "agents": ["all"]}, {**body, "reason": " a "}, {**body, "ciIds": list(range(1, 502))}):
+        assert admin.post(url, json=bad).status_code == 422
+    r = admin.post(url, json={**body, "ciIds": ids + [999999]})
+    assert r.status_code == 404 and "1 VM" in r.json()["detail"]
+    assert admin.get("/api/agent-compliance/exemptions").json()["items"] == []        # nothing written on failure
+    assert admin.post(url, json=body).json()["count"] == 4
+    assert admin.post(url, json={**body, "reason": "Đổi lý do"}).json()["count"] == 4   # upsert, no duplicates
+    items = admin.get("/api/agent-compliance/exemptions").json()["items"]
+    assert len(items) == 4 and {i["reason"] for i in items} == {"Đổi lý do"}
+    db = SessionLocal()
+    audits = db.query(AuditLog).filter_by(action="agent.exemption.batch").count()
+    db.close()
+    assert audits == 2
+    assert admin.get("/api/agent-compliance/appliance-rules").json()["vmTotal"] == 2

@@ -195,7 +195,7 @@ def test_same_mac_in_fleet_and_pmp_matches_the_right_vm_of_two_same_name_vms(db,
 def test_sdp_column_follows_inventory_state_not_tickets(db, monkeypatch):
     from app import source_status
     monkeypatch.setattr(source_status, "status_all", lambda _db, _now=None: [])
-    monkeypatch.setattr("app.config.get_settings", lambda: NS(itsm=lambda: [NS(key="sdp-1")]))
+    monkeypatch.setattr("app.config.get_settings", lambda: NS(itsm=lambda: [NS(key="sdp-1")], std_agents=lambda: [], endpoint=lambda: []))
     assert compliance._sources(db, NOW)["sdp"] == {"configured": True, "ok": False}            # no inventory read yet
     db.add(StdAgentSourceState(source_key="sdp-1", kind="sdp", name="SDP", last_ok_at=NOW - dt.timedelta(hours=2)))
     db.commit()
@@ -304,7 +304,7 @@ def test_rule_counts_matched_per_rule(db):
     _ci(db, "app01")
     db.commit()
     assert compliance.rule_counts(db, [{"match": "name_prefix", "value": "f5-", "reason": "LB"},
-                                        {"match": "name_contains", "value": "01", "reason": "x"}]) == (1, [2, 3])
+                                        {"match": "name_contains", "value": "01", "reason": "x"}]) == (1, [2, 3], 4)
     assert compliance.check_rule({"match": "name_contains", "value": '"' * 100, "reason": '\\' * 40}) is False
 
 
@@ -353,13 +353,14 @@ def test_matrix_rule_appliance_and_all_exemption_are_na_not_in_denominator(db, m
     assert r["total"]["den"] == 1
 
 
-def test_never_matched_column_is_pending_not_missing(db):
+def test_never_matched_column_is_pending_not_missing(db, monkeypatch):
     """First sync before the CI registry is rebuilt: 2 HSOC agents, none matched yet → column unknown with the pending note,
     never "0 % / every VM missing"; once one agent carries a match state the column is read normally."""
     cfg = AgentSourceConfig(key="ag-p", name="p", host="d", kind="elastic")
     collector.store(db, cfg, {"agents": [{"agentId": str(i), "hostname": f"h{i}", "ips": [], "macs": [], "status": "online"}
                                          for i in (1, 2)]}, NOW)
     db.commit()
+    monkeypatch.setattr("app.config.get_settings", lambda: NS(std_agents=lambda: [cfg], itsm=lambda: [], endpoint=lambda: []))
     out = {a["code"]: {"configured": a["code"] == "hsoc", "ok": True} for a in compliance.AGENTS}
     compliance._pending(db, out)
     assert out["hsoc"] == {"configured": True, "ok": False, "reason": compliance.PENDING}
@@ -371,3 +372,28 @@ def test_never_matched_column_is_pending_not_missing(db):
     out = {"hsoc": {"configured": True, "ok": True}, "sophos": {"configured": False, "ok": True}}
     compliance._pending(db, out)
     assert out["hsoc"] == {"configured": True, "ok": True}
+
+
+def test_pending_ignores_rows_of_removed_source_and_does_not_hide_errors(db, monkeypatch):
+    """Orphan rows of a removed source that carry a match state must not cancel the pending state of the current source;
+    a column already in error keeps its error (no pending note); sophos_missing is None (P01 paused) while Sophos is pending."""
+    from types import SimpleNamespace
+    from app.endpoint.models import EpEndpoint
+    cfg = AgentSourceConfig(key="ag-new", name="n", host="d", kind="elastic")
+    collector.store(db, cfg, {"agents": [{"agentId": "1", "hostname": "h1", "ips": [], "macs": [], "status": "online"}]}, NOW)
+    db.add(StdAgentHost(kind="elastic", source_key="ag-old", agent_id="9", hostname="old", match_state="matched"))
+    db.commit()
+    real = SimpleNamespace(std_agents=lambda: [cfg], itsm=lambda: [], endpoint=lambda: [SimpleNamespace(key="sp1")])
+    monkeypatch.setattr("app.config.get_settings", lambda: real)
+    out = {a["code"]: {"configured": a["code"] in ("hsoc", "sophos"), "ok": True} for a in compliance.AGENTS}
+    compliance._pending(db, out)
+    assert out["hsoc"] == {"configured": True, "ok": False, "reason": compliance.PENDING}
+    out = {a["code"]: {"configured": a["code"] == "hsoc", "ok": False} for a in compliance.AGENTS}
+    compliance._pending(db, out)
+    assert out["hsoc"] == {"configured": True, "ok": False}
+    db.add(EpEndpoint(source_key="sp1", endpoint_id="e1", hostname="e1"))
+    db.commit()
+    srcs = {a["code"]: {"configured": a["code"] == "sophos", "ok": True} for a in compliance.AGENTS}
+    compliance._pending(db, srcs)
+    assert srcs["sophos"]["reason"] == compliance.PENDING
+    assert compliance.sophos_missing(db, NOW, srcs) is None
