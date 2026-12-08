@@ -122,7 +122,7 @@ function spImpRender(body) {
       const r = await api.spendImport.commit({ query: { kind, skipErrors: skip && skip.checked ? 'true' : 'false' }, body: fd });
       body.querySelector('[data-imp-result]').innerHTML = `<div class="insight-box"><strong>Đã nhập ${esc(r.created.length)} ${SP_IMP_UNIT[kind]}.</strong>
         ${r.created.length ? `<span class="muted-sub">${esc(r.created.slice(0, 30).join(', '))}${r.created.length > 30 ? '…' : ''}</span>` : ''}
-        ${r.batch ? `<div class="sim-actions"><button class="btn btn-secondary btn-sm" type="button" data-imp-undo="${esc(r.batch)}">Hoàn tác lần nhập</button></div>` : ''}</div>`;
+        ${r.batch && r.created.length ? `<div class="sim-actions"><button class="btn btn-secondary btn-sm" type="button" data-imp-undo="${esc(r.batch)}">Hoàn tác lần nhập</button></div>` : ''}</div>`;
       uiSetStatus('#spImpMsg', '', '');
       spImpReload();
       spImpRecent(body);

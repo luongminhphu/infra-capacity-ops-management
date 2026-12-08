@@ -37,7 +37,7 @@ from ..models import AuditLog, User
 from ..shared.text import norm_text, parse_number, to_int
 from ..shared.xlsx_io import XlsxError, read_rows
 from . import fiscal, service
-from .models import (CapexProject, Contract, ContractPayment, OpexItem, SpendCategory, SpendCostCenter, SpendReminderLog,
+from .models import (CapexProject, Contract, ContractPayment, OpexAttachment, OpexItem, SpendCategory, SpendCostCenter, SpendReminderLog,
                      SpendSequence, SpendVendor)
 from .settings import SpendSettings
 
@@ -775,14 +775,17 @@ def recent_batches(db: Session, user: User) -> List[Dict[str, Any]]:
     return [{**b, "at": to_iso_utc(b["at"])} for b in rows]
 
 
-def _renew_status_before(db: Session, code: str) -> Optional[str]:
-    """Status the predecessor had before `spend.opex.renew` closed it (None = not found)."""
-    row = (db.query(AuditLog).filter(AuditLog.action == "spend.opex.renew", AuditLog.detail.like(f'%"newCode": "{code}"%'))
-           .order_by(AuditLog.at.desc()).first())
-    try:
-        return json.loads(row.detail)["status"][0] if row else None
-    except (ValueError, KeyError, TypeError, IndexError):
-        return None
+def _renew_statuses(db: Session, now: dt.datetime) -> Dict[str, str]:
+    """newCode -> status the predecessor had before `spend.opex.renew` closed it (one read for the whole undo)."""
+    out: Dict[str, str] = {}
+    for (detail,) in (db.query(AuditLog.detail).filter(AuditLog.action == "spend.opex.renew",
+                                                       AuditLog.at >= now - dt.timedelta(hours=UNDO_HOURS)).order_by(AuditLog.at)):
+        try:
+            d = json.loads(detail)
+            out[d["newCode"]] = d["status"][0]
+        except (ValueError, KeyError, TypeError, IndexError):
+            continue
+    return out
 
 
 def undo(db: Session, batch: str, user: User, request: Optional[Request]) -> Tuple[Dict[str, Any], list]:
@@ -810,6 +813,10 @@ def undo(db: Session, batch: str, user: User, request: Optional[Request]) -> Tup
 
     opex = (_own_batch(db, OpexItem, user, now).filter(OpexItem.import_batch == batch)
             .order_by(OpexItem.start_date.desc(), OpexItem.id.desc()).all())       # successors before predecessors
+    renew_before = _renew_statuses(db, now)
+    attached = {i for (i,) in db.query(OpexAttachment.opex_id)             # someone uploaded a file after the import
+                .filter(OpexAttachment.opex_id.in_([o.id for o in opex] or [0]))}
+    orphaned: set = set()                      # same-batch predecessors that lose their successor here
     reminded = {i for (i,) in db.query(SpendReminderLog.opex_id)
                 .filter(SpendReminderLog.opex_id.in_([o.id for o in opex] or [0]), SpendReminderLog.status == "sent")}
     for o in opex:
@@ -817,11 +824,14 @@ def undo(db: Session, batch: str, user: User, request: Optional[Request]) -> Tup
         if o.id in reminded:
             kept.append({"code": code, "reason": "Đã gửi nhắc hạn — giữ lại."})
             continue
+        if o.id in attached:
+            kept.append({"code": code, "reason": "Đã có file đính kèm — giữ lại."})
+            continue
 
         def work(o=o):
             service.bump_version(db, o, expected=1, message="Đã có người sửa khoản này — giữ lại.")
             pred = db.get(OpexItem, o.renewed_from_id) if o.renewed_from_id else None
-            before = _renew_status_before(db, o.code) if pred is not None and pred.import_batch != batch else None
+            before = renew_before.get(o.code) if pred is not None and pred.import_batch != batch else None
             rows = service.delete_opex(db, o, user, request, keep_doc_links=True)
             if before in ("planned", "active") and pred.status == "renewed":      # the import closed it, give it back
                 service.bump_version(db, pred)
@@ -829,12 +839,34 @@ def undo(db: Session, batch: str, user: User, request: Optional[Request]) -> Tup
                 pred.updated_at, pred.updated_by = dt.datetime.utcnow(), user.username
                 service.audit(db, user, request, "spend.opex.renew.undo", code=pred.code, newCode=code,
                               status=["renewed", before])
+            if pred is not None and pred.import_batch == batch:
+                orphaned.add(pred.id)
             return rows
         attempt(code, work)
 
+    # A term the import closed as "renewed" whose successor is gone (kept predecessor, e.g. it has a document link)
+    # goes back to what the import would have given it on its own: planned before its start, otherwise active.
+    today = dt.date.today()
+    succ = aliased(OpexItem)
+    for pred in (db.query(OpexItem).filter(OpexItem.id.in_(orphaned or {0}), OpexItem.status == "renewed",
+                                           ~exists().where(succ.renewed_from_id == OpexItem.id))
+                 .populate_existing().all()):         # a rolled-back attempt leaves a stale row_version in memory
+        before = "planned" if pred.start_date > today else "active"
+        service.bump_version(db, pred)
+        pred.status = before
+        pred.updated_at, pred.updated_by = dt.datetime.utcnow(), user.username
+        service.audit(db, user, request, "spend.opex.renew.undo", code=pred.code, status=["renewed", before])
+
     from . import capex
-    for p in (_own_batch(db, CapexProject, user, now).filter(CapexProject.import_batch == batch)
-              .order_by(CapexProject.id.desc()).all()):
+    projects = (_own_batch(db, CapexProject, user, now).filter(CapexProject.import_batch == batch)
+                .order_by(CapexProject.id.desc()).all())
+    with_files = {i for (i,) in db.query(OpexItem.capex_project_id).join(OpexAttachment, OpexAttachment.opex_id == OpexItem.id)
+                  .filter(OpexItem.capex_project_id.in_([p.id for p in projects] or [0]))}
+    for p in projects:
+        if p.id in with_files:
+            kept.append({"code": p.code, "reason": "Opex của dự án đã có file đính kèm — giữ lại."})
+            continue
+
         def work(p=p):
             service.bump_version(db, p, expected=1, message="Đã có người sửa dự án này — giữ lại.")
             capex.delete_project(db, p, user, request, keep_doc_links=True)

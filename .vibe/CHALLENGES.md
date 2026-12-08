@@ -17,3 +17,4 @@
 - F3 [Minor] audit LIKE từng dòng khi giữ khoá → Accepted → Q-5c: đọc audit renew 24 giờ một lần.
 - F4 [Minor] thiếu test, nút hiện khi nhập 0 mục → Accepted → Q-5c. Audit từng dòng không mang source: Rejected (dòng tổng đủ truy vết).
 - Q1 dòng kế hoạch năm sau trỏ mềm tới id đã xoá → Q-5c kiểm bằng test (refresh có tự bỏ không); Q2 editor hoàn tác Capex đã duyệt → ghi rõ trong docs.
+- Q-5c done: guard file, tiền nhiệm cùng lô về planned / active theo ngày, audit đọc một lần, Q1 kế hoạch năm sau tự dọn (dòng sửa tay → stale).

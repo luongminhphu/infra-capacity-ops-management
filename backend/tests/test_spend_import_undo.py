@@ -2,7 +2,8 @@
 import datetime as dt
 
 from app.database import SessionLocal
-from app.spend.models import CapexItem, CapexProject, DocBundle, DocLink, OpexItem, SpendFile
+from app.spend.models import (BudgetPlanLine, CapexItem, CapexProject, DocBundle, DocLink, OpexAttachment, OpexItem,
+                              SpendFile, SpendNotifyChannel, SpendReminderLog)
 
 from test_spend_import import Y, _post, _xlsx
 from test_spend_opex import _login, _opex, admin, app_  # noqa: F401  (fixtures)
@@ -127,5 +128,125 @@ def test_undo_keeps_opex_with_document_links(app_, admin):
     db = SessionLocal()                   # the shared _wipe() does not know the bundle tables
     for model in (DocLink, DocBundle, SpendFile):
         db.query(model).delete()
+    db.commit()
+    db.close()
+
+
+def _file(db, key):
+    f = SpendFile(storage_key=key, sha256="0" * 64, size_bytes=1, mime="application/pdf", original_name="a.pdf", uploaded_by="t")
+    db.add(f)
+    db.flush()
+    return f
+
+
+def _drop_files(*models):
+    db = SessionLocal()
+    for model in models:
+        db.query(model).delete()
+    db.commit()
+    db.close()
+
+
+def test_undo_keeps_opex_and_capex_with_attachments(app_, admin):
+    ed = _login(app_, "editor1")
+    out = _import(ed, THREE)
+    db = SessionLocal()
+    keep = db.query(OpexItem).filter_by(code=out["created"][0]).one()
+    db.add(OpexAttachment(opex_id=keep.id, file_id=_file(db, "k-att-1").id))
+    db.commit()
+    db.close()
+    r = _undo(ed, out["batch"]).json()
+    assert len(r["deleted"]) == 2 and [k["code"] for k in r["kept"]] == [out["created"][0]]
+    assert "file đính kèm" in r["kept"][0]["reason"]
+    assert _count(SpendFile, storage_key="k-att-1") == 1 and _count(OpexAttachment) == 1
+    _drop_files(OpexAttachment, SpendFile)
+
+    cp = _import(ed, CAPEX, "capex")
+    db = SessionLocal()
+    p = db.query(CapexProject).filter_by(code=cp["created"][0]).one()
+    gen = db.query(OpexItem).filter_by(capex_project_id=p.id).one()
+    db.add(OpexAttachment(opex_id=gen.id, file_id=_file(db, "k-att-2").id))
+    db.commit()
+    pid = p.id
+    db.close()
+    r = _undo(ed, cp["batch"]).json()
+    assert r["deleted"] == [] and "file đính kèm" in r["kept"][0]["reason"]
+    assert _count(CapexProject, id=pid) == 1 and _count(SpendFile, storage_key="k-att-2") == 1
+    _drop_files(OpexAttachment, SpendFile)
+
+
+def test_undo_chain_in_batch_gives_kept_predecessor_a_date_status(app_, admin):
+    ed = _login(app_, "editor1")
+    out = _import(ed, [HEAD,
+                       ["Bảo hành máy chủ", "Bảo hành Dell R750", "Dell Việt Nam", f"01/01/{Y}", f"31/12/{Y}", 100_000_000, 10],
+                       ["Bảo hành máy chủ", "Bảo hành Dell R750", "Dell Việt Nam", f"01/01/{Y + 1}", f"31/12/{Y + 1}", 110_000_000, 10]])
+    db = SessionLocal()
+    first = db.query(OpexItem).filter_by(import_batch=out["batch"], start_date=dt.date(Y, 1, 1)).one()
+    assert first.status == "renewed"
+    f = _file(db, "k-chain")
+    b = DocBundle(code="HSCT-2026-0901", title="x", file_id=f.id, page_count=1, created_by="t")
+    db.add(b)
+    db.flush()
+    db.add(DocLink(bundle_id=b.id, opex_id=first.id, created_by="t"))
+    db.commit()
+    fid = first.id
+    db.close()
+    r = _undo(ed, out["batch"])
+    assert r.status_code == 200, r.text
+    r = r.json()
+    assert len(r["deleted"]) == 1 and [k["code"] for k in r["kept"]] == [first.code]
+    db = SessionLocal()
+    o = db.get(OpexItem, fid)
+    assert o.status == "active" and o.row_version == 2          # created renewed at 1, given back 2
+    db.close()
+    _drop_files(DocLink, DocBundle, SpendFile)
+
+
+def test_undo_keeps_reminded_and_restores_planned_predecessor(app_, admin):
+    ed = _login(app_, "editor1")
+    out = _import(ed, THREE)
+    db = SessionLocal()
+    ch = SpendNotifyChannel(kind="email", name="e", include_owner=True, created_by="t", updated_by="t")
+    db.add(ch)
+    db.flush()
+    keep = db.query(OpexItem).filter_by(code=out["created"][0]).one()
+    db.add(SpendReminderLog(opex_id=keep.id, end_date=keep.end_date, threshold_days=30, channel_id=ch.id, status="sent"))
+    db.commit()
+    db.close()
+    r = _undo(ed, out["batch"]).json()
+    assert len(r["deleted"]) == 2 and [k["code"] for k in r["kept"]] == [out["created"][0]] and "nhắc hạn" in r["kept"][0]["reason"]
+    db = SessionLocal()
+    db.query(SpendReminderLog).delete()
+    db.query(SpendNotifyChannel).delete()
+    db.commit()
+    db.close()
+
+    old = ed.post("/api/spend/opex", json=_opex(title="Bảo hành Dell R650", vendorName="Dell Việt Nam", status="planned",
+                                                startDate=f"{Y + 1}-01-01", endDate=f"{Y + 1}-06-30")).json()
+    assert old["status"] == "planned", old
+    out = _import(ed, [HEAD, ["Bảo hành máy chủ", "Bảo hành Dell R650", "Dell Việt Nam", f"01/07/{Y + 1}", f"31/12/{Y + 1}", 5_000_000, 10]])
+    assert _undo(ed, out["batch"]).json()["deleted"] == out["created"]
+    db = SessionLocal()
+    assert db.query(OpexItem).filter_by(code=old["code"]).one().status == "planned"
+    db.close()
+
+
+def test_undone_opex_does_not_break_the_next_year_plan(app_, admin):
+    """Plan lines point at an Opex by id (soft reference): after undo a refresh drops an untouched line, flags an edited one."""
+    ed = _login(app_, "editor1")
+    y = Y + 1
+    out = _import(ed, [HEAD, ["Bảo hành máy chủ", "Dịch vụ Q1", "Dell Việt Nam", f"01/02/{y}", f"31/01/{y + 1}", 50_000_000, 10],
+                       ["Bảo hành máy chủ", "Dịch vụ Q2", "FPT IS", f"01/03/{y}", f"28/02/{y + 1}", 60_000_000, 10]])
+    plan = ed.post("/api/spend/plans", json={"fiscalYear": y}).json()
+    lines = {l["title"]: l for l in plan["lines"]}
+    assert {"Dịch vụ Q1", "Dịch vụ Q2"} <= set(lines)
+    edited = ed.put(f"/api/spend/plans/{plan['id']}/lines/{lines['Dịch vụ Q2']['id']}", json={"amountNet": 70_000_000}).json()
+    assert sorted(_undo(ed, out["batch"]).json()["deleted"]) == sorted(out["created"])
+    plan = ed.post(f"/api/spend/plans/{plan['id']}/refresh").json()
+    by = {l["title"]: l for l in plan["lines"]}
+    assert "Dịch vụ Q1" not in by and by["Dịch vụ Q2"]["stale"] is True and edited["rowVersion"] >= 1
+    assert plan["summary"]["total"] >= 0
+    db = SessionLocal()
+    db.query(BudgetPlanLine).delete()
     db.commit()
     db.close()
