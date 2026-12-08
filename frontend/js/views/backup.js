@@ -398,7 +398,9 @@ function bkProbeVerdict(name, r) {
     : r.listError ? `Danh sách job lỗi: ${esc(r.listError)}`
     : r.inSyncFilter ? 'Danh sách job có trả job này nhưng ICO chưa lưu — bấm Đồng bộ ngay rồi tra lại; còn thiếu thì báo lại kết quả này.'
     : 'Danh sách job (bộ lọc thời gian mà ICO dùng khi đồng bộ) KHÔNG trả job này dù gọi trực tiếp thì có — báo lại kết quả này để sửa bộ lọc.';
-  return `<p><b>${esc(name)}</b> — ${head}<br>${why}</p>`;
+  const page = r.firstPage ? `<br><span class="muted-sub">Trang đầu danh sách: ${bkNum(r.firstPage.items)} job · phân trang NetBackup: <span class="mono">${esc(JSON.stringify(r.firstPage.pagination ?? null))}</span></span>` : '';
+  const runs = (r.recentSyncs || []).slice(0, 3).map(x => `${bkDate(x.startedAt)} · ${x.status === 'ok' ? 'thành công' : 'lỗi'} · ${bkNum(x.jobs ?? 0)} job${x.message ? ' · ' + esc(x.message) : ''}`);
+  return `<p><b>${esc(name)}</b> — ${head}<br>${why}${page}${runs.length ? `<br><span class="muted-sub">Đồng bộ gần nhất: ${runs.join(' | ')}</span>` : ''}</p>`;
 }
 
 function bkJobs() {

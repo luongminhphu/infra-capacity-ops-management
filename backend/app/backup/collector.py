@@ -277,4 +277,8 @@ def probe_job(db: Session, cfg: NetBackupConfig, job_id: int, now: Optional[dt.d
     stored = db.query(BackupJob).filter(BackupJob.nbu_key == cfg.key, BackupJob.job_id == job_id).first()
     res["inIco"] = stored is not None
     res["since"] = since
+    runs = (db.query(BackupSyncRun).filter(BackupSyncRun.nbu_key == cfg.key)
+            .order_by(BackupSyncRun.started_at.desc()).limit(5).all())
+    res["recentSyncs"] = [{"startedAt": r.started_at, "finishedAt": r.finished_at, "status": r.status, "jobs": r.jobs_fetched,
+                           "message": r.error_message} for r in runs]
     return res
