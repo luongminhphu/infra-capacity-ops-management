@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 from .. import data_access, metrics
 from ..config import get_settings
 from ..models import utcnow
-from ..shared.vm_scope import protected_vm
+from ..shared.vm_scope import agent_scope
 from ..shared.identity import nbu_client_key, norm_fqdn, norm_ip, norm_mac, norm_naa, norm_serial, short_name, usable_serial
 from . import registry
 from .models import vc_key
@@ -167,6 +167,8 @@ def _inventory(db: Session, g: Graph, vcs: Dict[str, str], ds_by_name: Dict[Tupl
         phys = _physical(g, h.get("serial"), "host", h.get("vendor"), h.get("model"))
         if phys:
             g.link(ident, phys, "runs_on", "vcenter", "strong", {"matchedBy": "serial"})
+    from ..std_agents.compliance import appliance_rules as load_rules
+    appliance_rules = load_rules(db)                   # one read per build
     vm_ci: Dict[Tuple[str, str], Identity] = {}
     used_uuid: Set[str] = set()
     for v in vms:
@@ -179,7 +181,7 @@ def _inventory(db: Session, g: Graph, vcs: Dict[str, str], ds_by_name: Dict[Tupl
                       "powerOn": bool(v.get("isPoweredOn")), "vcpu": v.get("vcpu"), "ramGB": v.get("ramGB"),
                       # standard-agent matrix (std_agents/compliance.py): OS, why the VM is out of scope, template flag
                       "os": v.get("guestFullName") or v.get("guestId"), "template": True if v.get("isTemplate") else None,
-                      "agentScope": None if protected_vm(v) else "Appliance / HĐH ngoài phạm vi",
+                      "agentScope": agent_scope(v, appliance_rules),
                       # owner sources (G2b), read by owners/rules.py
                       "folderPath": v.get("folderPath"), "resourcePool": v.get("resourcePool"),
                       "customAttrs": v.get("customAttrs") or None})

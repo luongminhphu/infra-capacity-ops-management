@@ -2,7 +2,7 @@
 Read-only over the database (numbers from std_agents.compliance.build); owner filter keeps the VMs of the selected systems."""
 import datetime as dt
 import json
-from typing import Literal, Optional
+from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -17,6 +17,7 @@ from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
 from ..shared.fastjson import FastJSON
 from ..timeutil import to_vn_date
+from ..shared.vm_scope import APPLIANCE_WORDS, DEFAULT_REASON
 from ..std_agents import compliance
 from ..std_agents.models import StdAgentExemption
 
@@ -78,7 +79,7 @@ def exemptions(osc: OwnerScope = Depends(owner_scope_query), user: User = Depend
 class ExemptionBody(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)       # length is checked after the spaces are gone
     ciId: int
-    agent: Literal["hsoc", "sophos", "pmp", "sdp"]
+    agent: Literal["hsoc", "sophos", "pmp", "sdp"]       # "all" is only set through /appliances
     reason: str = Field(min_length=3, max_length=500)
     expiresOn: Optional[dt.date] = None
 
@@ -123,3 +124,58 @@ def exemption_delete(exemption_id: int, user: User = Depends(require_admin), db:
     db.delete(ex)
     _audit(db, user, "agent.exemption.remove", detail)
     return {"ok": True}
+
+
+class RuleBody(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    match: Literal["name_contains", "name_prefix", "os_contains"]
+    value: str = Field(min_length=1, max_length=compliance.MAX_VALUE)
+    reason: str = Field(min_length=1, max_length=compliance.MAX_REASON)
+
+
+class RulesBody(BaseModel):
+    rules: List[RuleBody] = Field(max_length=compliance.MAX_RULES)
+
+
+@router.get("/appliance-rules", summary="Quy tắc loại trừ appliance khỏi agent")
+def appliance_rules_get(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return {"defaults": {"reason": DEFAULT_REASON, "nameWords": list(APPLIANCE_WORDS), "nameStartsWith": "vcls-", "osContains": "photon"},
+            "rules": compliance.appliance_rules(db)}
+
+
+@router.put("/appliance-rules", summary="Thay danh sách quy tắc loại trừ appliance")
+def appliance_rules_put(body: RulesBody, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    rules = [r.model_dump() for r in body.rules]
+    compliance.save_appliance_rules(db, rules)
+    _audit(db, user, "agent.appliance_rules.set", {"count": len(rules)})
+    return {"ok": True, "pendingRebuild": True}         # attrs.agentScope is rewritten by the next CI build
+
+
+class AppliancesBody(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    ciIds: List[int] = Field(min_length=1, max_length=500)
+    reason: str = Field(min_length=3, max_length=500)
+    expiresOn: Optional[dt.date] = None
+
+
+@router.post("/appliances", summary="Đánh dấu VM là appliance, không áp dụng agent")
+def appliances_set(body: AppliancesBody, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    if body.expiresOn and body.expiresOn < to_vn_date(utcnow()):
+        raise HTTPException(422, "Ngày hết hạn phải từ hôm nay trở đi.")
+    ids = set(body.ciIds)
+    found = {i for (i,) in db.query(Ci.id).filter(Ci.id.in_(ids), Ci.type == "vm", Ci.status == "active")}
+    if found != ids:
+        raise HTTPException(404, "Có VM không còn trong sổ CI.")
+    have = {e.ci_id: e for e in db.query(StdAgentExemption).filter(StdAgentExemption.ci_id.in_(ids), StdAgentExemption.agent == "all")}
+    for cid in ids:
+        ex = have.get(cid) or StdAgentExemption(ci_id=cid, agent="all")
+        ex.reason, ex.expires_on, ex.created_by, ex.created_at = body.reason, body.expiresOn, user.username, utcnow()
+        db.add(ex)
+    try:
+        db.flush()
+    except IntegrityError:                                # a concurrent POST inserted one of the pairs first
+        db.rollback()
+        raise HTTPException(409, "Có VM vừa được đánh dấu đồng thời, hãy thử lại.")
+    _audit(db, user, "agent.appliance.set", {"ciIds": sorted(ids), "reason": body.reason,
+                                            "expiresOn": body.expiresOn.isoformat() if body.expiresOn else None})
+    return {"ok": True, "count": len(ids)}

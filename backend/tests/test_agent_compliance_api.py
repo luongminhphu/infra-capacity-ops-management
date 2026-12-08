@@ -142,3 +142,33 @@ def test_unmatched_agents_in_pdf_and_excel():
     assert [c.value for c in wb["Tóm tắt"][4]][10:] == ["Tổng agent", "Agent đã ghép VM", "Agent không khớp VM"]
     d.pop("unmatched")
     assert "Mọi agent đã ghép" in render_html(d, "t", "technical")
+
+
+def test_appliance_rules_and_bulk_mark_api(seeded, app_):
+    admin, viewer = _login(app_, ADMIN["username"], ADMIN["password"]), _login(app_, "viewer1")
+    ok = {"match": "name_prefix", "value": "f5-", "reason": "Bộ cân bằng tải"}
+    assert viewer.put("/api/agent-compliance/appliance-rules", json={"rules": [ok]}).status_code == 403
+    assert viewer.post("/api/agent-compliance/appliances", json={"ciIds": [1], "reason": "NAS"}).status_code == 403
+    for bad in ({**ok, "match": "regex"}, {**ok, "value": ""}, {**ok, "value": "x" * 101}, {**ok, "reason": ""}):
+        assert admin.put("/api/agent-compliance/appliance-rules", json={"rules": [bad]}).status_code == 422
+    assert admin.put("/api/agent-compliance/appliance-rules", json={"rules": [ok] * 201}).status_code == 422
+    assert admin.put("/api/agent-compliance/appliance-rules", json={"rules": [ok]}).json() == {"ok": True, "pendingRebuild": True}
+    g = viewer.get("/api/agent-compliance/appliance-rules").json()
+    assert g["rules"] == [ok] and "vcsa" in g["defaults"]["nameWords"]
+    assert admin.put("/api/agent-compliance/appliance-rules", json={"rules": []}).status_code == 200
+    assert viewer.get("/api/agent-compliance/appliance-rules").json()["rules"] == []
+
+    ids = list(seeded["ids"].values())
+    body = {"ciIds": ids, "reason": "Thiết bị mạng"}
+    assert admin.post("/api/agent-compliance/appliances", json={**body, "ciIds": ids + [999999]}).status_code == 404
+    assert admin.post("/api/agent-compliance/appliances", json={**body, "ciIds": []}).status_code == 422
+    assert admin.post("/api/agent-compliance/appliances", json=body).json()["count"] == 2
+    assert admin.post("/api/agent-compliance/appliances", json={**body, "reason": "Đổi lý do"}).json()["count"] == 2   # upsert
+    items = viewer.get("/api/agent-compliance/exemptions").json()["items"]
+    assert sorted((i["agent"], i["reason"]) for i in items) == [("all", "Đổi lý do")] * 2
+    rows = viewer.get("/api/agent-compliance").json()["rows"]
+    assert all(c["state"] == "na" for r in rows for c in r["cells"].values())
+    db = SessionLocal()
+    db.query(AuditLog).filter(AuditLog.action.like("agent.appliance%")).delete(synchronize_session=False)
+    db.commit()
+    db.close()

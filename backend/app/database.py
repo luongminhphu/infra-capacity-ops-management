@@ -277,6 +277,7 @@ def _tune_autovacuum(conn) -> None:
 RETIRED_CHECKS = (("budget_plan_lines", "ck_bpl_source"), ("dc_assets", "ck_dc_asset_decision"),
                   ("budget_plan_lines", "ck_bpl_source_v2"), ("budget_plan_lines", "ck_bpl_source_v3"),
                   ("budget_plan_lines", "ck_bpl_source_v4"), ("budget_plan_lines", "ck_bpl_source_v5"),
+                  ("std_agent_exemption", "ck_std_agent_exemption_agent"),
                   ("spend_notify_channels", "ck_notify_kind"),
                   ("spend_notify_channels", "ck_notify_target"),
                   ("xcheck_finding", "ck_xcheck_rule"), ("xcheck_finding", "ck_xcheck_rule_v2"), ("xcheck_finding", "ck_xcheck_rule_v3"),

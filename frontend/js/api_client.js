@@ -110,6 +110,9 @@
 
   api.agentCompliance = {
     'report': _apiFn('GET', '/agent-compliance', [], 'agentCompliance.report'),
+    'applianceRulesGet': _apiFn('GET', '/agent-compliance/appliance-rules', [], 'agentCompliance.applianceRulesGet'),
+    'applianceRulesPut': _apiFn('PUT', '/agent-compliance/appliance-rules', [], 'agentCompliance.applianceRulesPut'),
+    'appliancesSet': _apiFn('POST', '/agent-compliance/appliances', [], 'agentCompliance.appliancesSet'),
     'exemptions': _apiFn('GET', '/agent-compliance/exemptions', [], 'agentCompliance.exemptions'),
     'exemptionSet': _apiFn('POST', '/agent-compliance/exemptions', [], 'agentCompliance.exemptionSet'),
     'exemptionDelete': _apiFn('DELETE', '/agent-compliance/exemptions/{exemption_id}', ['exemption_id'], 'agentCompliance.exemptionDelete'),

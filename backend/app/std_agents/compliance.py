@@ -10,9 +10,10 @@ from sqlalchemy.orm import Session
 
 from ..cmdb.models import Ci
 from ..cmdb.query import parse_attrs
-from ..models import utcnow
+from ..models import AppSetting, utcnow
 from ..timeutil import to_vn_date
 from ..shared.text import vn_num
+from ..shared.vm_scope import RULE_MATCHES
 from .models import AGENT_CODES, StdAgentExemption, StdAgentHost, StdAgentSourceState
 
 AGENTS = [{"code": "hsoc", "label": "HSOC", "desc": "Elastic Agent", "kind": "elastic"},
@@ -82,6 +83,8 @@ def is_new(first_seen: dt.datetime, oldest: Optional[dt.datetime], now: dt.datet
 def cell_state(code: str, attrs: Dict[str, Any], src_ok: bool, exempt: Optional[StdAgentExemption], new: bool,
                now: dt.datetime) -> Dict[str, Any]:
     """Cell of one VM × agent (pure, no DB). Order: exempt > na > unknown > ok > stale > missing (PLAN D11)."""
+    if exempt is not None and exempt.agent == "all":       # appliance: outside the denominator, unlike a per-agent exemption
+        return {"state": "na", "weak": None, "detail": {"reason": f"Appliance: {exempt.reason}"}}
     if exempt is not None:
         return {"state": "exempt", "weak": None, "detail": {"reason": exempt.reason, "by": exempt.created_by,
                                                                  "expiresOn": exempt.expires_on.isoformat() if exempt.expires_on else None}}
@@ -100,6 +103,29 @@ def cell_state(code: str, attrs: Dict[str, Any], src_ok: bool, exempt: Optional[
     return {"state": "ok" if online and fresh else "stale", "weak": _weak(a),
             "detail": {"source": a.get("source"), "lastCheckin": last.isoformat() if last else None,
                        "matchedBy": a.get("matchedBy") or []}}
+
+
+RULES_KEY = "agents.appliance_rules."     # one app_settings row per rule (value ≤ 255 chars): <prefix><index> = JSON
+MAX_RULES, MAX_VALUE, MAX_REASON = 200, 100, 80
+
+
+def appliance_rules(db: Session) -> List[Dict[str, str]]:
+    out = []
+    for (v,) in db.query(AppSetting.value).filter(AppSetting.key.like(RULES_KEY + "%")).order_by(AppSetting.key):
+        try:
+            r = json.loads(v)
+        except ValueError:
+            continue
+        if isinstance(r, dict) and r.get("match") in RULE_MATCHES and r.get("value"):
+            out.append({"match": r["match"], "value": str(r["value"]), "reason": str(r.get("reason") or "")})
+    return out
+
+
+def save_appliance_rules(db: Session, rules: List[Dict[str, str]]) -> None:
+    """Replace the whole list (the caller validated it); the next CI build applies it."""
+    db.query(AppSetting).filter(AppSetting.key.like(RULES_KEY + "%")).delete(synchronize_session=False)
+    db.add_all(AppSetting(key=f"{RULES_KEY}{i:03d}", value=json.dumps(r, ensure_ascii=False, sort_keys=True)) for i, r in enumerate(rules))
+    db.commit()
 
 
 def _vm_cis(db: Session, scope: Optional[set]):
@@ -130,7 +156,7 @@ def _matrix(db: Session, scope: Optional[set], now: dt.datetime, sources: Dict[s
         if not attrs.get("powerOn") or attrs.get("template"):
             continue
         new = is_new(ci.first_seen, oldest, now, days)
-        yield ci, attrs, {c: cell_state(c, attrs, sources[c]["ok"], exempt.get((ci.id, c)), new, now) if c in cols
+        yield ci, attrs, {c: cell_state(c, attrs, sources[c]["ok"], exempt.get((ci.id, "all")) or exempt.get((ci.id, c)), new, now) if c in cols
                           else {"state": "na", "weak": None, "detail": None} for c in (a["code"] for a in AGENTS)}
 
 
@@ -177,8 +203,12 @@ def _reverse(db: Session, cols: List[str]):
     """Agent → VM view (D15) for the configured columns: (agents no VM was matched to, {code: agentsTotal / Matched / Unmatched}).
     Organisation-wide: build() skips it under an owner filter, so `unmatched` is [] there. Agents whose match is still NULL
     (the CI build has not run since the last sync) count in the total only. Every state read is the builder's stored result."""
+    from ..config import get_settings
     from ..correlation.models import NetIface
     from ..endpoint.models import EpEndpoint, EpVmMatch
+    cfg = get_settings()
+    keys = {"sophos": [c.key for c in cfg.endpoint()], "sdp": [c.key for c in cfg.itsm()]}
+    std = cfg.std_agents()
     out: List[Dict[str, Any]] = []
     counts: Dict[str, Dict[str, int]] = {}
 
@@ -193,7 +223,8 @@ def _reverse(db: Session, cols: List[str]):
         counts[code] = {"agentsTotal": 0, "agentsMatched": 0, "agentsUnmatched": 0}
         if code == "sophos":
             q = db.query(EpEndpoint, EpVmMatch.state, EpVmMatch.candidates).outerjoin(
-                EpVmMatch, (EpVmMatch.source_key == EpEndpoint.source_key) & (EpVmMatch.endpoint_id == EpEndpoint.endpoint_id))
+                EpVmMatch, (EpVmMatch.source_key == EpEndpoint.source_key) & (EpVmMatch.endpoint_id == EpEndpoint.endpoint_id)
+            ).filter(EpEndpoint.source_key.in_(keys["sophos"]))
             hit = [(e, st, cand) for e, st, cand in q if add(code, st)]
             ips: Dict[str, List[str]] = {}
             for ref, ip in db.query(NetIface.owner_ref, NetIface.ip).filter(NetIface.source_kind == "sophos", NetIface.ip.isnot(None),
@@ -205,7 +236,8 @@ def _reverse(db: Session, cols: List[str]):
                     for e, st, cand in hit]
             continue
         kind = next(a["kind"] for a in AGENTS if a["code"] == code)
-        for h in db.query(StdAgentHost).filter(StdAgentHost.kind == kind):
+        wanted = keys["sdp"] if kind == "sdp" else [c.key for c in std if c.kind == kind]       # a removed source leaves rows behind
+        for h in db.query(StdAgentHost).filter(StdAgentHost.kind == kind, StdAgentHost.source_key.in_(wanted)):
             if add(code, h.match_state):
                 out.append({"agent": code, "source": h.source_key, "hostname": h.hostname or h.fqdn,
                             "ips": json.loads(h.ips_json or "[]"), "os": h.os,

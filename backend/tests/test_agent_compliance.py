@@ -237,8 +237,12 @@ def test_reverse_check_lists_unmatched_agents_and_counts(db, monkeypatch):
                             macs_json="[]", status="online", last_checkin=NOW - dt.timedelta(days=30), match_state=state)
     db.add_all([host("1", "web01", "matched"), host("2", "ws-demo-01", "workstation", ips=["10.9.9.9"]),
                 host("3", "db-x", "ambiguous"), host("4", "ghost", "none"), host("5", "fresh", None)])
+    db.add(StdAgentHost(source_key="gone", kind="elastic", agent_id="9", hostname="removed-src", ips_json="[]", macs_json="[]",
+                        match_state="none"))                                    # source no longer configured: not counted
     _ci(db, "web01", {"hsoc": _agent()})
     db.commit()
+    monkeypatch.setattr("app.config.get_settings", lambda: NS(std_agents=lambda: [NS(key="ag-e", kind="elastic")],
+                                                              endpoint=lambda: [], itsm=lambda: []))
     r = _build(db, monkeypatch, {**_sources(), **{c: {"configured": False, "ok": True} for c in ("sophos", "pmp", "sdp")}})
     got = {u["hostname"]: (u["reason"], u["ips"], u["agent"]) for u in r["unmatched"]}
     assert got == {"ws-demo-01": ("Máy trạm / máy không phải VM", ["10.9.9.9"], "hsoc"), "db-x": ("Trùng nhiều VM", [], "hsoc"),
@@ -269,3 +273,46 @@ def test_builder_stores_std_match_in_one_bulk_update(db):
     db.commit()
     rows = {h.id: (h.match_state, h.match_reason, h.ci_id) for h in db.query(StdAgentHost)}
     assert rows == {a: ("matched", None, 77), b: ("workstation", "x", None)}
+
+
+# ---- A-03e: appliance rules + "all" exemption
+def test_appliance_rules_name_prefix_os_and_defaults():
+    from app.shared.vm_scope import agent_scope
+    rules = [{"match": "name_prefix", "value": "F5-", "reason": "Bộ cân bằng tải"}, {"match": "os_contains", "value": "BSD", "reason": "BSD"},
+             {"match": "name_contains", "value": "-fw", "reason": "Tường lửa"}]
+    win = {"guestFullName": "Windows Server 2019"}
+    assert agent_scope({"vm": "f5-lb01", **win}, rules) == "Appliance: Bộ cân bằng tải"
+    assert agent_scope({"vm": "x-f5-lb01", **win}, rules) is None
+    assert agent_scope({"vm": "edge-fw1", **win}, rules) == "Appliance: Tường lửa"
+    assert agent_scope({"vm": "n1", "guestFullName": "FreeBSD 13"}, rules) == "Appliance: BSD"
+    assert agent_scope({"vm": "vcsa01", **win}, []) == "Appliance VMware (mặc định)"          # defaults work with no rules
+    assert agent_scope({"vm": "vcls-1", **win}) == "Appliance VMware (mặc định)"
+    assert agent_scope({"vm": "ws1", "guestFullName": "Windows 11"}) is None
+
+
+def test_appliance_rules_roundtrip_and_builder_scope(db):
+    rules = [{"match": "name_prefix", "value": "f5-", "reason": "LB"}, {"match": "os_contains", "value": "bsd", "reason": "BSD"}]
+    compliance.save_appliance_rules(db, rules)
+    assert compliance.appliance_rules(db) == rules
+    compliance.save_appliance_rules(db, [])
+    assert compliance.appliance_rules(db) == []
+
+
+def test_matrix_rule_appliance_and_all_exemption_are_na_not_in_denominator(db, monkeypatch):
+    from app.shared.vm_scope import agent_scope
+    rules = [{"match": "name_prefix", "value": "f5-", "reason": "LB"}]
+    lb = _ci(db, "f5-lb01", agentScope=agent_scope({"vm": "f5-lb01", "guestFullName": "Linux"}, rules))
+    marked = _ci(db, "nas01")
+    _ci(db, "vm-1", {"hsoc": _agent()})
+    db.add(StdAgentExemption(ci_id=marked.id, agent="all", reason="Thiết bị lưu trữ", created_by="admin"))
+    db.commit()
+    srcs = {**_sources(), **{c: {"configured": c in ("hsoc", "sophos"), "ok": True} for c in ("pmp", "sdp")}}
+    r = _build(db, monkeypatch, srcs)
+    by = {x["name"]: x for x in r["rows"]}
+    for n, why in (("f5-lb01", "Appliance: LB"), ("nas01", "Appliance: Thiết bị lưu trữ")):
+        assert all(c["state"] == "na" for c in by[n]["cells"].values()) and by[n]["applicable"] == 0
+    assert by["nas01"]["cells"]["hsoc"]["detail"]["reason"] == "Appliance: Thiết bị lưu trữ"
+    assert by["f5-lb01"]["cells"]["sophos"]["detail"]["reason"] == "Appliance: LB"
+    assert {x["code"]: x for x in r["stats"]}["hsoc"]["den"] == 1 and {x["code"]: x for x in r["stats"]}["hsoc"]["exempt"] == 0
+    assert lb.id not in compliance.sophos_missing(db, NOW, srcs) and marked.id not in compliance.sophos_missing(db, NOW, srcs)
+    assert r["total"]["den"] == 1

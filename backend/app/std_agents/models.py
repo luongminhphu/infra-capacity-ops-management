@@ -5,6 +5,7 @@ from ..models import Base, utcnow
 from ..shared.schema import in_check
 
 AGENT_CODES = ("hsoc", "sophos", "pmp", "sdp")      # columns of the compliance matrix (std_agents/compliance.AGENTS)
+EXEMPT_AGENTS = AGENT_CODES + ("all",)              # "all" = appliance: not applicable to every column
 
 
 class StdAgentSourceState(Base):
@@ -46,7 +47,7 @@ class StdAgentExemption(Base):
     """A VM (CI) excused from one standard agent, with a reason and an optional end date (admin-written)."""
     __tablename__ = "std_agent_exemption"
     __table_args__ = (UniqueConstraint("ci_id", "agent", name="uq_std_agent_exemption"),
-                      CheckConstraint(in_check("agent", AGENT_CODES), name="ck_std_agent_exemption_agent"))
+                      CheckConstraint(in_check("agent", EXEMPT_AGENTS), name="ck_std_agent_exemption_agent_v2"))
 
     id = Column(Integer, primary_key=True)
     ci_id = Column(Integer, nullable=False, index=True)
