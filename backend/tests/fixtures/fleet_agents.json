@@ -1,0 +1,10 @@
+{"items": [
+ {"id": "a-001", "status": "online", "policy_id": "pol-1", "last_checkin": "2026-12-01T08:00:00Z",
+  "local_metadata": {"host": {"hostname": "srv-a01.corp.local", "ip": ["10.1.2.3/24", "127.0.0.1/8", "fe80::1/64", "fd00::5/64"], "mac": ["00-50-56-AA-BB-01"]},
+                     "os": {"full": "Ubuntu 22.04.4 LTS"}, "elastic": {"agent": {"version": "8.14.3"}}}},
+ {"id": "a-002", "status": "offline", "policy_id": "pol-1", "last_checkin": "2026-11-01T08:00:00Z",
+  "local_metadata": {"host": {"name": "srv-a02", "ip": "10.1.2.4/24", "mac": ["00:50:56:aa:bb:02"]}, "os": {"name": "Windows"}}, "agent": {"version": "8.13.0"}},
+ {"id": "a-003", "status": "unenrolled", "last_checkin": "2026-10-01T08:00:00Z", "local_metadata": {"host": {"hostname": "srv-a03"}}},
+ {"id": "a-004", "status": "online", "unenrolled_at": "2026-10-02T00:00:00Z", "local_metadata": {"host": {"hostname": "srv-a04"}}},
+ {"id": "a-005", "status": "offline", "last_checkin": "2026-11-15T08:00:00Z", "local_metadata": {"host": {"hostname": "SRV-A01", "ip": ["10.1.2.3"]}}}
+], "total": 5, "page": 1, "perPage": 500}

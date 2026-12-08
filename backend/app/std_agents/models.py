@@ -1,0 +1,42 @@
+"""Latest standard-agent state per source (Elastic Fleet / Patch Manager Plus), replaced at each sync."""
+from sqlalchemy import Column, DateTime, Index, Integer, String, Text, UniqueConstraint
+
+from ..models import Base, utcnow
+
+
+class StdAgentSourceState(Base):
+    __tablename__ = "std_agent_source_state"
+
+    source_key = Column(String(64), primary_key=True)
+    kind = Column(String(16), nullable=False)
+    name = Column(String(255), nullable=False)
+    version = Column(String(32))
+    agent_count = Column(Integer)
+    last_ok_at = Column(DateTime)
+    last_error = Column(Text)
+    last_error_at = Column(DateTime)
+
+
+class StdAgentHost(Base):
+    __tablename__ = "std_agent_host"
+    __table_args__ = (UniqueConstraint("source_key", "agent_id", name="uq_std_agent_host"), Index("ix_std_agent_host_source", "source_key"))
+
+    id = Column(Integer, primary_key=True)
+    source_key = Column(String(64), nullable=False)
+    kind = Column(String(16), nullable=False)
+    agent_id = Column(String(128), nullable=False)
+    hostname = Column(String(255))
+    fqdn = Column(String(255))
+    ips_json = Column(Text, nullable=False, default="[]")
+    macs_json = Column(Text, nullable=False, default="[]")
+    os = Column(String(255))
+    version = Column(String(32))
+    status = Column(String(16), nullable=False, default="unknown")        # online | offline | error | degraded | updating | inactive | unknown
+    last_checkin = Column(DateTime)                                       # naive UTC
+    first_seen = Column(DateTime, nullable=False, default=utcnow)
+
+
+from ..shared.stored_text import json_column as _json  # noqa: E402
+
+_json(StdAgentHost.ips_json, list, "IP agent", nullable=False)
+_json(StdAgentHost.macs_json, list, "MAC agent", nullable=False)
