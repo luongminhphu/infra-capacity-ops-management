@@ -21,11 +21,13 @@ const SRC_DEFAULTS = {
   ome: { port: 443, user: '', title: 'Dell OpenManage Enterprise', label: 'Dell OME', userLabel: 'Tài khoản Viewer (chỉ đọc)',
     userHint: 'ico_ro', hostHint: 'ome01.corp.local' },
   zabbix: { port: 443, user: '', title: 'Zabbix (giám sát)', label: 'Zabbix', keyLabel: 'API token (user chỉ đọc)', hostHint: 'zabbix.corp.local' },
+  elastic: { port: 443, user: '', title: 'Elastic Fleet (HSOC)', label: 'Elastic Fleet', keyLabel: 'API key Fleet (quyền đọc agent)', hostHint: 'kibana.corp.local' },
+  pmp: { port: 8383, user: '', title: 'Patch Manager Plus', label: 'Patch Manager Plus', keyLabel: 'Authtoken (quyền đọc máy)', hostHint: 'pmp.corp.local' },
   sophos: { port: 443, user: '', host: 'api.central.sophos.com', title: 'Sophos Central', label: 'Sophos Central', userLabel: 'Client ID',
     passLabel: 'Client Secret', userHint: 'Service Principal Read-Only', hostHint: 'api.central.sophos.com' },
 };
 /* Which credential fields each kind uses: user + password, API key / token, NetBackup-only fields. */
-const SRC_FIELDS = { vcenter: ['up'], proxmox: ['up', 'pve'], nutanix: ['up'], netbackup: ['up', 'key', 'nbu'], pure: ['key'], netapp: ['up'], ome: ['up'], gestioip: ['up', 'ipam'], sdp: ['key', 'sdp'], sophos: ['up'], zabbix: ['key', 'zbx'] };
+const SRC_FIELDS = { vcenter: ['up'], proxmox: ['up', 'pve'], nutanix: ['up'], netbackup: ['up', 'key', 'nbu'], pure: ['key'], netapp: ['up'], ome: ['up'], gestioip: ['up', 'ipam'], sdp: ['key', 'sdp'], sophos: ['up'], zabbix: ['key', 'zbx'], elastic: ['key', 'std', 'fleet'], pmp: ['key', 'std'] };
 
 function srcSetStatus(msg, isErr) { uiSetStatus('#srcStatus', msg, isErr ? 'error' : ''); }
 
@@ -165,6 +167,7 @@ function srcFormPayload() {
       ratePerMin: Number($('#srcSdpRate').value) || undefined, intervalMinutes: Number($('#srcSdpEvery').value) || undefined });
   }
   if (kind === 'zabbix') Object.assign(p, { apiKey: $('#srcApiKey').value, scheme: $('#srcZbxScheme').value, apiPath: $('#srcZbxPath').value.trim() });
+  if (kind === 'elastic' || kind === 'pmp') Object.assign(p, { apiKey: $('#srcApiKey').value, scheme: $('#srcZbxScheme').value, ...(kind === 'elastic' ? { basePath: $('#srcFleetPath').value.trim() } : {}) });
   if (kind === 'gestioip') {
     Object.assign(p, { clientName: $('#srcIpamClient').value.trim() || 'DEFAULT', apiPath: $('#srcIpamPath').value.trim(),
       serialColumn: $('#srcIpamSerial').value.trim(), macColumn: $('#srcIpamMac').value.trim() });
@@ -192,10 +195,10 @@ function srcExpiresNote() {
 
 /* Zabbix over http sends the token in clear text: say so, and keep the default port in step with the scheme. */
 function srcZbxWarn(fromUser) {
-  const http = srcState.kind === 'zabbix' && $('#srcZbxScheme').value === 'http';
-  $('#srcZbxWarn').innerHTML = http ? uiNote('API token sẽ gửi dạng rõ trong mạng nội bộ (HTTP). Chỉ dùng khi Zabbix không có TLS; nên tạo token chỉ đọc, có hạn.', 'warn') : '';
+  const http = ['zabbix', 'elastic', 'pmp'].includes(srcState.kind) && $('#srcZbxScheme').value === 'http';
+  $('#srcZbxWarn').innerHTML = http ? uiNote('Key / token sẽ gửi dạng rõ trong mạng nội bộ (HTTP). Chỉ dùng khi máy chủ không có TLS; nên tạo token chỉ đọc, có hạn.', 'warn') : '';
   const port = $('#srcPort');
-  if (fromUser && ['80', '443'].includes(port.value)) port.value = http ? '80' : '443';
+  if (fromUser && srcState.kind === 'zabbix' && ['80', '443'].includes(port.value)) port.value = http ? '80' : '443';
 }
 
 function openSourceDialog(kind, item) {
@@ -208,6 +211,8 @@ function openSourceDialog(kind, item) {
   $$('#srcDialog .src-ipam').forEach(el => el.classList.toggle('hidden', !fields.includes('ipam')));
   $$('#srcDialog .src-pve').forEach(el => el.classList.toggle('hidden', !fields.includes('pve')));
   $$('#srcDialog .src-zbx').forEach(el => el.classList.toggle('hidden', !fields.includes('zbx')));
+  $$('#srcDialog .src-std').forEach(el => el.classList.toggle('hidden', !fields.includes('std')));
+  $$('#srcDialog .src-fleet').forEach(el => el.classList.toggle('hidden', !fields.includes('fleet')));
   $$('#srcDialog .src-sdp').forEach(el => el.classList.toggle('hidden', !fields.includes('sdp')));
   $$('#srcDialog .src-up').forEach(el => el.classList.toggle('hidden', !fields.includes('up')));
   $$('#srcDialog .src-key').forEach(el => el.classList.toggle('hidden', !fields.includes('key')));
@@ -236,6 +241,7 @@ function openSourceDialog(kind, item) {
   $('#srcDomainName').value = v.domainName || '';
   $('#srcZbxScheme').value = v.scheme || 'https';
   $('#srcZbxPath').value = kind === 'zabbix' ? v.apiPath || '/api_jsonrpc.php' : '';
+  $('#srcFleetPath').value = kind === 'elastic' ? v.basePath || '' : '';
   srcZbxWarn();
   $('#srcIpamClient').value = v.clientName || '';
   $('#srcIpamPath').value = v.apiPath || '';

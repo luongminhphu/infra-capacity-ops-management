@@ -1283,7 +1283,7 @@
           <section class="panel hidden" id="sourcesPanel" data-set-tab="sources">
             <div class="panel-head">
               <div><div class="panel-title" role="heading" aria-level="2">Kết nối nguồn dữ liệu <span class="badge-admin">Admin</span></div>
-              <p class="panel-sub">Thêm vCenter, Proxmox VE, Nutanix, NetBackup, storage, Dell OME, GestióIP, Zabbix, Sophos Central và ServiceDesk Plus ngay trên giao diện: địa chỉ, tài khoản chỉ đọc, mật khẩu / API key (lưu mã hoá, không hiển thị lại). Thay đổi có hiệu lực ở lần đồng bộ kế tiếp, không cần khởi động lại.</p></div>
+              <p class="panel-sub">Thêm vCenter, Proxmox VE, Nutanix, NetBackup, storage, Dell OME, GestióIP, Zabbix, Elastic Fleet, Patch Manager Plus, Sophos Central và ServiceDesk Plus ngay trên giao diện: địa chỉ, tài khoản chỉ đọc, mật khẩu / API key (lưu mã hoá, không hiển thị lại). Thay đổi có hiệu lực ở lần đồng bộ kế tiếp, không cần khởi động lại.</p></div>
               <div class="panel-toolbar">
                 <button class="btn btn-secondary btn-sm hidden" type="button" id="btnSrcImportEnv" title="Chép các nguồn khai báo bằng biến môi trường vào giao diện để sửa tại đây">Chuyển từ biến môi trường</button>
                 <details class="finding-filter-dropdown src-add-menu">
@@ -1297,6 +1297,8 @@
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="ome">Dell OME</button>
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="gestioip">GestióIP</button>
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="zabbix">Zabbix</button>
+                    <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="elastic">Elastic Fleet (HSOC)</button>
+                    <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="pmp">Patch Manager Plus</button>
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="sophos">Sophos Central</button>
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="sdp">ServiceDesk Plus</button>
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="netbackup">Máy chủ backup</button>
@@ -1356,9 +1358,10 @@
                 <div class="field src-up"><label for="srcUser">Tài khoản chỉ đọc</label><input id="srcUser" autocomplete="off" placeholder="infra.mon@vsphere.local"></div>
                 <div class="field src-up"><label for="srcPassword">Mật khẩu</label><input id="srcPassword" type="password" autocomplete="new-password"></div>
                 <div class="field src-key"><label for="srcApiKey" id="srcApiKeyLabel">API key (thay cho user / mật khẩu)</label><input id="srcApiKey" type="password" autocomplete="off"></div>
-                <div class="field src-zbx"><label for="srcZbxScheme">Giao thức</label><select id="srcZbxScheme"><option value="https">HTTPS</option><option value="http">HTTP (không mã hoá)</option></select></div>
+                <div class="field src-zbx src-std"><label for="srcZbxScheme">Giao thức</label><select id="srcZbxScheme"><option value="https">HTTPS</option><option value="http">HTTP (không mã hoá)</option></select></div>
                 <div class="field src-zbx"><label for="srcZbxPath">Đường dẫn API</label><input id="srcZbxPath" placeholder="/api_jsonrpc.php" maxlength="128"></div>
-                <div class="field src-zbx" id="srcZbxWarn"></div>
+                <div class="field src-fleet"><label for="srcFleetPath">Đường dẫn gốc Kibana</label><input id="srcFleetPath" placeholder="để trống nếu mặc định, vd /s/soc" maxlength="128"></div>
+                <div class="field src-zbx src-std" id="srcZbxWarn"></div>
                 <div class="field src-ipam"><label for="srcIpamClient">Client GestióIP</label><input id="srcIpamClient" placeholder="DEFAULT" maxlength="64"></div>
                 <div class="field src-ipam"><label for="srcIpamPath">Đường dẫn API</label><input id="srcIpamPath" placeholder="/gestioip/api/api.cgi" maxlength="128"></div>
                 <div class="field src-ipam"><label for="srcIpamSerial">Cột chứa serial</label><input id="srcIpamSerial" placeholder="vd SN (cột tuỳ chỉnh của host)" maxlength="64"></div>

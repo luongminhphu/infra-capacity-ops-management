@@ -23,7 +23,8 @@ router = APIRouter(prefix="/api/admin/sources", tags=["sources"])
 status_router = APIRouter(prefix="/api/sources", tags=["sources"])
 FAMILY_OF_KIND = {"vcenter": "virtualization", "proxmox": "virtualization", "nutanix": "virtualization", "netbackup": "backup",
                   "pure": "storage", "netapp": "storage", "ome": "hardware", "gestioip": "ipam", "sdp": "itsm",
-                  "sophos": "endpoint", "zabbix": "monitoring"}
+                  "sophos": "endpoint", "zabbix": "monitoring",
+                  "elastic": "std_agents", "pmp": "std_agents"}
 
 
 @status_router.get("/status", summary="Trạng thái kết nối của mọi nguồn theo lần đồng bộ gần nhất")
@@ -50,6 +51,8 @@ def _sync_task(fam: str, cfg, settings):
         return lambda: scheduler._sync_itsm_task(cfg, force=True)
     if fam == "endpoint":
         return lambda: scheduler._sync_endpoint_task(cfg, force=True)
+    if fam == "std_agents":
+        return lambda: scheduler._sync_std_agent_task(cfg)
     if fam == "monitoring":
         return lambda: scheduler._sync_monitoring_task(cfg)
     return lambda: scheduler._sync_ome_task(cfg)
