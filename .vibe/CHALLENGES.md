@@ -45,3 +45,13 @@
 - "VM mới < 7 ngày = na" làm bản cài mới toàn `na` một tuần → chỉ tính VM mới khi sổ CI cũ hơn VM ≥ 1 ngày. Test.
 - `byName` gán cả ghép chỉ theo IP → đổi thành `weak`: "name" | "ip" | None, UI ghi "ghép theo tên" / "ghép theo IP". Test.
 - Fleet `degraded` / `error` = stale (không ok); Sophos không xét health — giữ (đơn giản, khớp "có agent online"). `isTemplate` không có trong data_access: Deferred.
+
+## C-12 [Blocker] Gate 2 A-03
+- F1 gộp 3 kind vào một `match()` → MAC/IP chung bị loại, tụt về tên / ambiguous → Accepted: `match()` riêng từng kind, `vm_in` dựng một lần. Test cùng MAC ở 2 kind + 2 VM trùng tên → high theo mac. (A-03b)
+- F2 cột SDP đọc trạng thái phiếu → Accepted: ok của `sdp` từ `StdAgentSourceState` kind sdp (`state_of` ngưỡng 3 × 6 giờ); test `_sources` không mock. (A-03b)
+- F3 Sophos lệch `kpi.vmsMissing` → Quyết định: hai định nghĩa khác nhau có chủ đích (ma trận: VM đang chạy trong sổ CI, có ô "chưa rõ"; trang Sophos: finding P01 đang mở). Ghi chú trên trang + tài liệu (A-05/A-06); bỏ test đối chiếu đã hứa ở C-04.
+- F4 VM đã xoá còn trong ma trận tới 7 ngày → Accepted: lọc `last_seen` ≥ max(last_seen VM) − 2 giờ. (A-03b)
+- F5 `_vm_inputs` 3 lần → dựng một lần ở `collect()`; `lastCheckin` trên attrs làm tròn theo ngày (giảm UPDATE); `build` chọn cột + lọc phạm vi trong SQL. Cache: Deferred. (A-03b)
+- F6 một nguồn lỗi xoá cả cột → Accepted: chỉ ô chưa ok thành unknown; VM có ô missing/stale tính "chưa đủ" dù có ô unknown. (A-03b)
+- F7 nhánh `weak == "ip"` không thể xảy ra → bỏ, `weak` chỉ "name". Miễn trừ: gia hạn = UPDATE, hiện dòng của CI retired (A-04).
+- Q2 Fleet `updating` / `enrolling` → tính như online nếu check-in còn hạn. (A-03b)
