@@ -18,3 +18,11 @@
 - F4 [Minor] thiếu test, nút hiện khi nhập 0 mục → Accepted → Q-5c. Audit từng dòng không mang source: Rejected (dòng tổng đủ truy vết).
 - Q1 dòng kế hoạch năm sau trỏ mềm tới id đã xoá → Q-5c kiểm bằng test (refresh có tự bỏ không); Q2 editor hoàn tác Capex đã duyệt → ghi rõ trong docs.
 - Q-5c done: guard file, tiền nhiệm cùng lô về planned / active theo ngày, audit đọc một lần, Q1 kế hoạch năm sau tự dọn (dòng sửa tay → stale).
+
+## Gate 2 Q-6a1 + Q-5c (vòng 2) — PASS WITH CONCERNS
+- F1 [Major] bulk loại / TT chi phí / người phụ trách trên Opex sinh từ Capex còn `is_managed` bị `capex._apply_plan` ghi đè; email bulk vẫn bị hoàn tác Capex xoá → Accepted → Q-6c: 409 nêu mã khi lô có khoản `is_managed` và `set` chứa `categoryId` / `costCenterId` / `ownerName` ("sửa ở dự án Capex"); hoàn tác Capex giữ dự án khi Opex sinh ra có `row_version > 1`.
+- F2 [Minor] kiểm file đính kèm trước vòng lặp → Accepted → Q-6c: kiểm trong savepoint (file trả từ `delete_opex` ≠ rỗng → 409), nhánh Capex kiểm trong `work()`.
+- F3 [Minor] hoàn tác xoá nhắc hạn `pending` → Accepted → Q-6c: `pending` / `unknown` cũng tính là đã nhắc.
+- F4 [Minor] id không phải số → 500, giá trị không phải chuỗi được lưu → Accepted → Q-6c: helper chung bắt lỗi → 400; bulk chỉ nhận str / int / None.
+- F5 [Minor] thứ tự khoá không xác định → Accepted → Q-6c: `order_by(OpexItem.id)`; deadlock còn lại chấp nhận.
+- A3 loại đã ngừng: Deferred (PUT đơn lẻ cùng hành vi; xử lý cùng lúc nếu form có lọc `active`).
