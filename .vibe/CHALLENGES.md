@@ -63,3 +63,12 @@
 - F5 tính lặp + prepare không try: Accepted → A-03f. F6: `code None` + chữ "7 ngày" → A-03f; lệch tạm thời khi miễn trừ / vCenter lỗi → ghi tài liệu A-06.
 - F7 strip lý do, IntegrityError, hạn theo ngày giờ VN: Accepted → A-03f; created_by ghi đè: Rejected (audit giữ người đặt ban đầu).
 - F8: `unmatched` → A-03d, trang → A-05; Excel ghi phạm vi owner → A-03f. Q3 (đợt P01 mới lần đầu) → ghi mô tả PR.
+
+## C-14 Gate 2 A-03d + A-03e
+- F1 [Major] từ mặc định khớp chuỗi con (mariadb → "aria"): Accepted → A-03g (khớp theo token / tiền tố). Q1 (ép VM vào lại phạm vi): Deferred — sau F1, chờ dữ liệu thật.
+- F2 [Major] quy tắc quá rộng im lặng: Accepted → A-03g (`matched` mỗi quy tắc ở GET/PUT, audit ghi cả danh sách, bảng "VM không áp dụng" + lý do ở PDF kỹ thuật / Excel; UI cảnh báo khi một quy tắc khớp > 20 % VM — A-05/A-05b).
+- F3 [Major] match_state mất sau đồng bộ / lô hỏng khi id đổi: Accepted → A-03g (store mang match_state sang theo agent_id; UPDATE Core không kiểm rowcount; `agentsPending`).
+- F4 [Major] `_reverse` chạy mọi build, máy trạm lấn át: Accepted → A-03g (`build(reverse=False)` mặc định, chỉ router bật; `agentsWorkstation` tách khỏi unmatched, không liệt kê; lọc NetIface theo source_key).
+- F5 JSON > 255: Accepted → 422. F6 PUT đồng thời / audit tách commit / thông báo IntegrityError: Accepted → A-03g.
+- F7 nhánh chưa phát hành (A1 đúng — std_agents chưa lên main): Accepted → bỏ dòng additive + RETIRED_CHECKS, CHECK giữ tên gốc; bỏ cột không ai đọc `match_reason`, `ci_id`.
+- Q2: `agentsMatched` đếm agent ghép với mọi VM (cả VM tắt) — ghi tài liệu A-06.
