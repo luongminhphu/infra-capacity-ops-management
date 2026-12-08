@@ -433,7 +433,7 @@ def effective_rules(manual: List[Dict[str, Any]], policies: List[Dict[str, Any]]
 
 
 def evaluate(rules: List[Dict[str, Any]], jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]],
-             now: dt.datetime, days: int, grace_minutes: int = 60, cutoff_hour: int = 12, auto: bool = False,
+             now: dt.datetime, days: int, grace_minutes: int = 120, cutoff_hour: int = 12, auto: bool = False,
              mode: str = "netbackup", fixed_start: str = "20:00", fixed_end: str = "04:00") -> Dict[str, Any]:
     """jobs: leaf backup jobs (dicts as in analysis.py) covering at least `days` + 1 nights.
     auto=True adds schedules read from NetBackup for policies no manual schedule covers."""
