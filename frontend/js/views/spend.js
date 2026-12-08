@@ -515,10 +515,11 @@ function spActionsHtml({ primary = '', state = '', secondary = [], more = [] }) 
 const spFold = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');   // lower first: "Đ" is not a combining mark
 const SP_CODE_RE = /^[A-Za-z]{2,4}-\d{4}-\d+$/;
 const spCodeKind = (c) => ({ OPX: 'opex', CPX: 'capex' })[String(c || '').split('-')[0].toUpperCase()] || '';
+const spCodeOptionHtml = (id, o, i, remote) => `<li role="option" id="${esc(id)}-o${i}" data-code="${esc(o.code)}" data-title="${esc(o.title)}" data-kind="${esc(o.kind || '')}" data-q="${esc(spFold(`${o.code} ${o.title}`))}"${remote ? ' data-remote' : ''} aria-selected="false">
+    <b>${esc(o.code)}</b> · ${esc(o.title)}${o.status ? ` · <span class="muted-sub">${esc(o.status)}</span>` : ''}</li>`;
 function spCodeOptionsHtml(id, options) {
-  return (options.map((o, i) => `<li role="option" id="${esc(id)}-o${i}" data-code="${esc(o.code)}" data-title="${esc(o.title)}" data-kind="${esc(o.kind || '')}" data-q="${esc(spFold(`${o.code} ${o.title}`))}" aria-selected="false">
-    <b>${esc(o.code)}</b> · ${esc(o.title)}${o.status ? ` · <span class="muted-sub">${esc(o.status)}</span>` : ''}</li>`).join('') || '<li class="muted-sub">Không có lựa chọn.</li>')
-    + '<li class="cp-empty muted-sub" data-cp-empty hidden>Không tìm thấy</li>';
+  return (options.map((o, i) => spCodeOptionHtml(id, o, i)).join('') || '<li class="muted-sub">Không có lựa chọn.</li>')
+    + '<li class="cp-empty muted-sub" data-cp-empty hidden>Không tìm thấy</li><li class="cp-empty muted-sub" data-cp-status hidden></li>';
 }
 function spCodePicker({ id, name, field, label, options, multiple = false, value = [], span2 = false }) {
   const vals = [].concat(value || []).filter(Boolean);
@@ -571,10 +572,37 @@ function spCodeFill(root, options) {
 }
 function spCodeFilter(cp, q) {
   const f = spFold(q.trim()), opts = Array.from(cp.querySelectorAll('[role=option]'));
-  opts.forEach(x => { x.hidden = !!f && !x.dataset.q.includes(f); });
+  opts.forEach(x => { x.hidden = !!f && !x.dataset.remote && !x.dataset.q.includes(f); });   // a server hit matched by the server: keep it
   const vis = opts.filter(x => !x.hidden), none = cp.querySelector('[data-cp-empty]');
   if (none) none.hidden = !!vis.length || !opts.length;
   return vis;
+}
+/* A list cut at the load ceiling (spCodeLists sets SP_CUT) is completed by the server: debounce, ask `q`, merge hits that are not in the list yet. */
+const SP_CUT = { opex: false, capex: false }, SP_REMOTE_SIZE = 20;
+function spCodeRemote(cp, q) {
+  clearTimeout(cp._remoteTimer);
+  const f = spFold(q.trim()), status = cp.querySelector('[data-cp-status]');
+  const kinds = Array.from(new Set(Array.from(cp.querySelectorAll('[role=option]')).map(x => x.dataset.kind))).filter(k => SP_CUT[k]);
+  const drop = () => cp.querySelectorAll('[data-remote]').forEach(x => { if (x.getAttribute('aria-selected') === 'true') delete x.dataset.remote; else x.remove(); });
+  const say = (t) => { if (status) { status.textContent = t; status.hidden = !t; } };
+  const mine = cp._remoteSeq = (cp._remoteSeq || 0) + 1;
+  if (!kinds.length) return;
+  if (f.length < 2) { drop(); say(''); return; }
+  say('Đang tìm…');
+  cp._remoteTimer = setTimeout(async () => {
+    try {
+      const found = await Promise.all(kinds.map(async (k) => k === 'opex'
+        ? (await api.spend.listOpex({ query: { q: q.trim(), status: 'all', size: SP_REMOTE_SIZE } })).items.map(x => ({ code: x.code, title: x.title, status: x.statusLabel, kind: 'opex' }))
+        : (await api.spendCapex.listProjects({ query: { q: q.trim() } })).slice(0, SP_REMOTE_SIZE).map(x => ({ code: x.code, title: x.name, status: x.statusLabel, kind: 'capex' }))));
+      if (mine !== cp._remoteSeq) return;                // a newer keystroke owns the list
+      drop(); say('');
+      const have = new Set(Array.from(cp.querySelectorAll('[data-code]')).map(x => x.dataset.code));
+      const id = cp.querySelector('input[type=hidden]').id, all = cp.querySelectorAll('[role=option]').length;
+      const fresh = found.flat().filter(o => !have.has(o.code));
+      cp.querySelector('[data-cp-empty]').insertAdjacentHTML('beforebegin', fresh.map((o, i) => spCodeOptionHtml(id, o, all + i, true)).join(''));
+      spCodeFilter(cp, cp.querySelector('[data-cp-input]').dataset.q || '');
+    } catch (err) { if (mine === cp._remoteSeq) say('Không tìm được trên máy chủ.'); }
+  }, 250);
 }
 function spCodeOpen(cp, open) {
   const box = cp.querySelector('[data-cp-input]');
@@ -597,6 +625,7 @@ function spCodeClearBad(box) {
 /* Choose from the list; in a multi picker a chosen code is toggled off. */
 function spCodePick(cp, code) {
   const multi = cp.hasAttribute('data-multiple'), cur = spCodeVals(cp), box = cp.querySelector('[data-cp-input]');
+  cp.querySelectorAll('[data-remote]').forEach(x => { if (x.dataset.code === code) delete x.dataset.remote; });   // a chosen hit stays in the list
   spCodeSet(cp, multi ? (cur.includes(code) ? cur.filter(c => c !== code) : [...cur, code]) : [code], true);
   box.dataset.q = ''; delete box.dataset.typed; spCodeClearBad(box);
   spCodeFilter(cp, ''); spCodeOpen(cp, multi);
@@ -626,7 +655,7 @@ document.addEventListener('input', (e) => {
   const box = e.target.closest && e.target.closest('[data-cp-input]'); if (!box) return;
   const cp = box.closest('[data-cp]');
   box.dataset.q = box.value; box.dataset.typed = '1'; delete box.dataset.bad; box.setCustomValidity('');
-  spCodeFilter(cp, box.value); spCodeOpen(cp, true);
+  spCodeFilter(cp, box.value); spCodeOpen(cp, true); spCodeRemote(cp, box.value);
 }, true);                                              // capture: lift our message before the form's own re-check runs
 document.addEventListener('focusin', (e) => {
   const box = e.target.closest && e.target.closest('[data-cp-input]'); if (!box) return;
@@ -673,6 +702,7 @@ async function spCodeLists(kinds = ['opex', 'capex']) {
       kinds.includes('opex') ? api.spend.listOpex({ query: { status: 'all', size: 200 } }) : { items: [] },
       kinds.includes('capex') ? api.spendCapex.listProjects() : [],
     ]);
+    SP_CUT.opex = o.total > o.items.length; SP_CUT.capex = c.length >= 500;   // 500 = the capex list ceiling (routers/spend_capex.py)
     out.opex = o.items.map(x => ({ code: x.code, title: x.title, status: x.statusLabel, kind: 'opex' }));
     out.capex = c.map(x => ({ code: x.code, title: x.name, status: x.statusLabel, kind: 'capex' }));
   } catch (err) { /* empty lists */ }
