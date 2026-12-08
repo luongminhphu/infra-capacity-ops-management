@@ -50,6 +50,22 @@ def _pmp(vms: List[Dict[str, Any]], now: dt.datetime) -> List[Dict[str, Any]]:
     return raw
 
 
+def demo_workstations() -> List[Dict[str, Any]]:
+    """Raw SDP /workstations rows: VMs with i % 6 == 1 missing, one scanned 40 days ago, one non-VM (ws-demo-02)."""
+    now = dt.datetime.utcnow()
+
+    def rec(i, name, ip, ago):
+        ms = int((now - ago - dt.datetime(1970, 1, 1)).total_seconds() * 1000)
+        return {"id": str(7000 + i), "name": name, "ip_address": ip, "operating_system": {"os": "Windows Server 2019"},
+                "last_scan_time": {"value": str(ms)}}
+    vms = [v for v in _demo_vms() if v.get("ipAddress")]
+    raw = [rec(i, v["vm"], v["ipAddress"], dt.timedelta(hours=1)) for i, v in enumerate(vms) if i % 6 != 1]
+    if raw:
+        raw[0]["last_scan_time"] = rec(0, "", "", dt.timedelta(days=40))["last_scan_time"]
+    raw.append(rec(9001, "ws-demo-02", "10.9.9.10", dt.timedelta(hours=2)))
+    return raw
+
+
 def collect(cfg: AgentSourceConfig) -> Dict[str, Any]:
     vms = [v for v in _demo_vms() if v.get("ipAddress")]
     now = dt.datetime.utcnow()

@@ -10,8 +10,9 @@ from typing import Any, Iterable, List
 from ..shared.identity import ip_for_identity, norm_mac
 from ..storage import StorageError as AgentSourceError  # same error family: the scheduler shows its message as is
 
-KINDS = ("elastic", "pmp")
-KIND_LABELS = {"elastic": "Elastic Fleet (HSOC)", "pmp": "ManageEngine Patch Manager Plus"}
+KINDS = ("elastic", "pmp", "sdp")
+KIND_LABELS = {"elastic": "Elastic Fleet (HSOC)", "pmp": "ManageEngine Patch Manager Plus",
+               "sdp": "ManageEngine ServiceDesk Plus"}
 
 __all__ = ["AgentSourceConfig", "AgentSourceError", "KINDS", "KIND_LABELS", "norm_ips", "norm_macs"]
 

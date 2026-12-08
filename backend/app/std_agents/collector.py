@@ -3,7 +3,7 @@ record the result on std_agent_source_state. A real source that returns no agent
 import datetime as dt
 import json
 import logging
-from typing import Any, Dict
+from typing import Any, Callable, Dict, Optional
 
 from sqlalchemy.orm import Session
 
@@ -43,11 +43,11 @@ def store(db: Session, cfg: AgentSourceConfig, data: Dict[str, Any], now: dt.dat
     return row
 
 
-def sync(db: Session, cfg: AgentSourceConfig) -> Dict[str, Any]:
+def sync(db: Session, cfg: AgentSourceConfig, reader: Optional[Callable[[AgentSourceConfig], Dict[str, Any]]] = None) -> Dict[str, Any]:
     from ..collectors.locks import source_lock
     with source_lock("std_agents", cfg.key):
         try:
-            data = read(cfg)
+            data = (reader or read)(cfg)
             if not cfg.demo and not data["agents"]:
                 raise AgentSourceError("Nguồn không trả agent nào — kiểm tra quyền của key / token; giữ dữ liệu cũ.")
         except Exception as exc:  # noqa: BLE001 — recorded on the source row, then re-raised
@@ -65,3 +65,10 @@ def sync(db: Session, cfg: AgentSourceConfig) -> Dict[str, Any]:
         db.commit()
         logger.info("Synced agent source %s: %d agents", cfg.key, len(data["agents"]))
         return {"key": cfg.key, "ok": True, "agents": len(data["agents"])}
+
+
+def sync_sdp(db: Session, itsm_cfg) -> Dict[str, Any]:
+    """ServiceDesk Plus workstation inventory stored as kind "sdp" under the SDP source's own key."""
+    from . import sdp_assets
+    cfg = AgentSourceConfig(key=itsm_cfg.key, name=itsm_cfg.name, host=itsm_cfg.host, kind="sdp", demo=itsm_cfg.demo)
+    return sync(db, cfg, lambda _c: sdp_assets.collect(itsm_cfg))

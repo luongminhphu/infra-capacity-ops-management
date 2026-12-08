@@ -168,3 +168,55 @@ def test_demo_cases(monkeypatch, db):
     c = AgentSourceConfig(key="d", name="d", host="d", demo=True)
     collector.sync(db, c)
     assert db.query(StdAgentHost).filter_by(source_key="d").count() == 19
+
+
+# ---- ServiceDesk Plus workstations (kind "sdp") ----
+from app.itsm import ItsmConfig, ItsmError, sdp as sdp_mod  # noqa: E402
+from app.std_agents import sdp_assets  # noqa: E402
+
+SDP = ItsmConfig("sdp-t", "SDP test", "sdp.test", 8443, api_key="TECH-KEY", rate_per_min=6000)
+
+
+def test_sdp_parse_workstations():
+    ag = {a["hostname"]: a for a in map(sdp_assets.parse_workstation, fx("sdp_workstations.json")["workstations"]) if a}
+    assert set(ag) == {"srv-app-01.corp.local", "srv-db-02", "no-scan"}                     # rows without id / name dropped
+    a = ag["srv-app-01.corp.local"]
+    assert a["ips"] == ["10.1.2.3", "10.1.2.4"] and a["macs"] == ["00:50:56:aa:bb:cc"] and a["fqdn"] == a["hostname"]
+    assert a["os"] == "Windows Server 2019" and a["status"] == "online" and a["lastCheckin"] == dt.datetime(2023, 10, 1, 1, 24, 16, 789000)
+    b = ag["srv-db-02"]
+    assert b["ips"] == ["10.1.2.9"] and b["macs"] == ["00:50:56:11:22:33"] and b["os"] == "Ubuntu 22.04" and b["status"] == "online"
+    c = ag["no-scan"]
+    assert c["ips"] == [] and c["status"] == "unknown" and c["lastCheckin"] is None
+
+
+def test_sdp_pagination_get_only(monkeypatch):
+    sent = []
+    pages = {1: ({"workstations": [{"id": "1", "name": "a"}], "list_info": {"has_more_rows": True}}),
+             2: ({"workstations": [{"id": "2", "name": "b"}], "list_info": {"has_more_rows": False}})}
+
+    def answer(url):
+        start = json.loads(__import__("urllib.parse", fromlist=["x"]).parse_qs(__import__("urllib.parse", fromlist=["x"]).urlparse(url).query)["input_data"][0])["list_info"]["start_index"]
+        return pages[start]
+    Fake(monkeypatch, lambda url: sent.append(url) or answer(url))
+    assert [a["hostname"] for a in sdp_assets.collect(SDP)["agents"]] == ["a", "b"]
+    assert all("/api/v3/workstations" in u for u in sent) and len(sent) == 2
+    c = sdp_mod.SdpClient(SDP, sleep=lambda s: None)
+    with pytest.raises(ItsmError, match="chỉ đọc"):
+        c.http.request("POST", "/api/v3/workstations")
+
+
+def test_sdp_demo_and_sync_keeps_first_seen(monkeypatch, db):
+    vms = [{"vm": f"vm-{i:02d}", "ipAddress": f"10.1.0.{i + 2}"} for i in range(12)]
+    monkeypatch.setattr(demo_generator, "_demo_vms", lambda: vms)
+    d = ItsmConfig("sdp-d", "SDP demo", "d", demo=True)
+    names = {a["hostname"] for a in sdp_assets.collect(d)["agents"]}
+    assert {"vm-01", "vm-07"}.isdisjoint(names) and "ws-demo-02" in names and len(names) == 11
+    old_vm = [a for a in sdp_assets.collect(d)["agents"] if a["hostname"] == "vm-00"][0]
+    assert (dt.datetime.utcnow() - old_vm["lastCheckin"]).days >= 39
+    assert collector.sync_sdp(db, d)["agents"] == 11
+    first = dt.datetime(2020, 1, 1)
+    db.query(StdAgentHost).update({"first_seen": first})
+    db.commit()
+    collector.sync_sdp(db, d)
+    rows = db.query(StdAgentHost).filter_by(source_key="sdp-d").all()
+    assert {r.kind for r in rows} == {"sdp"} and {r.first_seen for r in rows} == {first}
