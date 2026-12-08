@@ -141,10 +141,12 @@ def cashflow(db: Session, ids: Dict[Tuple[str, int], str], t: Dict[str, Any], ye
                          "pct": round(t["scheduled"] * 100.0 / t["budget"], 1) if t["budget"] else None}}
 
 
-def for_report(db: Session, rows: Iterable[Dict[str, Any]], fiscal_years: Iterable[int] = (), start_month: int = 1) -> Dict[str, Any]:
+def for_report(db: Session, rows: Iterable[Dict[str, Any]], fiscal_years: Iterable[int] = (), start_month: int = 1,
+               item_scope: bool = True) -> Dict[str, Any]:
     """Execution of the Opex items / Capex projects present in the budget overview rows ({kind, code, fiscalYear}).
     Against their FULL budget (contracts are per item / project, not per filtered Capex item line); a project with
-    several rows counts once."""
+    several rows counts once. `item_scope` False = the filter narrows by category / vendor / amount, so paid / scheduled
+    (whole items) no longer match the filtered budget: consumers must not show them per year."""
     years: Dict[Tuple[str, str], int] = {}
     for r in rows:
         years[(r["kind"], r["code"])] = r["fiscalYear"]
@@ -159,7 +161,7 @@ def for_report(db: Session, rows: Iterable[Dict[str, Any]], fiscal_years: Iterab
     for key, e in lines.items():
         by_year.setdefault(years[(key[0], ids[key])], []).append(e)
     t = totals(lines.values())
-    out = {"totals": t,
+    out = {"totals": t, "itemScope": item_scope,
            "scheduleOverLines": [{"kind": key[0], "code": ids[key], "over": e["scheduled"] - e["budget"]}
                                  for key, e in lines.items() if e["scheduled"] > e["budget"]],
            "byYear": [{"fiscalYear": y, **{k: v for k, v in totals(es).items() if k in ("budget", "scheduled", "paid")}}

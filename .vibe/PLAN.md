@@ -28,7 +28,7 @@ chọn nhiều Opex + hoàn tác lần nhập Excel (X-9 + X-2, D19), tab trạn
 | ID | Mô tả (mục §6) | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
 | Q-1a | Phép tính dùng chung + test số: `fiscal.period_label` (D8) cho cashflow + heatmap, `budget_plan.summary.deltaText` (+ `_vn_pct` chung) → Excel kế hoạch đọc, `payments.budget_key`, `dc_assets` dùng `fiscal.add_months` (F3-5, F3-6) | — | TB | done |
-| Q-1b | `execution.for_report` trả `itemScope`; PDF / Excel Tổng quan có `scheduleOverLines` + `tone` (F3-5, F3-6) | Q-1a | Thấp | doing |
+| Q-1b | `execution.for_report` trả `itemScope`; PDF / Excel Tổng quan có `scheduleOverLines` + `tone` (F3-5, F3-6) | Q-1a | Thấp | done |
 | Q-2 | Tổng quan: ẩn cột / dòng toàn 0, gộp bước 0, tách tiêu đề, dùng `itemScope`, "Xem bảng" không tràn 390, `uiChart` vẽ lại theo theme (D7); lời văn Hồ sơ chứng từ khi AI tắt + phụ đề thiếu hồ sơ; một dạng dòng bước Capex / HĐ / Đợt; Đợt không lặp "Chưa có hạn" (F3-1, F3-3, F3-4, F3-6) | Q-1b | TB | todo |
 | Q-3a | `spCodePicker` tìm phía server khi danh sách vượt trần (D6) (F3-6) | — | TB | done |
 | Q-3b | Gộp helper `sp*`: `spMsg` thử `uiFieldError`; một handler tìm `.sp-search-row`; `spActionsHtml` nhận object; `spOverHtml` gộp `spOverSchedule` (F3-5) | Q-2, Q-3a | TB | todo |
@@ -36,7 +36,7 @@ chọn nhiều Opex + hoàn tác lần nhập Excel (X-9 + X-2, D19), tab trạn
 | Q-5a | Tách `service.delete_opex` / `capex.delete_project` (guard + xoá con, không commit) khỏi router, thêm guard QuoteRequest / RenovationProject / DocLink cho Capex; hành vi route giữ nguyên | — | Cao | done |
 | Q-5b | X-2 hoàn tác nhập Opex / Capex theo D2: cột `import_batch`, `POST /api/spend/import/undo`, "Lần nhập gần đây của tôi", nút ở kết quả nhập, test (F3-2) | Q-5a | Cao | review |
 | Q-6a | X-9 chọn nhiều Opex theo D4 (`POST /api/spend/opex/bulk`, thanh chọn, `x` / Shift) (F3-2) | Q-3c, Q-5b | Cao | todo |
-| Q-6b | Tab trạng thái Capex (`spViews`) (F3-2) | Q-3c | Thấp | doing |
+| Q-6b | Tab trạng thái Capex (`spViews`) (F3-2) | Q-3c | Thấp | done |
 | Q-7 | `test_pdf_fill[backup-pdf]` đầy trang (F3-7) | — | Thấp | done: pass 08/12 không cần sửa (phụ thuộc dữ liệu demo theo ngày); `-k backup` chạy riêng nhóm có 4 test lệ thuộc thứ tự → Hoãn |
 | Q-8 | Critique lại, /simplify, /security-review, docs, HISTORY | tất cả | — | todo |
 

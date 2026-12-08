@@ -188,3 +188,33 @@ def test_expiry_dates_are_bounded_so_the_heatmap_axis_stays_short(editor):
     assert editor.post("/api/spend/reports/budget", json={"expiryTo": "9999-12-31"}).status_code == 400
     assert editor.post("/api/spend/reports/budget", json={"expiryFrom": "1999-12-31"}).status_code == 400
     assert editor.post("/api/spend/reports/budget", json={"expiryFrom": "2026-01-01", "expiryTo": "2100-12-31"}).status_code == 200
+
+
+def test_item_scope_flag_and_exports_carry_schedule_over_lines(flows, data):
+    import io
+    from openpyxl import load_workbook
+    from app import excel_spend, report_spend
+    r = _report()
+    ex = r["execution"]
+    assert ex["itemScope"] is True
+    over = {(i["kind"], i["code"]): i["over"] for i in ex["scheduleOverLines"]}
+    assert over, "fixture has a contract schedule above the item budget"
+    code = next(iter(over))[1]
+    assert _report({"vendorIds": [1]})["execution"]["itemScope"] is False
+    assert _report({"categoryIds": [_cat_id("LIC_FIREWALL")]})["execution"]["itemScope"] is False
+    assert _report({"amountMin": 1})["execution"]["itemScope"] is False
+    assert _report({"expiryFrom": "2026-01-01"})["execution"]["itemScope"] is True
+
+    html = report_spend.render_budget_html(r, "test")
+    assert code in html and "lịch đợt vượt giá trị" in html and "Lịch thanh toán" in html
+    assert "THEO DÕI" in html or "CẢNH BÁO" in html or "VƯỢT NGƯỠNG" in html or "AN TOÀN" in html
+    narrowed = report_spend.render_budget_html(_report({"amountMin": 1}), "test")
+    assert "không in lịch thanh toán và đã trả" in narrowed
+
+    wb = load_workbook(io.BytesIO(excel_spend.build_budget_xlsx(r, "test")))
+    cells = [str(c.value) for row in wb["Tổng quan"].iter_rows() for c in row if c.value is not None]
+    assert code in cells and "Hợp đồng có lịch đợt vượt giá trị" in cells and "Lịch thanh toán" in cells
+    levels = [row[6].value for row in wb["Hết hạn theo quý"].iter_rows(min_row=1) if row[6].value in ("AN TOÀN", "THEO DÕI", "CẢNH BÁO", "VƯỢT NGƯỠNG")]
+    assert levels
+    narrow_wb = load_workbook(io.BytesIO(excel_spend.build_budget_xlsx(_report({"amountMin": 1}), "test")))
+    assert "Lịch thanh toán" not in [str(c.value) for row in narrow_wb["Tổng quan"].iter_rows() for c in row]

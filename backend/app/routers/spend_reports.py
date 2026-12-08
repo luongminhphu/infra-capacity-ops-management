@@ -17,7 +17,7 @@ from .. import excel_spend, report_spend
 from ..database import get_db
 from ..features import require_feature
 from ..models import ReportLogo, User
-from ..spend import execution, fiscal, report, service, settings as spend_settings
+from ..spend import fiscal, report, service, settings as spend_settings
 from ..spend.models import SpendSavedFilter
 from ..spend.roles import has_role, require_spend
 from ..timeutil import to_iso_utc
@@ -62,10 +62,9 @@ def _download(content: bytes, media: str, name: str) -> Response:
 @router.post("/budget", summary="Báo cáo ngân sách (dữ liệu JSON)")
 def budget_json(data: Dict[str, Any] = Body(default={}), user: User = Depends(require_spend("viewer")),
                 db: Session = Depends(get_db)):
-    f, r, cfg = _build(db, data)
+    f, r, _ = _build(db, data)
     out = report.to_json(r)
     out["scopeLabel"] = report.filter_summary(db, f)
-    out["execution"] = execution.for_report(db, r["rows"], f["fiscalYears"], cfg.fiscal_start_month)     # web only: the PDF / Excel do not carry it yet
     return out
 
 

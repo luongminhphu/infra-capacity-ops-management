@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
-from . import fiscal, service
+from . import execution, fiscal, service
 from .fiscal import fiscal_quarter
 from .models import (
     CATEGORY_GROUPS, OPEX_STATUSES, CapexItem, CapexProject, OpexItem, SpendCategory, SpendCostCenter, SpendVendor,
@@ -337,6 +337,10 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
                       "items": [{k: r[k] for k in ("code", "title", "fiscalYear", "vendor", "capexCode", "status",
                                                    "statusLabel", "amountGross")} for r in from_capex]},
         "topVendors": top, "decisions": decisions, "rows": rows,
+        # paid / scheduled count whole items: a category / vendor / amount filter shrinks only the budget side (itemScope False)
+        "execution": execution.for_report(db, rows, filters["fiscalYears"], cfg.fiscal_start_month,
+                                          item_scope=not (filters["categoryIds"] or filters["vendorIds"]
+                                                          or filters["amountMin"] is not None or filters["amountMax"] is not None)),
     }
 
 
