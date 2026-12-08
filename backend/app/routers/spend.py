@@ -312,6 +312,59 @@ def create_opex(request: Request, data: Dict[str, Any] = Body(...), user: User =
     return _detail(db, item)
 
 
+BULK_MAX = 100
+BULK_KEYS = ("ownerName", "ownerEmail", "costCenterId", "categoryId")
+
+
+@router.post("/opex/bulk", summary="Sửa nhiều khoản Opex")
+def bulk_update_opex(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
+                     db: Session = Depends(get_db)):
+    """Owner / email / cost centre / category for up to 100 lines, all or nothing. Money, dates, status and
+    amount_mode stay untouched (D4)."""
+    items, vals = data.get("items"), data.get("set")
+    if not isinstance(items, list) or not 1 <= len(items) <= BULK_MAX:
+        raise HTTPException(400, f"Chọn từ 1 đến {BULK_MAX} khoản.")
+    if not isinstance(vals, dict) or not vals or set(vals) - set(BULK_KEYS):
+        raise HTTPException(400, f"Chỉ được đổi: {', '.join(BULK_KEYS)}.")
+    versions: Dict[str, int] = {}
+    for it in items:
+        try:
+            code, ver = str(it["code"]), int(it["rowVersion"])
+        except (TypeError, KeyError, ValueError):
+            raise HTTPException(400, "Mỗi khoản cần code và rowVersion.")
+        if code in versions:
+            raise HTTPException(400, f"Mã {code} bị trùng.")
+        versions[code] = ver
+    new: Dict[str, Any] = {}      # validated once, applied to every line
+    if "ownerName" in vals:
+        new["owner_name"] = service.checked_owner_name(vals["ownerName"])
+    if "ownerEmail" in vals:
+        new["owner_email"] = service.checked_owner_email(vals["ownerEmail"])
+    if "costCenterId" in vals:
+        new["cost_center_id"] = service.checked_cost_center(db, vals["costCenterId"])
+    if "categoryId" in vals:
+        new["category_id"] = service.checked_category(db, vals["categoryId"])
+    rows = {r.code: r for r in db.query(OpexItem).filter(OpexItem.code.in_(list(versions))).all()}
+    missing = [c for c in versions if c not in rows]
+    if missing:
+        raise HTTPException(404, f"Không tìm thấy khoản Opex: {', '.join(missing)}.")
+    closed = [c for c, r in rows.items() if r.status in ("renewed", "stopped")]
+    if closed:
+        raise HTTPException(409, f"Khoản đã gia hạn hoặc đã ngừng không sửa được: {', '.join(closed)}.")
+    stale = [c for c, r in rows.items() if r.row_version != versions[c]]
+    if stale:
+        raise HTTPException(409, f"{service.STALE_MESSAGE} Khoản: {', '.join(stale)}.")
+    for code, item in rows.items():
+        before = service.snapshot(item)
+        service.bump_version(db, item, versions[code])
+        for k, v in new.items():
+            setattr(item, k, v)
+        item.updated_at, item.updated_by = dt.datetime.utcnow(), user.username
+        service.audit(db, user, request, "spend.opex.update", code=code, changes=service.diff(before, service.snapshot(item)), bulk=True)
+    _commit(db)
+    return {"updated": len(rows), "items": [{"code": c, "rowVersion": r.row_version} for c, r in rows.items()]}
+
+
 @router.get("/opex/{code}", summary="Chi tiết một khoản Opex")
 def get_opex(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     return _detail(db, _item(db, code))

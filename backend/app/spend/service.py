@@ -249,12 +249,35 @@ def resolve_vendor(db: Session, data: Dict[str, Any], user: User, request: Optio
     return v.id
 
 
-def apply_fields(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSettings, user: User,
-                 request: Optional[Request], creating: bool) -> None:
-    cat = db.get(SpendCategory, int(data.get("categoryId") or 0))
+def checked_category(db: Session, v: Any) -> int:
+    cat = db.get(SpendCategory, int(v or 0))
     if not cat:
         _bad("Chọn loại chi phí.", "categoryId")
-    item.category_id = cat.id
+    return cat.id
+
+
+def checked_cost_center(db: Session, v: Any) -> Optional[int]:
+    if not v:
+        return None
+    if not db.get(SpendCostCenter, int(v)):
+        _bad("Trung tâm chi phí không tồn tại.", "costCenterId")
+    return int(v)
+
+
+def checked_owner_name(v: Any) -> str:
+    return _text(v, "người phụ trách", 128, required=True, field="ownerName")
+
+
+def checked_owner_email(v: Any) -> Optional[str]:
+    email = _text(v, "email người phụ trách", 255, field="ownerEmail")
+    if email and not EMAIL_RE.match(email):
+        _bad("Email người phụ trách không hợp lệ.", "ownerEmail")
+    return email
+
+
+def apply_fields(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSettings, user: User,
+                 request: Optional[Request], creating: bool) -> None:
+    item.category_id = checked_category(db, data.get("categoryId"))
     item.title = _text(data.get("title"), "nội dung dịch vụ", 255, required=True, field="title")
     item.description = _text(data.get("description"), "mô tả", 5000, field="description")
     item.vendor_id = resolve_vendor(db, data, user, request)
@@ -285,18 +308,9 @@ def apply_fields(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSe
     item.amount_gross = _money(gross, "Số tiền sau VAT", "amountGross") if gross not in (None, "") else gross_of(item.amount_net, item.vat_pct)
     if item.amount_gross < item.amount_net:
         _bad("Số tiền sau VAT không được nhỏ hơn trước VAT.", "amountGross")
-    cc = data.get("costCenterId")
-    if cc:
-        if not db.get(SpendCostCenter, int(cc)):
-            _bad("Trung tâm chi phí không tồn tại.", "costCenterId")
-        item.cost_center_id = int(cc)
-    else:
-        item.cost_center_id = None
-    item.owner_name = _text(data.get("ownerName"), "người phụ trách", 128, required=True, field="ownerName")
-    email = _text(data.get("ownerEmail"), "email người phụ trách", 255, field="ownerEmail")
-    if email and not EMAIL_RE.match(email):
-        _bad("Email người phụ trách không hợp lệ.", "ownerEmail")
-    item.owner_email = email
+    item.cost_center_id = checked_cost_center(db, data.get("costCenterId"))
+    item.owner_name = checked_owner_name(data.get("ownerName"))
+    item.owner_email = checked_owner_email(data.get("ownerEmail"))
     if creating:
         status = data.get("status") or "active"
         if status not in ("planned", "active"):
@@ -322,7 +336,8 @@ def snapshot(item: OpexItem) -> Dict[str, Any]:
     return {"fiscalYear": item.fiscal_year, "amountNet": item.amount_net, "vatPct": str(item.vat_pct),
             "amountGross": item.amount_gross, "startDate": item.start_date, "endDate": item.end_date,
             "status": item.status, "vendorId": item.vendor_id, "categoryId": item.category_id,
-            "title": item.title, "ownerName": item.owner_name, "costCenterId": item.cost_center_id}
+            "title": item.title, "ownerName": item.owner_name, "ownerEmail": item.owner_email,
+            "costCenterId": item.cost_center_id}
 
 
 def diff(before: Dict[str, Any], after: Dict[str, Any]) -> Dict[str, List[Any]]:
