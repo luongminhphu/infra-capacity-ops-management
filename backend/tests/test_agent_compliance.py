@@ -111,7 +111,7 @@ def test_ambiguous_missing_unknown_and_unconfigured_column(db, monkeypatch):
     st = {x["code"]: x for x in r["stats"]}
     assert (st["pmp"]["ok"], st["pmp"]["unknown"]) == (1, 2) and st["pmp"]["pct"] is None   # source down: not 100 %
     assert st["pmp"]["sourceOk"] is False and st["pmp"]["level"] is None
-    assert "Chưa xác định: Patch Mgmt" in r["conclusion"]
+    assert "Chưa xác định Patch Mgmt" in r["conclusion"]
     assert st["sdp"]["configured"] is False and st["sdp"]["na"] == 3
     assert st["sophos"]["unknown"] == 1 and st["sophos"]["missing"] == 2          # vm-b: ambiguous, not missing
     assert st["hsoc"]["pct"] == 100.0 and st["hsoc"]["level"] == "ok"
@@ -351,3 +351,23 @@ def test_matrix_rule_appliance_and_all_exemption_are_na_not_in_denominator(db, m
     assert {x["code"]: x for x in r["stats"]}["hsoc"]["den"] == 1 and {x["code"]: x for x in r["stats"]}["hsoc"]["exempt"] == 0
     assert lb.id not in compliance.sophos_missing(db, NOW, srcs) and marked.id not in compliance.sophos_missing(db, NOW, srcs)
     assert r["total"]["den"] == 1
+
+
+def test_never_matched_column_is_pending_not_missing(db):
+    """First sync before the CI registry is rebuilt: 2 HSOC agents, none matched yet → column unknown with the pending note,
+    never "0 % / every VM missing"; once one agent carries a match state the column is read normally."""
+    cfg = AgentSourceConfig(key="ag-p", name="p", host="d", kind="elastic")
+    collector.store(db, cfg, {"agents": [{"agentId": str(i), "hostname": f"h{i}", "ips": [], "macs": [], "status": "online"}
+                                         for i in (1, 2)]}, NOW)
+    db.commit()
+    out = {a["code"]: {"configured": a["code"] == "hsoc", "ok": True} for a in compliance.AGENTS}
+    compliance._pending(db, out)
+    assert out["hsoc"] == {"configured": True, "ok": False, "reason": compliance.PENDING}
+    assert out["pmp"] == {"configured": False, "ok": True}
+    cell = compliance.cell_state("hsoc", {"powerOn": True}, False, None, False, NOW, compliance.PENDING)
+    assert (cell["state"], cell["detail"]["reason"]) == ("unknown", compliance.PENDING)
+    db.query(StdAgentHost).filter_by(agent_id="1").update({"match_state": "none"})
+    db.commit()
+    out = {"hsoc": {"configured": True, "ok": True}, "sophos": {"configured": False, "ok": True}}
+    compliance._pending(db, out)
+    assert out["hsoc"] == {"configured": True, "ok": True}

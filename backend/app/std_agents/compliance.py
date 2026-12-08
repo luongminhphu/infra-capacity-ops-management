@@ -61,7 +61,22 @@ def _sources(db: Session, now: dt.datetime, statuses=None) -> Dict[str, Dict[str
                                                 StdAgentSourceState.last_error_at).filter(StdAgentSourceState.kind == "sdp",
                                                                                            StdAgentSourceState.source_key.in_(keys))}
         out["sdp"] = {"configured": True, "ok": all(k in st and state_of(*st[k], now, SDP_STALE) == "ok" for k in keys)}
+    _pending(db, out)
     return out
+
+
+PENDING = "Đang chờ ghép với VM (sổ CI dựng lại sau lần đồng bộ đầu)"
+
+
+def _pending(db: Session, out: Dict[str, Dict[str, Any]]) -> None:
+    """A column whose agents were synced but never matched yet (first sync, CI registry not rebuilt) reads "unknown", not "missing"."""
+    from ..endpoint.models import EpEndpoint, EpVmMatch
+    seen = {CODE_OF_KIND[k]: (n, m) for k, n, m in db.query(StdAgentHost.kind, func.count(), func.count(StdAgentHost.match_state))
+            .group_by(StdAgentHost.kind)}
+    seen["sophos"] = (db.query(func.count(EpEndpoint.id)).scalar(), db.query(func.count(EpVmMatch.id)).scalar())
+    for code, (n, m) in seen.items():
+        if out[code]["configured"] and n and not m:
+            out[code].update(ok=False, reason=PENDING)
 
 
 def _weak(a: Dict[str, Any]) -> Optional[str]:
@@ -81,7 +96,7 @@ def is_new(first_seen: dt.datetime, oldest: Optional[dt.datetime], now: dt.datet
 
 
 def cell_state(code: str, attrs: Dict[str, Any], src_ok: bool, exempt: Optional[StdAgentExemption], new: bool,
-               now: dt.datetime) -> Dict[str, Any]:
+               now: dt.datetime, src_reason: str = "Nguồn không đồng bộ được") -> Dict[str, Any]:
     """Cell of one VM × agent (pure, no DB). Order: exempt > na > unknown > ok > stale > missing (PLAN D11)."""
     if exempt is not None and exempt.agent == "all":       # appliance: outside the denominator, unlike a per-agent exemption
         return {"state": "na", "weak": None, "detail": {"reason": f"Appliance: {exempt.reason}"}}
@@ -93,13 +108,13 @@ def cell_state(code: str, attrs: Dict[str, Any], src_ok: bool, exempt: Optional[
     a = attrs.get("sophos") if code == "sophos" else (attrs.get("agents") or {}).get(code)
     if a is None:
         if not src_ok or code in attrs.get("agentsUnknown", []):
-            return {"state": "unknown", "weak": None, "detail": {"reason": "Nguồn không đồng bộ được" if not src_ok else "Ghép chưa rõ"}}
+            return {"state": "unknown", "weak": None, "detail": {"reason": src_reason if not src_ok else "Ghép chưa rõ"}}
         return {"state": "missing", "weak": None, "detail": None}
     last = _dt(a.get("lastSeen") if code == "sophos" else a.get("lastCheckin"))
     online = code == "sophos" or a.get("status") in ONLINE
     fresh = last is not None and last.date() >= (now - dt.timedelta(days=STALE_DAYS[code])).date()
     if not (online and fresh) and not src_ok:           # only a cell that is not ok becomes unknown when its source is down
-        return {"state": "unknown", "weak": None, "detail": {"reason": "Nguồn không đồng bộ được"}}
+        return {"state": "unknown", "weak": None, "detail": {"reason": src_reason}}
     return {"state": "ok" if online and fresh else "stale", "weak": _weak(a),
             "detail": {"source": a.get("source"), "lastCheckin": last.isoformat() if last else None,
                        "matchedBy": a.get("matchedBy") or []}}
@@ -175,7 +190,8 @@ def _matrix(db: Session, scope: Optional[set], now: dt.datetime, sources: Dict[s
         if not attrs.get("powerOn") or attrs.get("template"):
             continue
         new = is_new(ci.first_seen, oldest, now, days)
-        yield ci, attrs, {c: cell_state(c, attrs, sources[c]["ok"], exempt.get((ci.id, "all")) or exempt.get((ci.id, c)), new, now) if c in cols
+        yield ci, attrs, {c: cell_state(c, attrs, sources[c]["ok"], exempt.get((ci.id, "all")) or exempt.get((ci.id, c)), new, now,
+                                             sources[c].get("reason", "Nguồn không đồng bộ được")) if c in cols
                           else {"state": "na", "weak": None, "detail": None} for c in (a["code"] for a in AGENTS)}
 
 
@@ -212,7 +228,8 @@ def build(db: Session, osc=None, now: Optional[dt.datetime] = None, sources: Opt
     for r in rows:
         del r["_gap"]
     attach(db, rows, vm_key="name")
-    stats = [_stats(a, rows, sources[a["code"]]["configured"], sources[a["code"]]["ok"]) for a in AGENTS]
+    stats = [{**_stats(a, rows, sources[a["code"]]["configured"], sources[a["code"]]["ok"]), "sourceNote": sources[a["code"]].get("reason")}
+             for a in AGENTS]
     unmatched, counts = _reverse(db, cols) if reverse and ci_scope is None else ([], {})      # an owner filter cannot place an agent in a system
     for st in stats:
         st.update(counts.get(st["code"], dict.fromkeys(COUNT_KEYS)))
@@ -285,6 +302,10 @@ def _stats(agent: Dict[str, str], rows: List[Dict[str, Any]], configured: bool, 
             "pct": pct, "level": level_of(pct), "weak": by_name}
 
 
+def _lower1(t: str) -> str:
+    return t[:1].lower() + t[1:]
+
+
 def _overall(rows: List[Dict[str, Any]], cols: List[str], stats: List[Dict[str, Any]]) -> Dict[str, Any]:
     """VMs with at least one applicable cell in a column whose source is ok; `full` = every such cell ok / exempt. A VM whose only
     gaps are unknown cells is outside the denominator; one with a missing / stale cell is already "not full" whatever the unknown
@@ -299,13 +320,16 @@ def _overall(rows: List[Dict[str, Any]], cols: List[str], stats: List[Dict[str, 
     ranked = [s for s in stats if s["pct"] is not None]
     worst = min(ranked, key=lambda s: s["pct"]) if ranked else None
     if pct is None:
-        text = "Chưa đủ dữ liệu để kết luận: chưa có nguồn agent nào đồng bộ được hoặc chưa có VM trong phạm vi."
+        text = "Chưa đủ dữ liệu để kết luận."
     else:
         text = f"{vn_num(pct, 1)}% VM có đủ {len(use)} agent tiêu chuẩn — {vn_num(len(sure) - full)} VM còn thiếu ít nhất một agent."
         if worst:
             parts = [f"{vn_num(worst['missing'])} VM thiếu"] + ([f"{vn_num(worst['stale'])} mất liên lạc"] if worst["stale"] else [])
             text += f" Thấp nhất: {worst['label']} {vn_num(worst['pct'], 1)}% ({', '.join(parts)})."
     if down:
-        text += f" Chưa xác định: {', '.join(s['label'] for s in down)} (nguồn không đồng bộ được)."
+        notes: Dict[str, List[str]] = {}
+        for s in down:
+            notes.setdefault(_lower1(s.get("sourceNote") or "nguồn không đồng bộ được"), []).append(s["label"])
+        text += "".join(f" Chưa xác định {', '.join(labels)}: {note}." for note, labels in notes.items())
     return {"total": {"vms": len(scoped), "full": full, "den": len(sure), "pct": pct, "level": level_of(pct)},
             "worst": worst["code"] if worst else None, "conclusion": text}

@@ -97,7 +97,7 @@ def test_source_down_is_unknown_not_hundred_percent(db, monkeypatch):
     comp = compliance.build(db, None, NOW)
     sp = next(x for x in comp["stats"] if x["code"] == "sophos")
     assert sp["sourceOk"] is False and sp["pct"] is None and sp["level"] is None
-    assert comp["total"]["pct"] is None and "Chưa xác định: Sophos" in comp["conclusion"]
+    assert comp["total"]["pct"] is None and "Chưa xác định Sophos" in comp["conclusion"]
     k = service.report(db, None, NOW)
     assert k["kpi"]["coveragePct"] is None and k["kpi"]["vmsMissing"] == 2 and len(k["missing"]) == 2
     assert "không đồng bộ được" in k["note"]

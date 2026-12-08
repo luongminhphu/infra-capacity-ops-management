@@ -42,7 +42,8 @@ async function cmpLoadTab() {
 function cmpChips(d) {
   return `<div class="ag-chips">${d.stats.map(s => {
     if (!s.configured) return uiTag(`${s.label}: chưa cấu hình nguồn`);
-    return s.sourceOk ? uiTag(`${s.label}: nguồn đồng bộ ổn`) : `<span class="ag-chip">${uiPill('bad', 'CẢNH BÁO')} ${esc(s.label)}: nguồn lỗi, cột chưa xác định</span>`;
+    return s.sourceOk ? uiTag(`${s.label}: nguồn đồng bộ ổn`) : (s.sourceNote ? uiTag(`${s.label}: đang chờ ghép VM, cột chưa xác định`)
+      : `<span class="ag-chip">${uiPill('bad', 'CẢNH BÁO')} ${esc(s.label)}: nguồn lỗi, cột chưa xác định</span>`);
   }).join('')}</div>`;
 }
 
@@ -50,7 +51,7 @@ function cmpCard(s) {
   const head = `<h3>${esc(s.label)} <span class="muted-sub ag-desc">${esc(s.desc)}</span></h3>`;
   if (!s.configured) return `<div class="ag-card">${head}<div class="ag-big">—</div><div class="muted-sub">Chưa có nguồn: không tính %.</div></div>`;
   const w = (n) => (s.den ? (n * 100 / s.den).toFixed(1) : 0);
-  const why = !s.sourceOk ? 'Nguồn lỗi: chưa xác định.' : !s.den ? 'Chưa có VM trong mẫu số.' : '';
+  const why = !s.sourceOk ? (s.sourceNote ? `${s.sourceNote}.` : 'Nguồn lỗi: chưa xác định.') : !s.den ? 'Chưa có VM trong mẫu số.' : '';
   const rev = s.agentsTotal == null ? '' : `<div class="muted-sub">${uiNumber(s.agentsTotal)} agent · ${uiNumber(s.agentsMatched)} khớp VM · ${uiNumber(s.agentsUnmatched)} không khớp</div>
     <div class="muted-sub">${uiNumber(s.agentsWorkstation)} máy trạm (không liệt kê) · ${uiNumber(s.agentsPending)} chờ ghép</div>`;
   return `<div class="ag-card">${head}
