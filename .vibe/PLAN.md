@@ -4,34 +4,41 @@ chọn nhiều Opex + hoàn tác lần nhập Excel (X-9 + X-2, D19), tab trạn
 
 # Ngoài phạm vi
 - Kiểm WebKit: container chỉ có Chromium, không được cài trình duyệt khác → giữ Hoãn (cần máy có Safari / WebKit).
-- Giải pháp & báo giá (`spend_quote.js`): không thêm liên kết / hành động. Chỉ đổi ô "Dự án Capex" sang `spCodePicker` (không phải liên kết) — xem D3.
+- Giải pháp & báo giá (`spend_quote.js`): không sửa (D3 bỏ). Gộp cơ chế sheet `ui.js` (Q-4, D5): hoãn.
 - Nháp tự động X-3, nhân bản X-10.
 
 # Ràng buộc & quyết định
 - D1: không đổi tên / xoá trường API đang có trong cùng bản phát hành (quy tắc 4: hai pod song song) — `capexPlanned`, `byCategory` của summary giữ; chỉ thêm `deltaText`, `itemScope`.
-- D2: X-2 theo GAP: `POST /api/spend/import/undo` (editor, đúng người nhập, ≤ 24 giờ), xoá mục chưa ai đụng (row_version ban đầu, không HĐ / đợt / file), một transaction, audit `source=import-undo`; mã lô `import_batch` cột nullable mới (dict `additive`). D19: editor xoá được dòng mình nhập.
-- D3: `spend_quote.js` chỉ thay ô gõ mã Capex bằng `spCodePicker` (cùng helper các form khác) — chủ sản phẩm cấm thêm liên kết / hành động, không cấm sửa ô nhập. Nếu Gate 1 thấy rủi ro thì bỏ.
-- D4: X-9 bulk chỉ sửa người phụ trách / email / trung tâm chi phí / loại; không tiền / ngày / trạng thái; ≤ 100 mục; all-or-nothing theo rowVersion; audit từng khoản.
-- D5: một cơ chế sheet trong `ui.js` thay cho nhánh riêng `#spDialog` — giữ nguyên hành vi Back (test `test_frontend_navigation.py`).
+- D2 (sau Gate 1 F1–F4): X-2 hoàn tác chỉ cho lần nhập **Opex và Capex** (hợp đồng / đợt không: đợt nhập có thể đã trả, xoá = vòng qua `unpay` của admin). Cột nullable `import_batch` trên `opex_items` + `capex_projects` (dict `additive`); response commit trả `batch`. `POST /api/spend/import/undo {batch}` (editor): chỉ dòng có `created_by` = người gọi và `created_at` ≤ 24 giờ (kiểm trên từng dòng, không tin client); lấy `_claim_import_lock`; mỗi dòng `bump_version(expected=1)` rồi xoá (0 dòng → giữ lại); xoá theo thứ tự ngược `start_date`; xoá kế nhiệm thì trả tiền nhiệm về trạng thái trước nếu nó vẫn `renewed` (audit `spend.opex.renew` có `status:[before, after]`); Capex có Opex sinh ra (`origin=capex`) chỉ xoá khi mọi Opex đó còn managed; dòng có hồ sơ / file / tờ trình / gói báo giá / dự án cải tạo / liên kết hồ sơ chứng từ / nhắc hạn đã gửi → giữ lại + lý do. Gọi lần hai trả rỗng. Audit `source=import-undo`. NCC tự tạo giữ, mã có lỗ (như D20) — ghi docs. Guard + xoá con tách vào `service.delete_opex` / `capex.delete_project` dùng chung với route xoá (quy tắc 12). Trang Nhập Excel có "Lần nhập gần đây của tôi (24 giờ)" đọc theo `import_batch` để hoàn tác sau khi rời trang. Pod cũ không ghi lô → UI ẩn nút khi thiếu `batch`. D19 giữ.
+- D3 → bỏ (Gate 1 F8): `spend_quote.js` không sửa; ô chọn mã ở Giải pháp & báo giá giữ Hoãn kèm câu hỏi cho chủ sản phẩm.
+- D4: X-9 bulk chỉ sửa người phụ trách / email (`EMAIL_RE`) / trung tâm chi phí / loại; không tiền / ngày / trạng thái; ≤ 100 mục; all-or-nothing theo rowVersion, từ chối khoản `renewed` / `stopped` (409 nêu mã); **không đổi `amount_mode`** (không đụng tiền, Opex sinh từ Capex vẫn managed); audit từng khoản.
+- D5 → Q-4 hoãn (Gate 1 F5): gộp cơ chế sheet trong `ui.js` cần kịch bản Playwright Back / Forward / form bẩn / đóng ở 390 trước; lợi ích nhỏ.
+- D6 (F6): `FieldError` giữ ở `spend/errors.py` (chưa module nào khác dùng — chuyển là abstraction để sau). Bỏ cache `spCodeLists`; thay bằng tìm phía server (danh sách đang cắt lặng ở 200).
+- D7 (F9): `uiChart` nhận thêm dạng hàm `() => config`, vẽ lại khi có sự kiện `ico-theme`; vòng này chỉ Tổng quan ngân sách truyền hàm, các view khác giữ Hoãn.
+- D8 (F10): helper trục chỉ ánh xạ (tháng, tháng bắt đầu năm TC, theo quý?) → key / label; ngưỡng + cột đặc biệt ở nơi gọi; output hai API không đổi so với main (test so).
 
 # Tiêu chí hoàn thành
-- [ ] `cd backend && python -m pytest tests -q` pass, gồm `test_pdf_fill[backup-pdf]`; `node --check` JS sửa; pyflakes .py sửa
-- [ ] Test số: trục tháng / quý chung (cashflow + heatmap cùng nhãn), `deltaText` kế hoạch năm sau (vi-VN), undo nhập (nhập 3, sửa 1 → xoá 2 giữ 1; người khác / quá 24 giờ → 403 / 409), bulk Opex (409 nêu mã lệch, không đổi tiền)
-- [ ] `ui_audit.js` 1440 + 390 các trang Tài chính sạch; Tổng quan ở 390 ngắn hơn ≥ 30 % so với 6.772 px trên demo seed
-- [ ] Đổi theme: biểu đồ Tổng quan đổi màu không cần tải lại (Playwright)
+- [ ] `cd backend && python -m pytest tests -q` pass, gồm `test_pdf_fill[backup-pdf]` (sửa bố cục, không hạ ngưỡng); `node --check` JS sửa; pyflakes .py sửa
+- [ ] Test số: trục chung (output cashflow / heatmap giữ nguyên), `deltaText` kế hoạch năm sau vi-VN; undo (nhập 3 sửa 1 → xoá 2 giữ 1; người khác / quá 24 giờ → không xoá; gọi lần 2 rỗng; kế nhiệm → tiền nhiệm về active; Capex đã duyệt có Opex sinh ra; liên kết hồ sơ chứng từ của người khác → giữ); bulk Opex (409 mã lệch / renewed, `amount_mode` giữ, không đổi tiền)
+- [ ] `ui_audit.js` 1440 + 390 các trang Tài chính sạch; Tổng quan ở 390 ngắn hơn ≥ 30 % so với 6.772 px (kiểm seed rơi vào nhánh Capex = 0)
+- [ ] Playwright: đổi theme → biểu đồ Tổng quan đổi màu không tải lại; bulk chọn 2 Opex đổi người phụ trách; tab trạng thái Capex lọc đúng
 - [ ] Critique Tài chính ≥ 37/40, H7 = 4
 
 # Task
 | ID | Mô tả (mục §6) | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| Q-1 | Backend dùng chung: `fiscal.period_axis` cho `execution.cashflow` + `report._expiry_matrix`; `budget_plan.summary` thêm `deltaText` (dùng `_vn_pct` chuyển vào chỗ chung) → Excel kế hoạch đọc nó; `FieldError`/`bad` → `shared/errors.py` (spend/errors re-export bỏ); `payments.budget_key`; `itemScope` từ `execution.for_report`; PDF / Excel Tổng quan có `scheduleOverLines` + `tone`; `dc_assets` dùng `fiscal.add_months` (F3-5, F3-6) | — | TB | todo |
-| Q-2 | Tổng quan + lời văn + dòng bước: ẩn cột / dòng toàn 0, gộp bước 0, tách tiêu đề, dùng `itemScope`, "Xem bảng" không tràn 390 (ui.js), biểu đồ đổi theo theme; Hồ sơ chứng từ khi AI tắt, phụ đề thiếu hồ sơ; một dạng dòng bước Capex / HĐ / Đợt; Đợt không lặp "Chưa có hạn" (F3-1, F3-3, F3-4, F3-6) | Q-1 | Thấp | todo |
-| Q-3 | Frontend dùng chung: `spMsg` thử `uiFieldError`; một handler tìm `.sp-search-row`; `spActionsHtml` nhận object; `spOverHtml` gộp `spOverSchedule`; một đọc `recentSpend`; cache `spCodeLists` (xoá khi tạo); `bp-menu` → `uiMoreMenu`; J / K không ghi Gần đây; `spCodePicker` tìm phía server khi danh sách vượt trần; ô Capex ở `spend_quote.js` (D3) (F3-5, F3-6) | Q-2 | TB | todo |
-| Q-4 | Một cơ chế sheet trong `ui.js` (bỏ nhánh `#spDialog` riêng ở popstate / `uiPaneOrDialog` / `uiPanelDialog` / `uiMarkDirty`) (F3-5, D5) | Q-3 | Cao | todo |
-| Q-5 | X-2 hoàn tác lần nhập Excel: cột `import_batch` (Opex / Capex / HĐ / đợt), `POST /api/spend/import/undo`, nút "Hoàn tác lần nhập" ở kết quả nhập, test (F3-2, D2) | — | Cao | todo |
-| Q-6 | X-9 chọn nhiều Opex (`POST /api/spend/opex/bulk`, thanh chọn, `x` / Shift) + tab trạng thái Capex (`spViews`) (F3-2, D4) | Q-3 | Cao | todo |
-| Q-7 | `test_pdf_fill[backup-pdf]`: trang 4 đầy ≥ 0,85 (F3-7) | — | Thấp | todo |
-| Q-8 | Critique Tài chính lại (≥ 37, H7 = 4), /simplify, /security-review, docs, HISTORY | Q-1..Q-7 | — | todo |
+| Q-1a | Phép tính dùng chung + test số: `fiscal.period_label` (D8) cho cashflow + heatmap, `budget_plan.summary.deltaText` (+ `_vn_pct` chung) → Excel kế hoạch đọc, `payments.budget_key`, `dc_assets` dùng `fiscal.add_months` (F3-5, F3-6) | — | TB | doing |
+| Q-1b | `execution.for_report` trả `itemScope`; PDF / Excel Tổng quan có `scheduleOverLines` + `tone` (F3-5, F3-6) | Q-1a | Thấp | todo |
+| Q-2 | Tổng quan: ẩn cột / dòng toàn 0, gộp bước 0, tách tiêu đề, dùng `itemScope`, "Xem bảng" không tràn 390, `uiChart` vẽ lại theo theme (D7); lời văn Hồ sơ chứng từ khi AI tắt + phụ đề thiếu hồ sơ; một dạng dòng bước Capex / HĐ / Đợt; Đợt không lặp "Chưa có hạn" (F3-1, F3-3, F3-4, F3-6) | Q-1b | TB | todo |
+| Q-3a | `spCodePicker` tìm phía server khi danh sách vượt trần (D6) (F3-6) | — | TB | doing |
+| Q-3b | Gộp helper `sp*`: `spMsg` thử `uiFieldError`; một handler tìm `.sp-search-row`; `spActionsHtml` nhận object; `spOverHtml` gộp `spOverSchedule` (F3-5) | Q-2, Q-3a | TB | todo |
+| Q-3c | `bp-menu` → `uiMoreMenu`; J / K không ghi Gần đây; một đọc `recentSpend` (F3-5, F3-6) | Q-3b | Thấp | todo |
+| Q-5a | Tách `service.delete_opex` / `capex.delete_project` (guard + xoá con, không commit) khỏi router, thêm guard QuoteRequest / RenovationProject / DocLink cho Capex; hành vi route giữ nguyên | — | Cao | doing |
+| Q-5b | X-2 hoàn tác nhập Opex / Capex theo D2: cột `import_batch`, `POST /api/spend/import/undo`, "Lần nhập gần đây của tôi", nút ở kết quả nhập, test (F3-2) | Q-5a | Cao | todo |
+| Q-6a | X-9 chọn nhiều Opex theo D4 (`POST /api/spend/opex/bulk`, thanh chọn, `x` / Shift) (F3-2) | Q-3c, Q-5b | Cao | todo |
+| Q-6b | Tab trạng thái Capex (`spViews`) (F3-2) | Q-3c | Thấp | todo |
+| Q-7 | `test_pdf_fill[backup-pdf]` đầy trang (F3-7) | — | Thấp | doing |
+| Q-8 | Critique lại, /simplify, /security-review, docs, HISTORY | tất cả | — | todo |
 
 # Hoãn (rà soát 07/12/2026 — nguồn duy nhất cho việc hoãn; làm xong thì xoá dòng)
 
