@@ -20,7 +20,8 @@ from ..timeutil import to_iso_utc
 from . import codes, fiscal
 from .errors import bad as _bad
 from .models import (
-    BILLING_CYCLES, OpexAsset, OpexAttachment, OpexItem, SpendCategory, SpendCostCenter, SpendFile, SpendVendor,
+    BILLING_CYCLES, Contract, DocLink, OpexAsset, OpexAttachment, OpexItem, ProposalOpex, QuoteRequest, SpendCategory,
+    SpendCostCenter, SpendFile, SpendReminderLog, SpendVendor,
 )
 from .settings import SpendSettings
 
@@ -437,3 +438,34 @@ def attachments(db: Session, item: OpexItem) -> List[Dict[str, Any]]:
 def file_out(f: SpendFile) -> Dict[str, Any]:
     return {"id": f.id, "name": f.original_name, "sizeBytes": f.size_bytes, "mime": f.mime,
             "uploadedBy": f.uploaded_by, "uploadedAt": to_iso_utc(f.uploaded_at), "purged": f.purged_at is not None}
+
+
+def delete_opex(db: Session, item: OpexItem, user: User, request: Optional[Request],
+                keep_doc_links: bool = False) -> List[SpendFile]:
+    """Guard + delete one Opex and its children in the caller's transaction (no commit).
+    Returns the SpendFile rows; the caller removes the blobs after commit."""
+    if db.query(OpexItem.id).filter(OpexItem.renewed_from_id == item.id).first():
+        raise HTTPException(409, "Khoản đã có khoản gia hạn kế nhiệm — không xoá được, hãy chuyển sang Ngừng.")
+    if db.query(ProposalOpex.opex_id).filter(ProposalOpex.opex_id == item.id).first():
+        raise HTTPException(409, "Khoản đã có tờ trình gắn vào — không xoá được, hãy chuyển sang Ngừng.")
+    if db.query(Contract.id).filter(Contract.opex_id == item.id).first():
+        raise HTTPException(409, "Khoản đã có hợp đồng gắn vào — không xoá được, hãy chuyển sang Ngừng.")
+    if db.query(QuoteRequest.id).filter(QuoteRequest.opex_id == item.id).first():
+        raise HTTPException(409, "Khoản đã có gói báo giá gắn vào — không xoá được, hãy chuyển sang Ngừng.")
+    doc_links = db.query(DocLink).filter(DocLink.opex_id == item.id)
+    if keep_doc_links and doc_links.first():
+        raise HTTPException(409, "Khoản đã có hồ sơ chứng từ liên kết — giữ lại.")
+    file_rows = (db.query(SpendFile).join(OpexAttachment, OpexAttachment.file_id == SpendFile.id)
+                 .filter(OpexAttachment.opex_id == item.id).all())
+    audit(db, user, request, "spend.opex.delete", code=item.code, before=snapshot(item),
+          files=[{"name": f.original_name, "sha256": f.sha256} for f in file_rows])
+    # Explicit child deletes: SQLite (tests, dev) does not enforce ON DELETE CASCADE by default.
+    doc_links.delete(synchronize_session=False)
+    db.query(OpexAttachment).filter(OpexAttachment.opex_id == item.id).delete(synchronize_session=False)
+    db.query(OpexAsset).filter(OpexAsset.opex_id == item.id).delete(synchronize_session=False)
+    db.query(SpendReminderLog).filter(SpendReminderLog.opex_id == item.id).delete(synchronize_session=False)
+    for f in file_rows:
+        db.delete(f)
+    db.flush()
+    db.delete(item)
+    return file_rows

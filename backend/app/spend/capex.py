@@ -17,12 +17,15 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Dict, List, Optional, Tuple
 
-from fastapi import Request
+from fastapi import HTTPException, Request
 from sqlalchemy.orm import Session
 
 from ..models import User
 from . import codes, fiscal, service
-from .models import CapexItem, CapexProject, Contract, OpexAsset, OpexAttachment, OpexItem, SpendCategory, SpendReminderLog
+from .models import (
+    CapexItem, CapexProject, Contract, DocLink, OpexAsset, OpexAttachment, OpexItem, Proposal, ProposalOpex, QuoteRequest,
+    RenovationProject, SpendCategory, SpendReminderLog,
+)
 from .settings import SpendSettings
 
 GENERATING_STATUSES = ("approved", "in_progress", "closed")
@@ -110,6 +113,36 @@ def _delete_opex(db: Session, o: OpexItem) -> None:
     db.delete(o)
 
 
+def delete_project(db: Session, p: CapexProject, user: User, request: Optional[Request],
+                   keep_doc_links: bool = False) -> None:
+    """Guard + delete a Capex project with its items and generated Opex (no commit)."""
+    opex = db.query(OpexItem).filter(OpexItem.capex_project_id == p.id).all()
+    opex_ids = [o.id for o in opex] or [0]
+    if (db.query(Proposal.id).filter(Proposal.capex_project_id == p.id).first()
+            or db.query(ProposalOpex.opex_id).filter(ProposalOpex.opex_id.in_(opex_ids)).first()):
+        raise HTTPException(409, "Dự án (hoặc Opex của dự án) đã có tờ trình — không xoá được, hãy đóng dự án.")
+    if db.query(Contract.id).filter((Contract.capex_project_id == p.id) | (Contract.opex_id.in_(opex_ids))).first():
+        raise HTTPException(409, "Dự án (hoặc Opex của dự án) đã có hợp đồng — không xoá được, hãy đóng dự án.")
+    if db.query(QuoteRequest.id).filter((QuoteRequest.capex_project_id == p.id)
+                                        | (QuoteRequest.opex_id.in_(opex_ids))).first():
+        raise HTTPException(409, "Dự án (hoặc Opex của dự án) đã có gói báo giá — không xoá được, hãy đóng dự án.")
+    if db.query(RenovationProject.id).filter(RenovationProject.capex_project_id == p.id).first():
+        raise HTTPException(409, "Dự án đã gắn với dự án cải tạo — không xoá được, hãy đóng dự án.")
+    unmanaged = [o.code for o in opex if not is_managed(o)]
+    if unmanaged:
+        raise HTTPException(409, f"Dự án có Opex đã xác nhận / đã sửa ({', '.join(unmanaged[:5])}) — không xoá được, hãy đóng dự án.")
+    links = db.query(DocLink).filter((DocLink.capex_project_id == p.id) | (DocLink.opex_id.in_(opex_ids)))
+    if keep_doc_links and links.first():
+        raise HTTPException(409, "Dự án đã có hồ sơ chứng từ liên kết — giữ lại.")
+    links.delete(synchronize_session=False)
+    for o in opex:
+        _delete_opex(db, o)
+    db.flush()
+    db.query(CapexItem).filter(CapexItem.project_id == p.id).delete(synchronize_session=False)
+    service.audit(db, user, request, "spend.capex.delete", code=p.code, name=p.name, removedOpex=[o.code for o in opex])
+    db.delete(p)
+
+
 def reconcile(db: Session, project: CapexProject, cfg: SpendSettings, user: User,
               request: Optional[Request]) -> Dict[str, List[str]]:
     """Bring the generated Opex of `project` in line with its items. Runs in the caller's
@@ -157,7 +190,6 @@ def reconcile(db: Session, project: CapexProject, cfg: SpendSettings, user: User
 
 
 def _drop(db: Session, o: OpexItem, out, user: User, request, project: CapexProject) -> None:
-    from .models import ProposalOpex, QuoteRequest
     has_contract = (db.query(Contract.id).filter(Contract.opex_id == o.id).first() is not None
                     or db.query(ProposalOpex.opex_id).filter(ProposalOpex.opex_id == o.id).first() is not None
                     or db.query(QuoteRequest.id).filter(QuoteRequest.opex_id == o.id).first() is not None)

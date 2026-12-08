@@ -17,7 +17,7 @@ from ..features import require_feature
 from ..models import AuditLog, HostSnapshot, SnapshotRun, User
 from ..spend import capex, execution, fiscal, files, service, settings as spend_settings, workflow, workspace
 from ..spend.models import (
-    CATEGORY_GROUPS, CapexProject, Contract, OpexAsset, OpexAttachment, OpexItem, SpendCategory, SpendCostCenter, SpendFile, SpendReminderLog, SpendVendor,
+    CATEGORY_GROUPS, CapexProject, Contract, OpexAsset, OpexAttachment, OpexItem, SpendCategory, SpendCostCenter, SpendFile, SpendVendor,
 )
 from ..spend.roles import LABELS, effective_role, require_spend
 from ..timeutil import to_iso_utc
@@ -368,27 +368,7 @@ router.post("/opex/{code}/reactivate", summary="Kích hoạt lại khoản Opex 
 @router.delete("/opex/{code}", summary="Xoá khoản Opex")
 def delete_opex(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
     item = _item(db, code)
-    if db.query(OpexItem.id).filter(OpexItem.renewed_from_id == item.id).first():
-        raise HTTPException(409, "Khoản đã có khoản gia hạn kế nhiệm — không xoá được, hãy chuyển sang Ngừng.")
-    from ..spend.models import ProposalOpex, QuoteRequest
-    if db.query(ProposalOpex.opex_id).filter(ProposalOpex.opex_id == item.id).first():
-        raise HTTPException(409, "Khoản đã có tờ trình gắn vào — không xoá được, hãy chuyển sang Ngừng.")
-    if db.query(Contract.id).filter(Contract.opex_id == item.id).first():
-        raise HTTPException(409, "Khoản đã có hợp đồng gắn vào — không xoá được, hãy chuyển sang Ngừng.")
-    if db.query(QuoteRequest.id).filter(QuoteRequest.opex_id == item.id).first():
-        raise HTTPException(409, "Khoản đã có gói báo giá gắn vào — không xoá được, hãy chuyển sang Ngừng.")
-    file_rows = (db.query(SpendFile).join(OpexAttachment, OpexAttachment.file_id == SpendFile.id)
-                 .filter(OpexAttachment.opex_id == item.id).all())
-    service.audit(db, user, request, "spend.opex.delete", code=item.code, before=service.snapshot(item),
-                  files=[{"name": f.original_name, "sha256": f.sha256} for f in file_rows])
-    # Explicit child deletes: SQLite (tests, dev) does not enforce ON DELETE CASCADE by default.
-    db.query(OpexAttachment).filter(OpexAttachment.opex_id == item.id).delete(synchronize_session=False)
-    db.query(OpexAsset).filter(OpexAsset.opex_id == item.id).delete(synchronize_session=False)
-    db.query(SpendReminderLog).filter(SpendReminderLog.opex_id == item.id).delete(synchronize_session=False)
-    for f in file_rows:
-        db.delete(f)
-    db.flush()
-    db.delete(item)
+    file_rows = service.delete_opex(db, item, user, request)
     _commit(db)
     for f in file_rows:
         files.remove(f)
