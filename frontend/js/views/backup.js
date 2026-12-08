@@ -137,7 +137,7 @@ function bindBackupHead() {
       try {
         const res = { results: [await api.backup.syncOne(st.server)].map(r => ({ ...r, ok: true })) };
         const bad = (res.results || []).filter(r => !r.ok);
-        bkSetStatus(bad.length ? `Đồng bộ lỗi: ${bad.map(r => `${r.key}: ${r.error}`).join('; ')}` : `Đã đồng bộ backup lúc ${new Date().toLocaleTimeString('vi-VN')}.`, bad.length > 0);
+        bkSetStatus(bad.length ? `Đồng bộ lỗi: ${bad.map(r => `${r.key}: ${r.error}`).join('; ')}` : `Đã đồng bộ backup lúc ${new Date().toLocaleTimeString('vi-VN')} — đọc lại ${res.results.map(r => bkNum(r.jobs ?? 0)).join(' + ')} job của 7 ngày gần nhất.`, bad.length > 0);
         await bkLoad(true);
         renderBackupView();
       } catch (err) { bkSetStatus(`Đồng bộ thất bại: ${err.message}`, true); }

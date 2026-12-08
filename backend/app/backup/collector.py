@@ -26,16 +26,17 @@ logger = logging.getLogger("vco.netbackup")
 
 OVERLAP = dt.timedelta(hours=48)
 MAX_RUNNING_LOOKBACK = dt.timedelta(days=7)
+DEEP_LOOKBACK = dt.timedelta(days=7)      # manual "Đồng bộ ngay": re-read a week to fill jobs an earlier sync missed
 POLICY_SNAPSHOT_KEEP = dt.timedelta(days=14)
 
 
-def _since(db: Session, cfg: NetBackupConfig, settings: Settings, now: dt.datetime) -> dt.datetime:
+def _since(db: Session, cfg: NetBackupConfig, settings: Settings, now: dt.datetime, deep: bool = False) -> dt.datetime:
     last = (db.query(BackupSyncRun).filter(BackupSyncRun.nbu_key == cfg.key, BackupSyncRun.status == "ok",
                                            BackupSyncRun.jobs_fetched.isnot(None), BackupSyncRun.finished_at.isnot(None))
             .order_by(BackupSyncRun.started_at.desc()).first())
     if not last or not db.query(BackupJob.id).filter(BackupJob.nbu_key == cfg.key).first():
         return now - dt.timedelta(days=max(1, settings.backup_initial_days))
-    since = last.started_at - OVERLAP
+    since = min(last.started_at - OVERLAP, now - DEEP_LOOKBACK) if deep else last.started_at - OVERLAP
     oldest_running = (db.query(BackupJob.start_time).filter(BackupJob.nbu_key == cfg.key, BackupJob.status.is_(None),
                                                             BackupJob.start_time >= now - MAX_RUNNING_LOOKBACK)
                       .order_by(BackupJob.start_time.asc()).first())
@@ -201,17 +202,18 @@ def _purge(db: Session, cfg: NetBackupConfig, settings: Settings, now: dt.dateti
 
 
 def sync_netbackup(db: Session, cfg: NetBackupConfig, settings: Optional[Settings] = None,
-                   now: Optional[dt.datetime] = None) -> BackupSyncRun:
+                   now: Optional[dt.datetime] = None, deep: bool = False) -> BackupSyncRun:
     """Poll one primary server; raises client.NetBackupError on failure (the run
     is still persisted with status='error')."""
     from ..collectors.locks import source_lock
     with source_lock("netbackup", cfg.key):          # raises SourceBusy while another sync runs
-        return _sync_netbackup_locked(db, cfg, settings or get_settings(), now or dt.datetime.utcnow())
+        return _sync_netbackup_locked(db, cfg, settings or get_settings(), now or dt.datetime.utcnow(), deep)
 
 
-def _sync_netbackup_locked(db: Session, cfg: NetBackupConfig, settings: Settings, now: dt.datetime) -> BackupSyncRun:
+def _sync_netbackup_locked(db: Session, cfg: NetBackupConfig, settings: Settings, now: dt.datetime,
+                           deep: bool = False) -> BackupSyncRun:
     try:
-        since = _since(db, cfg, settings, now)
+        since = _since(db, cfg, settings, now, deep)
         if cfg.demo:
             vm_names = _known_vm_names(db, settings)
             jobs = [j for j in (nbu_client.parse_job(x) for x in demo_generator.jobs_payload(cfg, since, vm_names, now)) if j]

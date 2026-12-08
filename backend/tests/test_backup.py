@@ -757,3 +757,57 @@ def test_night_label_shows_both_dates():
     assert night_label("2026-12-04") == "T6 04→05/12"
     assert night_label("2026-11-30") == "T2 30/11→01/12"
     assert night_label("2026-12-31", "<br/>") == "T5<br/>31/12→01/01"
+
+
+def test_full_window_shown_when_netbackup_gives_full_nights_another_window():
+    from app.backup.schedule import derive_rule, window_label
+    # incr-daily opens 00:00 Mon-Fri and Sun (nights T7..T5 minus T6); full-weekly opens Friday 22:00 for 4 h
+    incr = [{"day": d, "startMin": 0, "durationMin": 239} for d in (0, 1, 2, 3, 4, 6)]
+    pol = {"name": "1CDK-BO-DB", "active": True, "schedules": [
+        {"name": "incr-daily", "type": "INCR", "frequencySec": 86400, "windows": incr},
+        {"name": "full-weekly", "type": "FULL", "frequencySec": 7 * 86400, "windows": [{"day": 4, "startMin": 22 * 60, "durationMin": 240}]}]}
+    r = derive_rule(pol, 12)
+    assert r["fullDays"] == [4]
+    assert window_label(r) == "Full 22:00 → 02:00 · Incr 00:00 → 03:59"
+    assert window_label({**r, "windows": {}}) == "00:00 → 03:59"
+
+
+def test_job_pages_follow_the_server_page_size(monkeypatch):
+    """NetBackup caps page[limit] (e.g. 50 < 100): keep reading by offset until `count`, never skip or stop early."""
+    from app.backup import client as nbu_client
+    from app.sources import NetBackupConfig
+    total, cap, offsets = 130, 50, []
+
+    def get(self, path, params=None, headers=None):
+        off = params["page[offset]"]
+        offsets.append(off)
+        data = [{"id": i, "attributes": {"jobId": i, "jobType": "BACKUP"}} for i in range(off, min(off + cap, total))]
+        return {"data": data, "meta": {"pagination": {"offset": off, "limit": cap, "count": total}}}
+    monkeypatch.setattr(nbu_client.NetBackupClient, "get", get)
+    c = nbu_client.NetBackupClient(NetBackupConfig("n", "n", "nbu.invalid", 1556, "key", "", "", "unixpwd", "", False, "8.0"))
+    ids = [j["jobId"] for j in c.fetch_jobs(dt.datetime(2026, 12, 1))]
+    assert offsets == [0, 50, 100] and ids == list(range(total))
+
+
+def test_manual_sync_rereads_a_week():
+    """Hourly polls re-read 48 h; the manual 'Đồng bộ ngay' (deep) re-reads 7 days so a job an earlier poll missed comes back."""
+    from app.backup import collector
+    from app.config import get_settings
+    from app.database import SessionLocal, ensure_schema
+    from app.models import BackupJob, BackupSyncRun
+    ensure_schema()
+    key, now = "nbu-deep-test", dt.datetime(2026, 12, 8, 3, 0)
+    cfg = type("C", (), {"key": key})()
+    db = SessionLocal()
+    try:
+        db.add(BackupSyncRun(nbu_key=key, source="live", status="ok", started_at=now - dt.timedelta(hours=1),
+                             finished_at=now - dt.timedelta(hours=1), jobs_fetched=10))
+        db.add(BackupJob(nbu_key=key, job_id=1, start_time=now - dt.timedelta(days=1), status=0))
+        db.commit()
+        assert collector._since(db, cfg, get_settings(), now) == now - dt.timedelta(hours=49)
+        assert collector._since(db, cfg, get_settings(), now, deep=True) == now - dt.timedelta(days=7)
+    finally:
+        db.query(BackupJob).filter_by(nbu_key=key).delete()
+        db.query(BackupSyncRun).filter_by(nbu_key=key).delete()
+        db.commit()
+        db.close()

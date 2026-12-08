@@ -160,6 +160,19 @@ def window(rule: Dict[str, Any], day: dt.date) -> Tuple[dt.datetime, dt.datetime
     return start, end
 
 
+def window_label(rule: Dict[str, Any]) -> str:
+    """'00:00 → 03:59', or 'Full 22:00 → 02:00 · Incr 00:00 → 03:59' when NetBackup gives Full nights another window."""
+    w = rule.get("windows") or {}
+
+    def wins(days) -> List[Tuple[str, str]]:
+        return sorted({(x["start"], x["end"]) for x in (w.get(d) or w.get(str(d)) for d in days or []) if x})
+    full, incr = wins(rule.get("fullDays")), wins(rule.get("incrDays"))
+    if full and incr and full != incr:
+        txt = lambda ws: ", ".join(f"{a} → {b}" for a, b in ws)  # noqa: E731
+        return f"Full {txt(full)} · Incr {txt(incr)}"
+    return f"{rule['startTime']} → {rule['endTime']}"
+
+
 def expected_type(rule: Dict[str, Any], day: dt.date) -> Optional[str]:
     wd = day.weekday()
     if rule.get("anyType"):                  # fixed window: every night, Full / Incremental not checked
@@ -496,7 +509,7 @@ def evaluate(rules: List[Dict[str, Any]], jobs: List[Dict[str, Any]], policies: 
                                                                   or (j.get("scheduleName") or "") in (rule.get("fullScheduleNames") or []))]
             last_full = max(fulls) if fulls else None
         rpo = rule_rpo_hours(rule, grace_minutes)
-        r_out = {**rule, "policies": matched, "rpoHours": round(rpo, 1) if rpo else None, "nights": cells,
+        r_out = {**rule, "policies": matched, "windowLabel": window_label(rule), "rpoHours": round(rpo, 1) if rpo else None, "nights": cells,
                  "counts": dict(counts), "evaluated": evaluated,
                  "compliancePct": round(counts["ok"] * 100.0 / evaluated, 1) if evaluated else None,
                  "retentionIssues": ret_issues, "lastFull": to_vn(last_full).isoformat() if last_full else None}

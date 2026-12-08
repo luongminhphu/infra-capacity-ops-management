@@ -163,7 +163,7 @@ def _schedule(wb, r, subtitle) -> None:
         full = ("Không xét" if x.get("source") == "fixed" else f"Mỗi {x['fullEveryDays']} ngày" if x.get("fullEveryDays")
                 else ", ".join(WD_SHORT[d] for d in x["fullDays"]))
         rows.append([x["system"], {"netbackup": "Từ policy", "fixed": "Khung cố định"}.get(x.get("source"), "Thủ công / Excel"), full,
-                     ", ".join(WD_SHORT[d] for d in x["incrDays"]), f"{x['startTime']} → {x['endTime']}"]
+                     ", ".join(WD_SHORT[d] for d in x["incrDays"]), x["windowLabel"]]
                     + [SCHED_TXT.get(c.get("status"), "" if not c.get("expected") else "?") for c in x["nights"]]
                     + [(x["compliancePct"] / 100.0) if x.get("compliancePct") is not None else None])
     last = _write_rows(ws, row, head, rows, fmts={len(head): "0.0%"})

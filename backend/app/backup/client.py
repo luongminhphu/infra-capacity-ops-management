@@ -463,9 +463,17 @@ class NetBackupClient:
             for it in data:
                 yield it
             pag = ((res or {}).get("meta") or {}).get("pagination") or {}
-            if len(data) < PAGE_LIMIT or (pag.get("next") is None and pag):
+            offset += len(data)
+            # The server may cap page[limit] below ours: a short page ends the list only when the
+            # pagination block gives no position (no next / count), else trust next / count.
+            if not data or ("next" in pag and pag["next"] is None):
                 return
-            offset += PAGE_LIMIT
+            count = _int(pag.get("count"))
+            if count is not None:
+                if offset >= count:
+                    return
+            elif "next" not in pag and len(data) < PAGE_LIMIT:
+                return
         # Safety cap reached with pages left: the newest items were read, the oldest are missing.
         # Never silent — the caller turns it into a warning on the sync run.
         logger.warning("NetBackup %s: %s stopped at the %d-page limit (%d items); older items not read",
