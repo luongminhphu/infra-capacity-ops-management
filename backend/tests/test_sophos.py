@@ -149,16 +149,18 @@ def run(rid, c, **params):
     return rules.RULES[rid].fn(c, {**rules.RULES[rid].params, **params})
 
 
-def test_p01_server_vm_without_agent_crit_for_critical_system():
+def test_p01_reports_the_missing_sophos_cells_crit_for_critical_system():
     vms = [{"vm": "app01", "instanceUuid": "U1", "isPoweredOn": True, "guestFullName": "Microsoft Windows Server 2022", "ipAddress": "10.0.0.1"},
-           {"vm": "db01", "instanceUuid": "U2", "isPoweredOn": True, "guestFullName": "Red Hat Enterprise Linux 9"},
-           {"vm": "vcsa01", "instanceUuid": "U3", "isPoweredOn": True, "guestFullName": "Other 3.x Linux"},           # appliance
-           {"vm": "new01", "instanceUuid": "U4", "isPoweredOn": True, "guestFullName": "Ubuntu Linux"}]               # 3 days old
-    cis = {1: {"firstSeen": NOW - 30 * DAY}, 2: {"firstSeen": NOW - 30 * DAY}, 3: {"firstSeen": NOW - 30 * DAY}, 4: {"firstSeen": NOW - 3 * DAY}}
-    c = ctx(vms=vms, cis=cis, uuid_ci={"u1": 1, "u2": 2, "u3": 3, "u4": 4}, endpoint_ci={"e2": 2},
+           {"vm": "db01", "instanceUuid": "U2", "isPoweredOn": True, "guestFullName": "Red Hat Enterprise Linux 9"}]
+    cis = {1: {"name": "app01"}, 2: {"name": "db01"}}
+    c = ctx(vms=vms, cis=cis, uuid_ci={"u1": 1, "u2": 2}, sophos_missing={1},         # which VMs are missing = compliance.sophos_missing
             systems={1: {"code": "SYS-0001", "name": "Core", "criticality": 1, "hasOwner": True}})
-    assert [(f.ci_id, f.level) for f in run("P01", c)] == [(1, "crit")]
-    assert run("P01", ctx(vms=vms, cis=cis, uuid_ci={"u1": 1}, configured={"virtualization": ["vc1"]})) == []   # no Sophos source
+    got = run("P01", c)
+    assert [(f.ci_id, f.level) for f in got] == [(1, "crit")] and "app01 (10.0.0.1)" in got[0].title
+    assert run("P01", ctx(sophos_missing={2}, vms=vms, cis=cis, uuid_ci={"u1": 1, "u2": 2}))[0].level == "bad"
+    assert run("P01", ctx(sophos_missing={7}, cis={7: {"name": "gone"}}))[0].title.startswith("VM gone (không có IP)")
+    assert run("P01", ctx(sophos_missing=None)) is None                                # not loaded: paused, findings kept
+    assert run("P01", ctx(sophos_missing={1}, configured={"virtualization": ["vc1"]})) == []   # no Sophos source
 
 
 def test_p02_to_p05():

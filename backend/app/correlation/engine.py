@@ -64,6 +64,7 @@ def save_config(db: Session, body: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
 def prepare(db: Session, c: index.Ctx) -> None:
     from ..hardware import warranty
     from ..owners.models import System, SystemMember
+    from ..std_agents import compliance
     running: Dict[str, dt.datetime] = {}
     comps: Dict[str, list] = defaultdict(list)
     for sk, typ, ref, scope, ci, first, last in db.query(SerialIndex.serial_key, SerialIndex.ref_type, SerialIndex.ref_id,
@@ -85,6 +86,8 @@ def prepare(db: Session, c: index.Ctx) -> None:
     for ci, code, name, crit, owner in (db.query(SystemMember.ci_id, System.code, System.name, System.criticality, System.owner_email)
                                         .join(System, System.id == SystemMember.system_id)):
         c.systems[ci] = {"code": code, "name": name, "criticality": crit, "hasOwner": bool(owner)}
+    if c.configured.get("endpoint"):
+        c.sophos_missing = compliance.sophos_missing(db, c.now)
     for v in c.vms:
         ci = c.uuid_ci.get(str(v.get("instanceUuid") or "").lower())
         if ci and v.get("guestHostname"):

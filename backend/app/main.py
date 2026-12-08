@@ -37,6 +37,7 @@ from .routers import itsm as itsm_router
 from .routers import hardware as hardware_router
 from .routers import correlation as correlation_router
 from .routers import endpoint as endpoint_router
+from .routers import agent_compliance as agent_compliance_router
 from .routers import outage as outage_router
 from .routers import sla as sla_router
 from .routers import owner_rules as owner_rules_router
@@ -275,6 +276,7 @@ app.include_router(itsm_router.router)
 app.include_router(hardware_router.router)
 app.include_router(correlation_router.router)
 app.include_router(endpoint_router.router)
+app.include_router(agent_compliance_router.router)
 app.include_router(sla_router.router)
 app.include_router(outage_router.router)
 app.include_router(owner_rules_router.router)      # before owners: /api/systems/rules is not /{id}

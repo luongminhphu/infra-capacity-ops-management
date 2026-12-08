@@ -75,13 +75,13 @@ cho VM thiếu agent (để sau khi số liệu thật ổn định). Agent khá
 | A-01 | Gói `std_agents/`: Config/Error, models + đăng ký `models.py`, client Fleet (`fleet.py`) + PMP (`pmp.py`) chỉ GET, parser, demo, collector; test parser + allow | — | Cao | todo |
 | A-01b | SDP: đọc kho máy (`GET /api/v3/workstations`) qua client `itsm/sdp.py` sẵn có, lưu `std_agent_host` kind `sdp` theo nguồn sdp, demo; test | A-01 | Cao | todo |
 | A-03b | Sửa Gate 2 A-03 (C-12) | A-03 | Cao | done |
-| A-03c | Một số VM thiếu Sophos (D14) | A-03b | Cao | todo |
-| A-03d | Đối soát ngược + lưu kết quả ghép std agent (D15) | A-03c | Cao | todo |
+| A-03c | Một số VM thiếu Sophos (D14) | A-03b | Cao | review |
+| A-03d | Đối soát ngược + lưu kết quả ghép std agent (D15) | A-03c | Cao | review |
 | A-03e | Loại trừ appliance theo danh sách VM + quy tắc (D16) | A-03d | Cao | todo |
 | A-02 | Nối nguồn: `sources.py` kind `elastic` / `pmp` (form Cài đặt → Nguồn dữ liệu, test kết nối), `Settings.agents()`, scheduler task, `source_status` nhóm "Agent", `orphans.py`, quy tắc 1 CLAUDE.md | A-01 | Cao | todo |
 | A-03 | `cmdb/builder.py::_agents` + `std_agents/compliance.py` (ma trận + thống kê + miễn trừ, ghép qua `endpoint/match`, Sophos qua `endpoint/service.matches`, `na` qua P01 dùng chung) + bảng `agent_exemption`; test số liệu | A-01 | Cao | todo |
-| A-04 | Router `/api/agents/compliance` (+ `.xlsx`, `report.pdf?view=`), miễn trừ CRUD admin; `excel_agents.py`, `report_agents.py`; `exports.py`; regen api_client | A-03 | TB | todo |
-| A-05 | Frontend: routes (entry Tuân thủ, đổi tên miền), `views/agents.js` ma trận + thống kê + Excel nhanh + miễn trừ, Trung tâm báo cáo thẻ + `RPT_ACTIONS`, CSS cuối `modules.css` | A-04 | TB | todo |
+| A-04 | Router `/api/agents/compliance` (+ `.xlsx`, `report.pdf?view=`), miễn trừ CRUD admin; `excel_agents.py`, `report_agents.py`; `exports.py`; regen api_client | A-03 | TB | review |
+| A-05 | Frontend: routes (entry Tuân thủ, đổi tên miền), `views/agents.js` ma trận + thống kê + Excel nhanh + miễn trừ, Trung tâm báo cáo thẻ + `RPT_ACTIONS`, CSS cuối `modules.css` | A-04 | TB | review |
 | A-06 | Tài liệu `docs/huong-dan-chi-tiet.md` (mục Tuân thủ, nhóm báo cáo), bản đồ code CLAUDE.md | A-05 | Thấp | todo |
 
 # Hoãn (rà soát 07/12/2026 — nguồn duy nhất cho việc hoãn; làm xong thì xoá dòng)

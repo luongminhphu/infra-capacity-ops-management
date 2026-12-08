@@ -1,0 +1,143 @@
+"""Tuân thủ agent API: matrix, owner filter, exemptions (admin), Excel / PDF files."""
+import datetime as dt
+import io
+import json
+
+import pytest
+from openpyxl import load_workbook
+
+from app import vm_ip
+from app.cmdb.models import Ci
+from app.database import SessionLocal
+from app.models import AuditLog
+from app.owners.models import System, SystemMember
+from app.report_agents import render_html
+from app.std_agents import compliance
+from app.std_agents.models import StdAgentExemption
+from test_spend_opex import ADMIN, _login, app_  # noqa: F401  (fixture)
+
+NOW = dt.datetime.utcnow()
+OLD = NOW - dt.timedelta(days=60)
+
+
+@pytest.fixture()
+def seeded(app_, monkeypatch):
+    monkeypatch.setattr(vm_ip, "index", lambda db: {("vc1", "web01"): "10.0.0.1", ("vc1", "<script>x</script>"): "10.0.0.2", ("", "web01"): "10.0.0.1"})
+    monkeypatch.setattr(compliance, "_sources", lambda db, now: {a["code"]: {"configured": a["code"] in ("hsoc", "sophos"), "ok": True}
+                                                                for a in compliance.AGENTS})
+    db = SessionLocal()
+    ids = {}
+    for name, agents in (("web01", {"hsoc": {"status": "online", "lastCheckin": NOW.isoformat(), "source": "fleet", "matchedBy": ["name"], "confidence": "medium"}}),
+                         ("<script>x</script>", {})):
+        ci = Ci(type="vm", name=name, source_kind="vcenter", source_key=f"ag-{name}", status="active", first_seen=OLD, last_seen=NOW,
+                attrs=json.dumps({"powerOn": True, "vcenterKey": "vc1", "cluster": "PRD", "os": "Windows", "agents": agents}))
+        db.add(ci)
+        db.flush()
+        ids[name] = ci.id
+    sy = System(code="SYS-9901", name="Hệ thống A", name_norm="he thong a", owner_email="a@corp.example")
+    db.add(sy)
+    db.flush()
+    db.add(SystemMember(ci_id=ids["web01"], system_id=sy.id, source="manual"))
+    db.commit()
+    sid = sy.id
+    db.close()
+    yield {"ids": ids, "system": sid}
+    db = SessionLocal()
+    db.query(StdAgentExemption).delete()
+    db.query(SystemMember).filter_by(system_id=sid).delete()
+    db.query(System).filter_by(id=sid).delete()
+    db.query(Ci).filter(Ci.source_key.like("ag-%")).delete(synchronize_session=False)
+    db.query(AuditLog).filter(AuditLog.action.like("agent.exemption.%")).delete(synchronize_session=False)
+    db.commit()
+    db.close()
+
+
+def test_report_owner_scope_and_files(seeded, app_):
+    c = _login(app_, ADMIN["username"], ADMIN["password"])
+    d = c.get("/api/agent-compliance").json()
+    assert {r["name"] for r in d["rows"]} == {"web01", "<script>x</script>"} and d["total"]["vms"] == 2
+    web = next(r for r in d["rows"] if r["name"] == "web01")
+    assert web["ip"] == "10.0.0.1" and web["cells"]["hsoc"] == {**web["cells"]["hsoc"], "state": "ok", "weak": "name"}
+    assert web["cells"]["pmp"]["state"] == "na"
+    scoped = c.get("/api/agent-compliance", params={"systems": str(seeded["system"])}).json()
+    assert [r["name"] for r in scoped["rows"]] == ["web01"] and scoped["ownerScope"]
+
+    x = c.get("/api/agent-compliance/report.xlsx")
+    assert x.status_code == 200
+    wb = load_workbook(io.BytesIO(x.content))
+    assert wb.sheetnames == ["Tóm tắt", "Ma trận", "VM thiếu agent", "Miễn trừ", "Nguồn dữ liệu", "Agent không khớp VM"]
+    mx = [[cell.value for cell in r] for r in wb["Ma trận"].iter_rows()]
+    row = next(r for r in mx if r[0] == "web01")
+    assert row[1] == "10.0.0.1" and "Đạt (ghép theo tên)" in row
+    for path in ("report-technical.pdf", "report-executive.pdf"):
+        r = c.get(f"/api/agent-compliance/{path}")
+        assert r.status_code == 200 and r.headers["content-type"] == "application/pdf" and r.content.startswith(b"%PDF")
+
+
+def test_pdf_html_escapes_vm_name(seeded, app_):
+    db = SessionLocal()
+    d = compliance.build(db)
+    db.close()
+    for view in ("technical", "executive"):
+        html = render_html(d, "<b>tester</b>", view)
+        assert "<script>x</script>" not in html and "&lt;script&gt;x&lt;/script&gt;" in (html if view == "technical" else html + "&lt;script&gt;x&lt;/script&gt;")
+        assert "<b>tester</b>" not in html
+    assert "Ma trận VM × agent" in render_html(d, "t", "technical") and "Ma trận VM × agent" not in render_html(d, "t", "executive")
+
+
+def test_exemptions_admin_only_and_audited(seeded, app_):
+    admin, viewer = _login(app_, ADMIN["username"], ADMIN["password"]), _login(app_, "viewer1")
+    ci = seeded["ids"]["web01"]
+    body = {"ciId": ci, "agent": "sophos", "reason": "Máy lab"}
+    assert viewer.post("/api/agent-compliance/exemptions", json=body).status_code == 403
+    assert viewer.delete("/api/agent-compliance/exemptions/1").status_code == 403
+    assert admin.post("/api/agent-compliance/exemptions", json={**body, "ciId": 999999}).status_code == 404
+    assert admin.post("/api/agent-compliance/exemptions", json={**body, "reason": "ab"}).status_code == 422
+    past = (dt.date.today() - dt.timedelta(days=1)).isoformat()
+    assert admin.post("/api/agent-compliance/exemptions", json={**body, "expiresOn": past}).status_code == 422
+    eid = admin.post("/api/agent-compliance/exemptions", json=body).json()["id"]
+    exp = (dt.date.today() + dt.timedelta(days=30)).isoformat()
+    assert admin.post("/api/agent-compliance/exemptions", json={**body, "reason": "Máy lab 2", "expiresOn": exp}).json()["id"] == eid
+    items = viewer.get("/api/agent-compliance/exemptions").json()["items"]
+    assert [(i["vm"], i["ip"], i["reason"], i["expiresOn"], i["expired"]) for i in items] == [("web01", "10.0.0.1", "Máy lab 2", exp, False)]
+    assert viewer.get("/api/agent-compliance/exemptions", params={"systems": "99999"}).json()["items"] == []
+    web = next(r for r in viewer.get("/api/agent-compliance").json()["rows"] if r["name"] == "web01")
+    assert web["cells"]["sophos"]["state"] == "exempt"
+    past_row = SessionLocal()
+    past_row.query(StdAgentExemption).filter_by(id=eid).update({"expires_on": dt.date.today() - dt.timedelta(days=200)})
+    past_row.commit()
+    past_row.close()
+    assert admin.get("/api/agent-compliance/exemptions").json()["items"] == []        # expired > 90 days: not listed
+    assert admin.post("/api/agent-compliance/exemptions", json={**body, "reason": "Lại"}).json()["id"] == eid   # expired row is updated, not inserted
+    db = SessionLocal()
+    db.query(Ci).filter_by(id=ci).update({"status": "retired"})
+    db.commit()
+    db.close()
+    it = admin.get("/api/agent-compliance/exemptions").json()["items"]
+    assert [(i["id"], i["retired"]) for i in it] == [(eid, True)]
+    assert admin.post("/api/agent-compliance/exemptions", json=body).status_code == 404       # POST only takes active VMs
+    assert admin.delete(f"/api/agent-compliance/exemptions/{eid}").status_code == 200
+    assert admin.delete(f"/api/agent-compliance/exemptions/{eid}").status_code == 404
+    db = SessionLocal()
+    acts = [a for (a,) in db.query(AuditLog.action).filter(AuditLog.action.like("agent.exemption.%")).order_by(AuditLog.id)]
+    db.close()
+    assert acts == ["agent.exemption.set"] * 3 + ["agent.exemption.remove"]
+
+
+def test_unmatched_agents_in_pdf_and_excel():
+    from app.excel_agents import build_xlsx
+    agents = [{"code": c, "label": c.upper(), "desc": c, "kind": c} for c in ("hsoc", "sophos", "pmp", "sdp")]
+    st = [{"code": a["code"], "label": a["label"], "desc": a["desc"], "configured": True, "ok": 1, "stale": 0, "missing": 0, "unknown": 0, "exempt": 0,
+           "na": 0, "den": 1, "pct": 100.0, "level": "ok", "weak": 0, "agentsTotal": 3, "agentsMatched": 2, "agentsUnmatched": 1} for a in agents]
+    d = {"agents": agents, "stats": st, "rows": [], "total": {"vms": 0, "full": 0, "den": 0, "pct": None, "level": None}, "worst": None,
+         "conclusion": "x", "unmatched": [{"agent": "hsoc", "source": "fleet-1", "hostname": "<i>orphan</i>", "ips": ["10.9.9.9"], "os": "Linux",
+                                           "lastCheckin": "2026-12-01T00:00:00", "state": "online", "reason": "Không có VM cùng tên / IP"}]}
+    html = render_html(d, "t", "technical")
+    assert "Agent không khớp VM" in html and "&lt;i&gt;orphan&lt;/i&gt;" in html and "<i>orphan</i>" not in html
+    wb = load_workbook(io.BytesIO(build_xlsx(d)))
+    assert wb.sheetnames[-1] == "Agent không khớp VM"
+    rows = [[c.value for c in r] for r in wb["Agent không khớp VM"].iter_rows()]
+    assert ["HSOC", "fleet-1", "<i>orphan</i>", "10.9.9.9", "Linux", "2026-12-01T00:00:00", "online", "Không có VM cùng tên / IP"] in rows
+    assert [c.value for c in wb["Tóm tắt"][4]][10:] == ["Tổng agent", "Agent đã ghép VM", "Agent không khớp VM"]
+    d.pop("unmatched")
+    assert "Mọi agent đã ghép" in render_html(d, "t", "technical")

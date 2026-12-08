@@ -30,10 +30,16 @@ def db(tmp_path, monkeypatch):
               endpoint=lambda: [NS(key="sp")], monitoring=lambda: [], cmdb_retire_days=7, metrics_raw_days=30)
     for mod in (builder, service, index):
         monkeypatch.setattr(mod, "get_settings", lambda: fake)
+    from app.std_agents import compliance
+    monkeypatch.setattr(compliance, "_sources", lambda _db, _now: {a["code"]: {"configured": a["code"] == "sophos", "ok": True}
+                                                                  for a in compliance.AGENTS})    # source_status reads the real settings
     from app import vm_ip
     vm_ip.invalidate()                                  # process-wide 60 s cache may hold another test's DB
     s = sessionmaker(bind=eng)()
     _run(s, T0, VMS)
+    from app.models import VmSnapshot
+    s.query(VmSnapshot).update({"guest_full_name": "Microsoft Windows Server 2019"})     # a server VM (not an appliance) carries Sophos
+    s.commit()
     eps = [("e1", "vm-a", "server", [MAC["u-1"]], ["10.0.0.1"]),
            ("e2", "worker-x", "server", ["02:42:ac:11:00:02", MAC["u-2"]], ["172.17.0.1"]),    # docker noise + real MAC
            ("e3", "twin", "server", [MAC["u-4"], MAC["u-5"]], []),                             # MACs of two VMs
@@ -183,5 +189,5 @@ def test_report_counts_demo_alerts_without_limit(db):
     db.commit()
     r = service.report(db, None, T0)
     k = r["kpi"]
-    assert (k["alertsActive"], k["alertsHigh"], k["alerts30d"], k["vmsServers"]) == (1, 3, 3, 2)
+    assert (k["alertsActive"], k["alertsHigh"], k["alerts30d"], k["vmsServers"]) == (1, 3, 3, 3)       # vm-a, vm-b protected + vm-c missing (D14: the compliance column, not the P01 rows)
     assert [(x["level"], x["blocked"]) for x in r["alerts"]] == [("crit", False), ("warn", True), ("warn", True)]

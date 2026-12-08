@@ -1,0 +1,116 @@
+"""Vận hành → Tuân thủ agent tiêu chuẩn: matrix, PDF (kỹ thuật / điều hành), Excel, exemptions (admin).
+Read-only over the database (numbers from std_agents.compliance.build); owner filter keeps the VMs of the selected systems."""
+import datetime as dt
+import json
+from typing import Literal, Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from ..cmdb.models import Ci
+from ..database import get_db
+from ..downloads import attachment
+from ..models import AuditLog, User, utcnow
+from ..scope import OwnerScope, owner_scope_query
+from ..security import get_current_user, require_admin
+from ..shared.fastjson import FastJSON
+from ..std_agents import compliance
+from ..std_agents.models import StdAgentExemption
+
+router = APIRouter(prefix="/api/agent-compliance", tags=["agent_compliance"])
+EXPIRED_SHOWN_DAYS = 90         # an expired exemption stays listed this long; rows of retired CIs always (admin can delete them)
+
+
+def _data(db: Session, osc: OwnerScope):
+    out = compliance.build(db, osc)
+    out["ownerScope"] = osc.describe(db) if osc.active else ""
+    return out
+
+
+@router.get("", summary="Ma trận tuân thủ agent tiêu chuẩn của VM")
+def report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return FastJSON(_data(db, osc))
+
+
+@router.get("/report.xlsx", summary="Tải Excel tuân thủ agent tiêu chuẩn")
+def report_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..excel_agents import build_xlsx
+    return attachment(build_xlsx(_data(db, osc)), "ICO_Tuan_thu_agent.xlsx")
+
+
+def _pdf(view: str, name: str, osc: OwnerScope, user: User, db: Session):
+    from ..report_agents import build_pdf
+    return attachment(build_pdf(_data(db, osc), user.display_name or user.username, view), name)
+
+
+@router.get("/report-technical.pdf", summary="Tải PDF tuân thủ agent bản kỹ thuật")
+def report_technical(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return _pdf("technical", "ICO_Tuan_thu_agent_ky_thuat.pdf", osc, user, db)
+
+
+@router.get("/report-executive.pdf", summary="Tải PDF tuân thủ agent bản điều hành")
+def report_executive(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return _pdf("executive", "ICO_Tuan_thu_agent_dieu_hanh.pdf", osc, user, db)
+
+
+@router.get("/exemptions", summary="Danh sách miễn trừ agent còn hạn hoặc mới hết hạn")
+def exemptions(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..correlation.service import scope_ci_ids
+    from ..vm_ip import attach
+    since = utcnow().date() - dt.timedelta(days=EXPIRED_SHOWN_DAYS)
+    scope = scope_ci_ids(db, osc)
+    q = db.query(StdAgentExemption, Ci.name, Ci.attrs, Ci.status).join(Ci, Ci.id == StdAgentExemption.ci_id).filter(
+        (StdAgentExemption.expires_on.is_(None)) | (StdAgentExemption.expires_on >= since) | (Ci.status != "active"))
+    if scope is not None:
+        q = q.filter(StdAgentExemption.ci_id.in_(scope))
+    today = utcnow().date()
+    from ..cmdb.query import parse_attrs
+    rows = [{"id": e.id, "ciId": e.ci_id, "vm": name, "vcenterKey": parse_attrs(a).get("vcenterKey"), "agent": e.agent, "reason": e.reason,
+             "createdBy": e.created_by, "createdAt": e.created_at.isoformat() if e.created_at else None,
+             "expiresOn": e.expires_on.isoformat() if e.expires_on else None, "expired": bool(e.expires_on and e.expires_on < today), "retired": status != "active"}
+            for e, name, a, status in q.order_by(Ci.name, StdAgentExemption.agent)]
+    return FastJSON({"items": attach(db, rows)})
+
+
+class ExemptionBody(BaseModel):
+    ciId: int
+    agent: Literal["hsoc", "sophos", "pmp", "sdp"]
+    reason: str = Field(min_length=3, max_length=500)
+    expiresOn: Optional[dt.date] = None
+
+
+def _audit(db: Session, user: User, action: str, detail: dict) -> None:
+    from .. import inbox
+    db.add(AuditLog(username=user.username, action=action, detail=json.dumps(detail, ensure_ascii=False)))
+    db.commit()
+    inbox.invalidate()
+
+
+@router.post("/exemptions", summary="Đặt hoặc cập nhật miễn trừ agent cho VM")
+def exemption_set(body: ExemptionBody, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    if body.expiresOn and body.expiresOn < utcnow().date():
+        raise HTTPException(422, "Ngày hết hạn phải từ hôm nay trở đi.")
+    ci = db.query(Ci).filter_by(id=body.ciId, type="vm", status="active").first()
+    if not ci:
+        raise HTTPException(404, "Không tìm thấy VM này trong sổ CI.")
+    ex = db.query(StdAgentExemption).filter_by(ci_id=ci.id, agent=body.agent).first() or StdAgentExemption(
+        ci_id=ci.id, agent=body.agent)
+    # the (ci, agent) pair is UNIQUE and expired rows stay in the table: a repeat updates the row, never inserts
+    ex.reason, ex.expires_on, ex.created_by, ex.created_at = body.reason.strip(), body.expiresOn, user.username, utcnow()
+    db.add(ex)
+    db.flush()
+    _audit(db, user, "agent.exemption.set", {"id": ex.id, "ciId": ci.id, "vm": ci.name, "agent": body.agent, "reason": ex.reason,
+                                            "expiresOn": body.expiresOn.isoformat() if body.expiresOn else None})
+    return {"ok": True, "id": ex.id}
+
+
+@router.delete("/exemptions/{exemption_id}", summary="Bỏ miễn trừ agent")
+def exemption_delete(exemption_id: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    ex = db.get(StdAgentExemption, exemption_id)
+    if not ex:
+        raise HTTPException(404, "Không có miễn trừ này.")
+    detail = {"id": ex.id, "ciId": ex.ci_id, "agent": ex.agent}
+    db.delete(ex)
+    _audit(db, user, "agent.exemption.remove", detail)
+    return {"ok": True}

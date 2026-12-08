@@ -108,6 +108,16 @@
     'revokePasskey': _apiFn('DELETE', '/admin/users/{user_id}/passkeys/{passkey_id}', ['user_id', 'passkey_id'], 'adminUsers.revokePasskey'),
   };
 
+  api.agentCompliance = {
+    'report': _apiFn('GET', '/agent-compliance', [], 'agentCompliance.report'),
+    'exemptions': _apiFn('GET', '/agent-compliance/exemptions', [], 'agentCompliance.exemptions'),
+    'exemptionSet': _apiFn('POST', '/agent-compliance/exemptions', [], 'agentCompliance.exemptionSet'),
+    'exemptionDelete': _apiFn('DELETE', '/agent-compliance/exemptions/{exemption_id}', ['exemption_id'], 'agentCompliance.exemptionDelete'),
+    'reportExecutive': _apiFn('GET', '/agent-compliance/report-executive.pdf', [], 'agentCompliance.reportExecutive'),
+    'reportTechnical': _apiFn('GET', '/agent-compliance/report-technical.pdf', [], 'agentCompliance.reportTechnical'),
+    'reportXlsx': _apiFn('GET', '/agent-compliance/report.xlsx', [], 'agentCompliance.reportXlsx'),
+  };
+
   api.ai = {
     'getAi': _apiFn('GET', '/admin/ai', [], 'ai.getAi'),
     'putAi': _apiFn('PUT', '/admin/ai', [], 'ai.putAi'),

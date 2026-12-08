@@ -70,6 +70,7 @@ class Ctx:
     hw_status: Dict[str, str] = field(default_factory=dict)
     systems: Dict[int, Dict[str, Any]] = field(default_factory=dict)  # VM CI → {code, name, criticality, hasOwner}
     guest_names: Dict[int, Set[str]] = field(default_factory=dict)
+    sophos_missing: Optional[Set[int]] = None                       # VM CIs with a missing Sophos cell (P01); None = not loaded
     itsm_backfilled: bool = True                                    # every ServiceDesk source finished its backfill (X06)
     vm_changes: List[Tuple[int, str, dt.datetime, Optional[str], Optional[str]]] = field(default_factory=list)  # (ci, kind, at, user, name)
     provision: Optional[Dict[str, Any]] = None                      # itsm.fulfil.report of the last PROVISION_DAYS (X07); None = not loaded

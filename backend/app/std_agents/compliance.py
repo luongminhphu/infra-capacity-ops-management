@@ -22,7 +22,6 @@ CODE_OF_KIND = {a["kind"]: a["code"] for a in AGENTS}
 STALE_DAYS = {"hsoc": 7, "sophos": 7, "pmp": 7, "sdp": 14}      # no contact for longer = not ok (compared by date)
 ONLINE = ("online", "updating", "enrolling")                    # Fleet states that still count as reachable
 SDP_STALE = dt.timedelta(hours=18)                              # 3 × the 6-hour read of the SDP inventory
-NEW_VM_DAYS = 7                                                 # a VM younger than this is not expected to carry agents yet
 STATES = ("ok", "stale", "missing", "exempt", "unknown", "na")
 LEVELS = ((95, "ok"), (85, "warn"), (70, "bad"))                # % ok → level, below = crit (D13)
 
@@ -65,23 +64,34 @@ def _weak(a: Dict[str, Any]) -> Optional[str]:
     return "name" if a.get("confidence") == "medium" else None
 
 
-def _cell(code: str, attrs: Dict[str, Any], src: Dict[str, Any], exempt: Optional[StdAgentExemption], new: bool,
-          now: dt.datetime) -> Dict[str, Any]:
-    """Cell of one VM × agent. Order: exempt > na > unknown > ok > stale > missing (PLAN D11)."""
+def new_days(db: Session) -> int:
+    """A VM younger than this is not expected to carry agents yet: the `days` parameter of rule P01 (one value for the matrix and P01)."""
+    from ..correlation import engine
+    return engine.config(db)["P01"]["days"]
+
+
+def is_new(first_seen: dt.datetime, oldest: Optional[dt.datetime], now: dt.datetime, days: int) -> bool:
+    """New only once the registry is older than the VM: a fresh install would otherwise show every cell as N/A for a week."""
+    return oldest is not None and first_seen > now - dt.timedelta(days=days) and first_seen > oldest + dt.timedelta(days=1)
+
+
+def cell_state(code: str, attrs: Dict[str, Any], src_ok: bool, exempt: Optional[StdAgentExemption], new: bool,
+               now: dt.datetime) -> Dict[str, Any]:
+    """Cell of one VM × agent (pure, no DB). Order: exempt > na > unknown > ok > stale > missing (PLAN D11)."""
     if exempt is not None:
         return {"state": "exempt", "weak": None, "detail": {"reason": exempt.reason, "by": exempt.created_by,
                                                                  "expiresOn": exempt.expires_on.isoformat() if exempt.expires_on else None}}
     if attrs.get("agentScope") or new:
-        return {"state": "na", "weak": None, "detail": {"reason": attrs.get("agentScope") or f"VM mới < {NEW_VM_DAYS} ngày"}}
+        return {"state": "na", "weak": None, "detail": {"reason": attrs.get("agentScope") or "VM mới tạo, chưa yêu cầu agent"}}
     a = attrs.get("sophos") if code == "sophos" else (attrs.get("agents") or {}).get(code)
     if a is None:
-        if not src["ok"] or code in attrs.get("agentsUnknown", []):
-            return {"state": "unknown", "weak": None, "detail": {"reason": "Nguồn không đồng bộ được" if not src["ok"] else "Ghép chưa rõ"}}
+        if not src_ok or code in attrs.get("agentsUnknown", []):
+            return {"state": "unknown", "weak": None, "detail": {"reason": "Nguồn không đồng bộ được" if not src_ok else "Ghép chưa rõ"}}
         return {"state": "missing", "weak": None, "detail": None}
     last = _dt(a.get("lastSeen") if code == "sophos" else a.get("lastCheckin"))
     online = code == "sophos" or a.get("status") in ONLINE
     fresh = last is not None and last.date() >= (now - dt.timedelta(days=STALE_DAYS[code])).date()
-    if not (online and fresh) and not src["ok"]:        # only a cell that is not ok becomes unknown when its source is down
+    if not (online and fresh) and not src_ok:           # only a cell that is not ok becomes unknown when its source is down
         return {"state": "unknown", "weak": None, "detail": {"reason": "Nguồn không đồng bộ được"}}
     return {"state": "ok" if online and fresh else "stale", "weak": _weak(a),
             "detail": {"source": a.get("source"), "lastCheckin": last.isoformat() if last else None,
@@ -103,28 +113,40 @@ def _vm_cis(db: Session, scope: Optional[set]):
         yield from base.filter(Ci.id.in_(ids[i:i + 900]))
 
 
+def _matrix(db: Session, scope: Optional[set], now: dt.datetime, sources: Dict[str, Dict[str, Any]], cols: List[str]):
+    """Yield (ci row, attrs, {code: cell}) for every active, powered-on, non-template VM CI: the one definition of the matrix."""
+    exempt = {(e.ci_id, e.agent): e for e in db.query(StdAgentExemption)
+              if e.expires_on is None or e.expires_on >= now.date()}
+    oldest = db.query(func.min(Ci.first_seen)).filter(Ci.type == "vm").scalar()
+    days = new_days(db)
+    for ci in _vm_cis(db, scope):
+        attrs = parse_attrs(ci.attrs)
+        if not attrs.get("powerOn") or attrs.get("template"):
+            continue
+        new = is_new(ci.first_seen, oldest, now, days)
+        yield ci, attrs, {c: cell_state(c, attrs, sources[c]["ok"], exempt.get((ci.id, c)), new, now) if c in cols
+                          else {"state": "na", "weak": None, "detail": None} for c in (a["code"] for a in AGENTS)}
+
+
+def sophos_missing(db: Session, now: Optional[dt.datetime] = None) -> set:
+    """VM CI ids whose Sophos cell is `missing` (D14): the set rule P01 reports, the page KPI counts and the matrix shows."""
+    now = now or utcnow()
+    sources = _sources(db, now)
+    if not sources["sophos"]["configured"]:
+        return set()
+    return {ci.id for ci, _a, cells in _matrix(db, None, now, sources, ["sophos"]) if cells["sophos"]["state"] == "missing"}
+
+
 def build(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     from ..correlation.service import scope_ci_ids
     from ..owners.models import System, SystemMember
     from ..vm_ip import attach
     now = now or utcnow()
     sources = _sources(db, now)
-    scope = scope_ci_ids(db, osc)
-    today = now.date()
-    exempt = {(e.ci_id, e.agent): e for e in db.query(StdAgentExemption)
-              if e.expires_on is None or e.expires_on >= today}
     systems = dict(db.query(SystemMember.ci_id, System.name).join(System, System.id == SystemMember.system_id))
     cols = [a["code"] for a in AGENTS if sources[a["code"]]["configured"]]
     rows: List[Dict[str, Any]] = []
-    # "new VM" only once the registry is older than the VM: a fresh install would otherwise show every cell as N/A for a week
-    oldest = db.query(func.min(Ci.first_seen)).filter(Ci.type == "vm").scalar()
-    for ci in _vm_cis(db, scope):
-        attrs = parse_attrs(ci.attrs)
-        if not attrs.get("powerOn") or attrs.get("template"):
-            continue
-        new = ci.first_seen > now - dt.timedelta(days=NEW_VM_DAYS) and oldest is not None and ci.first_seen > oldest + dt.timedelta(days=1)
-        cells = {c: _cell(c, attrs, sources[c], exempt.get((ci.id, c)), new, now) if c in cols
-                 else {"state": "na", "weak": None, "detail": None} for c in (a["code"] for a in AGENTS)}
+    for ci, attrs, cells in _matrix(db, scope_ci_ids(db, osc), now, sources, cols):
         live = [cells[c]["state"] for c in cols if cells[c]["state"] != "na"]
         rows.append({"ciId": ci.id, "name": ci.name, "vcenterKey": attrs.get("vcenterKey"), "cluster": attrs.get("cluster"),
                      "system": systems.get(ci.id), "os": attrs.get("os"), "cells": cells,

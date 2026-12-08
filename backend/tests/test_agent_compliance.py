@@ -31,14 +31,13 @@ def db():
     s.close()
 
 
-def test_protected_vm_vcls_and_p01_unchanged():
+def test_protected_vm_vcls():
     assert not protected_vm({"vm": "vCLS-1a2b", "guestFullName": "Other 3.x Linux (64-bit)"})
     assert protected_vm({"vm": "app-vcls-01", "guestFullName": "Ubuntu Linux"})      # only a name prefix marks vCLS
     assert not protected_vm({"vm": "vcsa01", "guestFullName": "Windows Server 2019"})   # vendor appliance word
     assert not protected_vm({"vm": "x", "guestFullName": "VMware Photon OS (64-bit)"})
     assert protected_vm({"vm": "app1", "guestFullName": "SLES 15"})
-    from app.correlation import rules
-    assert rules._protected_vm({"vm": "db1", "guestId": "windows2019srv_64Guest"})
+    assert protected_vm({"vm": "db1", "guestId": "windows2019srv_64Guest"})
 
 
 def _sources(ok=True, **override):

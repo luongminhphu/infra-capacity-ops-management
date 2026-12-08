@@ -19,7 +19,6 @@ from ..itsm import fulfil
 from ..shared.codes import fnv_code
 from ..timeutil import to_vn_str
 from ..shared.identity import is_noise_ip, norm_mac, short_name, usable_serial
-from ..shared.vm_scope import protected_vm as _protected_vm
 
 RUNNING = ("host", "ome_device", "storage_controller")        # serial rows proving a device is running
 TOOLS_OK = ("guestToolsRunning",)
@@ -687,16 +686,15 @@ GROUP_LABELS = {"serial": "Theo serial", "ip": "Theo IP", "chain": "Theo chuỗi
 # ---------------------------------------------------------------- P: endpoint protection (Sophos, E7)
 @rule("P01", "VM chưa có bảo vệ endpoint", "bad", ("endpoint", "virtualization"), {"days": 7}, group="endpoint")
 def p01(c, p):
+    """Server VMs without a Sophos agent = the `missing` Sophos cells of the compliance matrix (std_agents.compliance, D14)."""
     if not c.configured.get("endpoint"):
         return []
-    limit = c.now - _days(p, 7)
-    covered = set(c.endpoint_ci.values())
+    if c.sophos_missing is None:
+        return None                                              # engine.prepare did not load it: do not resolve findings
+    by_ci = {c.uuid_ci.get(str(v.get("instanceUuid") or "").lower()): v for v in c.vms}
     out = []
-    for v in c.vms:
-        ci = c.uuid_ci.get(str(v.get("instanceUuid") or "").lower())
-        first = (c.cis.get(ci) or {}).get("firstSeen")
-        if not ci or ci in covered or not v.get("isPoweredOn") or not _protected_vm(v) or (first and first > limit):
-            continue
+    for ci in sorted(c.sophos_missing):
+        v = by_ci.get(ci) or {"vm": (c.cis.get(ci) or {}).get("name")}
         crit = (c.systems.get(ci) or {}).get("criticality")
         level = "crit" if crit is not None and crit <= 2 else "bad"
         out.append(Finding("P01", "ci", str(ci), level, f"VM {v['vm']} ({v.get('ipAddress') or 'không có IP'}) đang chạy nhưng không có agent Sophos",
