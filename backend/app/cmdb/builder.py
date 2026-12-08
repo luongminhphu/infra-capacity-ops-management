@@ -50,6 +50,7 @@ class Graph:
         self.keys: Dict[Identity, Set[Tuple[str, str]]] = defaultdict(set)
         self.links: Dict[Tuple[Identity, Identity, str], Dict[str, Any]] = {}
         self.ep_match: Optional[Dict[Tuple[str, str], Dict[str, Any]]] = None   # endpoint → VM result (None = not computed)
+        self.std_match: Dict[int, Dict[str, Any]] = {}                          # std_agent_host.id → match result
 
     def ci(self, type_: str, source_kind: str, source_key: str, name: str, attrs: Optional[Dict[str, Any]] = None) -> Identity:
         ident = (type_, source_kind, str(source_key)[:255])
@@ -437,6 +438,7 @@ def _std_agents(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tu
                                       list(vm_in.values()), noise_cidrs=noise_networks()))
         for key, r in res.items():
             h, code = rows[key], CODE_OF_KIND[rows[key].kind]
+            g.std_match[h.id] = r
             if r["state"] == "ambiguous":
                 for c in r["candidates"]:
                     ambiguous[c["ciKey"]].add(code)
@@ -465,6 +467,19 @@ def _store_matches(db: Session, g: Graph, ids: Dict[Identity, int], now: dt.date
             _write_matches(db, g, ids, now)
     except Exception:
         logger.exception("ep_vm_match not written")
+
+
+def _store_std_matches(db: Session, g: Graph, ids: Dict[Identity, int]) -> None:
+    """Write match state / reason / CI id on std_agent_host (one bulk UPDATE; the next sync replaces the rows and clears them)."""
+    if not g.std_match:
+        return
+    from ..std_agents.models import StdAgentHost
+    try:
+        with db.begin_nested():
+            db.bulk_update_mappings(StdAgentHost, [{"id": i, "match_state": r["state"], "match_reason": (r["reason"] or "")[:255] or None,
+                                                    "ci_id": ids.get(r["ciKey"])} for i, r in g.std_match.items()])
+    except Exception:
+        logger.exception("std_agent_host match not written")
 
 
 def _write_matches(db: Session, g: Graph, ids: Dict[Identity, int], now: dt.datetime) -> None:
@@ -553,6 +568,7 @@ def build_all(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
         g = collect(db, now, days)
         ids, ci_n = registry.upsert_cis(db, g.cis, now)
         _store_matches(db, g, ids, now)
+        _store_std_matches(db, g, ids)
         db.commit()
         key_n = registry.set_keys(db, {ids[i]: k for i, k in g.keys.items() if i in ids} |
                                   {cid: set() for i, cid in ids.items() if i not in g.keys})

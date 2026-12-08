@@ -228,3 +228,44 @@ def test_vm_not_in_latest_build_is_left_out(db, monkeypatch):
     db.commit()
     r = _build(db, monkeypatch, {**_sources(), **NO_OTHERS})
     assert [x["name"] for x in r["rows"]] == ["vm-now"]
+
+
+def test_reverse_check_lists_unmatched_agents_and_counts(db, monkeypatch):
+    """D15: workstation / ambiguous / none agents are listed with a Vietnamese reason; matched and pending ones are not."""
+    def host(aid, name, state, **kw):
+        return StdAgentHost(source_key="ag-e", kind="elastic", agent_id=aid, hostname=name, ips_json=json.dumps(kw.get("ips", [])),
+                            macs_json="[]", status="online", last_checkin=NOW - dt.timedelta(days=30), match_state=state)
+    db.add_all([host("1", "web01", "matched"), host("2", "ws-demo-01", "workstation", ips=["10.9.9.9"]),
+                host("3", "db-x", "ambiguous"), host("4", "ghost", "none"), host("5", "fresh", None)])
+    _ci(db, "web01", {"hsoc": _agent()})
+    db.commit()
+    r = _build(db, monkeypatch, {**_sources(), **{c: {"configured": False, "ok": True} for c in ("sophos", "pmp", "sdp")}})
+    got = {u["hostname"]: (u["reason"], u["ips"], u["agent"]) for u in r["unmatched"]}
+    assert got == {"ws-demo-01": ("Máy trạm / máy không phải VM", ["10.9.9.9"], "hsoc"), "db-x": ("Trùng nhiều VM", [], "hsoc"),
+                   "ghost": ("Không thấy VM theo tên / IP / MAC", [], "hsoc")}
+    hs = next(s for s in r["stats"] if s["code"] == "hsoc")
+    assert (hs["agentsTotal"], hs["agentsMatched"], hs["agentsUnmatched"]) == (5, 1, 3)       # + 1 pending = total
+    assert r["unmatched"][0]["lastCheckin"]                                                   # stale agents stay listed
+
+
+def test_reverse_check_empty_under_owner_scope(db, monkeypatch):
+    db.add(StdAgentHost(source_key="ag-e", kind="elastic", agent_id="1", hostname="ws", ips_json="[]", macs_json="[]",
+                        match_state="workstation"))
+    db.commit()
+    monkeypatch.setattr(compliance, "_sources", lambda _db, _now, _st=None: _sources())
+    r = compliance.build(db, None, NOW, scope=set())
+    assert r["unmatched"] == [] and r["stats"][0]["agentsTotal"] is None
+
+
+def test_builder_stores_std_match_in_one_bulk_update(db):
+    db.add_all([StdAgentHost(source_key="ag-e", kind="elastic", agent_id=str(i), hostname=f"h{i}", ips_json="[]", macs_json="[]")
+                for i in (1, 2)])
+    db.commit()
+    a, b = (h.id for h in db.query(StdAgentHost).order_by(StdAgentHost.id))
+    g = Graph()
+    g.std_match = {a: {"state": "matched", "reason": "", "ciKey": ("vm", "vcenter", "u1")},
+                   b: {"state": "workstation", "reason": "x", "ciKey": None}}
+    builder._store_std_matches(db, g, {("vm", "vcenter", "u1"): 77})
+    db.commit()
+    rows = {h.id: (h.match_state, h.match_reason, h.ci_id) for h in db.query(StdAgentHost)}
+    assert rows == {a: ("matched", None, 77), b: ("workstation", "x", None)}

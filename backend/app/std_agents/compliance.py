@@ -2,6 +2,7 @@
 Rows = active, powered-on VM CIs of the registry; the agent ↔ VM match is done by cmdb/builder.py (attrs.agents / attrs.sophos
 / attrs.agentsUnknown), so this module only reads the registry, the exemption table and the source status."""
 import datetime as dt
+import json
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import func
@@ -12,7 +13,7 @@ from ..cmdb.query import parse_attrs
 from ..models import utcnow
 from ..timeutil import to_vn_date
 from ..shared.text import vn_num
-from .models import AGENT_CODES, StdAgentExemption, StdAgentSourceState
+from .models import AGENT_CODES, StdAgentExemption, StdAgentHost, StdAgentSourceState
 
 AGENTS = [{"code": "hsoc", "label": "HSOC", "desc": "Elastic Agent", "kind": "elastic"},
           {"code": "sophos", "label": "Sophos", "desc": "Sophos Central", "kind": "sophos"},
@@ -23,6 +24,8 @@ CODE_OF_KIND = {a["kind"]: a["code"] for a in AGENTS}
 STALE_DAYS = {"hsoc": 7, "sophos": 7, "pmp": 7, "sdp": 14}      # no contact for longer = not ok (compared by date)
 ONLINE = ("online", "updating", "enrolling")                    # Fleet states that still count as reachable
 SDP_STALE = dt.timedelta(hours=18)                              # 3 × the 6-hour read of the SDP inventory
+UNMATCHED = {"workstation": "Máy trạm / máy không phải VM", "ambiguous": "Trùng nhiều VM",
+             "none": "Không thấy VM theo tên / IP / MAC"}      # match states of an agent no VM was assigned to
 STATES = ("ok", "stale", "missing", "exempt", "unknown", "na")
 LEVELS = ((95, "ok"), (85, "warn"), (70, "bad"))                # % ok → level, below = crit (D13)
 
@@ -149,10 +152,11 @@ def build(db: Session, osc=None, now: Optional[dt.datetime] = None, sources: Opt
     from ..vm_ip import attach
     now = now or utcnow()
     sources = sources or _sources(db, now)
+    ci_scope = scope_ci_ids(db, osc) if scope is False else scope
     systems = dict(db.query(SystemMember.ci_id, System.name).join(System, System.id == SystemMember.system_id))
     cols = [a["code"] for a in AGENTS if sources[a["code"]]["configured"]]
     rows: List[Dict[str, Any]] = []
-    for ci, attrs, cells in _matrix(db, scope_ci_ids(db, osc) if scope is False else scope, now, sources, cols, days):
+    for ci, attrs, cells in _matrix(db, ci_scope, now, sources, cols, days):
         live = [cells[c]["state"] for c in cols if cells[c]["state"] != "na"]
         rows.append({"ciId": ci.id, "name": ci.name, "vcenterKey": attrs.get("vcenterKey"), "cluster": attrs.get("cluster"),
                      "system": systems.get(ci.id), "os": attrs.get("os"), "cells": cells,
@@ -163,7 +167,52 @@ def build(db: Session, osc=None, now: Optional[dt.datetime] = None, sources: Opt
         del r["_gap"]
     attach(db, rows, vm_key="name")
     stats = [_stats(a, rows, sources[a["code"]]["configured"], sources[a["code"]]["ok"]) for a in AGENTS]
-    return {"agents": AGENTS, "stats": stats, "rows": rows, **_overall(rows, cols, stats)}
+    unmatched, counts = _reverse(db, cols) if ci_scope is None else ([], {})      # an owner filter cannot place an agent in a system
+    for st in stats:
+        st.update(counts.get(st["code"], {"agentsTotal": None, "agentsMatched": None, "agentsUnmatched": None}))
+    return {"agents": AGENTS, "stats": stats, "rows": rows, "unmatched": unmatched, **_overall(rows, cols, stats)}
+
+
+def _reverse(db: Session, cols: List[str]):
+    """Agent → VM view (D15) for the configured columns: (agents no VM was matched to, {code: agentsTotal / Matched / Unmatched}).
+    Organisation-wide: build() skips it under an owner filter, so `unmatched` is [] there. Agents whose match is still NULL
+    (the CI build has not run since the last sync) count in the total only. Every state read is the builder's stored result."""
+    from ..correlation.models import NetIface
+    from ..endpoint.models import EpEndpoint, EpVmMatch
+    out: List[Dict[str, Any]] = []
+    counts: Dict[str, Dict[str, int]] = {}
+
+    def add(code: str, state: Optional[str]) -> bool:
+        c = counts.setdefault(code, {"agentsTotal": 0, "agentsMatched": 0, "agentsUnmatched": 0})
+        c["agentsTotal"] += 1
+        c["agentsMatched"] += state in ("matched", "pinned")
+        c["agentsUnmatched"] += state in UNMATCHED
+        return state in UNMATCHED
+
+    for code in cols:
+        counts[code] = {"agentsTotal": 0, "agentsMatched": 0, "agentsUnmatched": 0}
+        if code == "sophos":
+            q = db.query(EpEndpoint, EpVmMatch.state, EpVmMatch.candidates).outerjoin(
+                EpVmMatch, (EpVmMatch.source_key == EpEndpoint.source_key) & (EpVmMatch.endpoint_id == EpEndpoint.endpoint_id))
+            hit = [(e, st, cand) for e, st, cand in q if add(code, st)]
+            ips: Dict[str, List[str]] = {}
+            for ref, ip in db.query(NetIface.owner_ref, NetIface.ip).filter(NetIface.source_kind == "sophos", NetIface.ip.isnot(None),
+                                                                           NetIface.owner_ref.in_([e.endpoint_id for e, _s, _c in hit])):
+                ips.setdefault(ref, []).append(ip)
+            out += [{"agent": code, "source": e.source_key, "hostname": e.hostname, "ips": sorted(set(ips.get(e.endpoint_id, []))),
+                     "os": e.os_name, "lastCheckin": e.last_seen_at.isoformat() if e.last_seen_at else None, "state": st,
+                     "reason": UNMATCHED[st], "candidates": [c.get("name") for c in json.loads(cand or "[]") if c.get("name")]}
+                    for e, st, cand in hit]
+            continue
+        kind = next(a["kind"] for a in AGENTS if a["code"] == code)
+        for h in db.query(StdAgentHost).filter(StdAgentHost.kind == kind):
+            if add(code, h.match_state):
+                out.append({"agent": code, "source": h.source_key, "hostname": h.hostname or h.fqdn,
+                            "ips": json.loads(h.ips_json or "[]"), "os": h.os,
+                            "lastCheckin": h.last_checkin.isoformat() if h.last_checkin else None, "state": h.match_state,
+                            "reason": UNMATCHED[h.match_state]})
+    out.sort(key=lambda u: (u["agent"], (u["hostname"] or "").lower()))
+    return out, counts
 
 
 def _stats(agent: Dict[str, str], rows: List[Dict[str, Any]], configured: bool, source_ok: bool = True) -> Dict[str, Any]:

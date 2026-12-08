@@ -37,6 +37,9 @@ class StdAgentHost(Base):
     status = Column(String(16), nullable=False, default="unknown")        # online | offline | error | degraded | updating | inactive | unknown
     last_checkin = Column(DateTime)                                       # naive UTC
     first_seen = Column(DateTime, nullable=False, default=utcnow)
+    match_state = Column(String(16))                                      # matched | pinned | ambiguous | none | workstation; NULL = CI build pending
+    match_reason = Column(String(255))
+    ci_id = Column(Integer)                                               # VM CI of the match; no FK (CIs are rebuilt by the same job)
 
 
 class StdAgentExemption(Base):

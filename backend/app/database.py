@@ -52,6 +52,7 @@ def ensure_schema() -> None:
     additive = {
         "data_sources": [("credential_expires", "DATE")],
         "spend_files": [("blob_backend", "VARCHAR(8)")],
+        "std_agent_host": [("match_state", "VARCHAR(16)"), ("match_reason", "VARCHAR(255)"), ("ci_id", "INTEGER")],
         "opex_items": [("import_batch", "VARCHAR(32)")],
         "capex_projects": [("import_batch", "VARCHAR(32)")],
         "report_archive": [("storage_key", "VARCHAR(80)"), ("blob_backend", "VARCHAR(8)")],

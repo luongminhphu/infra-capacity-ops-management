@@ -78,7 +78,7 @@ cho VM thiếu agent (để sau khi số liệu thật ổn định). Agent khá
 | A-03c | Một số VM thiếu Sophos (D14) | A-03b | Cao | done |
 | A-03f | Sửa Gate 2 A-03c + A-04 (C-13) | A-03c, A-04 | Cao | done |
 | A-03d | Đối soát ngược + lưu kết quả ghép std agent (D15) | A-03c | Cao | done |
-| A-03e | Loại trừ appliance theo danh sách VM + quy tắc (D16) | A-03d | Cao | todo |
+| A-03e | Loại trừ appliance theo danh sách VM + quy tắc (D16) | A-03d | Cao | done |
 | A-02 | Nối nguồn: `sources.py` kind `elastic` / `pmp` (form Cài đặt → Nguồn dữ liệu, test kết nối), `Settings.agents()`, scheduler task, `source_status` nhóm "Agent", `orphans.py`, quy tắc 1 CLAUDE.md | A-01 | Cao | todo |
 | A-03 | `cmdb/builder.py::_agents` + `std_agents/compliance.py` (ma trận + thống kê + miễn trừ, ghép qua `endpoint/match`, Sophos qua `endpoint/service.matches`, `na` qua P01 dùng chung) + bảng `agent_exemption`; test số liệu | A-01 | Cao | todo |
 | A-04 | Router `/api/agents/compliance` (+ `.xlsx`, `report.pdf?view=`), miễn trừ CRUD admin; `excel_agents.py`, `report_agents.py`; `exports.py`; regen api_client | A-03 | TB | done |
